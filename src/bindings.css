@@ -1,0 +1,147 @@
+.io-screen {
+  --line: #b0d9ef30;
+  --soft: #b4c9d6;
+  --fire: var(--hot, #ff4a26);
+  --cond: var(--display, "Arial Narrow", sans-serif);
+  position:absolute; inset:0; z-index:5; overflow:auto; pointer-events:auto;
+  display:grid; color:#f6faff; text-align:left;
+  font:500 clamp(14px, 1.08vw, 19px)/1.25 var(--body, sans-serif);
+  background:linear-gradient(118deg,#041220f7 10%, #0b2034f0 60%, #072131dc),
+             repeating-linear-gradient(125deg,#132835 0 1px,transparent 1px 12px);
+  padding:clamp(14px,4vh,58px) 5vw;
+}
+.io-screen * {box-sizing:border-box}
+.io-shell {
+  width:min(100%, 1440px); margin:auto;
+  display:flex; flex-direction:column; gap:clamp(10px,2vh,26px); min-width:0;
+}
+.io-heading,.io-mark,.io-bottom,.io-tools,.io-tabs,.io-adjust {
+  display:flex; align-items:center; gap:1em;
+}
+.io-heading,.io-mark,.io-bottom {justify-content:space-between}
+.io-heading h1,.io-editor h2 {
+  all:unset; font:italic 800 clamp(40px,7.5vh,92px)/.98 var(--cond);
+  text-transform:uppercase; letter-spacing:-.02em;
+}
+.io-heading h1 {border-left:.105em solid var(--fire); padding-left:.22em; transform:skew(-5deg)}
+.io-heading [data-devices],.io-mark,.io-bottom [data-save] {
+  font:700 .9em/1.25 var(--body, sans-serif); letter-spacing:.11em; text-transform:uppercase;
+}
+.io-heading [data-devices],.io-bottom [data-save],.io-mark span {
+  min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  color:#86e5d5; text-align:right;
+}
+.io-layout {
+  display:grid; grid-template-columns:minmax(0,2.55fr) minmax(230px,1fr); gap:clamp(18px,3.5vw,68px);
+}
+.io-panel,.io-telemetry {display:flex; flex-direction:column; min-width:0}
+.io-panel {gap:clamp(10px,2vh,26px)}
+.io-screen button {
+  all:unset; box-sizing:border-box; display:flex; align-items:center; justify-content:center;
+  background:#b4dfff12; color:inherit; min-width:0; padding:.45em .85em; cursor:pointer;
+  min-height:clamp(33px,5vh,64px); font-weight:650;
+  transition:background-color 90ms ease;
+}
+.io-screen button:hover {background:#49738780}
+.io-screen button[aria-pressed=true] {color:white; box-shadow:inset 0 -3px var(--fire)}
+.io-screen button:focus,.io-screen button:active {
+  color:white; background:#cb3414; box-shadow:inset 5px 0 var(--fire);
+  outline:2px solid #fafdff; outline-offset:1px; z-index:1;
+}
+.io-tabs {gap:4px}
+.io-tabs button,.io-tools button {
+  text-transform:uppercase; letter-spacing:.035em;
+  font:italic 750 clamp(17px,1.52vw,27px)/1.1 var(--cond);
+}
+.io-tabs button {flex:1; color:var(--soft)}
+.io-grid {
+  flex:1; display:grid; grid-auto-flow:column; grid-template-rows:repeat(var(--rows),1fr);
+  grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px clamp(8px,1.3vw,22px);
+}
+.io-grid button {justify-content:space-between; gap:.75em; border-left:2px solid var(--line)}
+.io-grid button b {
+  font-weight:650; font-variant-numeric:tabular-nums; color:#b7d7ea;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+.io-grid button:focus b {color:inherit}
+.io-tools {gap:8px}
+.io-tools button:first-child {background:#e0edf2; color:#0c2032}
+.io-tools button:first-child:focus,.io-tools button:first-child:hover {background:#cb3414;color:#fff}
+.io-tools button:not(:first-child) {color:#dbe8ef}
+.io-panel > .io-tools {justify-content:space-between}
+.io-telemetry {
+  background:linear-gradient(148deg,#0f283dc9,#071728eb);
+  border-top:2px solid #7ca1af; padding:clamp(13px,2vw,32px);
+  gap:clamp(10px,1.9vh,26px); justify-content:space-between;
+}
+.io-mark {white-space:nowrap}
+.io-gauge {
+  display:flex; flex-direction:column; justify-content:center; align-items:center;
+  font:italic 750 clamp(20px,3vh,42px)/1 var(--cond);
+}
+.io-gauge svg {width:min(98%,31vh); height:auto; margin-bottom:-.17em}
+.io-channel {font-weight:600}
+.io-channel span {float:right; font-variant-numeric:tabular-nums; color:var(--soft)}
+.io-channel div {margin-top:.4em; height:clamp(6px,1.1vh,14px); background:#adc1d138}
+.io-channel i {display:block; height:100%; background:#8df1e0; transform-origin:left center}
+.io-channel [data-meter=brake] {background:var(--fire)}
+.io-bottom {border-top:1px solid var(--line); padding-top:.85em; color:var(--soft)}
+.io-bottom [data-save] {flex-shrink:0}
+.io-editor {
+  flex:1; display:flex; flex-direction:column; justify-content:center; align-items:flex-start;
+  gap:clamp(16px,3vh,40px); padding:2vw 0;
+}
+.io-editor .io-mark {color:#86e5d5}
+.io-editor h2 {font-size:clamp(30px,6vh,78px)}
+.io-editor p {margin:0; font-size:1.18em; color:#d0dfeb; overflow-wrap:anywhere}
+.io-adjust {flex-wrap:wrap; gap:.65em}
+.io-adjust button {min-width:2.5em; font-size:1.1em}
+.io-adjust strong {min-width:3em; text-align:center}
+.io-adjust button:last-child {margin-left:1em}
+@media(max-height:720px) {
+  .io-screen {padding:14px 4vw}
+  .io-shell,.io-panel {gap:10px}
+  .io-screen button {padding:.3em .65em; min-height:30px}
+  .io-gauge svg {width:min(95%,29vh)}
+  .io-bottom {padding-top:.6em}
+}
+@media(max-width:880px) {
+  .io-screen {padding:18px 3vw}
+  .io-layout {grid-template-columns:minmax(0,1fr) 190px; gap:16px}
+  .io-tabs button,.io-tools button {font-size:16px}
+  .io-mark {flex-wrap:wrap; gap:.25em}
+}
+@media(min-width:681px) and (max-height:560px) {
+  .io-screen {padding:6px 3vw; font-size:13px}
+  .io-shell,.io-panel {gap:clamp(4px,1vh,6px)}
+  .io-screen button {padding:.14em .55em; min-height:clamp(24px,5.8vh,28px)}
+  .io-grid {row-gap:2px}
+  .io-heading h1 {font-size:clamp(28px,7.2vh,34px)}
+  .io-telemetry {padding:11px; gap:7px}
+  .io-bottom {padding-top:3px; font-size:12px}
+}
+@media(max-width:680px) {
+  .io-layout {grid-template-columns:1fr}
+  .io-heading [data-devices] {white-space:normal; overflow-wrap:anywhere; letter-spacing:.055em}
+  .io-telemetry {display:grid; grid-template-columns:34% 1fr; gap:10px 25px}
+  .io-mark {grid-column:1/-1}
+  .io-gauge {grid-row:span 3}
+  .io-gauge svg {width:min(100%,140px)}
+  .io-tabs button,.io-grid button {padding:.4em; min-height:39px}
+  .io-screen button {font-size:14px}
+}
+@media(max-width:500px) {
+  .io-screen {padding:12px 3vw}
+  .io-shell,.io-panel {gap:10px}
+  .io-heading {gap:.6em}
+  .io-heading h1 {font-size:32px}
+  .io-grid button {flex-direction:column; gap:.12em; align-items:flex-start; padding:.2em .55em}
+  .io-grid button b {max-width:100%}
+  .io-telemetry {gap:6px 16px; padding:10px}
+  .io-bottom {flex-wrap:wrap; gap:.4em}
+  .io-tools {flex-wrap:wrap; gap:5px}
+  .io-tools button {padding:.4em .55em}
+}
+@media(prefers-reduced-motion:reduce) {
+  .io-screen button {transition:none}
+}

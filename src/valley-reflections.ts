@@ -1,0 +1,344 @@
+import * as T from 'three'
+import type { FieldHorizon } from './field-horizon'
+import { elevation } from './elevation'
+import { activeGraphics } from './graphics'
+import { isDescent } from './descent'
+import { PackLights, packUniforms, packLight } from './pack-light'
+import type { SkyLight } from './sky'
+import type { Track, Vehicle } from './types'
+
+// Each row is the apparent height of the ridge in all compass directions.
+// Interpolate the nearest two rows as the car follows the course. Sharing the
+// player's horizon across a pack keeps the cost independent of rival count.
+export const bearings = 128
+export function skylineAt(track:Track,x:number,y:number,z:number,data:Uint8Array,offset:number) {
+  const lat=track.lat-z/111500, lon=track.lon+x/45400
+  for(let j=0;j<bearings;j++) {
+    const theta = (j+.5)*Math.PI*2/bearings
+    const dx = Math.cos(theta)/45400, dz = Math.sin(theta)/111500
+    let rise = 0
+    for(let r=88;r<4900;r*=1.19) {
+      rise=Math.max(rise,(elevation(lat-dz*r,lon+dx*r)-y-1.35)/r)
+    }
+    data[offset+j]=Math.round(255*rise/Math.sqrt(1+rise*rise))
+  }
+}
+export function skyline(track: Track) {
+  const count = Math.ceil(track.length / 74)
+  const data = new Uint8Array((count+1)*bearings)
+  const from = track.at(0)
+  for(let i=0;i<=count;i++) {
+    const {position:p}=track.at(track.length*i/count,from)
+    skylineAt(track,p.x,p.y,p.z,data,i*bearings)
+  }
+  return data
+}
+
+export const reflective: ReadonlySet<string> = new Set([
+  'Bodywork','Coach enamel','Rolled guards','Motorsport wrap','Privacy glass','Polarized glass','Clear-coated carbon'
+])
+// These unpainted parts should read like metal in the open air. Keep them
+// out of the lacquer, rain droplet and headlight spill shader variants.
+const polished = new Set(['Polished steel','Polished alloy','Wheel and hub'])
+
+const coat = /* glsl */`
+  #ifdef RIVAL_PANELS
+    // Near window beading and exhaust rims use the alloy gain from
+    // finishPanels instead of lacquer. Keep that return in the pack.
+    if(surfaceFinish.z<.5 && vUv.x < -1.5)
+      outgoingLight+=((1.49*1.12)/.85-1.)*reflectedLight.indirectSpecular;
+    if(surfaceFinish.z>.5 && surfaceFinish.z<2.5) {
+      float coatGlass=step(1.5,surfaceFinish.z);
+      // The combined material uses paint exposure for all surfaces.
+      // Restore the lower specular gain of the tinted glass underneath.
+      float paneScale=1.-coatGlass*(1.-(.71*1.24*.49)/.85);
+      outgoingLight -= reflectedLight.indirectSpecular * (1.-paneScale);
+      reflectedLight.indirectSpecular *= paneScale;
+  #elif defined(FIELD_TRACTOR)
+    // The dark cab panes share the close glass gain from finishPanels
+    // and the valley environment. Give each flat face its own reflection.
+    // Bare polished steel keeps the brighter filtered environment.
+    if(vUv.x<=-5. && vUv.y>.75) outgoingLight+=.12*reflectedLight.indirectSpecular;
+    bool guards=signalKind > -1.5 && signalKind < -.5;
+    bool glazing=vUv.x < -6.5;
+    if(glazing || guards || (vUv.x<=-5. && vUv.y<0.)) {
+      float coatGlass=glazing ? 1. : 0.;
+      float gain=glazing ? (1.24*.49) : .85;
+      if(!glazing) outgoingLight+=diffuseColor.rgb*(guards ? .15 : .18);
+      outgoingLight-=(1.-gain)*reflectedLight.indirectSpecular;
+      reflectedLight.indirectSpecular*=gain;
+  #endif
+  vec3 valleyRay = inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+  float direction = atan(valleyRay.z, valleyRay.x) * .15915494;
+  float ridge = texture2D(ridgeAngles, vec2(direction,roadStation)).r;
+  float edge = 1. - clamp(dot(normalize(vViewPosition),normal),0.,1.);
+  float grazing = edge*edge*edge;
+  float feather = .011 + .085 * roughnessFactor;
+  float opening = smoothstep(ridge-feather, ridge+feather, valleyRay.y);
+  #if defined(FINISH_HIGH) && defined(ROAD_LACQUER) && defined(USE_CLEARCOAT)
+    vec3 cloud = textureCube(paintedSky, valleyRay, .05).rgb;
+  #else
+    vec3 cloud = textureCube(paintedSky, valleyRay, coatGlass > .5 ? .2 : 1.35).rgb;
+  #endif
+  vec3 rock = vec3(.009,.016,.026) + cloud * .032;
+  vec3 sceneTint = mix(rock,cloud,opening);
+  // The filtered sky supplies broad reflections. Restrict the sharper
+  // moving ridge image to the coat and let the gravel film soften it.
+  float gloss = 1. - smoothstep(.27,.76,roughnessFactor);
+  float glaze = mix(.015+.145*grazing, .145+.32*grazing, coatGlass) * gloss;
+  float occlusion = .52 * gloss * (1. - opening) * smoothstep(-.14,.025,valleyRay.y);
+  outgoingLight -= reflectedLight.indirectSpecular * occlusion;
+  outgoingLight = outgoingLight * (1.-coatGlass*.33) + sceneTint*glaze;
+  #ifdef FINISH_HIGH
+    // The small specular highlight comes from Three's GGX lobe. A broader
+    // response in the coloured base coat rolls across the stamping as the
+    // car turns under each directional light. Use the actual light axes,
+    // including the fill opposite the sun and the moon key.
+    vec3 coatTint = diffuseColor.rgb * (1. - coatGlass);
+    float rise = valleyRay.y - ridge;
+    vec3 wash = vec3(0.);
+    #pragma unroll_loop_start
+    for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
+      {
+        vec3 sun = directionalLights[i].direction * mat3(viewMatrix);
+        vec3 delta = (valleyRay - sun) * vec3(1.,.68,1.);
+        float lobe = 1. / (1. + 5.9 * dot(delta,delta));
+        wash += directionalLights[i].color * (lobe*lobe);
+      }
+    }
+    #pragma unroll_loop_end
+    wash *= smoothstep(-.11,.3,rise);
+    float skyEdge = 1. / (1. + 128. * rise * rise);
+    // The shoulder and road return a diffuse band of light below the
+    // skyline. Tighten it at the crown and fall off towards the sill.
+    float bounce = 1. - smoothstep(.025,.34,abs(valleyRay.y+.24));
+    vec3 contour = (cloud * (.21 + .79 * opening) + vec3(.084,.128,.18)) * skyEdge;
+    vec3 enamel = coatTint * (.31 * bounce + .044 * opening);
+    outgoingLight += gloss * (enamel + (.082 + .44 * coatTint) * wash
+      + (.088 + .17 * coatTint) * contour + (.016 + .14 * grazing) * sceneTint);
+
+    #if defined(ROAD_LACQUER) || defined(RIVAL_PANELS)
+      #ifdef RIVAL_PANELS
+      if(coatGlass<.5) {
+      #endif
+      // The sill sees less sky. Follow the local angle of the stamping
+      // through the return beneath the waist and along the bumper roll.
+      float shoulder = smoothstep(.18,1.02,panelProfile.x);
+      // The two halves of the stamped hatch and the left and right
+      // wings can have opposite winding. Match Three's double-sided
+      // normal before lighting either side of a fold.
+      float fold = smoothstep(-.34,.19,panelProfile.y*faceDirection);
+      float curve = smoothstep(.025,.29,abs(panelProfile.y));
+      float facing = 1. - smoothstep(.3,.86,abs(panelProfile.y));
+      float sheen = 1. / (1. + 760. * rise * rise);
+      // The verge returns a narrow band of light where the painted
+      // panel turns toward the road. Let the seasonal ground colour
+      // pick up snow and shade without bleaching the metallic base.
+      float horizon = 1. - smoothstep(.01,.208,abs(valleyRay.y+.192));
+      vec3 reflectedRoad = vec3(.15);
+      #if NUM_HEMI_LIGHTS > 0
+        reflectedRoad = hemisphereLights[0].groundColor;
+      #endif
+      vec3 rollLight = mix(reflectedRoad*.27,cloud,opening) * curve * facing;
+      outgoingLight *= mix(1.,.57+.20*shoulder+.32*fold,gloss);
+      outgoingLight += gloss * (
+        (.18+.18*edge) * sheen * (cloud + .37*wash)
+        + (.088 + .51*coatTint) * rollLight
+        + (.024 + .46*coatTint) * reflectedRoad * horizon * facing
+        + (.22*coatTint + .046) * wash * fold);
+      #if defined(ROAD_LACQUER) && defined(USE_CLEARCOAT)
+        // The clearest part of the lacquer picks up the bright edges of
+        // the same clouds as the back glass, right above the local ridge.
+        float pearl = smoothstep(.18,.58,min(cloud.r,cloud.b));
+        outgoingLight += cloud*gloss*opening*pearl*(.08+.41*edge);
+        // Soul Red has a translucent red layer between the metallic base
+        // and clear coat. Keep the warm roll on it, without pulling the
+        // whole roof toward amber. Leave the whites and hot glints alone.
+        float dye = smoothstep(.058,.27,coatTint.r-max(coatTint.g,coatTint.b));
+        float amber = max(0.,outgoingLight.g-outgoingLight.b);
+        amber = min(amber,max(0.,outgoingLight.r-outgoingLight.g)*.48);
+        outgoingLight.gb += vec2(-.72,.14)*amber*dye;
+      #endif
+      #ifdef RIVAL_PANELS
+      }
+      #endif
+    #endif
+
+    if (coatGlass > .5 && vUv.x > 1.) {
+      // Tint grows denser towards the roof. The ceramic perimeter and the
+      // sky glint on the rolled edge follow each pane, including on a slide.
+      vec2 pane = vec2(vUv.x - 1.,vUv.y);
+      vec2 border = min(pane,1.-pane);
+      float inset = min(border.x * 2.8,border.y);
+      float lip = 1.-smoothstep(.002,.016,abs(inset-.024));
+      float shade = smoothstep(.004,.15,inset) * (1.-.88*smoothstep(.09,1.,pane.y));
+      vec3 skylight = cloud * opening + vec3(.049,.069,.087);
+      // The glass wraps further round the posts than at its centre.
+      // Widen the outer reflection but keep the seal itself dark.
+      float roll = 1.-smoothstep(.016,.172,border.x);
+      outgoingLight = outgoingLight * (.32 + .64*shade)
+        + skylight * (.029 + .23*shade + .13*edge + .24*lip + .47*roll*shade);
+      #ifdef CABIN_GLASS
+        vec3 cabinFill = vec3(.056,.069,.082);
+        #if NUM_HEMI_LIGHTS > 0
+          cabinFill = .041*hemisphereLights[0].skyColor + .063*hemisphereLights[0].groundColor;
+        #endif
+        float clear = smoothstep(.015,.082,inset) * (1. - .83*edge*edge);
+        #if defined(UPRIGHT_GLASS) || defined(RIVAL_PANELS)
+          // Upright panes face the shaded road. The rolled upper half
+          // also catches the brighter band of sky above the actual ridge.
+          float steep = 1.-smoothstep(.01,.36,valleyRay.y);
+          float y = (panePoint.y-cabinSeats.x)/cabinBox.y;
+          float lifted = valleyRay.y+.71*(y-.26);
+          float skyline = lifted-.67*ridge;
+          float sky = smoothstep(-.018,.023,skyline);
+          vec3 highRay = vec3(valleyRay.x,lifted+.12,valleyRay.z);
+          vec3 overcast = textureCube(paintedSky,highRay,.72).rgb;
+          float silver = 1. / (1. + 2200.*skyline*skyline);
+          vec3 terrain = cabinFill * (.20+.29*edge);
+          vec3 colour = mix(terrain,overcast*(.11+.16*edge),sky);
+          outgoingLight += steep*(clear*(colour + .042*silver*overcast)
+            + lip*.061*overcast);
+        #endif
+        outgoingLight = cabinLight(outgoingLight,cabinFill,.68*clear);
+        if (backlitHatch>.5 && panePoint.w>2.5) {
+          float pearl = smoothstep(.18,.58,min(cloud.r,cloud.b));
+          outgoingLight += cloud*opening*pearl*clear*.42;
+        }
+      #endif
+    }
+  #endif
+  #if defined(RIVAL_PANELS) || defined(FIELD_TRACTOR)
+    }
+  #endif
+  #include <opaque_fragment>
+`
+
+export function captureSky(renderer:T.WebGLRenderer, sky:T.Group) {
+  // Photograph only the six faces of the sky once at grid load. At race
+  // speed the paint shader needs two lookups and no extra render pass.
+  const cube = new T.WebGLCubeRenderTarget(128, {generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+  const probe = new T.CubeCamera(.1,5,cube)
+  const backdrop = new T.Scene()
+  backdrop.add(sky.clone())
+  probe.update(renderer,backdrop)
+  return cube
+}
+
+// Bake directly into a CubeUV target from the existing sky photograph.
+// The horizon below the track in that photograph is flat fog colour, which
+// makes chrome look lit from underneath. Replace only the lower hemisphere
+// for vehicles. Water, road signs and wet tarmac keep the original cube.
+function vehicleEnvironment(renderer:T.WebGLRenderer, sky:T.CubeTexture) {
+  const geometry = new T.BoxGeometry(2,2,2)
+  const material = new T.ShaderMaterial({
+    name:'Valley vehicle lighting', side:T.BackSide, depthWrite:false, depthTest:false,
+    toneMapped:false, uniforms:{sky:{value:sky}},
+    vertexShader:/* glsl */`
+      varying vec3 ray;
+      void main() {
+        ray = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }
+    `,
+    fragmentShader:/* glsl */`
+      varying vec3 ray;
+      uniform samplerCube sky;
+      void main() {
+        vec3 dir = normalize(ray);
+        vec3 light = textureCube(sky,dir).rgb;
+        vec3 gravel = vec3(.012,.011,.010) + light * vec3(.085,.072,.059);
+        gl_FragColor = vec4(mix(gravel,light,smoothstep(-.055,.032,dir.y)),1.);
+      }
+    `,
+  })
+  const backdrop = new T.Scene()
+  backdrop.add(new T.Mesh(geometry,material))
+  const generator = new T.PMREMGenerator(renderer)
+  try {
+    return generator.fromScene(backdrop,0,.1,5,{size:128})
+  } finally {
+    generator.dispose()
+    geometry.dispose()
+    material.dispose()
+  }
+}
+
+export function valleyReflections(renderer:T.WebGLRenderer, sky:T.Group, track:Track, light?:SkyLight, exposure?:number, field?:FieldHorizon) {
+  const high = activeGraphics().shader === 'high'
+  const cube = captureSky(renderer,sky)
+  const environment = exposure === undefined ? undefined : vehicleEnvironment(renderer,cube.texture)
+  const rows = field?.rows ?? skyline(track)
+  const height = rows.length / bearings
+  const ridge = new T.DataTexture(rows,bearings,height,T.RedFormat)
+  ridge.wrapS=T.RepeatWrapping
+  ridge.magFilter=ridge.minFilter=T.LinearFilter
+  ridge.needsUpdate=true
+  const station={value:.5/height}
+  const open = isDescent(track)
+  const attached = new Set<T.MeshStandardMaterial>()
+  const pack = light ? new PackLights(light) : undefined
+  const opaque = '#include <opaque_fragment>'
+  const finish = pack ? coat.replace(opaque,packLight+opaque) : coat
+  function apply(root:T.Group) {
+    const uniforms = pack?.fit(root)
+    root.traverse(node=>{
+      if(!(node instanceof T.Mesh)) return
+      const mat = node.material
+      if(!(mat instanceof T.MeshStandardMaterial) || attached.has(mat)) return
+      const tractor = mat.userData.tractorPanels===true
+      const distant = tractor || mat.userData.rivalPanels===true
+      const lacquer = distant || reflective.has(mat.name)
+      if(!lacquer && !polished.has(mat.name)) return
+      attached.add(mat)
+      const glass=mat.name.endsWith('glass')
+      const upright=mat.userData.uprightGlass===true
+      if(environment) {
+        // Three r180 ignores material intensity for implicit scene maps.
+        // An explicit map needs both the sky exposure and the local finish.
+        mat.envMap=environment.texture
+        mat.envMapIntensity*=(exposure ?? 1)*(tractor ? 1 : glass ? .49 : lacquer ? .85 : 1.12)
+      }
+      if(!lacquer) return
+      const compile=mat.onBeforeCompile, key=mat.customProgramCacheKey()
+      mat.customProgramCacheKey=()=>key+(pack?'-valley-clearcoat-pack-2':'-valley-clearcoat-2')+(high?'-high':'')+(upright?'-upright':'')
+      mat.onBeforeCompile=(shader,renderer)=>{
+        compile.call(mat,shader,renderer)
+        if(uniforms && !distant) Object.assign(shader.uniforms,uniforms)
+        shader.uniforms.paintedSky={value:cube.texture}
+        shader.uniforms.ridgeAngles={value:ridge}
+        shader.uniforms.roadStation=station
+        if(!distant) shader.uniforms.coatGlass={value:Number(glass)}
+        if(upright) shader.defines={...shader.defines,UPRIGHT_GLASS:1}
+        if(high) {
+          shader.vertexShader='#define USE_UV\n'+shader.vertexShader
+          shader.fragmentShader='#define USE_UV\n#define FINISH_HIGH\n'+shader.fragmentShader
+        }
+        shader.fragmentShader=`uniform samplerCube paintedSky;
+          uniform sampler2D ridgeAngles;
+          uniform float roadStation;
+          ${distant ? '' : 'uniform float coatGlass;'}
+          ${pack && !distant ? packUniforms : ''}` + shader.fragmentShader.replace(opaque,distant ? coat : finish)
+      }
+    })
+  }
+  function update(distance:number) {
+    const f=distance/track.length
+    const s=open ? Math.max(0,Math.min(1,f)) : f-Math.floor(f)
+    station.value=(s*(height-1)+.5)/height
+  }
+  function updateField(x:number,z:number) {
+    if(!field) return
+    const version=field.version
+    station.value=field.station(x,z)
+    if(field.version!==version) ridge.needsUpdate=true
+  }
+  function updatePack(cars:readonly Vehicle[],origin?:T.Vector3) { pack?.update(cars,origin) }
+  return {apply, update, updateField, updatePack, sky:cube.texture, outdoor:high?environment?.texture:undefined, ridge, station, dispose(){
+    environment?.dispose()
+    cube.dispose()
+    ridge.dispose()
+    attached.clear()
+    pack?.clear()
+  }}
+}

@@ -1,0 +1,319 @@
+--- a/src/race-items.ts
++++ b/src/race-items.ts
+@@ -9,6 +9,10 @@
+ export const oilTime = {life:12,prime:.75} as const
++const halfLength=2.25, halfWidth=1.83, tyreHalfWidth=1.35
++export const oilFootprint = {halfLength,halfWidth} as const
+ const magnetRange=24
+-const padCatch=.46
++const padLength=30
++const padCatch=.04
+ const minimumBoostRadius=48
+ const waitingForTarget=.01
++const proLeaderBonus=1.1
+
+@@ -69,3 +73,3 @@
+ type Driver = Pick<Racer,'distance'|'lateral'|'speed'|'finished'> &
+-  Partial<Pick<Racer,'steer'|'brake'>> & {readonly boostTop?:number}
++  Partial<Pick<Racer,'steer'|'brake'>> & {readonly boostTop?:number; readonly sideSpeed?:number}
+ type Commands = Partial<Pick<Drive,'item'|'throttle'|'brake'|'handbrake'>> & {active?:boolean}
+@@ -100,2 +104,3 @@
+   draw=0
++  turboDuration:number=itemTime.turbo
+   previous:ItemKind|null=null
+@@ -158,2 +163,3 @@
+   get player(){return this.states[this.playerIndex]}
++  get turboDuration(){return this.choices[this.playerIndex].turboDuration}
+
+@@ -229,3 +235,3 @@
+         let clear=best<.054 || i===1
+-        for(let ahead=0;clear && ahead<=120;ahead+=8){
++        for(let ahead=-padLength/2;clear && ahead<=120;ahead+=5){
+           sample=track.at(row.distance+ahead,sample)
+@@ -234,3 +240,3 @@
+         // Leave a clear centre line and generous room to dodge either strip.
+-        if(clear)this.gates.push({kind:'pad',distance:row.distance,lateral:offset,width:3.25,length:11,cooldown:0})
++        if(clear)this.gates.push({kind:'pad',distance:row.distance,lateral:offset,width:3.25,length:padLength,cooldown:0})
+         if(!clear || (i>1 && shape%3!==0)){
+@@ -421,3 +427,5 @@
+       if(!p.brake && !input?.handbrake && (input?.brake??0)<.09 && (input?.throttle??1)>.12){
+-        const force=(s.pad>0?17:0)+(s.turbo>0?13:0)+(s.magnet>0?2.1:0)
++        // At walking pace each small bit of strip can add less than one
++        // simulation step. Pay only that fraction, even at a low tick rate.
++        const force=Math.min(1,s.pad/dt)*17+(s.turbo>0?13:0)+(s.magnet>0?2.1:0)
+         // Share the chassis' tuned boost limit with drift and nitro. On a
+@@ -452,18 +460,25 @@
+   // a forecast at this instant: steering and guards can still defeat it.
+-  get inRange() {
++  get inRange() {return this.targetRacer>=0}
++  get targetRacer() {
+     const s=this.player
+-    if(!this.competitive || s.rolling || (s.held!=='bale' && s.held!=='tyre'))return false
++    if(!this.competitive || s.rolling || (s.held!=='bale' && s.held!=='tyre'))return -1
+     const index=this.playerIndex,d=this.racers[index]
+     const target=this.next(index,s.held==='bale'?240:180)
+-    if(target<0 || this.states[target].shield || this.states[target].immune)return false
++    if(target<0 || this.states[target].shield || this.states[target].immune)return -1
+     const rival=this.racers[target]
++    // A held guard can answer all but a close tyre before it arrives.
++    // Suppress the suggestion, but leave a deliberate throw available.
++    if(this.states[target].held==='shield' && (s.held==='bale' || rival.distance-d.distance>15))return -1
+     const gap=rival.distance-d.distance-2.4
++    const across=rival.sideSpeed??0
+     if(s.held==='bale'){
+       const aim=Math.max(0,gap/Math.max(23,Math.min(53,gap*.34))-baleTime.dodge)
+-      return Math.abs(rival.lateral-d.lateral)<1.83+aim*7
++      const lane=rival.lateral+clamp(across*.32,-1.7,1.7)
++      return Math.abs(lane-d.lateral)<halfWidth+aim*6?target:-1
+     }
+     const relative=Math.max(d.speed+45,74)-rival.speed
+-    if(relative<=0)return false
++    if(relative<=0)return -1
+     const t=Math.max(0,gap)/relative
+-    return t<=4.8 && Math.abs(this.reflectedLane(d.lateral+(d.steer??0)*17*t)-rival.lateral)<=1.35
++    const lane=rival.lateral+clamp(across*Math.min(.45,t),-2,2)
++    return t<=4.8 && Math.abs(this.reflectedLane(d.lateral+(d.steer??0)*17*t)-lane)<=tyreHalfWidth?target:-1
+   }
+@@ -492,3 +507,3 @@
+         const rival=this.racers[j]
+-        const gap=d.distance-rival.distance-3-2.25
++        const gap=d.distance-rival.distance-3-halfLength
+         if(gap>Math.max(7,rival.speed*(oilTime.prime+.1)) &&
+@@ -522,3 +537,6 @@
+       case 'turbo':
+-        s.turbo=itemTime.turbo
++        // Spending an item during a well-timed pass must not end it early.
++        if(s.turbo<=itemTime.turbo || this.difficulty!=='pro'){
++          this.choices[index].turboDuration=s.turbo=itemTime.turbo
++        }
+         s.slow=s.slip=0
+@@ -547,3 +565,3 @@
+       const delta=this.racers[shot.target].distance-shot.distance
+-      if(this.live(shot.target) && direction*(delta-Math.round(delta/this.length)*this.length)>=-2.25)return
++      if(this.live(shot.target) && direction*(delta-Math.round(delta/this.length)*this.length)>=-halfLength)return
+       this.clearWarning(shot)
+@@ -558,5 +576,5 @@
+       const t=direction*(delta-Math.round(delta/this.length)*this.length)/relative
+-      if(t<0 || t>soonest || t>shot.life || t+2.25/relative<prime)continue
++      if(t<0 || t>soonest || t>shot.life || t+halfLength/relative<prime)continue
+       const lane=oil?shot.lateral:this.reflectedLane(shot.lateral+shot.sideSpeed*t)
+-      if(Math.abs(lane-d.lateral)>(oil?1.83:1.35))continue
++      if(Math.abs(lane-d.lateral)>(oil?halfWidth:tyreHalfWidth))continue
+       soonest=t
+@@ -600,3 +618,3 @@
+           // the opposite lane on the warning even without a guard.
+-          if(gap<2.25+baleTime.dodge*(cruising-d.speed))this.committed.add(shot)
++          if(gap<halfLength+baleTime.dodge*(cruising-d.speed))this.committed.add(shot)
+           shot.sideSpeed=this.committed.has(shot)?0:clamp((d.lateral-shot.lateral)*3,-9,9)
+@@ -622,3 +640,3 @@
+         const gap=separation-Math.round(separation/this.length)*this.length
+-        if(Math.abs(gap)>2.25 || Math.abs(d.lateral-shot.lateral)>(shot.kind==='tyre'?1.35:1.83))continue
++        if(Math.abs(gap)>halfLength || Math.abs(d.lateral-shot.lateral)>(shot.kind==='tyre'?tyreHalfWidth:halfWidth))continue
+         this.clearWarning(shot)
+@@ -645,5 +663,6 @@
+     // or forced changes of position, and the driver keeps full steering.
+-    let first=Infinity,second=Infinity
++    let first=Infinity,second=Infinity,leading=true
+     for(let j=0;j<this.racers.length;j++){
+       const gap=driver.distance-this.racers[j].distance
++      if(gap<0)leading=false
+       if(j===index || gap<0 || !this.live(j))continue
+@@ -664,5 +683,9 @@
+       const source=this.states[shot.owner]
+-      source.turbo=Math.max(source.turbo,item==='tyre'?2.4:2.1)
+-    }
+-  }
+-}
++      // A clean challenge for first gets an extra chance to pull alongside on
++      // Pro. Same rule for both sides, with no further speed loss for the lead.
++      const bonus=leading && this.difficulty==='pro'?proLeaderBonus:0
++      const duration=(item==='tyre'?2.4:2.1)+bonus
++      if(duration>source.turbo)this.choices[shot.owner].turboDuration=source.turbo=duration
++    }
++  }
++}
+--- a/src/circuit-drift.ts
++++ b/src/circuit-drift.ts
+@@ -4,8 +4,13 @@
+ const hopTime = .26
+-export const turboSeconds = [0, .55, .93, 2.10] as const
+-export const turboThrust = [0, 8.5, 11, 18] as const
++// A clean second-tier exit can win a short sprint to the next bend.
++// Stay committed for the larger third-tier payout on long straights.
++export const turboSeconds = [0, .55, 1.15, 2.10] as const
++export const turboThrust = [0, 8.5, 13, 18] as const
+
+ function chargeRate(lock: number, corner: number, speed: number) {
+-  return Math.min(1, speed / 17) * (
+-    .5 * Math.max(0, Math.min(1, lock)) + .35 * Math.max(0, Math.min(1, corner * speed * speed / 16))
++  // Steering alone can alternate at full lock down a straight. A real
++  // bend must load the tyres before steering earns any charge.
++  const load = Math.max(0, corner * speed * speed)
++  return Math.min(1, speed / 17) * Math.min(1, load / 3) * (
++    .5 * Math.max(0, Math.min(1, lock)) + .35 * Math.min(1, load / 16)
+   )
+--- a/src/track-lanes.ts
++++ b/src/track-lanes.ts
+@@ -17,2 +17,5 @@
+     const section=gate.kind==='mud'?[-1,-.83,-.63,.63,.83,1]:[-1,1]
++    // Repeat directional markings at roughly five-metre intervals. Longer
++    // lanes gain arrowheads instead of stretching the original three.
++    const arrows=Math.max(3,Math.round(gate.length/5))
+     const add=(d:number)=>{
+@@ -30,3 +33,3 @@
+           (a.position.z+x*a.right.z)*(1-t)+(b.position.z+x*b.right.z)*t)
+-        marks.push(side,(d-from)/gate.length,gate.kind==='mud'?1:0)
++        marks.push(side,(d-from)/gate.length,gate.kind==='mud'?1:0,arrows)
+       }
+@@ -45,3 +48,3 @@
+   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+-  g.setAttribute('mark',new T.Float32BufferAttribute(marks,3))
++  g.setAttribute('mark',new T.Float32BufferAttribute(marks,4))
+   g.setIndex(index)
+@@ -51,4 +54,4 @@
+ const vertexShader=/* glsl */`
+-  attribute vec3 mark;
+-  varying vec3 lane;
++  attribute vec4 mark;
++  varying vec4 lane;
+   varying float depth;
+@@ -61,3 +64,3 @@
+ const fragmentShader=/* glsl */`
+-  varying vec3 lane;
++  varying vec4 lane;
+   varying float depth;
+@@ -89,3 +92,3 @@
+       // pulse travels in the direction of the timed boost.
+-      float u=y*3.+x*.45;
++      float u=y*lane.w+x*.45;
+       float aa=clamp(fwidth(u)*.48,.006,.28);
+@@ -99,3 +102,3 @@
+       float border=1.-smoothstep(.035,.125,abs(x-.93));
+-      float notch=nearLine(fract(y*7.+lane.x*.32)-.5,.33,min(.24,aa*2.));
++      float notch=nearLine(fract(y*lane.w*2.+lane.x*.32)-.5,.33,min(.24,aa*2.));
+       vec3 base=vec3(.002,.011,.023)+vec3(0.,.13,.21)*glow*(1.-smoothstep(18.,48.,depth));
+--- a/src/track-powers.ts
++++ b/src/track-powers.ts
+@@ -5,3 +5,3 @@
+ import { particleDetail } from './particle-detail'
+-import { baleTime, oilTime, type ItemGate, type ItemKind } from './race-items'
++import { baleTime, oilFootprint, oilTime, type ItemGate, type ItemKind } from './race-items'
+ import type { Race } from './race'
+@@ -18,3 +18,4 @@
+ const smooth=T.MathUtils.smoothstep
+-const enum Stamp { Light,Pad,Blast,Slick,Streak,Magnet,Arrow,Warning,Post,Drop }
++const rimRadius=.943
++const enum Stamp { Light,Pad,Blast,Slick,Streak,Magnet,Arrow,Warning,Post,Drop,SlickEdge }
+
+@@ -116,3 +117,11 @@
+           c+=vec3(.68,.5,.85)*(1.-smoothstep(.013,.039,abs(w-.829)));
+-          a=1.-smoothstep(.845,.885,w);
++          // The ring follows the growing film while the end stops mark
++          // the width it will cover once the slippery period starts.
++          float rim=d-${rimRadius};
++          float line=smoothstep(-.163,-.04,rim)*(1.-smoothstep(.01,.057,rim));
++          // The broken chalk ring joins up once contact takes grip. This
++          // remains legible even with motion disabled and in dark rain.
++          if(tint.r<.5)line*=.18+.82*smoothstep(-.69,-.36,sin(atan(q.y,q.x)*12.));
++          c=mix(c,vec3(1.,.93,.99),line);
++          a=max(1.-smoothstep(.845,.885,w),line);
+         }else if(kind<4.5){
+@@ -138,5 +147,5 @@
+           float aa=clamp(fwidth(q.x),.05,.5);
+-          a=1.-smoothstep(.73,.84+aa,abs(q.x));
++          a=(1.-smoothstep(.73,.84+aa,abs(q.x)))*smoothstep(-1.,-.18,q.y);
+           c=mix(tint,vec3(.003,.008,.017),smoothstep(.28,.43+aa*.5,abs(q.x)));
+-        }else{
++        }else if(kind<9.5){
+           // A dark outer keyline against snow, a pale inner one against
+@@ -150,2 +159,11 @@
+           c=mix(c,vec3(.013,.004,.033),smoothstep(-.026-aa,-.026+aa,edge));
++        }else{
++          // Viewed edge-on, a ground ring can be less than a pixel tall.
++          // Raised end stops show both limits of the slippery surface.
++          vec2 p=vec2(abs(q.x),q.y);
++          float edge=min(.985-p.x,min(p.y+.91,max(-.27-p.y,p.x-.78)));
++          float aa=clamp(.34*fwidth(edge),.035,.17);
++          a=smoothstep(-aa,aa,edge)*(1.-smoothstep(.54,.95,p.y));
++          c=mix(vec3(.022,.003,.046),tint,smoothstep(.0,.1,edge));
++          c=mix(c,vec3(1.,.84,.98),smoothstep(.19,.26,edge));
+         }
+@@ -353,6 +371,11 @@
+
+-  private sign(gate:ItemGate,gap:number,eye:T.Vector3,notice:number,speed:number,guided:boolean) {
++  private sign(gate:ItemGate,gap:number,eye:T.Vector3,notice:number,speed:number,guided:boolean,pickupGap:number) {
+     const {distance,lateral}=gate,pad=gate.kind==='pad'
++    const fast=smooth(speed,30,64)
++    // Hand off to the rails as the lane comes into view. At racing speed
++    // the face withdraws from 60 m, leaving the actual bend unobstructed.
+     const gain=smooth(gap,9,19)*(1-smooth(gap,notice,notice+42))
+-    const fast=smooth(speed,30,64)
++    const preview=smooth(gap,15+12*fast,40+20*fast)
++    if(preview<=.001)return gain
++    const alpha=preview*gain
+     const far=T.MathUtils.lerp(smooth(gap,42,82),smooth(gap,19,72),fast)
+@@ -369,4 +392,11 @@
+     const x=far*(Math.sign(lateral)*(1.72+.09*help)*scale-projected)
+-    const y=((pad?1.25:1.11)+.48*far)*scale+fast*gap*.066*smooth(gap,90,156)
+-    const w=(pad?1.62:1.06+.56*far)*scale,h=(pad?1.04+.64*far:1+.68*far)*scale
++    // Keep the faces above the road horizon even when the turn ahead is
++    // projected behind one of them. Only a slim pointer reaches the lane.
++    // Separate the far strip from the intervening prize row. A large cross
++    // pointing at a support gear can otherwise read as "avoid this prize".
++    const stack=smooth(pickupGap,-54,0)*(1-smooth(pickupGap,14,67))
++    const lift=(.042+.024*smooth(gap,108,156))*gap+(21-help*10)*stack
++    const y=((pad?1.25:1.11)+.48*far)*scale+T.MathUtils.lerp(1.3,lift,fast)
++    const face=scale*(.58+.42*preview)
++    const w=(pad?1.62:1.06+.56*far)*face,h=(pad?1.04+.64*far:1+.68*far)*face
+     const color=pad?aqua:0xff7223
+@@ -374,5 +404,5 @@
+       const rise=y-h*.44
+-      this.mark(Stamp.Post,color,gain*far*.8,x*.5,rise*.5,0,.19*scale,Math.hypot(x,rise)*.5,false,-Math.atan2(x,rise))
+-    }
+-    this.mark(pad?Stamp.Arrow:Stamp.Warning,color,gain,x,y,0,w,h,false)
++      this.mark(Stamp.Post,color,alpha*far*(.7-.66*stack),x*.5,rise*.5,0,.16*face,Math.hypot(x,rise)*.5,false,-Math.atan2(x,rise))
++    }
++    this.mark(pad?Stamp.Arrow:Stamp.Warning,color,alpha,x,y,0,w,h,false)
+     return gain
+@@ -397,2 +427,3 @@
+
++    let pickupGap=Infinity
+     for(const g of items.gates){
+@@ -401,4 +432,6 @@
+         if(gap>9&&gap<notice+42) {
+-          const gain=this.sign(g,gap,eye,notice,frame.player.speed,guided)
+-          if(g.kind==='pad') {
++          const gain=this.sign(g,gap,eye,notice,frame.player.speed,guided,pickupGap)
++          const entry=gap-g.length*.49
++          if(g.kind==='pad'&&entry>1) {
++            const light=gain*smooth(entry,1,12)
+             this.locate(g.distance-g.length*.49,g.lateral)
+@@ -406,4 +439,4 @@
+               const x=g.width*.46*side
+-              this.mark(Stamp.Light,aqua,gain*.84,x,.2,0,.53,.78,false)
+-              this.mark(Stamp.Streak,0xc9ffff,gain,x,.32,0,.27,.39,false,Math.PI)
++              this.mark(Stamp.Light,aqua,light*.84,x,.2,0,.53,.78,false)
++              this.mark(Stamp.Streak,0xc9ffff,light,x,.32,0,.27,.39,false,Math.PI)
+             }
+@@ -413,2 +446,5 @@
+       }
++      // Gates are in course order. Use the row even on cooldown so another
++      // car collecting a prize cannot make the lane guidance jump.
++      pickupGap=gap
+       if(g.cooldown>0)continue
+@@ -433,4 +469,5 @@
+         const spread=motion?.44+.56*smooth(age,0,oilTime.prime):1
+-        const opacity=Math.min(ready?.97:.52,shot.life*3)
+-        this.mark(Stamp.Slick,0x221834,opacity,0,.051,0,1.87*spread,2.81*spread)
++        const opacity=Math.min(ready?.97:.86,shot.life*3)
++        const {halfWidth,halfLength}=oilFootprint
++        this.mark(Stamp.Slick,ready?0xffffff:0,opacity,0,.051,0,halfWidth*spread/rimRadius,halfLength*spread/rimRadius)
+         if(shot.owner!==0&&gap>6&&gap<116) {
+@@ -438,4 +475,6 @@
+           const alpha=smooth(gap,6,14)*(1-smooth(gap,91,116))*Math.min(1,shot.life*3)
++          const height=.24+.24*smooth(gap,14,64)
++          this.mark(Stamp.SlickEdge,paint.oil,alpha,0,.04+height,0,halfWidth,height,false)
+           this.basis.setFromRotationMatrix(this.matrix.lookAt(eye,this.origin,up))
+-          this.mark(Stamp.Drop,paint.oil,alpha,0,1.15*scale,0,1.18*scale,1.08*scale,false)
++          this.mark(Stamp.Drop,paint.oil,alpha,0,1.54*scale,0,1.18*scale,1.08*scale,false)
+         }

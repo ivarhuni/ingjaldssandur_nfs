@@ -1,0 +1,87 @@
+.wildlife-title,.wildlife-cue {
+  position:absolute;display:flex;gap:.7em;align-items:center;
+  background:#061529f5;color:white;
+}
+.wildlife-title {
+  left:var(--edge);top:var(--inset);padding:.66em 1.85em .66em .8em;
+  clip-path:polygon(0 0,100% 0,calc(100% - .88em) 100%,0 100%);
+}
+.wildlife-title svg {width:3.15em}
+.wildlife-title small {color:var(--ice);font:700 max(.96em,12px)/1 var(--body)}
+.wildlife-title b {display:block;font:italic 800 1.8em/1 var(--display);margin-top:.08em}
+.wildlife-album {
+  position:absolute;top:var(--inset);right:var(--edge);display:flex;gap:.6em;
+  filter:drop-shadow(0 .18em .28em #06152980);
+}
+.wildlife-album>div {
+  background:#082138ed;display:grid;place-items:center;width:4.75em;aspect-ratio:4/3;
+  border:.16em solid #c5e7e9;transform:rotate(-4deg);position:relative;
+}
+.wildlife-album>div:nth-child(2){transform:rotate(3deg)}
+.wildlife-album>div:nth-child(3){transform:rotate(-1deg)}
+.wildlife-album svg {width:52%;opacity:.46;filter:grayscale(1)}
+.wildlife-album .wildlife-earned svg {filter:none;opacity:1}
+.wildlife-album .wildlife-earned {border-color:white}
+.wildlife-album canvas {position:absolute;inset:0;width:100%;height:100%;display:none}
+.wildlife-album .wildlife-print canvas {display:block}
+.wildlife-album .wildlife-print svg {width:1.55em;position:absolute;right:-.45em;bottom:-.46em;z-index:1}
+.wildlife-cue {
+  left:50%;bottom:6vh;transform:translateX(-50%);padding:.6em 1.24em .7em;
+  white-space:nowrap;font:700 clamp(18px,min(2.15vw,3.9vh),56px)/1.05 var(--display);
+}
+.wildlife:is([data-guide=left],[data-guide=right]) .wildlife-cue::after {
+  content:"";position:absolute;width:1.5em;height:1.45em;background:var(--ice);
+  clip-path:polygon(0 33%,49% 33%,49% 0,100% 50%,49% 100%,49% 67%,0 67%);
+}
+.wildlife[data-guide=left] .wildlife-cue::after {right:calc(100% + .46em);transform:rotate(180deg)}
+.wildlife[data-guide=right] .wildlife-cue::after {left:calc(100% + .46em)}
+.wildlife-cue kbd {font-size:.92em;color:var(--navy);background:var(--ice)}
+.wildlife-cue i {position:absolute;height:.2em;bottom:0;left:0;width:100%;background:var(--ice);transform-origin:left}
+.wildlife[data-state=ready] .wildlife-cue,.wildlife[data-state=success] .wildlife-cue {
+  background:#ffda57;color:var(--navy);box-shadow:0 0 0 .12em var(--navy);
+}
+.wildlife[data-state=ready] kbd {background:var(--navy);color:white}
+.wildlife-cue kbd:empty,.wildlife:is([data-state=success],[data-state=ready]) .wildlife-cue i,
+.wildlife:not([data-phase=drive]) :is(.wildlife-cue,.wildlife-frame),
+.wildlife[data-phase=drive] .story-voice {display:none}
+.wildlife-frame {
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:70vh;height:49vh;filter:drop-shadow(0 0 .12em #061529);
+}
+.wildlife-frame i {
+  border-color:white;border-style:solid;border-width:.28em 0 0 .28em;border-top-left-radius:.4em;
+  width:7vh;height:7vh;position:absolute;inset:0 auto auto 0;
+}
+.wildlife-frame i:nth-child(2) {inset:0 0 auto auto;transform:rotate(90deg)}
+.wildlife-frame i:nth-child(3) {inset:auto 0 0 auto;transform:rotate(180deg)}
+.wildlife-frame i:nth-child(4) {inset:auto auto 0 0;transform:rotate(270deg)}
+.wildlife:is([data-kind=fishing],[data-state=success]) .wildlife-frame {display:none}
+.wildlife[data-state=ready] .wildlife-frame i {border-color:#ffda57}
+.wildlife[data-kind=birds][data-phase=outro] .wildlife-album {
+  right:50%;transform:translateX(50%);top:27%;gap:1.1em;
+}
+.wildlife[data-kind=birds][data-phase=outro] .wildlife-album>div {
+  width:min(27vw,40vh);border-width:.38em .38em 1.96em;aspect-ratio:1.15;
+}
+.wildlife[data-kind=birds][data-phase=outro] .wildlife-album .wildlife-print svg {width:19%}
+.wildlife-album span {display:none}
+.wildlife[data-kind=birds][data-phase=outro] .wildlife-album span {
+  display:block;position:absolute;bottom:-1.24em;color:var(--navy);font:italic 800 1.3em/1 var(--display);
+}
+.wildlife .story-voice button {position:relative;z-index:2}
+
+@media (prefers-reduced-motion:no-preference) {
+  .wildlife-motion .wildlife-album .wildlife-earned {animation:wildlife-arrive .55s ease-out}
+  .wildlife-motion[data-state=ready] .wildlife-cue kbd {animation:wildlife-call 1.12s ease-in-out infinite}
+}
+@keyframes wildlife-arrive {
+  0% {scale:1.08}
+  100% {scale:1}
+}
+@keyframes wildlife-call {
+  0%,100% {scale:1}
+  50% {scale:1.13}
+}
+@media (max-height:610px) {
+  .wildlife-title,.wildlife-album {font-size:13px}
+}

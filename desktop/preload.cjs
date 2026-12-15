@@ -1,0 +1,25 @@
+'use strict'
+
+const { contextBridge, ipcRenderer } = require('electron')
+
+// An immutable copy crosses the context bridge. Never block rendering on IPC
+// and never expose Electron, the IPC event or native handles to the page.
+let devices = []
+ipcRenderer.on('sandur:joysticks', (_event, snapshot) => { devices = snapshot })
+contextBridge.exposeInMainWorld('sandur', { getJoysticks: () => devices })
+contextBridge.exposeInMainWorld('sandurLan', {
+  addresses: () => ipcRenderer.invoke('sandur:lan-addresses'),
+  invite: action => {
+    if ((action !== 'copy' && action !== 'paste') || window.top !== window ||
+        !document.hasFocus() || !navigator.userActivation.isActive ||
+        document.body?.dataset.screen !== 'lan' || !document.activeElement?.matches(
+          '.lan-menu button[data-lan="' + action + '"]:enabled')) return Promise.resolve(false)
+    return ipcRenderer.invoke('sandur:lan-invite', action)
+  },
+  command: message => ipcRenderer.send('sandur:lan-command', message),
+  listen: listener => {
+    const onMessage = (_event, data) => listener(data)
+    ipcRenderer.on('sandur:lan-event', onMessage)
+    return () => { ipcRenderer.off('sandur:lan-event', onMessage) }
+  },
+})

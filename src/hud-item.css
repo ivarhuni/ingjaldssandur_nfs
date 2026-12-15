@@ -1,0 +1,267 @@
+/* Keep the draw and the action together under the driver's portrait. The
+   frame stays in place through the reveal, a remap or a changing lap split. */
+.hud-power-rack {
+  --window:clamp(70px,min(9.5vw,14.5vh),198px);
+  margin-left:-.65em;
+}
+.hud-power-rack:has(> :not([hidden])) {margin-block:.8em .5em}
+.hud-power-slot {
+  --lane:#ffca44;
+  position:relative;
+  display:flex;
+  width:max-content;
+  align-items:center;
+  gap:.75em;
+  padding-right:1.45em;
+  isolation:isolate;
+  letter-spacing:0;
+  text-transform:none;
+}
+.hud-power-slot[data-lane="support"] {--lane:#50dfff}
+.hud-power-slot[data-lane="attack"] {--lane:#ff6858}
+.hud-power-slot.is-spent {--lane:#c4ff6a}
+.hud-power-slot::before {
+  content:"";
+  z-index:-1;
+  position:absolute;
+  inset:17% 0 17% 20%;
+  background:linear-gradient(106deg,#132c47,#061428f5 60%);
+  transform:skewX(-10deg);
+}
+.hud-power-emblem {
+  position:relative;
+  display:block;
+  width:var(--window);
+  height:var(--window);
+  flex:none;
+  color:var(--lane);
+  filter:drop-shadow(0 .2em .19em #0211229e);
+}
+.hud-power-emblem svg {display:block;width:100%;height:100%}
+.hud-prize-frame {position:absolute;inset:0}
+.hud-auto-track,.hud-auto-time {display:none}
+.is-timed .hud-auto-track {display:block;stroke:#456081}
+.is-timed .hud-auto-time {display:block;stroke:currentColor;stroke-dasharray:var(--clock) 100}
+.hud-prize {
+  position:absolute;
+  inset:10%;
+  filter:drop-shadow(0 .22em .08em #020e20c2);
+}
+.hud-power-label strong {
+  display:block;
+  text-transform:uppercase;
+  white-space:nowrap;
+  font:italic 800 max(20px,2em)/1 var(--display);
+}
+.hud-power-label small:not(:empty),.hud-power-label span {
+  display:block;
+  margin-top:.18em;
+  font:600 max(13px,1.1em)/1.12 var(--body);
+  color:#c8e4f5;
+  white-space:nowrap;
+}
+.hud-power-label span {color:#bbff38}
+.hud-power-label span.is-guarded {color:#b4e9ff}
+.hud-power-label:has(span:not([hidden])) small {display:none}
+.hud-power-input {
+  position:relative;
+  margin-left:-1em;
+  flex:none;
+}
+.hud-power-slot:not(.is-spent) .hud-power-input:has(kbd[hidden]) {display:none}
+.hud-power-slot kbd {
+  display:grid;
+  place-items:center;
+  min-width:1.8em;
+  min-height:1.8em;
+  padding:.1em .26em .2em;
+  font-size:max(20px,1.84em);
+  background:linear-gradient(#fffffa 34%,#bdeeff);
+  color:#031527;
+  border:.1em solid #061327;
+  border-radius:.42em;
+  box-shadow:inset 0 -.15em .04em #6296b1,0 .09em .16em #031221a1;
+}
+.hud-power-slot kbd.is-wide {
+  min-width:2.5em;
+  min-height:2.65em;
+  padding:.25em .4em .4em;
+  font-size:max(13px,1.17em);
+  max-width:7em;
+}
+.hud-power-slot kbd.is-face {
+  width:max(54px,2.65em);
+  min-height:0;
+  padding:0 0 2px;
+}
+.hud-power-input > svg {display:none}
+.is-spent .hud-power-input > svg {display:block;width:max(36px,3.35em)}
+.is-queued .hud-power-input > svg {
+  position:absolute;
+  display:block;
+  width:max(22px,1.9em);
+  top:-.72em;
+  right:-.5em;
+}
+.hud-assisted-rookie .hud-power-slot {padding-right:.8em}
+.hud-assisted-rookie .hud-power-slot::before {inset:14% 0 14% 25%}
+.hud-power-slot.can-block {--lane:#ff4c25}
+.hud-power-slot.can-block::before {background:#ae2709}
+.hud-power-slot.can-block kbd {
+  background:linear-gradient(#fff5b3,#ffc33a);
+  box-shadow:inset 0 -.15em .04em #dd8613,0 .09em .16em #031221a1;
+}
+
+/* The first three road signs keep their actual lane order. */
+.hud-power-slot[data-item="cog"] {gap:1em;padding:.5em 1.35em .5em .8em}
+.hud-power-slot[data-item="cog"]::before {inset:0;background:#071426ed}
+.hud-power-slot[data-item="cog"] .hud-power-emblem {
+  display:flex;
+  gap:.4em;
+  width:auto;
+  height:auto;
+}
+.hud-power-slot[data-item="cog"] svg {
+  width:clamp(38px,6.9vmin,94px);
+  aspect-ratio:1;
+}
+.hud-power-slot[data-item="cog"] b:first-child {color:#73ddff}
+.hud-power-slot[data-item="cog"] b:nth-child(2) {color:#ffda6b}
+.hud-power-slot[data-item="cog"] b:last-child {color:#ff998b}
+.hud-power-slot:is([data-item="rolling"],[data-item="cog"]) strong {font-size:max(17px,1.6em)}
+.hud-power-slot[data-item="rolling"] .hud-prize {overflow:hidden;border-radius:16%}
+.hud-reel {display:block;height:100%}
+.hud-reel svg:not(:last-child) {display:none}
+.hud-trade-old {
+  display:flex;
+  position:absolute;
+  bottom:0;
+  left:-4%;
+  width:max(49px,52%);
+  padding:2%;
+  background:#051224;
+  border-radius:.45em;
+  align-items:center;
+}
+.hud-trade-old svg:first-child {width:66%}
+.hud-trade-old svg:last-child {width:34%}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-power-slot.with-motion .hud-reel svg {display:block}
+  .hud-power-slot.with-motion .hud-reel {animation:hud-roll var(--draw) cubic-bezier(.38,.26,.35,.92) forwards}
+  .hud-power-slot.with-motion:not(.is-spent) .hud-prize > svg {animation:hud-collect .32s cubic-bezier(.16,.8,.2,1)}
+  .hud-power-slot.with-motion.is-spent .hud-prize {animation:hud-used .48s ease-out forwards}
+  .hud-power-slot.with-motion .hud-trade-old {animation:hud-trade .4s ease-out}
+  .hud-power-slot.with-motion.can-block kbd {animation:hud-block .45s ease-out 2}
+  .hud-power-slot.with-motion .in-range::after {animation:hud-lock .62s ease-out 3}
+}
+@keyframes hud-lock {45% {transform:scale(.9)}}
+@keyframes hud-collect {
+  0% {transform:translateY(19%) scale(.79) rotate(-11deg)}
+  55% {transform:scale(1.13) rotate(3deg)}
+}
+@keyframes hud-roll {to {transform:translateY(calc(-100% * var(--choices)))}}
+@keyframes hud-used {
+  16% {transform:scale(1.13)}
+  65% {transform:scale(1)}
+  100% {transform:scale(.82);opacity:.66}
+}
+@keyframes hud-trade {from {transform:translateX(40%) scale(1.17)}}
+@keyframes hud-block {50% {transform:scale(1.1)}}
+@media (max-width:960px),(max-height:560px) {
+  .hud-power-slot {gap:.55em;padding-right:1.15em}
+  .hud-power-slot::before {inset:10% 0 10% 20%}
+  .hud-power-input {margin-left:-.7em}
+  .hud-power-slot kbd.is-wide:not(.is-face) {max-width:5.7em}
+}
+@media (max-width:850px) {
+  .hud-power-slot .hud-power-label span {max-width:7em;white-space:normal;text-wrap:balance}
+  .hud-power-slot .hud-power-label small,
+  .hud-power-slot:has(kbd.is-wide:not(.is-face)) .hud-power-label,
+  .hud-power-slot[data-item="cog"] .hud-power-label,
+  .hud-power-slot[data-item="rolling"] .hud-power-label {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+  }
+}
+@media (max-width:650px) {
+  .hud-power-slot:not(.rival-guard) .hud-power-label {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+  }
+}
+@media (max-height:440px) {
+  .hud-power-rack {--window:64px}
+}
+@media (max-height:440px),(max-width:500px) {
+  .hud-notices:has(.hud-effect:not([hidden])) [data-split] {display:none}
+}
+@media (max-width:500px) {
+  .hud-power-rack {margin-left:0}
+  .hud-standing:has(.hud-power-slot:not([hidden])) ~ .hud-turn {top:calc(var(--hud-top) + 11em)}
+  .hud-standing:has(.hud-effect:not([hidden])) ~ .hud-turn {top:calc(var(--hud-top) + 12.35em)}
+  .hud-threat.from-front:is([data-side="-1"],[data-side="1"]) {top:max(39%,278px)}
+}
+
+/* The LAN gap line sits beside Pause. Leave a clear corridor between it
+   and a slick ahead, even when a long driver name wraps. */
+@media (min-width:501px) and (max-width:1140px) {
+  #telemetry:has(> .circuit-link) .race-hud .hud-threat.from-front[data-side="1"] {
+    --clearance:min(8vw,22vw - 3.3rem - max(43px,7vmin));
+  }
+  #telemetry:has(.hud-threat.from-front:not([hidden])) .circuit-link {max-width:25vw}
+}
+@media (max-width:500px) {
+  #telemetry .circuit-link {top:calc(var(--hud-top,3vh) + 58px);max-width:30vw}
+  #telemetry:has(> .circuit-link) .hud-standing ~ .hud-turn {top:calc(var(--hud-top) + 12.35em)}
+  #telemetry:has(> .circuit-link) .race-hud .hud-power-label {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+  }
+}
+
+/* A second keycap belongs to the same action. It stays visible even when the
+   assisted or narrow layout hides the item name and the longer driving tip. */
+.hud-power-rear {
+  display:grid;
+  position:relative;
+  justify-items:center;
+  gap:.18em;
+  margin-left:1em;
+  font:700 max(12px,1.05em)/1 var(--body);
+  color:#aceaff;
+}
+.hud-power-rear::before {
+  content:"+";
+  position:absolute;
+  top:.06em;
+  right:calc(100% + .22em);
+  font:800 1.4em/1 var(--display);
+  color:white;
+}
+.hud-power-slot .hud-power-rear kbd {
+  min-height:1.6em;
+  min-width:1.75em;
+  max-width:6em;
+  font-size:1.16em;
+  color:#b7eeff;
+  background:#0c2744;
+  border:1px solid currentColor;
+  box-shadow:inset 0 -.15em #275274;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.hud-power-slot .hud-power-rear kbd.is-face {width:2.1em}
+.hud-power-slot.is-rear {--lane:#a8ff48}
+.is-rear .hud-power-rear {color:var(--lane)}
+.is-rear .hud-power-rear::after {
+  content:"";
+  position:absolute;
+  bottom:.2em;
+  right:calc(100% + .26em);
+  width:.75em;
+  height:.58em;
+  background:currentColor;
+  clip-path:polygon(0 0,50% 42%,100% 0,100% 53%,50% 100%,0 53%);
+}
+.is-rear .hud-power-rear kbd {
+  background:var(--lane);
+  color:#061728;
+  box-shadow:inset 0 -.15em #5ab536;
+}

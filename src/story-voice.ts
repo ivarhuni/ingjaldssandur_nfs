@@ -1,0 +1,174 @@
+import type { StoryPlay } from './story-play'
+import type { AtlasId } from './story-atlas'
+import { connectHandset, handsetClip } from './handset-sound'
+
+// Vite supplies local asset URLs on desktop and data URLs in the standalone
+// build. Node can exercise the transport with an injected decoder.
+const urls = import.meta.env?.MODE
+  ? import.meta.glob<string>('./story-voices/*.mp3', { query: '?url', import: 'default', eager: true })
+  : {}
+
+async function decode(ctx: AudioContext, id: string, signal: AbortSignal) {
+  const url = urls[`./story-voices/${id}.mp3`]
+  if (!url) return
+  const response = await fetch(url, {signal})
+  if (!response.ok || signal.aborted) return
+  const bytes = await response.arrayBuffer()
+  if (!signal.aborted) return ctx.decodeAudioData(bytes)
+}
+
+export function storyVoiceId(play: Pick<StoryPlay,'chapter'|'cue'>) {
+  const {phase,index}=play.cue
+  if (phase === 'done') return
+  return `${play.chapter.id}-${phase}-${index + 1}`
+}
+
+type Cue = {
+  play?: StoryPlay
+  id: string
+  request: AbortController
+  timer?: ReturnType<typeof setTimeout>
+  onEnd?: () => void
+  buffer?: AudioBuffer
+  offset: number
+  radio: boolean
+  handset?: AudioBuffer
+}
+
+// Keep only the current line. Changing targets within a step or switching the
+// caption language must not replay a line that has already finished.
+export class StoryVoice {
+  private cue?: Cue
+  private source?: AudioBufferSourceNode
+  private disconnectHandset?: () => void
+  // Map pins and the latest exchange are revisited often. Bound decoded
+  // samples independently from the compressed offline collection.
+  private readonly recent=new Map<string, AudioBuffer>()
+  private started = 0
+  private enabled = false
+
+  constructor(
+    private readonly ctx: AudioContext,
+    private readonly output: AudioNode,
+    private readonly duck: (speaking: boolean) => void,
+    private readonly load = decode,
+  ) {}
+
+  get transmitting(): boolean {
+    return !!this.source?.buffer && !!this.cue?.radio && (!this.ctx.state || this.ctx.state === 'running')
+      && this.ctx.currentTime - this.started < this.source.buffer.duration
+  }
+
+  line(play?: StoryPlay, onEnd?: () => void, radio = false) {
+    if (play || this.cue?.play) this.select(play && storyVoiceId(play), play, onEnd, 0, radio)
+  }
+
+  host(id?: AtlasId, index = 0, onEnd?: () => void, radio = false) {
+    if (id && id !== 'year') this.select(`host-${id}-${index + 1}`, undefined, onEnd, 0, radio)
+    else if (this.cue && !this.cue.play) this.clear()
+  }
+
+  // Calls without a recorded line get just a quick radio acknowledgement.
+  // Use the speech transport so pause, skip and exit also stop the squelch.
+  signal(id: AtlasId, phase: string, index: number) {
+    const key = `signal-${id}-${phase}-${index}`
+    if (this.cue?.id === key) return
+    this.clear()
+    if (!this.ctx.createBuffer) return
+    const rate = this.ctx.sampleRate
+    this.cue = {id:key, request:new AbortController(), offset:0, radio:true,
+      buffer:this.ctx.createBuffer(1, Math.round(.35 * rate), rate)}
+    this.start()
+  }
+
+  pin(id?: AtlasId) {
+    // Holding an arrow may move across several stops in one second.
+    this.select(id && 'pin-' + id, undefined, undefined, 280)
+  }
+
+  clear() {
+    if (!this.cue) return
+    this.stop()
+    this.cue.request.abort()
+    clearTimeout(this.cue.timer)
+    this.cue = undefined
+  }
+
+  private select(id?: string, play?: StoryPlay, onEnd?: () => void, delay = 0, radio = false) {
+    // Moving in or out of earshot only changes the next transmission.
+    if (this.cue?.play === play && this.cue?.id === id) {
+      if (this.cue) this.cue.onEnd = onEnd
+      return
+    }
+    this.clear()
+    if (!id) return
+    const cue: Cue = {play, id, onEnd, radio, request: new AbortController(), offset: 0}
+    this.cue = cue
+    if (delay) cue.timer = setTimeout(() => this.read(cue), delay)
+    else this.read(cue)
+  }
+
+  private read(cue: Cue) {
+    const cached=this.recent.get(cue.id)
+    const pending=cached?Promise.resolve(cached):this.load(this.ctx,cue.id,cue.request.signal)
+    void pending.then(buffer => {
+      if (this.cue !== cue || !buffer) return
+      if(cached)this.recent.delete(cue.id)
+      this.recent.set(cue.id,buffer)
+      if(this.recent.size>6)this.recent.delete(this.recent.keys().next().value!)
+      cue.buffer = buffer
+      this.start()
+    }).catch(() => {
+      // A missing or undecodable clip leaves its caption and controls intact.
+    })
+  }
+
+  enable(enabled: boolean) {
+    if (this.enabled === enabled) return
+    this.enabled = enabled
+    if (enabled) this.start()
+    else this.stop()
+  }
+
+  private start() {
+    const cue = this.cue
+    if (!this.enabled || !cue?.buffer || this.source || cue.offset >= cue.buffer.duration) return
+    const buffer = cue.buffer
+    const source = this.ctx.createBufferSource()
+    if (cue.radio) {
+      cue.handset ??= handsetClip(this.ctx, buffer)
+      source.buffer = cue.handset
+      this.disconnectHandset = connectHandset(this.ctx, source, this.output)
+    } else {
+      source.buffer = buffer
+      source.connect(this.output)
+    }
+    source.onended = () => {
+      if (this.source !== source) return
+      cue.offset = buffer.duration
+      cue.handset = undefined
+      this.release(source)
+      if (!cue.play || storyVoiceId(cue.play) === cue.id) cue.onEnd?.()
+    }
+    this.started = this.ctx.currentTime - cue.offset
+    source.start(0, cue.offset)
+    this.source = source
+    this.duck(true)
+  }
+
+  private stop() {
+    if (!this.source) return
+    if (this.cue) this.cue.offset = Math.max(0, this.ctx.currentTime - this.started)
+    this.source.onended = null
+    this.source.stop()
+    this.release(this.source)
+  }
+
+  private release(source: AudioBufferSourceNode) {
+    source.disconnect()
+    this.disconnectHandset?.()
+    this.disconnectHandset = undefined
+    this.source = undefined
+    this.duck(false)
+  }
+}

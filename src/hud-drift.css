@@ -1,0 +1,155 @@
+/* One picture for the action, three sparks for the prize. Unlit outlines
+   stay hollow so the smallest reward is readable even without colour. */
+.hud-drift {
+  background:linear-gradient(102deg,#163650,#041020f5 64%);
+  padding:.4em .85em .55em;
+  --spark:2.35em;
+}
+.hud-drift[data-tier="0"] {--power:#d2e7fa}
+.hud-drift[data-tier="2"] {--power:#ffc147}
+.hud-drift[data-tier="3"] {--power:#ff83c8}
+.hud-drift-cue {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.45em;
+}
+.hud-drift-readout {text-align:center}
+/* Leave room for both languages. The key and arrow stay put when the
+   instruction changes from holding the slide to releasing it. */
+@media (min-width:661px) {
+  .race-hud:not(.hud-assisted-rookie) .hud-power-controls:not(.has-danger) .hud-drift-readout {
+    min-width:var(--message-width,10.8em);
+  }
+}
+.hud-drift-readout span {
+  display:block;
+  font:italic 800 max(15px,1.46em)/1.08 var(--display);
+  white-space:nowrap;
+  text-transform:none;
+}
+.hud-drift-sparks {display:flex;justify-content:center}
+.hud-drift-sparks svg {
+  display:block;
+  width:var(--spark);
+  overflow:visible;
+  fill:#0b2337;
+  stroke:#7393ae;
+}
+.hud-drift-sparks path+path {stroke:none;opacity:var(--facet,0)}
+.hud-drift[data-tier="1"] .hud-drift-sparks svg:first-child,
+.hud-drift[data-tier="2"] .hud-drift-sparks svg:nth-child(-n+2),
+.hud-drift[data-tier="3"] .hud-drift-sparks svg {
+  fill:var(--power);
+  stroke:var(--power);
+  --facet:1;
+}
+.hud-drift kbd {
+  font-size:max(16px,1.42em);
+  background:#ffc147;
+  box-shadow:inset 0 2px #fff1ab,0 3px #bb5a00;
+  margin-bottom:3px;
+}
+.hud-drift[data-stage="charging"] kbd {
+  transform:translateY(2px);
+  box-shadow:inset 0 2px #fff1ab,0 1px #bb5a00;
+}
+.hud-drift:is([data-stage="accelerate"],[data-stage="catch"],[data-stage="banked"]) kbd {
+  background:#66ffc2;
+  box-shadow:inset 0 2px #e4fff6,0 3px #129773;
+}
+.hud-drift-wait {display:none;width:2.25em;flex:none}
+.hud-drift.is-counting .hud-drift-track i {background:#ffd572}
+.hud-drift-action {
+  display:block;
+  width:max(36px,3.55em);
+  flex:none;
+  color:var(--power);
+}
+.hud-drift-action > *, .hud-drift-bend, .hud-drift-straight {display:none}
+.hud-drift:is([data-stage="hold"],[data-stage="charging"]) .hud-press,
+.hud-drift[data-stage="release"] .hud-lift,
+.hud-drift:is([data-stage="steering"],[data-stage="straighten"]) .hud-wheel,
+.hud-drift[data-stage="steering"] .hud-drift-bend,
+.hud-drift[data-stage="straighten"] .hud-drift-straight,
+.hud-drift[data-stage="boost"] .hud-drift-go,
+.hud-drift[data-stage="banked"] .hud-drift-wait,
+.hud-drift:is([data-stage="accelerate"],[data-stage="catch"],[data-stage="banked"]) .hud-throttle,
+.hud-drift[data-stage="recover"] .hud-recover,
+.hud-drift[data-stage="flags"] .hud-pad-flags,
+.hud-drift[data-stage="hop"] .hud-pad-arc,
+.hud-drift[data-stage="landed"] .hud-pad-star {display:block}
+.hud-drift.to-left .hud-drift-bend {transform:translateX(56px) scaleX(-1)}
+.hud-drift:is([data-stage="flags"],[data-stage="hop"],[data-stage="landed"]) {
+  --power:#ffd572;
+  --message-width:0;
+}
+.hud-drift:is([data-stage="boost"],[data-stage="banked"],[data-stage="landed"]) .hud-drift-cue span {
+  color:var(--power);
+}
+.hud-drift:is([data-stage="hold"],[data-stage="flags"],[data-stage="hop"],[data-stage="landed"])
+  :is(.hud-drift-track,.hud-drift-sparks) {display:none}
+.hud-drift-track {
+  height:max(6px,.6em);
+  margin-top:.32em;
+  position:relative;
+  transform:skewX(-22deg);
+  background:#40576f;
+}
+.hud-drift-track i {
+  display:block;
+  height:100%;
+  background:var(--power);
+  transform-origin:left;
+}
+/* The same rail measures time after release. No tier dividers then. */
+.hud-drift:not([data-stage="boost"],[data-stage="banked"],[data-stage="catch"]) .hud-drift-track::after {
+  content:"";
+  position:absolute;
+  inset:0 33.333%;
+  border-inline:max(2px,.25em) solid var(--hud-ink);
+}
+.hud-assisted-rookie .hud-drift {--spark:2.82em}
+.hud-assisted-rookie .hud-drift-action {width:max(40px,3.9em)}
+@media (max-width:660px) {
+  .hud-drift .hud-drift-readout span {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+  .hud-drift {--spark:1.95em}
+  .hud-drift-action {width:3em}
+}
+@media (max-width:560px) {
+  .hud-drift {--spark:1.73em}
+  .hud-drift-action {width:2.48em}
+  .hud-drift-cue {gap:.25em}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-motion .hud-drift[data-tier="1"] .hud-drift-sparks svg:first-child,
+  .hud-motion .hud-drift[data-tier="2"] .hud-drift-sparks svg:nth-child(2),
+  .hud-motion .hud-drift[data-tier="3"] .hud-drift-sparks svg:last-child {
+    animation:hud-ignite .32s ease-out;
+  }
+  .hud-motion .hud-drift[data-stage="release"] kbd {animation:hud-lift-key .28s ease-out}
+  .hud-motion .hud-drift[data-stage="catch"] kbd {animation:hud-press-key .24s ease-out}
+  .hud-motion .hud-drift[data-stage="boost"] .hud-drift-action {animation:hud-launch .3s ease-out}
+}
+@keyframes hud-ignite {
+  0% {transform:scale(.65)}
+  38% {transform:scale(1.27);fill:#fff}
+}
+@keyframes hud-lift-key {
+  0% {transform:translateY(2px)}
+  40% {transform:translateY(-3px)}
+}
+@keyframes hud-press-key {
+  0% {transform:translateY(-2px)}
+  40% {transform:translateY(2px)}
+}
+@keyframes hud-launch {
+  0% {transform:translateX(-25%)}
+  46% {transform:translateX(8%)}
+}

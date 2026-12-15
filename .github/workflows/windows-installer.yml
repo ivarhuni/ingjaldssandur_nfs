@@ -1,0 +1,81 @@
+# Installs, updates, uninstalls and reinstalls the Windows setup on a clean
+# runner, as the current user, and opens the game to its title menu each time.
+# Runs when packaging changes and on demand. For v* tags, ci.yml calls it and
+# drafts the release only after it passes.
+name: Windows installer
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/windows-installer.yml
+      - desktop/**
+      - desktop-install/**
+      - scripts/build-info.mjs
+      - scripts/check-windows-installer.mjs
+      - scripts/package-desktop.mjs
+      - scripts/package-installers.mjs
+      - package.json
+      - package-lock.json
+      - vite.config.ts
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/windows-installer.yml
+      - desktop/**
+      - desktop-install/**
+      - scripts/build-info.mjs
+      - scripts/check-windows-installer.mjs
+      - scripts/package-desktop.mjs
+      - scripts/package-installers.mjs
+      - package.json
+      - package-lock.json
+      - vite.config.ts
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Install, update, uninstall and reinstall
+    runs-on: windows-latest
+    timeout-minutes: 45
+    # Set on the job because github.workflow names the caller when ci.yml calls
+    # this workflow, and a group shared with the caller would deadlock.
+    concurrency:
+      group: windows-installer-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # npm ci empties node_modules, so restore the SDL download after it.
+      - name: Restore SDL
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/sandur/win32
+          key: sdl-win32-${{ hashFiles('scripts/package-desktop.mjs') }}
+      # windows-2025 images include 7-Zip but not NSIS. Match the Mac's NSIS 3.13.
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (-not (Test-Path $nsis)) { choco install nsis --version=3.13.0 --no-progress -y }
+          & $nsis /VERSION
+          "7-Zip " + (Get-Item (Join-Path $env:ProgramFiles '7-Zip\7z.exe')).VersionInfo.ProductVersion
+      - run: npm run check:windows-installer
+      - name: Keep the title screen captures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer-screens
+          path: .studio/installer-check/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

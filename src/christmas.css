@@ -1,0 +1,146 @@
+/* A separate invitation above the logbook. Up from chapter one always
+   lands on the winter episode, without changing any chapter's number. */
+.story-picker .christmas-entry {
+  position:absolute;isolation:isolate;right:23vw;bottom:calc(100% + 8.2vh);
+  width:min(25.6vw,43vh);height:8.4vh;padding:0 .64em 0 .33em;display:flex;
+  align-items:center;justify-content:space-between;gap:.36em;
+  font:italic 800 clamp(14px,min(1.92vw,3.45vh),52px)/1 var(--display);
+  text-transform:uppercase;white-space:nowrap;color:#fff5da;
+}
+.christmas-entry::before,.christmas-entry::after {
+  content:'';position:absolute;inset:0;transform:skewX(-10deg);z-index:-1;
+}
+.christmas-entry::before {
+  background:linear-gradient(115deg,#185454,#082238 76%);border:solid #ffcd64;border-width:.08em 0;
+}
+.christmas-entry:focus::before {background:var(--focus);border-color:white}
+.christmas-entry:focus::after {left:-.32em;width:.18em;background:white}
+.christmas-entry>svg:first-child {height:111%;width:32%;overflow:visible}
+.christmas-entry>svg:last-child {height:1em;width:1em;color:#ffda81}
+.christmas-entry:is(:hover,:focus),.christmas-entry:focus>svg:last-child {color:white}
+.christmas-entry span {flex:1}
+.story-picker:has(.christmas-entry:focus) .story-family p {background:#ffce58}
+.story-menu .christmas-preview small {color:#ffdf8a}
+.christmas-entry:focus+.christmas-preview {display:flex}
+.christmas-result>p {color:#ffdf8a}
+.christmas-result>h2 {max-width:46vw}
+.christmas-globe {
+  position:absolute;right:-1vw;top:50%;transform:translateY(-50%);width:42vw;
+  display:flex;justify-content:center;pointer-events:none;
+}
+.christmas-globe>svg {width:min(40vw,75vh);height:auto;filter:drop-shadow(0 1em 1.6em #031325aa)}
+.christmas-score {
+  display:flex;align-items:center;gap:.4em;margin-top:1em;font:700 max(13px,1.2em)/1 var(--body);
+}
+.christmas-score svg {width:1.6em;height:1.6em}
+.christmas-score svg+ b {font:italic 800 1.55em/1 var(--display)}
+.christmas-score svg:not(:first-child) {margin-left:.9em}
+@media (max-aspect-ratio: 7/5) {
+  .story-picker .christmas-entry {font-size:1.85vw;bottom:calc(100% + 10vh);height:6.5vh}
+  .story-picker .story-garage {font-size:1.68vw}
+}
+@media (orientation:portrait) {
+  .story-picker .christmas-entry {
+    bottom:-8vh;left:.7em;width:44vw;height:6vh;font-size:min(3.4vw,2vh);
+  }
+  .story-picker .story-garage {font-size:min(3.4vw,2vh)}
+  .christmas-entry:focus+.christmas-preview {display:none}
+  .christmas-score {font-size:2.4vw;gap:.16em}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .christmas-motion .christmas-twinkle {
+    animation:christmas-shine 2.6s ease-in-out infinite alternate;
+  }
+  .christmas-motion .christmas-aurora {animation:christmas-aurora 6s ease-in-out infinite alternate}
+  .christmas-motion .christmas-flakes {animation:christmas-fall 6s linear infinite}
+}
+@keyframes christmas-shine {
+  from {filter:drop-shadow(0 0 1px #ffc43d)}
+  to {filter:drop-shadow(0 0 6px #fff198)}
+}
+@keyframes christmas-aurora {
+  from {transform:translate(-12px,-14px) scale(1.12,1)}
+  to {transform:translate(-2px,7px) scale(1.04,1.05)}
+}
+@keyframes christmas-fall {
+  0% {transform:translate(2px,-27px);opacity:0}
+  18%,78% {opacity:1}
+  100% {transform:translate(-12px,38px);opacity:0}
+}
+
+/* Gold belongs to the route. Blue belongs to the optional side stars.
+   A filled bulb and its white filament stay visible after a stop. */
+.christmas-hud:is([data-phase=game],[data-phase=done]) {display:none}
+.christmas-route,.christmas-stars,.christmas-cheer {
+  position:absolute;top:var(--inset);background:var(--ink);padding:.66em 1.1em;
+  display:flex;align-items:center;gap:.9em;
+  clip-path:polygon(.4em 0,100% 0,calc(100% - .4em) 100%,0 100%);
+}
+.christmas-route {left:var(--edge)}
+.christmas-route small {display:block;font-size:max(12px,.93em);color:#ffda81}
+.christmas-route strong {display:block;font:italic 800 1.58em/1 var(--display);margin-top:.08em}
+.christmas-route [data-lights] svg {display:block;width:8.6em;height:auto;overflow:visible}
+.christmas-light {fill:#163554;color:#7898ae}
+.christmas-light.lit {fill:var(--glass);color:var(--glass);filter:drop-shadow(0 0 5px var(--glass))}
+.christmas-light:not(.lit) .christmas-filament {display:none}
+.christmas-hud .story-compass [data-pointer] {background:#ffca48}
+.christmas-hud .story-voice {border-color:#ffca48}
+.christmas-hud .story-words b {color:#ffda81}
+.christmas-hud .story-voice button:not(:hover,:focus) {background:#ffda81}
+.christmas-hud .story-command {background:#ffda81}
+.christmas-hud .story-command svg {width:1.82em;height:1.82em}
+.christmas-stars {right:var(--edge);gap:.44em}
+.christmas-stars b {font:italic 800 1.45em/1 var(--display)}
+.christmas-stars svg,.christmas-cheer svg {width:1.78em;height:1.78em}
+.christmas-stars i {
+  position:absolute;inset:auto 0 0;height:.19em;transform-origin:left;background:#78eaff;
+}
+.christmas-hud[data-boost] .christmas-stars {color:#78eaff}
+.christmas-hud[data-catch] .christmas-stars {background:#78eaff;color:var(--navy);font-weight:700}
+.christmas-hud:not([data-catch]) .christmas-stars kbd,.christmas-hud[data-catch] .christmas-stars b {display:none}
+.christmas-cheer {
+  left:50%;transform:translateX(-50%);gap:.45em;padding:.48em 1em;
+  font:italic 800 1.29em/1.1 var(--display);text-transform:uppercase;white-space:nowrap;
+}
+.christmas-hud:not([data-phase=drive]) :is(.christmas-stars,.christmas-cheer),
+.christmas-hud:not([data-arrival]) .christmas-cheer,
+.christmas-hud[data-arrival] :is(.story-compass,.story-instruments,.story-voice,.christmas-stars) {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .christmas-motion .christmas-light.lit {
+    transform-box:fill-box;transform-origin:50% 0%;animation:christmas-swing .74s ease-out;
+  }
+  .christmas-motion[data-boost] .christmas-stars svg,.christmas-motion[data-arrival] .christmas-cheer svg {
+    animation:christmas-pop .55s ease-out;
+  }
+  .christmas-motion [data-face] svg {
+    transform-origin:50% 100%;animation:christmas-hello .36s ease-out;
+  }
+}
+@keyframes christmas-swing {
+  0% {transform:rotate(-22deg)}
+  30% {transform:rotate(14deg)}
+  62% {transform:rotate(-7deg)}
+  85% {transform:rotate(3deg)}
+}
+@keyframes christmas-pop {
+  from {transform:scale(.65) rotate(-35deg)}
+  48% {transform:scale(1.32) rotate(12deg)}
+}
+@keyframes christmas-hello {
+  from {transform:translateY(.56em) rotate(-6deg)}
+  64% {transform:translateY(-.18em) rotate(2deg)}
+}
+@media (max-width:1000px),(max-height:570px) {
+  .christmas-route,.christmas-stars {padding:.58em .86em;gap:.5em}
+  .christmas-route [data-lights] svg {width:6.55em}
+  .christmas-route strong {font-size:1.3em}
+  .christmas-cheer {font-size:1.1em}
+}
+@media (max-aspect-ratio:7/5) {
+  .christmas-route [data-lights] svg {width:6em}
+  .christmas-cheer {top:19vh}
+}
+@media (orientation:portrait) {
+  .christmas-stars {top:10vh}
+  .christmas-route {flex-direction:column;align-items:start}
+}

@@ -1,0 +1,29 @@
+.circuit-wait .hud-count { visibility:hidden }
+.circuit-watching :is(.hud-dial,[data-player],.hud-power-controls,.hud-power-slot) { display:none }
+.circuit-watching .circuit-focus circle { fill:var(--ice) }
+.circuit-watching .circuit-message { top:8%; max-width:42vw; text-align:center; overflow-wrap:anywhere }
+.circuit-link,.circuit-message {
+  position:absolute;pointer-events:none;
+  background:#041020e8;padding:.38em .78em .46em;
+  font:700 clamp(14px,1.9vh,32px)/1.12 var(--display);
+  font-variant-numeric:tabular-nums;
+  text-transform:uppercase;letter-spacing:.042em;
+  color:var(--ice);
+  clip-path:polygon(.3em 0,100% 0,calc(100% - .3em) 100%,0 100%);
+}
+.circuit-link {
+  /* Stay alongside the field pause control, including its keyboard focus ring. */
+  top:calc(17vh + .25rem);right:calc(2.8vw + 3.3rem);text-align:right;
+  max-width:36vw;overflow-wrap:anywhere;text-wrap:balance;
+}
+.circuit-message {top:26%;left:50%;transform:translateX(-50%);color:white;font-size:clamp(18px,3.2vh,52px)}
+.circuit-message:empty {display:none}
+@media (max-width:720px),(max-height:530px) {
+  .circuit-link {top:max(72px,17vh + .25rem);max-width:37vw;font-size:13px}
+  .circuit-message {top:30%}
+  .circuit-watching .circuit-message {top:30%;max-width:56vw;white-space:normal}
+}
+@media (max-width:500px) {
+  .circuit-link {max-width:47vw;font-size:12px}
+  .circuit-message {top:33%;white-space:nowrap}
+}

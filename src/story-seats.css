@@ -1,0 +1,153 @@
+[data-screen=story-setup] .cover {
+  background:linear-gradient(#041326ed,#03162c5c 21%,#04182c20 53%,#03132aae 67%,#041022fb 89%),
+    url('./brekka-cover.webp') 65% center/cover no-repeat;
+}
+[data-screen=story-setup] .cover .grille {display:none}
+[data-screen=story-setup] .go-back:focus {outline:2px solid white;background:var(--focus)}
+.story-seats {
+  --column:min(37vw,61vh);--gap:min(4vw,7vh);
+  --gold:#ffce53;--ink:#081a30;
+  font:italic 800 clamp(17px,min(1.85vw,3.35vh),48px)/1 var(--display);
+  text-transform:uppercase;
+}
+.story-seats button,.story-seats button:focus-visible {position:relative;isolation:isolate;text-transform:inherit;outline:0}
+.seat-count,.seat-heroes,.seat-actions,.story-seats button,.seat-role {display:flex;align-items:center;justify-content:center}
+.seat-count {position:absolute;right:var(--pad);top:4.35vh;gap:.45em}
+.seat-mode {height:2.25em;padding:0 .95em;gap:.55em}
+.seat-mode i {height:1.64em}
+.seat-mode i svg {height:100%;width:auto;transform:rotate(-9deg)}
+.seat-mode i svg+svg {margin-left:-.6em;transform:rotate(9deg)}
+.seat-mode[aria-pressed=true] {color:var(--navy)}
+.seat-mode[aria-pressed=true]::before {background:var(--ice)}
+.seat-mode[aria-pressed=true]::after {
+  content:'';position:absolute;right:.22em;top:.21em;width:.48em;height:.22em;transform:rotate(-46deg);
+  border:solid currentColor;border-width:0 0 .12em .12em;
+}
+.seat-mode[aria-pressed=true] i svg:first-child>path:first-child {fill:white}
+.seat-mode::before,.seat-hero b::before,.seat-plate::before,.seat-next::before {
+  content:'';position:absolute;inset:0;transform:skewX(-10deg);z-index:-1;background:#081a30ed;
+}
+.seat-heroes,.seat-actions {
+  position:absolute;left:50%;transform:translateX(-50%);gap:var(--gap);
+}
+.seat-heroes {top:16vh;bottom:33vh}
+.seat-hero {height:100%;width:var(--column);--badge:var(--gold)}
+.seat-hero[aria-pressed=true] {--badge:var(--ice)}
+.seat-bust {
+  position:absolute;height:min(49vh,36vw);aspect-ratio:1;bottom:4%;isolation:isolate;
+  filter:drop-shadow(.14em .36em .3em #06142973);
+}
+.seat-bust::before,.seat-bust::after {
+  content:'';position:absolute;inset:8% 4% 0;z-index:-1;border-radius:50%;transform:rotate(-16deg);
+}
+.seat-bust::before {
+  background:linear-gradient(155deg,#d7ffff86,#051f37ad);
+  border:.14em solid #eefaffaa;
+}
+.seat-hero:has(.seat-role) .seat-bust::before {
+  background:linear-gradient(155deg,var(--badge) 0 27%,#ffffff8a 85%),#024d65;
+  border-color:var(--badge);
+}
+.seat-hero:has(.seat-role) .seat-bust::after {
+  inset:5.5% 1.5% -2.5%;border:.15em solid transparent;
+  border-left-color:var(--badge);border-right-color:var(--badge);
+}
+.seat-bust svg {width:100%;height:100%;transform-origin:50% 94%}
+.seat-hero b {
+  position:absolute;isolation:isolate;bottom:0;width:88%;padding:.26em .24em .29em;
+  font:italic 800 clamp(24px,min(3.18vw,5.7vh),90px)/1 var(--display);
+}
+.seat-hero b::before {box-shadow:0 .08em .24em #0713235e}
+.seat-hero:has(.seat-role) b {color:var(--navy)}
+.seat-hero:has(.seat-role) b::before {background:var(--badge)}
+.seat-role {
+  position:absolute;bottom:16.5%;left:7%;isolation:isolate;
+  gap:.38em;padding:.32em .9em .32em .3em;transform:rotate(-4deg);
+  font-size:max(.82em,14px);
+}
+.seat-role::before {
+  content:'';position:absolute;inset:0;z-index:-1;transform:skew(-10deg);background:var(--ink);
+}
+.seat-role svg {height:2.2em;width:2.2em;margin:-.38em 0 -.38em -.38em}
+.seat-role strong {color:var(--badge);font-size:1.33em}
+.seat-actions {top:74vh}
+.seat-actions button {width:calc(.88 * var(--column));margin-inline:calc(.06 * var(--column));height:10.35vh}
+.seat-plate {gap:.22em}
+.seat-plate span {font:700 max(.66em,12px)/1 var(--body);letter-spacing:.035em;margin-right:.18em}
+.seat-plate i {color:var(--ice);height:100%;width:1.35em}
+.seat-plate i:first-of-type {transform:scaleX(-1)}
+.seat-plate i:hover {color:var(--gold)}
+.seat-plate img {width:min(14vw,24vh);height:auto;border-radius:.18em}
+.seat-next {gap:.56em;font-size:1.38em}
+.seat-next::before {border:.07em solid var(--hot)}
+.seat-next svg:first-child {width:1.48em;height:auto}
+.seat-next svg:last-child {width:.8em;height:.92em}
+.story-seats button:is(:focus,:hover),.story-seats .seat-hero:is(:focus,:hover) b {color:white}
+.story-seats :is(.seat-mode,.seat-plate,.seat-next):is(:focus,:hover)::before,
+.story-seats .seat-hero:is(:focus,:hover) b::before {
+  background:var(--focus);border-color:transparent;box-shadow:-.12em 0 white,-.25em 0 var(--navy);
+}
+.seat-plate:is(:focus,:hover) i {color:white}
+.seat-plate i:hover {background:#071c38a8}
+
+/* Match the height of the pause control and leave the top line free for
+   the task, compass, streak or Christmas stars. */
+.story-seat-hud {
+  position:absolute;top:17vh;right:calc(2.8vw + 3rem);
+  display:flex;align-items:center;gap:.65em;min-height:2.31rem;padding:.18em .72em .18em .48em;
+  background:#061529f5;color:white;pointer-events:none;
+  font:700 max(12px,.94rem)/1 var(--body);
+}
+.story-seat-hud span {display:flex;align-items:center;gap:.32em}
+.story-seat-hud [hidden],.story-seat-hud[hidden],
+#telemetry:has(.christmas-hud[data-arrival]) .story-seat-hud {display:none}
+.story-seat-hud .seat-badge {gap:.18em;font:italic 800 1.25em/1 var(--display);color:var(--ice)}
+.seat-badge[data-seat=P2] {color:#ffcf53}
+.seat-badge>svg {width:1.42em;height:1.42em}
+.seat-badge>svg:first-child {height:1.78em;width:1.78em;align-self:flex-end;margin-top:-.46em}
+.seat-badge+.seat-badge {border-left:1px solid #c8e4f785;padding-left:.46em}
+.story-seat-hud kbd {
+  background:#f6fbff;color:var(--navy);font:700 1em/1 var(--body);white-space:nowrap;
+  padding:.26em .34em;text-align:center;min-width:1.5em;border-radius:.22em;
+}
+.story-seat-hud [data-seat-boost] svg {width:1.25em;height:1.25em}
+
+@media (prefers-reduced-motion:no-preference) {
+  .seats-motion .seat-bust svg {transition:transform .17s ease-out}
+  .seats-motion .seat-hero:is(:hover,:focus) .seat-bust svg {transform:scale(1.045) rotate(2deg)}
+  .seats-motion .seat-role,.seats-motion .seat-badge {animation:seat-arrive .35s ease-out}
+  .seats-motion .seat-role svg,.seats-motion .seat-badge>svg:last-child {animation:seat-steer 3.8s ease-in-out infinite}
+  .seats-motion .seat-mode:focus i svg {animation:seat-nod .35s ease-out}
+}
+@keyframes seat-arrive {from {translate:0 .42em;opacity:.35} 68% {translate:0 -.15em} to {translate:0 0;opacity:1}}
+@keyframes seat-steer {0%,62%,100% {rotate:0deg} 73% {rotate:-17deg} 89% {rotate:15deg}}
+@keyframes seat-nod {50% {translate:0 -.12em;rotate:8deg}}
+
+@media (max-aspect-ratio:7/5) {
+  .story-seats {--column:42vw}
+  .seat-heroes {top:17vh;bottom:35vh}
+  .seat-bust {height:min(44vh,40vw)}
+  .seat-actions {top:71vh}
+  .seat-actions button {height:9vh}
+}
+@media (max-width:960px),(max-height:600px) {
+  [data-screen=story-setup] .inner-head h1 {font-size:min(4.6vw,7.3vh)}
+  .seat-mode {padding:0 .7em}
+  .seat-plate {gap:.16em}
+  .seat-plate span {display:none}
+  .seat-plate img {width:19vw;max-width:30vh}
+  .seat-role {bottom:16%;padding-block:.23em}
+  .seat-role svg {height:1.9em;width:1.9em}
+  .story-seat-hud {gap:.44em;top:max(17vh,3vh + 5.65rem)}
+}
+@media (orientation:portrait) {
+  [data-screen=story-setup] .inner-head h1 {font-size:7vw}
+  .seat-count {top:16vh;left:var(--pad);font-size:3.7vw}
+  .seat-heroes {top:27vh;bottom:44vh}
+  .seat-hero b {width:100%;font-size:5vw}
+  .seat-role {left:2%;bottom:15%;font-size:3vw}
+  .seat-actions {top:62vh;flex-direction:column;gap:2vh}
+  .seat-actions button {width:66vw;height:9vh}
+  .seat-plate img {width:min(39vw,28vh)}
+  .story-seat-hud {top:25vh;right:3vw}
+}

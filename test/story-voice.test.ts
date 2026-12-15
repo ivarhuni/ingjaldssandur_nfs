@@ -1,0 +1,308 @@
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { test } from 'node:test'
+import { isIcelandic, setLanguage } from '../src/i18n'
+import { ChristmasDrive } from '../src/christmas-drive'
+import { FlightPlay, flightIntro } from '../src/flight-play'
+import { flightTitle } from '../src/flight-routes'
+import { RoadworksPlay } from '../src/roadworks-play'
+import { kubbTeams } from '../src/kubb-match'
+import { atlasIds } from '../src/story-atlas'
+import { storyBook } from '../src/story-book'
+import { StoryPlay } from '../src/story-play'
+import { StoryVoice, storyVoiceId } from '../src/story-voice'
+
+test('each line has one local Icelandic MP3 in either caption language', t => {
+  const previous = isIcelandic() ? 'is' : 'en'
+  t.after(() => setLanguage(previous))
+  const dir = new URL('../src/story-voices/',import.meta.url)
+  const clips = JSON.parse(readFileSync(new URL('manifest.json',dir),'utf8'))
+  const ids = new Set<string>()
+  function expectClip(id:string, speaker:string, text?:string) {
+    const clip = clips[id]
+    assert(!ids.has(id))
+    ids.add(id)
+    assert.equal(clip.speaker,speaker,id)
+    if (text) assert.equal(clip.text,text,id)
+    assert.equal(clip.file,id+'.mp3')
+    // 24 kHz mono, MPEG-2 Layer III at 80 kb/s. Each 24 ms frame
+    // occupies 240 bytes, including the initial Xing/Info frame.
+    const bytes = readFileSync(new URL(clip.file,dir))
+    assert.equal(bytes.length % 240,0)
+    assert(Math.abs((bytes.length/240-1)*.024-clip.duration)<.075,id)
+    for (let i=0;i<bytes.length;i+=240) {
+      assert.equal(bytes.readUInt16BE(i),0xfff3,id)
+      assert.equal(bytes[i+2] >> 2,0b100101,id)
+      assert.equal(bytes[i+3] >> 6,3,id)
+    }
+  }
+  for (const chapter of storyBook) {
+    const play = new StoryPlay(chapter,false)
+    for (const phase of ['intro','drive','outro'] as const) {
+      play.phase = phase
+      const count = phase === 'drive' ? chapter.steps.length : chapter[phase].length
+      for (let n = 0; n < count; n++) {
+        if (phase === 'drive') play.step = n
+        else play.lineIndex = n
+        setLanguage('is')
+        const id = storyVoiceId(play)!
+        expectClip(id,play.line.speaker,play.line.text)
+        setLanguage('en')
+        assert.equal(storyVoiceId(play),id)
+        assert.notEqual(clips[id].text,play.line.text)
+      }
+    }
+    play.phase = 'done'
+    assert.equal(storyVoiceId(play),undefined)
+  }
+  setLanguage('is')
+  for (const id of atlasIds) {
+    expectClip('pin-'+id,'arelia')
+    if (id === 'year') continue
+    if (id === 'christmas' || id === 'roadworks') {
+      const scene = id === 'christmas' ? new ChristmasDrive(false)
+        : new RoadworksPlay({stations:[30,60,90],lanes:[-2,0,2]},false)
+      for (let i=1;scene.phase==='intro';i++) {
+        expectClip(`host-${id}-${i}`,scene.line.speaker,scene.line.text)
+        scene.advance()
+      }
+    } else if (id === 'kubb') {
+      kubbTeams.forEach(({captain},i)=>expectClip('host-kubb-'+(i+1),captain))
+    } else if (id === 'heli' || id === 'plane' || id === 'haywing') {
+      assert.ok(clips['pin-'+id].text.startsWith(flightTitle(id)))
+      flightIntro[id].forEach(({speaker,text},i)=>expectClip(`host-${id}-${i+1}`,speaker,text))
+    } else {
+      const hosts = {bakery:'gummi',shepherd:'kristjan',fishing:'halli',birds:'betty',
+        quad:'arelia',six:'gummi',sled:'kristjan'}
+      expectClip('host-'+id+'-1',hosts[id])
+    }
+  }
+  assert.deepEqual(new Set(Object.keys(clips)),ids)
+  assert.deepEqual(new Set(readdirSync(dir).filter(f=>f.endsWith('.mp3'))),new Set([...ids].map(id=>id+'.mp3')))
+})
+
+test('dialogue leaves either seat free to steer while Aron gives the start signal',t=>{
+  const previous = isIcelandic() ? 'is' : 'en'
+  t.after(() => setLanguage(previous))
+  for (const lang of ['is','en'] as const) {
+    setLanguage(lang)
+    for (const chapter of storyBook) {
+      for (const line of [...chapter.intro,...chapter.steps.map(step=>step.line)]) {
+        assert.doesNotMatch(line.text,
+          /(?:Jói|Aron(?: Máni)?), (?:þú stýrir|aktu|staflaðu|losaðu|you steer|drive|stack|empty)|(?:sýndu|bentu|vísaðu) afa|show Grandpa|point out .* to Grandpa/i)
+      }
+    }
+    const gates = storyBook.find(c=>c.id==='snowmobile')!.steps[0].line.text
+    assert.match(gates,lang==='is' ? /fimm hliðin/ : /five gates/)
+    const start = storyBook.find(c=>c.id==='rally')!.intro[1].text
+    assert.match(start,lang==='is' ? /Aron Máni, þú ræsir/ : /Aron Máni, you start/)
+  }
+})
+
+const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+const sample = {duration:4} as AudioBuffer
+function fixture() {
+  const duck: boolean[] = []
+  const reads: {id:string, signal:AbortSignal, resolve:(buffer:AudioBuffer)=>void, reject:()=>void}[] = []
+  const sources: {offset:number, stops:number, disconnected:boolean, onended:(()=>void)|null}[] = []
+  const ctx = {
+    currentTime:11,
+    createBufferSource() {
+      const source = {
+        offset:0, stops:0, disconnected:false, onended:null, connect(){},
+        start(_when:number,offset:number){this.offset=offset},
+        stop(){this.stops++},
+        disconnect(){this.disconnected=true},
+      }
+      sources.push(source)
+      return source
+    },
+  }
+  const voice = new StoryVoice(ctx as unknown as AudioContext,{} as AudioNode,v=>duck.push(v),
+    (_,id,signal)=>new Promise<AudioBuffer>((resolve,reject)=>reads.push({id,signal,resolve,reject})))
+  voice.enable(true)
+  return {voice,ctx,sources,reads,duck,play:new StoryPlay(storyBook[0],false)}
+}
+
+test('a cue starts once, resumes at its sample position and only dips the mix while speaking',async()=>{
+  const {voice,ctx,sources,reads,duck,play}=fixture()
+  voice.line(play)
+  for(let i=0;i<120;i++)voice.line(play)
+  assert.equal(reads.length,1)
+  voice.enable(false)
+  reads[0].resolve(sample)
+  await flush()
+  assert.equal(sources.length,0)
+  voice.enable(true)
+  assert.equal(sources[0].offset,0)
+  ctx.currentTime+=1.25
+  voice.enable(false)
+  assert.equal(sources[0].stops,1)
+  ctx.currentTime+=30
+  voice.enable(true)
+  assert.equal(sources[1].offset,1.25)
+  sources[1].onended!()
+  voice.enable(false)
+  voice.enable(true)
+  voice.line(play)
+  assert.equal(sources.length,2)
+  assert.deepEqual(duck,[true,false,true,false])
+})
+
+test('skips, retries, exits and delayed decodes cannot overlap or restart old speech',async()=>{
+  const {voice,sources,reads,duck,play}=fixture()
+  voice.line(play)
+  play.advance()
+  voice.line(play)
+  assert.equal(reads[0].signal.aborted,true)
+  reads[1].resolve(sample)
+  reads[0].resolve(sample)
+  await flush()
+  assert.equal(sources.length,1)
+  const stale=sources[0].onended!
+  play.advance()
+  voice.line(play)
+  assert.equal(sources[0].disconnected,true)
+  reads[2].resolve(sample)
+  await flush()
+  stale()
+  play.target++
+  voice.line(play)
+  assert.equal(reads.length,3)
+  const retry=new StoryPlay(play.chapter,false)
+  retry.phase='drive'
+  voice.line(retry)
+  assert.equal(sources[1].stops,1)
+  voice.line(undefined)
+  await flush()
+  assert.deepEqual(duck,[true,false,true,false])
+  assert.equal(sources.length,2)
+  assert.deepEqual(reads.map(r=>r.id),['sheep-intro-1','sheep-intro-2','sheep-drive-1'])
+})
+
+test('a failed decode leaves the mix up and the next line can play',async()=>{
+  const {voice,reads,duck,play}=fixture()
+  voice.line(play)
+  reads[0].reject()
+  await flush()
+  voice.line(play)
+  assert.deepEqual(duck,[])
+  play.advance()
+  voice.line(play)
+  reads[1].resolve(sample)
+  await flush()
+  play.phase='done'
+  voice.line(play)
+  assert.deepEqual(duck,[true,false])
+})
+
+test('only a natural, still-current line ending can advance the conversation',async()=>{
+  const {voice,reads,sources,play}=fixture()
+  let endings=0
+  const next=()=>endings++
+  voice.line(play,next)
+  reads[0].resolve(sample)
+  await flush()
+  const interrupted=sources[0].onended!
+  voice.enable(false)
+  interrupted()
+  assert.equal(endings,0)
+  voice.enable(true)
+  play.advance()
+  sources[1].onended!()
+  assert.equal(endings,0)
+  voice.line(play,next)
+  reads[1].resolve(sample)
+  await flush()
+  sources[2].onended!()
+  voice.line(play,next)
+  assert.equal(endings,1)
+  assert.equal(sources.length,3)
+})
+
+test('hosts follow the introduction and fall silent if it is skipped',async()=>{
+  const {voice,reads,sources}=fixture()
+  const ended:string[]=[]
+  voice.host('year')
+  voice.host('christmas',0,()=>ended.push('first'))
+  reads[0].resolve(sample)
+  await flush()
+  sources[0].onended!()
+  voice.host('christmas',1,()=>ended.push('second'))
+  voice.host('christmas',1,()=>ended.push('second'))
+  reads[1].resolve(sample)
+  await flush()
+  const skipped=sources[1].onended!
+  voice.host(undefined)
+  skipped()
+  assert.equal(sources[1].stops,1)
+  assert.deepEqual(ended,['first'])
+  assert.deepEqual(reads.map(r=>r.id),['host-christmas-1','host-christmas-2'])
+})
+
+test('the map reads only settled focus and cancels a pending stop on exit',async t=>{
+  const {voice,reads,sources}=fixture()
+  t.mock.timers.enable({apis:['setTimeout']})
+  voice.pin('year')
+  t.mock.timers.tick(180)
+  voice.pin('quad')
+  t.mock.timers.tick(220)
+  assert.equal(reads.length,0)
+  voice.pin('quad')
+  t.mock.timers.tick(90)
+  reads[0].resolve(sample)
+  await flush()
+  voice.pin('quad')
+  voice.pin('sled')
+  assert.equal(sources[0].stops,1)
+  voice.pin(undefined)
+  t.mock.timers.tick(1000)
+  assert.deepEqual(reads.map(r=>r.id),['pin-quad'])
+})
+
+test('flight dialogue advances on a natural end and waits for the players before takeoff',async()=>{
+  for (const id of ['heli','plane','haywing'] as const) {
+    const {voice,reads,sources}=fixture()
+    const flight=new FlightPlay(id,()=>0,false)
+    const completions:number[]=[]
+    const complete=()=>{
+      completions.push(flight.lineIndex)
+      if(flight.hasFollowingLine)flight.advance()
+    }
+    for (let i=0;i<flight.lineCount;i++) {
+      voice.host(id,flight.hostIndex,complete)
+      assert.equal(reads[i].id,`host-${id}-${i+1}`)
+      reads[i].resolve(sample)
+      await flush()
+      sources[i].onended!()
+      voice.host(id,flight.hostIndex,complete)
+    }
+    assert.deepEqual(completions,[0,1])
+    assert.equal(reads.length,2)
+    assert.equal(flight.phase,'intro')
+    flight.advance()
+    assert.equal(flight.phase,'drive')
+    assert.equal(flight.hostIndex,undefined)
+  }
+})
+
+
+test('recent conversations reuse audio while evicted cues can be read again',async()=>{
+  const {voice,reads,sources}=fixture()
+  for(const id of ['heli','plane','six','sled','birds','shepherd'] as const) {
+    voice.host(id)
+    reads.at(-1)!.resolve(sample)
+    await flush()
+  }
+  voice.host('heli')
+  await flush()
+  assert.equal(reads.length,6)
+  assert.equal(sources.length,7)
+  voice.host('bakery')
+  reads.at(-1)!.resolve(sample)
+  await flush()
+  voice.host('plane')
+  assert.equal(reads.length,8)
+  assert.equal(reads.at(-1)?.id,'host-plane-1')
+  voice.clear()
+})

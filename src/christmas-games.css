@@ -1,0 +1,76 @@
+/* Keep the existing pause button clickable above the full-size task. */
+[data-screen="field"] #telemetry:has(.christmas-game) + #ui {pointer-events:none}
+[data-screen="field"] #telemetry:has(.christmas-game) + #ui .pause-icon {
+  top:3.1vh;right:2.1vw;pointer-events:auto;background:#06152ae6;
+}
+.christmas-game {
+  position:absolute;inset:0;overflow:hidden;isolation:isolate;
+  background:linear-gradient(#051839 10%,#215282 49%,#2d587b 55%,#071732);
+  pointer-events:auto;touch-action:manipulation;cursor:pointer;--press:0;
+  --gold:#ffd261;
+}
+.christmas-game canvas {
+  display:block;position:absolute;left:50%;top:50%;width:min(100vw,190vh);height:auto;
+  transform:translate(-50%,-50%);pointer-events:none;
+}
+.christmas-game::after {
+  content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:linear-gradient(#051731d9,transparent 23%,transparent 74%,#06132fe6);
+}
+.christmas-caption,.christmas-count,.christmas-tap {position:absolute;z-index:1}
+.christmas-caption {left:4vw;top:3.4vh;color:white;text-shadow:0 .1em .2em #04162f}
+.christmas-caption small {
+  display:block;color:var(--gold);font:700 max(12px,1em)/1 var(--body);letter-spacing:.09em;text-transform:uppercase
+}
+.christmas-caption h2 {font:italic 800 clamp(23px,min(4.5vw,6.5vh),110px)/1 var(--display);margin-top:.06em}
+.christmas-count {
+  display:flex;align-items:center;gap:.65em;top:3.2vh;right:calc(3.7vw + 2.5em);white-space:nowrap;
+  font-size:clamp(12px,min(1.7vw,3.3vh),36px);
+  padding:.44em .98em;background:#071a35da;clip-path:polygon(.42em 0,100% 0,calc(100% - .42em) 100%,0 100%);
+}
+.christmas-count div {display:flex;align-items:center;gap:.1em}
+.christmas-count i {
+  width:1.07em;height:1.07em;display:block;background:#667e9f;
+  clip-path:polygon(50% 0,64% 33%,100% 38%,73% 62%,81% 100%,50% 81%,19% 100%,27% 62%,0 38%,36% 33%)
+}
+.christmas-count .lit {background:var(--gold);animation:christmas-star .36s ease-out}
+@keyframes christmas-star {from {transform:scale(.68) rotate(-33deg)} 48% {transform:scale(1.38) rotate(15deg)}}
+.christmas-count b {font:italic 800 1.22em/1 var(--display);font-variant-numeric:tabular-nums}
+.christmas-tap {
+  bottom:4.4vh;left:50%;transform:translateX(-50%);
+  display:flex;gap:.75em;align-items:center;padding:.32em 1.4em .32em .62em;
+  white-space:nowrap;color:white;font:italic 800 clamp(18px,min(3vw,4.4vh),64px)/1.08 var(--display)
+}
+.christmas-tap::before {
+  content:'';position:absolute;inset:0;background:#091d3ef5;border-bottom:.14em solid #071733;
+  box-shadow:0 .14em .35em #07173355;z-index:-1;transform:skewX(-9deg);
+}
+.christmas-pad {
+  display:grid;place-items:center;position:relative;
+  min-width:2.05em;height:1.73em;padding:0 .39em;background:#fffdf1;color:#102342;
+  border-radius:.42em;box-shadow:0 .14em 0 #8aa7c7;
+  transform:translateY(calc(var(--press) * .09em - .07em))
+}
+.christmas-pad kbd {font:800 .85em/1 var(--display)}
+.christmas-tap .christmas-finger {
+  position:absolute;width:1.48em;height:1.58em;right:-.49em;bottom:-.72em;
+  transform:translateY(calc((1 - var(--press)) * .34em)) rotate(-18deg);
+  filter:drop-shadow(0 .05em .12em #07122f64);pointer-events:none
+}
+.christmas-game[data-cue="ready"] .christmas-tap::before,
+.christmas-game[data-cue="win"] .christmas-tap::before {background:var(--gold);border-color:#dd8635}
+.christmas-game[data-cue="ready"] .christmas-tap,
+.christmas-game[data-cue="win"] .christmas-tap {color:#071733}
+.christmas-game:is([data-cue="armed"],[data-cue="hit"]) .christmas-tap::before {background:#006b63}
+.christmas-game:is([data-cue="hit"],[data-cue="win"]) .christmas-finger {display:none}
+.christmas-game:is([data-cue="hit"],[data-cue="win"]) kbd {display:none}
+.christmas-game:is([data-cue="hit"],[data-cue="win"]) .christmas-pad::after {
+  content:"";width:.94em;height:.53em;border:solid #076350;border-width:0 0 .2em .2em;
+  transform:translateY(-.1em) rotate(-45deg)
+}
+@media (orientation:portrait) {
+  .christmas-caption {top:9vh;left:50%;text-align:center;transform:translateX(-50%);white-space:nowrap}
+  .christmas-caption h2 {font-size:8vw}
+  .christmas-count {top:20vh;right:50%;transform:translateX(50%);font-size:4.4vw}
+  .christmas-tap {bottom:14vh;font-size:4.8vw}
+}

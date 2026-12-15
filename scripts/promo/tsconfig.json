@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDirs": ["..", "../.."],
+    "resolveJsonModule": true
+  },
+  "include": ["director.ts", "scene.ts", "titles.ts"]
+}

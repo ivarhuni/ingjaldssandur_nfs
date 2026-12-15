@@ -1,0 +1,88 @@
+import type { Frame } from './farm-kit'
+
+const pale = 0xc3c4af, timber = 0x766552, wire = 0x565555, iron = 0xb7c5c7
+const signs = [-1, 1]
+
+export function powerPole(p: Frame) {
+  p.shape('drum', timber, 0, 3.81, 0, .18, 8.36, .18)
+  p.box(0x696352, 0, 7.47, 0, 2.34, .14, .13)
+  for (const s of signs) {
+    p.beam(wire, [0, 6.67, 0], [s * .92, 7.47, 0], .04)
+    p.shape('drum', 0x597b75, s, 7.7, 0, .12, .36, .12)
+    p.shape('drum', iron, s, 7.82, 0, .16, .045, .16)
+  }
+}
+
+export function spruce(p: Frame, h: number) {
+  p.shade(.92 * h, .8 * h, .4)
+  p.box(0x55483d, 0, h * .28, 0, .105, h * .87, .105, -.05)
+  const w = .76 * h
+  p.shape('rock', 0x283a29, 0, .42 * h, 0, .62 * w, .59 * h, .62 * w)
+  p.shape('spruce', 0x344d32, 0, 0, 0, w, h, .87 * w)
+}
+
+export function bale(p: Frame) {
+  // The flat strip touches the ground along the axis of the roll.
+  p.shade(2.23, 2.56, .84, 'oval')
+  p.kit.bales.push(p)
+}
+
+export function sheep(p: Frame, black: boolean) {
+  p.shade(1.34, 2.15, .48)
+  p.kit.flock.push({p,black})
+}
+
+function rubble(p: Frame, i: number, height: number) {
+  const shade = [0x68665e, 0x47484a, 0x827d72, 0x545652][i % 4]
+  p.shape('rock', shade, 0, height * .23, 0, 1.31, height, 1.24, i % 3 * .16)
+  p.shape('rock', 0x676d42, 0, height * .61, 0, 1.29, .32, 1.19, (i % 3 - 1) * .15)
+}
+
+// Traces of collapsed farm walls, kept low and broken at the former sites.
+export function remains(p: Frame, w: number, d: number, height: number) {
+  let i = 0
+  for (const side of signs) {
+    for (let x = 0; x <= w; x++) {
+      const h = height * (.67 + Math.sin(++i * 3.7) * .19 + Math.cos(x / 2) * .31)
+      if (side === -1 || Math.abs(x - w * .5) > 1) rubble(p.ground(x - w / 2, side * d / 2, i), i, h)
+    }
+    for (let z = 1; z < d; z++) {
+      const h = height * (.69 + Math.sin(++i * 5.2) * .18 + Math.sin(z * 1.05) * .37)
+      if (h > .15) rubble(p.ground(side * w / 2, z - d / 2, i), i, h)
+    }
+  }
+}
+
+export function yardLamp(p: Frame, flatPool = true) {
+  p.shade(1.5, 1.4)
+  p.shape('drum', iron, 0, 2.65, 0, .128, 5.9, .128)
+  p.shape('drum', wire, 0, .32, 0, .205, .88, .205)
+  p.beam(iron, [0,5.57,0], [.34,6.05,0], .106)
+  p.beam(iron, [.34,6.05,0], [1.31,6.05,0], .106)
+  p.box(wire, 1.39, 6.04, 0, .67, .16, .34)
+  p.shape('pane', 0xffedb3, 1.4, 5.92, 0, .5, .15, .28)
+  for (let i = 0; i < 4; i++) {
+    p.at(1.4, 5.91, 0, i * Math.PI / 2).shape('halo', 0xffb563, 0, 0, .18, 4, 4, 1)
+  }
+  if (flatPool) p.at(1.4, 0, 0).pool(12, 12, .39)
+}
+
+export function flagpole(p: Frame) {
+  p.shape('drum', 0xf4f5eb, 0, 3.72, 0, .102, 8.17, .102)
+  p.shape('rock', 0xdab671, 0, 7.86, 0, .17, .17, .17)
+  p.box(pale, .099, 3.92, 0, .022, 7.41, .022)
+}
+
+const eaves = 0x313e49, stone = 0x818990
+export function chimney(p: Frame, h: number, wall: number) {
+  p.box(wall, 0, h - .4, 0, .48, 2.8, .51)
+  p.box(stone, 0, h + 1.04, 0, .6, .1, .64)
+  p.box(eaves, 0, h + 1.1, 0, .37, .07, .4)
+}
+
+export function lamp(p: Frame) {
+  p.box(eaves, 0, .115, .08, .35, .09, .29)
+  p.shape('pane', 0xffedb4, 0, 0, .12, .24, .18, .18)
+  p.shape('halo', 0xffac4f, 0, -.28, .26, 4.5, 4.5, 1)
+  p.at(0, 0, 1.6).pool(5.1, 6.4, .19)
+}

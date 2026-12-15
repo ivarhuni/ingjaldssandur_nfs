@@ -1,0 +1,441 @@
+{
+  "place": "Ingjaldssandur, Önundarfjörður, Vestfirðir, Iceland",
+  "checked": "2026-12-12",
+  "crs": "WGS84 decimal degrees",
+  "sites": [
+    {
+      "id": "hals",
+      "name": "Háls",
+      "lat": 66.0203,
+      "lon": -23.6789,
+      "bank": "east",
+      "type": "former-site",
+      "historicalAbandonmentYear": 1921,
+      "sourceFeature": "ornefni_punktar.3414",
+      "elevationM": 47.5,
+      "notes": "The farmhouse mound was levelled. Local history describes remains of outbuildings. Close to the uncertain river line."
+    },
+    {
+      "id": "hraun",
+      "name": "Hraun",
+      "lat": 66.0282,
+      "lon": -23.6834,
+      "bank": "west",
+      "type": "house",
+      "historicalAbandonmentYear": 1996,
+      "sourceFeature": "mannvirki_punktar.9393",
+      "elevationM": 43.9,
+      "notes": "One mapped house. Two additional long sheds at Hraun 3 were subject to a 2020 demolition application."
+    },
+    {
+      "id": "brekka",
+      "name": "Brekka",
+      "lat": 66.0346,
+      "lon": -23.6845,
+      "bank": "east",
+      "type": "house",
+      "historicalAbandonmentYear": 1991,
+      "sourceFeature": "mannvirki_punktar.9518",
+      "elevationM": 42.4,
+      "notes": "One mapped house and an L-shaped outbuilding. Two guesthouses were reported in 2026. Their coordinates are unknown."
+    },
+    {
+      "id": "alfadalur",
+      "name": "Álfadalur",
+      "lat": 66.0388,
+      "lon": -23.6995,
+      "bank": "west",
+      "type": "potato-cellar",
+      "historicalAbandonmentYear": 1969,
+      "sourceFeature": "HMS 1050134",
+      "elevationM": 37.4,
+      "notes": "Bolaflöt buildings demolished around 2008 except a potato cellar. The pin marks the general farm site."
+    },
+    {
+      "id": "villingadalur",
+      "name": "Villingadalur",
+      "lat": 66.042,
+      "lon": -23.6807,
+      "bank": "east",
+      "type": "ruins",
+      "historicalAbandonmentYear": 1936,
+      "sourceFeature": "ornefni_punktar.3415",
+      "elevationM": 30.9,
+      "notes": "Existing house remains per national place-name register. Precise footprint unknown."
+    },
+    {
+      "id": "astun",
+      "name": "Ástún",
+      "lat": 66.0461,
+      "lon": -23.6992,
+      "bank": "west",
+      "type": "house",
+      "historicalAbandonmentYear": 1989,
+      "sourceFeature": "mannvirki_punktar.9516",
+      "elevationM": 25.3,
+      "notes": "Established on Álfadalur land in 1930. One mapped house."
+    },
+    {
+      "id": "saebol",
+      "name": "Sæból",
+      "lat": 66.0572,
+      "lon": -23.7049,
+      "bank": "west",
+      "type": "three-houses",
+      "historicalAbandonmentYear": null,
+      "sourceFeature": "mannvirki_punktar.9515",
+      "elevationM": 17.6,
+      "notes": "Three mapped houses in one cluster. The western house number differs between IS 50V and OSM. Keep the farm label unnumbered."
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "vonarland",
+      "name": "Vonarland",
+      "lat": 66.0415,
+      "lon": -23.7002,
+      "type": "hall",
+      "sourceFeature": "mannvirki_punktar.9517",
+      "elevationM": 38.2,
+      "onBuilding": "VONALAND",
+      "notes": "IS 50V and HMS use Vonarland. The photographed gable reads VONALAND."
+    },
+    {
+      "id": "saebol-3",
+      "name": "Sæból 3",
+      "lat": 66.0558,
+      "lon": -23.705,
+      "type": "house",
+      "sourceFeature": "mannvirki_punktar.9513",
+      "elevationM": 18.7
+    },
+    {
+      "id": "saebol-1",
+      "name": "Sæból 1",
+      "lat": 66.0569,
+      "lon": -23.7088,
+      "type": "house",
+      "sourceFeature": "mannvirki_punktar.9514",
+      "elevationM": 21.4
+    },
+    {
+      "id": "saebolskirkja",
+      "name": "Sæbólskirkja",
+      "lat": 66.0574,
+      "lon": -23.7037,
+      "type": "church",
+      "sourceFeature": "mannvirki_punktar.9512",
+      "elevationM": 16.3
+    },
+    {
+      "id": "grund",
+      "name": "Sæból 2 Grund",
+      "lat": 66.05763,
+      "lon": -23.70567,
+      "type": "address",
+      "sourceFeature": "HMS 1050192",
+      "elevationM": 17.8
+    },
+    {
+      "id": "sandholt",
+      "name": "Sæból 2 Sandholt",
+      "lat": 66.05767,
+      "lon": -23.69494,
+      "type": "address",
+      "sourceFeature": "HMS 1099442",
+      "elevationM": 7.8
+    },
+    {
+      "id": "hraun-3",
+      "name": "Hraun 3",
+      "lat": 66.02657,
+      "lon": -23.68691,
+      "type": "address",
+      "sourceFeature": "HMS 1120122",
+      "elevationM": 59.6
+    },
+    {
+      "id": "ings-airstrip",
+      "name": "Ingjaldssandur",
+      "lat": 66.0495,
+      "lon": -23.6967,
+      "type": "airstrip",
+      "sourceFeature": "samgongur_flakar.7",
+      "axisLatLon": [
+        [
+          66.0464,
+          -23.6951
+        ],
+        [
+          66.0526,
+          -23.69835
+        ]
+      ],
+      "elevationM": 19.4
+    },
+    {
+      "id": "ain-mouth",
+      "name": "Áin",
+      "nameNote": "Áin is the in-game name. The survey feature supplies the coordinates of its mouth.",
+      "lat": 66.0595,
+      "lon": -23.6927,
+      "type": "river-mouth",
+      "sourceFeature": "vatnafar_linur.5726",
+      "elevationM": 0.1
+    },
+    {
+      "id": "skaladalsa-mouth",
+      "name": "Skáladalsá",
+      "lat": 66.0612,
+      "lon": -23.7168,
+      "type": "river-mouth",
+      "sourceFeature": "vatnafar_linur.5740",
+      "elevationM": 0
+    },
+    {
+      "id": "thorsteinshorn",
+      "name": "Þorsteinshorn",
+      "lat": 66.00836,
+      "lon": -23.66696,
+      "type": "mountain",
+      "sourceFeature": "ornefni_flakar.126954",
+      "notes": "Northern cap reference from ÍslandsDEM inside the named mountain polygon. This is not a survey benchmark.",
+      "elevationM": 504.1
+    }
+  ],
+  "buildings": [
+    {
+      "site": "saebol",
+      "kind": "house",
+      "lat": 66.0557724,
+      "lon": -23.7049218,
+      "lengthM": 13.6,
+      "widthM": 11.9,
+      "bearingDeg": 156,
+      "osmWay": 276777452
+    },
+    {
+      "site": "saebol",
+      "kind": "barn",
+      "lat": 66.0561366,
+      "lon": -23.7057688,
+      "lengthM": 37.7,
+      "widthM": 26.2,
+      "bearingDeg": 158.7,
+      "osmWay": 276778098
+    },
+    {
+      "site": "saebol",
+      "kind": "house",
+      "lat": 66.0568713,
+      "lon": -23.7087458,
+      "lengthM": 18.2,
+      "widthM": 13.4,
+      "bearingDeg": 145.4,
+      "osmWay": 276778099
+    },
+    {
+      "site": "saebol",
+      "kind": "barn",
+      "lat": 66.0570218,
+      "lon": -23.7090381,
+      "lengthM": 15.8,
+      "widthM": 15.1,
+      "bearingDeg": 53.8,
+      "osmWay": 276778100
+    },
+    {
+      "site": "saebol",
+      "kind": "house",
+      "lat": 66.057152,
+      "lon": -23.7049165,
+      "lengthM": 20.5,
+      "widthM": 14.3,
+      "bearingDeg": 81,
+      "osmWay": 276778103
+    },
+    {
+      "site": "saebol",
+      "kind": "barn",
+      "lat": 66.0575478,
+      "lon": -23.7055518,
+      "lengthM": 33.3,
+      "widthM": 27.1,
+      "bearingDeg": 115.3,
+      "osmWay": 276778104
+    },
+    {
+      "site": "saebol",
+      "kind": "church",
+      "lat": 66.057356,
+      "lon": -23.7036313,
+      "lengthM": 9.6,
+      "widthM": 6.5,
+      "bearingDeg": 43.2,
+      "osmWay": 276778105
+    },
+    {
+      "site": "astun",
+      "kind": "house",
+      "lat": 66.0460031,
+      "lon": -23.6991255,
+      "lengthM": 11.6,
+      "widthM": 9.2,
+      "bearingDeg": 174.5,
+      "osmWay": 276843127
+    },
+    {
+      "site": "vonarland",
+      "kind": "hall",
+      "lat": 66.0413753,
+      "lon": -23.7001361,
+      "lengthM": 12.6,
+      "widthM": 6.5,
+      "bearingDeg": 90.6,
+      "osmWay": 276843134
+    },
+    {
+      "site": "astun",
+      "kind": "outbuilding",
+      "lat": 66.0462779,
+      "lon": -23.6993818,
+      "lengthM": 15.1,
+      "widthM": 8.9,
+      "bearingDeg": 78.2,
+      "osmWay": 276843135
+    },
+    {
+      "site": "brekka",
+      "kind": "outbuilding",
+      "lat": 66.0348737,
+      "lon": -23.6838478,
+      "lengthM": 36.1,
+      "widthM": 30.9,
+      "bearingDeg": 166.8,
+      "osmWay": 279195940
+    },
+    {
+      "site": "brekka",
+      "kind": "house",
+      "lat": 66.0347646,
+      "lon": -23.6846637,
+      "lengthM": 13.6,
+      "widthM": 7.1,
+      "bearingDeg": 172.6,
+      "osmWay": 279195945
+    },
+    {
+      "site": "hraun",
+      "kind": "outbuilding",
+      "lat": 66.0266083,
+      "lon": -23.6838337,
+      "lengthM": 6.9,
+      "widthM": 3.6,
+      "bearingDeg": 84.9,
+      "osmWay": 281094510
+    },
+    {
+      "site": "hraun",
+      "kind": "unknown",
+      "lat": 66.0281281,
+      "lon": -23.6843698,
+      "lengthM": 5.6,
+      "widthM": 4.8,
+      "bearingDeg": 86,
+      "osmWay": 281094512
+    },
+    {
+      "site": "hraun",
+      "kind": "house",
+      "lat": 66.0282841,
+      "lon": -23.6835325,
+      "lengthM": 14.8,
+      "widthM": 11.7,
+      "bearingDeg": 178.6,
+      "osmWay": 281094513
+    },
+    {
+      "site": "hraun",
+      "kind": "outbuilding",
+      "lat": 66.027466,
+      "lon": -23.6842058,
+      "lengthM": 30.3,
+      "widthM": 24.4,
+      "bearingDeg": 83.1,
+      "osmWay": 281094521
+    },
+    {
+      "site": "hraun",
+      "kind": "unknown",
+      "lat": 66.0267662,
+      "lon": -23.6867891,
+      "lengthM": 70.7,
+      "widthM": 11.8,
+      "bearingDeg": 165.8,
+      "osmWay": 538373474,
+      "notes": "Likely Hraun 3 mink shed. Demolition requested in 2020. Present status uncertain."
+    },
+    {
+      "site": "hraun",
+      "kind": "unknown",
+      "lat": 66.0265388,
+      "lon": -23.6871004,
+      "lengthM": 48.4,
+      "widthM": 15.6,
+      "bearingDeg": 164.5,
+      "osmWay": 538373475,
+      "notes": "Likely Hraun 3 mink shed. Demolition requested in 2020. Present status uncertain."
+    },
+    {
+      "site": "saebol",
+      "kind": "unknown",
+      "lat": 66.0577175,
+      "lon": -23.6949824,
+      "lengthM": 63.5,
+      "widthM": 10.8,
+      "bearingDeg": 179,
+      "osmWay": 539492006,
+      "notes": "Sandholt. Use uncertain."
+    }
+  ],
+  "buildingNotes": "Approximate enclosing rectangles from OpenStreetMap building outlines. Bearing follows the long side clockwise from north, modulo 180 degrees. Generic footprints have no established use. OSM house tags do not establish occupancy. Recent additions can be missing.",
+  "credits": [
+    "IS 50V Mannvirki, Örnefni, Samgöngur, Vatnafar, Strandlína and Hæðarlínur by Náttúrufræðistofnun, CC BY 4.0. Selected and simplified for the game.",
+    "Based on Staðfangaskrá by HMS.",
+    "Building measurements derived from © OpenStreetMap contributors, ODbL 1.0.",
+    "Approximate elevation from ÍslandsDEM v1.0, Náttúrufræðistofnun, CC BY 4.0."
+  ],
+  "sources": {
+    "osm": "https://www.openstreetmap.org/copyright",
+    "osmData": "https://api.openstreetmap.org/api/0.6/map.json?bbox=-23.72,66.015,-23.655,66.066",
+    "osmLicence": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "is50v": "https://www.natt.is/en/resources/open-data",
+    "is50vLicence": "https://creativecommons.org/licenses/by/4.0/",
+    "hms": "https://hms.is/gogn-og-maelabord/grunngogntilnidurhals/stadfangaskra",
+    "parish": "https://nupsbok.is/pdf/S%C3%B3knarmannatal%209B%20S%C3%A6b%C3%B3lss%C3%B3kn%20texti.pdf#page=8",
+    "history": "https://sogurogsagnir.is/sagnabrunnur/svipast-um-a-ingjaldssandi/",
+    "alfadalur": "https://bb.is/2025/09/ingjaldssandur-4-fristundalodir-i-alfadal/",
+    "brekka": "https://bb.is/2026/09/uppbygging-a-ingjaldssandi/",
+    "church": "https://www.minjastofnun.is/is/byggingararfur/fridlyst-hus-og-mannvirki/saebolskirkja",
+    "mannvirki_punktar": "https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:mannvirki_punktar&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326",
+    "ornefni_punktar": "https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:ornefni_punktar&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326",
+    "ornefni_linur": "https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:ornefni_linur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326",
+    "samgongur_linur": "https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:samgongur_linur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326",
+    "vatnafar_linur": "https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:vatnafar_linur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326",
+    "strandlina_linur": "https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:strandlina_linur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326",
+    "haedarlinur": "https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:haedarlinur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.78,65.99,-23.605,66.075,EPSG:4326",
+    "samgongur_flakar": "https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:samgongur_flakar&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326",
+    "ornefni_flakar": "https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:ornefni_flakar&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326",
+    "elevation": "https://ftp.natt.is/gisdata/raster/IslandsDEMv1.0_10x10m_isn2016_zmasl.tif",
+    "hals": "https://sogurogsagnir.is/sagnabrunnur/hals/",
+    "hraun": "https://sogurogsagnir.is/sagnabrunnur/hraun-a-ingjaldssandi/",
+    "hraunSheds": "https://www.isafjardarbaer.is/is/stjornsysla/stjornsyslan/fundargerdir/skipulags-og-mannvirkjanefnd/1128",
+    "astun": "https://sogurogsagnir.is/sagnabrunnur/alfadalur/",
+    "villingadalur": "https://sogurogsagnir.is/sagnabrunnur/villingadalur/",
+    "saebol": "https://sogurogsagnir.is/sagnabrunnur/saebol/",
+    "walkingGuide": "https://www.isafjardarbaer.is/is/vidburdir/ferdafelag-isfirdinga-ingjaldssandur",
+    "brekkaSurvey": "https://fundargatt.isafjordur.is/meetingsearch/displaydocument.aspx?cc=Document&filename=Verk%C3%A1%C3%A6tlun+Brekka_.pdf&itemid=o3cc3k0C8UOifr6Cn40UsA&meetingid=N_aQsDyqukqpkGmOH4yguw1#page=2",
+    "topo": "https://gis.is/geoserver/ows?service=WMS&version=1.1.1&request=GetMap&layers=nytt_grunnkort_samsett_naer_fjaer&srs=EPSG%3A3857&bbox=-2641278%2C9880679%2C-2632929%2C9894110&width=950&height=1530&format=image%2Fpng&styles=",
+    "hallSign": "https://guidetoiceland.is/connect-with-locals/regina/my-200th-blog-on-guide-to-iceland-the-remote-ingjaldssandur-in-the-westfjords-of-iceland-my-grandmother-s-birthplace"
+  }
+}

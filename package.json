@@ -1,0 +1,45 @@
+{
+  "name": "need-for-sandur",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Need For Speed: Ingjaldssandur is an original 3D arcade racer set in Iceland's Westfjords.",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build",
+    "test": "tsx --test test/*.test.ts",
+    "start": "npm run build && node scripts/package-desktop.mjs --prepare-optional && electron .",
+    "package:desktop": "npm run build && node scripts/package-desktop.mjs",
+    "package:windows": "npm run build && node scripts/package-desktop.mjs --windows",
+    "package:installers": "node scripts/package-installers.mjs",
+    "release:version": "npm version --message \"Release v%s\"",
+    "release:check": "node scripts/release-check.mjs",
+    "check:windows-installer": "node scripts/check-windows-installer.mjs",
+    "studio:test": "bash tools/game-studios/test-run.sh web --root . --cmd \"npm test\" --timeout 180",
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "check:mac": "node scripts/check-mac.mjs",
+    "package:portable": "node scripts/portable.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
+    "check:duel": "npm run build && node scripts/check-duel.mjs",
+    "check:portable": "npm run package:portable && node scripts/check-duel.mjs --portable"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "lucide": "^1.90.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^19.0.0",
+    "@types/node": "^24.0.0",
+    "@types/three": "0.180.0",
+    "electron": "^41.0.0",
+    "koffi": "2.16.4",
+    "playwright-core": "^1.56.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.0.0"
+  }
+}

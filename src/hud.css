@@ -1,0 +1,784 @@
+.race-hud {
+  --hud-hot:#ff4c25;
+  --hud-ice:#5de8ee;
+  --hud-ink:#041020;
+  --hud-dial:clamp(144px,min(22vw,32vh),420px);
+  --hud-margin:clamp(12px,3.3vw,90px);
+  --hud-top:clamp(12px,4.5vh,74px);
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  overflow:hidden;
+  user-select:none;
+  color:#f7fcff;
+  font:700 clamp(11px,min(1vw,1.7vh),24px)/1 var(--body);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.13em;
+  text-transform:uppercase;
+  text-shadow:0 .08em .2em #031126d1, 0 0 .55em #03112670;
+  background:
+    radial-gradient(ellipse 29% 25% at left top,#0410209e,transparent),
+    radial-gradient(ellipse 26% 24% at right top,#04102099,transparent),
+    radial-gradient(ellipse 31% 38% at left bottom,#0410209c,transparent),
+    radial-gradient(ellipse 31% 38% at right bottom,#0410209c,transparent);
+}
+.race-hud [hidden] {display:none}
+.hud-standing,.hud-time {position:absolute;top:var(--hud-top)}
+.hud-standing {
+  left:var(--hud-margin);
+  display:flex;
+  gap:2.25em;
+  padding-left:1.35em;
+}
+.hud-standing::after,.hud-time::before {
+  content:"";position:absolute;inset:-.58em -1.7em -.65em -.8em;z-index:-1;
+  background:linear-gradient(105deg,#03101ded 30%,#061523cb);
+  transform:skewX(-10deg);
+}
+.hud-time::before {inset:-.58em -1em -.65em -1.2em}
+.hud-standing,.hud-time {isolation:isolate}
+.hud-standing::before {
+  content:"";
+  position:absolute;
+  background:var(--hud-hot);
+  width:.54em; height:96%; left:0;
+  transform:skewX(-11deg);
+  box-shadow:0 0 .75em #0410205e;
+}
+.hud-stat,.hud-time div,.hud-turn,.hud-count {
+  font:italic 800 2.24em/1 var(--display);
+  letter-spacing:-.015em;
+}
+.hud-stat {
+  display:flex;
+  align-items:baseline;
+  color:#c5deee;
+}
+.hud-stat-name {font-size:max(12px,1em)}
+.hud-stat b {
+  font:inherit;
+  color:white;
+  font-size:2.17em;
+  line-height:.96;
+}
+.hud-stat span {margin:0 .16em 0 .12em;color:var(--hud-hot)}
+.hud-stat .is-pass {color:var(--hud-ice);text-shadow:0 0 .3em #23dffc85,0 .05em .12em #041020}
+.hud-standing [data-split] {
+  white-space:nowrap;
+  padding:.3em .75em .35em;
+  background:linear-gradient(100deg,#041020cf 75%,transparent);
+  font:italic 800 1.48em/1 var(--display);
+  letter-spacing:.03em;
+}
+.hud-time {right:var(--hud-margin);text-align:right;font-size:max(12px,1em)}
+.hud-time div {margin-top:.1em;font-size:min(3.55em,6.5vh)}
+/* Barlow Condensed italic has proportional numerals, so reserve the columns. */
+.hud-time b {display:inline-block;width:.47em;text-align:center;font:inherit}
+.hud-time b:first-child {min-width:.47em;width:auto}
+.hud-time b:nth-child(n + 6) {font-size:.71em;color:#c5deee}
+.hud-time b:nth-child(3),.hud-time b:nth-child(6) {width:.24em}
+.hud-turn,.hud-count {
+  position:absolute;
+  left:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.hud-turn {
+  top:var(--hud-top);
+  transform:translateX(-50%);
+  padding:.17em .66em;
+  background:linear-gradient(95deg,#04102035,#041020a8 22%,#04102099 75%,#04102035);
+  clip-path:polygon(.3em 0,100% 0,calc(100% - .3em) 100%,0 100%);
+  text-transform:none;
+}
+.hud-turn svg {width:1.42em;color:var(--hud-ice);filter:drop-shadow(0 2px 2px #031126)}
+.hud-turn.is-tight svg {color:var(--hud-hot)}
+.hud-turn span:not(:empty) {margin-left:.25em}
+.hud-turn [data-brake]:not([hidden]) {
+  display:flex;
+  gap:.2em;
+  align-items:center;
+  color:#fff;
+  margin-left:.55em;
+  font-size:.72em;
+  text-transform:uppercase;
+}
+.hud-turn [data-brake] b {font:inherit;padding:.12em .32em .18em;background:#dc3510}
+.hud-turn [data-brake] svg {width:max(34px,2.25em)}
+.hud-turn [data-approach] {
+  position:absolute;
+  inset:auto .42em 0;
+  height:max(2px,.09em);
+  background:var(--hud-ice);
+  transform-origin:left;
+}
+.hud-turn.is-tight [data-approach] {background:var(--hud-hot)}
+.hud-near {
+  position:absolute;
+  width:clamp(14px,2.65vh,36px);
+  transform:translate(-50%,-50%);
+  filter:drop-shadow(0 2px 3px #041020c9);
+  transition:opacity 120ms ease-out;
+}
+.hud-near[data-near=left] {transform:translate(-50%,-50%) scaleX(-1)}
+.hud-near[data-near=ahead] {transform:translate(-50%,-50%) rotate(90deg);width:clamp(16px,3.15vh,45px)}
+.hud-count {
+  top:calc(var(--line,35vh)*(1 - var(--rise,0)) + 14vh*var(--rise,0));
+  transform:translate(-50%,-50%) scale(calc(1 + var(--beat,0)*.12 - var(--rise,0)*.36));
+  font-size:clamp(24px,min(12vw,13vh,var(--count-size,13vh)),215px);
+  text-shadow:0 .035em .12em #041020cb,0 .012em .03em #04102099;
+}
+.hud-count::before,.hud-count::after {
+  content:"";
+  width:.55em;
+  height:.12em;
+  margin:0 .15em;
+  transform:skewX(-25deg);
+  background:linear-gradient(to right,transparent,var(--hud-hot) 70%,transparent 70% 78%,var(--hud-hot) 78%);
+}
+.hud-count::after {transform:skewX(-25deg) scaleX(-1)}
+.hud-count.is-go {--hud-hot:var(--hud-ice);color:var(--hud-ice)}
+.hud-map,.hud-dial {
+  position:absolute;
+  bottom:clamp(10px,3.1vh,52px);
+  filter:drop-shadow(0 1px 2px #03101dad);
+}
+.hud-map {
+  left:calc(var(--hud-margin) - .5em);
+  width:calc(var(--hud-dial)*.86);
+  text-align:center;
+  padding-bottom:.6em;
+  background:radial-gradient(ellipse 55% 53% at 50% 47%,#04102086 27%,#04102069 64%,transparent 100%);
+}
+.hud-map svg {width:100%;display:block}
+.hud-map svg > path:first-child {stroke-width:10;stroke-opacity:.96}
+.hud-map [data-farm] {
+  text-shadow:0 1px 2px #041020,0 0 5px #041020;
+  font:italic 800 max(17px,1.35em)/1 var(--display);
+  letter-spacing:.06em;
+}
+.hud-champion {
+  position:absolute;
+  bottom:calc(100% + .3em);
+  padding:.42em .75em;
+  background:#061626ed;
+  border-left:.3em solid #ffd261;
+  text-align:left;
+  white-space:nowrap;
+  letter-spacing:.025em;
+  font:700 max(12px,1.15em)/1.15 var(--display);
+}
+.hud-champion strong {display:block;color:#ffd261}
+.hud-champion span {text-transform:none}
+.race-hud:not(.hud-grid) .hud-champion,.race-hud:has(.hud-count.is-go) .hud-champion {display:none}
+.hud-dial {
+  width:var(--hud-dial);
+  right:calc(var(--hud-margin) - .5em);
+  background:radial-gradient(ellipse 51% 60% at 50% 57%,#04102098 31%,#0410206a 68%,transparent 100%);
+  font:700 15px/1 var(--display);
+  letter-spacing:0;
+}
+.hud-small {font:700 11px var(--body);letter-spacing:.08em;fill:#c5deee}
+.hud-unit {font:700 15px var(--body);letter-spacing:.1em}
+.hud-dial [data-assist] {
+  font:italic 800 17px var(--display);
+  letter-spacing:.03em;
+  text-shadow:none;
+  color:var(--hud-ink);
+  fill:#accdda;
+  transition:fill .18s ease-out;
+}
+.hud-dial [data-assist].is-braking {fill:#ffbb38;transition-duration:.06s}
+.hud-plate {fill:var(--hud-hot)}
+.hud-dial [data-gear] {font:italic 800 38px var(--display)}
+.hud-dial [data-speed] {font:italic 800 83px var(--display);letter-spacing:-.022em}
+.hud-boost {font:800 16px var(--display);letter-spacing:.03em}
+.hud-redline [data-revs] {stroke:var(--hud-hot)}
+.hud-redline .hud-plate,.hud-redline [data-needle] {fill:#ffeddd}
+.hud-redline [data-gear] {fill:#b61c03;text-shadow:none}
+.hud-boosting [data-bottle] {stroke:white;filter:drop-shadow(0 0 4px var(--hud-ice))}
+.hud-boosting .hud-boost,.hud-boosting .hud-unit {fill:var(--hud-ice)}
+.hud-hold,.hud-boost-pending .hud-bolt {display:none}
+.hud-boost-pending .hud-hold {display:block}
+.hud-boost-pending .hud-boost {fill:#ffcd69;font-size:21px}
+.hud-boost-pending [data-bottle] {stroke:#ffcd69}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-motion.hud-boost-pending [data-bottle] {animation:hud-wait .65s ease-in-out 3}
+}
+@keyframes hud-wait {
+  45% {stroke:#fff1bd;stroke-width:18px;filter:drop-shadow(0 0 5px #ff9c11)}
+}
+.hud-dial [data-earned] {display:none}
+.hud-charging [data-earned] {
+  display:block;
+  filter:drop-shadow(0 0 4px var(--hud-ice));
+  animation:hud-earned .52s ease-out infinite alternate;
+}
+.hud-charging .hud-boost {fill:var(--hud-ice);font-size:15px}
+@keyframes hud-earned {from {opacity:1} to {opacity:.28}}
+@media (max-width:720px), (max-height:530px) {
+  .race-hud {--hud-margin:3vw;--hud-top:3vh;font-size:10px}
+  .hud-standing {gap:1.3em}
+  .hud-stat,.hud-turn {font-size:1.85em}
+  .hud-time div {font-size:min(2.4em,6.5vh)}
+  .hud-map,.hud-dial {bottom:2vh}
+}
+@media (max-height:580px) {
+  .hud-time::before {bottom:-.25em}
+}
+@media (max-width:500px) {
+  .hud-standing {padding-left:.8em;gap:1em}
+  .hud-standing::after {right:-.7em}
+  .hud-turn {top:calc(var(--hud-top) + 6em);font-size:1.6em}
+  .hud-map {width:32vw}
+  .hud-map [data-farm] {font-size:max(12px,1.12em)}
+  .hud-dial {width:max(var(--hud-dial),39vw)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .hud-count {transform:translate(-50%,-50%)}
+  .hud-count.is-go {top:14%}
+  .hud-near {transition:none}
+  .hud-dial [data-assist] {transition:none}
+  .hud-charging [data-earned] {animation:none}
+}
+
+/* Road 624 is a timed descent, with a moving map window instead of a loop. */
+.hud-descent .hud-standing {min-width:11em}
+.hud-descent .hud-standing>div {width:100%}
+.hud-descent [data-remaining] {
+  display:block;
+  white-space:nowrap;
+  font:italic 800 3.6em/1.05 var(--display);
+  letter-spacing:-.02em;
+}
+.hud-progress {
+  height:.25em;
+  margin-top:.32em;
+  background:#061421b0;
+  box-shadow:0 0 .4em #04102094;
+}
+.hud-progress i {
+  display:block;
+  height:100%;
+  transform-origin:left;
+  background:var(--hud-ice);
+}
+.hud-descent [data-target] {
+  padding:.1em .48em .13em;
+  margin-left:.22em;
+  font:700 1.4em/1 var(--display);
+  letter-spacing:.025em;
+  color:var(--hud-ice);
+  background:#041020bc;
+}
+.hud-descent [data-target].is-late {color:#ff9169}
+.hud-descent .hud-map {
+  background:radial-gradient(ellipse closest-side,#04102097 42%,transparent 100%);
+}
+.hud-descent .hud-map svg {
+  overflow:hidden;
+  mask-image:radial-gradient(ellipse closest-side,#000 78%,transparent 100%);
+}
+.hud-descent .hud-turn {
+  background:linear-gradient(105deg,#041020f0,#041020cf);
+  padding:.32em .75em .36em;
+  gap:.48em;
+  font-size:2.12em;
+  white-space:nowrap;
+}
+.hud-descent .hud-turn div:not([hidden]) {display:flex;flex-direction:column;gap:.1em;min-width:2.72em}
+.hud-descent .hud-turn small {
+  color:var(--hud-ice);
+  font:700 max(12px,.46em)/1.12 var(--body);
+  letter-spacing:.055em;
+  text-transform:uppercase;
+}
+.hud-descent .hud-turn strong {font:inherit}
+.hud-descent .hud-advice {width:max-content;padding:.12em .38em;margin:-.12em 0;border-left:1px solid #cbe4ff55}
+/* Reserve “CENTER CAR” even while the shorter brake cue is showing. */
+.hud-descent .hud-turn [data-action] {min-width:6.5em;color:#cddeec}
+.hud-descent .hud-turn.is-tight .hud-advice {
+  background:#c33416;
+  border-color:transparent;
+}
+.hud-descent .hud-turn.is-tight [data-action] {color:white}
+.hud-descent .hud-count {--line:36vh}
+@media (max-width:860px),(max-height:570px) {
+  .hud-descent .hud-turn {font-size:1.84em}
+  .hud-descent [data-remaining] {font-size:2.9em}
+}
+@media (max-width:620px) {
+  .hud-descent .hud-turn {top:calc(var(--hud-top) + 3.5em);font-size:1.7em}
+}
+@media (max-width:620px) and (max-height:510px) {
+  .hud-descent .hud-turn {top:calc(var(--hud-top) + 3.6em);font-size:1.55em}
+}
+
+/* The driver's face belongs to the position board. Keep the item at a
+   stable height by letting the temporary lap split appear beneath it. */
+.hud-driver {
+  display:grid;
+  grid-template-rows:4.8em 1.2em;
+  align-items:end;
+  justify-items:center;
+  margin:-.25em -.6em 0 0;
+  letter-spacing:0;
+  text-transform:none;
+}
+.hud-driver svg {width:5.15em;height:5.15em}
+.hud-driver span {font:700 max(12px,1.1em)/1 var(--display);white-space:nowrap}
+/* Both grid orientations need room for the start banner. Keep lap and
+   position on the same line while the countdown is up. */
+.hud-grid .hud-standing {
+  top:clamp(6px,1.65vh,30px);
+  gap:1.25em;
+  align-items:center;
+}
+.hud-grid .hud-standing::after {inset:-.25em -1.05em -.25em -.65em}
+.hud-grid .hud-standing > div:has(> .hud-stat) {
+  display:flex;
+  align-items:center;
+  gap:.4em;
+  font:700 max(12px,1.08em)/1 var(--display);
+  letter-spacing:.055em;
+}
+.hud-grid .hud-stat {font-size:1.35em}
+.hud-grid .hud-stat b {font-size:1.38em}
+.hud-grid .hud-driver {
+  grid-template-columns:auto auto;
+  grid-template-rows:auto;
+  gap:.5em;
+  align-items:center;
+  margin:0;
+}
+.hud-grid .hud-driver svg {width:2.45em;height:2.45em}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-running .hud-standing {transform-origin:top left;animation:hud-expand .22s ease-out}
+}
+@keyframes hud-expand {from {opacity:.7;transform:scale(.84)}}
+.hud-notices {
+  position:absolute;
+  top:calc(100% + .8em);
+  left:0;
+  display:flex;
+  flex-direction:column;
+  align-items:start;
+}
+.hud-target {
+  position:absolute;
+  aspect-ratio:1;
+  transform:translate(-50%,-50%);
+}
+.hud-target.is-close {
+  height:max(24px,1.7em);
+  transform:translate(-50%,-65%);
+}
+.hud-target.is-close::after {clip-path:inset(0 0 45%)}
+.hud-target svg {display:none}
+.hud-target.is-guarded {--hud-target-color:#c2cdd8}
+.hud-target.is-guarded svg {
+  width:max(25px,2.1em);
+  position:absolute;
+  bottom:calc(100% + .65em);
+  left:50%;
+  transform:translateX(-50%);
+  display:block;
+  padding:.15em;
+  background:#02182bee;
+  border:2px solid #74e6ff;
+  border-radius:50%;
+  filter:drop-shadow(0 2px 2px #041020);
+}
+.hud-target[data-protection="held"] svg {border-style:dashed}
+.hud-target[data-protection="held"] svg path:nth-last-child(-n+2) {display:none}
+.hud-target[data-protection="immune"] svg {
+  width:max(34px,2.65em);
+  background:#241945;
+  border:0;
+}
+.hud-immunity-time {stroke-dasharray:var(--immunity,100) 100}
+.hud-power-emblem.in-range::after,.hud-target::after {
+  content:"";
+  position:absolute;
+  inset:-.2em;
+  --mark:linear-gradient(var(--hud-target-color,#bbff38) 0 0);
+  background:
+    var(--mark) top left, var(--mark) top right,
+    var(--mark) bottom left, var(--mark) bottom right,
+    var(--mark) top left, var(--mark) top right,
+    var(--mark) bottom left, var(--mark) bottom right;
+  background-size:1em .36em,1em .36em,1em .36em,1em .36em,
+                  .36em 1em,.36em 1em,.36em 1em,.36em 1em;
+  background-repeat:no-repeat;
+  filter:drop-shadow(2px 0 #031426) drop-shadow(-2px 0 #031426)
+    drop-shadow(0 2px #031426) drop-shadow(0 -2px #031426);
+}
+.hud-power-slot kbd,.hud-drift kbd,.hud-star-lift {
+  font:800 max(16px,1.35em)/1 var(--display);
+  flex:none;
+  white-space:nowrap;
+  padding:.25em .36em;
+  min-width:1.6em;
+  max-width:8em;
+  text-align:center;
+  text-transform:none;
+  background:var(--hud-ice);
+  border-radius:.2em;
+  color:var(--hud-ink);
+  text-shadow:none;
+}
+.hud-power-slot kbd.is-wide,.hud-drift kbd.is-wide,.hud-star-lift.is-wide {
+  font-size:max(13px,1.03em);
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.hud-power-slot kbd.is-face,.hud-drift kbd.is-face,.hud-star-lift.is-face {
+  width:max(48px,2.6em);
+  padding:1px;
+}
+.hud-power-slot kbd svg,.hud-drift kbd svg,.hud-star-lift svg {display:block;width:100%;fill:currentColor}
+.hud-star-lift {
+  position:absolute;
+  /* Grow away from the bottom point of the star, even with a tall
+     sideways Joy-Con glyph or a long keyboard binding. */
+  left:62%;
+  top:63.5%;
+  max-width:min(10em,30vw);
+  background:linear-gradient(#fffffa 34%,#bdeeff);
+  border:.12em solid var(--hud-ink);
+  border-radius:.42em;
+  box-shadow:inset 0 -.15em .04em #6296b1,0 .09em .16em #031221a1;
+}
+/* Keep effect clocks beside the speed dial and danger text below the
+   standings. Neither can push the driver's item out of place. */
+.hud-power-controls {
+  position:absolute;
+  bottom:calc(clamp(10px,3.1vh,52px) + var(--hud-dial)*.86);
+  right:var(--hud-margin);
+  display:flex;
+  align-items:end;
+  flex-direction:column;
+  gap:.5em;
+  --power:#5de8ee;
+}
+.hud-effects {
+  display:flex;
+  align-items:stretch;
+  gap:.28em;
+}
+.hud-effects:not(:has(> :not([hidden]))) {display:none}
+.hud-active-power {
+  position:relative;
+  background:#041020ed;
+  display:grid;
+  place-items:center;
+  padding:.2em .36em .36em;
+}
+.hud-active-power svg {width:2.2em;height:2.2em}
+.hud-effect,.hud-drift {
+  padding:.42em .9em .53em;
+  background:#041020ed;
+  position:relative;
+  clip-path:polygon(.46em 0,100% 0,calc(100% - .46em) 100%,0 100%);
+  letter-spacing:.02em;
+}
+.hud-effect {
+  font:700 max(16px,1.25em)/1.05 var(--body);
+  text-transform:none;
+  color:var(--power);
+}
+.hud-effect::after,.hud-active-power::after,.hud-active-power::before {
+  content:"";
+  position:absolute;inset:auto .1em 0;
+  height:max(.2em,4px);
+  background:var(--power);
+  transform:scaleX(var(--remaining,1));
+  transform-origin:left;
+}
+.hud-active-power::before {opacity:.24;transform:none}
+.hud-effect:is([data-effect="hit"],[data-effect="warning"]) {
+  --power:white;
+  background:#c33310;
+}
+.hud-effect[data-effect="warning"] {
+  letter-spacing:.01em;
+  display:flex;
+  align-items:center;
+  gap:.36em;
+  margin-top:.55em;
+  padding-block:.22em .32em;
+}
+.hud-effect svg {width:1.55em;height:1.55em}
+.hud-effects .hud-effect svg {display:none}
+.hud-effects .hud-effect:is([data-effect="block"],[data-effect="hit"],[data-effect="slip"]) {
+  display:flex;align-items:center;gap:.38em;padding-block:.22em .36em
+}
+.hud-effects .hud-effect:is([data-effect="block"],[data-effect="hit"],[data-effect="slip"]) svg {display:block}
+.hud-effect[data-effect="block"] {--power:#a6ffed;background:#063d54}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-motion .hud-effect:is([data-effect="block"],[data-effect="hit"]) svg {animation:hud-impact .3s ease-out}
+}
+@keyframes hud-impact {from {transform:scale(.55)} 37% {transform:scale(1.22)}}
+.hud-threat {
+  position:absolute;
+  left:var(--contact-left);
+  top:min(var(--contact-top),calc(100% - 45px));
+  display:grid;
+  place-items:center;
+  width:clamp(68px,12.4vmin,168px);
+  aspect-ratio:1;
+  filter:drop-shadow(0 2px 3px #041020d9);
+  transform:translate(-50%,-50%);
+  --incoming:0deg;
+}
+.hud-threat::before {
+  content:"";
+  position:absolute;
+  inset:12%;
+  border-radius:50%;
+  border:max(4px,.35em) solid #fa3419;
+  outline:max(1px,.11em) solid #fff7e8;
+  background:conic-gradient(#ffedac var(--clock),#801405 var(--clock));
+}
+.hud-threat > svg:first-child {
+  position:relative;
+  width:54%;
+  border-radius:50%;
+  background:var(--hud-ink);
+  padding:5%;
+  box-sizing:border-box;
+}
+.hud-threat[data-side="-1"] {margin-left:-17vmin;--incoming:45deg}
+.hud-threat[data-side="1"] {margin-left:17vmin;--incoming:-45deg}
+.hud-threat .hud-threat-wave {
+  position:absolute;
+  width:100%;
+  top:73%;
+  transform-origin:50% -60%;
+  transform:rotate(var(--incoming));
+  color:white;
+  filter:drop-shadow(0 0 1.5px #7b1500) drop-shadow(0 0 1px #630b00);
+}
+.hud-threat.from-front .hud-threat-wave {transform:rotate(calc(180deg - var(--incoming)))}
+.hud-threat-bearing {
+  position:absolute;
+  width:33%;
+  top:87%;
+  transform-origin:50% -157%;
+  transform:rotate(var(--incoming));
+}
+.hud-threat.from-front .hud-threat-bearing {transform:rotate(calc(180deg - var(--incoming)))}
+.hud-threat-bearing svg {display:block;width:100%}
+.hud-assisted-rookie .hud-threat::before {
+  inset:7%;
+  box-shadow:0 0 0 max(4px,.44em) #031527;
+}
+.hud-assisted-rookie .hud-threat > svg:first-child {width:61%}
+.hud-dodge {
+  position:absolute;
+  top:76%;
+  width:105%;
+  filter:drop-shadow(0 0 3px #041020) drop-shadow(0 2px 1px #041020);
+}
+.hud-threat[data-evade="1"] .hud-dodge {transform:scaleX(-1)}
+.hud-threat[data-evade="0"] .hud-dodge,
+.hud-threat:not([data-evade="0"]) .hud-threat-bearing {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-threat.with-motion .hud-threat-bearing svg {animation:hud-bearing .42s ease-out 3}
+}
+@keyframes hud-bearing {
+  from {transform:translateY(19%)}
+  65% {transform:translateY(-21%)}
+}
+.hud-effect:is([data-effect="slip"],[data-effect="mud"],[data-effect="grass"]) {--power:#ffd177}
+.hud-effects [data-effect="turbo"] {--power:#ffac46}
+.hud-effects [data-effect="magnet"] {--power:#ff86cc}
+.hud-notices .hud-effect[data-effect="assist"] {
+  display:flex;
+  align-items:center;
+  gap:.36em;
+  padding:.22em .84em .22em .68em;
+  margin:.16em 0 0 -.45em;
+  font:italic 800 max(20px,1.68em)/1 var(--display);
+  letter-spacing:.015em;
+  text-transform:uppercase;
+  white-space:nowrap;
+  color:#04241e;
+  background:#9dffbc;
+  text-shadow:none;
+}
+.hud-notices [data-effect="assist"]::after {display:none}
+.hud-notices [data-effect="assist"] svg {width:1.36em;height:1.36em}
+/* At 22vw or 32vh the dial needs 286px to render its 11-unit labels
+   at 12px. Compensate smaller dials in SVG space, keeping the 144px
+   floor so labels fit between the ticks without touching the digits. */
+@media (max-width:1300px),(max-height:900px) {
+  .hud-dial {--dial-label:20px}
+  @supports (font-size:calc(1px / 1px * 1px)) {
+    .hud-dial {--dial-label:clamp(15px,12.1px * 260px / var(--hud-dial),22px)}
+  }
+  .hud-rpm {font-size:var(--dial-label)}
+  .hud-small,.hud-unit {font:700 var(--dial-label) var(--display);letter-spacing:0}
+  .hud-small:not([data-mode]) {transform-origin:center;transform:translateY(3px) scaleX(.9)}
+  .hud-dial .hud-boost {font-size:max(16px,var(--dial-label))}
+  /* The assisted layout omits the rev scale. Spend the spare room on
+     a larger pedal cue and unit instead of shrinking the entire dial. */
+  .hud-assisted-rookie .hud-dial {
+    --dial-label:clamp(17px,14.2px * 260px / var(--hud-dial),24px);
+  }
+  .hud-assisted-rookie .hud-dial [data-assist] text {transform:scaleX(.79) translateY(.35px)}
+  .hud-assisted-rookie .hud-boost {transform:translateY(3px)}
+  .hud-dial:has([data-assist]) .hud-unit {transform:translateX(-5px)}
+  .hud-dial [data-assist] text {
+    font-size:max(17px,var(--dial-label));
+    letter-spacing:0;
+    transform-box:fill-box;
+    transform-origin:center;
+    transform:scaleX(.85);
+  }
+}
+@media (max-width:950px),(max-height:560px) {
+  .race-hud:not(.hud-descent) .hud-boost {font-size:22px}
+  .hud-driver {grid-template-rows:4.45em}
+  .hud-driver svg {width:4.6em;height:4.6em}
+  .hud-driver span {display:none}
+}
+@media (max-width:720px),(max-height:530px) {
+  .hud-power-controls {bottom:calc(2vh + var(--hud-dial)*.86)}
+}
+@media (max-width:660px) {
+  .hud-driver {display:none}
+}
+@media (max-width:500px) {
+  .hud-power-controls {bottom:calc(2vh + 34vw)}
+  .hud-threat:is([data-side="-1"],[data-side="1"]) {top:37%}
+  .hud-threat[data-side="-1"] {margin-left:-30vmin}
+  .hud-threat[data-side="1"] {margin-left:30vmin}
+  .hud-threat:not([data-side="-1"],[data-side="1"]) {top:max(38%,25.5em)}
+}
+/* A child on assisted Rookie can follow the same pictures as the road.
+   Quiet the wording during danger, preserving accessible action names. */
+.hud-threat-alert,
+.hud-power-input small,
+.hud-assisted-rookie .hud-power-label,
+.hud-power-rack.has-danger ~ .hud-effect,
+.hud-drift .hud-drift-level,
+.hud-assisted-rookie .hud-drift-cue span,
+.hud-power-controls.has-danger .hud-drift-cue span {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+  padding:0;
+}
+.hud-assisted-rookie :is(.is-muted,.hud-rpm,.hud-time b:nth-child(n+6),[data-split]) {display:none}
+/* With no tachometer, keep the contrast behind the digits rather than
+   shading the whole rear quarter of an overtaking car. */
+.hud-assisted-rookie .hud-dial {
+  background:radial-gradient(ellipse 49% 49% at 50% 60%,#041020d1 21%,#0410209c 54%,transparent 100%);
+}
+.hud-dial [data-speed],.hud-dial .hud-unit,.hud-dial .hud-boost {
+  paint-order:stroke fill;
+  stroke:#03101dd9;
+  stroke-width:.11em;
+  stroke-linejoin:round;
+}
+.hud-dial [data-speed] {stroke-width:.052em}
+.hud-assisted-rookie [data-speed] {transform:translateX(-16px)}
+.hud-assisted-rookie .hud-effects .hud-effect:has(svg) {
+  font-size:0;
+  padding:2px 5px 6px;
+  text-shadow:none;
+}
+.hud-assisted-rookie .hud-effects svg {display:block;width:max(32px,4vmin);height:max(32px,4vmin)}
+.hud-assisted-rookie .hud-turn [data-brake] {
+  padding:0;
+  background:none;
+  font-size:1em;
+}
+.hud-assisted-rookie .hud-turn [data-brake] svg {display:block;width:max(42px,1.95em)}
+.hud-assisted-rookie .hud-turn:has([data-brake]:not([hidden])) [data-distance] {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-brake-pulse {animation:hud-brake .6s ease-out 2}
+}
+@keyframes hud-brake {45% {transform:scale(1.11)}}
+@media (min-width:501px) {
+  .hud-threat {left:50%;top:max(22vh,10.5em)}
+  .hud-threat:is([data-side="-1"],[data-side="1"]) {
+    --clearance:max(16em,24vh);
+    margin-left:calc(var(--side) * var(--clearance));
+  }
+  .hud-threat[data-side="-1"] {--side:-1}
+  .hud-threat[data-side="1"] {--side:1}
+}
+@media (min-width:501px) and (max-width:1140px),
+       (min-width:501px) and (max-aspect-ratio:3/2) {
+  .hud-threat:is([data-side="-1"],[data-side="1"]) {
+    --clearance:max(5em,min(12vw,50vw - 34em));
+    top:max(22vh,10.5em);
+  }
+}
+@media (min-width:501px) and (max-width:660px) {
+  .hud-threat:is([data-side="-1"],[data-side="1"]) {top:12.7em;--clearance:10vw;width:60px}
+}
+/* Keep rear signals beside the bumper and oil warnings above the road. */
+@media (min-width:501px) {
+  .hud-threat:not(.from-front) {
+    --clearance:min(18em,50vw - var(--hud-margin) - var(--hud-dial) - 6vmin);
+    top:min(var(--contact-top),calc(100% - 55px));
+    margin-left:calc(var(--side,-1) * var(--clearance));
+    width:clamp(60px,10vmin,142px);
+  }
+  .hud-assisted-rookie .hud-threat:not(.from-front) {
+    --clearance:min(max(11.6em,24vh),50vw - var(--hud-margin) - var(--hud-dial) - max(31px,5vmin));
+  }
+}
+@media (min-width:501px) and (max-width:700px) {
+  .hud-threat:not(.from-front) {
+    --clearance:min(12em,50vw - var(--hud-margin) - var(--hud-dial) - 2.8em);
+    width:56px;
+  }
+}
+@media (max-width:500px) {
+  .hud-threat:not(.from-front) {
+    top:88%;
+    left:46%;
+    margin-left:0;
+    width:54px;
+  }
+  .hud-threat:not(.from-front)[data-side="-1"] {margin-left:-3.8vw}
+  .hud-threat:not(.from-front)[data-side="1"] {margin-left:3.8vw}
+}
+@media (max-width:560px) {
+  .hud-power-controls {
+    min-width:var(--hud-dial);
+    right:calc(var(--hud-margin) - .5em);
+    flex-direction:row;
+    align-items:center;
+    justify-content:end;
+    gap:.35em;
+  }
+  .hud-power-controls:has(.hud-drift:not([hidden])) {
+    background:#041020ed;
+    border-radius:.4em .4em 0 0;
+  }
+  .hud-power-controls:has(.hud-drift:not([hidden]))::after {
+    content:"";position:absolute;inset:100% 0 auto;height:2.4em;
+    background:linear-gradient(#041020ed,transparent);
+  }
+  .hud-power-controls .hud-drift {background:none;flex:1;min-width:5em;padding:.25em .45em}
+  .hud-effects .hud-effect:has(svg) {font-size:0;padding:2px 5px 6px;text-shadow:none}
+  .hud-effects .hud-effect svg {display:block;width:22px;height:22px}
+}
+.circuit-watching :is(.hud-power-rack,.hud-threat,.hud-target,.hud-notices .hud-effect) {display:none}
+
+.hud-locator {
+  position: absolute;
+  width: clamp(18px, 4.3vmin, 50px);
+  transform: translate(-50%, -10.5vmin);
+  filter: drop-shadow(0 1px 2px #07121dcc);
+}
+.hud-locator svg { display: block; width: 100%; }

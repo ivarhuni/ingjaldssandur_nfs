@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.4" y2="1">
+      <stop stop-color="#05455c"/>
+      <stop offset=".45" stop-color="#123854"/>
+      <stop offset="1" stop-color="#071629"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1="0" y1="0" x2="1" y2=".45">
+      <stop stop-color="#26999f"/>
+      <stop offset=".56" stop-color="#70f1df"/>
+      <stop offset="1" stop-color="#197fa0"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="52" y="52" width="920" height="920" rx="210"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <path fill="url(#sky)" d="M0 0H1024V1024H0Z"/>
+    <path fill="url(#ridge)" d="M0 495L158 310 230 296 337 199 441 192 526 298 594 274 671 174 790 169 900 261 1024 302V545H0Z"/>
+    <path fill="#195070" d="M0 515L171 337 204 333 347 216 304 299 392 216 464 319 543 351 688 198 659 279 754 207 853 281 899 293 1024 408V598H0Z"/>
+    <path fill="#08182b" d="M0 528L242 354 269 383 398 282 511 366 589 358 734 254 874 321 1024 287V1024H0Z"/>
+    <g transform="translate(152 30) skewX(-15)">
+      <path fill="#f6fbff" d="M856 341H481L403 419V553L468 610H693V666H400V783H758L838 703V565L771 505H548V456H856Z"/>
+      <path fill="#ff5622" d="M138 425H365V495H138ZM126 550H365V620H126ZM193 675H365V745H193Z"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,118 @@
+/* Keep the centre clear when the camera looks down the helicopter sling.
+   Only the optional navigation ping needs a separate co-pilot hint. */
+[data-screen=field] #telemetry:has(.flight-hud)+#ui {pointer-events:none}
+[data-screen=field] #telemetry:has(.flight-hud)+#ui .pause-icon {pointer-events:auto}
+#telemetry:has(.flight-hud) .story-seat-hud {
+  top:17vh;flex-direction:column;gap:.52em;padding:.25em .65em .4em;
+}
+#telemetry:has(.flight-hud) .seat-badge+.seat-badge {border-left:0;padding-left:0}
+#telemetry:has(.flight-hud) .story-seat-hud [data-seat-boost],
+#telemetry:has(.flight-hud:not([data-command=fly])) .story-seat-hud [data-seat-item] {display:none}
+.flight-hud {--guide:#55ffed;--job:#ffd22b}
+.flight-hud:is([data-job=approach],[data-job=land]) {--guide:#f6f5db}
+.flight-hud:is([data-job=search],[data-job=lift],[data-job=deliver],[data-job=mail],[data-job=gust],[data-job=streamer]) {
+  --guide:var(--job);
+}
+.flight-hud[data-phase=done],.flight-hud[data-phase=drive] .story-voice,
+.flight-hud:not([data-phase=drive]) :is(.flight-jobs,.flight-task b,.flight-score,.flight-dials) {display:none}
+.flight-task,.flight-score,.flight-dials {
+  position:absolute;display:flex;align-items:center;background:var(--ink);
+}
+.flight-task,.flight-score {top:var(--inset)}
+.flight-task {
+  left:var(--edge);max-width:40vw;padding:.56em 1.42em .58em .74em;gap:.74em;
+  clip-path:polygon(0 0,100% 0,calc(100% - .74em) 100%,0 100%);
+}
+.flight-badge {width:3.85em;height:3.85em;flex:none;display:grid;place-items:center}
+.flight-badge svg {display:block;width:100%;height:100%}
+.flight-task small {display:block;font:700 max(12px,.94em)/1.02 var(--body);color:var(--guide)}
+.flight-task b {display:block;margin-top:.17em;font:700 1.43em/1.05 var(--display);text-wrap:balance}
+.flight-jobs {display:flex;align-items:center;gap:.18em;margin-top:.25em}
+.flight-jobs i {
+  background:#496079;height:.32em;max-width:1.6em;flex:1;transform:skewX(-12deg);
+}
+.flight-jobs i.lit {background:var(--job)}
+.flight-jobs span {margin-left:.4em;font:700 max(12px,.86em)/1 var(--body);color:#f2fbff}
+.flight-hud:not([data-phase=drive]) .flight-badge {
+  background:#e9fbff;border-radius:50%;width:3.55em;height:3.55em;border:.15em solid #77e5ef;
+}
+.flight-hud:not([data-phase=drive]) .flight-task small {font:italic 800 1.62em/1 var(--display);color:white}
+.flight-hud .story-compass [data-pointer] {background:var(--guide)}
+.flight-hud .story-compass b {font-variant-numeric:tabular-nums}
+.flight-hud:is([data-hover],[data-command=busy]) .story-compass {display:none}
+.flight-hud[data-signal] .story-compass [data-pointer] {
+  box-shadow:0 0 0 .18em white,0 0 0 .38em #143349;
+}
+.flight-hud[data-signal] .flight-task {box-shadow:inset .25em 0 var(--guide)}
+.flight-score {
+  right:var(--edge);gap:.43em;padding:.38em .92em;
+  clip-path:polygon(.35em 0,100% 0,calc(100% - .35em) 100%,0 100%);
+  font:italic 800 1.5em/1 var(--display);
+}
+.flight-score svg {width:1.25em;height:1.25em}
+.flight-score b {font-weight:800;min-width:1.24em}
+.flight-score span {color:var(--guide)}
+.flight-score span:empty {display:none}
+.flight-dials {
+  left:var(--edge);bottom:var(--inset);height:5.38em;margin-left:1.32em;padding:0 1.4em 0 0;
+  gap:.68em;isolation:isolate;background:none;
+}
+.flight-dials::before {
+  content:'';position:absolute;inset:0;z-index:-1;background:var(--ink);
+  clip-path:polygon(0 0,100% 0,calc(100% - .45em) 100%,0 100%);
+}
+.flight-dials>svg {width:6.2em;height:6.2em;margin-left:-1.52em}
+.flight-readings {font-size:max(12px,.87em);font-weight:700}
+.flight-readings div {display:flex;align-items:baseline;gap:.36em;color:#d8ebfa}
+.flight-readings div+div {margin-top:.25em}
+.flight-readings b {
+  margin-left:auto;min-width:1.85em;text-align:right;color:white;font:italic 800 1.76em/1 var(--display);
+}
+.flight-hud .story-instruments {min-width:min(18em,36vw)}
+.flight-hud .story-command {font-size:1.07em;padding:.56em .78em;gap:.68em}
+.flight-hud .story-command>svg {width:2em;height:2em;flex:none;margin-left:auto;display:none}
+.flight-hud .story-command>i {background:#0ea38e}
+.flight-keys {
+  display:flex;align-items:center;gap:.48em;line-height:1;padding:.85em 1.1em;
+  background:var(--ink);font-size:max(12px,.88em);font-weight:700;white-space:pre-wrap;
+}
+.flight-keys [data-boost-key] {margin-left:auto}
+.flight-keys svg {width:1.18em;height:1.18em;color:var(--ice);flex:none}
+.flight-keys i {height:.43em;flex:1;max-width:4.2em;min-width:1.6em;background:#45627c;transform:skewX(-12deg)}
+.flight-keys em {display:block;height:100%;background:var(--ice);transform-origin:left}
+.flight-hud[data-command=press] .story-command {background:var(--job)}
+.flight-hud[data-command=press] .story-command>svg {display:block}
+.flight-hud[data-command=press] kbd {color:var(--job);font-size:1.27em}
+.flight-hud[data-command=busy] .story-command {background:#fff1b7}
+.flight-hud:is([data-command=armed],[data-command=land]) .story-command {background:#afffe0}
+.flight-hud[data-command=land] .flight-keys {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .flight-motion[data-spark] .flight-score svg {animation:flight-award .48s ease-out}
+  .flight-motion[data-signal] .story-compass [data-pointer] {animation:flight-signal .45s ease-out}
+  .flight-motion[data-command=press] .story-command>svg {animation:flight-press 1.6s ease-in-out infinite}
+  .flight-motion .flight-badge .sa-rotor {transform-origin:38px 14px;animation:flight-rotor .72s ease-in-out infinite alternate}
+  .flight-motion .flight-badge .sa-prop {transform-origin:66px 38px;animation:flight-prop .6s ease-in-out infinite alternate}
+}
+@keyframes flight-award {0% {transform:scale(.64) rotate(-28deg)} 50% {transform:scale(1.26) rotate(12deg)}}
+@keyframes flight-signal {45% {scale:1.15}}
+@keyframes flight-press {0%,17%,100% {transform:translateY(0) rotate(-10deg)} 27%,47% {transform:translateY(.18em) rotate(0)}}
+@keyframes flight-rotor {from {transform:scaleX(.44)} to {transform:scaleX(1)}}
+@keyframes flight-prop {from {transform:scaleY(.33)} to {transform:scaleY(1)}}
+@media (max-width:980px),(max-height:590px) {
+  .flight-task {padding:.45em 1em .45em .52em;gap:.56em}
+  .flight-task b {font-size:1.23em}
+  .flight-badge {width:3.35em;height:3.35em}
+  .flight-dials {height:4.68em;gap:.4em;padding-right:1em}
+  .flight-dials>svg {width:5.26em;height:5.26em}
+  .flight-hud .story-instruments {min-width:min(16em,37vw);max-width:40vw}
+  .flight-hud .story-command {font-size:1em;padding:.44em .7em}
+  .flight-keys {padding:.75em .85em}
+}
+@media (orientation:portrait) {
+  .flight-task {max-width:56vw}
+  .flight-hud .story-compass {left:65%}
+  .flight-hud .story-instruments {max-width:49vw}
+  .flight-dials>svg {display:none}
+  .flight-dials {margin-left:0;padding-left:1em}
+  .flight-keys {white-space:normal;flex-wrap:wrap}
+}

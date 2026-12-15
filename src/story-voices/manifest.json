@@ -1,0 +1,560 @@
+{
+  "sheep-intro-1": {
+    "speaker": "arelia",
+    "text": "Aron Máni, hvar eigum við að hafa markið?",
+    "duration": 3.0125,
+    "file": "sheep-intro-1.mp3"
+  },
+  "sheep-intro-2": {
+    "speaker": "kristjan",
+    "text": "Jói, sjáðu hvert hann bendir! Kindurnar vilja keppa líka!",
+    "duration": 4.226,
+    "file": "sheep-intro-2.mp3"
+  },
+  "sheep-drive-1": {
+    "speaker": "arelia",
+    "text": "Kolla þekkir þig, Aron Máni. Kallið þið á hana!",
+    "duration": 3.2022,
+    "file": "sheep-drive-1.mp3"
+  },
+  "sheep-drive-2": {
+    "speaker": "kristjan",
+    "text": "Hægt að réttinni, strákar. Við bíðum eftir þeirri síðustu.",
+    "duration": 4.7435,
+    "file": "sheep-drive-2.mp3"
+  },
+  "sheep-outro-1": {
+    "speaker": "kristjan",
+    "text": "Allar þrjár í mark! Þið eruð nú meira liðið!",
+    "duration": 3.4907,
+    "file": "sheep-outro-1.mp3"
+  },
+  "sheep-outro-2": {
+    "speaker": "arelia",
+    "text": "Hér er akstursbókin þín. Eigum við að teikna Kollu á fyrstu síðu?",
+    "duration": 4.6266,
+    "file": "sheep-outro-2.mp3"
+  },
+  "mow-intro-1": {
+    "speaker": "arelia",
+    "text": "Aron Máni, sjáðu hvað túnið er orðið síðhært!",
+    "duration": 3.2532,
+    "file": "mow-intro-1.mp3"
+  },
+  "mow-intro-2": {
+    "speaker": "kristjan",
+    "text": "Sjáið þið rauða Masseyinn? Nú klippum við túnið!",
+    "duration": 3.851,
+    "file": "mow-intro-2.mp3"
+  },
+  "mow-drive-1": {
+    "speaker": "kristjan",
+    "text": "Hvar byrjum við, Aron? Takið eina rönd í einu.",
+    "duration": 3.4162,
+    "file": "mow-drive-1.mp3"
+  },
+  "mow-drive-2": {
+    "speaker": "arelia",
+    "text": "Leggið við hlöðuna. Mig langar að sjá rendurnar ykkar.",
+    "duration": 3.866,
+    "file": "mow-drive-2.mp3"
+  },
+  "mow-outro-1": {
+    "speaker": "arelia",
+    "text": "Jói, manstu hvað pabbi þinn sló alltaf skakkt?",
+    "duration": 3.2138,
+    "file": "mow-outro-1.mp3"
+  },
+  "mow-outro-2": {
+    "speaker": "kristjan",
+    "text": "Já, en bíddu bara. Ég er fjarska góður að raka.",
+    "duration": 4.1015,
+    "file": "mow-outro-2.mp3"
+  },
+  "rake-intro-1": {
+    "speaker": "kristjan",
+    "text": "Þarna kemur Guðni frá Sæbóli. Við rökuðum alltaf saman.",
+    "duration": 4.205,
+    "file": "rake-intro-1.mp3"
+  },
+  "rake-intro-2": {
+    "speaker": "gudni",
+    "text": "Sjáðu, Aron Máni. Við rökuðum heyinu í langa garða, svona.",
+    "duration": 4.6041,
+    "file": "rake-intro-2.mp3"
+  },
+  "rake-drive-1": {
+    "speaker": "gudni",
+    "text": "Sjáðu, Aron! Þið eruð að leggja veg úr heyi!",
+    "duration": 3.7768,
+    "file": "rake-drive-1.mp3"
+  },
+  "rake-drive-2": {
+    "speaker": "kristjan",
+    "text": "Sjáið þið græna þakið á Brekku? Heim að hlöðunni!",
+    "duration": 3.6874,
+    "file": "rake-drive-2.mp3"
+  },
+  "rake-outro-1": {
+    "speaker": "gudni",
+    "text": "Aron, ætlarðu að leyfa Munda bróður mínum að rúlla upp veginum?",
+    "duration": 4.9056,
+    "file": "rake-outro-1.mp3"
+  },
+  "bale-intro-1": {
+    "speaker": "mundi",
+    "text": "Jæja, hvar er þessi vegur sem ég má ekki rúlla upp?",
+    "duration": 3.3089,
+    "file": "bale-intro-1.mp3"
+  },
+  "bale-drive-1": {
+    "speaker": "mundi",
+    "text": "Byrjið á fyrsta garðinum. Aron, sjáðu hvað kemur út!",
+    "duration": 3.9703,
+    "file": "bale-drive-1.mp3"
+  },
+  "bale-drive-2": {
+    "speaker": "mundi",
+    "text": "Una systir mín bíður við hlöðuna með pönnukökur.",
+    "duration": 3.1041,
+    "file": "bale-drive-2.mp3"
+  },
+  "bale-outro-1": {
+    "speaker": "mundi",
+    "text": "Þrjú hjól handa Kollu, Aron! Eitt í viðbót og þá á hún bíl!",
+    "duration": 3.5664,
+    "file": "bale-outro-1.mp3"
+  },
+  "bale-outro-2": {
+    "speaker": "una",
+    "text": "Ætli hún éti ekki dekkin? Fáðu þér pönnuköku á meðan.",
+    "duration": 3.6087,
+    "file": "bale-outro-2.mp3"
+  },
+  "wrap-intro-1": {
+    "speaker": "brodir",
+    "text": "Gummi kom með varahlut úr Ástúni. Pökkunarvélin er klár!",
+    "duration": 3.4261,
+    "file": "wrap-intro-1.mp3"
+  },
+  "wrap-intro-2": {
+    "speaker": "una",
+    "text": "Aron Máni, nú fá kindurnar jólapakka!",
+    "duration": 2.546,
+    "file": "wrap-intro-2.mp3"
+  },
+  "wrap-drive-1": {
+    "speaker": "brodir",
+    "text": "Teldu hringina með mér, Aron Máni. Einn …",
+    "duration": 2.8483,
+    "file": "wrap-drive-1.mp3"
+  },
+  "wrap-drive-2": {
+    "speaker": "una",
+    "text": "Staflið við hlöðuna. Aron, hver er pakkinn hennar Kollu?",
+    "duration": 4.6962,
+    "file": "wrap-drive-2.mp3"
+  },
+  "wrap-outro-1": {
+    "speaker": "una",
+    "text": "Þú teiknaðir slaufu í bókina! Þá finnurðu pakkann í vetur.",
+    "duration": 3.6375,
+    "file": "wrap-outro-1.mp3"
+  },
+  "rubbish-intro-1": {
+    "speaker": "betty",
+    "text": "Jói minn, ég tíndi rusl í Sæbólsvík. Má ég fá ykkur lánaða?",
+    "duration": 4.566,
+    "file": "rubbish-intro-1.mp3"
+  },
+  "rubbish-intro-2": {
+    "speaker": "betty",
+    "text": "Þið megið taka bílinn minn. Aron, hvað sérðu aftan á honum?",
+    "duration": 4.5325,
+    "file": "rubbish-intro-2.mp3"
+  },
+  "rubbish-drive-1": {
+    "speaker": "betty",
+    "text": "Fjórða hjólið hennar Kollu? Æ, Aron, þetta er varadekkið mitt!",
+    "duration": 4.5884,
+    "file": "rubbish-drive-1.mp3"
+  },
+  "rubbish-drive-2": {
+    "speaker": "betty",
+    "text": "Losið pokana í gáminn. Aron, teldu þá með mér.",
+    "duration": 4.2953,
+    "file": "rubbish-drive-2.mp3"
+  },
+  "rubbish-outro-1": {
+    "speaker": "betty",
+    "text": "Aron, ertu að benda á Sæból? Viltu hafa markið hjá mér?",
+    "duration": 4.298,
+    "file": "rubbish-outro-1.mp3"
+  },
+  "rubbish-outro-2": {
+    "speaker": "betty",
+    "text": "Já, ég verð hér. Líka þegar snjóar.",
+    "duration": 3.0571,
+    "file": "rubbish-outro-2.mp3"
+  },
+  "feed-intro-1": {
+    "speaker": "una",
+    "text": "Aron Máni, allt er á kafi í snjó. Hvar er pakkinn hennar Kollu?",
+    "duration": 3.77,
+    "file": "feed-intro-1.mp3"
+  },
+  "feed-intro-2": {
+    "speaker": "una",
+    "text": "Flettu í bókinni. Manstu eftir slaufunni?",
+    "duration": 3.1432,
+    "file": "feed-intro-2.mp3"
+  },
+  "feed-drive-1": {
+    "speaker": "mundi",
+    "text": "Heyið er við hlöðuna. Ég tek plastið af og fer með það í endurvinnslu.",
+    "duration": 4.9109,
+    "file": "feed-drive-1.mp3"
+  },
+  "feed-drive-2": {
+    "speaker": "una",
+    "text": "Aron, sérðu svörtu kindina? Kolla er fyrst í matinn!",
+    "duration": 3.2517,
+    "file": "feed-drive-2.mp3"
+  },
+  "feed-outro-1": {
+    "speaker": "mundi",
+    "text": "Kolla sagði takk. Ég heyrði það.",
+    "duration": 2.5762,
+    "file": "feed-outro-1.mp3"
+  },
+  "feed-outro-2": {
+    "speaker": "una",
+    "text": "Hvað heyrðir þú, Aron? Mér heyrðist hún segja me-e-eira!",
+    "duration": 3.9066,
+    "file": "feed-outro-2.mp3"
+  },
+  "bonfire-intro-1": {
+    "speaker": "sigurvins",
+    "text": "Jói, ég kom með gítarinn. Komið þið með viðinn á brennuna?",
+    "duration": 3.8294,
+    "file": "bonfire-intro-1.mp3"
+  },
+  "bonfire-intro-2": {
+    "speaker": "arelia",
+    "text": "Bara hreint timbur, Jói. Við fullorðna fólkið sjáum um eldinn.",
+    "duration": 3.9035,
+    "file": "bonfire-intro-2.mp3"
+  },
+  "bonfire-drive-1": {
+    "speaker": "arelia",
+    "text": "Aron, sérðu bæði búntin við Samkomuhúsið?",
+    "duration": 2.869,
+    "file": "bonfire-drive-1.mp3"
+  },
+  "bonfire-drive-2": {
+    "speaker": "sigurvins",
+    "text": "Takk fyrir, vinur. Veldu nú lag, Aron Máni!",
+    "duration": 2.8665,
+    "file": "bonfire-drive-2.mp3"
+  },
+  "bonfire-drive-3": {
+    "speaker": "arelia",
+    "text": "Hér er gott að horfa, langt frá eldinum. Kakóið er tilbúið!",
+    "duration": 4.25,
+    "file": "bonfire-drive-3.mp3"
+  },
+  "bonfire-outro-1": {
+    "speaker": "sigurvins",
+    "text": "Lagið hennar Kollu? Það kann ég! Me-e-e!",
+    "duration": 3.6688,
+    "file": "bonfire-outro-1.mp3"
+  },
+  "bonfire-outro-2": {
+    "speaker": "arelia",
+    "text": "Jói, sjáðu! Nú eruð þið báðir með kakóskegg.",
+    "duration": 3.4795,
+    "file": "bonfire-outro-2.mp3"
+  },
+  "snowmobile-intro-1": {
+    "speaker": "halli",
+    "text": "Gauja systir mín gerði braut hér í Hrauni. Vantar ykkur hjól?",
+    "duration": 4.3293,
+    "file": "snowmobile-intro-1.mp3"
+  },
+  "snowmobile-intro-2": {
+    "speaker": "gummi",
+    "text": "Ég var að yfirfara sleðann. Hann kemst alveg af án þeirra!",
+    "duration": 3.506,
+    "file": "snowmobile-intro-2.mp3"
+  },
+  "snowmobile-drive-1": {
+    "speaker": "gauja",
+    "text": "Hjálmana á! Sjáið þið öll fimm hliðin í snjónum?",
+    "duration": 3.94,
+    "file": "snowmobile-drive-1.mp3"
+  },
+  "snowmobile-drive-2": {
+    "speaker": "gauja",
+    "text": "Komið aftur til mín. Ég þarf að sýna ykkur svolítið.",
+    "duration": 3.3948,
+    "file": "snowmobile-drive-2.mp3"
+  },
+  "snowmobile-outro-1": {
+    "speaker": "gauja",
+    "text": "Hér er fáni fyrir keppnina. Hver á að ræsa ykkur?",
+    "duration": 3.4,
+    "file": "snowmobile-outro-1.mp3"
+  },
+  "snowmobile-outro-2": {
+    "speaker": "gauja",
+    "text": "Þú, Aron Máni? Þá getur Bettý veifað í markinu!",
+    "duration": 3.1495,
+    "file": "snowmobile-outro-2.mp3"
+  },
+  "rally-intro-1": {
+    "speaker": "betty",
+    "text": "Ég er með fánann á Sæbóli. Eruð þið tilbúnir við brúna?",
+    "duration": 4.2752,
+    "file": "rally-intro-1.mp3"
+  },
+  "rally-intro-2": {
+    "speaker": "gauja",
+    "text": "Munið þið hvað við ákváðum? Aron Máni, þú ræsir!",
+    "duration": 4.0379,
+    "file": "rally-intro-2.mp3"
+  },
+  "rally-drive-1": {
+    "speaker": "gudni",
+    "text": "Þarna er Áin! Þessi vegur er víst ekki úr heyi, Aron.",
+    "duration": 3.5859,
+    "file": "rally-drive-1.mp3"
+  },
+  "rally-drive-2": {
+    "speaker": "betty",
+    "text": "Sjáið þið fánann minn? Hér bíðum við öll eftir ykkur!",
+    "duration": 3.9284,
+    "file": "rally-drive-2.mp3"
+  },
+  "rally-outro-1": {
+    "speaker": "arelia",
+    "text": "Aron Máni, nú sé ég hvar markið er. Þar sem allir bíða!",
+    "duration": 4.25,
+    "file": "rally-outro-1.mp3"
+  },
+  "rally-outro-2": {
+    "speaker": "arelia",
+    "text": "Sjáðu, Jói. Á síðustu síðunni teiknaði hann ykkur tvo.",
+    "duration": 3.5646,
+    "file": "rally-outro-2.mp3"
+  },
+  "pin-year": {
+    "speaker": "arelia",
+    "text": "Hringurinn okkar á Brekku!",
+    "duration": 1.5835,
+    "file": "pin-year.mp3"
+  },
+  "pin-christmas": {
+    "speaker": "arelia",
+    "text": "Jólaljós í Hrauni!",
+    "duration": 1.3284,
+    "file": "pin-christmas.mp3"
+  },
+  "pin-roadworks": {
+    "speaker": "arelia",
+    "text": "Lögum veginn að Brekku!",
+    "duration": 1.5303,
+    "file": "pin-roadworks.mp3"
+  },
+  "pin-shepherd": {
+    "speaker": "arelia",
+    "text": "Smölum með dróna á Brekku!",
+    "duration": 1.9022,
+    "file": "pin-shepherd.mp3"
+  },
+  "pin-fishing": {
+    "speaker": "arelia",
+    "text": "Áin! Förum að veiða!",
+    "duration": 1.85,
+    "file": "pin-fishing.mp3"
+  },
+  "pin-birds": {
+    "speaker": "arelia",
+    "text": "Fuglamyndir í Sæbólsvík!",
+    "duration": 2.0617,
+    "file": "pin-birds.mp3"
+  },
+  "pin-kubb": {
+    "speaker": "arelia",
+    "text": "Kubbmót við Samkomuhúsið!",
+    "duration": 1.9872,
+    "file": "pin-kubb.mp3"
+  },
+  "pin-bakery": {
+    "speaker": "arelia",
+    "text": "Bökum brauð í Ástúni!",
+    "duration": 1.7322,
+    "file": "pin-bakery.mp3"
+  },
+  "pin-quad": {
+    "speaker": "arelia",
+    "text": "Fjórhjól á Brekku!",
+    "duration": 1.3497,
+    "file": "pin-quad.mp3"
+  },
+  "pin-six": {
+    "speaker": "arelia",
+    "text": "Sexhjól í Ástúni!",
+    "duration": 1.3603,
+    "file": "pin-six.mp3"
+  },
+  "pin-sled": {
+    "speaker": "arelia",
+    "text": "Snjósleði á Sandsheiði!",
+    "duration": 1.6897,
+    "file": "pin-sled.mp3"
+  },
+  "host-christmas-1": {
+    "speaker": "arelia",
+    "text": "Aron Máni og Jói! Það vantar jólaljós í dalinn.",
+    "duration": 3.4385,
+    "file": "host-christmas-1.mp3"
+  },
+  "host-christmas-2": {
+    "speaker": "kristjan",
+    "text": "Sjáið þið stjörnurnar í snjónum? Þær vísa ykkur veginn.",
+    "duration": 3.8613,
+    "file": "host-christmas-2.mp3"
+  },
+  "host-christmas-3": {
+    "speaker": "gauja",
+    "text": "Komið fyrst til mín í Hraun. Ég finn ekki allar perurnar!",
+    "duration": 3.49,
+    "file": "host-christmas-3.mp3"
+  },
+  "host-roadworks-1": {
+    "speaker": "gummi",
+    "text": "Aron Máni og Jói! Regnið skolaði burt mölinni á leiðinni að Brekku.",
+    "duration": 4.4344,
+    "file": "host-roadworks-1.mp3"
+  },
+  "host-roadworks-2": {
+    "speaker": "brodir",
+    "text": "Ég sótti sex vélar. Annar ykkar getur ekið og hinn stjórnað skóflunni!",
+    "duration": 4.4536,
+    "file": "host-roadworks-2.mp3"
+  },
+  "host-shepherd-1": {
+    "speaker": "kristjan",
+    "text": "Jói og Aron Máni! Finnið þið kindurnar? Fljúgið drónanum á bak við þær og rekið þær rólega inn í réttina.",
+    "duration": 7.205,
+    "file": "host-shepherd-1.mp3"
+  },
+  "host-fishing-1": {
+    "speaker": "halli",
+    "text": "Sjáið þið gárurnar, Aron Máni og Jói? Færið flotið þangað. Þegar það sekkur, dragið inn og sleppið fiskinum aftur!",
+    "duration": 7.7033,
+    "file": "host-fishing-1.mp3"
+  },
+  "host-birds-1": {
+    "speaker": "betty",
+    "text": "Aron Máni og Jói, getið þið búið til litla myndabók handa mér? Fylgið fuglinum og takið mynd þegar hann er tilbúinn.",
+    "duration": 8.434,
+    "file": "host-birds-1.mp3"
+  },
+  "host-kubb-1": {
+    "speaker": "gauja",
+    "text": "Jói og Aron, fellið kubbana okkar fjóra. Svo er það kóngurinn!",
+    "duration": 4.47,
+    "file": "host-kubb-1.mp3"
+  },
+  "host-kubb-2": {
+    "speaker": "gummi",
+    "text": "Jói og Aron, fellið kubbana okkar fjóra. Svo er það kóngurinn!",
+    "duration": 4.6061,
+    "file": "host-kubb-2.mp3"
+  },
+  "host-kubb-3": {
+    "speaker": "gudni",
+    "text": "Jói og Aron, fellið kubbana okkar fjóra. Svo er það kóngurinn!",
+    "duration": 4.7425,
+    "file": "host-kubb-3.mp3"
+  },
+  "host-bakery-1": {
+    "speaker": "gummi",
+    "text": "Aron Máni, Jói! Komið inn í hlöðuna. Eigum við að baka bollur?",
+    "duration": 5.1718,
+    "file": "host-bakery-1.mp3"
+  },
+  "host-quad-1": {
+    "speaker": "arelia",
+    "text": "Bjöllurnar mínar fuku um hlíðina! Hringið þeim á leiðinni heim að Brekku.",
+    "duration": 4.6995,
+    "file": "host-quad-1.mp3"
+  },
+  "host-six-1": {
+    "speaker": "gummi",
+    "text": "Aron og Jói, sækið varadekkið, reipið og verkfærakassann minn fyrir mig.",
+    "duration": 4.6667,
+    "file": "host-six-1.mp3"
+  },
+  "host-sled-1": {
+    "speaker": "kristjan",
+    "text": "Grípið stjörnurnar á leiðinni niður af Sandsheiði. Hoppið svo þær skíni!",
+    "duration": 5.0207,
+    "file": "host-sled-1.mp3"
+  },
+  "pin-heli": {
+    "speaker": "arelia",
+    "text": "Þyrlubjörgun! Á flugvöllinn!",
+    "duration": 2.8799,
+    "file": "pin-heli.mp3"
+  },
+  "pin-plane": {
+    "speaker": "arelia",
+    "text": "Flugpóstur frá Ástúni!",
+    "duration": 1.7641,
+    "file": "pin-plane.mp3"
+  },
+  "pin-haywing": {
+    "speaker": "arelia",
+    "text": "Heyflug yfir Sandinum!",
+    "duration": 1.7003,
+    "file": "pin-haywing.mp3"
+  },
+  "host-heli-1": {
+    "speaker": "gummi",
+    "text": "Aron Máni og Jói! Við týndum tveimur kössum á leiðinni heim.",
+    "duration": 4.3249,
+    "file": "host-heli-1.mp3"
+  },
+  "host-heli-2": {
+    "speaker": "gummi",
+    "text": "Takið þyrluna og leitið með ljóskastaranum!",
+    "duration": 2.7919,
+    "file": "host-heli-2.mp3"
+  },
+  "host-plane-1": {
+    "speaker": "betty",
+    "text": "Pósturinn er kominn, strákar! Fimm pokar og ein flugvél.",
+    "duration": 4.9621,
+    "file": "host-plane-1.mp3"
+  },
+  "host-plane-2": {
+    "speaker": "betty",
+    "text": "Sleppið einum poka við hvern fána. Fallhlífin sér um rest!",
+    "duration": 5.2113,
+    "file": "host-plane-2.mp3"
+  },
+  "host-haywing-1": {
+    "speaker": "brodir",
+    "text": "Sjáið þið hvað ég smíðaði úr gömlu rakstrarvélinni?",
+    "duration": 3.1568,
+    "file": "host-haywing-1.mp3"
+  },
+  "host-haywing-2": {
+    "speaker": "brodir",
+    "text": "Grípið uppstreymið og skreytið himininn með litum!",
+    "duration": 3.1535,
+    "file": "host-haywing-2.mp3"
+  }
+}

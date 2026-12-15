@@ -1,0 +1,184 @@
+/* Keep the painted valley full-bleed. Marker centres use the same coordinates
+   as the artwork while the bookplates and type stay upright on wider windows. */
+.story-atlas {
+  --sa-unit:min(1vw,1.78vh);
+  --sa-edge:max(16px,3.8vw);
+  position:absolute;inset:0;isolation:isolate;overflow:hidden;
+  background:#28778a;color:#fff9e6;
+  font:600 clamp(12px,calc(1.19 * var(--sa-unit)),30px)/1.18 var(--body);
+}
+.sa-map,.story-atlas::before,.story-atlas::after,.sa-labels,.story-atlas nav {
+  position:absolute;inset:0;width:100%;height:100%;pointer-events:none
+}
+.sa-map {z-index:-3}
+.story-atlas::before,.story-atlas::after {content:"";z-index:-2}
+.story-atlas::before {
+  /* Fine paper tooth on the landscape only. It stays still under the cars. */
+  background:url("data:image/svg+xml,%3Csvg viewBox='0 0 150 150' width='150' height='150' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23g%29' opacity='.35'/%3E%3C/svg%3E");
+  mix-blend-mode:overlay;
+}
+.story-atlas::after {
+  background:linear-gradient(180deg,#001527eb 0%,#0820368c 9%,transparent 19%,transparent 70%,#031c2b45 77%,#031725fa 96%),
+    radial-gradient(ellipse 73% 68%,transparent 55%,#1021373b);
+}
+.sa-label {
+  position:absolute;transform:translate(-50%,-50%);
+  font:700 max(12px,calc(1.49 * var(--sa-unit)))/1 var(--body);color:#fffbe9;white-space:nowrap;
+  paint-order:stroke fill;-webkit-text-stroke:.22em #163543;text-shadow:0 .11em .12em #102539;
+}
+.sa-label.water,.sa-label.hill {
+  font:italic 800 max(13px,calc(1.63 * var(--sa-unit)))/1 var(--display);
+  letter-spacing:.045em;
+}
+.sa-label.water {color:#dbffff;transform:translate(-50%,-50%) rotate(-8deg)}
+.sa-label.hill {font-size:max(12px,calc(1.35 * var(--sa-unit)))}
+.sa-label.road {
+  color:#172b37;padding:.08em .26em .11em;font:800 max(13px,calc(1.67 * var(--sa-unit)))/1 var(--display);
+  text-shadow:none;-webkit-text-stroke:0;
+  background:#faf4d6;box-shadow:0 0 0 .12em #12263c,0 0 0 .19em #fff5cd;border-radius:.12em;
+}
+.sa-mast,.sa-launch {position:absolute;display:flex;align-items:center;left:var(--sa-edge);right:var(--sa-edge)}
+.sa-mast {top:2.55%;gap:calc(1.4 * var(--sa-unit));text-shadow:0 .12em .24em #06172688}
+.sa-mast h1,.sa-mast strong,.sa-launch h2,.sa-go {
+  font:italic 800 max(22px,calc(3.45 * var(--sa-unit)))/1 var(--display);text-transform:uppercase
+}
+.sa-mast>span {
+  font:700 max(12px,calc(1.22 * var(--sa-unit)))/1.15 var(--body);text-transform:uppercase;letter-spacing:.14em;
+  padding-left:calc(1.4 * var(--sa-unit));border-left:2px solid #d8eefa91;color:#deedf2;
+}
+.sa-mast strong {
+  display:flex;align-items:center;gap:.31em;margin-left:auto;
+  font-size:max(18px,calc(2.24 * var(--sa-unit)));font-variant-numeric:tabular-nums
+}
+.sa-mast strong svg {width:1.23em;height:1.23em;transform:rotate(-12deg)}
+.sa-back {
+  display:grid;place-items:center;width:max(40px,calc(3.84 * var(--sa-unit)));aspect-ratio:1;
+  border-radius:50%;background:#0a243ebf;border:2px solid #e8ffff8c;
+}
+.sa-back svg {width:59%;height:59%}
+.sa-back:is(:focus,:hover) {background:var(--focus);border-color:white;outline:0;box-shadow:0 0 0 3px var(--navy)}
+.sa-pin {
+  --diameter:max(52px,calc(6.74 * var(--sa-unit)));
+  position:absolute;pointer-events:auto;
+  width:var(--diameter);height:var(--diameter);
+  margin:calc(-.5 * var(--diameter)) 0 0 calc(-.5 * var(--diameter));
+  display:grid;place-items:center;border-radius:50%;isolation:isolate;
+}
+.sa-pin:focus-visible {outline:none}
+.sa-pin::before,.sa-pin::after,.sa-seal::before {position:absolute;content:"";pointer-events:none}
+.sa-pin::before {
+  inset:97% 27% -7%;border-radius:50%;background:#082c39a1;filter:blur(.08em);
+}
+.sa-seal {
+  display:grid;place-items:center;position:absolute;inset:7%;isolation:isolate;pointer-events:none;
+  border:calc(.046 * var(--diameter)) solid #fff9e8;
+  background:linear-gradient(152deg,#f5fcf9,#b3e3df 88%);
+  border-radius:50%;box-shadow:0 0 0 calc(.032 * var(--diameter)) #153646,0 .19em .3em #0a253a78;
+}
+.sa-seal::before {
+  z-index:-1;bottom:-15%;width:26%;height:16%;background:#fff9e8;clip-path:polygon(0 0,100% 0,50% 100%)
+}
+.sa-seal>svg {width:86%;height:86%;stroke-width:3}
+.sa-pin[aria-current=true] {z-index:2}
+.sa-pin[aria-current=true] .sa-seal {
+  transform:translateY(-10%) scale(1.23);border-color:var(--focus);
+  background:linear-gradient(160deg,#fffdeb,#ffe28a);
+  box-shadow:0 0 0 calc(.04 * var(--diameter)) #fff,0 0 0 calc(.076 * var(--diameter)) #142d3d,0 .28em .45em #001528a6;
+}
+.sa-pin[aria-current=true] .sa-seal::before {background:var(--focus);bottom:-16%}
+.sa-pin[aria-current=true]::after {
+  top:-46%;width:39%;height:24%;background:#fff;
+  clip-path:polygon(0 0,50% 37%,100% 0,100% 57%,50% 100%,0 57%);
+}
+.sa-earned {position:absolute;bottom:-10%;right:-16%;width:48%;height:48%;transform:rotate(10deg)}
+.sa-earned svg {width:100%;height:100%;filter:drop-shadow(0 1px 1px #3b271a66)}
+.sa-launch {bottom:3.35%;justify-content:space-between;gap:calc(2.25 * var(--sa-unit))}
+.sa-summary {margin-right:auto;text-shadow:0 .1em .25em #03182d}
+.sa-summary h2 {font-size:max(27px,calc(4.17 * var(--sa-unit)));margin:.048em 0 .1em}
+.sa-site {
+  display:block;color:#95f3ef;text-transform:uppercase;letter-spacing:.1em;
+  font:700 max(12px,calc(1.24 * var(--sa-unit)))/1.12 var(--body)
+}
+.sa-detail {color:#e8f4f4;font-size:max(13px,calc(1.49 * var(--sa-unit)))}
+.sa-go {
+  display:flex;align-items:center;justify-content:center;position:relative;isolation:isolate;gap:.47em;padding:.49em 1.03em;
+  margin-right:.15em;font-size:max(23px,calc(2.75 * var(--sa-unit)));color:#fff;text-shadow:0 .05em .22em #a22000;
+}
+.sa-go::before {
+  content:"";z-index:-1;position:absolute;inset:0;transform:skewX(-10deg);
+  background:var(--focus);box-shadow:-.11em 0 white,-.27em 0 #092638,-.37em 0 #ff602e,0 .2em .54em #08182780;
+}
+.sa-go:is(:hover,:focus-visible)::before {background:#b4250a;outline:3px solid white;outline-offset:2px}
+.sa-go svg {width:.83em;height:.83em}
+@media (prefers-reduced-motion:no-preference) {
+  .sa-living .sa-seal {transition:transform .18s ease-out}
+  .sa-living .sa-pin[aria-current=true]::after {animation:sa-point 1.6s ease-in-out infinite alternate}
+  .sa-living .sa-surf {animation:sa-surf 11s linear infinite}
+  .sa-living .sa-gulls {animation:sa-gulls 8s ease-in-out infinite alternate}
+  .sa-living .sa-sheep {animation:sa-graze 4s ease-in-out infinite alternate}
+  .sa-living .sa-smoke {animation:sa-smoke 5s ease-out infinite}
+  .sa-living .sa-tractor {animation:sa-hay 11s ease-in-out infinite alternate}
+  .sa-living .sa-rider {animation:sa-ride 6s ease-in-out infinite alternate}
+  .sa-living .sa-skier {animation:sa-ski 7s ease-in-out infinite alternate}
+}
+@keyframes sa-point {to {transform:translateY(-17%)}}
+@keyframes sa-surf {to {stroke-dashoffset:-115}}
+@keyframes sa-gulls {to {transform:translate(-48px,-24px) rotate(-9deg)}}
+@keyframes sa-graze {to {transform:translate(15px,2px)}}
+@keyframes sa-smoke {from {opacity:.86} to {opacity:0;transform:translate(-16px,-34px)}}
+@keyframes sa-hay {from {transform:translate(-169px,27px)} to {transform:translate(9px,-9px)}}
+@keyframes sa-ride {from {transform:translate(-22px,-59px)} to {transform:translate(91px,-12px)}}
+@keyframes sa-ski {from {transform:translate(-91px,-4px)} to {transform:translate(59px,-52px)}}
+.story-atlas:has(.sa-back:focus) .sa-pin[aria-current=true]::after {display:none}
+.story-atlas:has(.sa-back:focus) .sa-pin[aria-current=true] .sa-seal {transform:none}
+/* A second, quieter way to get to the same destination. */
+.sa-drive {
+  position:relative;isolation:isolate;display:flex;gap:.42em;align-items:center;justify-content:center;
+  flex:none;white-space:nowrap;padding:.54em .77em;min-height:42px;
+  font:italic 800 max(17px,calc(1.92 * var(--sa-unit)))/1 var(--display);
+  text-transform:uppercase;color:#f7fffe;
+}
+.sa-drive::before {
+  content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-10deg);
+  background:#174055;border:.09em solid #71cdd2;
+}
+.sa-drive svg {width:2.06em;height:1.35em;stroke-width:3}
+.sa-drive kbd {
+  font:700 max(12px,.68em)/1.12 var(--body);text-transform:none;color:#c4ffff;
+  border:1px solid #8dd7dc;border-radius:.26em;padding:.2em .33em;
+}
+.sa-drive kbd:empty {display:none}
+.sa-drive:is(:focus,:hover) {outline:0}
+.sa-drive:is(:focus,:hover)::before {background:var(--focus);border-color:#fff;box-shadow:-.13em 0 0 white}
+.sa-drive:is(:focus,:hover) kbd {border-color:#fff;color:#fff}
+.story-atlas:has(.sa-drive:focus) .sa-go::before {background:#253e50;box-shadow:none}
+.story-atlas:has(.sa-drive:focus) .sa-go {text-shadow:none}
+
+@media (prefers-reduced-motion:no-preference) {
+  .sa-living .sa-rotor,.sa-living .sa-prop {transform-box:fill-box;transform-origin:center}
+  .sa-living .sa-rotor {animation:sa-rotor .58s ease-in-out infinite alternate}
+  .sa-living .sa-prop {animation:sa-prop .41s ease-in-out infinite alternate}
+  .sa-living .sa-fly-heli {animation:sa-heli 5.6s ease-in-out infinite alternate}
+  .sa-living .sa-fly-plane {transform-box:fill-box;transform-origin:center;animation:sa-flight 10s ease-in-out infinite}
+  .sa-living .sa-fly-haywing {animation:sa-thermal 6.8s ease-in-out infinite alternate}
+}
+@keyframes sa-rotor {to {transform:scaleX(.38)}}
+@keyframes sa-prop {to {transform:scaleY(.3)}}
+@keyframes sa-heli {
+  0% {transform:translate(-13px,-49px) rotate(3deg)}
+  60% {transform:translate(21px,-12px) rotate(-4deg)}
+  100% {transform:translate(35px,-24px)}
+}
+@keyframes sa-flight {
+  0%,100% {transform:translate(-65px,3px) rotate(5deg)}
+  28% {transform:translate(26px,13px) rotate(4deg)}
+  49% {transform:translate(67px,-5px) rotate(-14deg)}
+  49.01% {transform:translate(67px,-5px) rotate(-14deg) scaleX(-1)}
+  77% {transform:translate(-16px,-9px) rotate(6deg) scaleX(-1)}
+  99.99% {transform:translate(-65px,3px) rotate(5deg) scaleX(-1)}
+}
+@keyframes sa-thermal {
+  0% {transform:translate(-13px,-34px) rotate(-8deg)}
+  55% {transform:translate(13px,-11px) rotate(4deg)}
+  100% {transform:translate(47px,-61px) rotate(-17deg)}
+}

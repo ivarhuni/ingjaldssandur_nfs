@@ -1,0 +1,112 @@
+.training-hud {
+  --ink:#07192df5;
+  --gold:#ffda61;
+  --mint:#8cf8be;
+  --edge:clamp(12px,2.8vw,72px);
+  --top:3.3vh;
+  position:absolute;inset:0;
+  font:600 clamp(13px,min(1.4vw,2.5vh),36px)/1.12 var(--body);
+  color:#fbfdff;
+}
+.training-cue,.training-stars,.training-instruments,.training-pause {
+  position:absolute;top:var(--top);display:flex;align-items:center;
+  background:var(--ink);box-shadow:0 .18em .42em #04132450;
+}
+.training-cue {
+  left:50%;transform:translateX(-50%);gap:.8em;
+  width:max-content;max-width:54vw;min-height:4.86em;
+  padding:.46em 1.5em .46em 4.92em;border-radius:3em .62em .62em 3em;
+}
+.training-sign {
+  position:absolute;left:0;width:4.65em;aspect-ratio:1;display:grid;place-items:center;
+  border:.21em solid var(--rim);border-radius:50%;background:#0d2844;
+  box-shadow:inset 0 0 0 .13em #fff9e8,0 0 0 .18em #041120;
+}
+.training-sign>svg {width:77%;height:77%}
+.training-words {min-width:0}
+.training-words strong {
+  display:block;color:white;font:italic 800 2em/1.03 var(--display);
+}
+.training-words span {display:block;color:#d1ebff;margin-top:.26em}
+.training-keys {display:flex;align-items:center;gap:.42em;margin-left:.1em;margin-bottom:.28em;font-weight:700}
+.training-keys kbd {
+  display:grid;place-items:center;position:relative;
+  background:var(--gold);color:#071b2c;min-width:3.06em;height:3.04em;
+  border:.14em solid #fff4b9;border-radius:.54em;
+  box-shadow:0 .28em #c07c1c,0 .43em #030d1c;
+  font:800 1em/1 var(--display);padding:0 .64em;white-space:nowrap;
+}
+.training-keys kbd[data-device=controller] {border-radius:1.25em}
+.training-keys kbd[data-device=controller][data-length=short] {border-radius:50%}
+.training-keys kbd[data-device=wheel] {border-radius:.85em}
+.training-keys kbd span {font-size:1.95em}
+.training-keys kbd[data-length=word] span {font-size:1.48em}
+.training-keys kbd[data-length=long] span {font:700 1.1em/1 var(--body);white-space:normal;text-align:center;max-width:8em;overflow-wrap:anywhere}
+.training-keys kbd[data-held] {
+  transform:translateY(.22em);background:var(--mint);border-color:#e4fff5;
+  box-shadow:0 .09em #209d82,0 .24em #030d1c;
+}
+.training-hand {position:absolute;width:1.95em;right:-1em;bottom:-1.1em;transform:rotate(-22deg)}
+.training-lift {position:absolute;width:1.2em;right:-1.28em;top:-.42em}
+[data-gesture=release] .training-hand {transform:translate(.75em,.3em) rotate(-29deg)}
+.training-cue[data-gesture=release] kbd {background:#fff7df}
+.training-hud[data-success] .training-sign {border-color:var(--mint)}
+.training-award {position:absolute;bottom:-.36em;right:-.57em;width:2.12em;line-height:0;filter:drop-shadow(0 .09em .12em #021426)}
+.training-award svg {width:100%}
+.training-stars {left:var(--edge);gap:.46em;padding:.64em 1em .72em .6em;border-radius:.45em}
+.training-stars>svg {width:2.25em}
+.training-stars b {font:italic 800 2em/1 var(--display);color:var(--gold);margin-right:.18em}
+.training-stars span {font-weight:700}
+.training-trail {display:flex;gap:.18em;margin-top:.44em}
+.training-trail i {height:.44em;width:.44em;border-radius:50%;background:#58738a}
+.training-trail [data-earned] {background:var(--gold)}
+.training-trail [data-active] {box-shadow:0 0 0 .12em white}
+.training-pause {right:var(--edge);gap:.48em;padding:.58em 3.65em .58em .76em;height:2.9em;border-radius:.4em}
+.training-pause kbd {font:700 1em/1 var(--body);border:1px solid #9fbbd6;border-radius:.32em;padding:.23em .43em}
+[data-screen=race] #telemetry:has(.training-hud)+#ui .pause-icon {
+  top:3.3vh;right:clamp(12px,2.8vw,72px);border-radius:0 .4em .4em 0;
+  font-size:clamp(13px,min(1.4vw,2.5vh),36px);width:2.9em;height:2.9em;
+}
+.training-instruments {
+  top:auto;right:var(--edge);bottom:4vh;padding:.6em .99em .82em;
+  align-items:stretch;flex-direction:column;gap:.37em;border-radius:.56em;
+  font-weight:700;font-variant-numeric:tabular-nums;
+}
+.training-instruments>div {display:flex;gap:.48em;align-items:baseline}
+.training-gear {align-self:center;color:var(--ice);font:800 1.52em/1 var(--display);min-width:1.48em}
+.training-speed {text-align:right;min-width:1.47em;font:italic 800 3em/.96 var(--display)}
+.training-instruments .training-fuel {align-items:center}
+.training-fuel span {color:#cffbff}
+.training-fuel i {flex:1;height:.52em;background:linear-gradient(to right,#5de8ee var(--fuel),#415d75 var(--fuel));transform:skew(-13deg)}
+.training-hud[data-lesson=gear] .training-gear {background:var(--gold);color:#04152b;text-align:center}
+@keyframes practice-tap {
+  0%,45%,100% {transform:translate(.58em,.56em) rotate(-24deg)}
+  10%,24% {transform:translate(0) rotate(-20deg)}
+}
+@keyframes practice-hold {
+  0%,100% {transform:translate(.58em,.56em) rotate(-24deg)}
+  16%,78% {transform:translate(0) rotate(-20deg)}
+}
+@keyframes practice-lift {
+  0%,100% {transform:translate(0) rotate(-22deg)}
+  27%,82% {transform:translate(.88em,.3em) rotate(-32deg)}
+}
+@keyframes practice-star {
+  0% {transform:scale(.25) rotate(-18deg)}
+  53% {transform:scale(1.62) rotate(9deg)}
+  100% {transform:scale(1) rotate(0)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .training-hud[data-motion] [data-gesture=tap] kbd:not([data-held]) .training-hand {animation:practice-tap 1.55s ease-in-out infinite}
+  .training-hud[data-motion] [data-gesture=hold] kbd:not([data-held]) .training-hand {animation:practice-hold 2.1s ease-in-out infinite}
+  .training-hud[data-motion] [data-gesture=release] .training-hand {animation:practice-lift 1.6s ease-in-out infinite}
+  .training-hud[data-motion] .training-award {animation:practice-star .46s ease-out}
+}
+@media (max-aspect-ratio:3/2) {
+  .training-hud {font-size:clamp(13px,1.42vw,36px)}
+  .training-cue {max-width:55vw}
+}
+@media (max-width:890px) {
+  .training-stars>div {display:none}
+  .training-cue {max-width:64vw}
+}

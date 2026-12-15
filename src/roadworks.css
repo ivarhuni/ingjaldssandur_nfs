@@ -1,0 +1,86 @@
+/* The work board and road signs share the yellow work light. */
+[data-screen="field"] #telemetry:has(.roadworks) + #ui {pointer-events:none}
+[data-screen="field"] #telemetry:has(.roadworks) + #ui .pause-icon {
+  pointer-events:auto;top:3.5vh;right:3vw;background:#08192df2;
+  font-size:1rem;min-width:42px;min-height:42px;
+}
+#telemetry:has(.roadworks) .story-seat-hud {
+  top:3.5vh;right:calc(3vw + max(42px,2.65rem) + .7rem);min-height:max(42px,2.65rem);
+}
+.roadworks {
+  --board:#08192df5;--amber:#ffd15c;--gutter:3vw;
+  position:absolute;inset:0;color:white;font:600 clamp(14px,min(1.3vw,2.3vh),32px)/1.2 var(--body);
+}
+.roadworks svg {display:block}
+.rw-board,.rw-tools,.rw-voice {
+  position:absolute;display:flex;align-items:center;left:var(--gutter);
+}
+.rw-board {
+  top:3.5vh;background:var(--board);padding-right:1.7em;gap:.92em;
+  clip-path:polygon(0 0,100% 0,calc(100% - .92em) 100%,0 100%);
+}
+.rw-board [data-machine] {
+  width:6em;display:block;background:var(--amber);padding:.35em .65em .35em .16em;
+  clip-path:polygon(0 0,100% 0,calc(100% - .75em) 100%,0 100%);
+}
+.rw-board small {
+  display:block;font-size:max(.89em,12px);font-weight:700;color:var(--ice);
+}
+.rw-board b {display:block;font:italic 800 1.6em/1.08 var(--display)}
+.rw-board [data-stops] {display:flex;gap:.22em;margin-left:.28em}
+.rw-board i {
+  display:grid;place-items:center;border:.14em solid #92acbd;width:1.54em;height:1.54em;
+  border-radius:50%;color:var(--ice);
+}
+.rw-board i:has(svg) {border-color:transparent}
+.rw-board i:has([fill=currentColor]) {color:var(--amber)}
+.rw-board i svg {width:1.65em;height:1.65em;margin:-.18em}
+.rw-tools,.rw-voice {bottom:4vh;right:var(--gutter);gap:1em}
+.rw-tools {justify-content:space-between}
+.roadworks button {
+  pointer-events:auto;touch-action:none;position:relative;display:flex;align-items:center;gap:.52em;
+  font:italic 800 1.55em/1 var(--display);background:var(--board);padding:.44em 1em .44em .52em;
+  color:#fff;white-space:nowrap;
+}
+.roadworks button svg {width:1.2em;height:1.2em;flex:none}
+.roadworks kbd {
+  display:grid;place-content:center;min-width:2.22em;height:2em;
+  padding:0 .42em;font:700 .87em/1 var(--body);
+  background:white;color:var(--navy);border-radius:.31em;box-shadow:0 .13em #95afc4;
+}
+.rw-tools [data-drive] svg {color:var(--ice)}
+.rw-tools [data-help] svg {color:var(--amber)}
+.rw-tools [data-help] i {
+  position:absolute;inset:auto 0 0 0;height:.21em;background:var(--ice);transform-origin:left;
+}
+.rw-voice {
+  background:var(--board);border-left:.42em solid var(--amber);padding:.8em 1.45em .8em .45em;
+}
+.rw-voice [data-face] {width:9.8em;height:7.4em;flex:none;display:flex;align-items:flex-end}
+.rw-voice [data-face] svg {width:100%;margin-bottom:-.8em}
+.rw-voice [role=status] {flex:1}
+.rw-voice b {font:italic 800 1.45em/1.2 var(--display);color:var(--amber)}
+.rw-voice p {margin-top:.24em;font:600 1.28em/1.18 var(--body);text-wrap:pretty}
+.rw-voice button {font-size:1.3em}
+.rw-voice button,.roadworks:is([data-state=ready],[data-state=success]) [data-help] {
+  background:var(--amber);color:var(--navy);
+}
+.roadworks:is([data-state=ready],[data-state=success]) [data-help] svg {color:var(--navy)}
+.roadworks[data-helper] [data-help] kbd {background:var(--ice);box-shadow:0 .13em #438a9b}
+.roadworks button:is(:focus-visible,:hover) {
+  color:white;background:var(--focus);outline:2px solid white;outline-offset:2px;
+}
+.roadworks button:active kbd {transform:translateY(.1em);box-shadow:none}
+.roadworks[data-phase=drive] .rw-voice,
+.roadworks:not([data-phase=drive]) :is(.rw-tools,[data-stops]) {display:none}
+@media(max-width:980px),(max-height:610px){
+  .rw-voice [data-face] {width:8em;height:6.6em}
+  .rw-tools button {font-size:1.42em}
+  .rw-voice p {font-size:1.18em}
+}
+@media(max-width:660px){
+  .rw-voice {flex-wrap:wrap;gap:.55em}
+  .rw-voice button {margin-left:auto}
+  .rw-tools {flex-direction:column;gap:.5em;align-items:flex-start}
+  .rw-board,.rw-tools {font-size:12px}
+}

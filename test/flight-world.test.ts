@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Group, Mesh, PerspectiveCamera, Vector3 } from 'three'
+import type { FieldContext } from '../src/field'
+import { drivingSurface } from '../src/field-session'
+import { FlightPlay } from '../src/flight-play'
+import { FlightCamera } from '../src/flight-world-camera'
+import { makeFlightWorld } from '../src/flight-world'
+import { flightStart } from '../src/flight-routes'
+import { road624 } from '../src/road-624'
+
+const ground=drivingSurface(road624)
+const gas={throttle:1,steer:0,brake:0,boost:false,reset:false,handbrake:false,clutch:0,shiftUp:false,shiftDown:false}
+
+test('chase and delivery shots keep the pilot, searchlight and mailbag in view',()=>{
+  const lens=new PerspectiveCamera(54,16/9,.1,6000)
+  const pt=new Vector3()
+  for(const kind of ['heli','plane','haywing'] as const){
+    const camera=new FlightCamera(),p=new FlightPlay(kind,ground,false)
+    camera.update(p,ground,0)
+    while(p.phase==='intro')p.advance()
+    const actions=new Set<string>()
+    for(let frame=0;frame<600*30 && p.phase==='drive';frame++){
+      p.update(1/30,{...gas,item:p.canAct})
+      camera.update(p,ground,1/30)
+      assert.ok(camera.eye.y>=ground(camera.eye.x,camera.eye.z)+1)
+      lens.position.copy(camera.eye)
+      lens.lookAt(camera.aim)
+      lens.fov=camera.fov
+      lens.updateProjectionMatrix()
+      lens.updateMatrixWorld()
+      const visible=(x:number,y:number,z:number)=>{
+        pt.set(x,y,z).project(lens)
+        assert.ok(Math.abs(pt.x)<1&&Math.abs(pt.y)<1&&pt.z<1,
+          kind+' '+p.target+' '+p.goal.action+' is outside shot '+pt.toArray())
+      }
+      visible(p.x,p.y+1.6,p.z)
+      if(p.progress){
+        actions.add(p.goal.action)
+        if(p.goal.action==='search'){
+          const crate=p.goals[p.target+1]
+          visible(crate.x,ground(crate.x,crate.z)+1,crate.z)
+        }
+        if(p.goal.action==='mail'){
+          const {x,z}=p.goal
+          const t=p.progress
+          visible(x,p.y+(ground(x,z)-p.y)*t*t*(2-t)+2,z)
+        }
+      }
+    }
+    assert.equal(p.phase,'outro')
+    assert.equal(actions.size,kind==='heli'?3:kind==='plane'?1:2)
+  }
+})
+
+test('geographic airfield and mission effects follow progress, including a restored visit',()=>{
+  for(const kind of ['heli','plane','haywing'] as const){
+    const p=new FlightPlay(kind,ground,false)
+    const ctx={track:road624,ground,root:new Group(),light:kind==='plane'?'sunset':'day'} as FieldContext
+    const craft=new Group()
+    const draw=makeFlightWorld(ctx,p,craft)
+    const find=(name:string)=>ctx.root.getObjectByName('Flight · '+name)!
+    draw(0,0)
+    assert.ok(ctx.root.getObjectByName('Runway · windsock'))
+    assert.equal(find('active station').visible,false)
+    assert.equal(find('shadow').position.x,flightStart.x)
+    while(p.phase==='intro')p.advance()
+    draw(.01,.01)
+    assert.equal(find('active station').visible,true)
+    const index=p.goals.findIndex(g=>g.action===(kind==='heli'?'deliver':kind==='plane'?'mail':'streamer'))
+    const goal=p.goals[index]
+    p.target=index
+    p.x=goal.x;p.y=goal.y;p.z=goal.z
+    craft.position.set(p.x,p.y,p.z)
+    p.progress=.55
+    p.cargo=kind==='heli'
+    draw(1,.033)
+    assert.equal(find('active station').visible,false)
+    if(kind==='haywing'){
+      assert.equal(find('silk streamers').visible,true)
+      continue
+    }
+    assert.equal(find('delivery zone').visible,true)
+    assert.equal(find('delivered '+index).visible,false)
+    if(kind==='heli'){
+      assert.ok(find('winch').scale.y>3)
+      assert.ok(find('rescue load').position.y<p.y)
+    } else assert.equal(find('airmail').visible,true)
+    p.target++
+    p.cargo=false
+    p.progress=0
+    draw(3,.033)
+    assert.equal(find('delivered '+index).visible,true)
+    ctx.root.traverse(node=>{
+      if(node instanceof Mesh) {
+        const a=node.geometry.getAttribute('position')
+        for(let i=0;i<a.count;i++)assert.ok(Number.isFinite(a.getX(i)+a.getY(i)+a.getZ(i)),node.name)
+      }
+    })
+  }
+})

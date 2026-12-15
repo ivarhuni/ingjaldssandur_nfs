@@ -1,0 +1,111 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import { makeRoadMachine } from '../src/roadworks-machines'
+import { roadJobs } from '../src/roadworks-play'
+
+type Model=ReturnType<typeof makeRoadMachine>
+function part(m:Model,name:string) {
+  const n=m.root.getObjectByName(name)
+  assert.ok(n,name)
+  return n
+}
+const world=(n:T.Object3D)=>n.getWorldPosition(new T.Vector3())
+function bounds(n:T.Object3D) {
+  n.updateWorldMatrix(true,false)
+  return new T.Box3().setFromObject(n,true)
+}
+
+test('six roadwork rigs keep detailed glazed cabs, beacons and bounded moving assemblies',()=>{
+  assert.equal(new Set(roadJobs.map(j=>j.kind)).size,6)
+  for(const {kind} of roadJobs) {
+    const m=makeRoadMachine(kind)
+    const beacon=part(m,'Rotating amber beacon') as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>
+    const glass=part(m,'Polarised cab windows')
+    assert.ok(bounds(glass).max.y>2.9)
+    const initial=beacon.material.color.clone()
+    m.update(.2,0,0,0)
+    assert.notEqual(initial.g,beacon.material.color.g)
+    let count=0,triangles=0
+    m.root.traverse(node=>{
+      if(!(node instanceof T.Mesh))return
+      count++
+      triangles+=(node.geometry.index?.count??node.geometry.attributes.position.count)/3*
+        (node instanceof T.InstancedMesh?node.count:1)
+    })
+    // Two printed plates are added in desktop and browser builds.
+    assert.ok(count<=16 && triangles<18500,kind+' '+count+' / '+triangles)
+    for(let i=0;i<=20;i++){
+      m.update(.05,3,.29,i/20,1-i/20)
+      m.root.updateMatrixWorld(true)
+      m.root.traverse(node=>assert.ok(node.matrixWorld.elements.every(Number.isFinite)))
+      const box=bounds(m.root)
+      assert.ok(box.min.y>-.03 && box.min.y<.04,kind+' y='+box.min.y)
+    }
+  }
+})
+
+test('excavators scoop at the marked station, retract, swing, unload then clear the gravel',()=>{
+  for(const kind of ['tracked','wheeled'] as const) {
+    const m=makeRoadMachine(kind)
+    const bucket=part(m,'Bucket'),soil=part(m,'Excavated soil')
+    const home=world(bucket)
+    assert.equal(soil.visible,false)
+    m.update(.1,0,0,.25)
+    assert.ok(bounds(bucket).min.y<.07)
+    assert.ok(Math.abs(bounds(bucket).min.z-roadJobs[0].offset)<.26)
+    m.update(.1,0,0,.51)
+    assert.ok(world(bucket).z>-3.5 && soil.visible)
+    const lip=new T.Vector3(0,-.765,.93)
+    assert.ok(bucket.localToWorld(lip.clone()).y>world(bucket).y-.25)
+    m.update(.1,0,0,.81)
+    assert.ok(world(bucket).x>3.5 && !soil.visible)
+    assert.ok(bucket.localToWorld(lip.clone()).y<world(bucket).y-.85)
+    m.update(.1,0,0,1)
+    assert.ok(world(bucket).distanceTo(home)<1e-5)
+  }
+})
+
+test('only the off-road hauler articulates, both rear hinges stay put as the tailboard opens',()=>{
+  for(const kind of ['hauler','truck'] as const) {
+    const m=makeRoadMachine(kind)
+    const bed=part(m,'Tip body'),gate=part(m,'Drop gate'),cargo=part(m,'Gravel cargo')
+    const joint=m.root.getObjectByName('Articulation joint')
+    assert.equal(!!joint,kind==='hauler')
+    m.update(.02,3,.45,0)
+    const hinge=world(bed)
+    if(joint)assert.ok(joint.rotation.y>.1)
+    m.update(.05,0,.45,.56,.5)
+    assert.ok(bed.rotation.x>.89 && gate.rotation.x<-1.4)
+    assert.ok(world(bed).distanceTo(hinge)<1e-5 && cargo.scale.y===.5)
+    m.update(.1,0,0,1,0)
+    assert.ok(!cargo.visible && gate.rotation.x===0 && bed.rotation.x===0)
+  }
+})
+
+test('the blade lowers and the roller drum turns with travel rather than animation time',()=>{
+  const d=makeRoadMachine('dozer'),r=makeRoadMachine('roller')
+  const blade=part(d,'Curved blade and wear strip'),drum=part(r,'Drum')
+  const home=bounds(blade).min.y
+  d.update(.1,2,0,.5)
+  d.root.updateMatrixWorld(true)
+  assert.ok(home-bounds(blade).min.y>.3)
+  r.update(.2,4,0,.5)
+  const theta=drum.rotation.x
+  assert.ok(theta<-.8)
+  r.update(.23,0,0,.8)
+  assert.equal(theta,drum.rotation.x)
+  r.update(.2,-4,0,1)
+  assert.ok(Math.abs(drum.rotation.x)<1e-6)
+})
+
+test('steering after stopping a long pass cannot teleport the crawler shoes',()=>{
+  const m=makeRoadMachine('tracked')
+  const belt=part(m,'Crawler shoes') as T.InstancedMesh
+  m.update(.1,24,-.95,.26)
+  const before=belt.instanceMatrix.array.slice()
+  m.update(.1,0,.85,.29)
+  assert.deepEqual(belt.instanceMatrix.array,before)
+  m.update(.1,-4,.85,.29)
+  assert.notDeepEqual(belt.instanceMatrix.array,before)
+})

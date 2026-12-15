@@ -1,0 +1,51 @@
+/* Keep seven menu entries within the original poster silhouette. */
+@media (orientation:landscape) {
+  .launch .menu {gap:.45vh}
+  .launch .action {height:6.14vh;min-height:0;font-size:clamp(18px,min(2.02vw,3.55vh),61px)}
+  .launch h1 {margin-bottom:4.35vh}
+}
+.launch [data-act="trial"] small {
+  display:inline-block;font:700 max(.52em,12px)/1 var(--body);letter-spacing:.035em;
+  vertical-align:.21em;border:1px solid currentColor;padding:.11em .23em .15em;
+  border-radius:.18em;margin-left:.47em;transform:skew(-8deg)
+}
+[data-screen="trial"] #ui {background:linear-gradient(110deg,#0c2033,#041021 50%)}
+.trial-title h2 {font:italic 800 min(4.5vw,7.7vh)/.94 var(--display);letter-spacing:-.015em;text-transform:uppercase}
+[data-screen="trial"] .description {margin-bottom:1vh;min-height:0}
+[data-screen="trial"] .primary {margin-top:1.2vh}
+[data-screen="trial"] .secondary {font-size:min(1.1rem,1.29vw)}
+[data-screen="trial"] .record {padding-left:0}
+[data-screen="trial"] .record strong {padding-right:.45em}
+.trial-results h2 {font-size:min(6.55vw,9vh)}
+.trial-results p {color:#cce0e7;font-weight:700;font-variant-numeric:tabular-nums}
+.trial-results .standings {width:min(34vw,26em)}
+.trial-results .standings b {width:6em;font-variant-numeric:tabular-nums;text-align:right}
+.trial-results .ahead {color:var(--ice)}
+.trial-results .behind {color:#ff9573}
+.trial-results .trial-heading {font:700 .86em/1 var(--body);text-transform:uppercase;letter-spacing:.09em;color:#bed3df}
+[data-screen="race"] #flash:not(:empty) {top:max(23vh,calc(16vh + 38px))}
+@media (max-aspect-ratio:7/5) {
+  [data-screen="trial"] .secondary {font-size:min(1.08rem,1.48vw)}
+  .trial-results .standings {width:40vw}
+}
+@media (max-height:630px) {
+  [data-screen="trial"] .side-panel {gap:.65vh}
+  [data-screen="trial"] .record {font-size:.93em}
+  [data-screen="trial"] .primary {margin-top:.5vh}
+}
+@media (orientation:portrait) {
+  [data-screen="trial"] .side-panel {top:auto;bottom:4%;gap:.38vh}
+  [data-screen="trial"] .map-space {height:35vh}
+  [data-screen="trial"] .secondary {font-size:1.1rem}
+  .trial-title h2 {font-size:4vh}
+  .trial-title .overline {display:none}
+  .trial-results .standings {width:84vw}
+  .trial-results h2 {font-size:9vw}
+}
+
+@media (orientation:landscape) and (max-height:490px) {
+  [data-screen="home"] .launch .menu {width:max(218px,28vw)}
+  .launch .action {padding-inline:.7em;gap:.55em}
+  .launch .action span {white-space:nowrap}
+  .launch h1 {margin-bottom:3vh}
+}

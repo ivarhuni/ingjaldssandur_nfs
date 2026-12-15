@@ -1,0 +1,62 @@
+.roam-collection {
+  position:absolute;
+  isolation:isolate;
+  top:3vh;
+  right:var(--edge);
+  width:min(36vw,56vh);
+  height:min(5.8vw,9vh);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:1.12%;
+  pointer-events:none;
+}
+.roam-collection::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:linear-gradient(170deg,#18354bf5,#061529f0 72%);
+  box-shadow:inset 0 1px #aadfff7a,inset 0 -2px #031023ab;
+  clip-path:polygon(3% 0,100% 0,97% 100%,0 100%);
+}
+.roam-collection svg {
+  width:12%;
+  height:auto;
+  overflow:visible;
+  stroke-width:2.4;
+  stroke-linejoin:round;
+  --rim:#90a9bc;
+  --gold:#7895ac;
+  --shine:#a3bbca;
+  --shade:#50697e;
+  --pearl:var(--gold);
+  --ice:var(--shade);
+  --red:var(--gold);
+  --mint:var(--shade);
+  --wood:var(--gold);
+  --ruby:var(--shade);
+  --ink:#1c3149;
+}
+.roam-collection [data-found] {
+  --rim:#ffeb9f;
+  --gold:#ffca26;
+  --shine:#fffad9;
+  --shade:#cc7115;
+  --red:#ff4531;
+  --ruby:#c32041;
+  --mint:#45edbb;
+  --wood:#f29336;
+  --ice:#86d9f9;
+  --pearl:#f5feff;
+  background:radial-gradient(ellipse at 50% 60%,#ffbf273d,transparent 70%);
+}
+.roam-collection .roam-glint {fill:none}
+.roam-collection [data-found] .roam-glint {fill:#fff6b7}
+.roam-collection .just-found {animation:roam-keepsake .48s ease-out}
+@keyframes roam-keepsake {
+  0% {transform:scale(.8) rotate(-9deg)}
+  41% {transform:translateY(-8%) scale(1.23) rotate(5deg)}
+  72% {transform:scale(.95) rotate(-2deg)}
+  100% {transform:none}
+}

@@ -1,0 +1,40 @@
+/* The tour keeps a clear middle band for the valley and horizon. */
+[data-screen="tour"] {background:#020914}
+.tour-veil,.tour-frame {position:absolute;inset:0}
+.tour-veil {pointer-events:none;background:#030b13}
+.tour-frame {
+  background:linear-gradient(180deg,#030a17a8,transparent 22%,transparent 65%,#030c1bd4);
+  text-shadow:0 2px 12px #01071799;
+}
+[data-screen="tour"] .clean .tour-frame {visibility:hidden}
+.tour-frame .go-back {margin-right:.35em;background:#07132699}
+.tour-frame .tour-save {display:flex;align-items:center;gap:.65em;letter-spacing:.11em;text-transform:uppercase;padding:.65em}
+.tour-save:hover {color:var(--ice)}
+.tour-frame footer {bottom:6.7vh;align-items:flex-end;gap:2vw}
+.tour-index {display:flex;align-items:center;gap:.53em;font:700 1.06rem/1 var(--display);letter-spacing:.06em;color:#d6e4ee}
+.tour-index b {color:white}
+.tour-meter {display:flex;gap:.25em;margin-left:.3em;transform:skew(-14deg)}
+.tour-meter i {width:2em;height:.27em;background:#d1e4f290}
+.tour-meter i.current {background:#ffffff9c}
+.tour-meter .current::before {display:block;content:'';height:100%;background:var(--hot);transform-origin:left;transform:scaleX(var(--played))}
+.tour-frame h2 {margin:.13em 0 0 -.033em;font:italic 800 min(6.2vw,11.8vh)/.95 var(--display);text-transform:uppercase;letter-spacing:-.02em}
+.tour-actions {display:flex;flex-direction:column;align-items:flex-end;gap:1.8vh}
+.tour-actions nav {display:flex;gap:.24em}
+.tour-actions nav button {display:grid;place-items:center;width:2.85em;height:2.65em;background:#061020b8}
+.tour-actions nav button:hover {background:#18304c}
+.tour-actions nav button:focus-visible {outline-offset:0}
+.tour-actions .action {font-size:clamp(17px,min(1.72vw,3.2vh),48px);height:2.05em;white-space:nowrap}
+.tour-actions .action:focus-visible {outline:2px solid #fff;outline-offset:4px}
+[data-act="tour-play"].playing svg:first-child,[data-act="tour-play"]:not(.playing) svg:last-child {display:none}
+@media (orientation:landscape) {
+  .launch .action {height:6.61vh}
+  .launch h1 {margin-bottom:4.7vh}
+}
+@media (orientation:portrait),(max-width:700px) {
+  .tour-frame footer {align-items:stretch;flex-direction:column;gap:3vh}
+  .tour-frame h2 {font-size:min(10.8vw,11.3vh)}
+  .tour-actions {flex-direction:row;align-items:center;justify-content:space-between}
+  .tour-actions .action {font-size:clamp(15px,4vw,23px);padding:0 .56em;gap:.43em}
+  .tour-actions .action i,.tour-save span {display:none}
+  .tour-actions nav button {width:2.45em;height:2.4em}
+}

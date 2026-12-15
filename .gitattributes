@@ -1,0 +1,30 @@
+# Keep sources LF on every checkout, so Windows shells run the scripts and
+# Windows-built packages carry the same text files as Mac builds.
+* text=auto eol=lf
+*.sh text eol=lf
+*.zsh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.mp3 binary
+*.ogg binary
+*.wav binary
+*.mp4 binary
+*.glb binary
+*.blend binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.zip binary
+*.dll binary
+*.dylib binary
+*.node binary
+*.exe binary

@@ -1,0 +1,423 @@
+import { road624 } from './road-624'
+import { roamStart, type RoamDrive } from './roam-drive'
+import type { FieldContext } from './field'
+import type { StoryChapter, StoryId, StoryLine } from './story-book'
+import type { StoryInput } from './story-controls'
+import { StoryPage } from './story-games'
+import type { Drive } from './types'
+
+export type StoryAction = 'call'|'pen'|'mow'|'rake'|'bale'|'home'|'wrap'|'stack'|'load'|
+  'feed'|'collect'|'sort'|'wood'|'deliver'|'watch'|'snow'|'gate'|'finish'
+type Point = {x:number,z:number}
+export type StoryGoal = Point & {radius:number,action:StoryAction}
+type Route = readonly (readonly StoryGoal[])[]
+type Checkpoint = {id:StoryId,step:number,target:number,game?:true}
+export type StorySave = {completed:StoryId[],active:Checkpoint|null}
+type Journal = StorySave & {checkpoints:Partial<Record<StoryId,Checkpoint>>}
+type Store = Pick<Storage,'getItem'|'setItem'>
+
+export const storyBarn = {x:24,z:0}
+// The tool keeps working as the vehicle rolls through. Brief handoffs are
+// the only places where the crew parks, and they start on their own.
+const pickupSeconds:Partial<Record<StoryAction,number>>={
+  call:.16, bale:1, wrap:1.15, load:.65, feed:.4, collect:.25, wood:.25,
+}
+const handoffs=new Set<StoryAction>(['stack','sort','deliver'])
+function goal(action:StoryAction,x:number,z:number,radius=pickupSeconds[action]?9:7):StoryGoal {
+  return {action,x,z,radius}
+}
+function barn(action:StoryAction) { return goal(action,storyBarn.x,storyBarn.z,action==='load'?9:6) }
+function rows(action:'mow'|'rake') {
+  const strips=action==='mow'?[4,24,44]:[44,24,4]
+  return strips.flatMap((z,row)=>Array.from({length:5},(_,i)=>
+    goal(action,row===1?98-10*i:58+10*i,z,4)))
+}
+function rolls(action:'bale'|'wrap') {
+  return [goal(action,88,4),goal(action,65,24),goal(action,88,44)]
+}
+const station = (d:number):Point=>{
+  const {x,z}=road624.at(d).position
+  return {x,z}
+}
+// The courses and work sites are play spaces. Coordinates use the existing
+// Brekka frame, survey line, farm footprints and shoreline in the 624 world.
+const grid = 6010
+export const storyGates:readonly number[] = [6180,6460,6920,7410,7910,8330,8750]
+const starts:Record<StoryId,Point>={
+  sheep:roamStart, mow:storyBarn, rake:storyBarn, bale:storyBarn, wrap:storyBarn,
+  feed:roamStart, rubbish:{x:-1030,z:-2590}, bonfire:{x:-573,z:-769},
+  snowmobile:{x:64,z:712}, rally:station(grid),
+}
+const routes:Record<StoryId,Route>={
+  sheep:[[goal('call',52,8,9),goal('call',92,37,9),goal('call',55,66,9)],[goal('pen',33,4,8)]],
+  mow:[rows('mow'),[barn('home')]],
+  rake:[rows('rake'),[barn('home')]],
+  bale:[rolls('bale'),[barn('home')]],
+  wrap:[rolls('wrap'),[barn('stack')]],
+  feed:[[barn('load')],[goal('feed',60,5,9),goal('feed',78,42,9),goal('feed',34,47,9)]],
+  rubbish:[[goal('collect',-998,-2653),goal('collect',-921,-2692),goal('collect',-834,-2647)],
+    [goal('sort',-888,-2572)]],
+  bonfire:[[goal('wood',-625,-769),goal('wood',-670,-744)],[goal('deliver',-653,-693)],
+    [goal('watch',-686,-716)]],
+  snowmobile:[[goal('snow',73,790,11),goal('snow',8,856,11),goal('snow',-87,812,11),
+    goal('snow',-113,702,11),goal('snow',-27,621,11)],[goal('home',64,691,10)]],
+  rally:[storyGates.map(d=>{const {x,z}=station(d); return goal('gate',x,z,6.5)}),
+    [goal('finish',-902,-2434,7)]],
+}
+export function storyRoute(id:StoryId):Route {return routes[id]}
+
+// Use the same gate headings as the posts. A car can take a gate in either
+// direction, but merely grazing its approach ring never counts as crossing.
+const axes=new Map<StoryGoal,Point>()
+routes.rally[0].forEach((gate,i)=>axes.set(gate,road624.at(storyGates[i]).forward))
+const finish=routes.rally[1][0]
+axes.set(finish,{x:-71,z:-14})
+const snowLoop=routes.snowmobile.flat()
+routes.snowmobile[0].forEach((gate,i)=>{
+  const prev=snowLoop[i-1]??snowLoop.at(-1)!,next=snowLoop[i+1]
+  axes.set(gate,{x:next.x-prev.x,z:next.z-prev.z})
+})
+export function storyGateAxis(gate:StoryGoal):Point {
+  const axis=axes.get(gate)
+  if(!axis)throw Error('Expected a story gate')
+  return axis
+}
+function sideOfGate(at:Point,gate:StoryGoal,axis:Point) {
+  return (at.x-gate.x)*axis.x+(at.z-gate.z)*axis.z
+}
+
+export const storyKey='sandur.story.year.v1'
+// Continue in this window when storage is disabled or temporarily full.
+const pending=new WeakMap<Store,string>()
+let session:string|null=null
+const unavailable:Store={getItem:()=>session,setItem:(_,text)=>{session=text}}
+function browserStore() {
+  if(typeof window==='undefined')return undefined
+  try {return window.localStorage} catch {return unavailable}
+}
+function isId(value:unknown):value is StoryId {
+  return typeof value==='string' && Object.hasOwn(routes,value)
+}
+// A page opens between jobs at the start of an existing drive step. Aron
+// starts the rally himself before the bridge, and songs follow delivery.
+function pageStep(id:StoryId) {
+  return id==='rally'?0:id==='bonfire'?2:1
+}
+function checkpoint(value:unknown):Checkpoint|null {
+  if(!value || typeof value!=='object')return null
+  const {id,step,target,game}=value as Checkpoint
+  if(!isId(id) || !Number.isInteger(step) || !Number.isInteger(target) ||
+    !routes[id][step]?.[target])return null
+  if(game===true && target===0 && step===pageStep(id))return {id,step,target,game:true}
+  return {id,step,target}
+}
+// A visit to another chapter must not erase a child's half-finished job.
+// Nothing in this journal can replace garage settings or previous race wins.
+export function readStoryJournal(store:Store|undefined=browserStore()):Journal {
+  const data:Journal={completed:[],active:null,checkpoints:{}}
+  try {
+    const raw=store && (pending.get(store) ?? store.getItem(storyKey))
+    const saved=JSON.parse(raw || '{}')
+    if(Array.isArray(saved?.completed)) data.completed=[...new Set<StoryId>(saved.completed.filter(isId))]
+    for(const value of Object.values(saved?.checkpoints ?? {})) {
+      const p=checkpoint(value)
+      if(p)data.checkpoints[p.id]=p
+    }
+    data.active=checkpoint(saved?.active)
+    if(data.active)data.checkpoints[data.active.id]=data.active
+  } catch { /* Private storage and malformed saves both allow a fresh game. */ }
+  return data
+}
+export function readStory(store:Store|undefined=browserStore()):StorySave {
+  const {completed,active}=readStoryJournal(store)
+  return {completed,active}
+}
+
+const heading=(from:Point,to:Point)=>Math.atan2(to.x-from.x,from.z-to.z)
+const angle=(r:number)=>Math.atan2(Math.sin(r),Math.cos(r))
+const gap=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
+
+// Sweep the tyre footprint across the ring, so a glancing pass still counts
+// when both ends of a physics step fall outside it.
+function clipsPickup(from:Point,to:Point,goal:StoryGoal) {
+  const dx=to.x-from.x,dz=to.z-from.z
+  const x=goal.x-from.x,z=goal.z-from.z
+  const t=Math.min(1,Math.max(0,(x*dx+z*dz)/(dx*dx+dz*dz||1)))
+  return Math.hypot(x-t*dx,z-t*dz)<=goal.radius+1
+}
+
+// Along 624 look ahead through the bends between the seven big gates. The
+// final run turns off towards Sæból along the continuation of the survey.
+const roadLegs=routes.rally.map((goals,step)=>goals.map((_,i)=>{
+  if(step)return [{x:-681,z:-2364},{x:-695,z:-2397},{x:-754,z:-2408},{x:-831,z:-2420}]
+  const points:Point[]=[]
+  const stride=i<2?6:12
+  for(let d=(storyGates[i-1]??grid)+stride;d<storyGates[i];d+=stride)points.push(station(d))
+  return points
+}))
+
+export class StoryPlay {
+  readonly route:Route
+  game?:StoryPage
+  private replayFrom?:'drive'|'cheer'
+  phase:'intro'|'drive'|'outro'|'done'='intro'
+  step=0
+  target=0
+  lineIndex=0
+  progress=0
+  distance=0
+  bearing=0
+  private bend=0
+  private approach=0
+  private from={x:0,z:0}
+  helped=false
+  private turning=0
+  spark=0
+  get streak() {
+    let count=this.target+Number(this.phase==='outro'||this.phase==='done')
+    for(let i=0;i<this.step;i++)count+=this.route[i].length
+    return count
+  }
+  get haste() {
+    return this.phase==='drive' && this.spark>0 &&
+      (this.chapter.id==='snowmobile'||this.chapter.id==='rally')
+  }
+
+  constructor(readonly chapter:StoryChapter,resume=true,private readonly chime?:()=>void,
+    private readonly store:Store|undefined=browserStore(),
+    private readonly effects:Pick<FieldContext,'motion'|'chime'>={}) {
+    this.route=storyRoute(chapter.id)
+    const saved=resume && readStoryJournal(store).checkpoints[chapter.id]
+    if(saved) {
+      this.step=saved.step
+      this.target=saved.target
+      this.phase='drive'
+      if(saved.game)this.openPage()
+    }
+  }
+
+  private openPage() {
+    if(this.step===pageStep(this.chapter.id))
+      this.game=new StoryPage(this.chapter.id,this.effects.motion!==false,this.effects.chime)
+  }
+
+  get replayId():StoryId|undefined {
+    if(this.phase!=='drive')return
+    if(this.game)return this.game.id
+    // The first target after the page is also the saved position after a
+    // win. Advancing the goal closes the offer, even after a reload.
+    if(this.step===pageStep(this.chapter.id) && this.target===0)return this.chapter.id
+  }
+
+  replayPage() {
+    if(!this.replayId)return false
+    if(!this.game)this.replayFrom='drive'
+    else if(this.game.won)this.replayFrom??='cheer'
+    this.openPage()
+    return true
+  }
+
+  get goals() {return this.route[this.step]}
+  get goal() {return this.goals[this.target]}
+  get pickup() {return !!pickupSeconds[this.goal.action]}
+  get interact() {return handoffs.has(this.goal.action)}
+  get canHelp() {
+    return this.phase==='drive' && !this.game && (this.pickup
+      ? !this.progress && this.distance<=this.goal.radius+7
+      : this.interact && this.inRange && !this.helped)
+  }
+  get inRange() {return this.distance<=this.goal.radius}
+  // Both bonfire calls describe an arrival. A replay from the road keeps
+  // the lookout cue, so it must keep the silence of that drive as well.
+  get quietLeg() {
+    if(this.chapter.id!=='bonfire' || this.phase!=='drive')return false
+    if(this.step===1)return !this.inRange && !this.progress
+    return this.step===2 && (!this.game || this.replayFrom==='drive')
+  }
+  // The checkpoint already points at the next leg. Keep the current
+  // speaker until the child can act on the next driving instruction.
+  get cue() {
+    if(this.phase==='outro' && this.lineIndex===-1)return {phase:'drive' as const,index:this.step}
+    if(this.phase!=='drive')return {phase:this.phase,index:this.lineIndex}
+    if(this.replayFrom==='drive')return {phase:this.phase,index:this.step}
+    if(this.game && this.step===0)return {phase:'intro' as const,index:this.chapter.intro.length-1}
+    return {phase:'drive' as const,index:this.step-Number(!!this.game)}
+  }
+  get line():StoryLine {
+    const {phase,index}=this.cue
+    if(phase==='drive')return this.chapter.steps[index].line
+    return (phase==='intro'?this.chapter.intro:this.chapter.outro)[index]
+  }
+  get cargo() {
+    if(this.phase!=='drive')return 0
+    switch(this.chapter.id) {
+      case 'sheep': case 'rubbish': case 'wrap':
+        return this.step?this.route[0].length:this.target
+      case 'bonfire':return this.step===2?0:this.step?2:this.target
+      case 'feed':return this.step?this.goals.length-this.target:0
+      default:return 0
+    }
+  }
+
+  private save(complete=false) {
+    const data=readStoryJournal(this.store)
+    const id=this.chapter.id
+    if(complete) {
+      if(!data.completed.includes(id))data.completed.push(id)
+      delete data.checkpoints[id]
+      if(data.active?.id===id)data.active=Object.values(data.checkpoints).at(-1)??null
+    } else {
+      data.active={id,step:this.step,target:this.target}
+      if(this.game && !this.game.won)data.active.game=true
+      data.checkpoints[id]=data.active
+    }
+    if(!this.store)return
+    const text=JSON.stringify(data)
+    try {
+      this.store.setItem(storyKey,text)
+      pending.delete(this.store)
+    } catch {pending.set(this.store,text)}
+  }
+
+  advance() {
+    if(this.phase!=='intro' && this.phase!=='outro')return
+    const intro=this.phase==='intro'
+    const lines=intro?this.chapter.intro:this.chapter.outro
+    if(this.lineIndex+1<lines.length) {this.lineIndex++;return}
+    if(intro) {
+      this.phase='drive'
+      this.lineIndex=0
+      this.openPage()
+      this.save()
+    } else this.phase='done'
+  }
+
+  private measure(run:RoamDrive) {
+    // The swath belongs to the implement, a few metres behind the driver.
+    const reach=this.goal.action==='mow'?2.85:this.goal.action==='rake'?3.18:0
+    this.distance=reach?Math.hypot(this.goal.x-run.x+Math.sin(run.yaw)*reach,
+      this.goal.z-run.z-Math.cos(run.yaw)*reach):gap(run,this.goal)
+    this.bearing=angle(heading(run,this.goal)-run.yaw)
+  }
+
+  place(run:RoamDrive) {
+    const previous=this.goals[this.target-1] ?? this.route[this.step-1]?.at(-1) ?? starts[this.chapter.id]
+    run.x=previous.x
+    run.z=previous.z
+    this.bend=this.progress=this.turning=this.spark=0
+    this.helped=false
+    run.yaw=heading(run,this.guide(run))
+    run.speed=run.steer=0
+    run.braking=run.boosting=false
+    run.recovered=true
+    this.measure(run)
+  }
+
+  // Slow for the deck and the tight turn at the Hraun junction beyond it.
+  private get crossing() {
+    return this.step===0 && (this.target===0 || this.target===1 && this.bend<22)
+  }
+
+  private guide(run:RoamDrive) {
+    if(this.chapter.id!=='rally')return this.goal
+    const points=roadLegs[this.step][this.target]
+    const ahead=Math.max(this.crossing?9:15,run.speed*.7)
+    while(this.bend<points.length && gap(run,points[this.bend])<ahead)this.bend++
+    return points[this.bend]??this.goal
+  }
+
+  // Only the story feeds these controls into RoamDrive. Steering by hand
+  // instantly overrides guidance. No steering input ever moves a parked car.
+  controls(dt:number,run:RoamDrive,input:StoryInput):Drive {
+    const parked:Drive={steer:0,throttle:0,brake:0,clutch:0,boost:false,handbrake:true,
+      item:false,shiftUp:false,shiftDown:false,reset:false}
+    // A replay can begin at speed. Stop before the first physics tick so
+    // braking distance cannot carry the car through the next gate.
+    if(this.game)run.speed=run.steer=0
+    if(this.phase!=='drive' || this.game)return parked
+    if(input.reset) {this.place(run);return parked}
+    this.measure(run)
+    const axis=axes.get(this.goal)
+    if(axis)this.approach=sideOfGate(run,this.goal,axis)
+    this.from.x=run.x
+    this.from.z=run.z
+    if(this.interact && (this.progress || this.inRange && !input.brake))return parked
+    // Run straight through a bale even when the nose has passed its centre.
+    const working=this.pickup && this.progress>0
+    const error=working?0:angle(heading(run,this.guide(run))-run.yaw)
+    const assist=Math.abs(input.steer)<.08 && input.throttle>.01 && !input.brake
+    // If a child lets go halfway through a tight turn the tool can be
+    // inside the tractor’s turning circle. Rejoin at the last completed mark.
+    this.turning=assist && Math.abs(error)>1 && this.distance<12?this.turning+dt:0
+    const steer=assist?Math.max(-1,Math.min(1,2.4*error)):input.steer
+    const rally=this.chapter.id==='rally'
+    const snow=this.chapter.id==='snowmobile'
+    const work=this.goal.action==='mow' || this.goal.action==='rake'
+    let speed=rally?46:snow?20:work?7:this.chapter.id==='sheep'?10:15
+    if(working && (this.goal.action==='bale'||this.goal.action==='wrap'))speed=9
+    if(rally && this.crossing)speed=16
+    if(assist && Math.abs(error)>.42)speed=Math.min(speed,6)
+    if(this.interact)speed=Math.min(speed,Math.sqrt(9*Math.max(1,this.distance-this.goal.radius*.6)))
+    // A passenger can call for nitro, but the steering aid still needs room
+    // to turn a trailer and to park for handoffs.
+    const helper=input.helper && input.boost && this.distance>14 && Math.abs(error)<.4
+    return {...input,steer,boost:this.haste || (rally && input.boost) || !!helper,
+      throttle:Math.min(input.throttle,speed/70)}
+  }
+
+  update(dt:number,run:RoamDrive,input:StoryInput) {
+    // A gate's boost window expires while the car is parked on a page.
+    this.spark=Math.max(0,this.spark-dt/1.2)
+    if(!this.spark && !this.progress)this.helped=false
+    if(this.game) {
+      const won=this.game.won
+      const close=this.game.update(dt,input)
+      // A child who leaves during the cheer has still finished this page.
+      if(!won && this.game.won && !this.replayFrom)this.save()
+      if(close){this.game=undefined;this.replayFrom=undefined}
+      return
+    }
+    if(this.phase!=='drive') {
+      if(input.item)this.advance()
+      return
+    }
+    if(run.recovered || input.reset || this.turning>3.5) {this.place(run);return}
+    this.measure(run)
+    const help=input.item && this.canHelp
+    // Once hooked, a load stays hooked through the turn.
+    if(!this.progress && !this.inRange && !help && !(this.pickup && clipsPickup(this.from,run,this.goal)))return
+    const axis=axes.get(this.goal)
+    if(axis && this.approach*sideOfGate(run,this.goal,axis)>0)return
+    const seconds=pickupSeconds[this.goal.action] ?? (this.interact ? .9 : 0)
+    if(seconds) {
+      if(!this.progress)this.helped=false
+      if(help) {
+        // Solo taps still grab early and speed up unloading.
+        this.helped=true
+        if(input.helper)this.effects.chime?.(784)
+      }
+      const rate=this.interact && this.helped ? 2 : 1
+      this.progress=Math.min(1,this.progress+Math.min(.1,dt)*rate/seconds)
+      if(this.progress<1)return
+    }
+    this.bend=this.progress=this.turning=0
+    this.spark=1
+    run.nitro=1
+    if(this.target+1<this.goals.length)this.target++
+    else if(this.step+1<this.route.length) {
+      this.step++
+      this.target=0
+      this.openPage()
+      if(this.game)run.speed=run.steer=0
+    } else {
+      this.phase='outro'
+      // At the lookout, play Árelía's existing drive clip before the two
+      // closing lines. One stop and the same completed chapter checkpoint.
+      this.lineIndex=this.goal.action==='watch'?-1:0
+      run.speed=run.steer=0
+    }
+    this.measure(run)
+    this.save(this.phase==='outro')
+    this.chime?.()
+  }
+}

@@ -1,0 +1,42 @@
+.shepherd-hud:not([data-phase=drive]) :is(.shepherd-controls,.shepherd-alt),
+.shepherd-hud[data-phase=drive] .story-voice {display:none}
+.shepherd-hud .story-task [data-picture] {width:3.25em}
+.shepherd-hud .story-task [data-track] {gap:.22em}
+.shepherd-hud .story-task i {max-width:none;height:.32em}
+.shepherd-hud .story-task i:is(:nth-child(2),:nth-child(5)) {margin-right:.24em}
+.shepherd-total,.shepherd-alt,.shepherd-controls,.shepherd-controls span {
+  display:flex;align-items:center;gap:.55em;background:var(--ink);
+}
+.shepherd-alt,.shepherd-total,.shepherd-controls {position:absolute}
+.shepherd-total {
+  right:var(--edge);top:var(--inset);padding:.44em 1.12em .5em 1.25em;
+  clip-path:polygon(.5em 0,100% 0,100% 100%,0 100%);
+}
+.shepherd-total b {font:italic 800 1.85em/1 var(--display)}
+.shepherd-total svg {width:2.15em}
+.shepherd-controls,.shepherd-alt {bottom:var(--inset)}
+.shepherd-controls {left:var(--edge);gap:0}
+.shepherd-controls span {position:relative;padding:.72em .94em;white-space:nowrap}
+.shepherd-hud[data-free] .shepherd-controls span:nth-child(2),
+.shepherd-hud:not([data-free]) .shepherd-controls span:is(:nth-child(3),:nth-child(4)) {display:none}
+.shepherd-controls span:first-child {background:var(--ice);color:var(--navy)}
+.shepherd-controls span:last-child {border-left:1px solid #ffffff5e}
+.shepherd-controls svg {width:1.4em;color:#ffda56}
+.shepherd-controls span:not(:first-child) kbd {background:white;color:var(--navy)}
+.shepherd-controls i {position:absolute;inset:auto 0 0;height:.3em;background:#ffda56;transform-origin:left}
+.shepherd-alt {right:var(--edge);padding:.68em 1.08em;font:700 1.13em/1 var(--display)}
+.shepherd-alt b {color:var(--ice)}
+.shepherd-alt span {padding-left:.69em;border-left:1px solid #ffffff68}
+@media(max-width:900px),(max-height:490px){
+  .shepherd-controls {font-size:12px}
+  .shepherd-controls span {padding:.58em .7em;gap:.46em}
+  .shepherd-alt {font-size:14px}
+  .shepherd-total {padding:.34em .85em .37em 1.25em}
+  .shepherd-hud .story-task {padding:.58em 1.18em .58em .65em;gap:.54em}
+}
+@media(max-width:650px){
+  .shepherd-alt {bottom:calc(var(--inset) + 3.65em)}
+  .shepherd-hud .story-task [data-picture] {display:none}
+  .shepherd-hud .story-task {max-width:47vw}
+  .shepherd-hud .story-compass {left:57%}
+}

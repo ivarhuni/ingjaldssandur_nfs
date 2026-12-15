@@ -1,0 +1,7 @@
+node_modules/
+dist/
+release/
+.studio/
+.DS_Store
+*.log
+project.local.yaml

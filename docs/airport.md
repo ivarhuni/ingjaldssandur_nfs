@@ -1,0 +1,30 @@
+# Ingjaldssandsflugvöllur · BIID
+
+The old postal strip runs towards the sea through open fields below Ástún. [Kjartan Ólafsson’s account of Álfadalur](https://sogurogsagnir.is/sagnabrunnur/alfadalur/) puts the boundary between Ástún and Sæból roughly halfway along it. [Bæjarins Besta, 22 June 2005, p. 5](https://bb.is/wp-content/uploads/2017/04/BB25-1.pdf#page=5) describes the end of the mail service and a later closure for a rough surface. [OurAirports](https://ourairports.com/airports/BIID/) lists BIID as closed. The race is fictional.
+
+## Mapped footprint
+
+The [IS 50V Samgöngur polygon, feature 7](https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:samgongur_flakar&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326) gives a **707 m × 24 m** strip on a true bearing of **348° towards the sea** and **168° inland**. The map records 20 m horizontal accuracy and a SPOT-5 source image from July 2004. The coordinates below preserve the geometry used by the [track](../src/airstrip.ts). Heights sample [ÍslandsDEM](elevation.md) before road grading.
+
+| Position | WGS84 latitude | Longitude | Height above sea level |
+| --- | ---: | ---: | ---: |
+| South end by Ástún | 66.046400 | −23.695100 | 17.8 m |
+| Centre | 66.049500 | −23.696725 | 19.4 m |
+| North end towards Sæból | 66.052600 | −23.698350 | 17.6 m |
+
+Joining the two end midpoints gives 147.6 m west and 691.3 m north in the [game’s projection](geography.md). The perpendicular widths at the ends average 24.4 m. [OpenStreetMap way 276843130](https://www.openstreetmap.org/way/276843130) also identifies gravel and traces a shorter 681 m centreline at almost the same bearing. The game uses the full mapped footprint.
+
+## What the driver sees
+
+- **South end.** The [Ástún lane](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-2638510,9889110,-2637310,9889810&bboxSR=3857&size=1200,700&imageSR=3857&format=jpg&f=image) leads west to two red roofs. In the [closer aerial view](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-2638062,9889374,-2637390,9889794&bboxSR=3857&size=960,600&imageSR=3857&format=jpg&f=image) gravel flares several metres beyond the eastern edge for roughly the first 20 m. Small white objects sit in the grass. Their purpose is unclear.
+- **Northbound.** [Regína Hrönn Ragnarsdóttir’s elevated photograph](https://gti.images.tshiftcdn.com/741169/x/0/saebol-at-ingjaldssandur-in-the-westfjords-of-iceland-my-grandmother-s-birthplace-5.jpg?ixlib=php-3.3.0&w=883) shows the strip and narrow road converging towards the sea. [Road 624](https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:samgongur_linur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326) runs about 22–35 m west of the strip centreline. [Áin](https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:vatnafar_linur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326) winds roughly 300–400 m to the east.
+- **Surface.** In the [full aerial view](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-2638514,9889303,-2637300,9891511&bboxSR=3857&size=880,1600&imageSR=3857&format=jpg&f=image), warm grey-brown gravel narrows into streaks of grass across the [northern half](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-2638240,9889966,-2637574,9890848&bboxSR=3857&size=950,1260&imageSR=3857&format=jpg&f=image). Dark ditches divide green fields. No hangar, tower, permanent lights, painted numbers or windsock can be confirmed from these views.
+- **North end.** The newspaper records white crosses at both ends in 2005. A faint X shape appears in the [north crop](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-2638424,9891047,-2637752,9891467&bboxSR=3857&size=960,600&imageSR=3857&format=jpg&f=image). Its identity and survival are uncertain. [Sæbólskirkja](geography.md) lies roughly 590 m northwest, with the [nearest shoreline](https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:strandlina_linur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.74,66.0,-23.63,66.075,EPSG:4326) about 690 m from the strip.
+
+## From the racing line
+
+On Flugvöllur, look left at the start for the Ástún lane and 624 running out towards Sæból. Their routes use the same [IS 50V road lines](https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:samgongur_linur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.708,66.043,-23.683,66.056,EPSG:4326) as the atlas. A short shoulder carries the parallel road over the [mapped stream](https://gis.is/geoserver/ows?service=WFS&request=GetFeature&version=1.0.0&typeName=IS_50V:vatnafar_linur&outputFormat=application/json&srsName=EPSG:4326&bbox=-23.708,66.043,-23.683,66.056,EPSG:4326) by the southern approach. The crossing shape and the last few metres of the yard entrance are interpretations. The parallel road is scenery.
+
+The grassy streaks grow longer towards the northern end, with room to race down the middle. The [hayfield notes](hayfields.md) explain the different cuts, grass bands and darker margins. Individual fences and bales are approximate. The windsock, marker lights and timing gate belong to the fictional race. Choose **Pause → Photo mode → Windsock** for a close look.
+
+Checked 12 December 2026. Measurements adapt IS 50V Samgöngur, Vatnafar, Strandlína and ÍslandsDEM v1.0 by [Náttúrufræðistofnun](https://www.natt.is/en/resources/open-data), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Centreline comparison uses data from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Esri World Imagery and the elevated photograph are linked for visual reference. Capture dates for the Esri views are unknown.

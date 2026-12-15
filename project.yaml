@@ -1,0 +1,18 @@
+schema_version: 1
+framework:
+  version: 1.3.0
+  last_upgraded: 2026-12-12
+project:
+  name: "Need For Speed: Ingjaldssandur"
+  goal: personal
+engine:
+  name: Web
+  version: three.js r180
+  code_root: src
+  test_root: test
+modes:
+  rigor: full
+  automation: autonomous
+commands:
+  test: npm test
+  build: npm run build
