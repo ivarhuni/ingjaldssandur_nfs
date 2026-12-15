@@ -32,3 +32,12 @@
 @media(max-width:880px) {
   .split-warning {max-width:37vw;font-size:12px;text-align:right}
 }
+
+/* The driver's portrait is taller than the key hints. Only actual footer
+   controls should intercept taps on the last launcher row. */
+[data-screen=home] footer {pointer-events:none}
+[data-screen=home] footer button {pointer-events:auto}
+@media (orientation:landscape) and (max-height:500px) {
+  [data-screen=home] .launch:has([data-act=split-quick]) h1 {width:min(33vw,42vh)}
+  [data-screen=home] .launch:has([data-act=split-quick]) {top:50%}
+}
