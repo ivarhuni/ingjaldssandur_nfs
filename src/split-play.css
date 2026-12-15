@@ -1,0 +1,34 @@
+/* Keep both starting options reachable alongside the track selectors. */
+.side-panel .action.split-entry { color:#ffdb79;background:#122538;box-shadow:inset 3px 0 #ffc950 }
+.side-panel .action.split-entry:is(:focus,:hover) {color:white;box-shadow:none}
+[data-screen=cup] .side-panel:has(.split-entry) {gap:.42vh;top:14vh;bottom:11vh}
+[data-screen=map] .side-panel:has(.split-entry) {gap:.66vh}
+.side-panel .action.split-entry span {display:flex;justify-content:space-between;align-items:center}
+.split-entry small {font-style:normal;text-transform:none;letter-spacing:0}
+.split-pause.pause-icon {top:50%;right:50%;transform:translate(50%,-50%);width:3.2em;height:1.85em;
+  border:1px solid #a9cfdf99;border-radius:.32em;background:#061625ed;z-index:2}
+.split-pause.pause-icon:hover,.split-pause.pause-icon:focus {background:#ce3515}
+.split-guide {display:grid;gap:.48em;margin-top:2vh;max-width:94vw;font:600 clamp(12px,1.75vh,24px)/1.2 var(--body);text-align:center}
+.split-guide b {color:#78efff;margin-right:.6em}
+.split-guide div+div b {color:#ffd471}
+.action.split-resume {position:absolute;left:auto;right:var(--pad);top:4vh;max-width:42vw;font-size:clamp(14px,2.25vh,30px);height:6.2vh;color:#ffdb79;background:#11243d}
+.split-resume:focus,.split-resume:hover {color:white}
+.split-warning {color:#ffe2aa;font-weight:600}
+@media (orientation:landscape) {
+  [data-screen=home] .launch .menu:has([data-act=split-quick]) .action {height:5.06vh;min-height:0}
+  [data-screen=home] .launch .menu:has([data-act=split-quick]) {gap:.22vh}
+  [data-screen=home] .launch:has([data-act=split-quick]) {top:50.5%}
+  [data-screen=home] .launch:has([data-act=split-quick]) h1 {width:min(33vw,53vh);margin-bottom:2.3vh}
+}
+@media (max-height:630px) {
+  .side-panel:has(.split-entry) .action {height:5.4vh}
+  .split-guide {font-size:12px}
+}
+
+@media(max-width:1000px) {
+  [data-screen=split] #ui:has(.split-resume) .inner-head b {display:none}
+  .action.split-resume {max-width:49vw;font-size:max(12px,2.35vh)}
+}
+@media(max-width:880px) {
+  .split-warning {max-width:37vw;font-size:12px;text-align:right}
+}

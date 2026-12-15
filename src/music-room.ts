@@ -47,6 +47,13 @@ export function musicRoom(ui: HTMLElement, audio: Soundtrack) {
         <span data-music-artist dir="auto"></span>
       </div>
       <button data-act="music-next" class="music-btn">${icon(SkipForward)}${tr('Next song','Næsta lag')}</button>
+      <div class="game-playlist">
+        <button data-act="music-built-in" aria-describedby="game-playlist-note">
+          ${tr('Game playlist','Lagalisti leiksins')}<span aria-hidden="true"></span>
+        </button>
+        <p id="game-playlist-note">${tr('Some songs have explicit lyrics. Switch off for instrumental music. Your own songs take priority.',
+          'Sum lög eru með grófum texta. Slökktu til að fá tónlist án söngs. Þín lög hafa forgang.')}</p>
+      </div>
     </aside>
     <div class="music-help">
       <p>${tr('The game sorts songs by filename into Menu or Race. Unmatched songs play in both.',
@@ -64,6 +71,7 @@ export function musicRoom(ui: HTMLElement, audio: Soundtrack) {
   const picker = find<HTMLInputElement>('#music-files')
   const add = find<HTMLButtonElement>('[data-act="music-import"]')
   const skip = find<HTMLButtonElement>('[data-act="music-next"]')
+  const builtIn = find<HTMLButtonElement>('[data-act="music-built-in"]')
   const list = find('.music-list')
   const status = find('[data-music-status]')
   const storage = find('[data-music-storage]')
@@ -77,8 +85,11 @@ export function musicRoom(ui: HTMLElement, audio: Soundtrack) {
   const {signal} = listeners
 
   function updateSong() {
+    builtIn.setAttribute('aria-pressed',String(audio.gamePlaylist))
+    builtIn.querySelector('span')!.textContent = audio.gamePlaylist ? tr('On','Kveikt') : tr('Off','Slökkt')
+    skip.disabled = !audio.canSkipSong
     const track = audio.nowPlaying
-    find('[data-music-channel]').textContent = track ? tr('Now playing','Í spilun') : tr('Menu music','Tónlist í valmynd')
+    find('[data-music-channel]').textContent = track ? tr('Now playing','Í spilun') : tr('Music','Tónlist')
     now.textContent = track?.title ?? tr('Game soundtrack','Tónlist leiksins')
     artist.textContent = track?.artist ?? ''
     now.title = [track?.artist,track?.title].filter(Boolean).join(' · ')
@@ -88,7 +99,7 @@ export function musicRoom(ui: HTMLElement, audio: Soundtrack) {
       if (current) row.setAttribute('aria-current','true')
       else row.removeAttribute('aria-current')
     }
-    storage.textContent = loaded && !library.persisted ? unavailable : ''
+    storage.textContent = (loaded && !library.persisted) || !audio.gamePlaylistSaved ? unavailable : ''
   }
 
   function rowFor(track: MusicTrack, index: number) {
@@ -135,7 +146,6 @@ export function musicRoom(ui: HTMLElement, audio: Soundtrack) {
     find('[data-music-count]').textContent = tr('Songs','Lög')+' · '+count
     host.classList.toggle('has-tracks',count>0)
     find('.music-library').hidden = !count
-    skip.disabled = !audio.canSkipSong
     const scroll = list.scrollTop
     list.replaceChildren(...library.tracks.map(rowFor))
     list.scrollTop = scroll
@@ -223,6 +233,9 @@ export function musicRoom(ui: HTMLElement, audio: Soundtrack) {
             'Smelltu á Bæta við lögum eða ýttu á Enter til að velja skrár.')
         }
       }
+    } else if (name==='music-built-in') {
+      audio.toggleGamePlaylist()
+      updateSong()
     } else if (name==='music-next') {
       audio.nextSong()
     } else if (name.startsWith('music-remove-')) {

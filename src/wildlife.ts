@@ -58,13 +58,13 @@ export class Wildlife implements FieldMode {
 
   update(dt:number,input:Drive) {
     if(this.stopped)return
-    const event=this.play.update(dt,input)
+    const event=this.play.update(dt,input,this.ctx.itemHeld)
     if(event==='ready') this.ctx.trick?.(0,.46,0)
     if(event==='caught') this.ctx.trick?.(this.play.index===2?2:1,.83,0)
-    this.draw(dt)
+    this.draw(dt,event==='caught')
   }
 
-  private draw(dt:number) {
+  private draw(dt:number,caught=false) {
     const {play,ctx,animals,eye,look,site}=this
     const motion=ctx.motion!==false
     if(motion)this.clock+=dt
@@ -83,7 +83,12 @@ export class Wildlife implements FieldMode {
       actor.position.set(at,ctx.ground(x+at,z),0)
       actor.rotation.y=index===1?Math.PI+.24:-.23
       const walking=animate && !ready && !reward ? Math.cos(play.time*.79) : 0
-      subject.pose(this.clock,delight,walking)
+      // The album copies this draw. Keep the last visible pose even if
+      // the shutter interrupts a turn, then ease back into the celebration.
+      if(!caught || !play.look) {
+        const blend=animate && play.look && reward<.15 ? -Math.expm1(-dt*21) : 1
+        subject.pose(this.clock,delight,walking,ready?play.look:0,blend)
+      }
       // Centre the bird for the opening portrait and each photograph.
       // During play even full steering lock keeps the subject in sight.
       const pan=playing && !reward ? at+T.MathUtils.clamp((aim-target)*.715,-.89,.89) : at

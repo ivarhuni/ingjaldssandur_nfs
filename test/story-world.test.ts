@@ -477,3 +477,66 @@ test('transferring rolls at the barn respects each half-bale boundary and final 
   assert.equal(rolls.count,0)
   assert.equal(stack.count,3)
 })
+
+test('the middle swath follows the hitch at different frame rates and stays on sloping ground',()=>{
+  for(const hz of [30,60,120]) {
+    const {story,world,run,node,instances}=setup('mow',hz!==30)
+    const bed=node('stubble')
+    assert.ok(bed instanceof T.Mesh)
+    const base=bed.geometry.getAttribute('bed'),straw=bed.geometry.getAttribute('drift')
+    const grass=instances('hay meadow'),row=grass.geometry.getAttribute('row')
+    const stems=grass.geometry.getAttribute('drift')
+    const feet=grass.instanceMatrix.array.slice()
+    story.phase='drive'
+    for(let n=0;n<6*hz;n++) {
+      const u=n*6/hz
+      story.target=5+Math.min(4,Math.floor((u+4)/10)+1)
+      // Facing west, with the deck 2.85 metres behind the tractor.
+      Object.assign(run,{x:98-u-2.85,z:u<23?25:23,yaw:-Math.PI/2,speed:6})
+      world.update(1/hz,run)
+    }
+    const line:number[]=[]
+    for(let j=0;j<base.count;j++) {
+      const dz=straw.getY(j)
+      if(base.getX(j)!==1)assert.equal(dz,0)
+      else if(base.getZ(j)===0)line[base.getY(j)]=dz
+      assert.ok(Math.abs(straw.getX(j)+.05*dz)<1e-5)
+    }
+    assert.equal(line[5],0,'let the tractor finish its turn')
+    assert.equal(line[20],1)
+    assert.equal(line[30],-1)
+    assert.equal(line[39],0,'future grass stays in place')
+    for(let k=1;k<36;k++)assert.ok(Math.abs(line[k]-line[k-1])<=.5)
+    for(let j=0;j<row.count;j++) {
+      if(row.getX(j)!==1)continue
+      const u=row.getY(j),k=Math.floor(u)
+      if(k<0 || k>=35)continue
+      assert.ok(Math.abs(stems.getY(j)-T.MathUtils.lerp(line[k],line[k+1],u-k))<1e-5)
+      assert.ok(Math.abs(stems.getX(j)+.05*stems.getY(j))<1e-5)
+    }
+    assert.deepEqual(grass.instanceMatrix.array,feet,'the planted roots never slide')
+    const saved=straw.array.slice()
+    run.x=98-17-2.85
+    world.update(0,run)
+    world.update(1/hz,{...run,recovered:true})
+    assert.deepEqual(straw.array,saved,'pause and recovery cannot redraw the furrow')
+  }
+})
+
+test('resuming a checkpoint restores only progress and the other hay jobs keep their original meshes',()=>{
+  for(const step of [0,1]) {
+    const target=step?0:8
+    const snapshot=JSON.stringify({active:{id:'mow',step,target}})
+    const {story,world,run,instances}=setup('mow',true,snapshot)
+    world.update(0,{...run,x:78,z:25,yaw:-Math.PI/2,recovered:true})
+    assert.equal(story.target,target)
+    assert.equal(story.step,step)
+    assert.ok(instances('hay meadow').geometry.getAttribute('drift').array.every((v:number)=>v===0))
+  }
+  for(const id of ['rake','bale','wrap'] as const) {
+    const {node,instances}=setup(id)
+    const bed=node('stubble')
+    assert.ok(bed instanceof T.Mesh && !bed.geometry.hasAttribute('drift'))
+    if(id!=='wrap')assert.equal(instances('hay meadow').geometry.hasAttribute('drift'),false)
+  }
+})

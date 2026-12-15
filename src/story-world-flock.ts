@@ -2,15 +2,16 @@ import * as T from 'three'
 import { FarmKit } from './farm-kit'
 import { makeSheep } from './farm-sheep'
 import type { StoryPlay } from './story-play'
+import { penRun } from './story-pen'
 import { feedRack } from './story-racks'
 import type { StoryScene, StorySite } from './story-world'
 
 // The farm's grazing skin has individual ears, eyes and jaw animation.
 // Animate the same four hooves in both lighting and shadow passes.
 // Stride comes from ground distance so sheep never run on the spot.
-export function trot(skin:T.Material,attention=new T.Uniform(0),feeding=false) {
+export function trot(skin:T.Material,attention=new T.Uniform(0),feeding=false,pen=false) {
   const compile=skin.onBeforeCompile
-  skin.customProgramCacheKey=()=> (feeding?'heim-feed-':'heim-flock-')+skin.type
+  skin.customProgramCacheKey=()=> (feeding?'heim-feed-':pen?'heim-pen-':'heim-flock-')+skin.type
   skin.onBeforeCompile=function(shader,renderer) {
     compile.call(this,shader,renderer)
     shader.uniforms.attention=attention
@@ -25,7 +26,7 @@ export function trot(skin:T.Material,attention=new T.Uniform(0),feeding=false) {
           ? .48 * smoothstep(.21,.62,position.z) * smoothstep(.32,.65,position.y)
           : part.x;
         sheep.yz += neck * stride.z * (bite * stride.w - vec2(.51,.96));`:''
-    shader.vertexShader=`attribute ${feeding?'vec4':'vec2'} stride; uniform float attention;\n`+shader.vertexShader
+    shader.vertexShader=`attribute ${feeding||pen?'vec4':'vec2'} stride; uniform float attention;\n`+shader.vertexShader
       .replace('float yaw =',`${nod}
         down = mix(down, -.24, coat.z * attention) * (1.0 - stride.y);
         float yaw =`)
@@ -50,6 +51,7 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
   const groups=stops.filter(g=>g.action===(feeding?'feed':'call'))
   const pen=stops.at(-1)!,last=groups.at(-1)!
   const gateYaw=Math.atan2(pen.x-last.x,pen.z-last.z)
+  const homeward=feeding?undefined:penRun(site,story,pen,gateYaw)
   const yard=kit.world.ground(pen.x,pen.z,gateYaw)
   if(!feeding) {
     // The fold is open on the driver's side. Its flared ends frame the
@@ -87,7 +89,7 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
     return (feeding?[-1,0,1]:[0]).map((k,i)=>{
       const home=feeding?rack.ground(k*1.36,2.6+g*.2,Math.PI+k*.24):
         kit.world.ground(goal.x+k*2.1,goal.z+(g%2?-1:1)*(3.4+.5*Math.sin(k*4+g)),g*2+i*1.2)
-      const dest=feeding?rack.ground(k*1.28,1.23):yard.ground((g-1)*2.15,6.5+1.3*Math.sin(g*2))
+      const dest=feeding?rack.ground(k*1.28,1.23):yard.ground((1-g)*3.05,6.5+1.3*Math.sin(g*2))
       const {x,z}=home.origin
       return {g,home:home.origin,dest:dest.origin,feedYaw:rack.yaw+Math.PI,p:home,black:g===0&&k===0,
         x,z,yaw:home.yaw,cycle:i+g*5,size:feeding?(i===0?.78:i===1?1.06:.91):1.22-g*.12}
@@ -95,17 +97,16 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
   })
   const scene=kit.finish()
   scene.name='Heim · pasture rails'
-  const sheep=makeSheep(animals,light,clock) as T.InstancedMesh<T.BufferGeometry,T.MeshLambertMaterial>
+  const sheep=makeSheep(animals,light,clock,!feeding) as T.InstancedMesh<T.BufferGeometry,T.MeshLambertMaterial>
   sheep.name='Heim · flock'
   // The black ewe looks up from the pasture, then repeats that gesture
   // at the winter rack. Use her existing grazing rig and shadow pass.
   const attention=new T.Uniform(0)
   let ending:number|undefined
-  const components=feeding?4:2
-  const stride=new T.InstancedBufferAttribute(new Float32Array(animals.length*components),components)
+  const stride=new T.InstancedBufferAttribute(new Float32Array(animals.length*4),4)
   sheep.geometry.setAttribute('stride',stride)
-  trot(sheep.material,attention,feeding)
-  trot(sheep.customDepthMaterial!,attention,feeding)
+  trot(sheep.material,attention,feeding,!feeding)
+  trot(sheep.customDepthMaterial!,attention,feeding,!feeding)
   // Sheep move between the markers. Do not cull them using the
   // cached bound from their starting positions.
   sheep.frustumCulled=false
@@ -125,7 +126,8 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
     if(complete)ending??=time
     const cue=feeding?time-(ending??time):story.phase==='intro'?time:0
     attention.value=T.MathUtils.smoothstep(cue,2.08,3.1)*(1-T.MathUtils.smoothstep(cue,4.25,5.37))
-    const arriving=complete||(!feeding&&story.goal?.action==='pen'&&Math.hypot(run.x-pen.x,run.z-pen.z)<15)
+    const pack=story.phase==='drive' && !story.game && story.goal.action==='pen'?homeward:undefined
+    pack?.update(run,dt)
     const forwardX=Math.sin(run.yaw), forwardZ=-Math.cos(run.yaw)
     const active=stops.indexOf(story.goal)
     if(feeding || site.motion===false || story.phase!=='drive' || story.game || run.recovered) {
@@ -144,7 +146,11 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
       const called=complete||stops.indexOf(groups[a.g])<active
       let x=a.home.x,z=a.home.z
       if(called) {
-        if(feeding||arriving) {
+        if(pack) {
+          const aim=pack.aim(i,a)
+          x=aim.x
+          z=aim.z
+        } else if(feeding||complete) {
           x=a.dest.x
           z=a.dest.z
         } else {
@@ -155,7 +161,8 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
         }
       }
       const tx=x-a.x,tz=z-a.z, distance=Math.max(.001,Math.hypot(tx,tz))
-      const fraction=Math.min(1,dt*Math.min(2.6,Math.max(6,Math.abs(run.speed)+4)/distance))
+      const fraction=pack?Math.min(1,dt*3,dt*Math.min(16.8,Math.abs(run.speed)+6.5)/distance):
+        Math.min(1,dt*Math.min(2.6,Math.max(6,Math.abs(run.speed)+4)/distance))
       x=a.x+tx*fraction
       z=a.z+tz*fraction
       // A strict personal space boundary holds even if a reset puts
@@ -183,6 +190,9 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
         const gap=Math.hypot(x-a.dest.x,z-a.dest.z)
         stride.setZ(i,called?1-T.MathUtils.smoothstep(gap,.42,.94):0)
         stride.setW(i,1/a.size)
+      } else {
+        stride.setZ(i,pack?.perk(i)??0)
+        stride.setW(i,i)
       }
       if(range<175)visible=true
       const y=ground(x,z), c=Math.cos(a.yaw)*.5,s=Math.sin(a.yaw)*.5

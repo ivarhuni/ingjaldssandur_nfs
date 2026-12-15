@@ -89,15 +89,19 @@ function finish(silkLane:T.Vector2) {
               vec3 pearl=.57+.43*cos(3.8*p.x+2.*stripe+vec3(.1,2.2,4.3));
               dye=mix(dye,pearl,.52);
             }
-            // A pair of loose strands leads up to each bow. The dark
-            // outlines and the ivory chevron tips always print on top.
+            // From the second approach, follow the broad, bright threads
+            // to the missing colours. Keep a cream tick on each collected bow.
+            bool choosing=silkLane.y>0. && silkLane.y<7.;
+            bool openBow=choosing && won==0.;
+            bool kept=choosing && won==1.;
             float stem=.12+.22*(1.-cos((3.2-stripe)*3.6));
             float thread=abs(abs(p.x)-stem);
-            float tail=(1.-smoothstep(.064-blur,.064+blur,thread))*
-              smoothstep(.05,1.8,stripe)*(1.-smoothstep(3.05,3.2,stripe))*(1.-frame);
-            vec3 yarn=mix(dye,white,.8*won*smoothstep(.04,.22,p.x));
+            float strand=openBow ? .105 : .064;
+            float tail=(1.-smoothstep(strand-blur,strand+blur,thread))*
+              smoothstep(.05,openBow ? .4 : 1.8,stripe)*(1.-smoothstep(3.05,3.2,stripe))*(1.-frame);
+            vec3 yarn=kept ? .42*dye : mix(dye,white,.8*won*smoothstep(.04,.22,p.x));
             diffuseColor.rgb=mix(diffuseColor.rgb,yarn,.72*tail);
-            totalEmissiveRadiance+=yarn*tail*.29;
+            totalEmissiveRadiance+=yarn*tail*(kept ? 0. : openBow ? .82 : .29);
 
             if(stripe>2.86) {
               // Rounded loops, folded diamonds and double petals. Each
@@ -118,14 +122,14 @@ function finish(silkLane:T.Vector2) {
               float fill=1.-smoothstep(-blur,blur,shape);
               float fold=smoothstep(-.16,.16,p.y+.18*p.x);
               vec3 cloth=dye*mix(.59,1.,fold);
-              cloth=mix(cloth,mix(dye*.56,black,.87*won),1.-smoothstep(-blur,blur,knot));
+              cloth=mix(cloth,mix(dye*(openBow ? .9 : .56),black,.87*won),1.-smoothstep(-blur,blur,knot));
               float tick=abs(inset.y+.23-abs(inset.x+.118));
               float check=won*(1.-smoothstep(.136-blur,.136+blur,tick))*
                 (1.-smoothstep(.418-blur,.418+blur,length(inset)));
-              vec3 print=mix(white,cloth,fill);
+              vec3 print=kept ? mix(dye,cloth,fill)*.42 : mix(white,cloth,fill);
               print=mix(print,white,check);
               diffuseColor.rgb=mix(mix(diffuseColor.rgb,black,border),print,hem);
-              totalEmissiveRadiance+=print*hem*(.49+.58*check);
+              totalEmissiveRadiance+=print*hem*(kept ? .2*check : .49+.58*check);
             }
           }
 

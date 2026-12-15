@@ -100,8 +100,9 @@ function floweringFescue() {
 // Share the print, but let each scene dispose of its own GPU texture.
 let print: ReturnType<typeof leaves> | undefined
 let flowering: ReturnType<typeof floweringFescue> | undefined
-function fescue(time: T.Uniform<number>, pockets: boolean, wet: boolean) {
+function fescue(time: T.Uniform<number>, pockets: boolean, light: SkyLight) {
   const fine = activeGraphics().shader==='high'
+  const wet = light==='rain', daylight = pockets && light==='day'
   const map = fine ? new T.DataTexture(flowering ??= floweringFescue(),1024,128)
                    : new T.DataTexture(print ??= leaves(),256,64)
   map.colorSpace = T.SRGBColorSpace
@@ -112,11 +113,11 @@ function fescue(time: T.Uniform<number>, pockets: boolean, wet: boolean) {
   const material = new T.MeshBasicMaterial({
     map,alphaTest:coverage ? .13 : .43,alphaToCoverage:coverage,side:T.DoubleSide,toneMapped:false,
   })
-  if (fine) material.customProgramCacheKey = ()=>(pockets ? 'fescue-heath' : 'fescue-high') + (wet ? '-wet' : '')
+  if (fine) material.customProgramCacheKey = ()=>(pockets ? 'fescue-heath' : 'fescue-high') + (wet ? '-wet' : daylight ? '-sun' : '')
   material.userData.castShadow = false
   material.onBeforeCompile = shader => {
     shader.uniforms.windTime = time
-    if (fine) shader.defines = {...shader.defines,FINE_FESCUE:1,WET_FESCUE:wet}
+    if (fine) shader.defines = {...shader.defines,FINE_FESCUE:1,WET_FESCUE:wet,DAY_FESCUE:daylight}
     shader.vertexShader = 'uniform float windTime;\n'+shader.vertexShader.replace(
       '#include <project_vertex>', /* glsl */`
         vec3 root = instanceMatrix[3].xyz;
@@ -142,6 +143,9 @@ function fescue(time: T.Uniform<number>, pockets: boolean, wet: boolean) {
             float exposed = smoothstep(.065,.149,vColor.g);
             vec3 foot = mix(vec3(1.17,1.14,1.02),vec3(.22,.32,.37),exposed);
             vColor.rgb *= mix(foot,vec3(1.22,1.18,1.03),position.y);
+          #elif defined(DAY_FESCUE) && !defined(WINTER)
+            // Shade the leaves at the soil line. The sun still reaches the seed heads.
+            vColor.rgb *= mix(vec3(.59,.72,.74),vec3(1.58,1.46,1.18),position.y);
           #else
             vColor.rgb *= mix(vec3(1.24,1.21,1.06),vec3(1.37,1.29,1.08),position.y);
           #endif
@@ -180,7 +184,7 @@ export function bankGrass(land: ReturnType<typeof terrainFor>, time: T.Uniform<n
   // On High, use the existing four triangles to bend across the bank.
   const rows = !fine && activeGraphics().model==='high' ? 2 : 1
   const blade = new T.PlaneGeometry(1,1,fine ? 2 : 1,rows).translate(0,.5,0)
-  const material = fescue(time,fine,light==='rain')
+  const material = fescue(time,fine,light)
   const matrix = new T.Matrix4(), color = new T.Color(), frame = track.at(0)
   const patches: T.LOD[] = []
   const spacing = 1.06, samples = 11, stride = 84

@@ -41,6 +41,7 @@ type Selection = {
   track: MusicTrack
   offset: number
   state: 'loading' | 'playing' | 'blocked'
+  request: AbortController
   stream?: Stream
   timeout?: ReturnType<typeof setTimeout>
 }
@@ -54,7 +55,9 @@ export class MusicPlayer {
   private readonly previous: Partial<Record<Channel,string>> = {}
   private readonly failed = new Set<string>()
 
-  constructor(private readonly library: Pick<MusicLibrary,'tracks'|'getFile'|'ready'|'subscribe'>,
+  constructor(private readonly library: Pick<MusicLibrary,'tracks'|'ready'|'subscribe'> & {
+                getFile(id: string, signal: AbortSignal): Promise<Blob | undefined>
+              },
               private readonly open: OpenStream, private readonly changed: () => void) {
     library.subscribe(() => this.refresh())
     void library.ready.then(() => {
@@ -77,7 +80,7 @@ export class MusicPlayer {
 
   refresh() {
     this.failed.clear()
-    if (!this.library.tracks.some(t => t.place === 'menu' || t.place === 'both')) {
+    if (!this.library.tracks.some(t => t.id === this.previous.menu && (t.place === 'menu' || t.place === 'both'))) {
       delete this.previous.menu
       this.menuResume = undefined
     }
@@ -101,6 +104,7 @@ export class MusicPlayer {
     const old = this.selection
     if (!old) return
     this.selection = undefined
+    old.request.abort()
     clearTimeout(old.timeout)
     const offset = old.stream?.close() ?? old.offset
     const position = { id: old.track.id, offset }
@@ -144,18 +148,21 @@ export class MusicPlayer {
     const track = tracks.find(t => t.id === resume?.id) ?? opener ??
       tracks.slice(start).concat(tracks.slice(0,start)).find(t => !this.failed.has(t.id))
     if (track) {
-      const next: Selection = { track, offset: resume?.id === track.id ? resume.offset : 0, state: 'loading' }
+      const next: Selection = { track, request: new AbortController(), offset: resume?.id === track.id ? resume.offset : 0, state: 'loading' }
       this.selection = next
       this.previous[channel] = track.id
-      this.watch(next)
+      // Give hosted downloads a separate budget from audio decoder startup.
+      const web = typeof location !== 'undefined' && /^https?:$/.test(location.protocol)
+      this.watch(next, web ? 120000 : 12000)
       void this.load(next)
     }
     this.changed()
   }
 
-  private watch(item: Selection) {
+  private watch(item: Selection, timeout = 12000) {
+    clearTimeout(item.timeout)
     // Some media backends leave play() pending forever on truncated files.
-    item.timeout = setTimeout(() => this.fail(item), 12000)
+    item.timeout = setTimeout(() => this.fail(item), timeout)
   }
 
   private fail(item: Selection) {
@@ -166,9 +173,10 @@ export class MusicPlayer {
 
   private async load(item: Selection) {
     try {
-      const file = await this.library.getFile(item.track.id)
+      const file = await this.library.getFile(item.track.id, item.request.signal)
       if (this.selection !== item) return
       if (!file?.size) return this.fail(item)
+      this.watch(item)
       item.stream = this.open(file, item.offset,
         () => { if (this.selection === item) this.select(true) },
         () => this.fail(item))

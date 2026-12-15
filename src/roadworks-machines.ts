@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Parts, pivot, dark, steel, yellow, ivory, tau } from './story-machinery-parts'
 import { axle, cabin, charcoal, contactShade, ease, guards, ink, orange, ram, sides, stack, stairs, tracks, truckPlates, worn } from './roadworks-machines-parts'
+import { scoopRelease, stone } from './roadworks-site-gravel'
 
 export type MachineKind='tracked'|'wheeled'|'hauler'|'truck'|'dozer'|'roller'
 type Rig=(time:number,distance:number,steer:number,work:number,load:number)=>void
@@ -76,9 +77,14 @@ function excavator(root:T.Group,tracked:boolean):Rig {
   for(let i=-2;i<=2;i++)g.profile(steel,.104,i*.205,[[.464,-.704],[.93,-.775],[.512,-.797]],.008)
   g.finish(scoop,'Digging bucket and five teeth')
   const ram3=ram(stick,[0,-.216,-.72],scoop,[0,.081,-.303],.054)
-  g.oval(0x876846,[.47,.283,.352],[0,0,0])
+  if(tracked) {
+    // Keep the pale crown above the sloping side plates as the bucket curls.
+    g.add(stone[2],new T.IcosahedronGeometry(1).rotateY(.48).scale(.146,.39,.272).translate(.324,-.26,.421))
+    g.add(stone[1],new T.IcosahedronGeometry(1).rotateY(-.32).scale(.247,.209,.24).translate(.012,-.415,.372))
+    g.add(stone[3],new T.IcosahedronGeometry(1).rotateY(.64).scale(.144,.263,.19).translate(-.316,-.37,.34))
+  } else g.oval(0x876846,[.47,.283,.352],[0,0,0])
   const soil=g.finish(scoop,'Excavated soil')
-  soil.position.set(0,-.488,.047)
+  if(!tracked)soil.position.set(0,-.488,.047)
   return (time,metres,steer,work)=>{
     beacon(time)
     for(const drive of groundRig)drive(metres,steer)
@@ -97,9 +103,17 @@ function excavator(root:T.Group,tracked:boolean):Rig {
     // rolls back below the heel, so gravity can carry the load out.
     scoop.rotation.x=-psi+.41*(1-inCut)-.66*dig+1.97*tip-.9*back
     ram1();ram2();ram3()
-    const fill=dig-tip
-    soil.visible=fill>.008
-    soil.scale.y=Math.max(.01,fill)
+    if(tracked) {
+      // Each stone has 20 triangles. Release the near crown last, behind the tipped bucket.
+      const left=work<.72?3:work<.76?2:work<.8?1:0
+      soil.visible=work>=.29&&left>0
+      soil.geometry.setDrawRange(0,60*left)
+      soil.position.z=.19*(1-dig+ease(work,.656,scoopRelease))
+    } else {
+      const fill=dig-tip
+      soil.visible=fill>.008
+      soil.scale.y=Math.max(.01,fill)
+    }
   }
 }
 

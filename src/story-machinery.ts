@@ -2,6 +2,7 @@ import * as T from 'three'
 import { makeVehicle } from './vehicle'
 import { Parts, pivot, tau, red, dark, rubber, steel, ivory, yellow } from './story-machinery-parts'
 import { makeSnowmobile, type DriverHero } from './story-machinery-snowmobile'
+import { tiedSack } from './story-sack'
 import { trailerSacks } from './story-errands'
 import { songFrame } from './story-song-art'
 import type { SongDisplay } from './story-song'
@@ -250,27 +251,27 @@ function trailer(parent:T.Group,g:Parts,tool:'feed'|'wood'|'haul') {
       if(i)parent.add(roll)
       loads.push(roll)
     }
-  } else for(let i=0;i<(tool==='wood'?2:3);i++){
-    const load=new Parts()
-    if(tool==='wood'){
-      const x=sides[i]*.417
-      for(let j=0;j<6;j++){
-        const y=.723+.133*j
-        const offset=x+.043*Math.sin(j*23+i)
-        const z=mid+.075*Math.sin(j*1.8+i)
-        load.box(j%2?0xeeb773:0xcb864d,[.737,.129,1.817],[offset,y,z],.012)
-        load.box(0xf7d19b,[.727,.117,.007],[offset,y,z+.909])
-      }
-      for(const side of sides)load.box(dark,[.808,.817,.063],[x,1.056,mid+side*.595],.018)
-    } else {
-      const s=sides[i%2],x=i===2?0:s*.435,z=front+(i===2?1.526:.631)
-      const c=i%2?0x34586a:0x28515e
-      load.oval(c,[.424,.476,.436],[x,1.107,z],s*.14)
-      load.bar(c,.276,[x,1.422,z],[x-.089*s,1.679,z],10,.093)
-      load.bar(yellow,.11,[x-.08*s,1.631,z],[x-.088*s,1.701,z])
-      load.bar(c,.09,[x-.09*s,1.701,z],[x-.135*s,1.826,z],7,.146)
+  } else if(tool==='haul'){
+    for(let i=0;i<3;i++){
+      const sack=tiedSack(i)
+      sack.name='Tied sack'
+      // Keep the origin at the trailer floor for the landing animation.
+      sack.geometry.translate(i===2?0:sides[i]*.44,.66,front+(i===2?1.56:.58))
+      parent.add(sack)
+      loads.push(sack)
     }
-    loads.push(load.finish(parent,tool==='haul'?'Tied sack':'Clean timber'))
+  } else for(let i=0;i<2;i++){
+    const load=new Parts()
+    const x=sides[i]*.417
+    for(let j=0;j<6;j++){
+      const y=.723+.133*j
+      const offset=x+.043*Math.sin(j*23+i)
+      const z=mid+.075*Math.sin(j*1.8+i)
+      load.box(j%2?0xeeb773:0xcb864d,[.737,.129,1.817],[offset,y,z],.012)
+      load.box(0xf7d19b,[.727,.117,.007],[offset,y,z+.909])
+    }
+    for(const side of sides)load.box(dark,[.808,.817,.063],[x,1.056,mid+side*.595],.018)
+    loads.push(load.finish(parent,'Clean timber'))
   }
   return {
     setLoad:(count:number)=>{loads.forEach((load,i)=>{load.visible=i<count})},

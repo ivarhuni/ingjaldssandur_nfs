@@ -66,6 +66,40 @@ test('excavators scoop at the marked station, retract, swing, unload then clear 
   }
 })
 
+test('the tracked bucket seats rigid stones behind the teeth and releases them through the spray',()=>{
+  const m=makeRoadMachine('tracked')
+  const load=part(m,'Excavated soil') as T.Mesh
+  const stone=new T.Box3().setFromBufferAttribute(load.geometry.getAttribute('position') as T.BufferAttribute)
+  const seat=()=>{
+    load.updateMatrix()
+    return stone.clone().applyMatrix4(load.matrix)
+  }
+  for(const work of [.29,.4,.475,.51,.63,.67,.6799]) {
+    m.update(0,0,0,work)
+    assert.ok(load.visible)
+    assert.deepEqual(load.scale.toArray(),[1,1,1])
+    const {min,max}=seat()
+    assert.ok(min.x>-.487 && max.x<.487)
+    assert.ok(min.y>-.61 && max.y>0)
+    assert.ok(min.z>0 && max.z<.93)
+  }
+  assert.equal(load.geometry.index?.count,180)
+  for(const [work,left] of [[.68,3],[.7199,3],[.72,2],[.7599,2],[.76,1],[.7999,1],[.8,0]]) {
+    m.update(0,0,0,work)
+    assert.equal(load.visible,left>0)
+    assert.deepEqual(load.geometry.drawRange,{start:0,count:left*60})
+    assert.deepEqual(load.scale.toArray(),[1,1,1])
+  }
+  for(const work of [1,0,.28]) {
+    m.update(0,0,0,work)
+    assert.equal(load.visible,false)
+  }
+  const mud=makeRoadMachine('wheeled')
+  mud.update(0,0,0,.68)
+  const soil=part(mud,'Excavated soil')
+  assert.ok(soil.visible && soil.scale.y>0 && soil.scale.y<1)
+})
+
 test('only the off-road hauler articulates, both rear hinges stay put as the tailboard opens',()=>{
   for(const kind of ['hauler','truck'] as const) {
     const m=makeRoadMachine(kind)

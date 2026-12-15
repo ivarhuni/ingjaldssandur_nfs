@@ -1,6 +1,9 @@
 import { DriverDraft, type DriverCard } from './drivers'
 import { tr } from './i18n'
 import { familyPlate, paintPlateFace, validPlate, type PlateStyle } from './plates'
+import { callBadge, showCall } from './story-call'
+import { wheelBadge } from './story-wheels'
+import type { PenHint } from './story-play'
 import { storyCast } from './story-book'
 import type { StoryControls, StoryHero } from './story-controls'
 import { storyPortrait } from './story-portraits'
@@ -167,7 +170,7 @@ export function navigateStorySeats(ui:HTMLElement,action:string) {
 }
 
 type SeatControls=Pick<StoryControls,'hero'|'coop'|'driver'|'helper'|'label'>
-type Cue='item'|'boost'|'both'|'none'
+type Cue='item'|'boost'|'both'|'none'|'catch'|'pinned'
 
 function badge(id:StoryHero,first:StoryHero,driving:boolean) {
   const seat=id===first?'P1':'P2'
@@ -182,6 +185,7 @@ export class StorySeatHud {
   private driver?:StoryHero
   private item?:HTMLElement
   private boost?:HTMLElement
+  private call?:HTMLElement
 
   constructor(container:HTMLElement,private readonly controls:SeatControls,motion:boolean) {
     this.root.className='story-seat-hud'+(motion?' seats-motion':'')
@@ -189,20 +193,32 @@ export class StorySeatHud {
     this.update()
   }
 
-  update(active=true,cue:Cue='both') {
+  update(active=true,cue:Cue='both',call?:PenHint) {
     const {controls,root}=this
     if(root.hidden===active)root.hidden=!active
     if(!active)return
-    if(this.driver!==controls.driver) {
-      this.driver=controls.driver
-      root.innerHTML=badge(controls.driver,controls.hero,true)+(controls.coop?
-        badge(controls.helper,controls.hero,false)+
-        `<span data-seat-item><kbd></kbd>${tr('Help','Hjálpa')}</span>
-         <span data-seat-boost><kbd></kbd>${bolt}${tr('Boost','Nitró')}</span>`:'')
+    const wheel=cue==='catch'||cue==='pinned'?cue:undefined
+    if(this.driver!==controls.driver || root.dataset.wheel!==wheel) {
+      // Changing the key picture must not restart the portrait arrivals.
+      if(this.driver!==controls.driver) {
+        this.driver=controls.driver
+        root.innerHTML=badge(controls.driver,controls.hero,true)+(controls.coop?badge(controls.helper,controls.hero,false):'')+
+          '<div class="seat-bindings"></div>'
+      }
+      if(wheel)root.dataset.wheel=wheel
+      else delete root.dataset.wheel
+      const item=wheel?wheelBadge(wheel==='pinned'):tr('Help','Hjálpa')
+      const boost=tr('Boost','Nitró')
+      root.querySelector<HTMLElement>('.seat-bindings')!.innerHTML=controls.coop||wheel?`<span data-seat-item><kbd></kbd>${item}</span>
+         ${callBadge}<span data-seat-boost><kbd></kbd>${bolt}<span>${boost}</span></span>`:''
+      this.call=root.querySelector<HTMLElement>('[data-pen-hint]')??undefined
       this.item=root.querySelector<HTMLElement>('[data-seat-item]')??undefined
       this.boost=root.querySelector<HTMLElement>('[data-seat-boost]')??undefined
     }
-    if(!controls.coop)return
+    if(wheel)cue='both'
+    else if(!controls.coop)return
+    showCall(this.call!,call,call?controls.label('item'):'')
+    if(call)cue='none'
     this.hint(this.item!,'item',cue)
     this.hint(this.boost!,'boost',cue)
   }

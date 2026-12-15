@@ -3,6 +3,7 @@ import test from 'node:test'
 import * as T from 'three'
 import { FarmKit } from '../src/farm-kit'
 import { makeSheep } from '../src/farm-sheep'
+import { trot } from '../src/story-world-flock'
 
 function sample() {
   const height = (x:number,z:number) => 9 + .125*x - .06*z
@@ -86,6 +87,8 @@ test('grazing uses the terrain clock directly and leaves instance buffers static
     fragmentShader:T.ShaderLib.lambert.fragmentShader} as T.WebGLProgramParametersWithUniforms
   const version = mesh.instanceMatrix.version
   mesh.material.onBeforeCompile(shader,{} as T.WebGLRenderer)
+  assert.doesNotMatch(shader.vertexShader,/stride|perk|vBand/)
+  assert.doesNotMatch(shader.fragmentShader,/vDye|vBand/)
   assert.equal(shader.uniforms.pastureTime,time)
   time.value = 4
   assert.equal(shader.uniforms.pastureTime.value,4)
@@ -129,4 +132,40 @@ test('each blinking eye is a separate patch so its iris never bleeds onto fleece
     }
   }
   assert.deepEqual([...sides].sort(),[-1,1])
+})
+
+test('the pen race uses the same perk in both passes and leaves the feeding rig alone', () => {
+  const {mesh:feeding,flock,time} = sample()
+  const runners = makeSheep(flock,'day',time,true)
+  assert.ok(runners instanceof T.InstancedMesh)
+  assert.equal(runners.geometry.index!.count,feeding.geometry.index!.count)
+  assert.equal(runners.children.length,0)
+  for(const mesh of [feeding,runners]) {
+    const pen = mesh === runners
+    const shadow = mesh.customDepthMaterial!
+    assert.ok(mesh.material instanceof T.MeshLambertMaterial)
+    const lit = {...T.ShaderLib.lambert,uniforms:{}} as T.WebGLProgramParametersWithUniforms
+    const depth = {...T.ShaderLib.depth,uniforms:{}} as T.WebGLProgramParametersWithUniforms
+    const attention = new T.Uniform(0)
+    trot(mesh.material,attention,!pen,pen)
+    trot(shadow,attention,!pen,pen)
+    mesh.material.onBeforeCompile(lit,{} as T.WebGLRenderer)
+    shadow.onBeforeCompile(depth,{} as T.WebGLRenderer)
+    for(const vertex of [lit.vertexShader,depth.vertexShader]) {
+      assert.match(vertex,/attribute vec4 stride;/)
+      assert.match(vertex,/float pace =/)
+      if(pen) {
+        assert.match(vertex,/float perk = stride.z/)
+        assert.match(vertex,/head.y \+= .135\*stride.z/)
+        assert.doesNotMatch(vertex,/vec2 bite/)
+      } else {
+        assert.match(vertex,/vec2 bite/)
+        assert.doesNotMatch(vertex,/perk|vBand/)
+      }
+    }
+    if(pen) {
+      assert.match(lit.vertexShader,/vDye = stride.w/)
+      assert.match(lit.fragmentShader,/float f = dot.*#include <color_fragment>.*vec3 yarn = vDye/s)
+    } else assert.doesNotMatch(lit.fragmentShader,/vDye|vBand/)
+  }
 })

@@ -119,6 +119,14 @@ interface Capture {
   baseline: Device[]
   progress?: { device: string, mapping: Mapping }
 }
+interface LocalKeys {
+  reserved:(code:string)=>boolean
+  down:(code:string)=>boolean
+  dispose:()=>void
+  taps:Set<string>
+  onPress?:(code:string)=>void
+  drivers?:readonly string[]
+}
 
 const storageKey = 'sandur.controls.v1'
 const keyNav: Record<string, Nav> = {
@@ -373,7 +381,7 @@ export class Inputs {
   canSplitJoyCons = false
   private pressed = new Set<string>()
   private throttleKey = ''
-  private localKeys?: { reserved:(code:string)=>boolean, taps:Set<string> }
+  private localKeys?: LocalKeys
   private repeatable = new Set<string>()
   private driving = new Set<string>()
   private inDrive = false
@@ -408,11 +416,12 @@ export class Inputs {
   // Latch very short taps until the local players consume them together.
   watchKeys(reserved:(code:string)=>boolean) {
     const taps=new Set<string>()
-    this.localKeys={reserved,taps}
-    return {
-      down:(code:string)=>this.pressed.has(code), taps,
+    const local:LocalKeys={
+      reserved,down:(code:string)=>this.pressed.has(code),taps,
       dispose:()=>{ if(this.localKeys?.taps===taps)this.localKeys=undefined },
     }
+    this.localKeys=local
+    return local
   }
 
   padValue(pad:Device, action:Action) {
@@ -683,6 +692,7 @@ export class Inputs {
     if (action==='throttle') this.throttleKey=key
     if (action && !direct(action)) this.driving.clear()
     this.pressed.add(key)
+    this.localKeys?.onPress?.(key)
     this.localKeys?.taps.add(key)
     this.repeatable.add(key)
     if (reserved) {
@@ -828,10 +838,13 @@ export class Inputs {
   poll() {
     const previousDevices = this.devices
     this.devices = this.sample()
-    this.disconnected = [...this.driving].some(key => !this.devices.some(d => d.key === key))
+    // Two simultaneous drivers stay assigned even when one is coasting or
+    // the other has just pressed a key. Ignore unseated spare controllers.
+    const driving=(this.inDrive ? this.localKeys?.drivers : undefined) ?? [...this.driving]
+    this.disconnected = driving.some(key=>previousDevices.some(d=>d.key===key) && !this.devices.some(d=>d.key===key))
     if (this.disconnected) {
       if (this.inDrive) for (const d of previousDevices) {
-        if (!this.driving.has(d.key) || this.devices.some(p=>p.key===d.key)) continue
+        if (!driving.includes(d.key) || this.devices.some(p=>p.key===d.key)) continue
         const held=new Set([...this.previous].filter(a=>(menu(a)||direct(a)) && this.navigationHeld(d,a)))
         if (held.size) this.reconnect.set(d.label,held)
       }

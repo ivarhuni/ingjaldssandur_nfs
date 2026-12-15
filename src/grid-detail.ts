@@ -389,7 +389,7 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
 }
 
 type Shape={distant:T.BufferGeometry, parts:{geometry:T.BufferGeometry, map?:T.Texture}[]}
-type Entry={car:VehicleModel, close:T.Group, distant:T.Mesh}
+type Entry={car:VehicleModel, close:T.Group, distant:T.Mesh, detailed:[boolean,boolean]}
 
 export class GridDetail {
   glow?:RivalGlow
@@ -403,18 +403,22 @@ export class GridDetail {
   private readonly seats:number[]=[]
   private readonly launch:SceneState
 
-  constructor(race:SceneState) {
+  constructor(race:SceneState,secondPlate?:string) {
     // The garage has more models than names. Reserve the first seat for
     // each name before dealing the rest, so an earlier duplicate can't
     // take a later rival's plate. Keep the same cast for a Cup and Retry.
     const mine=plateNames[race.player.car.id]
-    const free=new Set(plateOptions.filter(name=>name.toLowerCase()!==mine.toLowerCase()))
-    const preferred=race.racers.slice(1).map(({car})=>{
+    const players=[mine]
+    if(secondPlate)players.push(secondPlate.toLowerCase()===mine.toLowerCase()
+      ?plateOptions.find(name=>name.toLowerCase()!==mine.toLowerCase())!
+      :secondPlate)
+    const free=new Set(plateOptions.filter(name=>!players.some(label=>label.toLowerCase()===name.toLowerCase())))
+    const preferred=race.racers.slice(players.length).map(({car})=>{
       const name=plateNames[car.id]
       return free.delete(name) ? name : undefined
     })
     const spares=[...free]
-    this.plates=[mine,...preferred.map(name=>name ?? spares.shift()!)]
+    this.plates=[...players,...preferred.map(name=>name ?? spares.shift()!)]
     this.launch={track:race.track,player:race.player,racers:[],time:0,countdown:3,impact:0,drifting:false}
   }
 
@@ -468,20 +472,20 @@ export class GridDetail {
     for(const child of root.children.slice()) if(child.name!=='Tyre shadows and sill light') close.add(child)
     root.add(close,distant)
     if(detailed) (this.glow ??= new RivalGlow()).add(car)
-    this.entries.push({car,close,distant})
+    this.entries.push({car,close,distant,detailed:[true,true]})
     return car
   }
 
   get nearby() { return this.fleet.nearby }
 
-  follow(vehicles:readonly VehicleModel[], eye?:T.Vector3, prime=false) {
-    const player=vehicles[0]
+  follow(vehicles:readonly VehicleModel[], eye?:T.Vector3, prime=false, seat:0|1=0) {
+    const player=vehicles[seat]
     this.fleet.follow(player,vehicles)
-    for(const {car,close,distant} of this.entries) {
+    for(const {car,close,distant,detailed} of this.entries) {
       const d=car.root.position.distanceToSquared(eye ?? player.root.position)
       // Keep the entire near pack articulated. Hysteresis prevents switching
       // back and forth when following at nearly constant speed.
-      close.visible=prime || d<=(close.visible?144:100) || (d<400 && this.nearby.includes(car))
+      detailed[seat]=close.visible=prime || d<=(detailed[seat]?144:100) || (d<400 && this.nearby.includes(car))
       distant.visible=!close.visible
     }
     return this.nearby

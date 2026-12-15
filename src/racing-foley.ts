@@ -60,6 +60,7 @@ export class RaceFoley {
   private releaseAt = -1
   flowing = false
   private lap = 0
+  private bells: number
   private boostCut = 0
   private readonly diesel:boolean
   private readonly boxer:boolean
@@ -75,6 +76,7 @@ export class RaceFoley {
               private loose:boolean, private wet:boolean, private winter:boolean, private bed: AudioParam,
               private motor:ReturnType<typeof engineSpec>) {
     this.gear=race.gear
+    this.bells=race.bell?.mask ?? 0
     this.diesel=motor.rate<.7
     this.boxer=race.player.car.id.startsWith('legacy')
     this.sport=!this.diesel && motor.rasp>1.35
@@ -341,6 +343,20 @@ export class RaceFoley {
     }
     this.count=count
     if (r.items?.enabled) for (const e of r.items.events) if(this.events.take(e,r.items))this.item(t,e)
+    // A peg fills just once. Seed from the rack on entry so rebuilding
+    // the race bus never rings a bell that is already hanging there.
+    const bell=r.bell
+    if (bell && bell.mask!==this.bells) {
+      this.bells=bell.mask
+      if (bell.result==='caught' && bell.resultAge<.2 && bell.side) {
+        // A single brass strike with two short, inharmonic partials.
+        // The cog rings lower than the arrow, even on mono speakers.
+        const hz=bell.side<0?830.61:1244.51, pan=bell.side*.21
+        s.note(out,t,'sine',hz,.42,.167,pan,.004)
+        s.note(out,t,'sine',hz*2.38,.21,.068,pan,.002)
+        s.note(out,t,'sine',hz*3.71,.094,.032,pan,.002)
+      }
+    }
     const landed=!!r.padHop?.flash
     if(landed && !this.padChime) {
       this.foreground(t,.4,.22)

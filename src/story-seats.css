@@ -98,6 +98,7 @@
   background:#061529f5;color:white;pointer-events:none;
   font:700 max(12px,.94rem)/1 var(--body);
 }
+.story-seat-hud .seat-bindings {display:contents}
 .story-seat-hud span {display:flex;align-items:center;gap:.32em}
 .story-seat-hud [hidden],.story-seat-hud[hidden],
 #telemetry:has(.christmas-hud[data-arrival]) .story-seat-hud {display:none}

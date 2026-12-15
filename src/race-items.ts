@@ -201,6 +201,10 @@ class Choice {
   }
 }
 
+// The second camera swaps only the two local drivers. All AI indices,
+// including the -1 sentinel for a shot without a target, stay unchanged.
+const swapLocal = (index:number) => index===0 ? 1 : index===1 ? 0 : index
+
 // The simulated lanes are shared by the player, every rival and the LAN host.
 // Distance is absolute on drivers and moving props, lap-relative on the gates.
 // A constant pitch lets a tick test one nearby row, even on very long routes.
@@ -218,8 +222,9 @@ export class RaceItems {
   private readonly choices:Choice[]=[]
   private readonly rows:Row[]=[]
   private readonly respawn:ItemGate[]=[]
-  private shown?:ItemShot
-  private shownFor=0
+  private readonly shown:(ItemShot|undefined)[]=[]
+  private readonly shownFor=[0,0]
+  private second?:RaceItems
   private readonly warnings=new WeakMap<ItemShot,number>()
   private readonly guardTail:(ItemShot|undefined)[]=[]
   private readonly redirected=new WeakSet<ItemShot>()
@@ -313,10 +318,47 @@ export class RaceItems {
     this.layout(track,pairs*2,frame)
   }
 
-  // Only the local player gets help in a solo race. A LAN host runs one
+  // The second HUD and camera read live references, including the exact
+  // gate identity used for a pad hop and the current lap's collected cog.
+  // Only the host simulates items. Remap moving effects after that tick.
+  secondView(racers:readonly Driver[]) {
+    const view = new RaceItems(this.track,racers,this.difficulty,this.prizes,this.assisted)
+    view.gates.splice(0,view.gates.length,...this.gates)
+    for(let i=0;i<racers.length;i++){
+      view.states[i]=this.states[swapLocal(i)]
+      view.choices[i]=this.choices[swapLocal(i)]
+    }
+    view.running=this.running
+    this.second=view
+    return view
+  }
+
+  private showSecond(view:RaceItems) {
+    view.running=this.running
+    view.shots.length=this.shots.length
+    for(let i=0;i<this.shots.length;i++){
+      const shot=this.shots[i]
+      const local=view.shots[i] ??= {...shot}
+      Object.assign(local,shot)
+      local.owner=swapLocal(shot.owner)
+      local.target=swapLocal(shot.target)
+    }
+    view.events.length=this.events.length
+    for(let i=0;i<this.events.length;i++){
+      const event=this.events[i]
+      const local=view.events[i]
+      if(local?.id===event.id) local.age=event.age
+      else view.events[i]={...event,racer:swapLocal(event.racer),
+        owner:event.owner===undefined ? undefined : swapLocal(event.owner)}
+    }
+  }
+
+  private get localCount(){return this.second?2:1}
+
+  // Only the local players get help in a local race. A LAN host runs one
   // shared inventory simulation with each driver's lobby preference.
   private helps(index:number) {
-    return typeof this.assisted==='boolean' ? index===0 && this.assisted : this.assisted[index]===true
+    return typeof this.assisted==='boolean' ? index<this.localCount && this.assisted : this.assisted[index]===true
   }
 
   setEnabled(value:boolean) {this.running=value}
@@ -462,8 +504,9 @@ export class RaceItems {
     return line+(aim-line)*interest*clamp((95-gap)/34,0,1)
   }
 
-  step(dt:number,drive:Drive) {
-    this.tick(dt,drive,undefined)
+  step(dt:number,drive:Drive,secondDrive?:Drive) {
+    this.tick(dt,drive,undefined,secondDrive)
+    if(this.second)this.showSecond(this.second)
   }
   stepAll(dt:number,drives:readonly Commands[]) {
     this.tick(dt,undefined,drives)
@@ -481,7 +524,7 @@ export class RaceItems {
     return event
   }
 
-  private tick(dt:number, local?:Commands, network?:readonly Commands[]) {
+  private tick(dt:number, local?:Commands, network?:readonly Commands[], secondDrive?:Commands) {
     if(!this.enabled || !(dt>0))return
     this.grow()
     this.network=network
@@ -496,7 +539,7 @@ export class RaceItems {
     for(let i=0;i<this.racers.length;i++){
       if(!this.live(i))continue
       const state=this.states[i]
-      const input=network?network[i]:i===0?local:undefined
+      const input=network?network[i]:i===0?local:i===1?secondDrive:undefined
       const choice=this.choices[i]
       const driver=this.racers[i]
       if(state.shield>0){
@@ -544,13 +587,14 @@ export class RaceItems {
       this.apply(dt,i,input)
     }
     if(this.shots.length)this.travel(dt)
-    if(!network && this.difficulty==='rookie' && this.helps(0)){
-      const s=this.states[0]
+    if(!network && this.difficulty==='rookie')for(let i=0;i<this.localCount;i++){
+      if(!this.helps(i))continue
+      const s=this.states[i]
       const shot=s.warning && !s.immune && !s.shield &&
-        !recentGuard(this.events,0)
-          ? closestThreat(this.shots,0,this.racers[0].distance,this.length) : undefined
-      this.shownFor=!shot ? 0 : shot===this.shown ? this.shownFor+dt : dt
-      this.shown=shot
+        !recentGuard(this.events,i)
+          ? closestThreat(this.shots,i,this.racers[i].distance,this.length) : undefined
+      this.shownFor[i]=!shot ? 0 : shot===this.shown[i] ? this.shownFor[i]+dt : dt
+      this.shown[i]=shot
     }
   }
 
@@ -781,10 +825,13 @@ export class RaceItems {
     if(c.delay>0)return false
     // Space rival throws out across the pack. The driver's own button,
     // assisted actions, boosts and defensive reactions are always live.
-    if(index && this.botRest && s.held && (canAimBack(s.held) || s.held==='oil'))return false
+    if(index>=this.localCount && this.botRest && s.held && (canAimBack(s.held) || s.held==='oil'))return false
     // After a hit, let an assisted child recover before a bot deliberately
     // chases them again. Other targets and manual throws remain available.
-    if(s.held==='bale' && this.choices[0].baleRest>0 && this.next(index,240)===0)return false
+    if(s.held==='bale'){
+      const target=this.next(index,240)
+      if(target>=0 && target<this.localCount && this.choices[target].baleRest>0)return false
+    }
     if(s.held==='turbo' || s.held==='wave' || s.held==='jet' || s.held==='spring')return d.speed>10 && !d.brake
     if(s.held==='parcel' && this.forecast(false,index)>=0)return true
     if(s.held==='oil' || s.held==='parcel'){
@@ -870,7 +917,7 @@ export class RaceItems {
         return
     }
     const d=this.racers[index]
-    if(index && this.largeGrid && !this.network){
+    if(index>=this.localCount && this.largeGrid && !this.network){
       this.botRest=this.difficulty==='rookie'?1.25:this.difficulty==='club'?.9:.7
     }
     // A rear bale rolls straight down this lane. It can never turn around
@@ -1068,8 +1115,8 @@ export class RaceItems {
   // covers loose hazards and a close bale after its launch grace. The hazard
   // is spent and the normal block mark still appears. No free immunity.
   private assistedSave(index:number,shot:ItemShot) {
-    if(this.network || index!==0 || this.difficulty!=='rookie' || !this.helps(0))return false
-    return shot!==this.shown || this.shownFor+1e-8<1
+    if(this.network || index>=this.localCount || this.difficulty!=='rookie' || !this.helps(index))return false
+    return shot!==this.shown[index] || this.shownFor[index]+1e-8<1
   }
 
   private strike(index:number,shot:ItemShot){
@@ -1098,7 +1145,7 @@ export class RaceItems {
       (this.helps(index)?.55:1)
     driver.speed*=1-penalty*severity
     s.hit=itemTime.hit
-    if(!this.network && index===0 && this.difficulty==='rookie' && this.helps(index)){
+    if(!this.network && index<this.localCount && this.difficulty==='rookie' && this.helps(index)){
       this.choices[index].baleRest=12
     }
     s.immune=itemTime.immune

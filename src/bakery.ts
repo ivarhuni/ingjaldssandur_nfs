@@ -39,6 +39,9 @@ export class Bakery implements FieldMode {
   private readonly meter:HTMLElement
   private readonly row:HTMLElement
   private readonly patterns:HTMLElement
+  private readonly reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+  private pick?:Stamp
+  private angle=-1
 
   constructor(private readonly ctx:FieldContext,resume:boolean,private readonly confirm:()=>string) {
     this.play=new BakePlay(resume)
@@ -115,6 +118,21 @@ export class Bakery implements FieldMode {
     if(this.pedal.textContent!==pedal)this.pedal.textContent=pedal
   }
 
+  private stampCue() {
+    if(this.patterns.hidden)return
+    if(this.pick!==this.play.stamp) {
+      this.pick=this.play.stamp
+      this.patterns.dataset.pick=String(this.pick)
+    }
+    // A direction change can carry a partly charged hold to the next stamp.
+    const steps=this.ctx.motion===false||this.reducedMotion.matches?4:24
+    const angle=Math.floor(this.play.holdFraction*steps)*(360/steps)
+    if(this.angle!==angle) {
+      this.angle=angle
+      this.patterns.style.setProperty('--hold',angle+'deg')
+    }
+  }
+
   private render() {
     const {step,progress}=this.play.page
     const [action,line]=this.labels[step]
@@ -122,6 +140,7 @@ export class Bakery implements FieldMode {
     this.ui.dataset.step=step
     this.scene.innerHTML=this.phase==='intro'?'':activity(this.play)
     this.patterns.hidden=step!=='shape'||this.phase!=='drive'
+    this.stampCue()
     this.prompt.setAttribute('aria-label',action)
     const intro=this.phase==='intro'
     const text=this.phase==='drive'?line:intro?
@@ -174,7 +193,10 @@ export class Bakery implements FieldMode {
     this.camera(dt)
     const start=this.play.page.step, stamp=this.play.stamp
     if(this.play.tick(dt,input))this.beat(start)
-    else if(start==='shape'&&stamp!==this.play.stamp)this.scene.innerHTML=activity(this.play)
+    else if(start==='shape') {
+      if(stamp!==this.play.stamp)this.scene.innerHTML=activity(this.play)
+      this.stampCue()
+    }
     this.keys()
   }
   dispose() {

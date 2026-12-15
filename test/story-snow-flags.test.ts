@@ -100,3 +100,53 @@ test('reduced motion holds all folds still and keeps the home flag in place of t
   flags.getMatrixAt(10,pose)
   assert.ok(Math.hypot(pose.elements[12]-home.x,pose.elements[14]-home.z)>home.radius)
 })
+
+test('the active pair salutes on its own clock without changing the gust, checks or instance poses',()=>{
+  const {story,draw,flags,shader,state}=setup(true,2)
+  const turn=shader.uniforms.snowAnswer.value as T.Vector3
+  const poses=flags.instanceMatrix.array.slice()
+  story.spark=.875
+  draw(4)
+  const wind=state.toArray()
+  assert.deepEqual(turn.toArray(),[1,0,-2])
+  story.waveGate=story.target
+  story.wave=.5
+  draw(4)
+  assert.ok(Math.abs(Math.atan2(turn.y,turn.x)-.75)<1e-6)
+  assert.ok(Math.abs(Math.hypot(turn.x,turn.y)-1)<1e-6)
+  assert.deepEqual(state.toArray(),wind)
+  const raised=turn.clone()
+  draw(5)
+  assert.deepEqual(turn,raised,'only the ride can advance the gesture')
+  assert.deepEqual(flags.instanceMatrix.array,poses)
+  assert.equal(flags.count,10)
+  story.target=3
+  draw(5)
+  assert.equal(state.y,3)
+  assert.equal(turn.z,2)
+  assert.deepEqual(turn,raised,'the outgoing panel finishes without moving the next one')
+  story.wave=0
+  draw(5)
+  assert.deepEqual(turn.toArray(),[1,0,-2])
+})
+
+test('only the last snow pair can finish its wave while the home flag opens',()=>{
+  for(const motion of [false,true]) {
+    const {story,draw,flags,shader}=setup(motion,4)
+    const turn=shader.uniforms.snowAnswer.value as T.Vector3
+    story.waveGate=story.target
+    story.wave=.5
+    draw(3)
+    assert.equal(turn.y>0,motion)
+    story.step=1
+    story.target=0
+    draw(4)
+    assert.equal(turn.z,motion?4:-2)
+    assert.equal(turn.y>0,motion)
+    assert.equal(flags.count,11)
+    story.phase='outro'
+    draw(5)
+    assert.deepEqual(turn.toArray(),[1,0,-2])
+    assert.equal(flags.count,motion?10:11)
+  }
+})

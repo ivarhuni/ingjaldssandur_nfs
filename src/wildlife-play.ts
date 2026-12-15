@@ -24,6 +24,8 @@ export class WildlifePlay {
   motion=true
   reward=0
   tip=0
+  look=0
+  private canPose=false
   private held=false
   private key:string
   private started=false
@@ -68,7 +70,7 @@ export class WildlifePlay {
       this.save(0)
     }
   }
-  update(dt:number,input:Drive) {
+  update(dt:number,input:Drive,itemHeld?:()=>boolean) {
     const pressed=input.item && !this.held
     this.held=!!input.item
     if(this.phase!=='drive' || dt<=0)return
@@ -76,6 +78,7 @@ export class WildlifePlay {
       this.reward=Math.min(1,this.reward+dt/1.85)
       if(this.reward<1)return
       this.reward=0
+      this.look=0
       if(this.index===wildlifeCount-1) {
         this.phase='outro'
         return
@@ -91,6 +94,17 @@ export class WildlifePlay {
         this.reward=.001
         this.save(this.count)
         return 'caught'
+      }
+      // A nudge after centring chooses a pose. Holding the approach turn
+      // or the shutter into the gold frame must not choose one.
+      if(this.kind==='birds') {
+        const amount=Math.abs(input.steer)
+        if(input.item)this.canPose=false
+        else if(amount<.2)this.canPose=true
+        else if(this.canPose && amount>.55 && this.look!==Math.sign(input.steer)) {
+          if(itemHeld?.())this.canPose=false
+          else this.look=Math.sign(input.steer)
+        }
       }
       return
     }
@@ -111,6 +125,7 @@ export class WildlifePlay {
     this.focus=close && this.started ? Math.min(1,this.focus+dt/duration) : Math.max(0,this.focus-dt*.35)
     if(this.ready) {
       this.tip=0
+      this.canPose=this.kind==='birds' && Math.abs(steer)<.2
       return 'ready'
     }
   }

@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { bellFlight } from './race-festival-bell'
+import { fenceGulls } from './race-festival-gulls'
 import { RunwaySalute } from './runway-salute'
 import { blue, coral, Craft, gold, ink, pivot, rose, sea, snow, tau, wood, type Festival } from './race-festival-kit'
 
@@ -69,6 +71,7 @@ export function sheep(fair:Festival) {
       kite.rotation.set(.03*Math.cos(t),.26+.13*Math.sin(.71*t+i),.11*Math.sin(t+i)+.24*near)
     })
   }
+  bellFlight(fair)
 }
 
 // Keep the peg, rope and whale in their original two draws. Paying out
@@ -202,6 +205,7 @@ export function windsocks(fair:Festival) {
       sock.rotation.y=.17*Math.cos(t*1.2+i)+.2
     })
   }
+  fenceGulls(fair)
 }
 
 export function terns(fair:Festival) {

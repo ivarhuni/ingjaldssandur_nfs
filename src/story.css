@@ -138,6 +138,23 @@
   color:var(--navy);background:#ffcf50;line-height:1.08;
   clip-path:polygon(.34em 0,100% 0,100% 100%,0 100%);
 }
+/* The voluntary call sits apart from Hold. In a pair the helper's
+   existing badge row takes its place. Colour feedback needs no motion. */
+.story-instruments [data-pen-hint] {
+  position:absolute;right:0;bottom:calc(100% + .58em);padding:.34em .64em;
+  background:var(--ink);border-radius:.48em;
+}
+[data-pen-hint]:not([hidden]) {
+  display:flex;align-items:center;gap:.48em;color:#ffda6a;white-space:nowrap;
+}
+[data-pen-hint] svg {width:2.85em;height:1.9em;flex:none}
+[data-pen-hint]:not([hidden]) kbd {
+  color:var(--navy);background:#ffda6a;box-shadow:0 .12em #bd7420;
+}
+[data-pen-hint][data-pulse] {color:white}
+[data-pen-hint][data-pulse] kbd {background:white;box-shadow:0 0 0 .13em #ffda6a}
+[data-pen-hint][data-pulse=tap] {color:#73ffe4}
+[data-pen-hint][data-pulse=tap] kbd {background:#73ffe4;box-shadow:0 0 0 .13em white}
 .story-assist svg {flex:none;width:1.55em;height:1.55em;fill:#fff1af;stroke-width:2.65}
 .story-assist kbd {font-size:1em}
 .story-hud[data-helped] .story-spark {color:#ffdb70}

@@ -12,10 +12,15 @@ import { inRaceLoop } from './race-loops'
 import { isRacingTrack } from './tracks'
 import { RunwayFormation } from './runway-formation'
 import { HallLanterns } from './hall-lanterns'
+import { FordMitten } from './ford-mitten'
+import { FarmParade } from './farm-parade'
+import { FarmGulls } from './farm-gulls'
 import { WhaleBreach } from './whale-breach'
 import { StarLift } from './star-lift'
 import { DriftKite } from './drift-kite'
 import { TernRace } from './tern-race'
+import { BrekkaBell } from './brekka-bell'
+import { PinwheelGarden } from './pinwheel-garden'
 import { boostPending } from './nitro-wait'
 import type { Car, Drive, Racer, Track, TrackFrame, Tune } from './types'
 
@@ -218,6 +223,13 @@ export class Race {
   readonly racers: Chassis[]
   items: RaceItems
   private networkSlot = -1
+  private splitPartner?: Race
+  private secondView = false
+  // Local scenery checks use the steered line before contact and the
+  // final distance after all cars have moved. Keep both seats independent.
+  private beforeDistance = 0
+  private beforeLateral = 0
+  private steered = 0
   countdown = 3
   time = 0
   nitro = 1
@@ -242,9 +254,15 @@ export class Race {
   formation?: RunwayFormation
   lanterns?: HallLanterns
   whales?: WhaleBreach
+  mitten?: FordMitten
+  parade?: FarmParade
+  gulls?: FarmGulls
+  pinwheelGust?: boolean
+  garden?: PinwheelGarden
   starLift?: StarLift
   driftKite?: DriftKite
   tern?: TernRace
+  bell?: BrekkaBell
   assistBraking = 0
   private readonly familyRace: boolean
   private readonly safeSpeed?: Float32Array
@@ -273,7 +291,7 @@ export class Race {
     readonly track: Track, car: Car, tune: Tune,
     private manualMode: boolean, readonly difficulty: Difficulty,
     readonly turn: 0|1|2 = 0, readonly assisted = false, grid?: readonly Car[] | PracticeGrid,
-    seat?: { grid: Race, rival: Rival },
+    seat?: { grid: Race, rival?: Rival },
     readonly champion = false,
     gridSize: 4 | typeof localGridSize = isRacingTrack(track) ? localGridSize : 4,
   ) {
@@ -282,10 +300,10 @@ export class Race {
     // three-lap track still uses its ordinary locally selected field.
     const rivals = grid && !('partners' in grid) ? grid : undefined
     this.cupGrid = !!rivals && track.laps === 3 && difficulty === 'pro'
-    // A second local control seat shares every world object. It only runs
+    // An AI drift pilot shares every world object. It only runs
     // control(), never step(). Timing, movement, pickup resolution and
     // collisions stay on the parent grid and happen once per tick.
-    if (seat) {
+    if (seat?.rival) {
       const { grid, rival } = seat
       this.player = rival.driver
       this.racers = grid.racers
@@ -311,7 +329,7 @@ export class Race {
     this.spec = performance(tune)
     this.turbocharged = tune.kit === 'turbo'
     this.finish = track.length * track.laps
-    this.road = new Road(track)
+    this.road = seat?.grid.road ?? new Road(track)
     if (assisted) {
       const grip = car.grip * this.spec.grip
       const top = car.topSpeed / 3.6 * this.spec.top * 1.18
@@ -324,6 +342,26 @@ export class Race {
     const boostTop = car.topSpeed / 3.6 * this.spec.top * this.spec.boost.top
     this.player = new Chassis(car, descent ? 0 : -17, descent ? 0 : gridOffset, track, boostTop)
     this.racers = [this.player]
+    if (seat) {
+      const host = seat.grid
+      // Both drivers start in the last row. Keep seat numbers stable for
+      // the Cup, moving the displaced AI to the original front slot.
+      const front = host.opponents[0], back = host.opponents.at(-1)!
+      this.player.distance = back.driver.distance
+      this.player.lateral = back.driver.lateral
+      back.driver.distance = front.driver.distance
+      back.driver.lateral = front.driver.lateral
+      back.line = front.line
+      front.driver = host.racers[1] = this.player
+      this.racers.push(host.player, ...host.racers.slice(2))
+      this.opponents = [{ ...front, driver: host.player }, ...host.opponents.slice(1)]
+      this.items = host.items.secondView(this.racers)
+      this.countdown = host.countdown
+      this.splitPartner = host
+      this.secondView = true
+      this.prepareCircuit(true, false)
+      return
+    }
     if (grid && 'partners' in grid) {
       this.opponents = []
       this.countdown = this.player.distance = this.player.lateral = 0
@@ -385,13 +423,38 @@ export class Race {
     })
     this.seedGrid(0)
     this.items = new RaceItems(track, this.racers, difficulty, true, assisted, this.road.frame)
+    this.prepareCircuit(full, !grid)
+  }
+
+  private prepareCircuit(full: boolean, quick: boolean) {
+    const { track, difficulty } = this
     this.padHop = new PadHop(this.items.gates)
     if (track.id === 'airport' && isRacingTrack(track)) this.formation = new RunwayFormation(track.length)
     if (full && track.id === 'vonarland' && isRacingTrack(track)) this.lanterns = new HallLanterns(track.length)
     if (full && track.id === 'saebol' && isRacingTrack(track)) this.whales = new WhaleBreach(track.length, this.stunts.forks[0])
+    if (full && track.id === 'hraun' && isRacingTrack(track) && track.laps === 3)
+      this.mitten = new FordMitten(track.length, this.items.gates.find(g => g.kind === 'pad'))
+    if (full && track.id === 'saebol-3' && isRacingTrack(track) && track.laps === 3)
+      this.parade = new FarmParade(track, this.items.gates, this.stunts.fords[0].start)
+    if (full && track.id === 'saebol-1' && isRacingTrack(track) && track.laps === 3)
+      this.gulls = new FarmGulls(track.length)
+    if (full && track.id === 'astun' && isRacingTrack(track) && track.laps === 3) {
+      this.pinwheelGust = true
+      this.garden = new PinwheelGarden(track.length)
+    }
     if (full && track.id === 'alfadalur' && isRacingTrack(track) && track.laps === 3) this.starLift = new StarLift(track.length)
     if (full && track.id === 'hals' && isRacingTrack(track) && track.laps === 3) this.driftKite = new DriftKite(track.length)
     if (full && track.id === 'villingadalur' && isRacingTrack(track) && track.laps === 3) this.tern = new TernRace(track.length)
+    if (full && quick && difficulty === 'rookie' && track.id === 'brekka' && isRacingTrack(track) && track.laps === 3)
+      this.bell = new BrekkaBell(track)
+  }
+
+  addLocalDriver(tune: Tune) {
+    if (this.racers.length !== localGridSize || this.splitPartner || this.time || this.networkSlot >= 0)
+      throw new Error('Split racing needs a fresh twelve-driver grid')
+    this.splitPartner = new Race(this.track, this.racers[1].car, tune, this.manual,
+      this.difficulty, 0, this.assisted, undefined, { grid: this })
+    return this.splitPartner
   }
 
   get manual() {
@@ -407,11 +470,11 @@ export class Race {
 
   get proDrifterSlot() {
     // Mirroring the grid changes lanes, never the difficulty of a retry.
-    return this.difficulty === 'pro' && this.networkSlot < 0 && this.opponents.length ? 1 : 0
+    return this.difficulty === 'pro' && this.networkSlot < 0 && this.opponents.length ? (this.splitPartner ? 2 : 1) : 0
   }
 
   get proDrift(): Readonly<Pick<Race, 'driftTier' | 'miniTurboTier' | 'miniTurbo' | 'hop'>> | undefined {
-    return this.drifter?.seat
+    return this.drifter?.seat ?? this.splitPartner?.drifter?.seat
   }
 
   get cupDrift(): Race['proDrift'] {
@@ -446,9 +509,15 @@ export class Race {
     this.formation = undefined
     this.lanterns = undefined
     this.whales = undefined
+    this.mitten = undefined
+    this.parade = undefined
+    this.gulls = undefined
+    this.pinwheelGust = undefined
+    this.garden = undefined
     this.starLift = undefined
     this.driftKite = undefined
     this.tern = undefined
+    this.bell = undefined
     this.networkSlot = slot
     this.drifter = undefined
     this.cupDrifter = undefined
@@ -468,6 +537,10 @@ export class Race {
         if (driver.distance > player.distance) place++
       } else if (driver.finished !== null && driver.finished < player.finished) place++
     }
+    // Cup order uses the original seat for a dead heat.
+    const other = this.splitPartner?.player
+    if (this.secondView && other && player.finished === other.finished &&
+        (player.finished !== null || player.distance === other.distance)) place++
     return place
   }
 
@@ -475,8 +548,8 @@ export class Race {
     return Math.min(this.track.laps, this.lapTimes.length + 1)
   }
 
-  step(dt: number, drive: Drive) {
-    if (dt <= 0 || this.player.finished !== null) return
+  private prepareDrive(dt: number, drive: Drive) {
+    if (this.player.finished !== null) return false
     // Keep the button distinct from pulses applied by help, items and drift.
     this.boostRequested = drive.boost
     this.throttle = clamp(drive.throttle, 0, 1)
@@ -485,24 +558,67 @@ export class Race {
       this.countdown = Math.max(0, this.countdown - dt)
       if (this.countdown < 1e-9) this.countdown = 0
       this.rpm = smooth(this.rpm, idle + this.throttle * 5450, 9, dt)
-      return
+      return false
     }
 
     if (drive.reset) this.recover()
-    const before = this.player.distance
+    this.beforeDistance = this.player.distance
+    this.beforeLateral = this.player.lateral
     this.control(dt, drive)
-    this.moveField(dt)
+    this.steered = this.player.lateral - this.beforeLateral
+    return true
+  }
+
+  step(dt: number, drive: Drive, otherDrive?: Drive) {
+    if (dt <= 0) return
+    const partner = this.splitPartner
+    const active = this.prepareDrive(dt, drive)
+    const otherActive = partner && otherDrive && partner.prepareDrive(dt, otherDrive)
+    if (!active && !otherActive) return
+
+    // Keep the field clock running even if the first driver has finished.
+    // Each driver's own finish and lap times stay frozen at the beam.
+    const previous = this.time
+    if (!active && partner) this.time = partner.time
+    this.moveField(dt, partner)
+    this.time = previous
+    if (active) this.afterMove(dt, drive)
+    if (otherActive && otherDrive) partner.afterMove(dt, otherDrive)
+    if (this.networkSlot < 0 && !this.road.descent) this.items.step(dt, drive, otherDrive)
+    if (active) this.afterItems(dt)
+    if (otherActive) partner.afterItems(dt)
+  }
+
+  private afterMove(dt: number, drive: Drive) {
+    const before = this.beforeDistance
+    this.garden?.step(before, this.player.distance, drive.steer, this.steered, dt)
     this.formation?.step(this.player.distance, this.player.lateral)
     this.whales?.step(this.player.distance, this.player.branch, dt)
     this.starLift?.step(before, this.player.distance, dt, drive.boost, this.player.boost, boostPending(this))
     this.tern?.step(before, this.player, dt)
-    if (this.networkSlot < 0 && !this.road.descent) this.items.step(dt, drive)
-    this.time = this.player.finished ?? this.time + dt
+    this.bell?.step(before, this.player.distance, this.player.branch, drive.boost, dt)
   }
 
-  protected moveField(dt: number) {
+  private afterItems(dt: number) {
+    const before = this.beforeDistance, lateral = this.beforeLateral
+    this.mitten?.step(before, lateral, this.player, this.items, dt)
+    this.parade?.step(before, lateral, this.player, this.items, dt)
+    this.gulls?.step(before, lateral, this.player, this.items, dt)
+    this.time = this.player.finished ?? this.time + dt
+    if (this.splitPartner && this.player.finished !== null) {
+      // The other camera may still be racing for several laps. Park at
+      // the timed pose without spinning wheels, a stuck boost or shake.
+      this.player.speed = this.player.sideSpeed = this.impact = this.throttle = 0
+      this.player.boost = this.player.brake = this.drifting = this.boostRequested = false
+      this.rpm = idle
+      this.drift.clear(this)
+    }
+  }
+
+  protected moveField(dt: number, partner?: Race) {
     for (const rival of this.opponents) {
       const d = rival.driver
+      if (d === partner?.player) continue
       if (d.finished === null) this.pilot(dt, rival)
       else {
         // Carry finishers through the timing gate and out of the player's way.
@@ -521,7 +637,8 @@ export class Race {
         const other = this.racers[j]
         if (other.finished === null) this.contact(driver, other)
       }
-      this.advance(driver, dt)
+      if (partner && driver === partner.player) partner.advance(driver, dt)
+      else this.advance(driver, dt)
     }
   }
 
@@ -862,8 +979,8 @@ export class Race {
   private pilot(dt: number, rival: Rival) {
     const d = rival.driver
     if (this.time < rival.reaction) return
-    if (this.proDrifterSlot && (rival.slot === 1 || (this.cupGrid && rival.slot === 2))) {
-      const pilot = rival.slot === 1
+    if (this.proDrifterSlot && (rival.slot === this.proDrifterSlot || (this.cupGrid && rival.slot === 2))) {
+      const pilot = rival.slot === this.proDrifterSlot
         ? this.drifter ??= this.createDrifter(rival)
         : this.cupDrifter ??= this.createDrifter(rival)
       if (this.time >= pilot.next) this.planDrift(rival, pilot)
@@ -1036,6 +1153,12 @@ export class Race {
     const offset = a.lateral - b.lateral
     const overlap = a.halfLength + b.halfLength - Math.abs(gap)
     if (overlap <= 0) return
+    // A child waiting for their first start must not be launched by a car
+    // coming around on its next lap. Normal on-track contact still applies.
+    if (this.splitPartner && Math.abs(a.distance - b.distance) > this.track.length / 2) {
+      const waiting = a.distance < b.distance ? a : b
+      if ((waiting === this.player || waiting === this.splitPartner.player) && waiting.distance < 0 && !waiting.speed) return
+    }
     const sideways = a.halfWidth + b.halfWidth + yawPadding(a.yaw - b.yaw) - Math.abs(offset)
     if (sideways <= 0) return
     let hit = 0
@@ -1060,9 +1183,12 @@ export class Race {
       b.lateral = clamp(b.lateral - push, -b.limit, b.limit)
     }
     if (a === this.player) this.impactAt(hit / 8, -Math.sign(offset), 'car')
+    if (this.splitPartner && (a === this.splitPartner.player || b === this.splitPartner.player))
+      this.splitPartner.impactAt(hit / 8, (a === this.splitPartner.player ? -1 : 1) * Math.sign(offset), 'car')
   }
 
   private impactAt(hit: number, side: number, kind: Race['impactKind']) {
+    if (hit > 0) this.gulls?.knock()
     if (hit > this.impact) {
       this.impact = Math.min(1, hit)
       this.impactSide = side
@@ -1141,9 +1267,14 @@ export class Race {
         clear(d.lateral - x, d.sideSpeed, p.halfWidth + d.halfWidth + yawPadding(d.yaw) + .1)))
     if (lane === undefined) return
     this.formation?.breakPath()
+    this.mitten?.breakPath()
+    this.parade?.breakPath()
+    this.gulls?.breakPath()
     this.starLift?.cancel()
     this.driftKite?.reset()
     this.tern?.cancel()
+    this.bell?.breakPath()
+    this.garden?.breakPath()
     p.lateral = lane
     p.sideSpeed = p.steer = p.yaw = this.slide = 0
     this.drift.clear(this)

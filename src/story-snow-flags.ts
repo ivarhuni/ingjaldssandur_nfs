@@ -5,19 +5,21 @@ import type { StoryScene, StorySite } from './story-world'
 
 export type SnowPanel = {frame:Frame, side:number, color:number}
 
-// The pole edge is fixed. Bend the free edge and its lighting normal
-// together so the folds remain visible from either direction of travel.
-function fabric(state:T.Vector4) {
+// Wind bends the free edge. A wave rotates the folded cloth and its
+// lighting normal together, so the folds still read from either side.
+function fabric(state:T.Vector4,answer:T.Vector3) {
   const cloth=new T.MeshLambertMaterial({side:T.DoubleSide})
   cloth.customProgramCacheKey=()=>'snow-gate-cloth'
   cloth.onBeforeCompile=shader=>{
     shader.uniforms.snowGates={value:state}
+    shader.uniforms.snowAnswer={value:answer}
     // Match Gauja's hand-held starting flag in story-cinema-props.
     shader.uniforms.snowInk={value:new T.Color(0x0e223c)}
     shader.uniforms.snowCream={value:new T.Color(0xfff8dd)}
     shader.vertexShader=/* glsl */`
       attribute vec2 panel;
       uniform vec4 snowGates;
+      uniform vec3 snowAnswer;
       varying vec4 flag;
       varying float atHome;
     `+shader.vertexShader
@@ -35,12 +37,20 @@ function fabric(state:T.Vector4) {
         float wave=lift*(sin(a)+.16*sin(2.*a));
         float slope=uv.x*lift*(cos(a)+.32*cos(2.*a));
         objectNormal=normalize(vec3(-(wave+6.8*slope)/.9,-1.27*slope/1.89,1.));
+        // The tapped pair finishes its turn even as the gust moves on.
+        float waving=1.-step(.5,abs(snowAnswer.z-panel.x));
+        vec2 turn=mix(vec2(1.,0.),snowAnswer.xy,waving);
+        mat2 salute=mat2(turn,vec2(-turn.y,turn.x));
+        objectNormal.xy=salute*objectNormal.xy;
       `)
       .replace('#include <begin_vertex>',/* glsl */`
         #include <begin_vertex>
         transformed.z+=uv.x*wave;
         transformed.x-=uv.x*lift*.33*(1.+sin(a));
         transformed.y+=uv.x*(.36*lift*cos(a*.5)-.047*uv.x);
+        // The top knot stays on the pole, even at full lift.
+        vec2 knot=vec2(0.,.945);
+        transformed.xy=knot+salute*(transformed.xy-knot);
       `)
     shader.fragmentShader=/* glsl */`
       varying vec4 flag;
@@ -79,11 +89,11 @@ export function snowFlags(site:StorySite,story:StoryPlay,kit:FarmKit,panels:Snow
   mast.box(0x305067,0,1.56,0,.092,3.36,.092)
   mast.box(0xffb52a,0,3.27,0,.17,.18,.17)
 
-  const state=new T.Vector4()
+  const state=new T.Vector4(),answer=new T.Vector3(1,0,-2)
   const grid=new T.PlaneGeometry(.9,1.89,14,8).translate(.45,0,0)
   const panel=new T.InstancedBufferAttribute(new Float32Array((panels.length+1)*2),2)
   grid.setAttribute('panel',panel)
-  const flags=new T.InstancedMesh(grid,fabric(state),panels.length+1)
+  const flags=new T.InstancedMesh(grid,fabric(state,answer),panels.length+1)
   flags.name='Heim · snow gate flags'
   const pose=new T.Matrix4(), tint=new T.Color()
   panels.forEach(({frame,side,color},i)=>{
@@ -97,7 +107,8 @@ export function snowFlags(site:StorySite,story:StoryPlay,kit:FarmKit,panels:Snow
   flags.setColorAt(panels.length,tint.setHex(0xfff8dd))
   panel.setXY(panels.length,-1,1)
   flags.computeBoundingSphere()
-  flags.boundingSphere!.radius+=.3
+  // The free corner swings up to 1.77 m, plus the ordinary gust.
+  flags.boundingSphere!.radius+=2.1
   kit.add(flags)
 
   function show(time:number) {
@@ -106,6 +117,12 @@ export function snowFlags(site:StorySite,story:StoryPlay,kit:FarmKit,panels:Snow
     // Use the first quarter of the 1.2 s crossing spark so the
     // cloth shares its pause and retry behaviour, including saved gates.
     const handover=site.motion===false ? 0 : T.MathUtils.smoothstep(story.spark,.75,1)
+    const gate=story.waveGate
+    if(site.motion!==false && story.phase==='drive' && story.wave>0 && gate>=0 && gate<gates.length && gate<=passed) {
+      const t=Math.PI*(1-story.wave)
+      const angle=(.75+.12*Math.sin(4*t))*Math.sin(t)
+      answer.set(Math.cos(angle),Math.sin(angle),gate)
+    } else answer.set(1,0,-2)
     state.set(passed,next,site.motion===false?0:time,handover)
     // The parked film presents the real hand-held flag. With motion off
     // that film is absent, so keep the reward visible by the home ring.

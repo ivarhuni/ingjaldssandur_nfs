@@ -6,7 +6,8 @@ const smooth=T.MathUtils.smoothstep
 const side=22, length=34, count=(side+1)*(length+1)
 const earth=new T.Color(0x6c4632), scoured=new T.Color(0x50443c)
 const basalt=new T.Color(0x69635f), fines=new T.Color(0xb29777)
-const stone=[0x514e4b,0x767069,0x827468,0x595250,0x45464a]
+export const stone=[0x514e4b,0x767069,0x827468,0x595250,0x45464a]
+export const scoopRelease=.68
 const grit=[0x877568,0xb4a18b,0x8e7e6e,0xa2907a]
 const mud=[0x594031,0x8e6041,0x654333,0x633729]
 
@@ -190,7 +191,7 @@ export function repairBeds(ctx:SiteContext,stations:readonly number[],lanes:read
     // A short ballistic fall follows the lip of the raised bed or bucket.
     const p=patches[target]
     if(p&&step<4&&work>0&&work<1) {
-      const scoop=step<2, begin=scoop?.68:.36, span=scoop?.12:.33
+      const scoop=step<2, begin=scoop?scoopRelease:.36, span=scoop?.12:.33
       const palette=step===3?grit:step===1?mud:stone
       for(let j=0;j<54;j++) {
         const u=(work-begin-span*j/54)/(scoop?.2:.19)

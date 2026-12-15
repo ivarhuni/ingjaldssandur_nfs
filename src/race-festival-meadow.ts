@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { gardenPeaks } from './pinwheel-garden'
+import { hayWagon } from './race-festival-wagon'
+import { tossMitten } from './race-festival-mitten'
 import { garden, mobile } from './race-festival-light'
 import { coral, Craft, gold, ink, pivot, rose, snow, tau, wood, type Festival, type Point } from './race-festival-kit'
 
@@ -7,13 +10,16 @@ export function pinwheels(fair:Festival) {
   // linen. Keep the saturated reds and cyan for the cars and signs.
   const cloth=[[0xcf8529,0xffefcc],[0x60763f,0xeec779],[0x425b46,0xf9e7b8],[0x554753,0xe9ad51]]
   const shine=fair.light==='aurora'?1:fair.light==='rain'?.38:0
-  for(const [i,[station,x,h,size]] of [[341,29,9,.61],[385,-30,11,.96],[436,31,12,1.13],[463,-26,8,.69]].entries()){
+  // Peak before each wheel leaves the chase view around the bend.
+  const gardenPlots=[[341,29,9,.61,.4,.16],[385,-30,11,.96,2.9,-.33],[436,31,12,1.13,2.4,.13],[463,-26,8,.69,1.8,-.22]]
+  for(const [i,[station,x,h,size,rise,lean]] of gardenPlots.entries()){
+    const peak=gardenPeaks[i],side=Math.sign(x)
     const mast=fair.place('Ástún · pinwheel garden',station,x)
     const p=new Craft()
     p.bar(wood,.41,[0,-1,0],[0,h,0],10,.25)
     p.bar(gold,.45,[0,h,0],[0,h,1.33])
     for(const s of [-1,1])p.puff(s>0?0x8a9c47:0x456631,[1.43*s,h*.38+1.04*s,0],[2.74,.91,.48],.58*s)
-    fair.mount(mast,p,'Stem')
+    const stem=fair.mount(mast,p,'Stem')
     for(let j=0;j<8;j++){
       const a=j*tau/8
       const color=cloth[i][j%2]
@@ -43,8 +49,29 @@ export function pinwheels(fair:Festival) {
     p.puff(snow,[0,0,1.56],[.63,.63,.33])
     const petals=fair.mount(mast,p,'Eight folded petals')
     petals.position.set(0,h,1.64)
-    petals.scale.setScalar(.88*size)
-    fair.animate(station,(t,near)=>petals.rotation.set(.045*Math.sin(2.2*t+i),0,i*1.42-t*(1.65-.21*i)-1.7*near))
+    fair.animate(station,(t,near,distance)=>{
+      // The two taller wheels catch the second lap's gust. On the last
+      // lap it reaches all four. A half turn returns the same cloth pattern.
+      const gust=fair.gustLap===3 || (fair.gustLap===2 && (i===1 || i===2))
+      const u=gust ? T.MathUtils.clamp((distance-peak+30)/60,0,1) : 0
+      const turn=Math.PI*T.MathUtils.smootherstep(u,0,1)
+      const billow=Math.sin(Math.PI*u)**2
+      // A steering nudge bows the stalks. Stretch the stem along its
+      // own axis so each wheel stays on the spindle as the cup opens.
+      const garden=fair.garden
+      // Travel takes the flowers to the edge of the view. Ease back
+      // to their resting bounds before the original meshes are culled.
+      const pass=garden ? 1-T.MathUtils.smoothstep(garden.at,station-45,station-27) : 0
+      const open=pass*(garden && (garden.opened & 1<<i) ? 1 :
+        garden?.side===side && fair.gustLap ? T.MathUtils.smoothstep(distance,peak-16,peak) : 0)
+      const bend=garden && fair.gustLap ? Math.max(open,pass*garden.lean*side,0) : 0
+      mast.rotation.z=lean*bend
+      petals.position.y=h+open*rise
+      stem.scale.y=petals.position.y/h
+      const width=.88*size*(1+.14*billow*(1-open)+.45*open)
+      petals.scale.set(width,width,width*(1-.76*open))
+      petals.rotation.set(.045*Math.sin(2.2*t+i),0,i*1.42-t*(1.65-.21*i)-1.7*near-turn)
+    })
   }
 }
 
@@ -103,7 +130,11 @@ export function farmer(fair:Festival) {
   p.bar(snow,2,[-4.18,5.01,0],[-4.52,5.71,0],12)
   const arm=fair.mount(frame,p,'Waving mitten')
   arm.position.set(-2.87,7.68,0)
-  fair.animate(446,(t,near)=>arm.rotation.z=-.18+(.035+.36*near)*Math.sin(2.86*t))
+  const toss=tossMitten(fair,arm)
+  fair.animate(446,(t,near,distance)=>{
+    arm.rotation.z=-.18+(.035+.36*near)*Math.sin(2.86*t)
+    toss(distance)
+  })
 }
 
 // A single anchored cable carries either paper lanterns or silver stars.
@@ -368,4 +399,5 @@ export function tractor(fair:Festival) {
     wheels.position.set(x,r+.78,0)
     fair.animate(426,(t,near)=>wheels.rotation.z=(t*2.4+near*6.9)/r)
   }
+  hayWagon(fair)
 }

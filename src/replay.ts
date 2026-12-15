@@ -94,7 +94,7 @@ export class FinishReplay {
 export class Motion {
   private previous: SceneState
   private visible: SceneState
-  constructor(private race:Race) {
+  constructor(private race:Race, private sharedGrid=false) {
     this.previous=snapshot(race)
     this.visible=snapshot(race)
     if(race.items.competitive) this.visible.flight=new FlightChain(race.track)
@@ -117,7 +117,9 @@ export class Motion {
   }
   view(alpha:number):SceneState {
     const {race,visible,previous}=this
-    if(race.player.finished!==null) return race
+    // A solo replay starts at the exact finish pose. On a shared grid the
+    // other car still needs the same interpolated transform as its camera.
+    if(!this.sharedGrid && race.player.finished!==null) return race
     visible.countdown=race.countdown
     visible.rpm=race.rpm
     visible.impact=race.impact

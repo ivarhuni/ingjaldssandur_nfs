@@ -576,3 +576,29 @@ test('a child and grandparent can each drive, boost and call a sheep in the same
     crew.resume()
   }
 })
+
+test('a carried shutter hold follows the active tool seat without consuming another edge',()=>{
+  for(const pair of [false,true]) {
+    const {input,key,frame}=fixture()
+    const crew=new StoryControls(input,'aron',pair)
+    const shutter=pair?'Enter':'KeyV'
+    key(shutter)
+    assert.equal(frame(crew).drive.item,true)
+    key('KeyA')
+    const next=frame(crew).drive
+    assert.equal(next.item,false)
+    assert.equal(next.steer,-1)
+    assert.equal(crew.itemHeld,true)
+    if(pair) {
+      crew.swap()
+      assert.equal(crew.itemHeld,false)
+      crew.swap()
+    }
+    key(shutter,false)
+    frame(crew)
+    assert.equal(crew.itemHeld,false)
+    key(shutter)
+    assert.equal(frame(crew).drive.item,true)
+    crew.dispose()
+  }
+})

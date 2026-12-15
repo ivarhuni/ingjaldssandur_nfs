@@ -11,6 +11,7 @@ export interface FieldContext {
   light: SkyLight
   winter: boolean
   motion?: boolean
+  itemHeld?(): boolean
   lan?: import("./lan").LanRace
   hint?(action:"item"|"boost"|"reset"|"brake"|"handbrake"|"throttle"|"shiftUp"|"shiftDown"): string
   chime?(frequencyHz:number):void

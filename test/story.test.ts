@@ -1,3 +1,4 @@
+import { wheelCue } from '../src/story-wheels'
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Mesh, PerspectiveCamera, Vector3 } from 'three'
@@ -11,7 +12,9 @@ import { StoryHud } from '../src/story-hud'
 import { StoryPlay } from '../src/story-play'
 import { StoryPage } from '../src/story-games'
 import { storyPortrait } from '../src/story-portraits'
-import type { StoryHero } from '../src/story-controls'
+import { StoryControls, type StoryHero } from '../src/story-controls'
+import { StorySeatHud } from '../src/story-seats'
+import { Inputs } from '../src/input'
 import type { Drive } from '../src/types'
 
 // A small DOM surface for StoryHud. The scene, snowmobile, gate simulation,
@@ -19,6 +22,9 @@ import type { Drive } from '../src/types'
 class ElementStub extends EventTarget {
   dataset:Record<string,string>={}
   style={}
+  hidden=true
+  firstChild={textContent:''}
+  firstElementChild=this.firstChild
   nodes=new Map<string,ElementStub>()
   removed=false
   querySelector(selector:string) {
@@ -214,5 +220,159 @@ test('the beach drive lands only the first two sacks and transfers one matching 
       assert.ok(h.slice(30).every(y=>y===0))
     }
     mode.dispose()
+  }
+})
+
+test('the solo call keeps Hold on the pedal and follows remapped keys without a second cue',t=>{
+  const panel=storyPanel(t)
+  const host=Object.assign(new EventTarget(),{
+    navigator:{getGamepads:()=>[]},localStorage:{getItem:()=>null}
+  }) as unknown as Window
+  const input=new Inputs(host)
+  const crew=new StoryControls(input,'aron',false)
+  const ctx={hud:{appendChild(){}},hint:(key:Parameters<StoryControls['label']>[0])=>crew.label(key)} as unknown as FieldContext
+  const hud=new StoryHud(ctx,()=>{},()=>'')
+  const story=new StoryPlay(storyBook[0],false)
+  story.phase='drive'
+  story.step=1
+  const cue=panel.querySelector('[data-pen-hint]')
+  story.penCue='demo'
+  hud.update(story,0)
+  assert.equal(cue.hidden,false)
+  assert.equal(cue.dataset.pulse,'demo')
+  assert.equal(cue.firstChild.textContent,'V')
+  assert.equal(panel.querySelector('.story-command kbd').textContent,'W')
+  assert.equal(panel.dataset.cue,'throttle')
+  delete input.config.keyboard.KeyV
+  input.config.keyboard.ShiftLeft='item'
+  story.penCue='tap'
+  hud.update(story,0)
+  assert.equal(cue.firstChild.textContent,'L Shift')
+  assert.match(cue.attributes.get('aria-label')!,/^L Shift · /)
+  assert.equal(cue.dataset.pulse,'tap')
+  story.penCue='call'
+  hud.update(story,0)
+  assert.equal(cue.dataset.pulse,undefined)
+  hud.update(story,0,true)
+  assert.equal(cue.hidden,true,'only the passenger gets the invitation')
+  assert.equal(panel.querySelector('.story-command kbd').textContent,'W')
+  hud.dispose()
+  crew.dispose()
+})
+
+test('the helper alone sees a live call key instead of Boost through pad remaps and swaps',t=>{
+  const panel=storyPanel(t)
+  const container={appendChild(){}} as unknown as HTMLElement
+  for(const [id,key,remapped] of [['DualSense Wireless Controller','L1','R1'],['Nintendo Switch Pro Controller','L','R'],['','Enter','V']]) {
+    const pad={id,index:0,connected:true,mapping:'standard',axes:[0,0,0,0],
+      buttons:Array.from({length:18},()=>({pressed:false,value:0}))}
+    const host=Object.assign(new EventTarget(),{
+      navigator:{getGamepads:()=>id?[pad]:[]},localStorage:{getItem:()=>null}
+    }) as unknown as Window
+    const input=new Inputs(host)
+    input.poll()
+    const crew=new StoryControls(input,'aron',true)
+    const seats=new StorySeatHud(container,crew,false)
+    const cue=panel.querySelector('[data-pen-hint]')
+    const boost=panel.querySelector('[data-seat-boost]')
+    const item=panel.querySelector('[data-seat-item]')
+    seats.update(true,'boost','demo')
+    assert.equal(cue.hidden,false)
+    assert.equal(cue.firstChild.textContent,key)
+    assert.equal(cue.dataset.pulse,'demo')
+    assert.ok(item.hidden&&boost.hidden)
+    if(id)input.assignments('controller',input.devices[0]).item!.index=5
+    else crew.swap()
+    seats.update(true,'boost','tap')
+    assert.equal(cue.firstChild.textContent,remapped)
+    assert.equal(cue.dataset.pulse,'tap')
+    if(id) {
+      crew.swap()
+      seats.update(true,'boost','call')
+      assert.equal(cue.firstChild.textContent,'V')
+    }
+    seats.update(true,'boost')
+    assert.ok(cue.hidden&&item.hidden&&!boost.hidden)
+    assert.equal(cue.dataset.pulse,undefined)
+    seats.update(true,'item')
+    assert.ok(cue.hidden&&!item.hidden&&boost.hidden)
+    seats.dispose()
+    crew.dispose()
+  }
+})
+
+test('the compass pins one wheel, fits the tyre on crossing and restores the toy without a second flight',t=>{
+  const panel=storyPanel(t),slot=panel.querySelector('.story-wheels')
+  const story=new StoryPlay(storyBook.find(c=>c.id==='rally')!,false)
+  const ctx={hud:{appendChild() {}},motion:true} as unknown as FieldContext
+  const hud=new StoryHud(ctx,()=>{},()=>'')
+  story.phase='drive'
+  story.target=1
+  story.distance=100
+  hud.update(story,0)
+  assert.equal(slot.hidden,true)
+  story.target=2
+  hud.update(story,0)
+  assert.equal(slot.dataset.state,'catch')
+  const roll=slot.querySelector('.wheel-roll').style as CSSStyleDeclaration
+  assert.equal(roll.transform,undefined,'the first catch waits by the compass')
+  story.wheelCaught=true
+  hud.update(story,0)
+  assert.equal(slot.dataset.state,'pinned')
+  story.wheelCaught=false
+  story.wheels++
+  story.target++
+  story.distance=450
+  hud.update(story,0)
+  assert.equal(slot.dataset.state,'toy')
+  assert.match(slot.innerHTML,/wheel-fit/)
+  hud.dispose()
+  const resumed=new StoryHud(ctx,()=>{},()=>'')
+  resumed.update(story,0)
+  assert.doesNotMatch(slot.innerHTML,/wheel-fit/)
+  story.distance=130
+  resumed.update(story,0)
+  assert.match(roll.transform,/rotate/)
+  resumed.dispose()
+  const still=new StoryHud({...ctx,motion:false},()=>{},()=>'')
+  const before=roll.transform
+  story.distance=40
+  still.update(story,0)
+  assert.equal(roll.transform,before)
+  story.phase='outro'
+  story.wheels=0
+  still.update(story,0)
+  assert.equal(slot.dataset.state,'finish')
+  assert.match(slot.innerHTML,/wheel-toy/)
+  still.dispose()
+})
+
+test('a solo or helper catch shows the two current bindings through a pin, role change and reset',t=>{
+  const panel=storyPanel(t)
+  const container={appendChild(){}} as unknown as HTMLElement
+  const story=new StoryPlay(storyBook.find(c=>c.id==='rally')!,false)
+  story.phase='drive'
+  story.target=2
+  story.distance=120
+  for(const coop of [false,true]) {
+    const controls={coop,hero:'aron' as const,driver:'aron' as StoryHero,helper:'joi' as StoryHero,
+      label:(key:string):string=>key==='item'?'L1':'R1'}
+    const seats=new StorySeatHud(container,controls,false)
+    story.wheelCaught=false
+    seats.update(true,wheelCue(story))
+    const item=panel.querySelector('[data-seat-item]'),boost=panel.querySelector('[data-seat-boost]')
+    assert.ok(!item.hidden&&!boost.hidden)
+    assert.deepEqual([item.firstChild.textContent,boost.firstChild.textContent],['L1','R1'])
+    story.wheelCaught=true
+    if(coop){controls.driver='joi';controls.helper='aron'}
+    controls.label=key=>key==='item'?'V':'Shift'
+    seats.update(true,wheelCue(story))
+    assert.equal(panel.dataset.wheel,'pinned')
+    assert.deepEqual([item.firstChild.textContent,boost.firstChild.textContent],['V','Shift'])
+    seats.update(true,'boost')
+    assert.equal(panel.dataset.wheel,undefined)
+    if(coop)assert.ok(item.hidden&&!boost.hidden)
+    else assert.equal(panel.querySelector('.seat-bindings').innerHTML,'')
+    seats.dispose()
   }
 })

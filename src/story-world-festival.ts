@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { FarmKit, type Frame } from './farm-kit'
-import { storyGateAxis, type StoryPlay } from './story-play'
+import { rallyOpeningGates, storyGateAxis, type StoryPlay } from './story-play'
 import { baleStack } from './story-world-meadow'
 import { feedHay } from './story-feed-hay'
+import { tiedSack } from './story-sack'
 import { storedCargo } from './story-errands'
 import { snowFlags, type SnowPanel } from './story-snow-flags'
 import { Parts } from './story-machinery-parts'
@@ -129,6 +130,12 @@ function gates(story:StoryPlay,kit:FarmKit,panels?:SnowPanel[]) {
       if(panels)panels.push({frame:p,side,color})
       else {
         p.box(color,.41*side,2.46,0,.89,1.89,.115)
+        if(rally && i>=rallyOpeningGates) {
+          // A two-sided wheel roundel above the arrows, clear of the road.
+          p.shape('drum',dark,side*.42,3.66,0,.78,.14,.78,0,Math.PI/2)
+          p.shape('drum',gold,side*.42,3.66,0,.45,.16,.45,0,Math.PI/2)
+          p.shape('drum',white,side*.42,3.66,0,.18,.18,.18,0,Math.PI/2)
+        }
         for(const dy of [-.31,.31]) {
           p.box(white,side*.42,2.52+dy,0,.71,.16,.13,side*Math.sign(dy)*.54)
         }
@@ -302,20 +309,20 @@ function errands(site:StorySite,story:StoryPlay,kit:FarmKit):StoryScene {
     bin.shade(5,2.7,.5)
   }
   const loads=story.route[0].map(({x,z},i)=>{
-    const cargo=new FarmKit(site.ground,site.light)
-    const p=cargo.world
+    let load:T.Object3D
     if(wood) {
+      const cargo=new FarmKit(site.ground,site.light)
+      const p=cargo.world
       for(let j=0;j<6;j++) {
         p.box(j%2?0xd9944c:0xfac783,.03*Math.sin(j*3),.078+j*.15,0,2.14,.145,.83)
       }
       for(const s of sides)p.box(dark,s*.71,.47,0,.072,.95,.88)
+      load=cargo.finish()
     } else {
-      p.shape('rock',0x28515e,0,.53,0,1.21,1.27,1.15)
-      p.shape('rock',0x34586a,.054,.91,.03,1.11,.87,1.05)
-      p.shape('drum',gold,0,1.29,0,.34,.12,.31)
-      p.shape('rock',dark,-.05,1.46,0,.53,.32,.44)
+      const sack=tiedSack(i)
+      sack.geometry.scale(1.35,1.45,1.35)
+      load=sack
     }
-    const load=cargo.finish()
     load.name=wood?'Heim · clean timber':'Heim · tied bag'
     load.position.set(x,site.ground(x,z),z)
     load.rotation.y=.34+i

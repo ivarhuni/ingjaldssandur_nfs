@@ -5,6 +5,7 @@ import { onAirfieldRoad } from '../src/airfield-fields'
 import { bankGrass } from '../src/bank-grass'
 import { activateGraphics } from '../src/graphics'
 import { makeScenery } from '../src/scenery'
+import { applySeason } from '../src/season'
 import { terrainFor } from '../src/terrain-height'
 import { tracks } from '../src/tracks'
 
@@ -49,6 +50,32 @@ test('High fescue has distinct padded crowns and grounded pockets beyond the cut
     profiles.add(tops.join(','))
   }
   assert.equal(profiles.size,4)
+})
+
+test('daylight shading belongs only to the High summer bank grass program', t => {
+  t.after(()=>activateGraphics({quality:'low'}))
+  const land=terrainFor(tracks.find(t=>t.id==='astun')!)
+  function sample(light: Parameters<typeof bankGrass>[2], winter=false, model:'high'|'medium'='high') {
+    activateGraphics({quality:'high',graphics:{model}})
+    const patch=bankGrass(land,land.time,light)[0]
+    const mesh=patch.levels[0].object
+    assert.ok(mesh instanceof T.InstancedMesh && mesh.material instanceof T.MeshBasicMaterial)
+    if (winter) applySeason(new T.Group().add(patch),light,true)
+    const shader={...T.ShaderLib.basic,uniforms:{}} as T.WebGLProgramParametersWithUniforms
+    mesh.material.onBeforeCompile(shader,{} as T.WebGLRenderer)
+    return {key:mesh.material.customProgramCacheKey(),shader,instances:mesh.instanceMatrix.array}
+  }
+  const day=sample('day'), wet=sample('rain'), snow=sample('day',true)
+  assert.equal(day.shader.defines?.DAY_FESCUE,true)
+  assert.equal(wet.shader.defines?.WET_FESCUE,true)
+  assert.equal(snow.shader.defines?.WINTER,1)
+  assert.match(snow.shader.vertexShader,/defined\(DAY_FESCUE\) && !defined\(WINTER\)/)
+  assert.notEqual(snow.key,day.key)
+  assert.deepEqual(day.instances,wet.instances)
+  for (const other of [wet,sample('sunset'),sample('aurora'),sample('day',false,'medium')]) {
+    assert.notEqual(other.key,day.key)
+    assert.equal(other.shader.defines?.DAY_FESCUE,false)
+  }
 })
 
 for (const track of tracks.filter(t => t.id === 'saebol' || t.id === 'hraun')) {

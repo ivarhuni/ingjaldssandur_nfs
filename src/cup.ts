@@ -1,4 +1,5 @@
 import { cars, isTractor } from './cars'
+import { drivers, type DriverId } from './driver-roster'
 import { courseVersion, type Profile } from './profile'
 import { expandGrid, localGridSize } from './race'
 import { racingTracks, tracks } from './tracks'
@@ -11,6 +12,7 @@ const oldPoints = [10, 6, 4, 2] as const
 const extendedPoints = [30, 26, 24, 22, ...Array.from({ length:20 }, (_,i) => 20-i)] as const
 export const cupPoints = extendedPoints.slice(0, localGridSize)
 export const cupKey = 'need-for-sandur.cup.v1'
+export const splitCupKey = 'need-for-sandur.split-cup.v1'
 // Session-only: unsaved round choices carried across a language reload.
 export const roundsKey = 'need-for-sandur.cup-rounds'
 
@@ -66,15 +68,28 @@ export function cycleCup(route: readonly Track[], slot: number, delta: number): 
 
 // Keep the original two road cars and a red Massey in the first row.
 // Each driver keeps the same slot and AI pace for the entire Cup.
-function lineup(car: Car, route: readonly Track[]) {
+function lineup(car: Car, route: readonly Track[], secondCar?: Car) {
+  if (secondCar && (secondCar.id === car.id || !cars.some(c => c.id === secondCar.id))) {
+    throw new RangeError('Choose a different vehicle for the second driver')
+  }
   const seed = route.reduce((value, t) => value * 31 + t.seed, 0) >>> 0
-  const opponents = cars.filter(c => c.id !== car.id)
+  const opponents = cars.filter(c => c.id !== car.id && c.id !== secondCar?.id)
   const road = opponents.filter(c => !isTractor(c))
   const tractors = opponents.filter(isTractor)
   const first = road.splice(seed % road.length, 1)[0]
   const rivals = [first, road[(seed >>> 5) % road.length]]
   rivals.splice((seed >>> 10) % 3, 0, tractors[(seed >>> 13) % tractors.length])
-  return expandGrid(car, rivals, seed)
+  const field = expandGrid(car, rivals, seed, opponents)
+  if (secondCar) {
+    // SplitRace puts seat 1 beside P1 and moves the last AI to the front.
+    field[field.length - 1] = field[0]
+    field[0] = secondCar
+  }
+  return field
+}
+
+export function splitRivals(car: Car, secondCar: Car, track: Track): Car[] {
+  return lineup(car, [track], secondCar)
 }
 
 export interface CupStanding {
@@ -115,7 +130,7 @@ function countback(a: CupStanding, b: CupStanding) {
   return (a.finishes.at(-1) ?? 0) - (b.finishes.at(-1) ?? 0)
 }
 
-function rank(field: Car[], results: number[][], earlierPlaces: number[][] = []): CupStanding[] {
+function rank(field: Car[], results: number[][], earlierPlaces: number[][] = [], players = 1): CupStanding[] {
   const awards = field.length === oldPoints.length ? oldPoints : extendedPoints
   const rows = field.map((car, seat) => {
     const finishes = results.map((order, i) => {
@@ -124,7 +139,7 @@ function rank(field: Car[], results: number[][], earlierPlaces: number[][] = [])
     })
     const points = finishes.reduce((sum, place) => sum + awards[place - 1], 0)
     const last = finishes.at(-1)
-    return { seat, car, player:seat === 0, place:0, points, earned:last ? awards[last - 1] : 0, finishes }
+    return { seat, car, player:seat < players, place:0, points, earned:last ? awards[last - 1] : 0, finishes }
   })
   rows.sort(countback).forEach((row, i) => { row.place = i + 1 })
   return rows
@@ -132,6 +147,8 @@ function rank(field: Car[], results: number[][], earlierPlaces: number[][] = [])
 
 export class Cup {
   readonly route: readonly Track[]
+  readonly secondDriver?: DriverId
+  private readonly split: boolean
   private field: Car[]
   private readonly results: number[][] = []
   // Sorted original ranks of the retained seats, only for completed rounds
@@ -146,10 +163,16 @@ export class Cup {
   private stored = false
 
   constructor(car: Car, route: readonly Track[] = defaultCup(), readonly level:Profile['level']='rookie',
-      readonly champion=false) {
-    if (champion && level!=='pro') throw new RangeError('The champion rematch requires Pro')
+      readonly champion=false, secondCar?:Car, secondDriver?:string) {
+    if (champion && (level!=='pro' || secondCar)) throw new RangeError('The champion rematch requires solo Pro')
+    this.split = !!secondCar
+    if (secondDriver !== undefined) {
+      const driver = drivers.find(d => d.id === secondDriver)
+      if (!driver || !secondCar) throw new RangeError('Invalid second driver')
+      this.secondDriver = driver.id
+    }
     this.route = threeCircuits(route)
-    this.field = [car, ...lineup(car, this.route)]
+    this.field = [car, ...lineup(car, this.route, secondCar)]
   }
 
   // Checkpoints are between rounds. Closing on the scoreboard or later on
@@ -159,7 +182,8 @@ export class Cup {
     const legacy = this.size === oldPoints.length
     const field = this.field.map(c => c.id)
     return JSON.stringify({
-      version: legacy ? 1 : 3, route: this.route.map(t => t.id), field,
+      version: this.split ? 4 : legacy ? 1 : 3, route: this.route.map(t => t.id), field,
+      secondCar:this.secondCar?.id, secondDriver:this.secondDriver,
       champion:this.champion || undefined,
       results: legacy ? this.results.map(order => order.map(seat => field[seat])) : this.results,
       earlierPlaces: legacy || this.earlierPlaces.length ? this.earlierPlaces : undefined,
@@ -181,20 +205,28 @@ export class Cup {
     return null
   }
 
-  static restore(raw: string | null, fallback:Profile['level']='rookie'): Cup | undefined {
+  static restore(raw: string | null, fallback:Profile['level']='rookie', expectSplit?:boolean): Cup | undefined {
     if (!raw) return
     try {
       const { version, route, field, results, retries, level=fallback, times, champion=false,
-        earlierPlaces, courseVersions } = JSON.parse(raw) ?? {}
+        earlierPlaces, courseVersions, secondCar, secondDriver } = JSON.parse(raw) ?? {}
       const legacy = version === 1
       const expanded = version === 2
+      const split = version === 4
+      if (expectSplit !== undefined && split !== expectSplit) return
       const size = legacy ? oldPoints.length : expanded ? extendedPoints.length : localGridSize
-      if ((!legacy && !expanded && version !== 3) || !Number.isSafeInteger(retries) || retries < 0 ||
+      if ((!legacy && !expanded && version !== 3 && !split) || !Number.isSafeInteger(retries) || retries < 0 ||
           typeof champion!=='boolean' ||
           !['rookie','club','pro'].includes(level) ||
           !Array.isArray(route) || route.length !== 3 ||
           !Array.isArray(field) || field.length !== size ||
           !Array.isArray(results) || results.length < 1 || results.length >= route.length) return
+      // A split checkpoint has never used a reduced grid or migrated places.
+      // Require its second seat to match the saved car before using the order.
+      if (split) {
+        if (secondCar !== field[1] || new Set(field).size !== size || earlierPlaces !== undefined ||
+            !Array.isArray(courseVersions) || courseVersions.some(v => v !== courseVersion)) return
+      } else if (secondCar !== undefined || secondDriver !== undefined) return
       const grid: Car[] = []
       for (const id of field) {
         const car = cars.find(c => c.id === id)
@@ -203,11 +235,11 @@ export class Cup {
       }
       if (legacy) {
         if (new Set(field).size !== grid.length || grid.slice(1).filter(isTractor).length !== 1) return
-      } else {
+      } else if (!split) {
         // The player's car is unique. Each rival model occurs at most twice.
         if (field.slice(1).includes(field[0]) || field.some(id => field.filter(c => c === id).length > 2)) return
       }
-      const cup = new Cup(grid[0], route.map(circuit), level, champion)
+      const cup = new Cup(grid[0], route.map(circuit), level, champion, split ? grid[1] : undefined, secondDriver)
       // Validate the whole save before reducing the field. A missing seat
       // or duplicate in the eliminated half still invalidates that round.
       const orders:number[][] = []
@@ -282,6 +314,7 @@ export class Cup {
   // gets the cup's distance, leaving the quick-race lap count untouched.
   get raceTrack(): Track { return { ...this.track, laps:cupLaps } }
   get player() { return this.field[0] }
+  get secondCar() { return this.split ? this.field[1] : undefined }
   get size() { return this.field.length }
   get retries() { return this.retryCount }
   get lastTime(): Readonly<RoundTime> | undefined { return this.times.at(-1) ?? undefined }
@@ -292,7 +325,7 @@ export class Cup {
   // Every Rookie champion can try Club. Two finishers have a time gap,
   // which cannot be compared with the distance threshold for Pro.
   get challenge(): Profile['level'] | undefined {
-    if(this.level==='pro' || this.winner!==this.player) return
+    if(this.split || this.level==='pro' || this.winner!==this.player) return
     if(this.level==='rookie') return 'club'
     // A long course can give even a close Club race a kilometre gap.
     // Base the Pro invitation on a repeatable advantage across the Cup.
@@ -310,6 +343,7 @@ export class Cup {
   // Resuming an older Cup can put the driver below their usual difficulty.
   // New cup already returns to that level, so offer only a step above it.
   challengeFor(preferred:Profile['level']) {
+    if(this.split) return
     // A rematch changes only this Cup. A driver who lost the tougher
     // rematch may take another run without requalifying on ordinary Pro.
     if(this.complete && this.level==='pro' && (this.champion || this.winner===this.player))return 'champion'
@@ -328,7 +362,7 @@ export class Cup {
   }
 
   get standings(): CupStanding[] {
-    return rank(this.field,this.results,this.earlierPlaces)
+    return rank(this.field,this.results,this.earlierPlaces,this.split ? 2 : 1)
   }
 
   record({ track, player, racers }: Result): CupStanding[] {
@@ -337,21 +371,22 @@ export class Cup {
         track.laps !== cupLaps || track.length !== this.track.length ||
         player.car.id !== this.player.id || player.finished === null ||
         racers.length !== this.field.length) return this.standings
-    if (racers[0].finished !== player.finished || racers[0].distance < this.track.length * cupLaps ||
+    const finish = this.track.length * cupLaps
+    if (racers[0].finished !== player.finished || racers[0].distance < finish ||
+        (this.split && (racers[1].finished === null || racers[1].distance < finish)) ||
         new Set(racers).size !== this.size ||
         racers.some((r,seat) => r.car.id !== this.field[seat].id || !Number.isFinite(r.distance) ||
           (r.finished !== null && (!Number.isFinite(r.finished) || r.finished <= 0)))) return this.standings
 
-    // Race stops as the player crosses. Already-finished cars may have
+    // Race stops as the last human crosses. Already-finished cars may have
     // coasted past one another. Rank the rest by progress at that instant.
     const order = raceOrder(racers)
     this.results.push(order.map(r => r.seat))
     this.courseVersions.push(courseVersion)
-    // The race stops at the player's line crossing. Only compare times if
-    // the other driver has crossed too. Otherwise report metres still to go.
+    // Keep P1's time relative to the leader, or to the runner-up after a win.
     const other=order[order[0].seat===0 ? 1 : 0].racer
     this.times.push(other.finished===null
-      ? { time:player.finished, margin:Math.max(0,this.track.length*cupLaps-other.distance), unit:'m' }
+      ? { time:player.finished, margin:Math.max(0,finish-other.distance), unit:'m' }
       : { time:player.finished, margin:Math.abs(player.finished-other.finished), unit:'s' })
     return this.standings
   }

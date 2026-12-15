@@ -43,13 +43,14 @@ export function anchorLandscape(scene: THREE.Scene, world: THREE.Group, farm: TH
 }
 
 /** Seconds of active play. A long pause or dropped frame cannot jump the tide. */
-export function updateWorld(group: THREE.Group, dt: number, motion = true, distance = 0, live?: Pick<Race,'formation'|'lanterns'|'whales'>) {
+export function updateWorld(group: THREE.Group, dt: number, motion = true, distance = 0, live?: Pick<Race,'formation'|'lanterns'|'whales'|'mitten'|'pinwheelGust'|'parade'|'gulls'|'bell'|'garden'>) {
   const clock = clocks.get(group)
   if (!clock) return
   if (dt > 0 && Number.isFinite(dt)) clock.time.value += Math.min(dt, .1)
   // A steady lantern glow still acknowledges the slide with motion off.
   clock.festival?.update(motion ? clock.time.value - clock.start : 0, motion ? distance : 0,
-    live?.lanterns ?? (motion ? live?.formation ?? live?.whales : undefined))
+    live?.lanterns ?? (motion ? live?.formation ?? live?.whales ?? live?.mitten : undefined), motion && live?.pinwheelGust,
+    live?.parade, motion, live?.gulls, live?.bell, live?.garden)
 }
 
 /** On Retry, rewind a sunset world with the sky's sun. The strand, water and

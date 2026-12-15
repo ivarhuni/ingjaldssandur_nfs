@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Drive } from '../src/types'
 import { WildlifePlay, wildlifeCount } from '../src/wildlife-play'
+import { visitors } from '../src/wildlife-models'
 
 const idle:Drive={steer:0,throttle:0,brake:0,clutch:0,boost:false,handbrake:false,reset:false,shiftUp:false,shiftDown:false}
 const follow={...idle,throttle:1}
@@ -115,4 +116,80 @@ test('only small in-game prints survive interruption, and only until a retry or 
   complete.print(2,photo)
   complete.advance()
   assert.equal(store.getItem(key+'.2'),null)
+})
+
+test('the first shutter edge always wins, including when the steering changes on that tick',()=>{
+  for(const hz of [30,60,120])for(const motion of [false,true]) {
+    const play=new WildlifePlay('birds',false,memory())
+    play.motion=motion
+    play.advance()
+    for(let n=0;n<hz*5&&!play.ready;n++)play.update(1/hz,follow)
+    assert.ok(play.ready)
+    assert.equal(play.update(1/hz,{...idle,steer:1,item:true}),'caught')
+    assert.equal(play.look,0)
+    assert.equal(play.count,1)
+  }
+})
+
+test('only fresh steering after focus poses birds, with no steering or shutter hold leaking through',()=>{
+  const store=memory()
+  const play=new WildlifePlay('birds',false,store)
+  play.motion=false
+  play.advance()
+  const left={...idle,steer:-1},right={...idle,steer:1}
+  for(let i=0;i<300&&play.focus<.95;i++)play.update(1/60,follow)
+  assert.equal(play.update(.05,left),'ready')
+  play.update(.1,left)
+  assert.equal(play.look,0)
+  play.update(.1,idle)
+  play.update(.1,{...idle,steer:.4})
+  assert.equal(play.look,0)
+  play.update(.1,right,()=>true)
+  play.update(.1,right)
+  assert.equal(play.look,0)
+  play.update(.1,idle)
+  play.update(.1,left)
+  assert.equal(play.look,-1)
+  for(let i=0;i<600;i++)play.update(.1,idle)
+  assert.equal(play.look,-1)
+  play.update(.1,right)
+  assert.equal(play.look,1)
+  assert.equal(play.update(.01,{...left,item:true}),'caught')
+  assert.equal(play.look,1)
+  assert.equal(new WildlifePlay('birds',true,store).look,0)
+  for(let i=0;i<20;i++)play.update(.1,idle)
+  assert.equal(play.index,1)
+  assert.equal(play.look,0)
+})
+
+test('fishing never asks for a photo pose or reads the held shutter',()=>{
+  const play=new WildlifePlay('fishing',false,memory())
+  play.advance()
+  const unexpected=()=>{throw Error('unexpected shutter read')}
+  for(let i=0;i<300&&!play.ready;i++)play.update(1/60,follow,unexpected)
+  assert.ok(play.ready)
+  play.update(.1,{...idle,steer:-1},unexpected)
+  assert.equal(play.look,0)
+  assert.equal(play.update(.01,{...idle,item:true},unexpected),'caught')
+})
+
+test('the left-facing gull mirrors the pose, and untouched birds keep their idle head angles',()=>{
+  for(const [i,bird] of visitors(true).entries()) {
+    const head=bird.root.getObjectByName('Head')!.rotation
+    const body=bird.root.getObjectByName('Plumage')!.rotation
+    const facing=i===1?-1:1
+    bird.pose(1,0,0)
+    assert.equal(head.z,.075*Math.sin(3.7))
+    assert.equal(head.y,-.2+.23*Math.sin(1.7))
+    bird.pose(1,0,0,facing)
+    assert.equal(head.y,.12*facing)
+    assert.equal(head.z,.16)
+    const start=body.z
+    bird.pose(2,0,0,-facing,.5)
+    assert.notEqual(body.z,start)
+    assert.equal(head.z,0)
+    bird.pose(2,0,0,-facing)
+    assert.equal(head.y,-.76*facing)
+    assert.equal(head.z,-.16)
+  }
 })

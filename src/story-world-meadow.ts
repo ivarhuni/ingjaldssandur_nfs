@@ -1,3 +1,4 @@
+import { mowPath } from './story-mow-path'
 import * as T from 'three'
 import { activeGraphics } from './graphics'
 import { storyBarn, storyRoute, type StoryPlay } from './story-play'
@@ -153,6 +154,7 @@ function meadow(site:StorySite,story:StoryPlay):StoryScene {
   const bed=new T.Mesh(bedGeometry,bedMaterial)
   bed.name='Heim · stubble'
   root.add(bed)
+  const stripe=id==='mow' && meadow?mowPath(lanes,ground,meadow,bed):undefined
   const clippings=id==='mow' && site.motion!==false ? mowerClippings(site,random) : undefined
   return (run,dt,time)=>{
     clock.value=time
@@ -173,11 +175,18 @@ function meadow(site:StorySite,story:StoryPlay):StoryScene {
         const min=(target-1)*spacing-4
         const trail=reached?100:pending?min:T.MathUtils.clamp(projection,min,target*spacing+4)
         const edge=id==='mow'?stages.cut:stages.raked
+        const before=edge.getComponent(i)
+        const underDeck=!reached && !pending && trail===projection
         if(clippings && !reached && !pending) {
           cutting=lane
-          if(trail===projection)gain=trail-edge.getComponent(i)
+          if(underDeck)gain=trail-before
         }
-        edge.setComponent(i,Math.max(edge.getComponent(i),trail))
+        if(stripe && trail>before) {
+          const follows=underDeck && dt>0 && !run.recovered &&
+            trail-before<=Math.min(1,run.speed*dt*1.5) && Math.sin(run.yaw)*lane.sign>.7
+          stripe(i,before,trail,follows?tz-lane.z:0)
+        }
+        edge.setComponent(i,Math.max(before,trail))
       }
       if(id!=='mow')stages.cut.setComponent(i,100)
       if(id==='bale'||id==='wrap')stages.raked.setComponent(i,100)

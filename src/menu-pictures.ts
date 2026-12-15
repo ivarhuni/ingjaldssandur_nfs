@@ -4,6 +4,7 @@ const face=(id:'joi'|'aron')=>`<b>${storyPortrait(id)}</b>`
 const gamepad=(colour:string)=>`<path fill="${colour}" d="M9 17Q10 11 20 14H40Q48 11 50 18L56 39Q57 52 44 46L38 39H23L16 47Q4 53 5 39Z"/><path d="M14 26h12m-6-6v12"/><circle cx="39" cy="30" r="2.5" fill="#fff"/><circle cx="46" cy="23" r="2.5" fill="#fff"/>`
 const star='<path fill="#ffcc37" d="M30 4l7 17 18 1-14 13 5 18-16-9-17 9 5-18L4 22l19-1Z"/>'
 const artwork:Record<string,string>={
+  "split-quick":`<rect x="3" y="5" width="54" height="50" rx="6" fill="#071b2a"/><path d="M8 10H52V27H8Z" fill="#6ce7f9"/><path d="M8 33H52V50H8Z" fill="#ffce36"/><path d="M18 27L25 11H35L42 27M18 50L25 34H35L42 50" fill="#12324a"/><path d="M30 13v6m0 18v6" stroke="white"/>`,
   cup:`<path stroke="#ffb723" stroke-width="5" d="M16 14H4Q5 34 23 34m21-20h12q0 20-19 20" fill="none"/>
     <path fill="#ff9c1a" d="M26 32h8v14l11 3v5H15v-5l11-3z"/>
     <path fill="#ffce36" d="M12 8h36q-1 29-18 30Q14 37 12 8z"/>

@@ -12,6 +12,7 @@ import { Impacts } from './material-audio'
 import { WheelWells, RivalPack, BackupMotor } from './road-acoustics'
 import { rainBuffers, RainSound } from './rain-audio'
 import { MusicLibrary, type MusicTrack } from './music-library'
+import { GameMusic } from './game-music'
 import { MusicPlayer, localStream } from './music-player'
 import type { StoryPlay } from './story-play'
 import type { AtlasId } from './story-atlas'
@@ -490,7 +491,7 @@ class Landscape {
 class Road {
   private readonly landscape: Landscape
   private readonly sources: AudioScheduledSourceNode[] = []
-  private readonly bus: GainNode
+  readonly bus: GainNode
   private readonly motor: Motor
   private readonly induction?: Induction
   private readonly pipe: BiquadFilterNode
@@ -820,8 +821,13 @@ class Road {
   }
 }
 
+// One pitch per open flower, in road order. The right pair plays G–B,
+// the left A–D. A seek across multiple wheels never plays a chord.
+const gardenNotes:Record<number,number> = {1:783.99, 2:880, 4:987.77, 8:1174.66}
+
 export class Soundtrack {
   readonly library = new MusicLibrary()
+  private readonly playlist = new GameMusic(this.library)
   private player?: MusicPlayer
   private songLevel?: GainNode
   private lastSong?: MusicTrack
@@ -831,6 +837,7 @@ export class Soundtrack {
   private voice?: StoryVoice
   private guide?: StoryVoice
   private road?: Road
+  private openedFlowers = 0
   private scenery?: Landscape
   private raining = false
   private winter = false
@@ -851,7 +858,13 @@ export class Soundtrack {
   }
   get canSkipSong() {
     const channel = this.musicChannel
-    return channel !== undefined && this.library.tracks.some(t => t.place === channel || t.place === 'both')
+    return channel !== undefined && this.playlist.tracks.some(t => t.place === channel || t.place === 'both')
+  }
+  get gamePlaylist() { return this.playlist.enabled }
+  get gamePlaylistSaved() { return this.playlist.saved }
+  toggleGamePlaylist() {
+    this.playlist.enabled = !this.playlist.enabled
+    this.player?.refresh()
   }
   get nowPlaying() { return this.player?.nowPlaying }
   nextSong() { this.player?.next() }
@@ -869,7 +882,7 @@ export class Soundtrack {
       this.voice = speech()
       this.guide = speech()
       this.songLevel = s.bus(s.music, 0)
-      this.player = new MusicPlayer(this.library, localStream(s.ctx, this.songLevel), () => this.mixScore())
+      this.player = new MusicPlayer(this.playlist, localStream(s.ctx, this.songLevel), () => this.mixScore())
       this.mix()
     }
     const ctx = this.studio.ctx
@@ -912,10 +925,20 @@ export class Soundtrack {
     if (!id || this.scene === 'menu') this.guide?.pin(id)
   }
 
-  chime(frequency:number) {
+  chime(frequency:number, voice:'bell'|'flute'='bell') {
     const s=this.studio
     if(!s || !this.master || !this.sfx || this.scene!=='race' || !Number.isFinite(frequency)) return
     const t=s.ctx.currentTime, hz=Math.max(90,Math.min(1800,frequency))
+    if (voice==='flute') {
+      if (!this.road) return
+      // A soft breath into the same three partials. The race fader
+      // takes the tail with it on pause, photo mode or a restart.
+      const out=this.road.bus
+      s.note(out,t,'sine',hz*.986,.39,.17,0,.023,hz,.031)
+      s.note(out,t,'sine',hz*2.005,.21,.031,0,.018,hz*2)
+      s.note(out,t,'sine',hz*3.01,.17,.044,0,.012,hz*3)
+      return
+    }
     s.note(s.sfx,t,'sine',hz,.54,.25,0,.008,hz)
     s.note(s.sfx,t,'sine',hz*2.005,.28,.08,.08,.004,hz*2)
     s.note(s.sfx,t,'sine',hz*3.01,.12,.045,-.08,.003,hz*3)
@@ -1073,8 +1096,16 @@ export class Soundtrack {
     if (!this.studio || (this.scene !== 'race' && this.scene !== 'photo')) return
     if (this.road?.race !== race) {
       this.road?.stop()
+      this.openedFlowers = race.garden?.opened ?? 0
       this.road = new Road(this.studio, race, onCourse, this.raining, this.winter)
       this.road.mode(this.scene,this.master > 0 && this.sfx > 0)
+    }
+    const garden=race.garden
+    if (garden && garden.opened!==this.openedFlowers) {
+      const hz=gardenNotes[garden.opened & ~this.openedFlowers]
+      // Consume muted and stale events too. Resuming cannot replay them.
+      this.openedFlowers=garden.opened
+      if (hz && garden.since<.15 && dt>0 && dt<=.15) this.chime(hz,'flute')
     }
     this.road.update(dt, this.scene === 'photo')
     this.rain?.update(race)

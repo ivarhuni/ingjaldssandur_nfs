@@ -1,0 +1,48 @@
+/* One compass-side slot. The toy takes over from the ribbon between gates. */
+.story-wheels {
+  position:absolute;left:calc(50% + 2.65em);top:var(--inset);width:7.6em;
+  filter:drop-shadow(.07em .14em .08em #06152980);
+}
+.story-wheels svg {display:block;width:100%;overflow:visible}
+.story-wheels[data-state=finish] {
+  left:50%;width:min(23vw,42vh);transform:translateX(-50%) rotate(-8deg);
+}
+/* Leave the finish line and the open logbook clear in the cinematic view. */
+.story-wheels[data-motion][data-state=finish] {
+  left:auto;right:3.5vw;top:29.5%;width:min(17vw,32vh);transform:rotate(-8deg);
+}
+.story-seat-hud[data-wheel] [data-seat-item] svg {width:2em;height:2em}
+.story-seat-hud[data-wheel] [data-seat-boost] span {position:absolute;clip-path:inset(50%)}
+.story-seat-hud[data-wheel=pinned] [data-seat-item] kbd {background:var(--ice)}
+@media (max-height:630px),(max-width:960px) {
+  .story-wheels {left:calc(50% + 2.42em);width:6.8em}
+  .story-seat-hud[data-wheel] .seat-badge svg:first-child {display:none}
+}
+@media (orientation:portrait) {
+  .story-wheels {left:calc(69% + 2em);width:19vw}
+  .story-wheels[data-state=finish] {top:19vh}
+  .story-wheels[data-state=catch] svg>path {display:none}
+  .story-wheels .wheel-roll {transform:none!important}
+}
+@media (prefers-reduced-motion:reduce) {
+  .story-wheels .wheel-roll {transform:none!important}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .story-wheels[data-motion] .wheel-pin {transform-origin:32px 33px;animation:wheel-pin .32s ease-out}
+  .story-wheels[data-motion] .wheel-fit {animation:wheel-fit .55s ease-out}
+  .story-wheels[data-motion][data-state=finish] .wheel-toy {animation:wheel-home 1s ease-out}
+}
+@keyframes wheel-pin {
+  0% {transform:scale(.8)}
+  45% {transform:scale(1.14)}
+}
+@keyframes wheel-fit {
+  0% {transform:translate(var(--dx),var(--dy)) scale(2)}
+  52% {transform:translate(calc(var(--dx)*.45),calc(var(--dy)*.45 - 6px)) scale(1.5) rotate(190deg)}
+  100% {transform:rotate(360deg)}
+}
+@keyframes wheel-home {
+  0% {transform:translate(-49px,32px) rotate(-6deg)}
+  68% {transform:translate(6px,0)}
+  82% {transform:translate(-2px,0)}
+}

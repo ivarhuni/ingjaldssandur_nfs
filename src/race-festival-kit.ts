@@ -4,6 +4,11 @@ import type { SkyLight } from './sky'
 import type { Track } from './types'
 import type { RunwayFormation } from './runway-formation'
 import { HallLanterns } from './hall-lanterns'
+import type { GardenPose } from './pinwheel-garden'
+import type { BellPose } from './brekka-bell'
+import type { FarmGulls } from './farm-gulls'
+import type { FarmParade } from './farm-parade'
+import { FordMitten } from './ford-mitten'
 import { WhaleBreach } from './whale-breach'
 
 export { pivot, tau, type Point } from './story-machinery-parts'
@@ -115,6 +120,12 @@ export class Festival {
   readonly root=new T.Group()
   lanterns?:HallLanterns
   whales?:WhaleBreach
+  mitten?:FordMitten
+  bells?:(pose:BellPose|undefined,station:number,seconds:number,motion:boolean)=>void
+  gulls?:(distance:number,flight:FarmGulls|undefined,motion:boolean)=>void
+  puppets?:(act:FarmParade['act'],seconds?:number)=>void
+  garden?:GardenPose
+  gustLap=0
   private readonly poses:Array<(seconds:number,distance:number,formation?:RunwayFormation)=>void>=[]
   private readonly clock=new T.Uniform(0)
   private readonly paint:T.MeshLambertMaterial
@@ -165,12 +176,21 @@ export class Festival {
       pose(seconds,T.MathUtils.smootherstep(gap,-80,24)*(1-T.MathUtils.smootherstep(gap,24,164)),distance,formation)
     })
   }
-  update(seconds:number,distance=0,response?:RunwayFormation|HallLanterns|WhaleBreach) {
+  update(seconds:number,distance=0,response?:RunwayFormation|HallLanterns|WhaleBreach|FordMitten,pinwheelGust=false,
+    parade?:FarmParade,motion=true,gulls?:FarmGulls,bell?:BellPose,garden?:GardenPose) {
+    this.garden=garden
+    this.bells?.(bell,distance%this.track.length,seconds,motion)
+    this.gulls?.(distance%this.track.length,gulls,motion)
+    this.puppets?.(parade?.act??0,motion?parade?.elapsed:undefined)
     this.clock.value=seconds
     this.lanterns=response instanceof HallLanterns ? response : undefined
     this.whales=response instanceof WhaleBreach ? response : undefined
-    const formation=response instanceof HallLanterns || response instanceof WhaleBreach ? undefined : response
-    const lap=distance%this.track.length
-    for(const pose of this.poses)pose(seconds,lap,formation)
+    this.mitten=response instanceof FordMitten ? response : undefined
+    const formation=response instanceof HallLanterns || response instanceof WhaleBreach || response instanceof FordMitten
+      ? undefined : response
+    // Use the same interpolated station as the car, including on a lap seam.
+    this.gustLap=pinwheelGust ? Math.floor(distance/this.track.length)+1 : 0
+    const station=distance%this.track.length
+    for(const pose of this.poses)pose(seconds,station,formation)
   }
 }

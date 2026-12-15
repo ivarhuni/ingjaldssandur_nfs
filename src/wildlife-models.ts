@@ -61,14 +61,19 @@ function seabird(index:number) {
   }
   const head=f.joint(body,'Head',puffin?9:17,puffin?22:15.3)
   root.scale.setScalar(.012)
-  return {root,pose(time:number,excited:number,moving:number){
+  return {root,pose(time:number,excited:number,moving:number,look=0,blend=1){
     const walk=Math.sin(time*9)*moving
     legs[0].rotation.z=walk*.19
     legs[1].rotation.z=-walk*.19
     body.position.y=height+Math.abs(walk)*1.4
     body.rotation.z=.025*Math.sin(time*3)+excited*.12
-    head.rotation.z=.075*Math.sin(time*3.7)+excited*.21
-    head.rotation.y=-.2+.23*Math.sin(time*1.7)-excited*.57
+    // The gull faces left. A nudge towards the bill shows its profile,
+    // the other way brings the face around to the photographer.
+    const facing=gull?-1:1, profile=look===facing
+    const pitch=look?(profile?.16:-.16):.075*Math.sin(time*3.7)+excited*.21
+    const yaw=look?facing*(profile?.12:-.76):-.2+.23*Math.sin(time*1.7)-excited*.57
+    head.rotation.z=T.MathUtils.lerp(head.rotation.z,pitch,blend)
+    head.rotation.y=T.MathUtils.lerp(head.rotation.y,yaw,blend)
   }}
 }
 

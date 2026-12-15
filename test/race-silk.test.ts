@@ -97,3 +97,62 @@ test('paint and cloth both respond at the interpolated lip, before the next phys
   assert.equal(art.root.visible,false)
   assert.equal(mask(),0)
 })
+
+test('a pair weaves only those two dyes, starting with the lane just crossed, even before the next tick',()=>{
+  const track=racingTracks[0],{lip}=silkJump(track)!
+  const lanes=[-1,0,1] as const
+  const launches=lanes.map(lane=>launch(track,lane*4))
+  for(const motion of [true,false])for(const bumper of [true,false]){
+    const plain=launches.map(({art,scene,flight},lane)=>{
+      flight.silkMask=1<<lane
+      art.update(scene,motion,bumper)
+      return art.root.geometry.getAttribute('color').array.slice()
+    })
+    for(const [lane,{art,scene,flight,mask,start,end}] of launches.entries()){
+      const {position,color}=art.root.geometry.attributes
+      const shape=position.array.slice()
+      for(let previous=0;previous<3;previous++){
+        flight.silkMask=(1<<previous)|(1<<lane)
+        art.update(scene,motion,bumper)
+        assert.deepEqual(position.array,shape)
+        if(lane===previous){
+          assert.deepEqual(color.array,plain[lane])
+          continue
+        }
+        // Every row is either a piece of one of the two original
+        // ribbons or an ivory seam. The two sides have matching panels.
+        for(let v=0;v<color.count;v++){
+          const same=(index:number)=>[0,1,2].every(k=>color.array[3*v+k]===plain[index][3*v+k])
+          const row=Math.floor(v/7)%21
+          if(!row || row===12)assert(same(lane))
+          if(row===7 || row===20)assert(same(previous))
+          if(!same(lane) && !same(previous)){
+            const r=color.getX(v),g=color.getY(v),b=color.getZ(v)
+            assert(r>=g && g>=b && b>r*.65)
+          }
+        }
+      }
+      // A previous colour is present in the history while this frame
+      // alone has crossed the lip. Sampling it never mutates the history.
+      flight.reset()
+      flight.step(lip-.2,scene.player.lateral,44)
+      const prior=1<<((lane+1)%3)
+      flight.silkMask=prior
+      scene.player.distance=lip+.1
+      art.update(scene,motion,bumper)
+      assert.equal(mask(),prior|1<<lane)
+      assert.equal(flight.silkMask,prior)
+      const tween=color.array.slice()
+      flight.step(lip+.1,scene.player.lateral,44)
+      art.update(scene,motion,bumper)
+      assert.deepEqual(color.array,tween)
+      art.reset()
+      flight.reset()
+      flight.step(lip-.2,scene.player.lateral,44)
+      flight.step(lip+.1,scene.player.lateral,44)
+      scene.player.distance=start+(end-start)*.45
+      art.update(scene,motion,bumper)
+      assert.deepEqual(color.array,plain[lane])
+    }
+  }
+})

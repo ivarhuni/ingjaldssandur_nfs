@@ -1,0 +1,90 @@
+/* Players stay in controller order beside the whole field. The menu is
+   the only focusable part of this screen, even on a twelve-car grid. */
+.overlay.split-results {
+  left:var(--pad);right:var(--pad);
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);
+  grid-template-areas:"heading field" "drivers field" "controls field";
+  align-items:center;gap:2.2vh 4vw;
+  font-size:clamp(14px,min(1.5vw,2.65vh),36px);
+  font-variant-numeric:tabular-nums;
+}
+.split-results [data-seat="0"] {--seat:var(--ice)}
+.split-results [data-seat="1"] {--seat:#ffca47}
+.split-heading {grid-area:heading}
+.split-heading>div {
+  color:#c9deee;font:700 max(12px,.96em)/1.2 var(--display);
+  text-transform:uppercase;letter-spacing:.055em;
+}
+.split-results .split-heading h2 {
+  display:flex;align-items:center;gap:.38em;margin-top:.1em;
+  font-size:min(5.4vw,9vh);line-height:1;
+}
+.split-heading h2::after {
+  content:"";width:1.56em;height:.78em;transform:skew(-12deg);
+  background:repeating-conic-gradient(#f7fafc 0 25%,transparent 0 50%) 0 0/.52em .52em;
+  mask-image:linear-gradient(90deg,black,transparent);
+}
+.split-result-players {grid-area:drivers;display:grid;gap:1.35vh;min-width:0}
+.split-result-player {
+  min-width:0;padding:.55em 1em .65em;border-left:.31em solid var(--seat);
+  background:linear-gradient(100deg,#122c43f7,#061425ef);
+}
+.split-result-player h3 {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  gap:.56em;color:var(--seat);font:700 1.29em/1.15 var(--body);
+}
+.split-result-player h3 b {
+  padding:.14em .54em .18em;color:var(--navy);background:var(--seat);
+  font:italic 800 1em/1 var(--display);
+  clip-path:polygon(.2em 0,100% 0,calc(100% - .2em) 100%,0 100%);
+}
+.split-result-player h3 small {color:#d3e1eb;font:600 max(12px,.75em)/1.1 var(--body)}
+.split-results bdi {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.split-finish,.split-points {display:flex;justify-content:space-between;align-items:baseline;gap:.7em}
+.split-finish {margin-top:.14em;font:700 2em/1.1 var(--display)}
+.split-finish strong {font:italic 800 1em/1.1 var(--display);text-transform:uppercase}
+.split-points {
+  padding-top:.36em;margin-top:.46em;border-top:1px solid #d4ecff40;
+  color:#d3e1eb;line-height:1.1;
+}
+.split-points span:first-child {margin-right:auto}
+.split-points strong {color:var(--seat);font-size:1.14em}
+.split-field {
+  grid-area:field;width:100%;border-spacing:0;table-layout:fixed;
+  background:#061526f2;text-align:right;white-space:nowrap;
+}
+.split-field caption {
+  padding:.54em .87em;background:#132d46fa;
+  font:700 1.04em/1.2 var(--display);letter-spacing:.04em;text-transform:uppercase;
+}
+.split-field caption span {float:left;color:white;font:italic 800 1.36em/1 var(--display)}
+.split-field :is(th,td) {padding:0;font-weight:inherit}
+.split-field tr>*:first-child {width:3em;text-align:center;font-weight:700}
+.split-field tr>*:nth-child(2) {text-align:left}
+.split-field tr>*:last-child {padding-right:1em;width:7.6em}
+.split-field tr>*:nth-child(3):not(:last-child) {width:4.2em}
+.split-field tr>*:nth-child(4) {width:4.4em}
+.split-field thead {
+  color:#b9cfe4;font:700 max(12px,.92em)/1 var(--display);
+  letter-spacing:.05em;text-transform:uppercase;
+}
+.split-field thead tr {height:4.5vh}
+.split-field tbody tr {height:5.82vh}
+.split-field tbody tr:nth-child(odd) {background-color:#bedbff0b}
+.split-field tbody tr:is([data-seat="0"],[data-seat="1"]) {
+  background:var(--seat);color:var(--navy);font-weight:700;
+}
+.split-field tbody th span {float:left;width:2.65em;color:#aec8df;font-family:var(--display)}
+.split-field :is([data-seat="0"],[data-seat="1"]) th span {color:inherit}
+.split-field td:last-child {font-weight:700}
+.overlay.split-results .menu {
+  grid-area:controls;align-self:end;width:min(96%,54vh);margin-top:0;
+}
+.split-results .menu .action {height:6.6vh;min-height:0;font-size:min(2.15vw,3.65vh)}
+@media (orientation:landscape) and (max-height:480px) {
+  .overlay.split-results {font-size:12px;row-gap:1.4vh}
+  .split-result-player {padding:.42em .78em}
+  .split-finish {font-size:1.72em}
+  .split-points {padding-top:.22em;margin-top:.24em}
+  .split-field tbody tr {height:5.95vh}
+}

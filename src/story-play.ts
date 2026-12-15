@@ -6,12 +6,13 @@ import type { StoryInput } from './story-controls'
 import { StoryPage } from './story-games'
 import type { Drive } from './types'
 
+export type PenHint='demo'|'call'|'tap'
 export type StoryAction = 'call'|'pen'|'mow'|'rake'|'bale'|'home'|'wrap'|'stack'|'load'|
   'feed'|'collect'|'sort'|'wood'|'deliver'|'watch'|'snow'|'gate'|'finish'
 type Point = {x:number,z:number}
 export type StoryGoal = Point & {radius:number,action:StoryAction}
 type Route = readonly (readonly StoryGoal[])[]
-type Checkpoint = {id:StoryId,step:number,target:number,game?:true}
+type Checkpoint = {id:StoryId,step:number,target:number,game?:true,wheels?:number}
 export type StorySave = {completed:StoryId[],active:Checkpoint|null}
 type Journal = StorySave & {checkpoints:Partial<Record<StoryId,Checkpoint>>}
 type Store = Pick<Storage,'getItem'|'setItem'>
@@ -42,6 +43,8 @@ const station = (d:number):Point=>{
 // The courses and work sites are play spaces. Coordinates use the existing
 // Brekka frame, survey line, farm footprints and shoreline in the 624 world.
 const grid = 6010
+export const rallyOpeningGates = 2
+export const wheelRange = 180
 export const storyGates:readonly number[] = [6180,6460,6920,7410,7910,8330,8750]
 const starts:Record<StoryId,Point>={
   sheep:roamStart, mow:storyBarn, rake:storyBarn, bale:storyBarn, wrap:storyBarn,
@@ -105,10 +108,14 @@ function pageStep(id:StoryId) {
 }
 function checkpoint(value:unknown):Checkpoint|null {
   if(!value || typeof value!=='object')return null
-  const {id,step,target,game}=value as Checkpoint
+  const {id,step,target,game,wheels}=value as Checkpoint
   if(!isId(id) || !Number.isInteger(step) || !Number.isInteger(target) ||
     !routes[id][step]?.[target])return null
   if(game===true && target===0 && step===pageStep(id))return {id,step,target,game:true}
+  // The target is the next gate. On the final drive all seven have passed.
+  const passed=step===0?target:storyGates.length
+  if(id==='rally' && typeof wheels==='number' && Number.isInteger(wheels) &&
+    wheels>0 && wheels<=passed-rallyOpeningGates)return {id,step,target,wheels}
   return {id,step,target}
 }
 // A visit to another chapter must not erase a child's half-finished job.
@@ -171,6 +178,25 @@ export class StoryPlay {
   private approach=0
   private from={x:0,z:0}
   helped=false
+  wheels=0
+  wheelCaught=false
+  get wheelGate() {
+    return this.chapter.id==='rally' && this.phase==='drive' && !this.game &&
+      this.step===0 && this.target>=rallyOpeningGates
+  }
+  get wheelReady() {return this.wheelGate && !this.wheelCaught && this.distance<=wheelRange}
+  wave=0
+  waveGate=-2
+  penCall=false
+  penPressed=false
+  penCue?:PenHint
+  cancelPenCall() {
+    this.penCall=this.penPressed=false
+    if(this.penCue)this.penCue='call'
+  }
+  get penHint() {
+    if(this.phase==='drive' && !this.game && this.goal.action==='pen')return this.penCue
+  }
   private turning=0
   spark=0
   get streak() {
@@ -191,6 +217,7 @@ export class StoryPlay {
     if(saved) {
       this.step=saved.step
       this.target=saved.target
+      this.wheels=saved.wheels??0
       this.phase='drive'
       if(saved.game)this.openPage()
     }
@@ -211,6 +238,7 @@ export class StoryPlay {
 
   replayPage() {
     if(!this.replayId)return false
+    this.cancelPenCall()
     if(!this.game)this.replayFrom='drive'
     else if(this.game.won)this.replayFrom??='cheer'
     this.openPage()
@@ -268,6 +296,7 @@ export class StoryPlay {
       if(data.active?.id===id)data.active=Object.values(data.checkpoints).at(-1)??null
     } else {
       data.active={id,step:this.step,target:this.target}
+      if(this.wheels)data.active.wheels=this.wheels
       if(this.game && !this.game.won)data.active.game=true
       data.checkpoints[id]=data.active
     }
@@ -301,6 +330,11 @@ export class StoryPlay {
   }
 
   place(run:RoamDrive) {
+    this.wave=0
+    this.waveGate=-2
+    this.wheelCaught=false
+    this.penCall=this.penPressed=false
+    this.penCue=undefined
     const previous=this.goals[this.target-1] ?? this.route[this.step-1]?.at(-1) ?? starts[this.chapter.id]
     run.x=previous.x
     run.z=previous.z
@@ -366,6 +400,16 @@ export class StoryPlay {
   }
 
   update(dt:number,run:RoamDrive,input:StoryInput) {
+    this.penPressed=false
+    // The flags finish their salute on the same poles, even when the
+    // rider passes them or the last gate opens the jumping game.
+    if(this.wave>0) {
+      this.wave-=dt/1.1
+      if(this.wave<1e-8) {
+        this.wave=0
+        this.waveGate=-2
+      }
+    }
     // A gate's boost window expires while the car is parked on a page.
     this.spark=Math.max(0,this.spark-dt/1.2)
     if(!this.spark && !this.progress)this.helped=false
@@ -383,6 +427,14 @@ export class StoryPlay {
     }
     if(run.recovered || input.reset || this.turning>3.5) {this.place(run);return}
     this.measure(run)
+    if(input.item && dt>0 && !this.wave && this.goal.action==='snow') {
+      this.waveGate=this.target
+      this.wave=1
+    }
+    // On the road Item is a fresh press from the helper or solo player.
+    // Keep a catch through a missed approach, but only bank it on crossing.
+    if(input.item && dt>0 && this.wheelReady)this.wheelCaught=true
+    if(this.goal.action==='pen' && input.item && dt>0 && !this.penCall)this.penPressed=this.penCall=true
     const help=input.item && this.canHelp
     // Once hooked, a load stays hooked through the turn.
     if(!this.progress && !this.inRange && !help && !(this.pickup && clipsPickup(this.from,run,this.goal)))return
@@ -400,6 +452,10 @@ export class StoryPlay {
       this.progress=Math.min(1,this.progress+Math.min(.1,dt)*rate/seconds)
       if(this.progress<1)return
     }
+    if(this.wheelCaught) {
+      this.wheels++
+      this.wheelCaught=false
+    }
     this.bend=this.progress=this.turning=0
     this.spark=1
     run.nitro=1
@@ -410,6 +466,7 @@ export class StoryPlay {
       this.openPage()
       if(this.game)run.speed=run.steer=0
     } else {
+      this.penCall=false
       this.phase='outro'
       // At the lookout, play Árelía's existing drive clip before the two
       // closing lines. One stop and the same completed chapter checkpoint.

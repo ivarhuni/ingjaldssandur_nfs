@@ -6,7 +6,7 @@ import { pasture } from './story-world-meadow'
 import { flock } from './story-world-flock'
 import { farmWork } from './story-world-festival'
 
-export type StorySite = Pick<FieldContext,'root'|'ground'|'motion'|'light'|'winter'>
+export type StorySite = Pick<FieldContext,'root'|'ground'|'motion'|'light'|'winter'|'chime'>
 export type StoryDriver = {x:number,z:number,yaw:number,speed:number,recovered?:boolean}
 export type StoryScene = (driver:StoryDriver,dt:number,time:number)=>void
 
@@ -144,7 +144,7 @@ export class StoryWorld {
   private readonly animated:boolean
 
   constructor(ctx:StorySite,story:StoryPlay,wrappingTable?:T.Group,baler?:Baler) {
-    const site={root:this.root,ground:ctx.ground,light:ctx.light,motion:ctx.motion,winter:ctx.winter}
+    const site={root:this.root,ground:ctx.ground,light:ctx.light,motion:ctx.motion,winter:ctx.winter,chime:ctx.chime}
     this.animated=ctx.motion!==false
     this.root.name='Heim · chapter '+story.chapter.id
     ctx.root.add(this.root)

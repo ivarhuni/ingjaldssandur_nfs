@@ -1,3 +1,5 @@
+import { WheelHud } from './story-wheels'
+import { callBadge, sheepPath, showCall } from './story-call'
 import { handset, storyCall } from './handset'
 import { storyPortrait } from './story-portraits'
 import { christmasEntry } from './christmas-hud'
@@ -12,7 +14,7 @@ import type { StoryHero } from './story-controls'
 // Aron's logbook show what he draws after each drive.
 const drawings = {
   assist:'M16 2l4.5 9.1 10 1.5-7.2 7 1.7 10L16 25l-9 4.6 1.7-10-7.2-7 10-1.5Z',
-  sheep:'M8 14C1 9 5 3 11 6Q16 0 21 6C27 3 31 9 24 14Q16 11 8 14ZM8 14C-2 13 2 24 8 19M24 14C34 13 30 24 24 19M8 14Q7 29 16 29Q25 29 24 14M12 18v1m8-1v1m-6 4 2 1 2-1',
+  sheep:sheepPath,
   mow:'M3 27h26M8 22 5 12l8 8L12 5l6 14 7-11-2 12 6-3M4 22h24',
   rake:'M16 3v16M5 20h22v7M5 27v-7l11-7 11 7M12 20v7m8-7v7',
   bale:'M12 6a9 10 0 1 0 .1 0H20a9 10 0 1 1 0 20H12M12 16q0-3 3-1c3 4-4 8-7 3s3-10 9-6M22 11h5m-4 9h4',
@@ -192,6 +194,7 @@ export class StoryHud {
   private lastLine?:StoryLine
   private lastGoal?:StoryPlay['goal']
   private chapter?:StoryId
+  private wheels?:WheelHud
   private angle=Infinity
   private progress=-1
   private game?:StoryPage
@@ -209,6 +212,7 @@ export class StoryHud {
         <span data-pointer><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 36 33 20 26 4 33Z" fill="#fff" stroke="#081c30" stroke-width="3.4" stroke-linejoin="round"/></svg></span>
         <b data-distance></b>
       </div>
+      <div class="story-wheels" hidden></div>
       <div class="story-spark" role="status">${icon('check')}${icon('bolt')}<span></span></div>
       <div class="story-page">
         <div class="story-page-header">
@@ -239,6 +243,7 @@ export class StoryHud {
         </button>
       </div>
       <div class="story-instruments">
+        ${callBadge}
         <div class="story-assist" hidden>${icon('assist')}<kbd></kbd><b></b></div>
         <div class="story-command" role="status" aria-atomic="true"><kbd></kbd><b></b><i></i></div>
         <div class="story-speed"><span data-reset></span><strong></strong> km/h</div>
@@ -248,7 +253,7 @@ export class StoryHud {
       picture:el('[data-picture]'), chapter:el('[data-chapter]'), task:el('[data-task]'), track:el('[data-track]'),
       compass:el('.story-compass'), pointer:el('[data-pointer]'), distance:el('[data-distance]'),
       spark:el('.story-spark span'), voice:el('.story-voice'),
-      assist:el('.story-assist'), helperKey:el('.story-assist kbd'), helperTask:el('.story-assist b'),
+      call:el('[data-pen-hint]'), assist:el('.story-assist'), helperKey:el('.story-assist kbd'), helperTask:el('.story-assist b'),
       face:el('[data-face]'), name:el('[data-name]'), role:el('[data-role]'), words:el('[data-words]'),
       confirm:el('button kbd'), next:el('button span'), key:el('.story-command kbd'),
       command:el('.story-command b'), progress:el('.story-command i'), speed:el('strong'), reset:el('[data-reset]'),
@@ -374,6 +379,8 @@ export class StoryHud {
   update(story:StoryPlay,speed:number,coop=false) {
     const {ui,root}=this
     const {phase,chapter,quietLeg,canHelp}=story
+    const call=coop?undefined:story.penHint
+    showCall(ui.call,call,call?this.ctx.hint?.('item')??'V':'')
     const helped=coop && phase==='drive' && !story.game && story.helped
     if(root.hasAttribute('data-can-help')!==canHelp)root.toggleAttribute('data-can-help',canHelp)
     if(root.hasAttribute('data-helped')!==helped)root.toggleAttribute('data-helped',helped)
@@ -383,6 +390,10 @@ export class StoryHud {
       write(ui.helperTask,interaction(story.goal.action))
     }
     if(phase==='done')return
+    if(chapter.id==='rally') {
+      this.wheels??=new WheelHud(root.querySelector('.story-wheels')!,this.ctx.motion!==false)
+      this.wheels.update(story)
+    }
     const line=quietLeg?undefined:story.line
     if(this.chapter!==chapter.id) {
       this.chapter=chapter.id

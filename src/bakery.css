@@ -54,6 +54,17 @@
 .bk-patterns button:nth-child(2) {color:#ff7058}
 .bk-patterns button:nth-child(3) {color:var(--ice)}
 .bk-patterns button:is(:focus-visible,:hover) {background:var(--focus);color:white}
+.bk-patterns[data-pick="-1"] button:nth-child(1),
+.bk-patterns[data-pick="0"] button:nth-child(2),
+.bk-patterns[data-pick="1"] button:nth-child(3) {
+  --stamp-arc:'';position:relative;translate:0 -.34em;outline-offset:.5em;
+  box-shadow:0 0 0 .28em var(--ink),0 0 0 .4em var(--gold),0 .22em 0 .4em #462330;
+}
+.bk-patterns button::after {
+  content:var(--stamp-arc,none);position:absolute;inset:-.44em;pointer-events:none;
+  border:.28em solid var(--ice);border-radius:50%;
+  mask:conic-gradient(#000 var(--hold),transparent 0);
+}
 .bk-voice {
   position:absolute;left:3vw;right:3vw;bottom:2.1vh;min-height:16vh;padding:.6em 1em;
   gap:1.15em;background:#0b1729f7;border-left:.38em solid var(--gold);

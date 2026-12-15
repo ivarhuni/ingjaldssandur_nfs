@@ -63,6 +63,8 @@ export function makeSilk(track:Track,mark:(mask:number|undefined)=>void) {
     const wave=motion?(u-jumpLip)*14:0
     const rainbow=chain.silkMask===7
     const lane=chain.silkLane+1
+    const other=chain.silkMask & ~(1<<lane)
+    const pair=other===1 ? 0 : other===2 ? 1 : other===4 ? 2 : -1
     const height=position.y+pose.lift
     // The ivory hems twist outwards, keeping the traffic directly ahead
     // visible. In the bumper lens the cloth flies further ahead of the car.
@@ -87,6 +89,13 @@ export function makeSilk(track:Track,mark:(mask:number|undefined)=>void) {
             y+hem[j]*dy,position.z+right.z*cross+forward.z*cut)
           const shade=Math.floor(band)
           dye.copy(colours[shade]).lerp(colours[(shade+1)%3],smooth(band-shade,.32,1))
+          if(pair>=0) {
+            // Four broad panels. The new flight starts at the car and
+            // ivory stitches run diagonally across the existing folds.
+            const row=i+(j<3 ? 1 : 0)
+            if(row===5 || row===10 || row===15)dye.copy(pearl)
+            else if((row>5 && row<10) || row>15)dye.copy(colours[pair])
+          }
           if(j===1||j===5)dye.lerp(pearl,.86)
           dye.multiplyScalar(folds[j]*gleam)
           paint.setXYZ(v++,dye.r,dye.g,dye.b)

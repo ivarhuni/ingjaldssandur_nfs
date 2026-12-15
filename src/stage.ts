@@ -22,6 +22,8 @@ import { isRacingTrack, makeTrackFrame } from './tracks'
 import { isDescent } from './descent'
 import { DescentCamera } from './descent-camera'
 import { Chase } from './chase'
+import { SplitViews } from './split-views'
+import { withPlate } from './plates'
 import { Shutter, type Expose } from './shutter'
 import { makeGhostCar } from './ghost-car'
 import type { LapGhost } from './lap-ghost'
@@ -154,6 +156,7 @@ export class Stage {
   private descentCamera = new DescentCamera()
   private replaySide = 0
   private chase = new Chase()
+  private split?:SplitViews
   private shutter?:Shutter
   private get shutterLimited() { return this.adaptive?.shutterLimited ?? false }
   private ratio = 1
@@ -234,6 +237,12 @@ export class Stage {
     }
     if(this.mode==='off') return
     this.mode = 'off'
+    if(this.split) {
+      this.split=undefined
+      const size=this.canvas.getSize(new T.Vector2())
+      this.view.aspect=size.x/Math.max(1,size.y)
+      this.view.updateProjectionMatrix()
+    }
     this.ghost=this.reference=undefined
     this.shadows=undefined
     this.canvas.shadowMap.enabled=false
@@ -485,7 +494,18 @@ export class Stage {
     this.landscapeView(eye,target,fov,dt)
   }
   start(race:Race,tune:Tune,reference?:LapGhost,light=this.p.light) {
+    this.startRace(race,tune,reference,light)
+  }
+  startSplit(first:Race,second:Race,tune:Tune,secondTune:Tune,secondPlate:string,light:SkyLight) {
+    this.startRace(first,tune,undefined,light,{second,secondTune,secondPlate})
+  }
+  private startRace(race:Race,tune:Tune,reference:LapGhost|undefined,light:SkyLight,
+                    pair?:{second:Race,secondTune:Tune,secondPlate:string}) {
     const farm=this.landscape(race.track,light,'race',race.racers.length>1)
+    if(pair) {
+      this.split=new SplitViews(pair.second)
+      this.split.camera.near=this.view.near
+    }
     this.reference=reference
     if(light==='rain') {
       this.startRain()
@@ -503,6 +523,10 @@ export class Stage {
       if (race.items.competitive) {
         this.flight = new FlightPrizeArt(race.track,this.view)
         this.scene.add(this.flight.root)
+        if(this.split) {
+          this.split.flight=new FlightPrizeArt(race.track,this.split.camera)
+          this.scene.add(this.split.flight.root)
+        }
         if(race.starLift)this.starLift=new StarLiftArt(this.scene,race.track)
         if(race.driftKite)this.driftKite=new DriftKiteArt(this.scene,race.track)
         if(race.tern)this.tern=new TernRaceArt(this.scene,race.track)
@@ -524,14 +548,17 @@ export class Stage {
     this.shadows!.prepare(this.scene)
     this.canvas.compile(this.scene,this.view)
     this.canvas.getContext().flush()
-    if(race.racers.length===localGridSize) this.grid=new GridDetail(race)
+    if(pair || race.racers.length===localGridSize) this.grid=new GridDetail(race,pair?.secondPlate)
     for(const [i,driver] of race.racers.entries()) {
-      const car = i && this.grid ? this.grid.rival(driver.car,i)
+      // Both players keep the full garage model even when sharing a car ID.
+      const car = i===1 && pair
+        ? withPlate(driver.car.id,this.grid!.plates[i],()=>makeVehicle(driver.car,pair.secondTune),'classic')
+        : i && this.grid ? this.grid.rival(driver.car,i)
         : makeVehicle(driver.car, driver===race.player?tune:makeTune(driver.car))
       this.finishVehicle(car,light)
       const dust = fitRoadDust(car,race.track,this.road!.pavement.material.map!,!!this.rain,this.p.winter)
       this.shadows!.prepare(car.root)
-      if(driver===race.player && race.racers.length>1) {
+      if((driver===race.player || (pair && i===1)) && race.racers.length>1) {
         this.canvas.compile(car.root,this.view,this.scene)
         this.canvas.getContext().flush()
       }
@@ -540,7 +567,7 @@ export class Stage {
       this.scene.add(car.root)
     }
     if(this.grid?.glow) this.scene.add(this.grid.glow.mesh)
-    if(race.turn || isDescent(race.track)) {
+    if(!pair && (race.turn || isDescent(race.track))) {
       this.ghost=makeGhostCar(race.player.car,tune,race.track,this.vehicles[0])
       this.scene.add(this.ghost.root)
     }
@@ -554,6 +581,7 @@ export class Stage {
     this.spindrift?.reset()
     this.stunts?.reset()
     this.flight?.reset()
+    this.split?.flight?.reset()
     this.spray!.reset()
     // Start the setting sun and its water glints from the same elevation.
     this.sky!.rewindSun()
@@ -568,6 +596,7 @@ export class Stage {
     this.road!.pavement.markGrid(race.racers)
     this.replaySide=0
     this.chase.reset()
+    this.split?.chase.reset()
     // GL drivers may wait until the first draw before compiling a Metal
     // pipeline. Warm the boost and four particle variants behind the loading
     // screen so gravel and sparks don't stall the first acceleration.
@@ -593,7 +622,8 @@ export class Stage {
         if(node instanceof T.Mesh) node.geometry.instanceCount=0
       }
     }
-    this.drawRace(race,0)
+    if(this.split)this.drawSplit(race,this.split.second,0)
+    else this.drawRace(race,0)
   }
   drawPhoto(eye:T.Vector3,target:T.Vector3,fov:number) {
     this.view.clearViewOffset()
@@ -642,20 +672,46 @@ export class Stage {
       window.setTimeout(()=>URL.revokeObjectURL(link.href),30000)
     },'image/jpeg',.97)
   }
+  drawSplit(first:SceneState,second:SceneState,dt:number) {
+    const split=this.split!
+    // A finisher keeps their own arrival clock. The shared grid still
+    // ages out completed opponents while the other driver finishes.
+    split.time=Math.max(first.time,second.time)
+    split.begin(this.canvas)
+    try {
+      split.frame(this.canvas,this.view,0)
+      this.drawDriver(first,dt,0)
+      split.frame(this.canvas,split.camera,1)
+      this.drawDriver(second,dt,1)
+    } finally {
+      split.end(this.canvas)
+    }
+    this.adaptToLoad(dt)
+  }
   drawRace(race:SceneState,dt:number,replay?:number,prime=false) {
+    return this.drawDriver(race,dt,0,replay,prime)
+  }
+  private drawDriver(race:SceneState,dt:number,seat:0|1,replay?:number,prime=false) {
     const {player,track} = race
-    const cam = this.view
+    const split=this.split
+    const cam = seat ? split!.camera : this.view
+    // The second lens resamples position-dependent scenery at the same
+    // instant. Only the first pass advances shared animation clocks.
+    const elapsed=seat ? 0 : dt
+    const time=split?.time ?? race.time
     const tractor = hasTallCab(player.car)
     this.reflected?.update(player.distance)
     const driver = track.at(player.distance,this.driving)
     const loop = !!this.stunts && inRaceLoop(track,player.distance)
     const bumper = replay===undefined && this.p.camera===2 && !loop
-    let lift=0, pitch=0
-    const live=replay===undefined ? this.liveRace : undefined
-    for(let i=0;i<this.vehicles.length;i++) {
+    let lift=seat ? split!.lift : 0, pitch=seat ? split!.pitch : 0
+    const live=seat ? split!.second : replay===undefined ? this.liveRace : undefined
+    // World transforms always use the authoritative P1 order. The local
+    // P2 frame swaps the first two racers for camera and item presentation.
+    if(!seat)for(let i=0;i<this.vehicles.length;i++) {
       const car = this.vehicles[i]
       const r = race.racers[i]
-      car.root.visible = i===0 ? !bumper : !r.finished || race.time-r.finished<=3
+      car.root.visible = i===0 ? !bumper : (split && i===1) || r.finished===null || time-r.finished<=3
       // Photo mode can reveal the player immediately from bumper view.
       // Keep the hidden chassis in step with its tyres and reflected lights.
       if(i && !car.root.visible) continue
@@ -665,6 +721,10 @@ export class Stage {
       if (!i && elevated) {
         lift=this.jump.lift
         pitch=this.jump.pitch
+      }
+      if(split && i===1) {
+        split.lift=elevated ? this.jump.lift : 0
+        split.pitch=elevated ? this.jump.pitch : 0
       }
       car.root.position.copy(frame.position).addScaledVector(frame.right,r.lateral)
       up.crossVectors(frame.right,frame.forward).normalize()
@@ -676,30 +736,40 @@ export class Stage {
       if (car.pool) car.pool.visible=!elevated || !this.jump.airborne
       if (this.stunts) car.root.scale.y=1-(this.p.motion?.046*this.jump.compression:0)
       if(live && this.p.motion) {
-        const hop=i===0 ? live.hop : i===live.proDrifterSlot ? live.proDrift?.hop
+        const hop=i===0 ? live.hop : i===1 && split ? split.second.hop : i===live.proDrifterSlot ? live.proDrift?.hop
           : i===2 ? live.cupDrift?.hop : 0
         if(hop)car.root.position.y+=hop*.16
       }
-      const gridRpm = i===0 && race.countdown > 0 && this.p.motion ? race.rpm : undefined
+      const gridRpm = race.countdown > 0 && this.p.motion
+        ? i===0 ? race.rpm : i===1 ? split?.second.rpm : undefined
+        : undefined
       car.update(dt,r.speed,r.steer,r.brake,prime||r.boost,this.p.motion,twist,gridRpm)
     }
     this.ghost?.update(replay===undefined?this.reference:undefined,race.time,dt,player.distance,player.lateral)
-    const nearby=this.grid?.follow(this.vehicles,undefined,prime) ?? this.vehicles
+    if(split) {
+      const finished=race.racers[1].finished
+      this.vehicles[seat].root.visible=!bumper
+      this.vehicles[1-seat].root.visible=finished===null || time-finished<=3
+    }
+    const nearby=this.grid?.follow(this.vehicles,undefined,prime,seat) ?? this.vehicles
     this.roadLights?.update(nearby)
     this.reflected?.updatePack(nearby)
     street.setStartLights(this.road!,race.countdown)
-    street.updateRoad(this.road!,dt,this.p.motion,player.distance)
+    street.updateRoad(this.road!,elapsed,this.p.motion,player.distance)
     if(this.feathers) {
       this.feathers.mesh.visible=!!live?.formation
       this.feathers.update(player.distance,this.p.motion ? live?.formation : undefined)
     }
-    updateWorld(this.world!,dt,this.p.motion,player.distance,live)
+    updateWorld(this.world!,elapsed,this.p.motion,player.distance,live)
     if(prime) this.grid?.lineUp(this.vehicles)
-    const launch=this.grid?.vapour(race)
-    this.vapour!.update(dt,launch??race,this.grid?.outlets??this.vehicles,this.p.motion)
-    this.stunts?.update(dt,race,this.p.motion,bumper)
-    this.spray!.update(dt,race,this.p.motion,this.vehicles,nearby)
-    this.spindrift?.update(player.distance,dt,this.p.motion,player.speed)
+    if(!seat) {
+      const launch=this.grid?.vapour(race)
+      this.vapour!.update(dt,launch??race,this.grid?.outlets??this.vehicles,this.p.motion)
+      const emitters=split ? split.emitters(nearby,this.vehicles[1]) : nearby
+      this.spray!.update(dt,race,this.p.motion,this.vehicles,emitters)
+    }
+    this.stunts?.update(elapsed,race,this.p.motion,bumper)
+    this.spindrift?.update(player.distance,elapsed,this.p.motion,player.speed)
     if(live) this.trainingArt?.update(live,this.p.motion)
     if(this.powers) {
       if(live)this.powers.update(live,race,this.p.motion,prime,bumper)
@@ -709,7 +779,7 @@ export class Stage {
     const here = this.here.copy(position).addScaledVector(right,player.lateral)
     // Follow the car's height through the vault, without pitching the chase
     // lens into the sky. On the ring the horizon stays fixed to the valley.
-    if (loop) here.copy(this.vehicles[0].root.position)
+    if (loop) here.copy(this.vehicles[seat].root.position)
     else here.y+=lift
     const look = track.at(player.distance+14,this.ahead)
     // The ghost overlaps the player at the start, so the normal proximity
@@ -719,10 +789,10 @@ export class Stage {
       this.ghost.root.quaternion.copy(this.vehicles[0].root.quaternion)
       this.ghost.root.visible=true
     }
-    aimHeadlights(this.beams,this.vehicles[0])
+    aimHeadlights(this.beams,this.vehicles[seat])
     const motion = this.p.motion?1:0
     const wide = this.p.camera===1
-    const chase=this.chase
+    const chase=seat ? split!.chase : this.chase
     chase.update(race,driver,look,dt,!!motion,tractor,wide,bumper)
     const kick = motion*race.impact
     const follow = wide?10.3:tractor?8.65:6.55
@@ -792,21 +862,25 @@ export class Stage {
     // Place the collected pins once the chase lens has settled for this
     // frame. Never consume pins in a shader warm-up or a replay.
     let flightNote=0
-    if(this.flight) {
-      if(!live || prime) this.flight.root.visible=false
-      else if(this.flight.update(race,this.p.motion,bumper) && dt>0) flightNote=this.flight.chain.count
+    const flight=seat ? split!.flight : this.flight
+    const otherFlight=seat ? this.flight : split?.flight
+    if(otherFlight)otherFlight.root.visible=false
+    if(flight) {
+      if(!live || prime) flight.root.visible=false
+      else if(flight.update(race,this.p.motion,bumper) && dt>0) flightNote=flight.chain.count
     }
     this.shadows!.follow(here.addScaledVector(f,11))
-    this.sky!.update(dt,cam,this.p.motion)
+    this.sky!.update(elapsed,cam,this.p.motion)
     if(this.rain) {
-      this.rainTime=race.time-race.countdown
+      this.rainTime=time-race.countdown
       this.rain.update(cam,nearby,this.rainTime,player.speed,this.p.motion,this.p.quality==='performance')
     }
     if(!prime && !bumper && replay===undefined) {
-      const focus=this.vehicles[0].root.position
-      for(let i=1;i<this.vehicles.length;i++){
+      const focus=this.vehicles[seat].root.position
+      for(let i=0;i<this.vehicles.length;i++){
+        if(i===seat)continue
         const {root}=this.vehicles[i]
-        const model=race.racers[i].car
+        const model=race.racers[seat && i===0 ? 1 : i].car
         if(root.visible && blocksDriver(cam.position,focus,root.position,hasTallCab(model)||model.id==='rover')) {
           root.visible=false
           this.obstructing.push(root)
@@ -814,7 +888,7 @@ export class Stage {
       }
     }
     let expose:Expose|undefined
-    if(replay===undefined && motion && this.p.quality!=='performance' &&
+    if(!split && replay===undefined && motion && this.p.quality!=='performance' &&
         (!this.shutterLimited || this.p.quality==='high') && (prime || chase.exposure>0)) {
       const shutter=this.shutter ??= new Shutter()
       // The 24 m strip continues well into the lens's peripheral blur.
@@ -824,13 +898,19 @@ export class Stage {
       expose=target=>shutter.draw(this.canvas,cam,driver,this.vehicles[0].root.position,player.speed,
         player.sideSpeed,chase.exposure*(1-.68*runway),bumper,tractor,prime,target)
     }
-    try { this.renderView(expose) }
-    finally {
+    try {
+      if(split) {
+        // The normal resolve and shutter own the full drawing buffer.
+        // Render directly so neither pass reads or clears its neighbour.
+        this.grid?.glow?.update(cam)
+        this.canvas.render(this.scene,cam)
+      } else this.renderView(expose)
+    } finally {
       // Restore photo mode, replays and the starting grid even on GPU loss.
       for(const root of this.obstructing)root.visible=true
       this.obstructing.length=0
     }
-    if(replay===undefined) this.adaptToLoad(dt)
+    if(!split && replay===undefined) this.adaptToLoad(dt)
     return flightNote
   }
 

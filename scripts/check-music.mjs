@@ -1,6 +1,6 @@
 // node scripts/check-music.mjs [--portable | --mac]
 // With no flag, serve the current source with Vite. Every run has its own
-// disposable profile. The filenames exercise the catalog, the audio is synthetic.
+// disposable profile. Verify the bundled opener before overriding it with synthetic imports.
 import assert from 'node:assert/strict'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
 import { createServer } from 'vite'
+import { testBrowser } from './test-browser.mjs'
 
 function tone(name, seconds, hz) {
   const rate = 8000, samples = rate * seconds
@@ -60,7 +61,7 @@ async function check(page) {
       const entry = window.songMeters.at(-1)
       if (!entry) return false
       const { clip, meter, samples } = entry
-      if (clip.duration !== seconds || clip.paused || clip.error || !clip.currentSrc.startsWith('blob:')) return false
+      if ((seconds ? clip.duration !== seconds : Math.abs(clip.duration - 383.4) > 1) || clip.paused || clip.error || !clip.currentSrc.startsWith('blob:')) return false
       meter.getFloatTimeDomainData(samples)
       return meter.context.state === 'running' && samples.some(x => Math.abs(x) > .02)
     }, duration)
@@ -78,12 +79,18 @@ async function check(page) {
     })
     assert.equal(end.playing, 1)
     assert.ok(end.released, 'The previous media element kept its source')
-    console.log(scene, duration + ' s WAV', time.toFixed(2), '→', end.time.toFixed(2), 's, decoded PCM')
+    console.log(scene, duration ? duration + ' s WAV' : 'Riders on the Storm', time.toFixed(2), '→', end.time.toFixed(2), 's, decoded PCM')
   }
 
   await screen('home')
   await open()
   assert.equal(await rows.count(), 0)
+  await playing('Fresh profile', 0)
+  assert.match(await page.locator('[data-music-now]').innerText(), /Riders on the Storm/)
+  await click('music-built-in')
+  await page.waitForFunction(() => window.songMeters.every(({clip}) => clip.paused && !clip.hasAttribute('src')))
+  await click('music-built-in')
+  await playing('Re-enabled', 0)
   const menu = tone('Chingy - I Do.wav', 32, 220)
   const race = tone('Helmet - Crashing Foreign Cars.wav', 36, 330)
   const extra = tone('Studio - Árósar.wav', 40, 440)
@@ -164,7 +171,7 @@ try {
     await page.waitForURL('sandur://game/index.html')
   } else {
     context = await chromium.launchPersistentContext(profile, {
-      channel:'chrome', viewport:{width:1280,height:800}, args:['--enable-unsafe-swiftshader','--mute-audio'],
+      ...testBrowser(['--enable-unsafe-swiftshader','--mute-audio']), viewport:{width:1280,height:800},
     })
     page = context.pages()[0]
     if (target === '--portable') await context.setOffline(true)
@@ -183,7 +190,7 @@ try {
   assert.deepEqual(errors, [])
   console.log(target, 'local music import, saved routing, real playback and removal passed')
 } catch (error) {
-  console.error(target, errors, await page?.locator('body').innerText({timeout:1500}).catch(() => ''))
+  console.error(target, errors, await page?.getAttribute('body', 'data-screen', {timeout:1500}).catch(() => ''), await page?.locator('body').innerText({timeout:1500}).catch(() => ''))
   throw error
 } finally {
   try { await Promise.all([app?.close(), context?.close(), server?.close()]) }

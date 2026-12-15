@@ -61,6 +61,62 @@ test('there is no timer or penalty, steering or pedal alone can finish',()=>{
   }
 })
 
+function shaping() {
+  const play=new BakePlay(false)
+  play.advance()
+  for(let i=0;i<portions.mix+portions.knead;i++)play.tap()
+  assert.equal(play.page.step,'shape')
+  return play
+}
+
+test('stamp charge follows steering, resets on release and stays out of the saved recipe',()=>{
+  const play=shaping(), left={...idle,steer:-1}
+  play.tick(.1,left)
+  assert.equal(play.stamp,-1)
+  assert.equal(play.holdFraction,.1*.75/.82)
+  assert.equal(new BakePlay(true).holdFraction,0)
+  play.tick(.1,idle)
+  assert.equal(play.stamp,0)
+  assert.equal(play.holdFraction,0)
+  for(let i=0;i<10;i++)assert.equal(play.tick(.1,left),false)
+  assert.ok(play.holdFraction>.9)
+  assert.equal(play.tick(.1,left),true)
+  assert.deepEqual(play.page.stamps,[-1])
+  assert.equal(play.holdFraction,0)
+})
+
+test('a late swing carries the charge and an immediate tap empties it',()=>{
+  const play=shaping(), pedal={...idle,throttle:1}
+  for(let i=0;i<7;i++)play.tick(.1,pedal)
+  play.tick(.1,{...pedal,steer:-1})
+  const before=play.holdFraction
+  play.tick(.01,{...idle,steer:1})
+  assert.equal(play.stamp,1)
+  assert.ok(play.holdFraction>before)
+  assert.equal(play.tick(.02,{...idle,steer:1}),true)
+  assert.deepEqual(play.page.stamps,[1])
+  assert.equal(play.holdFraction,0)
+  play.tick(.1,pedal)
+  play.stamp=1
+  play.tap()
+  assert.equal(play.holdFraction,0)
+  play.tick(.01,idle)
+  assert.equal(play.stamp,0)
+  assert.deepEqual(play.page.stamps,[1,1])
+})
+
+test('pedal alone repeats the heart on all three rolls',()=>{
+  const play=shaping(), pedal={...idle,throttle:1}
+  for(let roll=0;roll<3;roll++) {
+    for(let i=0;i<8;i++)assert.equal(play.tick(.1,pedal),false)
+    assert.ok(play.holdFraction>.97)
+    assert.equal(play.tick(.02,pedal),true)
+    assert.equal(play.holdFraction,0)
+  }
+  assert.deepEqual(play.page.stamps,[0,0,0])
+  assert.equal(play.page.step,'rise')
+})
+
 test('a corrupt checkpoint never injects a job, stamp, or finished step',()=>{
   const original=Object.getOwnPropertyDescriptor(globalThis,'window')
   try {

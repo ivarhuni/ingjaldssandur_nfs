@@ -6,7 +6,7 @@ import { cars, isTractor, makeTune } from '../src/cars'
 import { strikePCM, type Material } from '../src/material-audio'
 import { EventCursor, RaceFoley } from '../src/racing-foley'
 import { Race } from '../src/race'
-import { tracks } from '../src/tracks'
+import { racingTracks, tracks } from '../src/tracks'
 import { itemTime } from '../src/race-items'
 import { Induction } from '../src/induction'
 import { engineLoop } from '../src/road-acoustics'
@@ -149,6 +149,38 @@ function cueRig(id:Car['id']='cx30',live?:Race) {
   }
   return {race,foley,notes,impacts,envelope,duck,emit}
 }
+
+test('Brekka rings once per newly filled peg, with a distinct pitch for each side',()=>{
+  const car=cars.find(c=>c.id==='cx30')!
+  const race=new Race(racingTracks.find(t=>t.id==='brekka')!,car,makeTune(car),false,'rookie')
+  race.countdown=0
+  race.time=1
+  const {foley,notes}=cueRig(car.id,race)
+  const bell=race.bell!
+  const frame=(t:number)=>foley.update(t,1/12)
+  Object.assign(bell,{side:1,result:'miss'})
+  frame(1)
+  assert.equal(notes.length,0)
+  Object.assign(bell,{lap:1,result:'caught',mask:2,resultAge:.075})
+  frame(2)
+  frame(2.01)
+  assert.equal(notes.length,3)
+  assert.ok(notes.every(n=>n.pan>0))
+  const rebuilt=cueRig(car.id,race)
+  rebuilt.foley.update(2.02,1/60)
+  assert.equal(rebuilt.notes.length,0)
+  Object.assign(bell,{lap:2,side:-1,mask:3})
+  frame(3)
+  assert.equal(notes.length,6)
+  assert.ok(notes[3].pitch<notes[0].pitch && notes.slice(3).every(n=>n.pan<0))
+  // A late audio update may see the new peg after the catch has passed.
+  bell.resultAge=.5
+  rebuilt.foley.update(3.5,1/60)
+  assert.equal(rebuilt.notes.length,0)
+  bell.result='repeat'
+  frame(3.6)
+  assert.equal(notes.length,6)
+})
 
 test('a drift tap overlapping a ramp jump cannot double either axle contact',()=>{
   const {race,foley,impacts,notes}=cueRig()

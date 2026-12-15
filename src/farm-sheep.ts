@@ -102,8 +102,34 @@ function sheepSkin() {
 }
 
 const attributes = 'uniform float pastureTime; attribute vec3 coat; attribute vec3 part;\n'
-const graze = /* glsl */`
+// Match the three woven ties from Across the brook. Let the band dip
+// under the chin and rise across the back so it reads from the chase car.
+const collarVaryings = 'varying vec4 vBand; varying vec3 vDye;\n'
+const collar = /* glsl */`
+  // Coral, teal and violet in linear RGB. Only the fleece carries yarn.
+  vDye = stride.w < .5 ? vec3(1.,.105,.056) :
+         stride.w < 1.5 ? vec3(.016,.337,.314) : vec3(.15,.127,.539);
+  vBand = vec4(position.y+.18*position.z-.71,position.x+.38*position.z,
+               part.y == 1. ? 1. : 0.,stride.z);
+`
+const weave = /* glsl */`
+  float across = abs(vBand.x);
+  float soft = max(.001, .5*fwidth(vBand.x));
+  float ribbon = 1.-smoothstep(.145-soft,.145+soft,across);
+  float selvedge = smoothstep(.112-soft,.112+soft,across);
+  // Resolve the diagonal stitches into a plain hem at driving distance.
+  float stitch = 15.*vBand.y+8.*across;
+  float pick = (1.-smoothstep(.15,.6,fwidth(stitch))) *
+               (1.-smoothstep(.19,.35,abs(fract(stitch)-.5)));
+  vec3 yarn = vDye*(.89+.25*f+.48*vBand.w);
+  vec3 trim = mix(vec3(.045,.024,.04),vec3(1.,.78,.38),pick);
+  diffuseColor.rgb = mix(diffuseColor.rgb,mix(yarn,trim,selvedge),ribbon*vBand.z);
+`
+
+function grazing(brook:boolean) {
+  return /* glsl */`
 #ifndef SHEEP_DEPTH
+  ${brook?collar:''}
   vLock = vec4(position + coat.y, part.z * (part.x == 0.0 ? 1.0 : 0.32));
   // Eyes are separate islands without fleece. Reuse its coordinates
   // before the head turns, so the markings stay put during the blink.
@@ -118,6 +144,7 @@ const graze = /* glsl */`
   }
   if (part.x > 0.0) {
     float down = smoothstep(-0.79, 0.22, sin(t*0.59) + 0.16*sin(t*1.72));
+    ${brook?'down *= 1.-stride.z;':''}
     float yaw = (0.29 - down*0.14) * sin(t*1.32) + 0.12 * sin(t*0.55);
     float pitch = 0.65*down + 0.044*sin(t*3.2);
     mat2 nod = mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch));
@@ -125,6 +152,13 @@ const graze = /* glsl */`
     if (part.y == 2.0) {
       float twitch = t*3.65 + sign(sheep.x)*1.8;
       sheep.y += (abs(sheep.x)-0.11)*0.24*sin(4.0*twitch)*smoothstep(0.60,1.0,sin(twitch));
+      ${brook?/* glsl */`
+      // Open each ear from its own root. Lift the head with it so both
+      // tips clear the fleece even when a small ewe is running away.
+      float perk = stride.z;
+      float reach = max(0.,abs(sheep.x)-.084);
+      sheep.y += perk*(.98*reach+.52*(sheep.y-.887));
+      sheep.x -= sign(sheep.x)*.19*perk*reach;`:''}
     }
     if (part.y == 3.0) {
       sheep.y = mix(0.804,sheep.y,smoothstep(0.0,0.008,1.0-cos(t*1.73)));
@@ -138,6 +172,7 @@ const graze = /* glsl */`
     head.z += 0.153 + 0.05*down;
     head.zx = turn * head.zx;
     head += vec3(0.0,0.844-0.443*down+0.009*sin(8.5*t),0.54);
+    ${brook?'head.y += .135*stride.z;':''}
     sheep = mix(sheep,head,part.x);
 #ifndef SHEEP_DEPTH
     vec3 n = objectNormal;
@@ -158,6 +193,9 @@ const graze = /* glsl */`
                              black,coat.z),part.z);
 #endif
 `
+}
+
+const fieldGraze = grazing(false), brookGraze = grazing(true)
 
 // A small, tileable comb of overlapping locks. Bake once into a single
 // channel, retaining mipmaps so the fine fibres disappear at racing distance.
@@ -207,7 +245,8 @@ const locks = /* glsl */`
   }
 `
 
-export function makeSheep(flock: readonly {p:Frame, black:boolean}[], light: SkyLight, time: T.Uniform<number>): T.Object3D {
+export function makeSheep(flock: readonly {p:Frame, black:boolean}[], light: SkyLight, time: T.Uniform<number>, brook=false): T.Object3D {
+  const graze = brook ? brookGraze : fieldGraze
   const geometry = sheepSkin()
   const coat = new T.InstancedBufferAttribute(new Float32Array(flock.length*3),3)
   geometry.setAttribute('coat',coat)
@@ -219,8 +258,9 @@ export function makeSheep(flock: readonly {p:Frame, black:boolean}[], light: Sky
   const material = new T.MeshLambertMaterial({map, vertexColors:true, color: light === 'day' ? 0xf6f4f0 : 0xffffff})
   material.onBeforeCompile = shader => {
     shader.uniforms.pastureTime = time
-    const varyings = 'varying vec4 vLock; varying vec3 vAxis;\n'
+    const varyings = 'varying vec4 vLock; varying vec3 vAxis;\n'+(brook?collarVaryings:'')
     shader.fragmentShader = varyings + shader.fragmentShader.replace('#include <map_fragment>', locks)
+    if(brook) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+weave)
     shader.vertexShader = varyings + attributes +
       shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+graze)
         .replace('#include <begin_vertex>', 'vec3 transformed = sheep;')

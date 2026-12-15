@@ -40,6 +40,7 @@ export class BakePlay {
   readonly page:Page
   stamp:Stamp=0
   private hold=0
+  get holdFraction() {return this.hold/.82}
   private last:Stamp=0
   constructor(resume:boolean) {
     const book=resume?readBake():undefined

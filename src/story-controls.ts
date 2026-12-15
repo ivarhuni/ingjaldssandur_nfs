@@ -19,50 +19,44 @@ const arrows:Keys = {
   ArrowUp:'throttle', ArrowDown:'brake', ArrowLeft:'left', ArrowRight:'right',
   Enter:'item', NumpadEnter:'item', ShiftRight:'boost', Backspace:'reset', KeyM:'handbrake',
 }
-const sharedCodes = new Set([...Object.keys(wasd),...Object.keys(arrows)])
 const other = (hero:StoryHero):StoryHero => hero==='aron' ? 'joi' : 'aron'
-const idle = ():Drive=>({
+export const idle = ():Drive=>({
   steer:0, throttle:0, brake:0, clutch:0, boost:false, handbrake:false,
   reset:false, item:false, shiftUp:false, shiftDown:false,
 })
 const same = (pad:Pad, station:Station)=>typeof station!=='string' &&
   station.key===pad.key && station.slot===pad.slot
 
-// Local story seats outlive individual frames. The player and their device
-// stay together, while the pause menu can give either player the wheel.
-export class StoryControls {
-  private seats:[Station,Station]=['wasd','arrows']
-  private driving:0|1=0
-  private readonly keys:ReturnType<Inputs['watchKeys']>
-  private readonly previous=[idle(),idle()]
+// Both local modes hold on to the same physical endpoints until an explicit
+// resume. Story can swap the roles, while a race uses both independent drives.
+export abstract class LocalSeats {
+  protected seats:[Station,Station]=['wasd','arrows']
+  protected readonly keys:ReturnType<Inputs['watchKeys']>
+  protected readonly previous=[idle(),idle()]
   private readonly waitBoost=[false,false]
-  private readonly pageKeys=[0,1].map(()=>({down:true,pedal:false,item:false}))
 
-  constructor(private readonly input:Inputs, readonly hero:StoryHero, readonly coop:boolean) {
-    this.keys=input.watchKeys(code=>coop && this.seats[0]==='wasd' && sharedCodes.has(code))
-    this.resume()
+  protected readonly left:Keys={...wasd}
+  protected readonly right:Keys={...arrows}
+
+  protected constructor(protected readonly input:Inputs, readonly coop:boolean) {
+    this.keys=input.watchKeys(code=>coop && this.seats[0]==='wasd' && !!(this.left[code] || this.right[code]))
   }
 
-  get driver() { return this.driving===0 ? this.hero : other(this.hero) }
-  get helper() { return other(this.driver) }
-  get driverDevice() { return this.device(this.seats[this.driving]) }
-  get helperDevice() { return this.coop ? this.device(this.seats[1-this.driving]) : '' }
   get disconnected() {
     return this.coop && this.seats.some(s=>typeof s!=='string' && !this.pad(s))
   }
 
-  private pad(station:Station) {
+  protected pad(station:Station) {
     return this.input.devices.find(d=>d.standard && same(d,station))
   }
 
-  private table(station:'wasd'|'arrows'|'keyboard') {
-    return station==='wasd'?wasd:station==='arrows'?arrows:this.input.config.keyboard
+  protected table(station:'wasd'|'arrows'|'keyboard') {
+    return station==='wasd'?this.left:station==='arrows'?this.right:this.input.config.keyboard
   }
 
   // Reserve surviving controllers first. A missing controller must pause
   // play before the player explicitly resumes with a keyboard or a new pad.
   resume() {
-    for(const key of this.pageKeys) {key.down=true;key.pedal=key.item=false}
     if(!this.coop)return
     const pads=this.input.devices.filter(d=>d.standard).sort((a,b)=>a.index-b.index)
     const [first,second]=this.seats.map(s=>this.pad(s))
@@ -80,13 +74,7 @@ export class StoryControls {
     this.prime()
   }
 
-  swap() {
-    if(!this.coop)return
-    this.driving=this.driving===0?1:0
-    this.prime()
-  }
-
-  private device(station:Station) {
+  protected device(station:Station) {
     const keyboard=tr('Keyboard','Lyklaborð')
     if(!this.coop)return this.input.device==='Keyboard' ? keyboard : this.input.device
     if(station==='wasd')return 'WASD'
@@ -95,24 +83,7 @@ export class StoryControls {
     return this.pad(station)?.label ?? tr('Disconnected','Aftengt')
   }
 
-  label(action:keyof Drive) {
-    if(!this.coop) {
-      const profile=this.input.device==='Keyboard' ? 'keyboard' :
-        this.input.devices.some(d=>d.standard && d.label===this.input.device) ? 'controller' : 'wheel'
-      return this.input.bindingLabel(profile,action,true).split(' / ')[0] || actionLabel[action]
-    }
-    const station=this.seats[action==='item' || action==='boost' ? 1-this.driving : this.driving]
-    if(typeof station!=='string') {
-      return this.input.bindingLabel('controller',action,true,this.pad(station)) || actionLabel[action]
-    }
-    if(station==='keyboard')return this.input.bindingLabel('keyboard',action,true).split(' / ')[0] || actionLabel[action]
-    if(action==='steer')return station==='wasd' ? 'A / D' : '← / →'
-    const table=station==='wasd'?wasd:arrows
-    const code=Object.keys(table).find(code=>table[code]===action)
-    return code ? keyName(code) : actionLabel[action]
-  }
-
-  private read(station:Station, previous:Drive) {
+  private sample(station:Station, previous:Drive) {
     const sample=idle()
     if(typeof station!=='string') {
       const pad=this.pad(station)
@@ -137,18 +108,18 @@ export class StoryControls {
   }
 
   // A held selection, item or reset must not fire on admission or handover.
-  private prime() {
+  protected prime() {
     this.keys.taps.clear()
     for(const [i,station] of this.seats.entries()) {
-      const state=this.read(station,idle())
+      const state=this.sample(station,idle())
       this.previous[i]=state
       this.waitBoost[i]=state.boost
     }
   }
 
-  private player(index:number, confirmed:boolean):Drive {
+  protected player(index:number, confirmed:boolean):Drive {
     const station=this.seats[index], previous=this.previous[index]
-    const state=this.read(station,previous)
+    const state=this.sample(station,previous)
     this.previous[index]=state
     this.waitBoost[index]=state.boost && (confirmed || this.waitBoost[index])
     // Keyboard taps are already rising edges. A second fast tap while the
@@ -157,6 +128,56 @@ export class StoryControls {
     return {...state, boost:state.boost && !this.waitBoost[index],
       item:!confirmed && !!state.item && (keyboard || !previous.item),
       reset:state.reset && (keyboard || !previous.reset)}
+  }
+
+  dispose() { this.keys.dispose() }
+}
+
+export class StoryControls extends LocalSeats {
+  private driving:0|1=0
+  private readonly pageKeys=[0,1].map(()=>({down:true,pedal:false,item:false}))
+
+  constructor(input:Inputs, readonly hero:StoryHero, coop:boolean) {
+    super(input,coop)
+    this.resume()
+  }
+
+  override resume() {
+    for(const key of this.pageKeys) {key.down=true;key.pedal=key.item=false}
+    super.resume()
+  }
+
+  get driver() { return this.driving===0 ? this.hero : other(this.hero) }
+  get helper() { return other(this.driver) }
+  get driverDevice() { return this.device(this.seats[this.driving]) }
+  get helperDevice() { return this.coop ? this.device(this.seats[1-this.driving]) : '' }
+  // The photo shutter fires on an edge, but a carried hold still blocks posing.
+  get itemHeld() {
+    if(!this.coop)return this.input.drivingHeld('item')
+    const index=1-this.driving,station=this.seats[index]
+    return typeof station==='string'?this.holdingItem(station):!!this.previous[index].item
+  }
+  swap() {
+    if(!this.coop)return
+    this.driving=this.driving===0?1:0
+    this.prime()
+  }
+
+  label(action:keyof Drive) {
+    if(!this.coop) {
+      const profile=this.input.device==='Keyboard' ? 'keyboard' :
+        this.input.devices.some(d=>d.standard && d.label===this.input.device) ? 'controller' : 'wheel'
+      return this.input.bindingLabel(profile,action,true).split(' / ')[0] || actionLabel[action]
+    }
+    const station=this.seats[action==='item' || action==='boost' ? 1-this.driving : this.driving]
+    if(typeof station!=='string') {
+      return this.input.bindingLabel('controller',action,true,this.pad(station)) || actionLabel[action]
+    }
+    if(station==='keyboard')return this.input.bindingLabel('keyboard',action,true).split(' / ')[0] || actionLabel[action]
+    if(action==='steer')return station==='wasd' ? 'A / D' : '← / →'
+    const table=station==='wasd'?wasd:arrows
+    const code=Object.keys(table).find(code=>table[code]===action)
+    return code ? keyName(code) : actionLabel[action]
   }
 
   // The normal item is a rising edge. Only extend a fresh press into a
@@ -218,6 +239,4 @@ export class StoryControls {
       item:helper.item, boost:driving && helper.boost}
     return {drive,helper}
   }
-
-  dispose() { this.keys.dispose() }
 }
