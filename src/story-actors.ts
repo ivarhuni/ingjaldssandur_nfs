@@ -2,6 +2,7 @@ import * as T from 'three'
 import { cream, Figure, ink, red } from './story-figure'
 import { racingJacket, suits, type SuitId } from './story-suits'
 import { complexion, face } from './story-faces'
+import { aronHead, tiers } from './story-aron-head'
 import { makeFlagGrip, type StoryGrip } from './story-grip'
 
 const denim=0x334765, rubber=0x1b2932
@@ -119,10 +120,15 @@ function actor(parent:T.Group,material:T.Material,child:boolean,id:SuitId,radio?
   f.joint(legs,'Boots')
   if(child)racingJacket(f,id)
   else jacket(f)
-  const neck=(child?72.8:142.5)-hip
-  f.oval(complexion(child),0,neck-1,0,child?6.7:7.2,10,6.6)
+  // The overall carries Aron's short neck. His larger head sits lower,
+  // scaled as a whole so the cab seats can use it at its native size.
+  const neck=(child?69.1:142.5)-hip
+  if(!child)f.oval(complexion(false),0,neck-1,0,7.2,10,6.6)
   const torso=f.joint(legs,'Body',0,hip)
-  const {pivot,eyes}=face(f,torso,child,neck)
+  const grandpa=child?undefined:face(f,torso,neck)
+  const boy=child?aronHead(f,torso,neck,tiers.L0,['smile','grin']):undefined
+  boy?.pivot.scale.setScalar(1.12)
+  const pivot=(boy?.pivot??grandpa?.pivot)!
   const arms=[arm(f,torso,child,-1,id),arm(f,torso,child,1,id)]
 
   const right=arms[1]
@@ -151,19 +157,37 @@ function actor(parent:T.Group,material:T.Material,child:boolean,id:SuitId,radio?
       child?-.53+1.05*turn:.54-.09*turn,child?.075-.14*turn-.12*bounce:-.078+.11*turn)
     const blink=motion?(child?pulse(t,.78,.855,.96)+pulse(t,4.17,4.25,4.35)
       :pulse(t,1.18,1.26,1.38)+pulse(t,4.76,4.86,4.98)):0
-    for(const {eye,iris,brow,s,rest} of eyes) {
+    for(const {eye,iris,brow,s,rest} of grandpa?.eyes??[]) {
       eye.scale.y=1-.937*blink
-      iris.position.x=child?-.47+.96*gaze:.39-.05*gaze
-      iris.position.y=(child?.24:-.34)*(1-gaze)
-      brow.position.y=rest+(child?.68*reach+.57*bounce:.46*turn+.54*response)+(s<0?.38:0)
-      brow.rotation.z=s*(child?.02:-.08)*(1-blink)
+      iris.position.x=.39-.05*gaze
+      iris.position.y=-.34*(1-gaze)
+      brow.position.y=rest+.46*turn+.54*response+(s<0?.38:0)
+      brow.rotation.z=s*-.08*(1-blink)
+    }
+    // Aron's wave hand is free unless it holds the flag.
+    const waving=child&&outro&&!(grasp&&grip)?pulse(t,4.1,4.57,5.49):0
+    if(boy) {
+      // The bounce and the wave open his smile into a grin. A blink swaps
+      // the eyeballs for drawn lids. The irises turn inside the eyeballs.
+      const g=Math.max(bounce,waving)
+      boy.smile(g>.35?'grin':'smile')
+      const yaw=.5*(-.47+.96*gaze), pitch=.04*(1-gaze), closed=blink>.5
+      for(const {eye,iris,brow,lid,s,rest} of boy.eyes) {
+        eye.visible=!closed
+        lid.visible=closed
+        eye.scale.y=1-.26*g
+        eye.position.y=rest.eye.y+.12*g
+        iris.rotation.set(-pitch,yaw,0)
+        brow.position.y=rest.brow.y+.68*reach+.57*bounce+(s<0?.38:0)+.38*g
+        brow.rotation.z=rest.tilt+s*(.02*(1-blink)+.04*g)
+      }
     }
     for(const {s,shoulder,elbow,hand,finger,fingers} of arms) {
       // Replace the point through the staff, including the release before
       // the insert. Both arms are free for the rally cheer after the cut.
       const gesture=child && s>0 && !(grasp && grip)
       const point=gesture?reach:0
-      const wave=gesture&&outro?pulse(t,4.1,4.57,5.49):0
+      const wave=gesture?waving:0
       const cheer=child&&(!outro||s<0)?(outro?1:.64)*bounce:0
       const invite=!child&&s>0?(.4*turn+.65*response):0
       shoulder.rotation.order='ZXY'
@@ -212,10 +236,17 @@ export function makeStoryActors(radio?:T.Group,id:SuitId='rake') {
   root.name='Heim · parked family'
   root.visible=false
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  // Warm bounce on cheeks and clothing regardless of the valley sun angle.
+  // Wrap the sun around the rounded faces, keep a warm bounce on cheeks and
+  // clothing regardless of the valley sun angle, and add a cool rim that
+  // separates both silhouettes from the meadow.
   material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
-      'outgoingLight = .8 * outgoingLight + diffuseColor.rgb * vec3(.34, .30, .27);\n#include <opaque_fragment>')
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <lights_lambert_pars_fragment>',T.ShaderChunk.lights_lambert_pars_fragment.replace(
+        'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
+        'float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + 0.4 ) / 1.4 );'))
+      .replace('#include <opaque_fragment>',`float facing = clamp( dot( normalize( normal ), normalize( vViewPosition ) ), 0.0, 1.0 );
+outgoingLight = .8 * outgoingLight + diffuseColor.rgb * vec3( .30, .27, .25 ) + pow( 1.0 - facing, 3.0 ) * vec3( .22, .25, .30 );
+#include <opaque_fragment>`)
   }
   const adult=actor(root,material,false,id,radio), boy=actor(root,material,true,id)
   function pose(time:number,outro:boolean,motion:boolean,listen=0,grip?:StoryGrip) {

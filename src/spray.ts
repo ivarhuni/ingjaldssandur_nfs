@@ -9,6 +9,7 @@ import { isRacingTrack, makeTrackFrame } from './tracks'
 import { fordDepth } from './race-fords'
 import { makeJumpPose, sampleJump } from './race-jumps'
 import { inRaceLoop } from './race-loops'
+import { ContactOnset, LandingOnset, type Impact, type ImpactCause } from './impact-events'
 import { gravelTravel, lugPrint, stoneLight, stoneShape, tumble, tyreWake, wakeUniforms } from './tyre-wake'
 import { rainEmitter, rainFragment, rainVertex } from './rain-spray'
 import { particleDetail } from './particle-detail'
@@ -581,14 +582,72 @@ function layer(root: T.Group, kind: Effect, capacity: number, order: number,
   }
 }
 
+// The far end of the last tread print. A wheel lays its next print from
+// here once it has rolled one print spacing further.
+export function printTrail() {
+  return { x: 0, y: 0, z: 0, rx: 0, rz: 0, opacity: 0, phase: 0, time: 0, run: 0 }
+}
+type Trail = ReturnType<typeof printTrail>
+type Contact = { x: number, y: number, z: number, rx: number, rz: number, opacity: number }
+
+// How the print's pattern phase advances: by wheel distance, by tractor
+// lug (wrapping every 16), or as a negative time or distance span that
+// suppresses chevrons on soft gravel and on wide slicks.
+export const PrintStep = { Distance: 0, Lug: 1, Time: 2, Slick: 3 } as const
+type PrintStep = typeof PrintStep[keyof typeof PrintStep]
+
+// Lay one stretched print per `spacing` metres of wheel path, so the
+// number per metre is the same at any frame rate. The wheel moved from
+// `from` to the given contact this frame; the phase ran from p0 to p1.
+export function layPrints(marks: ReturnType<typeof layer>, trail: Trail, from: Contact, p0: number,
+  x: number, y: number, z: number, rx: number, rz: number, opacity: number, p1: number,
+  travel: number, spacing: number, now: number, dt: number, life: number, mode: PrintStep) {
+  trail.run += travel
+  while (trail.run >= spacing) {
+    trail.run -= spacing
+    const t = 1 - trail.run / travel
+    const ex = from.x + (x - from.x) * t, ey = from.y + (y - from.y) * t, ez = from.z + (z - from.z) * t
+    // Turn the contact strip with the wheel, keeping its width.
+    let erx = from.rx + (rx - from.rx) * t, erz = from.rz + (rz - from.rz) * t
+    const w0 = Math.hypot(from.rx, from.rz), w1 = Math.hypot(rx, rz), span = Math.hypot(erx, erz)
+    if (span > 1e-9) {
+      const width = (w0 + (w1 - w0) * t) / span
+      erx *= width
+      erz *= width
+    }
+    const eo = from.opacity + (opacity - from.opacity) * t
+    const time = now - dt * (1 - t)
+    let phase = p0 + (p1 - p0) * t
+    if (mode === PrintStep.Lug) phase %= 16
+    if (eo > .04 || trail.opacity > .04) {
+      let step = phase - trail.phase
+      if (mode === PrintStep.Lug && step < 0) step += 16
+      else if (mode === PrintStep.Time) step = -(time - trail.time)
+      else if (mode === PrintStep.Slick) step = -step
+      marks.add(trail.x, trail.y, trail.z, time, ex, ey, ez, life,
+        trail.rx, trail.rz, erx, erz, trail.opacity, eo, trail.phase, step)
+    }
+    trail.x = ex; trail.y = ey; trail.z = ez; trail.rx = erx; trail.rz = erz
+    trail.opacity = eo; trail.phase = phase; trail.time = time
+  }
+}
+
+// A wheel that is not laying prints drags the trail's end along with it.
+export function holdTrail(trail: Trail, x: number, y: number, z: number, rx: number, rz: number,
+  opacity: number, phase: number, time: number) {
+  trail.x = x; trail.y = y; trail.z = z; trail.rx = rx; trail.rz = rz
+  trail.opacity = opacity; trail.phase = phase; trail.time = time; trail.run = 0
+}
+
 function tyre() {
-  return { x: 0, y: 0, z: 0, rx: 0, rz: 0, opacity: 0, clouds: 0, stones: 0 }
+  return { x: 0, y: 0, z: 0, rx: 0, rz: 0, opacity: 0, clouds: 0, stones: 0, print: printTrail() }
 }
 
 function driverState() {
   return {
     left: tyre(), right: tyre(), lug: 0, shear: 0, ready: false, suspended: false, speed: 0, lateral: 0, distance: 0, sideSpeed: 0,
     position: new T.Vector3(), ahead: new T.Vector3(), across: new T.Vector3(), bend: 0,
+    landing: new LandingOnset(), landed: 0,
   }
 }
 
@@ -686,8 +745,10 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
   }
 }
 
+// `prints` adds the circuits' tread-print layer, the same shader and so
+// the same program. Drift draws its own contact patches and passes false.
 export function fieldLayers(root:T.Group, light:SkyLight, track:Track,
-  ground:(x:number,z:number)=>number) {
+  ground:(x:number,z:number)=>number, prints=false) {
   let seed=track.seed
   function random() {
     seed=(Math.imul(1664525,seed)+1013904223)|0
@@ -696,16 +757,20 @@ export function fieldLayers(root:T.Group, light:SkyLight, track:Track,
   const seconds={value:0}
   const plume=light!=='rain' && activeGraphics().particles==='high'
   const noise=turbulentMap(random,plume)
+  const capacity=activeGraphics().particles==='high' ? 8192 : 4096
   if(light==='rain') {
     const layers=airborne(root,track,light,seconds,noise,112,288,undefined,{value:1})
     const rain=rainEmitter(layers.haze,layers.gravel,random,layers.detail,true)
-    return {...layers,seconds,random,rain,dust:undefined}
+    const marks=prints ? layer(root,'PRINT',capacity,-1,seconds,noise) : undefined
+    return {...layers,seconds,random,rain,dust:undefined,marks,plume}
   }
   const wake=tyreWake(track,light,true,makeTrackFrame())
   const layers=airborne(root,track,light,seconds,noise,96,160,wake)
   if (plume) layers.haze.material.defines.PLUME=1
   const dust=gravelEmitter(layers.haze,layers.gravel,wake.dust,random,ground,isDescent(track))
-  return {...layers,seconds,random,dust,rain:undefined}
+  const marks=prints ? layer(root,'PRINT',capacity,-1,seconds,noise,wake) : undefined
+  if (marks && plume) marks.material.defines.SOFT_PRINT=1
+  return {...layers,seconds,random,dust,rain:undefined,marks,plume}
 }
 
 export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = true, heights?: Float32Array,
@@ -726,7 +791,8 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
   const dampAsphalt = !unsealed && light === 'aurora'
   const sample = makeTrackFrame()
   const wake = unsealed ? tyreWake(track, light, motion, sample) : undefined
-  const marks = layer(root, 'PRINT', 2048, -1, seconds, noise, wake)
+  // High detail keeps a whole drifting lap of prints; the ring recycles the oldest.
+  const marks = layer(root, 'PRINT', activeGraphics().particles === 'high' ? 8192 : 4096, -1, seconds, noise, wake)
   // Saturated gravel throws muddy water in the same two pools as asphalt.
   // Keep lug imprints but skip the dry billows and stone geometry entirely.
   const rain = light === 'rain' ? { value: +motion } : undefined
@@ -749,12 +815,19 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
   const sparks = layer(root, 'SPARK', 160, 3, seconds, noise)
   const slots = Array.from({ length: 4 }, driverState)
   const jump = isRacingTrack(track) ? makeJumpPose() : undefined
+  // Height above a jump's road for the car offSurface last sampled.
+  let lifted = 0
   function offSurface({ distance, lateral, speed, car }: SceneState['player']) {
+    lifted = 0
     if (!jump) return false
     // The loop and ramp cover the old road. The ford's own wake takes
     // over until the rear axle clears the far bank.
-    return inRaceLoop(track, distance) || (sampleJump(track, distance, speed, jump) && jump.lift > 0)
-      || fordDepth(track, distance, lateral) > 0 || fordDepth(track, distance - rearFootprints[car.id][0], lateral) > 0
+    if (inRaceLoop(track, distance)) return true
+    if (sampleJump(track, distance, speed, jump) && jump.lift > 0) {
+      lifted = jump.lift
+      return true
+    }
+    return fordDepth(track, distance, lateral) > 0 || fordDepth(track, distance - rearFootprints[car.id][0], lateral) > 0
   }
   let nextStrike = new Float32Array(slots.length ** 2)
   const edge = track.width / 2
@@ -802,7 +875,8 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
 
   const scatterGravel = wake && !rain && gravelEmitter(haze, gravel, wake.dust, random, chipHeight, descent, powder)
   const sunlitGravel = playerPack && plume && light === 'day' && !winter && !descent && isRacingTrack(track)
-  let lastImpact = 0
+  // The racing foley's onset rule, so sparks start on the frame the crash sounds.
+  const onset = new ContactOnset()
 
   // Previews without vehicle models retain a simple beam at the contact
   // patch. The race supplies physical lamps to the vertex shader instead.
@@ -823,12 +897,47 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     return light
   }
 
-  function strike(slot: number, state: ReturnType<typeof driverState>, across: number, ahead: number,
-    magnitude: number, speed: number) {
+  // Contacts and landings reuse the wheel pools: no new layer or program.
+  // Gravel courses throw their own dust colour. Rain soaks it entirely.
+  function dust(driver: number, x: number, y: number, z: number, vx: number, vz: number,
+    amount: number, mist: boolean) {
+    if (rain) return
+    const start = seconds.value - .02 * random()
+    if (scatterGravel) {
+      scatterGravel(mist, x, y, z, start, vx, 0, vz, slots[driver].ahead, .6, 1, amount, false, driver, 1)
+    } else if (mist) {
+      haze.add(x, y, z, start, vx, 0, vz, .5 + .35 * random(), .7 + .45 * random(), .55 + .2 * random(),
+        .35 + .6 * random(), random() * 100, .62, .56, .47, .34 * amount)
+    } else {
+      const light = .18 + .4 * random() ** 2
+      gravel.add(x, y + .023, z, start, vx, 0, vz, .22 + .24 * random(), .007 + .012 * random(),
+        .9 + 1.8 * random(), .023, random(), light, light * .96, light * .9, .7 * amount)
+    }
+  }
+
+  // Steel throws sparks. A wooden fence knocks loose dust and grit with a
+  // third of the sparks, and bodywork scrapes both sparks and dust.
+  function strike(slot: number, driver: number, state: ReturnType<typeof driverState>, across: number, ahead: number,
+    magnitude: number, speed: number, cause: ImpactCause) {
     if (magnitude < .143 || nextStrike[slot] > seconds.value) return
     nextStrike[slot] = seconds.value + .19
     const { position: p, ahead: f, across: r } = state
-    const count = 9 + Math.floor(33 * magnitude)
+    const fence = cause === 'fence'
+    const all = 9 + Math.floor(33 * magnitude)
+    const count = fence ? Math.ceil(all / 3) : all
+    if (cause !== 'steel') {
+      const x = p.x + r.x * across + f.x * ahead, z = p.z + r.z * across + f.z * ahead
+      const puffs = (fence ? 5 : 3) + Math.floor((fence ? 9 : 5) * magnitude)
+      for (let j = 0; j < puffs; j++) {
+        const v = speed * (.05 + .3 * random()), out = (random() - .5) * 2.4
+        const l = (random() - .5) * .9
+        dust(driver, x + f.x * l, p.y, z + f.z * l, f.x * v + r.x * out, f.z * v + r.z * out, magnitude, true)
+      }
+      if (fence) for (let j = 6 + Math.floor(14 * magnitude); j > 0; j--) {
+        const v = speed * (.04 + .22 * random()), out = (random() - .5) * 5.2
+        dust(driver, x, p.y, z, f.x * v + r.x * out, f.z * v + r.z * out, magnitude, false)
+      }
+    }
     for (let j = 0; j < count; j++) {
       const height = .16 + random() * .343
       const l = ahead + (random() - .5) * .417
@@ -843,17 +952,20 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
 
   // The physics impact envelope belongs to the player. For a collision between
   // rivals, check the same chassis dimensions and incoming relative velocities.
-  function contacts(race: SceneState, dt: number) {
+  function contacts(race: SceneState, dt: number, cause?: ImpactCause) {
     const drivers = race.racers
-    const impact = race.impact > lastImpact * Math.exp(-6 * dt) + .064 ? race.impact : 0
-    lastImpact = race.impact
+    const impact = onset.step(race.impact, dt) ? race.impact : 0
+    // The live race names the player's surface: the stage passes it beside
+    // the interpolated view. Rivals and replays keep steel.
+    const kind = cause ?? (race as { impactKind?: ImpactCause }).impactKind
     for (let i = 0; i < drivers.length; i++) {
       const a = drivers[i], state = slots[i]
       if (!state.ready || a.finished !== null) continue
       const side = Math.sign(a.lateral)
       if (a.limit - Math.abs(a.lateral) < .17) {
         const hit = i === 0 ? impact : clamp((state.sideSpeed - a.sideSpeed) * side / 7)
-        strike(i * slots.length + i, state, side * a.halfWidth, (random() - .5) * a.halfLength, hit, a.speed)
+        strike(i * slots.length + i, i, state, side * a.halfWidth, (random() - .5) * a.halfLength, hit, a.speed,
+          i === 0 && kind ? kind : 'steel')
       }
       for (let j = i + 1; j < drivers.length; j++) {
         const b = drivers[j], other = slots[j]
@@ -869,14 +981,34 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
           : Math.sign(offset) * (state.sideSpeed - other.sideSpeed)
         const hit = i === 0 ? impact : clamp(closing / 9)
         if (hit && (i === 0 || Math.abs(state.speed - a.speed) + Math.abs(state.sideSpeed - a.sideSpeed) > .53))
-          strike(i * slots.length + j, state, nose ? offset * .5 : Math.sign(offset) * a.halfWidth,
-            nose ? Math.sign(gap) * a.halfLength : gap * .5, hit, a.speed)
+          strike(i * slots.length + j, i, state, nose ? offset * .5 : Math.sign(offset) * a.halfWidth,
+            nose ? Math.sign(gap) * a.halfLength : gap * .5, hit, a.speed, 'car')
       }
     }
   }
 
+  // A ring of dust where the wheels come down after a jump. Its own frame:
+  // the gravel emitter resamples the shared one for each landing height.
+  const landing = makeTrackFrame()
+  function touchdown(driver: number, car: SceneState['player'], weight: number) {
+    // The last few centimetres of the arc still count as off the surface,
+    // so sample the road here instead of the suspended slot's last station.
+    const frame = track.at(car.distance, landing)
+    const { forward: f, right: r } = frame
+    const p = frame.position.addScaledVector(r, car.lateral)
+    const puffs = 10 + Math.floor(10 * weight)
+    for (let j = 0; j < puffs; j++) {
+      const angle = 2 * Math.PI * (j + .4 * random()) / puffs
+      const c = Math.cos(angle), s = Math.sin(angle)
+      const across = c * (car.halfWidth + .2), along = s * (car.halfLength + .1)
+      const out = 1.6 + 2.6 * weight * random(), carry = car.speed * .35
+      dust(driver, p.x + r.x * across + f.x * along, p.y, p.z + r.z * across + f.z * along,
+        r.x * c * out + f.x * (s * out + carry), r.z * c * out + f.z * (s * out + carry), .6 + .4 * weight, true)
+    }
+  }
+
   function update(dt: number, race: SceneState, animate = motion, vehicles?: readonly Vehicle[],
-    nearby?: readonly Vehicle[]) {
+    nearby?: readonly Vehicle[], cause?: ImpactCause) {
     if (wake) wake.uniforms.wakeMotion.value = +animate
     if (rain) rain.value = +animate
     if (!(dt > 0)) return
@@ -892,7 +1024,10 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       const car = drivers[i], state = slots[i]
       // Seat history must not follow a lamp slot when an overtake changes
       // the nearest three. Re-enter with a fresh contact, never a long skid.
-      state.suspended = !!(i && nearby && vehicles && !nearby.includes(vehicles[i])) || offSurface(car)
+      const off = offSurface(car)
+      const unlit = !!(i && nearby && vehicles && !nearby.includes(vehicles[i]))
+      state.landed = state.landing.step(lifted, dt) * +!unlit
+      state.suspended = unlit || off
       if (state.suspended) {
         state.ready = false
         continue
@@ -906,7 +1041,10 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       if (Math.abs(car.distance - state.distance) > Math.max(3, car.speed * dt + 1.5)
         || Math.abs(car.lateral - state.lateral) > 1.69 || dt > .16) state.ready = false
     }
-    contacts(race, dt)
+    contacts(race, dt, cause)
+    for (let i = 0; i < drivers.length; i++) {
+      if (slots[i].landed && race.countdown <= 0) touchdown(i, drivers[i], slots[i].landed)
+    }
     for (let i = 0; i < drivers.length; i++) {
       const driver = drivers[i], state = slots[i]
       if (state.suspended) continue
@@ -975,16 +1113,17 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
         // A sliding tyre can still leave rubber on the deck. Dry loose
         // tread marks fade at the joint along with the spray.
         const grit = descent && !rain ? bridgeGravel(x, z) : 1
-        const scuff = grit * (loose * (.096 + .054 * fast + (tractorTread ? .14 : 0)) + shoulder * .12)
+        // Road tyres leave a readable rut on loose ground; lugs already press deeper.
+        const scuff = grit * (loose * (tractorTread ? .236 + .054 * fast : .21 + .1 * fast) + shoulder * .12)
         const mark = active ? intensity * clamp((heavy ? .68 : .89) * slip + scuff) : 0
-        if (travel > .016 && (mark > .04 || wheel.opacity > .04)) {
-          const lifetime = heavy ? 2.25 + 2.95 * slip : slip > .34 ? 5.2 : 2.25
-          // Dry High road tyres use the spare lug step for segment duration.
-          const step = tractorTread ? advance : plume ? -dt : slick ? -travel : travel
-          marks.add(wheel.x, wheel.y, wheel.z, seconds.value, x, y, z, lifetime,
-            wheel.rx, wheel.rz, rx, rz, wheel.opacity, mark,
-            tractorTread ? lug : distance - travel, step)
-        }
+        // Stamp by distance, not by frame, so a drift stays readable behind
+        // the car. Dry High road tyres use the spare lug step for duration.
+        if (active) {
+          const lifetime = heavy ? 6 + 6 * clamp(slip / .34) : slip > .34 ? 12 : 6
+          layPrints(marks, wheel.print, wheel, tractorTread ? lug : distance - travel, x, y, z, rx, rz, mark,
+            tractorTread ? lug + advance : distance, travel, i || !playerPack ? .9 : .45, seconds.value, dt, lifetime,
+            tractorTread ? PrintStep.Lug : plume ? PrintStep.Time : slick ? PrintStep.Slick : PrintStep.Distance)
+        } else holdTrail(wheel.print, x, y, z, rx, rz, mark, tractorTread ? state.lug : distance, seconds.value)
         if (travel > .016 && splash) {
           splash(wheel, dx, dy, dz, travel, f, r, side, tread, speed, slip, gripLoss, loose, rx, rz,
             brake ? .61 : .087, backlight(race, i, x, z), i === 0, animate, seconds.value, dt)
@@ -1116,7 +1255,8 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
   // Retry stays on the same road and in the same weather. Keep its four
   // buffers, flow map and sampled grade, then restart the emission sequence.
   function reset() {
-    seconds.value = lastImpact = 0
+    seconds.value = 0
+    onset.reset()
     seed = emissionSeed
     nextStrike.fill(0)
     trackingVelocity.setScalar(0)
@@ -1129,5 +1269,27 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     gravel.reset()
     sparks.reset()
   }
-  return { root, update, reset, light }
+  // A world event from the impact bus (an item blast, a break) at its own
+  // position, from the same pools: steel sparks, wood and straw dust and
+  // grit, everything else both. Drawn with the next update's upload.
+  function burst(e: Readonly<Impact>) {
+    const m = e.intensity
+    if (m <= 0) return
+    const start = seconds.value
+    const dusty = e.cause !== 'steel'
+    if (e.cause !== 'fence' && e.cause !== 'bale' && e.cause !== 'landing') {
+      for (let j = 8 + Math.floor(28 * m); j > 0; j--) {
+        const a = random() * 6.283, v = 3 + 9 * m * random()
+        sparks.add(e.x + (random() - .5) * .3, e.y + .2 + .4 * random(), e.z + (random() - .5) * .3,
+          start - .03 * random(), Math.cos(a) * v, 0, Math.sin(a) * v,
+          .2 + random() * .4, .008 + random() * .012, random() * (2.3 + m * 1.7) - .5,
+          .4, random() * 6.28, 1, .124 + random() * .23, .014, .82 + random() * .18)
+      }
+    }
+    if (dusty) for (let j = 5 + Math.floor(14 * m); j > 0; j--) {
+      const a = random() * 6.283, v = 1 + 5 * m * random()
+      dust(0, e.x, e.y, e.z, Math.cos(a) * v, Math.sin(a) * v, m, j % 3 !== 0)
+    }
+  }
+  return { root, update, reset, burst, light }
 }

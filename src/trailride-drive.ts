@@ -84,7 +84,7 @@ function makeRoute(kind:TrailKind) {
 }
 export const trailRoutes={quad:makeRoute('quad'),six:makeRoute('six'),sled:makeRoute('sled')}
 export const trailTitle=(kind:TrailKind)=>kind==='quad'?tr('Quad · The lost bells','Fjórhjól · Týndu bjöllurnar'):
-  kind==='six'?tr('6×6 · Gummi’s workshop','Sexhjól · Verkstæði Gumma'):
+  kind==='six'?tr('Six-wheeler · Gummi’s workshop','Sexhjól · Verkstæði Gumma'):
   tr('Snowmobile · Star trail','Snjósleði · Stjörnuslóð')
 
 type Store=Pick<Storage,'getItem'|'setItem'>

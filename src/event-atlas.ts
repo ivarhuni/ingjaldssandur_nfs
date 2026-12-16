@@ -5,6 +5,7 @@ import { cars, makeTune } from './cars'
 import { driftLine } from './drift-line'
 import { DriftRun, driftVenues } from './drift-run'
 import { tr } from './i18n'
+import { arenaName } from './arena-name'
 import { road624 } from './road-624'
 import { roamStart } from './roam-drive'
 import { tracks } from './tracks'
@@ -75,7 +76,7 @@ export function eventMap(mode: Activity, index: number) {
     const time = arenaDuration + ' s'
     const drivers = new ArenaRound([cars[0].id]).field
     return { mode, sites, center, drivers, size, time,
-      description:'Karmageddon' + ' · Flugvöllur · ' + size + ' · ' + time }
+      description:arenaName() + ' · Flugvöllur · ' + size + ' · ' + time }
   }
   const start = tr('Start','Byrjun') + ' · Brekka'
   const landmarks = valley.slice(1).map(site=>site.name).join(', ')
@@ -202,7 +203,7 @@ function inset(c: Context, v: View, map: Exclude<EventMap,{mode:'roam'}>, rect: 
   if (h < 88*v.unit || w < 115*v.unit) return
   const u=v.unit
   const header=27*u
-  const title = map.mode==='drift' ? map.gates : 'Karmageddon'
+  const title = map.mode==='drift' ? map.gates : arenaName()
   const stat = map.mode==='drift' ? map.venue.length+' m' : map.size+' · '+map.time
   c.save()
   c.translate(rect.x,rect.y)

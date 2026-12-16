@@ -27,6 +27,14 @@
   display:block;font-size:max(.89em,12px);font-weight:700;color:var(--ice);
 }
 .rw-board b {display:block;font:italic 800 1.6em/1.08 var(--display)}
+/* The six machines of the job, in order: done ones lit, this one raised. */
+.rw-board [data-jobs] {display:flex;gap:.2em;margin-bottom:.22em}
+.rw-board [data-jobs] i {
+  width:2.5em;height:1.7em;border:0;border-radius:0;opacity:.6;filter:grayscale(.85);
+}
+.rw-board [data-jobs] i.past {opacity:1;filter:none}
+.rw-board [data-jobs] i.now {opacity:1;filter:none;transform:translateY(-.12em);box-shadow:0 .14em var(--amber)}
+.rw-board [data-jobs] svg {width:100%;height:100%;margin:0}
 .rw-board [data-stops] {display:flex;gap:.22em;margin-left:.28em}
 .rw-board i {
   display:grid;place-items:center;border:.14em solid #92acbd;width:1.54em;height:1.54em;

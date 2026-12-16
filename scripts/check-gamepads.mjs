@@ -116,8 +116,8 @@ await checkRenderer('aurora/paddrive',async({page,screen,profile})=>{
     await screen('training-controls')
     assert.equal(await page.locator('[data-training-device]').textContent(),name)
     const guide=labels===ps4 ? {...labels,throttle:'Hringur / Ferningur',item:'L1 / L2',handbrake:'R1 / R2',
-      reset:'D-pad ←',clutch:'R3'} : labels===pro ? {...labels,throttle:'A / Y',item:'L / ZL',handbrake:'R / ZR',
-      reset:'D-pad ←',clutch:language==='is'?'Ýta á h. pinna':'Right click'} : labels
+      reset:language==='is'?'Stefnuhnappur ←':'D-pad ←',clutch:'R3'} : labels===pro ? {...labels,throttle:'A / Y',item:'L / ZL',handbrake:'R / ZR',
+      reset:language==='is'?'Stefnuhnappur ←':'D-pad ←',clutch:language==='is'?'Ýta á h. pinna':'Right click'} : labels
     for(const [action,label] of Object.entries(guide)) {
       const key=page.locator('[data-training-binding="'+action+'"]')
       if(labels===ps4 && action==='throttle') {

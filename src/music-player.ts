@@ -1,29 +1,34 @@
 import { menuOpener } from './music-catalog'
 import type { MusicLibrary, MusicTrack } from './music-library'
+import { songTrim } from './music-loudness'
 
 type Channel = 'menu' | 'race'
 type Stream = { play(): Promise<void>, close(): number }
-type OpenStream = (file: Blob, offset: number, ended: () => void, failed: () => void) => Stream
+type OpenStream = (file: Blob, offset: number, ended: () => void, failed: () => void, track: MusicTrack) => Stream
 
 // Stream a single local recording through the same gain and limiter as the score.
 // A full-length song can be hundreds of MB when decoded to stereo floats.
+// Each stream carries its own loudness trim, so a song never starts at the
+// previous song's level.
 export function localStream(ctx: AudioContext, output: GainNode): OpenStream {
-  return (file, offset, ended, failed) => {
+  return (file, offset, ended, failed, track) => {
     const clip = new Audio()
     const source = ctx.createMediaElementSource(clip)
+    const trim = new GainNode(ctx, {gain: songTrim(track)})
     const url = URL.createObjectURL(file)
     const close = () => {
       const time = clip.currentTime
       clip.onended = clip.onerror = null
       clip.pause()
       source.disconnect()
+      trim.disconnect()
       clip.removeAttribute('src')
       clip.load()
       URL.revokeObjectURL(url)
       return time
     }
     try {
-      source.connect(output)
+      source.connect(trim).connect(output)
       clip.onended = ended
       clip.onerror = failed
       clip.src = url
@@ -179,7 +184,7 @@ export class MusicPlayer {
       this.watch(item)
       item.stream = this.open(file, item.offset,
         () => { if (this.selection === item) this.select(true) },
-        () => this.fail(item))
+        () => this.fail(item), item.track)
       await this.play(item)
     } catch {
       this.fail(item)

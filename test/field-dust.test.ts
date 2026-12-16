@@ -25,7 +25,9 @@ function rig(patch:Partial<Surface>={},light:'day'|'sunset'|'aurora'='day') {
   assert.ok(tick)
   const car=vehicle('cx30')
   tick(0,car,0)
-  const layers=root.children as Layer[]
+  // Particle layers only. The tread-print ring keeps its prints for half
+  // a minute, through recoveries and swaps (test/field-spray.test.ts).
+  const layers=(root.children as Layer[]).filter(layer=>layer.name!=='Wheel effect PRINT')
   const move=(steps:number,speed=20,hz=20)=>{
     for(let i=0;i<steps;i++) {
       car.root.translateZ(-speed/hz)

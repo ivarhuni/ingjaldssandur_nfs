@@ -172,3 +172,29 @@
   [data-screen="activity"] .side-panel h2 {font-size:2em}
   [data-screen="activity"] .event-copy {line-height:1.2}
 }
+/* A stacked two-word mode name keeps the heading's one-line height and ends
+   before the map; a one-word name is capped in landscape for the same reason.
+   A menu entry or setting row scales a long name to one line only when its
+   box is too narrow: at 700 weight the name is 9.7em wide, plus 4.2em of
+   chevrons in a row. A start label shows the full text where its own box
+   holds it on one line (12.3em in Icelandic, 8em in English) and a short
+   verb elsewhere. */
+.name-stack {display:block;font-size:min(1em,5.2vh,8vw)}
+.name-stack>span {display:block}
+@media (orientation:landscape) {
+  .name-cap {font-size:min(1em,5.2vw)}
+}
+.action>span:has(>.name-fit),.adjust strong:has(>.name-fit) {container-type:inline-size}
+.adjust strong:has(>.name-fit) {flex:1;min-width:0}
+.name-fit {display:block;white-space:nowrap;font-size:min(1em,10.1cqi)}
+.adjust .name-fit {font-size:max(12px,min(1em,calc((100cqi - 4.4em)/10.6)))}
+.action>span:has(>.name-full) {container-type:inline-size}
+.name-full {display:none;white-space:nowrap}
+@container (min-width:8.2em) {
+  :lang(en) .name-full {display:inline}
+  :lang(en) .name-short {display:none}
+}
+@container (min-width:12.5em) {
+  :lang(is) .name-full {display:inline}
+  :lang(is) .name-short {display:none}
+}

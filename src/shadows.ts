@@ -1,10 +1,17 @@
-import { activeGraphics } from './graphics'
+import { activeGraphics, type Tier } from './graphics'
 import * as T from 'three'
 import type { CloudDeck } from './cloud-deck'
 import { featherRoadShadow } from './shadow-edge'
 import { valleyLight } from './valley-light'
 import type { Profile } from './profile'
 import type { Track } from './types'
+
+// The race window around a point ahead of the car. High spends its larger
+// map on reach, because at speed the close window's edge shows on every
+// straight and buildings ahead pop into shadow. Its 2.73 cm texels need a
+// little more bias than the close window's 1.66 cm on the same map.
+const closeWindow = Object.freeze({ahead:11, radius:34, normalBias:.04})
+const reachWindow = Object.freeze({ahead:20, radius:56, normalBias:.058})
 
 // A moving orthographic volume keeps enough resolution for a wing mirror's
 // shadow on a door. Snap the light-space centre to whole texels as the car moves.
@@ -14,6 +21,9 @@ export class Shadows {
   private rise
   private light
   private readonly valley
+  static raceWindow(tier:Tier) {
+    return tier==='high' ? reachWindow : closeWindow
+  }
   constructor(private renderer:T.WebGLRenderer, scene:T.Scene, private settings:Profile, sky=settings.light,
               track?:Track, clouds?:CloudDeck) {
     this.valley=track && valleyLight(track, sky, clouds)
@@ -83,9 +93,11 @@ export class Shadows {
     }
     s.mapSize.set(size,size)
   }
-  follow(point:T.Vector3, radius=34) {
+  follow(point:T.Vector3, radius=34, normalBias=.04) {
     if(!this.light.castShadow) return
-    const {camera,mapSize}=this.light.shadow
+    const shadow=this.light.shadow, {camera,mapSize}=shadow
+    // Set every call, so a view that shares the race radius never keeps its bias.
+    shadow.normalBias=normalBias
     if(camera.right!==radius) {
       Object.assign(camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:.5,far:380})
       camera.updateProjectionMatrix()

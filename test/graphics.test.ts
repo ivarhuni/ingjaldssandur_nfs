@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import {
-  activateGraphics, activeGraphics, drawingScale, loadScale, graphics, isCustom, preset, setGraphics, setPreset, tiers, type Graphics,
+  activateGraphics, activeGraphics, drawingScale, forceDrawingPixels, loadScale, graphics, isCustom, preset, setGraphics, setPreset, tiers, type Graphics,
 } from '../src/graphics'
 import { readProfile, type Profile } from '../src/profile'
 import { Shadows } from '../src/shadows'
@@ -20,7 +20,10 @@ const filters = [1, 2, 4, 8, 16] as const
 const load = (saved: unknown) => readProfile(JSON.stringify(saved))
 const reload = (p: Profile) => readProfile(JSON.stringify(p))
 
-test.afterEach(() => activateGraphics({ quality: 'low' }))
+test.afterEach(() => {
+  activateGraphics({ quality: 'low' })
+  forceDrawingPixels()
+})
 
 test('fresh profiles start on High and a saved Medium selection survives a restart', () => {
   for (const raw of [null, '{}', 'invalid']) {
@@ -239,6 +242,39 @@ test('drawing scale keeps each preset budget, the device limit and tall windows'
     const plain = scale(quality, 2560, 1440, 2)
     assert.equal(scale(quality, 2560, 1440, 2, 16384, high), plain)
     assert.equal(scale(quality, 2560, 1440, 2, 16384, performance), plain)
+  }
+})
+
+test('a forced pixel count replaces every preset budget until it is cleared', () => {
+  const pixels = (quality: Quality, w: number, h: number, dpr: number, limit = 16384) => {
+    const s = drawingScale({ quality }, w, h, dpr, limit)
+    return w * h * s * s
+  }
+  const close = (actual: number, expected: number) =>
+    assert.ok(Math.abs(actual - expected) <= 1e-6 * expected, actual + ' ≠ ' + expected)
+  const plain = drawingScale({ quality: 'high' }, 1440, 900, 2, 16384)
+
+  forceDrawingPixels(7.72e6)
+  // Every preset, density and window size draws the same number of pixels,
+  // above the High budget and below the Low floor alike.
+  for (const quality of qualities) {
+    for (const [w, h] of [[1440, 900], [3024, 1964], [800, 600]]) {
+      for (const dpr of [1, 2, 3]) close(pixels(quality, w, h, dpr), 7.72e6)
+    }
+  }
+  forceDrawingPixels(1e5)
+  close(pixels('high', 1440, 900, 2), 1e5)
+
+  // The renderer limit still bounds the longest side.
+  forceDrawingPixels(9e6)
+  assert.equal(drawingScale({ quality: 'high' }, 1440, 900, 2, 2048), 2048 / 1440)
+  assert.equal(drawingScale({ quality: 'low' }, 900, 9000, 1, 4096), 4096 / 9000)
+
+  // Clearing, or a value that is not a positive pixel count, restores the presets.
+  for (const clear of [undefined, 0, -1, NaN, Infinity]) {
+    forceDrawingPixels(9e6)
+    forceDrawingPixels(clear)
+    assert.equal(drawingScale({ quality: 'high' }, 1440, 900, 2, 16384), plain)
   }
 })
 

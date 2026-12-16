@@ -319,67 +319,54 @@ function oskar() {
   return group('translate(240 0) scale(-1 1)',jersey+group('translate(8 1) scale(.89 .785) rotate(4 114 99)',head+chin+hair))
 }
 
-// A little racer with the visor raised. The open shell and cheek pads frame
-// a child's round face even at the smaller portrait size in the standings.
+// Aron is four and races bare-headed: the pale blond fringe, big blue eyes
+// and the gap between his milk teeth carry him at every size. One-piece
+// overall with a low collar and a rounded-square patch; no cape or helmet.
 function aron() {
-  const blue='#0750a1', sky='#21c8f4', yellow='#ffda46', coral='#f33836'
-  const cape=shape('#b61f41','M118 185Q77 162 43 178Q22 188 2 165L11 192L0 201Q27 199 40 233L111 234ZM136 184Q188 157 231 180L217 192L238 204Q205 202 176 234Z',4)+
-    path(coral,'M14 179Q36 189 45 181Q69 169 95 184L45 192L20 193ZM175 177Q211 166 225 179L206 186Z')
-  const suit=shape(blue,'M30 249Q35 208 61 201L88 184H162L186 200Q208 206 217 248Z',4)+
-    path(sky,'M38 235L50 214L76 201L88 217L61 215ZM175 203L198 214L209 232L177 216Z')+
-    shape('#0f2448','M66 187L86 174H169L183 192L163 218L127 229L91 221Z')+
-    shape(coral,'M123 208L174 194L161 221L130 246L98 222L85 195Z')+
-    path(yellow,'M119 210L152 204L134 218H145L120 239L128 223H113Z')+
-    line(cream,'M45 221L60 212L70 213M187 214L202 222',3)
-  const shell=shape(blue,'M55 173Q26 152 32 84Q37 11 122 9Q198 8 211 79Q220 139 189 172L172 187L89 194Z',5)+
-    path('#142850','M39 88L56 66L170 63L204 79L205 143L174 183L86 190L39 138Z')+
-    path(sky,'M37 86Q41 33 91 20L65 47L71 53L54 90ZM196 54Q209 70 209 104L197 92Z')+
-    path(coral,'M66 58Q81 22 116 13L147 14L124 53Z')+
-    path(yellow,'M82 54Q105 16 125 12L133 13L108 47Z')+
-    line(rim,'M53 46Q79 12 123 12Q173 11 196 50',3.5)
-  // Dark helmet padding hugs the cheeks and leaves more of the fringe visible.
-  const face=shape('#ffd1a9','M73 107Q72 58 132 58Q189 58 189 108L185 127Q184 148 166 163Q152 176 130 177Q107 176 89 155Q81 144 80 125Z',3.2)+
-    path('#ef9f7b','M77 104L90 93L143 91L178 93L188 109L184 75L98 67L75 84ZM82 132Q96 164 126 170L152 169Q122 184 96 159Q85 147 82 132Z')+
-    path('#ffe3bf','M106 97L127 92L163 94L153 98L138 96L127 104ZM126 167Q138 164 145 166Q134 171 126 167Z')+
-    path('#ffc6a1','M84 129Q95 121 106 129Q113 136 105 142Q88 147 84 138ZM162 128Q171 121 183 129L180 140Q169 144 163 139Q158 134 162 128Z')+
-    oval('#ffbd99',97.5,134.4,9.7,5.7)+oval('#ffbd99',172.2,133.4,8.5,5.4)+
-    oval('#ffcfaa',94,132,3.2,1.25)+oval('#ffcfaa',170,131.5,2.8,1.1)
-  const fringe=path('#caa970','M73 115L71 81L115 52L169 51L190 78L189 110L179 96Q167 97 161 92L164 97Q153 97 149 94Q142 99 131 98L126 94L129 99Q114 99 102 92L105 97Q93 95 87 92Z')+
-    path('#edd69e','M75 110L73 80L119 54L180 55L188 101L178 93Q168 94 158 87L160 94Q155 94 148 90Q143 95 132 95L122 87L126 96Q111 94 99 87L102 94Q92 92 87 89Z')+
-    path('#fcf0c8','M78 102Q80 81 87 73L87 89L84 86ZM96 71L102 69Q100 81 109 91L101 85L101 89ZM113 65L118 65Q119 80 129 92L117 83L119 88ZM136 63L141 63Q141 80 149 89L143 86L143 91ZM156 68L161 71Q162 83 173 91L162 86L164 91ZM174 75L182 82L185 95Z')+
-    line('#d6b674','M92 80Q92 89 96 92M110 73Q110 86 117 91M130 71Q130 86 137 92M152 70Q152 80 157 86M169 76Q170 85 176 89',1.45)
-  // Both eyes smile with the cheeks, with the glints on the lit side.
-  const eye=(x:number,y:number,scale:number)=>group('translate('+x+' '+y+') scale('+scale+' 1.09)',
-    path('#bc8c55','M-15 -9.5Q-9 -15 6 -13Q10 -12.7 11 -10.6Q-4 -13.1 -15 -9.5Z')+
-    path('#fff9ed','M-14 1C-8 -8 6 -7 13 .5Q4 5.5 -14 1Z')+
-    path('#203c56','M-5 -4Q1 -6.4 7 -3.5Q8 1.7 4 3.6Q.3 4.6 -3 3.1Q-6 1 -5 -4Z')+
-    oval('#589ac7',1,-.65,5.18,4.07)+oval('#152941',1.1,-1.24,3.05,3.04)+
-    line('#283044','M-14 1C-8 -8 6 -7 13 .5',1.88)+
-    line('#ae6b55','M-11 1.9Q-2 4.4 9 2.65',1.1)+
-    oval('#fffef9',scale>0?-1:3.18,-3.04,1.68))
-  const smile=eye(111,117,.94)+eye(159.5,116.4,-.9)+
-    path('#efa381','M127 130Q130 125 136 126Q143 125 144 130Q136 136 127 130Z')+
-    oval('#ffe3bc',135.5,126,4.6,2.35)+
-    line('#ad5b43','M128 130Q130 129.5 132 131M139 131Q141 129.3 143 130',1.38)+
-    path('#efa07d','M124 151Q135 154 145 150Q136 157.5 124 151Z')+
-    path('#792d38','M114 140C123 142.8 144 143 155 138C148 151.9 126 155 114 140Z','#602831',2.03)+
-    path('#fff9e8','M118 142Q125 143.4 134.3 143.35L133.95 146.4Q133.6 147.4 130 147Q122 146.4 118 142ZM136.1 143.33Q144 143.2 151 140.8Q147 145.7 139 146.65Q136 147 136 146.1Z')+
-    line('#b9674d','M112 142Q112 140 114 139M154 137Q157 137 157.5 140',1.5)
-  const guard=shape('#102943','M41 117L71 119L83 157L112 175L147 180L178 164L194 134L207 129L200 160L181 190L129 205L90 188L55 163Z')+
-    shape(blue,'M35 114L57 106L69 122L76 153L99 174L134 185L176 174L192 155L207 123L208 149L194 181L147 201L121 203L71 183L43 157Z',4.5)+
-    path(coral,'M42 142L72 154L99 177L132 189L174 178L162 192L127 200L78 180L47 157Z')+
-    path(yellow,'M52 149L75 161L86 175L64 166ZM121 191L139 193L179 179L164 191L134 198Z')+
-    path(sky,'M181 177L199 157L206 139L201 163L193 178L177 186Z')+
-    line(cream,'M59 126L70 155L88 172M193 179L203 158',2.5)
-  const visor=shape('#0e3456','M42 94L54 63Q94 25 185 42L201 57L213 87L203 103Q185 55 122 61Q87 62 55 110Z',4)+
-    path('#127ca4','M48 90L57 65Q95 30 180 45L200 63L207 84Q185 51 127 54Q84 56 55 96Z')+
-    path(sky,'M64 69Q95 35 181 46L167 48L118 51L89 61L63 87Z')+
-    path('#c7fcff','M69 68Q101 41 161 45L145 49L106 55L92 62L97 56ZM177 47L184 48L197 63Z')+
-    shape(yellow,'M144 26L168 26L151 42L166 42L129 61L140 47L125 48Z',2.6)+
-    path(cream,'M146 28L157 28L134 48L129 49Z')+
-    oval(ink,48,111,22)+oval(sky,48,111,18)+oval(blue,48,111,14)+
-    path(yellow,'M49 98L52 106L62 108L54 114L55 123L48 118L39 123L41 114L34 107L44 106Z')
-  return cape+suit+group('rotate(-3 121 106)',shell+face+fringe+smile+guard+visor)
+  const blue='#0750a1', sky='#21c8f4', gold='#ffd543', red='#e53234', navy='#192239'
+  const skin='#ffd1ad', skinMid='#f0a688', skinLight='#ffe6cf', blush='#ff8f86'
+  const hair='#f6df9f', hairShade='#d8ad63', hairLight='#fff8dc', brow='#c99a50'
+  const suit=shape(blue,'M24 248Q26 210 56 198L92 186H150L186 198Q214 210 216 248Z',4)+
+    path('#0a3f86','M150 188L184 199Q208 209 212 246H160Z')+
+    path(sky,'M34 236L46 214L66 204L62 214L46 226ZM176 204L196 214L206 232L190 220Z')+
+    line(cream,'M38 228L41 223M44 218L48 213M52 209L57 205M61 203L66 200M176 200L181 203M186 206L191 209M195 213L198 218M201 223L203 228',1.7)+
+    line(rim,'M190 201Q210 210 213 232',3.4)+
+    shape(gold,'M105 205H137Q143 205 143 211V248H99V211Q99 205 105 205Z',2.6)+
+    path(navy,'M106.5 208H135.5Q140 208 140 212.5V248H102V212.5Q102 208 106.5 208Z')+
+    shape(gold,'M126 211L111 227H120L115 240L132 222H123L129 211Z',1.6)
+  const neck=shape(skinMid,'M100 164H142L144 182Q121 190 98 182Z',3)
+  const collar=shape(navy,'M78 182Q120 200 164 182L162 168Q120 184 80 168Z',3.4)+
+    path('#2a3656','M86 172Q120 186 156 172L157 177Q120 191 85 177Z')
+  const zip=line(gold,'M121 189V194',2.6)+oval(ink,121,199,5.4)+oval(gold,121,199,4.2)+oval(blue,121,199,1.9)
+  const ears=shape(skin,'M50 104Q34 100 33 116Q33 132 50 133',3.4)+path('#f59b86','M47 109Q40 109 40 117Q40 125 47 126Z')+
+    shape(skin,'M192 104Q208 100 209 116Q209 132 192 133',3.4)+path('#f59b86','M195 109Q202 109 202 117Q202 125 195 126Z')
+  // Shade under the fringe and on the far cheek, as on the other cards.
+  const face=shape(skin,'M47 104Q44 38 121 34Q197 38 195 104Q197 150 166 170Q146 183 121 183Q96 183 76 170Q45 150 47 104Z',4.4)+
+    path(skinMid,'M50 110Q52 148 76 168Q98 182 121 181Q98 172 84 156Q68 138 66 112Z')+
+    path(skinMid,'M58 104L76 104Q88 97 102 98Q116 92 130 94Q144 90 158 92Q170 92 180 94L190 102L188 80L60 84Z')+
+    oval(blush,79,138,14,8.5)+oval(blush,163,138,14,8.5)+oval('#ffc2b4',75,135,4,2)+oval('#ffc2b4',159,135,4,2)
+  // Mostly-iris eyes: rim, iris, low light crescent, pupil and two catchlights.
+  const eye=(x:number,y:number,s:number)=>group('translate('+x+' '+y+') scale(.86)',
+    shape('#ffffff','M-13 1Q-13 -15 0 -15Q13 -15 13 1Q13 16 0 16Q-13 16 -13 1Z',2.4)+
+    path('#d5e0f2','M-11.6 -6Q-8 -14 0 -14Q8 -14 11.6 -6Q6 -10 0 -10Q-6 -10 -11.6 -6Z')+
+    oval('#0e3a76',s*.8,2.6,10.4,12)+oval('#2a86df',s*.8,2.6,8.7,10.2)+
+    oval('#92dbff',s*.8,7.4,5.6,4.6)+oval('#08121f',s*.8,2.6,4.4,5.2)+
+    oval('#ffffff',s*.8-3.8,-1.8,3.1,3.3)+oval('#ffffff',s*.8+3.6,7,1.4,1.5)+
+    line(ink,'M-14 1Q-14 -17 0 -17Q14 -17 14 1',3.2))
+  const brows=line(ink,'M79 93Q91 85 104 91M138 91Q151 85 163 93',7.6)+line(brow,'M80 92Q91 85.5 103 90.5M139 90.5Q151 85.5 162 92',4.6)
+  const nose=oval('#f2a98a',122,147,6.6,4.8)+oval('#ffb896',121.4,146,6,4.2)+oval(skinLight,119.4,144.4,2.1,1.4)
+  const mouth=shape('#6b1d31','M100 158Q122 167 145 157Q141 180 122 181Q103 180 100 158Z',2.8)+
+    path('#ff7f8a','M107 174Q122 166 137 174Q131 181 122 181Q113 181 107 174Z')+
+    path('#fffbf3','M110.6 161.4L120.4 163.4L120 171Q115.5 172.2 111.6 170.6ZM123.4 163.4L133.4 161.2L132.4 170.6Q128.4 172.2 123.8 171Z')+
+    line('#e17d6e','M96 156Q99 154.6 101.4 156.6M143.8 155.6Q146 153.4 149 155',2.2)
+  // A flat fringe that falls forward and drifts to one side.
+  const hairCap=shape(hair,'M42 112Q30 50 76 28Q120 6 166 26Q210 48 200 112L188 98Q186 84 178 74L180 90Q168 74 154 72L158 88Q142 72 126 74L130 90Q112 74 98 78L102 94Q86 80 74 86L76 100Q62 90 56 100Z',4.2)+
+    path(hairShade,'M44 108Q38 70 56 46Q50 74 58 98ZM176 72Q192 82 196 104L188 96ZM74 86Q86 80 98 82L92 86ZM126 74Q140 72 152 76L146 79Z')+
+    path(hairLight,'M70 46Q104 24 152 30Q120 30 96 42Q82 50 70 46ZM160 34Q178 42 186 56Q172 46 160 34Z')+
+    line('#e6c27a','M86 40Q96 58 98 78M112 34Q120 54 126 74M140 34Q150 52 154 72M166 40Q176 56 178 74',2)+
+    line(rim,'M174 33Q199 49 200 90',3)
+  return suit+neck+collar+zip+group('translate(121 118) scale(.92) translate(-121 -118) rotate(-3 121 110)',
+    ears+face+eye(94,120,1)+eye(149,120,-1)+brows+nose+mouth+hairCap)
 }
 
 function kristjan() {

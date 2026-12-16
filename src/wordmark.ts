@@ -1,3 +1,5 @@
+import { tr } from './i18n'
+
 export const title = 'Need For Speed: Ingjaldssandur'
 
 // The enamel plates and the menu share a 64-unit cap height. Flat shoulders,
@@ -85,5 +87,5 @@ export function paintWord(ctx:CanvasRenderingContext2D,text:string,x:number,y:nu
   ctx.restore()
 }
 
-export const flag = `<svg class="iceland" role="img" aria-label="Iceland" viewBox="0 0 25 18">
+export const flag = () => `<svg class="iceland" role="img" aria-label="${tr('Iceland','Ísland')}" viewBox="0 0 25 18">
  <path fill="#0956ab" d="M0 0h25v18H0z"/><path stroke="white" stroke-width="4" d="M9 0v18M0 9h25"/><path stroke="#ec2440" stroke-width="2" d="M9 0v18M0 9h25"/></svg>`

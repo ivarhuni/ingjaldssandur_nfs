@@ -1,6 +1,8 @@
 import type { Drive } from './types'
 import { isIcelandic, tr } from './i18n'
 import { KartFeedback, type FeedbackFrame } from './kart-feedback'
+import { StoryFeedback, storyFeedbackFrame, vehiclePulse, type StoryFeedbackSource } from './story-feedback'
+import type { StoryInput } from './story-controls'
 import { gripExtras, joyButtons, joyKind, joyName, selectJoy, webJoy } from './joycon'
 import type { Joy, JoyFrame, JoyMode } from './joycon'
 
@@ -45,7 +47,10 @@ const gamepadNames = {
   other:['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS'],
 }
 const sticks = ['Left stick X','Left stick Y','Right stick X','Right stick Y']
-const hats = ['D-pad ↑','D-pad ↓','D-pad ←','D-pad →']
+const hatArrows = ['↑','↓','←','→']
+// The direction pad has no printed legend, so its name is translated.
+export const dpadName = () => tr('D-pad','Stefnuhnappur')
+const hat = (index: number) => hatArrows[index] === undefined ? undefined : dpadName()+' '+hatArrows[index]
 const keyboardHints: Record<MenuAction,string> = {confirm:'Enter', back:'Esc', up:'↑', down:'↓', left:'←', right:'→'}
 
 // Translate descriptive labels only. Legends printed on the hardware, device
@@ -76,7 +81,8 @@ interface Joystick {
 interface NativeRumble { low:number, high:number, ms:number, left?:number, right?:number }
 declare global {
   interface Window {
-    sandur?: {getJoysticks(): Joystick[], rumble?(index: number, effect: NativeRumble): void}
+    sandur?: {getJoysticks(): Joystick[], onRecovered?(listener: () => void): void,
+      rumble?(index: number, effect: NativeRumble): void}
   }
 }
 
@@ -337,11 +343,34 @@ export function deviceName(id: string) {
   return id.split(' (')[0] || 'Gamepad'
 }
 
+// Bindings store the physical key code, named after the US layout. Label a
+// key with the character the player's own layout prints on it: the browser's
+// layout map where there is one, else the character the key last typed here.
+let layout: ReadonlyMap<string,string> | undefined
+const typed = new Map<string,string>()
+type LayoutSource = {keyboard?: {getLayoutMap?(): Promise<ReadonlyMap<string,string>>}}
+export async function readKeyboardLayout(source: LayoutSource | undefined = globalThis.navigator as LayoutSource | undefined) {
+  try {
+    const read = source?.keyboard?.getLayoutMap
+    layout = read ? await read.call(source.keyboard) : undefined
+  } catch {
+    layout = undefined
+  }
+}
+const character = (key: string | undefined) => key && [...key].length === 1 && key.trim() ? key : undefined
+// Upper case without the system locale, and only where it stays one
+// character: 'ß' keeps its own form rather than turning into 'SS'.
+function printed(code: string) {
+  const key = character(layout?.get(code)) ?? character(typed.get(code))
+  const upper = key?.toUpperCase()
+  return upper && [...upper].length === 1 ? upper : key
+}
+
 export function keyName(code: string) {
   const names: Record<string,string> = {ArrowUp:'↑',ArrowRight:'→',ArrowDown:'↓',ArrowLeft:'←',
     ControlLeft:tr('L Ctrl','V Ctrl'),ControlRight:tr('R Ctrl','H Ctrl'),
     ShiftLeft:tr('L Shift','V Shift'),ShiftRight:tr('R Shift','H Shift'),Space:tr('Space','Bilslá')}
-  return names[code] ?? code.replace(/^(Digit|Key)/, '')
+  return names[code] ?? printed(code) ?? code.replace(/^(Digit|Key)/, '')
 }
 
 function reading(sample: Device, m: Mapping) {
@@ -407,6 +436,7 @@ export class Inputs {
   private waitBrakeRelease = false
   private ignoreEdges = false
   private readonly pulses = new KartFeedback()
+  private readonly storyPulses = new StoryFeedback()
   private readonly motors = new Map<string, Gamepad>()
   // Gamepad.timestamp of each browser PlayStation pad while SDL drove it.
   private readonly mirrored = new Map<number, number>()
@@ -420,7 +450,12 @@ export class Inputs {
     host.addEventListener('pointerdown', this.pointerChoice, {capture:true})
     host.addEventListener('click', this.pointerChoice, {capture:true})
     host.addEventListener('blur', this.blur)
+    // The player may switch input sources while the game is in the background.
+    host.addEventListener('focus', this.readLayout)
+    this.readLayout()
   }
+
+  private readLayout = () => { void readKeyboardLayout(this.host.navigator as LayoutSource | undefined) }
 
   get wasDisconnected() { return this.disconnected }
 
@@ -444,21 +479,47 @@ export class Inputs {
   toggleRumble() {
     this.config.rumble = !this.config.rumble
     this.pulses.stop()
+    this.storyPulses.stop()
     this.save()
   }
 
   feedback(race: FeedbackFrame, motion: boolean) {
-    if (!motion || !this.config.rumble || this.reduced?.matches || this.capture ||
-        this.host.document?.hidden || race.player.finished !== null || this.device === 'Keyboard')
-      return this.pulses.stop()
+    const motor = race.player.finished === null ? this.drivingMotor(motion) : undefined
+    if (motor) this.pulses.update(race,motor)
+    else this.pulses.stop()
+  }
+
+  // A Saga chapter's own pulses, under the same rules as a race's. With two
+  // seats, what happens to the vehicle reaches the driver's pad and a press
+  // reaches the pad that made it. A keyboard seat feels nothing.
+  storyFeedback(chapter: StoryFeedbackSource, controls: StoryInput, motion: boolean,
+      crew?: {readonly seatPads?: {readonly driver?: Device, readonly helper?: Device}}) {
+    const seats = crew?.seatPads
+    const solo = seats ? undefined : this.drivingMotor(motion)
+    if (!this.feedbackAllowed(motion) || !seats && !solo) return this.storyPulses.stop()
+    const output = (d?: Device) => d?.standard ? this.motor(d) : undefined
+    this.storyPulses.update(storyFeedbackFrame(chapter,controls), kind => {
+      if (!seats) return solo
+      if (vehiclePulse(kind)) return output(seats.driver)
+      const pressed = (d?: Device) => !!d && (kind === 'kvitta' ? this.padValue(d,'reset') >= .35 :
+        this.padValue(d,'item') >= .35 || this.padValue(d,'throttle') >= .25)
+      return output([seats.helper, seats.driver].find(pressed))
+    })
+  }
+
+  private feedbackAllowed(motion: boolean) {
+    return motion && this.config.rumble && !this.reduced?.matches && !this.capture && !this.host.document?.hidden
+  }
+
+  private drivingMotor(motion: boolean) {
+    if (!this.feedbackAllowed(motion) || this.device === 'Keyboard') return
     // A pedal, raw wheel, idle controller or mirrored SDL joystick is never
     // a vibration output. Only address the gamepad currently driving.
     for (const d of this.devices) {
       if (!d.standard || d.label !== this.device || !this.driving.has(d.key)) continue
       const motor = this.motor(d)
-      if (motor) return this.pulses.update(race,motor)
+      if (motor) return motor
     }
-    this.pulses.stop()
   }
 
   // Whether a connected controller can vibrate. 'none' with no controller.
@@ -561,7 +622,7 @@ export class Inputs {
     if (family==='switch' && m.index>=16) return gripExtras[m.index-16] ?? fallback
     if (m.alternate!==undefined && !compact)
       return buttonName(gamepadNames[family][m.index])+' / '+buttonName(gamepadNames[family][m.alternate])
-    return buttonName(gamepadNames[family][m.index] ?? hats[m.index - 12] ?? fallback)
+    return buttonName(gamepadNames[family][m.index] ?? hat(m.index - 12) ?? fallback)
   }
 
   get driveProfile(): Profile {
@@ -655,11 +716,13 @@ export class Inputs {
     this.host.removeEventListener('pointerdown', this.pointerChoice, {capture:true})
     this.host.removeEventListener('click', this.pointerChoice, {capture:true})
     this.host.removeEventListener('blur', this.blur)
+    this.host.removeEventListener('focus', this.readLayout)
     this.clear()
   }
 
   clear(preserveDrive = false) {
     this.pulses.stop()
+    this.storyPulses.stop()
     this.localKeys?.taps.clear()
     if (preserveDrive) {
       for (const key of this.pressed) {
@@ -706,6 +769,7 @@ export class Inputs {
   private keyDown = (e: KeyboardEvent) => {
     const key = e.code
     if (e.metaKey || e.altKey || key === 'Tab' || !key || e.isComposing) return
+    if (!e.shiftKey && !e.ctrlKey && character(e.key)) typed.set(key, e.key)
     const action = this.config.keyboard[key]
     const nav = keyNav[key]
     const reserved = this.localKeys?.reserved(key)
@@ -1066,6 +1130,8 @@ export class Inputs {
   }
 
   begin(profile: Profile, action: Action, pad?: Device) {
+    // The player may have switched keyboard layouts since the game started.
+    if (profile === 'keyboard') this.readLayout()
     this.clear()
     this.capture = {profile, action, pad:profile==='controller'?pad:undefined,
       baseline:this.devices, start:performance.now()}

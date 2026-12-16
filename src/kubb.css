@@ -42,7 +42,20 @@
   min-width:5.2em;align-self:stretch;background:var(--gold);color:var(--navy);display:grid;align-content:center;
   gap:.15em;justify-items:center;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);
 }
-.kubb-round b {font-size:1.92em}
+/* Three matches as three crowns, and one baton per throw of the turn. */
+.kubb-round [data-matches] {display:flex;gap:.18em}
+.kubb-round [data-matches] i {display:block;width:1.3em;opacity:.3}
+.kubb-round [data-matches] i.past {opacity:1}
+.kubb-round [data-matches] i.now {opacity:1;transform:scale(1.25)}
+/* Only a won match is a filled crown; the one being played is an outline. */
+.kubb-round [data-matches] i.now path:first-child {fill:none;stroke:currentColor;stroke-width:2.6}
+.kubb-round [data-matches] i.now path+path {display:none}
+.kubb-round [data-matches] svg {display:block;width:100%}
+.kubb-hint [data-left] {display:flex;align-items:center;gap:.45em}
+.kubb-hint [data-left] em {display:flex;gap:.25em}
+.kubb-hint [data-left] em i {display:block;width:.6em;height:1.45em;border-radius:.15em;background:#e9c27b}
+.kubb-hint [data-left] em i.past {opacity:.28}
+.kubb-hint [data-left] em i.now {background:white;box-shadow:0 0 0 .12em var(--blue)}
 .kubb-play {gap:1.3em;bottom:3.5vh;padding:.55em .65em .55em 1.25em;border-radius:1.25em}
 .kubb-chat {display:flex;align-items:center;gap:1.1em}
 .kubb-chat b {color:var(--blue)}

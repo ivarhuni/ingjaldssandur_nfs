@@ -47,7 +47,8 @@ import './valley-drive.css'
 import { ValleyJournal } from './story-journal'
 import './progression.css'
 import { FreeRoam } from './roam'
-import { isIcelandic, setLanguage, tr } from './i18n'
+import { decimal, isIcelandic, setLanguage, tr } from './i18n'
+import { arenaHeading, arenaMenuName, arenaName, arenaStart } from './arena-name'
 import type { Track, Tune } from "./types"
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow/latin-600.css'
@@ -85,7 +86,7 @@ import { applyDriverPlate, installTitlePlate } from './plates'
 import { DriverDraft, driverById, driverKey, drivers, readDriver, type DriverCard } from './drivers'
 import { driverPortrait } from './driver-art'
 import { driverScreen, editDriverPlate, editPlateStyle, handleDriverEdit, mountDriverScreen, navigateDriver } from './driver-select'
-import { Inputs, actionLabel, type Action, type Nav } from './input'
+import { Inputs, actionLabel, dpadName, type Action, type Nav } from './input'
 import { navigateBindings, showBindings } from './bindings'
 import { Soundtrack } from './audio'
 import { Race, localGridSize, descentTarget } from './race'
@@ -181,7 +182,7 @@ const pad = (v:number)=>String(v).padStart(2,'0')
 const current = ()=>p.tunes[car.id]
 const cycle = <T>(array:readonly T[],value:T,d:number)=>array[(array.indexOf(value)+array.length+d)%array.length]
 const raceLaps = (t:Track)=>passMode?1:cup?cupLaps:t.laps
-const distance = (t:Track)=> (t.length*raceLaps(t)/1000).toFixed(2)+' km'
+const distance = (t:Track)=> decimal(t.length*raceLaps(t)/1000,2)+' km'
 const volume = ()=>audio.settings(muted?0:p.master,p.music,p.sfx)
 volume()
 function notify(text:string) {
@@ -242,12 +243,13 @@ function refreshHints() {
   if(orbit) orbit.textContent = profile==='controller'&&!input.singleJoyCon?tr('Right stick to rotate','Snúðu með hægri pinna'):tr('Q / E · Drag to rotate','Q / E · Dragðu til að snúa')
   const target = ui.querySelector('.hints:not(.driving)')
   if(!target) return
+  const dpad = dpadName()+' '
   const pair = (a:'left'|'up',b:'right'|'down')=>{
     const first = input.navLabel(a), second = input.navLabel(b)
-    return first+' '+(first.startsWith('D-pad ')?second.replace('D-pad ',''):second)
+    return first+' '+(first.startsWith(dpad)?second.replace(dpad,''):second)
   }
   const onBoard=screen==='cup' && !editingCup && !document.activeElement?.matches('[data-cycle]')
-  const arrows=onBoard?pair('up','down')+' '+pair('left','right').replace('D-pad ',''):
+  const arrows=onBoard?pair('up','down')+' '+pair('left','right').replace(dpad,''):
     screen==='players'?pair('left','right'):pair('up','down')
   target.innerHTML = hint(arrows,tr('Navigate','Fletta'))+
     (!onBoard&&['split','settings','graphics','map','trial','garage','cup','activity','playlist','driver','story-setup','story-atlas'].includes(screen)?hint(pair('left','right'),tr('Change','Breyta')):'')+
@@ -412,7 +414,7 @@ function home(active='cup') {
   const wins = tracks.filter(t=>circuitWon(p,t.id)).length
   render('home',`
     ${cover}
-    <header class="mast"><div class="location">${flag}Ingjaldssandur <span>Vestfirðir</span></div>
+    <header class="mast"><div class="location">${flag()}Ingjaldssandur <span>Vestfirðir</span></div>
       <div class="badges"><span class="trophy" title="${p.assist?tr('Assisted circuits won','Sigrar með aðstoð'):tr('Circuits won','Unnar brautir')}">${p.assist?'<small class="assist-label">'+tr('Assist','Aðstoð')+'</small>':''}${icon(Trophy)} ${wins}<em>/ ${tracks.length}</em></span>
       <button class="language" data-act="language" aria-label="${tr('Íslenska · Switch to Icelandic','English · Skipta yfir á ensku')}">${tr('Íslenska','English')}</button>
       <button data-act="mute" aria-label="${muted?tr('Enable sound','Kveikja á hljóði'):tr('Mute sound','Slökkva á hljóði')}">${icon(muted?VolumeX:Volume2)}</button></div>
@@ -472,7 +474,7 @@ function openTour() {
     render('tour',`
       <div class="tour-veil"></div>
       <section class="tour-frame">
-        <header class="mast"><div class="location">${back}${flag}Ingjaldssandur<span>Vestfirðir</span></div>
+        <header class="mast"><div class="location">${back}${flag()}Ingjaldssandur<span>Vestfirðir</span></div>
           <button class="tour-save" data-act="tour-save" aria-label="${tr('Save landscape photo','Vista landslagsmynd')}">${icon(Download)}<span>${tr('Save photo','Vista mynd')}</span></button>
         </header>
         <footer>
@@ -518,7 +520,7 @@ function variant(what:string,thing:string,sub:string) {
 }
 type Activity = 'drift'|'arena'|'roam'|'circuit'
 const scoreText=(n:number)=>n.toLocaleString('en-US').replaceAll(',',tr(',','.'))
-const activities={drift:'Drift',arena:'Karmageddon',roam:tr('Free Roam','Frjáls akstur'),circuit:tr('Circuit','Hringkeppni')}
+const activities={drift:'Drift',arena:arenaName(),roam:tr('Free Roam','Frjáls akstur'),circuit:tr('Circuit','Hringkeppni')}
 const activityCopy={
   drift:tr('Hold the throttle and steer to slide. Pass between the flags to keep your multiplier.','Gefðu í og beygðu til að drifta. Farðu milli fánanna til að halda margfaldaranum.'),
   arena:tr('Send rivals flying with foam, hay bales and a spinning tedder. Most points in 90 seconds wins.','Þeyttu bílum út úr hringnum með froðu, heyrúllum og heyþyrlu. Flest stig á 90 sekúndum vinna.'),
@@ -581,7 +583,7 @@ function reloadMenu() {
   try { sessionStorage.setItem(roundsKey,JSON.stringify(rounds.map(t=>t.id))) } catch { /* Default rounds after reload. */ }
   location.reload()
 }
-const cupKm=(metres:number)=>(metres/1000).toFixed(1).replace('.',tr('.',','))+' km'
+const cupKm=(metres:number)=>decimal(metres/1000,1)+' km'
 function cupTime(series:Cup) {
   const split=series.lastTime
   if(!split) return ''
@@ -808,7 +810,7 @@ function events(active='drift') {
       ${control('drift',tr('Drift<small>Airstrip or beach</small>','Drift<small>Flugbrautin eða fjaran</small>'),Waypoints)}
       ${control('training',tr('Training Ground<small>Try every control · Ástún</small>','Æfingasvæði<small>Prófaðu stýringarnar · Ástún</small>'),Gamepad2)}
       ${control('roam',tr('Free Roam<small>Explore the valley</small>','Frjáls akstur<small>Kannaðu dalinn</small>'),Route)}
-      ${control('arena','Karmageddon<small>'+tr('Battle against bots','Á móti tölvunni')+'</small>',Zap)}
+      ${control('arena',arenaMenuName()+'<small>'+tr('Battle against bots','Á móti tölvunni')+'</small>',Zap)}
       ${control('lan',tr('Multiplayer<small>LAN · 2–12 drivers</small>','Fjölspilun<small>Heimanet · 2–12 ökumenn</small>'),Wifi)}
     </nav><footer>${footer}</footer>`,active)
 }
@@ -829,7 +831,7 @@ function confirmLanguage() {
 }
 function startActivityButton() {
   const label=activity==='roam'?tr('Explore','Leggja af stað')
-    :tr('Start '+activities[activity],activity==='drift'?'Hefja drift':'Hefja Karmageddon')
+    :activity==='arena'?arenaStart():tr('Start '+activities[activity],'Hefja drift')
   return control('play-field',label,Flag,'primary')
 }
 function chooseActivity(active='play-field') {
@@ -837,7 +839,7 @@ function chooseActivity(active='play-field') {
   const target=activityTrack()
   const high=activity==='drift'?driftBest(target):0
   render('activity',`
-    ${head(activities[activity])}
+    ${head(activity==='arena'?arenaHeading():activities[activity])}
     <div class="map-space"><canvas aria-label="${tr('Map of Ingjaldssandur','Kort af Ingjaldssandi')}"></canvas></div>
     <section class="side-panel">
       ${activity==='drift'?adjust('venue',tr('Course','Braut'),driftVenues[venue].name):
@@ -1375,13 +1377,14 @@ function grid(restart:boolean,turn:0|1|2=0) {
 function start(turn:0|1|2=passMode?race?.turn||1:0) {
   if(screen==='loading') return
   const restarting=!!race && !!stage && race.track.id===track.id && race.player.car===car
-  if(restarting && !pair) {
+  if(restarting && !pair && race!.turn===turn) {
     input.clear(true)
     grid(true,turn)
     return
   }
-  // Split views bind two new driver objects. Paint the loading screen
-  // before rebuilding their shared scene, retaining the same retry seed.
+  // Split views bind two new driver objects, and a pass & play handoff or
+  // rematch seats another driver. Paint the loading screen before rebuilding
+  // the scene, retaining the same retry seed.
   if(restarting)telemetry.hidden=true
   else leaveRace()
   render('loading',`${cover}<div class="loading"><span>${track===trainingTrack?'Ástún':isDescent(track)?tr('Road 624','Vegur 624'):tr('Starting grid','Rásmark')}</span><h2>${track.name}</h2><p>${track===trainingTrack?tr('No time limit','Án tímamarka'):isDescent(track)?tr('Time trial','Tímataka'):raceLaps(track)===1?tr('One lap','Einn hringur'):raceLaps(track)+tr(' laps',' hringir')} · ${distance(track)} · ${car.make} ${car.model}</p></div>`)
@@ -1456,6 +1459,8 @@ function results(r:Race,returning=false) {
   audio.mode('finish')
   if(localRace && pair) {
     audio.ui('success')
+    // Everyone playing on this profile shares one stamp collection.
+    if(!returning) awardFinish(r.track.id,cup?.round===3)
     telemetry.hidden=true
     const rows=cup?.record(r)
     if(cup)storeCup()
@@ -2102,6 +2107,7 @@ function frame(now:number) {
       const playing=field instanceof Story && !!field.story.game
       const controls=crew?crew.frame(merged,driving,confirmed,playing).drive:merged
       field.update(Math.min(.1,dt),controls)
+      if(screen==='field' && field instanceof Story)input.storyFeedback(field,controls,p.motion,crew)
       if(driving && familyField)stampOutro(familyField,journey)
       if(field instanceof Story)audio.storyLine(field.story.quietLeg?undefined:field.story,spokenLineEnded)
       else if(field instanceof ValleyDrive)audio.storyHost(undefined)
@@ -2194,6 +2200,11 @@ function frame(now:number) {
     finishViewport=stage.viewportRevision
     playback=(playback+dt*.47)%(end+.72)
   }
+  // A paused race or field, a split-screen result and a field result draw
+  // nothing, so repaint their still after a resize.
+  if((screen==='pause'||screen==='field-pause'||screen==='field-finish'||(screen==='finish'&&localRace)) && stage?.stale) {
+    try { stage.repaint() } catch(e) { fail(e) }
+  }
   // Stay out of the race, controller calibration and photo frame budgets.
   if(preloading && !document.hidden && (screen==='home' || screen==='map' || screen==='trial' || screen==='garage')) {
     try {
@@ -2213,6 +2224,8 @@ function frame(now:number) {
 }
 void installTitlePlate(ui,driver.plate,driver.style)
 home()
+// The desktop app reloads to this menu after its renderer was lost.
+window.sandur?.onRecovered?.(()=>notify(tr('The game restarted after a problem.','Leikurinn var endurræstur eftir villu.')))
 // The packaged game opens the menu song without waiting for a key. A window
 // that is still hidden stays silent and starts the song when it is shown.
 void audio.library.ready.then(()=>{

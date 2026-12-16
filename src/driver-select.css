@@ -47,7 +47,7 @@
   width:calc(min(149cqw,119cqh)*var(--zoom,1));
   transform:translate(-50%,var(--lift,-4%)) skew(5deg);
 }
-.driver-room [data-face=aron] {--lift:-.5%;--zoom:.96}
+.driver-room [data-face=aron] {--lift:-2.5%;--zoom:.96}
 .driver-room [data-face=mundi] {--lift:-7%}
 .driver-room [data-face=gudni] {--lift:-5%}
 .driver-room [data-face=halli],.driver-room [data-face=joi] {--lift:-1.5%}
@@ -85,7 +85,7 @@
   mask-image:linear-gradient(0deg,transparent 0,#000 28%),linear-gradient(90deg,transparent,#000 8% 92%,transparent);
   mask-composite:intersect;
 }
-.driver-feature [data-face=aron] {--lift:.5%;--zoom:.945}
+.driver-feature [data-face=aron] {--lift:4%;--zoom:.84}
 .driver-feature .driver-bust svg {
   width:calc(min(125cqw,105cqh)*var(--zoom,1));
   transform:translate(-50%,var(--lift,-4%));filter:drop-shadow(.35rem .65rem .45rem #04112555)

@@ -5,6 +5,7 @@ import { KubbWorld } from './kubb-world'
 import { storyCast } from './story-book'
 import { storyPortrait } from './story-portraits'
 import type { Drive } from './types'
+import { assistive } from './hud-things'
 
 export { readKubb } from './kubb-match'
 export const kubbTitle=()=>tr('Kubb Cup','Kubbmótið')
@@ -43,12 +44,13 @@ function action(m:KubbMatch) {
 
 // Keep the team's blocks visible even when a helper controls all the throws.
 // Only the rival captain speaks. Aron and Jói react on the lawn.
-class Scoreboard {
+export class Scoreboard {
   private readonly root=document.createElement('section')
   private readonly heading
   private readonly row
   private readonly away
   private readonly round
+  private readonly matches
   private readonly trophy
   private readonly button
   private readonly keys
@@ -69,10 +71,10 @@ class Scoreboard {
     const root=this.root
     root.className='kubb-hud'
     root.innerHTML=`
-      <header><small>Samkomuhúsið</small><h2>${kubbTitle()}</h2><span data-trophy>${crown}<b></b></span></header>
+      <header><small>Samkomuhúsið</small><h2>${kubbTitle()}</h2><span data-trophy>${crown}<b class="${assistive}"></b></span></header>
       <div class="kubb-board">
         <div class="kubb-home"><span></span><div><b>Brekka</b><div data-row></div></div></div>
-        <div class="kubb-round"><small>${tr('Match','Leikur')}</small><b></b></div>
+        <div class="kubb-round"><small>${tr('Match','Leikur')}</small><span data-matches aria-hidden="true"></span><b class="${assistive}"></b></div>
         <div class="kubb-away"><span></span><div><b></b><div data-row></div></div></div>
       </div>
       <div class="kubb-play">
@@ -94,6 +96,7 @@ class Scoreboard {
     this.row=el('.kubb-home [data-row]')
     this.away=el('.kubb-away [data-row]')
     this.round=el('.kubb-round b')
+    this.matches=el('[data-matches]')
     this.trophy=el('[data-trophy]')
     this.button=root.querySelector('button')!
     this.keys=el('kbd')
@@ -138,6 +141,8 @@ class Scoreboard {
     this.verb.textContent=action(m)
     this.heading.textContent=m.complete?kubbReward():kubbTitle()
     this.round.textContent=(m.round+1)+' / '+kubbTeams.length
+    // Three matches as three crowns: won ones gold, this one raised.
+    this.matches.innerHTML=kubbTeams.map((_,i)=>'<i class="'+(i<m.round?'past':i===m.round?'now':'')+'">'+crown+'</i>').join('')
     this.trophy.hidden=!m.best
     this.trophy.querySelector('b')!.textContent=tr('Best','Met')+' '+m.best
     this.message.textContent=message
@@ -155,7 +160,11 @@ class Scoreboard {
       row.setAttribute('aria-label',farm+' · '+tr('Blocks standing','Kubbar uppi')+' '+blocks.filter(Boolean).length)
     }
     this.assist.textContent=m.lane===king?tr('King','Kóngur'):tr('← →  Pick a block','← →  Velja kubb')
-    this.remaining.textContent=tr('Throw','Kast')+' '+(throwsPerTurn-m.left+1)+' / '+throwsPerTurn
+    // One baton per throw this turn; thrown ones fade.
+    const thrown=throwsPerTurn-m.left
+    this.remaining.innerHTML='<span aria-hidden="true">'+tr('Throw','Kast')+'</span><em aria-hidden="true">'+
+      Array.from({length:throwsPerTurn},(_,i)=>'<i class="'+(i<thrown?'past':i===thrown?'now':'')+'"></i>').join('')+
+      '</em><small class="'+assistive+'">'+tr('Throw','Kast')+' '+(thrown+1)+' / '+throwsPerTurn+'</small>'
     this.trophy.classList.toggle('earned',won && m.complete)
   }
   dispose(){this.root.remove()}
@@ -179,7 +188,7 @@ export class Kubb implements FieldMode {
     if(this.phase==='done') {
       this.ended=true
       const points=this.match.score
-      this.ctx.end(kubbReward()+' · '+tr('Three wins for Brekka','Þrír sigrar hjá Brekku')+' · '+points+tr(' pts',' stig'),points)
+      this.ctx.end(kubbReward()+' · '+tr('Three wins for Brekka','Þrír sigrar hjá Brekku'),points)
     } else this.hud.update(this.match)
   }
   update(dt:number,input:Drive) {

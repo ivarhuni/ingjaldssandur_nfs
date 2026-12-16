@@ -4,7 +4,9 @@ import {cars,makeTune} from '../src/cars'
 import type {FieldContext} from '../src/field'
 import {setLanguage} from '../src/i18n'
 import {TrailDrive} from '../src/trailride-drive'
-import {trailPanel} from '../src/trailride-hud'
+import {Prizes,trailPanel} from '../src/trailride-hud'
+import {miniDocument,shownText} from './mini-dom'
+import {digitsIn} from './visible-text'
 
 const gas={throttle:1,brake:0,steer:0,boost:false,clutch:0,shiftDown:false,shiftUp:false,
   handbrake:false,reset:false,item:false}
@@ -72,4 +74,48 @@ test('a slow accepted star action stays acknowledged on reapproach and clears on
   play.update(1/60,{...gas,reset:true})
   Object.assign(play.run,{x:play.goal.x,z:play.goal.z+11})
   assert.deepEqual(command(),['L1','Jump!'])
+})
+
+test('every trail ride shows its stars, distance, speed and road left without a digit',t=>{
+  for(const lang of ['is','en'] as const) for(const kind of ['quad','six','sled'] as const) {
+    setLanguage(lang)
+    const body=miniDocument(t)
+    const car=cars.find(c=>c.id==='motorbike')!
+    const play=new TrailDrive(kind,car,makeTune(car),false,{getItem:()=>null,setItem(){}})
+    const ctx={hud:body,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
+    const panel=trailPanel(ctx,play,()=>'Enter',()=>{})
+    const seen=new Set<string>()
+    const look=()=>{
+      panel.update()
+      for(const text of shownText(body))seen.add(text)
+      // One jar slot per stop; its stars add up to the score.
+      assert.equal(body.querySelectorAll('[data-stars] i').length,play.route.stops.length)
+      if(play.phase==='drive') {
+        const gold=body.querySelectorAll('[data-stars] i.gold').length,small=body.querySelectorAll('[data-stars] i.got').length
+        assert.equal(3*gold+small,play.score)
+      }
+    }
+    look()
+    play.advance()
+    for(let i=0;i<3600 && play.phase==='drive';i++){look();play.update(.1,{...gas,item:play.ready||play.bolt>=0})}
+    assert.equal(play.phase,'outro',kind)
+    look()
+    assert.ok(play.score>0)
+    assert.ok(body.querySelectorAll('[data-stars] i.gold').length>0,'a jump or haul earns a big star')
+    assert.ok(seen.size>6)
+    assert.deepEqual(digitsIn([...seen]),[],lang+' '+kind)
+    panel.dispose()
+  }
+})
+
+test('a resumed ride refills its jar with the right number of big and small stars',()=>{
+  const route={stops:Array.from({length:9},()=>0)}
+  const jar=new Prizes({score:7,target:3})
+  const row=jar.row({score:7,target:3,spark:0,route} as never)
+  assert.equal(row.match(/class="gold"/g)?.length,2)
+  assert.equal(row.match(/class="got"/g)?.length,1)
+  assert.equal(row.match(/<i>/g)?.length,6)
+  const next=jar.row({score:10,target:4,spark:1,route} as never)
+  assert.match(next,/class="gold new"/)
+  assert.equal(next.match(/gold/g)?.length,3)
 })

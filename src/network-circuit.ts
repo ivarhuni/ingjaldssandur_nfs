@@ -3,6 +3,8 @@ import { aimRaceLoop } from './race-loops'
 import { stuntCourse } from './stunt-course'
 import { MathUtils, Matrix4, Mesh, type Object3D, PerspectiveCamera, SpotLight, Vector3 } from 'three'
 import { cars, hasTallCab, makeTune } from './cars'
+import { CameraTrauma } from './camera-trauma'
+import { ContactOnset, LandingOnset, impacts, type ImpactCause } from './impact-events'
 import { Chase } from './chase'
 import { gridVapour } from './grid-vapour'
 import { Hud } from './hud'
@@ -67,6 +69,11 @@ export class NetworkCircuit implements FieldMode {
   private readonly powers:TrackPowers
   private readonly wakes:((dt:number)=>void)[]
   private readonly chase = new Chase()
+  private readonly trauma = new CameraTrauma(1)
+  private readonly contact = new ContactOnset()
+  private readonly landing = new LandingOnset()
+  private hearing?:()=>void
+  private readonly shift = new Vector3()
   private readonly camera = new PerspectiveCamera(59,1,.11,6500)
   private readonly rain?:ReturnType<typeof makeRain>
   private readonly stunts:ReturnType<typeof stuntCourse>
@@ -182,6 +189,9 @@ export class NetworkCircuit implements FieldMode {
     if(follow!==this.following) {
       this.following=follow
       this.chase.reset()
+      this.trauma.reset()
+      this.contact.reset()
+      this.landing.reset()
       ctx.hud.classList.toggle('circuit-watching',follow!==this.link.slot)
       this.markers.forEach((marker,i)=>marker.classList.toggle('circuit-focus',view.order[i+1]===follow))
     }
@@ -231,23 +241,25 @@ export class NetworkCircuit implements FieldMode {
     view.items.playerIndex=0
     chase.update(scene,frame,ahead,dt,motion,tall,false,false)
     const intro=motion?MathUtils.smootherstep(view.countdown,.4,3):0
-    const shake=motion?view.impact*.14*Math.sin(91*view.time):0
-    eye.copy(frame.position).addScaledVector(frame.right,player.lateral+chase.side-.52*player.yaw+shake-1.26*intro)
+    eye.copy(frame.position).addScaledVector(frame.right,player.lateral+chase.side-.52*player.yaw-1.26*intro)
       .addScaledVector(frame.forward,-((tall?8.75:6.85)+chase.back-.75*intro))
-    eye.y+=(tall?4.25:2.94)+chase.height-.56*intro+shake*.6
+    eye.y+=(tall?4.25:2.94)+chase.height-.56*intro
     const bend=(ahead.position.x-frame.position.x)*frame.right.x+(ahead.position.z-frame.position.z)*frame.right.z
     target.copy(frame.position).addScaledVector(frame.forward,12-6*intro)
       .addScaledVector(frame.right,player.lateral+MathUtils.clamp(bend*.42,-2.2,2.2)+player.yaw*2)
     target.y+=tall?.45:-.06
     const here=this.models[focus].root.position
-    if(!aimRaceLoop(track,player.distance,here,eye,target)) {
+    const loop=aimRaceLoop(track,player.distance,here,eye,target)
+    if(!loop) {
       eye.addScaledVector(frame.forward,-jumpPullback(lift,pitch))
       eye.y+=lift+Math.min(1.35,lift*.13)
       target.y+=lift-Math.max(0,pitch)*2.3-Math.min(lift*.18,2.1)
     }
+    this.shake(dt,scene.impact,loop ? 0 : lift,player.speed,motion,eye,target,loop ? .5 : 1,here,
+      focus===0 ? view.impactKind : 'car')
     // Match Stage.landscapeView for the projected roof/door indicators
     // and camera-relative rain, without a second render or a readback.
-    const fov=59+chase.zoom
+    const fov=59+chase.zoom+this.trauma.fov
     camera.aspect=window.innerWidth/Math.max(1,window.innerHeight)
     camera.fov=MathUtils.radToDeg(2*Math.atan(Math.tan(MathUtils.degToRad(fov*.5))*Math.max(1,1.23/camera.aspect)))
     camera.position.copy(eye)
@@ -260,6 +272,32 @@ export class NetworkCircuit implements FieldMode {
     ctx.engine?.(dt,view)
     this.hud.update(view)
     this.timing(ready)
+  }
+
+  // The field draw aims its lens from an eye and a target, which cannot
+  // carry a roll. Shift both by the trauma offset and keep the horizon level.
+  private shake(dt:number, impact:number, lift:number, speed:number, motion:boolean, eye:Vector3, target:Vector3,
+    travel:number, at:Vector3, cause:ImpactCause) {
+    const { trauma, camera }=this
+    this.hearing ??= impacts.subscribe(e=>trauma.hear(e,0,camera.position))
+    if(dt>0) {
+      // RaceFoley and StuntSound already play these with the same rule.
+      const contact=this.contact.step(impact,dt)
+      if(contact) impacts.emit({kind:'crash',intensity:contact,cause,seat:0,audio:false,x:at.x,y:at.y,z:at.z})
+      const landing=this.landing.step(lift,dt)
+      if(landing) impacts.emit({kind:'landing',intensity:landing,cause:'landing',seat:0,audio:false,
+        x:at.x,y:at.y,z:at.z})
+    }
+    trauma.rumble=lift>.05 ? 0 : MathUtils.smoothstep(speed,12,45)*(this.view.track.id==='airport' ? .25 : 1)
+    trauma.update(dt,motion)
+    camera.position.copy(eye)
+    camera.lookAt(target)
+    trauma.apply(camera,0,travel)
+    this.shift.subVectors(camera.position,eye)
+    eye.add(this.shift)
+    target.add(this.shift)
+    const {x,y,z,w}=camera.quaternion
+    impacts.listen(camera.position.x,camera.position.y,camera.position.z,1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w))
   }
 
   private timing(ready:boolean) {
@@ -290,6 +328,7 @@ export class NetworkCircuit implements FieldMode {
 
   dispose() {
     this.ended=true
+    this.hearing?.()
     this.hud.dispose()
     this.ctx.hud.classList.remove('circuit-wait','circuit-watching')
     this.info.remove()

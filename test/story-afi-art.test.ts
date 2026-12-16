@@ -60,6 +60,28 @@ test('Afi and Aron keep their own hair, eyes and smiles in the cab, on the sled 
   checkPair()
 })
 
+test('Aron’s blue eyes are drawn large on the sled and in the tractor cab',t=>{
+  drawingTools(t)
+  const irises:number[][]=[]
+  let last:number[]|undefined
+  const c=new Proxy({
+    createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),
+    ellipse(_x:number,_y:number,rx:number,ry:number){last=[rx,ry]},
+    beginPath(){last=undefined}
+  },{
+    get:(obj,key)=>Reflect.get(obj,key)??(()=>{}),
+    set(obj,key,value){
+      if(key==='fillStyle'&&value==='#4f9bd3'&&last)irises.push(last)
+      return Reflect.set(obj,key,value)
+    }
+  }) as unknown as CanvasRenderingContext2D
+  flockGame('snowmobile').draw(c,0,true)
+  assert.deepEqual(irises,[[4.2,5],[4.2,5]])
+  irises.length=0
+  hayGame('mow').draw(c,0,true)
+  assert.deepEqual(irises,[[2.9,3.5],[2.9,3.5]])
+})
+
 test('the rally and Ástún share Afi’s current driver portrait',async t=>{
   const {c,images}=drawingTools(t)
   const {festivalGame}=await import('../src/story-games-festival')

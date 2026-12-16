@@ -36,11 +36,7 @@ export function startingFlag() {
 
 // Crayon marks in the physical logbook. The same sheep returns opposite
 // the last drawing. Keep the drawings wordless in either language.
-function drawing(finale:boolean) {
-  const page=document.createElement('canvas')
-  page.width=1024
-  page.height=560
-  const c=page.getContext('2d')!
+function paint(c:CanvasRenderingContext2D,finale:boolean) {
   const ink='#122843', blue='#197fc3', red='#db3827', gold='#ffb426'
   c.fillStyle='#fff5d6'
   c.fillRect(0,0,1024,560)
@@ -137,6 +133,13 @@ function drawing(finale:boolean) {
   shade.addColorStop(1,'#77250000')
   c.fillStyle=shade
   c.fillRect(478,0,68,560)
+}
+
+function spread(finale:boolean) {
+  const page=document.createElement('canvas')
+  page.width=1024
+  page.height=560
+  paint(page.getContext('2d')!,finale)
   const map=new T.CanvasTexture(page)
   map.colorSpace=T.SRGBColorSpace
   return map
@@ -160,6 +163,17 @@ export function logbook(finale:boolean) {
   const p=paper.getAttribute('position')
   for(let i=0;i<p.count;i++)p.setZ(i,.022*Math.sin(Math.abs(p.getX(i))*Math.PI/.435))
   paper.computeVertexNormals()
-  book.add(new T.Mesh(paper,new T.MeshBasicMaterial({map:drawing(finale)})))
-  return root
+  // The finale keeps Kolla's spread open until the cinema turns to the
+  // last page. Both spreads are built here, so the warm-up uploads them.
+  const pages=(finale?[false,true]:[false]).map(last=>{
+    const page=new T.Mesh(paper,new T.MeshBasicMaterial({map:spread(last)}))
+    page.name=last?'Last page':'First page'
+    book.add(page)
+    return page
+  })
+  function turn(last:boolean) {
+    for(const [i,page] of pages.entries())page.visible=i===(last?pages.length-1:0)
+  }
+  turn(false)
+  return {root,turn}
 }

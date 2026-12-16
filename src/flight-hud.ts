@@ -5,6 +5,7 @@ import { tr } from './i18n'
 import { atlasPicture } from './story-atlas'
 import { storyCast, type StoryLine } from './story-book'
 import { storyPortrait } from './story-portraits'
+import { assistive, heightPips, lightRow, nearPips, pacePips, thingRow } from './hud-things'
 
 const art=(body:string)=>`<svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`
 const chevrons=art('<path d="M14 13 33 32 14 51M34 13 53 32 34 51" stroke="currentColor" stroke-width="8"/>')
@@ -102,9 +103,10 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
     </div>
     <div class="story-compass">
       <span data-pointer role="img">${art('<path d="M32 5 57 54 32 41 7 54Z" fill="white" stroke="#0b243c" stroke-width="6"/>')}</span>
-      <b data-distance></b>
+      <span data-near aria-hidden="true">${thingRow(0,5,'')}</span>
+      <b data-distance class="${assistive}"></b>
     </div>
-    <div class="flight-score" role="group" aria-label="${tr('Score','Stig')}">${medal}<b></b><span></span></div>
+    <div class="flight-score" role="group" aria-label="${tr('Score','Stig')}">${medal}<b class="${assistive}"></b><span></span></div>
     <div class="story-voice">
       <div data-face></div>
       <div class="story-words" role="status" aria-atomic="true">
@@ -115,8 +117,8 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
     <div class="flight-dials">
       ${horizon}
       <div class="flight-readings">
-        <div>${tr('Height','Hæð')} <b data-height></b> m</div>
-        <div>${tr('Speed','Hraði')} <b data-speed></b> km/h</div>
+        <div>${tr('Height','Hæð')} <em data-high aria-hidden="true">${thingRow(0,5,'')}</em><small class="${assistive}"><b data-height></b> m</small></div>
+        <div>${tr('Speed','Hraði')} <em data-pace aria-hidden="true">${thingRow(0,5,'')}</em><small class="${assistive}"><b data-speed></b> km/h</small></div>
       </div>
     </div>
     <div class="story-instruments">
@@ -128,7 +130,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
   const pick=(selector:string)=>root.querySelector<HTMLElement>(selector)!
   const ui={
     badge:pick('.flight-badge'),place:pick('.flight-task small'),task:pick('.flight-task b'),jobs:pick('.flight-jobs'),
-    arrow:pick('[data-pointer]'),distance:pick('[data-distance]'),
+    arrow:pick('[data-pointer]'),distance:pick('[data-distance]'),near:pick('[data-near]'),high:pick('[data-high]'),pace:pick('[data-pace]'),
     score:pick('.flight-score b'),award:pick('.flight-score span'),sky:pick('[data-horizon]'),
     face:pick('[data-face]'),name:pick('[data-name]'),role:pick('[data-role]'),dialogue:pick('[data-words]'),
     confirm:pick('button kbd'),next:pick('button span'),key:pick('.story-command kbd'),
@@ -138,7 +140,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
   pick('button').onclick=advance
   ctx.hud.appendChild(root)
   let line:StoryLine|undefined, lastTarget=-1, lastJobs=-1, angle=Infinity
-  let lastFill=-1,lastCharge=-1,lastSky=''
+  let lastFill=-1,lastCharge=-1,lastSky='',near=-1,high=-1,pace=-1
   return {
     update() {
       const {phase}=play
@@ -177,7 +179,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
         ui.jobs.setAttribute('aria-valuenow',String(play.jobs))
         ui.jobs.innerHTML=Array.from({length:play.total},(_,i)=>
           '<i'+(i<play.jobs?' class="lit"':'')+'></i>').join('')+
-          '<span>'+play.jobs+' / '+play.total+'</span>'
+          '<span class="'+assistive+'">'+play.jobs+' / '+play.total+'</span>'
       }
       const cue=flightCue(play)
       if(root.dataset.command!==cue)root.dataset.command=cue
@@ -192,6 +194,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
           degrees>15?tr('Right','Til hægri'):degrees< -15?tr('Left','Til vinstri'):tr('Ahead','Beint áfram'))
       }
       write(ui.distance,Math.max(0,Math.round(play.distance))+' m')
+      near=lightRow(ui.near,nearPips(play.distance),near)
       write(ui.score,String(play.score))
       write(ui.award,play.spark>0?(play.precise?tr('Bullseye!','Beint í gegn!'):'✓'):'')
       if(root.hasAttribute('data-spark')!==(play.spark>0))root.toggleAttribute('data-spark',play.spark>0)
@@ -199,6 +202,8 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
       if(lastSky!==sky) {ui.sky.setAttribute('transform',sky);lastSky=sky}
       write(ui.height,String(Math.max(0,Math.round(play.height))))
       write(ui.speed,String(Math.round(Math.abs(play.speed)*3.6)))
+      high=lightRow(ui.high,heightPips(play.height),high)
+      pace=lightRow(ui.pace,pacePips(play.speed,45),pace)
       write(ui.reset,(ctx.hint?.('reset')??'R')+tr('  Rejoin','  Á leiðina'))
       write(ui.boost,(ctx.hint?.('boost')??'Shift')+tr('  Boost','  Nitró'))
       write(ui.key,cue==='busy'||cue==='land'?'✓':cue==='press'?ctx.hint?.('item')??'V':ctx.hint?.('throttle')??'W')

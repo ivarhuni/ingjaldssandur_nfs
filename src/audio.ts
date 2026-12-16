@@ -18,6 +18,9 @@ import type { StoryPlay } from './story-play'
 import type { AtlasId } from './story-atlas'
 import { hostCall, storyCall } from './handset'
 import { StoryVoice } from './story-voice'
+import { defaultMusicFader, impactBus, masterChain, MusicDuck, musicFaderGain, musicLiftDb } from './mix-bus'
+import { ImpactKit, impactVoice, setPieceVoice, type ImpactKind, type ImpactPosition, type ImpactSurface,
+  type SetPieceKind } from './impact-kit'
 
 type Scene = 'menu' | 'tour' | 'race' | 'pause' | 'photo' | 'finish' | 'silent'
 const scoreLevel: Record<Scene, number> = {
@@ -38,12 +41,18 @@ class Studio {
   readonly music: GainNode
   readonly sfx: GainNode
   readonly roadLevel: GainNode
+  readonly booms: GainNode
+  readonly impacts: ImpactKit
+  private warningUntil = -Infinity
+  // The music fader's lift above its default, in dB. Impacts duck that much deeper.
+  musicLift = 0
   private readonly scoreLevel: GainNode
   readonly hits: Impacts
   readonly noise: AudioBuffer
   readonly combustion: Promise<boolean>
   audibleFX = true
   private readonly backing: GainNode
+  private readonly impactDuck: MusicDuck
   private gravel?: AudioBuffer
   readonly glass: PeriodicWave
   readonly reed: PeriodicWave
@@ -51,19 +60,22 @@ class Studio {
 
   constructor(readonly ctx: AudioContext) {
     this.hits=new Impacts(ctx)
-    const limit = new DynamicsCompressorNode(ctx, {
-      threshold: -10, knee: 8, ratio: 8, attack: .003, release: .14,
-    })
-    // Keep headroom for overlapping start, contact and shift transients.
-    limit.connect(this.bus(ctx.destination, .85))
-    const rumble = new BiquadFilterNode(ctx, {type: 'highpass', frequency: 34, Q: -2})
-    rumble.connect(limit)
-    this.master = this.bus(rumble, 0)
+    // Unity gain below the limiter threshold. Overlapping start, contact and
+    // shift transients meet the limiter and the -1 dBTP ceiling, not a squeeze.
+    this.master = this.bus(masterChain(ctx, ctx.destination), 0)
     this.scoreLevel = this.bus(this.master)
     this.backing = this.bus(this.scoreLevel)
-    this.music = this.bus(this.backing, 0)
+    // Impacts duck the music on their own node. The warning dip and the
+    // user's fader each keep their own gain, so neither can undo the other.
+    const impactLevel = this.bus(this.backing)
+    this.impactDuck = new MusicDuck(impactLevel.gain)
+    this.music = this.bus(impactLevel, 0)
     this.sfx = this.bus(this.master, 0)
     this.roadLevel = this.bus(this.sfx)
+    // Crashes, booms and landings: glued, above the other effects, under the
+    // story-voice dip and the user's effects fader.
+    this.booms = impactBus(ctx, this.roadLevel)
+    this.impacts = new ImpactKit(ctx)
     // Worklet bytes are local in both the desktop bundle and standalone HTML.
     // Menus, music and the oscillator bank stay usable on older WebViews.
     this.combustion = ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined' && import.meta.url
@@ -94,6 +106,33 @@ class Studio {
     else gain.cancelScheduledValues(t)
     smooth(gain,.43,t,.016)
     smooth(gain,1,t+.43,.13)
+    // The warning outranks impacts until the bell has rung out.
+    this.warningUntil=t+.75
+  }
+
+  // One layered impact, scaled by intensity (0-1), with its music duck.
+  // Plays nothing until the kit has finished baking.
+  impact(out:AudioNode, t:number, kind:ImpactKind, intensity:number, position:ImpactPosition = {},
+         surface:ImpactSurface = 'gravel') {
+    if (!(intensity > 0)) return false
+    const v = impactVoice(kind, intensity, position, surface, t < this.warningUntil)
+    if (!this.impacts.play(out, t, v.bake, v.gain, v.pan, v.cutoff)) return false
+    this.duckMusic(t, v.duckDb, v.hold, v.release)
+    return true
+  }
+
+  // The rush of air through a loop or off a jump lip, lasting about seconds.
+  setPiece(out:AudioNode, t:number, kind:SetPieceKind, seconds:number, strength:number) {
+    const v = setPieceVoice(kind, seconds, strength)
+    if (!this.impacts.play(out, t, v.bake, v.gain, 0, undefined, v.rate)) return false
+    this.duckMusic(t, v.duckDb, v.hold, v.release)
+    return true
+  }
+
+  // Event ducking: depth in dB by the event's size. Muted effects leave the
+  // music alone, as for the warning dip.
+  duckMusic(t:number, depthDb:number, hold:number, release:number) {
+    if (this.audibleFX && depthDb > 0) this.impactDuck.duck(t, depthDb + this.musicLift, hold, release)
   }
 
   gravelLoop() {
@@ -172,7 +211,7 @@ class Studio {
   }
 }
 
-export type StuntStudio = Pick<Studio,'ctx'|'noise'|'bus'|'hits'|'note'|'burst'>
+export type StuntStudio = Pick<Studio,'ctx'|'noise'|'bus'|'hits'|'note'|'burst'|'duckMusic'>
 
 // Two eight-bar progressions with close upper voices. The melody changes every
 // eight bars, with a stripped-down middle section and a drum fill on the return.
@@ -492,6 +531,9 @@ class Road {
   private readonly landscape: Landscape
   private readonly sources: AudioScheduledSourceNode[] = []
   readonly bus: GainNode
+  // Impacts in this race. Faded with the race bus on pause, photo and exit.
+  readonly booms: GainNode
+  readonly surface: ImpactSurface
   private readonly motor: Motor
   private readonly induction?: Induction
   private readonly pipe: BiquadFilterNode
@@ -524,12 +566,19 @@ class Road {
     const s = studio, {ctx} = s
     this.landscape = new Landscape(studio, race.track, onCourse)
     this.bus = s.bus(s.roadLevel, 0)
+    this.booms = s.bus(s.booms, 0)
+    this.surface = onGravel(race.track) ? 'gravel' : 'runway'
+    const impact = (t:number, kind:ImpactKind, intensity:number, pan:number) =>
+      s.impact(this.booms, t, kind, intensity, {pan}, this.surface)
     // Keep rapid high-priority cues in front of engines, rivals and gravel,
     // even at full load. Bearings and tails stay on the main race bus.
     const bed=s.bus(this.bus)
     const motor = this.motor = motors[race.player.car.id]
-    this.cues=new RaceFoley(s,this.bus,race,onGravel(race.track),wet,winter,bed.gain,motor)
-    if (onCourse) this.stunts = StuntSound.for(s,bed,race.track)
+    this.cues=new RaceFoley(s,this.bus,race,onGravel(race.track),wet,winter,bed.gain,motor,impact)
+    if (onCourse) this.stunts = StuntSound.for(s,bed,race.track,{
+      impact:(t,kind,intensity)=>s.impact(this.booms,t,kind,intensity,{},this.surface),
+      setPiece:(t,kind,seconds,strength)=>s.setPiece(this.booms,t,kind,seconds,strength),
+    })
     this.wells=new WheelWells(s,bed,winter?'snow':wet?'wet':onGravel(race.track)?'gravel':'runway')
     // Short, dark returns from different slopes. Feed only the effects bus,
     // downstream of the race fader. No feedback, tails end in 100 ms.
@@ -664,6 +713,8 @@ class Road {
     this.landscape.stop()
     const t = this.studio.ctx.currentTime
     smooth(this.bus.gain, 0, t, .027)
+    smooth(this.booms.gain, 0, t, .027)
+    this.studio.impacts.silence(t)
     for (const source of this.sources) source.stop(t + .25)
     this.pack.stop(t+.25)
     this.wells.stop(t+.25)
@@ -685,6 +736,9 @@ class Road {
     }
     this.landscape.mode(scene)
     smooth(this.bus.gain, scene === 'race' ? 1 : 0, this.studio.ctx.currentTime, .04)
+    smooth(this.booms.gain, scene === 'race' ? 1 : 0, this.studio.ctx.currentTime, .04)
+    // A paused, photographed or finished race keeps no impact tails to resume into.
+    if (scene !== 'race') this.studio.impacts.silence(this.studio.ctx.currentTime)
   }
 
   private diesel(t: number, dt: number, intake: Induction, revs: number) {
@@ -846,7 +900,7 @@ export class Soundtrack {
   private score?: Score
   private scene: Scene = 'menu'
   private master = .8
-  private music = .65
+  private music = defaultMusicFader
   private sfx = .85
 
   private get driving() {
@@ -974,7 +1028,20 @@ export class Soundtrack {
       s.burst(out,t,320,.45,.66,.48*level,pan)
       s.note(out,t,'sine',135,.56,.46*level,pan,.005,38)
       s.burst(out,t+.032,1900,.7,.29,.19*level,pan)
+      s.impact(this.road?.booms ?? s.booms,t,'boom',level,{pan})
     }
+  }
+
+  // The hook for item and weapon sounds: one layered impact at the player's
+  // race, scaled by intensity (0-1) and placed by pan and distance in metres.
+  // Returns false when nothing could play (no race, muted, no intensity, or
+  // still baking). Split screen has one listener, seat one's race: a caller
+  // for the other seat passes the nearer seat's pan and distance itself.
+  playImpact(kind:ImpactKind, intensity:number, position:ImpactPosition = {}) {
+    const s=this.studio
+    if (!s || !this.master || !this.sfx || this.scene!=='race') return false
+    return s.impact(this.road?.booms ?? s.booms, s.ctx.currentTime, kind, intensity, position,
+      this.road?.surface)
   }
 
   weather(isRaining: boolean, winter=false) {
@@ -1020,7 +1087,8 @@ export class Soundtrack {
     this.voice?.enable(this.scene === 'race' && audible)
     this.guide?.enable(this.scene === 'menu' && audible)
     smooth(s.master.gain, silent ? 0 : this.master, t)
-    smooth(s.music.gain, this.music, t)
+    smooth(s.music.gain, musicFaderGain(this.music), t)
+    s.musicLift = musicLiftDb(this.music)
     s.audibleFX=this.sfx>0
     smooth(s.sfx.gain, this.sfx, t)
     if (this.raining) this.mixRain()

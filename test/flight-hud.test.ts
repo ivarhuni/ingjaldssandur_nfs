@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { flightCue, flightSymbol, horizonTransform } from '../src/flight-hud'
+import type { FieldContext } from '../src/field'
+import { flightCue, flightPanel, flightSymbol, horizonTransform } from '../src/flight-hud'
+import { setLanguage } from '../src/i18n'
+import { miniDocument, shownText } from './mini-dom'
+import { digitsIn } from './visible-text'
 import { FlightPlay } from '../src/flight-play'
 import { flightRoute, type FlightAction } from '../src/flight-routes'
 
@@ -61,4 +65,33 @@ test('all routes have a matching picture at each mark, including distinct loadin
   assert.notEqual(artwork.get('lift'),artwork.get('deliver'))
   assert.equal(artwork.get('land'),artwork.get('approach'))
   assert.equal(new Set(artwork.values()).size,artwork.size-1)
+})
+
+test('every flight shows jobs, distance, height and speed as rows, never digits',t=>{
+  for(const lang of ['is','en'] as const) for(const id of ['heli','plane','haywing'] as const) {
+    setLanguage(lang)
+    const body=miniDocument(t)
+    const ctx={hud:body,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
+    const play=new FlightPlay(id,()=>0,false)
+    const panel=flightPanel(ctx,play,()=>'Enter',()=>{})
+    const seen=new Set<string>()
+    let rungs=0
+    const look=()=>{
+      panel.update()
+      for(const text of shownText(body))seen.add(text)
+      rungs=Math.max(rungs,body.querySelectorAll('[data-high] i.got').length)
+    }
+    while(play.phase==='intro'){look();play.advance()}
+    for(let i=0;i<9000 && play.phase==='drive';i++) {
+      look()
+      const cue=flightCue(play)
+      play.update(.1,{steer:0,throttle:cue==='fly'||cue==='armed'?1:0,item:cue==='press',
+        brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false})
+    }
+    assert.equal(play.phase,'outro')
+    look()
+    assert.ok(rungs>=2,id+' climbs at least two rungs')
+    assert.ok(seen.has(lang==='is'?'Hæð':'Height'))
+    assert.deepEqual(digitsIn([...seen]),[],lang+' '+id)
+  }
 })

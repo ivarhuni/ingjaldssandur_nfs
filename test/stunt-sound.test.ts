@@ -5,7 +5,7 @@ import { jumpLip } from '../src/race-jumps'
 import { loopStations } from '../src/race-loops'
 import { raceStunts } from '../src/race-stunts'
 import { road624 } from '../src/road-624'
-import { StuntMix, StuntSound } from '../src/stunt-sound'
+import { landingWeight, StuntMix, StuntSound, type StuntLayers } from '../src/stunt-sound'
 import { racingTracks, tracks } from '../src/tracks'
 
 const driver = (distance:number, speed=48, lateral=0) => ({distance,speed,lateral})
@@ -176,4 +176,66 @@ test('the open stage and older valley layouts have no stunt sounds even with mat
       assert.ok(!mix.airborne && !mix.water && !mix.wind)
     }
   }
+})
+
+test('a landing reports its airtime and each loop entry its length, once per lap', () => {
+  for (const fps of [12,60,144]) {
+    const mix = new StuntMix(brekka), speed = 48
+    const air:number[] = [], loops:number[] = []
+    for (let i=0; i/fps*speed < 2*brekka.length; i++) {
+      const t = i/fps
+      const cue = mix.update(driver(t*speed,speed),1/fps,t)
+      if (cue==='landing') air.push(mix.airtime)
+      else assert.ok(cue==='launch' || mix.airtime===0 || air.length>0)
+      if (mix.entered) loops.push(mix.entered)
+    }
+    assert.equal(air.length,4)
+    for (const a of air) assert.ok(a>1 && a<2.5,String(a))
+    assert.deepEqual(loops,[loop.end-loop.start,loop.end-loop.start],fps+' fps')
+  }
+  // A seek into the middle of the loop or a resume in midair plays no entry or landing weight.
+  const mix = new StuntMix(brekka)
+  mix.update(driver(loop.start+40),1/60,0)
+  mix.update(driver(loop.start+41),1/60,1/60)
+  assert.equal(mix.entered,0)
+  mix.reset()
+  assert.equal(mix.airtime,0)
+})
+
+test('landing weight grows with airtime and speed and stays in range', () => {
+  assert.ok(landingWeight(1.2,1)===1)
+  assert.ok(landingWeight(.2,1)<landingWeight(1,1))
+  assert.ok(landingWeight(1,.3)<landingWeight(1,.9))
+  for (const [a,p] of [[0,0],[-1,2],[NaN,1],[9,9]]) {
+    const w = landingWeight(a,p)
+    assert.ok(w>=0 && w<=1,String([a,p]))
+  }
+})
+
+test('the jump, the landing and the loop each reach the impact bus once', t => {
+  class Node {
+    frequency = {setTargetAtTime(){}}
+    gain = {setTargetAtTime(){},cancelScheduledValues(){},setValueAtTime(){}}
+    connect(n:Node) {return n}
+    start() {}
+    stop() {}
+  }
+  for (const name of ['BiquadFilterNode','AudioBufferSourceNode','StereoPannerNode']) {
+    const saved = Object.getOwnPropertyDescriptor(globalThis,name)
+    Object.defineProperty(globalThis,name,{value:Node,configurable:true})
+    t.after(()=>saved ? Object.defineProperty(globalThis,name,saved) : Reflect.deleteProperty(globalThis,name))
+  }
+  const heard:string[] = []
+  const studio = {
+    ctx:{currentTime:0},hits:{prepare(){},play(){}},bus:()=>new Node(),note(){},burst(){},duckMusic(){},
+  } as unknown as StuntStudio
+  const layers:StuntLayers = {
+    impact:(_t,kind,intensity)=>{ assert.ok(intensity>.5 && intensity<=1); heard.push(kind) },
+    setPiece:(_t,kind,seconds,strength)=>{ assert.ok(strength>0 && seconds>=0); heard.push(kind) },
+  }
+  const sound = StuntSound.for(studio,{} as AudioNode,brekka,layers)!
+  const speed = 48
+  for (let i=0; i/60*speed < brekka.length; i++) sound.update(driver(i/60*speed,speed),1/60,i/60)
+  assert.deepEqual(heard,['jump','landing','loop','jump','landing'])
+  sound.stop(100)
 })

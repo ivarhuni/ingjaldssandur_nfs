@@ -6,6 +6,7 @@ import { racingTracks as tracks } from './tracks'
 import rules from '../desktop/lan-rules.json'
 import type { CircuitSnapshot } from './network-circuit-sim'
 import { tr } from './i18n'
+import { arenaMenuName, arenaName, arenaStart } from './arena-name'
 import { connectionMessage, driverName } from './network-circuit-text'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ClipboardPaste, Copy, Flag, Users, Wifi, createElement, type IconNode } from 'lucide'
 import './lan.css'
@@ -300,17 +301,17 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
     const vehicle=cars.find(c=>c.id===driver?.car) ?? selected
     const chooseCar=cycle('car',tr('Your car','Ökutæki'),(isTractor(vehicle)?'MF':vehicle.make)+' '+vehicle.model)
     const circuit=r?.mode==='circuit'
-    const mode=circuit?tr('Circuit','Hringkeppni'):'Karmageddon'
+    const mode=circuit?tr('Circuit','Hringkeppni'):arenaName()
     const longMode=mode+' · '+(circuit?track.name:'Flugvöllur')
     let panel='',board=''
     if(!bridge) {
       panel='<h2>'+tr('Race on your network','Keppt á staðarneti')+'</h2><p>'+
-        tr('Use the Mac or Windows app on the same network. Race with 2–12 drivers or play Karmageddon with 2–8.',
-          'Opnaðu leikinn í Mac- eða Windows-forritinu á sama neti. 2–12 ökumenn geta keppt í hringkeppni og 2–8 í Karmageddon.')+'</p>'+
+        tr('Use the Mac or Windows app on the same network. Race with 2–12 drivers or play '+arenaName()+' with 2–8.',
+          'Opnaðu leikinn í Mac- eða Windows-forritinu á sama neti. 2–12 ökumenn geta keppt í hringkeppni og 2–8 í '+arenaName()+'.')+'</p>'+
         action('back',tr('Back to menu','Til baka í valmynd'),ArrowLeft)
     } else if(!r) {
-      panel='<p>'+tr('Circuit for 2–12 or Karmageddon for 2–8. Connect to the same Wi-Fi or Ethernet network.',
-        'Hringkeppni fyrir 2–12 eða Karmageddon fyrir 2–8. Allir þurfa að vera á sama neti.')+'</p>'+
+      panel='<p>'+tr('Circuit for 2–12 or '+arenaName()+' for 2–8. Connect to the same Wi-Fi or Ethernet network.',
+        'Hringkeppni fyrir 2–12 eða '+arenaName()+' fyrir 2–8. Allir þurfa að vera á sama neti.')+'</p>'+
         '<label>'+tr('Driver name','Nafn ökumanns')+'<input data-lan="name" maxlength="16" placeholder="'+
         tr('Optional','Valfrjálst')+'" autocomplete="off" spellcheck="false"></label>'+
         chooseCar+
@@ -327,17 +328,18 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
       const seats=rules.capacity[r.mode]
       const locked=r.players.length>rules.capacity.arena
       const event=tr('Event','Keppni')
-      const chooseMode=locked?'<div class="adjust lan-locked"><span>'+event+'</span><strong>'+mode+'</strong></div>':
-        cycle('mode',event,mode)
+      const modeValue=circuit?mode:arenaMenuName()
+      const chooseMode=locked?'<div class="adjust lan-locked"><span>'+event+'</span><strong>'+modeValue+'</strong></div>':
+        cycle('mode',event,modeValue)
       const choose=mine ? chooseMode+(circuit?cycle('track',tr('Track','Braut'),track.name):'') : ''
       const assist=driver?.assisted===false?tr('Off','Óvirk'):tr('On','Virk')
-      const startLabel=r.players.length>1?tr('Start '+mode,circuit?'Hefja hringkeppni':'Hefja Karmageddon'):
+      const startLabel=r.players.length>1?(circuit?tr('Start '+mode,'Hefja hringkeppni'):arenaStart()):
         tr('Waiting for players','Beðið eftir ökumönnum')
       panel=(mine?invitation(true):'<h2>'+longMode+'</h2>')+
         choose+chooseCar+(circuit?cycle('assist',tr('Corner assist','Beygjuaðstoð'),assist):'')+
         '<p>'+(circuit?tr('One lap in stock vehicles.','Einn hringur á óbreyttum bílum.'):
           tr('Battle on the airstrip. Bots fill spare spots.','Keppið á flugbrautinni. Tölvan fyllir laus sæti.'))+
-          (mine && locked?tr(' Karmageddon allows up to 8 drivers.',' Hámark 8 ökumenn í Karmageddon.'):'')+'</p>'+
+          (mine && locked?tr(' '+arenaName()+' allows up to 8 drivers.',' Hámark 8 ökumenn í '+arenaName()+'.'):'')+'</p>'+
         (mine ? action('start',startLabel,Flag,r.players.length<2):
         '<p class="lan-ready room-wait" data-lan="wait" tabindex="0">'+
           tr('Joined. Waiting for the host to start.','Tenging tókst. Bíð eftir að gestgjafinn hefji keppni.')+'</p>')+

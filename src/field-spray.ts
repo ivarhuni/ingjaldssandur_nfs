@@ -2,21 +2,24 @@ import { MathUtils, Vector3 } from 'three'
 import type { FieldContext } from './field'
 import type { terrainFor } from './terrain-height'
 import type { VehicleModel } from './types'
-import { fieldLayers } from './spray'
+import { PrintStep, fieldLayers, holdTrail, layPrints, printTrail } from './spray'
 
 type Surface=Pick<ReturnType<typeof terrainFor>,'stripOffset'|'nearbyRoad'|'roadEdge'|'wet'|'inYard'>
 type Conditions=Pick<FieldContext,'root'|'track'|'ground'|'light'|'motion'|'winter'>
 
 function patch() {
-  return {x:0,y:0,z:0,rx:0,rz:0,clouds:0,stones:0}
+  return {x:0,y:0,z:0,rx:0,rz:0,opacity:0,odometer:0,clouds:0,stones:0,print:printTrail()}
 }
+
+// Tread prints last half a minute in the open valley.
+const printLife=30
 
 // Drift stays on one surface for a full sprint. Free Roam samples the
 // material at each tyre, even while crossing from gravel onto the grass.
 export function fieldSpray(ctx:Conditions, land:Surface | {sediment:number}) {
   if(ctx.motion===false || (ctx.light!=='rain' && (ctx.winter || 'sediment' in land))) return
-  const {haze,gravel,lamps,trackingVelocity,seconds,rain,dust,random,detail}=
-    fieldLayers(ctx.root,ctx.light,ctx.track,ctx.ground)
+  const {haze,gravel,lamps,trackingVelocity,seconds,rain,dust,random,detail,marks,plume}=
+    fieldLayers(ctx.root,ctx.light,ctx.track,ctx.ground,!('sediment' in land))
   const vehicles:VehicleModel[]=[]
   const ahead=new Vector3(),right=new Vector3()
   const wheels=[patch(),patch()]
@@ -89,14 +92,28 @@ export function fieldSpray(ctx:Conditions, land:Surface | {sediment:number}) {
       const rx=m[0]*tyre.width*.5, rz=m[2]*tyre.width*.5
       const dx=x-wheel.x,dy=y-wheel.y,dz=z-wheel.z
       const travel=Math.hypot(dx,dy,dz)
+      let mark=0
       if(fresh || travel>Math.abs(speed)*dt+1) {
         wheel.clouds=wheel.stones=0
+        if(marks) holdTrail(wheel.print,x,y,z,rx,rz,0,wheel.odometer,seconds.value)
       } else if(travel>0 && Math.abs(speed)>3 && dt>0) {
         if(rain) {
           rain(wheel,dx,dy,dz,travel,ahead,right,side*sign,tyre.width,
             Math.abs(speed),slip,sideways,sediment(x,z),rx,rz,0,0,true,true,seconds.value,dt)
         } else throwGravel(wheel,dx,dy,dz,rx,rz,travel,side*sign,tyre.width,Math.abs(speed),dt)
-      }
+        if(marks && !('sediment' in land)) {
+          // Slides print anywhere on the road; loose gravel takes a light
+          // scuff even in a straight line. Grass and yards keep none.
+          const fast=Math.min(1,Math.abs(speed)/43)
+          const loose=smooth(land.stripOffset(x,z),0,3)
+          const onRoad=land.roadEdge(x,z)<0 && !land.inYard(x,z)
+          mark=onRoad ? MathUtils.clamp((Math.abs(speed)-1)/8,0,1)*MathUtils.clamp(.89*slip+loose*(.096+.054*fast),0,1) : 0
+          wheel.odometer+=travel
+          layPrints(marks,wheel.print,wheel,wheel.odometer-travel,x,y,z,rx,rz,mark,wheel.odometer,travel,.45,
+            seconds.value,dt,printLife,plume ? PrintStep.Time : PrintStep.Distance)
+        }
+      } else if(marks) holdTrail(wheel.print,x,y,z,rx,rz,0,wheel.odometer,seconds.value)
+      wheel.opacity=mark
       wheel.x=x
       wheel.y=y
       wheel.z=z
@@ -118,5 +135,6 @@ export function fieldSpray(ctx:Conditions, land:Surface | {sediment:number}) {
     lamps.update(vehicles)
     haze.flush()
     gravel.flush()
+    marks?.flush()
   }
 }

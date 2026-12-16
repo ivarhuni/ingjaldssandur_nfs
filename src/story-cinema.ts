@@ -25,6 +25,10 @@ const lenses={
 const portrait={opening:.61,reaction:.97,range:3.27,aim:0}
 const snowFlag={opening:.81,reaction:.91,range:4.49,aim:0}
 const rallyFlag={opening:.69,reaction:1,range:3.55,aim:.23}
+// Árelía's second closing line at the rally is about the last page. That
+// insert opens on the caption cue, not on the shot clock, so a slow or
+// missing clip, voice off, a skip or a pause can't show it early or late.
+const lastPage:Partial<Record<StoryId,number>>={rally:1}
 type Mark = readonly [x:number,z:number,yaw:number,lens:keyof typeof lenses]
 const marks:Record<StoryId,readonly [Mark,Mark]>={
   sheep:[[-4.2,5.9,.16,'level'],[19,-4.5,-1.58,'high']],
@@ -104,6 +108,8 @@ export class StoryCinema {
   private readonly eye=new Vector3()
   private readonly aim=new Vector3()
   private time=0
+  private page=0
+  private turned=false
   private closeRig=false
   private insert?:ReturnType<typeof subject>
   private phase?:'intro'|'outro'
@@ -118,7 +124,7 @@ export class StoryCinema {
     }
     if(id==='sheep'||id==='rally') {
       this.book=logbook(id==='rally')
-      this.actors.root.add(this.book)
+      this.actors.root.add(this.book.root)
     }
     this.riders=story.chapter.id==='snowmobile'?
       ['Jói','Aron Máni'].map(name=>model.root.getObjectByName(name)!):[]
@@ -131,6 +137,7 @@ export class StoryCinema {
     if(this.phase==='intro')this.model.setLoad(0)
     for(const rider of this.riders)rider.visible=true
     this.phase=undefined
+    this.turned=false
   }
 
   draw(dt:number,speed:number) {
@@ -169,12 +176,21 @@ export class StoryCinema {
       }
       if(this.book) {
         const foot=offset(x,z,yaw,1.54,.11)
-        this.book.position.set(1.54,ctx.ground(foot.x,foot.z)-y,.11)
-        this.book.visible=outro
+        this.book.root.position.set(1.54,ctx.ground(foot.x,foot.z)-y,.11)
+        this.book.root.visible=outro
       }
       for(const rider of this.riders)rider.visible=false
     } else this.time=Math.min(6.4,this.time+dt)
-    const t=this.time
+    const id=story.chapter.id
+    const line=outro?lastPage[id]:undefined
+    const cue=story.cue
+    const turned=line!==undefined && cue.phase==='outro' && cue.index>=line
+    this.page=turned && this.turned?Math.min(2.1,this.page+dt):0
+    this.turned=turned
+    this.book?.turn(turned)
+    // Without a timed insert the gesture cuts straight to the reaction,
+    // so the cheer lands inside the first line.
+    const t=line!==undefined && this.time>=2.1?Math.min(6.4,this.time+2.1):this.time
     if(story.chapter.id==='rally') {
       const toEar=storyCall(story)
       this.listen=MathUtils.clamp(this.listen+dt*(toEar?1.95:-1.75),0,1)
@@ -190,15 +206,15 @@ export class StoryCinema {
       flag.pose(Math.min(5.8,t))
     }
     actors.pose(t,outro,true,MathUtils.smoothstep(this.listen,0,1),flag?.grip)
-    const detail=t>=2.1&&t<4.2
+    const detail=line===undefined?t>=2.1&&t<4.2:turned
     // Demonstrate the implement without changing cargo or completing
     // work. Leave the finished roll on display through their reaction.
-    const id=story.chapter.id
     if(!outro && (id==='rake'||id==='bale'||id==='wrap'))model.setLoad(MathUtils.smoothstep(t,2.1,4.2))
     actors.joi.visible=actors.aron.visible=!detail
     if(detail) {
       const {point,focus,yaw,range,height,fov,travel}=this.insert!
-      const u=MathUtils.smoothstep(t,2.1,4.2)
+      // The last page holds until the family turns it.
+      const u=line===undefined?MathUtils.smoothstep(t,2.1,4.2):MathUtils.smoothstep(this.page,0,2.1)
       const view=offset(point.x,point.z,yaw,travel*(u-.5),range*(1-.13*u))
       const h=ctx.ground(point.x,point.z)
       this.eye.set(view.x,Math.max(ctx.ground(view.x,view.z)+.48,h+height),view.z)

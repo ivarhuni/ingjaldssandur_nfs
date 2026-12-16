@@ -128,6 +128,7 @@ function cueRig(id:Car['id']='cx30',live?:Race) {
   const race=live??new Race(tracks.find(t=>t.id==='brekka')!,car,makeTune(car),false,'club')
   if(!live){race.countdown=0;race.time=1}
   const notes:{pitch:number,pan:number}[]=[], duck:number[]=[], impacts:Material[]=[]
+  const musicDucks:number[]=[], layered:{kind:string,intensity:number}[]=[]
   const envelope:{value:number,at:number}[]=[]
   const bed={
     cancelAndHoldAtTime(t:number) {
@@ -139,15 +140,16 @@ function cueRig(id:Car['id']='cx30',live?:Race) {
     glass:{} as PeriodicWave, reed:{} as PeriodicWave,
     hits:{play(_out,_t,kind) {impacts.push(kind)}},
     duck:t=>duck.push(t),
+    duckMusic:(_t,depth)=>musicDucks.push(depth),
     burst() {},
     note(_out,_t,_voice,pitch,_duration,_level,pan=0) { notes.push({pitch,pan}) },
-  },{} as AudioNode,race,true,false,false,bed,engineSpec(id))
+  },{} as AudioNode,race,true,false,false,bed,engineSpec(id),(_t,kind,intensity)=>layered.push({kind,intensity}))
   const emit=(at:number,kind:ItemEvent['kind'],extras:Partial<ItemEvent>={})=>{
     race.items.events.push({id:race.items.events.length+1,racer:0,item:'bale',kind,
       distance:race.player.distance,lateral:race.player.lateral,age:0,...extras})
     foley.update(at,1/60)
   }
-  return {race,foley,notes,impacts,envelope,duck,emit}
+  return {race,foley,notes,impacts,envelope,duck,musicDucks,layered,emit}
 }
 
 test('Brekka rings once per newly filled peg, with a distinct pitch for each side',()=>{
@@ -551,4 +553,28 @@ test('the CX-3, Lancer and two Legacy motors have different firing rates at high
   const ids=['cx3','lancer','legacy01','legacy03'] as const
   const rates=ids.map(id=>engineSpec(id).rate).sort()
   for(let i=1;i<rates.length;i++)assert(rates[i]/rates[i-1]>1.045)
+})
+
+test('a hard crash ducks the music by its force and a glancing touch leaves it', () => {
+  const {race,foley,impacts,musicDucks,layered}=cueRig()
+  race.impact=.07
+  foley.update(1,1/60)
+  assert.ok(impacts.length>0,'the glancing touch still sounds')
+  assert.equal(musicDucks.length,0)
+  assert.equal(layered.length,0)
+  race.impact=.97
+  foley.update(1.5,1/60)
+  assert.equal(musicDucks.length,1)
+  assert.ok(Math.abs(musicDucks[0]-5*Math.sqrt(.97))<1e-9)
+  assert.equal(layered.length,1)
+  assert.equal(layered[0].kind,'crash')
+  assert.ok(layered[0].intensity>.9,'a full-force car crash takes the heavy recipe')
+})
+
+test('an item hit keeps its own cue and never borrows the layered crash', () => {
+  const {emit,impacts,layered}=cueRig()
+  emit(1,'hit',{item:'tyre'})
+  emit(2,'hit',{item:'bale'})
+  assert.ok(impacts.includes('tyre') && impacts.includes('hay'))
+  assert.equal(layered.length,0)
 })

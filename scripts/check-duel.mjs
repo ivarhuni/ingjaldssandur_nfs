@@ -27,6 +27,14 @@ await checkRenderer(assist?'assist-duel':'duel',async({page, action, click, scre
   await click('back')
   await screen('map')
   const vehicle=(await action('garage').textContent()).trim()
+  // A seat change rebuilds the scene, so it must paint the loading screen first.
+  const watchScreens=()=>page.evaluate(()=>{
+    const seen=window.seenScreens=[]
+    window.screenWatch?.disconnect()
+    window.screenWatch=new MutationObserver(()=>seen.push(document.body.dataset.screen))
+    window.screenWatch.observe(document.body,{attributes:true,attributeFilter:['data-screen']})
+  })
+  const sawLoading=()=>page.evaluate(()=>window.seenScreens.includes('loading'))
   assert.match(vehicle,/CX-30/)
   const checkGuest=async id=>{
     assert.equal(await page.locator('#driver-heading').textContent(),'Player 2')
@@ -73,8 +81,10 @@ await checkRenderer(assist?'assist-duel':'duel',async({page, action, click, scre
   await checkGuest('betty')
   assert.equal(await action('driver-plate').getAttribute('data-lettering'),'Bettý')
   await shot('pass-guest')
+  await watchScreens()
   await click('driver-confirm')
   await screen('race')
+  assert.ok(await sawLoading(),'the handoff must show the loading screen')
   assert.deepEqual(await savedDriver(),owner)
   assert.equal(await activeDriver(),'Bettý')
   console.log('Player 2 cancelled, reopened and selected Bettý with the same',vehicle)
@@ -86,8 +96,10 @@ await checkRenderer(assist?'assist-duel':'duel',async({page, action, click, scre
   assert.ok(await originalSpeed.evaluate(el=>el.isConnected),'F must leave the player’s lap intact')
   await key('Escape')
   await screen('pause')
+  await watchScreens()
   await click('restart')
   await screen('race')
+  assert.equal(await sawLoading(),false,'a same-seat retry keeps the quick restart')
   assert.equal(await originalSpeed.evaluate(el=>el.isConnected),false)
   await originalSpeed.dispose()
   assert.equal(await activeDriver(),'Bettý')
@@ -109,8 +121,10 @@ await checkRenderer(assist?'assist-duel':'duel',async({page, action, click, scre
   const expected=diff===0?'Draw':'Player '+(diff>0?1:2)+' wins'
   assert.equal(await page.locator('h2').textContent(),expected)
   console.log('Player 2',order[1],expected)
+  await watchScreens()
   await click('rematch')
   await screen('race')
+  assert.ok(await sawLoading(),'the rematch must show the loading screen')
   assert.equal(await activeDriver(),'Jói Afi')
   assert.deepEqual(await savedDriver(),owner)
   await checkMode()

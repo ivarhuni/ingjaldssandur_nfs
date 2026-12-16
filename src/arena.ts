@@ -10,6 +10,7 @@ import { arenaFloor, arenaSkids } from './arena-floor'
 import { arenaAwardLabel, arenaEdgeTip, arenaPowerTip } from './arena-guidance'
 import { ArenaDriver, ArenaRound, arenaDuration, arenaRadius, reentry, trickCooldown, wrapHeading } from './arena-sim'
 import { isIcelandic, tr } from './i18n'
+import { arenaName } from './arena-name'
 import { arenaFx } from './arena-fx'
 import './arena.css'
 
@@ -383,7 +384,7 @@ export class Arena implements FieldMode {
       this.ended=true
       const rank=this.game.place(this.local)
       const tied=field.filter(d=>d.score===me.score).length>1
-      const finish=rank===1?(tied?tr('Joint first','Deildur sigur'):tr('Karmageddon winner','Sigur í Karmageddon')):
+      const finish=rank===1?(tied?tr('Joint first','Deildur sigur'):tr(arenaName()+' winner','Sigur í '+arenaName())):
         tr((tied?'Tied for place ':'Place ')+rank+' of '+field.length,
           (tied?'Jafnt í ':'')+rank+'. sæti af '+field.length)
       const singular=me.shoves%10===1 && me.shoves%100!==11

@@ -2,9 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setLanguage } from '../src/i18n'
 import { storyBook, storyCast, type StoryPerson } from '../src/story-book'
-import { storyDirection, storyPicker, storyPrompt, storyResult, storySuccess } from '../src/story-hud'
+import { cars, makeTune } from '../src/cars'
+import { road624 } from '../src/road-624'
+import { RoamDrive } from '../src/roam-drive'
+import {
+  chapterCover, pageSnapshot, storyDirection, storyDistance, storyHudMarkup, storyHudWords, storyPicker, storyPrompt,
+  storyResult, storySpeed, storySuccess, storySuccessLabel, StoryHud,
+} from '../src/story-hud'
 import { StoryPlay, readStoryJournal } from '../src/story-play'
 import { storyPortrait } from '../src/story-portraits'
+import { terrainFor } from '../src/terrain-height'
+import type { Drive } from '../src/types'
+import { digitsIn, visibleText } from './visible-text'
+import type { FieldContext } from '../src/field'
+import { miniDocument, shownText } from './mini-dom'
 
 test('all thirteen story portraits have distinct artwork, including the four story-only faces',()=>{
   const people=Object.keys(storyCast) as StoryPerson[]
@@ -116,23 +127,26 @@ test('success lasts for the full reward window and only boosted gates promise bo
   setLanguage('is')
   assert.equal(storySuccess(play),'')
   play.spark=1
-  assert.equal(storySuccess(play),'Markmið 2 · Nitró!')
+  assert.equal(storySuccess(play),'Komið! · Nitró!')
+  assert.equal(storySuccessLabel(play),'Markmið 2')
   play.spark=.02
   setLanguage('en')
-  assert.equal(storySuccess(play),'Goal 2 · Boost!')
+  assert.equal(storySuccess(play),'Got it! · Boost!')
   const sheep=new StoryPlay(storyBook[0],false)
   sheep.phase='drive'
   sheep.step=1
   sheep.spark=1
-  assert.equal(storySuccess(sheep),'Goal 3')
+  assert.equal(storySuccess(sheep),'Got it!')
+  assert.equal(storySuccessLabel(sheep),'Goal 3')
   sheep.helped=true
-  assert.equal(storySuccess(sheep),'Goal 3')
-  assert.equal(storySuccess(sheep,true),'Goal 3 · Teamwork!')
+  assert.equal(storySuccess(sheep),'Got it!')
+  assert.equal(storySuccess(sheep,true),'Got it! · Teamwork!')
   setLanguage('is')
-  assert.equal(storySuccess(sheep),'Markmið 3')
-  assert.equal(storySuccess(sheep,true),'Markmið 3 · Samvinna!')
+  assert.equal(storySuccess(sheep),'Komið!')
+  assert.equal(storySuccess(sheep,true),'Komið! · Samvinna!')
   sheep.spark=0
   assert.equal(storySuccess(sheep),'')
+  assert.equal(storySuccessLabel(sheep),'')
 })
 
 test('each chapter advertises the checkpoint it will resume, even on a replay',()=>{
@@ -154,4 +168,129 @@ test('each chapter advertises the checkpoint it will resume, even on a replay',(
     assert.equal(html.match(/story-choice selected/g)?.length,1)
     assert.ok(html.includes('data-act="story-1" class="story-choice selected"'))
   }
+})
+
+// R6: things, not digits, in anything the child looks at. Numbers stay in
+// assistive text.
+const shown=digitsIn
+const hint=(action:string)=>({item:'V',throttle:'W',reset:'R'})[action]
+
+test('the drive HUD keeps every number in assistive text',()=>{
+  const html=storyHudMarkup()
+  assert.deepEqual(digitsIn(visibleText(html)),[])
+  for(const node of ['<b data-distance class="hud-assistive">','<small class="hud-assistive"><strong></strong> km/h</small>',
+    '<b data-tally class="hud-assistive"','<span></span><small class="hud-assistive"></small></div>'])
+    assert.ok(html.includes(node),node)
+  for(const metres of [0,.4,3,14.9,15,39,40,89,90,179,180,2400]) {
+    const {pips,label}=storyDistance(metres)
+    assert.ok(pips>=0 && pips<=5)
+    assert.match(label,/^\d+ m$/)
+    assert.ok(pips>=storyDistance(Math.max(0,metres-1)).pips,'pips never grow as the stop nears')
+  }
+  assert.equal(storyDistance(0).pips,0)
+  assert.equal(storyDistance(2400).pips,5)
+  assert.deepEqual(storySpeed(0),{pips:0,reverse:false,label:'0'})
+  assert.deepEqual(storySpeed(-3),{pips:1,reverse:true,label:'R 11'})
+  assert.equal(storySpeed(12).pips,3)
+  assert.equal(storySpeed(60).pips,5)
+})
+
+test('the chapter book shows ten stickers and no digit',()=>{
+  for(const lang of ['is','en'] as const) {
+    setLanguage(lang)
+    for(const done of [0,3,10]) {
+      const completed=storyBook.slice(0,done).map(c=>c.id)
+      const html=storyPicker(Math.min(done,9),completed,{[storyBook[4].id]:{step:1}})
+      const texts=visibleText(html)
+      assert.ok(texts.includes(storyBook[0].title))
+      assert.deepEqual(digitsIn(texts),[],lang+' '+done)
+      const stickers=html.match(/<span class="story-stickers"[^>]*>([\s\S]*?)<\/span>\n/)![1]
+      assert.equal(stickers.match(/<i/g)?.length,10)
+      assert.equal(stickers.match(/class="got"/g)?.length??0,done)
+      assert.ok(html.includes(done+' / '+storyBook.length),'the count stays for screen readers')
+    }
+    for(const [i,chapter] of storyBook.entries()) {
+      assert.deepEqual(digitsIn(visibleText(storyResult(i))),[])
+      assert.ok(storyResult(i).includes(lang==='is'?(i+1)+'. kafla lokið':'Chapter '+(i+1)+' complete'))
+      assert.deepEqual(digitsIn(visibleText(chapterCover(chapter.id))),[])
+    }
+    assert.deepEqual(digitsIn(visibleText(pageSnapshot('feed','Matur',4,9))),[])
+    assert.equal(pageSnapshot('feed','Matur',4,9).match(/class="inked"/g)?.length,4)
+  }
+})
+
+test('every HUD state of every chapter shows no digit',()=>{
+  const land=terrainFor(road624)
+  const pedal:Drive={throttle:1,steer:0,brake:0,handbrake:false,reset:false,
+    clutch:0,boost:false,shiftUp:false,shiftDown:false}
+  for(const lang of ['is','en'] as const) {
+    setLanguage(lang)
+    for(const chapter of storyBook) for(const coop of [false,true]) {
+      const car=cars.find(c=>c.id===chapter.car)!
+      const run=new RoamDrive(land,car,makeTune(car))
+      const story=new StoryPlay(chapter,false,()=>{},{getItem:()=>null,setItem:()=>{}})
+      story.place(run)
+      const seen=new Set<string>()
+      const look=()=>{
+        const words=storyHudWords(story,coop,hint,()=>'Enter')
+        for(const text of Object.values(words))if(text)seen.add(text)
+      }
+      for(let i=0;story.phase==='intro' && i<40;i++){look();story.advance()}
+      for(let i=0;story.phase==='drive' && i<120*60;i++) {
+        look()
+        run.update(1/60,story.controls(1/60,run,pedal))
+        story.update(1/60,run,pedal)
+      }
+      assert.equal(story.phase,'outro',chapter.id)
+      for(let i=0;story.phase==='outro' && i<40;i++){look();story.advance()}
+      assert.deepEqual(shown([...seen]),[],lang+' '+chapter.id+(coop?' pair':''))
+    }
+  }
+})
+
+test('the rendered drive HUD shows no digit in any chapter, page or ending, alone or in a pair',t=>{
+  const land=terrainFor(road624)
+  const pedal:Drive={throttle:1,steer:0,brake:0,handbrake:false,reset:false,
+    clutch:0,boost:false,shiftUp:false,shiftDown:false}
+  // Every chapter alone and in a pair in Icelandic, alone in English.
+  let allPages=0
+  const runs=[...storyBook.flatMap(c=>[[c,'is',false],[c,'is',true]] as const),...storyBook.map(c=>[c,'en',false] as const)]
+  for(const [chapter,lang,coop] of runs) {
+    setLanguage(lang)
+    const body=miniDocument(t)
+    const ctx={hud:body,hint,motion:false,driverHero:()=>'aron'} as unknown as FieldContext
+    const car=cars.find(c=>c.id===chapter.car)!
+    const run=new RoamDrive(land,car,makeTune(car))
+    const story=new StoryPlay(chapter,false,()=>{},{getItem:()=>null,setItem:()=>{}})
+    story.place(run)
+    const hud=new StoryHud(ctx,()=>{},()=>'Enter')
+    const seen=new Set<string>(),near=new Set<string>()
+    let pages=0,tick=0,state=''
+    // Read the screen every fourth tick and whenever the story moves on.
+    const look=()=>{
+      hud.update(story,run.speed,coop)
+      const now=[story.phase,story.step,story.target,!!story.game,story.spark>0,story.canHelp,story.helped].join()
+      if(tick++%4 && now===state)return
+      state=now
+      for(const text of shownText(body))seen.add(text)
+      near.add(body.querySelector('[data-near]')!.innerHTML)
+      if(story.game)pages++
+    }
+    for(let i=0;story.phase==='intro' && i<40;i++){look();story.advance()}
+    for(let i=0;story.phase==='drive' && i<120*60;i++) {
+      look()
+      const input={...pedal,helper:coop,item:coop && story.canHelp}
+      run.update(1/60,story.controls(1/60,run,input))
+      story.update(1/60,run,input)
+    }
+    assert.equal(story.phase,'outro',chapter.id)
+    for(let i=0;story.phase==='outro' && i<40;i++){look();story.advance()}
+    const label=lang+' '+chapter.id+(coop?' pair':'')
+    assert.ok(seen.has(chapter.title),label)
+    assert.ok(near.size>=2,label+': the distance pips change')
+    allPages+=pages
+    assert.deepEqual(shown([...seen]),[],label)
+    hud.dispose()
+  }
+  assert.ok(allPages>0,'the pass reaches the pages')
 })

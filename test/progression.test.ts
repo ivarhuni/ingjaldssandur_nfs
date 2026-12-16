@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cars } from '../src/cars'
-import { Cup, cupKey } from '../src/cup'
+import { Cup, cupKey, splitCupKey } from '../src/cup'
 import { setLanguage } from '../src/i18n'
 import { plateStyles, type PlateStyle } from '../src/plates'
 import { readProfile } from '../src/profile'
@@ -90,6 +90,20 @@ test('a current Cup checkpoint only grants stamps for its recorded rounds',()=>{
   session.awardFinish(track.id)
   assert.equal(session.notices.length,0)
   assert.equal(session.writes,1)
+})
+
+test('a split-screen Cup checkpoint restores the stamps of its finished rounds',()=>{
+  const cup=new Cup(cars[0],undefined,'rookie',false,cars[1])
+  const track=cup.raceTrack
+  const racers=[cup.player,...cup.rivals].map((car,i)=>({car,distance:track.laps*track.length,finished:200-i}))
+  cup.record({track,player:racers[0],racers})
+  const checkpoint=cup.serialize()
+  assert.ok(checkpoint)
+  assert.equal(Cup.restore(checkpoint,'rookie',true)?.round,2)
+  const session=family(new Map([[splitCupKey,checkpoint]]))
+  session.restoreProgress(readProfile(null))
+  assert.deepEqual(session.styles(),[...free,'aurora'])
+  assert.equal(session.notices.length,0)
 })
 
 test('the descent, Drift and Karmageddon have shortcuts and never require a win',()=>{

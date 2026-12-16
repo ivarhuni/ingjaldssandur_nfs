@@ -28,32 +28,61 @@ test('Massey tracks follow each wheel radius through phase wraps and mirrored ro
     p.speed = 48
     p.distance = 95
     spray.update(1 / 60, race)
+    const birth = marks.getAttribute('birth'), end = marks.getAttribute('motion')
     const shade = marks.getAttribute('shade'), shape = marks.getAttribute('shape')
-    let previous = 0
     for (let i = 0; i < 48; i++) {
       const dt = 1 / [30, 60, 120][i % 3]
       p.yaw = .31 * Math.sin(.13 * i)
       p.distance += p.speed * dt
       spray.update(dt, race)
-      const index = 2 * i
-      const start = shade.getZ(index), advance = shade.getW(index)
-      assert.ok(Math.abs(advance - 16 * p.speed * dt / (2 * Math.PI * radius)) < 1e-5)
-      if (i) assert.ok(Math.abs(start - previous % 16) < 1e-5)
-      previous = start + advance
-      assert.equal(start, shade.getZ(index + 1))
+      const count = marks.instanceCount
+      spray.update(0, race, false)
+      assert.equal(marks.instanceCount, count, 'a paused frame lays nothing')
+    }
+    const count = marks.instanceCount
+    // About 1150 m of tread at 0.45 m a print on each of two wheels.
+    assert.ok(count > 2 * .95 * 48 * .9 / .45 / 1.6, String(count))
+    let joins = 0
+    const firsts: number[] = [], next = new Map<number, number>()
+    // The steepest horizontal shortening any frame of this run could give.
+    let rise = 0
+    for (let d = 95; d < p.distance; d += .5) rise = Math.max(rise, .31 * Math.abs(gravel.at(d).forward.y))
+    for (let k = 0; k < count; k++) {
+      // Each print turns the lugs by the wheel's own roll over its time span.
+      const start = shade.getZ(k), advance = shade.getW(k)
+      let previous = -1
+      for (let j = 0; j < k; j++) if (end.getX(j) === birth.getX(k) && end.getZ(j) === birth.getZ(k)) previous = j
+      if (previous >= 0) {
+        joins++
+        next.set(previous, k)
+        const span = birth.getW(k) - birth.getW(previous)
+        assert.ok(Math.abs(advance - 16 * p.speed * span / (2 * Math.PI * radius)) < 1e-4, id)
+        assert.ok(Math.abs(start - (shade.getZ(previous) + shade.getW(previous)) % 16) < 1e-4, id)
+        assert.equal(shape.getX(k), shape.getZ(previous))
+        assert.equal(shape.getY(k), shape.getW(previous))
+      } else firsts.push(k)
+      assert.ok(start >= 0 && start < 16 && advance > 0)
       // On a slope a yawed spindle has a vertical component. The print
       // stores the horizontal projection of the contact strip.
-      const rise = Math.sin(p.yaw) * gravel.at(p.distance).forward.y
-      const projected = width * Math.sqrt(1 - rise * rise)
-      assert.ok(Math.abs(2 * Math.hypot(shape.getZ(index), shape.getW(index)) - projected) < .0001)
-      assert.equal(shape.getZ(index), -shape.getZ(index + 1))
-      assert.equal(shape.getW(index), -shape.getW(index + 1))
-      spray.update(0, race, false)
-      assert.equal(marks.instanceCount, index + 2)
+      const strip = 2 * Math.hypot(shape.getZ(k), shape.getW(k))
+      assert.ok(strip <= width + 1e-4 && strip >= width * Math.sqrt(1 - rise * rise) - 1e-4, id)
+    }
+    assert.equal(joins, count - 2)
+    // The two rows mirror each other print for print: their strips point opposite ways.
+    const rows = firsts.map(k => {
+      const row = [k]
+      for (let j = next.get(k); j !== undefined; j = next.get(j)) row.push(j)
+      return row
+    })
+    assert.equal(rows.length, 2)
+    assert.equal(rows[0].length + rows[1].length, count)
+    for (let n = 0; n < Math.min(rows[0].length, rows[1].length); n++) {
+      const [a, b] = [rows[0][n], rows[1][n]]
+      assert.ok(shape.getZ(a) * shape.getZ(b) + shape.getW(a) * shape.getW(b) < 0, id + ' ' + n)
     }
     p.distance += 100
     spray.update(1 / 60, race)
-    assert.equal(marks.instanceCount, 96)
+    assert.equal(marks.instanceCount, count, 'a recovery lays no print across the gap')
   }
 })
 
@@ -80,6 +109,16 @@ test('the handbrake builds and releases tread pressure progressively on gravel',
 })
 
 test('gravel and rain leave the actual contact patches during a slide', () => {
+  // Massey Max rear footprint: axle 1.18 m behind centre, half track .92 m, tread .69 m.
+  const contact = (distance: number, yaw: number, side: number) => {
+    const { position, right, forward } = gravel.at(distance)
+    const cs = Math.cos(yaw), sn = Math.sin(yaw)
+    const along = -1.18 * cs - side * .92 * sn, across = side * .92 * cs - 1.18 * sn
+    return {
+      x: position.x + right.x * across + forward.x * along, z: position.z + right.z * across + forward.z * along,
+      rx: (right.x * cs - forward.x * sn) * .69 * side * .5, rz: (right.z * cs - forward.z * sn) * .69 * side * .5,
+    }
+  }
   for (const light of ['sunset', 'rain'] as const) {
     const { race, spray, marks, dust, chips } = tractor('massey-max', light)
     const p = race.player
@@ -89,24 +128,32 @@ test('gravel and rain leave the actual contact patches during a slide', () => {
     spray.update(1 / 60, race)
     p.distance += .8
     spray.update(1 / 60, race)
-    const start = marks.getAttribute('birth'), end = marks.getAttribute('motion')
-    const axis = marks.getAttribute('shape')
+    const wheels = [-1, 1].map(side => [contact(100, .4, side), contact(100.8, .4, side)])
     for (const pool of [dust, chips]) {
       assert.ok(pool.instanceCount > 0)
       const v = pool.getAttribute('birth')
       for (let i = 0; i < pool.instanceCount; i++) {
         const t = v.getW(i) * 60 - 1
-        const inside = [0, 1].some(j => {
-          const x = v.getX(i) - start.getX(j) * (1 - t) - end.getX(j) * t
-          const z = v.getZ(i) - start.getZ(j) * (1 - t) - end.getZ(j) * t
+        const inside = wheels.some(([a, b]) => {
+          const x = v.getX(i) - a.x * (1 - t) - b.x * t
+          const z = v.getZ(i) - a.z * (1 - t) - b.z * t
           // Reconstruct the heading at the sub-frame emission time on bends.
-          const rx = axis.getX(j) * (1 - t) + axis.getZ(j) * t
-          const rz = axis.getY(j) * (1 - t) + axis.getW(j) * t
+          const rx = a.rx * (1 - t) + b.rx * t
+          const rz = a.rz * (1 - t) + b.rz * t
           const cross = x * rz - z * rx
           return Math.abs(cross) < .0001 && Math.hypot(x, z) < .346
         })
         assert.ok(inside)
       }
+    }
+    // The prints lie on the same two contact paths.
+    const start = marks.getAttribute('birth'), end = marks.getAttribute('motion')
+    assert.ok(marks.instanceCount > 0)
+    for (let k = 0; k < marks.instanceCount; k++) {
+      assert.ok(wheels.some(([a, b]) => [start, end].every(point => {
+        const dx = b.x - a.x, dz = b.z - a.z
+        return Math.abs((point.getX(k) - a.x) * dz - (point.getZ(k) - a.z) * dx) / Math.hypot(dx, dz) < 1e-4
+      })))
     }
   }
 })

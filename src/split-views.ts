@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Vector4, type WebGLRenderer } from 'three'
+import { CameraTrauma } from './camera-trauma'
 import { Chase } from './chase'
 import type { FlightPrizeArt } from './flight-prize-art'
 import type { Race } from './race'
@@ -9,6 +10,7 @@ import type { VehicleModel } from './types'
 export class SplitViews {
   readonly camera = new PerspectiveCamera(60,1,.11,6500)
   readonly chase = new Chase()
+  readonly trauma = new CameraTrauma(2)
   flight?:FlightPrizeArt
   time=0
   lift=0

@@ -153,6 +153,12 @@ export class StoryControls extends LocalSeats {
   get driver() { return this.driving===0 ? this.hero : other(this.hero) }
   get helper() { return other(this.driver) }
   get driverDevice() { return this.device(this.seats[this.driving]) }
+  // The pad in each seat, for pulses that belong to one player.
+  get seatPads() {
+    if(!this.coop)return
+    const pad=(station:Station)=>typeof station==='string'?undefined:this.pad(station)
+    return {driver:pad(this.seats[this.driving]),helper:pad(this.seats[1-this.driving])}
+  }
   get helperDevice() { return this.coop ? this.device(this.seats[1-this.driving]) : '' }
   // The photo shutter fires on an edge, but a carried hold still blocks posing.
   get itemHeld() {

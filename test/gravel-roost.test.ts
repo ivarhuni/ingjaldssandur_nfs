@@ -79,7 +79,7 @@ test('snow and gravel share the same track geometry, with powder lips only on Hi
   }
 })
 
-test('fresh ruts join both yawed rear contacts in position and time at mixed frame rates', () => {
+test('fresh ruts join end to end along both yawed rear contacts at mixed frame rates', () => {
   activateGraphics({ quality: 'high' })
   const spray = makeSpray(farm, 'day')
   const race = new Race(farm, car, makeTune(car), false, 'club', 1)
@@ -87,6 +87,7 @@ test('fresh ruts join both yawed rear contacts in position and time at mixed fra
   race.drifting = true
   const print = spray.root.getObjectByName('Wheel effect PRINT') as Layer
   const { birth, motion, shape, shade } = print.geometry.attributes
+  const paths: [number, number][][] = [[], []]
   let distance = 325 // dry approach, before the first jump
   for (let n = 0; n < 54; n++) {
     const dt = 1 / [30, 60, 120][n % 3]
@@ -94,23 +95,49 @@ test('fresh ruts join both yawed rear contacts in position and time at mixed fra
     const yaw = .39 * Math.sin(.13 * n), lateral = 1.2 * Math.cos(.09 * n)
     Object.assign(race.player, { distance, lateral, yaw, speed: 40 })
     spray.update(dt, race)
-    if (!n) continue
     const { position, right, forward } = farm.at(distance)
     for (const side of [-1, 1]) {
-      const k = 2 * (n - 1) + (side > 0 ? 1 : 0)
       // Rotate the actual CX-30 rear axle into the road frame.
       const contact = position.clone().addScaledVector(right, lateral)
         .addScaledVector(forward, -1.36 * Math.cos(yaw) - .82 * side * Math.sin(yaw))
         .addScaledVector(right, -1.36 * Math.sin(yaw) + .82 * side * Math.cos(yaw))
-      assert.ok(Math.hypot(contact.x - motion.getX(k), contact.z - motion.getZ(k)) < .0001)
-      assert.ok(Math.abs(shade.getW(k) + dt) < .000001)
-      if (n === 1) continue
-      assert.equal(birth.getX(k), motion.getX(k - 2))
-      assert.equal(birth.getZ(k), motion.getZ(k - 2))
-      assert.equal(shape.getX(k), shape.getZ(k - 2))
-      assert.equal(shape.getY(k), shape.getW(k - 2))
-      assert.ok(Math.abs(birth.getW(k) + shade.getW(k) - birth.getW(k - 2)) < .000001)
+      paths[side > 0 ? 1 : 0].push([contact.x, contact.z])
     }
+  }
+  const count = print.geometry.instanceCount
+  assert.ok(count > 2 * .9 * 40 * 54 / 60 / .45 / 2)
+  // Each wheel's prints form one chain: every print but the first starts
+  // exactly where an earlier one ended, with the same heading and time.
+  let firsts = 0
+  for (let k = 0; k < count; k++) {
+    let previous = -1
+    for (let j = 0; j < k; j++) {
+      if (motion.getX(j) === birth.getX(k) && motion.getZ(j) === birth.getZ(k)) previous = j
+    }
+    if (previous < 0) {
+      firsts++
+      continue
+    }
+    assert.equal(shape.getX(k), shape.getZ(previous))
+    assert.equal(shape.getY(k), shape.getW(previous))
+    assert.ok(Math.abs(birth.getW(k) + shade.getW(k) - birth.getW(previous)) < 1e-6)
+    assert.ok(shade.getW(k) < 0, 'soft gravel prints carry their time span')
+  }
+  assert.equal(firsts, 2)
+  // Every print ends on its wheel's path, one spacing of travel on.
+  for (let k = 0; k < count; k++) {
+    const x = motion.getX(k), z = motion.getZ(k)
+    const onPath = paths.some(path => path.some(([bx, bz], m) => {
+      if (!m) return false
+      const [ax, az] = path[m - 1]
+      const dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz)
+      const along = ((x - ax) * dx + (z - az) * dz) / length
+      const across = ((x - ax) * dz - (z - az) * dx) / length
+      return Math.abs(across) < 1e-4 && along > -1e-4 && along < length + 1e-4
+    }))
+    assert.ok(onPath, String(k))
+    const chord = Math.hypot(x - birth.getX(k), z - birth.getZ(k))
+    assert.ok(chord > .43 && chord < .4501, String(chord))
   }
 })
 

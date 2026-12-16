@@ -8,6 +8,11 @@ import { atlasIds, type AtlasId } from '../src/story-atlas'
 import { terrainFor } from '../src/terrain-height'
 import type { Drive } from '../src/types'
 import { ValleyRoute, valleySites } from '../src/valley-sites'
+import type { FieldContext } from '../src/field'
+import { setLanguage } from '../src/i18n'
+import { valleyPanel } from '../src/valley-panel'
+import { miniDocument, shownText } from './mini-dom'
+import { digitsIn } from './visible-text'
 
 const land=terrainFor(road624),mazda=cars.find(c=>c.id==='cx30')!
 const throttle:Drive={throttle:1,steer:0,brake:0,clutch:0,handbrake:false,boost:false,
@@ -123,4 +128,31 @@ test('a different activity on the way can be entered without reaching the chosen
   assert.deepEqual([...offers],['shepherd','roadworks'])
   assert.notEqual(route.nearby,route.goal)
   assert.equal(route.target,'birds')
+})
+
+test('the valley drive shows stamps as stars and the way left as pips, never digits',t=>{
+  for(const lang of ['is','en'] as const) {
+    setLanguage(lang)
+    const body=miniDocument(t)
+    const ctx={hud:body,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
+    const id:AtlasId='birds',done=atlasIds.slice(0,5)
+    const {route,tick}=trip(id)
+    const panel=valleyPanel(ctx,route,done,()=>'Enter',()=>{})
+    assert.equal(body.querySelectorAll('.valley-stamps i').length,atlasIds.length)
+    assert.equal(body.querySelectorAll('.valley-stamps i.got').length,done.length)
+    const seen=new Set<string>(),pips=new Set<number>()
+    for(let i=0;i<3800 && route.nearby!==route.goal;i++) {
+      tick()
+      panel.update()
+      for(const text of shownText(body))seen.add(text)
+      pips.add(body.querySelectorAll('.valley-pointer em i.got').length)
+    }
+    panel.update()
+    for(const text of shownText(body))seen.add(text)
+    assert.ok(seen.has(lang==='is'?'Komin!':'Here!'))
+    assert.ok(pips.size>=3,'the pips go out as the stop nears')
+    assert.equal(body.querySelector('.valley-pointer small')!.textContent,'','arrival is announced once, by the visible word')
+    assert.deepEqual(digitsIn([...seen]),[],lang)
+    panel.dispose()
+  }
 })

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Inputs } from '../src/input'
+import { Inputs, keyName, readKeyboardLayout } from '../src/input'
 import type { Action } from '../src/input'
 import { setLanguage } from '../src/i18n'
 
@@ -1040,6 +1040,51 @@ test('DualShock 4 prompts translate both throttle buttons and match the PS4 lege
   } finally {setLanguage('en')}
 })
 
+test('Icelandic names the direction pad in navigation and gear prompts',()=>{
+  const {inputs:i,web}=fixture()
+  const pad=joystick('Xbox Wireless Controller',0,[0,0])
+  web.push(pad)
+  pad.buttons[0]=1;i.poll()
+  try {
+    setLanguage('is')
+    assert.deepEqual((['up','down','left','right'] as const).map(nav=>i.navLabel(nav)),
+      ['Stefnuhnappur ↑','Stefnuhnappur ↓','Stefnuhnappur ←','Stefnuhnappur →'])
+    assert.equal(i.bindingLabel('controller','shiftUp',true),'Stefnuhnappur ↑')
+    assert.equal(i.bindingLabel('controller','shiftDown',true),'Stefnuhnappur ↓')
+  } finally {setLanguage('en')}
+  assert.equal(i.navLabel('up'),'D-pad ↑')
+})
+
+test('a key rebound on an Icelandic keyboard shows the letter printed on it',async()=>{
+  const {inputs:i,host}=fixture()
+  const press=(code:string,key:string)=>host.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{code,key}))
+  try {
+    i.begin('keyboard','boost')
+    await readKeyboardLayout({keyboard:{getLayoutMap:async()=>new Map([['Semicolon','æ'],['BracketLeft','ð'],
+      ['Quote','´'],['KeyW','w'],['Backquote','Dead']])}})
+    press('Semicolon','æ')
+    assert.equal(i.bindingLabel('keyboard','boost'),'Æ')
+    assert.equal(keyName('BracketLeft'),'Ð')
+    assert.equal(keyName('KeyW'),'W')
+    assert.equal(keyName('Backquote'),'Backquote')
+    assert.equal(keyName('ArrowUp'),'↑')
+    // Without a layout map, the character the key typed names it instead.
+    await readKeyboardLayout({})
+    assert.equal(keyName('Semicolon'),'Æ')
+    press('Minus','ö')
+    assert.equal(keyName('Minus'),'Ö')
+    assert.equal(keyName('Slash'),'Slash')
+    assert.equal(keyName('Digit7'),'7')
+    press('BracketRight','ß')
+    assert.equal(keyName('BracketRight'),'ß')
+    // A layout switched while the game was in the background is read on focus.
+    Object.assign(host.navigator,{keyboard:{getLayoutMap:async()=>new Map([['Slash','-']])}})
+    host.dispatchEvent(new Event('focus'))
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(keyName('Slash'),'-')
+  } finally {await readKeyboardLayout({})}
+})
+
 test('editing a DualShock 4 with a DualSense and Switch Pro attached only changes the PS4 profile',()=>{
   const {inputs:i,host,web}=fixture()
   const ps4=joystick('DualShock 4',2,[0,0])
@@ -1664,4 +1709,203 @@ test('standard-mapping wheel adapters still drive and cannot become rumble targe
   assert.deepEqual(i.driveBinding('itemBack'),{profile:'keyboard',label:'B'})
   key('KeyB');wheel.buttons[4]=1;i.poll()
   assert.equal(i.drive().itemBack,true)
+})
+
+test('story pulses reach only the driving pad, through SDL or the browser, and respect every off switch',()=>{
+  const played:{pad:string,effect:GamepadEffectParameters}[]=[], requests:unknown[][]=[]
+  const browserPad=(id:string,index:number)=>{
+    const buttons=Array.from({length:16},()=>({value:0,pressed:false,touched:false}))
+    const vibrationActuator={
+      async playEffect(_:string,effect:GamepadEffectParameters){played.push({pad:id,effect});return 'complete'},
+      async reset(){return 'complete'},
+    }
+    return {id,index,buttons,axes:[0,0,0,0],mapping:'standard',connected:true,vibrationActuator,timestamp:0} as unknown as Gamepad
+  }
+  const driver=browserPad('Switch Pro',0), spare=browserPad('Xbox Wireless Controller',1)
+  const pads=[driver,spare], native:{id:string,index:number,axes:number[],buttons:number[],standard:boolean,rumble?:boolean}[]=[]
+  const reduced={matches:false}
+  const host=Object.assign(new EventTarget(),{
+    sandur:{getJoysticks:()=>native,rumble:(...args:unknown[])=>{requests.push(args)}},
+    navigator:{getGamepads:()=>pads},matchMedia:()=>reduced,
+    localStorage:{getItem:()=>null,setItem:()=>{}},
+  }) as unknown as Window
+  const i=new Inputs(host)
+  const chapter={story:{streak:0,interact:false,game:undefined},run:{impact:0}}
+  const controls={...i.drive(),reset:false}
+  const goal=(motion=true)=>{
+    chapter.story.streak=0
+    i.storyFeedback(chapter,controls,motion)
+    chapter.story.streak=1
+    i.storyFeedback(chapter,controls,motion)
+  }
+  const press=(pad:Gamepad)=>{
+    (pad.buttons[7] as {value:number}).value=1;i.poll()
+    ;(pad.buttons[7] as {value:number}).value=0;i.poll()
+  }
+  const key=(code:string)=>host.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{code,repeat:false}))
+
+  // The keyboard drives: nothing, although a pad is plugged in.
+  i.poll()
+  key('KeyW');i.poll()
+  assert.equal(i.device,'Keyboard')
+  goal()
+  assert.equal(played.length,0)
+  host.dispatchEvent(Object.assign(new Event('keyup'),{code:'KeyW'}))
+
+  press(driver)
+  assert.equal(i.device,'Switch Pro')
+  goal()
+  assert.equal(played.length,1)
+  assert.equal(played[0].pad,'Switch Pro')
+  // Motion off, reduced motion and vibration off each silence it.
+  goal(false)
+  reduced.matches=true;goal();reduced.matches=false
+  i.toggleRumble();goal();i.toggleRumble()
+  assert.equal(played.length,1)
+  // A Kvitta from the recover edge, then a goal; the idle pad never pulses.
+  i.storyFeedback(chapter,controls,true)
+  controls.reset=true;i.storyFeedback(chapter,controls,true);controls.reset=false
+  assert.equal(played.length,2)
+  goal()
+  assert.equal(played.length,3)
+  assert.deepEqual(played.map(p=>p.pad),['Switch Pro','Switch Pro','Switch Pro'])
+  // A menu press makes the spare pad current without seating it as a driver.
+  ;(spare.buttons[9] as {value:number}).value=1;i.poll()
+  assert.equal(i.device,'Xbox')
+  goal()
+  assert.equal(played.length,3)
+  i.dispose()
+
+  // A native pad Chromium cannot vibrate goes through SDL.
+  pads.length=0
+  const sdl=new Inputs(host)
+  const sense={id:'DualSense',index:100,axes:[0,0,0,0],buttons:Array(18).fill(0),standard:true,rumble:true}
+  native.push(sense)
+  sense.buttons[7]=1;sdl.poll()
+  chapter.story.interact=true
+  sdl.storyFeedback(chapter,controls,true)
+  assert.equal(requests.length,0)
+  chapter.story.streak=2
+  sdl.storyFeedback(chapter,controls,true)
+  assert.equal(requests.length,1)
+  const [index,effect]=requests[0] as [number,{low:number,high:number,ms:number}]
+  assert.equal(index,100)
+  assert.ok(effect.ms>100 && effect.low>.2,'a handoff thunk')
+  sdl.storyFeedback(chapter,controls,false)
+  assert.deepEqual(requests.at(-1),[100,{low:0,high:0,ms:0}])
+  sdl.dispose()
+})
+
+test('story pulses survive a second pad tapping while the driver holds the pedal',async()=>{
+  const played:string[]=[]
+  const make=(index:number)=>{
+    const buttons=Array.from({length:16},()=>({value:0,pressed:false,touched:false}))
+    return {id:'Xbox Wireless Controller',index,buttons,axes:[0,0,0,0],mapping:'standard',connected:true,timestamp:0,
+      vibrationActuator:{async playEffect(){played.push('pad'+index);return 'complete'},async reset(){return 'complete'}}} as unknown as Gamepad
+  }
+  const pads=[make(0),make(1)]
+  const host=Object.assign(new EventTarget(),{navigator:{getGamepads:()=>pads}}) as unknown as Window
+  const i=new Inputs(host)
+  const chapter={story:{streak:0,interact:false,game:undefined},run:{impact:0}}
+  const controls={...i.drive(),reset:false}
+  ;(pads[0].buttons[7] as {value:number}).value=1
+  i.poll()
+  i.storyFeedback(chapter,controls,true)
+  for(let n=1;n<=6;n++) {
+    ;(pads[1].buttons[4] as {value:number}).value=n%2
+    i.poll()
+    chapter.story.streak=n
+    i.storyFeedback(chapter,controls,true)
+    await new Promise(done=>setTimeout(done,100))
+  }
+  assert.equal(played.length,6)
+  i.dispose()
+})
+
+test('with two seats the driver feels the vehicle and a press reaches the pad that made it',async()=>{
+  const played:{pad:number,duration:number}[]=[]
+  const make=(index:number)=>{
+    const buttons=Array.from({length:16},()=>({value:0,pressed:false,touched:false}))
+    return {id:'Xbox Wireless Controller',index,buttons,axes:[0,0,0,0],mapping:'standard',connected:true,timestamp:0,
+      vibrationActuator:{async playEffect(_:string,p:GamepadEffectParameters){played.push({pad:index,duration:p.duration!});return 'complete'},
+        async reset(){return 'complete'}}} as unknown as Gamepad
+  }
+  const pads=[make(0),make(1)]
+  const host=Object.assign(new EventTarget(),{navigator:{getGamepads:()=>pads}}) as unknown as Window
+  const i=new Inputs(host)
+  i.poll()
+  // Like the crew's seats, read the pads afresh on every frame.
+  let keyboardHelper=false
+  const crew={get seatPads() {
+    const [first,second]=i.devices
+    return {driver:second,helper:keyboardHelper?undefined:first}
+  }}
+  const chapter={story:{streak:0,interact:false,game:undefined as undefined|{play:{score:number}}},run:{impact:0}}
+  const controls={...i.drive(),reset:false}
+  const press=(index:number,button:number,value:number)=>{(pads[index].buttons[button] as {value:number}).value=value;i.poll()}
+  const wait=()=>new Promise(done=>setTimeout(done,150))
+  // The helper's pad is the last one used, yet the goal is the driver's.
+  press(0,4,1)
+  i.storyFeedback(chapter,controls,true,crew)
+  chapter.story.streak=1
+  i.storyFeedback(chapter,controls,true,crew)
+  assert.deepEqual(played.map(p=>p.pad),[1])
+  press(0,4,0)
+  await wait()
+  // Kvitta on the helper's pad reaches only that pad.
+  press(0,3,1)
+  i.storyFeedback(chapter,{...controls,reset:true},true,crew)
+  press(0,3,0)
+  i.storyFeedback(chapter,controls,true,crew)
+  assert.deepEqual(played.at(-1),{pad:0,duration:40})
+  await wait()
+  // A page hit from the driver's pedal, then from the helper's tool.
+  chapter.story.game={play:{score:0}}
+  i.storyFeedback(chapter,controls,true,crew)
+  press(1,7,1)
+  chapter.story.game.play.score=1
+  i.storyFeedback(chapter,controls,true,crew)
+  press(1,7,0)
+  assert.deepEqual(played.at(-1),{pad:1,duration:30})
+  press(0,4,1)
+  chapter.story.game.play.score=2
+  i.storyFeedback(chapter,controls,true,crew)
+  press(0,4,0)
+  assert.deepEqual(played.at(-1),{pad:0,duration:30})
+  assert.equal(played.length,4)
+  // A keyboard helper's Kvitta reaches no pad; the driver still feels a bump.
+  await wait()
+  keyboardHelper=true
+  i.storyFeedback(chapter,{...controls,reset:true},true,crew)
+  i.storyFeedback(chapter,controls,true,crew)
+  chapter.run.impact=.5
+  i.storyFeedback(chapter,controls,true,crew)
+  assert.deepEqual(played.slice(4).map(p=>p.pad),[1])
+  // The usual switches still silence both seats.
+  chapter.run.impact=0
+  i.storyFeedback(chapter,controls,false,crew)
+  chapter.run.impact=.5
+  i.storyFeedback(chapter,controls,true,crew)
+  assert.equal(played.length,5)
+  i.dispose()
+})
+
+test('the story crew names the pad in each seat only in co-op',async()=>{
+  const { StoryControls }=await import('../src/story-controls')
+  const make=(index:number)=>({id:'Xbox Wireless Controller',index,mapping:'standard',connected:true,timestamp:0,axes:[0,0,0,0],
+    buttons:Array.from({length:16},()=>({value:0,pressed:false,touched:false}))}) as unknown as Gamepad
+  const pads=[make(0),make(1)]
+  const host=Object.assign(new EventTarget(),{navigator:{getGamepads:()=>pads}}) as unknown as Window
+  const i=new Inputs(host)
+  i.poll()
+  const crew=new StoryControls(i,'aron',true)
+  const seats=crew.seatPads!
+  assert.ok(seats.driver && seats.helper && seats.driver!==seats.helper)
+  crew.swap()
+  assert.deepEqual(crew.seatPads,{driver:seats.helper,helper:seats.driver})
+  crew.dispose()
+  const solo=new StoryControls(i,'aron',false)
+  assert.equal(solo.seatPads,undefined)
+  solo.dispose()
+  i.dispose()
 })

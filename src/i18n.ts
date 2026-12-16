@@ -10,6 +10,11 @@ function readLanguage(): Language {
 let current = readLanguage()
 export const isIcelandic = () => current==='is'
 export const tr = (english:string, icelandic:string) => isIcelandic() ? icelandic : english
+// Icelandic writes a decimal comma, English a decimal point.
+export const decimal = (value:number, digits:number) => {
+  const text=value.toFixed(digits)
+  return isIcelandic() ? text.replace('.',',') : text
+}
 function labelDocument() {
   if(typeof document!=='undefined') document.documentElement.lang=current
 }

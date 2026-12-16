@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {face} from './story-faces'
 import {Figure,type Point} from './story-figure'
+import {aronHead,FEATURES,tiers} from './story-aron-head'
 
 // Keep the same face silhouettes as the story close-ups. From the chase
 // camera individual eyes and headset details cover only a few pixels.
@@ -40,18 +41,27 @@ class CockpitFigure extends Figure {
 }
 
 // Bake the close-up rig into one low-detail head at rest. Pilots add
-// their headphones here. The trail driver wears a helmet instead.
+// their headphones here. The trail driver wears a helmet instead. Aron's
+// head is built at its native size on the cab tier, smiling, eyes open.
 export function crewHead(material:T.Material,child:boolean,dress?:(f:Figure)=>void) {
   const source=new T.Group(),f=new CockpitFigure(material,!dress)
-  face(f,source,child,0)
+  if(child)aronHead(f,source,0,dress?tiers.L2:tiers.visor,['smile'])
+  else face(f,source,0)
   if(dress) {
     dress(f)
     f.joint(source,'Headphones')
   }
   source.updateMatrixWorld(true)
   const parts:T.BufferGeometry[]=[]
+  const shown=(node:T.Object3D)=>{
+    for(let n:T.Object3D|null=node;n;n=n.parent)if(!n.visible)return false
+    return true
+  }
   source.traverse(node=>{
-    if(node instanceof T.Mesh)parts.push(node.geometry.applyMatrix4(node.matrixWorld))
+    if(node instanceof T.Mesh && shown(node))parts.push(node.geometry.applyMatrix4(node.matrixWorld))
   })
-  return mergeGeometries(parts)
+  const head=mergeGeometries(parts)
+  // The helmet centres its visor on the old eye line, 13 cm above the neck.
+  if(child && !dress)head.translate(0,13-FEATURES.eye.y,0)
+  return head
 }

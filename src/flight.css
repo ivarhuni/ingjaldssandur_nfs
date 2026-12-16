@@ -32,7 +32,6 @@
   background:#496079;height:.32em;max-width:1.6em;flex:1;transform:skewX(-12deg);
 }
 .flight-jobs i.lit {background:var(--job)}
-.flight-jobs span {margin-left:.4em;font:700 max(12px,.86em)/1 var(--body);color:#f2fbff}
 .flight-hud:not([data-phase=drive]) .flight-badge {
   background:#e9fbff;border-radius:50%;width:3.55em;height:3.55em;border:.15em solid #77e5ef;
 }
@@ -53,6 +52,8 @@
 .flight-score b {font-weight:800;min-width:1.24em}
 .flight-score span {color:var(--guide)}
 .flight-score span:empty {display:none}
+/* The medal shows only with its award; the job pips carry the progress. */
+.flight-hud:not([data-spark]) .flight-score {display:none}
 .flight-dials {
   left:var(--edge);bottom:var(--inset);height:5.38em;margin-left:1.32em;padding:0 1.4em 0 0;
   gap:.68em;isolation:isolate;background:none;
@@ -65,9 +66,17 @@
 .flight-readings {font-size:max(12px,.87em);font-weight:700}
 .flight-readings div {display:flex;align-items:baseline;gap:.36em;color:#d8ebfa}
 .flight-readings div+div {margin-top:.25em}
-.flight-readings b {
-  margin-left:auto;min-width:1.85em;text-align:right;color:white;font:italic 800 1.76em/1 var(--display);
-}
+/* Height as rungs and speed as chevrons; the numbers are for screen readers. */
+.flight-readings div {align-items:center}
+.flight-readings em {display:flex;align-items:flex-end;gap:.16em;margin-left:auto;height:1.4em}
+.flight-readings em i {width:.62em;background:#3a5266}
+.flight-readings em i:nth-child(1) {height:36%}
+.flight-readings em i:nth-child(2) {height:52%}
+.flight-readings em i:nth-child(3) {height:68%}
+.flight-readings em i:nth-child(4) {height:84%}
+.flight-readings em i:nth-child(5) {height:100%}
+.flight-readings em i.got {background:var(--guide)}
+.flight-readings [data-pace] i {clip-path:polygon(0 35%,50% 0,100% 35%,100% 100%,50% 65%,0 100%)}
 .flight-hud .story-instruments {min-width:min(18em,36vw)}
 .flight-hud .story-command {font-size:1.07em;padding:.56em .78em;gap:.68em}
 .flight-hud .story-command>svg {width:2em;height:2em;flex:none;margin-left:auto;display:none}

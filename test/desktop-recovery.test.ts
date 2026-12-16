@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 
 const require = createRequire(import.meta.url)
 const { watchForLoss, lossText } = require('../desktop/recovery.cjs')
@@ -159,4 +161,24 @@ test('the give-up message is Icelandic first, then English', () => {
   const [icelandic, english] = lossText.split('\n\n')
   assert.match(icelandic, /^Skjákortið .* Endurræstu leikinn\.$/)
   assert.match(english, /^The graphics driver .* restart the game\.$/)
+})
+
+test('the preload hands the reload notice to the menu once, even before the menu listens', () => {
+  let bridge: { onRecovered(listener: unknown): void } | undefined
+  const channels = new Map<string, () => void>()
+  const ipcRenderer = { on: (channel: string, run: () => void) => { channels.set(channel, run) } }
+  const contextBridge = { exposeInMainWorld: (key: string, value: typeof bridge) => { if (key === 'sandur') bridge = value } }
+  runInNewContext(readFileSync(new URL('../desktop/preload.cjs', import.meta.url), 'utf8'), {
+    require: () => ({ ipcRenderer, contextBridge }), window: {}, navigator: {}, document: {},
+  })
+  assert.ok(bridge)
+  channels.get('sandur:recovered')!()
+  let notices = 0
+  bridge.onRecovered('not a function')
+  bridge.onRecovered(() => { notices++ })
+  assert.equal(notices, 1)
+  bridge.onRecovered(() => { notices++ })
+  assert.equal(notices, 1)
+  channels.get('sandur:recovered')!()
+  assert.equal(notices, 2)
 })

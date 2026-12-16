@@ -268,7 +268,7 @@ footer {bottom:4.65vh;gap:1.5em;text-shadow:0 1px 8px #001126cc}
 .lenses span {display:flex;flex-direction:column;min-width:18em}
 .lenses b {font:700 1.4em var(--display);text-transform:uppercase}
 .lenses small {color:var(--ice);letter-spacing:.1em}
-.lenses button:last-child {background:var(--hot);font-weight:700;padding:0 1.2em;text-transform:uppercase;white-space:nowrap}
+.lenses button:last-child {background:var(--hot);color:var(--navy);font-weight:700;padding:0 1.2em;text-transform:uppercase;white-space:nowrap}
 .lenses button:is(:hover,:focus-visible) {box-shadow:inset 0 0 0 2px white;outline:none}
 @media (max-width:680px) {
   .lenses span {min-width:12em}

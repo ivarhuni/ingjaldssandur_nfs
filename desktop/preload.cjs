@@ -6,8 +6,23 @@ const { contextBridge, ipcRenderer } = require('electron')
 // and never expose Electron, the IPC event or native handles to the page.
 let devices = []
 ipcRenderer.on('sandur:joysticks', (_event, snapshot) => { devices = snapshot })
+// The main process reloads the game after a lost renderer. Keep that news
+// until the menu listens, so a fast reload cannot drop the notice.
+let recovered = false
+let onRecovered
+ipcRenderer.on('sandur:recovered', () => {
+  if (onRecovered) onRecovered()
+  else recovered = true
+})
 contextBridge.exposeInMainWorld('sandur', {
   getJoysticks: () => devices,
+  onRecovered: listener => {
+    if (typeof listener !== 'function') return
+    onRecovered = listener
+    if (!recovered) return
+    recovered = false
+    listener()
+  },
   // Fire and forget. The main process checks the request and the focus.
   rumble: (index, effect) => ipcRenderer.send('sandur:rumble', index, effect),
 })

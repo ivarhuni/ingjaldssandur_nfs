@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { ContactShade, depthShade } from './depth-shade'
+import type { GpuTimer } from './gpu-timer'
 import { exposureUniforms, shutterShader, type Expose } from './shutter'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 
@@ -22,7 +23,8 @@ export class OpticalGlow {
   private readonly gather:FullScreenQuad
   private readonly present:FullScreenQuad
 
-  constructor(colour:T.Uniform<T.Texture|null>,relief?:T.DepthTexture|null) {
+  // The timer exists only in bench mode. It marks spans and changes no pass.
+  constructor(colour:T.Uniform<T.Texture|null>,relief?:T.DepthTexture|null,private readonly timer?:GpuTimer) {
     if(relief) this.contact=new ContactShade(relief,this.lens)
     this.gather=new FullScreenQuad(new T.ShaderMaterial({
       depthWrite:false,depthTest:false,toneMapped:false,blending:T.NoBlending,
@@ -121,18 +123,30 @@ export class OpticalGlow {
       this.sigma.value=Math.max(0,Math.log2(h/1152))
       this.levels.value=target.texture
     }
+    const timer=this.timer
     try {
-      this.contact?.draw(r)
+      if(this.contact) {
+        timer?.begin('contact')
+        this.contact.draw(r)
+        timer?.end()
+      }
       r.setRenderTarget(this.target)
+      timer?.begin('gather')
       this.gather.render(r)
     } finally {
+      timer?.end()
       r.setRenderTarget(null)
     }
     // A zero ground plane disables the trail without relinking a shader.
     // Photo mode, retry and Motion off never inherit a moving camera.
     this.exposure.horizon.value.setScalar(0)
     expose?.(this.exposure)
-    this.present.render(r)
+    timer?.begin('present')
+    try {
+      this.present.render(r)
+    } finally {
+      timer?.end()
+    }
   }
 
   dispose(){

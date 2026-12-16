@@ -4,6 +4,9 @@ import { NitroWait } from './nitro-wait'
 import type { Impacts } from './material-audio'
 import type { engineSpec } from './audio'
 import { itemTime, type ItemEvent } from './race-items'
+import type { ImpactKind } from './impact-kit'
+
+type ImpactCall = (time:number,kind:ImpactKind,intensity:number,pan:number)=>void
 
 // Short sounds are scheduled on the same bus as the engine. They inherit
 // pause, photo mode, mute and the player's effects slider.
@@ -12,6 +15,7 @@ type FoleyStudio = {
   glass: PeriodicWave
   reed: PeriodicWave
   duck:(time:number)=>void
+  duckMusic:(time:number,depthDb:number,hold:number,release:number)=>void
   note:(out:AudioNode,t:number,voice:OscillatorType|PeriodicWave,pitch:number,length:number,
     gain:number,pan?:number,attack?:number,endPitch?:number,glide?:number)=>void
   burst:(out:AudioNode,t:number,pitch:number,q:number,length:number,gain:number,
@@ -78,7 +82,7 @@ export class RaceFoley {
 
   constructor(private s:FoleyStudio, private out:AudioNode, private race:Race,
               private loose:boolean, private wet:boolean, private winter:boolean, private bed: AudioParam,
-              private motor:ReturnType<typeof engineSpec>) {
+              private motor:ReturnType<typeof engineSpec>, private layered?:ImpactCall) {
     this.gear=race.gear
     this.bells=race.bell?.mask ?? 0
     this.diesel=motor.rate<.7
@@ -148,7 +152,7 @@ export class RaceFoley {
     s.note(out,t+.058,'triangle',737,.38,this.diesel?.291:.209,.16,.032,1710,.23)
   }
 
-  private contact(t:number,kind:'fence'|'car'|'steel'|'bale'|'tyre'|'oil',level:number,pan:number) {
+  private contact(t:number,kind:'fence'|'car'|'steel'|'bale'|'tyre'|'oil',level:number,pan:number,crash=true) {
     const {s,out}=this
     if (kind==='oil') {
       s.burst(out,t,3860,.6,.49,.54*level,pan,.04)
@@ -160,6 +164,10 @@ export class RaceFoley {
     }
     const soft=kind==='bale'||kind==='tyre'
     const material={bale:'hay',tyre:'tyre',steel:'rail',fence:'timber',car:'panel'} as const
+    // Above a glancing touch, a layered crash carries the weight: sub, crunch,
+    // loose parts and a valley tail. The material voices below keep its character.
+    // Item hits keep their own cue: the item kit owns their weight (playImpact).
+    if(crash && level>.3) this.layered?.(t,'crash',Math.sqrt((level-.3)/.7)*(soft?.6:1),pan)
     s.hits.play(out,t,material[kind],.57*level,pan)
     s.note(out,t,'sine',soft?103:174,.29,(kind==='fence'?.435:.39)*level,pan*.44,.003,soft?48:61)
     s.burst(out,t,soft?312:488,.57,.24,.86*level,pan)
@@ -288,7 +296,7 @@ export class RaceFoley {
         s.note(out,t+.011+.044*i,s.reed,160+i*28,.127,.162,side,.009,74)
       }
     } else if(kind==='hit'){
-      this.contact(t,item==='oil'?'oil':item==='tyre'?'tyre':'bale',level,pan)
+      this.contact(t,item==='oil'?'oil':item==='tyre'?'tyre':'bale',level,pan,false)
       if(mine)this.collisionAt=t
     } else if(event.deflected){
       // The short rising pair distinguishes an assist from the falling guard chime.
@@ -562,6 +570,8 @@ export class RaceFoley {
       // touches stay light. Repeated fence scrapes cannot mute a warning.
       const force=Math.sqrt(r.impact)
       this.foreground(t,1-.46*Math.min(1,force),.143)
+      // A real crash pushes the music back in proportion. Glancing touches don't.
+      if(force>.3) s.duckMusic(t,5*Math.min(1,force),.1,.5)
       this.contact(t,r.impactKind??'car',force,.81*clamp(r.impactSide??0))
     }
     this.impact=r.impact

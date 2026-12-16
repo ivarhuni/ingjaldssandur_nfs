@@ -79,3 +79,34 @@ test('retry restarts from an empty, deterministic pool with no old trail across 
     }
   }
 })
+
+test('retry forgets the last contact, so the same knock paints the same sparks and dust', () => {
+  const track = tracks.find(t => t.id === 'vonarland')!
+  const car = cars[0]
+  const race = new Race(track, car, makeTune(car), false, 'club', 1)
+  race.countdown = 0
+  race.impactKind = 'fence'
+  const knock = (spray: ReturnType<typeof makeSpray>) => {
+    race.impact = 0
+    race.player.speed = 30
+    for (let j = 0; j < 30; j++) {
+      race.player.distance = 500 + j * .5
+      race.player.lateral = race.player.limit
+      if (j === 20) race.impact = .7
+      spray.update(1/60, race)
+    }
+  }
+  const spray = makeSpray(track, 'day')
+  knock(spray)
+  spray.reset()
+  knock(spray)
+  const reference = makeSpray(track, 'day')
+  knock(reference)
+  const layers = (s: typeof spray) => s.root.children as Mesh<InstancedBufferGeometry, ShaderMaterial>[]
+  for (const [i, layer] of layers(spray).entries()) {
+    const ref = layers(reference)[i]
+    assert.equal(layer.geometry.instanceCount, ref.geometry.instanceCount, layer.name)
+    assert.deepEqual(layer.geometry.attributes.birth.array, ref.geometry.attributes.birth.array)
+  }
+  assert.ok(layers(spray).find(layer => layer.name.endsWith('SPARK'))!.geometry.instanceCount > 0)
+})

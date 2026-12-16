@@ -1,7 +1,9 @@
 import { matchSong } from './music-catalog'
+import { measureLoudness } from './loudness'
 
 export type MusicPlace = 'menu' | 'race' | 'both' | 'off'
-export type MusicTrack = Readonly<{id:string, title:string, artist:string, place:MusicPlace}>
+// lufs: integrated loudness (EBU R128) where it is known.
+export type MusicTrack = Readonly<{id:string, title:string, artist:string, place:MusicPlace, lufs?:number}>
 
 const validPlace = (value: unknown): value is MusicPlace =>
   value === 'menu' || value === 'race' || value === 'both' || value === 'off'
@@ -9,6 +11,10 @@ const validPlace = (value: unknown): value is MusicPlace =>
 const byName = new Intl.Collator('is', { numeric:true, sensitivity:'base' })
 const order = (a:MusicTrack, b:MusicTrack) =>
   byName.compare(a.artist,b.artist) || byName.compare(a.title,b.title) || byName.compare(a.id,b.id)
+
+type Measure = (file: Blob) => Promise<number | undefined>
+const measured = (track: {lufs?: unknown}): track is {lufs: number} =>
+  typeof track.lufs === 'number' && Number.isFinite(track.lufs)
 
 function describe(filename: string, id: string, place: MusicPlace): MusicTrack {
   const song = matchSong(filename)
@@ -86,6 +92,20 @@ export class MusicLibrary {
   private listeners = new Set<() => void>()
   readonly ready = this.load()
   private pending = this.ready
+  private measuring = Promise.resolve()
+  private tried = new Set<string>()
+
+  // Each import's loudness is measured once, in the background, and kept with
+  // its record; the player trims it from there. Until then the player assumes
+  // a loud master. Older imports are measured a few seconds after startup, so
+  // the first song is never held up.
+  constructor(private readonly measure: Measure | undefined =
+                typeof OfflineAudioContext === 'undefined' ? undefined : measureLoudness) {
+    void this.ready.then(() => {
+      if (this.measure && this.list.some(t => !measured(t)))
+        setTimeout(() => this.measureLater(this.list.map(t => t.id)), 4000)
+    })
+  }
 
   get tracks(): readonly MusicTrack[] { return this.list }
   get persisted() { return this.saved }
@@ -109,7 +129,11 @@ export class MusicLibrary {
       }
       const rows = await read(db.transaction('tracks').objectStore('tracks').getAll())
       this.list = rows.filter(row => row && typeof row.id === 'string' && /^[0-9a-f]{64}$/.test(row.id)
-        && typeof row.title === 'string' && row.title.trim() && typeof row.artist === 'string' && validPlace(row.place)).sort(order)
+        && typeof row.title === 'string' && row.title.trim() && typeof row.artist === 'string' && validPlace(row.place))
+        .map(row => {
+          const {lufs, ...track} = row
+          return measured(row) ? {...track, lufs} : track
+        }).sort(order)
       this.saved = true
     } catch {
       this.db?.close()
@@ -166,9 +190,36 @@ export class MusicLibrary {
           count++
         } catch { /* A moved or unreadable file must not cancel the rest. */ }
       }
-      if (count) { this.list.sort(order); this.changed() }
+      if (count) {
+        this.list.sort(order)
+        this.changed()
+        this.measureLater([...ids].filter(id => this.list.some(t => t.id === id && !measured(t))))
+      }
       return count
     })
+  }
+
+  // One song at a time, behind any import or delete already queued.
+  private measureLater(ids: string[]) {
+    const measure = this.measure
+    if (!measure) return
+    for (const id of ids) this.measuring = this.measuring.then(async () => {
+      const track = this.list.find(t => t.id === id)
+      // A file that cannot be decoded is tried once a session.
+      if (!track || measured(track) || this.tried.has(id)) return
+      this.tried.add(id)
+      const file = await this.getFile(id)
+      const lufs = file && await measure(file)
+      if (typeof lufs !== 'number' || !Number.isFinite(lufs)) return
+      await this.enqueue(async () => {
+        const index = this.list.findIndex(t => t.id === id)
+        if (index < 0) return
+        const updated = {...this.list[index], lufs}
+        if (!this.temporary.has(id)) await this.write(tracks => tracks.put(updated))
+        this.list[index] = updated
+        this.changed()
+      })
+    }).catch(() => {})
   }
 
   async getFile(id: string): Promise<Blob | undefined> {

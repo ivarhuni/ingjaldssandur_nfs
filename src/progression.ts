@@ -1,6 +1,7 @@
-import { Cup, cupKey } from './cup'
+import { Cup, cupKey, splitCupKey } from './cup'
 import { driftBest, driftVenues } from './drift-run'
 import { tr } from './i18n'
+import { arenaName } from './arena-name'
 import { paintPlateFace, plateStyles, validPlateStyle, type PlateStyle } from './plates'
 import type { Profile } from './profile'
 import { storyBook } from './story-book'
@@ -60,7 +61,7 @@ export function createProgression(storage:()=>StorageSlot, announce:Notice) {
     if(!ready) switch(id) {
       case 'aurora': hint=tr('Finish a chapter, track or event','Ljúktu kafla, braut eða keppni'); break
       case 'glacier': hint=n+tr('/2 stamps · or Road 624','/2 stimplar · eða vegur 624'); break
-      case 'turbo': hint=n+tr('/3 stamps · or Drift/Karmageddon','/3 stimplar · eða Drift/Karmageddon'); break
+      case 'turbo': hint=n+tr('/3 stamps · or Drift/'+arenaName(),'/3 stimplar · eða Drift/'+arenaName()); break
       case 'champion': hint=n+tr('/5 stamps · or finish a Cup','/5 stimplar · eða ljúktu bikarmóti'); break
     }
     return {title:title(id),unlocked:ready,hint}
@@ -96,8 +97,12 @@ export function createProgression(storage:()=>StorageSlot, announce:Notice) {
     }
     if(Object.keys(p.stageBests).length || Object.keys(p.assistedStageBests).length) ids.push('road-624')
     if(driftVenues.some(v=>driftBest(v.track)>0)) ids.push('drift')
-    const series=Cup.restore(read(cupKey))
-    if(series) for(const t of series.route.slice(0,series.round-1)) ids.push(t.id)
+    // Split-screen Cup rounds count too, so a family that only played split
+    // screen recovers the stamps its finished rounds earned.
+    for(const key of [cupKey,splitCupKey]) {
+      const series=Cup.restore(read(key))
+      if(series) for(const t of series.route.slice(0,series.round-1)) ids.push(t.id)
+    }
     // If the app closed during the ending, the story log may be one
     // chapter ahead of the plate collection. Restore old races silently.
     record(ids,recoverStoryAward?0:storyCount,false,true)
@@ -144,9 +149,9 @@ function celebrate(styles:PlateStyle[],stamps:number,saved:boolean) {
       styles.length ? tr('Choose driver → Plate style','Veldu ökumann → Útlit plötu') :
       stamps+tr('/5 · Try a new chapter, track or event','/5 · Prófaðu nýjan kafla, braut eða keppni')
     notice.append(hint)
-    const host=ui.querySelector('.story-prize, .overlay:has(.lan-results) .menu') ?? ui
+    const host=ui.querySelector('.story-prize, .overlay:has(.lan-results) .menu, .overlay.split-results .menu') ?? ui
     host.append(notice)
-    // Inline awards stay in place with the souvenir or LAN standings. Hiding
+    // Inline awards stay in place with the souvenir, LAN or split standings. Hiding
     // them on a timer would move the artwork or the rematch button.
     if(host===ui) window.setTimeout(()=>notice.remove(),5200)
   })

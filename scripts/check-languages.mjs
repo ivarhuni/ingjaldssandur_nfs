@@ -122,6 +122,44 @@ try {
       await back()
       await screen('home')
     }
+    // After fonts load, the arena heading ends before the map and above the
+    // side panel, stacking a two-word name, and the start label keeps one line.
+    for(const [width,height] of [[640,360],[900,700],[1280,800]]) {
+      await page.setViewportSize({width,height})
+      await click('events')
+      await screen('events')
+      await click('arena')
+      await screen('activity')
+      const fit=await page.evaluate(async()=>{
+        await document.fonts.ready
+        const box=el=>el.getBoundingClientRect()
+        const h1=document.querySelector('.inner-head h1')
+        const head=box(h1), map=box(document.querySelector('.map-space canvas'))
+        const lines=[...h1.querySelectorAll('.name-stack>span')].map(box)
+        const start=document.querySelector('[data-act="play-field"]')
+        const label=[...start.querySelectorAll('span')].filter(s=>s.getClientRects().length).at(-1)
+        const ink=document.createRange()
+        ink.selectNodeContents(label)
+        const text=box(ink), button=box(start)
+        return {text:h1.textContent,right:head.right-map.left,
+          below:head.bottom-box(document.querySelector('.side-panel')).top,
+          stacked:lines.length===2 && lines[1].top>=lines[0].bottom-1,
+          start:label.textContent,startLines:ink.getClientRects().length,
+          startInside:text.top>=button.top-1 && text.bottom<=button.bottom+1 && text.right<=button.right}
+      })
+      const id=locale+'-'+width+'x'+height+' arena heading '+JSON.stringify(fit)
+      assert.equal(fit.text,is?'Kassabíla Karmageddon':'Karmageddon',id)
+      assert.ok(fit.right<=0 && fit.below<=0,id)
+      assert.equal(fit.stacked,is,id)
+      assert.equal(fit.startLines,1,id)
+      assert.ok(fit.startInside,id)
+      if(width===1280) assert.equal(fit.start,is?'Hefja Kassabíla Karmageddon':'Start Karmageddon',id)
+      await page.screenshot({path:out+'/'+locale+'-'+width+'x'+height+'-arena-name.png'})
+      await back()
+      await screen('events')
+      await back()
+      await screen('home')
+    }
     await page.setViewportSize({width:1280,height:800})
     // Unsaved cup round choices survive the reload that changes language.
     const roundOne=async()=>(await act('round-1').locator('strong').innerText()).trim()
@@ -154,6 +192,52 @@ try {
     await page.reload()
     await screen('home')
     assert.equal(await act('mute').getAttribute('aria-label'),is?'Mute sound':'Slökkva á hljóði')
+  }
+  // The host's room on a mocked desktop bridge: the arena start label and
+  // the mode row keep one line inside their boxes in both languages.
+  for(const locale of ['is','en']) {
+    const context=await browser.newContext({viewport:{width:1280,height:800}})
+    await context.setOffline(true)
+    const room=await context.newPage()
+    room.on('pageerror',e=>failures.push(e.message))
+    await room.addInitScript(locale=>{
+      localStorage.setItem('sandur.language',locale)
+      sessionStorage.setItem('sandur.driver-ready','1')
+      const receivers=[]
+      window.emitLan=packet=>receivers.forEach(r=>r(packet))
+      window.sandurLan={addresses:async()=>['192.168.1.6'],command(){},listen:r=>{receivers.push(r);return()=>{}}}
+    },locale)
+    await room.goto(url)
+    await room.waitForSelector('body[data-screen="home"]')
+    await room.locator('[data-act="events"]').first().click()
+    await room.waitForSelector('body[data-screen="events"]')
+    await room.locator('[data-act="lan"]').first().click()
+    await room.waitForSelector('body[data-screen="lan"]')
+    await room.locator('[data-lan="host"]').click()
+    await room.evaluate(()=>window.emitLan({type:'room',slot:0,round:1,mode:'arena',trackId:'x',invite:'192.168.1.6 / 607381',
+      players:[{slot:0,name:'Host',car:'cx30'},{slot:1,name:'Gestur',car:'volvo'}]}))
+    for(const [width,height] of [[640,360],[900,700],[1280,800]]) {
+      await room.setViewportSize({width,height})
+      const fit=await room.evaluate(async()=>{
+        await document.fonts.ready
+        await new Promise(requestAnimationFrame)
+        const measure=(selector,boxSelector)=>{
+          const el=[...document.querySelectorAll(selector)].filter(e=>e.getClientRects().length).at(-1)
+          const ink=document.createRange()
+          ink.selectNodeContents(el)
+          const text=ink.getBoundingClientRect(), box=document.querySelector(boxSelector).getBoundingClientRect()
+          return {text:el.textContent,lines:ink.getClientRects().length,
+            inside:text.top>=box.top-1 && text.bottom<=box.bottom+1 && text.left>=box.left-1 && text.right<=box.right+1}
+        }
+        return {start:measure('[data-lan="start"]>span>span','[data-lan="start"]'),mode:measure('[data-lan="mode"] .name-fit, [data-lan="mode"] strong','[data-lan="mode"]')}
+      })
+      const id=locale+'-'+width+'x'+height+' LAN room '+JSON.stringify(fit)
+      assert.equal(fit.start.lines,1,id)
+      assert.ok(fit.start.inside && fit.mode.inside,id)
+      assert.ok(fit.mode.text.includes(locale==='is'?'Kassabíla Karmageddon':'Karmageddon'),id)
+      await room.screenshot({path:out+'/'+locale+'-'+width+'x'+height+'-lan-host.png'})
+    }
+    await context.close()
   }
   assert.equal(await act('settings').textContent(),'Stillingar')
   console.log(JSON.stringify(failures))

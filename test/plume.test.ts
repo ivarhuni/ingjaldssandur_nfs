@@ -43,18 +43,27 @@ test('High dust and chips launch inside the yawed rear contact on both sides of 
     spray.update(1/60,race)
     race.player.distance += 46/60
     spray.update(1/60,race)
-    const {birth,motion,shape} = layer(spray.root,'PRINT').geometry.attributes
+    // The CX-30's rear contacts at both frames: axle 1.36 m behind the
+    // centre, half track .82 m, a .233 m tread drawn .57 wide either side.
+    const contact = (distance:number, side:number) => {
+      const {position,right,forward} = farm.at(distance)
+      const cs = Math.cos(yaw), sn = Math.sin(yaw)
+      const along = -1.36*cs-side*.82*sn, across = side*.82*cs-1.36*sn
+      return {x:position.x+right.x*across+forward.x*along, z:position.z+right.z*across+forward.z*along,
+        rx:(right.x*cs-forward.x*sn)*.233*.57, rz:(right.z*cs-forward.z*sn)*.233*.57}
+    }
+    const wheels = [-1,1].map(side => [contact(319,side),contact(319+46/60,side)])
     for (const kind of ['CLOUD','CHIP']) {
       const g = layer(spray.root,kind).geometry
       const p = g.attributes.birth
       assert.ok(g.instanceCount>0)
       for(let j=0;j<g.instanceCount;j++){
         const t=p.getW(j)*60-1
-        assert.ok([0,1].some(i=>{
-          const x=p.getX(j)-birth.getX(i)*(1-t)-motion.getX(i)*t
-          const z=p.getZ(j)-birth.getZ(i)*(1-t)-motion.getZ(i)*t
-          const rx=shape.getX(i)*(1-t)+shape.getZ(i)*t
-          const rz=shape.getY(i)*(1-t)+shape.getW(i)*t
+        assert.ok(wheels.some(([a,b])=>{
+          const x=p.getX(j)-a.x*(1-t)-b.x*t
+          const z=p.getZ(j)-a.z*(1-t)-b.z*t
+          const rx=a.rx*(1-t)+b.rx*t
+          const rz=a.rz*(1-t)+b.rz*t
           return Math.abs(x*rz-z*rx)<.0001 && Math.hypot(x,z)<=.117
         }),kind)
       }

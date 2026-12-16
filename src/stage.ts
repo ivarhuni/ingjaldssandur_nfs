@@ -8,7 +8,7 @@ import { filterSurfaces } from './texture-filter'
 import { fieldHorizon } from './field-horizon'
 import { FieldLights } from './field-lights'
 import { warmField } from './warm-field'
-import { warmStartingFarm } from './warm-starting-farm'
+import { warmScene } from './warm-scene'
 import * as T from 'three'
 import { applySeason } from './season'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -22,6 +22,9 @@ import { isRacingTrack, makeTrackFrame } from './tracks'
 import { isDescent } from './descent'
 import { DescentCamera } from './descent-camera'
 import { Chase } from './chase'
+import { CameraTrauma } from './camera-trauma'
+import { ContactOnset, LandingOnset, impacts, type Impact } from './impact-events'
+import { SpeedStreaks } from './speed-streaks'
 import { SplitViews } from './split-views'
 import { withPlate } from './plates'
 import { Shutter, type Expose } from './shutter'
@@ -156,6 +159,13 @@ export class Stage {
   private descentCamera = new DescentCamera()
   private replaySide = 0
   private chase = new Chase()
+  // Created on first draw: camera tests assemble a Stage without its initialisers.
+  private trauma?:CameraTrauma
+  // Per-seat contact and landing detectors, and the bus subscription that
+  // turns every impact event into the response of the lens that sees it.
+  private feel?:{contact:ContactOnset, landing:LandingOnset}[]
+  private hearing?:()=>void
+  private streaks?:SpeedStreaks
   private split?:SplitViews
   private shutter?:Shutter
   private get shutterLimited() { return this.adaptive?.shutterLimited ?? false }
@@ -163,6 +173,26 @@ export class Stage {
   private desiredRatio = 1
   private resizeCount = 0
   get viewportRevision() {return this.resizeCount}
+  // The last live race, split or field frame. A resize clears the drawing
+  // buffer, and a paused game draws nothing else, so it can paint this again.
+  private still:'none'|'race'|'split'|'field' = 'none'
+  private stillFirst?:SceneState
+  private stillSecond?:SceneState
+  private stillEye?:T.Vector3
+  private stillTarget?:T.Vector3
+  private stillFov = 0
+  private stillSpeed = 0
+  private paintedRevision = -1
+  get stale() {return this.still!=='none' && this.paintedRevision!==this.resizeCount}
+  repaint() {
+    if(!this.stale) return
+    if(this.still==='split') this.drawSplit(this.stillFirst!,this.stillSecond!,0)
+    else if(this.still==='race') this.drawRace(this.stillFirst!,0)
+    else {
+      this.landscapeView(this.stillEye!,this.stillTarget!,this.stillFov,0,this.stillSpeed)
+      this.paintedRevision=this.resizeCount
+    }
+  }
   private adaptive?:AdaptiveResolution
   private mode:'off'|'garage'|'race'|'tour'|'field' = 'off'
   constructor(private host:HTMLElement, private p:Profile) {
@@ -235,6 +265,8 @@ export class Stage {
       this.tourPrograms.clear()
       this.visited.clear()
     }
+    this.still='none'
+    this.stillFirst=this.stillSecond=undefined
     if(this.mode==='off') return
     this.mode = 'off'
     if(this.split) {
@@ -265,7 +297,7 @@ export class Stage {
     this.view.near=.11
     this.garage = undefined
     this.inspection.lamp.removeFromParent()
-    this.world = this.road = this.sky = this.spray = undefined
+    this.world = this.road = this.sky = this.spray = this.streaks = undefined
     this.stunts = undefined
     this.flight = undefined
     this.feathers = undefined
@@ -469,6 +501,14 @@ export class Stage {
     street.updateRoad(this.road!,dt,this.p.motion)
     updateWorld(this.world!,dt)
     this.landscapeView(eye,target,fov,dt,speed)
+    this.still='field'
+    this.stillEye??=new T.Vector3()
+    this.stillTarget??=new T.Vector3()
+    this.stillEye.copy(eye)
+    this.stillTarget.copy(target)
+    this.stillFov=fov
+    this.stillSpeed=speed
+    this.paintedRevision=this.resizeCount
     this.adaptToLoad(dt)
   }
   fieldLights(countdown:number) { street.setStartLights(this.road!,countdown) }
@@ -517,6 +557,8 @@ export class Stage {
     this.spray = makeSpray(race.track,light,this.p.motion,this.road!.pavement.stationHeights,this.p.winter)
     this.vapour = gridVapour(light)
     this.scene.add(this.spray.root,this.vapour.root)
+    this.streaks = new SpeedStreaks()
+    this.scene.add(this.streaks.mesh)
     if(isRacingTrack(race.track)) {
       this.stunts=stuntCourse(race.track,light,this.p.winter,race.items.competitive?'all':'none',this.reflected)
       this.scene.add(this.stunts.root)
@@ -583,6 +625,7 @@ export class Stage {
     this.flight?.reset()
     this.split?.flight?.reset()
     this.spray!.reset()
+    this.streaks?.reset()
     // Start the setting sun and its water glints from the same elevation.
     this.sky!.rewindSun()
     rewindSun(this.world!)
@@ -598,29 +641,29 @@ export class Stage {
     this.chase.reset()
     this.split?.chase.reset()
     // GL drivers may wait until the first draw before compiling a Metal
-    // pipeline. Warm the boost and four particle variants behind the loading
-    // screen so gravel and sparks don't stall the first acceleration.
+    // pipeline. Every car, item, effect, weather layer and set-piece is in
+    // the scene by now. Draw all of it once behind the loading screen, so
+    // nothing new links or compiles after the countdown starts. A retry
+    // keeps the same scene, already drawn, so it primes one plain frame.
     if(farm) this.canvas.compile(this.scene,this.view)
-    const effects=this.spray!.root.children
-    for(const node of effects) {
-      node.visible=true
-      if(node instanceof T.Mesh) node.geometry.instanceCount=1
-    }
     const box=this.canvas.getScissor(new T.Vector4())
     const testing=this.canvas.getScissorTest()
     try {
       this.canvas.setScissorTest(true)
       this.canvas.setScissor(0,0,1,1)
       const draw=()=>this.drawRace(race,0,undefined,true)
-      if(farm) warmStartingFarm(farm,draw)
-      else draw()
+      if(!farm) draw()
+      else try {
+        warmScene(this.scene,draw)
+      } catch(error) {
+        // The warm-up only saves stalls. A node that cannot be drawn
+        // revealed must never hold the race back: prime as a retry does.
+        console.warn('Race warm-up failed; starting without it',error)
+        draw()
+      }
     } finally {
       this.canvas.setScissor(box)
       this.canvas.setScissorTest(testing)
-      for(const node of effects) {
-        node.visible=false
-        if(node instanceof T.Mesh) node.geometry.instanceCount=0
-      }
     }
     if(this.split)this.drawSplit(race,this.split.second,0)
     else this.drawRace(race,0)
@@ -629,6 +672,7 @@ export class Stage {
     this.view.clearViewOffset()
     // A live driver's tally has no place in a free-camera photo.
     if(this.flight?.showingTally) this.flight.root.visible=false
+    this.streaks?.hide()
     this.vehicles[0].root.visible = true
     // Keep a rival from filling the frame when the lens passes through
     // the starting pack. The other drivers stay in their real positions.
@@ -686,10 +730,20 @@ export class Stage {
     } finally {
       split.end(this.canvas)
     }
+    this.still='split'
+    this.stillFirst=first
+    this.stillSecond=second
+    this.paintedRevision=this.resizeCount
     this.adaptToLoad(dt)
   }
   drawRace(race:SceneState,dt:number,replay?:number,prime=false) {
-    return this.drawDriver(race,dt,0,replay,prime)
+    const note=this.drawDriver(race,dt,0,replay,prime)
+    if(replay===undefined && !prime) {
+      this.still='race'
+      this.stillFirst=race
+      this.paintedRevision=this.resizeCount
+    }
+    return note
   }
   private drawDriver(race:SceneState,dt:number,seat:0|1,replay?:number,prime=false) {
     const {player,track} = race
@@ -766,7 +820,8 @@ export class Stage {
       const launch=this.grid?.vapour(race)
       this.vapour!.update(dt,launch??race,this.grid?.outlets??this.vehicles,this.p.motion)
       const emitters=split ? split.emitters(nearby,this.vehicles[1]) : nearby
-      this.spray!.update(dt,race,this.p.motion,this.vehicles,emitters)
+      // The interpolated view carries no surface; the live race names it.
+      this.spray!.update(dt,race,this.p.motion,this.vehicles,emitters,live?.impactKind)
     }
     this.stunts?.update(elapsed,race,this.p.motion,bumper)
     this.spindrift?.update(player.distance,elapsed,this.p.motion,player.speed)
@@ -794,7 +849,6 @@ export class Stage {
     const wide = this.p.camera===1
     const chase=seat ? split!.chase : this.chase
     chase.update(race,driver,look,dt,!!motion,tractor,wide,bumper)
-    const kick = motion*race.impact
     const follow = wide?10.3:tractor?8.65:6.55
     const intro = bumper ? 0 : motion*T.MathUtils.smootherstep(race.countdown,.4,3)
     // Keep the lens half a metre behind the nose at contact. The normal
@@ -808,14 +862,13 @@ export class Stage {
     // contact the wagon stays in the lower frame with the road above it.
     const height = bumper ? (rider ? 1.70 : 1.2)
       : (wide?(tractor?4.95:rover?4.6:4.16):tractor?4:rover?3.55:2.68)+chase.height
-    const shake = kick*.17*Math.sin(91*race.time)
     cam.fov = (bumper?68:59) + chase.zoom + Math.max(0,1.27-cam.aspect)*19
     if(isDescent(track)) {
-      this.descentCamera.follow(cam,track,player,driver,look,here,back,height,shake,intro,chase.side)
+      this.descentCamera.follow(cam,track,player,driver,look,here,back,height,0,intro,chase.side)
     } else {
-      cam.position.copy(here).addScaledVector(f,-back).addScaledVector(right,shake+(bumper?0:chase.side-.52*player.yaw))
+      cam.position.copy(here).addScaledVector(f,-back).addScaledVector(right,bumper?0:chase.side-.52*player.yaw)
       cam.position.addScaledVector(right,-1.36*intro)
-      cam.position.y += height+shake*.6-.53*intro
+      cam.position.y += height-.53*intro
       const target = this.aim.copy(here).addScaledVector(f,bumper?29:12-6*intro)
       target.y += (bumper?.27:wide?-.85:tractor?.45:-.06)
       // Look into the turn while keeping the car fixed low in frame.
@@ -836,7 +889,7 @@ export class Stage {
       }
       cam.lookAt(target)
     }
-    cam.rotateZ(chase.bank+shake*.06)
+    cam.rotateZ(chase.bank)
     if(replay!==undefined && !loop) {
       // Track from the inside of the straight to avoid intersecting the fence.
       const amount = T.MathUtils.smootherstep(replay,0,1)
@@ -855,7 +908,46 @@ export class Stage {
       cam.fov = Math.max(42,Math.min(100,70/cam.aspect))
       cam.setViewOffset(innerWidth,innerHeight,-innerWidth*.18,0,innerWidth,innerHeight)
     } else if(cam.view?.enabled) cam.clearViewOffset()
+    // Trauma moves the aimed lens last, so no rig above needs to know it.
+    // A prime draw starts every line-up, including Retry, from rest.
+    const own=this.trauma ??= new CameraTrauma(1)
+    const feels=this.feel ??= [0,1].map(()=>({contact:new ContactOnset(),landing:new LandingOnset()}))
+    this.hearing ??= impacts.subscribe(e=>this.hear(e))
+    const trauma=seat ? split!.trauma : own
+    const feel=feels[seat]
+    if(prime) {
+      own.reset()
+      split?.trauma.reset()
+      for(const f of feels) {
+        f.contact.reset()
+        f.landing.reset()
+      }
+    }
+    if(!prime && replay===undefined && dt>0) {
+      // RaceFoley and StuntSound already play these with the same rule.
+      const at=this.vehicles[seat].root.position
+      const contact=feel.contact.step(race.impact,dt)
+      if(contact) impacts.emit({kind:'crash',intensity:contact,cause:live?.impactKind ?? 'car',seat,audio:false,
+        x:at.x,y:at.y,z:at.z})
+      const landing=feel.landing.step(loop ? 0 : lift,dt)
+      if(landing) impacts.emit({kind:'landing',intensity:landing,cause:'landing',seat,audio:false,
+        x:at.x,y:at.y,z:at.z})
+    }
+    const shaking=!!motion && !prime && replay===undefined
+    trauma.rumble=lift>.05 ? 0 : T.MathUtils.smoothstep(player.speed,12,45)*(track.id==='airport' ? .25 : 1)
+    trauma.update(dt,shaking)
+    cam.fov+=trauma.fov
+    // The four loops keep a level horizon. The bumper lens sits close to the nose.
+    trauma.apply(cam,loop ? 0 : 1,loop ? .5 : bumper ? .4 : 1)
     cam.updateProjectionMatrix()
+    // Streaks follow speed and the settled boost, never in a replay or a
+    // shader warm-up. The second lens resamples without advancing the clock.
+    this.streaks?.update(cam,replay===undefined && !prime ? Math.max(chase.boost,T.MathUtils.smoothstep(player.speed,40,60)) : 0,
+      elapsed,!!motion,prime)
+    if(!seat) {
+      const {x,y,z,w}=cam.quaternion
+      impacts.listen(cam.position.x,cam.position.y,cam.position.z,1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w))
+    }
     this.starLift?.update(cam,player.distance,prime ? undefined : live?.starLift,this.p.motion)
     this.driftKite?.update(cam,player.distance,prime ? undefined : live?.driftKite,this.p.motion)
     this.tern?.update(player.distance,race.time,prime ? undefined : live?.tern,this.p.motion)
@@ -869,7 +961,8 @@ export class Stage {
       if(!live || prime) flight.root.visible=false
       else if(flight.update(race,this.p.motion,bumper) && dt>0) flightNote=flight.chain.count
     }
-    this.shadows!.follow(here.addScaledVector(f,11))
+    const shadowWindow=Shadows.raceWindow(activeGraphics().shader)
+    this.shadows!.follow(here.addScaledVector(f,shadowWindow.ahead),shadowWindow.radius,shadowWindow.normalBias)
     this.sky!.update(elapsed,cam,this.p.motion)
     if(this.rain) {
       this.rainTime=time-race.countdown
@@ -912,6 +1005,13 @@ export class Stage {
     }
     if(!split && replay===undefined) this.adaptToLoad(dt)
     return flightNote
+  }
+
+  private hear(e:Readonly<Impact>) {
+    // A seat's own contacts are painted at the contact patch by the spray.
+    if(e.seat<0) this.spray?.burst(e)
+    this.trauma?.hear(e,0,this.view.position)
+    this.split?.trauma.hear(e,1,this.split.camera.position)
   }
 
   private adaptToLoad(dt:number) {

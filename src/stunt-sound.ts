@@ -1,4 +1,5 @@
 import type { StuntStudio } from './audio'
+import type { ImpactKind, SetPieceKind } from './impact-kit'
 import { fordDepth } from './race-ford-depth'
 import { makeJumpPose, sampleJump } from './race-jumps'
 import { loopStations } from './race-loops'
@@ -8,6 +9,16 @@ import type { Racer, Track } from './types'
 type Driver = Pick<Racer,'distance'|'lateral'|'speed'>
 type Contact = 'launch' | 'landing' | 'splash' | {pitch:number, delay:number, brightness:number}
 const clamp = (x:number) => Math.min(1,Math.max(0,x))
+// The layered landing and the set-piece rush, played on the race's impact bus.
+export type StuntLayers = {
+  impact(t:number, kind:ImpactKind, intensity:number):void
+  setPiece(t:number, kind:SetPieceKind, seconds:number, strength:number):void
+}
+// A landing reaches full weight after this long in the air.
+const fullAirtime = 1.2
+export const landingWeight = (airtime:number, pace:number) =>
+  Number.isFinite(airtime) && Number.isFinite(pace)
+    ? clamp((.35 + .65*clamp(airtime/fullAirtime)) * Math.sqrt(clamp(pace))) : 0
 
 // The highest bar is always overhead. The line on the road changes only
 // the short upper partial, never the pitch or the stereo position.
@@ -25,12 +36,17 @@ export class StuntMix {
   private readonly keys
   private previous = NaN
   private clock = -Infinity
+  private launchedAt = NaN
   private wet = false
   wind = 0
   sweep = 0
   water = 0
   pace = 0
   discontinuity = false
+  // Seconds in the air, set on the frame that reports a landing.
+  airtime = 0
+  // Loop length in metres, set only on the frame the car enters a loop.
+  entered = 0
   get airborne() { return this.pose.airborne }
 
   constructor(private readonly track:Track) {
@@ -43,6 +59,8 @@ export class StuntMix {
     this.previous = NaN
     this.clock = -Infinity
     this.discontinuity = false
+    this.launchedAt = NaN
+    this.airtime = this.entered = 0
     this.pose.airborne = this.wet = false
     this.wind = this.water = this.sweep = this.pace = 0
   }
@@ -59,7 +77,7 @@ export class StuntMix {
     const jump = sampleJump(this.track,distance,speed,this.pose)
     this.water = this.airborne ? 0 : fordDepth(this.track,distance,lateral)
     this.wet = this.water > (this.wet ? .04 : .18)
-    this.wind = this.sweep = 0
+    this.wind = this.sweep = this.entered = 0
     if (jump && this.airborne) {
       this.wind = .58 + .42*clamp(this.pose.lift/7)
       this.sweep = clamp(.53-this.pose.pitch*1.43)
@@ -69,6 +87,7 @@ export class StuntMix {
       for (const loop of raceStunts(this.track).loops) {
         if (station<=loop.start || station>=loop.end) continue
         const u = (station-loop.start)/(loop.end-loop.start)
+        if (continuous && previous-base<=loop.start) this.entered = loop.end-loop.start
         // A low rush up the wall, opening out as the nose tips downhill.
         this.wind = Math.sin(Math.PI*u)**2
         this.sweep = u
@@ -87,7 +106,11 @@ export class StuntMix {
       }
     }
     if (!continuous) return
-    if (this.airborne !== wasAirborne) return this.airborne ? 'launch' : 'landing'
+    if (this.airborne !== wasAirborne) {
+      if (this.airborne) this.launchedAt = t
+      else this.airtime = Number.isFinite(this.launchedAt) ? Math.max(0,t-this.launchedAt) : 0
+      return this.airborne ? 'launch' : 'landing'
+    }
     if (this.wet && !wasWet) return 'splash'
   }
 }
@@ -105,12 +128,13 @@ export class StuntSound {
   private rushing = false
   private keyOnset = -Infinity
 
-  static for(s:StuntStudio, out:AudioNode, track:Track) {
+  static for(s:StuntStudio, out:AudioNode, track:Track, layers?:StuntLayers) {
     const {jumps,fords,loops} = raceStunts(track)
-    if (jumps.length || fords.length || loops.length) return new StuntSound(s,out,track)
+    if (jumps.length || fords.length || loops.length) return new StuntSound(s,out,track,layers)
   }
 
-  private constructor(private readonly s:StuntStudio, private readonly out:AudioNode, track:Track) {
+  private constructor(private readonly s:StuntStudio, private readonly out:AudioNode, track:Track,
+                      private readonly layers?:StuntLayers) {
     this.mix = new StuntMix(track)
     const {ctx} = s
     s.hits.prepare('tyre')
@@ -150,12 +174,17 @@ export class StuntSound {
       s.burst(out,t,660,.72,.13,.43*k,-.1)
       s.note(out,t+.006,'triangle',124,.194,.19*k,0,.009,274,.108)
       s.burst(out,t+.019,1820,.85,.31,.31*k,.18,.052)
+      this.layers?.setPiece(t,'jump',0,k)
     } else if (kind==='landing') {
+      // A weight thump and suspension clunk that grow with the airtime.
+      const weight = landingWeight(this.mix.airtime,this.mix.pace)
+      this.layers?.impact(t,'landing',weight)
       const rear = t+Math.min(.089,2.45/speed)
       s.hits.play(out,t,'tyre',.39*k,-.18,.91)
       s.note(out,t,'sine',133,.246,.28*k,0,.005,51,.079)
       s.hits.play(out,rear,'tyre',.27*k,.19,1.08)
       s.burst(out,rear,1260,.76,.209,.34*k,.12,.013)
+      s.duckMusic?.(t,2+3*weight,.1,.5)
     } else {
       // A bow wave, then two asymmetrical fans breaking off the tyres.
       s.burst(out,t,410,.53,.36,.64*k,0,.024)
@@ -168,6 +197,9 @@ export class StuntSound {
     const cue = this.mix.update(player,dt,t)
     if (this.mix.discontinuity && t<this.keyOnset+.31) this.cut(t)
     if (cue) this.strike(cue,t,player.speed)
+    // The rush of air follows the car round the whole loop.
+    if (this.mix.entered && player.speed>0)
+      this.layers?.setPiece(t,'loop',this.mix.entered/player.speed,Math.sqrt(this.mix.pace))
     const {wind,water,sweep,pace} = this.mix
     const active = pace>0 && (wind>0 || water>0)
     if (active || this.rushing) {

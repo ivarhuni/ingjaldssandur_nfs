@@ -1,4 +1,5 @@
-import { activeGraphics } from './graphics'
+import { activeGraphics, forceDrawingPixels } from './graphics'
+import { benchSession, GpuTimer } from './gpu-timer'
 import { OpticalGlow } from './optical-glow'
 import type { Expose } from './shutter'
 import * as T from 'three'
@@ -22,6 +23,10 @@ export class Multisample {
   private actual = 0
   private readonly colour = new T.Uniform<T.Texture|null>(null)
   private glow?:OpticalGlow
+  // Bench mode only (sessionStorage sandur.bench=1): GPU spans and repeats.
+  private timer?:GpuTimer
+  private armed = false
+  private repeats = 1
   private readonly copy = new FullScreenQuad(new T.ShaderMaterial({
     uniforms:{colour:this.colour}, depthWrite:false, depthTest:false,
     toneMapped:false, blending:T.NoBlending,
@@ -41,6 +46,63 @@ export class Multisample {
     this.supported = [0,...[2,4,8].filter(n=>n<=maxSamples && colour.includes(n) && depth.includes(n))]
     this.maxSamples = this.supported[this.supported.length-1]
     this.limit = Math.min(maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+    const bench = benchSession()
+    if(bench) this.startBench(bench.pixels,bench.gpu)
+  }
+
+  // Stage creates this before it listens for resize, so a forced pixel
+  // count is in place for its first drawing scale.
+  private startBench(pixels:number|undefined,gpu:boolean) {
+    const r = this.renderer, shadows = r.shadowMap
+    if(pixels) {
+      forceDrawingPixels(pixels)
+      globalThis.dispatchEvent?.(new Event('resize'))
+    }
+    const size = new T.Vector2()
+    const timer = this.timer = gpu ? new GpuTimer(r.getContext() as WebGL2RenderingContext) : undefined
+    Object.assign(globalThis,{sandurBench:{
+      gpu:()=>timer?.read() ?? {},
+      programs:()=>r.info.programs?.length ?? 0,
+      info:()=>{
+        r.getDrawingBufferSize(size)
+        return {shader:activeGraphics().shader,samples:this.actual,width:size.x,height:size.y,timer:timer?.supported ?? false}
+      },
+      freezeShadows:(on:boolean)=>{ shadows.autoUpdate = !on },
+      repeat:(k:number)=>{ this.repeats = Math.max(1,Math.floor(k) || 1) },
+      reset:()=>timer?.reset(),
+    }})
+    if(!timer) return
+    // WebGLRenderer calls the instance's render before every scene draw.
+    // Only the armed world draw splits there; resolve quads pass through.
+    const render = shadows.render
+    shadows.render = (lights,scene,camera)=>{
+      if(!this.armed) return render.call(shadows,lights,scene,camera)
+      this.armed = false
+      timer.begin('shadow')
+      try {
+        render.call(shadows,lights,scene,camera)
+      } finally {
+        timer.begin('main')
+      }
+    }
+  }
+
+  // The main span covers the world draw and the MSAA resolve after it.
+  private world(scene:T.Scene,camera:T.Camera) {
+    const r = this.renderer, timer = this.timer
+    for(let i = 0; i<this.repeats; i++) {
+      if(!timer) {
+        r.render(scene,camera)
+        continue
+      }
+      this.armed = true
+      try {
+        r.render(scene,camera)
+      } finally {
+        this.armed = false
+        timer.end()
+      }
+    }
   }
 
   get samples() { return this.actual }
@@ -114,15 +176,16 @@ export class Multisample {
     const r = this.renderer
     const high=activeGraphics().shader==='high'
     const lens=camera instanceof T.PerspectiveCamera ? camera : undefined
+    this.timer?.frame()
     if(requested && this.maxSamples) this.bind(requested,high && !!lens)
     else this.dispose()
     if(!this.target) {
-      r.render(scene,camera)
+      this.world(scene,camera)
       expose?.()
       return
     }
     try {
-      r.render(scene,camera)
+      this.world(scene,camera)
     } finally {
       r.setRenderTarget(null)
     }
@@ -132,13 +195,14 @@ export class Multisample {
     r.autoClear = r.info.autoReset = false
     try {
       if(high) {
-        this.glow??=new OpticalGlow(this.colour,this.target.depthTexture)
-        this.glow.draw(r,this.target.width,this.target.height,lens,lens ? expose : undefined)
+        this.glow??=new OpticalGlow(this.colour,this.target.depthTexture,this.timer)
+        for(let i = 0; i<this.repeats; i++)
+          this.glow.draw(r,this.target.width,this.target.height,lens,lens ? expose : undefined)
       } else {
         // Shader detail can change without resizing the multisample target.
         this.glow?.dispose()
         this.glow=undefined
-        this.copy.render(r)
+        for(let i = 0; i<this.repeats; i++) this.copy.render(r)
       }
     } finally {
       r.autoClear = clear

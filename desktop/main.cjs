@@ -105,11 +105,15 @@ function guardShortcuts(win) {
   app.on('will-quit', guard.restore)
 }
 
-// Windows: reload the game to its menu after its renderer is lost. A lost GPU
+// Reload the game to its menu after its renderer is lost, on macOS and
+// Windows, and tell the reloaded menu so it can show a short notice. A lost GPU
 // process is left to the game's own WebGL recovery, which returns to the menu
 // once. Repeated losses of either stop with one message. See desktop/recovery.cjs.
 function recoverFromLoss(win) {
-  const stop = watchForLoss({ app, win, load: () => win.loadURL(home), giveUp: () => {
+  const load = () => win.loadURL(home).then(() => {
+    if (!win.isDestroyed()) win.webContents.send('sandur:recovered')
+  })
+  const stop = watchForLoss({ app, win, load, giveUp: () => {
     dialog.showErrorBox(title, lossText)
     app.quit()
   } })
@@ -164,7 +168,7 @@ app.whenReady().then(async () => {
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   setupLan(win)
-  if (windows) recoverFromLoss(win)
+  recoverFromLoss(win)
   if (windows) guardShortcuts(win)
   // Changing language reloads the document to rebuild every translated menu.
   // Restrict this to the already loaded game, including the exact path.

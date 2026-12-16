@@ -14,11 +14,26 @@
 }
 .trail-award {top:var(--inset);right:var(--edge)}
 .trail-award svg,.trail-fuel svg {width:1.18em;height:1.18em;fill:currentColor;color:#ffe176}
+.trail-award > svg {fill:none}
 .trail-award i {color:#ffe176}
-.trail-award i:empty {display:none}
+.trail-award > i:empty {display:none}
 .trail-fuel {bottom:var(--inset);left:var(--edge);font-size:1.24em}
 .trail-fuel svg {color:var(--ice)}
 .trail-fuel i {background:var(--ice);height:.4em;width:5.2em;transform-origin:left}
+/* The jar: one slot per stop in at most two rows, a big gold star for a
+   three-point stop and a small one for a one-point stop. The road left to
+   ride is five pips that go out one by one. */
+.trail-award [data-stars] {display:grid;grid-template-columns:repeat(var(--cols),.6em);gap:.1em .08em}
+.trail-award [data-stars] i {
+  display:block;width:.6em;height:.6em;background:#43586b;
+  clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);
+}
+.trail-award [data-stars] i.got {background:#ffe176;transform:scale(.68)}
+.trail-award [data-stars] i.gold {background:#ffc22e}
+.trail-award [data-stars] i.new {background:white}
+.trail-fuel [data-left] {display:flex;gap:.2em}
+.trail-fuel [data-left] i {width:.5em;height:.5em;border-radius:50%;background:#3a5266}
+.trail-fuel [data-left] i.got {background:#ffe176}
 .trail-ride[data-ready] .story-command {background:#ffe176}
 .trail-ride[data-ready] .story-command kbd {color:#ffe176;transform:scale(1.12)}
 .trail-ride[data-ready] .story-compass [data-pointer] {background:#ffe176}

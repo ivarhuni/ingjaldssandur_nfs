@@ -47,12 +47,12 @@ test('both riders are visible inside their helmets, with both chin guards intact
       const cheek=face(side*.085,-.021)
       assert.ok(cheek.r>cheek.g && cheek.g>cheek.b)
       // Aim at the pupil rather than the white catchlight just beside it.
-      const pupil=face===aron?.050:.053
+      const pupil=face===aron?.060:.053
       assert.ok(face(side*pupil,.008).r<cheek.r*.5,'eye blocked by shell')
     }
     // Probe both edges of the blue iris around the dark pupil. Rays
     // further out hit the whites of the eyes on the smaller face.
-    for(const band of [[.043,.044],[.056,.057]]){
+    for(const band of [[.044,.046],[.073,.075]]){
       const iris=band.map(x=>aron(side*x,.007))
       assert.ok(iris.some(c=>c.b>c.g && c.g>c.r && c.b>.2),'Aron’s blue eyes')
     }

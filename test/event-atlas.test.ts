@@ -5,6 +5,7 @@ import { arenaRadius } from '../src/arena-sim'
 import { cars, makeTune } from '../src/cars'
 import { driftLine } from '../src/drift-line'
 import { DriftRun, driftVenues } from '../src/drift-run'
+import { arenaName } from '../src/arena-name'
 import { eventMap } from '../src/event-atlas'
 import { setLanguage } from '../src/i18n'
 import { road624 } from '../src/road-624'
@@ -52,6 +53,7 @@ test('the Arena map shows the deck, time and actual six-driver starting position
   assert.equal(map.mode,'arena')
   assert.deepEqual(map.sites.map(s=>s.name),['Flugvöllur'])
   assert.deepEqual(map.center,airstripFrame(road624).at(274))
+  assert.ok(map.description.startsWith('Karmageddon · Flugvöllur · '))
   assert.ok(map.description.endsWith(`Ø ${2*arenaRadius} m · 90 s`))
   assert.equal(map.drivers.length,6)
   assert.ok(map.drivers.every(d=>d.radial<arenaRadius))
@@ -63,6 +65,15 @@ test('localized map descriptions retain the venue and landmark names', () => {
     assert.match(eventMap('roam',0).description,/Frjáls akstur · Byrjun · Brekka · Hraun/)
     assert.match(eventMap('drift',0).description,/Flugstöðin Ingjaldssandi · 570 m · 10 hlið · Markmið/)
     assert.match(eventMap('drift',1).description,/Fjaran · 576 m/)
-    assert.match(eventMap('arena',0).description,/Karmageddon · Flugvöllur/)
+    assert.match(eventMap('arena',0).description,/^Kassabíla Karmageddon · Flugvöllur · /)
+  } finally { setLanguage('en') }
+})
+
+test('the arena display name is translated while its mode ID stays arena', () => {
+  assert.equal(arenaName(),'Karmageddon')
+  setLanguage('is')
+  try {
+    assert.equal(arenaName(),'Kassabíla Karmageddon')
+    assert.equal(eventMap('arena',0).mode,'arena')
   } finally { setLanguage('en') }
 })

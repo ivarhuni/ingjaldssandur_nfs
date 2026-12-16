@@ -41,6 +41,20 @@ function fixture(protocol = 'file:') {
   return {music,player,page,storage,library,reads,imports,tracks,clips,refresh:()=>notify()}
 }
 
+test('a bundled song reaches the player with its measured loudness', async()=>{
+  const {music} = fixture()
+  const opened: (MusicTrack|undefined)[] = []
+  const player = new MusicPlayer(music,(_blob,_offset,_ended,_failed,track)=>{
+    opened.push(track)
+    return { async play() {}, close() { return 0 } }
+  },()=>{})
+  player.mode('menu')
+  for (let i = 0; i < 4 && !opened.length; i++) await flush()
+  const song = soundtrack.find(t=>t.id===opened[0]?.id)
+  assert.ok(song && Number.isFinite(song.lufs))
+  assert.equal(opened[0]?.lufs, song.lufs)
+})
+
 test('portable reads only the requested recording, rotates races and resumes the menu opener', async()=>{
   const {music,player,reads,imports,clips,tracks} = fixture()
   assert.equal(music.tracks.filter(t=>t.place==='menu').length,5)

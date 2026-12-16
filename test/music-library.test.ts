@@ -93,6 +93,20 @@ test('the catalog takes priority over the fallback and manual assignment survive
   assert.equal(library.tracks[0].place,'off')
 })
 
+test('each import is measured once in the background and keeps its loudness', async () => {
+  const measured:number[] = []
+  const library = new MusicLibrary(async file => { measured.push(file.size); return file.size > 60 ? -6.2 : NaN })
+  assert.equal(await library.add([recording('Loud.wav', 1, 64), recording('Broken.wav', 2, 48)]), 2)
+  assert.ok(library.tracks.every(t => t.lufs === undefined), 'unmeasured until the measurer answers')
+  for (let i = 0; i < 20 && measured.length < 2; i++) await new Promise(done => setTimeout(done, 5))
+  await new Promise(done => setTimeout(done, 5))
+  assert.equal(library.tracks.find(t => t.title === 'Loud')?.lufs, -6.2)
+  assert.equal(library.tracks.find(t => t.title === 'Broken')?.lufs, undefined, 'a failed measurement stores nothing')
+  await library.add([recording('Again.wav', 3, 64)])
+  for (let i = 0; i < 20 && measured.length < 3; i++) await new Promise(done => setTimeout(done, 5))
+  assert.equal(measured.length, 3, 'measured songs are not measured again')
+})
+
 test('assignments, removal and clear notify once, including changes queued with an import', async () => {
   const library = new MusicLibrary()
   let updates = 0

@@ -68,6 +68,13 @@ export function activateGraphics(p: Settings) {
   current = graphics(p)
 }
 
+// Benchmarks compare GPU cost at one pixel count on any window and preset.
+// Only bench mode sets this; anything but a positive count clears it.
+let forcedPixels: number | undefined
+export function forceDrawingPixels(pixels?: number) {
+  forcedPixels = pixels !== undefined && Number.isFinite(pixels) && pixels > 0 ? pixels : undefined
+}
+
 // Use the old adaptive budget for Low. Give less dense panels a supersampled
 // image too. Respect the pixel budget, both texture dimensions and tall windows.
 export function drawingScale(p: Settings, width: number, height: number, dpr: number, limit: number) {
@@ -75,6 +82,7 @@ export function drawingScale(p: Settings, width: number, height: number, dpr: nu
     : preset(p) === 'high' ? [1.65,3,9e6]
     : preset(p) === 'medium' ? [1.2,2.1,5e6] : [0,1.5,2.75e6]
   const w = Math.max(1, width), h = Math.max(1, height)
+  if (forcedPixels) return Math.min(Math.sqrt(forcedPixels / (w * h)), limit / Math.max(w, h))
   return Math.min(Math.max(dpr,floor),ceiling,Math.sqrt(pixels/(w*h)),limit/Math.max(w,h))
 }
 

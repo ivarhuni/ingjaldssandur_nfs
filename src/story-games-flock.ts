@@ -800,9 +800,9 @@ function rider(c:Pen,x:number,y:number,child:boolean,tilt:number,cheer:boolean){
     paint(c,'M-5 -8 Q10 -17 29 -10 L30 -6 L25 -8 Q20 -6 13 -8 L15 -6 Q8 -5 2 -7 L-1 -2 L-6 0Z','#f4c56f','')
     paint(c,'M-2 -8 Q12 -15 28 -10 L26 -9 L19 -8 L15 -12 L17 -8 L10 -7 L6 -11 L7 -8Z','#ffe8a4','')
     for(const a of [6,24]){
-      oval(c,a,-1,3.4,4,'#4f9bd3',ink,1.3)
-      oval(c,a,-.6,1.5,2,ink,'')
-      oval(c,a-1.1,-2.3,.95,.95,cream,'')
+      oval(c,a,-1,4.2,5,'#4f9bd3',ink,1.3)
+      oval(c,a,-.5,1.85,2.5,ink,'')
+      oval(c,a-1.36,-2.6,1.17,1.17,cream,'')
     }
     paint(c,cheer?'M7 4 Q15 6 23 4 Q16 22 7 4Z':'M8 5 Q15 6 22 5 Q15 17 8 5Z','#942d39',ink,1.2)
     for(const x of [10,15.41])box(c,x,5.35,4.59,2.3,.55,'#fffaf1','')

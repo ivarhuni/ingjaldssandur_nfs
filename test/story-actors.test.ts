@@ -33,7 +33,7 @@ test('the two-shot moves from eye contact to the subject, then a wave and a nod'
   assert.ok(facing(aron).x<-.5 && facing(aron).y>.35)
   assert.ok(facing(joi).x>.5 && facing(joi).y<-.3)
   pose(1.1,true,true)
-  assert.ok(aron.getObjectByName('Iris')!.position.x>0)
+  assert.ok(aron.getObjectByName('Iris')!.rotation.y>0)
   assert.ok(facing(aron).x<0 && fingertip(aron).y<.5)
   pose(1.72,true,true)
   assert.ok(facing(aron).x>.6 && facing(joi).x>.6)

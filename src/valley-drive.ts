@@ -2,14 +2,13 @@ import * as T from 'three'
 import { makeTune } from './cars'
 import { FarmKit } from './farm-kit'
 import type { FieldContext, FieldMode } from './field'
-import { tr } from './i18n'
 import { FreeRoam } from './roam'
-import { atlasIds, atlasPicture, atlasPlace, type AtlasId } from './story-atlas'
+import { atlasPicture, type AtlasId } from './story-atlas'
 import type { Drive } from './types'
+import { valleyPanel } from './valley-panel'
 import { ValleyRoute, valleySites, type ValleySite } from './valley-sites'
 
 const gold=0xffc53b,cyan=0x22eff0
-const arrow='<svg aria-hidden="true" viewBox="0 0 40 40"><path d="M20 3 36 33 20 26 4 33Z" fill="#fff" stroke="#081c30" stroke-width="3.4" stroke-linejoin="round"/></svg>'
 
 // Reuse the illustrated atlas pictures at the roadside. One local texture
 // per stop carries every activity there and its own earned gold stars.
@@ -116,67 +115,17 @@ function dressStops(ctx:FieldContext,done:readonly AtlasId[],route:ValleyRoute) 
   }
 }
 
-function panel(ctx:FieldContext,route:ValleyRoute,done:readonly AtlasId[],confirm:()=>string,enter:(id:AtlasId)=>void) {
-  const root=document.createElement('div')
-  root.className='valley-drive'
-  root.innerHTML=`<div class="valley-target" role="status"><span></span><div><small></small><b></b></div></div>
-    <div class="valley-pointer"><span>${arrow}</span><b></b></div>
-    <div class="valley-stamps">★ <b>${done.length} / ${atlasIds.length}</b></div>
-    <div class="valley-hints">
-      <span><kbd></kbd>${tr('Hold for guidance','Haltu inni til að fá leiðsögn')}</span>
-      <span><kbd></kbd>${tr('Next stop','Næsti staður')}</span>
-      <span><kbd></kbd>${tr('Back to route','Á leiðina')}</span>
-    </div>
-    <div class="valley-invite" hidden><div></div><button class="valley-play"><kbd></kbd><span></span></button></div>`
-  const el=(s:string)=>root.querySelector<HTMLElement>(s)!
-  const title=el('.valley-target b'),site=el('.valley-target small'),picture=el('.valley-target span')
-  const pointer=el('.valley-pointer span'),metres=el('.valley-pointer b')
-  const invite=el('.valley-invite'),options=el('.valley-invite div'),activity=el('.valley-play span')
-  const enterKey=el('.valley-play kbd'),hints=el('.valley-hints')
-  const keys=hints.querySelectorAll('kbd')
-  let previous:AtlasId|undefined,selected:AtlasId|undefined
-  const text=(el:HTMLElement,value:string)=>{if(el.textContent!==value)el.textContent=value}
-  el('.valley-play').addEventListener('click',()=>enter(route.selected))
-  ctx.hud.appendChild(root)
-  return {
-    update(){
-      const arrived=route.nearby===route.goal
-      const display=arrived?route.selected:route.target
-      if(previous!==display) {
-        previous=display
-        const place=atlasPlace(previous)
-        title.textContent=place.title
-        site.textContent=place.site
-        picture.innerHTML=atlasPicture(previous)
-      }
-      pointer.classList.toggle('arrived',arrived)
-      pointer.style.transform=arrived?'':'rotate('+route.bearing+'rad)'
-      text(metres,arrived?tr('Here!','Komin!'):route.remaining>999?(Math.round(route.remaining/100)/10)+' km':Math.round(route.remaining)+' m')
-      const nearby=route.nearby
-      invite.hidden=!nearby
-      hints.hidden=!!nearby
-      if(!nearby) {
-        selected=undefined
-        text(keys[0],ctx.hint?.('throttle')??'↑')
-        text(keys[1],ctx.hint?.('item')??'V')
-        text(keys[2],ctx.hint?.('reset')??'R')
-        return
-      }
-      const key=confirm(),helper=ctx.hint?.('item')
-      text(enterKey,helper && helper!==key?key+' / '+helper:key)
-      if(selected===route.selected)return
-      selected=route.selected
-      const place=atlasPlace(selected)
-      activity.textContent=place.title
-      options.innerHTML=nearby.ids.map(id=>
-        `<button data-valley="${id}" aria-label="${atlasPlace(id).title}" aria-pressed="${id===selected}">
-          ${atlasPicture(id)}${done.includes(id)?'<i>★</i>':''}</button>`).join('')
-      options.querySelectorAll('button').forEach((button,i)=>button.addEventListener('click',()=>enter(nearby.ids[i])))
-      options.classList.toggle('many',route.grouped)
-    },
-    dispose(){root.remove()},
-  }
+// Item picks the next destination here. It never borrows a ride at a station.
+export const destinationInput=(input:Drive):Drive=>input.item?{...input,item:false}:input
+
+// The scene and HUD parts of the drive. Tests replace them to run the
+// drive's own input handling without WebGL or a document.
+export type ValleyParts = {
+  roam(ctx:FieldContext):Pick<FreeRoam,'run'|'update'|'dispose'>
+  stops:typeof dressStops
+  panel:typeof valleyPanel
 }
+const sceneParts:ValleyParts={roam:ctx=>new FreeRoam(ctx),stops:dressStops,panel:valleyPanel}
 
 export class ValleyDrive implements FieldMode {
   readonly phase='drive'
@@ -186,14 +135,14 @@ export class ValleyDrive implements FieldMode {
   private readonly hud
   private closed=false
   constructor(private readonly ctx:FieldContext,target:AtlasId,from:AtlasId|undefined,done:readonly AtlasId[],
-    private readonly arrive:(id:AtlasId)=>void,confirm:()=>string) {
+    private readonly arrive:(id:AtlasId)=>void,confirm:()=>string,parts:ValleyParts=sceneParts) {
     this.route=new ValleyRoute(target)
-    this.signs=dressStops(ctx,done,this.route)
+    this.signs=parts.stops(ctx,done,this.route)
     // Use the same vehicle rig, ground contact, effects and driving physics
     // as Free Roam. The family Mazda leaves the garage tune untouched.
-    this.drive=new FreeRoam({...ctx,tune:car=>({...makeTune(car),wing:false,neon:false})})
+    this.drive=parts.roam({...ctx,tune:car=>({...makeTune(car),wing:false,neon:false})})
     this.route.start(this.drive.run,from)
-    this.hud=panel(ctx,this.route,done,confirm,id=>this.enter(id))
+    this.hud=parts.panel(ctx,this.route,done,confirm,id=>this.enter(id))
     this.update(0,{throttle:0,steer:0,brake:0,boost:false,handbrake:false,clutch:0,
       shiftUp:false,shiftDown:false,reset:false})
   }
@@ -214,7 +163,7 @@ export class ValleyDrive implements FieldMode {
       route.observe(run)
       this.ctx.chime?.(554)
     }
-    const controls=route.controls(dt,run,input)
+    const controls=route.controls(dt,run,destinationInput(input))
     this.signs(dt,run.x,run.z)
     drive.update(dt,controls)
     route.observe(run)

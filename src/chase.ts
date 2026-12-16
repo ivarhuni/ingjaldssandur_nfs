@@ -27,6 +27,9 @@ export class Chase {
   side = 0
   exposure = 0
 
+  /** The settled boost, 0..1: the slow part of the boost response. */
+  get boost() { return this.settled }
+
   reset() {
     this.thrust = this.rate = this.settled = this.roll = this.slip = this.velocity = 0
     this.pitch = this.crest = this.drive = 0

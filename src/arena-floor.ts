@@ -2,6 +2,7 @@ import * as T from 'three'
 import { airstripFrame } from './airstrip'
 import type { FieldContext } from './field'
 import { activeGraphics } from './graphics'
+import { arenaNameLines } from './arena-name'
 import { arenaRadius } from './arena-sim'
 import { terrainFor } from './terrain-height'
 
@@ -123,15 +124,27 @@ function festivalFloor(winter:boolean, drivers:number) {
   g.font='italic 800 9px "Barlow Condensed", sans-serif'
   g.fillStyle=white
   g.fillText('624',-.29,3.03,12)
+  // A two-word name stacks its first word over the second inside a taller
+  // strip that stays between the fittings at radius 20 and 28.
+  const name=arenaNameLines().map(word=>word.toUpperCase())
   for(let i=0;i<4;i++) {
     g.font='italic 800 3.35px "Barlow Condensed", sans-serif'
     g.fillStyle='#dce3e9b8'
     g.fillText('INGJALDSSANDUR',0,17.65,18)
     g.fillStyle='#0c2034bb'
-    g.fillRect(-8.75,21,17.5,3.14)
-    g.font='700 2.8px "Barlow Condensed", sans-serif'
-    g.fillStyle=white
-    g.fillText('KARMAGEDDON',0,23.55,15.8)
+    if(name.length>1) {
+      g.fillRect(-8.75,20.6,17.5,5.9)
+      g.fillStyle=white
+      g.font='700 2.3px "Barlow Condensed", sans-serif'
+      g.fillText(name[0],0,23.1,15.8)
+      g.font='700 2.8px "Barlow Condensed", sans-serif'
+      g.fillText(name[1],0,25.95,15.8)
+    } else {
+      g.fillRect(-8.75,21,17.5,3.14)
+      g.font='700 2.8px "Barlow Condensed", sans-serif'
+      g.fillStyle=white
+      g.fillText(name[0],0,23.55,15.8)
+    }
     g.rotate(tau/4)
   }
   // The oldest tyre marks have faded into the paint. Do not muddy the
@@ -200,10 +213,19 @@ function festivalBanner() {
     g.translate(1024,256)
     g.rotate(Math.PI)
   }
-  g.font='italic 800 153px "Barlow Condensed", sans-serif'
+  const name=arenaNameLines().map(word=>word.toUpperCase())
   g.textAlign='center'
   g.fillStyle=white
-  g.fillText('KARMAGEDDON',505,179,716)
+  if(name.length>1) {
+    // Stacked between the chevrons, clear of the red edge stripes.
+    g.font='italic 800 88px "Barlow Condensed", sans-serif'
+    g.fillText(name[0],505,117,716)
+    g.font='italic 800 112px "Barlow Condensed", sans-serif'
+    g.fillText(name[1],505,224,716)
+  } else {
+    g.font='italic 800 153px "Barlow Condensed", sans-serif'
+    g.fillText(name[0],505,179,716)
+  }
   const banner=new T.CanvasTexture(c)
   banner.colorSpace=T.SRGBColorSpace
   return banner

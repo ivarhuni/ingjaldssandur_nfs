@@ -43,7 +43,8 @@ function drive(light: 'day' | 'rain', field: boolean, motion = true) {
   const model = field && makeVehicle(car, makeTune(car))
   const tick = field && fieldSpray({ root, track, light, ground: () => 0, winter: false, motion }, land)
   activateGraphics({ quality: 'low' })
-  assert.equal(root.children.length, field ? 2 : 4)
+  // The field adds the tread-print ring beside its two particle pools.
+  assert.equal(root.children.length, field ? 3 : 4)
   const chips = (root.getObjectByName('Wheel effect CHIP') as Layer).geometry
   const clouds = (root.getObjectByName('Wheel effect CLOUD') as Layer).geometry
   const buffer = chips.getAttribute('birth')

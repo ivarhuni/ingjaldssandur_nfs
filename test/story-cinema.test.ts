@@ -1,26 +1,22 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { Group, Mesh, PerspectiveCamera, Vector3 } from 'three'
+import test, { type TestContext } from 'node:test'
+import { Group, Mesh, type Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
 import type { FieldContext } from '../src/field'
 import { drivingSurface } from '../src/field-session'
+import { Inputs } from '../src/input'
 import { road624 } from '../src/road-624'
 import { RoamDrive } from '../src/roam-drive'
 import { storyBook } from '../src/story-book'
+import { StoryControls } from '../src/story-controls'
 import { StoryCinema } from '../src/story-cinema'
 import { makeStoryVehicle, storyTool } from '../src/story-machinery'
 import { StoryPlay } from '../src/story-play'
 import { terrainFor } from '../src/terrain-height'
 
-test('all twenty parked films follow the gesture, hold their last frame, and hand control back safely',t=>{
-  const ground=drivingSurface(road624), land=terrainFor(road624)
-  const chapters=storyBook.map(chapter=>{
-    const car=cars.find(c=>c.id===chapter.car)!
-    const model=makeStoryVehicle(car,makeTune(car),storyTool(chapter.id),ground)
-    return {chapter,car,model}
-  })
-  // Only the book needs a canvas. Its two painted pages are checked in
-  // the running renderer, together with the dialogue panel.
+// Only the book needs a canvas. Its painted pages are checked in the
+// running renderer, together with the dialogue panel.
+function paintless(t:TestContext) {
   const original=Object.getOwnPropertyDescriptor(globalThis,'document')
   const paint=new Proxy({createLinearGradient:()=>({addColorStop(){}})},
     {get:(obj,key)=>Reflect.get(obj,key)??(()=>{})})
@@ -31,6 +27,16 @@ test('all twenty parked films follow the gesture, hold their last frame, and han
     if(original)Object.defineProperty(globalThis,'document',original)
     else Reflect.deleteProperty(globalThis,'document')
   })
+}
+
+test('all twenty parked films follow the gesture, hold their last frame, and hand control back safely',t=>{
+  const ground=drivingSurface(road624), land=terrainFor(road624)
+  const chapters=storyBook.map(chapter=>{
+    const car=cars.find(c=>c.id===chapter.car)!
+    const model=makeStoryVehicle(car,makeTune(car),storyTool(chapter.id),ground)
+    return {chapter,car,model}
+  })
+  paintless(t)
   for(const {chapter,car,model} of chapters) {
     const root=new Group(), story=new StoryPlay(chapter,false)
     const run=new RoamDrive(land,car,makeTune(car))
@@ -109,7 +115,11 @@ test('all twenty parked films follow the gesture, hold their last frame, and han
       assert.deepEqual(frame,gesture,'paused '+label)
       if(snow)checkFlag(true,0)
       movie.draw(.23,0)
-      assert.ok(family.every(p=>!p.visible),label)
+      // The rally's last page waits for its own line (next test). Its
+      // first closing line cuts from the gesture straight to the reaction.
+      const lastPage=chapter.id==='rally' && phase==='outro'
+      if(lastPage)checkEyes()
+      else assert.ok(family.every(p=>!p.visible),label)
       const detail=frame
       movie.draw(1.2,0)
       assert.notDeepEqual(frame,detail,label)
@@ -147,5 +157,121 @@ test('all twenty parked films follow the gesture, hold their last frame, and han
       assert.ok(!pair.visible && riders.every(r=>r.visible))
       if(phase==='intro')assert.ok(!toolInUse(),label+' preview cleared')
     }
+  }
+})
+
+test('the last page opens on its own line, whatever the voice, a skip, a pause or a held pedal does',t=>{
+  const chapter=storyBook.find(c=>c.id==='rally')!
+  const car=cars.find(c=>c.id===chapter.car)!
+  const ground=drivingSurface(road624), land=terrainFor(road624)
+  const models=Array.from({length:5},()=>makeStoryVehicle(car,makeTune(car),storyTool(chapter.id),ground))
+  paintless(t)
+  const camera=new PerspectiveCamera(45,16/9,.05,3500)
+  let frame:number[]=[]
+  // Played as a solo keyboard and pad player: the pedal never lets go.
+  const host=Object.assign(new EventTarget(),{
+    navigator:{getGamepads:()=>[{id:'DualSense Wireless Controller',index:0,connected:true,mapping:'standard',
+      axes:[0,0,0,0],buttons:Array.from({length:18},(_,i)=>({pressed:i===7,value:Number(i===7)}))}]},
+    localStorage:{getItem:()=>null},
+  }) as unknown as Window
+  const input=new Inputs(host)
+  const key=(code:string)=>host.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{code,repeat:false}))
+
+  // Slow or missing audio only changes when the second line begins. With
+  // the voice off a caption waits for a press. A skip arrives at once.
+  const firstLine=[['skipped before the shot',-1],['skipped',.3],['on time',4.25],
+    ['slow decode',9],['voice off or no file',16]] as const
+  for(const [i,[label,seconds]] of firstLine.entries()) {
+    const model=models[i]
+    const root=new Group(), story=new StoryPlay(chapter,false)
+    const run=new RoamDrive(land,car,makeTune(car))
+    story.place(run)
+    const ctx:FieldContext={
+      root,ground,track:road624,light:chapter.light,winter:chapter.winter,car,
+      hud:{} as HTMLElement,tune:makeTune,end:()=>assert.fail('camera cannot finish the chapter'),
+      draw(eye,aim,fov){
+        frame=[...eye.toArray(),...aim.toArray(),fov]
+        camera.position.copy(eye)
+        camera.lookAt(aim)
+        camera.fov=fov
+        camera.updateProjectionMatrix()
+        camera.updateMatrixWorld()
+      },
+    }
+    const movie=new StoryCinema(ctx,story,model)
+    const book=root.getObjectByName('Heim · driving log')!
+    const [first,last]=['First page','Last page'].map(name=>book.getObjectByName(name)!)
+    const family=['Jói','Aron Máni'].map(name=>root.getObjectByName('Heim · parked family')!.getObjectByName(name)!)
+    story.phase='outro'
+    story.lineIndex=0
+    story.step=story.route.length-1
+    story.target=story.goals.length-1
+    run.x=story.goal.x
+    run.z=story.goal.z
+    run.speed=run.steer=0
+    model.root.position.set(run.x,ground(run.x,run.z),run.z)
+    model.root.rotation.y=-run.yaw
+    const shown=(page:Object3D)=>{
+      for(let o:Object3D|null=page;o;o=o.parent)if(!o.visible)return false
+      return true
+    }
+    function lineOne(at:string) {
+      assert.ok(!shown(last),label+': line one never shows the pair, '+at)
+      assert.ok(family.every(shown),label+': the family stays in view, '+at)
+    }
+    // Both drawn faces fill the frame, clear of the dialogue panel.
+    function onThePage(at:string) {
+      assert.equal(story.cue.index,1,label+' '+at)
+      assert.ok(shown(last) && !first.visible,label+': the pair is drawn on the open page, '+at)
+      assert.ok(family.every(p=>!shown(p)),label+': the insert holds, '+at)
+      last.updateWorldMatrix(true,false)
+      for(const [x,y] of [[683,149],[840,219]]) {
+        const u=(x/1024-.5)*.87
+        const face=last.localToWorld(new Vector3(u,(.5-y/560)*.478,.022*Math.sin(Math.abs(u)*Math.PI/.435)))
+        assert.ok(face.distanceTo(camera.position)<2.5,label+': close enough to read, '+at)
+        const p=face.project(camera)
+        assert.ok(Math.abs(p.x)<.75 && p.y>-.46 && p.y<.9 && p.z<1,label+': face in frame, '+at)
+      }
+    }
+    if(seconds<0)story.advance()
+    else {
+      assert.ok(movie.draw(0,0))
+      for(let time=0,tick=0;time<seconds;tick++) {
+        // A pause mid-line holds the frame and cannot open the page.
+        const dt=tick%40===39?0:1/60
+        movie.draw(dt,0)
+        time+=dt
+        lineOne(time.toFixed(2)+' s')
+      }
+      story.advance()
+    }
+    assert.ok(movie.draw(1/60,0))
+    onThePage('on entry')
+    const opened=frame
+    for(let i=0;i<5;i++)movie.draw(0,0)
+    assert.deepEqual(frame,opened,label+': paused on entry')
+    onThePage('paused')
+    // Hold the pedal on the keyboard and the pad through the rest of the
+    // line and long after it. Only a fresh press turns the page away.
+    key('KeyW');key('ArrowUp')
+    const crew=new StoryControls(input,'aron',false)
+    for(let i=0;i<60*20;i++) {
+      input.poll()
+      const drive=crew.frame(input.drive(),false,false,false).drive
+      assert.equal(drive.throttle,1,label)
+      const controls=story.controls(1/60,run,drive)
+      run.update(1/60,controls)
+      story.update(1/60,run,drive)
+      assert.equal(story.phase,'outro',label+': a held pedal cannot dismiss the last page')
+      assert.ok(movie.draw(1/60,run.speed))
+    }
+    onThePage('after a held pedal')
+    assert.notDeepEqual(frame,opened,label+': the camera settles onto the page')
+    const settled=frame
+    movie.draw(30,0)
+    assert.deepEqual(frame,settled,label+': it holds its last frame')
+    story.advance()
+    assert.equal(story.phase,'done')
+    assert.equal(movie.draw(1/60,0),false)
   }
 })

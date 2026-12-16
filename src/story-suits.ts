@@ -1,6 +1,7 @@
-import { CylinderGeometry } from 'three'
+import * as T from 'three'
 import type { StoryId } from './story-book'
-import { blue, cream, type Figure, gold, ink, red, sky } from './story-figure'
+import { blue, cream, Figure, gold, ink, red, type Ring, sky } from './story-figure'
+import { palette } from './story-aron-head'
 
 export type SuitId = StoryId | 'kubb'
 type Colours = {body:number, sleeve:number, stripe:number, trim:number, badge:number}
@@ -10,7 +11,7 @@ type Colours = {body:number, sleeve:number, stripe:number, trim:number, badge:nu
 export const suits:Record<SuitId,Colours>={
   sheep:     {body:0x077776,sleeve:cream,   stripe:0x66e7cf,trim:gold,    badge:0xb2203a},
   mow:       {body:0x209750,sleeve:0x12594b,stripe:0xccf35b,trim:cream,   badge:0x113e37},
-  rake:      {body:blue,    sleeve:blue,    stripe:sky,     trim:gold,    badge:red},
+  rake:      {body:blue,    sleeve:blue,    stripe:sky,     trim:gold,    badge:ink},
   bale:      {body:0xffb41f,sleeve:0xa04924,stripe:cream,   trim:0xff662a,badge:0x803324},
   wrap:      {body:0x7b4ed4,sleeve:0x453479,stripe:0xfca2de,trim:0x8bf7ed,badge:0x48296e},
   rubbish:   {body:0x0289ad,sleeve:ink,     stripe:cream,   trim:0xff7522,badge:0x143867},
@@ -21,12 +22,8 @@ export const suits:Record<SuitId,Colours>={
   kubb:      {body:0x193f73,sleeve:0xf59b1c,stripe:gold,    trim:0x4becd7,badge:0x10384e},
 }
 
+// Each chapter's picture, drawn flat around (0, 15) at z 10.32.
 function emblem(f:Figure,id:SuitId) {
-  // A bevel seats the edge of the badge against the curved chest.
-  const disc=(color:number,z:number,top:number,base:number,depth:number)=>
-    f.add(color,new CylinderGeometry(top,base,depth,16).rotateX(Math.PI/2).translate(0,15,z))
-  disc(suits[id].trim,9,7.45,8.15,2.1)
-  disc(suits[id].badge,10.12,6.8,7.05,.2)
   const z=10.32
   switch(id) {
     case 'sheep':
@@ -84,21 +81,117 @@ function emblem(f:Figure,id:SuitId) {
   }
 }
 
-export function racingJacket(f:Figure,id:SuitId) {
-  const {body,trim,stripe}=suits[id]
-  f.loft(body,[[-4,13.2,8.5],[0,14.5,9],[8,13.9,8.5],[19,16,9.8],[23,15.8,9.2],[26,11,7.5]])
-  f.loft(ink,[[.5,14.6,9.21],[4.5,14.6,9.21]])
-  f.oval(0xe5ecf2,0,2.5,9.2,2.7,1.82,.5)
-  f.loft(ink,[[23,13.3,9.7],[27,10,8.8],[29,9.5,8.4]])
-  for(const s of [-1,1]) {
-    f.line(stripe,1.45,[13*s,22,5],[11.2*s,17,7.05],[9.7*s,10,6.5],[10*s,5,6])
-    f.line(cream,.56,[10*s,23.1,7.1],[12*s,22.5,6],[14*s,21.3,4])
+// The one-piece overall, in torso-local centimetres.
+export const overallRings:Ring[]=[[-4,13.2,8.5],[0,14.5,9],[8,14.1,8.8],[15,15.4,9.6],[19.5,16,9.6],[22.6,14.4,8.8],[24.4,10.4,7.4]]
+const sides=16
+
+// A point on the faceted front of the overall, lifted along the smooth
+// cross-section normal. The patch follows the cloth instead of standing off it.
+function chestAt(x:number,y:number,lift:number) {
+  const row=Math.min(overallRings.length-1,Math.max(1,overallRings.findIndex(r=>r[0]>y)))
+  const [a,w0,d0]=overallRings[row-1], [b,w1,d1]=overallRings[row]
+  const k=(y-a)/(b-a), rx=w0+(w1-w0)*k, rz=d0+(d1-d0)*k
+  const step=2*Math.PI/sides, angle=Math.asin(T.MathUtils.clamp(x/rx,-1,1))
+  const i=Math.floor(angle/step)
+  const [xa,za]=[rx*Math.sin(i*step),rz*Math.cos(i*step)], [xb,zb]=[rx*Math.sin((i+1)*step),rz*Math.cos((i+1)*step)]
+  const z=za+(zb-za)*(x-xa)/(xb-xa)
+  const normal=new T.Vector3(x/(rx*rx),0,z/(rz*rz)).normalize()
+  return new T.Vector3(x,y,z).addScaledVector(normal,lift)
+}
+
+// Rounded-square rings around the patch centre. Each ring is [size, lift].
+const patchCentre=13.6, patchSegments=40
+function squircle(rings:[size:number,lift:number][],centre:boolean) {
+  const position:number[]=[], index:number[]=[]
+  if(centre)position.push(...chestAt(0,patchCentre,rings[0][1]).toArray())
+  for(const [size,lift] of rings)for(let k=0;k<patchSegments;k++) {
+    const f=2*Math.PI*k/patchSegments, c=Math.cos(f), s=Math.sin(f)
+    const r=size/Math.pow(c**4+s**4,.25)
+    position.push(...chestAt(r*c,patchCentre+r*s,lift).toArray())
   }
+  const first=centre?1:0
+  if(centre)for(let k=0;k<patchSegments;k++)index.push(0,1+k,1+(k+1)%patchSegments)
+  for(let j=0;j+1<rings.length;j++)for(let k=0;k<patchSegments;k++) {
+    const a=first+j*patchSegments+k, b=first+j*patchSegments+(k+1)%patchSegments
+    index.push(a,b,b+patchSegments,a,b+patchSegments,a+patchSegments)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(position,3))
+  g.setIndex(index)
+  g.computeVertexNormals()
+  return g
+}
+
+// Split large flat triangles so the picture can bend with the chest.
+function refine(shape:T.BufferGeometry,edge:number) {
+  const source=shape.index?shape.toNonIndexed():shape, p=source.attributes.position
+  let triangles:T.Vector3[][]=[]
+  for(let i=0;i<p.count;i+=3)triangles.push([0,1,2].map(j=>new T.Vector3().fromBufferAttribute(p,i+j)))
+  const out:number[]=[]
+  while(triangles.length) {
+    const next:T.Vector3[][]=[]
+    for(const [a,b,c] of triangles) {
+      if(Math.max(a.distanceTo(b),b.distanceTo(c),c.distanceTo(a))<=edge) {
+        out.push(...a.toArray(),...b.toArray(),...c.toArray())
+        continue
+      }
+      const ab=a.clone().lerp(b,.5), bc=b.clone().lerp(c,.5), ca=c.clone().lerp(a,.5)
+      next.push([a,ab,ca],[ab,b,bc],[ca,bc,c],[ab,bc,ca])
+    }
+    triangles=next
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(out,3))
+  return g
+}
+
+class Sketch extends Figure {
+  readonly drawn:[tint:number,shape:T.BufferGeometry][]=[]
+  override add(tint:number,shape:T.BufferGeometry) {
+    this.drawn.push([tint,shape])
+    return shape
+  }
+}
+
+// A rounded-square patch: a rim in the trim colour, a plate in the badge
+// colour and the chapter's picture, bent to the chest. The rim face stands
+// .55 cm proud of the cloth all the way across.
+export function chestPatch(id:SuitId) {
+  const face=squircle([[6,.55],[7.2,.55]],false)
+  const skirt=squircle([[7.2,.55],[7.75,-.45]],false)
+  const plate=squircle([1.1,2.2,3.3,4.4,5.5,6,6.55].map(size=>[size,.62]),true)
+  const sketch=new Sketch(new T.MeshBasicMaterial())
+  emblem(sketch,id)
+  const picture=sketch.drawn.map(([tint,shape]):[number,T.BufferGeometry]=>{
+    const bent=refine(shape,1), p=bent.attributes.position
+    for(let i=0;i<p.count;i++) {
+      const x=.93*p.getX(i), y=patchCentre+.93*(p.getY(i)-15)
+      p.setXYZ(i,...chestAt(x,y,.72+p.getZ(i)-10.32).toArray())
+    }
+    bent.computeVertexNormals()
+    return [tint,bent]
+  })
+  return {face,skirt,plate,picture}
+}
+
+export function racingJacket(f:Figure,id:SuitId) {
+  const {body,trim,stripe,badge}=suits[id]
+  f.loft(body,overallRings,0,sides)
+  f.loft(ink,[[.5,14.6,9.21],[4.5,14.6,9.21]])
+  f.oval(trim,0,2.5,9.25,2.7,1.82,.55)
+  // A low collar that stays clear of the chin, a short neck and a ring pull.
+  f.loft(ink,[[21.6,11.6,8.7],[23.8,10.8,8.3],[25.6,9.2,7.4],[26.5,7.6,6.4]])
+  f.oval(palette.skin,0,25.8,.2,5.6,3,5)
+  f.add(trim,new T.TorusGeometry(.8,.26,6,14).translate(0,22.2,9.55))
   if(id==='sheep'||id==='feed'){
-    for(let i=-3;i<=3;i++)f.oval(cream,i*3.7,23.8+.24*i*i,9.1-.45*i*i,2.85,2.3,2.25,0,8)
+    for(let i=-3;i<=3;i++)f.oval(cream,i*3.5,22.6+.2*i*i,8.6-.42*i*i,2.6,2.1,2.1,0,8)
   }else if(id==='snowmobile'||id==='bonfire'){
-    f.loft(stripe,[[23,13.6,9.85],[25.6,11.7,9.5]])
+    f.loft(stripe,[[21.7,11.9,8.9],[23.4,11.2,8.6]])
     f.loft(trim,[[5,14.25,9],[6.7,14.25,8.95]])
   }
-  emblem(f,id)
+  const {face,skirt,plate,picture}=chestPatch(id)
+  f.add(trim,face)
+  f.add(trim,skirt)
+  f.add(badge,plate)
+  for(const [tint,shape] of picture)f.add(tint,shape)
 }
