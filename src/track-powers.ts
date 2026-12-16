@@ -1030,7 +1030,7 @@ export class TrackPowers {
         if(this.racing && g.kind==='pad' && gap>-g.length*.5-6 && gap<65+g.length*.5) {
           this.runners(g,gap,time,bumper)
         }
-        if(g===race.padHop?.target) {
+        if(g===race.padHop?.target && race.padHop.offered) {
           const entry=gap-g.length*.5
           const gain=smooth(entry,bumper?1:-3,bumper?5:1)*(1-smooth(entry,notice*.69,notice))
           if(gain>.001) {

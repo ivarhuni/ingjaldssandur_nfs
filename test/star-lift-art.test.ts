@@ -50,6 +50,28 @@ test('one visitor rides at the same rear corner across camera lenses and laps',(
   }
 })
 
+test('a shallow split keeps the folded passenger beside each car without moving its pickup',()=>{
+  const {draw,lift,camera,part}=ride()
+  const rider=part('Silver visitor')
+  draw(2140)
+  const pickup=rider.position.clone()
+  for(const height of [195,270]) {
+    camera.aspect=(height===195 ? 720 : 960)/height
+    camera.updateProjectionMatrix()
+    lift.carrying=false
+    draw(2140)
+    assert.ok(rider.position.distanceTo(pickup)<1e-8)
+    lift.carrying=true
+    draw(2275,false)
+    const centre=rider.position.clone().project(camera)
+    const offset=centre.x*camera.aspect*height/2
+    const radius=rider.scale.x*camera.projectionMatrix.elements[5]*height/(2*2.8)
+    assert.ok(offset>.32*height && offset<.37*height)
+    assert.ok(centre.y<-.28 && centre.y>-.30)
+    assert.ok(radius>=12 && radius<.13*height)
+  }
+})
+
 test('a held request leans in anticipation, then only real progress unfurls the streamers',()=>{
   const {draw,lift,part}=ride()
   lift.carrying=true

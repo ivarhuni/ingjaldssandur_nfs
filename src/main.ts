@@ -2,12 +2,15 @@ import { splitSetup } from './split-setup'
 import { splitResults } from './split-results'
 import { SplitControls } from './split-controls'
 import { SplitSession } from './split-session'
-import { splitCupKey, splitRivals } from './cup'
+import { splitRivals } from './cup'
+import { cupRouteIndex, cupRouteName, cupRoutes } from './cup-routes'
+import { readCupSave, writeCupSave } from './cup-saves'
+import { actionIndex, cupAction, cupGrid, cupHeading, cupMove, cupRounds } from './cup-selector'
 import './split-play.css'
 import { musicRoom } from './music-room'
 import { Waypoints, Tractor, Truck, Motorbike, Wifi, ListMusic } from 'lucide'
 import { cupStandings, quickStandings, changeStandings, placeName, raceNumber } from './race-results'
-import { Cup, cupName, cupLaps, defaultCup, cycleCup, cupKey, restoreRounds, roundsKey } from './cup'
+import { Cup, cupName, cupLaps, defaultCup, cycleCup, restoreRounds, roundsKey } from './cup'
 import type { Drive } from './types'
 import type { FieldMode, FieldContext } from './field'
 import { fieldMotor, drivingSurface } from './field-session'
@@ -25,11 +28,12 @@ import { restoreProgress, awardFinish, awardStory } from './progression'
 import './story.css'
 import { wheelCue } from './story-wheels'
 import './story-wheels.css'
-import { hostCall } from './handset'
 import './handset.css'
 import { StorySeatMemory, changeStorySeats, storySetup, navigateStorySeats, StorySeatHud } from './story-seats'
 import { StoryControls } from './story-controls'
 import './story-seats.css'
+import { choosesPlayers, partyAction, playerAction, playerCount, playerCountOf, playerMove, playsTwo, type PlayerCount, type PlayerMode } from './player-count'
+import './player-count.css'
 import { menuPicture } from './menu-pictures'
 import './menu-pictures.css'
 import { storyAtlas, atlasPicture, atlasIds, mountStoryAtlas, navigateStoryAtlas, selectedAtlasId, type AtlasId } from './story-atlas'
@@ -64,6 +68,7 @@ import { brandBadge } from './brand-badge'
 import { performance as buildSpec } from './performance'
 import './garage.css'
 import './events.css'
+import './cup-selector.css'
 import { illustrateSettings } from './settings-art'
 import './settings-art.css'
 import { isDescent } from './descent'
@@ -98,6 +103,7 @@ import { showTrainingControls } from './training-controls'
 import './training-hud.css'
 import './training-controls.css'
 import { drawAtlas } from './atlas'
+import { activationEvents, startMenuMusic } from './menu-music-start'
 import { circuitRecords, circuitWon, clock, ghostKey, key, palette, liveryColors, readProfile, record, skies, stageRecords } from './profile'
 
 const ui = document.querySelector<HTMLElement>('#ui')!
@@ -144,6 +150,9 @@ let passMode=false
 type SplitPlan = {source:'cup'|'map'|'home', card:DriverCard, car:typeof car}
 let splitSource:'home'|'map'='home'
 let pair:SplitPlan|undefined
+// Set by the player-count step of a mode. Leaving for the main menu forgets it.
+let party:{mode:PlayerMode,players:PlayerCount}|undefined
+const twoIn=(mode:PlayerMode)=>!passMode && playsTwo(party,mode)
 let localControls:SplitControls|undefined
 let localRace:SplitSession|undefined
 function clearPair() {
@@ -159,7 +168,7 @@ let showGhost = true
 let gapLabel:HTMLElement|null=null
 let gapUpdated=-1
 let previous: 'pause'|'home' = 'home'
-type Screen = 'split'|'training-controls'|'story-setup'|'story-atlas'|'story'|'driver'|'playlist'|'cup'|'events'|'activity'|'language'|'field'|'field-pause'|'field-finish'|'lan'|'home'|'tour'|'map'|'trial'|'garage'|'settings'|'graphics'|'controls'|'credits'|'loading'|'recovery'|'race'|'pause'|'photo'|'finish'
+type Screen = 'players'|'split'|'training-controls'|'story-setup'|'story-atlas'|'story'|'driver'|'playlist'|'cup'|'events'|'activity'|'language'|'field'|'field-pause'|'field-finish'|'lan'|'home'|'tour'|'map'|'trial'|'garage'|'settings'|'graphics'|'controls'|'credits'|'loading'|'recovery'|'race'|'pause'|'photo'|'finish'
 let screen:Screen = 'home'
 const raceUi = ()=>localRace?`<button class="pause-icon split-pause" aria-label="${tr('Pause','Hlé')}" data-act="pause">${icon(Pause)}</button>`:`${attempt?'<div class="pace" data-pace aria-live="polite"></div>':''}${
   ghostRun?'<div class="duel-target">'+tr('Ghost','Draugur')+' <span data-gap></span></div>':''}${race?.turn===2?'<div class="duel-target">P1 &nbsp; '+clock(duel?.first)+' <span data-gap></span></div>':''}<button class="pause-icon" aria-label="${tr('Pause','Hlé')}" data-act="pause">${icon(Pause)}</button>${race instanceof Training?'':'<div class="hints driving"></div>'}`
@@ -189,8 +198,7 @@ function persist() {
   try { localStorage.setItem(key,JSON.stringify(p)) } catch { notify(tr('Storage unavailable. This session only.','Ekki tókst að vista. Þú getur haldið áfram að spila.')) }
 }
 function unlock() { audio.unlock() }
-window.addEventListener('keydown',unlock)
-window.addEventListener('pointerdown',unlock)
+for(const type of activationEvents) window.addEventListener(type,unlock)
 function control(name:string, label:string, symbol:IconNode, cls='') {
   return `<button data-act="${name}" class="action ${cls}">${icon(symbol)}<span>${label}</span><i>${icon(ChevronsRight)}</i></button>`
 }
@@ -238,8 +246,11 @@ function refreshHints() {
     const first = input.navLabel(a), second = input.navLabel(b)
     return first+' '+(first.startsWith('D-pad ')?second.replace('D-pad ',''):second)
   }
-  target.innerHTML = hint(pair('up','down'),tr('Navigate','Fletta'))+
-    (['split','settings','graphics','map','trial','garage','cup','activity','playlist','driver','story-setup','story-atlas'].includes(screen)?hint(pair('left','right'),tr('Change','Breyta')):'')+
+  const onBoard=screen==='cup' && !editingCup && !document.activeElement?.matches('[data-cycle]')
+  const arrows=onBoard?pair('up','down')+' '+pair('left','right').replace('D-pad ',''):
+    screen==='players'?pair('left','right'):pair('up','down')
+  target.innerHTML = hint(arrows,tr('Navigate','Fletta'))+
+    (!onBoard&&['split','settings','graphics','map','trial','garage','cup','activity','playlist','driver','story-setup','story-atlas'].includes(screen)?hint(pair('left','right'),tr('Change','Breyta')):'')+
     hint(input.navLabel('confirm'),tr('Select','Velja'))+
     (screen==='home'?'':hint(input.navLabel('back'),tr('Back','Til baka')))
 }
@@ -357,6 +368,7 @@ function closeDriver(accepted:boolean) {
   }
   switch(source) {
     case 'split':showPair('split-driver1');break
+    case 'players':if(party)showPlayers(party.mode);else home();break
     case 'garage':garage(action||'car');break
     case 'map':trackMap(action);break
     case 'cup':cupMenu(action);break
@@ -391,6 +403,7 @@ function launchButton(name:string,label:string) {
 }
 function home(active='cup') {
   clearPair()
+  party=undefined
   leaveRace()
   cup=undefined
   track = raceAt(p.track)
@@ -409,7 +422,6 @@ function home(active='cup') {
       <nav class="menu" aria-label="${tr('Main menu','Aðalvalmynd')}">
         ${launchButton('cup',cupName)}
         ${launchButton('race',tr('Quick race','Hraðkeppni'))}
-        ${launchButton('split-quick',tr('Split screen','Skiptur skjár'))}
         ${launchButton('map',tr('Track map','Brautarkort'))}
         ${launchButton('story',tr('Story','Saga'))}
         ${launchButton('garage',tr('Hlaða · Garage','Hlaða'))}
@@ -421,8 +433,38 @@ function home(active='cup') {
       </nav>
     </section>
     <footer>${footer}<div class="loadout"><button class="pilot" data-act="driver" aria-label="${tr('Driver and number plate','Ökumaður og númeraplata')} · ${driverById(driver.id).name}">
-      ${driverPortrait(driver.id)}<span>${driverById(driver.id).name}</span></button><button data-act="map" aria-label="${tr('Change track','Skipta um braut')}">${icon(Route)} ${track.name}</button>
+      ${driverPortrait(driver.id)}<span>${driverById(driver.id).name}</span></button><button data-act="track-change" aria-label="${tr('Change track','Skipta um braut')}">${icon(Route)} ${track.name}</button>
     <button data-act="garage" aria-label="${tr('Change vehicle','Skipta um farartæki')}">${icon(vehicleIcon())} ${car.make} ${car.model}</button></div></footer>`,active)
+}
+const modeName=(mode:PlayerMode)=>mode==='cup'?cupName:mode==='race'?tr('Quick race','Hraðkeppni'):
+  mode==='map'?tr('Track map','Brautarkort'):tr('Story','Saga')
+const partyNote=()=>`<p class="party-note">${icon(Users)}<span>${tr('2 players','2 leikmenn')} · ${tr('Split screen','Skiptur skjár')}</span></p>`
+function showPlayers(mode:PlayerMode,active?:string) {
+  clearPair()
+  leaveRace()
+  if(party?.mode!==mode)party={mode,players:1}
+  // The latest checkpoint of each count, whatever its route.
+  const savedCup=(split:boolean)=>{
+    if(mode!=='cup')return
+    try { const saved=readCupSave(localStorage,split,p.level); return saved&&{round:saved.round,track:saved.track.name} } catch { return }
+  }
+  render('players',`${cover}${head(tr('How many players?','Hve margir spila?'),modeName(mode))}${playerCount(mode,{1:savedCup(false),2:savedCup(true)},p.motion)}
+    <footer>${footer}</footer>`,active??playerAction(party.players))
+}
+function beginMode(players:PlayerCount) {
+  if(!party)return
+  party.players=players
+  switch(party.mode) {
+    case 'cup':editingCup=false;cupMenu();break
+    case 'map':passMode=false;trackMap();break
+    case 'race':act(players===2?'split-quick':'race');break
+    case 'story':enterStory();break
+  }
+}
+// Back from a mode's settings returns to its player-count step.
+function backTo(mode:PlayerMode) {
+  if(party?.mode===mode)showPlayers(mode)
+  else home(mode)
 }
 function openTour() {
   try {
@@ -490,6 +532,8 @@ let link:LanRace|undefined
 let lobby:ReturnType<typeof openLobby>|undefined
 let cup:Cup|undefined
 let rounds=takeRounds()
+let editingCup=false
+let customRounds:Track[]|undefined
 let fromGarage:Screen='home'
 let languageFrom:Screen='home'
 let departure:string|undefined
@@ -503,16 +547,15 @@ const neutral:Drive={steer:0,throttle:0,brake:0,handbrake:false,clutch:0,boost:f
 const conditions=(light:typeof p.light)=>'<div class="conditions">'+skyControl(light)+
   adjust('season',tr('Season','Árstíð'),p.winter?tr('Winter','Vetur'):tr('Summer','Sumar'))+'</div>'
 
-function restoreCup(split=false) {
-  try { return Cup.restore(localStorage.getItem(split?splitCupKey:cupKey),p.level,split) } catch { return undefined }
+function restoreCup(split=false,route:readonly Track[]=rounds) {
+  try { return readCupSave(localStorage,split,p.level,route) } catch { return undefined }
 }
 function storeCup() {
-  const saved=cup?.checkpoint()
+  if(!cup)return
+  const saved=cup.checkpoint()
   if(saved===undefined) return
   try {
-    const slot=cup?.secondCar?splitCupKey:cupKey
-    if(saved) localStorage.setItem(slot,saved)
-    else localStorage.removeItem(slot)
+    writeCupSave(localStorage,cup,saved)
   } catch { notify(tr('Storage unavailable. This session only.','Ekki tókst að vista. Þú getur haldið áfram að spila.')) }
 }
 // Unsaved round choices survive a language change or graphics recovery once.
@@ -520,7 +563,10 @@ function takeRounds() {
   try {
     const raw=sessionStorage.getItem(roundsKey)
     sessionStorage.removeItem(roundsKey)
-    return restoreRounds(raw) ?? defaultCup()
+    const draft=restoreRounds(raw)
+    if(draft)return draft
+    const recent=readCupSave(localStorage,false,p.level)??readCupSave(localStorage,true,p.level)
+    return recent?[...recent.route]:defaultCup()
   } catch { return defaultCup() }
 }
 function switchLanguage() {
@@ -552,20 +598,18 @@ function cupSummary(saved:Cup) {
     <span>${saved.route.map(t=>t===saved.track?'<b>'+t.name+'</b>':t.name).join(' → ')}</span>
   </section>`
 }
-function startCupButton(saved=restoreCup()) {
+function startCupButton(saved:Cup|undefined,two:boolean) {
   const total=cupKm(rounds.reduce((sum,t)=>sum+t.length*cupLaps,0))
   const startLabel=saved?tr('New cup','Ný keppni'):tr('Start cup','Hefja keppni')
   const warning=saved?'<small>'+tr('First finish replaces your saved cup','Fyrri keppni glatast eftir 1. umferð')+'</small>':''
-  return control('cup-start',startLabel+' · '+total+warning,Trophy,saved?'primary cup-new':'primary')
-}
-function splitButton(mode:'cup'|'quick') {
-  return control('split-'+mode,tr('Split screen','Skiptur skjár')+'<small>'+tr('2 players','2 leikmenn')+'</small>',Users,'secondary split-entry')
+  return control('cup-start',startLabel+' · '+total+warning,two?Users:Trophy,saved?'primary cup-new':'primary')
 }
 
 function beginPair(source:SplitPlan['source'],saved?:Cup) {
   const selected=saved?.secondDriver ? driverById(saved.secondDriver) : driverById('joi')
   const co=selected.id!==driver.id && selected.plate!==driver.plate ? selected :
     drivers.find(d=>d.id!==driver.id && d.plate!==driver.plate)!
+  saved?.setSecondDriver(co.id)
   const other=saved?.secondCar ?? cars.find(c=>c.id===co.car && c!==car) ?? cars.find(c=>c.id==='massey-rally' && c!==car) ?? cars.find(c=>c!==car)!
   pair={source,card:{id:co.id,plate:co.plate},car:other}
   passMode=false
@@ -576,8 +620,8 @@ function showPair(active='split-go') {
   if(!pair)return
   const inCup=pair.source==='cup'
   const saved=inCup?restoreCup(true):undefined
-  const resume=saved?control('split-resume',tr('Resume','Halda áfram')+' · '+saved.round+'/3 · '+saved.track.name,Play,'split-resume'):''
-  render('split',`${cover}${head(tr('Split screen','Skiptur skjár'),inCup?cupName:track.name)}${resume}
+  const resume=saved?control('split-resume',resumeLabel(saved)+' · '+saved.round+'/3 · '+saved.track.name,Play,'split-resume'):''
+  render('split',`${cover}${head(tr('Split screen','Skiptur skjár'),inCup?cupRouteName(rounds):track.name)}${resume}
     ${splitSetup(driver,car,pair.card,pair.car)}
     <footer>${footer}${saved?'<span class="split-warning">'+tr('Finishing round 1 replaces this save.','Fyrsta umferð kemur í stað vistunar.')+'</span>':''}</footer>`,active)
 }
@@ -609,32 +653,95 @@ function pairAction(name:string,d:number) {
   showPair(name)
 }
 
+function customCup() {
+  return restoreCup(false,[])?.route??restoreCup(true,[])?.route??customRounds
+}
+function sameRounds(saved:Cup) {
+  return saved.route.every((t,i)=>rounds[i].id===t.id)
+}
+function resumeLabel(saved:Cup) {
+  return sameRounds(saved)?tr('Resume','Halda áfram'):tr('View saved cup','Sjá vistaðan bikar')
+}
+function chooseCup(index:number,confirmed:boolean) {
+  rounds=[...cupRoutes[index].tracks]
+  cupMenu(confirmed?(restoreCup(twoIn('cup'))?'cup-resume':'cup-start'):cupAction(index))
+}
+
 function cupMenu(active?:string) {
   clearPair()
-  const saved=restoreCup()
-  active??=saved?'cup-resume':'cup-start'
-  leaveRace()
+  // One Start and one Resume serve both counts. The step chooses the save.
+  const two=twoIn('cup')
+  if(active==='split-cup')active='cup-start'
+  else if(active==='split-resume')active='cup-resume'
+  const saved=restoreCup(two)
+  const index=cupRouteIndex(rounds)
+  if(index<0)customRounds=rounds.slice()
+  if(screen!=='cup')leaveRace()
   cup=undefined
   track=rounds[0]
+  const resume=saved?control('cup-resume',resumeLabel(saved)+' · '+saved.round+'/3 · '+saved.track.name,Play,'secondary'):''
+  const savedCup=()=>ui.querySelector('[data-act="cup-resume"]')?.setAttribute('aria-describedby','cup-saved')
+  if(!editingCup) {
+    const start=saved?'cup-resume':'cup-start'
+    const custom=index>=0 && !!customCup()
+    const target=active??(saved||index<0?start:cupAction(index))
+    const lineup=`
+      ${cupHeading(rounds)}
+      ${cupRounds(rounds,icon(ChevronLeft),icon(ChevronRight))}
+      ${saved?cupSummary(saved)+resume:''}
+      ${two?partyNote():''}
+      ${startCupButton(saved,two)}`
+    // Keep the eight detailed SVGs and save flags mounted during browsing.
+    const current=ui.querySelector<HTMLElement>('.cup-lineup')
+    if(current && custom===!!ui.querySelector('[data-act=cup-custom]')) {
+      ui.querySelectorAll('.cup-grid button').forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)))
+      current.innerHTML=lineup
+      savedCup()
+      focus(target)
+      return
+    }
+    render('cup',`
+      ${head(cupName)}
+      <div class="cup-info"><b>${tr('3 circuits × 3 laps','3 brautir × 3 hringir')}</b>
+        <span>${tr('Saves between rounds','Vistast milli umferða')}</span></div>
+      <section class="cup-board">
+        <div class="cup-choices">
+          ${cupGrid(index,restoreCup)}
+          <div class="cup-tools">
+            ${control('cup-edit',tr('Map & setup','Kort og stillingar'),MapIcon)}
+            ${custom?control('cup-custom',tr('Custom cup','Eigin bikar'),Route):''}
+            ${control('garage',car.make+' '+car.model,vehicleIcon())}
+          </div>
+        </div>
+        <div class="cup-lineup">${lineup}</div>
+      </section>
+      <footer>${footer}</footer>`,target)
+    savedCup()
+    const hints=()=>{lastInput='';refreshHints()}
+    ui.querySelector('.cup-board')!.addEventListener('focusin',hints)
+    hints()
+    return
+  }
+  active??=saved?'cup-resume':'round-1'
   render('cup',`
     ${head(cupName)}
     <div class="map-space">${saved?cupSummary(saved):''}<canvas></canvas></div>
     <section class="side-panel">
-      ${saved?control('cup-resume',tr('Resume · ','Halda áfram · ')+saved.round+'/3 · '+saved.track.name,Play,'secondary'):''}
+      ${resume}
       <p class="cup-info"><b>${saved?tr('New cup · 3 × 3 laps','Ný keppni · 3 × 3 hringir'):tr('3 circuits × 3 laps','3 brautir × 3 hringir')}</b>
         <span>${tr('Saves between rounds','Vistast milli umferða')}</span></p>
       <div class="rounds">${rounds.map((r,i)=>adjust('round-'+(i+1),tr('Round ','Umferð ')+(i+1),r.name)).join('')}</div>
       ${adjust('level',tr('Opponents','Mótherjar'),levelName(p.level))}
       ${assistControl()}
       ${conditions(p.light)}
-      ${startCupButton(saved)}
-      ${splitButton('cup')}
+      ${two?partyNote():''}
+      ${startCupButton(saved,two)}
       ${control('garage',car.make+' '+car.model,vehicleIcon(),'secondary')}
       ${control('preset',tr('Reset tracks','Upphaflegar brautir'),RotateCcw,'secondary')}
     </section>
     <footer>${footer}</footer>`,active)
   const canvas=ui.querySelector('canvas')!
-  ui.querySelector('[data-act="cup-resume"]')?.setAttribute('aria-describedby','cup-saved')
+  savedCup()
   let shown:Track|undefined, slot=0
   // Resume previews the stored grid. The selectors and Start always describe
   // the editable route, which may differ after returning from another session.
@@ -679,7 +786,7 @@ function cupResults(r:Race, series:Cup) {
     tr('You won the '+cupName+'!','Þú vannst Vorblómsbikarinn!')
   const headline=done?(win?tr('Cup winner','Bikarmeistari'):tr('Cup complete','Keppni lokið')):tr('Round ','Umferð ')+series.round+tr(' of 3',' af 3')
   render('finish',`<section class="overlay cup-results">
-    <div class="overline">${cupName} · ${track.name}${assistLabel(r)}</div>
+    <div class="overline">${cupName} · ${cupRouteName(series.route)} · ${track.name}${assistLabel(r)}</div>
     <h2>${headline}</h2>
     <p>${done?(win?winText:raceNumber(order[0].seat)+' '+order[0].car.model+tr(' takes the cup',' vinnur bikarinn')):tr('Up next · ','Næst · ')+series.route[series.round].name}</p>
     ${cupStandings(order,series.level==='pro'?badge:'',adjust)}
@@ -782,6 +889,7 @@ function setupStory(active='story-continue') {
 }
 function enterStory() {
   seats=seatMemory.read(driver)
+  seats.players=party?.mode==='story'?party.players:1
   swapped=false
   setupStory()
 }
@@ -995,6 +1103,9 @@ function trackMap(active='track') {
   clearPair()
   leaveRace()
   duel=undefined
+  const two=twoIn('map')
+  const begin=two?'split-quick':'race'
+  if(active==='race'||active==='split-quick')active=begin
   const best = circuitRecords(p)[track.id]
   const board = p.assist?'assistedResults':'results'
   const earlier = p.familyCircuits?.[board][track.id] ?? p.longCircuits?.[board][track.id] ?? p.shortCircuits?.[board][track.id]
@@ -1012,8 +1123,8 @@ function trackMap(active='track') {
       ${adjust('level',tr('Opponents','Mótherjar'),levelName(p.level))}`}
       ${assistControl()}
       ${conditions(p.light)}
-      ${control('race',passMode?tr('Start player 1','Fyrri keppandi'):tr('Start race','Hefja keppni'),Flag,'primary')}
-      ${passMode?'':splitButton('quick')}
+      ${two?partyNote():''}
+      ${control(begin,passMode?tr('Start player 1','Fyrri keppandi'):tr('Start race','Hefja keppni'),two?Users:Flag,'primary')}
       ${control('garage',car.make+' '+car.model,vehicleIcon(),'secondary')}
     </section>
     <footer>${footer}</footer>`,active)
@@ -1077,6 +1188,9 @@ function showPart(name:string,burst=false) {
 }
 
 function garage(active='car',previewBoost=false) {
+  // A driver gate cancelled from a two-player start returns to the same button.
+  if(active==='split-cup')active='cup-start'
+  else if(active==='split-quick')active='race'
   applyDriverPlate(car.id,driver.plate,driver.style)
   if(race) leaveRace()
   const t = current()
@@ -1103,7 +1217,9 @@ function garage(active='car',previewBoost=false) {
         <div class="part-info" aria-live="polite"></div>
       </section>
       ${fromGarage==='story'?control('story-menu',tr('Back to story','Aftur í söguna'),ArrowLeft,'primary'):
-        fromGarage==='cup'?startCupButton():fromGarage==='activity'?startActivityButton():control('race',passMode?tr('Start player 1','Fyrri keppandi'):isDescent(track)?tr('Start descent','Hefja tímatöku'):tr('Race ','Keppa · ')+track.name,Flag,'primary')}
+        fromGarage==='cup'?(twoIn('cup')?partyNote():'')+startCupButton(restoreCup(twoIn('cup')),twoIn('cup')):
+        fromGarage==='activity'?startActivityButton():
+        (fromGarage==='map'&&twoIn('map')?partyNote():'')+control('race',passMode?tr('Start player 1','Fyrri keppandi'):isDescent(track)?tr('Start descent','Hefja tímatöku'):tr('Race ','Keppa · ')+track.name,fromGarage==='map'&&twoIn('map')?Users:Flag,'primary')}
       ${restored.has(car.id)?control('undo',tr('Undo restore','Hætta við'),Undo2,'secondary'):control('stock',tr('Restore build','Grunnstillingar'),RotateCcw,'secondary')}
     </section>
     <div class="part-strip" role="group"></div>`
@@ -1233,7 +1349,7 @@ function grid(restart:boolean,turn:0|1|2=0) {
     if(pair) {
       localControls??=new SplitControls(input)
       const tune=p.tunes[pair.car.id]
-      localRace=new SplitSession(telemetry,localControls,race,tune)
+      localRace=new SplitSession(telemetry,localControls,race,tune,[driverById(driver.id),driverById(pair.card.id)])
       stage.startSplit(race,localRace.second,current(),tune,pair.card.plate,sky)
     } else {
       if(restart && !changeSeat) {
@@ -1247,6 +1363,7 @@ function grid(restart:boolean,turn:0|1|2=0) {
     telemetry.hidden=false
     render('race',raceUi())
     localRace?.resume()
+    if(!localRace && race.padHop) input.beginCircuit()
     replay = new FinishReplay()
     playback = 0
     step = 0
@@ -1322,6 +1439,7 @@ function photoMode() {
 function resume() {
   if(!race) return
   render('race',raceUi())
+  if(!localRace && race.padHop) input.beginCircuit(true)
   if(localRace) {
     const before=localRace.controls.devices
     localRace.resume()
@@ -1344,7 +1462,7 @@ function results(r:Race,returning=false) {
     const next=cup&&!cup.complete?'cup-next':cup?'split-again':'restart'
     const label=next==='cup-next'?tr('Next round','Næsta umferð'):cup?tr('New cup','Ný keppni'):tr('Race again','Keppa aftur')
     render('finish',`<section class="overlay split-results">
-      ${splitResults(r,cup,rows,[driverById(driver.id).name,driverById(pair.card.id).name])}
+      ${splitResults(r,cup,rows,[driverById(driver.id),driverById(pair.card.id)],p.motion&&!returning)}
       <nav class="menu">${control(next,label,Flag)}
         ${cup?control('restart',tr('Retry round','Endurtaka umferð'),RotateCcw):control('map',tr('Track map','Brautarkort'),Route)}
         ${control('home',tr('Main menu','Aðalvalmynd'),Home)}
@@ -1474,15 +1592,19 @@ function goBack() {
   audio.ui('back')
   switch(screen) {
     case 'driver':closeDriver(false);break
-    case 'story-setup':home('story');break
+    case 'players':home(party?.mode??'cup');break
+    case 'story-setup':backTo('story');break
     case 'story-atlas':setupStory();break
     case 'story':valley('year');break
     case 'split':
-      if(pair?.source==='cup')cupMenu('split-cup')
+      if(pair?.source==='cup')cupMenu('cup-start')
       else if(pair?.source==='map')trackMap('split-quick')
-      else home('split-quick')
+      else backTo('race')
       break
-    case 'cup':home('cup');break
+    case 'cup':
+      if(editingCup) {editingCup=false;cupMenu('cup-edit')}
+      else backTo('cup')
+      break
     case 'events':home('events');break
     case 'language':if(languageFrom==='settings') settings('language');else home('language');break
     case 'activity':events(activity);break
@@ -1499,7 +1621,7 @@ function goBack() {
     case 'photo':pause('photo');break
     case 'pause':resume();break
     case 'settings':if(previous==='pause') pause('settings');else home('settings');break
-    case 'map':home(passMode?'pass':'map');break
+    case 'map':if(passMode)home('pass');else backTo('map');break
     case 'trial':home('trial');break
     case 'garage':
       if(fromGarage==='story') chapters(storyIndex)
@@ -1531,6 +1653,10 @@ function act(name:string,d=1) {
     return
   }
   if(name==='driver') {openDriver();return}
+  if(screen==='home' && choosesPlayers(name)) {audio.ui('confirm');showPlayers(name);return}
+  const count=screen==='players'?playerCountOf(name):undefined
+  if(count) {audio.ui('confirm');beginMode(count);return}
+  name=partyAction(name,{screen,from:fromGarage,party,passMode})
   if(screen==='story-setup') {
     audio.ui('confirm')
     if(name==='story-continue') {
@@ -1551,7 +1677,18 @@ function act(name:string,d=1) {
     runChapter(Number(name.slice(6)))
     return
   }
-  if(name==='split-quick' && screen!=='driver')splitSource=screen==='map'?'map':'home'
+  if(name==='split-quick' && screen!=='driver')splitSource=screen==='map'||(screen==='garage'&&fromGarage==='map')?'map':'home'
+  // A custom draft and an earlier custom checkpoint can have different
+  // rounds. Show the saved route before confirming a driver or starting.
+  if(name==='cup-resume'||name==='split-resume') {
+    const saved=restoreCup(name==='split-resume')
+    if(saved && !sameRounds(saved)) {
+      rounds=[...saved.route]
+      editingCup=false
+      cupMenu('cup-resume')
+      return
+    }
+  }
   if(!pickedThisVisit && ['race','cup-start','cup-resume','split-cup','split-quick','split-resume','play-field','lan','tour-race','training'].includes(name)) {openDriver(name);return}
   if(screen==='playlist') {musicView?.act(name,d);return}
   if(cup && race && (screen==='pause'||screen==='race') && (race.player.distance>0 || (localRace?.second.player.distance??0)>0) &&
@@ -1565,6 +1702,7 @@ function act(name:string,d=1) {
     return
   }
   audio.ui('confirm')
+  if(screen==='cup' && actionIndex(name)>=0){chooseCup(actionIndex(name),true);return}
   if(screen==='graphics') {
     changeGraphics(p,name,d)
     save()
@@ -1603,15 +1741,17 @@ function act(name:string,d=1) {
     case 'christmas':special('christmas');return
     case 'christmas-again':special('christmas',false);return
     case 'story-swap':
-      if(crew?.coop) { crew.swap();swapped=!swapped;act('field-resume') }
+      if(crew?.coop) {
+        if(field instanceof Story)field.story.baleReady=false
+        crew.swap();swapped=!swapped;act('field-resume')
+      }
       return
     case 'story-next':runChapter(storyIndex+1);return
     case 'split-quick':case 'split-cup': {
       const from=splitSource
-      const saved=name==='split-cup'?restoreCup(true):undefined
-      if(saved)car=saved.player
-      beginPair(name==='split-cup'?'cup':from,saved)
-      showPair(saved?'split-resume':'split-go')
+      // Split setup edits a new pair. The checkpoint's cars belong to Resume.
+      beginPair(name==='split-cup'?'cup':from)
+      showPair('split-go')
       return
     }
     case 'split-driver1':case 'split-driver2':case 'split-car1':case 'split-car2':case 'split-go':case 'split-return':
@@ -1634,7 +1774,9 @@ function act(name:string,d=1) {
         start(0)
       }
       return
-    case 'cup':cupMenu();return
+    case 'cup':editingCup=false;cupMenu();return
+    case 'cup-edit':editingCup=true;cupMenu();return
+    case 'cup-custom':rounds=[...(customCup()??rounds)];cupMenu();return
     case 'cup-resume': {
       const saved=restoreCup()
       if(!saved) {cupMenu();return}
@@ -1758,6 +1900,7 @@ function act(name:string,d=1) {
     case 'handoff':openDriver('handoff');return
     case 'rematch':start(1);return
     case 'map':trackMap();return
+    case 'track-change':trackMap();return
     case 'next':track=cycle(tracks,track,1);save();trackMap('race');return
     case 'garage':fromGarage=screen;garage();return
     case 'settings': previous=screen==='pause'?'pause':'home';settings();return
@@ -1824,7 +1967,25 @@ function nav(a:Nav) {
     && navigateBindings(ui,a==='pause'?'back':a)) return
   if(a==='back'||a==='pause'){goBack();return}
   if(a==='camera'||a==='restart')return
+  if(screen==='players' && a!=='confirm') {
+    const from=document.activeElement as HTMLElement|null
+    focus(playerMove(from?.dataset.act??'',a))
+    if(document.activeElement!==from)audio.ui('move')
+    return
+  }
   const el = document.activeElement as HTMLElement|null
+  if(screen==='cup' && !editingCup) {
+    const target=cupMove(el?.dataset.act??'',a,cupRouteIndex(rounds),
+      !!ui.querySelector('[data-act=cup-resume]'),!!ui.querySelector('[data-act=cup-custom]'))
+    if(target) {
+      const index=actionIndex(target)
+      const enteringFromCustom=cupRouteIndex(rounds)<0 && actionIndex(el?.dataset.act??'')<0
+      if(index>=0 && !enteringFromCustom)chooseCup(index,false)
+      else focus(target)
+      audio.ui('move')
+      return
+    }
+  }
   if(a==='confirm') {
     if(el?.classList.contains('selector')) {focus(ui.querySelector<HTMLElement>('.action.primary')?.dataset.act ?? 'race');audio.ui('move');return}
     if(el && ui.contains(el))el.click()
@@ -1862,6 +2023,9 @@ window.addEventListener('keydown',e=>{
   if(screen==='driver' && (e.target as Element)?.closest?.('.driver-lettering'))return
   if(screen==='tour' && !e.repeat && e.code==='KeyH') ui.classList.toggle('clean')
   if(screen==='garage' && (e.code==='KeyQ'||e.code==='KeyE')) orbitKeys.add(e.code)
+  // The digit on each card answers the question directly.
+  if(screen==='players' && !e.repeat && (e.code==='Digit1'||e.code==='Digit2'||e.code==='Numpad1'||e.code==='Numpad2'))
+    act(playerAction(e.code.endsWith('1')?1:2))
 })
 window.addEventListener('keyup',e=>orbitKeys.delete(e.code))
 window.addEventListener('blur',()=>orbitKeys.clear())
@@ -1882,7 +2046,7 @@ ui.addEventListener('click',e=>{
   if(button) act(button.dataset.act!,Number(target.closest<HTMLElement>('[data-delta]')?.dataset.delta ?? 1))
 })
 ui.addEventListener('pointermove',e=>{
-  const target = (e.target as HTMLElement).closest<HTMLButtonElement>('.menu button, .garage-part')
+  const target = (e.target as HTMLElement).closest<HTMLButtonElement>('.menu button, .garage-part, .player-choice')
   if(target && target!==document.activeElement) {
     target.focus({preventScroll:true})
     audio.ui('move')
@@ -1946,13 +2110,14 @@ function frame(now:number) {
         if(phase==='intro')audio.storyHost(journey.last,index,()=>{
           if(screen==='field' && familyField===host)advanceHost(host,index)
         })
-        else if(phase && hostCall(journey.last,phase,index) && !(field instanceof Christmas && field.drive.arrival>0))
-          audio.storySignal(journey.last,phase,index)
+        else if(phase && !(field instanceof Christmas && field.drive.arrival>0))
+          audio.storyActivity(journey.last,phase,index)
         else audio.storyHost(undefined)
       }
       if(familyField && telemetry.hasAttribute('data-transmitting')!==audio.transmitting)
         telemetry.toggleAttribute('data-transmitting',audio.transmitting)
-      seatHud?.update(driving,playing?'item':field instanceof Story?wheelCue(field.story)??(field.story.canHelp?'item':'boost'):
+      seatHud?.update(driving,playing?'item':field instanceof Story?
+        wheelCue(field.story)??(crew?.coop?field.story.baleCue:undefined)??(field.story.canHelp?'item':'boost'):
         !(field instanceof ValleyDrive) && ['birds','fishing','roadworks','kubb','bakery'].includes(journey.last)?'item':'both',
         field instanceof Story?field.story.penHint:undefined)
     }
@@ -1968,7 +2133,7 @@ function frame(now:number) {
     if (before==='race') step += dt
     while(step>=1/120 && race.player.finished===null) {
       motion.beforeTick()
-      race.step(1/120,input.drive())
+      race.step(1/120,race.padHop?input.circuitDrive():input.drive())
       if(attempt) {
         attempt.ghost.record(race)
         const point = attempt.clock.sample(race)
@@ -2048,8 +2213,9 @@ function frame(now:number) {
 }
 void installTitlePlate(ui,driver.plate,driver.style)
 home()
-// Desktop playback has a local library and no browser gesture requirement.
-if(location.protocol==='sandur:' && p.master && p.music) void audio.library.ready.then(()=>{
-  if(!muted && screen==='home' && !document.hidden && audio.canSkipSong) unlock()
+// The packaged game opens the menu song without waiting for a key. A window
+// that is still hidden stays silent and starts the song when it is shown.
+void audio.library.ready.then(()=>{
+  startMenuMusic(audio,{protocol:location.protocol,muted,master:p.master,music:p.music,screen,hidden:document.hidden})
 })
 requestAnimationFrame(frame)

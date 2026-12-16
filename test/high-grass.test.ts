@@ -74,6 +74,24 @@ test('the meadow reaches past the Brekka verge in the existing sectors without d
   assert.deepEqual(high.stoneMatrices,medium.stoneMatrices)
 })
 
+test('a retry rebuilds the same High meadow, including the angle and tint of each seed head', () => {
+  activateGraphics({quality:'high'})
+  const land=terrainFor(brekka)
+  function meadow() {
+    const result:T.InstancedBufferAttribute['array'][]=[]
+    const root = new T.Group().add(...verge(land,land.time,'day'))
+    root.traverse(mesh=>{
+      if (!(mesh instanceof T.InstancedMesh) || mesh.name!=='Sedge and meadow grasses' || !mesh.count) return
+      assert.ok(mesh.instanceColor)
+      result.push(mesh.instanceMatrix.array.subarray(0,16*mesh.count),mesh.instanceColor.array.subarray(0,3*mesh.count))
+    })
+    return result
+  }
+  const first=meadow()
+  assert.ok(first.length>0)
+  assert.deepEqual(meadow(),first)
+})
+
 test('the widest High tufts follow the soil and clear driveways and farmyards across the entire fan', () => {
   activateGraphics({quality:'high'})
   for (const id of ['brekka','saebol-1','airport']) {
@@ -88,7 +106,9 @@ test('the widest High tufts follow the soil and clear driveways and farmyards ac
       for (let i=0; i<mesh.count*16; i+=16) {
         // These broad fans are wider than the other verges at full
         // detail. Check both sides of the crown at full flare.
-        if (Math.hypot(a[i],a[i+2])<4.65) continue
+        const width=Math.hypot(a[i],a[i+2])
+        assert.ok(width<=3.301)
+        if (width<3.04) continue
         const x=a[i+12], y=a[i+13], z=a[i+14]
         assert.ok(Math.abs(y+.06-land.height(x,z))<.001)
         assert.ok(land.roadEdge(x,z)>10 && !land.inYard(x,z,3.4))

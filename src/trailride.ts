@@ -1,4 +1,4 @@
-import { MathUtils,Vector3 } from 'three'
+import { Euler,type Group,MathUtils,Matrix4,Mesh,Vector3 } from 'three'
 import type { FieldContext, FieldMode } from './field'
 import type { Drive } from './types'
 import { grassTracks } from './grass-tracks'
@@ -13,10 +13,39 @@ import { trailPanel } from './trailride-hud'
 
 export {readTrail,trailTitle,type TrailKind} from './trailride-drive'
 
+// Keep the existing contact patch on the slope sampled by the two axles.
+// The sled already pitches on the takeoff frame, before its height changes.
+function sledShadow(root:Group) {
+  const shadow=root.getObjectByName('Tyre shadows and sill light')
+  if(!(shadow instanceof Mesh))return
+  shadow.updateMatrix()
+  const rest=shadow.matrix.clone(),opacity=shadow.material.opacity
+  const slope=new Euler(),ground=new Matrix4(),scale=new Vector3()
+  return (air:number,pitch:number)=>{
+    if(!air&&!pitch){
+      if(!shadow.matrixAutoUpdate){
+        shadow.matrixAutoUpdate=true
+        shadow.material.opacity=opacity
+      }
+      return
+    }
+    root.updateMatrix()
+    slope.copy(root.rotation)
+    slope.x-=pitch
+    ground.makeRotationFromEuler(slope).setPosition(root.position.x,root.position.y-air,root.position.z)
+    const lift=MathUtils.smoothstep(air,0,1),size=1-.18*lift
+    shadow.matrixAutoUpdate=false
+    shadow.matrix.copy(root.matrix).invert().multiply(ground).multiply(rest).scale(scale.set(size,size,1))
+    shadow.matrixWorldNeedsUpdate=true
+    shadow.material.opacity=opacity*(1-.5*lift)
+  }
+}
+
 export class Trailride implements FieldMode {
   readonly play:TrailDrive
   readonly run
   private readonly model
+  private readonly shadow
   private readonly hud
   private readonly grass
   private readonly spray
@@ -34,7 +63,8 @@ export class Trailride implements FieldMode {
     const tune=ctx.tune(ctx.car)
     this.play=new TrailDrive(kind,ctx.car,tune,resume)
     this.run=this.play.run
-    const model=this.model=makeTrailVehicle(kind,ctx.car,tune,ctx.ground,ctx.driverHero)
+    const model=this.model=makeTrailVehicle(kind,ctx.car,tune,ctx.ground,ctx.driverHero,()=>this.play.altitude>0)
+    this.shadow=kind==='sled'?sledShadow(model.root):undefined
     ctx.prepareVehicle?.(model)
     Shadows.prepare(model.root)
     ctx.root.add(model.root)
@@ -62,6 +92,7 @@ export class Trailride implements FieldMode {
     const pitch=play.lift?(play.lift-.46)*.52:0
     model.root.position.set(x,h+air,z)
     model.root.rotation.set(Math.atan2(f-r,a+b)+pitch,-yaw,Math.atan2(bank,2),'YXZ')
+    this.shadow?.(air,pitch)
     if(recovered)model.resetMotion?.()
     if(kind==='six')model.setLoad(this.phase==='outro'?0:play.target)
     model.update(dt,speed,run.steer,run.braking,run.boosting,motion)

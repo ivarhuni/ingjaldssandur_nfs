@@ -1219,6 +1219,60 @@ test('a full strip gives at most 1.2 s of push even at walking speed, with about
   }
 })
 
+// Ride one whole strip at a fixed speed under braking, then release.
+// Only the corner assist braking a local assisted Rookie seat holds time.
+function strip(mode:string,brakeFor:number,speed=30) {
+  const racers=[driver(),driver(56)]
+  const items=new RaceItems(track,racers,mode==='club'?'club':'rookie',true,mode!=='unassisted')
+  const seat=mode==='second'?1:0
+  const view=items.secondView([racers[1],racers[0]])
+  const pad=items.gates.find(g=>g.kind==='pad')!
+  const p=racers[seat]
+  const own={...go,brake:mode==='brake'?1:0,handbrake:mode==='handbrake',throttle:mode==='lift'?0:1}
+  let paid=0
+  for(let n=0;n<1000;n++){
+    const metres=n*dt*speed,braking=n*dt<brakeFor
+    Object.assign(p,{distance:pad.distance-pad.length/2+metres,lateral:pad.lateral,speed,brake:braking})
+    const input=braking?own:go
+    if(mode==='network')items.stepAll(dt,[input,{}])
+    else items.step(dt,seat?go:input,seat?input:undefined)
+    paid+=(p.speed-speed)/17
+    if(metres>pad.length && !(seat?view.player:items.player).pad)break
+  }
+  return paid
+}
+
+test('assist-only braking on local assisted Rookie holds a quarter second of each strip for the same push',()=>{
+  const own=strip('brake',1)
+  assert(own>.1 && own<.3)
+  for(const mode of ['assisted','second']) assert(Math.abs(strip(mode,1)-own-.25)<.01,mode)
+  for(const mode of ['handbrake','lift','unassisted','club','network']) assert(Math.abs(strip(mode,1)-own)<1e-9,mode)
+  // A held quarter second never waits for a later launch.
+  for(const mode of ['assisted','second','brake']) assert.equal(strip(mode,2.6),0,mode)
+})
+
+test('assist-only braking on local assisted Rookie holds a quarter second of item boost, never in a network race',()=>{
+  for(const item of ['turbo','spring','wave','jet'] as const){
+    const left=(mode:string)=>{
+      const racers=[driver(),driver(56)]
+      const items=new RaceItems(track,racers,mode==='club'?'club':'rookie',true,true)
+      items.player.held=item
+      racers[0].brake=true
+      for(let n=0;n<120;n++){
+        const input={...go,brake:mode==='brake'?1:0,item:n===0}
+        if(mode==='network')items.stepAll(dt,[input,{}])
+        else items.step(dt,input)
+      }
+      assert.equal(items.player.held,null)
+      return items.player.turbo
+    }
+    const own=left('brake')
+    assert(own>0,item)
+    assert(Math.abs(left('assisted')-own-.25)<1e-6,item)
+    for(const mode of ['network','club'])assert(Math.abs(left(mode)-own)<1e-9,item+' '+mode)
+  }
+})
+
 test('a rival saves a guard for danger and waits for a nearby pursuer to lay oil',()=>{
   const {items,racers}=game()
   const bot=items.states[1]

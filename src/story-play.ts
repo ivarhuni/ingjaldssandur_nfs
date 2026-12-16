@@ -178,6 +178,14 @@ export class StoryPlay {
   private approach=0
   private from={x:0,z:0}
   helped=false
+  // One pull of the helper's twine prepares this row. Don't start the
+  // baler or slow the tractor until it would normally accept a pickup.
+  baleReady=false
+  get baleCue() {
+    if(this.phase!=='drive' || this.game || this.goal.action!=='bale')return
+    if(this.baleReady || (this.progress && this.helped))return 'tied'
+    if(!this.progress && this.distance<=23)return 'bale'
+  }
   wheels=0
   wheelCaught=false
   get wheelGate() {
@@ -330,6 +338,7 @@ export class StoryPlay {
   }
 
   place(run:RoamDrive) {
+    this.baleReady=false
     this.wave=0
     this.waveGate=-2
     this.wheelCaught=false
@@ -435,7 +444,13 @@ export class StoryPlay {
     // Keep a catch through a missed approach, but only bank it on crossing.
     if(input.item && dt>0 && this.wheelReady)this.wheelCaught=true
     if(this.goal.action==='pen' && input.item && dt>0 && !this.penCall)this.penPressed=this.penCall=true
-    const help=input.item && this.canHelp
+    if(dt<=0 && this.goal.action==='bale')return
+    // Don't turn a stray tap made under the Nitro hint into a prepared row.
+    if(input.helper && input.item && this.baleCue==='bale') {
+      this.baleReady=true
+      this.effects.chime?.(784)
+    }
+    const help=(this.baleReady || input.item) && this.canHelp
     // Once hooked, a load stays hooked through the turn.
     if(!this.progress && !this.inRange && !help && !(this.pickup && clipsPickup(this.from,run,this.goal)))return
     const axis=axes.get(this.goal)
@@ -446,7 +461,8 @@ export class StoryPlay {
       if(help) {
         // Solo taps still grab early and speed up unloading.
         this.helped=true
-        if(input.helper)this.effects.chime?.(784)
+        if(input.helper && !this.baleReady)this.effects.chime?.(784)
+        this.baleReady=false
       }
       const rate=this.interact && this.helped ? 2 : 1
       this.progress=Math.min(1,this.progress+Math.min(.1,dt)*rate/seconds)
@@ -456,6 +472,7 @@ export class StoryPlay {
       this.wheels++
       this.wheelCaught=false
     }
+    this.baleReady=false
     this.bend=this.progress=this.turning=0
     this.spark=1
     run.nitro=1

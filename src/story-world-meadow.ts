@@ -1,5 +1,6 @@
 import { mowPath } from './story-mow-path'
 import * as T from 'three'
+import { storyHay } from './story-hay'
 import { activeGraphics } from './graphics'
 import { storyBarn, storyRoute, type StoryPlay } from './story-play'
 import { hayRoll } from './track-machinery'
@@ -7,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { StoryScene, StorySite } from './story-world'
 import { mowerClippings, type Lane } from './story-clippings'
 import type { Baler } from './story-machinery'
-import { pressRolls } from './story-bale-release'
+import { baleTumble, pressRolls } from './story-bale-release'
 
 type Stages={cut:T.Vector3,raked:T.Vector3,rolled:T.Vector3}
 
@@ -238,17 +239,20 @@ function rolls(site:StorySite,story:StoryPlay,table?:T.Group,baler?:Baler):Story
   const {root,ground,motion}=site
   const wrapping=story.chapter.id==='wrap'
   const goals=story.route[0]
-  const forms=hayRoll()
+  const {shape:forms}=storyHay()
+  // The release starts at this angle. Match the straw in the machine
+  // at the instant it hands the roll to the ramp.
+  if(baler)forms.rotateX(-baleTumble)
   const film=new T.InstancedBufferAttribute(new Float32Array(goals.length),1)
   forms.setAttribute('film',film)
-  const mat=new T.MeshLambertMaterial({vertexColors:true})
-  mat.onBeforeCompile=shader=>{
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.85})
+  if(wrapping)mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute float film;\n'+shader.vertexShader.replace('#include <color_vertex>',`
       #include <color_vertex>
-      float thread=sin(position.x*113.0 + 6.0*sin(position.y*16.0+position.z*6.0));
-      vec3 straw=vec3(.77,.453,.09) * (.93+.075*thread) * (abs(position.x)>.68?1.0:vColor.g+.25);
+      float x = abs(position.x);
       float wrapped=smoothstep(position.x-.04,position.x+.04,film*1.64-.82);
-      if(abs(position.x)<.68)vColor=mix(straw,vColor,wrapped);
+      vec3 cover=x<.025?vec3(.007,.34,.41):vec3(.97,.98,.90);
+      if(x<.68)vColor=mix(vColor,cover,wrapped);
     `)
   }
   const bales=new T.InstancedMesh(forms,mat,goals.length)

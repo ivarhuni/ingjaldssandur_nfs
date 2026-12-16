@@ -1,3 +1,5 @@
+const chargeSeconds = .2
+
 // One ride per lap, on any line through Álfadalur's second ford.
 // The two arrivals only live for the duration of this local race.
 export class StarLift {
@@ -14,6 +16,12 @@ export class StarLift {
 
   get cue() {
     return this.carrying && this.at >= 2275 && this.fill < 1
+  }
+
+  // Don't ask for a hold that would empty the bottle before the comet
+  // lights. A previous short burst still counts toward the same tail.
+  canLight(nitro:number, drain:number) {
+    return this.cue && nitro + 1e-9 >= (1-this.fill)*chargeSeconds*drain
   }
 
   cancel() {
@@ -53,7 +61,7 @@ export class StarLift {
     // Credit the same tick as the driving input. Passive boosts and
     // assisted braking alone never count. A short interruption is fine.
     if (before >= base + 2260 && before < base + 2350 && held && boosting) {
-      this.fill += dt / .2
+      this.fill += dt / chargeSeconds
       if (this.fill >= 1 - 1e-9) this.fill = 1
     }
     this.pending = this.fill < 1 && waiting

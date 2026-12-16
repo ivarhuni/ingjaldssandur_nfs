@@ -8,12 +8,14 @@ The [voice manifest](../src/story-voices/manifest.json) lists the speaker, Icela
 | --- | ---: | --- |
 | [Hringurinn okkar](story.md) | 58 | The opening, driving instructions and ending of each of the ten chapters. A new target within the same task leaves the voice alone. |
 | [Valley map](../src/story-atlas.ts) | 14 | Árelía announces each activity and place after focus rests on its marker for 280 ms. |
-| [Flights](../src/flight-routes.ts) | 6 | Gummi í Ástúni introduces Þyrlubjörgun, Bettý introduces Flugpóstur and Mummi introduces Heyflug. Each host has two lines before takeoff. |
-| [Other adventures](../src/saga.ts) | 15 | Opening greetings for ten activities. Christmas has three lines and roadworks has two. A saved Kubb match uses the current opposing captain. Later hints in these activities remain on screen. |
+| [Flights](../src/flight-routes.ts) | 7 | Gummi í Ástúni introduces Þyrlubjörgun, Bettý introduces Flugpóstur and Mummi introduces Heyflug. Each host has two lines before takeoff. Bettý also speaks after the last mail delivery. |
+| [Other adventures](../src/saga.ts) | 18 | Fifteen opening greetings for ten activities. A saved Kubb match uses the current opposing captain. Bettý also speaks when the bird album is complete, on the last drive to Sæból and when the Christmas star lights up. |
 
 ## Cast and source
 
-Each voice began as a new synthetic reading of one line. The table identifies that first selected performance for each character. Later lines used the same character’s synthetic reading to keep the voice consistent. No recordings of family members or other real people were supplied to the model.
+Bettý’s 15 cues are synthetic readings of the game script. They use one local Icelandic reference (`clip-2-landscape`) with its supplied transcript. The reference recording, transcript and work files stay outside the game. Use these performances only in the private, noncommercial game. They are not recordings of Bettý saying the scripted lines.
+
+For the other ten speakers, later lines use the same character’s first synthetic reading as a reference. The table identifies those first performances.
 
 | Character | First selected cue | Model instruction | Seed |
 | --- | --- | --- | ---: |
@@ -22,7 +24,6 @@ Each voice began as a new synthetic reading of one line. The table identifies th
 | Guðni | rake-intro-2 | male, elderly | 6153 |
 | Una | bale-outro-2 | female, middle-aged | 1955 |
 | Mummi | wrap-drive-1 | male, young adult | 8797 |
-| Bettý | rubbish-outro-2 | female, elderly | 1953 |
 | Mundi | feed-outro-1 | male, elderly, low pitch | 4117 |
 | Mummi Sigurvins | bonfire-intro-1 | male, middle-aged | 8811 |
 | Halli í Hrauni | snowmobile-intro-1 | male, middle-aged | 7865 |
@@ -33,7 +34,9 @@ Voice design and synthesis used [OmniVoice by Han Zhu and collaborators](https:/
 
 ## Mix and playback
 
-The 93 mono MP3 files total 3,505,440 bytes and about 5 minutes 43 seconds. They use 24 kHz, 80 kb/s constant bitrate. The finished clips measured between −18.3 and −17.1 LUFS integrated, with a maximum true peak of −2.7 dBTP.
+The 97 mono MP3 files total 3,554,640 bytes and about 5 minutes 47 seconds. They use 24 kHz, 80 kb/s constant bitrate. Bettý’s encoded cues measured between −17.5 and −17.2 LUFS integrated, with a maximum true peak of −3.2 dBTP.
+
+Bettý calls over the [handset](../src/handset.ts) for both beach driving cues, both of her rally lines and the last leg of the Christmas drive. The other ten play in person. Leave room for the radio to open and close. Keep the effects out of the source files. The four activity lines after the introductions never advance the scene or stop the vehicle.
 
 [Playback](../src/story-voice.ts) keeps only the current clip. Advancing cancels loading or playback of the previous line. The game can advance to the next caption after a natural ending. The last line waits for the player. A missing clip leaves the captions and controls usable.
 
@@ -42,9 +45,11 @@ The [mixer](../src/audio.ts) routes speech through the effects volume. Pausing, 
 ## Updating and checking a line
 
 1. Update both readings in the [chapter script](../src/story-book.ts) or the activity's introduction. Check that neither seat assignment contradicts the line.
-2. Use the character’s synthetic voice and review the whole new take against the Icelandic text. Listen for cut-off second sentences and check personal names, place names and tractor names. Use short fades at both ends and measure the encoded result.
+2. For Bettý, split the existing Icelandic dialogue at sentence boundaries and render three takes per sentence with the same reference. Check the transcripts against the original text. Retake mismatches and review by ear, especially the short questions and place names. Trim repeated breaths without cutting the initial consonants, join the sentences and check the complete cue. For other speakers use their synthetic reference. Use short fades at both ends and measure the encoded result.
 3. Replace the corresponding MP3 and manifest entry together. Chapter files use the chapter ID, phase and one-based line or step number. Map files use `pin-<activity>`. Greetings use `host-<activity>-<number>`. Keep filenames independent of the caption language.
 4. Run `npm run check` and `node_modules/.bin/tsx --test test/story-book.test.ts test/story-voice.test.ts`. The [voice tests](../test/story-voice.test.ts) compare the chapter captions and cast with the manifest, check the MP3 frames, and exercise late loads, pauses, skipped lines, retries and map focus.
 5. In a disposable profile with networking disabled, move quickly between map markers, pause mid-sentence, swap seats, resume and skip ahead. Check the other caption language and both volume controls. Return to the menu and listen for stale speech.
 
-On 14 December 2026, isolated macOS audio tests loaded and started all 93 clips in a standalone HTML build and an Electron build using the desktop asset handler. The opening line measured about 7 dB above the road and engine signal in a full-throttle CX-30 sample at 18 m/s. This measures the audio graph. Physical speakers and Windows playback still need a listening check.
+On 15 December 2026 the macOS audio checks loaded all 97 clips in standalone HTML and through the Electron desktop asset handler. A separate offline playthrough matched the audio bytes and captions of all 15 Bettý cues in chapters 6 and 10, Fuglamyndir, Flugpóstur and Jólaljós. Pause and resume worked during direct speech and a radio call. All 82 other recordings were unchanged.
+
+Two short sentences still merit a listening check after retakes. Automatic transcription split “lánaða” in “Má ég fá ykkur lánaða?” and heard different endings in “Sjáið lundann!” The transcript check cannot determine likeness. Physical speakers and Windows playback have not been assessed.

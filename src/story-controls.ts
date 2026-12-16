@@ -135,14 +135,17 @@ export abstract class LocalSeats {
 
 export class StoryControls extends LocalSeats {
   private driving:0|1=0
+  private freshPedal=false
   private readonly pageKeys=[0,1].map(()=>({down:true,pedal:false,item:false}))
 
   constructor(input:Inputs, readonly hero:StoryHero, coop:boolean) {
     super(input,coop)
+    this.keys.onThrottle=pad=>{this.freshPedal=coop || pad<.25}
     this.resume()
   }
 
   override resume() {
+    this.freshPedal=false
     for(const key of this.pageKeys) {key.down=true;key.pedal=key.item=false}
     super.resume()
   }
@@ -197,11 +200,12 @@ export class StoryControls extends LocalSeats {
     const state=this.pageKeys[index]
     const station=this.coop?this.seats[index]:'keyboard'
     const down=source.throttle>=(state.down ? .25 : .45)
-    // The release and fresh press of a split keyboard's pedal can both
-    // arrive between frames. Key repeats never enter the tap set.
+    // On a shared keyboard each seat has its own pedal. For a full
+    // keyboard, only re-arm between frames if the entire seat let go.
     const quickTap=playing && typeof station==='string' && this.keys.taps.size>0 &&
       [...this.keys.taps].some(code=>this.table(station)[code]==='throttle')
-    const tap=down && (!state.down || quickTap && station!=='keyboard')
+    const tap=down && (!state.down || quickTap && (station!=='keyboard' || this.freshPedal))
+    if(station==='keyboard')this.freshPedal=false
     state.down=down
     state.pedal=playing && down && (tap || state.pedal)
     state.item=playing && (!!source.item || state.item && this.holdingItem(station))

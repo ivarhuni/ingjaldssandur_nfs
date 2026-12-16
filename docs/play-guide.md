@@ -41,7 +41,7 @@ Open **Hlé → Skoða takkana / Pause → Button guide** to try [the controls](
 
 ### Aron and Grandpa
 
-Open **Saga / Story**. On **Hver keyrir? / Who’s driving?**, choose one or two players. Four-year-old Aron Máni and his grandfather Jói Afi, 62, ride together. Pick the driver and plate, then open **Kort af Sandinum / Valley map**. Story remembers these choices separately from racing. Their relatives speak Icelandic. You get to answer for both of them.
+Open **Saga / Story** and choose **1 leikmaður** or **2 leikmenn** (one or two players). One player is always offered first. On **Hver keyrir? / Who’s driving?**, two players share one car: one drives and the other helps. Four-year-old Aron Máni and his grandfather Jói Afi, 62, ride together. Pick the driver and plate, then open **Kort af Sandinum / Valley map**. Story remembers the driver and plate separately from racing. Their relatives speak Icelandic. You get to answer for both of them.
 
 [![Jói Afi and Aron Máni in the 3D story](images/next/duo.png)](../production/story.md)
 
@@ -117,16 +117,20 @@ The hardware may provide fewer samples. For sharper road surfaces, increase **Te
 
 ## Pick a race
 
+Vorblóms Bikarinn, Quick race, Track map and Saga first ask how many people are playing. **1 leikmaður** (one player) has the focus. **2 leikmenn** (two players) is one press to the right and starts split screen in the races. Keys **1** and **2** answer directly. The count stays with the mode, including a start from **Hlaða**. In the Cup, a saved cup is named on the card of the count that saved it. Back returns to this choice.
+
 | Main menu | What to expect |
 | --- | --- |
-| **Vorblóms Bikarinn** | Three different circuits, **three laps each**, against the same 11 rivals. Start with Brekka, Sæból and Flugvöllur or change any round. |
+| **Vorblóms Bikarinn** | Three different circuits, **three laps each**, against the same 11 rivals. Pick one of eight illustrated cups or change any round. Split screen has two local players and ten rivals. |
 | **Quick race** | Race 11 opponents for three laps on your selected circuit. |
 | **Track map** | Pick one of [eleven circuits](tracks.md). Solid orange follows a mapped road or runway. Dashes connect the lap with fictional sections. |
 | **Pass & play** | Two drivers share the controls. Player 2 chooses a driver and plate at handoff and chases Player 1’s ghost. Each gets one lap in the same vehicle with the same setup and assists. |
 | **Time trial 624** | Race downhill from Sandsheiði towards Sæból. The gravel road drops 504 m over 8.75 km. |
 | **Valley tour** | Visit Brekka, Þorsteinshornið, Áin and Sæbólsvík. Hold a view with the arrows, save a photo or choose **Race** to drive the linked circuit. |
 
-In **Vorblóms Bikarinn**, first through fourth earn 30, 26, 24 and 22 points. Fifth earns 20, down to 13 for 12th. Resuming a 24-car cup keeps you and the 11 leading rivals, including points already earned. A saved four-car cup keeps the original 10, 6, 4 and 2. Ties go to the most wins, then seconds and so on, then the better finish in the latest round. **Retry round** replaces that round’s result. **Resume** continues a saved cup between rounds. A new cup replaces your saved cup when you score its first round. Win on Rookie to try Club. Win on Club with a lead of at least 10% of the race distance in two rounds to try Pro. These challenges leave your settings alone. **New cup** returns to the usual level on the same three tracks. Cup finishes stay separate from circuit time records.
+In **Vorblóms Bikarinn**, move between the eight pictures to see the three circuits in order. Select a picture, then start. To race in split screen, choose **2 leikmenn** when you open the Cup. The first cup, **Flugtak**, runs from Brekka to Sæból and Flugvöllur. Tighter bends make later cups more demanding. You can keep your usual opponents and corner assist throughout. Use the arrows on any course to make a custom cup. **Kort og stillingar** (Map & setup) opens the full map, weather and race settings.
+
+First through fourth earn 30, 26, 24 and 22 points. Fifth earns 20, down to 13 for 12th. Resuming a 24-car cup keeps you and the 11 leading rivals, including points already earned. A saved four-car cup keeps the original 10, 6, 4 and 2. Ties go to the most wins, then seconds and so on, then the better finish in the latest round. **Retry round** replaces that round’s result. **Resume** continues a saved cup between rounds. Each of the eight cups and one custom lineup has its own save for solo and another for split screen. Finishing round one only replaces the save in that slot. Win on Rookie to try Club. Win on Club with a lead of at least 10% of the race distance in two rounds to try Pro. These challenges leave your settings alone. **New cup** returns to the usual level on the same three tracks. Cup finishes stay separate from circuit time records.
 
 The shortest lap is **Ástún** at 2.85 km. The longest is **Flugvöllur** at 3.25 km. Drive the [eleven circuits](tracks.md) once each for **33.94 km**, or race all 33 laps for **101.82 km**. The default Cup covers **28.60 km**. For a first Quick race, allow about four minutes with Corner assist. [See the timed runs](../production/racing.md#three-lap-times).
 
@@ -308,7 +312,7 @@ npm start
 | `npm run check` and `npm test` | Type checks and unit tests |
 | `npm run studio:test -- --cmd 'env LC_ALL=en_US.UTF-8 npm test'` | Game Studios on macOS. Check the report for `exit 0` and the test log for the pass count. |
 | `SANDUR_RACE_SWEEP=1 npm test` | Exercise all vehicles and routes, including recorded laps |
-| `npm run smoke` | Check driver selection, custom plates, three laps at Brekka, retry and exit in installed Chrome |
+| `npm run smoke` | Check driver selection, custom plates, three laps at Brekka, retry and exit in a headless browser |
 | `npm run check:duel` and `npm run check:portable` | Complete two human turns through the menus in Chrome |
 | `node scripts/check-results.mjs --portable` | Test held and rapidly tapped controller buttons across cup, Drift, Karmageddon and driver handoff results. |
 | `node scripts/check-drivers.mjs --portable` | Check first-drive selection, cancellation, cover art, custom lettering, bike tuning, retry and re-entry offline |
@@ -334,7 +338,7 @@ npm start
 | `npm run check:mac` | Exercise the packaged Apple Silicon app |
 | `npm run benchmark` | Sample three desktop driving scenarios with an isolated profile |
 
-Build the HTML export before running individual checks with `--portable`. The Chrome checks use disposable profiles. For performance measurements, package the desktop app first and run benchmarks separately from video capture.
+Build the HTML export before running individual checks with `--portable`. The Chrome checks use disposable profiles. They run in Playwright's Chromium headless shell, never in an installed Chrome. Install the shell with `npx playwright-core install chromium-headless-shell`, or set `SANDUR_SHELL_PATH` to another shell executable. Set `SANDUR_BROWSER=chrome` to run a check in installed Chrome instead. For performance measurements, package the desktop app first and run benchmarks separately from video capture.
 
 <details>
 <summary>Desktop timing and graphics comparisons</summary>
@@ -381,4 +385,4 @@ Build the HTML export before running individual checks with `--portable`. The Ch
 
 For smoother play try **Settings → Graphics → Low**. See [Graphics](#graphics) for the individual controls. **Settings → Camera effects → Off** steadies the chase camera and turns off secondary motion such as the active wing. F11 or Alt + Enter toggles fullscreen on desktop.
 
-The [brief](../design/game-brief.md), [art provenance](../design/art.md), [Game Studios snapshot](../tools/game-studios/PROVENANCE.md) describe the development setup. Map credits are available in Settings. Source imagery and film footage are reference material only.
+The [brief](../design/game-brief.md), [art provenance](../design/art.md), [Game Studios snapshot](../tools/game-studios/PROVENANCE.md) and [project status](../production/session-state/active.md) describe the development setup. Map credits are available in Settings. Source imagery and film footage are reference material only.

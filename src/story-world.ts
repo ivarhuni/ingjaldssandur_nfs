@@ -86,10 +86,13 @@ function waypoint({root,ground,motion}:StorySite,story:StoryPlay):StoryScene {
       previous=goal
       lit=-1
     }
-    const level=Math.round(story.progress*segments)
+    // Before the grass reaches the pickup, dashed gold twine acknowledges
+    // the helper. Only the real winding motion fills the solid progress arc.
+    const level=story.baleReady ? -2 : Math.round(story.progress*segments)
     if(level!==lit) {
       for(let i=0;i<segments;i++) for(let j=0;j<4;j++) {
-        color.setHex(j===0||j===3?ink:i<level?0xffb343:i%12<2?white:ice)
+        const gold=story.baleReady ? i%12<8 : i<level
+        color.setHex(j===0||j===3?ink:gold?0xffb343:i%12<2?white:ice)
         rgb.setXYZ(i*4+j,color.r,color.g,color.b)
       }
       rgb.needsUpdate=true

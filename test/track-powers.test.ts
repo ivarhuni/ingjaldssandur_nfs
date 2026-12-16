@@ -5,6 +5,8 @@ import { cars, makeTune } from '../src/cars'
 import { turboSeconds } from '../src/circuit-drift'
 import { CircuitHost, CircuitPlayback } from '../src/network-circuit-sim'
 import { Race } from '../src/race'
+import { raceStunts } from '../src/race-stunts'
+import { SplitRace } from '../src/split-race'
 import { baleTime, itemTime, oilFootprint, oilTime, parcelTime } from '../src/race-items'
 import { road624 } from '../src/road-624'
 import { TrackPowers } from '../src/track-powers'
@@ -279,6 +281,35 @@ test('race effects clear on event suppression, cooldown, camera overtake and res
   const descent=grid(road624)
   fx.update(descent,descent,true)
   assert(!fx.root.visible)
+})
+
+test('each camera loses only the inaccessible gold flags as the fork locks',()=>{
+  const track=racingTracks.find(t=>t.id==='saebol')!
+  const fork=raceStunts(track).forks[0]
+  const fx=new TrackPowers(track,'day')
+  const m=marks(fx),data=m.geometry.getAttribute('detail')
+  function flags(r:Race) {
+    fx.update(r,r,true)
+    return Array.from({length:m.count},(_,i)=>data.getX(i)).filter(x=>x===18 || x===19)
+  }
+  const gas={throttle:1,steer:0,brake:0,handbrake:false,clutch:0,reset:false,boost:false,shiftUp:false,shiftDown:false}
+  for(const side of [-1,1]) {
+    const first=new Race(track,car,makeTune(car),false,'rookie',0,true,cars.slice(1,12))
+    const pair=new SplitRace(first,makeTune(cars[1]))
+    const {second}=pair
+    first.countdown=second.countdown=0
+    for(const r of [first,second])
+      Object.assign(r.player,{distance:fork.start,lateral:(r===first?side:-side)*4.8,speed:35})
+    pair.step(1/120,gas,gas)
+    for(const r of [first,second])assert.deepEqual(flags(r),[18,19])
+    for(let i=0;i<100 && (!first.player.branch || !second.player.branch);i++)pair.step(1/120,gas,gas)
+    for(const r of [first,second]) {
+      assert.ok(r.player.branch)
+      const correct=r.player.branch===fork.fastSide
+      assert.equal(r.padHop!.cue,correct?'flags':undefined)
+      assert.deepEqual(flags(r),correct?[18,19]:[])
+    }
+  }
 })
 
 test('gold flags straddle the first boost sill and landing stars hold still with reduced motion',()=>{

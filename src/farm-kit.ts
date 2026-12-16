@@ -145,6 +145,20 @@ export class FarmKit {
     }
   }
 
+  // A soft return on the +Z face of a wall. Slope both edges together
+  // under a gable. Keep the winding outward whether fading up or down.
+  wallShade(frame: Frame, width: number, from: number, to: number, opacity: number, rise = 0) {
+    const first = this.positions.length / 3
+    for (const y of [Math.min(from, to), Math.max(from, to)]) {
+      for (const side of [-1, 1]) {
+        const point = frame.point(side * width / 2, y + side * rise / 2, .012)
+        this.positions.push(point.x, point.y, point.z)
+        this.colors.push(.012, .024, .041, y === from ? opacity : 0)
+      }
+    }
+    this.indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3)
+  }
+
   finish() {
     const root = new T.Group()
     root.name = 'Ingjaldssandur · farmsteads'

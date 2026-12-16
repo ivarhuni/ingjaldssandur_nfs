@@ -290,7 +290,7 @@ export class StoryHud {
         const {page}=contact
         contact=undefined
         const cancel=e.type!=='pointerup'
-        const last=!cancel&&target===canvas&&page.id==='feed'&&canvas.clientWidth?point(e):undefined
+        const last=!cancel&&target===canvas&&(page.id==='feed'||page.id==='rubbish')&&canvas.clientWidth?point(e):undefined
         page.release(last,cancel)
       }
       target.addEventListener('pointerup',end)
@@ -382,10 +382,14 @@ export class StoryHud {
     const call=coop?undefined:story.penHint
     showCall(ui.call,call,call?this.ctx.hint?.('item')??'V':'')
     const helped=coop && phase==='drive' && !story.game && story.helped
-    if(root.hasAttribute('data-can-help')!==canHelp)root.toggleAttribute('data-can-help',canHelp)
+    const offer=coop && story.baleCue ? story.baleCue==='bale' : canHelp
+    if(root.hasAttribute('data-can-help')!==offer)root.toggleAttribute('data-can-help',offer)
     if(root.hasAttribute('data-helped')!==helped)root.toggleAttribute('data-helped',helped)
-    if(ui.assist.hidden===(coop && canHelp))ui.assist.hidden=!(coop && canHelp)
-    if(coop && canHelp) {
+    // The roll and key sit beside the helper's portrait. No second prompt
+    // at the moment the tractor reaches a row they already prepared.
+    const assist=coop && offer && !story.baleCue
+    if(ui.assist.hidden===assist)ui.assist.hidden=!assist
+    if(assist) {
       write(ui.helperKey,this.ctx.hint?.('item')??'V')
       write(ui.helperTask,interaction(story.goal.action))
     }

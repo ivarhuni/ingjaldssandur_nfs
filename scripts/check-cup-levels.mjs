@@ -16,10 +16,12 @@ window.cupFixture=(level,lead,champion=false,loss=false)=>{
   cup=new Cup(car,rounds,level,champion)
   for(let i=0;i<3;i++){
     track=cup.track
-    const target=track.length*3
+    const target=track.length*cupLaps
+    // Arrays give each round's margin in metres relative to the 10% Club threshold.
+    const gap=Array.isArray(lead)?target/10+lead[i]:lead
     const time=[288.403,267.832,champion?304.748:311.612][i]+(loss?1.095:0)
     const racers=[car,...cup.rivals].map((c,j)=>({
-      car:c,distance:!j||(loss&&j===1)?target:target-lead-50*(j-1),
+      car:c,distance:!j||(loss&&j===1)?target:target-gap-50*(j-1),
       finished:j?(loss&&j===1?time-1.095:null):time,
     }))
     const race={racers,track:cup.raceTrack,player:racers[0],assisted:false}
@@ -104,10 +106,10 @@ try{
    await page.keyboard.press('ArrowDown')
    await page.waitForFunction(()=>document.activeElement.closest('.menu'))
  }
- for(const [level,lead,offer] of [['pro',1000,true],['rookie',10,true],['club',650,false],['club',750,true]]){
+ for(const [level,lead,offer] of [['pro',1000,true],['rookie',10,true],['club',[1,-1,-1],false],['club',[1,-1,1],true]]){
    await page.evaluate(([l,g])=>window.cupFixture(l,g),[level,lead])
    await page.evaluate(()=>document.fonts.ready)
-   assert.equal(await next.count(),Number(offer))
+   assert.equal(await next.count(),Number(offer),`${lang} ${level} lead ${lead}`)
    const again=await page.locator('[data-act=cup-again]').textContent()
    const label=lang==='is'?'Ný keppni':'New cup'
    const suffix=lang==='is'?' · Byrjandi':' · rookie'
@@ -172,7 +174,10 @@ try{
  await page.reload()
  await page.waitForFunction(()=>!!window.cupFixture)
  await page.locator('[data-act=cup]').first().click()
+ // The Cup asks for the player count first. These saves belong to one player.
+ await page.locator('[data-act=players-1]').click()
  await page.waitForSelector('[data-act=cup-resume]')
+ assert.equal(await page.locator('[data-act=choose-takeoff]').getAttribute('aria-pressed'),'true')
  assert.match(await page.locator('#cup-saved').textContent(),lang==='is'?/Atvinnumaður\+/:/Pro\+/)
  await page.locator('[data-act=cup-resume]').click()
  await page.waitForSelector('body[data-screen=race]')
@@ -196,6 +201,9 @@ try{
  })))
  await page.reload()
  await page.locator('[data-act=cup]').first().click()
+ // The Cup asks for the player count first. These saves belong to one player.
+ await page.locator('[data-act=players-1]').click()
+ assert.equal(await page.locator('[data-act=choose-takeoff]').getAttribute('aria-pressed'),'true')
  assert.match(await page.locator('#cup-saved').textContent(),/2\/4 · 6 (pts|stig)/)
  await page.locator('[data-act=cup-resume]').click()
  await page.waitForSelector('body[data-screen=race]')

@@ -215,6 +215,10 @@ await checkRenderer('aurora/paddrive',async({page,screen,profile})=>{
     await choose('home')
     await screen('home')
     await choose('race')
+    // Quick race asks for the player count first, with one player focused.
+    await screen('players')
+    assert.equal(await focus(),'players-1')
+    await tap('confirm')
     await screen('race')
     const item=await page.evaluate(async()=>{
       const slot=document.querySelector('.hud-power-slot')

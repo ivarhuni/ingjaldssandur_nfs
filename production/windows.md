@@ -1,6 +1,6 @@
 # Windows x64 playtest · 12 December 2026
 
-First Windows run of the Valley build (#5, #6). Baseline commit `84295f5` (`codex/valley-game`). Every number below comes from a packaged `need-for-sandur.exe` on this one desktop. Other hardware, physical controllers, installers and a clean standard-user account are **untested** unless stated otherwise.
+First Windows run of the Valley build ([#5](https://github.com/ivarhuni/nfs_ingjaldssandur/issues/5), [#6](https://github.com/ivarhuni/nfs_ingjaldssandur/issues/6)). Baseline commit `84295f5` (`codex/valley-game`). Every number below comes from a packaged `need-for-sandur.exe` on this one desktop. Other hardware, physical controllers, installers and a clean standard-user account are **untested** unless stated otherwise.
 
 ## Machine
 
@@ -77,7 +77,7 @@ Two limits of the earlier script apply to this table and to the warm-profile fig
 
 ## Windows switches and flags
 
-Added for #31. Logic lives in `desktop/*.cjs` modules with unit tests under fakes; `desktop/main.cjs` only wires them. **None of this has been exercised in the packaged game or on hardware yet.** The checks below are pending a timing session on this machine. Unless marked otherwise, each behaviour runs only when `process.platform === 'win32'`, so macOS is unchanged.
+Added for [#31](https://github.com/ivarhuni/nfs_ingjaldssandur/issues/31). Logic lives in `desktop/*.cjs` modules with unit tests under fakes; `desktop/main.cjs` only wires them. **None of this has been exercised in the packaged game or on hardware yet.** The checks below are pending a timing session on this machine. Unless marked otherwise, each behaviour runs only when `process.platform === 'win32'`, so macOS is unchanged.
 
 | Behaviour | Module | How to switch it |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ Added for #31. Logic lives in `desktop/*.cjs` modules with unit tests under fake
 - **Window size.** At 1366 × 768 at 100 % and 1920 × 1080 at 150 %, the first window's title bar and bottom edge sit inside the work area; the menu works at that size; F11 and Alt+Enter still toggle fullscreen; `--windowed --size=…` benchmark runs still set their size.
 - **Display awake.** Set the screen to turn off after 1 minute and race for three minutes with a controller only: the display stays on. From an elevated prompt, `powercfg /requests` lists the game under DISPLAY while playing, and not after Alt+Tab or with no controller. A drifting axis above 0.1 keeps the display on while the game has focus.
 - **Pads after a reload.** With a wheel and pedals or a Joy-Con connected, change the language: the device stays listed and responds without being touched. Repeat after a recovery reload.
-- **SDL after paint.** Over three cold launches before and after, `startup.painted` arrives earlier by about `sdlEnd − sdlStart`; pads work in the menu within a second of the window appearing; `SANDUR_BACKGROUND_TEST=1` runs still start input after the 3 s cap.
+- **SDL after paint.** Pads work in the menu within a second of the window appearing; `SANDUR_BACKGROUND_TEST=1` runs still start input after the 3 s cap. `sdlEnd − sdlStart` covers only starting the SDL host process, because SDL opens inside that process.
 - **GPU raster flag.** `node scripts/benchmark-windows.mjs raster-flag --launches=1 --routes=brekka --chromium=--sandur-gpu-raster` reports `raster` as `enabled`; without the flag it does not. Then run the raster A/B in the review's ruling 4.
 - **Code cache flag.** Run `--warm --launches=4 --routes=garage --seconds=3` three times with `--chromium=--sandur-code-cache` and three times without. With the flag, `cache.codeCacheBytes` is above 0 from launch 2, launch to menu on launches 3–4 is lower than without, and there are no console or page errors. Only then turn it on by default, with `SANDUR_CODE_CACHE=0` as the off switch.
 

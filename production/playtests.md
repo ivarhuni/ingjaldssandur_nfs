@@ -1,6 +1,6 @@
 # Driving in Ingjaldssandur
 
-12 December 2026 · Game build · [Guide](../docs/play-guide.md) · [Performance](packages.md#frame-times)
+12 December 2026 · [Game build](https://github.com/ivarhuni/nfs_ingjaldssandur/commit/356db1371b4b93df8590cb12ee5098eaf25cb395) · [Guide](../docs/play-guide.md) · [Performance](packages.md#frame-times)
 
 Automated drivers used keyboard events in Chrome and took notes from the screen. Each used a disposable profile. The controlled tests below isolate timing and scoring from those drives. These runs give us repeatable examples. A child playing with a real controller may have a different experience.
 

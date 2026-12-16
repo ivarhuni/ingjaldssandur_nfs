@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { driverPortrait } from '../src/driver-art'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { cars, makeTune } from '../src/cars'
@@ -13,7 +14,7 @@ registerHooks({
 })
 const { splitResults } = await import('../src/split-results')
 const [first,second] = cars
-const names = ['Aron Máni','Jói Afi'] as const
+const pair = [{id:'aron',name:'Aron Máni'},{id:'joi',name:'Jói Afi'}] as const
 
 function race(cup?:Cup) {
   const track = cup?.raceTrack ?? defaultCup()[0]
@@ -45,7 +46,12 @@ test('Quick keeps both players together and lists the whole race by time then pr
   r.racers[11].distance -= 499
   for (const language of ['is','en'] as const) {
     setLanguage(language)
-    const html = splitResults(r,undefined,undefined,names)
+    const html = splitResults(r,undefined,undefined,pair)
+    assert.doesNotMatch(html,/data-salute/)
+    assert.equal(splitResults(r,undefined,undefined,pair,true).replace(' data-salute',''),html)
+    const heading=html.split('</header>')[0]
+    assert.ok(heading.includes(driverPortrait('aron')) && heading.includes(driverPortrait('joi')))
+    assert.ok(heading.indexOf(driverPortrait('aron'))<heading.indexOf(driverPortrait('joi')))
     const {players,field} = board(html)
     assert.deepEqual(field.map(row=>Number(row[1])),[1,0,2,3,4,5,6,7,8,11,10,9])
     assert.ok(players[0].includes(placeName(2)) && players[0].includes('2:05.123'))
@@ -66,16 +72,16 @@ test('all Cup rounds distinguish race place and time from cumulative place, earn
       r.racers[0].finished = round===1 ? 165.789 : 121.456
       r.racers[1].finished = round===1 ? 120.123 : 122.789
       const rows = cup.record(r)
-      const html = splitResults(r,cup,rows,names)
+      const html = splitResults(r,cup,rows,pair)
       const {players,field} = board(html)
-      assert.equal(html,splitResults(r,cup,undefined,names))
+      assert.equal(html,splitResults(r,cup,undefined,pair))
       assert.deepEqual(field.map(row=>Number(row[1])),rows.map(row=>row.seat))
       assert.ok(html.includes((language==='is'?'Umferð ':'Round ')+round+'/3'))
       if (round===3)assert.ok(html.includes(language==='is'?'Lokastaða':'Final standings'))
       for (const seat of [0,1]) {
         const standing = rows.find(row=>row.seat===seat)!
         const player = players[seat]
-        assert.ok(player.includes(names[seat]) && player.includes(r.racers[seat].car.model))
+        assert.ok(player.includes(pair[seat].name) && player.includes(r.racers[seat].car.model))
         assert.ok(player.includes(clock(r.racers[seat].finished!)))
         assert.ok(player.includes(placeName(standing.finishes.at(-1)!)))
         assert.ok(player.includes('· '+placeName(standing.place)))
@@ -93,7 +99,8 @@ test('identical names and exact ties keep P1 and P2 distinct without interpretin
   const r = race()
   r.racers[1].finished = r.racers[0].finished
   const label = 'A & <button>Ö</button>'
-  const html = splitResults(r,undefined,undefined,[label,label])
+  const driver={name:label,id:'logi'} as const
+  const html = splitResults(r,undefined,undefined,[driver,driver])
   const {players,field} = board(html)
   assert.deepEqual(field.slice(0,2).map(row=>row[1]),['0','1'])
   assert.equal(html.match(/A &amp; &lt;button&gt;Ö&lt;\/button&gt;/g)?.length,4)

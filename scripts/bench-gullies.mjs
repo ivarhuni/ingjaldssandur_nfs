@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { build, normalizePath } from 'vite'
 
 const { positionals, values } = parseArgs({ allowPositionals:true, options:{
@@ -169,7 +170,7 @@ const chase={speed:43,lead:[0,10,17,30],lateral:[.35,-2.65,2.55,-1.1]}
 const phase=1.5
 const report={source:relative(root,source),phase,chase,compare:values.compare,
   percentiles:[50,90,100],runs:[],errors:[]}
-const browser=await chromium.launch({channel:'chrome',args:['--mute-audio','--enable-unsafe-swiftshader']})
+const browser=await chromium.launch(testBrowser(['--mute-audio','--enable-unsafe-swiftshader']))
 try {
   for(const shot of shots) {
     const light=values.sky || shot.light

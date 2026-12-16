@@ -7,6 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { createServer, normalizePath } from 'vite'
 
 const {positionals,values}=parseArgs({allowPositionals:true,options:{
@@ -355,7 +356,7 @@ await mkdir(folder,{recursive:true})
 let browser
 try {
   await server.listen()
-  browser=await chromium.launch({channel:'chrome',args:['--mute-audio','--enable-unsafe-swiftshader']})
+  browser=await chromium.launch(testBrowser(['--mute-audio','--enable-unsafe-swiftshader']))
   if(values.clearance) {
     const page=await browser.newPage({viewport:{width:1024,height:576}})
     page.on('pageerror',e=>report.errors.push(e.message))

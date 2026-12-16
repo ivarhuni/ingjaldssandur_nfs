@@ -1,0 +1,32 @@
+.finish-pair {
+  display:inline-flex;align-items:center;position:relative;flex:none;
+  gap:.43em;isolation:isolate;vertical-align:middle;
+}
+.finish-pair::before {
+  content:"";position:absolute;inset:20% .25em;z-index:-1;
+  transform:skew(-12deg);
+  background:repeating-conic-gradient(#f7fafc 0 25%,#0b2136 0 50%) center/.3em .3em;
+}
+.finish-face {
+  display:block;position:relative;overflow:hidden;border-radius:50%;
+  width:1em;height:1em;box-shadow:0 0 0 .045em #031223;
+  background:var(--ribbon);
+}
+.finish-face[data-seat="0"] {--ribbon:var(--ice)}
+.finish-face[data-seat="1"] {--ribbon:#ffca47}
+.finish-face svg {
+  position:absolute;inset:6%;width:88%;height:88%;border-radius:50%;
+  background:linear-gradient(150deg,#345575,#071526 80%);
+}
+.finish-face[data-racing] {
+  background:conic-gradient(var(--ribbon) var(--progress),#405369 0);
+}
+.finish-face[data-racing] svg {inset:12%;width:76%;height:76%;filter:saturate(.6) brightness(.91)}
+@media (prefers-reduced-motion:no-preference) {
+  .split-heading[data-salute] .finish-face {animation:finish-salute .48s ease-out both}
+  .split-heading[data-salute] .finish-face + .finish-face {animation-delay:.08s}
+  @keyframes finish-salute {
+    0% {transform:translateY(.15em) scale(.86)}
+    55% {transform:translateY(-.08em) scale(1.06)}
+  }
+}

@@ -43,7 +43,13 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
       })
     },confirmDriver)
     const action = id=>page.locator('[data-act="'+id+'"]').first()
-    const click = async id=>action(id).click()
+    // A mode with a second local seat asks for the player count first.
+    // Scripts take one player unless they pass the count.
+    const click = async(id,players=1)=>{
+      await action(id).click()
+      if(['cup','race','map','story'].includes(id) && await page.evaluate(()=>document.body.dataset.screen==='players'))
+        await action('players-'+players).click()
+    }
     const screen = id=>page.waitForSelector('body[data-screen="'+id+'"]')
     const shot = name=>page.screenshot({path:out+'/'+name+'.jpg',quality:91})
     const key = k=>page.keyboard.press(k)

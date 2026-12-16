@@ -1,4 +1,5 @@
 import {chromium} from 'playwright-core'
+import {testBrowser} from '../../test-browser.mjs'
 import {build} from 'esbuild'
 import fs from 'node:fs'
 import {join,dirname} from 'node:path'
@@ -15,10 +16,10 @@ export async function offline(file,callback){
     b.onLoad({filter:/\/src\/audio\.ts$/},a=>({loader:'ts',resolveDir:dirname(a.path),contents:fs.readFileSync(a.path,'utf8')+'\nexport {Studio,motors,exhaust,Landscape}'}))
    }}
  ]})
- const browser=await chromium.launch({channel:'chrome',headless:true,args:[
+ const browser=await chromium.launch(testBrowser([
   '--mute-audio','--disable-gpu','--disable-webgl','--disable-accelerated-2d-canvas','--disable-background-networking',
   '--disable-software-rasterizer','--disable-accelerated-video-decode','--disable-features=Vulkan','--use-gl=disabled'
- ]})
+ ]))
  try{
   const chrome=await browser.newBrowserCDPSession()
   const {gpu}=await chrome.send('SystemInfo.getInfo')

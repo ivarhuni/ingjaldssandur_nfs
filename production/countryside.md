@@ -1,6 +1,6 @@
 # A countryside race on Ingjaldssandur
 
-[Play the build](packages.md)
+[Play the build](packages.md) · [Watch the promo](sandur.html)
 
 The first cut let a smooth, marked road dominate the view of the farms. The same assumption reached the tyre sounds, garage descriptions and wet-weather reflections. Codex, Fable and Opus reviewed the game and film for details that would pull a local player out of the valley. These changes address the highest-impact findings.
 

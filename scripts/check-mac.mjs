@@ -16,7 +16,12 @@ try {
   page.setDefaultTimeout(20000)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error') errors.push(m.text().slice(0,360))})
-  const click=a=>page.locator('[data-act="'+a+'"]').first().click()
+  const click=async(a,players=1)=>{
+    await page.locator('[data-act="'+a+'"]').first().click()
+    // A mode with a second local seat asks for the player count first.
+    if(['cup','race','map','story'].includes(a) && await page.evaluate(()=>document.body.dataset.screen==='players'))
+      await page.locator('[data-act="players-'+players+'"]').click()
+  }
   const screen=a=>page.waitForSelector('body[data-screen="'+a+'"]')
   await screen('home')
   assert.equal(page.url(),'sandur://game/index.html')

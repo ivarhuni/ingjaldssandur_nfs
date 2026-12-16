@@ -47,7 +47,12 @@ function observeAudio() {
 
 async function check(page) {
   const screen = name => page.waitForSelector('body[data-screen="' + name + '"]')
-  const click = name => page.locator('[data-act="' + name + '"]').first().click()
+  const click = async name => {
+    await page.locator('[data-act="' + name + '"]').first().click()
+    // A mode with a second local seat asks for the player count first.
+    if (['cup', 'race', 'map', 'story'].includes(name) && await page.evaluate(() => document.body.dataset.screen === 'players'))
+      await page.locator('[data-act="players-1"]').click()
+  }
   const rows = page.locator('[data-music-track]')
   const song = title => rows.filter({ has: page.getByText(title, { exact: true }) })
   const placed = (title, place) => song(title).locator('[data-place="' + place + '"]').waitFor()

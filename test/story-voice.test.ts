@@ -11,6 +11,7 @@ import { atlasIds } from '../src/story-atlas'
 import { storyBook } from '../src/story-book'
 import { StoryPlay } from '../src/story-play'
 import { StoryVoice, storyVoiceId } from '../src/story-voice'
+import { wildlifeConversation } from '../src/wildlife-hud'
 
 test('each line has one local Icelandic MP3 in either caption language', t => {
   const previous = isIcelandic() ? 'is' : 'en'
@@ -74,9 +75,19 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
     } else {
       const hosts = {bakery:'gummi',shepherd:'kristjan',fishing:'halli',birds:'betty',
         quad:'arelia',six:'gummi',sled:'kristjan'}
-      expectClip('host-'+id+'-1',hosts[id])
+      expectClip('host-'+id+'-1',hosts[id],id==='birds'?wildlifeConversation(true,false):undefined)
     }
   }
+  expectClip('host-birds-outro-1','betty',wildlifeConversation(true,true))
+  const plane = new FlightPlay('plane',()=>0,false)
+  plane.phase='outro'
+  expectClip('host-plane-outro-1',plane.line.speaker,plane.line.text)
+  const christmas = new ChristmasDrive(false)
+  christmas.phase='drive'
+  christmas.leg=3
+  expectClip('host-christmas-drive-4',christmas.line.speaker,christmas.line.text)
+  christmas.phase='finale'
+  expectClip('host-christmas-finale-1',christmas.line.speaker,christmas.line.text)
   assert.deepEqual(new Set(Object.keys(clips)),ids)
   assert.deepEqual(new Set(readdirSync(dir).filter(f=>f.endsWith('.mp3'))),new Set([...ids].map(id=>id+'.mp3')))
 })
@@ -238,6 +249,39 @@ test('hosts follow the introduction and fall silent if it is skipped',async()=>{
   assert.equal(sources[1].stops,1)
   assert.deepEqual(ended,['first'])
   assert.deepEqual(reads.map(r=>r.id),['host-christmas-1','host-christmas-2'])
+})
+
+test('Bettý speaks once per activity cue, even after switching captions or pausing',async t=>{
+  const previous = isIcelandic() ? 'is' : 'en'
+  t.after(()=>setLanguage(previous))
+  for (const [id,phase,index,radio] of [
+    ['plane','outro',0,false], ['birds','outro',0,false],
+    ['christmas','drive',3,true], ['christmas','finale',0,false],
+  ] as const) {
+    const {voice,ctx,sources,reads}=fixture()
+    const step=()=>voice.activity(id,phase,index,radio)
+    setLanguage('is')
+    step()
+    setLanguage('en')
+    step()
+    assert.deepEqual(reads.map(r=>r.id),[`host-${id}-${phase}-${index+1}`])
+    reads[0].resolve(sample)
+    await flush()
+    assert.equal(voice.transmitting,radio)
+    ctx.currentTime+=.5
+    voice.enable(false)
+    voice.enable(true)
+    assert.equal(sources[1].offset,.5)
+    sources[1].onended!()
+    step()
+    assert.equal(sources.length,2)
+    voice.host()
+    step()
+    await flush()
+    assert.equal(sources.length,3)
+    voice.activity(id,'done',0,false)
+    assert.equal(sources[2].stops,1)
+  }
 })
 
 test('the map reads only settled focus and cancels a pending stop on exit',async t=>{

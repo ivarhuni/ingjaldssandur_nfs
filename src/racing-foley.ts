@@ -37,6 +37,10 @@ export class EventCursor {
   }
 }
 
+// Both views carry the same event IDs. Retain the last shared ring across
+// the new audio bus built when the first driver finishes.
+const splitBells=new WeakMap<Race,{id:number,until:number}>()
+
 export class RaceFoley {
   private events = new EventCursor()
   private gear: number
@@ -191,8 +195,19 @@ export class RaceFoley {
   private item(t:number,event:ItemEvent) {
     const {s,out,race}=this
     const {kind,item}=event
-    const mine=event.racer===race.items.playerIndex
-    let pan=clamp((event.lateral-race.player.lateral)/6)
+    const host=kind==='warning' ? race.splitHost : undefined
+    const mine=event.racer===race.items.playerIndex || (!!host && event.racer===1)
+    if(host && mine){
+      const state=race.items.states[event.racer]
+      if(!state.warning || state.shield || state.immune || race.racers[event.racer].finished!==null)return
+      const bell=splitBells.get(host) ?? {id:-1,until:-1}
+      if(event.id<=bell.id)return
+      bell.id=event.id
+      if(t<bell.until)return
+      bell.until=t+.4
+      splitBells.set(host,bell)
+    }
+    let pan=host?0:clamp((event.lateral-race.player.lateral)/6)
     const distance=Math.abs(event.distance-race.player.distance)
     const contact=kind==='hit' || kind==='block'
     const returned=contact && !mine && event.owner===race.items.playerIndex
@@ -227,10 +242,11 @@ export class RaceFoley {
       else this.foreground(t,spray && race.drifting?.35:.43,.33)
     }
     if(kind==='warning'){
-      // The event's position is the target. Pan the alert to the approaching
-      // bale instead, keeping a little of both channels in headphones.
-      const shot=race.items.shots.find(v=>v.target===event.racer && v.kind===item)
-      if(shot) pan=.8*clamp((shot.lateral-race.player.lateral)/2.3)
+      // In split play the HUD gives each driver their own direction.
+      if(!host){
+        const shot=race.items.shots.find(v=>v.target===event.racer && v.kind===item)
+        if(shot) pan=.8*clamp((shot.lateral-race.player.lateral)/2.3)
+      }
       s.duck(t)
       // Two firm strokes of a warning bell. A worn ratchet bites between
       // the strokes. The slight detuning adds a metallic beat, not a siren.

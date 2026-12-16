@@ -88,7 +88,7 @@ The builder fits a closed cubic spline in plan, then samples the [elevation grid
 - A scan of the [game terrain](../src/terrain-height.ts) at one-metre intervals, with 13 samples across the road at each interval, found at least 2.10 m of clearance above water at mapped channels along the base road. This measurement excludes the temporary splash sections.
 - In [twelve-car Rookie simulations](../production/racing.md#three-lap-times), median Quick race times by circuit ranged from **3:51 to 4:23** with Corner assist and the accelerator held. A script that steered, braked and used nitro and items without assistance took **2:26 to 2:44**. Both used a stock CX-30. Times start at green.
 
-Run `node_modules/.bin/tsx --test test/family-circuits.test.ts test/tracks.test.ts` to check both sets of routes. Run `node_modules/.bin/tsx scripts/map-circuits.ts` to [regenerate the atlas](../scripts/map-circuits.ts) and print the table measurements. The generator samples at intervals of at most half a metre. It uses the project's local fonts and headless Chrome, or a Chromium executable supplied in `SANDUR_SHELL_PATH`.
+Run `node_modules/.bin/tsx --test test/family-circuits.test.ts test/tracks.test.ts` to check both sets of routes. Run `node_modules/.bin/tsx scripts/map-circuits.ts` to [regenerate the atlas](../scripts/map-circuits.ts) and print the table measurements. The generator samples at intervals of at most half a metre. It uses the project's local fonts and the same headless browser as the [Chrome checks](play-guide.md#build-and-test).
 
 ## Airstrip and community hall
 

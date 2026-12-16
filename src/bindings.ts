@@ -157,8 +157,9 @@ export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => voi
         <div class="io-grid" style="--rows:${Math.ceil((actions.length + Number(profile==='controller')) / 2)}">
           ${actions.map(a => button(a,`<span>${title(a)}</span><b>${current(a) || tr('Assign +','Tengja +')}</b>`)).join('')}
           ${profile === 'controller' ? button('rumble',
-            `<span>${tr('Vibration','Titringur')}</span><b>${inputs.config.rumble ? tr('On','Á') : tr('Off','Af')}</b>`,
-            'aria-pressed="' + inputs.config.rumble + '"') : ''}
+            `<span>${tr('Vibration','Titringur')}</span><b>${!rumbles() ? tr('Unavailable','Ekki í boði')
+              : inputs.config.rumble ? tr('On','Á') : tr('Off','Af')}</b>`,
+            rumbles() ? 'aria-pressed="' + inputs.config.rumble + '"' : 'aria-disabled="true"') : ''}
         </div>
         <div class="io-tools">${button('close','‹ &nbsp; ' + tr('Back','Til baka'))}
           ${selectable ? button('joycon','Joy-Con · ' + mode,'aria-label="' + tr('Change Joy-Con layout, currently ', 'Breyta Joy-Con stillingu, nú er valið ') + mode + '"') : ''}
@@ -183,12 +184,20 @@ export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => voi
     selected.scrollIntoView({block:'nearest',inline:'nearest'})
   }
 
+  // False only while every connected controller lacks a vibration output.
+  function rumbles() { return inputs.rumbleSupport !== 'no' }
+
   function click(e: MouseEvent) {
     const id = (e.target as Element).closest('button')?.dataset.io
     if (!id) return
     if (id in profiles) { profile = id as Profile; render(); return }
     if (id === 'joycon') { inputs.cycleJoyCon(); render('joycon'); return }
     if (id === 'rumble') {
+      // Connected controllers that cannot vibrate here keep the preference.
+      if (!rumbles()) {
+        info.textContent = tr('This controller cannot vibrate in the game.', 'Þessi fjarstýring getur ekki titrað í leiknum.')
+        return
+      }
       inputs.toggleRumble()
       render('rumble')
       info.textContent = tr('Supported pads only. Requires camera effects and full motion.',

@@ -13,8 +13,8 @@ const dt=1/120
 const car=cars[0]
 const gas:Drive={throttle:1,brake:0,steer:0,handbrake:false,boost:false,reset:false,shiftDown:false,shiftUp:false,clutch:0}
 const tap={...gas,handbrake:true}
-function approach(gap=10,assisted=false,turn:0|1=1) {
-  const r=new Race(tracks[0],car,makeTune(car),false,assisted?'rookie':'club',turn,assisted)
+function approach(gap=10,assisted=false,turn:0|1=1,level:'rookie'|'club'=assisted?'rookie':'club') {
+  const r=new Race(tracks[0],car,makeTune(car),false,level,turn,assisted)
   const g=r.padHop!.target!
   Object.assign(r,{countdown:0,nitro:.25,gear:4})
   Object.assign(r.player,{distance:g.distance-g.length*.5-gap,lateral:g.lateral,speed:35})
@@ -69,6 +69,41 @@ test('the approach teaches before the tap window and accepts a little lateness, 
   }
 })
 
+test('a tap at the first Hraun cue survives Rookie corner braking on the way to the strip',()=>{
+  const track=racingTracks.find(t=>t.id==='hraun')!
+  const r=new Race(track,car,makeTune(car),false,'rookie',1,true)
+  const gate=r.padHop!.target!
+  for(let i=0;i<2500 && r.padHop!.cue!=='hop';i++)r.step(dt,gas)
+  assert.equal(r.padHop!.cue,'hop')
+  let awards=0,braking=0
+  for(let i=0;i<160;i++) {
+    r.step(dt,i<7?tap:gas)
+    braking=Math.max(braking,r.assistBraking)
+    if(r.padHop!.flash===1) {
+      assert.equal(r.items.riddenPad,gate)
+      awards++
+    }
+  }
+  assert.ok(braking>.2)
+  assert.equal(awards,1)
+})
+
+test('only assisted Rookie gets extra travel time, without an earlier tap or an unlimited wait',()=>{
+  for(const [level,aided,gap,delay,won] of [
+    ['rookie',true,26,.76,false], ['rookie',true,21,.80,true], ['rookie',true,21,.91,false],
+    ['rookie',false,14,.56,false], ['club',true,14,.56,false], ['club',false,14,.56,false],
+  ] as const) {
+    const r=approach(gap,aided,1,level),gate=r.padHop!.target!
+    r.step(dt,tap)
+    // Place the first real pad contact on either side of the time limit.
+    r.time=delay
+    r.player.distance=gate.distance-gate.length*.5
+    drive(r,2)
+    assert.equal(r.items.riddenPad,gate)
+    assert.equal(r.padHop!.flash>0,won,[level,aided,delay].join(' '))
+  }
+})
+
 for(const [id,index] of [['saebol',0],['saebol',1],['brekka',1]] as const) {
   const track=racingTracks.find(t=>t.id===id)!
   const fork=raceStunts(track).forks[index]
@@ -90,6 +125,7 @@ for(const [id,index] of [['saebol',0],['saebol',1],['brekka',1]] as const) {
         r.step(dt,gas)
       }
       assert.equal(p.branch,side)
+      assert.equal(hop.offered,side===fork.fastSide)
       assert.equal(hop.cue,side===fork.fastSide?'flags':undefined)
       for(let i=0;p.distance<sill && i<360;i++) {
         if(side!==fork.fastSide) assert.equal(hop.cue,undefined)
@@ -115,6 +151,7 @@ test('a lane lock does not hide flags for a strip beyond the merge',()=>{
   r.keepLane()
   assert.equal(r.player.branch,1)
   hop.update(r,gas)
+  assert.equal(hop.offered,true)
   assert.equal(hop.cue,'flags')
 })
 

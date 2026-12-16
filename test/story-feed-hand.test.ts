@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, {type TestContext} from 'node:test'
 import { StoryPage } from '../src/story-games'
 import { FeedHand } from '../src/story-feed-hand'
 import { pausedPage, StoryHud } from '../src/story-hud'
@@ -158,7 +158,7 @@ test('taps and held pedals retain the original bite clock',()=>{
   }
 })
 
-test('the play button releases only its own key, even during a sweep or replay',t=>{
+function handControls(t:TestContext,id:'feed'|'rubbish'){
   class Node extends EventTarget {
     nodes=new Map<string,Node>()
     dataset={}
@@ -191,10 +191,37 @@ test('the play button releases only its own key, even during a sweep or replay',
   const root=new Node(),hud=new Node()
   Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>root}})
   const panel=new StoryHud({hud} as unknown as FieldContext,()=>{},()=>'')
-  const story=new StoryPlay(storyBook.find(c=>c.id==='feed')!,false)
+  const story=new StoryPlay(storyBook.find(c=>c.id===id)!,false)
   story.phase='drive'
   story.step=1
   const point=root.querySelector('canvas'),play=root.querySelector('.story-page-play')
+  return {point,play,panel,story,hud}
+}
+
+test('a released box follows the actual canvas endpoint even without a final move event',t=>{
+  const {point,panel,story}=handControls(t,'rubbish')
+  const notes:number[]=[]
+  const page=story.game=new StoryPage('rubbish',true,hz=>notes.push(hz))
+  panel.update(story,0)
+  const step=()=>page.update(1/60,idle)
+  point.send('pointerdown',{clientX:480})
+  point.send('pointerup',{clientX:480})
+  for(let i=0;i<120;i++)step()
+  assert.equal(page.play.score,1)
+  notes.length=0
+  point.send('pointerdown',{clientX:480,clientY:103})
+  step()
+  point.send('pointermove',{clientX:602})
+  step()
+  point.send('pointerup',{clientX:752})
+  point.send('lostpointercapture')
+  for(let i=0;i<120;i++)step()
+  assert.equal(page.play.score,2)
+  assert.deepEqual(notes,[783.99,493.88])
+})
+
+test('the play button releases only its own key, even during a sweep or replay',t=>{
+  const {point,play,panel,story,hud}=handControls(t,'feed')
   for(const release of ['before','during','replay']){
     const a=dinner()
     story.game=a.page

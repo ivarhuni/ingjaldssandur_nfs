@@ -58,6 +58,28 @@ function setup(motion=true,saved?:string) {
   return {story,run,draw,model,root,rolls,roll,gate,frame,field,settled}
 }
 
+test('the same straw and twine follow the roll from the press to the field',()=>{
+  const {model,roll,rolls}=setup(true)
+  const held=roll.geometry,field=rolls.geometry
+  assert.deepEqual(held.attributes.color.array,field.attributes.color.array)
+  assert.deepEqual(held.index!.array,field.index!.array)
+  // One field roll used to need 2,368 triangles. Keep both below that.
+  assert.ok(held.index!.count<=2368*3)
+  model.setLoad(.8)
+  const winding=held.drawRange.count
+  assert.ok(winding>0 && winding<held.index!.count)
+  model.setLoad(1)
+  assert.ok(held.drawRange.count>=held.index!.count)
+  model.setLoad(.3)
+  assert.equal(held.drawRange.count,winding)
+  // The cut ends, body and cords must still fit under the wrapping film.
+  const point=new T.Vector3()
+  for(let i=0;i<held.attributes.position.count;i++) {
+    point.fromBufferAttribute(held.attributes.position,i)
+    assert.ok(Math.abs(point.x)<.71 && Math.hypot(point.y,point.z)<.62)
+  }
+})
+
 test('the assisted press winds one bale, tips the first two out behind it and cuts to the third on the page',()=>{
   for(const hz of [30,60,120])for(const player of ['solo','half','pair','boost'])for(const motion of [true,false]){
     const {story,run,draw,rolls,roll,gate,frame,field,settled}=setup(motion)
@@ -80,6 +102,7 @@ test('the assisted press winds one bale, tips the first two out behind it and cu
       const count=story.step?3:story.target
       if(story.phase!=='drive')break
       assert.equal(rolls.count+Number(roll.visible),count+Number(story.progress>0),label)
+      if(roll.visible)assert.equal(roll.geometry.drawRange.count<roll.geometry.index!.count,story.progress>0,label)
       if(story.progress>0){
         assert.ok(roll.visible)
         assert.equal(roll.scale.z,Math.sqrt(story.progress))

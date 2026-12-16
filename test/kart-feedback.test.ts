@@ -340,3 +340,51 @@ test('a slide charged on a boost lane rumbles once when the stored thrust reache
   feedback.update(f,pad,850)
   assert.equal(pulses.length,1)
 })
+
+test('SDL drives the motors of a native pad Chromium cannot vibrate, and the setting says when nothing can',()=>{
+  const requests:unknown[][]=[]
+  const native:{id:string,index:number,axes:number[],buttons:number[],standard:boolean,rumble?:boolean}[]=[]
+  const browser:Gamepad[]=[]
+  const host=Object.assign(new EventTarget(),{
+    sandur:{getJoysticks:()=>native,rumble:(...args:unknown[])=>{requests.push(args)}},
+    navigator:{getGamepads:()=>browser},
+  }) as unknown as Window
+  const i=new Inputs(host)
+  assert.equal(i.rumbleSupport,'none')
+  const sense={id:'DualSense',index:100,axes:[0,0,0,0],buttons:Array(18).fill(0),standard:true,rumble:true}
+  native.push(sense)
+  sense.buttons[7]=1
+  i.poll()
+  assert.equal(i.device,'DualSense')
+  assert.equal(i.rumbleSupport,'yes')
+  const f=race()
+  i.feedback(f,true)
+  f.driftTier=1
+  i.feedback(f,true)
+  // The strong low-frequency motor takes strongMagnitude.
+  assert.deepEqual(requests,[[100,{low:.04,high:.24,ms:28}]])
+  i.feedback(f,false)
+  assert.deepEqual(requests.at(-1),[100,{low:0,high:0,ms:0}])
+
+  // No SDL motor: the browser copy's actuator is the fallback.
+  sense.rumble=false
+  const mirror=controller('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')
+  browser.push(mirror.pad)
+  requests.length=0
+  f.driftTier=0
+  i.poll()
+  i.feedback(f,true)
+  f.driftTier=1
+  i.feedback(f,true)
+  assert.equal(requests.length,0)
+  assert.equal(mirror.pulses.length,1)
+  assert.equal(i.rumbleSupport,'yes')
+
+  // Neither SDL nor Chromium can vibrate it.
+  browser.length=0
+  i.poll()
+  assert.equal(i.rumbleSupport,'no')
+  i.feedback(f,true)
+  assert.equal(requests.length,0)
+  i.dispose()
+})

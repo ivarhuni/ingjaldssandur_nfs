@@ -1,8 +1,9 @@
 import type { Soundtrack } from './audio'
+import type { DriverPair } from './finish-pair'
 import type { Race } from './race'
 import { Motion } from './replay'
-import type { SplitControls } from './split-controls'
-import { SplitHud } from './split-hud'
+import type { SplitControls, SplitDrive } from './split-controls'
+import { SplitHud, type SeatHints } from './split-hud'
 import { SplitRace } from './split-race'
 import type { Stage } from './stage'
 import type { Drive, Tune } from './types'
@@ -11,25 +12,41 @@ import type { Drive, Tune } from './types'
 // display, but never repeat it across the multiple physics ticks of a slow frame.
 export class SplitClock {
   private remainder=0
-  private pending?:[Drive,Drive]
+  private pending?:[SplitDrive,SplitDrive]
+  private readonly held=[false,false]
+
+  get handbrakes():readonly boolean[] {return this.held}
 
   clear() {
     this.pending=undefined
     this.remainder=0
+    this.held.fill(false)
   }
 
-  advance(dt:number,drives:[Drive,Drive],tick:(a:Drive,b:Drive)=>void) {
+  // A completed tap gets one tick. A real hold always uses the live level.
+  private sample(i:number,drive:SplitDrive):Drive {
+    if(drive.handbrakeTap) {
+      drive.handbrakeTap=false
+      // Consecutive true ticks would extend the old slide instead of hopping.
+      if(!this.held[i] && !drive.handbrake && !drive.reset)drive={...drive,handbrake:true}
+    }
+    this.held[i]=drive.handbrake
+    return drive
+  }
+
+  advance(dt:number,drives:[SplitDrive,SplitDrive],tick:(a:Drive,b:Drive)=>void) {
     const period=1/120
     for(const i of [0,1] as const) {
       const last=this.pending?.[i]
       const now=drives[i]
       if(last?.reset) now.reset=true
+      if(last?.handbrakeTap) now.handbrakeTap=true
       if(last?.item) {now.item=true;now.itemBack=last.itemBack}
     }
     this.remainder+=dt
     this.pending=drives
     while(this.remainder>=period) {
-      tick(...drives)
+      tick(this.sample(0,drives[0]),this.sample(1,drives[1]))
       this.remainder-=period
       this.pending=undefined
       for(const drive of drives) drive.item=drive.itemBack=drive.reset=false
@@ -44,25 +61,31 @@ export class SplitSession {
   private readonly top:Motion
   private readonly bottom:Motion
   private readonly hud:SplitHud
-  private devices:readonly [string,string]
-  private keys:readonly [string,string]
+  private hints:readonly [SeatHints,SeatHints]
 
-  constructor(host:HTMLElement,readonly controls:SplitControls,first:Race,tune:Tune) {
+  constructor(host:HTMLElement,readonly controls:SplitControls,first:Race,tune:Tune,drivers:DriverPair) {
     this.grid=new SplitRace(first,tune)
     this.top=new Motion(first,true)
     this.bottom=new Motion(this.second,true)
-    this.hud=new SplitHud(host)
-    this.devices=controls.devices
-    this.keys=this.itemKeys()
+    this.hud=new SplitHud(host,drivers)
+    this.hints=this.bindings()
   }
 
   get second() {return this.grid.second}
-  private itemKeys() { return [this.controls.binding(0,'item'),this.controls.binding(1,'item')] as const }
+  private bindings() {
+    const devices=this.controls.devices
+    const seat=(i:0|1):SeatHints=>({
+      controller:devices[i], use:this.controls.binding(i,'item'),
+      brakeKey:this.controls.binding(i,'handbrake'), rearKey:this.controls.binding(i,'itemBack'),
+      boostKey:this.controls.binding(i,'boost'), aiming:false,
+    })
+    return [seat(0),seat(1)] as const
+  }
   resume() {
+    // Only a hold the cars already saw can continue through pause.
+    this.controls.resume(this.timer.handbrakes)
     this.timer.clear()
-    this.controls.resume()
-    this.devices=this.controls.devices
-    this.keys=this.itemKeys()
+    this.hints=this.bindings()
   }
 
   private tick=(a:Drive,b:Drive)=>{
@@ -73,10 +96,17 @@ export class SplitSession {
   }
 
   frame(dt:number,stage:Stage,audio:Soundtrack) {
+    if(this.controls.disconnected) {
+      this.timer.clear()
+      return false
+    }
     const alpha=this.timer.advance(dt,this.controls.read(),this.tick)
     const {first,second}=this.grid
     stage.drawSplit(this.top.view(alpha),this.bottom.view(alpha),dt)
-    this.hud.update(first,second,this.devices,this.keys)
+    const [top,bottom]=this.hints
+    top.aiming=this.controls.aimingBack(0)
+    bottom.aiming=this.controls.aimingBack(1)
+    this.hud.update(first,second,top,bottom)
     // One shared engine mix. Follow the remaining driver after P1 finishes.
     audio.update(dt,first.player.finished===null?first:second)
     return this.grid.done

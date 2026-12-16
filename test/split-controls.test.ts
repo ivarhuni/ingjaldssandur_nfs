@@ -61,6 +61,133 @@ test('shared keyboard drives, slides, boosts, recovers and throws independently 
   assert.deepEqual(input.actions(true),['pause'],'restore the personal keyboard remap on exit')
 })
 
+test('live rear aim stays local to each keyboard seat without changing an earlier throw',()=>{
+  const {start,key,tap}=fixture()
+  const {controls,read}=start()
+  const aim=()=>[controls.aimingBack(0),controls.aimingBack(1)]
+  key('KeyB')
+  assert.deepEqual(aim(),[true,false])
+  tap('KeyV');key('KeyB',false)
+  tap('Enter');key('KeyN')
+  assert.deepEqual(aim(),[false,true])
+  const [a,b]=read()
+  assert.ok(a.item && a.itemBack)
+  assert.ok(b.item && !b.itemBack)
+  assert.deepEqual(aim(),[false,true])
+  key('KeyN',false)
+  assert.deepEqual(aim(),[false,false])
+  controls.dispose()
+})
+
+test('live aim uses every bound modifier beside a pad and follows the pad latch',()=>{
+  const ps=pad(0)
+  const {input,pads,start,key,tap}=fixture(ps)
+  input.config.keyboard={KeyG:'item',KeyH:'itemBack',KeyJ:'itemBack'}
+  const {controls,read}=start()
+  assert.deepEqual(controls.devices,['Keyboard','DualSense'])
+  const aim=()=>[controls.aimingBack(0),controls.aimingBack(1)]
+  key('KeyH');key('KeyJ');key('KeyH',false)
+  assert.deepEqual(aim(),[true,false])
+  tap('KeyG');key('KeyJ',false)
+  ps.axes[1]=.63
+  assert.ok(read()[0].itemBack)
+  assert.deepEqual(aim(),[false,false])
+  // The default dead zone maps roughly .64/.48 travel to the .55/.35 thresholds.
+  ps.axes[1]=.65;input.poll()
+  assert.deepEqual(aim(),[false,false],'the HUD must not sample or latch a new axis value')
+  read()
+  assert.deepEqual(aim(),[false,true])
+  ps.axes[1]=.5;ps.buttons[4].value=1
+  assert.ok(read()[1].itemBack)
+  assert.deepEqual(aim(),[false,true])
+  key('KeyH');ps.axes[1]=.47;ps.buttons[4].value=0;read()
+  assert.deepEqual(aim(),[true,false])
+  key('KeyH',false);ps.axes[1]=1;input.poll();controls.resume()
+  assert.deepEqual(aim(),[false,true])
+  pads.pop();read()
+  assert.deepEqual(aim(),[false,false])
+  controls.dispose()
+})
+
+test('split handbrake taps survive a keyup between polls without becoming held keys',()=>{
+  const {key,tap,input,start}=fixture()
+  input.config.keyboard.KeyM='restart'
+  const {controls,read}=start()
+  tap('Space');tap('KeyM')
+  assert.ok(read().every(d=>d.handbrakeTap && !d.handbrake))
+  assert.ok(read().every(d=>!d.handbrakeTap && !d.handbrake))
+  key('KeyM')
+  assert.deepEqual(read().map(d=>!!d.handbrakeTap),[false,true])
+  key('KeyM',true,true)
+  const held=read()[1]
+  assert.ok(held.handbrake && !held.handbrakeTap)
+  controls.resume([false,true])
+  const carried=read()[1]
+  assert.ok(carried.handbrake && !carried.handbrakeTap)
+  input.clear();input.clear(true);controls.resume([false,true])
+  assert.ok(!read()[1].handbrake,'never synthesize a key after the menu cleared it')
+  key('KeyM',false);tap('KeyM')
+  assert.ok(read()[1].handbrakeTap,'a fresh tap after release must rearm even inside one poll')
+  controls.dispose()
+})
+
+for(const slot of [0,3])test('a continuing slide survives pause but cannot transfer to a replacement in slot '+slot,()=>{
+  const a=pad(0),b=pad(1)
+  const {input,start,pads}=fixture(a,b)
+  const {controls,read}=start()
+  a.buttons[5].value=b.buttons[5].value=1
+  assert.ok(read().every(d=>d.handbrakeTap))
+  a.buttons[5].value=.4
+  input.clear();input.poll();input.clear(true)
+  controls.resume([true,false])
+  const [slide,queued]=read()
+  assert.ok(slide.handbrake && !slide.handbrakeTap,'preserve an existing slide below the press threshold')
+  assert.ok(!queued.handbrake && !queued.handbrakeTap,'discard a zero-step press')
+  b.buttons[5].value=0;read()
+  b.buttons[5].value=1
+  assert.ok(read()[1].handbrakeTap)
+  pads.shift();input.poll()
+  assert.ok(controls.disconnected)
+  const replacement=pad(slot)
+  replacement.buttons[5].value=1
+  pads.push(replacement);input.poll();controls.resume([true,true])
+  const [newcomer,survivor]=read()
+  assert.ok(!newcomer.handbrake && !newcomer.handbrakeTap)
+  assert.ok(survivor.handbrake && !survivor.handbrakeTap)
+  controls.resume()
+  assert.ok(read().every(d=>!d.handbrake && !d.handbrakeTap),'a fresh grid has no prior slide')
+  controls.dispose()
+})
+
+test('a remapped handbrake follows the assigned keys and pad hysteresis across resume',()=>{
+  const pad2=pad(2,'DualShock 4')
+  const {input,start,tap,pads}=fixture(pad2)
+  input.config.keyboard={KeyK:'handbrake'}
+  input.config.dualshock.handbrake={...input.config.dualshock.handbrake!,index:17,alternate:undefined}
+  const {controls,read}=start()
+  tap('Space');pad2.buttons[5].value=1
+  assert.ok(read().every(d=>!d.handbrakeTap && !d.handbrake))
+  tap('KeyK');pad2.buttons[17].value=.55
+  const [keyboard,controller]=read()
+  assert.ok(keyboard.handbrakeTap && !keyboard.handbrake)
+  assert.ok(controller.handbrakeTap && controller.handbrake)
+  pad2.buttons[17].value=.4
+  const held=read()[1]
+  assert.ok(!held.handbrakeTap && held.handbrake)
+  tap('KeyK');controls.resume()
+  assert.ok(read().every(d=>!d.handbrakeTap && !d.handbrake))
+  pad2.buttons[17].value=1
+  assert.ok(read().every(d=>!d.handbrakeTap && !d.handbrake),'the pad never released below .35')
+  pad2.buttons[17].value=.34;read()
+  pad2.buttons[17].value=.55
+  assert.ok(read()[1].handbrakeTap)
+  pads.pop();tap('KeyK')
+  assert.ok(read().every(d=>!d.handbrakeTap && !d.handbrake))
+  pads.push(pad2);input.poll();controls.resume()
+  assert.ok(read().every(d=>!d.handbrakeTap && !d.handbrake))
+  controls.dispose()
+})
+
 test('a pad beside the keyboard respects both remaps and keeps rear aim local to each driver',()=>{
   const ps=pad(2,'DualShock 4')
   const {input,start,tap,key}=fixture(ps)

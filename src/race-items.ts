@@ -11,7 +11,7 @@ const circuitItems = [...practiceItemKinds,'spring','parcel'] as const
 export const itemKinds = [...circuitItems,'wool','wave','jet'] as const
 export type ItemKind = typeof itemKinds[number]
 export const canAimBack = (kind:ItemKind) => kind==='bale' || kind==='tyre' || kind==='parcel'
-const defensive = (kind:ItemKind|null) => kind==='shield' || kind==='wool' || kind==='spring'
+export const defensive = (kind:ItemKind|null) => kind==='shield' || kind==='wool' || kind==='spring'
 
 function circuitDeck(id:string):readonly ItemKind[] {
   switch(id){
@@ -38,6 +38,9 @@ const minimumBoostRadius=48
 const waitingForTarget=.01
 const proLeaderBonus=1.1
 const recoveryTime=6.5
+// While only the corner assist brakes a local assisted Rookie seat, each
+// strip and each item boost keeps this much time for the same push after.
+const assistHold=.25
 
 const labels = {
   bale: ['Hay bale','Heyrúlla','Chase the next car','Eltu næsta bíl'],
@@ -183,6 +186,10 @@ class Choice {
   pad?:ItemGate
   padEnd=0
   lastAt=0
+  heldEnd=0
+  padHold=0
+  turboHold=0
+  turboSeen=0
   pick(deck:readonly ItemKind[],key:number, rank:number, count:number, nearFinish:boolean, magnet:boolean, lane:number, separated:boolean):ItemKind {
     const weights=rank===1 ? (nearFinish?frontRun:lead)
       : nearFinish?lastRun:separated?recover:rank===count?chase:pack
@@ -579,7 +586,7 @@ export class RaceItems {
             choice.autoTimer=Math.max(waitingForTarget,Math.min(choice.autoTimer||wait,wait)-dt)
           }
           if(choice.queue || (help && this.assistReady(i)) ||
-              (!input && !network && this.botReady(i)))this.use(i)
+              (!input && !network && this.botReady(i)))this.use(i,dt)
         }
       }
       if(choice.pad)this.ride(i,choice.pad)
@@ -690,7 +697,7 @@ export class RaceItems {
   }
 
   private apply(dt:number,index:number,input?:Commands){
-    const p=this.racers[index],s=this.states[index]
+    const p=this.racers[index],s=this.states[index],c=this.choices[index]
     const protectedDriver=this.helps(index)
     if(s.slow>0){
       // A full patch costs about 14% of coasting speed. Even at high
@@ -711,9 +718,24 @@ export class RaceItems {
         const cap=Math.min(p.boostTop??92,protectedDriver?78:92)
         p.speed+=Math.min(Math.max(0,cap-p.speed),Math.min(22,force)*dt)
       }
-      s.pad=Math.max(0,s.pad-dt)
-      s.turbo=Math.max(0,s.turbo-dt)
+      // Each new strip or item boost gets its own short hold. The driver's
+      // own brake, handbrake or lift spends boost time as usual.
+      if(c.heldEnd!==c.padEnd){c.heldEnd=c.padEnd;c.padHold=assistHold}
+      if(s.turbo>c.turboSeen)c.turboHold=assistHold
+      let padHeld=0,turboHeld=0
+      if(p.brake && input && !input.handbrake && (input.brake??0)<=.08 && (input.throttle??1)>.12 &&
+          this.assistedLocal(index)){
+        if(s.pad>0)c.padHold-=padHeld=Math.min(dt,c.padHold)
+        if(s.turbo>0)c.turboHold-=turboHeld=Math.min(dt,c.turboHold)
+      }
+      s.pad=Math.max(0,s.pad-dt+padHeld)
+      s.turbo=Math.max(0,s.turbo-dt+turboHeld)
     }
+    c.turboSeen=s.turbo
+  }
+
+  private assistedLocal(index:number) {
+    return !this.network && index<this.localCount && this.difficulty==='rookie' && this.helps(index)
   }
 
   // Strictly ahead for homing, in road space for a loose tyre or oil slick.
@@ -875,7 +897,7 @@ export class RaceItems {
     return others>=2
   }
 
-  private use(index:number) {
+  private use(index:number,dt:number) {
     const s=this.states[index]
     const choice=this.choices[index]
     const back=choice.aimBack
@@ -894,7 +916,13 @@ export class RaceItems {
       case 'wool':
       case 'wave':
       case 'jet':
-        if(item==='spring')s.immune=Math.max(s.immune,itemTime.spring)
+        if(item==='spring'){
+          // A prompt press must cover the warning it answers. The timer
+          // already advanced this tick, but contact is resolved below.
+          // Snapshot it once so later alerts cannot prolong this guard.
+          const remaining=s.warning>0 ? Math.min(itemTime.warning,s.warning+dt) : 0
+          s.immune=Math.max(s.immune,itemTime.spring,remaining)
+        }
         if(item==='wool'){
           this.guardTail[index]=undefined
           s.shield=itemTime.woolGuard
@@ -1115,7 +1143,7 @@ export class RaceItems {
   // covers loose hazards and a close bale after its launch grace. The hazard
   // is spent and the normal block mark still appears. No free immunity.
   private assistedSave(index:number,shot:ItemShot) {
-    if(this.network || index>=this.localCount || this.difficulty!=='rookie' || !this.helps(index))return false
+    if(!this.assistedLocal(index))return false
     return shot!==this.shown[index] || this.shownFor[index]+1e-8<1
   }
 
@@ -1145,7 +1173,7 @@ export class RaceItems {
       (this.helps(index)?.55:1)
     driver.speed*=1-penalty*severity
     s.hit=itemTime.hit
-    if(!this.network && index<this.localCount && this.difficulty==='rookie' && this.helps(index)){
+    if(this.assistedLocal(index)){
       this.choices[index].baleRest=12
     }
     s.immune=itemTime.immune

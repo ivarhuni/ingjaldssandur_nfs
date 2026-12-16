@@ -128,6 +128,76 @@ test('a solo driver can call a sheep early without playing the helper note',()=>
   assert.equal(notes(),0)
 })
 
+test('one early co-op tap prepares a bale without changing speed, pickup timing or the following row',()=>{
+  for(const hz of [30,60,120]){
+    const early=start('bale'), normal=start('bale')
+    for(const {story} of [early,normal])begin(story)
+    const team={...drive,helper:true}
+    let pressed=false, winding=false, prompts=0
+    for(let i=0;i<15*hz && early.story.target===0;i++) {
+      const now=early.story.distance<=19 && !pressed
+      if(early.story.baleCue==='bale')prompts++
+      const expected=normal.story.distance<=16
+      early.tick({...team,item:now},1/hz)
+      // Give the comparison tractor the helper edge on the same tick it
+      // crosses 16 m. Both use the real vehicle and normal steering aid.
+      normal.tick({...team,item:!winding && (expected || early.story.distance<=16)},1/hz)
+      if(now) {
+        pressed=true
+        assert.equal(early.story.baleCue,'tied')
+        assert.equal(early.notes(),1)
+        assert.equal(early.story.progress,0)
+        assert.equal(early.story.helped,false)
+      }
+      assert.equal(early.run.speed,normal.run.speed)
+      assert.equal(early.story.progress,normal.story.progress)
+      if(!winding && early.story.progress>0) {
+        winding=true
+        assert.ok(early.story.distance<=16 && early.story.distance>9)
+        assert.ok(early.story.helped && normal.story.helped)
+        assert.equal(early.story.baleReady,false)
+      }
+    }
+    assert.ok(pressed && winding && prompts>0)
+    assert.equal(early.story.target,1)
+    assert.notEqual(early.story.baleCue,'tied')
+    assert.equal(early.notes(),1)
+    assert.equal(early.sounds(),1)
+    for(let i=0;i<18*hz && early.story.target===1;i++)early.tick(team,1/hz)
+    assert.equal(early.story.target,2)
+    assert.equal(early.story.helped,false)
+    assert.equal(early.notes(),1)
+  }
+})
+
+test('only a new helper press gets twine, with one note per row and no queued press after recovery',()=>{
+  const {story,run,tick,notes}=start('bale')
+  begin(story)
+  const pull={...drive,item:true,helper:true}
+  tick(drive)
+  assert.ok(story.distance>23)
+  story.update(0,run,pull)
+  assert.equal(story.baleReady,false)
+  tick({...drive,item:true})
+  assert.equal(story.baleReady,false)
+  tick(pull)
+  assert.equal(story.baleReady,false)
+  assert.equal(notes(),0)
+  for(let i=0;i<900 && story.distance>22;i++)tick(drive)
+  assert.equal(story.baleCue,'bale')
+  story.update(0,run,pull)
+  assert.equal(story.baleReady,false)
+  tick({...drive,item:true})
+  assert.equal(story.baleReady,false)
+  tick(pull);tick(pull)
+  assert.ok(story.baleReady)
+  assert.equal(notes(),1)
+  story.place(run)
+  assert.equal(story.baleReady,false)
+  tick(drive)
+  assert.notEqual(story.baleCue,'tied')
+})
+
 test('clipping the ring starts one pickup even when the tyres cross between frames',()=>{
   const store=memory()
   const {story,run,tick,sounds}=start('rubbish',store)

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { InstancedMesh, Matrix4, Vector3 } from 'three'
+import { InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from 'three'
 import { dwelling } from '../src/farm-buildings'
 import { FarmKit } from '../src/farm-kit'
 import { parcels } from '../src/farm-parcels'
@@ -75,5 +75,43 @@ test('the hall’s stepped footing, eaves and verge boards stay inside the exist
       assert.ok(p.size.y > .24 && p.top < 5.65)
       assert.ok(Math.abs(p.at.z) + p.size.z / 2 < length / 2 + .36, 'behind the entrance garlands')
     }
+  }
+})
+
+test('the hall shares feathered wall shading with the ground contact draw, behind the glass', () => {
+  const kit = new FarmKit(() => 0, 'day')
+  const [, , , , w, d] = parcels.find(([id]) => id === 'vonarland')!
+  dwelling(kit.world, 'vonarland', w, d)
+  const root = kit.finish()
+  const shade = root.getObjectByName('Farm contact shadows')
+  const boxes = root.getObjectByName('Farms · box')
+  assert.ok(shade instanceof Mesh && boxes instanceof InstancedMesh)
+  const ray = new Raycaster()
+  const tint = shade.geometry.getAttribute('color')
+  const opacity = (x: number, y: number, rear = false) => {
+    if (rear) ray.set(new Vector3(x, y, -10), new Vector3(0, 0, 1))
+    else ray.set(new Vector3(10, y, x), new Vector3(-1, 0, 0))
+    const hits = ray.intersectObject(shade)
+    assert.ok(hits.length <= 1, 'no overlapping wash')
+    if (!hits.length) return 0
+    const {face, barycoord} = hits[0]
+    assert.ok(face && barycoord)
+    return tint.getW(face.a) * barycoord.x + tint.getW(face.b) * barycoord.y + tint.getW(face.c) * barycoord.z
+  }
+  const eave = opacity(-2, 2.99)
+  assert.ok(eave > .12 && eave <= .18)
+  assert.ok(opacity(-2, 2.82) < eave && opacity(-2, 2.82) > .04)
+  assert.equal(opacity(-2, 2.65), 0)
+  assert.equal(opacity(-2, 1.6), 0)
+  assert.ok(opacity(-2, .42) > opacity(-2, .8))
+  for (const x of [-w / 4, w / 4]) {
+    assert.ok(opacity(x, 4.3, true) > opacity(x, 3.86, true))
+    assert.equal(opacity(x, 2, true), 0)
+  }
+  for (const z of [1.55, 3.66]) {
+    ray.set(new Vector3(10, 2.46, z), new Vector3(-1, 0, 0))
+    const pane = ray.intersectObject(boxes)[0]
+    const wash = ray.intersectObject(shade)[0]
+    assert.ok(pane && !wash)
   }
 })

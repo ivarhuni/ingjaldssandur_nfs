@@ -1,6 +1,7 @@
 import {strict as assert} from 'node:assert'
 import {registerHooks} from 'node:module'
 import {test} from 'node:test'
+import type {SplitDrive} from '../src/split-controls'
 import type {Drive} from '../src/types'
 
 registerHooks({
@@ -9,7 +10,7 @@ registerHooks({
   load:(url,context,next)=>url.endsWith('.css') ? {format:'module',source:'',shortCircuit:true} : next(url,context),
 })
 const {SplitClock}=await import('../src/split-session')
-const pedal=(partial:Partial<Drive>={}):Drive=>({
+const pedal=(partial:Partial<SplitDrive>={}):SplitDrive=>({
   throttle:0,steer:0,brake:0,clutch:0,boost:false,handbrake:false,reset:false,
   shiftUp:false,shiftDown:false,...partial,
 })
@@ -34,11 +35,44 @@ test('split inputs bridge zero-step frames once and keep aim paired with the pre
   }
 })
 
-test('pause discards queued item, reset and fractional time for both seats',()=>{
+test('a released handbrake tap lasts one tick, while a held slide uses the current level',()=>{
+  const clock=new SplitClock()
+  const ticks:boolean[][]=[]
+  const tick=(a:Drive,b:Drive)=>ticks.push([a.handbrake,b.handbrake])
+  const press=()=>pedal({handbrakeTap:true,handbrake:true})
+  clock.advance(1/480,[press(),pedal()],tick)
+  assert.deepEqual(clock.handbrakes,[false,false])
+  clock.advance(1/480,[pedal(),pedal()],tick)
+  clock.advance(1/40,[pedal(),press()],tick)
+  assert.deepEqual(ticks,[[true,true],[false,true],[false,true]])
+  assert.deepEqual(clock.handbrakes,[false,true])
+  ticks.length=0
+  clock.advance(0,[pedal(),pedal({handbrake:true})],tick)
+  clock.advance(1/60,[pedal({handbrakeTap:true}),pedal()],tick)
+  assert.deepEqual(ticks,[[true,false],[false,false]],'a zero-tick hold cannot extend the slide')
+  ticks.length=0
+  clock.advance(1/120,[press(),pedal()],tick)
+  clock.advance(1/120,[pedal({handbrakeTap:true}),pedal()],tick)
+  assert.deepEqual(ticks,[[true,false],[false,false]],'no extra hold from a second tap without a release tick')
+})
+
+test('reset consumes a pending hop only for the recovering driver',()=>{
+  const clock=new SplitClock()
+  const ticks:boolean[][]=[]
+  const tick=(a:Drive,b:Drive)=>ticks.push([a.handbrake,a.reset,b.handbrake,b.reset])
+  clock.advance(0,[pedal({handbrakeTap:true}),pedal({reset:true})],tick)
+  clock.advance(1/60,[pedal({reset:true}),pedal({handbrakeTap:true})],tick)
+  assert.deepEqual(ticks,[[false,true,false,true],[false,false,false,false]])
+  clock.advance(0,[pedal({handbrakeTap:true}),pedal({handbrakeTap:true})],tick)
+  clock.advance(1/120,[pedal(),pedal({reset:true})],tick)
+  assert.deepEqual(ticks.at(-1),[true,false,false,true])
+})
+
+test('pause discards queued handbrake, item, reset and fractional time for both seats',()=>{
   const clock=new SplitClock()
   let steps=0
-  const tick=(a:Drive,b:Drive)=>{steps++;assert.ok(!a.reset && !b.item)}
-  clock.advance(1/240,[pedal({reset:true}),pedal({item:true})],tick)
+  const tick=(a:Drive,b:Drive)=>{steps++;assert.ok(!a.reset && !b.item && !b.handbrake)}
+  clock.advance(1/240,[pedal({reset:true}),pedal({item:true,handbrakeTap:true})],tick)
   clock.clear()
   clock.advance(1/240,[pedal(),pedal()],tick)
   assert.equal(steps,0)

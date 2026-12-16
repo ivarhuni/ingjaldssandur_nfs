@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cars, makeTune } from '../src/cars'
 import { turboSeconds } from '../src/circuit-drift'
-import { assistedPrompts, autoUsePercent, dodgeSide, driftButton, driftPercent, driftPrompt, driftStage, incomingFromFront, incomingLabel, incomingSide, incomingThreat, laneHint, latestPickup, pickupLane, powerEffect, powerFraction, powerIcon, powerSlot, recentSave, recentUse } from '../src/hud-powers'
+import { assistedPrompts, autoUsePercent, dodgeSide, driftButton, driftPercent, driftPrompt, driftRewardTier, driftStage, incomingFromFront, incomingLabel, incomingSide, incomingThreat, laneHint, latestPickup, pickupLane, powerEffect, powerFraction, powerIcon, powerSlot, recentSave, recentUse } from '../src/hud-powers'
 import { prizeReel } from '../src/hud-item-art'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import { Race } from '../src/race'
@@ -350,6 +350,24 @@ test('a missed pedal and a pending corner exit each show their own remaining tim
   race.driftExit={stage:'banked',tier:2,fill:.8}
   assert.equal(driftStage(race,true),'banked')
   assert.equal(driftPercent(race),80)
+})
+
+test('the drift reward belongs to each driver even when both timer bars look full',()=>{
+  const a=circuit(), b=circuit()
+  a.driftExit={stage:'banked',tier:1,fill:1}
+  b.miniTurboTier=3
+  b.miniTurbo=turboSeconds[3]
+  assert.equal(driftPercent(a),100)
+  assert.equal(driftPercent(b),100)
+  assert.equal(driftRewardTier(a,driftStage(a,false)),1)
+  assert.equal(driftRewardTier(b,driftStage(b,false)),3)
+  b.items.player.pad=.1
+  assert.equal(driftStage(b,false),'banked')
+  assert.equal(driftRewardTier(b,driftStage(b,false)),3)
+  a.driftExit=undefined
+  a.driftTier=2
+  a.driftCharge=.71
+  assert.equal(driftRewardTier(a,driftStage(a,false)),2)
 })
 
 test('a saved drift keeps the remaining rail while another boost or braking help has priority',()=>{

@@ -124,6 +124,28 @@ test('the skip takes precisely the matching sack just after each half-slot bound
   }
 })
 
+test('each timber bundle leaves the trailer exactly when it appears on the stand',()=>{
+  const chapter=storyBook.find(c=>c.id==='bonfire')!
+  const rig=build('bonfire'),bundles=all(rig,'Clean timber')
+  const root=new T.Group(),run={x:0,z:0,yaw:0,speed:0}
+  const story=new StoryPlay(chapter,false)
+  const world=new StoryWorld({root,ground:()=>0,light:chapter.light,winter:true},story)
+  const stand=root.getObjectsByProperty('name','Heim · clean timber')
+  story.phase='drive'
+  story.step=1
+  for(const motion of [true,false]) {
+    for(const p of [0,.25,.250001,.75,.750001,.9,0]) {
+      story.progress=p
+      rig.setLoad(story.cargo)
+      rig.haul?.(story,-1,motion)
+      world.update(0,run)
+      assert.equal(story.cargo,2)
+      assert.deepEqual(stand.map(o=>o.visible),[p>.25,p>.75])
+      assert.deepEqual(bundles.map(o=>o.visible),[p<=.25,p<=.75])
+    }
+  }
+})
+
 test('the trailer turns at its coupling and follows the grade under its own axle',()=>{
   const elevation=(_x:number,z:number)=>Math.max(0,z-2.11)*.09
   const rig=build('feed',elevation)

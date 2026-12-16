@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { bellFlight } from './race-festival-bell'
 import { fenceGulls } from './race-festival-gulls'
+import { skippingShell } from './scallop-kite'
 import { RunwaySalute } from './runway-salute'
 import { blue, coral, Craft, gold, ink, pivot, rose, sea, snow, tau, wood, type Festival } from './race-festival-kit'
 
@@ -156,6 +157,7 @@ export function whale(fair:Festival) {
       body.rotation.y=-.08+.15*Math.sin(.61*t+i)
     })
   }
+  skippingShell(fair)
 }
 
 export function windsocks(fair:Festival) {

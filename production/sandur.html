@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="is">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Need For Speed: Ingjaldssandur · Sandur</title>
+<style>
+  * { box-sizing:border-box }
+  :root { color-scheme:dark; color:#faf9f6; background-color:#0d0f13; --red:#ff5632; --line:#30333a }
+  body { margin:0; color:#faf9f6; background-color:#0d0f13; font:15px/1.35 system-ui,sans-serif }
+  main { width:min(94vw,1840px); margin:auto; padding:clamp(20px,5vh,70px) 0 }
+  header,footer { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap }
+  h1 { margin:0; font-size:clamp(26px,2.65vw,52px); font-weight:950; letter-spacing:-.04em; text-transform:uppercase; transform:skewX(-12deg) }
+  h1 b { color:var(--red); font-weight:inherit }
+  .place { font-weight:750; text-transform:uppercase; letter-spacing:.17em; font-size:12px }
+  .place::before { content:''; display:inline-block; width:27px; margin:0 13px 4px 0; border-top:2px solid var(--red) }
+  section { margin:clamp(17px,3vh,32px) 0 14px; display:grid; grid-template-columns:1fr clamp(315px,24vw,432px); gap:28px }
+  video { display:block; width:100%; aspect-ratio:16/9; background:#050608; object-fit:contain }
+  nav { display:flex; flex-direction:column; height:0; min-height:100%; overflow:auto; scrollbar-width:thin; scrollbar-color:#474c52 transparent }
+  button { position:relative; flex:1 0 auto; display:grid; grid-template-columns:59px 1fr; gap:8px; text-align:left; align-items:center;
+    padding:10px 12px 10px 18px; color:inherit; background:transparent; border:0; border-top:1px solid var(--line); cursor:pointer; font:inherit }
+  button:last-child { border-bottom:1px solid var(--line) }
+  button:hover { background:#181c23 }
+  button[aria-current] { background:#22262d }
+  button[aria-current]::before { position:absolute; left:0; top:8px; bottom:8px; width:4px; content:''; background:var(--red) }
+  button[aria-current] time { color:var(--red) }
+  button:focus-visible { outline:2px solid white; outline-offset:-3px }
+  strong { display:block; font-weight:750; font-size:clamp(16px,1.12vw,21px); letter-spacing:-.025em }
+  time { color:#bcc1ca; font:600 14px/1 ui-monospace,monospace; font-variant-numeric:tabular-nums }
+  small { display:block; color:#b8bec8; font-size:13px; margin-top:1px }
+  footer { color:#a7aeba; font-size:13px; padding:0 0 14px }
+  a { color:inherit; text-underline-offset:4px; text-decoration-color:#777e89 }
+  ::selection { background:#87270d; color:#fff }
+  a:hover { color:white; text-decoration-color:var(--red) }
+  footer span { display:flex; gap:22px }
+  #error { color:#ffd6bb }
+  @media(max-width:940px) {
+    section { grid-template-columns:1fr; gap:14px }
+    nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 18px; height:auto }
+    button { grid-template-columns:54px 1fr; padding-left:10px }
+    button[aria-current]::before { width:3px }
+    time { font-size:12px }
+    header { gap:5px }
+    .place { font-size:12px }
+  }
+  @media(max-width:610px) {
+    h1 { font-size:clamp(16px,5.22vw,26px); padding-left:3px }
+    .place { letter-spacing:.1em }
+    header { align-items:start; flex-direction:column }
+    nav { grid-template-columns:1fr; grid-auto-rows:max-content; max-height:42vh; min-height:0 }
+    button { min-height:58px; padding:7px 11px }
+    footer span { gap:14px }
+  }
+</style>
+<main>
+  <header>
+    <h1>Need For Speed: <b>Ingjaldssandur</b></h1>
+    <div class="place">Sandur</div>
+  </header>
+  <section>
+    <video controls playsinline preload="metadata" poster="../docs/images/promo/sunset.jpg" aria-label="Need For Speed: Ingjaldssandur · Sandur"></video>
+    <nav aria-label="Veldu kafla"></nav>
+  </section>
+  <p id="error" hidden>Ekki tókst að hlaða myndinni. Athugaðu hvort hún sé í möppunni media. <a href="../README.md">Leiðbeiningar</a></p>
+  <footer><span>01:40,8 &nbsp; / &nbsp; 12 kaflar &nbsp; / &nbsp; 1080p60</span>
+    <span><a href="../media/sandur.mp4">MP4 · 65 MB</a>
+    <a href="../release/sandur.mp4">Frumeintak · 419 MB</a></span>
+  </footer>
+</main>
+<script>
+  const chapters=[
+    [0, "Ingjaldssandur", "Ljósin kvikna"],
+    [4.8, "Brekka", "Samkomuhúsið · Ástún · Sæból 1"],
+    [16.8, "Sandsheiði · 624", "Áin · Villingadalur · Háls"],
+    [28.8, "Þorsteinshornið", "Norðurljós yfir Álfadal"],
+    [34.2, "Drift · Flugstöðin Ingjaldssandi", "Land Rover á flugbrautinni"],
+    [37.8, "Karmageddon", "Árekstrar á flugvellinum"],
+    [43.2, "Heimamenn", "Ellefu númeraplötur"],
+    [60, "Massey Ferguson", "Fimm rauðir traktorar"],
+    [72, "Hraun og Sæból", "Land Rover · Mazda CX-3 · Corolla"],
+    [77.4, "Drift · Fjaran", "Rauða Mazdan á sandinum"],
+    [81, "Vorblóms Bikarinn", "Rásmerkið á Brekku"],
+    [94.8, "Sólsetur", "Sólin sest í sjóinn"]
+  ]
+  const nav=document.querySelector('nav'),video=document.querySelector('video')
+  const buttons=chapters.map(([sec,place,vehicle])=>{
+    const button=document.createElement('button')
+    const stamp=Math.floor(sec/60)+':'+(sec%60).toFixed(1).padStart(4,'0').replace('.',',')
+    button.innerHTML='<time datetime="PT'+sec+'S">'+stamp+'</time><span><strong>'+place+'</strong><small>'+vehicle+'</small></span>'
+    button.onclick=()=>{
+      video.currentTime=sec
+      video.play().catch(e=>{if(e.name!=='AbortError')video.focus()})
+    }
+    nav.append(button)
+    return button
+  })
+  let selected
+  function update(){
+    const index=chapters.findLastIndex(([sec])=>sec<=video.currentTime)
+    if(selected===index||index<0)return
+    buttons[selected]?.removeAttribute('aria-current')
+    selected=index
+    const el=buttons[index]
+    el.setAttribute('aria-current','true')
+    const n=nav.getBoundingClientRect(),b=el.getBoundingClientRect()
+    if(b.top<n.top||b.bottom>n.bottom)nav.scrollTop+=b.top-n.top-(n.height-b.height)/2
+  }
+  video.ontimeupdate=video.onseeking=update
+  video.onerror=()=>{
+    if(video.src.includes('/release/')){
+      document.querySelector('a[href^="../release/"]').hidden=true
+      video.src='../media/sandur.mp4'
+    }
+    else document.querySelector('#error').hidden=false
+  }
+  const start=Number(location.hash.slice(1))
+  if(start>0&&start<100.8)video.onloadedmetadata=()=>{video.currentTime=start}
+  if(location.protocol!=='file:')document.querySelector('a[href^="../release/"]').hidden=true
+  video.src=location.protocol==='file:'?'../release/sandur.mp4':'../media/sandur.mp4'
+  update()
+</script>
+</html>

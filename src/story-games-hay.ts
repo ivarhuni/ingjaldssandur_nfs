@@ -1,3 +1,4 @@
+import { kollaBow } from './story-bow'
 import { tr } from './i18n'
 import { box, ink, line, oval, poly, ring, star, type GameInput, type Pen, type StoryGame } from './story-game-kit'
 import { sheep } from './story-games-flock'
@@ -602,22 +603,6 @@ function bale():StoryGame {
   }
 }
 
-function bow(c:Pen,x:number,y:number) {
-  c.save();c.translate(x,y)
-  for(const sign of sides){
-    c.save();c.scale(sign,1)
-    poly(c,[0,1,19,6,51,51,31,47,27,63,5,23],red,cherry,4)
-    const loop=new Path2D('M0 -6Q38 -63 64 -43Q96 -11 61 5Q39 15 0 8Z')
-    c.fillStyle=red;c.fill(loop);c.strokeStyle=cherry;c.lineWidth=5;c.stroke(loop)
-    line(c,[14,-4,34,-17,53,-21],cherry,7)
-    line(c,[32,-30,46,-37,56,-36],'#ff9972',6)
-    c.restore()
-  }
-  box(c,-15,-16,30,34,9,red,cherry,4)
-  line(c,[-7,-10,6,-10],'#ff9b7e',5)
-  c.restore()
-}
-
 // Count the turns with pictures from the field. Each seal lands on the
 // chime and travels with its parcel all the way to the winter stack.
 function seal(c:Pen,index:number,p:number,x=(index-1)*106) {
@@ -642,7 +627,7 @@ function seal(c:Pen,index:number,p:number,x=(index-1)*106) {
 
 // Project the same straw spiral onto the end of the cylinder. The film
 // advances in overlapping courses, with a turquoise seal down the middle.
-function parcel(c:Pen,x:number,y:number,s:number,f:number,spin:number,ribbon:boolean,courses=3,pop=1) {
+function parcel(c:Pen,x:number,y:number,s:number,f:number,spin:number,ribbon:number,courses=3,pop=1) {
   c.save();c.translate(x,y);c.scale(s,s)
   const straw=band(c,-116,232,butter,gold,'#e39a20','#b46121')
   const film=band(c,-116,232,'#fff7cc','#ffffff','#e9f7f9','#b3d6df','#83acbf')
@@ -688,7 +673,7 @@ function parcel(c:Pen,x:number,y:number,s:number,f:number,spin:number,ribbon:boo
     c.restore()
   }
   for(let i=0;i<courses;i++)seal(c,i,i===courses-1?pop:1)
-  if(ribbon)bow(c,0,-104)
+  kollaBow(c,0,-104,1,ribbon)
   c.restore()
 }
 function cradle(c:Pen,angle:number,guide:number) {
@@ -718,6 +703,18 @@ function cradle(c:Pen,angle:number,guide:number) {
   poly(c,[292,358,330,358,311,384],gold,ink,3)
 }
 const stacks=[[660,363],[845,363],[751,238]]
+// The third parcel lands one tier higher. A lower arc leaves room
+// for the loops even when the parcel is still close to the camera.
+export function parcelPose(packed:number,turns:number,p:number,send:number,motion:boolean) {
+  const [x,y]=stacks[packed],place=ease(send),gift=packed===2
+  const ribbon=!gift?0:turns===3?1:turns===2&&motion?p:0
+  return {
+    bx:mix(312,x,place),
+    by:mix(225,y,place)-(motion?arc(send)*(gift?88:117):0),
+    scale:1-place*.47,
+    ribbon,
+  }
+}
 function wrap():StoryGame {
   const stick=stickGesture()
   let packed=0,turns=0,queued=0,p=0,send=0,flick=0,pop=1
@@ -778,7 +775,7 @@ function wrap():StoryGame {
       cradle(c,angle,guide)
       kolla(c,878,224,.76,motion?t:0,motion?p:0,-1,packed===3)
       oval(c,753,426,191,17,shade,'')
-      for(let i=0;i<packed;i++)parcel(c,stacks[i][0],stacks[i][1],.53,1,0,i===2)
+      for(let i=0;i<packed;i++)parcel(c,stacks[i][0],stacks[i][1],.53,1,0,Number(i===2))
       // The next pictures wait on the rail until the spool collects them.
       if(packed<3)for(let i=turns;i<3;i++){
         c.save();c.translate(279+i*93,59);c.scale(.68,.68)
@@ -790,9 +787,8 @@ function wrap():StoryGame {
       line(c,[guide-26,57+13*Math.sin(angle),guide+26,57+13*Math.sin(angle)],steel,4)
       for(const s of sides)box(c,guide+s*33-4,30,9,56,4,gold,ink,3)
       if(packed===3)return
-      const [x,y]=stacks[packed],place=ease(send)
-      const bx=mix(312,x,place),by=mix(225,y,place)-(motion?arc(send)*117:0)
-      parcel(c,bx,by,1-place*.47,f,angle,packed===2&&turns===3,turns,motion?pop:1)
+      const {bx,by,scale,ribbon}=parcelPose(packed,turns,p,send,motion)
+      parcel(c,bx,by,scale,f,angle,ribbon,turns,motion?pop:1)
       if(send===0) {
         const x=guide+(motion?3*Math.sin(t*5):0)
         poly(c,[x-22,50,x-4,50,x-4,38,x+23,59,x-4,80,x-4,68,x-22,68],pulling?'#71f9de':gold,ink,4)

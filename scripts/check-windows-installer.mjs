@@ -308,8 +308,10 @@ function doubt() {
 }
 
 // Diagnostics for a game that reached its menu without native input.
-async function diagnose(app, page, pid, native, output) {
-  const lines = [`Modules matching sdl or koffi in the main process ${pid}: ${native.length ? native.join(', ') : 'none'}`]
+async function diagnose(app, page, pid, host, native, output) {
+  const lines = [host
+    ? `Modules matching sdl or koffi in the SDL host ${host} of main process ${pid}: ${native.length ? native.join(', ') : 'none'}`
+    : `No SDL host (desktop/pad-host.cjs) runs under main process ${pid}`]
   const add = async (label, read) => {
     try {
       lines.push(`${label}: ${JSON.stringify(await read(), null, 1)}`)
@@ -346,7 +348,7 @@ async function diagnose(app, page, pid, native, output) {
   }))
   await add('Game processes', () => powershell(`
     Get-CimInstance Win32_Process -Filter ${quote(`Name = '${exe}'`)} | ForEach-Object {
-      $type = if ($_.CommandLine -match '--type=(\\S+)') { $Matches[1] } else { 'main' }
+      $type = if ($_.CommandLine -match '--type=(\\S+)') { $Matches[1] } elseif ($_.CommandLine -match 'pad-host\\.cjs') { 'SDL host' } else { 'main' }
       '{0} (parent {1}) {2} {3}' -f $_.ProcessId, $_.ParentProcessId, $type, $_.ExecutablePath }`).split(/\r?\n/))
   lines.push(`Game output:\n${output.trim() || '(none)'}`)
   return lines.join('\n')
@@ -354,6 +356,10 @@ async function diagnose(app, page, pid, native, output) {
 
 const loadedModules = pid => powershell(`(Get-Process -Id ${pid} -ErrorAction Stop).Modules | ForEach-Object { $_.FileName }`)
   .split(/\r?\n/).filter(Boolean)
+// Process IDs of the SDL hosts (desktop/pad-host.cjs) that the game process started.
+const padHosts = pid => JSON.parse(powershell(`ConvertTo-Json -Compress -InputObject @(
+  Get-CimInstance Win32_Process -Filter ${quote(`ParentProcessId = ${pid}`)} |
+    Where-Object { $_.CommandLine -match 'pad-host\\.cjs' } | ForEach-Object { $_.ProcessId })`) || '[]')
 
 async function closeGame(app, dir) {
   await app.close().catch(error => console.warn(`Playwright could not close the game: ${error.message}`))
@@ -361,8 +367,9 @@ async function closeGame(app, dir) {
 }
 
 // Opens the game the way the Start menu does and waits for the title menu. The
-// check passes only if SDL and Koffi load from the game's own folder and nothing
-// is fetched from the network. Without userData the game uses the real profile.
+// check passes only if the game's SDL host loads SDL and Koffi from the game's
+// own folder, the game process itself does not load SDL, and nothing is fetched
+// from the network. Without userData the game uses the real profile.
 async function play(executablePath, { expected, userData, visit }) {
   const { _electron } = await import('playwright-core')
   const dir = dirname(executablePath)
@@ -388,22 +395,28 @@ async function play(executablePath, { expected, userData, visit }) {
     const external = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name)
       .filter(url => !/^(sandur|data|blob):/.test(url)))
     assert.deepEqual(external, [], 'Network requests')
-    // desktop/main.cjs loads both in the main process. Ask that process, not the shell.
-    const wanted = [join(dir, 'resources/native/SDL3.dll'),
-      join(dir, 'resources/app.asar.unpacked/node_modules/koffi/build/koffi/win32_x64/koffi.node')]
+    // desktop/native-input.cjs starts desktop/pad-host.cjs from the game
+    // executable in Node mode, and only that child loads SDL3.dll and Koffi's
+    // SDL binding. Ask those processes, not the shell.
+    const sdl = join(dir, 'resources/native/SDL3.dll')
+    const wanted = [sdl, join(dir, 'resources/app.asar.unpacked/node_modules/koffi/build/koffi/win32_x64/koffi.node')]
+    let host
     let native = []
-    await until(`SDL3.dll and Koffi are loaded from ${dir}`, () => {
-      native = loadedModules(main.pid).filter(path => /sdl|koffi/i.test(path))
+    await until(`the SDL host loads SDL3.dll and Koffi from ${dir}`, () => {
+      host = padHosts(main.pid)[0]
+      native = host ? loadedModules(host).filter(path => /sdl|koffi/i.test(path)) : []
       return wanted.every(file => native.some(path => samePath(path, file)))
     }, 30).catch(async error => {
-      throw new Error(`${error.message}\n${await diagnose(app, page, main.pid, native, output)}`)
+      throw new Error(`${error.message}\n${await diagnose(app, page, main.pid, host, native, output)}`)
     })
+    // The main process may load Koffi for the accessibility shortcuts, never SDL.
+    assert.deepEqual(loadedModules(main.pid).filter(path => samePath(path, sdl)), [], 'SDL3.dll stays out of the game process')
     assert.doesNotMatch(output, /Native joystick input unavailable/)
     mkdirSync(logs, { recursive: true })
     await page.screenshot({ path: join(logs, `${expected}-${Date.now()}.png`) })
     const result = await visit?.(page)
     console.log(`Reached the ${await page.locator('html').getAttribute('lang')} title menu of ${main.version} ` +
-      `with SDL3 and Koffi loaded from ${dir} into process ${main.pid}`)
+      `with SDL3 and Koffi loaded from ${dir} into the SDL host ${host} of process ${main.pid}`)
     return result
   } finally {
     await closeGame(app, dir)

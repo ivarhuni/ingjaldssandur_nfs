@@ -106,7 +106,26 @@ export const aggregateDetail = /* glsl */ `
     // fan, 30–60 cm inboard. Keep it clear of chalk and the timing grid.
     float crest = abs(edge + .45 + .30 * shoulderDrift);
     float windrow = (1. - smoothstep(.035,.41 + px,crest)) * (1. - smoothstep(.11,.32,px));
-    windrow *= gravelMask * (1. - coldBank) * smoothstep(.65,1.25,abs(s)) * (1. - step(.001,paint));
+    float clearOfGrid = smoothstep(.65,1.25,abs(s));
+    float shoulderMask = gravelMask * (1. - coldBank) * clearOfGrid * (1. - step(.001,paint));
+    windrow *= shoulderMask;
+    #if defined(UNSEALED) && !defined(DESCENT) && !defined(DIM_GRAVEL)
+      if (edge > -1.42 && edge < .87) {
+        // The outer bend catches more loose stone. Keep the darker,
+        // washed-out foot on the turf side of the same wandering crest.
+        float pile = smoothstep(.28,.68,.72 * water.a + .28 * chip.a);
+        float bankWeight = (.12 + .88 * pile) * (.77 - .23 * sign(x) * bend);
+        float foot = abs(edge + .30 * shoulderDrift - .09 + .22 * (chip.a - .5));
+        float earth = 1. - smoothstep(.07,.47,foot);
+        float stones = 1. - smoothstep(.04,.48,crest);
+        // Only the physical profile goes into the normal. Fade the pale
+        // chips sooner than the broader earth to avoid a distant stripe.
+        furrow += clearOfGrid * bankWeight * (.074 * stones - .028 * earth);
+        float hem = earth * bankWeight * shoulderMask * (1. - smoothstep(.18,.42,footprint));
+        windrow *= bankWeight * (1. - smoothstep(.09,.28,footprint));
+        diffuseColor.rgb *= 1. + .30 * windrow - .42 * hem;
+      }
+    #endif
     vec3 paleStone = vec3(.349,.312,.261) * (1. - .25 * wet);
     diffuseColor.rgb = mix(diffuseColor.rgb,max(diffuseColor.rgb,paleStone),.67 * windrow);
     diffuseColor.rgb *= 1. + clamp(chipTone,-.35,.35);

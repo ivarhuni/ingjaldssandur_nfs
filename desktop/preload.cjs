@@ -6,7 +6,11 @@ const { contextBridge, ipcRenderer } = require('electron')
 // and never expose Electron, the IPC event or native handles to the page.
 let devices = []
 ipcRenderer.on('sandur:joysticks', (_event, snapshot) => { devices = snapshot })
-contextBridge.exposeInMainWorld('sandur', { getJoysticks: () => devices })
+contextBridge.exposeInMainWorld('sandur', {
+  getJoysticks: () => devices,
+  // Fire and forget. The main process checks the request and the focus.
+  rumble: (index, effect) => ipcRenderer.send('sandur:rumble', index, effect),
+})
 contextBridge.exposeInMainWorld('sandurLan', {
   addresses: () => ipcRenderer.invoke('sandur:lan-addresses'),
   invite: action => {

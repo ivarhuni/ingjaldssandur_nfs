@@ -147,7 +147,7 @@ function rank(field: Car[], results: number[][], earlierPlaces: number[][] = [],
 
 export class Cup {
   readonly route: readonly Track[]
-  readonly secondDriver?: DriverId
+  private coDriver?: DriverId
   private readonly split: boolean
   private field: Car[]
   private readonly results: number[][] = []
@@ -169,7 +169,7 @@ export class Cup {
     if (secondDriver !== undefined) {
       const driver = drivers.find(d => d.id === secondDriver)
       if (!driver || !secondCar) throw new RangeError('Invalid second driver')
-      this.secondDriver = driver.id
+      this.coDriver = driver.id
     }
     this.route = threeCircuits(route)
     this.field = [car, ...lineup(car, this.route, secondCar)]
@@ -314,6 +314,13 @@ export class Cup {
   // gets the cup's distance, leaving the quick-race lap count untouched.
   get raceTrack(): Track { return { ...this.track, laps:cupLaps } }
   get player() { return this.field[0] }
+  get secondDriver() { return this.coDriver }
+  // P1 may have chosen the previous P2 portrait before resuming. Keep the
+  // replacement identity used on the HUD for the following checkpoint too.
+  setSecondDriver(id: DriverId) {
+    if (!this.split || !drivers.some(d => d.id === id)) throw new RangeError('Invalid second driver')
+    this.coDriver = id
+  }
   get secondCar() { return this.split ? this.field[1] : undefined }
   get size() { return this.field.length }
   get retries() { return this.retryCount }

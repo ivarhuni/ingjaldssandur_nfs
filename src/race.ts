@@ -457,6 +457,11 @@ export class Race {
     return this.splitPartner
   }
 
+  // Stable identity for shared cues when the mix follows the other driver.
+  get splitHost(): Race | undefined {
+    if (this.networkSlot < 0 && this.splitPartner) return this.secondView ? this.splitPartner : this
+  }
+
   get manual() {
     return this.manualMode
   }
@@ -546,6 +551,12 @@ export class Race {
 
   get lap() {
     return Math.min(this.track.laps, this.lapTimes.length + 1)
+  }
+
+  // An exhausted bottle refills under a held button before it can fire
+  // again. Both HUDs wait for the same release or recharge as the engine.
+  get cometCue() {
+    return !this.empty && !!this.starLift?.canLight(this.nitro,this.spec.boost.drain)
   }
 
   private prepareDrive(dt: number, drive: Drive) {
@@ -1207,6 +1218,17 @@ export class Race {
   recoveryFits(lane: number) {
     const at = this.player.distance % this.track.length
     return forkAllowsReset(forkAt(this.stunts.forks, at), at, this.player, lane)
+  }
+
+  // Match the solo turn display's five samples and straight-road threshold.
+  // Reuse the circuit table so a brief alert doesn't allocate camera frames.
+  get dodgeBend() {
+    const ahead = this.player.distance + this.player.speed * .5
+    let sum = 0
+    for (let j = -2; j <= 2; ++j) {
+      sum += this.road.sample(this.road.bend, ahead + j * this.road.spacing)
+    }
+    return Math.abs(sum) < .022 ? 0 : Math.sign(sum)
   }
 
   protected advance(d: Chassis, dt: number, timed = true) {

@@ -193,8 +193,12 @@ export class StarLiftArt {
     const anchor=outbound?this.homes[delivered-1].at:this.start
     const lens=camera.projectionMatrix.elements
     const wave=motion?Math.sin((at-2180)*.145):0
-    let x=.24,y=-.14+.012*wave,depth=2.8
-    let radius=.089*(1+(pending?.12:0)+.08*fill)
+    // A horizontal split halves the height but keeps the width. Bring
+    // the rider in from the white verge rail, and keep its folds large
+    // enough to read. The distant pickup and delivery stay in world space.
+    const wide=smooth(lens[5]/lens[0],2.1,3.5)
+    let x=.24-.05*wide,y=-.14-.145*wide+.012*wave,depth=2.8
+    let radius=(.089+.036*wide)*(1+(pending?.12:0)+.08*fill)
     if(blend>0) {
       this.inverse.copy(camera.quaternion).invert()
       const local=this.local.copy(anchor).sub(camera.position).applyQuaternion(this.inverse)

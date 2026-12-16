@@ -16,18 +16,18 @@ function landingHeight(spark:number) {
   return .055*4*bounce*(1-bounce)
 }
 
-// Each tie is part of its sack mesh. Both fall inside the moving trailer
-// from just above the rail, even when a passenger grabs the bag early.
-export function trailerSacks(sacks:readonly Object3D[]) {
+// Timber and sacks both unload one slot at a time. Only the sacks drop
+// over the rail when a passenger grabs them on the move.
+export function trailerCargo(loads:readonly Object3D[],tool:'haul'|'wood') {
   let landing=-1
   return (story:StoryPlay,picked:number,animate:boolean)=>{
-    const chase=story.phase==='drive' && !story.step && !story.game
+    const chase=tool==='haul' && story.phase==='drive' && !story.step && !story.game
     if(!animate || !chase || story.spark<=.6)landing=-1
     else if(picked>=0)landing=picked
     const count=story.cargo
-    for(let i=0;i<sacks.length;i++) {
-      sacks[i].visible=i<count && !storedCargo(story,i)
-      sacks[i].position.y=i===landing?landingHeight(story.spark):0
+    for(let i=0;i<loads.length;i++) {
+      loads[i].visible=i<count && !storedCargo(story,i)
+      if(tool==='haul')loads[i].position.y=i===landing?landingHeight(story.spark):0
     }
   }
 }

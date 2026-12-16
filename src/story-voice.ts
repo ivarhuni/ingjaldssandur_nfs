@@ -23,6 +23,16 @@ export function storyVoiceId(play: Pick<StoryPlay,'chapter'|'cue'>) {
   return `${play.chapter.id}-${phase}-${index + 1}`
 }
 
+// After the introduction, only some captions have a voice. Match the phase
+// as well as the index so a closing line never repeats the welcome.
+function activityVoiceId(id: AtlasId, phase: string, index: number) {
+  if (phase === 'outro' && index === 0 && (id === 'plane' || id === 'birds')) return `host-${id}-outro-1`
+  if (id === 'christmas') {
+    if (phase === 'drive' && index === 3) return 'host-christmas-drive-4'
+    if (phase === 'finale' && index === 0) return 'host-christmas-finale-1'
+  }
+}
+
 type Cue = {
   play?: StoryPlay
   id: string
@@ -68,16 +78,28 @@ export class StoryVoice {
     else if (this.cue && !this.cue.play) this.clear()
   }
 
+  activity(id: AtlasId, phase: string, index: number, radio: boolean) {
+    const key = activityVoiceId(id, phase, index)
+    // A driving call must never advance the trip or dismiss the last caption.
+    if (key) this.select(key, undefined, undefined, 0, radio)
+    else if (radio) this.signal(id, phase, index)
+    else this.clear()
+  }
+
   // Calls without a recorded line get just a quick radio acknowledgement.
   // Use the speech transport so pause, skip and exit also stop the squelch.
   signal(id: AtlasId, phase: string, index: number) {
     const key = `signal-${id}-${phase}-${index}`
     if (this.cue?.id === key) return
     this.clear()
+    this.cue = {id:key, request:new AbortController(), offset:0, radio:true}
+    this.acknowledge(this.cue)
+  }
+
+  private acknowledge(cue: Cue) {
     if (!this.ctx.createBuffer) return
     const rate = this.ctx.sampleRate
-    this.cue = {id:key, request:new AbortController(), offset:0, radio:true,
-      buffer:this.ctx.createBuffer(1, Math.round(.35 * rate), rate)}
+    cue.buffer = this.ctx.createBuffer(1, Math.round(.35 * rate), rate)
     this.start()
   }
 
@@ -111,15 +133,19 @@ export class StoryVoice {
   private read(cue: Cue) {
     const cached=this.recent.get(cue.id)
     const pending=cached?Promise.resolve(cached):this.load(this.ctx,cue.id,cue.request.signal)
-    void pending.then(buffer => {
-      if (this.cue !== cue || !buffer) return
+    void pending.catch(() => undefined).then(buffer => {
+      if (this.cue !== cue) return
+      if (!buffer) {
+        // Retain an unvoiced radio cue on the road if decoding failed. Never
+        // trigger a conversation's natural-end callback with a radio burst.
+        if (cue.radio && !cue.play && !cue.onEnd) this.acknowledge(cue)
+        return
+      }
       if(cached)this.recent.delete(cue.id)
       this.recent.set(cue.id,buffer)
       if(this.recent.size>6)this.recent.delete(this.recent.keys().next().value!)
       cue.buffer = buffer
       this.start()
-    }).catch(() => {
-      // A missing or undecodable clip leaves its caption and controls intact.
     })
   }
 

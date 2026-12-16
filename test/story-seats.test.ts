@@ -9,24 +9,24 @@ test('only Jói and Aron take seats, with P1 driving and the other helping in co
   const seats=initialStorySeats(driverById('joi'))
   for(const lang of ['is','en'] as const) {
     setLanguage(lang)
-    changeStorySeats(seats,'story-solo')
+    seats.players=1
     changeStorySeats(seats,'story-joi')
     const solo=storySetup(seats,false)
+    // The player count is its own step before this screen.
     assert.deepEqual(Array.from(solo.matchAll(/data-act="([^"]+)"/g),match=>match[1]),
-      ['story-solo','story-pair','story-joi','story-aron','story-plate','story-continue'])
+      ['story-joi','story-aron','story-plate','story-continue'])
     assert.ok(solo.includes(storyPortrait('joi')))
     assert.ok(solo.includes(storyPortrait('aron')))
-    assert.ok(solo.includes(lang==='is'?'1 leikmaður':'1 player'))
     assert.ok(solo.includes(lang==='is'?'Kort af Sandinum':'Valley map'))
     assert.doesNotMatch(solo,/P2|seats-motion|story-voice|data-words/)
     assert.match(solo,/Jói Afi · P1/)
-    assert.equal(changeStorySeats(seats,'story-pair'),true)
+    assert.equal(changeStorySeats(seats,'story-pair'),false)
+    seats.players=2
     assert.equal(changeStorySeats(seats,'story-aron'),true)
     const pair=storySetup(seats,true)
     assert.match(pair,/seats-motion/)
     assert.ok(pair.includes(lang==='is'?'Aron Máni · P1 · Keyrir':'Aron Máni · P1 · Drives'))
     assert.ok(pair.includes(lang==='is'?'Jói Afi · P2 · Hjálpar':'Jói Afi · P2 · Helps'))
-    assert.match(pair,/data-act="story-pair" aria-pressed="true"/)
     assert.match(pair,/data-act="story-aron" aria-pressed="true"/)
     assert.equal(seats.plate,'Aron Máni')
     assert.equal(changeStorySeats(seats,'story-continue'),false)
@@ -43,7 +43,8 @@ test('story seats reject bad storage and keep keyboard lettering through a seat 
   }
   const seats=initialStorySeats({id:'siggi',plate:'Sæból 624'},{first:'aron',players:2,plate:'Áin 5'})
   assert.equal(seats.first,'aron')
-  assert.equal(seats.players,2)
+  // A count stored by an earlier version never preselects two players.
+  assert.equal(seats.players,1)
   assert.equal(seats.plate,'Áin 5')
   changeStorySeats(seats,'story-joi')
   assert.equal(seats.plate,'Áin 5')
@@ -74,7 +75,7 @@ test('plate arrows visit every family inscription and return to the exact person
 
 test('the original family plate migrates in either seat while custom lettering and the passenger survive',()=>{
   const seats=initialStorySeats({id:'joi',plate:'Jói á Brekku'},{players:2,first:'aron',plate:'Jói á Brekku'})
-  assert.equal(seats.players,2)
+  assert.equal(seats.players,1)
   assert.equal(seats.first,'aron')
   assert.equal(seats.plate,'Jói Afi')
   assert.equal(seats.savedPlate,'Jói Afi')
@@ -86,7 +87,7 @@ test('a new story pairs Aron with Jói and restores explicit seats independent o
   const seats=initialStorySeats(readDriver(null))
   assert.equal(seats.first,'aron')
   assert.equal(seats.plate,'Aron Máni')
-  changeStorySeats(seats,'story-pair')
+  seats.players=2
   const pair=storySetup(seats,false)
   assert.match(pair,/Aron Máni · P1/)
   assert.match(pair,/Jói Afi · P2/)
@@ -100,7 +101,8 @@ test('a new story pairs Aron with Jói and restores explicit seats independent o
   }
   changeStorySeats(seats,'story-joi')
   const saved=JSON.parse(JSON.stringify(storySeatSave(seats)))
-  assert.deepEqual(saved,{first:'joi',players:2,plate:'Jói Afi'})
+  // The count is chosen on every visit, so it is never stored.
+  assert.deepEqual(saved,{first:'joi',plate:'Jói Afi'})
   assert.equal(initialStorySeats(readDriver(null),saved).first,'joi')
 })
 
@@ -127,20 +129,20 @@ test('failed seat saves remember only confirmed choices until the next successfu
   }))
   const driver=driverById('aron')
   const seats=memory.read(driver)
-  changeStorySeats(seats,'story-pair')
+  seats.players=2
   changeStorySeats(seats,'story-joi')
   seats.plate='Jói á Brekku'
   memory.confirm(seats)
-  changeStorySeats(seats,'story-solo')
   changeStorySeats(seats,'story-aron')
   const restored=memory.read(driver)
-  assert.equal(restored.players,2)
+  assert.equal(restored.players,1)
   assert.equal(restored.first,'joi')
   assert.equal(restored.plate,'Jói á Brekku')
   blocked=false
   memory.confirm(restored)
-  assert.equal(JSON.parse(saved).players,2)
-  saved=JSON.stringify({first:'aron',players:1})
+  assert.equal(JSON.parse(saved).players,undefined)
+  assert.equal(JSON.parse(saved).first,'joi')
+  saved=JSON.stringify({first:'aron',players:2})
   assert.equal(memory.read(driver).first,'aron')
   assert.equal(memory.read(driver).players,1)
 })

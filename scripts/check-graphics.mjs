@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { createServer } from 'vite'
 
 const portable = process.argv.includes('--portable')
@@ -12,7 +13,7 @@ const server = portable?undefined:await createServer({server:{host:'127.0.0.1',p
 let browser
 try {
   await server?.listen()
-  browser = await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--mute-audio']})
+  browser = await chromium.launch(testBrowser(['--enable-unsafe-swiftshader','--mute-audio']))
   const page = await browser.newPage({viewport:{width:1280,height:800}})
   if(portable) await page.context().setOffline(true)
   page.setDefaultTimeout(30000)
@@ -32,7 +33,12 @@ try {
     await new Promise(requestAnimationFrame)
   },index)
   const action = name=>page.locator('[data-act="'+name+'"]').first()
-  const click = name=>action(name).click()
+  const click = async name=>{
+    await action(name).click()
+    // A mode with a second local seat asks for the player count first.
+    if(['cup','race','map','story'].includes(name) && await page.evaluate(()=>document.body.dataset.screen==='players'))
+      await action('players-1').click()
+  }
   const focus = name=>page.waitForSelector('[data-act="'+name+'"]:focus')
   const screen = name=>page.waitForSelector('body[data-screen="'+name+'"]')
   const key = code=>page.keyboard.press(code)

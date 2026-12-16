@@ -32,12 +32,13 @@ export function groundTrail(root:T.Group,name:string,material:T.ShaderMaterial,r
       mesh.visible=false
       row=count=dirty=0
     },
-    commit() {
+    // A landing can start a new row without connecting to the takeoff row.
+    commit(connect=true) {
       const prev=(row+rows-1)%rows
       let printed=false
       for(let lane=0;lane<lanes && count;lane++) {
         const u=prev*width+lane*2, v=row*width+lane*2, k=prev*stride+lane*6
-        if(stamp.getZ(u) && stamp.getZ(v)) {
+        if(connect && stamp.getZ(u) && stamp.getZ(v)) {
           triangles[k]=u
           triangles[k+1]=triangles[k+4]=u+1
           triangles[k+2]=triangles[k+3]=v

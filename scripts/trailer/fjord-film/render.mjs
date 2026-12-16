@@ -4,6 +4,7 @@
 // when its CPU trajectory has been rebuilt.
 import {createServer} from 'vite'
 import {chromium} from 'playwright-core'
+import {testBrowser} from '../../test-browser.mjs'
 import {realpathSync,readFileSync,writeFileSync,mkdirSync,renameSync,existsSync,readdirSync} from 'node:fs'
 import {resolve,join,relative} from 'node:path'
 import {execFileSync} from 'node:child_process'
@@ -72,7 +73,7 @@ async function capture(){
  await server.listen()
  let browser
  try{
-  browser=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=metal','--mute-audio','--disable-frame-rate-limit']})
+  browser=await chromium.launch(testBrowser(['--use-angle=metal','--mute-audio','--disable-frame-rate-limit']))
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:mode==='encode'?1.5:1})
   const errors=[],modules={}
   page.on('request',r=>{

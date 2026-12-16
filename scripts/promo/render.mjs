@@ -1,5 +1,6 @@
 import {createServer} from 'vite'
 import {chromium} from 'playwright-core'
+import {testBrowser} from '../test-browser.mjs'
 import {mkdirSync,readFileSync,writeFileSync,realpathSync,renameSync,closeSync,openSync,writeSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {resolve,join} from 'node:path'
@@ -28,7 +29,7 @@ if(mode!=='join') {
   server:{host:'127.0.0.1',port:0,hmr:false,watch:null,fs:{allow:[root,realpathSync(join(root,'node_modules/@fontsource'))]}},
   optimizeDeps:{noDiscovery:true,include:['three','three/examples/jsm/environments/RoomEnvironment.js'],entries:[html]},logLevel:'error'})
  await server.listen()
- const browser=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=metal','--mute-audio','--disable-frame-rate-limit']})
+ const browser=await chromium.launch(testBrowser(['--use-angle=metal','--mute-audio','--disable-frame-rate-limit']))
  try{
   const page=await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:mode==='preview'?1:1.5})
   const errors=[]

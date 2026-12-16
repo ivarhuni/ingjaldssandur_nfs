@@ -11,20 +11,8 @@
   text-transform:uppercase;
 }
 .story-seats button,.story-seats button:focus-visible {position:relative;isolation:isolate;text-transform:inherit;outline:0}
-.seat-count,.seat-heroes,.seat-actions,.story-seats button,.seat-role {display:flex;align-items:center;justify-content:center}
-.seat-count {position:absolute;right:var(--pad);top:4.35vh;gap:.45em}
-.seat-mode {height:2.25em;padding:0 .95em;gap:.55em}
-.seat-mode i {height:1.64em}
-.seat-mode i svg {height:100%;width:auto;transform:rotate(-9deg)}
-.seat-mode i svg+svg {margin-left:-.6em;transform:rotate(9deg)}
-.seat-mode[aria-pressed=true] {color:var(--navy)}
-.seat-mode[aria-pressed=true]::before {background:var(--ice)}
-.seat-mode[aria-pressed=true]::after {
-  content:'';position:absolute;right:.22em;top:.21em;width:.48em;height:.22em;transform:rotate(-46deg);
-  border:solid currentColor;border-width:0 0 .12em .12em;
-}
-.seat-mode[aria-pressed=true] i svg:first-child>path:first-child {fill:white}
-.seat-mode::before,.seat-hero b::before,.seat-plate::before,.seat-next::before {
+.seat-heroes,.seat-actions,.story-seats button,.seat-role {display:flex;align-items:center;justify-content:center}
+.seat-hero b::before,.seat-plate::before,.seat-next::before {
   content:'';position:absolute;inset:0;transform:skewX(-10deg);z-index:-1;background:#081a30ed;
 }
 .seat-heroes,.seat-actions {
@@ -83,7 +71,7 @@
 .seat-next svg:first-child {width:1.48em;height:auto}
 .seat-next svg:last-child {width:.8em;height:.92em}
 .story-seats button:is(:focus,:hover),.story-seats .seat-hero:is(:focus,:hover) b {color:white}
-.story-seats :is(.seat-mode,.seat-plate,.seat-next):is(:focus,:hover)::before,
+.story-seats :is(.seat-plate,.seat-next):is(:focus,:hover)::before,
 .story-seats .seat-hero:is(:focus,:hover) b::before {
   background:var(--focus);border-color:transparent;box-shadow:-.12em 0 white,-.25em 0 var(--navy);
 }
@@ -112,17 +100,17 @@
   padding:.26em .34em;text-align:center;min-width:1.5em;border-radius:.22em;
 }
 .story-seat-hud [data-seat-boost] svg {width:1.25em;height:1.25em}
+.story-seat-hud[data-bale] [data-seat-item] svg {width:2.45em;height:2.04em}
+.story-seat-hud[data-bale] [data-seat-item] kbd {background:#ffda61}
 
 @media (prefers-reduced-motion:no-preference) {
   .seats-motion .seat-bust svg {transition:transform .17s ease-out}
   .seats-motion .seat-hero:is(:hover,:focus) .seat-bust svg {transform:scale(1.045) rotate(2deg)}
   .seats-motion .seat-role,.seats-motion .seat-badge {animation:seat-arrive .35s ease-out}
   .seats-motion .seat-role svg,.seats-motion .seat-badge>svg:last-child {animation:seat-steer 3.8s ease-in-out infinite}
-  .seats-motion .seat-mode:focus i svg {animation:seat-nod .35s ease-out}
 }
 @keyframes seat-arrive {from {translate:0 .42em;opacity:.35} 68% {translate:0 -.15em} to {translate:0 0;opacity:1}}
 @keyframes seat-steer {0%,62%,100% {rotate:0deg} 73% {rotate:-17deg} 89% {rotate:15deg}}
-@keyframes seat-nod {50% {translate:0 -.12em;rotate:8deg}}
 
 @media (max-aspect-ratio:7/5) {
   .story-seats {--column:42vw}
@@ -133,7 +121,6 @@
 }
 @media (max-width:960px),(max-height:600px) {
   [data-screen=story-setup] .inner-head h1 {font-size:min(4.6vw,7.3vh)}
-  .seat-mode {padding:0 .7em}
   .seat-plate {gap:.16em}
   .seat-plate span {display:none}
   .seat-plate img {width:19vw;max-width:30vh}
@@ -143,7 +130,6 @@
 }
 @media (orientation:portrait) {
   [data-screen=story-setup] .inner-head h1 {font-size:7vw}
-  .seat-count {top:16vh;left:var(--pad);font-size:3.7vw}
   .seat-heroes {top:27vh;bottom:44vh}
   .seat-hero b {width:100%;font-size:5vw}
   .seat-role {left:2%;bottom:15%;font-size:3vw}

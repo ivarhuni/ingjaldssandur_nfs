@@ -81,6 +81,24 @@ test('a missed crossing or recovery cannot replay a pickup or erase a prior deli
   }
 })
 
+test('the comet cue waits for an emptied bottle to rearm under a held key',()=>{
+  const race=new Race(track,car,tune,false,'rookie',0,false)
+  race.countdown=0
+  race.player.distance=2275
+  race.player.speed=9
+  race.nitro=.0001
+  race.starLift!.step(2179.9,2180,dt,false,false,false)
+  const held={...gas,boost:true}
+  race.step(dt,held)
+  assert.equal(race.nitro,0)
+  race.nitro=.1
+  race.step(dt,held)
+  assert.ok(race.starLift!.canLight(race.nitro,race.spec.boost.drain))
+  assert.ok(!race.player.boost && !race.cometCue)
+  race.step(dt,gas)
+  assert.ok(race.cometCue)
+})
+
 test('real assisted starts carry either shape and a recovery drops the rider',()=>{
   for(const plan of ['save','spend','recover']){
     const race=new Race(track,car,tune,false,'rookie',0,true)

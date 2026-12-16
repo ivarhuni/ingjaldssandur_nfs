@@ -17,6 +17,7 @@ export type StoryGame = {
   score:number
   note?:number
   readonly melody?:readonly number[]
+  release?(point:NonNullable<GameInput['pointer']>):void
   update(dt:number,input:GameInput):void
   draw(c:Pen,time:number,motion:boolean):void
 }

@@ -133,7 +133,9 @@ test('the moving tether stays embedded in the belly',()=>{
   const run=new WhaleBreach(track.length,fork)
   const ropes=fair.root.getObjectsByProperty('name','Mooring') as Mesh[]
   const bodies=fair.root.getObjectsByProperty('name','Baleen, flukes and fountain') as Mesh[]
-  assert.equal(pose(fair.root).length,4)
+  assert.equal(ropes.length,2)
+  assert.equal(bodies.length,2)
+  assert.equal(pose(fair.root).length,5) // Two whales, their moorings and the ford kite
   const tip=new Vector3()
   run.step(fork.end-45,1,dt)
   for(let n=0;n<300;n++){

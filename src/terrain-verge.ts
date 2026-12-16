@@ -201,9 +201,9 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
           const beyond = THREE.MathUtils.smoothstep(offset,1.4,8)
           const patch = Math.sin(x*.25 + z*.46) + Math.sin(x*.84 - z*.13)
           if (field) {
-            obj.scale.x *= 1.34 + .22*patch
+            obj.scale.x *= .82 + .11*patch
             obj.scale.y = (.39 + .41*height) * (.52 + .47*crown)
-            color.lerp(straw,.36 + .08*patch).multiplyScalar(1.12)
+            color.lerp(straw,.21 + .055*patch)
           } else if (group) {
             obj.scale.x *= .81 + .14*patch
             obj.scale.y = height * crown * (1.54 - .48*Math.abs(along))
@@ -253,16 +253,19 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
           if (threshold && Math.abs(x-threshold.x)<6 && Math.abs(z-threshold.z)<7) continue
           const y = land.height(x,z)
           if (y < 4 || Math.abs(position.y-y) > 4.5 || land.wet(x,z,y)) continue
-          const turn = .5 * (-angle + .45*j*sway + shoots()-.5)
+          // Cross the crowns, leaving daylight between the tufts. A broad
+          // line of pale seed heads used to hide the grazing sheep.
+          const cross = j % 2 ? .91 : -.82
+          const turn = .5 * (-angle + cross + .45*j*sway + shoots()-.5)
           yaw.set(0, Math.sin(turn), 0, Math.cos(turn))
           obj.position.set(x, y-.06, z)
-          obj.scale.set(2.85 + 2.13 * shoots(), rise * (1.06 - .14*Math.abs(j)) * (.8 + .21*shoots()), 1)
+          obj.scale.set(1.6 + 1.7 * shoots(), rise * (1.06 - .14*Math.abs(j)) * (.8 + .21*shoots()), 1)
           obj.matrix.compose(obj.position, yaw, obj.scale)
           // Check both shoulders of the fan where a lane cuts across it.
           const dx = .29 * obj.matrix.elements[0], dz = .29 * obj.matrix.elements[2]
           if (drive(x+dx,z+dz) || drive(x-dx,z-dz) || drive(x+2*dx,z+2*dz) || drive(x-2*dx,z-2*dz)) continue
-          obj.matrix.elements[1] = .16 * (2*shoots()-1)
-          color.copy(green).lerp(straw, .19 + .68*warm).multiplyScalar(.42 + .51*shoots())
+          obj.matrix.elements[1] = .08 * (2*shoots()-1)
+          color.copy(green).lerp(straw, .08 + .29*warm).multiplyScalar(.32 + .29*shoots())
           grass.setMatrixAt(grass.count, obj.matrix)
           grass.setColorAt(grass.count++, color)
         }

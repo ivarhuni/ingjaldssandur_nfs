@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { build, normalizePath } from 'vite'
 
 const { values: options } = parseArgs({ options: {
@@ -121,7 +122,7 @@ const folder = join(root, '.studio', 'motionprobe', (options.track ?? 'all') + '
 await mkdir(folder, { recursive: true })
 const chase = { metresPerSecond: 43, lead: [0, 10, 17, 30], lateral: [.35, -2.65, 2.55, -1.1], brakingDriver: 2 }
 const report = { quality, chase, viewport: { width: 1280, height: 720 }, courses: [], errors: [] }
-const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch(testBrowser(['--mute-audio', '--enable-unsafe-swiftshader']))
 try {
   for (const [track, sky, car] of runs) {
     const light = options.rain ? 'rain' : sky

@@ -2,6 +2,7 @@
 // steering inputs. Draw selected frames, no requestAnimationFrame speed test.
 import { createServer } from 'vite'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
@@ -36,7 +37,7 @@ const server=await createServer({
 let browser
 try {
   await server.listen()
-  browser=await chromium.launch({channel:'chrome',args:['--mute-audio','--enable-unsafe-swiftshader']})
+  browser=await chromium.launch(testBrowser(['--mute-audio','--enable-unsafe-swiftshader']))
   const page=await browser.newPage({viewport:{width:1366,height:768}})
   const errors=[]
   page.on('pageerror',e=>{console.error(e);errors.push(e.message)})

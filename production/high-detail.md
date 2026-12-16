@@ -32,7 +32,7 @@ Seventeen High views against the warmer prototype matched on speed, distance, ge
 
 The tractor roofs and curved mudguards reflect the same ridge and sky as the close models. Preserving the pressed seams and exhaust caps costs 120–848 triangles per distant tractor. Across 60 matched views the mean absolute RGB difference from the close model fell from 15.95 to 9.71 on the roof crops and from 9.63 to 7.30 across the vehicles. The rear glass, chipped Heritage paint and lamp centres still differ.
 
-In 33 driving views covering the eleven courses and road 624, draw counts, speed and distance held steady. Submitted triangles increased by 9,312 on a total of 19,694,259, about 0.05%. [Check the packaged frame times](packages.md#frame-times) or watch the pass at Sæból.
+In 33 driving views covering the eleven courses and road 624, draw counts, speed and distance held steady. Submitted triangles increased by 9,312 on a total of 19,694,259, about 0.05%. [Check the packaged frame times](packages.md#frame-times) or [watch the pass at Sæból](../media/heim.mp4).
 
 ## Massey wheels and summer hills
 
@@ -77,6 +77,8 @@ The eight road cars now keep their original panel edges, lens contours and windo
 
 ## Mist and tyre tracks
 
+[Watch gravel skip and snow break up](../media/gravel-and-snow.mp4) in three roadside views. The nine-second silent clip shows one physics step per frame at 24 FPS, one fifth of game speed.
+
 [![Sunset from Brekka, looking out toward the sea](../docs/images/high-detail/low-cloud.jpg)](../docs/images/high-detail/low-cloud.jpg)
 
 | Winter at Háls | The outside tyre at Brekka |
@@ -88,6 +90,8 @@ High draws two soft layers of mist across the hills in daylight and at sunset. T
 The outer tyre casts a wider fan as the vehicle slides. Packed ruts throw fewer large stones than loose gravel. Snow clumps break up within 85 ms of hitting the ground. The ruts have uneven lips of powder alongside the darker, exposed gravel. These are visual details. Grip and steering are unchanged.
 
 ## Light and weather
+
+[Watch Átta augnablik · 32 s](../media/atta-augnablik.mp4)
 
 | A break in the rain at Brekka | Lanterns by Samkomuhúsið |
 | --- | --- |

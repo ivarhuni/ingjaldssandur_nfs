@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -9,7 +8,6 @@ import { joyKind, selectJoy, webJoy, type JoyFrame } from '../src/joycon'
 
 const require = createRequire(import.meta.url)
 const { openJoysticks, joyFrame } = require('../desktop/joysticks.cjs')
-const { startInput } = require('../desktop/native-input.cjs')
 const library = join(import.meta.dirname, '../node_modules/.cache/sandur', process.platform,
   process.platform === 'win32' ? 'SDL3.dll' : 'libSDL3.dylib')
 
@@ -151,18 +149,103 @@ test('SDL maps PS4, PS5 and Switch Pro through hotplug with analog triggers and 
   assert.deepEqual(virtual(),[])
 })
 
-test('focus immediately rediscovers native devices even after a brief background interval', () => {
-  const win = Object.assign(new EventEmitter(), {
-    webContents:Object.assign(new EventEmitter(), { send() {} }),
-    isDestroyed:()=>false, isFocused:()=>true,
-  })
-  const requests:boolean[] = []
-  const pads = {poll(_now:unknown,rescan:boolean){ requests.push(rescan); return [] }, stop() {}}
-  startInput(win,{open:()=>pads,later:()=>0,cancel:()=>{}})
-  win.emit('blur')
-  win.emit('focus')
-  win.emit('closed')
-  assert.deepEqual(requests,[false,true])
+test('SDL reports and drives the motors of a pad that has them', {
+  skip: existsSync(library) ? false : 'Prepare SDL with node scripts/package-desktop.mjs --prepare',
+}, t => {
+  const koffi = require('koffi')
+  const input = openJoysticks(library)
+  t.after(() => input.stop())
+  const sdl = koffi.load(library)
+  const attach = sdl.func('uint32_t SDL_AttachVirtualJoystick(void *desc)')
+  const detach = sdl.func('bool SDL_DetachVirtualJoystick(uint32_t id)')
+  const before = new Set(input.poll(0, true).map((frame: Frame) => frame.index))
+  const calls: number[][] = []
+  const rumble = koffi.register((_user: unknown, low: number, high: number) => { calls.push([low, high]); return true },
+    koffi.pointer(koffi.proto('bool SandurRumble(void *userdata, uint16_t low, uint16_t high)')))
+  t.after(() => koffi.unregister(rumble))
+  const attachPad = (withMotor: boolean) => {
+    // SDL_VirtualJoystickDesc, SDL 3.4 on 64-bit: Rumble at byte 88.
+    const desc = Buffer.alloc(136)
+    desc.writeUInt32LE(desc.length)
+    desc.writeUInt16LE(1,4) // SDL_JOYSTICK_TYPE_GAMEPAD
+    desc.writeUInt16LE(0x054c,8)
+    desc.writeUInt16LE(0x0ce6,10)
+    desc.writeUInt16LE(6,12)
+    desc.writeUInt16LE(21,14)
+    if (withMotor) desc.writeBigUInt64LE(BigInt(koffi.address(rumble)),88)
+    const id = attach(desc)
+    assert.ok(id)
+    return id
+  }
+  const quiet = attachPad(false)
+  const [plain] = input.poll(0, true).filter((frame: Frame) => !before.has(frame.index)) as (Frame & {rumble?:boolean})[]
+  assert.equal(plain.rumble, undefined)
+  assert.equal(input.rumble(plain.index, { low: 1, high: 1, ms: 50 }), false)
+  assert.ok(detach(quiet))
+  input.poll(0, true)
+
+  const motor = attachPad(true)
+  const [pad] = input.poll(0, true).filter((frame: Frame) => !before.has(frame.index)) as (Frame & {rumble?:boolean})[]
+  assert.equal(pad.id, 'DualSense')
+  assert.equal(pad.rumble, true)
+  assert.equal(input.rumble(pad.index, { low: .5, high: .25, ms: 100 }), true)
+  assert.deepEqual(calls, [[32768, 16384]])
+  assert.equal(input.rumble(pad.index, { low: 0, high: 0, ms: 0 }), true)
+  assert.deepEqual(calls.at(-1), [0, 0])
+  // A long pulse stops at once when the game loses focus.
+  assert.equal(input.rumble(pad.index, { low: 1, high: 1, ms: 5000 }), true)
+  assert.deepEqual(calls.at(-1), [65535, 65535])
+  input.quiet()
+  assert.deepEqual(calls.at(-1), [0, 0])
+  assert.ok(detach(motor))
+})
+
+test('SDL moves a Switch Pro Controller with motion sensors to its full report, and leaves a DualSense alone', {
+  skip: existsSync(library) ? false : 'Prepare SDL with node scripts/package-desktop.mjs --prepare',
+}, t => {
+  const koffi = require('koffi')
+  const input = openJoysticks(library)
+  t.after(() => input.stop())
+  const sdl = koffi.load(library)
+  const attach = sdl.func('uint32_t SDL_AttachVirtualJoystick(void *desc)')
+  const detach = sdl.func('bool SDL_DetachVirtualJoystick(uint32_t id)')
+  const before = new Set(input.poll(0, true).map((frame: Frame) => frame.index))
+  const calls: [number, boolean][] = []
+  const sensors = koffi.register((user: unknown, enabled: boolean) => { calls.push([Number(koffi.address(user)), enabled]); return true },
+    koffi.pointer(koffi.proto('bool SandurSensors(void *userdata, bool enabled)')))
+  t.after(() => koffi.unregister(sensors))
+  // SDL_VirtualJoystickSensorDesc: one gyroscope at 200 Hz.
+  const gyro = koffi.alloc('uint8_t', 8)
+  t.after(() => koffi.free(gyro))
+  koffi.encode(gyro, 0, 'int', 2) // SDL_SENSOR_GYRO
+  koffi.encode(gyro, 4, 'float', 200)
+  const attachPad = (vendor: number, product: number, user: number) => {
+    // SDL_VirtualJoystickDesc, SDL 3.4 on 64-bit: nsensors at byte 22, sensors
+    // at 56, userdata at 64 and SetSensorsEnabled at 120.
+    const desc = Buffer.alloc(136)
+    desc.writeUInt32LE(desc.length)
+    desc.writeUInt16LE(1,4) // SDL_JOYSTICK_TYPE_GAMEPAD
+    desc.writeUInt16LE(vendor,8)
+    desc.writeUInt16LE(product,10)
+    desc.writeUInt16LE(6,12)
+    desc.writeUInt16LE(21,14)
+    desc.writeUInt16LE(1,22)
+    desc.writeBigUInt64LE(koffi.address(gyro),56)
+    desc.writeBigUInt64LE(BigInt(user),64)
+    desc.writeBigUInt64LE(BigInt(koffi.address(sensors)),120)
+    const id = attach(desc)
+    assert.ok(id)
+    return id
+  }
+  const pro = attachPad(0x057e, 0x2009, 1)
+  const sense = attachPad(0x054c, 0x0ce6, 2)
+  const pads = input.poll(0, true).filter((frame: Frame) => !before.has(frame.index))
+  assert.deepEqual(pads.map((frame: Frame) => frame.id).sort(), ['DualSense', 'Switch Pro'])
+  assert.deepEqual(calls, [[1, true], [1, false]])
+  input.poll(1000, true)
+  assert.equal(calls.length, 2)
+  assert.ok(detach(pro))
+  assert.ok(detach(sense))
 })
 
 test('Joy-Con IDs distinguish both generations, Windows HID paths and named pairs', () => {

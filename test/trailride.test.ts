@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type {Mesh} from 'three'
+import {makeTrailVehicle} from '../src/trail-vehicles'
 import {cars,makeTune} from '../src/cars'
 import {road624} from '../src/road-624'
 import {terrainFor} from '../src/terrain-height'
@@ -131,4 +133,54 @@ test('a damaged or inaccessible checkpoint never blocks a drive',()=>{
     play.update(.05,gas)
     assert.ok(play.run.speed>0)
   }
+})
+
+test('a sled jump leaves the old grooves in place and starts fresh tracks at touchdown',()=>{
+  const play=start('sled')
+  const sled=makeTrailVehicle('sled',ride,makeTune(ride),()=>0,undefined,()=>play.altitude>0)
+  const tracks=sled.root.getObjectByName('Ski tracks') as Mesh
+  const wake=sled.root.getObjectByName('Powder wake')!
+  const {drawRange,index}=tracks.geometry
+  const step=(z:number,lift=0,motion=true,speed=10)=>{
+    play.lift=lift
+    sled.root.position.set(0,play.altitude,-z)
+    sled.update(.05,speed,0,false,false,motion)
+  }
+  step(0)
+  step(.5)
+  assert.ok(tracks.visible&&wake.visible)
+  const before=index!.array.slice(0,18)
+  for(const [z,lift] of [[.55,.91],[1,.46],[1.45,.01]]) {
+    step(z,lift)
+    assert.ok(tracks.visible&&!wake.visible)
+    assert.equal(drawRange.count,18)
+    sled.root.updateMatrixWorld(true)
+    assert.ok(Math.abs(tracks.matrixWorld.elements[13])<1e-6)
+    assert.ok(Math.abs(tracks.matrixWorld.elements[14])<1e-6)
+  }
+  step(1.5)
+  assert.ok(tracks.visible&&wake.visible)
+  step(2)
+  assert.deepEqual(index!.array.slice(0,18),before)
+  assert.ok(index!.array.slice(18,36).every(i=>i===0))
+  assert.ok(index!.array.slice(36,54).every(i=>i>=12))
+  // Even a hop shorter than the normal sample interval breaks the strip.
+  step(2.05,.01,true,1)
+  step(2.1,0,true,1)
+  assert.ok(tracks.visible&&!wake.visible)
+  step(2.6)
+  assert.equal(drawRange.count,90)
+  assert.ok(index!.array.slice(54,72).every(i=>i===0))
+  assert.ok(index!.array.slice(72,90).every(i=>i>=24))
+  step(3,.5)
+  sled.resetMotion!()
+  assert.ok(!tracks.visible&&!wake.visible)
+  step(3.5,.3)
+  step(4)
+  assert.ok(!tracks.visible)
+  step(4.5)
+  assert.ok(tracks.visible)
+  assert.equal(drawRange.count,18)
+  step(5,.1,false)
+  assert.ok(!tracks.visible&&!wake.visible)
 })

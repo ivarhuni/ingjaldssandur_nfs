@@ -19,11 +19,7 @@
   display:flex;align-items:center;gap:.38em;margin-top:.1em;
   font-size:min(5.4vw,9vh);line-height:1;
 }
-.split-heading h2::after {
-  content:"";width:1.56em;height:.78em;transform:skew(-12deg);
-  background:repeating-conic-gradient(#f7fafc 0 25%,transparent 0 50%) 0 0/.52em .52em;
-  mask-image:linear-gradient(90deg,black,transparent);
-}
+.split-heading .finish-pair {font-size:.88em}
 .split-result-players {grid-area:drivers;display:grid;gap:1.35vh;min-width:0}
 .split-result-player {
   min-width:0;padding:.55em 1em .65em;border-left:.31em solid var(--seat);

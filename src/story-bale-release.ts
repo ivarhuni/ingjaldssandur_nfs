@@ -3,6 +3,8 @@ import type { Baler } from './story-machinery'
 import type { StoryPlay } from './story-play'
 import type { StoryDriver, StoryScene, StorySite } from './story-world'
 
+export const baleTumble=2.66
+
 // A pickup is scored at the tractor. The marked ground can take another
 // second to reach the trailing press, especially with a passenger helping.
 export function pressRolls({root,ground,motion}:StorySite,story:StoryPlay,
@@ -74,7 +76,7 @@ export function pressRolls({root,ground,motion}:StorySite,story:StoryPlay,
     position.applyMatrix4(framePose).lerp(local,land)
     rotation.slerp(facing[i],land)
     size.set(.89+.11*land,.83+.03*land,.83+.03*land)
-    pose.compose(position,rotation,size).multiply(spin.makeRotationX(2.66*(1-out)))
+    pose.compose(position,rotation,size).multiply(spin.makeRotationX(baleTumble*(1-out)))
     bales.setMatrixAt(i,pose)
     bales.instanceMatrix.needsUpdate=true
   }
@@ -137,6 +139,7 @@ export function pressRolls({root,ground,motion}:StorySite,story:StoryPlay,
     // Cinema owns its parked demonstration. During the drive it takes
     // four times as much straw to wind a roll of twice the radius.
     if(story.phase!=='intro') {
+      if(pending>=0 && !travel)roll.geometry.setDrawRange(0,Infinity)
       roll.visible=winding || pending>=0 && !travel
       const radius=winding?Math.sqrt(story.progress):1
       roll.scale.set(1,radius,radius)

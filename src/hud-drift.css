@@ -67,19 +67,20 @@
   color:var(--power);
 }
 .hud-drift-action > *, .hud-drift-bend, .hud-drift-straight {display:none}
-.hud-drift:is([data-stage="hold"],[data-stage="charging"]) .hud-press,
-.hud-drift[data-stage="release"] .hud-lift,
-.hud-drift:is([data-stage="steering"],[data-stage="straighten"]) .hud-wheel,
-.hud-drift[data-stage="steering"] .hud-drift-bend,
-.hud-drift[data-stage="straighten"] .hud-drift-straight,
-.hud-drift[data-stage="boost"] .hud-drift-go,
-.hud-drift[data-stage="banked"] .hud-drift-wait,
-.hud-drift:is([data-stage="accelerate"],[data-stage="catch"],[data-stage="banked"]) .hud-throttle,
-.hud-drift[data-stage="recover"] .hud-recover,
-.hud-drift[data-stage="flags"] .hud-pad-flags,
-.hud-drift[data-stage="hop"] .hud-pad-arc,
-.hud-drift[data-stage="landed"] .hud-pad-star {display:block}
-.hud-drift.to-left .hud-drift-bend {transform:translateX(56px) scaleX(-1)}
+.hud-drift-cues:is([data-stage="hold"],[data-stage="charging"]) .hud-press,
+.hud-drift-cues[data-stage="release"] .hud-lift,
+.hud-drift-cues:is([data-stage="steering"],[data-stage="straighten"]) .hud-wheel,
+.hud-drift-cues[data-stage="steering"] .hud-drift-bend,
+.hud-drift-cues[data-stage="straighten"] .hud-drift-straight,
+.hud-drift-cues[data-stage="boost"] .hud-drift-go,
+.hud-drift-cues[data-stage="banked"] .hud-drift-wait,
+.hud-drift[data-stage="banked"] .hud-throttle,
+.hud-drift-cues:is([data-stage="accelerate"],[data-stage="catch"]) .hud-throttle,
+.hud-drift-cues[data-stage="recover"] .hud-recover,
+.hud-drift-cues[data-stage="flags"] .hud-pad-flags,
+.hud-drift-cues[data-stage="hop"] .hud-pad-arc,
+.hud-drift-cues[data-stage="landed"] .hud-pad-star {display:block}
+.hud-drift-cues.to-left .hud-drift-bend {transform:translateX(56px) scaleX(-1)}
 .hud-drift:is([data-stage="flags"],[data-stage="hop"],[data-stage="landed"]) {
   --power:#ffd572;
   --message-width:0;

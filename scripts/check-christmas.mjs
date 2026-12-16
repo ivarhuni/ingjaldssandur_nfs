@@ -16,13 +16,10 @@ await checkRenderer('christmas',async ({page,action,click,key,profile,screen,sho
     await screen('home')
   }
   const atlas=async(first=false)=>{
-    await click('story')
+    await click('story',2)
     await screen('story-setup')
-    if(first) {
-      await click('story-pair')
-      await click('story-joi')
-    }
-    assert.equal(await action('story-pair').getAttribute('aria-pressed'),'true')
+    if(first)await click('story-joi')
+    assert.equal(await page.locator('.seat-role').count(),2)
     assert.equal(await action('story-joi').getAttribute('aria-pressed'),'true')
     await click('story-continue')
     await screen('story-atlas')
@@ -92,7 +89,7 @@ await checkRenderer('christmas',async ({page,action,click,key,profile,screen,sho
     const info=gl.getExtension('WEBGL_debug_renderer_info')
     return gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER)
   })
-  if(process.env.SANDUR_HEADLESS_SHELL==='1' && process.platform==='darwin')assert.match(gpu,/Metal/)
+  if(process.env.SANDUR_BROWSER!=='chrome' && process.platform==='darwin')assert.match(gpu,/Metal/)
   console.log('Christmas renderer',gpu)
   await snap('intro')
   await dialogue('intro')

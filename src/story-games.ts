@@ -56,6 +56,7 @@ export class StoryPage {
   release(end?:GameInput['pointer'],cancel=false) {
     if(this.mitten && end)this.move(end)
     this.mitten?.release(cancel)
+    if(this.pressed && this.point && !cancel)this.play.release?.(end??this.point)
     this.pressed=false
   }
 

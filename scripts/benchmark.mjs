@@ -123,6 +123,8 @@ try {
         }
         const launch=performance.now()
         document.querySelector('[data-act=race]').click()
+        // A mode with a second local seat asks for the player count first.
+        document.querySelector('body[data-screen=players] [data-act=players-1]')?.click()
         while(document.body.dataset.screen!=='race') {
           if(performance.now()-launch>15000) throw Error('No HUD after launch')
           await frame()
@@ -164,6 +166,7 @@ try {
     console.log('Loading',track)
     const start=performance.now()
     await page.locator('[data-act="race"]').click()
+    if(await page.evaluate(()=>document.body.dataset.screen==='players'))await page.locator('[data-act="players-1"]').click()
     await page.waitForSelector('.race-hud')
     const boot=await page.evaluate(()=>{
       const entry=name=>performance.getEntriesByName(name).at(-1)?.startTime

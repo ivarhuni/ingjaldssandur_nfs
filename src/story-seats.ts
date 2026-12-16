@@ -17,6 +17,7 @@ export type StorySeats = {
 }
 
 // Story remembers its own choices. Opening it never changes the racing card.
+// The player count is asked on every visit, so a stored count never applies.
 export function initialStorySeats(driver:DriverCard,saved?:unknown):StorySeats {
   const data=saved && typeof saved==='object'?saved as Partial<StorySeats> & {custom?:true}:{}
   // The driver can have anyone's name on the car. Use the selected portrait.
@@ -24,12 +25,12 @@ export function initialStorySeats(driver:DriverCard,saved?:unknown):StorySeats {
     driver.id==='joi'?'joi':'aron'
   const savedPlate=validPlate(driver.plate)?(driver.custom?driver.plate:familyPlate(driver.plate)):storyCast[first].name
   const restoredPlate=validPlate(data.plate)?(data.custom===true?data.plate:familyPlate(data.plate)):undefined
-  return {first,players:data.players===2?2:1,savedPlate,restoredPlate,plate:restoredPlate??savedPlate}
+  return {first,players:1,savedPlate,restoredPlate,plate:restoredPlate??savedPlate}
 }
 
-export function storySeatSave({first,players,plate}:StorySeats) {
+export function storySeatSave({first,plate}:StorySeats) {
   // A retired inscription can only be selected now if it was typed deliberately.
-  return {first,players,plate,custom:familyPlate(plate)!==plate?true:undefined}
+  return {first,plate,custom:familyPlate(plate)!==plate?true:undefined}
 }
 
 const seatKey='sandur.story.seats.v1'
@@ -64,8 +65,6 @@ export function changeStorySeats(seats:StorySeats,action:string,delta=1) {
       seats.first=next
       break
     }
-    case 'story-solo': seats.players=1;break
-    case 'story-pair': seats.players=2;break
     case 'story-plate': {
       const draft=new DriverDraft({id:seats.first,plate:seats.savedPlate})
       if(seats.restoredPlate)draft.write(seats.restoredPlate)
@@ -96,20 +95,6 @@ const book=svg('0 0 52 43',`
   <path stroke="#508594" fill="none" stroke-width="2.5" d="M26 8V35M11 10L20 12M11 16L20 18M11 22L20 24"/>
   <path fill="#df3a22" d="M37 8L39 13L44 14L40 18L41 23L37 21L33 24L34 18L30 15L35 14Z"/>`)
 
-function controller(colour:string) {
-  return svg('0 0 62 42',`
-    <path fill="${colour}" stroke="#06162d" stroke-width="3" d="M4 19Q7 0 19 3L24 5H38L43 3Q55 0 58 19L60 32Q59 46 46 36L39 29H23L16 36Q3 46 2 32Z"/>
-    <path fill="none" stroke="white" stroke-width="3" d="M9 16Q11 5 19 8M42 8Q50 4 53 14"/>
-    <path fill="#0a243f" d="M14 11H19V16H24V21H19V26H14V21H9V16H14Z"/>
-    <circle fill="#142342" cx="43" cy="21" r="3.8"/><circle fill="#c93028" cx="50" cy="15" r="3.8"/>`)
-}
-function players(seats:StorySeats,n:1|2) {
-  const label=n===1?tr('1 player','1 leikmaður'):tr('2 players','2 leikmenn')
-  return `<button class="seat-mode" data-act="story-${n===1?'solo':'pair'}" aria-pressed="${seats.players===n}">
-    <i>${controller('#5de8ee')}${n===2?controller('#ffca47'):''}</i>${label}
-  </button>`
-}
-
 function hero(seats:StorySeats,id:StoryHero) {
   const first=seats.first===id, name=storyCast[id].name
   const role=first?tr('Drives','Keyrir'):tr('Helps','Hjálpar')
@@ -137,7 +122,6 @@ function numberPlate(plate:string,style:PlateStyle) {
 
 export function storySetup(seats:StorySeats,motion:boolean,style:PlateStyle='classic') {
   return `<section class="story-seats${motion?' seats-motion':''}">
-    <div class="seat-count" role="group" aria-label="${tr('Players','Leikmenn')}">${players(seats,1)}${players(seats,2)}</div>
     <div class="seat-heroes" role="group" aria-label="${tr('Choose the driver','Veldu ökumann')}">
       ${hero(seats,'joi')}${hero(seats,'aron')}
     </div>
@@ -149,18 +133,18 @@ export function storySetup(seats:StorySeats,motion:boolean,style:PlateStyle='cla
 }
 
 // Vertical navigation visits each decision once. Return to the selected
-// portrait or player count when coming back from the number plate.
+// portrait when coming back from the number plate.
 export function navigateStorySeats(ui:HTMLElement,action:string) {
   if(!['left','right','up','down'].includes(action))return false
   const active=ui.ownerDocument.activeElement as HTMLElement|null
   const name=active?.dataset.act
-  const rows=[['back'],['story-solo','story-pair'],['story-joi','story-aron'],['story-plate'],['story-continue']]
+  const rows=[['back'],['story-joi','story-aron'],['story-plate'],['story-continue']]
   const row=rows.findIndex(items=>items.includes(name??''))
   const focus=(to:string)=>ui.querySelector<HTMLElement>(`[data-act="${to}"]`)?.focus({preventScroll:true})
   if(action==='left'||action==='right') {
     if(name==='story-plate')return false // Main's standard data-cycle binding.
-    if(row===1||row===2)focus(rows[row][Number(rows[row][0]===name)])
-    else if(row===0)focus(action==='right'?'story-solo':'story-pair')
+    if(row===1)focus(rows[row][Number(rows[row][0]===name)])
+    else if(row===0)focus(action==='right'?'story-joi':'story-aron')
     else focus(action==='left'?'story-plate':'story-continue')
   } else {
     const target=rows[(row+rows.length+(action==='up'?-1:1))%rows.length]
@@ -170,7 +154,17 @@ export function navigateStorySeats(ui:HTMLElement,action:string) {
 }
 
 type SeatControls=Pick<StoryControls,'hero'|'coop'|'driver'|'helper'|'label'>
-type Cue='item'|'boost'|'both'|'none'|'catch'|'pinned'
+type Cue='item'|'boost'|'both'|'none'|'catch'|'pinned'|'bale'|'tied'
+
+function baleBadge(ready:boolean) {
+  const label=ready?tr('Baler ready','Rúlluvélin er tilbúin'):tr('Get the baler ready','Gerðu rúlluvélina klára')
+  return `<svg role="img" aria-label="${label}" viewBox="0 0 48 40">
+    <path d="M16 5H30a14 15 0 1 1 0 30H16Z" fill="#efa125" stroke="#ffeb9d" stroke-width="2"/>
+    <path d="M24 8h13M25 16h17M25 24h16M24 32h11" stroke="#af5b13" stroke-width="2"/>
+    <ellipse cx="16" cy="20" rx="13" ry="15" fill="#ffdb69" stroke="#fff1bb" stroke-width="2"/>
+    <path d="M14 20q1-4 4-1c4 6-4 10-8 5s-1-13 5-14 11 5 10 12" fill="none" stroke="#9a4a0e" stroke-width="3" stroke-linecap="round"/>
+    ${ready?'<path d="M30 5q10 13 0 30" fill="none" stroke="#fff7e2" stroke-width="4"/><circle cx="36" cy="26" r="12" fill="#53f4dc"/><path d="m29 26 5 5 9-11" stroke="#081e33" fill="none" stroke-width="4"/>':''}</svg>`
+}
 
 function badge(id:StoryHero,first:StoryHero,driving:boolean) {
   const seat=id===first?'P1':'P2'
@@ -198,7 +192,8 @@ export class StorySeatHud {
     if(root.hidden===active)root.hidden=!active
     if(!active)return
     const wheel=cue==='catch'||cue==='pinned'?cue:undefined
-    if(this.driver!==controls.driver || root.dataset.wheel!==wheel) {
+    const bale=cue==='bale'||cue==='tied'?cue:undefined
+    if(this.driver!==controls.driver || root.dataset.wheel!==wheel || root.dataset.bale!==bale) {
       // Changing the key picture must not restart the portrait arrivals.
       if(this.driver!==controls.driver) {
         this.driver=controls.driver
@@ -207,9 +202,12 @@ export class StorySeatHud {
       }
       if(wheel)root.dataset.wheel=wheel
       else delete root.dataset.wheel
-      const item=wheel?wheelBadge(wheel==='pinned'):tr('Help','Hjálpa')
+      if(bale)root.dataset.bale=bale
+      else delete root.dataset.bale
+      const item=wheel?wheelBadge(wheel==='pinned'):bale?baleBadge(bale==='tied'):tr('Help','Hjálpa')
       const boost=tr('Boost','Nitró')
-      root.querySelector<HTMLElement>('.seat-bindings')!.innerHTML=controls.coop||wheel?`<span data-seat-item><kbd></kbd>${item}</span>
+      const key=bale==='tied'?'':'<kbd></kbd>'
+      root.querySelector<HTMLElement>('.seat-bindings')!.innerHTML=controls.coop||wheel?`<span data-seat-item>${key}${item}</span>
          ${callBadge}<span data-seat-boost><kbd></kbd>${bolt}<span>${boost}</span></span>`:''
       this.call=root.querySelector<HTMLElement>('[data-pen-hint]')??undefined
       this.item=root.querySelector<HTMLElement>('[data-seat-item]')??undefined
@@ -219,7 +217,7 @@ export class StorySeatHud {
     else if(!controls.coop)return
     showCall(this.call!,call,call?controls.label('item'):'')
     if(call)cue='none'
-    this.hint(this.item!,'item',cue)
+    if(bale!=='tied')this.hint(this.item!,'item',bale?'item':cue)
     this.hint(this.boost!,'boost',cue)
   }
 

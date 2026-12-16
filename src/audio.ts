@@ -860,6 +860,10 @@ export class Soundtrack {
     const channel = this.musicChannel
     return channel !== undefined && this.playlist.tracks.some(t => t.place === channel || t.place === 'both')
   }
+  // Whatever the current scene, so a window hidden at launch still knows.
+  get hasMenuSong() {
+    return this.playlist.tracks.some(t => t.place === 'menu' || t.place === 'both')
+  }
   get gamePlaylist() { return this.playlist.enabled }
   get gamePlaylistSaved() { return this.playlist.saved }
   toggleGamePlaylist() {
@@ -915,8 +919,8 @@ export class Soundtrack {
     this.voice?.host(id, index, onEnd, id && hostCall(id,'intro',index))
   }
 
-  storySignal(id: AtlasId, phase: string, index: number) {
-    this.voice?.signal(id, phase, index)
+  storyActivity(id: AtlasId, phase: string, index: number) {
+    this.voice?.activity(id, phase, index, hostCall(id,phase,index))
   }
 
   get transmitting() { return this.voice?.transmitting ?? false }

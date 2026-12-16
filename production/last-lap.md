@@ -1,6 +1,6 @@
 # Síðasti hringurinn
 
-[Ten chapters](../scripts/pursuit/chapters.json) · [Sandur, the valley tour](sandur.md)
+[Watch the 72-second film](../media/sidasti-hringurinn.mp4) · [Ten chapters](../scripts/pursuit/chapters.json) · [Sandur, the valley tour](sandur.md)
 
 Brekka and Sæból open the film. Jói Afi brings the Soul Red Mazda CX-30. Guðni drives the red Massey Ferguson 135. Kristján Guðmunds leans the Surtur 900 into the rain at the airstrip. They meet on gravel at Brekka as the sun sets.
 

@@ -191,7 +191,13 @@ export const bayFinish=/* glsl */`
           // horizon band once a pixel covers several wind waves.
           float diffuse = smoothstep(.38,5.3,pixel);
           sheet *= .59+.41*smoothstep(-.109,.064,bounce.y);
-          sheet = mix(sheet,mix(sound,image,.39),.72*diffuse);
+          float share = .39;
+          #if defined(DAY) && !defined(WINTER)
+            // Tie the dark trough and pale open water to the strand in both views.
+            float openSea = mix(.235,.565,smoothstep(285.,1100.,offshore));
+            share = mix(share,openSea,smoothstep(185.,285.,offshore));
+          #endif
+          sheet = mix(sheet,mix(sound,image,share),.72*diffuse);
           colour = mix(colour,sheet,.89);
           #ifdef DAY
             // A pale sand shelf still scatters green light at grazing angles.

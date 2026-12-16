@@ -87,8 +87,8 @@ function hair(f:Figure,child:boolean) {
 export function face(f:Figure,parent:T.Group,child:boolean,neck:number) {
   const skin=complexion(child)
   const profile:Ring[]=child?[
-    [-14.9,1.8,2,3],[-14.2,5.4,6.6,2.1],[-11.8,9.42,9.3,1.2],[-8,12.6,11.9,.7],
-    [-3.5,14.12,13.12,.3],[0,14.5,13.5],[5.2,14.6,13.4],[10,13.2,12.4],[15,8,8],[17,1,1],
+    [-14.9,1.8,2,3],[-14.2,5.4,6.6,2.1],[-11.8,9.16,9.3,1.2],[-8,12.33,11.9,.7],
+    [-3.5,14.03,13.12,.3],[0,14.5,13.5],[5.2,14.6,13.4],[10,13.2,12.4],[15,8,8],[17,1,1],
   ]:[
     [-15.25,4.68,4.4,4.4],[-14.5,7.2,6.2,3.6],[-12.9,9.59,8.1,2.24],[-11,11,9.1,1.8],[-7,12.8,11,.8],
     [-3.13,13.32,12.18,.4],[-1,13.19,12.35,.18],[4,13.2,12.4],[10,12.65,11.2],[14,9,8],[16,2,2],
@@ -99,7 +99,7 @@ export function face(f:Figure,parent:T.Group,child:boolean,neck:number) {
   for(let i=0;i<position.count;i++) {
     const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i)
     const cheek=Math.exp(-((x-8)**2/13+(y+3.23)**2/10))*Math.max(0,z/10)
-    tint.setHex(skin).lerp(blush,child?.79*cheek:cheek)
+    tint.setHex(skin).lerp(blush,child?.54*cheek:cheek)
     if(!child) tint.lerp(shadow,T.MathUtils.smoothstep(-y+x*.4,11,16))
     color.setXYZ(i,tint.r,tint.g,tint.b)
   }
@@ -133,11 +133,11 @@ export function face(f:Figure,parent:T.Group,child:boolean,neck:number) {
       [-2.9,1.9,2.5,12.35],[1.7,1.34,1.54,11.62],[2.44,1,.8,11.61]],0,20)
     for(const side of [-1,1])f.oval(0xe29a7a,1.6*side,-4.56,12.41,1.07,.85,1.47)
   }
-  f.oval(child?0xf6ac86:0xe49c7d,0,-4.28,child?13:13.39,child?1.63:2.14,child?1.17:1.43,child?1.48:2.22)
+  f.oval(child?0xfac29f:0xe49c7d,0,-4.28,child?13:13.39,child?1.63:2.14,child?1.17:1.43,child?1.48:2.22)
   // The smile is static. Eye contact and gestures carry the exchange.
   // Follow the changing radius of the cheek instead of leaving the
   // corners of the grin floating away from the face in three-quarter view.
-  const width=child?5.32:5.88
+  const width=child?4.93:5.88
   function smile(tint:number,span:number,upper:number,lower:number,offset:number,centre=0) {
     const strip=new T.PlaneGeometry(1,1,centre?12:32,6)
     const p=strip.attributes.position
@@ -154,48 +154,55 @@ export function face(f:Figure,parent:T.Group,child:boolean,neck:number) {
     strip.computeVertexNormals()
     f.add(tint,strip)
   }
-  smile(0x76332f,width,child?.18:.65,child?3.68:3.61,.25)
+  smile(0x76332f,width,child?.5:.65,child?2.64:3.61,.25)
   // Both have a centre gap. Shape each side as one continuous arc
   // so no extra gaps appear at small sizes or in three-quarter view.
   const halfGap=child?.162:.137, span=width*.82
   for(const side of [-1,1])
-    smile(cream,(span-halfGap)/2,child?.5:.92,child?1.66:2.12,.41,(span+halfGap)/2*side)
-  smile(child?0xed7e7b:0xd8766d,3.02,child?2.81:3.01,3.39,.4)
+    smile(cream,(span-halfGap)/2,child?.77:.92,child?1.61:2.12,.41,(span+halfGap)/2*side)
+  smile(child?0xed7e7b:0xd8766d,child?2.18:3.02,child?2.14:3.01,child?2.38:3.39,.4)
   const pivot=f.joint(parent,'Head',0,neck,0)
   if(child)pivot.scale.x=.928
   const head=pivot.children[0]
   head.position.y=13
   const eyes=[-1,1].map(s=>{
     const x=(child?5.61:5)*s, z=child?12.38:11.54
-    const w=child?2.6:2.64,h=child?1.51:1.06
+    const w=child?2.42:2.64,h=1.06,depth=child?.45:1
     // A lifted lower lid curves the eye into a crescent. Keep the
     // outline and whites on the blink joint and let the pupils track.
     for(const [tint,dy,dz,rx,ry,rz] of [
-      [child?0x354866:0x5b3c30,.11,0,w+.076,h+.12,.83],
+      [child?0x535360:0x5b3c30,.11,0,w+.076,h+.12,.83],
       [0xfff9e8,0,.15,w,h,.93],
     ]) {
-      const g=f.oval(tint,0,dy,dz,rx,ry,rz,0,24)
+      const g=f.oval(tint,0,dy,dz*depth,rx,ry,rz*depth,0,24)
       const p=g.attributes.position
       for(let i=0;i<p.count;i++) {
         const u=p.getX(i)/w
-        p.setY(i,p.getY(i)-(child?.63:.61)*u*u-.14*u*s)
+        p.setY(i,p.getY(i)-(child?.34:.61)*u*u-.14*u*s)
       }
       g.computeVertexNormals()
     }
     const eye=f.joint(pivot,'Eye',x,13,z)
     eye.rotation.y=.365*s
-    const r=child?1.51:1.13
-    f.oval(0x1a354c,0,0,0,r,r*.85,.28,0,24)
-    f.oval(child?0x559ccc:0x7f99ab,0,-.05,.12,r*.85,r*.72,.26,0,24)
-    f.oval(0x101729,0,.1,.29,r*.56,r*.58,.25,0,24)
-    f.oval(0xffffff,-.29*r,.34*r,.55,r*.226,r*.226,.12)
-    const iris=f.joint(eye,'Iris',0,0,.93)
+    const r=child?1.18:1.13,shine=r*(child?.19:.226)
+    const layers=[
+      f.oval(0x1a354c,0,0,0,r,r*.85,.28,0,24),
+      f.oval(child?0x62abd9:0x7f99ab,0,-.05,.12,r*.85,r*.72,.26,0,24),
+      f.oval(0x101729,0,.1,.29,r*.56,r*.58,.25,0,24),
+      f.oval(0xffffff,-.29*r,.34*r,.55,shine,shine,.12),
+    ]
+    // The eyes turn out with the cheeks. Bring the gaze slightly inward
+    // and flatten the iris layers with the whites, leaving the tracking pivot intact.
+    const irisZ=.93
+    if(child) for(const layer of layers)
+      layer.scale(1,1,depth).translate(-.22*s,-.10,(depth-1)*irisZ)
+    const iris=f.joint(eye,'Iris',0,0,irisZ)
     const browColor=child?0xdab682:0x704934
     const thickness=child?.27:.36
     f.line(browColor,thickness,[-w*s,.05,.35],[0,.32,0],[w*s,-.24,-.79])
     f.oval(browColor,-w*s,.05,.35,thickness,thickness,thickness)
     f.oval(browColor,w*s,-.24,-.79,thickness,thickness,thickness)
-    const brow=f.joint(pivot,'Brow',x,13+h+(child?1.92:1.69),z+.34)
+    const brow=f.joint(pivot,'Brow',x,13+h+(child?.94:1.69),z+.34)
     brow.rotation.y=.32*s
     return {eye,iris,brow,s,rest:brow.position.y}
   })

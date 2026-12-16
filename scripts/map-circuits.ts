@@ -2,6 +2,7 @@
 // All drawing data and fonts come from this checkout and its npm packages.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { airstrip, airstripFrame } from '../src/airstrip'
 import { parcels } from '../src/farm-parcels'
 import { raceStunts } from '../src/race-stunts'
@@ -171,10 +172,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${2*width}" height="
 
 // Use the same offline renderer on Windows and macOS. The browser is only
 // needed when rebuilding the guide, never when launching the game.
-const executablePath = process.env.SANDUR_SHELL_PATH
-const browser = await chromium.launch({
-  headless: true, executablePath, channel: executablePath ? undefined : 'chrome', args: ['--disable-gpu'],
-})
+const browser = await chromium.launch(testBrowser(['--disable-gpu']))
 try {
   const page = await browser.newPage()
   await page.context().setOffline(true)

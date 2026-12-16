@@ -1,6 +1,7 @@
 // Generate the small Sky selector previews from the in-game shader at Brekka.
 // Run from the repo root after changing sky art. No live renderer in the menu.
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { createServer } from 'vite'
 import { writeFile } from 'node:fs/promises'
 
@@ -11,7 +12,7 @@ const server = await createServer({
 let browser
 try {
   await server.listen()
-  browser = await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
+  browser = await chromium.launch(testBrowser(['--enable-unsafe-swiftshader']))
   const page = await browser.newPage()
   await page.route('**/sky-preview',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}))
   await page.goto(server.resolvedUrls.local[0]+'sky-preview')

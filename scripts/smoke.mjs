@@ -1,11 +1,23 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 
+// One finished round of a one-player Flugtak cup, written by the game's Cup class.
+const soloCup="{\"version\":3,\"route\":[\"brekka\",\"saebol\",\"airport\"],\"field\":[\"cx30\",\"volvo\",\"legacy03\",\"massey\",\"legacy01\",\"cx3\",\"massey-max\",\"motorbike\",\"massey-rally\",\"toggi\",\"lancer\",\"rover\"],\"results\":[[0,1,2,3,4,5,6,7,8,9,10,11]],\"retries\":0,\"level\":\"rookie\",\"times\":[{\"time\":300,\"margin\":0,\"unit\":\"m\"}],\"courseVersions\":[4]}"
+
 await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, profile, names})=>{
   assert.deepEqual(await page.locator('nav button[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),
-    ['cup','race','split-quick','map','story','garage','pass','events','tour','trial','settings'])
+    ['cup','race','map','story','garage','pass','events','tour','trial','settings'])
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'cup')
   await shot('start')
+  // Every mode with a second seat asks first, with one player focused.
+  for(const mode of ['cup','race','map','story']) {
+    await action(mode).click()
+    await screen('players')
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-1')
+    await key('Escape')
+    await screen('home')
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),mode)
+  }
   await click('map')
   assert.match(await names(),/brekka/i)
   // Three 3,140.34 m laps on the current circuit, including the stunt sections.
@@ -61,6 +73,9 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   await click('back')
   await screen('map')
   await click('back')
+  await screen('players')
+  await click('back')
+  await screen('home')
   await click('settings')
   await click('controls')
   await screen('controls')
@@ -85,6 +100,9 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
     })
     watcher.observe(document.body,{attributes:true,attributeFilter:['data-screen']})
   })
+  await key('Enter')
+  await screen('players')
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-1')
   await key('Enter')
   await screen('driver')
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'driver-confirm')
@@ -160,8 +178,54 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   await click('home')
   await screen('home')
   console.log('Retry, exit and runtime error checks passed')
-  await click('cup')
-  await click('split-cup')
+  // Two players chosen for a mode stay chosen when the race starts from Hlaða.
+  for(const [mode,start] of [['map','race'],['cup','cup-start']]) {
+    await click(mode,2)
+    await screen(mode)
+    await click('garage')
+    await screen('garage')
+    assert.match(await action(start).innerText(),mode==='map'?/brekka/i:/start cup/i)
+    await click(start)
+    await screen('split')
+    await key('Escape')
+    await screen(mode)
+    await key('Escape')
+    await screen('players')
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-2')
+    await key('Escape')
+    await screen('home')
+  }
+  // Pointer movement moves focus, so exactly one card is lit.
+  await action('cup').click()
+  await screen('players')
+  await action('players-2').hover()
+  await page.waitForFunction(()=>document.activeElement.dataset.act==='players-2')
+  const lit=await page.locator('.player-choice').evaluateAll(cards=>cards.map(c=>getComputedStyle(c,'::before').backgroundColor))
+  assert.notEqual(lit[0],lit[1])
+  await key('Escape')
+  await screen('home')
+  // A one-player save is named on its own card and never warns a two-player cup.
+  await page.evaluate(save=>localStorage.setItem('need-for-sandur.cup.v1',save),soloCup)
+  await action('cup').click()
+  await screen('players')
+  const cards=await page.locator('.player-choice').allInnerTexts()
+  assert.match(cards[0],/saved cup · 2\/3/i)
+  assert.doesNotMatch(cards[1],/saved cup/i)
+  await key('2')
+  await screen('cup')
+  assert.equal(await action('cup-resume').count(),0)
+  assert.doesNotMatch(await action('cup-start').innerText(),/replaces/i)
+  await action('choose-takeoff').click()
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'cup-start')
+  await page.evaluate(()=>localStorage.removeItem('need-for-sandur.cup.v1'))
+  await key('Escape')
+  await screen('players')
+  await key('Escape')
+  await screen('home')
+  console.log('Two players through Hlaða, one lit card and per-count cup saves passed')
+  await click('cup',2)
+  await screen('cup')
+  await click('cup-start')
   await screen('split')
   await click('split-go')
   await screen('race')

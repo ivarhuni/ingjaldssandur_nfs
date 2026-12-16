@@ -4,6 +4,7 @@
 // Wheels and separate pedals stay independent raw joysticks.
 const padTypes = { 5: 'DualShock 4', 6: 'DualSense', 7: 'Switch Pro' }
 const joyTypes = { 8: 'left', 9: 'right', 10: 'pair' }
+const gyro = 2 // SDL_SENSOR_GYRO
 
 // SDL_GamepadButton positions in Web Gamepad standard order. Chromium appends
 // the touchpad click on PS4/5, Capture on Switch and rails on a wireless grip.
@@ -66,11 +67,25 @@ function openJoysticks(libraryPath, koffi = require('koffi')) {
   const padButton = lib.func('bool SDL_GetGamepadButton(void *gamepad, int index)')
   const hasButton = lib.func('bool SDL_GamepadHasButton(void *gamepad, int index)')
   const hasAxis = lib.func('bool SDL_GamepadHasAxis(void *gamepad, int index)')
+  const properties = lib.func('uint32_t SDL_GetJoystickProperties(void *stick)')
+  const flag = lib.func('bool SDL_GetBooleanProperty(uint32_t properties, const char *name, bool fallback)')
+  const rumbleStick = lib.func('bool SDL_RumbleJoystick(void *stick, uint16_t low, uint16_t high, uint32_t ms)')
+  const rumblePad = lib.func('bool SDL_RumbleGamepad(void *gamepad, uint16_t low, uint16_t high, uint32_t ms)')
+  const rumbleTriggers = lib.func('bool SDL_RumbleGamepadTriggers(void *gamepad, uint16_t left, uint16_t right, uint32_t ms)')
+  const hasSensor = lib.func('bool SDL_GamepadHasSensor(void *gamepad, int type)')
+  const sensor = lib.func('bool SDL_SetGamepadSensorEnabled(void *gamepad, int type, bool enabled)')
 
   // Keep the halves independently addressable so the player can override
   // auto-pairing without going through an OS disconnect/reconnect cycle.
   hint('SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS', '0')
   hint('SDL_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS', '1')
+  // A Bluetooth PlayStation pad keeps its simple report, which Chromium and
+  // other apps also read, until the game first rumbles it. SDL's default
+  // switches it to the enhanced report on open, and only a power cycle
+  // switches it back. See SDL_HINT_JOYSTICK_ENHANCED_REPORTS in SDL_hints.h.
+  // The hint is global. discover() moves a Switch Pro Controller to its full
+  // report itself.
+  hint('SDL_JOYSTICK_ENHANCED_REPORTS', 'auto')
   if (!init(0x2000)) throw new Error(error()) // SDL_INIT_GAMEPAD includes joystick
   // Nothing drains SDL's event queue, so neither API may post to it. The
   // state is read by polling after the manual updates in poll().
@@ -107,11 +122,25 @@ function openJoysticks(libraryPath, koffi = require('koffi')) {
           closePad(gamepad)
           gamepad = null
         }
+        // On auto, SDL leaves a Bluetooth Switch Pro Controller on its simple
+        // report, where each stick's range starts at half travel and grows as
+        // it moves (SDL_hidapi_switch.c, GetDefaultInputMode and
+        // ApplySimpleStickCalibration). Enabling a sensor is SDL's sign that
+        // the game uses the full report (HIDAPI_DriverSwitch_SetJoystickSensorsEnabled).
+        // Disabling it again keeps that report without motion data.
+        if (gamepad && pad === 'Switch Pro' && hasSensor(gamepad, gyro)) {
+          sensor(gamepad, gyro, true)
+          sensor(gamepad, gyro, false)
+        }
         const paddles = joy === 'left' ? [17,19] : joy === 'right' ? [16,18] : [16,17,18,19]
         const rails = gamepad && joy && paddles.every(i => hasButton(gamepad,i))
+        // Reported once the device is open. SDL_PROP_JOYSTICK_CAP_* in SDL_joystick.h.
+        const props = properties(handle)
         devices.set(id, {
           handle, index: nextIndex++, id: rawName,
           joy, pad, gamepad, rails, horizontal,
+          rumble: !!props && flag(props, 'SDL.joystick.cap.rumble', false),
+          triggers: !!props && flag(props, 'SDL.joystick.cap.trigger_rumble', false),
           axes: axisCount, buttons: buttons(handle), hats: hats(handle),
         })
       }
@@ -156,15 +185,47 @@ function openJoysticks(libraryPath, koffi = require('koffi')) {
           for (const bit of [1, 2, 4, 8]) buttons.push(Number(!!(mask & bit)))
         }
         const raw = { id: stick.id, axes, buttons }
+        const motors = stick.rumble ? { rumble: true } : {}
         if (stick.gamepad) {
           // Keep the old source available to drivers with a calibrated raw
           // binding. The renderer selects exactly one layout per controller.
           const layout = stick.pad === 'Switch Pro' ? proButtons : sonyButtons
           frames.push({ id: stick.pad, index: stick.index, standard: true, raw,
-            ...mappedFrame(stick.gamepad, padAxis, padButton, layout) })
-        } else frames.push({ ...raw, index: stick.index })
+            ...mappedFrame(stick.gamepad, padAxis, padButton, layout), ...motors })
+        } else frames.push({ ...raw, index: stick.index, ...motors })
       }
       return frames
+    },
+    // Strengths run from 0 to 1. The low-frequency motor is the strong one.
+    // Trigger motors run only where SDL reports them.
+    rumble(index, request = {}) {
+      const { low = 0, high = 0, left = 0, right = 0, ms = 0 } = request
+      if (stopped) return false
+      const stick = [...devices.values()].find(device => device.index === index)
+      if (!stick?.rumble || stick.joy) return false
+      const level = value => Math.round(Math.min(1, Math.max(0, Number(value) || 0)) * 65535)
+      const time = Math.round(Math.min(5000, Math.max(0, Number(ms) || 0)))
+      const done = stick.gamepad
+        ? rumblePad(stick.gamepad, level(low), level(high), time)
+        : rumbleStick(stick.handle, level(low), level(high), time)
+      if (stick.gamepad && stick.triggers && ('left' in request || 'right' in request)) {
+        rumbleTriggers(stick.gamepad, level(left), level(right), time)
+      }
+      return done
+    },
+    // Stops every motor at once. SDL ends a timed pulse only during
+    // SDL_UpdateJoysticks, which does not run while the host is idle.
+    quiet() {
+      if (stopped) return
+      for (const stick of devices.values()) {
+        if (!stick.rumble || stick.joy) continue
+        if (!stick.gamepad) {
+          rumbleStick(stick.handle, 0, 0, 0)
+          continue
+        }
+        rumblePad(stick.gamepad, 0, 0, 0)
+        if (stick.triggers) rumbleTriggers(stick.gamepad, 0, 0, 0)
+      }
     },
     stop() {
       if (stopped) return

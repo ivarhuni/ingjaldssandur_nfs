@@ -195,6 +195,59 @@ test('a solo arrival asks for a release only until the driver lets go or plays',
   crew.dispose()
 })
 
+test('lifting and pressing the keyboard pedal between frames plays once and starts a hold',()=>{
+  for(const mixed of [false,true])for(const code of ['KeyW','ArrowUp','KeyG']) {
+    const {input,key,frame}=mixed?fixture(controller(0)):fixture()
+    if(code==='KeyG')input.config.keyboard.KeyG='throttle'
+    const crew=new StoryControls(input,'aron',mixed)
+    const page=()=>frame(crew,true,false,true).drive
+    key(code)
+    frame(crew)
+    assert.equal(page().throttle,0)
+    key(code,true,true)
+    assert.equal(page().item,false,'key repeat is not a lift')
+    key(code,false)
+    key(code)
+    const fresh=page()
+    assert.equal(fresh.item,true)
+    assert.equal(fresh.throttle,1)
+    assert.equal(fresh.releasePedal,false)
+    assert.equal(page().item,false)
+    assert.equal(page().throttle,1)
+    key(code,false)
+    assert.equal(page().throttle,0)
+    crew.dispose()
+    input.dispose()
+  }
+})
+
+test('overlapping pedals stay blocked on arrival until the whole seat lets go',()=>{
+  for(const mode of ['aliases','pad','other seat']) {
+    const pad=controller(0,'Xbox Controller')
+    const {input,key,frame}=fixture(pad)
+    const crew=new StoryControls(input,'aron',mode==='other seat')
+    const page=()=>frame(crew,true,false,true).drive
+    key('KeyW')
+    if(mode!=='aliases')pad.buttons[7].value=1
+    frame(crew)
+    assert.equal(page().throttle,0)
+    if(mode==='aliases')key('ArrowUp')
+    key('KeyW',false)
+    key('KeyW')
+    const attempt=page()
+    assert.equal(attempt.item,mode==='other seat')
+    assert.equal(attempt.throttle,mode==='other seat'?1:0)
+    key('KeyW',false)
+    key('ArrowUp',false)
+    pad.buttons[7].value=0
+    assert.equal(page().throttle,0)
+    key('ArrowUp')
+    assert.equal(page().item,true)
+    crew.dispose()
+    input.dispose()
+  }
+})
+
 test('a fresh wheel item hold sustains solo mowing and a carried hold cannot start it',()=>{
   const {host,input,frame}=fixture()
   const wheel={id:'Wheel',index:7,axes:[0],buttons:[0,0,0,0]}

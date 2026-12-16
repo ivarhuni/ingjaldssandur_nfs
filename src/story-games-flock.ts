@@ -1,3 +1,4 @@
+import { kollaBow } from './story-bow'
 import { tr } from './i18n'
 import { FeedHand, sheepAt, sheepCentres as centres } from './story-feed-hand'
 import { box, ink, line, oval, poly, ring, star, type GameInput, type Pen, type StoryGame } from './story-game-kit'
@@ -115,7 +116,7 @@ function crown(c:Pen,flowers:number,t:number,lift:number,home:number) {
     if(u<1)glint(c,x+s*11,y+23,10*arc,gold)
   }
 }
-export function sheep(c:Pen,i:number,t:number,leap:number,look:number,done:boolean,cue=0,flowers=0,home=-1) {
+export function sheep(c:Pen,i:number,t:number,leap:number,look:number,done:boolean,cue=0,flowers=0,home=-1,answer=0) {
   const lift=sin(PI*leap)
   for(const s of sides)for(let front=0; front<2; front++){
     place(c,s*(front?17:40),front?20:13,1,-s*lift*(front?.8:.48))
@@ -127,12 +128,19 @@ export function sheep(c:Pen,i:number,t:number,leap:number,look:number,done:boole
   // A bell and coloured wool collars let a child recognise the same three
   // sheep even when all the faces are turned towards the next stone.
   paint(c,'M-29 8 Q0 32 29 8 L27 20 Q0 41 -27 20Z',['#ff5b43','#229d98','#6c64c2'][i],ink,2)
-  place(c,0,28,.85,.23*sin(PI*2*leap))
+  place(c,0,28,.85+.38*answer,.23*sin(PI*2*leap)+.45*answer*sin(t*24))
   oval(c,0,3,3.8,3.8,ink,'')
   paint(c,'M-10 2 Q-5 -1 -6 -6 Q-6 -13 0 -13 Q6 -13 6 -6 Q5 -1 10 2Z',gold,ink,2)
+  if(answer>0)for(const side of sides){
+    place(c,0,0,1)
+    c.scale(side,1)
+    paint(c,'M14 -9 Q19 -4 16 2 M19 -14 Q27 -6 22 5','',ink,5*answer)
+    paint(c,'M14 -9 Q19 -4 16 2 M19 -14 Q27 -6 22 5','',gold,2.5*answer)
+    c.restore()
+  }
   c.restore()
   place(c,look*4,-17-4*lift+1.4*sin(2.9*t+i*1.4),.97,.08*sin(t*2.5+i)+look*.1)
-  face(c,i,t,look,done||lift>.7,0,Math.max(lift,cue))
+  face(c,i,t,look,done||lift>.7,0,Math.max(lift,cue,answer))
   if(flowers||home>=0)crown(c,flowers,t+i*.25,lift,home-.02*i)
   c.restore()
 }
@@ -259,19 +267,6 @@ function hay(c:Pen,x:number,y:number,size:number,turn=0) {
   for(let j=-2;j<=2;j++)line(c,[j*5,-5,j*10,-28,j*14,-34-6*(j%2)],j%2?'#fff498':'#df8f27',3)
   c.restore()
 }
-function bow(c:Pen,x:number,y:number,k:number){
-  place(c,x,y,k)
-  for(const s of sides){
-    c.save();c.scale(s,1)
-    paint(c,'M4 1 Q13 14 35 20 L22 26 L23 37 Q9 34 -1 4Z','#d3343d','#732533',3)
-    paint(c,'M0 -5 Q31 -33 36 -17 Q44 10 31 12 Q21 15 0 6Z','#f55442','#732533',3)
-    paint(c,'M8 1 Q29 -9 27 4 Q25 9 8 1Z','#a52b3b','')
-    line(c,[16,-10,24,-15,30,-15],'#ff9b7a',3)
-    c.restore()
-  }
-  box(c,-8,-10,16,19,6,'#ff7460','#732533',3)
-  c.restore()
-}
 function mitten(c:Pen,x:number,y:number,bite:number,t:number){
   place(c,x,y,1,.05*sin(t*3))
   box(c,-31,36,62,215,12,'#247a96',ink,5)
@@ -279,7 +274,7 @@ function mitten(c:Pen,x:number,y:number,bite:number,t:number){
   paint(c,'M-26 34 Q-46 -1 -32 -9 Q-8 -25 18 -11 Q25 -25 36 -16 Q47 -4 36 16 L27 35Z','#15537b',ink,5)
   box(c,-37,25,74,29,8,gold,ink,4)
   for(let i=-2;i<=2;i++)line(c,[i*12,34,i*12,45],'#db8632',4)
-  bow(c,-3,0,.92)
+  kollaBow(c,-2,7,.4)
   c.restore()
 }
 function rack(c:Pen,x:number,bites:number,promised:number){
@@ -316,7 +311,8 @@ class Flock implements StoryGame {
   private selected=0
   private elapsed=0
   private phase=0
-  private queue:{sheep:number,flower:boolean}[]=[]
+  private queue:{sheep:number,step:number,flower:boolean}[]=[]
+  private called=[-10,-10,-10]
   private pressed=0
   private flourish=false
   private flowerChime=false
@@ -335,6 +331,25 @@ class Flock implements StoryGame {
       if(this.count[i]<this.needed)return i
     }
     return start
+  }
+  private call(open:boolean,pointer:GameInput['pointer']){
+    if(this.queue.length>=2)return
+    // Judge the call against the flower the child could see. The next
+    // landing can be on the opposite bank or even in another column.
+    const chosen=this.selected,shown=this.count[chosen]
+    const touched=pointer && abs(pointer.x-flowerX(chosen,shown))<54 && abs(pointer.y-flowerY(shown))<54
+    const flower=open||!!touched||chosen===this.active
+    // A third quick call to Kolla already belongs to her neighbour.
+    // Resolve it now, while the child can still see who answers.
+    for(let j=0;j<3;j++){
+      const sheep=(this.selected+j)%3
+      let step=this.count[sheep]+Number(sheep===this.active)
+      for(const pending of this.queue)if(pending.sheep===sheep)step++
+      if(step>=this.needed)continue
+      this.queue.push({sheep,step,flower})
+      this.called[sheep]=this.elapsed
+      break
+    }
   }
   update(dt:number,input:GameInput){
     if(this.score===this.total)return
@@ -363,20 +378,11 @@ class Flock implements StoryGame {
     // Keep the cue with the call, even if the previous sheep is midair.
     // A direct touch works on a closed flower too. Holding needs no timing.
     const open=!this.feeding&&(!input.motion||flowerOpen(earsUp(this.elapsed)))
-    if(!feed&&input.tap){
-      if(this.queue.length<2){
-        const sheep=this.selected,step=this.count[sheep]
-        const touched=sheep!==this.active&&input.pointer&&
-          abs(input.pointer.x-flowerX(sheep,step))<54&&abs(input.pointer.y-flowerY(step))<54
-        // Calling an airborne sheep again counts as a double tap. Its
-        // second flower isn't visible yet, so don't demand hidden timing.
-        this.queue.push({sheep,flower:open||!!touched||sheep===this.active})
-      }
-    }
+    if(!feed&&input.tap)this.call(open,input.pointer)
     // A sustained hold takes off on the bloom. A tap always acts now.
     if(!feed&&this.active<0&&(this.queue.length||input.held&&open)){
       const call=this.queue.shift()
-      this.active=this.next(call?.sheep??this.selected)
+      this.active=call?.sheep??this.next(this.selected)
       this.phase=0
       this.flourish=call?.flower??open
       this.flowerChime=!!call?.flower
@@ -442,16 +448,24 @@ class Flock implements StoryGame {
         const squash=motion?.15*sin(PI*clamp(p/.2))+.13*sin(PI*clamp(since/.23)):0
         const y=feet-50*scale*(1-squash)-jump*(caught?104:88)
         oval(c,x,feet,61*scale-22*jump,10*scale,'#18424455','')
-        if((selected||doing)&&!done){
-          const to=step===0?300:412
-          oval(c,x,to,67+4*cue,11,'','#fff8de',8)
-          oval(c,x,to,67+4*cue,11,'',doing?'#1eb7b6':'#f8ab23',3)
+        const age=this.elapsed-this.called[i]
+        const answer=motion?1-ease((age-.1)/.42):Number(age<.5)
+        let reserved=0
+        for(const call of this.queue)if(call.sheep===i)reserved|=1<<call.step
+        for(let landing=step;landing<this.needed;landing++){
+          const active=doing&&landing===step
+          const booked=reserved&(1<<landing)
+          if(!active&&!booked&&!(selected&&landing===step))continue
+          const to=landing===0?300:412
+          const radius=67+4*cue
+          oval(c,x,to,radius,11,booked?'#ffca48a6':'','#fff8de',8)
+          oval(c,x,to,radius,11,'',active?'#1eb7b6':'#f8ab23',3)
         }
         const side=flowerSide(step)
         place(c,x,y,scale,side*.105*sin(leap*PI*2))
         c.scale(1+squash,1-squash)
         const home=this.score===this.total?(motion?time-this.elapsed:1):-1
-        sheep(c,i,t,leap,(selected||doing)&&!done?side*.7:look,done,cue,this.flowers[i],home)
+        sheep(c,i,t,leap,(selected||doing)&&!done?side*.7:look,done,cue,this.flowers[i],home,answer)
         c.restore()
         if((selected||doing)&&!done){
           brookFlower(c,i,step,caught?1:cue,t,caught?(p-.27)/.73:0,x,y,scale)

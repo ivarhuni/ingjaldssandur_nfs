@@ -10,8 +10,21 @@ const clamp=(v:number)=>Math.max(0,Math.min(1,v))
 const ease=(v:number)=>v*v*(3-2*v)
 const mix=(a:number,b:number,v:number)=>a+(b-a)*v
 
-function paint(c:Pen,d:string,fill:string|CanvasGradient,stroke=ink,width=4) {
+// Reuse fixed silhouettes across transforms. Animated curves pass a fresh Path2D.
+const drawings=new Map<string,Path2D>()
+function fixed(d:string) {
+  const cached=drawings.get(d)
+  if(cached)return cached
   const p=new Path2D(d)
+  if(drawings.size<64)drawings.set(d,p)
+  return p
+}
+// Never admit an in-flight wing, a steam curl or a vibrating string
+// into the finite catalogue of standing poses.
+function curve(d:string,moving:boolean) {
+  return moving?new Path2D(d):fixed(d)
+}
+function paint(c:Pen,p:Path2D,fill:string|CanvasGradient,stroke=ink,width=4) {
   if(fill) {c.fillStyle=fill;c.fill(p)}
   if(stroke) {c.lineWidth=width;c.strokeStyle=stroke;c.stroke(p)}
 }
@@ -40,19 +53,19 @@ function item(c:Pen,kind:number,x:number,y:number,scale:number,turn=0) {
   c.save()
   c.translate(x,y);c.scale(scale,scale);c.rotate(turn)
   if(kind===0) {
-    paint(c,'M-26 -39 L26 -39 L31 -28 V29 L26 39 Q0 46 -26 39 L-31 29 V-28 Z',
+    paint(c,fixed('M-26 -39 L26 -39 L31 -28 V29 L26 39 Q0 46 -26 39 L-31 29 V-28 Z'),
       shade(c,-31,0,62,0,'#df352a','#ff7652','#ea3a33','#a52c3b'))
-    paint(c,'M-30 4 Q-5 -20 30 -16 L30 -4 Q11 -6 -30 21Z',cream,'')
+    paint(c,fixed('M-30 4 Q-5 -20 30 -16 L30 -4 Q11 -6 -30 21Z'),cream,'')
     line(c,[-21,-25,-21,-16],'#ffb487',4)
     oval(c,0,-38,27,7,'#fffae3')
     oval(c,2,-38,9,3,'#81a4b4',ink,2)
-    paint(c,'M-25 35 Q0 42 25 35','','#e2eff0',5)
+    paint(c,fixed('M-25 35 Q0 42 25 35'),'','#e2eff0',5)
   } else if(kind===1) {
-    paint(c,'M-10 -39 L10 -39 L12 -24 Q27 -17 27 -4 V7 L24 11 L27 16 V35 Q26 49 0 42 Q-26 49 -27 35 V16 L-24 11 L-27 7 V-4 Q-27 -17 -12 -24 Z',
+    paint(c,fixed('M-10 -39 L10 -39 L12 -24 Q27 -17 27 -4 V7 L24 11 L27 16 V35 Q26 49 0 42 Q-26 49 -27 35 V16 L-24 11 L-27 7 V-4 Q-27 -17 -12 -24 Z'),
       shade(c,-27,0,54,0,'#31afcf','#9ffff4','#42cdde','#167caa'))
     box(c,-14,-48,28,13,4,'#2779bd',ink,3)
-    paint(c,'M-27 -5 Q-4 1 27 -5 V19 Q0 27 -27 19Z',cream,ink,2.5)
-    paint(c,'M-8 12 Q-9 8 0 0 Q12 12 6 16 Q-1 22 -8 12Z','#1680ad','')
+    paint(c,fixed('M-27 -5 Q-4 1 27 -5 V19 Q0 27 -27 19Z'),cream,ink,2.5)
+    paint(c,fixed('M-8 12 Q-9 8 0 0 Q12 12 6 16 Q-1 22 -8 12Z'),'#1680ad','')
     line(c,[-16,-14,-10,-19],cream,4)
     line(c,[-16,28,-16,34],cream,4)
   } else {
@@ -75,20 +88,20 @@ function beachBag(c:Pen,i:number,n:number,bump:number,lift:number) {
   c.translate(0,-lift)
   c.scale(1+bump*.07,1-bump*.09+n*.045)
   const cloth=shade(c,-88,0,193,0,dark,bright,light,bright,dark)
-  paint(c,n===2
+  paint(c,fixed(n===2
     ?'M-10 -148 Q-108 -114 -100 -34 Q-92 2 -61 0 Q-29 14 48 5 Q103 6 100 -46 Q100 -110 12 -148Z'
-    :'M-77 -144 Q-106 -67 -100 -34 Q-92 2 -61 0 Q-29 14 48 5 Q103 6 100 -46 Q102 -84 77 -144Z',cloth)
-  paint(c,'M-95 -46 Q-90 -5 -48 -5 Q59 4 90 -34 Q82 9 -9 4 Q-80 5 -95 -24Z','#101c4635','')
-  paint(c,'M-84 -61 Q-81 -94 -63 -113 M55 -20 Q76 -28 82 -54','',light,5)
+    :'M-77 -144 Q-106 -67 -100 -34 Q-92 2 -61 0 Q-29 14 48 5 Q103 6 100 -46 Q102 -84 77 -144Z'),cloth)
+  paint(c,fixed('M-95 -46 Q-90 -5 -48 -5 Q59 4 90 -34 Q82 9 -9 4 Q-80 5 -95 -24Z'),'#101c4635','')
+  paint(c,fixed('M-84 -61 Q-81 -94 -63 -113 M55 -20 Q76 -28 82 -54'),'',light,5)
   if(n===2) {
-    paint(c,'M-10 -148 L-36 -170 L-10 -184 L-2 -166 L9 -185 L33 -172 L12 -148Z',bright)
+    paint(c,fixed('M-10 -148 L-36 -170 L-10 -184 L-2 -166 L9 -185 L33 -172 L12 -148Z'),bright)
     box(c,-22,-156,44,13,6,gold,ink,3)
     line(c,[-31,-115,-10,-139],dark,4);line(c,[7,-138,38,-111],dark,4)
   } else {
     oval(c,0,-143,91,27,light)
     oval(c,0,-143,79,17,'#163349',dark,5)
-    paint(c,'M-88 -143 Q0 -111 88 -143 L82 -123 Q-5 -94 -82 -123Z',bright,ink,3)
-    paint(c,'M-73 -130 Q-41 -120 -15 -121','',light,4)
+    paint(c,fixed('M-88 -143 Q0 -111 88 -143 L82 -123 Q-5 -94 -82 -123Z'),bright,ink,3)
+    paint(c,fixed('M-73 -130 Q-41 -120 -15 -121'),'',light,4)
   }
   oval(c,0,-61,51,48,cream,ink,3)
   c.setLineDash([5,5])
@@ -98,13 +111,13 @@ function beachBag(c:Pen,i:number,n:number,bump:number,lift:number) {
   c.restore()
 }
 
-function shore(c:Pen,t:number) {
+function shore(c:Pen,t:number,motion:boolean) {
   for(const [x,y,size] of [[65,58,.66],[843,98,.7],[897,73,.42]]) {
     c.save()
     c.translate(x+sin(t*.6+x)*26,y+sin(t+x)*5)
     c.scale(size,size)
     const flap=sin(2*t+x)*12-10
-    paint(c,`M-44 ${flap} Q-18 ${flap-16} 0 -4 Q24 ${flap-16} 43 ${flap} Q19 ${flap-7} 0 9 Q-23 ${flap-7} -44 ${flap}Z`,cream,ink,3)
+    paint(c,curve(`M-44 ${flap} Q-18 ${flap-16} 0 -4 Q24 ${flap-16} 43 ${flap} Q19 ${flap-7} 0 9 Q-23 ${flap-7} -44 ${flap}Z`,motion),cream,ink,3)
     c.restore()
   }
   for(const [x,y,r] of [[34,369,18],[923,374,24],[886,403,13],[88,435,8],[291,455,8]]) {
@@ -118,10 +131,10 @@ function shell(c:Pen,scale:number) {
   c.save();c.translate(bags[0],394);c.scale(scale,scale);c.rotate(-.24)
   glow(c,0,0,106,'#fff097ed')
   oval(c,0,39,51,9,'#71463245','')
-  paint(c,'M-12 18 L-44 -6 Q-53 -21 -37 -26 Q-33 -40 -20 -36 Q-16 -50 0 -43 Q16 -50 20 -36 Q33 -40 37 -26 Q53 -21 44 -6 L12 18 L21 33 Q0 41 -21 33Z',
+  paint(c,fixed('M-12 18 L-44 -6 Q-53 -21 -37 -26 Q-33 -40 -20 -36 Q-16 -50 0 -43 Q16 -50 20 -36 Q33 -40 37 -26 Q53 -21 44 -6 L12 18 L21 33 Q0 41 -21 33Z'),
     shade(c,0,-46,0,76,cream,'#ffebc4','#ff9c75'))
   for(const i of [-2,-1,0,1,2])line(c,[i*3,15,i*17,-35+4*i*i],'#ce755f',3)
-  paint(c,'M-16 21 Q0 27 16 21','',cream,5)
+  paint(c,fixed('M-16 21 Q0 27 16 21'),'',cream,5)
   star(c,-48,-37,12,cream);star(c,43,-53,9,cream)
   c.restore()
 }
@@ -152,7 +165,7 @@ function beachSeal(c:Pen,i:number,t:number,rise:number,matched:boolean) {
 const bagAt=(x:number)=>Math.max(0,Math.min(2,Math.round((x-bags[0])/272)))
 
 function pointerGlove(c:Pen) {
-  paint(c,'M-19 23 L-34 1 Q-39 -12 -26 -11 L-13 -1 L-13 -34 Q-13 -48 0 -43 Q5 -41 5 -34 L5 -16 Q13 -21 19 -13 Q29 -15 31 -5 Q39 -4 37 9 L29 27 Z',cream,ink,5)
+  paint(c,fixed('M-19 23 L-34 1 Q-39 -12 -26 -11 L-13 -1 L-13 -34 Q-13 -48 0 -43 Q5 -41 5 -34 L5 -16 Q13 -21 19 -13 Q29 -15 31 -5 Q39 -4 37 9 L29 27 Z'),cream,ink,5)
   line(c,[5,-16,5,-5],ink,3)
   line(c,[19,-13,18,-3],ink,3)
   box(c,-21,22,52,19,5,'#277ad4',ink,4)
@@ -172,10 +185,21 @@ class Sorting implements StoryGame {
   private manual=false
   private x=bags[1]
   private y=103
-  private grip?:{x:number,y:number}
+  private grip?:{x:number,y:number,released?:GameInput['pointer']}
   private still=0
   private matched=new Set<number>()
   note?:number
+
+  // A partner may already have thrown the item before the finger lifts.
+  release(point:NonNullable<GameInput['pointer']>) {
+    if(this.grip)this.grip.released??=point
+  }
+
+  private carry(point:NonNullable<GameInput['pointer']>) {
+    this.x=88+784*clamp((point.x-88)/784)
+    this.y=66+154*clamp((point.y-66)/154)
+    this.pick=bagAt(this.x)
+  }
 
   update(dt:number,input:GameInput) {
     if(this.score>=this.total)return
@@ -191,15 +215,15 @@ class Sorting implements StoryGame {
       if(this.grip) {
         // Follow a small hand until release. Resting a finger still plays
         // the whole page, and a second player can press to let go.
-        if(point&&input.held){
+        if(this.grip.released){
+          this.carry(this.grip.released)
+        }else if(point&&input.held){
           // Measure accumulated travel so even a very slow drag counts.
           if(Math.hypot(point.x-this.grip.x,point.y-this.grip.y)>4){
             this.grip.x=point.x;this.grip.y=point.y
             this.still=0
           }else this.still+=dt
-          this.x=88+784*clamp((point.x-88)/784)
-          this.y=66+154*clamp((point.y-66)/154)
-          this.pick=bagAt(this.x)
+          this.carry(point)
           if(this.still<1&&(!input.tap||grab))return
         }
       } else {
@@ -237,7 +261,7 @@ class Sorting implements StoryGame {
   draw(c:Pen,time:number,motion:boolean) {
     const t=motion?time:0, age=time-this.last
     const reveal=this.score===this.total?(motion?ease(clamp(age*2.2)):1):0
-    shore(c,t)
+    shore(c,t,motion)
     for(let i=0;i<this.score;i++){
       const rise=motion&&i===this.score-1?ease(clamp(age*4)):1
       const cheer=motion&&i===this.score-1?.28*sin(PI*clamp((age-.14)*1.6)):0
@@ -322,7 +346,7 @@ function note(c:Pen,x:number,y:number,size:number,key:number,fill:string) {
     oval(c,17,7,9,6,fill,'')
   } else {
     line(c,[3,10,3,-21],fill,5)
-    if(key===2)paint(c,'M3 -22 C7 -13 22 -16 15 2 Q14 -8 3 -10Z',fill,'')
+    if(key===2)paint(c,fixed('M3 -22 C7 -13 22 -16 15 2 Q14 -8 3 -10Z'),fill,'')
   }
   oval(c,-4,11,10,7,fill,'')
   c.restore()
@@ -346,21 +370,21 @@ function aurora(c:Pen,t:number,age:number,key:number,motion:boolean) {
   }
 }
 
-function cocoa(c:Pen,x:number,y:number,s:number,blue:boolean,t:number) {
+function cocoa(c:Pen,x:number,y:number,s:number,blue:boolean,t:number,motion:boolean) {
   c.save();c.translate(x,y);c.scale(s,s)
   const light=blue?'#67edf1':'#ff7656',dark=blue?'#0d7193':'#b92838'
   oval(c,2,0,61,11,'#19355a66','')
-  paint(c,'M37 -63 C95 -78 76 -12 32 -21','',ink,18)
-  paint(c,'M37 -63 C95 -78 76 -12 32 -21','',light,10)
-  paint(c,'M-47 -78 L-39 -13 Q-35 2 0 2 Q35 2 39 -13 L47 -78Z',shade(c,-46,0,92,0,dark,light,light,dark))
-  paint(c,'M-34 -57 L-30 -24','',cream,4)
+  paint(c,fixed('M37 -63 C95 -78 76 -12 32 -21'),'',ink,18)
+  paint(c,fixed('M37 -63 C95 -78 76 -12 32 -21'),'',light,10)
+  paint(c,fixed('M-47 -78 L-39 -13 Q-35 2 0 2 Q35 2 39 -13 L47 -78Z'),shade(c,-46,0,92,0,dark,light,light,dark))
+  paint(c,fixed('M-34 -57 L-30 -24'),'',cream,4)
   oval(c,0,-78,47,13,cream,ink,4)
   oval(c,0,-76,40,9,'#67362c','')
   for(const [dx,dy] of [[-18,-80],[11,-76],[0,-85]])box(c,dx-9,dy-5,17,11,4,cream,'#d69e76',2)
   star(c,3,-37,21,cream,dark,3)
   for(const i of [-1,1]) {
     const a=sin(t*3+i)*7
-    paint(c,`M${i*15} -99 q${a+12} -7 1 -13 t${a} -14`,'','#fffde8b0',5)
+    paint(c,curve(`M${i*15} -99 q${a+12} -7 1 -13 t${a} -14`,motion),'','#fffde8b0',5)
   }
   c.restore()
 }
@@ -369,7 +393,7 @@ function guitar(c:Pen,t:number,pulse:number,active:number,played:number,motion:b
   oval(c,292,435,240,25,'#1f385670','')
   c.save()
   c.translate(400,286);c.rotate(-.117)
-  const body='M-139 -98 C-55 -57 -54 -125 12 -105 C95 -79 95 81 15 105 C-52 125 -74 68 -140 101 C-269 178 -372 109 -366 -16 C-361 -132 -259 -174 -139 -98Z'
+  const body=fixed('M-139 -98 C-55 -57 -54 -125 12 -105 C95 -79 95 81 15 105 C-52 125 -74 68 -140 101 C-269 178 -372 109 -366 -16 C-361 -132 -259 -174 -139 -98Z')
   c.save()
   c.translate(0,15)
   paint(c,body,'#8b3930',ink,6)
@@ -378,9 +402,9 @@ function guitar(c:Pen,t:number,pulse:number,active:number,played:number,motion:b
   c.save();c.scale(.971,.938);c.translate(-4,0)
   paint(c,body,'','#ffea9a',4)
   c.restore()
-  paint(c,'M-326 -73 Q-259 -151 -164 -95 M-340 49 Q-315 121 -231 120 M-331 57 Q-278 133 -168 96 M-187 -103 Q-123 -64 -70 -80',
+  paint(c,fixed('M-326 -73 Q-259 -151 -164 -95 M-340 49 Q-315 121 -231 120 M-331 57 Q-278 133 -168 96 M-187 -103 Q-123 -64 -70 -80'),
     '','#a44b283d',3)
-  paint(c,'M-182 60 C-122 98 -81 25 -135 -12 L-70 -9 Q-25 70 -87 76 Q-145 68 -182 60Z','#ab4332',ink,3)
+  paint(c,fixed('M-182 60 C-122 98 -81 25 -135 -12 L-70 -9 Q-25 70 -87 76 Q-145 68 -182 60Z'),'#ab4332',ink,3)
   for(const [r,color] of [[77,'#94342c'],[70,cream],[61,'#803832'],[55,'#231d32']] as const)
     oval(c,-134,0,r,r,color,ink,2)
   for(let i=0;i<24;i++)oval(c,-134+66*cos(i*tau/24),66*sin(i*tau/24),3,3,'#a14d31','')
@@ -389,7 +413,7 @@ function guitar(c:Pen,t:number,pulse:number,active:number,played:number,motion:b
   box(c,-57,-48,463,98,7,'#694034',ink,5)
   box(c,-55,-40,457,81,4,'#402638','')
   for(let i=0;i<10;i++)line(c,[i*45-42,-39,i*45-42,39],'#eac299',4)
-  paint(c,'M399 -43 L416 -55 L498 -44 L512 -15 L512 13 L498 43 L416 55 L399 43Z',
+  paint(c,fixed('M399 -43 L416 -55 L498 -44 L512 -15 L512 13 L498 43 L416 55 L399 43Z'),
     shade(c,407,-43,78,92,'#ffda7a','#dc7332','#ad4b2a'))
   for(const side of [-1,1])for(let i=0;i<3;i++) {
     const x=423+29*i,y=side*(64-4*i)
@@ -400,13 +424,13 @@ function guitar(c:Pen,t:number,pulse:number,active:number,played:number,motion:b
   for(let i=0;i<6;i++) {
     const y=i*13-32.5,dy=sin(t*40+i*2)*pulse*12
     oval(c,-265,y,4,4,cream,'')
-    paint(c,`M-259 ${y} Q-142 ${y+dy} -57 ${y} L401 ${y} L${423+29*(i%3)} ${i<3?-25:25}`,'',cream,2)
+    paint(c,curve(`M-259 ${y} Q-142 ${y+dy} -57 ${y} L401 ${y} L${423+29*(i%3)} ${i<3?-25:25}`,pulse>0),'',cream,2)
   }
   // A plectrum with a sheep on it, shared with the driving log's first page.
   c.save()
   c.translate(-134,-22+pulse*44)
   c.rotate(-.12+pulse*.33)
-  paint(c,'M-35 -24 C-24 -42 34 -37 35 -17 Q31 5 8 37 Q1 44 -9 35 Q-33 3 -35 -24Z',noteColors[played],cream,4)
+  paint(c,fixed('M-35 -24 C-24 -42 34 -37 35 -17 Q31 5 8 37 Q1 44 -9 35 Q-33 3 -35 -24Z'),noteColors[played],cream,4)
   oval(c,0,-2,17,13,cream,ink,2)
   for(const x of [-8,7])line(c,[x,6,x,15],ink,4)
   oval(c,13,-7,8,9,ink,'');oval(c,16,-8,2,2,cream,'')
@@ -554,8 +578,8 @@ class Guitar implements StoryGame {
     aurora(c,t,age,key,motion)
     const finished=this.score===this.total
     guitar(c,t,pulse,this.key,key,motion,finished)
-    cocoa(c,781,438,1.06,true,t)
-    cocoa(c,680,454,.86,false,t+1)
+    cocoa(c,781,438,1.06,true,t,motion)
+    cocoa(c,680,454,.86,false,t+1,motion)
     dancingKolla(c,t,age,last,motion,finished)
     if(!finished)bouncingStar(c,this.key,last?age:time,motion)
     constellation(c,this.song,time,t,motion,finished)
@@ -595,24 +619,24 @@ function cx30(c:Pen,x:number,turn:number,bounce:number) {
   oval(c,313,1,249,11,'#261c3980','')
   c.save();c.translate(0,bounce)
   const red=shade(c,0,-202,0,186,'#ac0922','#ff5346','#ac0922','#7d1232','#c81225')
-  paint(c,'M31 -109 L56 -147 L84 -189 L71 -201 Q204 -216 318 -204 Q355 -201 447 -143 L546 -127 Q579 -121 587 -98 L594 -55 L583 -32 Q493 -16 84 -21 L25 -44 L18 -77Z',red,ink,6)
+  paint(c,fixed('M31 -109 L56 -147 L84 -189 L71 -201 Q204 -216 318 -204 Q355 -201 447 -143 L546 -127 Q579 -121 587 -98 L594 -55 L583 -32 Q493 -16 84 -21 L25 -44 L18 -77Z'),red,ink,6)
   // Sloping glass, black pillars, wraparound rear quarter and a silver sill.
-  const window='M100 -180 Q226 -202 308 -190 Q349 -184 421 -134 Q239 -121 79 -139Z'
+  const window=fixed('M100 -180 Q226 -202 308 -190 Q349 -184 421 -134 Q239 -121 79 -139Z')
   paint(c,window,shade(c,0,-190,0,61,'#70cfe2','#37638a'),'#1b2137',8)
-  c.save();c.clip(new Path2D(window))
+  c.save();c.clip(window)
   if(joi?.naturalWidth)c.drawImage(joi,279,-194,86,86)
   poly(c,[83,-141,111,-187,140,-191,110,-137],'#c4ffff6b','')
   poly(c,[209,-125,243,-199,264,-197,229,-125],'#fff9d843','')
   c.restore()
   line(c,[245,-189,251,-130],'#1b2137',12)
   line(c,[142,-182,143,-138],'#1b2137',8)
-  paint(c,'M79 -136 Q231 -117 421 -131','','#c7d3de',4)
-  paint(c,'M76 -200 Q241 -215 315 -201 L376 -171 M457 -138 L544 -123','',cream,3)
-  paint(c,'M235 -124 L241 -53 L255 -35 M394 -124 Q410 -105 392 -36 M125 -130 L128 -113','','#5a142b',2)
-  paint(c,'M88 -108 Q231 -81 494 -113 Q304 -84 205 -56 Q330 -87 431 -66 L394 -45 L212 -39Z','#ff544447','')
-  paint(c,'M181 -55 Q295 -40 391 -60 Q323 -34 211 -42Z','#ff765d','')
+  paint(c,fixed('M79 -136 Q231 -117 421 -131'),'','#c7d3de',4)
+  paint(c,fixed('M76 -200 Q241 -215 315 -201 L376 -171 M457 -138 L544 -123'),'',cream,3)
+  paint(c,fixed('M235 -124 L241 -53 L255 -35 M394 -124 Q410 -105 392 -36 M125 -130 L128 -113'),'','#5a142b',2)
+  paint(c,fixed('M88 -108 Q231 -81 494 -113 Q304 -84 205 -56 Q330 -87 431 -66 L394 -45 L212 -39Z'),'#ff544447','')
+  paint(c,fixed('M181 -55 Q295 -40 391 -60 Q323 -34 211 -42Z'),'#ff765d','')
   for(const door of [199,282])box(c,door,-116,28,8,4,'#fc8777','#721331',2)
-  paint(c,'M19 -87 L56 -81 L63 -59 Q112 -169 195 -102 Q222 -83 225 -49 L395 -46 Q406 -123 471 -124 Q543 -129 555 -61 L593 -73 L589 -28 L530 -19 L88 -16 L20 -40Z',
+  paint(c,fixed('M19 -87 L56 -81 L63 -59 Q112 -169 195 -102 Q222 -83 225 -49 L395 -46 Q406 -123 471 -124 Q543 -129 555 -61 L593 -73 L589 -28 L530 -19 L88 -16 L20 -40Z'),
     '#263249',ink,4)
   for(const center of [148,475]) {
     oval(c,center,-49,63,63,'#151b2b','')
@@ -620,11 +644,11 @@ function cx30(c:Pen,x:number,turn:number,bounce:number) {
   }
   line(c,[219,-34,398,-34],'#97b5c4',4)
   line(c,[379,-123,382,-142],ink,8)
-  paint(c,'M351 -146 Q373 -161 397 -141 L394 -132 L357 -132Z','#cc1834')
+  paint(c,fixed('M351 -146 Q373 -161 397 -141 L394 -132 L357 -132Z'),'#cc1834')
   line(c,[357,-137,390,-137],cream,3)
-  paint(c,'M29 -111 L96 -104 L76 -89 L28 -94Z','#fe5356')
+  paint(c,fixed('M29 -111 L96 -104 L76 -89 L28 -94Z'),'#fe5356')
   oval(c,58,-100,9,8,'#ffdc8f',ink,3)
-  paint(c,'M510 -116 L572 -108 L584 -88 L544 -91Z',cream)
+  paint(c,fixed('M510 -116 L572 -108 L584 -88 L544 -91Z'),cream)
   oval(c,558,-101,11,9,'#b5f6ff',ink,3)
   poly(c,[579,-85,593,-83,594,-58,575,-57],'#111e2f')
   line(c,[578,-49,566,-46],cream,5)
@@ -636,7 +660,7 @@ function cx30(c:Pen,x:number,turn:number,bounce:number) {
 function gravel(c:Pen) {
   // A compressed view of Áin at sunset. See docs/tracks.md for the
   // crossing. The temporary start gantry belongs to the story only.
-  paint(c,'M-10 183 Q171 225 382 199 T729 221 Q884 256 970 204 L970 254 Q868 293 699 248 T370 216 Q191 250 -10 202Z',
+  paint(c,fixed('M-10 183 Q171 225 382 199 T729 221 Q884 256 970 204 L970 254 Q868 293 699 248 T370 216 Q191 250 -10 202Z'),
     shade(c,0,190,0,76,'#729eaa','#ffd49c','#51a8c4'),'')
   for(const [x,y,w] of [[6,197,25],[437,208,54],[633,221,28],[706,236,41],[723,243,61],[916,251,35],[848,256,53]])
     line(c,[x,y,x+w,y-1],'#fff8cbad',3)
@@ -739,11 +763,11 @@ function flag(c:Pen,t:number,swing:number,ready:boolean,motion:boolean,move:numb
   if(ready)waveCue(c,t,move,motion)
   c.restore()
   // Aron's blue racing sleeve with the yellow lightning emblem.
-  paint(c,'M895 492 L842 431 L888 387 L985 450 L986 492Z','#174da8',ink,5)
-  paint(c,'M895 413 L958 452 L912 433 L903 441 L877 426Z','#2cc6f3','')
-  paint(c,'M843 423 Q807 414 816 384 Q803 370 812 360 Q812 341 841 342 L864 342 Q883 344 880 361 Q895 362 890 380 L897 404 L865 429Z',
+  paint(c,fixed('M895 492 L842 431 L888 387 L985 450 L986 492Z'),'#174da8',ink,5)
+  paint(c,fixed('M895 413 L958 452 L912 433 L903 441 L877 426Z'),'#2cc6f3','')
+  paint(c,fixed('M843 423 Q807 414 816 384 Q803 370 812 360 Q812 341 841 342 L864 342 Q883 344 880 361 Q895 362 890 380 L897 404 L865 429Z'),
     '#f8f5de',ink,5)
-  paint(c,'M816 384 L846 385 Q855 377 845 366 L813 365 M879 360 L860 361 Q848 365 858 388','',ink,4)
+  paint(c,fixed('M816 384 L846 385 Q855 377 845 366 L813 365 M879 360 L860 361 Q848 365 858 388'),'',ink,4)
   poly(c,[838,429,894,392,905,408,853,449],'#ec423d')
   poly(c,[908,425,927,423,914,438,930,435,901,461,910,444,898,446],gold,ink,2)
   c.restore()

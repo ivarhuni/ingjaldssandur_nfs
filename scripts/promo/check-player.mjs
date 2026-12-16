@@ -5,6 +5,7 @@ import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
+import { testBrowser } from '../test-browser.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const film = resolve(process.argv[2] ?? root)
@@ -25,7 +26,7 @@ try {
   copy(root,'production/sandur.html')
   copy(root,'docs/images/promo/sunset.jpg')
   copy(film,'media/sandur.mp4')
-  browser = await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio']})
+  browser = await chromium.launch(testBrowser(['--mute-audio']))
   for (const width of [320,1420]) {
     const full = hasMaster && width===1420
     if (full) copy(film,'release/sandur.mp4')

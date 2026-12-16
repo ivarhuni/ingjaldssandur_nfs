@@ -267,6 +267,20 @@ function communityHall(p: Frame, w: number, d: number, ridge: number) {
   const north = p.at(w / 2, 0, 0, Math.PI / 2)
   for (const x of [-3.66, -1.55]) sash(north.at(x, 2.28, 0), .76, .68, warm)
 
+  // The hall comes into view beyond the moving sun shadow. Keep the
+  // eave wash above the 2.64 m window heads even at grazing angles.
+  // Only the verge and foundation shade the windowless west gable.
+  for (const wall of [north, south]) {
+    p.kit.wallShade(wall, d, 3.01, 2.66, .18)
+    p.kit.wallShade(wall, d, .37, .94, .13)
+  }
+  const rear = p.at(0, 0, -d / 2, Math.PI)
+  p.kit.wallShade(rear, w, .37, .94, .13)
+  const verge = (ridge + 3.35) / 2
+  for (const side of sides) {
+    p.kit.wallShade(rear.at(side * w / 4, 0, 0), w / 2, verge, verge - .8, .18, -side * (ridge - 3.35))
+  }
+
   const front = p.at(0, 0, d / 2)
   for (const s of sides) sash(front.at(s * 2.05, 2.46, 0), .77, .68, warm)
   sash(front.at(0, 4.34, 0), .52, .86, 0, 3)

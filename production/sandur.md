@@ -1,8 +1,8 @@
 # Sandur
 
-![Watch Sandur, the family racing film](../docs/images/promo/sunset.jpg)
+[![Watch Sandur, the family racing film](../docs/images/promo/sunset.jpg)](../media/sandur.mp4)
 
-[Driving guide](../docs/play-guide.md)
+[Play the 1:40.8 film](../media/sandur.mp4) · [Choose a chapter locally](sandur.html) · [Driving guide](../docs/play-guide.md)
 
 Five pairs of headlights light up the runway. From Brekka, follow the pack over Sandsheiði, across Áin and back to the coast. Look for the eleven family plates at **0:43.2**, the five red Masseys at **1:00.0** and the Vorblóms Bikarinn start at **1:21.0**.
 
@@ -10,7 +10,7 @@ Five pairs of headlights light up the runway. From Brekka, follow the pack over 
 
 ## Making the film
 
-This cut runs 100.8 seconds, exactly 30% shorter than the previous 144 seconds. The cameras follow the peach-beige Lancer build with Siggi’s plate updated to “Siggi á Sæbóli”. This snapshot predates the latest changes to gameplay. Its High setting rendered 50 shots at 3168 × 1782 on Apple M5 Max with Metal. The 6,048 frames resolve to 1920 × 1080 at 60 fps. Fixed-step capture is independent of real-time performance.
+This cut runs 100.8 seconds, exactly 30% shorter than the previous 144 seconds. The cameras follow the [peach-beige Lancer build](https://github.com/ivarhuni/nfs_ingjaldssandur/commit/0cd9be58e6b97d0d18ac7dff057058af70af3eff) with Siggi’s plate updated to “Siggi á Sæbóli”. This snapshot predates the latest changes to gameplay. Its High setting rendered 50 shots at 3168 × 1782 on Apple M5 Max with Metal. The 6,048 frames resolve to 1920 × 1080 at 60 fps. Fixed-step capture is independent of real-time performance.
 
 The private family cut uses the supplied recording of *Riders on the Storm (Fredwreck Remix)* by Snoop Dogg featuring The Doors. Its 42 bars at 100 BPM give each moving plate two beats. A Superstock overtakes the Mazda at Hraun between plate groups. The five Masseys have separate diesel pulses, with tyres, relays and shifts mixed against the music. Keep the film private. The recording stays outside the game packages.
 

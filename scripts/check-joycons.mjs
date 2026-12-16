@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { createServer } from 'vite'
 
 const out = '.studio/valley/joycon'
@@ -11,7 +12,7 @@ const server = await createServer({server:{host:'127.0.0.1',port:0,hmr:false,wat
 let browser
 try {
   await server.listen()
-  browser = await chromium.launch({channel:'chrome',args:['--mute-audio','--enable-unsafe-swiftshader']})
+  browser = await chromium.launch(testBrowser(['--mute-audio','--enable-unsafe-swiftshader']))
   const page = await browser.newPage({viewport:{width:900,height:540}})
   const errors = []
   page.on('pageerror',e => {errors.push(e.message); console.error(e)})

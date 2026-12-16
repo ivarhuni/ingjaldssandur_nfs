@@ -8,6 +8,7 @@ import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { createServer, normalizePath } from 'vite'
 
 const chase=metres=>({id:'chase-'+metres,metres})
@@ -217,7 +218,7 @@ export async function benchmark(suite,plans,port) {
   let browser
   try {
     await server.listen()
-    browser=await chromium.launch({channel:'chrome',args:['--mute-audio','--enable-unsafe-swiftshader']})
+    browser=await chromium.launch(testBrowser(['--mute-audio','--enable-unsafe-swiftshader']))
     for(const light of skies) for(const track of tracks) {
       const page=await browser.newPage({viewport:{width:settings.width,height:settings.height}})
       page.on('pageerror',err=>report.errors.push(err.message))

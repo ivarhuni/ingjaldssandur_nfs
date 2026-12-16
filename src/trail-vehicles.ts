@@ -220,8 +220,8 @@ function panels(frame:T.Group,bed:boolean,front:number,rear:number,paint:number,
   return brake
 }
 
-export function makeTrailVehicle(kind:Kind,car:Car,tune:Tune,ground?:Ground,driverHero?:DriverHero):TrailModel {
-  if(kind==='sled')return Object.assign(makeSnowmobile(tune,ground,driverHero),{setLoad:()=>{}})
+export function makeTrailVehicle(kind:Kind,car:Car,tune:Tune,ground?:Ground,driverHero?:DriverHero,airborne?:()=>boolean):TrailModel {
+  if(kind==='sled')return Object.assign(makeSnowmobile(tune,ground,driverHero,airborne),{setLoad:()=>{}})
   const bed=kind==='six'
   const front=bed?-1.186:-.786,rear=bed?1.186:.786
   const paint=bed?gold:cyan,trim=bed?yellow:blue

@@ -282,7 +282,12 @@ async function sample(page, duration, route) {
 }
 
 async function enter(page, route) {
-  const click = id => page.locator(`[data-act="${id}"]`).first().click()
+  const click = async id => {
+    await page.locator(`[data-act="${id}"]`).first().click()
+    // A mode with a second local seat asks for the player count first.
+    if (['cup', 'race', 'map', 'story'].includes(id) && await page.evaluate(() => document.body.dataset.screen === 'players'))
+      await page.locator('[data-act="players-1"]').click()
+  }
   await page.evaluate(() => {
     window.__entered = undefined
     // Time from the click event itself, before the game's own click handler,

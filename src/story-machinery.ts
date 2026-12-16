@@ -1,9 +1,10 @@
 import * as T from 'three'
+import { storyHay } from './story-hay'
 import { makeVehicle } from './vehicle'
 import { Parts, pivot, tau, red, dark, rubber, steel, ivory, yellow } from './story-machinery-parts'
 import { makeSnowmobile, type DriverHero } from './story-machinery-snowmobile'
 import { tiedSack } from './story-sack'
-import { trailerSacks } from './story-errands'
+import { trailerCargo } from './story-errands'
 import { songFrame } from './story-song-art'
 import type { SongDisplay } from './story-song'
 import type { StoryId } from './story-book'
@@ -28,7 +29,7 @@ type Rig=VehicleModel&{
   setLoad:(value:number)=>void
   wrappingTable?:T.Group
   baler?:Baler
-  haul?:ReturnType<typeof trailerSacks>
+  haul?:ReturnType<typeof trailerCargo>
   song?:SongDisplay
   feedAxle?:TrailerAxle
   woodAxle?:TrailerAxle
@@ -137,35 +138,27 @@ function baler(parent:T.Group,g:Parts) {
   pickup.bar(yellow,.206,[-.9,0,0],[.9,0,0],20)
   for(let i=0;i<6;i++)pickup.add(steel,new T.BoxGeometry(1.79,.063,.07).translate(0,.21,0).rotateX(i*tau/6))
   const reel=pickup.finish(pivot(parent,'Grass pickup',0,.292,.54),'Baler reel')
-  const roll=bareHay(parent)
+  const {roll,loose}=bareHay(parent)
   roll.position.set(0,1.587,2.186)
   return {
     press:{frame:parent,gate,roll},
     turn:(angle:number)=>{reel.rotation.x=angle},
     setLoad:(progress:number,motion=true)=>{
       roll.visible=progress>0
+      roll.geometry.setDrawRange(0,progress<1?loose:Infinity)
       roll.scale.set(1,progress||1,progress||1)
       roll.rotation.x=motion ? -progress*tau*2 : 0
     }
   }
 }
 
-// Jói removes the wrapping before loading the winter feed trailer.
-function bareHay(parent:T.Group,tied=false) {
-  const roll=new Parts()
-  roll.bar(0xc6892e,.593,[-.663,0,0],[.663,0,0],32)
-  for(let i=0;i<43;i++){
-    const a=tau*i/43
-    roll.add(i%3 ? 0xe4b758 : 0xffda72,new T.BoxGeometry(1.3,.017,.05)
-      .translate(0,.597,0).rotateX(a))
-  }
-  for(const s of sides)for(let i=1;i<7;i++)roll.add(0xf4c759,new T.TorusGeometry(i*.083,.019,6,24)
-    .rotateY(Math.PI/2).translate(s*.664,0,0))
-  if(tied)for(const s of sides) {
-    roll.add(0x945a24,new T.TorusGeometry(.603,.018,5,32).rotateY(Math.PI/2).translate(s*.41,0,0))
-    roll.add(0xffe7a9,new T.TorusGeometry(.61,.011,5,32).rotateY(Math.PI/2).translate(s*.393,0,0))
-  }
-  return roll.finish(parent,'Wound hay',new T.MeshStandardMaterial({vertexColors:true,roughness:.85}))
+function bareHay(parent:T.Group) {
+  const {shape,loose}=storyHay()
+  shape.scale(.89,.83,.83)
+  const roll=new T.Mesh(shape,new T.MeshStandardMaterial({vertexColors:true,roughness:.85}))
+  roll.name='Wound hay'
+  parent.add(roll)
+  return {roll,loose}
 }
 
 function wrapTable(parent:T.Group,g:Parts) {
@@ -235,18 +228,19 @@ function trailer(parent:T.Group,g:Parts,tool:'feed'|'wood'|'haul') {
   markers(g,.691,.636,back+.058)
   const loads:T.Object3D[]=[]
   if(feed){
-    const bale=bareHay(parent,true)
+    const {roll:bale}=bareHay(parent)
     // Darken the compressed lower stalks so each roll reads separately even
     // against bright snow when the real-time shadow map is off.
     const {position,color}=bale.geometry.attributes
     for(let i=0;i<position.count;i++){
-      const k=.36+.64*T.MathUtils.smoothstep(position.getY(i),-.08,.53)
+      const k=.21+.79*T.MathUtils.smoothstep(position.getY(i),.11,.5)
       color.setXYZ(i,color.getX(i)*k,color.getY(i)*k,color.getZ(i)*k)
     }
     for(let i=0;i<3;i++) {
       const roll=i?bale.clone():bale
       roll.name='Winter hay'
-      roll.position.set(0,1.265,front+.672+1.257*i)
+      // Stagger the bindings so the three loads can be counted from behind.
+      roll.position.set(i===1?-.09:.06,1.265,front+.672+1.257*i)
       roll.rotation.y=(i-1)*.038
       if(i)parent.add(roll)
       loads.push(roll)
@@ -275,7 +269,7 @@ function trailer(parent:T.Group,g:Parts,tool:'feed'|'wood'|'haul') {
   }
   return {
     setLoad:(count:number)=>{loads.forEach((load,i)=>{load.visible=i<count})},
-    haul:tool==='haul'?trailerSacks(loads):undefined,
+    haul:feed?undefined:trailerCargo(loads,tool),
   }
 }
 

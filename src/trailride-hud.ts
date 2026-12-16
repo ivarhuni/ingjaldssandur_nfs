@@ -42,9 +42,17 @@ function activity(play:TrailDrive){
   if(play.kind==='six')return [tr('Get the spare wheel','Ná í varadekkið'),tr('Find the rope','Finna reipið'),tr('Get the toolbox','Sækja verkfærakassann')][play.target]
   return play.kind==='quad'?tr('Find the bells','Finna bjöllurnar'):tr('Catch the stars','Grípa stjörnurnar')
 }
-function action(play:TrailDrive){
+function jumpMark(){
+  return `<svg viewBox="0 0 148 32" role="img" aria-label="${tr('Bonus ready','Bónus tilbúinn')}" fill="currentColor">
+    <path d="M2 29Q23 9 54 10Q27 14 2 29M19 29Q35 18 53 17Q36 21 19 29
+             M146 29Q125 9 94 10Q121 14 146 29M129 29Q113 18 95 17Q112 21 129 29"/>
+    <path transform="translate(58)" d="${paths.sled}" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="m68.5 16 4 4 7-7.5" fill="none" stroke="var(--ice)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`
+}
+function action(play:TrailDrive,bolt:boolean){
   if(play.winch>0)return tr('Loading…','Hleð…')
-  if(play.bolt>=0)return tr('Boost!','Nitró!')
+  if(bolt)return tr('Boost!','Nitró!')
   if(!play.ready)return tr('Follow the arrows','Fylgdu örvunum')
   switch(play.kind){
     case 'quad':return tr('Ring!','Hringdu!')
@@ -77,7 +85,7 @@ export function trailPanel(ctx:FieldContext,play:TrailDrive,confirm:()=>string,a
       <button data-act="trail-advance"><kbd></kbd><span></span>${icon('next')}</button>
     </div>
     <div class="story-instruments">
-      <div class="story-command" role="status"><kbd></kbd><b></b><i></i></div>
+      <div class="story-command" role="status"><kbd></kbd><b></b>${kind==='sled'?jumpMark():''}<i></i></div>
       <div class="story-speed"><span></span><strong></strong> km/h</div>
     </div>
     <div class="trail-fuel">${icon('bolt')}<i></i><b></b></div>`
@@ -108,7 +116,8 @@ export function trailPanel(ctx:FieldContext,play:TrailDrive,confirm:()=>string,a
         write(el.task,activity(play)+' · '+(target+1)+' / '+play.route.stops.length)
         el.track.innerHTML=play.route.stops.map((_,i)=>`<i class="${i<target?'past':i===target?'now':''}"></i>`).join('')
       }
-      const ready=play.bolt>=0||play.ready
+      const bolt=play.bolt>=0,ready=bolt||play.ready
+      const jumped=!bolt&&ready&&play.jumpAccepted
       if(root.hasAttribute('data-ready')!==ready)root.toggleAttribute('data-ready',ready)
       const bearing=Math.round(play.bearing*180/Math.PI)
       if(arrow!==bearing){
@@ -119,8 +128,8 @@ export function trailPanel(ctx:FieldContext,play:TrailDrive,confirm:()=>string,a
         Math.hypot(run.x-play.route.path[play.cursor].x,run.z-play.route.path[play.cursor].z))+' m')
       write(el.score,String(play.score))
       write(el.bonus,play.spark>0?(play.chain>1?'×'+play.chain:'+'+play.prize):play.charged>0?'⚡':'')
-      write(el.key,play.winch?'✓':ready?ctx.hint?.('item')??'V':ctx.hint?.('throttle')??'W')
-      write(el.action,action(play))
+      write(el.key,jumped?'':play.winch?'✓':ready?ctx.hint?.('item')??'V':ctx.hint?.('throttle')??'W')
+      write(el.action,jumped?'':action(play,bolt))
       el.fill.style.transform='scaleX('+Math.min(1,play.winch)+')'
       write(el.speed,String(Math.round(Math.abs(run.speed)*3.6)))
       write(el.reset,(ctx.hint?.('reset')??'R')+tr('  Rejoin','  Á slóðina'))

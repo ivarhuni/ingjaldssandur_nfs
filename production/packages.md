@@ -28,17 +28,17 @@ Built on macOS from local commit `fcfe263353297cd3610c09fe98e5d26784c25666`. The
 
 ## High in motion
 
-![The red 135 passes at Sæból](../docs/images/high-detail/saebol-tractor.jpg)
+[![The red 135 passes at Sæból](../docs/images/high-detail/saebol-tractor.jpg)](../media/heim.mp4)
 
-Hringurinn okkar · 1 min 32 s was shot just before the cab glass and lettering change. The early race starts with twelve drivers at Brekka. All 31 shots, the two private exports and the uninterrupted music are documented in the [film notes](heim.md).
+[Hringurinn okkar · 1 min 32 s](../media/heim.mp4) was shot just before the cab glass and lettering change. The early race starts with twelve drivers at Brekka. All 31 shots, the two private exports and the uninterrupted music are documented in the [film notes](heim.md).
 
-![Eight drives across the valley](../docs/images/high-detail/squall.jpg)
+[![Watch eight drives across the valley](../docs/images/high-detail/squall.jpg)](../media/atta-augnablik.mp4)
 
-Átta augnablik · 32 s follows the CX-30 at Brekka and a red 135 Redline at Hraun. The film was captured on an earlier build and uses eight fixed-step chase sequences with the HUD hidden. The game’s synth and engines were rendered offline from the same inputs. The 30 FPS film is independent of the live timings below.
+[Átta augnablik · 32 s](../media/atta-augnablik.mp4) follows the CX-30 at Brekka and a red 135 Redline at Hraun. The film was captured on an earlier build and uses eight fixed-step chase sequences with the HUD hidden. The game’s synth and engines were rendered offline from the same inputs. The 30 FPS film is independent of the live timings below.
 
-| Race and fly · 34 s | Snow at Hraun · 12 s |
+| [Race and fly · 34 s](../media/joi-afi.mp4) | [Snow at Hraun · 12 s](../media/hraun.mp4) |
 | --- | --- |
-| ![Air mail](../docs/images/saga/air-mail.jpg) | ![A winter sunset on the gravel](../docs/images/high-detail/winter.jpg) |
+| [![Air mail](../docs/images/saga/air-mail.jpg)](../media/joi-afi.mp4) | [![A winter sunset on the gravel](../docs/images/high-detail/winter.jpg)](../media/hraun.mp4) |
 
 [Driving on High](high-detail.md) shows the lighting and local terrain. The new winter particle layer adds one draw and 3,328 triangles in active views. The earlier road powder uses a separate draw of 672 triangles. The film predates the latest weather and lighting.
 
@@ -48,7 +48,7 @@ Hringurinn okkar · 1 min 32 s was shot just before the cab glass and lettering 
 - The [practice loop](../docs/play-guide.md#training-ground) earned all 15 stars on the web and offline in Icelandic daylight and English winter aurora, with a second lap and unchanged Hraun records. On an earlier build all 14 stock vehicles earned every star with active simulated inputs. With throttle alone, each demonstrated all six items. Repeat with `node scripts/check-training.mjs` and `node scripts/check-gamepads.mjs` after the web build. Add `--portable` to each for the single-file build.
 
 - The 1,427-test suite passed directly and via Game Studios. All 1,442 tests passed with the extended race sweep. The packaged game passed navigation, language changes, garage, course selection, a drive, pause, photo mode, resume and exit on Mac.
-- The Mac disk image mounted and launched in Icelandic under a disposable profile. Both ZIP archives passed integrity checks. The Windows installer was extracted and compared with the x64 app on macOS. Physical Windows play remains with the Windows owner.
+- The Mac disk image mounted and launched in Icelandic under a disposable profile. Both ZIP archives passed integrity checks. The Windows installer was extracted and compared with the x64 app on macOS. Physical Windows play remains with the [Windows owner](https://github.com/ivarhuni/nfs_ingjaldssandur/issues/6#issuecomment-7663528575).
 - The single-file build ran a two-player handoff, cancellation, rematch, ghost and separate records offline. Virtual controllers and a local test network do not establish how the wheel, pedals, Joy-Cons or two physical machines will behave.
 - The simulated drivers finished a nine-lap Cup and the story playthrough reached all 41 goals in ten illustrated activities. In a separate loopback test, one host and eleven guests agreed on the results of all eleven circuits. The host now shares one encoded update across guest connections. Each guest received 4,664,724 bytes over 720 updates in the comparison run, down from 5,542,818.
 - Verify with `npm run check`, `npm test`, `SANDUR_RACE_SWEEP=1 npm test`, `npm run studio:test -- --cmd 'env LC_ALL=en_US.UTF-8 npm test'`, `npm run smoke` and the installation checks in the [desktop guide](../docs/desktop.md). Verify these local artifacts with `npm run release:check` at the clean local build commit `fcfe263`. For another checkout, rebuild its five files before running that check.
@@ -257,7 +257,7 @@ The previous candidate averaged 119.6 fps, with a 99th percentile of 10.3 ms. Tw
 
 ### Earlier route samples
 
-These samples describe the earlier graphics build.
+These samples describe the [earlier graphics build](https://github.com/ivarhuni/nfs_ingjaldssandur/commit/cf407c83c9fa36556d03e6bc809be8645ae9cbf1).
 
 Apple M5 Max, Electron 41.10.7 via ANGLE Metal, rainy Brekka, red CX-30, assist on. The three short samples each cover the first 14 seconds in separate temporary profiles. The long sample continues until lap two begins. Times are animation-frame intervals in the background test window. They include the countdown and do not measure controller latency or display scanout.
 
@@ -268,7 +268,7 @@ Apple M5 Max, Electron 41.10.7 via ANGLE Metal, rainy Brekka, red CX-30, assist 
 | High | 2880 × 1624 | 120 | 8.3 ms | 9.1 ms | 10.0 ms | 10.4 ms |
 | High, first lap | 2880 × 1624 | 120 | 8.3 ms | 9.4 ms | 10.2 ms | 10.4 ms |
 
-All 7,879 intervals stayed under 20 ms. The earlier build on the same route recorded 120 fps, an 8.3 ms median, 9.6 ms p95, 10.2 ms p99 and a 33.4 ms maximum, with one interval over 20 ms. Both runs used High at 2880 × 1624. The 120 Hz cap limits comparisons and one lap cannot establish a speed gain.
+All 7,879 intervals stayed under 20 ms. The [earlier build](https://github.com/ivarhuni/nfs_ingjaldssandur/commit/356db1371b4b93df8590cb12ee5098eaf25cb395) on the same route recorded 120 fps, an 8.3 ms median, 9.6 ms p95, 10.2 ms p99 and a 33.4 ms maximum, with one interval over 20 ms. Both runs used High at 2880 × 1624. The 120 Hz cap limits comparisons and one lap cannot establish a speed gain.
 
 The short runs reached the HUD in 424, 469 and 521 ms respectively. Startup varies with shader caches. Reproduce with `QUALITY=high npm run benchmark -- brekka-high --track=brekka --rain --assist --lap`. Omit `--lap` for a short sample.
 

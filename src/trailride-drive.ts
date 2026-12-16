@@ -157,6 +157,8 @@ export class TrailDrive {
     return -1
   }
   get ready(){return !this.home && (this.kind==='six'?this.stopped:this.distance<Math.max(12,Math.abs(this.run.speed)*1.2))}
+  // The jump counts for this star even if the sled lands before collection.
+  get jumpAccepted(){return this.kind==='sled' && this.popped}
   get bearing(){return wrap(heading(this.run,this.route.path[this.cursor])-this.run.yaw)}
   get remaining(){return gap(this.run,this.route.path[this.cursor])+this.route.distances[this.cursor]}
   get altitude(){return 4.9*this.lift*(.92-this.lift)}

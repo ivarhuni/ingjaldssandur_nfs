@@ -68,11 +68,15 @@ interface Joystick {
   joy?: Joy
   horizontal?: boolean
   standard?: boolean
+  // SDL can drive this pad's motors through window.sandur.rumble.
+  rumble?: boolean
   raw?: Pick<Joystick,'id'|'axes'|'buttons'>
 }
+// Strengths from 0 to 1. Low is the strong, low-frequency motor.
+interface NativeRumble { low:number, high:number, ms:number, left?:number, right?:number }
 declare global {
   interface Window {
-    sandur?: {getJoysticks(): Joystick[]}
+    sandur?: {getJoysticks(): Joystick[], rumble?(index: number, effect: NativeRumble): void}
   }
 }
 
@@ -125,6 +129,7 @@ interface LocalKeys {
   dispose:()=>void
   taps:Set<string>
   onPress?:(code:string)=>void
+  onThrottle?:(padValue:number)=>void
   drivers?:readonly string[]
 }
 
@@ -396,8 +401,15 @@ export class Inputs {
   private pending: Pending[] = []
   private edges = {shiftUp:false, shiftDown:false, reset:false, item:false}
   private itemBack = false
+  private handbrakeTap = false
+  private lastBrake = false
+  private padDrifting = false
+  private waitBrakeRelease = false
   private ignoreEdges = false
   private readonly pulses = new KartFeedback()
+  private readonly motors = new Map<string, Gamepad>()
+  // Gamepad.timestamp of each browser PlayStation pad while SDL drove it.
+  private readonly mirrored = new Map<number, number>()
   private readonly reduced?: MediaQueryList
 
   constructor(private host: Window = window) {
@@ -442,10 +454,44 @@ export class Inputs {
     // A pedal, raw wheel, idle controller or mirrored SDL joystick is never
     // a vibration output. Only address the gamepad currently driving.
     for (const d of this.devices) {
-      if (d.standard && d.gamepad && d.label === this.device && this.driving.has(d.key))
-        return this.pulses.update(race,d.gamepad)
+      if (!d.standard || d.label !== this.device || !this.driving.has(d.key)) continue
+      const motor = this.motor(d)
+      if (motor) return this.pulses.update(race,motor)
     }
     this.pulses.stop()
+  }
+
+  // Whether a connected controller can vibrate. 'none' with no controller.
+  get rumbleSupport(): 'none' | 'yes' | 'no' {
+    const pads = this.devices.filter(d => d.standard)
+    if (!pads.length) return 'none'
+    return pads.some(d => this.motor(d)?.vibrationActuator) ? 'yes' : 'no'
+  }
+
+  // SDL drives a native pad's motors, including a DualSense that Chromium
+  // cannot vibrate. Otherwise the browser's actuator, if it has one.
+  private motor(d: Device): Gamepad | undefined {
+    const rumble = this.host.sandur?.rumble
+    if (d.nativeIndex === undefined || !d.rumble || !rumble) return d.gamepad ?? undefined
+    const index = d.nativeIndex, id = 'sdl:' + index + ':' + d.id
+    let pad = this.motors.get(id)
+    if (!pad) {
+      const done = () => Promise.resolve<GamepadHapticsResult>('complete')
+      const vibrationActuator = {
+        playEffect(type: GamepadHapticEffectType, p: GamepadEffectParameters = {}) {
+          rumble(index, {low:p.strongMagnitude ?? 0, high:p.weakMagnitude ?? 0, ms:p.duration ?? 0,
+            ...(type === 'trigger-rumble' ? {left:p.leftTrigger ?? 0, right:p.rightTrigger ?? 0} : {})})
+          return done()
+        },
+        reset() {
+          rumble(index, {low:0, high:0, ms:0})
+          return done()
+        },
+      } as unknown as GamepadHapticActuator
+      pad = {id, index, vibrationActuator} as unknown as Gamepad
+      this.motors.set(id, pad)
+    }
+    return pad
   }
 
   get controller() {
@@ -689,7 +735,13 @@ export class Inputs {
       return
     }
     this.device = 'Keyboard'
-    if (action==='throttle') this.throttleKey=key
+    if (action==='throttle') {
+      this.throttleKey=key
+      // A press is fresh only if all keyboard aliases were up beforehand.
+      // The story seat decides whether the physical pedal belongs to it.
+      if(this.localKeys?.onThrottle && !this.keyHeld('throttle'))
+        this.localKeys.onThrottle(this.pad.throttle??0)
+    }
     if (action && !direct(action)) this.driving.clear()
     this.pressed.add(key)
     this.localKeys?.onPress?.(key)
@@ -709,6 +761,7 @@ export class Inputs {
   }
 
   private rise(action: Action, held=this.previous) {
+    if (action==='handbrake') this.handbrakeTap=true
     // A short chord may be over before the next simulation tick. Keep the
     // direction of the first press until that tick, including across releases.
     if (action==='item' && !this.edges.item)
@@ -740,9 +793,11 @@ export class Inputs {
       }
     } catch { /* A disconnected native bridge must not disable keyboard or Web Gamepad. */ }
     let joyPads: Partial<Record<Joy,Gamepad>> | undefined
+    const browserIndices = new Set<number>()
     try {
       for (const pad of this.host.navigator.getGamepads()) {
         if (!pad?.connected) continue
+        browserIndices.add(pad.index)
         const axes = pad.axes.map(axis), buttons = pad.buttons.map(b => button(b.value || Number(b.pressed)))
         const standard = pad.mapping === 'standard'
         const joy = standard && joyKind(pad.id)
@@ -767,16 +822,32 @@ export class Inputs {
       const browser=pads.filter(d=>d.gamepad)
       const keep=browser.length>native.length ? browser : native
       for(const d of pads) if(!keep.includes(d)) devices.splice(devices.indexOf(d),1)
+      // Chromium's copy of a Bluetooth PlayStation pad stops updating once
+      // SDL switches it to the enhanced report. When SDL drops away, such a
+      // copy would hold its last buttons and sticks, so it reads as at rest
+      // until Chromium reports a newer sample.
+      const sony=family!=='Switch Pro'
+      if(sony && keep===native) {
+        for(const b of browser) if(typeof b.gamepad?.timestamp==='number') this.mirrored.set(b.gamepad.index,b.gamepad.timestamp)
+      } else if(sony) for(const b of keep) {
+        const pad=b.gamepad!, last=this.mirrored.get(pad.index)
+        if(last===undefined) continue
+        if(pad.timestamp>last) this.mirrored.delete(pad.index)
+        else Object.assign(b,{axes:b.axes.map(()=>0),buttons:b.buttons.map(()=>0)})
+      }
       if(keep.length!==1) continue
-      // A unique mirror can use the Web stream and rumble while keeping
-      // its SDL identity as the browser wakes up or drops away again.
+      // A unique mirror keeps its SDL identity as the browser wakes up or
+      // drops away again, and the browser pad stays available as a vibration
+      // output. SDL's live values drive a PlayStation pad, for the reason
+      // above. Chromium's calibrated values drive a Switch Pro Controller.
       const d=keep[0], web=browser[0]
-      if(web && d!==web) Object.assign(d,{axes:web.axes,buttons:web.buttons,gamepad:web.gamepad})
+      if(web && d!==web) Object.assign(d,sony ? {gamepad:web.gamepad} : {axes:web.axes,buttons:web.buttons,gamepad:web.gamepad})
       const prior=this.devices.find(p=>p.standard && deviceName(p.id)===family && (
         d.nativeIndex!==undefined && d.nativeIndex===p.nativeIndex ||
         d.gamepad && d.gamepad.index===p.gamepad?.index))
       if(prior) Object.assign(d,{id:prior.id,slot:prior.slot,key:prior.key})
     }
+    for(const index of this.mirrored.keys()) if(!browserIndices.has(index)) this.mirrored.delete(index)
     // A raw browser mirror is redundant unless explicitly calibrated by
     // the driver. Leave unrecognized joysticks and pedal sets untouched.
     for(let i=devices.length-1;i>=0;i--) {
@@ -914,6 +985,10 @@ export class Inputs {
       const old=previousDevices.find(p=>p.key===d.key && p.slot===d.slot)
       return !old || output(old,m,false)<.55
     })
+    if (!held.has('handbrake') || this.disconnected) {
+      this.padDrifting=false
+      this.waitBrakeRelease=false
+    }
     this.previous = held
     this.ignoreEdges = false
     this.pad = next
@@ -935,7 +1010,29 @@ export class Inputs {
   }
 
   private clearEdges() {
+    this.handbrakeTap=false
     this.itemBack = this.edges.item = this.edges.shiftUp = this.edges.shiftDown = this.edges.reset = false
+  }
+
+  // A shoulder held through a menu must not initiate a hop on return.
+  // Only a slide the car actually saw can continue across a pause.
+  beginCircuit(resuming=false) {
+    this.handbrakeTap=false
+    if (!resuming) this.padDrifting=false
+    this.waitBrakeRelease=this.previous.has('handbrake') && !this.padDrifting
+    this.lastBrake=this.padDrifting
+  }
+
+  circuitDrive(): Drive {
+    const tap=this.handbrakeTap
+    const drive=this.drive()
+    if(this.waitBrakeRelease) drive.handbrake=this.keyHeld('handbrake')
+    this.padDrifting=!this.waitBrakeRelease && this.previous.has('handbrake') && !!this.pad.handbrake
+    // As in split-screen, a completed tap lives for exactly one tick.
+    // Do not extend a slide or carry a press through recovery.
+    if(tap && !this.lastBrake && !drive.reset) drive.handbrake=true
+    this.lastBrake=drive.handbrake
+    return drive
   }
 
   // Called once per physics tick. A short key tap survives frames without a tick.

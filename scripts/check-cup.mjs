@@ -39,6 +39,7 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
     await screen('cup')
     assert.equal(await action('cup-resume').count(), 1)
     assert.equal(await focused(),'cup-resume')
+    await click('cup-edit')
     await preview('Sæból')
     await checkPanel()
     const summary=await page.locator('#cup-saved').textContent()
@@ -54,7 +55,7 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
       await page.setViewportSize(drive)
     }
     await key('ArrowDown')
-    await preview(name==='after-reload'?'Brekka':'Ástún')
+    await preview('Ástún') // reloading now opens the route of the latest checkpoint
     await key('ArrowUp')
     await preview('Sæból')
     await click('cup-resume')
@@ -81,6 +82,22 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
     }
   }
   await checkRoute(defaults)
+  assert.equal(await focused(),'choose-takeoff')
+  const move = async (button,target) => {
+    await key(button)
+    await page.waitForFunction(name=>document.activeElement?.dataset.act===name,target)
+  }
+  await move('ArrowDown','choose-posts')
+  await move('ArrowLeft','choose-bridge')
+  assert.equal(await focused(),'choose-bridge')
+  await checkRoute(['Brekka','Hraun','Háls'])
+  await move('ArrowDown','choose-peaks')
+  await checkRoute(['Villingadalur','Háls','Sæból 3'])
+  await move('Enter','cup-start')
+  await click('choose-takeoff')
+  await checkRoute(defaults)
+  await photo('cup-grid')
+  await click('cup-edit')
   await checkPanel()
   const defaultDistance=await distance()
   await photo('default')
@@ -173,6 +190,7 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
         } else {
           // A new series can have a different difficulty. Resuming keeps the
           // original level without changing the profile's next race.
+          await click('cup-edit')
           await click('level')
           assert.equal((await profile()).level,'club')
         }

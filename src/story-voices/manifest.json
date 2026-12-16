@@ -164,37 +164,37 @@
   "rubbish-intro-1": {
     "speaker": "betty",
     "text": "Jói minn, ég tíndi rusl í Sæbólsvík. Má ég fá ykkur lánaða?",
-    "duration": 4.566,
+    "duration": 3.818,
     "file": "rubbish-intro-1.mp3"
   },
   "rubbish-intro-2": {
     "speaker": "betty",
     "text": "Þið megið taka bílinn minn. Aron, hvað sérðu aftan á honum?",
-    "duration": 4.5325,
+    "duration": 3.478,
     "file": "rubbish-intro-2.mp3"
   },
   "rubbish-drive-1": {
     "speaker": "betty",
     "text": "Fjórða hjólið hennar Kollu? Æ, Aron, þetta er varadekkið mitt!",
-    "duration": 4.5884,
+    "duration": 3.678,
     "file": "rubbish-drive-1.mp3"
   },
   "rubbish-drive-2": {
     "speaker": "betty",
     "text": "Losið pokana í gáminn. Aron, teldu þá með mér.",
-    "duration": 4.2953,
+    "duration": 3.058,
     "file": "rubbish-drive-2.mp3"
   },
   "rubbish-outro-1": {
     "speaker": "betty",
     "text": "Aron, ertu að benda á Sæból? Viltu hafa markið hjá mér?",
-    "duration": 4.298,
+    "duration": 3.218,
     "file": "rubbish-outro-1.mp3"
   },
   "rubbish-outro-2": {
     "speaker": "betty",
     "text": "Já, ég verð hér. Líka þegar snjóar.",
-    "duration": 3.0571,
+    "duration": 2.368,
     "file": "rubbish-outro-2.mp3"
   },
   "feed-intro-1": {
@@ -314,7 +314,7 @@
   "rally-intro-1": {
     "speaker": "betty",
     "text": "Ég er með fánann á Sæbóli. Eruð þið tilbúnir við brúna?",
-    "duration": 4.2752,
+    "duration": 3.138,
     "file": "rally-intro-1.mp3"
   },
   "rally-intro-2": {
@@ -332,7 +332,7 @@
   "rally-drive-2": {
     "speaker": "betty",
     "text": "Sjáið þið fánann minn? Hér bíðum við öll eftir ykkur!",
-    "duration": 3.9284,
+    "duration": 3.298,
     "file": "rally-drive-2.mp3"
   },
   "rally-outro-1": {
@@ -458,7 +458,7 @@
   "host-birds-1": {
     "speaker": "betty",
     "text": "Aron Máni og Jói, getið þið búið til litla myndabók handa mér? Fylgið fuglinum og takið mynd þegar hann er tilbúinn.",
-    "duration": 8.434,
+    "duration": 7.318,
     "file": "host-birds-1.mp3"
   },
   "host-kubb-1": {
@@ -536,13 +536,13 @@
   "host-plane-1": {
     "speaker": "betty",
     "text": "Pósturinn er kominn, strákar! Fimm pokar og ein flugvél.",
-    "duration": 4.9621,
+    "duration": 3.228,
     "file": "host-plane-1.mp3"
   },
   "host-plane-2": {
     "speaker": "betty",
     "text": "Sleppið einum poka við hvern fána. Fallhlífin sér um rest!",
-    "duration": 5.2113,
+    "duration": 3.968,
     "file": "host-plane-2.mp3"
   },
   "host-haywing-1": {
@@ -556,5 +556,29 @@
     "text": "Grípið uppstreymið og skreytið himininn með litum!",
     "duration": 3.1535,
     "file": "host-haywing-2.mp3"
+  },
+  "host-birds-outro-1": {
+    "speaker": "betty",
+    "text": "Sjáið lundann! Aron Máni, geymdu pláss fyrir þessar þrjár myndir í eldhúsglugganum mínum.",
+    "duration": 6.398,
+    "file": "host-birds-outro-1.mp3"
+  },
+  "host-plane-outro-1": {
+    "speaker": "betty",
+    "text": "Fimm pokar á réttum stað! Og sjáið, hér er bréf til ykkar.",
+    "duration": 3.658,
+    "file": "host-plane-outro-1.mp3"
+  },
+  "host-christmas-drive-4": {
+    "speaker": "betty",
+    "text": "Við bíðum eftir ykkur á Sæbóli með stjörnuna.",
+    "duration": 2.606,
+    "file": "host-christmas-drive-4.mp3"
+  },
+  "host-christmas-finale-1": {
+    "speaker": "betty",
+    "text": "Þarna kviknaði á stjörnunni! Sjáið hvað hún skín langt.",
+    "duration": 3.518,
+    "file": "host-christmas-finale-1.mp3"
   }
 }

@@ -322,11 +322,20 @@ function tracks(root:T.Group,ground:(x:number,z:number)=>number) {
         float edge=abs(mark.x);
         float sharp=1.-smoothstep(.02,.12,fwidth(mark.y));
         float tread=sin(mark.y*62.3+abs(mark.x)*2.1)*mark.w*sharp;
-        float shade=(1.-smoothstep(.45,.88,edge))*(.38+.121*tread);
-        float lip=1.-smoothstep(.04,.22,abs(edge-.76));
+        // The steel runner presses into a rounded groove. Lose the fine
+        // line at distance and leave a broader, shallower bed for the belt.
+        float runner=(1.-smoothstep(.07,.25,edge))*(1.-smoothstep(.10,.32,fwidth(mark.x)));
+        float ski=.34*(1.-edge*edge)+.06*runner;
+        float bed=.31+.121*tread;
+        float shade=mix(ski,bed,mark.w)*(1.-smoothstep(.48,.86,edge));
+        // Each ski pushes loose snow outward. The broad belt pushes less
+        // to each side, independent of lighting or travel direction.
+        float shoulder=mix(mark.x,edge,mark.w);
+        float lip=smoothstep(.54,.80,shoulder)*(1.-smoothstep(.80,1.,shoulder))*(1.-.42*mark.w);
         float fade=1.-smoothstep(17.,26.,distanceNow-mark.y);
-        gl_FragColor=vec4(mix(vec3(.09,.21,.32),vec3(.94,.985,1.),lip),
-          (shade+.31*lip)*fade);
+        vec3 snow=mix(vec3(.065,.165,.26),vec3(.09,.21,.32),mark.w);
+        gl_FragColor=vec4(mix(snow,vec3(.94,.985,1.),lip),
+          (shade+.14*lip)*fade);
         #include <colorspace_fragment>
       }`
   })
@@ -335,11 +344,12 @@ function tracks(root:T.Group,ground:(x:number,z:number)=>number) {
   // Positions are recorded in the parent field, not attached to the sled.
   ring.mesh.matrixAutoUpdate=false
   const distance=material.uniforms.distanceNow
-  let lastX=Infinity,lastZ=Infinity
-  return (dt:number,speed:number,motion:boolean)=>{
+  let lastX=Infinity,lastZ=Infinity,wasAirborne=false
+  return (dt:number,speed:number,motion:boolean,airborne=false)=>{
     if(!motion){
       ring.clear()
       lastX=Infinity
+      wasAirborne=false
       return
     }
     root.updateMatrix()
@@ -347,13 +357,18 @@ function tracks(root:T.Group,ground:(x:number,z:number)=>number) {
     ring.mesh.matrixWorldNeedsUpdate=true
     const {x,z}=root.position
     const travel=Math.hypot(x-lastX,z-lastZ)
-    if(travel<.275)return
+    if(travel<.275&&airborne===wasAirborne)return
     if(travel>Math.abs(speed)*dt+.65) {
       distance.value=0
       ring.clear()
     } else distance.value+=travel
     lastX=x
     lastZ=z
+    // Age the old trail in flight, without stamping snow. A landing needs
+    // its own first row even if the hop was shorter than the sample spacing.
+    const landing=wasAirborne&&!airborne
+    wasAirborne=airborne
+    if(airborne)return
     const m=root.matrix.elements
     for(let lane=0;lane<3;lane++)for(let i=0;i<2;i++) {
       const side=2*i-1
@@ -362,9 +377,9 @@ function tracks(root:T.Group,ground:(x:number,z:number)=>number) {
       const u=x+rx*m[0]+along*m[8],v=z+rx*m[2]+along*m[10]
       const index=ring.start+2*lane+i
       ring.pos.setXYZ(index,u,ground(u,v)+.026,v)
-      ring.stamp.setXYZW(index,side,distance.value,1,lane===2?1:0)
+      ring.stamp.setXYZW(index,lane===0?-side:side,distance.value,1,lane===2?1:0)
     }
-    ring.mesh.visible=ring.commit()
+    if(ring.commit(!landing))ring.mesh.visible=true
     if(ring.mesh.visible)ring.upload()
   }
 }
@@ -404,7 +419,7 @@ function powder(root:T.Group){
   }
 }
 
-export function makeSnowmobile(tune:Tune,ground?:(x:number,z:number)=>number,driverHero?:DriverHero):VehicleModel {
+export function makeSnowmobile(tune:Tune,ground?:(x:number,z:number)=>number,driverHero?:DriverHero,airborne?:()=>boolean):VehicleModel {
   const root=new T.Group()
   root.name='Brekka · 624'
   const frame=pivot(root,'Snowmobile body')
@@ -441,11 +456,15 @@ export function makeSnowmobile(tune:Tune,ground?:(x:number,z:number)=>number,dri
     root,axles,lamps,resetMotion,
     update(dt,speed,steer,brake,boost,motion=true) {
       select()
-      trail?.(dt,speed,motion)
-      if(dt<=0)return
+      const flying=airborne?.()??false
+      trail?.(dt,speed,motion,flying)
+      if(dt<=0){
+        if(!motion||flying)spray(0,0,false)
+        return
+      }
       distance+=speed*dt
       track(distance,steer)
-      spray(dt,speed,motion)
+      spray(dt,speed,motion&&!flying)
       const lean=motion?-steer*.126*T.MathUtils.smoothstep(Math.abs(speed),1,16):0
       const dive=motion&&brake?-Math.min(.046,Math.abs(speed)*.005):0
       const ease=motion?-Math.expm1(-dt*7):1

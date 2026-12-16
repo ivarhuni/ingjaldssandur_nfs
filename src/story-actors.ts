@@ -154,7 +154,7 @@ function actor(parent:T.Group,material:T.Material,child:boolean,id:SuitId,radio?
     for(const {eye,iris,brow,s,rest} of eyes) {
       eye.scale.y=1-.937*blink
       iris.position.x=child?-.47+.96*gaze:.39-.05*gaze
-      iris.position.y=(child?.49:-.34)*(1-gaze)
+      iris.position.y=(child?.24:-.34)*(1-gaze)
       brow.position.y=rest+(child?.68*reach+.57*bounce:.46*turn+.54*response)+(s<0?.38:0)
       brow.rotation.z=s*(child?.02:-.08)*(1-blink)
     }

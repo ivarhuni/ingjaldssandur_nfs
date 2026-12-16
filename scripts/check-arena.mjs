@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { createServer } from 'vite'
 
 const out=process.env.ARENA_SHOTS || '.studio/valley'
@@ -138,7 +139,7 @@ const vite=await createServer({cacheDir:out+'/arena-vite',server:{host:'127.0.0.
 let browser
 try {
   await vite.listen()
-  browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--mute-audio']})
+  browser=await chromium.launch(testBrowser(['--enable-unsafe-swiftshader','--mute-audio']))
   const page=await browser.newPage({viewport:{width:1366,height:768}})
   const errors=[]
   page.on('pageerror',e=>{errors.push(e.message); console.error(e.message)})

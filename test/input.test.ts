@@ -54,6 +54,115 @@ test('keyboard holds, aliases, repeat, pause, independent nav drain and one-tick
   assert.equal(i.drive().shiftDown,false)
 })
 
+test('solo circuits remember a released handbrake once, without changing the live or field controls',()=>{
+  const {inputs:i,key,host}=fixture()
+  i.beginCircuit()
+  const tap=(code='Space')=>{key(code);key(code,false);i.poll();i.actions(true)}
+  tap()
+  assert.equal(i.live().handbrake,false)
+  assert.equal(i.circuitDrive().handbrake,true)
+  assert.equal(i.circuitDrive().handbrake,false)
+  tap()
+  assert.equal(i.drive().handbrake,false)
+  assert.equal(i.circuitDrive().handbrake,false)
+  for(const cancel of [()=>i.actions(false),()=>i.clear(true),()=>host.dispatchEvent(new Event('blur'))]){
+    tap()
+    cancel()
+    assert.equal(i.circuitDrive().handbrake,false)
+  }
+  i.begin('keyboard','handbrake')
+  key('KeyJ');key('KeyJ',false)
+  i.beginCircuit()
+  tap()
+  assert.equal(i.circuitDrive().handbrake,false)
+  tap('KeyJ')
+  assert.equal(i.circuitDrive().handbrake,true)
+  tap('KeyJ')
+  assert.equal(i.circuitDrive().handbrake,false,'a second tap cannot prolong the slide')
+  tap('KeyJ');tap('KeyR')
+  const recovery=i.circuitDrive()
+  assert.ok(recovery.reset && !recovery.handbrake)
+  assert.equal(i.circuitDrive().handbrake,false)
+})
+
+test('a sampled shoulder tap survives frames with no circuit tick, and only a real slide resumes',()=>{
+  for(const id of ['DualShock 4','DualSense','Nintendo Switch Pro Controller']){
+    const {inputs:i,web}=fixture()
+    const d=joystick(id,0,[0,0,0,0])
+    web.push(d)
+    const poll=(down:boolean)=>{d.buttons[5]=Number(down);i.poll();i.actions(true)}
+    poll(false)
+    i.beginCircuit()
+    poll(true);poll(false)
+    assert.equal(i.live().handbrake,false,id)
+    assert.equal(i.circuitDrive().handbrake,true,id)
+    assert.equal(i.circuitDrive().handbrake,false,id)
+    poll(true)
+    i.clear();i.clear(true);i.beginCircuit(true)
+    poll(true)
+    assert.equal(i.circuitDrive().handbrake,false,'no tick before pause')
+    poll(false);poll(true)
+    assert.equal(i.circuitDrive().handbrake,true)
+    assert.equal(i.circuitDrive().handbrake,true)
+    i.clear();i.clear(true);i.beginCircuit(true)
+    poll(true)
+    assert.equal(i.circuitDrive().handbrake,true,'real slide continued')
+    i.clear(true);i.beginCircuit()
+    poll(true)
+    assert.equal(i.circuitDrive().handbrake,false,'fresh grid needs a fresh press')
+    poll(false);poll(true)
+    assert.equal(i.circuitDrive().handbrake,true)
+  }
+})
+
+test('using Back to resume cannot also start a slide on the shared Xbox B button',()=>{
+  const {inputs:i,web}=fixture()
+  const pad=joystick('Xbox Wireless Controller',0,[0,0,0,0])
+  web.push(pad)
+  i.poll(); i.beginCircuit()
+  i.clear()
+  pad.buttons[1]=1
+  i.poll()
+  assert.ok(i.actions(false).includes('back'))
+  i.clear(true); i.beginCircuit(true)
+  i.poll()
+  assert.equal(i.circuitDrive().handbrake,false)
+  pad.buttons[1]=0; i.poll()
+  pad.buttons[1]=1; i.poll()
+  assert.deepEqual(i.actions(true),[])
+  assert.equal(i.circuitDrive().handbrake,true)
+})
+
+for(const interrupt of ['menu','disconnect'])test('a slide interrupted by '+interrupt+' needs a fresh shoulder press',()=>{
+  const {inputs:i,web}=fixture()
+  const pad=joystick('DualSense',0,[0,0,0,0])
+  web.push(pad)
+  i.poll();i.beginCircuit()
+  pad.buttons[5]=1; i.poll()
+  assert.equal(i.circuitDrive().handbrake,true)
+  if(interrupt==='menu') {
+    i.clear()
+    pad.buttons[5]=0;i.poll()
+    pad.buttons[5]=1;i.poll()
+    i.actions(false)
+  } else {
+    // An already-held shoulder on a different pad keeps the merged signal
+    // high even though the original driving device has been disconnected.
+    const spare=joystick('Nintendo Switch Pro Controller',1,[0,0,0,0])
+    spare.buttons[5]=1
+    web.splice(0,1,spare)
+    i.poll()
+    assert.equal(i.wasDisconnected,true)
+    i.clear()
+  }
+  i.clear(true);i.beginCircuit(true)
+  i.poll()
+  assert.equal(i.circuitDrive().handbrake,false)
+  web[0].buttons[5]=0;i.poll()
+  web[0].buttons[5]=1;i.poll()
+  assert.equal(i.circuitDrive().handbrake,true)
+})
+
 test('a missed pedal still names the last accelerator key until it is remapped',()=>{
   const {inputs:i,key}=fixture()
   key('ArrowUp')
@@ -1464,6 +1573,49 @@ test('existing raw assignments take precedence over newly available SDL standard
   assert.deepEqual(i.driveBinding('item'),{profile:'keyboard',label:'V'})
 })
 
+test('a frozen browser copy of a Bluetooth DualSense never overrides live SDL input',()=>{
+  const {inputs:i,web,native}=fixture()
+  // SDL switched the pad to its enhanced report, so Chromium's values stopped.
+  const sdl={...joystick('DualSense',100,[-1,0,0,0]),standard:true}
+  const chrome={...joystick('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',0,[0,0,0,0]),timestamp:5}
+  sdl.buttons[7]=1
+  native.push(sdl);web.push(chrome)
+  i.poll()
+  assert.equal(i.devices.length,1)
+  assert.equal(i.drive().throttle,1)
+  assert.equal(i.live().steer,-1)
+  // Without SDL, a browser copy that stopped while SDL drove reads as at rest,
+  // whatever it last held.
+  native.length=0
+  chrome.buttons[7]=.5;chrome.axes[0]=1
+  i.poll()
+  assert.equal(i.devices.length,1)
+  assert.equal(i.drive().throttle,0)
+  assert.equal(i.live().steer,0)
+  // A newer browser sample drives again.
+  chrome.timestamp=6
+  i.poll()
+  assert.equal(i.drive().throttle,.5)
+  assert.equal(i.live().steer,1)
+})
+
+test('a lone Switch Pro Controller drives from the browser values while keeping its SDL seat',()=>{
+  const {inputs:i,web,native}=fixture()
+  // SDL may still be on the simple report, whose stick range starts at half travel.
+  const sdl={...joystick('Switch Pro',100,[-1,0,0,0]),standard:true}
+  const chrome={...joystick('Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)',0,[-.5,0,0,0]),timestamp:5}
+  native.push(sdl);web.push(chrome)
+  i.poll()
+  assert.equal(i.devices.length,1)
+  assert.equal(i.devices[0].slot,'sdl:100')
+  assert.ok(i.live().steer>-1 && i.live().steer<0)
+  // The Switch Pro copy is never treated as stopped.
+  native.length=0
+  chrome.axes[0]=.5
+  i.poll()
+  assert.ok(i.live().steer>0)
+})
+
 test('a lone mapped pad keeps its seat as SDL and Web wake, remap, and disconnect in either order',()=>{
   for(const first of ['native','web']) {
     const {inputs:i,web,native}=fixture()
@@ -1478,10 +1630,11 @@ test('a lone mapped pad keeps its seat as SDL and Web wake, remap, and disconnec
     else native.push(sdl)
     i.poll()
     assert.equal(i.devices.length,1)
-    assert.equal(i.drive().throttle,.8)
+    // SDL's live values win. The browser pad stays attached for vibration.
+    assert.equal(i.drive().throttle,.7)
     assert.ok(i.devices[0].gamepad)
     i.begin('controller','item')
-    chrome.buttons[2]=1;i.poll();chrome.buttons[2]=0;i.poll()
+    chrome.buttons[2]=sdl.buttons[2]=1;i.poll();chrome.buttons[2]=sdl.buttons[2]=0;i.poll()
     assert.equal(i.driveLabel('item'),'□')
     if(first==='native')native.pop()
     else web.pop()

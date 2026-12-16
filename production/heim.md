@@ -1,6 +1,6 @@
 # Hringurinn okkar · Heim
 
-[Play the game](packages.md)
+[Watch the family trailer](../media/heim.mp4) · [Play the game](packages.md) · [34 seconds of racing, flying and coastal light](../media/joi-afi.mp4)
 
 Aron Máni and Jói Afi start among the sheep at Brekka. Watch for the flying bale, the tyre trade at Sæból and a last pass at Hraun. Back home, the flock is waiting.
 
@@ -10,7 +10,7 @@ Both copies run for **91⅚ seconds** (1 minute, 31 seconds and 50 frames). Each
 
 | Destination | Export file | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| Private repository | `heim-git.mp4` | 91,804,436 | `fdcd729e414c6713b69d68e6351d339b705f0277d53af1632b0164ef8b022e7e` |
+| [Private repository](../media/heim.mp4) | `heim-git.mp4` | 91,804,436 | `fdcd729e414c6713b69d68e6351d339b705f0277d53af1632b0164ef8b022e7e` |
 | Local master at `release/heim.mp4` | `heim.mp4` | 384,509,225 | `852096218e470e93f53a3185ee7cf0bae5b9ce1bd8d6753e80e066f23ddc6aa1` |
 
 The remaster uses the High preset with motion enabled. The capture ran on Apple M5 Max Metal with a 3168 × 1782 render buffer. Both exports decoded in full. Chromium headless shell on macOS sought to all 14 chapters offline in each copy. Windows and physical phone playback remain untested.
@@ -63,6 +63,6 @@ The shot check ties the 12-driver caption and chapter to the live grid size. It 
 
 ## Winter on the road to Hraun
 
-The lens starts low at the CX-30’s rear wheel, then joins the chase camera as the valley comes into view. The [reference film](https://www.youtube.com/watch?v=ezoixH2YtUQ&t=763s) and its [shot plan](https://github.com/cth9191/cpp-motion-guide/blob/main/WHITEOUT.md) suggested using wind to reveal depth. The game renders its own powder, vehicle and landscape in Three.js. Light catches the high banks, loose grains move with the wind and the taller plumes fade as they approach the driver.
+[Watch 12 seconds at Hraun](../media/hraun.mp4). The lens starts low at the CX-30’s rear wheel, then joins the chase camera as the valley comes into view. The [reference film](https://www.youtube.com/watch?v=ezoixH2YtUQ&t=763s) and its [shot plan](https://github.com/cth9191/cpp-motion-guide/blob/main/WHITEOUT.md) suggested using wind to reveal depth. The game renders its own powder, vehicle and landscape in Three.js. Light catches the high banks, loose grains move with the wind and the taller plumes fade as they approach the driver.
 
 The run uses the High preset, sunset, winter, one car and the same control sequence as `makeDriver` for Hraun. It starts at physics tick 5,450. The engine follows the simulated RPM, throttle and boost. The 720p60 export contains 720 frames, with stereo engine, wind and gravel sound. Fixed-step capture is separate from the [live benchmarks](packages.md#frame-times).

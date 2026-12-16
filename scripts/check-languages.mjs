@@ -17,9 +17,19 @@ try {
   page.on('console',m=>{if(m.type()==='error') failures.push(m.text().slice(0,200))})
   page.setDefaultTimeout(12000)
   const act=name=>page.locator('[data-act="'+name+'"]').first()
-  const click=name=>act(name).click()
+  const click=async name=>{
+    await act(name).click()
+    // A mode with a second local seat asks for the player count first.
+    if(['cup','race','map','story'].includes(name) && await page.evaluate(()=>document.body.dataset.screen==='players'))
+      await act('players-1').click()
+  }
   const screen=id=>page.waitForSelector('body[data-screen="'+id+'"]')
-  const back=async()=>{await page.keyboard.press('Escape');await page.waitForTimeout(100)}
+  const back=async()=>{
+    await page.keyboard.press('Escape');await page.waitForTimeout(100)
+    // Back from a mode's settings returns to its player-count step first.
+    await page.waitForFunction(()=>document.body.dataset.screen!=='players' || document.activeElement?.dataset.act?.startsWith('players-'),null,{timeout:2000}).catch(()=>{})
+    if(await page.evaluate(()=>document.body.dataset.screen==='players')){await page.keyboard.press('Escape');await page.waitForTimeout(100)}
+  }
   await page.goto(url)
   await screen('home')
   for(const locale of ['is','en']) {

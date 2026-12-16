@@ -7,6 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { build, normalizePath } from 'vite'
 
 const { positionals, values } = parseArgs({ allowPositionals:true, options:{
@@ -271,7 +272,7 @@ function compare(run,sample) {
   if(sample.lamps) sample.delta.meanLuma=sample.lamps.mean-before.lamps.mean
 }
 
-const browser=await chromium.launch({channel:'chrome',args:['--mute-audio','--enable-unsafe-swiftshader']})
+const browser=await chromium.launch(testBrowser(['--mute-audio','--enable-unsafe-swiftshader']))
 try {
   for(const plan of runs) {
     const {id,car,light}=plan

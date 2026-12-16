@@ -1,0 +1,354 @@
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import test, { type TestContext } from 'node:test'
+import { cars, makeTune } from '../src/cars'
+import { isIcelandic, setLanguage } from '../src/i18n'
+import { Race } from '../src/race'
+import { SplitRace } from '../src/split-race'
+import { racingTracks } from '../src/tracks'
+
+registerHooks({
+  load:(url,context,next)=>url.endsWith('.css') ? {format:'module',source:'',shortCircuit:true} : next(url,context),
+})
+const { SplitHud }=await import('../src/split-hud')
+
+// Keep the actual two-seat update loop. Only the DOM writes are stubbed.
+class Panel {
+  innerHTML=''
+  textContent=''
+  hidden=false
+  dataset:Record<string,string>={}
+  flags=new Set<string>()
+  classList={toggle:(key:string,on:boolean)=>on ? this.flags.add(key) : this.flags.delete(key)}
+  styles=new Map<string,string>()
+  style={setProperty:(key:string,value:string)=>this.styles.set(key,value)}
+  attrs=new Map<string,string>()
+  setAttribute(k:string,v:string) { this.attrs.set(k,v) }
+  removeAttribute(k:string) { this.attrs.delete(k) }
+  getAttribute(k:string) { return this.attrs.get(k) }
+  nodes=new Map<string,Panel>()
+  querySelector(selector:string):Panel {
+    const key=selector.slice(1,-1)
+    if(!this.nodes.has(key)) {
+      const node=new Panel()
+      const label=this.innerHTML.split(key+' ')[1]?.split('>')[0].match(/aria-label="([^"]+)"/)?.[1]
+      if(label)node.setAttribute('aria-label',label)
+      this.nodes.set(key,node)
+    }
+    return this.nodes.get(key)!
+  }
+  append() {}
+}
+
+function instruments(t:TestContext, track=racingTracks[0]) {
+  const language=isIcelandic()?'is':'en'
+  setLanguage('is')
+  const seats:Panel[]=[]
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document')
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement(tag:string){
+    const el=new Panel()
+    if(tag==='section')seats.push(el)
+    return el
+  }}})
+  t.after(()=>{
+    if(previous)Object.defineProperty(globalThis,'document',previous)
+    else Reflect.deleteProperty(globalThis,'document')
+    setLanguage(language)
+  })
+  const a=new Race(track,cars[0],makeTune(cars[0]),false,'rookie')
+  const {second:b}=new SplitRace(a,makeTune(a.racers[1].car))
+  const hud=new SplitHud(new Panel() as unknown as HTMLElement,[{id:'aron',name:'Aron Máni'},{id:'joi',name:'Jói Afi'}])
+  const top={controller:'A',use:'V',brakeKey:'Bilslá',rearKey:'B',boostKey:'V Shift',aiming:false}
+  const bottom={controller:'B',use:'Enter',brakeKey:'M',rearKey:'N',boostKey:'H Shift',aiming:false}
+  const draw=(brakes:[string,string]=['Bilslá','M'])=>{
+    top.brakeKey=brakes[0]
+    bottom.brakeKey=brakes[1]
+    hud.update(a,b,top,bottom)
+  }
+  const read=(i:number)=>{
+    const node=seats[i].querySelector('[data-instruments]')
+    return [node.dataset.stage,node.flags.has('is-burst'),
+      seats[i].querySelector('[data-nitro]').flags.has('is-active'),
+      seats[i].querySelector('[data-drift]').getAttribute('aria-label')]
+  }
+  return {a,b,seats,draw,read,top,bottom}
+}
+
+test('each star passenger asks only its own driver for an available nitro hold',t=>{
+  const {a,b,seats,draw,top,bottom}=instruments(t,racingTracks.find(track=>track.id==='alfadalur')!)
+  const keys=seats.map(s=>s.querySelector('[data-comet]'))
+  const labels=seats.map(s=>s.querySelector('[data-nitro]'))
+  const expect=(first:string,second:string)=>{
+    draw()
+    assert.deepEqual(keys.map(key=>key.hidden ? '' : key.dataset.binding),[first,second])
+    assert.deepEqual(labels.map(n=>n.getAttribute('aria-label')),
+      [first,second].map(k=>k?'Nitró · '+k:'Nitró'))
+  }
+  function take(race:Race) {
+    race.starLift!.step(2179.9,2180,1/120,false,false,false)
+    race.starLift!.step(2274.9,2275,1/120,false,false,false)
+  }
+  take(a)
+  expect('','')
+  a.countdown=b.countdown=0
+  expect('V Shift','')
+  take(b)
+  expect('V Shift','H Shift')
+  top.boostKey='—'
+  bottom.boostKey='Vinstri'
+  expect('','Vinstri')
+  assert.ok(keys[1].flags.has('is-face'))
+  top.boostKey='X'
+  bottom.boostKey='△'
+  b.items.player.warning=1
+  expect('X','')
+  b.items.player.warning=0
+  a.padHop!.cue='hop'
+  expect('','△')
+  assert.ok(!keys[1].flags.has('is-face'))
+  a.padHop!.cue=undefined
+  b.miniTurbo=.4
+  b.miniTurboTier=1
+  expect('X','')
+  b.miniTurbo=0
+  a.items.player.rolling=.2
+  expect('','△')
+  a.items.player.rolling=0
+  a.nitro=.11*a.spec.boost.drain
+  b.items.player.hit=.2
+  expect('','')
+  b.items.player.hit=0
+  for(let i=1;i<=12;i++)a.starLift!.step(2274+i,2275+i,1/120,true,true,false)
+  expect('X','△')
+  for(let i=13;i<=24;i++)a.starLift!.step(2274+i,2275+i,1/120,true,true,false)
+  expect('','△')
+  b.starLift!.step(2349.9,2350,1/120,false,false,false)
+  expect('','')
+  assert.equal(b.starLift!.delivered,1)
+})
+
+for (const first of [0,1]) test('P'+(first+1)+' at the flag follows the other driver home without changing their HUD',t=>{
+  const {a,b,seats,draw}=instruments(t)
+  const last=1-first
+  const home=[a,b][first], chasing=[a,b][last]
+  const partner=seats[first].querySelector('[data-face-'+last+']')
+  home.player.finished=121
+  chasing.player.distance=chasing.track.laps*chasing.track.length-400
+  draw()
+  assert.equal(seats[first].querySelector('[data-arrival]').hidden,false)
+  assert.equal(seats[last].querySelector('[data-arrival]').hidden,true)
+  assert.equal(partner.dataset.racing,'')
+  assert.equal(partner.styles.get('--progress'),'0%')
+  chasing.player.distance+=200
+  draw()
+  assert.equal(partner.styles.get('--progress'),'50%')
+  assert.equal(seats[last].querySelector('[data-face-'+first+']').dataset.racing,undefined)
+  chasing.player.finished=132
+  draw()
+  assert.equal(partner.dataset.racing,undefined)
+  assert.ok(seats.every(seat=>seat.querySelector('[data-wait]').hidden))
+})
+
+test('split drift shows the local action and lights only the source of thrust',t=>{
+  const {a,b,draw,read}=instruments(t)
+  a.driftExit={stage:'banked',tier:2,fill:.8}
+  b.miniTurboTier=1
+  b.miniTurbo=.4
+  draw()
+  assert.deepEqual(read(0),[undefined,false,false,'Skrið'])
+  a.countdown=b.countdown=0
+  b.player.boost=true
+  draw()
+  assert.deepEqual(read(0),['banked',false,false,'Skrið · Haltu gjöfinni ×2'])
+  assert.deepEqual(read(1),['boost',true,false,'Skrið · Smátúrbó ×1'])
+  b.player.boost=false
+  a.driftExit=undefined
+  a.player.boost=true
+  draw()
+  assert.deepEqual(read(0),[undefined,false,true,'Skrið'])
+  assert.deepEqual(read(1),['boost',false,false,'Skrið · Smátúrbó ×1'])
+  a.player.finished=23
+  b.items.player.pad=.3
+  draw()
+  assert.deepEqual(read(1),['banked',false,false,'Skrið · Haltu gjöfinni ×1'])
+})
+
+test('each seat sees its own gold flags, tap key and reward without hiding a charged slide',t=>{
+  const {a,b,seats,draw,read}=instruments(t)
+  const pad=(i:number)=>seats[i].querySelector('[data-pad]')
+  const key=(i:number)=>seats[i].querySelector('[data-handbrake]')
+  a.padHop!.cue='flags'
+  b.padHop!.cue='hop'
+  draw()
+  assert.equal(read(1)[0],undefined)
+  a.countdown=b.countdown=0
+  draw()
+  assert.equal(read(0)[0],'flags')
+  assert.equal(key(0).hidden,true)
+  assert.equal(read(1)[0],'hop')
+  assert.equal(key(1).textContent,'M')
+  a.padHop!.cue='hop'
+  draw()
+  assert.equal(key(0).textContent,'Bilslá')
+  draw(['R2','ZR'])
+  assert.equal(key(0).textContent,'R2')
+  assert.equal(key(1).textContent,'ZR')
+  assert.equal(pad(1).getAttribute('aria-label'),'Hoppaðu! · ZR')
+  draw(['—','ZR'])
+  assert.equal(pad(0).hidden,true)
+  assert.equal(pad(1).hidden,false)
+  a.padHop!.cue='landed'
+  a.throttle=1
+  a.driftCharge=.09
+  b.items.player.warning=.8
+  draw()
+  assert.equal(read(0)[0],'landed')
+  assert.equal(key(0).hidden,true)
+  assert.equal(pad(1).hidden,true)
+  a.driftTier=1
+  b.items.player.shield=1
+  draw()
+  assert.equal(read(0)[0],'release')
+  assert.equal(pad(0).hidden,true)
+  assert.equal(read(1)[0],'hop')
+  b.padHop!.cue=undefined
+  draw()
+  assert.equal(read(1)[0],undefined)
+  assert.equal(pad(1).hidden,true)
+})
+
+test('split item chords use the live aim and refreshed labels of only that seat',t=>{
+  const {a,b,seats,draw,top,bottom}=instruments(t)
+  const read=(i:number,key:string)=>seats[i].querySelector('[data-'+key+']')
+  a.countdown=b.countdown=0
+  a.items.player.held='bale'
+  b.items.player.held='parcel'
+  bottom.aiming=true
+  draw()
+  assert.equal(read(0,'verb').textContent,'Nota')
+  assert.equal(read(1,'verb').textContent,'Aftur')
+  assert.equal(read(0,'rear-key').textContent,'B')
+  assert.equal(read(1,'rear-key').textContent,'N')
+  assert.deepEqual([0,1].map(i=>read(i,'draw').flags.has('is-aiming')),[false,true])
+  assert.match(read(1,'ready').getAttribute('aria-label')!,/Miðað aftur · N · Nota · Enter/)
+  bottom.use='L1'
+  bottom.rearKey='LS↓'
+  bottom.aiming=false
+  top.aiming=true
+  draw()
+  assert.equal(read(1,'key').textContent,'L1')
+  assert.equal(read(1,'rear-key').textContent,'LS↓')
+  assert.deepEqual([0,1].map(i=>read(i,'verb').textContent),['Aftur','Nota'])
+  for(const held of ['tyre','shield','turbo',null] as const){
+    a.items.player.held=held
+    draw()
+    assert.equal(read(0,'rear').hidden,held!=='tyre')
+    assert.equal(read(0,'ready').hidden,!held)
+  }
+  a.items.player.held='parcel'
+  a.items.player.rolling=.2
+  draw()
+  assert.ok(read(0,'ready').hidden && read(0,'rear').hidden)
+  a.items.player.rolling=0
+  top.rearKey='—'
+  draw()
+  assert.equal(read(0,'ready').hidden,false)
+  assert.ok(read(0,'rear').hidden)
+  top.rearKey='B'
+  top.use='—'
+  draw()
+  assert.ok(read(0,'ready').hidden && read(0,'rear').hidden)
+  assert.equal(read(1,'rear').hidden,false)
+  b.player.finished=2
+  draw()
+  assert.ok(read(1,'ready').hidden)
+})
+
+test('split threats recommend a ready defence in the correct seat and hide while covered',t=>{
+  const {a,b,draw,seats,top,bottom}=instruments(t)
+  a.countdown=b.countdown=0
+  const left=seats[0].querySelector('[data-warning]')
+  const right=seats[1].querySelector('[data-warning]')
+  const guard=seats[1].querySelector('[data-guard-key]')
+  b.items.player.warning=1.25
+  b.items.player.held='spring'
+  draw()
+  assert.ok(left.hidden && !right.hidden)
+  assert.equal(right.dataset.response,'block')
+  assert.ok(!guard.hidden)
+  assert.equal(guard.textContent,'Enter')
+  b.items.player.held='wool'
+  bottom.use='L'
+  a.items.player.warning=.95
+  a.items.player.held='shield'
+  top.use='L1'
+  draw()
+  assert.ok(!left.hidden && !right.hidden)
+  assert.equal(seats[0].querySelector('[data-guard-key]').textContent,'L1')
+  assert.equal(guard.textContent,'L')
+  b.items.player.rolling=.1
+  draw()
+  assert.ok(guard.hidden)
+  b.items.player.rolling=0
+  bottom.use='—'
+  draw()
+  assert.ok(guard.hidden)
+  a.items.player.immune=b.items.player.shield=.4
+  draw()
+  assert.ok(left.hidden && right.hidden)
+  a.items.player.immune=b.items.player.shield=0
+  b.player.finished=15
+  draw()
+  assert.ok(!left.hidden && right.hidden)
+  a.items.player.warning=0
+  draw()
+  assert.ok(left.hidden)
+})
+
+test('split dodge arrows point only down a clear line and never reveal the next item',t=>{
+  const {a,b,draw,seats}=instruments(t)
+  a.countdown=b.countdown=0
+  const panel=seats[0].querySelector('[data-warning]')
+  const p=a.player
+  for(const rival of a.racers.slice(1))rival.distance=p.distance+60
+  p.lateral=0
+  p.sideSpeed=0
+  a.items.player.warning=.7
+  a.items.player.held='shield'
+  a.items.player.rolling=.2
+  const sign=a.dodgeBend||1
+  const shot={kind:'bale' as const,owner:1,target:a.items.playerIndex,distance:p.distance-5,lateral:-2*sign,speed:40,sideSpeed:0,life:2}
+  a.items.shots.push(shot)
+  draw()
+  assert.equal(panel.dataset.response,sign>0?'right':'left')
+  assert.match(panel.getAttribute('aria-label')!,/fyrir aftan/)
+  shot.speed=-35
+  a.racers[1].distance=p.distance
+  a.racers[1].lateral=2.65*sign
+  draw()
+  assert.equal(panel.dataset.response,'alert')
+  assert.match(panel.getAttribute('aria-label')!,/fram undan/)
+  assert.ok(seats[0].querySelector('[data-ready]').hidden)
+})
+
+test('a nearly straight road allows either escape, and sustained turns agree across the lap seam',t=>{
+  const {a}=instruments(t)
+  const {track,player}=a
+  player.speed=32
+  const count=Math.ceil(track.length/4)
+  const step=track.length/count
+  const directions=new Set<number>()
+  let softened=false
+  for(let i=-2;i<=count+2;i++){
+    const at=i*step
+    player.distance=at-player.speed*.5
+    let sum=0
+    for(let j=-2;j<=2;j++)sum+=track.at(at+j*step).curvature
+    const sign=Math.abs(sum)<.022?0:Math.sign(sum)
+    assert.equal(a.dodgeBend,sign)
+    directions.add(sign)
+    if(!sign && Math.abs(track.at(at).curvature)>.0001)softened=true
+  }
+  assert.ok(softened)
+  assert.deepEqual(directions,new Set([-1,0,1]))
+})

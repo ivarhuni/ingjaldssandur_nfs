@@ -234,6 +234,39 @@ test('at Ástún sunset the pinwheels take their colour from the sky lights',()=
   for(const mesh of wheels)assert(mesh.geometry.attributes.silk.array.every((n:number)=>n===0))
 })
 
+test('the Sæból scallop skips three times, opens clear of the item row and resets for each lens',()=>{
+  const track=racingTracks.find(t=>t.id==='saebol')!
+  const fair=raceFestival(track,'day',()=>0)!
+  const kite=fair.root.getObjectByName('Sæbólsvík · hörpudiskur')!
+  const mesh=kite.children[0] as Mesh
+  assert.equal(kite.children.length,1)
+  assert.ok(mesh.geometry.index!.count/3<1500)
+  const point=new Vector3()
+  const at=(distance:number)=>{
+    fair.update(2,distance)
+    kite.updateWorldMatrix(true,true)
+    return {position:kite.position.toArray(),height:kite.position.y,fold:mesh.morphTargetInfluences![0]}
+  }
+  for(const start of [2532,2558,2584]) {
+    const a=at(start), b=at(start+13), c=at(start+26)
+    assert.ok(b.height>Math.max(a.height,c.height)+1)
+  }
+  const folded=at(2558)
+  assert.ok(folded.fold>.95 && at(2545).fold<.2 && at(2571).fold<.2)
+  assert.ok(new Vector3(...at(2532).position).distanceTo(new Vector3(...at(2610).position))<45)
+  assert.equal(at(2609).fold,0)
+  assert.deepEqual(at(2558),folded)
+  assert.equal(at(0).fold,0)
+  for(let d=2480;d<=2620;d+=2) {
+    at(d)
+    const {position,right}=track.at(2600+.5*Math.min(78,Math.max(0,d-2532)))
+    for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+      mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld)
+      assert.ok(point.sub(position).dot(right)>track.width/2+4,'Keep every pleat beyond the road and pickup signs')
+    }
+  }
+})
+
 test('the driving line and its raised pickup guidance stay clear of every sculpture',()=>{
   const triangle=new Triangle()
   for(const track of racingTracks){

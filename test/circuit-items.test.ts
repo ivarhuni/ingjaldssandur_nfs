@@ -178,6 +178,61 @@ test('a parcel arcs over cars or drops behind, then slows one rival without movi
   }
 })
 
+test('an immediate spring covers the last warned crossing in either seat without adding thrust',()=>{
+  for(const hz of [60,120])for(const network of [false,true])for(const seat of [0,1]){
+    const tick=1/hz
+    const racers=[driver(100),driver(100)]
+    racers[1-seat].distance=190
+    const items=new RaceItems(brekka,racers)
+    const second=network ? undefined : items.secondView([racers[1],racers[0]])
+    const target=items.states[seat]
+    const step=(respond=false)=>{
+      const drives=[{...go,throttle:0,item:respond && seat===0},{...go,throttle:0,item:respond && seat===1}]
+      if(network)items.stepAll(tick,drives)
+      else items.step(tick,drives[0],drives[1])
+    }
+    // The tyre is forecast before we ease off. It reaches the car on
+    // the last tick of the alert, after the speed burst has ended.
+    const tyre={kind:'tyre' as const,owner:1-seat,target:-1,distance:180,lateral:0,speed:-32,sideSpeed:0,life:4}
+    items.shots.push(tyre)
+    Object.assign(target,{held:'spring',rolling:.3})
+    step()
+    assert.equal(target.warning,itemTime.warning)
+    const ticks=hz*itemTime.warning
+    racers[seat].speed=(tyre.distance-100-2.2)/itemTime.warning+tyre.speed
+    for(let n=1;n<=ticks;n++){
+      racers[seat].distance+=racers[seat].speed*tick
+      step(n===1)
+      if(n===1){
+        assert.equal(target.immune,itemTime.warning)
+        assert.equal(target.turbo,itemTime.spring-tick)
+      }
+      if(n<ticks)assert.equal(items.shots.length,1)
+    }
+    assert.equal(target.turbo,0)
+    assert.equal(target.hit,0)
+    assert.equal(items.events.at(-1)?.kind,'block')
+    assert.equal(items.events.at(-1)?.racer,seat)
+    if(second)assert.equal(second.events.at(-1)?.racer,1-seat)
+  }
+})
+
+test('spring snapshots one alert and does not gain time from a later warning',()=>{
+  for(const alert of [0,.7,1.19,itemTime.warning]){
+    const items=new RaceItems(brekka,[driver(),driver(100)])
+    Object.assign(items.player,{held:'spring',warning:alert})
+    items.step(dt,{...go,item:true})
+    const duration=Math.max(itemTime.spring,alert)
+    assert.ok(Math.abs(items.player.immune-duration)<1e-8)
+    assert.equal(items.turboDuration,itemTime.spring)
+    for(let i=0;i<Math.ceil(duration/dt)+1;i++){
+      items.player.warning=itemTime.warning
+      items.step(dt,go)
+    }
+    assert.equal(items.player.immune,0)
+  }
+})
+
 test('spring and wool can answer a warning during the reveal, even on assisted Rookie',()=>{
   for(const assisted of [true,false])for(const kind of ['spring','wool'] as const){
     const items=new RaceItems(brekka,[driver(),driver(100)],'rookie',true,assisted)

@@ -129,7 +129,26 @@ test('the summer cut softens across pixels and its chips share one contrast limi
   assert.ok(crest)
   const midpoint = Number(crest[1]), sweep = Number(crest[2])
   assert.ok(midpoint - sweep / 2 >= .30 && midpoint + sweep / 2 <= .60)
-  assert.match(aggregateDetail,/windrow \*= gravelMask [^;]*abs\(s\)[^;]*paint\)/)
+  assert.match(aggregateDetail,/float clearOfGrid = smoothstep\(\.65,1\.25,abs\(s\)\)/)
+  assert.match(aggregateDetail,/float shoulderMask = gravelMask [^;]*clearOfGrid[^;]*paint\)/)
+  assert.match(aggregateDetail,/windrow \*= shoulderMask;/)
+})
+
+test('the summer gravel bank breaks up before the horizon and shares the existing chip samples', () => {
+  const bank = aggregateDetail.match(/#if defined\(UNSEALED\) && !defined\(DESCENT\) && !defined\(DIM_GRAVEL\)([^]*?)#endif/)?.[1]
+  assert.ok(bank)
+  assert.doesNotMatch(bank,/texture|sampler|dFd[xy]|fwidth/)
+  assert.match(bank,/furrow \+= clearOfGrid \* bankWeight/)
+  assert.match(bank,/float hem = earth \* bankWeight \* shoulderMask/)
+  const fades = [...bank.matchAll(/smoothstep\(([.\d]+),([.\d]+),footprint\)/g)]
+  assert.equal(fades.length,2)
+  const [earth,chips] = fades
+  assert.ok(Number(chips[1]) < Number(earth[1]) && Number(chips[2]) < Number(earth[2]))
+  // The lateral fast path must contain the full antialiased windrow.
+  const range = bank.match(/edge > -([.\d]+) && edge < ([.\d]+)/)
+  assert.ok(range)
+  assert.ok(Number(range[1]) >= .60 + .41 + .32)
+  assert.ok(Number(range[2]) >= .15 + .09 + .11 + .47)
 })
 
 test('fractured stone fans keep their anchors, instance counts and clearance at High model detail', () => {

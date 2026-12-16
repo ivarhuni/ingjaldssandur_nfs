@@ -11,12 +11,18 @@ const { watchForLoss, lossText } = require('./recovery.cjs')
 const { sandurScheme } = require('./scheme.cjs')
 const { chromiumSwitches } = require('./switches.cjs')
 const { fitWindow } = require('./window-size.cjs')
-const { openJoysticks } = require('./joysticks.cjs')
 const { createLan, addresses, inviteClipboard } = require('./lan.cjs')
 const { title, configureIdentity } = require('./brand.cjs')
 
 // Windows-only Electron APIs, on their own line so the shared require above stays unchanged.
 const { powerSaveBlocker, screen } = require('electron')
+// desktop/native-input.cjs starts the SDL host with this executable in Node
+// mode. If that mode were ever switched off, the host would start a second
+// game here. Leave at once and let the game fall back to browser gamepads.
+if (process.env.SANDUR_PAD_HOST === '1') {
+  app.exit(1)
+  return
+}
 configureIdentity(app)
 // On macOS and Windows a second launch on the same profile focuses the game and
 // quits before it sets anything up. Electron keeps the lock in userData, so
@@ -110,14 +116,22 @@ function recoverFromLoss(win) {
   win.once('closed', stop)
 }
 
-// Native wheels, pedals and Joy-Cons through SDL. On Windows, moving them also
-// keeps the display awake. See desktop/native-input.cjs.
+// Native wheels, pedals and Joy-Cons through SDL in a supervised child
+// process. On Windows, moving them also keeps the display awake. See
+// desktop/native-input.cjs and desktop/pad-host.cjs.
 function startInput(win) {
-  startNativeInput(win, {
-    open: openJoysticks,
+  const input = startNativeInput(win, {
     library: sdlLibrary(app, process.platform, process.resourcesPath),
     awake: windows ? displayKeeper({ blocker: powerSaveBlocker }) : undefined,
   })
+  // Controller vibration from the game's own document only.
+  const contents = win.webContents
+  const rumble = (event, index, effect) => {
+    if (event.sender === contents && event.senderFrame === contents.mainFrame &&
+        event.senderFrame.url === home) input.rumble(index, effect)
+  }
+  ipcMain.on('sandur:rumble', rumble)
+  win.once('closed', () => ipcMain.off('sandur:rumble', rumble))
 }
 
 app.whenReady().then(async () => {
@@ -143,6 +157,9 @@ app.whenReady().then(async () => {
       preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false,
       devTools: !app.isPackaged, spellcheck: false, backgroundThrottling: !benchmark,
+      // The menu song starts at launch, before any key press. This is also
+      // Electron's default: https://www.electronjs.org/docs/latest/api/structures/web-preferences
+      autoplayPolicy: 'no-user-gesture-required',
     },
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

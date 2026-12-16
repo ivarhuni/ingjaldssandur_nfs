@@ -189,6 +189,12 @@ export function driftStage(race:Drift, teach:boolean):Meter|undefined {
   if(teach && !race.assisted) return 'hold'
 }
 
+// Once the slide ends, the gauge counts down time. Read the reward from
+// the exit window or engine instead of inferring it from a full bar.
+export function driftRewardTier(race:Drift, stage:Meter|undefined) {
+  return race.driftExit?.tier ?? (stage==='boost' || stage==='banked' ? race.miniTurboTier : race.driftTier)
+}
+
 export function driftPrompt(stage:Meter,tier:number) {
   switch(stage) {
     case 'flags': return tr('Gold flags','Gullfánar')
@@ -233,7 +239,7 @@ export function autoUsePercent(seconds:number) {
 // Only a sideways left Joy-Con reports face buttons as directions. A lit
 // button cluster avoids reading "Left" as an instruction to steer left.
 const faces:Readonly<Record<string,number>>={Left:1,Vinstri:1,Right:2,Hægri:2,Top:3,Efri:3,Bottom:4,Neðri:4}
-function setButton(el:HTMLElement, value:string) {
+export function setButton(el:HTMLElement, value:string) {
   if (el.dataset.binding===value) return
   el.dataset.binding=value
   el.hidden=!value
@@ -326,7 +332,7 @@ export class PowerHud {
       <div class="hud-power-label"><strong></strong><small></small><span hidden></span></div>`
     this.controls.className='hud-power-controls'
     this.controls.innerHTML=`<div class="hud-effects"><div class="hud-effect" role="status" hidden></div></div>
-      <div class="hud-drift" role="status" aria-atomic="true" hidden>
+      <div class="hud-drift hud-drift-cues" role="status" aria-atomic="true" hidden>
         <div class="hud-drift-cue"><kbd hidden></kbd>${driftAction}
           <div class="hud-drift-readout"><span></span><span class="hud-drift-level"></span>${driftSparks}</div>
         </div>
@@ -561,7 +567,7 @@ export class PowerHud {
     const meter=active && (!prompts || prompts.drift) ? hop ?? driftStage(race,turn && time<this.tipEnd) : undefined
     // The rider can wear a small key beside an existing turn and parcel.
     // Hide it during more urgent calls without displacing any instructions.
-    if(active && race.starLift?.cue && !meter && !hop && !hazard && !state.hit && !aimed && !freshPrize) {
+    if(active && race.cometCue && !meter && !hop && !hazard && !state.hit && !aimed && !freshPrize) {
       if(!this.starKey) {
         this.starKey=document.createElement('kbd')
         this.starKey.className='hud-star-lift'
@@ -570,7 +576,7 @@ export class PowerHud {
       setButton(this.starKey,this.binding?.('boost') ?? '')
     } else if(this.starKey && !this.starKey.hidden)setButton(this.starKey,'')
     if(meter && !hop && meter!=='hold')this.tipEnd=0
-    const tier=race.driftExit?.tier ?? (meter==='boost' || meter==='banked' ? race.miniTurboTier : race.driftTier)
+    const tier=driftRewardTier(race,meter)
     if(meter!==this.lastMeter || this.tier!==tier) {
       this.lastMeter=meter
       this.tier=tier

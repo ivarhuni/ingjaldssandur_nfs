@@ -23,6 +23,10 @@
 .trail-ride[data-ready] .story-command kbd {color:#ffe176;transform:scale(1.12)}
 .trail-ride[data-ready] .story-compass [data-pointer] {background:#ffe176}
 .trail-ride .story-command kbd {transition:transform .12s}
+/* The empty key keeps the panel at driving height throughout the jump. */
+.trail-ride .story-command kbd:empty {visibility:hidden}
+.trail-ride .story-command svg {display:none;position:absolute;inset:0;margin:auto;height:82%;max-width:94%}
+.trail-ride .story-command b:empty + svg {display:block}
 .trail-ride .story-command i {background:#14606c}
 .trail-ride .story-speed {padding:.44em .7em}
 @media (max-height:520px) {

@@ -227,6 +227,69 @@ test('overlapping pickup extends a warning dip without muting the score twice', 
   assert.deepEqual(envelope.at(-1),{value:1,at:1.15+itemTime.rolling})
 })
 
+test('a local split warning rings centrally for either seat and survives the audio handover once',()=>{
+  for(const target of [0,1]){
+    const first=new Race(racingTracks[0],cars[0],makeTune(cars[0]),false,'club',0,false,cars.slice(1,12))
+    const second=first.addLocalDriver(makeTune(cars[1]))
+    first.countdown=second.countdown=0
+    first.time=second.time=1
+    const top=cueRig(first.player.car.id,first)
+    const warn=(t:number,racer:number)=>{
+      first.items.states[racer].warning=1
+      top.emit(t,'warning',{racer,lateral:6})
+    }
+    warn(1,target)
+    assert.deepEqual(top.duck,[1])
+    warn(1,1-target)
+    warn(1.35,target)
+    assert.deepEqual(top.duck,[1])
+    assert.deepEqual(top.notes.filter(n=>n.pitch===987.77 || n.pitch===739.99),
+      [{pitch:987.77,pan:0},{pitch:739.99,pan:0}])
+    // The new mix sees the same IDs with the racers swapped.
+    first.player.finished=1.36
+    second.items.events.push(...first.items.events.map(e=>({...e,racer:1-e.racer})))
+    const bottom=cueRig(second.player.car.id,second)
+    bottom.foley.update(1.36,1/60)
+    bottom.emit(1.38,'warning')
+    assert.deepEqual(bottom.duck,[])
+    bottom.emit(1.41,'warning')
+    assert.deepEqual(bottom.duck,[1.41])
+    bottom.emit(2,'warning',{racer:1})
+    assert.deepEqual(bottom.duck,[1.41])
+    // A rebuilt bus must not replay the same warning after the cooldown.
+    const rebuilt=cueRig(second.player.car.id,second)
+    rebuilt.foley.update(2.1,1/60)
+    assert.deepEqual(rebuilt.duck,[])
+  }
+})
+
+test('the shared bell excludes AI, network rivals and protected split drivers',()=>{
+  const {race,emit,duck}=cueRig()
+  race.items.states[1].warning=1
+  emit(1,'warning',{racer:1})
+  race.bindNetworkItems(race.items,0)
+  emit(2,'warning',{racer:1})
+  assert.deepEqual(duck,[])
+
+  const first=new Race(racingTracks[0],cars[0],makeTune(cars[0]),false,'club',0,false,cars.slice(1,12))
+  const second=first.addLocalDriver(makeTune(cars[1]))
+  first.countdown=second.countdown=0
+  first.time=second.time=1
+  const top=cueRig(first.player.car.id,first)
+  first.items.states[2].warning=1
+  top.emit(1,'warning',{racer:2})
+  second.items.player.warning=1
+  second.items.player.shield=.2
+  top.emit(2,'warning',{racer:1})
+  second.items.player.shield=0
+  second.items.player.immune=.2
+  top.emit(3,'warning',{racer:1})
+  second.items.player.immune=0
+  top.emit(4,'pickup',{racer:1})
+  assert.deepEqual(top.duck,[])
+  assert.deepEqual(top.notes,[])
+})
+
 test('a delayed warning is still heard once when a live shot is approaching the local driver', () => {
   const {race,emit,duck,foley}=cueRig()
   const shot={owner:1,target:0,kind:'bale' as const,distance:0,lateral:1,speed:12,sideSpeed:0,life:.7}

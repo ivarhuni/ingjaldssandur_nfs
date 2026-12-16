@@ -53,6 +53,10 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
   await button(13)
   assert.equal(await focus(), 'map')
   await button(0)
+  // The map asks for the player count first, with one player focused.
+  await screen('players')
+  assert.equal(await focus(), 'players-1')
+  await button(0)
   await screen('map')
   const brekkaKm = Number.parseFloat(await page.locator('.specs b').first().textContent())
   assert.equal(await record(), '2:12.567')
@@ -131,6 +135,8 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
   assert.match(await page.locator('.record').textContent(), /Personal best/)
   console.log('Assisted Brekka finish', time, 'and original circuit record preserved')
 
+  await key('Escape')
+  await screen('players')
   await key('Escape')
   await screen('home')
   await click('trial')

@@ -3,6 +3,7 @@
 // A fixed clock makes the steering, camera and traffic repeatable. This
 // records temporal image quality, not the elapsed time of a live drive.
 import {chromium} from 'playwright-core'
+import {testBrowser} from './test-browser.mjs'
 import {createServer,normalizePath} from 'vite'
 import {mkdirSync,readFileSync,writeFileSync,readdirSync} from 'node:fs'
 import {join,relative,resolve} from 'node:path'
@@ -135,7 +136,7 @@ const server=await createServer({
 let browser
 try{
  await server.listen()
- browser=await chromium.launch({channel:'chrome',headless:true,args:process.platform==='darwin'?['--mute-audio','--use-angle=metal']:['--mute-audio']})
+ browser=await chromium.launch(testBrowser(process.platform==='darwin'?['--mute-audio','--use-angle=metal']:['--mute-audio']))
  for(const s of suites){
   const folder=join(out,s.id)
   mkdirSync(folder,{recursive:true})

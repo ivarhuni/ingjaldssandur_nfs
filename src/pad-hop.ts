@@ -19,7 +19,8 @@ export class PadHop {
   private burstUntil=-Infinity
   private scored=-Infinity
   private prompt?:HopCue
-  private forkDriver?:Race['player']
+  private driver?:Race['player']
+  private track?:Race['track']
   flash=0
 
   constructor(gates:readonly ItemGate[]) {
@@ -29,16 +30,26 @@ export class PadHop {
 
   get target():ItemGate|undefined { return this.strips[this.index] }
 
-  // Race applies the lane lock after update, so read the live branch when
-  // displaying the flags. A driver can still choose either side until then.
+  // Race applies the lock after update. Both the roadside flags and the
+  // HUD need the live branch, and only for a strip inside that same fork.
+  get offered() {
+    const gate=this.target, p=this.driver, track=this.track
+    if(!gate)return false
+    if(!p || !track || p.branch*gate.lateral>=0)return true
+    const fork=forkAt(raceStunts(track).forks,p.distance%track.length)
+    return !fork || gate.distance<fork.start || gate.distance>fork.end
+  }
+
   get cue():HopCue|undefined {
-    if(this.prompt==='flags' && this.forkDriver && this.forkDriver.branch*(this.target?.lateral??0)<0) return
+    if((this.prompt==='flags' || this.prompt==='hop') && !this.offered)return
     return this.prompt
   }
   set cue(value:HopCue|undefined) { this.prompt=value }
 
   update(r:Race,input:Drive) {
     const {player:p,items,time:t}=r
+    this.driver=p
+    this.track=r.track
     const press=input.handbrake && !this.down
     this.down=input.handbrake
     const state=items.player
@@ -77,7 +88,7 @@ export class PadHop {
     const gate=this.target
     const fresh=t-this.lastTap>=.6
     if(press) this.lastTap=t
-    if(!gate || !clear || r.driftTier || r.miniTurbo) {
+    if(!gate || !clear || r.driftTier || r.miniTurbo || !this.offered) {
       this.armedUntil=-Infinity
       return
     }
@@ -86,7 +97,12 @@ export class PadHop {
     const grace=simple?.7:.5
     const aligned=Math.abs(p.lateral-gate.lateral)<gate.width*.5+(r.assisted?.7:.22)
     const ready=gap<=p.speed*grace && gap>=-Math.min(gate.length*(simple?1:.5),p.speed*(simple?.46:.3))
-    if(press) this.armedUntil=fresh && ready && r.hop>0 ? t+grace : -Infinity
+    if(press) {
+      // Corner assist can slow the car after the cue. Give an aligned
+      // Rookie tap time to reach this strip without inviting earlier taps.
+      const contact=simple && aligned && gap>0 ? .85 : grace
+      this.armedUntil=fresh && ready && r.hop>0 ? t+contact : -Infinity
+    }
     if(this.armedUntil>=t && aligned && items.riddenPad===gate && state.pad>0) {
       this.index++
       this.armedUntil=-Infinity
@@ -100,11 +116,7 @@ export class PadHop {
       this.burstUntil=t+(r.assisted?4.3:2.6)
     } else if(!this.flash && !this.down && this.armedUntil<t && fresh) {
       if(ready && aligned) this.cue='hop'
-      else if(gap>0 && gap<p.speed*1.8) {
-        const fork=forkAt(raceStunts(r.track).forks,at)
-        this.forkDriver=fork && gate.distance>=fork.start && gate.distance<=fork.end ? p : undefined
-        this.cue='flags'
-      }
+      else if(gap>0 && gap<p.speed*1.8) this.cue='flags'
     }
   }
 }

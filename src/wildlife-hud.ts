@@ -8,7 +8,7 @@ function caption(birds:boolean,index:number) {
   return birds ? [tr('Puffin','Lundi'),tr('Gull','Máfur'),tr('Oystercatcher','Tjaldur')][index] :
     [tr('Silver fins','Silfuruggar'),tr('Golden spots','Gullblettir'),tr('Coral fins','Rauðuggar')][index]
 }
-function conversation(birds:boolean,outro:boolean) {
+export function wildlifeConversation(birds:boolean,outro:boolean) {
   if(birds)return outro?
     tr('Look at that puffin! Aron Máni, save a place for these three by my kitchen window.',
       'Sjáið lundann! Aron Máni, geymdu pláss fyrir þessar þrjár myndir í eldhúsglugganum mínum.') :
@@ -108,7 +108,7 @@ export class WildlifeHud {
     }
     if(phase!=='drive') {
       const outro=phase==='outro'
-      write(ui.words,conversation(birds,outro))
+      write(ui.words,wildlifeConversation(birds,outro))
       write(ui.confirm,this.confirm())
       write(ui.next,outro?tr('Finish','Ljúka'):tr('Let’s go!','Af stað!'))
       return

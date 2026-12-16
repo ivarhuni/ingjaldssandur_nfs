@@ -1,0 +1,142 @@
+/* The Cup chooser and the editable atlas share the same driver, route and setup. */
+[data-screen=cup] #ui:has(.cup-board) {
+  display:block;padding:0;--pad:4.3vw;
+  background:
+    radial-gradient(ellipse at 23% 50%,#16426499,transparent 67%),
+    repeating-linear-gradient(115deg,#b7f4ff04 0 2px,transparent 2px 19px),
+    linear-gradient(114deg,#112c46 0,#081c32 49%,#061123 71%,#06101e)
+}
+[data-screen=cup] #ui:has(.cup-board) .inner-head {top:4.1vh}
+[data-screen=cup] #ui:has(.cup-board) h1 {font-size:min(4.25vw,7.7vh)}
+#ui:has(.cup-board)>.cup-info {
+  position:absolute;right:var(--pad);top:4.55vh;display:grid;text-align:right;padding:0;
+  font-size:clamp(12px,min(1.4vw,2.58vh),44px);line-height:1.14
+}
+.cup-board {
+  position:absolute;inset:16vh var(--pad) 14vh;display:grid;grid-template-columns:minmax(0,1.56fr) minmax(0,1fr);
+  gap:4vw;--gap:1.3vh;
+}
+.cup-choices,.cup-lineup {min-width:0;min-height:0;display:flex;flex-direction:column;gap:var(--gap)}
+.cup-grid {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));
+  flex:1;min-height:0;gap:min(1vw,1.8vh) .75vw;transform:skewX(-4deg);margin:0 1vw 1vh
+}
+.cup-grid button {
+  position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;
+  font:italic 800 min(1.77vw,3.09vh)/1 var(--display);text-transform:uppercase;
+  border:2px solid #6891ab80;box-shadow:0 .7vh 0 #051427;
+  background:linear-gradient(140deg,#87d4ff12 35%,transparent 35.2%),
+    radial-gradient(ellipse at 50% 27%,#487590,#183653 75%);
+}
+.cup-grid button>b {
+  position:absolute;top:4%;left:7%;color:#d3e7f3;font-size:.95em;
+  font-variant-numeric:tabular-nums;text-shadow:0 2px 2px #081c37
+}
+.cup-grid button>em {
+  width:100%;flex:1;min-height:0;overflow:clip;display:grid;place-items:center;grid-template-rows:minmax(0,1fr)
+}
+.cup-grid button>em svg {
+  width:86%;height:100%;transform:skewX(4deg);padding:14% 0 2%;
+  filter:drop-shadow(0 .42vh 0 #0011287a);transition:transform .17s ease-out
+}
+.cup-grid button>span {display:block;width:100%;padding:.38em 0;background:#0c1e33f0}
+.cup-grid button>.cup-flag {
+  position:absolute;top:0;right:0;background:#071a32;color:#82fff4;font:700 max(12px,.76em) var(--display);
+  padding:.1em .3em;display:grid
+}
+.cup-grid button>.cup-meter {
+  position:absolute;top:5%;right:6%;width:48%;gap:3%;margin:0
+}
+.cup-grid button>.cup-meter i {flex:1;height:max(4px,.33em)}
+.cup-grid .cup-meter i:not(.lit) {background:#0e243978}
+.cup-grid button[aria-pressed=true] .lit {background:#222944}
+.cup-grid small {font-size:inherit}
+.cup-grid button[aria-pressed=true] {
+  border-color:#ffca47;box-shadow:0 .68vh 0 #bd5815;
+  background:linear-gradient(135deg,#fffdc749 0 34%,transparent 34.25%),radial-gradient(#fff7a4,#ffb312 74%)
+}
+.cup-grid button[aria-pressed=true] b {color:#593310;text-shadow:none}
+.cup-grid button[aria-pressed=true] span {background:#ffcd46;color:#241b21}
+.cup-grid button[aria-pressed=true]>em svg {transform:skewX(4deg) scale(1.04) rotate(-3deg)}
+.cup-grid button:focus {outline:max(2px,.4vh) solid #fff;outline-offset:1px}
+.cup-grid button:hover:not(:focus) {border-color:#94c5d9}
+.cup-grid button:focus span {color:white;background:var(--focus)}
+.cup-grid button:focus>em svg {transform:skewX(4deg) translateY(-2%) scale(1.06) rotate(-4deg)}
+.cup-tools {display:flex;gap:1vw}
+.cup-board .action {
+  min-height:0;height:7vh;padding:0 .8em;gap:.54em;flex:none;white-space:nowrap;
+  font-size:min(2.1vw,3.72vh);line-height:1.04
+}
+.cup-board .action.secondary {font-size:min(1.82vw,3.25vh)}
+.cup-board .action:not(:focus)::before {background:#17304a}
+.cup-board .action.primary:not(.cup-new,:focus)::before {background:#b53013;border-color:#fa663c}
+.cup-board .action.primary:focus::before {outline:2px solid white}
+.cup-board .action.primary>i {color:white}
+.cup-board .action.secondary:not(:focus) {color:var(--ice)}
+.cup-board .action:hover::before {background:#294a66}
+.cup-tools .action {flex:1;min-width:0;font-size:min(1.56vw,2.8vh);justify-content:center;padding:0 .35em}
+.cup-tools .action>span {flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.cup-tools .action>i {display:none}
+.cup-tools .action:not(:focus) svg {color:var(--ice)}
+.cup-tools:has([data-act=cup-custom]) .action {font-size:min(1.35vw,2.6vh)}
+.cup-heading {display:flex;justify-content:space-between;align-items:center;gap:.6em}
+.cup-heading h2 {font:italic 800 min(3.1vw,5.4vh)/1 var(--display);text-transform:uppercase}
+.cup-heading>div {text-align:right;font:600 max(12px,min(1.12vw,2.14vh))/1 var(--display);color:#c4deee}
+.cup-meter {display:flex;gap:.16em;transform:skewX(-14deg);margin-top:.3em}
+.cup-meter i {display:block;width:.71em;height:.63em;background:#2e465b}
+.cup-meter .lit {background:#ffcc48}
+.cup-meter .lit:nth-child(n+5) {background:#ff903a}
+.cup-meter .lit:nth-child(n+7) {background:#ff4d28}
+.cup-legs {min-height:0;flex:1;display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:var(--gap)}
+.cup-legs button {
+  min-width:0;display:grid;grid-template-columns:39% 8% minmax(0,1fr) 8%;align-items:center;
+  grid-template-rows:minmax(0,1fr);text-transform:uppercase;background:linear-gradient(104deg,#304e65,#10273e);
+  font:italic 800 min(2.12vw,3.85vh)/1 var(--display);box-shadow:inset 0 1px #5682a3
+}
+.cup-legs button strong {font-weight:800}
+.cup-legs button:focus {background:var(--focus);outline:2px solid white;outline-offset:1px}
+.cup-legs button:hover:not(:focus) {background:#355878}
+.cup-legs i {height:100%;color:var(--ice)}
+.cup-legs i:hover {background:var(--focus)}
+.cup-legs i svg {width:.9em;height:.9em}
+.cup-legs button:focus i,.cup-legs i:hover {color:white}
+.cup-land {position:relative;height:100%;clip-path:polygon(0 0,100% 0,90% 100%,0 100%);background:#12233a}
+.cup-land svg {width:100%;height:100%}
+.cup-land b {
+  position:absolute;top:0;left:0;width:1.38em;padding:.12em .25em .2em 0;
+  background:#051929eb;clip-path:polygon(0 0,100% 0,82% 100%,0 100%);font-size:.82em
+}
+.cup-board .cup-saved {position:static;text-align:left;font-size:max(12px,min(1.21vw,2.2vh));line-height:1.15}
+.cup-lineup:has(.cup-saved) {gap:.86vh}
+.cup-board .cup-new:not(:focus)::before {background:#162b41;border:1px solid #758ba3}
+.cup-board .cup-new:not(:focus) small {color:#ffdc8a}
+.cup-lineup .cup-new {height:8.3vh;font-size:min(1.7vw,3.05vh)}
+.cup-lineup .cup-new small {font-size:max(12px,.76em)}
+@media (max-height:520px) and (orientation:landscape) {
+  .cup-board {inset-block:14.7vh 13.3vh}
+  .cup-grid button>span {font-size:max(12px,1.65vw)}
+  .cup-board .action>i {display:none}
+  .cup-legs button {font-size:min(2.21vw,4vh)}
+  .cup-board .cup-saved {font-size:12px}
+  .cup-lineup .cup-new {height:9.1vh}
+  .cup-tools .action {font-size:max(12px,1.63vw)}
+}
+@media (orientation:portrait) {
+  [data-screen=cup] #ui:has(.cup-board) .inner-head {top:2vh}
+  [data-screen=cup] #ui:has(.cup-board) h1 {font-size:6vw}
+  #ui:has(.cup-board)>.cup-info {display:none}
+  .cup-board {inset-block:9vh 2.8vh;grid-template-columns:1fr;grid-template-rows:42% minmax(0,1fr);gap:1.8vh;--gap:.85vh}
+  .cup-grid {gap:1vh 1.6vw}
+  .cup-grid button {font-size:min(3.6vw,2vh)}
+  .cup-grid button>b {font-size:1em}
+  .cup-grid button>.cup-flag {font-size:11px}
+  .cup-grid button>span {white-space:nowrap;font-size:3.06vw}
+  .cup-board .action {height:5.5vh;font-size:min(5.3vw,3.3vh)}
+  .cup-board .action.secondary {font-size:min(4.7vw,3vh)}
+  .cup-tools .action {height:4.5vh;font-size:3.8vw}
+  .cup-tools:has([data-act=cup-custom]) .action {font-size:3.25vw}
+  .cup-heading h2 {font-size:min(7.4vw,4vh)}
+  .cup-legs button {font-size:min(5.2vw,3.4vh)}
+  .cup-lineup .cup-new {height:6vh;font-size:min(4.2vw,2.85vh)}
+  .cup-lineup:has(.cup-saved) {gap:.6vh}
+}

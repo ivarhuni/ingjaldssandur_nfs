@@ -13,6 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
+import { testBrowser } from './test-browser.mjs'
 import { build } from 'vite'
 
 const root = resolve(import.meta.dirname, '..')
@@ -282,7 +283,7 @@ try {
   await bundle()
   let page
   if (portable) {
-    browser=await chromium.launch({channel:'chrome',args:['--mute-audio','--disable-gpu']})
+    browser=await chromium.launch(testBrowser(['--mute-audio','--disable-gpu']))
     page=await browser.newPage({offline:true})
     await page.goto(pathToFileURL(join(temp,'web','index.html')).href)
   } else {

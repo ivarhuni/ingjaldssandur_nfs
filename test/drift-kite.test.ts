@@ -93,7 +93,7 @@ test('a caught release banks on first thrust, then settles over 15 metres and re
 test('assisted pack nudges lift the sail, three holds bank it and a real item delays the bank',()=>{
   for(const [seconds,expected,seed,tap] of [
     [0,0,624],[.25,0,624],[1,1,624],[1.2,2,624],[2,3,624],
-    [1,1,16],[1,1,16,2011], // Pause an earned burst behind the item.
+    [1,1,53],[1,1,53,2011], // Pause an earned burst behind the item.
   ]){
     const race=new Race(track,car,tune,false,'rookie',0,true)
     race.seedGrid(seed)
@@ -119,7 +119,7 @@ test('assisted pack nudges lift the sail, three holds bank it and a real item de
     assert.equal(tier,expected)
     assert.equal(bank>.95,expected>0)
     assert.equal(peak>.2,seconds>0)
-    if(seed===16)assert.ok(held>60 && release>2070)
+    if(seed===53)assert.ok(held>60 && release>2070)
   }
 })
 
@@ -138,8 +138,8 @@ test('a successful recovery clears the kite together with the stored drift',()=>
 
 test('stopping with the handbrake held clears an item-delayed burst before the driver releases',()=>{
   const race=new Race(track,car,tune,false,'rookie',0,true)
-  race.seedGrid(16)
-  race.items.setSeed(16)
+  race.seedGrid(53)
+  race.items.setSeed(53)
   const kite=race.driftKite!
   let ticks=0
   for(let i=0;i<14000 && race.player.distance<2011;i++){
