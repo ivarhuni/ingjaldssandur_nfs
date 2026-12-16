@@ -58,7 +58,12 @@
      and need-for-sandur-<version>-win32-x64-setup.exe. This is the page's only external request. */
   let release = null;
   const mb = n => Math.round(n / 1e6) + ' MB';
-  const CACHE = 'sandur.site.release';
+  // The build bakes one release's files into the links (scripts/build-site.mjs --version). A cached
+  // answer from an older page must never replace them, so the cache is keyed by that tag and a
+  // cached release naming another tag is ignored.
+  const baked = (($('[data-dl]') || {}).getAttribute?.('href') || '').match(/\/download\/(v\d+\.\d+\.\d+)\//);
+  const bakedTag = baked ? baked[1] : '';
+  const CACHE = 'sandur.site.release' + (bakedTag ? '.' + bakedTag : '');
   function paintRelease() {
     if (!release) return;
     const label = $('[data-release-label]');
@@ -73,7 +78,7 @@
     if (release.mac && release.win) root.dataset.direct = '';
   }
   function fetchRelease() {
-    try { const c = JSON.parse(sessionStorage.getItem(CACHE) || 'null'); if (c && c.tag) { release = c; paintRelease(); return; } } catch (e) { /* no cache */ }
+    try { const c = JSON.parse(sessionStorage.getItem(CACHE) || 'null'); if (c && c.tag && (!bakedTag || c.tag === bakedTag)) { release = c; paintRelease(); return; } } catch (e) { /* no cache */ }
     fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
       .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(rel => {
