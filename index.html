@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="is" class="no-js" data-direct>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title data-en="Need For Speed: Ingjaldssandur · Family racing game for Mac and Windows">Need For Speed: Ingjaldssandur · Fjölskyldukappakstur fyrir Mac og Windows</title>
+<meta name="description" content="Fjölskylduleikur um rauðan bíl, malarveginn og dalinn okkar. Sæktu hann fyrir Mac eða Windows." data-en-content="A family game about a red car, the gravel road and our valley. Download it for Mac or Windows.">
+<meta name="theme-color" content="#030a14">
+<link rel="canonical" href="https://ivarhuni.github.io/ingjaldssandur_nfs/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ivarhuni.github.io/ingjaldssandur_nfs/">
+<meta property="og:site_name" content="Need For Speed: Ingjaldssandur">
+<meta property="og:locale" content="is_IS">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:title" content="Need For Speed: Ingjaldssandur">
+<meta property="og:description" content="Fjölskylduleikur um rauðan bíl, malarveginn og dalinn okkar. Sæktu hann fyrir Mac eða Windows.">
+<meta property="og:image" content="https://ivarhuni.github.io/ingjaldssandur_nfs/img/og-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Rauð Mazda á blautum vegi á Ingjaldssandi undir norðurljósum, með merki leiksins">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 112 97'%3E%3Crect width='112' height='97' rx='11' fill='%23f8fcff'/%3E%3Crect x='7' y='7' width='98' height='83' fill='%23061120'/%3E%3Ctext x='56' y='68' font-family='Arial' font-weight='900' font-style='italic' font-size='50' fill='%23f8fcff' text-anchor='middle'%3E624%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="fonts/barlow-condensed-latin-800-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script>document.documentElement.classList.remove('no-js');try{if(localStorage.getItem('sandur.site.lang')==='en')document.documentElement.dataset.lang='en'}catch(e){}</script>
+<script src="js/site.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="p-race" viewBox="0 0 60 60" stroke="#06192e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" overflow="visible"><path d="M10 53L20 7" stroke-width="6"/><g class="wave"><path fill="white" d="M20 7h36l-6 28H14Z"/><path stroke="none" fill="#0e283e" d="M21 8h11l-3 9H19Zm23 0h11l-2 9H41ZM29 17h12l-2 9H27ZM17 26h10l-2 8H15Zm22 0h12l-2 8H37Z"/></g><path stroke="#fc6735" d="M3 40h10M6 32h8"/></symbol>
+<symbol id="p-tour" viewBox="0 0 60 60" stroke="#06192e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" overflow="visible"><circle fill="#ffd247" cx="43" cy="15" r="11"/><path d="M2 48 23 9l12 22 7-8 16 25Z" fill="#5da6d1"/><path d="M14 25 23 9l9 17-10-4Z" fill="white"/><path stroke="#9dde70" d="M6 49h48"/></symbol>
+<symbol id="p-pass" viewBox="0 0 60 60" stroke="#06192e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" overflow="visible"><g transform="translate(1 0) scale(.69)"><path fill="#42daf0" d="M9 17Q10 11 20 14H40Q48 11 50 18L56 39Q57 52 44 46L38 39H23L16 47Q4 53 5 39Z"/><path d="M14 26h12m-6-6v12"/><circle cx="39" cy="30" r="2.5" fill="#fff"/><circle cx="46" cy="23" r="2.5" fill="#fff"/></g><g transform="translate(16 23) scale(.72)"><path fill="#ffbc35" d="M9 17Q10 11 20 14H40Q48 11 50 18L56 39Q57 52 44 46L38 39H23L16 47Q4 53 5 39Z"/><path d="M14 26h12m-6-6v12"/><circle cx="39" cy="30" r="2.5" fill="#fff"/><circle cx="46" cy="23" r="2.5" fill="#fff"/></g></symbol>
+<symbol id="p-settings" viewBox="0 0 60 60" stroke="#06192e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" overflow="visible"><g class="gear" fill="#a0d8ed"><path d="M24 3h12l2 8 5 3 8-2 6 10-7 6v5l7 6-6 10-8-2-5 3-2 7H24l-2-7-5-3-8 2-6-10 7-6v-5l-7-6 6-10 8 2 5-3Z"/><circle cx="30" cy="30" r="10" fill="#13243a"/><circle cx="30" cy="30" r="5" fill="#ffbc28"/></g></symbol>
+<symbol id="p-mac" viewBox="0 0 60 60" stroke="#06192e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" overflow="visible"><path fill="#a0d8ed" d="M9 10h42v28H9Z"/><path fill="#42daf0" d="M14 15h32v18H14Z"/><path fill="#e8f4fa" d="M3 42h54l-4 7H7Z"/><g class="hop"><path fill="#ff582f" d="M37 30h14v13h7L44 58 30 43h7Z"/></g></symbol>
+<symbol id="p-win" viewBox="0 0 60 60" stroke="#06192e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" overflow="visible"><path fill="#a0d8ed" d="M5 8h46v32H5Z"/><path fill="#ffce36" d="M10 13h36v22H10Z"/><path fill="#e8f4fa" d="M22 40h12v8h6v5H16v-5h6Z"/><g class="hop"><path fill="#ff582f" d="M39 30h13v13h7L45.5 58 32 43h7Z"/></g></symbol>
+<symbol id="p-film" viewBox="0 0 60 60" stroke="#06192e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" overflow="visible"><path fill="#fdf6eb" d="M5 24h50v30H5Z"/><path fill="#ff582f" stroke="none" d="M25 31v16l13-8Z"/><g class="hop"><path fill="white" d="M4 13l48-9 2 11-48 9Z"/><path stroke="none" fill="#0e283e" d="M9 12.5l9-1.7-1 11-8 1.5ZM27 9l9-1.7-2 11-8 1.5ZM45 5.7l6-1.1 1.6 9-6 1.2Z"/></g></symbol>
+<symbol id="p-up" viewBox="0 0 60 60" stroke="#06192e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" overflow="visible"><path fill="#9dde70" d="M30 4l24 24H41v26H19V28H6Z"/><path stroke="white" d="M24 34h12"/></symbol>
+<symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/></symbol>
+<symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.3v5.4l4.6-2.7z"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h13l-2.5 4.5L18 13H5"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.7"/><path d="M21 16l-5-5-9 8"/></symbol>
+<symbol id="i-pad" viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 4 4v1.6a3.4 3.4 0 0 1-6.1 2.1L13.6 14h-3.2l-1.3 1.7A3.4 3.4 0 0 1 3 13.6V12a4 4 0 0 1 4-4z"/><path d="M7.5 10.5v3M6 12h3M15.5 11h.01M17.5 13h.01"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.1-2.4 3.7M12 17.3h.01"/></symbol>
+<symbol id="i-go" viewBox="0 0 24 24"><path d="M6 7l5 5-5 5M13 7l5 5-5 5"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+</svg>
+<a class="skip" href="#efni" data-en="Skip to content">Fara í efni</a>
+<div class="backdrop" aria-hidden="true"><img src="img/backdrop.webp" alt="" width="320" height="180"></div>
+
+<main>
+<section class="hero" id="valmynd" aria-labelledby="title">
+  <picture class="hero-art">
+    <source type="image/webp" srcset="img/hero-960.webp 960w, img/hero-1672.webp 1672w" sizes="(max-width:620px) 200vw, 100vw">
+    <img src="img/hero-1672.webp" width="1672" height="941" fetchpriority="high" decoding="async" alt="Rauð Mazda CX-30 á blautum vegi á Ingjaldssandi í ljósaskiptunum, norðurljós yfir fjöllunum og Brekka með græna þakinu í hlíðinni" data-en-alt="A red Mazda CX-30 on a wet road in Ingjaldssandur at blue hour, northern lights over the mountains and green-roofed Brekka on the hillside">
+  </picture>
+  <header class="mast">
+    <div class="location"><svg viewBox="0 0 25 18" role="img" aria-label="Ísland" data-en-aria-label="Iceland"><path fill="#0956ab" d="M0 0h25v18H0z"/><path stroke="#fff" stroke-width="4" d="M9 0v18M0 9h25"/><path stroke="#ec2440" stroke-width="2" d="M9 0v18M0 9h25"/></svg>Ingjaldssandur <span>Vestfirðir</span></div>
+    <button class="lang" type="button" data-lang-toggle aria-label="English · Skipta yfir á ensku" data-en-aria-label="Íslenska · Switch to Icelandic" data-en="Íslenska">English</button>
+  </header>
+  <div class="launch">
+    <h1 id="title"><span class="vh">Need For Speed: Ingjaldssandur</span><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="860" height="260" viewBox="0 0 860 260" fill-rule="evenodd">
+  
+  <g transform="translate(43 0) skewX(-9)">
+    <path transform="translate(0 11) scale(1 1)" fill="#f8fcff" d="M11 0H101Q112 0 112 11V86Q112 97 101 97H11Q0 97 0 86V11Q0 0 11 0Z"/><path transform="translate(0 11) scale(1 1)" fill="#061120" d="M7 7H105V90H7ZM11 11V86H101V11Z"/><path transform="translate(16 31) scale(0.5298013245033113 0.890625)" fill="#061120" d="M0 52V14L13 0H44V13H20L15 18V25H35L45 35V53L34 64H12ZM15 38V49L18 52H27L30 49V40L28 38Z"/><path transform="translate(43.019867549668874 31) scale(0.5298013245033113 0.890625)" fill="#061120" d="M0 64V40L30 23V16L27 13H0V0H34L45 11V30L15 47V51H45V64Z"/><path transform="translate(70.03973509933775 31) scale(0.5298013245033113 0.890625)" fill="#061120" d="M0 52V39L17 0H32L16 39H30V22H44V39H49V52H44V64H30V52Z"/><path transform="translate(131 9) scale(0.8846153846153846 1.5625)" fill="#f8fcff" d="M0 64V0H17L40 34V0H57V64H40L17 30V64Z"/><path transform="translate(187.6153846153846 9) scale(0.8846153846153846 1.5625)" fill="#f8fcff" d="M0 64V0H50L47 14H18V25H45L42 38H18V50H50L47 64Z"/><path transform="translate(237.15384615384613 9) scale(0.8846153846153846 1.5625)" fill="#f8fcff" d="M0 64V0H50L47 14H18V25H45L42 38H18V50H50L47 64Z"/><path transform="translate(286.6923076923077 9) scale(0.8846153846153846 1.5625)" fill="#f8fcff" d="M0 64V0H39L55 12Q58 15 58 21V45Q58 51 54 54L40 64ZM18 50H32L40 44V20L32 14H18Z"/><path transform="translate(359 28) scale(0.7016574585635359 1.265625)" fill="#f8fcff" d="M0 64V0H50L47 15H18V27H44L41 41H18V64Z"/><path transform="translate(398.292817679558 28) scale(0.7016574585635359 1.265625)" fill="#f8fcff" d="M0 47V17Q0 13 4 10L17 0H42L55 10Q59 13 59 17V47Q59 51 55 54L42 64H17L4 54Q0 51 0 47ZM18 44L25 50H34L41 44V20L34 14H25L18 20Z"/><path transform="translate(443.1988950276243 28) scale(0.7016574585635359 1.265625)" fill="#f8fcff" d="M0 64V0H42L55 10Q58 13 58 17V30L45 42L61 64H40L26 44H18V64ZM18 30H34L40 25V19L34 14H18Z"/><path transform="translate(505 9) scale(0.94375 1.5625)" fill="#f8fcff" d="M0 64L3 49H36V41L10 36L1 27V12L16 0H55L52 15H20V23L46 28L55 37V52L40 64Z"/><path transform="translate(562.56875 9) scale(0.94375 1.5625)" fill="#f8fcff" d="M0 64V0H42L55 10Q58 13 58 17V29Q58 33 55 36L42 46H18V64ZM18 32H34L40 27V19L34 14H18Z"/><path transform="translate(622.96875 9) scale(0.94375 1.5625)" fill="#f8fcff" d="M0 64V0H50L47 14H18V25H45L42 38H18V50H50L47 64Z"/><path transform="translate(675.81875 9) scale(0.94375 1.5625)" fill="#f8fcff" d="M0 64V0H50L47 14H18V25H45L42 38H18V50H50L47 64Z"/><path transform="translate(728.66875 9) scale(0.94375 1.5625)" fill="#f8fcff" d="M0 64V0H39L55 12Q58 15 58 21V45Q58 51 54 54L40 64ZM18 50H32L40 44V20L32 14H18Z"/><path transform="translate(789.06875 9) scale(0.94375 1.5625)" fill="#f8fcff" d="M0 8H19V25H0ZM0 43H19V60H0Z"/><path transform="translate(0 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 0H19V64H0Z"/><path transform="translate(24.168646080760094 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 64V0H17L40 34V0H57V64H40L17 30V64Z"/><path transform="translate(86.04038004750593 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 48V16Q0 13 4 10L17 0H57L54 14H25L18 20V44L25 50H40V39H30L33 26H58V64H17L4 54Q0 51 0 48Z"/><path transform="translate(147.91211401425178 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 40H18V46L23 50H30L36 45V0H54V51L38 64H14L0 53Z"/><path transform="translate(205.91686460807603 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 64L14 8L25 0H47L62 64H43L41 53H21L19 64ZM24 40H38L33 15H30Z"/><path transform="translate(271.6555819477435 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 0H18V49H48L45 64H0Z"/><path transform="translate(323.8598574821853 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 64V0H39L55 12Q58 15 58 21V45Q58 51 54 54L40 64ZM18 50H32L40 44V20L32 14H18Z"/><path transform="translate(385.73159144893117 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 64L3 49H36V41L10 36L1 27V12L16 0H55L52 15H20V23L46 28L55 37V52L40 64Z"/><path transform="translate(444.7030878859858 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 64L3 49H36V41L10 36L1 27V12L16 0H55L52 15H20V23L46 28L55 37V52L40 64Z"/><path transform="translate(503.6745843230404 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 64L14 8L25 0H47L62 64H43L41 53H21L19 64ZM24 40H38L33 15H30Z"/><path transform="translate(569.4133016627079 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 64V0H17L40 34V0H57V64H40L17 30V64Z"/><path transform="translate(631.2850356294538 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 64V0H39L55 12Q58 15 58 21V45Q58 51 54 54L40 64ZM18 50H32L40 44V20L32 14H18Z"/><path transform="translate(693.1567695961996 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 0H18V44L25 50H34L41 44V0H59V48Q59 51 55 54L42 64H17L4 54Q0 51 0 48Z"/><path transform="translate(755.0285035629455 122) scale(0.9667458432304038 2.015625)" fill="#ff542b" d="M0 64V0H42L55 10Q58 13 58 17V30L45 42L61 64H40L26 44H18V64ZM18 30H34L40 25V19L34 14H18Z"/>
+  </g></svg></h1>
+    <p class="hook" data-en-html="Racing at home in Ingjaldssandur. Drift past <b>Brekka</b> in a red Massey or take to the skies with <b>Aron Máni</b> and <b>Jói Afi</b>.">Kappakstur heima á Sandinum. Driftaðu fram hjá <b>Brekku</b> á rauðum Massey eða fljúgðu yfir dalinn með <b>Aroni Mána</b> og <b>Jóa Afa</b>.</p>
+    <div class="phone-note" data-phone-note>
+      <p data-en="On a phone? The game is for Mac and Windows. Send yourself the link and download it on your computer.">Í símanum? Leikurinn er fyrir Mac og Windows. Sendu þér hlekkinn og sæktu hann í tölvunni.</p>
+      <button class="copy" type="button" data-copy-link data-en="Copy link">Afrita hlekk</button>
+    </div>
+    <nav aria-label="Aðalvalmynd" data-en-aria-label="Main menu">
+      <ul class="menu" id="menu">
+        <li style="--n:0"><a class="row primary" href="https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.2.0/need-for-sandur-1.2.0-darwin-arm64.dmg" data-dl="mac"><span class="pic" aria-hidden="true"><svg><use href="#p-mac"/></svg></span><span><span data-en="Download for Mac">Sækja fyrir Mac</span><small>Apple Silicon</small></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+        <li style="--n:1"><a class="row" href="https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.2.0/need-for-sandur-1.2.0-win32-x64-setup.exe" data-dl="win"><span class="pic" aria-hidden="true"><svg><use href="#p-win"/></svg></span><span><span data-en="Download for Windows">Sækja fyrir Windows</span><small>x64</small></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+        <li style="--n:2"><a class="row" href="#stiklur"><span class="pic" aria-hidden="true"><svg><use href="#p-film"/></svg></span><span><span data-en="Trailers">Stiklur</span></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+        <li style="--n:3"><a class="row" href="#leikleidir"><span class="pic" aria-hidden="true"><svg><use href="#p-race"/></svg></span><span><span data-en="Game modes">Leikleiðir</span></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+        <li style="--n:4"><a class="row" href="#myndir"><span class="pic" aria-hidden="true"><svg><use href="#p-tour"/></svg></span><span><span data-en="Screenshots">Myndir</span></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+        <li style="--n:5"><a class="row" href="#fjarstyringar"><span class="pic" aria-hidden="true"><svg><use href="#p-pass"/></svg></span><span><span data-en="Controllers">Fjarstýringar</span><small>PlayStation · Switch</small></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+        <li style="--n:6"><a class="row" href="#saekja"><span class="pic" aria-hidden="true"><svg><use href="#p-settings"/></svg></span><span><span data-en="Install help">Uppsetning</span></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+      </ul>
+    </nav>
+  </div>
+  <footer class="hero-foot">
+    <div class="hints" aria-hidden="true" data-hints>
+  <span class="pad-chip" data-pad-chip></span>
+  <span><i data-glyph="nav"><span class="k">↑↓←→</span></i><span data-en="Navigate">Fletta</span></span>
+  <span><i data-glyph="ok"><span class="k">Enter</span></i><span data-en="Select">Velja</span></span>
+  <span><i data-glyph="back"><span class="k">Esc</span></i><span data-en="Menu">Valmynd</span></span>
+  <span data-pad-only hidden><i data-glyph="tabs"><span class="k">Q</span><span class="k">E</span></i><span data-en="Sections">Kaflar</span></span>
+</div>
+    <a href="https://github.com/ivarhuni/ingjaldssandur_nfs/releases/latest" data-release-link><svg class="i" aria-hidden="true"><use href="#i-out"/></svg><span data-release-label data-en="Latest release on GitHub">Nýjasta útgáfan á GitHub</span></a>
+  </footer>
+</section>
+
+<div class="screens" id="efni">
+  <nav class="screenbar" aria-label="Kaflar" data-en-aria-label="Sections">
+    <a class="back" href="#valmynd" data-to-menu><svg class="i" aria-hidden="true"><use href="#i-back"/></svg><span data-en="Main menu">Valmynd</span></a>
+    <div class="tabs">
+      <span class="bumper" data-glyph="prev" aria-hidden="true">Q</span>
+      <a href="#stiklur" data-en="Trailers">Stiklur</a>
+      <a href="#leikleidir" data-en="Game modes">Leikleiðir</a>
+      <a href="#myndir" data-en="Screenshots">Myndir</a>
+      <a href="#fjarstyringar" data-en="Controllers">Fjarstýringar</a>
+      <a href="#saekja" data-en="Install">Uppsetning</a>
+      <span class="bumper" data-glyph="next" aria-hidden="true">E</span>
+    </div>
+    <span class="current" aria-hidden="true" data-current></span>
+    <button class="lang" type="button" data-lang-toggle aria-label="English · Skipta yfir á ensku" data-en-aria-label="Íslenska · Switch to Icelandic" data-en="Íslenska">English</button>
+    <a class="get" href="#saekja"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span data-en="Download">Sækja</span></a>
+  </nav>
+
+  <section class="screen" id="stiklur" aria-labelledby="h-stiklur">
+    <div class="screen-head">
+      <h2 id="h-stiklur" tabindex="-1" data-en="Trailers">Stiklur</h2>
+      <p data-en="Short films made in the game. Nothing plays, and nothing downloads, until you press play.">Stuttar myndir úr leiknum. Ekkert fer í gang og ekkert hleðst niður fyrr en þú ýtir á spila.</p>
+    </div>
+    <ul class="trailers">
+      <li class="trailer" data-slot="saman" data-state="ready" data-poster-at="46">
+        <a class="tile" aria-label="Spila stikluna Saman, 1 mínúta og 36 sekúndur" data-en-aria-label="Play the trailer Saman, 1 minute 36 seconds" data-video="saman" href="media/saman.mp4" data-vtt="media/saman.is.vtt" data-title="Saman">
+          <span class="shot"><img src="img/poster-saman.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></span>
+          <div class="cap"><div><h3 lang="is">Saman</h3><span class="meta"><span data-en="Story">Saga</span><span class="dur" data-dur> · 1:36</span></span><span class="line" data-en="The story of Aron Máni and Jói Afi.">Sagan um Aron Mána og Jóa Afa.</span></div>
+          <span class="plate play"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Play">Spila</span></span><span class="plate wait" data-en="On its way">Á leiðinni</span></div>
+        </a>
+      </li>
+      <li class="trailer" data-slot="a-fullri-ferd" data-state="ready" data-poster-at="20">
+        <a class="tile" aria-label="Spila stikluna Á fullri ferð, 1 mínúta og 36 sekúndur" data-en-aria-label="Play the trailer Á fullri ferð, 1 minute 36 seconds" data-video="a-fullri-ferd" href="media/a-fullri-ferd.mp4" data-title="Á fullri ferð">
+          <span class="shot"><img src="img/poster-a-fullri-ferd.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></span>
+          <div class="cap"><div><h3 lang="is">Á fullri ferð</h3><span class="meta"><span data-en="Racing">Kappakstur</span><span class="dur" data-dur> · 1:36</span></span><span class="line" data-en="Racing across the whole valley.">Kappakstur um allan dalinn.</span></div>
+          <span class="plate play"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Play">Spila</span></span><span class="plate wait" data-en="On its way">Á leiðinni</span></div>
+        </a>
+      </li>
+    </ul>
+  </section>
+
+  <section class="screen" id="leikleidir" aria-labelledby="h-leikleidir">
+    <div class="screen-head">
+      <h2 id="h-leikleidir" tabindex="-1" data-en="Game modes">Leikleiðir</h2>
+      <p data-en="Something for the whole family. With Corner assist on, even the youngest drivers can hold the throttle and steer through the bends.">Eitthvað fyrir alla í fjölskyldunni. Með beygjuaðstoð geta líka yngstu ökumennirnir haldið inni bensíngjöfinni og beygt.</p>
+    </div>
+    <div class="modes">
+      <a class="tile mode saga" href="#stiklur" data-play="saman">
+        <span class="shot"><img src="img/story-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Jói Afi og Aron Máni brosa með heyrnartól í flugvél" data-en-alt="Jói Afi and Aron Máni smile in headsets in a plane"></span>
+        <div class="cap"><div><h3 data-en="Story">Saga</h3><span class="meta" data-en="Aron and Grandpa · 1–2 players">Aron og afi · 1–2 leikmenn</span><span class="line" data-en="A year at Brekka with four-year-old Aron Máni and Jói Afi. Round up the sheep, wrap the hay and fly from the old airstrip.">Eitt ár á Brekku með Aroni Mána, fjögurra ára, og Jóa Afa. Smalaðu kindunum, pakkaðu heyinu og fljúgðu frá gamla flugvellinum.</span></div>
+        <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Watch">Horfa</span></span></div>
+      </a>
+      <a class="tile mode race" href="#stiklur" data-play="a-fullri-ferd">
+        <span class="shot"><img src="img/brekka-race-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Rauð Mazda eltir rauðan Massey Ferguson á malarvegi" data-en-alt="A red Mazda chases a red Massey Ferguson on a gravel road" style="object-position:50% 60%"></span>
+        <div class="cap"><div><h3 data-en="Racing">Kappakstur</h3><span class="meta" data-en="Vorblóms Cup · 12 drivers">Vorblóms Bikarinn · 12 ökumenn</span><span class="line" data-en="Eleven circuits across the valley. The cup: three circuits, three laps each.">Ellefu brautir um allan dalinn. Bikarinn: þrjár brautir, þrír hringir á hverri.</span></div>
+        <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Watch">Horfa</span></span></div>
+      </a>
+      <a class="tile mode split" href="#myndir" data-show="split">
+        <span class="shot"><img src="img/split-md.webp" width="960" height="600" loading="lazy" decoding="async" alt="Tveir leikmenn á ráslínu, hvor á sínum helmingi skjásins" data-en-alt="Two players on the starting grid, one on each half of the screen"></span>
+        <div class="cap"><div><h3 data-en="Split screen">Skiptur skjár</h3><span class="meta" data-en="2 players · one computer">2 leikmenn · ein tölva</span><span class="line" data-en="Two players on one screen against ten rivals.">Tveir á sama skjá á móti tíu keppinautum.</span></div>
+        <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span data-en="See">Sjá</span></span></div>
+      </a>
+      <a class="tile mode arena" href="#myndir" data-show="karmageddon">
+        <span class="shot"><img src="img/karmageddon-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Bílar og dráttarvélar ýtast á í snjóhring og heyrúlla rúllar" data-en-alt="Cars and tractors bump in a snowy ring as a hay bale rolls"></span>
+        <div class="cap"><div><h3 data-en="Karmageddon">Kassabíla Karmageddon</h3><span class="meta" data-en="Against the computer">Á móti tölvunni</span><span class="line" data-en="Cars and tractors bump it out in a snowy ring.">Bílar og dráttarvélar ýtast á í snjóhring.</span></div>
+        <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span data-en="See">Sjá</span></span></div>
+      </a>
+    </div>
+    <div class="also"><span data-en="Also in the game:">Líka í leiknum:</span><ul>
+      <li data-en="Time trial 624">Tímataka 624</li><li>Drift</li><li data-en="Free Roam">Frjáls akstur</li><li data-en="Pass &amp; play">Skiptast á</li><li data-en="Valley tour">Útsýnisferð</li><li data-en="Training Ground">Æfingasvæði</li><li data-en="LAN multiplayer">Fjölspilun á staðarneti</li></ul>
+    </div>
+  </section>
+
+  <section class="screen" id="myndir" aria-labelledby="h-myndir">
+    <div class="screen-head">
+      <h2 id="h-myndir" tabindex="-1" data-en="Screenshots">Myndir</h2>
+      <p data-en="Straight from the game, as you will see it. Browse with the arrows or pick a picture.">Beint úr leiknum, eins og þú sérð hann. Flettu með örvunum eða veldu mynd.</p>
+    </div>
+    <div class="photo">
+      <figure class="viewer" data-viewer>
+        <img src="img/brekka.webp" width="1600" height="900" loading="lazy" decoding="async" alt="Rauður kappakstursbíll fyrir framan Brekku, hvítt hús með grænu þaki, í sólsetri" data-en-alt="A red racing car in front of Brekka, a white house with a green roof, at sunset">
+        <figcaption class="cap"><span><h3 data-vt data-en="Brekka">Brekka</h3><span class="meta" data-vm data-en="Sunset">Sólsetur</span></span></figcaption>
+        <p class="count" aria-live="polite"><b data-vc>01</b> / 10</p>
+        <button class="step prev" type="button" data-step="-1" aria-label="Fyrri mynd" data-en-aria-label="Previous picture"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button>
+        <button class="step next" type="button" data-step="1" aria-label="Næsta mynd" data-en-aria-label="Next picture"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button>
+      </figure>
+      <ul class="strip" aria-label="Allar myndir" data-en-aria-label="All pictures">
+<li><a class="thumb" href="img/brekka.webp" data-shot="brekka" data-i="0" aria-current="true">
+<img src="img/brekka-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauður kappakstursbíll fyrir framan Brekku, hvítt hús með grænu þaki, í sólsetri" data-en-alt="A red racing car in front of Brekka, a white house with a green roof, at sunset">
+<span class="vh" data-t data-en="Brekka">Brekka</span><span class="vh" data-m data-en="Sunset">Sólsetur</span></a></li>
+<li><a class="thumb" href="img/brekka-race.webp" data-shot="brekka-race" data-i="1">
+<img src="img/brekka-race-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda eltir rauðan Massey Ferguson á malarvegi í sólsetri" data-en-alt="A red Mazda chases a red Massey Ferguson on a gravel road at sunset">
+<span class="vh" data-t data-en="Chasing a Massey">Á eftir Massey</span><span class="vh" data-m data-en="Circuit race · Brekka">Hringkeppni · Brekka</span></a></li>
+<li><a class="thumb" href="img/aurora.webp" data-shot="aurora" data-i="2">
+<img src="img/aurora-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda í snjó undir norðurljósum og loftbelgjum" data-en-alt="A red Mazda in the snow under the northern lights and hot-air balloons">
+<span class="vh" data-t data-en="Northern lights">Norðurljós</span><span class="vh" data-m data-en="Winter">Vetur</span></a></li>
+<li><a class="thumb" href="img/jump.webp" data-shot="jump" data-i="3">
+<img src="img/jump-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Tveir bílar á flugi yfir fjöru í sólsetri" data-en-alt="Two cars in the air above a beach at sunset">
+<span class="vh" data-t data-en="Jump">Stökk</span><span class="vh" data-m data-en="Over the beach">Yfir fjöruna</span></a></li>
+<li><a class="thumb" href="img/fjaran.webp" data-shot="fjaran" data-i="4">
+<img src="img/fjaran-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauður bíll á ljósri sandfjöru í sólsetri" data-en-alt="A red car on the pale sand beach at sunset">
+<span class="vh" data-t data-en="Fjaran">Fjaran</span><span class="vh" data-m data-en="Drift">Drift</span></a></li>
+<li><a class="thumb" href="img/story.webp" data-shot="story" data-i="5">
+<img src="img/story-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Jói Afi og Aron Máni brosa með heyrnartól í flugvél" data-en-alt="Jói Afi and Aron Máni smile in headsets in a plane">
+<span class="vh" data-t data-en="Aron and Grandpa">Aron og afi</span><span class="vh" data-m data-en="Story">Saga</span></a></li>
+<li><a class="thumb" href="img/kolla.webp" data-shot="kolla" data-i="6">
+<img src="img/kolla-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Myndskreytt síða: Kolla og tvær kindur bíða við steina í læk" data-en-alt="Illustrated page: Kolla and two sheep wait by stepping stones in a stream">
+<span class="vh" data-t data-en="Across the stream">Yfir lækinn</span><span class="vh" data-m data-en="Story · Chapter 1">Saga · 1. kafli</span></a></li>
+<li><a class="thumb" href="img/split.webp" data-shot="split" data-i="7">
+<img src="img/split-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Tveir leikmenn á ráslínu, hvor á sínum helmingi skjásins" data-en-alt="Two players on the starting grid, one on each half of the screen">
+<span class="vh" data-t data-en="Split screen">Skiptur skjár</span><span class="vh" data-m data-en="2 players">2 leikmenn</span></a></li>
+<li><a class="thumb" href="img/karmageddon.webp" data-shot="karmageddon" data-i="8">
+<img src="img/karmageddon-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Bílar og dráttarvélar ýtast á í snjóhring og heyrúlla rúllar" data-en-alt="Cars and tractors bump in a snowy ring as a hay bale rolls">
+<span class="vh" data-t data-en="Karmageddon">Kassabíla Karmageddon</span><span class="vh" data-m data-en="Against the computer">Á móti tölvunni</span></a></li>
+<li><a class="thumb" href="img/drivers.webp" data-shot="drivers" data-i="9">
+<img src="img/drivers-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Fimmtán ökumenn, Aron Máni valinn" data-en-alt="Fifteen drivers with Aron Máni selected">
+<span class="vh" data-t data-en="Choose a driver">Veldu ökumann</span><span class="vh" data-m data-en="15 drivers">15 ökumenn</span></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="screen" id="fjarstyringar" aria-labelledby="h-fjarstyringar">
+    <div class="screen-head">
+      <h2 id="h-fjarstyringar" tabindex="-1" data-en="Controllers">Fjarstýringar</h2>
+      <p data-en="The game supports PlayStation controllers (DualSense and DualShock 4) and Nintendo Switch controllers (Switch Pro and Joy-Con), and the keyboard always works. Press a button on your controller and watch it light up here.">Leikurinn styður PlayStation-fjarstýringar (DualSense og DualShock 4) og Nintendo Switch-fjarstýringar (Switch Pro og Joy-Con), og lyklaborðið virkar alltaf. Ýttu á takka á fjarstýringunni og sjáðu hana lýsast upp hér.</p>
+    </div>
+    <div class="pads" role="tablist" aria-label="Veldu stýringu" data-en-aria-label="Choose a controller">
+<button class="pad-tab" role="tab" id="tab-ps5" aria-controls="pad-ps5" aria-selected="true" tabindex="0" data-pad="ps5">
+  <svg viewBox="0 0 440 300" aria-hidden="true"><path class="sil" d="M90 80C120 68 170 64 220 64S320 68 350 80C384 92 404 130 414 178C424 226 418 262 392 270C368 277 350 262 336 240C322 218 304 206 282 206H158C136 206 118 218 104 240C90 262 72 277 48 270C22 262 16 226 26 178C36 130 56 92 90 80Z"/><circle class="sil-d" cx="166" cy="170" r="20"/><circle class="sil-d" cx="274" cy="170" r="20"/></svg>
+  <span><b>DualSense</b><small>PS5 · PlayStation 5</small></span><i class="on" aria-hidden="true"></i>
+</button>
+<button class="pad-tab" role="tab" id="tab-ps4" aria-controls="pad-ps4" aria-selected="false" tabindex="-1" data-pad="ps4">
+  <svg viewBox="0 0 440 300" aria-hidden="true"><path class="sil" d="M96 82C130 72 170 70 220 70S310 72 344 82C378 92 398 124 410 170C422 220 420 258 396 266C374 272 356 258 344 238L326 208C320 200 312 196 300 196H140C128 196 120 200 114 208L96 238C84 258 66 272 44 266C20 258 18 220 30 170C42 124 62 92 96 82Z"/><circle class="sil-d" cx="166" cy="170" r="20"/><circle class="sil-d" cx="274" cy="170" r="20"/></svg>
+  <span><b>DualShock 4</b><small>PS4 · PlayStation 4</small></span><i class="on" aria-hidden="true"></i>
+</button>
+<button class="pad-tab" role="tab" id="tab-pro" aria-controls="pad-pro" aria-selected="false" tabindex="-1" data-pad="pro">
+  <svg viewBox="0 0 440 300" aria-hidden="true"><path class="sil" d="M100 78C140 64 180 66 220 74C260 66 300 64 340 78C378 90 400 122 410 168C420 214 414 256 388 264C364 270 346 254 332 232C318 212 300 202 280 202H160C140 202 122 212 108 232C94 254 76 270 52 264C26 256 20 214 30 168C40 122 62 90 100 78Z"/><circle class="sil-d" cx="118" cy="124" r="20"/><circle class="sil-d" cx="272" cy="170" r="20"/></svg>
+  <span><b>Switch Pro</b><small>Nintendo Switch</small></span><i class="on" aria-hidden="true"></i>
+</button>
+<button class="pad-tab" role="tab" id="tab-joycon" aria-controls="pad-joycon" aria-selected="false" tabindex="-1" data-pad="joycon">
+  <svg viewBox="0 0 440 300" aria-hidden="true"><path class="sil" d="M196 44H160C136 44 120 62 120 86V230C120 254 136 272 160 272H196Z"/><path class="sil" d="M244 44H280C304 44 320 62 320 86V230C320 254 304 272 280 272H244Z"/></svg>
+  <span><b>Joy-Con</b><small data-en="Left + right">Vinstri + hægri</small></span><i class="on" aria-hidden="true"></i>
+</button>
+<button class="pad-tab" role="tab" id="tab-keys" aria-controls="pad-keys" aria-selected="false" tabindex="-1" data-pad="keys">
+  <svg viewBox="0 0 440 300" aria-hidden="true"><rect class="sil" x="14" y="60" width="412" height="186" rx="14"/><rect class="sil-d" x="44" y="94" width="352" height="22" rx="4"/><rect class="sil-d" x="44" y="134" width="352" height="22" rx="4"/><rect class="sil-d" x="120" y="176" width="200" height="30" rx="6"/></svg>
+  <span><b data-en="Keyboard">Lyklaborð</b><small data-en="Mac and Windows">Mac og Windows</small></span><i class="on" aria-hidden="true"></i>
+</button>
+    </div>
+<div class="pad-panel" role="tabpanel" id="pad-ps5" aria-labelledby="tab-ps5" data-focus="gjof">
+  <div class="pad-art">
+    <svg viewBox="0 0 440 300" role="img" aria-label="DualSense" data-en-aria-label="DualSense"><path class="body" d="M90 80C120 68 170 64 220 64S320 68 350 80C384 92 404 130 414 178C424 226 418 262 392 270C368 277 350 262 336 240C322 218 304 206 282 206H158C136 206 118 218 104 240C90 262 72 277 48 270C22 262 16 226 26 178C36 130 56 92 90 80Z"/><rect class="face2" x="160" y="72" width="120" height="62" rx="8"/><g data-b="17"><rect class="btn" x="160" y="72" width="120" height="62" rx="8" style="fill:transparent"/></g><g data-b="6" data-a="bremsa"><rect class="btn" x="98" y="34" width="66" height="18" rx="9"/><text class="lbl" x="131" y="43.5">L2</text></g><g data-b="4" data-a="hlutur"><rect class="btn" x="92" y="54" width="78" height="15" rx="7.5"/><text class="lbl" x="131" y="62">L1</text></g><g data-b="7" data-a="gjof"><rect class="btn" x="276" y="34" width="66" height="18" rx="9"/><text class="lbl" x="309" y="43.5">R2</text></g><g data-b="5" data-a="drift"><rect class="btn" x="270" y="54" width="78" height="15" rx="7.5"/><text class="lbl" x="309" y="62">R1</text></g><g data-b="8"><rect class="btn" x="142" y="80" width="9" height="18" rx="4.5"/></g><g data-b="9" data-a="hle"><rect class="btn" x="289" y="80" width="9" height="18" rx="4.5"/></g><g data-b="12"><rect class="btn" x="104" y="102" width="16" height="17.6" rx="3"/><path class="gl" d="M106.88 114.4l5.12 -5.12l5.12 5.12"/></g><g data-b="13"><rect class="btn" x="104" y="136.4" width="16" height="17.6" rx="3"/><path class="gl" d="M106.88 141.6l5.12 5.12l5.12 -5.12"/></g><g data-b="14"><rect class="btn" x="86" y="120" width="17.6" height="16" rx="3"/><path class="gl" d="M98.4 122.88l-5.12 5.12l5.12 5.12"/></g><g data-b="15"><rect class="btn" x="120.4" y="120" width="17.6" height="16" rx="3"/><path class="gl" d="M125.6 122.88l5.12 5.12l-5.12 5.12"/></g><g data-b="3" data-a="aftur"><circle class="btn" cx="328" cy="103" r="11.5"/><path class="gl" d="M328 97L334 107.5H322Z"/></g><g data-b="1" data-a="drift"><circle class="btn" cx="353" cy="128" r="11.5"/><circle class="gl" cx="353" cy="128" r="5.5"/></g><g data-b="0" data-a="nitro"><circle class="btn" cx="328" cy="153" r="11.5"/><path class="gl" d="M323.5 148.5L332.5 157.5M332.5 148.5L323.5 157.5"/></g><g data-b="2"><circle class="btn" cx="303" cy="128" r="11.5"/><rect class="gl" x="298.5" y="123.5" width="9" height="9"/></g><g data-b="16"><circle class="btn" cx="220" cy="160" r="7"/></g><g data-b="10" data-a="styri"><circle class="btn" cx="166" cy="172" r="22"/><circle class="cap-top" data-stick="l" cx="166" cy="172" r="13.64"/></g><g data-b="11"><circle class="btn" cx="274" cy="172" r="22"/><circle class="cap-top" data-stick="r" cx="274" cy="172" r="13.64"/></g></svg>
+    <p class="status" data-status data-en="Press any button on the controller to try it here.">Ýttu á takka á fjarstýringunni til að prófa hana hér.</p>
+  </div>
+  <div class="binds">
+    <h3>DualSense</h3>
+    <h4 data-en="Driving">Akstur</h4>
+    <ul><li data-a="gjof"><span data-en="Throttle">Gjöf</span><span class="keys"><span class="chip hot">R2</span></span></li><li data-a="styri"><span data-en="Steer">Stýri</span><span class="keys"><span class="chip" data-en="Left stick">Vinstri pinni</span></span></li><li data-a="bremsa"><span data-en="Brake">Bremsa</span><span class="keys"><span class="chip">L2</span></span></li><li data-a="nitro"><span data-en="Nitro">Nitró</span><span class="keys"><span class="chip"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg><span data-en="Cross">Kross</span></span></span></li><li data-a="drift"><span data-en="Drift / handbrake">Drift / handbremsa</span><span class="keys"><span class="chip">R1</span><span data-en="or">eða</span><span class="chip"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6"/></svg><span data-en="Circle">Hringur</span></span></span></li><li data-a="hlutur"><span data-en="Use item">Nota hlut</span><span class="keys"><span class="chip">L1</span></span></li><li data-a="aftur"><span data-en="Recover">Aftur á braut</span><span class="keys"><span class="chip"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5l7 12H3z"/></svg><span data-en="Triangle">Þríhyrningur</span></span></span></li><li data-a="hle"><span data-en="Pause">Hlé</span><span class="keys"><span class="chip">Options</span></span></li></ul>
+    <p class="note" data-ds-status><span data-en="Buttons and on-screen PlayStation symbols work, and the game pauses if the controller disconnects.">Takkarnir og PlayStation-táknin á skjánum virka, og leikurinn fer í hlé ef fjarstýringin aftengist.</span> <b data-en="Connects over USB or Bluetooth.">Tengist með USB-snúru eða Bluetooth.</b> <span data-en="If Bluetooth misbehaves, use the USB cable.">Ef Bluetooth lætur illa, notaðu USB-snúruna.</span></p>
+  </div>
+</div>
+<div class="pad-panel" role="tabpanel" id="pad-ps4" aria-labelledby="tab-ps4" hidden data-focus="gjof">
+  <div class="pad-art">
+    <svg viewBox="0 0 440 300" role="img" aria-label="DualShock 4" data-en-aria-label="DualShock 4"><path class="body" d="M96 82C130 72 170 70 220 70S310 72 344 82C378 92 398 124 410 170C422 220 420 258 396 266C374 272 356 258 344 238L326 208C320 200 312 196 300 196H140C128 196 120 200 114 208L96 238C84 258 66 272 44 266C20 258 18 220 30 170C42 124 62 92 96 82Z"/><rect class="face2" x="166" y="78" width="108" height="52" rx="8"/><g data-b="17"><rect class="btn" x="166" y="78" width="108" height="52" rx="8" style="fill:transparent"/></g><g data-b="6" data-a="hlutur"><rect class="btn" x="98" y="34" width="66" height="18" rx="9"/><text class="lbl" x="131" y="43.5">L2</text></g><g data-b="4" data-a="hlutur"><rect class="btn" x="92" y="54" width="78" height="15" rx="7.5"/><text class="lbl" x="131" y="62">L1</text></g><g data-b="7" data-a="drift"><rect class="btn" x="276" y="34" width="66" height="18" rx="9"/><text class="lbl" x="309" y="43.5">R2</text></g><g data-b="5" data-a="drift"><rect class="btn" x="270" y="54" width="78" height="15" rx="7.5"/><text class="lbl" x="309" y="62">R1</text></g><g data-b="8"><rect class="btn" x="148" y="80" width="9" height="18" rx="4.5"/></g><g data-b="9" data-a="hle"><rect class="btn" x="283" y="80" width="9" height="18" rx="4.5"/></g><g data-b="12"><rect class="btn" x="104" y="98" width="16" height="17.6" rx="3"/><path class="gl" d="M106.88 110.4l5.12 -5.12l5.12 5.12"/></g><g data-b="13"><rect class="btn" x="104" y="132.4" width="16" height="17.6" rx="3"/><path class="gl" d="M106.88 137.6l5.12 5.12l5.12 -5.12"/></g><g data-b="14" data-a="aftur"><rect class="btn" x="86" y="116" width="17.6" height="16" rx="3"/><path class="gl" d="M98.4 118.88l-5.12 5.12l5.12 5.12"/></g><g data-b="15"><rect class="btn" x="120.4" y="116" width="17.6" height="16" rx="3"/><path class="gl" d="M125.6 118.88l5.12 5.12l-5.12 5.12"/></g><g data-b="3" data-a="nitro"><circle class="btn" cx="328" cy="99" r="11.5"/><path class="gl" d="M328 93L334 103.5H322Z"/></g><g data-b="1" data-a="gjof"><circle class="btn" cx="353" cy="124" r="11.5"/><circle class="gl" cx="353" cy="124" r="5.5"/></g><g data-b="0" data-a="bremsa"><circle class="btn" cx="328" cy="149" r="11.5"/><path class="gl" d="M323.5 144.5L332.5 153.5M332.5 144.5L323.5 153.5"/></g><g data-b="2" data-a="gjof"><circle class="btn" cx="303" cy="124" r="11.5"/><rect class="gl" x="298.5" y="119.5" width="9" height="9"/></g><g data-b="16"><circle class="btn" cx="220" cy="150" r="7"/></g><g data-b="10" data-a="styri"><circle class="btn" cx="170" cy="166" r="22"/><circle class="cap-top" data-stick="l" cx="170" cy="166" r="13.64"/></g><g data-b="11"><circle class="btn" cx="270" cy="166" r="22"/><circle class="cap-top" data-stick="r" cx="270" cy="166" r="13.64"/></g></svg>
+    <p class="status" data-status data-en="Press any button on the controller to try it here.">Ýttu á takka á fjarstýringunni til að prófa hana hér.</p>
+  </div>
+  <div class="binds">
+    <h3>DualShock 4</h3>
+    <h4 data-en="Driving">Akstur</h4>
+    <ul><li data-a="gjof"><span data-en="Throttle">Gjöf</span><span class="keys"><span class="chip hot"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6"/></svg><span data-en="Circle">Hringur</span></span><span data-en="or">eða</span><span class="chip hot"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="4.5" width="11" height="11"/></svg><span data-en="Square">Ferningur</span></span></span></li><li data-a="styri"><span data-en="Steer">Stýri</span><span class="keys"><span class="chip" data-en="Left stick">Vinstri pinni</span></span></li><li data-a="bremsa"><span data-en="Brake">Bremsa</span><span class="keys"><span class="chip"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg><span data-en="Cross">Kross</span></span></span></li><li data-a="nitro"><span data-en="Nitro">Nitró</span><span class="keys"><span class="chip"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5l7 12H3z"/></svg><span data-en="Triangle">Þríhyrningur</span></span></span></li><li data-a="drift"><span data-en="Drift / handbrake">Drift / handbremsa</span><span class="keys"><span class="chip">R1</span><span data-en="or">eða</span><span class="chip">R2</span></span></li><li data-a="hlutur"><span data-en="Use item">Nota hlut</span><span class="keys"><span class="chip">L1</span><span data-en="or">eða</span><span class="chip">L2</span></span></li><li data-a="aftur"><span data-en="Recover">Aftur á braut</span><span class="keys"><span class="chip" data-en="D-pad ←">Örvatakki ←</span></span></li><li data-a="hle"><span data-en="Pause">Hlé</span><span class="keys"><span class="chip">Options</span></span></li></ul>
+    
+  </div>
+</div>
+<div class="pad-panel" role="tabpanel" id="pad-pro" aria-labelledby="tab-pro" hidden data-focus="gjof">
+  <div class="pad-art">
+    <svg viewBox="0 0 440 300" role="img" aria-label="Switch Pro" data-en-aria-label="Switch Pro"><path class="body" d="M100 78C140 64 180 66 220 74C260 66 300 64 340 78C378 90 400 122 410 168C420 214 414 256 388 264C364 270 346 254 332 232C318 212 300 202 280 202H160C140 202 122 212 108 232C94 254 76 270 52 264C26 256 20 214 30 168C40 122 62 90 100 78Z"/><g data-b="6" data-a="hlutur"><rect class="btn" x="98" y="34" width="72" height="18" rx="9"/><text class="lbl" x="134" y="43.5">ZL</text></g><g data-b="4" data-a="hlutur"><rect class="btn" x="92" y="55" width="84" height="15" rx="7.5"/><text class="lbl" x="134" y="63">L</text></g><g data-b="7" data-a="drift"><rect class="btn" x="270" y="34" width="72" height="18" rx="9"/><text class="lbl" x="306" y="43.5">ZR</text></g><g data-b="5" data-a="drift"><rect class="btn" x="264" y="55" width="84" height="15" rx="7.5"/><text class="lbl" x="306" y="63">R</text></g><g data-b="10" data-a="styri"><circle class="btn" cx="118" cy="124" r="23"/><circle class="cap-top" data-stick="l" cx="118" cy="124" r="14.26"/></g><g data-b="12"><rect class="btn" x="160.5" y="145.5" width="15" height="16.5" rx="3"/><path class="gl" d="M163.2 157.25l4.8 -4.8l4.8 4.8"/></g><g data-b="13"><rect class="btn" x="160.5" y="178" width="15" height="16.5" rx="3"/><path class="gl" d="M163.2 182.75l4.8 4.8l4.8 -4.8"/></g><g data-b="14" data-a="aftur"><rect class="btn" x="143.5" y="162.5" width="16.5" height="15" rx="3"/><path class="gl" d="M155.25 165.2l-4.8 4.8l4.8 4.8"/></g><g data-b="15"><rect class="btn" x="176" y="162.5" width="16.5" height="15" rx="3"/><path class="gl" d="M180.75 165.2l4.8 4.8l-4.8 4.8"/></g><g data-b="3" data-a="nitro"><circle class="btn" cx="322" cy="98" r="11.5"/><text class="lbl" x="322" y="98.5" style="font-size:13px">X</text></g><g data-b="1" data-a="gjof"><circle class="btn" cx="347" cy="123" r="11.5"/><text class="lbl" x="347" y="123.5" style="font-size:13px">A</text></g><g data-b="0" data-a="bremsa"><circle class="btn" cx="322" cy="148" r="11.5"/><text class="lbl" x="322" y="148.5" style="font-size:13px">B</text></g><g data-b="2" data-a="gjof"><circle class="btn" cx="297" cy="123" r="11.5"/><text class="lbl" x="297" y="123.5" style="font-size:13px">Y</text></g><g data-b="11"><circle class="btn" cx="272" cy="170" r="23"/><circle class="cap-top" data-stick="r" cx="272" cy="170" r="14.26"/></g><g data-b="8"><rect class="btn" x="172" y="92" width="18" height="10" rx="3"/><path class="gl" d="M176 97h10"/></g><g data-b="9" data-a="hle"><rect class="btn" x="250" y="88" width="18" height="18" rx="4"/><path class="gl" d="M254 97h10M259 92v10"/></g><g data-b="17"><rect class="btn" x="186" y="122" width="13" height="13" rx="2"/></g><g data-b="16"><circle class="btn" cx="247" cy="128" r="8"/></g></svg>
+    <p class="status" data-status data-en="Press any button on the controller to try it here.">Ýttu á takka á fjarstýringunni til að prófa hana hér.</p>
+  </div>
+  <div class="binds">
+    <h3>Switch Pro</h3>
+    <h4 data-en="Driving">Akstur</h4>
+    <ul><li data-a="gjof"><span data-en="Throttle">Gjöf</span><span class="keys"><span class="chip hot">A</span><span data-en="or">eða</span><span class="chip hot">Y</span></span></li><li data-a="styri"><span data-en="Steer">Stýri</span><span class="keys"><span class="chip" data-en="Left stick">Vinstri pinni</span></span></li><li data-a="bremsa"><span data-en="Brake">Bremsa</span><span class="keys"><span class="chip">B</span></span></li><li data-a="nitro"><span data-en="Nitro">Nitró</span><span class="keys"><span class="chip">X</span></span></li><li data-a="drift"><span data-en="Drift / handbrake">Drift / handbremsa</span><span class="keys"><span class="chip">R</span><span data-en="or">eða</span><span class="chip">ZR</span></span></li><li data-a="hlutur"><span data-en="Use item">Nota hlut</span><span class="keys"><span class="chip">L</span><span data-en="or">eða</span><span class="chip">ZL</span></span></li><li data-a="aftur"><span data-en="Recover">Aftur á braut</span><span class="keys"><span class="chip" data-en="D-pad ←">Örvatakki ←</span></span></li><li data-a="hle"><span data-en="Pause">Hlé</span><span class="keys"><span class="chip">+</span></span></li></ul>
+    
+  </div>
+</div>
+<div class="pad-panel" role="tabpanel" id="pad-joycon" aria-labelledby="tab-joycon" hidden data-focus="gjof">
+  <div class="pad-art">
+    <svg viewBox="0 0 440 300" role="img" aria-label="Joy-Con" data-en-aria-label="Joy-Con"><path class="body" d="M196 44H160C136 44 120 62 120 86V230C120 254 136 272 160 272H196Z"/><path class="body" d="M244 44H280C304 44 320 62 320 86V230C320 254 304 272 280 272H244Z"/><g data-b="6" data-a="hlutur"><rect class="btn" x="132" y="12" width="58" height="14" rx="7"/><text class="lbl" x="161" y="19.5">ZL</text></g><g data-b="4" data-a="hlutur"><rect class="btn" x="126" y="28" width="70" height="13" rx="6.5"/><text class="lbl" x="161" y="35">L</text></g><g data-b="7" data-a="drift"><rect class="btn" x="250" y="12" width="58" height="14" rx="7"/><text class="lbl" x="279" y="19.5">ZR</text></g><g data-b="5" data-a="drift"><rect class="btn" x="244" y="28" width="70" height="13" rx="6.5"/><text class="lbl" x="279" y="35">R</text></g><g data-b="10" data-a="styri"><circle class="btn" cx="158" cy="100" r="19"/><circle class="cap-top" data-stick="l" cx="158" cy="100" r="11.78"/></g><g data-b="12"><circle class="btn" cx="158" cy="148" r="9.5"/><path class="gl" d="M154 150l4-4 4 4"/></g><g data-b="13"><circle class="btn" cx="158" cy="190" r="9.5"/><path class="gl" d="M154 188l4 4 4-4"/></g><g data-b="14" data-a="aftur"><circle class="btn" cx="137" cy="169" r="9.5"/><path class="gl" d="M139 165l-4 4 4 4"/></g><g data-b="15"><circle class="btn" cx="179" cy="169" r="9.5"/><path class="gl" d="M177 165l4 4-4 4"/></g><g data-b="8"><rect class="btn" x="178" y="58" width="14" height="8" rx="3"/></g><g data-b="17"><rect class="btn" x="164" y="226" width="12" height="12" rx="2"/></g><g data-b="3" data-a="nitro"><circle class="btn" cx="282" cy="78" r="10"/><text class="lbl" x="282" y="78.5" style="font-size:13px">X</text></g><g data-b="1" data-a="gjof"><circle class="btn" cx="302" cy="99" r="10"/><text class="lbl" x="302" y="99.5" style="font-size:13px">A</text></g><g data-b="0" data-a="bremsa"><circle class="btn" cx="282" cy="120" r="10"/><text class="lbl" x="282" y="120.5" style="font-size:13px">B</text></g><g data-b="2" data-a="gjof"><circle class="btn" cx="262" cy="99" r="10"/><text class="lbl" x="262" y="99.5" style="font-size:13px">Y</text></g><g data-b="9" data-a="hle"><rect class="btn" x="248" y="54" width="16" height="16" rx="3"/><path class="gl" d="M251.5 62h9M256 57.5v9"/></g><g data-b="11"><circle class="btn" cx="282" cy="172" r="19"/><circle class="cap-top" data-stick="r" cx="282" cy="172" r="11.78"/></g><g data-b="16"><circle class="btn" cx="272" cy="230" r="7.5"/></g><text class="lbl" x="208" y="160" style="font-size:11px;fill:#8fb0c6" transform="rotate(-90 208 160)">SL  SR</text><text class="lbl" x="232" y="160" style="font-size:11px;fill:#8fb0c6" transform="rotate(90 232 160)">SL  SR</text></svg>
+    <p class="status" data-status data-en="Press any button on the controller to try it here.">Ýttu á takka á fjarstýringunni til að prófa hana hér.</p>
+  </div>
+  <div class="binds">
+    <h3>Joy-Con</h3>
+    <h4 data-en="Driving">Akstur</h4>
+    <ul><li data-a="gjof"><span data-en="Throttle">Gjöf</span><span class="keys"><span class="chip hot">A</span><span data-en="or">eða</span><span class="chip hot">Y</span></span></li><li data-a="styri"><span data-en="Steer">Stýri</span><span class="keys"><span class="chip" data-en="Left stick">Vinstri pinni</span></span></li><li data-a="bremsa"><span data-en="Brake">Bremsa</span><span class="keys"><span class="chip">B</span></span></li><li data-a="nitro"><span data-en="Nitro">Nitró</span><span class="keys"><span class="chip">X</span></span></li><li data-a="drift"><span data-en="Drift / handbrake">Drift / handbremsa</span><span class="keys"><span class="chip">R</span><span data-en="or">eða</span><span class="chip">ZR</span></span></li><li data-a="hlutur"><span data-en="Use item">Nota hlut</span><span class="keys"><span class="chip">L</span><span data-en="or">eða</span><span class="chip">ZL</span></span></li><li data-a="aftur"><span data-en="Recover">Aftur á braut</span><span class="keys"><span class="chip" data-en="D-pad ←">Örvatakki ←</span></span></li><li data-a="hle"><span data-en="Pause">Hlé</span><span class="keys"><span class="chip">+</span></span></li></ul>
+    <p class="note" data-en-html="&lt;b&gt;One Joy-Con sideways&lt;/b&gt; (SL and SR on top): the right button accelerates, the bottom one brakes, SR drifts and SL uses an item."><b>Einn Joy-Con á hlið</b> (SL og SR upp): hægri takkinn gefur í, neðri bremsar, SR driftar og SL notar hlut.</p>
+  </div>
+</div>
+<div class="pad-panel" role="tabpanel" id="pad-keys" aria-labelledby="tab-keys" hidden data-focus="gjof">
+  <div class="pad-art">
+    <svg viewBox="0 0 440 300" role="img" aria-label="Lyklaborð" data-en-aria-label="Keyboard"><rect class="body" x="14" y="50" width="412" height="196" rx="12"/><g data-k="Escape" data-a="hle"><rect class="btn" x="26.0" y="62" width="33.9" height="30" rx="4"/><text class="kbd-lbl" x="42.9" y="77.5">Esc</text></g><rect class="kbd-key" x="63.9" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="76.9" y="77.5">1</text><rect class="kbd-key" x="93.9" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="107.0" y="77.5">2</text><rect class="kbd-key" x="124.0" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="137.0" y="77.5">3</text><rect class="kbd-key" x="154.1" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="167.1" y="77.5">4</text><rect class="kbd-key" x="184.1" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="197.2" y="77.5">5</text><rect class="kbd-key" x="214.2" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="227.2" y="77.5">6</text><rect class="kbd-key" x="244.2" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="257.3" y="77.5">7</text><rect class="kbd-key" x="274.3" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="287.3" y="77.5">8</text><rect class="kbd-key" x="304.4" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="317.4" y="77.5">9</text><rect class="kbd-key" x="334.4" y="62" width="26.1" height="30" rx="4"/><text class="kbd-lbl" x="347.5" y="77.5">0</text><g data-k="Backspace"><rect class="btn" x="364.5" y="62" width="49.5" height="30" rx="4"/><text class="kbd-lbl" x="389.2" y="77.5">⌫</text></g><g data-k="Tab"><rect class="btn" x="26.0" y="97" width="40.0" height="30" rx="4"/><text class="kbd-lbl" x="46.0" y="112.5">Tab</text></g><g data-k="KeyQ"><rect class="btn" x="70.0" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="83.3" y="112.5">Q</text></g><g data-k="KeyW" data-a="gjof"><rect class="btn" x="100.7" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="114.0" y="112.5">W</text></g><g data-k="KeyE"><rect class="btn" x="131.3" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="144.7" y="112.5">E</text></g><g data-k="KeyR" data-a="aftur"><rect class="btn" x="162.0" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="175.3" y="112.5">R</text></g><rect class="kbd-key" x="192.7" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="206.0" y="112.5">T</text><rect class="kbd-key" x="223.3" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="236.7" y="112.5">Y</text><rect class="kbd-key" x="254.0" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="267.3" y="112.5">U</text><rect class="kbd-key" x="284.7" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="298.0" y="112.5">I</text><rect class="kbd-key" x="315.3" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="328.7" y="112.5">O</text><g data-k="KeyP" data-a="hle"><rect class="btn" x="346.0" y="97" width="26.7" height="30" rx="4"/><text class="kbd-lbl" x="359.3" y="112.5">P</text></g><rect class="kbd-key" x="376.7" y="97" width="37.3" height="30" rx="4"/><text class="kbd-lbl" x="395.3" y="112.5">Ð</text><rect class="kbd-key" x="26.0" y="132" width="48.6" height="30" rx="4"/><text class="kbd-lbl" x="50.3" y="147.5">Caps</text><g data-k="KeyA" data-a="styri"><rect class="btn" x="78.6" y="132" width="27.0" height="30" rx="4"/><text class="kbd-lbl" x="92.0" y="147.5">A</text></g><g data-k="KeyS" data-a="bremsa"><rect class="btn" x="109.5" y="132" width="27.0" height="30" rx="4"/><text class="kbd-lbl" x="123.0" y="147.5">S</text></g><g data-k="KeyD" data-a="styri"><rect class="btn" x="140.5" y="132" width="27.0" height="30" rx="4"/><text class="kbd-lbl" x="154.0" y="147.5">D</text></g><rect class="kbd-key" x="171.5" y="132" width="27.0" height="30" rx="4"/><text class="kbd-lbl" x="185.0" y="147.5">F</text><rect class="kbd-key" x="202.5" y="132" width="27.0" height="30" rx="4"/><text class="kbd-lbl" x="216.0" y="147.5">G</text><rect class="kbd-key" x="233.4" y="132" width="27.0" height="30" rx="4"/><text class="kbd-lbl" x="246.9" y="147.5">H</text><rect class="kbd-key" x="264.4" y="132" width="27.0" height="30" rx="4"/><text class="kbd-lbl" x="277.9" y="147.5">J</text><rect class="kbd-key" x="295.4" y="132" width="27.0" height="30" rx="4"/><text class="kbd-lbl" x="308.9" y="147.5">K</text><rect class="kbd-key" x="326.4" y="132" width="27.0" height="30" rx="4"/><text class="kbd-lbl" x="339.9" y="147.5">L</text><g data-k="Enter"><rect class="btn" x="357.3" y="132" width="56.7" height="30" rx="4"/><text class="kbd-lbl" x="385.7" y="147.5">Enter</text></g><g data-k="ShiftLeft" data-a="nitro"><rect class="btn" x="26.0" y="167" width="65.6" height="30" rx="4"/><text class="kbd-lbl" x="58.8" y="182.5">Shift</text></g><g data-k="KeyZ" data-a="nitro"><rect class="btn" x="95.6" y="167" width="29.8" height="30" rx="4"/><text class="kbd-lbl" x="110.5" y="182.5">Z</text></g><g data-k="KeyX"><rect class="btn" x="129.5" y="167" width="29.8" height="30" rx="4"/><text class="kbd-lbl" x="144.4" y="182.5">X</text></g><g data-k="KeyC"><rect class="btn" x="163.3" y="167" width="29.8" height="30" rx="4"/><text class="kbd-lbl" x="178.2" y="182.5">C</text></g><g data-k="KeyV" data-a="hlutur"><rect class="btn" x="197.1" y="167" width="29.8" height="30" rx="4"/><text class="kbd-lbl" x="212.0" y="182.5">V</text></g><g data-k="KeyB"><rect class="btn" x="230.9" y="167" width="29.8" height="30" rx="4"/><text class="kbd-lbl" x="245.9" y="182.5">B</text></g><rect class="kbd-key" x="264.8" y="167" width="29.8" height="30" rx="4"/><text class="kbd-lbl" x="279.7" y="182.5">N</text><rect class="kbd-key" x="298.6" y="167" width="29.8" height="30" rx="4"/><text class="kbd-lbl" x="313.5" y="182.5">M</text><g data-k="ShiftRight" data-a="nitro"><rect class="btn" x="332.4" y="167" width="47.7" height="30" rx="4"/><text class="kbd-lbl" x="356.3" y="182.5">Shift</text></g><g data-k="ArrowUp" data-a="gjof"><rect class="btn" x="384.2" y="167" width="29.8" height="30" rx="4"/><text class="kbd-lbl" x="399.1" y="182.5">↑</text></g><rect class="kbd-key" x="26.0" y="202" width="37.9" height="30" rx="4"/><text class="kbd-lbl" x="44.9" y="217.5">Ctrl</text><rect class="kbd-key" x="67.9" y="202" width="37.9" height="30" rx="4"/><text class="kbd-lbl" x="86.8" y="217.5">Alt</text><g data-k="Space" data-a="drift"><rect class="btn" x="109.7" y="202" width="163.1" height="30" rx="4"/><text class="kbd-lbl" x="191.2" y="217.5" data-en="Space">Bil</text></g><rect class="kbd-key" x="276.8" y="202" width="37.9" height="30" rx="4"/><text class="kbd-lbl" x="295.7" y="217.5">Alt</text><g data-k="ArrowLeft" data-a="styri"><rect class="btn" x="318.6" y="202" width="29.1" height="30" rx="4"/><text class="kbd-lbl" x="333.2" y="217.5">←</text></g><g data-k="ArrowDown" data-a="bremsa"><rect class="btn" x="351.8" y="202" width="29.1" height="30" rx="4"/><text class="kbd-lbl" x="366.3" y="217.5">↓</text></g><g data-k="ArrowRight" data-a="styri"><rect class="btn" x="384.9" y="202" width="29.1" height="30" rx="4"/><text class="kbd-lbl" x="399.4" y="217.5">→</text></g></svg>
+    <p class="status" data-status data-en="Press a key and it lights up here.">Ýttu á takka og hann lýsist upp hér.</p>
+  </div>
+  <div class="binds">
+    <h3 data-en="Keyboard">Lyklaborð</h3>
+    <h4 data-en="Driving">Akstur</h4>
+    <ul><li data-a="gjof"><span data-en="Throttle">Gjöf</span><span class="keys"><span class="chip hot">W</span><span data-en="or">eða</span><span class="chip hot">↑</span></span></li><li data-a="styri"><span data-en="Steer">Stýri</span><span class="keys"><span class="chip">A</span><span class="chip">D</span><span data-en="or">eða</span><span class="chip">←</span><span class="chip">→</span></span></li><li data-a="bremsa"><span data-en="Brake">Bremsa</span><span class="keys"><span class="chip">S</span><span data-en="or">eða</span><span class="chip">↓</span></span></li><li data-a="nitro"><span data-en="Nitro">Nitró</span><span class="keys"><span class="chip">Z</span><span data-en="or">eða</span><span class="chip">Shift</span></span></li><li data-a="drift"><span data-en="Drift / handbrake">Drift / handbremsa</span><span class="keys"><span class="chip" data-en="Space">Bil</span></span></li><li data-a="hlutur"><span data-en="Use item">Nota hlut</span><span class="keys"><span class="chip">V</span></span></li><li data-a="aftur"><span data-en="Recover">Aftur á braut</span><span class="keys"><span class="chip">R</span></span></li><li data-a="hle"><span data-en="Pause">Hlé</span><span class="keys"><span class="chip">Esc</span><span data-en="or">eða</span><span class="chip">P</span></span></li></ul>
+    
+  </div>
+</div>
+    <p class="pads-foot" data-en="Xbox controllers, wheels and pedals work too. Two players can share one computer: two controllers, or one keyboard between you.">Xbox-fjarstýringar, stýri og pedalar virka líka. Tveir geta spilað á sömu tölvu: með tvær fjarstýringar eða saman á einu lyklaborði.</p>
+  </section>
+
+  <section class="screen" id="saekja" aria-labelledby="h-saekja">
+    <div class="screen-head">
+      <h2 id="h-saekja" tabindex="-1" data-en="Download and install">Sækja og setja upp</h2>
+      <p data-en="Does your computer warn you? That is normal. The game is homemade and not signed by Apple or Microsoft, so your computer asks whether you trust it. Here is how to open it the first time.">Tölvan varar þig við? Það er eðlilegt. Leikurinn er heimasmíðaður og ekki undirritaður hjá Apple eða Microsoft, svo tölvan spyr hvort þú treystir honum. Svona opnarðu hann í fyrsta sinn.</p>
+    </div>
+    <div class="install">
+      <article class="os" data-os="mac" aria-labelledby="h-mac">
+        <div class="os-head"><div><h3 id="h-mac">Mac</h3><span class="meta" data-en="Apple Silicon (M1 or newer)">Apple Silicon (M1 eða nýrri)</span></div><span class="tag" data-en="Your computer">Þín tölva</span></div>
+        <a class="dl" href="https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.2.0/need-for-sandur-1.2.0-darwin-arm64.dmg" data-dl="mac"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span><span data-en="Download for Mac">Sækja fyrir Mac</span><small data-dl-info="mac">.dmg</small></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a>
+        <ol class="steps">
+          <li><span data-en-html="Open the &lt;b&gt;.dmg&lt;/b&gt; file and drag the game onto <span class=&quot;ui&quot;>Applications</span>.">Opnaðu <b>.dmg</b>-skrána og dragðu leikinn yfir á <span class="ui">Applications</span>.</span></li>
+          <li><span data-en-html="Open the game from Applications. Your Mac blocks it the first time: choose <span class=&quot;ui&quot;>Done</span>.">Opnaðu leikinn úr Applications. Makkinn stoppar hann í fyrsta skiptið: veldu <span class="ui">Done</span>.</span></li>
+          <li><span data-en-html="Open <span class=&quot;ui&quot;>System Settings</span> → <span class=&quot;ui&quot;>Privacy &amp;amp; Security</span>, scroll down and choose <span class=&quot;ui&quot;>Open Anyway</span>. Then open the game again.">Opnaðu <span class="ui">System Settings</span> → <span class="ui">Privacy &amp; Security</span>, flettu niður og veldu <span class="ui">Open Anyway</span>. Opnaðu svo leikinn aftur.</span></li>
+        </ol>
+        <div class="mock" aria-hidden="true">
+          <div class="mock-bar mac"><i></i><i></i><i></i><span>Privacy &amp; Security</span></div>
+          <div class="mock-body">
+            <p class="mock-h">Security</p>
+            <div class="mock-row"><p>“Need For Speed: Ingjaldssandur” was blocked to protect your Mac.</p><span class="btn-fake hl">Open Anyway</span></div>
+          </div>
+          <span class="callout" data-en="here!">hér!</span>
+        </div>
+        <p class="why" data-en-html="On older macOS (14 and earlier) you can right-click the game and choose <span class=&quot;ui&quot;>Open</span> instead. You only do this once.">Á eldri macOS (14 og eldra) dugar að hægrismella á leikinn og velja <span class="ui">Open</span>. Þetta þarf bara einu sinni.</p>
+      </article>
+      <article class="os" data-os="win" aria-labelledby="h-win">
+        <div class="os-head"><div><h3 id="h-win">Windows</h3><span class="meta" data-en="x64 · installs for your account">x64 · setur upp fyrir þinn aðgang</span></div><span class="tag" data-en="Your computer">Þín tölva</span></div>
+        <a class="dl" href="https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.2.0/need-for-sandur-1.2.0-win32-x64-setup.exe" data-dl="win"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span><span data-en="Download for Windows">Sækja fyrir Windows</span><small data-dl-info="win">setup .exe</small></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a>
+        <ol class="steps">
+          <li><span data-en-html="Open the <b>setup.exe</b> you downloaded.">Opnaðu <b>setup.exe</b>-skrána sem þú sóttir.</span></li>
+          <li><span data-en-html="If <span class=&quot;ui&quot;>Windows protected your PC</span> appears, choose <span class=&quot;ui&quot;>More info</span>, then <span class=&quot;ui&quot;>Run anyway</span>.">Ef <span class="ui">Windows protected your PC</span> birtist: veldu <span class="ui">More info</span> og svo <span class="ui">Run anyway</span>.</span></li>
+          <li><span data-en-html="Choose Icelandic or English, then <b>Install</b>. Next time, search for <b>Ingjaldssandur</b> in Start.">Veldu íslensku eða ensku og <b>Setja upp</b>. Næst finnurðu <b>Ingjaldssandur</b> í Start.</span></li>
+        </ol>
+        <div class="mock win" aria-hidden="true">
+          <div class="mock-bar"><span>Windows protected your PC</span></div>
+          <div class="mock-body">
+            <p>Microsoft Defender SmartScreen prevented an unrecognized app from starting.</p>
+            <p><span class="link-fake hl">More info</span><span class="callout" data-en="first">fyrst</span></p>
+            <p class="mock-foot"><span class="btn-fake hl">Run anyway</span><span class="btn-fake ghost">Don’t run</span><span class="callout" data-en="then">svo</span></p>
+          </div>
+        </div>
+        <p class="why" data-en="SmartScreen asks because the installer is not signed. The game plays offline.">SmartScreen spyr af því að uppsetningin er ekki undirrituð. Leikurinn spilast án nets.</p>
+      </article>
+    </div>
+    <div class="which" data-which>
+      <h3 data-en="Which file is mine?">Hvaða skrá er mín?</h3>
+      <p data-en-html="The button opens the release page on GitHub. Mac: the file ending in &lt;code&gt;darwin-arm64.dmg&lt;/code&gt;. Windows: the file ending in &lt;code&gt;win32-x64-setup.exe&lt;/code&gt;.">Hnappurinn opnar útgáfusíðuna á GitHub. Mac: skráin sem endar á <code>darwin-arm64.dmg</code>. Windows: skráin sem endar á <code>win32-x64-setup.exe</code>.</p>
+    </div>
+    <div class="first">
+      <h3 data-en="First lap">Fyrsti hringurinn</h3>
+      <p data-en-html="The game opens in Icelandic; choose <b>English</b> at the top right. Pick <b>Quick race</b>, hold <b>W</b> to go and steer in short taps.">Leikurinn opnast á íslensku. Veldu <b>Hraðkeppni</b>, haltu inni <b>W</b> og beygðu í stuttum smellum.</p>
+      <div class="keys" aria-hidden="true"><span class="k hot">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span><span class="k">Esc</span></div>
+    </div>
+    <div class="phone-note" data-phone-note>
+      <p data-en="On a phone? The game is for Mac and Windows. Send yourself the link and download it on your computer.">Í símanum? Leikurinn er fyrir Mac og Windows. Sendu þér hlekkinn og sæktu hann í tölvunni.</p>
+      <button class="copy" type="button" data-copy-link data-en="Copy link">Afrita hlekk</button>
+    </div>
+    <p class="release"><a href="https://github.com/ivarhuni/ingjaldssandur_nfs/releases/latest"><svg class="i" aria-hidden="true"><use href="#i-out"/></svg><span data-en="Release page on GitHub">Útgáfusíðan á GitHub</span></a><a href="https://github.com/ivarhuni/ingjaldssandur_nfs/releases"><svg class="i" aria-hidden="true"><use href="#i-out"/></svg><span data-en="All releases">Allar útgáfur</span></a></p>
+  </section>
+
+  <section class="finale" aria-labelledby="h-finale">
+    <img src="img/road.webp" width="1672" height="229" loading="lazy" decoding="async" alt="">
+    <h2 id="h-finale" data-en="See you in the valley.">Sjáumst á Sandinum.</h2>
+    <p data-en="Download, open, and hand over the controller.">Sæktu, opnaðu og réttu næsta manni fjarstýringuna.</p>
+    <ul class="menu">
+        <li style="--n:0"><a class="row primary" href="https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.2.0/need-for-sandur-1.2.0-darwin-arm64.dmg" data-dl="mac"><span class="pic" aria-hidden="true"><svg><use href="#p-mac"/></svg></span><span><span data-en="Download for Mac">Sækja fyrir Mac</span></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+        <li style="--n:1"><a class="row" href="https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.2.0/need-for-sandur-1.2.0-win32-x64-setup.exe" data-dl="win"><span class="pic" aria-hidden="true"><svg><use href="#p-win"/></svg></span><span><span data-en="Download for Windows">Sækja fyrir Windows</span></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+        <li style="--n:2"><a class="row" href="#valmynd"><span class="pic" aria-hidden="true"><svg><use href="#p-up"/></svg></span><span><span data-en="Main menu">Aðalvalmynd</span></span><svg class="i go" aria-hidden="true"><use href="#i-go"/></svg></a></li>
+    </ul>
+  </section>
+</div>
+</main>
+
+<footer class="site-foot">
+  <div class="foot-text">
+    <p data-en="A homemade family game about Ingjaldssandur in the Westfjords. The pictures, characters and cars are original. The circuits are a game, not travel directions.">Heimagerður fjölskylduleikur um Ingjaldssand á Vestfjörðum. Myndir, persónur og bílar eru frumsamin. Brautirnar eru leikur, ekki ferðaleiðir.</p>
+    <p data-en="Need for Speed, PlayStation, DualSense, DualShock, Nintendo Switch, Joy-Con, Xbox, Mazda and Massey Ferguson are trademarks of their owners. The game is a homemade family project, unofficial and not affiliated with them.">Need for Speed, PlayStation, DualSense, DualShock, Nintendo Switch, Joy-Con, Xbox, Mazda og Massey Ferguson eru vörumerki eigenda sinna. Leikurinn er heimagert fjölskylduverkefni, óopinber og ótengdur þeim.</p>
+    <p data-en="No trackers and no cookies.">Engir rekjarar og engar vafrakökur.</p>
+  </div>
+  <button class="lang" type="button" data-lang-toggle aria-label="English · Skipta yfir á ensku" data-en-aria-label="Íslenska · Switch to Icelandic" data-en="Íslenska">English</button>
+</footer>
+
+</body>
+</html>
