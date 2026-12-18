@@ -210,7 +210,7 @@
   addEventListener('blur', () => $$('g.pressed').forEach(g => g.classList.remove('pressed')));
 
   /* ---------- Sections and the main menu ---------- */
-  const sections = ['stiklur', 'leikleidir', 'myndir', 'fjarstyringar', 'saekja'].map(id => document.getElementById(id));
+  const sections = ['stiklur', 'nytt', 'leikleidir', 'myndir', 'fjarstyringar', 'saekja'].map(id => document.getElementById(id));
   const tabLinks = $$('.tabs a');
   let current = -1;
   function markSection(i) {
