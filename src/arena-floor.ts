@@ -1,9 +1,10 @@
 import * as T from 'three'
+import { airRaceGateName } from './air-race-gates'
 import { airstripFrame } from './airstrip'
 import type { FieldContext } from './field'
 import { activeGraphics } from './graphics'
 import { arenaNameLines } from './arena-name'
-import { arenaRadius } from './arena-sim'
+import { arenaRadius, type ArenaLayout } from './arena-sim'
 import { terrainFor } from './terrain-height'
 
 const tau=Math.PI*2
@@ -20,7 +21,9 @@ function generator() {
 
 // The old airstrip stays untouched. Each bay points from the driver's
 // actual starting slot to the centre of this temporary festival deck.
-function festivalFloor(winter:boolean, drivers:number) {
+// The crate town stands inside its own tyre wall, so it drops the ring's
+// launch bays and rim paint: nothing on its deck marks a ring-out edge.
+function festivalFloor(winter:boolean, drivers:number, town:boolean) {
   const c=document.createElement('canvas')
   const detail=activeGraphics().model
   const size=c.width=c.height=detail==='high'?4096:detail==='medium'?3072:2048
@@ -69,7 +72,7 @@ function festivalFloor(winter:boolean, drivers:number) {
   for(const v of [20,36,52]) line(v+4,7.8,'#13172913')
   // Wide launch ribbons are visible from the chase camera. Repeating
   // arrowheads lead a driver through the otherwise empty outer third.
-  for(let i=0;i<drivers;i++) {
+  for(let i=0;i<(town?0:drivers);i++) {
     g.save()
     g.rotate(-i*tau/drivers)
     const tint=i%2?blue:red
@@ -92,11 +95,13 @@ function festivalFloor(winter:boolean, drivers:number) {
     g.restore()
   }
   // A single, continuous edge line is also the simulated ring-out limit.
-  line(r-2.1,5.3,ink)
-  line(r-4.9,.24,red)
-  line(r-5.36,.13,white)
-  line(r,.37,white)
-  for(let i=0;i<96;i++) {
+  if(!town) {
+    line(r-2.1,5.3,ink)
+    line(r-4.9,.24,red)
+    line(r-5.36,.13,white)
+    line(r,.37,white)
+  }
+  for(let i=0;i<(town?0:96);i++) {
     line(r-.72,.77,i%2?red:white,.001,tau/96-.001)
     chevron(r-2.64,1.86,1.1,1.05,red)
     g.fillStyle='#dae8f880'
@@ -252,7 +257,8 @@ function pennants(ctx:FieldContext,count:number) {
   return mesh
 }
 
-export function arenaFloor(ctx:FieldContext,drivers:number) {
+export function arenaFloor(ctx:FieldContext,drivers:number,layout:ArenaLayout='ring') {
+  const town=layout==='town'
   const center=airstripFrame(ctx.track).at(274)
   function ground(a:number,r:number) {
     return ctx.ground(center.x+Math.sin(a)*r,center.z+Math.cos(a)*r)
@@ -272,8 +278,11 @@ export function arenaFloor(ctx:FieldContext,drivers:number) {
   root.name='Flugvöllur · Karmageddon'
   root.position.set(center.x,high+1.58,center.z)
   ctx.root.add(root)
+  let scene:T.Object3D=ctx.root
+  while(scene.parent) scene=scene.parent
+  clearDeck(scene,center.x,center.z)
   const mat=new T.MeshStandardMaterial({
-    map:festivalFloor(ctx.winter,drivers),roughnessMap:deckGrain(),
+    map:festivalFloor(ctx.winter,drivers,town),roughnessMap:deckGrain(),
     roughness:ctx.light==='rain'?.57:.98,metalness:.045,envMapIntensity:.21,
   })
   mat.onBeforeCompile=shader=>{
@@ -293,7 +302,7 @@ export function arenaFloor(ctx:FieldContext,drivers:number) {
   plinth.position.y=-depth/2
   root.add(plinth)
 
-  const gates=8, segments=96
+  const gates=8, segments=town?0:96
   const lamps=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({toneMapped:false}),segments+gates*6)
   const posts=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.54,metalness:.62}),gates*8)
   const sponsor=new T.InstancedMesh(new T.PlaneGeometry(10,2.5),
@@ -338,6 +347,22 @@ export function arenaFloor(ctx:FieldContext,drivers:number) {
   }
   root.add(posts,lamps,sponsor,cloth)
   return root
+}
+
+// The airfield's inflatable race pylons stand on the runway under the deck
+// and poke up through it, where cars would drive through them. Drop every
+// pylon triangle over the deck; the pylons beyond its rim stay.
+export function clearDeck(scene:T.Object3D,x:number,z:number,reach=deckRadius) {
+  const gates=scene.getObjectByName(airRaceGateName)
+  if(!(gates instanceof T.Mesh) || !gates.geometry.index) return
+  const geometry:T.BufferGeometry=gates.geometry, index=geometry.index!, p=geometry.getAttribute('position')
+  const over=(v:number)=>Math.hypot(p.getX(v)-x,p.getZ(v)-z)<reach
+  const kept:number[]=[]
+  for(let i=0;i<index.count;i+=3) {
+    const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2)
+    if(!over(a) && !over(b) && !over(c)) kept.push(a,b,c)
+  }
+  if(kept.length<index.count) geometry.setIndex(kept)
 }
 
 // One instanced batch retains recent pairs of skid marks from the entire

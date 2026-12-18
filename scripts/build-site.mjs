@@ -10,7 +10,11 @@ import { fileURLToPath } from 'node:url'
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const RELEASES = 'https://github.com/ivarhuni/ingjaldssandur_nfs/releases'
 const MB = 1e6
-const BUDGET = { film: 28 * MB, media: 60 * MB, poster: 90 * 1e3 }
+// GitHub Pages takes 1 GB in all and 100 MB a file; these keep a visit light. A film loads only when played.
+const BUDGET = { main: 28 * MB, archive: 18 * MB, media: 120 * MB, poster: 90 * 1e3 }
+// How a film is encoded by tier (data-tier in index.html): the main trailers in 720p, the archive smaller.
+const TIERS = { main: { width: 1280, height: 720, crf: 24, video: 2000 }, archive: { width: 1024, height: 576, crf: 25, video: 1300 } }
+const AUDIO = 128 // kbit/s
 
 const args = process.argv.slice(2)
 const flag = name => args.includes('--' + name)
@@ -48,13 +52,14 @@ function fail(message) { console.error('build-site: ' + message); process.exit(1
 const notes = []
 const note = s => { notes.push(s); console.log(s) }
 
-// 1. Copy the site. README.md documents the folder and is not published.
+// 1. Copy the site. README.md and the agent notes document the folder and are not published.
 rmSync(out, { recursive: true, force: true })
-cpSync(join(repo, 'site'), out, { recursive: true, filter: p => !/(^|[\\/])(README\.md|\.DS_Store)$/.test(p) && !p.endsWith(sep + 'media' + sep + '.gitkeep') })
+cpSync(join(repo, 'site'), out, { recursive: true, filter: p => !/(^|[\\/])(README\.md|AGENTS\.md|CLAUDE\.md|\.DS_Store)$/.test(p) && !p.endsWith(sep + 'media' + sep + '.gitkeep') })
 mkdirSync(join(out, 'media'), { recursive: true })
 let html = readFileSync(join(out, 'index.html'), 'utf8')
 
-// 2. Trailer slots: every <li class="trailer" data-slot="..."> in index.html.
+// 2. Trailer slots: every <li class="trailer" data-slot="..."> in index.html. A slot marked data-optional is
+// published only when its film is there; any other slot without a film shows its poster as "On its way".
 const probe = file => JSON.parse(run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate', '-of', 'json', file]))
 const plural = (n, one, many) => (n % 10 === 1 && n % 100 !== 11 ? one : many)
 function spoken(seconds) {
@@ -63,19 +68,22 @@ function spoken(seconds) {
   const en = [m && m + ' ' + (m === 1 ? 'minute' : 'minutes'), s && s + ' ' + (s === 1 ? 'second' : 'seconds')].filter(Boolean).join(' ')
   return { is, en }
 }
-function encode(slot, src, info) {
+function encode(slot, src, info, tier) {
   const st = statSync(src)
-  const target = join(cache, slot + '-' + st.size + '-' + Math.round(st.mtimeMs) + '.mp4')
+  const { width, height, crf, video: cap } = TIERS[tier]
+  // The cap follows the film's length, so a long film still lands under its budget (3% is kept for the container).
+  const rate = Math.min(cap, Math.floor(BUDGET[tier] * 0.97 * 8 / 1000 / Number(info.format.duration) - AUDIO))
+  const target = join(cache, [slot, height, crf, rate, st.size, Math.round(st.mtimeMs)].join('-') + '.mp4')
   if (existsSync(target)) return target
   mkdirSync(cache, { recursive: true })
   const video = info.streams.find(s => s.codec_type === 'video')
   const [num, den] = String(video.avg_frame_rate || '30/1').split('/').map(Number)
   const fps = Math.min(30, den ? num / den : 30)
-  console.log('Encoding ' + slot + ' for the web (1280x720, H.264 High, CRF 24, 2 Mbit/s cap)...')
+  console.log('Encoding ' + slot + ' for the web (' + width + 'x' + height + ', H.264 High, CRF ' + crf + ', ' + rate + ' kbit/s cap)...')
   run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-map_metadata', '-1',
-    '-vf', 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=' + fps,
-    '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-preset', 'slow', '-crf', '24', '-maxrate', '2M', '-bufsize', '4M',
-    '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', target + '.part.mp4'])
+    '-vf', 'scale=' + width + ':' + height + ':force_original_aspect_ratio=decrease,pad=' + width + ':' + height + ':(ow-iw)/2:(oh-ih)/2,fps=' + fps,
+    '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-preset', 'slow', '-crf', String(crf), '-maxrate', rate + 'k', '-bufsize', 2 * rate + 'k',
+    '-c:a', 'aac', '-b:a', AUDIO + 'k', '-movflags', '+faststart', target + '.part.mp4'])
   cpSync(target + '.part.mp4', target)
   rmSync(target + '.part.mp4')
   return target
@@ -110,17 +118,25 @@ const slots = [...html.matchAll(/<li class="trailer" data-slot="([a-z0-9-]+)"[^>
 if (!slots.length) fail('No trailer slots found in site/index.html')
 for (const [block, slot] of slots) {
   const src = join(media, slot + '.mp4')
+  const tier = (block.match(/^<li[^>]* data-tier="([a-z]+)"/) || [])[1]
+  if (!TIERS[tier]) fail('Slot ' + slot + ' needs data-tier="main" or data-tier="archive"')
+  const optional = /^<li[^>]* data-optional\b/.test(block)
+  if (optional && !existsSync(src)) { html = html.replace(block, ''); note('Slot ' + slot + ': no film at ' + relative(repo, src) + '. Optional, so the page leaves it out.'); continue }
   if (!existsSync(src)) { note('Slot ' + slot + ': no film at ' + relative(repo, src) + '. The tile shows its poster as "On its way".'); continue }
   let film = src, info = null
   if (tools.ffprobe) info = probe(src)
-  if (!flag('no-encode') && tools.ffmpeg && info) film = encode(slot, src, info)
+  if (!flag('no-encode') && tools.ffmpeg && info) film = encode(slot, src, info, tier)
   if (film !== src) info = probe(film)
   const size = statSync(film).size
-  if (size > BUDGET.film) { note('Slot ' + slot + ': ' + (size / MB).toFixed(1) + ' MB is over the 28 MB budget. Left out; the tile stays "On its way".'); continue }
+  if (size > BUDGET[tier]) {
+    if (optional) html = html.replace(block, '')
+    note('Slot ' + slot + ': ' + (size / MB).toFixed(1) + ' MB is over the ' + BUDGET[tier] / MB + ' MB budget for a' + (tier === 'main' ? ' main' : 'n archive') + ' film. Left out' + (optional ? '.' : '; the tile stays "On its way".'))
+    continue
+  }
   cpSync(film, join(out, 'media', slot + '.mp4'))
   mediaBytes += size
-  const duration = info ? Math.round(Number(info.format.duration)) : 0
-  let next = block.replace('data-state="pending"', 'data-state="ready"').replace(/data-href="/, 'href="')
+  const duration = info ? Math.floor(Number(info.format.duration) + 0.1) : 0 // whole seconds, as the player shows them
+  let next = block.replace('data-state="pending"', 'data-state="ready"').replace(/ data-optional hidden(?=[ >])/, '').replace(/data-href="/, 'href="')
   if (duration) {
     const title = (block.match(/data-title="([^"]*)"/) || [, slot])[1]
     const words = spoken(duration)
@@ -138,13 +154,13 @@ for (const [block, slot] of slots) {
   } else if (vttWanted) next = next.replace(/ data-vtt="[^"]*"/, '')
   let t = null
   if (!flag('keep-posters') && tools.ffmpeg && tools.cwebp && duration) {
-    const preferred = Number(posterAt[slot] ?? (block.match(/data-poster-at="(\d+)"/) || [])[1] ?? 0)
+    const preferred = Number(posterAt[slot] ?? (block.match(/data-poster-at="(\d+(?:\.\d+)?)"/) || [])[1] ?? 0)
     t = poster(slot, film, duration, preferred)
   }
   html = html.replace(block, () => next)
   note('Slot ' + slot + ': ' + (size / MB).toFixed(1) + ' MB, ' + duration + ' s' + (subtitled ? ', Icelandic subtitles' : '') + (t !== null ? ', poster from ' + t + ' s' : ', committed poster'))
 }
-if (mediaBytes > BUDGET.media) fail('media/ is ' + (mediaBytes / MB).toFixed(1) + ' MB, over the 60 MB budget')
+if (mediaBytes > BUDGET.media) fail('media/ is ' + (mediaBytes / MB).toFixed(1) + ' MB, over the ' + BUDGET.media / MB + ' MB budget')
 
 // 3. Download buttons: straight to this version's files when the version is known. The links name the
 // tag (v<version>), so they keep working after a later release becomes latest.
@@ -158,7 +174,7 @@ if (version) {
 
 writeFileSync(join(out, 'index.html'), html)
 
-// 5. Checks: the published tree carries no home paths or e-mail addresses, and stays within budget.
+// 4. Checks: the published tree carries no home paths or e-mail addresses, and stays within budget.
 const files = []
 const walk = dir => readdirSync(dir, { withFileTypes: true }).forEach(e => (e.isDirectory() ? walk(join(dir, e.name)) : files.push(join(dir, e.name))))
 walk(out)
@@ -169,6 +185,8 @@ for (const f of textual) {
   const mail = s.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/)
   if (mail) fail('E-mail address ' + mail[0] + ' in ' + relative(out, f))
 }
+// A waiting tile names its film in data-href and data-vtt; everything else the page names must be there.
+for (const [, ref] of html.replace(/ data-(?:href|vtt)="[^"]*"/g, '').matchAll(/["' ,]((?:img|media|fonts|css|js)\/[A-Za-z0-9._-]+)/g)) if (!existsSync(join(out, ref))) fail('index.html names ' + ref + ', which is not in the published folder')
 const top = readdirSync(out).sort()
 const allowed = ['.nojekyll', 'css', 'fonts', 'img', 'index.html', 'js', 'media']
 const extra = top.filter(n => !allowed.includes(n))
@@ -176,7 +194,7 @@ if (extra.length) fail('Unexpected entries in the published folder: ' + extra.jo
 const weight = files.filter(f => !f.includes(sep + 'media' + sep)).reduce((a, f) => a + statSync(f).size, 0)
 console.log('Built ' + relative(repo, out) + ': ' + files.length + ' files, ' + (weight / MB).toFixed(2) + ' MB without films, ' + (mediaBytes / MB).toFixed(1) + ' MB of films.')
 
-// 6. Optional preview server, loopback only, with byte ranges for video seeking.
+// 5. Optional preview server, loopback only, with byte ranges for video seeking.
 if (flag('serve')) {
   const port = Number(option('serve', '4780')) || 4780
   const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.vtt': 'text/vtt; charset=utf-8', '.txt': 'text/plain; charset=utf-8' }

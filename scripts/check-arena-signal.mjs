@@ -2,8 +2,11 @@
 // in the chase camera at 1280x720 a breakable 40 m away is at least 35%
 // tape yellow and shows more tape than wood, in day, sunset, aurora, rain
 // and winter; a greyscale capture still separates breakable from solid by
-// stripe and crack mark. Uses the real Stage, sky and deck with the prop
-// kit placed on it, the highlight off. Layout check, not a timing run.
+// stripe and crack mark. The Saga's kinds (story decision Y15) pass the
+// same measure on the same deck: tape on white snow, on a straw bale and on
+// paper, placed where the crate town has its crates, fish crates and
+// parcels. Uses the real Stage, sky and deck with the prop kit placed on
+// it, the highlight off. Layout check, not a timing run.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -33,7 +36,10 @@ const vite=await createServer({cacheDir:join(out,'vite'),server:{host:'127.0.0.1
           import { townPlan } from '/src/arena-town-plan.ts'
           import { pixelClass } from '/src/arena-signal.ts'
           import * as T from '/node_modules/three/build/three.module.js'
-          const world=new ArenaWorld(), probe=new Breakables()
+          const world=new ArenaWorld()
+          const swap={crate:'snow',fishCrate:'hay',parcel:'paper'}
+          const sagaPlan={...townPlan,sites:townPlan.sites.map(s=>({...s,kind:swap[s.kind]??s.kind}))}
+          let probe=new Breakables()
           const inside=(x,z,m)=>world.free(x,z,m)
           // Chase camera of src/arena.ts: boom 8.65 m at 5.25 m, aimed 4 m ahead.
           function pose(unit,distance) {
@@ -94,21 +100,31 @@ const vite=await createServer({cacheDir:join(out,'vite'),server:{host:'127.0.0.1
             return true
           }
           let stage,deck,props,town
-          window.prepare=({light,winter})=>{
+          window.prepare=({light,winter,saga=false})=>{
             const profile=readProfile(JSON.stringify({winter,light}))
             stage??=new Stage(document.querySelector('#scene'),profile)
             stage.p.winter=winter
             const root=stage.field(arenaTrack,light,true,winter)
             deck=arenaFloor({root,light,winter,track:arenaTrack,ground:terrainFor(arenaTrack).height,motion:false},6)
-            town=new Breakables()
-            props=new TownProps(town,false)
+            const plan=saga?sagaPlan:townPlan
+            probe=town=new Breakables(plan)
+            props=new TownProps(town,false,plan)
             deck.add(props.root)
             props.update(0)
             stage.prepareField(root)
           }
-          window.capture=({kind,solid,distance,name})=>{
+          window.capture=({kind,solid,distance,name,highlight=false})=>{
             const p=solid?findSolid(solid,distance):find(kind,distance)
             if(!p) return {error:'no clear line to '+(solid??kind)+' at '+distance+' m'}
+            // A4: rim the measured unit exactly as the forward-cone highlight
+            // does (signal y = 1), or nothing.
+            props.highlight(1e6,1e6,0)
+            if(highlight && !p.solid) {
+              const signal=props.signal(p.unit)
+              signal.setY(props.slot[p.unit].index,1)
+              signal.needsUpdate=true
+            }
+            const lit=!p.solid && !!props.signal(p.unit).getY(props.slot[p.unit].index)
             const eye=new T.Vector3(p.car.x-p.fx*8.65,5.25,p.car.z-p.fz*8.65).add(deck.position)
             const target=new T.Vector3(p.car.x+p.fx*4,.62,p.car.z+p.fz*4).add(deck.position)
             for(let i=0;i<4;i++) stage.drawField(eye,target,55,1/30)
@@ -160,7 +176,7 @@ const vite=await createServer({cacheDir:join(out,'vite'),server:{host:'127.0.0.1
             const colour=c.toDataURL('image/png')
             g.filter='grayscale(1)'; g.drawImage(renderer.domElement,0,0); g.filter='none'
             const grey=c.toDataURL('image/png')
-            return {name,kind:p.solid?'solid':town.sites[town.units[p.unit].site].kind,distance,pixels:total,
+            return {name,lit,kind:p.solid?'solid':town.sites[town.units[p.unit].site].kind,distance,pixels:total,
               counts,tape:counts.tape/Math.max(1,total),wood:counts.wood/Math.max(1,total),
               dark:lum.filter(l=>l<.25).length/Math.max(1,total),bright:lum.filter(l=>l>.55).length/Math.max(1,total),
               edgeDensity:edges/Math.max(1,rows),size:[W,H],colour,grey}
@@ -212,6 +228,31 @@ try {
       assert.ok(crate.bright>=.25,'the tape stays bright in greyscale')
       assert.ok(crate.edgeDensity>=3*Math.max(.01,wall.edgeDensity),'stripes separate the crate from the wall: '+
         crate.edgeDensity.toFixed(3)+' vs '+wall.edgeDensity.toFixed(3))
+      // A4 on: the highlight rims the crate ahead without bleaching its tape
+      // or its stripes.
+      const plain=await save(await page.evaluate(o=>window.capture(o),{kind:'crate',distance:10,name:'highlight-day-crate-10m-off'}))
+      const lit=await save(await page.evaluate(o=>window.capture(o),{kind:'crate',distance:10,highlight:true,name:'highlight-day-crate-10m-on'}))
+      assert.ok(!plain.error && !lit.error,plain.error??lit.error)
+      assert.ok(lit.lit && !plain.lit,'the highlight lights the measured crate only when on')
+      assert.ok(lit.tape>=minimumTape && lit.tape>=.85*plain.tape,'highlighted tape share '+lit.tape.toFixed(3)+' vs '+plain.tape.toFixed(3))
+      assert.ok(lit.counts.tape>lit.counts.wood,'highlighted crate keeps more tape than wood')
+      assert.ok(lit.edgeDensity>=.7*plain.edgeDensity,'highlighted stripes '+lit.edgeDensity.toFixed(3)+' vs '+plain.edgeDensity.toFixed(3))
+    }
+    await page.evaluate(()=>window.release())
+    await page.evaluate(o=>window.prepare(o),{...c,saga:true})
+    for(const kind of ['snow','hay','paper']) {
+      const r=await save(await page.evaluate(o=>window.capture(o),{kind,distance:40,name:'signal-'+c.name+'-'+kind+'-40m'}))
+      assert.ok(!r.error,r.error)
+      assert.ok(r.pixels>=60,c.name+' '+kind+' covers enough pixels: '+r.pixels)
+      assert.ok(r.tape>=minimumTape,c.name+' '+kind+' tape share '+r.tape.toFixed(3))
+      assert.ok(r.counts.tape>r.counts.wood,c.name+' '+kind+' more tape than wood')
+    }
+    if(c.name==='day') {
+      const snow=await save(await page.evaluate(o=>window.capture(o),{kind:'snow',distance:14,name:'greyscale-day-snow-14m'}))
+      const wall=await save(await page.evaluate(o=>window.capture(o),{solid:'harbour-wall',distance:14,name:'greyscale-day-wall-14m-saga'}))
+      assert.ok(!snow.error && !wall.error,snow.error??wall.error)
+      assert.ok(snow.edgeDensity>=3*Math.max(.01,wall.edgeDensity),'stripes separate the snow block from the wall: '+
+        snow.edgeDensity.toFixed(3)+' vs '+wall.edgeDensity.toFixed(3))
     }
     await page.evaluate(()=>window.release())
   }

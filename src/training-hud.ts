@@ -44,7 +44,7 @@ export function trainingCue(r:LessonState):Cue {
       hint:tr('Hold clutch, tap to shift','Haltu kúplingunni inni'),action:'shiftDown',with:'clutch',gesture:'tap'}
     switch(icon) {
       case 'turbo': case 'bale': case 'tyre': case 'oil': case 'shield': case 'magnet':
-        return gas(itemName(icon),r.automaticUse?tr('The car used the item','Bíllinn notaði hlutinn'):tr('Item used! Drive on','Flott! Aktu áfram'),icon)
+        return gas(itemName(icon,true),r.automaticUse?tr('The car used the item','Bíllinn notaði hlutinn'):tr('Item used! Drive on','Flott! Aktu áfram'),icon)
     }
     return gas(tr('Keep going!','Áfram!'),tr('Follow the road to the next sign','Fylgdu veginum að næsta skilti'))
   }
@@ -82,10 +82,10 @@ export function trainingCue(r:LessonState):Cue {
     default:
       if(r.items.player.held!==icon) return gas(tr('Get a cog','Náðu í tannhjól'),
         tr('Drive through the gold wheel','Aktu í gegnum gullhjólið'),'cog')
-      if(r.items.itemQueued) return gas(itemName(icon),tr('Ready to go!','Allt klárt!'),icon)
+      if(r.items.itemQueued) return gas(itemName(icon,true),tr('Ready to go!','Allt klárt!'),icon)
       if(icon==='shield' && r.items.player.warning>0) return {icon,title:tr('Guard now!','Verstu núna!'),
         hint:tr('A bale is coming','Heyrúlla á leiðinni'),action:'item',gesture:'tap'}
-      return {icon,title:itemName(icon),hint:itemHint(icon),action:'item',gesture:'tap'}
+      return {icon,title:itemName(icon,true),hint:itemHint(icon,true),action:'item',gesture:'tap'}
   }
 }
 

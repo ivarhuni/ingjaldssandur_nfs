@@ -20,7 +20,7 @@ try {
   const click=async name=>{
     await act(name).click()
     // A mode with a second local seat asks for the player count first.
-    if(['cup','race','map','story'].includes(name) && await page.evaluate(()=>document.body.dataset.screen==='players'))
+    if(['cup','race','map','story','arena'].includes(name) && await page.evaluate(()=>document.body.dataset.screen==='players'))
       await act('players-1').click()
   }
   const screen=id=>page.waitForSelector('body[data-screen="'+id+'"]')

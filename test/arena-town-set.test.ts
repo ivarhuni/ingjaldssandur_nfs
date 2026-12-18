@@ -22,7 +22,7 @@ const car = (x: number, z: number, vx: number, vz: number): Mover => ({ slot: 1,
 test('every mesh maps to a plan entry and a declared class, and every plan prop is drawn', () => {
   const { set } = build()
   const sites = new Set(townPlan.sites.map(s => s.id)), solids = new Set(townPlan.solids.map(s => s.id))
-  const extras = new Set([townPlan.conveyor.id, townPlan.plane.id])
+  const extras = new Set([townPlan.conveyor.id, townPlan.plane.id, townPlan.loop.id, ...townPlan.surfaces.map(s => s.id), ...townPlan.pads.map(p => p.id)])
   const drawnSites = new Set<string>(), drawnSolids = new Set<string>()
   for (const m of meshes(set.root)) {
     const d = m.userData
@@ -43,6 +43,10 @@ test('every mesh maps to a plan entry and a declared class, and every plan prop 
   }
   assert.deepEqual([...sites].filter(id => !drawnSites.has(id)), [])
   assert.deepEqual([...solids].filter(id => !drawnSolids.has(id)), [])
+  // Every raised surface and boost pad is drawn, and none of them breaks.
+  const drawnPlan = new Set(meshes(set.root).flatMap(m => [m.userData.plan ?? []].flat() as string[]))
+  for (const id of [...townPlan.surfaces.map(s => s.id), ...townPlan.pads.map(p => p.id)]) assert.ok(drawnPlan.has(id), id + ' is drawn')
+  for (const m of meshes(set.root)) if ([m.userData.plan ?? []].flat().some((id: string) => extras.has(id))) assert.notEqual(m.userData.propClass, 'breakable', m.name)
   assert.deepEqual(lintProps(set.declarations()), [])
 })
 
@@ -92,7 +96,7 @@ test('arcs obey A3: tape only in flight, at most 2 s, then fade to raw wood in 0
   const { town, set } = build()
   const site = townPlan.sites.findIndex(s => s.id === 'castle-keep')
   const [base] = town.members[site], u = town.units[base]
-  town.touch(1, car(u.x - u.w / 2 - .9, u.z, 12, 0))
+  town.touch(1, { ...car(u.x - u.w / 2 - .9, u.z, 12, 0), y: u.y })
   let longest = 0
   for (let i = 0; i < 360; i++) {
     set.update(1 / 120)
@@ -164,7 +168,7 @@ test('the tyre wall rings all eight flats and a hit flashes only its flat', () =
 
 test('every plan solid flashes white when a car hits it', () => {
   const { set } = build()
-  const ids = [...townPlan.solids.map(s => s.id), townPlan.conveyor.id]
+  const ids = [...townPlan.solids.map(s => s.id), townPlan.conveyor.id, ...townPlan.surfaces.map(s => s.id)]
   const dark = ids.filter(id => { set.hit(id); set.update(.02); return !(set.flashLevel(id) > 0) })
   assert.deepEqual(dark, [])
   set.update(2)
@@ -223,4 +227,20 @@ test('dispose frees every geometry and material and detaches the root', () => {
   set.dispose()
   assert.equal(freed.size, owned.size)
   assert.equal(parent.children.length, 0)
+})
+
+test('a set that made its own tape textures frees them; borrowed textures stay with their owner', t => {
+  const context = new Proxy({}, { get: () => () => ({ data: new Uint8ClampedArray(4) }) })
+  Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => context }) } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+  const town = new Breakables(), borrowed = blank()
+  const own = new TownSet(town), lent = new TownSet(town, { textures: borrowed })
+  const made = Object.values((own as unknown as { textures: Record<string, T.Texture> }).textures)
+  const freed = new Set<T.Texture>()
+  for (const t of [...made, ...Object.values(borrowed)]) t.addEventListener('dispose', () => freed.add(t))
+  own.dispose()
+  lent.dispose()
+  // A face for each of the five bases, and the floor mask.
+  assert.ok(made.length === 6 && made.every(t => freed.has(t)))
+  assert.ok(Object.values(borrowed).every(t => !freed.has(t)))
 })

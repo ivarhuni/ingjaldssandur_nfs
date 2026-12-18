@@ -88,6 +88,9 @@ const heart=svg('0 0 40 40',`
   <path fill="#ff5450" stroke="#fff" stroke-width="2.8" d="M20 36C15 30 2 23 2 14C2 3 14 1 20 10C26 1 38 3 38 14C38 23 25 30 20 36Z"/>
   <path stroke="#ffcf9c" stroke-width="3.5" fill="none" d="M8 15Q8 10 12 10"/>`)
 const bolt=svg('0 0 40 40','<path d="M22 2 5 23H18L16 38 35 15H21Z" fill="#ffc943" stroke="#fff" stroke-width="2"/>')
+// A bulb horn, not a loudspeaker; and the walkie-talkie for the radio.
+const horn=svg('0 0 40 40','<circle cx="9" cy="20" r="7" fill="#ff5450" stroke="#fff" stroke-width="2"/><path d="M15 17h6l14-9v24l-14-9h-6Z" fill="#ffc943" stroke="#fff" stroke-width="2"/>')
+const radio=svg('0 0 40 40','<path d="M14 13V3" stroke="#fff" stroke-width="3"/><rect x="10" y="12" width="20" height="26" rx="4" fill="#ffa419" stroke="#fff" stroke-width="2"/><rect x="14" y="16" width="12" height="7" rx="1.5" fill="#102d43"/><path d="M15 28h10M15 32h10" stroke="#102d43" stroke-width="2"/>')
 const arrow=svg('0 0 20 24','<path d="M6 3L15 12L6 21" fill="none" stroke="currentColor" stroke-width="3.6"/>')
 const book=svg('0 0 52 43',`
   <path fill="#ffac36" stroke="#06162d" stroke-width="3" d="M2 8H50V39Q35 36 26 42Q17 36 2 39Z"/>
@@ -98,12 +101,12 @@ const book=svg('0 0 52 43',`
 function hero(seats:StorySeats,id:StoryHero) {
   const first=seats.first===id, name=storyCast[id].name
   const role=first?tr('Drives','Keyrir'):tr('Helps','Hjálpar')
-  const seat=first?'P1':'P2', assigned=first||seats.players===2
+  const seat=first?'P1' as const:'P2' as const, assigned=first||seats.players===2
   return `<button class="seat-hero" data-act="story-${id}" aria-pressed="${first}"
       aria-label="${name} · ${assigned?seat+' · '+role:tr('Choose driver','Velja ökumann')}">
     <span class="seat-bust">${storyPortrait(id)}</span>
     <b>${name}</b>
-    ${assigned?`<span class="seat-role">${first?wheel:heart}<strong>${seat}</strong>${role}</span>`:''}
+    ${assigned?`<span class="seat-role">${first?wheel:heart}<strong>${seatPips(seat)}</strong>${role}</span>`:''}
   </button>`
 }
 
@@ -166,13 +169,21 @@ function baleBadge(ready:boolean) {
     ${ready?'<path d="M30 5q10 13 0 30" fill="none" stroke="#fff7e2" stroke-width="4"/><circle cx="36" cy="26" r="12" fill="#53f4dc"/><path d="m29 26 5 5 9-11" stroke="#081e33" fill="none" stroke-width="4"/>':''}</svg>`
 }
 
+// The seat is a colour and one or two pips; "P1" and "P2" stay in the
+// accessible names.
+const seatPips=(seat:'P1'|'P2')=>'<span class="seat-pips" aria-hidden="true"><i></i>'+(seat==='P2'?'<i></i>':'')+'</span>'
+
 function badge(id:StoryHero,first:StoryHero,driving:boolean) {
   const seat=id===first?'P1':'P2'
   const role=driving?tr('Drives','Keyrir'):tr('Helps','Hjálpar')
   return `<span class="seat-badge" data-seat="${seat}" aria-label="${seat} · ${storyCast[id].name} · ${role}" role="img">
-    ${storyPortrait(id)}<b>${seat}</b>${driving?wheel:heart}
+    ${storyPortrait(id)}${seatPips(seat)}${driving?wheel:heart}
   </span>`
 }
+
+// Each seat's Kvitta key beside its badge: the horn, or the handset while
+// a press answers the radio.
+const kvittaCue=(seat:'driver'|'helper')=>`<span data-seat-kvitta="${seat}" role="img"><kbd></kbd>${horn}${radio}</span>`
 
 export class StorySeatHud {
   private readonly root=document.createElement('div')
@@ -180,8 +191,11 @@ export class StorySeatHud {
   private item?:HTMLElement
   private boost?:HTMLElement
   private call?:HTMLElement
+  private kvitta:HTMLElement[]=[]
+  private radio?:boolean
+  private tick=0
 
-  constructor(container:HTMLElement,private readonly controls:SeatControls,motion:boolean) {
+  constructor(private readonly container:HTMLElement,private readonly controls:SeatControls,motion:boolean) {
     this.root.className='story-seat-hud'+(motion?' seats-motion':'')
     container.appendChild(this.root)
     this.update()
@@ -197,8 +211,14 @@ export class StorySeatHud {
       // Changing the key picture must not restart the portrait arrivals.
       if(this.driver!==controls.driver) {
         this.driver=controls.driver
-        root.innerHTML=badge(controls.driver,controls.hero,true)+(controls.coop?badge(controls.helper,controls.hero,false):'')+
+        // In a pair either seat can press Kvitta, each with its own key.
+        root.innerHTML=badge(controls.driver,controls.hero,true)+
+          (controls.coop?kvittaCue('driver')+badge(controls.helper,controls.hero,false)+kvittaCue('helper'):'')+
           '<div class="seat-bindings"></div>'
+        this.kvitta=controls.coop?[root.querySelector<HTMLElement>('[data-seat-kvitta=driver]')!,
+          root.querySelector<HTMLElement>('[data-seat-kvitta=helper]')!]:[]
+        this.radio=undefined
+        this.tick=0
       }
       if(wheel)root.dataset.wheel=wheel
       else delete root.dataset.wheel
@@ -213,12 +233,34 @@ export class StorySeatHud {
       this.item=root.querySelector<HTMLElement>('[data-seat-item]')??undefined
       this.boost=root.querySelector<HTMLElement>('[data-seat-boost]')??undefined
     }
+    if(this.kvitta.length)this.kvittaKeys()
     if(wheel)cue='both'
     else if(!controls.coop)return
     showCall(this.call!,call,call?controls.label('item'):'')
     if(call)cue='none'
     if(bale!=='tied')this.hint(this.item!,'item',bale?'item':cue)
     this.hint(this.boost!,'boost',cue)
+  }
+
+  // The story HUD flags a carried line; the field loop flags a call that
+  // is transmitting. Either way a press answers the radio. Bindings change
+  // only on a rebind or a controller rejoining, so the keys are re-read
+  // after a swap and twice a second, not every frame.
+  private kvittaKeys() {
+    const {container}=this
+    const radio=!!container.hasAttribute?.('data-kvitta-radio') || !!container.hasAttribute?.('data-transmitting')
+    const fresh=this.tick++%30===0
+    if(radio===this.radio && !fresh)return
+    const changed=radio!==this.radio
+    this.radio=radio
+    for(let i=0;i<this.kvitta.length;i++) {
+      const node=this.kvitta[i]
+      const key=this.controls.label('reset',i?'helper':'driver'),kbd=node.firstChild!
+      if(kbd.textContent===key && !changed)continue
+      kbd.textContent=key
+      node.toggleAttribute('data-radio',radio)
+      node.setAttribute('aria-label',key+' · '+(radio?tr('Answer the radio','Svara í talstöðina'):tr('Horn','Flauta')))
+    }
   }
 
   private hint(node:HTMLElement,key:'item'|'boost',cue:Cue) {

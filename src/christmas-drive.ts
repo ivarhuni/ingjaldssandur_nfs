@@ -120,6 +120,14 @@ function lightTrail(route:Route,stop:ChristmasStop,seed:number):ChristmasStar[] 
   })
 }
 
+/**
+ * The convoy home. Mission 16 (Y17) records the stretch of 624 it ploughed;
+ * once it registers that record here, the finale can add a last leg that
+ * drives the lit convoy home on it. Until then it returns nothing and the
+ * round ends at Sæból as before.
+ */
+export const christmasConvoy:{ploughed:()=>readonly {x:number,z:number}[]|undefined}={ploughed:()=>undefined}
+
 export const christmasKey='sandur.story.christmas.v1'
 type Store=Pick<Storage,'getItem'|'setItem'>
 type Checkpoint={leg:number,target:number,bonus:number,seed:number,phase:'drive'|'game',earned:number}
@@ -145,7 +153,9 @@ export function readChristmas(store=browserStore()):ChristmasSave {
       if(valid(leg,routes.length-1) && valid(target,routes[leg].indices.length-1) &&
           valid(bonus,available[leg][target]) && valid(seed,0xffffffff) && valid(earned,8) &&
           (phase==='drive' && earned===0 || phase==='game' && target===routes[leg].indices.length-1))
-        data.active={leg,target,bonus,seed,phase,earned}
+        // Before format 2 a stop counted its lights out of 8; rounds of
+        // 3, 3 and 2 lights end at 3, 6 and 8.
+        data.active={leg,target,bonus,seed,phase,earned:saved.format===2?earned:earned>=8?3:earned>=6?2:earned>=3?1:0}
     }
   } catch { /* A damaged journal can be replaced on the next drive. */ }
   return data
@@ -197,7 +207,7 @@ export class ChristmasDrive {
       data.active=null
     } else if(phase==='game' || phase==='drive')data.active={leg,target,bonus,seed,phase,earned}
     else return
-    const text=JSON.stringify(data)
+    const text=JSON.stringify({...data,format:2})
     try {
       this.store.setItem(christmasKey,text)
       pending.delete(this.store)

@@ -7,13 +7,17 @@ import * as T from 'three'
 import { wobbleSeconds, type Breakables, type TownEvent } from './arena-breakables'
 import { townPlan, unitGap, unitSize, type BreakableKind, type SolidKind, type TownPlan } from './arena-town-plan'
 import {
-  cardboard, cardboardFlute, flashSeconds, highlighted, paintTapeFace, paintTapeFloor, rawWood, rawWoodGrain,
-  tapeFloor, tapeInk, tapeYellow, type PropDeclaration,
+  baseTone, flashSeconds, highlighted, paintTapeFace, paintTapeFloor, tapeFloor, tapeInk, tapeYellow,
+  type PropDeclaration, type TapeBase,
 } from './arena-signal'
 
-export const breakableKinds: readonly BreakableKind[] = ['crate', 'fishCrate', 'milkCarton', 'parcel', 'pallet']
-const base: Record<BreakableKind, 'wood' | 'cardboard'> = {
-  crate: 'wood', fishCrate: 'wood', pallet: 'wood', milkCarton: 'cardboard', parcel: 'cardboard',
+export const breakableKinds: readonly BreakableKind[] = [
+  'crate', 'fishCrate', 'milkCarton', 'parcel', 'pallet', 'hoop', 'snow', 'hay', 'paper',
+]
+/** What each kind is made of: its tape face, its debris and its rubble tone. */
+export const kindBase: Readonly<Record<BreakableKind, TapeBase>> = {
+  crate: 'wood', fishCrate: 'wood', pallet: 'wood', milkCarton: 'cardboard', parcel: 'cardboard', hoop: 'cardboard',
+  snow: 'snow', hay: 'hay', paper: 'paper',
 }
 /** Solid kinds drawn by the kit. The tyre wall and conveyor have their own art. */
 export const solidPaint: Partial<Record<SolidKind, number>> = {
@@ -24,9 +28,18 @@ export const solidPaint: Partial<Record<SolidKind, number>> = {
 const steel = 0xc9d1d9
 const outlineWhite = 0xf4f7fa
 
-export type TapeTextures = { wood: T.Texture, cardboard: T.Texture, floor: T.Texture }
+/**
+ * One tape face per base plus the shared floor mask. Snow, hay and paper
+ * are optional, so a caller's own atlas of wood and cardboard still fits;
+ * a base it lacks wears the cardboard face.
+ */
+export type TapeTextures = {
+  wood: T.Texture, cardboard: T.Texture, floor: T.Texture, snow?: T.Texture, hay?: T.Texture, paper?: T.Texture,
+}
+/** The face texture a base wears from an atlas. */
+export const tapeFace = (textures: TapeTextures, base: TapeBase) => textures[base] ?? textures.cardboard
 
-/** Procedural tape atlas: wood and cardboard faces plus the shared floor mask. */
+/** Procedural tape atlas: a face for every base plus the shared floor mask. */
 export function tapeTextures(size = 256): TapeTextures {
   const make = (draw: (g: CanvasRenderingContext2D) => void, colour: boolean) => {
     const c = document.createElement('canvas')
@@ -40,6 +53,9 @@ export function tapeTextures(size = 256): TapeTextures {
   return {
     wood: make(g => paintTapeFace(g, size, 'wood'), true),
     cardboard: make(g => paintTapeFace(g, size, 'cardboard'), true),
+    snow: make(g => paintTapeFace(g, size, 'snow'), true),
+    hay: make(g => paintTapeFace(g, size, 'hay'), true),
+    paper: make(g => paintTapeFace(g, size, 'paper'), true),
     floor: make(g => paintTapeFloor(g, size), true),
   }
 }
@@ -57,8 +73,10 @@ export function signalMaterial<M extends T.MeshStandardMaterial>(material: M) {
       transformed.xy = vec2(wobbleC*transformed.x - wobbleS*transformed.y, wobbleS*transformed.x + wobbleC*transformed.y);`)
     shader.fragmentShader = 'varying vec3 vSignal;\n' + shader.fragmentShader.replace(
       '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      float signalRim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0);
-      totalEmissiveRadiance += vSignal.x * vec3(1.0) + vSignal.y * (0.25 + 0.75 * signalRim) * vec3(0.9);`).replace(
+      // A4 lights the silhouette only: a wash over the face would bleach the
+      // tape and its stripes on the very crates the driver is aiming at.
+      float signalRim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
+      totalEmissiveRadiance += vSignal.x * vec3(1.0) + vSignal.y * signalRim * vec3(0.9);`).replace(
       '#include <opaque_fragment>', `#ifdef USE_EMISSIVEMAP
       // A2: tape texels keep their own hue at the lit brightness.
       float tapeMask = smoothstep(0.3, 0.7, emissiveColor.r);
@@ -115,7 +133,7 @@ export class TownProps {
     for (const kind of breakableKinds) {
       const count = counts.get(kind) ?? 0
       if (!count) continue
-      const map = base[kind] === 'wood' ? this.textures.wood : this.textures.cardboard
+      const map = tapeFace(this.textures, kindBase[kind])
       const material = signalMaterial(new T.MeshStandardMaterial({
         map, emissiveMap: this.textures.floor, emissive: new T.Color(tapeFloor, tapeFloor, tapeFloor), roughness: .82,
       }))
@@ -200,8 +218,8 @@ export class TownProps {
   declarations(): PropDeclaration[] {
     const out: PropDeclaration[] = []
     for (const [kind, { mesh }] of this.breakables) {
-      out.push({ id: mesh.name, class: 'breakable', tape: true, glyph: true,
-        colours: [tapeYellow, tapeInk, base[kind] === 'wood' ? rawWood : cardboard, base[kind] === 'wood' ? rawWoodGrain : cardboardFlute] })
+      const tone = baseTone[kindBase[kind]]
+      out.push({ id: mesh.name, class: 'breakable', tape: true, glyph: true, colours: [tapeYellow, tapeInk, tone.face, tone.line] })
     }
     for (const [kind, { mesh }] of this.solids) out.push({ id: mesh.name, class: 'solid', colours: [solidPaint[kind]!, steel] })
     out.push({ id: this.outlines.name, class: 'solid', colours: [outlineWhite] })
@@ -309,7 +327,7 @@ export class TownProps {
     const hx = (s.across * size.w + (s.across - 1) * unitGap) / 2 + .15, hz = (s.deep * size.d + (s.deep - 1) * unitGap) / 2 + .15
     const bars = [[0, -hz, hx * 2 + .2, .2], [0, hz, hx * 2 + .2, .2], [-hx, 0, .2, hz * 2], [hx, 0, .2, hz * 2]]
     bars.forEach(([x, z, w, d], k) => {
-      this.matrix.makeScale(w, 1, d).setPosition(s.x + x, .02, s.z + z)
+      this.matrix.makeScale(w, 1, d).setPosition(s.x + x, .02 + (s.base ?? 0), s.z + z)
       this.outlines.setMatrixAt(site * 4 + k, show ? this.matrix : this.hidden)
     })
     this.outlines.instanceMatrix.needsUpdate = true

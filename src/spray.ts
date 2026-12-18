@@ -7,8 +7,8 @@ import { bridgeGravel } from './road-624'
 import { onGravel, roadStations, runwayBlend } from './road-surface'
 import { isRacingTrack, makeTrackFrame } from './tracks'
 import { fordDepth } from './race-fords'
-import { makeJumpPose, sampleJump } from './race-jumps'
-import { inRaceLoop } from './race-loops'
+import { makeJumpPose } from './race-jumps'
+import { liftOffRoad } from './set-piece-director'
 import { ContactOnset, LandingOnset, type Impact, type ImpactCause } from './impact-events'
 import { gravelTravel, lugPrint, stoneLight, stoneShape, tumble, tyreWake, wakeUniforms } from './tyre-wake'
 import { rainEmitter, rainFragment, rainVertex } from './rain-spray'
@@ -820,11 +820,11 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
   function offSurface({ distance, lateral, speed, car }: SceneState['player']) {
     lifted = 0
     if (!jump) return false
-    // The loop and ramp cover the old road. The ford's own wake takes
-    // over until the rear axle clears the far bank.
-    if (inRaceLoop(track, distance)) return true
-    if (sampleJump(track, distance, speed, jump) && jump.lift > 0) {
-      lifted = jump.lift
+    // A ring, or any piece while it lifts the car, covers the old road.
+    // The ford's own wake takes over until the rear axle clears the far bank.
+    const lift = liftOffRoad(track, distance, lateral, speed, jump)
+    if (lift >= 0) {
+      lifted = lift
       return true
     }
     return fordDepth(track, distance, lateral) > 0 || fordDepth(track, distance - rearFootprints[car.id][0], lateral) > 0
@@ -952,11 +952,12 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
 
   // The physics impact envelope belongs to the player. For a collision between
   // rivals, check the same chassis dimensions and incoming relative velocities.
-  function contacts(race: SceneState, dt: number, cause?: ImpactCause) {
+  function contacts(race: SceneState, dt: number, cause?: ImpactCause, second?: ImpactCause) {
     const drivers = race.racers
     const impact = onset.step(race.impact, dt) ? race.impact : 0
     // The live race names the player's surface: the stage passes it beside
-    // the interpolated view. Rivals and replays keep steel.
+    // the interpolated view, and the second driver's in split screen.
+    // Rivals and replays keep steel.
     const kind = cause ?? (race as { impactKind?: ImpactCause }).impactKind
     for (let i = 0; i < drivers.length; i++) {
       const a = drivers[i], state = slots[i]
@@ -965,7 +966,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       if (a.limit - Math.abs(a.lateral) < .17) {
         const hit = i === 0 ? impact : clamp((state.sideSpeed - a.sideSpeed) * side / 7)
         strike(i * slots.length + i, i, state, side * a.halfWidth, (random() - .5) * a.halfLength, hit, a.speed,
-          i === 0 && kind ? kind : 'steel')
+          i === 0 && kind ? kind : i === 1 && second ? second : 'steel')
       }
       for (let j = i + 1; j < drivers.length; j++) {
         const b = drivers[j], other = slots[j]
@@ -1008,7 +1009,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
   }
 
   function update(dt: number, race: SceneState, animate = motion, vehicles?: readonly Vehicle[],
-    nearby?: readonly Vehicle[], cause?: ImpactCause) {
+    nearby?: readonly Vehicle[], cause?: ImpactCause, secondCause?: ImpactCause) {
     if (wake) wake.uniforms.wakeMotion.value = +animate
     if (rain) rain.value = +animate
     if (!(dt > 0)) return
@@ -1041,7 +1042,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       if (Math.abs(car.distance - state.distance) > Math.max(3, car.speed * dt + 1.5)
         || Math.abs(car.lateral - state.lateral) > 1.69 || dt > .16) state.ready = false
     }
-    contacts(race, dt, cause)
+    contacts(race, dt, cause, secondCause)
     for (let i = 0; i < drivers.length; i++) {
       if (slots[i].landed && race.countdown <= 0) touchdown(i, drivers[i], slots[i].landed)
     }

@@ -7,6 +7,7 @@ import { Race } from '../src/race'
 import { baleTime, itemTime, oilFootprint, parcelTime } from '../src/race-items'
 import { TrackPowers } from '../src/track-powers'
 import { racingTracks } from '../src/tracks'
+import { onTodaysDeck } from './item-roster'
 
 const track=racingTracks[0],car=cars[0]
 function setup(){
@@ -90,7 +91,7 @@ test('rear-fired tools trail chips away from their direction of travel',()=>{
   }
 })
 
-test('each new boost keeps its own still silhouette in chase and bumper views',()=>{
+test('each new boost keeps its own still silhouette in chase and bumper views',()=>onTodaysDeck(()=>{
   for(const [item,stamp] of [['spring',26],['wool',25],['wave',27],['jet',28]] as const){
     const {race,fx,kinds,marks,chips}=setup()
     race.items.player.held=item
@@ -115,7 +116,7 @@ test('each new boost keeps its own still silhouette in chase and bumper views',(
     fx.update(race,race,true)
     assert(!kinds().includes(stamp))
   }
-})
+}))
 
 test('a shorter escape cue can play over a running turbo without changing its remaining time',()=>{
   const {race,fx,kinds}=setup()

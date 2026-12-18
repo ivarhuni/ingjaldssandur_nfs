@@ -170,7 +170,7 @@ export function trailPanel(ctx:FieldContext,play:TrailDrive,confirm:()=>string,a
       el.fill.style.transform='scaleX('+Math.min(1,play.winch)+')'
       write(el.speed,String(Math.round(Math.abs(run.speed)*3.6)))
       pace=lightRow(el.pace,pacePips(run.speed),pace)
-      write(el.reset,(ctx.hint?.('reset')??'R')+tr('  Rejoin','  Á slóðina'))
+      write(el.reset,(ctx.hint?.('reset')??'R')+tr('  Horn','  Flauta'))
       el.nitro.style.transform='scaleX('+run.nitro+')'
       write(el.remaining,(play.remaining/1000).toFixed(1).replace('.',tr('.',','))+' km')
       left=lightRow(el.left,Math.ceil(5*Math.min(1,play.remaining/play.route.distances[0])),left)

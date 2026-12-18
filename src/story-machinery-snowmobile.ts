@@ -150,7 +150,9 @@ function rider(frame:T.Group,child:boolean) {
   const coat=child?blue:red,trim=child?yellow:ivory
   const y=child?.913:.791,z=child?.756:.189
   const body=pivot(frame,child?'Aron Máni':'Jói',0,y,z)
-  const k=child?.695:1
+  // Aron's suit is a little bigger than his first one. His boots and
+  // gloves stay on the same footrests and grab handles.
+  const k=child?.74:1, anchor=child?.695/k:1
   body.scale.setScalar(k)
   const g=new Parts()
   g.oval(ink,[.213,.147,.176],[0,.074,.028])
@@ -162,8 +164,8 @@ function rider(frame:T.Group,child:boolean) {
     // Rear reflective chevrons follow the volume of the insulated jacket.
     g.pipe(trim,.019,[[s*.2,.545,-.014],[s*.121,.509,.045],[0,.448,.107]])
     g.pipe(child?ivory:dark,.012,[[s*.18,.488,.002],[s*.11,.458,.062],[0,.399,.119]])
-    const knee:Point=[s*(child?.409:.303),-.027,-.337]
-    const boot:Point=[s*(child?.457:.341),child?-.463:-.388,child?-.233:-.274]
+    const knee:Point=[s*(child?.409*anchor:.303),-.027*anchor,-.337*anchor]
+    const boot:Point=[s*(child?.457*anchor:.341),child?-.463*anchor:-.388,child?-.233*anchor:-.274]
     g.bar(dark,.117,[s*.122,.076,0],knee,13,.101)
     g.oval(ink,[.109,.121,.109],knee)
     g.bar(dark,.101,knee,boot,12,.082)
@@ -171,7 +173,7 @@ function rider(frame:T.Group,child:boolean) {
     g.oval(steel,[.092,.03,.152],[boot[0],boot[1]-.057,boot[2]-.061])
     const shoulder:Point=[s*.178,.515,-.092]
     const elbow:Point=[s*(child?.32:.334),.345,-.166]
-    const hand:Point=child?[s*.38,.29,-.443]:[s*.359,.312,-.616]
+    const hand:Point=child?[s*.38*anchor,.29*anchor,-.443*anchor]:[s*.359,.312,-.616]
     g.oval(coat,[.111,.117,.127],shoulder)
     g.bar(coat,.108,shoulder,elbow,12,.09)
     g.oval(coat,[.094,.092,.098],elbow)
@@ -182,8 +184,9 @@ function rider(frame:T.Group,child:boolean) {
   }
   g.finish(body,'Winter suit')
   const helmet=pivot(body,'Snow helmet',0,.794,-.148)
-  // A junior helmet is proportionally larger than an adult's.
-  if(child)helmet.scale.setScalar(1.22)
+  // A junior helmet is proportionally larger than an adult's. It keeps
+  // its size in the world on the bigger suit.
+  if(child)helmet.scale.setScalar(1.14)
   const h=new Parts()
   eyePort(h,child)
   // Keep the full outline, with fewer rings across the thin peak and guard.

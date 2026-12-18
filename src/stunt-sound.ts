@@ -1,9 +1,10 @@
 import type { StuntStudio } from './audio'
 import type { ImpactKind, SetPieceKind } from './impact-kit'
 import { fordDepth } from './race-ford-depth'
-import { makeJumpPose, sampleJump } from './race-jumps'
-import { loopStations } from './race-loops'
-import { raceStunts } from './race-stunts'
+import { makeJumpPose } from './race-jumps'
+import { pieceKinds } from './set-piece'
+import { crossedCue, cueGap, pieceCues } from './set-piece-cues'
+import { coursePieces, levelPose } from './set-piece-director'
 import type { Racer, Track } from './types'
 
 type Driver = Pick<Racer,'distance'|'lateral'|'speed'>
@@ -14,6 +15,7 @@ export type StuntLayers = {
   impact(t:number, kind:ImpactKind, intensity:number):void
   setPiece(t:number, kind:SetPieceKind, seconds:number, strength:number):void
 }
+const noKeys:readonly {at:number,pitch:number}[] = []
 // A landing reaches full weight after this long in the air.
 const fullAirtime = 1.2
 export const landingWeight = (airtime:number, pace:number) =>
@@ -34,6 +36,8 @@ const phrases:Record<string,number[]> = {
 export class StuntMix {
   private readonly pose = makeJumpPose()
   private readonly keys
+  private readonly rings
+  private readonly crossing:{cue?:{at:number,pitch:number}, key:number} = {key:NaN}
   private previous = NaN
   private clock = -Infinity
   private launchedAt = NaN
@@ -50,9 +54,12 @@ export class StuntMix {
   get airborne() { return this.pose.airborne }
 
   constructor(private readonly track:Track) {
+    // The cue table: each ring's keys, struck with the circuit's phrase,
+    // and the pieces whose kind cues a rush of air over their span.
     const phrase = phrases[track.id] ?? phrases.brekka
-    this.keys = raceStunts(track).loops.flatMap(loop=>
-      loopStations(loop).map((at,i)=>({at,pitch:phrase[i]})))
+    this.keys = pieceCues(track).filter(c=>c.name==='key').map(c=>({at:c.at,pitch:phrase[c.ordinal]}))
+    this.rings = coursePieces(track).filter(p=>pieceKinds[p.kind].cues?.some(c=>c.name==='rush'))
+      .map(p=>({start:p.start,end:p.start+p.span}))
   }
 
   reset() {
@@ -67,14 +74,13 @@ export class StuntMix {
 
   update({distance,lateral,speed}:Driver, dt:number, t:number):Contact | undefined {
     const previous = this.previous, moved = distance - previous
-    this.discontinuity = dt<=0 || dt>.15 || t<this.clock || t-this.clock>.2 ||
-      moved<0 || moved>speed*dt*1.5+1
+    this.discontinuity = cueGap(previous,distance,speed,dt,t,this.clock)
     const continuous = !this.discontinuity && speed>0 && moved>0
     this.previous = distance
     this.clock = t
     this.pace = clamp(speed/58)
     const wasAirborne = this.airborne, wasWet = this.wet
-    const jump = sampleJump(this.track,distance,speed,this.pose)
+    const jump = levelPose(this.track,distance,lateral,speed,this.pose)
     this.water = this.airborne ? 0 : fordDepth(this.track,distance,lateral)
     this.wet = this.water > (this.wet ? .04 : .18)
     this.wind = this.sweep = this.entered = 0
@@ -84,23 +90,21 @@ export class StuntMix {
     } else {
       const base = Math.floor(distance/this.track.length)*this.track.length
       const station = distance-base
-      for (const loop of raceStunts(this.track).loops) {
+      for (const loop of this.rings) {
         if (station<=loop.start || station>=loop.end) continue
         const u = (station-loop.start)/(loop.end-loop.start)
         if (continuous && previous-base<=loop.start) this.entered = loop.end-loop.start
         // A low rush up the wall, opening out as the nose tips downhill.
         this.wind = Math.sin(Math.PI*u)**2
         this.sweep = u
-        if (continuous) for (const {at,pitch} of this.keys) {
-          const key = base+at
-          if (previous<key && key<=distance) {
-            // Subtract the fraction of this frame already past the bar.
-            // Keep a stable short lead on fast displays. Only slower
-            // frames need a longer window to preserve the rhythm.
-            const lead = Math.min(1/12, Math.max(1/30,dt))
-            const delay = Math.max(0,lead-dt*(distance-key)/moved)
-            return {pitch,delay,brightness:clamp(.5+lateral/this.track.width)}
-          }
+        const {cue,key} = crossedCue(continuous ? this.keys : noKeys,previous,distance,this.track.length,this.crossing)
+        if (cue) {
+          // Subtract the fraction of this frame already past the bar.
+          // Keep a stable short lead on fast displays. Only slower
+          // frames need a longer window to preserve the rhythm.
+          const lead = Math.min(1/12, Math.max(1/30,dt))
+          const delay = Math.max(0,lead-dt*(distance-key)/moved)
+          return {pitch:cue.pitch,delay,brightness:clamp(.5+lateral/this.track.width)}
         }
         break
       }
@@ -129,8 +133,7 @@ export class StuntSound {
   private keyOnset = -Infinity
 
   static for(s:StuntStudio, out:AudioNode, track:Track, layers?:StuntLayers) {
-    const {jumps,fords,loops} = raceStunts(track)
-    if (jumps.length || fords.length || loops.length) return new StuntSound(s,out,track,layers)
+    if (coursePieces(track).length) return new StuntSound(s,out,track,layers)
   }
 
   private constructor(private readonly s:StuntStudio, private readonly out:AudioNode, track:Track,

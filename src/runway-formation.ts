@@ -1,15 +1,22 @@
+import { featureAnchor } from './course-cards'
+
 // The two feather trails start at the outside cogs and curve back towards
-// the centre pad. Stations and lateral offsets are in metres.
+// the centre pad. Stations and lateral offsets are in metres. Credit runs
+// from start to end; the paint begins at the feathers.
+const feathers = featureAnchor('airport.formation', 'formation.feathers')
+const start = featureAnchor('airport.formation', 'formation.start')
+const end = featureAnchor('airport.formation', 'formation.end')
+
 function ease(start:number,end:number,d:number) {
   const t = Math.max(0,Math.min(1,(d-start)/(end-start)))
   return t*t*(3-2*t)
 }
 
 export function wingLine(d:number):number {
-  return 4.25 + 1.65*ease(85,155,d) - 4.15*ease(180,293,d)
+  return 4.25 + 1.65*ease(feathers,feathers+70,d) - 4.15*ease(end-113,end,d)
 }
 
-const start = 142, end = 293, goal = 88
+const goal = 88
 const epsilon = 1e-9
 
 // Sweep the car and the guide together over this tick. Only credit the

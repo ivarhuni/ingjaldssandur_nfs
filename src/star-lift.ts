@@ -1,4 +1,11 @@
+import { featureAnchor } from './course-cards'
+
 const chargeSeconds = .2
+// The ride starts at the second ford and ends at the pendants. The
+// bottle charge counts between the two windows below.
+const pickupAt = featureAnchor('alfadalur.lift', 'star.pickup')
+const deliverAt = featureAnchor('alfadalur.lift', 'star.deliver')
+const cueAt = pickupAt + 95, chargeAt = pickupAt + 80
 
 // One ride per lap, on any line through Álfadalur's second ford.
 // The two arrivals only live for the duration of this local race.
@@ -15,7 +22,7 @@ export class StarLift {
   constructor(private readonly length:number) {}
 
   get cue() {
-    return this.carrying && this.at >= 2275 && this.fill < 1
+    return this.carrying && this.at >= cueAt && this.fill < 1
   }
 
   // Don't ask for a hold that would empty the bottle before the comet
@@ -48,7 +55,7 @@ export class StarLift {
       this.pending = this.carrying && this.fill < 1 && waiting
       return
     }
-    const pickup = base + 2180
+    const pickup = base + pickupAt
     const crossing = this.furthest < pickup && before < pickup && distance >= pickup
     this.furthest = distance
     if (distance - before > Math.max(2, 150 * dt)) {
@@ -60,12 +67,12 @@ export class StarLift {
 
     // Credit the same tick as the driving input. Passive boosts and
     // assisted braking alone never count. A short interruption is fine.
-    if (before >= base + 2260 && before < base + 2350 && held && boosting) {
+    if (before >= base + chargeAt && before < base + deliverAt && held && boosting) {
       this.fill += dt / chargeSeconds
       if (this.fill >= 1 - 1e-9) this.fill = 1
     }
     this.pending = this.fill < 1 && waiting
-    if (distance >= base + 2350) {
+    if (distance >= base + deliverAt) {
       this.delivered = this.fill === 1 ? 2 : 1
       this.mask |= this.delivered
       this.carrying = this.pending = false

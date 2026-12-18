@@ -1,16 +1,18 @@
 import * as T from 'three'
+import { featureAnchor } from './course-cards'
 import { makeTrackFrame } from './tracks'
 import { Craft, gold, ink, snow, wood, type Festival, type Point } from './race-festival-kit'
 
 // Carved gulls on the seaward fence. Stagger the perches in depth, then
 // separate the silhouettes vertically as the wings unfurl over the field.
+const line=featureAnchor('saebol-1.gulls','gulls.line')
 const perches=[
   // Station, height above the road, gliding height, forward reach
-  [986,2.86,6.9,9],[996,4.08,11.6,6],[1009,2.56,6.3,5],[1028,4.19,23.4,0],
+  [line+26,2.86,6.9,9],[line+36,4.08,11.6,6],[line+49,2.56,6.3,5],[line+68,4.19,23.4,0],
 ] as const
 
 export function fenceGulls(fair:Festival) {
-  const root=fair.place('Sæból 1 · gulls',986,-14)
+  const root=fair.place('Sæból 1 · gulls',perches[0][0],-14)
   root.rotation.y=0
   const p=new Craft(),frame=makeTrackFrame()
   function point(s:number,height:number,offset=-14) {
@@ -85,7 +87,7 @@ export function fenceGulls(fair:Festival) {
       const t=Math.max(0,time-i*.047)
       const open=flying&&!motion?1:ease(t,0,.29)
       const rise=ease(t,0,.72),turn=Math.max(exit,ease(t,1.26,2.24))
-      const travel=Math.max(0,distance-960)*ease(t,0,.16)+rise*reach
+      const travel=Math.max(0,distance-line)*ease(t,0,.16)+rise*reach
       const beat=Math.sin(t*12+i*.7)*open*(1-turn)
       pose.position.copy(point(start+travel,h+rise*(altitude-h)+turn*68+.22*beat,-14-turn*turn*25))
       const heading=Math.atan2(-frame.right.z,frame.right.x)

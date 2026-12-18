@@ -319,12 +319,13 @@ function oskar() {
   return group('translate(240 0) scale(-1 1)',jersey+group('translate(8 1) scale(.89 .785) rotate(4 114 99)',head+chin+hair))
 }
 
-// Aron is four and races bare-headed: the pale blond fringe, big blue eyes
-// and the gap between his milk teeth carry him at every size. One-piece
-// overall with a low collar and a rounded-square patch; no cape or helmet.
+// Aron races bare-headed. He is drawn as a school-age boy: a longer face
+// with a narrowing jaw, a defined nose, smaller almond eyes under a pale
+// blond fringe, and a neat row of small teeth in his smile. One-piece overall with
+// a low collar and a rounded-square patch; no cape or helmet.
 function aron() {
-  const blue='#0750a1', sky='#21c8f4', gold='#ffd543', red='#e53234', navy='#192239'
-  const skin='#ffd1ad', skinMid='#f0a688', skinLight='#ffe6cf', blush='#ff8f86'
+  const blue='#0750a1', sky='#21c8f4', gold='#ffd543', navy='#192239'
+  const skin='#ffd1ad', skinMid='#f0a688', skinLight='#ffe6cf', blush='#ffa294'
   const hair='#f6df9f', hairShade='#d8ad63', hairLight='#fff8dc', brow='#c99a50'
   const suit=shape(blue,'M24 248Q26 210 56 198L92 186H150L186 198Q214 210 216 248Z',4)+
     path('#0a3f86','M150 188L184 199Q208 209 212 246H160Z')+
@@ -334,39 +335,52 @@ function aron() {
     shape(gold,'M105 205H137Q143 205 143 211V248H99V211Q99 205 105 205Z',2.6)+
     path(navy,'M106.5 208H135.5Q140 208 140 212.5V248H102V212.5Q102 208 106.5 208Z')+
     shape(gold,'M126 211L111 227H120L115 240L132 222H123L129 211Z',1.6)
-  const neck=shape(skinMid,'M100 164H142L144 182Q121 190 98 182Z',3)
+  const neck=shape(skinMid,'M103 156H139L142 182Q121 190 100 182Z',3)+path('#e29478','M104 160H138L139 170Q121 176 103 170Z')
   const collar=shape(navy,'M78 182Q120 200 164 182L162 168Q120 184 80 168Z',3.4)+
     path('#2a3656','M86 172Q120 186 156 172L157 177Q120 191 85 177Z')
   const zip=line(gold,'M121 189V194',2.6)+oval(ink,121,199,5.4)+oval(gold,121,199,4.2)+oval(blue,121,199,1.9)
-  const ears=shape(skin,'M50 104Q34 100 33 116Q33 132 50 133',3.4)+path('#f59b86','M47 109Q40 109 40 117Q40 125 47 126Z')+
-    shape(skin,'M192 104Q208 100 209 116Q209 132 192 133',3.4)+path('#f59b86','M195 109Q202 109 202 117Q202 125 195 126Z')
-  // Shade under the fringe and on the far cheek, as on the other cards.
-  const face=shape(skin,'M47 104Q44 38 121 34Q197 38 195 104Q197 150 166 170Q146 183 121 183Q96 183 76 170Q45 150 47 104Z',4.4)+
-    path(skinMid,'M50 110Q52 148 76 168Q98 182 121 181Q98 172 84 156Q68 138 66 112Z')+
-    path(skinMid,'M58 104L76 104Q88 97 102 98Q116 92 130 94Q144 90 158 92Q170 92 180 94L190 102L188 80L60 84Z')+
-    oval(blush,79,138,14,8.5)+oval(blush,163,138,14,8.5)+oval('#ffc2b4',75,135,4,2)+oval('#ffc2b4',159,135,4,2)
-  // Mostly-iris eyes: rim, iris, low light crescent, pupil and two catchlights.
-  const eye=(x:number,y:number,s:number)=>group('translate('+x+' '+y+') scale(.86)',
-    shape('#ffffff','M-13 1Q-13 -15 0 -15Q13 -15 13 1Q13 16 0 16Q-13 16 -13 1Z',2.4)+
-    path('#d5e0f2','M-11.6 -6Q-8 -14 0 -14Q8 -14 11.6 -6Q6 -10 0 -10Q-6 -10 -11.6 -6Z')+
-    oval('#0e3a76',s*.8,2.6,10.4,12)+oval('#2a86df',s*.8,2.6,8.7,10.2)+
-    oval('#92dbff',s*.8,7.4,5.6,4.6)+oval('#08121f',s*.8,2.6,4.4,5.2)+
-    oval('#ffffff',s*.8-3.8,-1.8,3.1,3.3)+oval('#ffffff',s*.8+3.6,7,1.4,1.5)+
-    line(ink,'M-14 1Q-14 -17 0 -17Q14 -17 14 1',3.2))
-  const brows=line(ink,'M79 93Q91 85 104 91M138 91Q151 85 163 93',7.6)+line(brow,'M80 92Q91 85.5 103 90.5M139 90.5Q151 85.5 162 92',4.6)
-  const nose=oval('#f2a98a',122,147,6.6,4.8)+oval('#ffb896',121.4,146,6,4.2)+oval(skinLight,119.4,144.4,2.1,1.4)
-  const mouth=shape('#6b1d31','M100 158Q122 167 145 157Q141 180 122 181Q103 180 100 158Z',2.8)+
-    path('#ff7f8a','M107 174Q122 166 137 174Q131 181 122 181Q113 181 107 174Z')+
-    path('#fffbf3','M110.6 161.4L120.4 163.4L120 171Q115.5 172.2 111.6 170.6ZM123.4 163.4L133.4 161.2L132.4 170.6Q128.4 172.2 123.8 171Z')+
-    line('#e17d6e','M96 156Q99 154.6 101.4 156.6M143.8 155.6Q146 153.4 149 155',2.2)
-  // A flat fringe that falls forward and drifts to one side.
-  const hairCap=shape(hair,'M42 112Q30 50 76 28Q120 6 166 26Q210 48 200 112L188 98Q186 84 178 74L180 90Q168 74 154 72L158 88Q142 72 126 74L130 90Q112 74 98 78L102 94Q86 80 74 86L76 100Q62 90 56 100Z',4.2)+
+  const ears=shape(skin,'M61 106Q46 102 45 117Q45 132 61 134',3.4)+path('#f59b86','M58 110Q52 110 52 118Q52 125 58 126Z')+
+    shape(skin,'M181 106Q196 102 197 117Q197 132 181 134',3.4)+path('#f59b86','M184 110Q190 110 190 118Q190 125 184 126Z')
+  // A longer face that narrows to a small chin. Shade under the fringe,
+  // on the far cheek and under the jaw, as on the other cards.
+  const face=shape(skin,'M58 106Q56 40 121 36Q186 40 184 106Q185 146 164 172Q146 191 121 191Q96 191 78 172Q57 146 58 106Z',4.4)+
+    path(skinMid,'M61 112Q62 146 81 168Q99 187 121 189Q100 178 89 161Q74 141 73 114Z')+
+    path(skinMid,'M66 100L80 101Q92 96 104 97Q117 92 130 94Q144 90 157 93Q168 93 177 96L181 100L180 84L64 86Z')+
+    path(skinLight,'M134 120Q140 118 144 122L137 128Z')+
+    oval(blush,86,142,10,6)+oval(blush,157,142,10,6)
+  // Almond eyes with a clear white, a blue iris, one catchlight and a thin
+  // lid line, with a soft crease above: friendly, not a doll's.
+  const eye=(x:number,y:number,s:number)=>group('translate('+x+' '+y+')',
+    shape('#ffffff','M-9.5 .8Q-9 -7 0 -7Q9 -7 9.5 .8Q8 6.4 0 6.4Q-8 6.4 -9.5 .8Z',1.6)+
+    path('#d5e0f2','M-8.4 -2.8Q-5.4 -6.2 0 -6.2Q5.4 -6.2 8.4 -2.8Q4.5 -4.6 0 -4.6Q-4.5 -4.6 -8.4 -2.8Z')+
+    oval('#0e3a76',s*.5,-.3,5.9,5.9)+oval('#2a86df',s*.5,-.3,4.9,4.9)+
+    oval('#92dbff',s*.5,2.4,3,2.1)+oval('#08121f',s*.5,-.3,2.5,2.6)+
+    oval('#ffffff',s*.5-2.1,-2.5,1.6,1.7)+oval('#ffffff',s*.5+1.9,2,.65,.65)+
+    line(ink,'M-10.5 1Q-10 -8.6 0 -8.6Q10 -8.6 10.5 1',2.6)+
+    line(skinMid,'M-8 -11.4Q0 -14.4 8 -11.4',1.4)+line('#e8a58c','M-6.4 7.8Q0 9.8 6.4 7.8',1.2))
+  const brows=line(ink,'M86 100Q97 94 110 98M132 98Q145 94 156 100',4.8)+line(brow,'M87 99.4Q97 94.4 109 97.6M133 97.6Q145 94.4 155 99.4',2.8)
+  // A small rounded tip with a short, soft bridge line that starts below
+  // the lower lids, so the face stays five or six and not gaunt.
+  const nose=line(skinMid,'M116.6 131Q115.8 137 116.8 142',2)+
+    oval('#f2a98a',121,146,5.4,4.3)+oval('#ffb896',120.6,145.2,4.8,3.7)+oval(skinLight,118.8,143.6,1.7,1.1)+
+    line('#df8b74','M114.6 148.4Q116 150.4 118.2 149.4M124 149.4Q126.2 150.4 127.6 148.4',1.4)
+  const mouth=shape('#6b1d31','M104 160Q122 167 140 159Q137 176 122 177Q107 176 104 160Z',2.6)+
+    path('#ff7f8a','M110 172Q122 166 134 172Q129 177 122 177Q115 177 110 172Z')+
+    // One row of small upper teeth under the lip, touching, with faint
+    // separations that fade into a plain white band on the small portraits.
+    path('#fffbf3','M108.6 162Q122 165.8 135.4 161.3L135 163.9Q122 170 109 164.6Z')+
+    line('#e6d8c8','M110.9 163.5V165.2M114.1 164.1V165.8M117.8 164.6V166.3M122 164.7V166.8M126.2 164.3V166M129.9 163.7V165.4M133.1 162.9V164.6',.7)+
+    line('#e17d6e','M100.5 158.5Q103 157.4 105 159M139 158.6Q141 157 143.5 158.4',2)
+  // The same flat fringe that falls forward and drifts to one side, on a
+  // narrower head.
+  const hairCap=group('translate(121 -4) scale(.86 1) translate(-121 0)',
+    shape(hair,'M42 112Q30 50 76 28Q120 6 166 26Q210 48 200 112L188 98Q186 84 178 74L180 90Q168 74 154 72L158 88Q142 72 126 74L130 90Q112 74 98 78L102 94Q86 80 74 86L76 100Q62 90 56 100Z',4.2)+
     path(hairShade,'M44 108Q38 70 56 46Q50 74 58 98ZM176 72Q192 82 196 104L188 96ZM74 86Q86 80 98 82L92 86ZM126 74Q140 72 152 76L146 79Z')+
     path(hairLight,'M70 46Q104 24 152 30Q120 30 96 42Q82 50 70 46ZM160 34Q178 42 186 56Q172 46 160 34Z')+
     line('#e6c27a','M86 40Q96 58 98 78M112 34Q120 54 126 74M140 34Q150 52 154 72M166 40Q176 56 178 74',2)+
-    line(rim,'M174 33Q199 49 200 90',3)
-  return suit+neck+collar+zip+group('translate(121 118) scale(.92) translate(-121 -118) rotate(-3 121 110)',
-    ears+face+eye(94,120,1)+eye(149,120,-1)+brows+nose+mouth+hairCap)
+    line(rim,'M174 33Q199 49 200 90',3))
+  return suit+neck+collar+zip+group('translate(121 113) scale(.88) translate(-121 -118) rotate(-3 121 110)',
+    ears+face+eye(99,119,1)+eye(143,119,-1)+brows+nose+mouth+hairCap)
 }
 
 function kristjan() {

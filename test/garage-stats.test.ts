@@ -11,7 +11,7 @@ import type { Car, Tune } from '../src/types'
 
 // The Garage panel lists top speed, acceleration and grip, in that order.
 const figures = (html: string) => [...html.matchAll(/<b>([^ <]+)/g)].map(m => m[1])
-const expected = (car: Car, spec: ReturnType<typeof performance>) => [
+const expected = (car: Car, spec: Pick<Race['spec'], 'top' | 'power' | 'grip'>) => [
   (car.topSpeed * spec.top).toFixed(0),
   (car.acceleration * spec.power).toFixed(1),
   (car.grip * spec.grip * 100).toFixed(0),

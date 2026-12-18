@@ -87,7 +87,7 @@ test('all twenty parked films follow the gesture, hold their last frame, and han
         const base=flag.getWorldPosition(new Vector3())
         assert.ok(Math.abs(base.y-ground(base.x,base.z))<1e-6,label+' planted')
         assert.ok(Math.abs(flag.rotation.z-lean)<1e-6,label+' tilt')
-        const grip=flag.localToWorld(new Vector3(0,.635,0))
+        const grip=flag.localToWorld(new Vector3(0,.73,0))
         const hand=family[1].getObjectsByProperty('name','Hand')[1]
         const distance=hand.localToWorld(new Vector3(0,-4.5,6.8)).distanceTo(grip)
         assert.ok(holding?distance<.001:distance>.08,label+' grip')

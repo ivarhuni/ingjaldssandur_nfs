@@ -11,6 +11,7 @@ import { baleTime, itemTime, oilFootprint, oilTime, parcelTime } from '../src/ra
 import { road624 } from '../src/road-624'
 import { TrackPowers } from '../src/track-powers'
 import { racingTracks, tracks } from '../src/tracks'
+import { onTodaysDeck } from './item-roster'
 
 const car=cars[0]
 const grid=(t=tracks[0],turn:0|1=0)=>new Race(t,car,makeTune(car),false,'rookie',turn)
@@ -48,7 +49,8 @@ test('every race draws cogs over the real pickup lanes and uses a single road ba
       const g=race.items.gates[i], f=track.at(g.distance)
       const offset=center(cogs(fx),i).sub(f.position)
       assert(Math.abs(offset.dot(f.right)-g.lateral)<.001,track.id)
-      assert(offset.y>1&&offset.y<1.4)
+      // The larger cog is raised to keep its lower edge (items decision §2.4).
+      assert(offset.y>1&&offset.y<1.6)
     }
     const {geometry}=lanes(fx)
     const position=geometry.getAttribute('position'), mark=geometry.getAttribute('mark')
@@ -257,7 +259,8 @@ test('race effects clear on event suppression, cooldown, camera overtake and res
   const gate=race.items.gates[1]
   gate.cooldown=.4
   fx.update(race,race,true,true)
-  assert.equal(fx.root.children.filter(c=>c.visible).length,7)
+  // The prime draw also reveals the blast kit.
+  assert.equal(fx.root.children.filter(c=>c.visible).length,8)
   fx.update(race,race,true)
   assert.equal(cogs(fx).count,2)
   assert.equal(sparks(fx).count,0)
@@ -584,7 +587,7 @@ test('oil warns approaching rivals and reaches full size with the simulated grip
   assert.equal(film.count,warning-3)
 })
 
-test('only the parcel thrown by the driver on camera gets a softer gold ring',()=>{
+test('only the parcel thrown by the driver on camera gets a softer gold ring',()=>onTodaysDeck(()=>{
   const track=racingTracks[0],models=cars.slice(0,2)
   const host=new CircuitHost(track,models),view=new CircuitPlayback(track,models,1)
   const fx=new TrackPowers(track,'aurora'),m=marks(fx),detail=m.geometry.getAttribute('detail')
@@ -608,7 +611,7 @@ test('only the parcel thrown by the driver on camera gets a softer gold ring',()
       assert.ok(Math.abs(detail.getY(i)-(1-.075/.69)*.84*(local?.62:1))<1e-6)
     }
   }
-})
+}))
 
 test('a rear parcel keeps red fragments and an armed red footprint beside a new warning',()=>{
   const race=grid(racingTracks[0]),fx=new TrackPowers(race.track,'rain')

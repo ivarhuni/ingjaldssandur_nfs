@@ -45,7 +45,7 @@ test('only the lens the streaks were placed for sees them', () => {
 test('the clock follows render time, so pause freezes the pattern', () => {
   const streaks = new SpeedStreaks()
   const cam = lens()
-  const time = () => streaks.mesh.material.uniforms.time.value
+  const time = () => streaks.mesh.material.uniforms.phase.value
   streaks.update(cam, 1, 1 / 60, true)
   const t = time()
   streaks.update(cam, 1, 0, true)
@@ -80,15 +80,60 @@ test('every streak stays outside the central third of the frame and out of the l
 })
 
 
+// The shader's cycle: each streak's offset plus the running phase at its rate.
+const cycleOf = (streak: ArrayLike<number>, phase: number) => {
+  const raw = streak[2] + phase * streak[3]
+  return raw - Math.floor(raw)
+}
+
+test('a boost fade or speed change keeps every streak flowing outward', () => {
+  const streaks = new SpeedStreaks()
+  const cam = lens()
+  const { geometry, material } = streaks.mesh
+  assert.match(material.vertexShader, /fract\(streak\.z \+ phase \* streak\.w\)/)
+  const data = geometry.getAttribute('streak')
+  const all = () => Array.from({ length: data.count }, (_, i) =>
+    cycleOf([data.getX(i), data.getY(i), data.getZ(i), data.getW(i)], material.uniforms.phase.value))
+  // Twenty seconds at a settled boost, then the boost decays as the chase camera lets it.
+  let level = .5
+  for (let frame = 0; frame < 20 * 60; frame++) streaks.update(cam, level, 1 / 60, true)
+  for (let frame = 0; frame < 60; frame++) {
+    const before = all()
+    level *= Math.exp(-3.9 / 60)
+    streaks.update(cam, level, 1 / 60, true)
+    all().forEach((after, i) => {
+      const step = (after - before[i] + 1) % 1
+      assert.ok(step > 0 && step < .05, 'streak ' + i + ' moved ' + step + ' of a cycle')
+    })
+  }
+})
+
+test('each split-screen lens runs its streaks at its own driver\'s level', () => {
+  const streaks = new SpeedStreaks()
+  const top = lens(), bottom = lens()
+  const phase = () => streaks.mesh.material.uniforms.phase.value
+  let first = 0, second = 0
+  for (let frame = 0; frame < 120; frame++) {
+    streaks.update(top, 1, 1 / 60, true, false, 0)
+    first = phase()
+    streaks.update(bottom, .1, 1 / 60, true, false, 1)
+    second = phase()
+  }
+  assert.ok(Math.abs(first - 2 * 2.5) < 1e-9, String(first))
+  assert.ok(Math.abs(second - 2 * 1.06) < 1e-9, String(second))
+  streaks.reset()
+  streaks.update(bottom, .1, 0, true, false, 1)
+  assert.equal(phase(), 0)
+})
+
 // A JavaScript transcription of the vertex shader: clip-space corners of one
 // instance's quad, so the test can check what the GPU would rasterise.
-function corners(streak: ArrayLike<number>, aspect: number, level: number, time: number) {
+function corners(streak: ArrayLike<number>, aspect: number, level: number, phase: number) {
   const pixel = [Math.cos(streak[0]), Math.sin(streak[0])]
   let ndc = [pixel[0] / aspect, pixel[1]]
   const chebyshev = Math.max(Math.abs(ndc[0]), Math.abs(ndc[1]))
   ndc = [ndc[0] / chebyshev, ndc[1] / chebyshev]
-  const raw = streak[2] + time * streak[3] * (.9 + 1.6 * level)
-  const cycle = raw - Math.floor(raw)
+  const cycle = cycleOf(streak, phase)
   const near = .42 + .2 * streak[1] + .9 * cycle
   const far = near + (.05 + .2 * level) * (.6 + .8 * cycle)
   const side = [-pixel[1] / aspect, pixel[0]]
@@ -108,9 +153,9 @@ test('every streak triangle faces the lens, so the culled side never hides one',
   const streak = geometry.getAttribute('streak')
   const index = geometry.getIndex()!
   let checked = 0
-  for (const aspect of [9 / 16, 4 / 3, 21 / 9]) for (const level of [.3, 1]) for (const time of [0, 1.7, 9.4]) {
+  for (const aspect of [9 / 16, 4 / 3, 21 / 9]) for (const level of [.3, 1]) for (const phase of [0, 1.7, 9.4]) {
     for (let i = 0; i < streak.count; i++) {
-      const at = corners([streak.getX(i), streak.getY(i), streak.getZ(i), streak.getW(i)], aspect, level, time)
+      const at = corners([streak.getX(i), streak.getY(i), streak.getZ(i), streak.getW(i)], aspect, level, phase)
       for (let t = 0; t < index.count; t += 3) {
         const [a, b, c] = [0, 1, 2].map(k => at(position.getX(index.getX(t + k)), position.getY(index.getX(t + k))))
         // Positive signed area is counter-clockwise on screen: three's front face.

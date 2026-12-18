@@ -388,3 +388,19 @@ test('SDL drives the motors of a native pad Chromium cannot vibrate, and the set
   assert.equal(requests.length,0)
   i.dispose()
 })
+
+test('each reveal stamps one light tick on the weak motor for the local seat only',()=>{
+  const {pad,pulses}=controller()
+  const fx=new KartFeedback()
+  const f=race()
+  f.countdown=0
+  fx.update(f,pad,0)
+  f.items.events=[{id:1,kind:'pickup',racer:0}]
+  fx.update(f,pad,100)
+  assert.equal(pulses.length,1)
+  // The reveal survives several frames and a rival's reveal shares them.
+  f.items.events=[{id:1,kind:'pickup',racer:0},{id:2,kind:'reveal',racer:1},{id:3,kind:'reveal',racer:0}]
+  for(const at of [1600,1616,1633,1800])fx.update(f,pad,at)
+  assert.equal(pulses.length,2)
+  assert.deepEqual(pulses[1],{duration:40,weakMagnitude:.3,strongMagnitude:0})
+})

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { featureAnchor } from './course-cards'
 import { Craft, coral, gold, rose, sea, snow, type Festival } from './race-festival-kit'
 
 // A folded silk hörpudiskur, skimming along the sea bank at the second ford.
@@ -42,7 +43,8 @@ export function skippingShell(fair:Festival) {
   }
   parts.shine(snow,.84)
   parts.puff(snow,[0,.19,.32],[.37,.37,.32],0,12)
-  const kite=fair.place('Sæbólsvík · hörpudiskur',2600,bank,3)
+  const home=featureAnchor('saebol.shell','shell.kite')
+  const kite=fair.place('Sæbólsvík · hörpudiskur',home,bank,3)
   const mesh=fair.mount(kite,parts,'Seven silk ribs and pearl')
   const g=mesh.geometry, pos=g.attributes.position
   // Fold towards the hinge around the pearl. Leave the bead and ribbons
@@ -59,18 +61,18 @@ export function skippingShell(fair:Festival) {
   g.computeBoundingSphere()
   g.boundingSphere!.radius+=1.2
 
-  const frame=fair.track.at(2600)
-  fair.animate(2584,(seconds,_,distance)=>{
+  const frame=fair.track.at(home)
+  fair.animate(home-16,(seconds,_,distance)=>{
     // Never integrate time or carry state between cameras. The next split
     // view, a retry, and a slow driver all get the same three skips.
-    const travel=T.MathUtils.clamp(distance-2532,0,78)
+    const travel=T.MathUtils.clamp(distance-(home-68),0,78)
     const hop=travel%26/26
     const arc=4*hop*(1-hop)
-    const gathered=T.MathUtils.smootherstep(distance,2480,2532)*
-      (1-T.MathUtils.smootherstep(distance,2585,2608))
+    const gathered=T.MathUtils.smootherstep(distance,home-120,home-68)*
+      (1-T.MathUtils.smootherstep(distance,home-15,home+8))
     // Cover only 39 m while the driver gains 78 m. The last open fan
     // grows in view and passes the window before the next set of prizes.
-    const {position,right}=fair.track.at(2600+travel*.5,frame)
+    const {position,right}=fair.track.at(home+travel*.5,frame)
     kite.position.copy(position).addScaledVector(right,bank)
     kite.position.y+=2.66+arc*(1.58+travel*.008)+.14*Math.sin(seconds*1.6)
     kite.rotation.set(-.09+.21*arc,Math.atan2(-right.z,right.x)-.42,

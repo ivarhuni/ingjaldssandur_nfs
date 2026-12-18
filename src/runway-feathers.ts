@@ -1,10 +1,14 @@
 import * as T from 'three'
+import { featureAnchor } from './course-cards'
 import { roadStations } from './road-surface'
 import { wingLine, type RunwayFormation } from './runway-formation'
 import type { SkyLight } from './sky'
 import type { Track } from './types'
 
-const start = 85, end = 293, count = 20
+const start = featureAnchor('airport.formation','formation.feathers'), end = featureAnchor('airport.formation','formation.end'), count = 20
+const credit = featureAnchor('airport.formation','formation.start')
+// A GLSL float literal for any station, whole or not.
+const glsl = (n:number) => Number.isInteger(n) ? n + '.' : String(n)
 
 // One pair of narrow paint stencils. Sample the same rows as the bitumen
 // rather than spanning changes in grade with a long, flat decal.
@@ -53,7 +57,7 @@ export function runwayFeathers(track:Track, light:SkyLight) {
         // Sweep each quill gently outwards. Different widths and staggered
         // cuts on the two vanes keep the silhouette distinct from a pad.
         float d=mark.y;
-        float t=(fract((d-${start}.)/${(end-start)/count})-.06)/.78;
+        float t=(fract((d-${glsl(start)})/${glsl((end-start)/count)})-.06)/.78;
         float shaft=mark.x+.29-t*(.16+.55*t);
         float x=abs(shaft);
         float f=clamp((t-.14)/.86,0.,1.);
@@ -76,7 +80,7 @@ export function runwayFeathers(track:Track, light:SkyLight) {
         float earned=mark.z<0.?progress.y:progress.z;
         float ahead=d-progress.x;
         float shine=smoothstep(-4.,6.,ahead)*(1.-smoothstep(22.,43.,ahead));
-        float held=max(0.,mark.z*progress.w)*smoothstep(254.,286.,d);
+        float held=max(0.,mark.z*progress.w)*smoothstep(${glsl(end-39)},${glsl(end-7)},d);
         float gleam=max(shine*sqrt(earned),held);
         vec3 cream=mix(vec3(.76,.62,.41),vec3(1.,.93,.72),smoothstep(-.1,.1,shaft));
         vec3 tip=vec3(.93,.145,.073);
@@ -101,7 +105,7 @@ export function runwayFeathers(track:Track, light:SkyLight) {
     }
     const lap = Math.floor(distance/track.length)
     const d = distance-lap*track.length
-    if (!formation || lap<0 || lap!==formation.lap || d<142) {
+    if (!formation || lap<0 || lap!==formation.lap || d<credit) {
       progress.set(d,0,0,0)
       return
     }

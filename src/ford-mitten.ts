@@ -1,5 +1,9 @@
+import { featureAnchor } from './course-cards'
 import type { ItemGate, RaceItems } from './race-items'
 import type { Racer } from './types'
+
+const catchAt = featureAnchor('hraun.mitten', 'mitten.catch')
+const drop = featureAnchor('hraun.mitten', 'mitten.drop')
 
 // A single throw per lap, from the first real strip to the first ford.
 // The pickup belongs to the local car. The steering test uses the same
@@ -49,8 +53,8 @@ export class FordMitten {
         this.launch = d - base
     }
     if (!this.launch) return
-    if (!valid || d >= base + 516) return this.cancel()
-    const ford = base + 467
+    if (!valid || d >= base + drop) return this.cancel()
+    const ford = base + catchAt
     if (before < ford && d >= ford) {
       const u = (ford - before) / (d - before)
       this.caught = lateral + (player.lateral - lateral) * u >= 1

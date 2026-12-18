@@ -46,28 +46,45 @@
   box-shadow:0 .14em .35em #07173355;z-index:-1;transform:skewX(-9deg);
 }
 .christmas-pad {
-  display:grid;place-items:center;position:relative;
+  display:grid;grid-auto-flow:column;gap:.16em;place-items:center;position:relative;
   min-width:2.05em;height:1.73em;padding:0 .39em;background:#fffdf1;color:#102342;
   border-radius:.42em;box-shadow:0 .14em 0 #8aa7c7;
   transform:translateY(calc(var(--press) * .09em - .07em))
 }
 .christmas-pad kbd {font:800 .85em/1 var(--display)}
+.christmas-pad[hidden],.christmas-seat:empty,.christmas-lift {display:none}
 .christmas-tap .christmas-finger {
   position:absolute;width:1.48em;height:1.58em;right:-.49em;bottom:-.72em;
   transform:translateY(calc((1 - var(--press)) * .34em)) rotate(-18deg);
   filter:drop-shadow(0 .05em .12em #07122f64);pointer-events:none
 }
-.christmas-game[data-cue="ready"] .christmas-tap::before,
-.christmas-game[data-cue="win"] .christmas-tap::before {background:var(--gold);border-color:#dd8635}
-.christmas-game[data-cue="ready"] .christmas-tap,
-.christmas-game[data-cue="win"] .christmas-tap {color:#071733}
+.christmas-game:is([data-cue="ready"],[data-cue="win"],[data-cue="encore"],[data-cue="again"]) .christmas-tap::before {
+  background:var(--gold);border-color:#dd8635}
+.christmas-game:is([data-cue="ready"],[data-cue="win"],[data-cue="encore"],[data-cue="again"]) .christmas-tap {color:#071733}
 .christmas-game:is([data-cue="armed"],[data-cue="hit"]) .christmas-tap::before {background:#006b63}
-.christmas-game:is([data-cue="hit"],[data-cue="win"]) .christmas-finger {display:none}
+.christmas-game:is([data-cue="hit"],[data-cue="win"],[data-cue="again"]) .christmas-finger {display:none}
 .christmas-game:is([data-cue="hit"],[data-cue="win"]) kbd {display:none}
 .christmas-game:is([data-cue="hit"],[data-cue="win"]) .christmas-pad::after {
   content:"";width:.94em;height:.53em;border:solid #076350;border-width:0 0 .2em .2em;
   transform:translateY(-.1em) rotate(-45deg)
 }
+/* Let go: an ice bar, the key raised and outlined like the Story page's
+   release key (story.css [data-release]) with an arrow over it, the finger
+   off the key. With the Motion setting on, the key pops up and the finger
+   lifts away on the Story page's keyframes; off, the same picture stands. */
+.christmas-game[data-cue="release"] {--binding:#14374d}
+.christmas-game[data-cue="release"] .christmas-tap::before {background:var(--ice,#5de8ee);border-color:#14374d}
+.christmas-game[data-cue="release"] .christmas-tap {color:#071733}
+.christmas-game[data-cue="release"] .christmas-pad {
+  background:#fff9e5;color:var(--binding);outline:.12em solid var(--binding);
+  translate:0 -.3em;box-shadow:0 .36em var(--binding);
+}
+.christmas-game[data-cue="release"] .christmas-lift {
+  display:block;position:absolute;left:50%;bottom:calc(100% + .14em);width:.66em;height:.76em;translate:-50% 0;
+}
+.christmas-game[data-cue="release"] .christmas-finger {translate:.3em .49em;rotate:11deg}
+.christmas-game[data-motion][data-cue="release"] .christmas-pad {animation:story-key-up 1.6s ease-in-out infinite}
+.christmas-game[data-motion][data-cue="release"] .christmas-finger {animation:story-lift 1.6s ease-in-out infinite}
 @media (orientation:portrait) {
   .christmas-caption {top:9vh;left:50%;text-align:center;transform:translateX(-50%);white-space:nowrap}
   .christmas-caption h2 {font-size:8vw}

@@ -4,14 +4,14 @@
 
 Aron Máni and Jói Afi start among the sheep at Brekka. Watch for the flying bale, the tyre trade at Sæból and a last pass at Hraun. Back home, the flock is waiting.
 
-## Exports · 14 December 2026
+## Exports · 16 December 2026
 
 Both copies run for **91⅚ seconds** (1 minute, 31 seconds and 50 frames). Each contains 31 shots, 14 chapters, 5,510 H.264 frames at 1920 × 1080 and 60 fps, and 4,408,000 stereo sample frames at 48 kHz in AAC.
 
 | Destination | Export file | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| [Private repository](../media/heim.mp4) | `heim-git.mp4` | 91,804,436 | `fdcd729e414c6713b69d68e6351d339b705f0277d53af1632b0164ef8b022e7e` |
-| Local master at `release/heim.mp4` | `heim.mp4` | 384,509,225 | `852096218e470e93f53a3185ee7cf0bae5b9ce1bd8d6753e80e066f23ddc6aa1` |
+| [Private repository](../media/heim.mp4) | `heim-git.mp4` | 91,551,282 | `b4f8906c636511085b662144cb215d6d72f6d0dc96a641e15eedee4b5dbd54c2` |
+| Local master at `release/heim.mp4` | `heim.mp4` | 390,948,508 | `421184f2217c3574d53fa1f423dc17bf6ad6990318f1edc38909858d623aa0b6` |
 
 The remaster uses the High preset with motion enabled. The capture ran on Apple M5 Max Metal with a 3168 × 1782 render buffer. Both exports decoded in full. Chromium headless shell on macOS sought to all 14 chapters offline in each copy. Windows and physical phone playback remain untested.
 
@@ -23,15 +23,15 @@ Times below are seconds from the start of the film, rounded to the nearest hundr
 | ---: | --- |
 | 0.00–16.55 | Brekka, Aron Máni in the 135 Redline, Jói Afi in the CX-30 and a look inside Hlaða. *Hvar er markið?* appears over Kolla at 11.83. The shot cuts as the last strip of plastic reaches the end of the bale, one simulation step before the wrapper reloads. |
 | 16.55–23.02 | A 12-driver Club grid at Brekka, seed 135. The crane drops across four rows of three. The roadside camera picks up the same race 11 metres beyond the starting line. |
-| 23.02–34.78 | The same run resumes at tick 2,129. Jói Afi picks up a bale at 27.50 and launches it at 28.85. The camera follows it into the red 135 Fjall at 29.97. The Mazda crosses the boost strip at 33.42. These four views follow one continuous sequence. |
-| 34.78–39.48 | A cut ahead to tick 4,310. The Mazda charges all three drift levels and releases the boost at 37.97. |
-| 39.48–47.72 | Three wet airport runs. Seed 55 follows a bouncing tyre into a Lancer at 42.08. Seed 5 shows the Mazda sliding on oil at 43.83. In seed 31 the shield comes up at 45.10 and blocks a bale at 46.78. |
+| 23.02–34.78 | A second Brekka race, seed 31, from tick 2,334. Jói Afi picks up a bale at 27.70 and launches it at 28.93. The camera follows it into a red 135 tractor at 30.03. The Mazda crosses the boost strip at 34.47. These four views follow one continuous sequence. |
+| 34.78–39.48 | Back to the seed 135 race at tick 4,609. The Mazda charges all three drift levels and releases the boost at 38.31. |
+| 39.48–47.72 | Three wet airport runs. Seed 15 follows a bouncing tyre into a rival at 42.12. Seed 40 shows the Mazda sliding on oil at 43.60. In seed 32 the shield comes up at 46.64 and blocks a bale at 46.83. |
 | 47.72–50.67 | A solo run down gravel road 624 crosses Áin. |
 | 50.67–56.55 | Sæból at sunset, assisted Rookie, seed 445. Aron Máni activates the magnet at 51.27 and pulls a tyre from 23.6 metres away at 52.43. In the same run the camera jumps from tick 2,301 to 2,526. The tyre stays held until the trade for turbo at 55.12, tick 2,707. |
 | 56.55–60.67 | **A separate Sæból take**, seed 294. The Redline already holds a turbo. The camera turns alongside the tractor as it overtakes. The item label follows the turbo while the magnet is still active. Aron Máni takes first at 57.28, uses the turbo at 57.57, collects oil at 59.05 and releases a third-level drift boost at 59.40. |
 | 60.67–63.60 | A winter snowmobile run reaches its second consecutive goal at 62.08. |
 | 63.60–68.32 | Two continuous motorcycle views in Álfadalur under the aurora, seed 24. The camera rises over the wing of the Lancer. The rider passes, collects a bale at 66.85 and gains two more places. |
-| 68.32–81.83 | Five continuous views of the same Pro race at Hraun, seed 206. A low tracking camera follows the left flank of the Mazda, then a higher angle separates the two cars. A bale hits the Mazda at 76.92. Jói Afi passes the peach Lancer at 79.62, moving from fifth to fourth, then crosses the stripe at 80.68. |
+| 68.32–81.83 | Five continuous views of the same Pro race at Hraun, seed 20. A low tracking camera follows the left flank of the Mazda, then a higher angle separates the two cars. A bale hits the Mazda at 76.60. Jói Afi passes a rival at 79.50, moving from fifth to fourth, then crosses the stripe at 80.68. |
 | 81.83–91.83 | After the feeding minigame, the winter flock greets the tractor. *Þar sem allir bíða!* closes the hay sequence. Feed reaches the sheep at 83.68. At 85.37 the camera returns to Brekka at sunset. |
 
 Race physics runs at 120 Hz. The bale launch, flight and overhead boost-strip shots use one tick per video frame for half speed. All other race views use two. The [shot checks](../scripts/heim-film/check.ts) stop a rebuild when updated physics move a required event outside its shot.

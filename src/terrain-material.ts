@@ -17,6 +17,8 @@ import { valleyLightGLSL } from './valley-light'
 import { brekkaBank, brekkaHills, brekkaRelief } from './brekka-hills'
 import { airfieldGLSL, fieldTexture, type FieldFrame } from './airfield-fields'
 import { terrainNoise, repeatTile } from './surface-noise'
+// Installs the direction-aware fog chunks that stormFog also calls.
+import './aerial-fog'
 export { surfaceTexture } from './surface-noise'
 
 // A repeatable relief map for the rock faces. Cut the coarse rock into
@@ -109,7 +111,7 @@ const stormFog = /* glsl */`
     float opening = smoothstep(62.,246.,point.y)*(1.-smoothstep(3350.,5900.,range));
     float depthInFog = vFogDepth*(1.-opening*(.57-.19*rag));
     float fogFactor = 1.-exp(-fogDensity*fogDensity*depthInFog*depthInFog);
-    gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor,fogFactor);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb,aerialColour(fogColor,vAerialRay,fogFactor),fogFactor);
   #else
     #include <fog_fragment>
   #endif
@@ -327,11 +329,22 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     float bedPixel = fwidth(level);
     float layer = level + 1.44 * scarp.g + .89 * joint.a + 4.6 * (gully.r - .5);
     float phase = .122 * layer + .92 * sin(.048 * layer) + .52 * broad.g;
-    float secondary = sin(.345 * layer + .73 * cos(.141 * layer));
+    float secondary = sin(.345 * layer + .73 * cos(.141 * layer));${detailed ? /* glsl */`
+    // Read the beds from the escarpment's irregular column instead of a
+    // sine ladder, whose spacing repeated down every face. Each bed stays
+    // near level along a face: only a gentle, smooth warp of about one bed
+    // lip moves it (never the white-noise channel, which shreds the ledges
+    // into speckle). The column's own lip marks the sky-facing rim. It
+    // fills the upper half of the tile; the escarpment keeps the lower.
+    float bedRow = (bedStretch * layer + 14. * (broad.r - .5)) / columnHeight;
+    vec4 bed = textureGrad(basaltBeds,vec2(.5,.5 + .5 * max(bedRow,.5 / columnHeight)),vec2(0.,.5 * dFdx(bedRow)),vec2(0.,.5 * dFdy(bedRow)));
+    float ledge = bedLedge(bed) + .72 * (scarp.r - .5)
+                - 1.15 * (joint.g - .43) + 1.6 * (broad.g - .43);
+    float rim = smoothstep(.12,.55,bed.g);` : /* glsl */`
     float ledge = sin(phase) + .39 * secondary + .72 * (scarp.r - .5)
                 - 1.15 * (joint.g - .43) + 1.6 * (broad.g - .43);
     float rim = smoothstep(.47,.88,ledge) * (1. - smoothstep(.92,1.25,ledge));
-    rim *= smoothstep(-.1,.62,-cos(phase));
+    rim *= smoothstep(-.1,.62,-cos(phase));`}
     rim *= 1. - smoothstep(.8,4.8,bedPixel);
     float shelf = smoothstep(.13,.46,ledge + .74 * (gully.r - .5));
     float slopeBreak = n.y + (mottle.g - .43) * .51 + (gully.g - .46) * .48 + .26 * (joint.r - .5);

@@ -1,9 +1,14 @@
 import * as T from 'three'
+import { featureAnchor } from './course-cards'
 import type { RunwayFormation } from './runway-formation'
 
 // One forward pass on each approach to the strip. The biplane points
 // along its local +X and its starboard wing is +Z. The airshow mast
-// sits at station 373, 25 m above the runway.
+// sits 25 m above the runway; the plane leaves view at `leave`.
+const mast = featureAnchor('airport.airshow', 'airshow.mast')
+const leave = featureAnchor('airport.airshow', 'airshow.leave')
+const start = featureAnchor('airport.airshow', 'formation.start')
+const end = featureAnchor('airport.airshow', 'formation.end')
 export class RunwaySalute {
   readonly sweep = new T.Vector2()
   private previous = -Infinity
@@ -38,28 +43,28 @@ export class RunwaySalute {
 
     const station = this.phase
     const plane = this.plane
-    plane.visible = station<1450
+    plane.visible = station<leave
     this.sweep.set(0,0)
     if (!plane.visible) return
 
     // Both approaches begin wings-level. Ease towards the side the
     // driver has held, settling before the final sweep into the pad.
     if (!this.exit) {
-      this.side = T.MathUtils.smoothstep(d,142,220)*T.MathUtils.clamp((formation.right-formation.left)/36,-1,1)
+      this.side = T.MathUtils.smoothstep(d,start,start+78)*T.MathUtils.clamp((formation.right-formation.left)/36,-1,1)
       // If the driver parked to watch, don't reverse the turn in
       // mid-air when they finally cross the end of the approach.
-      if (station>=293) this.exit = (d>=293 && formation.salute) || (this.side<0 ? -1 : 1)
+      if (station>=end) this.exit = (d>=end && formation.salute) || (this.side<0 ? -1 : 1)
     }
     const exit = this.exit
-    const salute = d>=293 && formation.salute===exit ? exit : 0
-    const travel = .47*Math.max(0,station-293)
+    const salute = d>=end && formation.salute===exit ? exit : 0
+    const travel = .47*Math.max(0,station-end)
     const turn = Math.min(Math.PI/2,travel/31)
-    const along = 364+.47*Math.min(0,station-293)+31*Math.sin(turn)
+    const along = end+71+.47*Math.min(0,station-end)+31*Math.sin(turn)
     const across = 11*this.side+exit*(31*(1-Math.cos(turn))+travel-31*turn)
     const climb = Math.max(0,travel-8)
     // Descend from a clear patch of sky, above the launch chevrons.
-    const glide = 18*(1-T.MathUtils.smoothstep(station,180,342))
-    plane.position.set(across,-11+glide+.15*climb,373-along)
+    const glide = 18*(1-T.MathUtils.smoothstep(station,end-113,end+49))
+    plane.position.set(across,-11+glide+.15*climb,mast-along)
 
     const bank = .20*T.MathUtils.smoothstep(travel,0,20)
     let dip = 0
@@ -69,7 +74,7 @@ export class RunwaySalute {
       dip = .34*T.MathUtils.smoothstep(travel,0,7)*(1-T.MathUtils.smoothstep(travel,10,22))
       this.sweep.set(salute,travel)
     }
-    const pitch = .045*T.MathUtils.smoothstep(travel,8,20)-.10*Math.sin(Math.PI*T.MathUtils.clamp((station-180)/162,0,1))
+    const pitch = .045*T.MathUtils.smoothstep(travel,8,20)-.10*Math.sin(Math.PI*T.MathUtils.clamp((station-(end-113))/162,0,1))
     plane.rotation.set(exit*(bank+dip),Math.PI/2-exit*turn,pitch,'YXZ')
   }
 }

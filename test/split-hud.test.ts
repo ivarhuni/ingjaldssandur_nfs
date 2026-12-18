@@ -6,6 +6,8 @@ import { isIcelandic, setLanguage } from '../src/i18n'
 import { Race } from '../src/race'
 import { SplitRace } from '../src/split-race'
 import { racingTracks } from '../src/tracks'
+import { powerIcon } from '../src/hud-item-art'
+import { itemTime } from '../src/race-items'
 
 registerHooks({
   load:(url,context,next)=>url.endsWith('.css') ? {format:'module',source:'',shortCircuit:true} : next(url,context),
@@ -351,4 +353,32 @@ test('a nearly straight road allows either escape, and sustained turns agree acr
   }
   assert.ok(softened)
   assert.deepEqual(directions,new Set([-1,0,1]))
+})
+
+test('the split draw panel runs the reel for its own seat and stamps the prize',t=>{
+  const {a,b,seats,draw}=instruments(t)
+  a.countdown=b.countdown=0
+  const icon=seats[0].querySelector('[data-icon]')
+  const panel=seats[0].querySelector('[data-draw]')
+  const other=seats[1].querySelector('[data-draw]')
+  Object.assign(a.items.player,{held:'tyre',rolling:itemTime.rolling})
+  a.items.events.push({id:41,kind:'pickup',racer:a.items.playerIndex,item:'tyre',bucket:'pack',distance:a.player.distance,lateral:4,age:0})
+  draw()
+  assert.equal(panel.dataset.slot,'rolling')
+  assert.notEqual(other.dataset.slot,'rolling')
+  assert.match(icon.innerHTML,/class="hud-reel"/)
+  assert.equal(icon.innerHTML.match(/<svg /g)?.length,12)
+  // The strip ends on the prize, behind the window until the stamp.
+  assert.ok(icon.innerHTML.endsWith(powerIcon('tyre')+'</span>'))
+  const reel=icon.querySelector('.hud-reel')
+  a.items.player.rolling=itemTime.rolling-1.15
+  draw()
+  assert.equal(reel.styles.get('--reel'),'10.000')
+  a.items.player.rolling=0
+  draw()
+  assert.equal(panel.dataset.slot,'tyre')
+  assert.equal(panel.dataset.stamp,'common')
+  a.time+=1
+  draw()
+  assert.equal(panel.dataset.stamp,undefined)
 })

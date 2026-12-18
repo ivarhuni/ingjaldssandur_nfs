@@ -10,6 +10,33 @@ import type { SkyLight } from './sky'
 import { coastRidge, coastRidgeGLSL } from './coast-ridge'
 import { farReflection, seesFjord } from './far-coast'
 import type { terrainFor } from './terrain-height'
+// Installs the direction-aware fog chunks that the bay fog also calls.
+import './aerial-fog'
+
+// Wave-peak tint, in display-referred colour like the rest of the bay.
+// Green-teal light through a thin crest; hue about 143 degrees, clear of
+// the boost pads' cyan (about 180 to 184 degrees).
+export const crestGlow = { day: [.05,.12,.075], sunset: [.055,.13,.08] } as const
+const vec = (c: readonly number[]) => 'vec3(' + c.join(',') + ')'
+// A sun or moon low behind a swell crest that faces the viewer shines
+// through its thin top. Day and sunset only; the surf-zone swell is zero
+// offshore, and the same shelter term dims it under the mirrored ridges.
+export const crestLight = /* glsl */`
+          #if defined(DAY) || defined(SUNSET)
+          {
+            #ifdef SUNSET
+              const vec3 crestGlow = ${vec(crestGlow.sunset)};
+            #else
+              const vec3 crestGlow = ${vec(crestGlow.day)};
+            #endif
+            float lip = smoothstep(.3,.92,swell.x) * smoothstep(-.1,.45,swell.y);
+            // Mostly the low sun behind the crest; skylight alone shows a little.
+            float backlit = .25 + .75 * smoothstep(-.2,.9,dot(normalize(eye.xz),normalize(moon.xz)));
+            float lowSun = 1. - smoothstep(.2,.7,moon.y);
+            colour += crestGlow * lip * backlit * (.35 + .65 * lowSun) * shelter;
+          }
+          #endif
+`
 
 // Shared with the wet strand. x is local easting, d is positive offshore,
 // and the last component points landward as a crest approaches.
@@ -224,6 +251,8 @@ export function waterMaterial(texture: THREE.Texture, moon: THREE.Vector3, time:
           #endif
           float edgeLight = smoothstep(.11,.52,skin + .32*wrinkle.y + .12*band*far);
           colour += sparkle * (glint + .25*edgeLight*far) * shelter;`}
+          // After the High finish, which replaces most of the bay colour.
+          ${crestLight}
           return colour;
         }
       #endif
@@ -444,7 +473,7 @@ export function waterMaterial(texture: THREE.Texture, moon: THREE.Vector3, time:
             vec2 dir = normalize(ray.xz);
             fog *= 1.-.38*smoothstep(.20,.46,dir.x)*(1.-smoothstep(-.17,.24,dir.y));
           }
-          gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor,fog);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb,aerialColour(fogColor,vAerialRay,fog),fog);
         #else
           #include <fog_fragment>
         #endif

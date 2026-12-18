@@ -52,7 +52,7 @@ Open **Saga / Story** and choose **1 leikmaður** or **2 leikmenn** (one or two 
 - **On the illustrated pages**, tap a stepping stone for Kolla, match beach finds to bags or jump through five snowy gates. Tap again in midair for a gold light. Either player can join in. To play with the accelerator, release it and hold it again. Pause keeps your place. Leaving an unfinished page restarts just that game.
 - **Keyra þangað / Drive there** sets off in the CX-30. Press **C** on the map as a shortcut. Hold the accelerator for guidance or steer off on your own. The helper can switch destinations en route. Stop by the sign, choose a picture with left or right and press the indicated button. On PS4 and Switch Pro, use the item button so you can drive past a stop with the throttle held.
 - **Two players** share a vehicle and one screen. Use two controllers, a controller and keyboard or a shared keyboard. On a shared keyboard one person starts on **WASD**, the other on **Enter** for tools and **Right Shift** for nitro. Choose **Hlé → Skipta um hlutverk** to trade jobs. Then use the arrows to drive, **V** for tools and **Left Shift** for nitro. In solo the same player handles both jobs.
-- **At the airstrip**, take the red helicopter to lift stranded cargo, fly the yellow plane to drop five parcels or ride the flying farm wagon through gusts to paint the sky. Hold the accelerator, steer as much as you like and tap the picture’s action button. You can let go in flight. The helicopter hovers and winged aircraft circle. Landing is assisted.
+- **At the airstrip**, take the red helicopter to lift stranded cargo, fly the yellow plane to drop five parcels or ride the flying farm wagon through gusts to paint the sky. Hold the accelerator, steer as much as you like and tap the picture’s action button. Press **E** to climb and **Q** to descend, or push the steering stick up or down; on a shared keyboard the arrows seat uses the two keys the flight panel names (**'** and **/** on a US layout). You can let go in flight. The helicopter hovers and winged aircraft circle. Landing is assisted.
 
 | Help Kolla across the water | Wrap Kolla’s winter feed |
 | --- | --- |
@@ -160,7 +160,7 @@ On **Atvinnumaður / Pro**, look for **Skriðmeistari / Drift champion** above t
 
 **Pick a prize** in Quick race, the Cup or a multiplayer circuit. Every driver gets a chance at each row, even if a rival arrives first. Blue shields on the left favour help, red stars on the right favour attacks and a gold centre gives a mix. You can hold one prize. The draw skips the last one you got.
 
-**Tap V to use it.** Hold **B** and tap **V** to aim behind. On a controller, pull the left stick down and tap [Use item](controls.md#race-defaults), such as **L1** on PS4 or **L** on Switch Pro. Your first tap sets the direction even while the pictures spin. A check mark confirms the press. Release before using the next prize. See [sideways Joy-Con controls](controls.md#nintendo-switch-joy-cons) and [wheel bindings](controls.md#bind-and-calibrate-a-wheel).
+**Tap V to use it.** Hold **B** and tap **V** to aim behind. On a controller, pull the left stick down and tap [Use item](controls.md#race-defaults), such as **L1** on PS4 or **L** on Switch Pro. The pictures spin for a second and a half, then stamp your prize. Your first tap stops the spin early and sets the direction. A check mark confirms the press. Release before using the next prize. See [sideways Joy-Con controls](controls.md#nintendo-switch-joy-cons) and [wheel bindings](controls.md#bind-and-calibrate-a-wheel).
 
 | On all eleven circuits | How to use it |
 | --- | --- |
@@ -180,6 +180,8 @@ On **Atvinnumaður / Pro**, look for **Skriðmeistari / Drift champion** above t
 | Þotuhreyfill / Afterburner | Flugvöllur | Accelerate harder than Turbo for 3.1 s. |
 
 Keep accelerating to use a boost. If you trail everyone by at least 100 m with three or more drivers still racing, Turbo or Magnet can give you a 6.5 s burst.
+
+**When you're hit** the car wobbles, bounces, spins or flips, then lands on its wheels. A spin or a flip takes the controls for under a second, except with Corner assist. **Hringur! / Spun!** or **Bylta! / Flipped!** names it, and **Hitti! / Direct hit!** tells the thrower.
 
 **Watch the warning.** Lime brackets show a target. A shield or hourglass means you should wait. Guard, Woolly guard and Spring can protect you during a draw. With Rookie and Corner assist on, a ring counts down to automatic item use. In solo play a green sprout and **Þú slappst! / Rescued!** mean the assist stopped a tyre, spill, parcel or bale after less than a second of warning.
 
@@ -209,13 +211,13 @@ Choose **Flugstöðin Ingjaldssandi** on the airfield course or **Fjaran** on th
 
 ![Karmageddon in the snow](images/brekka-prime/karmageddon.jpg)
 
-Press **E** or **D-pad ↑** to use the foam blaster, bouncing hay bale or spinning hay tedder. **Q** or **D-pad ↓** switches powers. These use the gearshift bindings. [All controls and rules](../production/karmageddon.md).
+Press **E** or **D-pad ↑** to use the foam blaster, bouncing hay bale or spinning hay tedder. **Q** or **D-pad ↓** switches powers. These use the gearshift bindings. In **Kassaveisla / Crate Party**, the default mode, drive over a prize spot and press **V** or the item button to use the prize; **Hlutir / Items → Bara árekstrar / Bumps only** turns prizes off. [All controls and rules](../production/karmageddon.md).
 
 Take on five computer drivers at Flugvöllur for **90 seconds**. A solid bump earns 100 points, a fast one 150. Force a rival over the white line for 350 more. Chain hits within 4.5 seconds to reach ×4. A driver pushed out returns to the ring. Highest score wins.
 
 ### Local multiplayer
 
-**More modes → Multiplayer** supports **2–12 drivers in Circuit** or **2–8 in Karmageddon**, one per computer. Use matching desktop builds with [LAN protocol 5](../desktop/lan-rules.json) on shared Wi-Fi or Ethernet. One computer hosts the room. No account or internet connection is needed.
+**More modes → Multiplayer** supports **2–12 drivers in Circuit** or **2–8 in Karmageddon**, one per computer. Use matching desktop builds with [LAN protocol 6](../desktop/lan-rules.json) on shared Wi-Fi or Ethernet. One computer hosts the room. No account or internet connection is needed.
 
 1. Confirm your driver and plate before entering multiplayer. Pick a vehicle and optionally enter a **Driver name**. On the host, choose the active network address if several appear, then **Host game**. The address `127.0.0.1` only works on the same computer.
 2. The host can use **Afrita / Copy** to share the room invitation privately. On each guest computer, choose **Join a game**, then **Líma / Paste** or type the address and six-digit code. If you see the first three numbers of the host’s address already filled in, enter the rest, for example `23 / 123456`. Type the full address if those numbers differ. Include a port only when the invitation shows one. Choose **Join room**. Pasting never connects automatically. During the same session, the game remembers the last address and port, so returning guests usually need only the new six digits.
@@ -313,6 +315,8 @@ npm start
 | `npm run studio:test -- --cmd 'env LC_ALL=en_US.UTF-8 npm test'` | Game Studios on macOS. Check the report for `exit 0` and the test log for the pass count. |
 | `SANDUR_RACE_SWEEP=1 npm test` | Exercise all vehicles and routes, including recorded laps |
 | `npm run smoke` | Check driver selection, custom plates, three laps at Brekka, retry and exit in a headless browser |
+| `npm run check:warmup` | Line up every long circuit on High, drive both laps past each set-piece and fail on a shader program linked or first used after the countdown starts. Run it after adding a set-piece kind, material or effect. |
+| `npm run check:load-focus` | Blur and hide the window while a race loads, then check that the race opens paused and a hidden window stays silent |
 | `npm run check:duel` and `npm run check:portable` | Complete two human turns through the menus in Chrome |
 | `node scripts/check-results.mjs --portable` | Test held and rapidly tapped controller buttons across cup, Drift, Karmageddon and driver handoff results. |
 | `node scripts/check-drivers.mjs --portable` | Check first-drive selection, cancellation, cover art, custom lettering, bike tuning, retry and re-entry offline |

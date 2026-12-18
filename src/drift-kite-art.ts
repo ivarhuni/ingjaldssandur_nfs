@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { featureAnchor } from './course-cards'
 import { terrainFor } from './terrain-height'
 import type { DriftKite } from './drift-kite'
 import type { Track } from './types'
@@ -69,6 +70,9 @@ function rigging() {
   return g
 }
 
+// The sail shows on the approach to the drift bend and moors just past it.
+const from=featureAnchor('hals.kite','kite.start'),to=featureAnchor('hals.kite','kite.end')
+
 export class DriftKiteArt {
   readonly root=new T.Group()
   private readonly cloth=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})
@@ -85,7 +89,7 @@ export class DriftKiteArt {
     this.root.name='Háls · valley kite'
     this.sail.name='Delta sail'
     this.rig.name='Tether and streamers'
-    const {position,right}=track.at(2130)
+    const {position,right}=track.at(to+30)
     this.root.position.copy(position).addScaledVector(right,-40)
     // Face the midpoint of the bend. The camera moves around the sail.
     this.root.rotation.y=-.64
@@ -99,7 +103,7 @@ export class DriftKiteArt {
 
   update(_camera:T.Camera,distance:number,kite:DriftKite|undefined,motion:boolean) {
     const at=distance%this.length
-    this.root.visible=!!kite && at>=1810 && at<2150
+    this.root.visible=!!kite && at>=from-130 && at<to+50
     if(!this.root.visible || !kite)return
     const beat=motion?at*.11:0
     const lift=motion?kite.lift:0,bank=motion?kite.bank:0

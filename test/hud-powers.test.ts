@@ -2,13 +2,17 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cars, makeTune } from '../src/cars'
 import { turboSeconds } from '../src/circuit-drift'
+import { hitConfirmTime, latestOwnHit, pickupReel, reactionNotice, revealElapsed, revealTier } from '../src/hud-powers'
+import { hitNotices } from '../src/item-core'
 import { assistedPrompts, autoUsePercent, dodgeSide, driftButton, driftPercent, driftPrompt, driftRewardTier, driftStage, incomingFromFront, incomingLabel, incomingSide, incomingThreat, laneHint, latestPickup, pickupLane, powerEffect, powerFraction, powerIcon, powerSlot, recentSave, recentUse } from '../src/hud-powers'
-import { prizeReel } from '../src/hud-item-art'
+import { prizeReel, reelFrame, showReel } from '../src/hud-item-art'
+import { readFileSync } from 'node:fs'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import { Race } from '../src/race'
 import { raceStunts } from '../src/race-stunts'
-import { itemKinds, itemTime, practiceItemKinds } from '../src/race-items'
+import { itemKinds, itemTime, practiceItemKinds, reelKinds } from '../src/race-items'
 import { racingTracks, tracks } from '../src/tracks'
+import { onTodaysDeck } from './item-roster'
 
 function circuit(turn:0|1=0) {
   return new Race(tracks[0],cars[0],makeTune(cars[0]),false,'rookie',turn)
@@ -96,7 +100,9 @@ test('an early tap queues the held prize without revealing it to the driver',()=
   items.stepAll(1/60,[{item:true}])
   assert.equal(items.itemQueued,true)
   assert.equal(powerSlot(race),'rolling')
-  for(let i=0;i<=itemTime.rolling*60;i++)items.stepAll(1/60,[{}])
+  // The tap slammed the reel: the stamp and the use land within 0.4 s.
+  assert.ok(items.player.rolling<=.4)
+  while(items.player.rolling>0)items.stepAll(1/60,[{}])
   assert.equal(items.itemQueued,false)
   assert.equal(powerSlot(race),undefined)
   assert.equal(recentUse(items),items.events.find(e=>e.racer===items.playerIndex && e.kind==='use')?.item)
@@ -115,21 +121,72 @@ test('a spent item confirms only the local seat and yields to the next pickup',(
   assert.equal(recentUse(items),undefined)
 })
 
-test('the reel visits only the local prizes and parks on the mystery cog on the race clock',()=>{
-  assert.equal(powerIcon('rolling'),prizeReel(practiceItemKinds))
+test('the reel crosses only prizes the seat could draw and stops on the one it drew',()=>onTodaysDeck(()=>{
+  assert.equal(powerIcon('rolling'),powerIcon('cog'))
   for(const track of racingTracks) {
-    const {items}=new Race(track,cars[0],makeTune(cars[0]),false,'rookie',0)
-    const reel=prizeReel(items.availableKinds)
-    assert.ok(reel.includes('--draw:'+itemTime.rolling+'s'))
-    assert.ok(reel.includes('--choices:'+items.availableKinds.length))
-    assert.ok(reel.endsWith(items.availableKinds.map(powerIcon).join('')+powerIcon('cog')+'</span>'))
-    for(const [kind,id] of [['wool','brekka'],['wave','saebol'],['jet','airport']] as const)
-      assert.equal(reel.includes(powerIcon(kind)),track.id===id,track.id+' '+kind)
-    for(const kind of ['spring','parcel'] as const)assert.ok(reel.includes(powerIcon(kind)))
-    assert.doesNotMatch(reel,/\bid=|<image|<script/)
+    const race=new Race(track,cars[0],makeTune(cars[0]),false,'rookie',0)
+    const {items,player}=race
+    // One cog per row: a row is collected once per lap.
+    const crates=items.gates.filter((g,i,all)=>g.kind==='crate' && all.findIndex(o=>o.distance===g.distance)===i)
+    for(const [n,gate] of crates.slice(0,6).entries()) {
+      Object.assign(player,{distance:gate.distance,lateral:gate.lateral})
+      items.setSeed(n*31+7)
+      items.stepAll(1/60,[{}])
+      const event=latestPickup(items)!
+      assert.ok(event.bucket,track.id)
+      const strip=pickupReel(items)
+      assert.equal(strip.length,12)
+      assert.equal(strip.at(-1),items.player.held)
+      const allowed=reelKinds(items.availableKinds,event.bucket,event.lateral)
+      for(const kind of strip.slice(0,-1))assert.ok(allowed.includes(kind),track.id+' '+kind)
+      // The same pickup always builds the same strip.
+      assert.deepEqual(pickupReel(items),strip)
+      const reel=prizeReel(strip)
+      for(const [kind,id] of [['wool','brekka'],['wave','saebol'],['jet','airport']] as const)
+        if(reel.includes(powerIcon(kind)))assert.equal(track.id,id,track.id+' '+kind)
+      assert.doesNotMatch(reel,/\bid=|<image|<script/)
+      for(let i=0;i<=itemTime.rolling*60+1;i++)items.stepAll(1/60,[{item:i===2}])
+      player.distance+=2
+    }
   }
+  // A leader's reel never shows a prize the lead table cannot award.
+  assert.deepEqual(reelKinds(['bale','tyre','oil','turbo','shield','magnet','spring','parcel'],'lead',-1),
+    ['oil','turbo','shield','magnet','spring','parcel'])
+}))
+
+test('the reel follows the shared timer, a slam jumps it to the settle, and Motion off cross-fades',()=>{
+  assert.equal(revealElapsed({rolling:itemTime.rolling}),0)
+  assert.equal(reelFrame(0,true).position,0)
+  assert.ok(Math.abs(reelFrame(1.15,true).position-10)<1e-9)
+  assert.equal(reelFrame(itemTime.rolling,true).position,11)
+  // A slam early in the draw leaves 0.35 s, which is already the settle.
+  assert.ok(reelFrame(revealElapsed({rolling:.35}),true).position>=10)
+  const fades=[0,.29,.31,.61,.91,1.2,1.49,1.5].map(t=>reelFrame(t,false).shown)
+  assert.deepEqual(fades,[7,7,8,9,10,10,10,11])
+  for(const t of [0,.5,1,1.4])assert.notEqual(reelFrame(t,false).shown,11,'the result stays hidden until the stamp')
+  const icons=Array.from({length:12},()=>{
+    const on=new Set<string>()
+    return {on,classList:{toggle:(k:string,v:boolean)=>v?on.add(k):on.delete(k)}}
+  })
+  const reel={children:icons,classList:{toggle(){}},style:{setProperty(){}}} as unknown as HTMLElement
+  showReel(reel,.65,false)
+  assert.deepEqual(icons.map(i=>i.on.has('is-shown')),icons.map((_,i)=>i===9))
+  assert.equal(revealTier({held:'wave',rolling:.3}),'rare')
+  assert.equal(revealTier({held:'wave',rolling:.6}),'')
+  assert.equal(revealTier({held:'bale',rolling:.2}),'common')
 })
 
+test('Motion off keeps the name and key still: every reveal animation needs Motion on',()=>{
+  const css=readFileSync(new URL('../src/hud-item.css',import.meta.url),'utf8')
+  for(const name of ['hud-stamp','hud-name','hud-rays','hud-spark','hud-chase','hud-aurora']) {
+    const uses=[...css.matchAll(new RegExp('^.*animation:'+name+'\\b.*$','gm'))].map(m=>m[0])
+    assert.ok(uses.length,name)
+    for(const rule of uses)assert.match(rule,/with-motion/,name)
+  }
+  // The window grows 1.6x during the reel, from its top-left corner.
+  assert.match(css,/\[data-item="rolling"\] \.hud-power-emblem \{transform:scale\(1\.6\)\}/)
+  assert.match(css,/transform-origin:0 0/)
+})
 test('assisted Rookie shows at most two cues and always leaves a guard response',()=>{
   for(let mask=0;mask<128;mask++) {
     const [turn,danger,block,item,drift,target,ready]=[1,2,4,8,16,32,64].map(bit=>!!(mask&bit))
@@ -290,14 +347,14 @@ test('the warning marks the correct tyre or bale approaching the local seat',()=
   assert.equal(powerEffect(items.player,0,false),'shield')
 })
 
-test('each item has an independent scalable silhouette',()=>{
-  const marks=itemKinds.map(powerIcon)
+test('each item has an independent scalable silhouette',()=>onTodaysDeck(()=>{
+  const marks=itemKinds.map(kind=>powerIcon(kind))
   assert.equal(new Set(marks).size,itemKinds.length)
   for(const mark of marks) {
     assert.match(mark,/^<svg[^>]+aria-hidden="true">.+<\/svg>$/s)
     assert.doesNotMatch(mark,/undefined|\bid=|<image|<script/)
   }
-})
+}))
 
 test('a slick ahead uses the oil mark while ignoring other drivers and old spills',()=>{
   const race=circuit()
@@ -405,4 +462,44 @@ test('the meter drains over the correct tier duration and localized prompts chan
       assert.notEqual(is,driftPrompt(stage,2))
     }
   } finally {setLanguage(previous)}
+})
+
+test('the HUD names a spin or a flip for the whole pose, and shows "Hitti!" to the attacker',()=>{
+  const race=circuit()
+  const {items}=race
+  const state=items.player
+  assert.equal(powerEffect(state,0,false),undefined)
+  for(const [kind,notice] of [['spin','spin'],['flip','flip'],['bounce',undefined],['wobble',undefined]] as const){
+    state.reaction={kind,pose:'spin',soft:true}
+    state.react=.7
+    assert.equal(reactionNotice(state),notice)
+    // Motion on or off, assisted or not: the reaction is named in words.
+    assert.equal(powerEffect(state,0,false),notice ? 'hit' : undefined)
+  }
+  // A tractor or the Surtur 900 hops and spins upright, so a flip reads as a spin.
+  state.reaction={kind:'flip',pose:'hopSpin',soft:false}
+  assert.equal(reactionNotice(state),'spin')
+  const original=isIcelandic()?'is':'en'
+  try {
+    setLanguage('is')
+    assert.deepEqual([hitNotices.direct(),hitNotices.flip(),hitNotices.spin()],['Hitti!','Bylta!','Hringur!'])
+    setLanguage('en')
+    assert.deepEqual([hitNotices.direct(),hitNotices.flip(),hitNotices.spin()],['Direct hit!','Flipped!','Spun!'])
+  } finally {setLanguage(original)}
+  const hit={id:7,kind:'hit' as const,racer:1,owner:0,item:'tyre' as const,reaction:'spin' as const,distance:30,lateral:0,age:0}
+  items.events.push({...hit,id:6,racer:0,owner:1},{...hit,kind:'block'})
+  assert.equal(latestOwnHit(items),undefined)
+  items.events.push(hit)
+  assert.equal(latestOwnHit(items),hit)
+  assert.equal(hitConfirmTime,1.5)
+})
+
+test('the dizzy stars and the hit confirmation hide with the HUD rules',()=>{
+  const css=readFileSync(new URL('../src/hud-item.css',import.meta.url),'utf8')
+  assert.match(css,/\.hud-hit-confirm\[hidden\], \.hud-dizzy\[hidden\] \{display:none\}/)
+  // The stars only turn with Motion on and no reduced-motion preference.
+  const turning=css.split('\n').filter(line=>line.includes('hud-dizzy') && line.includes('animation'))
+  assert.equal(turning.length,1)
+  const block=css.slice(css.lastIndexOf('@media (prefers-reduced-motion:no-preference)',css.indexOf(turning[0])),css.indexOf(turning[0]))
+  assert.ok(block.length>0 && turning[0].includes('.with-motion'))
 })

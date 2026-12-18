@@ -18,12 +18,12 @@ type EventBody =
 export type TownEvent = EventBody & { seq: number }
 export type BreakEvent = Extract<TownEvent, { kind: 'break' }>
 
-/** A car as the town sees it: slot, centre, velocity and collision radius. */
-export type Mover = { slot: number, x: number, z: number, vx: number, vz: number, radius: number }
+/** A car as the town sees it: slot, centre, velocity, collision radius and height above the deck. */
+export type Mover = { slot: number, x: number, z: number, vx: number, vz: number, radius: number, y?: number }
 
 /** Any touch faster than this breaks a unit; a slower one only wobbles it. */
 export const breakSpeed = 1
-/** Units whose base is below this height are within a grounded car's reach. */
+/** Units whose base is less than this above a car's own height are within its reach. */
 export const touchReach = 1.2
 /** A restock shows its flat outline this long before the units appear (G1). */
 export const outlineSeconds = 1.5
@@ -144,16 +144,18 @@ export class Breakables {
 
   /**
    * A car overlapping a unit within reach. Faster than breakSpeed breaks
-   * it, credited to the car; slower wobbles it. Returns units broken.
+   * it, credited to the car; slower wobbles it. Reach is measured from the
+   * car's height, so a car on the castle mound or in the air meets what is
+   * level with it and passes over what is below. Returns units broken.
    */
   touch(tick: number, car: Mover) {
-    const speed = Math.hypot(car.vx, car.vz)
+    const speed = Math.hypot(car.vx, car.vz), floor = car.y ?? 0
     let broken = 0
     for (let s = 0; s < this.sites.length; s++) {
       if (this.state[s] !== 'standing' || !this.near(s, car.x, car.z, car.radius)) continue
       for (const i of this.members[s]) {
         const u = this.units[i]
-        if (!this.alive[i] || u.y >= touchReach || !overlaps(u, car.x, car.z, car.radius)) continue
+        if (!this.alive[i] || u.y - floor >= touchReach || u.y + u.h <= floor || !overlaps(u, car.x, car.z, car.radius)) continue
         if (speed > breakSpeed) {
           broken += this.break(tick, i, 'touch', car.slot, car.vx / speed, car.vz / speed)
         } else if (tick - this.wobbleAt[i] >= wobbleSeconds * this.rate) {

@@ -45,12 +45,13 @@ function pair(c:Pen) {
       poly(c,[-13,1,-14,-8,-11,-13,-6,-16,3,-17,10,-14,14,-9,13,-4,10,-6,6,-5,4,-6,1,-5,-4,-4,-8,-5,-9,-1],'#f4c56f',ink,1.8)
       poly(c,[-12,-6,-10,-12,-5,-15,3,-15,9,-13,12,-8,8,-7,5,-11,6,-7,1,-7,-2,-12,-1,-6,-5,-6,-9,-11,-9,-6],'#ffe8a4','')
       for(const x of [-3,8]){
-        oval(c,x,0,2.9,3.5,'#4f9bd3',ink,1)
-        oval(c,x,.5,1.39,1.75,ink,'')
-        oval(c,x-.82,-1.25,.86,.86,ivory,'')
+        oval(c,x,.2,2.4,2.3,'#4f9bd3',ink,1)
+        oval(c,x,.4,1.15,1.25,ink,'')
+        oval(c,x-.7,-.9,.68,.68,ivory,'')
       }
       poly(c,[-2,5,3,5.5,8,5,6,8.6,3,9.7,0,8.6],'#942d39','#6f2633',.9)
-      for(const x of [-.55,3.33])box(c,x,5.55,3.22,1.85,.45,'#fffaf1','')
+      // One neat row of small upper teeth, no gap.
+      box(c,-.4,5.55,6.8,1,.4,'#fffaf1','')
       oval(c,3,8.7,1.7,.5,'#fe8082','')
     } else {
       // Afi's high brown wave, cropped sides and smile lines at cab scale.

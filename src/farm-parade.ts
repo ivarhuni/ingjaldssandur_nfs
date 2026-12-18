@@ -1,3 +1,4 @@
+import { featureLink } from './course-cards'
 import type { ItemGate, RaceItems } from './race-items'
 import { raceRows } from './race-rows'
 import type { Racer, Track } from './types'
@@ -13,8 +14,10 @@ export class FarmParade {
   private spent = false
   private recovering = false
   private last?: number
+  // The wagon closes its show at the first ford.
+  private readonly ford = featureLink('saebol-3.parade', 'parade.ford')?.start ?? NaN
 
-  constructor(private readonly track: Track, gates: readonly ItemGate[], private readonly ford: number) {
+  constructor(private readonly track: Track, gates: readonly ItemGate[]) {
     const line = raceRows(track).find(row => row.line === 'split')?.distance
     this.strip = gates.find(g => g.distance === line && g.kind === 'pad')
     this.crates = gates.filter(g => g.distance === line && g.kind === 'crate')

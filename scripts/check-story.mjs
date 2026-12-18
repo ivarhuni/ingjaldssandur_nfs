@@ -54,7 +54,9 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     assert.equal(await hud.isVisible(),false)
   }
   async function dialogue(name,firstClick=false) {
-    await phase(name)
+    // The last intro line's natural end may already have started the drive.
+    if(name==='intro')await page.waitForSelector('.story-hud[data-phase="intro"],.story-hud[data-phase="drive"]')
+    else await phase(name)
     for(let i=0;await hud.getAttribute('data-phase')===name;i++) {
       assert.ok(i<20,'dialogue never reached the next phase')
       const current=await words.textContent()
@@ -391,10 +393,39 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await pause()
     await click('story-swap')
     await screen('field')
+    // Back on the road puts the tractor on its last mark, the start, 64 m
+    // from the first row. Without it the prepared row is collected and the
+    // compass points at the next one, about 30 m on.
+    await pause()
+    await click('story-road')
+    await screen('field')
+    await page.waitForFunction(()=>parseInt(document.querySelector('.story-compass [data-distance]').textContent,10)>=50)
+    assert.deepEqual((await journal()).active,{id:'bale',step:0,target:0})
+    // Away from any call, Kvitta (the recover key) sounds the tractor's horn.
+    await page.waitForSelector('#telemetry:not([data-transmitting])',{state:'attached'})
+    await key('r')
+    await page.waitForSelector('#telemetry[data-horn="tractor"]',{state:'attached'})
     await pause()
     await click('story-retry')
-    await dialogue('intro')
+    await pedalStart()
     console.log('The baler acknowledged the helper before pickup and cleared the press on swap')
+  }
+  // A fresh pedal press starts the drive at once. The welcome carries on
+  // over the radio, without anyone pressing Next. The pedal is released at
+  // once so the pedal-only drive below still sees every checkpoint.
+  async function pedalStart() {
+    await phase('intro')
+    const first=await words.textContent()
+    await page.keyboard.down('ArrowUp')
+    try {await phase('drive')}
+    finally {await page.keyboard.up('ArrowUp')}
+    assert.equal(await words.textContent(),first,'the first line keeps playing on the move')
+    // Kvitta answers a call carried on the move with the radio, not the horn.
+    await key('r')
+    await page.waitForSelector('#telemetry[data-horn="radio"]',{state:'attached'})
+    assert.equal(await words.textContent(),first,'Kvitta on the move never skips a carried line')
+    await page.waitForFunction(first=>document.querySelector('.story-hud [data-words]')?.textContent!==first,first)
+    console.log('A fresh pedal press started the drive and the welcome carried on')
   }
   const language=async()=>{
     await Promise.all([page.waitForEvent('load'),click('language')])
@@ -423,6 +454,17 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   assert.equal((await seats()).plate,lettering)
   assert.equal((await seats()).players,undefined)
   await snap('atlas')
+  // Back on the road recovers the vehicle, so Pause offers it only where
+  // a field takes the reset: the drone shepherds, but not baking, Kubb or
+  // the road crew, where it would do the same as Resume.
+  for(const [id,road] of [['bakery',false],['kubb',false],['roadworks',false],['shepherd',true]]) {
+    await click('atlas-'+id)
+    await screen('field')
+    await pause()
+    assert.equal(await action('story-road').count(),Number(road),id+' pause menu')
+    await click('story-menu')
+    await screen('story-atlas')
+  }
   await click('atlas-year')
   await screen('story')
   assert.equal(await focused(),'story-0')
@@ -495,6 +537,15 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await click('story-retry')
   await phase('intro')
   assert.match(await words.textContent(),/finish line/)
+  // Kvitta answers every parked intro line over the radio, the last one
+  // too, although that press starts the drive.
+  for(let i=0;await hud.getAttribute('data-phase')==='intro';i++) {
+    assert.ok(i<20,'Kvitta never ended the introduction')
+    await page.evaluate(()=>document.querySelector('#telemetry').removeAttribute('data-horn'))
+    await key('r')
+    await page.waitForSelector('#telemetry[data-horn]',{state:'attached'})
+    assert.equal(await page.locator('#telemetry').getAttribute('data-horn'),'radio','Kvitta on intro line '+(i+1))
+  }
   console.log('Controller focus, story seats, map, dialogue, pause, resume, reset, reload, translation and retry passed')
   for(const [i,id] of ids.entries()) {
     await dialogue('intro')
@@ -546,5 +597,82 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   assert.equal(await stamps(),10)
   assert.equal((await seats()).plate,lettering)
   assert.deepEqual(await driver(),racer)
-  console.log('Ten story chapters and games, co-op, souvenirs, plate rewards and return to menu passed',version)
+  // Ljósin á Sæbóli on the pedal alone. Kvitta answers Bettý's call over
+  // the radio, every drift falls, the lamps light one by one in road order,
+  // and Bettý stays indoors until the tractor parks in her yard.
+  await click('story')
+  await screen('story-setup')
+  await click('story-continue')
+  await screen('story-atlas')
+  await click('atlas-plough')
+  await screen('field')
+  await page.waitForSelector('.plough-run[data-phase="drive"][data-calling][data-line]')
+  assert.match(await page.locator('.plough-run .story-words p').textContent(),/Sæból kallar|Sæból calling/)
+  assert.match(await page.locator('.plough-run .story-speed span').textContent(),/Svara|Answer/)
+  assert.ok(await page.locator('.plough-run .story-kvitta[data-radio]').count(),'Kvitta does not picture the handset while Bettý calls')
+  // A child answers a while after the call appears, never inside the
+  // opening squelch: at least one real second, and over a second of play.
+  await page.waitForTimeout(1000)
+  await frames(12)
+  assert.ok(await page.locator('.plough-run[data-calling]').count(),'the call ended before the press')
+  await key('r')
+  await page.waitForSelector('#telemetry[data-horn="radio"]',{state:'attached'})
+  await page.waitForSelector('.plough-run:not([data-calling])')
+  await snap('plough-call')
+  await page.keyboard.down('ArrowUp')
+  let ploughed
+  try {
+    // A child leans on the stick for a few seconds; the run still finishes.
+    await page.keyboard.down('ArrowLeft')
+    try {await frames(40)} finally {await page.keyboard.up('ArrowLeft')}
+    ploughed=await page.evaluate(async()=>{
+      const h=document.querySelector('.plough-run'),lit=[],digits=new Set()
+      const until=performance.now()+240000
+      for(let frame=0;h.dataset.phase==='drive';frame++) {
+        if(document.body.dataset.screen!=='field' || performance.now()>until)throw Error('The plough run stalled')
+        if(h.hasAttribute('data-betty'))throw Error('Bettý came out before the tractor parked')
+        if(h.hasAttribute('data-lights'))throw Error('The church lit before the tractor parked')
+        const n=Number(h.dataset.lit)
+        if(n!==lit.at(-1))lit.push(n)
+        if(frame%5===0) {
+          const walk=document.createTreeWalker(h,NodeFilter.SHOW_TEXT)
+          for(let t=walk.nextNode();t;t=walk.nextNode()) {
+            const parent=t.parentElement
+            if(!/\p{N}/u.test(t.textContent) || parent.closest('.hud-assistive') || !parent.getClientRects().length)continue
+            if(getComputedStyle(parent).visibility==='hidden')continue
+            digits.add(t.textContent.trim())
+          }
+        }
+        await new Promise(requestAnimationFrame)
+      }
+      return {lit,digits:[...digits],drifts:Number(h.dataset.drifts),phase:h.dataset.phase}
+    })
+  } finally {await page.keyboard.up('ArrowUp')}
+  assert.equal(ploughed.phase,'outro')
+  assert.equal(ploughed.drifts,10,'every drift falls on the pedal alone')
+  assert.deepEqual(ploughed.digits,[],'the plough HUD shows a digit')
+  assert.equal(ploughed.lit.at(-1),19)
+  assert.ok(ploughed.lit.every((n,i)=>!i || n>ploughed.lit[i-1]),'lamps went out or skipped back '+ploughed.lit)
+  // Mashing the finish key as the tractor parks hurries nothing.
+  for(let i=0;i<8;i++){await key('Enter');await frames(1)}
+  assert.equal(await page.locator('body').getAttribute('data-screen'),'field','a press ended the plough before the lights')
+  await page.waitForSelector('.plough-run[data-phase="outro"][data-betty][data-lights]')
+  assert.equal(await page.locator('body').getAttribute('data-screen'),'field','the plough ended as the lights came on')
+  assert.equal((await page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.story.plough.v1'))))?.ploughed,true)
+  await frames(30)
+  await snap('plough-lights')
+  for(let i=0;await page.locator('body').getAttribute('data-screen')==='field';i++) {
+    assert.ok(i<20,'the plough outro never finished')
+    await key('Enter')
+    await frames(12)
+  }
+  await screen('field-finish')
+  const valley=await page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.story.valley.v1')))
+  assert.ok(Number.isInteger(valley.records.plough),'the plough stamp was not saved')
+  await click('story-menu')
+  await screen('story-atlas')
+  assert.ok(await page.locator('[data-atlas-keepsake="plough"]').count()>0,'the plough keepsake is missing from the map')
+  await snap('plough-stamp')
+  console.log('Ljósin á Sæbóli: pedal only, Kvitta answered, lamps',ploughed.lit.join(' '),'stamp',valley.records.plough)
+  console.log('Ten story chapters and games, co-op, souvenirs, plate rewards, the plough and return to menu passed',version)
 },{confirmDriver:true})

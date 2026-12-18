@@ -9,6 +9,7 @@ import { Wildlife } from './wildlife'
 import { Kubb } from './kubb'
 import { Bakery } from './bakery'
 import { Trailride } from './trailride'
+import { Plough, ploughTitle } from './plough'
 import { Flight } from './flight'
 import { flightTitle } from './flight-routes'
 import './flight.css'
@@ -20,6 +21,7 @@ import './trailride.css'
 import './kubb.css'
 import './christmas-games.css'
 import './christmas.css'
+import './plough.css'
 
 // One entry point for all drives, visits and mini games. The racing profile
 // remains untouched, even when a chapter puts a different rig in the yard.
@@ -30,6 +32,7 @@ export function adventure(id:AtlasId,index:number) {
       return {car:'cx30',light:id==='plane'?'sunset':'day',winter:false,title:flightTitle(id)} as const
     case 'year':return {car:chapter.car,light:chapter.light,winter:chapter.winter,title:chapter.title}
     case 'christmas':return {car:'cx30',light:'aurora',winter:true,title:christmasTitle()} as const
+    case 'plough':return {car:'massey',light:'aurora',winter:true,title:ploughTitle()} as const
     case 'roadworks':return {car:'rover',light:'day',winter:false,title:tr('Road crew','Vegavinna')} as const
     case 'shepherd':return {car:'rover',light:'day',winter:false,title:tr('Drone shepherds','Smalað með dróna')} as const
     case 'quad':case 'six':case 'sled':
@@ -41,12 +44,14 @@ export function adventure(id:AtlasId,index:number) {
     }[id]} as const
   }
 }
-export type FamilyField=FieldMode & {advance():void,readonly phase?:string}
+// `calling`: a supporting character is calling over the radio, so Kvitta answers.
+export type FamilyField=FieldMode & {advance():void,readonly phase?:string,readonly calling?:boolean}
 export function beginAdventure(id:AtlasId,index:number,ctx:FieldContext,resume:boolean,confirm:()=>string):FamilyField {
   switch(id) {
     case 'heli':case 'plane':case 'haywing':return new Flight(ctx,resume,confirm,id)
     case 'year':return new Story(ctx,storyBook[index],resume,confirm)
     case 'christmas':return new Christmas(ctx,resume,confirm)
+    case 'plough':return new Plough(ctx,resume,confirm)
     case 'roadworks':return new Roadworks(ctx,resume,confirm)
     case 'shepherd':return new Shepherd(ctx,resume,confirm)
     case 'birds':case 'fishing':return new Wildlife(ctx,resume,confirm,id)
@@ -69,6 +74,7 @@ export function stampOutro(field:FamilyField,journey:ValleyJournal) {
   if(field instanceof Flight || field instanceof Trailride)journey.finish(field.kind,field.score)
   else if(field instanceof Shepherd)journey.finish('shepherd',flockSize)
   else if(field instanceof Kubb && field.match.complete)journey.finish('kubb',field.match.score)
+  else if(field instanceof Plough)journey.finish('plough',field.score)
 }
 
 export const sagaTitle=()=>tr('Aron & Grandpa','Aron og afi')
@@ -82,16 +88,23 @@ export function hostIndex(field:FamilyField) {
   if(field instanceof Kubb)return field.match.round
   return 0
 }
+// A recorded line or its caption timer has finished. A chapter's queue of
+// intro lines carried onto the road moves on here and nowhere else.
+export function lineEnded(field:FamilyField) {
+  if(field instanceof Story)field.lineEnded()
+  else if(hasFollowingLine(field))field.advance()
+}
 // Manual advance can run between a pointer event and the next audio update.
 export function advanceHost(field:FamilyField,recordedIndex:number) {
   if(chapterPhase(field)==='intro' && hostIndex(field)===recordedIndex && hasFollowingLine(field))field.advance()
 }
+// Pause offers Back on the road only where it does more than Resume: these
+// activities never read the reset that recovers the vehicle.
+export const recoversToRoad=(field:FamilyField)=>
+  !(field instanceof Bakery || field instanceof Kubb || field instanceof Roadworks)
 export function hasFollowingLine(field:FamilyField) {
   if(field instanceof Flight)return field.hasFollowingLine
-  if(field instanceof Story) {
-    const {phase,lineIndex,chapter}=field.story
-    return (phase==='intro'||phase==='outro') && lineIndex+1<chapter[phase].length
-  }
+  if(field instanceof Story)return field.story.voiceAdvances
   if(field instanceof Christmas)return field.drive.phase==='intro' && field.drive.lineIndex+1<field.drive.lineCount
   if(field instanceof Roadworks)return field.phase==='intro' && !field.play.lastLine
   return false

@@ -33,6 +33,23 @@ test('a touch over 1 m/s breaks a unit and a slower one only wobbles it', () => 
   assert.equal(other.touch(1, car(0, edge - .2, u.z, 30, 0)), 0)
 })
 
+test('reach is measured from the car: a car in the air meets what is level with it and passes over what is below', () => {
+  const town = new Breakables()
+  const tower = town.members[site('castle-0')], [base] = tower, u = town.units[base]
+  const top = tower.find(i => town.units[i].level === 2)!
+  const flying = { ...car(1, u.x - u.w / 2 - .9, u.z, 20, 0), y: town.units[top].y - .3 }
+  // Level with the top crate: it breaks and the two below stand.
+  assert.ok(town.touch(1, flying) >= 1)
+  assert.ok(!town.standing(top) && town.standing(base))
+  // High above the stack it touches nothing.
+  assert.equal(town.touch(2, { ...flying, y: 3.5 }), 0)
+  // A hoop hangs at car height over the jump: a car flying through bursts it.
+  const hoop = town.members[site('castle-hoop-north')][0], h = town.units[hoop]
+  assert.equal(townPlan.sites[site('castle-hoop-north')].kind, 'hoop')
+  assert.equal(town.touch(3, { ...car(1, h.x, h.z + 1, 0, -21), y: 2.3 }), 1)
+  assert.ok(!town.standing(hoop))
+})
+
 test('a broken base topples its tower for the same driver; an upper hit drops only what is above', () => {
   const town = new Breakables()
   const keep = site('castle-keep'), units = town.members[keep]
@@ -40,7 +57,9 @@ test('a broken base topples its tower for the same driver; an upper hit drops on
   const base = units[0], u = town.units[base]
   assert.equal(u.level, 0)
   const before = town.standingCount
-  assert.equal(town.touch(10, car(2, u.x - u.w / 2 - .9, u.z, 8, 0)), 12, 'the whole keep falls')
+  // The keep stands on the castle mound: only a car up there reaches it.
+  assert.equal(town.touch(9, car(2, u.x - u.w / 2 - .9, u.z, 8, 0)), 0, 'out of reach from the deck')
+  assert.equal(town.touch(10, { ...car(2, u.x - u.w / 2 - .9, u.z, 8, 0), y: u.y }), 12, 'the whole keep falls')
   assert.equal(town.standingCount, before - 12)
   const fell = breaks(town)
   assert.equal(fell.length, 12)

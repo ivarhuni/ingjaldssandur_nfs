@@ -19,6 +19,8 @@ const withheld=tap(26,.15,0)
 const pedal=tap(30,.17,.025)
 const itemTaps:Partial<Record<ItemEvent['kind'],ReturnType<typeof tap>>>={
   pickup:tap(46,.38,.06), use:tap(62,.29,.21), block:tap(54,.23,.15), hit:tap(112,.34,.53),
+  // The stamp at the end of the reel: one light weak-motor tick.
+  reveal:tap(40,.3,0),
 }
 
 export class KartFeedback {

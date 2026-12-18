@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Baler } from './story-machinery'
 import type { StoryPlay } from './story-play'
 import type { StoryDriver, StoryScene, StorySite } from './story-world'
+import { storyImpact } from './story-impacts'
 
 export const baleTumble=2.66
 
@@ -81,6 +82,14 @@ export function pressRolls({root,ground,motion}:StorySite,story:StoryPlay,
     bales.instanceMatrix.needsUpdate=true
   }
 
+  // The roll lands on the stubble: one event on the shared bus. It is the
+  // driver's own baler dropping its roll, so it shakes the lens as the
+  // driver's own landing; a world event this close barely moves it.
+  const thunk=(dt:number)=>{
+    const {x,y,z}=spots[pending]
+    storyImpact(dt,{kind:'landing',intensity:.45,cause:'bale',seat:0,x,y,z})
+  }
+
   return (run,dt)=>{
     bales.visible=Math.hypot(run.x-goals[0].x,run.z-goals[0].z)<200
     const outro=story.phase==='outro'||story.phase==='done'
@@ -110,6 +119,7 @@ export function pressRolls({root,ground,motion}:StorySite,story:StoryPlay,
               const spot=spots[pending].set(0,.61,4).applyMatrix4(framePose)
               spot.y=ground(spot.x,spot.z)+.61
             }
+            thunk(dt)
             pending=-1
           }
         } else {
@@ -124,7 +134,10 @@ export function pressRolls({root,ground,motion}:StorySite,story:StoryPlay,
             const t=next>1-1e-8?1:next
             release(pending,t)
             travel=t
-            if(t===1)pending=-1
+            if(t===1) {
+              thunk(dt)
+              pending=-1
+            }
           }
         }
       }

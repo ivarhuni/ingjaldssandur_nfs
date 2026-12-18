@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Mesh } from 'three'
+import { CubeTexture, Mesh, Texture, Vector3 } from 'three'
 import { bridge } from '../src/descent'
 import { elevation } from '../src/elevation'
 import { road624 } from '../src/road-624'
@@ -8,6 +8,8 @@ import { terrainFor } from '../src/terrain-height'
 import { merkislaekur, rivers } from '../src/terrain-hydrography'
 import { tracks } from '../src/tracks'
 import { makeWorld } from '../src/world'
+import { activateGraphics } from '../src/graphics'
+import { crestGlow, waterMaterial } from '../src/water-material'
 
 for (const track of [road624, ...tracks.filter(t => ['villingadalur','saebol','astun'].includes(t.id))]) {
   test(track.name + ' carries the current through bends without inverted triangles or exposed source ends', () => {
@@ -99,4 +101,36 @@ test('the narrow cut north of Ástún stays open across grid seams without raise
     }
   }
   assert.ok(samples > 490)
+})
+
+test('the wave-peak tint lights only day and sunset crests, clear of the boost cyan', () => {
+  const site = terrainFor(tracks.find(t => t.id === 'saebol')!)
+  const sky = new CubeTexture(), noise = new Texture(), key = new Vector3(-.61,.162,-.776).normalize()
+  const hue = ([r, g, b]: readonly number[]) => {
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min
+    const h = max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d
+    return (60 * h + 360) % 360
+  }
+  // Boost pads and their outline (training-icons pad colours).
+  for (const glow of Object.values(crestGlow)) for (const cyan of [[0x54,0xff,0xff],[0x44,0xf4,0xff]]) {
+    const gap = Math.abs(hue(glow) - hue(cyan))
+    assert.ok(Math.min(gap, 360 - gap) >= 25, 'crest tint ' + hue(glow) + ' vs cyan ' + hue(cyan))
+  }
+  activateGraphics({quality:'high'})
+  try {
+    for (const light of ['day','sunset','aurora','rain'] as const) {
+      const water = waterMaterial(noise,key,site.time,light,site,sky)
+      const lit = !!(water.defines.DAY || water.defines.SUNSET)
+      assert.equal(lit, light === 'day' || light === 'sunset')
+      // Compiled out at aurora and in rain: the term sits behind DAY or SUNSET.
+      const at = water.fragmentShader.indexOf('colour += crestGlow')
+      assert.ok(at > 0 && water.fragmentShader.lastIndexOf('#if defined(DAY) || defined(SUNSET)', at) > 0)
+      assert.match(water.fragmentShader, /\* shelter;\s*\}\s*#endif\s*return colour;/)
+      // The High bay finish must not paint over it.
+      assert.ok(at > water.fragmentShader.indexOf('colour = mix(colour,sheet,.89)'))
+      water.dispose()
+    }
+  } finally {
+    activateGraphics({quality:'low'})
+  }
 })

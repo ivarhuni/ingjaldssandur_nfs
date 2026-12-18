@@ -93,7 +93,11 @@ test('desktop serves only the built game on its private origin', async t => {
 
   const home = await load('sandur://game/index.html')
   assert.equal(home.status, 200)
-  assert.match(home.headers.get('content-security-policy')!, /script-src 'self';/)
+  // WebAssembly physics for the town's debris (K8) needs 'wasm-unsafe-eval';
+  // 'unsafe-eval' (string eval) is never allowed.
+  const policy = home.headers.get('content-security-policy')!
+  assert.match(policy, /script-src 'self' 'wasm-unsafe-eval';/)
+  assert.doesNotMatch(policy, /'unsafe-eval'/)
   assert.equal(home.headers.get('x-content-type-options'), 'nosniff')
   const module = await load('sandur://game/assets/%C3%ADs.js?v=1')
   assert.equal(module.headers.get('content-type'), 'text/javascript')

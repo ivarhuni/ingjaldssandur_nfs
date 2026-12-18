@@ -79,6 +79,13 @@ export function horizonTransform(pitch:number,bank:number) {
   return 'rotate('+roll+' 32 32) translate(0 '+rise+')'
 }
 
+// The two height keys, each with its arrow (a slash could be a key), or
+// one stick drawn as up-and-down.
+export function liftKeys(up:string,down:string) {
+  if(up.endsWith('↑') && down===up.slice(0,-1)+'↓')return up.slice(0,-1)+'↕'
+  return (up.endsWith('↑')?up:up+' ↑')+'  '+(down.endsWith('↓')?down:down+' ↓')
+}
+
 type CueState=Pick<FlightPlay,'canAct'|'progress'|'queued'> & {goal:Pick<FlightGoal,'action'>}
 export function flightCue(play:CueState) {
   if(play.goal.action==='land')return 'land'
@@ -124,7 +131,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
     <div class="story-instruments">
       <div class="story-command" role="status" aria-atomic="true"><kbd></kbd><b></b>${tap}<i></i></div>
       <div class="flight-keys">
-        <span data-reset></span><span data-boost-key></span>${bolt}<i><em></em></i>
+        <span data-reset></span><span data-lift></span><span data-boost-key></span>${bolt}<i><em></em></i>
       </div>
     </div>`
   const pick=(selector:string)=>root.querySelector<HTMLElement>(selector)!
@@ -135,7 +142,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
     face:pick('[data-face]'),name:pick('[data-name]'),role:pick('[data-role]'),dialogue:pick('[data-words]'),
     confirm:pick('button kbd'),next:pick('button span'),key:pick('.story-command kbd'),
     action:pick('.story-command b'),fill:pick('.story-command i'),speed:pick('[data-speed]'),
-    height:pick('[data-height]'),reset:pick('[data-reset]'),boost:pick('[data-boost-key]'),charge:pick('.flight-keys em'),
+    height:pick('[data-height]'),reset:pick('[data-reset]'),lift:pick('[data-lift]'),boost:pick('[data-boost-key]'),charge:pick('.flight-keys em'),
   }
   pick('button').onclick=advance
   ctx.hud.appendChild(root)
@@ -204,7 +211,11 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
       write(ui.speed,String(Math.round(Math.abs(play.speed)*3.6)))
       high=lightRow(ui.high,heightPips(play.height),high)
       pace=lightRow(ui.pace,pacePips(play.speed,45),pace)
-      write(ui.reset,(ctx.hint?.('reset')??'R')+tr('  Rejoin','  Á leiðina'))
+      write(ui.reset,(ctx.hint?.('reset')??'R')+tr('  Horn','  Flauta'))
+      write(ui.lift,liftKeys(ctx.hint?.('shiftUp')??'E',ctx.hint?.('shiftDown')??'Q')+tr('  Height','  Hæð'))
+      // A hand on the height: the pilot's own, not guidance's (P12).
+      const hand=play.hand>0
+      if(root.hasAttribute('data-hand')!==hand)root.toggleAttribute('data-hand',hand)
       write(ui.boost,(ctx.hint?.('boost')??'Shift')+tr('  Boost','  Nitró'))
       write(ui.key,cue==='busy'||cue==='land'?'✓':cue==='press'?ctx.hint?.('item')??'V':ctx.hint?.('throttle')??'W')
       write(ui.action,cue==='land'?tr('Landing automatically','Sjálfvirk lending'):

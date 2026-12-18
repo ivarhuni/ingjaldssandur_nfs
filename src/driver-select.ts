@@ -6,8 +6,10 @@ import { tr } from './i18n'
 import type { Nav } from './input'
 import { paintPlateFace, plateStyles, validPlate, validPlateStyle, type PlateStyle } from './plates'
 import { plateCollection, plateReward } from './progression'
+import { statCard, tierBadge, tierPhrase } from './stat-card'
 import type { Car } from './types'
 import './driver-select.css'
+import './stat-card.css'
 
 // Only the picker uses this order. Keep plate cycling and seat defaults independent.
 const portraitRows = ([
@@ -32,9 +34,11 @@ function feature(id:DriverId, car:Car, locked:boolean, playerTwo:boolean, previe
     preview ? tr('Select this driver and vehicle','Veldu ökumanninn og farartækið') :
     driver.car!==car.id ? tr('Your pick from the barn','Þitt val úr hlöðunni') : ''
   return `<div class="driver-bust" data-face="${id}">${driverPortrait(id)}</div>
+    ${statCard(id)}
     <div class="driver-bio">
       ${preview?'<strong>'+tr('Preview','Forskoðun')+'</strong>':''}
       <h2 class="${driver.name.length>14?'driver-long':''}">${driver.name}</h2>
+      <span class="stat-tier-phrase">${tierPhrase(id)}</span>
       <p>${driver.tag}</p>
       <div class="driver-machine">${icon(KeyRound)}${carName(car)}</div>
       ${cue?`<small>${cue}</small>`:''}
@@ -47,6 +51,7 @@ function roster(id:DriverId) {
     const label=shortNames[driver.id]??driver.name.split(' ')[0]
     return `<button data-act="pick-${driver.id}" data-portrait="${driver.id}" aria-pressed="${selected}" aria-label="${driver.name}">
       <span data-face="${driver.id}">${driverPortrait(driver.id)}</span>
+      ${tierBadge(driver.id)}
       <b>${label}</b>${selected?'<i>'+icon(Check)+'</i>':''}
     </button>`
   }

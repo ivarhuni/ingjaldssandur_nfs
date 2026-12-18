@@ -366,11 +366,15 @@ function printed(code: string) {
   return upper && [...upper].length === 1 ? upper : key
 }
 
+// With no layout map and no typed character, punctuation keys still read as
+// what they print on a US keyboard, not as their codes.
+const fallbackNames: Record<string,string> = {Quote:"'", Slash:'/'}
+
 export function keyName(code: string) {
   const names: Record<string,string> = {ArrowUp:'↑',ArrowRight:'→',ArrowDown:'↓',ArrowLeft:'←',
     ControlLeft:tr('L Ctrl','V Ctrl'),ControlRight:tr('R Ctrl','H Ctrl'),
     ShiftLeft:tr('L Shift','V Shift'),ShiftRight:tr('R Shift','H Shift'),Space:tr('Space','Bilslá')}
-  return names[code] ?? printed(code) ?? code.replace(/^(Digit|Key)/, '')
+  return names[code] ?? printed(code) ?? fallbackNames[code] ?? code.replace(/^(Digit|Key)/, '')
 }
 
 function reading(sample: Device, m: Mapping) {
@@ -389,6 +393,27 @@ function output(sample: Device, m: Mapping, steer: boolean) {
   if (!steer) return deadzone(m.inverted ? 1 - clip(right) : right)
   const value = right >= 0 ? deadzone(right) : -deadzone((raw - m.rest) / (m.left - m.rest))
   return m.inverted ? -value : value
+}
+
+// The Saga's height axis (story decision P12), in [-1,1] with up on the
+// stick meaning up. It reads the stick that steers, past a 0.2 dead zone,
+// unless a custom pedal already uses that axis; the rear aim only shares it
+// in racing. A wheel or raw device never lifts.
+function liftAxis(d:Device, table:MapSet) {
+  if (!d.standard || wheelAdapter(d.id)) return
+  const steer = table.steer
+  const index = steer?.axis && (steer.index === 0 || steer.index === 2) ? steer.index + 1 : 1
+  for (const a of commands) {
+    const m = a === 'itemBack' ? undefined : table[a]
+    if (m?.axis && m.index === index) return
+  }
+  return index
+}
+function padLift(d:Device, table:MapSet) {
+  const index = liftAxis(d, table)
+  if (index === undefined) return 0
+  const up = -(d.axes[index] ?? 0)
+  return Math.sign(up) * clip((Math.abs(up) - .2) / .8)
 }
 
 function stickDirection(d:Device) {
@@ -474,6 +499,23 @@ export class Inputs {
   padValue(pad:Device, action:Action) {
     const m=this.assignments('controller',pad)[action]
     return m && (!m.device || m.device===pad.key) ? output(pad,m,action==='steer') : 0
+  }
+
+  // Height for the Saga's aircraft (P12). One pad: its stick. 'keyboard':
+  // the keys bound to shifting, held, feed +1 and -1. Without an argument
+  // (one player) the strongest of the keyboard and every pad. Racing and
+  // Drive never see it.
+  /** Whether this pad's stick sets the Saga's height (a wheel's never does). */
+  liftsByStick(d: Device) { return liftAxis(d, this.assignments('controller', d)) !== undefined }
+
+  lift(source?: Device | 'keyboard') {
+    if (source && source !== 'keyboard') return padLift(source, this.assignments('controller', source))
+    let value = Number(this.keyHeld('shiftUp')) - Number(this.keyHeld('shiftDown'))
+    if (!source) for (const d of this.devices) {
+      const pad = d.standard ? padLift(d, this.assignments('controller', d)) : 0
+      if (Math.abs(pad) > Math.abs(value)) value = pad
+    }
+    return value
   }
 
   toggleRumble() {

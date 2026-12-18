@@ -3,7 +3,11 @@ import test from 'node:test'
 import { DriverDraft, driverById, readDriver } from '../src/drivers'
 import { setLanguage } from '../src/i18n'
 import { storyPortrait } from '../src/story-portraits'
-import { StorySeatMemory, changeStorySeats, initialStorySeats, storySeatSave, storySetup } from '../src/story-seats'
+import { StorySeatHud, StorySeatMemory, changeStorySeats, initialStorySeats, storySeatSave, storySetup } from '../src/story-seats'
+import { Inputs } from '../src/input'
+import { StoryControls } from '../src/story-controls'
+import { miniDocument, shownText } from './mini-dom'
+import { digitsIn, visibleText } from './visible-text'
 
 test('only Jói and Aron take seats, with P1 driving and the other helping in co-op',()=>{
   const seats=initialStorySeats(driverById('joi'))
@@ -145,4 +149,96 @@ test('failed seat saves remember only confirmed choices until the next successfu
   saved=JSON.stringify({first:'aron',players:2})
   assert.equal(memory.read(driver).first,'aron')
   assert.equal(memory.read(driver).players,1)
+})
+
+const pad=(id:string,index:number)=>({id,index,connected:true,mapping:'standard',axes:[0,0,0,0],
+  buttons:Array.from({length:18},()=>({pressed:false,value:0}))})
+const inputs=(pads:ReturnType<typeof pad>[]=[])=>{
+  const host=Object.assign(new EventTarget(),{
+    navigator:{getGamepads:()=>pads},localStorage:{getItem:()=>null}
+  }) as unknown as Window
+  const input=new Inputs(host)
+  input.poll()
+  return input
+}
+
+test('each seat shows its own Kvitta key by its badge through a swap and a rebind, keyboard or pads',t=>{
+  setLanguage('is')
+  for(const pads of [[],[pad('DualSense Wireless Controller',0),pad('Nintendo Switch Pro Controller',1)]]) {
+    const body=miniDocument(t)
+    const input=inputs(pads)
+    const pair=new StoryControls(input,'aron',true)
+    // The seat HUD reads the live bindings: a rebind replaces a reset key.
+    let rebound:string|undefined
+    const crew={get coop(){return pair.coop},get hero(){return pair.hero},get driver(){return pair.driver},
+      get helper(){return pair.helper},label:(action:Parameters<StoryControls['label']>[0],seat?:'driver'|'helper')=>
+        action==='reset' && seat==='helper' && rebound || pair.label(action,seat)}
+    const seats=new StorySeatHud(body as unknown as HTMLElement,crew,false)
+    const keys=()=>['driver','helper'].map(seat=>body.querySelector('[data-seat-kvitta='+seat+'] kbd')!.textContent)
+    // The Kvitta key sits right after its own seat's badge.
+    const beside=()=>body.querySelectorAll('.seat-badge').map(b=>{
+      const next=b.parent!.children[b.parent!.children.indexOf(b)+1]
+      return [b.getAttribute('aria-label')!.split(' · ')[1],next.dataset.seatKvitta]
+    })
+    seats.update(true,'item')
+    const first=[pair.label('reset','driver'),pair.label('reset','helper')]
+    assert.deepEqual(keys(),first)
+    assert.notEqual(first[0],first[1],'the two seats have different keys')
+    assert.deepEqual(beside(),[['Aron Máni','driver'],['Jói Afi','helper']])
+    pair.swap()
+    seats.update(true,'item')
+    assert.deepEqual(keys(),[first[1],first[0]],'a seat swap')
+    assert.deepEqual(beside(),[['Jói Afi','driver'],['Aron Máni','helper']])
+    rebound='Y'
+    for(let i=0;i<30;i++)seats.update(true,'item')
+    assert.equal(keys()[1],'Y','a rebind')
+    assert.equal(body.querySelector('[data-seat-kvitta=helper]')!.getAttribute('aria-label'),'Y · Flauta')
+    seats.dispose()
+    pair.dispose()
+  }
+})
+
+test('the seat HUD pictures the handset exactly while a press answers the radio',t=>{
+  setLanguage('is')
+  const body=miniDocument(t)
+  const pair=new StoryControls(inputs(),'aron',true)
+  const seats=new StorySeatHud(body as unknown as HTMLElement,pair,false)
+  const cues=()=>body.querySelectorAll('[data-seat-kvitta]').map(node=>node.hasAttribute('data-radio'))
+  seats.update(true,'item')
+  assert.deepEqual(cues(),[false,false])
+  for(const flag of ['data-transmitting','data-kvitta-radio']) {
+    body.toggleAttribute(flag,true)
+    seats.update(true,'item')
+    assert.deepEqual(cues(),[true,true],flag)
+    assert.match(body.querySelector('[data-seat-kvitta]')!.getAttribute('aria-label')!,/Svara í talstöðina$/)
+    body.toggleAttribute(flag,false)
+    seats.update(true,'item')
+    assert.deepEqual(cues(),[false,false],flag)
+  }
+  seats.dispose()
+  pair.dispose()
+})
+
+test('the seat badges and the seat screen show the seat as pips, never a digit',t=>{
+  for(const lang of ['is','en'] as const) {
+    setLanguage(lang)
+    for(const coop of [false,true]) {
+      const body=miniDocument(t)
+      const crew=new StoryControls(inputs(),'joi',coop)
+      const seats=new StorySeatHud(body as unknown as HTMLElement,crew,false)
+      seats.update(true,'both')
+      crew.swap()
+      seats.update(true,'item','demo')
+      assert.deepEqual(digitsIn(shownText(body)),[],lang+(coop?' pair':' alone'))
+      assert.equal(body.querySelectorAll('.seat-badge .seat-pips i').length,coop?3:1)
+      assert.match(body.querySelector('.seat-badge')!.getAttribute('aria-label')!,/^P[12] · /)
+      seats.dispose()
+      crew.dispose()
+    }
+    const seats=initialStorySeats(driverById('joi'))
+    seats.players=2
+    const html=storySetup(seats,false)
+    assert.deepEqual(digitsIn(visibleText(html)),[],lang+' seat screen')
+    assert.equal(html.match(/class="seat-pips"/g)?.length,2)
+  }
 })

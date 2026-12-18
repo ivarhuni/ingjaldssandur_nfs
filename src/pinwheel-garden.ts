@@ -1,3 +1,5 @@
+import { featureAnchor } from './course-cards'
+
 type Side = -1 | 0 | 1
 
 export interface GardenPose {
@@ -7,7 +9,13 @@ export interface GardenPose {
   readonly opened: number
 }
 
-export const gardenPeaks = [286,317,353,406] as const
+// A side is chosen between opening and choosing; the garden closes at
+// the first ramp. Each wheel peaks before it leaves the chase view.
+const open = featureAnchor('astun.garden', 'garden.open')
+const choose = featureAnchor('astun.garden', 'garden.choose')
+const close = featureAnchor('astun.garden', 'garden.close')
+const peak = featureAnchor('astun.garden', 'garden.peak')
+export const gardenPeaks = [peak, peak + 31, peak + 67, peak + 120] as const
 
 export class PinwheelGarden implements GardenPose {
   at = 0
@@ -50,14 +58,14 @@ export class PinwheelGarden implements GardenPose {
     this.at = distance - base
     if (this.opened) this.since += dt
     if (!continuous || distance < before) return this.breakPath()
-    if (this.at >= 449 && (this.side || this.lean)) this.breakPath()
+    if (this.at >= close && (this.side || this.lean)) this.breakPath()
     if (distance <= this.furthest || distance <= before) return
     this.furthest = distance
-    if (distance < base + 185 || distance >= base + 449) return
+    if (distance < base + open || distance >= base + close) return
     if (distance - before > Math.max(2,150*dt)) return this.breakPath()
     // Steering assistance alone cannot choose a side. Count travel
     // after steering and before rivals resolve their overlap.
-    if (before < base + 270) {
+    if (before < base + choose) {
       const sign = steer > .24 ? 1 : steer < -.24 ? -1 : 0
       if (sign !== this.preview) this.release()
       if (sign) {
@@ -66,7 +74,7 @@ export class PinwheelGarden implements GardenPose {
         this.travel = Math.max(0,this.travel + sign*lateralStep)
         if (this.hold >= .12 && this.travel >= .12) this.side = sign
       }
-      if (distance >= base + 270) this.release()
+      if (distance >= base + choose) this.release()
     }
     this.lean += ((this.preview || this.side) - this.lean) * (1 - Math.exp(-16 * dt))
     if (!this.side) return

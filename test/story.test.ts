@@ -115,6 +115,12 @@ test('story field camera, chimes and controller advance stay live until exactly 
   for(let i=1;i<chapter.intro.length;i++)mode.advance()
   for(let i=0;i<1200 && !mode.story.game;i++)mode.update(.05,input)
   assert.equal(panel.dataset.game,'snowmobile')
+  // The snowmobile rolls out under the page and the view follows it to rest.
+  const opened=[mode.run.x,mode.run.z],rolling=draws
+  for(let i=0;i<20 && mode.run.speed;i++)mode.update(.05,{...input,throttle:0})
+  assert.equal(mode.run.speed,0)
+  assert.ok(draws>rolling)
+  assert.ok(Math.hypot(mode.run.x-opened[0],mode.run.z-opened[1])<=1)
   const atPage=[mode.run.x,mode.run.z]
   const beforePage=draws
   for(let i=0;i<80;i++)mode.update(.05,{...input,throttle:0})
@@ -139,6 +145,32 @@ test('story field camera, chimes and controller advance stay live until exactly 
   assert.equal(before,draws)
   mode.dispose()
   assert.ok(panel.removed)
+})
+
+// Stock-tune times against the times before the caps were in m/s:
+// test/roam-drive-clock.test.ts.
+test('the garage kit changes the looks only: each kit drives a chapter in the same time',t=>{
+  storyPanel(t)
+  const ground=drivingSurface(road624)
+  const pedal={throttle:1,steer:0,brake:0,clutch:0,boost:false,handbrake:false,
+    shiftUp:false,shiftDown:false,reset:false}
+  for(const id of ['sheep','rubbish'] as const) {
+    const chapter=storyBook.find(c=>c.id===id)!
+    const car=cars.find(c=>c.id===chapter.car)!
+    const times:number[]=[]
+    for(const kit of ['street','rally','turbo'] as const) {
+      const mode=new Story({root:new Group(),car,track:road624,winter:chapter.winter,light:chapter.light,
+        motion:false,tune:c=>({...makeTune(c),kit}),ground,hud:{appendChild(){}} as unknown as HTMLElement,
+        draw(){},trick(){},end(){}},chapter,false,()=>'A')
+      while(mode.story.phase==='intro')mode.advance()
+      let n=0
+      for(;mode.story.phase==='drive' && n<60*120;n++)mode.update(1/60,pedal)
+      assert.equal(mode.story.phase,'outro',id+' / '+kit)
+      times.push(n/60)
+      mode.dispose()
+    }
+    assert.ok(Math.max(...times)-Math.min(...times)<=.1,id+': '+times.join(', '))
+  }
 })
 
 test('the beach drive lands only the first two sacks and transfers one matching slot at a time',t=>{

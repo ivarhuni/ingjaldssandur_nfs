@@ -156,6 +156,38 @@ test('a race warm-up reaches the close barn and custom shadow casters of a dista
   for (const node of [barn, trees, wires]) assert.equal(node.frustumCulled, true)
 })
 
+for (const cancel of [false, true]) {
+  test('parallel grid compilation ' + (cancel ? 'retires a cancelled scene without drawing it' : 'finishes before the prime draw'), async () => {
+    const mesh = new T.Mesh(new T.BoxGeometry(), new T.MeshBasicMaterial())
+    const scene = new T.Scene().add(mesh)
+    const calls:string[] = []
+    mesh.material.addEventListener('dispose', () => calls.push('dispose'))
+    let complete!:()=>void
+    const ready = new Promise<void>(resolve => { complete = resolve })
+    const stage = Object.assign(Object.create(Stage.prototype), {
+      scene, view: lens, mode: 'race', tourPrograms: new Set(), visited: new Set(), host: {},
+      road: {pavement: {markGrid() {}}}, chase: {reset() {}}, inspection: {lamp: new T.Group()},
+      multisample: {dispose() {}}, environment: {}, canvas: {
+        shadowMap: {}, renderLists: {dispose() {}},
+        extensions: {has: (name:string) => name === 'KHR_parallel_shader_compile'},
+        compileAsync(root:T.Scene, camera:T.Camera) {
+          assert.equal(root, scene)
+          assert.equal(camera, lens)
+          calls.push('link')
+          return ready
+        },
+      },
+      primeGrid(_race:unknown, first:boolean) { calls.push(first ? 'prime' : 'retry') },
+    })
+    const loading = stage.lineUp({racers: []}, new T.Group(), true)
+    if (cancel) stage.stop()
+    assert.deepEqual(calls, ['link'])
+    complete()
+    await loading
+    assert.deepEqual(calls, ['link', cancel ? 'dispose' : 'prime'])
+  })
+}
+
 for (const interrupted of [false, true]) {
   test('the starting grid warms the whole race scene in a clipped draw and ' +
       (interrupted ? 'still starts the race when the warm-up throws' : 'restores it after one loading draw and retry'), (t) => {

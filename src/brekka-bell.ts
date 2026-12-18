@@ -1,6 +1,11 @@
+import { featureAnchor, featureLink } from './course-cards'
 import { jumpLip } from './race-jumps'
-import { raceStunts } from './race-stunts'
 import type { Track } from './types'
+
+// The call opens before the first ramp; the result lands inside the
+// committed part of the first fork, before the strip.
+const call = featureAnchor('brekka.bell', 'bell.call')
+const gate = featureAnchor('brekka.bell', 'bell.gate')
 
 type Side = -1 | 0 | 1
 export interface BellPose {
@@ -33,8 +38,8 @@ export class BrekkaBell implements BellPose {
   private interrupted = false
 
   constructor(private readonly track: Track) {
-    const ramp = raceStunts(track).jumps[0]
-    this.lip = ramp.start + (ramp.end - ramp.start) * jumpLip
+    const ramp = featureLink('brekka.bell', 'bell.ramp')
+    this.lip = ramp ? ramp.start + ramp.span * jumpLip : NaN
   }
 
   get invited(): Side {
@@ -42,7 +47,7 @@ export class BrekkaBell implements BellPose {
   }
 
   breakPath() {
-    if ((this.at < 290 && !this.side) || this.result) return
+    if ((this.at < call && !this.side) || this.result) return
     this.interrupted = true
     this.side = 0
     this.locked = false
@@ -70,7 +75,7 @@ export class BrekkaBell implements BellPose {
       this.resultAge += dt
       return
     }
-    if (this.interrupted || (!this.side && distance < base + 290)) return
+    if (this.interrupted || (!this.side && distance < base + call)) return
     if (!continuous || distance < before || distance - before > Math.max(2, 150 * dt)) {
       return this.breakPath()
     }
@@ -88,10 +93,9 @@ export class BrekkaBell implements BellPose {
       this.elapsed = dt * (distance - lip) / (distance - before)
     } else this.elapsed += dt
 
-    // Inside the committed part of the first fork, before the strip.
-    const gate = base + 630
-    if (before >= gate || distance < gate) return
-    this.resultAge = dt * (distance - gate) / (distance - before)
+    const fork = base + gate
+    if (before >= fork || distance < fork) return
+    this.resultAge = dt * (distance - fork) / (distance - before)
     const bit = this.side === -1 ? 1 : 2
     this.result = branch !== this.side ? 'miss' : this.mask & bit ? 'repeat' : 'caught'
     if (this.result === 'caught') this.mask |= bit

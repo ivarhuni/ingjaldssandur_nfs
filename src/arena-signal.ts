@@ -15,6 +15,30 @@ export const rawWood = '#d9bd8c'
 export const rawWoodGrain = '#a9875a'
 export const cardboard = '#c99b63'
 export const cardboardFlute = '#a87b47'
+/** Packed snow and its blue shade lines. */
+export const snowWhite = '#f2f6fa'
+export const snowShade = '#c4d4e3'
+/** A pale straw bale and its stalks. */
+export const hayStraw = '#d4bc7c'
+export const hayStalk = '#a88d4c'
+/** Plain paper and its printed rules. */
+export const paperWhite = '#efe8da'
+export const paperPrint = '#8fa3b8'
+
+/**
+ * What a breakable is made of, under the tape. Every base keeps more than
+ * tapeZone from the tape yellow, so the tape stays the one yellow on a face.
+ */
+export type TapeBase = 'wood' | 'cardboard' | 'snow' | 'hay' | 'paper'
+export const tapeBases: readonly TapeBase[] = ['wood', 'cardboard', 'snow', 'hay', 'paper']
+/** Face colour of each base and the line colour of its margin pattern. */
+export const baseTone: Readonly<Record<TapeBase, { face: string, line: string }>> = {
+  wood: { face: rawWood, line: rawWoodGrain },
+  cardboard: { face: cardboard, line: cardboardFlute },
+  snow: { face: snowWhite, line: snowShade },
+  hay: { face: hayStraw, line: hayStalk },
+  paper: { face: paperWhite, line: paperPrint },
+}
 /** Colours within this CIE76 distance of the tape are reserved (A5). */
 export const tapeZone = 20
 
@@ -148,16 +172,32 @@ export function highlighted(units: readonly Highlightable[], standing: (i: numbe
 }
 
 /** Draw one tape face onto a 2D canvas of the given size. */
-export function paintTapeFace(g: CanvasRenderingContext2D, size: number, base: 'wood' | 'cardboard') {
-  const wood = base === 'wood'
-  g.fillStyle = wood ? rawWood : cardboard
+export function paintTapeFace(g: CanvasRenderingContext2D, size: number, base: TapeBase) {
+  const tone = baseTone[base]
+  g.fillStyle = tone.face
   g.fillRect(0, 0, size, size)
-  // Plank seams or cardboard flutes, visible in the wood margins.
-  g.strokeStyle = wood ? rawWoodGrain : cardboardFlute
+  // The base's own lines, visible in the margins: plank seams, cardboard
+  // flutes and printed rules run straight; snow lies in wavy drift layers;
+  // hay shows short slanted stalks.
+  g.strokeStyle = tone.line
   g.lineWidth = size / 96
-  for (let i = 1; i < 4; i++) {
-    const y = i * size / 4
-    g.beginPath(); g.moveTo(0, y); g.lineTo(size, y); g.stroke()
+  if (base === 'snow') {
+    for (let i = 1; i < 4; i++) {
+      const y = i * size / 4
+      g.beginPath(); g.moveTo(0, y)
+      g.bezierCurveTo(size * .3, y - size / 24, size * .6, y + size / 24, size, y)
+      g.stroke()
+    }
+  } else if (base === 'hay') {
+    for (let i = 0; i < 24; i++) {
+      const x = (i * 37 % 24) * size / 24, y = (i * 11 % 24) * size / 24, lean = i % 2 ? 1 : -1
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + lean * size / 14, y + size / 10); g.stroke()
+    }
+  } else {
+    for (let i = 1; i < 4; i++) {
+      const y = i * size / 4
+      g.beginPath(); g.moveTo(0, y); g.lineTo(size, y); g.stroke()
+    }
   }
   const top = size * (1 - tapeLayout.band) / 2, h = size * tapeLayout.band
   paintBand(g, size, top, h)

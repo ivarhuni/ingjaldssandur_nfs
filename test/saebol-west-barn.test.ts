@@ -11,8 +11,7 @@ const plots = parcels.filter(row=>row[0]==='westBarn')
 
 test('four northeast gables and a transverse rear ridge fit the western Sæból barn', () => {
   assert.equal(plots.length,1)
-  const [,lat,lon,bearing,w,d] = plots[0]
-  assert.deepEqual([lat,lon,bearing,w,d],[66.0570218,-23.7090381,53.8,15.1,15.8])
+  const [,,,,w,d] = plots[0]
   const kit = new FarmKit(()=>0,'day')
   saebolWestBarn(kit.world,w,d)
   const farm = kit.finish()

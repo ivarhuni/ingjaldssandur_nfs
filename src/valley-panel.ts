@@ -18,7 +18,7 @@ export function valleyPanel(ctx:FieldContext,route:ValleyRoute,done:readonly Atl
     <div class="valley-hints">
       <span><kbd></kbd>${tr('Hold for guidance','Haltu inni til að fá leiðsögn')}</span>
       <span><kbd></kbd>${tr('Next stop','Næsti staður')}</span>
-      <span><kbd></kbd>${tr('Back to route','Á leiðina')}</span>
+      <span><kbd></kbd>${tr('Horn','Flauta')}</span>
     </div>
     <div class="valley-invite" hidden><div></div><button class="valley-play"><kbd></kbd><span></span></button></div>`
   const el=(s:string)=>root.querySelector<HTMLElement>(s)!

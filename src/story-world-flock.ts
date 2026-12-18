@@ -3,6 +3,7 @@ import { FarmKit } from './farm-kit'
 import { makeSheep } from './farm-sheep'
 import type { StoryPlay } from './story-play'
 import { penRun } from './story-pen'
+import { heard, inEarshot, type Honk } from './story-horn'
 import { feedRack } from './story-racks'
 import type { StoryScene, StorySite } from './story-world'
 
@@ -120,7 +121,14 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
   // Start at the saved goal. The illustrated page suspends world updates,
   // so the third ewe gets her turn on the first drive frame after the page.
   let previous=stops.indexOf(story.goal),takeoff=-Infinity
+  // Every ewe in earshot of a Kvitta looks up, and one of them bleats back.
+  let answered:Honk|undefined
   return (run,dt,time)=>{
+    const honk=story.honk
+    if(honk!==answered) {
+      answered=honk
+      if(honk && animals.some(a=>inEarshot(honk,a.x,a.z)))site.horn?.('bleat')
+    }
     clock.value=time
     const complete=story.phase==='outro'||story.phase==='done'
     if(complete)ending??=time
@@ -191,7 +199,7 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
         stride.setZ(i,called?1-T.MathUtils.smoothstep(gap,.42,.94):0)
         stride.setW(i,1/a.size)
       } else {
-        stride.setZ(i,pack?.perk(i)??0)
+        stride.setZ(i,Math.max(pack?.perk(i)??0,site.motion===false?0:heard(honk,x,z,story.clock)))
         stride.setW(i,i)
       }
       if(range<175)visible=true

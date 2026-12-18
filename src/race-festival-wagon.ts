@@ -1,11 +1,12 @@
 import { MathUtils } from 'three'
+import { featureAnchor } from './course-cards'
 import { coral, Craft, gold, ink, snow, wood, type Festival } from './race-festival-kit'
 
 // A puppet booth on a hay wagon. The wool and collar colours follow
 // the three sheep from the family's story book.
 export function hayWagon(fair:Festival) {
-  const row=fair.place('Sæból 3 · puppet wagon',1092,138,0,1.57)
-  const eye=fair.track.at(961).position
+  const row=fair.place('Sæból 3 · puppet wagon',featureAnchor('saebol-3.parade','parade.wagon'),138,0,1.57)
+  const eye=fair.track.at(featureAnchor('saebol-3.parade','parade.view')).position
   row.rotation.y=Math.atan2(eye.x-row.position.x,eye.z-row.position.z)
   const p=new Craft(),straw=0xffc854,red=0xd3232c
   for(const s of [-1,1]){

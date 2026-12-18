@@ -4,6 +4,9 @@ import {
 } from './flight-routes'
 import { tr } from './i18n'
 import type { StoryLine, StorySpeaker } from './story-book'
+import { FixedClock, fixedStep } from './fixed-clock'
+import { road624 } from './road-624'
+import { terrainFor } from './terrain-height'
 import type { Drive } from './types'
 
 function say(speaker:StorySpeaker,is:string,en:string):StoryLine {
@@ -91,8 +94,32 @@ export function readFlight(id:FlightId,store=browserStore()):FlightSave {
   return result
 }
 
-type Controls=Drive & {helper?:boolean}
+// lift is the story seat's height axis (decision P12), up on the stick
+// meaning up. Drive itself has no such field, so racing never sees it.
+type Controls=Drive & {helper?:boolean,lift?:number}
+
+// One rule per aircraft for a hand on the height (decision P13). Rates in
+// m/s. The helicopter hovers when let go and can settle on open ground at
+// a walk; the plane always flies forward and trades height for speed; the
+// hay-wing glides, sinking a little unless an updraft carries it.
+const handRate:Record<FlightId,number>={heli:7,plane:9,haywing:2.2}
+const updraft=8
+const sink=1.1
+const ceiling:Record<FlightId,number>={heli:110,plane:150,haywing:120}
+// Hysteresis on the axis: hands on at once above .10, hands off below .06.
+const handOn=.1,handOff=.06
+// Released, the hand height holds this long before guidance eases back
+// over handReturn seconds. A helicopter with no pedal keeps it: a hover.
+const handHold=1.5,handReturn=1.2
+// A hand sets the helicopter down only where the ground is open: not on the
+// sea or a river, not on a farm yard with the rotor's reach, and not on a
+// slope steeper than this rise per metre. Elsewhere it hovers hoverClear over it.
+const rotorReach=6,steepest=.3,hoverClear=4
+// The flights are laid out in the 624 frame (src/flight-routes.ts).
+let terrain:ReturnType<typeof terrainFor>|undefined
+const land=()=>terrain??=terrainFor(road624)
 type Circuit={x:number,z:number,yaw:number,angle:number}
+type Pose={x:number,y:number,z:number,yaw:number}
 export class FlightPlay {
   readonly goals:readonly FlightGoal[]
   readonly total:number
@@ -102,10 +129,15 @@ export class FlightPlay {
   jobs=0
   score=0
   best=0
-  x=flightStart.x
-  y=0
-  z=flightStart.z
-  yaw=runwayYaw
+  // The latest fixed step's pose, its motion per second over that step,
+  // and the pose drawn between steps: carried forward by the clock's
+  // leftover time, as StoryChassis does, so any display rate moves evenly.
+  private readonly at:Pose={x:flightStart.x,y:0,z:flightStart.z,yaw:runwayYaw}
+  private readonly motion:Pose={x:0,y:0,z:0,yaw:0}
+  private readonly shown:Pose & {ground:number}={x:0,y:0,z:0,yaw:0,ground:0}
+  private showing=false
+  // The step just taken placed the aircraft rather than flew it.
+  private placed=false
   pitch=0
   bank=0
   speed=0
@@ -122,6 +154,14 @@ export class FlightPlay {
   private hover=false
   private circuit?:Circuit
   private manual=0
+  // How far the pilot's own height has taken over from guidance, 0 to 1,
+  // and the height it asks for (decision P12).
+  hand=0
+  private handY=0
+  private handIdle=0
+  private holding=false
+  private climbRate=0
+  private readonly clock=new FixedClock()
   private burst=0
   private baseY=0
   private groundY=0
@@ -143,8 +183,16 @@ export class FlightPlay {
     this.reset()
   }
 
+  get x(){return this.showing?this.shown.x:this.at.x}
+  set x(value:number){this.at.x=value;this.still()}
+  get y(){return this.showing?this.shown.y:this.at.y}
+  set y(value:number){this.at.y=value;this.still()}
+  get z(){return this.showing?this.shown.z:this.at.z}
+  set z(value:number){this.at.z=value;this.still()}
+  get yaw(){return this.showing?this.shown.yaw:this.at.yaw}
+  set yaw(value:number){this.at.yaw=value;this.still()}
   get goal(){return this.goals[this.target]}
-  get height(){return this.y-this.groundY}
+  get height(){return this.showing?this.shown.y-this.shown.ground:this.at.y-this.groundY}
   get distance(){return Math.hypot(this.goal.x-this.x,this.goal.z-this.z)}
   get bearing(){return this.distance<1?0:angle(Math.atan2(this.goal.x-this.x,this.z-this.goal.z)-this.yaw)}
   get interact(){return isJob(this.goal)}
@@ -163,6 +211,8 @@ export class FlightPlay {
     return {speaker,text:this.label}
   }
   get label(){return tr(...instructions[this.goal.action])}
+  // A helicopter the pilot has set down on open ground by hand.
+  get settled(){return this.id==='heli' && this.phase==='drive' && this.hand>0 && this.height<.05 && this.speed<.5}
 
   private save() {
     if(this.phase==='outro') {
@@ -204,6 +254,9 @@ export class FlightPlay {
     this.speed=previous && this.id!=='heli'?23:0
     this.rotor=previous ? .85 : 0
     this.pitch=this.bank=this.boost=this.spark=this.burst=this.signal=this.manual=0
+    this.hand=this.handIdle=this.climbRate=0
+    this.holding=false
+    this.clock.drop()
     this.queued ||= this.progress>0
     this.progress=0
     this.circuit=undefined
@@ -238,7 +291,7 @@ export class FlightPlay {
       if(action==='gust')this.burst=2.5
     } else if(action==='ring')this.score+=this.precise?35:10
     this.spark=1
-    this.progress=this.signal=0
+    this.progress=this.signal=this.hand=0
     this.queued=this.hover=false
     this.circuit=undefined
     if(action==='land') {
@@ -309,6 +362,8 @@ export class FlightPlay {
   private circle(dt:number) {
     const c=this.circuit!
     const radius=43
+    // The orbit for another pass is guidance's, height included.
+    this.hand=0
     this.speed=approach(this.speed,22,dt*9)
     c.angle=Math.min(Math.PI*2,c.angle+this.speed*dt/radius)
     this.yaw=angle(c.yaw+c.angle)
@@ -317,7 +372,8 @@ export class FlightPlay {
     this.boost=0
     const x=c.x+radius*(Math.cos(c.yaw)-Math.cos(this.yaw))
     const z=c.z+radius*(Math.sin(c.yaw)-Math.sin(this.yaw))
-    this.position(x,z,Math.max(this.goal.y,this.ground(x,z)+20))
+    // A pilot who flew in high or low by hand eases onto the circle's height.
+    this.position(x,z,Math.max(approach(this.y,this.goal.y,dt*14),this.ground(x,z)+20))
     // An off-centre orbit can miss the inner 13 m on every pass.
     // At loop closure we're back at the original valid drop point.
     const returned=c.angle>=Math.PI*2
@@ -356,7 +412,65 @@ export class FlightPlay {
     if(this.progress>=1)this.complete()
   }
 
-  private cruise(dt:number,input:Controls) {
+  // The clearance a flying aircraft keeps. Only a helicopter at a walk may
+  // come down to the grass.
+  private flying(minimum:number) {
+    return this.id==='heli'?minimum*smooth((this.speed-2)/10):minimum
+  }
+  // Ground a helicopter may set down on: above the sea, off the river and
+  // the farm yards with room for the rotor, and not too steep.
+  private open(x:number,z:number,ground:number) {
+    if(ground<=.3)return false
+    const {ground:at}=this
+    if(Math.hypot(at(x+2,z)-at(x-2,z),at(x,z+2)-at(x,z-2))/4>steepest)return false
+    const terrain=land()
+    return !terrain.wet(x,z) && !terrain.inYard(x,z,rotorReach)
+  }
+  // The clearance a hand may take the aircraft down to. Over ground that is
+  // not open a slow helicopter hovers hoverClear above it instead of settling.
+  private clearance(minimum:number,x:number,z:number,ground:number) {
+    const fly=this.flying(minimum)
+    return this.id!=='heli' || fly>=hoverClear || this.open(x,z,ground)?fly:hoverClear
+  }
+  // The lowest the pilot may take the aircraft: the ground under it and
+  // one and two seconds ahead, plus the clearance.
+  private floorAhead(x:number,z:number,surface:number,minimum:number) {
+    const ahead=this.speed,dx=Math.sin(this.yaw)*ahead,dz=-Math.cos(this.yaw)*ahead
+    const ground=Math.max(surface,this.ground(x+dx,z+dz),this.ground(x+2*dx,z+2*dz))
+    return ground+this.clearance(minimum,x,z,ground)
+  }
+
+  // The height cruise steers to: guidance's, or the pilot's while a hand
+  // is on the axis and for a moment after. Hands off, a helicopter with
+  // no pedal keeps the pilot's height, which is its hover.
+  private handHeight(dt:number,lift:number,input:Controls,guided:number,stable:boolean,
+    floor:number,surface:number) {
+    const glider=this.id==='haywing'
+    const rising=glider && this.goal.action==='gust' && this.distance<this.goal.radius+45
+    // Over a job, and on the approach so the landing starts from the guided
+    // glide, guidance takes the height back.
+    if(stable || this.goal.action==='approach')this.hand=approach(this.hand,0,dt/.4)
+    else if(lift) {
+      if(!this.hand)this.handY=this.y
+      this.hand=1
+      this.handIdle=0
+      this.manual=.65
+      // A plane short of speed climbs less: height is paid for with speed.
+      const slow=this.id==='plane'?clamp(this.speed/30,.35,1):1
+      const rate=lift>0?(rising?updraft:handRate[this.id]*slow):Math.max(handRate[this.id],9)
+      this.handY+=lift*rate*dt
+    } else if(this.hand) {
+      this.handIdle+=dt
+      if(glider)this.handY+=(rising?updraft*.5:-sink)*dt
+      const hover=this.id==='heli' && input.throttle<=.05
+      if(!hover && this.handIdle>handHold)this.hand=approach(this.hand,0,dt/handReturn)
+    }
+    if(!this.hand)return guided
+    this.handY=clamp(this.handY,floor,Math.max(floor,surface+ceiling[this.id]))
+    return guided+(this.handY-guided)*smooth(this.hand)
+  }
+
+  private cruise(dt:number,input:Controls,lift=0) {
     const {goal,distance,bearing}=this
     const heli=this.id==='heli'
     const job=this.interact
@@ -376,6 +490,9 @@ export class FlightPlay {
     let desired=(heli?power:.39+.61*power)*limit[this.id]*(1+.31*this.boost)
     if(input.brake || input.handbrake)desired=heli?0:18
     if(!manual && Math.abs(bearing)>.65)desired=Math.min(desired,heli?9:19)
+    // Height trades with speed under a pilot's hand: a climb costs speed
+    // and a dive gives it back. The job and landing caps below still hold.
+    if(!heli && this.hand)desired=clamp(desired-1.1*this.climbRate*smooth(this.hand),12,limit[this.id]*1.31)
     if(job || goal.action==='approach') {
       const cap=heli && job?0:goal.action==='approach'?32:26
       desired=Math.min(desired,Math.sqrt(cap*cap+15*Math.max(0,distance-20)))
@@ -390,14 +507,26 @@ export class FlightPlay {
     const minimum=stable?10:heli?12:18
     const desiredY=goal.y+(surface+66-goal.y)*smooth((distance-55)/280)
     const oldY=this.y
-    const y=approach(this.y,desiredY,dt*14)
-    this.position(x,z,Math.max(y,surface+minimum))
+    const target=this.handHeight(dt,lift,input,desiredY,stable,this.floorAhead(x,z,surface,minimum),surface)
+    // On the approach guidance glides down to the gate in time, however
+    // high a hand left the aircraft, so the landing starts from its glide.
+    const glide=goal.action==='approach'?clamp((this.y-goal.y)*Math.max(10,this.speed)/Math.max(20,distance),14,30):14
+    const y=approach(this.y,target,dt*glide)
+    // A hard floor at the flying clearance; ground that is not open lifts
+    // the hand's floor above instead, so the helicopter rises off it smoothly.
+    const clear=minimum+(this.flying(minimum)-minimum)*smooth(this.hand)
+    this.position(x,z,Math.max(y,surface+clear))
+    this.climbRate=(this.y-oldY)/dt
     const climb=Math.atan2(this.y-oldY,Math.max(10,this.speed)*dt)
     const pitch=heli?-.1*this.speed/39-.005*(this.speed-oldSpeed)/dt:clamp(climb,-.26,.31)
     this.pitch+=(pitch-this.pitch)*perSecond(3.4,dt)
-    this.rotor=approach(this.rotor,.66+.34*power,dt*.86)
-    if(stable && this.distance<.55 && Math.abs(this.y-goal.y)<.6) {
+    this.rotor=approach(this.rotor,this.settled?.35:.66+.34*power,dt*.86)
+    if(this.settled)this.pitch=this.bank=0
+    // Lock on once this whole step moves no more than an ordinary step, so a
+    // helicopter brought in high by hand eases down instead of jumping.
+    if(stable && this.distance<.55 && Math.abs(goal.y-oldY)<=dt*14+1e-9) {
       this.position(goal.x,goal.z,goal.y)
+      this.placed=true
       this.speed=this.bank=this.pitch=0
       this.hover=true
       if(this.queued)this.beginAction()
@@ -412,7 +541,36 @@ export class FlightPlay {
     } else this.complete()
   }
 
+  private still() {
+    this.showing=false
+    this.motion.x=this.motion.y=this.motion.z=this.motion.yaw=0
+  }
+
+  // What the last step moved, per second. A lock onto a mark is a placement.
+  private measure(x:number,y:number,z:number,yaw:number) {
+    const {at,motion}=this
+    if(this.placed || this.phase!=='drive') {this.placed=false;this.still();return}
+    motion.x=(at.x-x)/fixedStep
+    motion.y=(at.y-y)/fixedStep
+    motion.z=(at.z-z)/fixedStep
+    motion.yaw=angle(at.yaw-yaw)/fixedStep
+  }
+
+  // Carry the drawn pose forward by the time the clock has not stepped yet.
+  private show() {
+    const {at,motion,shown}=this
+    const carry=this.clock.carry
+    if(this.phase!=='drive' || !carry || !(motion.x || motion.y || motion.z || motion.yaw))return
+    shown.x=at.x+motion.x*carry
+    shown.z=at.z+motion.z*carry
+    shown.yaw=angle(at.yaw+motion.yaw*carry)
+    shown.ground=Math.max(0,this.ground(shown.x,shown.z))
+    shown.y=Math.max(shown.ground,at.y+motion.y*carry)
+    this.showing=true
+  }
+
   update(dt:number,input:Controls) {
+    this.showing=false
     if(this.phase!=='drive') {
       if(input.item)this.advance()
       return
@@ -420,11 +578,14 @@ export class FlightPlay {
     if(input.reset) {this.reset();return}
     if(input.item)this.help()
     if(input.throttle>.05)this.started=true
-    const seconds=clamp(dt,0,.1)
-    const steps=Math.ceil(seconds*60)
-    if(!steps)return
-    const step=seconds/steps
-    for(let i=0;i<steps && this.phase==='drive';i++) {
+    // Input edges are read once a frame; the flight steps on the shared
+    // fixed 120 Hz clock, so 30, 60 and 120 Hz fly the same path.
+    const lift=Number.isFinite(input.lift)?clamp(input.lift!,-1,1):0
+    this.holding=Math.abs(lift)>(this.holding?handOff:handOn)
+    this.clock.add(clamp(dt,0,.1))
+    const step=fixedStep
+    while(this.phase==='drive' && this.clock.step()) {
+      const {x,y,z,yaw}=this.at
       this.signal=Math.max(0,this.signal-step/1.5)
       this.spark=Math.max(0,this.spark-step)
       this.burst=Math.max(0,this.burst-step)
@@ -436,7 +597,10 @@ export class FlightPlay {
       else if(this.hover) {
         if(this.queued)this.beginAction()
       } else if(this.circuit)this.circle(step)
-      else this.cruise(step,input)
+      else this.cruise(step,input,this.holding?lift:0)
+      this.measure(x,y,z,yaw)
     }
+    this.clock.settle()
+    this.show()
   }
 }

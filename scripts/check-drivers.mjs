@@ -1,11 +1,70 @@
 import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
 import { checkRenderer } from './check-renderer.mjs'
+
+// Licence card tiers (src/driver-stats.ts) and the vehicle pips of the Barn.
+const tiers={aron:'S',joi:'S',mundi:'A',eyrun:'A',logi:'A',brodir:'A',gummi:'B',oskar:'B',halla:'B',betty:'B',gudni:'B',
+  sigurvins:'C',siggi:'C',kristjan:'C',halli:'C'}
+// SANDUR_STATS_STILLS names a directory for the card and Barn stills.
+const stills=process.env.SANDUR_STATS_STILLS||'.studio/check-drivers/stats'
+await mkdir(stills,{recursive:true})
 
 // All storage here belongs to a fresh, disposable browser context.
 await checkRenderer('check-drivers', async({page,action,click,key,screen,profile,shot})=>{
   const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.driver.v1')))
   const selected=()=>action('driver-plate').getAttribute('data-lettering')
   const poster=()=>page.evaluate(()=>document.querySelector('[style*="--title-plate"]').style.getPropertyValue('--title-plate'))
+  const still=name=>page.screenshot({path:stills+'/'+name+'.jpg',quality:91})
+  // The licence card sits in the portrait area, clear of the name, tag,
+  // vehicle, cue and Preview badge, with readable rows and the sheet's pips.
+  const licence=async(id,label,language='en')=>{
+    await page.waitForFunction(t=>document.querySelector('.driver-feature .stat-card')?.dataset.tier===t,tiers[id])
+    await page.evaluate(()=>Promise.allSettled(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished)))
+    const g=await page.evaluate(()=>{
+      const box=el=>el.getBoundingClientRect()
+      const card=document.querySelector('.driver-feature .stat-card')
+      const c=box(card), f=box(document.querySelector('.driver-feature'))
+      const overlap=(a,b)=>a.left<b.right-.5&&b.left<a.right-.5&&a.top<b.bottom-.5&&b.top<a.bottom-.5
+      const others=[...document.querySelectorAll('.driver-bio :is(h2,p,.driver-machine,small,strong)')].filter(el=>el.getClientRects().length)
+      const rows=[...card.querySelectorAll('li')]
+      return {
+        hidden:card.getAttribute('aria-hidden'), head:card.querySelector('.stat-card-head strong').textContent,
+        phrase:document.querySelector('.driver-bio .stat-tier-phrase')?.textContent,
+        inside:c.left>=f.left-1&&c.right<=f.right+1&&c.top>=f.top-1&&c.bottom<=f.bottom+1,
+        onScreen:c.left>=0&&c.top>=0&&c.right<=innerWidth&&c.bottom<=innerHeight,
+        clashes:others.filter(el=>overlap(c,box(el))).map(el=>el.tagName+' '+el.textContent.trim()),
+        rows:rows.map(li=>box(li).height),
+        // Icon, word and bar sit apart and inside the card; no word is cut.
+        crowded:rows.filter(li=>{
+          const list=box(li.parentElement), label=li.querySelector('.stat-name')
+          const parts=[li.querySelector(':scope>svg'),label,li.querySelector('.pips')].filter(el=>el.getClientRects().length).map(box)
+          const clash=parts.some((a,i)=>parts.some((b,j)=>i<j&&overlap(a,b)))
+          const out=parts.some(b=>b.left<list.left-.5||b.right>list.right+.5)
+          return clash||out||label.getClientRects().length>0&&box(label).width<label.scrollWidth-1
+        }).map(li=>li.dataset.stat),
+        lit:rows.map(li=>li.querySelectorAll('.pip.on').length), stars:card.querySelectorAll('.pip-star').length,
+      }
+    })
+    const why=label+' '+JSON.stringify(g)
+    const tier=(language==='is'?'Flokkur ':'Tier ')+tiers[id]
+    assert.equal(g.hidden,'true',why)
+    assert.equal(g.head,tier,why)
+    assert.equal(g.phrase,tier,why)
+    assert.ok(g.inside&&g.onScreen,why)
+    assert.deepEqual(g.clashes,[],why)
+    assert.ok(g.rows.length===5&&g.rows.every(h=>h>=12),why)
+    assert.deepEqual(g.crowded,[],why)
+    assert.equal(g.stars,id==='aron'?5:0,why)
+    if(id==='aron') assert.deepEqual(g.lit,[5,5,5,5,5],why)
+    else assert.ok(g.lit.every(n=>n>=2&&n<=5),why)
+  }
+  // Every portrait tile wears its tier medallion without changing its name.
+  const badges=async()=>{
+    const tiles=await page.locator('[data-portrait]').evaluateAll(els=>els.map(el=>[el.dataset.portrait,
+      el.querySelector('.tier-badge')?.dataset.tier,el.querySelector('.tier-badge')?.getAttribute('aria-hidden')]))
+    assert.equal(tiles.length,15)
+    for(const [id,tier,hidden] of tiles) assert.deepEqual([tier,hidden],[tiers[id],'true'],id)
+  }
   await page.setViewportSize({width:900,height:560})
   assert.match(await action('driver').getAttribute('aria-label'),/Aron Máni/)
   assert.match(await page.locator('.loadout [data-act="garage"]').textContent(),/CX-30/)
@@ -33,6 +92,7 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
     ['halla','gudni','siggi','betty','mundi']
   ])
   await action('pick-aron').focus()
+  await badges()
   for(const [arrow,id,position] of [
     ['Right','logi','02'],['Down','kristjan','07'],['Down','gudni','12'],
     ['Up','kristjan','07'],['Up','logi','02'],['Left','aron','01']
@@ -42,7 +102,20 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
     await page.waitForFunction(id=>document.activeElement.dataset.portrait===id,id)
     assert.equal(await page.locator('.driver-head b').textContent(),position)
     assert.equal(await selected(),'Aron Máni')
+    // The card follows controller focus.
+    await licence(id,'focus '+id)
   }
+  for(const [width,height] of [[900,560],[390,844]]) {
+    await page.setViewportSize({width,height})
+    for(const id of ['aron','joi','logi','gudni','kristjan','halli']) {
+      await action('pick-'+id).focus()
+      await licence(id,width+'x'+height+' '+id)
+      await still('en-'+width+'x'+height+'-'+id)
+    }
+  }
+  await page.setViewportSize({width:900,height:560})
+  await action('pick-aron').focus()
+  await licence('aron','back to aron')
   await shot('aron')
   for(const [id,name,model] of [
     ['brodir','Mummi','Legacy'],['sigurvins','Mummi Sigurvins','Lancer'],
@@ -144,6 +217,10 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
   assert.match(await page.locator('.garage-parts h2').innerText(),/Tune bike/i)
   await action('rim').focus()
   await shot('tune-bike')
+  // The Surtur 900 rates 5 / 4 / 5 against the fleet, after each figure.
+  assert.deepEqual(await page.locator('.build-stats .pips').evaluateAll(bars=>bars.map(bar=>bar.querySelectorAll('.pip.on').length)),[5,4,5])
+  assert.equal(await page.locator('.build-stats b').count(),3)
+  await still('en-900x560-barn-bike')
   await key('Escape')
   await screen('home')
   await page.reload()
@@ -170,5 +247,30 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
   assert.equal(await selected(),'Örn Þór 12')
   assert.equal(await action('driver-style').getAttribute('data-style'),'sunset')
   assert.equal(await action('pick-kristjan').getAttribute('aria-pressed'),'true')
-  console.log('First-drive gate, cancel, custom lettering, seven designs, locked previews, keyboard, garage, title, HUD, retry and return passed')
+  // Icelandic, with a resumed Cup fixing the vehicle: the longest cue.
+  await page.evaluate(()=>{
+    localStorage.setItem('sandur.language','is')
+    sessionStorage.removeItem('sandur.driver-ready')
+    localStorage.setItem('need-for-sandur.cup.v1',JSON.stringify({version:1,route:['brekka','saebol','airport'],
+      field:['cx30','volvo','massey','cx3'],results:[['volvo','cx30','cx3','massey']],retries:1,level:'pro',champion:true}))
+  })
+  await page.reload()
+  await screen('home')
+  await page.evaluate(()=>document.fonts.ready)
+  await click('cup')
+  await screen('cup')
+  await click('cup-resume')
+  await screen('driver')
+  assert.equal(await page.locator('.driver-feature').getAttribute('data-locked'),'true')
+  assert.equal(await page.locator('.driver-bio small').textContent(),'Sama farartæki í öllu bikarmótinu')
+  await badges()
+  for(const [width,height] of [[900,560],[390,844]]) {
+    await page.setViewportSize({width,height})
+    for(const id of ['kristjan','aron','joi','mundi','betty','halli']) {
+      await action('pick-'+id).focus()
+      await licence(id,'is '+width+'x'+height+' '+id,'is')
+      await still('is-'+width+'x'+height+'-'+id)
+    }
+  }
+  console.log('First-drive gate, cancel, custom lettering, seven designs, locked previews, keyboard, garage, title, HUD, retry, return, licence cards and Barn pips passed')
 },{confirmDriver:true})

@@ -4,8 +4,10 @@ import * as T from 'three'
 import { cars, isTractor } from '../src/cars'
 import { ArenaDriver } from '../src/arena-sim'
 import {
-  clearTapeYellow, makeSoapbox, seatedDrivers, soapboxBody, soapboxThemes, tapeClearance, tapeDistance, tapeYellow,
+  clearTapeYellow, makeSoapbox, seatedDrivers, soapboxBody, soapboxPortrait, soapboxThemes, tapeClearance, tapeDistance,
+  tapeYellow,
 } from '../src/soapbox'
+import { drivers } from '../src/driver-roster'
 
 const reach = (root: T.Object3D, name: string) => {
   const found = root.getObjectByName(name)
@@ -20,13 +22,19 @@ function materials(root: T.Object3D) {
   })
   return list
 }
+// Everything a hit could change except the transforms meant to move: the
+// Sway group's rock, wheel spin, key spin and the dizzy overlay.
+const moving = new Set(['Sway', 'Wheel', 'Wind-up key', 'Dizzy stars'])
 function shape(root: T.Object3D) {
   const rows: string[] = []
   root.traverse(o => {
     const mesh = o as T.Mesh
     const geometry = mesh.geometry ? `${mesh.geometry.uuid}@${(mesh.geometry.attributes.position as T.BufferAttribute).version}` : '-'
     const material = mesh.material ? (mesh.material as T.Material).uuid : '-'
-    rows.push([o.type, o.name, o.parent?.uuid ?? 'top', o.children.length, geometry, material, o.scale.toArray().join()].join('|'))
+    const pose = moving.has(o.name) ? o.position.toArray().join() :
+      [o.visible, o.position.toArray().join(), o.quaternion.toArray().join()].join('/')
+    const emissive = (mesh.material as T.MeshStandardMaterial | undefined)?.emissive?.getHexString() ?? '-'
+    rows.push([o.type, o.name, o.parent?.uuid ?? 'top', o.children.length, geometry, material, emissive, o.scale.toArray().join(), pose].join('|'))
   })
   return rows
 }
@@ -155,6 +163,32 @@ test('the plate faces the chase camera on the back of the tub', () => {
   }
 })
 
+test('no part of the wind-up key hides the plate from either arena eye, at any key angle', () => {
+  // Chase poses of src/arena.ts behind a car facing -Z: 8.65 m back and
+  // 5.25 m up, or 9.65 and 6.35 for a tall cab, aimed 4 m ahead at 0.62 m.
+  const eyes = [new T.Vector3(0, 5.25, 8.65), new T.Vector3(0, 6.35, 9.65)]
+  const caster = new T.Raycaster()
+  for (const car of cars) {
+    const kit = makeSoapbox(car)
+    const key = reach(kit.root, 'Wind-up key')
+    const plate = reach(kit.root, 'Plate') as T.Mesh
+    const parts = new Set<T.Object3D>([reach(kit.root, 'Key post')])
+    key.traverse(o => parts.add(o))
+    const plateSize = (plate.geometry as T.PlaneGeometry).parameters
+    for (let turn = 0; turn < 16; turn++) {
+      key.rotation.z = turn * Math.PI / 8
+      kit.root.updateMatrixWorld(true)
+      for (const eye of eyes) for (let i = 0; i <= 8; i++) for (let j = 0; j <= 2; j++) {
+        const point = new T.Vector3((i / 8 - .5) * plateSize.width, (j / 2 - .5) * plateSize.height, 0).applyMatrix4(plate.matrixWorld)
+        caster.set(eye, point.clone().sub(eye).normalize())
+        const first = caster.intersectObject(kit.root, true)[0]
+        assert.ok(first && !parts.has(first.object), `${car.id}: ${first?.object.name} covers the plate at key turn ${turn}`)
+      }
+    }
+    kit.dispose()
+  }
+})
+
 test('D1: empty toys carry a wind-up key and a portrait flag until the flag seats a helmeted driver', () => {
   assert.equal(seatedDrivers, false)
   const car = cars[0]
@@ -245,8 +279,94 @@ test('reduced motion keeps the toy still through a hit', () => {
   kit.dispose()
 })
 
+test('a seated driver never gets dizzy stars over the helmet', () => {
+  for (const car of cars) {
+    const kit = makeSoapbox(car, { seated: true })
+    assert.equal(kit.root.getObjectByName('Stars'), undefined)
+    let shown = false
+    kit.hit(1, 1)
+    for (let t = 0; t < 1; t += 1 / 60) { kit.update(1 / 60, 0); kit.root.traverse(o => { if (o.name === 'Dizzy stars' && o.visible) shown = true }) }
+    assert.equal(shown, false)
+    kit.dispose()
+  }
+  const empty = makeSoapbox(cars[0])
+  reach(empty.root, 'Stars')
+  empty.dispose()
+})
+
 test('the toy declares itself a car to the prop lint', () => {
   const kit = makeSoapbox(cars[0])
   assert.equal(kit.root.userData.propClass, 'car')
+  kit.dispose()
+})
+
+test('flags: the player keeps their own driver and no rival repeats it', () => {
+  for (const car of cars) {
+    const first = drivers.find(d => d.car === car.id)
+    assert.equal(soapboxPortrait(car.id), first?.id ?? null)
+    for (const d of drivers) {
+      const other = soapboxPortrait(car.id, d.id)
+      assert.notEqual(other, d.id)
+      if (other) assert.equal(drivers.find(r => r.id === other)!.car, car.id)
+    }
+  }
+  // Aron and Grandpa both drive the CX-30: either one leaves the other.
+  assert.equal(soapboxPortrait('cx30', 'joi'), 'aron')
+  assert.equal(soapboxPortrait('cx30', 'aron'), 'joi')
+  assert.equal(soapboxPortrait('volvo', 'siggi'), null)
+  // In Node the flag has no canvas; the option still reaches the build.
+  for (const portrait of [null, 'aron', undefined]) makeSoapbox(cars[0], { portrait }).dispose()
+})
+
+test('a hit of any power keeps the toy within its rocking bounds', () => {
+  for (const power of [0, 1, 5, NaN, Infinity, -3]) {
+    const kit = makeSoapbox(cars[0])
+    const sway = reach(kit.root, 'Sway')
+    kit.hit(power, 1)
+    let worst = 0
+    for (let t = 0; t < 1.6; t += 1 / 60) {
+      kit.update(1 / 60, 0)
+      for (const v of [sway.rotation.x, sway.rotation.z, sway.position.y]) assert.ok(Number.isFinite(v), `power ${power}`)
+      worst = Math.max(worst, Math.abs(sway.rotation.z), Math.abs(sway.rotation.x), sway.position.y)
+    }
+    assert.ok(worst <= .36, `power ${power} rocks ${worst.toFixed(3)}`)
+    if (!(power > 0)) assert.equal(worst, 0)
+    assert.equal(tilt(sway), 0)
+    kit.dispose()
+  }
+})
+
+test('a bad frame time or speed never poisons the toy', () => {
+  const kit = makeSoapbox(cars[0])
+  const sway = reach(kit.root, 'Sway')
+  const wheel = reach(kit.root, 'Wheel')
+  kit.hit(1, 1)
+  kit.update(NaN, 3)
+  kit.update(-5, 3)
+  kit.update(1 / 60, NaN)
+  assert.ok(Number.isFinite(wheel.rotation.x))
+  for (let t = 0; t < 1.5; t += 1 / 60) kit.update(1 / 60, 4)
+  assert.ok(Number.isFinite(wheel.rotation.x) && wheel.rotation.x !== 0)
+  assert.equal(tilt(sway), 0, 'level again once the real clock has run 1.5 s')
+  kit.dispose()
+})
+
+test('A8: under a pile-up the rocking never snaps and stops within the cap', () => {
+  const kit = makeSoapbox(cars[0])
+  const sway = reach(kit.root, 'Sway')
+  let last = 0, jump = 0, rocking = 0, longest = 0, settledAt = -1
+  for (let step = 0; step < 10 * 60; step++) {
+    if (step % 24 === 0) kit.hit(step % 48 ? .4 : 1, step % 72 ? 1 : -1)
+    kit.update(1 / 60, 0)
+    jump = Math.max(jump, Math.abs(sway.rotation.z - last))
+    last = sway.rotation.z
+    rocking = tilt(sway) > 0 ? rocking + 1 / 60 : 0
+    longest = Math.max(longest, rocking)
+    if (settledAt < 0 && step > 60 && tilt(sway) === 0) settledAt = step / 60
+  }
+  // 14 rad/s at 0.35 rad moves about 0.08 rad a frame; a reset would snap.
+  assert.ok(jump < .12, `one-frame jump ${jump.toFixed(3)} rad`)
+  assert.ok(longest <= 3 + 1.2 + 1e-6, `rocked ${longest.toFixed(2)} s without a rest`)
+  assert.ok(settledAt > 0, 'the toy sits level during the pile-up')
   kit.dispose()
 })

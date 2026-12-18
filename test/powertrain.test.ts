@@ -578,3 +578,22 @@ test('an item hit keeps its own cue and never borrows the layered crash', () => 
   assert.ok(impacts.includes('tyre') && impacts.includes('hay'))
   assert.equal(layered.length,0)
 })
+
+test('the reel ticks once per icon from the shared maths, and the reveal stamps a sting by tier',()=>{
+  const {emit,notes,musicDucks,impacts}=cueRig()
+  emit(1,'pickup')
+  const ticks=notes.filter(n=>n.pitch>=370 && n.pitch<800)
+  assert.equal(ticks.length,10)
+  assert.ok(notes.some(n=>n.pitch===196),'a riser under the spin')
+  assert.deepEqual(musicDucks,[3])
+  // No confirmation before the reveal event.
+  assert.ok(!notes.some(n=>n.pitch===1046.5))
+  const before=notes.length
+  emit(2.5,'reveal',{item:'turbo'})
+  const common=notes.slice(before).map(n=>n.pitch)
+  assert.ok([523.25,659.25,783.99,1046.5].every(hz=>common.includes(hz)) && !common.includes(1568),'a major chord')
+  assert.ok(impacts.filter(k=>k==='lever').length>=2,'a ka-chunk after the sting')
+  const rare=notes.length
+  emit(4,'reveal',{item:'wave'})
+  assert.ok(notes.slice(rare).some(n=>n.pitch===1568),'a rare prize adds a shimmer')
+})

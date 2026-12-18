@@ -25,7 +25,7 @@ export type SoapboxTheme = { paint:string, trim:string, cab:boolean }
 // sit near the tape are swapped for the vehicle's other colour or cream.
 export const soapboxThemes = {
   cx30: { paint:'#ac0922', trim:'#ff471e', cab:false },
-  volvo: { paint:'#267553', trim:'#edc56e', cab:false },
+  volvo: { paint:'#267553', trim:'#f4ead2', cab:false },
   lancer: { paint:'#efc8b2', trim:'#e44534', cab:false },
   legacy01: { paint:'#cd192e', trim:'#f4ead2', cab:false },
   legacy03: { paint:'#127459', trim:'#f4ead2', cab:false },
@@ -84,13 +84,23 @@ export function clearTapeYellow(data:Uint8ClampedArray) {
   return changed
 }
 
-export type SoapboxOptions = { seated?:boolean, portrait?:string }
+// A flag portrait: the roster driver for this vehicle that is not already
+// on another flag in the round, or null for a plain bordered cloth.
+export function soapboxPortrait(car:Car['id'], taken?:string|null):string|null {
+  return drivers.find(d => d.car === car && d.id !== taken)?.id ?? null
+}
+
+// portrait: a driver id, null for a plain cloth, or left out for the
+// first roster driver of the vehicle.
+export type SoapboxOptions = { seated?:boolean, portrait?:string|null }
 export type Soapbox = {
   root:T.Group
   theme:SoapboxTheme
   radius:number
   mass:number
   seated:boolean
+  // Rear axle, metres behind the centre (positive Z points to the rear).
+  axle:number
   // power 0-1, side -1 (hit from the left) or 1 (from the right)
   hit:(power:number, side:number) => void
   update:(dt:number, speed:number, motion?:boolean) => void
@@ -98,6 +108,7 @@ export type Soapbox = {
 }
 
 const upright = 1.2 // s until the toy sits level again (A8 allows 1.5)
+const swayLimit = 3 // s of continuous rocking at most; later hits let it settle
 const dizzy = 1 // s of stars after the latest hit
 const overlayLimit = 3 // s of continuous overlay at most (A8)
 const wheelRadius = .36
@@ -124,7 +135,7 @@ function canvasTexture(width:number, height:number, paint:(c:CanvasRenderingCont
   return { map, c, finish }
 }
 
-function portraitFlag(id:string|undefined, trim:string) {
+function portraitFlag(id:string|null, trim:string) {
   const flag = canvasTexture(256, 192, c => {
     c.fillStyle = '#f7f4ee'
     c.fillRect(0, 0, 256, 192)
@@ -189,7 +200,7 @@ export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
   mesh('Body', new T.BoxGeometry(half.x*2, .62, half.z*2), paint).position.y = deck-.31
   const caps:[number,number,number][] = []
   for (const x of [-1, 1]) for (const y of [deck-.6, deck]) for (const z of [-1, 1]) caps.push([x*half.x, y, z*half.z])
-  instanced('Steel caps', new T.BoxGeometry(.2, .2, .2), steel, caps)
+  instanced('Steel caps', new T.BoxGeometry(.2, .2, .2), steel, caps).castShadow = false
   const ring = mesh('Bumper ring', new T.TorusGeometry(1, .14, 8, 32), rubber)
   ring.rotation.x = Math.PI/2
   ring.scale.set(.78*s, 1.08*s, 1)
@@ -202,12 +213,12 @@ export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
     return w
   }))
   const hubShape = new T.CylinderGeometry(.14, .14, .26, 12).rotateZ(Math.PI/2)
-  for (const w of wheels) mesh('Hub', hubShape, trim, w)
+  for (const w of wheels) mesh('Hub', hubShape, trim, w).castShadow = false
 
   // Rear plate, above the bumper ring so the chase camera always reads it.
   const plateMap = canvasTexture(512, 128, c => paintPlate(c, car.id, 0, 0, 512, 128))?.map ?? null
   const plateMaterial = new T.MeshStandardMaterial({ name:'Soapbox plate', color:'#ffffff', roughness:.5, map:plateMap })
-  const plate = mesh('Plate', new T.PlaneGeometry(.56, .14), plateMaterial)
+  const plate = mesh('Plate', new T.PlaneGeometry(.76, .19), plateMaterial)
   plate.position.set(0, .8, half.z+.006)
   plate.castShadow = false
 
@@ -246,12 +257,14 @@ export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
   const flagTop = (theme.cab ? cabTop+.7 : deck+1.25)
   const pole = mesh('Flag pole', new T.CylinderGeometry(.025, .025, flagTop-deck+.2, 6), steel)
   pole.position.set(-half.x+.08, (flagTop+deck)/2-.1, half.z-.12)
-  const portrait = options.portrait ?? drivers.find(d => d.car === car.id)?.id
+  pole.castShadow = false
+  const portrait = options.portrait === undefined ? soapboxPortrait(car.id) : options.portrait
   const flagMaterial = new T.MeshStandardMaterial({
     name:'Soapbox flag', color:'#ffffff', roughness:.8, side:T.DoubleSide, map:portraitFlag(portrait, theme.trim),
   })
   const flag = mesh('Portrait flag', new T.PlaneGeometry(.56, .42), flagMaterial)
   flag.position.set(pole.position.x+.3, flagTop-.2, pole.position.z)
+  flag.castShadow = false
 
   let key:T.Group|undefined
   if (seated) {
@@ -264,54 +277,84 @@ export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
     helmet.position.y = .66
     mesh('Visor', new T.BoxGeometry(.3, .1, .06), standard('Soapbox visor', '#20303c', .2, .3), helmet).position.set(0, .02, -.19)
   } else {
+    // Bows stay ahead of the rear face: from the chase camera nothing in
+    // front of the plate can cover it, whatever angle the key has turned to.
+    // Off the centre line, clear of the roll hoop and the cab uprights.
+    const side = .2*s, at = half.z-.6
     key = new T.Group()
     key.name = 'Wind-up key'
-    key.position.set(0, deck+.17, half.z-.15)
+    key.position.set(side, deck+.17, at)
     sway.add(key)
-    mesh('Key post', new T.CylinderGeometry(.05, .05, .2, 8), steel, sway).position.set(0, deck+.08, half.z-.15)
+    const post = mesh('Key post', new T.CylinderGeometry(.05, .05, .2, 8), steel, sway)
+    post.position.set(side, deck+.08, at)
     const shaft = mesh('Key shaft', new T.CylinderGeometry(.04, .04, .4, 8).rotateX(Math.PI/2), steel, key)
     shaft.position.z = .2
     const bow = new T.TorusGeometry(.13, .04, 8, 18).rotateY(Math.PI/2)
-    for (const y of [-.15, .15]) mesh('Key bow', bow, trim, key).position.set(0, y, .42)
+    const bows = [-.15, .15].map(y => { const m = mesh('Key bow', bow, trim, key); m.position.set(0, y, .42); return m })
+    for (const m of [post, shaft, ...bows]) m.castShadow = false
   }
 
-  // Dizzy stars: built once, hidden, shown after a hit.
+  // Dizzy stars: built once, hidden, shown after a hit. Only on an empty toy:
+  // stars over a seated driver's helmet would animate a dazed person, and no
+  // hit ever animates harm on a driver figure.
   const stars = new T.Group()
   stars.name = 'Dizzy stars'
   stars.visible = false
-  stars.position.y = (theme.cab ? cabTop : deck+.9)+.35
-  sway.add(stars)
-  const starMaterial = new T.MeshStandardMaterial({ name:'Soapbox stars', color:'#dff6ff', emissive:'#7fc8ff', emissiveIntensity:.6, roughness:.4 })
-  const starShape = new T.OctahedronGeometry(.11)
-  for (let i = 0; i < 4; i++) {
-    const a = i*Math.PI/2
-    mesh('Star', starShape, starMaterial, stars).position.set(Math.cos(a)*.45, 0, Math.sin(a)*.45)
+  if (!seated) {
+    stars.position.y = (theme.cab ? cabTop : deck+.9)+.35
+    sway.add(stars)
+    const starMaterial = new T.MeshStandardMaterial({ name:'Soapbox stars', color:'#dff6ff', emissive:'#7fc8ff', emissiveIntensity:.6, roughness:.4 })
+    const starRing = Array.from({ length:4 }, (_, i) => [Math.cos(i*Math.PI/2)*.45, 0, Math.sin(i*Math.PI/2)*.45] as const)
+    instanced('Stars', new T.OctahedronGeometry(.11), starMaterial, starRing, stars).castShadow = false
   }
 
-  let since = Infinity, power = 0, side = 1, overlay = 0
+  // since: time from the latest hit (stars). age: time from the latest hit
+  // that rocked the toy. phase: the rocking clock, kept through a re-hit so
+  // the swing never jumps back to zero. run: continuous rocking so far.
+  let since = Infinity, age = Infinity, phase = 0, hop = Infinity, run = 0
+  let amplitude = 0, side = 1, overlay = 0
+  const envelope = () => age < upright ? amplitude*(1-age/upright)**2 : 0
   const hit = (strength:number, from:number) => {
-    power = Math.min(1, Math.max(0, strength))
-    side = from < 0 ? -1 : 1
+    const power = Number.isFinite(strength) ? Math.min(1, Math.max(0, strength)) : 0
     since = 0
+    // A pile-up lets the toy settle once it has rocked for the limit.
+    if (age < upright && run >= swayLimit) return
+    if (age >= upright) {
+      phase = 0
+      run = 0
+      side = from < 0 ? -1 : 1
+    }
+    if (hop >= .5) hop = 0
+    amplitude = Math.max(envelope(), power)
+    age = 0
   }
   const update = (dt:number, speed:number, motion = true) => {
-    for (const w of wheels) w.rotation.x -= speed*dt/wheelRadius
-    if (key) key.rotation.z += speed*dt*.6
+    if (!(dt >= 0) || !Number.isFinite(dt)) return
+    const pace = Number.isFinite(speed) ? speed : 0
+    for (const w of wheels) w.rotation.x -= pace*dt/wheelRadius
+    if (key) key.rotation.z += pace*dt*.6
     since += dt
+    age += dt
+    hop += dt
+    phase += dt
     // A pile-up of hits keeps the stars off once they have shown for the limit.
     overlay = since < dizzy ? overlay+dt : 0
     const shown = since < dizzy && overlay <= overlayLimit
-    stars.visible = shown
+    stars.visible = shown && !seated
     if (shown && motion) stars.rotation.y += dt*4
-    if (!motion || since >= upright) {
+    if (!motion || age >= upright) {
       sway.rotation.set(0, 0, 0)
       sway.position.y = 0
+      run = 0
       return
     }
-    const fade = (1-since/upright)**2
-    sway.position.y = since < .5 ? power*.35*Math.sin(Math.PI*since/.5) : 0
-    sway.rotation.z = side*power*.35*Math.sin(since*14)*fade
-    sway.rotation.x = power*.12*Math.sin(since*11)*fade
+    run += dt
+    const swing = envelope()
+    // A stronger re-hit eases in over a few frames instead of snapping.
+    const ease = -Math.expm1(-40*dt)
+    sway.position.y = hop < .5 ? amplitude*.35*Math.sin(Math.PI*hop/.5) : 0
+    sway.rotation.z += (side*swing*.35*Math.sin(phase*14)-sway.rotation.z)*ease
+    sway.rotation.x += (swing*.12*Math.sin(phase*11)-sway.rotation.x)*ease
   }
   const dispose = () => {
     const seen = new Set<{ dispose:() => void }>()
@@ -327,5 +370,5 @@ export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
     })
     for (const item of seen) item.dispose()
   }
-  return { root, theme, radius, mass, seated, hit, update, dispose }
+  return { root, theme, radius, mass, seated, axle:.7*s, hit, update, dispose }
 }

@@ -90,7 +90,7 @@ Use **Fleiri leikleiðir → Æfingasvæði** to try the [15 stations](../../doc
 
 ## Racing
 
-Start with the [racing overhaul](../racing.md) and [course atlas](../../docs/images/circuit-atlas.webp). A local Cup or Quick Race starts 12 vehicles, including the player. Old four-car Cup saves still work. Opening a 24-car Cup keeps the player and eleven leading rivals. The first drive opens the portrait and number plate selector. **Vorblóms Bikarinn** now has three laps on each of three circuits. Quick race also uses three laps. For a short first drive choose Ástún. Hosted Circuit seats up to twelve and Karmageddon seats eight. Multiplayer uses protocol 5. Use matching builds on all computers.
+Start with the [racing overhaul](../racing.md) and [course atlas](../../docs/images/circuit-atlas.webp). A local Cup or Quick Race starts 12 vehicles, including the player. Old four-car Cup saves still work. Opening a 24-car Cup keeps the player and eleven leading rivals. The first drive opens the portrait and number plate selector. **Vorblóms Bikarinn** now has three laps on each of three circuits. Quick race also uses three laps. For a short first drive choose Ástún. Hosted Circuit seats up to twelve and Karmageddon seats eight. Multiplayer uses protocol 6. Use matching builds on all computers.
 
 The new item reel shows the use button. On a slide, watch the three sparks. Hold the handbrake and steer into the next bend of an S to carry your charge across. An hourglass means the boost is saved until the strip or Turbo wears off. Keep accelerating.
 

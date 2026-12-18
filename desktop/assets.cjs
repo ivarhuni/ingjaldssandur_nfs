@@ -12,7 +12,7 @@ const types = {
   '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav',
 }
 const policy = [
-  "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'",
   "connect-src 'self' blob: data:", "img-src 'self' blob: data:",
   "font-src 'self' data:", "media-src 'self' blob: data:", "worker-src 'self' blob:",
   "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",

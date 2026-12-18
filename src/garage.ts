@@ -3,7 +3,9 @@ import { tr, isIcelandic } from './i18n'
 import { availableRims, cabStyles, compounds, finishes, nitrousSystems, spoilers } from './parts'
 import { performance as buildSpec } from './performance'
 import { roadRim } from './road-rims'
+import { pipBar } from './stat-card'
 import type { Car, Tune } from './types'
+import { vehiclePips } from './vehicle-stats'
 
 export const slots = ['spoiler','rim','finish','tyres','nitrous','cab'] as const
 export type Slot = typeof slots[number]
@@ -127,15 +129,17 @@ const decimal = (value:string) => isIcelandic() ? value.replace('.',',') : value
 
 export function stats(car:Car, t:Tune) {
   const spec=buildSpec(t)
-  const metric=(name:string,n:number,base:number,unit='',digits=0)=>{
+  // The pips rate the vehicle against the fleet. Parts move only the figure.
+  const pips=vehiclePips(car)
+  const metric=(name:string,n:number,base:number,pip:number,unit='',digits=0)=>{
     const value=n.toFixed(digits)
     const diff=Number(value)-Number(base.toFixed(digits))
     const delta=diff ? '<span class="'+(diff>0?'gain':'loss')+'">'+(diff>0?'+':'−')+decimal(Math.abs(diff).toFixed(digits))+'</span>' : ''
-    return '<div>'+name+delta+'<b>'+decimal(value)+(unit?' <small>'+unit+'</small>':'')+'</b></div>'
+    return '<div>'+name+delta+'<b>'+decimal(value)+(unit?' <small>'+unit+'</small>':'')+'</b>'+pipBar(pip)+'</div>'
   }
-  return '<div class="specs build-stats">'+metric(tr('Top speed','Hámarkshraði'),car.topSpeed*spec.top,car.topSpeed,'km/h')+
-    metric(tr('Accel.','Hröðun'),car.acceleration*spec.power,car.acceleration,'m/s²',1)+
-    metric('Grip',car.grip*spec.grip*100,car.grip*100)+'</div>'
+  return '<div class="specs build-stats">'+metric(tr('Top speed','Hámarkshraði'),car.topSpeed*spec.top,car.topSpeed,pips.speed,'km/h')+
+    metric(tr('Accel.','Hröðun'),car.acceleration*spec.power,car.acceleration,pips.acceleration,'m/s²',1)+
+    metric('Grip',car.grip*spec.grip*100,car.grip*100,pips.grip)+'</div>'
 }
 
 export function partDetail(car:Car, t:Tune, slot:Slot) {

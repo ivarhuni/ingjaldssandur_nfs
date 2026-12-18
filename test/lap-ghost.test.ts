@@ -5,6 +5,7 @@ import { LapGhost } from '../src/lap-ghost'
 import { Race } from '../src/race'
 import { racingTracks, tracks } from '../src/tracks'
 import type { Drive } from '../src/types'
+import { sweepTracks } from './course-harness'
 
 const dt = 1 / 120
 const track = { ...tracks[0], laps: 1 }
@@ -161,8 +162,9 @@ test('long laps keep their opening seconds, last moment, stop and recovery acros
 })
 
 test('one-lap pass and play preserves starts, rail impacts and exact results on every circuit', () => {
-  for (const [index,course] of [...tracks,...racingTracks].entries()) {
-    const selection=process.env.SANDUR_RACE_SWEEP==='1'?cars:[cars[index % cars.length]]
+  const sweep=process.env.SANDUR_RACE_SWEEP==='1'
+  for (const [index,course] of (sweep?sweepTracks([...tracks,...racingTracks]):[...tracks,...racingTracks]).entries()) {
+    const selection=sweep?cars:[cars[index % cars.length]]
     for (const driver of selection) {
       const ghost=new LapGhost(course)
       const race=new Race(course,driver,makeTune(driver),false,'rookie',1)

@@ -149,3 +149,116 @@ await checkRenderer('pads', async ({ page, screen, profile }) => {
     console.log(id, 'tour, launch, camera, braking, pause and resume', fast, slow)
   }
 }, {confirmDriver:true})
+
+// K13: Karmageddon for two on one screen, driven only by two virtual pads
+// (a DualSense and a Switch Pro pad). The first pad picks two players on the
+// Players step; both hold their pedal from the countdown, pause and resume
+// in the middle, and the round finishes with both seats on the result line.
+// Then the split view is chosen as the setting and entered. PADS_SHOTS names
+// a folder for stills of both views.
+const stills = process.env.PADS_SHOTS
+await checkRenderer('pads', async ({ page, screen }) => {
+  const frame = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => done())))
+  const focus = () => page.evaluate(() => document.activeElement.dataset.act)
+  const hold = (seat, index, value) => page.evaluate(([s, i, v]) => {
+    const b = window.pads[s].buttons[i]
+    b.pressed = b.touched = v > .5
+    b.value = v
+  }, [seat, index, value])
+  async function press(index) {
+    await page.evaluate(async i => {
+      const b = window.pads[0].buttons[i]
+      b.pressed = b.touched = true
+      b.value = 1
+      await new Promise(requestAnimationFrame)
+      b.pressed = b.touched = false
+      b.value = 0
+      await new Promise(requestAnimationFrame)
+    }, index)
+  }
+  const still = async name => { if (stills) await page.screenshot({ path: stills + '/' + name + '.jpg', quality: 91 }) }
+  const confirm = 0, right = 15, down = 13
+  const throttle = [7, 1]
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.evaluate(() => {
+    const pad = (index, id) => ({ id, index, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 18 }, () => ({ value: 0, pressed: false, touched: false })) })
+    window.pads = [pad(0, 'DualSense Wireless Controller'), pad(1, 'Switch Pro Controller')]
+    Object.defineProperty(navigator, 'getGamepads', { value: () => window.pads })
+  })
+  await frame()
+  assert.equal(await focus(), 'cup')
+  for (let i = 0; i < 6; ++i) await press(down)
+  assert.equal(await focus(), 'events')
+  await press(confirm)
+  await screen('events')
+  for (let i = 0; i < 3; ++i) await press(down)
+  assert.equal(await focus(), 'arena')
+  await press(confirm)
+  await screen('players')
+  assert.equal(await focus(), 'players-1', 'one player stays the default')
+  await press(right)
+  assert.equal(await focus(), 'players-2')
+  await press(confirm)
+  await screen('activity')
+  assert.match(await page.locator('[data-act="arena-view"]').textContent(), /One screen/)
+  assert.equal(await focus(), 'play-field')
+  await press(confirm)
+  await screen('field')
+  assert.equal(await page.locator('.arena-hud.pair.shared').count(), 2)
+  // Both pedals held from the countdown: each car leaves at GO.
+  await hold(0, throttle[0], 1)
+  await hold(1, throttle[1], 1)
+  await page.waitForFunction(() => /^[0-9]+:[0-9]+$/.test(document.querySelector('.seat-1 [data-ring="clock"]')?.textContent ?? '')
+    && document.querySelector('.seat-1 [data-ring="clock"]').textContent < '1:25')
+  const speeds = await page.locator('[data-ring="speed"]').allTextContents()
+  assert.ok(speeds.every(s => Number(s) > 5), 'both seats drive: ' + speeds)
+  await still('k13-shared')
+  await page.setViewportSize({ width: 900, height: 540 })
+  await press(9)
+  await screen('field-pause')
+  assert.equal(await page.locator('.split-guide b').count(), 2)
+  assert.match(await page.locator('.split-guide').innerText(), /P1 · DualSense[\s\S]*P2 · /)
+  // The Switch Pro pad drives on its confirm button, and held menu actions
+  // merge across pads, so seat two lets go for seat one's Resume. Seat one
+  // keeps its pedal down through the pause and is away at once.
+  await hold(1, throttle[1], 0)
+  // Let a poll see the release before the press, or the merged confirm
+  // never falls and the press is no new edge.
+  await frame()
+  await frame()
+  await press(confirm)
+  await screen('field')
+  await hold(1, throttle[1], 1)
+  await page.waitForSelector('body[data-screen="field-finish"]', { timeout: 900000 })
+  await hold(0, throttle[0], 0)
+  await hold(1, throttle[1], 0)
+  // One row per seat, the better placed first with the trophy.
+  const rows = await page.locator('.arena-results li').allInnerTexts()
+  assert.equal(rows.length, 2, rows.join(' | '))
+  assert.equal(await page.locator('.arena-results li:first-child.best .arena-result-cup svg').count(), 1)
+  const summary = await page.locator('.field-summary').textContent()
+  assert.match(summary, /^[12] · .+ ·\s+[12] · .+/, summary)
+  console.log('Karmageddon, two pads, one screen:', rows.map(r => r.replace(/\s+/g, ' ')).join(' | '))
+  // The split view is the mode's setting: Event menu, View, Start.
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.waitForTimeout(1100)
+  await page.locator('[data-act="field-exit"]').click()
+  await screen('activity')
+  await page.locator('[data-act="arena-view"]').click()
+  assert.match(await page.locator('[data-act="arena-view"]').textContent(), /Split screen/)
+  await page.locator('[data-act="play-field"]').click()
+  await screen('field')
+  assert.equal(await page.locator('.arena-hud.pair.split').count(), 2)
+  await hold(0, throttle[0], 1)
+  await hold(1, throttle[1], 1)
+  await page.waitForFunction(() => document.querySelector('.seat-1 [data-ring="clock"]')?.textContent < '1:25')
+  await still('k13-split')
+  await hold(0, throttle[0], 0)
+  await hold(1, throttle[1], 0)
+  await press(9)
+  await screen('field-pause')
+  await page.locator('[data-act="home"]').click()
+  await screen('home')
+  console.log('Karmageddon split view entered and left')
+})

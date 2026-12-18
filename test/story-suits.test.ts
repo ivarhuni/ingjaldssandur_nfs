@@ -42,7 +42,7 @@ test('Aron wears a different racing kit for each story and kubb, with one surfac
     root.updateMatrixWorld(true)
     const {min,max}=new Box3().setFromObject(aron,true)
     assert.equal(min.y,0,id)
-    assert.ok(Math.abs(max.y-1.06)<.02,id)
+    assert.ok(Math.abs(max.y-1.16)<.02,id)
   }
   assert.equal(bodyColours.size,events.length)
 })

@@ -6,7 +6,13 @@ export type StoryHero = 'aron'|'joi'
 type Pad = Inputs['devices'][number]
 type Station = 'wasd'|'arrows'|'keyboard'|Pick<Pad,'key'|'slot'>
 type Keys = Record<string,Action>
-export type StoryInput = Drive & {helper?:boolean,releasePedal?:boolean,pointAtPedal?:boolean}
+// Kvitta takes the recover slot inside the Saga: it answers the radio or
+// sounds the horn. No seat ever sends reset; only the pause menu does.
+// go is a fresh pedal press from either seat: a pedal held since before
+// the conversation began must be released first. lift is an aircraft's
+// height in [-1,1] from the driving seat (decision P12): up on the stick
+// or the seat's up key means up, and 0 lets guidance hold the height.
+export type StoryInput = Drive & {helper?:boolean,releasePedal?:boolean,pointAtPedal?:boolean,kvitta?:boolean,go?:boolean,lift?:number}
 type StoryFrame = {drive:StoryInput, helper:Drive}
 
 // Keep both hands on the same half of the keyboard after trading jobs.
@@ -133,25 +139,42 @@ export abstract class LocalSeats {
   dispose() { this.keys.dispose() }
 }
 
+/** A seat holding a pedal carried in from before a page, P1 being seat 0. */
+export type CarriedPedal = {seat:'driver'|'helper', player:'P1'|'P2'}
+const noPedals:readonly CarriedPedal[]=Object.freeze([])
+
 export class StoryControls extends LocalSeats {
   private driving:0|1=0
   private freshPedal=false
+  private pedalArmed=false
   private readonly pageKeys=[0,1].map(()=>({down:true,pedal:false,item:false}))
 
   constructor(input:Inputs, readonly hero:StoryHero, coop:boolean) {
     super(input,coop)
+    // Each shared-keyboard seat gets two height keys beside its own hand.
+    // They are read while held and never send a shift edge.
+    Object.assign(this.left,{KeyE:'shiftUp',KeyQ:'shiftDown'})
+    Object.assign(this.right,{Quote:'shiftUp',Slash:'shiftDown'})
     this.keys.onThrottle=pad=>{this.freshPedal=coop || pad<.25}
     this.resume()
   }
 
   override resume() {
-    this.freshPedal=false
+    this.freshPedal=this.pedalArmed=false
     for(const key of this.pageKeys) {key.down=true;key.pedal=key.item=false}
     super.resume()
   }
 
   get driver() { return this.driving===0 ? this.hero : other(this.hero) }
   get helper() { return other(this.driver) }
+  // The seats whose page pedal was held in from before the page; seat 0
+  // is P1. Allocates only while a pedal is carried.
+  private carriedPedals():readonly CarriedPedal[] {
+    const [one,two]=this.pageKeys
+    if(!(one.down && !one.pedal) && !(two.down && !two.pedal))return noPedals
+    return ([0,1] as const).filter(i=>this.pageKeys[i].down && !this.pageKeys[i].pedal)
+      .map(i=>({seat:i===this.driving?'driver':'helper',player:i?'P2':'P1'}))
+  }
   get driverDevice() { return this.device(this.seats[this.driving]) }
   // The pad in each seat, for pulses that belong to one player.
   get seatPads() {
@@ -172,19 +195,29 @@ export class StoryControls extends LocalSeats {
     this.prime()
   }
 
-  label(action:keyof Drive) {
+  // In a pair each seat has its own keys. Without a seat, the tools (item,
+  // boost) name the helper's and every other action the driver's.
+  // The two shift actions name the height axis (P12): a pad's stick, or
+  // the keys a keyboard seat holds for it.
+  label(action:keyof Drive,seat?:'driver'|'helper') {
+    const stick=action==='shiftUp'||action==='shiftDown' ?
+      tr('Stick ','Pinni ')+(action==='shiftUp'?'↑':'↓') : undefined
     if(!this.coop) {
-      const profile=this.input.device==='Keyboard' ? 'keyboard' :
-        this.input.devices.some(d=>d.standard && d.label===this.input.device) ? 'controller' : 'wheel'
-      return this.input.bindingLabel(profile,action,true).split(' / ')[0] || actionLabel[action]
+      const pad=this.input.device==='Keyboard' ? undefined : this.input.devices.find(d=>d.standard && d.label===this.input.device)
+      const profile=this.input.device==='Keyboard' ? 'keyboard' : pad ? 'controller' : 'wheel'
+      if(stick && pad && this.input.liftsByStick(pad))return stick
+      return this.input.bindingLabel(stick ? 'keyboard' : profile,action,true).split(' / ')[0] || actionLabel[action]
     }
-    const station=this.seats[action==='item' || action==='boost' ? 1-this.driving : this.driving]
+    const helps=seat ? seat==='helper' : action==='item' || action==='boost'
+    const station=this.seats[helps ? 1-this.driving : this.driving]
     if(typeof station!=='string') {
+      // A wheel's seat cannot lift: guidance keeps the height.
+      if(stick)return this.pad(station) && this.input.liftsByStick(this.pad(station)!) ? stick : tr('Auto ','Sjálfkrafa ')+stick.slice(-1)
       return this.input.bindingLabel('controller',action,true,this.pad(station)) || actionLabel[action]
     }
     if(station==='keyboard')return this.input.bindingLabel('keyboard',action,true).split(' / ')[0] || actionLabel[action]
     if(action==='steer')return station==='wasd' ? 'A / D' : '← / →'
-    const table=station==='wasd'?wasd:arrows
+    const table=this.table(station)
     const code=Object.keys(table).find(code=>table[code]===action)
     return code ? keyName(code) : actionLabel[action]
   }
@@ -200,6 +233,22 @@ export class StoryControls extends LocalSeats {
     if(!this.coop)return this.input.drivingHeld('item')
     const table=this.table(station)
     return Object.keys(table).some(code=>table[code]==='item' && this.keys.down(code))
+  }
+
+  // One seat's height axis: its pad's stick or its two keys.
+  private lift(index:number) {
+    const station=this.seats[index]
+    if(typeof station!=='string') {
+      const pad=this.pad(station)
+      return pad ? this.input.lift(pad) : 0
+    }
+    if(station==='keyboard')return this.input.lift('keyboard')
+    const table=this.table(station)
+    let value=0
+    for(const [code,a] of Object.entries(table)) {
+      if((a==='shiftUp'||a==='shiftDown') && this.keys.down(code))value+=a==='shiftUp'?1:-1
+    }
+    return Math.max(-1,Math.min(1,value))
   }
 
   private page(index:number,source:Drive,playing:boolean) {
@@ -221,8 +270,22 @@ export class StoryControls extends LocalSeats {
   }
 
   frame(merged:Drive, driving:boolean, confirmed=false,playing=false):StoryFrame {
+    const {drive,helper}=this.seatFrame(merged,driving,confirmed,playing)
+    const pedal=!this.coop?merged.throttle:this.disconnected?0:
+      Math.max(this.previous[0].throttle,this.previous[1].throttle)
+    const go=this.pedalArmed && pedal>=.45
+    if(pedal<.25)this.pedalArmed=true
+    else if(go)this.pedalArmed=false
+    return {drive:{...drive,kvitta:!!drive.kvitta,reset:false,go},helper:{...helper,reset:false}}
+  }
+
+  private seatFrame(merged:Drive, driving:boolean, confirmed:boolean,playing:boolean):StoryFrame {
     if(!this.coop) {
-      const drive=this.page(0,confirmed ? {...merged,item:false} : merged,playing)
+      const lift=driving && !playing ? this.input.lift() : 0
+      // Alone, the frame is the merged drive plus Kvitta, and a height only
+      // while a hand is on it.
+      const drive={...this.page(0,confirmed ? {...merged,item:false} : merged,playing),kvitta:merged.reset,
+        ...(lift ? {lift} : {})}
       this.keys.taps.clear()
       return {drive,helper:drive}
     }
@@ -241,12 +304,20 @@ export class StoryControls extends LocalSeats {
       const pointAtPedal=!this.pageKeys[index].item && (typeof station==='string'
         ? this.holdingItem(station) : !!this.previous[index].item)
       const pedal=this.pageKeys[this.driving]
-      return {drive:{...idle(),helper:true,steer,item:driver.item||helper.item,
-        throttle:Math.max(driver.throttle,helper.throttle),pointAtPedal,
-        releasePedal:pointAtPedal && pedal.down && !pedal.pedal},helper}
+      // carriedPedal: the seats whose pedal, held in from before the page,
+      // plays nothing until it is let go (the Christmas stop's release cue).
+      const drive:StoryInput & {carriedPedal:readonly CarriedPedal[]}={...idle(),helper:true,steer,item:driver.item||helper.item,
+        kvitta:driver.reset||helper.reset,throttle:Math.max(driver.throttle,helper.throttle),pointAtPedal,
+        releasePedal:pointAtPedal && pedal.down && !pedal.pedal,carriedPedal:this.carriedPedals()}
+      return {drive,helper}
     }
+    // Either seat's pedal drives: Aron can hold go while the grown-up in
+    // the driving seat steers and brakes.
+    // Height belongs to the hand on the driving stick, like the wheel.
     const drive={...(driving ? driver : idle()),helper:true,
-      item:helper.item, boost:driving && helper.boost}
+      throttle:driving?Math.max(driver.throttle,helper.throttle):0,
+      item:helper.item, boost:driving && helper.boost, kvitta:driver.reset||helper.reset,
+      lift:driving ? this.lift(this.driving) : 0}
     return {drive,helper}
   }
 }

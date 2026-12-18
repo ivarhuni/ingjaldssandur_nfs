@@ -3,7 +3,8 @@ import type { Race } from './race'
 import { NitroWait } from './nitro-wait'
 import type { Impacts } from './material-audio'
 import type { engineSpec } from './audio'
-import { itemTime, type ItemEvent } from './race-items'
+import { itemTime, legacyTier, type ItemEvent } from './race-items'
+import { reelTicks, revealTime } from './item-reveal'
 import type { ImpactKind } from './impact-kit'
 
 type ImpactCall = (time:number,kind:ImpactKind,intensity:number,pan:number)=>void
@@ -24,6 +25,8 @@ type FoleyStudio = {
 
 const clamp=(x:number)=>Math.max(-1,Math.min(1,x))
 const detune=()=>.96 + Math.random()*.08
+// The strip's crossings, shared with the HUD: the last one is the stamp.
+const ticks=reelTicks().slice(0,-1)
 
 // The network sends the last few events on every snapshot. A warning or hit
 // is heard exactly once, including if the snapshot repeats or arrives late.
@@ -74,6 +77,9 @@ export class RaceFoley {
   private readonly boxer:boolean
   private readonly sport:boolean
   private foregroundUntil = -1
+  // The local reel's ticks play through their own gate, so a slam or the
+  // stamp can cut the ones that have not sounded yet.
+  private reel?: {gate:GainNode, start:number}
   private tyreDipUntil = -1
   get softenTyresUntil() { return this.tyreDipUntil }
   private underlay = 1
@@ -245,7 +251,7 @@ export class RaceFoley {
     if(mine) {
       if(event.deflected)this.foreground(t,.24,.28)
       else if (kind==='warning') this.foreground(t,.26,.4)
-      else if (kind==='pickup') this.foreground(t,.48,itemTime.rolling)
+      else if (kind==='pickup') this.foreground(t,.48,revealTime)
       else if (kind==='use' && item==='bale') this.foreground(t,spray?.34:.4,.49)
       else this.foreground(t,spray && race.drifting?.35:.43,.33)
     }
@@ -266,19 +272,47 @@ export class RaceFoley {
       }
       s.hits.play(out,t+.113,'lever',.29,pan,1.16)
     } else if(kind==='pickup'){
-      // Ratchet, then a clear two-note confirmation on the reel's stop.
-      for(let i=0;i<6;i++){
-        const time=t+.045*i+.009*i*i
-        s.burst(out,time,2060+i*310,1.55,.044,.155,.17*(i%2?1:-1))
-        s.note(out,time,'sine',370+61*i,.084,.067)
-      }
+      // The smash: a cog strike with a glass shimmer. Then one ratchet tick
+      // per icon crossing the window and a soft riser under the spin. The
+      // music and the engine bed pull back for the roll.
       s.hits.play(out,t,'lever',.34,.25)
-      // A buffered use can fire on the same frame as the roll completes.
-      // Keep the confirmation short and out of the launch transient.
-      const end=t+itemTime.rolling
-      s.hits.play(out,end-.132,'cog',.29*accent,-.18,.75)
-      s.note(out,end-.134,'triangle',698.46,.21,.167*accent,-.18)
-      s.note(out,end-.068,'triangle',1046.5,.263,.237*accent,.18)
+      s.hits.play(out,t+.012,'cog',.27*accent,-.12,1.12)
+      s.note(out,t+.012,'triangle',987.77,.22,.26*accent,-.12)
+      s.note(out,t+.07,'triangle',1318.5,.28,.32*accent,.12)
+      s.note(out,t+.014,s.glass,1318.5,.3,.16*accent,-.12,.004)
+      s.note(out,t+.07,s.glass,1975.5,.26,.1*accent,.14,.004)
+      s.duckMusic(t,3,revealTime-.2,.35)
+      this.cutReel(t)
+      // A studio without a context (a test rig) plays the ticks directly.
+      const gate=(out as Partial<AudioNode>).context?.createGain()
+      gate?.connect(out)
+      if(gate)this.reel={gate,start:t}
+      s.note(gate ?? out,t+.05,'sine',196,1.1,.05,0,.25,587,.9)
+      ticks.forEach((at,i)=>{
+        const late=i>=ticks.length-3
+        s.burst(gate ?? out,t+at,(late?1700:2060)+i*90,1.55,.04,late?.17:.14,.17*(i%2?1:-1))
+        s.note(gate ?? out,t+at,'sine',370+38*i,.075,.06)
+      })
+    } else if(kind==='reveal'){
+      // The stamp: a sting by tier, then a ka-chunk. A buffered use can
+      // fire on the same frame, so keep it short and clear of the launch.
+      this.cutReel(t)
+      const tier=item ? legacyTier(item) : 'common'
+      const lift=tier==='common' ? 1 : 1.25
+      s.hits.play(out,t,'cog',.31*accent*lift,-.18,.75)
+      s.note(out,t,'sine',150,.45,0.8*lift,0,.004,42,.3)
+      s.burst(out,t,2500,.7,.12,0.55*lift,0)
+      ;[523.25,659.25,783.99,1046.5].forEach((hz,i)=>{
+        s.note(out,t+.02,'triangle',hz,.9,0.3*accent*lift,(i-1.5)*.12)
+        s.note(out,t+.02,'sine',hz*2,.5,0.11*accent*lift,(1.5-i)*.12)
+      })
+      if(tier!=='common'){
+        s.note(out,t+.1,s.glass,1568,.6,0.3*accent,.1,.004)
+        s.note(out,t+.16,s.glass,2093,.5,0.2*accent,-.1,.004)
+        s.burst(out,t+.02,7000,.7,.7,.1,0,.01)
+      }
+      s.hits.play(out,t+.15,'lever',.33,0,.72)
+      s.hits.play(out,t+.205,'cog',.24,0,.55)
     } else if(kind==='pad') {
       // Each painted rib clicks higher and further across the car.
       for(let i=0;i<4;i++){
@@ -348,7 +382,28 @@ export class RaceFoley {
     }
   }
 
+  // Silence the ticks still to come, at an audio-rate ramp.
+  private cutReel(t:number) {
+    const reel=this.reel
+    if(!reel)return
+    this.reel=undefined
+    reel.gate.gain.setTargetAtTime(0,Math.max(t,reel.gate.context.currentTime),.006)
+    setTimeout(()=>reel.gate.disconnect(),2000)
+  }
+
+  // A slam moves the shared reel clock ahead of the audio clock. Cut the
+  // remaining ticks at once; the reveal event then sounds the stamp.
+  private followReel(t:number) {
+    const reel=this.reel
+    if(!reel)return
+    const state=this.race.items?.player
+    const heard=t-reel.start
+    if(heard>=revealTime+.2) {this.cutReel(t); return}
+    if(state && state.rolling>0 && revealTime-state.rolling-heard>.05)this.cutReel(t)
+  }
+
   update(t:number,dt:number,jump=false) {
+    this.followReel(t)
     const {s,out,race:r}=this
     const p=r.player, k=Math.min(1, Math.abs(p.speed)/52)
     const slide=!!r.drifting

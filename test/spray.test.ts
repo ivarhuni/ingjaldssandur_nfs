@@ -390,6 +390,28 @@ test('the interpolated view paints the live cause the stage passes in', () => {
   assert.equal(hit('fence'), Math.ceil(steel / 3))
 })
 
+test('in split screen the second driver strikes with their own surface, not steel', () => {
+  const hit = (second?: 'fence') => {
+    const race = new Race(paved, cars[0], makeTune(cars[0]), false, 'club', 0)
+    const spray = makeSpray(race.track, 'day', true)
+    race.countdown = 0
+    race.player.distance = 300
+    const partner = race.racers[1]
+    partner.speed = 30
+    partner.lateral = partner.limit
+    for (let step = 0; step < 10; step++) {
+      partner.distance = 600 + step * .5
+      // Sliding out into the boundary, then stopped by it.
+      partner.sideSpeed = step === 8 ? 0 : 6
+      spray.update(1 / 60, race, true, undefined, undefined, undefined, second)
+    }
+    return (spray.root.getObjectByName('Wheel effect SPARK') as Mesh<InstancedBufferGeometry>).geometry.instanceCount
+  }
+  const steel = hit()
+  assert.ok(steel > 0)
+  assert.equal(hit('fence'), Math.ceil(steel / 3))
+})
+
 test('a world event paints its cause at its own position from the same pools', () => {
   const at = { x: 0, y: 0, z: 0 }
   const paint = (cause: ImpactCause, light: SkyLight = 'day') => {

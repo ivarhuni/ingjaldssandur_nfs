@@ -1,3 +1,4 @@
+import { featureAnchor } from './course-cards'
 import { GhostFrames } from './lap-ghost'
 import type { Racer } from './types'
 
@@ -18,8 +19,13 @@ export interface TernPose {
   readonly elapsed: number
 }
 
-const start = 1180, launch = 1270, finish = 1650
+// The player starts at `start`, the tern at `launch`, and both finish
+// at `finish`. The bird sweeps in from the field beforehand.
+const start = featureAnchor('villingadalur.tern', 'tern.start')
+const launch = featureAnchor('villingadalur.tern', 'tern.launch')
+const finish = featureAnchor('villingadalur.tern', 'tern.finish')
 const span = finish - start, flight = finish - launch
+const perch = start - 30, sighted = start - 100, climb = launch + 100, sink = launch + 190
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
 const ease = (t: number) => t * t * (3 - 2 * t)
 const slope = (t: number) => 6 * t * (1 - t)
@@ -29,7 +35,7 @@ const slope = (t: number) => 6 * t * (1 - t)
 export class TernRace implements TernPose {
   lap = 0
   visible = false
-  station = 1150
+  station = perch
   lateral = -50
   altitude = 7.5
   lateralSlope = 0
@@ -74,7 +80,7 @@ export class TernRace implements TernPose {
     this.interrupted = false
     this.running = this.visible = this.boost = false
     this.elapsed = this.exit = this.lateralSlope = this.altitudeSlope = 0
-    this.station = 1150
+    this.station = perch
     this.lateral = -50
     this.altitude = 7.5
   }
@@ -93,10 +99,10 @@ export class TernRace implements TernPose {
     this.furthest = Math.max(previous, d)
     if (this.furthest < line) {
       const at = this.furthest - base
-      if (at < 1080) return
+      if (at < sighted) return
       this.visible = true
       this.station = launch + 1.2 * (at - start)
-      const approach = clamp((at - 1080) / 80)
+      const approach = clamp((at - sighted) / 80)
       this.lateral = -50 + 34 * ease(approach)
       this.lateralSlope = 34 * slope(approach) / (80 * 1.2)
       return
@@ -151,7 +157,7 @@ export class TernRace implements TernPose {
     this.boost = pose?.boost ?? false
     this.station = launch + flight * (pose ? pose.distance / span : this.elapsed / duration)
     // Clear the fork signs even when the player races down the left lane.
-    const rise = clamp((this.station - 1370) / 60), fall = clamp((this.station - 1460) / 60)
+    const rise = clamp((this.station - climb) / 60), fall = clamp((this.station - sink) / 60)
     this.altitude = 7.5 + 4 * (ease(rise) - ease(fall))
     this.altitudeSlope = 4 * (slope(rise) - slope(fall)) / 60
   }

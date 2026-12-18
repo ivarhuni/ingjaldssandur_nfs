@@ -7,9 +7,9 @@ import { CircuitDrift, driftOnHold, turboThrust, type DriftExit } from './circui
 import { PadHop } from './pad-hop'
 import { raceStunts } from './race-stunts'
 import { followFork, forkAt, forkApproach, guideFork, forkAllowsReset } from './race-forks'
-import { isAirborne, minJumpSpeed } from './race-jumps'
-import { inRaceLoop } from './race-loops'
-import { isRacingTrack } from './tracks'
+import { courseCard, featureReady } from './course-cards'
+import { pieceKinds, type PieceKind, type PieceSpec } from './set-piece'
+import { isFullRace, isRacingTrack, raceLaps } from './tracks'
 import { RunwayFormation } from './runway-formation'
 import { HallLanterns } from './hall-lanterns'
 import { FordMitten } from './ford-mitten'
@@ -22,6 +22,10 @@ import { TernRace } from './tern-race'
 import { BrekkaBell } from './brekka-bell'
 import { PinwheelGarden } from './pinwheel-garden'
 import { boostPending } from './nitro-wait'
+import { driverPace, driverSpec, type DriveSpec } from './driver-stats'
+import type { DriverId } from './driver-roster'
+import { controlLocked, type ReactionMark } from './reaction-pose'
+import { rideFloor, rideShoulder } from './item-ride'
 import type { Car, Drive, Racer, Track, TrackFrame, Tune } from './types'
 
 export { kits } from './performance'
@@ -109,6 +113,8 @@ class Chassis implements Racer {
   sideSpeed = 0
   branch = 0
   carry = 0
+  reaction: ReactionMark | null = null
+  react = 0
   readonly halfWidth: number
   readonly halfLength: number
 
@@ -218,6 +224,46 @@ interface PracticeGrid {
   rows: readonly PracticeRow[]
 }
 
+// A piece whose kind holds a speed floor: the carry hook of the set-piece
+// contract, read through the registry so every profile carries by its own
+// curve. The base road and its stations stay the truth.
+interface Carrier {
+  readonly start: number
+  readonly end: number
+  readonly spec: PieceSpec
+  readonly carry: NonNullable<PieceKind['carry']>
+}
+const carrierLayouts = new WeakMap<Track['at'], readonly Carrier[]>()
+function carriersOf(track: Track): readonly Carrier[] {
+  const known = carrierLayouts.get(track.at)
+  if (known) return known
+  const carriers: Carrier[] = []
+  for (const spec of courseCard(track)?.pieces ?? []) {
+    const carry = pieceKinds[spec.kind]?.carry
+    if (carry) carriers.push({start: spec.start, end: spec.start + spec.span, spec, carry})
+  }
+  carrierLayouts.set(track.at, carriers)
+  return carriers
+}
+
+// Membership is decided on the wrapped station with 1e-9 m of slack at
+// each join, as the loop's was, since a station a whole lap on can move a
+// few ulps; the kind then reads its floor at the clamped span fraction.
+function carryAt(track: Track, carriers: readonly Carrier[], distance: number) {
+  let d = distance % track.length
+  if (d < 0) d += track.length
+  for (const {start, end, spec, carry} of carriers) {
+    if (d >= start - 1e-9 && d <= end + 1e-9) return carry(spec, Math.min(1, Math.max(0, (d - start) / (end - start))))
+  }
+  return 0
+}
+
+// The speed floor the race holds a car to at a race distance, 0 outside
+// every carry piece.
+export function pieceCarry(track: Track, distance: number) {
+  return carryAt(track, carriersOf(track), distance)
+}
+
 export class Race {
   readonly player: Chassis
   readonly racers: Chassis[]
@@ -230,6 +276,7 @@ export class Race {
   private beforeDistance = 0
   private beforeLateral = 0
   private steered = 0
+  private reactionLock = false
   countdown = 3
   time = 0
   nitro = 1
@@ -272,13 +319,16 @@ export class Race {
   readonly lapTimes: number[] = []
 
   private readonly stunts: ReturnType<typeof raceStunts>
+  private readonly carriers: readonly Carrier[]
   private readonly road: Road
   private readonly opponents: Rival[]
   private drifter?: DriftPilot
   private cupDrifter?: DriftPilot
   private readonly cupGrid: boolean
   private readonly classPower?: number
-  readonly spec: ReturnType<typeof performance>
+  readonly spec: DriveSpec
+  // Seigla: the share of a fence hit's speed loss. AI drift pilots keep 1.
+  private grit = 1
   private readonly turbocharged: boolean
   private readonly finish: number
   private lastLap = 0
@@ -294,12 +344,14 @@ export class Race {
     seat?: { grid: Race, rival?: Rival },
     readonly champion = false,
     gridSize: 4 | typeof localGridSize = isRacingTrack(track) ? localGridSize : 4,
+    readonly driverId?: DriverId,
   ) {
     this.stunts = raceStunts(track)
+    this.carriers = carriersOf(track)
     // Cup rounds supply the same roster from race to race. A standalone
-    // three-lap track still uses its ordinary locally selected field.
+    // full race still uses its ordinary locally selected field.
     const rivals = grid && !('partners' in grid) ? grid : undefined
-    this.cupGrid = !!rivals && track.laps === 3 && difficulty === 'pro'
+    this.cupGrid = !!rivals && track.laps === raceLaps && difficulty === 'pro'
     // An AI drift pilot shares every world object. It only runs
     // control(), never step(). Timing, movement, pickup resolution and
     // collisions stay on the parent grid and happen once per tick.
@@ -326,13 +378,18 @@ export class Race {
     const descent = isDescent(track)
     if((turn || descent) && track.laps!==1) this.track=track={...track,laps:1}
     this.familyRace = !turn && !descent && assisted && difficulty === 'rookie'
-    this.spec = performance(tune)
+    // The seat driver's sheet scales this race's copy of the build. Aron and
+    // a race without a driver keep the stock object, bit for bit.
+    const stock = performance(tune)
+    this.spec = driverSpec(stock, driverId)
+    this.grit = driverPace(driverId).grit
     this.turbocharged = tune.kit === 'turbo'
     this.finish = track.length * track.laps
     this.road = seat?.grid.road ?? new Road(track)
     if (assisted) {
-      const grip = car.grip * this.spec.grip
-      const top = car.topSpeed / 3.6 * this.spec.top * 1.18
+      // Assist plans stay driver-neutral: every driver gets the same help.
+      const grip = car.grip * stock.grip
+      const top = car.topSpeed / 3.6 * stock.top * 1.18
       // Use a conservative circuit pace until the driver steers. Keep
       // the extra lateral grip of a rally kit in reserve for corrections.
       const lateral = descent ? 9.4 * grip : Math.min(8.4 * grip, 8.8)
@@ -429,31 +486,33 @@ export class Race {
   private prepareCircuit(full: boolean, quick: boolean) {
     const { track, difficulty } = this
     this.padHop = new PadHop(this.items.gates)
-    if (track.id === 'airport' && isRacingTrack(track)) this.formation = new RunwayFormation(track.length)
-    if (full && track.id === 'vonarland' && isRacingTrack(track)) this.lanterns = new HallLanterns(track.length)
-    if (full && track.id === 'saebol' && isRacingTrack(track)) this.whales = new WhaleBreach(track.length, this.stunts.forks[0])
-    if (full && track.id === 'hraun' && isRacingTrack(track) && track.laps === 3)
+    // A feature whose stations the raced card lacks stays unbuilt.
+    if (track.id === 'airport' && isRacingTrack(track) && featureReady('airport.formation')) this.formation = new RunwayFormation(track.length)
+    if (full && track.id === 'vonarland' && isRacingTrack(track) && featureReady('vonarland.lanterns')) this.lanterns = new HallLanterns(track.length)
+    if (full && track.id === 'saebol' && isRacingTrack(track) && featureReady('saebol.whales')) this.whales = new WhaleBreach(track.length, this.stunts.forks[0])
+    if (full && track.id === 'hraun' && isFullRace(track) && featureReady('hraun.mitten'))
       this.mitten = new FordMitten(track.length, this.items.gates.find(g => g.kind === 'pad'))
-    if (full && track.id === 'saebol-3' && isRacingTrack(track) && track.laps === 3)
-      this.parade = new FarmParade(track, this.items.gates, this.stunts.fords[0].start)
-    if (full && track.id === 'saebol-1' && isRacingTrack(track) && track.laps === 3)
+    if (full && track.id === 'saebol-3' && isFullRace(track) && featureReady('saebol-3.parade'))
+      this.parade = new FarmParade(track, this.items.gates)
+    if (full && track.id === 'saebol-1' && isFullRace(track) && featureReady('saebol-1.gulls'))
       this.gulls = new FarmGulls(track.length)
-    if (full && track.id === 'astun' && isRacingTrack(track) && track.laps === 3) {
+    if (full && track.id === 'astun' && isFullRace(track) && featureReady('astun.garden')) {
       this.pinwheelGust = true
       this.garden = new PinwheelGarden(track.length)
     }
-    if (full && track.id === 'alfadalur' && isRacingTrack(track) && track.laps === 3) this.starLift = new StarLift(track.length)
-    if (full && track.id === 'hals' && isRacingTrack(track) && track.laps === 3) this.driftKite = new DriftKite(track.length)
-    if (full && track.id === 'villingadalur' && isRacingTrack(track) && track.laps === 3) this.tern = new TernRace(track.length)
-    if (full && quick && difficulty === 'rookie' && track.id === 'brekka' && isRacingTrack(track) && track.laps === 3)
+    if (full && track.id === 'alfadalur' && isFullRace(track) && featureReady('alfadalur.lift')) this.starLift = new StarLift(track.length)
+    if (full && track.id === 'hals' && isFullRace(track) && featureReady('hals.kite')) this.driftKite = new DriftKite(track.length)
+    if (full && track.id === 'villingadalur' && isFullRace(track) && featureReady('villingadalur.tern')) this.tern = new TernRace(track.length)
+    if (full && quick && difficulty === 'rookie' && track.id === 'brekka' && isFullRace(track) &&
+        featureReady('brekka.bell'))
       this.bell = new BrekkaBell(track)
   }
 
-  addLocalDriver(tune: Tune) {
+  addLocalDriver(tune: Tune, driverId?: DriverId) {
     if (this.racers.length !== localGridSize || this.splitPartner || this.time || this.networkSlot >= 0)
       throw new Error('Split racing needs a fresh twelve-driver grid')
     this.splitPartner = new Race(this.track, this.racers[1].car, tune, this.manual,
-      this.difficulty, 0, this.assisted, undefined, { grid: this })
+      this.difficulty, 0, this.assisted, undefined, { grid: this }, false, undefined, driverId)
     return this.splitPartner
   }
 
@@ -561,6 +620,11 @@ export class Race {
 
   private prepareDrive(dt: number, drive: Drive) {
     if (this.player.finished !== null) return false
+    // A spin or flip ignores the driver's input for its lock. Never when
+    // assisted: the class's lock is zero for a soft reaction.
+    const reacting = this.networkSlot < 0 ? this.items.player : this.items.states[this.networkSlot]
+    this.reactionLock = !this.road.descent && !!reacting && controlLocked(reacting, isTractor(this.player.car))
+    if (this.reactionLock) drive = {...drive, throttle: 0, brake: 0, steer: 0, boost: false, handbrake: false}
     // Keep the button distinct from pulses applied by help, items and drift.
     this.boostRequested = drive.boost
     this.throttle = clamp(drive.throttle, 0, 1)
@@ -650,6 +714,23 @@ export class Race {
       }
       if (partner && driver === partner.player) partner.advance(driver, dt)
       else this.advance(driver, dt)
+      // Rakettureið: the rocket holds the ride's speed and keeps the car on
+      // the road while steering still moves it across; the line ends a ride.
+      const seat = this.networkSlot < 0 ? this.items.states[i] : driver === this.player ? this.items.states[this.networkSlot] : undefined
+      const floor = rideFloor(seat, driver.boostTop)
+      if (seat && floor >= 0) {
+        if (driver.finished !== null) {
+          seat.active = null
+          seat.activeLeft = 0
+        } else {
+          driver.speed = Math.max(driver.speed, floor)
+          const keep = driver.limit - rideShoulder
+          if (Math.abs(driver.lateral) > keep) {
+            driver.lateral = Math.sign(driver.lateral) * keep
+            if (driver.sideSpeed * driver.lateral > 0) driver.sideSpeed = 0
+          }
+        }
+      }
     }
   }
 
@@ -832,6 +913,7 @@ export class Race {
     const sideForce = p.steer * turn - demand
     const damping = (descent ? 3.1 : direct ? 3.08 : 2.55) - .95 * this.slide
     p.sideSpeed = clamp(smooth(p.sideSpeed, sideForce / damping, damping, dt), -.42 * p.speed, .42 * p.speed)
+    if (this.reactionLock) p.sideSpeed *= Math.exp(-6 * dt)
     p.lateral += p.sideSpeed * dt
     if (Math.abs(p.lateral) > limit) {
       const hit = Math.abs(p.sideSpeed)
@@ -844,7 +926,7 @@ export class Race {
         p.speed *= 1 - Math.min(.93, hit * .034 + .7 * hard)
         p.sideSpeed = clamp(p.sideSpeed, -.42 * p.speed, .42 * p.speed)
         this.shiftCut = Math.max(this.shiftCut, .83 * hard)
-      } else p.speed *= 1 - Math.min(.36, hit * .034)
+      } else p.speed *= 1 - Math.min(.36, hit * .034) * this.grit
       const side = Math.sign(p.lateral)
       // The outside of a sharp bend carries a steel guardrail. The open
       // stage uses a rail at the narrowing on either side of the bridge.
@@ -1014,8 +1096,12 @@ export class Race {
           break
         }
       }
-      pilot.seat.throttle = pilot.input.throttle
-      pilot.seat.control(dt, pilot.input)
+      // The drift pilot obeys a spin or flip lock like a human driver (§2.5).
+      const locked = controlLocked(this.items.states[rival.slot] ?? {reaction: null, react: 0}, isTractor(d.car))
+      pilot.seat.reactionLock = locked
+      const input = locked ? {...pilot.input, throttle: 0, brake: 0, steer: 0, boost: false, handbrake: false} : pilot.input
+      pilot.seat.throttle = input.throttle
+      pilot.seat.control(dt, input)
       return
     }
     const bend = this.road.sample(this.road.bend, d.distance + d.speed * .28)
@@ -1130,13 +1216,19 @@ export class Race {
       }
     }
     line = left <= right ? clamp(line, left, right) : d.lateral
+    // A locked bot holds its line and lifts, like a driver whose input is ignored.
+    const locked = controlLocked(this.items.states[rival.slot] ?? {reaction: null, react: 0}, isTractor(d.car))
+    if (locked) {
+      line = d.lateral
+      target = Math.min(target, d.speed)
+    }
     // Save short nitro bursts for exits and straights with room before braking.
     if (this.time >= rival.boostReady && d.speed > 18 && target > d.speed + 6 &&
         this.road.sample(rival.speeds, d.distance + d.speed * 1.4) > d.speed + 6) {
       rival.boostEnd = this.time + 1.25
       rival.boostReady = this.time + 17
     }
-    d.boost = this.time < rival.boostEnd && target > d.speed + 1
+    d.boost = !locked && this.time < rival.boostEnd && target > d.speed + 1
     // The assisted pack eases off the line, then uses full power after 10 s.
     const launch = packCoast ? 1 - .12 * clamp((10 - this.time) / 4, 0, 1) : 1
     const power = rival.power * launch * (1 - .81 * (d.speed / rival.top) ** 2) + (d.boost ? 3.5 : 0)
@@ -1234,8 +1326,8 @@ export class Race {
   protected advance(d: Chassis, dt: number, timed = true) {
     // Carry a driver who lifts or brakes through the ring or the flight.
     // Build speed progressively from a crawl and release on landing.
-    if (this.stunts.loops.length || this.stunts.jumps.length) {
-      const minimum = inRaceLoop(this.track, d.distance) ? 24 : isAirborne(this.track, d.distance) ? minJumpSpeed : 0
+    if (this.carriers.length) {
+      const minimum = carryAt(this.track, this.carriers, d.distance)
       d.carry = Math.min(minimum, Math.max(d.speed, d.carry + dt * 12))
       d.speed = Math.max(d.carry, d.speed)
     }

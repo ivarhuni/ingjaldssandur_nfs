@@ -2,7 +2,7 @@
 
 Aron Máni and afi Jói have no spoken lines. Eleven supporting characters address them. The same Icelandic performances play with Icelandic or English captions. Directions work with either player driving, even when the players swap seats mid-chapter. Aron still gives the signal for the final race.
 
-The [voice manifest](../src/story-voices/manifest.json) lists the speaker, Icelandic words, decoded duration in seconds and MP3 file for each cue.
+Each mission keeps its voice cues in its own JSON file in [src/story-voices](../src/story-voices/), and [index.ts](../src/story-voices/index.ts) merges them. Every entry lists the speaker, Icelandic words, decoded duration in seconds and MP3 file for one cue. [manifest.json](../src/story-voices/manifest.json) holds the 97 cues recorded before the split. `heli.json`, `roadworks.json` and `bakery.json` hold the new cues for those missions. A cue ID may appear in only one file. The game refuses to load a duplicate, and the [manifest test](../test/story-voice-manifest.test.ts) fails on one.
 
 | Where | Clips | When they play |
 | --- | ---: | --- |
@@ -46,8 +46,8 @@ The [mixer](../src/audio.ts) routes speech through the effects volume. Pausing, 
 
 1. Update both readings in the [chapter script](../src/story-book.ts) or the activity's introduction. Check that neither seat assignment contradicts the line.
 2. For Bettý, split the existing Icelandic dialogue at sentence boundaries and render three takes per sentence with the same reference. Check the transcripts against the original text. Retake mismatches and review by ear, especially the short questions and place names. Trim repeated breaths without cutting the initial consonants, join the sentences and check the complete cue. For other speakers use their synthetic reference. Use short fades at both ends and measure the encoded result.
-3. Replace the corresponding MP3 and manifest entry together. Chapter files use the chapter ID, phase and one-based line or step number. Map files use `pin-<activity>`. Greetings use `host-<activity>-<number>`. Keep filenames independent of the caption language.
-4. Run `npm run check` and `node_modules/.bin/tsx --test test/story-book.test.ts test/story-voice.test.ts`. The [voice tests](../test/story-voice.test.ts) compare the chapter captions and cast with the manifest, check the MP3 frames, and exercise late loads, pauses, skipped lines, retries and map focus.
+3. Replace the corresponding MP3 and its JSON entry together. Put a new mission's cues in its own file, such as `src/story-voices/heli.json`. For a mission that has no file yet, add `<mission>.json` and one import line in its alphabetical place in `src/story-voices/index.ts`, then add the name to `voiceParts`. Chapter files use the chapter ID, phase and one-based line or step number. Map files use `pin-<activity>`. Greetings use `host-<activity>-<number>`. Keep filenames independent of the caption language.
+4. Run `npm run check` and `node_modules/.bin/tsx --test test/story-book.test.ts test/story-voice.test.ts test/story-voice-manifest.test.ts`. The [voice tests](../test/story-voice.test.ts) compare the chapter captions and cast with the manifest, check the MP3 frames, and exercise late loads, pauses, skipped lines, retries and map focus.
 5. In a disposable profile with networking disabled, move quickly between map markers, pause mid-sentence, swap seats, resume and skip ahead. Check the other caption language and both volume controls. Return to the menu and listen for stale speech.
 
 On 15 December 2026 the macOS audio checks loaded all 97 clips in standalone HTML and through the Electron desktop asset handler. A separate offline playthrough matched the audio bytes and captions of all 15 Bettý cues in chapters 6 and 10, Fuglamyndir, Flugpóstur and Jólaljós. Pause and resume worked during direct speech and a radio call. All 82 other recordings were unchanged.

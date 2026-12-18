@@ -1,37 +1,32 @@
-import { jumpLip } from './race-jumps'
-import { raceStunts } from './race-stunts'
-import { isRacingTrack } from './tracks'
+import { courseCard, type BadgeMotif } from './course-cards'
+import { airCues } from './piece-air'
+import { jumpLip, rampArcs } from './race-jumps'
+import type { PieceSpec } from './set-piece'
+import { isFullRace, raceLaps } from './tracks'
 import type { Track } from './types'
-
-// Fictional festival silhouettes. Pick the ramp with the most room on its
-// tighter end. The three middle offsets give each string its own shape.
-const flights = {
-  brekka:        ['roof',    0,  1.4,  0,    1.4],
-  astun:         ['bunting', 1, -1.6,  1.6, -1.6],
-  saebol:        ['shell',   1,  1.8,  0,   -1.8],
-  hraun:         ['lava',    0, -1.2,  1.7,  0],
-  vonarland:     ['flower',  1,  1.3, -1.7,  1.3],
-  'saebol-1':    ['churn',   0,  0,    0,    0],
-  alfadalur:     ['lantern', 0, -1.5,  0,    1.5],
-  'saebol-3':    ['post',    1,  1.6, -1.6,  1.6],
-  villingadalur: ['turf',    0,  0,   -1.6,  0],
-  hals:          ['kite',    0,  1.9,  0,   -1.3],
-  airport:       ['plane',   1, -1.7,  1.2, -1.7],
-} as const
 
 export interface FlightPrize {
   readonly distance: number
   readonly lateral: number
   readonly reach: number
-  readonly motif: (typeof flights)[keyof typeof flights][0]
+  readonly motif: BadgeMotif
 }
 
 interface SilkJump {
   readonly start: number
   readonly end: number
   readonly lip: number
+  // The lip as a share of the span, and the piece the game rides.
+  readonly launch: number
+  readonly piece: PieceSpec
+  // Metres off centre where the outer lanes begin; 0 splits the deck in two.
   readonly split: number
+  // The mask of every lane: one colour a lap, so a full race can win them all.
+  readonly full: number
 }
+
+// Three laps choose from three lanes; two laps from the two outer ones.
+const silkLanes = raceLaps === 3 ? {split:2.4, full:7} : {split:0, full:5}
 
 interface Flight {
   lip: number
@@ -42,13 +37,42 @@ interface Flight {
 const empty: Flight = {lip:0, edge:0, prizes:[]}
 const layouts = new WeakMap<Track['at'],Flight>()
 
+// Fictional festival silhouettes. Each card picks the ramp with the most
+// room on its tighter end. The three middle offsets give each string its
+// own shape. The pins ride the ramp's arc, a big jump's included; a piece
+// of another air profile has no lip there, so it carries no pins. The silk
+// game uses the card's other air piece of any profile, and picks a colour
+// where the car leaves the road: the kind's launch cue, which is the
+// ramp's lip on a ramp or a big jump.
+const section = (track:Track, id:string) => {
+  const piece = courseCard(track)?.pieces.find(p=>p.id===id)
+  return piece && rampArcs(track).find(arc=>arc.start===piece.start && arc.end===piece.start+piece.span)
+}
+const silkSection = (track:Track, id:string) => {
+  const piece = courseCard(track)?.pieces.find(p=>p.id===id)
+  if (piece?.kind!=='air') return
+  const ramp = section(track,id)
+  const launch = ramp ? jumpLip : airCues(piece,0).find(cue=>cue.name==='launch')?.at
+  if (launch===undefined) return
+  const start = piece.start, end = piece.start+piece.span
+  return {start, end, lip:start+launch*(end-start), launch, piece}
+}
+
 function flight(track:Track): Flight {
-  if (!isRacingTrack(track) || !Object.hasOwn(flights,track.id)) return empty
+  const card = courseCard(track)
+  if (!card) return empty
   const known = layouts.get(track.at)
   if (known) return known
-  const [motif,ramp,a,b,c] = flights[track.id as keyof typeof flights]
-  const {jumps} = raceStunts(track)
-  const {start,end} = jumps[ramp]
+  const {motif,offsets:[a,b,c]} = card.badge
+  // A card whose badge or silk names no piece races without that prize.
+  const badge = section(track,card.badge.piece), other = silkSection(track,card.silk)
+  const silk = other && {...other,...silkLanes}
+  if (!badge) {
+    const layout = {...empty, silk}
+    layouts.set(track.at,layout)
+    return layout
+  }
+  const {start,end} = badge
   const span = end-start
   const lip = start+jumpLip*span
   // Include the shoulder. Both ends ask for the inside of the launch
@@ -59,8 +83,6 @@ function flight(track:Track): Flight {
     distance:start+span*(.31+.13*i), lateral, motif,
     reach:i===0 || i===4 ? (edge-2)/2 : edge+Math.abs(lateral),
   }))
-  const other = jumps[1-ramp]
-  const silk = {...other,lip:other.start+jumpLip*(other.end-other.start),split:2.4}
   const layout = {lip,edge,prizes,silk}
   layouts.set(track.at,layout)
   return layout
@@ -71,9 +93,9 @@ export function flightPrizes(track:Track): readonly FlightPrize[] {
 }
 
 // Timed and network layouts can share the same track sampler. Check the
-// lap count outside the cache so only a full race gets the three colours.
+// lap count outside the cache so only a full race gets the colours.
 export function silkJump(track:Track): SilkJump | undefined {
-  return track.laps===3 ? flight(track).silk : undefined
+  return isFullRace(track) ? flight(track).silk : undefined
 }
 
 // Local feedback only. Sample cumulative race metres, never a wrapped

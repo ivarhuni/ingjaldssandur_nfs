@@ -1,10 +1,11 @@
 import { MathUtils, Vector3 } from 'three'
 import { ChristmasDrive } from './christmas-drive'
-import { ChristmasGame } from './christmas-games'
+import { ChristmasGame, christmasAction, christmasActivity, christmasInput } from './christmas-games'
 import { ChristmasHud, christmasTitle } from './christmas-hud'
 import { ChristmasWorld } from './christmas-world'
 import { treeLocation } from './christmas-world-sites'
 import type { FieldContext, FieldMode } from './field'
+import type { CarriedPedal } from './story-controls'
 import { RoamDrive } from './roam-drive'
 import { dippedBeams } from './roam-lights'
 import { Shadows } from './shadows'
@@ -46,9 +47,14 @@ export class Christmas implements FieldMode {
 
   private startGame() {
     const {drive,ctx}=this
+    // The cue names the button the job is played with: the horn at the choir.
+    const action=christmasAction(christmasActivity(drive.leg).job)
     this.game=new ChristmasGame(ctx.hud,drive.leg,()=>drive.light(this.run),
-      ()=>ctx.hint?.('item') || this.confirm(),drive.seed,drive.earned,ctx.motion,ctx.chime)
+      ()=>ctx.hint?.(action) || this.confirm(),drive.seed,drive.earned,ctx.motion,ctx.chime,seat=>ctx.hint?.('throttle',seat) ?? '')
   }
+
+  /** A stop's picture is open: two seats play it as a page (christmasPages). */
+  get open() {return !!this.game}
 
   private draw(dt:number) {
     const {run,model,ctx,drive,eye,aim}=this
@@ -107,11 +113,15 @@ export class Christmas implements FieldMode {
     }
   }
 
-  update(dt:number,input:Drive) {
+  update(dt:number,input:Drive & {kvitta?:boolean,carriedPedal?:readonly CarriedPedal[]}) {
     if(this.ended)return
     const {drive,run,game}=this
     if(game) {
-      game.update(dt,this.press || !!input.item)
+      // Held go plays every stop by itself (the floor): hold only finishes.
+      // Two seats take a fresh press first; a pedal carried in from the
+      // road shows the release cue until it is let go.
+      const seat=christmasInput(game.job,input)
+      game.update(dt,this.press || seat.press,seat.held,seat.release)
       this.press=false
       // The activity fills the entire display. Keep the motor at idle and
       // spare the renderer a second, invisible scene beneath the drawing.

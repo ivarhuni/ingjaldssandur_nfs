@@ -1,0 +1,16 @@
+# Paths left out of every public snapshot. publish-public.zsh drops them from the
+# exported tree before the privacy audit. One gitignore-style pattern per line:
+# a trailing / names a folder, a pattern without an inner / matches at any depth,
+# ! re-includes, and the last matching line wins. Give each entry a reason.
+#
+# Scrub scope (owner ruling, 16 December 2026): only account and machine details
+# leave the public tree. Those are email addresses other than GitHub noreply
+# addresses, home folder paths, credentials, tokens and login state, and the raw
+# reference recordings and photos used to make assets that never ship in the
+# game. Everything the private game ships stays in the snapshot, including the
+# synthetic voices, films, names and songs. The audit fails on any of these
+# details in the exported tree. Remove an embedded detail at its source in the
+# private repository. List a whole file here only when it must stay private.
+
+# This Mac runs the gates. Files under .github/ would start GitHub Actions or Dependabot runs on the public repository.
+.github/

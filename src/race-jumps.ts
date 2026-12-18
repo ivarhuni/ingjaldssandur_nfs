@@ -1,4 +1,6 @@
+import { courseCard } from './course-cards'
 import { raceStunts } from './race-stunts'
+import type { PieceSpec } from './set-piece'
 import type { Track, TrackFrame } from './types'
 
 export interface JumpPose {
@@ -24,8 +26,27 @@ export function rampRise(along:number, deckLength:number) {
   return .5 * launchSlope * along * along / deckLength
 }
 
+// The air pieces that ride the ramp's arc: today's ramps, and big jumps
+// scaled to their apex. Every other air profile has its own curve, which
+// its kind answers through the set-piece registry (src/piece-air.ts).
+export interface RampArc { readonly start: number, readonly end: number, readonly size?: number }
+const arcLayouts = new WeakMap<Track['at'], readonly RampArc[]>()
+export function rampArcs(track:Track): readonly RampArc[] {
+  const known = arcLayouts.get(track.at)
+  if (known) return known
+  // raceStunts lists every air piece in card order; pair each with its spec.
+  const air = courseCard(track)?.pieces.filter(p => p.kind === 'air') ?? []
+  const arcs = raceStunts(track).jumps.flatMap((jump, i) => {
+    const profile = air[i]?.profile
+    if (profile === 'ramp') return [jump]
+    return profile === 'big' ? [{...jump, size:bigJumpSize(air[i])}] : []
+  })
+  arcLayouts.set(track.at, arcs)
+  return arcs
+}
+
 function region(track:Track, d:number) {
-  for (const jump of raceStunts(track).jumps) {
+  for (const jump of rampArcs(track)) {
     if (d >= jump.start - 1e-9 && d < jump.end - 1e-9) return jump
   }
 }
@@ -68,11 +89,19 @@ export function sampleJump(track:Track, distance:number, speed:number, out:JumpP
   const d = station(track,distance)
   const jump = region(track,d)
   if (!jump) return false
-  const span = jump.end - jump.start
-  const u = progress(d - jump.start,span)
+  return jumpArc(d - jump.start,jump.end - jump.start,speed,out,frame,lateral,jump.size)
+}
+
+// The ramp's arc at a distance along a span. `size` scales every height
+// and slope of the arc and the deck; 1 is today's festival ramp.
+export function jumpArc(along:number, span:number, speed:number, out:JumpPose,
+                        frame?:TrackFrame, lateral=0, size=1):boolean {
+  out.lift = out.pitch = out.compression = 0
+  out.airborne = false
+  const u = progress(along,span)
   if (u <= jumpLip) {
-    out.lift = rampRise(u * span, jumpLip * span)
-    out.pitch = pitch(launchSlope * u / jumpLip,out.lift,frame,lateral)
+    out.lift = rampRise(u * span, jumpLip * span) * size
+    out.pitch = pitch(launchSlope * u / jumpLip * size,out.lift,frame,lateral)
   } else if (u < touchdown) {
     // A ballistic arc relative to the road. Ease its final tangent to
     // horizontal over the last few car lengths, with no step in velocity.
@@ -81,8 +110,8 @@ export function sampleJump(track:Track, distance:number, speed:number, out:JumpP
     const t = left < flare ? 1 - left * left / (2 * flare * flight) : (u - jumpLip) / flight
     const lip = rampRise(jumpLip,jumpLip)
     const drop = lip + launchSlope * flight
-    const slope = (launchSlope - 2 * drop * t / flight) * Math.min(1, left / flare)
-    out.lift = span * (1 - t) * (lip + drop * t)
+    const slope = (launchSlope - 2 * drop * t / flight) * Math.min(1, left / flare) * size
+    out.lift = span * (1 - t) * (lip + drop * t) * size
     // Level the chassis before the front axle reaches the surface.
     const attitude = slope >= 0 ? slope : slope * .6 * Math.min(1, out.lift / .95)
     out.pitch = pitch(attitude,out.lift,frame,lateral)
@@ -93,4 +122,23 @@ export function sampleJump(track:Track, distance:number, speed:number, out:JumpP
     out.compression = settle * settle * Math.min(1, Math.max(0,speed) / 44)
   }
   return true
+}
+
+// The ramp's apex as a share of its span, from the arc itself.
+const apexShare = (() => {
+  const pose = makeJumpPose()
+  let peak = 0
+  for (let i = 0; i <= 4000; i++) {
+    jumpArc(i / 40, 100, 30, pose)
+    peak = Math.max(peak, pose.lift)
+  }
+  return peak / 100
+})()
+
+// A big jump keeps the ramp's arc and scales it to its apex: 18 m unless
+// the card names another.
+export function bigJumpSize(spec: Pick<PieceSpec, 'span' | 'params'>) {
+  const natural = apexShare * spec.span
+  const apex = spec.params?.apex
+  return (typeof apex === 'number' ? apex : Math.min(natural, 18)) / natural
 }

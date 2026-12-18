@@ -46,7 +46,7 @@ const jobs = [
   ...songIds.map(id => ({name:'song_' + id, id, song:pcm[id], faders:defaults, scene:id === 'riders-on-the-storm' ? 'menu' : 'race'})),
   {name:'song_max_' + median, id:median, song:pcm[median], faders:musicMax},
 ]
-const events = ['crash_max', 'crash_mid', 'landing', 'ringout_boom', 'boom', 'pileup']
+const events = ['crash_max', 'crash_mid', 'landing', 'ringout_boom', 'boom', 'pileup', 'town_topple', 'town_blast']
 for (const event of events) {
   jobs.push({name:'mix_' + event, id:median, song:pcm[median], faders:defaults, event})
   jobs.push({name:'max_' + event, id:median, song:pcm[median], faders:musicMax, event})
@@ -110,6 +110,8 @@ console.log(JSON.stringify(summary, null, 1))
 // 4. Targets.
 for (const [id, I] of Object.entries(songs)) if (!id.includes('max')) assert.ok(Math.abs(I + 16) <= 1, id + ' at ' + I + ' LUFS, target -16 ±1')
 assert.ok(table.boom.default >= 6 && table.ringout_boom.default >= 6, 'boom under +6 LU at default faders')
+assert.ok(table.town_topple.default >= 6 && table.town_blast.default >= 6, 'Kassaveisla topple or blast under +6 LU at default faders')
+assert.ok(table.town_topple.musicMax >= 5 && table.town_blast.musicMax >= 5, 'Kassaveisla topple or blast under +5 LU at the music fader top')
 assert.ok(table.crash_max.default >= 4.5, 'crash under +4.5 LU at default faders')
 assert.ok(table.landing.default >= 4, 'landing under +4 LU at default faders')
 assert.ok(table.boom.musicMax >= 5 && table.ringout_boom.musicMax >= 5, 'boom under +5 LU at the music fader top')

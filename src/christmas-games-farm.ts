@@ -1,5 +1,5 @@
 import { tr } from './i18n'
-import type { ChristmasActivity } from './christmas-games'
+import { christmasRounds, type ChristmasActivity } from './christmas-games'
 
 type Brush=CanvasRenderingContext2D
 type Paint=string|CanvasGradient
@@ -151,8 +151,8 @@ function bulb(c:Brush,x:number,y:number,r:number,hue:string,lit:boolean) {
   c.restore()
 }
 const wireY=(x:number)=>90+78*Math.sin(x*Math.PI/1000)
+// The lights run one way along the roof line, every time.
 const leftToRight=[0,1,2,3,4,5,6,7]
-const centreOut=[3,4,2,5,1,6,0,7]
 
 // The dog's ears follow the passing lamp. Each new light earns a hop,
 // with two extra tail wags when the whole farmhouse is awake.
@@ -193,7 +193,7 @@ function sheepdog(c:Brush,time:number,phase:number,hit:number,round:number) {
 }
 
 function lights(c:Brush,time:number,round:number,phase:number,hit:number,seed:number) {
-  const order=seed%2?centreOut:leftToRight
+  const order=leftToRight
   const xAt=(i:number)=>94+116*order[i]
   const color=(i:number)=>hues[(i+Math.abs(seed%8))%8]
   sky(c,time,false)
@@ -352,12 +352,12 @@ function parcelRun(c:Brush,time:number,round:number,phase:number,hit:number,seed
 export function farmGame(stop:0|1):ChristmasActivity {
   if(stop===0)return {
     title:tr('Light the house','Kveiktu á ljósunum'),
-    helper:tr('Catch the light','Gríptu ljósið'),
-    total:8,draw:lights,
+    helper:tr('Press for a light','Ýttu fyrir peru'),
+    job:'press',total:christmasRounds,draw:lights,
   }
   return {
     title:tr('The present sleigh','Pakkasleðinn'),
-    helper:tr('Drop a present','Slepptu pakka'),
-    total:8,draw:parcelRun,
+    helper:tr('Drop the presents','Slepptu pökkunum'),
+    job:'catch',total:christmasRounds,draw:parcelRun,
   }
 }

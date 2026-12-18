@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { featureAnchor } from './course-cards'
 import { gardenPeaks } from './pinwheel-garden'
 import { hayWagon } from './race-festival-wagon'
 import { tossMitten } from './race-festival-mitten'
@@ -11,7 +12,8 @@ export function pinwheels(fair:Festival) {
   const cloth=[[0xcf8529,0xffefcc],[0x60763f,0xeec779],[0x425b46,0xf9e7b8],[0x554753,0xe9ad51]]
   const shine=fair.light==='aurora'?1:fair.light==='rain'?.38:0
   // Peak before each wheel leaves the chase view around the bend.
-  const gardenPlots=[[341,29,9,.61,.4,.16],[385,-30,11,.96,2.9,-.33],[436,31,12,1.13,2.4,.13],[463,-26,8,.69,1.8,-.22]]
+  const first=gardenPeaks[0]
+  const gardenPlots=[[first+55,29,9,.61,.4,.16],[first+99,-30,11,.96,2.9,-.33],[first+150,31,12,1.13,2.4,.13],[first+177,-26,8,.69,1.8,-.22]]
   for(const [i,[station,x,h,size,rise,lean]] of gardenPlots.entries()){
     const peak=gardenPeaks[i],side=Math.sign(x)
     const mast=fair.place('Ástún · pinwheel garden',station,x)
@@ -76,7 +78,8 @@ export function pinwheels(fair:Festival) {
 }
 
 export function farmer(fair:Festival) {
-  const frame=fair.place('Hraun · straw greeter',446,24)
+  const greeter=featureAnchor('hraun.mitten','mitten.farmer')
+  const frame=fair.place('Hraun · straw greeter',greeter,24)
   const p=new Craft(), straw=0xf9b738, cut=0xc97723
   function roll(x:number,y:number,z:number,r:number,d:number) {
     p.bar(straw,r,[x,y,z-d],[x,y,z+d],20)
@@ -131,7 +134,7 @@ export function farmer(fair:Festival) {
   const arm=fair.mount(frame,p,'Waving mitten')
   arm.position.set(-2.87,7.68,0)
   const toss=tossMitten(fair,arm)
-  fair.animate(446,(t,near,distance)=>{
+  fair.animate(greeter,(t,near,distance)=>{
     arm.rotation.z=-.18+(.035+.36*near)*Math.sin(2.86*t)
     toss(distance)
   })
@@ -345,7 +348,8 @@ export function waterfallStars(fair:Festival) {
 }
 
 export function tractor(fair:Festival) {
-  const meadow=fair.place('Sæból 3 · farm parade',426,-25)
+  const parade=featureAnchor('saebol-3.parade','parade.meadow')
+  const meadow=fair.place('Sæból 3 · farm parade',parade,-25)
   const rig=pivot(meadow,'Red tractor on trestles',0,1.66,0)
   rig.rotation.y=.51
   const p=new Craft(),red=0xe31b26,steel=0xd2ded9
@@ -397,7 +401,7 @@ export function tractor(fair:Festival) {
     }
     const wheels=fair.mount(rig,p,'Turning wheels')
     wheels.position.set(x,r+.78,0)
-    fair.animate(426,(t,near)=>wheels.rotation.z=(t*2.4+near*6.9)/r)
+    fair.animate(parade,(t,near)=>wheels.rotation.z=(t*2.4+near*6.9)/r)
   }
   hayWagon(fair)
 }

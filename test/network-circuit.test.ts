@@ -8,7 +8,10 @@ import {
   CircuitHost, CircuitPlayback, circuitOrder, lapPercent, snapshotTicks, tickRate, validCircuitFrame,
 } from '../src/network-circuit-sim'
 import { racingTracks as tracks } from '../src/tracks'
+import { revealStrip } from '../src/hud-item-art'
+import { itemTime } from '../src/race-items'
 import type { Drive } from '../src/types'
+import { onTodaysDeck } from './item-roster'
 
 const track=tracks[0]
 const pair=cars.slice(0,2)
@@ -131,7 +134,7 @@ test('a tiny remaining spark stays valid on the wire and clears on finish or dep
   assert.ok(host.snapshot().seats.every(s=>!s.driftExit))
 })
 
-test('all twelve viewers agree on one-lap results on every mapped circuit',()=>{
+test('all twelve viewers agree on one-lap results on every mapped circuit',()=>onTodaysDeck(()=>{
   for(const route of tracks) {
     const host=new CircuitHost(route,fleet)
     const players=fleet.map((_,i)=>new CircuitPlayback(route,fleet,i))
@@ -160,7 +163,7 @@ test('all twelve viewers agree on one-lap results on every mapped circuit',()=>{
       }
     }
   }
-})
+}))
 
 test('camera interpolation tolerates missed packets and rejects stale or malformed state',()=>{
   const {host,online,pedals}=launch()
@@ -332,7 +335,7 @@ test('no indefinite waiting for idle players with or without a finisher',()=>{
   }
 })
 
-test('each assisted seat gets its own countdown and uses a prize without changing manual seats',()=>{
+test('each assisted seat gets its own countdown and uses a prize without changing manual seats',()=>onTodaysDeck(()=>{
   const assist=fleet.map((_,i)=>i%2===1)
   const host=new CircuitHost(track,fleet,assist)
   const views=fleet.map((_,i)=>new CircuitPlayback(track,fleet,i,assist[i]))
@@ -355,9 +358,9 @@ test('each assisted seat gets its own countdown and uses a prize without changin
     assert.equal(view.items.player.held,assist[i] && i!==11?null:'magnet')
     assert.equal(view.items.autoUseIn>0,i===11)
   }
-})
+}))
 
-test('a guest gets wider pickups and automatic defence only with their own assist enabled',()=>{
+test('a guest gets wider pickups and automatic defence only with their own assist enabled',()=>onTodaysDeck(()=>{
   for(const enabled of [false,true]){
     const host=new CircuitHost(track,pair,[!enabled,enabled])
     const car=host.drivers[1].player, gate=host.items.gates[0]
@@ -370,9 +373,9 @@ test('a guest gets wider pickups and automatic defence only with their own assis
     assert.equal(guest.shield>0,enabled)
     assert.equal(guest.held,enabled?null:'shield')
   }
-})
+}))
 
-test('an assisted guest aims from their own seat and can trade a missed shot on the next row',()=>{
+test('an assisted guest aims from their own seat and can trade a missed shot on the next row',()=>onTodaysDeck(()=>{
   const host=new CircuitHost(track,pair,[false,true])
   const [front,back]=host.drivers.map(d=>d.player)
   const [manual,child]=host.items.states
@@ -396,7 +399,7 @@ test('an assisted guest aims from their own seat and can trade a missed shot on 
   for(let i=0;i<490;i++)advance()
   assert.equal(child.held,null)
   assert.ok(host.items.events.some(e=>e.kind==='use' && e.racer===1 && e.item==='bale'))
-})
+}))
 
 test('a network pickup belongs to one seat, remains in sync and consumes one tap between ticks',()=>{
   const {host,online,pedals}=launch(3)
@@ -427,7 +430,8 @@ test('a network pickup belongs to one seat, remains in sync and consumes one tap
   host.advance(.5/tickRate,pedals,online)
   const drawing=JSON.parse(JSON.stringify(host.snapshot()))
   assert.ok(guest.accept(drawing))
-  assert.ok(guest.items.player.rolling>.4)
+  // The press slammed the reel; it still turns until the stamp.
+  assert.ok(guest.items.player.rolling>0 && guest.items.player.rolling<=.4)
   assert.equal(guest.items.itemQueued,true)
   const spectator=new CircuitPlayback(track,fleet.slice(0,3),1)
   assert.ok(spectator.accept(drawing))
@@ -451,7 +455,8 @@ test('a late snapshot hides only the cog collected by the viewing driver, includ
     // Both drivers can take this cog independently. Let each animation
     // expire before the guest receives the next snapshot.
     Object.assign(host.drivers[slot].player,{distance:gate.distance,lateral:gate.lateral})
-    for(let i=0;i<9;i++) host.advance(.125,pedals,online)
+    // The pickup and its reveal 1.5 s later both age out.
+    for(let i=0;i<20;i++) host.advance(.125,pedals,online)
     const frame=host.snapshot()
     assert.equal(frame.powers.events.length,0)
     for(const [i,view] of views.entries()) {
@@ -483,15 +488,15 @@ test('a blind item tap at the start of a network shuffle cannot fire later',()=>
   const {host,online,pedals}=launch()
   const guest=host.items.states[1]
   guest.held='shield'
-  guest.rolling=.55
+  guest.rolling=itemTime.rolling
   host.advance(1/tickRate,[drive,{...drive,item:true}],online)
-  for(let i=0;i<6;i++) host.advance(.125,pedals,online)
+  for(let i=0;i<14;i++) host.advance(.125,pedals,online)
   assert.equal(guest.rolling,0)
   assert.equal(guest.held,'shield')
   assert.equal(guest.shield,0)
 })
 
-test('a queued rear throw survives a sub-tick release and leaves the next press facing forward',()=>{
+test('a queued rear throw survives a sub-tick release and leaves the next press facing forward',()=>onTodaysDeck(()=>{
   for(const kind of ['tyre','bale','parcel'] as const) {
     const {host,online,pedals}=launch()
     const view=new CircuitPlayback(track,pair,1)
@@ -516,9 +521,9 @@ test('a queued rear throw survives a sub-tick release and leaves the next press 
     assert.equal(view.items.shots.length,2)
     assert.ok(view.items.shots[1].speed>0)
   }
-})
+}))
 
-test('guests see the host’s circuit prizes, use events and precise boost lengths',()=>{
+test('guests see the host’s circuit prizes, use events and precise boost lengths',()=>onTodaysDeck(()=>{
   for(const [route,kind] of [['brekka','spring'],['brekka','wool'],['saebol','wave'],['airport','jet']] as const) {
     const course=tracks.find(t=>t.id===route)!
     const host=new CircuitHost(course,pair)
@@ -546,9 +551,9 @@ test('guests see the host’s circuit prizes, use events and precise boost lengt
     assert.equal(view.items.player.shield,used.powers.states[1].shield)
     assert.equal(view.items.player.magnet,used.powers.states[1].magnet)
   }
-})
+}))
 
-test('all viewers place the right shot, target, boost lane and drift charge on the right seat',()=>{
+test('all viewers place the right shot, target, boost lane and drift charge on the right seat',()=>onTodaysDeck(()=>{
   const {host,online,pedals}=launch(3)
   const guest=new CircuitPlayback(track,fleet.slice(0,3),1)
   const gate=host.items.gates.find(g=>g.kind==='pad')!
@@ -577,9 +582,9 @@ test('all viewers place the right shot, target, boost lane and drift charge on t
   host.advance(.125,pedals,online)
   assert.ok(guest.accept(host.snapshot()))
   assert.equal(guest.items.shots[0].target,-1)
-})
+}))
 
-test('guests interpolate a moving item even when a previous item expires between packets',()=>{
+test('guests interpolate a moving item even when a previous item expires between packets',()=>onTodaysDeck(()=>{
   const {host}=launch()
   const guest=new CircuitPlayback(track,pair,1)
   const a=host.snapshot()
@@ -597,9 +602,9 @@ test('guests interpolate a moving item even when a previous item expires between
   assert.equal(b.powers.shots[0].distance,18)
   guest.sample(snapshotTicks/tickRate)
   assert.equal(guest.items.shots[0].distance,18)
-})
+}))
 
-test('a guest sees the parcel land before its stationary hazard appears',()=>{
+test('a guest sees the parcel land before its stationary hazard appears',()=>onTodaysDeck(()=>{
   const {host}=launch()
   const guest=new CircuitPlayback(track,pair,1)
   const a=host.snapshot(), b=host.snapshot()
@@ -617,7 +622,7 @@ test('a guest sees the parcel land before its stationary hazard appears',()=>{
   assert.equal(shot.speed,0)
   assert.equal(shot.distance,61.8)
   assert.equal(b.powers.shots[0].speed,0)
-})
+}))
 
 test('reject malformed item state before a bad packet can change a client HUD or scene',()=>{
   const {host}=launch()
@@ -637,6 +642,21 @@ test('reject malformed item state before a bad packet can change a client HUD or
     {states:[{...frame.powers.states[0],turboDuration:Infinity},frame.powers.states[1]]},
     {events:[{id:1,kind:'pickup',racer:2,item:'tyre',distance:30,lateral:1,age:0}]},
     {events:[{id:2,kind:'hit',owner:2,racer:0,item:'bale',distance:30,lateral:1,age:0}]},
+    {events:[{id:3,kind:'stamp',racer:0,item:'bale',distance:30,lateral:1,age:0}]},
+    {events:[{id:4,kind:'pickup',racer:0,item:'bale',bucket:'jackpot',distance:30,lateral:1,age:0}]},
+    {events:[{id:5,kind:'reveal',racer:0,item:'bale',bucket:'pack',distance:30,lateral:1,age:0}]},
+    {events:[{id:6,kind:'hit',racer:0,item:'bale',reaction:'tumble',distance:30,lateral:1,age:0}]},
+    {events:[{id:7,kind:'use',racer:0,item:'bale',reaction:'flip',distance:30,lateral:1,age:0}]},
+    {events:[{id:8,kind:'hit',racer:0,item:'bale',count:13,distance:30,lateral:1,age:0}]},
+    {events:[{id:9,kind:'pickup',racer:0,item:'bale',count:1,distance:30,lateral:1,age:0}]},
+    {events:[{id:10,kind:'blast',racer:0,item:'bale',radius:25,distance:30,lateral:1,age:0}]},
+    {events:[{id:11,kind:'blast',racer:0,item:'bale',radius:0,distance:30,lateral:1,age:0}]},
+    {events:[{id:12,kind:'hit',racer:0,item:'bale',radius:4,distance:30,lateral:1,age:0}]},
+    {states:[{...frame.powers.states[0],reaction:{kind:'flip',pose:'cartwheel',soft:false}},frame.powers.states[1]]},
+    {states:[{...frame.powers.states[0],reaction:{kind:'flip',pose:'spin'}},frame.powers.states[1]]},
+    {states:[{...frame.powers.states[0],react:-1},frame.powers.states[1]]},
+    {states:[{...frame.powers.states[0],charges:1.5},frame.powers.states[1]]},
+    {states:[{...frame.powers.states[0],active:'rocket'},frame.powers.states[1]]},
     {shots:[{kind:'parcel',owner:1,target:0,distance:2,lateral:0,life:1,sideSpeed:0,speed:-1}]},
     {shots:[{kind:'spring',owner:1,target:0,distance:2,lateral:0,life:1,sideSpeed:0,speed:0}]},
     {shots:[{kind:'tyre',owner:1,target:0,distance:2,lateral:0,life:1,sideSpeed:0,speed:Infinity}]}
@@ -646,6 +666,8 @@ test('reject malformed item state before a bad packet can change a client HUD or
     assert.ok(!guest.accept(invalid))
   }
   assert.equal(guest.latest,undefined)
+  // An idle seat leaves the reaction and charge fields out; a frame without them is valid.
+  for(const key of ['reaction','react','charges','active'])assert.ok(!(key in frame.powers.states[0]),key)
   assert.ok(guest.accept(frame))
 })
 
@@ -654,7 +676,8 @@ test('a full room with all 32 shots and 32 fresh effects fits one server packet'
   for(const gate of host.items.gates) if(gate.kind==='crate')gate.cooldown=.1234567
   for(const [i,state] of host.items.states.entries()) {
     Object.assign(state,{held:'magnet',rolling:.1234567,shield:6.987654,magnet:5.231546,turbo:1.123456,
-      pad:1.1723,slow:.51234,slip:.72345,hit:.22222,immune:1.23456,warning:1.23999})
+      pad:1.1723,slow:.51234,slip:.72345,hit:.22222,immune:1.23456,warning:1.23999,
+      reaction:{kind:'bounce',pose:'barrelRoll',soft:true},react:1.1234567,charges:3,active:'magnet'})
     host.items.showChoice(i,true,3.2999,2.91234,host.items.gates[0])
     host.drivers[i].driftExit={stage:'banked',tier:3,fill:.8912345678901234}
     Object.assign(host.drivers[i].player,{distance:1234.1234567891234,lateral:-2.1234567,speed:50.123456789,
@@ -663,8 +686,10 @@ test('a full room with all 32 shots and 32 fresh effects fits one server packet'
   for(let i=0;i<32;i++) {
     host.items.shots.push({kind:i%2?'parcel':'tyre',owner:i%12,target:-1,distance:12413.983123,lateral:-5.312345,
       speed:134.535513,sideSpeed:-17.51248,life:4.12344})
-    host.items.events.push({id:i+6000,kind:'pickup',racer:i%12,item:'shield',traded:'magnet',distance:12413.983123,
-      lateral:-5.312345,age:.83251})
+    host.items.events.push(i%3===0 ? {id:i+6000,kind:'pickup',racer:i%12,item:'shield',traded:'magnet',bucket:'frontRun',
+      distance:12413.983123,lateral:-5.312345,age:.83251} : i%3===1 ? {id:i+6000,kind:'hit',racer:i%12,owner:(i+1)%12,
+      item:'parcel',reaction:'bounce',count:12,distance:12413.983123,lateral:-5.312345,age:.83251} :
+      {id:i+6000,kind:'blast',racer:i%12,item:'parcel',radius:12.345678,distance:12413.983123,lateral:-5.312345,age:.83251})
   }
   const frame=host.snapshot()
   assert.ok(validCircuitFrame(frame,12,host.items.gates))
@@ -697,4 +722,83 @@ test('LAN standings include each seat once, personal plates, times, DNF and depa
   assert.ok(list.indexOf('Bettý 3')<list.indexOf('Bettý 6'))
   assert.ok(list.indexOf('Bettý 1')<list.indexOf('Bettý 7'))
   assert.equal(standingsMarkup({...link,mode:'arena'}),'')
+})
+
+test('every view of a pickup builds the host\'s reel, and the reveal crosses the wire',()=>{
+  const {host,online,pedals}=launch(3)
+  const guest=new CircuitPlayback(track,fleet.slice(0,3),2)
+  const car=host.drivers[2].player
+  const gate=host.items.gates.find(g=>g.kind==='crate')!
+  Object.assign(car,{distance:gate.distance,lateral:gate.lateral})
+  host.advance(1/tickRate,pedals,online)
+  const frame=JSON.parse(JSON.stringify(host.snapshot()))
+  assert.ok(validCircuitFrame(frame,3,host.items.gates))
+  assert.ok(guest.accept(frame))
+  guest.sample(0)
+  const hostEvent=host.items.events.find(e=>e.kind==='pickup' && e.racer===2)!
+  const guestEvent=guest.items.events.find(e=>e.kind==='pickup' && e.racer===0)!
+  assert.equal(guestEvent.id,hostEvent.id)
+  assert.equal(guestEvent.bucket,hostEvent.bucket)
+  const held=host.items.states[2].held!
+  const hostStrip=revealStrip(hostEvent,host.items.availableKinds,held)
+  assert.deepEqual(revealStrip(guestEvent,guest.items.availableKinds,guest.items.player.held!),hostStrip)
+  assert.equal(hostStrip.at(-1),held)
+  for(let i=0;i<14;i++) host.advance(.125,pedals,online)
+  const revealed=JSON.parse(JSON.stringify(host.snapshot()))
+  assert.ok(validCircuitFrame(revealed,3,host.items.gates))
+  assert.ok(guest.accept(revealed))
+  guest.sample(0)
+  const reveal=guest.items.events.filter(e=>e.kind==='reveal' && e.racer===0)
+  assert.equal(reveal.length,1)
+  assert.equal(reveal[0].item,held)
+})
+
+test('a reaction, its event fields and a blast reach every guest in its own seat order',()=>onTodaysDeck(()=>{
+  const {host}=launch(3)
+  const items=host.items
+  items.states[2].reaction={kind:'flip',pose:'hopSpin',soft:false}
+  items.states[2].react=.4
+  items.states[2].charges=2
+  items.states[2].active='turbo'
+  items.events.push({id:900,kind:'hit',racer:2,owner:0,item:'bale',reaction:'flip',count:3,distance:30,lateral:1,age:0},
+    {id:901,kind:'blast',racer:0,item:'bale',radius:6,distance:40,lateral:0,age:0})
+  const packet=JSON.parse(JSON.stringify(host.snapshot()))
+  for(const slot of [0,1,2]) {
+    const guest=new CircuitPlayback(track,fleet.slice(0,3),slot)
+    assert.ok(guest.accept(packet))
+    guest.sample(1/60)
+    const local=guest.order.indexOf(2)
+    assert.deepEqual(guest.items.states[local].reaction,{kind:'flip',pose:'hopSpin',soft:false})
+    assert.equal(guest.items.states[local].react,.4)
+    assert.equal(guest.items.states[local].charges,2)
+    assert.equal(guest.items.states[local].active,'turbo')
+    const hit=guest.items.events.find(e=>e.id===900)!
+    assert.equal(hit.racer,local)
+    assert.equal(hit.reaction,'flip')
+    assert.equal(hit.count,3)
+    assert.equal(guest.items.events.find(e=>e.id===901)?.radius,6)
+  }
+}))
+
+test('a seat that finishes or leaves mid-pose is sent upright',()=>{
+  const track=tracks[0], models=[cars[0],cars[1],cars[2]]
+  const host=new CircuitHost(track,models,[false,false,false])
+  const gas:Drive={steer:0,throttle:1,brake:0,clutch:0,shiftUp:false,shiftDown:false,boost:false,reset:false,handbrake:false}
+  const pedals=models.map(()=>({...gas}))
+  const online=models.map(()=>true)
+  for(let i=0;i<32;i++)host.advance(1/8,pedals,online)
+  const finisher=host.drivers[1].player
+  finisher.distance=track.length*track.laps-9
+  finisher.speed=30
+  for(const seat of [1,2]){
+    host.items.states[seat].reaction={kind:'flip',pose:'barrelRoll',soft:false}
+    host.items.states[seat].react=0
+  }
+  host.advance(1/8,pedals,online)
+  online[2]=false
+  for(let i=0;i<10;i++)host.advance(1/8,pedals,online)
+  const snap=JSON.parse(JSON.stringify(host.snapshot()))
+  assert.notEqual(snap.seats[1].finished,null)
+  assert.equal(snap.powers.states[1].reaction ?? null,null)
+  assert.equal(snap.powers.states[2].reaction ?? null,null)
 })

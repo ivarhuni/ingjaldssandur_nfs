@@ -1,4 +1,7 @@
-import { practiceItemKinds, itemTime, type ItemKind } from './race-items'
+import { crossFade, crossFadeIndex, reelLength, reelPosition, reelStrip, revealTime } from './item-reveal'
+import { showsWeapon } from './item-behaviours'
+import { itemShows } from './item-show'
+import { reelKinds, type ItemEvent, type ItemKind, type LegacyKind } from './race-items'
 
 export type Slot = ItemKind | 'cog' | 'rolling'
 
@@ -12,7 +15,7 @@ const question=`<circle cx="50" cy="49" r="28" fill="#102238" stroke="#ffe9a2" s
 const gear=Array.from({length:10},(_,i)=>
   `<path transform="rotate(${i*36} 50 50)" d="M39 18 42 4H58L61 18" fill="#ffbd29" stroke="#ffed97" stroke-width="3" stroke-linejoin="round"/>`).join('')
 
-const marks:Record<ItemKind|'cog',string>={
+const marks:Record<LegacyKind|'cog',string>={
   cog: `${gear}<circle cx="50" cy="50" r="37" fill="#ffba22"/>
     <path fill="#ef800a" d="M13 51a37 37 0 0 0 74 0q-31 36-74 0"/>
     <path fill="#fff199" d="M15 39Q26 6 61 15L47 16 25 33Z"/>${question}`,
@@ -142,13 +145,56 @@ const marks:Record<ItemKind|'cog',string>={
   </g>`,
 }
 
-export function powerIcon(kind:Slot):string {
-  return kind==='rolling' ? prizeReel(practiceItemKinds) : icon(marks[kind])
+// A registered weapon's show art on circuits, then today's marks. The
+// Training deck keeps today's art for the kinds it shares with a weapon.
+export function powerIcon(kind:Slot, legacyDeck=false):string {
+  const slot=kind==='rolling' ? 'cog' : kind
+  const show=showsWeapon(slot as ItemKind,legacyDeck) ? itemShows.get(slot)?.icon : undefined
+  return icon(show ?? (marks as Partial<Record<string,string>>)[slot] ?? marks.cog)
 }
 
-export function prizeReel(choices:readonly ItemKind[]):string {
-  return `<span class="hud-reel" style="--draw:${itemTime.rolling}s;--choices:${choices.length}">${choices.map(powerIcon).join('')+powerIcon('cog')}</span>`
+// The twelve icons a pickup's reel crosses, ending on the drawn prize. Event
+// ids differ per seat and survive the LAN and split-screen remaps, while seat
+// indices do not, so every view hashes the id with seat 0.
+export function revealStrip(event:Pick<ItemEvent,'id'|'bucket'|'lateral'>|undefined,
+  deck:readonly ItemKind[], result:ItemKind):ItemKind[] {
+  return reelStrip(event?.id ?? 0,0,reelKinds(deck,event?.bucket,event?.lateral ?? 0),result)
 }
+
+// A strip of icons stacked down the window. The HUD moves it with --reel,
+// in icons, from reelPosition. Motion off shows one icon at a time instead.
+export function prizeReel(strip:readonly ItemKind[], legacyDeck=false):string {
+  return `<span class="hud-reel" style="--reel:0">${strip.map(kind=>powerIcon(kind,legacyDeck)).join('')}</span>`
+}
+
+// The reel's state at a time from touching the cog: a strip position with
+// Motion on, or the one icon of the four-step cross-fade with Motion off.
+export function reelFrame(elapsed:number, motion:boolean) {
+  if(motion) return {position:reelPosition(elapsed), shown:-1}
+  const first=reelLength-1-crossFade.icons
+  return {position:0, shown:elapsed>=revealTime ? reelLength-1 : first+crossFadeIndex(elapsed)}
+}
+
+// Drive one reel element. Write only when the value moves.
+const reelShown=new WeakMap<HTMLElement,string>()
+export function showReel(reel:HTMLElement|null|undefined, elapsed:number, motion:boolean) {
+  if(!reel) return
+  const {position,shown}=reelFrame(elapsed,motion)
+  const value=motion ? position.toFixed(3) : 'icon '+shown
+  if(reelShown.get(reel)===value) return
+  reelShown.set(reel,value)
+  reel.classList.toggle('is-fading',!motion)
+  if(motion) {
+    reel.style.setProperty('--reel',value)
+    return
+  }
+  const icons=reel.children ?? []
+  for(let i=0;i<icons.length;i++) icons[i].classList.toggle('is-shown',i===shown)
+}
+
+// Ten rays behind the stamped icon, in the lane colour.
+export const stampRays=`<svg class="hud-rays" viewBox="0 0 100 100" aria-hidden="true">${Array.from({length:10},(_,i)=>
+  `<path transform="rotate(${i*36} 50 50)" d="M46 18 50 0 54 18Z" fill="currentColor"/>`).join('')}</svg>`
 
 export const lanes=icon(`<path d="M50 5Q69 16 91 17Q93 74 50 95Q7 74 9 17Q31 16 50 5Z" stroke="#9ff6ff" stroke-width="5" fill="#1cbeff"/>
   <path d="M50 8 50 92Q86 70 89 19Z" fill="#007bb5"/>${question}`) +

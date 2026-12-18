@@ -1,11 +1,17 @@
 import * as T from 'three'
+import { featureAnchor } from './course-cards'
 import { makeTrackFrame } from './tracks'
 import { coral, Craft, gold, snow, tau, type Festival, type Point } from './race-festival-kit'
 
 // A spare mitten from the straw farmer's raised hand. Broad cream ribbing
 // and an outstretched thumb keep the silhouette legible above a tractor.
+// The farmer throws; the catch is at the ford and the mitten is gone
+// by the drop.
+const farmer=featureAnchor('hraun.mitten','mitten.farmer')
+const catchAt=featureAnchor('hraun.mitten','mitten.catch'),drop=featureAnchor('hraun.mitten','mitten.drop')
+
 export function tossMitten(fair:Festival,arm:T.Mesh) {
-  const flight=fair.place('Hraun · flying mitten',446,24,15)
+  const flight=fair.place('Hraun · flying mitten',farmer,24,15)
   const p=new Craft()
   p.shine(coral,.36)
   p.puff(coral,[-.46,.27,0],[1.49,1.76,.93],.11,14)
@@ -34,9 +40,9 @@ export function tossMitten(fair:Festival,arm:T.Mesh) {
   return (d:number)=>{
     const play=fair.mitten
     flight.visible=glints.visible=false
-    if(!play?.launch || d<play.launch || d>=516)return
-    const win=play.caught && d>=467
-    const fade=1-(win?ease(d,500,516):ease(d,467,480))
+    if(!play?.launch || d<play.launch || d>=drop)return
+    const win=play.caught && d>=catchAt
+    const fade=1-(win?ease(d,drop-16,drop):ease(d,catchAt,catchAt+13))
     if(!fade)return
     flight.visible=true
 
@@ -44,12 +50,12 @@ export function tossMitten(fair:Festival,arm:T.Mesh) {
     // the driver has had time to steer. Ease up to a 34 m lead so the
     // mitten cannot fill the bumper view as the front tyres reach water.
     const u=ease(d,play.launch,play.launch+24)
-    const skip=d>451?d-441:Math.max(0,d-431)**2/40
-    const {position,right}=fair.track.at(475+skip,lane)
-    const wave=win?ease(d,467,510):0
+    const skip=d>farmer+5?d-(farmer-5):Math.max(0,d-(farmer-15))**2/40
+    const {position,right}=fair.track.at(farmer+29+skip,lane)
+    const wave=win?ease(d,catchAt,catchAt+43):0
     const arc=Math.sin(Math.PI*wave)
     flight.position.copy(position).addScaledVector(right,3)
-    flight.position.y+=5.88+.24*Math.sin((d-381)*.18)+1.97*arc
+    flight.position.y+=5.88+.24*Math.sin((d-(farmer-65))*.18)+1.97*arc
     if(u<1){
       arm.rotation.z+=.42*Math.sin(Math.PI*u)
       arm.localToWorld(origin.set(-5.91,8.22,0))
@@ -58,7 +64,7 @@ export function tossMitten(fair:Festival,arm:T.Mesh) {
     }
     flight.rotation.y=Math.atan2(-right.z,right.x)
     flight.scale.setScalar(fade*(1+.19*arc))
-    glove.rotation.z=.16*Math.sin((d-381)*.12)-.83*(1-u)
+    glove.rotation.z=.16*Math.sin((d-(farmer-65))*.12)-.83*(1-u)
       +tau*ease(wave,0,.62)+.51*Math.sin(4*Math.PI*wave)
     if(win){
       glints.visible=wave>0 && wave<1

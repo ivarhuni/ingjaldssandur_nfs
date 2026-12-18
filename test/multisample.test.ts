@@ -3,6 +3,7 @@ import test from 'node:test'
 import * as T from 'three'
 import { activateGraphics } from '../src/graphics'
 import { Multisample } from '../src/multisample'
+import { gradeUniforms } from '../src/grade'
 import { Shutter, type Expose } from '../src/shutter'
 
 function display(colour=[8,4,2],depth=[8,4,2],maxSamples=8,camera:T.Camera=new T.Camera()) {
@@ -122,6 +123,10 @@ test('MSAA keeps the display shader path and copies a single resolved colour fra
   const material = copies[0].material as T.ShaderMaterial
   assert.equal(material.uniforms.colour.value,t.texture)
   assert.ok(!material.depthTest && !material.depthWrite && !material.toneMapped)
+  // Medium and Low finish with the same shared grade as the High present pass.
+  assert.equal(material.uniforms.gradeMap,gradeUniforms.gradeMap)
+  assert.equal(material.uniforms.gradeMix,gradeUniforms.gradeMix)
+  assert.match(material.fragmentShader,/gradePixel\(/)
   assert.equal(renderer.toneMapping,T.NeutralToneMapping)
   assert.ok(renderer.autoClear && renderer.info.autoReset)
   assert.equal(current(),null)

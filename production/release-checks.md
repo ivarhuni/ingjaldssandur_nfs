@@ -43,7 +43,7 @@ There were 8,642 requestAnimationFrame intervals with zero over 20 ms and no rep
 
 ## Windows build pipeline · 12 December 2026
 
-The packaging commands, version stamps and CI jobs are described in [the desktop guide](../docs/desktop.md#build-and-verify). Release from a `v*` tag so CI builds every file from one commit into a draft release with `SHA256SUMS`. For local builds, `npm run release:check` stages the same names and checksums. The build time in each package means local and CI digests differ.
+The packaging commands, version stamps and [local CI](../docs/desktop.md#local-ci) are described in [the desktop guide](../docs/desktop.md#build-and-verify). Every release is built on the maintainer's Mac, and `npm run release:check` stages the versioned names and `SHA256SUMS`. GitHub CI was removed on 17 December 2026 on the owner's ruling. The 12 December notes below describe the GitHub runners that existed then.
 
 On Windows 11 Pro 10.0.26300 with Node 22.16.0, on top of `codex/sandur-installers` at 448003b:
 

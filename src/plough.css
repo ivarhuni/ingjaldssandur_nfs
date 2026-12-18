@@ -1,0 +1,80 @@
+/* Ljósin á Sæbóli. The card counts ten drifts as pips: a short one for a
+   small drift, a long one for a big drift, gold for a big drift burst in
+   one go. The lamp row lights up bulb by bulb as the road opens. */
+[data-screen=field] #telemetry:has(.plough-run)+#ui {pointer-events:none}
+[data-screen=field] #telemetry:has(.plough-run)+#ui .pause-icon {pointer-events:auto}
+.plough-run[data-phase=drive]:not([data-line]) .story-voice,
+.plough-run[data-phase=drive] .story-words span {display:none}
+.plough-run .story-task [data-picture] {color:#ffd45c}
+.plough-run .story-task [data-track] {align-items:flex-end}
+.plough-run .story-task [data-track] i {flex:none;width:.7em;height:.42em;border-radius:.12em;transform:none}
+.plough-run .story-task [data-track] i.big {width:1.5em;height:.7em}
+.plough-run .story-task [data-track] i.past {background:#e9f3ff}
+.plough-run .story-task [data-track] i.gold {background:#ffc22e;box-shadow:0 0 .5em #ffc22e}
+.plough-run .story-task [data-track] i.now {background:white;box-shadow:0 0 0 .1em var(--ice)}
+.plough-run:not([data-phase=drive]) .story-task [data-track] {display:flex}
+.plough-run:not([data-phase=drive]) .story-task b[data-task] {display:block}
+
+.plough-lamps,.plough-fuel {
+  display:flex;align-items:center;position:absolute;gap:.5em;background:var(--ink);
+  padding:.42em .8em .48em;clip-path:polygon(.28em 0,100% 0,calc(100% - .28em) 100%,0 100%);
+}
+.plough-lamps {top:var(--inset);right:var(--edge);font-size:1.3em}
+.plough-lamps > svg {width:1.3em;height:1.3em;color:#ffd45c}
+.plough-lamps [data-lamps] {display:flex;gap:.16em}
+.plough-lamps [data-lamps] i {
+  display:block;width:.46em;height:.46em;border-radius:50%;background:#33495c;
+  transition:background .3s,box-shadow .3s,transform .3s;
+}
+.plough-lamps [data-lamps] i.got {background:#ffd45c;box-shadow:0 0 .45em #ffb22e;transform:scale(1.18)}
+.plough-run[data-lights] .plough-lamps {background:#3d2a06f2}
+
+.plough-fuel {bottom:var(--inset);left:var(--edge);font-size:1.2em}
+.plough-fuel svg {width:1.18em;height:1.18em;fill:currentColor;color:var(--ice)}
+.plough-fuel i {background:var(--ice);height:.4em;width:5.2em;transform-origin:left}
+.plough-run:not([data-phase=drive]) .plough-fuel,
+.plough-run[data-phase=drive][data-line] .plough-fuel {display:none}
+
+.plough-run[data-ready] .story-command {background:#ffe176}
+.plough-run[data-ready] .story-command kbd {color:#ffe176;transform:scale(1.12)}
+.plough-run .story-command kbd {transition:transform .12s}
+.plough-run .story-command kbd:empty {display:none}
+
+/* A big drift burst in one go: a gold banner jumps up, then settles away. */
+.plough-gold {
+  position:absolute;left:50%;top:22vh;transform:translateX(-50%);pointer-events:none;
+  font:italic 800 3.1em/1 var(--display);color:#ffd447;letter-spacing:.02em;white-space:nowrap;
+  text-shadow:0 .06em 0 #7a3d00,0 0 .5em #ffb300;opacity:0;
+}
+.plough-run[data-gold] .plough-gold {animation:plough-gold 1.8s cubic-bezier(.2,1.4,.3,1) both}
+@keyframes plough-gold {
+  0% {opacity:0;transform:translateX(-50%) scale(.4) rotate(-6deg)}
+  18% {opacity:1;transform:translateX(-50%) scale(1.12) rotate(2deg)}
+  30% {transform:translateX(-50%) scale(1) rotate(0)}
+  80% {opacity:1}
+  100% {opacity:0;transform:translateX(-50%) translateY(-1.4em) scale(.96)}
+}
+/* In the yard the strip widens for Bettý and the finish button. */
+.plough-run[data-phase=outro]:not([data-ready-finish]) .story-voice button {visibility:hidden}
+.plough-run[data-phase=outro] .story-voice {border-left-color:#ffd45c}
+
+/* Six snow skittles as pins beside the lamps; a toppled one turns gold. */
+.plough-lamps [data-pins] {display:flex;gap:.08em;margin-left:.45em;align-items:flex-end}
+.plough-lamps [data-pins] i {display:block;width:.62em;height:.62em;color:#c9d6e6;opacity:.55;transition:color .3s,opacity .3s,transform .3s}
+.plough-lamps [data-pins] i.got {color:#ffd45c;opacity:1;transform:rotate(-24deg)}
+.plough-lamps [data-pins] svg {width:100%;height:100%;fill:currentColor;stroke:none}
+
+/* Kvitta, pictured above the speed panel: the horn, or the handset while
+   Bettý calls. While she calls it rings: it shakes and glows so a child
+   who cannot read sees which button answers. */
+.plough-run .story-kvitta {transform-origin:70% 100%}
+.plough-run[data-calling] .story-kvitta {background:#ffe176;animation:plough-ring 1.1s ease-in-out infinite}
+@keyframes plough-ring {
+  0%,46%,100% {transform:rotate(0) scale(1);box-shadow:0 0 0 0 #ffe17600}
+  6%,18%,30% {transform:rotate(-7deg) scale(1.08)}
+  12%,24%,36% {transform:rotate(7deg) scale(1.08)}
+  40% {box-shadow:0 0 .9em .2em #ffe176aa}
+}
+@media (prefers-reduced-motion:reduce) {
+  .plough-run[data-calling] .story-kvitta {animation:none;box-shadow:0 0 .7em .15em #ffe176aa}
+}

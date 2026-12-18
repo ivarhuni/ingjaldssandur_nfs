@@ -36,8 +36,26 @@
   flex:none;
   color:var(--lane);
   filter:drop-shadow(0 .2em .19em #0211229e);
+  transform-origin:0 0;
 }
+/* The window grows 1.6x from its top-left corner while the reel runs. The
+   keys and the name move aside with it, never towards the road ahead. */
+.hud-power-slot[data-item="rolling"] .hud-power-emblem {transform:scale(1.6)}
+.hud-power-slot[data-item="rolling"] > :not(.hud-power-emblem) {transform:translateX(calc(var(--window) * .6))}
+.hud-power-slot[data-tier="rare"] {--lane:#ffd34a}
+.hud-power-slot[data-tier="jackpot"] {--lane:#9dffcf}
 .hud-power-emblem svg {display:block;width:100%;height:100%}
+/* Shots left in a multi-shot item, on the window's top corner. */
+.hud-power-charges {
+  position:absolute;
+  left:calc(var(--window) * .74);
+  top:-.2em;
+  padding:.05em .32em;
+  border-radius:.6em;
+  background:#041020ed;
+  color:var(--lane);
+  font:700 max(14px,1.05em)/1 var(--display);
+}
 .hud-prize-frame {position:absolute;inset:0}
 .hud-auto-track,.hud-auto-time {display:none}
 .is-timed .hud-auto-track {display:block;stroke:#456081}
@@ -130,8 +148,39 @@
 .hud-power-slot[data-item="cog"] b:last-child {color:#ff998b}
 .hud-power-slot:is([data-item="rolling"],[data-item="cog"]) strong {font-size:max(17px,1.6em)}
 .hud-power-slot[data-item="rolling"] .hud-prize {overflow:hidden;border-radius:16%}
-.hud-reel {display:block;height:100%}
-.hud-reel svg:not(:last-child) {display:none}
+.hud-reel {position:relative;display:block;height:100%;transform:translateY(calc(var(--reel,0) * -100%))}
+.hud-reel svg {display:block;width:100%;height:100%}
+.hud-reel.is-fading {transform:none}
+.hud-reel.is-fading svg {position:absolute;inset:0;opacity:0;transition:opacity .15s linear}
+.hud-reel.is-fading svg.is-shown {opacity:1}
+/* Ten rays behind the stamped icon. Static with Motion off. */
+.hud-rays {position:absolute;inset:-16%;width:132%;height:132%;color:var(--lane);opacity:0;pointer-events:none}
+.hud-power-slot[data-stamp] .hud-rays {opacity:.8}
+.hud-sparks {position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:2}
+.hud-sparks i {
+  position:absolute;
+  width:max(5px,.45em);
+  height:max(5px,.45em);
+  margin:max(-2.5px,-.225em);
+  border-radius:50%;
+  background:#fff6b0;
+  box-shadow:0 0 .4em var(--lane);
+  opacity:0;
+}
+.hud-reveal-glow {position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 7vmin 1.2vmin #b58cff}
+.hud-reveal-glow.is-lit {animation:hud-glow .25s ease-out}
+/* "Hitti!" under the slot after a clean hit, for 1.5 s. */
+.hud-hit-confirm {margin-top:.35rem;padding:.2rem .6rem;border-radius:.5rem;background:#1b0f05e0;color:#ffe36b;font-weight:800;
+  font-style:italic;text-transform:uppercase;letter-spacing:.04em;width:max-content;box-shadow:0 0 0 2px #ffb02e}
+.hud-hit-confirm[hidden], .hud-dizzy[hidden] {display:none}
+/* Dizzy stars over a level bumper view, and in place of the pose with Motion off. */
+.hud-dizzy {position:fixed;left:50%;top:32%;width:min(18vmin,9rem);transform:translateX(-50%);pointer-events:none;
+  filter:drop-shadow(0 .2rem .3rem #0008)}
+.hud-dizzy svg {display:block;width:100%;height:auto}
+@media (prefers-reduced-motion:no-preference) {
+  .with-motion ~ .hud-dizzy svg {animation:hud-dizzy 1.1s linear infinite}
+}
+@keyframes hud-dizzy {from {transform:rotate(0)} to {transform:rotate(360deg)}}
 .hud-trade-old {
   display:flex;
   position:absolute;
@@ -146,9 +195,18 @@
 .hud-trade-old svg:first-child {width:66%}
 .hud-trade-old svg:last-child {width:34%}
 @media (prefers-reduced-motion:no-preference) {
-  .hud-power-slot.with-motion .hud-reel svg {display:block}
-  .hud-power-slot.with-motion .hud-reel {animation:hud-roll var(--draw) cubic-bezier(.38,.26,.35,.92) forwards}
+  .hud-power-slot.with-motion .hud-power-emblem {transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+  .hud-power-slot.with-motion > :not(.hud-power-emblem) {transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+  .hud-power-slot.with-motion[data-item="rolling"] .hud-power-emblem,
+  .hud-power-slot.with-motion[data-item="rolling"] > :not(.hud-power-emblem) {transition-duration:.12s}
+  .hud-power-slot.with-motion[data-item="rolling"] .hud-auto-track {display:block;stroke:var(--lane);stroke-dasharray:4 4.33;animation:hud-chase .24s linear infinite}
+  .hud-power-slot.with-motion[data-tier="jackpot"] .hud-power-emblem {animation:hud-aurora .4s linear infinite}
   .hud-power-slot.with-motion:not(.is-spent) .hud-prize > svg {animation:hud-collect .32s cubic-bezier(.16,.8,.2,1)}
+  .hud-power-slot.with-motion[data-stamp]:not(.is-spent) .hud-prize > svg {animation:hud-stamp .28s cubic-bezier(.2,.9,.3,1)}
+  .hud-power-slot.with-motion[data-stamp] .hud-rays {animation:hud-rays .9s ease-out forwards}
+  .hud-power-slot.with-motion[data-stamp] .hud-power-label strong {transform-origin:0 50%;animation:hud-name .9s cubic-bezier(.2,.9,.3,1)}
+  .hud-power-slot.with-motion[data-stamp] .hud-power-input kbd {animation:hud-block .45s ease-out 2}
+  .hud-power-slot.with-motion .hud-sparks i {animation:hud-spark .22s cubic-bezier(.5,0,.8,.6) calc(var(--spark) * 6ms) both}
   .hud-power-slot.with-motion.is-spent .hud-prize {animation:hud-used .48s ease-out forwards}
   .hud-power-slot.with-motion .hud-trade-old {animation:hud-trade .4s ease-out}
   .hud-power-slot.with-motion.can-block kbd {animation:hud-block .45s ease-out 2}
@@ -159,7 +217,30 @@
   0% {transform:translateY(19%) scale(.79) rotate(-11deg)}
   55% {transform:scale(1.13) rotate(3deg)}
 }
-@keyframes hud-roll {to {transform:translateY(calc(-100% * var(--choices)))}}
+@keyframes hud-chase {to {stroke-dashoffset:-8.33}}
+@keyframes hud-aurora {
+  0% {color:#9dffcf}
+  33% {color:#50dfff}
+  66% {color:#ff8bd8}
+}
+@keyframes hud-stamp {45% {transform:scale(1.5)}}
+@keyframes hud-rays {
+  0% {opacity:0;transform:scale(.6) rotate(0)}
+  25% {opacity:.9}
+  100% {opacity:0;transform:scale(1.15) rotate(24deg)}
+}
+@keyframes hud-name {
+  0% {transform:scale(2.2);opacity:0}
+  8% {transform:scale(2.2);opacity:1}
+  75% {transform:scale(2.2)}
+  100% {transform:scale(1)}
+}
+@keyframes hud-spark {
+  0% {opacity:1;transform:translate(calc(var(--from-x) + (var(--spark) - 3.5) * 9px),calc(var(--from-y) + (var(--spark) - 3.5) * 5px)) scale(1.6)}
+  85% {opacity:1}
+  100% {opacity:0;transform:translate(0,0) scale(.6)}
+}
+@keyframes hud-glow {30% {opacity:.25}}
 @keyframes hud-used {
   16% {transform:scale(1.13)}
   65% {transform:scale(1)}

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { crewHead } from './story-crew'
-import { headBand } from './story-aron-head'
+import { earAt, FEATURES, headBand } from './story-aron-head'
 import {Parts,pivot,dark,ivory,rubber,steel,yellow,tau,type Point} from './story-machinery-parts'
 import {complexion} from './story-faces'
 import {paintPlateFace,validPlate} from './plates'
@@ -14,7 +14,7 @@ type Spin={axis:'x'|'y'|'z',group:T.Group,rate:number}
 function aviator(root:T.Group,child:boolean,material:T.Material) {
   const seat=pivot(root,child?'Aron Máni':'Jói')
   const coat=child?blue:scarlet
-  const lift=child?.187:0,scale=child?.79:1
+  const lift=child?.187:0,scale=child?.82:1
   const body=pivot(seat,'Harness',0,lift)
   body.scale.setScalar(scale)
   const p=new Parts()
@@ -34,9 +34,9 @@ function aviator(root:T.Group,child:boolean,material:T.Material) {
   p.finish(body,'Seat and twin harness',material)
   const neck=pivot(seat,'Pilot head',0,lift+.556*scale,-.028)
   const head=crewHead(material,child,f=>{
-    // Aron's ears sit lower and wider on his larger head. His cups follow
-    // them and his band arches clear of the fringe.
-    const ear=child?8.4:11.6, out=child?1.08:1, squash=child?.92:1
+    // Aron's cups sit on his own ear line, and his band arches clear of
+    // the fringe.
+    const ear=child?FEATURES.ear.y:11.6, out=child?(earAt(1).x+1.8)/15.7:1, squash=child?.92:1
     for(const sign of sides) {
       f.oval(ink,sign*15.7*out,ear,0,4.3,6.9*squash,6)
       f.oval(child?yellow:ivory,sign*18.05*out,ear,0,3.1,5.2*squash,4.35)
@@ -44,12 +44,14 @@ function aviator(root:T.Group,child:boolean,material:T.Material) {
       else f.line(ink,.95,[sign*16.4,12,0],[sign*15.9,23,-1],[sign*11,30,-1],[0,32,-2])
     }
     // Keep the boom beside the cheek to leave both smiles unobstructed.
-    const boom=(x:number,y:number,z:number):Point=>child?[x*1.04,y-1.6,z-.4]:[x,y,z]
-    f.line(ink,.67,boom(16,10,1),boom(13,6,12),boom(9.5,5,14))
-    f.oval(ink,...boom(8.5,5,14),2.26,1.58,1.37)
+    // Aron's narrower face brings the microphone in to his cheek.
+    const boom:Point[]=child?[[13.4,8.8,.5],[11.4,5.2,7.2],[8.6,4.3,9.4],[7.6,4.3,9.4]]:[[16,10,1],[13,6,12],[9.5,5,14],[8.5,5,14]]
+    f.line(ink,.67,boom[0],boom[1],boom[2])
+    f.oval(ink,...boom[3],2.26,1.58,1.37)
   })
   neck.add(new T.Mesh(head,material))
-  neck.scale.setScalar(child?.0104:.0118)
+  // Aron's head keeps about the same share of Jói's as in the story.
+  neck.scale.setScalar(child?.0088:.0118)
   return {seat,neck}
 }
 

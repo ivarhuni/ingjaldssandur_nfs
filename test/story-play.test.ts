@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cars, makeTune } from '../src/cars'
+import { cars } from '../src/cars'
 import { bridge } from '../src/descent'
 import { road624 } from '../src/road-624'
-import { RoamDrive } from '../src/roam-drive'
 import { storyBook, type StoryId } from '../src/story-book'
 import { readStory, StoryPlay, storyKey, storyRoute } from '../src/story-play'
+import { storyBody } from '../src/story-profiles'
 import { terrainFor } from '../src/terrain-height'
-import type { Drive, Tune } from '../src/types'
+import type { Drive } from '../src/types'
 
 const land=terrainFor(road624)
 const drive:Drive={throttle:1,steer:0,brake:0,handbrake:false,reset:false,
@@ -18,10 +18,11 @@ function memory(value:string|null=null) {
     setItem(key:string,next:string) {assert.equal(key,storyKey);value=next},
   }
 }
-function start(id:StoryId,storage=memory(),resume=true,kit:Tune['kit']='street') {
+// The body each chapter drives in the game, on its stock spec.
+function start(id:StoryId,storage=memory(),resume=true) {
   const chapter=storyBook.find(c=>c.id===id)!
   const car=cars.find(c=>c.id===chapter.car)!
-  const run=new RoamDrive(land,car,{...makeTune(car),kit})
+  const run=storyBody(land,chapter,car)
   let sounds=0,notes=0
   const story=new StoryPlay(chapter,resume,()=>sounds++,storage,{chime:()=>notes++})
   story.place(run)
@@ -41,11 +42,10 @@ function begin(story:StoryPlay) {
 
 test('every chapter drives on real terrain with the throttle alone or optional helper grabs',()=>{
   const deck=road624.at(bridge).position
-  for(const [hz,kit,helper] of [[30,'street',false],[60,'rally',false],[120,'turbo',false],
-      [30,'turbo',true]] as const) {
+  for(const [hz,helper] of [[30,false],[60,false],[120,false],[30,true]] as const) {
     const store=memory()
     for(const chapter of storyBook) {
-      const {story,run,tick,sounds}=start(chapter.id,store,true,kit)
+      const {story,run,tick,sounds}=start(chapter.id,store,true)
       assert.equal(story.route.length,chapter.steps.length)
       begin(story)
       let crossed=false,assisted=false
@@ -56,10 +56,12 @@ test('every chapter drives on real terrain with the throttle alone or optional h
         assert.equal(story.line,cue)
         const input={...drive,helper,boost:helper,item:helper && story.canHelp}
         const before=story.streak
-        const rolling=story.pickup && !story.game
+        const rolling=story.pickup && !story.game,arriving=story.arriving
         tick(input,1/hz)
+        // A load rolls aboard; only the last before a page or the ending
+        // may brake, and then only to arrive slowly.
         if(rolling && story.phase==='drive' && !story.game) {
-          assert.ok(run.speed>0 && !run.braking,chapter.id+' pickup stopped the vehicle')
+          assert.ok(run.speed>0 && (!run.braking || arriving),chapter.id+' pickup stopped the vehicle')
         }
         assisted ||= run.boosting
         if(story.streak!==before) {
@@ -76,11 +78,16 @@ test('every chapter drives on real terrain with the throttle alone or optional h
       }
       if(chapter.id==='rally')assert.ok(crossed,'missed the bridge')
       if(helper && chapter.id==='rubbish')assert.ok(assisted,'passenger nitro unavailable')
-      assert.equal(story.phase,'outro',chapter.id+' / '+kit)
+      assert.equal(story.phase,'outro',chapter.id+'@'+hz)
       assert.equal(story.cargo,0)
       assert.equal(sounds(),story.route.flat().length)
       assert.ok(readStory(store).completed.includes(chapter.id),'save before dismissing the ending')
       assert.equal(readStory(store).active,null)
+      // The vehicle rolls to rest within a metre while the ending begins.
+      const arrived=[run.x,run.z]
+      for(let i=0;run.speed && i<hz;i++)tick(drive,1/hz)
+      assert.equal(run.speed,0)
+      assert.ok(Math.hypot(run.x-arrived[0],run.z-arrived[1])<=1,chapter.id+' rolled out too far')
       const finish=[run.x,run.z]
       const closing=chapter.id==='bonfire'?[chapter.steps[2].line,...chapter.outro]:chapter.outro
       for(const line of closing) {
@@ -295,6 +302,7 @@ test('the clean wood and the rubbish never share a destination or a fire control
   assert.deepEqual(cargo,[0,1,2,0])
   assert.equal(story.goal.action,'watch')
   assert.equal(story.phase,'outro')
+  for(let i=0;i<60 && run.speed;i++)tick(drive)
   assert.equal(run.speed,0)
 })
 
@@ -331,7 +339,9 @@ test('the thanks wait for delivery and the cocoa waits for the lookout, even on 
   assert.equal(resumed.story.phase,'outro')
   assert.equal(resumed.story.quietLeg,false)
   assert.deepEqual(resumed.story.cue,{phase:'drive',index:2})
+  for(let i=0;i<60 && resumed.run.speed;i++)resumed.tick(drive)
   assert.equal(resumed.run.speed,0)
+  assert.deepEqual(resumed.story.cue,{phase:'drive',index:2})
   resumed.story.advance()
   assert.deepEqual(resumed.story.cue,{phase:'outro',index:0})
 })
@@ -350,4 +360,107 @@ test('unknown ids, corrupt checkpoints and blocked storage cannot strand the dri
   for(let i=0;i<60*60 && story.phase==='drive';i++)tick(drive)
   assert.equal(story.phase,'outro')
   assert.deepEqual(readStory(blocked),{completed:['mow'],active:null})
+})
+
+test('Kvitta honks without moving the car, answers spoken lines and never re-places the car',()=>{
+  const plain=start('sheep'),honking=start('sheep')
+  for(const {story} of [plain,honking]) {
+    assert.equal(story.phase,'intro')
+  }
+  // On a spoken line Kvitta advances it, just like the item button.
+  honking.tick({...drive,throttle:0,kvitta:true} as Drive)
+  assert.equal(honking.story.lineIndex,1)
+  for(const {story} of [plain,honking])while(story.phase==='intro')story.advance()
+  for(let i=0;i<400;i++) {
+    const kvitta=i%7===0
+    plain.tick(drive)
+    honking.tick({...drive,kvitta} as Drive)
+    assert.deepEqual([honking.run.x,honking.run.z,honking.run.yaw,honking.run.speed],
+      [plain.run.x,plain.run.z,plain.run.yaw,plain.run.speed])
+    assert.equal(honking.story.target,plain.story.target)
+    if(kvitta)assert.deepEqual(honking.story.honk,{x:honking.run.x,z:honking.run.z,at:honking.story.clock})
+  }
+  assert.equal(plain.story.honk,undefined)
+  // The pause menu's single reset still brings the car back to its mark.
+  const {story,run,tick}=honking
+  const mark=story.goals[story.target-1] ?? story.route[story.step-1]?.at(-1)
+  assert.ok(mark)
+  tick({...drive,reset:true})
+  assert.deepEqual([run.x,run.z,run.speed],[mark.x,mark.z,0])
+  for(let i=0;i<5000 && story.phase==='drive';i++)tick(drive)
+  assert.equal(story.phase,'outro')
+  const line=story.lineIndex
+  tick({...drive,kvitta:true} as Drive)
+  assert.equal(story.lineIndex,line+1)
+})
+
+test('a fresh pedal press starts the drive at once and the intro carries on over the radio',async ()=>{
+  const { storyVoiceClips:clips }=await import('../src/story-voices')
+  const seconds=(id:string)=>clips[id]?.duration ?? 3
+  for(const hz of [30,60,120])for(const chapter of storyBook) {
+    const {story,run,tick}=start(chapter.id)
+    const first=chapter.intro[0]
+    tick({...drive,go:true} as Drive,1/hz)
+    if(chapter.id==='rally') {
+      // The first step opens a page: the intro behaves as before.
+      assert.equal(story.phase,'intro')
+      assert.equal(story.carried,false)
+      continue
+    }
+    assert.equal(story.phase,'drive',chapter.id)
+    assert.equal(story.carried,true)
+    assert.equal(story.line,first)
+    const shown:{line:unknown,time:number}[]=[{line:story.line,time:0}]
+    let moving=-1,time=0
+    // The voice reports each natural end once the clip has played.
+    for(let i=0;story.carried && i<60*hz;i++) {
+      tick(drive,1/hz)
+      time+=1/hz
+      if(moving<0 && run.speed>0)moving=time
+      if(time-shown.at(-1)!.time>=seconds(chapter.id+'-intro-'+(story.cue.index+1)))story.lineEnded()
+      if(story.line!==shown.at(-1)!.line)shown.push({line:story.line,time})
+      assert.equal(story.phase,'drive')
+      // Lines that begin once the vehicle moves come over the radio.
+      if(story.carried)assert.equal(story.overRadio,story.lineIndex>0)
+    }
+    assert.ok(moving>=0 && moving<seconds(chapter.id+'-intro-1'),chapter.id+' moved after '+moving)
+    const lines=shown.slice(0,chapter.intro.length)
+    assert.deepEqual(lines.map(s=>s.line),chapter.intro,chapter.id+' every line once, in order')
+    for(const [i,s] of lines.entries()) {
+      const next=shown[i+1]?.time ?? time
+      assert.ok(next-s.time>=seconds(chapter.id+'-intro-'+(i+1))-1e-9,chapter.id+' line '+i)
+    }
+    assert.equal(story.carried,false)
+    assert.equal(story.cue.phase,'drive')
+    assert.equal(story.line,chapter.steps[story.step-Number(!!story.game)].line)
+    assert.equal(story.overRadio,false)
+  }
+})
+
+test('a held pedal or the do button never skips a line; the last line ending starts the drive',()=>{
+  for(const chapter of storyBook) {
+    const {story,tick}=start(chapter.id)
+    for(let i=0;i<30;i++)tick(drive)
+    assert.equal(story.phase,'intro')
+    assert.equal(story.lineIndex,0,'a pedal held since before the intro skips nothing')
+    for(let i=0;i+1<chapter.intro.length;i++) {
+      assert.equal(story.voiceAdvances,true)
+      story.lineEnded()
+    }
+    assert.equal(story.lineIndex,chapter.intro.length-1)
+    assert.equal(story.voiceAdvances,chapter.id!=='rally')
+    if(chapter.id!=='rally') {
+      story.lineEnded()
+      assert.equal(story.phase,'drive')
+      assert.equal(story.carried,false)
+    }
+    const other=start(chapter.id)
+    other.tick({...drive,go:true} as Drive)
+    if(chapter.id==='rally')continue
+    // During the drive the item button is the helper's tool, never "next line".
+    other.tick({...drive,item:true})
+    assert.equal(other.story.line,chapter.intro[0])
+    other.story.advance()
+    assert.equal(other.story.line,chapter.intro[0])
+  }
 })

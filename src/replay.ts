@@ -6,7 +6,10 @@ import type { Race } from './race'
 // plays. Only recording the last straight keeps the cost off the rest of the lap.
 type Pose = { -readonly [K in keyof Race['player']]: Race['player'][K] }
 export type SceneState = Pick<Race, 'track'|'countdown'|'time'|'impact'|'drifting'> & {
-  racers: Pose[], player: Pose, rpm?: number, flight?: FlightChain
+  racers: Pose[], player: Pose, rpm?: number, flight?: FlightChain,
+  // The seat's item boost (Túrbó, Alda, Þotuhreyfill) for the chase lens.
+  // Only the live view carries it, never a replay sample.
+  itemBoost?: boolean
 }
 
 function snapshot(race:SceneState):SceneState {
@@ -124,6 +127,7 @@ export class Motion {
     visible.rpm=race.rpm
     visible.impact=race.impact
     visible.drifting=race.drifting
+    visible.itemBoost=race.items.player.turbo>0
     // The clock holds during the countdown and moves one tick at a time.
     const tick=race.time-previous.time
     visible.time=tick>0 && tick<.05 ? previous.time+tick*alpha : race.time
@@ -141,6 +145,9 @@ export class Motion {
       r.boost=b.boost
       r.brake=b.brake
       r.finished=b.finished
+      // Weapon reactions (flip, spin, bounce) pose the drawn car.
+      r.reaction=b.reaction
+      r.react=b.react
     }
     return visible
   }

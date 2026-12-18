@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { airstripFrame } from '../src/airstrip'
 import { arenaRadius } from '../src/arena-sim'
+import { townPlan } from '../src/arena-town-plan'
 import { cars, makeTune } from '../src/cars'
 import { driftLine } from '../src/drift-line'
 import { DriftRun, driftVenues } from '../src/drift-run'
@@ -57,6 +58,17 @@ test('the Arena map shows the deck, time and actual six-driver starting position
   assert.ok(map.description.endsWith(`Ø ${2*arenaRadius} m · 90 s`))
   assert.equal(map.drivers.length,6)
   assert.ok(map.drivers.every(d=>d.radial<arenaRadius))
+})
+
+test('the Kassaveisla map names the town and shows its own start slots inside the tyre wall', () => {
+  const map = eventMap('arena',0,'town')
+  assert.equal(map.layout,'town')
+  assert.deepEqual(map.center,airstripFrame(road624).at(274))
+  assert.ok(map.description.startsWith('Karmageddon · Flugvöllur · Crate Party · '))
+  assert.ok(map.description.endsWith(`${2*townPlan.apothem} m · 90 s`))
+  assert.equal(map.drivers.length,6)
+  assert.ok(map.drivers.every(d=>Math.hypot(d.x,d.z)<townPlan.apothem))
+  assert.ok(eventMap('arena',0).description.includes(' · The Ring · '))
 })
 
 test('localized map descriptions retain the venue and landmark names', () => {

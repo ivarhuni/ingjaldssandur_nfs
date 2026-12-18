@@ -30,6 +30,10 @@ export class Induction {
   vent = 0
   shift = 0
 
+  static fits(car: Car) {
+    return !!voices[car.id]
+  }
+
   static for(race: Race) {
     const voice = voices[race.player.car.id]
     return voice && new Induction(voice, race)

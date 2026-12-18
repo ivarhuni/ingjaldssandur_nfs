@@ -7,7 +7,10 @@ import { racingTracks } from './tracks'
 import type { Car, Track, Tune } from './types'
 
 export const skies = ['aurora','sunset','day','rain'] as const
-export const courseVersion = 4
+// The circuit layout generation that records and Cup rounds are earned on.
+// Each earlier generation keeps its boards in its own archive below.
+export type CourseVersion = 4 | 5
+export const courseVersion: CourseVersion = 4
 
 export interface Result { place:number, time:number, car:string, wins:number }
 type CircuitBoard = 'results' | 'assistedResults'
@@ -15,10 +18,12 @@ type CircuitBoards = Record<CircuitBoard,Record<string,Result>>
 type PlacementGrids<Size extends number> = Record<CircuitBoard,Record<string,Size>>
 export interface Profile {
   paintVersion:1
-  courseVersion:typeof courseVersion
+  courseVersion:CourseVersion
   shortCircuits?:CircuitBoards
   longCircuits?:CircuitBoards & { placementGrids:PlacementGrids<4|24> }
   familyCircuits?:CircuitBoards & { placementGrids:PlacementGrids<12> }
+  stuntCircuits?:CircuitBoards & { placementGrids:PlacementGrids<12> }
+  later?:LaterSave
   placementGrids:PlacementGrids<typeof localGridSize>
   car:string
   track:string
@@ -44,6 +49,17 @@ export interface Profile {
   assistedStageBests: Record<string, StageBest>
 }
 
+// A newer build's circuit boards and the fields this build does not know,
+// carried untouched through this build's saves so that build gets them back.
+export type LaterSave = Readonly<Record<string, unknown>> & { readonly courseVersion: number }
+const boardFields = ['results','assistedResults','placementGrids']
+
+function laterSave(value: unknown, current: number): LaterSave|undefined {
+  const later = value as LaterSave
+  if (later && typeof later === 'object' && !Array.isArray(later) &&
+      Number.isInteger(later.courseVersion) && later.courseVersion > current) return later
+}
+
 export const key = 'need-for-sandur.v1'
 export const palette = ['#f7f8f9','#ff471e','#dc122b','#f7cc39','#127459','#33e2ed','#475cdf','#af53ed','#1a2027']
 
@@ -51,13 +67,34 @@ export function liveryColors(car:Car) {
   return [...new Set([car.accent,...(isTractor(car)?['#dc122b','#f7f8f9','#1a2027']:palette)])]
 }
 
-export function readProfile(raw: string|null): Profile {
-  const p: Profile = {paintVersion:1,courseVersion,car:cars[0].id,track:'brekka',level:'rookie',manual:false,winter:false,assist:false,camera:0,light:'aurora',
+// `current` is the layout generation this build races. Only tests pass a
+// later one, to read today's saves as the next generation will.
+export function readProfile(raw: string|null, current: CourseVersion = courseVersion): Profile {
+  const p: Profile = {paintVersion:1,courseVersion:current,car:cars[0].id,track:'brekka',level:'rookie',manual:false,winter:false,assist:false,camera:0,light:'aurora',
     master:.7,music:.4,sfx:.85,quality:'high',motion:true,tunes:{},results:{},assistedResults:{},
     placementGrids:{results:{},assistedResults:{}},
     roamLight:'day',trialLevel:'rookie',trialLight:'sunset',stageBests:{},assistedStageBests:{}}
   let data
   try { data = JSON.parse(raw || '{}') ?? {} } catch { data = {} }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) data = {}
+  // Back on the build that wrote the carried fields: restore them.
+  const back = laterSave(data.later, current - 1)
+  const returned = back?.courseVersion === current && !(data.courseVersion >= current) ? back : undefined
+  if (returned) {
+    data = {...data}
+    for (const [k, v] of Object.entries(returned)) if (!boardFields.includes(k) && !(k in data)) data[k] = v
+  }
+  const newer = laterSave(data, current)
+  if (newer) {
+    const known = new Set([...Object.keys(p),...boardFields,'graphics','later',
+      'shortCircuits','longCircuits','familyCircuits','stuntCircuits'])
+    const carried:Record<string,unknown> = {courseVersion:newer.courseVersion}
+    for (const [k, v] of Object.entries(newer)) if (boardFields.includes(k) || !known.has(k)) carried[k] = v
+    p.later = carried as LaterSave
+  } else {
+    const kept = laterSave(data.later, current)
+    if (kept) p.later = kept
+  }
   if (cars.some(c => c.id === data.car)) p.car = data.car
   if (typeof data.track === 'string') p.track = data.track
   if (['rookie','club','pro'].includes(data.level)) p.level = data.level
@@ -133,8 +170,34 @@ export function readProfile(raw: string|null): Profile {
   }
   const family=fixedGrid(data.courseVersion===3 ? data : data.familyCircuits,12)
   if(family) p.familyCircuits=family
-  if(data.courseVersion===courseVersion) Object.assign(p,fixedGrid(data,localGridSize))
+  // The set-piece circuits retire the version 4 boards. Dormant until then.
+  if(current>4) {
+    const stunt=fixedGrid(data.courseVersion===4 ? data : data.stuntCircuits,12)
+    if(stunt) p.stuntCircuits=stunt
+  }
+  // A newer build's save keeps this layout's boards in its archive.
+  const own = data.courseVersion===current ? data : returned ?? (newer && current===4 ? data.stuntCircuits : undefined)
+  if(own) Object.assign(p,fixedGrid(own,localGridSize))
   return p
+}
+
+// Archived boards, newest layout first. Each holds the same location IDs.
+function archives(p:Profile) {
+  return [p.stuntCircuits,p.familyCircuits,p.longCircuits,p.shortCircuits]
+}
+
+// Current and archived boards, for anything earned on any layout.
+export function circuitBoards(p:Profile): readonly CircuitBoards[] {
+  return [p,...archives(p)].filter((b):b is CircuitBoards=>!!b)
+}
+
+// The record from the most recent earlier layout, shown as "Old layout".
+export function archivedRecord(p:Profile, id:string, assisted=p.assist): Result|undefined {
+  const board=assisted?'assistedResults':'results'
+  for(const boards of archives(p)) {
+    const found=boards?.[board][id]
+    if(found) return found
+  }
 }
 
 export function circuitRecords(p: Profile, assisted=p.assist) {
@@ -144,8 +207,7 @@ export function circuitRecords(p: Profile, assisted=p.assist) {
 // The trophy is for winning at this location across any of its layouts.
 export function circuitWon(p:Profile, id:string, assisted=p.assist) {
   const board=assisted?'assistedResults':'results'
-  return !!(p[board][id]?.wins || p.familyCircuits?.[board][id]?.wins ||
-    p.longCircuits?.[board][id]?.wins || p.shortCircuits?.[board][id]?.wins)
+  return circuitBoards(p).some(boards=>!!boards[board][id]?.wins)
 }
 
 export function stageRecords(p: Profile, assisted=p.assist) {

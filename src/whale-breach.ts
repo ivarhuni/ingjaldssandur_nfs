@@ -1,4 +1,8 @@
+import { featureAnchor } from './course-cards'
 import type { ForkSection } from './race-stunts'
+
+// Both whales have surfaced by the time the car reaches the strip.
+const surface = featureAnchor('saebol.whales', 'whale.surface')
 
 // The two paths rejoin well before the central strip. Remember which
 // divider the driver followed, even after the car is free to cross over.
@@ -21,7 +25,7 @@ export class WhaleBreach {
     if (at < this.fork.end) {
       if (branch && !this.elapsed) this.lead = branch
     } else if (this.lead && this.elapsed < 2.2) {
-      this.elapsed = at >= 1760 ? 2.2 : this.elapsed + dt
+      this.elapsed = at >= surface ? 2.2 : this.elapsed + dt
     }
   }
 

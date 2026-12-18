@@ -4,6 +4,7 @@ import { baleTime, canAimBack, itemKinds, itemTime, parcelTime, practiceItemKind
 import { racingTracks, tracks } from '../src/tracks'
 import { airstrip } from '../src/airstrip'
 import type { Drive } from '../src/types'
+import { onTodaysDeck } from './item-roster'
 
 const dt=1/120
 const go:Drive={steer:0,throttle:1,brake:0,boost:false,shiftUp:false,shiftDown:false,handbrake:false,clutch:0,reset:false}
@@ -11,7 +12,7 @@ const driver=(distance=160)=>({distance,lateral:0,speed:36,finished:null})
 const track=(id:string)=>racingTracks.find(t=>t.id===id)!
 const brekka=track('brekka')
 
-test('the twelve seats draw the same seeded prizes on replay, with no repeats or visiting specialities',()=>{
+test('the twelve seats draw the same seeded prizes on replay, with no repeats or visiting specialities',()=>onTodaysDeck(()=>{
   const original=['bale','tyre','oil','turbo','shield','magnet']
   const common=[...original,'spring','parcel']
   const extras:Record<string,string>={brekka:'wool',saebol:'wave',airport:'jet'}
@@ -48,19 +49,20 @@ test('the twelve seats draw the same seeded prizes on replay, with no repeats or
     assert.deepEqual(draw(),prizes,t.id)
     assert.deepEqual(new Set(prizes.flat()),new Set(expected),t.id)
   }
-})
+}))
 
 test('rear aim belongs to the first tap during the reveal in a local car and a hosted seat',()=>{
-  assert.deepEqual(itemKinds.filter(canAimBack),['bale','tyre','parcel'])
+  assert.deepEqual(itemKinds.filter(kind=>canAimBack(kind)),['bale','tyre','parcel'])
   for(const network of [false,true])for(const back of [false,true])for(const kind of ['bale','tyre','parcel','oil'] as const){
     const items=new RaceItems(brekka,[driver(),driver()])
     const seat=network?1:0
     Object.assign(items.states[seat],{held:kind,rolling:.3})
+    // The first tap slams the reel: at most 0.25 s of it remains.
     for(let frame=0;frame<40;frame++){
       const drive={...go,item:frame===0 || frame===12,itemBack:frame===0?back:!back}
       if(network)items.stepAll(dt,[{},drive])
       else items.step(dt,drive)
-      if(frame<34)assert.equal(items.shots.length,0)
+      if(frame<28)assert.equal(items.shots.length,0)
     }
     assert.equal(items.shots.length,1)
     const shot=items.shots[0]
@@ -80,7 +82,7 @@ test('a rear hold cannot change the practice demonstration or a scenic throw',()
   }
 })
 
-test('reverse bales and tyres warn the pursuer over the lap seam and permit a dodge or block',()=>{
+test('reverse bales and tyres warn the pursuer over the lap seam and permit a dodge or block',()=>onTodaysDeck(()=>{
   for(const kind of ['tyre','bale'] as const)for(const response of ['hit','block','dodge']){
     const racers=[driver(brekka.length+10),driver(brekka.length-52),driver(brekka.length+45)]
     const items=new RaceItems(brekka,racers)
@@ -103,7 +105,7 @@ test('reverse bales and tyres warn the pursuer over the lap seam and permit a do
     assert.equal(items.player.turbo,0)
     if(response!=='dodge')assert.equal(items.events.at(-1)?.kind,response)
   }
-})
+}))
 
 test('rear throws stay on either outside runway line instead of striking the adjacent lane',()=>{
   const airport=track('airport')
@@ -253,7 +255,7 @@ test('spring and wool can answer a warning during the reveal, even on assisted R
   }
 })
 
-test('the wave pulls in a distant cog, and the jet kicks harder than turbo with the same limits',()=>{
+test('the wave pulls in a distant cog, and the jet kicks harder than turbo with the same limits',()=>onTodaysDeck(()=>{
   const surfer=driver(63)
   const sea=new RaceItems(track('saebol'),[surfer])
   sea.player.held='wave'
@@ -276,7 +278,7 @@ test('the wave pulls in a distant cog, and the jet kicks harder than turbo with 
     return kick
   }
   assert.ok(burst('jet')>burst('turbo'))
-})
+}))
 
 test('bots wait through the reveal and reaction delay before spending any new prize',()=>{
   for(const kind of ['spring','parcel','wool','wave','jet'] as const){
@@ -287,10 +289,10 @@ test('bots wait through the reveal and reaction delay before spending any new pr
     const bot=items.states[1]
     assert.ok(bot.held && bot.rolling)
     bot.held=kind
-    for(let frame=0;frame<240;frame++){
+    for(let frame=0;frame<480;frame++){
       if(kind==='spring' || kind==='wool')bot.warning=.7
       items.step(dt,go)
-      if(frame<96)assert.equal(bot.held,kind)
+      if(frame<(itemTime.rolling+.3)/dt)assert.equal(bot.held,kind)
     }
     assert.equal(bot.held,null)
   }

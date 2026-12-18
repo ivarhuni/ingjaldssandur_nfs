@@ -81,8 +81,9 @@ function emblem(f:Figure,id:SuitId) {
   }
 }
 
-// The one-piece overall, in torso-local centimetres.
-export const overallRings:Ring[]=[[-4,13.2,8.5],[0,14.5,9],[8,14.1,8.8],[15,15.4,9.6],[19.5,16,9.6],[22.6,14.4,8.8],[24.4,10.4,7.4]]
+// The one-piece overall, in torso-local centimetres: a longer, slimmer
+// school-age torso with the shoulders 30 cm above the hip joints.
+export const overallRings:Ring[]=[[-5,12.6,8],[0,13.2,8.3],[9,12.5,7.9],[19,13.3,8.4],[26,14.2,8.7],[30.5,14.3,8.4],[33.5,12.6,7.6],[35.4,8.6,6]]
 const sides=16
 
 // A point on the faceted front of the overall, lifted along the smooth
@@ -100,7 +101,8 @@ function chestAt(x:number,y:number,lift:number) {
 }
 
 // Rounded-square rings around the patch centre. Each ring is [size, lift].
-const patchCentre=13.6, patchSegments=40
+export const patchCentre=19.5
+const patchSegments=40
 function squircle(rings:[size:number,lift:number][],centre:boolean) {
   const position:number[]=[], index:number[]=[]
   if(centre)position.push(...chestAt(0,patchCentre,rings[0][1]).toArray())
@@ -177,17 +179,19 @@ export function chestPatch(id:SuitId) {
 export function racingJacket(f:Figure,id:SuitId) {
   const {body,trim,stripe,badge}=suits[id]
   f.loft(body,overallRings,0,sides)
-  f.loft(ink,[[.5,14.6,9.21],[4.5,14.6,9.21]])
-  f.oval(trim,0,2.5,9.25,2.7,1.82,.55)
+  f.loft(ink,[[.5,13.4,8.5],[4.5,13.1,8.35]])
+  f.oval(trim,0,2.5,8.55,2.5,1.7,.52)
   // A low collar that stays clear of the chin, a short neck and a ring pull.
-  f.loft(ink,[[21.6,11.6,8.7],[23.8,10.8,8.3],[25.6,9.2,7.4],[26.5,7.6,6.4]])
-  f.oval(palette.skin,0,25.8,.2,5.6,3,5)
-  f.add(trim,new T.TorusGeometry(.8,.26,6,14).translate(0,22.2,9.55))
+  f.loft(ink,[[31.5,11.2,8.3],[33.6,10.4,7.8],[35.4,9.2,7],[36.8,7.9,6.2]])
+  // The neck sits a little in the shade of his chin.
+  const neck=new T.Color(palette.skin).lerp(new T.Color(palette.skinShade),.3).getHex()
+  f.loft(neck,[[35.4,5.3,4.8,-.3],[37.6,5,4.55,-.3],[40.2,5.1,4.6,-.3]],0,14)
+  f.add(trim,new T.TorusGeometry(.8,.26,6,14).translate(0,30.3,9))
   if(id==='sheep'||id==='feed'){
-    for(let i=-3;i<=3;i++)f.oval(cream,i*3.5,22.6+.2*i*i,8.6-.42*i*i,2.6,2.1,2.1,0,8)
+    for(let i=-3;i<=3;i++)f.oval(cream,i*3.1,32+.2*i*i,8.1-.4*i*i,2.4,2,2,0,8)
   }else if(id==='snowmobile'||id==='bonfire'){
-    f.loft(stripe,[[21.7,11.9,8.9],[23.4,11.2,8.6]])
-    f.loft(trim,[[5,14.25,9],[6.7,14.25,8.95]])
+    f.loft(stripe,[[31.6,11.5,8.45],[33.3,10.6,8]])
+    f.loft(trim,[[5,13.05,8.35],[6.7,12.95,8.25]])
   }
   const {face,skirt,plate,picture}=chestPatch(id)
   f.add(trim,face)

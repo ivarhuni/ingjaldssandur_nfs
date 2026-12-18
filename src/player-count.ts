@@ -1,8 +1,9 @@
 import { tr } from './i18n'
 
 // Every mode that a second local player can join asks for the player count
-// before its own settings. One player always takes the first focus.
-export type PlayerMode = 'cup'|'race'|'map'|'story'
+// before its own settings. One player always takes the first focus. The
+// arena asks too, from More modes rather than the home list.
+export type PlayerMode = 'cup'|'race'|'map'|'story'|'arena'
 export type PlayerCount = 1|2
 export const playerModes:readonly PlayerMode[] = ['cup','race','map','story']
 export const choosesPlayers = (name:string):name is PlayerMode=>(playerModes as readonly string[]).includes(name)
@@ -41,28 +42,35 @@ export function controllerArt(colour:string) {
 }
 
 // The picture tells a non-reader how the screen will look: one view, two
-// stacked views, or one car with a helper beside the driver.
-function screenArt(count:PlayerCount,together:boolean) {
+// stacked views, one car with a helper beside the driver, or one view with
+// both cars in it.
+type Screen = 'split'|'together'|'shared'
+// The circuits' second seat is yellow; in the arena yellow is the tape's, so
+// seat two is the round's lime there (arena-seats.ts seatColours[1]).
+const secondColour=(mode:PlayerMode)=>mode==='arena'?'#9dff4a':'#ffca47'
+function screenArt(count:PlayerCount,screen:Screen) {
   const frame='<rect x="2" y="2" width="56" height="38" rx="4" fill="#071b2a" stroke="#c8e4f7" stroke-width="2"/>'
   if(count===1) return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><path d="M20 36L27 12H33L40 36" fill="#12324a"/><path d="M30 15v5m0 6v5" stroke="white" stroke-width="1.6"/>')
-  if(together) return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><path d="M20 36L27 12H33L40 36" fill="#12324a"/><circle cx="14" cy="14" r="5" fill="#ffca47" stroke="#06162d" stroke-width="1.6"/><circle cx="46" cy="14" r="5" fill="white" stroke="#06162d" stroke-width="1.6"/>')
+  if(screen==='shared') return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><rect x="13" y="20" width="13" height="8" rx="2" fill="#12324a" stroke="white" stroke-width="1.4"/><rect x="34" y="14" width="13" height="8" rx="2" fill="'+secondColour('arena')+'" stroke="#06162d" stroke-width="1.4"/>')
+  if(screen==='together') return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><path d="M20 36L27 12H33L40 36" fill="#12324a"/><circle cx="14" cy="14" r="5" fill="#ffca47" stroke="#06162d" stroke-width="1.6"/><circle cx="46" cy="14" r="5" fill="white" stroke="#06162d" stroke-width="1.6"/>')
   return svg('0 0 60 42',frame+'<path d="M6 6H54V19.5H6Z" fill="#5de8ee"/><path d="M6 22.5H54V36H6Z" fill="#ffca47"/><path d="M22 19.5L27 8H33L38 19.5M22 36L27 25H33L38 36" fill="#12324a"/>')
 }
 
 function choice(count:PlayerCount,mode:PlayerMode,saved?:SavedCup) {
   const together=mode==='story'
+  const screen:Screen=together?'together':mode==='arena'?'shared':'split'
   const label=count===1?tr('1 player','1 leikmaður'):tr('2 players','2 leikmenn')
   const note=count===1
     ?(together?tr('You drive and help','Þú keyrir og hjálpar'):tr('Full screen','Allur skjárinn'))
-    :(together?tr('One drives, one helps','Annar keyrir, hinn hjálpar'):tr('Split screen','Skiptur skjár'))
+    :(together?tr('One drives, one helps','Annar keyrir, hinn hjálpar'):screen==='shared'?tr('One screen','Sami skjár'):tr('Split screen','Skiptur skjár'))
   const id=playerAction(count)
   const devices=count===2?`<span class="player-devices" id="${id}-devices">${tr('Controllers, or share the keyboard','Fjarstýringar eða sama lyklaborðið')}</span>`:''
   const save=saved?`<span class="player-saved" id="${id}-saved">${tr('Saved cup','Vistuð keppni')} · ${saved.round}/3 · ${saved.track}</span>`:''
   const described=[devices&&id+'-devices',save&&id+'-saved'].filter(Boolean).join(' ')
   return `<button class="player-choice" data-act="${id}" data-players="${count}" aria-label="${label} · ${note}"${described?` aria-describedby="${described}"`:''}>
-    <span class="player-pads">${controllerArt('#5de8ee')}${count===2?controllerArt('#ffca47'):''}</span>
+    <span class="player-pads">${controllerArt('#5de8ee')}${count===2?controllerArt(secondColour(mode)):''}</span>
     <strong>${label}</strong>
-    <span class="player-view">${screenArt(count,together)}<small>${note}</small></span>
+    <span class="player-view">${screenArt(count,screen)}<small>${note}</small></span>
     ${devices}${save}
   </button>`
 }

@@ -40,7 +40,7 @@ export function dippedBeams(ctx:FieldContext){
   pool.frustumCulled=false
   ctx.root.add(pool)
   let x=Infinity,z=Infinity,a=Infinity
-  return (run:RoamDrive)=>{
+  return (run:Pick<RoamDrive,'x'|'z'|'yaw'>)=>{
     if(Math.abs(run.x-x)+Math.abs(run.z-z)<.06 && Math.abs(a-run.yaw)<.003)return
     x=run.x
     z=run.z

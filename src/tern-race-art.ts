@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { featureAnchor } from './course-cards'
 import { coral, gold, ink, sea, snow, type Point } from './race-festival-kit'
 import { terrainFor } from './terrain-height'
 import { Paper, paperTern } from './tern-paper'
@@ -6,6 +7,10 @@ import type { TernPose } from './tern-race'
 import type { Track } from './types'
 
 const wood=0x754332, brass=0xd47b21, cream=0xffee95, ocean=0x064570
+
+const playerStart=featureAnchor('villingadalur.tern','tern.start')
+const ternStart=featureAnchor('villingadalur.tern','tern.launch')
+const finishLine=featureAnchor('villingadalur.tern','tern.finish')
 
 // Local x runs across the road, y is height above it and +z faces
 // approaching drivers. Put the foot of every pole in the actual meadow.
@@ -31,7 +36,7 @@ function markers(track:Track,finish:boolean) {
   const p=new Paper()
   for(const side of [-1,1]){
     if(finish){
-      mount(p,track,1650,side*10.25,5.7)
+      mount(p,track,finishLine,side*10.25,5.7)
       for(let i=0;i<3;i++)for(let j=0;j<5;j++){
         const at=(x:number,y:number):Point=>[side*.62*x,5.6-.62*y+.16*Math.sin(x),.32*Math.sin(x*2)]
         p.panel((i+j)%2?ink:snow,at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1))
@@ -39,7 +44,7 @@ function markers(track:Track,finish:boolean) {
     } else {
       // Matching split pennants at the two staggered starts.
       const h=side===1?5.5:8.8
-      mount(p,track,side===1?1180:1270,side===1?10.8:-21.7,h)
+      mount(p,track,side===1?playerStart:ternStart,side===1?10.8:-21.7,h)
       for(let i=0;i<2;i++){
         const y=h-.15-i*1.2
         const fold:Point=[side*1.76,y-.16,.29]
@@ -138,7 +143,7 @@ export class TernRaceArt {
     this.start.name='Split pennants'
     this.finish.name='Chequered posts'
     const board=new Paper(),car=new Paper(),rival=new Paper()
-    mount(board,track,1720,14,12.3,1664)
+    mount(board,track,finishLine+70,14,12.3,finishLine+14)
     finishBoard(board)
     this.signEnd=board.count
     // Before the finish the feather is unlit above a chequered ribbon.
@@ -162,11 +167,11 @@ export class TernRaceArt {
 
   update(distance:number,time:number,pose:TernPose|undefined,motion:boolean) {
     const at=distance%this.track.length
-    this.root.visible=!!pose && (pose.visible || at>=920 && at<1760)
+    this.root.visible=!!pose && (pose.visible || at>=playerStart-260 && at<finishLine+110)
     if(!this.root.visible || !pose)return
-    this.start.visible=at>=920 && at<1300
-    this.finish.visible=at>=1320 && at<1680
-    this.board.visible=at>=1420 && at<1760
+    this.start.visible=at>=playerStart-260 && at<ternStart+30
+    this.finish.visible=at>=ternStart+50 && at<finishLine+30
+    this.board.visible=at>=ternStart+150 && at<finishLine+110
     this.board.geometry.setDrawRange(0,pose.result?this.signEnd:Infinity)
     this.player.visible=this.board.visible && pose.result==='player'
     this.rival.visible=this.board.visible && pose.result==='tern'

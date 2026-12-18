@@ -16,6 +16,14 @@ export const glueShape:CompressorShape = {threshold:-18, knee:6, ratio:2.5, atta
 // Level of the impact bus over the other effects, after the glue makeup is
 // returned. A large boom lands well above a loudness-normalised song.
 export const impactReferenceDb = 9.5
+// An incoming-item warning outranks every impact, one already sounding
+// included. The impact bus dips by depthDb with the duck's short attack
+// (8 ms time constant), holds while the bell's two strokes ring (the second
+// ends about 0.55 s in) and is back within 2 % of unity after release. The
+// depth keeps the bell 5 dB clear of a 5 m boom in rain, where the rest of
+// the mix already sits only about 6 dB under the bell. With no warning,
+// impacts keep their full level.
+export const warningDuck = {depthDb:24, hold:.55, release:.2} as const
 
 // The music fader up to its default (the slider's resting place) is linear
 // gain. Above it the slider adds at most musicHeadroomDb, so impacts keep
@@ -87,9 +95,10 @@ type DuckParam = Pick<AudioParam,'setTargetAtTime'|'cancelScheduledValues'> &
   {cancelAndHoldAtTime?:AudioParam['cancelAndHoldAtTime']}
 
 // Web Audio has no sidechain input, so each event that matters ducks the music
-// by its own size. A smaller event during a deeper duck, in its hold or its
-// release, never lifts the music: it keeps the depth still applied and can
-// only extend the hold. Audio-rate smoothing, so no zipper noise.
+// by its own size; an item warning ducks the impact bus the same way. A
+// smaller event during a deeper duck, in its hold or its release, never lifts
+// the music: it keeps the depth still applied and can only extend the hold.
+// Audio-rate smoothing, so no zipper noise.
 export class MusicDuck {
   private until = -Infinity
   private depth = 0
@@ -126,11 +135,14 @@ export class MusicDuck {
   }
 }
 
-// Impacts sum here, through the glue, at the reference level above the other effects.
+// Impacts sum here, through the glue, at the reference level above the other
+// effects. The warning gain dips the whole bus under an item warning. It sits
+// after the glue, so the glue's gain reduction cannot fill the dip back in.
 export function impactBus(ctx:BaseAudioContext, out:AudioNode) {
   const input = new GainNode(ctx)
   const glue = new DynamicsCompressorNode(ctx, glueShape)
   const level = new GainNode(ctx, {gain:db(impactReferenceDb - compressorMakeupDb(glueShape))})
-  input.connect(glue).connect(level).connect(out)
-  return input
+  const warning = new GainNode(ctx)
+  input.connect(glue).connect(level).connect(warning).connect(out)
+  return {input, warning}
 }

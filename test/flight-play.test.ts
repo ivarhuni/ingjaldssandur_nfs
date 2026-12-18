@@ -5,6 +5,11 @@ import { drivingSurface } from '../src/field-session'
 import { FlightPlay, flightIntro, flightKey, readFlight } from '../src/flight-play'
 import { flightRoute, flightStart, flightTitle, runway, runwayYaw, touchdown, type FlightId } from '../src/flight-routes'
 import { isIcelandic, setLanguage } from '../src/i18n'
+import { Inputs, keyName } from '../src/input'
+import { FlightCamera } from '../src/flight-world-camera'
+import { ShepherdPlay } from '../src/shepherd-play'
+import { StoryControls } from '../src/story-controls'
+import { PerspectiveCamera, Vector3 } from 'three'
 import { road624 } from '../src/road-624'
 import { terrainFor } from '../src/terrain-height'
 import type { Drive } from '../src/types'
@@ -250,4 +255,304 @@ test('exit, reload and reset preserve independent checkpoints, queued actions an
     arrive(p,()=>p.target===1)
     assert.equal(readFlight(id,blocked).active?.target,1)
   }
+})
+
+
+// Story decision P12 and P13: a hand on the height axis, one rule per aircraft.
+const lifted=(lift:number,throttle=1)=>({...gas,throttle,lift})
+// Fly the route with hold and taps until a fresh leg, far from its goal.
+function leg(p:FlightPlay,target:number) {
+  for(let i=0;i<20*200 && !(p.target>=target && !p.progress && p.distance>200);i++)p.update(.05,{...gas,item:p.canAct})
+  assert.ok(p.target>=target && p.distance>200)
+}
+function handFlight(hz:number) {
+  const p=launch('heli')
+  const run=(seconds:number,input:Drive & {lift?:number})=>{for(let i=0;i<seconds*hz;i++)p.update(1/hz,input)}
+  const marks:Record<string,number[]>={}
+  const mark=(name:string)=>{marks[name]=[p.x,p.y,p.z,p.speed,p.height]}
+  run(20,gas)
+  assert.equal(p.hand,0,'guidance flies while no hand is on the height')
+  mark('cruise')
+  run(4,lifted(1))
+  mark('climb')
+  run(4,lifted(-1))
+  mark('dive')
+  run(6,lifted(0,0))
+  const y=p.y
+  run(5,lifted(0,0))
+  mark('hover')
+  assert.equal(p.y,y,'let go with no pedal, the helicopter holds its height')
+  run(14,lifted(-1,0))
+  mark('down')
+  return {p,run,marks}
+}
+
+test('a scripted hand flight climbs, dives, hovers and sets the helicopter down, the same at 30, 60 and 120 Hz',()=>{
+  const runs=[30,60,120].map(hz=>{
+    const {p,run,marks}=handFlight(hz)
+    assert.ok(marks.climb[4]>marks.cruise[4]+20,'up on the stick climbs')
+    assert.ok(marks.dive[4]<marks.climb[4]-25,'down on the stick dives')
+    assert.equal(marks.hover[3],0,'hands off means hover')
+    assert.equal(p.hand,1)
+    assert.ok(p.settled,'a slow helicopter comes down to the grass')
+    assert.equal(p.height,0)
+    assert.deepEqual([p.speed,p.pitch,p.bank],[0,0,0])
+    run(3,lifted(1,0))
+    assert.ok(p.height>15,'up again lifts off')
+    assert.ok(!p.settled)
+    // The rest of the route by hold and taps alone, with the same presses.
+    let presses=0
+    for(let i=0;i<hz*400 && p.phase==='drive';i++) {
+      const item=p.canAct
+      if(item)presses++
+      p.update(1/hz,{...gas,item})
+      assert.ok(p.y>=ground(p.x,p.z))
+    }
+    assert.equal(p.phase,'outro')
+    assert.equal(p.jobs,p.total)
+    assert.equal(presses,expected.heli.length)
+    return marks
+  })
+  // Every hand manoeuvre steps on the fixed clock: one path at every rate.
+  for(const name of Object.keys(runs[0]))for(const r of runs.slice(1))
+    r[name].forEach((v,i)=>assert.ok(Math.abs(v-runs[0][name][i])<1e-9,name))
+})
+
+test('a hand sets the helicopter down only on open ground: never in the river, on a farm pad or a steep slope',()=>{
+  const slope=(x:number,z:number)=>Math.hypot(ground(x+2,z)-ground(x-2,z),ground(x,z+2)-ground(x,z-2))/4
+  const spots=[
+    ['Áin',132,610,false],['the Sæból yard',-966,-2570,false],['a steep bank',-136,-432,false],['a meadow',-689,-2301,true],
+  ] as const
+  assert.ok(land.wet(132,610) && land.inYard(-966,-2570,6) && slope(-136,-432)>1,'the spots are what they say')
+  for(const [name,x,z,open] of spots) {
+    const p=launch('heli')
+    leg(p,2)
+    p.x=x
+    p.z=z
+    p.y=ground(x,z)+30
+    p.speed=0
+    for(let i=0;i<60*20;i++)p.update(1/60,lifted(-1,0))
+    assert.ok(Math.hypot(p.x-x,p.z-z)<1,name+': held over the spot')
+    if(open) {
+      assert.ok(p.settled,name+': settles')
+      assert.equal(p.height,0)
+    } else {
+      assert.ok(!p.settled,name+': refuses to settle')
+      assert.ok(p.height>3.9,name+': hovers clear at '+p.height)
+    }
+  }
+})
+
+test('a hand held up through the approach still lands from the guided glide',()=>{
+  for(const id of ids) {
+    const p=launch(id)
+    let start=-1,touchdownAt=0
+    for(let i=0;i<60*400 && p.phase==='drive';i++) {
+      const was=p.goal.action
+      p.update(1/60,{...lifted(1),item:p.canAct})
+      if(was==='approach' && p.goal.action==='land')start=p.height
+      if(p.goal.action==='land' && !p.height && !touchdownAt)touchdownAt=runway.project(p.x,p.z).along
+    }
+    assert.equal(p.phase,'outro')
+    assert.ok(start>0 && start<45,id+' starts its landing at '+start+' m')
+    assert.ok(Math.abs(touchdownAt-(id==='heli'?312:touchdown))<4,id+' touches down at '+touchdownAt)
+  }
+})
+
+test('a helicopter flown in high by hand eases onto every job without a jump',()=>{
+  const hz=120
+  const p=launch('heli')
+  let worst=0
+  for(let i=0;i<hz*400 && p.phase==='drive';i++) {
+    const y=p.y,near=p.interact && p.distance<40
+    p.update(1/hz,{...lifted(1),item:p.canAct})
+    if(near)worst=Math.max(worst,Math.abs(p.y-y)*hz)
+  }
+  assert.equal(p.phase,'outro')
+  assert.ok(worst<=15.5,'worst vertical speed near a job '+worst)
+})
+
+// Frame times at a display rate that is not a whole number of fixed steps.
+function frames(kind:'144'|'60 jittered',count:number) {
+  if(kind==='144')return Array.from({length:count},()=>1/144)
+  // Stamps cut to 0.1 ms with a little scheduling jitter, as browsers report them.
+  let seed=7,last=0
+  const out:number[]=[]
+  for(let i=1;i<=count;i++) {
+    seed=(seed*16807)%2147483647
+    const stamp=Math.round((i/60+(seed/2147483647-.5)*.0016)*1e4)/1e4
+    out.push(stamp-last)
+    last=stamp
+  }
+  return out
+}
+
+test('the aircraft is drawn where the fixed clock has carried it, so odd and uneven displays move it evenly',()=>{
+  for(const id of ['plane','heli'] as const)for(const kind of ['144','60 jittered'] as const) {
+    const p=launch(id)
+    leg(p,id==='plane'?6:2)
+    const times=frames(kind,400)
+    let worst=0
+    for(const [i,dt] of times.entries()) {
+      const {x,z,speed}=p
+      p.update(dt,gas)
+      if(i<60)continue
+      const expected=(speed+p.speed)/2*dt
+      worst=Math.max(worst,Math.abs(Math.hypot(p.x-x,p.z-z)-expected)/expected)
+    }
+    assert.ok(worst<.05,id+' at '+kind+' Hz moves unevenly: '+worst.toFixed(3))
+  }
+})
+
+test('the plane always flies forward, trades height for speed and stays between its floor and ceiling',()=>{
+  const p=launch('plane'),hand=launch('plane')
+  leg(p,6)
+  leg(hand,6)
+  const start=hand.y
+  for(let i=0;i<60;i++) {
+    p.update(.05,gas)
+    hand.update(.05,lifted(1))
+  }
+  assert.ok(hand.y>start+20 && hand.y>p.y+10,'up climbs')
+  assert.ok(hand.speed<p.speed-5,'a climb costs speed')
+  let floor=Infinity,ceiling=0
+  for(let i=0;i<30*20;i++) {
+    // Down with no pedal, then up at full pedal.
+    hand.update(.05,i<200?lifted(-1,0):lifted(1))
+    assert.ok(hand.speed>=12,'the plane always flies forward')
+    floor=Math.min(floor,hand.height)
+    ceiling=Math.max(ceiling,hand.height)
+  }
+  assert.ok(floor>=17.99 && floor<19,'down stops at the floor: '+floor)
+  // The ceiling is 150 m over the ground below; a falling slope can add a
+  // step's worth before the hand height follows it down.
+  assert.ok(ceiling>140 && ceiling<152,'up stops at the ceiling: '+ceiling)
+  // Released, the hand height holds a moment, then guidance takes it back.
+  leg(hand,hand.target+1)
+  hand.update(.05,lifted(1))
+  for(let i=0;i<20;i++)hand.update(.05,gas)
+  assert.equal(hand.hand,1)
+  for(let i=0;i<40;i++)hand.update(.05,gas)
+  assert.equal(hand.hand,0)
+})
+
+test('the hay-wing glides: a hand climbs slowly, sinks when let go and soars in an updraft',()=>{
+  const p=launch('haywing')
+  leg(p,9)
+  assert.equal(p.goal.action,'gust')
+  const y=p.y
+  for(let i=0;i<40;i++)p.update(.05,lifted(1))
+  assert.ok(p.y-y<=2.2*2+.01 && p.y>y,'a glider climbs slowly in still air')
+  const top=p.y
+  for(let i=0;i<20;i++)p.update(.05,gas)
+  assert.ok(p.y<top,'let go, it sinks')
+  arrive(p,()=>p.distance<p.goal.radius+30,lifted(1),60)
+  const low=p.y
+  for(let i=0;i<10;i++)p.update(.05,lifted(1))
+  assert.ok(p.y-low>2.2*.5+1,'an updraft is the engine')
+})
+
+test('the horizon stays level in the camera through a hard bank and a hand dive',()=>{
+  const p=launch('plane')
+  const camera=new FlightCamera(),view=new PerspectiveCamera()
+  const right=new Vector3()
+  arrive(p,()=>p.target>=2,gas)
+  for(let i=0;i<400;i++) {
+    p.update(1/60,{...gas,steer:i<200?1:-1,lift:i%160<80?-1:1})
+    camera.update(p,ground,1/60)
+    view.position.copy(camera.eye)
+    view.lookAt(camera.aim)
+    right.set(1,0,0).applyQuaternion(view.quaternion)
+    if(Math.abs(p.bank)>.3)assert.ok(Math.abs(right.y)<1e-9,'the view never rolls with the wings')
+  }
+})
+
+test('the drone lifts by hand, holds that height when let go and gives it back to guidance',()=>{
+  const memory=()=>{let s:string|null=null;return {getItem:()=>s,setItem:(_:string,v:string)=>{s=v}}}
+  const drone=new ShepherdPlay(false,memory())
+  drone.advance()
+  const fly=(seconds:number,input:Drive & {lift?:number},hz=60)=>{for(let i=0;i<seconds*hz;i++)drone.update(1/hz,input)}
+  fly(3,{...idle,steer:.5})
+  const start=drone.drone.altitude
+  fly(4,{...idle,lift:1})
+  assert.ok(drone.drone.altitude>start+10,'up means up')
+  fly(30,{...idle,lift:1})
+  assert.ok(drone.drone.altitude<=24.01,'and stops at the ceiling')
+  fly(3,idle)
+  const held=drone.drone.altitude
+  fly(3,idle)
+  assert.ok(Math.abs(drone.drone.altitude-held)<.5,'hands off, she waits at that height')
+  fly(8,gas)
+  assert.ok(drone.drone.altitude<12,'the pedal flies her again at guidance height')
+})
+
+test('lift reaches the story seat from a stick or two keys per seat, and Drive never carries it',t=>{
+  const original=isIcelandic()?'is':'en'
+  t.after(()=>setLanguage(original))
+  setLanguage('en')
+  const pad={id:'DualSense Wireless Controller',index:0,connected:true,mapping:'standard',axes:[0,0,0,0],
+    buttons:Array.from({length:18},()=>({pressed:false,value:0}))}
+  const pads:typeof pad[]=[]
+  const host=Object.assign(new EventTarget(),{
+    navigator:{getGamepads:()=>pads},localStorage:{getItem:()=>null},
+  }) as unknown as Window
+  const input=new Inputs(host)
+  const key=(code:string,down=true)=>host.dispatchEvent(
+    Object.assign(new Event(down?'keydown':'keyup',{cancelable:true}),{code,repeat:false}))
+  const frame=(crew:StoryControls)=>{input.poll();return crew.frame(input.drive(),true).drive}
+  const solo=new StoryControls(input,'aron',false)
+  assert.equal(frame(solo).lift,undefined)
+  key('KeyE')
+  assert.equal(frame(solo).lift,1)
+  assert.equal('lift' in input.drive(),false,'racing never sees the axis')
+  key('KeyE',false);key('KeyQ')
+  assert.equal(frame(solo).lift,-1)
+  key('KeyQ',false)
+  solo.dispose()
+  const pair=new StoryControls(input,'aron',true)
+  for(const [code,lift] of [['KeyE',1],['KeyQ',-1],['Quote',0],['Slash',0]] as const) {
+    key(code)
+    assert.equal(frame(pair).lift,lift,code+' in the driving seat')
+    key(code,false)
+  }
+  pair.swap()
+  for(const [code,lift] of [['Quote',1],['Slash',-1],['KeyE',0]] as const) {
+    key(code)
+    assert.equal(frame(pair).lift,lift,code+' after the swap')
+    key(code,false)
+  }
+  assert.equal(pair.label('shiftUp'),keyName('Quote'))
+  pair.dispose()
+  pads.push(pad)
+  const stick=new StoryControls(input,'aron',false)
+  pad.axes[1]=-1
+  input.poll()
+  input.device=input.devices[0].label
+  assert.equal(frame(stick).lift,1,'up on the stick means up')
+  pad.axes[1]=.6
+  assert.ok(Math.abs(frame(stick).lift!+.5)<1e-9)
+  pad.axes[1]=.1
+  assert.equal(frame(stick).lift,undefined,'inside the dead zone')
+  assert.equal(stick.label('shiftUp'),'Stick ↑')
+  stick.dispose()
+})
+
+test('a wheel that reports as a standard pad names the height keys, not a stick it cannot lift with',t=>{
+  const original=isIcelandic()?'is':'en'
+  t.after(()=>setLanguage(original))
+  setLanguage('en')
+  const wheel={id:'Logitech G29 Driving Force Racing Wheel',index:0,connected:true,mapping:'standard',axes:[0,0,0,0],
+    buttons:Array.from({length:18},()=>({pressed:false,value:0}))}
+  const host=Object.assign(new EventTarget(),{
+    navigator:{getGamepads:()=>[wheel]},localStorage:{getItem:()=>null},
+  }) as unknown as Window
+  const input=new Inputs(host)
+  input.poll()
+  input.device=input.devices[0].label
+  assert.equal(input.devices[0].standard,true)
+  const solo=new StoryControls(input,'aron',false)
+  assert.equal(input.lift(input.devices[0]),0,'the wheel has no height stick')
+  assert.equal(solo.label('shiftUp'),keyName('KeyE'))
+  assert.equal(solo.label('shiftDown'),keyName('KeyQ'))
+  solo.dispose()
 })

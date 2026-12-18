@@ -23,7 +23,7 @@ function table() {
 }
 
 const vertex = /* glsl */ `
-  uniform float time;
+  uniform float phase;
   uniform float level;
   uniform float aspect;
   attribute vec4 streak;
@@ -35,7 +35,7 @@ const vertex = /* glsl */ `
     vec2 ndc = vec2(pixel.x / aspect, pixel.y);
     // The Chebyshev radius keeps every vertex outside the central third.
     ndc /= max(abs(ndc.x), abs(ndc.y));
-    float cycle = fract(streak.z + time * streak.w * (.9 + 1.6 * level));
+    float cycle = fract(streak.z + phase * streak.w);
     float near = .42 + .2 * streak.y + .9 * cycle;
     float far = near + (.05 + .2 * level) * (.6 + .8 * cycle);
     vec2 across = normalize(vec2(-pixel.y / aspect, pixel.x)) * (.0024 + .0036 * level);
@@ -62,10 +62,12 @@ const fragment = /* glsl */ `
 export class SpeedStreaks {
   readonly mesh: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>
   private readonly uniforms = {
-    time: { value: 0 }, level: { value: 0 }, aspect: { value: 1 }, colour: { value: streakColour },
+    phase: { value: 0 }, level: { value: 0 }, aspect: { value: 1 }, colour: { value: streakColour },
   }
   private lens?: T.Camera
   private shown = 0
+  // One running phase per split-screen lens, each at its own driver's level.
+  private readonly phases = [0, 0]
 
   constructor() {
     const geometry = new T.InstancedBufferGeometry()
@@ -97,13 +99,16 @@ export class SpeedStreaks {
 
   /**
    * `level` 0..1 from speed and boost. `warm` draws one invisible quad so
-   * the program links behind the loading screen.
+   * the program links behind the loading screen. `seat` picks the lens's phase.
    */
-  update(cam: T.PerspectiveCamera, level: number, dt: number, motion: boolean, warm = false) {
+  update(cam: T.PerspectiveCamera, level: number, dt: number, motion: boolean, warm = false, seat: 0 | 1 = 0) {
     const shown = motion && level > 0 ? Math.min(1, level) : 0
     this.lens = cam
     this.shown = shown
-    if (dt > 0) this.uniforms.time.value = (this.uniforms.time.value + dt) % 600
+    // Integrate the level-scaled rate: scaling the whole elapsed time by the
+    // current level would jump every streak whenever boost or speed changes.
+    if (dt > 0) this.phases[seat] = (this.phases[seat] + dt * (.9 + 1.6 * shown)) % 600
+    this.uniforms.phase.value = this.phases[seat]
     this.uniforms.aspect.value = cam.aspect
     const geometry = this.mesh.geometry
     geometry.instanceCount = warm ? 1 : Math.ceil(count * shown)
@@ -118,6 +123,7 @@ export class SpeedStreaks {
 
   reset() {
     this.hide()
-    this.uniforms.time.value = 0
+    this.phases.fill(0)
+    this.uniforms.phase.value = 0
   }
 }

@@ -64,7 +64,7 @@ export class SplitSession {
   private hints:readonly [SeatHints,SeatHints]
 
   constructor(host:HTMLElement,readonly controls:SplitControls,first:Race,tune:Tune,drivers:DriverPair) {
-    this.grid=new SplitRace(first,tune)
+    this.grid=new SplitRace(first,tune,drivers[1].id)
     this.top=new Motion(first,true)
     this.bottom=new Motion(this.second,true)
     this.hud=new SplitHud(host,drivers)

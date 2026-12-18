@@ -6,7 +6,7 @@ import { road624 } from '../src/road-624'
 import { makeStoryActors } from '../src/story-actors'
 import { Figure } from '../src/story-figure'
 import { chestPatch, overallRings } from '../src/story-suits'
-import { aronHead, headBand, tiers } from '../src/story-aron-head'
+import { aronHead, FEATURES, headBand, noseBridge, skinColour, tiers } from '../src/story-aron-head'
 
 const smooth=T.MathUtils.smoothstep
 // Visible within the actor. The director hides and shows the whole family.
@@ -217,6 +217,107 @@ test('the pilot headset band arches clear of Aron’s hair and fringe',()=>{
       const c=band.getPointAt(i/40)
       // The band tube is .95 cm thick.
       for(const p of hair)assert.ok(c.distanceTo(p)-.95>.3,'band touches hair at '+c.toArray())
+    }
+  }
+})
+
+// Aron is drawn a year or two older than the first Sandur Aron: a school-age
+// child of 115 to 118 cm beside Jói's 175, with a head about a quarter of
+// his height (Jói is five heads tall) and eyes clearly smaller than the
+// 6.28 x 7.50 cm opening he had.
+test('Aron reads as five or six beside Jói: height, head ratio and eye size',()=>{
+  const {root,aron,joi,pose}=makeStoryActors()
+  pose(1.67,true,true)
+  root.updateMatrixWorld(true)
+  const tall=(actor:T.Object3D)=>{const b=new T.Box3().setFromObject(actor,true);return b.max.y-b.min.y}
+  const height=tall(aron)
+  assert.ok(height>=1.15 && height<=1.18,'height '+height)
+  assert.ok(Math.abs(tall(joi)-1.75)<.02)
+  // Measure in each head's own frame, so the turn of the head does not count.
+  function headBox(actor:T.Object3D,filter=(_:T.Mesh)=>true) {
+    const head=actor.getObjectByName('Head')!, inverse=new T.Matrix4().copy(head.matrixWorld).invert(), box=new T.Box3()
+    head.traverse(n=>{
+      if(!(n instanceof T.Mesh)||!shown(n)||!filter(n))return
+      const m=new T.Matrix4().multiplyMatrices(inverse,n.matrixWorld), p=n.geometry.attributes.position
+      for(let i=0;i<p.count;i++)box.expandByPoint(new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(m))
+    })
+    return box.applyMatrix4(new T.Matrix4().makeScale(head.scale.x*.01,head.scale.y*.01,head.scale.z*.01))
+  }
+  const head=headBox(aron), size=head.getSize(new T.Vector3())
+  const heads=height/size.y, joiHeads=tall(joi)/headBox(joi).getSize(new T.Vector3()).y
+  assert.ok(heads>=4.1 && heads<=4.6,'heads tall '+heads)
+  assert.ok(joiHeads>heads+.3,'Jói '+joiHeads+' heads, Aron '+heads)
+  // Both eyeballs together, then one: was 7.3 x 8.3 cm each on the first Sandur Aron.
+  const pair=headBox(aron,m=>m.name==='Eye white · surface').getSize(new T.Vector3())
+  assert.ok(pair.x<.115,'eye span '+pair.x)
+  const one=headBox(aron,m=>m.name==='Eye white · surface'&&m.parent!.parent!.parent!.position.x>0).getSize(new T.Vector3())
+  assert.ok(one.x<=.042 && one.y<=.038,'eyeball '+one.x+' x '+one.y)
+  assert.ok(one.y<one.x,'eyes wider than tall')
+  assert.ok(one.x/size.x<=.16,'eye width share '+one.x/size.x)
+})
+
+test('the nose bridge starts below the lower lids, fades in from a point and is never lighter than his skin',()=>{
+  const E=FEATURES.eye
+  // The eye white is a squashed sphere sunk E.inset into the face, so the
+  // opening ends this far below the eye line.
+  const lowerLid=E.y-E.R*E.sy*Math.sqrt(1-(E.inset/(E.R*E.sz))**2)
+  const luminance=(c:T.Color)=>.2126*c.r+.7152*c.g+.0722*c.b
+  for(const tier of ['L0','L1','L2'] as const) {
+    const g=noseBridge(new Figure(new T.MeshBasicMaterial()),tiers[tier])
+    const p=g.attributes.position, colour=g.attributes.color, v=new T.Vector3(), c=new T.Color(), skin=new T.Color()
+    const box=new T.Box3().setFromBufferAttribute(p as T.BufferAttribute)
+    assert.ok(box.max.y<=lowerLid,tier+' bridge top '+box.max.y.toFixed(2)+' above the lower lid '+lowerLid.toFixed(2))
+    // No blunt top end: the top fifth of the ridge is a fraction of its widest.
+    let topWidth=0
+    for(let i=0;i<p.count;i++) {
+      v.fromBufferAttribute(p,i)
+      if(v.y>box.max.y-.2*(box.max.y-box.min.y))topWidth=Math.max(topWidth,Math.abs(v.x))
+      c.fromBufferAttribute(colour as T.BufferAttribute,i)
+      skinColour(v.x,v.y,v.z,skin)
+      assert.ok(luminance(c)<=luminance(skin)+1e-6,tier+' bridge lighter than the skin at '+v.toArray().map(n=>n.toFixed(2)))
+    }
+    assert.ok(2*topWidth<=.35*(box.max.x-box.min.x),tier+' blunt top '+(2*topWidth).toFixed(2)+' of '+(box.max.x-box.min.x).toFixed(2))
+  }
+})
+
+// Normal child teeth: one row of small upper teeth that touch, with no
+// centre gap and no big front pair, hanging about half a centimetre from
+// under the upper lip. Seen straight on, on every tier and both mouths.
+test('Aron shows one neat row of small upper teeth with no centre gap',()=>{
+  for(const [id,L] of Object.entries(tiers)) {
+    const holder=new T.Group()
+    aronHead(new Figure(new T.MeshBasicMaterial()),holder,0,L,['smile','grin'])
+    holder.updateMatrixWorld(true)
+    for(const kind of ['smile','grin']) {
+      const meshes:T.Mesh[]=[]
+      holder.getObjectByName('Mouth · '+kind)!.traverse(n=>{if(n instanceof T.Mesh)meshes.push(n)})
+      assert.ok(meshes.length)
+      const white=(x:number,y:number)=>{
+        const hit=new T.Raycaster(new T.Vector3(x,y,40),new T.Vector3(0,0,-1)).intersectObjects(meshes,false)[0]
+        if(!hit?.face)return false
+        const tint=(hit.object as T.Mesh).geometry.attributes.color, c=new T.Color(0,0,0)
+        for(const i of [hit.face.a,hit.face.b,hit.face.c])c.add(new T.Color(tint.getX(i),tint.getY(i),tint.getZ(i)))
+        c.multiplyScalar(1/3)
+        // Linear colour: the shaded tooth under the lip is still far paler than skin.
+        return c.r>.75 && c.g>.68 && c.b>.55
+      }
+      const y0=FEATURES.mouth.y, columns:number[]=[]
+      let reach=0
+      for(let x=0;x<=4&&x<=reach+.3;x+=.05) {
+        let tall=0
+        for(let y=y0+1.5;y>y0-1;y-=.02)if(white(x,y)&&white(-x,y))tall+=.02
+        columns.push(tall)
+        if(tall>0)reach=x
+      }
+      const where=id+' '+kind
+      // White at the very centre, and no column without white across the row.
+      assert.ok(columns[0]>=.3,where+' centre tooth '+columns[0].toFixed(2))
+      // The ends of the row are rounded off, so look inside them.
+      const row=columns.slice(0,Math.round(reach*.9/.05))
+      assert.ok(row.every(t=>t>=.15),where+' a gap in the row: '+row.map(t=>t.toFixed(2)).join(' '))
+      // A row across the smile, not two front teeth; each column about half a centimetre.
+      assert.ok(reach>=2,where+' row reaches '+reach.toFixed(2))
+      assert.ok(Math.max(...columns)<=.56,where+' teeth '+Math.max(...columns).toFixed(2)+' tall')
     }
   }
 })

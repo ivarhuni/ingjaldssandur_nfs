@@ -4,6 +4,7 @@ import { cars, makeTune } from '../src/cars'
 import { DriftKite } from '../src/drift-kite'
 import { Race } from '../src/race'
 import { racingTracks, tracks } from '../src/tracks'
+import { onTodaysDeck } from './item-roster'
 
 const track=racingTracks.find(t=>t.id==='hals')!
 const car=cars.find(c=>c.id==='cx30')!,tune=makeTune(car)
@@ -90,10 +91,10 @@ test('a caught release banks on first thrust, then settles over 15 metres and re
   }
 })
 
-test('assisted pack nudges lift the sail, three holds bank it and a real item delays the bank',()=>{
+test('assisted pack nudges lift the sail, three holds bank it and a real item delays the bank',()=>onTodaysDeck(()=>{
   for(const [seconds,expected,seed,tap] of [
     [0,0,624],[.25,0,624],[1,1,624],[1.2,2,624],[2,3,624],
-    [1,1,53],[1,1,53,2011], // Pause an earned burst behind the item.
+    [1,1,34],[1,1,34,2011], // Pause an earned burst behind the item.
   ]){
     const race=new Race(track,car,tune,false,'rookie',0,true)
     race.seedGrid(seed)
@@ -119,9 +120,9 @@ test('assisted pack nudges lift the sail, three holds bank it and a real item de
     assert.equal(tier,expected)
     assert.equal(bank>.95,expected>0)
     assert.equal(peak>.2,seconds>0)
-    if(seed===53)assert.ok(held>60 && release>2070)
+    if(seed===34)assert.ok(held>60 && release>2070)
   }
-})
+}))
 
 test('a successful recovery clears the kite together with the stored drift',()=>{
   const race=new Race(track,car,tune,false,'rookie')
@@ -136,10 +137,10 @@ test('a successful recovery clears the kite together with the stored drift',()=>
   assert.equal(kite.lift,0)
 })
 
-test('stopping with the handbrake held clears an item-delayed burst before the driver releases',()=>{
+test('stopping with the handbrake held clears an item-delayed burst before the driver releases',()=>onTodaysDeck(()=>{
   const race=new Race(track,car,tune,false,'rookie',0,true)
-  race.seedGrid(53)
-  race.items.setSeed(53)
+  race.seedGrid(34)
+  race.items.setSeed(34)
   const kite=race.driftKite!
   let ticks=0
   for(let i=0;i<14000 && race.player.distance<2011;i++){
@@ -158,4 +159,4 @@ test('stopping with the handbrake held clears an item-delayed burst before the d
   assert.equal(kite.lift,0)
   for(let i=0;i<120;i++)race.step(dt,gas)
   assert.equal(kite.release,0)
-})
+}))

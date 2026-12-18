@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ceilingDb, clipMarginDb, compressorMakeupDb, db, defaultMusicFader, glueShape, musicFaderGain,
-  musicHeadroomDb, musicLiftDb, MusicDuck, softClipCurve } from '../src/mix-bus'
+  musicHeadroomDb, musicLiftDb, MusicDuck, softClipCurve, warningDuck } from '../src/mix-bus'
 
 test('the returned makeup matches the gain a DynamicsCompressorNode adds', () => {
   // Offline renders of a 1 kHz sine at -40 dBFS through each shape, in headless Chromium.
@@ -38,14 +38,14 @@ test('the music fader is unchanged up to its default and adds only the headroom 
   assert.equal(musicFaderGain(3), musicFaderGain(1))
 })
 
-function duckRig() {
+function duckRig(deepest?:number) {
   const calls:string[] = []
   const gain = {
     cancelAndHoldAtTime(t:number) { calls.push('hold@'+t); return gain },
     cancelScheduledValues(t:number) { calls.push('cancel@'+t); return gain },
     setTargetAtTime(v:number, t:number, k:number) { calls.push(v.toFixed(3)+'@'+t+'/'+k.toFixed(3)); return gain },
   }
-  return {calls, duck:new MusicDuck(gain as unknown as AudioParam)}
+  return {calls, duck:new MusicDuck(gain as unknown as AudioParam, deepest)}
 }
 
 test('a smaller event inside a deeper duck never lifts the music', () => {
@@ -80,4 +80,32 @@ test('a small event in the release of a big duck keeps the depth still applied',
   assert.ok(Math.abs(target - db(-still)) < 1e-3, 'no lift: '+calls.join(' '))
   assert.equal(calls[2], '1.000@1.55/0.350', 'the long release is kept')
   assert.ok(duck.applied(20) < .01)
+})
+
+test('an item warning ducks the impact bus fast and lets go as the bell rings out', () => {
+  const {depthDb, hold, release} = warningDuck
+  // The studio builds this duck with the warning depth as its floor.
+  const {calls, duck} = duckRig(depthDb)
+  duck.duck(2, depthDb, hold, release)
+  assert.deepEqual(calls, ['hold@2', db(-24).toFixed(3)+'@2/0.008', '1.000@2.55/0.050'])
+  // A bell 3 dB under a 5 m boom, with the rest of a rainy mix about 6 dB
+  // under it, keeps 5 dB only once the boom is some 20 dB down.
+  assert.ok(depthDb >= 20 && depthDb <= 24, String(depthDb))
+  // Attack: a one-pole glide with the scheduled time constant is 20 dB
+  // down 30 ms after the bell's first stroke and within 1 dB by 45 ms.
+  const constant = +calls[1].split('/')[1]
+  const downAt = (s:number) => -20 * Math.log10(db(-depthDb) + (1 - db(-depthDb)) * Math.exp(-s / constant))
+  assert.ok(downAt(.03) >= 20, String(downAt(.03)))
+  assert.ok(downAt(.045) > depthDb - 1, String(downAt(.045)))
+  // Held through both strokes (the second starts at 0.184 s and rings 0.365 s).
+  assert.ok(hold >= .184 + .365 - .001)
+  assert.equal(duck.applied(2.5), depthDb)
+  // Release: back within 2 % of unity 0.75 s after the bell, never later.
+  assert.ok(duck.applied(2 + hold + release) < .2, String(duck.applied(2.75)))
+  assert.ok(hold + release <= .75)
+  calls.length = 0
+  // A second warning mid-dip keeps the depth and holds on for its own bell.
+  duck.duck(2.3, depthDb, hold, release)
+  assert.deepEqual(calls.slice(0, 2), ['hold@2.3', db(-24).toFixed(3)+'@2.3/0.008'])
+  assert.ok(Math.abs(+calls[2].split('@')[1].split('/')[0] - 2.85) < 1e-9, calls[2])
 })

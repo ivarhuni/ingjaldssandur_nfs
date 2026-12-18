@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cars, makeTune } from '../src/cars'
-import { ChristmasDrive, christmasKey, christmasStops, readChristmas } from '../src/christmas-drive'
+import { ChristmasDrive, christmasConvoy, christmasKey, christmasStops, readChristmas } from '../src/christmas-drive'
 import { bridge } from '../src/descent'
 import { setLanguage } from '../src/i18n'
 import { road624 } from '../src/road-624'
@@ -196,4 +196,27 @@ test('a malformed or unwritable Christmas journal cannot block the route',()=>{
   go(drive)
   assert.equal(readChristmas(denied).active?.seed,64)
   assert.equal(new ChristmasDrive(true,undefined,denied).phase,'drive')
+})
+
+test('the convoy home waits on the ploughed road record of mission 16',()=>{
+  assert.equal(christmasConvoy.ploughed(),undefined)
+})
+
+test('a mid-stop checkpoint from a build that counted eight lights resumes as whole rounds',()=>{
+  const store=memory()
+  const {drive,tick}=start(store,false,881)
+  go(drive)
+  for(let frame=0;frame<6000 && drive.phase==='drive';frame++)tick({...gas,helper:true,boost:true})
+  assert.equal(drive.phase,'game')
+  drive.milestone(2)
+  const marked=JSON.parse(store.getItem(christmasKey)!)
+  assert.equal(readChristmas(store).active?.earned,2)
+  // v1.2.0 and v1.3.0 wrote the same shape with no format mark and earned
+  // counted out of 8; rounds of 3, 3 and 2 lights end at 3, 6 and 8.
+  for(const [lights,rounds] of [[0,0],[2,0],[3,1],[5,1],[6,2],[7,2],[8,3]]) {
+    const {format,...old}=marked
+    assert.equal(format,2)
+    const legacy=memory(JSON.stringify({...old,active:{...old.active,earned:lights}}))
+    assert.equal(readChristmas(legacy).active?.earned,rounds,lights+' of 8 lights')
+  }
 })

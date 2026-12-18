@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cars } from '../src/cars'
 import { Cup, cupKey, splitCupKey } from '../src/cup'
+import { cupRoutes } from '../src/cup-routes'
+import { writeCupSave } from '../src/cup-saves'
 import { setLanguage } from '../src/i18n'
 import { plateStyles, type PlateStyle } from '../src/plates'
 import { readProfile } from '../src/profile'
@@ -103,6 +105,25 @@ test('a split-screen Cup checkpoint restores the stamps of its finished rounds',
   const session=family(new Map([[splitCupKey,checkpoint]]))
   session.restoreProgress(readProfile(null))
   assert.deepEqual(session.styles(),[...free,'aurora'])
+  assert.equal(session.notices.length,0)
+})
+
+test('archived split-screen Cup checkpoints restore their finished rounds too',()=>{
+  // Two split Cups each finish a round; the second archives the first under its route slot.
+  const data=new Map<string,string>()
+  const saves={getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>{data.set(key,value)},
+    removeItem:(key:string)=>{data.delete(key)}}
+  for(const id of ['fair','bridge']) {
+    const cup=new Cup(cars[0],cupRoutes.find(route=>route.id===id)!.tracks,'rookie',false,cars[1])
+    const track=cup.raceTrack
+    const racers=[cup.player,...cup.rivals].map((car,i)=>({car,distance:track.laps*track.length,finished:200-i}))
+    cup.record({track,player:racers[0],racers})
+    writeCupSave(saves,cup,cup.checkpoint()!)
+  }
+  assert.deepEqual([...data.keys()].sort(),[splitCupKey,splitCupKey+'.fair'])
+  const session=family(data)
+  session.restoreProgress(readProfile(null))
+  assert.deepEqual(session.styles(),[...free,'aurora','glacier'])
   assert.equal(session.notices.length,0)
 })
 

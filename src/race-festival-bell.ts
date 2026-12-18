@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { featureAnchor, featureLink } from './course-cards'
 import { makeTrackFrame } from './tracks'
 import { makeJumpPose, sampleJump } from './race-jumps'
 import { coral, Craft, gold, ink, pivot, sea, snow, tau, type Festival } from './race-festival-kit'
@@ -71,6 +72,11 @@ function bells(fair:Festival,root:T.Group) {
   return mesh
 }
 
+// The relay arrives with the call, dips under the first ramp and leaves
+// after the fork gate.
+const call=featureAnchor('brekka.bell','bell.call'),gate=featureAnchor('brekka.bell','bell.gate')
+const ramp=featureLink('brekka.bell','bell.ramp')?.start ?? NaN
+
 export function bellFlight(fair:Festival) {
   const root=pivot(fair.root,'Brekka · bell relay',0,300)
   const flags=[streamer(fair,root,-1),streamer(fair,root,1)]
@@ -88,9 +94,9 @@ export function bellFlight(fair:Festival) {
     root.visible=false
     if(!pose?.side)return
     const d=motion?station:pose.at
-    if(d<289||d>=735)return
-    const arrive=motion?smooth(d,289,299):1
-    const depart=motion?smooth(d,691,735):0
+    if(d<call-1||d>=gate+105)return
+    const arrive=motion?smooth(d,call-1,call+9):1
+    const depart=motion?smooth(d,gate+61,gate+105):0
     const {position,forward,right}=fair.track.at(d,frame)
     sampleJump(fair.track,d,0,jump)
     root.position.copy(position).addScaledVector(forward,26)
@@ -111,8 +117,8 @@ export function bellFlight(fair:Festival) {
       const small=invite?.7:.49
       const scale=chosen?.76+.24*open+.15*ring:small+(.76-small)*(1-open)
       flag.scale.setScalar(scale*arrive)
-      const dip=1.75*smooth(d,417,445)*(1-smooth(d,474,505))
-      flag.position.set(side*12+(side<0?3.4*smooth(d,395,462):0),.36*wave+.6*ring-dip,0)
+      const dip=1.75*smooth(d,ramp,ramp+28)*(1-smooth(d,ramp+57,ramp+88))
+      flag.position.set(side*12+(side<0?3.4*smooth(d,ramp-22,ramp+45):0),.36*wave+.6*ring-dip,0)
       flag.rotation.set(0,-side*.26,side*.04+wave*(invite?.18:.062))
       flag.updateMatrix()
       if(caught&&!success)hang(flag,chosen?-side*1.16*(1-landing):0,-2.48,1,.15*wave)

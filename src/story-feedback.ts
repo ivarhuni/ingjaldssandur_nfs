@@ -17,11 +17,13 @@ export interface StoryFeedbackFrame {
 export interface StoryFeedbackSource {
   readonly story:Pick<StoryPlay,'streak'|'interact'> & {readonly game?:{readonly play:{readonly score:number}}}
   readonly run:Pick<RoamDrive,'impact'>
+  // The chapter's events on the impact bus (src/story-impacts.ts).
+  readonly impacts?:{readonly impact:number}
 }
 
 // Until the controls carry Kvitta, the recover edge is the same button.
-export function storyFeedbackFrame({story,run}:StoryFeedbackSource,input:StoryInput & {kvitta?:boolean}):StoryFeedbackFrame {
-  return {run:story,reached:story.streak,handoff:story.interact,impact:run.impact,
+export function storyFeedbackFrame({story,run,impacts}:StoryFeedbackSource,input:StoryInput & {kvitta?:boolean}):StoryFeedbackFrame {
+  return {run:story,reached:story.streak,handoff:story.interact,impact:Math.max(run.impact,impacts?.impact ?? 0),
     kvitta:'kvitta' in input ? !!input.kvitta : input.reset,page:story.game?.play.score ?? -1}
 }
 

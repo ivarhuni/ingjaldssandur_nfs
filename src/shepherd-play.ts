@@ -1,4 +1,12 @@
+import { FixedClock, fixedStep } from './fixed-clock'
 import type { Drive } from './types'
+
+// lift is the story seat's height axis (decision P12): up means up.
+type Controls=Drive & {lift?:number}
+// A hand on the height moves the drone at this many m/s between a floor
+// and a ceiling. Let go, she stays at that height (hands off means
+// hover); guidance takes the height back once the pedal flies her again.
+const liftRate=5,lowest=2.5,highest=24,handHold=1.5
 
 // Temporary pens and grazing spots for this episode in the Brekka coordinate
 // frame. The opening faces +X. Keep all three approaches in the meadow.
@@ -62,7 +70,10 @@ export class ShepherdPlay {
   private action=false
   private turn=0
   private callTime=0
-  private remainder=0
+  private readonly clock=new FixedClock()
+  private handAlt?:number
+  private handIdle=0
+  private holding=false
   free=false
   found=false
   guided=false
@@ -117,7 +128,7 @@ export class ShepherdPlay {
     }
   }
 
-  update(dt:number,input:Drive) {
+  update(dt:number,input:Controls) {
     if(this.phase!=='drive')return
     if(input.handbrake&&!this.held)this.free=!this.free
     this.held=input.handbrake
@@ -127,27 +138,31 @@ export class ShepherdPlay {
       this.turn=0
       this.drone.yaw=heading(this.drone,this.target)
       this.drone.vx=this.drone.vz=0
+      this.handAlt=undefined
     }
     if(input.item&&!this.action) {
       this.callTime=4
       this.pulse=1
     }
     this.action=!!input.item
-    this.remainder+=Math.min(.1,dt)
-    const step=1/60
-    while(this.remainder+1e-10>=step && this.phase==='drive') {
-      this.remainder-=step
+    const lift=Number.isFinite(input.lift)?clamp(input.lift!,-1,1):0
+    this.holding=Math.abs(lift)>(this.holding?.06:.1)
+    // The flock and the drone step on the shared fixed 120 Hz clock.
+    this.clock.add(Math.min(.1,dt))
+    const step=fixedStep
+    while(this.phase==='drive' && this.clock.step()) {
       this.time+=step
       this.callTime=Math.max(0,this.callTime-step)
       this.pulse=Math.max(0,this.pulse-step*.7)
       this.celebration=Math.max(0,this.celebration-step)
       this.aim()
-      this.fly(step,input)
+      this.fly(step,input,this.holding?lift:0)
       this.gather(step)
     }
+    this.clock.settle()
   }
 
-  private fly(dt:number,input:Drive) {
+  private fly(dt:number,input:Drive,lift=0) {
     const d=this.drone
     const steering=Math.abs(input.steer)>.08
     this.manual=steering?.95:Math.max(0,this.manual-dt)
@@ -177,8 +192,16 @@ export class ShepherdPlay {
     // Climb over Brekka, the barns and wires, and come low in the pasture.
     const clearance=clamp((106-Math.hypot(d.x-12,d.z+31))/36,0,1)*
       clamp((12-d.z)/18,0,1)
-    const height=this.guided&&this.found&&this.distance<13?4.25:input.boost?14:input.brake?3.5:6
-    d.altitude+=((height+(19-height)*clearance)-d.altitude)*dt*2
+    if(lift) {
+      this.handAlt=clamp((this.handAlt??d.altitude)+lift*liftRate*dt,lowest,highest)
+      this.handIdle=0
+    } else if(this.handAlt!==undefined) {
+      this.handIdle+=dt
+      if(this.guided && this.handIdle>handHold)this.handAlt=undefined
+    }
+    const preset=this.guided&&this.found&&this.distance<13?4.25:input.boost?14:input.brake?3.5:6
+    const height=this.handAlt??preset
+    d.altitude+=((Math.max(height,height+(19-height)*clearance))-d.altitude)*dt*2
   }
 
   private gather(dt:number) {

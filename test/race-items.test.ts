@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { baleTime, itemHint, itemKinds, itemName, itemTime, oilFootprint, oilTime, practiceItemKinds, recentGuard, RaceItems } from '../src/race-items'
+import { baleTime, legacyReaction, itemHint, itemKinds, itemName, itemTime, oilFootprint, oilTime, practiceItemKinds, recentGuard, RaceItems } from '../src/race-items'
 import { setLanguage } from '../src/i18n'
 import { road624 } from '../src/road-624'
 import { racingTracks, tracks } from '../src/tracks'
@@ -9,6 +9,9 @@ import { Race } from '../src/race'
 import { raceStunts } from '../src/race-stunts'
 import { forkMedian } from '../src/race-forks'
 import type { Drive } from '../src/types'
+import { reactionSpec, type ReactionClass } from '../src/item-core'
+import { controlLocked } from '../src/reaction-pose'
+import { onTodaysDeck } from './item-roster'
 
 const dt=1/120
 const track=tracks[0]
@@ -249,7 +252,7 @@ test('a queued press spends only one prize even when held through the next picku
   assert.equal(a.cooldown,0)
   racers[0].distance=b.distance
   racers[0].lateral=b.lateral
-  tick(items,1,true)
+  tick(items,itemTime.rolling+.1,true)
   assert.ok(items.player.held)
   assert.equal(items.player.rolling,0)
   tick(items,dt,false)
@@ -293,7 +296,7 @@ test('a held item key before collection is never an edge on the awarded prize',(
   const held={...go,item:true}
   items.step(dt,held)
   racers[0].distance=items.gates[0].distance
-  for(let n=0;n<100;n++)items.step(dt,held)
+  for(let n=0;n<(itemTime.rolling+.1)/dt;n++)items.step(dt,held)
   assert.ok(items.player.held)
   assert.equal(items.itemQueued,false)
   assert.equal(items.events.some(e=>e.kind==='use'),false)
@@ -806,7 +809,8 @@ test('a forward bale telegraphs its chase and a timed guard protects the target'
     assert.equal(items.events.at(-1)?.kind,block?'block':'hit')
     assert.equal(items.events.at(-1)?.racer,1)
     assert.equal(items.events.at(-1)?.owner,0)
-    assert.equal(racers[1].speed,block?36:36*.73)
+    // A bale is the flip class: speed x0.40 at full severity.
+    assert.equal(racers[1].speed,block?36:36*.4)
     assert.equal(racers[0].speed,36)
     assert.equal(items.player.turbo>0,!block)
     items.stepAll(dt,[{throttle:1},{}])
@@ -846,7 +850,8 @@ test('a Pro challenge for first gives either seat the same longer pass, without 
       if(items.states[target].hit)break
       for(const r of racers)r.distance+=r.speed*dt
     }
-    assert.equal(racers[target].speed,36*.78)
+    // A tyre is the spin class: speed x0.60 at full severity.
+    assert.equal(racers[target].speed,36*.6)
     const seconds=level==='pro' && first?3.5:2.4
     assert.equal(items.player.turbo,seconds)
     assert.equal(items.turboDuration,seconds)
@@ -1364,7 +1369,7 @@ test('bots seek cogs and spend prizes, while pass and play racers only encounter
   assert.equal(b.items.player.pad,0)
 })
 
-test('all race item labels and action hints are available in both languages',()=>{
+test('all race item labels and action hints are available in both languages',()=>onTodaysDeck(()=>{
   try {
     setLanguage('is')
     const is=itemKinds.map(kind=>[itemName(kind),itemHint(kind)])
@@ -1377,7 +1382,7 @@ test('all race item labels and action hints are available in both languages',()=
       }
     }
   } finally {setLanguage('en')}
-})
+}))
 
 test('assisted Rookie also protects a short bale with less than a second to respond',()=>{
   for(const assisted of [false,true]){
@@ -1394,4 +1399,192 @@ test('assisted Rookie also protects a short bale with less than a second to resp
     assert.equal(!!contact.deflected,assisted)
     assert.equal(items.player.hit>0,!assisted)
   }
+})
+
+test('every seat rolls the same 1.5 s reveal, and the stamp names the prize drawn at pickup',()=>{
+  assert.equal(itemTime.rolling,1.5)
+  const racers=[driver(),driver(56),driver(-40),driver(90)]
+  const items=new RaceItems(track,racers,'club')
+  const row=items.gates.filter(g=>g.kind==='crate')
+  for(const [i,d] of racers.entries())Object.assign(d,{distance:row[0].distance,lateral:row[i%row.length].lateral})
+  items.stepAll(dt,racers.map(()=>({})))
+  const drawn=items.states.map(s=>s.held)
+  const first=items.events.filter(e=>e.kind==='pickup')
+  for(const s of items.states)if(s.held)assert.equal(s.rolling,itemTime.rolling)
+  const seen=new Map<number,(typeof items.events)[number]>()
+  for(let t=0;t<itemTime.rolling+.05;t+=dt){
+    for(const e of items.events)seen.set(e.id,e)
+    items.stepAll(dt,racers.map(()=>({})))
+  }
+  for(const e of items.events)seen.set(e.id,e)
+  const reveals=[...seen.values()].filter(e=>e.kind==='reveal')
+  assert.ok(first.length>=2)
+  for(const pickup of first){
+    assert.ok(pickup.bucket)
+    const mine=reveals.filter(e=>e.racer===pickup.racer)
+    assert.equal(mine.length,1)
+    assert.equal(mine[0].item,drawn[pickup.racer])
+    assert.equal(mine[0].item,pickup.item)
+  }
+})
+
+test('a press during the reel slams it, never under 0.4 s in all, and uses the prize exactly once',()=>{
+  for(const wait of [0,.05,.2,.6,1.1,1.4]){
+    const {items,racers}=game()
+    racers[0].distance=items.gates[0].distance
+    items.step(dt,go)
+    const prize=items.player.held
+    assert.ok(prize)
+    let elapsed=dt
+    for(;elapsed<wait;elapsed+=dt)items.step(dt,go)
+    const before=items.player.rolling
+    items.step(dt,{...go,item:true})
+    elapsed+=dt
+    const left=items.player.rolling
+    assert.ok(left<=before)
+    assert.ok(left<=Math.max(.25,.4-(elapsed-dt))+1e-9,String(wait))
+    let total=elapsed
+    while(items.player.rolling>0){items.step(dt,go);total+=dt}
+    assert.ok(total>=.4-1e-9,String(wait))
+    items.step(dt,go)
+    assert.equal(items.player.held,null)
+    assert.equal(items.events.filter(e=>e.kind==='use' && e.item===prize).length,1)
+    assert.equal(items.events.filter(e=>e.kind==='reveal').length,1)
+    // The reveal comes before the use it permits.
+    assert.ok(items.events.findIndex(e=>e.kind==='reveal')<items.events.findIndex(e=>e.kind==='use'))
+  }
+})
+
+test('bots wait the reveal plus their unchanged reaction delay',()=>{
+  const racers=[driver(),driver(56)]
+  const items=new RaceItems(track,racers,'club')
+  racers[1].distance=items.gates[0].distance
+  racers[1].lateral=items.gates[0].lateral
+  items.step(dt,go)
+  const choice=items.choiceAt(1) as unknown as {delay:number}
+  assert.ok(items.states[1].held)
+  const extra=choice.delay-itemTime.rolling
+  assert.ok(extra>=.45-1e-9 && extra<=1.45+1e-9,String(extra))
+})
+
+// One hazard dropped on the first seat, which leads with nobody close
+// behind, so severity is 1 unless pursuers are placed.
+function struck(kind:'tyre'|'oil'|'parcel', assisted=false, pursuers:number[]=[20]) {
+  const racers=[driver(60),...pursuers.map(d=>driver(d))]
+  const items=new RaceItems(track,racers,'club',true,[assisted,false])
+  items.shots.push({kind,owner:1,target:-1,distance:60,lateral:0,speed:kind==='tyre'?70:0,sideSpeed:0,life:2})
+  items.stepAll(dt,racers.map(()=>({})))
+  return {items,racers,state:items.player,event:items.events.at(-1)!}
+}
+// The leader throws a bale at the second seat, as a race would.
+function baled(assisted=false, car?:typeof cars[number]) {
+  const racers=[driver(),{...driver(56,3.5),...(car ? {car} : {})}]
+  const items=new RaceItems(track,racers,'club',true,[false,assisted])
+  items.player.held='bale'
+  items.stepAll(dt,[{item:true},{}])
+  for(let n=0;n<360 && items.shots.length;n++){
+    for(const p of racers)p.distance+=p.speed*dt
+    items.stepAll(dt,[{},{}])
+  }
+  return {items,racers,state:items.states[1],event:items.events.at(-1)!}
+}
+
+test('the reaction class follows the item: bale flips, tyre spins, parcel bounces, oil wobbles',()=>{
+  assert.deepEqual(legacyReaction,{bale:'flip',tyre:'spin',parcel:'bounce',oil:'wobble'})
+  const cases=[['bale',baled()],...(['tyre','parcel','oil'] as const).map(k=>[k,struck(k)] as const)] as const
+  for(const [kind,{state,event,racers}] of cases){
+    const reaction:ReactionClass=legacyReaction[kind]!
+    const index=kind==='bale' ? 1 : 0
+    assert.equal(event.kind,'hit',kind)
+    assert.equal(event.reaction,reaction)
+    assert.equal(state.reaction?.kind,reaction)
+    assert.equal(state.reaction?.soft,false)
+    // The racer carries the same mark for the stage and the replay.
+    assert.equal((racers[index] as {reaction?:unknown}).reaction,state.reaction)
+    assert.equal(racers[index].speed,36*reactionSpec[reaction].speed,kind)
+  }
+  assert.equal(baled().state.reaction?.pose,'barrelRoll')
+  assert.equal(struck('tyre').state.reaction?.pose,'spin')
+  assert.equal(struck('parcel').state.reaction?.pose,'hop')
+  assert.equal(struck('oil').state.reaction?.pose,'shake')
+})
+
+test('a vehicle with a visible driver hops and spins instead of rolling over',()=>{
+  const {state}=baled(false,cars.find(c=>c.id==='motorbike')!)
+  assert.equal(state.reaction?.kind,'flip')
+  assert.equal(state.reaction?.pose,'hopSpin')
+})
+
+test('assisted drivers get no control lock and 0.55 of the speed loss',()=>{
+  const cases=[[baled(),baled(true),1,'flip'],[struck('tyre'),struck('tyre',true),0,'spin']] as const
+  for(const [plain,helped,index,reaction] of cases){
+    const loss=1-reactionSpec[reaction].speed
+    assert.equal(plain.racers[index].speed,36*(1-loss))
+    assert.ok(Math.abs(helped.racers[index].speed-36*(1-.55*loss))<1e-9)
+    assert.ok(controlLocked(plain.state))
+    assert.equal(helped.state.reaction?.soft,true)
+    assert.equal(controlLocked(helped.state),false)
+  }
+})
+
+test('severity scales the speed cost and never the class',()=>{
+  // Two pursuers close behind halve the cost; the class and pose stay a spin.
+  const close=struck('tyre',false,[57,56]), open=struck('tyre')
+  assert.equal(close.state.reaction?.kind,'spin')
+  assert.equal(close.state.reaction?.pose,open.state.reaction?.pose)
+  const lostClose=36-close.racers[0].speed, lostOpen=36-open.racers[0].speed
+  assert.ok(Math.abs(lostClose-lostOpen*.5)<1e-9,lostClose+' vs '+lostOpen)
+})
+
+test('immunity follows the class: 1 s after a bounce, 2.5 s after a spin or flip',()=>{
+  assert.equal(struck('parcel').state.immune,reactionSpec.bounce.immunity)
+  assert.equal(struck('tyre').state.immune,reactionSpec.spin.immunity)
+  assert.equal(baled().state.immune,reactionSpec.flip.immunity)
+  const {items,racers,state}=struck('parcel')
+  const drop=()=>items.shots.push({kind:'tyre',owner:1,target:-1,distance:racers[0].distance,lateral:racers[0].lateral,speed:0,sideSpeed:0,life:2})
+  // A second hazard inside the window is a block; after it, a hit.
+  drop()
+  items.stepAll(dt,[{},{}])
+  assert.equal(items.events.at(-1)?.kind,'block')
+  for(let t=0;t<1;t+=dt)items.stepAll(dt,[{},{}])
+  assert.equal(state.immune,0)
+  drop()
+  items.stepAll(dt,[{},{}])
+  assert.equal(items.events.at(-1)?.kind,'hit')
+})
+
+test('a bounce shoves the car sideways and every reaction clears when its pose ends',()=>{
+  const {items,racers,state}=struck('parcel')
+  for(let t=0;t<1;t+=dt)items.stepAll(dt,[{},{}])
+  // 1.5 m to 3 m by severity.
+  assert.ok(Math.abs(racers[0].lateral)>=1.5-1e-9 && Math.abs(racers[0].lateral)<=3+1e-9,String(racers[0].lateral))
+  assert.equal(state.reaction,null)
+  assert.equal((racers[0] as {reaction?:unknown}).reaction,null)
+})
+
+test('the twelve-second bot cool-off after hitting an assisted child covers the flip class',()=>{
+  const thrown=(hitFirst:boolean)=>{
+    const racers=[driver(60),driver(20)]
+    const items=new RaceItems(track,racers,'rookie',true,true)
+    if(hitFirst){
+      // An oil slick the child saw for a full second still lands.
+      const gap=oilFootprint.halfLength+119.5*36*dt
+      items.shots.push({kind:'oil',owner:1,target:-1,distance:60+gap,lateral:0,speed:0,sideSpeed:0,life:2})
+      for(let i=0;i<121;i++){items.step(dt,go);for(const d of racers)d.distance+=d.speed*dt}
+      assert.equal(items.events.at(-1)?.kind,'hit')
+      racers[1].distance=racers[0].distance-40
+      racers[0].speed=36
+      items.player.slip=0
+    }
+    items.states[1].held='bale'
+    for(let t=0;t<11;t+=dt){
+      items.step(dt,go)
+      for(const d of racers)d.distance+=d.speed*dt
+      if(items.shots.some(s=>s.kind==='bale' && s.target===0))return true
+    }
+    return false
+  }
+  assert.equal(legacyReaction.bale,'flip')
+  assert.equal(thrown(false),true)
+  assert.equal(thrown(true),false)
 })

@@ -2,8 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { arenaFloor, arenaSkids } from '../src/arena-floor'
+import { airRaceGateName, airRaceGates } from '../src/air-race-gates'
+import { makeRoad } from '../src/road'
+import { terrainFor } from '../src/terrain-height'
 import { arenaRadius, ArenaRound } from '../src/arena-sim'
 import { airstripFrame } from '../src/airstrip'
+import { townPlan } from '../src/arena-town-plan'
 import type { FieldContext } from '../src/field'
 import { drivingSurface } from '../src/field-session'
 import { tracks } from '../src/tracks'
@@ -57,6 +61,90 @@ test('Karmageddon fits the airfield slope, clears all starting cars and marks th
     }
   }
   assert.ok(rim>=80 && towers>=16)
+})
+
+test('the crate town fits the same deck: tyre wall inside the pad, towers behind the camera, no ring rim',t=>{
+  const context=new Proxy({},{get:()=>()=>{}})
+  Object.assign(globalThis,{document:{createElement:()=>({getContext:()=>context})}})
+  t.after(()=>{ Reflect.deleteProperty(globalThis,'document') })
+  const track=tracks.find(t=>t.id==='airport')!
+  const game=new ArenaRound(Array(8).fill('massey-max'),'town')
+  const deck=arenaFloor({root:new T.Group(),track,ground:drivingSurface(track),winter:false,light:'day'} as FieldContext,
+    game.field.length,'town')
+  const pad=deck.getObjectByName('Arena floor')
+  assert.ok(pad instanceof T.Mesh && pad.geometry instanceof T.CircleGeometry)
+  const radius=pad.geometry.parameters.radius
+  const corner=(townPlan.apothem+townPlan.wallThickness)/Math.cos(Math.PI/8)
+  assert.ok(corner+2<radius,'the tyre wall stands on the deck')
+  for(const d of game.field) assert.ok(Math.hypot(d.x,d.z)+d.radius<townPlan.apothem)
+  const pose=new T.Matrix4(),p=new T.Vector3(),scale=new T.Vector3()
+  let rim=0,towers=0
+  for(const mesh of deck.children) {
+    if(!(mesh instanceof T.InstancedMesh)) continue
+    for(let i=0;i<mesh.count;i++) {
+      mesh.getMatrixAt(i,pose)
+      p.setFromMatrixPosition(pose)
+      scale.setFromMatrixScale(pose)
+      if(p.y<.1 && scale.y<.1) rim++
+      else {
+        // The chase camera sits 8.65-9.65 m behind a car at the wall.
+        assert.ok(Math.hypot(p.x,p.z)>corner+12,'keep towers behind the chase camera')
+        if(scale.y>4) towers++
+      }
+    }
+  }
+  assert.equal(rim,0)
+  assert.ok(towers>=16)
+})
+
+test('no roadside marker or race pylon stands on a stunt pad, a ramp or anywhere on the deck',t=>{
+  const context=new Proxy({createRadialGradient:()=>({addColorStop(){}})},
+    {get:(target,key)=>Reflect.get(target,key) ?? (()=>{})})
+  Object.assign(globalThis,{document:{createElement:()=>({getContext:()=>context})},Path2D:class {}})
+  t.after(()=>{ Reflect.deleteProperty(globalThis,'document'); Reflect.deleteProperty(globalThis,'Path2D') })
+  const track=tracks.find(t=>t.id==='airport')!
+  // The scene as a session builds it: the airfield world, then the field root.
+  const scene=new T.Scene(), field=new T.Group()
+  scene.add(airRaceGates(terrainFor(track),'day'),makeRoad(track,'day'),field)
+  type Footprint={id:string,x:number,z:number,yaw:number,hx:number,hz:number}|{id:string,x:number,z:number,r:number}
+  const stunts:Footprint[]=[...townPlan.pads,...townPlan.surfaces.map(s=>({id:s.id,...s.shape})),
+    ...townPlan.solids.filter(s=>s.kind==='loopFrame').map(s=>({id:s.id,...s.shape}))]
+  const margin=.5
+  const on=(f:Footprint,x:number,z:number)=>{
+    const dx=x-f.x,dz=z-f.z
+    if('r' in f) return Math.hypot(dx,dz)<f.r+margin
+    const c=Math.cos(f.yaw),s=Math.sin(f.yaw)
+    return Math.abs(dx*c-dz*s)<f.hx+margin && Math.abs(dx*s+dz*c)<f.hz+margin
+  }
+  const center=airstripFrame(track).at(274)
+  const gates=scene.getObjectByName(airRaceGateName)
+  assert.ok(gates instanceof T.Mesh)
+  const geometry=():T.BufferGeometry=>gates.geometry
+  function standing() {
+    const hits=new Set<string>()
+    let deck=0
+    const index=geometry().index!, p=geometry().getAttribute('position')
+    for(let i=0;i<index.count;i++) {
+      const v=index.getX(i), x=p.getX(v)-center.x, z=p.getZ(v)-center.z
+      if(Math.hypot(x,z)<arenaRadius) deck++
+      for(const f of stunts) if(on(f,x,z)) hits.add(f.id)
+    }
+    return {deck,hits:[...hits]}
+  }
+  // The pylon this guards against stood on the loop pad.
+  assert.ok(standing().hits.includes('loop-pad'))
+  arenaFloor({root:field,track,ground:drivingSurface(track),winter:false,light:'day'} as FieldContext,6,'town')
+  assert.deepEqual(standing(),{deck:0,hits:[]})
+  // The pylons beyond the deck's rim stay up.
+  assert.ok(geometry().index!.count>0)
+  const markers=scene.getObjectByName('Road markers')
+  assert.ok(markers instanceof T.InstancedMesh)
+  const pose=new T.Matrix4(),p=new T.Vector3()
+  for(let i=0;i<markers.count;i++) {
+    markers.getMatrixAt(i,pose)
+    p.setFromMatrixPosition(pose)
+    assert.ok(Math.hypot(p.x-center.x,p.z-center.z)>arenaRadius+5,'no roadside marker on the deck')
+  }
 })
 
 test('all eight tyre trails share a bounded upload and break cleanly at a ring-out',()=>{

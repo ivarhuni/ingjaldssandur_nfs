@@ -18,8 +18,8 @@ import type { StoryPlay } from './story-play'
 import type { AtlasId } from './story-atlas'
 import { hostCall, storyCall } from './handset'
 import { StoryVoice } from './story-voice'
-import { defaultMusicFader, impactBus, masterChain, MusicDuck, musicFaderGain, musicLiftDb } from './mix-bus'
-import { ImpactKit, impactVoice, setPieceVoice, type ImpactKind, type ImpactPosition, type ImpactSurface,
+import { defaultMusicFader, impactBus, masterChain, MusicDuck, musicFaderGain, musicLiftDb, warningDuck } from './mix-bus'
+import { ImpactKit, impactVoice, setPieceVoice, type ImpactKind, type ImpactMix, type ImpactPosition, type ImpactSurface,
   type SetPieceKind } from './impact-kit'
 
 type Scene = 'menu' | 'tour' | 'race' | 'pause' | 'photo' | 'finish' | 'silent'
@@ -43,7 +43,6 @@ class Studio {
   readonly roadLevel: GainNode
   readonly booms: GainNode
   readonly impacts: ImpactKit
-  private warningUntil = -Infinity
   // The music fader's lift above its default, in dB. Impacts duck that much deeper.
   musicLift = 0
   private readonly scoreLevel: GainNode
@@ -53,6 +52,8 @@ class Studio {
   audibleFX = true
   private readonly backing: GainNode
   private readonly impactDuck: MusicDuck
+  // Dips every impact, already sounding or not, under an item warning.
+  private readonly impactWarning: MusicDuck
   private gravel?: AudioBuffer
   readonly glass: PeriodicWave
   readonly reed: PeriodicWave
@@ -74,7 +75,9 @@ class Studio {
     this.roadLevel = this.bus(this.sfx)
     // Crashes, booms and landings: glued, above the other effects, under the
     // story-voice dip and the user's effects fader.
-    this.booms = impactBus(ctx, this.roadLevel)
+    const impacts = impactBus(ctx, this.roadLevel)
+    this.booms = impacts.input
+    this.impactWarning = new MusicDuck(impacts.warning.gain, warningDuck.depthDb)
     this.impacts = new ImpactKit(ctx)
     // Worklet bytes are local in both the desktop bundle and standalone HTML.
     // Menus, music and the oscillator bank stay usable on older WebViews.
@@ -106,18 +109,20 @@ class Studio {
     else gain.cancelScheduledValues(t)
     smooth(gain,.43,t,.016)
     smooth(gain,1,t+.43,.13)
-    // The warning outranks impacts until the bell has rung out.
-    this.warningUntil=t+.75
+    // The warning outranks impacts until the bell has rung out, a boom
+    // that is already sounding included.
+    this.impactWarning.duck(t, warningDuck.depthDb, warningDuck.hold, warningDuck.release)
   }
 
   // One layered impact, scaled by intensity (0-1), with its music duck.
   // Plays nothing until the kit has finished baking.
   impact(out:AudioNode, t:number, kind:ImpactKind, intensity:number, position:ImpactPosition = {},
-         surface:ImpactSurface = 'gravel') {
+         surface:ImpactSurface = 'gravel', mix?:ImpactMix) {
     if (!(intensity > 0)) return false
-    const v = impactVoice(kind, intensity, position, surface, t < this.warningUntil)
+    const v = impactVoice(kind, intensity, position, surface)
     if (!this.impacts.play(out, t, v.bake, v.gain, v.pan, v.cutoff)) return false
-    this.duckMusic(t, v.duckDb, v.hold, v.release)
+    if (mix?.duck === false) return true
+    this.duckMusic(t, v.duckDb, v.hold, Math.min(v.release, mix?.releaseMax ?? Infinity), mix?.ceilingDb)
     return true
   }
 
@@ -131,8 +136,8 @@ class Studio {
 
   // Event ducking: depth in dB by the event's size. Muted effects leave the
   // music alone, as for the warning dip.
-  duckMusic(t:number, depthDb:number, hold:number, release:number) {
-    if (this.audibleFX && depthDb > 0) this.impactDuck.duck(t, depthDb + this.musicLift, hold, release)
+  duckMusic(t:number, depthDb:number, hold:number, release:number, ceilingDb = Infinity) {
+    if (this.audibleFX && depthDb > 0) this.impactDuck.duck(t, Math.min(ceilingDb, depthDb + this.musicLift), hold, release)
   }
 
   gravelLoop() {
@@ -195,6 +200,26 @@ class Studio {
       source.frequency.exponentialRampToValueAtTime(endPitch, t + (glide ?? Math.min(.09, length * .65)))
     }
     this.strike(source, out, t, length, gain, attack, pan)
+  }
+
+  // A held tone: a short rise, a level body and a quick fall, like a horn
+  // rather than a plucked string. An end pitch glides over the body.
+  hold(out: AudioNode, t: number, voice: Voice, pitch: number, length: number,
+       gain: number, attack = .015, release = .06, endPitch?: number) {
+    if (!(gain > 0)) return
+    const source = this.osc(voice, pitch)
+    if (endPitch) {
+      source.frequency.setValueAtTime(pitch, t)
+      source.frequency.exponentialRampToValueAtTime(endPitch, t + length)
+    }
+    const env = new GainNode(this.ctx, {gain: 0})
+    env.gain.setValueAtTime(0, t)
+    env.gain.linearRampToValueAtTime(gain, t + attack)
+    env.gain.setValueAtTime(gain, t + length)
+    env.gain.linearRampToValueAtTime(0, t + length + release)
+    source.connect(env).connect(out)
+    source.start(t)
+    source.stop(t + length + release + .01)
   }
 
   burst(out: AudioNode, t: number, pitch: number, q: number, length: number, gain: number,
@@ -1002,6 +1027,35 @@ export class Soundtrack {
     s.note(s.sfx,t,'sine',hz*3.01,.12,.045,-.08,.003,hz*3)
   }
 
+  // The Saga's Kvitta: each vehicle's horn, the radio's double-beep over a
+  // call, and a ewe answering. Held notes on the effects bus, each about as
+  // loud as the chime (momentary loudness), so a honk is heard over the score.
+  horn(voice:import('./story-horn').HornVoice) {
+    const s=this.studio
+    if(!s || !this.master || !this.sfx || this.scene!=='race') return
+    const t=s.ctx.currentTime, out=s.sfx
+    if(voice==='radio') {
+      for(const at of [0,.15])s.hold(out,t+at,'sine',1175,.09,.122,.005,.02)
+      return
+    }
+    if(voice==='bleat') {
+      // Meh-eh-eh: three falling syllables a moment after the horn.
+      for(const [i,at] of [.22,.34,.46].entries())
+        s.hold(out,t+at,'triangle',520-i*28,.09,.14,.012,.025,470-i*30)
+      return
+    }
+    // Two tones a third apart, like a real horn. Bike and aircraft beep twice.
+    const [low,high,length,wave,gain,attack,release,beeps]=({
+      car:[392,494,.35,'square',.06,.015,.06,[0]], tractor:[196,247,.42,'sawtooth',.104,.03,.08,[0]],
+      rover:[311,392,.38,'square',.06,.015,.06,[0]], bike:[587,740,.16,'square',.06,.01,.04,[0,.23]],
+      aircraft:[659,880,.15,'triangle',.097,.01,.04,[0,.22]],
+    } as const)[voice]
+    for(const at of beeps) {
+      s.hold(out,t+at,wave,low,length,gain,attack,release)
+      s.hold(out,t+at,wave,high,length,gain*.85,attack,release)
+    }
+  }
+
   // Reuse the effects bus and its mute, pause and master controls. A short
   // envelope per hit keeps the voices independent of render frame timing.
   trick(kind:import('./field').Trick | 'out', level:number, pan:number) {
@@ -1032,16 +1086,34 @@ export class Soundtrack {
     }
   }
 
+  // Kassaveisla's material accents beside its shared impacts (arena-audio.ts):
+  // dry wood on a break, a falling rattle on a topple, a rubber bonk on the
+  // tyre wall and a hollow thud on a painted solid. The weight, booms
+  // included, comes from playImpact.
+  town(kind:import('./field').TownSound, level:number, pan:number) {
+    const s=this.studio
+    if (!s || !this.master || !this.sfx || this.scene!=='race' || !(level>0)) return
+    const t=s.ctx.currentTime, out=s.sfx
+    if(kind==='break') {
+      s.hits.play(out,t,'timber',.46*level,pan,1.08)
+      s.hits.play(out,t+.016,'lever',.1*level,pan,1.4)
+    } else if(kind==='topple') {
+      for(let i=0;i<3;i++) s.hits.play(out,t+i*.075,'timber',(.56-i*.13)*level,pan,.92-i*.09)
+      s.hits.play(out,t+.04,'panel',.3*level,pan,.82)
+    } else if(kind==='tyre') s.hits.play(out,t,'tyre',.5*level,pan,.92)
+    else s.hits.play(out,t,'panel',.42*level,pan,1.06)
+  }
+
   // The hook for item and weapon sounds: one layered impact at the player's
   // race, scaled by intensity (0-1) and placed by pan and distance in metres.
   // Returns false when nothing could play (no race, muted, no intensity, or
   // still baking). Split screen has one listener, seat one's race: a caller
   // for the other seat passes the nearer seat's pan and distance itself.
-  playImpact(kind:ImpactKind, intensity:number, position:ImpactPosition = {}) {
+  playImpact(kind:ImpactKind, intensity:number, position:ImpactPosition = {}, mix?:ImpactMix) {
     const s=this.studio
     if (!s || !this.master || !this.sfx || this.scene!=='race') return false
     return s.impact(this.road?.booms ?? s.booms, s.ctx.currentTime, kind, intensity, position,
-      this.road?.surface)
+      this.road?.surface, mix)
   }
 
   weather(isRaining: boolean, winter=false) {
@@ -1162,6 +1234,27 @@ export class Soundtrack {
       this.scenery.mode('tour')
     }
     this.scenery.tour(track, x, z, rightZ)
+  }
+
+  // Build only cached samples here. Starting Road or its sources early
+  // would advance the soundscape while the loading screen is visible.
+  prepareRace(race: Race) {
+    const s=this.studio
+    if(!s) return
+    const [player,...rivals]=race.racers.map(r=>r.car)
+    this.prepareDrive(race.track,player,rivals)
+    if(race.items.enabled) {
+      for(const kind of ['cog','hay','tyre','rail','lever'] as const) s.hits.prepare(kind)
+    }
+  }
+
+  // The same cached samples for any drive, before its first audio update.
+  prepareDrive(track: Track, driven: Car, rivals: readonly Car[] = []) {
+    const s=this.studio
+    if(!s) return
+    if(onGravel(track)) s.gravelLoop()
+    for(const car of [driven,...rivals]) s.engineWave(motors[car.id])
+    if(Induction.fits(driven)) s.hits.prepare('panel')
   }
 
   update(dt: number, race: Race, onCourse = true) {

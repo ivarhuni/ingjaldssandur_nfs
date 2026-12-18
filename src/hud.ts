@@ -6,8 +6,8 @@ import { enamel } from './plate-art'
 import { plateStyle } from './plates'
 import { PowerHud, type DriveHint } from './hud-powers'
 import { tr } from './i18n'
-import { makeJumpPose, sampleJump } from './race-jumps'
-import { applyRaceLoop } from './race-loops'
+import { makeJumpPose } from './race-jumps'
+import { longLayout, minimapGlyphs, pointerFrame, quietsHints } from './set-piece-director'
 import { NitroWait } from './nitro-wait'
 import { clock, type Profile } from './profile'
 import { localGridSize, type Race } from './race'
@@ -227,6 +227,7 @@ export class Hud {
             <path d="M0 0V-16H12V-7H0" fill="white" stroke="#08111b" stroke-width="2"/>
             <path d="M0 -16h4v4H0ZM8 -16h4v4H8ZM4 -12h4v4H4Z" fill="#08111b"/>
           </g>
+          ${longLayout(track) ? minimapGlyphs(track, this.course.map) : ''}
           ${race.racers.slice(1).map(() => race.racers.length === localGridSize
             ? '<g class="hud-rival"><circle r="3.75" stroke="var(--hud-ink)" stroke-width="1.3" fill="var(--hud-hot)"/></g>'
             : `<g class="hud-rival"><circle r="8.5" fill="var(--hud-hot)" opacity=".45"/><circle r="5.5" stroke="var(--hud-ink)"
@@ -479,8 +480,8 @@ export class Hud {
     const closest = this.closest.fill(Infinity)
     // The camera swings side-on at a loop. Mark the player's actual chassis
     // in the pack and withhold proximity hints projected onto the road below.
-    const loop = this.view && applyRaceLoop(track,player.distance,this.ringFrame,player.lateral)
-    const lift = sampleJump(track,player.distance,player.speed,this.jump) && this.jump.lift>.15
+    const loop = this.view && pointerFrame(track,player.distance,player.lateral,player.speed,this.ringFrame,this.jump)
+    const lift = quietsHints(track,player.distance,player.lateral,player.speed,this.jump)
     if (loop && this.view) {
       const {position, right}=this.ringFrame
       position.addScaledVector(right,player.lateral).project(this.view)

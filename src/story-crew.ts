@@ -2,7 +2,10 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {face} from './story-faces'
 import {Figure,type Point} from './story-figure'
-import {aronHead,FEATURES,tiers} from './story-aron-head'
+import {aronHead,FEATURES,HEAD,tiers} from './story-aron-head'
+
+// Aron's face inside the junior helmet, as a share of his cab head.
+const VISOR_FACE=.86
 
 // Keep the same face silhouettes as the story close-ups. From the chase
 // camera individual eyes and headset details cover only a few pixels.
@@ -61,7 +64,12 @@ export function crewHead(material:T.Material,child:boolean,dress?:(f:Figure)=>vo
     if(node instanceof T.Mesh && shown(node))parts.push(node.geometry.applyMatrix4(node.matrixWorld))
   })
   const head=mergeGeometries(parts)
-  // The helmet centres its visor on the old eye line, 13 cm above the neck.
-  if(child && !dress)head.translate(0,13-FEATURES.eye.y,0)
+  // The helmet's visor shows about 6.8 to 19 cm above the neck. Aron's
+  // longer face is drawn a little smaller there, about its front, so both
+  // his brows and his smile show through it.
+  if(child && !dress) {
+    const top=FEATURES.brow.y+.35, teeth=FEATURES.mouth.y-1, k=VISOR_FACE
+    head.translate(0,-(top+teeth)/2,-HEAD.rz).scale(k,k,k).translate(0,12.95,HEAD.rz)
+  }
   return head
 }

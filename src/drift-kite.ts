@@ -1,6 +1,9 @@
+import { featureAnchor } from './course-cards'
 import type { Race } from './race'
 
 type DriftFrame = Pick<Race,'driftCharge'|'driftTier'|'driftExit'|'miniTurbo'|'miniTurboTier'>
+
+const from = featureAnchor('hals.kite', 'kite.start'), to = featureAnchor('hals.kite', 'kite.end')
 
 // The sail follows the existing drift. Never spend, extend or grant a burst.
 export class DriftKite {
@@ -30,7 +33,7 @@ export class DriftKite {
     }
     const base = lap * this.length
     this.at = distance - base
-    if (distance < base + 1940 || distance >= base + 2100) {
+    if (distance < base + from || distance >= base + to) {
       if (this.lift || this.earned || this.paid || this.release) this.reset()
       return
     }

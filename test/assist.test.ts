@@ -6,6 +6,7 @@ import { kits, Race } from '../src/race'
 import { road624 } from '../src/road-624'
 import { tracks } from '../src/tracks'
 import type { Drive, Tune } from '../src/types'
+import { sweepTracks } from './course-harness'
 
 const car = cars[0]
 const dt = 1 / 120
@@ -192,7 +193,7 @@ test('an assisted novice making uneven steering taps keeps up and beats throttle
 if (process.env.SANDUR_RACE_SWEEP) {
   for (const kit of Object.keys(kits) as Tune['kit'][]) {
     test('corner help brings every '+kit+' car home without winning at neutral or full steering lock', () => {
-      for (const track of tracks) for (const model of cars) {
+      for (const track of sweepTracks(tracks)) for (const model of cars) {
         for (const steer of [-1,0,1]) for (const boost of [false,true]) {
           const r = new Race(track,model,{...makeTune(model),kit},false,'rookie',0,true)
           const input = { ...gas, boost, steer }

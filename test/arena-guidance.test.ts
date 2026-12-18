@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { arenaAwardLabel, arenaEdgeTip, arenaPowerTip } from '../src/arena-guidance'
-import { ArenaRound, arenaRadius, arenaRate, arenaReady, tedderRadius } from '../src/arena-sim'
+import { arenaAwardLabel, arenaEdgeTip, arenaLayoutName, arenaPowerTip, townSummary, townTip, townTowerGoal, townTowerShapes } from '../src/arena-guidance'
+import { ArenaRound, arenaRadius, arenaRate, arenaReady, stuntPoints, tedderRadius } from '../src/arena-sim'
 import { setLanguage } from '../src/i18n'
+import { cars } from '../src/cars'
 import type { Drive } from '../src/types'
 
 const idle:Drive={throttle:0,steer:0,brake:0,boost:false,clutch:0,handbrake:false,reset:false,shiftUp:false,shiftDown:false}
@@ -85,6 +86,7 @@ test('each power tip matches the live reach and each score label respects shared
   }
   assert.equal(arenaAwardLabel(150),'Bump')
   assert.equal(arenaAwardLabel(350),'Ring out')
+  assert.deepEqual([stuntPoints.jump,stuntPoints.loop,stuntPoints.spring].map(arenaAwardLabel),['Big jump','Loop','Spring'])
 })
 
 test('Icelandic guidance follows language and remapped brake controls',()=>{
@@ -97,7 +99,57 @@ test('Icelandic guidance follows language and remapped brake controls',()=>{
     assert.match(arenaPowerTip(1),/Rúlla/)
     assert.match(arenaPowerTip(2),/Heyþyrla/)
     assert.equal(arenaAwardLabel(350),'Ýtt út')
+    assert.equal(arenaAwardLabel(stuntPoints.loop),'Lykkja')
   } finally {
     setLanguage('en')
   }
+})
+
+test('Kassaveisla tips teach the one rule at the start and never mention the ring',()=>{
+  const [me]=new ArenaRound(['cx30'],'town').field
+  setLanguage('is')
+  try {
+    assert.equal(townTip(me,-2),'Brjóttu gula kassa · Flest stig vinna')
+    assert.equal(townTip(me,1),'Gult brotnar · Allt annað skoppar')
+    assert.equal(arenaLayoutName('town'),'Kassaveisla')
+    assert.equal(arenaLayoutName('ring'),'Hringurinn')
+  } finally { setLanguage('en') }
+  assert.equal(townTip(me,7),'')
+  assert.equal(townTip(me,13),'Drive into anything yellow')
+  me.units=2
+  assert.equal(townTip(me,13),'')
+  me.charge=0
+  assert.match(townTip(me,13),/recharge/)
+  for(const t of [-2,1,7,13]) assert.doesNotMatch(townTip(me,t),/ring|hring/i)
+})
+
+test('G4 fills its five tower shapes at rising tower counts',()=>{
+  assert.equal(townTowerGoal,5)
+  assert.deepEqual([-1,0,1,2,5,6,11,12,21,22,33,34,90].map(townTowerShapes),[0,0,0,1,1,2,2,3,3,4,4,5,5])
+})
+
+test('G4 lasts the round: on gas alone the first shape fills early and the last not before half time',()=>{
+  const gas:Drive={...idle,throttle:1}
+  for(const car of cars) {
+    const game=new ArenaRound([car.id],'town')
+    let first=Infinity, full=Infinity, tick=0
+    while(!game.done) {
+      game.advance(1/60,[{...gas,boost:tick++%300<60}])
+      const shapes=townTowerShapes(game.field[0].towers)
+      if(shapes>=1) first=Math.min(first,game.time)
+      if(shapes>=townTowerGoal) full=Math.min(full,game.time)
+    }
+    assert.ok(first<10,car.id+' first shape at '+first.toFixed(1)+' s')
+    assert.ok(full>=40,car.id+' all five at '+full.toFixed(1)+' s')
+  }
+})
+
+test('the town summary counts smashed crates with Icelandic number agreement',()=>{
+  assert.equal(townSummary(1),'1 crate smashed')
+  assert.equal(townSummary(12),'12 crates smashed')
+  setLanguage('is')
+  try {
+    assert.deepEqual([0,1,11,21,40].map(townSummary),
+      ['0 kassar brotnir','1 kassi brotinn','11 kassar brotnir','21 kassi brotinn','40 kassar brotnir'])
+  } finally { setLanguage('en') }
 })

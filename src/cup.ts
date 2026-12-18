@@ -1,12 +1,12 @@
 import { cars, isTractor } from './cars'
 import { drivers, type DriverId } from './driver-roster'
-import { courseVersion, type Profile } from './profile'
+import { courseVersion, type CourseVersion, type Profile } from './profile'
 import { expandGrid, localGridSize } from './race'
-import { racingTracks, tracks } from './tracks'
+import { raceLaps, racingTracks, tracks } from './tracks'
 import type { Car, Racer, Track } from './types'
 
 export const cupName = 'Vorblóms Bikarinn'
-export const cupLaps = 3
+export const cupLaps = raceLaps
 // Keep every earned point, including a 24th-place finish in an old Cup.
 const oldPoints = [10, 6, 4, 2] as const
 const extendedPoints = [30, 26, 24, 22, ...Array.from({ length:20 }, (_,i) => 20-i)] as const
@@ -24,6 +24,34 @@ const familyLapMetres: Record<string,number> = {
   hraun:2240.8432853508248, vonarland:2050.9303049092646, 'saebol-1':2349.872346484981,
   alfadalur:2284.9626179794645, 'saebol-3':2258.9195309888482, villingadalur:2372.696588206501,
   hals:2362.3998126052106, airport:2443.7168239404773,
+}
+// Measured from the v4 racingTracks, the last layout without set-pieces.
+const stuntLapMetres: Record<string,number> = {
+  brekka:3140.343831947, astun:2851.382228979914, saebol:3140.8335225707524,
+  hraun:3093.8660434852923, vonarland:2854.942543724875, 'saebol-1':3097.0950444119617,
+  alfadalur:3147.9291818355473, 'saebol-3':3087.640513063043, villingadalur:3149.814900899848,
+  hals:3122.3378058377357, airport:3252.259802644105,
+}
+// Every layout up to version 4 raced three-lap Cup rounds.
+const archivedCupLaps = 3
+
+// A save with a round scored on a layout newer than this build races.
+export function laterCupSave(raw: string | null, current: CourseVersion = courseVersion) {
+  try {
+    const versions: unknown = JSON.parse(raw ?? 'null')?.courseVersions
+    return Array.isArray(versions) && versions.some(v => Number.isInteger(v) && v > current)
+  } catch {
+    return false
+  }
+}
+
+// One lap of a Cup round on the layout it was played on. `current` is the
+// layout this build races; only tests pass a later one.
+export function roundLapMetres(course: Pick<Track,'id'|'length'>, layout: number, current: CourseVersion = courseVersion) {
+  if (layout === current) return course.length
+  if (layout === 2) return tracks.find(t => t.id === course.id)?.length
+  if (layout === 3) return familyLapMetres[course.id]
+  if (layout === 4) return stuntLapMetres[course.id]
 }
 
 function circuit(id: string): Track {
@@ -157,6 +185,8 @@ export class Cup {
   // The checkpoint version identifies the field format. A resumed Cup can
   // include rounds played on different generations of the same three routes.
   private readonly courseVersions: number[] = []
+  // The layout new rounds are scored on.
+  private layout: CourseVersion = courseVersion
   private readonly times: (RoundTime|null)[] = []
   private index = 0
   private retryCount = 0
@@ -205,7 +235,9 @@ export class Cup {
     return null
   }
 
-  static restore(raw: string | null, fallback:Profile['level']='rookie', expectSplit?:boolean): Cup | undefined {
+  // `current` is the layout this build races; only tests pass a later one.
+  static restore(raw: string | null, fallback:Profile['level']='rookie', expectSplit?:boolean,
+      current: CourseVersion = courseVersion): Cup | undefined {
     if (!raw) return
     try {
       const { version, route, field, results, retries, level=fallback, times, champion=false,
@@ -225,7 +257,7 @@ export class Cup {
       // Require its second seat to match the saved car before using the order.
       if (split) {
         if (secondCar !== field[1] || new Set(field).size !== size || earlierPlaces !== undefined ||
-            !Array.isArray(courseVersions) || courseVersions.some(v => v !== courseVersion)) return
+            !Array.isArray(courseVersions) || courseVersions.some(v => v !== 4 && v !== current)) return
       } else if (secondCar !== undefined || secondDriver !== undefined) return
       const grid: Car[] = []
       for (const id of field) {
@@ -294,10 +326,11 @@ export class Cup {
         : courseVersions
       if (!Array.isArray(layouts) || layouts.length !== orders.length) return
       for (const [i,layout] of layouts.entries()) {
-        if (cup.earlierPlaces[i] ? layout !== 2 : layout !== 3 && layout !== courseVersion) return
+        if (cup.earlierPlaces[i] ? layout !== 2 : layout !== 3 && layout !== 4 && layout !== current) return
         if (i && layout < layouts[i-1]) return
         cup.courseVersions.push(layout)
       }
+      cup.layout = current
       cup.index = results.length
       cup.retryCount = retries
       cup.stored = true
@@ -338,11 +371,10 @@ export class Cup {
     // Base the Pro invitation on a repeatable advantage across the Cup.
     const clearWins=this.times.filter((split,i)=>{
       if(split?.unit!=='m') return false
-      const course=this.route[i]
       const layout=this.courseVersions[i]
-      const length=layout===2 ? tracks.find(t=>t.id===course.id)?.length :
-        layout===3 ? familyLapMetres[course.id] : course.length
-      return !!length && split.margin>=length*cupLaps/10
+      const length=roundLapMetres(this.route[i],layout,this.layout)
+      const laps=layout===this.layout ? cupLaps : archivedCupLaps
+      return !!length && split.margin>=length*laps/10
     })
     return clearWins.length>=2?'pro':undefined
   }
@@ -389,7 +421,7 @@ export class Cup {
     // coasted past one another. Rank the rest by progress at that instant.
     const order = raceOrder(racers)
     this.results.push(order.map(r => r.seat))
-    this.courseVersions.push(courseVersion)
+    this.courseVersions.push(this.layout)
     // Keep P1's time relative to the leader, or to the runner-up after a win.
     const other=order[order[0].seat===0 ? 1 : 0].racer
     this.times.push(other.finished===null

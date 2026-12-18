@@ -104,7 +104,6 @@ function paint(c:CanvasRenderingContext2D,finale:boolean) {
     line(blue,67,840,288,844,329)
     line(gold,8,842,293,832,310,850,306,840,327)
     face(840,219,49)
-    // Two little white strokes leave a gap in the grin.
     line('#f4c56f',20,800,208,805,188,824,176,850,173,871,182,880,207,873,192,852,196,845,193,824,198,807,195)
     line('#ffe8a4',14,807,195,818,183,840,178,862,184,873,192,851,193,841,191,822,196,814,194,842,186)
     for(const x of [821,839,855])line('#f4c56f',3,x-3,186,x+2,201)
@@ -113,7 +112,8 @@ function paint(c:CanvasRenderingContext2D,finale:boolean) {
       dot(x,219,4,ink)
     }
     line(ink,8,824,234,830,241,840,245,850,241,856,234,842,236,824,234)
-    for(const x of [829,844.72])line('#fffaf1',7,x,236,x+6.27,236)
+    // One small white stroke for the row of teeth in his grin.
+    line('#fffaf1',4,830,237,850,237)
     line(ink,8,917,246,911,103)
     for(let i=0;i<4;i++)for(let j=0;j<3;j++) {
       c.fillStyle=(i+j)%2?ink:'#fff'

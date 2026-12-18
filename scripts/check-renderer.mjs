@@ -47,7 +47,7 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
     // Scripts take one player unless they pass the count.
     const click = async(id,players=1)=>{
       await action(id).click()
-      if(['cup','race','map','story'].includes(id) && await page.evaluate(()=>document.body.dataset.screen==='players'))
+      if(['cup','race','map','story','arena'].includes(id) && await page.evaluate(()=>document.body.dataset.screen==='players'))
         await action('players-'+players).click()
     }
     const screen = id=>page.waitForSelector('body[data-screen="'+id+'"]')

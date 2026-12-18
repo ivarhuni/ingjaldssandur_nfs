@@ -9,7 +9,9 @@ import { runInNewContext } from 'node:vm'
 import { cars } from '../src/cars'
 import { CircuitHost, CircuitPlayback, snapshotTicks, tickRate } from '../src/network-circuit-sim'
 import { racingTracks as tracks } from '../src/tracks'
+import { courseFingerprint } from '../src/course-fingerprint'
 import rules from '../desktop/lan-rules.json'
+import { onTodaysDeck } from './item-roster'
 const require = createRequire(import.meta.url)
 const { createLan, parseInvite, controls, inviteClipboard, channel, addresses } = require('../desktop/lan.cjs')
 
@@ -19,7 +21,7 @@ function client(index:number, loadTimeout?:number) {
   const queue:Packet[]=[]
   const link = createLan((data:Packet)=>queue.push(data),loadTimeout)
   const info = { address:'127.0.0.1', name:'Guest '+index, car:cars[index % cars.length].id,
-    cars:cars.map(c=>c.id), trackId:tracks[0].id, tracks:tracks.map(t=>t.id) }
+    cars:cars.map(c=>c.id), trackId:tracks[0].id, tracks:tracks.map(t=>t.id), course:courseFingerprint() }
   async function next(type:string, ok=(p:Packet)=>!!p) {
     const deadline = Date.now()+4000
     while(Date.now()<deadline) {
@@ -220,7 +222,7 @@ test('old builds cannot join the new circuit geometry and item layout',async t=>
   const {host:address,port,code}=parseInvite((await host.next('room')).invite!)
   const old=createConnection({host:address,port})
   t.after(()=>old.destroy())
-  old.write(JSON.stringify({type:'join',version:4,code,name:'Old',car:cars[2].id})+'\n')
+  old.write(JSON.stringify({type:'join',version:rules.version-1,code,name:'Old',car:cars[2].id})+'\n')
   const [reply]=await once(old,'data')
   assert.match(JSON.parse(reply).reason,/same game version/)
   assert.equal(host.queue.length,0)
@@ -229,7 +231,7 @@ test('old builds cannot join the new circuit geometry and item layout',async t=>
 test('guests refuse old hosts and oversized rosters for either mode',async t=>{
   const guest=client(1)
   t.after(()=>guest.close())
-  for(const [version,mode,count] of [[4,'circuit',2],[rules.version,'arena',9],[rules.version,'circuit',13]] as const) {
+  for(const [version,mode,count] of [[rules.version-1,'circuit',2],[rules.version,'arena',9],[rules.version,'circuit',13]] as const) {
     const players=Array.from({length:count},(_,slot)=>({slot,car:cars[0].id}))
     const server=createServer(socket=>socket.once('data',()=>socket.end(JSON.stringify({
       type:'room',version,mode,players,trackId:tracks[0].id,round:0,slot:1,
@@ -245,7 +247,7 @@ test('guests refuse old hosts and oversized rosters for either mode',async t=>{
   }
 })
 
-test('twelve drivers share a circuit, input, snapshots and disconnects before an eight-seat arena rematch',async t=>{
+test('twelve drivers share a circuit, input, snapshots and disconnects before an eight-seat arena rematch',t=>onTodaysDeck(async ()=>{
   const [host,...guests]=Array.from({length:13},(_,i)=>client(i))
   t.after(()=>{for(const peer of [host,...guests]) peer.close()})
   const spare=guests.pop()!
@@ -383,7 +385,7 @@ test('twelve drivers share a circuit, input, snapshots and disconnects before an
   assert.deepEqual((await spare.next('state')).state,{fresh:true})
   host.close()
   await Promise.all(survivors.slice(1).map(p=>p.next('closed')))
-})
+}))
 
 test('a loading timeout explains the removal and the other drivers get the start signal',async t=>{
   const host=client(0,250), others=[client(1),client(2)]
@@ -418,7 +420,7 @@ test('a removed loader that never answers cannot hold the start for the rest of 
   const silent=createConnection({host:address,port,allowHalfOpen:true})
   t.after(()=>silent.destroy())
   silent.resume()
-  silent.write(JSON.stringify({type:'join',version:rules.version,code,name:'Silent',car:cars[2].id})+'\n')
+  silent.write(JSON.stringify({type:'join',version:rules.version,course:guest.info.course,code,name:'Silent',car:cars[2].id})+'\n')
   await host.next('room',p=>p.players?.length===3)
   host.command({type:'start'})
   const started=Date.now()
@@ -437,4 +439,50 @@ test('a removed loader that never answers cannot hold the start for the rest of 
   await wait(100)
   assert.ok(!host.queue.some(p=>p.type==='left'))
   assert.ok(!guest.queue.some(p=>p.type==='left'))
+})
+
+test('a different or missing course fingerprint refuses the join on either side',async t=>{
+  const host=client(0)
+  t.after(()=>host.close())
+  host.command({...host.info,type:'host'})
+  const room=await host.next('room')
+  const {host:address,port,code}=parseInvite(room.invite!)
+  const other=courseFingerprint(tracks.map((track,i)=>i ? track : {...track,length:track.length+.001}))
+  assert.notEqual(other,host.info.course)
+  for(const course of [other,undefined]) {
+    const stranger=createConnection({host:address,port})
+    t.after(()=>stranger.destroy())
+    stranger.write(JSON.stringify({type:'join',version:rules.version,course,code,name:'Other',car:cars[2].id})+'\n')
+    const [reply]=await once(stranger,'data')
+    assert.match(JSON.parse(reply).reason,/same game version/)
+  }
+  assert.equal(host.queue.length,0)
+
+  // A guest on other circuits is refused by a host on these.
+  const guest=client(1)
+  t.after(()=>guest.close())
+  guest.command({...guest.info,course:other,type:'join',invite:room.invite})
+  assert.match((await guest.next('closed')).reason!,/same game version/)
+  assert.equal(host.queue.length,0)
+
+  // A host on other circuits is refused by the guest.
+  const server=createServer(socket=>socket.once('data',()=>socket.end(JSON.stringify({
+    type:'room',version:rules.version,course:other,mode:'circuit',players:[{slot:0,car:cars[0].id},{slot:1,car:cars[1].id}],
+    trackId:tracks[0].id,round:0,slot:1,
+  })+'\n')))
+  t.after(()=>server.close())
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const local=server.address()
+  assert.ok(local && typeof local!=='string')
+  guest.command({...guest.info,type:'join',invite:'127.0.0.1:'+local.port+' / 123456'})
+  assert.match((await guest.next('closed')).reason!,/another game version/)
+
+  // The renderer must state its circuits before a room opens.
+  for(const course of [undefined,'','ABCDEF12','abc']) {
+    const lone=client(2)
+    t.after(()=>lone.close())
+    lone.command({...lone.info,course,type:'host'})
+    assert.match((await lone.next('closed')).reason!,/same game version/)
+  }
 })

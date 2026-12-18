@@ -6,6 +6,7 @@ import { racingTracks as tracks } from './tracks'
 import rules from '../desktop/lan-rules.json'
 import type { CircuitSnapshot } from './network-circuit-sim'
 import { tr } from './i18n'
+import { courseFingerprint } from './course-fingerprint'
 import { arenaMenuName, arenaName, arenaStart } from './arena-name'
 import { connectionMessage, driverName } from './network-circuit-text'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ClipboardPaste, Copy, Flag, Users, Wifi, createElement, type IconNode } from 'lucide'
@@ -422,7 +423,7 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
       busy=true;error='';lastName=name
       unlisten ??= bridge.listen(receive)
       post({type:id, address:addresses[index], invite:expandInvite(prefix,invite), name, plate, car:selected.id,
-        trackId:tracks[0].id, cars:cars.map(c=>c.id),tracks:tracks.map(t=>t.id)})
+        trackId:tracks[0].id, cars:cars.map(c=>c.id),tracks:tracks.map(t=>t.id), course:courseFingerprint()})
       render()
     } else if(r && r.slot===0) {
       if(id==='start' && r.players.length>1) post({type:'start'})

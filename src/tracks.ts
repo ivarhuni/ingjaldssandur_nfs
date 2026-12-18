@@ -311,16 +311,38 @@ export const tracks: Track[] = [
   }, runwayPlan, 0.057),
 ]
 
+// Laps in a full circuit race, Cup rounds included. A dev switch races
+// another count before the flip: the SANDUR_LAPS=2 environment variable
+// under Node (tests and scripts), or ?laps=2 on the Vite dev server.
+// Release builds ignore both.
+const shippedLaps = 3 as 2 | 3
+function devLaps(): 2 | 3 | undefined {
+  if (import.meta.env?.PROD) return undefined
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+  let value = env?.SANDUR_LAPS
+  if (value === undefined && import.meta.env?.DEV && typeof location !== 'undefined')
+    value = new URLSearchParams(location.search).get('laps') ?? undefined
+  return value === '2' || value === '3' ? Number(value) as 2 | 3 : undefined
+}
+export const raceLaps: 2 | 3 = devLaps() ?? shippedLaps
+
 // Keep the full valley routes available to other activities and old events.
 export const racingTracks: Track[] = tracks.map(site => {
   const { plan, width, grade, difficulty, description } = familyCircuits[site.id]
-  return circuit({ ...site, laps: 3, width, difficulty, description }, plan, grade)
+  return circuit({ ...site, laps: raceLaps, width, difficulty, description }, plan, grade)
 })
 
 // A timed lap or network round may override laps while sharing the geometry.
 const racingRoutes = new Set(racingTracks.map(track => track.at))
 export function isRacingTrack(track: Pick<Track, 'at'>) {
   return racingRoutes.has(track.at)
+}
+
+// A full race on a circuit: the laps every festival feature, the silk game
+// and the Cup's Pro grid are built for. Timed laps and network rounds share
+// the geometry with fewer laps and go without them.
+export function isFullRace(track: Pick<Track, 'at' | 'laps'>) {
+  return isRacingTrack(track) && track.laps === raceLaps
 }
 
 // Selected IS 50V Samgöngur vectors in [longitude, latitude], simplified to 5 m.

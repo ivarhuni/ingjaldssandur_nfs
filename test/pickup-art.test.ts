@@ -95,8 +95,9 @@ test('nearby prizes grow gently in view without narrowing their lane rings',()=>
     const projected=radius/(gap+10.3)
     assert(projected>previous && (!previous||projected<previous*1.04))
     previous=projected
-    if(gap===20)assert(Math.abs(radius-1.127)<.001)
-    if(gap===4)assert(radius>.75 && radius<.85)
+    // Cogs stand 1.35 times their first size (items decision §2.4).
+    if(gap===20)assert(Math.abs(radius-1.127*1.35)<.001)
+    if(gap===4)assert(radius>.75*1.35 && radius<.85*1.35)
     let rings=0
     for(let i=0;i<glints.count;i++)if(stamps.getX(i)===1){
       assert(Math.abs(width(glints,i)-1.49)<.001)
@@ -189,7 +190,8 @@ test('High relights the same rolling geometry without splitting the item batches
     const {gears,lanes,glints}=batches(fx)
     const tools=['Rolling hay','Loose wheels'].map(n=>fx.root.getObjectByName(n) as InstancedMesh)
     assert.equal(tools[0].material,tools[1].material)
-    assert.equal(fx.root.children.filter(c=>c.visible).length,7)
+    // The prime draw also reveals the blast kit.
+    assert.equal(fx.root.children.filter(c=>c.visible).length,8)
     for(const layer of [gears,glints,lanes])assert.equal(!!layer.material.defines.POLISHED,quality==='high')
     for(const light of ['markerSun','markerKey']){
       const key=gears.material.uniforms[light]

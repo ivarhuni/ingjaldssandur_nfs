@@ -1,12 +1,13 @@
 import { finishPair, type DriverPair } from './finish-pair'
-import { powerIcon, type Slot } from './hud-item-art'
+import { powerIcon, prizeReel, revealStrip, showReel, type Slot } from './hud-item-art'
 import { driftAction } from './hud-drift-art'
 import { dodgeSide, driftPercent, driftPrompt, driftRewardTier, driftStage, incomingFromFront,
-  incomingLabel, incomingSide, incomingThreat, powerEffect, setButton } from './hud-powers'
+  incomingLabel, incomingSide, incomingThreat, latestPickup, powerEffect, revealElapsed, revealTier, setButton } from './hud-powers'
 import { tr } from './i18n'
 import { clock } from './profile'
 import type { Race } from './race'
-import { canAimBack, defensive, itemName } from './race-items'
+import { activeFraction, shotItem } from './item-behaviours'
+import { canAimBack, defensive, itemName, legacyTier, type ItemKind } from './race-items'
 import './hud-drift.css'
 import './split-hud.css'
 
@@ -42,7 +43,9 @@ function level(node:HTMLElement, value:number) {
   node.style.setProperty('--fill',String(value/100))
 }
 
-function seat(number:1|2,drivers:DriverPair) {
+const reducedMotion=()=>typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function seat(number:1|2,drivers:DriverPair,motion:boolean) {
   const root=document.createElement('section')
   root.className='split-hud-seat'
   root.setAttribute('aria-label',tr('Player ','Leikmaður ')+number)
@@ -93,6 +96,9 @@ function seat(number:1|2,drivers:DriverPair) {
   const partner=find('face-'+(2-number))
   let lastProgress=-1, gap=0
   let shown:Slot|undefined
+  // An item still running after use, shown in the empty draw.
+  let shownActive:ItemKind|null=null
+  let reel:HTMLElement|null=null, stampAt=-Infinity, lastDrawTier=''
   let lastStage:ReturnType<typeof driftStage>, lastTier=0
   let lastAim=false, lastRear=false, lastHazard:Slot|undefined
   function update(race:Race, other:Race, {controller,use,brakeKey,rearKey,boostKey,aiming}:SeatHints) {
@@ -143,6 +149,7 @@ function seat(number:1|2,drivers:DriverPair) {
     // Leave the speed and both meters in place. Each driver gets their
     // own action above km/h, even when the other is waiting at the finish.
     const state=race.items.player
+    const legacy=race.items.legacyDeck
     const sliding=race.countdown>0 ? undefined : driftStage(race,false)
     // The tap can also start a slide. Confirm the landing until a real
     // spark is earned. Never ask for another tap during a slide or threat.
@@ -177,14 +184,45 @@ function seat(number:1|2,drivers:DriverPair) {
     // reveal the outcome while that driver's cog is still turning.
     const slot=state.rolling>0?'rolling':state.held ?? 'cog'
     if (shown!==slot) {
+      // The same reel as the single-player slot, at this panel's icon size.
+      if(shown==='rolling' && slot!=='cog') {
+        stampAt=race.time
+        draw.dataset.stamp=legacyTier(slot as Exclude<Slot,'cog'|'rolling'>)
+      }
       shown=slot
       draw.dataset.slot=slot
-      icon.innerHTML=powerIcon(slot==='rolling'?'cog':slot)
+      icon.innerHTML=slot==='rolling' && state.held ?
+        prizeReel(revealStrip(latestPickup(race.items),race.items.availableKinds,state.held),legacy) : powerIcon(slot,legacy)
+      reel=slot==='rolling' ? icon.querySelector<HTMLElement>('.hud-reel') : null
       write(prize,slot==='cog'?tr('No item','Enginn hlutur'):
-        slot==='rolling'?tr('Drawing…','Dregið…'):itemName(slot))
+        slot==='rolling'?tr('Drawing…','Dregið…'):itemName(slot,legacy))
+      shownActive=null
+      delete draw.dataset.active
     }
+    const lasting=slot==='cog' ? state.active : null
+    if(lasting!==shownActive) {
+      shownActive=lasting
+      if(lasting)draw.dataset.active=lasting
+      else delete draw.dataset.active
+      icon.innerHTML=powerIcon(lasting ?? slot,legacy)
+      write(prize,lasting ? itemName(lasting,legacy) : tr('No item','Enginn hlutur'))
+    }
+    if(lasting)draw.style.setProperty('--remaining',String(activeFraction(lasting,state,legacy)))
+    const charges=slot!=='cog' && slot!=='rolling' && state.charges>1 ? '×'+state.charges : ''
+    if((icon.dataset.charges ?? '')!==charges) {
+      if(charges)icon.dataset.charges=charges
+      else delete icon.dataset.charges
+    }
+    if(slot==='rolling')showReel(reel,revealElapsed(state),motion)
+    const drawTier=slot==='rolling' ? revealTier(state) : ''
+    if(drawTier!==lastDrawTier) {
+      lastDrawTier=drawTier
+      if(drawTier)draw.dataset.tier=drawTier
+      else delete draw.dataset.tier
+    }
+    if(draw.dataset.stamp!==undefined && (race.time-stampAt>=.9 || race.time<stampAt || slot==='rolling'))delete draw.dataset.stamp
     const usable=slot!=='cog' && slot!=='rolling' && !race.items.itemQueued && bound(use) && race.countdown<=0
-    const reversible=usable && canAimBack(slot) && bound(rearKey)
+    const reversible=usable && canAimBack(slot,legacy) && bound(rearKey)
     const aimingBack=reversible && aiming
     // Let the passenger itself show the tail growing. The only new
     // information the driver needs is their own button on the exit.
@@ -213,7 +251,7 @@ function seat(number:1|2,drivers:DriverPair) {
 
     hide(warning,!warned)
     if(!warned)return
-    const block=usable && defensive(slot)
+    const block=usable && defensive(slot,legacy)
     const shot=incomingThreat(race)
     const player=race.player
     // The two drivers share a bell at every difficulty. Give the targeted
@@ -221,15 +259,15 @@ function seat(number:1|2,drivers:DriverPair) {
     const evade=shot && !block ? dodgeSide(race,shot,race.dodgeBend) : 0
     const response=block?'block':evade<0?'left':evade>0?'right':'alert'
     if(warning.dataset.response!==response)warning.dataset.response=response
-    const glyph=block?'shield':shot?.kind
+    const glyph=block?'shield':shot ? shotItem(shot.kind) : undefined
     if(lastHazard!==glyph) {
       lastHazard=glyph
-      hazard.innerHTML=glyph ? powerIcon(glyph) : ''
+      hazard.innerHTML=glyph ? powerIcon(glyph,legacy) : ''
     }
     hide(hazard,!glyph)
     hide(guardKey,!block)
     if(block)write(guardKey,use)
-    const label=shot ? incomingLabel(shot.kind,incomingSide(shot,player.lateral),block,evade,incomingFromFront(shot)) :
+    const label=shot ? incomingLabel(shotItem(shot.kind),incomingSide(shot,player.lateral),block,evade,incomingFromFront(shot),legacy) :
       block ? tr('Block now!','Verstu núna!') : tr('Watch out!','Passaðu þig!')
     const alert=block ? label+' · '+use : label
     if(warning.getAttribute('aria-label')!==alert)warning.setAttribute('aria-label',alert)
@@ -242,10 +280,11 @@ export class SplitHud {
   private readonly second:ReturnType<typeof seat>
   private readonly root=document.createElement('div')
 
-  constructor(host:HTMLElement,drivers:DriverPair) {
-    this.first=seat(1,drivers)
-    this.second=seat(2,drivers)
+  constructor(host:HTMLElement,drivers:DriverPair,motion=!reducedMotion()) {
+    this.first=seat(1,drivers,motion)
+    this.second=seat(2,drivers,motion)
     this.root.className='split-hud'
+    this.root.classList.toggle('with-motion',motion)
     this.root.append(this.first.root,this.second.root)
     host.append(this.root)
   }

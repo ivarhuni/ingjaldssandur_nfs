@@ -2,12 +2,21 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { baleRadius, foamRadius, reentry, tedderRadius, trickDelay, type ArenaRound, type Burst } from './arena-sim'
 import { particleDetail } from './particle-detail'
+import type { ArenaSound } from './arena-audio'
+import type { PropDeclaration } from './arena-signal'
+import { clearTapeYellow } from './soapbox'
+import { tr } from './i18n'
 
 const tau = Math.PI * 2
 const aqua = 0x2feeff, honey = 0xffc035, poppy = 0xff5328
 const straw = [0xffee92, honey, 0xc77525, 0xfffae2]
 const cinders = [0xfffbcc, poppy, honey, 0xff922f]
-const ash = [new T.Color(0x394458),new T.Color(0x69788b)]
+// A cartoon pop: white and pastel puffs that burst out and vanish. No ash,
+// no smoke, and nothing near the breakable tape yellow.
+export const popColours = [0xffffff, 0x9ff4ff, 0xffa6d2, 0xc3b5ff] as const
+const popTint = popColours.map(c => new T.Color(c))
+// Overshoot to full size, then shrink to nothing: t runs 0-1.
+export const popSize = (t:number) => t <= 0 || t >= 1 ? 0 : t < .22 ? 1.18*ease(t/.22) : 1.18*(1-ease((t-.22)/.78))
 const clamp = (n:number) => Math.max(0,Math.min(1,n))
 const ease = (t:number) => 1 - (1-t)**3
 
@@ -232,9 +241,8 @@ export function arenaFx(root:T.Group, game:ArenaRound) {
       for(let i=0;i<12;i++) {
         const a=i*2.4, r=(.75+i%4)*ease(t)
         const y=.55+t*(3+(i%5)*.78)
-        const s=(.72+.24*(i%3))*Math.sin(Math.PI*Math.sqrt(t))
-        const color=tint.setHex(cinders[i%4]).lerp(ash[i%2],clamp((t-.2-i%4*.09)*4.8))
-        place(clouds,x+Math.sin(a)*r,y,z+Math.cos(a)*r,s,s,s,0,a+t,0,color)
+        const s=(.72+.24*(i%3))*popSize(t)
+        place(clouds,x+Math.sin(a)*r,y,z+Math.cos(a)*r,s,s,s,0,a+t,0,popTint[i%4])
       }
     }
     for(const mesh of pools) {
@@ -244,5 +252,318 @@ export function arenaFx(root:T.Group, game:ArenaRound) {
         if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true
       }
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kassaveisla juice: comic words and pops at the event, a camera kick and a
+// short hit-stop. Render only: nothing here reads or changes the round.
+
+/** Comic word per event, in the profile language. */
+export function comicWord(event:ArenaSound) {
+  switch (event) {
+    case 'break': return tr('CRACK!','KRAKK!')
+    case 'topple': return tr('BOOM!','BÚMM!')
+    case 'blast': return tr('KABOOM!','KABÚMM!')
+    case 'solid': return 'DONG!'
+    case 'tyre': return 'BOING!'
+    case 'bump': return tr('BAM!','BAMM!')
+  }
+}
+const wordInk = 0x0b1a2b
+export const wordAccent:Readonly<Record<ArenaSound,number>> = {
+  break:0x39e6ff, topple:0xff3d8b, blast:0xff5328, solid:0x8fb7ff, tyre:0xff4d5a, bump:0x6bf8ff,
+}
+const wordEvents = Object.keys(wordAccent) as ArenaSound[]
+const wordLife = .9
+
+/** What the town's juice draws, for the A5 lint: never the tape yellow. */
+export function townJuiceColours():PropDeclaration[] {
+  return [
+    {id:'Comic words', class:'car', colours:[0xffffff, wordInk, ...Object.values(wordAccent)]},
+    {id:'Pop puffs', class:'car', colours:[...popColours, wordInk]},
+  ]
+}
+
+const wordFont = 'italic 800 118px "Barlow Condensed", "Arial Black", sans-serif'
+function wordTexture(event:ArenaSound) {
+  if (typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 160
+  const c = canvas.getContext('2d', { willReadFrequently:true })
+  if (!c) return null
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const paint = () => {
+    const text = comicWord(event), hex = (n:number) => '#'+n.toString(16).padStart(6,'0')
+    c.clearRect(0, 0, 512, 160)
+    c.save()
+    c.translate(256, 86)
+    c.rotate(-.06)
+    c.font = wordFont
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.lineJoin = 'round'
+    c.lineWidth = 22
+    c.strokeStyle = hex(wordInk)
+    c.strokeText(text, 8, 8, 480)
+    c.fillStyle = hex(wordAccent[event])
+    c.fillText(text, 8, 8, 480)
+    c.strokeText(text, 0, 0, 480)
+    c.fillStyle = '#ffffff'
+    c.fillText(text, 0, 0, 480)
+    c.restore()
+    const image = c.getImageData(0, 0, 512, 160)
+    clearTapeYellow(image.data)
+    c.putImageData(image, 0, 0)
+    map.needsUpdate = true
+  }
+  // Repaint once the display face has loaded, only if it had not yet: a
+  // repaint re-uploads the texture after the warm draw.
+  const loaded = document.fonts?.check(wordFont) ?? true
+  paint()
+  let live = true
+  map.addEventListener('dispose', () => { live = false })
+  if (!loaded) document.fonts.ready.then(() => { if (live) paint() }, () => {})
+  return map
+}
+
+export type TownFx = {
+  /** own: the player's own event, whose topple or blast word wins ties; y: the height it happened at, above the deck. */
+  pop:(event:ArenaSound, x:number, z:number, strength?:number, own?:boolean, y?:number) => void
+  /** The lens (local eye and flat forward), so new words never cover live ones. */
+  view:(x:number, y:number, z:number, fx:number, fz:number) => void
+  /** The player's car: while it flies, words rise above it on screen and pops near it stay low and small. */
+  rider:(x:number, y:number, z:number, air:boolean) => void
+  update:(dt:number, motion:boolean) => void
+  /** Live words, for tests and captures. */
+  live:() => readonly { event:ArenaSound, x:number, y:number, z:number, size:number }[]
+  dispose:() => void
+}
+
+// Which word wins where two would overlap on screen.
+const wordRank:Readonly<Record<ArenaSound,number>> = { blast:5, topple:4, bump:3, solid:2, tyre:2, break:1 }
+const wordBase = 2.8, wordRise = 1.4, wordAspect = 160/512
+
+type Lens = { x:number, y:number, z:number, fx:number, fz:number }
+/**
+ * Angular box of a word standing at height y, seen from the lens, over its
+ * whole rise: across, up, half sizes. A word at or behind the lens (under
+ * 1 m ahead) has no box.
+ */
+export function wordBox(lens:Lens, x:number, y:number, z:number, size:number) {
+  const dx = x-lens.x, dz = z-lens.z
+  const depth = dx*lens.fx + dz*lens.fz
+  if (!(depth >= 1)) return undefined
+  const across = (dx*-lens.fz + dz*lens.fx)/depth
+  const up = (y + wordBase + wordRise/2 - lens.y)/depth
+  return { across, up, depth, w:size*1.25/2/depth, h:(size*1.25*wordAspect + wordRise)/2/depth }
+}
+// The flying car a word must not cover: half its reach across, its roof
+// height, and the clear gap kept above it on screen, in radians.
+const riderReach = 1.7, riderRoof = 1.9, riderGap = .03
+// A pop within this flat distance of the flying car stays low and small.
+const lowReach = 12, lowSize = .5
+
+// Words are sprites with the rival tags' material setup, so they need no
+// program of their own; pops are toon-shaded puffs with an ink outline.
+export function townFx(root:T.Group):TownFx {
+  const words = new Map<ArenaSound,T.Texture|null>()
+  for (const event of wordEvents) words.set(event, wordTexture(event))
+  // Each sign owns its material, so it fades on its own clock, and starts on
+  // its own word, so the warm draw uploads every word texture.
+  const signs = Array.from({ length:6 }, (_, i) => {
+    const sprite = new T.Sprite(new T.SpriteMaterial({
+      map:words.get(wordEvents[i % wordEvents.length]), transparent:true, depthWrite:false, depthTest:false, toneMapped:false,
+    }))
+    sprite.name = 'Comic word'
+    // Drawn over the flying planks, so the word always reads.
+    sprite.renderOrder = 10
+    sprite.visible = false
+    root.add(sprite)
+    return { sprite, event:'break' as ArenaSound, x:0, y:0, z:0, size:1, age:wordLife }
+  })
+  const lens = { x:0, y:5, z:10, fx:0, fz:-1 }
+  const box = (x:number, y:number, z:number, size:number) => wordBox(lens, x, y, z, size)
+  // Two words clash when their boxes overlap on screen. A word at or behind
+  // the lens is on no screen spot, so it blocks no word in view; it clashes
+  // only with a word on its own spot, which it would cover once the camera
+  // turns to them.
+  const clash = (x:number, y:number, z:number, size:number, s:{ x:number, y:number, z:number, size:number }) => {
+    const a = box(x, y, z, size), b = box(s.x, s.y, s.z, s.size)
+    if (a && b) return Math.abs(a.across-b.across) < a.w+b.w && Math.abs(a.up-b.up) < a.h+b.h
+    return Math.hypot(x-s.x, z-s.z) < (size+s.size)*1.25/2
+  }
+  const puffs = 10, pops = 5
+  const puffShape = new T.IcosahedronGeometry(1, 3)
+  const batch = new T.InstancedMesh(puffShape, new T.MeshToonMaterial({ color:0xffffff }), puffs*pops)
+  batch.name = 'Pop puffs'
+  batch.frustumCulled = false
+  batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  batch.setColorAt(0, popTint[0])
+  batch.instanceColor!.setUsage(T.DynamicDrawUsage)
+  batch.count = 0
+  // A comic ink line: the same puffs, a little larger, back faces only.
+  const ink = new T.InstancedMesh(new T.IcosahedronGeometry(1.13, 2), new T.MeshBasicMaterial({ color:wordInk, side:T.BackSide }), puffs*pops)
+  ink.name = 'Pop outline'
+  ink.frustumCulled = false
+  ink.instanceMatrix = batch.instanceMatrix
+  ink.count = 0
+  root.add(batch, ink)
+  const bursts = Array.from({ length:pops }, () => ({ x:0, y:0, z:0, size:1, age:1, seed:0, low:false }))
+  const rider = { x:0, y:0, z:0, air:false }
+  const pose = new T.Object3D()
+  let nextPop = 0, serial = 0
+  const pop = (event:ArenaSound, x:number, z:number, strength = 1, own = false, y = 0) => {
+    const big = event === 'topple' || event === 'blast'
+    // The cartoon pop needs no word slot: every topple and blast bursts.
+    if (big) {
+      const b = bursts[nextPop]
+      nextPop = (nextPop+1) % pops
+      b.x = x; b.y = y; b.z = z; b.age = 0; b.seed = ++serial; b.low = false
+      b.size = event === 'blast' ? 1.6 : .8 + .6*clamp(strength)
+    }
+    const size = (big ? 5.2 : 3.6) * (.8 + .2*clamp(strength))
+    // A word never covers another: the higher-ranked one keeps the spot. The
+    // player's own topple or blast also takes it from a word of equal rank.
+    const rank = wordRank[event] + (own && big ? .5 : 0)
+    let slot = -1
+    for (let i = 0; i < signs.length; i++) {
+      const s = signs[i]
+      if (s.age >= wordLife || !clash(x, y, z, size, s)) continue
+      if (wordRank[s.event] >= rank) return
+    }
+    for (let i = 0; i < signs.length; i++) {
+      const s = signs[i]
+      if (s.age < wordLife && clash(x, y, z, size, s)) { s.age = wordLife; s.sprite.visible = false; if (slot < 0) slot = i }
+    }
+    if (slot < 0) {
+      // A free sign, else the oldest.
+      slot = 0
+      for (let i = 1; i < signs.length; i++) if (signs[i].age > signs[slot].age) slot = i
+    }
+    const sign = signs[slot]
+    sign.event = event
+    ;(sign.sprite.material as T.SpriteMaterial).map = words.get(event)!
+    sign.x = x
+    sign.y = y
+    sign.z = z
+    sign.size = size
+    sign.age = 0
+  }
+  const view = (x:number, y:number, z:number, fx:number, fz:number) => {
+    lens.x = x; lens.y = y; lens.z = z; lens.fx = fx; lens.fz = fz
+  }
+  const riding = (x:number, y:number, z:number, air:boolean) => {
+    rider.x = x; rider.y = y; rider.z = z; rider.air = air
+  }
+  // Raise a word until its box clears the flying car's on screen. It never
+  // drops back while it lives, so it does not bob with the car.
+  const clearRider = (s:{ x:number, y:number, z:number, size:number }) => {
+    const b = box(s.x, s.y, s.z, s.size)
+    const dx = rider.x-lens.x, dz = rider.z-lens.z, depth = dx*lens.fx + dz*lens.fz
+    if (!b || !(depth >= 1)) return
+    const across = (dx*-lens.fz + dz*lens.fx)/depth
+    const roof = (rider.y + riderRoof - lens.y)/depth, floor = (rider.y - lens.y)/depth
+    if (Math.abs(b.across-across) >= b.w + riderReach/depth || b.up + b.h <= floor) return
+    const short = roof + riderGap - (b.up - b.h)
+    if (short > 0) s.y += short*b.depth
+  }
+  const update = (dt:number, motion:boolean) => {
+    for (const s of signs) {
+      s.age += dt
+      const t = s.age / wordLife
+      s.sprite.visible = t < 1
+      if (t >= 1) continue
+      if (rider.air) clearRider(s)
+      // Motion off: the word stands still at full size and fades.
+      const grow = motion ? (t < .14 ? 1.25*ease(t/.14) : 1.25-.25*ease(clamp((t-.14)/.2))) : 1
+      s.sprite.position.set(s.x, s.y + wordBase + (motion ? wordRise*t : 0), s.z)
+      s.sprite.scale.set(s.size*grow, s.size*grow*wordAspect, 1)
+      ;(s.sprite.material as T.SpriteMaterial).opacity = 1 - clamp((t-.7)/.3)
+    }
+    batch.count = 0
+    for (const b of bursts) {
+      b.age += dt
+      const t = b.age / .6
+      if (t >= 1 || !motion) continue
+      // Under the flying car the pop spreads on the ground it burst on,
+      // half sunk and small, so it never hides the car.
+      if (rider.air && Math.hypot(rider.x-b.x, rider.z-b.z) < lowReach) b.low = true
+      for (let i = 0; i < puffs; i++) {
+        const a = i*2.39996 + b.seed, r = (1 + i%3*.7)*b.size*ease(t)
+        const s = (.55 + .2*(i%3))*b.size*popSize(t)*(b.low ? lowSize : 1)
+        pose.position.set(b.x + Math.sin(a)*r, b.low ? b.y : b.y + .6 + (i%4)*.45*b.size + 1.6*t, b.z + Math.cos(a)*r)
+        pose.scale.setScalar(s)
+        pose.rotation.set(0, a, 0)
+        pose.updateMatrix()
+        batch.setMatrixAt(batch.count, pose.matrix)
+        batch.setColorAt(batch.count, popTint[i%4])
+        batch.count++
+      }
+    }
+    ink.count = batch.count
+    if (batch.count) {
+      batch.instanceMatrix.needsUpdate = true
+      batch.instanceColor!.needsUpdate = true
+    }
+  }
+  const live = () => signs.filter(s => s.age < wordLife)
+  const dispose = () => {
+    for (const s of signs) s.sprite.removeFromParent()
+    batch.removeFromParent()
+    ink.removeFromParent()
+    for (const map of words.values()) map?.dispose()
+    for (const s of signs) s.sprite.material.dispose()
+    for (const mesh of [batch, ink]) {
+      mesh.geometry.dispose()
+      ;(mesh.material as T.Material).dispose()
+    }
+    batch.dispose()
+  }
+  return { pop, view, rider:riding, update, live, dispose }
+}
+
+/** Longest render freeze a hit may cause, in seconds. */
+export const hitStopLimit = .06
+const hitStopRest = .8
+
+/**
+ * Camera kick and hit-stop for big moments. Render only: the round keeps
+ * its own clock. With the Motion setting off it does nothing at all.
+ */
+export class ArenaJuice {
+  private hold = 0
+  private rest = 0
+  private shake = 0
+  private phase = 0
+  /** stop: also freeze the frame (the player's own big moments only). */
+  kick(strength:number, motion:boolean, stop = true) {
+    if (!motion) return
+    const s = clamp(Number.isFinite(strength) ? strength : 0)
+    this.shake = Math.max(this.shake, .32*s)
+    if (stop && s >= .5 && this.hold <= 0 && this.rest <= 0) {
+      this.hold = Math.min(hitStopLimit, .03 + .03*s)
+      this.rest = this.hold + hitStopRest
+    }
+  }
+  /** Advances the kick; fills offset and says whether the frame holds. */
+  update(dt:number, motion:boolean, offset:T.Vector3) {
+    if (!motion || !(dt >= 0)) {
+      this.hold = this.shake = this.rest = 0
+      offset.set(0, 0, 0)
+      return false
+    }
+    // Only whole frames inside the hold freeze, so the stop never runs long.
+    const holding = this.hold >= dt && dt > 0
+    this.hold = Math.max(0, this.hold - dt)
+    this.rest = Math.max(0, this.rest - dt)
+    this.phase += dt
+    this.shake *= Math.exp(-9*dt)
+    if (this.shake < .004) this.shake = 0
+    const k = this.shake
+    offset.set(Math.sin(this.phase*61)*k, Math.sin(this.phase*47+1)*k*.6, Math.sin(this.phase*53+2)*k)
+    return holding
   }
 }

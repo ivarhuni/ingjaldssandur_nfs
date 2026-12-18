@@ -16,6 +16,11 @@ import type { Drive } from '../src/types'
 import { digitsIn, visibleText } from './visible-text'
 import type { FieldContext } from '../src/field'
 import { miniDocument, shownText } from './mini-dom'
+import { readFileSync } from 'node:fs'
+import { Inputs } from '../src/input'
+import { StoryControls } from '../src/story-controls'
+import { storyCall } from '../src/handset'
+import { hornAnswer } from '../src/story-horn'
 
 test('all thirteen story portraits have distinct artwork, including the four story-only faces',()=>{
   const people=Object.keys(storyCast) as StoryPerson[]
@@ -293,4 +298,101 @@ test('the rendered drive HUD shows no digit in any chapter, page or ending, alon
     hud.dispose()
   }
   assert.ok(allPages>0,'the pass reaches the pages')
+})
+
+test('on the move a line is the radio strip, its Kvitta key following a rebind; in a pair the seats carry the keys',t=>{
+  setLanguage('is')
+  const body=miniDocument(t)
+  const host=Object.assign(new EventTarget(),{
+    navigator:{getGamepads:()=>[]},localStorage:{getItem:()=>null}
+  }) as unknown as Window
+  const input=new Inputs(host)
+  const crew=new StoryControls(input,'aron',false)
+  const ctx={hud:body,hint:(key:Parameters<StoryControls['label']>[0])=>crew.label(key),motion:false,
+    driverHero:()=>crew.driver} as unknown as FieldContext
+  const hud=new StoryHud(ctx,()=>{},()=>'Enter')
+  const story=new StoryPlay(storyBook[0],false,()=>{},{getItem:()=>null,setItem:()=>{}})
+  const kvitta=body.querySelector('.story-kvitta')!
+  const key=()=>kvitta.querySelector('kbd')!.textContent
+  hud.update(story,0)
+  assert.equal(body.querySelector('.story-hud')!.dataset.phase,'intro','a parked line keeps the wide panel')
+  story.phase='drive'
+  story.step=1
+  hud.update(story,0)
+  assert.equal(body.querySelector('.story-hud')!.dataset.phase,'drive')
+  assert.ok(shownText(body).includes(story.line.text))
+  assert.ok(shownText(body).includes('R'))
+  assert.equal(body.querySelector('[data-reset]')!.textContent,'R  Flauta')
+  assert.equal(kvitta.getAttribute('aria-label'),'R · Flauta')
+  delete input.config.keyboard.KeyR
+  input.config.keyboard.KeyT='reset'
+  hud.update(story,0)
+  assert.equal(key(),'T','a rebind')
+  assert.equal(kvitta.getAttribute('aria-label'),'T · Flauta')
+  hud.update(story,0,true)
+  assert.equal(key(),'','in a pair the button is the picture alone')
+  assert.equal(kvitta.getAttribute('aria-label'),'Flauta')
+  hud.dispose()
+  crew.dispose()
+})
+
+test('the Kvitta picture is the handset exactly when a press answers the radio',t=>{
+  setLanguage('is')
+  const body=miniDocument(t)
+  const ctx={hud:body,hint:()=>'R',motion:false,driverHero:()=>'aron'} as unknown as FieldContext
+  const hud=new StoryHud(ctx,()=>{},()=>'Enter')
+  const kvitta=body.querySelector('.story-kvitta')!
+  let calls=0
+  for(const chapter of storyBook) for(const step of chapter.steps.keys()) {
+    const story=new StoryPlay(chapter,false,()=>{},{getItem:()=>null,setItem:()=>{}})
+    story.phase='drive'
+    story.step=step
+    if(story.game)continue
+    if(storyCall(story))calls++
+    for(const transmitting of [false,true]) for(const carried of [false,true]) {
+      body.toggleAttribute('data-transmitting',transmitting)
+      story.carried=carried
+      hud.update(story,0)
+      // What main.ts's field loop sounds for a press at this moment.
+      const sound=hornAnswer(story.phase,'car',transmitting || story.carried)
+      const label=chapter.id+' '+step+(transmitting?' transmitting':'')+(carried?' carried':'')
+      assert.equal(kvitta.hasAttribute('data-radio'),sound==='radio',label)
+      assert.equal(body.hasAttribute('data-kvitta-radio'),sound==='radio',label)
+      assert.match(kvitta.getAttribute('aria-label')!,sound==='radio'?/Svara í talstöðina$/:/Flauta$/,label)
+    }
+  }
+  assert.ok(calls>10,'call lines show the horn once the clip has ended')
+  const parked=new StoryPlay(storyBook[0],false,()=>{},{getItem:()=>null,setItem:()=>{}})
+  body.toggleAttribute('data-transmitting',false)
+  hud.update(parked,0)
+  assert.ok(body.hasAttribute('data-kvitta-radio'),'a parked line is answered over the radio')
+  hud.dispose()
+  assert.equal(body.hasAttribute('data-kvitta-radio'),false)
+})
+
+test('the radio strip caption and its button read at 4.5 to 1 over any picture',()=>{
+  const css=readFileSync(new URL('../src/story.css',import.meta.url),'utf8')
+  const root=readFileSync(new URL('../src/style.css',import.meta.url),'utf8')
+  const colour=(source:string,name:string)=>source.match(new RegExp('--'+name+':(#[0-9a-f]{6,8})'))![1]
+  const rgba=(hex:string)=>[1,3,5,7].map(i=>i<hex.length?parseInt(hex.slice(i,i+2),16)/255:1)
+  const over=(top:string,below:number[])=>{
+    const [r,g,b,a]=rgba(top)
+    return [r,g,b].map((c,i)=>c*a+below[i]*(1-a))
+  }
+  const luminance=(rgb:number[])=>{
+    const [r,g,b]=rgb.map(c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4)
+    return .2126*r+.7152*g+.0722*b
+  }
+  const contrast=(a:number[],b:number[])=>{
+    const [hi,lo]=[luminance(a),luminance(b)].sort((x,y)=>y-x)
+    return (hi+.05)/(lo+.05)
+  }
+  const ink=colour(css,'ink'),ice=rgba(colour(root,'ice')),navy=rgba(colour(root,'navy'))
+  for(const picture of [[1,1,1],[0,0,0],[1,1,0],[.4,.8,.9]]) {
+    const strip=over(ink,picture)
+    assert.ok(contrast([1,1,1],strip)>=4.5,'caption')
+    assert.ok(contrast(ice,strip)>=4.5,'speaker name')
+  }
+  const lit=rgba(css.match(/\[data-transmitting\] \.story-kvitta \{background:(#[0-9a-f]{6})\}/)![1])
+  assert.ok(contrast(navy,ice)>=4.5 && contrast(navy,lit)>=4.5,'the Kvitta button')
 })

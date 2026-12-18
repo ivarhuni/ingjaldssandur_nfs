@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHash } from 'node:crypto'
+import { christmasRounds, christmasSlots } from '../src/christmas-games'
 import { finaleGame } from '../src/christmas-games-finale'
 import { isIcelandic, setLanguage } from '../src/i18n'
 
@@ -9,13 +10,13 @@ test('both winter finales give a distinct one-button instruction in each languag
   t.after(()=>setLanguage(language))
   setLanguage('is')
   const choir=finaleGame(2),lantern=finaleGame(3)
-  assert.equal(choir.title,'Jólakórinn')
-  assert.match(choir.helper,/nótan/)
+  assert.equal(choir.title,'Stjórnaðu kórnum')
+  assert.match(choir.helper,/Flautaðu/)
   assert.equal(lantern.title,'Stjörnuljósið')
-  assert.match(lantern.helper,/formin/)
+  assert.match(lantern.helper,/luktina/)
   setLanguage('en')
-  assert.match(finaleGame(2).helper,/note/)
-  assert.match(finaleGame(3).helper,/shapes/)
+  assert.match(finaleGame(2).helper,/Honk/)
+  assert.match(finaleGame(3).helper,/lantern/)
   assert.equal(finaleGame(2).draw,choir.draw)
   assert.equal(finaleGame(3).draw,lantern.draw)
 })
@@ -52,9 +53,9 @@ test('each earned round restores the same picture, holds on cue, and celebrates 
   })
   for(const stop of [2,3] as const) {
     const {total}=finaleGame(stop)
-    assert.equal(total,8)
+    assert.equal(total,christmasRounds)
     const cues=new Set<string>()
-    for(let round=0;round<total;round++){
+    for(let round=0;round<christmasSlots;round++){
       const cue=picture(stop,round,.5)
       cues.add(cue)
       assert.equal(picture(stop,round,.38),cue)
@@ -66,6 +67,6 @@ test('each earned round restores the same picture, holds on cue, and celebrates 
       assert.notEqual(picture(stop,round,.5,0,624,3),cue)
       assert.equal(picture(stop,round,.5),cue)
     }
-    assert.equal(cues.size,total)
+    assert.equal(cues.size,christmasSlots)
   }
 })

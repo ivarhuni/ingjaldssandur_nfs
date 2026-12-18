@@ -2,11 +2,12 @@ import * as T from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Figure } from './story-figure'
 
-// Aron Máni's head: a preschool hero with large round blue eyes, full
-// cheeks, a pale blond fringe and two milk teeth with a gap. Every
-// measurement is in centimetres in head-pivot space: the origin is the top
-// of the neck, +y is up and +z points out of the face. The story rig
-// scales the pivot. Cab heads use the native size.
+// Aron Máni's head: a happy five-to-six-year-old with blue eyes, a pale
+// blond fringe, a small nose with a defined bridge, a narrowing jaw and a
+// neat row of small upper teeth in his smile. Every measurement is in centimetres in head-pivot
+// space at design size: the origin is the top of the neck, +y is up and +z
+// points out of the face. The story rig scales the pivot by storyScale and
+// the cab seats choose their own neck scale.
 export const palette={
   skin:0xffd1ad, skinLight:0xffe6cf, skinShade:0xf0a688, blush:0xff8f86, ear:0xf59b86, nose:0xffb896,
   mouth:0x6b1d31, tongue:0xff7f8a, tongueShade:0xd9546b, teeth:0xfffbf3, teethShade:0xeadfd2, lipLine:0xe17d6e,
@@ -15,26 +16,35 @@ export const palette={
   irisRim:0x0e3a76, iris:0x2a86df, irisLight:0x92dbff, pupil:0x08121f, glint:0xffffff,
 }
 
-export const HEAD={cy:14.6, rx:15.4, ry:16.4, rz:14.4}
+// A longer, narrower skull than a toddler's. The eye line sits higher on
+// the face, so the cheeks, nose and chin have room below it.
+export const HEAD={cy:14.6, rx:14, ry:16.4, rz:13.8}
 export const FEATURES={
-  eye:{x:6.05, y:10.9, R:3.25, sy:1.14, sz:.5, inset:.9, iris:2.32, pupil:1.02},
-  brow:{y:15.55, half:2.25, lift:.2},
-  nose:{y:7.55, rx:1.32, ry:.98, rz:.95},
-  mouth:{y:4.15},
-  ear:{y:8.4},
-  teeth:{halfGap:.19, width:1.62, height:1.22},
+  eye:{x:4.6, y:12.5, R:2.5, sy:.9, sz:.5, inset:.66, iris:1.6, pupil:.72},
+  brow:{y:16.25, half:2.55, lift:.2},
+  nose:{y:8.2, rx:1.18, ry:1.2, rz:1.1},
+  bridge:{top:10.2, bottom:8.6, rx:.95, rz:.42},
+  mouth:{y:4.75},
+  ear:{y:10.4},
+  // A row of small upper teeth that touch, from the centre to about three
+  // quarters of the way to the corners. widths are the centre, side,
+  // corner and back tooth on each side, as shares of that reach.
+  teeth:{height:.48, reach:.76, widths:[1,.88,.82,.7], heights:[1,.96,.9,.8]},
 }
+// About 27 cm from chin to the top of the hair in the story, a quarter of
+// his 116 cm.
+export const storyScale=.79
 
 // Segment counts per tier. Close-ups use L0. Cab seats use L2.
 export type Tier={head:[number,number], sphere:number, eye:number, cap:[number,number], lock:[number,number],
-  decal:[number,number], tube:number, roundTeeth:boolean}
+  decal:[number,number], tube:number, roundTeeth:boolean, bridge:boolean}
 export const tiers={
-  L0:{head:[56,40], sphere:18, eye:24, cap:[56,16], lock:[14,10], decal:[22,6], tube:8, roundTeeth:true},
-  L1:{head:[44,30], sphere:14, eye:18, cap:[44,12], lock:[10,8], decal:[16,5], tube:7, roundTeeth:true},
-  L2:{head:[30,20], sphere:10, eye:14, cap:[30,8], lock:[7,6], decal:[12,4], tube:6, roundTeeth:false},
+  L0:{head:[56,40], sphere:18, eye:24, cap:[56,16], lock:[14,10], decal:[22,6], tube:8, roundTeeth:true, bridge:true},
+  L1:{head:[44,30], sphere:14, eye:18, cap:[44,12], lock:[10,8], decal:[16,5], tube:7, roundTeeth:true, bridge:true},
+  L2:{head:[30,20], sphere:10, eye:14, cap:[30,8], lock:[7,6], decal:[12,4], tube:6, roundTeeth:false, bridge:true},
   // The snowmobile visor crops the crown and jaw and tints the face. The
   // bare head keeps the cab shapes on fewer segments for the tandem budget.
-  visor:{head:[26,18], sphere:10, eye:12, cap:[26,8], lock:[6,5], decal:[10,4], tube:5, roundTeeth:false},
+  visor:{head:[26,18], sphere:10, eye:12, cap:[26,8], lock:[6,5], decal:[10,4], tube:5, roundTeeth:false, bridge:false},
 } satisfies Record<string,Tier>
 
 const smooth=(x:number,a:number,b:number)=>T.MathUtils.smoothstep(x,a,b)
@@ -59,12 +69,15 @@ function headAt(theta:number,phi:number,out=new T.Vector3()) {
   let x=sx*HEAD.rx, z=sz*HEAD.rz
   const y=HEAD.cy+sy*HEAD.ry
   const front=Math.max(0,sz)
-  const cheek=Math.exp(-((y-5)**2)/26)
-  x*=1+.1*cheek
-  z+=.9*cheek*front**2
-  z+=.5*Math.exp(-((y-21)**2)/30)*front
+  // High, soft cheeks over a jaw that narrows to a small, firm chin.
+  const cheek=Math.exp(-((y-6.5)**2)/22)
+  x*=1+.04*cheek
+  x*=1-.08*(1-smooth(y,-1,8))
+  z+=.4*cheek*front**2
+  z+=.5*Math.exp(-((y-22)**2)/30)*front
+  z+=.45*Math.exp(-((y-.6)**2)/3.5)*front**3
   if(sz<0)z*=1.05
-  z-=.7*front**4*Math.exp(-((y-11)**2)/50)
+  z-=.55*front**4*Math.exp(-((y-12.5)**2)/40)
   return out.set(x,y,z)
 }
 const centre=new T.Vector3(0,HEAD.cy,0)
@@ -95,14 +108,14 @@ function basisFrom(n:T.Vector3) {
   return new T.Matrix4().makeBasis(x,y,z)
 }
 
-function skinColour(x:number,y:number,z:number,c:T.Color) {
+export function skinColour(x:number,y:number,z:number,c:T.Color) {
   c.set(palette.skin)
   const front=smooth(z,2,12)
   c.lerp(shade.set(palette.skinLight),.35*Math.exp(-((y-21)**2)/40)*front)
-  const bx=Math.abs(x)-7.5, by=y-5.6
-  c.lerp(shade.set(palette.blush),.58*Math.exp(-(bx*bx)/7.5-(by*by)/4.4)*front)
+  const bx=Math.abs(x)-6.6, by=y-7
+  c.lerp(shade.set(palette.blush),.36*Math.exp(-(bx*bx)/6.5-(by*by)/4)*front)
   c.lerp(shade.set(palette.skinShade),.55*smooth(-y,-2.5,1.8))
-  c.lerp(shade.set(palette.skinShade),.22*smooth(Math.abs(x),11,15.5)*smooth(-z,-4,6))
+  c.lerp(shade.set(palette.skinShade),.22*smooth(Math.abs(x),10,14)*smooth(-z,-4,6))
 }
 
 function grid(W:number,H:number,at:(i:number,j:number)=>T.Vector3) {
@@ -200,11 +213,11 @@ function faceStrip(x0:number,x1:number,top:(x:number)=>number,bottom:(x:number)=
 const ellipsoid=(segs:number,rx:number,ry:number,rz:number)=>
   new T.SphereGeometry(1,segs,Math.max(4,Math.ceil(segs*.65))).scale(rx,ry,rz)
 
-// Mouths. Both show the two front teeth with the gap.
+// Mouths. Both show one neat row of upper teeth under the lip.
 export type MouthKind='smile'|'grin'
 const mouths:Record<MouthKind,{a:number,lift:number,curve:number,h:number}>={
-  smile:{a:3.65, lift:.55, curve:.42, h:2.35},
-  grin:{a:4.3, lift:.62, curve:.66, h:3.15},
+  smile:{a:3.2, lift:.45, curve:.55, h:1.85},
+  grin:{a:3.7, lift:.52, curve:.72, h:2.5},
 }
 function addMouth(f:Figure,kind:MouthKind,L:Tier) {
   const {a,lift,curve,h}=mouths[kind], y0=FEATURES.mouth.y, teeth=FEATURES.teeth, [nu,nv]=L.decal
@@ -214,7 +227,7 @@ function addMouth(f:Figure,kind:MouthKind,L:Tier) {
   // A soft lip line, then the opening, the tongue and the teeth.
   paint(f,faceStrip(-a-.2,a+.2,x=>top(clip(x))+.14,x=>bottom(clip(x))-.17,.05,nu,nv),flat(palette.lipLine))
   paint(f,faceStrip(-a,a,top,bottom,.11,nu,nv),flat(palette.mouth))
-  const deep=bottom(0), tongueTop=(x:number)=>deep+1.08-.55*(x/2.1)**2
+  const deep=bottom(0), tongueTop=(x:number)=>deep+.82-.45*(x/1.7)**2
   let reach=0
   for(let x=0;x<a;x+=.02) {
     if(tongueTop(x)-bottom(x)<.12)break
@@ -223,27 +236,40 @@ function addMouth(f:Figure,kind:MouthKind,L:Tier) {
   if(reach>.3)paint(f,faceStrip(-reach,reach,x=>Math.min(tongueTop(x),top(x)-teeth.height-.1),x=>bottom(x)+.03,.16,
     Math.max(6,nu>>1),Math.max(2,nv>>1)),
     (_x,y,_z,c)=>{c.set(palette.tongue).lerp(shade.set(palette.tongueShade),smooth(y,deep+.2,deep+1.1)*.7)})
-  // Close tiers round the lower corners of the front teeth. The cab tier
-  // keeps the plain outline so its triangle count does not change.
-  const corner=.3
-  const tooth=(xa:number,xb:number,height:number,tint:number,round:boolean)=>{
-    const xc=(xa+xb)/2, hw=(xb-xa)/2
-    const depth=(x:number)=>{
-      const u=Math.abs(x-xc)
-      if(!round)return height*Math.pow(Math.max(0,1-(u/hw)**6),1/6)
-      const r=Math.min(corner,hw,height), d=u-(hw-r)
-      return d<=0?height:height-r+Math.sqrt(Math.max(0,r*r-d*d))
+  // The teeth hang from just under the upper lip, never more than half the
+  // opening, shaded where the lip covers them and a little toward the
+  // corners of the mouth.
+  const visible=Math.min(1,(top(0)-bottom(0))/1.3), reachX=a*teeth.reach
+  const H=teeth.height*Math.min(1,visible*1.05)
+  const hang=(x:number,height:number)=>Math.min(height,.5*(top(x)-bottom(x)))
+  const tint=(x:number,y:number,c:T.Color,seam:number)=>{
+    c.set(palette.teeth).lerp(shade.set(palette.teethShade),
+      Math.min(1,.55*smooth(y,top(x)-.2,top(x))+.35*(x/reachX)**2+seam))
+  }
+  if(L.roundTeeth) {
+    // Close tiers: eight teeth side by side. Each shades a little at its
+    // edges, so a faint line separates neighbours, and its lower corners
+    // are softly rounded.
+    const total=teeth.widths.reduce((s,w)=>s+w,0)
+    for(const s of [-1,1]) {
+      let x0=0
+      teeth.widths.forEach((w,k)=>{
+        const x1=x0+reachX*w/total, xa=Math.min(s*x0,s*x1), xb=Math.max(s*x0,s*x1)
+        const xc=(xa+xb)/2, hw=(xb-xa)/2, height=H*teeth.heights[k], r=Math.min(.1,hw,height)
+        const depth=(x:number)=>{
+          const d=Math.abs(x-xc)-(hw-r)
+          return hang(x,d<=0?height:height-r+Math.sqrt(Math.max(0,r*r-d*d)))
+        }
+        paint(f,faceStrip(xa,xb,x=>top(x)-.01,x=>top(x)-depth(x),.2,6,2),
+          (x,y,_z,c)=>tint(x,y,c,.3*smooth(Math.abs(x-xc)/hw,.8,1)))
+        x0=x1
+      })
     }
-    paint(f,faceStrip(xa,xb,x=>top(x)-.01,x=>top(x)-depth(x),.2,round?12:8,3),
-      (x,y,_z,c)=>{c.set(tint).lerp(shade.set(palette.teethShade),.6*smooth(y,top(x)-.35,top(x)))})
+    return
   }
-  const visible=Math.min(1,(top(0)-bottom(0))/1.3)
-  for(const s of [-1,1]) {
-    const xa=s*teeth.halfGap, xb=s*Math.min(teeth.halfGap+teeth.width,a*.62)
-    tooth(Math.min(xa,xb),Math.max(xa,xb),teeth.height*Math.min(1,visible*1.05),palette.teeth,L.roundTeeth)
-    const la=s*(teeth.halfGap+teeth.width+.12), lb=s*Math.min(teeth.halfGap+teeth.width+.95,a*.84)
-    if(kind==='grin'&&Math.abs(lb)>Math.abs(la)+.3)tooth(Math.min(la,lb),Math.max(la,lb),.46*visible,0xeee5d9,false)
-  }
+  // Cab and visor tiers: the same row as one white band with rounded ends.
+  const depth=(x:number)=>hang(x,H*(1-.2*(x/reachX)**2)*Math.pow(Math.max(0,1-(x/reachX)**8),1/8))
+  paint(f,faceStrip(-reachX,reachX,x=>top(x)-.01,x=>top(x)-depth(x),.2,10,2),(x,y,_z,c)=>tint(x,y,c,0))
 }
 
 // Hair: a cap, six chunky fringe locks drifting to one side, two side
@@ -319,15 +345,36 @@ function addEars(f:Figure,L:Tier) {
   for(const s of [-1,1]) {
     const {p,n}=frameAt(s*Math.PI/2*.97,phiAt(FEATURES.ear.y))
     const m=basisFrom(new T.Vector3(n.x,0,n.z).applyAxisAngle(new T.Vector3(0,1,0),-s*.42))
-    const at=p.clone().addScaledVector(n,.45), inner=at.clone().addScaledVector(n,.75)
-    paint(f,ellipsoid(L.sphere,2.25,3,1.35).applyMatrix4(m).translate(at.x,at.y,at.z),skinColour)
-    paint(f,ellipsoid(L.sphere,1.25,1.95,.55).applyMatrix4(m).translate(inner.x,inner.y-.1,inner.z),flat(palette.ear))
+    const at=p.clone().addScaledVector(n,.45), inner=at.clone().addScaledVector(n,.68)
+    paint(f,ellipsoid(L.sphere,2.05,3.05,1.3).applyMatrix4(m).translate(at.x,at.y,at.z),skinColour)
+    paint(f,ellipsoid(L.sphere,1.15,2,.52).applyMatrix4(m).translate(inner.x,inner.y-.1,inner.z),flat(palette.ear))
   }
 }
 function addNose(f:Figure,L:Tier) {
   const {p,n}=solveFront(0,FEATURES.nose.y), N=FEATURES.nose, at=p.clone().addScaledVector(n,.34)
   paint(f,ellipsoid(L.sphere,N.rx,N.ry,N.rz).applyMatrix4(basisFrom(n)).translate(at.x,at.y,at.z),
-    (_x,y,z,c)=>{c.set(palette.nose).lerp(shade.set(palette.skinLight),.55*smooth(y-at.y,.1,.9)*smooth(z-at.z,.2,.9))})
+    (_x,y,z,c)=>{c.set(palette.skin).lerp(shade.set(palette.nose),.45).lerp(shade.set(palette.skinLight),.55*smooth(y-at.y,.1,.9)*smooth(z-at.z,.2,.9))})
+  // A defined bridge runs from between the eyes down to the tip. The
+  // visor tier leaves it out: the helmet hides it and the tandem budget is tight.
+  if(L.bridge)noseBridge(f,L)
+}
+// A low ridge that starts below the lower lids and widens into the tip.
+// Its top end is a point sunk deeper into the face, so the ridge rises out
+// of the skin instead of starting as a blunt bar, and it carries the skin's
+// own colour, so it reads as one nose with the tip and not as a pale stick.
+export function noseBridge(f:Figure,L:Tier) {
+  const B=FEATURES.bridge, spine:T.Vector3[]=[]
+  for(let i=0;i<=4;i++) {
+    const s=solveFront(0,B.top+(B.bottom-B.top)*i/4)
+    spine.push(s.p.addScaledVector(s.n,-.08-.14*(1-i/4)))
+  }
+  return paint(f,taperTube(spine,t=>B.rx*(.12+.88*t),{radial:L.tube+2,segs:10,flatten:B.rz/B.rx,up:(_t,c)=>c.clone().sub(centre).normalize()}),
+    skinColour)
+}
+
+// The ear on the skull, for the cab headset cups.
+export function earAt(side:number) {
+  return frameAt(side*Math.PI/2*.97,phiAt(FEATURES.ear.y)).p
 }
 
 // A headset band rising straight from above the ear to the top of the
@@ -365,7 +412,7 @@ function addEye(f:Figure,pivot:T.Group,s:number,L:Tier):AronEye {
     const a=Math.PI*i/10
     arc.push(new T.Vector3(Math.cos(a)*rr*1.015,Math.sin(a)*rr*1.015,rimZ*1.03))
   }
-  paint(f,taperTube(arc,t=>.1+.14*Math.pow(Math.sin(Math.PI*t),.7),{radial:L.tube,segs:L.eye,flatten:.9,up:(_t,c)=>c.clone().normalize()}),
+  paint(f,taperTube(arc,t=>.1+.13*Math.pow(Math.sin(Math.PI*t),.7),{radial:L.tube,segs:L.eye,flatten:.9,up:(_t,c)=>c.clone().normalize()}),
     flat(palette.lash))
   f.joint(shape,'Eye white')
   // Iris, pupil and two catchlights ride one joint.
@@ -377,7 +424,7 @@ function addEye(f:Figure,pivot:T.Group,s:number,L:Tier):AronEye {
   low.z=Math.sqrt(R*R-low.lengthSq())
   paint(f,sphereCap(R*1.036,low,ai*.5,segs,Math.max(2,rings>>1)),flat(palette.irisLight))
   paint(f,sphereCap(R*1.048,forward,ap,segs,Math.max(2,rings>>1)),flat(palette.pupil))
-  for(const [gx,gy,r] of [[-.8,.95,.62],[.74,-.7,.27]]) {
+  for(const [gx,gy,r] of [[-.56,.6,.36],[.5,-.46,.16]]) {
     const d=new T.Vector3(gx,gy/E.sy,0)
     d.z=Math.sqrt(R*R-d.lengthSq())
     paint(f,sphereCap(R*1.062,d,Math.asin(r/R),Math.max(8,L.eye>>1),2),flat(palette.glint))
@@ -389,7 +436,7 @@ function addEye(f:Figure,pivot:T.Group,s:number,L:Tier):AronEye {
     const x=-B.half+2*B.half*i/8
     stroke.push(new T.Vector3(x,.36*(1-(x/B.half)**2)+.06*s*x/B.half,-(x*x)/28))
   }
-  paint(f,taperTube(stroke,t=>.3+.26*Math.pow(Math.sin(Math.PI*t),.7),{radial:L.tube,segs:16,flatten:.62}),flat(palette.brow))
+  paint(f,taperTube(stroke,t=>.22+.2*Math.pow(Math.sin(Math.PI*t),.7),{radial:L.tube,segs:16,flatten:.62}),flat(palette.brow))
   const brow=f.joint(pivot,'Brow')
   brow.position.copy(ridge.p).addScaledVector(ridge.n,B.lift)
   brow.quaternion.setFromRotationMatrix(basisFrom(ridge.n))

@@ -94,7 +94,16 @@
 .seat-badge[data-seat=P2] {color:#ffcf53}
 .seat-badge>svg {width:1.42em;height:1.42em}
 .seat-badge>svg:first-child {height:1.78em;width:1.78em;align-self:flex-end;margin-top:-.46em}
-.seat-badge+.seat-badge {border-left:1px solid #c8e4f785;padding-left:.46em}
+.seat-badge~.seat-badge {border-left:1px solid #c8e4f785;padding-left:.46em}
+/* Each seat's Kvitta key: the horn, or the handset while a press answers
+   the radio (lit while it transmits). */
+.story-seat-hud [data-seat-kvitta] svg {width:1.6em;height:1.6em}
+.story-seat-hud [data-seat-kvitta][data-radio] svg:nth-of-type(1),
+.story-seat-hud [data-seat-kvitta]:not([data-radio]) svg:nth-of-type(2) {display:none}
+#telemetry[data-transmitting] .story-seat-hud [data-seat-kvitta] kbd {background:#69ff94}
+/* The seat as one or two pips in the seat's colour. */
+span.seat-pips {display:inline-flex;gap:.14em;align-items:center}
+span.seat-pips i {width:.36em;height:.36em;border-radius:50%;background:currentColor}
 .story-seat-hud kbd {
   background:#f6fbff;color:var(--navy);font:700 1em/1 var(--body);white-space:nowrap;
   padding:.26em .34em;text-align:center;min-width:1.5em;border-radius:.22em;

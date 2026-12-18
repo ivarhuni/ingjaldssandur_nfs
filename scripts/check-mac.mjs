@@ -5,6 +5,7 @@ import { resolve,join } from 'node:path'
 import { mkdtemp,mkdir,realpath,rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import brand from '../desktop/brand.cjs'
+import { playTown } from './town-debris.mjs'
 
 const scratch=await mkdtemp(join(tmpdir(),'sandur-test-'))
 const executablePath=resolve('release/need-for-sandur-darwin-arm64/need-for-sandur.app/Contents/MacOS/need-for-sandur')
@@ -119,6 +120,8 @@ try {
   await screen('pause')
   await click('home')
   await screen('home')
+  // Kassaborgin on the Rapier debris: the policy lets the WebAssembly start.
+  console.log('Town debris',await playTown(page,{click,screen,shot:name=>page.screenshot({path:'.studio/mac/'+name+'.jpg',quality:93})}))
   const blocked=await app.evaluate(({BrowserWindow})=>{
     const wc=BrowserWindow.getAllWindows()[0].webContents
     return new Promise(resolve=>{

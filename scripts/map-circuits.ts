@@ -6,6 +6,7 @@ import { testBrowser } from './test-browser.mjs'
 import { airstrip, airstripFrame } from '../src/airstrip'
 import { parcels } from '../src/farm-parcels'
 import { raceStunts } from '../src/race-stunts'
+import { glyphMarks, type PieceGlyph } from '../src/set-piece-director'
 import { coastline, rivers } from '../src/terrain-hydrography'
 import { followsRoad, racingTracks, surveyRoads } from '../src/tracks'
 import type { Track } from '../src/types'
@@ -36,16 +37,23 @@ const fork = (side: number) => `<g transform="scale(${side} 1)">
 const jump = '<path d="M-8,5 L7,-5 V5 Z" fill="#ffd068"/>'
 const ford = line('M-7,-2 Q-3.5,-6 0,-2 T7,-2 M-7,3 Q-3.5,-1 0,3 T7,3', '#71ceff', 2.2)
 const loop = line('M-8,6 H0 a6,6 0 1,1 .01,0 H8', light, 2.5)
+// One glyph per set-piece, chosen by its kind and profile.
+const glyphs: Readonly<Record<PieceGlyph, string>> = {
+  jump, ford, loop,
+  flight: line('M-8,4 Q0,-8 8,4', '#ffd068', 2.5),
+  hops: line('M-8,5 Q-5.3,-3 -2.7,5 Q0,-2 2.7,5 Q5.3,-1 8,5', '#ffd068', 2.2),
+  bank: line('M-8,6 H4 Q8,6 8,-6', sand, 2.6),
+  ripple: line('M-8,3 Q-4,-3 0,3 T8,3', sand, 2.4),
+  boost: line('M-6,-6 L0,0 L-6,6 M0,-6 L6,0 L0,6', cyan, 2.4),
+}
 
 function markers(track: Track) {
-  const { forks, jumps, fords, loops } = raceStunts(track)
+  const { forks } = raceStunts(track)
   const mark = (start: number, end: number, symbol: string) =>
     `<g transform="translate(${point(16 + 393 * (start + end) / (2 * track.length), 425)})">${symbol}</g>`
   return [
     ...forks.map(s => mark(s.start, s.end, fork(s.fastSide))),
-    ...jumps.map(s => mark(s.start, s.end, jump)),
-    ...fords.map(s => mark(s.start, s.end, ford)),
-    ...loops.map(s => mark(s.start, s.end, loop)),
+    ...glyphMarks(track).map(({ spec, glyph }) => mark(spec.start, spec.start + spec.span, glyphs[glyph])),
   ].join('')
 }
 

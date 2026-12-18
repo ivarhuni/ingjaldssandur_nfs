@@ -3,6 +3,7 @@ import { activeGraphics } from './graphics'
 import type { SkyLight } from './sky'
 import type { Track } from './types'
 import grid from './data/far-coast.json'
+import { aerialGLSL } from './aerial-fog'
 
 // ÍslandsDEM v1.0 adapted by clipping and quantisation. Attribution,
 // extent, excluded near shore and sample spacing in docs/far-coast.md.
@@ -129,6 +130,7 @@ export function farCoast(track:Track, light:SkyLight, tile:T.Texture, key:T.Vect
       uniform sampler2D stone;
       uniform vec3 sun;
       uniform vec3 fogColor;
+      ${aerialGLSL}
       void main(){
         float range = length(line);
         vec3 face = normalize(n);
@@ -197,7 +199,9 @@ export function farCoast(track:Track, light:SkyLight, tile:T.Texture, key:T.Vect
           air = min(.91,air + .052 * crag);
           land += vec3(.079,.088,.139) * crag * split;
         #endif
-        gl_FragColor=vec4(mix(fogColor,land,air),1.);
+        // The ridge is kilometres out: its haze leans toward the sun too.
+        vec3 haze = aerialColour(fogColor,line * mat3(viewMatrix),1. - air);
+        gl_FragColor=vec4(mix(haze,land,air),1.);
       }
     `,
   })

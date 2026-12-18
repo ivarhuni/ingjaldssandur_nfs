@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Craft, tau } from './race-festival-kit'
 import { forkApproach, forkMedian } from './race-forks'
 import { raceStunts, type ForkSection } from './race-stunts'
+import { coursePieces } from './set-piece-director'
 import { airstrip } from './airstrip'
 import { gravelTexture } from './road-gravel'
 import { onGravel, roadStations, runwayBlend } from './road-surface'
@@ -143,8 +144,9 @@ function glyph(p:Hardware,x:number,y:number,fast:boolean,competitive:boolean) {
 // pair of enamel signs on the verge. Keep clear of landings, drop-offs
 // and existing reflector posts. On a narrow shelf, prefer no sign at all.
 function approach(p:Hardware,track:Track,fork:ForkSection,competitive:boolean) {
-  const {jumps,loops,fords}=raceStunts(track)
-  const last=Math.max(...[...jumps,...loops,...fords].map(s=>s.end<=fork.start?s.end:s.end-track.length))
+  // Every piece's end, whatever its kind.
+  const ends=coursePieces(track).map(p=>p.start+p.span)
+  const last=Math.max(...ends.map(end=>end<=fork.start?end:end-track.length))
   // Reflective pairs glint along the centre of each route even on wet
   // gravel. Leave the tyre paths open and follow the grade of the road.
   for(const offset of [32,24,16,8]) {

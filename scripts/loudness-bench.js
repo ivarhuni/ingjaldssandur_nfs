@@ -6,6 +6,7 @@ import { RaceFoley } from '../src/racing-foley'
 import { songTrim, songTrimDb } from '../src/music-loudness'
 import { soundtrack } from '../src/soundtrack-list'
 import { measureLoudness } from '../src/loudness'
+import { ArenaAudio } from '../src/arena-audio'
 
 const rate = 48000
 const fromBase64 = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0))
@@ -22,7 +23,17 @@ const events = {
   landing: (game, s, t) => { s.duckMusic(t, 5, .1, .5); s.impact(s.booms, t, 'landing', 1) },
   ringout_boom: game => game.trick('out', 1, 0),
   boom: game => game.playImpact('boom', 1),
+  // Kassaveisla through its own mapping: a full stack toppling and a blast
+  // beside the player, with their material accents.
+  town_topple: game => arenaEvent(game, 'topple', 12),
+  town_blast: game => arenaEvent(game, 'blast', 10),
   pileup: (game, s, t) => { for (const [dt, k] of [[0, 'boom'], [.06, 'crash'], [.12, 'boom'], [.2, 'crash'], [.3, 'boom']]) s.impact(s.booms, t + dt, k, 1) },
+}
+function arenaEvent(game, event, size) {
+  const audio = new ArenaAudio((kind, intensity, position, mix) => game.playImpact(kind, intensity, position, mix),
+    (kind, level, pan) => game.town(kind, level, pan))
+  // The player's own stack or blast, beside the car.
+  if (!audio.hear(event, 0, 2, size, 0, {x:0, z:0, azimuth:0}, true)) throw Error(event + ' was not heard')
 }
 function foley(s) {
   const out = s.bus(s.roadLevel), bed = s.bus(out)

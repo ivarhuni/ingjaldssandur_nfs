@@ -1,7 +1,5 @@
 import * as T from 'three'
-import { bellFlight } from './race-festival-bell'
-import { fenceGulls } from './race-festival-gulls'
-import { skippingShell } from './scallop-kite'
+import { featureAnchor } from './course-cards'
 import { RunwaySalute } from './runway-salute'
 import { blue, coral, Craft, gold, ink, pivot, rose, sea, snow, tau, wood, type Festival } from './race-festival-kit'
 
@@ -21,7 +19,8 @@ function pennants(p:Craft,x:number,y:number,length:number,colors:number[]) {
 export function sheep(fair:Festival) {
   // A ewe and two lambs with curly wool, hooves, ear linings and a brass
   // bell. The flapping ends of their scarves trail back over the meadow.
-  for(const [i,[station,x,h,size]] of [[295,-23,15,1.17],[319,26,18,.7],[375,-18,17,.85]].entries()){
+  const kites=featureAnchor('brekka.kites','sheep.kites')
+  for(const [i,[station,x,h,size]] of [[kites,-23,15,1.17],[kites+24,26,18,.7],[kites+80,-18,17,.85]].entries()){
     const tether=fair.place('Brekka · sheep kite',station,x,h,size)
     fair.anchor(tether)
     const kite=pivot(tether,'Sail')
@@ -72,7 +71,6 @@ export function sheep(fair:Festival) {
       kite.rotation.set(.03*Math.cos(t),.26+.13*Math.sin(.71*t+i),.11*Math.sin(t+i)+.24*near)
     })
   }
-  bellFlight(fair)
 }
 
 // Keep the peg, rope and whale in their original two draws. Paying out
@@ -109,7 +107,8 @@ export function whale(fair:Festival) {
   // Present the pair broadside to the fork exit, across the open field.
   // From the driver's seat the parent is left of the calf, clear of the
   // item rack and the strip's rising chevrons throughout their answer.
-  for(const [i,[station,x,h,size]] of [[1860,90,15,1.28],[1820,137,16,1.02]].entries()){
+  const balloons=featureAnchor('saebol.whales','whale.balloons'),surface=featureAnchor('saebol.whales','whale.surface')
+  for(const [i,[station,x,h,size]] of [[balloons,90,15,1.28],[balloons-40,137,16,1.02]].entries()){
     const float=fair.place('Sæbólsvík · whale balloon',station,x,h,size)
     float.rotation.y+=Math.atan2(x,66)-Math.atan2(x,220)
     const rise=7/size
@@ -146,7 +145,7 @@ export function whale(fair:Festival) {
       const phase=fair.whales?.phase(i?1:-1)??0
       // Nose first, then a fan of water and a last flick of the flukes.
       // Leave the speed strip and shell jump to the driver.
-      const room=1-T.MathUtils.smoothstep(distance,1720,1760)
+      const room=1-T.MathUtils.smoothstep(distance,surface-40,surface)
       const lift=room*crest(phase,0,.63,1.61)
       const nod=room*(.52*crest(phase,0,.42,.96)-.26*crest(phase,.79,1.19,1.67))
       rope[0]=lift
@@ -157,11 +156,11 @@ export function whale(fair:Festival) {
       body.rotation.y=-.08+.15*Math.sin(.61*t+i)
     })
   }
-  skippingShell(fair)
 }
 
 export function windsocks(fair:Festival) {
-  for(const [i,[station,x,h,length]] of [[1190,34,13,1],[1234,22,20,.86],[1280,36,15,1.12]].entries()){
+  const socks=featureAnchor('saebol-1.windsocks','windsocks')
+  for(const [i,[station,x,h,length]] of [[socks,34,13,1],[socks+44,22,20,.86],[socks+90,36,15,1.12]].entries()){
     const post=fair.place('Sæból 1 · cod windsock',station,x)
     const p=new Craft(),color=[coral,sea,gold][i],trim=[gold,blue,coral][i]
     p.bar(wood,.19,[0,-1,0],[0,h,0],8,.11)
@@ -207,11 +206,11 @@ export function windsocks(fair:Festival) {
       sock.rotation.y=.17*Math.cos(t*1.2+i)+.2
     })
   }
-  fenceGulls(fair)
 }
 
 export function terns(fair:Festival) {
-  for(const [i,[station,x,h,size]] of [[250,-27,15,1.1],[284,25,16,.87],[336,-27,17,.72]].entries()){
+  const mobiles=featureAnchor('villingadalur.mobiles','terns.mobiles')
+  for(const [i,[station,x,h,size]] of [[mobiles,-27,15,1.1],[mobiles+34,25,16,.87],[mobiles+86,-27,17,.72]].entries()){
     const float=fair.place('Villingadalur · tern mobile',station,x,h,size)
     const bird=pivot(float,'Glide')
     const p=new Craft()
@@ -358,7 +357,8 @@ function wicker(p:Craft) {
 }
 
 export function balloons(fair:Festival) {
-  for(const [i,[station,x,h,size]] of [[477,30,19.85,.84],[512,-33,21,.96],[590,43,29,1.3]].entries()){
+  const ascent=featureAnchor('hals.balloons','balloons')
+  for(const [i,[station,x,h,size]] of [[ascent,30,19.85,.84],[ascent+35,-33,21,.96],[ascent+113,43,29,1.3]].entries()){
     const tether=fair.place('Háls · balloon ascent',station,x,h,size)
     const basket=pivot(tether,'Ascending')
     const p=new Craft(),burner=new T.Uniform(1)
@@ -378,7 +378,8 @@ export function balloons(fair:Festival) {
 }
 
 export function airshow(fair:Festival) {
-  const runway=fair.place('Flugvöllur · biplane flypast',373,0,25)
+  const mast=featureAnchor('airport.airshow','airshow.mast')
+  const runway=fair.place('Flugvöllur · biplane flypast',mast,0,25)
   const plane=pivot(runway,'Banking turn')
   plane.scale.setScalar(1.35)
   const p=new Craft()
@@ -417,7 +418,7 @@ export function airshow(fair:Festival) {
   for(const s of [-1,1])p.puff(snow,[0,s*3,0],[.23,.38,.32])
   const prop=fair.mount(plane,p,'Propeller')
   prop.position.x=5.34
-  fair.animate(373,(t,near,distance,formation)=>{
+  fair.animate(mast,(t,near,distance,formation)=>{
     prop.rotation.x=t*24
     if(formation) return pass.fly(t,distance,formation)
     pass.reset()

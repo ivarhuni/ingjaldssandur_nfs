@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bakeNames, ImpactKit, impactVoice, setPieceVoice } from '../src/impact-kit'
-import { db } from '../src/mix-bus'
 
 test('a harder impact picks the bigger recipe, plays louder and ducks deeper', () => {
   for (const kind of ['boom', 'crash', 'landing'] as const) {
@@ -18,12 +17,10 @@ test('a harder impact picks the bigger recipe, plays louder and ducks deeper', (
   assert.equal(impactVoice('landing', 1).bake, 'landing-gravel')
 })
 
-test('distance darkens and lowers an impact; a warning outranks it', () => {
+test('distance darkens and lowers an impact', () => {
   const near = impactVoice('boom', 1), far = impactVoice('boom', 1, {distance:50})
   assert.equal(near.cutoff, undefined)
   assert.ok(far.cutoff! < 8000 && far.gain < near.gain && far.duckDb < near.duckDb)
-  const warned = impactVoice('boom', 1, {}, 'gravel', true)
-  assert.ok(Math.abs(warned.gain / near.gain - db(-6)) < 1e-9)
 })
 
 test('bad input stays finite and in range; no intensity is silent', () => {

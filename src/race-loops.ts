@@ -17,6 +17,9 @@ export function loopHalfWidth(track:Track) {
   return track.id === 'airport' ? airstrip.width / 2 + 1.3 : track.width / 2 + 2.5
 }
 
+// The speed floor in m/s that carries a car round the ring.
+export const loopCarry = 24
+
 function at(track:Track, d:number) {
   // Subtracting a whole lap may move an exact join a few ulps.
   for (const loop of raceStunts(track).loops) {

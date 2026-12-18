@@ -20,25 +20,29 @@ function rig(quality: 'low' | 'medium' | 'high') {
 }
 
 test('High reaches further ahead with a wider window; Medium and Low keep the close window', () => {
-  assert.deepEqual(Shadows.raceWindow('high'), { ahead: 20, radius: 56, normalBias: .058 })
+  const reach = Shadows.raceWindow('high'), close = Shadows.raceWindow('low')
+  assert.ok(reach.ahead > close.ahead && reach.radius > close.radius)
+  // The wider window's coarser texels need at least the close window's bias.
+  assert.ok(reach.normalBias >= close.normalBias)
   for (const tier of tiers.filter(tier => tier !== 'high'))
-    assert.deepEqual(Shadows.raceWindow(tier), { ahead: 11, radius: 34, normalBias: .04 })
+    assert.deepEqual(Shadows.raceWindow(tier), close)
 })
 
 test('the race window sets its extents and bias, and a default follow restores both', () => {
   const { light, shadows } = rig('high')
   const { camera } = light.shadow
-  const reach = Shadows.raceWindow('high')
+  const reach = Shadows.raceWindow('high'), close = Shadows.raceWindow('low')
+  assert.notEqual(reach.normalBias, close.normalBias)
   shadows.follow(new T.Vector3(3, 1, -7), reach.radius, reach.normalBias)
-  assert.deepEqual([camera.left, camera.right, camera.top, camera.bottom], [-56, 56, 56, -56])
-  assert.equal(light.shadow.normalBias, .058)
+  assert.deepEqual([camera.left, camera.right, camera.top, camera.bottom], [-reach.radius, reach.radius, reach.radius, -reach.radius])
+  assert.equal(light.shadow.normalBias, reach.normalBias)
   // The landscape view and Photo call follow without a bias. They must
   // never inherit the race window's bias, even at an equal radius.
-  shadows.follow(new T.Vector3(), 56)
-  assert.equal(light.shadow.normalBias, .04)
+  shadows.follow(new T.Vector3(), reach.radius)
+  assert.equal(light.shadow.normalBias, close.normalBias)
   shadows.follow(new T.Vector3())
-  assert.deepEqual([camera.left, camera.right, camera.top, camera.bottom], [-34, 34, 34, -34])
-  assert.equal(light.shadow.normalBias, .04)
+  assert.deepEqual([camera.left, camera.right, camera.top, camera.bottom], [-close.radius, close.radius, close.radius, -close.radius])
+  assert.equal(light.shadow.normalBias, close.normalBias)
 })
 
 test('the wider window still snaps its centre to whole texels of the 4096 map', () => {

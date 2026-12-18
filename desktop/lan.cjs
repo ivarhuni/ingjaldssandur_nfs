@@ -6,12 +6,16 @@ const net = require('node:net')
 const os = require('node:os')
 const { randomInt } = require('node:crypto')
 
-// v5 includes the expanded circuit prize pool and rearward item presses.
+// v5 added the expanded circuit prize pool and rearward item presses, v6 the
+// course fingerprint in the hand-shake.
 const { version, capacity } = require('./lan-rules.json')
 const roomPort = 50624
 const maxState = 24 * 1024
 const validMode = mode => mode === 'circuit' || mode === 'arena'
 const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,30}$/.test(value)
+// The renderer's course fingerprint (src/course-fingerprint.ts). Host and guest
+// must hold the same circuits, even when a layout change missed the version.
+const validCourse = value => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value)
 const text = value => typeof value === 'string' ? value.normalize('NFC')
   .replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) : ''
 // The renderer also checks the exact plate rules before painting a vehicle.
@@ -176,7 +180,7 @@ function createLan(emit, loadTimeout = 30000) {
       // selection for the lobby when everybody returns after the battle.
       const course = type === 'start' && mode === 'arena' ? 'airport' : trackId
       for (const person of people) {
-        const event = { type, version, players, mode, trackId: course, slot: person.slot, round, invite }
+        const event = { type, version, course: r.course, players, mode, trackId: course, slot: person.slot, round, invite }
         if (person.slot === 0) emit(event)
         else person.send?.(event)
       }
@@ -219,7 +223,9 @@ function createLan(emit, loadTimeout = 30000) {
         if (room !== r) return
         if (!person) {
           if (msg.type !== 'join' || msg.code !== code) return reject('Check the room code with the host.')
-          if (msg.version !== version || !r.cars.includes(msg.car)) return reject('All drivers need the same game version.')
+          if (msg.version !== version || msg.course !== r.course || !r.cars.includes(msg.car)) {
+            return reject('All drivers need the same game version.')
+          }
           if (playing) return reject('Round running. Join once everyone is back in the lobby.')
           if (people.length >= capacity[mode]) return reject(mode === 'arena'
             ? 'This room has eight drivers already.' : 'This room has twelve drivers already.')
@@ -333,7 +339,7 @@ function createLan(emit, loadTimeout = 30000) {
       if (msg.type === 'closed') return close(text(msg.reason) ? String(msg.reason).slice(0,120) : 'Room closed.')
       if (msg.type === 'room' || msg.type === 'start') {
         const players = msg.players
-        if (msg.version !== version || !validMode(msg.mode) ||
+        if (msg.version !== version || msg.course !== r.course || !validMode(msg.mode) ||
           !Array.isArray(players) || players.length < 2 || players.length > capacity[msg.mode] ||
           players.some((p,i) => !p || p.slot !== i || !r.cars.includes(p.car)) ||
           !Number.isInteger(msg.slot) || msg.slot < 1 || msg.slot >= players.length ||
@@ -359,7 +365,7 @@ function createLan(emit, loadTimeout = 30000) {
     })
     socket.once('connect', () => {
       if (room !== r) return socket.destroy()
-      send({ type:'join', version, code:target.code, name:text(data.name), plate:plate(data.plate), car:data.car })
+      send({ type:'join', version, course:r.course, code:target.code, name:text(data.name), plate:plate(data.plate), car:data.car })
       r.timer = setInterval(() => send({type:'ping'}), 1800)
     })
     r.deadline = setTimeout(() => close('No response. Check the network and address.'), 6000)
@@ -379,7 +385,8 @@ function createLan(emit, loadTimeout = 30000) {
     if (!Array.isArray(msg.cars) || !Array.isArray(msg.tracks) ||
         !msg.cars.every(validId) || !msg.tracks.every(validId) || !msg.cars.includes(msg.car) ||
         !msg.tracks.includes(msg.trackId)) return emit({type:'closed',reason:'Choose a vehicle and track first.'})
-    room = { sockets:new Set(), cars:msg.cars, tracks:msg.tracks }
+    if (!validCourse(msg.course)) return emit({type:'closed',reason:'All drivers need the same game version.'})
+    room = { sockets:new Set(), cars:msg.cars, tracks:msg.tracks, course:msg.course }
     if (msg.type === 'host') host(msg, room)
     else join(msg, room)
   }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { featureAnchor, featureReady } from './course-cards'
 import { activeGraphics } from './graphics'
 import { isRacingTrack } from './tracks'
 import type { SkyLight } from './sky'
@@ -6,11 +7,11 @@ import type { Track } from './types'
 
 // Shared with the hanging models. Offset from the racing line in metres.
 export const garden = {
-  station:411,
+  station:featureAnchor('vonarland.lanterns','lanterns.garden'),
   lamps:[[-27,-8.72],[-17,-7.78],[-7.5,-6.62],[8,-5.31],[23,-7.15]],
 }
 export const mobile = {
-  station:245,
+  station:featureAnchor('alfadalur.mobile','stars.mobile'),
   stars:[
     [-29,7.3,2.82,4],[-17,3.72,6.83,8],[-4,5.6,3.43,5],
     [6.37,2.25,4.62,6],[17.5,6.8,3.37,4],[27.6,4.28,4.31,8],
@@ -24,7 +25,8 @@ export const mobile = {
 export function festivalLight(track:Track, sky:SkyLight, positions:T.BufferAttribute|T.InterleavedBufferAttribute,
                               material:T.Material) {
   if(sky!=='aurora'||activeGraphics().shader!=='high'||!isRacingTrack(track))return
-  const row=track.id==='vonarland'?garden:track.id==='alfadalur'?mobile:undefined
+  const row=track.id==='vonarland'&&featureReady('vonarland.lanterns')?garden
+    :track.id==='alfadalur'&&featureReady('alfadalur.mobile')?mobile:undefined
   if(!row)return
   const {position:p,right}=track.at(row.station)
   // The hall throws less light through its small windows. The icy pendants

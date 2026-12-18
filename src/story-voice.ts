@@ -1,6 +1,13 @@
 import type { StoryPlay } from './story-play'
 import type { AtlasId } from './story-atlas'
 import { connectHandset, handsetClip } from './handset-sound'
+import { storyVoiceClips as clips } from './story-voices'
+
+// A line carried onto the road is shown for its clip's length even when
+// nothing can be heard; a missing clip gets three seconds.
+function clipSeconds(id: string) {
+  return clips[id]?.duration ?? 3
+}
 
 // Vite supplies local asset URLs on desktop and data URLs in the standalone
 // build. Node can exercise the transport with an injected decoder.
@@ -38,6 +45,8 @@ type Cue = {
   id: string
   request: AbortController
   timer?: ReturnType<typeof setTimeout>
+  caption?: ReturnType<typeof setTimeout>
+  ended?: boolean
   onEnd?: () => void
   buffer?: AudioBuffer
   offset: number
@@ -70,7 +79,7 @@ export class StoryVoice {
   }
 
   line(play?: StoryPlay, onEnd?: () => void, radio = false) {
-    if (play || this.cue?.play) this.select(play && storyVoiceId(play), play, onEnd, 0, radio)
+    if (play || this.cue?.play) this.select(play && storyVoiceId(play), play, onEnd, 0, radio || !!play?.overRadio)
   }
 
   host(id?: AtlasId, index = 0, onEnd?: () => void, radio = false) {
@@ -113,21 +122,38 @@ export class StoryVoice {
     this.stop()
     this.cue.request.abort()
     clearTimeout(this.cue.timer)
+    clearTimeout(this.cue.caption)
     this.cue = undefined
   }
 
   private select(id?: string, play?: StoryPlay, onEnd?: () => void, delay = 0, radio = false) {
     // Moving in or out of earshot only changes the next transmission.
     if (this.cue?.play === play && this.cue?.id === id) {
-      if (this.cue) this.cue.onEnd = onEnd
+      if (!this.cue) return
+      this.cue.onEnd = onEnd
+      // The line already showing when the pedal departs is carried from here.
+      if (play?.carried && !this.cue.caption && !this.cue.ended) this.caption(this.cue, clipSeconds(id!) * 1000)
       return
     }
     this.clear()
     if (!id) return
     const cue: Cue = {play, id, onEnd, radio, request: new AbortController(), offset: 0}
     this.cue = cue
+    if (play?.carried) this.caption(cue, clipSeconds(id) * 1000)
     if (delay) cue.timer = setTimeout(() => this.read(cue), delay)
     else this.read(cue)
+  }
+
+  // With the voice off, silent or its clip missing, a caption timer ends a
+  // line carried on the road. A clip that is audibly playing ends it itself.
+  // Until the line moves on (the game may be paused), look again shortly.
+  private caption(cue: Cue, ms: number) {
+    cue.caption = setTimeout(() => {
+      if (this.cue !== cue || cue.ended) return
+      const playing = !!this.source && (!this.ctx.state || this.ctx.state === 'running')
+      if (!playing) cue.onEnd?.()
+      if (this.cue === cue && !cue.ended) this.caption(cue, 500)
+    }, ms)
   }
 
   private read(cue: Cue) {
@@ -174,7 +200,11 @@ export class StoryVoice {
       cue.offset = buffer.duration
       cue.handset = undefined
       this.release(source)
-      if (!cue.play || storyVoiceId(cue.play) === cue.id) cue.onEnd?.()
+      if (cue.ended) return
+      if (!cue.play || storyVoiceId(cue.play) === cue.id) {
+        cue.ended = true
+        cue.onEnd?.()
+      }
     }
     this.started = this.ctx.currentTime - cue.offset
     source.start(0, cue.offset)

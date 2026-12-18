@@ -1073,7 +1073,7 @@ test('a key rebound on an Icelandic keyboard shows the letter printed on it',asy
     assert.equal(keyName('Semicolon'),'Æ')
     press('Minus','ö')
     assert.equal(keyName('Minus'),'Ö')
-    assert.equal(keyName('Slash'),'Slash')
+    assert.equal(keyName('Slash'),'/')
     assert.equal(keyName('Digit7'),'7')
     press('BracketRight','ß')
     assert.equal(keyName('BracketRight'),'ß')

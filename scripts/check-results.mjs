@@ -171,7 +171,7 @@ async function run({page,screen,click,action}) {
   await click('home')
   await screen('home')
 
-  for (const [name,heading,summary] of [['arena','Karmageddon',/ring out/i],['drift','Drift',/\/10 gates/i]]) {
+  for (const [name,heading,summary] of [['arena','Karmageddon',/crates? smashed$/i],['drift','Drift',/\/10 gates/i]]) {
     await click('events')
     await screen('events')
     await click(name)

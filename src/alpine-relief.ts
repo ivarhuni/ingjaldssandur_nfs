@@ -206,7 +206,8 @@ export const escarpment = /* glsl */`
       #endif
       vec4 cleft = textureGrad(brokenRock,veinUV + .006 * (mottle.gr - .5),2.12*veinX,2.12*veinY)
                    - vec4(.5,.5,.583,.5);
-      vec4 layerRock = textureGrad(basaltBeds,vec2(.5,section),1.81*sectionX,1.81*sectionY);
+      // The cliff column fills the lower half of the shared tile.
+      vec4 layerRock = textureGrad(basaltBeds,vec2(.5,.5 * min(section,1. - .5 / columnHeight)),.905*sectionX,.905*sectionY);
       #if (defined(DAY) || defined(SUNSET)) && !defined(WINTER) && !defined(DESCENT)
         // At the scale of an entire face some flows have crumbled away.
         // Cut smaller breaks into the remaining rock at individual joints.

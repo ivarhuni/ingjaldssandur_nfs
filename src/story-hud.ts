@@ -10,6 +10,7 @@ import type { StoryAction, StoryPlay } from './story-play'
 import type { StoryPage } from './story-games'
 import type { StoryHero } from './story-controls'
 import { assistive, lightRow, nearPips, pacePips, thingRow } from './hud-things'
+import { answersRadio } from './story-horn'
 
 // The chapter list and driving prompt use matching pictures. The awards in
 // Aron's logbook show what he draws after each drive.
@@ -39,6 +40,8 @@ const drawings = {
   shell:'M13 26 3 15C-1 8 7 4 10 6Q16 0 22 6C26 4 33 10 29 15L19 26ZM10 6l5 16m7-16-5 16M5 12l7 9m15-9-7 9M11 25l-1 4h12l-1-4',
   wool:'M8 23C0 20 1 11 7 10Q6 3 14 5Q20 0 24 9C32 8 32 20 27 20Q26 29 18 26Q11 32 8 23ZM9 17c-3-6 7-10 10-4s-4 9-6 5 1-4 2-3M24 13q2 6-3 8',
   cocoa:'M5 11h19v10q-1 7-9 7h-2q-8 0-8-7ZM24 13q7-2 6 4t-6 5M9 7q-2-2 0-4m5 4q-2-2 0-4m5 4q-2-2 0-4M14 18q-2-3-5 1-1 1-2 0 3 5 7 1 4 4 7-1-1 1-2 0-3-4-5-1Z',
+  horn:'M11 13.5A5 5 0 1 0 11 18.5ZM11 14h6l11-7v18l-11-7h-6',
+  radio:'M11 9V2M8 9h14v21H8ZM11 13h8v6h-8ZM11 23h8M11 26h8M25 6q3 3 0 6M28 3q5 6 0 12',
 }
 const icon=(id:keyof typeof drawings)=>`<svg aria-hidden="true" focusable="false" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="${drawings[id]}"/></svg>`
 const chapterLabel=()=>tr('Chapter','Kafli')
@@ -247,6 +250,7 @@ export const storyHudMarkup=()=>`
           <div class="story-words" role="status" aria-atomic="true">
             <b data-name></b><span data-role></span><p data-words></p>
           </div>
+          <span class="story-kvitta" role="img"><kbd></kbd>${icon('horn')}${icon('radio')}</span>
           <button data-act="story-advance"><kbd></kbd><span></span>${icon('next')}</button>
         </div>
         <button class="story-page-play">
@@ -287,7 +291,7 @@ export function storyHudWords(story:StoryPlay,coop:boolean,hint:(action:StoryHin
   const words={
     item,heading:chapter.title,spark:storySuccess(story,coop),helperTask:interaction(story.goal.action),
     name:who?.name??'',role:who?.role??'',line:line?.text??'',
-    confirm:'',next:'',task:'',key:'',command:'',reset:'',
+    confirm:'',next:'',task:'',key:'',command:'',reset:'',kvitta:'',
     caption:chapter.title,title:'',pedal:'',instruction:'',
   }
   const game=story.game
@@ -306,7 +310,11 @@ export function storyHudWords(story:StoryPlay,coop:boolean,hint:(action:StoryHin
     words.task=chapter.steps[story.step].label
     words.key=prompt.key?hint(prompt.key)??'W':'✓'
     words.command=prompt.label
-    words.reset=(hint('reset')??'R')+'  '+tr('Back on track','Á rétta leið')
+    // Kvitta. In a pair the seat HUD shows each seat's key by its badge,
+    // so the strip's button is the picture alone.
+    const key=hint('reset')??'R'
+    words.kvitta=coop?'':key
+    words.reset=key+'  '+tr('Horn','Flauta')
   }
   return words
 }
@@ -324,6 +332,10 @@ export class StoryHud {
   private pace=-1
   private game?:StoryPage
   private pageDriver?:StoryHero
+  // What a Kvitta press sounds like now, and what the button last showed.
+  private radio?:boolean
+  private shownRadio?:boolean
+  private shownKey?:string
 
   constructor(private readonly ctx:FieldContext, advance:()=>void, private readonly confirm:()=>string) {
     const root=this.root
@@ -337,6 +349,7 @@ export class StoryHud {
       call:el('[data-pen-hint]'), assist:el('.story-assist'), helperKey:el('.story-assist kbd'), helperTask:el('.story-assist b'),
       face:el('[data-face]'), name:el('[data-name]'), role:el('[data-role]'), words:el('[data-words]'),
       confirm:el('button kbd'), next:el('button span'), key:el('.story-command kbd'),
+      kvitta:el('.story-kvitta'), kvittaKey:el('.story-kvitta kbd'),
       command:el('.story-command b'), progress:el('.story-command i'), speed:el('.story-speed strong'), pace:el('[data-pace]'), reset:el('[data-reset]'),
       page:el('.story-page'), canvas:el('canvas') as HTMLCanvasElement, play:el('.story-page-play'),
       bookmark:el('[data-bookmark]'), caption:el('[data-page-chapter]'), title:el('[data-page-title]'),
@@ -474,6 +487,14 @@ export class StoryHud {
       write(ui.helperTask,words.helperTask)
     }
     if(phase==='done')return
+    // The field loop's rule: a carried line, or the radio transmitting,
+    // takes the press as the radio's answer. The seat HUD reads the flag.
+    const hud=this.ctx.hud
+    const radio=answersRadio(phase,story.carried || !!hud.hasAttribute?.('data-transmitting'))
+    if(this.radio!==radio) {
+      this.radio=radio
+      hud.toggleAttribute?.('data-kvitta-radio',radio)
+    }
     if(chapter.id==='rally') {
       this.wheels??=new WheelHud(root.querySelector('.story-wheels')!,this.ctx.motion!==false)
       this.wheels.update(story)
@@ -492,7 +513,7 @@ export class StoryHud {
     if(this.lastLine!==line) {
       this.lastLine=line
       if(line) {
-        ui.face.innerHTML=storyPortrait(line.speaker)+handset(storyCall(story))
+        ui.face.innerHTML=storyPortrait(line.speaker)+handset(storyCall(story)||story.overRadio)
         ui.name.textContent=words.name
         ui.role.textContent=words.role
         ui.words.textContent=words.line
@@ -549,7 +570,23 @@ export class StoryHud {
     this.pace=lightRow(ui.pace,pace.pips,this.pace)
     if(ui.pace.hasAttribute('data-reverse')!==pace.reverse)ui.pace.toggleAttribute('data-reverse',pace.reverse)
     write(ui.reset,words.reset)
+    this.kvittaButton(words.kvitta)
   }
 
-  dispose(){this.root.remove()}
+  // The radio strip's pictured Kvitta button: the bound key with the
+  // handset while a press answers the radio, with the horn otherwise.
+  private kvittaButton(key:string) {
+    const {kvitta,kvittaKey}=this.ui
+    if(this.shownKey===key && this.shownRadio===this.radio)return
+    this.shownKey=key
+    this.shownRadio=this.radio
+    kvitta.toggleAttribute('data-radio',!!this.radio)
+    kvittaKey.textContent=key
+    kvitta.setAttribute('aria-label',(key?key+' · ':'')+(this.radio?tr('Answer the radio','Svara í talstöðina'):tr('Horn','Flauta')))
+  }
+
+  dispose() {
+    this.root.remove()
+    this.ctx.hud.removeAttribute?.('data-kvitta-radio')
+  }
 }

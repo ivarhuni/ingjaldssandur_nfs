@@ -36,7 +36,7 @@ test('a short steering input from the centre picks either branch and the assiste
         assert.ok(Math.abs(p.lateral - before) < .15, track.id)
         const width = forkMedian(fork, p.distance)
         if (width > 0) assert.ok(side * p.lateral >= width + p.halfWidth, track.id)
-        for (const e of race.items.events) if (!e.age) events.push(e.kind)
+        for (const e of race.items.events) if (!e.age && e.kind !== 'reveal') events.push(e.kind)
       }
       assert.ok(p.distance >= fork.end && !p.branch, track.id)
       if (assisted) assert.deepEqual(events, [side === fork.fastSide ? 'pad' : 'pickup'], track.id)

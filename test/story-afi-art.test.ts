@@ -40,7 +40,8 @@ test('Afi and Aron keep their own hair, eyes and smiles in the cab, on the sled 
     assert.equal(marks.filter(m=>m===brows).length,2)
     assert.ok(!marks.includes('#465064')&&!marks.includes('#c6cfd2'),'remove the old beard and silver streaks')
     assert.ok(marks.includes(blond)&&marks.includes('#ffe8a4'))
-    assert.deepEqual(marks.filter(m=>m===iris||m===teeth),[iris,iris,teeth,teeth])
+    // Aron's teeth are one neat row, drawn once, with no gap.
+    assert.deepEqual(marks.filter(m=>m===iris||m===teeth),[iris,iris,teeth])
   }
   for(const id of ['mow','rake','bale'] as const) {
     marks.length=0
@@ -60,7 +61,7 @@ test('Afi and Aron keep their own hair, eyes and smiles in the cab, on the sled 
   checkPair()
 })
 
-test('Aron’s blue eyes are drawn large on the sled and in the tractor cab',t=>{
+test('Aron’s blue eyes are drawn at a school-age size on the sled and in the tractor cab',t=>{
   drawingTools(t)
   const irises:number[][]=[]
   let last:number[]|undefined
@@ -76,10 +77,10 @@ test('Aron’s blue eyes are drawn large on the sled and in the tractor cab',t=>
     }
   }) as unknown as CanvasRenderingContext2D
   flockGame('snowmobile').draw(c,0,true)
-  assert.deepEqual(irises,[[4.2,5],[4.2,5]])
+  assert.deepEqual(irises,[[3.6,3.4],[3.6,3.4]])
   irises.length=0
   hayGame('mow').draw(c,0,true)
-  assert.deepEqual(irises,[[2.9,3.5],[2.9,3.5]])
+  assert.deepEqual(irises,[[2.4,2.3],[2.4,2.3]])
 })
 
 test('the rally and Ástún share Afi’s current driver portrait',async t=>{

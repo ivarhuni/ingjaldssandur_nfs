@@ -1,8 +1,11 @@
+import { featureAnchor } from './course-cards'
 import { itemTime, type RaceItems } from './race-items'
 import type { Racer } from './types'
 
-// The line belongs to the car, not the boost strip at 928.6 m. Observe
+// The line belongs to the car, not the boost strip just before it. Observe
 // one uninterrupted approach per lap, including the run up to the line.
+const gate = featureAnchor('saebol-1.gulls', 'gulls.line')
+const watch = gate - 30, late = gate + 70, leave = gate + 160
 export class FarmGulls {
   active = false
   interrupted = false
@@ -43,11 +46,11 @@ export class FarmGulls {
     if (!Number.isFinite(d)) return this.clear()
     const lap = Math.floor(d / this.length)
     const base = lap * this.length
-    if (lap < this.visit || d < base + 930 || d >= base + 1120) return this.clear()
+    if (lap < this.visit || d < base + watch || d >= base + leave) return this.clear()
     if (lap > this.visit) {
       this.clear()
       this.visit = lap
-      this.approaching = before <= base + 930
+      this.approaching = before <= base + watch
     }
     // A rear contact can move the driver back by the overlap, even if
     // neither car takes a hit. Allow up to the widest pair plus yaw.
@@ -58,7 +61,7 @@ export class FarmGulls {
     if (this.active || this.interrupted) {
       // Keep time for a smooth departure. Another knock cannot restart it.
       this.elapsed += dt
-      if (this.active && (pushedBack || (hit && before <= base + 1030))) {
+      if (this.active && (pushedBack || (hit && before <= base + late))) {
         this.active = false
         this.interrupted = true
         this.interruptedAt = this.elapsed
@@ -66,7 +69,7 @@ export class FarmGulls {
       return
     }
     if (hit || pushedBack) return this.clear()
-    const line = base + 960
+    const line = base + gate
     if (!this.approaching || before >= line || d < line) return
     this.approaching = false
     const x = lateral + (player.lateral - lateral) * ((line - before) / (d - before))

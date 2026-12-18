@@ -10,7 +10,7 @@ import { controls,vehicle } from './drive'
 import type { Shot,Mic } from './director'
 
 // Leave the wrapper one tick before it reloads bare straw for the next bale.
-export const chapters:Record<string,[string,number]>={flock:['sheep',390],wrap:['wrap',356],snow:['snowmobile',465],return:['feed',915]}
+export const chapters:Record<string,[string,number]>={flock:['sheep',210],wrap:['wrap',213],snow:['snowmobile',465],return:['feed',915]}
 
 export function farming(stage:Stage,id:string,mic:Mic[]):Shot {
   const [key,first]=chapters[id]

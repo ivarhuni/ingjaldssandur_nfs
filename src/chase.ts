@@ -5,6 +5,14 @@ import type { TrackFrame } from './types'
 const { clamp, smoothstep, smootherstep } = MathUtils
 const follow = (from:number, to:number, rate:number, dt:number) =>
   from + (to-from) * -Math.expm1(-dt*rate)
+// An item boost (Túrbó, Alda, Þotuhreyfill, a pass reward) pulls the lens
+// and lifts the speed streaks as a nitro bottle does. Solo and split races
+// draw Motion's view, which carries the seat's itemBoost. A LAN playback
+// view or a finished race hands over its items, which name the seat on
+// camera. A replay sample has neither.
+type ItemBoost = {items?:{player?:{turbo:number}}}
+const boosting = (state:SceneState) =>
+  state.player.boost || !!state.itemBoost || ((state as ItemBoost).items?.player?.turbo ?? 0) > 0
 
 // The camera responds to what the tyres do during the chase. Two
 // different time constants give a short pull on boost and a soft return.
@@ -54,11 +62,12 @@ export class Chase {
     // Closed-form critically damped travel. The lens starts opening with
     // zero velocity, and a quick second tap carries its previous velocity.
     const omega = 22, decay = Math.exp(-omega*dt)
-    const error = this.thrust - Number(r.boost)
+    const boost = Number(boosting(state))
+    const error = this.thrust - boost
     const step = (this.rate + omega*error) * dt
-    this.thrust = Number(r.boost) + (error + step)*decay
+    this.thrust = boost + (error + step)*decay
     this.rate = (this.rate - omega*step)*decay
-    this.settled = follow(this.settled, +r.boost, 3.9, dt)
+    this.settled = follow(this.settled, boost, 3.9, dt)
     this.pitch = follow(this.pitch, load * smoothstep(v,1,14), 6.8, dt)
     this.roll = follow(this.roll, r.steer, 4.3, dt)
     this.slip = follow(this.slip, Math.tanh((r.yaw - Math.atan2(r.sideSpeed,Math.max(6,v))) * 3.4), 6.7, dt)

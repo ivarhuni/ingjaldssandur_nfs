@@ -31,7 +31,12 @@ try {
   const page=await app.firstWindow()
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,240))})
-  const click=id=>page.locator('[data-act="'+id+'"]').first().click()
+  const click=async id=>{
+    await page.locator('[data-act="'+id+'"]').first().click()
+    // Karmageddon asks for the player count first; timing runs take one.
+    if(id==='arena' && await page.evaluate(()=>document.body.dataset.screen==='players'))
+      await page.locator('[data-act="players-1"]').click()
+  }
   const screen=name=>page.waitForSelector('body[data-screen="'+name+'"]')
   await screen('home')
   const only=process.argv.find(a=>a.startsWith('--mode='))?.slice(7)

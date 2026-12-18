@@ -1,3 +1,4 @@
+import { fleckTint, townEffects } from '../src/arena-fleck'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as T from 'three'
@@ -53,7 +54,8 @@ test('the kit passes the A5 lint, checked on the colours each mesh actually draw
     for (const hex of drawn) assert.ok(deltaE(hex, tapeYellow) >= tapeZone, o.name + ' draws ' + hex.toString(16))
     assert.equal(o.material.map ?? null, null, o.name + ' has no tape texture')
   })
-  assert.ok(meshes >= breakableKinds.length + Object.keys(solidPaint).length)
+  const placed = breakableKinds.filter(kind => townPlan.sites.some(s => s.kind === kind))
+  assert.ok(meshes >= placed.length + Object.keys(solidPaint).length)
 })
 
 test('tape covers at least 60% of every face at 3:1 yellow to black (A1)', () => {
@@ -182,4 +184,12 @@ test('the highlight is a steady rim on at most six breakables ahead (A4)', () =>
   assert.ok(first.every(v => v === 0 || v === 1))
   for (let i = 0; i < 30; i++) props.update(1 / 60)
   assert.deepEqual(values(), first, 'no pulse')
+})
+
+test('A5: car-bump flecks in the town stay out of the tape zone for their whole life', () => {
+  assert.deepEqual(lintProps(townEffects()), [])
+  // The ring's hot flecks pass through the zone; the lint sees that.
+  const ring: number[] = []
+  for (let age = 0; age <= .53; age += .01) ring.push(fleckTint(age, false).getHex())
+  assert.ok(lintProps([{ id: 'ring flecks', class: 'car', colours: ring }]).length > 0)
 })

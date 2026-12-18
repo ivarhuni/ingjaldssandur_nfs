@@ -8,7 +8,7 @@ import { particleDetail } from './particle-detail'
 import { activeGraphics } from './graphics'
 import { driftOnHold, turboSeconds } from './circuit-drift'
 import { rearFootprints } from './spray'
-import { baleTime, itemTime, latestSave, oilFootprint, oilTime, parcelTime, type ItemGate, type ItemKind, type ItemShot } from './race-items'
+import { baleTime, itemTime, latestSave, oilFootprint, oilTime, parcelTime, type ItemGate, type ItemKind, type ItemShot, type LegacyKind } from './race-items'
 import { localGridSize, type Race } from './race'
 import { fordDepth } from './race-fords'
 import { forkAt } from './race-forks'
@@ -17,14 +17,34 @@ import { makeJumpPose, stuntFrame } from './stunt-pose'
 import type { SceneState } from './replay'
 import { skyDirection, type SkyLight } from './sky'
 import type { Track } from './types'
+import { BlastSurface, ItemBlasts } from './item-blasts'
+import { blastRadius, blastSizes, boomMoment, boomPunchReach, impactEmits, localBoomReach, quieter, type ItemKind as WeaponKind } from './item-core'
+import { itemShows, type BlastView, type CarView, type FrameView, type ItemShow, type ShotView, type ShowLayer } from './item-show'
+import { shotItem, showsWeapon } from './item-behaviours'
+import { build, fit, type ItemModel, type MountFit } from './item-models'
+import { banksWithRider, carrierPose, mountCarrier, mountFor } from './item-mounts'
+import type { Car } from './types'
+import { QuietZones, quietPoints } from './item-quiet'
+import { inRaceLoop } from './race-loops'
+import { impacts } from './impact-events'
+import { poseLength } from './reaction-pose'
 
 const aqua=0x5de8ee, gold=0xffc147, rose=0xff69c1
 const alloy=0xd9edff
 const prizeColor=(lane:number)=>lane<0?0x1cbeff:lane>0?0xff4438:0xffac18
-const paint:Record<ItemKind,number>={
+const paint:Record<LegacyKind,number>={
   bale:0xffde75,oil:0xb063ff,tyre:0xff642c,turbo:gold,shield:aqua,magnet:rose,
   parcel:0xff2744,spring:0xabff41,wool:0xfff3d6,wave:0x10d7ff,jet:0xff6818,
 }
+// A registered weapon's accent on circuits, then today's paint. The
+// Training deck keeps today's paint for the kinds it shares with a weapon.
+const paintOf=(kind:string)=>(paint as Partial<Record<string,number>>)[kind] ?? gold
+const accent=(item:ItemKind,legacyDeck:boolean)=>showsWeapon(item,legacyDeck) ? itemShows.get(item)?.color : undefined
+const tint=(kind:ItemKind,legacyDeck:boolean)=>accent(kind,legacyDeck) ?? paintOf(kind)
+const shotTint=(kind:string,legacyDeck:boolean)=>accent(shotItem(kind),legacyDeck) ?? paintOf(kind)
+type Writable<V>={-readonly [K in keyof V]:V[K]}
+// A bound car: its posed root, its mount fit and one holder per show.
+interface BoundCar {root:T.Object3D, fit:MountFit, holder?:T.Group, mounts:(ItemModel|undefined)[], carrier?:T.Object3D, banked?:T.Group}
 const tiers=[0xd2e7fa,aqua,gold,0xff83c8]
 const across=new T.Vector3(1,0,0),up=new T.Vector3(0,1,0),back=new T.Vector3(0,0,1)
 const ground=new T.Quaternion().setFromAxisAngle(across,-Math.PI*.5)
@@ -492,6 +512,38 @@ export class TrackPowers {
   private readonly density=particleDetail()
   private readonly size=new T.Vector3()
   private readonly luminosity:number
+  // The effects kit draws every boom, pop and cog smash (decision §2.7).
+  readonly blasts=new ItemBlasts()
+  // Each event sounds and moves a camera once, however many views draw it.
+  private readonly heardWorld=new Float64Array(64).fill(-1)
+  private readonly heardSeat=new Float64Array(64).fill(-1)
+  private heardCursor=[0,0]
+  // One session per race: a Retry builds a new race and starts afresh. In
+  // split-screen the second seat's race is a view of the host's.
+  private session?:object
+  // Each seat's clock; the kit runs on the later one, so a finisher's
+  // frozen clock never winds it back.
+  private readonly clocks=[-Infinity,-Infinity]
+  private readonly eyes=[new T.Vector3(),new T.Vector3()]
+  private readonly landed=[0,0]
+  private quiet?:QuietZones
+  // The registered weapon shows, fixed for this scene, and the scratch
+  // views every hook call reuses.
+  private readonly shows:readonly ItemShow[]=itemShows.all()
+  private readonly carShows=this.shows.filter(show=>show.mount!==undefined || !!show.car)
+  private readonly showCache=[0,1,2,3].map(()=>new Map<string,ItemShow|null>())
+  private readonly memories=new Map<string,unknown>()
+  private readonly layer:ShowLayer={root:this.root,blasts:this.blasts,
+    memory:<M>(kind:ItemKind,create:()=>M)=>{
+      if(!this.memories.has(kind))this.memories.set(kind,create())
+      return this.memories.get(kind) as M
+    }}
+  private readonly frameView:Writable<FrameView>={seat:0,prime:false,motion:false,time:0,layer:this.layer}
+  private readonly shotView:Writable<ShotView>={...this.frameView,gap:0,own:false,origin:this.origin,basis:this.basis,normal:this.normal}
+  private readonly blastView:Writable<BlastView>={...this.frameView,own:false,origin:this.origin,basis:this.basis,normal:this.normal,
+    quiet:false,surface:BlastSurface.Dust,water:false}
+  private readonly carView:Writable<CarView>={...this.frameView,index:0,own:false,hidden:false,root:this.root,fit:{height:0,z:0,halfSpan:0,tail:[0,0,0]}}
+  private cars:BoundCar[]=[]
   constructor(private readonly track:Track,light:SkyLight,private readonly winter=false) {
     this.racing=isRacingTrack(track)
     this.root.name='Festival pickups and tools'
@@ -527,6 +579,102 @@ export class TrackPowers {
       if(mesh.instanceColor)this.uploads.push(liveRange(mesh,mesh.instanceColor))
     }
     this.uploads.push(liveRange(this.marks.mesh,this.marks.detail),liveRange(this.cogs,this.silhouettes))
+    this.root.add(this.blasts.root)
+    for(const show of this.shows)show.attach?.(this.layer)
+  }
+
+  // The show registered for an item, or for the item that launched a shot,
+  // when that item is the weapon on this deck. Cached per scene.
+  private showFor(kind:string,legacyDeck:boolean,shot=false) {
+    if(!this.shows.length)return undefined
+    const cache=this.showCache[(legacyDeck?1:0)+(shot?2:0)]
+    let show=cache.get(kind)
+    if(show===undefined){
+      const item=shot?shotItem(kind):kind as ItemKind
+      show=showsWeapon(item,legacyDeck) ? itemShows.get(item) ?? null : null
+      cache.set(kind,show)
+    }
+    return show ?? undefined
+  }
+
+  // Each renderer hands over its cars once, after building them and before
+  // the line-up, in its own racer order. Mount models are built and fitted
+  // here (not on the first equip) and live under this root, so the warm-up
+  // compiles them and the finish replay hides them with the rest.
+  bindCars(cars:readonly {root:T.Object3D,id:Car['id']}[]) {
+    for(const car of this.cars){
+      for(const model of car.mounts)model?.dispose()
+      car.holder?.removeFromParent()
+    }
+    this.cars=[]
+    if(!this.carShows.length)return
+    this.cars=cars.map(({root,id})=>{
+      const fitted=mountFor(id,root), carrier=mountCarrier(root,fitted)
+      let holder:T.Group|undefined, banked:T.Group|undefined
+      const mounts=this.carShows.map(show=>{
+        if(show.mount===undefined)return undefined
+        const model=typeof show.mount==='function'?show.mount():build(show.mount)
+        fit(model,fitted)
+        model.root.name=show.kind+' mount'
+        model.root.visible=false
+        if(!holder){
+          holder=new T.Group()
+          holder.name='Weapon mounts '+id
+          this.root.add(holder)
+        }
+        // A rider's side cases bank with the bike; see mountCarrier.
+        if(carrier && banksWithRider(model,fitted)){
+          if(!banked){
+            banked=new T.Group()
+            banked.name='Banked mounts '+id
+            banked.matrixAutoUpdate=false
+            holder.add(banked)
+          }
+          banked.add(model.root)
+        } else holder.add(model.root)
+        return model
+      })
+      return {root,fit:fitted,holder,mounts,carrier,banked}
+    })
+  }
+
+  // After the renderer posed its cars for this view. Car i of the bound
+  // order is seat-1's racer 1-i for the first two in split screen.
+  private updateCars(race:Race,seat:number,motion:boolean,time:number,prime:boolean) {
+    if(!this.cars.length)return
+    const host=race.splitHost ?? race
+    const states=host.items.states, legacy=host.items.legacyDeck
+    const v=this.carView
+    v.seat=seat;v.prime=prime;v.motion=motion;v.time=time
+    for(let c=0;c<this.cars.length;c++){
+      const car=this.cars[c], state=states[c]
+      if(!state)continue
+      const index=seat && c<2 ? 1-c : c
+      let mounted=false
+      for(let k=0;k<this.carShows.length;k++){
+        const show=this.carShows[k], model=car.mounts[k]
+        const armed=showsWeapon(show.kind,legacy)
+        if(model){
+          const shown=armed && ((state.held===show.kind && state.rolling<=0) || state.active===show.kind)
+          model.root.visible=shown
+          if(shown){
+            mounted=true
+            model.animate(time,0,state.charges)
+          }
+        }
+        if(!armed || !show.car)continue
+        v.index=index;v.own=index===race.items.playerIndex;v.hidden=!car.root.visible
+        v.root=car.root;v.fit=car.fit;v.model=model
+        show.car(state,v)
+      }
+      if(car.holder){
+        car.holder.visible=mounted && car.root.visible
+        car.holder.position.copy(car.root.position)
+        car.holder.quaternion.copy(car.root.quaternion)
+        car.holder.scale.copy(car.root.scale)
+        if(car.banked && car.holder.visible)carrierPose(car.root,car.carrier!,car.banked.matrix)
+      }
+    }
   }
   private group(name:string,mesh:T.InstancedMesh) {
     mesh.name=name
@@ -583,15 +731,19 @@ export class TrackPowers {
     // Raise the row into view above traffic on approach. The bases stay
     // pinned to the actual choice lanes, even with a pack between cars.
     const range=smooth(gap,20,84)
-    const h=1.29+.078*Math.sin(t)+lift+.94*range
+    let h=1.29+.078*Math.sin(t)+lift+.94*range
     // Limit the face's apparent growth in the final car lengths so
     // traffic stays visible. The full-size lane ring still marks the gate.
     const approach=.7+.3*smooth(gap,4,20)
-    const w=(1.127+.46*range)*gain*approach
+    // Cogs stand 1.35 times their old size under a 6 m beam (§2.4).
+    const w=(1.127+.46*range)*gain*approach*1.35
+    // Raise the larger face so its lower edge keeps the old roof clearance.
+    h+=.175*(1.127+.46*range)
     const color=prizeColor(lane)
     this.mark(Stamp.Light,0x101322,.81*gain,0,.039,0,1.77,1.16)
     this.mark(Stamp.Pad,color,.98*gain,0,.051,0,1.49,1.58,true,.61*time)
     this.mark(Stamp.Light,color,.58*gain,0,.63,0,1.27,1.18,false)
+    this.mark(Stamp.Light,color,.3*gain*this.luminosity,0,3,0,.42,3,false)
     this.mark(Stamp.Light,color,(1-.51*this.luminosity)*gain,0,h,-.204,w*1.46,w*1.46,false)
     // Turn the prize towards the approach around a bend so that even
     // the far lane has a readable face. Keep the socket on the road.
@@ -999,6 +1151,135 @@ export class TrackPowers {
     return d-at-this.track.length*Math.round((d-at)/this.track.length)
   }
 
+  private once(log:Float64Array,cursor:number,key:number) {
+    if(log.includes(key))return false
+    log[this.heardCursor[cursor]]=key
+    this.heardCursor[cursor]=(this.heardCursor[cursor]+1)%log.length
+    return true
+  }
+
+  // Today's bale, tyre and parcel hits are M booms, a guard's block is an S
+  // pop and a collected cog shatters. Each blast sends one boom through the
+  // impact bus; the seat on camera also feels its own hit, a near blast and
+  // its own cog smash (decision §2.8). The kit never shakes a camera itself.
+  private itemBlasts(race:Race,frame:SceneState,motion:boolean,prime:boolean,eye:T.Vector3) {
+    const {items}=race
+    const host=race.splitHost
+    const seat=host && host!==race ? 1 : 0
+    // A new race (a Retry, or a clock that went back) starts with no memory
+    // of the last one: its event ids start again from one.
+    if((host ?? race)!==this.session || frame.time<this.clocks[seat]-.25)this.restart(host ?? race)
+    this.clocks[seat]=frame.time
+    this.eyes[seat].copy(eye)
+    this.quiet??=new QuietZones(this.track,quietPoints(this.scene()))
+    const local=(index:number|undefined)=>index===items.playerIndex || (!!host && index===1-items.playerIndex)
+    const legacy=items.legacyDeck
+    for(const e of items.events){
+      // A weapon's own blast event carries its radius; its size follows the item.
+      const burst=e.kind==='blast' && !!e.item
+      // A weapon's hit carries only the seat's reaction: the detonation's
+      // blast event booms once, however many cars it reaches (§2.8).
+      const struck=e.kind==='hit' && !!e.item && showsWeapon(e.item,legacy)
+      const boom=(e.kind==='hit' && !!e.item && e.item!=='oil' && !struck) || burst
+      const pop=e.kind==='block', smash=e.kind==='pickup'
+      const show=e.item && !smash ? this.showFor(e.item,legacy) : undefined
+      const used=e.kind==='use' && !!show && (!!show.use || !!show.launch)
+      if(!boom && !pop && !smash && !struck && !used)continue
+      this.locate(e.distance,e.lateral,0,0)
+      const o=this.origin, own=e.racer===items.playerIndex
+      const quiet=this.quiet.at(e.distance)
+      if(smash)this.blasts.smash(e.id,o.x+this.normal.x*1.3,o.y+this.normal.y*1.3,o.z+this.normal.z*1.3,
+        prizeColor(e.lateral),e.age,this.normal)
+      else if(!struck){
+        const ford=fordDepth(this.track,e.distance,e.lateral)>0
+        const surface=ford?BlastSurface.Spray:this.winter?BlastSurface.Snow:BlastSurface.Dust
+        const view=this.blastView
+        view.own=own;view.motion=motion;view.time=frame.time;view.seat=seat;view.prime=prime
+        view.quiet=quiet;view.surface=surface;view.water=ford
+        if(used)show!.use?.(e,view)
+        else {
+          const drawn=!!show?.blast && show.blast(e,view)
+          const weapon=e.item as WeaponKind
+          if(!drawn)this.blasts.blast(e.id,burst?blastSizes[weapon]?.size ?? 'M':boom?'M':'S',e.item ?? '',o.x,o.y,o.z,
+            burst?e.radius ?? blastRadius(weapon):boom?4:1.5,'circuit',quiet,e.age,surface,ford,this.normal)
+          if(own)this.blasts.hideWord(e.id,seat)
+        }
+      }
+      if(prime)continue
+      if(used){
+        // The user's own launch: a light boom on their seat only.
+        if(show!.launch && own && this.once(this.heardSeat,1,e.id*2+seat)){
+          const m=impactEmits.launch
+          impacts.emit({kind:m.kind,intensity:quiet?quieter(m.intensity):m.intensity,audio:m.audio,seat,
+            shake:m.shake,kick:m.kick,x:o.x,y:o.y,z:o.z,cause:'blast'})
+        }
+        continue
+      }
+      if(!smash && !struck && this.once(this.heardWorld,0,e.id)){
+        const moment=impactEmits[burst?boomMoment(e.item as WeaponKind):boom?'boomM':'pop']
+        let {x,y,z}=o
+        // One listener hears both seats: place the sound at the distance
+        // from the nearer seat. A blast a local seat caused stays within 40 m.
+        const near=host ? Math.min(o.distanceTo(this.eyes[0]),o.distanceTo(this.eyes[1])) : o.distanceTo(eye)
+        const reach=Math.min(near,local(e.owner)?localBoomReach:Infinity)
+        const from=host ? this.eyes[0] : eye, gap=o.distanceTo(from)
+        if(gap>reach+.01){
+          const k=reach/gap
+          x=from.x+(o.x-from.x)*k
+          y=from.y+(o.y-from.y)*k
+          z=from.z+(o.z-from.z)*k
+        }
+        impacts.emit({kind:moment.kind,intensity:quiet?quieter(moment.intensity):moment.intensity,x,y,z,cause:'blast'})
+      }
+      if(!this.once(this.heardSeat,1,e.id*2+seat))continue
+      if(smash){
+        if(own){
+          const m=impactEmits.smash
+          impacts.emit({kind:m.kind,intensity:m.intensity,audio:false,seat,shake:m.shake,punch:m.punch,x:o.x,y:o.y,z:o.z})
+        }
+        continue
+      }
+      if(!boom && !struck)continue
+      const punch=impactEmits.boomM.punch
+      const reaction=e.reaction==='bounce'||e.reaction==='spin'||e.reaction==='flip'?impactEmits[e.reaction]:undefined
+      if(own && reaction)impacts.emit({kind:reaction.kind,intensity:reaction.intensity,audio:false,seat,
+        shake:reaction.shake,punch,x:o.x,y:o.y,z:o.z})
+      else if(boom && o.distanceTo(eye)<=boomPunchReach)
+        impacts.emit({kind:'crash',intensity:.05,audio:false,seat,shake:1e-6,punch,x:o.x,y:o.y,z:o.z})
+    }
+    // A flip lands at the end of its airborne part: a touchdown thump. A
+    // flip that only wobbles (Motion off, in a loop or a ford) never lands.
+    const state=items.states[items.playerIndex]
+    const mark=state?.reaction
+    const player=race.racers[items.playerIndex]
+    const air=mark?.kind==='flip' && motion && player && !inRaceLoop(this.track,player.distance) &&
+      !(fordDepth(this.track,player.distance,player.lateral)>0) ? .6*poseLength(mark) : Infinity
+    if(!prime && mark && this.landed[seat]<air && state.react>=air){
+      const m=impactEmits.touchdown
+      impacts.emit({kind:m.kind,intensity:m.intensity,audio:m.audio,seat,cause:'landing',x:eye.x,y:eye.y,z:eye.z})
+    }
+    this.landed[seat]=mark?state.react:0
+    if(prime)this.blasts.prime()
+    else this.blasts.update(Math.max(this.clocks[0],this.clocks[1]),undefined,motion,seat)
+  }
+
+  private restart(session:object) {
+    this.session=session
+    this.heardWorld.fill(-1)
+    this.heardSeat.fill(-1)
+    this.heardCursor=[0,0]
+    this.clocks.fill(-Infinity)
+    this.landed.fill(0)
+    this.blasts.reset()
+  }
+
+  // The topmost node this kit hangs under: the race scene once it is built.
+  private scene() {
+    let top:T.Object3D=this.root
+    while(top.parent)top=top.parent
+    return top
+  }
+
   update(race:Race,frame:SceneState,motion:boolean,prime=false,bumper=false) {
     const {items}=race
     const at=frame.player.distance, time=motion?frame.time:0
@@ -1082,11 +1363,25 @@ export class TrackPowers {
         *(1-smooth(gap,7,19))*(1-smooth(Math.abs(g.lateral-frame.player.lateral),1.1,2.5))
       this.cog(time,g.lateral*.29+g.distance*.04,gain,g.lateral,lift,gap)
     }
+    const seat=race.splitHost && race.splitHost!==race ? 1 : 0
+    const legacy=items.legacyDeck
+    if(this.shows.length){
+      const view=this.frameView
+      view.seat=seat;view.prime=prime;view.motion=motion;view.time=time
+      for(const show of this.shows)show.frame?.(view)
+    }
     for(const shot of items.shots) {
       const gap=this.gap(shot.distance,at)
       if(gap< -8 || gap>182)continue
       const direction=shot.speed<0?-1:1
       this.locate(shot.distance,shot.lateral,direction*Math.atan2(shot.sideSpeed,Math.abs(shot.speed)),shot.speed)
+      const show=this.showFor(shot.kind,legacy,true)
+      if(show?.projectile){
+        const view=this.shotView
+        view.gap=gap;view.own=shot.owner===items.playerIndex;view.motion=motion;view.time=time;view.seat=seat;view.prime=prime
+        show.projectile(shot,view)
+        continue
+      }
       if(shot.kind==='parcel'){
         this.parcel(shot,gap,shot.owner!==items.playerIndex,motion)
         continue
@@ -1118,7 +1413,7 @@ export class TrackPowers {
         }
         continue
       }
-      const hay=shot.kind==='bale',color=paint[shot.kind]
+      const hay=shot.kind==='bale',color=shotTint(shot.kind,legacy)
       // Airborne bales are harmless. Keep their flight legible even with
       // decorative movement disabled, and land at the collision arm time.
       const air=hay?T.MathUtils.clamp((baleTime.life-shot.life)/baleTime.launch,0,1):0
@@ -1206,12 +1501,14 @@ export class TrackPowers {
     for(const e of items.events) {
       const gap=this.gap(e.distance,at)
       if(e.age>.69 || e.kind==='warning'||Math.abs(gap)>90)continue
+      // A Hvellur pop is the user's blast: its show draws sparks, not a guard.
+      if(e.kind==='block' && e.item==='shockwave')continue
       // Yield the save marker to a new warning. A second hazard can
       // arrive while the original assist event is still fading.
       if(e.deflected && (e.age>.4 || items.states[e.racer]?.warning || latestSave(items.events,e.racer)!==e))continue
       this.locate(e.distance,e.lateral,0,0)
       const collect=e.kind==='pickup',impact=e.kind==='hit'||e.kind==='block'
-      const color=e.deflected?0x94ffaf:e.kind==='block'||e.kind==='pad'?aqua:e.kind==='mud'?0x9f632f:collect?gold:e.item?paint[e.item]:gold
+      const color=e.deflected?0x94ffaf:e.kind==='block'||e.kind==='pad'?aqua:e.kind==='mud'?0x9f632f:collect?gold:e.item?tint(e.item,legacy):gold
       const radius=motion?.63+Math.sqrt(e.age)*3.19:1.5
       if(!collect&&!impact) {
         // Acknowledge our throw in gold. The armed parcel still warns in red.
@@ -1255,6 +1552,8 @@ export class TrackPowers {
           bonnet?1.16:x,bonnet?.52:.8,bonnet?-3.83:1.13,size,size,false)
       }
     }
+    this.updateCars(race,seat,motion,time,prime)
+    this.itemBlasts(race,frame,motion,prime,eye)
     for(const mesh of this.pool){
       // The hay primes the identical material and attribute layout used
       // by the parcels. No need to submit a second empty warm-up draw.

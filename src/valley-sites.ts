@@ -58,6 +58,7 @@ function network() {
   stop(branch(road(7875),[strip.x,strip.z]),'heli','plane','haywing')
   stop(branch(road(8910),[-695,-2397],[-754,-2408],[-831,-2420],[-865,-2465],
     [-879,-2506],[-895,-2615],[-920,-2709]),'birds')
+  stop(road(8290),'plough')
   stop(road(25),'sled')
   return {nodes,sites,start}
 }

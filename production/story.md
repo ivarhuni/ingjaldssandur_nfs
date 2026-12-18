@@ -41,7 +41,7 @@ The ten chapters contain 21 driving steps and 58 lines in each language. The boo
 
 [![Jói Afi and Aron Máni in their racing portraits](../docs/images/next/portraits.png)](../src/driver-art.ts)
 
-Jói Afi is 62 and clean-shaven, with a wave of brown hair and creases at the corners of his eyes. Aron Máni is four, with blue eyes and a pale blond fringe. Look for the same tiny gap in their front teeth in the [3D close-ups](../src/story-faces.ts). Jói wears red. Aron has a different [racing suit](../src/story-suits.ts) for each chapter and one more for Kubb.
+Jói Afi is 62 and clean-shaven, with a wave of brown hair and creases at the corners of his eyes. Aron Máni is four, with blue eyes and a pale blond fringe. Look for the tiny gap in Jói's front teeth in the [3D close-ups](../src/story-faces.ts); Aron smiles with a neat row of small teeth. Jói wears red. Aron has a different [racing suit](../src/story-suits.ts) for each chapter and one more for Kubb.
 
 ## Family and fiction
 

@@ -24,7 +24,7 @@ test('each gate and the driving display share a self-contained sign',()=>{
   }
   assert.notEqual(trainingIcon('steer',-1),trainingIcon('steer',1))
   for(const item of practiceItemKinds)
-    assert.equal(trainingIcon(item).replace(' xmlns="http://www.w3.org/2000/svg"',''),powerIcon(item))
+    assert.equal(trainingIcon(item).replace(' xmlns="http://www.w3.org/2000/svg"',''),powerIcon(item,true))
 })
 
 test('every lesson has a localized primary instruction and caption',()=>{

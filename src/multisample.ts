@@ -1,5 +1,6 @@
 import { activeGraphics, forceDrawingPixels } from './graphics'
 import { benchSession, GpuTimer } from './gpu-timer'
+import { gradeShader, gradeUniforms } from './grade'
 import { OpticalGlow } from './optical-glow'
 import type { Expose } from './shutter'
 import * as T from 'three'
@@ -28,12 +29,16 @@ export class Multisample {
   private armed = false
   private repeats = 1
   private readonly copy = new FullScreenQuad(new T.ShaderMaterial({
-    uniforms:{colour:this.colour}, depthWrite:false, depthTest:false,
+    uniforms:{colour:this.colour,...gradeUniforms}, depthWrite:false, depthTest:false,
     toneMapped:false, blending:T.NoBlending,
     vertexShader:'void main() { gl_Position = vec4(position, 1.); }',
     fragmentShader:`
       uniform sampler2D colour;
-      void main() { gl_FragColor = texelFetch(colour, ivec2(gl_FragCoord.xy), 0); }
+      ${gradeShader}
+      void main() {
+        vec4 c = texelFetch(colour, ivec2(gl_FragCoord.xy), 0);
+        gl_FragColor = vec4(gradePixel(c.rgb), c.a);
+      }
     `,
   }))
 

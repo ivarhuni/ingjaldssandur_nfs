@@ -6,25 +6,29 @@ import { pivot, tau } from './story-machinery-parts'
 
 const aqua=0x55ffed, gold=0xffd22b, pink=0xff68ac
 
-// A fixed, soft marker directly below the aircraft gives a height cue
-// even when the directional shadow is outside the chase view.
+// A big round shadow straight below every aircraft is the aiming aid for
+// drops, hooks and landings (decision P13), and a height cue even when the
+// directional shadow is outside the chase view. A full disc with a firm
+// rim reads as "it lands here" without words; it widens a little with
+// height so it stays visible from a high pass.
+export const shadowRadius=(height:number)=>4.6+T.MathUtils.smoothstep(height,0,47)*2.2
 function shadow(ctx:FieldContext,p:FlightPlay){
-  const geometry=new T.PlaneGeometry(2,2,6,6).rotateX(-Math.PI/2)
+  const geometry=new T.PlaneGeometry(2,2,10,10).rotateX(-Math.PI/2)
   const pos=geometry.getAttribute('position')
   const color=new T.BufferAttribute(new Float32Array(pos.count*4),4)
   for(let i=0;i<pos.count;i++){
-    const fade=Math.max(0,1-pos.getX(i)**2-pos.getZ(i)**2)
-    color.setXYZW(i,0,0,.018,Math.sqrt(fade))
+    const r=Math.hypot(pos.getX(i),pos.getZ(i))
+    color.setXYZW(i,0,0,.018,1-T.MathUtils.smoothstep(r,.78,1))
   }
   geometry.setAttribute('color',color)
-  const mat=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,opacity:.48})
+  const mat=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,opacity:.55})
   const patch=new T.Mesh(geometry,mat)
   patch.name='Flight · shadow'
   ctx.root.add(patch)
   patch.frustumCulled=false
   if(pos instanceof T.BufferAttribute)pos.setUsage(T.DynamicDrawUsage)
   return ()=>{
-    const radius=3.6+T.MathUtils.smoothstep(p.height,0,47)*1.61
+    const radius=shadowRadius(p.height)
     patch.position.set(p.x,0,p.z)
     patch.scale.set(radius,1,radius)
     for(let i=0;i<pos.count;i++){

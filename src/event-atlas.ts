@@ -1,5 +1,7 @@
 import { airstripFrame } from './airstrip'
-import { arenaDuration, arenaRadius, ArenaRound } from './arena-sim'
+import { arenaDuration, arenaRadius, ArenaRound, type ArenaLayout } from './arena-sim'
+import { arenaLayoutName } from './arena-guidance'
+import { townPlan } from './arena-town-plan'
 import { atlasStyle, bindAtlas, cartouche, label, lettering, stroke, type Point, type Rect, type View } from './atlas'
 import { cars, makeTune } from './cars'
 import { driftLine } from './drift-line'
@@ -53,7 +55,7 @@ const valley: Site[] = ['brekka','hraun','vonarland','astun','airport','saebol']
 })
 valley.push({name:'Sæbólsvík',at:beach,active:false})
 
-export function eventMap(mode: Activity, index: number) {
+export function eventMap(mode: Activity, index: number, layout: ArenaLayout = 'ring') {
   if (mode === 'drift') {
     const selected = layouts[index] ??= gateMap(index)
     const {venue, path} = selected
@@ -72,11 +74,12 @@ export function eventMap(mode: Activity, index: number) {
     // Same station along the airstrip as the temporary deck in arena-floor.ts.
     const center = airstripFrame(road624).at(274)
     const sites: Site[] = [{ name:'Flugvöllur', at:center, active:true, badge:'◎' }]
-    const size = 'Ø ' + 2*arenaRadius + ' m'
+    // The crate town's size is across its tyre-wall flats.
+    const size = layout==='town' ? 2*townPlan.apothem + ' m' : 'Ø ' + 2*arenaRadius + ' m'
     const time = arenaDuration + ' s'
-    const drivers = new ArenaRound([cars[0].id]).field
-    return { mode, sites, center, drivers, size, time,
-      description:arenaName() + ' · Flugvöllur · ' + size + ' · ' + time }
+    const drivers = new ArenaRound([cars[0].id],layout).field
+    return { mode, sites, center, drivers, size, time, layout,
+      description:[arenaName(),'Flugvöllur',arenaLayoutName(layout),size,time].join(' · ') }
   }
   const start = tr('Start','Byrjun') + ' · Brekka'
   const landmarks = valley.slice(1).map(site=>site.name).join(', ')
@@ -239,10 +242,23 @@ function inset(c: Context, v: View, map: Exclude<EventMap,{mode:'roam'}>, rect: 
   } else {
     const pos: Point=[w/2,height/2]
     const radius=Math.min(w,height)/2-7*u
-    const scale=radius/arenaRadius
-    dot(c,pos,radius,'#142c42',ivory,2*u)
-    dot(c,pos,radius*.88,'#213e55',orange,1.5*u)
-    dot(c,pos,radius*.29,ink,turquoise,u)
+    const town=map.layout==='town'
+    const corner=townPlan.apothem/Math.cos(Math.PI/8)
+    const scale=radius/(town?corner:arenaRadius)
+    if (town) {
+      const wall=outline(Array.from({length:9},(_,i):Point=>{
+        const a=(i+.5)*Math.PI/4
+        return [pos[0]+Math.cos(a)*radius,pos[1]+Math.sin(a)*radius]
+      }))
+      c.fillStyle='#142c42'
+      c.fill(wall)
+      stroke(c,wall,orange,2*u)
+      dot(c,pos,10*scale,'#ffc61a55',gold,u)
+    } else {
+      dot(c,pos,radius,'#142c42',ivory,2*u)
+      dot(c,pos,radius*.88,'#213e55',orange,1.5*u)
+      dot(c,pos,radius*.29,ink,turquoise,u)
+    }
     for (const driver of map.drivers) {
       arrow(c,[pos[0]+driver.x*scale,pos[1]+driver.z*scale],driver.yaw,Math.min(u,radius/51),driver.slot?ivory:orange)
     }
@@ -253,8 +269,9 @@ function inset(c: Context, v: View, map: Exclude<EventMap,{mode:'roam'}>, rect: 
   c.restore()
 }
 
-export function drawEventAtlas(canvas: HTMLCanvasElement, mode: Activity, index: number, pick: (i: number) => void) {
-  const map=eventMap(mode,index)
+export function drawEventAtlas(canvas: HTMLCanvasElement, mode: Activity, index: number, pick: (i: number) => void,
+  layout: ArenaLayout = 'ring') {
+  const map=eventMap(mode,index,layout)
   canvas.setAttribute('aria-label',map.description)
   return bindAtlas<Marker>(canvas, mode==='roam'?5100:4200, (c,v)=>markers(c,v,map), (c,v,pins,hover) => {
     const box=frame(v,mode)

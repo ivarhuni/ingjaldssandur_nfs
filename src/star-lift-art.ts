@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { featureAnchor } from './course-cards'
 import type { StarLift } from './star-lift'
 import type { Track } from './types'
 
@@ -115,6 +116,11 @@ function station(track:Track,at:number,side:number,height:number) {
   return position
 }
 
+// The rider waits ahead of the second ford and flies home to the
+// pendants past the delivery line.
+const pickup=featureAnchor('alfadalur.lift','star.pickup')
+const deliver=featureAnchor('alfadalur.lift','star.deliver')
+
 // A single rider transfers between two physical sightlines. The short
 // flight is interpolated in perspective, so a change of chase lens never
 // carries it out of frame or sends it through the bonnet.
@@ -135,13 +141,13 @@ export class StarLiftArt {
     this.root.visible=false
     parent.add(this.root)
     this.length=track.length
-    this.start=station(track,2230,2,13)
+    this.start=station(track,pickup+50,2,13)
     const p=new Paper()
     streamers(p,2.85)
     this.tail=this.mesh('Comet streamers',p.finish())
     this.homes=[false,true].map(comet=>{
       const name=comet?'Comet pendant':'Star pendant'
-      return {at:station(track,2416,comet?34:26,17),
+      return {at:station(track,deliver+66,comet?34:26,17),
         outline:this.mesh(name+' outline',star(true,comet,false)),
         filled:this.mesh(name,star(true,comet,true))}
     })
@@ -156,18 +162,18 @@ export class StarLiftArt {
 
   update(camera:T.Camera,distance:number,lift:StarLift|undefined,motion:boolean) {
     const at=distance%this.length
-    this.root.visible=!!lift && at>=2060 && at<2416
+    this.root.visible=!!lift && at>=pickup-120 && at<deliver+66
     if(!this.root.visible || !lift) return
     const {carrying,mask,delivered,fill,pending}=lift
-    const fly=motion?smooth(at,2350,2361):1
-    const arrival=motion && delivered && at>=2361 ? smooth(at,2361,2374):0
+    const fly=motion?smooth(at,deliver,deliver+11):1
+    const arrival=motion && delivered && at>=deliver+11 ? smooth(at,deliver+11,deliver+24):0
     this.sparks.visible=false
     for(let i=0;i<2;i++) {
       const home=this.homes[i],bit=i+1
       const chosen=delivered===bit
       const won=!!(mask&bit) && (!chosen || fly===1)
       // Let the bend carry the pendants clear of the item rack first.
-      const size=2.78*smooth(at,2275,2285)
+      const size=2.78*smooth(at,pickup+95,pickup+105)
       home.outline.visible=!won && size>0
       home.filled.visible=won && size>0
       if(!size) continue
@@ -185,14 +191,14 @@ export class StarLiftArt {
     }
 
     const outbound=!!delivered && fly<1
-    this.visitor.visible=at<2180 || carrying || outbound
+    this.visitor.visible=at<pickup || carrying || outbound
     this.tail.visible=false
     if(!this.visitor.visible) return
-    const inSeat=motion?smooth(at,2180,2197):Number(carrying)
+    const inSeat=motion?smooth(at,pickup,pickup+17):Number(carrying)
     const blend=outbound?fly:1-inSeat
     const anchor=outbound?this.homes[delivered-1].at:this.start
     const lens=camera.projectionMatrix.elements
-    const wave=motion?Math.sin((at-2180)*.145):0
+    const wave=motion?Math.sin((at-pickup)*.145):0
     // A horizontal split halves the height but keeps the width. Bring
     // the rider in from the white verge rail, and keep its folds large
     // enough to read. The distant pickup and delivery stay in world space.
@@ -216,7 +222,7 @@ export class StarLiftArt {
     star.quaternion.copy(camera.quaternion)
     star.rotateY(.17*wave)
     star.rotateZ(motion?.095*wave+.32*blend*(1-blend)-(pending?.22:0):0)
-    star.scale.setScalar(radius*depth/lens[5]*smooth(at,2060,2090))
+    star.scale.setScalar(radius*depth/lens[5]*smooth(at,pickup-120,pickup-90))
     // Fold an unfinished tail away before the silver star reaches home.
     const trail=outbound && delivered===1 ? 1-smooth(fly,0,.4) : 1
     if(fill>0 && trail>0) {

@@ -200,6 +200,30 @@
 .story-speed [data-pace][data-reverse] i {transform:scaleY(-1)}
 .story-hud[data-phase=drive] .story-voice {right:auto;max-width:48vw;padding:.75em 1.16em .75em .75em;gap:.82em}
 .story-hud[data-phase=drive] [data-face] {width:4.7em;height:4.1em}
+/* The radio strip. On the move a line is a compact caption by the left
+   edge, clear of the vehicle in the middle of the picture, with the
+   pictured Kvitta button on its corner. The window's height sets the
+   vehicle's width on screen, so the strip stops short of it in narrower
+   windows too. Parked lines keep the wide panel, pages their own. */
+.story-hud[data-phase=drive]:not([data-game]) .story-voice {
+  width:min(36vw - var(--edge),50vw - 27vh);max-width:none;padding:.6em .9em .6em .6em;gap:.7em;align-items:flex-start;
+}
+.story-hud[data-phase=drive]:not([data-game]) [data-face] {width:3.6em;height:3.3em}
+.story-kvitta {display:none}
+.story-hud[data-phase=drive]:not([data-game]) .story-kvitta {
+  position:absolute;right:0;bottom:100%;display:flex;align-items:center;gap:.34em;
+  padding:.24em .55em .24em .7em;background:var(--ice);color:var(--navy);
+  clip-path:polygon(.45em 0,100% 0,100% 100%,0 100%);
+}
+.story-kvitta kbd {font-size:1em}
+.story-kvitta kbd:empty {display:none}
+.story-kvitta svg {width:1.9em;height:1.9em;stroke-width:2.6}
+.story-kvitta svg:nth-of-type(1) {fill:currentColor}
+.story-kvitta[data-radio] svg:nth-of-type(1),.story-kvitta:not([data-radio]) svg:nth-of-type(2) {display:none}
+#telemetry[data-transmitting] .story-kvitta {background:#69ff94}
+/* The strip's button carries the key; the speed panel names it only
+   while no line is showing. */
+.story-hud[data-phase=drive]:not([data-game]):has(.story-voice:not([hidden])) .story-speed [data-reset] {visibility:hidden}
 .story-hud[data-phase=drive] .story-words b {font-size:1.21em}
 .story-hud[data-phase=drive] .story-words p {margin-top:.25em;font-size:1.03em}
 .story-hud[data-phase=drive] :is(button,[data-role]),

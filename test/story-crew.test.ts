@@ -47,15 +47,19 @@ test('both riders are visible inside their helmets, with both chin guards intact
       const cheek=face(side*.085,-.021)
       assert.ok(cheek.r>cheek.g && cheek.g>cheek.b)
       // Aim at the pupil rather than the white catchlight just beside it.
-      const pupil=face===aron?.060:.053
-      assert.ok(face(side*pupil,.008).r<cheek.r*.5,'eye blocked by shell')
+      const [pupil,row]=face===aron?[.039,.025]:[.053,.008]
+      assert.ok(face(side*pupil,row).r<cheek.r*.5,'eye blocked by shell')
     }
     // Probe both edges of the blue iris around the dark pupil. Rays
     // further out hit the whites of the eyes on the smaller face.
-    for(const band of [[.044,.046],[.073,.075]]){
-      const iris=band.map(x=>aron(side*x,.007))
+    for(const band of [[.029,.031],[.047,.049]]){
+      const iris=band.map(x=>aron(side*x,.025))
       assert.ok(iris.some(c=>c.b>c.g && c.g>c.r && c.b>.2),'Aron’s blue eyes')
     }
+    // His smile shows below the eyes: his row of teeth inside the dark mouth.
+    const tooth=aron(side*.006,-.037), mouth=aron(side*.012,-.039)
+    assert.ok(tooth.r>.7 && tooth.g>.7 && tooth.b>.7,'Aron’s teeth')
+    assert.ok(mouth.r<.3 && mouth.r>mouth.g,'Aron’s smile')
     const blond=back(.07*side,-.112)
     assert.ok(blond.r>blond.g && blond.g>blond.b && blond.r>.5,'Aron’s blond hair')
   }

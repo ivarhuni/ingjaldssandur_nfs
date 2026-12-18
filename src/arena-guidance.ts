@@ -1,4 +1,4 @@
-import { arenaRadius, tedderRadius, wrapHeading, type ArenaDriver, type Trick } from './arena-sim'
+import { arenaRadius, tedderRadius, wrapHeading, type ArenaDriver, type ArenaLayout, type Trick } from './arena-sim'
 import { tr } from './i18n'
 
 export function arenaEdgeTip(me:ArenaDriver, brake:string, active=false) {
@@ -27,11 +27,54 @@ export function arenaPowerTip(kind:Trick) {
   return tr('Tedder · '+tedderRadius+' m in all directions','Heyþyrla · '+tedderRadius+' m í allar áttir')
 }
 
+export function arenaLayoutName(layout:ArenaLayout) {
+  return layout==='town' ? tr('Crate Party','Kassaveisla') : tr('The Ring','Hringurinn')
+}
+
+export function arenaLayoutCopy(layout:ArenaLayout) {
+  return layout==='town'
+    ? tr('Smash yellow crates and topple the castle towers. Everything else bounces. Most points in 90 seconds wins.',
+      'Brjóttu gula kassa og felldu kastalaturnana. Allt annað skoppar. Flest stig á 90 sekúndum vinna.')
+    : tr('Send rivals flying with foam, hay bales and a spinning tedder. Most points in 90 seconds wins.',
+      'Þeyttu bílum út úr hringnum með froðu, heyrúllum og heyþyrlu. Flest stig á 90 sekúndum vinna.')
+}
+
+/** Hollow tower shapes on the town HUD (G4). */
+export const townTowerGoal=5
+// Toppled towers that fill each shape. A round on the gas alone tops 29-63
+// towers, most of them late, so the first shape lands in the opening burst
+// and the last one takes aimed play. The last shape fills only from half
+// time (src/arena-sim.ts keepReady): on gas alone the fifth shape is full in
+// 78 of 100 probe rounds, never before 45 s.
+export const townTowerSteps=[2,6,12,22,34] as const
+
+export function townTowerShapes(towers:number) {
+  return townTowerSteps.filter(step=>towers>=step).length
+}
+
+// Kassaveisla has one rule: yellow breaks, everything else bounces (A7).
+export function townTip(me:ArenaDriver, time:number) {
+  if(time<0) return tr('Smash yellow crates · Most points wins','Brjóttu gula kassa · Flest stig vinna')
+  if(time<6) return tr('Yellow breaks · Everything else bounces','Gult brotnar · Allt annað skoppar')
+  if(me.charge===0) return tr('Release boost to recharge','Slepptu nitróinu til að hlaða')
+  if(me.units===0 && time>12) return tr('Drive into anything yellow','Keyrðu á allt sem er gult')
+  return ''
+}
+
+export function townSummary(units:number) {
+  const singular=units%10===1 && units%100!==11
+  return units+tr(units===1?' crate smashed':' crates smashed',singular?' kassi brotinn':' kassar brotnir')
+}
+
 export function arenaAwardLabel(base:number) {
   if(base===350) return tr('Ring out','Ýtt út')
   if(base===150) return tr('Bump','Árekstur')
   if(base===90) return tr('Foam','Froða')
   if(base===65) return tr('Tedder','Heyþyrla')
+  // Town stunts (stuntPoints in src/arena-sim.ts).
+  if(base===300) return tr('Big jump','Stórt stökk')
+  if(base===400) return tr('Loop','Lykkja')
+  if(base===200) return tr('Spring','Gormahopp')
   // A bale and a light bump both earn 100. The snapshot cannot distinguish them.
   return tr('Hit','Högg')
 }

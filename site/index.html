@@ -106,6 +106,7 @@
     <div class="tabs">
       <span class="bumper" data-glyph="prev" aria-hidden="true">Q</span>
       <a href="#stiklur" data-en="Trailers">Stiklur</a>
+      <a href="#nytt" data-en="New">Nýtt</a>
       <a href="#leikleidir" data-en="Game modes">Leikleiðir</a>
       <a href="#myndir" data-en="Screenshots">Myndir</a>
       <a href="#fjarstyringar" data-en="Controllers">Fjarstýringar</a>
@@ -123,20 +124,74 @@
       <p data-en="Short films made in the game. Nothing plays, and nothing downloads, until you press play.">Stuttar myndir úr leiknum. Ekkert fer í gang og ekkert hleðst niður fyrr en þú ýtir á spila.</p>
     </div>
     <ul class="trailers">
-      <li class="trailer" data-slot="saman" data-state="pending" data-poster-at="46">
-        <a class="tile" data-video="saman" data-href="media/saman.mp4" data-vtt="media/saman.is.vtt" data-title="Saman">
-          <span class="shot"><img src="img/poster-saman.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></span>
-          <div class="cap"><div><h3 lang="is">Saman</h3><span class="meta"><span data-en="Story">Saga</span><span class="dur" data-dur></span></span><span class="line" data-en="The story of Aron Máni and Jói Afi.">Sagan um Aron Mána og Jóa Afa.</span></div>
+      <li class="trailer" data-slot="heim-fyrir-jol" data-tier="main" data-state="pending" data-poster-at="88.27">
+        <a class="tile" data-video="heim-fyrir-jol" data-href="media/heim-fyrir-jol.mp4" data-title="Heim fyrir jól">
+          <span class="shot"><img src="img/poster-heim-fyrir-jol.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></span>
+          <div class="cap"><div><h3 lang="is">Heim fyrir jól</h3><span class="meta"><span data-en="Story · Home for Christmas">Saga</span><span class="dur" data-dur></span></span><span class="line" data-en="Aron Máni clears the snow so everyone finds the way home.">Aron Máni ryður snjónum af veginum svo allir rati heim.</span></div>
           <span class="plate play"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Play">Spila</span></span><span class="plate wait" data-en="On its way">Á leiðinni</span></div>
         </a>
       </li>
-      <li class="trailer" data-slot="a-fullri-ferd" data-state="pending" data-poster-at="20">
-        <a class="tile" data-video="a-fullri-ferd" data-href="media/a-fullri-ferd.mp4" data-title="Á fullri ferð">
-          <span class="shot"><img src="img/poster-a-fullri-ferd.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></span>
-          <div class="cap"><div><h3 lang="is">Á fullri ferð</h3><span class="meta"><span data-en="Racing">Kappakstur</span><span class="dur" data-dur></span></span><span class="line" data-en="Racing across the whole valley.">Kappakstur um allan dalinn.</span></div>
+      <li class="trailer" data-slot="allt-i-botn" data-tier="main" data-state="pending" data-poster-at="69.33">
+        <a class="tile" data-video="allt-i-botn" data-href="media/allt-i-botn.mp4" data-title="Allt í botn!">
+          <span class="shot"><img src="img/poster-allt-i-botn.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></span>
+          <div class="cap"><div><h3 lang="is">Allt í botn!</h3><span class="meta"><span data-en="Racing · Flat Out!">Kappakstur</span><span class="dur" data-dur></span></span><span class="line" data-en="Twelve items, crate cars and the throttle to the floor.">Tólf hlutir, kassabílar og bensínið í botni.</span></div>
           <span class="plate play"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Play">Spila</span></span><span class="plate wait" data-en="On its way">Á leiðinni</span></div>
         </a>
       </li>
+      <li class="trailer" data-slot="megatrailer" data-tier="main" data-state="pending" data-poster-at="60" data-optional hidden>
+        <a class="tile" data-video="megatrailer" data-href="media/megatrailer.mp4" data-title="Stóra stiklan">
+          <span class="shot"><img src="img/poster-megatrailer.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></span>
+          <div class="cap"><div><h3 lang="is">Stóra stiklan</h3><span class="meta"><span data-en="The big trailer">Allur dalurinn</span><span class="dur" data-dur></span></span><span class="line" data-en="The story, the racing and Christmas in one film.">Sagan, kappaksturinn og jólin í einni mynd.</span></div>
+          <span class="plate play"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Play">Spila</span></span><span class="plate wait" data-en="On its way">Á leiðinni</span></div>
+        </a>
+      </li>
+    </ul>
+    <p class="older"><a href="#safn"><svg class="i" aria-hidden="true"><use href="#i-film"/></svg><span data-en="Earlier trailers">Eldri stiklur</span></a></p>
+  </section>
+
+  <section class="screen" id="nytt" aria-labelledby="h-nytt">
+    <div class="screen-head">
+      <h2 id="h-nytt" tabindex="-1" data-en="New in 1.4.0">Nýtt í 1.4.0</h2>
+      <p data-en="Karmageddon for two, snow on the road home and twelve race items. Pick a picture to see it big.">Karmageddon fyrir tvo, snjór á heimleiðinni og tólf hlutir í keppnunum. Veldu mynd til að sjá hana stóra.</p>
+    </div>
+    <div class="news">
+      <a class="tile lead" href="#myndir" data-show="karmageddon">
+        <span class="shot"><img src="img/karmageddon-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Tveir leikmenn, númer 1 og 2, ryðjast á kassabílum í gegnum kassaborg svo gulir kubbar fljúga" data-en-alt="Two players, numbered 1 and 2, drive crate cars through a crate town and yellow planks fly"></span>
+        <div class="cap"><div><h3 data-en="Karmageddon for two">Karmageddon fyrir tvo</h3><span class="meta" data-en="2 players · one screen or split">2 leikmenn · einn skjár eða skiptur</span><span class="line" data-en="Real debris: the yellow crates burst and pile up.">Alvöru brak: gulu kassarnir splundrast og hrúgast upp.</span></div>
+        <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span data-en="See">Sjá</span></span></div>
+      </a>
+      <a class="tile side" href="#stiklur" data-play="heim-fyrir-jol">
+        <span class="shot"><img src="img/kirkjan-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Sæbólskirkja skreytt jólaljósum undir grænum norðurljósum" data-en-alt="The church at Sæból strung with Christmas lights under green northern lights"></span>
+        <div class="cap"><div><h3 data-en="Lights at Sæból">Ljósin á Sæbóli</h3><span class="meta" data-en="Story · new mission">Saga · nýtt verkefni</span><span class="line" data-en="Plough road 624 and light the lamps all the way home.">Ryddu veg 624 og kveiktu ljósin alla leið heim.</span></div>
+        <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Watch">Horfa</span></span></div>
+      </a>
+      <a class="tile third under" href="#myndir" data-show="jolaljos">
+        <span class="shot"><img src="img/jolaljos-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Teiknaður jólasleði fyllist af pökkum og snjókarl fylgist með" data-en-alt="A drawn Christmas sleigh fills with presents as a snowman watches"></span>
+        <div class="cap"><div><h3 data-en="Christmas Lights">Jólaljós</h3><span class="meta" data-en="Story · 1–2 players">Saga · 1–2 leikmenn</span><span class="line" data-en="Now together, one button each.">Nú saman, hvor með sinn takka.</span></div></div>
+      </a>
+      <a class="tile third under" href="#myndir" data-show="aron">
+        <span class="shot"><img src="img/aron-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Aron Máni með heyrnartól í stjórnklefanum á fljúgandi rakstrarvél" data-en-alt="Aron Máni in a headset in the cab of the flying hay rake"></span>
+        <div class="cap"><div><h3 data-en="An older Aron">Eldri Aron</h3><span class="meta" data-en="Aron Máni">Aron Máni</span><span class="line" data-en="Taller, older and ready to fly.">Hærri, eldri og til í að fljúga.</span></div></div>
+      </a>
+      <a class="tile third under" href="#myndir" data-show="drivers">
+        <span class="shot"><img src="img/drivers-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Fimmtán ökumenn, Aron Máni valinn með ökumannsspjaldið sitt" data-en-alt="Fifteen drivers, Aron Máni selected with his driver card"></span>
+        <div class="cap"><div><h3 data-en="Driver cards">Ökumannsspjöld</h3><span class="meta" data-en="15 drivers">15 ökumenn</span><span class="line" data-en="Five stats and a tier from S down to C.">Fimm eiginleikar og flokkur frá S niður í C.</span></div></div>
+      </a>
+    </div>
+    <h3 class="band" data-en="Twelve race items">Tólf hlutir í keppnunum</h3>
+    <ul class="items">
+      <li><a class="tile item under" href="#myndir" data-show="basuka"><span class="shot"><img src="img/basuka-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Rauð Mazda skýtur rakettu úr blárri basúku á þakinu" data-en-alt="A red Mazda fires a rocket from the blue bazooka on its roof"></span><span class="name" data-en="Bazooka">Basúka</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="eltiflaug"><span class="shot"><img src="img/eltiflaug-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Eltiflaug með rauðu miði nálgast bíl í sólsetri" data-en-alt="A homing rocket closes on a car at sunset, red brackets around it"></span><span class="name" data-en="Homing rocket">Eltiflaug</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="boltabyssa"><span class="shot"><img src="img/boltabyssa-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Boltabyssa á þaki Mözdu skýtur bleikum fótbolta á eftir grænum Volvo" data-en-alt="A gatling on a Mazda’s roof shoots a pink football after a green Volvo"></span><span class="name" data-en="Gatling">Boltabyssa</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="tundurdufl"><span class="shot"><img src="img/tundurdufl-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Stórt tundurdufl með göddum fellur aftan af rauðum Massey" data-en-alt="A big spiked mine drops off the back of a red Massey"></span><span class="name" data-en="Mine">Tundurdufl</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="hvellur"><span class="shot"><img src="img/hvellur-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Bleikur höggbylgjuhringur þeytir þremur bílum frá rauðri Mözdu" data-en-alt="A pink shockwave ring throws three cars away from a red Mazda"></span><span class="name" data-en="Shockwave">Hvellur</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="vorn"><span class="shot"><img src="img/vorn-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Blá varnarkúla umlykur rauða Mözdu við hlið Lancer" data-en-alt="A blue guard bubble covers a red Mazda beside a Lancer"></span><span class="name" data-en="Guard">Vörn</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="turbo"><span class="shot"><img src="img/turbo-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Rauður Massey með tvö túrbórör og logana aftur úr" data-en-alt="A red Massey with two turbo tubes, flames streaming back"></span><span class="name" data-en="Turbo">Túrbó</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="rakettureid"><span class="shot"><img src="img/rakettureid-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Rauð Mazda ríður á stórri rauðri og gulri rakettu" data-en-alt="A red Mazda rides on a big red and yellow rocket"></span><span class="name" data-en="Rocket ride">Rakettureið</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="aramotaraketta"><span class="shot"><img src="img/aramotaraketta-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Áramótaraketta springur yfir bílunum undir norðurljósum" data-en-alt="A New Year rocket goes off over the cars under the northern lights"></span><span class="name" data-en="New Year rocket">Áramótaraketta</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="heyrullubomba"><span class="shot"><img src="img/heyrullubomba-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Röndótt heyrúllubomba rúllar á eftir tveimur bílum" data-en-alt="A striped hay-bale bomb rolls after two cars"></span><span class="name" data-en="Hay-bale bomb">Heyrúllubomba</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="alda"><span class="shot"><img src="img/alda-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Rauð Mazda brunar á blárri öldu fram hjá þremur bílum" data-en-alt="A red Mazda surfs a blue wave past the other cars"></span><span class="name" data-en="Wave">Alda</span></a></li>
+      <li><a class="tile item under" href="#myndir" data-show="thotuhreyfill"><span class="shot"><img src="img/thotuhreyfill-md.webp" width="640" height="360" loading="lazy" decoding="async" alt="Rauð Mazda með þotuhreyfla á þakinu og loga aftur úr" data-en-alt="A red Mazda with jet engines on its roof and fire behind it"></span><span class="name" data-en="Afterburner">Þotuhreyfill</span></a></li>
     </ul>
   </section>
 
@@ -146,24 +201,24 @@
       <p data-en="Something for the whole family. With Corner assist on, even the youngest drivers can hold the throttle and steer through the bends.">Eitthvað fyrir alla í fjölskyldunni. Með beygjuaðstoð geta líka yngstu ökumennirnir haldið inni bensíngjöfinni og beygt.</p>
     </div>
     <div class="modes">
-      <a class="tile mode saga" href="#stiklur" data-play="saman">
-        <span class="shot"><img src="img/story-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Jói Afi og Aron Máni brosa með heyrnartól í flugvél" data-en-alt="Jói Afi and Aron Máni smile in headsets in a plane"></span>
-        <div class="cap"><div><h3 data-en="Story">Saga</h3><span class="meta" data-en="Aron and Grandpa · 1–2 players">Aron og afi · 1–2 leikmenn</span><span class="line" data-en="A year at Brekka with four-year-old Aron Máni and Jói Afi. Round up the sheep, wrap the hay and fly from the old airstrip.">Eitt ár á Brekku með Aroni Mána, fjögurra ára, og Jóa Afa. Smalaðu kindunum, pakkaðu heyinu og fljúgðu frá gamla flugvellinum.</span></div>
+      <a class="tile mode saga" href="#stiklur" data-play="heim-fyrir-jol">
+        <span class="shot"><img src="img/story-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Jói Afi og Aron Máni brosa hvor til annars við skemmuna, rauður Massey fyrir aftan" data-en-alt="Jói Afi and Aron Máni smile at each other by the shed, a red Massey behind them"></span>
+        <div class="cap"><div><h3 data-en="Story">Saga</h3><span class="meta" data-en="Aron and Grandpa · 1–2 players">Aron og afi · 1–2 leikmenn</span><span class="line" data-en="A year at Brekka with Aron Máni and Jói Afi. Round up the sheep, wrap the hay and fly from the old airstrip.">Eitt ár á Brekku með Aroni Mána og Jóa Afa. Smalaðu kindunum, pakkaðu heyinu og fljúgðu frá gamla flugvellinum.</span></div>
         <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Watch">Horfa</span></span></div>
       </a>
-      <a class="tile mode race" href="#stiklur" data-play="a-fullri-ferd">
-        <span class="shot"><img src="img/brekka-race-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Rauð Mazda eltir rauðan Massey Ferguson á malarvegi" data-en-alt="A red Mazda chases a red Massey Ferguson on a gravel road" style="object-position:50% 60%"></span>
+      <a class="tile mode race" href="#stiklur" data-play="allt-i-botn">
+        <span class="shot"><img src="img/brekka-race-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Rauð Mazda með rauðan Massey Ferguson á hælunum í lágri kvöldsól" data-en-alt="A red Mazda with a red Massey Ferguson on its heels in low evening sun"></span>
         <div class="cap"><div><h3 data-en="Racing">Kappakstur</h3><span class="meta" data-en="Vorblóms Cup · 12 drivers">Vorblóms Bikarinn · 12 ökumenn</span><span class="line" data-en="Eleven circuits across the valley. The cup: three circuits, three laps each.">Ellefu brautir um allan dalinn. Bikarinn: þrjár brautir, þrír hringir á hverri.</span></div>
         <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Watch">Horfa</span></span></div>
       </a>
       <a class="tile mode split" href="#myndir" data-show="split">
-        <span class="shot"><img src="img/split-md.webp" width="960" height="600" loading="lazy" decoding="async" alt="Tveir leikmenn á ráslínu, hvor á sínum helmingi skjásins" data-en-alt="Two players on the starting grid, one on each half of the screen"></span>
+        <span class="shot"><img src="img/split-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Tveir leikmenn í sömu keppni, hvor á sínum helmingi skjásins" data-en-alt="Two players in the same race, one on each half of the screen"></span>
         <div class="cap"><div><h3 data-en="Split screen">Skiptur skjár</h3><span class="meta" data-en="2 players · one computer">2 leikmenn · ein tölva</span><span class="line" data-en="Two players on one screen against ten rivals.">Tveir á sama skjá á móti tíu keppinautum.</span></div>
         <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span data-en="See">Sjá</span></span></div>
       </a>
-      <a class="tile mode arena" href="#myndir" data-show="karmageddon">
-        <span class="shot"><img src="img/karmageddon-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Bílar og dráttarvélar ýtast á í snjóhring og heyrúlla rúllar" data-en-alt="Cars and tractors bump in a snowy ring as a hay bale rolls"></span>
-        <div class="cap"><div><h3 data-en="Karmageddon">Kassabíla Karmageddon</h3><span class="meta" data-en="Against the computer">Á móti tölvunni</span><span class="line" data-en="Cars and tractors bump it out in a snowy ring.">Bílar og dráttarvélar ýtast á í snjóhring.</span></div>
+      <a class="tile mode arena" href="#myndir" data-show="kassabaer">
+        <span class="shot"><img src="img/kassabaer-md.webp" width="960" height="540" loading="lazy" decoding="async" alt="Kassakastalinn á hólnum splundrast og kassar fljúga" data-en-alt="The Crate Castle on its hill bursts apart and crates fly"></span>
+        <div class="cap"><div><h3 data-en="Karmageddon">Kassabíla Karmageddon</h3><span class="meta" data-en="1–2 players">1–2 leikmenn</span><span class="line" data-en="A crate town with a castle on a hill, a loop, a turntable and spring pads.">Kassabær með kastala á hól, lykkju, hringekju og gormapöllum.</span></div>
         <span class="plate"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span data-en="See">Sjá</span></span></div>
       </a>
     </div>
@@ -179,45 +234,116 @@
     </div>
     <div class="photo">
       <figure class="viewer" data-viewer>
-        <img src="img/brekka.webp" width="1600" height="900" loading="lazy" decoding="async" alt="Rauður kappakstursbíll fyrir framan Brekku, hvítt hús með grænu þaki, í sólsetri" data-en-alt="A red racing car in front of Brekka, a white house with a green roof, at sunset">
+        <img src="img/brekka.webp" width="1600" height="900" loading="lazy" decoding="async" alt="Rauður kappakstursbíll á fleygiferð fram hjá Brekku, hvítu húsi með grænu þaki, í sólsetri" data-en-alt="A red racing car speeds past Brekka, a white house with a green roof, at sunset">
         <figcaption class="cap"><span><h3 data-vt data-en="Brekka">Brekka</h3><span class="meta" data-vm data-en="Sunset">Sólsetur</span></span></figcaption>
-        <p class="count" aria-live="polite"><b data-vc>01</b> / 10</p>
+        <p class="count" aria-live="polite"><b data-vc>01</b> / 26</p>
         <button class="step prev" type="button" data-step="-1" aria-label="Fyrri mynd" data-en-aria-label="Previous picture"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button>
         <button class="step next" type="button" data-step="1" aria-label="Næsta mynd" data-en-aria-label="Next picture"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button>
       </figure>
       <ul class="strip" aria-label="Allar myndir" data-en-aria-label="All pictures">
 <li><a class="thumb" href="img/brekka.webp" data-shot="brekka" data-i="0" aria-current="true">
-<img src="img/brekka-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauður kappakstursbíll fyrir framan Brekku, hvítt hús með grænu þaki, í sólsetri" data-en-alt="A red racing car in front of Brekka, a white house with a green roof, at sunset">
+<img src="img/brekka-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauður kappakstursbíll á fleygiferð fram hjá Brekku, hvítu húsi með grænu þaki, í sólsetri" data-en-alt="A red racing car speeds past Brekka, a white house with a green roof, at sunset">
 <span class="vh" data-t data-en="Brekka">Brekka</span><span class="vh" data-m data-en="Sunset">Sólsetur</span></a></li>
 <li><a class="thumb" href="img/brekka-race.webp" data-shot="brekka-race" data-i="1">
-<img src="img/brekka-race-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda eltir rauðan Massey Ferguson á malarvegi í sólsetri" data-en-alt="A red Mazda chases a red Massey Ferguson on a gravel road at sunset">
-<span class="vh" data-t data-en="Chasing a Massey">Á eftir Massey</span><span class="vh" data-m data-en="Circuit race · Brekka">Hringkeppni · Brekka</span></a></li>
-<li><a class="thumb" href="img/aurora.webp" data-shot="aurora" data-i="2">
-<img src="img/aurora-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda í snjó undir norðurljósum og loftbelgjum" data-en-alt="A red Mazda in the snow under the northern lights and hot-air balloons">
+<img src="img/brekka-race-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda með rauðan Massey Ferguson á hælunum í lágri kvöldsól" data-en-alt="A red Mazda with a red Massey Ferguson on its heels in low evening sun">
+<span class="vh" data-t data-en="A Massey on your heels">Massey á hælunum</span><span class="vh" data-m data-en="Circuit race · Sæból">Hringkeppni · Sæból</span></a></li>
+<li><a class="thumb" href="img/jump.webp" data-shot="jump" data-i="2">
+<img src="img/jump-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda og rauður Massey á flugi fram af stökkpalli í sólsetri" data-en-alt="A red Mazda and a red Massey in the air off a ramp at sunset">
+<span class="vh" data-t data-en="Jump">Stökk</span><span class="vh" data-m data-en="Circuit race · Sæból">Hringkeppni · Sæból</span></a></li>
+<li><a class="thumb" href="img/aurora.webp" data-shot="aurora" data-i="3">
+<img src="img/aurora-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda á snjóugum vegi undir norðurljósum" data-en-alt="A red Mazda on a snowy road under the northern lights">
 <span class="vh" data-t data-en="Northern lights">Norðurljós</span><span class="vh" data-m data-en="Winter">Vetur</span></a></li>
-<li><a class="thumb" href="img/jump.webp" data-shot="jump" data-i="3">
-<img src="img/jump-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Tveir bílar á flugi yfir fjöru í sólsetri" data-en-alt="Two cars in the air above a beach at sunset">
-<span class="vh" data-t data-en="Jump">Stökk</span><span class="vh" data-m data-en="Over the beach">Yfir fjöruna</span></a></li>
 <li><a class="thumb" href="img/fjaran.webp" data-shot="fjaran" data-i="4">
 <img src="img/fjaran-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauður bíll á ljósri sandfjöru í sólsetri" data-en-alt="A red car on the pale sand beach at sunset">
 <span class="vh" data-t data-en="Fjaran">Fjaran</span><span class="vh" data-m data-en="Drift">Drift</span></a></li>
-<li><a class="thumb" href="img/story.webp" data-shot="story" data-i="5">
-<img src="img/story-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Jói Afi og Aron Máni brosa með heyrnartól í flugvél" data-en-alt="Jói Afi and Aron Máni smile in headsets in a plane">
-<span class="vh" data-t data-en="Aron and Grandpa">Aron og afi</span><span class="vh" data-m data-en="Story">Saga</span></a></li>
-<li><a class="thumb" href="img/kolla.webp" data-shot="kolla" data-i="6">
-<img src="img/kolla-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Myndskreytt síða: Kolla og tvær kindur bíða við steina í læk" data-en-alt="Illustrated page: Kolla and two sheep wait by stepping stones in a stream">
-<span class="vh" data-t data-en="Across the stream">Yfir lækinn</span><span class="vh" data-m data-en="Story · Chapter 1">Saga · 1. kafli</span></a></li>
+<li><a class="thumb" href="img/karmageddon.webp" data-shot="karmageddon" data-i="5">
+<img src="img/karmageddon-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Tveir leikmenn, númer 1 og 2, ryðjast á kassabílum í gegnum kassaborg svo gulir kubbar fljúga" data-en-alt="Two players, numbered 1 and 2, drive crate cars through a crate town and yellow planks fly">
+<span class="vh" data-t data-en="Karmageddon for two">Karmageddon fyrir tvo</span><span class="vh" data-m data-en="The crate town · 2 players">Kassabærinn · 2 leikmenn</span></a></li>
+<li><a class="thumb" href="img/kassabaer.webp" data-shot="kassabaer" data-i="6">
+<img src="img/kassabaer-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Kassakastalinn á hólnum splundrast og kassar fljúga" data-en-alt="The Crate Castle on its hill bursts apart and crates fly">
+<span class="vh" data-t data-en="The Crate Castle">Kassakastalinn</span><span class="vh" data-m data-en="Karmageddon">Kassabíla Karmageddon</span></a></li>
 <li><a class="thumb" href="img/split.webp" data-shot="split" data-i="7">
-<img src="img/split-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Tveir leikmenn á ráslínu, hvor á sínum helmingi skjásins" data-en-alt="Two players on the starting grid, one on each half of the screen">
+<img src="img/split-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Tveir leikmenn í sömu keppni, hvor á sínum helmingi skjásins" data-en-alt="Two players in the same race, one on each half of the screen">
 <span class="vh" data-t data-en="Split screen">Skiptur skjár</span><span class="vh" data-m data-en="2 players">2 leikmenn</span></a></li>
-<li><a class="thumb" href="img/karmageddon.webp" data-shot="karmageddon" data-i="8">
-<img src="img/karmageddon-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Bílar og dráttarvélar ýtast á í snjóhring og heyrúlla rúllar" data-en-alt="Cars and tractors bump in a snowy ring as a hay bale rolls">
-<span class="vh" data-t data-en="Karmageddon">Kassabíla Karmageddon</span><span class="vh" data-m data-en="Against the computer">Á móti tölvunni</span></a></li>
-<li><a class="thumb" href="img/drivers.webp" data-shot="drivers" data-i="9">
-<img src="img/drivers-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Fimmtán ökumenn, Aron Máni valinn" data-en-alt="Fifteen drivers with Aron Máni selected">
+<li><a class="thumb" href="img/story.webp" data-shot="story" data-i="8">
+<img src="img/story-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Jói Afi og Aron Máni brosa hvor til annars við skemmuna, rauður Massey fyrir aftan" data-en-alt="Jói Afi and Aron Máni smile at each other by the shed, a red Massey behind them">
+<span class="vh" data-t data-en="Aron and Grandpa">Aron og afi</span><span class="vh" data-m data-en="Story">Saga</span></a></li>
+<li><a class="thumb" href="img/aron.webp" data-shot="aron" data-i="9">
+<img src="img/aron-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Aron Máni með heyrnartól í stjórnklefanum á fljúgandi rakstrarvél" data-en-alt="Aron Máni in a headset in the cab of the flying hay rake">
+<span class="vh" data-t data-en="Aron Máni">Aron Máni</span><span class="vh" data-m data-en="Story · Hay wings">Saga · Heyflug</span></a></li>
+<li><a class="thumb" href="img/ljosin.webp" data-shot="ljosin" data-i="10">
+<img src="img/ljosin-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauður Massey við upplýst jólatré á Sæbóli, kirkjan í baksýn undir norðurljósum" data-en-alt="A red Massey by the lit Christmas tree at Sæból, the church behind under the northern lights">
+<span class="vh" data-t data-en="Lights at Sæból">Ljósin á Sæbóli</span><span class="vh" data-m data-en="Story · new mission">Saga · nýtt verkefni</span></a></li>
+<li><a class="thumb" href="img/jolaljos.webp" data-shot="jolaljos" data-i="11">
+<img src="img/jolaljos-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Teiknaður jólasleði fyllist af pökkum og snjókarl fylgist með" data-en-alt="A drawn Christmas sleigh fills with presents as a snowman watches">
+<span class="vh" data-t data-en="Christmas Lights">Jólaljós</span><span class="vh" data-m data-en="The present sleigh · 1–2 players">Pakkasleðinn · 1–2 leikmenn</span></a></li>
+<li><a class="thumb" href="img/kolla.webp" data-shot="kolla" data-i="12">
+<img src="img/kolla-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Myndskreytt síða: Kolla og tvær kindur bíða við steina í læk og blóm opnast" data-en-alt="Illustrated page: Kolla and two sheep wait by stepping stones in a stream as a flower opens">
+<span class="vh" data-t data-en="Across the stream">Yfir lækinn</span><span class="vh" data-m data-en="Story · Where’s the finish?">Saga · Hvar er markið?</span></a></li>
+<li><a class="thumb" href="img/drivers.webp" data-shot="drivers" data-i="13">
+<img src="img/drivers-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Fimmtán ökumenn, Aron Máni valinn með ökumannsspjaldið sitt" data-en-alt="Fifteen drivers, Aron Máni selected with his driver card">
 <span class="vh" data-t data-en="Choose a driver">Veldu ökumann</span><span class="vh" data-m data-en="15 drivers">15 ökumenn</span></a></li>
+<li><a class="thumb" href="img/basuka.webp" data-shot="basuka" data-i="14">
+<img src="img/basuka-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda skýtur rakettu úr blárri basúku á þakinu" data-en-alt="A red Mazda fires a rocket from the blue bazooka on its roof">
+<span class="vh" data-t data-en="Bazooka">Basúka</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/eltiflaug.webp" data-shot="eltiflaug" data-i="15">
+<img src="img/eltiflaug-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Eltiflaug með rauðu miði nálgast bíl í sólsetri" data-en-alt="A homing rocket closes on a car at sunset, red brackets around it">
+<span class="vh" data-t data-en="Homing rocket">Eltiflaug</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/boltabyssa.webp" data-shot="boltabyssa" data-i="16">
+<img src="img/boltabyssa-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Boltabyssa á þaki Mözdu skýtur bleikum fótbolta á eftir grænum Volvo" data-en-alt="A gatling on a Mazda’s roof shoots a pink football after a green Volvo">
+<span class="vh" data-t data-en="Gatling">Boltabyssa</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/tundurdufl.webp" data-shot="tundurdufl" data-i="17">
+<img src="img/tundurdufl-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Stórt tundurdufl með göddum fellur aftan af rauðum Massey" data-en-alt="A big spiked mine drops off the back of a red Massey">
+<span class="vh" data-t data-en="Mine">Tundurdufl</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/hvellur.webp" data-shot="hvellur" data-i="18">
+<img src="img/hvellur-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Bleikur höggbylgjuhringur þeytir þremur bílum frá rauðri Mözdu" data-en-alt="A pink shockwave ring throws three cars away from a red Mazda">
+<span class="vh" data-t data-en="Shockwave">Hvellur</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/vorn.webp" data-shot="vorn" data-i="19">
+<img src="img/vorn-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Blá varnarkúla umlykur rauða Mözdu við hlið Lancer" data-en-alt="A blue guard bubble covers a red Mazda beside a Lancer">
+<span class="vh" data-t data-en="Guard">Vörn</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/turbo.webp" data-shot="turbo" data-i="20">
+<img src="img/turbo-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauður Massey með tvö túrbórör og logana aftur úr" data-en-alt="A red Massey with two turbo tubes, flames streaming back">
+<span class="vh" data-t data-en="Turbo">Túrbó</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/rakettureid.webp" data-shot="rakettureid" data-i="21">
+<img src="img/rakettureid-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda ríður á stórri rauðri og gulri rakettu" data-en-alt="A red Mazda rides on a big red and yellow rocket">
+<span class="vh" data-t data-en="Rocket ride">Rakettureið</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/aramotaraketta.webp" data-shot="aramotaraketta" data-i="22">
+<img src="img/aramotaraketta-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Áramótaraketta springur yfir bílunum undir norðurljósum" data-en-alt="A New Year rocket goes off over the cars under the northern lights">
+<span class="vh" data-t data-en="New Year rocket">Áramótaraketta</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/heyrullubomba.webp" data-shot="heyrullubomba" data-i="23">
+<img src="img/heyrullubomba-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Röndótt heyrúllubomba rúllar á eftir tveimur bílum" data-en-alt="A striped hay-bale bomb rolls after two cars">
+<span class="vh" data-t data-en="Hay-bale bomb">Heyrúllubomba</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/alda.webp" data-shot="alda" data-i="24">
+<img src="img/alda-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda brunar á blárri öldu fram hjá þremur bílum" data-en-alt="A red Mazda surfs a blue wave past the other cars">
+<span class="vh" data-t data-en="Wave">Alda</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
+<li><a class="thumb" href="img/thotuhreyfill.webp" data-shot="thotuhreyfill" data-i="25">
+<img src="img/thotuhreyfill-thumb.webp" width="360" height="203" loading="lazy" decoding="async" alt="Rauð Mazda með þotuhreyfla á þakinu og loga aftur úr" data-en-alt="A red Mazda with jet engines on its roof and fire behind it">
+<span class="vh" data-t data-en="Afterburner">Þotuhreyfill</span><span class="vh" data-m data-en="Race item">Hlutur í keppni</span></a></li>
       </ul>
     </div>
+  </section>
+
+  <section class="screen archive" id="safn" aria-labelledby="h-safn">
+    <div class="screen-head">
+      <h2 id="h-safn" tabindex="-1" data-en="Earlier trailers">Eldri stiklur</h2>
+      <p data-en="The films from 1.3.0.">Myndirnar úr 1.3.0.</p>
+    </div>
+    <ul class="trailers">
+      <li class="trailer" data-slot="saman" data-tier="archive" data-state="pending" data-poster-at="46">
+        <a class="tile" data-video="saman" data-href="media/saman.mp4" data-vtt="media/saman.is.vtt" data-title="Saman">
+          <span class="shot"><img src="img/poster-saman.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></span>
+          <div class="cap"><div><h3 lang="is">Saman</h3><span class="meta"><span data-en="Story · Together">Saga</span><span class="dur" data-dur></span></span><span class="line" data-en="The story of Aron Máni and Jói Afi.">Sagan um Aron Mána og Jóa Afa.</span></div>
+          <span class="plate play"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Play">Spila</span></span><span class="plate wait" data-en="On its way">Á leiðinni</span></div>
+        </a>
+      </li>
+      <li class="trailer" data-slot="a-fullri-ferd" data-tier="archive" data-state="pending" data-poster-at="20">
+        <a class="tile" data-video="a-fullri-ferd" data-href="media/a-fullri-ferd.mp4" data-title="Á fullri ferð">
+          <span class="shot"><img src="img/poster-a-fullri-ferd.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></span>
+          <div class="cap"><div><h3 lang="is">Á fullri ferð</h3><span class="meta"><span data-en="Racing · Full Speed">Kappakstur</span><span class="dur" data-dur></span></span><span class="line" data-en="Racing across the whole valley.">Kappakstur um allan dalinn.</span></div>
+          <span class="plate play"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Play">Spila</span></span><span class="plate wait" data-en="On its way">Á leiðinni</span></div>
+        </a>
+      </li>
+    </ul>
   </section>
 
   <section class="screen" id="fjarstyringar" aria-labelledby="h-fjarstyringar">

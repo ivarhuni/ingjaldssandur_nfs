@@ -64,7 +64,7 @@ export function trainingIcon(lesson:TrainingLesson, direction:-1|1=1):string {
   if(lesson==='steer') return direction===-1 ? wheel.left : wheel.right
   switch (lesson) {
     case 'turbo': case 'bale': case 'tyre': case 'oil': case 'shield': case 'magnet':
-      return powerIcon(lesson).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')
+      return powerIcon(lesson,true).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')
     default:return lessons[lesson]
   }
 }

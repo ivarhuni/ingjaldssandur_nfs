@@ -12,10 +12,14 @@ import { Waypoints, Tractor, Truck, Motorbike, Wifi, ListMusic } from 'lucide'
 import { cupStandings, quickStandings, changeStandings, placeName, raceNumber } from './race-results'
 import { Cup, cupName, cupLaps, defaultCup, cycleCup, restoreRounds, roundsKey } from './cup'
 import type { Drive } from './types'
-import type { FieldMode, FieldContext } from './field'
+import type { FieldMode, FieldContext, FieldSeatResult } from './field'
+import { seatColours } from './arena-seats'
 import { fieldMotor, drivingSurface } from './field-session'
 import { Drift, driftVenues, driftBest } from './drift'
 import { Arena, arenaTrack } from './arena'
+import { arenaLayoutCopy, arenaLayoutName } from './arena-guidance'
+import { arenaLayout, type ArenaLayout } from './arena-sim'
+import { startDebrisPhysics } from './arena-debris'
 import { NetworkCircuit } from './network-circuit'
 import { openLobby, standingsMarkup, type LanRace } from './lan'
 import { drawEventAtlas } from './event-atlas'
@@ -30,7 +34,8 @@ import { wheelCue } from './story-wheels'
 import './story-wheels.css'
 import './handset.css'
 import { StorySeatMemory, changeStorySeats, storySetup, navigateStorySeats, StorySeatHud } from './story-seats'
-import { StoryControls } from './story-controls'
+import { StoryControls, type StoryInput } from './story-controls'
+import { hornAnswer, hornVoice, type HornVoice } from './story-horn'
 import './story-seats.css'
 import { choosesPlayers, partyAction, playerAction, playerCount, playerCountOf, playerMove, playsTwo, type PlayerCount, type PlayerMode } from './player-count'
 import './player-count.css'
@@ -39,9 +44,10 @@ import './menu-pictures.css'
 import { storyAtlas, atlasPicture, atlasIds, mountStoryAtlas, navigateStoryAtlas, selectedAtlasId, type AtlasId } from './story-atlas'
 import './story-atlas.css'
 import { Christmas } from './christmas'
+import { christmasPages } from './christmas-games'
 import { readChristmas } from './christmas-drive'
 import { christmasResult } from './christmas-hud'
-import { adventure, beginAdventure, chapterPhase, hostIndex, hasFollowingLine, advanceHost, stampOutro, sagaTitle, type FamilyField } from './saga'
+import { adventure, beginAdventure, chapterPhase, hostIndex, lineEnded, advanceHost, recoversToRoad, stampOutro, sagaTitle, type FamilyField } from './saga'
 import { ValleyDrive } from './valley-drive'
 import './valley-drive.css'
 import { ValleyJournal } from './story-journal'
@@ -89,6 +95,7 @@ import { driverScreen, editDriverPlate, editPlateStyle, handleDriverEdit, mountD
 import { Inputs, actionLabel, dpadName, type Action, type Nav } from './input'
 import { navigateBindings, showBindings } from './bindings'
 import { Soundtrack } from './audio'
+import { playImpactsThrough } from './impact-sound'
 import { Race, localGridSize, descentTarget } from './race'
 import { LapGhost } from './lap-ghost'
 import { FinishReplay, Motion } from './replay'
@@ -105,13 +112,14 @@ import './training-hud.css'
 import './training-controls.css'
 import { drawAtlas } from './atlas'
 import { activationEvents, startMenuMusic } from './menu-music-start'
-import { circuitRecords, circuitWon, clock, ghostKey, key, palette, liveryColors, readProfile, record, skies, stageRecords } from './profile'
+import { archivedRecord, circuitRecords, circuitWon, clock, ghostKey, key, palette, liveryColors, readProfile, record, skies, stageRecords } from './profile'
 
 const ui = document.querySelector<HTMLElement>('#ui')!
 const scene = document.querySelector<HTMLElement>('#scene')!
 const telemetry = document.querySelector<HTMLElement>('#telemetry')!
 const flash = document.querySelector<HTMLElement>('#flash')!
 const audio = new Soundtrack()
+playImpactsThrough(audio)
 const input = new Inputs()
 const raceHint:DriveHint = action=>action==='aimingBack'
   ? input.drivingHeld('itemBack')?'1':''
@@ -134,6 +142,8 @@ let photo: Photo | undefined
 let tour: ValleyTour | undefined
 let course: TerrainDraft | undefined
 let preloading = true
+// The town's debris physics starts in the menu, long before a round needs it.
+void startDebrisPhysics()
 let race: Race | undefined
 let stage: Stage | undefined
 let hud: Hud | TrainingHud | undefined
@@ -155,6 +165,11 @@ let pair:SplitPlan|undefined
 let party:{mode:PlayerMode,players:PlayerCount}|undefined
 const twoIn=(mode:PlayerMode)=>!passMode && playsTwo(party,mode)
 let localControls:SplitControls|undefined
+// K13: two people in Karmageddon hold the circuits' two seats; the view is
+// one shared lens or a split screen.
+let arenaPair:SplitControls|undefined
+let arenaSplit=false
+const arenaTwo=()=>!link && playsTwo(party,'arena')
 let localRace:SplitSession|undefined
 function clearPair() {
   localControls?.dispose()
@@ -288,6 +303,8 @@ function leaveRace(closeRoom=true) {
   audio.storyHost(undefined)
   localRace?.dispose()
   localRace=undefined
+  arenaPair?.dispose()
+  arenaPair=undefined
   seatHud?.dispose()
   seatHud=undefined
   crew?.dispose()
@@ -304,6 +321,7 @@ function leaveRace(closeRoom=true) {
   stage?.stop()
   hud?.dispose()
   telemetry.removeAttribute('data-transmitting')
+  telemetry.removeAttribute('data-horn')
   telemetry.replaceChildren()
   race = hud = motion = undefined
   audio.mode('menu')
@@ -439,7 +457,7 @@ function home(active='cup') {
     <button data-act="garage" aria-label="${tr('Change vehicle','Skipta um farartæki')}">${icon(vehicleIcon())} ${car.make} ${car.model}</button></div></footer>`,active)
 }
 const modeName=(mode:PlayerMode)=>mode==='cup'?cupName:mode==='race'?tr('Quick race','Hraðkeppni'):
-  mode==='map'?tr('Track map','Brautarkort'):tr('Story','Saga')
+  mode==='map'?tr('Track map','Brautarkort'):mode==='arena'?arenaName():tr('Story','Saga')
 const partyNote=()=>`<p class="party-note">${icon(Users)}<span>${tr('2 players','2 leikmenn')} · ${tr('Split screen','Skiptur skjár')}</span></p>`
 function showPlayers(mode:PlayerMode,active?:string) {
   clearPair()
@@ -461,6 +479,7 @@ function beginMode(players:PlayerCount) {
     case 'map':passMode=false;trackMap();break
     case 'race':act(players===2?'split-quick':'race');break
     case 'story':enterStory();break
+    case 'arena':activity='arena';chooseActivity();break
   }
 }
 // Back from a mode's settings returns to its player-count step.
@@ -523,12 +542,16 @@ const scoreText=(n:number)=>n.toLocaleString('en-US').replaceAll(',',tr(',','.')
 const activities={drift:'Drift',arena:arenaName(),roam:tr('Free Roam','Frjáls akstur'),circuit:tr('Circuit','Hringkeppni')}
 const activityCopy={
   drift:tr('Hold the throttle and steer to slide. Pass between the flags to keep your multiplier.','Gefðu í og beygðu til að drifta. Farðu milli fánanna til að halda margfaldaranum.'),
-  arena:tr('Send rivals flying with foam, hay bales and a spinning tedder. Most points in 90 seconds wins.','Þeyttu bílum út úr hringnum með froðu, heyrúllum og heyþyrlu. Flest stig á 90 sekúndum vinna.'),
+  arena:arenaLayoutCopy('ring'),
   roam:tr('Set off from Brekka. Follow 624 down to the beach or head up to Sandsheiði.','Leggðu af stað frá Brekku. Fylgdu vegi 624 niður í fjöru eða upp á Sandsheiði.'),
   circuit:tr('Race the other drivers in your room.','Kepptu við aðra í herberginu.')
 }
 let activity:Activity='drift'
 let venue=0
+// D3: Kassaveisla is the arena default; a LAN room still plays the ring.
+let arenaChoice:ArenaLayout='town'
+// K9: "Bumps only" removes the item pickups from the crate town.
+let arenaPickups=true
 let field:FieldMode|undefined
 let link:LanRace|undefined
 let lobby:ReturnType<typeof openLobby>|undefined
@@ -545,6 +568,9 @@ let padResultReady=0
 let paceUntil=0
 let ghostRun:LapGhost|undefined
 let opening=0
+// The race load yields while shader programs link, so a blur or hide can
+// arrive on the loading screen. grid() pauses as soon as the race appears.
+let unfocusedWhileLoading=false
 const neutral:Drive={steer:0,throttle:0,brake:0,handbrake:false,clutch:0,boost:false,shiftUp:false,shiftDown:false,reset:false}
 const conditions=(light:typeof p.light)=>'<div class="conditions">'+skyControl(light)+
   adjust('season',tr('Season','Árstíð'),p.winter?tr('Winter','Vetur'):tr('Summer','Sumar'))+'</div>'
@@ -844,7 +870,10 @@ function chooseActivity(active='play-field') {
     <section class="side-panel">
       ${activity==='drift'?adjust('venue',tr('Course','Braut'),driftVenues[venue].name):
         '<h2>'+(activity==='roam'?'Brekka':'Flugvöllur')+'</h2>'}
-      <p class="event-copy">${activityCopy[activity]}</p>
+      ${activity==='arena'?adjust('arena-layout',tr('Mode','Leikur'),arenaLayoutName(arenaChoice)):''}
+      ${activity==='arena'&&arenaChoice==='town'?adjust('arena-items',tr('Items','Hlutir'),arenaPickups?tr('On','Á'):tr('Bumps only','Bara árekstrar')):''}
+      ${activity==='arena'&&arenaTwo()?`<p class="party-note">${icon(Users)}<span>${tr('2 players','2 leikmenn')}</span></p>`+adjust('arena-view',tr('View','Sýn'),arenaSplit?tr('Split screen','Skiptur skjár'):tr('One screen','Sami skjár')):''}
+      <p class="event-copy">${activity==='arena'?arenaLayoutCopy(arenaChoice):activityCopy[activity]}</p>
       ${activity==='drift'?'<div class="record">'+tr('Target','Markmið')+' '+scoreText(driftVenues[venue].target)+'<strong>'+tr('Best','Met')+' '+(high?scoreText(high):'—')+'</strong></div>':''}
       ${conditions(activity==='roam'?p.roamLight:p.light)}
       ${startActivityButton()}
@@ -852,7 +881,7 @@ function chooseActivity(active='play-field') {
     </section><footer>${footer}</footer>`,active)
   const canvas=ui.querySelector('canvas')!
   cleanup=activity==='circuit'?drawAtlas(canvas,tracks,target,()=>{}):
-    drawEventAtlas(canvas,activity,venue,i=>{venue=i;chooseActivity('venue')})
+    drawEventAtlas(canvas,activity,venue,i=>{venue=i;chooseActivity('venue')},arenaChoice)
 }
 function online() {
   applyDriverPlate(car.id,driver.plate,driver.style)
@@ -876,6 +905,9 @@ let seats=seatMemory.read(driver)
 let crew:StoryControls|undefined
 let seatHud:StorySeatHud|undefined
 let familyField:FamilyField|undefined
+// Kvitta sounds this vehicle's horn. "Back on the road" sends one reset.
+let sagaHorn:HornVoice='car'
+let roadReset=false
 let confirmed=false
 let swapped=false
 let storyIndex=0
@@ -920,7 +952,7 @@ function special(id:AtlasId,resume=true) {
   else runActivity(id,resume)
 }
 function spokenLineEnded() {
-  if(screen==='field' && familyField && hasFollowingLine(familyField))familyField.advance()
+  if(screen==='field' && familyField)lineEnded(familyField)
 }
 function retryEpisode() {
   if(field instanceof ValleyDrive) {driveTo(journey.last);return}
@@ -966,20 +998,25 @@ function runActivity(episode?:AtlasId,resume=true,travelling=false) {
       if(episode) {
         crew=new StoryControls(input,seats.first,seats.players===2)
         if(swapped && crew.coop)crew.swap()
+        sagaHorn=hornVoice(vehicle.id,!!flying)
       }
+      roadReset=false
       const world=stage.field(t,light,!episode&&(activity==='arena'||activity==='circuit'),winter)
       const ctx:FieldContext={
-        root:world,hud:telemetry,track:t,light,winter,car:vehicle,lan:link,motion:p.motion,
+        root:world,hud:telemetry,track:t,light,winter,car:vehicle,lan:link,motion:p.motion,portrait:driver.id,
         tune:c=>p.tunes[c.id],ground:drivingSurface(t),
         driverHero:()=>crew?.driver??seats.first,
         itemHeld:()=>crew?.itemHeld??false,
         chime:frequency=>audio.chime(frequency),
-        hint:action=>crew?crew.label(action):input.bindingLabel(input.device==='Keyboard'?'keyboard':input.devices.some(d=>d.standard&&d.label===input.device)?'controller':'wheel',action,true).split(' / ')[0] || actionLabel[action],
+        horn:voice=>audio.horn(voice),
+        hint:(action,seat)=>crew?crew.label(action,seat):input.bindingLabel(input.device==='Keyboard'?'keyboard':input.devices.some(d=>d.standard&&d.label===input.device)?'controller':'wheel',action,true).split(' / ')[0] || actionLabel[action],
         prepareVehicle:model=>stage!.prepareVehicle(model),
         trick:(kind,level,pan)=>audio.trick(kind,level,pan),
+        townSound:(kind,level,pan)=>audio.town(kind,level,pan),
+        impact:(kind,intensity,position,mix)=>{audio.playImpact(kind,intensity,position,mix)},
         grid:n=>stage!.fieldLights(n),draw:(...args)=>stage!.drawField(...args),
         engine:(dt,r)=>{audio.update(dt,r);if(screen==='field')input.feedback(r,p.motion)},motor:flying?audio.flightMotor(flying):fieldMotor(audio,t,vehicle,p.tunes[vehicle.id]),
-        end:(summary,score)=>{ if(token===opening) finishField(summary,score) }
+        end:(summary,score,seats)=>{ if(token===opening) finishField(summary,score,seats) }
       }
       if(episode) {
         const confirm=()=>input.navLabel('confirm')
@@ -998,11 +1035,16 @@ function runActivity(episode?:AtlasId,resume=true,travelling=false) {
         }
         field=familyField
       } else {
-        field=activity==='arena'?new Arena(ctx):activity==='roam'?new FreeRoam(ctx):
+        const two=activity==='arena' && arenaTwo()
+        if(two) arenaPair=new SplitControls(input)
+        field=activity==='arena'?new Arena(ctx,arenaLayout(arenaChoice,!!link),{pickups:arenaPickups,seats:two?2:1,
+          view:arenaSplit?'split':'shared',seatHint:(seat,action)=>arenaPair?.binding(seat,action) ?? '—',
+          drawPair:(top,bottom,dt,driver)=>stage!.drawFieldPair(top,bottom,dt,driver)}):activity==='roam'?new FreeRoam(ctx):
           activity==='circuit'?new NetworkCircuit(ctx,raceHint):new Drift(ctx)
       }
       if(crew) seatHud=new StorySeatHud(telemetry,crew,p.motion)
       stage.prepareField(world)
+      if(!flying) audio.prepareDrive(t,vehicle)
       lastTime=performance.now()
       audio.weather(light==='rain',winter)
       audio.mode('race')
@@ -1014,8 +1056,10 @@ function fieldControls() {
 }
 function pauseField() {
   if(!field || screen!=='field') return
+  if(field instanceof Arena) field.hold()
   telemetry.hidden=true
   telemetry.removeAttribute('data-transmitting')
+  telemetry.removeAttribute('data-horn')
   audio.mode('pause')
   const story=field instanceof Story?field.story:undefined
   story?.cancelPenCall()
@@ -1026,11 +1070,13 @@ function pauseField() {
   render('field-pause',`<section class="overlay"><h2>${link?tr('Still racing','Keppnin heldur áfram'):tr('Paused','Hlé')}</h2>
     <nav class="menu">${control('field-resume',tr('Resume','Halda áfram'),Play)}
     ${crew?.coop?control('story-swap',tr('Swap roles','Skipta um hlutverk'),Users):''}
+    ${familyField&&recoversToRoad(familyField)?control('story-road',tr('Back on the road','Aftur á veginn'),Route):''}
     ${replay?storyPageReplay(story?.game,replay):retry}
     ${familyField?control('story-menu',field instanceof Story?tr('Chapters','Kaflar'):tr('Valley map','Kort af Sandinum'),BookOpen):control('field-exit',link?tr('Leave room','Fara úr herbergi'):tr('Event menu','Velja leik'),ArrowLeft)}
     ${replay?retry:''}
-    ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav></section>`,'field-resume')
+    ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav>${arenaPair?'<div class="split-guide"><div></div><div></div></div>':''}</section>`,'field-resume')
   if(story?.game)pausedPage(ui,telemetry,story.game)
+  if(arenaPair) seatGuide(arenaPair,seatColours)
 }
 function confirmStoryReset(page:boolean) {
   const action=page?control('story-confirm-page',tr('Start game over','Byrja leik aftur'),RotateCcw)
@@ -1041,7 +1087,7 @@ function confirmStoryReset(page:boolean) {
   if(!page)pausedChapter(ui,storyIndex)
   else if(field instanceof Story && field.story.game)pausedPage(ui,telemetry,field.story.game)
 }
-function finishField(summary:string,score?:number) {
+function finishField(summary:string,score?:number,seats?:readonly FieldSeatResult[]) {
   if(screen!=='field' && screen!=='field-pause') return
   telemetry.hidden=true
   audio.mode('finish')
@@ -1069,12 +1115,37 @@ function finishField(summary:string,score?:number) {
   }
   if(activity!=='roam') awardFinish(activity)
   render('field-finish',`<section class="overlay"><h2>${activities[activity]}</h2>
-    <div class="time">${score!==undefined?scoreText(score)+tr(' pts',' stig'):''}</div>
-    <p class="field-summary"></p>${standingsMarkup(link)}<nav class="menu">
+    ${seats?'<ol class="arena-results"></ol>':`<div class="time">${score!==undefined?scoreText(score)+tr(' pts',' stig'):''}</div>`}
+    <p class="field-summary"${seats?' hidden':''}></p>${standingsMarkup(link)}<nav class="menu">
     ${link?(link.host?control('lobby',tr('Back to room','Aftur í herbergi'),Users):`<p class="room-wait" data-act="room-wait" tabindex="0" role="status">${tr('Waiting for host','Bíð eftir gestgjafa')}</p>`):control('play-field',tr('Retry','Reyna aftur'),RotateCcw)}
     ${control('field-exit',link?tr('Leave room','Fara úr herbergi'):tr('Event menu','Velja leik'),ArrowLeft)}
     ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav></section>`,link?(link.host?'lobby':'room-wait'):'play-field')
   ui.querySelector('.field-summary')!.textContent=summary
+  if(seats) seatResults(ui.querySelector('.arena-results')!,seats)
+}
+// A local pair's result: one row per seat, led by the seat badge in its
+// colour, with the place, what it did and the points; the trophy marks the
+// better placed of the two.
+function seatResults(list:Element,seats:readonly FieldSeatResult[]) {
+  for(const row of seats) {
+    const item=document.createElement('li')
+    item.className='arena-result'+(row.trophy?' best':'')
+    item.style.setProperty('--seat',row.colour)
+    const badge=document.createElement('b')
+    badge.className='arena-seat'
+    badge.textContent=String(row.seat+1)
+    badge.setAttribute('aria-label',tr('Player','Leikmaður')+' '+(row.seat+1))
+    const finish=document.createElement('span')
+    finish.className='arena-result-place'
+    finish.textContent=row.finish
+    const did=document.createElement('span')
+    did.textContent=row.did
+    const points=document.createElement('strong')
+    points.textContent=row.points
+    item.append(badge,finish,did,points)
+    if(row.trophy) item.insertAdjacentHTML('beforeend','<i class="arena-result-cup">'+icon(Trophy)+'</i>')
+    list.append(item)
+  }
 }
 
 // Preserve the results while confirming. A host rematch or fresh finish
@@ -1109,8 +1180,7 @@ function trackMap(active='track') {
   const begin=two?'split-quick':'race'
   if(active==='race'||active==='split-quick')active=begin
   const best = circuitRecords(p)[track.id]
-  const board = p.assist?'assistedResults':'results'
-  const earlier = p.familyCircuits?.[board][track.id] ?? p.longCircuits?.[board][track.id] ?? p.shortCircuits?.[board][track.id]
+  const earlier = archivedRecord(p,track.id)
   render('map',`
     ${head(passMode?tr('Pass & play','Skiptast á'):tr('Track map','Brautarkort'),pad(tracks.indexOf(track)+1)+' / '+pad(tracks.length))}
     <div class="map-space"><canvas aria-label="${tr('Ingjaldssandur topographic map','Landakort af Ingjaldssandi')}"></canvas></div>
@@ -1320,7 +1390,8 @@ function fail(e:unknown) {
     'Ekki tókst að birta leikinn. Athugaðu stuðning við WebGL 2 og prófaðu Stillingar → Myndgæði → Lág.')
   ui.append(note)
 }
-function grid(restart:boolean,turn:0|1|2=0) {
+async function grid(restart:boolean,turn:0|1|2=0) {
+  const token=opening
   try {
     stage ??= new Stage(scene,p)
     if(course?.track===track) course.activate()
@@ -1334,7 +1405,7 @@ function grid(restart:boolean,turn:0|1|2=0) {
     const practice = track===trainingTrack
     const gridCars=cup?.rivals??(pair?splitRivals(car,pair.car,track):undefined)
     race = practice ? new Training(car,current(),p.manual) : new Race(restart && race?race.track:cup?.raceTrack??track,car,current(),pair?false:p.manual,
-      solo?p.trialLevel:cup?.level??p.level,turn,assisted,gridCars,undefined,cup?.champion,localGridSize)
+      solo?p.trialLevel:cup?.level??p.level,turn,assisted,gridCars,undefined,cup?.champion,localGridSize,seat.id)
     if(!restart && turn!==2) sessionSeed=window.crypto.getRandomValues(new Uint32Array(1))[0] || 624
     if(!practice) {
       race.items.setSeed(sessionSeed)
@@ -1352,16 +1423,21 @@ function grid(restart:boolean,turn:0|1|2=0) {
       localControls??=new SplitControls(input)
       const tune=p.tunes[pair.car.id]
       localRace=new SplitSession(telemetry,localControls,race,tune,[driverById(driver.id),driverById(pair.card.id)])
-      stage.startSplit(race,localRace.second,current(),tune,pair.card.plate,sky)
+      await stage.startSplit(race,localRace.second,current(),tune,pair.card.plate,sky,true)
+      if(token!==opening) return
     } else {
       if(restart && !changeSeat) {
         stage.reference=reference
         stage.restart(race)
-      } else stage.start(race,current(),reference,sky)
+      } else {
+        await stage.start(race,current(),reference,sky,true)
+        if(token!==opening) return
+      }
       hud = race instanceof Training ? new TrainingHud(telemetry,race,p,input)
         : new Hud(telemetry,race,p,stage.view,raceHint,driverById(seat.id))
       motion = new Motion(race)
     }
+    audio.prepareRace(race)
     telemetry.hidden=false
     render('race',raceUi())
     localRace?.resume()
@@ -1372,10 +1448,16 @@ function grid(restart:boolean,turn:0|1|2=0) {
     lastTime = performance.now()
     audio.weather(sky==='rain',p.winter)
     audio.mode('race')
-  } catch(e) { fail(e) }
+    if(unfocusedWhileLoading) {
+      unfocusedWhileLoading=false
+      pause()
+      if(document.hidden) audio.mode('silent')
+    }
+  } catch(e) { if(token===opening) fail(e) }
 }
 function start(turn:0|1|2=passMode?race?.turn||1:0) {
   if(screen==='loading') return
+  unfocusedWhileLoading=false
   const restarting=!!race && !!stage && race.track.id===track.id && race.player.car===car
   if(restarting && !pair && race!.turn===turn) {
     input.clear(true)
@@ -1409,14 +1491,17 @@ function pause(active='resume') {
   </nav>${localRace?'<div class="split-guide"><div></div><div></div></div>':''}</section>
   ${localRace?'':'<div class="hints driving"></div>'}<footer>${footer}</footer>`,active)
   // Controller names are supplied by the operating system, not markup.
-  if(localRace) {
-    const controls=localRace.controls
-    ui.querySelectorAll('.split-guide div').forEach((row,i)=>{
-      const label=document.createElement('b')
-      label.textContent='P'+(i+1)+' · '+controls.devices[i]
-      row.append(label,controls.hint(i===0?0:1))
-    })
-  }
+  if(localRace) seatGuide(localRace.controls)
+}
+// Each seat's device and keys, on the pause screen of a two-player mode.
+// colours: each seat's own (the arena's lime seat two); the stylesheet's otherwise.
+function seatGuide(controls:SplitControls,colours?:readonly string[]) {
+  ui.querySelectorAll('.split-guide div').forEach((row,i)=>{
+    const label=document.createElement('b')
+    if(colours?.[i]) label.style.color=colours[i]
+    label.textContent='P'+(i+1)+' · '+controls.devices[i]
+    row.append(label,controls.hint(i===0?0:1))
+  })
 }
 function photoMode() {
   if(!race || !stage) return
@@ -1597,7 +1682,7 @@ function goBack() {
   audio.ui('back')
   switch(screen) {
     case 'driver':closeDriver(false);break
-    case 'players':home(party?.mode??'cup');break
+    case 'players':if(party?.mode==='arena')events('arena');else home(party?.mode??'cup');break
     case 'story-setup':backTo('story');break
     case 'story-atlas':setupStory();break
     case 'story':valley('year');break
@@ -1612,7 +1697,7 @@ function goBack() {
       break
     case 'events':home('events');break
     case 'language':if(languageFrom==='settings') settings('language');else home('language');break
-    case 'activity':events(activity);break
+    case 'activity':if(activity==='arena' && party?.mode==='arena')showPlayers('arena');else events(activity);break
     case 'field-pause':act('field-resume');break
     case 'field-finish':act('field-exit');break
     case 'recovery': reloadMenu();break
@@ -1811,14 +1896,23 @@ function act(name:string,d=1) {
     case 'season':p.winter=!p.winter;break
     case 'events':events();return
     case 'lan':online();return
-    case 'drift':case 'roam':case 'arena':activity=name;chooseActivity();return
+    // Karmageddon asks how many play first, as the circuits do.
+    case 'arena':activity=name;showPlayers('arena');return
+    case 'drift':case 'roam':activity=name;chooseActivity();return
+    case 'arena-layout':arenaChoice=arenaChoice==='town'?'ring':'town';break
+    case 'arena-view':arenaSplit=!arenaSplit;break
+    case 'arena-items':arenaPickups=!arenaPickups;break
     case 'venue':venue=(venue+driftVenues.length+d)%driftVenues.length;chooseActivity('venue');return
     case 'play-field':runActivity();return
     case 'field-pause':pauseField();return
+    case 'story-road':
     case 'story-page-replay':
     case 'story-confirm-page':
     case 'field-resume':
-      if(name!=='field-resume') {
+      if(name==='story-road') {
+        if(screen!=='field-pause'||!familyField)return
+        roadReset=true
+      } else if(name!=='field-resume') {
         if(screen!=='field-pause'||!(field instanceof Story))return
         if(name==='story-page-replay' && field.story.game && !field.story.game.won) {
           confirmStoryReset(true)
@@ -1827,6 +1921,12 @@ function act(name:string,d=1) {
         if(!field.story.replayPage())return
       }
       crew?.resume()
+      if(arenaPair) {
+        const before=arenaPair.devices
+        arenaPair.resume()
+        const after=arenaPair.devices
+        if(before[0]!==after[0]||before[1]!==after[1])notify('P1 · '+after[0]+'    /    P2 · '+after[1])
+      }
       render('field',fieldControls())
       telemetry.hidden=false
       audio.mode('race')
@@ -1928,6 +2028,8 @@ function act(name:string,d=1) {
   else settings(name)
 }
 function nav(a:Nav) {
+  // The race being built keeps its place: a key there must not drop it.
+  if(screen==='loading')return
   if(screen==='training-controls' && (a==='confirm'||a==='back') && input.pedalNavigation(a))return
   if(screen==='story-atlas' && a==='camera'){act('atlas-drive');return}
   if(screen==='story-atlas' && navigateStoryAtlas(ui,a)) {audio.ui('move');return}
@@ -1939,7 +2041,7 @@ function nav(a:Nav) {
     else if(familyField) {
       if(a==='confirm' && field instanceof ValleyDrive && input.pedalNavigation(a))return
       if(a==='confirm' && !confirmed) {confirmed=true;familyField.advance()}
-    } else if(a==='restart'&&!link) runActivity()
+    } else if(a==='restart'&&!link&&!arenaPair) runActivity()
     return
   }
   if(screen==='race') {
@@ -2057,11 +2159,12 @@ ui.addEventListener('pointermove',e=>{
     audio.ui('move')
   }
 })
-window.addEventListener('blur',()=>{if(screen==='race')pause();else if(screen==='field')pauseField()})
+window.addEventListener('blur',()=>{if(screen==='race')pause();else if(screen==='field')pauseField();else if(screen==='loading')unfocusedWhileLoading=true})
 document.addEventListener('visibilitychange',()=>{
   if(screen==='recovery') return
   if(document.hidden && screen==='race')pause()
   if(document.hidden && screen==='field')pauseField()
+  if(document.hidden && screen==='loading')unfocusedWhileLoading=true
   audio.mode(document.hidden?'silent':screen==='race'||screen==='field'?'race':screen==='tour'?'tour':screen==='photo'?'photo':screen==='finish'||screen==='field-finish'?'finish':race||field?'pause':'menu')
 })
 // Five enamel badges play an ascending pentatonic phrase across a jump.
@@ -2072,10 +2175,10 @@ function frame(now:number) {
   lastTime = now
   if(screen==='home' || screen==='pause' || screen==='settings') menuRefresh.sample(dt)
   input.poll()
-  if((localRace?localRace.controls.disconnected:input.wasDisconnected || crew?.disconnected) && (screen==='race'||screen==='field')) {
+  if((localRace?localRace.controls.disconnected:arenaPair?arenaPair.disconnected:input.wasDisconnected || crew?.disconnected) && (screen==='race'||screen==='field')) {
     if(screen==='field')pauseField();else pause()
     notify(tr('Driving device disconnected','Stjórntæki aftengt'))
-  }
+  } else if(screen==='loading' && input.wasDisconnected) unfocusedWhileLoading=true
   if(waitingForRelease && !input.handoffHeld) waitingForRelease=false
   const before = screen
   const originalDialog=departure, originalRoomPrompt=leaveRoom
@@ -2102,11 +2205,21 @@ function frame(now:number) {
   }
   if(field && (screen==='field'||(screen==='field-pause'&&link))) {
     try {
-      const merged=screen==='field'?input.drive():neutral
+      // Two people in the arena: each seat reads its own keys or pad.
+      const pairDrives=field instanceof Arena && arenaPair && screen==='field' ? arenaPair.read() : undefined
+      const merged=pairDrives?pairDrives[0]:screen==='field'?input.drive():neutral
       const driving=!!familyField && chapterPhase(familyField)==='drive'
-      const playing=field instanceof Story && !!field.story.game
-      const controls=crew?crew.frame(merged,driving,confirmed,playing).drive:merged
-      field.update(Math.min(.1,dt),controls)
+      const playing=field instanceof Story && !!field.story.game || field instanceof Christmas && christmasPages(field.open,crew)
+      // Kvitta answers the line that was showing, even when that press ends
+      // the introduction and the drive starts in this same update.
+      const answering=familyField?chapterPhase(familyField):undefined
+      let controls:StoryInput=crew?crew.frame(merged,driving,confirmed,playing).drive:merged
+      if(roadReset && screen==='field') {
+        controls={...controls,reset:true}
+        roadReset=false
+      }
+      if(field instanceof Arena && arenaPair) field.update(Math.min(.1,dt),controls,pairDrives?.[1] ?? neutral)
+      else field.update(Math.min(.1,dt),controls)
       if(screen==='field' && field instanceof Story)input.storyFeedback(field,controls,p.motion,crew)
       if(driving && familyField)stampOutro(familyField,journey)
       if(field instanceof Story)audio.storyLine(field.story.quietLeg?undefined:field.story,spokenLineEnded)
@@ -2119,6 +2232,13 @@ function frame(now:number) {
         else if(phase && !(field instanceof Christmas && field.drive.arrival>0))
           audio.storyActivity(journey.last,phase,index)
         else audio.storyHost(undefined)
+      }
+      if(familyField && controls.kvitta) {
+        const calling=audio.transmitting || (field instanceof Story && field.story.carried) || !!familyField.calling
+        const voice=hornAnswer(chapterPhase(familyField),sagaHorn,calling)
+        const heard=hornAnswer(answering,voice)
+        audio.horn(heard)
+        telemetry.dataset.horn=heard
       }
       if(familyField && telemetry.hasAttribute('data-transmitting')!==audio.transmitting)
         telemetry.toggleAttribute('data-transmitting',audio.transmitting)

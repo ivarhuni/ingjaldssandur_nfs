@@ -186,6 +186,11 @@ test('every real chapter parks once, keeps the voice cue and saves the page befo
       const previous=step?id+'-drive-'+step:id+'-intro-'+chapter.intro.length
       assert.equal(storyVoiceId(story),previous)
       assert.equal(storyVoiceId(make()),previous)
+      // The vehicle rolls to rest under the page, then stays put.
+      const opened=[run.x,run.z]
+      for(let j=0;run.speed && j<30;j++)tick({...held,reset:true,steer:1,boost:true})
+      assert.equal(run.speed,0,id)
+      assert.ok(Math.hypot(run.x-opened[0],run.z-opened[1])<=1,id)
       const position=[run.x,run.z,run.yaw]
       for(let j=0;story.game && j<30*18;j++) {
         tick({...held,reset:true,steer:1,boost:true})

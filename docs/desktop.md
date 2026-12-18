@@ -89,9 +89,9 @@ The check installs into the current account, so run it on a disposable runner or
 
 `package.json` holds the version. Each build records it in `dist/build.json` and a `<meta name="sandur-build">` tag, for example `0.1.0+448003b`. The record also has the commit, build time and whether the checkout had uncommitted changes, marked `.dirty`. The About panel shows the version and commit. The Windows file properties show the version. To release, run `npm run release:version -- patch` (or `minor`, `major`) on a clean checkout. It commits `Release v0.1.1` and tags `v0.1.1`. Push both with `git push origin HEAD --follow-tags`.
 
-### Continuous integration
+### Local CI
 
-[`ci.yml`](../.github/workflows/ci.yml) runs the type check, tests and web build on Ubuntu and Windows for every pull request and push. `v*` tags and manual runs (**Actions → CI → Run workflow**, on any branch) also package the game on `windows-latest` and `macos-latest`, add the Mac disk image, build the offline HTML and keep the files with `SHA256SUMS` for 14 days. Ordinary pushes skip packaging to save macOS minutes and artifact storage. [`windows-installer.yml`](../.github/workflows/windows-installer.yml) runs the installer check on a clean runner when packaging changes. For a tag, CI also runs that check and creates a draft GitHub release only after it and the packaging jobs pass. A maintainer reviews and publishes the draft.
+This Mac is the only CI. GitHub Actions is switched off in the private and public repositories, and the tree keeps no `.github/` folder. `npm run ci` runs [the local CI script](../scripts/local-ci.zsh): the type check, the tests, the Game Studios test run and the race sweep, then the page checks in Playwright's `chrome-headless-shell` (smoke, cups, offline HTML, languages, drivers, story, arena, duel, warm-up and load focus). `npm run ci -- cpu` or `-- browser` runs one half, `--only languages,duel` named steps, and `--install` runs `npm ci` first. Each step logs to `.studio/ci/<short sha>/`. Every step runs even after a failure, and the command exits with 1 when any step failed. Run one browser pass at a time per machine, because several checks time frames. Packaging, installers and `npm run release:check` run on this Mac as above. The Windows installer check needs a disposable Windows machine or account.
 
 ### Focused checks
 

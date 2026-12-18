@@ -81,7 +81,7 @@ export function rockTexture() {
 // Read bottom to top: a weathered recess, a hard face, then a narrow lip
 // catching the sky. Mipmaps integrate those features together at distance.
 const columnHeight = 1024
-function makeColumn() {
+function columnBuilder() {
   const values = new Uint8Array(4 * columnHeight)
   let seed = 0x15d9c3e
   function random() {
@@ -89,12 +89,7 @@ function makeColumn() {
     return (seed >>> 0) / 4294967296
   }
   const clamp = (v:number) => Math.min(1,Math.max(0,v))
-  for (let foot = 0; foot < columnHeight;) {
-    const rise = 4 + 12 * random()
-    const strength = .32 + .68 * random()
-    const ledge = 1.5 + 2.6 * random()
-    const oxide = random() ** 2
-    const next = foot + rise + ledge + 3 + 13 * random()
+  function bed(foot:number, next:number, rise:number, strength:number, ledge:number, oxide:number) {
     for (let i = Math.floor(foot); i < Math.min(columnHeight,Math.floor(next)); i++) {
       const z = i + .5 - foot
       const rim = z - rise
@@ -107,20 +102,85 @@ function makeColumn() {
       values[4*i+2] = Math.round(255 * strength * recess)
       values[4*i+3] = Math.round(255 * oxide * stain)
     }
+  }
+  return { values, random, bed }
+}
+
+// The escarpment's upper cliffs: firm beds of similar strength whose
+// spacing suits its section of about one row per metre of height.
+function makeCliffColumn() {
+  const { values, random, bed } = columnBuilder()
+  for (let foot = 0; foot < columnHeight;) {
+    const rise = 4 + 12 * random()
+    const strength = .32 + .68 * random()
+    const ledge = 1.5 + 2.6 * random()
+    const oxide = random() ** 2
+    const next = foot + rise + ledge + 3 + 13 * random()
+    bed(foot,next,rise,strength,ledge,oxide)
     foot = next
   }
   return values
 }
 
+// The lower faces' beds (W9).
+function makeColumn() {
+  const { values, random, bed } = columnBuilder()
+  // Flows come in packages, as in the Westfjords lava pile: a thick
+  // simple flow, or a run of thin lobes of one compound flow, now and then
+  // over a wide weathered interbed. Bed spacing spans a factor of ten,
+  // so neighbouring beds rarely repeat a spacing.
+  for (let foot = 0; foot < columnHeight;) {
+    const compound = random() < .35
+    const lobes = compound ? 2 + Math.floor(3 * random()) : 1
+    const interbed = random() < .14 ? 8 + 18 * random() : 0
+    for (let lobe = 0; lobe < lobes && foot < columnHeight; lobe++) {
+      const rise = compound ? 3 + 8 * random() ** 1.5 : 10 + 32 * random() ** 1.4
+      const strength = compound ? .3 + .35 * random() : .55 + .45 * random()
+      const ledge = compound ? 1.2 + 1.3 * random() : 2 + 3 * random()
+      const oxide = random() ** 2
+      const gap = compound ? 1.5 + 6 * random() ** 1.5 : 3 + 12 * random() ** 2
+      const next = foot + rise + ledge + gap + (lobe === lobes - 1 ? interbed : 0)
+      bed(foot,next,rise,strength,ledge,oxide)
+      foot = next
+    }
+  }
+  return values
+}
+
 let column: Uint8Array<ArrayBuffer> | undefined
+let tile: Uint8Array<ArrayBuffer> | undefined
+export function bedColumn() { return column ??= makeColumn() }
+// One 1 x 2048 tile, so neither column costs a sampler: the cliff column
+// in rows 0-1023, the lower faces' bed column in rows 1024-2047. Mip
+// texels never straddle row 1024, and both readers clamp clear of it.
 export function basaltBeds() {
-  const tile = new DataTexture(column ??= makeColumn(),1,columnHeight)
-  tile.name = 'Basalt · hard beds and weathered contacts'
-  tile.magFilter = LinearFilter
-  tile.minFilter = LinearMipmapLinearFilter
-  tile.generateMipmaps = true
-  tile.needsUpdate = true
-  return tile
+  if (!tile) {
+    tile = new Uint8Array(8 * columnHeight)
+    tile.set(makeCliffColumn())
+    tile.set(bedColumn(),4 * columnHeight)
+  }
+  const map = new DataTexture(tile,1,2 * columnHeight)
+  map.name = 'Basalt · hard beds and weathered contacts'
+  map.magFilter = LinearFilter
+  map.minFilter = LinearMipmapLinearFilter
+  map.generateMipmaps = true
+  map.needsUpdate = true
+  return map
+}
+
+// The terrain's lower faces read the irregular bed column for their dark
+// ledges. Column metres per metre of height: a bed averages about 19
+// column metres, so on the hillside the beds average about 45 m, close to
+// the old regular ladder, and one pass through the column spans 2.4 km.
+export const bedStretch = .42
+// TypeScript mirror of bedLedge on the linearly filtered column, for tests.
+export function bedLedge(row: number) {
+  const data = bedColumn()
+  const y = Math.min(columnHeight - 1, Math.max(0, row - .5))
+  const i = Math.floor(y), j = Math.min(columnHeight - 1, i + 1), f = y - i
+  const at = (k: number, c: number) => data[4 * k + c] / 255
+  const channel = (c: number) => at(i, c) + (at(j, c) - at(i, c)) * f
+  return 2.6 * (channel(0) + .8 * channel(1)) - 1
 }
 
 // Project each map onto the sides and top of the slope, then lift its signed
@@ -131,6 +191,9 @@ export const rockGLSL = /* glsl */`
   uniform sampler2D erosion;
   uniform sampler2D basaltBeds;
   const float columnHeight = ${columnHeight}.;
+  const float bedStretch = ${bedStretch};
+  // Dark face plus lip of one bed, about -1 in a weathered contact.
+  float bedLedge(vec4 bed) { return 2.6 * (bed.r + .8 * bed.g) - 1.; }
   vec3 rockLight(vec3 uv, vec3 du, vec3 dv, vec3 weights, vec3 n) {
     vec4 a = vec4(0.), b = vec4(0.), c = vec4(0.);
     if (weights.x > 0.) a = weights.x * (textureGrad(brokenRock,uv.zy,du.zy,dv.zy) - .5);

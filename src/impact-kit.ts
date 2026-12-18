@@ -10,6 +10,9 @@ export type SetPieceKind = 'loop' | 'jump'
 // pan: -1 left to 1 right. distance: metres from the listener.
 export type ImpactPosition = Readonly<{pan?:number, distance?:number}>
 export type ImpactSurface = 'gravel' | 'runway'
+// A caller's limits on an impact's music duck. duck false: no duck at all.
+// ceilingDb: the deepest duck after the music fader's lift. releaseMax: s.
+export type ImpactMix = Readonly<{duck?:boolean, ceilingDb?:number, releaseMax?:number}>
 
 const clamp01 = (x:number) => Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0
 const clampPan = (x:number) => Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0
@@ -22,18 +25,19 @@ export type ImpactVoice = Readonly<{
   duckDb:number, hold:number, release:number
 }>
 
-// The loudest class of sound. An item warning outranks it: an impact during
-// the warning bell plays 6 dB down and never ducks the warning itself.
-// No intensity (0 or not a number) means silence: zero gain, no duck.
+// The loudest class of sound. An item warning still outranks it: the warning
+// ducks the whole impact bus (warningDuck in mix-bus.ts), so the voice
+// itself never changes for one. No intensity (0 or not a number) means
+// silence: zero gain, no duck.
 export function impactVoice(kind:ImpactKind, intensity:number, position:ImpactPosition = {},
-                            surface:ImpactSurface = 'gravel', warning = false):ImpactVoice {
+                            surface:ImpactSurface = 'gravel'):ImpactVoice {
   const level = clamp01(intensity)
   const distance = Math.max(0, position.distance ?? 0)
   const near = 1 / (1 + distance / 25)
   const pan = clampPan(position.pan ?? 0)
   // Distant hits lose their top end first, as through air.
   const cutoff = distance > 0 ? 1200 + 18000 * near : undefined
-  const gain = level > 0 ? (.3 + .7 * level) * near * (warning ? db(-6) : 1) : 0
+  const gain = level > 0 ? (.3 + .7 * level) * near : 0
   if (!gain) return {bake:kind === 'boom' ? 'boom-small' : kind === 'crash' ? 'crash-light' : 'landing-gravel',
     gain, pan, cutoff, duckDb:0, hold:0, release:0}
   if (kind === 'boom') return {bake:level < .5 ? 'boom-small' : 'boom-large', gain, pan, cutoff,

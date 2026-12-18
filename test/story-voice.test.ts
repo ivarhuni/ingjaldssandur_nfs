@@ -9,15 +9,20 @@ import { RoadworksPlay } from '../src/roadworks-play'
 import { kubbTeams } from '../src/kubb-match'
 import { atlasIds } from '../src/story-atlas'
 import { storyBook } from '../src/story-book'
+import { cars, makeTune } from '../src/cars'
+import { road624 } from '../src/road-624'
+import { RoamDrive } from '../src/roam-drive'
 import { StoryPlay } from '../src/story-play'
+import { terrainFor } from '../src/terrain-height'
 import { StoryVoice, storyVoiceId } from '../src/story-voice'
+import { storyVoiceClips } from '../src/story-voices'
 import { wildlifeConversation } from '../src/wildlife-hud'
 
 test('each line has one local Icelandic MP3 in either caption language', t => {
   const previous = isIcelandic() ? 'is' : 'en'
   t.after(() => setLanguage(previous))
   const dir = new URL('../src/story-voices/',import.meta.url)
-  const clips = JSON.parse(readFileSync(new URL('manifest.json',dir),'utf8'))
+  const clips = storyVoiceClips
   const ids = new Set<string>()
   function expectClip(id:string, speaker:string, text?:string) {
     const clip = clips[id]
@@ -58,6 +63,11 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
   }
   setLanguage('is')
   for (const id of atlasIds) {
+    // Ljósin á Sæbóli ships with captions until its lines are recorded.
+    if (id === 'plough') {
+      assert.equal(Object.keys(clips).some(key=>key.includes('plough')),false)
+      continue
+    }
     expectClip('pin-'+id,'arelia')
     if (id === 'year') continue
     if (id === 'christmas' || id === 'roadworks') {
@@ -111,6 +121,7 @@ test('dialogue leaves either seat free to steer while Aron gives the start signa
 })
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+const idle = {throttle:0,steer:0,brake:0,handbrake:false,reset:false,clutch:0,boost:false,shiftUp:false,shiftDown:false}
 const sample = {duration:4} as AudioBuffer
 function fixture() {
   const duck: boolean[] = []
@@ -331,6 +342,55 @@ test('flight dialogue advances on a natural end and waits for the players before
 })
 
 
+test('a carried bonfire call is heard once to its end, over the handset, before the arrival call',async t=>{
+  const clips=storyVoiceClips
+  const chapter=storyBook.find(c=>c.id==='bonfire')!
+  const car=cars.find(c=>c.id===chapter.car)!
+  const run=new RoamDrive(terrainFor(road624),car,makeTune(car))
+  const story=new StoryPlay(chapter,false)
+  story.place(run)
+  type Source={buffer?:AudioBuffer&{id:string},at:number,offset:number,onended:(()=>void)|null,done?:boolean}
+  const sources:Source[]=[],stopped:string[]=[]
+  const ctx={
+    currentTime:0,
+    createBufferSource() {
+      const source:Source&Record<string,unknown>={at:0,offset:0,onended:null,connect(){},disconnect(){},
+        start(_when:number,offset:number){source.at=ctx.currentTime;source.offset=offset},
+        stop(){source.done=true;stopped.push(source.buffer!.id)}}
+      sources.push(source)
+      return source
+    },
+  }
+  const voice=new StoryVoice(ctx as unknown as AudioContext,{} as AudioNode,()=>{},
+    async(_,id)=>({id,duration:clips[id].duration}) as unknown as AudioBuffer)
+  voice.enable(true)
+  t.after(()=>voice.clear())
+  const radio=new Map<string,boolean>()
+  // The field loop's order: drive, then hand the line to the voice.
+  for(let frame=0;frame<60*60 && !story.game && story.phase==='drive'||frame<2;frame++) {
+    const dt=1/60,input={...idle,throttle:1,go:frame===1}
+    run.update(dt,story.controls(dt,run,input))
+    story.update(dt,run,input)
+    voice.line(story.quietLeg?undefined:story,()=>story.lineEnded())
+    await flush()
+    const live=sources.at(-1)
+    if(live && !radio.has(live.buffer!.id))radio.set(live.buffer!.id,voice.transmitting)
+    ctx.currentTime+=dt
+    if(live && !live.done && ctx.currentTime>=live.at+live.buffer!.duration-live.offset) {
+      live.done=true
+      live.onended?.()
+    }
+  }
+  const heard=sources.map(s=>s.buffer!.id)
+  assert.deepEqual(stopped.filter(id=>id.includes('intro')),[],'no intro line is cut off')
+  assert.deepEqual(heard.filter(id=>id.includes('intro')),['bonfire-intro-1','bonfire-intro-2'],'each intro line once')
+  assert.ok(sources.filter(s=>s.buffer!.id.includes('intro')).every(s=>s.offset===0 && s.done))
+  assert.equal(heard.at(-1),'bonfire-drive-2','the arrival call follows')
+  // The first line was already playing when the pedal departed; the next
+  // one starts on the move and comes through the handset.
+  assert.deepEqual([radio.get('bonfire-intro-1'),radio.get('bonfire-intro-2')],[false,true])
+})
+
 test('recent conversations reuse audio while evicted cues can be read again',async()=>{
   const {voice,reads,sources}=fixture()
   for(const id of ['heli','plane','six','sled','birds','shepherd'] as const) {
@@ -349,4 +409,59 @@ test('recent conversations reuse audio while evicted cues can be read again',asy
   assert.equal(reads.length,8)
   assert.equal(reads.at(-1)?.id,'host-plane-1')
   voice.clear()
+})
+
+test('a line carried onto the road ends on a caption timer when its voice is off or missing',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const clips=storyVoiceClips
+  const first=clips['sheep-intro-1'].duration*1000,second=clips['sheep-intro-2'].duration*1000
+  for(const mode of ['off','missing','voiced','paused'] as const) {
+    const {voice,reads,sources,play}=fixture()
+    let field=mode!=='paused'
+    // The field loop: the natural end advances only while the game runs,
+    // and every frame hands the current line back to the voice.
+    const ended=()=>{if(field)play.lineEnded()}
+    const frame=()=>voice.line(play,ended)
+    if(mode==='off'||mode==='paused')voice.enable(false)
+    // The first line is chosen while parked; a fresh pedal press departs.
+    frame()
+    if(mode==='missing')reads[0].reject()
+    if(mode==='voiced')reads[0].resolve(sample)
+    await flush()
+    frame()
+    play.update(1/60,{} as RoamDrive,{...idle,go:true})
+    assert.equal(play.phase,'drive')
+    assert.equal(play.carried,true)
+    frame()
+    t.mock.timers.tick(first-5)
+    frame()
+    assert.equal(play.lineIndex,0,mode+' shown for its whole clip')
+    t.mock.timers.tick(10)
+    frame()
+    if(mode==='paused') {
+      assert.equal(play.lineIndex,0,'nothing moves on while paused')
+      field=true
+      t.mock.timers.tick(500)
+      frame()
+    }
+    if(mode==='voiced') {
+      assert.equal(play.lineIndex,0,'a playing clip ends its own line')
+      sources[0].onended!()
+      frame()
+    }
+    assert.equal(play.lineIndex,1,mode)
+    assert.equal(play.carried,true)
+    // The next clip never arrives here, so its caption timer ends it too.
+    t.mock.timers.tick(second+500)
+    frame()
+    assert.equal(play.carried,false,mode+' drains the queue')
+    voice.clear()
+  }
+  // Lines in a parked conversation still wait for the voice or a press.
+  const {voice,play}=fixture()
+  let ended=0
+  voice.enable(false)
+  voice.line(play,()=>ended++)
+  t.mock.timers.tick(60000)
+  assert.equal(ended,0)
 })

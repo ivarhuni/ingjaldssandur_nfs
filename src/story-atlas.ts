@@ -3,7 +3,7 @@ import { storyBook, storyTitle } from './story-book'
 
 export const atlasIds = [
   'year', 'christmas', 'roadworks', 'shepherd', 'fishing', 'birds',
-  'kubb', 'bakery', 'quad', 'six', 'sled', 'heli', 'plane', 'haywing',
+  'kubb', 'bakery', 'quad', 'six', 'sled', 'heli', 'plane', 'haywing', 'plough',
 ] as const
 export type AtlasId = typeof atlasIds[number]
 export function selectedAtlasId(root:HTMLElement):AtlasId {
@@ -21,7 +21,7 @@ const points:Record<AtlasId,Point> = {
   year:[940,230], christmas:[1320,553], roadworks:[1025,554], shepherd:[1133,261],
   fishing:[777,404], birds:[135,335], kubb:[755,585], bakery:[425,551],
   quad:[756,216], six:[246,613], sled:[1410,227],
-  heli:[261,205], plane:[422,211], haywing:[583,217],
+  heli:[261,205], plane:[422,211], haywing:[583,217], plough:[352,302],
 }
 function places():Record<AtlasId,Place> {
   const strip=tr('Airstrip','Flugvöllur')
@@ -40,6 +40,7 @@ function places():Record<AtlasId,Place> {
     heli:[tr('Helicopter rescue','Þyrlubjörgun'),strip,tr('Find the lost crates and lift them home.','Finndu týndu kassana og hífðu þá heim.')],
     plane:[tr('Air mail','Flugpóstur'),strip,tr('Deliver mail to the farms.','Fljúgðu með póst á bæina.')],
     haywing:[tr('Hay wings','Heyflug'),strip,tr('Catch the updrafts and paint the sky.','Gríptu uppstreymið og skreyttu himininn.')],
+    plough:[tr('Lights at Sæból','Ljósin á Sæbóli'),'Sæból',tr('Plough the road so Bettý can light up.','Ryðjið veginn svo Bettý geti kveikt ljósin.')],
   }
 }
 
@@ -119,6 +120,11 @@ const icons:Record<AtlasId,string> = {
     <path fill="#f33925" d="M24 49V34L29 29H43L48 34V49Z"/>
     <path d="M31 38H41V45H31Z" fill="#203848"/><path d="M27 35H30M42 35H45" stroke="#fff7bd" stroke-width="3"/>
     <path d="M26 50V58M46 50V58" stroke-width="6"/>`,
+  plough:`<path fill="#e9f3ff" d="M2 58Q10 44 20 50Q26 40 36 48L34 60H2Z"/>
+    <path fill="#e2352b" d="M30 30H44L47 22H58L61 36L66 38V48H30Z"/><path fill="#a8f1fe" d="M49 25H56L58 34H48Z"/>
+    <path fill="#f08a17" d="M24 30Q18 42 24 54L31 52Q26 42 31 32Z"/><path d="M31 44H36" fill="none"/>
+    ${wheel(42,52,7)}${wheel(58,48,11)}
+    <path stroke="#ffd96b" stroke-width="2.5" d="M64 14V24M59 19H69M60 15L68 23M68 15L60 23"/>`,
   sled:`<path fill="#1b3242" d="M11 41H42L35 56H15Q5 53 11 41Z"/>
     <path stroke="#9ec3c9" d="M16 50H31"/><path fill="none" d="M47 42L55 55M44 55H63Q68 55 68 50M37 33L31 20H24"/>
     <path fill="#92edf6" d="M43 28L42 10L58 32Z"/>
@@ -317,6 +323,8 @@ function valley() {
   `
 }
 
+// A lamp post on Sæból's ploughed road, lit gold once the road is clear.
+const lamp='<path d="M0 0V-24M0 -24H6" stroke="#173a33" stroke-width="3" fill="none"/><circle cx="7" cy="-20" r="4.5" fill="#ffd45c" stroke="#7a4a12" stroke-width="1.5"/>'
 const pennants=`<path d="M0 39V0Q45 30 96 0V42" fill="none" stroke="#163650" stroke-width="3"/>
   <path d="M3 3L14 22L21 10M42 15L50 30L59 14M77 9L86 22L94 2" fill="#ed4729"/>
   <path d="M22 10L31 28L39 14M60 14L68 28L76 10" fill="#ffcf3d"/>`
@@ -354,6 +362,7 @@ function village(done:Set<string>,chapters:number) {
     ${gift('quad',at(666,292,'<path fill="#ffd132" stroke="#714f26" stroke-width="3" d="M0 0Q-15 1 -14 20L-20 25H20L14 20Q14 1 0 0Z"/><circle cy="29" r="4" fill="#844426"/>',.8))}
     ${gift('six',at(274,489,'<g stroke="#0f3140" stroke-width="3">'+bike(true)+'</g>',.82))}
     ${gift('sled',at(1473,220,star)+at(1511,226,star,.76)+at(1544,209,star,.84))}
+    ${gift('plough',[[286,394],[300,370],[316,348],[334,332]].map(([x,y])=>at(x,y,lamp,.8)).join(''))}
     ${gift('heli',at(364,409,'<path d="M-11 -16H10V3H-11Z" fill="#c67638" stroke="#512f22" stroke-width="3"/><path d="M-8 -13L7 0M-8 0L7 -13" stroke="#ffe099" stroke-width="3"/>'))}
     ${gift('plane',at(455,418,'<path d="M-13 -9H13V8H-13Z" fill="#fff9d4" stroke="#23405f" stroke-width="3"/><path d="M-12 -7L0 1L12 -7" fill="none" stroke="#c93426" stroke-width="3"/>'))}
     ${gift('haywing',at(555,432,'<path d="M-19 0Q0 -26 19 0" stroke="#ec5538" stroke-width="7" fill="none"/><path d="M-15 1Q0 -19 15 1" stroke="#fee052" stroke-width="5" fill="none"/><path d="M-11 3Q0 -13 11 3" stroke="#0daaad" stroke-width="5" fill="none"/>'))}

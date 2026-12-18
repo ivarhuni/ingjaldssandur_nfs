@@ -96,6 +96,27 @@
   .arena-map {width:92px}
 }
 
+.arena-goal {display:flex;align-items:center;gap:.8em}
+.arena-goal span {display:flex;gap:.24em;overflow:visible}
+.arena-goal span svg {width:1.15em;height:1.6em;fill:none;stroke:#ffc61a;stroke-width:1.6}
+.arena-goal span svg.full {fill:#ffc61a}
+.arena-goal.done span svg {stroke:#fff;filter:drop-shadow(0 0 .25em #ffc61a)}
+.arena-goal strong {display:flex;align-items:center;gap:.2em}
+.arena-goal strong svg {width:.7em;height:.7em}
+.arena-goal i {font-style:inherit}
+.arena-card {
+  left:50%;transform:translateX(-50%);bottom:calc(var(--gutter) + 3.6em);
+  display:flex;gap:1.1em;padding:.55em 1em .5em;
+  background:var(--plate);
+  clip-path:polygon(.6em 0,100% 0,calc(100% - .6em) 100%,0 100%);
+}
+.arena-card[hidden] {display:none}
+.arena-card figure {margin:0;display:flex;flex-direction:column;align-items:center;gap:.3em;letter-spacing:.06em}
+.arena-card svg {display:block;width:clamp(78px,15vmin,220px);height:auto}
+@media (max-width:540px) {
+  .arena-card {bottom:calc(var(--gutter) + 17.6em)}
+}
+
 .arena-power {
   --ink:#6bf8ff;
   bottom:calc(var(--gutter) + 9em);right:var(--gutter);
@@ -124,3 +145,53 @@
 @media (max-width:540px) {
   .arena-tip {bottom:calc(var(--gutter) + 13.2em)}
 }
+
+/* Two people on one screen (K13). Each seat's panel carries its number in
+   its colour. One screen: seat one's panel is the left half, seat two's the
+   right half, mirrored, with the clock, the count and the start card once at
+   the centre; the shared radar sits with seat one. Split view: one panel per
+   half, seat one on top, each a full HUD at a smaller size. */
+.arena-hud.pair .arena-standing {border-left-color:var(--seat)}
+.arena-seat {
+  display:grid;place-items:center;align-self:center;min-width:1.5em;height:1.5em;
+  font:800 italic 2.1em/1 var(--display);letter-spacing:0;
+  background:var(--seat);color:#06121f;
+  clip-path:polygon(.3em 0,100% 0,calc(100% - .3em) 100%,0 100%);
+}
+.arena-hud.pair.shared.seat-1 {right:50%}
+.arena-hud.pair.shared.seat-2 {left:50%}
+.arena-hud.pair.shared.seat-1 :is(.arena-clock,.arena-call) {left:100%}
+.arena-hud.pair.shared.seat-1 .arena-card {left:100%;bottom:calc(var(--gutter) + 9em)}
+.arena-hud.pair.shared.seat-2 :is(.arena-clock,.arena-card,.arena-map) {display:none}
+.arena-hud.pair.shared .arena-top {top:calc(var(--gutter) + 5.4em);max-width:80%}
+.arena-hud.pair.shared.seat-1 .arena-top {left:var(--gutter);right:auto}
+.arena-hud.pair.shared .arena-item {top:calc(var(--gutter) + 11em)}
+.arena-hud.pair.shared.seat-2 .arena-standing {
+  left:auto;right:var(--gutter);flex-direction:row-reverse;
+  border-left:0;border-right:.3em solid var(--seat);
+  clip-path:polygon(.84em 0,100% 0,100% 100%,0 100%);
+}
+.arena-hud.pair.shared.seat-2 .arena-item {left:auto;right:var(--gutter);flex-direction:row-reverse}
+/* Seat two's goal and item sit clear of the pause button at the right edge. */
+.arena-hud.pair.shared.seat-2 :is(.arena-top,.arena-item) {right:calc(2.8vw + 3.4em)}
+.arena-hud.pair.shared .arena-tip {max-width:86%}
+.arena-hud.pair.split {font-size:clamp(11px,1.3vmin,24px)}
+.arena-hud.pair.split.seat-1 {bottom:50%}
+.arena-hud.pair.split.seat-2 {top:50%;border-top:3px solid #06121f}
+.arena-hud.pair.split.seat-2 .arena-clock {display:none}
+.arena-hud.pair.split .arena-map {width:clamp(64px,12vmin,220px)}
+.arena-hud.pair.split .arena-call {top:18%;font-size:clamp(44px,9vmin,140px)}
+.arena-hud.pair.split .arena-card svg {width:clamp(56px,9vmin,150px)}
+
+/* A pair's result (K13): one row per seat, led by its badge, the better
+   placed first with the trophy. */
+.arena-results {list-style:none;margin:1.4vh 0 2.6vh;padding:0;display:grid;gap:.55em;justify-items:start;
+  font:600 clamp(15px,2.5vh,34px)/1.15 var(--body);color:#d2e4ed}
+.arena-result {display:flex;align-items:center;gap:.8em;padding:.38em 1em .38em .5em;
+  background:#061625e0;border-left:.32em solid var(--seat)}
+.arena-result .arena-seat {font-size:1.45em}
+.arena-result-place {font-weight:800;color:#fff}
+.arena-result strong {font:800 italic 1.4em/1 var(--display);color:var(--seat)}
+.arena-result-cup {display:grid;color:#ffd24a}
+.arena-result-cup svg {width:1.6em;height:1.6em}
+.arena-result.best {font-size:1.14em}

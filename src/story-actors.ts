@@ -2,27 +2,31 @@ import * as T from 'three'
 import { cream, Figure, ink, red } from './story-figure'
 import { racingJacket, suits, type SuitId } from './story-suits'
 import { complexion, face } from './story-faces'
-import { aronHead, tiers } from './story-aron-head'
+import { aronHead, storyScale, tiers } from './story-aron-head'
 import { makeFlagGrip, type StoryGrip } from './story-grip'
 
 const denim=0x334765, rubber=0x1b2932
 const smooth=(t:number,a:number,b:number)=>T.MathUtils.smoothstep(t,a,b)
 const pulse=(t:number,a:number,b:number,c:number)=>smooth(t,a,b)-smooth(t,b,c)
 
+// Aron at five or six: 116 cm, long legs and arms, and a head about a
+// quarter of his height. Centimetres above his soles.
+export const kid={hip:51, neck:90.5, shoulder:[14.4,30], upper:17.2, lower:15.2, arm:4.6} as const
+
 function boots(f:Figure,child:boolean,s:number,id:SuitId) {
   const kit=suits[id]
   const x=s*(child?7.8:11.6), base=child?7:10, w=child?5.14:7.1
   const color=child?kit.body:denim
   f.loft(color,child?[
-    [base,4.9,5],[18,5.3,5.3],[24,5.9,6.2,1.2],[27,5.6,6,.8],[41,7.1,7],[45,7,7],
+    [base,4.7,4.8],[19,5,5.1],[27,5.5,5.8,1.1],[31,5.2,5.6,.7],[49.5,6.6,6.6],[54,6.5,6.5],
   ]:[
     [base,6.1,6.4],[24,6.6,7.2],[38,7.2,8.3],[42,7.7,8.5,1.1],[46,7.2,8.1,1.4],
     [60,8.6,9.5,.4],[66,9.4,9.5],[70,9,8.6],[73,6.75,6.2],[76,2.5,2.2],
   ],x)
   if(child) {
-    f.oval(ink,x,24.5,6.5,4.3,4.4,1.3)
-    f.oval(kit.stripe,x,25.2,7.77,3.55,2.55,.51)
-    f.line(kit.trim,.61,[x+s*5,14,1],[x+s*5.5,25,2],[x+s*6.6,39,2])
+    f.oval(ink,x,28,6,4.1,4.3,1.25)
+    f.oval(kit.stripe,x,28.7,7.2,3.4,2.45,.5)
+    f.line(kit.trim,.58,[x+s*4.8,14,1],[x+s*5.2,28,1.9],[x+s*6.2,47,1.9])
   }
   const len=child?9.65:13.6
   const toe=child?3.5:4.8
@@ -56,14 +60,14 @@ function jacket(f:Figure) {
 
 function arm(f:Figure,torso:T.Group,child:boolean,s:number,id:SuitId) {
   const kit=suits[id]
-  const upper=child?13.8:27.4, lower=child?12.8:24.6, r=child?5.26:6.9
+  const upper=child?kid.upper:27.4, lower=child?kid.lower:24.6, r=child?kid.arm:6.9
   const suit=child?kit.sleeve:red,skin=complexion(child)
   f.oval(suit,0,0,0,r,r+.45,r)
   f.loft(suit,[[-upper,r*.82,r*.82],[-upper*.7,r*.93,r*.98],[-upper*.25,r,r],[0,r,r]])
   f.loft(child?kit.stripe:cream,[[-upper*.335,r+.15,r+.16],[-upper*.18,r+.2,r+.18]])
   f.loft(child?cream:0xb42334,[[-upper*.45,r+.06,r+.11],[-upper*.38,r+.15,r+.15]])
   f.oval(suit,0,-upper,0,r*.84,r*.86,r*.84)
-  const shoulder=f.joint(torso,'Shoulder',s*(child?15.9:21),child?20:43)
+  const shoulder=f.joint(torso,'Shoulder',s*(child?kid.shoulder[0]:21),child?kid.shoulder[1]:43)
   f.loft(suit,[[-lower,r*.7,r*.68],[-lower*.38,r*.91,r*.9],[-lower*.2,r*.85,r*.88],[0,r*.79,r*.8]])
   f.loft(ink,[[-lower-.4,r*.74,r*.73],[-lower+2.6,r*.82,r*.8]])
   if(child) f.loft(kit.trim,[[-lower+2.3,r*.84,r*.85],[-lower+3.6,r*.87,r*.87]])
@@ -110,24 +114,24 @@ function actor(parent:T.Group,material:T.Material,child:boolean,id:SuitId,radio?
   rig.name=child?'Aron Máni':'Jói'
   rig.position.x=child?.48:-.48
   parent.add(rig)
-  const hip=child?42:81
+  const hip=child?kid.hip:81
   const legs=new T.Group()
   legs.scale.setScalar(.01)
   const shadow=contact(child)
   rig.add(legs,shadow)
   for(const s of [-1,1]) boots(f,child,s,id)
-  f.oval(child?suits[id].body:denim,0,hip-(child?1:6.2),0,child?14.3:17.55,child?6.9:8.9,child?8.74:9.2)
+  f.oval(child?suits[id].body:denim,0,hip-(child?1:6.2),0,child?13.4:17.55,child?7.4:8.9,child?8.2:9.2)
   f.joint(legs,'Boots')
   if(child)racingJacket(f,id)
   else jacket(f)
-  // The overall carries Aron's short neck. His larger head sits lower,
-  // scaled as a whole so the cab seats can use it at its native size.
-  const neck=(child?69.1:142.5)-hip
+  // The overall carries Aron's neck. His head is scaled as a whole so the
+  // cab seats can choose their own size for the same model.
+  const neck=(child?kid.neck:142.5)-hip
   if(!child)f.oval(complexion(false),0,neck-1,0,7.2,10,6.6)
   const torso=f.joint(legs,'Body',0,hip)
   const grandpa=child?undefined:face(f,torso,neck)
   const boy=child?aronHead(f,torso,neck,tiers.L0,['smile','grin']):undefined
-  boy?.pivot.scale.setScalar(1.12)
+  boy?.pivot.scale.setScalar(storyScale)
   const pivot=(boy?.pivot??grandpa?.pivot)!
   const arms=[arm(f,torso,child,-1,id),arm(f,torso,child,1,id)]
 

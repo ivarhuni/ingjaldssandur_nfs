@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { ContactShade, depthShade } from './depth-shade'
 import type { GpuTimer } from './gpu-timer'
+import { gradeShader, gradeUniforms } from './grade'
 import { exposureUniforms, shutterShader, type Expose } from './shutter'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 
@@ -53,7 +54,7 @@ export class OpticalGlow {
     this.present=new FullScreenQuad(new T.ShaderMaterial({
       depthWrite:false,depthTest:false,toneMapped:false,blending:T.NoBlending,
       defines:{SMOOTH_EXPOSURE:1,...(relief && {ROAD_DEPTH:1})},
-      uniforms:{colour,levels:this.levels,sigma:this.sigma,lens:this.lens,...this.exposure,
+      uniforms:{colour,levels:this.levels,sigma:this.sigma,lens:this.lens,...this.exposure,...gradeUniforms,
         relief:{value:relief},shelter:{value:this.contact?.output.texture}},vertexShader,
       fragmentShader:/* glsl */`
         uniform sampler2D colour;
@@ -61,6 +62,7 @@ export class OpticalGlow {
         uniform float sigma;
         ${relief ? depthShade : 'float contactLight(ivec2 p,ivec2 hi,float invZ){return 1.;}'}
         ${shutterShader}
+        ${gradeShader}
         const vec3 L=vec3(.2126,.7152,.0722);
         vec3 displayPixel(ivec2 p,ivec2 hi) {
           return texelFetch(colour,clamp(p,ivec2(0),hi),0).rgb;
@@ -105,7 +107,8 @@ export class OpticalGlow {
           // Scattered light depends on local contrast. A bright snowfield
           // or whitewashed facade is not itself a light source.
           veil*=1.-.85*smoothstep(.55,.85,broad.a);
-          gl_FragColor=vec4(base+(1.-base)*(.15*veil),1.);
+          // The light's grade and its dither finish the frame.
+          gl_FragColor=vec4(gradePixel(base+(1.-base)*(.15*veil)),1.);
         }
       `,
     }))

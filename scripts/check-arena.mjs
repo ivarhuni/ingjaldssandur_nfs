@@ -28,19 +28,59 @@ const vite=await createServer({cacheDir:out+'/arena-vite',server:{host:'127.0.0.
           import { cars, makeTune } from '/src/cars.ts'
           import { terrainFor } from '/src/terrain-height.ts'
           await Promise.all(['700','italic 800'].map(f=>document.fonts.load(f+' 18px "Barlow Condensed"')))
-          window.createArena=({id,light,winter})=>{
+          window.createArena=({id,light,winter,layout='ring'})=>{
             const profile=readProfile(JSON.stringify({winter,light}))
             const stage=window.stage ??=new Stage(document.querySelector('#scene'),profile)
             stage.p.winter=winter
             const root=stage.field(arenaTrack,light,true)
             const drive={steer:0,brake:0,throttle:1,boost:true,handbrake:false,reset:false}
             let render=true
-            const results=[]
-            const mode=new Arena({root,light,winter,track:arenaTrack,hud:document.querySelector('#telemetry'),
+            const results=[], sounds={break:0,topple:0,tyre:0,solid:0,bad:0}, impacts=[], chimes=[]
+            const mode=new Arena({root,light,winter,track:arenaTrack,
+              townSound:(kind,level,pan)=>{sounds[kind]++;if(!(level>0&&level<=1&&Math.abs(pan)<=1))sounds.bad++},hud:document.querySelector('#telemetry'),
+              chime:hz=>{chimes.push(hz);if(!(hz>=90&&hz<=1800))sounds.bad++},
+              impact:(kind,intensity,{pan,distance})=>{
+                impacts.push({kind,time:mode.game.time})
+                if(!(intensity>0&&intensity<=1&&Math.abs(pan)<=1&&distance>=0))sounds.bad++
+              },
               car:cars.find(d=>d.id===id),tune:makeTune,ground:terrainFor(arenaTrack).height,
               prepareVehicle:model=>stage.prepareVehicle(model),draw:(...args)=>{if(render) stage.drawField(...args)},
-              end:(summary,score)=>results.push({summary,score})})
+              end:(summary,score)=>results.push({summary,score})},layout)
             stage.prepareField(root)
+            const info=stage.canvas.info
+            const prepared=info.programs.length
+            const known=new Set(info.programs.map(p=>p.cacheKey))
+            window.arena=mode
+            window.leave=()=>{
+              mode.dispose()
+              stage.stop()
+            }
+            // Every frame drawn, so a program first used mid-round shows up.
+            window.driveRendered=(until,every=3)=>{
+              let frame=0
+              while(mode.game.time<until && !mode.game.done) {
+                render=frame++%every===0
+                drive.boost=(mode.game.time%5)<1
+                mode.update(1/30,drive)
+              }
+              render=true
+              const town=mode.game.town
+              // The most booms that started inside any one second.
+              const booms=impacts.filter(i=>i.kind==='boom').map(i=>i.time)
+              const boomPeak=Math.max(0,...booms.map(t=>booms.filter(u=>u>=t&&u<t+1).length))
+              const kinds={}
+              for(const i of impacts) kinds[i.kind]=(kinds[i.kind]??0)+1
+              return {prepared,programs:info.programs.length,frames:frame,sounds:{...sounds},impacts:kinds,boomPeak,
+                added:info.programs.filter(p=>!known.has(p.cacheKey)).map(p=>p.name+' '+p.cacheKey.slice(0,160)),
+                broken:town?town.units.filter((_,i)=>!town.breakables.standing(i)).length:0,
+                restocked:town?town.breakables.events.since(1).filter(e=>e.kind==='restock').length:0}
+            }
+            window.townState=()=>{
+              const town=mode.game.town
+              return {units:town.units.length,
+                standing:town.units.map((_,i)=>town.breakables.standing(i)?1:0).join(''),
+                poses:mode.game.field.map(d=>[d.x,d.z,d.yaw].map(v=>v.toFixed(3)).join()).join(';')}
+            }
             window.advanceTo=time=>{
               render=false
               while(mode.game.time+1/30<time && !mode.game.done) {
@@ -50,6 +90,43 @@ const vite=await createServer({cacheDir:out+'/arena-vite',server:{host:'127.0.0.
               render=true
               stage.resize()
               mode.update(1/30,drive)
+            }
+            // K9: deal the player a prize where it drives, then run frames
+            // with every one drawn, pressing Use item on the first if asked.
+            window.dealItem=()=>{
+              const me=mode.game.field[0]
+              Object.assign(mode.items.deck.states[0],{held:null,rolling:0,charges:0,firing:0,windup:0})
+              mode.items.deck.place([{x:me.x,z:me.z,drop:'ground',respawn:999}])
+              mode.update(1/30,drive)
+              const s=mode.items.deck.states[0]
+              return {held:s.held,rolling:s.rolling}
+            }
+            window.itemStep=(seconds,use=false)=>{
+              render=true
+              const heard=chimes.length
+              for(let t=0;t<seconds;t+=1/30) mode.update(1/30,{...drive,item:use&&t===0})
+              const s=mode.items.deck.states[0], strip=document.querySelector('.arena-item .hud-reel')
+              return {held:s.held,rolling:s.rolling,charges:s.charges,events:mode.items.events.slice(-6).map(e=>e.type+':'+e.kind),
+                chimes:chimes.length-heard,reel:strip?getComputedStyle(strip).transform:'',bad:sounds.bad}
+            }
+            // A bot's homing rocket at the player, whose slot is empty: the
+            // warning shows on the car and in the HUD regardless.
+            window.homingAtMe=()=>{
+              const items=mode.items, me=mode.game.field[0], bot=mode.game.field[1], car=items.cars[1]
+              items.deck.states[0].held=null
+              items.deck.states[0].charges=0
+              bot.x=me.x-Math.sin(me.yaw)*12; bot.z=me.z+Math.cos(me.yaw)*12; bot.yaw=me.yaw; bot.outUntil=0
+              Object.assign(items.deck.states[1],{held:'homing',rolling:0,charges:1})
+              mode.update(1/30,drive)
+              // Aim as a person would, at the car in the cone, then hand the seat back.
+              // Only the player is a target: every other car stands aside.
+              car.bot=false
+              items.cars.forEach((c,i)=>{if(i>1) c.active=false})
+              items.deck.use(1,false,items.emit)
+              car.bot=true
+              mode.update(1/30,drive)
+              const s=mode.items.deck.states[0], shot=items.deck.shots.find(v=>v.kind==='homing' && v.owner===1)
+              return {target:shot?.target,warning:s.warning,held:s.held,ring:mode.itemView.warned,chimes:chimes.length}
             }
             window.power=(change=false)=>{
               render=true
@@ -61,8 +138,22 @@ const vite=await createServer({cacheDir:out+'/arena-vite',server:{host:'127.0.0.
               mode.update(.1,drive)
               mode.dispose()
               stage.stop()
-              return {results,drivers:mode.game.field.length,huds:document.querySelectorAll('.arena-hud').length}
+              return {results,drivers:mode.game.field.length,huds:document.querySelectorAll('.arena-hud').length,
+                units:mode.game.field[0].units,towers:mode.game.field[0].towers}
             }
+          }
+          // Menu Retry and Event menu both leave the field: dispose, then stop.
+          window.townCycles=count=>{
+            const info=window.stage.canvas.info, rows=[]
+            for(let i=0;i<count;i++) {
+              for(let round=0;round<2;round++) {
+                window.createArena({id:i%2?'massey-max':'cx30',light:'day',winter:false,layout:'town'})
+                window.advanceTo(1.5)
+                window.leave()
+              }
+              rows.push({geometries:info.memory.geometries,textures:info.memory.textures,programs:info.programs.length})
+            }
+            return rows
           }
           // A deterministic bridge exercises both sides of the FieldMode
           // contract. Actual socket and lobby tests live in the LAN checks.
@@ -180,7 +271,7 @@ try {
     await shot(id+'-grid',-2.5)
     assert.match(await page.locator('.arena-standing').textContent(),language==='en'?/Place .*Points/:/Sæti .*Stig/)
     await shot(id+'-drive',1.2)
-    for(const [width,height] of [[900,560],[720,390],[640,360],[390,844],[375,667]]) {
+    for(const [width,height] of [[1280,800],[900,560],[720,390],[640,360],[390,844],[375,667]]) {
       await page.setViewportSize({width,height})
       await shot(id+'-'+width,2.65)
     }
@@ -201,6 +292,100 @@ try {
     assert.equal(result.huds,0)
     console.log(settings,result)
   }
+  // Kassaveisla: the same HUD contract, the A7 start card and G4 goal, a
+  // full round, retry restoring the same town and every program compiled
+  // before the first frame of driving.
+  const townShot=async (name,time,[width,height])=>{
+    await page.setViewportSize({width,height})
+    await shot('town-'+name+'-'+width+'x'+height,time)
+  }
+  for(const settings of [{id:'cx30',light:'day',winter:false,layout:'town'},{id:'massey-max',light:'aurora',winter:true,layout:'town'}]) {
+    await page.setViewportSize({width:1366,height:768})
+    await page.evaluate(opts=>window.createArena(opts),settings)
+    const first=await page.evaluate(()=>window.townState())
+    assert.ok(first.standing.split('').every(s=>s==='1'))
+    // One unbroken viewport: a resize rebuilds the resolve passes.
+    const round=await page.evaluate(()=>window.driveRendered(45))
+    assert.ok(round.broken>0 && round.restocked>0,JSON.stringify(round))
+    // Breaks, topples and wall hits are heard, never as a stacked roar.
+    assert.ok(round.sounds.break>0 && round.sounds.topple>0 && round.sounds.tyre+round.sounds.solid>0 && !round.sounds.bad,
+      JSON.stringify(round.sounds))
+    assert.ok(round.sounds.break<=45/.06,JSON.stringify(round.sounds))
+    // K10: every event on the shared impact bus; three near booms a second,
+    // plus at most one far one that started while fewer than two sounded.
+    assert.ok(round.impacts.boom>0 && round.impacts.crash>0 && round.impacts.landing>0,JSON.stringify(round.impacts))
+    assert.ok(round.boomPeak>=1 && round.boomPeak<=4,'booms in one second: '+round.boomPeak)
+    assert.deepEqual(round.added,[],'programs compiled after the warm-up')
+    assert.equal(round.programs,round.prepared)
+    const result=await page.evaluate(()=>window.finish())
+    assert.equal(result.results.length,1)
+    assert.match(result.results[0].summary,language==='en'?/crates? smashed$/:/kass(i brotinn|ar brotnir)$/)
+    assert.ok(result.results[0].score>0 && result.units>0)
+    assert.equal(result.drivers,6)
+    assert.equal(result.huds,0)
+    // Retry: the same town, every unit standing, the same start poses.
+    await page.evaluate(opts=>window.createArena(opts),settings)
+    assert.deepEqual(await page.evaluate(()=>window.townState()),first,'retry restores the same town')
+    await townShot(settings.id+'-grid',-2.5,[1366,768])
+    assert.equal(await page.locator('.arena-card').isVisible(),true)
+    assert.equal(await page.locator('.arena-power').count(),0)
+    assert.equal(await page.locator('.arena-goal svg.full').count(),0)
+    assert.equal(await page.locator('.arena-goal span svg').count(),5)
+    assert.match(await page.locator('.arena-card').innerText(),language==='en'?/Breaks\s+Bounces/i:/Brotnar\s+Skoppar/i)
+    for(const size of [[640,360],[1280,800]]) await townShot(settings.id+'-card',-2.4,size)
+    // The first castle burst: comic words and pops where the crates fall.
+    await townShot(settings.id+'-pop',1.5,[1280,800])
+    await page.evaluate(()=>window.driveRendered(2.6))
+    assert.equal(await page.locator('.arena-card').isVisible(),false)
+    for(const size of [[1280,800],[900,560],[720,390],[640,360],[390,844],[375,667]]) await townShot(settings.id+'-drive',2.65,size)
+    // K9: the shared reel top left while the car drives on, the stamp, then
+    // the prize used on the circuit Use item binding.
+    await page.setViewportSize({width:1280,height:800})
+    const dealt=await page.evaluate(()=>window.dealItem())
+    assert.ok(dealt.held && dealt.rolling>0,JSON.stringify(dealt))
+    await page.evaluate(()=>window.itemStep(.5))
+    await shot('town-'+settings.id+'-item-reel',0)
+    assert.equal(await page.locator('.arena-item').getAttribute('data-item'),'rolling')
+    const stamped=await page.evaluate(()=>window.itemStep(1.1))
+    assert.equal(stamped.rolling,0)
+    await shot('town-'+settings.id+'-item-stamp',0)
+    assert.equal(await page.locator('.arena-item').getAttribute('data-item'),stamped.held)
+    const used=await page.evaluate(()=>window.itemStep(.4,true))
+    await shot('town-'+settings.id+'-item-use',0)
+    assert.ok(used.held===null || used.charges<stamped.charges,'Use item fires the prize '+JSON.stringify(used))
+    assert.ok(stamped.chimes>=5 && !stamped.bad,'the reel ticks and the stamp are heard '+JSON.stringify(stamped))
+    console.log('item',settings.id,dealt,stamped.held,used)
+    // The reel strip really moves (its stylesheet is loaded), and the slot
+    // clears the pause button and the standing on phones.
+    for(const size of [[390,844],[375,667]]) {
+      await page.setViewportSize({width:size[0],height:size[1]})
+      const again=await page.evaluate(()=>window.dealItem())
+      assert.ok(again.held && again.rolling>0,JSON.stringify(again))
+      const early=await page.evaluate(()=>window.itemStep(.2))
+      const later=await page.evaluate(()=>window.itemStep(.25))
+      assert.ok(early.reel && early.reel!=='none' && early.reel!==later.reel,'the reel strip moves: '+early.reel+' then '+later.reel)
+      await shot('town-'+settings.id+'-item-reel-'+size.join('x'),0)
+      await page.evaluate(()=>window.itemStep(1.1))
+      await shot('town-'+settings.id+'-item-stamp-'+size.join('x'),0)
+    }
+    await page.setViewportSize({width:1280,height:800})
+    // Ask 3: a homing rocket at an empty-handed player still warns them.
+    const warned=await page.evaluate(()=>window.homingAtMe())
+    assert.equal(warned.target,0,JSON.stringify(warned))
+    assert.ok(warned.warning>0 && warned.held===null && warned.ring,'the warning ring shows: '+JSON.stringify(warned))
+    assert.equal(await page.locator('.arena-item').isVisible(),true)
+    assert.equal(await page.locator('.arena-item').getAttribute('data-item'),'warning')
+    assert.equal(await page.locator('.arena-item.is-warned').count(),1)
+    await shot('town-'+settings.id+'-item-warning',0)
+    await page.evaluate(()=>window.driveRendered(45))
+    for(const size of [[1280,800],[640,360]]) await townShot(settings.id+'-late',45.1,size)
+    await page.evaluate(()=>window.leave())
+    console.log(settings,{round,summary:result.results[0].summary,units:result.units,towers:result.towers})
+  }
+  const cycles=await page.evaluate(count=>window.townCycles(count),Number(process.env.ARENA_CYCLES||20))
+  for(const row of cycles) assert.deepEqual(row,cycles[0],'GPU resources grew over enter/retry/leave: '+JSON.stringify(cycles))
+  console.log('town enter/retry/leave cycles',cycles.length,cycles[0])
+  await page.setViewportSize({width:1366,height:768})
   const net=await page.evaluate(()=>window.networkArena())
   assert.equal(net.waiting,language==='en'?'Waiting for drivers':'Beðið eftir ökumönnum')
   assert.equal(net.stalled,language==='en'?'Waiting for host':'Beðið eftir gestgjafa')

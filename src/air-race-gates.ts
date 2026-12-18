@@ -3,6 +3,9 @@ import { airstrip } from './airstrip'
 import type { SkyLight } from './sky'
 import type { terrainFor } from './terrain-height'
 
+/** The mesh name the arena deck looks the pylons up by. */
+export const airRaceGateName = 'Flugvöllur · inflatable air race gates'
+
 // The four paired festival pylons are temporary inflatable race furniture,
 // not permanent structures at the historic gravel strip. Keep
 // the south apron, windsock, distance boards and both approaches clear.
@@ -84,6 +87,6 @@ export function airRaceGates(land: ReturnType<typeof terrainFor>, light: SkyLigh
   depth.onBeforeCompile=bend
   gates.customDepthMaterial=depth
   paint.addEventListener('dispose',()=>depth.dispose())
-  gates.name='Flugvöllur · inflatable air race gates'
+  gates.name=airRaceGateName
   return gates
 }

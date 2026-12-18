@@ -1,24 +1,30 @@
 import * as T from 'three'
 import { FlightChain, silkJump } from './flight-prizes'
-import { jumpLip, makeJumpPose, sampleJump } from './race-jumps'
+import { airLift } from './piece-air'
+import { makeJumpPose, sampleJump } from './race-jumps'
 import type { SceneState } from './replay'
-import { makeTrackFrame } from './tracks'
+import { makeTrackFrame, raceLaps } from './tracks'
 import type { Track } from './types'
 
 const spans=20
 const hem=[-1,-.83,-.67,.45,.78,.9,1]
 const folds=[.41,1.24,.72,1.08,.86,1.4,.42]
-const colours=[0xfa234f,0xffb211,0x04c7d6].map(n=>new T.Color(n))
+// One dye a lane, and the race has as many lanes as laps: red, amber and
+// cyan over three laps; red and cyan over two.
+const colours=(raceLaps===3?[0xfa234f,0xffb211,0x04c7d6]:[0xfa234f,0x04c7d6]).map(n=>new T.Color(n))
+const hues=colours.length
+const hue=(lane:number)=>lane<0?0:lane>0?hues-1:1
 const pearl=new T.Color(0xfff3d9)
 const smooth=T.MathUtils.smoothstep
 
-// The festival's three-lap ribbon game is local to the player. The jump
+// The festival's full-race ribbon game is local to the player. The jump
 // with pins keeps its own five prizes. These two scraps of silk use the
-// other ramp, and disappear before the driver needs to read the next fork.
+// other air piece, and disappear before the driver needs to read the next
+// fork. Off a ramp's arc they rise with the piece's own curve.
 export function makeSilk(track:Track,mark:(mask:number|undefined)=>void) {
   const jump=silkJump(track)
   if(!jump)return
-  const {start,end}=jump
+  const {start,end,full,launch,piece}=jump
   const chain=new FlightChain(track)
   const frame=makeTrackFrame(),pose=makeJumpPose()
   const count=2*(spans+1)*hem.length
@@ -52,19 +58,20 @@ export function makeSilk(track:Track,mark:(mask:number|undefined)=>void) {
     if(!flight){ mark(undefined); return }
     const {distance,lateral,speed}=player
     const u=(distance%track.length-start)/(end-start)
-    if(u<=jumpLip || u>=.78){ mark(flight.silkMask); return }
+    if(u<=launch || u>=.78){ mark(flight.silkMask); return }
     chain.present(flight,distance,lateral,speed)
     mark(chain.silkMask)
     if(chain.silkLane===undefined)return
     const {position,right,forward}=track.at(distance,frame)
-    sampleJump(track,distance,speed,pose,frame,lateral)
-    const reveal=smooth(u,jumpLip,.35)
+    if(!sampleJump(track,distance,speed,pose,frame,lateral))
+      pose.lift=airLift(track,piece,Math.floor(distance/track.length),u,lateral)
+    const reveal=smooth(u,launch,.35)
     const exit=smooth(u,.59,.78)
-    const wave=motion?(u-jumpLip)*14:0
-    const rainbow=chain.silkMask===7
+    const wave=motion?(u-launch)*14:0
+    const rainbow=chain.silkMask===full
     const lane=chain.silkLane+1
     const other=chain.silkMask & ~(1<<lane)
-    const pair=other===1 ? 0 : other===2 ? 1 : other===4 ? 2 : -1
+    const pair=other===1 ? hue(-1) : other===2 ? hue(0) : other===4 ? hue(1) : -1
     const height=position.y+pose.lift
     // The ivory hems twist outwards, keeping the traffic directly ahead
     // visible. In the bumper lens the cloth flies further ahead of the car.
@@ -81,14 +88,14 @@ export function makeSilk(track:Track,mark:(mask:number|undefined)=>void) {
         const twist=angle*.9+.72
         const dx=width*Math.cos(twist),dy=width*Math.sin(twist)
         const gleam=.81+.19*Math.cos(angle*2.6)
-        const band=rainbow?(t*3+wave*.23+3)%3:lane
+        const band=rainbow?(t*hues+wave*.23+hues)%hues:hue(chain.silkLane)
         for(let j=0;j<hem.length;j++) {
           const cross=lateral+side*(across+hem[j]*dx)
           const cut=along-.88*(1-Math.abs(hem[j]))*smooth(t,.88,1)*reveal
           positions.setXYZ(v,position.x+right.x*cross+forward.x*cut,
             y+hem[j]*dy,position.z+right.z*cross+forward.z*cut)
           const shade=Math.floor(band)
-          dye.copy(colours[shade]).lerp(colours[(shade+1)%3],smooth(band-shade,.32,1))
+          dye.copy(colours[shade]).lerp(colours[(shade+1)%hues],smooth(band-shade,.32,1))
           if(pair>=0) {
             // Four broad panels. The new flight starts at the car and
             // ivory stitches run diagonally across the existing folds.

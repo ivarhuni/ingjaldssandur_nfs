@@ -1,58 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
-import { warmField } from '../src/warm-field'
 import { Stage } from '../src/stage'
 import { road624 } from '../src/road-624'
-
-for (const fails of [false, true]) {
-  test('field warm-up restores visibility, counts and clipping after ' + (fails ? 'an interrupted' : 'a successful') + ' draw', () => {
-    const scene = new T.Scene()
-    const camera = new T.Camera()
-    const field = new T.Group()
-    const hidden = new T.Group()
-    const light = new T.PointLight()
-    const scenery = new T.Mesh()
-    const dust = new T.Mesh(new T.InstancedBufferGeometry())
-    const ring = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 4)
-    const cars = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 4)
-    hidden.visible = light.visible = scenery.visible = false
-    cars.frustumCulled = false
-    ring.count = dust.geometry.instanceCount = 0
-    hidden.add(ring, dust, light)
-    field.add(hidden, cars)
-    scene.add(field, scenery)
-    let draws = 0
-    let testing = fails
-    const box = new T.Vector4(11, 12, 320, 256)
-    const renderer = {
-      getScissorTest: () => testing,
-      getScissor: (target:T.Vector4) => target.copy(box),
-      setScissorTest: (v:boolean) => { testing = v },
-      setScissor: (x:T.Vector4|number,y:number,w:number,h:number) =>
-        typeof x === 'number' ? box.set(x,y,w,h) : box.copy(x),
-      render(s:T.Scene,c:T.Camera) {
-        draws++
-        assert.equal(s,scene)
-        assert.equal(c,camera)
-        assert.ok(testing && hidden.visible && !light.visible && !scenery.visible)
-        assert.deepEqual(box.toArray(),[0,0,1,1])
-        assert.equal(scenery.frustumCulled,false)
-        assert.deepEqual([ring.count,dust.geometry.instanceCount,cars.count],[1,1,4])
-        if(fails) throw new Error('draw interrupted')
-      }
-    } as unknown as T.WebGLRenderer
-    const warm = () => warmField(renderer,scene,camera,field)
-    if(fails) assert.throws(warm,/draw interrupted/)
-    else warm()
-    assert.equal(draws,1)
-    assert.equal(testing,fails)
-    assert.deepEqual(box.toArray(),[11,12,320,256])
-    assert.deepEqual([hidden.visible,light.visible,scenery.visible,field.visible],[false,false,false,true])
-    assert.deepEqual([scenery.frustumCulled,ring.frustumCulled,cars.frustumCulled],[true,true,false])
-    assert.deepEqual([ring.count,dust.geometry.instanceCount,cars.count],[0,0,4])
-  })
-}
 
 for(const immediate of [true,false]) {
   test('the field queues each material batch before first use with a '+(immediate?'gameplay':'film')+' camera',()=>{
@@ -64,6 +14,8 @@ for(const immediate of [true,false]) {
     const stage:Stage=Object.assign(Object.create(Stage.prototype),{
       scene,view,p:{motion:true,quality:'medium'},ratio:1.2,desiredRatio:1.2,world:new T.Group(),road:new T.Group(),
       landscape(){},landscapeView(){calls.push('drive')},
+      // The resolve passes draw the scene through the same canvas.
+      multisample:{draw(s:T.Scene,c:T.Camera){(stage as unknown as {canvas:T.WebGLRenderer}).canvas.render(s,c)}},
       shadows:{prepare(root:T.Object3D){calls.push(root===scene?'ground shadows':'rig shadows')}},
       canvas:{
         compile(object:T.Object3D,camera:T.Camera,target?:T.Scene){
@@ -81,7 +33,15 @@ for(const immediate of [true,false]) {
         },
         getContext:()=>({flush(){calls.push('flush')}}),
         getScissorTest:()=>false,getScissor:(v:T.Vector4)=>v,setScissorTest(){},setScissor(){},
-        render(){assert.equal(rig.visible,true);calls.push('clipped')}
+        render(s:T.Scene,c:T.Camera){
+          // The real renderer calls the scene hooks around every draw; the
+          // warm-up reveals hidden nodes only inside them.
+          const hook=[{},s,c,undefined,undefined,undefined] as unknown as Parameters<T.Scene['onBeforeRender']>
+          s.onBeforeRender(...hook)
+          assert.equal(rig.visible,true)
+          s.onAfterRender(...hook)
+          calls.push('clipped')
+        }
       }
     })
     const root=stage.field(road624,'day')
@@ -98,3 +58,38 @@ for(const immediate of [true,false]) {
     assert.equal(rig.visible,false)
   })
 }
+
+test('a field warm-up that fails starts the field with a plain clipped draw, as the race line-up does',t=>{
+  t.mock.method(console,'warn',()=>{})
+  const scene=new T.Scene(), view=new T.Camera(), rig=new T.Group()
+  rig.visible=false
+  scene.add(rig)
+  const draws:boolean[]=[]
+  let testing=false
+  const box=new T.Vector4(3,4,640,360)
+  const stage:Stage=Object.assign(Object.create(Stage.prototype),{
+    scene,view,
+    multisample:{draw(s:T.Scene,c:T.Camera){
+      const hook=[{},s,c,undefined,undefined,undefined] as unknown as Parameters<T.Scene['onBeforeRender']>
+      s.onBeforeRender(...hook)
+      draws.push(rig.visible)
+      // A revealed node that cannot be drawn.
+      if(rig.visible) throw new Error('cannot draw revealed')
+      s.onAfterRender(...hook)
+    }},
+    canvas:{
+      getContext:()=>({flush(){}}),
+      getScissorTest:()=>testing,getScissor:(v:T.Vector4)=>v.copy(box),
+      setScissorTest(v:boolean){testing=v},
+      setScissor(x:T.Vector4|number,y?:number,w?:number,h?:number){
+        if(typeof x==='number') box.set(x,y!,w!,h!)
+        else box.copy(x)
+      },
+    }
+  })
+  stage.prepareField(new T.Group())
+  assert.deepEqual(draws,[true,false])
+  assert.equal(rig.visible,false)
+  assert.equal(testing,false)
+  assert.deepEqual(box.toArray(),[3,4,640,360])
+})

@@ -19,7 +19,7 @@ test('only the director can show and place the family, with both pairs of boots 
     for(const [actor,y] of [[aron,-.073],[joi,.042]] as const) {
       const {min,max}=new Box3().setFromObject(actor,true)
       assert.equal(min.y,y)
-      if(t===1.67) assert.ok(Math.abs(max.y-y-(actor===joi?1.75:1.06))<.02)
+      if(t===1.67) assert.ok(Math.abs(max.y-y-(actor===joi?1.75:1.16))<.02)
     }
     assert.equal(root.visible,false)
   }

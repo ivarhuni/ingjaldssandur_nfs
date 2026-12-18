@@ -1,13 +1,16 @@
 import { tr } from './i18n'
 import { driftAction, driftSparks } from './hud-drift-art'
-import { impactIcon, lanes, powerIcon, prizeFrame, prizeReel, usedMark, type Slot } from './hud-item-art'
+import { impactIcon, lanes, powerIcon, prizeFrame, prizeReel, revealStrip, showReel, stampRays, usedMark, type Slot } from './hud-item-art'
+import { revealTime } from './item-reveal'
+import { hitNotices } from './item-core'
 import type { Camera } from 'three'
 import { hasTallCab } from './cars'
 import { driftOnHold, turboSeconds } from './circuit-drift'
 import type { HopCue } from './pad-hop'
 import type { Race } from './race'
 import type { TrackFrame } from './types'
-import { canAimBack, closestThreat, latestSave, recentGuard, itemHint, itemName, itemTime, type ItemKind, type ItemShot, type ItemState, type RaceItems } from './race-items'
+import { activeFraction, shotItem } from './item-behaviours'
+import { canAimBack, closestThreat, defensive, latestSave, legacyTier, recentGuard, itemHint, itemName, itemTime, type ItemEvent, type ItemKind, type ItemShot, type ItemState, type RaceItems } from './race-items'
 
 export { powerIcon } from './hud-item-art'
 
@@ -23,13 +26,28 @@ const dodge='<svg class="hud-dodge" viewBox="0 0 62 28"><rect x="1" y="1" width=
 const recovery='<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#241945" stroke="#50426e" stroke-width="5"/><circle class="hud-immunity-time" cx="20" cy="20" r="16" fill="none" stroke="#ffdd78" stroke-width="5" pathLength="100" transform="rotate(-90 20 20)"/><path d="M14 11H26V15L21 20L26 25V29H14V25L19 20L14 15Z" fill="#fff3d1"/></svg>'
 const timers=['turbo','pad','magnet','shield'] as const
 
-function prizeWindow(slot:Slot, choices:readonly ItemKind[], traded?:ItemKind) {
+function prizeWindow(slot:Slot, strip:readonly ItemKind[], traded?:ItemKind, stamped=false, legacyDeck=false) {
   if(slot==='cog')return lanes
-  const previous=traded ? `<span class="hud-trade-old">${powerIcon(traded)}
+  const previous=traded ? `<span class="hud-trade-old">${powerIcon(traded,legacyDeck)}
     <svg class="hud-trade-arrows" viewBox="0 0 28 30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4">
       <path d="M2 9h22l-7-7m9 19H4l7 7"/>
     </svg></span>` : ''
-  return prizeFrame + `<span class="hud-prize">${slot==='rolling' ? prizeReel(choices) : powerIcon(slot)}</span>` + previous
+  return prizeFrame + (stamped ? stampRays : '') +
+    `<span class="hud-prize">${slot==='rolling' ? prizeReel(strip,legacyDeck) : powerIcon(slot,legacyDeck)}</span>` + previous
+}
+
+// The reel for the local seat's latest pickup, ending on the drawn prize.
+export function pickupReel(items:Pick<RaceItems,'events'|'playerIndex'|'availableKinds'|'player'>) {
+  const held=items.player.held
+  return held ? revealStrip(latestPickup(items),items.availableKinds,held) : []
+}
+
+// The reveal's place on its 1.5 s timeline, from the shared rolling timer.
+// A slam shortens the timer, so the strip jumps straight to its settle.
+export const revealElapsed = (state:Pick<ItemState,'rolling'>) => revealTime-state.rolling
+// The tier tell starts in the last 0.4 s of the reel.
+export function revealTier(state:Pick<ItemState,'rolling'|'held'>) {
+  return state.held && state.rolling>0 && state.rolling<=.4 ? legacyTier(state.held) : ''
 }
 
 // A queued press may spend the prize on the same tick it is revealed.
@@ -50,6 +68,18 @@ export function latestPickup(items:Pick<RaceItems,'events'|'playerIndex'>) {
     const event=items.events[i]
     if(event.kind==='pickup' && event.racer===items.playerIndex)return event
   }
+}
+
+// The smashed cog's place on screen, as fractions of the view, or nothing
+// when it lies behind the camera or off screen.
+export function cogPoint({track}:Pick<Race,'track'>, event:Pick<ItemEvent,'distance'|'lateral'>, camera:Camera, frame?:TrackFrame) {
+  const at=track.at(event.distance,frame)
+  const {position,right}=at
+  position.addScaledVector(right,event.lateral)
+  position.y+=1
+  position.project(camera)
+  if(position.z>1 || position.z< -1 || Math.abs(position.x)>1 || Math.abs(position.y)>1)return
+  return {x:.5+.5*position.x, y:.5-.5*position.y}
 }
 
 export function pickupLane(items:Pick<RaceItems,'events'|'playerIndex'>) {
@@ -86,10 +116,27 @@ const messages: Record<Effect, [string,string]> = {
   turbo:['Turbo', 'Túrbó'], pad:['Boost lane', 'Hraðabraut'],
   shield:['Protected', 'Í skjóli'], magnet:['Magnet', 'Segull'],
 }
+// A spin or flip is named for as long as its pose runs, Motion on or off.
+// A hop-spin is a flip drawn upright, so it is named for what the player sees.
+export function reactionNotice(state:Pick<ItemState,'reaction'>):'flip'|'spin'|undefined {
+  const kind=state.reaction?.pose==='hopSpin' ? 'spin' : state.reaction?.kind
+  return kind==='flip' || kind==='spin' ? kind : undefined
+}
+// The attacker sees "Hitti!" under the slot for 1.5 s after a clean hit.
+export const hitConfirmTime=1.5
+export function latestOwnHit({events,playerIndex}:Pick<RaceItems,'events'|'playerIndex'>) {
+  for(let i=events.length-1;i>=0;i--){
+    const e=events[i]
+    if(e.kind==='hit' && e.owner===playerIndex && e.racer!==playerIndex)return e
+  }
+}
+const dizzy='<svg viewBox="0 0 120 40" aria-hidden="true"><g fill="#ffe36b" stroke="#5a2a00" stroke-width="2.5" stroke-linejoin="round">'+
+  [12,60,108].map(x=>`<path d="M${x} 6l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z"/>`).join('')+'</g></svg>'
+
 export function powerEffect(state:ItemState, grass:number, blocked:boolean, deflected=false):Effect|undefined {
   if (blocked) return 'block'
   if (state.warning>0 && !state.shield && !state.immune) return 'warning'
-  if (state.hit>0) return 'hit'
+  if (state.hit>0 || reactionNotice(state)) return 'hit'
   if (deflected) return 'assist'
   if (state.slip>0) return 'slip'
   if (state.slow>0) return 'mud'
@@ -126,12 +173,12 @@ export function incomingFromFront(shot:Pick<ItemShot,'kind'|'speed'>) {
   return shot.kind==='parcel' || shot.speed<=0
 }
 
-export function incomingLabel(kind:ItemKind, side:number, block:boolean, steer=0, fromFront=kind==='oil' || kind==='parcel') {
+export function incomingLabel(kind:ItemKind, side:number, block:boolean, steer=0, fromFront=kind==='oil' || kind==='parcel', legacyDeck=false) {
   const source=fromFront ? tr('ahead','fram undan') : tr('behind','fyrir aftan')
   const direction=side<0 ? tr(' on the left',' vinstra megin') : side>0 ? tr(' on the right',' hægra megin') : ''
   const action=block?tr('. Block now!','. Verstu núna!') : steer<0 ? tr('. Steer left!','. Beygðu til vinstri!') :
     steer>0 ? tr('. Steer right!','. Beygðu til hægri!') : '!'
-  return itemName(kind)+' '+source+direction+action
+  return itemName(kind,legacyDeck)+' '+source+direction+action
 }
 
 // Suggest a single sidestep only with a clear line. Never direct a child
@@ -280,6 +327,10 @@ export class PowerHud {
   private readonly effect:HTMLElement
   private readonly effects:HTMLElement
   private readonly extras: {kind:typeof timers[number],node:HTMLElement,filled:number}[]
+  // Shots left in a multi-shot item, and an item still running after use.
+  private readonly charges=document.createElement('b')
+  private shownCharges=0
+  private readonly lasting={node:document.createElement('span'),kind:null as ItemKind|null,filled:0}
   private readonly meter:HTMLElement
   private readonly prompt:HTMLElement
   private readonly level:HTMLElement
@@ -305,8 +356,17 @@ export class PowerHud {
   private remaining=-1
   private tipEnd=-1
   private buttonsAt=-1
+  private reel?:HTMLElement|null
+  private stampAt=-Infinity
+  private lastDrawTier=''
+  private readonly glow=document.createElement('div')
+  private readonly confirm=document.createElement('div')
+  private readonly stars=document.createElement('div')
+  private confirmId=-1
+  private confirmAt=-Infinity
+  private notice?:'flip'|'spin'
 
-  constructor(parent:HTMLElement, motion:boolean, private binding?:DriveHint, private simple=false) {
+  constructor(private readonly parent:HTMLElement, private readonly motion:boolean, private binding?:DriveHint, private simple=false) {
     parent.classList.toggle('hud-assisted-rookie',simple)
     this.turn=parent.querySelector('.hud-turn')!
     this.alert.className='hud-threat-alert'
@@ -359,6 +419,13 @@ export class PowerHud {
       this.effects.insertBefore(node,this.effect)
       return {kind,node,filled:0}
     })
+    this.charges.className='hud-power-charges'
+    this.charges.hidden=true
+    this.slot.append(this.charges)
+    this.lasting.node.className='hud-active-power'
+    this.lasting.node.hidden=true
+    this.lasting.node.setAttribute('role','img')
+    this.effects.insertBefore(this.lasting.node,this.effect)
     this.meter=this.controls.querySelector('.hud-drift')!
     this.prompt=this.meter.querySelector('span')!
     this.level=this.meter.querySelector('.hud-drift-level')!
@@ -369,20 +436,33 @@ export class PowerHud {
       this.threat.classList.add('with-motion')
     }
     this.rack.append(this.slot)
+    // A jackpot stamp glows faintly round the screen edge for 0.25 s.
+    this.glow.className='hud-reveal-glow'
+    this.glow.setAttribute('aria-hidden','true')
+    this.glow.hidden=true
+    this.confirm.className='hud-hit-confirm'
+    this.confirm.setAttribute('role','status')
+    this.confirm.hidden=true
+    this.rack.append(this.confirm)
+    // Bumper view stays level; Motion off draws no pose. Both show stars.
+    this.stars.className='hud-dizzy'
+    this.stars.innerHTML=dizzy
+    this.stars.hidden=true
     parent.querySelector('.hud-notices')!.prepend(this.rack)
-    parent.append(this.controls,this.threat,this.target,this.alert)
+    parent.append(this.controls,this.threat,this.target,this.alert,this.glow,this.stars)
   }
 
   update(race:Race, turn:boolean, camera?:Camera, bumper=false, bend=0) {
     const {items,player,time}=race
     const active=items.enabled && time>=.56 && player.finished===null
     const state=items.player
+    const legacy=items.legacyDeck
     const slot=active ? powerSlot(race) : undefined
     const used=active && items.competitive && !slot ? recentUse(items) : undefined
     const refresh=time+1e-6>=this.buttonsAt
     if(refresh)this.buttonsAt=time+1/30
     const queued=slot==='rolling' && items.itemQueued
-    const reversible=!!slot && slot!=='rolling' && slot!=='cog' && canAimBack(slot)
+    const reversible=!!slot && slot!=='rolling' && slot!=='cog' && canAimBack(slot,legacy)
     const aimingBack=reversible && this.binding?.('aimingBack')==='1'
     // The forward forecast never describes the line behind the car.
     const attack=reversible && !aimingBack
@@ -408,9 +488,27 @@ export class PowerHud {
     }
     const changedSlot=slot!==this.lastSlot || used!==this.lastUsed
     if(changedSlot || refresh && slot)this.updateKey(slot,reversible)
+    // The stamp: the reel stops on the prize, or a queued press spends it
+    // on that same tick. It lasts as long as the name slam.
+    const stamped=changedSlot && this.lastSlot==='rolling' && slot!=='cog' && (!!slot || !!used)
+    if(stamped) {
+      this.stampAt=time
+      const tier=legacyTier((slot && slot!=='rolling' ? slot : used)!)
+      this.slot.dataset.stamp=tier
+      if(this.motion && tier==='jackpot') {
+        this.glow.hidden=false
+        this.glow.classList.remove('is-lit')
+        void this.glow.offsetWidth
+        this.glow.classList.add('is-lit')
+      }
+    } else if(this.slot.dataset.stamp!==undefined && (time-this.stampAt>=.9 || time<this.stampAt || (changedSlot && slot==='rolling'))) {
+      delete this.slot.dataset.stamp
+      this.glow.hidden=true
+    }
     if(changedSlot) {
       if(!slot || slot==='cog')this.slot.dataset.lane=''
       else if(this.lastSlot!=='rolling')this.slot.dataset.lane=pickupLane(items)
+      const smash=slot==='rolling' && this.lastSlot!=='rolling' && !!camera && this.motion
       this.lastSlot=slot
       this.lastUsed=used
       this.slot.dataset.item=slot ?? ''
@@ -418,27 +516,36 @@ export class PowerHud {
       const traded=slot==='rolling' ? latestPickup(items)?.traded : undefined
       this.slot.classList.toggle('is-trading',!!traded)
       if(used) {
-        this.emblem.innerHTML=prizeWindow(used,items.availableKinds)
-        this.name.textContent=itemName(used)
+        this.emblem.innerHTML=prizeWindow(used,[],undefined,stamped)
+        this.name.textContent=itemName(used,legacy)
         this.hint.textContent=tr('Item used','Hlutur notaður')
       } else if(slot) {
-        this.emblem.innerHTML=prizeWindow(slot,items.availableKinds,traded)
+        this.emblem.innerHTML=prizeWindow(slot,slot==='rolling' ? pickupReel(items) : [],traded,stamped,legacy)
         if(traded) {
           this.name.textContent=tr('Item trade','Skipt um hlut')
-          this.hint.textContent=itemName(traded)
+          this.hint.textContent=itemName(traded,legacy)
         } else if(slot==='cog') {
           this.name.textContent=tr('Pick a lane','Veldu akrein')
           this.hint.innerHTML=laneHint()
         } else {
-          this.name.textContent=slot==='rolling' ? tr('What will you get?','Hvað færðu?') : itemName(slot)
-          if(!reversible)this.hint.textContent=slot==='rolling' ? '' : itemHint(slot)
+          this.name.textContent=slot==='rolling' ? tr('What will you get?','Hvað færðu?') : itemName(slot,legacy)
+          if(!reversible)this.hint.textContent=slot==='rolling' ? '' : itemHint(slot,legacy)
         }
       }
+      if(smash)this.sparks(race,camera!)
+    }
+    this.reel=slot==='rolling' ? (changedSlot ? this.emblem.querySelector<HTMLElement>('.hud-reel') : this.reel) : undefined
+    if(slot==='rolling')showReel(this.reel,revealElapsed(state),this.motion)
+    const drawTier=slot==='rolling' ? revealTier(state) : ''
+    if(drawTier!==this.lastDrawTier) {
+      this.lastDrawTier=drawTier
+      if(drawTier)this.slot.dataset.tier=drawTier
+      else delete this.slot.dataset.tier
     }
     if(changedSlot || aimingBack!==this.aimingBack) {
       this.aimingBack=aimingBack
       this.slot.classList.toggle('is-rear',aimingBack)
-      if(reversible)this.hint.textContent=aimingBack ? tr('Aiming behind','Miðað aftur') : itemHint(slot)
+      if(reversible)this.hint.textContent=aimingBack ? tr('Aiming behind','Miðað aftur') : itemHint(slot,legacy)
     }
     if(queued!==this.queued) {
       this.queued=queued
@@ -463,9 +570,9 @@ export class PowerHud {
     const blocked=active && recentGuard(items.events,items.playerIndex)
     const saved=active && this.simple && recentSave(items)
     const effect=active ? powerEffect(state,race.grass,blocked,saved) : undefined
-    const canBlock=effect==='warning' && (slot==='shield' || slot==='wool' || slot==='spring') && !this.itemKey.hidden
+    const canBlock=effect==='warning' && !!slot && slot!=='cog' && slot!=='rolling' && defensive(slot,legacy) && !this.itemKey.hidden
     const threat=effect==='warning' ? incomingThreat(race) : undefined
-    const hazard=effect==='warning' ? threat?.kind ?? this.hazard ?? 'bale' : undefined
+    const hazard=effect==='warning' ? (threat ? shotItem(threat.kind) : undefined) ?? this.hazard ?? 'bale' : undefined
     const rival=ready?target:guarded
     // A tap on the strip can also begin a slide. Confirm the hop until
     // the slide actually earns a spark and the exit cue takes priority.
@@ -496,12 +603,15 @@ export class PowerHud {
     if(this.target.hidden===aimed)this.target.hidden=!aimed
     // Dropped parcels and backward throws approach the driver from ahead.
     const fromFront=threat ? incomingFromFront(threat) : !!hazard && this.fromFront
-    const changed=effect!==this.lastEffect || canBlock!==this.canBlock || hazard!==this.hazard || fromFront!==this.fromFront
+    const notice=effect==='hit' ? reactionNotice(state) : undefined
+    const changed=effect!==this.lastEffect || canBlock!==this.canBlock || hazard!==this.hazard || fromFront!==this.fromFront ||
+      notice!==this.notice
     if(changed) {
       const onBoard=effect==='warning' || effect==='assist'
       if(onBoard) this.rack.parentElement!.append(this.effect)
       else if(this.lastEffect==='warning' || this.lastEffect==='assist')this.effects.append(this.effect)
       this.lastEffect=effect
+      this.notice=notice
       this.hazard=hazard
       this.fromFront=fromFront
       this.canBlock=canBlock
@@ -514,18 +624,18 @@ export class PowerHud {
       this.effect.hidden=!effect
       this.effect.dataset.effect=effect ?? ''
       if(effect){
-        this.effect.textContent=canBlock ? tr('Block now!','Verstu núna!') : tr(...messages[effect])
+        this.effect.textContent=canBlock ? tr('Block now!','Verstu núna!') : notice ? hitNotices[notice]() : tr(...messages[effect])
         if(effect==='assist')this.effect.insertAdjacentHTML('afterbegin',sprout)
         if(effect==='hit')this.effect.insertAdjacentHTML('afterbegin',impactIcon)
         if(effect==='block')this.effect.insertAdjacentHTML('afterbegin',powerIcon('shield'))
         if(effect==='slip')this.effect.insertAdjacentHTML('afterbegin',powerIcon('oil'))
         if(effect==='pad')this.effect.insertAdjacentHTML('afterbegin',laneIcon)
-        if(effect==='turbo' || effect==='shield' || effect==='magnet')this.effect.insertAdjacentHTML('afterbegin',powerIcon(effect))
+        if(effect==='turbo' || effect==='shield' || effect==='magnet')this.effect.insertAdjacentHTML('afterbegin',powerIcon(effect,legacy))
       }
       if(hazard){
         this.threat.classList.toggle('from-front',fromFront)
-        this.effect.insertAdjacentHTML('afterbegin',powerIcon(hazard))
-        this.threat.innerHTML=powerIcon(hazard)+radar+bearing+(this.simple?dodge:'')
+        this.effect.insertAdjacentHTML('afterbegin',powerIcon(hazard,legacy))
+        this.threat.innerHTML=powerIcon(hazard,legacy)+radar+bearing+(this.simple?dodge:'')
       }
     }
     if(hazard){
@@ -536,10 +646,22 @@ export class PowerHud {
         this.evade=evade
         this.threat.dataset.side=String(side)
         this.threat.dataset.evade=String(evade)
-        this.alert.textContent=incomingLabel(hazard,side,canBlock,evade,fromFront)
+        this.alert.textContent=incomingLabel(hazard,side,canBlock,evade,fromFront,legacy)
       }
       this.placeWarning(race,bumper?undefined:camera)
     }
+    // A retry restarts the race clock and the event ids.
+    if(time<this.confirmAt){this.confirmId=-1;this.confirmAt=-Infinity}
+    const hit=active ? latestOwnHit(items) : undefined
+    if(hit && hit.id>this.confirmId) {
+      this.confirmId=hit.id
+      this.confirmAt=time
+      this.confirm.textContent=hitNotices.direct()
+    }
+    const confirming=active && time>=this.confirmAt && time-this.confirmAt<hitConfirmTime
+    if(this.confirm.hidden===confirming)this.confirm.hidden=!confirming
+    const dizzied=active && !!reactionNotice(state) && (bumper || !this.motion)
+    if(this.stars.hidden===dizzied)this.stars.hidden=!dizzied
     if(effect) {
       const percent=Math.round(100*powerFraction(effect,state,items.turboDuration))
       if(percent!==this.remaining) {
@@ -558,6 +680,24 @@ export class PowerHud {
       if(!filled || !bar.filled)bar.node.hidden=!filled
       bar.filled=filled
       if(filled)bar.node.style.setProperty('--remaining',String(filled/100))
+    }
+    const charges=slot && slot!=='rolling' && slot!=='cog' && state.charges>1 ? state.charges : 0
+    if(charges!==this.shownCharges) {
+      this.shownCharges=charges
+      this.charges.hidden=!charges
+      this.charges.textContent=charges ? '×'+charges : ''
+    }
+    const lasting=!this.simple && active ? state.active : null
+    if(lasting!==this.lasting.kind) {
+      this.lasting.kind=lasting
+      this.lasting.node.innerHTML=lasting ? powerIcon(lasting,legacy) : ''
+      this.lasting.node.setAttribute('aria-label',lasting ? itemName(lasting,legacy) : '')
+    }
+    const lastingFilled=lasting ? Math.ceil(100*activeFraction(lasting,state,legacy)) : 0
+    if(lastingFilled!==this.lasting.filled) {
+      if(!lastingFilled || !this.lasting.filled)this.lasting.node.hidden=!lastingFilled
+      this.lasting.filled=lastingFilled
+      if(lastingFilled)this.lasting.node.style.setProperty('--remaining',String(lastingFilled/100))
     }
 
     // Teach the drift once, entering a bend. Suppress the hint under braking.
@@ -602,6 +742,24 @@ export class PowerHud {
 
   // Project the forecast rival's rear body and outboard edge. Reuse the
   // same scratch frame as the warning, which has priority on a busy road.
+  // Eight sparks fly from the smashed cog into the window in 0.22 s.
+  private sparks(race:Race,camera:Camera) {
+    const event=latestPickup(race.items)
+    const point=event && cogPoint(race,event,camera,this.frame)
+    if(!point)return
+    const box=this.parent.getBoundingClientRect(), window=this.emblem.getBoundingClientRect()
+    if(!box.width || !window.width)return
+    const dx=box.left+box.width*point.x-(window.left+window.width/2)
+    const dy=box.top+box.height*point.y-(window.top+window.height/2)
+    const burst=document.createElement('span')
+    burst.className='hud-sparks'
+    burst.setAttribute('aria-hidden','true')
+    burst.style.setProperty('--from-x',dx.toFixed(0)+'px')
+    burst.style.setProperty('--from-y',dy.toFixed(0)+'px')
+    burst.innerHTML=Array.from({length:8},(_,i)=>`<i style="--spark:${i}"></i>`).join('')
+    this.emblem.append(burst)
+  }
+
   private placeTarget({track,racers,player}:Race,index:number,camera:Camera,bumper:boolean) {
     const rival=racers[index]
     // Up close the driver's roof can hide the lower half of a rival.

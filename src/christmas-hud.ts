@@ -253,7 +253,7 @@ export class ChristmasHud {
     }
     write(ui.throttle,this.ctx.hint?.('throttle')??'W')
     write(ui.speed,(speed<-.05?'R ':'')+Math.round(Math.abs(speed)*3.6))
-    write(ui.reset,(this.ctx.hint?.('reset')??'R')+'  '+tr('Back on track','Á rétta leið'))
+    write(ui.reset,(this.ctx.hint?.('reset')??'R')+'  '+tr('Horn','Flauta'))
   }
 
   dispose(){this.root.remove()}

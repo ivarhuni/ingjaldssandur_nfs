@@ -5,6 +5,7 @@ import { bridge, descentLength, descentWidth } from '../src/descent'
 import { descentTarget, kits, Race } from '../src/race'
 import { road624 } from '../src/road-624'
 import type { Drive, Track, Tune } from '../src/types'
+import { sweepTracks } from './course-harness'
 
 const dt = 1 / 120
 const gas: Drive = {
@@ -124,7 +125,7 @@ test('a cautious starter can beat Rookie, and braking before the switchbacks bea
   assert.ok(attempt(tractor, 'rally', 'held-boost') > descentTarget('rookie'))
 })
 
-if (process.env.SANDUR_RACE_SWEEP === '1') {
+if (process.env.SANDUR_RACE_SWEEP === '1' && sweepTracks([road624]).length) {
   test('all car and kit combinations can beat the targets with steering, and none win on throttle alone', () => {
     for (const car of cars) for (const kit of ['street', 'rally', 'turbo'] as const) {
       const label = car.id + ' ' + kit

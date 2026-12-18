@@ -178,7 +178,7 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
   const black = new T.MeshStandardMaterial({name:'Graphite', color:0x171a21, metalness:.28, roughness:.44})
   const cream = new T.MeshStandardMaterial({name:'Ivory', color:0xfff8e4, metalness:.13, roughness:.29})
   const lamp = (name:string, color:number) => new T.MeshBasicMaterial({name,color,toneMapped:false})
-  const light = lamp('Headlights',0xe2faff), amber = lamp('Markers',0xffb838)
+  const light = lamp('Headlights',0xe2faff), amber = lamp('Markers',0xff8a1f)
   const cold = new T.Color(0xff3820), hot = new T.Color(0xffc47a)
   const tail = lamp('Brake lights',cold.getHex())
   tail.map = amber.map = light.map = tailLenses()

@@ -26,10 +26,20 @@ test('camera trauma update and apply do not allocate', () => {
   }
   // Warm up into optimized code first: the interpreter boxes every double.
   for (let i = 0; i < 300000; i++) frame(i)
-  gc()
-  const before = process.memoryUsage().heapUsed
-  for (let i = 0; i < 20000; i++) frame(i)
-  const grown = process.memoryUsage().heapUsed - before
-  // One Vector3 per frame would add about a megabyte here.
-  assert.ok(grown < 256 * 1024, String(grown))
+  // On a loaded machine a background compile or an inline-cache update can
+  // land inside one window and add a few hundred kilobytes once. An
+  // allocation in the frame repeats in every window, so the quietest of
+  // several windows is the measure. Each window starts from a full collection
+  // and allocates far less than the young generation holds, so no collection
+  // inside a window can hide its garbage.
+  let quietest = Infinity
+  for (let window = 0; window < 5; window++) {
+    gc()
+    const before = process.memoryUsage().heapUsed
+    for (let i = 0; i < 20000; i++) frame(i)
+    quietest = Math.min(quietest, process.memoryUsage().heapUsed - before)
+  }
+  // One Vector3 per frame would add about two megabytes to every window, and
+  // one every fourth frame about half a megabyte.
+  assert.ok(quietest < 256 * 1024, String(quietest))
 })

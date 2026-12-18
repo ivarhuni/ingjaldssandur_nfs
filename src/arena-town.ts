@@ -7,19 +7,33 @@
 import * as T from 'three'
 import type { Breakables, TownEvent } from './arena-breakables'
 import { outlineSeconds } from './arena-breakables'
-import { ArcDebris, type Debris, type DebrisBase } from './arena-debris'
-import { TownProps, signalMaterial, tapeTextures, type TapeTextures } from './arena-props'
+import { townDebris, type Debris, type DebrisBackend } from './arena-debris'
+import { TownProps, kindBase, signalMaterial, tapeTextures, type TapeTextures } from './arena-props'
 import { flashSeconds, type PropDeclaration } from './arena-signal'
-import { townPlan, wallNormal, type TownPlan } from './arena-town-plan'
+import { loopLane, townPlan, wallNormal, type PadPlan, type SurfacePlan, type TownPlan } from './arena-town-plan'
+import { loopPoint, surfaceHeight } from './arena-world'
 
 const tau = Math.PI * 2
 const tyreRed = 0xd7263d, tyreWhite = 0xf2f4f6, belt = 0x22313f, frame = 0x2f6fd6, steel = 0xc9d1d9
 const planeRed = 0xe63946, planeWhite = 0xf4f4f4, planeBlue = 0x1d4e89, chute = [0xe63946, 0xf4f4f4] as const
 const deliveryCard = 0xa8805a
+// The castle mound and the big jump: a grass hill, steel ramps with white
+// chevrons, cyan boost pads, steel hoop frames. Nothing near the tape.
+const grass = 0x3f8f3a, kerb = 0xe8edf2, rampSteel = 0x7d8b9c, chevron = 0xf4f7fa, padCyan = 0x23d9ff, frameBlue = 0x1d4e89
+// The loop, the turntable, the spring pads, the hay loft and the
+// quarter-pipes: steel and red-white kerbs, bright blue, pink coils, barn
+// red and black rubber. Still nothing near the tape.
+// Per-frame scratch for the boost arrows.
+const arrowTurn = new T.Quaternion(), arrowScale = new T.Vector3(), arrowAt = new T.Vector3(), up = new T.Vector3(0, 1, 0)
+const loopSteel = 0x5b6b7d, loopRed = 0xe63946, discBlue = 0x1e7bff, springPink = 0xff4f9a, loftRed = 0x9e2b25, rubber = 0x30343c
 /** The plane circles the town at this radius. */
 export const planeCircle = 30
 
-export type TownSetOptions = { motion?: boolean, pieces?: number, textures?: TapeTextures, plan?: TownPlan }
+export type TownSetOptions = {
+  motion?: boolean, pieces?: number, textures?: TapeTextures, plan?: TownPlan,
+  /** Debris engine; Rapier whenever its physics has started (src/arena-debris.ts). */
+  debris?: DebrisBackend,
+}
 
 type Delivery = { live: boolean, site: number, from: T.Vector3, to: T.Vector3, age: number, plane: boolean }
 
@@ -40,19 +54,28 @@ export class TownSet {
   private readonly beltMap: T.CanvasTexture | T.Texture
   private readonly propeller: T.Object3D
   private readonly textures: TapeTextures
+  private readonly ownsTextures: boolean
   private cursor = 1
   private clock = 0
   private readonly matrix = new T.Matrix4()
   private readonly plan: TownPlan
   private readonly motion: boolean
+  /** Per-vertex signal of each raised surface, for its white flash. */
+  private readonly surfaceSignals = new Map<string, T.BufferAttribute[]>()
+  private readonly surfaceFlash = new Map<string, number>()
+  private readonly padArrows: T.InstancedMesh
+  private readonly arrowCount = 4
+  private readonly arrowPads: readonly PadPlan[]
+  private readonly turntables: { group: T.Object3D, spin: number }[] = []
 
   constructor(private readonly town: Breakables, options: TownSetOptions = {}) {
     this.plan = options.plan ?? townPlan
     this.motion = options.motion ?? true
     this.root.name = 'Kassaborgin'
+    this.ownsTextures = !options.textures
     this.textures = options.textures ?? tapeTextures()
     this.props = new TownProps(town, this.motion, this.plan, this.textures)
-    this.debris = new ArcDebris(this.textures, options.pieces ?? 192)
+    this.debris = townDebris(this.textures, { pool: options.pieces ?? 192, plan: this.plan, backend: options.debris })
     this.root.add(this.props.root, this.debris.root)
     // Debris is the broken units of every site.
     this.debris.root.traverse(o => { if (o instanceof T.Mesh) o.userData.sites = this.plan.sites.map(s => s.id) })
@@ -155,7 +178,283 @@ export class TownSet {
     this.chutes.userData = { propClass: 'solid', kind: 'parachute', plan: [this.plan.plane.id] }
     for (let k = 0; k < most; k++) this.chutes.setColorAt(k, colour.setHex(chute[k % 2]))
     this.root.add(this.deliveries, this.chutes)
+
+    // Kassakastalinn and Stökkpallurinn: the mound, the ramps, the pads.
+    const jump = new T.Group()
+    jump.name = 'Kassaborgin · castle and jump'
+    for (const s of this.plan.surfaces) jump.add(this.surfaceMesh(s))
+    jump.add(this.chevrons(this.plan.surfaces.filter(s => s.kind === 'ramp')))
+    const pads = this.plan.pads.filter(p => !p.lift)
+    const padTop = new T.Mesh(new T.BoxGeometry(1, .04, 1).translate(0, .02, 0), new T.MeshBasicMaterial({ color: padCyan, toneMapped: false }))
+    const padMesh = new T.InstancedMesh(padTop.geometry, padTop.material, pads.length)
+    padMesh.name = 'Kassaborgin · boost pads'
+    padMesh.userData = { propClass: 'solid', kind: 'boostPad', plan: pads.map(p => p.id) }
+    pads.forEach((p, i) => padMesh.setMatrixAt(i, this.matrix.makeRotationY(p.yaw).scale(new T.Vector3(p.hx * 2, 1, p.hz * 2)).setPosition(p.x, 0, p.z)))
+    // Arrows on each pad point up its ramp and run forward while the town is live.
+    this.arrowPads = pads
+    this.padArrows = new T.InstancedMesh(arrowGeometry(), new T.MeshBasicMaterial({ color: chevron, toneMapped: false }), pads.length * this.arrowCount)
+    this.padArrows.name = 'Kassaborgin · boost arrows'
+    this.padArrows.userData = { propClass: 'solid', kind: 'boostArrow', plan: pads.map(p => p.id) }
+    this.padArrows.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.padArrows.frustumCulled = false
+    jump.add(padMesh, this.padArrows, this.hoopFrames())
+    this.root.add(jump)
+    const rides = new T.Group()
+    rides.name = 'Kassaborgin · loop, turntable, springs, loft, pipes'
+    rides.add(this.loopTrack(), this.springPads())
+    this.root.add(rides)
     this.update(0)
+  }
+
+  private surfaceMesh(s: SurfacePlan): T.Object3D {
+    let geometry: T.BufferGeometry
+    const mesh = new T.Mesh()
+    let holder: T.Object3D = mesh
+    if (s.kind === 'mound' && s.shape.kind === 'circle') {
+      // A grass hill with a white kerb round its level top.
+      const top = s.top ?? s.shape.r, h = s.rise[1]
+      geometry = new T.LatheGeometry([new T.Vector2(s.shape.r, 0), new T.Vector2(top + .2, h - .02), new T.Vector2(top, h), new T.Vector2(0, h)], 48)
+      const colours: number[] = [], c = new T.Color(), position = geometry.getAttribute('position')
+      for (let k = 0; k < position.count; k++) {
+        const r = Math.hypot(position.getX(k), position.getZ(k))
+        c.setHex(Math.abs(r - top) < .25 || Math.abs(r - top - .2) < .05 ? kerb : grass)
+        colours.push(c.r, c.g, c.b)
+      }
+      geometry.setAttribute('color', new T.Float32BufferAttribute(colours, 3))
+      mesh.material = signalMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: .9 }))
+      mesh.position.set(s.shape.x, 0, s.shape.z)
+    } else if (s.kind === 'turntable' && s.shape.kind === 'circle') {
+      // A bright blue disc with a white rim and white arrows the way it turns.
+      const { r } = s.shape, h = s.rise[1]
+      geometry = new T.CylinderGeometry(r, r, h, 64, 1).translate(0, h / 2, 0)
+      const colours: number[] = [], c = new T.Color(), position = geometry.getAttribute('position')
+      for (let k = 0; k < position.count; k++) {
+        c.setHex(position.getY(k) < h / 2 ? chevron : discBlue)
+        colours.push(c.r, c.g, c.b)
+      }
+      geometry.setAttribute('color', new T.Float32BufferAttribute(colours, 3))
+      mesh.material = signalMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: .5 }))
+      const spinner = new T.Group()
+      spinner.position.set(s.shape.x, 0, s.shape.z)
+      const per = 10, arrows = new T.InstancedMesh(arrowGeometry(), new T.MeshBasicMaterial({ color: chevron, toneMapped: false }), per * 2)
+      arrows.name = 'Kassaborgin · turntable arrows'
+      arrows.userData = { propClass: 'solid', kind: 'turntableArrow', plan: [s.id] }
+      const q = new T.Quaternion(), p = new T.Vector3(), scale = new T.Vector3()
+      for (let k = 0; k < per * 2; k++) {
+        // Two rings of arrows, pointing the way the disc carries a car.
+        const ring = k < per ? r - 1.1 : r * .45, phi = (k % per + (k < per ? 0 : .5)) * tau / per
+        q.setFromAxisAngle(new T.Vector3(0, 1, 0), -phi)
+        p.set(ring * Math.cos(phi), h + .01, ring * Math.sin(phi))
+        arrows.setMatrixAt(k, this.matrix.compose(p, q, scale.setScalar(k < per ? 1.3 : .9)))
+      }
+      spinner.add(mesh, arrows)
+      this.turntables.push({ group: spinner, spin: s.spin ?? 0 })
+      holder = spinner
+    } else if (s.kind === 'pipe' && s.shape.kind === 'circle') {
+      // Black rubber curving up into the corner, a red and white kerb along
+      // its top: a grid round the corner, clipped to the town side of the wall.
+      const { x: cx, z: cz, r } = s.shape, rings = 14, spokes = 48
+      const positions: number[] = [], colours: number[] = [], index: number[] = [], c = new T.Color()
+      const inside = (x: number, z: number) => wallNormalsInside(x, z, this.plan.apothem)
+      const towards = Math.atan2(-cz, -cx)
+      for (let i = 0; i <= rings; i++) for (let j = 0; j <= spokes; j++) {
+        const d = r * i / rings, phi = towards + (j / spokes - .5) * Math.PI * 1.6
+        let x = cx + d * Math.cos(phi), z = cz + d * Math.sin(phi)
+        const pull = inside(x, z)
+        x -= pull.x; z -= pull.z
+        const h = surfaceHeight(s, x, z)
+        positions.push(x - cx, Math.max(.01, h), z - cz)
+        const top = h > s.rise[1] * .62
+        c.setHex(top ? (j % 4 < 2 ? loopRed : chevron) : rubber)
+        colours.push(c.r, c.g, c.b)
+      }
+      for (let i = 0; i < rings; i++) for (let j = 0; j < spokes; j++) {
+        const a = i * (spokes + 1) + j, b = a + spokes + 1
+        index.push(a, b, a + 1, a + 1, b, b + 1)
+      }
+      geometry = new T.BufferGeometry()
+      geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+      geometry.setAttribute('color', new T.Float32BufferAttribute(colours, 3))
+      geometry.setIndex(index)
+      geometry.computeVertexNormals()
+      mesh.material = signalMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: T.DoubleSide }))
+      mesh.position.set(cx, 0, cz)
+    } else if (s.shape.kind === 'box') {
+      // A steel wedge whose top runs from rise[0] at local -z to rise[1] at
+      // +z; a level ledge is the barn-red hay loft.
+      const { hx, hz } = s.shape
+      geometry = new T.BoxGeometry(hx * 2, 1, hz * 2).translate(0, .5, 0)
+      const position = geometry.getAttribute('position')
+      for (let k = 0; k < position.count; k++) {
+        if (position.getY(k) < .5) continue
+        const t = (position.getZ(k) + hz) / (2 * hz)
+        position.setY(k, Math.max(.02, s.rise[0] + (s.rise[1] - s.rise[0]) * t))
+      }
+      geometry.computeVertexNormals()
+      mesh.material = signalMaterial(s.kind === 'ledge'
+        ? new T.MeshStandardMaterial({ color: loftRed, roughness: .8 })
+        : new T.MeshStandardMaterial({ color: rampSteel, roughness: .45, metalness: .55 }))
+      mesh.position.set(s.shape.x, 0, s.shape.z)
+      mesh.rotation.y = s.shape.yaw
+    } else throw new Error('no art for surface ' + s.id)
+    const signal = new T.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3), 3)
+    signal.setUsage(T.DynamicDrawUsage)
+    geometry.setAttribute('signal', signal)
+    this.surfaceSignals.set(s.id, [signal])
+    mesh.geometry = geometry
+    mesh.name = 'Kassaborgin · ' + s.id
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.userData = { propClass: 'solid', kind: s.kind, plan: [s.id], setPiece: s.setPiece }
+    return holder
+  }
+
+  /**
+   * Lykkjan: the running surface sampled from the same path the ride
+   * follows, a red and white kerb on both edges, and a steel gantry arm
+   * over the top on one leg at the wall side, so nothing stands between
+   * the trackside camera and the loop.
+   */
+  private loopTrack() {
+    const loop = this.plan.loop, samples = 160
+    const sx = Math.cos(loop.yaw), sz = -Math.sin(loop.yaw), ux = Math.sin(loop.yaw), uz = Math.cos(loop.yaw)
+    const across = [-loopLane - .25, -loopLane, loopLane, loopLane + .25]
+    const positions: number[] = [], colours: number[] = [], index: number[] = [], c = new T.Color()
+    for (let i = 0; i <= samples; i++) {
+      const p = loopPoint(loop, i / samples * tau)
+      for (const [k, side] of across.entries()) {
+        positions.push(p.x + sx * side, p.y + .02, p.z + sz * side)
+        c.setHex(k === 0 || k === 3 ? (Math.floor(i / 4) % 2 ? loopRed : chevron) : loopSteel)
+        colours.push(c.r, c.g, c.b)
+      }
+    }
+    for (let i = 0; i < samples; i++) for (let k = 0; k < 3; k++) {
+      const a = i * 4 + k, b = a + 4
+      index.push(a, b, a + 1, a + 1, b, b + 1)
+    }
+    const deck = new T.BufferGeometry()
+    deck.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+    deck.setAttribute('color', new T.Float32BufferAttribute(colours, 3))
+    deck.setIndex(index)
+    deck.computeVertexNormals()
+    const signals: T.BufferAttribute[] = []
+    const signalled = (geometry: T.BufferGeometry) => {
+      const signal = new T.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3), 3)
+      signal.setUsage(T.DynamicDrawUsage)
+      geometry.setAttribute('signal', signal)
+      signals.push(signal)
+      return geometry
+    }
+    const group = new T.Group()
+    group.name = 'Kassaborgin · loop'
+    const track = new T.Mesh(signalled(deck), signalMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .35, side: T.DoubleSide })))
+    track.name = 'Kassaborgin · loop track'
+    group.add(track)
+    // The gantry: a leg beside the loop's crown on the wall side and an arm
+    // out over the track to its town-side kerb.
+    const crown = loop.length / 2, top = 2 * loop.r + .7
+    const reach = loopLane + .35, foot = loop.shift - loopLane - .5
+    const steelMaterial = signalMaterial(new T.MeshStandardMaterial({ color: steel, roughness: .35, metalness: .6 }))
+    const leg = new T.Mesh(signalled(new T.BoxGeometry(.4, top, .4).translate(0, top / 2, 0)), steelMaterial)
+    leg.position.set(loop.x + ux * crown + sx * foot, 0, loop.z + uz * crown + sz * foot)
+    leg.rotation.y = loop.yaw
+    group.add(leg)
+    const span = reach - foot
+    const beam = new T.Mesh(signalled(new T.BoxGeometry(span + .4, .4, .4)), signalMaterial(new T.MeshStandardMaterial({ color: frameBlue, roughness: .4, metalness: .3 })))
+    const mid = (reach + foot) / 2
+    beam.position.set(loop.x + ux * crown + sx * mid, top, loop.z + uz * crown + sz * mid)
+    beam.rotation.y = loop.yaw
+    group.add(beam)
+    const frame = this.plan.solids.find(s => s.kind === 'loopFrame')
+    group.traverse(o => {
+      if (!(o instanceof T.Mesh)) return
+      o.castShadow = true
+      o.userData = { propClass: 'solid', kind: 'loop', solids: frame ? [frame.id] : [], plan: [loop.id] }
+    })
+    if (frame) this.surfaceSignals.set(frame.id, signals)
+    return group
+  }
+
+  /** Gormapallar: a pink plate on three fat steel coils on each spring pad. */
+  private springPads() {
+    const springs = this.plan.pads.filter(p => p.lift)
+    const group = new T.Group()
+    group.name = 'Kassaborgin · spring pads'
+    const plate = new T.BoxGeometry(1, .08, 1)
+    const pink = new T.MeshStandardMaterial({ color: springPink, roughness: .5 })
+    const coil = new T.TorusGeometry(.62, .09, 8, 24).rotateX(Math.PI / 2)
+    const steelMaterial = new T.MeshStandardMaterial({ color: steel, roughness: .35, metalness: .6 })
+    for (const p of springs) {
+      const holder = new T.Group()
+      holder.position.set(p.x, 0, p.z)
+      holder.rotation.y = p.yaw
+      const base = new T.Mesh(plate, pink)
+      base.scale.set(p.hx * 2, 1, p.hz * 2)
+      base.position.y = .04
+      holder.add(base)
+      for (let k = 0; k < 3; k++) {
+        const ring = new T.Mesh(coil, steelMaterial)
+        ring.position.y = .14 + k * .1
+        holder.add(ring)
+      }
+      const lid = new T.Mesh(plate, pink)
+      lid.scale.set(p.hx * 1.3, 1, p.hz * 1.3)
+      lid.position.y = .44
+      holder.add(lid)
+      holder.traverse(o => { if (o instanceof T.Mesh) { o.castShadow = true; o.userData = { propClass: 'solid', kind: 'springPad', plan: [p.id] } } })
+      group.add(holder)
+    }
+    return group
+  }
+
+  /** White chevrons up every ramp: the way the jump goes. */
+  private chevrons(ramps: SurfacePlan[]) {
+    const per = 4, bars = new T.InstancedMesh(new T.BoxGeometry(.22, .03, 1.1), new T.MeshStandardMaterial({ color: chevron, roughness: .6 }), ramps.length * per * 2)
+    bars.name = 'Kassaborgin · ramp chevrons'
+    bars.userData = { propClass: 'solid', kind: 'chevron', plan: ramps.map(s => s.id) }
+    const holder = new T.Object3D(), bar = new T.Object3D()
+    holder.add(bar)
+    let i = 0
+    for (const s of ramps) {
+      if (s.shape.kind !== 'box') continue
+      const { x, z, hz, yaw } = s.shape, k = (s.rise[1] - s.rise[0]) / (2 * hz)
+      holder.position.set(x, 0, z)
+      holder.rotation.set(0, yaw, 0)
+      for (let c = 0; c < per; c++) {
+        const lz = -hz + (c + .7) * 2 * hz / (per + .4)
+        for (const side of [-1, 1]) {
+          // Two bars meet at the centre line, pointing up the slope.
+          bar.position.set(side * .38, s.rise[0] + k * (lz + hz) + .04, lz)
+          bar.rotation.set(-Math.atan(k), -side * .62, 0)
+          holder.updateMatrixWorld(true)
+          bars.setMatrixAt(i++, bar.matrixWorld)
+        }
+      }
+    }
+    return bars
+  }
+
+  /** A steel frame round each paper hoop, standing on its ramp's flanks. */
+  private hoopFrames() {
+    const group = new T.Group()
+    group.name = 'Kassaborgin · hoop frames'
+    const steelMaterial = new T.MeshStandardMaterial({ color: steel, roughness: .35, metalness: .6 })
+    const barMaterial = new T.MeshStandardMaterial({ color: frameBlue, roughness: .4, metalness: .3 })
+    for (const [index, site] of this.plan.sites.entries()) {
+      if (site.kind !== 'hoop') continue
+      const units = this.town.members[index].map(i => this.town.units[i])
+      const left = Math.min(...units.map(u => u.x - u.w / 2)), right = Math.max(...units.map(u => u.x + u.w / 2))
+      const top = Math.max(...units.map(u => u.y + u.h))
+      for (const x of [left - .14, right + .14]) {
+        const post = new T.Mesh(new T.BoxGeometry(.16, top + .3, .16).translate(0, (top + .3) / 2, 0), steelMaterial)
+        post.position.set(x, 0, site.z)
+        group.add(post)
+      }
+      const bar = new T.Mesh(new T.BoxGeometry(right - left + .5, .22, .22), barMaterial)
+      bar.position.set((left + right) / 2, top + .3, site.z)
+      group.add(bar)
+    }
+    group.traverse(o => { if (o instanceof T.Mesh) { o.castShadow = true; o.userData = { propClass: 'solid', kind: 'hoopFrame', plan: this.plan.sites.filter(s => s.kind === 'hoop').map(s => s.id) } } })
+    return group
   }
 
   /** What each mesh draws, for the A5 lint. */
@@ -168,6 +467,15 @@ export class TownSet {
       { id: this.deliveries.name, class: 'solid', colours: [deliveryCard] },
       { id: this.chutes.name, class: 'solid', colours: [...chute] },
       { id: 'Kassaborgin · debris', class: 'breakable', colours: [], tape: true, glyph: true },
+      { id: 'Kassaborgin · castle-mound', class: 'solid', colours: [grass, kerb] },
+      { id: 'Kassaborgin · ramps', class: 'solid', colours: [rampSteel, chevron] },
+      { id: this.padArrows.name, class: 'solid', colours: [padCyan, chevron] },
+      { id: 'Kassaborgin · hoop frames', class: 'solid', colours: [steel, frameBlue] },
+      { id: 'Kassaborgin · loop', class: 'solid', colours: [loopSteel, loopRed, chevron, steel, frameBlue] },
+      { id: 'Kassaborgin · turntable', class: 'solid', colours: [discBlue, chevron] },
+      { id: 'Kassaborgin · spring pads', class: 'solid', colours: [springPink, steel] },
+      { id: 'Kassaborgin · barn-loft', class: 'solid', colours: [loftRed] },
+      { id: 'Kassaborgin · quarter-pipes', class: 'solid', colours: [rubber, loopRed, chevron] },
     ]
   }
 
@@ -176,6 +484,7 @@ export class TownSet {
     const wall = /^wall-(\d)$/.exec(solid)
     if (wall) this.flashes.set(+wall[1], flashSeconds)
     else if (solid === this.plan.conveyor.id) this.conveyorFlash = flashSeconds
+    else if (this.surfaceSignals.has(solid)) this.surfaceFlash.set(solid, flashSeconds)
     else this.props.hit(solid)
   }
 
@@ -187,6 +496,8 @@ export class TownSet {
       return k < 0 ? 0 : this.tyreSignal.getX(k)
     }
     if (solid === this.plan.conveyor.id) return this.conveyorSignals[0]?.getX(0) ?? 0
+    const surface = this.surfaceSignals.get(solid)
+    if (surface) return surface[0].getX(0)
     return this.props.flashLevel(solid)
   }
 
@@ -217,7 +528,38 @@ export class TownSet {
         s.needsUpdate = true
       }
     }
+    if (this.surfaceFlash.size) for (const [id, left] of this.surfaceFlash) {
+      const next = Math.max(0, left - dt)
+      for (const s of this.surfaceSignals.get(id)!) {
+        for (let k = 0; k < s.count; k++) s.setX(k, next / flashSeconds)
+        s.needsUpdate = true
+      }
+      if (next > 0) this.surfaceFlash.set(id, next)
+      else this.surfaceFlash.delete(id)
+    }
+    this.runArrows()
+    // The disc turns at the simulation's rate; its art is symmetric, so the
+    // phase never shows. Reduced motion holds it still.
+    if (this.motion) for (let i = 0; i < this.turntables.length; i++) this.turntables[i].group.rotation.y -= this.turntables[i].spin * dt
     this.flyDeliveries(dt)
+  }
+
+  // Boost arrows run up each pad, a step every 0.3 s, so the way to the
+  // jump reads at a glance; with reduced motion they hold still.
+  private runArrows() {
+    const pads = this.arrowPads, n = this.arrowCount
+    const shift = this.motion ? (this.clock / .3) % 1 : .5
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i], ux = Math.sin(pad.yaw), uz = Math.cos(pad.yaw)
+      arrowTurn.setFromAxisAngle(up, pad.yaw)
+      arrowScale.setScalar(pad.hx * .9)
+      for (let k = 0; k < n; k++) {
+        const along = -pad.hz + (k + shift) * 2 * pad.hz / n
+        arrowAt.set(pad.x + ux * along, .05, pad.z + uz * along)
+        this.padArrows.setMatrixAt(i * n + k, this.matrix.compose(arrowAt, arrowTurn, arrowScale))
+      }
+    }
+    this.padArrows.instanceMatrix.needsUpdate = true
   }
 
   dispose() {
@@ -230,14 +572,14 @@ export class TownSet {
       if (o instanceof T.InstancedMesh) o.dispose()
     })
     this.beltMap.dispose()
+    if (this.ownsTextures) for (const t of Object.values(this.textures)) t.dispose()
     this.root.removeFromParent()
   }
 
   private take(e: TownEvent) {
     if (e.kind === 'break') {
       const site = this.town.sites[e.site]
-      const base: DebrisBase = site.kind === 'milkCarton' || site.kind === 'parcel' ? 'cardboard' : 'wood'
-      this.debris.burst(e, this.town.units[e.unit], base)
+      this.debris.burst(e, this.town.units[e.unit], kindBase[site.kind])
     } else if (e.kind === 'outline') {
       const s = this.town.sites[e.site]
       const flight = this.flights.find(f => !f.live)
@@ -246,7 +588,7 @@ export class TownSet {
       flight.site = e.site
       flight.age = 0
       flight.plane = e.source === 'plane'
-      flight.to.set(s.x, 0, s.z)
+      flight.to.set(s.x, s.base ?? 0, s.z)
       if (flight.plane) flight.from.copy(this.plane.position)
       else {
         const c = this.plan.conveyor
@@ -322,4 +664,23 @@ function beltTexture() {
   t.wrapS = t.wrapT = T.RepeatWrapping
   t.repeat.set(1, 4)
   return t
+}
+
+/** How far x/z lies outside the octagon (zero inside), to pull a point back in. */
+function wallNormalsInside(x: number, z: number, apothem: number) {
+  let px = 0, pz = 0
+  for (let n = 0; n < 8; n++) {
+    const w = wallNormal(n), over = (x - px) * w.x + (z - pz) * w.z - apothem
+    if (over > 0) { px += w.x * over; pz += w.z * over }
+  }
+  return { x: px, z: pz }
+}
+
+/** A flat chevron in the unit square, pointing along local +z. */
+function arrowGeometry() {
+  const shape = new T.Shape()
+  shape.moveTo(-.5, -.25); shape.lineTo(0, .2); shape.lineTo(.5, -.25); shape.lineTo(.5, .05); shape.lineTo(0, .5); shape.lineTo(-.5, .05)
+  shape.closePath()
+  // Shape space is x/y; lay it face up on the deck with its +y along local +z.
+  return new T.ShapeGeometry(shape).rotateX(-Math.PI / 2).rotateY(Math.PI)
 }

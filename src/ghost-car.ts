@@ -48,11 +48,19 @@ export function makeGhostCar(car:Car, tune:Tune, track:Track, player?:VehicleMod
   root.visible=false
   const up=new T.Vector3(), back=new T.Vector3(), matrix=new T.Matrix4()
   const sample=makeTrackFrame(), jump=makeJumpPose()
+  // The race distance the ghost is drawn at this frame, NaN while hidden.
+  // Set-piece art shapes its moving parts for it as for a racer, so the
+  // ghost never rides a bridge that is not there.
+  let drawn=NaN, across=NaN
   return {
     root,
+    get distance() { return drawn },
+    // Its lateral offset there, for art the car carries (a glide's wing).
+    get lateral() { return across },
     update(ghost:LapGhost|undefined,time:number,dt:number,distance:number,lateral:number) {
       const r=ghost?.matches(track) ? ghost.sample(time) : undefined
       root.visible=false
+      drawn=across=NaN
       if(!r) return
       const gap=Math.hypot(r.distance-distance,r.lateral-lateral)
       strength.value=.67*T.MathUtils.smoothstep(gap,.25,4)
@@ -60,6 +68,8 @@ export function makeGhostCar(car:Car, tune:Tune, track:Track, player?:VehicleMod
       const road=track.at(r.distance,sample)
       const elevated=stuntFrame(track,r.distance,r.lateral,r.speed,road,jump)
       root.visible=true
+      drawn=r.distance
+      across=r.lateral
       root.position.copy(road.position).addScaledVector(road.right,r.lateral)
       up.crossVectors(road.right,road.forward).normalize()
       root.position.addScaledVector(up,.013)

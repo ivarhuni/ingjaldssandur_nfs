@@ -8,7 +8,7 @@ import type { terrainFor } from './terrain-height'
 // rolled crown and longer windward slope are embedded in the existing DEM.
 // Never raise the road, the surveyed ridge or the physical surface.
 // Across-slope fraction, rise, colour, and wind relief at the hard lip.
-const profile = [
+export const profile = [
   [0,-.12,0x72798d],[.115,.085,0x9ba9c0],[.20,.34,0x8596b7],[.25,.81,0xcad7ed,.18],
   [.375,1,0xe9edff,-.081],[.53,.86,0xd8e1f3],[.75,.37,0xb1c4df],[1,-.14,0x98a4b5],
 ]

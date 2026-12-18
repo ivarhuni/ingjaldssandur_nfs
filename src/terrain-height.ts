@@ -692,6 +692,8 @@ function* buildTerrain(track: Track) {
 
   return {
     track, height, streams, shoreline, water: 0, runway, stripOffset, time: new Uniform(0),
+    // The pale-strand weight the terrain material paints (0 to 1).
+    sand: (x: number, z: number) => sample(x, z).sand,
     inYard: (x: number, z: number, reach = 0) => yard(x,z).distance < 1.8 + reach,
     distance: (x: number, z: number) => road.nearest(x, z, true).distance,
     riverDistance: (x: number, z: number) => channel.nearest(x, z, true).distance,

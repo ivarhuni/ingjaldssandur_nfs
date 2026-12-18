@@ -4,7 +4,7 @@ import { atlasIds, atlasNeighbor, atlasPicture, atlasPlace, navigateStoryAtlas, 
 import { isIcelandic, setLanguage } from '../src/i18n'
 
 test('the valley has one direct launch per activity in journal order and a back button',()=>{
-  const ids=['year','christmas','roadworks','shepherd','fishing','birds','kubb','bakery','quad','six','sled','heli','plane','haywing']
+  const ids=['year','christmas','roadworks','shepherd','fishing','birds','kubb','bakery','quad','six','sled','heli','plane','haywing','plough']
   assert.deepEqual(atlasIds,ids)
   const html=storyAtlas('year',[],0)
   assert.match(html,/data-screen="story-atlas"/)
@@ -44,13 +44,13 @@ test('journal stamps restore changes at their own sites, once per activity',()=>
   const partial=storyAtlas('bakery',['bakery','bakery','<bad>'],5)
   assert.doesNotMatch(partial,/<bad>/)
   assert.match(partial,/5 \/ 10 /)
-  assert.match(partial,/1 \/ 14/)
+  assert.match(partial,/1 \/ 15/)
   assert.match(partial,/data-atlas-keepsake="bakery"/)
   assert.doesNotMatch(partial,/data-atlas-keepsake="year"/)
   assert.equal(partial.match(/sa-earned/g)?.length,1)
   const complete=storyAtlas('year',atlasIds.slice(1),10)
-  assert.match(complete,/14 \/ 14/)
-  assert.equal(complete.match(/sa-earned/g)?.length,14)
+  assert.match(complete,/15 \/ 15/)
+  assert.equal(complete.match(/sa-earned/g)?.length,15)
   for(const id of atlasIds)assert.ok(complete.includes('data-atlas-keepsake="'+id+'"'))
   assert.equal(storyAtlas('year',[],0),empty)
 })

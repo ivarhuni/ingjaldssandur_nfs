@@ -1,5 +1,6 @@
 import type { Parts } from './parts'
 import type { Color, Group, Vector3, Vector4 } from 'three'
+import type { ReactionMark } from './reaction-pose'
 
 export interface Car {
  id: 'cx30'|'volvo'|'massey'|'massey-rally'|'massey-rod'|'massey-super'|'massey-max'|'lancer'|'legacy01'|'legacy03'|'corolla'|'cx3'|'rover'|'motorbike'|'lundi'|'toggi'
@@ -90,4 +91,7 @@ export interface Racer {
  brake:boolean
  boost:boolean
  finished:number|null // seconds
+ // A hit reaction and seconds since it began, mirrored from the items.
+ reaction?:ReactionMark|null
+ react?:number
 }

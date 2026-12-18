@@ -344,12 +344,13 @@ test('swapping seats hands the same vehicle to the arrow keys, without repeating
   assert.deepEqual([crew.label('throttle'),crew.label('item'),crew.label('boost')],['↑','V','L Shift'])
   key('ArrowUp');key('ArrowRight');key('KeyA');tap('KeyR')
   const {drive}=frame(crew)
-  assert.deepEqual([drive.throttle,drive.steer,drive.reset,drive.item],[1,1,false,false])
+  // Either seat answers with Kvitta; neither ever sends reset.
+  assert.deepEqual([drive.throttle,drive.steer,drive.reset,drive.kvitta,drive.item],[1,1,false,true,false])
   tap('Backspace');key('ShiftLeft');tap('KeyV')
   const sw=frame(crew)
   assert.deepEqual(sw.nav,[])
-  assert.deepEqual([sw.drive.reset,sw.drive.boost,sw.drive.item],[true,true,true])
-  assert.equal(frame(crew).drive.reset,false)
+  assert.deepEqual([sw.drive.reset,sw.drive.kvitta,sw.drive.boost,sw.drive.item],[false,true,true,true])
+  assert.equal(frame(crew).drive.kvitta,false)
   crew.swap()
   assert.equal(crew.driver,'joi')
 })
@@ -521,6 +522,8 @@ test('mixed play chooses the active device, preserves remaps and displays the bu
   assert.equal(first.drive.item,true)
   crew.swap()
   assert.deepEqual([crew.label('throttle'),crew.label('item')],['RT','M'])
+  // The helper's pedal also drives, so let go of it to read the pad's.
+  key('ArrowUp',false)
   pad.buttons[7].value=.6
   tap('KeyM')
   const next=frame(crew)
@@ -566,7 +569,10 @@ test('solo and non-story input keep normal alias merging and remapped controls',
   const solo=new StoryControls(input,'joi',false)
   key('KeyW');key('ArrowRight');key('ShiftRight');tap('KeyV')
   const sample=frame(solo)
-  assert.deepEqual(sample.drive,sample.merged)
+  const {kvitta,go,...seat}=sample.drive
+  assert.deepEqual(seat,sample.merged)
+  assert.equal(kvitta,false)
+  assert.equal(go,false)
   assert.equal(sample.drive.steer,1)
   assert.equal(sample.drive.boost,true)
   assert.equal(sample.drive.item,true)
@@ -654,4 +660,149 @@ test('a carried shutter hold follows the active tool seat without consuming anot
     assert.equal(frame(crew).drive.item,true)
     crew.dispose()
   }
+})
+
+test('R, Backspace and the pad recover button each answer with one Kvitta and never reset',()=>{
+  const {input,key,frame}=fixture()
+  const crew=new StoryControls(input,'aron',true)
+  for(const code of ['KeyR','Backspace']) {
+    key(code)
+    const first=frame(crew).drive
+    assert.equal(first.kvitta,true,code)
+    assert.equal(first.reset,false,code)
+    const held=frame(crew).drive
+    assert.equal(held.kvitta,false,code+' held is one edge')
+    assert.equal(held.reset,false)
+    key(code,false)
+  }
+  // While a spoken line plays (not driving) either seat still answers.
+  key('KeyR')
+  assert.equal(frame(crew,false).drive.kvitta,true)
+  key('KeyR',false)
+  crew.dispose()
+  for(const coop of [false,true]) {
+    const pad=controller(0)
+    const pads=fixture(pad)
+    const team=new StoryControls(pads.input,'aron',coop)
+    const recover=3
+    pad.buttons[recover].value=1
+    pad.buttons[recover].pressed=true
+    const pressed=pads.frame(team)
+    assert.equal(pressed.drive.kvitta,true,'pad, coop '+coop)
+    assert.equal(pressed.drive.reset,false)
+    assert.equal(pressed.helper.reset,false)
+    assert.equal(pads.frame(team).drive.kvitta,false)
+    pad.buttons[recover].value=0
+    pad.buttons[recover].pressed=false
+    team.dispose()
+  }
+  const solo=fixture()
+  const alone=new StoryControls(solo.input,'aron',false)
+  solo.key('KeyR')
+  const tapped=solo.frame(alone).drive
+  assert.equal(tapped.kvitta,true)
+  assert.equal(tapped.reset,false)
+  solo.key('KeyR',false)
+  alone.dispose()
+})
+
+test('only a fresh pedal press from either seat starts the drive, never one held from before',()=>{
+  for(const coop of [false,true]) {
+    const {input,key,frame}=fixture()
+    key('KeyW')
+    const crew=new StoryControls(input,'aron',coop)
+    for(let i=0;i<5;i++)assert.equal(frame(crew,false).drive.go,false,'held since before the intro')
+    key('KeyW',false)
+    assert.equal(frame(crew,false).drive.go,false)
+    key('KeyW')
+    assert.equal(frame(crew,false).drive.go,true)
+    assert.equal(frame(crew,false).drive.go,false,'one edge')
+    key('KeyW',false)
+    frame(crew,false)
+    if(coop) {
+      key('ArrowUp')
+      assert.equal(frame(crew,false).drive.go,true,'the helper seat pedal counts too')
+      key('ArrowUp',false)
+    }
+    crew.dispose()
+  }
+  const pad=controller(0)
+  const solo=fixture(pad)
+  pad.buttons[7].value=1
+  const alone=new StoryControls(solo.input,'aron',false)
+  assert.equal(solo.frame(alone,false).drive.go,false)
+  pad.buttons[7].value=0
+  solo.frame(alone,false)
+  pad.buttons[7].value=1
+  assert.equal(solo.frame(alone,false).drive.go,true)
+  alone.dispose()
+})
+
+test('either seat holds the pedal while the driver steers and brakes',()=>{
+  // Shared keyboard: the helper on the arrows holds go, WASD steers.
+  {
+    const {input,key,tap,frame}=fixture()
+    const crew=new StoryControls(input,'aron',true)
+    key('ArrowUp');key('KeyA')
+    let {drive}=frame(crew)
+    assert.deepEqual([drive.throttle,drive.steer],[1,-1])
+    key('KeyS')
+    ;({drive}=frame(crew))
+    assert.equal(drive.brake,1,'the driver can still stop')
+    key('KeyS',false)
+    tap('Enter');key('ShiftRight')
+    ;({drive}=frame(crew))
+    assert.deepEqual([drive.item,drive.boost,drive.throttle],[true,true,1])
+    key('ArrowUp',false);key('ShiftRight',false)
+    ;({drive}=frame(crew))
+    assert.equal(drive.throttle,0)
+    key('ArrowUp')
+    assert.equal(frame(crew,false).drive.throttle,0,'no pedal while parked for talk')
+    crew.dispose()
+  }
+  // Keyboard and a pad, then two pads: the pad seat helps with the pedal.
+  for(const pads of [1,2]) {
+    const a=controller(0),b=controller(1)
+    const {input,key,frame}=pads===1?fixture(a):fixture(a,b)
+    const crew=new StoryControls(input,'aron',true)
+    const helperPad=pads===1?a:b
+    const driverPad=pads===1?undefined:a
+    // Find which seat drives: the driver's own pedal is the reference.
+    helperPad.buttons[7].value=1
+    if(driverPad)driverPad.axes[0]=-1
+    else key('KeyA')
+    let {drive}=frame(crew)
+    const seats=crew.driverDevice
+    if(drive.steer!==-1) {
+      // The pad is driving here: swap so the pad is the helper.
+      crew.swap()
+      frame(crew)
+      ;({drive}=frame(crew))
+    }
+    assert.equal(drive.steer,-1,pads+' pad(s), driver steers '+seats)
+    assert.equal(drive.throttle,1,pads+' pad(s), the helper pad holds go')
+    if(driverPad)driverPad.buttons[6].value=1
+    else key('KeyS')
+    ;({drive}=frame(crew))
+    assert.equal(drive.brake,1)
+    crew.dispose()
+  }
+})
+
+test('a seat-addressed label names either seat’s Kvitta key, following a swap',()=>{
+  const {input}=fixture()
+  const crew=new StoryControls(input,'aron',true)
+  assert.deepEqual([crew.label('reset','driver'),crew.label('reset','helper')],['R','Backspace'])
+  assert.equal(crew.label('reset'),crew.label('reset','driver'),'unaddressed reset stays the driver’s')
+  assert.equal(crew.label('item'),crew.label('item','helper'),'unaddressed tools stay the helper’s')
+  crew.swap()
+  assert.deepEqual([crew.label('reset','driver'),crew.label('reset','helper')],['Backspace','R'])
+  crew.dispose()
+  const pads=fixture(controller(0),controller(1,'Nintendo Switch Pro Controller'))
+  const two=new StoryControls(pads.input,'aron',true)
+  const before=[two.label('reset','driver'),two.label('reset','helper')]
+  assert.notEqual(before[0],before[1])
+  two.swap()
+  assert.deepEqual([two.label('reset','driver'),two.label('reset','helper')],[before[1],before[0]])
+  two.dispose()
 })

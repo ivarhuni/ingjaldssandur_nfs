@@ -1,6 +1,6 @@
 import { tr } from './i18n'
 import { christmasChoir, christmasInk } from './christmas-games-choir'
-import type { ChristmasActivity } from './christmas-games'
+import { christmasRounds, type ChristmasActivity } from './christmas-games'
 
 type Art=ReturnType<typeof christmasInk>
 const navy='#10213e', ice='#b7f5ff', white='#fffdeb', gold='#ffce65'
@@ -261,12 +261,12 @@ const starlight:ChristmasActivity['draw']=(ctx,time,round,phase,hit,seed=0)=>{
 
 export function finaleGame(stop:2|3):ChristmasActivity {
   return stop===2?{
-    title:tr('The Christmas choir','Jólakórinn'),
-    helper:tr('Catch the note in the ring','Ýttu þegar nótan er í hringnum'),
-    total:8,draw:christmasChoir,
+    title:tr('Conduct the choir','Stjórnaðu kórnum'),
+    helper:tr('Honk and the choir sings','Flautaðu, kórinn syngur'),
+    job:'conduct',total:christmasRounds,draw:christmasChoir,
   }:{
     title:tr('The starlight lantern','Stjörnuljósið'),
-    helper:tr('Press when the shapes match','Ýttu þegar formin passa saman'),
-    total:8,draw:starlight,
+    helper:tr('Fill the lantern with light','Fylltu luktina af ljósi'),
+    job:'hold',total:christmasRounds,draw:starlight,
   }
 }

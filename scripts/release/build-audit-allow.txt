@@ -1,0 +1,16 @@
+# Exact privacy-audit matches allowed in the packaged builds (artifact-privacy), one per line:
+# <path under release/, or darwin-dmg/ for the files beside the app in the mounted DMG><TAB><matched text or finding label><TAB><reason>
+# Electron's own files carry Chromium's strings; name each one here rather than skip those files.
+# Lines that stop matching are reported as unused; delete them.
+need-for-sandur-darwin-arm64/need-for-sandur.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework	https://user:pass@	Chromium's own example of a blocked credential URL
+need-for-sandur-win32-x64/need-for-sandur.exe	https://user:pass@	Chromium's own example of a blocked credential URL
+# Koffi (the native-call library the SDL input host loads) names its author in its own code and package file.
+# The owner's scrub covers the owner's machine and accounts, not upstream attribution, so these exact lines ship.
+# Any other address in a build still stops the release. Its LICENSE.txt is a licence file, which the email rule skips.
+need-for-sandur-darwin-arm64/need-for-sandur.app/Contents/Resources/app.asar!node_modules/koffi/index.js	niels.martignene@protonmail.com	Koffi's upstream author attribution
+need-for-sandur-darwin-arm64/need-for-sandur.app/Contents/Resources/app.asar!node_modules/koffi/package.json	niels.martignene@protonmail.com	Koffi's upstream author attribution
+need-for-sandur-win32-x64/resources/app.asar!node_modules/koffi/index.js	niels.martignene@protonmail.com	Koffi's upstream author attribution
+need-for-sandur-win32-x64/resources/app.asar!node_modules/koffi/package.json	niels.martignene@protonmail.com	Koffi's upstream author attribution
+# The DMG's Finder window layout: the .DS_Store names the disk's own volume, not a folder of this Mac.
+darwin-dmg/.DS_Store	desktop folder metadata such as .DS_Store	the DMG's Finder window layout (icon places, background)
+darwin-dmg/.DS_Store	/Volumes/Ingjaldssandur	the DMG names its own volume

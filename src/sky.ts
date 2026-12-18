@@ -4,6 +4,7 @@ import type { Track, TrackFrame } from './types'
 import { skyTile, summerSky } from './sky-clouds'
 import { surfaceTexture } from './surface-noise'
 import { rainSky } from './sky-rain'
+import { aerialGLSL, aerialLook, aerialUniforms, aimAerial, clearAerial, setAerial } from './aerial-fog'
 
 export type SkyLight = 'aurora' | 'sunset' | 'day' | 'rain'
 
@@ -93,6 +94,21 @@ uniform float cover;
 uniform float dusk;
 uniform float activity;
 uniform float winter;
+${aerialGLSL}
+// The horizon takes the same direction-aware colour as the fog that meets
+// it. Three mixes fog after colorspace_fragment, so terrain, water and the
+// far coast add the deltas to the fog colour in the output space: display
+// sRGB on screen and in the multisample DisplayTarget, linear in a linear
+// target. Add them in that same space here, then return to the sRGB this
+// shader works in (the uniform is sRGB).
+vec3 aerialHorizon(vec3 ray) {
+  bool display = linearToOutputTexel(vec4(.5)).r > .6;
+  vec3 fog = display ? horizon : sRGBTransferEOTF(vec4(horizon, 1.)).rgb;
+  vec3 tinted = aerialColour(fog, ray, 1.);
+  return display ? tinted : sRGBTransferOETF(vec4(tinted, 1.)).rgb;
+}
+vec3 skyHorizon;
+#define horizon skyHorizon
 
 #ifdef SQUALL
 ${rainSky}
@@ -179,6 +195,7 @@ vec3 curtain(float a, float h, float offset) {
 
 void main() {
   vec3 ray = normalize(vRay);
+  skyHorizon = aerialHorizon(ray);
   float h = ray.y;
   vec3 sky = horizon;
   if (h > 0.) {
@@ -250,6 +267,14 @@ void main() {
 }
 `
 
+// Mirror of the settingSun GLSL in sky-clouds.ts: the sunset sun sinks
+// along its bearing over the first 160 s of a race.
+export function settingSun(key: THREE.Vector3, age: number, out = new THREE.Vector3()) {
+  const span = Math.hypot(key.x, key.z) || 1
+  const t = Math.min(1, Math.max(0, age / 160)), ease = t * t * (3 - 2 * t)
+  return out.set(key.x / span, .074 + (.003 - .074) * ease, key.z / span).normalize()
+}
+
 export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false) {
   const { cloud, dusk, aurora } = weather[track.theme]
   const rain = light === 'rain'
@@ -289,6 +314,7 @@ export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false
       winter: { value: Number(snow) },
       lightDirection: { value: skyDirection(track, light) },
       golden: { value: Number(light === 'sunset') },
+      ...aerialUniforms,
     },
     vertexShader,
     fragmentShader,
@@ -296,7 +322,13 @@ export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false
     depthWrite: false,
     toneMapped: false,
   })
+  // The fog everywhere in this scene leans toward this sky's sun or moon.
+  const key = skyDirection(track, light), sinking = new THREE.Vector3()
+  const linearFog = new THREE.Color(fog)
+  setAerial(aerialLook(light, snow), light === 'sunset' ? settingSun(key, 0, sinking) : key, material,
+    [linearFog.r, linearFog.g, linearFog.b])
   material.addEventListener('dispose', () => {
+    clearAerial(material)
     tile.dispose()
     shower?.noiseMap.value.dispose()
   })
@@ -312,13 +344,19 @@ export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false
     if (!depth || motion) time.value += dt
     // Keep pace with updateWorld's wave clock even after a long frame.
     if (dt > 0 && Number.isFinite(dt)) {
-      if (light === 'sunset') sunAge.value += Math.min(dt,.1)
+      if (light === 'sunset') {
+        sunAge.value += Math.min(dt,.1)
+        aimAerial(settingSun(key, sunAge.value, sinking), material)
+      }
       if (shower) shower.showerAge.value += Math.min(dt,.1)
     }
     camera.getWorldPosition(root.position)
   }
   // Retry starts the countdown with the sun at its first elevation again.
   // The clouds keep drifting. Only a sunset ages its sun.
-  function rewindSun() { sunAge.value = 0 }
+  function rewindSun() {
+    sunAge.value = 0
+    if (light === 'sunset') aimAerial(settingSun(key, 0), material)
+  }
   return { root, update, rewindSun, fog, density, clouds }
 }

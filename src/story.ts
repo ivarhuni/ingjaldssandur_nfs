@@ -3,7 +3,8 @@ import type { FieldContext, FieldMode } from './field'
 import type { StoryInput } from './story-controls'
 import type { StoryChapter, StoryId } from './story-book'
 import { terrainFor } from './terrain-height'
-import { RoamDrive } from './roam-drive'
+import type { StoryVehicle } from './story-vehicle'
+import { storyBody } from './story-profiles'
 import { dippedBeams } from './roam-lights'
 import { grassTracks } from './grass-tracks'
 import { feedTracks, woodTracks } from './story-feed-tracks'
@@ -16,6 +17,7 @@ import { StoryWorld } from './story-world'
 import { makePasture } from './story-pasture'
 import { StoryCinema } from './story-cinema'
 import { makeStoryVehicle, storyTool } from './story-machinery'
+import { StoryImpacts } from './story-impacts'
 
 // Allow for the hitch and the longer trailer, keeping the last bale visible.
 // A lower, closer camera leaves more sky above the snowmobile and the Mazda.
@@ -32,7 +34,7 @@ function framing(id:StoryId) {
 
 export class Story implements FieldMode {
   readonly story:StoryPlay
-  readonly run:RoamDrive
+  readonly run:StoryVehicle
   private readonly model
   private readonly song?:StorySong
   private readonly scene
@@ -56,7 +58,7 @@ export class Story implements FieldMode {
     const tune=ctx.tune(ctx.car)
     this.story=new StoryPlay(chapter,resume,()=>ctx.trick?.(0,Math.min(.95,.6+.07*this.story.streak),0),
       undefined,ctx)
-    this.run=new RoamDrive(land,ctx.car,tune)
+    this.run=storyBody(land,chapter,ctx.car)
     this.story.place(this.run)
     this.camera=framing(chapter.id)
     this.model=makeStoryVehicle(ctx.car,tool==='none'?tune:{...tune,wing:false,neon:false},tool,ctx.ground,ctx.driverHero)
@@ -74,12 +76,16 @@ export class Story implements FieldMode {
     this.headlights=dippedBeams(ctx)
     this.hud=new StoryHud(ctx,()=>this.advance(),confirm)
     this.draw(0)
+    // Last, after everything that can throw: a chapter that fails to build
+    // leaves no feed open on the field lens.
+    this.impacts=new StoryImpacts()
   }
 
   private draw(dt:number,coop=false,picked=-1) {
     const {run,model,ctx,story}=this
     // Draw the final transfer once under the page, just like a resumed page.
-    if(story.game && dt>0 && picked<0 && !model.wrappingTable?.visible && !model.baler?.roll.visible) {
+    // A vehicle rolling out under a new page keeps moving until it rests.
+    if(story.game && dt>0 && picked<0 && run.speed===0 && !model.wrappingTable?.visible && !model.baler?.roll.visible) {
       this.hud.update(story,0,coop)
       return
     }
@@ -142,9 +148,24 @@ export class Story implements FieldMode {
   advance() {
     if(this.ended)return
     this.story.advance()
+    this.settle()
+  }
+
+  // The voice or its caption timer finished the current line.
+  lineEnded() {
+    if(this.ended)return
+    this.story.lineEnded()
+    this.settle()
+  }
+
+  private settle() {
     if(this.story.phase==='drive'||this.story.phase==='done')this.cinema?.hide()
     this.finish()
   }
+
+  // Landings, splashes and every story event on the impact bus: sound,
+  // the field lens and the pad's bump from one call.
+  readonly impacts:StoryImpacts
 
   update(dt:number,input:StoryInput) {
     if(this.ended)return
@@ -154,6 +175,8 @@ export class Story implements FieldMode {
     const controls=story.controls(dt,run,input)
     run.update(dt,controls)
     story.update(dt,run,input)
+    // After the story's turn, so a vehicle it re-placed reads as recovered.
+    this.impacts.step(dt,run,this.ctx.ground(run.x,run.z))
     this.song?.update(dt,story,run,page)
     // Only a pickup completed this tick can start a landing. Draw the
     // third one once so the trailer is full beneath the illustrated page.
@@ -166,6 +189,7 @@ export class Story implements FieldMode {
 
   dispose() {
     this.ended=true
+    this.impacts.dispose()
     this.cinema?.hide()
     this.hud.dispose()
     this.scene.dispose()

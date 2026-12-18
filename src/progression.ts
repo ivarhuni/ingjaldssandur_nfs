@@ -1,9 +1,10 @@
 import { Cup, cupKey, splitCupKey } from './cup'
+import { cupRoutes } from './cup-routes'
 import { driftBest, driftVenues } from './drift-run'
 import { tr } from './i18n'
 import { arenaName } from './arena-name'
 import { paintPlateFace, plateStyles, validPlateStyle, type PlateStyle } from './plates'
-import type { Profile } from './profile'
+import { circuitBoards, courseVersion, type CourseVersion, type Profile } from './profile'
 import { storyBook } from './story-book'
 import { tracks } from './tracks'
 
@@ -22,7 +23,8 @@ const title = (id:PlateStyle)=>tr(titles[id][0],titles[id][1])
 type StorageSlot = Pick<Storage,'getItem'|'setItem'>
 type Notice = (styles:PlateStyle[], stamps:number, saved:boolean)=>void
 
-export function createProgression(storage:()=>StorageSlot, announce:Notice) {
+// `current` is the raced layout generation; only tests pass a later one.
+export function createProgression(storage:()=>StorageSlot, announce:Notice, current:CourseVersion=courseVersion) {
   const finishes = new Set<string>()
   let chapters=0, cup=false, dirty=false
   const stamps=()=>finishes.size+chapters
@@ -89,8 +91,7 @@ export function createProgression(storage:()=>StorageSlot, announce:Notice) {
 
   function restoreProgress(p:Profile, storyCount=0, recoverStoryAward=false) {
     const ids:string[]=[]
-    for(const records of [p,p.familyCircuits,p.longCircuits,p.shortCircuits]) {
-      if(!records) continue
+    for(const records of circuitBoards(p)) {
       for(const board of [records.results,records.assistedResults]) {
         for(const id of Object.keys(board)) if(circuits.has(id)) ids.push(id)
       }
@@ -98,9 +99,11 @@ export function createProgression(storage:()=>StorageSlot, announce:Notice) {
     if(Object.keys(p.stageBests).length || Object.keys(p.assistedStageBests).length) ids.push('road-624')
     if(driftVenues.some(v=>driftBest(v.track)>0)) ids.push('drift')
     // Split-screen Cup rounds count too, so a family that only played split
-    // screen recovers the stamps its finished rounds earned.
-    for(const key of [cupKey,splitCupKey]) {
-      const series=Cup.restore(read(key))
+    // screen recovers the stamps its finished rounds earned. A newer split
+    // Cup archives the one it displaced under that route's slot.
+    const archived=[...cupRoutes.map(r=>r.id),'custom'].map(id=>splitCupKey+'.'+id)
+    for(const key of [cupKey,splitCupKey,...archived]) {
+      const series=Cup.restore(read(key),undefined,undefined,current)
       if(series) for(const t of series.route.slice(0,series.round-1)) ids.push(t.id)
     }
     // If the app closed during the ending, the story log may be one

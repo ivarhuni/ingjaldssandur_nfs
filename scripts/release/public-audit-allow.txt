@@ -1,0 +1,6 @@
+# Exact privacy-audit matches allowed in the public tree, one per line:
+# <path><TAB><matched text><TAB><reason>
+# Each line covers that text in that file only. Lines that stop matching are
+# reported as unused; delete them.
+scripts/check-windows-installer.mjs	C:\Users\RUNNER~1.	Fictional Windows runner profile path in a comment
+test/benchmark-logging.test.ts	C:\\Users\\p	Fictional Windows profile path in a test fixture

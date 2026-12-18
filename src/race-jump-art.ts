@@ -2,8 +2,7 @@ import * as T from 'three'
 import { airstrip } from './airstrip'
 import { flightPrizes, silkJump, type FlightPrize } from './flight-prizes'
 import { Craft, ink, coral, gold, snow } from './race-festival-kit'
-import { jumpLip, rampRise } from './race-jumps'
-import { raceStunts } from './race-stunts'
+import { jumpLip, rampArcs, rampRise } from './race-jumps'
 import { makeTrackFrame } from './tracks'
 import type { Track } from './types'
 
@@ -81,17 +80,19 @@ function finish(silkLane:T.Vector2) {
             float bit=lane<0.?1.:lane>0.?4.:2.;
             float won=mod(floor(silkLane.y/bit),2.);
             float centre=lane*(split+.77)*.5;
-            float radius=.90*min(split,(.77-split)*.5);
+            // Two lanes split the deck at the centre line and share it out.
+            float radius=.90*(split>0. ? min(split,(.77-split)*.5) : .23);
+            float full=split>0. ? 7. : 5.;
             vec2 p=vec2((across-centre)/radius,(stripe-3.205)/.29);
             float blur=clamp(max(ax/radius,w/.29),.009,.21);
             vec3 dye=lane<0.?vec3(.98,.008,.138):lane>0.?vec3(.004,.76,.88):vec3(1.,.62,.009);
-            if(silkLane.y==7.) {
+            if(silkLane.y==full) {
               vec3 pearl=.57+.43*cos(3.8*p.x+2.*stripe+vec3(.1,2.2,4.3));
               dye=mix(dye,pearl,.52);
             }
             // From the second approach, follow the broad, bright threads
             // to the missing colours. Keep a cream tick on each collected bow.
-            bool choosing=silkLane.y>0. && silkLane.y<7.;
+            bool choosing=silkLane.y>0. && silkLane.y<full;
             bool openBow=choosing && won==0.;
             bool kept=choosing && won==1.;
             float stem=.12+.22*(1.-cos((3.2-stripe)*3.6));
@@ -146,7 +147,13 @@ function finish(silkLane:T.Vector2) {
   return material
 }
 
-function ramp(track:Track, start:number, length:number, root:T.Group, paint:T.Material, prize?:FlightPrize) {
+// A deck with no pins on a course whose silk game rides another piece:
+// its gleam starts past the far rail and it never wears the silk apron,
+// which only the silk game's deck marks 1. Without a silk game every
+// deck keeps 1; the lane uniform paints nothing there.
+const plainDeck = -1
+
+function ramp(track:Track, start:number, length:number, root:T.Group, paint:T.Material, prize?:FlightPrize, size=1, silk?:boolean) {
   // Cover the full legal wheel path including both gravel shoulders.
   const half = rampHalf(track,start)
   const steps = Math.ceil(length)
@@ -154,11 +161,12 @@ function ramp(track:Track, start:number, length:number, root:T.Group, paint:T.Ma
   const deck = new T.BoxGeometry(half*2,.29,length,8,1,steps).translate(0,-.145,-length/2)
   const stamp = p.add(0x364d65,deck)
   // silk.w is zero off the deck, otherwise the signed start of the
-  // gleam in deck coordinates. Ordinary ramps start beyond the paint.
+  // gleam in deck coordinates. Ordinary ramps start beyond the paint;
+  // only the silk game's deck carries the silk apron (w 1).
   // Aim 30 cm inside the actual award boundary to allow for steering.
   const pinSide = Math.sign(prize?.lateral ?? 0)
   const onset = prize ? Math.abs(prize.lateral)-prize.reach+.3 : 0
-  const mark = pinSide ? pinSide*onset/half : 1
+  const mark = pinSide ? pinSide*onset/half : silk===false ? plainDeck : 1
   for (let i=0; i<stamp.count; i++) {
     if (deck.attributes.normal.getY(i)>.9) stamp.setW(i,mark)
   }
@@ -207,7 +215,7 @@ function ramp(track:Track, start:number, length:number, root:T.Group, paint:T.Ma
   // feet below the gravel instead of leaving a floating wedge on bends.
   for (const f of [.48,.73,.97]) {
     const s = f*length
-    const bottom = -rampRise(s,length)-.38
+    const bottom = -rampRise(s,length)*size-.38
     p.box(0x54738a,[2*half-.45,.26,.35],[0,-.36,-s])
     for (let i=-2; i<=2; i++) {
       const x = (half-.6)*i/2
@@ -231,25 +239,28 @@ function ramp(track:Track, start:number, length:number, root:T.Group, paint:T.Ma
     // Lift the toe clear of the gravel, then allow for the axle chord
     // spanning the curved deck under a rigid chassis.
     const seat = .006 - .009*T.MathUtils.smoothstep(s,.8,2)
-    pos.setXYZ(i, position.x+x*right.x, position.y+rampRise(s,length)+pos.getY(i)+seat, position.z+x*right.z)
+    pos.setXYZ(i, position.x+x*right.x, position.y+rampRise(s,length)*size+pos.getY(i)+seat, position.z+x*right.z)
   }
   mesh.geometry.computeVertexNormals()
   mesh.geometry.computeBoundingSphere()
 }
 
-export function makeJumpArt(track:Track, showFlightLane=false) {
+// A ramp deck over a lap span. `size` scales its rise as src/race-jumps.ts
+// scales the arc; today's ramps leave it out.
+export interface JumpDeck { readonly start: number, readonly end: number, readonly size?: number }
+
+export function makeJumpArt(track:Track, showFlightLane=false, jumps:readonly JumpDeck[]=rampArcs(track)) {
   const root = new T.Group()
   root.name = 'Festival jump ramps'
-  const {jumps} = raceStunts(track)
   const silk = showFlightLane ? silkJump(track) : undefined
   const lane = new T.Vector2(silk ? silk.split/rampHalf(track,silk.start) : 0,-1)
   if (jumps.length) {
     const paint = finish(lane)
     const first = showFlightLane ? flightPrizes(track)[0] : undefined
-    for (const {start,end} of jumps) {
+    for (const {start,end,size} of jumps) {
       const length = jumpLip*(end-start)
       const prize = first && first.distance>start+length && first.distance<end ? first : undefined
-      ramp(track,start,length,root,paint,prize)
+      ramp(track,start,length,root,paint,prize,size,silk && Math.abs(silk.start-start)<1e-6)
     }
   }
   function setSilk(mask:number|undefined) {

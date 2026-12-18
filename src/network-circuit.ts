@@ -1,5 +1,6 @@
-import { jumpPullback, makeJumpPose, stuntFrame } from './stunt-pose'
-import { aimRaceLoop } from './race-loops'
+import { makeJumpPose, stuntFrame } from './stunt-pose'
+import { directCamera, landingLift, makeLens, makeRide, rideAt } from './set-piece-director'
+import { PieceThumps } from './set-piece-cues'
 import { stuntCourse } from './stunt-course'
 import { MathUtils, Matrix4, Mesh, type Object3D, PerspectiveCamera, SpotLight, Vector3 } from 'three'
 import { cars, hasTallCab, makeTune } from './cars'
@@ -17,6 +18,7 @@ import { makeRain } from './rain'
 import { rainLight } from './rain-light'
 import { applyRainFinish } from './rain-paint'
 import { fitRoadContact } from './road-contact'
+import { applyReaction } from './reaction-pose'
 import { makeSpray } from './spray'
 import { isRacingTrack, makeTrackFrame } from './tracks'
 import { TrackPowers } from './track-powers'
@@ -72,12 +74,15 @@ export class NetworkCircuit implements FieldMode {
   private readonly trauma = new CameraTrauma(1)
   private readonly contact = new ContactOnset()
   private readonly landing = new LandingOnset()
+  private readonly thumps = new PieceThumps()
   private hearing?:()=>void
   private readonly shift = new Vector3()
   private readonly camera = new PerspectiveCamera(59,1,.11,6500)
   private readonly rain?:ReturnType<typeof makeRain>
   private readonly stunts:ReturnType<typeof stuntCourse>
   private readonly jump=makeJumpPose()
+  private readonly ride=makeRide()
+  private readonly lens=makeLens()
   private readonly local = makeTrackFrame()
   private readonly rival = makeTrackFrame()
   private readonly ahead = makeTrackFrame()
@@ -126,6 +131,7 @@ export class NetworkCircuit implements FieldMode {
     this.wakes=[]
     for(let i=0;i<selected.length;i+=4) this.wakes.push(wake(ctx,view,this.models,i))
     this.powers=new TrackPowers(ctx.track,ctx.light,ctx.winter)
+    this.powers.bindCars(this.models.map(({root},i)=>({root,id:view.racers[i].car.id})))
     this.stunts=stuntCourse(ctx.track,ctx.light,!!ctx.winter,'forks')
     ctx.root.add(this.powers.root,this.stunts.root)
     this.hud=new Hud(ctx.hud,view,{camera:0,tunes:{},motion:ctx.motion},this.camera,
@@ -192,6 +198,7 @@ export class NetworkCircuit implements FieldMode {
       this.trauma.reset()
       this.contact.reset()
       this.landing.reset()
+      this.thumps.reset()
       ctx.hud.classList.toggle('circuit-watching',follow!==this.link.slot)
       this.markers.forEach((marker,i)=>marker.classList.toggle('circuit-focus',view.order[i+1]===follow))
     }
@@ -202,6 +209,7 @@ export class NetworkCircuit implements FieldMode {
     let lift=0, pitch=0
     const frame=track.at(player.distance,this.local)
     const ahead=track.at(player.distance+14,this.ahead)
+    let hidden=0
     for(let i=0;i<this.models.length;i++) {
       const model=this.models[i], r=view.racers[i]
       const gap=r.distance-player.distance
@@ -210,7 +218,7 @@ export class NetworkCircuit implements FieldMode {
       const obscures=gap<0 && gap>-(tall?11:9) && Math.abs(r.lateral-player.lateral)<1.6
       model.root.visible=i===focus || (!obscures && Math.abs(gap)<350 &&
         (r.finished===null || view.time-r.finished<2))
-      if(!model.root.visible) continue
+      if(!model.root.visible) { hidden|=1<<i; continue }
       const at=track.at(r.distance,this.rival)
       const elevated=stuntFrame(track,r.distance,r.lateral,r.speed,at,this.jump)
       if(i===focus) {
@@ -226,7 +234,7 @@ export class NetworkCircuit implements FieldMode {
       this.facing.copy(at.forward).negate()
       model.root.quaternion.setFromRotationMatrix(this.basis.makeBasis(at.right,this.up,this.facing))
       model.root.rotateY(-r.yaw)
-      const twist=elevated?0:fitRoadContact(model.root,track,at,r)
+      const twist=applyReaction(model.root,view.items.states[i]?.reaction,view.items.states[i]?.react,r,track,view.order[i],motion,elevated)||elevated?0:fitRoadContact(model.root,track,at,r)
       if(motion) model.root.position.y+=view.hops[view.order[i]]*.16
       model.update(dt,r.speed,r.steer,r.brake,r.boost,motion,twist,view.countdown>0&&!i?view.rpm:undefined)
     }
@@ -236,7 +244,7 @@ export class NetworkCircuit implements FieldMode {
     // After finishing, see the cogs and oil warnings of the driver on camera.
     // HUD and engine feedback still belong to the local seat.
     view.items.playerIndex=focus
-    this.stunts.update(dt,scene,motion)
+    this.stunts.update(dt,scene,motion,false,NaN,NaN,hidden)
     this.powers.update(view,scene,motion)
     view.items.playerIndex=0
     chase.update(scene,frame,ahead,dt,motion,tall,false,false)
@@ -249,17 +257,23 @@ export class NetworkCircuit implements FieldMode {
       .addScaledVector(frame.right,player.lateral+MathUtils.clamp(bend*.42,-2.2,2.2)+player.yaw*2)
     target.y+=tall?.45:-.06
     const here=this.models[focus].root.position
-    const loop=aimRaceLoop(track,player.distance,here,eye,target)
-    if(!loop) {
-      eye.addScaledVector(frame.forward,-jumpPullback(lift,pitch))
-      eye.y+=lift+Math.min(1.35,lift*.13)
-      target.y+=lift-Math.max(0,pitch)*2.3-Math.min(lift*.18,2.1)
-    }
-    this.shake(dt,scene.impact,loop ? 0 : lift,player.speed,motion,eye,target,loop ? .5 : 1,here,
+    // The set-piece director places eye and target; a ring takes the side view.
+    const ride=rideAt(track,player.distance,this.ride)
+    const loop=ride.side
+    // Refilled in place: no allocation per frame. The eye and target are
+    // built on the base road, so the chase block raises them by the lift.
+    const lens=this.lens
+    lens.here=here; lens.eye=eye; lens.target=target; lens.forward=frame.forward; lens.right=frame.right
+    lens.lift=lift; lens.pitch=pitch; lens.raise=lift; lens.bumper=false; lens.rider=false; lens.reach=0
+    lens.split=false; lens.motion=motion
+    const shot=directCamera(track,player.distance,ride,lens)
+    // A surface piece's lift is no airtime: it thumps on its cues instead.
+    this.shake(dt,scene.impact,loop ? 0 : lift,loop ? 0 : landingLift(ride.spec,lift),player.distance,player.speed,
+      motion,eye,target,loop ? .5 : 1,here,
       focus===0 ? view.impactKind : 'car')
     // Match Stage.landscapeView for the projected roof/door indicators
     // and camera-relative rain, without a second render or a readback.
-    const fov=59+chase.zoom+this.trauma.fov
+    const fov=59+chase.zoom+this.trauma.fov+shot
     camera.aspect=window.innerWidth/Math.max(1,window.innerHeight)
     camera.fov=MathUtils.radToDeg(2*Math.atan(Math.tan(MathUtils.degToRad(fov*.5))*Math.max(1,1.23/camera.aspect)))
     camera.position.copy(eye)
@@ -276,15 +290,15 @@ export class NetworkCircuit implements FieldMode {
 
   // The field draw aims its lens from an eye and a target, which cannot
   // carry a roll. Shift both by the trauma offset and keep the horizon level.
-  private shake(dt:number, impact:number, lift:number, speed:number, motion:boolean, eye:Vector3, target:Vector3,
-    travel:number, at:Vector3, cause:ImpactCause) {
+  private shake(dt:number, impact:number, lift:number, carried:number, distance:number, speed:number, motion:boolean,
+    eye:Vector3, target:Vector3, travel:number, at:Vector3, cause:ImpactCause) {
     const { trauma, camera }=this
     this.hearing ??= impacts.subscribe(e=>trauma.hear(e,0,camera.position))
     if(dt>0) {
       // RaceFoley and StuntSound already play these with the same rule.
       const contact=this.contact.step(impact,dt)
       if(contact) impacts.emit({kind:'crash',intensity:contact,cause,seat:0,audio:false,x:at.x,y:at.y,z:at.z})
-      const landing=this.landing.step(lift,dt)
+      const landing=Math.max(this.landing.step(carried,dt),this.thumps.step(this.view.track,distance,speed,dt,this.view.time))
       if(landing) impacts.emit({kind:'landing',intensity:landing,cause:'landing',seat:0,audio:false,
         x:at.x,y:at.y,z:at.z})
     }

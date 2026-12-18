@@ -21,6 +21,7 @@ export function storyCall(play: Pick<StoryPlay,'chapter'|'cue'>) {
 
 export function hostCall(id: AtlasId, phase: string | undefined, index: number) {
   if (id==='sled') return phase==='intro' // Kristján at Brekka
+  if (id==='plough') return phase==='drive' // Bettý at Sæból
   if (id==='christmas') return (phase==='intro' && index===2) || phase==='drive' ||
     (phase==='finale' && index===1)
   return id==='roadworks' && phase==='outro' && index===1

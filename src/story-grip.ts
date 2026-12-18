@@ -2,6 +2,8 @@ import * as T from 'three'
 
 // Metres in the parked pair's frame. The shaft pivots around local +Z.
 export type StoryGrip={x:number,y:number,z:number,lean:number,hold:number}
+// Aron holds the staff this far above its foot, a little below his elbow.
+export const gripHeight=.73
 
 type Arm={
   shoulder:T.Group, elbow:T.Group, hand:T.Group,
@@ -44,7 +46,7 @@ export function makeFlagGrip(rig:T.Group,torso:T.Group,arm:Arm) {
     forward.set(0,-1,0).applyQuaternion(palm)
     pivot.copy(shoulder.position).applyQuaternion(torso.quaternion)
       .add(torso.position).multiplyScalar(.01).add(rig.position)
-    line.set(x-.635*Math.sin(lean),y+.635*Math.cos(lean),z)
+    line.set(x-gripHeight*Math.sin(lean),y+gripHeight*Math.cos(lean),z)
       .sub(a.copy(grasp).applyQuaternion(palm)).sub(pivot)
     const distance=T.MathUtils.clamp(line.length(),Math.abs(upper-lower),upper+lower)
     line.normalize()

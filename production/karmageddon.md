@@ -21,13 +21,13 @@ Tap **Nota / Use** to play the power shown on screen. The next one charges in fi
 | Right Joy-Con sideways | ZR | R |
 | Xbox layout | D-pad ↑ | D-pad ↓ |
 
-Karmageddon uses the gearshift buttons even with automatic transmission. The **Nota hlut / Use item** binding is for [circuit races](../docs/play-guide.md#circuit-racing).
+Karmageddon uses the gearshift buttons even with automatic transmission. In **Kassaveisla / Crate Party**, the default mode, the **Nota hlut / Use item** binding (**V** on the keyboard) fires the prize your car picked up, as it does in [circuit races](../docs/play-guide.md#circuit-racing). Set **Hlutir / Items** to **Bara árekstrar / Bumps only** to play without prizes.
 
 To remap the buttons, open **Stillingar → Stýringar og kvörðun / Settings → Controls & calibration**. Select your device and bind **Gíra upp / Shift up** for Use and **Gíra niður / Shift down** for Switch. A [single Joy-Con](../docs/controls.md#nintendo-switch-joy-cons) has separate bindings from the grip.
 
 ## Play together
 
-In the desktop app choose **Fjölspilun / Multiplayer** for 2–8 drivers on one LAN. The host selects Karmageddon and runs the match. Bots fill the field to six. Use the same build with **LAN protocol 5** on every computer. [Set up a room](../docs/play-guide.md#local-multiplayer).
+In the desktop app choose **Fjölspilun / Multiplayer** for 2–8 drivers on one LAN. The host selects Karmageddon and runs the match. Bots fill the field to six. Use the same build with **LAN protocol 6** on every computer. [Set up a room](../docs/play-guide.md#local-multiplayer).
 
 ## Why the powers?
 

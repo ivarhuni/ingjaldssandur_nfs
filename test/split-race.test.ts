@@ -7,6 +7,7 @@ import { Motion } from '../src/replay'
 import { SplitRace } from '../src/split-race'
 import { racingTracks } from '../src/tracks'
 import type { Drive } from '../src/types'
+import { onTodaysDeck } from './item-roster'
 
 const dt = 1 / 120
 const idle: Drive = {
@@ -73,7 +74,7 @@ test('two local pedals and slides stay independent through countdown, interpolat
   assert.equal(second.impactKind, 'car')
 })
 
-test('local inventories share each pickup once and remap shots, targets, queues and events', () => {
+test('local inventories share each pickup once and remap shots, targets, queues and events', () => onTodaysDeck(() => {
   const split = start(false, 'club')
   const { first, second } = split
   first.countdown = second.countdown = 0
@@ -103,9 +104,9 @@ test('local inventories share each pickup once and remap shots, targets, queues 
   split.step(dt, { ...gas, item: true }, idle)
   assert.ok(first.items.player.shield > 0)
   assert.equal(second.items.states[1].shield, first.items.player.shield)
-})
+}))
 
-test('the same tick honors both item presses, rear aim and autonomous AI use exactly once', () => {
+test('the same tick honors both item presses, rear aim and autonomous AI use exactly once', () => onTodaysDeck(() => {
   const split = start(false, 'club')
   const { first, second } = split
   first.countdown = second.countdown = 0
@@ -125,7 +126,7 @@ test('the same tick honors both item presses, rear aim and autonomous AI use exa
   split.step(dt, gas, gas)
   assert.equal(first.items.events.filter(e => e.kind === 'use').length, 3)
   assert.equal(second.items.events[0].age, dt)
-})
+}))
 
 test('both local Rookie drivers get surprise protection, but the AI still takes the hit', () => {
   const split = start()

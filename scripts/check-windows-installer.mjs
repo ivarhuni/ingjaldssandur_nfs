@@ -1,8 +1,8 @@
 // Walks the Windows setup through a family's upgrade path as the current user:
 // install N and save a profile, add a file of the player's own, upgrade to N+1
 // with one shipped file removed, uninstall, reinstall over the player's file and
-// the owner record that uninstall leaves, then uninstall again. CI runs it on a
-// clean windows-latest runner.
+// the owner record that uninstall leaves, then uninstall again. Run it on a
+// disposable Windows machine or account; there is no GitHub CI.
 //
 // On any other PC it is careful. It refuses to start, and refuses again just
 // before the first install, if this account has the game installed, its folder,

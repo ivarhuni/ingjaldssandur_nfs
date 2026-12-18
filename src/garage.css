@@ -43,6 +43,9 @@
 .garage-bench .build-stats b {margin-top:.12em;display:block;font-size:1.97em}
 .build-stats span {font:700 1em var(--display);margin-left:.3em;letter-spacing:0}
 .build-stats .gain {color:var(--ice)}
+/* The vehicle's fleet rating under each figure. Parts never move it. */
+.build-stats .pips {display:flex;margin:.42em 0 0;gap:.22em;font-size:1em}
+.build-stats .pip {width:1.05em;height:.46em}
 .build-stats .loss {color:#ffa281}
 .garage-bench .tuning {margin-bottom:1.6vh}
 .garage-bench :is(.adjust,.locked) {
