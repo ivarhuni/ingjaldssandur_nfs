@@ -71,7 +71,7 @@
     for (const k of ['mac', 'win']) {
       const asset = release[k];
       if (!asset) continue;
-      $$('[data-dl=' + k + ']').forEach(a => { a.href = asset.url; });
+      if (!bakedTag) $$('[data-dl=' + k + ']').forEach(a => { a.href = asset.url; });
       const info = $('[data-dl-info=' + k + ']');
       if (info) info.textContent = release.tag + ' · ' + (k === 'mac' ? '.dmg' : 'setup .exe') + ' · ' + mb(asset.size);
     }
@@ -79,9 +79,11 @@
   }
   function fetchRelease() {
     try { const c = JSON.parse(sessionStorage.getItem(CACHE) || 'null'); if (c && c.tag && (!bakedTag || c.tag === bakedTag)) { release = c; paintRelease(); return; } } catch (e) { /* no cache */ }
-    fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    const endpoint = bakedTag ? 'tags/' + bakedTag : 'latest';
+    fetch('https://api.github.com/repos/' + REPO + '/releases/' + endpoint, { headers: { Accept: 'application/vnd.github+json' } })
       .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(rel => {
+        if (bakedTag && rel.tag_name !== bakedTag) return;
         const find = re => { const a = (rel.assets || []).find(x => re.test(x.name)); return a ? { url: a.browser_download_url, size: a.size } : null; };
         release = {
           tag: rel.tag_name || '',
