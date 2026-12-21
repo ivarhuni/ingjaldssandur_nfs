@@ -38,6 +38,14 @@ export function gravelTravel(age: number, up: number) {
   return age - .52 * Math.max(0, age - first) - .42 * Math.max(0, age - 1.34 * first)
 }
 
+// A torn blade loses horizontal speed to the air. Match the shader's
+// continuous travel at first contact, so the height samples agree even
+// on a bank. Once caught in the grass it stays at the same point.
+export function bladeTravel(age:number, up:number, drag:number) {
+  const t = Math.min(age, up / 4.905)
+  return t / (1 + drag * t)
+}
+
 // The ground normal is proportional to (-dx, 1, -dz). During the skip
 // 48% of tangent velocity survives and 34% of normal velocity reverses.
 // Both contributions deflect the chip downhill. Integrate gravity over
@@ -94,6 +102,20 @@ export const tumble = /* glsl */ `
     run = min(age, first) + .08 * b;
     if (b > 0.) lift = .035 * burst;
     pigment.a *= 1. - smoothstep(.0, .085, b);
+  #endif
+  #ifdef CUT_GRASS
+    if (shade.x < 0.) {
+      // shape.z holds air resistance in place of a second ground slope.
+      // A flexible blade swings crosswind while aloft and catches on
+      // the ground on first contact. Both offsets vanish at touchdown.
+      float flight = min(age, first);
+      run = flight / (1. + shape.z * flight);
+      lift = max(0., flight * (shape.y - 4.905 * flight)) / (1. + .55 * shape.z * flight);
+      vec2 across = vec2(-motion.z, motion.x);
+      float sway = sin(41. * shape.w + 27. * flight);
+      p.xz += across * inversesqrt(.1 + dot(across, across)) * (lift * .38 * sway * wakeMotion);
+      slide = b;
+    }
   #endif
   p.xz += motion.xz * run;
   #if defined(FACETED) && !defined(POWDER)
@@ -154,7 +176,7 @@ export const tumble = /* glsl */ `
     #ifdef CUT_GRASS
       // The sign of the albedo selects a clipping in the same chip pool.
       // Narrow the hull to a blade and leave a raised, folded midrib.
-      if (shade.x < 0.) axes *= vec3(.40-.18*position.z,.14,1.6+.56*seed.y);
+      if (shade.x < 0.) axes *= vec3(.61-.24*position.z,.13,2.04+.63*seed.y);
     #endif
     vec3 chip = position * axes;
     #ifdef CUT_GRASS
@@ -167,10 +189,20 @@ export const tumble = /* glsl */ `
     #else
       float tumbleTime = age - b * .51 - slide * .39;
     #endif
+    #ifdef CUT_GRASS
+      if (shade.x < 0.) tumbleTime = 1.35 * run;
+    #endif
     float spin = tumbleTime * (16. + 25. * seed.z)
       * (1.17 - 17. * shape.x) * mix(.15, 1., wakeMotion);
     float pitch = shape.w * 61. + spin;
     float yaw = seed.x * 21. + spin * (.27 + seed.y * .62);
+    #ifdef CUT_GRASS
+      if (shade.x < 0.) {
+        // Turn broadside as the blade slows and lay it flat on contact.
+        float fold = smoothstep(.52 * first, first, age);
+        pitch = (1. - fold) * (1.24 * sin(seed.x * 13. + 28. * age) * wakeMotion + .28);
+      }
+    #endif
     vec2 turn = vec2(cos(pitch), sin(pitch));
     float support = .75;
     #ifdef FACETED
@@ -199,7 +231,11 @@ export const tumble = /* glsl */ `
       #ifdef CUT_GRASS
         if (shade.x < 0.) {
           vec3 stem = mix(vec3(.28,.63,.13),vec3(.88,1.16,.28),seed.y);
-          pigment.rgb = rockColour * stem * (.49 - shade.x);
+          // Sun through a blade warms the tip and shows the fold
+          // even when the broad side faces away from the camera.
+          float tip = smoothstep(-.68, .81, position.z);
+          pigment.rgb = rockColour * (stem * (.72 - shade.x)
+            + vec3(.56,.69,.11) * tip + vec3(.08,.21,.026));
         }
       #endif
     #endif

@@ -1,6 +1,7 @@
 import { cars, isTractor, makeTune } from './cars'
 import { airstrip, runwayFraction } from './airstrip'
-import { extraRoom } from './open-verges'
+import { collectVergeFilm } from './verge-film'
+import { extraRoom, shortFieldAhead } from './open-verges'
 import { bridge, descentWidth, isDescent, roadWidth } from './descent'
 import { kits, performance } from './performance'
 import { RaceItems, type PracticeRow } from './race-items'
@@ -45,6 +46,7 @@ export const gears = [.24, .395, .55, .705, .855, 1] as const
 export const redline = 7200
 export const idle = 900
 const recoveryCut = .35
+const guideHorizon = .46
 const gridOffset = 2.7
 const openingLines = [-1.3, 1.5, -.25] as const
 export const localGridSize = 12
@@ -150,6 +152,9 @@ class Chassis implements Racer {
   // Only local human drivers can leave the normal bank. Keep limit tied to
   // the road itself for recovery, grass, and the assisted corner speed plan.
   open = false
+  // Cosmetic state for local open races only. Never read by handling, items or AI.
+  declare filmLeft?: number
+  declare filmRight?: number
 
   openEdge(lateral: number) {
     if (!this.open) return
@@ -355,6 +360,7 @@ export class Race {
   private readonly rivalSpeed?: Float32Array
   private steeringConfidence = 0
   private steeringMean = 0
+  private fieldHold = 0
   readonly lapTimes: number[] = []
 
   private readonly stunts: ReturnType<typeof raceStunts>
@@ -451,6 +457,7 @@ export class Race {
     const boostTop = car.topSpeed / 3.6 * this.spec.top * this.spec.boost.top
     this.player = new Chassis(car, descent ? 0 : -17, descent ? 0 : gridOffset, track, boostTop, wind)
     this.player.open = !!track.openSides && !turn && isFullRace(track) && !(grid && 'partners' in grid)
+    if (this.player.open) this.player.filmLeft = this.player.filmRight = 0
     this.racers = [this.player]
     if (seat) {
       const host = seat.grid
@@ -817,13 +824,31 @@ export class Race {
     this.throttle *= clamp((-excess - .64) * .38, 0, 1)
   }
 
+  // A short field can close before the usual corner guide lets a driver
+  // reach it. Ease that correction only for uninterrupted steering toward
+  // an opening, never for a tap, a pedal-only lap or a change of mind.
+  private fieldIntent(dt: number, input: Drive) {
+    const lock = Math.abs(input.steer)
+    if (lock <= .6 || input.handbrake || input.brake >= .1 || this.drift.direction) {
+      this.fieldHold = 0
+      return 0
+    }
+    const side = input.steer < 0 ? -1 : 1
+    this.fieldHold = side * (dt + Math.max(0, side * this.fieldHold))
+    const held = clamp((Math.abs(this.fieldHold) - .16) / .18, 0, 1)
+    if (!held) return 0
+    const p = this.player
+    const gap = shortFieldAhead(this.track, p.distance, side, p.speed * guideHorizon)
+    return side * held * clamp((lock - .6) / .3, 0, 1) * clamp((gap - .5) / 2, 0, 1)
+  }
+
   // Predict lateral drift a fraction of a second ahead. Keep most of the
   // driver's steering near the centre and help more on the outside.
-  private guide(steer: number, limit: number) {
+  private guide(steer: number, limit: number, intent: number) {
     const p = this.player
     const descent = this.road.descent
     const command = steer
-    const horizon = descent ? .36 : .46
+    const horizon = descent ? .36 : guideHorizon
     const arc = this.road.sample(this.road.bend, p.distance + p.speed * .1)
     const pull = arc * p.speed ** 2 * (descent ? .56 : .64) / this.wind
     const offset = p.lateral + horizon * p.sideSpeed - pull * .041
@@ -835,7 +860,10 @@ export class Race {
       limit += 1.3 * ask * extraRoom(this.track, p.distance, offset < 0 ? -1 : 1)
     }
     const weight = clamp((Math.abs(offset) / limit - .28) / .51, 0, 1)
-    const edge = weight * weight * (3 - 2 * weight)
+    // Preserve the familiar correction near a fence. An early release
+    // must not leave the car sliding into the start of the taper.
+    const space = clamp((limit - Math.abs(p.lateral) - 1.19) / 1.8, 0, 1)
+    const edge = weight * weight * (3 - 2 * weight) * (1 - Math.max(0, side * intent) * space)
     const strength = (descent ? 20 : 22) * p.car.grip * this.spec.grip
     const compensation = clamp(pull / strength, -.85, .85)
     // On release the bank can be dozens of metres away. Use more lock
@@ -864,7 +892,7 @@ export class Race {
   // Anticipate the closing bank and spend lateral speed to return, even
   // under steering lock. The near sample keeps the tyres inside as the
   // taper ends. A stationary car cannot move sideways on its own.
-  private followBank(dt: number, bend: number, limit: number, room: number, riding: boolean) {
+  private followBank(dt: number, bend: number, limit: number, room: number, riding: boolean, intent: number) {
     const p = this.player, side = p.lateral < 0 ? -1 : 1
     const offset = Math.abs(p.lateral)
     let across = side * p.sideSpeed
@@ -877,6 +905,11 @@ export class Race {
       const ahead = (t: number) => extraRoom(this.track, p.distance + rate * t, side)
       across = Math.min(across, (spare + Math.min(room, ahead(.48)) - .65) / .48,
         (spare + ahead(.14) - .45) / .14, (spare + ahead(dt)) / dt)
+    } else if (side * intent > 0) {
+      // Ease into the same soft stop on approach. Never take extra room
+      // until the tyres have actually reached the opening.
+      const spare = limit - offset
+      across = Math.min(across, Math.max((spare - .65) / .48, across - 42 * dt), spare / dt)
     }
     p.sideSpeed = side * Math.max(-.42 * p.speed, across)
   }
@@ -977,9 +1010,10 @@ export class Race {
     // keyboard tap should move the car promptly but stop feeding lock after
     // release. Keep the gentler response on the mountain and with help on.
     const direct = !descent && !this.assisted
+    const intent = p.open && this.assisted ? this.fieldIntent(dt, input) : 0
     let steer = clamp(input.steer, -1, 1)
     if (this.drift.direction) steer = .23 * this.drift.direction + .77 * steer
-    else if (this.assisted && !input.handbrake && p.speed > 1) steer = this.guide(steer, limit)
+    else if (this.assisted && !input.handbrake && p.speed > 1) steer = this.guide(steer, limit, intent)
     const response = steer ? (direct ? 16 : 10) : (direct ? 22 : 14)
     p.steer = smooth(p.steer, steer, response, dt)
     const sliding = descent ? input.handbrake && p.speed > 10 && Math.abs(p.steer) > .23 : !!this.drift.direction
@@ -1002,7 +1036,10 @@ export class Race {
     const damping = (descent ? 3.1 : direct ? 3.08 : 2.55) - .95 * this.slide
     p.sideSpeed = clamp(smooth(p.sideSpeed, sideForce / damping, damping, dt), -.42 * p.speed, .42 * p.speed)
     if (this.reactionLock) p.sideSpeed *= Math.exp(-6 * dt)
-    if (p.open) this.followBank(dt, bend, limit, room, rideFloor(this.items.player, p.boostTop, p.wind) >= 0)
+    if (p.open) {
+      const riding = rideFloor(this.items.player, p.boostTop, p.wind) >= 0
+      this.followBank(dt, bend, limit, room, riding, intent)
+    }
     p.lateral += p.sideSpeed * dt
     const edge = limit + room
     if (Math.abs(p.lateral) > edge) {
@@ -1436,6 +1473,7 @@ export class Race {
     if (d.open) {
       // A contact may have moved the car to a different station after steering.
       d.lateral = d.contain(d.lateral)
+      collectVergeFilm(this.track, d, dt * d.speed)
     } else if (this.track.id === 'airport' || this.road.descent) {
       // Follow a closing verge without registering a false impact.
       const limit = d.limit
@@ -1489,6 +1527,7 @@ export class Race {
     p.sideSpeed = p.steer = p.yaw = this.slide = 0
     this.drift.clear(this)
     this.assistBraking = this.steeringConfidence = this.steeringMean = 0
+    this.fieldHold = 0
     p.speed = speed
     this.gear = 1
     this.shiftCut = recoveryCut

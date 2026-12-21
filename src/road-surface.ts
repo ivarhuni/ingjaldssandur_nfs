@@ -9,7 +9,8 @@ import { localGridSize } from './race'
 import { gravelSteps, gravelTexture, packedStone, siltPrint } from './road-gravel'
 import { drain, type Steps } from './steps'
 import { aggregateDetail, gravelSunlight } from './road-aggregate'
-import { airstrip } from './airstrip'
+import { airstrip, runwayBlend } from './airstrip'
+export { runwayBlend } from './airstrip'
 import { approach, bridge, deckHalfLength, descentWidth, isDescent, runout } from './descent'
 import { terrainFor } from './terrain-height'
 import { makeTrackFrame } from './tracks'
@@ -30,14 +31,6 @@ export function gateHalfSpan(track: Track) {
   if (track.id === 'airport') return airstrip.width / 2 + 1.6
   // A wider truss at Sæból frames the church from the starting grid.
   return track.width / 2 + (track.id === 'saebol' ? 3.5 : 1.75)
-}
-
-// The runway straddles the lap boundary. Blend the wide, level runway
-// shoulders into ordinary roadside verges just beyond its two ends.
-export function runwayBlend(track: Track, d: number) {
-  if (track.id !== 'airport') return 0
-  const along = (d > track.length / 2 ? d - track.length : d) + airstrip.start
-  return THREE.MathUtils.smoothstep(Math.min(along, airstrip.length - along), -12, 0)
 }
 
 // R/G are independent gravel normals, B is a coarse stone aggregate, A is a

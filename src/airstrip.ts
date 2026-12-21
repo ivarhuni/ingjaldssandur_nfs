@@ -27,6 +27,15 @@ export function runwayFraction(track: Track, distance: number) {
   return t * t * (3 - 2 * t)
 }
 
+// The runway straddles the lap boundary. Blend the wide, level runway
+// shoulders into ordinary roadside verges just beyond its two ends.
+export function runwayBlend(track: Track, d: number) {
+  if (track.id !== 'airport') return 0
+  const along = (d > track.length / 2 ? d - track.length : d) + airstrip.start
+  const u = Math.min(1, Math.max(0, (Math.min(along, airstrip.length - along) + 12) / 12))
+  return u * u * (3 - 2 * u)
+}
+
 const forward = { x: dx / length, z: dz / length }
 const right = { x: -forward.z, z: forward.x }
 

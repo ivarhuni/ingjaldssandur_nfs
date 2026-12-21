@@ -18,9 +18,11 @@ const finishes = new Set([
 // Project the same two scales of grit across the vinyl, bumper and trim.
 // The first follows the tyre spray up and back. The other breaks up the
 // edge of the film with mottling and small, isolated grains.
-const deposit = /* glsl */ `
+const deposit = (open: boolean) => /* glsl */ `
   #include <metalnessmap_fragment>
-  if (dustAmount > 0.) {
+  ${open ? `float roadFilm = 0., roadWet = 0., roadPile = 0.;
+  bool offRoad = max(dustVerge.x,dustVerge.y) > 0.;
+  if (dustAmount > 0. || offRoad) {` : 'if (dustAmount > 0.) {'}
     vec3 point = dustPosition;
     vec2 axle = dustAxles.xy;
     float radius = dustAxles.z;
@@ -66,31 +68,127 @@ const deposit = /* glsl */ `
     roughnessFactor = mix(roughnessFactor,.81,coverage);
     metalnessFactor *= 1.-coverage;
     totalEmissiveRadiance *= 1.-coverage;
+
+    ${open ? fieldFilm : ''}
   }
 `
 
+const fieldFilm = /* glsl */ `
+    // Fresh earth from the verge sits on top of the older mineral haze.
+    // Both axles use the same two filtered road samples as the haze.
+    if (offRoad) {
+      float load = mix(dustVerge.x,dustVerge.y,smoothstep(-.16,.16,point.x));
+      load *= 1.9 - .9*load;
+      roadWet = max(dustWeather,0.);
+      float salt = max(-dustWeather,0.);
+      float tuft = .63*fines.a + .37*grit.a;
+      float clot = smoothstep(.47,.71,.69*grit.a+.31*grit.b);
+      float chips = smoothstep(.555,.77,.50*grit.b+.29*fines.b+.21*grit.a);
+
+      // Measure height in tyre radii so the spray follows both a saloon's
+      // rolled lip and a tractor's raised guards. Two diverging jets rake
+      // back from the front opening. The rear throw curls round the hatch.
+      float h = point.y/radius;
+      float cut = h + .96*(tuft-.5) + .24*(grit.b-.5);
+      float rise = smoothstep(.24,1.75,offset.x);
+      float sweep = abs(cut - .53 - 1.43*rise);
+      float jet = 1.-smoothstep(.015,.24+.32*rise,sweep);
+      float wake = 1.-smoothstep(.024,.23+.14*rise,abs(cut-.55-.69*rise));
+      float fanTrail = (jet*(.19+.53*clot) + wake*.51) * spray.x;
+      float hub = min(abs(offset.x),abs(offset.y))/radius;
+      float lip = length(vec2(hub,cut-1.));
+      float ridge = 1.-smoothstep(1.10,1.62,lip);
+      float low = 1.-smoothstep(.62,1.47,cut);
+      float flank = belt * max(low, max(.93*ridge,fanTrail));
+      float cheek = smoothstep(.16,.82,width);
+      float plume = 1.-smoothstep(.62+.67*cheek,1.32+1.05*cheek,cut);
+      float rear = back * (.62+.44*cheek) * plume;
+      float body = max(flank,rear);
+      // Broken, higher flecks drift above the broad fans. Preserve the
+      // roof and glass line even on a loaded pass down a steep bank.
+      float fly = max(belt * max(ridge,spray.x), back * cheek);
+      float fringe = (1.-smoothstep(1.37,2.85,cut)) * fly;
+      float mask = body * (.54+.33*clot+.32*tuft)
+                 + fringe * (.31*clot+.81*chips);
+      mask *= 1.-smoothstep(2.17,2.76,h);
+      if (radius > .6) mask *= belt * (.43+.57*smoothstep(.24,.87,abs(offset.y)/radius));
+      #ifdef USE_MAP
+        // The number panel and small wordmark are printed into the
+        // side vinyl. Feather through both, on each row of the atlas.
+        if (radius < .6) {
+          vec2 ink = vec2(vMapUv.x,1.-vMapUv.y)*vec2(2048.,1024.);
+          vec2 row = min(abs(ink.y-vec2(174.,316.)),abs(ink.y-vec2(558.,700.)));
+          vec2 inset = max(abs(ink.x-vec2(606.,740.))/vec2(108.,181.),row/vec2(108.,19.));
+          mask *= .21+.79*smoothstep(.78,1.46,min(inset.x,inset.y));
+        }
+      #endif
+      roadFilm = min(.94,load*mask);
+      // Coarse cool stones in a warm cut, water-darkened loam, or the
+      // pale salt crust left after powder blows off the upper edge.
+      vec3 earth = mix(vec3(.316,.195,.087),vec3(.074,.046,.024),roadWet);
+      earth = mix(earth,vec3(.54,.664,.758),salt);
+      vec3 mineral = mix(vec3(.123,.151,.166),vec3(.048,.057,.062),roadWet);
+      earth = mix(earth,mineral,(1.-.67*salt)*(.51*clot+.39*chips));
+      earth *= .63+.54*grit.b+.35*tuft+.16*chips;
+      diffuseColor.rgb = mix(diffuseColor.rgb,earth,roadFilm);
+      roughnessFactor = mix(roughnessFactor,.88-.51*roadWet+.06*salt,roadFilm);
+      metalnessFactor *= 1.-roadFilm;
+      totalEmissiveRadiance *= 1.-roadFilm;
+      roadPile = roadFilm * (.00066+.0023*clot+.0017*chips);
+    }
+`
+
+const mineralFilm = deposit(false)
+const vergeFilm = deposit(true)
+
+// Convert the local change in deposit height (metres) to a slope on the
+// panel in view space. A minimum footprint limits relief at grazing angles
+// and on close cameras. Larger footprints naturally lose the fine grains.
+const relief = /* glsl */ `
+  #include <normal_fragment_maps>
+  if (offRoad) {
+    vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+    vec3 s = cross(dy,normal), t = cross(normal,dx);
+    float area = dot(dx,s);
+    vec3 slope = dFdx(roadPile)*s + dFdy(roadPile)*t;
+    if (roadFilm > 0.)
+      normal = normalize(normal - sign(area)*slope/max(abs(area),.000021));
+  }
+`
+
+const topcoat = /* glsl */ `
+  #include <lights_physical_fragment>
+  #ifdef USE_CLEARCOAT
+    material.clearcoat *= 1.-roadFilm*(.96-.42*roadWet);
+    material.clearcoatRoughness = mix(material.clearcoatRoughness,.63-.37*roadWet,roadFilm);
+  #endif
+`
+
 export function fitRoadDust(car:VehicleModel,track:Track,grain:T.Texture,wet:boolean,winter=false) {
-  if(!onGravel(track)) return
+  if(!onGravel(track) && !(track.openSides && activeGraphics().shader==='high')) return
   const {front,rear,radius}=car.axles
-  const amount=new T.Uniform(0)
+  const amount=Object.assign(new T.Uniform(0),{verge:new T.Vector2()})
   // Dry snow catches on the sills with the grit. Leave the warm paint
   // visible through it, especially on the tall red tractor guards.
   // Match the powder coming off the tyres on mixed graphics settings.
   const snow=winter && !wet && activeGraphics().particles==='high'
   const uniforms={
     dustAmount:amount,
+    dustVerge:{value:amount.verge},
+    dustWeather:{value:snow ? -1 : wet ? 1 : 0},
     dustAxles:{value:new T.Vector4(front,rear,radius,car.lamps.halfWidth)},
     dustTone:{value:snow ? new T.Vector4(.54,.656,.764,.68)
       : wet ? new T.Vector4(.127,.098,.071,.98) : new T.Vector4(.299,.268,.213,1)},
     dustGrain:{value:grain},
   }
-  applyTreadDust(car.root,amount,wet,snow)
+  const detailed=track.openSides && activeGraphics().shader==='high'
+  applyTreadDust(car.root,amount,wet,snow,detailed ? amount.verge : undefined)
   for(const node of car.lamps.frame.children) {
     if(!(node instanceof T.Mesh)) continue
     const mat=node.material
     if(!(mat instanceof T.MeshStandardMaterial) || !finishes.has(mat.name)) continue
     const compile=mat.onBeforeCompile, key=mat.customProgramCacheKey()
-    mat.customProgramCacheKey=()=>key+'-dust-1'
+    mat.customProgramCacheKey=()=>key+(detailed?'-dust-2':'-dust-1')
     mat.onBeforeCompile=(shader,renderer)=>{
       compile.call(mat,shader,renderer)
       Object.assign(shader.uniforms,uniforms)
@@ -103,7 +201,14 @@ export function fitRoadDust(car:VehicleModel,track:Track,grain:T.Texture,wet:boo
         uniform sampler2D dustGrain;
         uniform vec4 dustAxles, dustTone;
         uniform float dustAmount;
-      `+shader.fragmentShader.replace('#include <metalnessmap_fragment>',deposit)
+      `+shader.fragmentShader.replace('#include <metalnessmap_fragment>',detailed ? vergeFilm : mineralFilm)
+      if(detailed) shader.fragmentShader=`
+        #define ROAD_FILM
+        uniform vec2 dustVerge;
+        uniform float dustWeather;
+      `+shader.fragmentShader
+        .replace('#include <normal_fragment_maps>',relief)
+        .replace('#include <lights_physical_fragment>',topcoat)
     }
   }
   return amount

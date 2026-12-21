@@ -57,6 +57,9 @@ const film = (clearing: string, detailed: boolean) => /* glsl */`
   // distant pinpricks into the underlying film. One sample either way.
   vec4 water = texture2D(beadMap,panel*${detailed ? '1.08,.58' : '1.69,.35'});
   float wet = .49 + .51*axis.y;
+  #ifdef ROAD_FILM
+    wet *= 1. - .78 * roadFilm;
+  #endif
   ${clearing}
   ${detailed ? `
   // A droplet magnifies the lower rim and catches a thin sky reflection
@@ -77,6 +80,9 @@ const lacquer = /* glsl */`
   // Keep the broad wet reflections pigmented. Only the thin grazing
   // highlights and the reflection in the glass approach the sky colour.
   vec3 tint = mix(.46 + .54*diffuseColor.rgb,vec3(1.),max(edge,coatGlass));
+  #ifdef ROAD_FILM
+    tint *= 1. - .69 * roadFilm;
+  #endif
   outgoingLight *= .97 + .03*opening + .10*diffuseColor.rgb;
   outgoingLight += tint * (sceneTint * (.082 + .29*grazing + .028*coatGlass)
       + cloud * line * (.12+.27*edge) + vec3(.025,.061,.086)*(grazing+.25*road));

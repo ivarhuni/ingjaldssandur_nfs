@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { runwayFraction } from '../src/airstrip'
 import { cars, makeTune } from '../src/cars'
+import { courseGeneration } from '../src/course-cards'
 import { splitRivals } from '../src/cup'
 import { ride, rideShoulder, rideTime } from '../src/item-ride'
 import { withOpenSides } from '../src/open-track'
@@ -83,6 +84,38 @@ test('pedal-only aid holds the ordinary line and releasing a deliberate turn bri
   }
   assert.ok(released && Math.abs(free.player.lateral) < free.player.limit - 2)
   assert.equal(free.impact, 0)
+})
+
+if (courseGeneration === 4) test('corner assist lets a held turn enter short fields but resists taps', () => {
+  for (const [id, side, from, end] of [
+    ['vonarland', 1, 893.75, 961.75],
+    ['airport', -1, 1523.25, 1600],
+    ['airport', 1, 1523.25, 1600],
+  ] as const) {
+    const track = racingTracks.find(t => t.id === id)!
+    for (const mode of ['hold', 'approach', 'abort', 'taps'] as const) {
+      const approach = mode === 'approach' || mode === 'abort'
+      const race = start(track, approach ? from - 28 : from, true)
+      const p = race.player, label = id + ' ' + side + ' ' + mode
+      p.lateral = side * p.limit * .47
+      let peak = 0, outside = 0
+      for (let n = 0; p.distance < end + 12 && n < 10 / dt; n++) {
+        const last = p.lateral, speed = p.sideSpeed
+        const lift = mode === 'taps' ? n % 20 >= 16 : mode === 'abort' && p.distance > from - 4
+        race.step(dt, { ...gas, steer: lift ? 0 : side })
+        const beyond = side * p.lateral - p.limit
+        peak = Math.max(peak, beyond)
+        if (beyond > 2) outside += dt
+        assert.ok(beyond <= extraRoom(track, p.distance, side) + 1e-8, label)
+        assert.ok(Math.abs(p.lateral - last - p.sideSpeed * dt) < 1e-7, label)
+        assert.ok(Math.abs(p.sideSpeed - speed) < .55, label)
+        assert.equal(race.impact, 0, label)
+      }
+      if (mode === 'taps' || mode === 'abort') assert.ok(peak < 2, label)
+      else assert.ok(peak > 2.5 && outside > .5, label)
+      assert.ok(p.distance >= end && Math.abs(p.lateral) < p.limit, label)
+    }
+  }
 })
 
 test('the runway stays firm right to its edge and the grass beyond can be driven from rest', () => {

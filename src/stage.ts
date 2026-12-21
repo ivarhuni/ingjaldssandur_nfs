@@ -55,6 +55,7 @@ import { GarageInspection, type InspectionPart } from './garage-inspection'
 import { rainLight } from './rain-light'
 import { makeRain } from './rain'
 import { applyRainFinish } from './rain-paint'
+import { onGravel } from './road-kind'
 import { fitRoadDust, dustLoad } from './road-dust'
 import { makeSpray } from './spray'
 import { TrainingArt } from './training-art'
@@ -131,7 +132,7 @@ export class Stage {
   private dragging = false
   private touchX = 0
   private spinDelay = 0
-  private vehicles: (VehicleModel & {dust?:T.Uniform<number>, pool?:T.Object3D})[] = []
+  private vehicles: (VehicleModel & {dust?:ReturnType<typeof fitRoadDust>, pool?:T.Object3D})[] = []
   private grid?:GridDetail
   private roadLights?: RoadLights
   private tourSky?: T.WebGLCubeRenderTarget
@@ -1125,7 +1126,10 @@ export class Stage {
       // Photo mode can reveal the player immediately from bumper view.
       // Keep the hidden chassis in step with its tyres and reflected lights.
       if(i && !car.root.visible) continue
-      if(car.dust) car.dust.value = dustLoad(r.distance)
+      if(car.dust) {
+        car.dust.value = onGravel(track) ? dustLoad(r.distance) : 0
+        car.dust.verge.set(r.filmLeft ?? 0, r.filmRight ?? 0)
+      }
       const frame = i ? track.at(r.distance,this.rival) : track.at(r.distance,this.cameraLane)
       const elevated = !!this.stunts && stuntFrame(track,r.distance,r.lateral,r.speed,frame,this.jump)
       if (!i && elevated) {

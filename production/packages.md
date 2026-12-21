@@ -1,8 +1,26 @@
-# Family builds · 14 December 2026
+# Family builds · 21 December 2026
 
 [How to install](../docs/install.md) · [Play together](../docs/play-guide.md#pick-a-race) · [What the drivers found](playtests.md) · [Film](heim.md)
 
 [Meet the fifteen drivers](racing.md) or choose **Hraðkeppni / Quick race** for a first game on the longer circuits. For two drivers sharing a controller, **Skiptast á / Pass & play** keeps the same setup and gives each player a plate. Use **Stillingar → Tónlistin mín** to turn off individual songs in your own library. The installers stay in `release/` outside Git.
+
+## Public release 1.5.0
+
+[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.5.0) · published 21 December 2026 from private commit `4b156d6edb82d9a1f9071cbe5bc383f9a2c835ff`, public commit `5cc5dc855132363a27d0d872b7eb6b570293e990`.
+
+On Mac, use the DMG or ZIP for Apple silicon. On Windows, use the x64 setup or ZIP. The HTML file opens offline. All computers in a local race need protocol 8.
+
+| File | SHA-256 |
+| --- | --- |
+| `need-for-sandur-1.5.0-darwin-arm64.dmg` | `07decd60f6290d68dd05055d123c58563980c06a7cdcd790b2c639072f72d037` |
+| `need-for-sandur-1.5.0-darwin-arm64.zip` | `2bdca6185a4e2e99061744a4c62eb5d75f880ab337c263adda6e134358db2f5c` |
+| `need-for-sandur-1.5.0-win32-x64-setup.exe` | `86e12a7de2bf34f3f621523e22897b80c4287ec98158ad47773a39c4d1cc4cac` |
+| `need-for-sandur-1.5.0-win32-x64.zip` | `fdb478d1ad672d9e9ba1e46cac486c14f2908cc94520ffc7a39fed8a7e79b2d8` |
+| `need-for-sandur-1.5.0.html` | `508a221f22ff7f78e504996f0da5c6431247f43bbfd3edce32a3ab17e48d9c7a` |
+| `grjot-og-glod.mp4` | `183b2637957332ecfc7c585dda7e12721cbd8837f941442ccc2e69656b8fb247` |
+| `ljosin-i-dalnum.mp4` | `4cb83e93be5d21892b6f139a0e206780b5d1e6102bd9635a6734d16a1b4dd48a` |
+
+The release checks launched the packaged game on macOS and checked the Windows archives and executables on the Mac. Playing on a Windows PC and driving with a physical controller remain unverified.
 
 ## Public release 1.4.0
 

@@ -11,8 +11,8 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const RELEASES = 'https://github.com/ivarhuni/ingjaldssandur_nfs/releases'
 const MB = 1e6
 // GitHub Pages takes 1 GB in all and 100 MB a file; these keep a visit light. A film loads only when played.
-// Two premieres and five archive films leave 1.5 MB for subtitle tracks.
-const BUDGET = { main: 28 * MB, archive: 12.5 * MB, media: 120 * MB, poster: 90 * 1e3 }
+// Two premieres and seven archive films leave 2 MB for subtitle tracks.
+const BUDGET = { main: 24 * MB, archive: 10 * MB, media: 120 * MB, poster: 90 * 1e3 }
 // How a film is encoded by tier (data-tier in index.html): the main trailers in 720p, the archive smaller.
 const TIERS = { main: { width: 1280, height: 720, crf: 24, video: 2000 }, archive: { width: 1024, height: 576, crf: 25, video: 1300 } }
 const AUDIO = 128 // kbit/s
@@ -74,14 +74,14 @@ function encode(slot, src, info, tier) {
   const { width, height, crf, video: cap } = TIERS[tier]
   // The cap follows the film's length, so a long film still lands under its budget (3% is kept for the container).
   const rate = Math.min(cap, Math.floor(BUDGET[tier] * 0.97 * 8 / 1000 / Number(info.format.duration) - AUDIO))
-  const target = join(cache, [slot, height, crf, rate, st.size, Math.round(st.mtimeMs)].join('-') + '.mp4')
+  const target = join(cache, [slot, 'av', height, crf, rate, st.size, Math.round(st.mtimeMs)].join('-') + '.mp4')
   if (existsSync(target)) return target
   mkdirSync(cache, { recursive: true })
   const video = info.streams.find(s => s.codec_type === 'video')
   const [num, den] = String(video.avg_frame_rate || '30/1').split('/').map(Number)
   const fps = Math.min(30, den ? num / den : 30)
   console.log('Encoding ' + slot + ' for the web (' + width + 'x' + height + ', H.264 High, CRF ' + crf + ', ' + rate + ' kbit/s cap)...')
-  run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-map_metadata', '-1',
+  run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-map_metadata', '-1', '-map_chapters', '-1',
     '-vf', 'scale=' + width + ':' + height + ':force_original_aspect_ratio=decrease,pad=' + width + ':' + height + ':(ow-iw)/2:(oh-ih)/2,fps=' + fps,
     '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-preset', 'slow', '-crf', String(crf), '-maxrate', rate + 'k', '-bufsize', 2 * rate + 'k',
     '-c:a', 'aac', '-b:a', AUDIO + 'k', '-movflags', '+faststart', target + '.part.mp4'])
@@ -156,7 +156,8 @@ for (const [block, slot] of slots) {
   let t = null
   if (!flag('keep-posters') && tools.ffmpeg && tools.cwebp && duration) {
     const preferred = Number(posterAt[slot] ?? (block.match(/data-poster-at="(\d+(?:\.\d+)?)"/) || [])[1] ?? 0)
-    t = poster(slot, film, duration, preferred)
+    // Do not upscale a 576p archive encode or carry its compression artifacts into the poster.
+    t = poster(slot, src, duration, preferred)
   }
   html = html.replace(block, () => next)
   note('Slot ' + slot + ': ' + (size / MB).toFixed(1) + ' MB, ' + duration + ' s' + (subtitled ? ', Icelandic subtitles' : '') + (t !== null ? ', poster from ' + t + ' s' : ', committed poster'))

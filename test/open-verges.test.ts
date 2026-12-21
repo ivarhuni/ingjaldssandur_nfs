@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { airstrip, runwayFraction } from '../src/airstrip'
-import { courseCard } from '../src/course-cards'
+import { courseCard, courseGeneration } from '../src/course-cards'
 import { extraRoom, vergeEdge } from '../src/open-verges'
 import { withOpenSides } from '../src/open-track'
 import { raceStunts } from '../src/race-stunts'
@@ -100,10 +100,64 @@ test('the sprint opens wide and fixed poles and low flying fabric stay clear', (
   assert.equal(extraRoom(terns, points['tern.finish'] + 70, 1), 0)
 })
 
+const shortFields = [
+  ['vonarland', 1, 893.75, 961.75],
+  ['airport', -1, 1523.25, 1600],
+  ['airport', 1, 1523.25, 1600],
+] as const
+
+if (courseGeneration === 4) test('short fields open smoothly between the protected crossings', () => {
+  for (const [id, side, start, end] of shortFields) {
+    const track = racingTracks.find(t => t.id === id)!
+    const width = (s: number) => extraRoom(track, s, side)
+    let usable = 0
+    for (let s = start - 12; s <= end + 12; s += .125) {
+      const w = width(s)
+      if (s <= start || s >= end) assert.equal(w, 0, id)
+      if (w >= 4) usable += .125
+      if (id === 'vonarland') assert.equal(extraRoom(track, s, -1), 0)
+      // Match the existing maximum taper and rate of change of taper,
+      // including the shoulders and crown between ordinary six-metre knots.
+      assert.ok(Math.abs(width(s + .01) - w) <= .267 * .01)
+      assert.ok(Math.abs(width(s + .01) - 2 * w + width(s - .01)) < .09 * .01 ** 2)
+    }
+    assert.ok(width((start + end) / 2) > 8, id)
+    assert.ok(usable >= 34, id)
+  }
+})
+
 // Exercise the actual rendered triangles in the optional circuit sweep.
 // Offset stations from the generator's integral metre samples.
 if (process.env.SANDUR_RACE_SWEEP === '1') {
-  const { sweepTracks } = await import('./course-harness')
+  const { sweepTracks, heldAccelerator } = await import('./course-harness')
+  if (courseGeneration === 4) test('a CX-30 can turn out from the lane and rejoin before each crossing', async () => {
+    const { Race } = await import('../src/race')
+    const { cars, makeTune } = await import('../src/cars')
+    const car = cars.find(c => c.id === 'cx30')!
+    for (const [id, side, start, end] of shortFields) {
+      const track = withOpenSides(racingTracks.find(t => t.id === id)!, true)
+      const race = new Race(track, car, makeTune(car), false, 'club', 0, false)
+      race.countdown = 0
+      race.gear = 2
+      for (const rival of race.racers.slice(1)) rival.finished = 0
+      race.items.step = () => {}
+      const p = race.player
+      Object.assign(p, { distance: start, speed: 18, lateral: side * p.limit * .45 })
+      let peak = 0, away = 0
+      while (p.distance < end && race.time < 10) {
+        const previous = p.lateral
+        race.step(1 / 120, { ...heldAccelerator, steer: side })
+        const outside = side * p.lateral - p.limit
+        peak = Math.max(peak, outside)
+        if (outside > 2) away++
+        assert.ok(outside <= extraRoom(track, p.distance, side) + 1e-8)
+        assert.ok(Math.abs(p.lateral - previous - p.sideSpeed / 120) < 1e-7)
+        assert.equal(race.impact, 0)
+      }
+      assert.ok(peak > 3.5 && away >= 120, id)
+      assert.ok(p.distance >= end && Math.abs(p.lateral) <= p.limit, id)
+    }
+  })
   for (const track of sweepTracks(racingTracks)) test(track.id + ' has dry, graded verges clear of bridges, pads and other roads', () => {
     const terrain = terrainFor(track)
     for (let s = .5; s < track.length; s++) {

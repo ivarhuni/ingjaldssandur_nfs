@@ -167,6 +167,10 @@ export class Motion {
       r.boost=b.boost
       r.brake=b.brake
       r.finished=b.finished
+      if(b.open) {
+        r.filmLeft=b.filmLeft
+        r.filmRight=b.filmRight
+      }
       // Each hit owns a distinct mark. Never rewind a new one into the
       // previous hit or carry a spin over a recovery or release.
       r.reaction=b.reaction

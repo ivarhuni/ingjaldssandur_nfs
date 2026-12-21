@@ -1,6 +1,6 @@
 # Ingjaldssandur · Jói Afi and Aron Máni
 
-18 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Saman](../../media/saman.mp4) · [Á fullri ferð](../../media/a-fullri-ferd.mp4)
+21 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Ljósin í dalnum](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.0/ljosin-i-dalnum.mp4) · [Grjót og glóð](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.0/grjot-og-glod.mp4)
 
 [![Family map](../../docs/images/saga/valley.png)](../story.md)
 
@@ -12,6 +12,22 @@ Start at **Saga → Hve margir spila? → Hver keyrir?**. Pick one or two player
 
 The two leads stay silent. Relatives have Icelandic voice cues and both languages have captions. Keep the user’s songs in their own library. The old family preset migrates to Jói Afi. His driver ID and earned finishes stay the same.
 
+## Release 1.5.0 · 21 December 2026
+
+[Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.5.0) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-150) · [Release notes](../../scripts/release/notes/v1.5.0.md) · [Ljósin í dalnum](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.0/ljosin-i-dalnum.mp4) · [Grjót og glóð](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.0/grjot-og-glod.mp4)
+
+The private source was `4b156d6edb82d9a1f9071cbe5bc383f9a2c835ff`. The public game is `5cc5dc855132363a27d0d872b7eb6b570293e990` and the website is `64726422e64f074b5339a2484ccba4c67c5aa7c0`. The publisher verified the downloads and the live website. All 22 local checks passed on the private source. Windows binaries were inspected on the Mac. A physical controller, a Windows playthrough and a family listening session are still open.
+
+Try **Hraðkeppni → Ástún → Út fyrir braut**. Drive left at 2.43 km for a pair of field prizes. The [track guide](../../docs/tracks.md#drive-off-track) lists one opening on each of the 11 circuits. Solo and split-screen share the setting per circuit. The course still sets forward progress. The switch starts off, and turning it on keeps results out of records. Story, Cup, time trials and network races use the usual boundaries.
+
+Try the opening lap, the lights going out, the chalk drawing and the ten chapters in order. In Bíó, try replaying a film and skipping with either pedal. The radio comes in between songs and yields to dialogue. On a local network, update all computers to protocol 8 together.
+
+The first public export had one unexplained lap inset sample count mismatch. The identical export passed all 4,181 tests on rerun. In headless Chromium the route and roadside widths matched at all 624,030 stations across 1,210 open and standard pairs. Keep checking the inset when changing circuits.
+
+Immediate rematches were much quicker on this Mac. A first start varied by run. Four more pairs at Brekka put the median frame interval near 15 ms in both builds, with longer pauses at the slow end in 1.5.0. Other applications used the GPU during those measurements. Check a real monitor before making a frame-rate claim.
+
+Every public release still needs the packaged Mac launch, refocus and input checks. They bring the app to the front.
+
 ## Release 1.4.0 · 18 December 2026
 
 [Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.4.0) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-140) · [Release notes](../../scripts/release/notes/v1.4.0.md)
@@ -20,11 +36,7 @@ Built from private commit `be11971265f88deae442a1389eb4f7a7f378faa4`, published 
 
 The full local CI passed on `d7728a3`, including the timed duel, warm-up and load-focus checks on a quiet machine. The release commit adds one change to a check script. Every release stage passed on the published build. The website step first timed out because GitHub's build list never showed the new commit; the script now also accepts the Pages deployment, and the site-only run then passed with every live file identical. Nobody has listened to the three new films; their sound was only measured. Physical controllers and native Windows play remain untested.
 
-Known and not fixed: the last-lap note (`data-split` in `src/hud.ts`) sits behind the item reel.
-
-Waiting for 1.5.0, unmerged: spitfire, the new menus (shell, settings, Brekka), split layout, and the story lanes heli, roadworks, bakery, saga-spine and saga-block.
-
-The release check opens the real app about ten times and takes focus, because the 16 December crash came from focus and visibility changes. Run it when nobody is using the Mac. Closing one of those windows fails the stage.
+Known at 1.4.0 — the last-lap note (`data-split` in `src/hud.ts`) sits behind the item reel.
 
 ## Graphics build · fcfe263
 

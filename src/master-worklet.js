@@ -46,15 +46,19 @@ export class PeakLimiter {
       if (Math.abs(a[i]) >= safe || Math.abs(b[i]) >= safe) inspectUntil = index + taps
       const centre = index - radius, mid = centre & mask
       let peak = Math.max(Math.abs(left[mid]), Math.abs(right[mid]))
-      if (index < inspectUntil) for (let p = 0; p < 3; ++p) {
-        let x = 0, y = 0
-        const h = kernels[p]
-        for (let k = 0; k < taps; k++) {
-          const j = (centre - radius + 1 + k) & mask
-          x += h[k] * left[j]
-          y += h[k] * right[j]
+      if (index < inspectUntil) {
+        // All three fractional phases read the same stereo window. Preserve
+        // the accumulation order within each phase while sharing those reads.
+        const h1 = kernels[0], h2 = kernels[1], h3 = kernels[2]
+        let x1 = 0, y1 = 0, x2 = 0, y2 = 0, x3 = 0, y3 = 0
+        for (let n = 0; n < taps; n++) {
+          const at = (centre - radius + 1 + n) & mask
+          const x = left[at], y = right[at]
+          x1 += h1[n] * x; y1 += h1[n] * y
+          x2 += h2[n] * x; y2 += h2[n] * y
+          x3 += h3[n] * x; y3 += h3[n] * y
         }
-        peak = Math.max(peak, Math.abs(x), Math.abs(y))
+        peak = Math.max(peak, Math.abs(x1), Math.abs(y1), Math.abs(x2), Math.abs(y2), Math.abs(x3), Math.abs(y3))
       }
       while (start < end && expire[start & mask] < index) ++start
       while (start < end && maximum[(end - 1) & mask] <= peak) --end

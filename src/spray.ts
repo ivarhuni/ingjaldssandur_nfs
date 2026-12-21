@@ -6,35 +6,24 @@ import { bridge, deckHalfLength, descentWidth, isDescent } from './descent'
 import { bridgeGravel } from './road-624'
 import { onGravel, roadStations, runwayBlend } from './road-surface'
 import { openGround } from './open-contact'
+import { landAt } from './terrain-height'
 import { extraRoom } from './open-verges'
 import { isRacingTrack, makeTrackFrame } from './tracks'
 import { fordDepth } from './race-fords'
 import { makeJumpPose } from './race-jumps'
 import { liftOffRoad } from './set-piece-director'
 import { ContactOnset, LandingOnset, type Impact, type ImpactCause } from './impact-events'
-import { bankTravel, gravelTravel, lugPrint, stoneLight, stoneShape, tumble, tyreWake, wakeUniforms } from './tyre-wake'
+import { bankTravel, bladeTravel, gravelTravel, lugPrint, stoneLight, stoneShape, tumble, tyreWake, wakeUniforms } from './tyre-wake'
 import { rainEmitter, rainFragment, rainVertex } from './rain-spray'
 import { particleDetail } from './particle-detail'
 import { activeGraphics } from './graphics'
 import { skyDirection, type SkyLight } from './sky'
 import type { SceneState } from './replay'
-import type { Car, Track, TrackFrame, Vehicle } from './types'
+import { rearFootprints } from './rear-footprints'
+export { rearFootprints } from './rear-footprints'
+import type { Track, TrackFrame, Vehicle } from './types'
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
-
-// Contact centres match the axle placement in vehicle.ts and tractor.ts.
-// Metres from centre to rear axle, half track, width of the contact patch,
-// and rolling radius for the staggered tractor lugs.
-export const rearFootprints: Record<Car['id'], readonly [number, number, number, number?]> = {
-  motorbike: [.735, 0, .206],
-  lundi: [1.10, .8325, .261], toggi: [1.26, .832, .294],
-  rover: [1.1176, .7835, .254],
-  cx30: [1.36, .820, .233], cx3: [1.34, .785, .224],
-  volvo: [1.24, .785, .223], lancer: [1.23, .765, .226],
-  legacy01: [1.29, .785, .227], legacy03: [1.32, .795, .229], corolla: [1.20, .750, .22],
-  massey: [1.18, .99, .55, .92], 'massey-rally': [1.18, .99, .55, .92],
-  'massey-rod': [1.18, .92, .69, .76], 'massey-super': [1.10, .92, .69, 1.01], 'massey-max': [1.18, .92, .69, .86],
-}
 
 // A small tileable noise field, independent of camera motion. Its fine grains
 // and broader billows share a lookup in the spray and tread fragment shaders.
@@ -211,6 +200,9 @@ const vertex = /* glsl */ `
   attribute vec4 motion;  // velocity (or skid endpoint) + lifespan
   attribute vec4 shape;   // parameters specific to each pool
   attribute vec4 shade;
+  #ifdef FIELD_PRINT
+    attribute vec2 camber;
+  #endif
   #ifdef PLUME
     varying vec2 eddy;
     uniform vec3 splitLane;
@@ -250,7 +242,16 @@ const vertex = /* glsl */ `
       // endpoints, so neighbouring segments still meet on a slide.
       float along = q.y * 0.5 + 0.5;
       p = mix(p, motion.xyz, along);
-      p.xz += q.x * mix(shape.xy, shape.zw, along);
+      #ifdef FIELD_PRINT
+        // Each endpoint carries the contact in the sign of its pressure.
+        // Join neighbouring segments even while only one end is in grass.
+        float grass = step(mix(shade.x, shade.y, along), -.0001);
+        float crossStep = q.x * (1. + .54 * grass);
+        p.xz += crossStep * mix(shape.xy, shape.zw, along);
+        p.y += crossStep * mix(camber.x, camber.y, along);
+      #else
+        p.xz += q.x * mix(shape.xy, shape.zw, along);
+      #endif
       // Negative steps suppress chevrons, including on wide slicks.
       phase = vec2(shade.z + abs(shade.w) * along, 0.);
       #ifdef GRAVEL
@@ -267,6 +268,14 @@ const vertex = /* glsl */ `
           float settled = smoothstep(.013, .16, age - shade.w * (1. - along));
           local.x *= 1. + .37 * settled;
           pigment.a *= 1. - .38 * settled;
+        }
+      #endif
+      #ifdef FIELD_PRINT
+        // World-space fibres stay in place as a tyre slides over them.
+        pigment = vec4(p.xz * .243, grass, pigment.a);
+        if (grass > 0.) {
+          pigment.a = abs(mix(shade.x, shade.y, along)) * (1. - smoothstep(.18, .94, f));
+          local = q;
         }
       #endif
       vec4 camera = modelViewMatrix * vec4(p, 1.);
@@ -457,6 +466,9 @@ const vertex = /* glsl */ `
 const fragment = /* glsl */ `
   ${wakeUniforms}
   uniform sampler2D flow;
+  #ifdef FIELD_PRINT
+    uniform vec3 straw;
+  #endif
   #ifdef PLUME
     varying vec2 eddy;
   #endif
@@ -467,6 +479,12 @@ const fragment = /* glsl */ `
     vec4 c = pigment;
     #ifdef PRINT
       float u = local.x;
+      #ifdef FIELD_PRINT
+        float field = pigment.b;
+        float pressure = pigment.a;
+        vec2 fibres = mat2(1.59,1.41,-1.13,2.8) * pigment.rg;
+        c.rgb = vec3(.009, .012, .018);
+      #endif
       float grain = phase.x * .41;
       #ifdef SOFT_PRINT
         float tread = 1.;
@@ -479,7 +497,15 @@ const fragment = /* glsl */ `
       #ifdef SOFT_PRINT
         // One ground sample varies both width and pressure, with no
         // continuous outline at either edge of the strip.
-        float scuff = texture2D(flow, pigment.rg).r;
+        vec2 contact = pigment.rg;
+      #else
+        vec2 contact = vec2(u * 1.1, grain);
+      #endif
+      #ifdef FIELD_PRINT
+        contact = mix(contact, fibres, field);
+      #endif
+      float scuff = texture2D(flow, contact).r;
+      #ifdef SOFT_PRINT
         float edge = abs(u) * (1.36 - .56 * scuff);
         float bed = 1. - smoothstep(.02, .8, edge);
         #ifdef POWDER
@@ -491,8 +517,23 @@ const fragment = /* glsl */ `
         #endif
         c.a *= tread * max(0., .95 * scuff - .12) * bed;
       #else
-        float scuff = texture2D(flow, vec2(u * 1.1, grain)).r;
         c.a *= tread * (.4 + scuff) * (1. - smoothstep(.68, 1., abs(u)));
+      #endif
+      #ifdef FIELD_PRINT
+        // The flattened blade tips catch light along one lip. Beneath
+        // them the compressed strip is darker, broken by clumps and lugs.
+        float fibre = smoothstep(.28,.72,scuff);
+        float blade = u + .46 * (fibre - .5);
+        float bedShade = (1. - smoothstep(.15, .94, abs(blade))) * (.29 + .64 * fibre);
+        float lip = (1. - smoothstep(.025,.38,abs(blade-.39))) * (.042 + .51 * fibre * fibre);
+        // A lug presses the bed, but the bent tips span the gaps.
+        // Fade both before the edge of the strip, even on a dense clump.
+        float tips = lip * mix(1., tread, .24);
+        float pressed = bedShade * tread;
+        float shoulder = 1. - smoothstep(.64,.985,abs(u));
+        vec3 grassColour = straw * mix(vec3(.026,.044,.018),vec3(1.),tips / max(.001,tips+pressed));
+        c.rgb = mix(c.rgb,grassColour,field);
+        c.a = mix(c.a, min(.87, pressure * (tips + pressed)) * shoulder,field);
       #endif
     #elif defined(CLOUD)
       vec2 offset = vec2(phase.y * .71, phase.y);
@@ -587,7 +628,8 @@ type Effect = 'PRINT' | 'CLOUD' | 'CHIP' | 'SPARK'
 // Birth records form a fixed-size ring. Only freshly emitted ranges travel
 // to the GPU. Existing particles continue moving against a single time uniform.
 function layer(root: T.Group, kind: Effect, capacity: number, order: number,
-  seconds: { value: number }, noise: T.Texture, wake?: ReturnType<typeof tyreWake>, rain?: { value: number }) {
+  seconds: { value: number }, noise: T.Texture, wake?: ReturnType<typeof tyreWake>, rain?: { value: number },
+  bank?: (x:number, z:number, rx:number, rz:number) => number) {
   const geometry = new T.InstancedBufferGeometry()
   const stones = !!wake && kind === 'CHIP'
   if (stones) stoneShape(geometry)
@@ -595,8 +637,10 @@ function layer(root: T.Group, kind: Effect, capacity: number, order: number,
     geometry.setAttribute('position', new T.Float32BufferAttribute([-1,-1,0, 1,-1,0, -1,1,0, 1,1,0], 3))
     geometry.setIndex([0, 1, 2, 1, 3, 2])
   }
-  const data = new Float32Array(capacity * 16)
-  const buffer = new T.InstancedInterleavedBuffer(data, 16)
+  const stride = bank ? 18 : 16
+  const data = new Float32Array(capacity * stride)
+  const buffer = new T.InstancedInterleavedBuffer(data, stride)
+  if (bank) geometry.setAttribute('camber', new T.InterleavedBufferAttribute(buffer, 2, 16))
   buffer.setUsage(T.DynamicDrawUsage)
   const upload = ringUpload(buffer, capacity)
   for (const [i, name] of ['birth', 'motion', 'shape', 'shade'].entries())
@@ -625,11 +669,15 @@ function layer(root: T.Group, kind: Effect, capacity: number, order: number,
     material,
     add(x: number, y: number, z: number, start: number, vx: number, vy: number, vz: number, life: number,
       a: number, b: number, c: number, d: number, r: number, g: number, blue: number, alpha: number) {
-      let i = cursor * 16
+      let i = cursor * stride
       data[i++] = x; data[i++] = y; data[i++] = z; data[i++] = start
       data[i++] = vx; data[i++] = vy; data[i++] = vz; data[i++] = life
       data[i++] = a; data[i++] = b; data[i++] = c; data[i++] = d
-      data[i++] = r; data[i++] = g; data[i++] = blue; data[i] = alpha
+      data[i++] = r; data[i++] = g; data[i++] = blue; data[i++] = alpha
+      if (bank) {
+        data[i++] = r < 0 ? bank(x,z,a,b) : 0
+        data[i] = g < 0 ? bank(vx,vz,c,d) : 0
+      }
       geometry.instanceCount = Math.max(geometry.instanceCount, cursor + 1)
       cursor = (cursor + 1) % capacity
       expiry = Math.max(expiry, start + life)
@@ -692,7 +740,7 @@ export function layPrints(marks: ReturnType<typeof layer>, trail: Trail, from: C
     const time = now - dt * (1 - t)
     let phase = p0 + (p1 - p0) * t
     if (mode === PrintStep.Lug) phase %= 16
-    if (eo > .04 || trail.opacity > .04) {
+    if (Math.abs(eo) > .04 || Math.abs(trail.opacity) > .04) {
       let step = phase - trail.phase
       if (mode === PrintStep.Lug && step < 0) step += 16
       else if (mode === PrintStep.Time) step = -(time - trail.time)
@@ -789,20 +837,28 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
       const size = coarse ? (.014 + .009 * weight + .004 * throwStrength) * (powder ? 1.32 : 1)
         : radius * (1 + throwStrength * (powder ? .94 : .81))
       const angle = random()
-      const up = coarse ? .55 + .8 * angle
+      let up = coarse ? .55 + .8 * angle
         : .21 + angle ** 1.72 * (.68 + 3.24 * fast + 1.18 * slip)
           * (1 - .55 * weight) * (heavy ? 1.12 : 1) + .43 * throwStrength
       const albedo = coarse ? .12 + 1.45 * random() ** 2 : .19 + .88 * random() ** 1.58
-      const life = Math.min(.46, up * 1.34 / 4.905 + .058 + .081 * random())
+      let life = Math.min(.46, up * 1.34 / 4.905 + .058 + .081 * random())
       const spin = random()
       if (!intensity) return
       // Turf shears at the roots. Damp crumbs travel a shorter distance.
       // Use the same random draw for the torn tips, without advancing the
       // gravel sequence differently when a tyre crosses the grass line.
       const clipping = spin < turf * .62
-      const drag = 1 - turf * (clipping ? .53 : .28)
-      vx *= drag
-      vz *= drag
+      const releaseSpeed = 1 - turf * (clipping ? .23 : .28)
+      vx *= releaseSpeed
+      vz *= releaseSpeed
+      // Light clippings shed speed quickly. A single flight and a short
+      // rest take the place of the two hops of a pebble. Reuse the
+      // sampled angle and mass, so no later random choices change.
+      const drag = 3.88 - .94 * weight
+      if (clipping) {
+        up = Math.min(2.34, .76 + .98 * up)
+        life = up / 4.905 + .09
+      }
       if (coarse) {
         // Heavy chips and soft clumps leave the tread with less speed.
         // Keep them inside the steeper fan of fast, fine grit.
@@ -813,7 +869,7 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
       // Each hop joins two sampled heights. Store both slopes
       // in the existing 16-float record, measured in metres of
       // rise per second of travel at the original velocity.
-      const range = gravelTravel(life, up)
+      const range = clipping ? bladeTravel(life, up, drag) : gravelTravel(life, up)
       const scale = 1 / (1 - f.y * f.y)
       const hit = Math.min(range, up / 4.905)
       const y0 = height(px, pz, i)
@@ -822,7 +878,7 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
       const after = range - hit
       let dx = f.x * f.y * scale, dz = f.z * f.y * scale
       let skip = 0
-      if (ricochet && after > .0001) {
+      if (ricochet && (clipping || after > .0001)) {
         // Sample the bevel where the chip actually lands. The axle's
         // forward vector alone cannot see the crossfall of a shoulder.
         dx = (height(hx + .125, hz, i) - y1) * 8
@@ -832,7 +888,7 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
       const rise = after > .0001
         ? (height(px + vx * range - dx * skip, pz + vz * range - dz * skip, i) - y1) / after : 0
       gravel.add(px, y0, pz, start, vx, (y1 - y0) / hit, vz, life,
-        size, up, rise, spin, clipping ? -albedo : albedo, dx, dz, intensity * (local ? .96 : .74))
+        size, up, clipping ? drag : rise, spin, clipping ? -albedo : albedo, dx, dz, intensity * (local ? .96 : .74))
     }
   }
 }
@@ -888,7 +944,19 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
   const sample = makeTrackFrame()
   const wake = unsealed ? tyreWake(track, light, motion, sample) : undefined
   // High detail keeps a whole drifting lap of prints; the ring recycles the oldest.
-  const marks = layer(root, 'PRINT', activeGraphics().particles === 'high' ? 8192 : 4096, -1, seconds, noise, wake)
+  const fieldPrint = track.openSides && !winter && activeGraphics().particles === 'high'
+  // A flat mark cuts into a bank on the uphill side. Measure the rise
+  // across the tyre once at emission. Shared endpoints use the same
+  // sample in both segments, even when the outboard direction changes.
+  const bank = fieldPrint ? (x:number, z:number, rx:number, rz:number) => {
+    const land = landAt(track)
+    return .5 * (land.height(x+rx,z+rz) - land.height(x-rx,z-rz))
+  } : undefined
+  const marks = layer(root, 'PRINT', activeGraphics().particles === 'high' ? 8192 : 4096, -1, seconds, noise, wake, undefined, bank)
+  if (fieldPrint) {
+    marks.material.defines.FIELD_PRINT = 1
+    marks.material.uniforms.straw = { value: new T.Color({day:0xb4bf73, sunset:0xd39655, rain:0x526852, aurora:0x547068}[light]) }
+  }
   // Saturated gravel throws muddy water in the same two pools as asphalt.
   // Keep lug imprints but skip the dry billows and stone geometry entirely.
   const rain = light === 'rain' ? { value: +motion } : undefined
@@ -1265,7 +1333,10 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
         const grit = descent && !rain ? bridgeGravel(x, z) : 1
         // Road tyres leave a readable rut on loose ground; lugs already press deeper.
         const scuff = grit * (loose * (tractorTread ? .236 + .054 * fast : .21 + .1 * fast) + shoulder * .12)
-        const mark = active ? intensity * clamp((heavy ? .68 : .89) * slip + scuff) : 0
+        // On open ground, press blades beside the tyre. Use the same ring
+        // and spacing. Road and snow prints retain their usual pressure.
+        const press = fieldPrint && state.field && verge > (2 - 1.25 * runway)
+        const mark = active ? intensity * (press ? -(.53 + .22 * slip) : clamp((heavy ? .68 : .89) * slip + scuff)) : 0
         // Stamp by distance, not by frame, so a drift stays readable behind
         // the car. Dry High road tyres use the spare lug step for duration.
         if (active) {

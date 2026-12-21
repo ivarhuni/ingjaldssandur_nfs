@@ -18,12 +18,16 @@ function tree(commit?: string) {
   if (!commit) return root
   const sha = execFileSync('git', ['rev-parse', '--verify', commit + '^{commit}'], {cwd: root, encoding: 'utf8'}).trim()
   const folder = join(work, 'trees', sha.slice(0, 12))
-  if (!existsSync(join(folder, 'src'))) {
+  // Handicap imports LAN rules from outside src. Include them only where they
+  // existed, and fill in trees cached before that dependency was added.
+  const missing = execFileSync('git', ['ls-tree', '--name-only', sha, '--', 'src', 'package.json', 'desktop/lan-rules.json'],
+    {cwd: root, encoding: 'utf8'}).trim().split('\n').filter(file => file && !existsSync(join(folder, file)))
+  if (missing.length) {
     mkdirSync(folder, {recursive: true})
-    const archive = execFileSync('git', ['archive', sha, 'src', 'package.json'], {cwd: root, maxBuffer: 1 << 30})
+    const archive = execFileSync('git', ['archive', sha, ...missing], {cwd: root, maxBuffer: 1 << 30})
     execFileSync('tar', ['-x', '-C', folder], {input: archive})
-    symlinkSync(join(root, 'node_modules'), join(folder, 'node_modules'))
   }
+  if (!existsSync(join(folder, 'node_modules'))) symlinkSync(join(root, 'node_modules'), join(folder, 'node_modules'))
   return folder
 }
 

@@ -13,8 +13,9 @@ import { SplitRace } from '../src/split-race'
 import { SplitViews } from '../src/split-views'
 import { makeSpray } from '../src/spray'
 import { Stage } from '../src/stage'
+import { bladeTravel } from '../src/tyre-wake'
 import { makeJumpPose } from '../src/stunt-pose'
-import { terrainFor } from '../src/terrain-height'
+import { landAt, terrainFor } from '../src/terrain-height'
 import { makeTrackFrame, racingTracks } from '../src/tracks'
 import { makeVehicle } from '../src/vehicle'
 
@@ -173,6 +174,37 @@ test('both drivers leave prints and gravel on the field, without fence sparks in
   }
 })
 
+test('a blade loses speed through the air and catches at the sampled hillside', t=>{
+  t.after(()=>activateGraphics({quality:'low'}))
+  activateGraphics({quality:'high'})
+  const race=new Race(track,cx,makeTune(cx),false,'club')
+  race.countdown=0
+  Object.assign(race.player,slope(1),{speed:27})
+  const fx=makeSpray(track,'day',true)
+  for(let i=0;i<30;i++){
+    race.player.distance+=27/60
+    fx.update(1/60,race)
+  }
+  const {geometry:g}=fx.root.getObjectByName('Wheel effect CHIP') as Mesh<InstancedBufferGeometry>
+  const shape=g.getAttribute('shape'), shade=g.getAttribute('shade')
+  const birth=g.getAttribute('birth'), motion=g.getAttribute('motion'), land=landAt(track)
+  let checked=0
+  for(let i=0;i<g.instanceCount;i++) {
+    if(shade.getX(i)>=0)continue
+    const up=shape.getY(i), drag=shape.getZ(i), first=up/4.905
+    const at=(age:number)=>bladeTravel(age,up,drag)
+    assert.ok(motion.getW(i)>first)
+    assert.ok(at(first/2)>at(first)/2 && at(first)<first)
+    assert.equal(at(first),at(motion.getW(i)))
+    const x=birth.getX(i)+motion.getX(i)*at(first), z=birth.getZ(i)+motion.getZ(i)*at(first)
+    const y=birth.getY(i)+motion.getY(i)*at(first)
+    assert.ok(Math.abs(y-land.height(x,z))<.003)
+    checked++
+  }
+  assert.ok(checked>10)
+  fx.reset()
+})
+
 test('both tyres cut narrow grass fragments and keep dust low only beyond dry gravel',t=>{
   t.after(()=>activateGraphics({quality:'low'}))
   activateGraphics({quality:'high'})
@@ -200,4 +232,52 @@ test('both tyres cut narrow grass fragments and keep dust low only beyond dry gr
   const mean=(a:number[])=>a.reduce((x,y)=>x+y,0)/a.length
   assert.ok(mean(field.lift)<.75*mean(road.lift))
   assert.ok(mean(field.alpha)<.55*mean(road.alpha))
+})
+
+test('pressed grass uses the existing print strip on both fields and stops at the road and snow', t=>{
+  t.after(()=>activateGraphics({quality:'low'}))
+  activateGraphics({quality:'high'})
+  for(const id of ['brekka','airport']){
+    const route=withOpenSides(racingTracks.find(t=>t.id===id)!,true)
+    for(const side of [-1,1] as const) {
+      let d=50
+      while(d<route.length && !(extraRoom(route,d,side)>10 && extraRoom(route,d+10,side)>10)) ++d
+      assert.ok(d<route.length)
+      function path(lateral:number,winter=false){
+        const race=new Race(route,cx,makeTune(cx),false,'club')
+        race.countdown=0
+        Object.assign(race.player,{lateral,distance:d,speed:18})
+        const fx=makeSpray(route,'day',true,undefined,winter)
+        const print=fx.root.getObjectByName('Wheel effect PRINT') as Mesh<InstancedBufferGeometry>
+        for(let i=0;i<24;i++) {
+          race.player.distance+=.3
+          fx.update(1/60,race)
+        }
+        const geo=print.geometry, shade=geo.getAttribute('shade')
+        const samples=Array.from({length:geo.instanceCount},(_,i)=>[shade.getX(i),shade.getY(i)])
+        const camber=geo.getAttribute('camber')
+        if(winter) assert.equal(camber,undefined)
+        else {
+          const shape=geo.getAttribute('shape'), land=landAt(route)
+          for(const [i,[a,b]] of samples.entries()) {
+            for(const end of [false,true]) {
+              const point=geo.getAttribute(end?'motion':'birth')
+              const x=point.getX(i), z=point.getZ(i)
+              const dx=end?shape.getZ(i):shape.getX(i), dz=end?shape.getW(i):shape.getY(i)
+              const rise=(end?b:a)<0 ? (land.height(x+dx,z+dz)-land.height(x-dx,z-dz))/2 : 0
+              assert.ok(Math.abs((end?camber.getY(i):camber.getX(i))-rise)<.001)
+            }
+          }
+        }
+        fx.reset()
+        assert.equal(geo.instanceCount,0)
+        return samples
+      }
+      const field=path(side*16)
+      assert.ok(field.length>=8)
+      assert.ok(field.every(([a,b])=>a<=0 && b<0))
+      assert.ok(path(0).every(([a,b])=>a>=0 && b>=0))
+      assert.ok(path(side*16,true).every(([a,b])=>a>=0 && b>=0))
+    }
+  }
 })

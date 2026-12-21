@@ -107,6 +107,9 @@ const coat = /* glsl */`
   // The filtered sky supplies broad reflections. Restrict the sharper
   // moving ridge image to the coat and let the gravel film soften it.
   float gloss = 1. - smoothstep(.27,.76,roughnessFactor);
+  #ifdef ROAD_FILM
+    gloss *= 1. - roadFilm * (.82 - .25 * roadWet);
+  #endif
   float glaze = mix(.015+.145*grazing, .145+.32*grazing, coatGlass) * gloss;
   float occlusion = .52 * gloss * (1. - opening) * smoothstep(-.14,.025,valleyRay.y);
   outgoingLight -= reflectedLight.indirectSpecular * occlusion;

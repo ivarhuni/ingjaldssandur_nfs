@@ -209,6 +209,7 @@ class Bed {
     const band = b => ({f: new Band(rate, b.hz, b.q, b.low), level: amp(b.db), sparse: b.sparse || 0, g: 0, to: 0})
     this.roll = row.roll.map(band)
     this.slide = (row.slide ? row.slide.bands : []).map(band)
+    this.bands = this.roll.concat(this.slide)
     this.spray = row.spray ? band(row.spray) : undefined
     this.grains = (row.grains || []).map(g => ({...g, level: amp(g.db), due: -Math.log(1 - .5 * (1 + random())), hits: 0, strength: 0}))
     this.planks = row.planks ? {...row.planks, level: amp(row.planks.db), phase: [.2, .7]} : undefined
@@ -286,11 +287,8 @@ class Bed {
   tick(w) {
     let y = 0
     const ease = this.ease, burr = w * w * w * 2.65
-    for (const b of this.roll) {
-      b.g += ease * (b.to - b.g)
-      y += b.f.tick(b.sparse ? burr : w) * b.g
-    }
-    for (const b of this.slide) {
+    for (let i = 0; i < this.bands.length; i++) {
+      const b = this.bands[i]
       b.g += ease * (b.to - b.g)
       y += b.f.tick(b.sparse ? burr : w) * b.g
     }
@@ -417,6 +415,8 @@ export class Ground {
   constructor(rate, {surfaces, wind, scrape, open = false, seed = 77}) {
     this.rate = rate
     this.rows = surfaces
+    this.first = 0
+    this.end = 0
     this.gravel = surfaces.findIndex(s => s.id === 'gravel')
     this.wetGravel = surfaces.findIndex(s => s.id === 'wet-gravel')
     this.seed = seed | 0 || 1
@@ -454,6 +454,10 @@ export class Ground {
     this.steer += glide * (c.steer - this.steer)
     this.contact = bound(c.contact)
     const wet = bound(c.wet)
+    // Weights change only here. Include both sides and every fading surface,
+    // visiting rows in order since both sides share the random stream.
+    this.first = this.rows.length
+    this.end = 0
     for (const s of this.sides) {
       const under = bound(Math.round(s.side < 0 ? c.left : c.right), 0, this.rows.length - 1)
       const load = 2 * (s.side < 0 ? this.load : 1 - this.load)
@@ -468,6 +472,8 @@ export class Ground {
         const w = s.weights[i]
         s.gains[i] = Math.sqrt(w)
         if (w <= 0) continue
+        if (i < this.first) this.first = i
+        if (i >= this.end) this.end = i + 1
         const bed = s.beds[i] ??= new Bed(this.rate, this.rows[i], this.random, s.side)
         if (bed.tread) bed.treadStep = Math.min(.45, this.speed / bed.tread.pitch / this.rate)
         bed.control(this.speed, this.front, this.rear, load, wet, this.steer, step)
@@ -485,7 +491,7 @@ export class Ground {
       const w = this.random(), v = this.random()
       this.touch += this.land * (this.contact - this.touch)
       let l = 0, r = 0
-      for (let k = 0; k < this.rows.length; k++) {
+      for (let k = this.first; k < this.end; k++) {
         if (a.weights[k] > 0) l += a.beds[k].tick(w) * a.gains[k]
         if (b.weights[k] > 0) r += b.beds[k].tick(v) * b.gains[k]
       }
