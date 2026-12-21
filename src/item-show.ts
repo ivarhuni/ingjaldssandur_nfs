@@ -38,9 +38,12 @@ export interface ShotView extends FrameView {
   readonly origin:T.Vector3
   readonly basis:T.Quaternion
   readonly normal:T.Vector3
+  // Write the middle of the shot here as drawn, and a hot one gets its fire
+  // round that point (item-heat-show.ts). Left alone, it gets none.
+  readonly at?:T.Vector3
 }
 // One hit, block, blast or use event at its road point.
-export interface BlastView extends Omit<ShotView,'gap'> {
+export interface BlastView extends Omit<ShotView,'gap'|'at'> {
   readonly quiet:boolean
   readonly surface:BlastSurface
   readonly water:boolean

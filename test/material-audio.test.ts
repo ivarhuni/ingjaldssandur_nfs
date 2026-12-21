@@ -1,44 +1,76 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Soundtrack, engineSpec } from '../src/audio'
+import { Soundtrack } from '../src/audio'
 import { Impacts, strikePCM } from '../src/material-audio'
 import type { Race } from '../src/race'
 import type { Car, Track } from '../src/types'
 
-test('grid preparation primes the surface, rival engines and item impacts without starting playback',()=>{
+// A context that only counts the buffers baked into it.
+const baker=()=>{
+  const baked:number[]=[]
+  return {baked,ctx:{createBuffer(channels:number,length:number,rate:number){
+    baked.push(length/rate)
+    const data=Array.from({length:channels},()=>new Float32Array(length))
+    return {getChannelData:(c:number)=>data[c]}
+  }}}
+}
+const settled=()=>new Promise(resolve=>setImmediate(resolve))
+
+test('grid preparation primes the surface, the crowd and item impacts without starting playback',async()=>{
   const audio=new Soundtrack()
   const race={
     racers:[{car:{id:'cx30'}},{car:{id:'massey'}}],
     track:{id:'brekka'}, items:{enabled:true}
   } as Race
   audio.prepareRace(race) // AudioContext still locked.
-  const warmed=new Set<unknown>()
+  const warmed=new Set<unknown>(), {ctx,baked}=baker()
   Object.assign(audio,{studio:{
     gravelLoop:()=>warmed.add('gravel'),
-    engineWave:(motor:unknown)=>warmed.add(motor),
-    hits:{prepare:(kind:string)=>warmed.add(kind)}
+    ctx,combustion:Promise.resolve(true),
+    hits:{prepare:(kind:string)=>warmed.add(kind)},
+    items:{finish:()=>warmed.add('item strips')}
   }})
   audio.prepareRace(race)
-  for(const sample of ['gravel',engineSpec('cx30'),engineSpec('massey'),'cog','hay','tyre','rail','lever'])
+  for(const sample of ['gravel','cog','hay','tyre','rail','lever','item strips'])
     assert.ok(warmed.has(sample))
+  await settled()
+  assert.equal(baked.length,0,'the audio thread makes the engines of a small field')
   warmed.clear()
   audio.prepareRace({...race,track:{id:'airport'},items:{enabled:false}} as Race)
-  assert.deepEqual(warmed,new Set([engineSpec('cx30'),engineSpec('massey')]))
+  assert.deepEqual(warmed,new Set())
+  const full=Array.from({length:8},(_,i)=>({car:{id:i%2?'cx30':'massey'}}))
+  audio.prepareRace({...race,racers:full} as Race)
+  audio.prepareRace({...race,racers:full} as Race)
+  assert.deepEqual(baked,[2.5],'one loop for the cars without a voice, baked once')
 })
 
-test('field preparation primes the surface, the driven engine and a diesel knock without starting playback',()=>{
+test('without an audio thread every engine of the grid is baked while the race loads',async()=>{
+  const audio=new Soundtrack(), {ctx,baked}=baker()
+  Object.assign(audio,{studio:{ctx,combustion:Promise.resolve(false),gravelLoop(){},hits:{prepare(){}}}})
+  const race={racers:['cx30','volvo','volvo','lundi'].map(id=>({car:{id}})),track:{id:'airport'},items:{enabled:false}} as unknown as Race
+  audio.prepareRace(race)
+  await settled()
+  // Five layers for the player, one loop for each kind of rival.
+  assert.equal(baked.length,7)
+  audio.prepareRace(race)
+  await settled()
+  assert.equal(baked.length,7)
+})
+
+test('field preparation primes the surface and a diesel knock without starting playback',()=>{
   const audio=new Soundtrack()
   const warmed=new Set<unknown>()
   Object.assign(audio,{studio:{
     gravelLoop:()=>warmed.add('gravel'),
-    engineWave:(motor:unknown)=>warmed.add(motor),
-    hits:{prepare:(kind:string)=>warmed.add(kind)}
+    combustion:Promise.resolve(true),
+    hits:{prepare:(kind:string)=>warmed.add(kind)},
+    items:{finish:()=>warmed.add('item strips')}
   }})
   audio.prepareDrive({id:'brekka'} as Track,{id:'massey'} as Car)
-  assert.deepEqual(warmed,new Set(['gravel',engineSpec('massey'),'panel']))
+  assert.deepEqual(warmed,new Set(['gravel','panel']))
   warmed.clear()
   audio.prepareDrive({id:'airport'} as Track,{id:'cx30'} as Car,[{id:'massey'} as Car])
-  assert.deepEqual(warmed,new Set([engineSpec('cx30'),engineSpec('massey')]))
+  assert.deepEqual(warmed,new Set())
 })
 
 test('preparing the first diesel boost caches one unchanged panel sound without playback',()=>{
@@ -56,4 +88,35 @@ test('preparing the first diesel boost caches one unchanged panel sound without 
   assert.deepEqual(panel.getChannelData(0),strikePCM('panel'))
   assert.equal(impacts.prepare('panel'),panel)
   assert.equal(allocations,1)
+})
+
+test('four takes of a blow differ, and none is played twice in a row',t=>{
+  for(const kind of ['timber','rail','hay','tyre'] as const) {
+    const takes=[0,1,2,3].map(k=>strikePCM(kind,k))
+    assert.deepEqual(strikePCM(kind,2),takes[2],'a take is the same every time it is drawn')
+    for(const pcm of takes) assert.ok(pcm.every(v=>Math.abs(v)<=1))
+    for(let a=0;a<4;a++) for(let b=0;b<a;b++) {
+      let ab=0,aa=0,bb=0
+      takes[a].forEach((v,i)=>{ ab+=v*takes[b][i]; aa+=v*v; bb+=takes[b][i]**2 })
+      assert.ok(Math.abs(ab)/Math.sqrt(aa*bb)<.9,kind+' takes '+a+' and '+b+' are alike')
+    }
+  }
+  const played:unknown[]=[]
+  class Node {
+    constructor(_ctx:unknown,o?:{buffer?:unknown}) { if(o?.buffer) played.push(o.buffer) }
+    connect(n:unknown) { return n }
+    start() {}
+  }
+  for(const name of ['AudioBufferSourceNode','GainNode']) {
+    const saved=Object.getOwnPropertyDescriptor(globalThis,name)
+    Object.defineProperty(globalThis,name,{value:Node,configurable:true})
+    t.after(()=>saved ? Object.defineProperty(globalThis,name,saved) : Reflect.deleteProperty(globalThis,name))
+  }
+  const impacts=new Impacts({createBuffer:(_c:number,length:number)=>{
+    const data=new Float32Array(length)
+    return {getChannelData:()=>data}
+  }} as unknown as BaseAudioContext)
+  for(let i=0;i<40;i++) impacts.play({} as AudioNode,i,'rail',1)
+  assert.equal(new Set(played).size,4)
+  assert.ok(played.every((b,i)=>!i || b!==played[i-1]))
 })

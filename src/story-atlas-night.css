@@ -1,0 +1,85 @@
+/* The night map: dark glass signs, the lamps of the trail, and the switch
+   that waits. Colours come from each sign as --sign. */
+.story-atlas {background:#0b2233}
+.story-atlas::before {opacity:.5}
+.story-atlas::after {
+  background:linear-gradient(180deg,#020b18bf 0%,#0412286b 11%,transparent 24%,transparent 68%,#02101d5e 78%,#020c17fa 97%),
+    radial-gradient(ellipse 76% 70%,transparent 52%,#030d1a85);
+}
+.sa-label {color:#e9f4ff;-webkit-text-stroke:.22em #0a1a2b;text-shadow:0 .11em .12em #050f1c}
+.sa-label.water {color:#9fe3f2}
+.sa-label.road {background:#d9e2e6}
+.sa-seal {
+  background:linear-gradient(152deg,#8fb4c6,#4c7590 88%);border-color:#d5e6ee;
+  box-shadow:0 0 0 calc(.032 * var(--diameter)) #0a1a2b,0 .19em .3em #020a14b0;
+}
+.sa-seal::before {background:#d5e6ee}
+.sa-pin[data-next] {z-index:1}
+.sa-pin[data-next] .sa-seal {
+  border-color:var(--sign);
+  box-shadow:0 0 0 calc(.032 * var(--diameter)) #0a1a2b,0 0 calc(.16 * var(--diameter)) calc(.07 * var(--diameter)) var(--sign);
+}
+.sa-pin[data-next] .sa-seal::before {background:var(--sign)}
+.sa-pin[data-next]::before {
+  inset:-9%;background:none;filter:none;border:calc(.05 * var(--diameter)) solid var(--sign);border-radius:50%;opacity:.9;
+}
+.sa-pin[data-next][aria-current=true] .sa-seal {
+  box-shadow:0 0 0 calc(.04 * var(--diameter)) #fff,0 0 0 calc(.076 * var(--diameter)) #142d3d,
+    0 0 calc(.2 * var(--diameter)) calc(.12 * var(--diameter)) var(--sign);
+}
+.sa-pin[data-next][aria-current=true]::before {inset:-27% -17% -7%}
+
+/* The switch stands on its own sign and is the biggest thing on the map. */
+.sa-lever {
+  --diameter:max(76px,calc(8.9 * var(--sa-unit)));
+  position:absolute;z-index:3;pointer-events:auto;width:var(--diameter);height:var(--diameter);
+  margin:calc(-.5 * var(--diameter)) 0 0 calc(-.5 * var(--diameter));border-radius:50%;isolation:isolate;
+}
+.sa-lever span {
+  position:absolute;inset:6%;display:grid;place-items:center;border-radius:50%;
+  background:radial-gradient(circle at 42% 34%,#31506b,#10253b 78%);border:calc(.05 * var(--diameter)) solid var(--sign);
+  box-shadow:0 0 0 calc(.03 * var(--diameter)) #081726,0 0 calc(.26 * var(--diameter)) calc(.05 * var(--diameter)) var(--sign);
+}
+.sa-lever svg {width:80%;height:80%}
+.sa-lever::before {
+  content:"";position:absolute;inset:-4%;z-index:-1;border-radius:50%;border:calc(.045 * var(--diameter)) solid var(--sign);
+}
+.sa-lever:focus-visible {outline:none}
+.sa-lever[aria-current=true] span {
+  transform:scale(1.1);border-color:#fff;
+  background:radial-gradient(circle at 42% 34%,#ff7a58,var(--focus) 80%);
+}
+.sa-handle {transform-box:view-box;transform-origin:41px 39px}
+
+.sa-chapter-note {
+  display:flex;align-items:center;gap:.4em;margin-bottom:.1em;color:var(--sign);
+  font:italic 800 max(16px,calc(1.8 * var(--sa-unit)))/1 var(--display);text-transform:uppercase;
+}
+.sa-chapter-note svg {width:1.7em;height:1.7em}
+.sa-chapter-note em {color:#fff9e6}
+.sa-chapter-note em::before {content:"";display:inline-block;width:.34em;height:.34em;margin:0 .5em .22em .1em;border-radius:50%;background:var(--sign)}
+.story-atlas:has(.sa-lever[aria-current=true]) .sa-drive {display:none}
+
+/* What the family has just lit arrives the way neon does. */
+.sa-living .sa-fresh {animation:sa-strike 1.5s linear both}
+.sa-living .sa-fresh .sa-pool {transform-box:fill-box;transform-origin:center;animation:sa-flood 2.2s cubic-bezier(.16,.8,.3,1) both}
+@keyframes sa-strike {
+  0%,14%,24%,44%,58%,70% {opacity:.12} 15%,23%,45%,57%,71%,100% {opacity:1}
+}
+@keyframes sa-flood {0%,46% {transform:scale(.1)} 100% {transform:none}}
+.sa-living .sa-lamps {animation:sa-lamps .92s linear infinite}
+@keyframes sa-lamps {to {stroke-dashoffset:-23}}
+.sa-living .sa-pin[data-next]::before,.sa-living .sa-lever::before {animation:sa-ring 1.5s ease-out infinite}
+@keyframes sa-ring {from {transform:scale(.94);opacity:1} 80%,to {transform:scale(1.42);opacity:0}}
+.sa-living .sa-lever .sa-handle {animation:sa-pull 2.4s ease-in-out infinite}
+@keyframes sa-pull {0%,42%,100% {transform:none} 58%,82% {transform:rotate(-74deg)}}
+.sa-living .sa-map [data-lit] .neon-wrench {transform-box:fill-box;transform-origin:center;animation:sa-wrench 2s ease-in-out infinite}
+@keyframes sa-wrench {0%,12%,88%,100% {transform:none} 42%,60% {transform:rotate(90deg)}}
+.sa-living .sa-map [data-lit] .neon-beam {animation:sa-beam 4s ease-in-out infinite}
+@keyframes sa-beam {0%,100% {opacity:1} 50% {opacity:.18}}
+.sa-living .sa-map [data-lit] [class^=neon-chase] {animation:sa-chase 1.2s linear infinite}
+.sa-living .sa-map [data-lit] .neon-chase-1 {animation-delay:.28s}
+.sa-living .sa-map [data-lit] .neon-chase-2 {animation-delay:.56s}
+@keyframes sa-chase {0%,46%,100% {opacity:.34} 8%,24% {opacity:1}}
+.sa-living .sa-aurora {animation:sa-aurora 19s ease-in-out infinite alternate}
+@keyframes sa-aurora {to {transform:translateX(-46px) scaleY(1.14)}}

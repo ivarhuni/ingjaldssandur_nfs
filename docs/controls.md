@@ -2,7 +2,7 @@
 
 The game starts in Icelandic. Choose **English** at the top right of the title screen, or open **Stillingar → Tungumál** and switch to **English**. To switch back, choose **Íslenska** on the title screen or **Settings → Language**. Changing language reloads the game.
 
-On a fresh start, **Vorblóms Bikarinn** is selected. Press **Enter** to open the cup and **Enter** again for the preset. For a single race, press **↓**, then **Enter** for **Hraðkeppni / Quick race**. A new racing profile starts with Aron Máni in the Mazda CX-30. Before your first race each session, confirm your driver and number plate, then press **Leggja af stað / Start**. To change either later, press **↑** from the cup on the home screen and select the driver at the bottom.
+On a fresh start, **Vorblóms Bikarinn** is selected. Press **Enter** to open the cup and **Enter** again for the preset. For a single race, press **↓**, then **Enter** for **Hraðkeppni / Quick race**. A new racing profile starts with Aron Máni in the Mazda CX-30. Before your first race each session, confirm your driver and number plate, then press **Leggja af stað / Start**. To change either later, press **↑** from the cup on the home screen and select the driver at the bottom. From **Leggja af stað / Start**, **↑** reaches the five stars of **Meðbyr / Tailwind**. **←** and **→** empty or fill them. Each star makes that driver ten percent better at everything. [What a tailwind does](play-guide.md#meðbyr--tailwind).
 
 Use **↑ / ↓** to move, **← / →** to change a setting, **Enter** to select and **Esc** or **Backspace** to go back. WASD also navigates. To see what the game is reading, press a button with the game in focus, then open **Stillingar → Stýringar og kvörðun** (**Settings → Controls & calibration**). The **Prófun / Live input** panel shows the current device, steering and pedals.
 
@@ -35,6 +35,7 @@ If the active pad disconnects during a solo drive, the game pauses. Reconnect it
 | Drift / handbrake · Handbremsa | Space | R1 or R2 | R or ZR | R1 or Circle | RB or B |
 | Use item · Nota hlut | V | L1 or L2 | L or ZL | L1 | LB |
 | Aim behind (hold) · Miða aftur (halda) | B | Left stick ↓ | Left stick ↓ | Left stick ↓ | Left stick ↓ |
+| Switch item · Skipta um hlut | F | D-pad → or right stick ← / → | D-pad → or right stick ← / → | D-pad → or right stick ← / → | D-pad → or right stick ← / → |
 | Recover · Aftur á braut | R | D-pad ← | D-pad ← | Triangle | Y |
 | Clutch · Kúpling | X | R3 | Press right stick | Square | X |
 | Shift up / down | E / Q | D-pad ↑ / ↓ | D-pad ↑ / ↓ | D-pad ↑ / ↓ | D-pad ↑ / ↓ |
@@ -50,17 +51,27 @@ Keyboard, controller and wheel can work together. The highest reading wins for e
 
 **Restarting a race.** Pause and choose **Byrja aftur / Restart**. In Pass & play, choose **Endurtaka hring / Retry lap**. Instant restart has no default shortcut. You can assign one in Controls. **R** recovers your car on the current lap.
 
-**Race items.** Steer through a floating badge. Blue on the left favours help such as Guard, Magnet and Spring. Red on the right favours hay bales, tyres, parcels and oil. On rows of three, the gold centre gives a mixed draw. Every draw is random. Tap **V** or the left shoulder to use the item. Tap during the draw to queue it. A check mark confirms the press. Release before the next pickup to use another item. The prompt follows your active device and saved bindings.
+**Race items.** Steer through a floating badge. A blue shield on the left favours help, a red star on the right favours attacks and the gold centre gives a mix. Tap **V** or the left shoulder to use the front prize. A tap during the draw speeds up the reel and queues that press. The check mark confirms it. The next pocket can fire half a second later. A Bazooka can fire another charge after a quarter of a second.
+
+**Skipta um hlut / Switch item.** You can hold up to three items. The big window is the one the next press fires. Tap **F** on the keyboard, **D-pad →** on a controller, or flick the **right stick** to either side to bring the next item to the front. With assists on, or on a device without a switch button such as a sideways Joy-Con or a wheel, the game brings the right item forward by itself. You can assign a wheel button in Controls. When sharing a keyboard, player one switches with **F** and player two with **,**. Two matching prizes combine automatically. The gold pair and pink triple each occupy one pocket.
+
+**Skriðskot / Slide shot.** Use an attack while the car slides with its tyres loaded to gain a flame. Fire as you release a charged slide to match its tier. Each flame adds 20% to the attack’s reach, up to three. A shot off a ramp gains one flame and aim help. Follow a rival at speed until the blue streaks fill the gauge to gain a boost and another flame for your next attack within four seconds.
+
+**Krókur / Hitch.** Hold Use item for **0.2 seconds** to trail a Bazooka round, Homing rocket, Mine or Hay-bale bomb. Release to send it behind you. A rear hit can spend the trailed prize first. You cannot switch while the chain is out. A shorter press fires where you aimed. The game judges the slide or jump when you press. Assisted Rookie always fires directly.
+
+**Grip / Catch.** Leave a pocket empty and tap Use item when the incoming ring turns green. A caught rocket or bale fills the pocket with one hot charge. The green window lasts 0.35 seconds, 0.45 for a LAN guest or 0.6 with Corner assist. An early tap still uses the front item and costs half a second of catching time unless assistance is on. Guard at the front always raises first.
 
 **Miða aftur / Aim behind.** In Quick race, the Cup or a multiplayer circuit, hold **B** on the keyboard and tap **V**. On a controller, pull the **left stick down** and tap **L1 or L2** on PS4, **L or ZL** on Switch Pro, **L1** on PS5 or **LB** on Xbox. D-pad down shifts gears. The first tap sets the direction, even during the draw. Centre the stick or release the key to aim forward next time.
 
 | Prize | Tap Use item | Hold Aim behind and tap Use item |
 | --- | --- | --- |
-| Heyrúlla / Hay bale | Chase the next driver ahead. | Roll straight back in your lane. |
-| Varadekk / Spare tyre | Roll forward and bounce off the edges. | Roll back and bounce off the edges. |
-| Pakki / Parcel | Toss the gift over traffic. It slows the first rival to run over it after it lands. | Drop the gift behind you. |
+| Basúka / Bazooka | Fire straight ahead. | Fire straight back. |
+| Eltiflaug / Homing rocket | Chase the next driver ahead. | Fire straight back. |
+| Boltabyssa / Gatling | Steer the burst ahead. | Send the burst behind. |
+| Tundurdufl / Mine | Lob it ahead. | Drop it behind. |
+| Heyrúllubomba / Hay-bale bomb | Bowl it ahead. | Roll it behind you. |
 
-Oil always drops behind you. **Gormur / Spring** clears a skid or mud slowdown and gives a short burst of speed and protection. Three circuits each add a special prize. **Ullarvörn / Woolly guard** at Brekka blocks one hit and adds a burst of speed. **Alda / Wave** at Sæból boosts you and attracts cogs. **Þotuhreyfill / Afterburner** at Flugvöllur gives a stronger, longer burst than a regular Turbo. Training Ground keeps its six practice items and forward throws.
+The other circuit prizes always work the same way. In the Training Ground, practise with the six original prizes and one pocket. See [the play guide](play-guide.md#pick-a-race) for the circuit roster.
 
 **Forks, jumps and loops.** Steer towards the cyan arrows for speed or the question mark for a prize before the divider. Stay on your side until the lanes merge. Ramps launch the car automatically. Keep driving through shallow water and vertical loops. See the [track atlas](tracks.md#choose-a-lane) for the order on each lap.
 
@@ -84,6 +95,7 @@ For a single Joy-Con, connect either half to the computer and hold it **sideways
 | Handbrake | SR | SR |
 | Use item | SL | SL |
 | Aim behind | Hold stick down and tap SL | Hold stick down and tap SL |
+| Switch item | The game switches for you | The game switches for you |
 | Recover | Top (Efri) | Y |
 | Shift up / down | ZL / L | ZR / R |
 | Camera | Press stick | Press stick |
@@ -101,12 +113,12 @@ Both single halves share one set of custom bindings. The grip shares its profile
 
 - **Vorblóms Bikarinn** runs three laps at each of three circuits. The default rounds are Brekka, Sæból and Flugvöllur. Highlight any **Umferð / Round** and press left or right to pick a different circuit. The selectors skip the other two choices. **Upphaflegar brautir / Reset tracks** restores the preset. A new Cup has 12 drivers. The first four get 30, 26, 24 and 22 points. Fifth gets 20 and each remaining place earns one less. **Halda áfram / Resume** continues a saved cup between rounds. Scoring the first round of a new cup replaces that progress.
 - **Brautarkort / Track map** lets you choose a circuit, opponents, sky and season. Left and right change the highlighted course. Press Enter on the course selector to focus **Hefja keppni / Start race**, then Enter to drive.
-- **Skiptast á / Pass & play** gives two drivers one lap each on the same setup without traffic. Release the throttle, boost, handbrake and item buttons at the handoff, then pass the controls and select **Seinni keppandi / Start player 2**. A cyan ghost shows the first lap. A positive gap means Player 2 is behind. Retrying Player 2’s lap keeps Player 1’s time. **Keppa aftur / Rematch** clears both. Regular race records stay separate.
+- **Skiptast á / Pass & play** gives two drivers one lap each on the same setup without traffic. Release the throttle, boost, handbrake and item buttons at the handoff, then pass the controls and select **Seinni keppandi / Start player 2**. A cyan ghost shows the first lap. A positive gap means Player 2 is behind. Retrying Player 2’s lap keeps Player 1’s time. **Keppa aftur / Rematch** clears both. Regular race records stay separate. Each player can have their own [Meðbyr / Tailwind](play-guide.md#meðbyr--tailwind).
 - **Tímataka 624 / Time trial 624** starts at Sandsheiði. Set a target, inspect the elevation profile and choose **Hefja tímatöku / Start descent**. Brake early for the hairpins and line up for the narrow bridge over Áin. Two splits compare your pace with your best in the same vehicle. **Elta draug / Chase ghost** replays the fastest run from the session. Times and splits save locally. Ghosts last until you exit.
 
 For a new driver, choose **Skiptast á / Pass & play**, select Brekka and set **Beygjuaðstoð / Corner assist** to **Á / On**. Hold the throttle and use small steering inputs. The car slows before turns and helps you stay on the road. The assist lamp turns amber under automatic braking. Pull the handbrake to take over a slide.
 
-In solo races, Corner assist starts off. Set it before starting a cup, circuit, pass-and-play match or time trial, or change it in Settings. It stays fixed during a race and its retries. Circuit bests, trophies, Road 624 splits and ghosts are tracked separately with assistance on and off.
+In solo races, Corner assist starts off. Set it before starting a cup, circuit, pass-and-play match or time trial, or change it in Settings. It stays fixed during a race and its retries. Circuit bests, trophies, Road 624 splits and ghosts are tracked separately with assistance on and off. With **Meðbyr / Tailwind** the help plans for the faster car. A race with a tailwind saves no record or ghost.
 
 In a multiplayer circuit, Corner assist starts on for each driver. Change your own setting in the lobby. Assisted drivers get more room to collect cogs, gentler impacts and automatic item use. Tap the item button to use a prize before the countdown expires. A guard can block an incoming hit right away.
 
@@ -129,7 +141,7 @@ In a multiplayer circuit, Corner assist starts on for each driver. Change your o
 
 **Karmageddon** — Press **E** or **D-pad ↑** to use the displayed power and **Q** or **D-pad ↓** to switch. See [power and gamepad controls](../production/karmageddon.md). Knock rivals out of the ring on the airstrip. Chain hits within 4.5 seconds and score the most points in 90 seconds. Hold **S** to reverse. Use **W + Z** for a burst, then release boost to recharge. A ring-out returns you to play automatically.
 
-**Fjölspilun / Multiplayer** — Use the Mac or Windows desktop app on the same local network for 2–12 circuit drivers or 2–8 in Karmageddon. Use matching desktop builds with protocol 6. One player chooses **Stofna leik / Host game** and shares the displayed address and code. Others choose **Taka þátt í leik / Join a game**, enter both and press Enter. The host chooses a one-lap circuit with factory builds or Karmageddon with bots filling empty spots. Each driver chooses a vehicle. The host starts the event and must stay connected.
+**Fjölspilun / Multiplayer** — Use the Mac or Windows desktop app on the same local network for 2–12 circuit drivers or 2–8 in Karmageddon. Use matching desktop builds with protocol 8. One player chooses **Stofna leik / Host game** and shares the displayed address and code. Others choose **Taka þátt í leik / Join a game**, enter both and press Enter. The host chooses a one-lap circuit with factory builds or Karmageddon with bots filling empty spots. Each driver chooses a vehicle and, in a circuit, their own stars of **Meðbyr / Tailwind** with **←** and **→**. The host starts the event and must stay connected.
 
 **Esc** or **P** opens the pause menu. In multiplayer, the event keeps running while the menu is open. In solo Drift and Karmageddon, choose **Reyna aftur / Retry** from the pause menu. In Free Roam, choose **Aftur á Brekku / Back to Brekka** in the pause menu to start again. The race camera and Photo mode controls below apply to regular races, cups, pass-and-play laps and time trials.
 

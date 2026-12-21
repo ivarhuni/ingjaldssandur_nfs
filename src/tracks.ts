@@ -109,7 +109,20 @@ function grade(heights: number[], spacing: number, limit: number) {
 
 // Soften crests on the family routes, river flats and runway approach.
 // The ridge and bank climbs keep the steeper grade limit.
-export function circuit(info: Omit<Track, 'length' | 'at'>, plan: Plan, maxGrade = 0.088): Track {
+// Each is laid out when something first asks for its length or a station, so
+// the launch does not wait for twenty-two of them. The lookup keeps its
+// identity, which is what tells a racing circuit from a valley route.
+type Outline = Omit<Track, 'length' | 'at'>
+const outlines = new WeakMap<Track, Outline>()
+export function circuit(info: Outline, plan: Plan, maxGrade = 0.088): Track {
+  let route: Route | undefined
+  const road = () => route ??= layOut(info, plan, maxGrade)
+  const track: Track = { ...info, at: (distance, out) => road().at(distance, out), get length() { return road().length } }
+  outlines.set(track, info)
+  return track
+}
+
+function layOut(info: Outline, plan: Plan, maxGrade: number): Route {
   const layout = spline(plan.map(([x, z]) => new Vector3(x, 0, z)), 256)
   const count = Math.ceil(layout.length / 8)
   const spacing = layout.length / count
@@ -123,7 +136,7 @@ export function circuit(info: Omit<Track, 'length' | 'at'>, plan: Plan, maxGrade
   })
   const profile = grade(heights, spacing, maxGrade)
   points.forEach((p, i) => p.y = profile[i])
-  return { ...info, ...spline(points, 16) }
+  return spline(points, 16)
 }
 
 // Align the entire sprint with the surveyed runway. Keep collinear controls
@@ -329,7 +342,7 @@ export const raceLaps: 2 | 3 = devLaps() ?? shippedLaps
 // Keep the full valley routes available to other activities and old events.
 export const racingTracks: Track[] = tracks.map(site => {
   const { plan, width, grade, difficulty, description } = familyCircuits[site.id]
-  return circuit({ ...site, laps: raceLaps, width, difficulty, description }, plan, grade)
+  return circuit({ ...outlines.get(site)!, laps: raceLaps, width, difficulty, description }, plan, grade)
 })
 
 // A timed lap or network round may override laps while sharing the geometry.

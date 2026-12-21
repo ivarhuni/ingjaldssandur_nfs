@@ -7,12 +7,13 @@ import { Race } from '../src/race'
 import { SplitRace } from '../src/split-race'
 import { racingTracks } from '../src/tracks'
 import { powerIcon } from '../src/hud-item-art'
-import { itemTime } from '../src/race-items'
+import { itemTime, type ItemShot } from '../src/race-items'
 
 registerHooks({
   load:(url,context,next)=>url.endsWith('.css') ? {format:'module',source:'',shortCircuit:true} : next(url,context),
 })
 const { SplitHud }=await import('../src/split-hud')
+const { maskPolygon, region }=await import('../src/split-layout')
 
 // Keep the actual two-seat update loop. Only the DOM writes are stubbed.
 class Panel {
@@ -75,6 +76,25 @@ function instruments(t:TestContext, track=racingTracks[0]) {
   }
   return {a,b,seats,draw,read,top,bottom}
 }
+
+test('each driver sees the last-lap flag at their own line',t=>{
+  const {a,b,seats,draw}=instruments(t)
+  a.time=b.time=90
+  draw()
+  const notes=seats.map(s=>s.querySelector('[data-lap-note]'))
+  const up=()=>{draw();return notes.map(n=>!n.hidden)}
+  assert.deepEqual(up(),[false,false])
+  for(let lap=1;lap<a.track.laps-1;lap++)a.lapTimes.push(30)
+  assert.deepEqual(up(),[false,false],'only the last lap')
+  a.lapTimes.push(30)
+  assert.deepEqual(up(),[true,false])
+  assert.equal(seats[0].querySelector('[data-lap-word]').textContent,'Síðasti hringur')
+  a.time=b.time=91
+  while(b.lapTimes.length<b.track.laps-1)b.lapTimes.push(30)
+  assert.deepEqual(up(),[true,true])
+  a.time=b.time=93
+  assert.deepEqual(up(),[false,true])
+})
 
 test('each star passenger asks only its own driver for an available nitro hold',t=>{
   const {a,b,seats,draw,top,bottom}=instruments(t,racingTracks.find(track=>track.id==='alfadalur')!)
@@ -381,4 +401,123 @@ test('the split draw panel runs the reel for its own seat and stamps the prize',
   a.time+=1
   draw()
   assert.equal(panel.dataset.stamp,undefined)
+})
+
+// Design section 3.3, test 16: the layout reaches the HUD as data-layout,
+// seat one stays the first seat, and only the columns layouts get the map.
+class Tracked extends Panel {
+  className=''
+  kids:Tracked[]=[]
+  override append(...nodes:Tracked[]) { this.kids.push(...nodes) }
+  remove() { this.removed=true }
+  removed=false
+  writes:string[]=[]
+  override style={setProperty:(key:string,value:string)=>{this.writes.push(key);return this.styles.set(key,value)}}
+}
+function layoutHud(t:TestContext,layout:'side'|'stack'|'dynamic') {
+  const language=isIcelandic()?'is':'en'
+  setLanguage('is')
+  t.after(()=>setLanguage(language))
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document')
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>new Tracked(),documentElement:{}}})
+  t.after(()=>{
+    if(previous)Object.defineProperty(globalThis,'document',previous)
+    else Reflect.deleteProperty(globalThis,'document')
+  })
+  const a=new Race(racingTracks[0],cars[0],makeTune(cars[0]),false,'rookie')
+  const {second:b}=new SplitRace(a,makeTune(a.racers[1].car))
+  const host=new Tracked()
+  const hud=new SplitHud(host as unknown as HTMLElement,[{id:'aron',name:'Aron Máni'},{id:'joi',name:'Jói Afi'}],true,layout)
+  const root=host.kids[0]
+  const hints={controller:'A',use:'V',brakeKey:'B',rearKey:'N',boostKey:'H',aiming:false}
+  return {hud,root,a,b,draw:(frame?:Parameters<typeof hud.update>[4])=>hud.update(a,b,hints,{...hints},frame)}
+}
+const maps=(root:Tracked)=>root.kids.filter(k=>k.className==='split-map'&&!k.removed).length
+
+test('16: data-layout, seat order, one shared map for side and dynamic, none for stack',t=>{
+  for(const layout of ['side','stack','dynamic'] as const) {
+    const {root}=layoutHud(t,layout)
+    assert.equal(root.dataset.layout,layout)
+    const seats=root.kids.filter(k=>k.className==='split-hud-seat')
+    assert.equal(seats.length,2)
+    assert.equal(seats[0].getAttribute('aria-label'),'Leikmaður 1')
+    assert.ok(root.kids.indexOf(seats[0])<root.kids.indexOf(seats[1]))
+    assert.equal(maps(root),layout==='stack'?0:1)
+    assert.equal(root.kids.filter(k=>k.className==='split-divider').length,layout==='stack'?0:1)
+  }
+})
+
+test('16: a layout changed from the pause menu swaps the map and the divider in place',t=>{
+  const {hud,root}=layoutHud(t,'stack')
+  hud.setLayout('side')
+  assert.equal(root.dataset.layout,'side')
+  assert.equal(maps(root),1)
+  hud.setLayout('dynamic')
+  assert.equal(maps(root),1)
+  hud.setLayout('stack')
+  assert.equal(maps(root),0)
+  assert.equal(root.dataset.layout,'stack')
+})
+
+test('16: the divider properties are written only when they change',t=>{
+  const {root,draw}=layoutHud(t,'dynamic')
+  const frame={choice:'dynamic' as const,state:'split' as const,w:1,angle:20,anchors:[{x:30,y:50},{x:70,y:50}] as [{x:number,y:number},{x:number,y:number}]}
+  draw(frame)
+  const count=()=>root.writes.filter(k=>k==='--split-angle').length
+  assert.equal(count(),1)
+  assert.equal(root.styles.get('--split-angle'),'-20deg')
+  for(let i=0;i<5;i++)draw({...frame,angle:20.04})
+  assert.equal(count(),1)
+  draw({...frame,angle:21})
+  assert.equal(count(),2)
+  assert.equal(root.styles.get('--split-open'),'1')
+  draw({...frame,w:.995})
+  assert.equal(root.writes.filter(k=>k==='--split-open').length,1)
+  draw({...frame,w:.5})
+  assert.equal(root.styles.get('--split-open'),'0.5')
+})
+
+// Test 22: the DOM divider and the stencil fan agree. The layout measures the
+// angle with y up; CSS rotates clockwise with y down, so the CSS angle is -angle.
+test('22: the divider crosses the top and bottom edges where the stencil fan does',t=>{
+  const {root,draw}=layoutHud(t,'dynamic')
+  for(const [W,H] of [[1920,1080],[1201,721]]) for(const angle of [-35,-20,-5,0,12,35]) {
+    const r=region(W,H,angle,1,1)
+    draw({choice:'dynamic',state:'split',w:1,angle,anchors:[{x:25,y:50},{x:75,y:50}]})
+    const css=parseFloat(root.styles.get('--split-angle')!)*Math.PI/180
+    // A vertical bar through the centre turned clockwise by css, y down: its top and bottom ends.
+    const dom=[-1,1].map(end=>W/2-end*Math.tan(css)*H/2)
+    // The fan for seat two: its vertices on the divider at the top (y = H) and bottom (y = 0) rows.
+    const fan=maskPolygon(W,H,angle).map(([x,y])=>[(x+1)*W/2,(y+1)*H/2])
+    const on=(row:number)=>fan.filter(([x,y])=>Math.abs(y-row)<1e-6 && x>0.5 && x<W-.5).map(([x])=>x)
+    const [top,bottom]=[on(H),on(0)]
+    assert.equal(top.length,1); assert.equal(bottom.length,1)
+    assert.ok(Math.abs(dom[0]-top[0])<1 && Math.abs(dom[1]-bottom[0])<1,[W,H,angle,dom,top,bottom].join(' '))
+    // Seat two's region lies right of that line.
+    assert.ok(r.centroid[0]>W/2)
+  }
+})
+
+test('each half shows the flames its own shot would leave with, and those coming at it',t=>{
+  const {a,b,seats,draw}=instruments(t)
+  a.countdown=b.countdown=0
+  const flame=(name:string)=>seats.map(s=>s.querySelector('[data-'+name+']').dataset.heat)
+  a.items.states[0].held='bazooka'
+  a.items.states[1].held='bazooka'
+  draw()
+  assert.deepEqual(flame('rack'),[undefined,undefined])
+  b.player.slide={on:true,tier:0,released:Infinity,releasedTier:0}
+  draw()
+  assert.deepEqual(flame('rack'),[undefined,'1'])
+  a.items.states[1].rolling=.4
+  draw()
+  assert.deepEqual(flame('rack'),[undefined,undefined])
+  a.player.distance=400
+  ;(a.items.shots as ItemShot[]).push({kind:'homing.rocket',owner:1,target:0,distance:370,lateral:0,speed:90,sideSpeed:0,life:4,id:1,heat:1})
+  a.items.states[0].warning=1
+  draw()
+  assert.deepEqual(flame('warning'),['1',undefined])
+  a.items.shots[0].heat=undefined
+  draw()
+  assert.deepEqual(flame('warning'),[undefined,undefined])
 })

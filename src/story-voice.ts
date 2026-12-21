@@ -2,6 +2,9 @@ import type { StoryPlay } from './story-play'
 import type { AtlasId } from './story-atlas'
 import { connectHandset, handsetClip } from './handset-sound'
 import { storyVoiceClips as clips } from './story-voices'
+import { heliVoiceId } from './flight-heli-cues'
+import { roadworksCueId } from './roadworks-voice'
+import { bakeryVoiceId } from './bakery-voice'
 
 // A line carried onto the road is shown for its clip's length even when
 // nothing can be heard; a missing clip gets three seconds.
@@ -33,7 +36,10 @@ export function storyVoiceId(play: Pick<StoryPlay,'chapter'|'cue'>) {
 // After the introduction, only some captions have a voice. Match the phase
 // as well as the index so a closing line never repeats the welcome.
 function activityVoiceId(id: AtlasId, phase: string, index: number) {
-  if (phase === 'outro' && index === 0 && (id === 'plane' || id === 'birds')) return `host-${id}-outro-1`
+  if (id === 'heli' && phase === 'drive') return heliVoiceId(index)
+  if (id === 'roadworks') return roadworksCueId(index)
+  if (id === 'bakery') return bakeryVoiceId(index)
+  if (phase === 'outro' && index === 0 && (id === 'plane' || id === 'birds' || id === 'heli')) return `host-${id}-outro-1`
   if (id === 'christmas') {
     if (phase === 'drive' && index === 3) return 'host-christmas-drive-4'
     if (phase === 'finale' && index === 0) return 'host-christmas-finale-1'
@@ -47,6 +53,7 @@ type Cue = {
   timer?: ReturnType<typeof setTimeout>
   caption?: ReturnType<typeof setTimeout>
   ended?: boolean
+  unavailable?:boolean
   onEnd?: () => void
   buffer?: AudioBuffer
   offset: number
@@ -72,6 +79,9 @@ export class StoryVoice {
     private readonly duck: (speaking: boolean) => void,
     private readonly load = decode,
   ) {}
+
+  /** Includes the time spent waiting for the local recording. */
+  get pending() {return !!this.cue && !this.cue.ended && !this.cue.unavailable}
 
   get transmitting(): boolean {
     return !!this.source?.buffer && !!this.cue?.radio && (!this.ctx.state || this.ctx.state === 'running')
@@ -110,6 +120,26 @@ export class StoryVoice {
     const rate = this.ctx.sampleRate
     cue.buffer = this.ctx.createBuffer(1, Math.round(.35 * rate), rate)
     this.start()
+  }
+
+  // A scene's line by id, at once. onEnd fires only when a recording was
+  // heard to its end; a scene's own clock moves it on without one. A radio
+  // line that has no recording still gets the squelch of the handset.
+  play(id: string, onEnd?: () => void, radio = false) {
+    this.select(id, undefined, onEnd, 0, radio)
+  }
+
+  // Seconds into the recording that sounds now.
+  get position(): number | undefined {
+    const length = this.source?.buffer?.duration
+    if (!length || (this.ctx.state && this.ctx.state !== 'running')) return
+    const at = this.ctx.currentTime - this.started
+    return at < length ? at : undefined
+  }
+
+  // Any recorded clip by id, after focus has rested on its owner.
+  say(id?: string, delay = 280) {
+    this.select(id, undefined, undefined, delay)
   }
 
   pin(id?: AtlasId) {
@@ -165,6 +195,7 @@ export class StoryVoice {
         // Retain an unvoiced radio cue on the road if decoding failed. Never
         // trigger a conversation's natural-end callback with a radio burst.
         if (cue.radio && !cue.play && !cue.onEnd) this.acknowledge(cue)
+        else cue.unavailable=true
         return
       }
       if(cached)this.recent.delete(cue.id)

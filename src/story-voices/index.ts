@@ -3,8 +3,17 @@
 // manifest.json holds the cues recorded before the split.
 import bakery from './bakery.json'
 import heli from './heli.json'
+import kappalisti from './kappalisti.json'
 import manifest from './manifest.json'
+import radio from './radio.json'
 import roadworks from './roadworks.json'
+import sagaA1 from './saga-a1.json'
+import sagaA2 from './saga-a2.json'
+import sagaA3 from './saga-a3.json'
+import sagaA4 from './saga-a4.json'
+import sagaA5 from './saga-a5.json'
+import sagaA6 from './saga-a6.json'
+import sagaA7 from './saga-a7.json'
 
 export type VoiceClip = {speaker: string, text: string, duration: number, file: string}
 export type VoiceManifest = Record<string, VoiceClip>
@@ -23,5 +32,6 @@ export function mergeVoiceManifests(parts: Record<string, VoiceManifest>): Voice
   return merged
 }
 
-export const voiceParts: Record<string, VoiceManifest> = {bakery, heli, manifest, roadworks}
+export const voiceParts: Record<string, VoiceManifest> = {bakery, heli, kappalisti, manifest, radio, roadworks,
+  'saga-a1':sagaA1, 'saga-a2':sagaA2, 'saga-a3':sagaA3, 'saga-a4':sagaA4, 'saga-a5':sagaA5, 'saga-a6':sagaA6, 'saga-a7':sagaA7}
 export const storyVoiceClips = mergeVoiceManifests(voiceParts)

@@ -307,9 +307,9 @@ async function enter(page, route) {
     requestAnimationFrame(watch)
   })
   if (route.kind === 'race') await click('race')
-  else if (route.kind === 'trial') { await click('trial'); await page.locator('[data-act="race"]').first().click() }
+  else if (route.kind === 'trial') { await click('events'); await click('trial'); await page.locator('[data-act="race"]').first().click() }
   else if (route.kind === 'garage') await click('garage')
-  else { await click('events'); await click(route.mode); await click('play-field') }
+  else { if (route.mode !== 'roam') await click('events'); await click(route.mode); await click('play-field') }
   await page.waitForFunction(() => window.__entered !== undefined, null, { timeout: 60000 })
   return Math.round(await page.evaluate(() => window.__entered))
 }
@@ -561,6 +561,7 @@ try {
       const route = routes[id]
       await page.evaluate(cfg => {
         sessionStorage.setItem('sandur.driver-ready', '1')
+        sessionStorage.setItem('sandur.arrived', '1')
         const saved = JSON.parse(localStorage.getItem('need-for-sandur.v1') || '{}')
         localStorage.setItem('need-for-sandur.v1', JSON.stringify({ ...saved, ...cfg }))
       }, { ...route.profile, quality })

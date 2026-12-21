@@ -6,6 +6,9 @@ import { atlasPicture } from './story-atlas'
 import { storyCast, type StoryLine } from './story-book'
 import { storyPortrait } from './story-portraits'
 import { assistive, heightPips, lightRow, nearPips, pacePips, thingRow } from './hud-things'
+import { handset } from './handset'
+import { heliCaption, heliSticker } from './flight-heli-cues'
+import type { SpokenLine } from './flight-voice'
 
 const art=(body:string)=>`<svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`
 const chevrons=art('<path d="M14 13 33 32 14 51M34 13 53 32 34 51" stroke="currentColor" stroke-width="8"/>')
@@ -46,6 +49,10 @@ export function flightSymbol(action:FlightGoal['action']) {
     case 'takeoff':return art(runway+'<path stroke="#55ffed" stroke-width="6" d="M32 29V5M21 16 32 5 43 16"/>')
     case 'approach':case 'land':
       return art(runway+'<path stroke="#f6f5db" stroke-width="6" d="M32 5V26M21 15 32 26 43 15"/>')
+    // The pad at Brekka: a painted H on a green disc, and down onto it.
+    case 'touchdown':return art(`<ellipse cx="32" cy="47" rx="28" ry="14" fill="#2f8f4e" stroke="#f6f5db" stroke-width="3"/>
+      <path stroke="#f6f5db" stroke-width="5" d="M22 40V54M42 40V54M22 47H42"/>
+      <path stroke="#ffd22b" stroke-width="6" d="M32 3V25M21 14 32 25 43 14"/>`)
   }
 }
 
@@ -86,9 +93,42 @@ export function liftKeys(up:string,down:string) {
   return (up.endsWith('↑')?up:up+' ↑')+'  '+(down.endsWith('↓')?down:down+' ↓')
 }
 
-type CueState=Pick<FlightPlay,'canAct'|'progress'|'queued'> & {goal:Pick<FlightGoal,'action'>}
+
+// Þyrlubjörgun's pictures (spec heli 12): the three parts of the rescue,
+// the prompt that shows the real key with a hand, and the reward sticker.
+const tyre=art(`<circle cx="32" cy="32" r="27" fill="#1d2430"/>
+  ${Array.from({length:12},(_,i)=>`<path transform="rotate(${i*30} 32 32)" d="M28 4h8l-2 7h-4Z" fill="#3b4656"/>`).join('')}
+  <circle cx="32" cy="32" r="16" fill="#d72027" stroke="#fff3d9" stroke-width="3"/><circle cx="32" cy="32" r="5" fill="#fff3d9"/>`)
+const lamb=art(`<path d="M9 22q-6 4 2 9M55 22q6 4-2 9" stroke="#1d2430" stroke-width="7"/>
+  <circle cx="32" cy="34" r="20" fill="#fffdf6"/><circle cx="20" cy="18" r="8" fill="#fffdf6"/><circle cx="32" cy="14" r="8" fill="#fffdf6"/>
+  <circle cx="44" cy="18" r="8" fill="#fffdf6"/><ellipse cx="32" cy="38" rx="12" ry="14" fill="#f4d9c6"/>
+  <circle cx="27" cy="34" r="2.6" fill="#1d2430"/><circle cx="37" cy="34" r="2.6" fill="#1d2430"/>
+  <path d="M29 45q3 3 6 0" stroke="#1d2430" stroke-width="2.4"/>`)
+const pad=art(`<ellipse cx="32" cy="40" rx="28" ry="17" fill="#2f8f4e" stroke="#f6f5db" stroke-width="3"/>
+  <path stroke="#f6f5db" stroke-width="6" d="M21 30V50M43 30V50M21 40H43"/>`)
+const unknown=art('<path d="M22 22q0-12 11-12t11 10q0 7-8 10-4 2-4 8M32 50v1" stroke="#ffd22b" stroke-width="8"/>')
+const star=art('<path fill="#ffd22b" stroke="#7a4b00" stroke-width="2.5" d="M32 4 40 23 61 25 45 39 50 60 32 49 14 60 19 39 3 25 24 23Z"/>')
+const pedal=art(`<rect x="14" y="10" width="36" height="46" rx="8" fill="#55ffed" stroke="#10243a" stroke-width="4"/>
+  <path d="M22 22H42M22 32H42M22 42H42" stroke="#10243a" stroke-width="4"/>`)
+const sticker=`<svg viewBox="0 0 160 160" aria-hidden="true" focusable="false">
+  <circle cx="80" cy="80" r="74" fill="#fff3d9" stroke="#ffd22b" stroke-width="9"/>
+  <circle cx="80" cy="80" r="62" fill="#9fdcf5"/>
+  <path d="M28 70h104" stroke="#1d2430" stroke-width="5" stroke-linecap="round"/>
+  <path d="M80 70v8" stroke="#1d2430" stroke-width="5"/>
+  <path d="M48 96q0-20 26-20h22q20 0 22 16l18 2v8l-20 2q-4 10-22 10H66q-18 0-18-18Z" fill="#e91d2f"/>
+  <path d="M52 96q2-14 22-14h8v16H52Z" fill="#cfeefc" stroke="#13285a" stroke-width="2.5"/>
+  <path d="M50 104h70" stroke="#fff3d9" stroke-width="5"/>
+  <path d="M62 116v6M98 116v6M54 124h54" stroke="#1d2430" stroke-width="4" stroke-linecap="round"/>
+  <path d="M84 114v14" stroke="#1d2430" stroke-width="2.5"/>
+  <circle cx="84" cy="138" r="11" fill="#1d2430"/><circle cx="84" cy="138" r="5" fill="#d72027"/>
+  <g transform="translate(108 18) scale(.62)">${lamb.replace('<svg ','<svg width="64" height="64" ')}</g>
+</svg>`
+
+type CueState=Pick<FlightPlay,'canAct'|'progress'|'queued'> & {goal:Pick<FlightGoal,'action'>,awaiting?:boolean}
 export function flightCue(play:CueState) {
   if(play.goal.action==='land')return 'land'
+  // The winch waits for its next counted pull.
+  if(play.awaiting)return 'press'
   if(play.progress>0)return 'busy'
   if(play.queued)return 'armed'
   return play.canAct?'press':'fly'
@@ -98,9 +138,13 @@ function write(node:HTMLElement,value:string) {
   if(node.textContent!==value)node.textContent=value
 }
 
-export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,advance:()=>void) {
+// voice: the heli's cue director. While one of its lines plays in flight,
+// the radio card (portrait, walkie-talkie, caption) shows for the clip's length.
+export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,advance:()=>void,voice?:{readonly line?:SpokenLine,readonly idleFor?:number}) {
   const root=document.createElement('div')
   root.className='story-hud flight-hud'+(ctx.motion===false?'':' flight-motion')
+  root.dataset.kind=play.id
+  const heli=play.id==='heli'
   root.innerHTML=`
     <div class="flight-task" role="status" aria-atomic="true">
       <div class="flight-badge">${atlasPicture(play.id)}</div>
@@ -133,7 +177,22 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
       <div class="flight-keys">
         <span data-reset></span><span data-lift></span><span data-boost-key></span>${bolt}<i><em></em></i>
       </div>
-    </div>`
+    </div>`+(heli?`
+    <div class="flight-slots" aria-hidden="true">
+      <span data-slot="wheel">${tyre}<i>${star}</i></span>
+      <span data-slot="lamb"><b>${lamb}</b><em>${unknown}</em><i>${star}</i></span>
+      <span data-slot="pad">${pad}<i>${star}</i></span>
+    </div>
+    <div class="flight-prompt" aria-hidden="true">
+      <span data-picture></span><kbd></kbd><span class="flight-hand">${tap}</span>
+      <span data-pips><i></i><i></i><i></i></span>
+    </div>
+    <div class="flight-reward" aria-hidden="true">
+      <div class="flight-sticker">${sticker}</div>
+      <div class="flight-stars"><i>${star}</i><i>${star}</i><i>${star}</i></div>
+      <b>${heliSticker()}</b>
+      <span class="flight-reward-slot"></span>
+    </div>`:'')
   const pick=(selector:string)=>root.querySelector<HTMLElement>(selector)!
   const ui={
     badge:pick('.flight-badge'),place:pick('.flight-task small'),task:pick('.flight-task b'),jobs:pick('.flight-jobs'),
@@ -147,18 +206,62 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
   pick('button').onclick=advance
   ctx.hud.appendChild(root)
   let line:StoryLine|undefined, lastTarget=-1, lastJobs=-1, angle=Infinity
-  let lastFill=-1,lastCharge=-1,lastSky='',near=-1,high=-1,pace=-1
+  let lastFill=-1,lastCharge=-1,lastSky='',near=-1,high=-1,pace=-1,spoken=-1
+  // The rescue's slots fill at the two drops and the landing; the lamb's
+  // slot shows a question mark until Árelía's call. The prompt pictures the
+  // job with the player's own key (the helper's in two-player) and a hand.
+  const drops=play.goals.flatMap((g,i)=>g.action==='deliver'?[i]:[])
+  let slots='',prompted='',since=0,lastTime=performance.now()
+  const prompt=(job:string,picture:string)=>{
+    if(job===prompted)return
+    prompted=job
+    root.dataset.prompt=job==='fly'?'hold':job==='auto'?'auto':job?'press':'none'
+    pick('.flight-prompt [data-picture]').innerHTML=picture
+  }
+  function rescue() {
+    const done=[play.target>drops[0],play.target>drops[1],play.phase==='outro'||play.landed&&play.phase!=='drive']
+    const called=play.target>drops[0]+1||play.target===drops[0]+1&&play.since>=2.5
+    const state=done.map(Number).join('')+(called?'c':'')
+    if(state!==slots) {
+      slots=state
+      root.querySelectorAll<HTMLElement>('[data-slot]').forEach((slot,i)=>slot.toggleAttribute('data-done',done[i]))
+      root.toggleAttribute('data-called',called)
+    }
+    const reward=play.phase==='outro'&&play.outroTime>=4
+    if(root.hasAttribute('data-reward')!==reward)root.toggleAttribute('data-reward',reward)
+    if(play.phase==='outro'){prompt('','');return}
+    // The intro shows the pedal held; in flight the job's picture while a tap
+    // is wanted, and the hand pressing for him when the game does it (auto).
+    const cue=play.phase==='intro'?'fly':flightCue(play)
+    const job=cue==='press'?play.goal.action:cue==='fly'?'fly':
+      play.auto&&play.progress<.3?'auto':''
+    const now=performance.now()
+    since=job===prompted?since+Math.min(.1,(now-lastTime)/1000):0
+    lastTime=now
+    if((voice?.idleFor??0)>=3)since=0
+    prompt(job,job==='fly'?pedal:job?flightSymbol(play.goal.action):'')
+    write(pick('.flight-prompt kbd'),job==='fly'?ctx.hint?.('throttle')??'W':ctx.hint?.('item')??'V')
+    const swell=job!=='fly'&&!!job&&play.wait>=5
+    if(root.hasAttribute('data-swell')!==swell)root.toggleAttribute('data-swell',swell)
+    const corner=play.phase==='drive'&&job==='fly'&&since>6
+    if(root.hasAttribute('data-corner')!==corner)root.toggleAttribute('data-corner',corner)
+    const pips=play.goal.action==='lift'?play.progress>0||play.awaiting?play.pull:0:-1
+    if(root.dataset.pips!==String(pips))root.dataset.pips=String(pips)
+  }
   return {
     update() {
       const {phase}=play
       if(root.dataset.phase!==phase) {
         root.dataset.phase=phase
+        root.removeAttribute('data-radio')
+        spoken=-1
         if(phase==='outro') {
           ui.badge.innerHTML=atlasPicture(play.id)
           write(ui.place,flightTitle(play.id))
         }
       }
       if(phase==='done')return
+      if(heli)rescue()
       if(phase!=='drive') {
         if(line!==play.line) {
           line=play.line
@@ -172,6 +275,19 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
         write(ui.next,play.lineIndex+1<play.lineCount?tr('Next','Áfram'):
           phase==='intro'?tr('Take off!','Á loft!'):tr('Finish','Ljúka'))
         return
+      }
+      const said=voice?.line,row=said?said.row:-1
+      if(spoken!==row) {
+        spoken=row
+        line=undefined
+        root.toggleAttribute('data-radio',!!said)
+        if(said) {
+          const {cue}=said,who=storyCast[cue.speaker]
+          ui.face.innerHTML=storyPortrait(cue.speaker)+handset(cue.radio)
+          ui.name.textContent=who.name
+          ui.role.textContent=who.role
+          ui.dialogue.textContent=heliCaption(cue)
+        }
       }
       const {goal}=play
       if(lastTarget!==play.target) {

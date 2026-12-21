@@ -4,9 +4,9 @@ import {readFileSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import 'tsx/esm'
-import {Powertrain} from '../../../src/engine-worklet.js'
+import {EngineCore} from '../../../src/engine-core-worklet.js'
 import {motors,rate,duration,clip,db,lerp,ease,white,band,mark,strike,rush,note} from './studio.mjs'
-const {engineSpec}=await import('../../../src/audio.ts')
+const {engineSpecs}=await import('../../../src/engine-specs.ts')
 const {gravelStrip}=await import('../../../src/descent-audio.ts')
 const {makeDriver}=await import('../drive.ts')
 const step=rate/120
@@ -33,7 +33,7 @@ class Motor {
     this.id=id
     this.diesel=id.startsWith('massey')
     this.bike=id==='motorbike'
-    this.voice=new Powertrain(rate,engineSpec(id))
+    this.voice=new EngineCore(rate,engineSpecs[id])
     this.left=new Float32Array(step)
     this.right=new Float32Array(step)
     this.dcL=this.dcR=this.loL=this.loR=this.last=this.gain=this.pan=0

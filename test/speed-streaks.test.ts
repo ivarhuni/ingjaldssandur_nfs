@@ -168,3 +168,27 @@ test('every streak triangle faces the lens, so the culled side never hides one',
   assert.equal(checked, 3 * 2 * 3 * 64 * 2)
   assert.equal(material.side, T.FrontSide)
 })
+
+// Test 18: a split region's view offset moves the clip space; the frame
+// uniform maps the streaks' design frame back into the drawn box.
+test('18: the frame uniform is the identity by default and maps the unit square into the design frame', async () => {
+  const { region, clipFrame } = await import('../src/split-layout')
+  const streaks = new SpeedStreaks()
+  const cam = lens()
+  const uniforms = streaks.mesh.material.uniforms
+  streaks.update(cam, 1, 1 / 60, true)
+  assert.deepEqual(uniforms.frame.value.toArray(), [1, 1, 0, 0])
+  const r = region(1920, 1080, 30, 1, 0)
+  const frame = clipFrame(r)
+  streaks.update(cam, 1, 1 / 60, true, false, 0, frame)
+  assert.deepEqual(uniforms.frame.value.toArray(), frame)
+  // The design frame's corners, in the box's clip space, land on the frame's pixels.
+  const [x, y, w, h] = r.box
+  for (const [u, v] of [[-1, -1], [1, 1], [-1, 1]]) {
+    const px = x + (u * frame[0] + frame[2] + 1) * w / 2, py = y + (v * frame[1] + frame[3] + 1) * h / 2
+    assert.ok(Math.abs(px - (r.anchor[0] + u * r.frame[0] / 2)) < 1e-6)
+    assert.ok(Math.abs(py - (r.anchor[1] + v * r.frame[1] / 2)) < 1e-6)
+  }
+  streaks.update(cam, 1, 1 / 60, true)
+  assert.deepEqual(uniforms.frame.value.toArray(), [1, 1, 0, 0])
+})

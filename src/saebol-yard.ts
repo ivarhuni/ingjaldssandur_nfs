@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { fence, fenceTimber } from './farm-fence'
 import type { Frame } from './farm-kit'
@@ -72,7 +73,7 @@ function board() {
   shape.setAttribute('color',new T.Float32BufferAttribute(tints,3))
   shape.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   shape.setIndex(indices)
-  shape.computeVertexNormals()
+  fastNormals(shape)
   return shape
 }
 

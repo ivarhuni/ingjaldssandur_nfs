@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { coral, ink, sea, snow } from './race-festival-kit'
 import { Parts } from './story-machinery-parts'
@@ -361,7 +362,7 @@ function finish(kit: Kit, group: T.Group, name: string, material: T.Material, se
   }
   bend(road, track, start)
   bend(idle, track, start)
-  mesh.geometry.computeVertexNormals()
+  fastNormals(mesh.geometry)
   const box = new T.Box3().setFromArray(road).union(new T.Box3().setFromArray(idle))
   mesh.geometry.boundingBox = box
   mesh.geometry.boundingSphere = box.getBoundingSphere(new T.Sphere())

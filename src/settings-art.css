@@ -1,15 +1,31 @@
-/* Down follows the existing controller order, moving from driving to sound.
-   Board links and adjustable rows use the same sight line for the pictures. */
+/* The book (decision 6.2): two pages, driving and the camera on the left,
+   the picture, sound and the rest on the right. Down follows the document
+   order, which is the reading order of the pages. Every row, locked or not,
+   carries data-row, so the pages and the group gaps hold in a race too. */
 [data-screen="settings"] .side-panel.settings-book {
   position:absolute;inset:16vh var(--pad) 12vh;
   width:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  grid-template-rows:repeat(7,minmax(0,1fr));grid-auto-flow:column;
+  grid-template-rows:repeat(var(--rows),minmax(0,1fr));grid-auto-flow:column;
   gap:.32vh 3.4vw;
+  --rows:7;--group-gap:1.2vh;padding-bottom:calc(2*var(--group-gap));
   --picture:min(10.8vh,7.8vw);
 }
+/* Out of a race the title season makes the right page eight rows. The book
+   grows into the room above and below it rather than shrinking its pictures. */
+[data-screen="settings"] .side-panel.settings-book:has(> [data-row="title-season"]) {
+  --rows:8;top:max(13.4vh,4.7vh + 3.55rem);bottom:max(9vh,4.65vh + 2.6rem)
+}
+.settings-book > :is([data-row=controls],[data-row=level],[data-row=assist],[data-row=gearbox],[data-row=camera],[data-row=split-layout],[data-row=motion]) {grid-column:1}
+.settings-book > :is([data-row=quality],[data-row=title-season],[data-row=master],[data-row=music],[data-row=sfx],[data-row=playlist],[data-row=language],[data-row=credits]) {grid-column:2}
+/* The groups have no headings and no boxes: a little room comes before
+   Myndavél (Skiptur skjár in a split race), Hljóðstyrkur and Tungumál. A row
+   after a gap moves down by it at its full height; the room is the book's
+   bottom padding, and the slab finds the row where it stands. */
+.settings-book > :is([data-row=camera],[data-row=split-layout],[data-row=motion],[data-row=master],[data-row=music],[data-row=sfx],[data-row=playlist]) {--shift:1}
+.settings-book > :is([data-row=language],[data-row=credits]) {--shift:2}
 [data-screen="settings"] .settings-book.side-panel > :is(.adjust,.locked,.action) {
   position:relative;isolation:isolate;display:flex;align-items:center;gap:.72em;
-  padding:0 .45em 0 .62em;min-height:0;height:auto;margin:0;
+  padding:0 .45em 0 .62em;min-height:0;height:auto;margin:0;margin-block:calc(var(--shift,0)*var(--group-gap,0px)) calc(var(--shift,0)*var(--group-gap,0px)*-1);
   font:700 clamp(15px,min(1.65vw,2.86vh),38px)/1.04 var(--body);
   letter-spacing:0;text-transform:none;color:#e7f2fa;
   border:0;background:none;box-shadow:none;
@@ -78,13 +94,23 @@
 .settings-book .locked b {margin-left:auto;text-align:right}
 .settings-book .locked .setting-lock {width:var(--picture);height:78%;flex:none}
 
+/* The parts a picture moves when it acts out a change (src/settings-art.ts). */
+.setting-illustration :is(.wheel-grip,.disc,.bulb,.sparkle,.bloom,.rays,.leaf,.auto-badge,.notes,.sound-waves,.stick,.flag-front) {
+  transform-box:fill-box;transform-origin:center
+}
+.setting-illustration .wave {transform-origin:41px 36px}
+
 /* A single response to focus, including each change of a setting. */
 .settings-book button:focus .setting-illustration {
   animation:setting-arrive .33s cubic-bezier(.22,1,.4,1)
 }
-.settings-book button:focus :is(.wheel-grip,.disc) {
-  transform-origin:center;transform-box:fill-box;animation:setting-wheel .53s ease-out;
-}
+.settings-book button:focus .wheel-grip {animation:setting-wheel .53s ease-out}
+/* The record turns while its row has focus; the pad's stick circles once. */
+.settings-book button:focus .disc {animation:setting-spin 2.4s linear infinite}
+.settings-book button:focus .stick {animation:setting-stick .4s ease-in-out}
+.settings-book button:focus .flag-front {animation:setting-flip .4s ease-in-out}
+.settings-book button:focus .sparkle {animation:setting-twinkle .36s ease-out backwards}
+.settings-book button:focus .sparkle:nth-of-type(2n) {animation-delay:.04s}
 .settings-book button:focus :is(.sound-waves,.glint,.keycap) {
   transform-origin:center;transform-box:fill-box;animation:setting-beat .46s ease-out;
 }
@@ -100,6 +126,12 @@
 @keyframes setting-wheel {0% {transform:rotate(-36deg)} 61% {transform:rotate(12deg)}}
 @keyframes setting-beat {0%,57% {transform:scale(.74)} 30%,78% {transform:scale(1.1)}}
 @keyframes setting-drop {0% {transform:translateY(-7px)} 55% {transform:translateY(3px)}}
+@keyframes setting-spin {to {rotate:360deg}}
+@keyframes setting-stick {
+  0% {translate:0 0} 15% {translate:0 -4px} 35% {translate:4px 0} 55% {translate:0 4px} 75% {translate:-4px 0} 100% {translate:0 0}
+}
+@keyframes setting-flip {0% {scale:1 1} 50% {scale:-1 1} 100% {scale:1 1}}
+@keyframes setting-twinkle {0% {scale:.2;opacity:0} 60% {scale:1.35;opacity:1}}
 
 @media (max-width:1050px), (max-height:630px) {
   [data-screen="settings"] .side-panel.settings-book {inset:15vh 4.3vw 12vh;column-gap:2.6vw}
@@ -112,11 +144,14 @@
   }
 }
 @media (orientation:portrait) {
-  [data-screen="settings"] .side-panel.settings-book {
-    inset:10vh var(--pad) 3vh;
-    grid-auto-flow:row;grid-template-columns:1fr;grid-template-rows:repeat(13,minmax(0,1fr));
+  [data-screen="settings"] .side-panel.settings-book,
+  [data-screen="settings"] .side-panel.settings-book:has(> [data-row="title-season"]) {
+    inset:10vh var(--pad) 3vh;padding-bottom:0;
+    grid-auto-flow:row;grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:minmax(0,1fr);
     --picture:min(6.8vh,14vw);
   }
+  .settings-book > [data-row] {grid-column:auto}
+  [data-screen="settings"] .settings-book.side-panel > :is(.adjust,.locked,.action) {margin:0}
   [data-screen="settings"] .settings-book.side-panel > :is(.adjust,.locked,.action) {
     gap:.46em;padding:0 .2em 0 .46em;
     font-size:clamp(13px,min(4vw,2.05vh),28px);

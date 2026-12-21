@@ -2,6 +2,7 @@
 import {Soundtrack,Studio,motors,exhaust} from '../../src/audio'
 import {terrainFor} from '../../src/terrain-height'
 import {DescentTyres} from '../../src/descent-audio'
+import {Landscape} from './landscape-sound'
 import {onGravel,runwayBlend} from '../../src/road-surface'
 import {route} from './route'
 import {makeDriver} from '../fjord-film/drive'
@@ -109,14 +110,17 @@ window.ride=async({track,car,sky,first,end})=>{
       return note(out,t,voice,pitch,length,...args)
     }
  }
+ const valley=new Landscape(studio,r.track)
+ valley.mode('race')
  for(let tick=first;tick<end+96;tick+=2){
    d.advance(tick)
    t=(tick-first)/120
+   valley.drive(r)
    s.update(1/60,r)
    if(tick===first){
      const road=s.road
      pair(road.bus,0)
-     pair(road.landscape.bus,2)
+     pair(valley.bus,2)
      if(s.rain)pair(s.rain.bus,4)
      road.wind.disconnect();road.wind.connect(output,0,6)
      road.skid.disconnect();road.skid.connect(output,0,7)

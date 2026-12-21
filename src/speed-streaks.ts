@@ -26,6 +26,8 @@ const vertex = /* glsl */ `
   uniform float phase;
   uniform float level;
   uniform float aspect;
+  // A split region's design frame inside the drawn box: scale xy, offset zw.
+  uniform vec4 frame;
   attribute vec4 streak;
   varying vec2 local;
   varying float fade;
@@ -41,7 +43,7 @@ const vertex = /* glsl */ `
     vec2 across = normalize(vec2(-pixel.y / aspect, pixel.x)) * (.0024 + .0036 * level);
     local = position.xy;
     fade = level * sin(3.14159 * cycle);
-    gl_Position = vec4(ndc * mix(near, far, position.y * .5 + .5) + across * position.x, 0., 1.);
+    gl_Position = vec4((ndc * mix(near, far, position.y * .5 + .5) + across * position.x) * frame.xy + frame.zw, 0., 1.);
   }
 `
 
@@ -63,6 +65,7 @@ export class SpeedStreaks {
   readonly mesh: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>
   private readonly uniforms = {
     phase: { value: 0 }, level: { value: 0 }, aspect: { value: 1 }, colour: { value: streakColour },
+    frame: { value: new T.Vector4(1, 1, 0, 0) },
   }
   private lens?: T.Camera
   private shown = 0
@@ -101,7 +104,8 @@ export class SpeedStreaks {
    * `level` 0..1 from speed and boost. `warm` draws one invisible quad so
    * the program links behind the loading screen. `seat` picks the lens's phase.
    */
-  update(cam: T.PerspectiveCamera, level: number, dt: number, motion: boolean, warm = false, seat: 0 | 1 = 0) {
+  update(cam: T.PerspectiveCamera, level: number, dt: number, motion: boolean, warm = false, seat: 0 | 1 = 0,
+    frame?: readonly [number, number, number, number]) {
     const shown = motion && level > 0 ? Math.min(1, level) : 0
     this.lens = cam
     this.shown = shown
@@ -110,6 +114,8 @@ export class SpeedStreaks {
     if (dt > 0) this.phases[seat] = (this.phases[seat] + dt * (.9 + 1.6 * shown)) % 600
     this.uniforms.phase.value = this.phases[seat]
     this.uniforms.aspect.value = cam.aspect
+    if (frame) this.uniforms.frame.value.fromArray(frame)
+    else this.uniforms.frame.value.set(1, 1, 0, 0)
     const geometry = this.mesh.geometry
     geometry.instanceCount = warm ? 1 : Math.ceil(count * shown)
     this.mesh.visible = warm || shown > 0

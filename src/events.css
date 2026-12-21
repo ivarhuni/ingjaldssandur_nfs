@@ -10,6 +10,14 @@
 .event-menu .action {height:12vh}
 .event-menu small {font:600 max(.58em,12px) var(--body);text-transform:none;display:block;margin-top:.18em;color:#d5e1e8}
 .event-menu :focus small {color:white}
+/* More modes (decision 3.6): eight pictured rows in two groups under one thin
+   rule, on the soft world. The picture leads each row. */
+.event-menu.more-modes {top:54%;width:min(36vw,66vh);gap:.3vh}
+.more-modes .action {height:7.3vh;min-height:2.2em;font-size:clamp(17px,min(1.95vw,3.3vh),56px);gap:.62em}
+.more-modes .action>span {white-space:nowrap;line-height:.98}
+.more-modes .action>.menu-picture {flex-basis:1.7em}
+.more-modes .menu-picture>svg {width:1.6em;height:1.6em}
+.more-modes .more-rule {border:0;height:2px;width:86%;margin:.8vh 0 .8vh 1.2em;background:linear-gradient(90deg,#c8e4f7a0,#c8e4f700)}
 .event-copy,.field-summary {line-height:1.35;color:#d2e4ed;margin-bottom:1vh;text-wrap:pretty}
 .field-summary {white-space:pre-line;max-width:min(32em,85vw);font-size:1.2em}
 :is([data-screen="cup"],[data-screen="activity"]) #ui {background:linear-gradient(110deg,#0c2033,#041021 50%)}
@@ -95,6 +103,8 @@
   .launch .menu {gap:.15vh}
   .event-menu {width:82vw}
   .event-menu .action {height:10vh}
+  .event-menu.more-modes {width:84vw}
+  .more-modes .action {height:6.6vh;font-size:clamp(16px,2.5vh,30px)}
   .conditions .adjust {height:5.5vh}
   :is([data-screen="cup"],[data-screen="activity"]) #ui {
     display:grid;grid-template-rows:minmax(0,1fr) auto;gap:1.4vh;padding:10vh var(--pad) 3vh
@@ -155,13 +165,7 @@
   [data-screen="cup"] .inner-head {top:3.4vh}
   [data-screen="settings"] .side-panel .action {margin:.24vh 0}
 }
-[data-screen="events"] .cover {
-  background-image:linear-gradient(90deg,#041023e8 0%,#0713289a 30%,transparent 57%),
-    linear-gradient(0deg,#051124ab 0%,transparent 25%),url('./brekka-cover.webp');
-}
 @media (orientation:portrait) {
-  [data-screen="events"] .cover {background-size:0 0,0 0,auto 52%;background-position:center,center,74% 8%}
-  [data-screen="events"] .cover::before {background:linear-gradient(0deg,#040e1c 45%,transparent 53%,transparent 84%,#040e1c)}
   [data-screen="events"] .event-menu {top:auto;bottom:6vh;transform:none}
 }
 @media (orientation:landscape) and (max-height:490px) {
@@ -197,4 +201,9 @@
 @container (min-width:12.5em) {
   :lang(is) .name-full {display:inline}
   :lang(is) .name-short {display:none}
+}
+/* A short landscape window has no room for the mode's picture beside its
+   name: the heading must end before the map (scripts/check-languages.mjs). */
+@media (orientation:landscape) and (max-height:465px) {
+  [data-screen=activity] .inner-head .head-pic {display:none}
 }

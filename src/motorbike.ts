@@ -11,7 +11,9 @@ import { lens, lensUV, roadLamps } from './road-lamps'
 import { finishPanels } from './vehicle-finish'
 import { makeExhaust } from './exhaust'
 import { paintPlate } from './plates'
+import { repaintable } from './plate-repaint'
 import type { Car, Tune, Vehicle, VehicleModel } from './types'
+import { drain, type Steps } from './steps'
 
 const tau=Math.PI*2
 const tips=[-.163,.163] as const
@@ -19,7 +21,7 @@ const pipeY=.587, pipeZ=.893
 const plateY=.784, plateZ=.976, plateWidth=.294, plateHeight=.136
 type Station=[z:number, base:number, top:number, half:number]
 
-function graphics(car:Car,tune:Tune) {
+function graphics(car:Car,tune:Tune):T.CanvasTexture|null {
   if(typeof document==='undefined')return null
   const {canvas,ctx:c}=vehicleCanvas(1024,512)
   if(!c)return null
@@ -38,7 +40,7 @@ function graphics(car:Car,tune:Tune) {
   map.name='Surtur graphics'
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=4
-  return map
+  return repaintable(map,()=>graphics(car,tune))
 }
 
 function rig(root:T.Group) {
@@ -47,7 +49,7 @@ function rig(root:T.Group) {
   const front=root.getObjectByName('Front wheel')!
   const rear=root.getObjectByName('Rear wheel')!
   const fork=root.getObjectByName('Steering stem')!
-  const helm=root.getObjectByName('Rider helmet')!
+  const helm=root.getObjectByName('Rider helmet')
   let pitch=0, heave=0, angle=0, turn=0
   const pose:Vehicle['update']=(dt,speed,steer,brake,boost,motion=true,_,gridRpm)=>{
     if(dt===0 && speed!==0)return
@@ -59,9 +61,11 @@ function rig(root:T.Group) {
     bank.rotation.z+=(tilt-bank.rotation.z)*blend
     turn+=(-steer*(.38-.32*run)-turn)*blend
     fork.rotation.y=turn
-    helm.rotation.y=-steer*(motion?.36:.1)
-    helm.rotation.z=-bank.rotation.z*.61
-    helm.rotation.x=(motion&&boost?.14:0)+run*.062
+    if(helm) {
+      helm.rotation.y=-steer*(motion?.36:.1)
+      helm.rotation.z=-bank.rotation.z*.61
+      helm.rotation.x=(motion&&boost?.14:0)+run*.062
+    }
     const lean=bank.rotation.z
     // Use the support function of the elliptical tyre crown. The rear
     // section is wider, so raise that axle slightly more in a bank.
@@ -89,7 +93,11 @@ function rig(root:T.Group) {
   return {pose,reset}
 }
 
-export function makeMotorbike(car:Car,tune:Tune):VehicleModel {
+export function makeMotorbike(car:Car,tune:Tune,actor?:T.Group):VehicleModel {
+  return drain(motorbikeSteps(car,tune,actor))
+}
+
+export function* motorbikeSteps(car:Car,tune:Tune,actor?:T.Group):Steps<VehicleModel> {
   const root=new T.Group(), bank=new T.Group(), frame=new T.Group()
   root.name=car.make+' '+car.model
   bank.name='Lean pivot'
@@ -141,6 +149,7 @@ export function makeMotorbike(car:Car,tune:Tune):VehicleModel {
   // cooler. Wheelbase is 1,470 mm, measured between the animated hubs.
   shell(iron,[[-.31,.35,.53,.094],[-.235,.264,.63,.138],[.028,.21,.598,.15],[.16,.301,.476,.083]])
   g.box(black,[0,.517,-.302],.351,.275,.065)
+  yield
   for(let i=0;i<11;i++)g.box(iron,[0,.407+i*.023,-.338],.34,.008,.008)
   for(let i=0;i<4;i++){
     const x=(i-1.5)*.067
@@ -160,6 +169,7 @@ export function makeMotorbike(car:Car,tune:Tune):VehicleModel {
     .164*t*(1-2.5*d),.816-.006*t*t+(.04-.008*t*t)*v,-.92+.077*t*t*t*t+d
   ]
   g.grid(carbon,32,2,(u,v)=>aperture(2*u-1,v))
+  yield
   for(const edge of [0,1]){
     g.grid(wrap,32,1,(u,v)=>aperture(2*u-1,edge,.099*v))
     g.grid(wrap,3,2,(u,v)=>aperture(edge*2-1,u,.053*v))
@@ -187,6 +197,7 @@ export function makeMotorbike(car:Car,tune:Tune):VehicleModel {
     const r=.35-.053*(1-Math.cos(b))
     return [.095*Math.sin(b),r*Math.cos(a),r*Math.sin(a)]
   })
+  yield
   for(const s of [-1,1]) {
     // The curved two-piston caliper straddles the disc and follows the fork.
     const caliper=(x:number,r:number,a:number):P=>[s*x,r*Math.cos(a),r*Math.sin(a)]
@@ -205,6 +216,7 @@ export function makeMotorbike(car:Car,tune:Tune):VehicleModel {
     fender.beam(carbon,[s*.081,.296,-.028],[s*.097,.154,.065],.037,.019)
   }
   fender.finish(stem)
+  yield
   for(const s of [-1,1]){
     if(rally) {
       // A taller screen, hand guards wrapped around the bar ends and
@@ -363,6 +375,7 @@ export function makeMotorbike(car:Car,tune:Tune):VehicleModel {
   g.box(black,[0,.892,.879],.133,.046,.086)
   g.box(lights.stop,[0,.922,.947],.142,.019,.01)
   g.box(iron,[0,plateY,plateZ-.004],plateWidth+.003,plateHeight+.003,.006)
+  yield
   for(const s of [-1,1]) {
     g.beam(black,[s*.023,plateY+.056,plateZ-.014],[s*.093,plateY-.021,plateZ-.014],.012,.014)
     g.oval(black,[s*.122,plateY-.044,plateZ-.008],.006,.006,.005,8)
@@ -372,7 +385,9 @@ export function makeMotorbike(car:Car,tune:Tune):VehicleModel {
   g.plateRim(steel,plateY,plateZ,plateWidth,plateHeight)
   g.box(iron,[0,.667,.968],.144,.1,.011)
   g.grid(lettering,1,1,(u,v)=>[(u-.5)*.144,.667+(v-.5)*.097,.975],brandUV)
-  bikeRider(g,frame,visor,steel,black)
+  // In the close-up at the finish the rider can lift his visor and wave.
+  if(actor)frame.add(actor)
+  else bikeRider(g,frame,visor,steel,black)
   g.finish(frame)
   finishPanels(frame)
   const emission=new T.Vector4(0,0,0,0)
@@ -397,5 +412,5 @@ export function makeMotorbike(car:Car,tune:Tune):VehicleModel {
     const copy=root.clone()
     return {root:copy,update:rig(copy).pose}
   }
-  return {root,axles,lamps,update,resetMotion,makeGhost}
+  return {root,axles,lamps,update,resetMotion,renew:resetMotion,makeGhost}
 }

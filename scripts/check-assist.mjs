@@ -18,7 +18,16 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
   const photo = name => shot(version + '-' + name)
   const focus = () => page.evaluate(() => document.activeElement.dataset.act)
   const record = () => page.locator('.record strong').innerText()
-  const trophy = () => page.locator('.trophy').evaluate(el => el.textContent.replace(/\s/g, ''))
+  // The trophies live on the Cup card: its Aðstoð tag, its pips and its accessible name.
+  const trophy = async () => {
+    const card = await page.locator('#ui .hero-cup').evaluate(el => ({
+      text: (el.querySelector('.assist-label')?.textContent ?? '') + el.querySelectorAll('.hero-pips .got').length +
+        '/' + el.querySelectorAll('.hero-pips i').length,
+      name: el.getAttribute('aria-label')}))
+    const [won, total] = card.text.replace(/^\D+/, '').split('/')
+    assert.match(card.name, new RegExp((card.text.startsWith('Assist') ? 'Assisted circuits won ' : 'Circuits won ') + won + ' / ' + total))
+    return card.text
+  }
   const badge = page.locator('[data-assist]')
   const moving = () => page.waitForFunction(() => Number(document.querySelector('[data-speed]')?.textContent) > 65)
   await page.setViewportSize({ width: 884, height: 520 })
@@ -49,8 +58,17 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
 
   assert.equal(await focus(), 'cup')
   await button(13)
-  assert.equal(await focus(), 'race')
+  assert.equal(await focus(), 'story')
   await button(13)
+  assert.equal(await focus(), 'race')
+  // The track map is under More modes, the fourth of the five rows.
+  for (const row of ['roam', 'garage', 'events']) {
+    await button(13)
+    assert.equal(await focus(), row)
+  }
+  await button(0)
+  await screen('events')
+  for (let i = 0; i < 6 && await focus() !== 'map'; i++) await button(13)
   assert.equal(await focus(), 'map')
   await button(0)
   // The map asks for the player count first, with one player focused.
@@ -138,6 +156,8 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
   await key('Escape')
   await screen('players')
   await key('Escape')
+  await screen('events')
+  await key('Escape')
   await screen('home')
   await click('trial')
   await screen('trial')
@@ -153,6 +173,8 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
   assert.equal((await profile()).assist, true)
   assert.match(await page.locator('.record').textContent(), /Assisted best/)
   await photo('trial')
+  await key('Escape')
+  await screen('events')
   await key('Escape')
   await screen('home')
   assert.equal(await trophy(), 'Assist' + Number(result.wins > 0) + '/11')

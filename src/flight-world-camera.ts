@@ -16,6 +16,7 @@ export class FlightCamera {
   private time=0
   private mailYaw=0
   private mailing=false
+  private pull=0
   private previous=new Vector3(Infinity,Infinity,Infinity)
   update(p:FlightPlay,ground:(x:number,z:number)=>number,dt:number,motion=true) {
     const {x,y,z,speed,phase,goal,progress}=p
@@ -31,11 +32,13 @@ export class FlightCamera {
     const show=action==='streamer'?Math.sin(progress*Math.PI):0
     const air=M.smoothstep(p.height,0,12)
     const cruise=M.smoothstep(speed,4,44)
-    const body=p.id==='heli'?1:p.id==='plane'?1.14:.96
+    const body=p.id==='heli'?1:p.id==='plane'?1.21:.96
     const side=parked?1.86+.54*Math.cos(this.time*.32):
-      .09*(1-cruise)+.78*slinging+.41*searching+show*1.76
+      .09*(1-cruise)+.78*slinging+.41*searching+show*1.76+(p.id==='heli'?.3*(1-slinging):0)
     const loaded=p.cargo?1-slinging:0
-    const boom=body*(parked?11.3:12.3+cruise*2.5+4.25*slinging+7*searching+show*6+loaded)
+    // Boost eases the plane's boom back 6 percent; the horizon stays level.
+    if(p.id==='plane')this.pull+=(M.smoothstep(p.boost,.15,.8)-this.pull)*(jump||!motion?1:-Math.expm1(-dt/.4))
+    const boom=body*(1+.06*this.pull)*(parked?11.3:12.3+cruise*2.5+4.25*slinging+7*searching+show*6+loaded)
     const aim=parked?.06:7.4+cruise*4-7.1*slinging+7*searching-13*show
     const height=parked?3.24+.57*Math.sin(this.time*.48):3.3+air*2.22+3.4*searching
     const level=parked?1.15:1.73+air*(.23+M.clamp(p.pitch*7,-2,2))-6.65*slinging-4*searching-1.4*loaded
@@ -51,7 +54,7 @@ export class FlightCamera {
     const ex=x-this.back*Math.sin(angle),ez=z+this.back*Math.cos(angle)
     this.eye.set(ex,Math.max(ground(ex,ez)+2,y+this.rise),ez)
     this.aim.set(x+this.forward*Math.sin(this.yaw),y+this.drop,z-this.forward*Math.cos(this.yaw))
-    this.fov+=ease*((parked?47:53+6*cruise+4*slinging)-this.fov)
+    this.fov+=ease*((parked?47:53+6*cruise+4*slinging+(p.id==='heli'?5*M.smoothstep(p.boost,0,.6):0))-this.fov)
     // The lost crate can be behind the helicopter as it comes to a
     // hover. Frame both ends of the cast beam before the search begins.
     if(searching && p.goals[p.target+1]){
@@ -63,6 +66,24 @@ export class FlightCamera {
       this.eye.set(M.lerp(this.eye.x,bx,blend),M.lerp(this.eye.y,Math.max(y+9,ground(bx,bz)+3),blend),
         M.lerp(this.eye.z,bz,blend))
       this.aim.set(M.lerp(this.aim.x,x+dx*.18,blend),M.lerp(this.aim.y,y-4,blend),M.lerp(this.aim.z,z+dz*.18,blend))
+    }
+    // The rescue lands on the H seen from a low front three-quarter, then the
+    // finisher orbits slowly, 16 m out and 4 m up (spec heli 8 and 10). The eye
+    // swings round the helicopter rather than through it, comes down with it,
+    // and the skids' thump bounces the lens once.
+    if(p.id==='heli' && (action==='touchdown' && progress>0 || phase==='outro')) {
+      const t=phase==='outro'?p.outroTime:0
+      const blend=phase==='outro'?1:M.smoothstep(progress,0,.35)
+      const ox=this.eye.x-x,oz=this.eye.z-z
+      const from=Math.atan2(ox,-oz),turn=p.yaw+.8+M.smoothstep(t,.6,12)*2.2-from
+      const a=from+Math.atan2(Math.sin(turn),Math.cos(turn))*blend
+      const reach=M.lerp(Math.hypot(ox,oz),phase==='outro'?M.lerp(14,16,M.smoothstep(t,.6,2)):14,blend)
+      const lift=M.lerp(this.eye.y-y,2.6+(phase==='outro'?1.6*M.smoothstep(t,.6,2):0),blend)
+      const cx=x+reach*Math.sin(a),cz=z-reach*Math.cos(a)
+      const thump=phase==='outro'?-.35*Math.exp(-t*7)*Math.sin(t*34):0
+      this.eye.set(cx,Math.max(ground(cx,cz)+2,y+lift+thump),cz)
+      this.aim.lerp(new Vector3(x,y+1.2,z),blend)
+      this.fov=M.lerp(this.fov,50,blend)
     }
     // A side cut only during automated mail drops. Looking straight ahead
     // would put the parachute behind the pilot for the entire descent.

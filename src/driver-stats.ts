@@ -11,6 +11,8 @@ export type DriverSheet = { readonly tier: Tier, readonly stats: Readonly<Record
 export type DriveSpec = {
   readonly power: number, readonly top: number, readonly grip: number, readonly gravel: number,
   readonly boost: Readonly<Record<'thrust' | 'drain' | 'refill' | 'slide' | 'top', number>>
+  // Only a boosted seat (src/handicap.ts) has one: 1.1 to 1.5.
+  readonly wind?: number
 }
 
 // Display order: Hraði, Hröðun, Grip, Nitró, Seigla.

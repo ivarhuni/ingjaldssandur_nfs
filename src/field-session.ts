@@ -1,7 +1,11 @@
 import { Race, gears, idle, redline } from './race'
 import { terrainFor } from './terrain-height'
 import { bridge, descentWidth, isDescent } from './descent'
+import type { Footing } from './ground-sound'
+import { surfaceAt } from './story-surface'
 import type { Soundtrack } from './audio'
+import type { FieldContext } from './field'
+import type { Stage } from './stage'
 import type { Car, Track, Tune } from './types'
 
 // Terrain sits below the road and below the deck over Áin. Interpolate
@@ -40,9 +44,53 @@ export function drivingSurface(track:Track) {
   }
 }
 
+type FieldAudio=Pick<Soundtrack,'update'|'prepareDrive'|'primeField'>
+
+// The Cup owns the points and seats for its whole run. Only the stage
+// changes between rounds. Stage.field disposes the previous world's meshes.
+// Defer the warm-up until the new vehicles and scenery have been added.
+export function circuitChanges(ctx:FieldContext,stage:Pick<Stage,'field'|'prepareField'>,
+    audio:FieldAudio & Pick<Soundtrack,'weather'>,active:()=>boolean) {
+  const draw=ctx.draw
+  let prepare=false
+  ctx.nextCircuit=(track,light)=>{
+    if(!active())return
+    ctx.root=stage.field(track,light,false,false)
+    ctx.track=track
+    ctx.light=light
+    ctx.winter=false
+    ctx.sagaOpening=undefined
+    ctx.ground=drivingSurface(track)
+    const motor=fieldMotor(audio,track,ctx.car,ctx.tune(ctx.car))
+    ctx.motor=motor
+    audio.weather(light==='rain',false,light)
+    motor.prepare()
+    prepare=true
+  }
+  ctx.draw=(...args)=>{
+    if(!active())return
+    if(prepare) {
+      prepare=false
+      stage.prepareField(ctx.root)
+    }
+    draw(...args)
+  }
+}
+
+// Where a free vehicle is. One that keeps its own surface passes it along.
+export interface FieldPlace {
+  x:number, z:number, airborne?:boolean, surface?:Footing['surface']
+  pack?: readonly import('./engine-pack').PackSource[]
+  heading?: number
+}
+
 // Feed the production motor, boost, shift and tyre voices from a free
 // vehicle's telemetry. No simulation ticks or AI opponents are needed here.
-export function fieldMotor(audio:Soundtrack,track:Track,car:Car,tune:Tune) {
+export function fieldMotor(audio:FieldAudio,track:Track,car:Car,tune:Tune,winter=false) {
+  // The tyres hear what the terrain is made of under the vehicle, twenty times
+  // a second. A mode with its own floor passes no place and keeps the road.
+  const land=terrainFor(track), footing:Footing={surface:'gravel'}
+  let clock=0
   function voice(ride:Car,setup:Tune) {
     const engine=new Race(track,ride,setup,false,'rookie',1)
     engine.countdown=0
@@ -52,8 +100,8 @@ export function fieldMotor(audio:Soundtrack,track:Track,car:Car,tune:Tune) {
     return {engine,driveLimit,setup}
   }
   let active=voice(car,tune)
-  return (dt:number,speed:number,throttle:number,sliding:boolean,impact:number,boost:boolean,
-          ride=car,setup=tune)=>{
+  function motor(dt:number,speed:number,throttle:number,sliding:boolean,impact:number,boost:boolean,
+          ride=car,setup=tune,at?:FieldPlace) {
     // Soundtrack changes its engine graph when the Race changes. The two
     // trail rigs share a motorbike ID but have different speed ranges.
     if(active.engine.player.car!==ride || active.setup!==setup) active=voice(ride,setup)
@@ -81,6 +129,18 @@ export function fieldMotor(audio:Soundtrack,track:Track,car:Car,tune:Tune) {
     }
     // This odometer is distance travelled in the field, never a station on
     // Road 624. Driving 6,102 m in circles must not trigger a bridge joint.
-    audio.update(dt,engine,false)
+    if(at && (clock-=dt)<=0) {
+      clock=.05
+      footing.surface=at.surface ?? surfaceAt(land,at.x,at.z,winter)
+    }
+    footing.airborne=at?.airborne ?? false
+    audio.update(dt,engine,false,at && footing,undefined,at)
   }
+  // Both this callback and the first drive frame use the same synthetic race.
+  // The loading card knows the arena roster before its opponents start moving.
+  motor.prepare = (rivals: readonly Car[] = []) => {
+    audio.prepareDrive(track, car, rivals)
+    audio.primeField(active.engine, rivals.length)
+  }
+  return motor
 }

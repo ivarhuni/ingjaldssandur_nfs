@@ -4,6 +4,7 @@ import { cars } from './cars'
 import { plateNames, plateStyle, withPlate } from './plates'
 import { terrainFor } from './terrain-height'
 import { makeVehicle } from './vehicle'
+import { dressSagaCar } from './saga-dress'
 import { makeTrailVehicle } from './trail-vehicles'
 import { RoamDrive } from './roam-drive'
 import { roamFinds } from './roam-discoveries'
@@ -22,7 +23,7 @@ const range=(point:Station,run:RoamDrive)=>(point.x-run.x)**2+(point.z-run.z)**2
 // riders. A parked rig rests beside the stop with its saddle empty.
 function borrow(ctx:Field,site:Station) {
   const six=site.id==='six',bike=cars.find(car=>car.id==='motorbike')!
-  const car={...bike,model:six?'6×6':'4×4',topSpeed:(six?24:22)*3.6,
+  const car={...bike,voice:site.id,model:six?'6×6':'4×4',topSpeed:(six?24:22)*3.6,
     grip:1.23,acceleration:six?7.2:10.4}
   const tune=ctx.tune(bike)
   const model=withPlate(bike.id,plateNames[ctx.car.id],
@@ -63,6 +64,7 @@ export class RoamRides {
     const car=ctx.car,tune=ctx.tune(car)
     const loan=(id:Station['id'])=>borrow(ctx,rideStations.find(s=>s.id===id)!)
     this.rigs={car:{car,tune,model:makeVehicle(car,tune)},quad:loan('quad'),six:loan('six')}
+    dressSagaCar(car,this.rigs.car.model)
     this.driving=new RoamDrive(this.land,car,tune)
     for(const {model} of Object.values(this.rigs)){
       ctx.prepareVehicle?.(model)

@@ -9,7 +9,7 @@
 // the contact patch, so it brings shake only.
 
 export type ImpactKind = 'boom' | 'crash' | 'landing'
-export type ImpactCause = 'car'|'fence'|'steel'|'bale'|'tyre'|'landing'|'item'|'blast'|'break'|'solid'
+export type ImpactCause = 'car'|'fence'|'steel'|'bale'|'tyre'|'landing'|'item'|'blast'|'break'|'solid'|'water'|'snow'
 export type Impact = {
   kind: ImpactKind
   intensity: number            // 0..1, clamped by emit
@@ -20,8 +20,9 @@ export type Impact = {
   shake: number                // explicit trauma for seat, no distance falloff; 0 (default) derives it
   kick: number                 // metres of lens pull-back for seat; default 0
   punch: number                // degrees of FOV punch for seat; default 0
+  delay?: number               // seconds the sound waits (the hole after a weapon's latch); default 0
 }
-export type ImpactPosition = { pan: number, distance: number }
+export type ImpactPosition = { pan: number, distance: number, cause?: ImpactCause }
 type Listener = (e: Readonly<Impact>) => void
 
 const ear = { x: 0, y: 0, z: 0, rx: 1, ry: 0, rz: 0 }
@@ -41,7 +42,7 @@ export function heard(x: number, y: number, z: number, out: ImpactPosition) {
 const finite = (v: number | undefined) => v !== undefined && Number.isFinite(v) && v > 0 ? v : 0
 
 function blank(): Impact {
-  return { kind: 'crash', intensity: 0, x: 0, y: 0, z: 0, cause: 'solid', seat: -1, audio: true, shake: 0, kick: 0, punch: 0 }
+  return { kind: 'crash', intensity: 0, x: 0, y: 0, z: 0, cause: 'solid', seat: -1, audio: true, shake: 0, kick: 0, punch: 0, delay: 0 }
 }
 
 // One record per nesting level: a subscriber may emit a follow-up event
@@ -63,7 +64,7 @@ export const impacts: {
   emit(e: Partial<Impact> & Pick<Impact, 'kind' | 'intensity'>): void
   subscribe(fn: (e: Readonly<Impact>) => void): () => void   // the record is reused: do not keep it
   listen(x: number, y: number, z: number, rx: number, ry: number, rz: number): void
-  sound?: (kind: ImpactKind, intensity: number, position: { pan: number, distance: number }) => unknown
+  sound?: (kind: ImpactKind, intensity: number, position: Readonly<ImpactPosition>, delay: number) => unknown
   reset(): void
 } = {
   emit(e) {
@@ -79,6 +80,7 @@ export const impacts: {
     record.shake = Math.min(1, finite(e.shake))
     record.kick = finite(e.kick)
     record.punch = finite(e.punch)
+    record.delay = finite(e.delay)
     depth++
     try {
       // Subscribers added during this event hear the next one.
@@ -89,7 +91,8 @@ export const impacts: {
     }
     if (record.audio && impacts.sound) {
       heard(record.x, record.y, record.z, position)
-      impacts.sound(record.kind, record.intensity, position)
+      position.cause = record.cause
+      impacts.sound(record.kind, record.intensity, position, record.delay ?? 0)
     }
   },
   subscribe(fn) {

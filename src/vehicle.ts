@@ -5,8 +5,9 @@ import { cx30Hood, cx30Shoulder, fitCX30 } from './cx30'
 import * as THREE from 'three'
 import type { Car, Tune, Vehicle, VehicleModel } from './types'
 import { roverBody } from './land-rover'
-import { makeTractor } from './tractor'
-import { makeMotorbike } from './motorbike'
+import { drain, type Steps } from './steps'
+import { tractorSteps } from './tractor'
+import { motorbikeSteps } from './motorbike'
 import { makeWheel, setWheelSpeed } from './wheel'
 import { Suspension } from './suspension'
 import { addGround } from './body-ground'
@@ -15,8 +16,10 @@ import { finishPanels, type Wing } from './vehicle-finish'
 import { lampGlow } from './body-glow'
 import { makeRearWiper } from './rear-wiper'
 import { roadExhaust } from './road-exhaust'
-import { fitSpoiler } from './road-spoilers'
-import { roadLamps, lens, lensUV } from './road-lamps'
+import { rearSignature } from './road-signatures'
+import { brakeDuct, valance } from './road-valance'
+import { fitBlade, fitSpoiler } from './road-spoilers'
+import { lampSteps, roadLamps, lens, lensUV } from './road-lamps'
 import { makeExhaust } from './exhaust'
 import { BodyMesh, clamp, mix, smooth, type P } from './body-mesh'
 import { atlas, brandUV, makeLivery, sideUV, topUV } from './body-livery'
@@ -36,12 +39,16 @@ const bodies = {
 const sides = [-1, 1] as const
 const tau = 2 * Math.PI
 
-export function makeVehicle(car: Car, tune: Tune): VehicleModel {
-  if (car.id === 'lundi') return finishRoadCar(car,tune,lundiBody(car,tune))
-  if (car.id === 'toggi') return finishRoadCar(car,tune,toggiBody(car,tune))
-  if (car.id === 'motorbike') return makeMotorbike(car, tune)
-  if (car.id === 'rover') return finishRoadCar(car, tune, roverBody(car, tune))
-  if (car.id.startsWith('massey')) return makeTractor(car, tune)
+export const makeVehicle = (car: Car, tune: Tune): VehicleModel => drain(vehicleSteps(car, tune))
+
+/** The same build with a pause every few panels. */
+export function* vehicleSteps(car: Car, tune: Tune): Steps<VehicleModel> {
+  if (!car.id.startsWith('massey')) yield* lampSteps()
+  if (car.id === 'lundi') return yield* finishRoadCar(car,tune,yield* lundiBody(car,tune))
+  if (car.id === 'toggi') return yield* finishRoadCar(car,tune,yield* toggiBody(car,tune))
+  if (car.id === 'motorbike') return yield* motorbikeSteps(car, tune)
+  if (car.id === 'rover') return yield* finishRoadCar(car, tune, yield* roverBody(car, tune))
+  if (car.id.startsWith('massey')) return yield* tractorSteps(car, tune)
   const id = car.id as keyof typeof bodies
   const [length, width, height, belt, front, rear, r, cowl, roofF, roofR, deck, gutter, number] = bodies[id]
   const boxy = id === 'volvo'
@@ -62,7 +69,9 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
     new THREE.MeshStandardMaterial({ name, color, roughness, metalness, side: THREE.DoubleSide })
   const lit = (name: string, color: string) =>
     new THREE.MeshBasicMaterial({ name, color, side: THREE.DoubleSide, toneMapped: false })
+  yield
   const livery = makeLivery(car, tune, number)
+  yield
   // Keep a dark metallic base under a separate glossy highlight, including the wrapped panels.
   const painted = (name: string, color: string, roughness: number, metalness: number) =>
     car.id === 'cx30' && tune.paint === car.paint
@@ -154,6 +163,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
   const stations: number[] = [N]
   for (const s of sides) {
     for (const [a, b] of [[N, front - archRadius], [front + archRadius, rear - archRadius], [rear + archRadius, T]]) {
+      yield
       const n = Math.ceil((b - a) * (a === N || b === T ? 24 : 12))
       g.grid(vinyl, n, 20, (u, v) => sidePoint(s, mix(a, b, u), sideHeight(mix(a, b, u), v)),
         (u, v) => sideUV(s, zUV(mix(a, b, u)), sideHeight(mix(a, b, u), v)))
@@ -163,6 +173,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
       g.grid(accent, n, 1, (u, v) => sidePoint(s, mix(a, b, u), .01 + .024 * v, .022))
     }
     for (const axle of [front, rear]) {
+      yield
       const arc = vehicleDetail(22, 30, 40)
       g.grid(vinyl, arc, 15, (u, v) => {
         const [z, t] = opening(axle, Math.PI * u)
@@ -200,9 +211,11 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
   stations.sort((a, b) => a - b)
   const station = (v: number) => stations[Math.round(v * (stations.length - 1))]
   const across = vehicleDetail(24, 30, 36)
+  yield
   g.grid(vinyl, across, stations.length - 1, (u, v) => topPoint(2 * u - 1, station(v)),
     (u, v) => topUV(2 * u - 1, zUV(station(v))))
   for (const e of sides) {
+    yield
     g.grid(paint, across, 20, (u, v) => face(e, u * 2 - 1, sideHeight(e * T, v)))
     g.grid(paint, across, 1, (u, v) => v ? topPoint(u * 2 - 1, e * T) : face(e, u * 2 - 1, 1))
   }
@@ -240,6 +253,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
   const paneUV = (u: number, v: number): [number, number] => [1 + u, v]
   g.grid(vinyl, roofSteps, roofSteps, (u, v) => roof(2 * u - 1, v), (u, v, p) => topUV(2 * u - 1, zUV(p[2])))
   for (const s of sides) {
+    yield
     g.grid(paint, 24, 9, (u, v) => cab(s, u, v))
     const aft = boxy ? .958 : id === 'cx30' ? .869 : hatch ? .898 : .913
     const windowPoint = (u: number, v: number, out: number, border: number): P => {
@@ -272,6 +286,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
         return sidePoint(s, q, v, .004)
       }, 17, .0046, darkSide(s), 4)
     }
+    yield
     for (const z of [pillar - .15, .835]) {
       g.oval(carbon, sidePoint(s, z, .806, .002), .016, .023, .093)
       g.oval(boxy ? black : paint, sidePoint(s, z, .818, .018), .018, .014, .085)
@@ -306,6 +321,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
     }
   }
   for (const e of sides) {
+    yield
     const rearward = e > 0
     const post = rearward ? (boxy ? .084 : .162) : .069
     const screenPane = (u: number, v: number, d: number, edge: number) => {
@@ -392,6 +408,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
   const grilleFloor = (x: number) => boxy ? .408 : mazda ? .247 + .191 * (x / grilleHalf) ** 4 : .516 + .055 * (x / grilleHalf) ** 4
   const rimX = (v: number) => grilleHalf * (boxy ? 1 : .81 + .19 * smooth(v))
   const grilleAt = (x: number, v: number, d: number) => face(-1, x * rimX(v), mix(grilleFloor(x * grilleHalf), boxy ? .928 : .813, v), d)
+  yield
   g.grid(black, 24, 10, (u, v) => grilleAt(u * 2 - 1, v, .015))
   g.tube(mazda || boxy ? chrome : carbon, t => grilleAt(2 * t - 1, 0, .025), 20, .016, endN(-1))
   g.tube(carbon, t => grilleAt(2 * t - 1, 1, .025), 20, .012, endN(-1))
@@ -402,6 +419,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
     // Folded staggered vanes catch a moving sky highlight inside each cell.
     const folds = vehicleDetail(2, 4, 6)
     for (let i = 1; i < 11; i++) {
+      if (i % 3 === 0) yield
       for (let j = -9; j <= 9 - (i % 2); j++) {
         const x = (j + (i % 2) / 2) / 9.5, y = i / 11
         g.grid(carbon, folds, 1, (u, v) => {
@@ -422,6 +440,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
     for (let i = 0; i < 4; i++) panel(rubber, -1, .024, -.494, .494, .171 + .047 * i, .185 + .047 * i)
   }
   for (const s of sides) {
+    yield
     g.tube(chrome, t => grilleAt(s, t, .026), 10, .014, endN(-1))
     const start = s * (grilleHalf - (mazda ? .071 : -.02))
     const low = (x: number) => boxy ? .475 : id === 'corolla' ? .541 + .616 * (Math.abs(x) - .66) ** 2
@@ -435,14 +454,44 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
       for (let i = 0; i < 3; i++) panel(chrome, -1, .03, .415 * s, .822 * s, .58 + i * .102, .589 + i * .102)
       panel(amber, -1, .035, s * .848, s * .98, .51, .899, 6)
     } else {
-      for (const offset of mazda ? [0] : [-.159, .022]) {
+      // A fluted rectangular high beam on the older wagon, a swept oval
+      // on the Corolla and a tight pair of projectors on the later Legacy.
+      const bulbs = mazda ? [0] : id === 'legacy01' ? [.022] : id === 'corolla' ? [] : [-.159, .022]
+      for (const offset of bulbs) {
         const y = mazda ? .777 : .716
         g.oval(chrome, face(-1, (hx + offset) * s, y, .023), .051, .046, .022)
         g.oval(headlight, face(-1, (hx + offset) * s, y, .037), .044, .038, .014)
         ovalOn(headlight, -1, (hx + offset) * s, y, .073, .077, .036, .0072, 16)
       }
-      panel(headlight, -1, .03, start, s * .994, x => high(x) - .05, x => high(x) - .02)
-      panel(amber, -1, .03, s * .893, s, x => low(x) + .012, x => low(x) + .054, 5)
+      if (id === 'legacy01') {
+        panel(chrome, -1, .025, s * .442, s * .612, .613, .807, 7)
+        panel(headlight, -1, .036, s * .454, s * .599, .629, .79, 7, lens.halogen)
+        panel(chrome, -1, .035, s * .43, s * .842, x => high(x) - .049, x => high(x) - .022, 12)
+        panel(amber, -1, .032, s * .851, s * .977, .616, x => high(x) - .044, 6)
+      } else if (id === 'corolla') {
+        const bowl = (u: number, r: number, d: number) => {
+          const a = tau*u, x = Math.cos(a)*r
+          return face(-1, s*(.638+.199*x), .699+.11*Math.sin(a)*r+.041*x, d)
+        }
+        g.grid(chrome,24,3,(u,v) => bowl(u,.74+.26*v,.045-.024*v*v))
+        g.grid(headlight,24,4,(u,v) => bowl(u,.79*v,.065-.019*v*v),
+          (u,v) => lensUV(lens.halogen,.5+.5*v*Math.cos(tau*u),.5+.5*v*Math.sin(tau*u)))
+        panel(amber, -1, .035, s * .859, s * .989, x => low(x)+.041, x => high(x)-.076, 7)
+      } else if (id === 'lancer') {
+        panel(headlight, -1, .037, start, s * .813, .804, .834, 12)
+        panel(amber, -1, .034, s * .838, s * .982, .614, .807, 7)
+        panel(carbon, -1, .041, s * .838, s * .986, .691, .713, 7)
+      } else if (id === 'cx3') {
+        // The smaller Mazda carries the grille's chrome underneath the
+        // projector. The white strip rises into the corner above it.
+        const sweep = (x: number) => .675 + .154 * smooth((Math.abs(x)-.748)/.252)
+        panel(chrome, -1, .033, start, s*.978, x => sweep(x)-.036, x => sweep(x)-.012)
+        panel(headlight, -1, .042, s*.533, s*.996, sweep, x => sweep(x)+.032)
+        panel(amber, -1, .036, s*.905, s*.988, .706, .742, 5)
+      } else {
+        panel(headlight, -1, .03, start, s * .994, x => high(x) - .05, x => high(x) - .02)
+        panel(amber, -1, .03, s * .893, s, x => low(x) + .012, x => low(x) + .054, 5)
+      }
       const sideLens = (u: number, v: number, d: number): P =>
         sidePoint(s, N + u * (mazda ? .354 : .183), mix(low(1) + u * .177, high(1) + .014 * u, v), d)
       g.grid(carbon, 8, 2, (u, v) => sideLens(u, v, .012))
@@ -452,18 +501,15 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
     }
     const vent = (u: number, v: number, d: number) =>
       face(-1, s * mix(.561 + .077 * v, .96 - .041 * v, u), mix(.098, (boxy ? .359 : .512) + .035 * u, v), d)
-    g.grid(black, 8, 4, (u, v) => vent(u, v, .02))
-    for (let i = 0; i < 3; i++) g.grid(rubber, 8, 1, (u, v) => vent(u, .24 + .21 * i + .052 * v, .03))
-    g.tube(accent, t => vent(t, 0, .046), 10, .011, endN(-1))
-    g.tube(carbon, t => vent(1, t, .032), 6, .016, endN(-1))
+    brakeDuct(g, vent, { carbon, paint, black, accent }, !boxy && id !== 'cx30')
     if (subaru || id === 'lancer') {
-      const fog = vent(.508, .535, .035)
+      const fog = vent(.508, .535, .055)
       const radius = subaru ? .082 : .098
       g.oval(carbon, fog, radius, radius, .039)
       g.oval(chrome, [fog[0], fog[1], fog[2] - .012], radius * .79, radius * .79, .031)
       g.oval(id === 'lancer' ? amber : headlight,
         [fog[0], fog[1], fog[2] - .028], radius * .68, radius * .68, .022)
-    } else if (!boxy) g.tube(headlight, t => vent(.32 + .45 * t, .733, .045), 6, .009, endN(-1))
+    } else if (!boxy) g.tube(headlight, t => vent(.32 + .45 * t, .733, .07), 6, .009, endN(-1))
     if (rally) {
       for (const x of [.13, .375]) {
         g.oval(carbon, face(-1, s * x, .45, .081), .098, .098, .067)
@@ -481,6 +527,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
     g.grid(decals, 1, 1, (u, v) => [end * (u - .5) * w, center[1] + (v - .5) * h, center[2] + end * .034],
       (u, v) => atlas(2 + 508 * u, 902 - 124 * v))
   }
+  yield
   const nose = face(-1, 0, .31, .024)
   if (rally) nose[1] = face(-1, 0, .45)[1] - .172
   registration(-1, nose, rally ? .503 : .566, rally ? .113 : .133)
@@ -504,16 +551,11 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
   badge(1, boxy ? .867 : .797, .042)
   if (subaru) {
     panel(id === 'legacy01' ? redLens : carbon, 1, .012, -.744, .744, .725, .866)
-    for (const s of sides) {
-      if (id === 'legacy01') {
-        panel(tail, 1, .028, s * .086, s * .415, .773, x => .79 + .035 * Math.abs(x), 10)
-        panel(glass, 1, .025, s * .114, s * .373, .732, .752, 9)
-      } else {
-        for (let j = 0; j < 3; j++) {
-          const x = .138 + j * .067
-          g.grid(tail, 1, 1, (u,v) => face(1, s * (x + .042 * u + .053 * v),
-            .775 + .061 * v, .029), (u,v) => lensUV(lens.ribbon, u, v))
-        }
+    if (id === 'legacy03') {
+      for (const s of sides) for (let j = 0; j < 3; j++) {
+        const x = .145 + j * .066
+        g.grid(tail, 1, 1, (u,v) => face(1, s * (x + .037 * u + .053 * v),
+          .763 + .079 * v, .029), (u,v) => lensUV(lens.ribbon, u, v))
       }
     }
   }
@@ -551,6 +593,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
     paint: paint.color, halfWidth: W, brake: false, boosting: false
   }
   for (const s of sides) {
+    yield
     const { front: f, rear: r } = lamps
     glow.add([s * f[0], f[1], f[2]], [s * r[0], r[1], r[2]])
     if (boxy) {
@@ -591,9 +634,9 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
         g.grid(carbon, ring, 1, (u, v) => circle(u * tau, .851 + .149 * v, .046 - .011 * v))
         g.grid(stop, ring, 3, (u, v) => circle(u * tau, v * .64, .045 - .006 * v),
           (u,v) => lensUV(lens.round, .5 + .5 * v * Math.cos(tau * u), .5 + .5 * v * Math.sin(tau * u)))
-        g.tube(glass, u => circle(tau * u, .574, .043), 28, .0048, endN(1), 4)
+        g.tube(glass, u => circle(tau * u, .606, .043), 28, .0048, endN(1), 4)
         const angle = (u: number) => open ? 2.355 + u * 4.715 : tau * u
-        g.grid(tail, ring, 2, (u,v) => circle(angle(u), .655 + .207 * v, .048 + .006 * Math.sin(v * Math.PI)),
+        g.grid(tail, ring, 2, (u,v) => circle(angle(u), .648 + .288 * v, .048 + .008 * Math.sin(v * Math.PI)),
           (u, v) => lensUV(lens.ribbon, u, v))
         if (open) {
           // A dark brow cuts across the open top of each lamp. The clear
@@ -604,21 +647,12 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
           g.tube(black, t => face(1, s * .682, mix(.31, .912, t), .01 + .041 * smooth((t - .543) * 6)), 14, .004, endN(1))
           g.tube(black, t => face(1, s * mix(.087, .333, t), .841, .006), 7, .0035, endN(1))
         } else {
-          ovalOn(tail, 1, s * .848, .823, .062, .065, .04, .009)
-          panel(tail, 1, .031, s * .314, x - .084 * s, v => .752 + .072 * Math.abs(v), v => .746 + .162 * Math.abs(v), 10)
+          ovalOn(tail, 1, s * .848, .823, .062, .065, .04, .013)
+          panel(tail, 1, .031, s * .314, x - .084 * s, v => .742 + .057 * Math.abs(v), v => .764 + .162 * Math.abs(v), 10)
           panel(tail, 1, .032, x + .226 * s, s * .997, v => high(v) - .067, v => high(v) - .027, 9)
         }
-      } else {
-        panel(tail, 1, .036, s * (a + .046), s * .976, x => high(x) - .081, x => high(x) - .035)
-        const end = id === 'lancer' ? .843 : .976
-        panel(stop, 1, .032, s * .631, s * end, x => low(x) + .045, x => high(x) - .108,
-          14, subaru ? lens.diodes : lens.fluted)
-        panel(chrome, 1, .038, s * (a + .043), s * .593, x => low(x) + .039, x => low(x) + .09)
-        if (id === 'corolla') {
-          panel(chrome, 1, .038, s * .491, s * .93, .697, .735, 10)
-          panel(amber, 1, .039, s * .742, s * .989, .693, .749, 8)
-        } else if (id === 'lancer') panel(amber, 1, .039, s * .857, s * .99, .697, .818, 6)
       }
+      rearSignature(g, face, id, s, { tail, stop, amber, chrome, black, glass, redLens })
       const wrap = (u: number, v: number, d: number) =>
         sidePoint(s, T - u * (mazda ? .43 : .244), mix(low(1) + u * (open ? .16 : .107), high(1) + u * .004, v), d)
       g.grid(redLens, 8, 3, (u, v) => wrap(u, v, .011))
@@ -631,6 +665,7 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
 
   // Splitter, corner reflectors, diffuser and inset tail pipes.
   for (const e of sides) {
+    yield
     const lip = (u: number, t: number, d: number) => face(e, u * 2 - 1, t, d)
     g.grid(carbon, 24, 2, (u, v) => lip(u, mix(-.053, .078, v), .073 - v * .041))
     g.grid(carbon, 24, 1, (u, v) => lip(u, -.053, mix(-.138, .073, v)))
@@ -658,15 +693,8 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
   } else panel(carbon, 1, .018, -1, 1, -.028, diffuser)
   panel(black, 1, .03, -.557, .557, -.018, x => .196 - .39 * x ** 2)
   panel(stop, 1, .06, -.121, .121, .087, .143)
-  for (const s of sides) {
-    if (id === 'cx30') {
-      panel(black, 1, .018, s * .643, s * .962, .297, .38, 8)
-      panel(tail, 1, .027, s * .667, s * .891, .326, .359, 8, lens.fluted)
-    } else if (!boxy) {
-      panel(black, 1, .016, s * .734, s * .956, x => .276 + .251 * (Math.abs(x) - .7), x => .343 + .421 * (Math.abs(x) - .7), 6)
-      panel(tail, 1, .025, s * .779, s * .937, x => .31 + .314 * (Math.abs(x) - .7), x => .334 + .317 * (Math.abs(x) - .7), 6)
-    }
-  }
+  valance(g, id, face, { carbon, chrome, paint, black, tail, redLens, accent })
+  yield
   const { outlets, radius } = roadExhaust(g, id, floor, T, twin, { chrome, carbon, black, rubber, accent, glass })
   const exhaust = makeExhaust(shell, outlets, floor + .083, T + .035, radius * .84, twin ? 1.22 : 1.15, emission)
 
@@ -684,40 +712,14 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
       span: W * 1.04, y: mount.elevation, z: mount.centre, gt: true, foot: mount.foot(.575)
     }
   } else if (tune.wing) {
-    const wingZ = hatch ? roofR + (boxy ? .238 : .368) : T - .218
-    const wingY = hatch ? height + .076 : belt + (id === 'lancer' ? .406 : .341)
-    const span = W * (hatch ? .919 : 1.011)
-    function blade(x: number, v: number, offset = 0): P {
-      return [x * span, wingY + .032 * x ** 4 + (v - .5) * .046 + offset, wingZ + (v - .5) * .244 + .044 * x ** 2]
-    }
-    for (const s of sides) {
-      if (id === 'lancer') {
-        const a = topPoint(s * .844, T - .406)
-        const z = T - .154
-        const b = topPoint(s * .861, z)
-        const p = blade(s * .798, .12, -.022)
-        const q = blade(s * .84, .857, -.022)
-        if (s === 1) wing = { span, y: wingY, z: wingZ, gt: false, foot: a }
-        g.quad(paint, a, b, q, p)
-        g.beam(paint, a, p, .042, .076)
-        g.beam(paint, b, q, .034, .041)
-      } else {
-        const anchor = hatch ? roof(s * .624, .959) : topPoint(s * .53, T - .348)
-        const wingPoint = blade(s * .51, .358, -.024)
-        if (s === 1) wing = { span, y: wingY, z: wingZ, gt: false, foot: anchor }
-        g.beam(carbon, anchor, wingPoint, .064, .109, .66)
-        g.beam(carbon, [anchor[0], anchor[1] - .054, anchor[2] + .132], blade(s * .51, .773, -.021), .034, .075)
-      }
-      g.box(carbon, [s * span, wingY + .029, wingZ + .06], .027, .134, .313)
-      g.box(accent, [s * span, wingY + .093, wingZ + .061], .03, .018, .307)
-    }
-    g.grid(carbon, 18, 1, (u, v) => blade(2 * u - 1, v))
-    g.grid(carbon, 18, 1, (u, v) => blade(2 * u - 1, v, -.036))
-    for (const edge of [0, 1]) g.grid(carbon, 18, 1, (u, v) => blade(2 * u - 1, edge, -.036 * v))
-    g.grid(accent, 18, 1, (u, v) => blade(2 * u - 1, .865 + .105 * v, .003))
-    g.grid(decals, 12, 1, (u, v) => blade((u - .5) * .951, .708 - .535 * v, .004),
-      (u, v) => atlas(532 + u * 986, 895 - 114 * v))
+    const lift = { cx30: .076, cx3: .041, volvo: .042, legacy01: .054, legacy03: .255, lancer: .448, corolla: .203 }
+    wing = fitBlade(g, id, { paint, carbon, accent, chrome, decals }, {
+      halfWidth: W, centre: hatch ? roofR + (boxy ? .238 : .368) : T - .218,
+      elevation: (hatch ? height : belt) + lift[id], hatch,
+      foot: x => hatch ? roof(x, .959) : topPoint(x, T - .348)
+    })
   }
+  yield
   if (subaru || tune.kit === 'turbo') {
     const scoop = (u: number, v: number, d: number): P => {
       const edge = Math.abs(2 * u - 1)
@@ -747,8 +749,8 @@ export function makeVehicle(car: Car, tune: Tune): VehicleModel {
 
   const rearWiper = hatch ? makeRearWiper(shell, g, glass, black, screen, id) : undefined
   if (id === 'cx30') fitCX30(g, { paint, carbon, black, chrome }, face)
-  g.finish(shell)
-  return finishRoadCar(car, tune, {
+  yield* g.finishSteps(shell)
+  return yield* finishRoadCar(car, tune, {
     root, front, rear, r, width, length, tyreWidth: rally ? .232 : .257, lights, lamps, exhaust, rearWiper, wing,
     cabin: { belt, height, gutter, cowl, deck, roofF, roofR, pillar, backlitHatch: id === 'cx30' }
   })
@@ -772,7 +774,8 @@ export interface RoadShell {
 }
 
 // Hand-built shells and the station-based cars use the same live road rig.
-function finishRoadCar(car: Car, tune: Tune, body: RoadShell): VehicleModel {
+function* finishRoadCar(car: Car, tune: Tune, body: RoadShell): Steps<VehicleModel> {
+  yield
   const {root, front, rear, r, width, length, tyreWidth, lights, lamps, exhaust, rearWiper} = body
   if(body.animate)root.userData.sandurFriend=true
   const {frame: shell, emission} = lamps
@@ -785,6 +788,7 @@ function finishRoadCar(car: Car, tune: Tune, body: RoadShell): VehicleModel {
     { x: trackX, z: rear, width: tyreWidth, radius: r })
   for (const s of sides) {
     for (const axle of [front, rear]) {
+      yield
       const hub = new THREE.Group()
       hub.position.set(s * trackX, r, axle)
       root.add(hub)
@@ -828,7 +832,11 @@ function finishRoadCar(car: Car, tune: Tune, body: RoadShell): VehicleModel {
     })
     return { root: copy, update: roadPose(twin(shell), tyres, steered.map(twin), r).update }
   }
-  return { root, lamps, axles, update, resetMotion, makeGhost }
+  function renew() {
+    pose.renew()
+    resetMotion()
+  }
+  return { root, lamps, axles, update, resetMotion, renew, makeGhost }
 }
 
 function roadPose(shell: THREE.Group, wheels: THREE.Group[], steered: THREE.Group[], r: number) {
@@ -848,5 +856,9 @@ function roadPose(shell: THREE.Group, wheels: THREE.Group[], steered: THREE.Grou
     shell.rotation.set(pitch, 0, lean)
     shell.position.set(r * Math.sin(lean), heave, -r * Math.sin(pitch))
   }
-  return { update, reset: () => suspension.update(0, 0, 0, false, false) }
+  // Retry leaves the wheels where they stopped. A renewed car has not rolled yet.
+  return { update, reset: () => suspension.update(0, 0, 0, false, false), renew() {
+    roll = 0
+    for (const wheel of wheels) wheel.rotation.x = 0
+  } }
 }

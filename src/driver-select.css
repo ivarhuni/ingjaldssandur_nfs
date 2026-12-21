@@ -47,7 +47,7 @@
   width:calc(min(149cqw,119cqh)*var(--zoom,1));
   transform:translate(-50%,var(--lift,-4%)) skew(5deg);
 }
-.driver-room [data-face=aron] {--lift:-2.5%;--zoom:.96}
+.driver-room [data-face=aron] {--lift:-1%;--zoom:.9}
 .driver-room [data-face=mundi] {--lift:-7%}
 .driver-room [data-face=gudni] {--lift:-5%}
 .driver-room [data-face=halli],.driver-room [data-face=joi] {--lift:-1.5%}
@@ -82,12 +82,14 @@
   pointer-events:none;text-align:center;
 }
 .driver-bust {
-  mask-image:linear-gradient(0deg,transparent 0,#000 28%),linear-gradient(90deg,transparent,#000 8% 92%,transparent);
+  mask-image:linear-gradient(0deg,transparent 24%,#000 36%),linear-gradient(90deg,transparent,#000 8% 92%,transparent);
   mask-composite:intersect;
 }
-.driver-feature [data-face=aron] {--lift:4%;--zoom:.84}
+.driver-feature [data-face=aron] {--lift:8.5%;--zoom:.77}
 .driver-feature .driver-bust svg {
-  width:calc(min(125cqw,105cqh)*var(--zoom,1));
+  /* At narrow widths the stat card stops shrinking. Keep the face to its
+     left and the smile above Tailwind, even with all five stars lit. */
+  left:clamp(32%,60% - 100px,40%);width:calc(min(100cqw,94cqh)*var(--zoom,1));
   transform:translate(-50%,var(--lift,-4%));filter:drop-shadow(.35rem .65rem .45rem #04112555)
 }
 .driver-bio {
@@ -144,10 +146,11 @@
   text-transform:uppercase;letter-spacing:.01em;font:italic 800 clamp(18px,min(2.4vw,4.9vh),4.4rem)/1 var(--display);
 }
 /* Keep the angled paint within the clickable width, even at 9vh tall. */
-.driver-ready::before {content:'';z-index:-1;position:absolute;inset:0 .8vh;background:#a72d19;transform:skew(-9deg);border:2px solid #ff7954}
+/* Fill means focus, so the waiting Confirm is an outline. */
+.driver-ready::before {content:'';z-index:-1;position:absolute;inset:0 .8vh;background:#162738e0;transform:skew(-9deg);border:2px solid var(--hot)}
 .driver-ready svg {width:.95em;height:.95em}
 .driver-ready svg:last-child {margin-left:auto;width:1.25em;height:1.25em}
-.driver-ready:hover::before {background:#cf351f;border-color:white}
+.driver-ready:hover::before {background:#4a2b28;border-color:white}
 .driver-room .driver-ready:focus {outline:none}
 .driver-ready:focus::before {
   outline:var(--frame) solid var(--ice);outline-offset:2px;
@@ -205,6 +208,8 @@
 .driver-pad .driver-choices button {min-height:max(2em,var(--cell))}
 
 @media (orientation:landscape) and (max-height:500px) {
+  /* In short windows the stars and their label take two rows. */
+  .driver-feature .driver-bust svg {width:calc(min(100cqw,80cqh)*var(--zoom,1))}
   .driver-head {top:2.5vh}
   .driver-head .go-back {height:7vh;width:7vh}
   .driver-row button b {letter-spacing:0;padding:.08em 0}
@@ -230,7 +235,7 @@
   .driver-feature {inset:7.5vh auto auto 0;height:27vh;width:100%}
   .driver-sky::after {content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 32%,#061224a6 55%)}
   .driver-feature .driver-bust {width:50%;mask-image:linear-gradient(0deg,transparent,#000 24%),linear-gradient(270deg,transparent,#000 9%)}
-  .driver-feature .driver-bust svg {width:calc(min(122cqw,105cqh)*var(--zoom,1))}
+  .driver-feature .driver-bust svg {left:50%;width:calc(min(122cqw,105cqh)*var(--zoom,1))}
   .driver-bio {top:0;bottom:0;left:auto;right:3%;width:46%;height:100%;padding:0;align-items:flex-start;justify-content:center;
     text-align:left}
   .driver-bio::before {content:none}

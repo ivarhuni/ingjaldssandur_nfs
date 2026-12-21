@@ -52,6 +52,9 @@ export class CircuitDrift {
   // that was already running when the next handbrake press paused it.
   private savedEarned = false
   paidThisTick = false
+  // Seconds since a slide ended with a spark earned, and which spark.
+  released = Infinity
+  releasedTier: 0 | 1 | 2 | 3 = 0
 
   get parkedTier() {
     return this.savedSeconds > 0 ? this.savedTier : 0
@@ -64,6 +67,8 @@ export class CircuitDrift {
   }
 
   clear(race: Race) {
+    this.released = Infinity
+    this.releasedTier = 0
     this.armed = false
     this.launch = this.direction = this.autoSide = this.unwind = this.switchTime = 0
     this.forget(race)
@@ -90,6 +95,10 @@ export class CircuitDrift {
     // Link bends without losing an earned burst. Keep the more useful
     // remaining impulse, so tapping never stacks or refills a reward.
     const tier = race.driftTier
+    if (tier > 0) {
+      this.released = 0
+      this.releasedTier = Math.min(3, tier) as 1 | 2 | 3
+    }
     const catchable = !accelerate && !!this.direction && tier > 0
     if (!accelerate) this.forget(race)
     const stronger = turboSeconds[tier] * turboThrust[tier] > this.savedSeconds * turboThrust[this.savedTier]
@@ -109,6 +118,7 @@ export class CircuitDrift {
 
   update(race: Race, dt: number, input: Drive, bend: number, hit: boolean, confidence: number, effect?: Booster) {
     this.paidThisTick = false
+    this.released += dt
     const press = input.handbrake && !this.held
     this.held = input.handbrake
     const speed = race.player.speed

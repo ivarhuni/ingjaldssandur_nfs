@@ -5,7 +5,7 @@ import { guard } from '../src/item-guard'
 import { mine, mineShot } from '../src/item-mine'
 import { blastShot, shockwave, windUp } from '../src/item-shockwave'
 import { readPowers, showPowers, validPowers } from '../src/network-powers'
-import { RaceItems, recentGuard, type ItemShot } from '../src/race-items'
+import { rackTime, RaceItems, recentGuard, type ItemShot } from '../src/race-items'
 import { makeTrackFrame, racingTracks } from '../src/tracks'
 import type { Drive, TrackFrame } from '../src/types'
 import { Group, PerspectiveCamera, type InstancedMesh } from 'three'
@@ -143,6 +143,8 @@ test('a Hvellur fired under a running Vörn hands the guard its slot back',()=>r
   items.step(dt,press)
   items.step(dt,go)
   assert.equal(items.states[0].active,'shield')
+  // Two pockets never fire within half a second.
+  for(let i=0;i<Math.round(rackTime.gap/dt);i++)items.step(dt,go)
   fire(items)
   assert.equal(items.states[0].active,'shockwave')
   for(let i=0;i<Math.round((windUp+.05)/dt);i++)items.step(dt,go)

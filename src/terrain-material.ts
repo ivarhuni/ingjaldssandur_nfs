@@ -3,20 +3,21 @@ import { rainFront, showerLight } from './rain-front'
 import { highlandMist } from './highland-mist'
 import { airstrip } from './airstrip'
 import { activeGraphics } from './graphics'
-import { distanceLight, escarpment, hillsideNormal, mountainGLSL, mountainRelief, pastureLight, riverFace } from './alpine-relief'
+import { distanceLight, escarpment, hillsideNormal, mountainGLSL, mountainRelief, pastureLight, reliefSteps, riverFace } from './alpine-relief'
 import { passScree } from './pass-scree'
 import { snowBasins, snowLight, winterBasin } from './terrain-from-ice'
-import { basaltBeds, erosionTexture, rockGLSL, rockShading, rockTexture } from './rock-relief'
-import { gravelTexture, packedStone } from './road-gravel'
+import { basaltBeds, erosionTexture, rockGLSL, rockShading, rockSteps, rockTexture } from './rock-relief'
+import { gravelSteps, gravelTexture, packedStone } from './road-gravel'
 import type { SkyLight } from './sky'
-import { turfGLSL, turfTexture } from './turf'
+import { turfGLSL, turfSteps, turfTexture } from './turf'
 import { hayGLSL, hayTexture } from './hayfields'
 import { surfGLSL } from './water-material'
 import { coastalSand } from './coastal-sand'
 import { valleyLightGLSL } from './valley-light'
-import { brekkaBank, brekkaHills, brekkaRelief } from './brekka-hills'
-import { airfieldGLSL, fieldTexture, type FieldFrame } from './airfield-fields'
-import { terrainNoise, repeatTile } from './surface-noise'
+import { brekkaBank, brekkaHills, brekkaRelief, brekkaSteps } from './brekka-hills'
+import { airfieldGLSL, fieldSteps, fieldTexture, type FieldFrame } from './airfield-fields'
+import { noiseSteps, terrainNoise, repeatTile } from './surface-noise'
+import { drain, type Steps } from './steps'
 // Installs the direction-aware fog chunks that stormFog also calls.
 import './aerial-fog'
 export { surfaceTexture } from './surface-noise'
@@ -25,56 +26,71 @@ export { surfaceTexture } from './surface-noise'
 // uneven, slightly slanted blocks, then split them with smaller joints.
 // Work once per session. No marching or cell search in the fragment shader.
 let outcrop: Uint8Array<ArrayBuffer> | undefined
-function basaltTexture() {
+function* splitBasalt(): Steps<Uint8Array<ArrayBuffer>> {
   const size = 256
-  if (!outcrop) {
-    const noise = terrainNoise()
-    const index = (x: number, y: number) => (x & 255) + ((y & 255) << 8)
-    const read = (x: number, y: number, c: number) => noise[4 * index(x,y) + c] / 255 - .5
-    const relief = new Float32Array(size * size)
-    const data = outcrop = new Uint8Array(relief.length * 4)
-    function block(x: number, y: number, cells: number) {
-      const u = x * cells, v = y * cells
-      const a = Math.floor(u), b = Math.floor(v), mask = cells - 1
-      let first = 8, second = 8, depth = 0
-      for (let j = b - 1; j <= b + 1; j++) {
-        for (let i = a - 1; i <= a + 1; i++) {
-          const k = (i & mask) * 3, l = (j & mask) * 3
-          const dx = u - i - .5 - .82 * read(k,l,2)
-          const dy = v - j - .5 - .82 * read(k+1,l,2)
-          const d = dx * dx + dy * dy
-          if (d < first) {
-            second = first
-            first = d
-            depth = read(k+2,l,2)
-          } else if (d < second) second = d
-        }
-      }
-      return .64 * depth + Math.min(.39, (second - first) * 1.59) - .32 * first
-    }
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const i = index(x,y)
-        const u = (x + 3.9 * read(x,y,0) + 1.6 * read(x,y,3)) / size
-        const v = (y + 3.8 * read(x,y,1) + .69 * read(x,y,2)) / size
-        relief[i] = block(u,v,32) + .52 * block(v,-u,64)
-        data[4*i] = noise[4*i]
-        data[4*i+1] = noise[4*i+1]
+  const noise = terrainNoise()
+  const index = (x: number, y: number) => (x & 255) + ((y & 255) << 8)
+  const read = (x: number, y: number, c: number) => noise[4 * index(x,y) + c] / 255 - .5
+  const relief = new Float32Array(size * size)
+  const data = new Uint8Array(relief.length * 4)
+  function block(x: number, y: number, cells: number) {
+    const u = x * cells, v = y * cells
+    const a = Math.floor(u), b = Math.floor(v), mask = cells - 1
+    let first = 8, second = 8, depth = 0
+    for (let j = b - 1; j <= b + 1; j++) {
+      for (let i = a - 1; i <= a + 1; i++) {
+        const k = (i & mask) * 3, l = (j & mask) * 3
+        const dx = u - i - .5 - .82 * read(k,l,2)
+        const dy = v - j - .5 - .82 * read(k+1,l,2)
+        const d = dx * dx + dy * dy
+        if (d < first) {
+          second = first
+          first = d
+          depth = read(k+2,l,2)
+        } else if (d < second) second = d
       }
     }
-    const byte = (v: number) => Math.max(0,Math.min(255,128 + v * 213))
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const i = index(x,y)
-        // Upper edges see the sky. The other component responds to the
-        // lateral key light, which changes with the selected sky.
-        const lip = relief[index(x,y-1)] - relief[index(x,y+1)]
-        data[4*i+2] = byte(relief[index(x-1,y)] - relief[index(x+1,y)])
-        data[4*i+3] = byte(.58 * (relief[i] - .24) + .81 * lip)
-      }
+    return .64 * depth + Math.min(.39, (second - first) * 1.59) - .32 * first
+  }
+  for (let y = 0; y < size; y++) {
+    if (y % 4 === 0) yield
+    for (let x = 0; x < size; x++) {
+      const i = index(x,y)
+      const u = (x + 3.9 * read(x,y,0) + 1.6 * read(x,y,3)) / size
+      const v = (y + 3.8 * read(x,y,1) + .69 * read(x,y,2)) / size
+      relief[i] = block(u,v,32) + .52 * block(v,-u,64)
+      data[4*i] = noise[4*i]
+      data[4*i+1] = noise[4*i+1]
     }
   }
-  return repeatTile(outcrop)
+  const byte = (v: number) => Math.max(0,Math.min(255,128 + v * 213))
+  for (let y = 0; y < size; y++) {
+    if (y % 64 === 0) yield
+    for (let x = 0; x < size; x++) {
+      const i = index(x,y)
+      // Upper edges see the sky. The other component responds to the
+      // lateral key light, which changes with the selected sky.
+      const lip = relief[index(x,y-1)] - relief[index(x,y+1)]
+      data[4*i+2] = byte(relief[index(x-1,y)] - relief[index(x+1,y)])
+      data[4*i+3] = byte(.58 * (relief[i] - .24) + .81 * lip)
+    }
+  }
+  return data
+}
+const basaltTexture = () => repeatTile(outcrop ??= drain(splitBasalt()))
+
+/** Every print of the ground ahead of its material, a little at a time. */
+export function* terrainPrints(runway: FieldFrame): Steps<void> {
+  yield* noiseSteps()
+  outcrop ??= yield* splitBasalt()
+  if (activeGraphics().shader === 'high') {
+    yield* rockSteps()
+    yield* reliefSteps()
+  }
+  yield* brekkaSteps()
+  yield* gravelSteps()
+  yield* turfSteps()
+  yield* fieldSteps(runway)
 }
 
 const vertexShader = /* glsl */`
@@ -283,8 +299,14 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     // Dissolve the tiled microtexture before its regular spacing becomes
     // visible across whole fields in daylight and high camera angles.
     vec4 average = vec4(.50,.423,.50,.50);
-    vec4 turf = mix(texture2D(noiseMap, base / 8.1),average,smoothstep(17.,104.,range));
-    vec4 grit = mix(texture2D(noiseMap, base / 2.1),average,smoothstep(9.,56.,range));
+    // Once a layer has faded to its mean, avoid even its anisotropic
+    // lookup. Take derivatives before the two distance branches.
+    vec2 turfUV = base / 8.1, gritUV = base / 2.1;
+    vec2 turfX = dFdx(turfUV), turfY = dFdy(turfUV);
+    vec2 gritX = dFdx(gritUV), gritY = dFdy(gritUV);
+    vec4 turf = average, grit = average;
+    if (range < 104.) turf = mix(textureGrad(noiseMap,turfUV,turfX,turfY),average,smoothstep(17.,104.,range));
+    if (range < 56.) grit = mix(textureGrad(noiseMap,gritUV,gritX,gritY),average,smoothstep(9.,56.,range));
     // Project across the cliff face. Gullies run down the fall line, but
     // successive basalt shelves remain nearly horizontal across the valley.
     vec2 warp = (broad.rg - .5) * 31.;

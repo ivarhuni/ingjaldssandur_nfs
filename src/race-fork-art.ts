@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { Craft, tau } from './race-festival-kit'
 import { forkApproach, forkMedian } from './race-forks'
@@ -6,6 +7,7 @@ import { coursePieces } from './set-piece-director'
 import { airstrip } from './airstrip'
 import { gravelTexture } from './road-gravel'
 import { onGravel, roadStations, runwayBlend } from './road-surface'
+import { drain, type Steps } from './steps'
 import { terrainFor } from './terrain-height'
 import type { Track } from './types'
 
@@ -206,7 +208,7 @@ function approach(p:Hardware,track:Track,fork:ForkSection,competitive:boolean) {
 
 // Stone-filled shoes with pressed steel lips follow both curves and grades.
 // Follow the collision footprint right through the tapered nose and tail.
-function island(p:Hardware,track:Track,fork:ForkSection,competitive:boolean) {
+function* island(p:Hardware,track:Track,fork:ForkSection,competitive:boolean):Steps<void> {
   const from=fork.start+forkApproach,to=fork.end-forkApproach
   const n=Math.ceil(to-from)
   const row=Array.from({length:n+1},(_,i)=>{
@@ -220,6 +222,7 @@ function island(p:Hardware,track:Track,fork:ForkSection,competitive:boolean) {
     const colour=accent(side===fork.fastSide,competitive)
     const edge:XY[]=[[0,.22],[.65,.202],[.65,.302],[.83,.302],[.97,.253],[1,.19],[1,.066],[.9,-.05]]
     const finish=[0x444447,ink,silver,colour,ink,colour,ink]
+    yield
     for(let j=0;j<edge.length-1;j++){
       const pos:number[]=[],index:number[]=[]
       for(let i=0;i<=n;i++) {
@@ -237,7 +240,7 @@ function island(p:Hardware,track:Track,fork:ForkSection,competitive:boolean) {
       g.setAttribute('uv',new T.BufferAttribute(new Float32Array(pos.length/3*2),2))
       g.setIndex(index)
       if(side<0)g.index!.array.reverse()
-      g.computeVertexNormals()
+      fastNormals(g)
       const hex=finish[j]
       p.shine(hex,hex===colour?.54:0)
       p.add(hex,g)
@@ -245,7 +248,9 @@ function island(p:Hardware,track:Track,fork:ForkSection,competitive:boolean) {
   }
   // Broken basalt in the middle of the tray and alternate reflector
   // brackets give the island scale and make its taper visible at night.
+  let chips=0
   for(let d=from+8;d<to-8;d+=.56) {
+    if(chips++%40===0)yield
     p.setFrame(track,d)
     const tilt=Math.sin(d*6.41),size=Math.sin(5.27*d)
     const chip=new T.IcosahedronGeometry(1,0).scale(.217+.046*size,.118+.034*size,.39+.075*tilt)
@@ -253,6 +258,7 @@ function island(p:Hardware,track:Track,fork:ForkSection,competitive:boolean) {
     p.add(size>.38?0x796f60:tilt>0?0x58595b:0x434447,chip)
   }
   for(let d=from+10;d<to-8;d+=11.4) {
+    yield
     p.setFrame(track,d)
     const nose=d===from+10
     const w=nose?.63:.36,h=nose?1.16:.807
@@ -341,6 +347,10 @@ function routes(track:Track,fork:ForkSection,aggregate:T.Texture,competitive:boo
 }
 
 export function makeForkArt(track:Track,competitive=true):T.Group {
+  return drain(forkSteps(track,competitive))
+}
+
+export function* forkSteps(track:Track,competitive:boolean):Steps<T.Group> {
   const group=new T.Group()
   group.name='Race forks'
   const {forks}=raceStunts(track)
@@ -348,9 +358,14 @@ export function makeForkArt(track:Track,competitive=true):T.Group {
   const paint=enamel(),aggregate=gravelTexture()
   for(const fork of forks) {
     const p=new Hardware()
-    for(const side of sides)wing(p,track,fork.start+3,side,side===fork.fastSide,competitive)
+    for(const side of sides) {
+      yield
+      wing(p,track,fork.start+3,side,side===fork.fastSide,competitive)
+    }
+    yield
     approach(p,track,fork,competitive)
-    island(p,track,fork,competitive)
+    yield* island(p,track,fork,competitive)
+    yield
     p.finish(group,'Fork · signs and island',paint)
     group.add(routes(track,fork,aggregate,competitive))
   }

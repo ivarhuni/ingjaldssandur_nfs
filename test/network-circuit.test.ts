@@ -375,7 +375,7 @@ test('a guest gets wider pickups and automatic defence only with their own assis
   }
 }))
 
-test('an assisted guest aims from their own seat and can trade a missed shot on the next row',()=>onTodaysDeck(()=>{
+test('an assisted guest keeps a missed shot and takes the next prize in a free pocket',()=>onTodaysDeck(()=>{
   const host=new CircuitHost(track,pair,[false,true])
   const [front,back]=host.drivers.map(d=>d.player)
   const [manual,child]=host.items.states
@@ -392,11 +392,14 @@ test('an assisted guest aims from their own seat and can trade a missed shot on 
   const guest=new CircuitPlayback(track,pair,1,true)
   assert.ok(guest.accept(JSON.parse(JSON.stringify(host.snapshot()))))
   assert.equal(guest.items.events.at(-1)?.racer,0)
-  assert.equal(guest.items.events.at(-1)?.traded,'bale')
-  assert.equal(guest.items.autoUseIn,0)
+  assert.equal(guest.items.events.at(-1)?.traded,undefined)
+  assert.deepEqual(guest.items.player.rack.map(p=>p.kind),child.rack.map(p=>p.kind))
+  assert.equal(guest.items.player.rack.length,2)
+  assert.equal(guest.items.player.held,'bale')
   manual.held=null
-  Object.assign(child,{held:'bale',rolling:0})
-  for(let i=0;i<490;i++)advance()
+  // Clear the other prize to isolate the guest's aim after the shield falls.
+  child.rack.length=1
+  for(let i=0;i<490 && child.held;i++)advance()
   assert.equal(child.held,null)
   assert.ok(host.items.events.some(e=>e.kind==='use' && e.racer===1 && e.item==='bale'))
 }))
@@ -517,6 +520,9 @@ test('a queued rear throw survives a sub-tick release and leaves the next press 
     assert.ok(kind==='parcel'?back.speed===0:back.speed<0)
     local.held=kind
     host.advance(1/tickRate,[drive,{...drive,item:true}],online)
+    assert.ok(view.accept(host.snapshot()))
+    assert.equal(view.items.itemQueued,true,'the next pocket observes the half-second gap')
+    for(let i=0;i<4;i++)host.advance(.125,pedals,online)
     assert.ok(view.accept(host.snapshot()))
     assert.equal(view.items.shots.length,2)
     assert.ok(view.items.shots[1].speed>0)

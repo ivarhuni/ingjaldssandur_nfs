@@ -1,19 +1,16 @@
-.launch .action>.menu-picture {
+:is(.launch,.event-menu) .action>.menu-picture {
   display:flex;align-items:center;justify-content:center;flex:0 0 1.58em;
   position:relative;height:82%;margin-left:-.38em;filter:drop-shadow(0 .055em .055em #010e20);
   transform-origin:center bottom;transition:transform .19s ease-out;
 }
-.launch .menu-picture>svg {width:1.45em;height:1.45em;overflow:visible}
+:is(.launch,.event-menu) .menu-picture>svg {width:1.45em;height:1.45em;overflow:visible}
 .launch .menu-picture>b {position:absolute;bottom:0;left:-.25em}
 .launch .menu-picture>b+b {left:.52em}
 .launch .menu-picture>b svg {display:block;width:1.46em;height:1.57em}
-.launch .action[data-act=story]:not(:focus)::before {
-  background:linear-gradient(94deg,#07435ff0,#102d4dbb 46%,#15335500);border-left:3px solid #69deef
-}
-.launch .action:focus .menu-picture {transform:translateY(-3%) scale(1.06)}
-.launch .action:focus .gear {transform-origin:30px 30px;animation:menu-tick 6s linear infinite}
-.launch .action:focus .tick {transform-origin:30px 33px;animation:menu-tick 2.4s steps(12) infinite}
-.launch .action:focus :is(.hop,.wave), .launch .action:focus .menu-picture>b+b {animation:menu-hop 1.75s ease-in-out infinite}
+:is(.launch,.event-menu) .action:focus .menu-picture {transform:translateY(-3%) scale(1.06)}
+:is(.launch,.event-menu) .action:focus .gear {transform-origin:30px 30px;animation:menu-tick 6s linear infinite}
+:is(.launch,.event-menu) .action:focus .tick {transform-origin:30px 33px;animation:menu-tick 2.4s steps(12) infinite}
+:is(.launch,.event-menu) .action:focus :is(.hop,.wave), .launch .action:focus .menu-picture>b+b {animation:menu-hop 1.75s ease-in-out infinite}
 .launch .action:focus .menu-picture>b:first-child {animation:menu-hop 1.75s .32s ease-in-out infinite}
 @keyframes menu-hop {0%,40%,100%{transform:translateY(0)}20%{transform:translateY(-9%)}}
 @keyframes menu-tick {to{transform:rotate(360deg)}}

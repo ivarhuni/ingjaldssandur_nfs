@@ -11,6 +11,7 @@ export function tyreWake(track: Track, light: SkyLight, motion: boolean, sample:
       wakeLight: { value: skyDirection(track, light, sample) },
       stopGlow: { value: night ? .26 : dusk ? .18 : .065 },
       wakeMotion: { value: +motion },
+      splitLane: { value: new T.Vector3() },
     },
     dust: new T.Color(dusk ? 0xe4a878 : night ? 0x9b9ea7 : 0xc1b6a6),
   }
@@ -35,6 +36,16 @@ export const lugPrint = /* glsl */ `
 export function gravelTravel(age: number, up: number) {
   const first = up / 4.905
   return age - .52 * Math.max(0, age - first) - .42 * Math.max(0, age - 1.34 * first)
+}
+
+// The ground normal is proportional to (-dx, 1, -dz). During the skip
+// 48% of tangent velocity survives and 34% of normal velocity reverses.
+// Both contributions deflect the chip downhill. Integrate gravity over
+// the same decelerating travel used by the skid. The CPU uses this at
+// expiry to sample the new endpoint, the vertex shader at display time.
+export function bankTravel(after: number, up: number, dx: number, dz: number) {
+  const t = after / .48
+  return t * (.82 * up + 4.905 * t) / (1 + dx * dx + dz * dz)
 }
 
 // Five irregular edges and a short broken ridge. The last four points
@@ -85,8 +96,19 @@ export const tumble = /* glsl */ `
     pigment.a *= 1. - smoothstep(.0, .085, b);
   #endif
   p.xz += motion.xz * run;
+  #if defined(FACETED) && !defined(POWDER)
+    // shade.yz is the sampled gradient of the road at the first impact.
+    float t = max(0., run - first) / .48;
+    p.xz -= shade.yz * (t * (.82 * shape.y + 4.905 * t) / (1. + dot(shade.yz,shade.yz)));
+  #endif
   p.y += motion.y * min(first, run) + shape.z * max(0., run - first);
   pigment.a *= 1. - smoothstep(.63, 1., f);
+  // Read the airborne silhouette at chase distance. Keep the mass, spin
+  // and trajectory of the original grit, including the larger soft clods.
+  float radius = shape.x;
+  #if defined(FACETED) && !defined(POWDER)
+    radius *= 1.75 + .64 * smoothstep(.025, .18, lift);
+  #endif
   vec4 camera;
   if (position.y < -2.) {
     // The ground footprint softens and disappears as the stone rises.
@@ -96,13 +118,18 @@ export const tumble = /* glsl */ `
     }
     phase.y = -1.;
     local = position.xz;
-    vec2 delta = local * (shape.x * 1.85 + .14 * lift) - wakeLight.xz * min(.16, lift * .7);
+    vec2 delta = local * (radius * 1.85 + .14 * lift) - wakeLight.xz * min(.16, lift * .7);
     p.xz += delta;
     p.y += .005 + dot(delta, shade.yz);
     camera = modelViewMatrix * vec4(p, 1.);
     facePosition = vec3(0.);
-    pigment.rgb = vec3(.009,.007,.005);
-    pigment.a *= .56 * (1. - smoothstep(.0, .19, lift));
+    #ifdef POWDER
+      pigment.rgb = vec3(.044,.082,.155);
+      pigment.a *= .35 * (1. - smoothstep(.0, .19, lift));
+    #else
+      pigment.rgb = vec3(.009,.007,.005);
+      pigment.a *= .56 * (1. - smoothstep(.0, .19, lift));
+    #endif
   } else {
     vec3 seed = fract(shape.w * vec3(29.3, 59.7, 17.2));
     #ifdef POWDER
@@ -114,14 +141,25 @@ export const tumble = /* glsl */ `
       camera = modelViewMatrix * vec4(p, 1.);
       vec2 size = vec2(1.29 + .53 * seed.z, .9 + .56 * seed.y) + vec2(3.7, 1.5) * burst * wakeMotion;
       camera.xyz += vec3(local * size, position.z) * shape.x;
-      pigment.rgb = vec3(.97, 1.02, 1.08);
-      pigment.a *= (.7 + .27 * seed.x) * (1. - .61 * burst);
+      // Most clumps collect sky light. Only a few present a flat crystal
+      // to the light, and the flash dies as the clump breaks up.
+      float glint = smoothstep(.82, .99, seed.x) * (1. - burst);
+      pigment.rgb = mix(vec3(.49,.68,.94), vec3(1.36,1.43,1.54), glint);
+      pigment.a *= (.59 + .39 * glint) * (1. - .61 * burst);
     #else
     // Project the existing flow grain in stone space so that the pits
     // travel with each fragment, even when the camera passes the tyre.
     local = .24 * (position.xz + vec2(.41, -.52) * position.y) + seed.xy;
     vec3 axes = mix(vec3(.68,.52,.70), vec3(1.09,1.13,1.19), seed);
+    #ifdef CUT_GRASS
+      // The sign of the albedo selects a clipping in the same chip pool.
+      // Narrow the hull to a blade and leave a raised, folded midrib.
+      if (shade.x < 0.) axes *= vec3(.40-.18*position.z,.14,1.6+.56*seed.y);
+    #endif
     vec3 chip = position * axes;
+    #ifdef CUT_GRASS
+      if (shade.x < 0.) chip.y += .43 * abs(chip.x) + .08 * chip.z * chip.z;
+    #endif
     // Split the two rotations. Heavy fragments spin more slowly and
     // settle as they skid. The silhouettes vary even with motion off.
     #ifdef FACETED
@@ -144,10 +182,13 @@ export const tumble = /* glsl */ `
     #endif
     chip.yz = mat2(turn.x, turn.y, -turn.y, turn.x) * chip.yz;
     chip.xz = mat2(cos(yaw), sin(yaw), -sin(yaw), cos(yaw)) * chip.xz;
+    #ifdef FACETED
+      chip.y += dot(chip.xz, shade.yz) * rest;
+    #endif
     facePosition = chip;
-    p.y += lift + shape.x * support;
+    p.y += lift + radius * support;
     camera = modelViewMatrix * vec4(p, 1.);
-    vec3 offset = mat3(modelViewMatrix) * chip * shape.x;
+    vec3 offset = mat3(modelViewMatrix) * chip * radius;
     // Limit the streak at the lens so a fast pass still reads as grit.
     vec3 velo = mat3(modelViewMatrix) * (vec3(motion.x,0.,motion.z) - trackingVelocity);
     vec2 projected = velo.xy + camera.xy * velo.z / max(.1, -camera.z);
@@ -155,6 +196,12 @@ export const tumble = /* glsl */ `
     offset.xy += axis * dot(axis,offset.xy) * min(.35,.009 * length(projected)) * wakeMotion;
     camera.xyz += offset;
       pigment.rgb = rockColour * shade.x * mix(vec3(.82,.96,1.11),vec3(1.14,1.,.87), seed.y);
+      #ifdef CUT_GRASS
+        if (shade.x < 0.) {
+          vec3 stem = mix(vec3(.28,.63,.13),vec3(.88,1.16,.28),seed.y);
+          pigment.rgb = rockColour * stem * (.49 - shade.x);
+        }
+      #endif
     #endif
   }
 `

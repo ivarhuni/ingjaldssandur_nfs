@@ -3,10 +3,12 @@ import { onAirfieldRoad } from './airfield-fields'
 import { airstrip } from './airstrip'
 import { approach, bridge, isDescent, runout } from './descent'
 import { activeGraphics } from './graphics'
+import { openScenery } from './open-scenery'
 import { runwayBlend } from './road-surface'
 import { saebolVergeMask } from './saebol-lanes'
 import { sedgeTexture, shadeSedge } from './verge-sedge'
 import type { SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 import type { terrainFor } from './terrain-height'
 
 // Two opaque reliefs with the same vertex count share a draw. Each instance
@@ -88,7 +90,12 @@ function reliefs() {
 }
 
 export function roadside(land: ReturnType<typeof terrainFor>,light: SkyLight, map = sedgeTexture()) {
+  return drain(roadsideSteps(land,light,map))
+}
+
+export function* roadsideSteps(land: ReturnType<typeof terrainFor>,light: SkyLight, map = sedgeTexture()): Steps<T.Group> {
   const {track} = land
+  const field = openScenery(track)
   const fine = activeGraphics().shader === 'high', dense = activeGraphics().model === 'high'
   const lane = dense ? saebolVergeMask(track) : undefined
   const root = new T.Group()
@@ -169,6 +176,7 @@ export function roadside(land: ReturnType<typeof terrainFor>,light: SkyLight, ma
   // shrinks every instance to its root before its patch disappears.
   const length = 88
   for (let section = start; section < end; section += length) {
+    yield
     // Each anchor is a world-space root. Its signed height selects the
     // tuft (+) or stone (-). The two basis pairs are yaw and ground slope.
     const positions: number[] = [], axes: number[] = [], spreads: number[] = []
@@ -226,6 +234,7 @@ export function roadside(land: ReturnType<typeof terrainFor>,light: SkyLight, ma
           v = runway ? .46 : .59 + .72*random()
         }
         box.expandByPoint(foot.set(x,y,z))
+        if (plant && field?.occupied(x,z,.25)) h *= .23
         positions.push(x,y,z,h)
         axes.push(Math.cos(yaw),Math.sin(yaw),dx,dz)
         spreads.push(u,v,.62 + .57*random(),plant ? -.06 + .21*random() : -.06 + .11*random())

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="is">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hljóðprófun · Ingjaldssandur</title>
+<style>
+@font-face{font-family:Barlow;src:font-file(barlow-latin-600-normal)}
+@font-face{font-family:Grid;src:font-file(barlow-condensed-latin-800-italic)}
+*{box-sizing:border-box}
+:root{--ink:#0a192b;--ice:#83eef6;--slate:#193049;--dim:#bdccdc;--focus:#ce3515;color-scheme:dark;scrollbar-color:var(--ice) var(--ink)}
+::selection{background:var(--ice);color:var(--ink)}
+body{margin:0;background:var(--ink);color:#f9f9fe;font:18px Barlow,sans-serif}
+main{max-width:880px;margin:auto;padding:clamp(16px,4vw,40px)}
+header,section,aside,footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{border-bottom:2px solid var(--slate);padding-bottom:16px}
+h1,h2,button,strong{font:clamp(26px,4vw,40px)/1 Grid,sans-serif;text-transform:uppercase;margin:0}
+h2{font-size:clamp(40px,7vw,70px)}
+strong{color:var(--ice);font-variant-numeric:tabular-nums}
+button{appearance:none;cursor:pointer;color:inherit;background:var(--slate);border:0;padding:10px 16px;border-radius:6px;font-size:23px;min-height:48px}
+button:hover{background:#305273}button:focus-visible{outline:3px solid white;outline-offset:4px;background:var(--focus);color:white}
+p{margin:8px 0 0;color:var(--dim);line-height:1.4}
+section{margin:32px 0 24px}section svg{width:clamp(76px,15vw,135px);color:var(--ice);flex-shrink:0}
+section div{flex:1}
+aside>div{flex:1;min-width:0}
+.play,.vote{display:flex;align-items:center;justify-content:center;width:100%;gap:14px}
+.play{position:relative;background:#f1f8ff;color:var(--ink);font-size:clamp(55px,14vw,104px);padding:24px;overflow:hidden;min-height:140px}
+.play:hover,.play.active{background:var(--ice);color:var(--ink)}
+.play i{height:8px;position:absolute;bottom:0;inset-inline:0;transform-origin:left;background:var(--focus);transform:scaleX(0)}
+.vote{margin-top:10px}.vote[aria-pressed=true]{background:var(--focus)}
+.vote svg{width:24px}.play svg{width:clamp(30px,6vw,53px)}
+footer{margin:24px 0 14px}#reveal{font-size:18px;background:transparent;text-decoration:underline;text-underline-offset:5px;text-transform:none;font-family:Barlow;color:var(--dim);padding:10px}
+#reveal:hover,#reveal:focus-visible{color:white;background:var(--slate)}
+nav{display:flex;gap:6px}nav button{flex:1;padding:5px;position:relative}
+nav button[aria-current=true]{outline:2px solid var(--ice);color:var(--ice)}
+nav button.chosen:after{content:"";position:absolute;right:6px;bottom:5px;width:7px;height:7px;border-radius:50%;background:var(--ice)}
+#answer{margin-top:18px;color:var(--ice)}#help{font-size:16px;max-width:65ch}
+@media(max-width:520px){section{margin:22px 0 18px}section svg{display:none}h2{font-size:39px}aside,.play,.vote,footer{gap:8px}button{padding:9px;font-size:19px}body{font-size:16px}#reveal{font-size:16px}nav{gap:4px}.vote{font-size:17px}.play{min-height:114px}}
+</style>
+<main>
+  <header><h1 id="heading"></h1><button id="language">English</button></header>
+  <section><svg id="art" aria-hidden="true" viewBox="0 0 100 68" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"></svg>
+    <div><h2 id="track"></h2><p id="question"></p></div><strong id="step"></strong>
+  </section>
+  <aside id="deck"></aside>
+  <footer><button id="prev"></button><button id="reveal"></button><button id="forward"></button></footer>
+  <nav id="progress"></nav>
+  <p role="status" id="answer"></p><p id="help"></p>
+</main>
+<script>
+const data=/*recordings*/[]
+const $=id=>document.getElementById(id)
+const names=[
+  ['Lausagangur','Idle'],['Af stað','Launch'],['Boxervél','Boxer engine'],['Massey','Massey'],['Göngin','Tunnel'],
+  ['Eldflaug','Rocket'],['Framúrakstur','Overtaking'],['Draugurinn','The ghost'],['Keppnishraði','Race pace']
+].slice(0,data.length)
+const art=[
+  'M7 45h8l5-10 8 20 10-38 12 42 9-32 10 22 7-13 5 9h12',
+  'M5 52h16m-8-12h20M8 28h21m7 24h9m39 0h8V37L74 30 61 16H42l-8 14h-2M66 52H61 M61 51a8 8 0 1 1-16 0a8 8 0 1 1 16 0M84 51a8 8 0 1 1-16 0a8 8 0 1 1 16 0M36 30h38',
+  'M7 20h26v28H7zM67 20h26v28H67zM16 20v28m68-28v28M33 34h10m14 0h10m-10 0a7 7 0 1 1-14 0a7 7 0 1 1 14 0M50 12v8m0 28v8',
+  'M43 45a17 17 0 1 1-34 0a17 17 0 1 1 34 0m46 6a10 10 0 1 1-20 0a10 10 0 1 1 20 0M15 27V9h31l6 21h29v9M45 51h23M66 29V13h5M11 9h39M22 45h8',
+  'M9 59V41a41 38 0 0 1 82 0v18M24 59V42a26 24 0 1 1 52 0v17M39 61l7-24m15 24-7-24',
+  'M30 32Q51 9 87 8Q80 35 46 48zM30 32l-17-2 16-11 19 1M46 48l5 13 13-16-1-8M64 23a5 5 0 1 1-10 0a5 5 0 1 1 10 0M29 43 7 56m30-6-14 9',
+  'M6 17h64L56 6m14 11L56 28M28 48h65L79 37m14 11L79 59M4 48h12',
+  'M21 60V31a29 26 0 1 1 58 0v29L65 49 50 60 35 49zM40 25v8m20-8v8',
+  'M8 56a42 42 0 1 1 84 0M19 52h7M28 30l5 5M50 22v7M81 52h-7M53 49l22-23M54 53a5 5 0 1 1-10 0a5 5 0 1 1 10 0'
+]
+const audio=new Audio()
+let n=0,lang=0,live=-1,revealed=false
+const choices=[]
+const tr=(en,is)=>lang?en:is
+function stop(){audio.pause();live=-1;for(const b of document.querySelectorAll('.play')){b.classList.remove('active');b.querySelector('path').setAttribute('d','M5 2L22 12 5 22Z');b.querySelector('i').style.transform='scaleX(0)'}}
+audio.onended=stop
+audio.ontimeupdate=()=>{if(live>=0&&audio.duration)$('bar'+live).style.transform='scaleX('+audio.currentTime/audio.duration+')'}
+function play(i){
+  const pause=live===i
+  stop()
+  if(pause)return
+  live=i;audio.src=data[n].cuts[i]
+  const btn=$('play'+i);btn.classList.add('active');btn.querySelector('path').setAttribute('d','M5 2h5v20H5zM14 2h5v20h-5z')
+  audio.play().catch(e=>{if(e.name!=='AbortError'){stop();$('answer').textContent=tr('Could not play. Try again.','Spilun mistókst. Prófaðu aftur.')}})
+}
+function show(){
+  const picked=choices[n]
+  for(const i of [0,1])$('vote'+i).setAttribute('aria-pressed',picked===i)
+  for(const [i,b] of [...$('progress').children].entries())b.classList.toggle('chosen',choices[i]!==undefined)
+  $('reveal').textContent=revealed?tr('Hide answer','Fela svarið'):tr('Reveal answer','Sjá svarið')
+  const mark=i=>'AB'[i]
+  $('answer').textContent=revealed?tr('Original ','Fyrra hljóð ')+mark(1-data[n].next)+'   ·   '+tr('New ','Nýtt hljóð ')+mark(data[n].next):
+    picked===undefined?'':tr('You chose ','Þú valdir ')+mark(picked)
+  $('help').textContent=n===4?tr('This tunnel is a sound lab setup. The current race courses have no tunnel.','Þessi göng eru aðeins í hljóðprófuninni. Þau eru ekki á núverandi keppnisbrautum.') :
+    n===8?tr('Same race, same music, two mixes. Listen for the engine above the wind.','Sama keppni og sama lag með tveimur ólíkum hljóðblöndum. Hlustaðu eftir vélinni í vindinum.') :
+    revealed&&n===7?tr('The ghost is new. The original story chime plays the same three notes here.','Draugurinn er nýr. Hér spilar gamla bjallan sömu þrjá tóna.') :
+    tr('Play A and B, then pick a heart. Tap the same letter to stop.','Spilaðu A og B og veldu svo hjarta. Ýttu aftur á sama staf til að stöðva.')
+}
+function render(){
+  stop()
+  document.documentElement.lang=lang?'en':'is'
+  $('heading').textContent=tr('Sound test','Hljóðprófun')
+  $('language').textContent=tr('Íslenska','English')
+  $('track').textContent=names[n][lang];$('step').textContent=(n+1)+'/'+data.length
+  $('question').textContent=tr('Which sounds better?','Hvort hljómar betur?')
+  $('art').innerHTML='<path d="'+art[n]+'"/>'
+  $('deck').innerHTML=['A','B'].map((l,i)=>'<div><button class="play" id="play'+i+'" aria-label="'+tr('Play ','Spila ')+l+'"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 2L22 12 5 22Z"/></svg>'+l+'<i id="bar'+i+'"></i></button><button class="vote" id="vote'+i+'"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22C-10 7 6-3 12 6 18-3 34 7 12 22Z"/></svg>'+tr('Choose ','Velja ')+l+'</button></div>').join('')
+  for(const i of [0,1]){$('play'+i).onclick=()=>play(i);$('vote'+i).onclick=()=>{choices[n]=i;show()}}
+  $('prev').textContent=tr('← Back','← Til baka');$('forward').textContent=tr('Next →','Næsta →')
+  $('progress').innerHTML=names.map((name,i)=>'<button aria-label="'+name[lang]+'" aria-current="'+(i===n)+'">'+(i+1)+'</button>').join('')
+  for(const [i,b] of [...$('progress').children].entries())b.onclick=()=>go(i)
+  show()
+}
+function go(i){n=(i+names.length)%names.length;revealed=false;render()}
+$('prev').onclick=()=>go(n-1);$('forward').onclick=()=>go(n+1)
+$('language').onclick=()=>{lang=1-lang;render()}
+$('reveal').onclick=()=>{revealed=!revealed;show()}
+document.onkeydown=e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
+  if(e.code==='KeyA'||e.code==='KeyB')play(e.code==='KeyA'?0:1)
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight')go(n+(e.code==='ArrowRight'?1:-1))}
+render()
+</script>
+</html>

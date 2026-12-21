@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { amp, heatColors } from './item-core'
 import { build, enamel, type ItemModel } from './item-models'
 import type { BlastView, CarView, FrameView, ItemShow, ShotView, ShowLayer } from './item-show'
 import type { ItemEvent, ItemShot } from './race-items'
@@ -51,8 +52,9 @@ const homingIcon = `<path d="M14 84C2 62 30 58 22 40 15 25 34 14 46 22" fill="no
 // when it was seen.
 interface Pose {x:number, y:number, z:number, px:number, py:number, pz:number, fx:number, fy:number, fz:number, frame:number}
 // One rocket's trail state: its last puff point, the clock when a view last
-// drew it, and its tint, which every view resolves at draw time.
-interface Trail {x:number, y:number, z:number, seen:number, tint:number}
+// drew it, and its tint, which every view resolves at draw time. wide is how
+// much larger a hot rocket's smoke is.
+interface Trail {x:number, y:number, z:number, seen:number, tint:number, wide:number}
 
 // Per scene: the pools, the trail puffs and each rocket's trail state.
 interface Scene {
@@ -198,9 +200,10 @@ function drawTrail(scene:Scene, time:number) {
     if(age < 0 || age >= trailLife) continue
     const u = age / trailLife
     const x = scene.trail[i*4], y = scene.trail[i*4+1], z = scene.trail[i*4+2]
-    const size = (.22 + .5*u) * (1 - u*u*u) * clearance(scene, x, y, z)
+    const of = scene.last.get(scene.shots[i])
+    const size = (.22 + .5*u) * (1 - u*u*u) * clearance(scene, x, y, z) * (of?.wide ?? 1)
     if(!(size > .001)) continue
-    color.set(scene.last.get(scene.shots[i])?.tint ?? trailTint.rival).lerp(spotColor.set(smoke), Math.min(1, u*2.2))
+    color.set(of?.tint ?? trailTint.rival).lerp(spotColor.set(smoke), Math.min(1, u*2.2))
     matrix.compose(spot.set(x, y, z), turn, scale.setScalar(size))
     if(scene.puffs.count >= scene.puffs.instanceMatrix.count) return
     scene.puffs.setMatrixAt(scene.puffs.count, matrix)
@@ -287,16 +290,28 @@ function projectile(shot:ItemShot, view:ShotView, homing:boolean) {
   if(homing) turn.multiply(roll.setFromAxisAngle(axisZ, spin))
   if(homing && shot.target >= 0) scene.targets.add(shot.target)
   const x = view.origin.x + up.x*height, y = view.origin.y + up.y*height, z = view.origin.z + up.z*height
-  matrix.compose(spot.set(x, y, z), turn, scale.setScalar(homing ? 1.25 : 1.35))
-  add(homing ? scene.seekers : scene.rockets)
+  view.at?.set(x, y, z)
+  const wide = amp(shot.heat)
+  // The broad bazooka volley shares one collider and one smoke history.
+  // Seekers already split into a shot per target in the simulation.
+  const volley = homing ? 1 : shot.level ?? 1
+  for(let i=0;i<volley;i++){
+    spot.set(x,y,z).addScaledVector(right,(i-(volley-1)*.5)*1.65)
+    matrix.compose(spot,turn,scale.setScalar((homing ? 1.25 : 1.35)*wide))
+    add(homing ? scene.seekers : scene.rockets)
+  }
   // Flame: an orange cone with a pale core, flickering with Motion on.
   const flicker = view.motion ? 1 + .18*Math.sin(t*61 + shot.distance) : 1
-  const tail = homing ? 1.15 : 1
+  const tail = (homing ? 1.15 : 1)*wide
   const fx = x - forward.x*tail, fy = y - forward.y*tail, fz = z - forward.z*tail
   turn.copy(view.basis)
   if(back) turn.multiply(roll.setFromAxisAngle(axisY, Math.PI))
-  puff(scene, fx - forward.x*.3, fy - forward.y*.3, fz - forward.z*.3, .24*flicker, flameOuter, .24*flicker, .62*flicker)
-  puff(scene, fx - forward.x*.12, fy - forward.y*.12, fz - forward.z*.12, .14, flameInner, .14, .34*flicker)
+  for(let i=0;i<volley;i++){
+    spot.set(fx,fy,fz).addScaledVector(right,(i-(volley-1)*.5)*1.65)
+    const {x:cx,y:cy,z:cz}=spot
+    puff(scene, cx - forward.x*.3, cy - forward.y*.3, cz - forward.z*.3, .24*flicker*wide, shot.heat ? heatColors[shot.heat] : flameOuter, .24*flicker*wide, .62*flicker*wide)
+    puff(scene, cx - forward.x*.12, cy - forward.y*.12, cz - forward.z*.12, .14*wide, flameInner, .14*wide, .34*flicker*wide)
+  }
   turn.identity()
   // The tint follows the shot, not the view: the owner's seat colour once
   // any view sees the shot as its own, so a split-screen seat sees its own
@@ -305,9 +320,11 @@ function projectile(shot:ItemShot, view:ShotView, homing:boolean) {
   const ax = fx - forward.x*.5, ay = fy - forward.y*.5, az = fz - forward.z*.5
   let at = scene.last.get(id)
   const fresh = !at
-  if(!at) scene.last.set(id, at = {x:ax, y:ay, z:az, seen:now, tint:homing ? trailTint.homing : trailTint.rival})
+  if(!at) scene.last.set(id, at = {x:ax, y:ay, z:az, seen:now, tint:homing ? trailTint.homing : trailTint.rival, wide})
   at.seen = now
-  if(!homing && view.own) at.tint = trailTint.own[view.seat] ?? trailTint.own[0]
+  // A hot one burns in its flames' colour, whoever fired it.
+  if(shot.heat) at.tint = heatColors[shot.heat]
+  else if(!homing && view.own) at.tint = trailTint.own[view.seat] ?? trailTint.own[0]
   const tint = at.tint
   if(view.motion) {
     // One puff per spacing of travel since the last, at the flame.

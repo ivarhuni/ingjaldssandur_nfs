@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 
 // Reuse the same folded silhouette on the strand, in the trailer and
@@ -54,6 +55,6 @@ export function tiedSack(slot:number) {
   cloth.setAttribute('position',new T.Float32BufferAttribute(position,3))
   cloth.setAttribute('color',new T.Float32BufferAttribute(color,3))
   cloth.setIndex(index)
-  cloth.computeVertexNormals()
+  fastNormals(cloth)
   return new T.Mesh(cloth,new T.MeshLambertMaterial({vertexColors:true}))
 }

@@ -62,6 +62,9 @@ function waypoint({root,ground,motion}:StorySite,story:StoryPlay):StoryScene {
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
   }))
   ring.name='Heim · destination'
+  // The ring deliberately leaves depth alone. Draw it after the valley
+  // floor (9000), so the ground cannot paint over the route marker.
+  ring.renderOrder=9001
   root.add(mark,ring)
   const cheer=motion===false?undefined:celebration(root)
   let previous:StoryGoal|undefined, lit=-1, height=0

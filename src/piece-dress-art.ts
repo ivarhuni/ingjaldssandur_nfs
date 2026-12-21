@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { blue, coral, gold, ink, mint, plum, rose, sea, snow, wood } from './race-festival-kit'
 import { Parts, tau, type Point } from './story-machinery-parts'
@@ -142,7 +143,7 @@ class Canvas extends Parts {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(points.concat(points), 3))
     g.setIndex(indices)
-    g.computeVertexNormals()
+    fastNormals(g)
     this.add(hex, g)
     if (dyes) {
       const color = new T.Color()
@@ -180,7 +181,7 @@ class Canvas extends Parts {
       const p = world(pos.getX(i), pos.getY(i), pos.getZ(i))
       pos.setXYZ(i, p.x, p.y, p.z)
     }
-    g.computeVertexNormals()
+    fastNormals(g)
     g.computeBoundingSphere()
     if (!this.cuts.length) return
     // Enclose the doors' swing, rising balloons and travelling foam.

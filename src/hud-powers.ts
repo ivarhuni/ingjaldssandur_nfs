@@ -1,6 +1,8 @@
+import { StyleHud } from './hud-style'
 import { tr } from './i18n'
 import { driftAction, driftSparks } from './hud-drift-art'
-import { impactIcon, lanes, powerIcon, prizeFrame, prizeReel, revealStrip, showReel, stampRays, usedMark, type Slot } from './hud-item-art'
+import { heatFlames, impactIcon, lanes, powerIcon, prizeCard, prizeFrame, prizeReel, revealStrip, showReel, stampRays, usedMark, type Slot } from './hud-item-art'
+import { laneOfPocket, pickupOf, PocketRow } from './hud-pockets'
 import { revealTime } from './item-reveal'
 import { hitNotices } from './item-core'
 import type { Camera } from 'three'
@@ -10,12 +12,13 @@ import type { HopCue } from './pad-hop'
 import type { Race } from './race'
 import type { TrackFrame } from './types'
 import { activeFraction, shotItem } from './item-behaviours'
+import type { Pocket } from './item-rack'
 import { canAimBack, closestThreat, defensive, latestSave, legacyTier, recentGuard, itemHint, itemName, itemTime, type ItemEvent, type ItemKind, type ItemShot, type ItemState, type RaceItems } from './race-items'
 
 export { powerIcon } from './hud-item-art'
 
 // The rear modifier has a remappable label and a separate live pressed state.
-export type DriveHint = (action:'item'|'itemBack'|'aimingBack'|'handbrake'|'throttle'|'boost')=>string
+export type DriveHint = (action:'item'|'itemBack'|'itemNext'|'aimingBack'|'handbrake'|'throttle'|'boost')=>string
 type Meter = HopCue | 'hold' | 'charging' | 'steering' | 'accelerate' | 'recover' | 'release' | 'straighten' | 'banked' | 'boost' | 'catch'
 type Effect = 'warning' | 'block' | 'assist' | 'hit' | 'slip' | 'mud' | 'grass' | 'turbo' | 'pad' | 'shield' | 'magnet'
 
@@ -26,20 +29,21 @@ const dodge='<svg class="hud-dodge" viewBox="0 0 62 28"><rect x="1" y="1" width=
 const recovery='<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#241945" stroke="#50426e" stroke-width="5"/><circle class="hud-immunity-time" cx="20" cy="20" r="16" fill="none" stroke="#ffdd78" stroke-width="5" pathLength="100" transform="rotate(-90 20 20)"/><path d="M14 11H26V15L21 20L26 25V29H14V25L19 20L14 15Z" fill="#fff3d1"/></svg>'
 const timers=['turbo','pad','magnet','shield'] as const
 
-function prizeWindow(slot:Slot, strip:readonly ItemKind[], traded?:ItemKind, stamped=false, legacyDeck=false) {
+function prizeWindow(slot:Slot, strip:readonly ItemKind[], traded?:ItemKind, stamped=false, legacyDeck=false, level=1) {
   if(slot==='cog')return lanes
   const previous=traded ? `<span class="hud-trade-old">${powerIcon(traded,legacyDeck)}
     <svg class="hud-trade-arrows" viewBox="0 0 28 30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4">
       <path d="M2 9h22l-7-7m9 19H4l7 7"/>
     </svg></span>` : ''
   return prizeFrame + (stamped ? stampRays : '') +
-    `<span class="hud-prize">${slot==='rolling' ? prizeReel(strip,legacyDeck) : powerIcon(slot,legacyDeck)}</span>` + previous
+    `<span class="hud-prize">${slot==='rolling' ? prizeReel(strip,legacyDeck) : prizeCard(slot,level,legacyDeck)}</span>` + previous
 }
 
-// The reel for the local seat's latest pickup, ending on the drawn prize.
+// The reel for the front pocket's own pickup, ending on the drawn prize. A
+// later pickup may already be rolling in the pocket behind it.
 export function pickupReel(items:Pick<RaceItems,'events'|'playerIndex'|'availableKinds'|'player'>) {
   const held=items.player.held
-  return held ? revealStrip(latestPickup(items),items.availableKinds,held) : []
+  return held ? revealStrip(pickupOf(items,items.player.rack[0]),items.availableKinds,held) : []
 }
 
 // The reveal's place on its 1.5 s timeline, from the shared rolling timer.
@@ -336,7 +340,11 @@ export class PowerHud {
   private readonly level:HTMLElement
   private readonly driftKey:HTMLElement
   private readonly gauge:HTMLElement
+  private readonly styleHud:StyleHud
+  private readonly pockets:PocketRow
   private lastSlot?:Slot
+  private lastLevel=1
+  private lastFront?:Pocket
   private lastUsed?:ItemKind
   private lastEffect?:Effect
   private lastMeter?:Meter
@@ -365,6 +373,8 @@ export class PowerHud {
   private confirmId=-1
   private confirmAt=-Infinity
   private notice?:'flip'|'spin'
+  private heat=0
+  private threatHeat=0
 
   constructor(private readonly parent:HTMLElement, private readonly motion:boolean, private binding?:DriveHint, private simple=false) {
     parent.classList.toggle('hud-assisted-rookie',simple)
@@ -422,6 +432,7 @@ export class PowerHud {
     this.charges.className='hud-power-charges'
     this.charges.hidden=true
     this.slot.append(this.charges)
+    this.slot.insertAdjacentHTML('beforeend',heatFlames)
     this.lasting.node.className='hud-active-power'
     this.lasting.node.hidden=true
     this.lasting.node.setAttribute('role','img')
@@ -435,7 +446,8 @@ export class PowerHud {
       this.slot.classList.add('with-motion')
       this.threat.classList.add('with-motion')
     }
-    this.rack.append(this.slot)
+    this.pockets=new PocketRow(motion,setButton)
+    this.rack.append(this.slot,this.pockets.root)
     // A jackpot stamp glows faintly round the screen edge for 0.25 s.
     this.glow.className='hud-reveal-glow'
     this.glow.setAttribute('aria-hidden','true')
@@ -443,6 +455,7 @@ export class PowerHud {
     this.confirm.className='hud-hit-confirm'
     this.confirm.setAttribute('role','status')
     this.confirm.hidden=true
+    this.styleHud=new StyleHud(this.rack,this.rack)
     this.rack.append(this.confirm)
     // Bumper view stays level; Motion off draws no pose. Both show stars.
     this.stars.className='hud-dizzy'
@@ -486,14 +499,21 @@ export class PowerHud {
       if(guarded>=0) this.target.innerHTML=rangeState==='immune' ? recovery : powerIcon('shield')
       this.protectedTime=-1
     }
-    const changedSlot=slot!==this.lastSlot || used!==this.lastUsed
+    const level=state.rack[0]?.level ?? 1
+    const front=state.rack[0]
+    // A reel that moves up behind a spent one is a new strip.
+    const changedSlot=slot!==this.lastSlot || used!==this.lastUsed || level!==this.lastLevel ||
+      slot==='rolling' && front!==this.lastFront
+    // A match lands on the window that already owned the prize.
+    const fused=front===this.lastFront && level>this.lastLevel
+    this.lastFront=front
     if(changedSlot || refresh && slot)this.updateKey(slot,reversible)
     // The stamp: the reel stops on the prize, or a queued press spends it
     // on that same tick. It lasts as long as the name slam.
-    const stamped=changedSlot && this.lastSlot==='rolling' && slot!=='cog' && (!!slot || !!used)
+    const stamped=changedSlot && (fused || this.lastSlot==='rolling') && slot!=='cog' && slot!=='rolling' && (!!slot || !!used)
     if(stamped) {
       this.stampAt=time
-      const tier=legacyTier((slot && slot!=='rolling' ? slot : used)!)
+      const tier=level===3?'jackpot':level===2?'rare':legacyTier((slot || used)!)
       this.slot.dataset.stamp=tier
       if(this.motion && tier==='jackpot') {
         this.glow.hidden=false
@@ -505,22 +525,27 @@ export class PowerHud {
       delete this.slot.dataset.stamp
       this.glow.hidden=true
     }
+    // The rim keeps the colour of the cog this very prize came from.
+    const lane=!slot || slot==='cog' ? '' : front && front.event>=0 ? laneOfPocket(front) :
+      changedSlot && this.lastSlot!=='rolling' ? pickupLane(items) : this.slot.dataset.lane
+    if(lane!==this.slot.dataset.lane)this.slot.dataset.lane=lane
     if(changedSlot) {
-      if(!slot || slot==='cog')this.slot.dataset.lane=''
-      else if(this.lastSlot!=='rolling')this.slot.dataset.lane=pickupLane(items)
-      const smash=slot==='rolling' && this.lastSlot!=='rolling' && !!camera && this.motion
+      // A reel that moved up from the pocket behind was smashed long ago.
+      const smash=slot==='rolling' && this.lastSlot!=='rolling' && revealElapsed(state)<.1 && !!camera && this.motion
       this.lastSlot=slot
+      this.lastLevel=level
+      this.slot.dataset.level=String(level)
       this.lastUsed=used
       this.slot.dataset.item=slot ?? ''
       this.slot.classList.toggle('is-spent',!!used)
-      const traded=slot==='rolling' ? latestPickup(items)?.traded : undefined
+      const traded=slot==='rolling' ? pickupOf(items,front)?.traded : undefined
       this.slot.classList.toggle('is-trading',!!traded)
       if(used) {
         this.emblem.innerHTML=prizeWindow(used,[],undefined,stamped)
         this.name.textContent=itemName(used,legacy)
         this.hint.textContent=tr('Item used','Hlutur notaður')
       } else if(slot) {
-        this.emblem.innerHTML=prizeWindow(slot,slot==='rolling' ? pickupReel(items) : [],traded,stamped,legacy)
+        this.emblem.innerHTML=prizeWindow(slot,slot==='rolling' ? pickupReel(items) : [],traded,stamped,legacy,level)
         if(traded) {
           this.name.textContent=tr('Item trade','Skipt um hlut')
           this.hint.textContent=itemName(traded,legacy)
@@ -567,6 +592,15 @@ export class PowerHud {
         autoSeconds ? tr('Auto in ','Sjálfvirkt eftir ')+autoSeconds+' s' : ''
     }
 
+    this.styleHud.update(items,time,active)
+    // The flames say how big this shot would be if it left now.
+    const heat=active && slot && slot!=='cog' ? items.heatOf() : 0
+    if(heat!==this.heat) {
+      this.heat=heat
+      if(heat)this.slot.dataset.heat=String(heat)
+      else delete this.slot.dataset.heat
+    }
+
     const blocked=active && recentGuard(items.events,items.playerIndex)
     const saved=active && this.simple && recentSave(items)
     const effect=active ? powerEffect(state,race.grass,blocked,saved) : undefined
@@ -589,6 +623,10 @@ export class PowerHud {
     }
     const showSlot=prompts?.item ?? showItem
     if(this.slot.hidden===showSlot)this.slot.hidden=!showSlot
+    // Assisted Rookie keeps its two cues: the pockets belong to the slot,
+    // and the game picks the item, so no second key is ever shown.
+    this.pockets.update(items,time,showSlot && slot!=='cog',this.simple ? '' : this.binding?.('itemNext') ?? 'F',
+      this.emblem.querySelector<HTMLElement>('.hud-prize'),this.rack,this.keysEnd)
     // Keep the incoming cue legible when an attack opportunity coincides
     // with a hazard. The item itself still shows its range brackets.
     const aimed=rival>=0 && !hazard && (!prompts || prompts.target) && !!camera && this.placeTarget(race,rival,camera,bumper)
@@ -635,8 +673,15 @@ export class PowerHud {
       if(hazard){
         this.threat.classList.toggle('from-front',fromFront)
         this.effect.insertAdjacentHTML('afterbegin',powerIcon(hazard,legacy))
-        this.threat.innerHTML=powerIcon(hazard,legacy)+radar+bearing+(this.simple?dodge:'')
+        this.threat.innerHTML=powerIcon(hazard,legacy)+radar+bearing+(this.simple?dodge:'')+heatFlames
       }
+    }
+    // The driver it comes at sees the same flames.
+    const incoming=threat?.heat ?? 0
+    if(incoming!==this.threatHeat) {
+      this.threatHeat=incoming
+      if(incoming)this.threat.dataset.heat=String(incoming)
+      else delete this.threat.dataset.heat
     }
     if(hazard){
       const side=incomingSide(threat,player.lateral)
@@ -685,7 +730,8 @@ export class PowerHud {
     if(charges!==this.shownCharges) {
       this.shownCharges=charges
       this.charges.hidden=!charges
-      this.charges.textContent=charges ? '×'+charges : ''
+      this.charges.textContent='●'.repeat(charges)
+      this.charges.setAttribute('aria-label',charges ? tr('Shots left','Skot eftir')+' '+charges : '')
     }
     const lasting=!this.simple && active ? state.active : null
     if(lasting!==this.lasting.kind) {
@@ -740,11 +786,17 @@ export class PowerHud {
     }
   }
 
+  // Where the front window's own keys end, in the rack's pixels.
+  private readonly keysEnd=()=>{
+    const last=!this.rear.hidden ? this.rear : !this.itemKey.hidden ? this.itemKey.parentElement! : this.emblem
+    return last.offsetLeft+last.offsetWidth
+  }
+
   // Project the forecast rival's rear body and outboard edge. Reuse the
   // same scratch frame as the warning, which has priority on a busy road.
   // Eight sparks fly from the smashed cog into the window in 0.22 s.
   private sparks(race:Race,camera:Camera) {
-    const event=latestPickup(race.items)
+    const event=pickupOf(race.items,race.items.player.rack[0])
     const point=event && cogPoint(race,event,camera,this.frame)
     if(!point)return
     const box=this.parent.getBoundingClientRect(), window=this.emblem.getBoundingClientRect()

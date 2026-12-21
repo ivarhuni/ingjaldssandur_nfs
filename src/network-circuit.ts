@@ -23,6 +23,7 @@ import { makeSpray } from './spray'
 import { isRacingTrack, makeTrackFrame } from './tracks'
 import { TrackPowers } from './track-powers'
 import { makeVehicle } from './vehicle'
+import { dressSagaCar } from './saga-dress'
 import { aimHeadlights } from './vehicle-light'
 import type { FieldContext, FieldMode } from './field'
 import { withLanPlate, type LanRace } from './lan'
@@ -58,7 +59,7 @@ function wake(ctx:FieldContext, view:CircuitPlayback, cars:VehicleModel[], offse
 export class NetworkCircuit implements FieldMode {
   private readonly link:LanRace
   private readonly sim?:CircuitHost
-  private readonly view:CircuitPlayback
+  readonly view:CircuitPlayback
   private readonly controls:(Drive|undefined)[]=[]
   private readonly online:boolean[]=[]
   private readonly hud:Hud
@@ -103,11 +104,13 @@ export class NetworkCircuit implements FieldMode {
     this.link=link
     const selected=link.players.map(p=>cars.find(car=>car.id===p.car)??cars[0])
     const assisted=link.players.map(p=>p.assisted!==false)
-    if(link.host) this.sim=new CircuitHost(ctx.track,selected,assisted,crypto.getRandomValues(new Uint32Array(1))[0])
-    const view=this.view=new CircuitPlayback(ctx.track,selected,link.slot,assisted[link.slot])
+    const handicaps=link.players.map(p=>p.handicap??0)
+    if(link.host) this.sim=new CircuitHost(ctx.track,selected,assisted,crypto.getRandomValues(new Uint32Array(1))[0],handicaps)
+    const view=this.view=new CircuitPlayback(ctx.track,selected,link.slot,assisted[link.slot],handicaps)
     this.following=link.slot
     this.models=view.racers.map(({car},i)=>{
       const vehicle=withLanPlate(link,view.order[i],car.id,()=>makeVehicle(car,makeTune(car)))
+      if(view.order[i]===link.slot)dressSagaCar(car,vehicle)
       if(ctx.prepareVehicle) ctx.prepareVehicle(vehicle)
       else {
         if(ctx.light==='rain') applyRainFinish(vehicle.root)

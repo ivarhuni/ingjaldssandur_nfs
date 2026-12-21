@@ -5,18 +5,20 @@ import { airstrip } from './airstrip'
 import { bridge, deckHalfLength, descentWidth, isDescent } from './descent'
 import { bridgeGravel } from './road-624'
 import { onGravel, roadStations, runwayBlend } from './road-surface'
+import { openGround } from './open-contact'
+import { extraRoom } from './open-verges'
 import { isRacingTrack, makeTrackFrame } from './tracks'
 import { fordDepth } from './race-fords'
 import { makeJumpPose } from './race-jumps'
 import { liftOffRoad } from './set-piece-director'
 import { ContactOnset, LandingOnset, type Impact, type ImpactCause } from './impact-events'
-import { gravelTravel, lugPrint, stoneLight, stoneShape, tumble, tyreWake, wakeUniforms } from './tyre-wake'
+import { bankTravel, gravelTravel, lugPrint, stoneLight, stoneShape, tumble, tyreWake, wakeUniforms } from './tyre-wake'
 import { rainEmitter, rainFragment, rainVertex } from './rain-spray'
 import { particleDetail } from './particle-detail'
 import { activeGraphics } from './graphics'
 import { skyDirection, type SkyLight } from './sky'
 import type { SceneState } from './replay'
-import type { Car, Track, Vehicle } from './types'
+import type { Car, Track, TrackFrame, Vehicle } from './types'
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 
@@ -119,6 +121,14 @@ const illumination = /* glsl */ `
   uniform mat4 sprayFrame[4];
   uniform vec3 sprayFront[4], sprayRear[4], sprayJet[4];
   uniform vec4 sprayPower[4];
+  uniform vec2 recycle; // next write position, reciprocal capacity
+
+  // Four cars sliding together can fill the ring faster than the last
+  // clods settle. Fade their final slots without affecting a quiet wake.
+  float beforeReuse() {
+    float remaining = fract((float(gl_InstanceID) - recycle.x) * recycle.y);
+    return smoothstep(.055, .19, remaining);
+  }
 
   #ifdef WATER_WAKE
     uniform vec3 waterKey;
@@ -128,6 +138,9 @@ const illumination = /* glsl */ `
     }
   #endif
 
+  #if defined(GRAVEL) && defined(CHIP)
+    float seatClearance = 1.;
+  #endif
   vec3 scatterLight(vec3 point, vec3 colour) {
     vec3 beam = vec3(0.);
     float tail = 0., flame = 0., ember = 0.;
@@ -135,6 +148,15 @@ const illumination = /* glsl */ `
       if (i >= sprayCount) break;
       vec3 p = (sprayFrame[i] * vec4(point, 1.)).xyz;
       p.x = abs(p.x);
+      #if defined(GRAVEL) && defined(CHIP)
+        // The lamp transform already follows the sprung body. Dissolve
+        // grit above the sill before it reaches an open seat or rider.
+        if (p.y > .35) {
+          vec2 seat = vec2(p.x, max(0., abs(p.z - .21) - .52));
+          float clear = smoothstep(.31, .86, dot(seat, seat));
+          seatClearance = min(seatClearance, mix(1., clear, smoothstep(.35, .56, p.y)));
+        }
+      #endif
       vec4 power = sprayPower[i];
       float distanceAhead = sprayFront[i].z - p.z;
       if (distanceAhead > 0.) {
@@ -166,7 +188,7 @@ const illumination = /* glsl */ `
     #ifdef GRAVEL
       // Opaque grit reflects less of the coloured spill than suspended water.
       #ifdef PLUME
-        tail *= .34;
+        tail *= .69;
       #else
         tail *= .58;
       #endif
@@ -189,6 +211,10 @@ const vertex = /* glsl */ `
   attribute vec4 motion;  // velocity (or skid endpoint) + lifespan
   attribute vec4 shape;   // parameters specific to each pool
   attribute vec4 shade;
+  #ifdef PLUME
+    varying vec2 eddy;
+    uniform vec3 splitLane;
+  #endif
   varying vec2 local;
   varying vec4 pigment;
   varying vec2 phase;
@@ -255,17 +281,31 @@ const vertex = /* glsl */ `
           // Keep the head of the plume narrow at the tread. Fine material
           // rides up over a low rolling foot, then drifts with the wind.
           float loft = step(.6,abs(shape.y));
-          float curl = sin(shape.w + age * (11. - 4. * loft)) * wakeMotion;
-          float radius = shape.x * (.32 + 1.68 * sqrt(f) + .15 * f);
-          float height = .038 + drag * shape.z * (1. + .12 * curl);
+          // Give each tread its own rolling eddy in the direction the
+          // tyre threw the grit. The foot pushes out first. Air curls
+          // over it, then the two slow together as drag takes over.
+          float spin = (17. + 8. * fract(shape.w * .37)) * drag * wakeMotion;
+          float curl = sin(spin);
+          float roll = 1. - cos(spin);
+          vec2 drift = motion.xz * inversesqrt(4. + dot(motion.xz,motion.xz));
+          float radius = shape.x * (.33 + 1.82 * sqrt(f) + .16 * f);
+          // The first tenth of a second is what the chase lens sees.
+          // Air piles up behind the tyre, then sheds its vertical speed.
+          float surge = 1. - smoothstep(.035, .17, age);
+          float height = .041 + drag * shape.z * (1.12 + .14 * curl + (.23 + .48 * loft) * surge);
+          height += radius * (.041 + .14 * loft) * roll;
+          p.xz += drift * radius * (.32 * curl + .16 * roll * (1. - loft));
           p.xz += vec2(-.921,-.389) * (age - drag) * (.5 + 1.65 * loft) * wakeMotion;
           #ifdef POWDER
             // Tread ejects a short, dense skirt. The fine layer rolls
             // off it and stays in the accelerating wake a little longer.
             float flight = smoothstep(.005, .17, age);
-            height = max(.045, height * (.55 + .64 * loft) - age * age * (2.6 - 1.68 * loft));
-            radius *= .67 + .11 * loft;
-            pigment.a *= .79 + .42 * fract(shape.w * .721);
+            height = max(.045, height * (.58 + .63 * loft) - age * age * (2.6 - 1.68 * loft));
+            radius *= .74 + .11 * loft;
+            // Loosen the cloud as it leaves the wheel. At low speeds let
+            // the tread show through until the powder moves past the arch.
+            float clearWheel = max(flight, smoothstep(32., 144., dot(motion.xz, motion.xz)));
+            pigment.a *= (.79 + .42 * fract(shape.w * .721)) * (.56 + .44 * clearWheel);
             p.xz += motion.xz * (.017 * loft * flight) * wakeMotion;
           #endif
           // Carry the two strata through the existing phase record.
@@ -297,26 +337,30 @@ const vertex = /* glsl */ `
           #ifndef POWDER
             // The sun catches the crest without turning the whole fan
             // into a bright veil over the gravel.
-            radius *= 1. - .14 * back;
-            pigment.a *= 1. - .29 * back;
+            radius *= 1. - .09 * back;
+            pigment.a *= 1. - .21 * back;
           #endif
-          pigment.rgb *= max(.32, .85 + .54 * rim + .52 * back);
+          pigment.rgb *= max(.31, .89 + .71 * rim + .63 * back);
           float sweep = dot(right, mat3(modelViewMatrix) * motion.xyz);
+          // Rotate the turbulent core in opposite senses on the two
+          // sides. Only the silhouette and density use screen space.
+          float turn = (.41 + .17 * loft) * spin * clamp(sweep * .32, -1., 1.);
+          eddy = vec2(cos(turn), sin(turn));
           // Keep the foot at the contact patch. The crest peels outward
           // with the lateral throw, leaving a gap behind the differential.
-          float lean = (.13 * curl + clamp(sweep * .071, -.78, .78)) * (1. - f) * wakeMotion;
+          float lean = clamp(sweep * .084, -.87, .87) * (1. + .21 * curl) * (1. - f) * wakeMotion;
           #ifdef POWDER
             // Lay the heavy band almost parallel to the ground. A lighter
             // crest shears outwards higher up as it catches the air.
             camera.xyz += right * (q.x * (.89 + .34 * f) + lean * (.4 + .47 * q.y)) * radius
-              + q.y * (up * min(height * .78, radius * (.25 + .34 * loft))
+              + q.y * (up * min(height * .88, radius * (.29 + .45 * loft))
                     + away * radius * (.79 - .34 * loft));
           #else
             camera.xyz += right * (q.x * (1.03 + .23 * f) + lean * (.43 + .76 * q.y)) * radius
               + q.y * (up * min(height * .94, radius * abs(shape.y)) + away * radius * (1.13 - .54 * loft));
           #endif
-          pigment.a *= mix(.53, 1., wakeMotion) * (.59 + .41 * smoothstep(0., .061, f))
-            * (1. - smoothstep(.04, .83, f));
+          pigment.a *= mix(.53, 1., wakeMotion) * (.65 + .49 * smoothstep(0., .061, f) + .26 * surge)
+            * (1. - smoothstep(.06, .93, f));
         #else
           pigment.rgb *= max(.17, .81 + .86 * rim + .27 * dot(sun, away));
           pigment.a *= mix(.67, 1., wakeMotion);
@@ -366,6 +410,7 @@ const vertex = /* glsl */ `
       camera.xy += axis * halfLength * q.y + vec2(axis.y, -axis.x) * shape.x * q.x;
     #endif
     #if defined(CLOUD) || defined(CHIP)
+      pigment.a *= beforeReuse();
       if (sprayCount > 0) {
         #ifdef CLOUD
           // Sample across the inclined mist so a lamp grazes its near edge.
@@ -373,13 +418,14 @@ const vertex = /* glsl */ `
           vec3 lit = scatterLight(mix(p, world, .66), pigment.rgb);
           #if defined(PLUME) && !defined(POWDER)
             // A headlight grazing warm grit still picks up its colour.
-            pigment.rgb = mix(pigment.rgb, lit, .58);
+            pigment.rgb = mix(pigment.rgb, lit, .79);
           #else
             pigment.rgb = lit;
           #endif
         #else
           #ifdef GRAVEL
             if (phase.y >= 0.) pigment.rgb = mix(pigment.rgb, scatterLight(p, pigment.rgb), .58);
+            pigment.a *= seatClearance;
           #else
             pigment.rgb = scatterLight(p, pigment.rgb);
           #endif
@@ -391,7 +437,16 @@ const vertex = /* glsl */ `
     #endif
     // Clear close spray before it reaches the lens, especially on bumper cam.
     #ifdef PLUME
-      pigment.a *= smoothstep(1.75, 4.05, -camera.z) * (1. - smoothstep(55., 87., -camera.z));
+      // Hold the sides of the fan in the near field. Further ahead,
+      // thin the centre for a following driver's view into the bend.
+      float corridor = 1. - smoothstep(.05, .23, abs(camera.x) / max(1., -camera.z));
+      float farLane = smoothstep(6., 14., -camera.z);
+      pigment.a *= mix(1.27 - .47 * corridor, .81 - .45 * corridor, farLane)
+        * smoothstep(1.55, 3.68, -camera.z) * (1. - smoothstep(55., 87., -camera.z));
+      // Screen halves are narrow. Thin a rival's distant cloud in this
+      // lens, leaving the fan at either driver's own tyres untouched.
+      float ahead = dot(splitLane, vec3(p.xz, 1.));
+      pigment.a *= 1. - .54 * smoothstep(2.5, 7.6, ahead);
     #else
       pigment.a *= smoothstep(.55, 2.6, -camera.z) * (1. - smoothstep(67., 112., -camera.z));
     #endif
@@ -402,6 +457,9 @@ const vertex = /* glsl */ `
 const fragment = /* glsl */ `
   ${wakeUniforms}
   uniform sampler2D flow;
+  #ifdef PLUME
+    varying vec2 eddy;
+  #endif
   varying vec2 local;
   varying vec4 pigment;
   varying vec2 phase;
@@ -443,15 +501,16 @@ const fragment = /* glsl */ `
         // filtered flow samples. The envelope reaches zero inside the quad.
         float loft = step(0., phase.y);
         float turn = phase.x * wakeMotion;
+        vec2 core = mat2(eddy.x, eddy.y, -eddy.y, eddy.x) * local;
         #ifdef POWDER
           // Keep fine grains inside each larger pocket of powder. A weaker
           // warp lets the grains separate instead of stretching into ribbons.
-          vec2 field = offset + local * vec2(.36, .24);
+          vec2 field = offset + core * vec2(.36, .24);
           float fold = texture2D(flow, field - vec2(.06,.19) * turn).r - .5;
           vec2 grains = offset + mat2(1.89,.78,-.51,1.17) * local;
           float swirl = texture2D(flow, grains + .051 * fold - vec2(.08,.32) * turn).r - .5;
         #else
-          vec2 field = offset + local * vec2(.136 + .063 * loft, .18);
+          vec2 field = offset + core * vec2(.136 + .063 * loft, .18);
           float fold = texture2D(flow, field - vec2(.06,.19) * turn).r - .5;
           float swirl = texture2D(flow, mat2(1.7,1.1,-1.1,1.7) * field + vec2(.18,.26) * fold
             - vec2(.04,.27) * turn).r - .5;
@@ -462,19 +521,29 @@ const fragment = /* glsl */ `
         float edge = max(abs(local.x), abs(local.y));
         float falloff = (1. - smoothstep(.04, .91, r2 - .38 * swirl)) * (1. - smoothstep(.73, 1., edge));
         #ifdef POWDER
-          // A blue compressed skirt under the snow crest keeps the fan
-          // distinct from both pale ice and the bright sky.
-          float fleck = smoothstep(.009, .295, swirl + .4 * fold);
-          float crest = smoothstep(-.23, .39, rise + .54 * swirl + .11 * loft);
-          c.rgb *= mix(vec3(.29,.41,.64), vec3(1.45,1.41,1.37), crest);
-          c.a *= .34 + .1 * loft + (.89 - .24 * loft) * fleck;
-          c.rgb += vec3(.055,.083,.112) * fleck * (1. - turn);
+          // Fine airborne snow holds the blue sky even in the arch's
+          // shadow. A few sharp crystals catch the key over that soft bed.
+          // Separate the two scales with the same pair of flow samples.
+          float fleck = smoothstep(.105, .295, swirl + .33 * fold);
+          float crest = smoothstep(-.38, .52, rise + .28 * fold + .12 * loft);
+          float mist = (1. - smoothstep(.01, 1., r2 - .17 * fold)) * (1. - smoothstep(.71, 1., edge));
+          mist *= (.35 + .13 * loft) * clamp(.94 + 1.58 * fold, .31, 1.36);
+          vec3 sky = mix(vec3(.10,.21,.38), vec3(.34,.53,.79), crest);
+          vec3 powder = mix(sky, c.rgb * vec3(.71,.86,.98), .32);
+          vec3 ice = c.rgb * mix(vec3(.64,.81,.99), vec3(1.39,1.4,1.43), crest);
+          c.rgb = mix(powder, ice + vec3(.08,.12,.14) * (1. - turn), fleck);
+          c.a *= mist + (.95 - .22 * loft) * fleck * falloff;
         #else
           float crest = smoothstep(-.31, .48, rise + .66 * swirl);
-          c.rgb *= mix(vec3(.51,.49,.46), vec3(1.62,1.46,1.23), crest);
+          c.rgb *= mix(vec3(.39,.37,.34), vec3(1.72,1.54,1.33), crest);
+          // Keep the thin, backlit tip translucent even where a following
+          // headlight catches it. Otherwise its wisps clip into white bands.
+          float hot = crest * smoothstep(.62, 1.65, c.r);
+          c.rgb *= 1. - .24 * hot;
+          c.a *= 1. - .31 * hot;
+          c.a *= falloff * clamp(.94 + 1.08 * fold + .67 * swirl, .17, 1.44);
+          c.rgb *= 1. + .32 * fold + .14 * swirl;
         #endif
-        c.a *= falloff * clamp(.94 + 1.08 * fold + .67 * swirl, .17, 1.44);
-        c.rgb *= 1. + .32 * fold + .14 * swirl;
       #elif defined(GRAVEL)
         vec2 field = offset + local * vec2(.224, .173);
         float cloud = texture2D(flow, field - phase.xx * vec2(.08,.16)).r;
@@ -542,6 +611,8 @@ function layer(root: T.Group, kind: Effect, capacity: number, order: number,
     polygonOffset: kind === 'PRINT', polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   })
   if (rain) material.uniforms.activity = rain
+  const recycle = kind === 'CLOUD' || kind === 'CHIP' ? new T.Vector2(0, 1 / capacity) : undefined
+  if (recycle) material.uniforms.recycle = { value: recycle }
   material.forceSinglePass = true
   const mesh = new T.Mesh(geometry, material)
   mesh.name = 'Wheel effect ' + kind
@@ -566,6 +637,7 @@ function layer(root: T.Group, kind: Effect, capacity: number, order: number,
     },
     reset() {
       cursor = dirty = expiry = geometry.instanceCount = 0
+      if (recycle) recycle.x = 0
       mesh.visible = false
       buffer.clearUpdateRanges()
       // The grid primes each layer with one instance before the first tick.
@@ -577,6 +649,7 @@ function layer(root: T.Group, kind: Effect, capacity: number, order: number,
       if (!mesh.visible) {
         geometry.instanceCount = cursor = 0
       } else upload(cursor, dirty)
+      if (recycle) recycle.x = cursor
       dirty = 0
     },
   }
@@ -647,7 +720,7 @@ function driverState() {
   return {
     left: tyre(), right: tyre(), lug: 0, shear: 0, ready: false, suspended: false, speed: 0, lateral: 0, distance: 0, sideSpeed: 0,
     position: new T.Vector3(), ahead: new T.Vector3(), across: new T.Vector3(), bend: 0,
-    landing: new LandingOnset(), landed: 0,
+    landing: new LandingOnset(), landed: 0, field: false,
   }
 }
 
@@ -680,9 +753,11 @@ function airborne(root:T.Group, track:Track, light:SkyLight, seconds:{value:numb
 function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof layer>,
   dust: T.Color, random: () => number, height: (x: number, z: number, slot: number) => number,
   descent: boolean, powder = false) {
+  const ricochet = !!gravel.material.defines.FACETED && !powder
   return function emit(mist: boolean, px: number, py: number, pz: number, start: number,
     vx: number, vy: number, vz: number, f: T.Vector3, fast: number, slip: number,
-    intensity: number, heavy: boolean, i: number, width: number, load = 0, brake = false, throwStrength = 0) {
+    intensity: number, heavy: boolean, i: number, width: number, load = 0, brake = false,
+    throwStrength = 0, local = i === 0, turf = 0) {
     if (descent) intensity *= bridgeGravel(px, pz)
     // Advance the same random sequence across the deck, without writing
     // new particles or clearing those still airborne from the approach.
@@ -690,7 +765,7 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
       const rolling = random() < .48
       const size = (.52 + random() * .43) * (1 + .21 * slip)
       const lift = (rolling ? 1.22 : 2.7) + random() * (rolling ? 1.55 : 4.3)
-      const alpha = intensity * (i ? .225 : heavy ? .33 : .385) * (.46 + .67 * fast + .32 * slip + .22 * load)
+      const alpha = intensity * (!local ? .225 : heavy ? .33 : .385) * (.46 + .67 * fast + .32 * slip + .22 * load)
       // Match the two strata to the road. Coarser grit falls
       // back near the tread. Pale powder hangs above it longer.
       const { r, g, b } = dust
@@ -701,8 +776,9 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
       // Keep heavier particles low and thicken the denser skirt instead.
       const rise = lift * (.47 + .7 * fast + .45 * slip) * (1 + (rolling ? .12 : .55) * throwStrength)
       haze.add(px, py, pz, start, vx, vy, vz, life,
-        size, (brake ? -1 : 1) * (rolling ? .47 : .89), rise,
-        phase, r * tone, g * tone, b * (rolling ? .61 : 1.04), alpha * (1 + .58 * throwStrength))
+        size, (brake ? -1 : 1) * (rolling ? .47 : .89), rise * (1 - .52 * turf),
+        phase, r * tone * (1 - .36 * turf), g * tone, b * (rolling ? .61 : 1.04) * (1 - .48 * turf),
+        alpha * (1 + .58 * throwStrength) * (1 - .77 * turf))
     } else {
       // Reuse the heavy end of the same distribution for clods. At
       // 1.35 m/s or less their two hops fit inside the existing lifetime.
@@ -720,6 +796,13 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
       const life = Math.min(.46, up * 1.34 / 4.905 + .058 + .081 * random())
       const spin = random()
       if (!intensity) return
+      // Turf shears at the roots. Damp crumbs travel a shorter distance.
+      // Use the same random draw for the torn tips, without advancing the
+      // gravel sequence differently when a tyre crosses the grass line.
+      const clipping = spin < turf * .62
+      const drag = 1 - turf * (clipping ? .53 : .28)
+      vx *= drag
+      vz *= drag
       if (coarse) {
         // Heavy chips and soft clumps leave the tread with less speed.
         // Keep them inside the steeper fan of fast, fine grit.
@@ -734,13 +817,22 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
       const scale = 1 / (1 - f.y * f.y)
       const hit = Math.min(range, up / 4.905)
       const y0 = height(px, pz, i)
-      const y1 = height(px + vx * hit, pz + vz * hit, i)
+      const hx = px + vx * hit, hz = pz + vz * hit
+      const y1 = height(hx, hz, i)
       const after = range - hit
+      let dx = f.x * f.y * scale, dz = f.z * f.y * scale
+      let skip = 0
+      if (ricochet && after > .0001) {
+        // Sample the bevel where the chip actually lands. The axle's
+        // forward vector alone cannot see the crossfall of a shoulder.
+        dx = (height(hx + .125, hz, i) - y1) * 8
+        dz = (height(hx, hz + .125, i) - y1) * 8
+        skip = bankTravel(after, up, dx, dz)
+      }
       const rise = after > .0001
-        ? (height(px + vx * range, pz + vz * range, i) - y1) / after : 0
+        ? (height(px + vx * range - dx * skip, pz + vz * range - dz * skip, i) - y1) / after : 0
       gravel.add(px, y0, pz, start, vx, (y1 - y0) / hit, vz, life,
-        size, up, rise, spin, albedo, f.x * f.y * scale, f.z * f.y * scale,
-        intensity * (i ? .74 : .96))
+        size, up, rise, spin, clipping ? -albedo : albedo, dx, dz, intensity * (local ? .96 : .74))
     }
   }
 }
@@ -773,6 +865,10 @@ export function fieldLayers(root:T.Group, light:SkyLight, track:Track,
   return {...layers,seconds,random,dust,rain:undefined,marks,plume}
 }
 
+export function throwsClippings(track: Track, light: SkyLight, winter: boolean) {
+  return !!track.openSides && !winter && light !== 'rain' && onGravel(track) && activeGraphics().particles === 'high'
+}
+
 export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = true, heights?: Float32Array,
   winter = false, playerPack = true) {
   const root = new T.Group()
@@ -801,6 +897,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
   if (plume) {
     haze.material.defines.PLUME = 1
     gravel.material.defines.FACETED = 1
+    if (throwsClippings(track, light, winter)) gravel.material.defines.CUT_GRASS = 1
     marks.material.defines.SOFT_PRINT = 1
     if (!powder && light === 'sunset') wake?.dust.setHex(0xe19b64)
   }
@@ -867,6 +964,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     const half = descent ? descentWidth(at) / 2 : edge
     const verge = Math.abs(offset) - half
     if (verge <= 0) return ground(at, 0)
+    if (track.openSides) return openGround(track, at, offset, x, z, ground(at, 0))
     // Follow the two bevels of the gravel mesh and the narrow bridge lip.
     const deck = descent ? 1 - T.MathUtils.smoothstep(Math.abs(at - bridge), deckHalfLength, 12) : 0
     const shoulder = 2 - 1.8 * deck
@@ -927,15 +1025,16 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     const count = fence ? Math.ceil(all / 3) : all
     if (cause !== 'steel') {
       const x = p.x + r.x * across + f.x * ahead, z = p.z + r.z * across + f.z * ahead
+      const y = state.field ? chipHeight(x, z, driver) : p.y
       const puffs = (fence ? 5 : 3) + Math.floor((fence ? 9 : 5) * magnitude)
       for (let j = 0; j < puffs; j++) {
         const v = speed * (.05 + .3 * random()), out = (random() - .5) * 2.4
         const l = (random() - .5) * .9
-        dust(driver, x + f.x * l, p.y, z + f.z * l, f.x * v + r.x * out, f.z * v + r.z * out, magnitude, true)
+        dust(driver, x + f.x * l, y, z + f.z * l, f.x * v + r.x * out, f.z * v + r.z * out, magnitude, true)
       }
       if (fence) for (let j = 6 + Math.floor(14 * magnitude); j > 0; j--) {
         const v = speed * (.04 + .22 * random()), out = (random() - .5) * 5.2
-        dust(driver, x, p.y, z, f.x * v + r.x * out, f.z * v + r.z * out, magnitude, false)
+        dust(driver, x, y, z, f.x * v + r.x * out, f.z * v + r.z * out, magnitude, false)
       }
     }
     for (let j = 0; j < count; j++) {
@@ -943,7 +1042,9 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       const l = ahead + (random() - .5) * .417
       const v = speed * (.081 + random() * .338) - random() * 7
       const side = (random() - .5) * 9.1
-      sparks.add(p.x + r.x * across + f.x * l, p.y + f.y * l + height, p.z + r.z * across + f.z * l,
+      const x = p.x + r.x * across + f.x * l, z = p.z + r.z * across + f.z * l
+      const y = state.field ? chipHeight(x, z, driver) : p.y + f.y * l
+      sparks.add(x, y + height, z,
         seconds.value - .042 * random(), v * f.x + side * r.x, v * f.y, v * f.z + side * r.z,
         .16 + random() * .354, .008 + random() * .012, random() * (2.3 + magnitude * 1.7) - .95,
         height, random() * 6.28, 1, .124 + random() * .23, .014, .82 + random() * .18)
@@ -963,7 +1064,10 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       const a = drivers[i], state = slots[i]
       if (!state.ready || a.finished !== null) continue
       const side = Math.sign(a.lateral)
-      if (a.limit - Math.abs(a.lateral) < .17) {
+      // The painted line is no longer a fence. A slide in the pasture
+      // should only throw sparks at the real outer edge or another car.
+      const limit = state.field ? a.limit + extraRoom(track, a.distance, side < 0 ? -1 : 1) : a.limit
+      if (limit - Math.abs(a.lateral) < .17) {
         const hit = i === 0 ? impact : clamp((state.sideSpeed - a.sideSpeed) * side / 7)
         strike(i * slots.length + i, i, state, side * a.halfWidth, (random() - .5) * a.halfLength, hit, a.speed,
           i === 0 && kind ? kind : i === 1 && second ? second : 'steel')
@@ -988,12 +1092,11 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     }
   }
 
-  // A ring of dust where the wheels come down after a jump. Its own frame:
-  // the gravel emitter resamples the shared one for each landing height.
+  // Compression sweeps a ring out from the tyres. Each shoulder sends
+  // a low skip through it on gravel, or a curtain of droplets in rain.
+  // Keep a separate frame while chipHeight resamples the shared one.
   const landing = makeTrackFrame()
-  function touchdown(driver: number, car: SceneState['player'], weight: number) {
-    // The last few centimetres of the arc still count as off the surface,
-    // so sample the road here instead of the suspended slot's last station.
+  function touchdown(driver: number, car: SceneState['player'], weight: number, local: boolean) {
     const frame = track.at(car.distance, landing)
     const { forward: f, right: r } = frame
     const p = frame.position.addScaledVector(r, car.lateral)
@@ -1003,18 +1106,51 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       const c = Math.cos(angle), s = Math.sin(angle)
       const across = c * (car.halfWidth + .2), along = s * (car.halfLength + .1)
       const out = 1.6 + 2.6 * weight * random(), carry = car.speed * .35
-      dust(driver, p.x + r.x * across + f.x * along, p.y, p.z + r.z * across + f.z * along,
-        r.x * c * out + f.x * (s * out + carry), r.z * c * out + f.z * (s * out + carry), .6 + .4 * weight, true)
+      const x = p.x + r.x * across + f.x * along, z = p.z + r.z * across + f.z * along
+      const y = slots[driver].field ? chipHeight(x, z, driver) : p.y + f.y * along
+      const kick = out * (local ? 2.7 : 1.6), travel = s * out + carry
+      const vx = r.x * c * kick + f.x * travel, vy = f.y * travel, vz = r.z * c * kick + f.z * travel
+      const amount = .6 + .4 * weight
+      if (plume && scatterGravel) {
+        scatterGravel(true, x, y, z, seconds.value, vx, vy, vz, f, .65, 1, amount,
+          false, driver, 1, Math.abs(c), car.brake, weight, local)
+        scatterGravel(false, x, y, z, seconds.value, vx, 0, vz, f, .65, 1, amount,
+          false, driver, detail.width, 0, false, weight, local)
+      } else if (rain && haze.material.defines.WATER_WAKE) {
+        const side = c < 0 ? -1 : 1
+        const mud = +unsealed
+        haze.add(x, y, z, seconds.value, vx, vy, vz, .34 + .15 * random(),
+          side * (.59 + .41 * weight), r.x, r.z, 1 + 99 * random(), 0, 0, mud, .55 * amount)
+        for (let k = 0; k < 3; k++) {
+          gravel.add(x, y + .024, z, seconds.value, vx + 4 * random() - 2, vy, vz + 4 * random() - 2,
+            .16 + .039 * random(), .009 + .006 * random(), 2 + 4 * random(), random(), random(), 0, 0, mud, .68 * amount)
+        }
+      } else dust(driver, x, y, z, vx, vz, amount, true)
     }
   }
 
+  // A split frame advances one cloud bank. Each lens sees the spray lit
+  // by its own neighbours, with streaks relative to its own velocity.
+  function follow(player: SceneState['player'], frame: TrackFrame, nearby: readonly Vehicle[]) {
+    const { speed, sideSpeed } = player
+    const forward = Math.sqrt(Math.max(0, speed * speed - sideSpeed * sideSpeed))
+    trackingVelocity.copy(frame.forward).multiplyScalar(forward).addScaledVector(frame.right, sideSpeed)
+    const { forward: f, position: p } = frame
+    wake?.uniforms.splitLane.value.set(f.x, f.z, -(f.x * p.x + f.z * p.z))
+    lamps.update(nearby)
+  }
+
   function update(dt: number, race: SceneState, animate = motion, vehicles?: readonly Vehicle[],
-    nearby?: readonly Vehicle[], cause?: ImpactCause, secondCause?: ImpactCause) {
-    if (wake) wake.uniforms.wakeMotion.value = +animate
+    nearby?: readonly Vehicle[], cause?: ImpactCause, secondCause?: ImpactCause, secondDrifting?: boolean) {
+    if (wake) {
+      wake.uniforms.wakeMotion.value = +animate
+      if (secondDrifting === undefined) wake.uniforms.splitLane.value.setScalar(0)
+    }
     if (rain) rain.value = +animate
     if (!(dt > 0)) return
     const widthScale = animate ? detail.width : 1
-    lamps.update(nearby ?? vehicles)
+    const split = secondDrifting !== undefined
+    if (!split) lamps.update(nearby ?? vehicles)
     seconds.value += dt
     const drivers = race.racers
     if (slots.length < drivers.length) {
@@ -1027,9 +1163,12 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       // the nearest three. Re-enter with a fresh contact, never a long skid.
       const off = offSurface(car)
       const unlit = !!(i && nearby && vehicles && !nearby.includes(vehicles[i]))
-      state.landed = state.landing.step(lifted, dt) * +!unlit
+      // Wait for actual tread contact. The sound detector's five-centimetre
+      // threshold can fire several frames before a shallow approach ends.
+      state.landed = off && lifted > 0 && lifted <= .05 ? 0 : state.landing.step(lifted, dt)
       state.suspended = unlit || off
       if (state.suspended) {
+        state.landed = 0
         state.ready = false
         continue
       }
@@ -1038,22 +1177,29 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       state.ahead.copy(frame.forward)
       state.across.copy(frame.right)
       state.bend = frame.curvature
+      state.field = !!track.openSides && (i === 0 || (split && i === 1))
       // Recovery and long suspended frames must never draw a connecting line.
       if (Math.abs(car.distance - state.distance) > Math.max(3, car.speed * dt + 1.5)
         || Math.abs(car.lateral - state.lateral) > 1.69 || dt > .16) state.ready = false
+      // Rebase chipHeight before the first touchdown burst, even when
+      // there was no wheel contact for the entire length of the ramp.
+      state.distance = car.distance
+      state.lateral = car.lateral
     }
     contacts(race, dt, cause, secondCause)
     for (let i = 0; i < drivers.length; i++) {
-      if (slots[i].landed && race.countdown <= 0) touchdown(i, drivers[i], slots[i].landed)
+      if (slots[i].landed && race.countdown <= 0) touchdown(i, drivers[i], slots[i].landed, i === 0 || (split && i === 1))
     }
     for (let i = 0; i < drivers.length; i++) {
       const driver = drivers[i], state = slots[i]
       if (state.suspended) continue
       const { speed, yaw, lateral, distance, sideSpeed, brake } = driver
-      state.distance = distance
-      state.lateral = lateral
+      const local = i === 0 || (split && i === 1)
+      // Split the extra camera-car detail equally, so the two local
+      // plumes share the same rings and lifetime budget as before.
+      const share = local ? (split ? .5 : 1) : 0
       const { position: p, ahead: f, across: r } = state
-      if (i === 0) {
+      if (!split && i === 0) {
         const forward = Math.sqrt(Math.max(0, speed * speed - sideSpeed * sideSpeed))
         trackingVelocity.copy(f).multiplyScalar(forward).addScaledVector(r, sideSpeed)
       }
@@ -1063,7 +1209,8 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       const tractorTread = heavy && !!wake && !slick
       const cs = Math.cos(yaw), sn = Math.sin(yaw)
       const gripLoss = sideSpeed - speed * sn
-      const slide = i === 0 && race.drifting ? 1 : clamp((Math.abs(gripLoss) - 2.1) / 6)
+      const drifting = i === 0 ? race.drifting : i === 1 && secondDrifting
+      const slide = drifting ? 1 : clamp((Math.abs(gripLoss) - 2.1) / 6)
       const braking = brake ? clamp((state.speed - speed) / (dt * 12)) : 0
       const launch = clamp((speed - state.speed) / (dt * 9)) * clamp((13 - speed) / 9)
       const pedalSlip = Math.max(.88 * braking, .44 * launch)
@@ -1100,9 +1247,11 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
         const verge = Math.abs(offset) - half
         const shoulder = clamp((verge + .5 - .4 * runway) * 1.23)
         const loose = unsealed ? 1 : shoulder
+        const turf = state.field && !winter && !rain ? T.MathUtils.smoothstep(verge, .35, 1.85) : 0
         const x = p.x + r.x * across + f.x * along
         const z = p.z + r.z * across + f.z * along
-        const y = ground(station, verge) + .015
+        const y = (state.field ? openGround(track, station, offset, x, z, ground(station, 0))
+          : ground(station, verge)) + .015
         // Positive U on each tractor footprint points outboard, matching
         // the mirrored wheel meshes and their half-step between lug rows.
         const width = tread * (heavy ? side * .5 : .57)
@@ -1122,12 +1271,12 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
         if (active) {
           const lifetime = heavy ? 6 + 6 * clamp(slip / .34) : slip > .34 ? 12 : 6
           layPrints(marks, wheel.print, wheel, tractorTread ? lug : distance - travel, x, y, z, rx, rz, mark,
-            tractorTread ? lug + advance : distance, travel, i || !playerPack ? .9 : .45, seconds.value, dt, lifetime,
+            tractorTread ? lug + advance : distance, travel, playerPack ? .9 / (1 + share) : .9, seconds.value, dt, lifetime,
             tractorTread ? PrintStep.Lug : plume ? PrintStep.Time : slick ? PrintStep.Slick : PrintStep.Distance)
         } else holdTrail(wheel.print, x, y, z, rx, rz, mark, tractorTread ? state.lug : distance, seconds.value)
         if (travel > .016 && splash) {
           splash(wheel, dx, dy, dz, travel, f, r, side, tread, speed, slip, gripLoss, loose, rx, rz,
-            brake ? .61 : .087, backlight(race, i, x, z), i === 0, animate, seconds.value, dt)
+            brake ? .61 : .087, backlight(race, i, x, z), local, animate, seconds.value, dt, split)
         } else if (travel > .016) {
           // Emit by distance and interpolate birth times within the frame. The
           // particle spacing stays even at racing speeds and low frame rates.
@@ -1153,21 +1302,24 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
           const load = clamp(side * gripLoss / 7)
           // At cruising speed in sunlight, leave the wheel channels visible
           // through both dust layers. A loaded tyre throws its full fan.
-          const clear = sunlitGravel && animate && i === 0 && !brake && !heavy
+          const clear = sunlitGravel && animate && local && !brake && !heavy
             ? T.MathUtils.smoothstep(fast, .3, .92) * (1 - clamp(slip * 2.5)) * (1 - load) : 0
           const mistLift = powderLift * (plume ? 1 - .37 * slip : 1) * (1 - .35 * clear)
           // A real slide puts more loose material under the outside wheel.
           // Fling that fan wider, keeping the two existing emission rates.
-          const throwStrength = plume && animate ? fast * (.32 + .23 * slip + .45 * load) * (i ? .36 : 1) : 0
+          // On the first few metres the tyre can shear gravel hard even
+          // though the car itself is slow. The flare dies as it hooks up.
+          const drive = Math.max(fast * (.32 + .23 * slip + .45 * load), .74 * launch)
+          const throwStrength = plume && animate ? drive * (local ? 1 : .36) : 0
           const fanSpeed = side * 6.6 * throwStrength
           // The tread pries larger pieces loose under load. Most stay
           // embedded in packed ruts, even with a little wheel slip.
           const grit = throwStrength ? clamp((throwStrength - .18) * 1.22 + .22 * shoulder) * (1 - .8 * packed) : 0
           const chipSpeed = side * (3.3 * throwStrength + (powder ? 2.65 : 8.7) * grit)
-          const cloudRate = travel * churn * (wake ? (i ? .94 : 1.42) * (1 + .22 * load) * (1 - .27 * packed)
+          const cloudRate = travel * churn * (wake ? (.94 + .48 * share) * (1 + .22 * load) * (1 - .27 * packed)
             : wet ? 1.58 * water : loose ? .878 + .292 * loose : .86 * slip)
-          const chipRate = travel * churn * (wake ? (i ? 1.48 : 2.6 + 2.33 * fast) * (animate ? 1 : .64) * (1 - .48 * packed)
-            : wet ? (i === 0 ? 9.5 : 3.2) * water : loose ? .42 + 1.23 * loose + .56 * fast : 0)
+          const chipRate = travel * churn * (wake ? (1.48 + (1.12 + 2.33 * fast) * share) * (animate ? 1 : .64) * (1 - .48 * packed)
+            : wet ? (3.2 + 6.3 * share) * water : loose ? .42 + 1.23 * loose + .56 * fast : 0)
           const spread = tractorTread ? side * (2.2 + 4.85 * fast + 1.25 * slip + .6 * load) + gripLoss * .29
             : wake ? side * (1.4 + 3.7 * fast + 1.75 * slip + .6 * load) + gripLoss * .52
             : side * (1.26 + 1.8 * fast + 1.61 * slip) - gripLoss * .286
@@ -1204,7 +1356,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
                 // on a slide. Keep the lead car visible through both rows.
                 const strength = intensity * (mist ? mistLift : powder ? .58 + .38 * grit : 1)
                 scatterGravel(mist, px, py, pz, start, vx, vy, vz, f, fast, slip, strength, heavy, i, widthScale,
-                  load, brake, mist ? throwStrength : grit)
+                  load, brake, mist ? throwStrength : grit, local, plume ? turf : 0)
               } else if (wet) {
                 const tail = brake ? .85 : .21
                 if (mist) {
@@ -1229,14 +1381,16 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
                 haze.add(px, py, pz, start, vx, vy, vz,
                   .336 + .147 * loose + random() * .288, scale, .48 + random() * .22,
                   .159 + random() * .49 + slip * .486, random() * 100,
-                  .429 + tint + .024 * loose, .536 - .14 * loose, .684 - .355 * loose, alpha)
+                  .429 + tint + .024 * loose - .16 * turf, .536 - .14 * loose, .684 - .355 * loose - .17 * turf,
+                  alpha * (1 - .75 * turf))
               } else {
                 const brightness = random() ** 2
                 const light = .063 + .415 * brightness + .199 * (1 - loose)
                 gravel.add(px, py + .023, pz, start, vx, vy, vz,
                   .168 + random() * .266, (.006 + .014 * random()) * (.77 + .37 * loose) * widthScale,
                   .67 + random() * (1.51 + fast * 1.36 + slip * 1.49), .023, random(),
-                  light, light * (1.09 - .17 * loose), light * (1.21 - .43 * loose), intensity * (.34 + .55 * loose))
+                  light * (1 - .41 * turf), light * (1.09 - .17 * loose), light * (1.21 - .43 * loose - .58 * turf),
+                  intensity * (.34 + .55 * loose))
               }
             }
           }
@@ -1261,6 +1415,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     seed = emissionSeed
     nextStrike.fill(0)
     trackingVelocity.setScalar(0)
+    wake?.uniforms.splitLane.value.setScalar(0)
     for (let i = 0; i < slots.length; ++i) slots[i] = driverState()
     if (wake) wake.uniforms.wakeMotion.value = +motion
     if (rain) rain.value = +motion
@@ -1278,7 +1433,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     if (m <= 0) return
     const start = seconds.value
     const dusty = e.cause !== 'steel'
-    if (e.cause !== 'fence' && e.cause !== 'bale' && e.cause !== 'landing') {
+    if (e.cause !== 'fence' && e.cause !== 'bale' && e.cause !== 'landing' && e.cause !== 'water' && e.cause !== 'snow') {
       for (let j = 8 + Math.floor(28 * m); j > 0; j--) {
         const a = random() * 6.283, v = 3 + 9 * m * random()
         sparks.add(e.x + (random() - .5) * .3, e.y + .2 + .4 * random(), e.z + (random() - .5) * .3,
@@ -1292,5 +1447,5 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       dust(0, e.x, e.y, e.z, Math.cos(a) * v, Math.sin(a) * v, m, j % 3 !== 0)
     }
   }
-  return { root, update, reset, burst, light }
+  return { root, update, reset, burst, follow, light }
 }

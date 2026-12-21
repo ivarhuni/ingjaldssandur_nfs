@@ -4,21 +4,27 @@ import { isDescent } from './descent'
 import { trimCourseDraw } from './course-culling'
 import { passRocks } from './descent-scenery'
 import { snowBanks } from './pass-drifts'
-import { bankGrass } from './bank-grass'
-import { verge } from './terrain-verge'
+import { bankGrassSteps } from './bank-grass'
+import { vergeSteps } from './terrain-verge'
 import { raceBeacons } from './terrain-airfield'
 import { airstripVerge } from './airstrip-verge'
 import { skyDirection, type SkyLight } from './sky'
 import type { Track } from './types'
 import { terrainFor } from './terrain-height'
-import { surfaceTexture, terrainMaterial } from './terrain-material'
-import { waterMaterial } from './water-material'
+import { surfaceTexture, terrainMaterial, terrainPrints } from './terrain-material'
+import { waterMaterial, waterPrints } from './water-material'
 import { farCoast, seesFjord } from './far-coast'
 import { foreshore } from './foreshore'
 import { riverbank } from './riverbank'
-import { brekkaYard } from './brekka-yard'
-import { raceFestival } from './race-festival'
+import { brekkaYard, yardSteps } from './brekka-yard'
+import { festivalSteps, type raceFestival } from './race-festival'
 import type { Race } from './race'
+import { drain, type Steps } from './steps'
+
+// The ground costs the most per pixel of anything in the valley. Draw it
+// after the road, cars, houses and grass, which hide much of it, and before
+// the far coast and the sky (10 000), which it hides in turn.
+const groundOrder = 9_000
 
 type Clock = { time: THREE.Uniform<number>, festival: ReturnType<typeof raceFestival>, start: number, sunset: boolean }
 const clocks = new WeakMap<THREE.Group, Clock>()
@@ -62,6 +68,14 @@ export function rewindSun(group: THREE.Group) {
   if (clock.sunset) clock.time.value = 0
   // Every retry starts the flypast at the same point, even in daylight.
   clock.start = clock.time.value
+  clock.festival?.update(0)
+}
+
+/** A kept valley starts another race at the moment a new one does. */
+export function resetWorld(group: THREE.Group) {
+  const clock = clocks.get(group)
+  if (!clock) return
+  clock.time.value = clock.start = 0
   clock.festival?.update(0)
 }
 
@@ -181,10 +195,10 @@ function waterways(land: ReturnType<typeof terrainFor>, material: THREE.ShaderMa
 
 type Land = ReturnType<typeof terrainFor>
 type GroundBounds = { sphere: THREE.Sphere, boxes: THREE.Box3[] }
-const terrainData = new WeakMap<Land, { normals: Float32Array, bounds: GroundBounds[] }>()
+const terrainData = new WeakMap<Land, { normals: Float32Array<ArrayBuffer>, bounds: GroundBounds[] }>()
 const indicesPerBox = 512 * 6
 
-function groundData(land: Land) {
+function* groundData(land: Land): Steps<{ normals: Float32Array<ArrayBuffer>, bounds: GroundBounds[] }> {
   const cached = terrainData.get(land)
   if (cached) return cached
   const p = land.positions, normals = new Float32Array(p.length)
@@ -195,7 +209,8 @@ function groundData(land: Land) {
     normals[i+2] += z
   }
 
-  const bounds = land.sections.map(indices => {
+  const bounds: GroundBounds[] = []
+  for (const indices of land.sections) {
     const region = new THREE.Box3(), boxes: THREE.Box3[] = []
     let minX = Infinity, minY = Infinity, minZ = Infinity
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
@@ -225,6 +240,7 @@ function groundData(land: Land) {
       // Reuse the normal pass for tighter groups of 512 quads. A nearby
       // sector can straddle the camera yet have most of its rows behind it.
       if ((i + 6) % indicesPerBox === 0 || i + 6 === indices.length) {
+        if ((i + 6) % (indicesPerBox * 24) === 0) yield
         const box = new THREE.Box3(new THREE.Vector3(minX,minY,minZ), new THREE.Vector3(maxX,maxY,maxZ))
         region.union(box)
         boxes.push(box.expandByScalar(.05))
@@ -232,8 +248,9 @@ function groundData(land: Land) {
         maxX = maxY = maxZ = -Infinity
       }
     }
-    return { sphere: region.getBoundingSphere(new THREE.Sphere()), boxes }
-  })
+    bounds.push({ sphere: region.getBoundingSphere(new THREE.Sphere()), boxes })
+    yield
+  }
 
   // Vertices on a section boundary receive contributions from both sides.
   for (let i = 0; i < normals.length; i += 3) {
@@ -250,20 +267,31 @@ function groundData(land: Land) {
 
 export function makeWorld(track: Track, light: SkyLight = 'aurora', sky?: THREE.CubeTexture,
                           prepareSurfaces?: (root: THREE.Group) => void, winter = false): THREE.Group {
+  return drain(worldSteps(track,light,sky,prepareSurfaces,winter))
+}
+
+export function* worldSteps(track: Track, light: SkyLight, sky?: THREE.CubeTexture,
+                            prepareSurfaces?: (root: THREE.Group) => Steps<void> | void, winter = false): Steps<THREE.Group> {
   const root = new THREE.Group()
   root.name = 'Ingjaldssandur'
   const land = terrainFor(track)
-  const { normals, bounds } = groundData(land)
+  const { normals, bounds } = yield* groundData(land)
   const position = new THREE.BufferAttribute(land.positions,3)
   const relief = new THREE.BufferAttribute(land.terrain,4)
   const normal = new THREE.BufferAttribute(normals,3)
   normal.needsUpdate = true
   const sun = skyDirection(track,light)
   const origin = new THREE.Vector2((track.lon + 23.69) * 45400, (66.04 - track.lat) * 111500)
+  yield* terrainPrints(land.runway)
   const texture = surfaceTexture()
   const { time } = land
   time.value = 0
+  yield
   const surface = terrainMaterial(texture, sun, origin, time, land.runway, light)
+  // At a distance the depth buffer can put a rock and its hillside at
+  // the same depth. Keep the solid already there when they tie.
+  surface.depthFunc = THREE.LessDepth
+  yield
   const spill = festivalLight(track, light, position, surface)
   for (const [i, section] of land.sections.entries()) {
     const tile = new THREE.BufferGeometry()
@@ -276,20 +304,30 @@ export function makeWorld(track: Track, light: SkyLight = 'aurora', sky?: THREE.
     const ground = new THREE.Mesh(tile, surface)
     if (bounds[i].boxes.length > 1) trimCourseDraw(ground, bounds[i].boxes, indicesPerBox)
     ground.name = 'ÍslandsDEM | valley floor and basalt plateaus'
+    ground.renderOrder = groundOrder
     root.add(ground)
   }
+  yield* waterPrints(track, sky)
+  yield
   root.add(waterways(land, waterMaterial(texture,sun,time,light,land,sky)))
-  prepareSurfaces?.(root)
-  root.add(...verge(land,time,light,texture),
-      ...bankGrass(land,time,light), ...foreshore(land,light), ...snowBanks(land,texture,winter))
+  yield
+  const linking = prepareSurfaces?.(root)
+  if (linking) yield* linking
+  yield
+  root.add(...yield* vergeSteps(land,time,light,texture),
+      ...yield* bankGrassSteps(land,time,light), ...foreshore(land,light), ...snowBanks(land,texture,winter))
+  yield
   if (seesFjord(track)) root.add(farCoast(track,light,texture,sun))
   if (isDescent(track)) root.add(...passRocks(land,texture,winter))
   if (track.id === 'brekka' || isDescent(track)) {
+    yield* yardSteps(track)
     root.add(brekkaYard(track,light,texture,surface.uniforms.stems.value,surface.uniforms.flakes.value))
   }
+  yield
   if (track.id === 'villingadalur' || isDescent(track)) root.add(riverbank(track,light,texture))
   if (track.id === 'airport') root.add(...raceBeacons(land,light), ...airstripVerge(land,light))
-  const festival = raceFestival(track,light,land.height)
+  yield
+  const festival = yield* festivalSteps(track,light,land.height)
   if (festival) root.add(festival.root)
   clocks.set(root,{time,festival,start:0,sunset:light==='sunset'})
   return root

@@ -6,7 +6,10 @@ import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
-export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=false}={}) {
+// Modes that moved off home into More modes (decision 4.1). Roam stays on home.
+export const moreModes = ['arena','drift','training','tour','map','pass','trial','lan']
+
+export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=false, arrival=false}={}) {
   const out = '.studio/'+name
   await mkdir(out,{recursive:true})
   const portable = process.argv.includes('--portable')
@@ -25,10 +28,13 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
     const errors = []
     page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
     page.on('console',m=>{if(m.type()==='error') errors.push(m.text().slice(0,400))})
-    await page.addInitScript(confirmDriver=>{
+    await page.addInitScript(({confirmDriver,arrival})=>{
       // Only isolated checks that don't cover driver selection start with a
       // confirmed driver. Smoke and cup drive through the real first-run gate.
       if(!confirmDriver) sessionStorage.setItem('sandur.driver-ready','1')
+      // The title car's drive-in has been seen, so a first press acts at once
+      // (a press during the arrival only lands it). The menu check plays it.
+      if(!arrival) sessionStorage.setItem('sandur.arrived','1')
       // Existing flows assert English copy. Seed only this disposable context
       // so a test that switches languages can still verify a subsequent reload.
       if(localStorage.getItem('sandur.language')===null) localStorage.setItem('sandur.language','en')
@@ -41,20 +47,26 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
         }
         fn(simulated)
       })
-    },confirmDriver)
+    },{confirmDriver,arrival})
     const action = id=>page.locator('[data-act="'+id+'"]').first()
     // A mode with a second local seat asks for the player count first.
-    // Scripts take one player unless they pass the count.
+    // Scripts take one player unless they pass the count; 0 stops at the count.
     const click = async(id,players=1)=>{
+      // Home keeps five rows; the other modes sit one press in, under More modes.
+      if(moreModes.includes(id) && await page.evaluate(()=>document.body.dataset.screen==='home')) {
+        await action('events').click()
+        await page.waitForSelector('body[data-screen="events"] #ui [data-act="'+id+'"]')
+      }
       await action(id).click()
-      if(['cup','race','map','story','arena'].includes(id) && await page.evaluate(()=>document.body.dataset.screen==='players'))
+      if(players && ['cup','race','map','story','arena'].includes(id) && await page.evaluate(()=>document.body.dataset.screen==='players'))
         await action('players-'+players).click()
     }
     const screen = id=>page.waitForSelector('body[data-screen="'+id+'"]')
     const shot = name=>page.screenshot({path:out+'/'+name+'.jpg',quality:91})
     const key = k=>page.keyboard.press(k)
     const profile = ()=>page.evaluate(()=>JSON.parse(localStorage.getItem('need-for-sandur.v1')))
-    const names = async()=>page.locator('.selector span').innerText()
+    // #ui only: the leaving screen's copy fades out beside it for a moment.
+    const names = async()=>page.locator('#ui .selector span').innerText()
     await page.goto(url)
     await screen('home')
     await page.evaluate(()=>document.fonts.ready)

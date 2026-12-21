@@ -5,7 +5,7 @@ import { drivingSurface } from '../src/field-session'
 import { road624 } from '../src/road-624'
 import { makeStoryActors } from '../src/story-actors'
 import { Figure } from '../src/story-figure'
-import { chestPatch, overallRings } from '../src/story-suits'
+import { chestPatch, jacketRings, patchCentre } from '../src/story-suits'
 import { aronHead, FEATURES, headBand, noseBridge, skinColour, tiers } from '../src/story-aron-head'
 
 const smooth=T.MathUtils.smoothstep
@@ -30,10 +30,10 @@ function headPoints(root:T.Object3D,actor:T.Object3D,step=1) {
   return points
 }
 
-test('Aron shows one mouth at a time and grins with the bounce and the wave',()=>{
+test('Aron rests with his mouth closed and shows one mouth at a time, a grin with the bounce',()=>{
   const {aron,pose}=makeStoryActors()
   const mouths=named(aron,'Mouth · ')
-  assert.deepEqual(mouths.map(m=>m.name).sort(),['Mouth · grin','Mouth · smile'])
+  assert.deepEqual(mouths.map(m=>m.name).sort(),['Mouth · closed','Mouth · grin','Mouth · oh','Mouth · set','Mouth · smile'])
   let grinned=false
   for(let i=0;i<=64;i++) {
     const t=i/10
@@ -45,10 +45,20 @@ test('Aron shows one mouth at a time and grins with the bounce and the wave',()=
     }
   }
   assert.ok(grinned)
-  pose(1.1,true,true)
-  assert.ok(aron.getObjectByName('Mouth · smile')!.visible)
+  // Teeth are for laughing, never for standing still.
+  for(const t of [0,1.1]) {
+    pose(t,true,true)
+    assert.ok(aron.getObjectByName('Mouth · closed')!.visible,'closed at '+t)
+  }
   pose(4.57,true,true)
   assert.ok(aron.getObjectByName('Mouth · grin')!.visible)
+  // A cutscene can hold any one of them, and lets go again.
+  for(const mouth of ['closed','smile','grin','set','oh'] as const) {
+    pose(1.1,true,true,0,undefined,{mouth})
+    assert.deepEqual(mouths.filter(shown).map(m=>m.name),['Mouth · '+mouth])
+  }
+  pose(1.1,true,true)
+  assert.ok(aron.getObjectByName('Mouth · closed')!.visible)
 })
 
 test('a blink swaps both open eyes for drawn lids only while the director plays',()=>{
@@ -118,6 +128,21 @@ test('the shared actor material wraps the Lambert light and adds a cool rim',()=
   assert.ok(!shader.fragmentShader.includes(line))
   assert.ok(shader.fragmentShader.includes('saturate( ( dot( geometryNormal, directLight.direction ) + 0.4 ) / 1.4 )'))
   assert.ok(/pow\( 1\.0 - facing, 3\.0 \)/.test(shader.fragmentShader))
+  // Each surface carries its number to the shader: skin 1, hair 2, eyes and rubber 3.
+  assert.ok(shader.vertexShader.includes('attribute float surf') && shader.vertexShader.includes('vSurf = surf'))
+  for(const term of ['onSkin * edgeGlow','onHair * pow','onWet * .35 * sunGlint'])assert.ok(shader.fragmentShader.includes(term),term)
+  const seen=(actor:T.Object3D)=>{
+    const numbers=new Set<number>()
+    actor.traverse(n=>{
+      if(!(n instanceof T.Mesh)||n.material!==material)return
+      const surf=n.geometry.attributes.surf
+      assert.equal(surf?.count,n.geometry.attributes.position.count,n.name+' has no surface')
+      for(let i=0;i<surf.count;i++)numbers.add(surf.getX(i))
+    })
+    return [...numbers].sort()
+  }
+  assert.deepEqual(seen(aron),[0,1,2,3])
+  assert.deepEqual(seen(joi),[0,1,2,3])
 })
 
 test('the larger head stays clear of the planted flag staff in both flag chapters',()=>{
@@ -168,8 +193,8 @@ test('both hands stay clear of the head through the wave',()=>{
   assert.ok(nearest>=.025,'hand clearance '+nearest)
 })
 
-test('the chest patch is a rounded square seated proud of the overall, never a disc or a slab',()=>{
-  const cloth=new Figure(new T.MeshBasicMaterial()).loft(0,overallRings)
+test('the patch on his left chest is a rounded square seated proud of the jacket, never a disc or a slab',()=>{
+  const cloth=new Figure(new T.MeshBasicMaterial()).loft(0,jacketRings)
   const mesh=new T.Mesh(cloth), triangle=new T.Triangle(), closest=new T.Vector3()
   const p=cloth.attributes.position, index=cloth.index!
   function gap(point:T.Vector3) {
@@ -191,18 +216,19 @@ test('the chest patch is a rounded square seated proud of the overall, never a d
     }
     // Squircle outline: as wide on the diagonal as a rounded square, wider than a disc.
     const box=new T.Box3().setFromBufferAttribute(face.attributes.position as T.BufferAttribute)
-    // Lifting along the cloth normal widens the 14.4 cm outline a little.
-    assert.ok(box.max.x-box.min.x>14.4 && box.max.x-box.min.x<15.2,'width '+(box.max.x-box.min.x))
+    // Lifting along the cloth normal widens the 8.4 cm outline a little.
+    assert.ok(box.max.x-box.min.x>=8.3 && box.max.x-box.min.x<=9,'width '+(box.max.x-box.min.x))
     let corner=0
     for(let i=0;i<face.attributes.position.count;i++) {
       v.fromBufferAttribute(face.attributes.position,i)
-      corner=Math.max(corner,Math.hypot(v.x,v.y-13.6))
+      corner=Math.max(corner,Math.hypot(v.x-patchCentre[0],v.y-patchCentre[1]))
     }
-    assert.ok(corner>7.2*1.15,'corner '+corner)
+    assert.ok(box.min.x>0,'the patch crosses the zip at '+box.min.x)
+    assert.ok(corner>4.2*1.15,'corner '+corner)
   }
 })
 
-test('the pilot headset band arches clear of Aron’s hair and fringe',()=>{
+test('the pilot headset band arches clear of Aron’s hair and wave',()=>{
   const holder=new T.Group()
   aronHead(new Figure(new T.MeshBasicMaterial()),holder,0,tiers.L2,['smile'])
   holder.updateMatrixWorld(true)
@@ -212,7 +238,7 @@ test('the pilot headset band arches clear of Aron’s hair and fringe',()=>{
     for(let i=0;i<p.count;i++)hair.push(new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld))
   }
   for(const side of [-1,1]) {
-    const band=new T.CatmullRomCurve3(headBand(side,3.3).map(p=>new T.Vector3(...p)))
+    const band=new T.CatmullRomCurve3(headBand(side,4.2).map(p=>new T.Vector3(...p)))
     for(let i=0;i<=40;i++) {
       const c=band.getPointAt(i/40)
       // The band tube is .95 cm thick.
@@ -221,17 +247,16 @@ test('the pilot headset band arches clear of Aron’s hair and fringe',()=>{
   }
 })
 
-// Aron is drawn a year or two older than the first Sandur Aron: a school-age
-// child of 115 to 118 cm beside Jói's 175, with a head about a quarter of
-// his height (Jói is five heads tall) and eyes clearly smaller than the
-// 6.28 x 7.50 cm opening he had.
-test('Aron reads as five or six beside Jói: height, head ratio and eye size',()=>{
+// Aron is a big four-year-old: 117 cm beside Jói's 175, with a head under a
+// quarter of his height (Jói is five heads tall) and eyes clearly smaller
+// than the 6.28 x 7.50 cm opening the first Sandur Aron had.
+test('Aron reads as a big four beside Jói: height, head ratio and eye size',()=>{
   const {root,aron,joi,pose}=makeStoryActors()
   pose(1.67,true,true)
   root.updateMatrixWorld(true)
   const tall=(actor:T.Object3D)=>{const b=new T.Box3().setFromObject(actor,true);return b.max.y-b.min.y}
   const height=tall(aron)
-  assert.ok(height>=1.15 && height<=1.18,'height '+height)
+  assert.ok(height>=1.165 && height<=1.175,'height '+height)
   assert.ok(Math.abs(tall(joi)-1.75)<.02)
   // Measure in each head's own frame, so the turn of the head does not count.
   function headBox(actor:T.Object3D,filter=(_:T.Mesh)=>true) {
@@ -280,10 +305,11 @@ test('the nose bridge starts below the lower lids, fades in from a point and is 
   }
 })
 
-// Normal child teeth: one row of small upper teeth that touch, with no
-// centre gap and no big front pair, hanging about half a centimetre from
-// under the upper lip. Seen straight on, on every tier and both mouths.
-test('Aron shows one neat row of small upper teeth with no centre gap',()=>{
+// Normal child teeth: one row of small upper teeth that touch, with no big
+// front pair, hanging about half a centimetre from under the upper lip. The
+// gap between the two in front is a hairline of well under a millimetre that
+// only the close story face has. Seen straight on, on every tier.
+test('Aron shows one neat row of small upper teeth with a gap you barely notice',()=>{
   for(const [id,L] of Object.entries(tiers)) {
     const holder=new T.Group()
     aronHead(new Figure(new T.MeshBasicMaterial()),holder,0,L,['smile','grin'])
@@ -310,10 +336,16 @@ test('Aron shows one neat row of small upper teeth with no centre gap',()=>{
         if(tall>0)reach=x
       }
       const where=id+' '+kind
-      // White at the very centre, and no column without white across the row.
-      assert.ok(columns[0]>=.3,where+' centre tooth '+columns[0].toFixed(2))
-      // The ends of the row are rounded off, so look inside them.
-      const row=columns.slice(0,Math.round(reach*.9/.05))
+      // The hairline at the centre of the story face, and nothing on the others.
+      const tooth:number[]=[]
+      for(let y=y0+1.5;y>y0-1;y-=.02)if(white(.3,y))tooth.push(y)
+      const middle=tooth[Math.floor(tooth.length/2)]
+      let gap=0
+      for(let x=-.2;x<=.2;x+=.002)if(!white(x,middle))gap+=.002
+      if(id==='L0')assert.ok(gap>=.05 && gap<=.09,where+' front gap '+gap.toFixed(3))
+      else assert.ok(gap===0&&columns[0]>=.3,where+' centre tooth '+columns[0].toFixed(2)+', gap '+gap.toFixed(3))
+      // No other column without white across the row. The ends of the row are rounded off, so look inside them.
+      const row=columns.slice(1,Math.round(reach*.9/.05))
       assert.ok(row.every(t=>t>=.15),where+' a gap in the row: '+row.map(t=>t.toFixed(2)).join(' '))
       // A row across the smile, not two front teeth; each column about half a centimetre.
       assert.ok(reach>=2,where+' row reaches '+reach.toFixed(2))

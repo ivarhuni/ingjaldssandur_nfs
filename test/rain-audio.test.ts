@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { patter } from '../src/rain-audio'
+import { hood, patter, puddles, tinRoof, wipers, wiperSeconds } from '../src/rain-audio'
 
 const hz = 24000
 
@@ -52,4 +52,43 @@ test('roof impacts are rounder than the windscreen ticks, including across the l
   }
   const roof = texture(false), screen = texture(true)
   for (let i = 0; i < 2; i++) assert.ok(brightness(screen[i]) > 1.5 * brightness(roof[i]))
+})
+
+const pair = (seconds: number, fill: (left: Float32Array, right: Float32Array, rate: number) => void) => {
+  const left = new Float32Array(Math.round(hz * seconds)), right = new Float32Array(left.length)
+  fill(left, right, hz)
+  return [left, right] as const
+}
+const energy = (x: Float32Array) => x.reduce((a, b) => a + b * b, 0)
+
+test('tin, a hood, puddles and wipers are the same on every start, and come round without a click', () => {
+  for (const [name, seconds, fill] of [['tin', 5.57, tinRoof], ['hood', 5.23, hood], ['puddles', 6.11, puddles], ['wipers', wiperSeconds, wipers]] as const) {
+    const [left, right] = pair(seconds, fill)
+    assert.deepEqual([left, right], [...pair(seconds, fill)])
+    for (const x of [left, right]) {
+      let steepest = 0, peak = 0
+      for (let i = 1; i < x.length; i++) { steepest = Math.max(steepest, Math.abs(x[i] - x[i - 1])); peak = Math.max(peak, Math.abs(x[i])) }
+      assert.ok(peak > .05 && peak < 1, name + ' peaks at ' + peak)
+      assert.ok(Math.abs(x[0] - x[x.length - 1]) <= steepest, name)
+    }
+    assert.ok(Math.abs(10 * Math.log10(energy(left) / energy(right))) < 1.5, name + ' leans to one side')
+  }
+})
+
+test('tin rings where a car roof only thuds, and cloth is the dullest', () => {
+  // How much of a drop is left 12 ms after it has landed.
+  const ring = (x: Float32Array) => {
+    let late = 0, early = 0
+    for (let i = 1; i < x.length - 600; i++) {
+      if (Math.abs(x[i]) < .25) continue
+      for (let k = 0; k < 120; k++) early += x[i + k] ** 2
+      for (let k = 288; k < 408; k++) late += x[i + k] ** 2
+      i += 600
+    }
+    return late / early
+  }
+  const roof = texture(false)[0], tin = pair(5.57, tinRoof)[0]
+  assert.ok(ring(tin) > 1.3 * ring(roof), ring(tin) + ' against ' + ring(roof))
+  const brightness = (x: Float32Array) => { let high = 0; for (let i = 1; i < x.length; i++) high += (x[i] - x[i - 1]) ** 2; return high / energy(x) }
+  assert.ok(brightness(pair(5.23, hood)[0]) < brightness(tin))
 })

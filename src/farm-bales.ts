@@ -1,10 +1,11 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { Frame } from './farm-kit'
 import type { SkyLight } from './sky'
 
 // Six rings share vertices from the compressed centre of one end to the
 // other. The two low points form a short flat where the roll rests on soil.
-function wrappedRoll() {
+export function wrappedRoll() {
   const sides = 18
   const section = [[-.74,.437],[-.681,.633],[-.488,.708],[.493,.706],[.683,.631],[.741,.446]]
   const positions:number[] = [], colors:number[] = [], indices:number[] = []
@@ -36,7 +37,7 @@ function wrappedRoll() {
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   return geometry
 }
 

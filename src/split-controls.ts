@@ -12,11 +12,14 @@ export class SplitControls extends LocalSeats {
   private readonly keyboardAim:(boolean|undefined)[]=[]
   private readonly padAim=[false,false]
   private readonly waitHandbrake=[false,false]
+  // When each seat's rear aim went down.
 
   constructor(input:Inputs) {
     super(input,true)
     this.left.KeyB='itemBack'
     this.right.KeyN='itemBack'
+    this.left.KeyF='itemNext'
+    this.right.Comma='itemNext'
     this.keys.onPress=code=>{
       // Both fingers can already be up by the next frame. Keep the first
       // chord even if the same driver presses the item twice in this frame.
@@ -103,6 +106,7 @@ export class SplitControls extends LocalSeats {
     }
     if(pad)this.padAim[i]=this.input.padValue(pad,'itemBack')>=(this.padAim[i] ? .35 : .55)
     if(drive.item && (pad?this.padAim[i]:this.keyboardAim[i]))drive.itemBack=true
+    if(!this.switches(station))drive.itemAuto=true
     return drive
   }
 
@@ -140,7 +144,8 @@ export class SplitControls extends LocalSeats {
       tr('Boost','Nitró')+' '+key('boost'),
       tr('Item','Hlutur')+' '+key('item'),
       tr('Rear','Aftur')+' '+key('itemBack')+'+'+key('item'),
+      this.switches(seat) ? tr('Switch','Skipta')+' '+key('itemNext') : '',
       tr('Recover','Á braut')+' '+key('reset'),
-    ].join(' · ')
+    ].filter(Boolean).join(' · ')
   }
 }

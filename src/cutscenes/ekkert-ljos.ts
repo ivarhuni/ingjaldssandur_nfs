@@ -1,0 +1,53 @@
+import type { Act, Cutscene } from '../cutscene'
+import { hornSignature } from '../horn-signature'
+import { convoy, high, orders } from '../storm-night'
+
+const points:Act[]=orders.map(({t},i)=>({who:'aron',at:'brekka.captain',do:'point',face:'set',
+  t,dur:.35,toward:i===3?'brekka.blade':'brekka.convoy',tapBy:'aron',window:[t,t+.51]}))
+
+export const ekkertLjos:Cutscene={
+  id:'s09-open',title:{is:'Ekkert ljós',en:'Not a Single Light'},stamp:'snowflake',site:'hall',total:42,
+  world:{light:'aurora',winter:true},cast:['aron','joi','kolla','arelia','sigurvins','betty','gummi','car','grid'],
+  handoff:{vehicle:'massey',mark:'brekka.blade',speed:6,liveAt:41.2},
+  shots:[
+    {t0:0,dur:4.5,light:'lit',cam:{kind:'drone',on:'hall.blackout',from:[1,9,-23],to:[4,29,-30],aim:[-22,5,-3],aimTo:[-14,1,22],fov:50,move:'crane'},
+      cues:[{at:0,cue:'ident',gain:.67}],lines:[{t:.5,cue:'s09-open-1',who:'sigurvins',via:'radio',hold:4.2,
+        is:'Neonnóttin er á morgun! Og spáin er ... bíddu nú við.',en:"The Neon Night is tomorrow! And the forecast is ... hold on."}]},
+    {t0:4.5,dur:1.5,cam:{kind:'insert',on:'hall.vane',from:[1.25,.12,-3.27],aim:[0,.11,0],fov:30,move:'hold'},out:'whip',
+      cues:[{at:4.58,cue:'gust',until:9,gain:.6},{at:5.66,cue:'hiss',gain:.22,until:8}]},
+    {t0:6,dur:2,cam:{kind:'wide',on:'hall.blackout',from:[12,9,-31],aim:[-11,18,87],fov:40,move:'hold'},
+      cues:[{at:6.64,cue:'jingle',notes:[62,69,62,81],until:8.04}]},
+    {t0:8,dur:5,cam:high,light:'stutter',
+      cues:[{at:8,cue:'winddown'},{at:8.04,cue:'hiss',gain:.54,until:17.94}],lines:[{t:8.5,cue:'plough-b1',who:'betty',via:'radio',hold:4.3,
+        is:'Brekka, Brekka, Sæból kallar. Allt er á kafi í snjó hjá mér.',en:"Brekka, Brekka, Sæból calling. Everything is buried in snow here."}]},
+    {t0:13,dur:5,light:'off',cam:{kind:'wide',on:'brekka.trestles',from:[2.4,1.48,-3.16],aim:[.07,1.24,1.64],fov:43,move:'hold'},
+      acts:[{who:'arelia',at:'brekka.lamp',t:13.1,dur:3.61,do:'lean'},{who:'arelia',at:'brekka.lamp',t:15.7,dur:1.1,do:'turnTo',toward:'brekka.handset'}],
+      lines:[{t:13.1,cue:'s09-open-3',who:'arelia',via:'room',hold:4.4,
+        is:'Rafmagnið er farið. Og Mummi Sigurvins er fastur uppi á heiði!',en:"The power is out. And Mummi Sigurvins is stuck up on the pass!"}]},
+    {t0:18,dur:10,light:'off',cam:{kind:'wide',on:'brekka.trestles',from:[-.47,1.46,-6.07],to:[-.41,1.32,-5.08],aim:[0,1,0],fov:43,move:'push'},
+      acts:[{who:'aron',at:'brekka.bale',t:18,dur:9.78,do:'sit',face:'closed'},
+        {who:'aron',at:'brekka.bale',t:18.03,dur:5.6,do:'glance',toward:'brekka.book'},
+        {who:'joi',at:'brekka.threshold',t:18,dur:9.91,do:'still'},
+        {who:'kolla',at:'brekka.threshold',t:22,dur:1.9,do:'trot'},
+        {who:'kolla',at:'brekka.bale',t:23.91,dur:4.1,do:'lieDown'}],
+      cues:[{at:18,cue:'wind',gain:.24,until:29.6},{at:20.48,cue:'creak',gain:.27,room:'barn'}],
+      lines:[{t:24.5,cue:'s09-open-4',who:'betty',via:'radio',hold:3.4,
+        is:'Aron minn? Ertu þarna? ... Ég sé ekkert ljós.',en:"Aron, dear? Are you there? ... I cannot see a single light."}]},
+    {t0:28,dur:1.34,cam:{kind:'close',on:'brekka.bale',from:[-.17,1.06,1.84],aim:[0,1.04,0],fov:37,move:'hold'},
+      acts:[{who:'aron',at:'brekka.bale',t:28,dur:.46,do:'still',face:'closed'},
+        {who:'aron',at:'brekka.bale',t:28.45,dur:.85,do:'lookUp',face:'set'}]},
+    {t0:29.34,dur:6.66,cam:{kind:'over',on:'brekka.captain',from:[.35,1.02,-.87],to:[.42,1.26,-.9],aim:[.56,.73,8.4],aimTo:[.61,1.17,10.6],fov:43,move:'tilt',ease:'out'},
+      acts:[{who:'aron',at:'brekka.captain',t:29.36,dur:5.95,do:'torch',face:'set'}],
+      cues:[{at:29.58,cue:'torch'},{at:29.81,cue:'torch'},{at:30.09,cue:'plan',gain:.3,until:40},
+        ...convoy.flatMap(({at,who,pitch})=>who?hornSignature(who,at):[{at,cue:'horn' as const,until:at+.39,pitch}])],
+      lines:[{t:31,cue:'s09-open-5',who:'gummi',via:'radio',hold:2.7,
+        is:'Brekka, Brekka, Kappalistinn kallar!',en:"Brekka, Brekka, the Racers' List calling!"},{t:33.8,cue:'s09-open-6',who:'gummi',via:'radio',hold:2.7,
+        is:'Við erum mætt! Hvað gerum við, Aron?',en:"We are here! What do we do, Aron?"}]},
+    {t0:36,dur:3.5,cam:{kind:'wide',on:'brekka.captain',from:[-3,1,-5.2],aim:[.3,1.43,2],fov:50,move:'hold'},
+      badges:orders,acts:points,cues:orders.map(({t},i)=>({at:t,cue:'horn',pitch:[1.2,.68,1.1,.54][i],until:t+.27})),
+      lines:[{t:36.6,cue:'s09-open-7',who:'arelia',via:'radio',hold:3.2,
+        is:'Sandur, Sandur, Brekka kallar! Aron Máni ræður!',en:"Sandur, Sandur, Brekka calling! Aron Máni is in charge!"}]},
+    {t0:39.5,dur:2.5,cam:{kind:'low',on:'car',from:[3.68,.54,4.65],via:[[5.4,1,0]],to:[3,3.9,-6],aim:[0,.86,.57],fov:40,fovTo:54,move:'crane'},out:'match',
+      cues:[{at:39.5,cue:'start-twice',car:'massey',until:42}]},
+  ],
+}

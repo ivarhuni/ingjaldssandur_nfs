@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { airstrip } from '../src/airstrip'
 import { drivingSurface } from '../src/field-session'
-import { FlightPlay, flightIntro, flightKey, readFlight } from '../src/flight-play'
+import { FlightPlay, flightIntro, flightKey, flightRouteVersion, readFlight } from '../src/flight-play'
 import { flightRoute, flightStart, flightTitle, runway, runwayYaw, touchdown, type FlightId } from '../src/flight-routes'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import { Inputs, keyName } from '../src/input'
@@ -17,11 +17,13 @@ import type { Drive } from '../src/types'
 const ground=drivingSurface(road624)
 const land=terrainFor(road624)
 const ids:FlightId[]=['heli','plane','haywing']
+// The helicopter's rescue has its own cases in flight-heli.test.ts.
+const winged:FlightId[]=['plane','haywing']
 const gas:Drive={throttle:1,steer:0,brake:0,reset:false,handbrake:false,boost:false,
   clutch:0,shiftUp:false,shiftDown:false}
 const idle={...gas,throttle:0}
 const expected={
-  heli:['search','lift','deliver','search','lift','deliver'],
+  heli:['search','lift','deliver','search','lift','deliver','touchdown'],
   plane:['mail','mail','mail','mail','mail'],
   haywing:['gust','streamer','gust','streamer','gust','streamer','gust','streamer'],
 }
@@ -51,8 +53,11 @@ test('all launches and soft arrivals use the existing airstrip, and only helpers
     assert.equal(p.yaw,runwayYaw)
     const goals=flightRoute(id,ground)
     assert.equal(goals[0].action,'takeoff')
-    assert.equal(goals.at(-2)?.action,'approach')
-    assert.equal(goals.at(-1)?.action,'land')
+    if(id==='heli')assert.equal(goals.at(-1)?.action,'touchdown')
+    else {
+      assert.equal(goals.at(-2)?.action,'approach')
+      assert.equal(goals.at(-1)?.action,'land')
+    }
     for(const g of goals) {
       assert.ok(Number.isFinite(g.yaw) && g.y>=ground(g.x,g.z))
       if(['lift','deliver','mail'].includes(g.action)) {
@@ -86,7 +91,7 @@ test('all launches and soft arrivals use the existing airstrip, and only helpers
 })
 
 test('held throttle and single helper taps complete all flights through real terrain at different frame rates',()=>{
-  for(const id of ids)for(const [hz,boost] of [[10,true],[30,false],[60,true],[120,false]] as const) {
+  for(const id of winged)for(const [hz,boost] of [[10,true],[30,false],[60,true],[120,false]] as const) {
     const store=memory()
     const p=launch(id,store)
     const jobs:string[]=[]
@@ -137,7 +142,7 @@ test('held throttle and single helper taps complete all flights through real ter
 })
 
 test('letting go holds the helicopter or circles a missed job and an early press survives the next pass',()=>{
-  for(const id of ids) {
+  for(const id of winged) {
     const p=launch(id)
     arrive(p,()=>p.interact && p.distance<160)
     if(id!=='heli')assert.equal(p.canAct,false)
@@ -207,7 +212,7 @@ test('the steering assist rejoins every leg after a boosted turn in either direc
     const goals=flightRoute(id,ground)
     for(let target=1;target<goals.length-1;target++)for(const steer of [-1,1]) {
       const store=memory()
-      store.setItem(flightKey(id),JSON.stringify({active:{target,score:0,queued:false}}))
+      store.setItem(flightKey(id),JSON.stringify({active:{target,score:0,queued:false},route:flightRouteVersion[id]}))
       const p=new FlightPlay(id,ground,true,undefined,store)
       for(let i=0;i<800 && p.target===target;i++) {
         p.update(.1,{...gas,boost:true,item:p.canAct,steer:i<24?steer:0})
@@ -344,7 +349,7 @@ test('a hand sets the helicopter down only on open ground: never in the river, o
 })
 
 test('a hand held up through the approach still lands from the guided glide',()=>{
-  for(const id of ids) {
+  for(const id of winged) {
     const p=launch(id)
     let start=-1,touchdownAt=0
     for(let i=0;i<60*400 && p.phase==='drive';i++) {

@@ -48,6 +48,7 @@ async function render({song, id, faders, scene = 'race', event}) {
   const game = new Soundtrack()
   game.mode(scene)
   const s = game.studio = new Studio(ctx)
+  if (!await s.limiter) throw Error("master limiter did not load")
   if (!await s.impacts.ready) throw Error('impact kit did not bake')
   game.settings(...faders)
   // The fallback score only plays without songs. Keep it out of the measurement.

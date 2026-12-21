@@ -6,6 +6,9 @@ import type { FieldContext } from './field'
 import type { FlightPlay } from './flight-play'
 import { runway, runwayYaw, type FlightAction } from './flight-routes'
 import { flightCargo } from './flight-world-cargo'
+import { heliCargo } from './flight-heli-cargo'
+import { heliCast } from './flight-heli-cast'
+import { heliEffects } from './flight-heli-effects'
 import { flightEffects } from './flight-world-effects'
 import { Parts, ivory, pivot, red, tau } from './story-machinery-parts'
 import { raceBeacons } from './terrain-airfield'
@@ -137,11 +140,18 @@ function course(ctx:FieldContext,p:FlightPlay) {
 export function makeFlightWorld(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
   airfield(ctx,p)
   const gates=course(ctx,p)
-  const cargo=p.id!=='haywing'?flightCargo(ctx,p,craft):undefined
+  const cargo=p.id==='plane'?flightCargo(ctx,p,craft):undefined
+  // Þyrlubjörgun: Gummi's Massey, the wheel, the puffin, the lamb and Kolla.
+  const rescue=p.id==='heli'?{cast:heliCast(ctx,p),load:heliCargo(ctx,p,craft),fx:heliEffects(ctx,p)}:undefined
   const effects=flightEffects(ctx,p,craft)
   return (time:number,dt:number)=>{
     gates(time)
     cargo?.(time)
+    if(rescue) {
+      rescue.load.update(time,dt,rescue.cast.hub)
+      rescue.cast.update(time,rescue.load.basket)
+      rescue.fx(time)
+    }
     effects(time,dt)
   }
 }

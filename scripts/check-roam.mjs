@@ -21,7 +21,6 @@ for (const language of ['is','en']) await checkRenderer('free-drive',async({page
   },{language,legacy,best})
   await page.reload()
   await screen('home')
-  await click('events')
   await click('roam')
   await screen('activity')
   assert.match(await action('play-field').textContent(),language==='en'?/Explore/:/Leggja af stað/)

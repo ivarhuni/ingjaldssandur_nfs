@@ -1,0 +1,38 @@
+import type { Cutscene } from '../cutscene'
+
+const winter={kind:'wide',on:'brekka.house',from:[12.1,5.42,19.5],aim:[1,2.4,2.1],fov:55,move:'hold'} as const
+export const thrjuHjol:Cutscene={
+  id:'s08-open',title:{is:'Þrjú hjól',en:'Three Wheels'},stamp:'snowflake',site:'brekka',total:27,
+  world:{light:'day',winter:true},cast:['aron','joi','kristjan','arelia','betty','una','kolla','car'],
+  handoff:{vehicle:'massey',mark:'brekka.start',speed:6,liveAt:26.2},
+  shots:[
+    {t0:0,dur:.8,cam:winter,cues:[{at:0,cue:'wind',gain:.55,until:3.7}]},
+    {t0:.8,dur:2.2,cam:winter,card:{stamp:'snowflake',is:'Líka þegar snjóar',en:'Even When It Snows',shield:true},
+      lines:[{t:1,cue:'s08-open-1',who:'arelia',via:'over',hold:1.6,
+        is:'Svo kom veturinn.',en:"Then winter came."}]},
+    {t0:3,dur:2,cam:winter,cues:[{at:3,cue:'snowfall',gain:.47,until:5}]},
+    {t0:5,dur:4,cam:{kind:'wide',on:'brekka.trestles',from:[.6,1.56,-5.55],to:[.48,1.44,-4.76],aim:[.05,1,0],fov:43,move:'push'},
+      acts:[{who:'kristjan',at:'brekka.bench',t:5,dur:3.8,do:'lean'},
+        {who:'kristjan',at:'brekka.bench',t:5.4,dur:.9,do:'arm'},
+        {who:'kolla',at:'brekka.axle',t:6.1,dur:4,do:'headUp'}],
+      cues:[{at:5,cue:'hum',gain:.33,until:16},{at:5.35,cue:'file'},{at:7.95,cue:'file',gain:.51}],
+      lines:[{t:6,cue:'s08-open-2',who:'kristjan',via:'room',hold:2.6,
+        is:'Þrjú hjól. Hana vantar eitt enn.',en:"Three wheels. She needs one more."}]},
+    {t0:9,dur:2,cam:{kind:'insert',on:'brekka.trestles',from:[.42,1.04,-2.77],aim:[.78,1,-.51],fov:30,move:'hold'},
+      cues:[{at:9.45,cue:'bell',gain:.23}]},
+    {t0:11,dur:5,cam:{kind:'two',on:'brekka.trestles',from:[.26,1.2,-1.92],aim:[.02,1,1.29],fov:43,move:'hold'},
+      acts:[{who:'aron',at:'brekka.call',t:11.07,dur:3.93,do:'glance',toward:'brekka.handset',face:'oh'},
+        {who:'aron',at:'brekka.call',t:12.6,dur:1.6,do:'lean',toward:'brekka.handset'}],
+      cues:[{at:11,cue:'call',gain:.56}],lines:[{t:11.3,cue:'s08-open-3',who:'betty',via:'radio',hold:5.0,
+        is:'Brekka, Brekka, Sæból kallar. Ég á varadekk. En hér er allt á kafi!',en:"Brekka, Brekka, Sæból calling. I have a spare. But I am snowed in!"}]},
+    {t0:16,dur:4.5,cam:{kind:'high',on:'brekka.trestles',from:[.06,2.29,1.52],aim:[.06,.77,1.76],fov:40,move:'hold'},
+      cues:[{at:16,cue:'paper'}],lines:[{t:16.6,cue:'s08-open-4',who:'arelia',via:'room',hold:2.6,
+        is:'Þrjú ljós eftir. Svo er Neonnótt.',en:"Three lights left. Then it is the Neon Night."}]},
+    {t0:20.5,dur:1.5,cam:{kind:'insert',on:'brekka.trestles',from:[0,1.33,-3.42],aim:[0,1.23,0],fov:30,move:'hold'},
+      acts:[{who:'aron',at:'brekka.hat.aron',t:20.5,dur:.67,do:'hatOn',face:'smile'},
+        {who:'joi',at:'brekka.hat.joi',t:20.54,dur:.7,do:'hatOn'}],cues:[{at:20.68,cue:'jacket'}]},
+    {t0:22,dur:5,cam:{kind:'low',on:'car',from:[3.5,.43,-2.9],to:[1.1,4.3,-8.2],aim:[0,.94,-.25],aimTo:[0,.85,4],fov:40,fovTo:55,move:'crane'},out:'match',
+      cues:[{at:22,cue:'start-twice',car:'massey',until:25.5},{at:25.35,cue:'boots-snow'}],lines:[{t:22,cue:'feed-intro-1',who:'una',via:'radio',hold:3.77,
+        is:'Aron Máni, allt er á kafi í snjó. Hvar er pakkinn hennar Kollu?',en:"Aron Máni, everything's buried in snow. Where's Kolla's present?"}]},
+  ],
+}

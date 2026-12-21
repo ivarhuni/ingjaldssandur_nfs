@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { blastSizes } from './item-core'
+import { amp, blastSizes } from './item-core'
 import { enamel, retain } from './item-models'
 import type { FrameView, ItemShow, ShowLayer } from './item-show'
 import { baleBomb, fuseLeft } from './item-balebomb'
@@ -83,23 +83,24 @@ export const balebombShow:ItemShow = {
   projectile(shot,view){
     const pools=flight(view.layer)
     if(pools.roll.count>=balesInFlight)return
-    const r=baleSize.radius
+    const k=amp(shot.heat)*(shot.level===2?1.35:1), r=baleSize.radius*k
     // It hops as it bowls and rolls with the road; with Motion off it
     // slides flat and the straw stays down.
     const hop=view.motion ? .3*Math.abs(Math.sin(shot.distance*.3)) : 0
     turn.copy(view.basis)
     at.copy(view.origin).addScaledVector(view.normal,.04)
-    place(pools.shadow,1-.25*hop)
+    place(pools.shadow,(1-.25*hop)*k)
     at.copy(view.origin).addScaledVector(view.normal,r+hop)
     hub.copy(at)
+    view.at?.copy(at)
     if(view.motion)turn.multiply(roll.setFromAxisAngle(across,-shot.distance/r))
-    place(pools.roll)
+    place(pools.roll,k)
     // The fuse spark sits on the hub, beyond the cord, spitting faster
     // and growing as the fuse burns down.
     const left=fuseLeft(shot)/baleBomb.fuse, time=view.motion ? view.time : 0
     turn.copy(view.basis).multiply(roll.setFromAxisAngle(across,7*time))
-    at.copy(across).applyQuaternion(view.basis).multiplyScalar(sparkReach).add(hub)
-    place(pools.spark,(.8+.35*Math.abs(Math.sin(23*time)))*(1.6-.6*left))
+    at.copy(across).applyQuaternion(view.basis).multiplyScalar(sparkReach*k).add(hub)
+    place(pools.spark,(.8+.35*Math.abs(Math.sin(23*time)))*(1.6-.6*left)*k)
     if(!view.motion)return
     // Straw flutters off behind the way it rolls.
     const back=shot.speed<0 ? -1 : 1

@@ -1,4 +1,6 @@
 import { tr } from './i18n'
+import type { SplitChoice } from './split-layout'
+import { splitScreen } from './split-layout-art'
 
 // Every mode that a second local player can join asks for the player count
 // before its own settings. One player always takes the first focus. The
@@ -48,15 +50,16 @@ type Screen = 'split'|'together'|'shared'
 // The circuits' second seat is yellow; in the arena yellow is the tape's, so
 // seat two is the round's lime there (arena-seats.ts seatColours[1]).
 const secondColour=(mode:PlayerMode)=>mode==='arena'?'#9dff4a':'#ffca47'
-function screenArt(count:PlayerCount,screen:Screen) {
+function screenArt(count:PlayerCount,screen:Screen,layout:SplitChoice='side') {
   const frame='<rect x="2" y="2" width="56" height="38" rx="4" fill="#071b2a" stroke="#c8e4f7" stroke-width="2"/>'
   if(count===1) return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><path d="M20 36L27 12H33L40 36" fill="#12324a"/><path d="M30 15v5m0 6v5" stroke="white" stroke-width="1.6"/>')
   if(screen==='shared') return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><rect x="13" y="20" width="13" height="8" rx="2" fill="#12324a" stroke="white" stroke-width="1.4"/><rect x="34" y="14" width="13" height="8" rx="2" fill="'+secondColour('arena')+'" stroke="#06162d" stroke-width="1.4"/>')
   if(screen==='together') return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><path d="M20 36L27 12H33L40 36" fill="#12324a"/><circle cx="14" cy="14" r="5" fill="#ffca47" stroke="#06162d" stroke-width="1.6"/><circle cx="46" cy="14" r="5" fill="white" stroke="#06162d" stroke-width="1.6"/>')
-  return svg('0 0 60 42',frame+'<path d="M6 6H54V19.5H6Z" fill="#5de8ee"/><path d="M6 22.5H54V36H6Z" fill="#ffca47"/><path d="M22 19.5L27 8H33L38 19.5M22 36L27 25H33L38 36" fill="#12324a"/>')
+// The split screen as the chosen layout draws it (src/split-layout-art.ts).
+  return svg('0 0 60 42',frame+splitScreen(layout,6,6,48,30))
 }
 
-function choice(count:PlayerCount,mode:PlayerMode,saved?:SavedCup) {
+function choice(count:PlayerCount,mode:PlayerMode,saved?:SavedCup,layout:SplitChoice='side') {
   const together=mode==='story'
   const screen:Screen=together?'together':mode==='arena'?'shared':'split'
   const label=count===1?tr('1 player','1 leikmaður'):tr('2 players','2 leikmenn')
@@ -70,15 +73,15 @@ function choice(count:PlayerCount,mode:PlayerMode,saved?:SavedCup) {
   return `<button class="player-choice" data-act="${id}" data-players="${count}" aria-label="${label} · ${note}"${described?` aria-describedby="${described}"`:''}>
     <span class="player-pads">${controllerArt('#5de8ee')}${count===2?controllerArt(secondColour(mode)):''}</span>
     <strong>${label}</strong>
-    <span class="player-view">${screenArt(count,screen)}<small>${note}</small></span>
+    <span class="player-view">${screenArt(count,screen,layout)}<small>${note}</small></span>
     ${devices}${save}
   </button>`
 }
 
 // Each card names the saved cup it would resume, so the default choice is an informed one.
-export function playerCount(mode:PlayerMode,saved:Partial<Record<PlayerCount,SavedCup>>={},motion=true) {
-  return `<section class="player-count${motion?' players-motion':''}" role="group" aria-label="${tr('How many players?','Hve margir spila?')}">${
-    choice(1,mode,saved[1])}${choice(2,mode,saved[2])}</section>`
+export function playerCount(mode:PlayerMode,saved:Partial<Record<PlayerCount,SavedCup>>={},motion=true,layout:SplitChoice='side') {
+  return `<section class="player-count${motion?' players-motion':''}" data-mode="${mode}" role="group" aria-label="${tr('How many players?','Hve margir spila?')}">${
+    choice(1,mode,saved[1],layout)}${choice(2,mode,saved[2],layout)}</section>`
 }
 
 // Left and right pick a count. Up reaches Back and Down returns to the choices.

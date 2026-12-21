@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { ranged } from './descent-scenery'
 import { paintPlate, plateNames, plateStyle } from './plates'
@@ -285,7 +286,7 @@ export function parkedTractor(p: Frame) {
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   const mesh = new T.Mesh(geometry,new T.MeshLambertMaterial({map:surfaces(),vertexColors:true,side:T.DoubleSide}))
   // Ground contact already lives in the farm shadow batch. Avoid redrawing
   // this static yard detail when the moving shadow camera passes the barn.

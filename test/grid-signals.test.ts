@@ -1,6 +1,7 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { InstancedMesh, Matrix4, ShaderLib, ShaderMaterial, Vector3 } from 'three'
+import { InstancedMesh, LessEqualDepth, Matrix4, ShaderLib, ShaderMaterial, Vector3, type RenderItem } from 'three'
+import { solidOrder } from '../src/draw-order'
 import { cars, makeTune } from '../src/cars'
 import { activateGraphics } from '../src/graphics'
 import { Shadows } from '../src/shadows'
@@ -173,5 +174,40 @@ test('high circuit signs share a distance fade without dimming any starting ligh
     assert.equal(other.face.mesh.castShadow,true)
     assert.equal(other.face.shader.uniforms.firstTurn,undefined)
     assert.equal(other.halo.shader.uniforms.firstTurn,undefined)
+  }
+})
+
+test('printed road signs and lights win depth ties with steel in either shader order',t=>{
+  signs(t)
+  activateGraphics({quality:'high'})
+  t.after(()=>activateGraphics({quality:'low'}))
+  for(const track of [road624,tracks.find(site=>site.id==='airport')!,racingTracks.find(site=>site.id==='saebol-1')!]) {
+    const road=makeRoad(track,'day')
+    const panels:InstancedMesh[]=[]
+    const faces:InstancedMesh[]=[]
+    road.traverse(node=>{
+      if(!(node instanceof InstancedMesh))return
+      if(node.name==='steel'||node.name==='Turn panels')panels.push(node)
+      if(/^(Locality • |Road 624 · (approaches|finish)|Distance to runway end|Switchback braking distances|direction$|nameplate$|lenses$|Start signals$)/.test(node.name))faces.push(node)
+    })
+    assert.ok(panels.length)
+    const names=faces.map(face=>face.name)
+    for(const name of ['direction','nameplate','Start signals','lenses']) assert.ok(names.includes(name),name)
+    if(track===road624) {
+      for(const name of ['Road 624 · approaches','Road 624 · finish','Switchback braking distances'])assert.ok(names.includes(name),name)
+    } else {
+      assert.ok(names.some(name=>name.startsWith('Locality • ')))
+      if(track.id==='airport')assert.ok(names.includes('Distance to runway end'))
+    }
+    for(const face of faces) {
+      assert.ok(!Array.isArray(face.material))
+      assert.ok(face.material.depthTest)
+      assert.equal(face.material.depthFunc,LessEqualDepth)
+      for(const panel of panels)for(const first of [face,panel]) {
+        const compare=solidOrder({get:m=>({currentProgram:{id:m===first.material?1:2}})})
+        const item=(mesh:InstancedMesh)=>({material:mesh.material,renderOrder:mesh.renderOrder,groupOrder:0,z:.999,id:mesh.id} as RenderItem)
+        assert.ok(compare(item(panel),item(face))<0,face.name+' on '+track.id)
+      }
+    }
   }
 })

@@ -1,0 +1,71 @@
+/* The note at the line (src/lap-note.ts). Its place is its own: under the turn
+   cue and above the warning for one driver, under the top edge of each
+   driver's picture for two. The item reel, the pockets and the warnings stay
+   at the sides. */
+.lap-note {
+  position:absolute;
+  left:50%;
+  z-index:3;
+  display:grid;
+  grid-template-columns:auto auto;
+  align-items:center;
+  column-gap:.6em;
+  width:max-content;
+  box-sizing:border-box;
+  padding:.4em 1.25em .45em .95em;
+  transform:translateX(-50%);
+  background:#041020ed;
+  color:white;
+  clip-path:polygon(.7em 0,100% 0,calc(100% - .7em) 100%,0 100%);
+  text-align:left;
+  text-transform:uppercase;
+  text-shadow:none;
+  letter-spacing:.015em;
+  animation:lap-note .38s cubic-bezier(.2,1.5,.4,1);
+}
+.lap-note[hidden] {display:none}
+.lap-note b {grid-column:2;font:italic 800 1.9em/1 var(--display);white-space:nowrap}
+.lap-note span {grid-column:2;margin-top:.12em;font:700 1.3em/1 var(--display);letter-spacing:.04em;color:var(--ice)}
+.lap-note svg {display:none;width:auto;height:3.5em;grid-row:1/span 2;transform-origin:14% 90%}
+.lap-note[data-last] {background:var(--seat,#5de8ee);color:#041020}
+.lap-note[data-last] svg {display:block;animation:lap-flag .34s ease-in-out infinite alternate}
+.lap-note[data-last] span {color:#0b3346}
+@keyframes lap-note {from {transform:translateX(-50%) scale(.4)}}
+@keyframes lap-flag {from {transform:rotate(-9deg)} to {transform:rotate(7deg)}}
+
+/* One driver: the turn cue ends 4.4em below the top. */
+.race-hud {--lap-top:calc(var(--hud-top) + 4.5em)}
+.race-hud .lap-note {top:var(--lap-top)}
+/* A child on assisted Rookie gets the flag and the words, no numbers. */
+.hud-assisted-rookie .lap-note:not([data-last]),.hud-assisted-rookie .lap-note span {display:none}
+.hud-assisted-rookie .lap-note b {grid-row:1/span 2;font-size:2.2em}
+/* On a narrow window the turn cue (16px type) moves down past the item and
+   its pockets, to at most 11em + 42px below the top with the three pockets
+   (hud-item.css and hud-pockets.css). The note stands below
+   its lowest place, brake sign included. */
+@media (max-width:500px) {
+  .race-hud {--lap-top:calc(var(--hud-top) + 278px)}
+}
+/* Ahead warnings sit on their centre, so clear the full flag and half
+   the warning (its diameter is clamp(68px,12.4vmin,168px) in hud.css).
+   Rear warnings keep following the bumper. */
+.race-hud .lap-note:not([hidden]) ~ .hud-threat.from-front {
+  top:max(22vh,calc(var(--lap-top) + 5em + clamp(34px,6.2vmin,84px)));
+}
+/* Keep the LAN gap line beside Pause while the note is up. */
+#telemetry:has(.lap-note:not([hidden])) .circuit-link {max-width:25vw}
+
+/* Two drivers: two short lines in the driver's own colour beside a big flag. */
+.split-hud .lap-note {top:1.2em}
+/* Pause sits on the seam between stacked pictures and reaches 12px into the lower one. */
+.split-hud[data-layout="stack"] [data-seat="2"] .lap-note {top:max(1.2em,18px)}
+.split-hud .lap-note b {width:min-content;font-size:2.1em;line-height:.94;white-space:normal}
+.split-hud .lap-note svg {height:4em}
+/* Follow each driver between the item column and the seam. The Icelandic
+   flag and words span 14em. Keep room for both while the pictures join. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .lap-note {
+  top:16%;
+  font-size:min(1em,1.65vw);
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="1"] .lap-note {left:clamp(21.75em,var(--cx) + .8em,50% - 7.6em)}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] .lap-note {left:clamp(50% + 7.6em,var(--cx) - .8em,100% - 21.75em)}

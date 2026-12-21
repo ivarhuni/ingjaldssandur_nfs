@@ -4,6 +4,20 @@
 
 [Meet the fifteen drivers](racing.md) or choose **Hraðkeppni / Quick race** for a first game on the longer circuits. For two drivers sharing a controller, **Skiptast á / Pass & play** keeps the same setup and gives each player a plate. Use **Stillingar → Tónlistin mín** to turn off individual songs in your own library. The installers stay in `release/` outside Git.
 
+## Public release 1.4.0
+
+[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.4.0) · published 18 December 2026 from private commit `be11971265f88deae442a1389eb4f7a7f378faa4`, public commit `8b8efd6f34bbb64acc672c62cfd4f6536c966c65`.
+
+| File | SHA-256 |
+| --- | --- |
+| `need-for-sandur-1.4.0-darwin-arm64.dmg` | `84f32429970547d5808dae343a23f9ab8558c0f98b754c41c666b742bb449fae` |
+| `need-for-sandur-1.4.0-darwin-arm64.zip` | `240a611cefeb9e094fd2ff1ebda827d09a7ea1dc92a8f55494ab567d1859ee30` |
+| `need-for-sandur-1.4.0-win32-x64-setup.exe` | `ba7cdde4937828c522038fe12d513c725946c0678611cbc003f8103178c7eb4c` |
+| `need-for-sandur-1.4.0-win32-x64.zip` | `64c584312a0ab53dc6832f15cd2287fd195a2197f0802ed7b890e69afaf5657f` |
+| `need-for-sandur-1.4.0.html` | `46184484aa071aabc609f788b3904b1796cc9ea6f526f19d56b7d861d56dc2af` |
+
+## Local family build · fcfe263
+
 | File | SHA-256 |
 | --- | --- |
 | Apple Silicon · `need-for-sandur-mac.dmg` | `507d78574334bb4aeed1b5b137ae4700a1b6a28af47fb014147026614c192069` |

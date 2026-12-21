@@ -38,6 +38,19 @@ test('the microphone booms stay to one side of the pilots’ smiles',()=>{
   }
 })
 
+test('in the cab Aron’s neck rises from an open collar and the knitted yoke crosses his chest',()=>{
+  const {root}=new FlightCraft('plane','aron','Aron Máni')
+  const front=surface(root.getObjectByName('Aron Máni')?.getObjectByName('Seat and twin harness'),-2)
+  const neck=front(0,.56)
+  assert.ok(neck.r>neck.g && neck.g>neck.b && neck.r>.4,'bare neck')
+  const collar=front(0,.5)
+  assert.ok(Math.max(collar.r,collar.g,collar.b)<.1,'dark collar')
+  const band:T.Color[]=[]
+  for(let x=-.09;x<=.09;x+=.01)for(const y of [.38,.4,.42])band.push(front(x,y))
+  assert.ok(band.filter(c=>c.b>.6&&c.g>c.r*3).length>=8,'sky band')
+  assert.ok(band.filter(c=>c.r>.6&&c.b<.2).length>=3,'gold diamonds')
+})
+
 test('both riders are visible inside their helmets, with both chin guards intact',()=>{
   const frame=new T.Group()
   const {adult,junior}=tandem(frame)
@@ -56,10 +69,10 @@ test('both riders are visible inside their helmets, with both chin guards intact
       const iris=band.map(x=>aron(side*x,.025))
       assert.ok(iris.some(c=>c.b>c.g && c.g>c.r && c.b>.2),'Aron’s blue eyes')
     }
-    // His smile shows below the eyes: his row of teeth inside the dark mouth.
-    const tooth=aron(side*.006,-.037), mouth=aron(side*.012,-.039)
-    assert.ok(tooth.r>.7 && tooth.g>.7 && tooth.b>.7,'Aron’s teeth')
-    assert.ok(mouth.r<.3 && mouth.r>mouth.g,'Aron’s smile')
+    // His closed smile shows below the eyes: a rose line on the skin, with no teeth.
+    const lips=Array.from({length:60},(_,i)=>aron(side*.008,-.02-.0005*i))
+    assert.ok(lips.some(c=>c.r<aron(side*.085,-.021).r*.75 && c.g<c.r*.5),'Aron’s smile')
+    assert.ok(lips.every(c=>!(c.r>.7 && c.g>.7 && c.b>.7)),'teeth under the visor')
     const blond=back(.07*side,-.112)
     assert.ok(blond.r>blond.g && blond.g>blond.b && blond.r>.5,'Aron’s blond hair')
   }

@@ -2,7 +2,6 @@
   background:linear-gradient(#041326ed,#03162c7a 24%,#04182c3d 52%,#03132ab8 72%,#041022fb 92%),
     url('./brekka-cover.webp') 60% center/cover no-repeat;
 }
-[data-screen=players] .cover .grille {display:none}
 .player-count {
   position:absolute;left:var(--pad);right:var(--pad);top:19vh;bottom:15vh;
   display:flex;align-items:stretch;justify-content:center;gap:min(4.4vw,7vh);

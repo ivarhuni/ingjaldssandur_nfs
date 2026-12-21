@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { Parts, type Point } from './story-machinery-parts'
 import type { RollShape, RollState } from './piece-orbit'
@@ -53,7 +54,7 @@ function band(p: Parts, list: readonly Row[], hex: number, x0: number, y0: numbe
     const point = list[i].at(T.MathUtils.lerp(x0, x1, k / across), T.MathUtils.lerp(y0, y1, k / across))
     position.setXYZ(i * (across + 1) + k, point.x, point.y, point.z)
   }
-  g.computeVertexNormals()
+  fastNormals(g)
   p.add(hex, g)
 }
 
@@ -131,7 +132,7 @@ function wedge(p: Parts, track: Track, shape: RollShape, geometry: OrbitGeometry
 function quad(p: Parts, hex: number, corners: readonly T.Vector3[], facing: T.Vector3) {
   const g = new T.PlaneGeometry(1, 1)
   corners.forEach((c, i) => g.getAttribute('position').setXYZ(i, c.x, c.y, c.z))
-  g.computeVertexNormals()
+  fastNormals(g)
   if (new T.Vector3().fromBufferAttribute(g.getAttribute('normal') as T.BufferAttribute, 0).dot(facing) < 0) {
     const index = g.getIndex()!
     for (let i = 0; i < index.count; i += 3) {
@@ -139,7 +140,7 @@ function quad(p: Parts, hex: number, corners: readonly T.Vector3[], facing: T.Ve
       index.setX(i + 1, index.getX(i + 2))
       index.setX(i + 2, a)
     }
-    g.computeVertexNormals()
+    fastNormals(g)
   }
   p.add(hex, g)
 }

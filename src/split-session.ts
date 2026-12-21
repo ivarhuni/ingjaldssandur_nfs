@@ -1,9 +1,11 @@
 import type { Soundtrack } from './audio'
 import type { DriverPair } from './finish-pair'
+import type { Handicap } from './handicap'
 import type { Race } from './race'
 import { Motion } from './replay'
 import type { SplitControls, SplitDrive } from './split-controls'
 import { SplitHud, type SeatHints } from './split-hud'
+import type { SplitChoice } from './split-layout'
 import { SplitRace } from './split-race'
 import type { Stage } from './stage'
 import type { Drive, Tune } from './types'
@@ -42,6 +44,7 @@ export class SplitClock {
       if(last?.reset) now.reset=true
       if(last?.handbrakeTap) now.handbrakeTap=true
       if(last?.item) {now.item=true;now.itemBack=last.itemBack}
+      if(last?.itemNext) now.itemNext=true
     }
     this.remainder+=dt
     this.pending=drives
@@ -49,7 +52,10 @@ export class SplitClock {
       tick(this.sample(0,drives[0]),this.sample(1,drives[1]))
       this.remainder-=period
       this.pending=undefined
-      for(const drive of drives) drive.item=drive.itemBack=drive.reset=false
+      for(const drive of drives) {
+        drive.item=drive.itemBack=drive.reset=false
+        if(drive.itemNext) drive.itemNext=false
+      }
     }
     return this.remainder/period
   }
@@ -63,21 +69,23 @@ export class SplitSession {
   private readonly hud:SplitHud
   private hints:readonly [SeatHints,SeatHints]
 
-  constructor(host:HTMLElement,readonly controls:SplitControls,first:Race,tune:Tune,drivers:DriverPair) {
-    this.grid=new SplitRace(first,tune,drivers[1].id)
+  constructor(host:HTMLElement,readonly controls:SplitControls,first:Race,tune:Tune,drivers:DriverPair,handicap:Handicap=0,layout:SplitChoice='side') {
+    this.grid=new SplitRace(first,tune,drivers[1].id,handicap)
     this.top=new Motion(first,true)
     this.bottom=new Motion(this.second,true)
-    this.hud=new SplitHud(host,drivers)
+    this.hud=new SplitHud(host,drivers,undefined,layout)
     this.hints=this.bindings()
   }
 
   get second() {return this.grid.second}
+  /** A layout chosen from the pause menu. The stage takes it too (Stage.setSplitLayout). */
+  setLayout(layout:SplitChoice) {this.hud.setLayout(layout)}
   private bindings() {
     const devices=this.controls.devices
     const seat=(i:0|1):SeatHints=>({
       controller:devices[i], use:this.controls.binding(i,'item'),
       brakeKey:this.controls.binding(i,'handbrake'), rearKey:this.controls.binding(i,'itemBack'),
-      boostKey:this.controls.binding(i,'boost'), aiming:false,
+      boostKey:this.controls.binding(i,'boost'), switchKey:this.controls.binding(i,'itemNext'), aiming:false,
     })
     return [seat(0),seat(1)] as const
   }
@@ -106,9 +114,9 @@ export class SplitSession {
     const [top,bottom]=this.hints
     top.aiming=this.controls.aimingBack(0)
     bottom.aiming=this.controls.aimingBack(1)
-    this.hud.update(first,second,top,bottom)
-    // One shared engine mix. Follow the remaining driver after P1 finishes.
-    audio.update(dt,first.player.finished===null?first:second)
+    this.hud.update(first,second,top,bottom,stage.splitFrame)
+    // Keep the two seats and their shared item cursor stable through both finishes.
+    audio.update(dt,first,true,undefined,second)
     return this.grid.done
   }
 

@@ -48,14 +48,15 @@ test('Road 624 keeps farms in the valley and clears the Áin crossing', () => {
     }
   })
   assert.ok(walls > 200 && poles > 0 && ruins > 0)
-  // The only structure drawn up here is Guðnabúð and its contact shadow.
+  // The only structure drawn up here is Guðnabúð and its contact shadow. All
+  // the glass of the valley's signs is one draw, with the hut's own beacon.
   const hut = farms.getObjectByName('Sandsheiði · Neyðarskýli')
   assert.ok(hut instanceof LOD)
-  assert.equal(atStation(farms,0).draws,2)
+  assert.equal(atStation(farms,0).draws,3)
   hut.visible = false
-  assert.equal(atStation(farms,0).draws,0)
+  assert.equal(atStation(farms,0).draws,1)
   hut.visible = true
-  assert.equal(atStation(farms,600).draws,0)
+  assert.equal(atStation(farms,600).draws,1)
   const valley = atStation(farms,6400)
   assert.ok(valley.draws > 0 && valley.triangles < 100000)
 })

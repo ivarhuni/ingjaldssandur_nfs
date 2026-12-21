@@ -1,10 +1,20 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Parts, pivot, dark, steel, yellow, ivory, tau } from './story-machinery-parts'
-import { axle, cabin, charcoal, contactShade, ease, guards, ink, orange, ram, sides, stack, stairs, tracks, truckPlates, worn } from './roadworks-machines-parts'
-import { scoopRelease, stone } from './roadworks-site-gravel'
+import { axle, cabin, type Cab, charcoal, contactShade, ease, guards, ink, orange, ram, sides, stack, stairs, tracks, truckPlates, worn } from './roadworks-machines-parts'
+import { stone } from './roadworks-site-gravel'
+
+const scoopRelease=.68
 
 export type MachineKind='tracked'|'wheeled'|'hauler'|'truck'|'dozer'|'roller'
-type Rig=(time:number,distance:number,steer:number,work:number,load:number)=>void
+// What the mission asks of a rig beyond the dig cycle. slam: the boulder
+// stroke (0 to 1); legs: outriggers planted (1); tilt: the bed (0 down, 1
+// full); shake: bed or drum jitter (0 to 1); blade: down (1); answer: the
+// finisher's horn-answer move (0 to 1); active: the child's machine.
+export type Pose={slam:number,legs:number,tilt:number,shake:number,blade:number,answer:number,
+  active:boolean,reverse:boolean,fill:number}
+type Rig=(time:number,distance:number,steer:number,work:number,load:number,pose:Pose)=>void
+export const restPose=():Pose=>({slam:0,legs:0,tilt:-1,shake:0,blade:-1,answer:0,active:false,reverse:false,fill:-1})
 
 function vents(g:Parts,w:number,y:number,z:number,count:number) {
   g.box(ink,[w,count*.085+.04,.052],[0,y,z])
@@ -24,13 +34,14 @@ function excavator(root:T.Group,tracked:boolean):Rig {
   hull.bar(ink,.92,[0,1.08,0],[0,1.183,0],36)
   const groundRig=tracked?[tracks(root,hull,1.14,1.515,.62,color)]:
     [-1.274,1.274].map(z=>axle(root,hull,z,1.107,.544,.5,z<0,steel))
-  if(!tracked)for(const s of sides) {
-    hull.box(ink,[.615,.105,3.87],[s*1.125,1.11,0],.052)
-    hull.box(orange,[.62,.055,3.819],[s*1.125,1.174,0])
-    for(const d of sides){
-      hull.bar(ink,.09,[s*.846,.695,d*1.768],[s*1.324,.278,d*1.768])
-      hull.box(steel,[.37,.122,.375],[s*1.324,.278,d*1.768],.02)
+  let outriggers:((legs:number)=>void)|undefined
+  if(!tracked) {
+    for(const s of sides) {
+      hull.box(ink,[.615,.105,3.87],[s*1.125,1.11,0],.052)
+      hull.box(orange,[.62,.055,3.819],[s*1.125,1.174,0])
+      for(const d of sides)hull.box(ink,[.2,.26,.3],[s*.846,.695,d*1.768],.03)
     }
+    outriggers=legs(root)
   }
   hull.finish(root,'Undercarriage')
   const swivel=pivot(root,'Turntable',0,1.18,0)
@@ -45,7 +56,7 @@ function excavator(root:T.Group,tracked:boolean):Rig {
   g.box(color,[.596,.358,1.109],[.987,.355,-.638],.069)
   for(let i=0;i<8;i++)g.box(ink,[.294,.019,.046],[.961,1.192,.578+i*.112])
   stack(g,1.036,.805,.42,.93)
-  const beacon=cabin(swivel,g,-.713,.165,-.587,1.128,1.828,1.878,color)
+  const beacon=cabin(swivel,g,-.713,.165,-.587,1.128,1.828,1.878,color,root)
   g.pipe(yellow,.027,[[1.24,.48,-1.095],[1.24,1.215,-1.08],[1.24,1.24,.13],[1.24,1.07,.213]])
   g.box(ink,[.39,.174,.085],[1.038,.429,-1.2],.027)
   g.box(ivory,[.283,.092,.024],[1.038,.429,-1.244])
@@ -85,13 +96,19 @@ function excavator(root:T.Group,tracked:boolean):Rig {
   } else g.oval(0x876846,[.47,.283,.352],[0,0,0])
   const soil=g.finish(scoop,'Excavated soil')
   if(!tracked)soil.position.set(0,-.488,.047)
-  return (time,metres,steer,work)=>{
-    beacon(time)
+  return (time,metres,steer,work,_load,pose)=>{
+    beacon(time,pose.active)
+    outriggers?.(pose.legs)
     for(const drive of groundRig)drive(metres,steer)
     const inCut=ease(work,.017,.242),dig=ease(work,.227,.475),raise=ease(work,.459,.635)
     const tip=ease(work,.656,.802),back=ease(work,.81,1)
-    const forward=3.12+1.51*inCut-1.525*dig+1*raise-.985*back
-    const y=1.621-.808*inCut+.162*dig+1.56*raise-.914*back
+    // The slam: boom high, a fast drop onto the boulder, a rebound.
+    const s=pose.slam,lift=ease(s,0,.35)-ease(s,.35,.45)+.32*ease(s,.45,.58)-.32*ease(s,.62,1)
+    const drop=ease(s,.35,.45)-ease(s,.6,1)
+    // The finisher's answer: the boom rises and the bucket waves.
+    const wave=Math.sin(Math.PI*Math.min(1,pose.answer))
+    const forward=3.12+1.51*inCut-1.525*dig+1*raise-.985*back+1.2*(lift+drop)+.4*wave
+    const y=1.621-.808*inCut+.162*dig+1.56*raise-.914*back+1.9*lift-.15*drop+2.1*wave
     const dz=forward-.45,dy=y-1.576,hyp=Math.hypot(dz,dy)
     const azimuth=Math.atan2(dy,dz)
     const theta=azimuth+Math.acos(T.MathUtils.clamp((a*a+hyp*hyp-b*b)/(2*a*hyp),-1,1))
@@ -101,7 +118,7 @@ function excavator(root:T.Group,tracked:boolean):Rig {
     stick.rotation.x=psi-theta
     // Curl the teeth up as the stick retracts. At the spoil heap the lip
     // rolls back below the heel, so gravity can carry the load out.
-    scoop.rotation.x=-psi+.41*(1-inCut)-.66*dig+1.97*tip-.9*back
+    scoop.rotation.x=-psi+.41*(1-inCut)-.66*dig+1.97*tip-.9*back-.9*(lift+drop)+.7*wave*Math.sin(time*9)
     ram1();ram2();ram3()
     if(tracked) {
       // Each stone has 20 triangles. Release the near crown last, behind the tipped bucket.
@@ -110,10 +127,52 @@ function excavator(root:T.Group,tracked:boolean):Rig {
       soil.geometry.setDrawRange(0,60*left)
       soil.position.z=.19*(1-dig+ease(work,.656,scoopRelease))
     } else {
-      const fill=dig-tip
+      // A giant scoop heaps above the rim.
+      const fill=(dig-tip)*(pose.fill>0?pose.fill:1)
       soil.visible=fill>.008
-      soil.scale.y=Math.max(.01,fill)
+      soil.scale.set(1,Math.max(.01,fill),1)
+      if(fill>1)soil.scale.set(1+.15*(fill-1),fill,1+.1*(fill-1))
     }
+  }
+}
+
+// Four outrigger legs, one draw. Folded for travel (pads 0.2 m clear of the
+// ground), splayed and planted at a stop (pads on the ground).
+export const outriggerPlanted=.785, outriggerFolded=1.35
+function legs(root:T.Group) {
+  const g=new Parts()
+  const length=.9
+  g.bar(ink,.075,[0,0,0],[0,-length,0],8)
+  g.bar(steel,.045,[0,-.15,0],[0,-length+.04,0],8)
+  g.bar(orange,.08,[0,-.08,0],[0,-.3,0],8)
+  // The pad sits level when the leg is planted at 45 degrees.
+  const pad=new Parts()
+  pad.box(steel,[.42,.09,.42],[0,0,0],.02)
+  pad.box(ink,[.44,.03,.44],[0,-.045,0])
+  pad.bar(ink,.05,[0,.02,0],[0,.13,0],8)
+  const disc=pad.finish(root,'pad')
+  const arm=g.finish(root,'arm')
+  root.remove(disc,arm)
+  const geometry=mergeGeometries([arm.geometry,disc.geometry.rotateZ(-outriggerPlanted).translate(0,-length,0)])
+  const leg=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({vertexColors:true,metalness:.3,roughness:.45,side:T.DoubleSide}),4)
+  leg.name='Outrigger legs'
+  leg.boundingSphere=new T.Sphere(new T.Vector3(0,.4,0),2.6)
+  root.add(leg)
+  const m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),at=new T.Vector3(),scale=new T.Vector3()
+  let last=-1
+  return (planted:number)=>{
+    if(planted===last)return
+    last=planted
+    const angle=outriggerFolded+(outriggerPlanted-outriggerFolded)*ease(planted,0,1)
+    let i=0
+    // The left legs are the right ones mirrored.
+    for(const s of sides)for(const d of sides) {
+      e.set(0,0,angle)
+      m.compose(at.set(0,0,0),q.setFromEuler(e),scale.set(1,1,1))
+      m.premultiply(new T.Matrix4().makeScale(s,1,1)).setPosition(s*.846,.695,d*1.768)
+      leg.setMatrixAt(i++,m)
+    }
+    leg.instanceMatrix.needsUpdate=true
   }
 }
 
@@ -130,8 +189,8 @@ function tipper(root:T.Group,articulated:boolean):Rig {
   const front=axle(root,g,-2.455,half,r,tyre,!articulated,articulated?yellow:steel)
   g.box(ink,[1.615,.487,3.652],[0,r+.264,-1.865],.083)
   const beacon=articulated?
-    cabin(root,g,0,1.595,-1.884,1.775,1.661,1.801,cap):
-    cabin(root,g,0,1.22,-2.584,2.413,2.051,2.07,cap)
+    cabin(root,g,0,1.595,-1.884,1.775,1.661,1.801,cap,root):
+    cabin(root,g,0,1.22,-2.584,2.413,2.051,2.07,cap,root)
   if(articulated){
     g.profile(yellow,1.974,0,[[-3.679,1.08],[-3.665,1.684],[-3.402,2.089],[-2.692,2.208],[-2.531,1.252]],.064)
     g.box(ink,[1.473,.62,.124],[0,1.451,-3.692],.055)
@@ -197,26 +256,44 @@ function tipper(root:T.Group,articulated:boolean):Rig {
   g.box(ink,[.94,.288,.1],[0,-.317,.1],.025)
   g.finish(flap,'Tailboard')
   truckPlates(root,flap)
-  g.box(0x86654b,[w*1.85,.888,length*.925],[0,.449,-length*.512],.113)
-  for(let i=0;i<32;i++) {
-    const side=Math.sin(i*17.9),z=Math.cos(i*1.39)
-    g.add(i%2?0x99745a:0x776156,new T.DodecahedronGeometry(.27)
-      .scale(1.095,.775,1.48).rotateY(i).translate(side*w*.65,.917+.247*(1-Math.abs(side*z)),-length*(.5+z*.322)))
+  if(articulated) {
+    // New stone for the holes: pale and angular, unlike the dark rounded
+    // rocks the excavator lifted out.
+    g.box(0xa79a88,[w*1.85,.888,length*.925],[0,.449,-length*.512],.113)
+    for(let i=0;i<30;i++) {
+      const side=Math.sin(i*17.9),z=Math.cos(i*1.39)
+      g.add([0xd8d0c2,0xc4baa9,0xe6dfd2,0xb8ad9b][i%4],new T.OctahedronGeometry(.25)
+        .scale(1.2,.8,1.3).rotateY(i*.7).rotateX(i*.3).translate(side*w*.66,.93+.24*(1-Math.abs(side*z)),-length*(.5+z*.322)))
+    }
+  } else {
+    // Fine gravel, heaped along the middle of the bed.
+    const heap=new T.CylinderGeometry(1,1,length*.9,18,1,false,0,Math.PI).rotateZ(Math.PI/2).rotateY(Math.PI/2)
+      .scale(1,.55,1).translate(0,.86,-length*.5)
+    g.add(0xd9c7a4,heap)
+    g.box(0xcbb791,[w*1.86,.86,length*.92],[0,.43,-length*.51],.1)
+    for(let i=0;i<14;i++)g.add(0xe7d8b8,new T.SphereGeometry(.16,6,4).scale(1.4,.5,1.2)
+      .translate(Math.sin(i*2.1)*w*.55,1.08+.1*Math.cos(i*3),-length*(.12+.76*i/13)))
   }
-  const cargo=g.finish(tip,'Gravel cargo')
+  const cargo=g.finish(tip,articulated?'Stone cargo':'Gravel cargo')
   cargo.position.y=.104
-  return (time,distance,steer,work,load)=>{
+  // White reverse lamps either side of the tailboard.
+  const lamps=new Parts()
+  for(const s of sides)lamps.box(0xffffff,[.2,.12,.04],[s*(w-.12),floor-.5,3.53+offset],.02)
+  const reversing=lamps.finish(back,'Reverse lamps',new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}))
+  return (time,distance,steer,work,load,pose)=>{
     if(articulated)back.rotation.y=steer*.361
     front(distance,steer)
     for(const turn of rear)turn(distance,steer)
-    const lift=ease(work,.085,.431)-ease(work,.68,.98)
-    tip.rotation.x=lift*.909
-    flap.rotation.x=-1.489*lift
+    const lift=pose.tilt>=0?pose.tilt:ease(work,.085,.431)-ease(work,.68,.98)
+    const jitter=pose.shake*.035*Math.sin(time*47)
+    tip.rotation.x=lift*.909+jitter+.25*Math.sin(Math.PI*Math.min(1,pose.answer))
+    flap.rotation.x=-1.489*Math.min(1,lift*1.6)+jitter*3
     hinge()
     cargo.visible=load>.005
     cargo.scale.y=Math.max(.015,load)
     cargo.scale.z=.48+.52*load
-    beacon(time)
+    reversing.visible=pose.reverse&&Math.sin(time*5)>-.6
+    beacon(time,pose.active)
   }
 }
 
@@ -229,7 +306,7 @@ function compact(root:T.Group,dozer:boolean):Rig {
   g.box(ink,[1.866,.45,3.537],[0,.884,dozer?0:.545],.1)
   g.profile(color,1.852,0,[[z-.981,1],[z-.934,1.569],[z-.717,1.917],[z+.674,1.918],[z+.889,1.68],[z+.933,1.008]],.053)
   g.box(color,[2.192,.218,dozer?3.141:2.998],[0,1.308,dozer?0:.874],.06)
-  const beacon=cabin(root,g,0,1.381,dozer?.667:.021,1.661,1.481,1.756,color)
+  const beacon=cabin(root,g,0,1.381,dozer?.667:.021,1.661,1.481,1.756,color,root)
   stack(g,.688,1.617,z+(dozer?-.171:.293),1.218)
   for(const s of sides){
     g.bar(color,.039,[x*s,1.415,z-.465],[x*s,1.972,z-.465])
@@ -256,10 +333,11 @@ function compact(root:T.Group,dozer:boolean):Rig {
     g.box(yellow,[3.392,.108,.215],[0,.799,-3.043],.029)
     guards(g,1.362,.689,-3.153,.404,-1)
     g.finish(rocker,'Curved blade and wear strip')
-    return (time,distance,steer,work)=>{
-      beacon(time)
+    return (time,distance,steer,work,_load,pose)=>{
+      beacon(time,pose.active)
       rig(distance,steer)
-      rocker.rotation.x=.154*(1-ease(work,.016,.146)+ease(work,.759,.983))
+      const down=pose.blade>=0?pose.blade:ease(work,.016,.146)-ease(work,.759,.983)
+      rocker.rotation.x=.154*(1-down)+.35*Math.sin(Math.PI*Math.min(1,pose.answer))
       for(const update of arms)update()
     }
   }
@@ -287,14 +365,15 @@ function compact(root:T.Group,dozer:boolean):Rig {
   }
   g.box(worn,[2.101,.009,.047],[0,.855,0])
   g.finish(barrel,'Steel drum and seam',new T.MeshStandardMaterial({vertexColors:true,roughness:.386,metalness:.429}))
-  return (time,distance,steer,work)=>{
-    beacon(time)
+  return (time,distance,steer,_work,_load,pose)=>{
+    beacon(time,pose.active)
     rig(distance,steer)
     fork.rotation.y=-steer*.298
     barrel.rotation.x=-distance/.854
-    // The vibratory drum moves vertically by millimetres during the pass.
-    // A stopped drum cannot spin through the gravel.
-    fork.position.y=-.007*Math.sin(time*57)*Math.sin(Math.PI*work)
+    // The vibrating drum shakes three centimetres, enough to see from the
+    // drive camera; the cab stays still.
+    fork.position.y=.03*Math.sin(time*57)*pose.shake
+    fork.position.x=.012*Math.sin(time*43)*pose.shake
   }
 }
 
@@ -304,11 +383,13 @@ export function makeRoadMachine(kind:MachineKind) {
   const pose=kind==='tracked'||kind==='wheeled'?excavator(root,kind==='tracked'):
     kind==='hauler'||kind==='truck'?tipper(root,kind==='hauler'):compact(root,kind==='dozer')
   let time=0,distance=0
-  function update(dt:number,speed:number,steer:number,work:number,load=1) {
+  const rest=restPose()
+  function update(dt:number,speed:number,steer:number,work:number,load=1,extra?:Partial<Pose>) {
     time+=dt
     distance+=speed*dt
-    pose(time,distance,T.MathUtils.clamp(steer,-1,1),T.MathUtils.clamp(work,0,1),T.MathUtils.clamp(load,0,1))
+    pose(time,distance,T.MathUtils.clamp(steer,-1,1),T.MathUtils.clamp(work,0,1),T.MathUtils.clamp(load,0,1),
+      extra?{...rest,...extra}:rest)
   }
   update(0,0,0,0)
-  return {root,update}
+  return {root,update,kind,cab:root.userData.cab as Cab}
 }

@@ -44,9 +44,10 @@ const drawings = {
   radio:'M11 9V2M8 9h14v21H8ZM11 13h8v6h-8ZM11 23h8M11 26h8M25 6q3 3 0 6M28 3q5 6 0 12',
 }
 const icon=(id:keyof typeof drawings)=>`<svg aria-hidden="true" focusable="false" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="${drawings[id]}"/></svg>`
+export { icon as storyIcon }
 const chapterLabel=()=>tr('Chapter','Kafli')
 
-export function storyPicker(selected:number, completed:readonly string[], checkpoints?:Partial<Record<StoryId,{step:number}>>|null,motion=true) {
+export function storyPicker(selected:number, completed:readonly string[], checkpoints?:Partial<Record<StoryId,{step:number}>>|null,motion=true,films='') {
   const total=storyBook.filter(c=>completed.includes(c.id)).length
   const chapters=storyBook.map((chapter,i)=>{
     const done=completed.includes(chapter.id), resume=checkpoints?.[chapter.id]
@@ -76,7 +77,7 @@ export function storyPicker(selected:number, completed:readonly string[], checkp
     <nav class="menu story-menu" aria-label="${tr('Chapters','Kaflar')}">
       ${christmasEntry(motion)}
       ${chapters}
-      <button class="story-garage" data-act="garage">${icon('barn')} ${tr('Barn at Brekka','Hlaða á Brekku')}</button>
+      <button class="story-garage" data-act="garage">${icon('barn')} ${tr('Barn at Brekka','Hlaða á Brekku')}</button>${films}
     </nav>
   </section>`
 }

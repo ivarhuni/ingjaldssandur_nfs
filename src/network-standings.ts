@@ -1,4 +1,5 @@
 import { cars } from './cars'
+import { handicapBadge } from './handicap-view'
 import { tr } from './i18n'
 import type { LanRace } from './lan'
 import { circuitOrder, lapPercent } from './network-circuit-sim'
@@ -20,7 +21,7 @@ export function standingsMarkup(link?:Pick<LanRace,'mode'|'trackId'|'players'|'s
     const time=seat.finished!==null?clock(seat.finished):
       (seat.left?tr('Left','Hætti'):tr('DNF','Tími úti'))+' · '+lapPercent(seat.distance,track.length)+'%'
     return '<li'+(local?' aria-current="true"':'')+'><i>'+String(i+1).padStart(2,'0')+'</i>'+
-      '<div><b>'+text(player.name)+'</b><small>'+text(plate??'')+'</small></div>'+
+      '<div><b>'+text(player.name)+'</b><small>'+text(plate??'')+'</small></div>'+handicapBadge(player.handicap)+
       (local?'<em>'+tr('You','Þú')+'</em>':'')+'<strong>'+time+'</strong></li>'
   })
   return '<section class="lan-results"><h3>'+text(track.name)+'<span>'+tr('Results','Úrslit')+

@@ -14,6 +14,8 @@ const clamp = (x:number) => Math.min(1,Math.max(0,x))
 export type StuntLayers = {
   impact(t:number, kind:ImpactKind, intensity:number):void
   setPiece(t:number, kind:SetPieceKind, seconds:number, strength:number):void
+  // The car going into water. Without it only the spray below is heard.
+  splash?(t:number, intensity:number, pan:number):void
 }
 const noKeys:readonly {at:number,pitch:number}[] = []
 // A landing reaches full weight after this long in the air.
@@ -189,6 +191,8 @@ export class StuntSound {
       s.burst(out,rear,1260,.76,.209,.34*k,.12,.013)
       s.duckMusic?.(t,2+3*weight,.1,.5)
     } else {
+      // The hole the car makes, its bubbles and the rain back down.
+      this.layers?.splash?.(t,clamp(.25+.75*k),0)
       // A bow wave, then two asymmetrical fans breaking off the tyres.
       s.burst(out,t,410,.53,.36,.64*k,0,.024)
       s.burst(out,t+.025,2130,.68,.43,.39*k,-.61,.046)

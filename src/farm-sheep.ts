@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { Frame } from './farm-kit'
 import type { SkyLight } from './sky'
@@ -97,7 +98,7 @@ function sheepSkin() {
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.setAttribute('part',new T.Float32BufferAttribute(parts,3))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   return geometry
 }
 

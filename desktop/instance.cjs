@@ -20,4 +20,14 @@ function focusWindow(win) {
   win.focus()
 }
 
-module.exports = { claimInstance, focusWindow }
+// The release checks relaunch the game many times on a Mac somebody is using.
+// SANDUR_LAUNCH_INACTIVE=1 or --sandur-launch-inactive shows the window
+// without asking for focus. Players never set either.
+const launchInactive = (env, argv) => env.SANDUR_LAUNCH_INACTIVE === '1' || argv.includes('--sandur-launch-inactive')
+
+function firstShow(win, inactive) {
+  if (inactive) win.showInactive()
+  else win.show()
+}
+
+module.exports = { claimInstance, focusWindow, launchInactive, firstShow }

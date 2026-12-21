@@ -1,0 +1,62 @@
+{
+  "i-fyrra-arelia-1": {
+    "speaker": "arelia",
+    "text": "Í fyrravetur ...",
+    "duration": 1.3319,
+    "file": "i-fyrra-arelia-1.mp3"
+  },
+  "i-fyrra-sigurvins-1": {
+    "speaker": "sigurvins",
+    "text": "Útvarp Sandur! Þetta er Neonnóttin!",
+    "duration": 2.5008,
+    "file": "i-fyrra-sigurvins-1.mp3"
+  },
+  "i-fyrra-betty-1": {
+    "speaker": "betty",
+    "text": "Viðbúnir ... tilbúnir ...",
+    "duration": 1.413,
+    "file": "i-fyrra-betty-1.mp3"
+  },
+  "i-fyrra-betty-2": {
+    "speaker": "betty",
+    "text": "NÚ!",
+    "duration": 0.4958,
+    "file": "i-fyrra-betty-2.mp3"
+  },
+  "s01-myrkrid-1": {
+    "speaker": "arelia",
+    "text": "Engin ljós. Engin Neonnótt.",
+    "duration": 1.8654,
+    "file": "s01-myrkrid-1.mp3"
+  },
+  "title-vorid-eftir": {
+    "speaker": "arelia",
+    "text": "Vorið eftir.",
+    "duration": 0.8475,
+    "file": "title-vorid-eftir.mp3"
+  },
+  "s01-myrkrid-3": {
+    "speaker": "arelia",
+    "text": "Nema einhver kveiki þau aftur.",
+    "duration": 1.6044,
+    "file": "s01-myrkrid-3.mp3"
+  },
+  "s01-end-1": {
+    "speaker": "arelia",
+    "text": "Komið eitt ljós! Sjáðu, Aron!",
+    "duration": 1.6842,
+    "file": "s01-end-1.mp3"
+  },
+  "s01-end-2": {
+    "speaker": "sigurvins",
+    "text": "Útvarp Sandur er komið í loftið!",
+    "duration": 1.5042,
+    "file": "s01-end-2.mp3"
+  },
+  "s01-end-3": {
+    "speaker": "arelia",
+    "text": "Já, já, Logi minn. Bikarinn átt þú. Ennþá.",
+    "duration": 2.8336,
+    "file": "s01-end-3.mp3"
+  }
+}

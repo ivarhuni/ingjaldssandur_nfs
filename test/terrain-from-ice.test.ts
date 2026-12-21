@@ -110,3 +110,12 @@ test('winter sparkles use the existing ground print and fade before the coarser 
   assert.equal(widths.length,2)
   assert.ok(Number(widths[0][1])>Number(widths[1][1]))
 })
+
+test('winter keeps the full snow load on the faces round the farm', () => {
+  // The farm melt is the summer home field's thaw. Under WINTER it is off,
+  // so cover grows with height near Brekka as it does across the valley.
+  const block = snowBasins.match(/float melt = ([\s\S]*?)load -= melt/)?.[1]
+  assert.ok(block)
+  assert.match(block,/#ifdef WINTER\s*(?:\/\/[^\n]*\s*)*melt = 0\.;\s*#endif/)
+  assert.match(snowBasins,/snow \*= 1\. - \.51 \* melt/)
+})

@@ -52,11 +52,15 @@ function rumbleRequest(index, effect) {
 // messages. A host that ran for `stableMs` starts the count again.
 // `awake`, a displayKeeper, is optional. Returns rumble(index, effect) for
 // the game's motor requests, which reach SDL only while the window has
-// focus. A request that stops the motors always passes.
+// focus. A request that stops the motors always passes. With `scanAtStart`
+// a new host scans for devices before the window has had focus, so a check
+// that opens the game without focus still exercises SDL. Nothing it finds
+// reaches the game until the window has focus.
 function startInput(win, {
   library, spawn = forkHost, awake,
   later = setTimeout, cancel = clearTimeout, now = Date.now, warn = console.warn,
   backoff = [500, 2000, 8000], stableMs = 60000, silenceMs = 5000, startMs = 30000, lateMs = 3000,
+  scanAtStart = false,
 }) {
   let host
   let closed = false
@@ -112,7 +116,7 @@ function startInput(win, {
     child.on('message', message => receive(child, message))
     child.on('error', error => ended(child, error))
     child.once('exit', (code, signal) => ended(child, signal ?? code))
-    tell({ type: 'focus', focused: focused() })
+    tell({ type: 'focus', focused: scanAtStart || focused() })
   }
 
   function receive(child, message) {

@@ -3,12 +3,12 @@ import { tr } from './i18n'
 import { road624 } from './road-624'
 
 export type FlightId='heli'|'plane'|'haywing'
-export type FlightAction='takeoff'|'ring'|'search'|'lift'|'deliver'|'mail'|'gust'|'streamer'|'approach'|'land'
+export type FlightAction='takeoff'|'ring'|'search'|'lift'|'deliver'|'mail'|'gust'|'streamer'|'approach'|'land'|'touchdown'
 export type FlightGround=(x:number,z:number)=>number
 type Site={x:number,z:number}
 export type FlightGoal=Site & {
   y:number,yaw:number,radius:number,action:FlightAction,readonly place:string
-}
+} & Extra
 
 export function flightTitle(id:FlightId) {
   if(id==='heli')return tr('Helicopter rescue','Þyrlubjörgun')
@@ -28,24 +28,37 @@ const end='Sæbólsvík'
 const hall='Samkomuhúsið'
 const valley='Ingjaldssandur'
 
-type Mark=Site & {rise:number,action:FlightAction,place:string}
-function mark(x:number,z:number,rise:number,place:string,action:FlightAction='ring'):Mark {
-  return {x,z,rise,action,place}
+// cruise caps guided height above the mark between gates, hold keeps the
+// hover that many seconds after its job, label names the job [en,is].
+type Extra={cruise?:number,hold?:number,label?:readonly [string,string]}
+type Mark=Site & {rise:number,action:FlightAction,place:string} & Extra
+function mark(x:number,z:number,rise:number,place:string,action:FlightAction='ring',extra:Extra={}):Mark {
+  return {x,z,rise,action,place,...extra}
 }
 function axis(distance:number,rise:number,action:FlightAction='ring') {
   const {x,z}=runway.at(distance)
   return mark(x,z,rise,strip,action)
 }
+// Þyrlubjörgun (spec heli section 4): Gummi's runaway Massey wheel from the
+// sand at Sæbólsvík to the apron, then Kolla's lamb from a gravel bar in Áin
+// to Brekka's home field, a lap of two gold rings and a landing on the pad.
+const pad=runway.at(60,-30)
+const low={cruise:6}
 const rescue=[
-  axis(220,35,'takeoff'),axis(540,58),axis(860,55),
-  mark(-719,-2460,52,'Sæból'),mark(-942,-2640,36,end,'search'),
-  mark(-1020,-2620,12,end,'lift'),mark(-861,-2450,12,'Sæból','deliver'),
-  mark(-482,-2250,64,'Sæból'),mark(-196,-1930,78,'Áin'),
-  mark(52,-1505,87,'Ástún'),mark(195,-1070,84,hall),
-  mark(237,-640,65,valley),mark(198,-255,47,'Brekka'),
-  mark(170,130,36,'Áin','search'),mark(236,165,12,'Áin','lift'),
-  mark(61,52,12,'Brekka','deliver'),mark(-178,-164,47,'Brekka'),
-  mark(-290,-465,59,'Áin'),axis(-470,55),axis(-200,38,'approach'),axis(312,0,'land'),
+  axis(220,35,'takeoff'),axis(430,52),axis(650,56),axis(860,52),
+  mark(-800,-2430,46,'Sæból'),mark(-942,-2640,36,end,'search'),
+  mark(-1000,-2700,12,end,'lift'),
+  mark(-926,-2493,44,'Sæból'),mark(-831,-2229,50,'Sæból'),mark(-747,-1994,50,strip),
+  mark(-663,-1759,46,strip),mark(-585,-1540,36,strip),
+  mark(pad.x,pad.z,12,strip,'deliver',{hold:2.5}),
+  mark(-300,-1450,20,'Áin','ring',low),mark(-130,-1200,20,'Áin','ring',low),
+  mark(-60,-1000,20,'Áin','ring',low),mark(-140,-800,20,'Áin','ring',low),
+  mark(-180,-600,20,'Áin','ring',low),mark(-170,-400,20,'Áin','ring',low),
+  mark(-200,-290,34,'Áin','search'),
+  mark(-196,-200,12,'Áin','lift',{label:['Winch up the lamb','Hífa lambið upp']}),
+  mark(-60,-80,12,'Brekka','deliver',{hold:2.5,label:['Lower the lamb','Láta lambið síga']}),
+  mark(60,-60,30,'Brekka'),mark(30,50,30,'Brekka'),
+  mark(-60,-30,14,'Brekka','touchdown'),
 ]
 const post=[
   axis(240,26,'takeoff'),axis(595,65),mark(-713,-2300,59,'Sæból'),
@@ -73,12 +86,12 @@ const festival=[
 const routes:Record<FlightId,readonly Mark[]>={heli:rescue,plane:post,haywing:festival}
 
 export function flightRoute(id:FlightId,ground:FlightGround):readonly FlightGoal[] {
-  return routes[id].map(({x,z,rise,place,action},i)=>{
+  return routes[id].map(({x,z,rise,place,action,...extra},i)=>{
     const prev=routes[id][i-1]??flightStart
     const yaw=Math.atan2(x-prev.x,prev.z-z)
     const radius=action==='ring'?26:action==='takeoff'||action==='approach'?21:
       action==='land'?9:id==='heli'?6:27
-    return {x,z,y:Math.max(0,ground(x,z))+rise,yaw,action,radius,
+    return {x,z,y:Math.max(0,ground(x,z))+rise,yaw,action,radius,...extra,
       get place(){return place===strip?tr('Airstrip',strip):place}}
   })
 }

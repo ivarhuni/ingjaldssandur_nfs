@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { airstrip, airstripFrame } from './airstrip'
 import { descentDrivesGLSL } from './descent-drives'
+import { drain, type Steps } from './steps'
 import { surveyRoads } from './tracks'
 
 // One metre per texel for the road and spur. The valley-wide pasture
@@ -18,6 +19,12 @@ const [road624, farmLane] = surveyRoads.slice(0,2).map(path =>
   path.map(([lon,lat]) => frame.project((lon-airstrip.lon)*45400,(airstrip.lat-lat)*111500)))
 
 // The same profile that tints the ground keeps roadside clutter off the lane.
+/** The painted lanes ahead of the ground that reads them. */
+export function* fieldSteps({ continuation }: FieldFrame): Steps<void> {
+  if (continuation) descentPixels ??= yield* paint(continuation)
+  else pixels ??= yield* paint()
+}
+
 export function onAirfieldRoad(runway: FieldFrame, x: number, z: number) {
   const {lateral,along} = runway.project(x,z)
   const u = Math.floor(lateral) - left, v = Math.floor(along) - south
@@ -26,11 +33,11 @@ export function onAirfieldRoad(runway: FieldFrame, x: number, z: number) {
 }
 
 function fieldPixels({ continuation }: FieldFrame) {
-  if (continuation) return descentPixels ??= paint(continuation)
-  return pixels ??= paint()
+  if (continuation) return descentPixels ??= drain(paint(continuation))
+  return pixels ??= drain(paint())
 }
 
-function paint(continuation?: Point) {
+function* paint(continuation?: Point): Steps<Uint8Array<ArrayBuffer>> {
   const data = new Uint8Array(width * height)
   const offset = (x: number, y: number) => (y - south) * width + x - left
   // Sample short overlapping discs rather than scanning a segment's whole
@@ -62,6 +69,7 @@ function paint(continuation?: Point) {
   const main = continuation ? [continuation, ...road624.filter(p => p.along > continuation.along)] : road624
   for (const [index, line] of [main, joinedLane].entries()) {
     for (let i = 1; i < line.length; i++) {
+      if (i % 4 === 0) yield
       const a = line[i-1], b = line[i]
       if (Math.max(a.along,b.along) < south || Math.min(a.along,b.along) > south + height) continue
       stroke(a,b,index===0?5.7:3.9)

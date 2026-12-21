@@ -131,6 +131,17 @@ export function clearAerial(by?: object) {
   owner = undefined
   setValues(none)
 }
+/** Remembers the look in force. Call the result to put it back, with its owner. */
+export function holdAerial() {
+  const by = owner, { aerialSun, aerialWarm, aerialFar } = aerialUniforms
+  const sun = { ...aerialSun.value }, warm = { ...aerialWarm.value }, far = { ...aerialFar.value }
+  return () => {
+    owner = by
+    Object.assign(aerialSun.value, sun)
+    Object.assign(aerialWarm.value, warm)
+    Object.assign(aerialFar.value, far)
+  }
+}
 function setValues(look: AerialLook) {
   const { aerialWarm, aerialFar } = aerialUniforms
   ;[aerialWarm.value.x, aerialWarm.value.y, aerialWarm.value.z] = look.warm

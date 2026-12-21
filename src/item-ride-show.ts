@@ -2,6 +2,7 @@ import * as T from 'three'
 import { build, type ItemModel } from './item-models'
 import { rideTime } from './item-ride'
 import type { MountFit } from './item-models'
+import { running } from './item-seam'
 import type { ItemShow } from './item-show'
 
 // How the Rakettureið looks: a sunburst rocket racked on the roof while
@@ -161,7 +162,9 @@ export const rideShow:ItemShow = {
     const model=view.model
     if(!model)return
     const cone=coneOf(model)
-    const riding=state.active==='ride' && state.activeLeft>0
+    const run=running(state,'ride'), riding=!!run && run.left>0
+    // Extra seconds are spent cruising high, between takeoff and landing.
+    const left=!run ? 0 : run.left<rideTime-rideRise ? run.left : Math.max(rideTime-rideRise,run.left-(run.level-1)*1.5)
     if(cone)cone.visible=riding && !view.hidden
     const time=view.motion ? view.time : 0
     if(!riding){
@@ -171,12 +174,12 @@ export const rideShow:ItemShow = {
     // Flying: the saddle under the car, the car lifted onto it.
     model.animate(time,1)
     const lift=view.fit.lift ?? model.anchors.saddle?.position.y ?? 1.48
-    const up=rideLift(state.activeLeft)
+    const up=rideLift(left)
     view.root.translateY(lift*up)
-    if(state.activeLeft>rideTime-rideRise)rack(model,view.fit,view.root,time,up)
+    if(left>rideTime-rideRise)rack(model,view.fit,view.root,time,up)
     if(cone){
       const flicker=view.motion ? .85+.15*Math.sin(view.time*47)+.1*Math.sin(view.time*31) : 1
-      cone.scale.set(1,1,flicker*(state.activeLeft>rideTime-.4 ? 1.5 : 1))
+      cone.scale.set(1,1,flicker*(left>rideTime-.4 ? 1.5 : 1))
     }
   },
 }

@@ -1,5 +1,6 @@
 import { cars, isTractor, makeTune } from './cars'
 import { airstrip, runwayFraction } from './airstrip'
+import { extraRoom } from './open-verges'
 import { bridge, descentWidth, isDescent, roadWidth } from './descent'
 import { kits, performance } from './performance'
 import { RaceItems, type PracticeRow } from './race-items'
@@ -23,10 +24,12 @@ import { BrekkaBell } from './brekka-bell'
 import { PinwheelGarden } from './pinwheel-garden'
 import { boostPending } from './nitro-wait'
 import { driverPace, driverSpec, type DriveSpec } from './driver-stats'
+import { handicapSpec, type Handicap } from './handicap'
 import type { DriverId } from './driver-roster'
 import { controlLocked, type ReactionMark } from './reaction-pose'
 import { rideFloor, rideShoulder } from './item-ride'
-import type { Car, Drive, Racer, Track, TrackFrame, Tune } from './types'
+import { stopRunning } from './item-seam'
+import type { Car, Drive, Racer, SlideState, Track, TrackFrame, Tune } from './types'
 
 export { kits } from './performance'
 
@@ -62,6 +65,24 @@ export function expandGrid(car: Car, firstThree: readonly Car[], seed: number, p
     field.push(deck.splice(index, 1)[0])
   }
   return field
+}
+
+/** The rivals of a race in grid order. The menu asks too, to build them ahead. */
+export function castGrid(car: Car, track: Track, familyRace: boolean, gridSize: 4 | typeof localGridSize = localGridSize,
+  rivals?: readonly Car[]): Car[] {
+  const preserveGrid = !rivals && (familyRace || gridSize === 4)
+  const pool = preserveGrid && originalFleet.some(c => c.id === car.id) ? originalFleet : cars
+  const opponents = pool.filter(c => c.id !== car.id)
+  const roadCars = opponents.filter(c => !isTractor(c))
+  const tractors = opponents.filter(isTractor)
+  const seed = Math.abs(Math.trunc(track.seed))
+  const first = roadCars.splice(seed % roadCars.length, 1)[0]
+  const field = [first, roadCars[(seed * 3 + 1) % roadCars.length]]
+  field.splice(seed % 3, 0, tractors[(seed * 7 + 3) % tractors.length])
+  // A saved Cup owns its entire roster, including four-car legacy saves.
+  return rivals
+    ? rivals.length >= localGridSize - 1 ? rivals.slice(0, localGridSize - 1) : field.map((c, i) => rivals[i] ?? c)
+    : gridSize === localGridSize ? expandGrid(car, field, seed, pool) : field
 }
 
 // A clear bonnet's length across rows, even for the long wagons. Stagger
@@ -115,13 +136,30 @@ class Chassis implements Racer {
   carry = 0
   reaction: ReactionMark | null = null
   react = 0
+  rpm?: number
+  slide?: SlideState
   readonly halfWidth: number
   readonly halfLength: number
 
   constructor(readonly car: Car, public distance: number, public lateral: number,
-    private readonly track: Track, readonly boostTop: number) {
+    private readonly track: Track, readonly boostTop: number, readonly wind = 1) {
     this.halfWidth = car.id === 'motorbike' ? .42 : isTractor(car) ? 1.27 : .99
     this.halfLength = car.id === 'motorbike' ? 1.10 : car.id === 'volvo' || car.id.startsWith('legacy') ? 2.42 : 2.23
+  }
+
+  // Only local human drivers can leave the normal bank. Keep limit tied to
+  // the road itself for recovery, grass, and the assisted corner speed plan.
+  open = false
+
+  openEdge(lateral: number) {
+    if (!this.open) return
+    const room = extraRoom(this.track, this.distance, lateral < 0 ? -1 : 1)
+    if (room > 0) return this.limit + room
+  }
+
+  contain(lateral: number) {
+    const edge = this.openEdge(lateral) ?? this.limit
+    return clamp(lateral, -edge, edge)
   }
 
   get limit() {
@@ -314,6 +352,7 @@ export class Race {
   private readonly familyRace: boolean
   private readonly safeSpeed?: Float32Array
   private readonly turnSpeed?: Float32Array
+  private readonly rivalSpeed?: Float32Array
   private steeringConfidence = 0
   private steeringMean = 0
   readonly lapTimes: number[] = []
@@ -329,6 +368,9 @@ export class Race {
   readonly spec: DriveSpec
   // Seigla: the share of a fence hit's speed loss. AI drift pilots keep 1.
   private grit = 1
+  // A boosted seat's factor. It lightens bends, sharpens the brakes and
+  // softens knocks; 1 leaves every stock figure as it was, bit for bit.
+  private readonly wind: number = 1
   private readonly turbocharged: boolean
   private readonly finish: number
   private lastLap = 0
@@ -345,6 +387,7 @@ export class Race {
     readonly champion = false,
     gridSize: 4 | typeof localGridSize = isRacingTrack(track) ? localGridSize : 4,
     readonly driverId?: DriverId,
+    readonly handicap: Handicap = 0,
   ) {
     this.stunts = raceStunts(track)
     this.carriers = carriersOf(track)
@@ -381,8 +424,9 @@ export class Race {
     // The seat driver's sheet scales this race's copy of the build. Aron and
     // a race without a driver keep the stock object, bit for bit.
     const stock = performance(tune)
-    this.spec = driverSpec(stock, driverId)
-    this.grit = driverPace(driverId).grit
+    this.spec = handicapSpec(driverSpec(stock, driverId), handicap)
+    const wind = this.wind = this.spec.wind ?? 1
+    this.grit = driverPace(driverId).grit / wind
     this.turbocharged = tune.kit === 'turbo'
     this.finish = track.length * track.laps
     this.road = seat?.grid.road ?? new Road(track)
@@ -393,11 +437,20 @@ export class Race {
       // Use a conservative circuit pace until the driver steers. Keep
       // the extra lateral grip of a rally kit in reserve for corrections.
       const lateral = descent ? 9.4 * grip : Math.min(8.4 * grip, 8.8)
-      this.safeSpeed = this.road.speedPlan(top, lateral, 7.8)
-      this.turnSpeed = this.road.speedPlan(top, (descent ? 19 : 27.8) * grip, descent ? 10 : 11.8)
+      const corner = (descent ? 19 : 27.8) * grip, braking = descent ? 10 : 11.8
+      this.rivalSpeed = this.safeSpeed = this.road.speedPlan(top, lateral, 7.8)
+      this.turnSpeed = this.road.speedPlan(top, corner, braking)
+      if (handicap) {
+        // The help knows the faster car: higher corner speeds and an earlier
+        // brake. The family rivals keep the stock plan and never adapt.
+        const square = wind * wind
+        this.safeSpeed = this.road.speedPlan(top * wind, lateral * square, 7.8 * wind)
+        this.turnSpeed = this.road.speedPlan(top * wind, corner * square, braking * wind)
+      }
     }
     const boostTop = car.topSpeed / 3.6 * this.spec.top * this.spec.boost.top
-    this.player = new Chassis(car, descent ? 0 : -17, descent ? 0 : gridOffset, track, boostTop)
+    this.player = new Chassis(car, descent ? 0 : -17, descent ? 0 : gridOffset, track, boostTop, wind)
+    this.player.open = !!track.openSides && !turn && isFullRace(track) && !(grid && 'partners' in grid)
     this.racers = [this.player]
     if (seat) {
       const host = seat.grid
@@ -437,19 +490,7 @@ export class Race {
     // its straight-line upgrade at the grid. Tractors need the full gain
     // to compete. Nothing here depends on the player's pace or position.
     const turboMatch = this.champion && this.cupGrid && this.turbocharged && !isTractor(car) ? .25 : 0
-    const preserveGrid = !rivals && (this.familyRace || gridSize === 4)
-    const pool = preserveGrid && originalFleet.some(c => c.id === car.id) ? originalFleet : cars
-    const opponents = pool.filter(c => c.id !== car.id)
-    const roadCars = opponents.filter(c => !isTractor(c))
-    const tractors = opponents.filter(isTractor)
-    const seed = Math.abs(Math.trunc(track.seed))
-    const first = roadCars.splice(seed % roadCars.length, 1)[0]
-    const field = [first, roadCars[(seed * 3 + 1) % roadCars.length]]
-    field.splice(seed % 3, 0, tractors[(seed * 7 + 3) % tractors.length])
-    // A saved Cup owns its entire roster, including four-car legacy saves.
-    const roster = rivals
-      ? rivals.length >= localGridSize - 1 ? rivals.slice(0, localGridSize - 1) : field.map((c, i) => rivals[i] ?? c)
-      : gridSize === localGridSize ? expandGrid(car, field, seed, pool) : field
+    const roster = castGrid(car, track, this.familyRace, gridSize, rivals)
     const full = roster.length === localGridSize - 1
     if (full) this.player.distance = gridStation(roster.length)
     this.opponents = roster.map((opponent, i) => {
@@ -472,7 +513,7 @@ export class Race {
       const corner = level.corner * (.8 * car.grip + .2 * opponent.grip) * (1 - .035 * pace)
       return {
         slot: i + 1, driver, top, power,
-        nearby: this.familyRace && (full || i < 2) ? this.safeSpeed : undefined,
+        nearby: this.familyRace && (full || i < 2) ? this.rivalSpeed : undefined,
         effort: .65, speeds: this.road.speedPlan(top, corner, level.brake),
         line: 0, reaction: [.23, .15, .32][i] ?? .16 + .024 * (i * 3 % 11),
         boostReady: [4.5, 2.9, 3.7][i] ?? 3 + .22 * (i * 9 % 23), boostEnd: 0,
@@ -508,11 +549,11 @@ export class Race {
       this.bell = new BrekkaBell(track)
   }
 
-  addLocalDriver(tune: Tune, driverId?: DriverId) {
+  addLocalDriver(tune: Tune, driverId?: DriverId, handicap: Handicap = 0) {
     if (this.racers.length !== localGridSize || this.splitPartner || this.time || this.networkSlot >= 0)
       throw new Error('Split racing needs a fresh twelve-driver grid')
     this.splitPartner = new Race(this.track, this.racers[1].car, tune, this.manual,
-      this.difficulty, 0, this.assisted, undefined, { grid: this }, false, undefined, driverId)
+      this.difficulty, 0, this.assisted, undefined, { grid: this }, false, undefined, driverId, handicap)
     return this.splitPartner
   }
 
@@ -524,6 +565,9 @@ export class Race {
   get manual() {
     return this.manualMode
   }
+
+  // Read-only telemetry. A manual shift can take anything from 55 to 260 ms.
+  get powerCut() { return this.shiftCut > 0 }
 
   get driftReleased() { return !!this.driftExit }
 
@@ -583,6 +627,7 @@ export class Race {
     this.tern = undefined
     this.bell = undefined
     this.networkSlot = slot
+    this.player.open = false
     this.drifter = undefined
     this.cupDrifter = undefined
   }
@@ -717,15 +762,16 @@ export class Race {
       // Rakettureið: the rocket holds the ride's speed and keeps the car on
       // the road while steering still moves it across; the line ends a ride.
       const seat = this.networkSlot < 0 ? this.items.states[i] : driver === this.player ? this.items.states[this.networkSlot] : undefined
-      const floor = rideFloor(seat, driver.boostTop)
+      const floor = rideFloor(seat, driver.boostTop, driver.wind)
       if (seat && floor >= 0) {
         if (driver.finished !== null) {
-          seat.active = null
-          seat.activeLeft = 0
+          stopRunning(seat, 'ride')
         } else {
           driver.speed = Math.max(driver.speed, floor)
           const keep = driver.limit - rideShoulder
-          if (Math.abs(driver.lateral) > keep) {
+          // In the countryside the rocket steers home in control(). Starting
+          // the ride must never warp a car across the entire field.
+          if (!driver.open && Math.abs(driver.lateral) > keep) {
             driver.lateral = Math.sign(driver.lateral) * keep
             if (driver.sideSpeed * driver.lateral > 0) driver.sideSpeed = 0
           }
@@ -755,7 +801,7 @@ export class Race {
       // Reward a tap toward the upcoming bend or back toward the middle.
       // A wrong-way tap still gets help, but no big increase in corner speed.
       const entry = this.road.sample(this.road.bend, p.distance + p.speed * .2)
-      const aim = .64 * entry * p.speed * p.speed - p.lateral * 4.1 - p.sideSpeed * 2.2
+      const aim = .64 * entry * p.speed * p.speed / this.wind - p.lateral * 4.1 - p.sideSpeed * 2.2
       if (aim * input.steer <= 0) correction *= .08
     }
     const rate = correction > this.steeringConfidence ? 9 : room < .3 ? 3 : .29
@@ -779,14 +825,23 @@ export class Race {
     const command = steer
     const horizon = descent ? .36 : .46
     const arc = this.road.sample(this.road.bend, p.distance + p.speed * .1)
-    const pull = arc * p.speed ** 2 * (descent ? .56 : .64)
+    const pull = arc * p.speed ** 2 * (descent ? .56 : .64) / this.wind
     const offset = p.lateral + horizon * p.sideSpeed - pull * .041
     const side = Math.sign(offset)
+    // Leave the pedal-only guide on its usual line. A deliberate outward
+    // steer moves the guide out too. Releasing it brings the driver home.
+    if (p.open && side * command > 0) {
+      const ask = clamp((Math.abs(command) - .08) * 1.6, 0, 1)
+      limit += 1.3 * ask * extraRoom(this.track, p.distance, offset < 0 ? -1 : 1)
+    }
     const weight = clamp((Math.abs(offset) / limit - .28) / .51, 0, 1)
     const edge = weight * weight * (3 - 2 * weight)
     const strength = (descent ? 20 : 22) * p.car.grip * this.spec.grip
     const compensation = clamp(pull / strength, -.85, .85)
-    const recover = clamp(compensation - side * (.15 + edge * .28) - p.sideSpeed * .09, -1, 1)
+    // On release the bank can be dozens of metres away. Use more lock
+    // until the car approaches the familiar shoulder, then ease it off.
+    const home = p.open ? clamp((Math.abs(offset) - limit + 1) * .09, 0, .5) : 0
+    const recover = clamp(compensation - side * (.15 + edge * .28 + home) - p.sideSpeed * .09, -1, 1)
     steer = steer * (1 - edge * (side * steer > 0 ? .89 : .18)) +
       compensation * .24 * (1 - edge) + recover * edge
     if (descent) {
@@ -806,6 +861,26 @@ export class Race {
     return clamp(steer, -1, 1)
   }
 
+  // Anticipate the closing bank and spend lateral speed to return, even
+  // under steering lock. The near sample keeps the tyres inside as the
+  // taper ends. A stationary car cannot move sideways on its own.
+  private followBank(dt: number, bend: number, limit: number, room: number, riding: boolean) {
+    const p = this.player, side = p.lateral < 0 ? -1 : 1
+    const offset = Math.abs(p.lateral)
+    let across = side * p.sideSpeed
+    if (riding) across = Math.min(across, (limit - rideShoulder - offset) / .38)
+    if (room > 0) {
+      // The fastest possible forward progress on this arc, before paying
+      // for the lateral movement. Wider lines cannot earn a tighter arc.
+      const rate = p.speed / Math.max(.7, 1 - Math.abs(bend) * limit)
+      const spare = limit - offset
+      const ahead = (t: number) => extraRoom(this.track, p.distance + rate * t, side)
+      across = Math.min(across, (spare + Math.min(room, ahead(.48)) - .65) / .48,
+        (spare + ahead(.14) - .45) / .14, (spare + ahead(dt)) / dt)
+    }
+    p.sideSpeed = side * Math.max(-.42 * p.speed, across)
+  }
+
   private control(dt: number, input: Drive) {
     const p = this.player
     const spec = this.spec
@@ -817,11 +892,17 @@ export class Race {
     const descent = this.road.descent
     const shoulder = descent ? Math.min(.96, .42 * limit) : 1.05
     const edgeRoom = limit - Math.abs(p.lateral)
-    const ordinaryRoad = 1 - runwayFraction(this.track, p.distance)
-    const gravel = clamp(1 - edgeRoom / shoulder, 0, 1) * ordinaryRoad
+    const room = p.open ? extraRoom(this.track, p.distance, p.lateral < 0 ? -1 : 1) : 0
+    const field = clamp(room * .5, 0, 1)
+    const runway = runwayFraction(this.track, p.distance)
+    const ordinaryRoad = room > 0 ? 1 : 1 - runway
+    // The runway has no loose shoulder inside its lights. Its grass starts
+    // when the outer tyres actually cross the strip's edge.
+    const surfaceRoom = room > 0 ? edgeRoom + 1.19 * runway : edgeRoom
+    const gravel = clamp(1 - surfaceRoom / shoulder, 0, 1) * ordinaryRoad
     // The outside tyres leave the packed gravel before the centre of the
     // chassis reaches the verge. The broad runway apron stays fully usable.
-    const verge = descent ? 0 : clamp((1.19 - edgeRoom) / 1.14, 0, 1)
+    const verge = descent ? 0 : clamp((1.19 - surfaceRoom) / 1.14, 0, 1)
     this.grass = verge * verge * (3 - 2 * verge) * ordinaryRoad
     const bend = this.road.sample(this.road.bend, p.distance)
     const grade = this.road.sample(this.road.grade, p.distance)
@@ -883,12 +964,12 @@ export class Race {
     const acceleration = (engine * (1 - .68 * ratioTop ** 2) + thrust) * throttle * engaged
     // The loose bank beyond the compacted mountain line slows even rally tyres.
     const bankDrag = descent ? gravel * (.8 + .2 * spec.gravel) * (.43 * p.speed + 2)
-      : gravel * spec.gravel * (.21 * p.speed + 1.5) + this.grass * (.23 * p.speed + 1.3)
+      : (gravel * spec.gravel * (.21 * p.speed + 1.5) + this.grass * (.23 * p.speed + 1.3)) * (1 - .55 * field)
     const drag = .35 + 1.25 * ratioTop ** 2 + (descent ? 9.81 : 7) * grade * Math.min(1, p.speed) + bankDrag
     // Power through a committed slide. Lifting still tightens the turn and
     // braking with no direction selected retains ordinary handbrake drag.
     const handbrakeDrag = this.drift.direction ? 1.8 - 1.4 * throttle : 7.7
-    const decel = (input.handbrake ? handbrakeDrag : 0) + 15.5 * brake
+    const decel = (input.handbrake ? handbrakeDrag : 0) + 15.5 * this.wind * brake
     const limiter = Math.max(0, p.speed - target) * 1.65 * (1 - clutch)
     p.speed = Math.max(0, p.speed + ((p.speed < target ? acceleration : 0) - drag - decel - limiter) * dt)
 
@@ -904,26 +985,35 @@ export class Race {
     const sliding = descent ? input.handbrake && p.speed > 10 && Math.abs(p.steer) > .23 : !!this.drift.direction
     this.slide = smooth(this.slide, sliding ? 1 : 0, sliding ? 11 : 4, dt)
     this.drifting = (this.slide > .2 || this.autoDrift && this.driftCharge > .08) && p.speed > 9
-    const grip = p.car.grip * spec.grip * (1 - .26 * spec.gravel * gravel)
+    // The items read the slide from the car. A tenth of the charge means the
+    // tyres are loaded in a real bend, by hand or by a child's own steering.
+    const slide = p.slide ??= { on: false, tier: 0, released: Infinity, releasedTier: 0 }
+    slide.on = this.drifting && this.driftCharge >= .1
+    slide.tier = this.driftTier as SlideState['tier']
+    slide.released = this.drift.released
+    slide.releasedTier = this.drift.releasedTier
+    const grip = p.car.grip * spec.grip * (1 - (.26 - .1 * field) * spec.gravel * gravel)
     // Tighter mountain bends need steering lock earlier, but offer less
     // peak bite than the circuits. Heading changes by horizontal metre.
     const turn = (descent ? 20 * grip * clamp(p.speed / 16, 0, 1) : (direct ? 30 : 22) * grip * clamp(p.speed / 22, 0, 1)) *
       (1 + .24 * this.slide)
-    const demand = (descent ? .56 * (1 - grade * grade) : direct ? .89 : .64) * bend * p.speed ** 2
+    const demand = (descent ? .56 * (1 - grade * grade) : direct ? .89 : .64) * bend * p.speed ** 2 / this.wind
     const sideForce = p.steer * turn - demand
     const damping = (descent ? 3.1 : direct ? 3.08 : 2.55) - .95 * this.slide
     p.sideSpeed = clamp(smooth(p.sideSpeed, sideForce / damping, damping, dt), -.42 * p.speed, .42 * p.speed)
     if (this.reactionLock) p.sideSpeed *= Math.exp(-6 * dt)
+    if (p.open) this.followBank(dt, bend, limit, room, rideFloor(this.items.player, p.boostTop, p.wind) >= 0)
     p.lateral += p.sideSpeed * dt
-    if (Math.abs(p.lateral) > limit) {
+    const edge = limit + room
+    if (Math.abs(p.lateral) > edge) {
       const hit = Math.abs(p.sideSpeed)
-      p.lateral = Math.sign(p.lateral) * limit
+      p.lateral = Math.sign(p.lateral) * edge
       p.sideSpeed *= -.34
       if (descent) {
         // Light brushes are recoverable. Hitting a bank sideways sheds the
         // speed a late braker might otherwise carry through a switchback.
         const hard = clamp((hit - 2) / 5, 0, 1)
-        p.speed *= 1 - Math.min(.93, hit * .034 + .7 * hard)
+        p.speed *= 1 - Math.min(.93, hit * .034 + .7 * hard) / this.wind
         p.sideSpeed = clamp(p.sideSpeed, -.42 * p.speed, .42 * p.speed)
         this.shiftCut = Math.max(this.shiftCut, .83 * hard)
       } else p.speed *= 1 - Math.min(.36, hit * .034) * this.grit
@@ -939,7 +1029,7 @@ export class Race {
       (p.steer * (direct ? .088 : .035) + (this.drift.direction || p.steer) * .32 * this.slide) * Math.min(1, p.speed / 4) +
       this.drift.autoSide * .14 * Math.min(1, this.driftCharge * 3)
     // Straighten on the rail so the nose doesn't swing through roadside props.
-    const clearance = .06 + (limit - Math.abs(p.lateral)) * .43
+    const clearance = .06 + (edge - Math.abs(p.lateral)) * .43
     p.yaw = clamp(smooth(p.yaw, yaw, 12, dt), -clearance, clearance)
 
     // The pump is off during a power cut. A shift can neither spend nor
@@ -1269,21 +1359,21 @@ export class Race {
       const front = gap > 0 ? a : b
       const rear = gap > 0 ? b : a
       hit = Math.max(0, rear.speed - front.speed)
-      rear.speed -= hit * .68
-      front.speed += hit * .32
+      rear.speed -= hit * .68 / rear.wind
+      front.speed += hit * .32 / front.wind
       rear.distance -= overlap
     } else {
       const sign = Math.sign(offset) || 1
       hit = Math.max(0, (b.sideSpeed - a.sideSpeed) * sign)
-      a.sideSpeed += sign * hit * .62
-      b.sideSpeed -= sign * hit * .62
+      a.sideSpeed += sign * hit * .62 / a.wind
+      b.sideSpeed -= sign * hit * .62 / b.wind
       // Rubbing doors costs the trailing car more momentum, breaking a
       // sustained side lock instead of letting one carry the other around.
-      a.speed = Math.max(0, a.speed - hit * (gap > 0 ? .14 : .46))
-      b.speed = Math.max(0, b.speed - hit * (gap > 0 ? .46 : .14))
+      a.speed = Math.max(0, a.speed - hit * (gap > 0 ? .14 : .46) / a.wind)
+      b.speed = Math.max(0, b.speed - hit * (gap > 0 ? .46 : .14) / b.wind)
       const push = sideways * .5 * sign
-      a.lateral = clamp(a.lateral + push, -a.limit, a.limit)
-      b.lateral = clamp(b.lateral - push, -b.limit, b.limit)
+      a.lateral = a.contain(a.lateral + push)
+      b.lateral = b.contain(b.lateral - push)
     }
     if (a === this.player) this.impactAt(hit / 8, -Math.sign(offset), 'car')
     if (this.splitPartner && (a === this.splitPartner.player || b === this.splitPartner.player))
@@ -1337,10 +1427,16 @@ export class Race {
       const grade = this.road.sample(this.road.grade, d.distance)
       forward *= Math.sqrt(Math.max(0, 1 - grade * grade))
     }
-    const movement = dt * forward / clamp(1 - bend * d.lateral, .7, 1.3)
+    // A field inside a bend must not multiply progress more than the
+    // tightest legal road line. Outside lines still cost distance.
+    const arc = d.open ? Math.min(bend * d.lateral, Math.abs(bend) * d.limit) : bend * d.lateral
+    const movement = dt * forward / clamp(1 - arc, .7, 1.3)
     const start = d.distance
     d.distance += movement
-    if (this.track.id === 'airport' || this.road.descent) {
+    if (d.open) {
+      // A contact may have moved the car to a different station after steering.
+      d.lateral = d.contain(d.lateral)
+    } else if (this.track.id === 'airport' || this.road.descent) {
       // Follow a closing verge without registering a false impact.
       const limit = d.limit
       d.lateral = clamp(d.lateral, -limit, limit)

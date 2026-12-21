@@ -1,6 +1,6 @@
 # Ingjaldssandur · Jói Afi and Aron Máni
 
-15 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Saman](../../media/saman.mp4) · [Á fullri ferð](../../media/a-fullri-ferd.mp4)
+18 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Saman](../../media/saman.mp4) · [Á fullri ferð](../../media/a-fullri-ferd.mp4)
 
 [![Family map](../../docs/images/saga/valley.png)](../story.md)
 
@@ -11,6 +11,20 @@ Every circuit now has a line of pins to collect over a jump. Test a central laun
 Start at **Saga → Hve margir spila? → Hver keyrir?**. Pick one or two players, then Jói Afi or Aron Máni and a plate. Each of the ten chapters in the Brekka book includes an illustrated game. Both players can tap or hold the pictured control. A fresh press of the accelerator also works. The map has 14 activities, including the three flights from the old airstrip. **Keyra þangað / Drive there** starts the drive with a guide. **Spila / Play** goes straight to the activity.
 
 The two leads stay silent. Relatives have Icelandic voice cues and both languages have captions. Keep the user’s songs in their own library. The old family preset migrates to Jói Afi. His driver ID and earned finishes stay the same.
+
+## Release 1.4.0 · 18 December 2026
+
+[Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.4.0) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-140) · [Release notes](../../scripts/release/notes/v1.4.0.md)
+
+Built from private commit `be11971265f88deae442a1389eb4f7a7f378faa4`, published as public commit `8b8efd6f34bbb64acc672c62cfd4f6536c966c65`. New since 1.3.0: ten race items with rebuilt Vörn and Túrbó, Karmageddon for two with real debris, the mission Ljósin á Sæbóli, Christmas stops for two, the older Aron, driver cards, and two trailers, Heim fyrir jól and Allt í botn! The website also shows Stóra stiklan, a 2:31 film cut from every trailer.
+
+The full local CI passed on `d7728a3`, including the timed duel, warm-up and load-focus checks on a quiet machine. The release commit adds one change to a check script. Every release stage passed on the published build. The website step first timed out because GitHub's build list never showed the new commit; the script now also accepts the Pages deployment, and the site-only run then passed with every live file identical. Nobody has listened to the three new films; their sound was only measured. Physical controllers and native Windows play remain untested.
+
+Known and not fixed: the last-lap note (`data-split` in `src/hud.ts`) sits behind the item reel.
+
+Waiting for 1.5.0, unmerged: spitfire, the new menus (shell, settings, Brekka), split layout, and the story lanes heli, roadworks, bakery, saga-spine and saga-block.
+
+The release check opens the real app about ten times and takes focus, because the 16 December crash came from focus and visibility changes. Run it when nobody is using the Mac. Closing one of those windows fails the stage.
 
 ## Graphics build · fcfe263
 

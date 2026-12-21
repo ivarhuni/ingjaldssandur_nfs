@@ -57,6 +57,16 @@ const comfortable = .7, hard = .86
 
 export class SharedLens {
   range = nearest
+  /**
+   * The farthest the lens may pull back (dynamic split, design 5.8). Past
+   * it the pair splits; One screen leaves it unlimited.
+   */
+  cap = Infinity
+  /**
+   * The separation, along the pair's direction this frame, at which one
+   * capped lens stops fitting both cars: S_cap. Unlimited without a cap.
+   */
+  reach = Infinity
   constructor(public azimuth:number) {}
 
   frame(a:Seat, b:Seat, dt:number, motion:boolean, aspect:number, fov:number, eye:Out, target:Out) {
@@ -67,43 +77,96 @@ export class SharedLens {
     }
     const fx=Math.sin(this.azimuth), fz=-Math.cos(this.azimuth)
     const cx=(a.x+b.x)/2, cy=(a.y+b.y)/2, cz=(a.z+b.z)/2
+    // The pair as a direction and a separation about its midpoint, so a
+    // capped lens can test the same two cars closer together.
+    const gap=Math.hypot(b.x-a.x,b.z-a.z)
+    const ux=gap>0 ? (b.x-a.x)/gap : 1, uz=gap>0 ? (b.z-a.z)/gap : 0
     const tan=Math.tan(lensFov(fov,aspect)*Math.PI/360)
-    const fits=(r:number,margin:number)=>{
+    const fits=(span:number,r:number,margin:number)=>{
       const ex=cx-fx*r*Math.cos(pitch), ey=cy+r*Math.sin(pitch), ez=cz-fz*r*Math.cos(pitch)
       // View basis: w forward, u right, v up.
       let wx=cx+fx*lead-ex, wy=cy+.6-ey, wz=cz+fz*lead-ez
       const wl=Math.hypot(wx,wy,wz); wx/=wl; wy/=wl; wz/=wl
-      let ux=-wz, uz=wx
-      const ul=Math.hypot(ux,uz); ux/=ul; uz/=ul
-      const vx=-uz*wy, vy=uz*wx-ux*wz, vz=ux*wy
+      let rx=-wz, rz=wx
+      const rl=Math.hypot(rx,rz); rx/=rl; rz/=rl
+      const vx=-rz*wy, vy=rz*wx-rx*wz, vz=rx*wy
       for(const car of [a,b]) for(const top of [0,car.top ?? seatMarkBase]) {
-        const dx=car.x-ex, dy=car.y+top-ey, dz=car.z-ez
+        const side=car===a ? -span/2 : span/2
+        const dx=cx+ux*side-ex, dy=car.y+top-ey, dz=cz+uz*side-ez
         const depth=dx*wx+dy*wy+dz*wz
         if(depth<1) return false
-        const across=(dx*ux+dz*uz)/(depth*tan*aspect), up=(dx*vx+dy*vy+dz*vz)/(depth*tan)
+        const across=(dx*rx+dz*rz)/(depth*tan*aspect), up=(dx*vx+dy*vy+dz*vz)/(depth*tan)
         // The marker stands on the car's top at a fixed share of the view.
         const mark=top ? 2*seatMark.height : 0
         if(Math.abs(across)>margin || up<-margin || up+mark>margin) return false
       }
       return true
     }
+    // With a cap, bisect the separation where the capped lens stops fitting
+    // and frame the pair as if it were no farther apart than that.
+    let span=gap
+    if(this.cap<Infinity) {
+      let low=0, high=2*farthest
+      if(fits(0,this.cap,comfortable)) for(let i=0;i<22;i++) {
+        const mid=(low+high)/2
+        if(fits(mid,this.cap,comfortable)) low=mid
+        else high=mid
+      }
+      this.reach=low
+      span=Math.min(gap,low)
+    }
     const solve=(margin:number)=>{
-      if(fits(nearest,margin)) return nearest
+      if(fits(span,nearest,margin)) return nearest
       let low=nearest, high=farthest
       for(let i=0;i<18;i++) {
         const mid=(low+high)/2
-        if(fits(mid,margin)) high=mid
+        if(fits(span,mid,margin)) high=mid
         else low=mid
       }
       return high
     }
     const goal=solve(comfortable)
     this.range=motion ? this.range+(goal-this.range)*-Math.expm1(-(goal>this.range ? 6 : 1.2)*dt) : goal
-    this.range=Math.min(farthest,Math.max(this.range,solve(hard)))
+    this.range=Math.min(this.cap,farthest,Math.max(this.range,solve(hard)))
     const r=this.range
     eye.set(cx-fx*r*Math.cos(pitch),cy+r*Math.sin(pitch),cz-fz*r*Math.cos(pitch))
     target.set(cx+fx*lead,cy+.6,cz+fz*lead)
   }
+}
+
+// Karmageddon's dynamic split (design 5.8): the lens's range cap in metres
+// (R_cap, a tune), and how many metres past the reach the divider takes to open.
+export const lensCap = 40, splitOpen = 8
+
+type Ground = {x:number,z:number}
+/**
+ * The two lens centres for cars a and b (design 5.8): one point, their
+ * midpoint, up to reach apart; beyond it each sits reach/2 from its own car
+ * towards the other, so each car keeps the place it had at the split and
+ * the two pictures meet at the divider without a seam.
+ */
+export function pairCentres(a:Ground, b:Ground, reach:number):[Ground,Ground] {
+  const mid={x:(a.x+b.x)/2,z:(a.z+b.z)/2}
+  const gap=Math.hypot(b.x-a.x,b.z-a.z)
+  if(!(gap>reach)) return [mid,{...mid}]
+  const ux=(b.x-a.x)/gap, uz=(b.z-a.z)/gap, half=reach/2
+  return [{x:a.x+ux*half,z:a.z+uz*half},{x:b.x-ux*half,z:b.z-uz*half}]
+}
+
+/**
+ * The divider for a pair seen by a lens at azimuth: its normal is the pair's
+ * direction on screen (degrees, counter-clockwise from screen right, seat two
+ * on the side it points to), and w opens it from 0 at the reach to 1.
+ */
+export function pairSplit(a:Ground, b:Ground, azimuth:number, reach:number) {
+  const dx=b.x-a.x, dz=b.z-a.z
+  const fx=Math.sin(azimuth), fz=-Math.cos(azimuth)
+  // Screen right is (-fz, fx) on the ground; ground ahead rises on screen
+  // foreshortened by the lens's pitch.
+  const across=-dx*fz+dz*fx, ahead=(dx*fx+dz*fz)*Math.sin(pitch)
+  const gap=Math.hypot(dx,dz)
+  return {w:Math.min(1,Math.max(0,(gap-reach)/splitOpen)),
+    angle:gap>0 ? Math.atan2(ahead,across)*180/Math.PI : 0, centres:pairCentres(a,b,reach)}
 }
 
 const buttons = ['boost','handbrake','item','itemBack','reset','shiftUp','shiftDown'] as const

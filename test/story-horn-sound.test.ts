@@ -4,7 +4,7 @@ import { Soundtrack } from '../src/audio'
 import { kWeighting } from '../src/loudness'
 import type { HornVoice } from '../src/story-horn'
 
-// Renders the parts a Soundtrack method schedules on the effects bus with the
+// Renders the chime on the cue bus and horns on the dry effects path with the
 // same envelopes Studio.note (a pluck) and Studio.hold (a held tone) apply,
 // then meters them: momentary loudness (BS.1770, 400 ms) and how long the
 // sound stays within 6 dB of its loudest 10 ms. The naive waves here carry
@@ -15,13 +15,13 @@ const rate=48000
 type Part={held:boolean,at:number,voice:string,pitch:number,length:number,gain:number,attack:number,
   release:number,endPitch?:number,glide?:number}
 function record(play:(audio:Soundtrack)=>void) {
-  const parts:Part[]=[],sfx={}
+  const parts:Part[]=[],sfx={},cues={}
   const audio=new Soundtrack()
   audio.mode('race')
-  Object.assign(audio,{master:1,sfx:1,studio:{ctx:{currentTime:0},sfx,
+  Object.assign(audio,{master:1,sfx:1,studio:{ctx:{currentTime:0},sfx,cues,
     note(out:unknown,at:number,voice:string,pitch:number,length:number,gain:number,_pan=0,attack=.004,
       endPitch?:number,glide?:number) {
-      assert.equal(out,sfx)
+      assert.equal(out,cues)
       parts.push({held:false,at,voice,pitch,length,gain,attack,release:.008,endPitch,
         glide:glide ?? Math.min(.09,length*.65)})
     },

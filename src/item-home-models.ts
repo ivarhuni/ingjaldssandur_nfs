@@ -177,9 +177,10 @@ function waveMount(k:Kit) {
     }
   },0,0,0)
   crest.visible=false
-  k.animate=(seconds,fire=0)=>{
+  k.animate=(seconds,fire=0,level=1)=>{
     crest.visible=fire>0
-    crest.scale.set(1,1+.08*Math.sin(9*seconds),1)
+    // fire is 1 while it runs, more for a hot one: a wider crest, further ahead.
+    crest.scale.set(fire*(1+.5*(level-1)),fire*(1+.08*Math.sin(9*seconds)),fire)
   }
 }
 
@@ -228,14 +229,17 @@ function jetMount(k:Kit) {
     }
   },0,0,0)
   wash.visible=false
-  k.animate=(seconds,fire=0)=>{
+  k.animate=(seconds,fire=0,level=1)=>{
     wash.visible=fire>0
     for (let i=0;i<2;i++) {
       flames[i].visible=fire>0
-      flames[i].scale.set(1,1,1+.12*Math.sin(47*seconds+2*i))
+      flames[i].scale.set(1,1,fire*(1+.12*Math.sin(47*seconds+2*i)))
     }
     // Behind the rear bumper, streaming back and repeating every 3 m.
-    wash.position.z=2.4+(seconds*18)%3
+    // fire is 1 while it burns, more for a hot one: a longer, wider wash.
+    const length=fire*(1+.5*(level-1))
+    wash.scale.set(fire,fire,length)
+    wash.position.z=2.4+length*((seconds*18)%3)
   }
 }
 

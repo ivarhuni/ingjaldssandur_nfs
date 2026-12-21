@@ -1,0 +1,110 @@
+{
+  "s04-open-1": {
+    "speaker": "sigurvins",
+    "text": "Sól við sjóinn í dag. Og Siggi er strax farinn að bóna Volvoinn!",
+    "duration": 4.4425,
+    "file": "s04-open-1.mp3"
+  },
+  "s04-open-2": {
+    "speaker": "betty",
+    "text": "Þetta eru Siggi og Halla Signý. Þau halda að þau eigi alla víkina!",
+    "duration": 4.8919,
+    "file": "s04-open-2.mp3"
+  },
+  "s04-open-3": {
+    "speaker": "betty",
+    "text": "Halla spyr: Kanntu að renna þér á hlið í sandinum, Aron?",
+    "duration": 3.7352,
+    "file": "s04-open-3.mp3"
+  },
+  "s04-open-6": {
+    "speaker": "arelia",
+    "text": "Sandur, Sandur, Brekka kallar! Þeir eru lagðir af stað!",
+    "duration": 3.7682,
+    "file": "s04-open-6.mp3"
+  },
+  "s04-garage-1": {
+    "speaker": "brodir",
+    "text": "Hálfnaðir, strákar! Nú lýsir hann upp alla fjöruna.",
+    "duration": 2.0885,
+    "file": "s04-garage-1.mp3"
+  },
+  "s04-end-2": {
+    "speaker": "betty",
+    "text": "Heyrðu! Hvað varð um sængurverið mitt?",
+    "duration": 2.6947,
+    "file": "s04-end-2.mp3"
+  },
+  "s05-open-1": {
+    "speaker": "sigurvins",
+    "text": "Vorblóms Bikarinn! Þrjár brautir. Einn bikar.",
+    "duration": 2.4598,
+    "file": "s05-open-1.mp3"
+  },
+  "s05-open-2": {
+    "speaker": "arelia",
+    "text": "Vorblóm reisti húsið. Bikarinn fær sá sem er fljótastur í dag.",
+    "duration": 4.365,
+    "file": "s05-open-2.mp3"
+  },
+  "s05-open-5": {
+    "speaker": "gauja",
+    "text": "Fyrsta braut núna! Svo kubbur og bollur í hléinu.",
+    "duration": 3.2699,
+    "file": "s05-open-5.mp3"
+  },
+  "s05-open-6": {
+    "speaker": "gauja",
+    "text": "Viðbúnir ... tilbúnir ...",
+    "duration": 1.5254,
+    "file": "s05-open-6.mp3"
+  },
+  "s05-open-7": {
+    "speaker": "gauja",
+    "text": "NÚ!",
+    "duration": 0.48,
+    "file": "s05-open-7.mp3"
+  },
+  "s05-mid-1": {
+    "speaker": "gauja",
+    "text": "Kubbur í hléinu! Aron Máni kastar fyrstur!",
+    "duration": 2.9186,
+    "file": "s05-mid-1.mp3"
+  },
+  "s05-mid-2": {
+    "speaker": "sigurvins",
+    "text": "Logi flautar tvisvar. Það þýðir: þú ert ekkert slor, Aron!",
+    "duration": 3.918,
+    "file": "s05-mid-2.mp3"
+  },
+  "s05-mid-3": {
+    "speaker": "sigurvins",
+    "text": "Sýningarlota í Höfninni! Gult brotnar. Allt annað skoppar!",
+    "duration": 3.8621,
+    "file": "s05-mid-3.mp3"
+  },
+  "s05-end-1": {
+    "speaker": "sigurvins",
+    "text": "Og nú ... bikarinn sjálfur!",
+    "duration": 1.882,
+    "file": "s05-end-1.mp3"
+  },
+  "s05-end-2": {
+    "speaker": "arelia",
+    "text": "Bikarinn ... hann er horfinn!",
+    "duration": 1.7713,
+    "file": "s05-end-2.mp3"
+  },
+  "s05-end-3": {
+    "speaker": "arelia",
+    "text": "Logi minn ... ætlarðu að fela þig á bak við litla bróður?",
+    "duration": 4.0031,
+    "file": "s05-end-3.mp3"
+  },
+  "s05-end-4": {
+    "speaker": "sigurvins",
+    "text": "Hver tók bikarinn? Útvarp Sandur fylgist með!",
+    "duration": 2.619,
+    "file": "s05-end-4.mp3"
+  }
+}

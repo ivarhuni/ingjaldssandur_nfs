@@ -398,7 +398,7 @@ export class Plough implements FieldMode {
     this.finish()
     if(this.ended)return
     this.draw(dt)
-    ctx.motor?.(dt,Math.abs(run.speed),run.braking?0:input.throttle,false,run.impact,play.boost>0)
+    ctx.motor?.(dt,Math.abs(run.speed),run.braking?0:input.throttle,false,run.impact,play.boost>0,undefined,undefined,run)
   }
 
   dispose() {

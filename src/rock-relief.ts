@@ -1,4 +1,6 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three'
+import { drain, type Steps } from './steps'
+import { terrainNoise } from './surface-noise'
 
 const size = 512
 let relief: Uint8Array<ArrayBuffer> | undefined
@@ -6,7 +8,7 @@ let relief: Uint8Array<ArrayBuffer> | undefined
 // An original tile of angular fragments, from small splinters to split slabs.
 // Clip each stone against four pairs of planes, then cut a slanted ridge into
 // its cap. Wrapping both the stamps and the slope samples closes the seams.
-function splitStone() {
+function* splitStone(): Steps<Uint8Array<ArrayBuffer>> {
   let seed = 0x3752c011
   const random = () => {
     seed = Math.imul(seed,1664525) + 1013904223 | 0
@@ -16,6 +18,7 @@ function splitStone() {
   const height = new Float32Array(size * size)
   const tone = new Float32Array(height.length)
   for (let i=0; i<7200; i++) {
+    if (i % 200 === 0) yield
     const x = random()*size, y = random()*size
     const a = 2.4 + 1.8*random() + 17*(i/7200)**5*(.46 + .54*random())
     const b = a * (.34 + .62*random())
@@ -47,6 +50,7 @@ function splitStone() {
   const bytes = new Uint8Array(4*height.length)
   const encode = (n:number) => Math.max(0,Math.min(255,Math.round(n*255)))
   for (let y=0; y<size; y++) {
+    if (y % 32 === 0) yield
     for (let x=0; x<size; x++) {
       const p = index(x,y)
       const dx = height[index(x-1,y)] - height[index(x+1,y)]
@@ -64,7 +68,7 @@ function splitStone() {
 }
 
 export function rockTexture() {
-  const tile = new DataTexture(relief ??= splitStone(),size,size)
+  const tile = new DataTexture(relief ??= drain(splitStone()),size,size)
   tile.name = 'Fractured basalt and scree'
   tile.wrapS = tile.wrapT = RepeatWrapping
   tile.magFilter = LinearFilter
@@ -318,7 +322,7 @@ export const rockShading = /* glsl */`
 // relief once and let mip filtering integrate both slopes as they recede.
 // The source is the white channel of the existing 256² terrain print.
 let eroded: Uint8Array<ArrayBuffer> | undefined
-function carve(terrain: Uint8Array) {
+function* carve(terrain: Uint8Array): Steps<Uint8Array<ArrayBuffer>> {
   const side = 256
   const address = (x:number,y:number) => (x & 255) + ((y & 255) << 8)
   const sample = (x:number,y:number) => terrain[4 * address(x,y) + 2] / 255 - .5
@@ -333,6 +337,7 @@ function carve(terrain: Uint8Array) {
   }
   const height = new Float32Array(side * side)
   for (let y = 0; y < side; y++) {
+    if (y % 8 === 0) yield
     for (let x = 0; x < side; x++) {
       const u = x + 19*noise(x,y,4,4,93) + 5*noise(x,y,16,16,31)
       const v = y + 11*noise(x,y,8,8,67)
@@ -349,6 +354,7 @@ function carve(terrain: Uint8Array) {
   const byte = (v:number) => Math.round(Math.min(255,Math.max(0,(v+.5)*255)))
   const at = (x:number,y:number) => height[address(x,y)]
   for (let y = 0; y < side; y++) {
+    if (y % 32 === 0) yield
     for (let x = 0; x < side; x++) {
       const i = address(x,y), h = height[i]
       const across = at(x-1,y) - at(x+1,y), rise = at(x,y-1) - at(x,y+1)
@@ -363,7 +369,7 @@ function carve(terrain: Uint8Array) {
 }
 
 export function erosionTexture(terrain: Uint8Array) {
-  const tile = new DataTexture(eroded ??= carve(terrain),256,256)
+  const tile = new DataTexture(eroded ??= drain(carve(terrain)),256,256)
   tile.name = 'Eroded basalt · wind and water cuts'
   tile.wrapS = tile.wrapT = RepeatWrapping
   tile.magFilter = LinearFilter
@@ -372,4 +378,10 @@ export function erosionTexture(terrain: Uint8Array) {
   tile.anisotropy = 2
   tile.needsUpdate = true
   return tile
+}
+
+/** Both prints ahead of the material that reads them, a little at a time. */
+export function* rockSteps(): Steps<void> {
+  relief ??= yield* splitStone()
+  eroded ??= yield* carve(terrainNoise())
 }

@@ -27,7 +27,7 @@ To remap the buttons, open **Stillingar → Stýringar og kvörðun / Settings �
 
 ## Play together
 
-In the desktop app choose **Fjölspilun / Multiplayer** for 2–8 drivers on one LAN. The host selects Karmageddon and runs the match. Bots fill the field to six. Use the same build with **LAN protocol 6** on every computer. [Set up a room](../docs/play-guide.md#local-multiplayer).
+In the desktop app choose **Fjölspilun / Multiplayer** for 2–8 drivers on one LAN. The host selects Karmageddon and runs the match. Bots fill the field to six. Use the same build with **LAN protocol 8** on every computer. [Set up a room](../docs/play-guide.md#local-multiplayer).
 
 ## Why the powers?
 

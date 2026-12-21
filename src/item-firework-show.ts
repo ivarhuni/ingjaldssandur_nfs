@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { build, type ItemModel } from './item-models'
+import { amp, heatColors } from './item-core'
 import { fireworkAge, fireworkApex, fireworkFlight, fireworkHeight, fireworkWindow } from './item-firework'
 import type { FrameView, ItemShow, ShowLayer } from './item-show'
 
@@ -44,9 +45,9 @@ const smokeColor = 0xf1ede4, sparkColors = [0xffd24a, 0xff8a1f]
 
 interface Burst {id:number; start:number; x:number; y:number; z:number; f:T.Vector3; r:T.Vector3; n:T.Vector3}
 // One rocket drawn this frame, for the owner's car hook to place.
-interface Flight {owner:number; age:number; speed:number; origin:T.Vector3; normal:T.Vector3; forward:T.Vector3}
+interface Flight {owner:number; age:number; speed:number; wide:number; origin:T.Vector3; normal:T.Vector3; forward:T.Vector3}
 interface Sky {
-  rockets:ItemModel[]; flames:T.Mesh[]; rings:T.Mesh[]; flights:Flight[]; used:number; marked:number
+  rockets:ItemModel[]; flames:T.Mesh[]; rings:T.Mesh[]; flights:Flight[]; used:number; marked:number; heat:number
   points:T.Points; position:T.BufferAttribute; tint:T.BufferAttribute; look:T.BufferAttribute; size:T.BufferAttribute; count:number
   bursts:Burst[]; seen:number[]; trail:Float32Array; trailHead:number; trailLast:number; clock:number
 }
@@ -118,7 +119,7 @@ function sky(layer:ShowLayer) {
       rockets.push(rocket)
       flames.push(flame)
       rings.push(ring)
-      flights.push({owner:-1,age:0,speed:0,origin:new T.Vector3(),normal:new T.Vector3(),forward:new T.Vector3()})
+      flights.push({owner:-1,age:0,speed:0,wide:1,origin:new T.Vector3(),normal:new T.Vector3(),forward:new T.Vector3()})
     }
     const geometry=new T.BufferGeometry()
     const attribute=(name:string,width:number)=>{
@@ -141,7 +142,7 @@ function sky(layer:ShowLayer) {
       u.least.value=2.5*renderer.getPixelRatio()
     }
     layer.root.add(points)
-    return {rockets,flames,rings,flights,used:0,marked:0,points,position,tint,look,size,count:0,
+    return {rockets,flames,rings,flights,used:0,marked:0,heat:0,points,position,tint,look,size,count:0,
       bursts:[],seen:[],trail:new Float32Array(trailCap*4).fill(-Infinity),trailHead:0,trailLast:-Infinity,clock:0}
   })
 }
@@ -203,7 +204,8 @@ function drawTrail(s:Sky, now:number) {
         add(s,x,y+.7*age,z,smokeColor,.6*(1-u)*(1-u),0,1+2.6*u)
       } else if(pass===1 && age<sparkLife){
         const u=age/sparkLife
-        add(s,x,y-1.6*age*age,z,sparkColors[j%2],1-u,1,.2+.45*(1-u))
+        // A hot rocket trails its flames' colour, and more of it.
+        add(s,x,y-1.6*age*age,z,s.heat ? heatColors[s.heat] : sparkColors[j%2],1-u,1,(.2+.45*(1-u))*(s.heat ? 1.6 : 1))
       }
     }
   }
@@ -234,7 +236,7 @@ function placeRocket(s:Sky, i:number, height:number, age:number, speed:number, b
   const rise=(fireworkHeight(Math.min(fireworkFlight,age+.05))-fireworkHeight(age))/.05
   const angle=age>0 ? Math.atan2(rise,Math.max(6,Math.abs(speed))) : Math.PI/2
   rocket.root.quaternion.copy(basis).multiply(pitch.setFromAxisAngle(axis,angle))
-  rocket.root.scale.setScalar(age>0 ? 1+(skyScale-1)*T.MathUtils.smoothstep(age,0,.6) : 1)
+  rocket.root.scale.setScalar((age>0 ? 1+(skyScale-1)*T.MathUtils.smoothstep(age,0,.6) : 1)*s.flights[i].wide)
 }
 
 export function targetRing(age:number) {
@@ -323,6 +325,8 @@ export const fireworkShow:ItemShow = {
     flight.owner=shot.owner
     flight.age=age
     flight.speed=Math.abs(shot.speed)
+    flight.wide=amp(shot.heat)
+    if(age>0)s.heat=shot.heat ?? 0
     flight.origin.copy(view.origin)
     flight.normal.copy(view.normal)
     flight.forward.set(0,0,-1).applyQuaternion(view.basis)
@@ -337,7 +341,7 @@ export const fireworkShow:ItemShow = {
       const ring=s.rings[s.marked++]
       ring.position.copy(view.origin).addScaledVector(view.normal,.06)
       ring.quaternion.copy(view.basis)
-      ring.scale.setScalar(radius)
+      ring.scale.setScalar(radius*flight.wide)
       ring.visible=true
       const material=ring.material as T.MeshBasicMaterial
       material.opacity=view.motion ? .55+.35*Math.abs(Math.sin(view.time*9)) : .8

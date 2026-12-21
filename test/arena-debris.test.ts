@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as T from 'three'
 import * as RAPIER from '@dimforge/rapier3d-compat'
-import { ArcDebris, RapierDebris, debrisBackend, debrisFailure, loadDebrisPhysics, resetDebrisPhysics, townDebris, type DebrisBackend } from '../src/arena-debris'
+import { ArcDebris, RapierDebris, debrisBackend, debrisFailure, fetchDebrisModule, loadDebrisPhysics, resetDebrisPhysics, startDebrisPhysics, townDebris, type DebrisBackend } from '../src/arena-debris'
 import { Breakables, type BreakEvent } from '../src/arena-breakables'
 import { ArenaRound, arenaRate, arenaReady } from '../src/arena-sim'
 import { ArenaWorld } from '../src/arena-world'
@@ -81,6 +81,17 @@ test('a forced init failure falls back to arcs with no console error', async () 
     assert.deepEqual(said, [])
   } finally { globalThis.WebAssembly = wasm }
   assert.equal(imported, false)
+  resetDebrisPhysics()
+})
+
+test('choosing seats fetches the module but only a town start warms the physics', async () => {
+  resetDebrisPhysics()
+  const seats = fetchDebrisModule()
+  assert.equal(debrisBackend(), 'arcs')
+  await seats
+  assert.equal(debrisBackend(), 'arcs')
+  assert.equal(await startDebrisPhysics(), 'rapier')
+  assert.equal(debrisBackend(), 'rapier')
   resetDebrisPhysics()
 })
 

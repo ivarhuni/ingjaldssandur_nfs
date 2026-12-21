@@ -271,9 +271,6 @@
 @media (max-height:440px) {
   .hud-power-rack {--window:64px}
 }
-@media (max-height:440px),(max-width:500px) {
-  .hud-notices:has(.hud-effect:not([hidden])) [data-split] {display:none}
-}
 @media (max-width:500px) {
   .hud-power-rack {margin-left:0}
   .hud-standing:has(.hud-power-slot:not([hidden])) ~ .hud-turn {top:calc(var(--hud-top) + 11em)}

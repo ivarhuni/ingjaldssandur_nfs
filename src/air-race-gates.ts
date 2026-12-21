@@ -1,4 +1,6 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
+import { fixtureOffset } from './open-scenery'
 import { airstrip } from './airstrip'
 import type { SkyLight } from './sky'
 import type { terrainFor } from './terrain-height'
@@ -25,8 +27,8 @@ export function airRaceGates(land: ReturnType<typeof terrainFor>, light: SkyLigh
     [3.33,.88,coral],[4.78,.64,white],[5.34,.53,coral],
     [5.87,.39,yellow],[6.05,.33,white],[6.18,.15,white],[6.20,0,white],
   ]
-  for(const station of [197,307,421,531]) for(const side of [-1,1]){
-    const lateral=side*(airstrip.width*.5+3.7)
+  for(const station of [197,307,421,531]) for(const side of [-1,1] as const){
+    const lateral=side*fixtureOffset(land.track,station-airstrip.start,side,airstrip.width*.5+3.7,4.55)
     const origin=runway.at(station,lateral)
     const base=land.height(origin.x,origin.z)
     function point(theta:number,h:number,r:number,tint:number,gain:number){
@@ -59,7 +61,7 @@ export function airRaceGates(land: ReturnType<typeof terrainFor>, light: SkyLigh
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.setAttribute('airMotion',new T.Float32BufferAttribute(sway,2))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   geometry.computeBoundingSphere()
   geometry.boundingSphere!.radius += .32
   // The blower keeps each gate rigid at its foot. Let a gust travel

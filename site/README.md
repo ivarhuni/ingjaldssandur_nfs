@@ -18,24 +18,24 @@ Each `<li class="trailer" data-slot="…" data-tier="…">` in `index.html` is o
 
 | Slot | Tier | Film | Poster frame |
 |---|---|---|---|
-| `heim-fyrir-jol` | main | Heim fyrir jól, the story film | 88.27 s |
-| `allt-i-botn` | main | Allt í botn!, racing and modes | 69.33 s |
-| `megatrailer` | main, optional | The third main film. Absent from the page until its film exists | 60 s |
-| `saman` | archive | Saman, the 1.3.0 story film; an Icelandic subtitle stream, when the file has one, becomes `media/saman.is.vtt` | 46 s |
-| `a-fullri-ferd` | archive | Á fullri ferð, the 1.3.0 racing film | 20 s |
+| `ljosin-i-dalnum` | main | Ljósin í dalnum · Lights in the Valley | 8.7 s, provisional |
+| `grjot-og-glod` | main | Grjót og glóð · Gravel and Fire | 35.03 s, provisional |
+| `heim-fyrir-jol` | archive | Heim fyrir jól, 1.4.0 | 88.27 s |
+| `allt-i-botn` | archive | Allt í botn!, 1.4.0 | 69.33 s |
+| `megatrailer` | archive | Stóra stiklan, 1.4.0 | 60 s |
+| `saman` | archive | Saman, 1.3.0 | 46 s |
+| `a-fullri-ferd` | archive | Á fullri ferð, 1.3.0 | 20 s |
 
-When the film is there, the build re-encodes it for the web (H.264, AAC, faststart), caches the result under `.studio/site-media/`, takes a new poster from the film at `data-poster-at` and writes the duration into the tile. `--poster-at <slot>=<seconds>` overrides the time for one build. When the film is missing, the tile keeps its committed poster and says "On its way" with no link, so a build never waits on a render. Nothing plays or downloads until the visitor presses Play. Needs `ffmpeg`, `ffprobe` and `cwebp`; without them use `--no-encode --keep-posters`.
+Stage all seven masters under their slot names in a single local media folder outside source control. The two new posters are game captures from the wink at Vonaland and a Massey kicking up gravel at sunset. Check the proposed frame times against the final cuts. Use `--poster-at <slot>=<seconds>` for each adjustment, then save the chosen times in `data-poster-at` and the final WebP posters in `site/img/`.
+
+The build encodes H.264 and AAC with faststart, caches the result under `.studio/site-media/`, takes a poster from the film and writes its duration into the tile. It extracts Icelandic subtitle tracks, including `media/saman.is.vtt` when present. A missing or oversized film keeps its committed poster and says "On its way" with no link. Visitors download a film only when they press Play. Use `ffmpeg`, `ffprobe` and `cwebp` for a release build. For a local preview with previously encoded films, `--no-encode --keep-posters` skips encoding and poster extraction.
 
 | Tier | Where | Encode | Budget per film |
 |---|---|---|---|
-| `main` | Stiklur, at the top | 1280x720 | 28 MB |
-| `archive` | Eldri stiklur, below the pictures | 1024x576 | 18 MB |
+| `main` | Stiklur, at the top | 1280×720 | 28 MB |
+| `archive` | Eldri stiklur, below the pictures | 1024×576 | 12.5 MB |
 
-All films together stay within 120 MB. The bitrate cap follows the length of the film, so a longer film still fits its budget.
-
-### The third main film
-
-Put `megatrailer.mp4` in the media folder, check its poster time, title and line in `index.html`, and build. The tile then appears across the full width below the other two. To publish it alone, use the site-only step under Publishing.
+The seven films have a combined allowance of 118.5 MB. The remaining 1.5 MB of the 120 MB limit leaves room for subtitles. The bitrate cap follows the length of the film.
 
 ### Moving a film to the archive
 
@@ -43,20 +43,20 @@ Move its `<li>` from the list in `#stiklur` to the list in `#safn` and change `d
 
 ## Pictures
 
-Every gallery picture is `img/<name>.webp` (1600x900) with `<name>-thumb.webp` (360x203); tiles use `<name>-md.webp`. A tile with `data-show="<name>"` opens that picture in the gallery. Pictures are frames of the game itself, taken at the released commit.
+Use `img/<name>.webp` for the full picture (up to 1600 px wide), `<name>-thumb.webp` for its 360 px thumbnail and `<name>-md.webp` for a tile. A tile with `data-show="<name>"` opens that picture in the gallery. Keep the original game frame intact where it shows the HUD or character picker. The gallery includes staged game captures from the 1.5.0 feature branches and pictures from earlier versions.
 
-`test/site.test.ts` checks the slots, the pictures, the links between tiles and gallery, the item names against `src/item-core.ts`, and a build with and without films.
+`test/site.test.ts` checks the slots, the pictures, the links between tiles and gallery, the item names against `src/item-core.ts`, both download formats, and builds with all seven films and with none.
 
 ## Download buttons
 
-The source links the Mac and Windows buttons to the latest release page. On load the page asks the GitHub API for the latest release and, when both files are there, points the buttons straight at them. `--version X.Y.Z` bakes direct links to `releases/download/vX.Y.Z/need-for-sandur-X.Y.Z-darwin-arm64.dmg` and `…-win32-x64-setup.exe` and hides the "which file" helper. The links name the tag, so they keep working after a later release becomes latest; they 404 until release vX.Y.Z exists.
+The source links the Mac and Windows buttons to the latest release page. On load the page asks the GitHub API for the latest release and, when both files are there, points the buttons straight at them. `--version X.Y.Z` bakes direct links to `releases/download/vX.Y.Z/need-for-sandur-X.Y.Z-darwin-arm64.dmg` and `…-win32-x64-setup.exe` and hides the "which file" helper. The versioned site requests file sizes for that tag alone. An older or newer API response cannot replace those links. The downloads will return 404 until release vX.Y.Z exists.
 
 ## Publishing
 
-Publish the built folder, never `site/` itself:
+Set `SITE_MEDIA_DIR` to the folder containing the seven masters. Before publishing, check the build log for all seven durations, check each poster at desktop and phone widths, and confirm the installer links name the intended tag. Publish the built folder only.
 
 ```sh
-node scripts/build-site.mjs --version X.Y.Z
+node scripts/build-site.mjs --media "$SITE_MEDIA_DIR" --version X.Y.Z
 scripts/release/publish-public.zsh --version X.Y.Z --site dist-site
 ```
 

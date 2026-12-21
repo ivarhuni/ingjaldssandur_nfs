@@ -2,6 +2,7 @@ import * as T from 'three'
 import { defenceFx } from './item-defence-fx'
 import { guardTime, perfectWindow, reflectShot, reflectTime } from './item-guard'
 import { InstancedModel } from './item-mine-show'
+import { running } from './item-seam'
 import type { CarView, FrameView, ItemShow, ShotView, ShowLayer } from './item-show'
 import type { ItemShot, ItemState } from './race-items'
 
@@ -88,7 +89,7 @@ export const guardShow:ItemShow={
   car(state:ItemState, view:CarView) {
     if(view.index>=0 && view.index<seats)memory(view.layer).cars[view.seat][view.index]=view.root
     const open=guardTime-state.shield
-    if(view.hidden || state.active!=='shield' || state.shield<=0 || open>perfectWindow)return
+    if(view.hidden || !running(state,'shield') || state.shield<=0 || open>perfectWindow)return
     const u=open/perfectWindow, root=view.root
     const grow=1.12-.08*u
     place.copy(lift.set(0,.58,0).applyQuaternion(root.quaternion)).add(root.position)

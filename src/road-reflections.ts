@@ -51,7 +51,7 @@ export const roadLightUniforms = /* glsl */ `
     // ground doubles. Preserve the wider pool of the high tractor lamps.
     float rearReturn(float run, float height, float charge) {
       float h2 = height * height;
-      return mix(.31,.87,charge) * h2 / (h2 + run * run);
+      return mix(1.06,1.69,charge) * h2 / (h2 + .54 * run * run);
     }
   #endif
 
@@ -170,7 +170,13 @@ export const gravelLightSpill = /* glsl */ `
       #ifdef GRAVEL_RELIEF
         // Powder scatters a stop lamp across many facets. Keep most
         // of the coloured return in the exposed, damp wheel paths.
-        if (!white) tint *= rearReturn(run,height,light.x) * (1. - .58 * snowCover);
+        if (!white) tint *= rearReturn(run,height,light.x) * (1. - .22 * snowCover);
+        if (!white) {
+          // The lens has a narrow core and a broader return scattered
+          // across the rut. Leave dark gravel between the two hot spots.
+          float core = 1. / (1. + 3.8 * pair * pair + .8 * falloff * falloff);
+          tint *= 1.32 + core * (2.1 + 1.4 * snowCover);
+        }
       #endif
       spill += tint * cone * cone * fade;
       vec4 jet = carJet[i];
@@ -300,9 +306,9 @@ export const roadLightReflections = /* glsl */ `
             // The outer ring warms as the brake lights come on.
             float height = clamp(dot(d,upRoad),.2,1.65);
             vec3 lensTint = mix(vec3(.84,.099,.034),vec3(.91,.188,.098),light.x);
-            colour = colour.r * lensTint * (.04 + .31 * pool);
-            colour *= (1. - .66 * snowCover) * rearReturn(exposed,height,light.x);
-            lensRadius *= vec2(.30,1.13);
+            colour = colour.r * lensTint * (.11 + .55 * pool);
+            colour *= (1. - .43 * snowCover) * rearReturn(exposed,height,light.x);
+            lensRadius *= vec2(.45,1.26);
           #else
             colour *= .14 + .25 * pool;
             lensRadius *= vec2(.48,1.07);

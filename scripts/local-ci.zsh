@@ -21,8 +21,8 @@ root=${0:A:h:h}
 cd $root || exit 2
 
 typeset -a cpu_steps browser_steps only
-cpu_steps=(check test studio sweep)
-browser_steps=(smoke cups portable languages drivers story arena duel warmup loadfocus)
+cpu_steps=(check test studio sweep sound-lab)
+browser_steps=(smoke cups portable languages drivers story films arena duel split warmup loadfocus menu settings racing-audio loudness music)
 mode=all out= install=0
 while (( $# )); do
   case $1 in
@@ -95,16 +95,24 @@ run_step() {
     test) npm test ;;
     studio) studio_test ;;
     sweep) env SANDUR_RACE_SWEEP=1 npm test ;;
+    sound-lab) npm run sound-lab -- engines && npm run sound-lab -- sounds ;;
     smoke) npm run smoke ;;
     cups) node scripts/check-cup.mjs ;;
     portable) node scripts/portable.mjs ;;
     languages) node scripts/check-languages.mjs ;;
     drivers) node scripts/check-drivers.mjs ;;
     story) node scripts/check-story.mjs ;;
+    films) node scripts/check-films.mjs ;;
     arena) node scripts/check-arena.mjs ;;
     duel) npm run check:duel ;;
+    split) npm run check:split ;;
     warmup) npm run check:warmup ;;
     loadfocus) npm run check:load-focus ;;
+    menu) node scripts/check-menu-flow.mjs ;;
+    settings) node scripts/check-settings-flow.mjs ;;
+    racing-audio) node scripts/check-racing-audio.mjs --portable ;;
+    loudness) node scripts/check-loudness.mjs ;;
+    music) node scripts/check-music.mjs ;;
   esac
 }
 

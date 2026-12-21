@@ -80,3 +80,71 @@ export function fitSpoiler(g: BodyMesh, style: 'lip'|'gt',
     }
   }
 }
+
+// The standard blade is cut to suit each boot or roof. The other two upgrades
+// stay interchangeable. Keep the reflected footprint on the sprung mount.
+export function fitBlade(g: BodyMesh, id: string, { paint, carbon, accent, chrome, decals }: Finishes,
+    { halfWidth, centre: z, elevation: y, hatch, foot }: Omit<Mount, 'edge'>) {
+  const canopy = id === 'legacy01' || id === 'volvo'
+  const bridge = id === 'legacy03' || id === 'corolla'
+  const rally = id === 'lancer'
+  const span = halfWidth * (canopy ? .857 : hatch ? .919 : bridge ? .984 : 1.011)
+  const chord = canopy ? .285 : bridge ? .19 : .244
+  const kick = bridge ? -.057 : rally ? .056 : .032
+  const blade = (x: number, v: number, depth = 0): P => {
+    const arch = Math.sin(Math.PI * v)
+    const rise = kick * x ** 4 + (v - .5) * (canopy ? .081 : .046)
+    return [x * span, y + rise + arch * .009 - (.029 + .024 * arch) * depth,
+      z + (v - .5) * chord + (bridge ? -.094 : .044) * x ** 2]
+  }
+  // Join the smooth suction face and the hollowed underside with hard
+  // trailing edges, so a pale sky leaves a thin unbroken highlight.
+  const skin = bridge || rally ? paint : carbon
+  for (const d of [0,1]) g.grid(d ? carbon : skin, 18, 4, (u,v) => blade(2*u-1, v, d))
+  for (const e of [0,1]) g.grid(e ? accent : carbon,18,1,(u,d) => blade(2*u-1,e,d))
+  g.grid(decals,12,2,(u,v) => blade((u - .5) * .95,.77 - .55*v,-.095),
+    (u,v) => atlas(532 + u * 986, 895 - 114 * v))
+
+  const mount = rally ? .845 : bridge ? .837 : canopy ? .928 : .624
+  for (const s of [-1, 1]) {
+    g.grid(skin,4,1,(u,v) => blade(s,u,v))
+    const anchor = foot(s * mount)
+    if (canopy || bridge || rally) {
+      // Each pedestal sweeps from the pressing up into the airfoil. Flare
+      // its base over the roof rails, or out to the edge of the boot lid.
+      const support = (v: number, t: number, out: number): P => {
+        const width = rally ? .042 : canopy ? .084 : .123
+        const base = foot(s * (mount - width * (1 - out)))
+        const head = blade(s * ((canopy ? .962 : rally ? .851 : .99) - width * (1 - out)), .04 + .92 * t, .61)
+        return [mix(base[0],head[0],v), mix(base[1]-.012,head[1],v),
+          mix(base[2] + (t-.5)*(hatch ? .128 : .233),head[2],v) - .038*Math.sin(Math.PI*v)]
+      }
+      for (const d of [0,1]) {
+        g.grid(d ? paint : carbon,5,3,(u,v) => support(u,v,d))
+        g.grid(paint,5,1,(u,v) => support(u,d,v))
+      }
+      if (bridge) continue
+    } else {
+      g.beam(carbon,anchor,blade(s*.51,.358,.63),.064,.109,.66)
+      g.beam(carbon,[anchor[0],anchor[1]-.054,anchor[2]+.132], blade(s*.51,.773,.56),.034,.075)
+    }
+    const fin = (u: number, v: number, d: number): P => {
+      const h = canopy ? .093 : rally ? .209 : .156
+      const x = span + .018 * (d-.5) + (canopy ? 0 : .014 * (v-.5))
+      return [s*x, y + kick - .084 + h*v + .029*u,
+        z + .044 + (u-.5)*(chord+.105) + (v-.5)*.092]
+    }
+    // Carbon cheeks both sides of the Mazda wing. Carry the thin painted
+    // return round the top so the near and far tips read as one blade.
+    const mazda = id === 'cx30' || id === 'cx3'
+    for (const d of [0,1]) {
+      g.grid(d && !mazda ? paint : carbon,1,1,(u,v) => fin(u,v,d))
+      g.grid(carbon,1,1,(u,v) => fin(d,u,v))
+      g.grid(d ? accent : carbon,1,1,(u,v) => fin(u,d,v))
+      g.box(chrome,fin(.2+.6*d,.44,1),.009,.019,.019)
+    }
+    g.grid(accent,1,1,(u,v) => fin(u,.84+.16*v,1.06))
+    if (mazda) g.grid(accent,1,1,(u,v) => fin(u,.84+.16*v,-.06))
+  }
+  return { span, y, z, gt: false, foot: foot(mount) }
+}

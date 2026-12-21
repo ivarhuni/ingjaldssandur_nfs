@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { FarmKit } from './farm-kit'
 import { makeSheep } from './farm-sheep'
+import { ring } from './ear'
 import type { FieldContext } from './field'
 import { trot } from './story-world-flock'
 import { fold, type ShepherdPlay } from './shepherd-play'
@@ -135,8 +136,10 @@ function paddock(ctx:FieldContext,play:ShepherdPlay) {
       gate.rotation.set(0,yaw,Math.atan2(end-y,6),'YXZ')
     })
     for(let i=0;i<animals.length;i++) {
-      const {x,z,yaw,vx,vz,cycle}=play.flock[i]
+      const {x,z,yaw,vx,vz,cycle,black,group,safe}=play.flock[i]
       const c=Math.cos(yaw)*.5,s=Math.sin(yaw)*.5,y=ctx.ground(x,z)
+      // The black ewe of the group that is being looked for wears the bell.
+      if(black&&!safe&&group===play.round)ring('kolla',x,y,z,Math.hypot(vx,vz))
       m.makeRotationY(yaw).setPosition(x,y,z)
       m.elements[1]=ctx.ground(x+c,z-s)-ctx.ground(x-c,z+s)
       m.elements[9]=ctx.ground(x+s,z+c)-ctx.ground(x-s,z-c)

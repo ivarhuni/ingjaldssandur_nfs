@@ -11,7 +11,8 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const RELEASES = 'https://github.com/ivarhuni/ingjaldssandur_nfs/releases'
 const MB = 1e6
 // GitHub Pages takes 1 GB in all and 100 MB a file; these keep a visit light. A film loads only when played.
-const BUDGET = { main: 28 * MB, archive: 18 * MB, media: 120 * MB, poster: 90 * 1e3 }
+// Two premieres and five archive films leave 1.5 MB for subtitle tracks.
+const BUDGET = { main: 28 * MB, archive: 12.5 * MB, media: 120 * MB, poster: 90 * 1e3 }
 // How a film is encoded by tier (data-tier in index.html): the main trailers in 720p, the archive smaller.
 const TIERS = { main: { width: 1280, height: 720, crf: 24, video: 2000 }, archive: { width: 1024, height: 576, crf: 25, video: 1300 } }
 const AUDIO = 128 // kbit/s
@@ -168,6 +169,8 @@ if (version) {
   const asset = { mac: 'need-for-sandur-' + version + '-darwin-arm64.dmg', win: 'need-for-sandur-' + version + '-win32-x64-setup.exe' }
   let n = 0
   html = html.replace(/href="https:\/\/github\.com\/ivarhuni\/ingjaldssandur_nfs\/releases\/latest" data-dl="(mac|win)"/g, (_, os) => { n++; return 'href="' + RELEASES + '/download/v' + version + '/' + asset[os] + '" data-dl="' + os + '"' })
+  html = html.replaceAll('href="' + RELEASES + '/latest"', 'href="' + RELEASES + '/tag/v' + version + '"')
+    .replace(/data-release-label data-en="[^"]*">[^<]*/, 'data-release-label data-en="Release v' + version + ' on GitHub">Útgáfa v' + version + ' á GitHub')
   html = html.replace('<html lang="is" class="no-js">', '<html lang="is" class="no-js" data-direct>')
   note('Download buttons: ' + n + ' links go straight to ' + asset.mac + ' and ' + asset.win + '.')
 }

@@ -437,12 +437,6 @@
     "duration": 4.4344,
     "file": "host-roadworks-1.mp3"
   },
-  "host-roadworks-2": {
-    "speaker": "brodir",
-    "text": "Ég sótti sex vélar. Annar ykkar getur ekið og hinn stjórnað skóflunni!",
-    "duration": 4.4536,
-    "file": "host-roadworks-2.mp3"
-  },
   "host-shepherd-1": {
     "speaker": "kristjan",
     "text": "Jói og Aron Máni! Finnið þið kindurnar? Fljúgið drónanum á bak við þær og rekið þær rólega inn í réttina.",
@@ -520,18 +514,6 @@
     "text": "Heyflug yfir Sandinum!",
     "duration": 1.7003,
     "file": "pin-haywing.mp3"
-  },
-  "host-heli-1": {
-    "speaker": "gummi",
-    "text": "Aron Máni og Jói! Við týndum tveimur kössum á leiðinni heim.",
-    "duration": 4.3249,
-    "file": "host-heli-1.mp3"
-  },
-  "host-heli-2": {
-    "speaker": "gummi",
-    "text": "Takið þyrluna og leitið með ljóskastaranum!",
-    "duration": 2.7919,
-    "file": "host-heli-2.mp3"
   },
   "host-plane-1": {
     "speaker": "betty",

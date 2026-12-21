@@ -1,3 +1,5 @@
+import { amp } from './item-core'
+import { running } from './item-seam'
 import type { ItemShow } from './item-show'
 import { homeModel } from './item-home-models'
 
@@ -17,7 +19,8 @@ export const waveShow:ItemShow = {
   color:0x10d7ff,
   mount:()=>homeModel('wave'),
   car(state,view){
-    if(state.active==='wave')view.model?.animate(view.motion ? view.time : 0,1)
+    const run=running(state,'wave')
+    if(run)view.model?.animate(view.motion ? view.time : 0,amp(run.heat),run.level)
   },
   blast(event,view){
     if(event.kind!=='blast')return false

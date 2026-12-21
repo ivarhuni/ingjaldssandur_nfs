@@ -11,8 +11,9 @@ export type CompressorShape = Readonly<{threshold:number, knee:number, ratio:num
 
 // Fast, hard-knee peak limiter ahead of the ceiling clipper.
 export const limiterShape:CompressorShape = {threshold:-2.5, knee:0, ratio:20, attack:.001, release:.09}
-// Gentle glue for clusters of impacts. The 12 ms attack lets each transient through.
-export const glueShape:CompressorShape = {threshold:-18, knee:6, ratio:2.5, attack:.012, release:.2}
+// Gentle glue for clusters of impacts. Catch the second axle early so the master
+// keeps its headroom, leaving the first tyre hit audible.
+export const glueShape:CompressorShape = {threshold:-18, knee:6, ratio:2.5, attack:.008, release:.2}
 // Level of the impact bus over the other effects, after the glue makeup is
 // returned. A large boom lands well above a loudness-normalised song.
 export const impactReferenceDb = 9.5
@@ -113,7 +114,7 @@ export class MusicDuck {
     return Math.max(0, -toDb(left))
   }
 
-  duck(t:number, depthDb:number, hold:number, release:number) {
+  duck(t:number, depthDb:number, hold:number, release:number, attack=.008) {
     if (!(depthDb > 0) || !Number.isFinite(t)) return
     let depth = Math.min(this.deepest, depthDb), end = t + Math.max(0, hold)
     release = Math.max(.02, release)
@@ -126,7 +127,7 @@ export class MusicDuck {
     const gain = this.gain
     if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(t)
     else gain.cancelScheduledValues(t)
-    gain.setTargetAtTime(db(-depth), t, .008)
+    gain.setTargetAtTime(db(-depth), t, attack)
     // Four time constants: back within 2 % of unity after the release.
     gain.setTargetAtTime(1, end, release / 4)
     this.until = end
@@ -145,4 +146,34 @@ export function impactBus(ctx:BaseAudioContext, out:AudioNode) {
   const warning = new GainNode(ctx)
   input.connect(glue).connect(level).connect(warning).connect(out)
   return {input, warning}
+}
+
+// The fallback is live from the first menu click. Keep it if the worklet is
+// unavailable, or reconnect it if the audio thread drops the processor.
+export function masterOutput(ctx: BaseAudioContext, out: AudioNode) {
+  const input = new GainNode(ctx)
+  const backup = masterChain(ctx, out)
+  input.connect(backup)
+  async function load() {
+    if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined' || !import.meta.url) return false
+    try {
+      await ctx.audioWorklet.addModule(new URL('./master-worklet.js', import.meta.url).href)
+      const guard = new BiquadFilterNode(ctx, {type:'highpass', frequency:20, Q:Math.SQRT1_2})
+      const limiter = new AudioWorkletNode(ctx, 'sandur-master', {
+        channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2],
+      })
+      guard.connect(limiter).connect(out)
+      limiter.onprocessorerror = () => {
+        input.disconnect(guard)
+        limiter.disconnect()
+        input.connect(backup)
+      }
+      input.disconnect(backup)
+      input.connect(guard)
+      return true
+    } catch {
+      return false
+    }
+  }
+  return {input, ready:load()}
 }

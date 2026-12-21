@@ -8,9 +8,13 @@
 // --nitro checks delayed, interrupted and withheld manual nitrous requests.
 // --shifts meters each gear cue separately from the motor cut, plus the
 // tractor's compressor kick and vent separately from the bottle attack.
+// --room=tunnel (or barn, harbour, cab) drives the whole run inside that room,
+// where the engine rings on behind every alert.
 // The default run also rings each incoming-item warning 0.2 s after a boom
 // at 5, 12, 25 and 40 m (tagged afterboom:<metres>): the warning must cut
 // through an impact that is already sounding (items decision §2.8).
+// The circuits' weapons are tagged circuit; an untagged prize is the
+// Training Ground's.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -36,7 +40,8 @@ async function bundle() {
           import {Race as BenchRace} from './race'
           import {cars as fleet, makeTune as tune} from './cars'
           import {tracks as courses} from './tracks'
-          window.bench={Studio,Soundtrack,Race:BenchRace,cars:fleet,makeTune:tune,tracks:courses}
+          import {limiterTap,over3dB} from '../scripts/sound-lab/reduction'
+          window.bench={limiterTap,over3dB,Studio,Soundtrack,Race:BenchRace,cars:fleet,makeTune:tune,tracks:courses}
         `
       },
     }],
@@ -53,11 +58,12 @@ async function bundle() {
   writeFileSync(join(temp,'web','index.html'),html)
 }
 
-async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shifts,assists}) {
+async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shifts,assists,room}) {
   const {Studio,Soundtrack,Race,cars,makeTune,tracks} = window.bench
   const gearCues=['upshift','downshift']
   // The boom distances and incoming items of the afterboom cases.
   const boomDistances=[5,12,25,40], warnedItems=['homing','bale','bazooka']
+  const weapons=['bazooka','homing','gatling','mine','shockwave','shield','turbo','ride','firework','balebomb','wave','jet']
   const events = assists ? ['block:tyre','block:oil','block:bale']
     : shifts ? gearCues.concat(id==='massey'?['kick','vent']:[])
     : nitro ? ['nitro']
@@ -68,6 +74,7 @@ async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shif
     'hit:bale:rival','block:bale:rival','reveal:bale',
     // Controls for the boom cases below: the same warnings with no boom.
     'warning:homing','warning:bazooka',
+    ...weapons.map(item=>'use:'+item+':circuit'),'blast:shockwave:circuit','hit:homing:circuit','block:homing:circuit',
     ...boomDistances.flatMap(far=>warnedItems.map(item=>'warning:'+item+':afterboom:'+far)),
   ]
   let booms=0
@@ -81,7 +88,9 @@ async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shif
       // 2/3 carry the uncompressed mix. 4/5 and 6/7 alternate direct cues,
       // keeping the preceding event's tail out of each new measurement.
       // 8/9 isolate the physical motor before any foreground ducking.
-      const channels=shifts?10:8
+      // Last two channels are the limiter input. A matching high pass isolates
+      // gain reduction from the phase shift at 20 Hz.
+      const channels=shifts?12:10
       const ac=new OfflineAudioContext(channels,length,rate)
       ac.destination.channelInterpretation='discrete'
       Object.defineProperty(ac,'currentTime',{get:()=>t})
@@ -98,12 +107,21 @@ async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shif
         for (let side=0;side<2;side++) split.connect(meter,side,index+side)
       }
       tap(s.master,2)
-      if (fallback) s.combustion=Promise.resolve(false)
-      else if (!await s.combustion) throw Error('AudioWorklet did not load')
+      window.bench.limiterTap(s.master,meter,channels-2)
+      if (!await s.limiter) throw Error("master limiter did not load")
+      // Every frame is scheduled before rendering starts. A late worklet
+      // would miss all its speed and slip events, silently easing the test.
+      if (fallback) s.combustion=s.ground=Promise.resolve(false)
+      else if (!await s.combustion || !await s.ground) throw Error('AudioWorklet did not load')
       game.settings(.8,.65,.85)
       // Booms play only once the impact kit has baked.
       if (!await s.impacts.ready) throw Error('impact kit did not bake')
+      // The item strips, as the loading screen finishes them.
+      s.items.finish()
       if (rain) game.weather(true)
+      // The rooms are baked by now in a real race, also for the first car.
+      await game.world.space.prepare(['valley','tunnel','barn','harbour','cab'])
+      if (room) game.world.room(room)
       if (rain || drift) {
         race.drifting=true
         race.driftCharge=.67
@@ -111,6 +129,8 @@ async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shif
       }
       if (game.score) clearInterval(game.score.timer)
       race.countdown=transients?4:0
+      let circuit=false
+      Object.defineProperty(race.items,'legacyDeck',{get:()=>!circuit})
       race.gear=5
       race.rpm=6110
       race.throttle=1
@@ -158,10 +178,11 @@ async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shif
         } else if (eventFrame) {
           const [kind,item=null,tag]=events[t-1].split(':'), rival=tag==='rival'
           const racer=rival?1:race.items.playerIndex
+          circuit=tag==='circuit'
           const owner=rival?race.items.playerIndex:undefined
           race.items.events.push({id:t,racer,owner,kind,item,age:0,deflected:assists,
             distance:p.distance+(rival?4:0),lateral:p.lateral+(rival?3.5:0)})
-          if (kind==='warning') race.items.shots.push({target:racer,kind:item,lateral:p.lateral+1.4})
+          if (kind==='warning') race.items.shots.push({id:-1-t,target:racer,owner:1,kind:item,distance:p.distance-20,lateral:p.lateral+1.4,speed:0,life:1})
         }
         // A local L boom (the impacts bus's call for a mine) 0.2 s before an
         // afterboom warning, so the boom is at its loudest when the bell rings.
@@ -189,6 +210,7 @@ async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shif
         if (!frame) {
           await Promise.resolve()
           if (!!game.road.dsp===fallback || !!game.road.backup!==fallback) throw Error('Wrong engine path')
+          if (!!game.road.ground.node===fallback || !!game.road.ground.backup!==fallback) throw Error('Wrong tyre path')
           if (shifts) tap(game.road.physical,8)
           const cues=game.road.cues, original=cues.item.bind(cues), out=cues.out
           stems=[s.bus(out),s.bus(out)]
@@ -235,6 +257,7 @@ async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shif
 
   const {mix,waitingAt}=await render()
   const cue=[new Float32Array(length),new Float32Array(length)]
+  const over3dB=Number(window.bench.over3dB(mix,rate).toFixed(4))
   let peak=0, quiet=0, energy=0, baseline=0, detentPeak=0
   for (let c=0;c<2;c++) for (let i=0;i<length;i++) {
     const v=mix[c][i]
@@ -291,7 +314,7 @@ async function measure({id,fallback,rain,seed,drift,course,transients,nitro,shif
     return [name,Number((10*Math.log10(adjacent/motorPower(t+.018))).toFixed(3))]
   })) : undefined
   if (booms!==events.filter(e=>e.includes(':afterboom:')).length) throw Error('missed a boom')
-  return {peak,quiet,baseline,rms:Math.sqrt(energy/(length*2)),torqueCut,
+  return {peak,quiet,baseline,over3dB,rms:Math.sqrt(energy/(length*2)),torqueCut,
     ...(nitro?{waitingAt,detentPeak}:{}),
     windows:Object.fromEntries(events.map((e,i)=>[e,windows[i]])),
     contrast:Object.fromEntries(events.map((e,i)=>[e,Number(margin[i].toFixed(3))]))}
@@ -331,23 +354,41 @@ try {
   const nitro=process.argv.includes('--nitro')
   const shifts=process.argv.includes('--shifts')
   const assists=process.argv.includes('--assists')
+  const room=process.argv.find(a=>a.startsWith('--room='))?.slice(7)
   const suites=[drift,transients,nitro,shifts,assists].filter(Boolean).length
   assert.ok(suites<=1,'Run --nitro, --shifts, --drift, --transients and --assists separately')
   const seeds=sweep?[562481,87937,420301]:[562481]
   const weather=sweep?[false,true]:[process.argv.includes('--rain')]
-  for (const course of suites?['airport','brekka']:['brekka'])
-  for (const seed of seeds) for (const rain of weather)
-  for (const fallback of [false,true]) for (const id of ['cx30','massey','motorbike']) {
-    const metrics=await page.evaluate(measure,{id,fallback,rain,seed,drift,course,transients,nitro,shifts,assists})
-    const label=[id,rain?'rain':'dry',fallback?'bank':'worklet',seed]
-    if (suites) label.push(course)
-    console.log(label.join('/'),JSON.stringify(metrics))
+  // A sweep renders up to 72 races, each with its own audio clock and
+  // seeded Math.random. Isolate the three seeds in separate offline pages
+  // so they can render concurrently without sharing either state or caches.
+  const pages=[page]
+  if (portable && sweep) for (let i=1; i<seeds.length; i++) {
+    const lane=await browser.newPage({offline:true})
+    lane.on('pageerror',e=>errors.push(e.message))
+    await lane.goto(page.url())
+    await lane.waitForFunction(()=>!!window.bench,undefined,{timeout:6000})
+    pages.push(lane)
+  }
+  async function runSeed(seed,lane) {
+    for (const course of suites?['airport','brekka']:['brekka'])
+    for (const rain of weather) for (const fallback of [false,true])
+    for (const id of ['cx30','massey','motorbike']) {
+      const metrics=await lane.evaluate(measure,{id,fallback,rain,seed,drift,course,transients,nitro,shifts,assists,room})
+      const label=[id,rain?'rain':'dry',fallback?'bank':'worklet',seed]
+      if (suites) label.push(course)
+      if (room) label.push(room)
+      check(label.join('/'),metrics)
+    }
+  }
+  function check(label,metrics) {
+    console.log(label,JSON.stringify(metrics))
     assert.ok(metrics.peak>.08 && metrics.peak<.98 && metrics.rms>.025,'mix volume')
     assert.ok(metrics.quiet<.001,'paused road still audible')
     assert.ok(metrics.baseline<.0001,'cue tap contains non-cue audio')
     if (nitro) assert.ok(metrics.detentPeak>.001,'held request scheduled no audible samples')
     for (const [event,drop] of Object.entries(metrics.torqueCut??{})) {
-      if (!Number.isFinite(drop) || drop<2) errors.push(label.join('/')+' '+event+' motor dip '+drop+' dB')
+      if (!Number.isFinite(drop) || drop<2) errors.push(label+' '+event+' motor dip '+drop+' dB')
     }
     for (const [event,margin] of Object.entries(metrics.contrast)) {
       // Supporting mechanical details do not need to compete with alerts.
@@ -355,15 +396,17 @@ try {
       if (shifts) {
         const min=event in metrics.torqueCut ? 0 : 3
         if (!(Number.isFinite(margin) && margin>=min && metrics.windows[event]>0))
-          errors.push(label.join('/')+' '+event+' masked, '+margin+' dB')
+          errors.push(label+' '+event+' masked, '+margin+' dB')
         continue
       }
       // Require both a clear attack and enough time/band coverage to avoid
       // passing on a single lucky spike of gravel or random impact noise.
       if (!(margin>=5 && metrics.windows[event]>=4))
-        errors.push(id+' '+event+' masked, '+margin+' dB over '+metrics.windows[event]+' time/band pairs')
+        errors.push(label+' '+event+' masked, '+margin+' dB over '+metrics.windows[event]+' time/band pairs')
     }
   }
+  if (pages.length>1) await Promise.all(seeds.map((seed,i)=>runSeed(seed,pages[i])))
+  else for (const seed of seeds) await runSeed(seed,page)
   assert.deepEqual(errors,[])
 } finally {
   await browser?.close()

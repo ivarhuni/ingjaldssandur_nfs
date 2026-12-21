@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
 const out='.studio/languages'
+// One finished round of a one-player Flugtak cup, as smoke.mjs seeds it.
+const soloCup="{\"version\":3,\"route\":[\"brekka\",\"saebol\",\"airport\"],\"field\":[\"cx30\",\"volvo\",\"legacy03\",\"massey\",\"legacy01\",\"cx3\",\"massey-max\",\"motorbike\",\"massey-rally\",\"toggi\",\"lancer\",\"rover\"],\"results\":[[0,1,2,3,4,5,6,7,8,9,10,11]],\"retries\":0,\"level\":\"rookie\",\"times\":[{\"time\":300,\"margin\":0,\"unit\":\"m\"}],\"courseVersions\":[4]}"
 await mkdir(out,{recursive:true})
 const browser=await chromium.launch(testBrowser(['--enable-unsafe-swiftshader','--mute-audio']))
 try {
@@ -15,7 +17,11 @@ try {
   const failures=[]
   page.on('pageerror',e=>failures.push(e.message))
   page.on('console',m=>{if(m.type()==='error') failures.push(m.text().slice(0,200))})
+  // Name the file a failed load wanted: the console line alone does not.
+  page.on('requestfailed',r=>{if(!r.url().startsWith('blob:')) failures.push('request failed: '+r.url().slice(0,160))})
   page.setDefaultTimeout(12000)
+  // The title car's drive-in has been seen: a first click acts at once.
+  await page.addInitScript(()=>sessionStorage.setItem('sandur.arrived','1'))
   const act=name=>page.locator('[data-act="'+name+'"]').first()
   const click=async name=>{
     await act(name).click()
@@ -46,7 +52,12 @@ try {
         const issues=[]
         const body=document.body.innerText
         if(/undefined|NaN|\$\{/.test(body)) issues.push('invalid text')
-        const buttons=[...document.querySelectorAll('#ui button[data-act]')].filter(b=>b.offsetWidth)
+        // The cards carry their progress in their accessible names (decision 4.1).
+        for(const el of document.querySelectorAll('#ui [aria-label],#ui [title]'))
+          for(const name of [el.getAttribute('aria-label'),el.getAttribute('title')])
+            if(name && /undefined|NaN|\$\{/.test(name)) issues.push('invalid name '+name)
+        // The car's honk target is an invisible hit area over the world's car.
+        const buttons=[...document.querySelectorAll('#ui button[data-act]')].filter(b=>b.offsetWidth && !b.matches('.car-honk'))
         for(const el of buttons) {
           const r=el.getBoundingClientRect()
           if(r.x<-.6||r.right>innerWidth+.6||r.y<-.6||r.bottom>innerHeight+.6||
@@ -74,13 +85,61 @@ try {
       if(is||problems.length||viewport.width===1280)
         await page.screenshot({path:out+'/'+id+'.jpg',quality:90})
     }
+    const text=selector=>page.locator(selector).first().evaluate(el=>el.textContent.trim())
+    // Home's five rows; Track map, Pass and play, Time trial, Valley tour and
+    // the LAN lobby sit one press in, under More modes (decision 4.1).
+    const moreModes=['map','pass','trial','tour','lan']
+    const screens={roam:'activity',pass:'map'}
     for(const [width,height] of [[1280,800],[900,560],[720,390],[390,844]]) {
       await page.setViewportSize({width,height})
       await examine('home')
-      for(const id of ['cup','map','trial','pass','settings','garage','driver']) {
+      assert.equal(await text('#ui .home-menu [data-act="garage"] > span:not(.menu-picture)'),is?'Hlaða':'Garage')
+      // The hint is the honk key's cap, then the word.
+      assert.equal(await page.locator('#ui .honk-hint').first().evaluate(el=>el.lastChild.textContent.trim()),is?'Flauta':'Honk')
+      if(width===1280 || width===390) {
+        // A saved cup shows its Continue chip; corner assist names its wins.
+        await page.evaluate(save=>{
+          localStorage.setItem('need-for-sandur.cup.v1',save)
+          const profile=JSON.parse(localStorage.getItem('need-for-sandur.v1')??'{}')
+          localStorage.setItem('need-for-sandur.v1',JSON.stringify({...profile,assist:true}))
+        },soloCup)
+        await page.reload()
+        await screen('home')
+        assert.match(await text('#ui .hero-cup .hero-chip'),is?/Halda áfram/:/Continue/)
+        assert.match(await page.locator('#ui [data-act="cup"]').getAttribute('aria-label'),is?/aðstoð/i:/assist/i)
+        await examine('home-saved-assist')
+        await page.evaluate(()=>{
+          localStorage.removeItem('need-for-sandur.cup.v1')
+          const profile=JSON.parse(localStorage.getItem('need-for-sandur.v1'))
+          localStorage.setItem('need-for-sandur.v1',JSON.stringify({...profile,assist:false}))
+        })
+        await page.reload()
+        await screen('home')
+      }
+      for(const id of ['cup','roam',...moreModes,'settings','garage','driver']) {
+        const more=moreModes.includes(id)
+        if(more) {
+          await click('events')
+          await screen('events')
+        }
         await click(id)
-        await screen(id==='pass'?'map':id)
+        if(id==='lan') {
+          // The lobby asks for a driver first until one is confirmed this session.
+          await page.waitForFunction(()=>['driver','lan'].includes(document.body.dataset.screen))
+          if(await page.evaluate(()=>document.body.dataset.screen==='driver')) await page.keyboard.press('Enter')
+        }
+        await screen(screens[id]??id)
         await examine(id)
+        if(id==='garage') assert.equal(await text('#ui .inner-head h1'),is?'Hlaða':'Garage')
+        if(id==='settings') {
+          for(const [row,inner] of [['controls','controls'],['quality','graphics']]) {
+            await click(row)
+            await screen(inner)
+            await examine(inner)
+            await back()
+            await screen('settings')
+          }
+        }
         if(width===1280 && (id==='map'||id==='trial')) {
           const assist=act('assist')
           await assist.focus()
@@ -103,11 +162,17 @@ try {
           await examine('parts')
         }
         await back()
+        if(more) {
+          await screen('events')
+          await back()
+        }
         await screen('home')
       }
       await click('events')
+      await screen('events')
+      assert.equal(await text('#ui .inner-head h1'),is?'Fleiri leikleiðir':'More modes')
       await examine('events')
-      for(const id of ['drift','roam','arena']) {
+      for(const id of ['drift','arena']) {
         await click(id)
         await examine(id)
         if(id==='drift') {
@@ -117,6 +182,22 @@ try {
           await click('venue')
         }
         await back()
+        await screen('events')
+      }
+      if(width===1280) {
+        // Training starts at once; with no driver chosen yet it asks for one first.
+        await click('training')
+        await page.waitForFunction(()=>['driver','race'].includes(document.body.dataset.screen))
+        await examine('training')
+        if(await page.evaluate(()=>document.body.dataset.screen==='driver')) await back()
+        else {
+          await page.keyboard.press('Escape')
+          await screen('pause')
+          await click('home')
+          if(await act('abandon').count()) await click('abandon')
+          await screen('home')
+          await click('events')
+        }
         await screen('events')
       }
       await back()
@@ -203,6 +284,7 @@ try {
     await room.addInitScript(locale=>{
       localStorage.setItem('sandur.language',locale)
       sessionStorage.setItem('sandur.driver-ready','1')
+      sessionStorage.setItem('sandur.arrived','1')
       const receivers=[]
       window.emitLan=packet=>receivers.forEach(r=>r(packet))
       window.sandurLan={addresses:async()=>['192.168.1.6'],command(){},listen:r=>{receivers.push(r);return()=>{}}}

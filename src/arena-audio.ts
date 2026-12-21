@@ -1,4 +1,7 @@
 import type { ImpactKind, ImpactMix } from './impact-kit'
+import type { ArenaDriver } from './arena-sim'
+import type { PackSource } from './engine-pack'
+import type { FieldPlace } from './field-session'
 import type { TownSound } from './field'
 
 // Kassaveisla's sounds on the shared impact bus. Every arena event maps to
@@ -200,5 +203,38 @@ export class ArenaEventDigest {
     const sum = cause === 'blast' ? this.blast : this.crates
     sum.n++; sum.x += x; sum.y += y; sum.z += z
     if (own) sum.own = true
+  }
+}
+
+// Stable identities keep a rival in the same engine slot as it moves across
+// the ring. The vehicle coordinates are relative to the arena. The microphone,
+// wildlife and other effects all use world metres.
+export class ArenaMotors {
+  private readonly others: ArenaDriver[]
+  private readonly pack: PackSource[]
+  private readonly at: FieldPlace
+
+  constructor(private readonly field: readonly ArenaDriver[], private readonly local: number, winter: boolean) {
+    this.others = field.filter(d => d.slot !== local)
+    this.pack = this.others.map(d => ({x:0, z:0, speed:0, car:d.car}))
+    this.at = {x:0, z:0, pack:this.pack, surface:winter ? 'packed' : 'gravel'}
+  }
+
+  frame(origin: {x:number,z:number}, heading: number) {
+    const me = this.field[this.local], at = this.at
+    at.x = me.x + origin.x
+    at.z = me.z + origin.z
+    at.heading = heading
+    at.airborne = me.y > .1 || !!me.outUntil
+    for (let i = 0; i < this.others.length; i++) {
+      const car = this.others[i], source = this.pack[i]
+      source.x = car.x + origin.x
+      source.z = car.z + origin.z
+      source.speed = Math.hypot(car.vx, car.vz)
+      source.boost = car.boosting
+      source.brake = car.brake
+      source.gone = !!car.outUntil
+    }
+    return at
   }
 }

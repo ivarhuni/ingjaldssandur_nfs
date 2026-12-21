@@ -262,7 +262,7 @@ export class StoryPlay {
 
   constructor(readonly chapter:StoryChapter,resume=true,private readonly chime?:()=>void,
     private readonly store:Store|undefined=browserStore(),
-    private readonly effects:Pick<FieldContext,'motion'|'chime'>={}) {
+    private readonly effects:Pick<FieldContext,'motion'|'chime'|'holdRally'>={}) {
     this.route=storyRoute(chapter.id)
     this.caps=storyProfiles[chapter.id].caps
     this.chassis=storyProfiles[chapter.id].chassis
@@ -349,6 +349,23 @@ export class StoryPlay {
     this.openPage()
     this.save()
   }
+  /** A film told the introduction: the drive is on, at the speed the vehicle has.
+   *  Its introduction lines that were skipped come over the radio. */
+  enter(run:StoryVehicle,unheard:readonly string[]=[]) {
+    if(this.phase!=='intro')return
+    const {intro,id}=this.chapter
+    const first=intro.findIndex((_,i)=>unheard.includes(`${id}-intro-${i+1}`))
+    this.lineIndex=first<0?intro.length-1:first
+    // A chapter that starts with a page keeps its parked conversation.
+    if(first>=0 && !this.departs) {run.speed=0;return}
+    if(first<0)this.advance()
+    else {this.depart();this.departLine=first-1}
+    if(this.game)run.speed=0
+    this.measure(run)
+  }
+  /** A film told the ending. */
+  close() {if(this.phase==='outro')this.phase='done'}
+
   // The checkpoint already points at the next leg. Keep the current
   // speaker until the child can act on the next driving instruction.
   get cue() {
@@ -626,6 +643,9 @@ export class StoryPlay {
     }
     this.measure(run)
     this.save(this.phase==='outro')
+    // Finish and bank the page normally. In the finale Árelía speaks these
+    // two lines only at the bridge, after the Cup and the green car.
+    if(this.phase==='outro'&&this.chapter.id==='rally'&&this.effects.holdRally)this.close()
     this.chime?.()
   }
 }

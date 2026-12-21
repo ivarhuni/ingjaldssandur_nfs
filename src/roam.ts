@@ -83,7 +83,7 @@ export class FreeRoam implements FieldMode {
     this.draw(dt)
     const {speed,braking,impact,boosting}=this.run
     this.ctx.motor?.(dt,Math.abs(speed),braking?0:input.throttle,
-      input.handbrake && Math.abs(speed)>6,impact,boosting,this.rides.car,this.rides.tune)
+      input.handbrake && Math.abs(speed)>6,impact,boosting,this.rides.car,this.rides.tune,this.run)
   }
 
   dispose() {this.hud.dispose()}

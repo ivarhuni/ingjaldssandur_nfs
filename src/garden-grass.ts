@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { wireEast } from './brekka-garden'
 import { ranged } from './descent-scenery'
 import { activeGraphics } from './graphics'
 import type { FarmKit, Frame } from './farm-kit'
@@ -159,6 +160,14 @@ function planting(type: Plot, clump:(x:number,z:number,size:number)=>void) {
     edge(-3.73,-8.66,3.37,-8.66,.83,.46)
     edge(-4.47,-9.15,2.39,-9.12,.65,.86)
     edge(-3.49,7.09,2.84,7.09,.61,.41)
+    // East of the house the mower runs along the fine wire. The narrow
+    // strip of longer tufts breaks at the front walk and the steps.
+    for (const x of [3.88,wireEast-.04]) {
+      edge(x,-6.56,x,-2.69,.91,.41)
+      edge(x,-.24,x,.63,.76,.33)
+      edge(x,3.98,x,6.69,.96,.36)
+    }
+    edge(4.17,9.98,wireEast+.01,9.98,.78,.48)
     // Two low beds leave a clean approach to the wicket.
     for (const side of [-1,1]) {
       edge(side*3.94,7.36,side*3.94,9.94,.94,.29)

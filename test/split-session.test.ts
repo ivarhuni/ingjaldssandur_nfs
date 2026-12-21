@@ -35,6 +35,16 @@ test('split inputs bridge zero-step frames once and keep aim paired with the pre
   }
 })
 
+test('a switch press is bridged once and leaves idle drives as they were',()=>{
+  const clock=new SplitClock()
+  const frames:[Drive,Drive][]=[]
+  const tick=(a:Drive,b:Drive)=>frames.push([{...a},{...b}])
+  clock.advance(1/240,[pedal({itemNext:true}),pedal()],tick)
+  clock.advance(1/40,[pedal(),pedal()],tick)
+  assert.deepEqual(frames.map(([a])=>!!a.itemNext),[true,false,false])
+  assert.ok(frames.every(([,b])=>!('itemNext' in b)))
+})
+
 test('a released handbrake tap lasts one tick, while a held slide uses the current level',()=>{
   const clock=new SplitClock()
   const ticks:boolean[][]=[]

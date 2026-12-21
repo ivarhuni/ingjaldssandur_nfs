@@ -8,6 +8,7 @@ import { lens, lensUV, roadLamps } from './road-lamps'
 import { vehicleDetail } from './vehicle-detail'
 import type { Car, Tune, Vehicle } from './types'
 import type { RoadShell } from './vehicle'
+import type { Steps } from './steps'
 
 const tau = 2*Math.PI
 const sides = [-1,1] as const
@@ -78,7 +79,7 @@ function lampEyes(shell:T.Group) {
 
 // Toggi is a fictional compact cab-over recovery truck. The sprung deck
 // carries the tackle, so the bridle follows the boom over a rough shoulder.
-export function toggiBody(car:Car,tune:Tune):RoadShell {
+export function* toggiBody(car:Car,tune:Tune):Steps<RoadShell> {
   const root=new T.Group(), shell=new T.Group()
   root.name=car.make+' '+car.model
   shell.name='Toggi · cab and recovery bed'
@@ -114,6 +115,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
     g.grid(decals,1,1,(u,v)=>[x+(u-.5)*w,y+(v-.5)*h,z],(u,v)=>atlas(mix(l,d,z<0 ? 1-u : u),mix(b,t,v)))
   // Ladder frame, axle casings and curved mudguards with bright rolled rims.
   box(black,0,.514,0,1.139,.341,4.04)
+  yield
   for(const z of [front,rear]) {
     box(rubber,0,r,z,1.64,.133,.15)
     g.oval(black,[0,r,z],.18,.16,.177)
@@ -136,6 +138,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
   // Roll the upright nose around both indicator pods to meet the doors.
   const nose=(u:number,s:number):P=>[s*(.775+.151*Math.sin(u*Math.PI/2)),0,-1.907-.151*Math.cos(u*Math.PI/2)]
   box(paint,0,.678,-1.922,1.55,.518,.272)
+  yield
   for(const s of sides) {
     g.grid(paint,vehicleDetail(4,6,9),1,(u,v)=>{
       const [x,,z]=nose(u,s)
@@ -165,6 +168,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
     return [.833*k,2.182+.021*(1-k*k)*Math.sin(Math.PI*v),mix(-1.917-radius,-.086+radius,v)]
   })
   const pane=(u:number,v:number):UV=>[1+u,v]
+  yield
   for(const s of sides) {
     const wind=(u:number,v:number,offset=0):P=>[s*(.019+.725*u),1.472+.56*v,-2.05+.062*v+offset]
     g.grid(glass,6,3,(u,v)=>wind(u,v,-.008),pane)
@@ -209,6 +213,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
   }
   const backPane=(u:number,v:number):P=>[(u-.5)*1.381,1.523+.469*v,.066-.052*v]
   g.grid(glass,6,2,backPane,pane)
+  yield
   for(const i of [0,1]) {
     bead(rubber,backPane(i,0),backPane(i,1),.017)
     bead(rubber,backPane(0,i),backPane(1,i),.017)
@@ -240,6 +245,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
   box(rubber,0,.362,-2.029,1.36,.171,.228)
   for(let i=-6;i<=6;i++)box(chrome,i*.092,.36,-2.148,.027,.087,.015)
   const {lids,gaze}=lampEyes(shell)
+  yield
   for(const s of sides) {
     const x=s*eyeX
     const ring=(t:number,rad:number,z:number):P=>[x+rad*Math.cos(t*tau),eyeY+rad*Math.sin(t*tau),z]
@@ -272,6 +278,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
   box(chrome,0,2.047,-2.136,1.535,.016,.019)
   box(rubber,0,2.246,-.864,1.474,.061,.246)
   box(chrome,0,2.281,-.864,1.486,.019,.25)
+  yield
   for(const s of sides) {
     box(accent,s*.523,2.219,-.864,.086,.068,.234)
     box(black,s*.496,2.34,-.864,.481,.114,.19)
@@ -291,6 +298,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
   // skin meet the *outside* of the arches, clear of the steering wheels.
   box(rubber,0,.74,1.091,1.35,.216,2.046)
   for(let i=-6;i<=6;i++)box(chrome,.082*i,.855,1.097,.018,.022,1.973)
+  yield
   for(const s of sides) {
     const steel=(y:number,z:number,h:number,d:number)=>
       box(chrome,s*.962,y,z,.019,h,d)
@@ -327,6 +335,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
   label(0,.735,2.165,.694,.17,2,778,510,902)
   g.plateRim(chrome,.735,2.165,.694,.17)
   g.grid(decals,1,1,(u,v)=>[(u-.5)*.23,.85+.122*v,2.15],brandUV)
+  yield
   for(const s of sides) {
     box(chrome,s*.225,.911,2.143,.166,.011,.017)
     box(chrome,s*.225,.891,2.143,.113,.009,.017)
@@ -369,6 +378,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
   const spindle=(batch:BodyMesh,m:T.Material,from:number,to:number,y:number,z:number,rad:number)=>
     batch.grid(m,vehicleDetail(14,18,24),1,(u,v)=>[mix(from,to,v),y+rad*Math.sin(tau*u),z+rad*Math.cos(tau*u)])
   spindle(reel,rubber,-.335,.335,0,0,.123)
+  yield
   for(const s of sides) {
     // Braced support plates remain fixed to the flatbed.
     g.beam(accent,[s*.44,.867,.196],[s*.414,1.174,.358],.117,.128)
@@ -410,6 +420,7 @@ export function toggiBody(car:Car,tune:Tune):RoadShell {
   reel.finish(drum)
   line.finish(cable)
   bridle.finish(sling)
+  yield
   for(const s of sides) {
     // Two individual side foils leave a clear slot for the winch cable.
     if(tune.wing) {

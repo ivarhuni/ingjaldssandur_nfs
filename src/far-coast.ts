@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { activeGraphics } from './graphics'
 import type { SkyLight } from './sky'
@@ -65,7 +66,7 @@ function headland() {
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position',position)
   geometry.setIndex(new T.BufferAttribute(order,1))
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   return {position, normal:geometry.attributes.normal, index:geometry.index!}
 }
 

@@ -40,29 +40,35 @@ export function contactShade(parent:T.Group,centre:number,length:number,patches:
   parent.add(shade)
 }
 
-// Black pillars above the beltline frame one continuous blue windscreen.
-// A second, pale diagonal reflection crosses the side glazing only.
+// Where the crew sits: the cab's frame and size, in its parent's space.
+export type Cab={parent:T.Group,x:number,base:number,z:number,width:number,length:number,height:number}
+// Clear tinted glass, so the pair inside can be seen from every camera.
+export const cabGlass=()=>new T.MeshPhysicalMaterial({vertexColors:true,roughness:.06,metalness:0,
+  transparent:true,opacity:.3,depthWrite:false,clearcoat:1,clearcoatRoughness:.05,envMapIntensity:1.4})
+
+// Black pillars above the beltline frame one continuous windscreen. A
+// second, pale diagonal reflection crosses the side glazing only.
 export function cabin(parent:T.Group, shell:Parts, x:number, base:number, z:number,
-  width:number, length:number, height:number, color:number) {
+  width:number, length:number, height:number, color:number, owner?:T.Group) {
+  if(owner)owner.userData.cab={parent,x,base,z,width,length,height} satisfies Cab
   const a=length*.5, w=width*.5, low=base+height*.22, top=base+height
   const front=z-a, back=z+a, rake=Math.min(.21,a*.24)
   const first=front+rake,last=back-.062
   const glass=new Parts()
-  glass.profile(0x24465a,width-.052,x,[[front,low],[first,top],[last,top],[back,low]],.015)
+  glass.profile(0x8fc4dc,width-.052,x,[[front,low],[first,top],[last,top],[back,low]],.015)
   const span=top-low
   // A light sky band sits under the visor, with a dark edge under the sill.
   for(const [edge,offset] of [[back,-.062],[front,rake]]) {
     const frontSign=edge===front?-1:1
     const slope=-Math.atan(offset/span)
-    glass.box(0x416880,[width-.086,span*.262,.013],
+    glass.box(0x2c5a72,[width-.086,span*.12,.013],
       [x,low+span*.812,edge+offset*.812+frontSign*.014],0,-slope)
     shell.box(dark,[width+.086,.086,.077],[x,low+.014,edge])
     shell.box(worn,[width-.12,.023,.024],[x,low+.067,edge+frontSign*.052])
   }
   for(const s of sides) {
     const side=x+s*w
-    glass.profile(0x43788b,.008,side,[[first+.013,top-.067],[z+.07,top-.067],[z-.12,top-height*.28],[front+.16,top-height*.28]],0)
-    glass.profile(0x356376,.008,side,[[z+.23,top-.067],[last,top-.067],[back-.08,top-height*.28],[z+.21,top-height*.28]],0)
+    glass.profile(0xd6eef6,.008,side,[[first+.013,top-.067],[z+.07,top-.067],[z-.02,top-height*.16],[front+.12,top-height*.16]],0)
     shell.bar(dark,.065,[side,low,front],[side,top,first],7)
     shell.bar(dark,.07,[side,low,back],[side,top,last],7)
     shell.bar(ink,.038,[side,low,z+.17],[side,top,z+.17],6)
@@ -77,7 +83,11 @@ export function cabin(parent:T.Group, shell:Parts, x:number, base:number, z:numb
     shell.bar(color,.021,[side+s*.057,low-.07,back-.04],[side+s*.057,top-.15,last-.08])
     shell.box(orange,[.123,.062,.024],[x+s*w*.78,top+.065,last+.061])
   }
-  glass.finish(parent,'Polarised cab windows',new T.MeshStandardMaterial({vertexColors:true,roughness:.16,metalness:.4}))
+  glass.finish(parent,'Polarised cab windows',cabGlass()).renderOrder=2
+  // A dark floor, seat backs and a dash so the open cab reads as a cab.
+  shell.box(dark,[width-.12,.05,length-.14],[x,low-.02,z])
+  shell.box(ink,[width*.86,.16,.2],[x,low+.02,front+.18])
+  shell.box(0x2a3440,[width*.84,.42,.09],[x,low+.36,back-.14],.03)
   shell.box(ink,[width+.05,.082,length+.025],[x,base+.041,z],.027)
   shell.box(color,[width,low-base-.024,length],[x,(base+low)/2+.027,z],.051)
   shell.box(dark,[width+.13,.075,last-first+.23],[x,top-.018,z+rake*.5-.037],.03)
@@ -94,9 +104,11 @@ export function cabin(parent:T.Group, shell:Parts, x:number, base:number, z:numb
   lamp.name='Rotating amber beacon'
   lamp.position.set(bx,top+.25,bz)
   parent.add(lamp)
-  return (time:number)=>{
+  return (time:number,active=true)=>{
     // Flash bright at the two mirror angles without an extra scene light.
-    lamp.material.color.setRGB(1,.225+.61*Math.cos(time*4.74)**12,.012)
+    // A parked machine's beacon glows dimly.
+    if(active)lamp.material.color.setRGB(1,.225+.61*Math.cos(time*4.74)**12,.012)
+    else lamp.material.color.setRGB(.55,.16,.01)
   }
 }
 

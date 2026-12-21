@@ -1,3 +1,4 @@
+import { styleTag } from './item-style'
 import { driftOnHold } from './circuit-drift'
 import type { Race } from './race'
 import type { ItemEvent, ItemState } from './race-items'
@@ -7,7 +8,7 @@ import { NitroWait, type NitroWaitFrame } from './nitro-wait'
 // LAN frames, and the same item event can survive many consecutive frames.
 export interface FeedbackFrame extends NitroWaitFrame, Pick<Race,'throttle'|'driftTier'|'driftExit'|'miniTurboTier'|'impact'|'assistBraking'> {
   player:Pick<Race['player'],'finished'|'boost'|'speed'>
-  items:{playerIndex:number; player:Pick<ItemState,'pad'|'turbo'>; events:readonly Pick<ItemEvent,'id'|'kind'|'racer'>[]}
+  items:{playerIndex:number; player:Pick<ItemState,'pad'|'turbo'> & {sog?:number}; events:readonly Pick<ItemEvent,'id'|'kind'|'racer'|'auto'|'heat'|'tags'|'level'>[]}
 }
 
 const tap=(duration:number,weakMagnitude:number,strongMagnitude:number)=>
@@ -21,6 +22,29 @@ const itemTaps:Partial<Record<ItemEvent['kind'],ReturnType<typeof tap>>>={
   pickup:tap(46,.38,.06), use:tap(62,.29,.21), block:tap(54,.23,.15), hit:tap(112,.34,.53),
   // The stamp at the end of the reel: one light weak-motor tick.
   reveal:tap(40,.3,0),
+  // The driver's own switch clicks in the hand. The game's pick does not.
+  switch:tap(18,.18,0),
+}
+
+// A hot shot kicks harder than a plain one: one flame, two, three.
+const hotTaps=[undefined,tap(70,.34,.30),tap(84,.4,.4),tap(110,.46,.55)]
+
+const air=tap(70,.30,.26), draft=tap(90,.25,.30), purr=tap(100,.12,0)
+const deploy=tap(30,.20,.05), block=tap(80,.30,.40)
+const catchTap=tap(50,.45,.35), clink=tap(40,.35,.10), triple=tap(120,.50,.50)
+function itemPulse(event:FeedbackFrame['items']['events'][number]) {
+  if(event.auto)return
+  if(event.tags===styleTag.block)return block
+  if(event.kind==='style' && !event.heat){
+    if(event.tags===styleTag.catch)return catchTap
+    if(event.tags===styleTag.fumble)return withheld
+    if(event.tags===styleTag.draft)return draft
+    if(event.tags===styleTag.fuse)return clink
+    return deploy
+  }
+  if((event.kind==='use'||event.kind==='style') && event.heat)
+    return (event.tags ?? 0)&styleTag.air ? air : hotTaps[event.heat]
+  return itemTaps[event.kind]
 }
 
 export class KartFeedback {
@@ -32,6 +56,10 @@ export class KartFeedback {
   private countdown=0
   private impact=0
   private next=0
+  private purrAt=0
+  private ringAt=0
+  private rings=0
+  private third=false
   private lastCharge=false
   private catching=false
   private readonly nitro=new NitroWait()
@@ -43,7 +71,7 @@ export class KartFeedback {
   stop() {
     if(this.index!==-1) this.nitro.reset()
     this.index=-1
-    this.next=0
+    this.next=this.purrAt=this.rings=0
     const active=this.active
     if (!active) return
     this.active=undefined
@@ -78,9 +106,20 @@ export class KartFeedback {
     for(let i=events.length-1;i>=0 && events[i].id>this.event;i--) {
       const event=events[i]
       if(event.racer!==r.items.playerIndex) continue
-      const pulse=itemTaps[event.kind]
+      const pulse=itemPulse(event)
+      if(pulse===clink && !fresh){
+        this.third=event.level===3
+        this.rings=(event.level ?? 2)-1
+        this.ringAt=now+90
+      }
       if(pulse && (!cue || pulse.duration>cue.duration)) cue=pulse
     }
+    if(this.rings && now>=this.ringAt){
+      if(now-this.ringAt<90 && !cue)cue=this.rings===2?clink:this.rings===1 && this.third?triple:clink
+      this.rings--
+      this.ringAt+=90
+    }
+    if(!cue && r.items.player.sog && now>=this.purrAt){cue=purr;this.purrAt=now+110}
     if(events.length) this.event=Math.max(this.event,events[events.length-1].id)
     // A light detent for the same delayed press as the HUD and sound.
     // Reserve it for corner assistance actively cutting the bottle.
@@ -93,7 +132,7 @@ export class KartFeedback {
     // replace the little charge tick it immediately follows.
     if(fresh || !cue || (now<this.next && !(fired && this.lastCharge))) return
     // A pickup, collision or drift cue can immediately replace the detent.
-    if(cue!==withheld) this.next=now+Math.max(100,cue.duration+35)
+    if(cue!==withheld && cue!==purr) this.next=now+(cue===clink?75:Math.max(100,cue.duration+35))
     this.lastCharge=cue===charge[r.driftTier] || cue===pedal
     let motor:GamepadHapticActuator|undefined
     try {

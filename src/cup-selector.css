@@ -69,9 +69,11 @@
 }
 .cup-board .action.secondary {font-size:min(1.82vw,3.25vh)}
 .cup-board .action:not(:focus)::before {background:#17304a}
-.cup-board .action.primary:not(.cup-new,:focus)::before {background:#b53013;border-color:#fa663c}
+/* Fill means focus: an available Start is an outline whose chevrons nudge. */
+.cup-board .action.primary:not(.cup-new,:focus)::before {background:#162738e0;border:2px solid var(--hot)}
 .cup-board .action.primary:focus::before {outline:2px solid white}
 .cup-board .action.primary>i {color:white}
+.cup-board .action.primary:not(:focus)>i {color:var(--hot);animation:start-nudge 1.3s ease-in-out infinite}
 .cup-board .action.secondary:not(:focus) {color:var(--ice)}
 .cup-board .action:hover::before {background:#294a66}
 .cup-tools .action {flex:1;min-width:0;font-size:min(1.56vw,2.8vh);justify-content:center;padding:0 .35em}

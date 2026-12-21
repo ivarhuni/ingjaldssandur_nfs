@@ -1,0 +1,23 @@
+/* The preset lens on the Graphics page (src/graphics-preview.ts): a framed
+   close-up of the car's front wheel on the wet road, in a frame shaped like
+   the menu's slabs. It stands beside the panel, clear of the title car. */
+/* Its width keeps it off the bonnet (from 25.9 % down and to 47.8 % across
+   the car's box): it stands either right of the bonnet or above it with its
+   caption, whichever leaves the lens larger. */
+.graphics-preview {position:absolute;right:var(--pad);top:16vh;margin:0;display:flex;flex-direction:column;gap:1.2vh;pointer-events:none;
+  --beside:calc(100vw - var(--pad) - var(--car-x,100vw) - var(--car-w,0px)*.478 - 1.2vw);
+  --above:calc((var(--car-y,100vh) + var(--car-h,0px)*.259 - 16vh - 1.2vh - 2.6rem - 1.2vh)*2.2);
+  width:min(36vw,62vh,max(var(--beside),var(--above)))}
+.gp-lens {position:relative;aspect-ratio:440/200;overflow:hidden;clip-path:polygon(3% 0,100% 0,97% 100%,0 100%);
+  background:#06101e;box-shadow:0 2vh 5vh -2vh #000c}
+.gp-lens::after {content:"";position:absolute;inset:0;border:2px solid #c8e4f766;clip-path:inherit;pointer-events:none}
+.gp-lens > svg {position:absolute;inset:0;width:100%;height:100%}
+.gp-shine {position:absolute;z-index:2;top:0;bottom:0;left:0;width:22%;opacity:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent,#ffffff55,transparent);mix-blend-mode:screen}
+/* Glints twinkle on the wet road; spray drifts back off the tyre. */
+.gp-glints > path {transform-box:fill-box;transform-origin:center;animation:gp-glint 1.4s ease-in-out infinite}
+.gp-spray > circle {transform-box:fill-box;transform-origin:center;animation:gp-spray 1.2s ease-out infinite}
+@keyframes gp-glint {0%,100% {opacity:.25;scale:.6} 50% {opacity:1;scale:1.15}}
+@keyframes gp-spray {0% {translate:10px 6px;scale:.6;opacity:0} 30% {opacity:.8} 100% {translate:-14px -10px;scale:1.25;opacity:0}}
+.graphics-preview figcaption {font:700 max(12px,1.05rem)/1.2 var(--body);color:#d8e8f2;text-shadow:0 1px 8px #001126;padding-left:.4em}
+@media (orientation:portrait), (max-width:900px) {.graphics-preview {display:none}}

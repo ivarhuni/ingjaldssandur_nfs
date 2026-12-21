@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { hasTallCab, isTractor, makeTune } from './cars'
 import { makeVehicle } from './vehicle'
+import { dressSagaCar } from './saga-dress'
 import { withLanPlate } from './lan'
 import { tracks } from './tracks'
 import { Shadows } from './shadows'
@@ -16,12 +17,14 @@ import { makeSoapbox, soapboxPortrait, type Soapbox } from './soapbox'
 import { isIcelandic, tr } from './i18n'
 import { arenaName } from './arena-name'
 import { ArenaJuice, arenaFx, townFx, type TownFx } from './arena-fx'
-import { ArenaAudio, ArenaEventDigest, type ArenaListener, type ArenaSound } from './arena-audio'
+import { ArenaMotors, ArenaAudio, ArenaEventDigest, type ArenaListener, type ArenaSound } from './arena-audio'
 import { ArenaItems } from './arena-items'
 import { ArenaItemSounds, itemMix } from './arena-item-sounds'
+import type { ItemCue } from './item-sounds'
 import type { ImpactKind } from './impact-kit'
 import { ArenaItemsView } from './arena-items-view'
-import { ArenaSeatInput, SharedLens, arenaHumans, arenaPartner, seatColours, seatMark, seatMarkScale, seatRanking, type ArenaSeats, type ArenaView } from './arena-seats'
+import { ArenaSeatInput, SharedLens, arenaHumans, arenaPartner, lensCap, pairSplit, seatColours, seatMark, seatMarkScale, seatRanking, type ArenaSeats, type ArenaView } from './arena-seats'
+import type { SplitChoice } from './split-layout'
 import './hud-item.css'
 import './arena-items.css'
 import './arena.css'
@@ -177,6 +180,7 @@ function entry(ctx:FieldContext, arena:T.Group, d:ArenaDriver, mine:boolean, car
 function vehicleEntry(ctx:FieldContext, arena:T.Group, d:ArenaDriver, mine:boolean, pair:boolean) {
   const build=()=>makeVehicle(d.car,mine?ctx.tune(d.car):makeTune(d.car))
   const car=ctx.lan?withLanPlate(ctx.lan,d.slot,d.car.id,build):build()
+  if(mine)dressSagaCar(d.car,car)
   ctx.prepareVehicle?.(car)
   const height=hasTallCab(d.car)?3.27:d.car.id==='rover'?2.93:2.32
   return {...entry(ctx,arena,d,mine,car,height,pair),model:car}
@@ -246,16 +250,20 @@ const coast:Drive={steer:0,throttle:0,brake:0,clutch:0,boost:false,handbrake:fal
 
 /** A lens for one seat's half of a split view. */
 export type ArenaLens = {eye:T.Vector3, target:T.Vector3, fov:number}
+/** The split view's layout this frame: dynamic's divider opening (0 one picture) and angle in degrees. */
+export type ArenaFrame = {choice:SplitChoice, w:number, angle:number}
 // K13: two people on one screen. Each seat's hints name its own keys or pad;
 // a split view draws through the stage's two-lens field pass.
 export type ArenaOptions = {
   pickups?:boolean
   seats?:ArenaSeats
   view?:ArenaView
+  /** The split view's layout (the profile's split screen, t3/split-layout); side by side by default. */
+  layout?:SplitChoice
   /** The second person's car; a bot's car for seat two by default. */
   partner?:Car['id']
   seatHint?(seat:0|1, action:'item'|'boost'|'brake'|'shiftUp'|'shiftDown'|'itemBack'):string
-  drawPair?(top:ArenaLens, bottom:ArenaLens, dt:number, driver?:VehicleModel):void
+  drawPair?(top:ArenaLens, bottom:ArenaLens, dt:number, driver?:VehicleModel, frame?:ArenaFrame):void
 }
 
 // Everything one seat's HUD reads and writes. One player has one; two
@@ -281,11 +289,14 @@ export class Arena implements FieldMode {
   /** People driving on this screen: one, or two in a local pair. */
   readonly seats:ArenaSeats
   readonly view:ArenaView
+  /** How a split view cuts the screen; dynamic is one capped shared lens that splits when the pair is far apart. */
+  layout:SplitChoice
   private readonly local:number
   private readonly root:T.Group
   private readonly eye=new T.Vector3()
   private readonly target=new T.Vector3()
   private readonly drivers: Entry[]
+  private readonly engines:ArenaMotors
   private readonly impact:ReturnType<typeof flakes>
   private readonly powers:ReturnType<typeof arenaFx>|undefined
   private readonly scale:number
@@ -316,11 +327,15 @@ export class Arena implements FieldMode {
   // Two seats: their drives' router, the shared lens, and the second
   // seat's chase lens in a split view.
   private readonly seatInput:ArenaSeatInput|undefined
-  private readonly lens:SharedLens|undefined
+  private lens:SharedLens|undefined
   private readonly drawPair:ArenaOptions['drawPair']
   private readonly seatHint:ArenaOptions['seatHint']
   private readonly lenses:[ArenaLens,ArenaLens]
   private readonly heldLens={eye:new T.Vector3(),target:new T.Vector3()}
+  private readonly frame:ArenaFrame
+  // Side by side and dynamic: the seam between the pictures, in seat colours.
+  private divider:HTMLElement|undefined
+  private dividerShown={angle:NaN,open:NaN}
   private partnerAzimuth=0
   private previous:unknown
   private transmitted=-1
@@ -335,12 +350,15 @@ export class Arena implements FieldMode {
     // A LAN room keeps one person per screen.
     this.seats=!lan && options.seats===2 ? 2 : 1
     this.view=this.seats===2 && options.view==='split' ? 'split' : 'shared'
+    this.layout=options.layout ?? 'side'
+    this.frame={choice:this.layout,w:1,angle:0}
     const pair=this.seats===2
     const roster=lan?.players.map(p=>p.car) ?? (pair ? [ctx.car.id,options.partner ?? arenaPartner(ctx.car.id)] : [ctx.car.id])
     this.game=new ArenaRound(roster,arenaLayout(layout,!!lan))
     const town=this.game.town
     this.local=lan?.slot ?? 0
     const humans=lan ? [this.local] : arenaHumans(this.seats)
+    this.engines=new ArenaMotors(this.game.field,this.local,ctx.winter)
     this.root=arenaFloor(ctx,this.game.field.length,this.game.layout)
     if(town) {
       this.set=new TownSet(town.breakables,{motion:ctx.motion!==false,plan:town.plan})
@@ -364,6 +382,7 @@ export class Arena implements FieldMode {
       this.seatInput=new ArenaSeatInput(2,!town)
       this.partnerAzimuth=this.drivers[1].yaw
       if(this.view==='shared') this.lens=new SharedLens(this.azimuth)
+      else this.splitLayout()
       this.drawPair=options.drawPair
       this.seatHint=options.seatHint
     }
@@ -372,7 +391,8 @@ export class Arena implements FieldMode {
       this.itemView=new ArenaItemsView(this.items,this.game,humans,this.huds.map(h=>h.panel),ctx.winter)
       this.root.add(this.itemView.root)
       for(const seat of humans) this.itemSounds.push(new ArenaItemSounds(this.items,this.game,seat,{chime:hz=>ctx.chime?.(hz),
-        impact:(kind,intensity,x,z)=>this.itemImpact(kind,intensity,x,z)}))
+        impact:(kind,intensity,x,z)=>this.itemImpact(kind,intensity,x,z),
+        cue:(cue,x,z)=>this.itemCue(cue,x,z)}))
     }
   }
 
@@ -382,7 +402,7 @@ export class Arena implements FieldMode {
   private seatHud(seat:number, pair:boolean):SeatHud {
     const town=this.game.town, lan=this.ctx.lan
     const panel=document.createElement('div')
-    panel.className=(town ? 'arena-hud town' : 'arena-hud')+(pair ? ' pair '+this.view+' seat-'+(seat+1) : '')
+    panel.className=(town ? 'arena-hud town' : 'arena-hud')+(pair ? ' pair '+this.panels+' seat-'+(seat+1) : '')
     if(pair) panel.style.setProperty('--seat',seatColours[seat])
     const badge=pair ? `<b class="arena-seat" aria-label="${tr('Player','Leikmaður')} ${seat+1}">${seat+1}</b>` : ''
     const standing=`
@@ -478,6 +498,57 @@ export class Arena implements FieldMode {
       keys.brake=hint?.('brake') ?? 'S'
       keys.item=hint?.('item') ?? 'V'
     }
+  }
+
+  /** A layout chosen from the pause menu: the split view draws it from the next frame. */
+  setLayout(choice:SplitChoice) {
+    if(!this.seatInput || this.view!=='split' || choice===this.layout) return
+    this.layout=choice
+    this.splitLayout()
+    for(const hud of this.huds) {
+      hud.panel.classList.remove('shared','side','split')
+      hud.panel.classList.add(this.panels)
+    }
+  }
+
+  // Dynamic is one lens capped at lensCap that splits when the pair is far
+  // apart (design 5.8); side by side and top and bottom give each seat its
+  // own chase lens. Side by side and dynamic draw the seam in seat colours.
+  private splitLayout() {
+    const dynamic=this.layout==='dynamic'
+    Object.assign(this.frame,{choice:this.layout,w:1,angle:0})
+    if(dynamic && !this.lens) {
+      this.lens=new SharedLens(this.azimuth)
+      this.lens.cap=lensCap
+    } else if(!dynamic && this.lens) {
+      this.lens=undefined
+      this.azimuth=this.drivers[0].yaw
+      this.partnerAzimuth=this.drivers[1].yaw
+    }
+    this.dividerShown={angle:NaN,open:NaN}
+    if(this.layout==='stack') {
+      this.divider?.remove()
+      this.divider=undefined
+      return
+    }
+    if(!this.divider) {
+      const divider=this.divider=document.createElement('div')
+      divider.className='arena-divider'
+      divider.setAttribute('aria-hidden','true')
+      divider.style.setProperty('--seat-1',seatColours[0])
+      divider.style.setProperty('--seat-2',seatColours[1])
+      divider.innerHTML='<i></i>'
+      // Under the seat panels: the clock and the count stay readable over the seam.
+      this.ctx.hud.prepend(divider)
+    }
+    this.divider.dataset.layout=this.layout
+  }
+
+  // How the pair's panels sit: one screen's halves (also dynamic, whose
+  // panels are not tied to a region), side by side's columns, or the halves of
+  // top and bottom.
+  private get panels() {
+    return this.view==='shared' || this.layout==='dynamic' ? 'shared' : this.layout==='side' ? 'side' : 'split'
   }
 
   // The heading a seat's radar turns with: its own chase lens, or the shared one.
@@ -631,6 +702,9 @@ export class Arena implements FieldMode {
       if(e.id<=this.itemCursor) continue
       this.itemCursor=e.id
       if(!audible) continue
+      // What the weapon adds to the town's boom, and a rival's launch.
+      if(e.type==='blast') this.itemCue({phase:'hit',kind:e.kind,own:e.owner===local},e.x,e.z)
+      else if(e.type==='shot' && !this.itemSounds.some(s=>s.seat===e.owner)) this.itemCue({phase:'fire',kind:e.kind,trim:-3},e.x,e.z)
       if(e.type==='blast' && !e.broken) this.heard('blast',e.x,e.z,Math.max(1,e.radius/3),motion,true,e.owner===local,
         this.game.town?.world.ground(e.x,e.z).height)
       else if(e.type==='carHit' && e.strength>=.4) {
@@ -641,14 +715,26 @@ export class Arena implements FieldMode {
     for(const sounds of this.itemSounds) sounds.update(audible)
   }
 
+  // One of the circuits' item cues, placed the same way.
+  private itemCue(cue:ItemCue,x:number,z:number) {
+    const at=this.placeItem(x,z)
+    cue.pan=at.pan
+    cue.distance=at.distance
+    return this.ctx.itemCue?.(cue) ?? false
+  }
+
   // One item sound on the shared impact bus, panned across the lens as the
   // town's own; it never ducks the music.
   private itemImpact(kind:ImpactKind,intensity:number,x:number,z:number) {
+    this.ctx.impact?.(kind,intensity,this.placeItem(x,z),itemMix)
+  }
+
+  private placeItem(x:number,z:number) {
     const me=this.game.field[this.local], dx=x-me.x, dz=z-me.z, at=this.itemAt
     at.distance=Math.hypot(dx,dz)
     const facing=this.facing(this.local)
     at.pan=Math.max(-1,Math.min(1,(dx*Math.cos(facing)+dz*Math.sin(facing))/(at.distance+5)))
-    this.ctx.impact?.(kind,intensity,at,itemMix)
+    return at
   }
 
   /**
@@ -783,6 +869,7 @@ export class Arena implements FieldMode {
       this.lens.frame({x:player.x,y:me.y,z:player.z,yaw:player.yaw,top:player.height+markLift},
         {x:q.x,y:field[1].y,z:q.z,yaw:q.yaw,top:q.height+markLift},dt,motion,aspect,55,this.eye,this.target)
       first.fov=55
+      if(this.view==='split') this.part(player,q,other)
     } else {
       this.azimuth=this.chase(0,this.azimuth,dt,motion,first)
       if(this.seatInput && this.view==='split') this.partnerAzimuth=this.chase(1,this.partnerAzimuth,dt,motion,other)
@@ -797,7 +884,7 @@ export class Arena implements FieldMode {
     // A pair's seat markers always show while the car is on the deck, at one
     // size on screen, in both views; the rivals' tags keep their rule. The
     // rings ride under the cars.
-    const markScale=seatMarkScale(first.fov,innerWidth/Math.max(1,innerHeight))
+    const markScale=seatMarkScale(first.fov,(this.panels==='side' ? innerWidth/2 : innerWidth)/Math.max(1,innerHeight))
     for(const p of this.drivers) if(p.ring && !holding) {
       p.ring.visible=!p.off
       p.ring.position.set(p.x,p.lift+.05,p.z)
@@ -842,9 +929,11 @@ export class Arena implements FieldMode {
     for(const hud of this.huds) this.readout(hud,ready,stalled)
     if(ready && !stalled) {
       ctx.grid?.(Math.max(0,-time))
-      ctx.motor?.(dt,pace,drive.throttle,drive.handbrake,me.impact,me.boosting)
+      ctx.motor?.(dt,pace,drive.throttle,drive.handbrake,me.impact,me.boosting,undefined,undefined,
+        this.engines.frame(this.root.position,this.facing(this.local)))
     }
-    if(split && this.drawPair) this.drawPair(first,other,dt,player.model)
+    if(split) this.seam()
+    if(split && this.drawPair) this.drawPair(first,other,dt,player.model,this.frame)
     else ctx.draw(this.eye,this.target,first.fov,dt,player.model,me.speed)
     if(this.game.done) {
       this.ended=true
@@ -854,6 +943,39 @@ export class Arena implements FieldMode {
         .map(({seat,trophy})=>({seat,colour:seatColours[seat],trophy,...this.result(seat)})) : undefined
       ctx.end(rows ? rows.map(r=>(r.seat+1)+' · '+r.finish+' · '+r.did+' · '+r.points).join('  ·  ') :
         this.summary(this.local),this.seatInput ? undefined : me.score,rows)
+    }
+  }
+
+  // Dynamic: past the reach each car gets the shared lens moved to its own
+  // centre, and the divider stands across the pair on screen (design 5.8).
+  private part(a:{x:number,z:number}, b:{x:number,z:number}, other:ArenaLens) {
+    const lens=this.lens!, cut=pairSplit(a,b,lens.azimuth,lens.reach)
+    const [p,q]=cut.centres, mx=(a.x+b.x)/2, mz=(a.z+b.z)/2
+    other.eye.copy(this.eye)
+    other.target.copy(this.target)
+    other.fov=55
+    this.eye.x+=p.x-mx; this.eye.z+=p.z-mz
+    this.target.x+=p.x-mx; this.target.z+=p.z-mz
+    other.eye.x+=q.x-mx; other.eye.z+=q.z-mz
+    other.target.x+=q.x-mx; other.target.z+=q.z-mz
+    this.frame.w=cut.w
+    this.frame.angle=cut.angle
+  }
+
+  // The seam follows the frame's angle and opens with w; written only when it moves.
+  private seam() {
+    const divider=this.divider
+    if(!divider) return
+    const {angle,w}=this.frame, shown=this.dividerShown
+    if(!(Math.abs(angle-shown.angle)<.25)) {
+      shown.angle=angle
+      divider.style.setProperty('--split-angle',(-angle).toFixed(1)+'deg')
+    }
+    if(!(Math.abs(w-shown.open)<.01) || (w===0)!==(shown.open===0)) {
+      // A bead runs the seam each time it opens again (arena.css).
+      if((w===0)!==(shown.open===0)) divider.toggleAttribute('data-merged',w===0)
+      shown.open=w
+      divider.style.setProperty('--split-open',w.toFixed(3))
     }
   }
 
@@ -898,6 +1020,7 @@ export class Arena implements FieldMode {
   // own set and toys here, so leaving through any path holds nothing back.
   dispose() {
     for(const hud of this.huds) hud.panel.remove()
+    this.divider?.remove()
     this.set?.dispose()
     this.words?.dispose()
     this.itemView?.dispose()

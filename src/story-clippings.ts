@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { activeGraphics } from './graphics'
 import type { StoryDriver, StorySite } from './story-world'
@@ -15,7 +16,7 @@ export function mowerClippings({root,ground}:StorySite,random:()=>number) {
     .72,.72,.61, 1,1,.81, 1.32,1.21,.95, .85,.87,.72, 1.75,1.48,1.04,
   ],3))
   geometry.setIndex([0,2,1,1,2,3,2,4,3])
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   const material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
   material.userData.castShadow=false
   const mesh=new T.InstancedMesh(geometry,material,capacity)

@@ -13,6 +13,7 @@ const extendedPoints = [30, 26, 24, 22, ...Array.from({ length:20 }, (_,i) => 20
 export const cupPoints = extendedPoints.slice(0, localGridSize)
 export const cupKey = 'need-for-sandur.cup.v1'
 export const splitCupKey = 'need-for-sandur.split-cup.v1'
+export const storyCupKey = 'need-for-sandur.story-cup.v1'
 // Session-only: unsaved round choices carried across a language reload.
 export const roundsKey = 'need-for-sandur.cup-rounds'
 
@@ -158,7 +159,7 @@ function countback(a: CupStanding, b: CupStanding) {
   return (a.finishes.at(-1) ?? 0) - (b.finishes.at(-1) ?? 0)
 }
 
-function rank(field: Car[], results: number[][], earlierPlaces: number[][] = [], players = 1): CupStanding[] {
+export function rank(field: Car[], results: number[][], earlierPlaces: number[][] = [], players = 1): CupStanding[] {
   const awards = field.length === oldPoints.length ? oldPoints : extendedPoints
   const rows = field.map((car, seat) => {
     const finishes = results.map((order, i) => {
@@ -203,6 +204,25 @@ export class Cup {
     }
     this.route = threeCircuits(route)
     this.field = [car, ...lineup(car, this.route, secondCar)]
+  }
+
+  /** The story invites named neighbours in a fixed order. A replay of the
+   * second leg can keep the first leg, even after the third has been run. */
+  static story(route:readonly Track[], grid:readonly Car[], leg:number, raw:string|null) {
+    const saved=Cup.restore(raw,'rookie',false)
+    if(saved && leg>0 && saved.results.length>=leg &&
+      saved.route.every((track,i)=>track.id===route[i].id) &&
+      saved.size===grid.length && saved.field.every((car,i)=>car.id===grid[i].id)) {
+      saved.index=leg
+      saved.results.length=saved.times.length=saved.courseVersions.length=leg
+      // Plate lettering lives on the story cars, not in a Cup checkpoint.
+      saved.field=grid.slice()
+      return saved
+    }
+    if(leg!==0)return
+    const cup=new Cup(grid[0],route)
+    cup.field=grid.slice()
+    return cup
   }
 
   // Checkpoints are between rounds. Closing on the scoreboard or later on
@@ -360,6 +380,8 @@ export class Cup {
   get lastTime(): Readonly<RoundTime> | undefined { return this.times.at(-1) ?? undefined }
   get rivals() { return this.field.slice(1) }
   get complete() { return this.results.length === this.route.length }
+  /** The round after the last one finished, while its results are on the screen. */
+  get coming(): Track | undefined { return this.route[this.results.length] }
   get winner() { return this.complete ? this.standings[0].car : undefined }
 
   // Every Rookie champion can try Club. Two finishers have a time gap,

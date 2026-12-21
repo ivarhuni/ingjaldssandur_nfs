@@ -18,6 +18,8 @@ try {
   page.on('pageerror',e => {errors.push(e.message); console.error(e)})
   await page.addInitScript(() => {
     localStorage.setItem('sandur.language','en')
+    // The title car's drive-in has been seen: a first press acts at once.
+    sessionStorage.setItem('sandur.arrived','1')
     localStorage.setItem('need-for-sandur.v1',JSON.stringify({motion:false}))
     const make = (id,index) => ({id,index,connected:true,mapping:'standard',axes:[0,0],
       buttons:Array.from({length:17}, () => ({value:0,pressed:false}))})
@@ -42,7 +44,9 @@ try {
   await screen('home')
   const focus = () => page.evaluate(() => document.activeElement.dataset.act)
   assert.equal(await focus(),'cup')
-  await tap('left',2) // Up wraps through the driver shortcut in the footer.
+  await tap('left',2) // Up wraps through the language and the driver shortcut in the footer.
+  assert.equal(await focus(),'language')
+  await tap('left',2)
   assert.equal(await focus(),'driver')
   await tap('left',2)
   assert.equal(await focus(),'settings')
@@ -95,14 +99,20 @@ try {
   await tap('right',0)
   await screen('home')
   assert.equal(await focus(),'settings')
-  await page.evaluate(async () => {
-    window.rightPad.axes[1] = -1
+  const stick = value => page.evaluate(async value => {
+    window.rightPad.axes[1] = value
     await new Promise(requestAnimationFrame)
     window.rightPad.axes[1] = 0
     await new Promise(requestAnimationFrame)
-  })
-  assert.equal(await focus(),'trial')
+  }, value)
+  await stick(-1)
+  assert.equal(await focus(),'events')
   await tap('right',1) // X, right face when held sideways
+  await screen('events')
+  // Time trial sits under More modes (decision 4.1).
+  for (let n = 0; n < 8 && await focus() !== 'trial'; n++) await stick(1)
+  assert.equal(await focus(),'trial')
+  await tap('right',1)
   await screen('trial')
   await tap('right',1)
   await screen('driver')

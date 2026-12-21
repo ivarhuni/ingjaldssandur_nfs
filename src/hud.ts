@@ -9,13 +9,17 @@ import { tr } from './i18n'
 import { makeJumpPose } from './race-jumps'
 import { longLayout, minimapGlyphs, pointerFrame, quietsHints } from './set-piece-director'
 import { NitroWait } from './nitro-wait'
-import { clock, type Profile } from './profile'
+import type { Profile } from './profile'
 import { localGridSize, type Race } from './race'
 import { makeTrackFrame } from './tracks'
 import type { Track } from './types'
+import { courseOutline } from './course-map'
 import type { Camera } from 'three'
+import { lapNote, lapNotes } from './lap-note'
 import './hud.css'
 import './hud-item.css'
+import './hud-pockets.css'
+import './hud-heat.css'
 import './hud-drift.css'
 
 function write(node: Element, value: string) {
@@ -32,18 +36,8 @@ const deceleration = 12
 function survey(track: Track, grip: number, assisted: boolean) {
   // Match the steer / lateral demand ratio used by Race.control.
   const cornering = (assisted ? 22 / .64 : 30 / .89) * grip * .84
-  const count = Math.ceil(track.length / 4)
-  const step = track.length / count
-  const samples = Array.from({ length: count }, (_, i) => track.at(i * step))
-  const x = samples.map(p => p.position.x)
-  const z = samples.map(p => p.position.z)
-  const west = Math.min(...x), east = Math.max(...x)
-  const north = Math.min(...z), south = Math.max(...z)
-  const scale = Math.min(200 / (east - west), 163 / (south - north))
-  const map = (x: number, z: number) =>
-    (118 + scale * (x - (west + east) / 2)).toFixed(2) + ' ' +
-    (99 + scale * (z - (north + south) / 2)).toFixed(2)
-  const path = 'M' + samples.map(p => map(p.position.x, p.position.z)).join('L') + 'Z'
+  const { samples, step, map, path, start } = courseOutline(track)
+  const count = samples.length
 
   // Smooth short changes in radius. Stitch each sustained bend through the
   // lap seam so its direction and severity stay fixed throughout the turn.
@@ -78,7 +72,7 @@ function survey(track: Track, grip: number, assisted: boolean) {
     const shape = peak > 1 / 85 && angle > 1.85 ? 2 : peak > 1 / 118 && angle > .68 ? 1 : 0
     turns.push({ start: i * step, length: exit * step, shape, sign, plan })
   }
-  return { map, path, turns, step, start: map(x[0], z[0]) }
+  return { map, path, turns, step, start }
 }
 
 const directions = [
@@ -172,8 +166,7 @@ export class Hud {
   private lastRaceTime = 0
   private chargingUntil = 0
   private earnedFrom = 0
-  private completed = 0
-  private splitUntil = 0
+  private lapNotes?: ReturnType<typeof lapNotes>
   private lastPlace: number
   private movedAt = -1
   private approach = 0
@@ -188,7 +181,8 @@ export class Hud {
     this.previousNitro = race.nitro
     this.lastRaceTime = race.time
     const car = race.player.car
-    const grip = car.grip * race.spec.grip
+    // A boosted seat takes the same bend faster, so its cue comes later.
+    const grip = car.grip * race.spec.grip * (race.spec.wind ?? 1)
     if (!isDescent(track)) this.course = survey(track, grip, race.assisted)
     this.root.className = 'race-hud'
     if(profile?.motion!==false)this.root.classList.add('hud-motion')
@@ -199,8 +193,9 @@ export class Hud {
       <div class="hud-standing">
         <div><span class="hud-stat-name">${race.turn ? tr('Player', 'Leikmaður') : tr('Position', 'Sæti')}</span><div class="hud-stat"><b data-position></b><span>/</span>${race.turn?2:race.racers.length}</div></div>
         <div><span class="hud-stat-name">${tr('Lap', 'Hringur')}</span><div class="hud-stat"><b data-lap></b><span>/</span>${track.laps}</div></div>
-        <div class="hud-notices"><div data-split hidden></div></div>
+        <div class="hud-notices"></div>
       </div>
+      ${lapNote(true)}
       <div class="hud-time">${tr('Race time', 'Keppnistími')}${timer}</div>
       <div class="hud-turn" hidden>
         <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="round">
@@ -284,11 +279,14 @@ export class Hud {
       }
       this.powers = new PowerHud(this.root,profile?.motion!==false,hint,simple)
     }
-    const standings = this.course ? ['position','lap','arrow','distance','farm','split','brake','approach'] : []
+    const standings = this.course ? ['position','lap','arrow','distance','farm','brake','approach'] : []
     for (const name of [...standings,'trail','gear','speed','bottle','revs','needle','count','mode','boost','earned']) {
       this.fields[name] = this.root.querySelector('[data-' + name + ']')!
     }
-    if (this.course) write(this.fields.farm, track.name)
+    if (this.course) {
+      write(this.fields.farm, track.name)
+      this.lapNotes = lapNotes(this.root, true)
+    }
     if (race.assisted) this.fields.assist = this.root.querySelector('[data-assist]')!
     // Store only the seven numeric columns, from milliseconds up to tens of minutes.
     const columns = this.root.querySelectorAll('.hud-time b')
@@ -432,15 +430,7 @@ export class Hud {
     write(f.position, String(race.turn || place))
     f.position.classList.toggle('is-pass', time - this.movedAt > .22 && time - this.movedAt < .88)
     write(f.lap, String(race.lap))
-    if (race.lapTimes.length > this.completed && player.finished === null) {
-      this.completed = race.lapTimes.length
-      this.splitUntil = time + 1.75
-      const label = race.lap === track.laps ? tr('Final lap', 'Síðasti hringur')
-        : tr('Lap ' + this.completed, this.completed + '. hringur')
-      write(f.split, label + '  ·  ' + clock(race.lapTimes[this.completed - 1]))
-    }
-    f.split.toggleAttribute('hidden', time >= this.splitUntil)
-    f.lap.classList.toggle('is-pass', time < this.splitUntil)
+    f.lap.classList.toggle('is-pass', this.lapNotes!(race))
     // At this map scale a quick rival advances less than a pixel in 50 ms.
     // Keep steering and the player's own marker at the display refresh rate.
     const refresh = race.racers.length !== localGridSize || time < this.rivalMapTime || time - this.rivalMapTime >= .05

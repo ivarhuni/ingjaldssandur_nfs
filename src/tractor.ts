@@ -8,13 +8,16 @@ import { finishPanels } from './vehicle-finish'
 import { makeExhaust } from './exhaust'
 import { makeWheel, setWheelSpeed } from './wheel'
 import { Suspension } from './suspension'
+import { drain, type Steps } from './steps'
 import { paintWord } from './wordmark'
 import { paintPlate } from './plates'
+import { repaintable } from './plate-repaint'
 import { tractorCab, wornPaint } from './tractor-cab'
 import { tractorCabStyle } from './parts'
 import { tractorDriver } from './tractor-driver'
 import { curvedGuard, guardFinish, guardLip } from './tractor-guards'
-import { lensUV, makeBeacon, tailLenses } from './tractor-lights'
+import { guideUV, horseshoe, lensSteps, lensUV, makeBeacon, tailLenses } from './tractor-lights'
+import { linkage, turned } from './tractor-linkage'
 import type { Car, Tune, Vehicle, VehicleModel } from './types'
 
 type Point = [number, number, number]
@@ -26,7 +29,7 @@ const halfPi = Math.PI / 2
 export const indexedCoachwork = new WeakSet<T.BufferGeometry>()
 
 // Bake fittings into their finish, leaving just the axles and exhaust effects movable.
-class Coachwork {
+export class Coachwork {
   private batches = new Map<T.Material, T.BufferGeometry[]>()
 
   add(finish: T.Material, shape: T.BufferGeometry) {
@@ -82,8 +85,10 @@ class Coachwork {
     this.add(finish, geometry.rotateY(halfPi).translate(x - width/2, 0, 0))
   }
 
-  finish(group: T.Group) {
+  finish(group: T.Group) { drain(this.finishSteps(group)) }
+  *finishSteps(group: T.Group): Steps<void> {
     for (const [material, parts] of this.batches) {
+      yield
       // Preserve the rings shared by successive sections of tube, spoked
       // fittings and rolled guards, in both the colour and shadow passes.
       // Rounded boxes and extrusions arrive as triangle lists. Only those
@@ -103,7 +108,7 @@ class Coachwork {
 }
 
 // One locally typeset atlas for both flanks, wing, registration and race numbers.
-function lettering(car: Car) {
+function lettering(car: Car): T.MeshBasicMaterial {
   const material = new T.MeshBasicMaterial({name:'Enamel lettering', color:0xedede3, alphaTest:.45})
   if (typeof document === 'undefined') return material
   const { canvas: atlas, ctx: context } = vehicleCanvas(1024, 512)
@@ -138,7 +143,7 @@ function lettering(car: Car) {
   text((car.model.split(' ').pop() ?? '').toUpperCase(),530,370,128,bone,454)
   ctx.fillStyle = scarlet
   ctx.fillRect(528,446,450,24)
-  material.map = new T.CanvasTexture(atlas)
+  material.map = repaintable(new T.CanvasTexture(atlas),()=>lettering(car).map)
   material.map.colorSpace = T.SRGBColorSpace
   material.map.anisotropy = 4
   return material
@@ -156,7 +161,10 @@ function halo() {
   return map
 }
 
-export function makeTractor(car: Car, tune: Tune): VehicleModel {
+export const makeTractor = (car: Car, tune: Tune): VehicleModel => drain(tractorSteps(car, tune))
+
+/** The same build with a pause every few fittings. */
+export function* tractorSteps(car: Car, tune: Tune): Steps<VehicleModel> {
   const rally = car.id === 'massey-rally'
   const rod = car.id === 'massey-rod'
   const puller = car.id === 'massey-super'
@@ -179,12 +187,19 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
   const cream = new T.MeshStandardMaterial({name:'Ivory', color:0xfff8e4, metalness:.13, roughness:.29})
   const lamp = (name:string, color:number) => new T.MeshBasicMaterial({name,color,toneMapped:false})
   const light = lamp('Headlights',0xe2faff), amber = lamp('Markers',0xff8a1f)
-  const cold = new T.Color(0xff3820), hot = new T.Color(0xffc47a)
-  const tail = lamp('Brake lights',cold.getHex())
+  // The light source sits behind fluted glass. Allow it to be brighter
+  // than the output so the red core survives filtering in the chase view.
+  const cold = new T.Color(0xff4132).multiplyScalar(1.48)
+  const hot = new T.Color(0xffb97b).multiplyScalar(1.53)
+  const tail = lamp('Brake lights',0xffffff)
+  tail.color.copy(cold)
+  yield* lensSteps()
   tail.map = amber.map = light.map = tailLenses()
   let heat = 0
   let beacon:ReturnType<typeof makeBeacon> | undefined
+  yield
   const text = lettering(car)
+  yield
   const haloMap = halo()
   const glow = (name:string,color:number,opacity:number) => new T.MeshBasicMaterial({
     name,color,map:haloMap,opacity,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false
@@ -193,7 +208,8 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
   const box = build.box.bind(build), bar = build.bar.bind(build), pipe = build.pipe.bind(build)
   function strip(finish:T.Material, size:Point, center:Point, radius=0) {
     const lens=radius ? new RoundedBoxGeometry(...size,1,radius) : new T.BoxGeometry(...size)
-    build.add(finish,lensUV(lens,size[0],size[1]).translate(...center))
+    const project=finish===tail ? guideUV : lensUV
+    build.add(finish,project(lens,size[0],size[1]).translate(...center))
   }
   function badge(row:number, col:number, w:number, h:number, at:Point, yaw=0, pitch=0, panel=build) {
     const plane = new T.PlaneGeometry(w,h)
@@ -225,6 +241,7 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
   if (tune.tyres === 'slick') root.userData.slick = true
   for (const s of sides) {
     for (const front of [true,false]) {
+      yield
       const pivot = new T.Group(), radius = front ? frontR : rearR
       const width = front ? frontW : rearW
       const broad = !front || !(rod || max || puller)
@@ -245,6 +262,7 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
   bar(steel,.133,[-rearX,rearR,rearZ],[rearX,rearR,rearZ])
   bar(black,.079,[-.85,frontR,frontZ],[.85,frontR,frontZ])
   box(steel,[.64,.56,.92],[0,rearR,1.14],.09)
+  yield
   const top = rod ? 1.32 : max ? 1.49 : 1.65
   const nose = puller ? -1.86 : -2.03
   const hoodLength = .16-nose, mid = nose + hoodLength/2
@@ -268,6 +286,7 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
   crest(top-.31,nose-.15,.369)
   box(black,[.24,.014,hoodLength-.15],[0,top,mid])
   for (const s of sides) {
+    yield
     const x = .476*s
     box(accent,[.025,.015,hoodLength-.15],[.16*s,top,mid])
     badge(0,0,hoodLength-.18,.205,[x,top-.221,mid],s*halfPi)
@@ -289,6 +308,7 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
   }
 
   // The puller carries a long ballast sled. The two low chassis get splitters.
+  yield
   const bumperY = frontR+.064
   const tip = puller ? -2.334 : -2.31
   box(steel,[.732,.15,.416],[0,bumperY,tip+.22],.03)
@@ -314,6 +334,7 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
 
   // Upright silencer, chopped side pipes, or eight individual pulling headers.
   for (const s of sides) {
+    yield
     if (puller || rod) {
       for (let i=0; i<4; i++) {
         const z=-1.23+i*.22, y=top+(puller ? .57 : .06)+i*.072
@@ -336,6 +357,7 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
       bar(black,.092,[.322,top+.291,-.34],[.322,top+.326,-.34])
     }
   }
+  yield
   if (puller || max || tune.kit==='turbo') {
     const height = (puller ? .39 : .17) + (tune.kit==='turbo' ? .075 : 0)
     box(steel,[.494,height,.728],[0,top+height*.5,-.969],.041)
@@ -365,6 +387,7 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
   const vinyl = guardFinish(car,tune,guard)
   const sector = guardLip(guard)
   for (const s of sides) {
+    yield
     build.add(vinyl,curvedGuard(guard,s))
     build.profile(legacy ? chrome : black,s*1.305,.044,sector)
     if (max || rally || tune.kit==='rally') {
@@ -376,98 +399,148 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
     bar(steel,.034,[s*.242,rearR,1.018],[s*.51,rearR+guardR-.03,1.068])
     bar(steel,.036,[s*.484,rearR+guardR-.05,1.068],[x,rearR+guardR-.05,1.068])
     if (legacy || rod) {
-      box(paint,[rearW+.05,.179,.136],[x,tailY,tailZ],.056)
+      // The Heritage has a separate amber marker. Lowboy gets staggered
+      // twin bulls-eyes with a dark centre floating inside each hot ring.
+      box(paint,[rearW+.05,.206,.136],[x,tailY,tailZ],.056)
       for (const side of sides) {
-        const cx = x+side*s*(rod ? .16 : .118)
-        const r = rod ? .123 : .1
-        bar(chrome,r,[cx,tailY,tailZ],[cx,tailY,tailZ+.112],18)
-        const lens=new T.CylinderGeometry(r*.81,r*.81,.021,vehicleDetail(24,28,34)).rotateX(halfPi)
+        const cx = x+side*s*(rod ? .16 : .13)
+        const r = rod ? (side<0 ? .138 : .161) : (side<0 ? .143 : .108)
+        const facets=vehicleDetail(16,22,28)
+        const bezel=turned(cx,tailY,[
+          [r,.028],[r,.099],[r*.947,.117],[r*.866,.121],[r*.82,.111]
+        ],facets)
+        build.add(chrome,bezel.translate(0,0,tailZ))
+        // Stand the annular guide proud of the reflector. Lowboy's core
+        // drops away into the centre cap, Heritage has a lit convex centre.
+        const lens=turned(0,0,[
+          [r*.884,.105],[r*.88,.121],[r*.733,.145],[r*.604,.15],
+          [r*.475,rod ? .137 : .146],[0,rod ? .135 : .149]
+        ],facets)
         build.add(!rod && side>0 ? amber : tail,
-          lensUV(lens,r*1.62,r*1.62,true).translate(cx,tailY,tailZ+.1185))
-        if (rod) bar(black,.055,[cx,tailY,tailZ+.126],[cx,tailY,tailZ+.134],14)
+          lensUV(lens,r*1.768,r*1.768,true).translate(cx,tailY,tailZ))
+        if (rod) {
+          bar(black,r*.438,[cx,tailY,tailZ+.136],[cx,tailY,tailZ+.151],14)
+          bar(chrome,r*.196,[cx,tailY,tailZ+.148],[cx,tailY,tailZ+.155],10)
+        }
       }
     } else if (max) {
-      box(black,[rearW+.069,.175,.158],[x,tailY,tailZ],.044)
-      for (const y of [-.041,.041]) strip(tail,[rearW+.012,.038,.052],[x,tailY+y,tailZ+.074],.012)
+      box(black,[rearW+.069,.175,.14],[x,tailY,tailZ+.009],.044)
+      // Paired blade lights end in a single bright outside return.
+      for (const y of [-.049,.049]) strip(tail,[rearW+.012,.067,.052],[x,tailY+y,tailZ+.074],.012)
+      strip(tail,[.061,.14,.027],[x+.329*s,tailY,tailZ+.089])
+      box(chrome,[rearW+.019,.015,.071],[x,tailY+.092,tailZ+.064])
       for (let i=0;i<3;i++) {
-        box(steel,[.463,.018,.104],[x,tailY-.15-i*.066,tailZ+.106],0,.385)
+        box(steel,[.5,.022,.104],[x,tailY-.15-i*.066,tailZ+.106],0,.385)
+        box(chrome,[.5,.012,.018],[x,tailY-.167-i*.066,tailZ+.153],0,.385)
       }
       // Flush outer fixings and a black separation between each LED segment.
       for (const edge of sides) {
         const post=x+edge*.288
         for (const dy of [-.14,-.284]) bar(chrome,.016,[post,tailY+dy,tailZ+.085],[post,tailY+dy,tailZ+.11],6)
-        for (const dx of [.114,.233]) box(black,[.011,.14,.012],[x+edge*dx,tailY,tailZ+.103])
+        for (const dx of [.114,.233]) box(black,[.014,.166,.012],[x+edge*dx,tailY,tailZ+.103])
+      }
+    } else if (puller) {
+      // Three rising stacks on the pulling machine. The individual hoods
+      // and raked light blades leave daylight beneath the outer pair.
+      for (let i=0;i<3;i++) {
+        const cx=x+(i-1)*s*.23, y=tailY+(i-1)*.064
+        // The inner pod sits lower, directly over the top of a passing lug.
+        box(black,[.228,.269,.088],[cx,y,tailZ+.045],.033)
+        box(chrome,[.206,.024,.13],[cx,y+.127,tailZ+.055])
+        if (i===2) strip(amber,[.128,.023,.024],[cx,y+.102,tailZ+.111])
+        build.add(tail,horseshoe().translate(cx,y,tailZ+.084))
       }
     } else {
-      box(black,[rearW+.05,.205,.16],[x,tailY,tailZ],.049)
+      box(black,[rearW+.05,.205,.127],[x,tailY,tailZ+.016],.049)
       box(chrome,[rearW+.007,.156,.052],[x,tailY,tailZ+.079],.021)
       box(black,[rearW-.011,.138,.055],[x,tailY,tailZ+.087],.018)
       for (let j=0; j<3; j++) {
         const dx = j*rearW*.21 - rearW*.30
-        strip(tail,[rearW*.179,.093,.052],[x+dx*s,tailY,tailZ+.114],.019)
+        strip(tail,[rearW*.185,.119,.052],[x+dx*s,tailY,tailZ+.114],.019)
       }
-      strip(amber,[rearW*.162,.093,.046],[x+s*rearW*.317,tailY,tailZ+.114],.015)
+      strip(amber,[rearW*.17,.119,.046],[x+s*rearW*.317,tailY,tailZ+.114],.015)
+      // Fjall's work lamps have a cage below the weather hood and two
+      // ivory ribbed kick plates on the hanging rubber flaps.
+      box(cream,[rearW+.036,.03,.132],[x,tailY+.097,tailZ+.088])
+      for (const edge of sides) {
+        box(steel,[.041,.189,.09],[x+edge*.271,tailY,tailZ+.104])
+        box(chrome,[.021,.164,.028],[x+edge*.271,tailY,tailZ+.141])
+      }
+      if (tune.kit!=='rally') for(const edge of sides) {
+        const rib=new T.BoxGeometry(.266,.048,.027).rotateZ(edge*.38)
+        build.add(cream,rib.translate(x+edge*.12,tailY-.222,tailZ+.102))
+      }
     }
-    beams(redGlow,.713,.567,[x-.053*s,tailY,tailZ+.158])
+    beams(redGlow,rod || puller || max ? .914 : .763,.62,[x-.053*s,tailY,tailZ+.158])
   }
 
   // Rear differential, hydraulic links, registration, exhausts and towing eye.
+  yield
   const deck = rearR+.514
   box(paint,[1.079,.435,.411],[0,deck-.154,1.535],.05)
   box(black,[.978,.231,.122],[0,deck-.146,1.754],.026)
   badge(1,0,.75,.181,[0,deck-.146,1.82])
   plateRim(deck-.146,1.82,.75,.181,(a,b,n)=>bar(chrome,.0025,a,b,n))
-  strip(tail,[.671,.041,.04],[0,deck+.048,1.755],.012)
-  box(steel,[.802,.281,.411],[0,rearR-.067,1.697],.028)
-  bar(black,.221,[0,rearR-.049,1.878],[0,rearR-.049,1.949],18)
-  bar(steel,.158,[0,rearR-.049,1.948],[0,rearR-.049,2.01],16)
-  bar(chrome,.058,[0,rearR-.049,2],[0,rearR-.049,2.103])
-  if (max || puller) {
-    // Recessed carrier and eight bright fasteners on the differential case.
-    bar(black,.116,[0,rearR-.049,2.005],[0,rearR-.049,2.029],24)
-    bar(accent,.083,[0,rearR-.049,2.028],[0,rearR-.049,2.071],16)
-    for (let i=0;i<8;i++) {
-      const angle=(i+.5)*Math.PI/4
-      const x=.14*Math.cos(angle), y=rearR-.049+.14*Math.sin(angle)
-      bar(chrome,.014,[x,y,2.005],[x,y,2.025],6)
-    }
+  box(black,[.81,.084,.106],[0,deck+.041,1.724],.029)
+  strip(tail,[.727,.052,.045],[0,deck+.044,1.769],.015)
+  if (tune.kit!=='turbo') for (const s of sides) {
+    box(chrome,[.053,.134,.044],[s*.433,deck-.146,1.807],.015)
+    for(const dy of [-.044,.044]) bar(steel,.014,[s*.433,deck-.146+dy,1.822],[s*.433,deck-.146+dy,1.841],6)
   }
-  crest(rearR-.049,2.111,.326)
-  box(black,[.553,.106,.256],[0,rearR-.282,1.987])
-  build.add(accent,new T.TorusGeometry(.088,.025,7,18).translate(0,rearR-.302,2.125))
+  linkage(build,{paint,accent,steel,chrome,black},rearR,max || puller)
+  crest(rearR-.049,2.084,.27)
   const exhaustY = rearR+.060, exhaustX = .439
   const exhaustR = max ? .154 : tune.kit==='turbo' ? .134 : .104
+  // Keep the cans inboard of the inside sidewalls. Redline's big tips
+  // flare only after the tyre ends, Superstock's sit between taller tyres.
+  const room = rearX-rearW/2-exhaustX-.001
   for (const s of sides) {
-    bar(steel,.051,[.34*s,rearR-.276,1.205],[.217*s,rearR-.294,2.117])
-    bar(chrome,.028,[.446*s,deck-.211,1.637],[.254*s,rearR-.263,2.032])
+    yield
     const x = exhaustX*s, r = exhaustR
-    bar(black,r*1.21,[x,exhaustY,1.39],[x,exhaustY,1.998],18)
+    // Leave a step under the steel collar even on the widest cans. Equal
+    // radii on cylinders of different facet counts interleave at the seam.
+    bar(black,Math.min(room-.004,r*1.21),[x,exhaustY,1.39],[x,exhaustY,1.998],18)
     // Turn the metal lip back into the pipe. A recessed throat catches
     // the rim light even when the afterburner is off.
-    const sleeve = [[.99,1.993],[1,2.073],[1.035,2.084],[1.033,2.095],
-      [.984,2.102],[.901,2.102],[.88,2.089],[.872,2.062]]
-    build.add(chrome,new T.LatheGeometry(sleeve.map(([f,z])=>new T.Vector2(f*r,z)),24)
-      .rotateX(halfPi).translate(x,exhaustY,0))
-    bar(black,r*.879,[x,exhaustY,1.989],[x,exhaustY,2.067],24)
-    bar(steel,r*1.12,[x,exhaustY,1.985],[x,exhaustY,2.014],20)
+    const neck=Math.min(room-.007,r*.99), lip=puller ? Math.min(room,r*1.035) : r*1.035
+    build.add(chrome,turned(x,exhaustY,[
+      [neck,1.993],[neck,2.051],[r,2.073],[lip,2.084],[lip-.0003,2.095],
+      [.984*r,2.102],[.901*r,2.102],[.88*r,2.089],[.872*r,2.062]
+    ],24))
+    bar(black,r*.879,[x,exhaustY,2.061],[x,exhaustY,2.067],24)
+    bar(steel,Math.min(room,r*1.12),[x,exhaustY,1.985],[x,exhaustY,2.014],20)
     if (tune.kit==='turbo') {
       // Keep the clamp open. A capped cylinder would paint over the bore
       // when viewed from the race camera with the turbo kit fitted.
-      build.add(accent,new T.LatheGeometry([
-        new T.Vector2(.992*r,2.036),new T.Vector2(1.08*r,2.04),
-        new T.Vector2(1.08*r,2.075),new T.Vector2(.997*r,2.079)
-      ],24).rotateX(halfPi).translate(x,exhaustY,0))
-      bar(chrome,.082,[x,deck-.256,1.809],[x,deck-.033,1.809],12)
-      bar(accent,.086,[x,deck-.21,1.809],[x,deck-.107,1.809],12)
+      const clamp=puller ? Math.min(room,r*1.08) : r*1.08
+      build.add(accent,turned(x,exhaustY,[
+        [neck,2.051],[clamp,2.057],[clamp,2.075],[.997*r,2.079]
+      ],24))
+      bar(chrome,.082,[s*.469,deck-.256,1.809],[s*.469,deck-.033,1.809],12)
+      bar(accent,.086,[s*.469,deck-.21,1.809],[s*.469,deck-.107,1.809],12)
     }
   }
   if (max) {
-    box(black,[1.173,.117,.684],[0,.306,1.888],.031)
+    box(black,[1.12,.117,.684],[0,.306,1.888],.031)
     for (let i=-3; i<=3; i++) {
-      build.profile(i%3 ? black : paint,i*.172,.038,[[1.574,.256],[2.229,.245],[2.229,.515],[1.61,.37]])
+      // Drop the centre vane below the bottom of the towing eye.
+      const top=i===0 ? .403 : .515
+      build.profile(i%3 ? black : paint,i*.172,.038,[[1.574,.256],[2.229,.245],[2.229,top],[1.61,.37]])
+      const foot=.2535, edge=top-.0345
+      box(i%3 ? steel : accent,[.036,edge-foot,.023],[i*.172,(edge+foot)/2,2.231])
     }
+  } else if (puller) {
+    // The long frame stops below the drawbar. Fold a shoe around the
+    // bottom of each rail so the bare end is visible below the tow eye.
+    for (const s of sides) {
+      build.profile(steel,s*.232,.103,[[1.38,.3],[1.773,.3],[1.849,.398],
+        [1.849,.558],[1.689,.573],[1.67,.369],[1.38,.365]])
+      bar(chrome,.034,[s*.232,.461,1.845],[s*.232,.461,1.869],6)
+    }
+    box(paint,[.388,.053,.075],[0,.379,1.788],.014)
   }
 
+  yield
   const seatHeight=rod?1.051:rally?1.385:max?1.158:1.339
   let driver: ReturnType<typeof tractorDriver> | undefined
   if (rally || max) {
@@ -503,14 +576,19 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
       box(black,[.973,.032,.176],[0,roof-.272-.125*i,back+.153+.042*i],0,-.274)
     }
     for (const s of sides) {
+      yield
       const x = .551*s
       bar(paint,.063,[x,base,.016],[x,roof,wind])
-      bar(paint,.061,[x,base,1.59],[x,roof,back])
-      bar(black,.036,[x,base,1.086],[x,roof,1.069])
+      // The track cab uses flat-section steel over the wider rear tyres.
+      // Its rear post and sill stay just inside the sidewall at x = .575.
+      if (max) build.profile(paint,s*.54,.06,[[1.531,base],[1.651,base],[back+.06,roof],[back-.06,roof]])
+      else bar(paint,.061,[x,base,1.59],[x,roof,back])
+      const pillar=max ? s*.534 : x
+      bar(black,.036,[pillar,base,1.086],[pillar,roof,1.069])
       bar(steel,.025,[x,roof-.239,wind],[s*.741,roof-.278,wind-.115])
       box(black,[.127,.21,.08],[s*.756,roof-.313,wind-.12],.034)
       box(chrome,[.108,.19,.02],[s*.756,roof-.313,wind-.074],.01)
-      box(paint,[.053,.114,1.55],[x,base+.099,.8])
+      box(paint,[.053,.114,1.55],[max ? s*.544 : x,base+.099,.8])
       bar(steel,.022,[x,base+.034,.24],[x,roof-.018,.624])
       badge(2,0,.364,.171,[s*.589,base+.041,.293],s*halfPi)
       bar(black,.028,[s*.5,deck+.025,1.633],[-s*.5,roof-.06,back+.062])
@@ -548,7 +626,9 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
     bar(black,.044,[0,top-.11,.084],[0,eye-.33,.414])
     box(steel,[.472,.58,.337],[0,seat+.235,.843],.106)
     bar(black,.111,[0,eye-.26,.819],[0,eye-.15,.819])
+    yield
     driver = tractorDriver(body,eye,paint.color.getHex())
+    yield
     for (const s of sides) {
       bar(black,.078,[s*.125,seat+.001,.843],[s*.24,seat+.023,.369])
       bar(black,.071,[s*.24,seat+.023,.369],[s*.251,.694,.261])
@@ -561,9 +641,11 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
       box(black,[.064,.052,.022],[s*.117,eye-.461,.663])
       box(chrome,[.043,.013,.017],[s*.117,eye-.461,.648])
     }
+    yield
     tractorCab(build,car,{paint,accent,chrome,steel,black,cream,tail,light,amber},badge,strip,retro)
   }
 
+  yield
   let flap:T.Group | undefined
   if (tune.wing && tune.spoiler === 'lip') {
     // A short folded tail between the mudguards, just above the centre lamp.
@@ -594,7 +676,31 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
       } else {
         build.profile(black,x,.057,[[1.457,deck],[1.722,deck],[2.167,h],[1.975,h]])
         bar(chrome,.019,[x,deck-.062,1.608],[x,h-.034,2.193])
-        build.profile(paint,s*w/2,.049,[[1.781,h-.064],[2.289,h-.122],[2.327,h+.173],[1.844,h+.106]])
+        // Identify the blade from the side too. The Heritage gets a rolled
+        // round tip, Lowboy a swept fin and Redline a tall double fence.
+        const tip=s*w/2
+        if (legacy) {
+          build.profile(paint,tip,.049,[[1.751,h-.019],[1.783,h-.071],[2.244,h-.139],
+            [2.312,h-.122],[2.36,h-.069],[2.37,h+.04],[2.349,h+.11],
+            [2.284,h+.148],[1.88,h+.136],[1.791,h+.091]])
+          bar(chrome,.022,[tip,h+.126,1.871],[tip,h+.14,2.292],8)
+        } else if (rod) {
+          build.profile(paint,tip,.049,[[1.756,h-.06],[2.165,h-.106],[2.402,h-.228],
+            [2.345,h+.188],[2.181,h+.147],[1.794,h+.07]])
+          build.profile(cream,tip+s*.025,.006,[[2.257,h+.127],[2.317,h+.146],[2.371,h-.176],[2.33,h-.13]])
+        } else if (rally) {
+          build.profile(cream,tip,.049,[[1.739,h-.054],[2.267,h-.165],[2.375,h-.089],
+            [2.375,h+.14],[2.31,h+.198],[1.797,h+.147]])
+          bar(steel,.032,[tip,h-.104,2.377],[tip,h+.15,2.377],8)
+        } else if (puller) {
+          build.profile(paint,tip,.049,[[1.722,h-.084],[2.32,h-.141],[2.425,h+.264],
+            [2.201,h+.264],[2.175,h+.19],[1.989,h+.19],[1.958,h+.124],[1.748,h+.095]])
+        } else {
+          build.profile(paint,tip,.049,[[1.717,h-.092],[2.289,h-.152],[2.383,h-.106],
+            [2.491,h+.303],[1.959,h+.304],[1.721,h+.073]])
+          build.profile(black,tip+s*.025,.007,[[1.866,h+.182],[2.43,h+.184],
+            [2.455,h+.267],[1.958,h+.264]])
+        }
       }
       badge(2,0,.297,.128,[s*(w/2+.028),h+.019,2.064],s*halfPi)
       if (max || gt) {
@@ -603,8 +709,26 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
         if (!gt) for(const z of [1.86,2.257]) bar(chrome,.016,[s*w/2,h-.049,z],[s*(w/2+.032),h-.049,z],6)
       }
     }
-    box(legacy ? cream : black,[w,.076,.48],[0,h,2.052],.033,-.13)
+    box(legacy || rally ? cream : black,[w,.076,.48],[0,h,2.052],.033,-.13)
+    // Each wing has a distinct trailing edge at chase distance. The
+    // Redline air brake still swings on separate bearings above this spar.
     box(accent,[w,.05,.036],[0,h+.055,2.286],.01)
+    for (const s of sides) {
+      const span=w*(legacy ? .23 : max ? .36 : rally ? .19 : .255)
+      const x=s*(w*.5-span*.5-.067)
+      box(black,[span+.045,.105,.052],[x,h+.03,2.287],.018)
+      strip(tail,[span,.071,.029],[x,h+.03,2.314],.011)
+      beams(redGlow,span+.16,.26,[x,h+.03,2.343])
+      if (puller) for (let i=0;i<3;i++) {
+        box(black,[.038,.083,.025],[x+s*(i-1)*.128,h+.03,2.326])
+      }
+      if (rally) {
+        for (const d of [.161,.269,.377]) {
+          const rib=new T.BoxGeometry(.059,.023,.432).rotateX(-.13)
+          build.add(paint,rib.translate(s*(w/2-d),h+.042,2.051))
+        }
+      }
+    }
     badge(1,1,.777,.172,[0,h+.046,2.048],0,-halfPi-.13)
     if (gt && !max) {
       box(paint,[w,.063,.317],[0,h+.232,2.191],.029,-.22)
@@ -612,9 +736,9 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
       badge(2,1,.697,.173,[0,h+.266,2.185],0,-halfPi-.22)
     } else if (max) {
       // The second element pivots about the two bearings above the fixed
-      // wing. Leave running clearance inside the GT's taller endplates.
+      // wing. Leave running clearance inside both sets of tall endplates.
       const blade=new Coachwork()
-      const span = gt ? w-.08 : w
+      const span = w-.08
       blade.box(paint,[span,.068,.323],[0,0,.102],.027)
       blade.box(black,[span,.052,.041],[0,0,.259],.012)
       for (const side of sides) {
@@ -631,7 +755,8 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
     }
   }
 
-  build.finish(body)
+  yield* build.finishSteps(body)
+  yield
   finishPanels(body)
   const emission = new T.Vector4(0,0,0,0)
   const exhaust = makeExhaust(body, [-exhaustX,exhaustX], exhaustY, 2.104, exhaustR*.79,
@@ -642,8 +767,12 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
     rear:[rearX-.053,tailY,tailZ+.158], exhaust:[exhaustX,exhaustY,2.223],
     paint:paint.color, halfWidth:1.265, brake:false, boosting:false
   }
-  return {
+  const model: VehicleModel = {
     root, lamps, axles,
+    renew() {
+      model.resetMotion?.()
+      driver?.renew()
+    },
     resetMotion() {
       suspension.update(0,0,0,false,false)
       // A fresh set of tyre marks starts at the first lug on Retry.
@@ -693,4 +822,5 @@ export function makeTractor(car: Car, tune: Tune): VehicleModel {
       exhaust(dt,speed,steer,boost,motion)
     }
   }
+  return model
 }

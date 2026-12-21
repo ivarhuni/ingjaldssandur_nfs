@@ -1,3 +1,4 @@
+import { openScenery } from './open-scenery'
 import * as THREE from 'three'
 import { activeGraphics } from './graphics'
 import { airstrip } from './airstrip'
@@ -8,6 +9,7 @@ import type { terrainFor } from './terrain-height'
 // for both sides. Tufts, individual stones and areas of wear are procedural.
 export function airstripVerge(land: ReturnType<typeof terrainFor>, light: SkyLight): THREE.Object3D[] {
   if (land.track.id !== 'airport') return []
+  const field = openScenery(land.track)
   const high = activeGraphics().shader === 'high'
   let state = 0x624f17
   const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -119,7 +121,7 @@ export function airstripVerge(land: ReturnType<typeof terrainFor>, light: SkyLig
         const {x,z} = runway.at(s,side * (half + offset))
         if (grass) {
           const y = land.height(x,z) - .027
-          const height = .14 + .18 * random()
+          const height = (.14 + .18 * random()) * (field?.occupied(x,z,.5) ? .3 : 1)
           color.setHex(random() < .26 ? 0x979256 : 0x7f914d).multiply(grade)
           for (let k = 0; k < 14; k++) {
             const px = x + (random() - .5) * .43, pz = z + (random() - .5) * (high ? .97 : .52)

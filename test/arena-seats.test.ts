@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
+import { Vector3 } from 'three'
 import { Inputs } from '../src/input'
 import { SplitControls } from '../src/split-controls'
 import { ArenaRound, arenaRadius } from '../src/arena-sim'
 import { ArenaItems } from '../src/arena-items'
 import { townPlan } from '../src/arena-town-plan'
 import { deltaE, tapeYellow } from '../src/arena-signal'
-import { ArenaSeatInput, SharedLens, arenaHumans, arenaPartner, lensFov, seatColours, seatMark, seatMarkBase, seatMarkScale, seatRanking } from '../src/arena-seats'
+import { ArenaSeatInput, SharedLens, arenaHumans, arenaPartner, lensFov, seatColours, seatMark, seatMarkBase, seatMarkScale, seatRanking, pairCentres, pairSplit } from '../src/arena-seats'
 import { setLanguage } from '../src/i18n'
 import { playerCount, choosesPlayers } from '../src/player-count'
 import type { Drive } from '../src/types'
@@ -260,4 +261,91 @@ test('the arena\'s Players step draws seat two in its round colour, lime, never 
   assert.ok(arena.includes(seatColours[1]),'seat two\'s pad and car are lime')
   assert.ok(!arena.includes('#ffca47'),'no yellow second pad in the arena')
   assert.ok(playerCount('cup').includes('#ffca47'),'the circuits keep their own second colour')
+})
+
+// Test 20 (t3/split-layout, design section 5.8): Karmageddon's dynamic view.
+// One lens frames both cars until its range would pass the cap; beyond that
+// each car gets a lens of its own, centred so the two meet at the split.
+test('20: the two centres are one point up to the reach and mirror each other about the midpoint beyond it',()=>{
+  const a={x:3,z:-4}, b={x:27,z:14}
+  const mid={x:15,z:5}
+  for(const reach of [30,40,Infinity]) {
+    const [p,q]=pairCentres(a,b,reach)
+    assert.ok(Math.abs(p.x-mid.x)<1e-9 && Math.abs(q.z-mid.z)<1e-9 && p.x===q.x && p.z===q.z)
+  }
+  for(const reach of [0,10,29.9]) {
+    const [p,q]=pairCentres(a,b,reach)
+    assert.ok(Math.abs((p.x+q.x)/2-mid.x)<1e-9 && Math.abs((p.z+q.z)/2-mid.z)<1e-9)
+    // centre_A = a + u·reach/2: each car keeps the place it had at the split.
+    assert.ok(Math.abs(Math.hypot(p.x-a.x,p.z-a.z)-reach/2)<1e-9)
+    assert.ok(Math.abs(Math.hypot(q.x-b.x,q.z-b.z)-reach/2)<1e-9)
+    assert.ok(Math.hypot(p.x-a.x,p.z-a.z)<Math.hypot(q.x-a.x,q.z-a.z))
+  }
+})
+
+test('20: a capped shared lens never pulls back past the cap and reports where one lens stops fitting',()=>{
+  const eye=new Vector3(), target=new Vector3()
+  const seat=(x:number,z:number)=>({x,y:0,z,yaw:0})
+  const lens=new SharedLens(0)
+  lens.cap=40
+  let reach=Infinity
+  for(const gap of [4,20,40,80,160,320]) {
+    for(let i=0;i<120;i++)lens.frame(seat(-gap/2,0),seat(gap/2,0),1/60,true,16/9,55,eye,target)
+    assert.ok(lens.range<=40+1e-9,gap+' '+lens.range)
+    assert.ok(lens.reach<Infinity)
+    if(reach<Infinity)assert.ok(Math.abs(lens.reach-reach)<.5,'the reach depends on the pair direction, not its length')
+    reach=lens.reach
+    if(gap>reach+1)assert.ok(Math.abs(lens.range-40)<.01,'apart, the lens sits at the cap')
+    else assert.ok(lens.range<40,'together, one lens frames both inside the cap')
+  }
+  assert.ok(reach>10 && reach<160)
+  // Uncapped (One screen) it still frames both from as far as it needs.
+  const free=new SharedLens(0)
+  free.frame(seat(-160,0),seat(160,0),0,false,16/9,55,eye,target)
+  assert.ok(free.range>40 && free.reach===Infinity)
+})
+
+test('20: apart, each car stays in its own picture on its own side of the divider (projection test)',()=>{
+  const probe=new T.PerspectiveCamera(), at=new T.Vector3()
+  const eye=new Vector3(), target=new Vector3()
+  const aspect=16/9, width=1600, height=900
+  for(const heading of [0,.7,1.9,-2.6]) for(const gap of [60,90,140,240]) for(const azimuth of [0,1,-2]) {
+    const ux=Math.cos(heading), uz=Math.sin(heading)
+    const a={x:-ux*gap/2+5,y:0,z:-uz*gap/2-3,yaw:azimuth}, b={x:ux*gap/2+5,y:0,z:uz*gap/2-3,yaw:azimuth}
+    const lens=new SharedLens(azimuth)
+    lens.cap=40
+    lens.frame(a,b,0,false,aspect,55,eye,target)
+    const cut=pairSplit(a,b,lens.azimuth,lens.reach)
+    assert.equal(cut.w,1)
+    const n=[Math.cos(cut.angle*Math.PI/180),Math.sin(cut.angle*Math.PI/180)]
+    const mx=(a.x+b.x)/2, mz=(a.z+b.z)/2
+    for(const [car,centre,side] of [[a,cut.centres[0],-1],[b,cut.centres[1],1]] as const) {
+      probe.aspect=aspect
+      probe.fov=lensFov(55,aspect)
+      probe.position.set(eye.x+centre.x-mx,eye.y,eye.z+centre.z-mz)
+      probe.lookAt(target.x+centre.x-mx,target.y,target.z+centre.z-mz)
+      probe.updateProjectionMatrix()
+      probe.updateMatrixWorld()
+      at.set(car.x,car.y,car.z).project(probe)
+      assert.ok(Math.abs(at.x)<=.92 && Math.abs(at.y)<=.92,'car in its own lens at gap '+gap)
+      const along=n[0]*at.x*width/2+n[1]*at.y*height/2
+      assert.ok(side*along>0,'seat '+(side<0 ? 1 : 2)+' on its own side at heading '+heading+' gap '+gap)
+    }
+  }
+})
+
+test('20: the divider stands across the pair on screen and opens over a few metres past the reach',()=>{
+  const at=(x:number,z:number)=>({x,z})
+  // Looking north (−z): east is screen right, north is screen up.
+  assert.ok(Math.abs(pairSplit(at(0,0),at(10,0),0,5).angle)<1e-9)
+  assert.ok(Math.abs(pairSplit(at(0,0),at(0,-10),0,5).angle-90)<1e-9)
+  assert.ok(Math.abs(Math.abs(pairSplit(at(0,0),at(-10,0),0,5).angle)-180)<1e-9)
+  // Looking east, a pair across the screen lies north to south.
+  assert.ok(Math.abs(pairSplit(at(0,-10),at(0,10),Math.PI/2,5).angle)<1e-9)
+  assert.equal(pairSplit(at(0,0),at(30,0),0,40).w,0)
+  assert.equal(pairSplit(at(0,0),at(40,0),0,40).w,0)
+  const half=pairSplit(at(0,0),at(44,0),0,40).w
+  assert.ok(half>0 && half<1)
+  assert.equal(pairSplit(at(0,0),at(80,0),0,40).w,1)
+  assert.equal(pairSplit(at(0,0),at(500,0),0,Infinity).w,0)
 })

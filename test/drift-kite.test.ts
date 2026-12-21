@@ -3,6 +3,7 @@ import test from 'node:test'
 import { cars, makeTune } from '../src/cars'
 import { DriftKite } from '../src/drift-kite'
 import { Race } from '../src/race'
+import { makePocket } from '../src/item-rack'
 import { racingTracks, tracks } from '../src/tracks'
 import { onTodaysDeck } from './item-roster'
 
@@ -94,18 +95,32 @@ test('a caught release banks on first thrust, then settles over 15 metres and re
 test('assisted pack nudges lift the sail, three holds bank it and a real item delays the bank',()=>onTodaysDeck(()=>{
   for(const [seconds,expected,seed,tap] of [
     [0,0,624],[.25,0,624],[1,1,624],[1.2,2,624],[2,3,624],
-    [1,1,34],[1,1,34,2011], // Pause an earned burst behind the item.
+    [1,1,87],[1,1,87,2034], // Pause the earned burst while Turbo still has the road.
   ]){
     const race=new Race(track,car,tune,false,'rookie',0,true)
     race.seedGrid(seed)
     race.items.setSeed(seed)
     const kite=race.driftKite!
-    let ticks=0,peak=0,bank=0,tier=0,release=0,held=0
+    let ticks=0,peak=0,bank=0,tier=0,release=0,held=0,pressed=false,paused=false
     for(let i=0;i<14000 && race.player.distance<2101;i++){
       const at=race.player.distance
       const steer=at>=1970 && ticks++<seconds*120 ? 1 : 0
       const handbrake=!!tap && at>=tap && at<tap+2
-      race.step(dt,{...gas,steer,handbrake})
+      // Three pockets changed the draw at this bend. Fire a real Turbo
+      // during the slide so both cases exercise the delayed kite release.
+      const item=seed===87 && !pressed && at>=1995
+      if(item){
+        pressed=true
+        race.items.player.rack[0]=makePocket('turbo')
+      }
+      const parking=handbrake && !paused
+      if(parking)assert.ok(kite.waiting && race.miniTurbo>0 && race.items.player.turbo>0)
+      race.step(dt,{...gas,steer,handbrake,item})
+      if(parking){
+        paused=true
+        assert.equal(race.miniTurbo,0)
+      }
+      if(item)assert.ok(race.items.events.some(e=>e.kind==='use' && e.item==='turbo' && e.racer===0))
       peak=Math.max(peak,kite.lift)
       bank=Math.max(bank,kite.bank)
       if(kite.waiting && race.items.player.turbo>0)held++
@@ -120,7 +135,8 @@ test('assisted pack nudges lift the sail, three holds bank it and a real item de
     assert.equal(tier,expected)
     assert.equal(bank>.95,expected>0)
     assert.equal(peak>.2,seconds>0)
-    if(seed===34)assert.ok(held>60 && release>2070)
+    if(tap)assert.ok(paused)
+    if(seed===87)assert.ok(held>60 && release>2070)
   }
 }))
 

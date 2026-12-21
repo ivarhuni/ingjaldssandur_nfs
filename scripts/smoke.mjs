@@ -6,17 +6,23 @@ const soloCup="{\"version\":3,\"route\":[\"brekka\",\"saebol\",\"airport\"],\"fi
 
 await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, profile, names})=>{
   assert.deepEqual(await page.locator('nav button[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),
-    ['cup','race','map','story','garage','pass','events','tour','trial','settings'])
+    ['cup','story','race','roam','garage','events','settings'])
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'cup')
   await shot('start')
-  // Every mode with a second seat asks first, with one player focused.
+  // Every mode with a second seat asks first, with one player focused. The
+  // track map sits under More modes, and Back returns to the door it came from.
   for(const mode of ['cup','race','map','story']) {
-    await action(mode).click()
+    await click(mode,0)
     await screen('players')
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-1')
     await key('Escape')
-    await screen('home')
+    await screen(mode==='map'?'events':'home')
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),mode)
+    if(mode==='map') {
+      await key('Escape')
+      await screen('home')
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'events')
+    }
   }
   await click('map')
   assert.match(await names(),/brekka/i)
@@ -75,6 +81,8 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   await click('back')
   await screen('players')
   await click('back')
+  await screen('events')
+  await click('back')
   await screen('home')
   await click('settings')
   await click('controls')
@@ -87,6 +95,9 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   await page.reload()
   await screen('home')
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'cup')
+  // Saga sits under the Cup, so Quick race is two rows down.
+  await key('ArrowDown')
+  await page.waitForFunction(()=>document.activeElement.dataset.act==='story')
   await key('ArrowDown')
   await page.waitForFunction(()=>document.activeElement.dataset.act==='race')
   await page.mouse.click(610,290)
@@ -193,6 +204,10 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
     await screen('players')
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-2')
     await key('Escape')
+    if(mode==='map') {
+      await screen('events')
+      await key('Escape')
+    }
     await screen('home')
   }
   // Pointer movement moves focus, so exactly one card is lit.

@@ -90,6 +90,61 @@ test('the hidden bumper driver remains a specular-only source',()=>{
   assert.equal(packLamp.value.w,0)
 })
 
+test('close lacquer catches a broadside pass outside the beams, in the sprung world frame',()=>{
+  const pack=new PackLights('day',true), player=rig(), rival=rig(), ghost=rig()
+  const u=pack.fit(player.root)
+  pack.fit(rival.root)
+  const {frame,front,rear,paint,halfWidth} = rival.lamps
+  rival.root.position.x=2.65
+  rival.root.rotation.set(.12,-.36,.02)
+  frame.position.set(.1,.15,-.064)
+  frame.rotation.set(.09,.04,.016)
+  const offset=new T.Vector3(8,119,-32)
+  pack.update([player,rival,ghost],offset)
+  const point=(v:T.Vector4)=>new T.Vector3(v.x,v.y,v.z)
+  const lens=(at:typeof front)=>frame.localToWorld(new T.Vector3(0,at[1],at[2]))
+  const target=lens(front).lerp(lens(rear),.5).add(offset)
+  assert.ok(u.nearBody && u.nearAxis && u.nearColour && u.nearBody2)
+  assert.ok(point(u.nearBody.value).distanceTo(target)<1e-9)
+  assert.equal(u.nearBody.value.w,1)
+  assert.equal(u.nearBody2.value.w,0)
+  assert.ok(point(u.nearAxis.value).distanceTo(new T.Vector3(0,0,-1).transformDirection(frame.matrixWorld))<1e-9)
+  assert.deepEqual(u.nearColour.value.toArray(),[paint.r,paint.g,paint.b,halfWidth])
+  assert.equal(u.packLamp.value.w,0)
+  paint.set('#fda110')
+  pack.update([player,rival])
+  assert.deepEqual(u.nearColour.value.toArray(),[paint.r,paint.g,paint.b,halfWidth])
+  rival.root.visible=false
+  pack.update([player,rival])
+  assert.equal(u.nearBody.value.w,0)
+  rival.root.visible=true
+  pack.update([player,rival])
+  pack.update([player])
+  assert.equal(u.nearBody.value.w,0)
+  assert.equal(new PackLights('day').fit(player.root).nearBody,undefined)
+})
+
+test('the reflection budget keeps the closest three and fades the last slot across ties',()=>{
+  const pack=new PackLights('aurora',true), player=rig()
+  const cars=[player,rig(6),rig(2),rig(4),rig(3)]
+  for (const car of cars) pack.fit(car.root)
+  const u=pack.fit(player.root)
+  assert.ok(u.nearBody && u.nearBody2 && u.nearBody3)
+  pack.update(cars)
+  assert.deepEqual([u.nearBody.value.z,u.nearBody2.value.z,u.nearBody3.value.z],[2,3,4])
+  const full=u.nearBody3.value.w
+  cars[1].root.position.z=4.1
+  pack.update(cars)
+  assert.ok(u.nearBody3.value.w>0 && u.nearBody3.value.w<full)
+  cars[1].root.position.z=4
+  pack.update(cars)
+  assert.equal(u.nearBody3.value.w,0)
+  player.root.visible=false
+  pack.update([player,cars[1]])
+  assert.equal(pack.fit(cars[1].root).nearBody?.value.w,0)
+  assert.equal(u.nearBody.value.w,0)
+})
+
 test('wet paint and glass share the same sources, solo races keep the lighter shader',()=>{
   const renderer = {
     coordinateSystem:T.WebGLCoordinateSystem, xr:{enabled:false},

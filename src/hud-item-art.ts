@@ -153,6 +153,13 @@ export function powerIcon(kind:Slot, legacyDeck=false):string {
   return icon(show ?? (marks as Partial<Record<string,string>>)[slot] ?? marks.cog)
 }
 
+// A prize at its level (Stig): one picture, two or three like a hand of cards.
+// The count is the picture. No number is written anywhere.
+export function prizeCard(kind:Slot, level=1, legacyDeck=false):string {
+  const art=powerIcon(kind,legacyDeck)
+  return level>1 ? `<span class="hud-cards" data-cards="${level}">${art.repeat(level)}</span>` : art
+}
+
 // The twelve icons a pickup's reel crosses, ending on the drawn prize. Event
 // ids differ per seat and survive the LAN and split-screen remaps, while seat
 // indices do not, so every view hashes the id with seat 0.
@@ -210,6 +217,12 @@ export const impactIcon=icon(`<path d="M42 4 54 28 82 8 75 36 96 50 72 60 82 88 
 // with a cool ridge and glints inside the glass. The outer seam doubles as
 // the automatic use clock. Both ends meet at the top, like the rev gauge.
 const rim='M60 6H93Q98 6 102 10L110 18Q114 22 114 28V92Q114 98 110 102L102 110Q98 114 92 114H28Q22 114 18 110L10 102Q6 98 6 92V28Q6 22 10 18L18 10Q22 6 28 6Z'
+// Hiti: three flames in a row, lit by data-heat on what holds them. They
+// wear the drift sparks' colours (src/hud-heat.css).
+export const heatFlames=`<span class="hud-flames" aria-hidden="true">${`<svg viewBox="0 0 28 36">
+  <path d="M15 2C16 11 25 14 25 23.500A11 11 0 0 1 3 23.500C3 16 9 14 10 7C12.500 8 14 6 15 2Z" fill="currentColor" stroke="#041426" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M14.500 17C15 21 19 22 19 26.500A5 5 0 0 1 9 26.500C9 23 13 21.500 14.500 17Z" fill="#fffdf0"/>
+</svg>`.repeat(3)}</span>`
 export const prizeFrame=`<svg class="hud-prize-frame" viewBox="0 0 120 120" aria-hidden="true">
   <path d="${rim}" fill="#061326" stroke="#031123" stroke-width="10"/>
   <path d="${rim}" fill="#143254" stroke="currentColor" stroke-width="5"/>
@@ -222,6 +235,13 @@ export const prizeFrame=`<svg class="hud-prize-frame" viewBox="0 0 120 120" aria
   <path d="M22 31 25 21 28 31 36 34 28 36 25 45 22 36 15 34ZM89 82 91 75 93 82 99 84 93 86 91 93 89 86 83 84Z" fill="#fffde2"/>
   <path class="hud-auto-track" d="${rim}" pathLength="100" stroke-width="6" fill="none"/>
   <path class="hud-auto-time" d="${rim}" pathLength="100" stroke-width="6" fill="none"/>
+</svg>`
+
+// A pocket behind the front window: the same outline, plain at half size.
+export const pocketFrame=`<svg class="hud-pocket-frame" viewBox="0 0 120 120" aria-hidden="true">
+  <path class="hud-pocket-glass" d="${rim}" fill="#0b2240" stroke="#031123" stroke-width="14"/>
+  <path class="hud-pocket-shine" d="M11 34V28Q11 24 14 21L21 14Q24 11 28 11H92Q96 11 99 14L106 21Q109 24 109 28V50Q56 34 11 56Z" fill="#26527b"/>
+  <path d="${rim}" fill="none" stroke="currentColor" stroke-width="8"/>
 </svg>`
 
 export const usedMark=icon(`<circle cx="50" cy="50" r="45" fill="#bfff58" stroke="#041426" stroke-width="8"/>

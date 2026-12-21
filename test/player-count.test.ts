@@ -82,3 +82,15 @@ test('the step is labelled by its question, announces the device line and follow
   assert.ok(!playerCount('race',{},false).includes('players-motion'))
   assert.ok(playerCount('story').includes('Þú keyrir og hjálpar'))
 })
+
+// Design section 6, test 17: the two-player picture shows the chosen layout.
+test('17: the split screen picture follows the layout; story and arena pictures do not',()=>{
+  const picture=(html:string)=>html.split('data-players="2"')[1].match(/data-layout="([^"]+)"/)?.[1]
+  for(const layout of ['side','stack','dynamic'] as const) {
+    assert.equal(picture(playerCount('race',{},true,layout)),layout)
+    assert.equal(picture(playerCount('cup',{},true,layout)),layout)
+    assert.equal(picture(playerCount('story',{},true,layout)),undefined)
+    assert.equal(picture(playerCount('arena',{},true,layout)),undefined)
+  }
+  assert.equal(picture(playerCount('map')),'side')
+})

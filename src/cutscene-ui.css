@@ -1,0 +1,192 @@
+/* The cutscene screen layer: bars, captions, radio card, title, badges,
+   Kappakort and the skip ring. Every moving value arrives as a custom
+   property from src/cutscene-ui.ts; nothing here runs on its own clock. */
+.cutscene {
+  /* 2.39 to 1 inside whatever window there is. */
+  --bar:max(0px,calc((100vh - 100vw/2.39)/2));
+  --bars:0;--unit:min(1vh,.5625vw);
+  position:absolute;inset:0;overflow:hidden;pointer-events:none;color:white;isolation:isolate;
+  font-family:var(--body);
+}
+.cutscene[hidden],.cutscene [hidden] {display:none !important}
+.cutscene>i {position:absolute;display:block}
+.cutscene-bar {left:0;right:0;height:calc(var(--bar) + 1px);background:#000}
+.cutscene-bar.top {top:-1px;transform:translateY(calc((var(--bars) - 1)*101%))}
+.cutscene-bar.bottom {bottom:-1px;transform:translateY(calc((1 - var(--bars))*101%))}
+/* A lens is darker at its edges. It leaves with the bars. */
+.cutscene::before {
+  content:'';position:absolute;inset:0;opacity:var(--bars);
+  background:radial-gradient(ellipse 76% 74% at 50% 50%,transparent 52%,#01060d8c 118%);
+}
+.cutscene-black,.cutscene-veil,.cutscene-wipe,.cutscene-grey {inset:0;opacity:0}
+.cutscene-black {background:#000}
+.cutscene-veil {background:#030b13}
+.cutscene-grey {backdrop-filter:saturate(.3) contrast(1.04);background:#0a14201f}
+.cutscene-iris {--open:1;inset:0;background:radial-gradient(circle at 50% 50%,transparent calc(var(--open)*58vmax),#000 calc(var(--open)*58vmax + 2px))}
+
+/* Captions live in the lower bar, two lines at most. */
+.cutscene-caption {
+  position:absolute;left:50%;bottom:0;height:max(var(--bar),9vh);transform:translateX(-50%);margin:0;
+  display:flex;align-items:center;justify-content:center;gap:.55em;width:max-content;max-width:74vw;text-align:left;
+  font:600 calc(var(--unit)*4.1)/1.16 var(--body);text-shadow:0 1px 4px #000,0 0 12px #000a;
+}
+.cutscene-caption b {flex:none;color:var(--who);font:italic 800 1.04em/1 var(--display);letter-spacing:.015em;text-transform:uppercase}
+.cutscene-caption span {max-width:34ch;text-wrap:balance}
+
+/* Whoever is on the radio, top left inside the picture. */
+.cutscene-radio {
+  --slide:0;position:absolute;left:3.4vw;top:calc(var(--bar) + 3.6vh);width:18vw;max-width:30vh;aspect-ratio:1/.9;
+  transform:translateX(calc((1 - var(--slide))*-135%)) rotate(calc(-3deg*var(--slide)));
+}
+.cutscene-face {
+  position:absolute;inset:0 0 0 14%;border-radius:1.1vw;overflow:hidden;border:.34vw solid #ffb52e;
+  background:radial-gradient(circle at 60% 30%,#24577a,#0b2338);box-shadow:0 0 0 .18vw #0a2135,0 .8vh 2.4vh #0009;
+}
+.cutscene-face svg {position:absolute;left:4%;bottom:-6%;width:92%}
+.cutscene-face::after {content:'';position:absolute;inset:0;background:repeating-linear-gradient(#0000 0 .5vh,#04132222 .5vh .62vh)}
+.cutscene-set .handset {left:-7%;bottom:-9%;height:72%}
+.cutscene-meter {
+  position:absolute;right:5%;bottom:7%;display:flex;align-items:flex-end;gap:.34vw;height:22%;padding:.4vw .5vw;border-radius:.5vw;background:#071c2ecc;
+}
+.cutscene-meter i {--level:.12;width:.62vw;min-width:4px;height:calc(var(--level)*100%);border-radius:.2vw;background:var(--who,#5fefff)}
+
+/* Black, one picture, one name, and the road sign as its full stop. */
+.cutscene-title {
+  --hit:1;--drift:0;--late:1;position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.6vh;background:#000;
+}
+.cutscene-stamp {
+  height:22vh;aspect-ratio:.96;
+  transform:scale(calc(1 + .04*var(--drift)));filter:drop-shadow(0 0 1.3vh #5fefff55);
+}
+.cutscene-stamp svg {width:100%;height:100%;stroke-width:4.6;overflow:visible}
+.cutscene-title h1 {
+  margin:0;display:flex;align-items:flex-end;gap:.14em;white-space:nowrap;
+  font:italic 800 min(17vh,9.4vw)/.86 var(--display);letter-spacing:-.012em;
+  transform:scale(calc(1.32 - .32*var(--hit) + .018*var(--drift)));
+}
+.cutscene-title>* {opacity:var(--show,1)}
+.cutscene-title>.cutscene-stamp {opacity:calc(var(--show,1)*var(--late))}
+/* A sign nobody has lit: grey glass, and one letter that still tries. */
+.cutscene-title .cutscene-tubes {display:block;width:min(74vw,150vh);transform:scale(calc(1 + .02*var(--drift)))}
+.cutscene-tubes svg {display:block;width:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.cutscene-tubes .glass {stroke:#3a4658;stroke-width:.62}
+.cutscene-tubes .shine {stroke:#75859b;stroke-width:.12;opacity:.55;transform:translate(-.1px,-.1px)}
+.cutscene-tubes .halo {stroke:#ff1741;stroke-width:2;opacity:calc(var(--tube,0)*.34);filter:blur(.5px)}
+.cutscene-tubes .spark {stroke:#ffb3c0;stroke-width:.44;opacity:var(--tube,0)}
+.cutscene-shield {
+  display:inline-grid;place-items:center;font-style:normal;font-size:.21em;line-height:1;letter-spacing:.01em;
+  padding:.24em .42em .2em;border-radius:.24em;background:#fff;color:#0b1a2b;border:.13em solid #0b1a2b;box-shadow:0 0 0 .1em #fff;
+  opacity:var(--late);transform:translateY(-.14em) scale(calc(2 - var(--late)));
+}
+.cutscene-shield b {font:800 1em/1 var(--display)}
+
+/* Who does what: a face and a tool. */
+.cutscene-badges {position:absolute;left:5vw;bottom:calc(var(--bar) + 5vh);display:flex;gap:2.2vw}
+.cutscene-badge {--in:0;position:relative;width:calc(var(--unit)*15);height:calc(var(--unit)*15);transform:translateX(calc((var(--in) - 1)*60vw))}
+.cutscene-badge i {position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#1d4e70;border:calc(var(--unit)*.5) solid #fff;box-shadow:0 .6vh 1.8vh #0008}
+.cutscene-badge i svg {position:absolute;left:0;bottom:-6%;width:100%}
+.cutscene-badge em {
+  position:absolute;right:-24%;bottom:-8%;width:56%;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;
+  background:#ffc531;color:#0b2338;border:calc(var(--unit)*.4) solid #0b2338;
+}
+.cutscene-badge em svg {width:66%;stroke-width:8}
+
+/* Kappakort: a chalkboard slams in, a name is written, a sleeve wipes it. */
+.kappakort {
+  --slam:0;--jolt:0;--name:0;--talk:0;--sleeve:0;
+  position:absolute;right:0;top:calc(var(--bar) - 1vh);bottom:calc(var(--bar) - 1vh);width:42vw;
+  transform:translateX(calc((1 - var(--slam))*108% + var(--jolt)*1.1vw)) rotate(calc(-1.6deg + var(--jolt)*.5deg));transform-origin:100% 50%;
+  -webkit-mask:linear-gradient(100deg,transparent calc(var(--sleeve)*128% - 28%),#000 calc(var(--sleeve)*128% - 8%));
+  mask:linear-gradient(100deg,transparent calc(var(--sleeve)*128% - 28%),#000 calc(var(--sleeve)*128% - 8%));
+}
+.kappakort.half {width:34vw}
+.kappakort.half.left {right:auto;left:0;transform:translateX(calc((1 - var(--slam))*-108% - var(--jolt)*1.1vw)) rotate(1.6deg);transform-origin:0 50%}
+.kappakort-board {
+  position:absolute;inset:0;display:grid;grid-template-rows:1fr auto auto auto;justify-items:center;gap:1.1vh;padding:3.4vh 3vw 4.6vh;
+  border:1.1vw solid #8a5a34;border-right-width:2.4vw;box-shadow:0 0 5vh #000a,inset 0 0 6vh #000b;
+  background:
+    radial-gradient(60% 34% at 30% 22%,#ffffff17,transparent 70%),radial-gradient(70% 26% at 74% 72%,#ffffff12,transparent 70%),
+    repeating-linear-gradient(97deg,#ffffff07 0 2px,transparent 2px 9px),#20352f;
+}
+.half .kappakort-board {grid-template-rows:1fr auto auto}
+.kappakort-face {position:relative;align-self:stretch;aspect-ratio:1;max-width:100%;min-height:0;border-radius:50%;background:#f2f0e41c;border:.42vw dashed #f2f0e4b0}
+.kappakort-face svg {position:absolute;left:4%;bottom:0;width:92%;height:100%;filter:saturate(.92)}
+.kappakort h2 {
+  margin:0;display:flex;font:italic 800 min(9.4vh,4.7vw)/.95 var(--display);color:#fbfaf0;text-shadow:0 0 1px #fff,.05em .03em 0 #ffffff26;white-space:nowrap;
+}
+.kappakort h2 span {
+  --on:clamp(0,calc(var(--name)*9 - var(--i)),1);
+  -webkit-mask:linear-gradient(100deg,#000 calc(var(--on)*130% - 30%),transparent calc(var(--on)*130%));
+  mask:linear-gradient(100deg,#000 calc(var(--on)*130% - 30%),transparent calc(var(--on)*130%));
+}
+.kappakort-car {margin:0;font:700 min(3.5vh,1.9vw)/1 var(--body);color:#ffd45e;opacity:clamp(0,calc(var(--name) - 1),1)}
+.kappakort q {
+  quotes:none;text-align:center;text-wrap:balance;max-width:24ch;font:600 min(3.9vh,2.1vw)/1.16 var(--body);color:#fbfaf0;
+  opacity:var(--talk);transform:translateY(calc((1 - var(--talk))*1.4vh));
+}
+
+/* Hold the pedal: a ring in the lower right of the bar. */
+.cutscene-skip {
+  --ring:0;position:absolute;right:2.6vw;bottom:calc((max(var(--bar),9vh) - var(--unit)*8.4)/2);width:calc(var(--unit)*8.4);height:calc(var(--unit)*8.4);opacity:0;
+}
+.cutscene-skip svg {position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cutscene-skip svg+svg {inset:24%;width:52%;height:52%;stroke-width:5}
+.cutscene-skip circle {fill:#0008;stroke:#ffffff3d;stroke-width:5}
+.cutscene-skip .ring {fill:none;stroke:#ffc531;stroke-width:6.5;stroke-linecap:round;stroke-dasharray:var(--ring) 1;transform:rotate(-90deg);transform-origin:50% 50%}
+
+/* The drive's own panels wait behind the film. */
+#telemetry:has(>.cutscene:not([hidden]))>:not(.cutscene) {visibility:hidden}
+
+/* Bíó, the film page of the logbook. */
+.bio-page {position:absolute;inset:20vh var(--pad) 12vh}
+.bio-strip {
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(36vw,58vh),1fr));gap:4vh 2.4vw;align-content:start;
+  height:100%;margin:0;padding:.8vh .6vw;overflow:auto;box-sizing:border-box;
+}
+.bio-film {position:relative;display:flex;flex-direction:column;gap:1.1vh;text-align:left;color:white}
+.bio-frame {
+  position:relative;display:block;aspect-ratio:2.39;overflow:hidden;border-radius:.35vw;background:#02070e;
+  border-block:2.3vh solid #04090f;box-shadow:0 1vh 3vh #0007;
+}
+.bio-frame::before,.bio-frame::after {
+  content:'';position:absolute;inset-inline:0;height:1.1vh;z-index:1;background:repeating-linear-gradient(90deg,transparent 0 .55vw,#dfe9f2 .55vw 1.25vw,transparent 1.25vw 1.8vw);
+}
+.bio-frame::before {top:-1.7vh}
+.bio-frame::after {bottom:-1.7vh}
+.bio-frame {overflow:visible}
+.bio-frame img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bio-frame svg {position:absolute;left:50%;top:50%;height:58%;transform:translate(-50%,-50%)}
+.bio-film b {font:italic 800 clamp(16px,min(2vw,3.5vh),52px)/1 var(--display)}
+.bio-film:focus {outline:none}
+.bio-film:focus .bio-frame {outline:.32vw solid var(--focus);outline-offset:.35vw}
+.bio-film:focus b {color:var(--ice)}
+.story-picker :is(.story-bio,.story-ladder) {
+  position:absolute;isolation:isolate;right:0;bottom:calc(100% + 1.3vh);
+  padding:.62em 1.08em;display:flex;align-items:center;gap:.58em;
+  font:italic 800 clamp(15px,min(1.64vw,2.9vh),44px)/1 var(--display);text-transform:uppercase;
+}
+:is(.story-bio,.story-ladder)::before,:is(.story-bio,.story-ladder)::after {content:'';position:absolute;inset:0;transform:skewX(-10deg);z-index:-1}
+:is(.story-bio,.story-ladder)::before {background:#081a30ed}
+:is(.story-bio,.story-ladder)::after {left:-.32em;right:auto;width:0}
+:is(.story-bio,.story-ladder) svg {width:1.18em;height:1.18em;color:var(--ice)}
+:is(.story-bio,.story-ladder):focus::before {background:var(--focus)}
+:is(.story-bio,.story-ladder):focus::after {width:.18em;background:white}
+:is(.story-bio,.story-ladder):focus svg {color:white}
+@media (orientation:portrait) {
+  .story-picker :is(.story-bio,.story-ladder) {bottom:-8vh;right:auto;left:.7em}
+  .bio-strip {grid-template-columns:1fr}
+}
+
+/* While a film runs, Pause waits in the upper bar, off the picture. */
+[data-screen=field] #telemetry:has(>.cutscene:not([hidden]))+#ui .pause-icon {
+  pointer-events:auto;top:max(1vh,calc((100vh - 100vw/2.39)/4 - 1.35em));opacity:.5;
+}
+[data-screen=field] #telemetry:has(>.cutscene:not([hidden]))+#ui .pause-icon:is(:hover,:focus-visible) {opacity:1}
+
+/* Long family names, one shared portrait and a heart instead of a rank. */
+.kappakort h2 {font-size:min(8.4vh,4.6vw,calc(63vw / max(1,var(--letters))))}
+.kappakort-face:has(svg+svg) svg {width:77%;left:-9%;bottom:-3%}
+.kappakort-face svg+svg {transform:translateX(56%)}
+.kappakort .chalk-heart {position:absolute;right:10%;top:9%;width:20%;color:#ff9dc0;stroke-width:7;transform:rotate(13deg)}
+.kappakort-board.empty>* {visibility:hidden}
+.cutscene[data-scene^=kappakort-] .cutscene-radio {width:11vw;top:calc(var(--bar) + .6vh);left:1vw}

@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -7,9 +8,24 @@ export type Point = [number,number,number]
 export type Ring = [y:number, halfWidth:number, depth:number, z?:number]
 export const ink=0x192239, cream=0xfff3d8, red=0xe53234, sky=0x23cbf2, blue=0x0754ae, gold=0xffd543
 
+// What a piece is made of. A shader that reads the surf attribute gives each its own light.
+export type Surface='cloth'|'skin'|'hair'|'wet'
+const surfaces:Record<Surface,number>={cloth:0,skin:1,hair:2,wet:3}
+
 export class Figure {
   private parts:T.BufferGeometry[]=[]
-  constructor(readonly material:T.Material) {}
+  private surface:Surface='cloth'
+  // surfaced adds the surf attribute, for a material whose shader uses it.
+  constructor(readonly material:T.Material,private readonly surfaced=false) {}
+
+  // Everything drawn inside make is of this surface.
+  of<R>(surface:Surface,make:()=>R):R {
+    const before=this.surface
+    this.surface=surface
+    const made=make()
+    this.surface=before
+    return made
+  }
 
   add(tint:number, shape:T.BufferGeometry) {
     const color=new T.Color(tint), count=shape.attributes.position.count
@@ -18,6 +34,7 @@ export class Figure {
     if(!shape.index) shape.setIndex(Array.from({length:count},(_,i)=>i))
     shape.deleteAttribute('uv')
     shape.setAttribute('color',colors)
+    if(this.surfaced)shape.setAttribute('surf',new T.BufferAttribute(new Float32Array(count).fill(surfaces[this.surface]),1))
     this.parts.push(shape)
     return shape
   }
@@ -51,7 +68,7 @@ export class Figure {
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(position,3))
     g.setIndex(index)
-    g.computeVertexNormals()
+    fastNormals(g)
     return this.add(tint,g)
   }
 

@@ -49,7 +49,7 @@ test('chase and delivery shots keep the pilot, searchlight and mailbag in view',
       }
     }
     assert.equal(p.phase,'outro')
-    assert.equal(actions.size,kind==='heli'?3:kind==='plane'?1:2)
+    assert.equal(actions.size,kind==='heli'?4:kind==='plane'?1:2)
   }
 })
 
@@ -80,12 +80,16 @@ test('geographic airfield and mission effects follow progress, including a resto
       assert.equal(find('silk streamers').visible,true)
       continue
     }
+    if(kind==='heli'){
+      // Gummi's wheel comes down on the hoist cable; the rest of the rescue
+      // scene is in flight-heli.test.ts.
+      assert.ok(find('Cable').visible && find('Cable').scale.y>3)
+      assert.ok(find('Wheel').position.y<p.y)
+      continue
+    }
     assert.equal(find('delivery zone').visible,true)
     assert.equal(find('delivered '+index).visible,false)
-    if(kind==='heli'){
-      assert.ok(find('winch').scale.y>3)
-      assert.ok(find('rescue load').position.y<p.y)
-    } else assert.equal(find('airmail').visible,true)
+    assert.equal(find('airmail').visible,true)
     p.target++
     p.cargo=false
     p.progress=0

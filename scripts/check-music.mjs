@@ -57,6 +57,9 @@ async function check(page) {
   const song = title => rows.filter({ has: page.getByText(title, { exact: true }) })
   const placed = (title, place) => song(title).locator('[data-place="' + place + '"]').waitFor()
   const open = async () => {
+    // A click during the title car's drive-in only lands it (the packaged app
+    // may have painted home before the seed above).
+    await page.waitForSelector('body[data-arrival="done"]')
     await click('settings')
     await click('playlist')
     await screen('playlist')
@@ -189,6 +192,8 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', message => { if (message.type()==='error') errors.push(message.text().slice(0,400)) })
   await page.addInitScript(observeAudio)
+  // The title car's drive-in has been seen: a first click acts at once.
+  await page.addInitScript(() => sessionStorage.setItem('sandur.arrived', '1'))
   if (app) await page.reload()
   else await page.goto(server ? server.resolvedUrls.local[0] : pathToFileURL('release/need-for-sandur.html').href)
   await check(page)

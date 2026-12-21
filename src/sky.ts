@@ -8,9 +8,21 @@ import { aerialGLSL, aerialLook, aerialUniforms, aimAerial, clearAerial, setAeri
 
 export type SkyLight = 'aurora' | 'sunset' | 'day' | 'rain'
 
+// A scene may place one preset's sun or moon itself before it builds, as
+// the Brekka title does with the real midsummer sun (4.5° on 324.5°). Every
+// material, light and the sky read it through skyDirection. Pass no
+// direction to return to the preset.
+const placed = new Map<SkyLight, THREE.Vector3>()
+export function placeSkyLight(light: SkyLight, direction?: THREE.Vector3) {
+  if (direction) placed.set(light, direction.clone().normalize())
+  else placed.delete(light)
+}
+
 // The western summer sun descends toward the northwest over Önundarfjörður.
 // Landscape shaders and the car lights use the same world-space direction.
 export function skyDirection(track: Track, light: SkyLight = 'aurora', sample?: TrackFrame): THREE.Vector3 {
+  const fixed = placed.get(light)
+  if (fixed) return fixed.clone()
   if (light === 'rain') return new THREE.Vector3(-.38, .136, -.915).normalize()
   if (light === 'day') return new THREE.Vector3(-.79, .51, .34).normalize()
   if (light === 'sunset') return new THREE.Vector3(-.61, .162, -.776).normalize()
@@ -358,5 +370,12 @@ export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false
     sunAge.value = 0
     if (light === 'sunset') aimAerial(settingSun(key, 0), material)
   }
-  return { root, update, rewindSun, fog, density, clouds }
+  // A kept sky starts another race with its clouds where a new one has them.
+  const start = time.value
+  function reset() {
+    rewindSun()
+    time.value = start
+    if (shower) shower.showerAge.value = 0
+  }
+  return { root, update, rewindSun, reset, fog, density, clouds }
 }

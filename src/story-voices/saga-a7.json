@@ -1,0 +1,98 @@
+{
+  "s10-mid-1": {
+    "speaker": "brodir",
+    "text": "Síðasta ljósið! Nú er bíllinn alveg vaknaður.",
+    "duration": 2.7216,
+    "file": "s10-mid-1.mp3"
+  },
+  "s10-open-1": {
+    "speaker": "sigurvins",
+    "text": "Útvarp Sandur! Þetta ER Neonnóttin!",
+    "duration": 2.5128,
+    "file": "s10-open-1.mp3"
+  },
+  "s10-open-2": {
+    "speaker": "brodir",
+    "text": "Svona! Nú blikkar það ekki meir.",
+    "duration": 1.8859,
+    "file": "s10-open-2.mp3"
+  },
+  "s10-open-3": {
+    "speaker": "kristjan",
+    "text": "Fjögur hjól, Kolla mín.",
+    "duration": 1.418,
+    "file": "s10-open-3.mp3"
+  },
+  "s10-open-4": {
+    "speaker": "arelia",
+    "text": "Eyrún?! Ætlar mamma ykkar að keppa líka?",
+    "duration": 2.6695,
+    "file": "s10-open-4.mp3"
+  },
+  "s10-open-7": {
+    "speaker": "arelia",
+    "text": "Sandur, Sandur, Brekka kallar! Af stað!",
+    "duration": 2.5053,
+    "file": "s10-open-7.mp3"
+  },
+  "s10-mid-2": {
+    "speaker": "sigurvins",
+    "text": "Bikarúrslit í neonljósum! Allur dalurinn er á ráslínunni.",
+    "duration": 3.7559,
+    "file": "s10-mid-2.mp3"
+  },
+  "s10-mid-3": {
+    "speaker": "sigurvins",
+    "text": "Logi réttir út höndina: Flott keyrt, litli bróðir!",
+    "duration": 3.3098,
+    "file": "s10-mid-3.mp3"
+  },
+  "s10-pipur-1": {
+    "speaker": "arelia",
+    "text": "Nú er bara einn eftir á listanum. Kallaðu á hann, Aron.",
+    "duration": 3.4216,
+    "file": "s10-pipur-1.mp3"
+  },
+  "s10-mid-4": {
+    "speaker": "arelia",
+    "text": "Eltu græna borðann, Aron. Hann sýnir þér veginn.",
+    "duration": 3.4001,
+    "file": "s10-mid-4.mp3"
+  },
+  "s10-mid-5": {
+    "speaker": "sigurvins",
+    "text": "Brúin logar! Tíunda ljósið!",
+    "duration": 1.8337,
+    "file": "s10-mid-5.mp3"
+  },
+  "s10-end-1": {
+    "speaker": "arelia",
+    "text": "Þessa kveðju þekki ég.",
+    "duration": 1.759,
+    "file": "s10-end-1.mp3"
+  },
+  "s10-end-2": {
+    "speaker": "kristjan",
+    "text": "Hm. Hann kann veginn.",
+    "duration": 1.6292,
+    "file": "s10-end-2.mp3"
+  },
+  "s10-end-3": {
+    "speaker": "sigurvins",
+    "text": "Logi hlær: Á næsta ári tek ég hann aftur, litli bróðir!",
+    "duration": 3.1738,
+    "file": "s10-end-3.mp3"
+  },
+  "s10-end-4": {
+    "speaker": "sigurvins",
+    "text": "Og mamma blikkar: Eða ég!",
+    "duration": 1.6609,
+    "file": "s10-end-4.mp3"
+  },
+  "s10-end-7": {
+    "speaker": "sigurvins",
+    "text": "Öll ljósin loga. Góða nótt, Sandur.",
+    "duration": 2.4281,
+    "file": "s10-end-7.mp3"
+  }
+}

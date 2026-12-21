@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { impactEmits, peltEmitsPerSecond, peltShakeCap, popIntensity, quieter } from './item-core'
+import { amp, heatCap, heatColors, impactEmits, peltEmitsPerSecond, peltShakeCap, popIntensity, quieter } from './item-core'
 import { BlastSurface } from './item-blasts'
-import { gatlingReach, gatlingTime, streamShot } from './item-gatling'
+import { burstTicks, gatlingReach, gatlingTime, streamLife, streamShot } from './item-gatling'
 import { build, enamel, type ItemModel, type MountFit } from './item-models'
 import { impacts } from './impact-events'
 import type { BlastView, CarView, FrameView, ItemShow, ShotView, ShowLayer } from './item-show'
@@ -36,7 +36,7 @@ const ballRadius = .18, ballScale = 1.25
 const popEvery = 3
 const popBase = 0x40000000
 // Seconds after the burst starts when the last ball has landed or flown off.
-const streamEnd = gatlingTime.ticks*gatlingTime.tick+.8
+const streamEnd = (heat:number,level:number) => burstTicks(heat,level)*gatlingTime.tick+.8
 // Bursts drawn at once: one per car and the tails of the last ones.
 const streamPool = 24
 // The muzzle star's two arms, and its size over a flash's three frames.
@@ -58,6 +58,9 @@ interface Stream {
   back:boolean
   elapsed:number
   clock:number
+  // The flames it was fired with: more balls, larger, further.
+  heat:number
+  level:number
   // Each tick's target, in host seats: -1 a miss, -2 not seen yet.
   victims:Int16Array
   landed:number
@@ -85,8 +88,8 @@ interface Scene {
 const fresh = ():Omit<Scene,'streams'|'roots'|'own'|'shake'> => ({clock:0,stickers:[],counts:[],states:[],quiet:[],winter:false,
   soundAt:-Infinity,soundCount:0})
 const makeScene = ():Scene => ({...fresh(),roots:[[],[]],own:[0,0],
-  streams:Array.from({length:streamPool},()=>({id:-1,owner:0,back:false,elapsed:0,clock:0,
-    victims:new Int16Array(gatlingTime.ticks),landed:0,popTick:0,popVictim:-1})),
+  streams:Array.from({length:streamPool},()=>({id:-1,owner:0,back:false,elapsed:0,clock:0,heat:0,level:1,
+    victims:new Int16Array(burstTicks(heatCap,3)),landed:0,popTick:0,popVictim:-1})),
   shake:[{used:0,at:-Infinity},{used:0,at:-Infinity}]})
 const scene = (layer:ShowLayer) => layer.memory<Scene>('gatling',makeScene)
 
@@ -251,8 +254,14 @@ export function stickerSpot(map:StickerMap, front:boolean, seed:number) {
     // Later tries take smaller discs nearer the middle, for narrow tails.
     const n=seed*stickerTries+t, size=(.16+.08*hash(n*3+1))*(1-.05*t), spread=1-t/stickerTries
     const low=Math.max(box.min.y+size,Math.min(height*.2,.3)), high=Math.max(low,height*stickerTop-size)
-    const x=(box.min.x+box.max.x)*.5+(hash(n*3+2)*2-1)*width*.7*spread, y=low+(high-low)*hash(n*3+3)
-    const depth=bodyAt(map,face,x,y)
+    // Anchor the centre on a measured point. Between samples the ray can
+    // miss a narrow diffuser fin even when both neighbours hit it.
+    const aim=(box.min.x+box.max.x)*.5+(hash(n*3+2)*2-1)*width*.7*spread
+    const i=Math.floor((aim-map.x0)/cell)
+    const j=Math.floor((low+(high-low)*hash(n*3+3)-map.y0)/cell)
+    const x=map.x0+(i+.5)*cell, y=map.y0+(j+.5)*cell
+    if(y+size>height*stickerTop || y-size<box.min.y || !Number.isFinite(bodyAt(map,face,x,y)))continue
+    const depth=face.depth[j*map.cols+i]
     if(!(Math.abs(outer-depth)<=stickerReach))continue
     let flat=true
     for(let r=0;r<8 && flat;r++){
@@ -332,7 +341,7 @@ export class GatlingShow implements ItemShow {
     // A burst whose balls have all landed or flown off leaves the memory.
     for(let i=0;i<s.streams.length;i++){
       const stream=s.streams[i]
-      if(stream.id>=0 && this.burstTime(s,stream)>streamEnd)stream.id=-1
+      if(stream.id>=0 && this.burstTime(s,stream)>streamEnd(stream.heat,stream.level))stream.id=-1
     }
     // Stickers past their time leave the list.
     let kept=0
@@ -350,7 +359,7 @@ export class GatlingShow implements ItemShow {
   projectile(shot:ItemShot, view:ShotView) {
     if(shot.kind!==streamShot || shot.id===undefined || view.prime)return
     const s=scene(view.layer)
-    const elapsed=gatlingTime.life-shot.life
+    const elapsed=streamLife(shot.heat,shot.level)-shot.life
     let stream:Stream|undefined, free:Stream|undefined
     for(let i=0;i<s.streams.length && !stream;i++){
       const slot=s.streams[i]
@@ -368,9 +377,11 @@ export class GatlingShow implements ItemShow {
       stream.popTick=-popEvery
       stream.popVictim=-1
     }
+    stream.heat=shot.heat ?? 0
+    stream.level=shot.level ?? 1
     stream.elapsed=elapsed
     stream.clock=s.clock
-    const fired=Math.min(gatlingTime.ticks,Math.floor(elapsed/gatlingTime.tick+1e-6)+1)
+    const fired=Math.min(burstTicks(stream.heat,stream.level),Math.floor(elapsed/gatlingTime.tick+1e-6)+1)
     for(let k=0;k<fired;k++)if(stream.victims[k]===-2)stream.victims[k]=hostSeat(view.seat,shot.target)
   }
 
@@ -428,17 +439,17 @@ export class GatlingShow implements ItemShow {
   // One burst from this car: the star, the balls in flight and their landings.
   private stream(s:Scene, stream:Stream, view:CarView) {
     const elapsed=this.burstTime(s,stream), back=stream.back
-    const firing=elapsed<gatlingTime.ticks*gatlingTime.tick
+    const ticks=burstTicks(stream.heat,stream.level), firing=elapsed<ticks*gatlingTime.tick
     const pose=this.poseOf(view.root,this.pose)
     this.muzzlePoint(view.model,view.fit,back,pose,this.muzzle)
     this.aim.set(0,0,back ? 1 : -1).applyQuaternion(view.root.quaternion).normalize()
     if(firing){
       view.model?.animate(view.time,1)
-      if(!view.hidden)this.star(elapsed,view.motion)
+      if(!view.hidden)this.star(elapsed,view.motion,stream.heat)
     }
     const colour=s.winter ? snowColour : splatColours[stream.owner%splatColours.length]
     const clear=view.hidden ? bumperClear : 0
-    const fired=Math.min(gatlingTime.ticks,Math.floor(elapsed/gatlingTime.tick+1e-6)+1)
+    const fired=Math.min(ticks,Math.floor(elapsed/gatlingTime.tick+1e-6)+1)
     for(let k=0;k<fired;k++){
       if(stream.landed>>k&1)continue
       const age=elapsed-k*gatlingTime.tick
@@ -452,7 +463,7 @@ export class GatlingShow implements ItemShow {
           const u=age/flight
           this.at.lerpVectors(this.muzzle,this.to,u)
           this.at.y+=Math.sin(u*Math.PI)*.35
-          this.ball(this.at,colour,view.motion,clear)
+          this.ball(this.at,colour,view.motion,clear,stream.heat)
           continue
         }
         stream.landed|=1<<k
@@ -461,10 +472,10 @@ export class GatlingShow implements ItemShow {
       }
       // A miss flies on along the muzzle line and drops out of sight.
       const travel=age*ballSpeed
-      if(travel>gatlingReach.ahead*(back ? gatlingReach.back : 1)+6)continue
+      if(travel>gatlingReach.ahead*(back ? gatlingReach.back : 1)*amp(stream.heat)+6)continue
       this.at.copy(this.muzzle).addScaledVector(this.aim,travel)
       this.at.y-=2*age*age
-      this.ball(this.at,colour,view.motion,clear)
+      this.ball(this.at,colour,view.motion,clear,stream.heat)
     }
   }
 
@@ -493,28 +504,30 @@ export class GatlingShow implements ItemShow {
   }
 
   // clear: no part of the ball or its tracer nearer the muzzle than this.
-  private ball(at:T.Vector3, colour:number, motion:boolean, clear:number) {
+  // A hot burst's balls are larger and streak in the colour of its flames.
+  private ball(at:T.Vector3, colour:number, motion:boolean, clear:number, heat:number) {
     if(clear && at.distanceTo(this.muzzle)<clear+(motion ? tracerLength : 0))return
-    this.instance(this.balls,this.matrix.makeScale(ballScale,ballScale,ballScale).setPosition(at),colour)
+    this.instance(this.balls,this.matrix.makeScale(ballScale*amp(heat),ballScale*amp(heat),ballScale*amp(heat)).setPosition(at),colour)
     if(!motion)return
     // A white tracer streak behind the ball, along its flight.
     this.turn.setFromUnitVectors(this.z,this.aim)
-    this.size.set(.09/(2*ballRadius),.09/(2*ballRadius),tracerLength/(2*ballRadius))
+    const thick=heat ? .2 : .09
+    this.size.set(thick/(2*ballRadius),thick/(2*ballRadius),tracerLength*amp(heat)/(2*ballRadius))
     this.at.addScaledVector(this.aim,-tracerLength*.5)
-    this.instance(this.balls,this.matrix.compose(this.at,this.turn,this.size),0xffffff)
+    this.instance(this.balls,this.matrix.compose(this.at,this.turn,this.size),heat ? heatColors[heat] : 0xffffff)
   }
 
   // Twenty flashes a second over three frames; a steady glint with Motion off.
-  private star(elapsed:number, motion:boolean) {
+  private star(elapsed:number, motion:boolean, heat:number) {
     const phase=motion ? Math.floor(elapsed*60)%3 : 1
-    const scale=starFlash[phase]
+    const scale=starFlash[phase]*amp(heat)*(heat ? 1.25 : 1)
     if(!scale)return
     this.at.copy(this.muzzle).addScaledVector(this.aim,.25)
     this.turn.setFromUnitVectors(this.z,this.aim)
     for(let arm=0;arm<starArms.length;arm++){
       this.roll.setFromAxisAngle(this.z,starArms[arm])
       this.size.set(muzzleStar.length*scale/(2*ballRadius),muzzleStar.thickness*scale/(2*ballRadius),muzzleStar.thickness*scale/(2*ballRadius))
-      this.instance(this.balls,this.matrix.compose(this.at,this.roll.premultiply(this.turn),this.size),starColour)
+      this.instance(this.balls,this.matrix.compose(this.at,this.roll.premultiply(this.turn),this.size),heat ? heatColors[heat] : starColour)
     }
   }
 
@@ -529,10 +542,10 @@ export class GatlingShow implements ItemShow {
       if(spot)this.addSticker(s,{car:victim,start:s.clock,...spot,front:stream.back,colour})
     }
     const point=this.to, quiet=!!s.quiet[stream.owner]
-    if(k-stream.popTick>=popEvery || victim!==stream.popVictim || k===gatlingTime.ticks-1){
+    if(k-stream.popTick>=popEvery || victim!==stream.popVictim || k===burstTicks(stream.heat,stream.level)-1){
       stream.popTick=k
       stream.popVictim=victim
-      view.layer.blasts.blast(popBase+(id&0xffff)*16+k,'S','gatling',point.x,point.y,point.z,.9,'circuit',quiet,0,
+      view.layer.blasts.blast(popBase+(id&0xffff)*32+k,'S','gatling',point.x,point.y,point.z,.9,'circuit',quiet,0,
         s.winter ? BlastSurface.Snow : BlastSurface.Dust)
     }
     // Pops are batched to at most ten emits a second.
@@ -548,7 +561,7 @@ export class GatlingShow implements ItemShow {
     for(let seat=0;seat<2;seat++){
       if((seat && !s.roots[1].length) || hostSeat(seat,s.own[seat])!==victim)continue
       const shake=s.shake[seat]
-      if(s.clock-shake.at>gatlingTime.life)shake.used=0
+      if(s.clock-shake.at>streamLife(stream.heat,stream.level))shake.used=0
       shake.at=s.clock
       const amount=Math.min(impactEmits.pelt.shake!,peltShakeCap-shake.used)
       if(amount<=0)continue

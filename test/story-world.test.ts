@@ -32,6 +32,7 @@ test('every chapter reuses its geometry across goals and leaves teardown to Stag
     world.update(0,run)
     const marker=node('destination')
     assert.ok(marker instanceof T.Mesh&&!marker.visible)
+    assert.ok(marker.renderOrder>9000 && marker.renderOrder<10000, 'destination follows the ground and precedes the sky')
     const meshes=new Set<T.BufferGeometry>()
     root.traverse(o=>{if(o instanceof T.Mesh)meshes.add(o.geometry)})
     story.phase='drive'

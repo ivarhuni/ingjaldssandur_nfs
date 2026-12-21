@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { farmGrain } from './farm-grain'
 import type { FarmKit, Frame } from './farm-kit'
@@ -100,7 +101,7 @@ class Sheets {
     g.setAttribute('surface',new T.Float32BufferAttribute(this.surfaces,2))
     g.setIndex(this.indices)
     g.deleteAttribute('normal')
-    g.computeVertexNormals()
+    fastNormals(g)
   }
 }
 const batches = new WeakMap<FarmKit,Sheets>()

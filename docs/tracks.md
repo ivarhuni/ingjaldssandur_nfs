@@ -17,6 +17,26 @@ The racing lines, widths, surfaces, bank crossings and temporary festival equipm
 - **Skiptast á / Pass & play** gives two drivers one timed lap each with the same vehicle and assists. The second driver chases the first driver's ghost. The surface strips remain and random items are off.
 - **Hringkeppni / Circuit** on a [local network](../src/network-circuit-sim.ts) runs one lap with 2–12 drivers. Each driver uses their own computer. [Road 624](#road-624-time-trial) stays a separate downhill time trial.
 
+### Drive off track
+
+Turn on **Út fyrir braut / Drive off track** in a local solo or split-screen race. Try Ástún first. After 2.43 km, steer left across the grass. You can sweep more than 40 m past the usual edge, then tuck back in by the amber diamonds. On Háls the opening lasts longer but stays much narrower. The track map’s lap inset shows the open stretches in cyan with amber tips.
+
+Look for the cyan diamonds before each stretch. Once a lap there is a pair of question marks in the grass. Reach it with two empty pockets for two prizes. Distances start at the timing line on each lap. The examples below give at least 8 m of extra room on the indicated side. The last two columns give the widest opening anywhere on the lap, measured from the usual driving limit and rounded to the nearest metre.
+
+| Circuit | Stretch to try | Side | Twin pickup | Extra room left | Extra room right |
+| --- | ---: | --- | --- | ---: | ---: |
+| Brekka | 1,740–1,990 m | Left | 1,798 m, left | 29 m | 32 m |
+| Ástún | 2,430–2,760 m | Left | 2,651 m, left | 42 m | 31 m |
+| Sæból | 140–440 m | Left | 371 m, left | 32 m | 32 m |
+| Hraun | 120–380 m | Right | 366 m, right | 21 m | 24 m |
+| Samkomuhúsið | 2,500–2,760 m | Left | 2,655 m, left | 33 m | 33 m |
+| Sæból 1 | 1,770–2,050 m | Left | 2,897 m, left | 31 m | 31 m |
+| Álfadalur | 2,290–2,640 m | Left | 2,375 m, left | 28 m | 28 m |
+| Sæból 3 | 1,770–2,080 m | Left | 2,327 m, left | 21 m | 21 m |
+| Villingadalur | 2,640–3,060 m | Left | 2,950 m, left | 26 m | 24 m |
+| Háls | 1,740–2,200 m | Right | 2,071 m, right | 23 m | 23 m |
+| Flugvöllur | 1,890–2,120 m | Left | 975 m, left | 32 m | 32 m |
+
 ### Choose a lane
 
 Every lap has [two forks](../src/race-stunts.ts). Steer before the divider. The cyan arrows lead to a boost, and the question mark leads to a pair of cogs. Even a Magnet cannot reach across the divider. Both lanes rejoin the same road. In Pass & play the boost remains and the other lane is clear.

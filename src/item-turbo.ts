@@ -1,4 +1,4 @@
-import { spendShot, type ItemBehaviour } from './item-seam'
+import { running, spendShot, type ItemBehaviour } from './item-seam'
 
 // Túrbó: today's single 2.2 s boost (decision §2.2: one charge). A separated
 // last place gets today's longer recovery boost. Spending it during a longer
@@ -7,11 +7,13 @@ export const turboTime = {boost:2.2, recovery:6.5} as const
 
 export const turbo:ItemBehaviour = {
   kind:'turbo', replaces:['turbo'], shots:[], aimBack:false, guard:false, duration:turboTime.boost,
-  use(host,index){
+  use(host,index,{level}){
     const s=host.states[index]
-    if(s.turbo<=turboTime.boost)host.boost(index,host.separated(index) ? turboTime.recovery : turboTime.boost)
+    if(level===2 || level===3)host.boost(index,level===2?3.3:4.4)
+    else if(s.turbo<=turboTime.boost)host.boost(index,host.separated(index) ? turboTime.recovery : turboTime.boost)
     s.slow=s.slip=0
-    s.activeLeft=Math.max(s.activeLeft,s.turbo)
+    const run=running(s,'turbo')
+    if(run)run.left=Math.max(run.left,s.turbo)
   },
   step:()=>spendShot,
   collide(){},

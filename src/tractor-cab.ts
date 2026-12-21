@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { Car } from './types'
 
@@ -159,7 +160,7 @@ export function tractorCab(build:CabBuilder, car:Car, finishes:CabFinishes, badg
       geo.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...c,...d],3))
       geo.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2))
       geo.setIndex([0,1,2,0,2,3])
-      geo.computeVertexNormals()
+      fastNormals(geo)
       build.add(glass,geo)
     }
     const point=(s:number,i:number):Point=>[s*width,outline[i][1],outline[i][0]]

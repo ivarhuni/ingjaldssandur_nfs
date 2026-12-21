@@ -188,3 +188,24 @@ test('synthesized gravel is finite, continuous in short windows and distinct on 
   }
   assert.notDeepEqual(l, r)
 })
+
+test('an arena warms its entire roster and reuses the prepared motor on the first frame', () => {
+  const audio = new Soundtrack(), ride = cars[0], rivals = cars.slice(1, 9)
+  let primed:Race|undefined, played:Race|undefined
+  audio.prepareDrive = (track, car, others) => {
+    assert.equal(track, road624)
+    assert.equal(car, ride)
+    assert.equal(others, rivals)
+  }
+  audio.primeField = (race, count) => {
+    assert.equal(count, rivals.length)
+    primed = race
+  }
+  audio.update = (_dt, race) => { played = race }
+  const motor = fieldMotor(audio, road624, ride, makeTune(ride))
+  motor.prepare(rivals)
+  assert.ok(primed)
+  assert.equal(played, undefined)
+  motor(1/60, 3, .75, false, 0, false)
+  assert.equal(played, primed)
+})

@@ -1,5 +1,6 @@
 import type { Car } from './types'
 import { enamel, plateArtwork, type PlateStyle } from './plate-art'
+import type { Steps } from './steps'
 export { plateStyles, validPlateStyle, type PlateStyle } from './plate-art'
 
 type Id = Car['id']
@@ -105,6 +106,15 @@ export function withPlate<T>(id:Id,name:string,make:()=>T,style?:PlateStyle):T {
   try {return make()} finally {current[id]=old;personal=previous}
 }
 
+/** The same for a build that pauses. Between its steps the plate in force is back. */
+export function* platedSteps<T>(id:Id,name:string,steps:Steps<T>,style?:PlateStyle):Steps<T> {
+  for(;;) {
+    const step=withPlate(id,name,()=>steps.next(),style)
+    if(step.done) return step.value
+    yield
+  }
+}
+
 // Language changes reload the document. Keep the same plates for that tab
 // until it closes, even when several garages and races are opened.
 if (typeof window !== 'undefined') {
@@ -138,6 +148,9 @@ export async function installTitlePlate(root:HTMLElement, plate=current.cx30, st
   </svg>`
   root.style.setProperty('--title-plate',`url("data:image/svg+xml,${encodeURIComponent(layer)}")`)
 }
+
+/** A plate painted before its typeface arrives would keep the fallback. */
+export const plateFontReady = () => document.fonts?.check(plateFont) ?? true
 
 // Title, style previews and rewards use the same art as the vehicle, without
 // changing the active seat or its inscription while a menu is being drawn.

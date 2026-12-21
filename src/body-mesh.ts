@@ -1,3 +1,5 @@
+import { fastNormals } from './fast-normals'
+import { drain, type Steps } from './steps'
 import { plateRim } from './vehicle-detail'
 import { BufferGeometry, Float32BufferAttribute, Group, Material, Mesh, Vector3 } from 'three'
 
@@ -103,14 +105,16 @@ export class BodyMesh {
     })
   }
 
-  finish(root: Group) {
+  finish(root: Group) { drain(this.finishSteps(root)) }
+  *finishSteps(root: Group): Steps<void> {
     for (const [mat, data] of this.batches) {
+      yield
       const geometry = new BufferGeometry()
       geometry.setAttribute('position', new Float32BufferAttribute(data.xyz, 3))
       geometry.setAttribute('uv', new Float32BufferAttribute(data.uv, 2))
       geometry.setIndex(data.indices)
       panelGrids.set(geometry, data.grids)
-      geometry.computeVertexNormals()
+      fastNormals(geometry)
       const mesh = new Mesh(geometry, mat)
       mesh.name = mat.name
       root.add(mesh)

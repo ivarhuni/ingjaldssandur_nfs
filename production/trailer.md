@@ -41,6 +41,12 @@ The engine, shift, tyre, bridge and weather sounds follow the game simulation. R
 - The 48 kHz stereo AAC track measured −14.3 LUFS and −2.0 dBTP. All 61 timing checks matched the lossless master at zero sample lag, including every cut. The checks were numerical. A human listening pass remains open.
 - The local player passed offline Chrome checks from 320 to 1440 pixels wide. The tests jumped to all thirteen chapters by keyboard and pointer.
 
+## Heim fyrir jól · v1.4.0
+
+The story trailer starts *Nothing But You* at 177.48 s and plays it to 280.98 s at its own speed and pitch, with a 0.05 s fade in. On 19 December 2026 the start was measured to see whether it cuts a word. It does not. The last sung syllable before it peaks at 177.17 s, and no voice pitch is left by 177.27 s. The start lies on the downbeat that opens the next section, where the next held note enters at about 178.2 s. It stays where it is. These are measurements, and nobody has listened for this question yet.
+
+No mission in the game starts a song partway. The player always starts a song from its first sample or resumes it where it stopped.
+
 ## Rebuild
 
 The original [film sources](../scripts/trailer) can recreate the edit from the historical game revision.

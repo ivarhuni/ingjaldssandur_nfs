@@ -1,5 +1,5 @@
-import { blastRadius, exposedSeat, reactionFor, type ItemKind as WeaponKind } from './item-core'
-import { carHalf, keepShot, spendShot, warningTime, type ItemBehaviour, type ItemHost } from './item-seam'
+import { amp, blastRadius, exposedSeat, reactionFor, type ItemKind as WeaponKind } from './item-core'
+import { carHalf, flames, keepShot, spendShot, warningTime, type ItemBehaviour, type ItemHost } from './item-seam'
 import type { ItemShot } from './race-items'
 
 // The Basúka and the Eltiflaug (decision §2.1, §2.2; Opus cards 1 and 2).
@@ -12,8 +12,9 @@ import type { ItemShot } from './race-items'
 
 export const rocketShots = {bazooka:'bazooka.rocket', homing:'homing.rocket'} as const
 export const rocketTime = {life:3, spacing:.25, homingLife:7, homingLaunch:.35} as const
-// Forward speed in m/s from the shooter's speed; Back fires at a fixed speed.
-export const rocketSpeed = (speed:number) => Math.max(speed+60,100)
+// Forward speed in m/s from the shooter's speed and its flames (amp); Back
+// fires at a fixed speed.
+export const rocketSpeed = (speed:number, reach=1) => Math.max(speed+60*reach,100*reach)
 export const rocketBackSpeed = -45
 // Sideways m/s per unit of steering at the press, like today's tyre.
 export const rocketSteer = 10
@@ -76,8 +77,9 @@ function covered(host:ItemHost, index:number, time:boolean) {
 }
 
 // The car this seat's rocket would reach if fired now, or -1. guarded asks
-// about a car that can answer it.
-export function rocketTarget(host:ItemHost, index:number, guarded:boolean, kind:'bazooka'|'homing') {
+// about a car that can answer it. It counts a plain rocket: a hot one only
+// reaches further.
+export function rocketTarget(host:ItemHost, index:number, guarded:boolean, kind:'bazooka'|'homing', aim=host.helps(index) ? assistedAim : 0) {
   const d=host.racers[index]
   const target=host.next(index,kind==='homing' ? homingRange : rocketRange)
   if(target<0)return -1
@@ -97,8 +99,8 @@ export function rocketTarget(host:ItemHost, index:number, guarded:boolean, kind:
   if(t>rocketTime.life)return -1
   const lane=rival.lateral+clamp(across*Math.min(.45,t),-2,2)
   const path=d.lateral+(d.steer ?? 0)*rocketSteer*t
-  if(Math.abs(path)>host.edgeAt(d.distance+gap))return -1
-  const reach=rocketReach+(host.helps(index) ? assistedAim*t : 0)
+  if(Math.abs(path)>host.edgeAt(d.distance+gap,path))return -1
+  const reach=rocketReach+aim*t
   return Math.abs(path-lane)<=reach ? target : -1
 }
 
@@ -124,8 +126,12 @@ function botTick(host:ItemHost, index:number) {
 // The launch lateral: within the item road edge over the first metres of
 // flight, so a rocket fired from the verge never bursts at its own nose.
 function launchLateral(host:ItemHost, lateral:number, distance:number, direction:number) {
-  let edge=host.edgeAt(distance)
-  for(let k=10;k<=launchClear;k+=10)edge=Math.min(edge,host.edgeAt(distance+direction*k))
+  let edge=host.edgeAt(distance,lateral)
+  // The end of a field can be tens of metres narrower than the launch
+  // point. Keep the rocket at the bumper and let it meet the bank in flight.
+  if(edge===host.edgeAt(distance)){
+    for(let k=10;k<=launchClear;k+=10)edge=Math.min(edge,host.edgeAt(distance+direction*k,lateral))
+  }
   edge-=launchMargin
   return clamp(lateral,-edge,edge)
 }
@@ -144,25 +150,25 @@ function nearest(host:ItemHost, distance:number, lateral:number, owner:number) {
   return best
 }
 
-function burst(host:ItemHost, kind:WeaponKind, racer:number, owner:number, distance:number, lateral:number) {
+function burst(host:ItemHost, kind:WeaponKind, racer:number, {owner,heat}:ItemShot, distance:number, lateral:number) {
   const event=host.event('blast',racer,kind,distance,lateral,owner)
-  event.radius=blastRadius(kind)
-  return event
+  event.radius=blastRadius(kind,amp(heat))
+  return Object.assign(event,flames(heat))
 }
 
-function reaction(host:ItemHost, kind:WeaponKind, index:number, offset:number, edge=false) {
+function reaction(host:ItemHost, kind:WeaponKind, index:number, offset:number, heat?:number, edge=false) {
   const car=host.racers[index].car?.id ?? ''
-  return reactionFor(kind,offset,host.helps(index),exposedSeat(car),{edge}).reaction
+  return reactionFor(kind,offset,host.helps(index),exposedSeat(car),{edge,heat}).reaction
 }
 
 // A rocket that reaches the road edge bursts there and bounces the cars
-// within 2.5 m; the owner is never caught by their own burst.
+// within 2.5 m, further when hot; the owner is never caught by their own burst.
 function edgeBurst(host:ItemHost, shot:ItemShot, kind:WeaponKind) {
-  burst(host,kind,nearest(host,shot.distance,shot.lateral,shot.owner),shot.owner,shot.distance,shot.lateral)
+  burst(host,kind,nearest(host,shot.distance,shot.lateral,shot.owner),shot,shot.distance,shot.lateral)
   for(let j=0;j<host.racers.length;j++){
     if(j===shot.owner || !host.live(j))continue
     const r=host.racers[j]
-    const class_=reaction(host,'bazooka',j,Math.hypot(along(host,r.distance-shot.distance),r.lateral-shot.lateral),true)
+    const class_=reaction(host,'bazooka',j,Math.hypot(along(host,r.distance-shot.distance),r.lateral-shot.lateral),shot.heat,true)
     if(class_)host.strike(j,shot,class_,{reward:false})
   }
   return spendShot
@@ -172,7 +178,7 @@ function edgeBurst(host:ItemHost, shot:ItemShot, kind:WeaponKind) {
 // the road is not a projectile; the closing speed sweeps the window.
 function clash(host:ItemHost, shot:ItemShot, dt:number) {
   for(const other of host.shots){
-    if(other===shot || other.kind==='oil')continue
+    if(other===shot || other.kind==='oil' || other.owner===shot.owner && other.kind===shot.kind && shot.level)continue
     if(Math.abs(other.lateral-shot.lateral)>rocketClash)continue
     if(Math.abs(host.height(other)-host.height(shot))>=rocketClashHeight)continue
     if(Math.abs(along(host,other.distance-shot.distance))<=rocketClash+Math.abs(shot.speed-other.speed)*dt)return other
@@ -185,21 +191,22 @@ function straight(host:ItemHost, shot:ItemShot, dt:number, kind:WeaponKind):numb
   host.warnPath(shot,0)
   const other=clash(host,shot,dt)
   if(other){
-    host.remove(other)
+    if(other.kind==='balebomb.bale' && other.level===2 && !other.pierced)other.pierced=true
+    else host.remove(other)
     const distance=shot.distance+along(host,other.distance-shot.distance)/2, lateral=(shot.lateral+other.lateral)/2
-    burst(host,'bazooka',nearest(host,distance,lateral,shot.owner),shot.owner,distance,lateral)
+    burst(host,'bazooka',nearest(host,distance,lateral,shot.owner),shot,distance,lateral)
     return spendShot
   }
   if(host.move(shot,dt))return edgeBurst(host,shot,kind)
-  return host.contact(shot,rocketReach)
+  return host.contact(shot,Math.min(4,rocketReach*amp(shot.heat)+.9*((shot.level ?? 1)-1)))
 }
 
 function hit(host:ItemHost, shot:ItemShot, racer:number, kind:WeaponKind) {
   const r=host.racers[racer]
-  burst(host,kind,racer,shot.owner,shot.distance,shot.lateral)
+  burst(host,kind,racer,shot,shot.distance,shot.lateral)
   // A direct homing hit always takes its class; a straight rocket flips
   // only near the car's centre line.
-  host.strike(racer,shot,reaction(host,kind,racer,kind==='homing' ? 0 : Math.abs(r.lateral-shot.lateral)) ?? 'spin')
+  host.strike(racer,shot,reaction(host,kind,racer,kind==='homing' ? 0 : Math.abs(r.lateral-shot.lateral),shot.heat) ?? 'spin')
 }
 
 // A bot fires backwards at a pursuer in its wake (never on Rookie), and on
@@ -226,24 +233,25 @@ function backChance(host:ItemHost, index:number) {
 export const bazooka:ItemBehaviour = {
   kind:'bazooka', replaces:['tyre'], shots:[rocketShots.bazooka], aimBack:true, guard:false,
   charges:3, spacing:rocketTime.spacing,
-  use(host,index,{back}) {
-    const m=memory(host)
+  use(host,index,{back,heat,air,level=1}) {
+    const m=memory(host), speed=rocketSpeed(host.racers[index].speed,amp(heat))
     back||=!!m.back[index]
     m.back[index]=false
     const d=host.racers[index]
     let side=back ? 0 : (d.steer ?? 0)*rocketSteer
-    if(!back && host.helps(index)){
+    const aim=assistedAim*(Number(host.helps(index))+Number(!!air))
+    if(!back && aim){
       // Nudge an assisted child's rocket towards the car it would reach.
-      const target=rocketTarget(host,index,false,'bazooka')
+      const target=air ? host.next(index,rocketRange) : rocketTarget(host,index,false,'bazooka',aim)
       if(target>=0){
         const rival=host.racers[target]
-        const t=Math.max(.05,(rival.distance-d.distance-2.4)/Math.max(1,rocketSpeed(d.speed)-rival.speed))
-        side+=clamp((rival.lateral-d.lateral)/t-side,-assistedAim,assistedAim)
+        const t=Math.max(.05,(rival.distance-d.distance-2.4)/Math.max(1,speed-rival.speed))
+        side+=clamp((rival.lateral-d.lateral)/t-side,-aim,aim)
       }
     }
     const distance=d.distance+(back ? -3 : 2.4)
     host.launch({kind:rocketShots.bazooka,owner:index,target:-1,distance,lateral:launchLateral(host,d.lateral,distance,back ? -1 : 1),
-      speed:back ? rocketBackSpeed : rocketSpeed(d.speed),sideSpeed:side,life:rocketTime.life})
+      speed:back ? rocketBackSpeed : speed,sideSpeed:side,life:rocketTime.life,...level===1?{}:{level},...flames(heat),...air ? {air} : {}})
   },
   step:(host,shot,dt)=>straight(host,shot,dt,'bazooka'),
   collide:(host,shot,racer)=>hit(host,shot,racer,'bazooka'),
@@ -261,13 +269,19 @@ export const bazooka:ItemBehaviour = {
 
 export const homing:ItemBehaviour = {
   kind:'homing', replaces:['bale'], shots:[rocketShots.homing], aimBack:true, guard:false,
-  use(host,index,{back}) {
+  use(host,index,{back,heat,level=1}) {
     const d=host.racers[index]
     // A rear rocket flies straight down this lane, like today's rear bale.
     const distance=d.distance+(back ? -3 : 2.4)
-    host.launch({kind:rocketShots.homing,owner:index,target:back ? -1 : host.next(index,homingRange),
-      distance,lateral:launchLateral(host,d.lateral,distance,back ? -1 : 1),speed:back ? rocketBackSpeed : homingLaunchSpeed(d.speed),
-      sideSpeed:0,life:rocketTime.homingLife})
+    const targets=level>1 && !back ? host.racers.map((r,j)=>({j,gap:r.distance-d.distance}))
+      .filter(({j,gap})=>host.live(j) && gap>0 && gap<=homingRange*amp(heat)).sort((a,b)=>a.gap-b.gap) : []
+    for(let k=0;k<level;k++){
+      const target=back ? -1 : level===1 ? host.next(index,homingRange*amp(heat)) : targets[k]?.j ?? -1
+      const lane=d.lateral+(k-(level-1)*.5)*1.4
+      host.launch({kind:rocketShots.homing,owner:index,target,distance,lateral:launchLateral(host,lane,distance,back ? -1 : 1),
+        speed:back ? rocketBackSpeed : homingLaunchSpeed(d.speed),sideSpeed:0,life:rocketTime.homingLife,
+        ...level===1?{}:{level},...flames(heat)})
+    }
   },
   step(host,shot,dt) {
     const loose=memory(host).loose

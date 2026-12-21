@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { build, type ModelKind } from './item-models'
 import { defenceFx } from './item-defence-fx'
-import { armed, flightLeft, mineTime, mineTrigger } from './item-mine'
+import { amp, heatColors } from './item-core'
+import { armed, flightLeft, mineTime, triggerOf } from './item-mine'
 import type { FrameView, ItemShow, ShotView } from './item-show'
 import type { ItemShot } from './race-items'
 
@@ -88,15 +89,21 @@ export const mineShow:ItemShow={
     turn.copy(view.basis)
     if(flying && view.motion)turn.multiply(spin.setFromAxisAngle(axis,f*Math.PI*4))
     place.copy(view.origin).addScaledVector(view.normal,lift)
-    at.compose(place,turn,size.setScalar(1.35*fade))
+    view.at?.copy(place).addScaledVector(view.normal,.45)
+    at.compose(place,turn,size.setScalar(1.35*fade*amp(shot.heat)))
     // The lamp blinks once a second when armed, four times while arming.
     const landed=mineTime.life-shot.life
     const rate=flying ? 0 : armed(shot) ? 1 : 4
     const blink=view.motion ? .5+.5*Math.cos(2*Math.PI*rate*landed) : 1
     mines.add(at,1,1+.6*blink)
     if(!flying && fade>0){
-      at.compose(place.copy(view.origin).addScaledVector(view.normal,.06),view.basis,size.set(mineTrigger,flat,mineTrigger))
+      at.compose(place.copy(view.origin).addScaledVector(view.normal,.06),view.basis,size.set(triggerOf(shot),flat,triggerOf(shot)))
       defenceFx(view.layer).ring('hazard',at,red,(armed(shot) ? .55+.45*blink : .25)*fade)
+      // A hot one wears a second ring inside, in the colour of its flames.
+      if(shot.heat){
+        at.compose(place,view.basis,size.set(triggerOf(shot)*.8,flat,triggerOf(shot)*.8))
+        defenceFx(view.layer).ring('hazard',at,heatColors[shot.heat],.9*fade)
+      }
     }
   },
 }

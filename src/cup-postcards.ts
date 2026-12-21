@@ -12,6 +12,11 @@ function disc(fill: string, x: number, y: number, r: number) {
   return `<circle fill="${fill}" cx="${x}" cy="${y}" r="${r}"/>`
 }
 
+// An RAF roundel with its yellow ring, squashed a little for the three-quarter view.
+function roundel(x: number, y: number, s: number) {
+  return `<g stroke="none" transform="translate(${x} ${y}) scale(${s} ${+(s * .72).toFixed(2)})"><circle r="4.6" fill="#f5c22b"/><circle r="4" fill="#02529c"/><circle r="2" fill="#e6e4dc"/><circle r="1.5" fill="#dc1e35"/></g>`
+}
+
 function scene(sky: string, ...layers: string[]) {
   return path(sky, 'M0 0H180V84H0Z') + layers.join('')
 }
@@ -239,7 +244,7 @@ const views: Record<string, string> = {
     path('#ffb738', 'M122 14L136 6V17L147 16L136 31V17Z'),
   ),
 
-  // Lóa, the yellow high-wing from flight-craft.ts, on climb-out.
+  // The Spitfire from the story's air mail, on climb-out.
   airport: scene('#237ac7',
     path('#75d9fc', 'M0 6L81 25L180 16V59H0Z'),
     path(snow, 'M0 9H24L42 15H62L50 18H0ZM138 29L167 24H180V32H129Z'),
@@ -252,15 +257,25 @@ const views: Record<string, string> = {
     path(snow, 'M87 54H89L90 56H86ZM85 59H91L93 63H83ZM82 68H94L99 84H77ZM21 80L46 68H52L31 80ZM38 80L57 68H63L47 80ZM129 80L113 68H119L138 80ZM145 80L124 68H130L155 80Z'),
     path('#f04824', 'M29 57V31H32V57ZM32 31L58 36V42L32 40Z'),
     path(snow, 'M37 32L42 33V41L37 40ZM48 34L53 35V42L48 41Z'),
-    '<g transform="rotate(-12 93 28)">',
-    path(ink, 'M59 29L53 10H61L72 23L86 21L91 12H108L117 22Q133 22 132 30Q130 38 101 37L71 31ZM131 26L133 11H135V28L133 43H131ZM109 33L114 44H111L106 34Z'),
-    path('#ffce27', 'M60 27L56 12H60L72 25L88 23L91 14H108L116 24Q130 23 130 29Q128 36 101 35Z'),
-    path('#e68116', 'M113 34L85 48H72L97 31ZM87 15L65 4H78L107 15Z'),
-    path(ink, 'M90 24L93 16H100V24ZM102 16H107L113 24H102ZM58 24H68L71 27H48V25Z'),
-    path('#ffd736', 'M113 31L85 46H71L96 29ZM83 15L67 4H79L110 15Z'),
-    path('#005ca4', 'M75 44L79 42H92L88 44ZM70 6H84L88 8H73ZM61 28L90 26V29ZM117 24H121V34H117Z'),
-    disc(ink, 113, 43, 4),
-    disc(snow, 113, 43, 1.5),
+    // The Spitfire on climb-out, wheels up, in D-Day stripes and roundels.
+    '<g transform="rotate(-14 93 28) translate(62 0) scale(.92)" stroke="' + ink + '" stroke-width="1.7" stroke-linejoin="round">',
+    '<path fill="#7d8c95" d="M49 29L49.6 27.3L50.2 25.7L50.7 24L51.2 22.4L51.7 20.7L52 19.1L52.3 17.4L52.5 15.7L52.6 14.1L52.5 12.4L52.2 10.8L50.7 9.1L49.5 9.1L47.2 10.8L45.8 12.4L44.6 14.1L43.5 15.7L42.5 17.4L41.6 19.1L40.7 20.7L39.9 22.4L39.1 24L38.4 25.7L37.6 27.3L37 29Z"/>',
+    '<path fill="#44553a" stroke="none" d="M52 19L52.3 17.4L52.5 15.7L52.6 14.1L52.5 12.4L52.1 10.8L50.7 9.1L49.5 9.1L47.2 10.8L45.8 12.4L44.6 14.1L43.6 15.7L42.6 17.4L41.6 19Z"/><path stroke="none" fill="#d5d3ca" d="M49.7 27L50.2 25.6L38.4 25.6L37.8 27ZM50.7 24.2L51.1 22.8L39.7 22.8L39 24.2ZM51.5 21.4L51.8 20L41.1 20L40.4 21.4Z"/><path stroke="none" fill="#23262b" d="M50.2 25.6L50.7 24.2L39 24.2L38.4 25.6ZM51.1 22.8L51.5 21.4L40.4 21.4L39.7 22.8Z"/>',
+    roundel(48.3,15,.85),
+    '<path fill="#44553a" d="M6 30Q5 17 11 16Q16 17 17.5 29Z"/>',
+    '<path fill="#7d8c95" d="M5 35Q5 29 16 29L33 27Q51 25 59 29L62 34L58 39Q47 42 33 41L15 38Q6 38 5 35Z"/>',
+    '<path fill="#a9b0b3" stroke="none" d="M7 36L15 37L33 39Q47 40 58 37L59.5 37.5L58 38Q47 41 33 40L15 37.6Q8 37.4 7 36Z"/>',
+    '<path fill="#44553a" stroke="none" d="M18 29.5L33 28Q42 26.6 50 27.4Q44 31 36 30.6Q27 32 18 29.5Z"/>',
+    '<path stroke="none" fill="#d5d3ca" d="M18.5 29.4H21V38.1H18.5ZM23.5 29.2H26V38.6H23.5Z"/><path stroke="none" fill="#23262b" d="M21 29.3H23.5V38.4H21ZM26 29.1H28.5V38.9H26Z"/>',
+    roundel(31,34,.6),
+    '<path fill="#a8f1fe" d="M34 27.2Q36 19.5 43 20Q47 21.5 48.5 26.3Z"/>',
+    '<path fill="#bfd0b0" d="M58.5 28.6Q66 30 68.5 34Q66 38 58.5 39.4Z"/>',
+    '<ellipse fill="#fffcef" opacity=".45" stroke="none" cx="66.6" cy="34" rx="1.8" ry="15"/>',
+    '<path d="M2 34Q9 31 16 33.5Q9 36.5 2 34Z" fill="#7d8c95"/>',
+    '<path fill="#7d8c95" d="M49.9 39L48.7 40.9L47.6 42.8L46.3 44.7L45 46.6L43.6 48.5L42.1 50.4L40.5 52.3L38.8 54.3L36.9 56.2L34.7 58.1L32.2 60L28 61.9L26.4 61.9L25.2 60L25.2 58.1L25.5 56.2L26 54.3L26.6 52.3L27.3 50.4L28.1 48.5L29 46.6L29.9 44.7L30.8 42.8L31.8 40.9L32.9 39Z"/>',
+    '<path fill="#44553a" stroke="none" d="M42.8 49.6L41.1 51.6L39.3 53.7L37.3 55.7L35.1 57.8L32.4 59.8L28 61.9L26.4 61.9L25.2 59.8L25.3 57.8L25.6 55.7L26.2 53.7L26.9 51.6L27.7 49.6Z"/><path stroke="none" fill="#d5d3ca" d="M48.8 40.8L47.7 42.6L30.9 42.6L31.8 40.8ZM46.6 44.3L45.4 46L29.2 46L30.1 44.3ZM44.2 47.7L42.9 49.5L27.7 49.5L28.5 47.7Z"/><path stroke="none" fill="#23262b" d="M47.7 42.6L46.6 44.3L30.1 44.3L30.9 42.6ZM45.4 46L44.2 47.7L28.5 47.7L29.2 46Z"/>',
+    '<path fill="none" d="M49.9 39L48.7 40.9L47.6 42.8L46.3 44.7L45 46.6L43.6 48.5L42.1 50.4L40.5 52.3L38.8 54.3L36.9 56.2L34.7 58.1L32.2 60L28 61.9L26.4 61.9L25.2 60L25.2 58.1L25.5 56.2L26 54.3L26.6 52.3L27.3 50.4L28.1 48.5L29 46.6L29.9 44.7L30.8 42.8L31.8 40.9L32.9 39Z"/>',
+    roundel(32.2,54.6,1.25),
     '</g>',
   ),
 }

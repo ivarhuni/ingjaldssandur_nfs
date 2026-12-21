@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Mesh, Texture, Uniform, Vector2, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three'
 import { applySeason } from '../src/season'
 import { airstripFrame } from '../src/airstrip'
-import { descentDrives, descentDrivesGLSL } from '../src/descent-drives'
+import { brekkaLane, descentDrives, descentDrivesGLSL } from '../src/descent-drives'
 import { activateGraphics } from '../src/graphics'
 import { road624 } from '../src/road-624'
 import { skyDirection } from '../src/sky'
@@ -38,6 +38,31 @@ test('the two driveways run from their 624 junctions to dry ground outside the y
   }
 })
 
+test('the Brekka lane leaves 624 and climbs the bank to Hlaða\'s south doors', () => {
+  const land = terrainFor(road624)
+  const {points,bounds,halfWidth} = brekkaLane
+  assert.equal(points.length,16)
+  // OSM way 279195942 starts on 624 north of the bridge and ends at the
+  // tall wing's south gable, (18.7,-9.5) to (24.9,-10.9) in this frame.
+  assert.ok(land.nearbyRoad(points[0][0],points[0][1])<3)
+  const [x,z] = points.at(-1)!
+  assert.ok(Math.hypot(x-21.8,z+10.2)<5)
+  let length = 0
+  for (let i=1; i<points.length; i++) length += Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1])
+  assert.ok(Math.abs(length-525)<5)
+  assert.ok(halfWidth>1 && halfWidth<2)
+  for (const [px,pz] of points) assert.ok(px>bounds[0][0] && px<bounds[0][1] && pz>bounds[1][0] && pz<bounds[1][1])
+  // Its box meets the first drive's only where the lane has no segment,
+  // so the shader tests it after both drives.
+  const [first] = descentDrives
+  for (let i=1; i<points.length; i++) for (let s=0; s<=1; s+=.05) {
+    const qx = points[i-1][0]+s*(points[i][0]-points[i-1][0]), qz = points[i-1][1]+s*(points[i][1]-points[i-1][1])
+    assert.ok(!(qx>first.bounds[0][0]-6 && qx<first.bounds[0][1]+6 && qz>first.bounds[1][0]-6 && qz<first.bounds[1][1]+6))
+  }
+  const blocks = descentDrivesGLSL.split(' else ')
+  assert.ok(blocks.at(-2)!.includes(points[0][0].toFixed(3)))
+})
+
 test('the gravel shares the opaque terrain pass on 624 and compiles out on circuits', t => {
   t.after(() => activateGraphics({quality:'low'}))
   const frame = terrainFor(road624).runway
@@ -52,7 +77,7 @@ test('the gravel shares the opaque terrain pass on 624 and compiles out on circu
     assert.ok(mat.fragmentShader.includes(descentDrivesGLSL))
     assert.match(mat.fragmentShader,/#ifdef DESCENT\s+col = farmDrives\(/)
     assert.match(descentDrivesGLSL,/^\s*#ifdef DESCENT[\s\S]*#endif\s*$/)
-    assert.equal(descentDrivesGLSL.match(/nearest = nearerDrive\(/g)?.length,8)
+    assert.equal(descentDrivesGLSL.match(/nearest = nearerDrive\(/g)?.length,8+brekkaLane.points.length-1)
     assert.doesNotMatch(descentDrivesGLSL,/sampler|texture|gl_FragDepth|discard|NaN|Infinity/)
     const mesh = new Mesh(undefined,mat)
     mesh.name = 'ÍslandsDEM | valley floor and basalt plateaus'

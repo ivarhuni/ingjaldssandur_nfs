@@ -1,3 +1,4 @@
+import { drawWhole } from './frame-list'
 import * as T from 'three'
 
 // Some Metal drivers compile a pipeline on its first draw, not when Three
@@ -9,6 +10,10 @@ import * as T from 'three'
 // second seat of a split screen, see the state the game set.
 // Mark a node with userData.warm=false to leave its subtree out.
 export function warmScene(scene:T.Scene, draw:()=>void) {
+  return drawWhole(scene, () => warm(scene, draw))
+}
+
+function warm(scene:T.Scene, draw:()=>void) {
   const own = Object.hasOwn(scene, 'onBeforeRender'), ownAfter = Object.hasOwn(scene, 'onAfterRender')
   const before = scene.onBeforeRender, after = scene.onAfterRender
   let restore:(()=>void)|undefined

@@ -1,0 +1,116 @@
+{
+  "s06-open-1": {
+    "speaker": "arelia",
+    "text": "Draugurinn, fyrsti hluti: Sporin í þokunni.",
+    "duration": 2.6124,
+    "file": "s06-open-1.mp3"
+  },
+  "s06-open-2": {
+    "speaker": "kristjan",
+    "text": "Draugar? Iss, vitleysa. Ég þarf að ... gá að kartöflunum.",
+    "duration": 4.2876,
+    "file": "s06-open-2.mp3"
+  },
+  "s06-open-3": {
+    "speaker": "arelia",
+    "text": "Óhræddur, segirðu, Logi minn? Með þrjár samlokur!",
+    "duration": 3.3132,
+    "file": "s06-open-3.mp3"
+  },
+  "s06-open-4": {
+    "speaker": "arelia",
+    "text": "Sandur, Sandur, Brekka kallar! Við leitum að sporum!",
+    "duration": 3.6178,
+    "file": "s06-open-4.mp3"
+  },
+  "s06-mid-1": {
+    "speaker": "arelia",
+    "text": "Þarna hangir eitthvað á girðingunni! Keyrið í gegnum það.",
+    "duration": 3.9159,
+    "file": "s06-mid-1.mp3"
+  },
+  "s06-mid-2": {
+    "speaker": "arelia",
+    "text": "Bjallan mín! Hvernig komst hún út á brú?",
+    "duration": 2.5122,
+    "file": "s06-mid-2.mp3"
+  },
+  "s06-mid-3": {
+    "speaker": "una",
+    "text": "Þetta er rófan mín! Og einhver hefur bitið í hana.",
+    "duration": 3.0392,
+    "file": "s06-mid-3.mp3"
+  },
+  "s06-mid-4": {
+    "speaker": "brodir",
+    "text": "Pera úr ljósunum á Samkomuhúsinu! Hún gengur fyrir sól.",
+    "duration": 3.3047,
+    "file": "s06-mid-4.mp3"
+  },
+  "s06-mid-5": {
+    "speaker": "arelia",
+    "text": "Bikar, ör og lítil hurð í hól. Hver teiknar svona?",
+    "duration": 3.437,
+    "file": "s06-mid-5.mp3"
+  },
+  "s06-mid-6": {
+    "speaker": "gummi",
+    "text": "Ég sé eitt ljós í þokunni á Hálsi. Draugur með eitt auga?",
+    "duration": 3.731,
+    "file": "s06-mid-6.mp3"
+  },
+  "s06-mid-7": {
+    "speaker": "sigurvins",
+    "text": "Jæja! Eini draugurinn á Hálsi var Kristján Guðmunds að sækja mjólk.",
+    "duration": 4.4134,
+    "file": "s06-mid-7.mp3"
+  },
+  "s06-mid-8": {
+    "speaker": "betty",
+    "text": "Þetta eru bara æðarkollurnar mínar. Og nú eru þær móðgaðar!",
+    "duration": 4.2627,
+    "file": "s06-mid-8.mp3"
+  },
+  "s06-mid-9": {
+    "speaker": "gummi",
+    "text": "Blá ljós í Álfadal! Hvað er langafi ykkar að bralla?",
+    "duration": 2.937,
+    "file": "s06-mid-9.mp3"
+  },
+  "s06-mid-10": {
+    "speaker": "gummi",
+    "text": "Bíddu nú við! Er draugurinn að æfa hringi á flugbrautinni?",
+    "duration": 3.3965,
+    "file": "s06-mid-10.mp3"
+  },
+  "s06-mid-11": {
+    "speaker": "arelia",
+    "text": "Flautaðu hjá steininum, Aron. Það er kurteisi.",
+    "duration": 2.9791,
+    "file": "s06-mid-11.mp3"
+  },
+  "s06-end-1": {
+    "speaker": "gummi",
+    "text": "Sástu þetta, Logi? Draugurinn missti rófu!",
+    "duration": 2.459,
+    "file": "s06-end-1.mp3"
+  },
+  "s06-end-2": {
+    "speaker": "arelia",
+    "text": "Þá leggjum við gildru. Í kvöld!",
+    "duration": 1.9671,
+    "file": "s06-end-2.mp3"
+  },
+  "visa-ghost-arelia": {
+    "speaker": "arelia",
+    "text": "Hljótt um engi húmið fer, heyra má þar tóna. Þögul vera þoku sker ... þarf hún kannski prjóna?",
+    "duration": 7.1891,
+    "file": "visa-ghost-arelia.mp3"
+  },
+  "visa-ghost-kristjan": {
+    "speaker": "kristjan",
+    "text": "Ljós í þoku líða hjá, lítil bjalla ómar. Svífur einhver sandi á ... súpuskálar tómar!",
+    "duration": 7.3465,
+    "file": "visa-ghost-kristjan.mp3"
+  }
+}

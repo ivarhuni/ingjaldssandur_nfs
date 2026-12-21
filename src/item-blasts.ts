@@ -1,8 +1,10 @@
 import * as T from 'three'
-import { AtlasCell, atlasSize, bakeItemAtlas, bakeRamp, fireCells, rampRows, rampWidth, smokeCells, unit } from './item-atlas'
-import { ItemPalette, worldWords } from './item-core'
+import { AtlasCell, atlasSize, bakeItemAtlas, bakeRamp, itemAtlasSteps, fireCells, rampRows, rampWidth, smokeCells, unit } from './item-atlas'
+import { heatColors, ItemPalette, worldWords } from './item-core'
 import { blastBudget, type BlastBudget } from './particle-detail'
 import { tr } from './i18n'
+import { advance, drain, type Steps } from './steps'
+import { prizeFragments } from './prize-fragments'
 
 // The items effects kit (decision §2.7, §5.4). World coordinates in, so a
 // circuit and the arena call the same thing. Fixed pools, nothing created
@@ -26,12 +28,28 @@ export const blastGuard = {nearFade:[1.2, 6.5], tallFade:[.35, .55], flashArea:.
   flashesPerSecond:3, wordReach:60, wordsOnScreen:2, rewind:.25} as const
 export const blastCap = {slots:32, domes:8, words:6, scorches:16, rings:8} as const
 const lScale = 1.5
+// A launch's word holds a little longer than a blast's: it moves with the car.
+const shoutTime = .62
 // One bake per seed for the process: a retry or a second mode reuses it.
+const gameSeed = 624
 const bakes = new Map<number, Uint8Array>()
+let baking:Steps<Uint8Array>|undefined
 const baked = (seed:number) => {
   let data = bakes.get(seed)
-  if(!data) bakes.set(seed, data = bakeItemAtlas(seed))
+  if(!data) {
+    data = seed===gameSeed && baking ? drain(baking) : bakeItemAtlas(seed)
+    bakes.set(seed, data)
+  }
   return data
+}
+/** Bake ahead in idle time, a few rows at a time. True once the atlas waits. */
+export function prepareItemAtlas(budgetMs:number) {
+  if(bakes.has(gameSeed)) return true
+  const step = advance(baking ??= itemAtlasSteps(gameSeed), budgetMs)
+  if(!step.done) return false
+  bakes.set(gameSeed, step.value)
+  baking = undefined
+  return true
 }
 // An S pop is six sprites and no debris.
 export const popSprites = 6
@@ -68,10 +86,14 @@ interface Blast {
   nx:number; ny:number; nz:number
   // One bit per seat whose own car the blast is on: no word in that view.
   mute:number; seed:number; live:boolean; layers:BlastLayers
+  // The flames of the shot behind it, and a word of its own (see shout).
+  heat:number; word:number
 }
 const blank = ():Blast => ({id:-1, size:'M', kind:'', x:0, y:0, z:0, radius:4, palette:0, quiet:false, age0:0, start:0,
   flash:false, surface:BlastSurface.Dust, water:false, color:0, nx:0, ny:1, nz:0, mute:0, seed:0, live:false,
-  layers:blastLayers('S', false, blastBudget('low'))})
+  layers:blastLayers('S', false, blastBudget('low')), heat:0, word:-1})
+const wordOnly:BlastLayers = {flash:0, fire:0, smoke:0, surface:0, sparks:0, stars:0, confetti:0, dome:0, debris:0,
+  ring:0, light:0, scorch:0, word:1}
 
 const enum Mode { Puff, Glow, Streak, Flash, Word, Flat }
 const ease = (u:number) => u <= 0 ? 0 : u >= 1 ? 1 : 1 - (1 - u) * (1 - u)
@@ -93,9 +115,16 @@ const debrisTint:Record<string, readonly number[]> = {
 }
 const brass = 0xd9a441
 
-// Comic words, drawn once at load in the profile language.
-export const blastWords = () => [worldWords.boom(), worldWords.kaboom(), worldWords.pop(), tr('YIPPEE!', 'JIBBÍ!')]
-const wordFor = (b:Blast) => b.quiet ? 3 : b.size==='L' ? 1 : b.size==='S' ? 2 : 0
+// Comic words, drawn once at load in the profile language: four to a row of
+// the sheet. The words of a launch follow the blasts', in their flame's colour.
+export const blastWords = () => [worldWords.boom(), worldWords.kaboom(), worldWords.pop(), tr('YIPPEE!', 'JIBBÍ!'),
+  worldWords.slide(), tr('GOLD!','GULL!'), tr('SUPER!','OFUR!'), tr('AIR!','FLUG!')]
+const firstLaunchWord = 4
+const wordColor = (i:number) => i===firstLaunchWord+3 ? '#ffffff' : i>=firstLaunchWord ? '#'+heatColors[i-firstLaunchWord+1].toString(16).padStart(6, '0') :
+  i===3 ? '#5DE8EE' : '#FFD84A'
+const wordFor = (b:Blast) => b.word>=0 ? b.word : b.quiet ? 3 : b.size==='L' ? 1 : b.size==='S' ? 2 : 0
+// The sheet's rows run down the canvas and up the texture.
+const wordCell = (word:number) => 12 - 4 * Math.floor(word / 4) + word % 4
 
 function wordAtlas() {
   if(typeof document==='undefined') {
@@ -121,7 +150,7 @@ function wordAtlas() {
       g.lineWidth = 9
       g.strokeStyle = '#14101a'
       g.strokeText(word, x, y)
-      g.fillStyle = i===3 ? '#5DE8EE' : '#FFD84A'
+      g.fillStyle = wordColor(i)
       g.fillText(word, x, y)
     })
   }
@@ -382,6 +411,10 @@ export class ItemBlasts {
   private readonly scale = new T.Vector3()
   private readonly turn = new T.Quaternion()
   private readonly euler = new T.Euler()
+  private readonly bank = new T.Quaternion()
+  private readonly settle = new T.Quaternion()
+  private readonly up = new T.Vector3(0,1,0)
+  private readonly ground = new T.Vector3()
   private readonly color = new T.Color()
   private readonly additiveTint:number[][]
   private readonly sparkTint:number[][]
@@ -393,7 +426,7 @@ export class ItemBlasts {
   /** Flash cards started, for the flash-rate test. */
   flashCount = 0
 
-  constructor(readonly budget:BlastBudget = blastBudget(), seed = 624) {
+  constructor(readonly budget:BlastBudget = blastBudget(), seed = gameSeed) {
     this.root.name = 'Item blasts'
     const atlas = new T.DataTexture(baked(seed), atlasSize, atlasSize)
     atlas.magFilter = atlas.minFilter = T.LinearFilter
@@ -409,8 +442,7 @@ export class ItemBlasts {
     this.alpha.mesh.renderOrder = 4
     this.additive.mesh.renderOrder = 5
     this.words.mesh.renderOrder = 6
-    // Debris shares the plain instanced colour program of the track sparks.
-    this.debris = new T.InstancedMesh(new T.TetrahedronGeometry(1), new T.MeshBasicMaterial({toneMapped:false}), budget.debrisPool)
+    this.debris = prizeFragments(budget.debrisPool)
     this.debris.name = 'Blast debris'
     this.domes = new T.InstancedMesh(new T.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), domeMaterial(), blastCap.domes)
     this.domes.name = 'Blast domes'
@@ -448,6 +480,18 @@ export class ItemBlasts {
     return this.open(id, size, kind, x, y, z, radius, palette, quiet, age, surface, water, 0, 0, normal)
   }
 
+  /** A merged split picture (one view, two audiences): a word shows unless both seats mute it. */
+  merged = false
+
+  /** Record a seat's lens for its next sort when that seat's pass draws nothing. */
+  lens(seat:number, camera:T.Camera) {
+    this.lenses[seat].setFromMatrixPosition(camera.matrixWorld)
+    this.seen[seat] = true
+  }
+
+  /** Where this seat's camera stood when it last drew, once it has. */
+  lensOf(seat:number):T.Vector3|undefined { return this.seen[seat] ? this.lenses[seat] : undefined }
+
   /** The blast is on this seat's own car: that view draws no word over it. */
   hideWord(id:number, seat:number) {
     for(const b of this.slots) if(b.live && b.id===id && b.size!=='smash') b.mute |= 1 << seat
@@ -460,7 +504,7 @@ export class ItemBlasts {
 
   private open(id:number, size:BlastSize|'smash', kind:string, x:number, y:number, z:number, radius:number,
     palette:BlastPalette, quiet:boolean, age:number, surface:BlastSurface, water:boolean, mute:number, color:number,
-    normal?:T.Vector3Like) {
+    normal?:T.Vector3Like, word = -1) {
     let slot:Blast|undefined, oldest:Blast|undefined
     for(const b of this.slots) {
       if(b.live && b.id===id && b.size===size) return false
@@ -470,9 +514,24 @@ export class ItemBlasts {
     slot ??= oldest!
     Object.assign(slot, {id, size, kind, x, y, z, radius, palette:palette==='arena' ? 1 : 0, quiet, age0:Math.max(0, age),
       start:NaN, flash:false, surface, water, mute, color, nx:normal?.x ?? 0, ny:normal?.y ?? 1, nz:normal?.z ?? 0, seed:(id * 2654435761 >>> 0) ^ (size==='smash' ? 0x5a5a : 0),
-      live:true})
-    slot.layers = blastLayers(size, quiet, this.budget, water)
+      live:true, heat:0, word})
+    slot.layers = word<0 ? blastLayers(size, quiet, this.budget, water) : wordOnly
     return true
+  }
+
+  /** A hot shot's blast rings and sparks in the colour of its flames. */
+  hot(id:number, heat:number) {
+    for(const b of this.slots) if(b.live && b.id===id && b.size!=='smash') b.heat = heat
+  }
+
+  /**
+   * A launch's word with no blast, by its flames. It rides with the car that
+   * fired: call it every frame with the place it has now.
+   */
+  shout(id:number, heat:number, x:number, y:number, z:number, metres:number, age:number) {
+    const word = Math.min(blastWords().length - 1, firstLaunchWord + heat - 1)
+    this.open(id, 'S', 'word', x, y, z, metres, 'circuit', false, age, BlastSurface.Dust, false, 0, 0, undefined, word)
+    for(const b of this.slots) if(b.live && b.id===id && b.word>=0) { b.x = x; b.y = y; b.z = z }
   }
 
   private started(b:Blast) { return Number.isNaN(b.start) ? this.clock - b.age0 : b.start }
@@ -596,12 +655,12 @@ export class ItemBlasts {
         0xffffff, -1, Mode.Flash)) this.drawn.flash++
     }
     // Ground ring and the light stamp, in the additive pool.
-    const tint = this.additiveTint[b.palette]
+    const tint = this.additiveTint[b.palette], rim = b.heat ? heatColors[b.heat] : tint[1 % tint.length]
     if(b.layers.ring && a < blastTime.ring) {
       const u = a / blastTime.ring
       if(this.drawn.ring < blastCap.rings && this.additive.add(b.x + b.nx * .06, b.y + b.ny * .06, b.z + b.nz * .06,
         b.radius * (.35 + 1.05 * ease(u)), AtlasCell.Ring, 0, .9 * (1 - u), 0,
-        tint[1 % tint.length], -1, Mode.Flat, b.nx, b.ny, b.nz)) this.drawn.ring++
+        rim, -1, Mode.Flat, b.nx, b.ny, b.nz)) this.drawn.ring++
     }
     const lightTime = b.size==='smash' ? blastTime.smashLight : blastTime.light
     if(b.layers.light && a < lightTime) {
@@ -618,7 +677,7 @@ export class ItemBlasts {
       const s = b.radius * (.35 + .8 * ease(u))
       this.matrix.compose(this.position.set(b.x, b.y, b.z), this.turn.identity(), this.scale.set(s, s * .8, s))
       this.domes.setMatrixAt(this.domes.count, this.matrix)
-      this.domes.setColorAt(this.domes.count, this.color.setHex(tint[1 % tint.length]).multiplyScalar(.6 * (1 - u) ** 2))
+      this.domes.setColorAt(this.domes.count, this.color.setHex(rim).multiplyScalar((b.heat ? 1 : .6) * (1 - u) ** 2))
       this.domes.count++
       this.drawn.dome++
     }
@@ -699,7 +758,7 @@ export class ItemBlasts {
       const y = Math.max(b.y + .05, b.y + .4 + Math.sin(lift) * speed * a - 9 * a * a)
       const length = (.35 + .7 * (1 - u)) * R / 4
       const k = length / Math.max(1e-3, Math.hypot(vx, vy, vz))
-      if(this.additive.add(x, y, z, .07 * R / 4, AtlasCell.Streak, .04, 1 - u * u, 0, tint[i % tint.length], -1, Mode.Streak,
+      if(this.additive.add(x, y, z, .07 * R / 4, AtlasCell.Streak, .04, 1 - u * u, 0, b.heat && i % 2 ? heatColors[b.heat] : tint[i % tint.length], -1, Mode.Streak,
         vx * k, vy * k, vz * k)) this.drawn.sparks++
     }
     // Stars and embers drift on a lighter gravity.
@@ -718,7 +777,8 @@ export class ItemBlasts {
       const y = Math.max(b.y + .1, b.y + .8 + Math.sin(lift) * speed * t - .5 * gravity * t * t)
       const twinkle = .7 + .3 * Math.sin(30 * a + i * 2.1)
       const ember = !confettiChip && i % 3===2
-      const color = confettiChip ? confetti[i % confetti.length] : b.size==='smash' ? b.color : stars[i % stars.length]
+      const color = confettiChip ? confetti[i % confetti.length] : b.size==='smash' ? b.color :
+        b.heat && i % 2 ? heatColors[b.heat] : stars[i % stars.length]
       if(this.additive.add(x, y, z, confettiChip ? .2 : ember ? .16 : .38 * (1 - .4 * u), confettiChip ? AtlasCell.Chip
         : ember ? AtlasCell.Glow : AtlasCell.Star, .05, (1 - u) * twinkle, 6.283 * this.r(b, 5, i, 4) + 4 * a,
       color, -1, Mode.Glow)) this.drawn[confettiChip ? 'confetti' : 'stars']++
@@ -732,32 +792,49 @@ export class ItemBlasts {
     const tint = b.size==='smash' ? undefined : debrisTint[b.kind] ?? debrisTint.gravel
     const confetti = this.confettiTint[b.palette]
     const teeth = Math.round(n * 12 / 42)
-    for(let i = 0; i < n && a < blastTime.debris; i++) {
+    if (!n || a >= blastTime.debris) return
+    const smash = b.size==='smash'
+    const normal = this.ground.set(b.nx,b.ny,b.nz).normalize()
+    if (normal.lengthSq()===0) normal.copy(this.up)
+    this.bank.setFromUnitVectors(this.up,normal)
+    for(let i = 0; i < n; i++) {
       if(this.debris.count >= this.debris.instanceMatrix.count) return
       const theta = 6.283 * this.r(b, 6, i, 0)
-      const horizontal = (b.size==='smash' ? 2 + 2.5 * this.r(b, 6, i, 1) : 2.5 + 2.5 * this.r(b, 6, i, 1)) * Math.max(.7, b.radius / 4)
-      const up = b.size==='smash' ? 3 + 3 * this.r(b, 6, i, 2) : 5 + 4 * this.r(b, 6, i, 2)
-      const g = 16, start = b.size==='smash' ? 1.3 : .4
-      // First landing, then one bounce at a third of the speed.
-      const t1 = (up + Math.sqrt(up * up + 2 * g * start)) / g
-      let t = a, y:number, travel:number
-      if(t < t1) { y = start + up * t - .5 * g * t * t; travel = horizontal * t }
-      else {
-        const bounce = up * .35, t2 = 2 * bounce / g, s = t - t1
-        y = s < t2 ? bounce * s - .5 * g * s * s : 0
-        travel = horizontal * (t1 + .4 * Math.min(s, t2))
-      }
-      // Clipped to six metres: debris stays near the road (§2.6).
-      travel = Math.min(travel, 6)
-      const size = (b.size==='smash' ? .13 : .1 + .12 * this.r(b, 6, i, 3)) * (1 - smooth(blastTime.debris - .3, blastTime.debris, a))
+      const foil = smash && i >= teeth
+      const speed = (smash ? 2.7 : 2.5) + 2.5 * this.r(b, 6, i, 1)
+      const horizontal = speed * (smash ? 1 : Math.max(.7, b.radius / 4))
+      const up = (smash ? 3 : 5) + (smash ? 3 : 4) * this.r(b, 6, i, 2)
+      // The pickup centre is already 1.3 m above the road. Solve flight
+      // relative to that road plane, then translate the origin only once.
+      const g = foil ? 12 : 16, start = smash ? 1.3 : .4
+      const impact = Math.sqrt(up*up+2*g*start)
+      const t1 = (up+impact)/g, bounce = impact * (foil ? .105 : .3)
+      const t2 = 2*bounce/g, s = Math.min(t2, Math.max(0,a-t1))
+      const t = Math.min(a,t1), drag = foil ? 1.31 : .28
+      const y = a < t1 ? start + up*t - .5*g*t*t : s*(bounce-.5*g*s)
+      const travel = Math.min(6, horizontal * (-Math.expm1(-drag*t)/drag + .32*s))
+      const flutter = foil ? .18*Math.sin(17*t+i)*smooth(0,.32,t) : 0
+      const x = Math.cos(theta), z = Math.sin(theta)
+      this.position.set(x*travel-z*flutter, y-(smash ? start : 0), z*travel+x*flutter)
+        .applyQuaternion(this.bank)
+      this.position.x += b.x
+      this.position.y += b.y
+      this.position.z += b.z
+      // Shrink on approach instead of popping off at the near guard.
+      const view = this.eye ? smooth(2.5,6.2,this.eye.distanceTo(this.position)) : 1
+      const radius = (foil ? .048 : smash ? .078 : .085) + (smash ? .036 : .086)*this.r(b,6,i,3)
+      const size = radius * view * (1 - smooth(blastTime.debris - .3, blastTime.debris, a))
       if(size <= .002) continue
-      this.position.set(b.x + Math.cos(theta) * travel, b.y + .05 + y, b.z + Math.sin(theta) * travel)
-      // A chip right at the lens would fill the view: leave it out.
-      if(this.eye && this.eye.distanceToSquared(this.position) < 2.5 * 2.5) continue
-      const spin = t < t1 * 1.6 ? a * (6 + 8 * this.r(b, 6, i, 4)) : t1 * 1.6 * (6 + 8 * this.r(b, 6, i, 4))
-      this.turn.setFromEuler(this.euler.set(spin, spin * .7 + i, spin * .3))
-      this.matrix.compose(this.position,
-        this.turn, this.scale.set(size, size * (b.size==='smash' && i < teeth ? 1.6 : .7), size))
+      this.scale.set(size*(foil ? .64 : 1),size*(foil ? .21 : 1),size*(smash ? 1.24 : .92))
+      // Freeze the start of the settling arc at impact. A moving start
+      // could change the shortest quaternion path midway through a bounce.
+      const spin = t*(6+8*this.r(b,6,i,4))
+      this.turn.setFromEuler(this.euler.set(spin, spin*.7+i, spin*.3+flutter))
+      this.settle.setFromAxisAngle(this.up,theta+1.7)
+      const rest = smooth(0,t2,s)
+      this.turn.slerp(this.settle,rest).premultiply(this.bank)
+      this.position.addScaledVector(normal, (.42*this.scale.y+.006)*smooth(0,.08,a))
+      this.matrix.compose(this.position,this.turn,this.scale)
       this.debris.setMatrixAt(this.debris.count, this.matrix)
       const color = b.size==='smash' ? (i < teeth ? brass : b.color) : i % 4===3 ? confetti[i % confetti.length] : tint![i % tint!.length]
       this.debris.setColorAt(this.debris.count++, this.color.setHex(color))
@@ -771,17 +848,18 @@ export class ItemBlasts {
     for(let pass = 0; pass < 2; pass++) {
       let next:Blast|undefined
       for(const b of this.slots) {
-        if(!b.live || !b.layers.word || b.mute >> this.seat & 1) continue
+        if(!b.live || !b.layers.word || (this.merged ? b.mute===3 : b.mute >> this.seat & 1)) continue
         const a = this.clock - b.start
-        if(a >= blastTime.word || this.wordShown.has(b)) continue
+        if(a >= (b.word<0 ? blastTime.word : shoutTime) || this.wordShown.has(b)) continue
         if(this.eye && this.eye.distanceToSquared(this.position.set(b.x, b.y, b.z)) > blastGuard.wordReach ** 2) continue
         if(!next || b.start > next.start) next = b
       }
       if(!next) break
       this.wordShown.add(next)
       const a = this.clock - next.start, pop = a < .12 ? 1.2 * ease(a / .12) : 1.2 - .2 * smooth(.12, .22, a)
-      if(this.words.add(next.x, next.y + next.radius * .7 + 1.6, next.z, next.radius * .32 * pop, wordFor(next) + 12, 0,
-        1 - smooth(.45, blastTime.word, a), 0, 0xffffff, -1, Mode.Word)) this.drawn.word++
+      const rides = next.word>=0, last = rides ? shoutTime : blastTime.word
+      if(this.words.add(next.x, next.y + (rides ? .5 * a : next.radius * .7 + 1.6), next.z, next.radius * .32 * pop,
+        wordCell(wordFor(next)), 0, 1 - smooth(last - .15, last, a), 0, 0xffffff, -1, Mode.Word)) this.drawn.word++
       if(++shown >= blastGuard.wordsOnScreen) break
     }
     this.wordShown.clear()

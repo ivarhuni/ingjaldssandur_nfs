@@ -404,3 +404,31 @@ test('each reveal stamps one light tick on the weak motor for the local seat onl
   assert.equal(pulses.length,2)
   assert.deepEqual(pulses[1],{duration:40,weakMagnitude:.3,strongMagnitude:0})
 })
+
+test('a hot shot kicks harder than a plain one, and harder still with each flame',()=>{
+  const {pad,pulses}=controller()
+  const fx=new KartFeedback()
+  const f=race()
+  f.countdown=0
+  fx.update(f,pad,0)
+  for(const [n,heat] of ([undefined,1,2,3] as const).entries()){
+    f.items.events=[{id:n+1,kind:'use',racer:0,...heat ? {heat} : {}}]
+    for(const at of [0,16,200])fx.update(f,pad,1000+n*600+at)
+  }
+  assert.equal(pulses.length,4)
+  for(let i=1;i<4;i++)assert.ok(pulses[i].duration!>pulses[i-1].duration! && pulses[i].strongMagnitude!>pulses[i-1].strongMagnitude!)
+  for(const p of pulses)assert.ok(p.duration!<=120 && p.strongMagnitude!<=.55 && p.weakMagnitude!<=.55)
+})
+
+test('the last clink of a triple is heavy, catch and hitch each have a single pulse',()=>{
+  const {pad,pulses}=controller(), fx=new KartFeedback(), frame=race()
+  fx.update(frame,pad,0)
+  frame.items.events=[{id:1,racer:0,kind:'style',tags:128,level:3}]
+  for(const t of [10,100,190,280,370])fx.update(frame,pad,t)
+  assert.deepEqual(pulses.map(p=>p.duration),[40,40,120])
+  frame.items.events=[{id:2,racer:0,kind:'style',tags:64}]
+  fx.update(frame,pad,450)
+  frame.items.events=[{id:3,racer:0,kind:'block',tags:32}]
+  fx.update(frame,pad,600)
+  assert.deepEqual(pulses.slice(-2).map(p=>p.duration),[50,80])
+})

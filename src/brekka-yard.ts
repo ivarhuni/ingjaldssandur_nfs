@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { gardenDoor, gardenEast, gardenEnd, mast } from './brekka-garden'
-import { brekkaLawn } from './brekka-lawn'
+import { gardenDoor, grassEast, gardenEnd, mast } from './brekka-garden'
+import { brekkaLawn, lawnSteps, pastureLight } from './brekka-lawn'
 import { isDescent } from './descent'
 import { parcels } from './farm-parcels'
 import { terrainFor } from './terrain-height'
@@ -9,6 +9,7 @@ import { turfTexture } from './turf'
 import { activeGraphics } from './graphics'
 import { gravelTexture } from './road-gravel'
 import type { SkyLight } from './sky'
+import type { Steps } from './steps'
 import type { Track } from './types'
 
 // Use the same local frames as the farm kit, including the offset of the
@@ -29,6 +30,42 @@ function parcel(track: Track, type: 'brekka'|'garage') {
       return [c*(x-x0)-s*(z-z0),s*(x-x0)+c*(z-z0)]
     },
   }
+}
+
+const yardName='Brekka | yard gravel and footings'
+
+function yardPalette(light:SkyLight) {
+  const turf=light==='day'?[.467,.538,.282]:light==='sunset'?[.396,.329,.193]:
+    light==='rain'?[.249,.335,.222]:[.146,.205,.184]
+  const stone=light==='day'?[.57,.53,.455]:light==='sunset'?[.49,.389,.327]:[.335,.337,.324]
+  return {turf:new T.Vector3(...turf),stone:new T.Vector3(...stone),
+    glow:light==='day'?0:light==='sunset'?.36:1}
+}
+
+// Myrkrið changes from a winter night to a spring morning in one visit.
+// Keep the existing mesh and textures and change the yard with the sky.
+export function brekkaYardLight(world:T.Object3D|null) {
+  const yard=world?.getObjectByName(yardName)
+  const bank=world?.getObjectByName('Brekka | short pasture')
+  let previous:SkyLight|undefined
+  return (light:SkyLight)=>{
+    if(light===previous)return
+    previous=light
+    if(yard instanceof T.Mesh && yard.material instanceof T.ShaderMaterial) {
+      const {turf,stone,glow}=yardPalette(light)
+      const uniforms=yard.material.uniforms
+      uniforms.turf.value.copy(turf)
+      uniforms.stone.value.copy(stone)
+      uniforms.glow.value=glow
+    }
+    if(bank instanceof T.InstancedMesh && bank.material instanceof T.MeshLambertMaterial)
+      bank.material.color.setScalar(pastureLight(light))
+  }
+}
+
+/** The lawn ahead of the rest of the yard. */
+export function* yardSteps(track:Track):Steps<void> {
+  if (track.id === 'brekka' || isDescent(track)) yield* lawnSteps(terrainFor(track),parcel(track,'brekka'),parcel(track,'garage'))
 }
 
 export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?:T.Texture, flakes?:T.Texture): T.Group {
@@ -56,6 +93,7 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
   pad.setAttribute('position',new T.Float32BufferAttribute(points,3))
   pad.setAttribute('yards',new T.Float32BufferAttribute(coords,4))
   pad.setIndex(indices)
+  const palette=yardPalette(light)
   const ground = new T.Mesh(pad,new T.ShaderMaterial({
     defines:{ YARD_DETAIL:detailed, WET_YARD:detailed && light==='rain' },
     uniforms:{
@@ -67,13 +105,9 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
       // The bent neck sits 1.4 m from the pole, turned -.8 rad in the
       // farmhouse frame. Project onto exactly the same triangles as the lawn.
       mast:{value:new T.Vector2(...mast)},
-      garden:{value:new T.Vector3(gardenEast,gardenEnd,gardenDoor)},
+      garden:{value:new T.Vector3(grassEast,gardenEnd,gardenDoor)},
       bulb:{value:new T.Vector2(13+1.4*Math.cos(-.8),3.9-1.4*Math.sin(-.8))},
-      glow:{value:light==='day'?0:light==='sunset'?.36:1},
-      turf:{value:new T.Vector3(...(light==='day'?[.467,.538,.282]:
-        light==='sunset'?[.396,.329,.193]:light==='rain'?[.249,.335,.222]:[.146,.205,.184]))},
-      stone:{value:new T.Vector3(...(light==='day'?[.57,.53,.455]:
-        light==='sunset'?[.49,.389,.327]:[.335,.337,.324]))},
+      glow:{value:palette.glow}, turf:{value:palette.turf}, stone:{value:palette.stone},
     },
     transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1,
     polygonOffsetUnits:-1, fog:true, toneMapped:false,
@@ -157,7 +191,7 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
         // worn path leading directly from the blue-grey door to the wicket.
         float gardenEdge=max(max(h.x-garden.x,-walls.y-h.y),h.y-garden.y);
         float grassSide=smoothstep(walls.x-.24,walls.x+.26,h.x) *
-          (1.-smoothstep(-.23,.25,gardenEdge+.26*rough));
+          (1.-smoothstep(-.20,.57,gardenEdge+.68*rough));
         float path=1.-smoothstep(.46,.84,abs(h.y-garden.z)+.22*rough);
         worn=mix(worn,.88*path,grassSide);
         float gravel=.89+.33*(stonework.b-.5)+.53*(stonework.a-.5)+.64*(grass.g-.42);
@@ -203,7 +237,7 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
           vec3 leaf = turf * (.945+.18*rough+.19*(stonework.a-.5)
             + .31*(stonework.g-.44)+.043*lay*cut-.18*swale+stemsLight
             + vec3(.26,.13,-.18)*(tips.g+bent.g-.095));
-          float cover = .69 * meadow * (1.-alpha);
+          float cover = (.69+.14*grassSide) * meadow * (1.-alpha);
           col = (leaf*cover+col*alpha)/max(.001,alpha+cover);
           alpha += cover;
         #endif
@@ -219,7 +253,7 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
       }
     `,
   }))
-  ground.name='Brekka | yard gravel and footings'
+  ground.name=yardName
   ground.renderOrder=-2
   // Both passes disappear completely before their draw calls are culled.
   function addPatch(mesh:T.Mesh,bounds:T.Sphere,range:number) {

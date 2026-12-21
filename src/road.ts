@@ -9,7 +9,7 @@ import { tr } from './i18n'
 import { isDescent } from './descent'
 import { ranged } from './descent-scenery'
 import { brakingDistances, brakingZones, descentPosts, descentSites, descentTurns } from './descent-props'
-import { gateHalfSpan, lampStrength, onGravel, roadSurface, runwayBlend } from './road-surface'
+import { gateHalfSpan, lampStrength, onGravel, roadPrints, roadSurface, runwayBlend } from './road-surface'
 import { finishRibbons } from './finish-ribbons'
 import { isRacingTrack } from './tracks'
 import { raceFlags } from './race-flags'
@@ -17,9 +17,11 @@ import { gateLift, gridSignals, signalGlow, type SignalPose } from './grid-signa
 import { brakingFaces, chevronFace, fadeTurnBoards, gantryFace, glare, localityFace } from './road-signs'
 import { terrainFor } from './terrain-height'
 import { rivers, thvera } from './terrain-hydrography'
-import { placeStones, shale } from './road-stones'
+import { shale, stoneSteps } from './road-stones'
+import { drain, type Steps } from './steps'
 import { RoadMarkers } from './road-markers'
-import type { ValleySky } from './galvanized'
+import { plateSteps, type ValleySky } from './galvanized'
+import { fixtureOffset, openScenery, openShoulder } from './open-scenery'
 import { Guardrails } from './guardrail'
 import { bridgeSection, bridgeFinish, stageBridge } from './bridge-parapet'
 
@@ -42,6 +44,7 @@ function frame(track: Track, d: number) {
 }
 
 export class Batch {
+  renderOrder = 0
   matrices: THREE.Matrix4[] = []
   colors: number[] = []
   private readonly scale = new THREE.Vector3()
@@ -70,6 +73,7 @@ export class Batch {
   finish(group: THREE.Group, name: string, range?: number) {
     const mesh = new THREE.InstancedMesh(this.geometry, this.material, this.matrices.length)
     mesh.name = name
+    mesh.renderOrder = this.renderOrder
     if (this.depth) mesh.customDepthMaterial = this.depth
     const palette = new Map<number, THREE.Color>()
     for (let i = 0; i < mesh.count; ++i) {
@@ -89,6 +93,10 @@ export class Batch {
   // The chase camera and the small moving shadow camera cull independently.
   // Keep identical geometry and materials, but give each area its own bounds.
   finishSpatial(group: THREE.Group, name: string, cellSize = 420, range?: number) {
+    drain(this.spatialSteps(group,name,cellSize,range))
+  }
+
+  *spatialSteps(group: THREE.Group, name: string, cellSize = 420, range?: number): Steps<void> {
     const cells = new Map<string, Batch>()
     for (let i = 0; i < this.matrices.length; ++i) {
       const matrix = this.matrices[i], e = matrix.elements
@@ -96,27 +104,38 @@ export class Batch {
       let cell = cells.get(key)
       if (!cell) {
         cell = new Batch(this.geometry, this.material)
+        cell.renderOrder = this.renderOrder
         cells.set(key, cell)
       }
       cell.matrices.push(matrix)
       cell.colors.push(this.colors[i])
     }
-    for (const cell of cells.values()) cell.finish(group, name, range)
+    for (const cell of cells.values()) {
+      yield
+      cell.finish(group, name, range)
+    }
   }
 }
 
 function printed(map: THREE.Texture, geometry = new THREE.PlaneGeometry()) {
-  return new Batch(geometry, new THREE.MeshBasicMaterial({ map, toneMapped: false, side: THREE.DoubleSide }))
+  const face = new Batch(geometry, new THREE.MeshBasicMaterial({ map, toneMapped: false, side: THREE.DoubleSide }))
+  // At a distance the 7.5 mm gap between a print and its steel panel can
+  // round to zero in the depth buffer. Keep depth testing for occluders,
+  // but draw the ink last on a tie, independent of shader link order.
+  face.renderOrder = 1
+  return face
 }
 
 function fixtures(time: THREE.Uniform<number>, glow: number, light: SkyLight, track: Track, grit: THREE.Texture) {
   const flag = raceFlags(time, light, track)
+  const lenses = new Batch(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ toneMapped: false }))
+  lenses.renderOrder = 1
   return {
     span: new Batch(new THREE.BoxGeometry(), bridgeFinish(grit,light==='rain')),
     steel: new Batch(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({
       metalness: 0.3, roughness: 0.49,
     })),
-    lenses: new Batch(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ toneMapped: false })),
+    lenses,
     halos: new Batch(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({
       transparent: true, map: glare(), blending: THREE.AdditiveBlending, depthWrite: false,
       opacity: 0.73 * glow, toneMapped: false,
@@ -244,8 +263,10 @@ function placeBoard(track: Track, group: THREE.Group, steel: Batch, board: Board
   const width = Math.min(4.42, 2.86 + Math.max(0, name.length - 5) * 0.22)
   const h = 0.92, angle = -side * 0.36
   const offset = symbol === 'airfield' && !atlas ? airstrip.width / 2 + 3 : track.width / 2 + 1.48 + width * Math.cos(angle) / 2
-  const x = side * offset
-  const y = 1.62
+  const away = fixtureOffset(track,distance,side<0?-1:1,offset,width/2+1.85)
+  const x = side * away
+  const centre = row.point(x,0)
+  const y = 1.62 + (away===offset ? 0 : terrain.height(centre.x,centre.z)-centre.y)
   const sin = Math.sin(angle), cos = Math.cos(angle)
   for (const dx of [-0.32 * width, 0.32 * width]) {
     const px = x + dx * cos - sin * 0.08, pz = -dx * sin - cos * 0.08
@@ -394,8 +415,29 @@ function descentRoadside(track: Track, group: THREE.Group, kit: Kit, markers: Ro
   }
 }
 
-function roadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMarkers, light: SkyLight,
-                  lights?: RoadLights, sky?: ValleySky) {
+// Temporary field posts join the gate's opaque and reflective batches.
+// Seen from a child’s chase camera the arrow changes direction and colour
+// on the way back. Paired bands trace the outer edge between the two.
+function fieldPosts(track:Track, {steel,lenses}:Kit) {
+  const field=openScenery(track)
+  if(!field)return
+  const terrain=terrainFor(track)
+  for(const {distance,side,offset,kind} of field.markers) {
+    const f=frame(track,distance), x=side*offset, p=f.point(x,0)
+    const y=terrain.height(p.x,p.z)-p.y
+    const guide=kind==='guide', tint=kind==='in'?0xffac24:0x41f5ff
+    steel.add(f,[x,y+(guide?.39:.65),0],[.158,guide?1.46:1.98,.17],graphite)
+    for(const dy of [.63,.90])lenses.add(f,[x,y+dy,0],[.18,.14,.19],tint)
+    if(guide)continue
+    const turn=kind==='out'?side:-side
+    steel.add(f,[x,y+1.57,0],[1.05,1.05,.12],graphite,0,Math.PI/4)
+    const tip=f.point(x+turn*.25,y+1.57,.088)
+    for(const v of [-1,1])lenses.beam(f.point(x-turn*.19,y+1.57+v*.355,.088),tip,.168,.168,tint)
+  }
+}
+
+function* roadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMarkers, light: SkyLight,
+                  lights?: RoadLights, sky?: ValleySky): Steps<void> {
   const { steel, direction, halos } = kit
   // Keep the supports out of the start gate's steel batch so the complete
   // sign can recede. All starting lamps precede the arrows in the halo batch.
@@ -444,11 +486,14 @@ function roadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMarke
   if (riverBoard) boards.push(riverBoard)
   for (const board of boards) placeBoard(track, group, steel, board)
   if (track.id === 'airport') brakingBoards(track, group, steel)
+  fieldPosts(track,kit)
 
-  for (const side of [-1, 1]) {
+  for (const side of [-1, 1] as const) {
+    yield
     const x = side * (half + 1.73)
+    const gap = track.openSides ? rows.map((_,i)=>openShoulder(track,i*pitch,side)) : undefined
     const rails = rows.map((row, i) => {
-      if (runwayBlend(track, i * pitch)) return false
+      if (runwayBlend(track, i * pitch) || (!bridge[i] && gap?.[i])) return false
       const turn = -side * row.curvature
       const atStart = pitch * Math.min(i, count - i) < 35
       if (bridge[i] || (!atStart && turn > (gravel ? 0.0065 : 0.0031))) return true
@@ -457,6 +502,7 @@ function roadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMarke
     })
     let lastArrow = -100
     for (let i = 0; i < count; ++i) {
+      if (i % 60 === 0) yield
       const row = rows[i], next = rows[i + 1]
       const d = i * pitch
       if (runwayBlend(track, d)) continue
@@ -466,6 +512,7 @@ function roadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMarke
         bridgeSection(track, crossing, row, next, x, side, !!bridge[i], !!bridge[i + 1])
       }
       barriers.add(row, next, x, side, i, fixed, rails[i+1], !!bridge[i])
+      if (gap?.[i]) continue
       if (boards.some(b => b.side === side && Math.abs(d - b.distance) < 6)) continue
       if (turn >= (gravel ? 0.0049 : 0.004) && Math.min(d, track.length - d) > 35
         && d - lastArrow > (turn > 0.008 ? 12 : 21)) {
@@ -492,18 +539,20 @@ function roadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMarke
     direction.material.userData.castShadow = false
     panels.finishSpatial(group, 'Turn panels', 840)
   }
+  yield* plateSteps()
+  yield
   barriers.finish(group, light, lights, sky)
 }
 
 // Loose chips thrown to the verge gather in small fans. Keeping the stones
 // out of the driving line preserves exact contact with the track sampler.
-function scree(track: Track, group: THREE.Group) {
+function* scree(track: Track, group: THREE.Group): Steps<void> {
   const chips = new Batch(shale(track), new THREE.MeshStandardMaterial({
     roughness: .94, flatShading: true, vertexColors: true,
   }))
-  placeStones(track, chips)
+  yield* stoneSteps(track, chips)
   // Pebbles become subpixel long before the next leg of the course.
-  chips.finishSpatial(group, 'Loose aggregate', 420, 340)
+  yield* chips.spatialSteps(group, 'Loose aggregate', 420, 340)
 }
 
 const signals = new WeakMap<THREE.Group, {
@@ -525,6 +574,15 @@ export function updateRoad(group: THREE.Group, dt: number, motion = true, distan
   }
 }
 
+/** A kept road waits at the lights again, as if it had just been laid. */
+export function resetRoad(group: THREE.Group) {
+  const road = signals.get(group)
+  if (!road) return
+  road.countdown.value = 3
+  road.time.value = road.cloth.value = road.lampAge.value = 0
+  road.ribbons?.reset()
+}
+
 export function setStartLights(group: THREE.Group, secondsRemaining: number) {
   const gate = signals.get(group)
   const seconds = THREE.MathUtils.clamp(Math.ceil(secondsRemaining), 0, 3)
@@ -533,25 +591,38 @@ export function setStartLights(group: THREE.Group, secondsRemaining: number) {
   gate.lampAge.value = 0
 }
 
-export function makeRoad(track: Track, light: SkyLight = 'aurora', lights?: RoadLights, sky?: ValleySky) {
+type Road = THREE.Group & { pavement: ReturnType<typeof roadSurface> }
+
+export function makeRoad(track: Track, light: SkyLight = 'aurora', lights?: RoadLights, sky?: ValleySky): Road {
+  return drain(roadSteps(track,light,lights,sky))
+}
+
+export function* roadSteps(track: Track, light: SkyLight, lights?: RoadLights, sky?: ValleySky): Steps<Road> {
   const root = new THREE.Group()
   root.name = 'Route • ' + track.name
   const countdown = new THREE.Uniform(3)
   const cloth = new THREE.Uniform(0)
   const time = new THREE.Uniform(0)
   const lampAge = new THREE.Uniform(0)
+  yield* roadPrints(track)
   const pavement = roadSurface(track, countdown, light, lights, light === 'rain' ? time : undefined, lampAge, sky)
   const spill = festivalLight(track, light, pavement.geometry.getAttribute('position'), pavement.material)
   if (spill) pavement.geometry.setAttribute('festivalLight', spill)
   root.add(pavement)
-  scree(track, root)
+  yield
+  yield* scree(track, root)
   const kit = fixtures(cloth, lampStrength[light], light, track, pavement.material.map!)
+  yield
   const {first,poses} = gate(track, kit)
-  root.add(gridSignals(poses,countdown,lampAge))
+  const lamps = gridSignals(poses,countdown,lampAge)
+  lamps.renderOrder = 2 // Keep the active signal over the housing on a depth tie.
+  root.add(lamps)
   signalGlow(kit.halos.material,first,poses.length,countdown,lampAge)
   const markers = new RoadMarkers(track, light)
+  yield
   if (isDescent(track)) descentRoadside(track, root, kit, markers)
-  else roadside(track, root, kit, markers, light, lights, sky)
+  else yield* roadside(track, root, kit, markers, light, lights, sky)
+  yield
   markers.finish(root)
   for (const [name, batch] of Object.entries(kit)) {
     if (name === 'span' && !batch.matrices.length) continue
@@ -564,6 +635,7 @@ export function makeRoad(track: Track, light: SkyLight = 'aurora', lights?: Road
     }
     batch.finish(root, name)
   }
+  yield
   const ribbons=isRacingTrack(track)?finishRibbons(track,gateHalfSpan(track)):undefined
   if(ribbons)root.add(ribbons.mesh)
   signals.set(root, { countdown, time, cloth, lampAge, ribbons })

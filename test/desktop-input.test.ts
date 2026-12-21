@@ -145,6 +145,20 @@ test('the game forwards host snapshots only while focused, resends after a reloa
   assert.deepEqual(win.sent.at(-1), [wheel(0.7)])
 })
 
+test('a check that opens the game without focus still has the host scan, and the game hears nothing', () => {
+  const { win, host, clock, hosts } = supervised({ scanAtStart: true })
+  win.state.focused = false
+  host().frames([wheel(0.5, 1)])
+  assert.deepEqual(host().received, [{ type: 'focus', focused: true }])
+  assert.deepEqual(win.sent, [])
+  host().exit(null, 'SIGSEGV')
+  clock.advance(500)
+  assert.equal(hosts.length, 2)
+  assert.deepEqual(host().received, [{ type: 'focus', focused: true }])
+  win.emit('blur')
+  assert.deepEqual(host().received.at(-1), { type: 'focus', focused: false })
+})
+
 test('a host that exits or crashes falls back to browser gamepads and restarts with backoff, then gives up', () => {
   const { win, clock, hosts, host, warnings } = supervised()
   host().frames([wheel(1, 1)])

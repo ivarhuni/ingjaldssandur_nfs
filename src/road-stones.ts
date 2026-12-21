@@ -1,8 +1,11 @@
+import { fastNormals } from './fast-normals'
 import * as THREE from 'three'
 import { approach, bridge, isDescent, runout } from './descent'
+import { openScenery } from './open-scenery'
 import { activeGraphics } from './graphics'
 import type { Batch } from './road'
 import { onGravel, runwayBlend } from './road-surface'
+import { drain, type Steps } from './steps'
 import { terrainFor } from './terrain-height'
 import { makeTrackFrame } from './tracks'
 import type { Track } from './types'
@@ -22,7 +25,7 @@ export function shale(track?: Track) {
       .73,.77,.84,   1.34,1.27,1.12,   .98,.95,.93,
     ], 3))
     shape.setIndex([0,1,4, 1,5,4, 1,2,5, 2,6,5, 2,3,6, 3,4,6, 3,0,4, 4,5,6])
-    shape.computeVertexNormals()
+    fastNormals(shape)
     return shape
   }
   // Three buried corners support a long, tilted fracture.
@@ -35,12 +38,17 @@ export function shale(track?: Track) {
     .74,.76,.81,  1.21,1.17,1.09,
   ], 3))
   shape.setIndex([0,1,3,  1,4,3,  1,2,4,  2,3,4,  2,0,3])
-  shape.computeVertexNormals()
+  fastNormals(shape)
   return shape
 }
 
 export function placeStones(track: Track, chips: Pick<Batch,'place'>) {
+  drain(stoneSteps(track,chips))
+}
+
+export function* stoneSteps(track: Track, chips: Pick<Batch,'place'>): Steps<void> {
   const terrain = terrainFor(track)
+  const field = openScenery(track)
   const gravel = onGravel(track)
   const fractured = gravel && activeGraphics().model === 'high'
   const stage = isDescent(track)
@@ -58,7 +66,9 @@ export function placeStones(track: Track, chips: Pick<Batch,'place'>) {
   }
   for (const side of [-1, 1]) {
     const start = stage ? -approach : 0, end = track.length + (stage ? runout - 3 : 0)
+    let fans = 0
     for (let d = start + random() * 6; d < end; d += 4 + random() * (stage ? 14 : gravel ? 6 : 15)) {
+      if (fans++ % 24 === 0) yield
       // A fan reaches 2.4 m forward. Keep all its chips outside the
       // flare at either end of the strip, including before the lap seam.
       if ((!gravel && (runwayBlend(track, d) || runwayBlend(track, d + 2.4)))
@@ -95,7 +105,9 @@ export function placeStones(track: Track, chips: Pick<Batch,'place'>) {
         const depth = scale * (.81 - .29 * split) * spread
         yaw.setFromAxisAngle(up, split > .56 ? Math.atan2(-forward.z,forward.x) + (turn - .5) * 1.52 : turn * 6.28)
         q.setFromUnitVectors(up, normal.normalize()).multiply(yaw)
-        chips.place(p, q, [length, scale * thickness, depth], color)
+        // Across the opening tyres have pressed loose shards into the verge.
+        const height = scale * thickness * (field?.occupied(p.x,p.z,.6) ? .24 : 1)
+        chips.place(p, q, [length, height, depth], color)
       }
     }
   }

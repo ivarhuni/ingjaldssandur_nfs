@@ -68,6 +68,12 @@ export function activateGraphics(p: Settings) {
   current = graphics(p)
 }
 
+/** Remembers the snapshot in force. Call the result to put it back. */
+export function holdGraphics() {
+  const held = current
+  return () => { current = held }
+}
+
 // Benchmarks compare GPU cost at one pixel count on any window and preset.
 // Only bench mode sets this; anything but a positive count clears it.
 let forcedPixels: number | undefined

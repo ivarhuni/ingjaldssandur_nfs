@@ -1,12 +1,14 @@
 import { Group } from 'three'
 import { activeGraphics } from './graphics'
-import { pastureEdges } from './pasture-edge'
+import { openScenery } from './open-scenery'
+import { pastureEdgeSteps } from './pasture-edge'
 import type { Track } from './types'
 import type { SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 import { terrainFor } from './terrain-height'
-import { isDescent } from './descent'
+import { bridge, isDescent } from './descent'
 import { farmSector, openMeadow } from './descent-scenery'
-import { sandsheidiShelter } from './sandsheidi'
+import { sandsheidiShelter, shelterSite } from './sandsheidi'
 import { airstrip } from './airstrip'
 import { onAirfieldRoad } from './airfield-fields'
 import { windsock } from './farm-airfield'
@@ -29,12 +31,18 @@ import { fence } from './farm-fence'
 import { cellar } from './farm-cellar'
 import { bale, flagpole, powerPole, remains, sheep, spruce, yardLamp } from './farm-props'
 import { farmWires } from './farm-wires'
+import { NeonSigns } from './neon-signs'
 
 export function makeScenery(track: Track, light: SkyLight = 'aurora'): Group {
+  return drain(scenerySteps(track,light))
+}
+
+export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
   const terrain = terrainFor(track)
   const kit = new FarmKit(terrain.height, light, terrain.time)
   const descent = isDescent(track)
   const sectors = new Map<number,FarmKit>()
+  const signs = new NeonSigns(light, terrain.time)
   function worldAt(x: number, z: number) {
     const cell = Math.round(z / 740) * 64 + Math.round(x / 740)
     // Keep the starting farm in one kit. Distant legs share the pass's
@@ -44,23 +52,32 @@ export function makeScenery(track: Track, light: SkyLight = 'aurora'): Group {
     if (!sector) sectors.set(cell, sector = new FarmKit(terrain.height, light, terrain.time))
     return sector.world
   }
-  function finish(root: Group) {
+  function* finish(root: Group) {
     for (const sector of sectors.values()) {
-      const full = sector.finish()
+      const full = yield* sector.finishSteps()
       if (full.children.length) root.add(farmSector(full))
     }
     if (activeGraphics().model === 'high') {
-      const edges = pastureEdges(terrain, kit.world, clear)
+      const edges = yield* pastureEdgeSteps(terrain, kit.world, clear)
       if (edges) root.add(edges)
     }
+    const neon = signs.finish()
+    if (neon) root.add(neon)
     return root
   }
+  const field = openScenery(track)
   const verge = track.width / 2 + 2.2
   const occupied: { x: number, z: number, radius: number }[] = []
-  function dry(p: Frame, radius: number) {
+  function foundation(p: Frame, radius: number) {
     const { x, y, z } = p.origin
     // All prop clearances fit inside the 40 m minimum road search radius.
     return y > .3 && !terrain.wet(x, z) && terrain.nearbyRoad(x, z) > verge + radius
+  }
+  // Preserve the fixed farms. The profile already excludes their yards.
+  // Portable props, wildlife, fencing and service runs leave extra room
+  // beyond the full width a car can reach, including across other bends.
+  function dry(p: Frame,radius:number) {
+    return foundation(p,radius) && !field?.occupied(p.origin.x,p.origin.z,radius+5)
   }
   // Several loops pass the airfield. Keep generated clutter clear of both
   // thresholds and the full strip even when the racing line is elsewhere.
@@ -94,11 +111,12 @@ export function makeScenery(track: Track, light: SkyLight = 'aurora'): Group {
     let high = p.origin.y, low = high, valid = true
     for (let i = 0; i <= nx; ++i) for (let j = 0; j <= nz; ++j) {
       const q = p.ground(w * (i / nx - .5), d * (j / nz - .5))
-      if (!dry(q, 1.9)) valid = false
+      if (!foundation(q, 1.9)) valid = false
       high = Math.max(high, q.origin.y)
       low = Math.min(low, q.origin.y)
     }
     if (!valid || high - low > 6) continue
+    yield
     p.origin.y = Math.max(p.origin.y, high - .39)
     add(p, type === 'church' ? 13 : Math.hypot(w, d) / 2 + 1)
     if (type === 'brekka') services.push([p,77,-3]) // Beyond the east ends of the fjárhús.
@@ -127,6 +145,7 @@ export function makeScenery(track: Track, light: SkyLight = 'aurora'): Group {
       case 'footing': remains(p, w, d, type === 'walls' ? 1.42 : .66); break
       default: dwelling(p, type, w, d)
     }
+    signs.building(type, p, w, d, h)
     if ((type === 'astun' || type === 'hraun') && track.id === type) farmApron(p,type,w,d)
     if (type==='church' || type==='saebol' || type==='west' || type==='south' || type==='brekka') gardenGrass(p,type)
     if (type === 'saebol') {
@@ -186,6 +205,7 @@ export function makeScenery(track: Track, light: SkyLight = 'aurora'): Group {
   // Fence runs track the meadow edge, leaving gaps at steep cuts and waterways.
   const fields = Math.max(4, Math.round(track.length / 230))
   for (let i = 0; i < fields; ++i) {
+    yield
     const distance = i * track.length / fields
     if (descent && distance < 5080) continue
     const side = i % 2 ? -1 : 1
@@ -251,7 +271,20 @@ export function makeScenery(track: Track, light: SkyLight = 'aurora'): Group {
       if (clear(q,1.4)) { bale(q); add(q,1.4) }
     }
   }
-  if (track.id !== 'airport' && !descent) return finish(kit.finish())
+  // The signs of Neonnóttin that stand by themselves take only free ground,
+  // so no prop, fence or racing line moves for them.
+  const neonAt = (x: number, z: number, yaw: number) => worldAt(x,z).ground(x,z,yaw)
+  const inView = (p: Frame) => terrain.distance(p.origin.x, p.origin.z) < 990
+  signs.bales(track, neonAt, p => inView(p) && clear(p,1.1))
+  signs.strip(terrain, neonAt, p => inView(p) && dry(p,1.1) && free(p,1.1)
+    && !onAirfieldRoad(terrain.runway,p.origin.x,p.origin.z))
+  if (descent) {
+    const hut = shelterSite(track), deck = track.at(bridge).position
+    signs.beacon(neonAt(hut.x,hut.z,hut.yaw))
+    signs.rails(terrain, worldAt(deck.x,deck.z))
+  }
+  yield
+  if (track.id !== 'airport' && !descent) return yield* finish(yield* kit.finishSteps())
 
   // Short wire runs along selected hayfield margins. Keep the strip itself
   // open. These are art placements, not surveyed parcel boundaries.
@@ -290,10 +323,10 @@ export function makeScenery(track: Track, light: SkyLight = 'aurora'): Group {
     root.name = 'Ingjaldssandur · farmsteads'
     root.add(sandsheidiShelter(terrain,light))
     if (lanes) root.add(lanes)
-    return finish(root)
+    return yield* finish(root)
   }
   const site = terrain.runway.at(airstrip.start + 63, 22)
   const mast = kit.world.ground(site.x, site.z, Math.atan2(.39, -.92))
   const cloth = windsock(mast, terrain.time)
-  return finish(kit.finish().add(cloth))
+  return yield* finish((yield* kit.finishSteps()).add(cloth))
 }

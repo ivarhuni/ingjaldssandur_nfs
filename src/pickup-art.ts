@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 
 // Cross-sections through the castings, from the outer band to the centre.
@@ -80,7 +81,7 @@ export function pickupCog() {
   geometry.setAttribute('position',new T.Float32BufferAttribute(position,3))
   geometry.setAttribute('rim',new T.Float32BufferAttribute(rim,1))
   geometry.setAttribute('coat',new T.Float32BufferAttribute(coat,1))
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   return geometry
 }
 

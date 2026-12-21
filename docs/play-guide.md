@@ -47,12 +47,14 @@ Open **Saga / Story** and choose **1 leikmaður** or **2 leikmenn** (one or two 
 
 [![Fourteen activities at eleven stops on the valley map](images/saga/valley.png)](../production/story.md#beyond-the-logbook)
 
+- **Light the valley.** The map starts in the dark. Ten neon signs wait to be lit, one for each part of the story. Lamps lead to the next job, and finish cards go on to it. When a part is done, a red lever waits on the map. Hold the accelerator for one second to pull it. A tap only throws sparks. Two players hold both accelerators together. On the bridge over Áin, either player can drive across to light the rails. Every activity stays open whatever is lit, and the signs glow in the races too, after dusk.
+- **Watch the CX-30 wake up.** Each of the 24 jobs lights one more lamp on the family car. Count them on the two bars at the back. Every six lamps add something to the car. Once the gold crown appears, boost to leave a trail of northern lights. Replaying a job keeps its lamp in the same place.
 - **Spila / Play** goes straight to the selected activity. Choose the open book at Brekka for ten connected chapters, from rounding up Kolla to the family race.
 - **Keep moving.** Hold the accelerator to follow the arrow. Call the sheep, wrap hay or pick up beach litter as you pass. Tap the pictured tool to help early. The crew stops to stack bales, sort bags and hand over the wood.
 - **On the illustrated pages**, tap a stepping stone for Kolla, match beach finds to bags or jump through five snowy gates. Tap again in midair for a gold light. Either player can join in. To play with the accelerator, release it and hold it again. Pause keeps your place. Leaving an unfinished page restarts just that game.
 - **Keyra þangað / Drive there** sets off in the CX-30. Press **C** on the map as a shortcut. Hold the accelerator for guidance or steer off on your own. The helper can switch destinations en route. Stop by the sign, choose a picture with left or right and press the indicated button. On PS4 and Switch Pro, use the item button so you can drive past a stop with the throttle held.
 - **Two players** share a vehicle and one screen. Use two controllers, a controller and keyboard or a shared keyboard. On a shared keyboard one person starts on **WASD**, the other on **Enter** for tools and **Right Shift** for nitro. Choose **Hlé → Skipta um hlutverk** to trade jobs. Then use the arrows to drive, **V** for tools and **Left Shift** for nitro. In solo the same player handles both jobs.
-- **At the airstrip**, take the red helicopter to lift stranded cargo, fly the yellow plane to drop five parcels or ride the flying farm wagon through gusts to paint the sky. Hold the accelerator, steer as much as you like and tap the picture’s action button. Press **E** to climb and **Q** to descend, or push the steering stick up or down; on a shared keyboard the arrows seat uses the two keys the flight panel names (**'** and **/** on a US layout). You can let go in flight. The helicopter hovers and winged aircraft circle. Landing is assisted.
+- **At the airstrip**, take the red helicopter to fetch Gummi’s runaway tractor wheel and lift Kolla’s lamb home to Brekka, fly the yellow plane to drop five parcels or ride the flying farm wagon through gusts to paint the sky. Hold the accelerator, steer as much as you like and tap the picture’s action button. Press **E** to climb and **Q** to descend, or push the steering stick up or down; on a shared keyboard the arrows seat uses the two keys the flight panel names (**'** and **/** on a US layout). You can let go in flight. The helicopter hovers and winged aircraft circle. The helicopter lands on one tap; the planes land themselves.
 
 | Help Kolla across the water | Wrap Kolla’s winter feed |
 | --- | --- |
@@ -67,7 +69,29 @@ Before the first race of each session, **Veldu ökumann / Choose driver** opens 
 1. Choose a different portrait to take that driver's [starting vehicle](#choose-a-build). Stay with your current driver to keep your saved vehicle, including Aron’s 135 Redline from an earlier game. A resumed cup keeps its original vehicle.
 2. Use the arrows on the plate to browse names, or choose **Breyta númeri / Edit plate**. Type up to 18 characters with the keyboard or the controller's on-screen keys. Use letters, including Icelandic ones, and digits. A single space or hyphen can separate words. Choose **Nota númer / Use plate**.
 3. Open **Útlit plötu / Plate style** to preview your lettering on all seven designs. From the plate, press Down and then Right to reach the style button. Classic, Rally and Sunset are ready from the start.
-4. Choose **Leggja af stað / Start** to drive or **Staðfesta / Confirm** to return to the main menu. Your lettering and design follow you between vehicles. Back cancels unconfirmed changes.
+4. Give the driver a **[Meðbyr / Tailwind](#meðbyr--tailwind)** with the five stars under the portrait, if you like.
+5. Choose **Leggja af stað / Start** to drive or **Staðfesta / Confirm** to return to the main menu. Your lettering and design follow you between vehicles. Back cancels unconfirmed changes.
+
+### Meðbyr / Tailwind
+
+A tailwind is a helping wind at a driver's back. Each gold star lifts all five stats on the card by ten percent, from none up to **+50%**. Use it to let a small child keep up with a grown-up, or just to go fast. A star fills with a rising note and a gold gust grows from the tip of every bar.
+
+| On the card | What one star changes |
+| --- | --- |
+| **Hraði / Speed** | Top speed rises by 10% |
+| **Hröðun / Acceleration** | The engine pulls 10% harder |
+| **Grip** | The car holds a bend at 10% more speed, and the brakes keep up |
+| **Nitró / Nitro** | A full bottle burns 10% longer |
+| **Seigla / Toughness** | A fence, a bump or an item costs a tenth less |
+
+- **One player:** from **Leggja af stað / Start**, press Up to reach the stars. Left and right empty or fill one at a time. Right from the fifth star starts again at none.
+- **Split screen:** each half has its own row of stars below the driver.
+- **Skiptast á / Pass & play:** each player sets the stars when choosing a driver.
+- **Multiplayer circuit:** each driver sets their own stars in the room. Everyone sees the badge and the host's race uses it.
+
+The game remembers the stars for each driver. The other cars never change to match. With **Beygjuaðstoð / Corner assist** on, the help plans for the faster car and still brings a child home on the accelerator alone.
+
+A race with a tailwind saves no record, stage best or ghost. The results show the gold badge beside the driver. Stamps and cup points count as usual. A win for the circuit trophies needs a race without one. Tailwind works in **Hraðkeppni / Quick race**, the Cup, **Brautarkort / Track map**, pass & play, split screen, **Tímataka 624 / Time trial 624** and multiplayer circuits. It does nothing in Saga, Karmageddon, Drift, Free Roam, the Training Ground or the Valley tour. Those modes don't use the driver card.
 
 **Unlock more designs.** Finish a new chapter, track or event to earn a stamp. Any finishing position counts. Everyone playing on the same profile shares the collection.
 
@@ -117,7 +141,7 @@ The hardware may provide fewer samples. For sharper road surfaces, increase **Te
 
 ## Pick a race
 
-Vorblóms Bikarinn, Quick race, Track map and Saga first ask how many people are playing. **1 leikmaður** (one player) has the focus. **2 leikmenn** (two players) is one press to the right and starts split screen in the races. Keys **1** and **2** answer directly. The count stays with the mode, including a start from **Hlaða**. In the Cup, a saved cup is named on the card of the count that saved it. Back returns to this choice.
+Vorblóms Bikarinn, Quick race, Track map and Saga first ask how many people are playing. **1 leikmaður** (one player) has the focus. **2 leikmenn** (two players) is one press to the right and starts split screen in the races. Keys **1** and **2** answer directly. Split screen is **Hlið við hlið** (side by side) unless you change it in **Stillingar** (Settings): **Uppi og niðri** (top and bottom) or **Saman og sundur** (together and apart), one picture while the cars are close that splits as they draw apart. You can change it from the pause menu during a race, and a split-screen Karmageddon round uses the same choice. The count stays with the mode, including a start from **Hlaða**. In the Cup, a saved cup is named on the card of the count that saved it. Back returns to this choice.
 
 | Main menu | What to expect |
 | --- | --- |
@@ -127,6 +151,10 @@ Vorblóms Bikarinn, Quick race, Track map and Saga first ask how many people are
 | **Pass & play** | Two drivers share the controls. Player 2 chooses a driver and plate at handoff and chases Player 1’s ghost. Each gets one lap in the same vehicle with the same setup and assists. |
 | **Time trial 624** | Race downhill from Sandsheiði towards Sæból. The gravel road drops 504 m over 8.75 km. |
 | **Valley tour** | Visit Brekka, Þorsteinshornið, Áin and Sæbólsvík. Hold a view with the arrows, save a photo or choose **Race** to drive the linked circuit. |
+
+**Út fyrir braut / Drive off track** opens the fields beside the racing line. In Quick race, move down from the player cards to switch it on. You can also change it on the Track map or in split-screen setup. The game remembers the choice for each circuit. In split screen both drivers share the setting and can take opposite sides.
+
+Follow the cyan diamonds out and the amber ones back. Look for the double question mark in the grass. It gives you two prizes if you have two free pockets. With corner assist, steer out when you see an opening and release the wheel to head back. Keep holding the pedal. [Find a stretch to try on each circuit](tracks.md#drive-off-track). Open races leave records, win counts and stamps alone. Cup, Pass & play, time trial, Saga and network races use the usual boundaries.
 
 In **Vorblóms Bikarinn**, move between the eight pictures to see the three circuits in order. Select a picture, then start. To race in split screen, choose **2 leikmenn** when you open the Cup. The first cup, **Flugtak**, runs from Brekka to Sæból and Flugvöllur. Tighter bends make later cups more demanding. You can keep your usual opponents and corner assist throughout. Use the arrows on any course to make a custom cup. **Kort og stillingar** (Map & setup) opens the full map, weather and race settings.
 
@@ -158,36 +186,45 @@ On **Atvinnumaður / Pro**, look for **Skriðmeistari / Drift champion** above t
 
 **Pick a line.** Cyan strips clear an oil skid or mud slowdown. Avoid ruts between amber markings. Tall grass drains drift charge.
 
-**Pick a prize** in Quick race, the Cup or a multiplayer circuit. Every driver gets a chance at each row, even if a rival arrives first. Blue shields on the left favour help, red stars on the right favour attacks and a gold centre gives a mix. You can hold one prize. The draw skips the last one you got.
+**Pick a prize** in Quick race, the Cup or a multiplayer circuit. Every driver gets a chance at each row, even if a rival arrives first. Blue shields on the left favour help, red stars on the right favour attacks and a gold centre gives a mix. The draw skips the last one you got.
+
+**Þú mátt geyma þrjá hluti í einu. Sá fremsti fer fyrst.** You can carry three prizes. The big one goes first. Press **F**, tap **D-pad →** or flick the **right stick** sideways to bring another ready prize forward. Corner assist can choose for you. Twin cogs give two prizes if there’s room. The two little lamps behind a rival show what they have in reserve. These rules also apply in a multiplayer circuit.
+
+**Tvö eins verða að einu stóru.** Keep a favourite and aim for its colour again. A matching draw joins it as a gold **Tvenna / Double**. A third makes a pink **Þrenna / Triple**. A double Guard can block twice. A triple Bazooka sends three rockets side by side on each press.
+
+**Skriðskot / Slide shot.** Watch the flame under the big window. Fire while the tyres slide to give an attack 20% more reach. Try firing as you release a charged slide. Two gold flames give 40% and three pink flames give 60%. **SKRIÐSKOT! / SLIDE!**, **GULL! / GOLD!** or **OFUR! / SUPER!** appears beside the car. The driver ahead sees the flames over the warning.
+
+**Flugskot / Air shot.** Fire off a ramp for a flame and help aiming. To build another flame before the jump, follow a fast rival closely. When the blue streaks fill the gauge, **KJÖLSOG! / DRAFT!** gives a short push. You have four seconds to use that flame.
+
+**Krókur / Hitch.** Hold the item button for a fifth of a second with a rocket, mine or hay-bale bomb. The chain swings behind your car and can stop a rear hit. Let go to drop the prize behind. In assisted Rookie, a press always uses the prize directly.
+
+**Grip / Catch.** Save an empty pocket. When the ring turns green, tap the item button to catch an incoming rocket or bale. **GRIPIÐ! / CAUGHT!** gives you one hot shot to send back. An early press still fires your front prize. The glove then needs half a second to recover unless you use Corner assist. A Guard at the front takes priority.
 
 **Tap V to use it.** Hold **B** and tap **V** to aim behind. On a controller, pull the left stick down and tap [Use item](controls.md#race-defaults), such as **L1** on PS4 or **L** on Switch Pro. The pictures spin for a second and a half, then stamp your prize. Your first tap stops the spin early and sets the direction. A check mark confirms the press. Release before using the next prize. See [sideways Joy-Con controls](controls.md#nintendo-switch-joy-cons) and [wheel bindings](controls.md#bind-and-calibrate-a-wheel).
 
 | On all eleven circuits | How to use it |
 | --- | --- |
-| Heyrúlla / Hay bale | Chase the next driver ahead or roll it straight back. |
-| Varadekk / Spare tyre | Send it forward or back. It bounces off the edges. |
-| Pakki / Parcel | Toss it over traffic for 0.85 s or drop it behind, where it activates after 0.4 s. It slows the first rival to touch it. |
-| Olía / Oil slick | Leave a slippery patch. Oil always drops behind. |
-| Túrbó / Turbo | Accelerate for a 2.2 s burst. |
-| Vörn / Guard | Block one hit within 7 s. |
-| Segull / Magnet | Draw in nearby cogs for 8 s and get a gentle push. |
-| Gormur / Spring | Clear mud or a skid, then boost with 1.1 s of protection. |
+| Basúka / Bazooka | Fire three straight rockets, one press at a time. |
+| Eltiflaug / Homing rocket | Chase the car ahead or send it straight back. |
+| Boltabyssa / Gatling | Steer a stream of paintballs or snowballs. |
+| Tundurdufl / Mine | Lob it ahead or drop it behind you. |
+| Hvellur / Shockwave | Clear nearby threats and make space. |
+| Vörn / Guard | Block a hit for up to seven seconds. A well-timed Guard returns a rocket. |
+| Túrbó / Turbo | Keep accelerating to use a 2.2-second burst. |
+| Rakettureið / Rocket ride | Catch up with the pack by riding a rocket for four seconds. |
+| Áramótaraketta / New Year rocket | Send fireworks over the leader. |
 
-| One extra prize | Where to find it | What it does |
-| --- | --- | --- |
-| Ullarvörn / Woolly guard | Brekka | Boost for 0.85 s and block one hit within 10 s. |
-| Alda / Wave | Sæból only | Boost for 2.5 s and attract cogs for 4 s. |
-| Þotuhreyfill / Afterburner | Flugvöllur | Accelerate harder than Turbo for 3.1 s. |
-
-Keep accelerating to use a boost. If you trail everyone by at least 100 m with three or more drivers still racing, Turbo or Magnet can give you a 6.5 s burst.
+Three home circuits add a special. Bowl a **Heyrúllubomba / Hay-bale bomb** down Brekka. Ride **Alda / Wave** at Sæból to splash rivals aside. At Flugvöllur, **Þotuhreyfill / Afterburner** leaves a powerful jet wash behind your car. Training Ground keeps its own six practice items and one pocket.
 
 **When you're hit** the car wobbles, bounces, spins or flips, then lands on its wheels. A spin or a flip takes the controls for under a second, except with Corner assist. **Hringur! / Spun!** or **Bylta! / Flipped!** names it, and **Hitti! / Direct hit!** tells the thrower.
 
-**Watch the warning.** Lime brackets show a target. A shield or hourglass means you should wait. Guard, Woolly guard and Spring can protect you during a draw. With Rookie and Corner assist on, a ring counts down to automatic item use. In solo play a green sprout and **Þú slappst! / Rescued!** mean the assist stopped a tyre, spill, parcel or bale after less than a second of warning.
+**Watch the warning.** Lime brackets show a target. A shield or hourglass means you should wait. You can raise Guard during a draw. With Rookie and Corner assist on, a ring counts down to automatic item use. In solo play a green sprout and **Þú slappst! / Rescued!** mean the assist turned away a threat after less than a second of warning.
 
 Pass & play keeps the strips and mud, with an empty lane on the prize side. Road 624 has neither pickups nor racing strips.
 
-**Listen for your cue.** Compare the low idle of the 135 Heritage with the Surtur 900 under acceleration. Each vehicle has its own engine sound. Gear changes, loose gravel, impacts and incoming bales have separate cues. Adjust **Stillingar → Hljóðbrellur / Settings → Effects** independently of music.
+**Listen for your cue.** Compare the low idle of the 135 Heritage with the Surtur 900 under acceleration. Each vehicle has its own engine sound. Gear changes, loose gravel, impacts and incoming rockets have separate cues. Adjust **Stillingar → Hljóðbrellur / Settings → Effects** independently of music.
+
+**Listen to the valley.** Sound the horn out in the open and the mountain answers 1.75 seconds later; the birds and the wind hush while it does. A tunnel, a barn, the harbour wall and the cab each have a room of their own. Sheep, birds, the river, the surf and the farm sound from where they stand, fade with distance and go dull behind a hill, so the bell helps you find Kolla. Night, rain, frost and wind change who you hear.
 
 ## More modes
 
@@ -217,11 +254,11 @@ Take on five computer drivers at Flugvöllur for **90 seconds**. A solid bump ea
 
 ### Local multiplayer
 
-**More modes → Multiplayer** supports **2–12 drivers in Circuit** or **2–8 in Karmageddon**, one per computer. Use matching desktop builds with [LAN protocol 6](../desktop/lan-rules.json) on shared Wi-Fi or Ethernet. One computer hosts the room. No account or internet connection is needed.
+**More modes → Multiplayer** supports **2–12 drivers in Circuit** or **2–8 in Karmageddon**, one per computer. Use matching desktop builds with [LAN protocol 8](../desktop/lan-rules.json) on shared Wi-Fi or Ethernet. One computer hosts the room. No account or internet connection is needed.
 
 1. Confirm your driver and plate before entering multiplayer. Pick a vehicle and optionally enter a **Driver name**. On the host, choose the active network address if several appear, then **Host game**. The address `127.0.0.1` only works on the same computer.
 2. The host can use **Afrita / Copy** to share the room invitation privately. On each guest computer, choose **Join a game**, then **Líma / Paste** or type the address and six-digit code. If you see the first three numbers of the host’s address already filled in, enter the rest, for example `23 / 123456`. Type the full address if those numbers differ. Include a port only when the invitation shows one. Choose **Join room**. Pasting never connects automatically. During the same session, the game remembers the last address and port, so returning guests usually need only the new six digits.
-3. The host starts once at least two drivers are present. New rooms open on **Circuit**. With eight drivers or fewer, you can switch to **Karmageddon**. In Karmageddon, bots fill the field to six when needed. Circuit runs **one lap** on the host’s choice of eleven tracks. Circuit drivers use factory builds, automatic gears and individual Corner assist settings. Each driver starts with assistance on and can turn it off in the lobby. Keeping it on also helps with pickups and item timing. The host keeps plates, race items, drift and boosts in sync.
+3. The host starts once at least two drivers are present. New rooms open on **Circuit**. With eight drivers or fewer, you can switch to **Karmageddon**. In Karmageddon, bots fill the field to six when needed. Circuit runs **one lap** on the host’s choice of eleven tracks. Circuit drivers use factory builds, automatic gears and individual Corner assist settings. Each driver starts with assistance on and can turn it off in the lobby. The stars below it set your own [Meðbyr / Tailwind](#meðbyr--tailwind). Keeping it on also helps with pickups and item timing. The host keeps plates, race items, drift and boosts in sync.
 4. The round continues when someone opens the pause menu. Circuit results show every driver's place and time. Drivers who left or ran out of time see how far they got. The host chooses **Back to room** to change events or play again. Closing the room disconnects everyone.
 
 Each hosted circuit has a [six-minute time limit](../src/network-circuit-sim.ts). After the winner finishes, everyone else has up to **125 seconds** to finish before that limit.
@@ -317,10 +354,15 @@ npm start
 | `npm run smoke` | Check driver selection, custom plates, three laps at Brekka, retry and exit in a headless browser |
 | `npm run check:warmup` | Line up every long circuit on High, drive both laps past each set-piece and fail on a shader program linked or first used after the countdown starts. Run it after adding a set-piece kind, material or effect. |
 | `npm run check:load-focus` | Blur and hide the window while a race loads, then check that the race opens paused and a hidden window stays silent |
+| `node scripts/check-menu-flow.mjs` | Play the title car's drive-in unseeded and check that the one menu world behind every screen survives a screen change. The `menu` CI step. |
+| `node scripts/check-settings-flow.mjs` | Open Settings over the menu world and change a value where it stands. The `settings` CI step. |
 | `npm run check:duel` and `npm run check:portable` | Complete two human turns through the menus in Chrome |
 | `node scripts/check-results.mjs --portable` | Test held and rapidly tapped controller buttons across cup, Drift, Karmageddon and driver handoff results. |
 | `node scripts/check-drivers.mjs --portable` | Check first-drive selection, cancellation, cover art, custom lettering, bike tuning, retry and re-entry offline |
+| `node scripts/check-handicap.mjs` | Fill the Meðbyr / Tailwind stars by keyboard in one and two seats, check the layout in four window shapes and finish boosted races without a record |
+| `node_modules/.bin/tsx scripts/sweep-handicap.ts` | Drive every circuit, valley route and Road 624 at every Tailwind step with four drivers. Set `SANDUR_COURSES=5` for the long layouts. |
 | `node scripts/check-racing-audio.mjs` | Render the engine and item cues in Electron. Add `--portable` to test the offline Web Audio graph. |
+| `node scripts/check-world-sound.mjs` | Play Free Roam, drift, Karmageddon, the sheep story, the plane, the valley tour and a race through a tunnel, and check in each that the valley sounds, that the mountain answers the horn and that the sound code stays under 4 ms a frame. It drives the version 5 courses, which have the tunnel. |
 | `node scripts/check-languages.mjs` | Open a clean offline profile, check Icelandic at first launch and switch both ways at four screen sizes. |
 | `node scripts/check-rain.mjs --portable` | Check sky selection, all three cameras, Photo mode, drop counts, retry, settings and separate saved skies |
 | `node scripts/check-duel.mjs --portable --rain` | Run two wet laps with a driver change, ghost and rematch |

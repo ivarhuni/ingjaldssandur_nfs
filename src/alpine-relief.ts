@@ -1,5 +1,6 @@
 import { DataTexture, LinearFilter } from 'three'
 import { elevation } from './elevation'
+import { drain, type Steps } from './steps'
 
 // Reconstruct illumination at the scale of the local survey even when the
 // visible mountain uses 32–64 m triangles. The crop fits inside ÍslandsDEM
@@ -8,11 +9,12 @@ const width = 896, height = 1088, spacing = 14
 const east = width * spacing, south = height * spacing
 let survey: Uint8Array<ArrayBuffer> | undefined
 
-function makeRelief() {
+function* makeRelief(): Steps<Uint8Array<ArrayBuffer>> {
   const pad = 11
   const stride = width + 2 * pad
   const heights = new Float32Array(stride * (height + 2 * pad))
   for (let row = -pad; row < height + pad; row++) {
+    if (row % 32 === 0) yield
     const latitude = 66.04 - ((row + .5) * spacing - south / 2) / 111500
     const offset = (row + pad) * stride + pad
     for (let x = -pad; x < width + pad; x++) {
@@ -30,6 +32,7 @@ function makeRelief() {
       + heights[k-stride*d] + heights[k+stride*d])
   let p = 0
   for (let y = pad; y < height + pad; y++) {
+    if (y % 32 === 0) yield
     const start = y * stride + pad
     for (let i = start; i < start + width; i++) {
       pixels[p++] = encode((heights[i-1] - heights[i+1]) / (3 * spacing))
@@ -41,9 +44,11 @@ function makeRelief() {
   return pixels
 }
 
+/** The survey print ahead of its first use, some rows at a time. */
+export function* reliefSteps(): Steps<void> { survey ??= yield* makeRelief() }
 export function mountainRelief() {
   // Cache the immutable DEM print, never a live scene's texture or source.
-  const texture = new DataTexture(survey ??= makeRelief(),width,height)
+  const texture = new DataTexture(survey ??= drain(makeRelief()),width,height)
   texture.name = 'ÍslandsDEM · local relief and ravines'
   texture.minFilter = texture.magFilter = LinearFilter
   texture.needsUpdate = true

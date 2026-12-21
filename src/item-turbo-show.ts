@@ -1,3 +1,4 @@
+import { running } from './item-seam'
 import type { ItemShow } from './item-show'
 
 // How the Túrbó looks: the twin boost bottles on the roof while held, their
@@ -15,6 +16,6 @@ export const turboShow:ItemShow = {
   color:0xffc147,
   mount:'turbo',
   car(state,view){
-    if(state.active==='turbo')view.model?.animate(view.motion ? view.time : 0,1)
+    if(running(state,'turbo'))view.model?.animate(view.motion ? view.time : 0,1)
   },
 }

@@ -334,7 +334,7 @@ export function loadDebrisPhysics(load: () => Promise<RapierApi> = importRapier)
       const api = await load()
       await api.init()
       // A small pile proves the module runs before any town relies on it,
-      // and warms every contact path in the menu: the first step of a
+      // and warms every contact path before play. The first step of a
       // session otherwise costs about 40 ms, a hitch on the first break.
       warmUp(api)
       physics = api
@@ -348,14 +348,20 @@ export function loadDebrisPhysics(load: () => Promise<RapierApi> = importRapier)
   return loading
 }
 
-/**
- * Boot entry: start the physics unless this session forces the arcs
- * ('arcs') or a failed start ('fail') through sessionStorage
- * 'sandur.debris', which the release checks and the timing A/B use.
- */
+// The release checks can force the arcs or a failed start.
+function debrisOverride() {
+  try { return globalThis.sessionStorage?.getItem('sandur.debris') } catch { return null }
+}
+
+/** Fetch the module while players choose seats. Importing it does not
+ * initialize WebAssembly or run the warm-up simulation during a menu. */
+export async function fetchDebrisModule() {
+  if (loading || debrisOverride() || typeof WebAssembly !== 'object') return
+  try { await importRapier() } catch { /* The town can still start with arcs. */ }
+}
+
 export function startDebrisPhysics(): Promise<DebrisBackend> {
-  let forced: string | null = null
-  try { forced = globalThis.sessionStorage?.getItem('sandur.debris') ?? null } catch { /* storage blocked */ }
+  const forced = debrisOverride()
   if (forced === 'arcs') { failure = 'arcs forced'; return Promise.resolve('arcs') }
   if (forced === 'fail') return loadDebrisPhysics(() => Promise.reject(new Error('physics start forced to fail')))
   return loadDebrisPhysics()

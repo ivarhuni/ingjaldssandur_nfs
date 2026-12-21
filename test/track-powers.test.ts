@@ -259,8 +259,8 @@ test('race effects clear on event suppression, cooldown, camera overtake and res
   const gate=race.items.gates[1]
   gate.cooldown=.4
   fx.update(race,race,true,true)
-  // The prime draw also reveals the blast kit.
-  assert.equal(fx.root.children.filter(c=>c.visible).length,8)
+  // The prime draw also reveals the blast kit and the hot-shot kit.
+  assert.equal(fx.root.children.filter(c=>c.visible).length,9)
   fx.update(race,race,true)
   assert.equal(cogs(fx).count,2)
   assert.equal(sparks(fx).count,0)

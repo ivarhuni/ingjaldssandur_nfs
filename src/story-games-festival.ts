@@ -762,14 +762,15 @@ function flag(c:Pen,t:number,swing:number,ready:boolean,motion:boolean,move:numb
   poly(c,edge,'',ink,5)
   if(ready)waveCue(c,t,move,motion)
   c.restore()
-  // Aron's blue racing sleeve with the yellow lightning emblem.
-  paint(c,fixed('M895 492 L842 431 L888 387 L985 450 L986 492Z'),'#174da8',ink,5)
-  paint(c,fixed('M895 413 L958 452 L912 433 L903 441 L877 426Z'),'#2cc6f3','')
+  // Aron's orange rally sleeve: a dark cuff and the knitted band of gold diamonds.
+  paint(c,fixed('M895 492 L842 431 L888 387 L985 450 L986 492Z'),'#ff631f',ink,5)
+  paint(c,fixed('M895 413 L958 452 L912 433 L903 441 L877 426Z'),'#ff9a63','')
   paint(c,fixed('M843 423 Q807 414 816 384 Q803 370 812 360 Q812 341 841 342 L864 342 Q883 344 880 361 Q895 362 890 380 L897 404 L865 429Z'),
     '#f8f5de',ink,5)
   paint(c,fixed('M816 384 L846 385 Q855 377 845 366 L813 365 M879 360 L860 361 Q848 365 858 388'),'',ink,4)
-  poly(c,[838,429,894,392,905,408,853,449],'#ec423d')
-  poly(c,[908,425,927,423,914,438,930,435,901,461,910,444,898,446],gold,ink,2)
+  poly(c,[838,429,894,392,905,408,853,449],ink)
+  poly(c,[939,424,959,436,925,490,900,488],cream)
+  for(const [x,y] of [[940,443],[927,464]])poly(c,[x-5,y+8,x+6,y+4,x+5,y-8,x-6,y-4],gold)
   c.restore()
 }
 

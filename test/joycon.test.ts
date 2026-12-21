@@ -66,7 +66,10 @@ for (const joy of ['left','right'] as const) {
     i.poll()
     assert.deepEqual(i.actions(),['camera','pause','confirm'])
     assert.deepEqual(i.drive(),{steer:0,throttle:1,brake:0,clutch:0,handbrake:true,boost:false,
-      shiftUp:true,shiftDown:true,reset:true,item:true})
+      shiftUp:true,shiftDown:true,reset:true,item:true,itemHold:true,itemAuto:true})
+    const held=i.drive()
+    assert.equal(held.item,false)
+    assert.equal(held.itemHold,true)
     assert.equal(i.drive().reset,false)
   })
 
@@ -240,7 +243,7 @@ test('native SDL mini mode preserves the outer shoulder and trigger on each side
     i.poll()
     assert.equal(i.singleJoyCon,true)
     assert.deepEqual(i.drive(),{steer:1, throttle:1, brake:0, boost:true, clutch:0, handbrake:true,
-      shiftUp:true, shiftDown:true, reset:false,item:false})
+      shiftUp:true, shiftDown:true, reset:false,item:false,itemAuto:true})
   }
 })
 

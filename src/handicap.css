@@ -1,0 +1,170 @@
+/* Meðbyr / Tailwind: a wide gold row of stars, one per ten percent. The
+   same control sits in driver select, in the split setup and in a room. */
+.wind-control {
+  --gold:#ffcb45;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:stretch;gap:0;padding:0;
+  color:#f7fafc;background:linear-gradient(165deg,#12304af5,#071726f5 70%);
+  border:2px solid color-mix(in srgb,var(--gold) 62%,transparent);box-shadow:0 .5em 1.4em #02081266;
+}
+.wind-control>i {display:grid;place-items:center;width:2.5em;height:auto;color:var(--gold);background:#1b354e}
+.wind-control>i svg {width:1.65em;height:1.65em;stroke-width:3}
+.wind-body {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.22em;padding:.34em .5em .4em;min-width:0}
+.wind-name {display:flex;align-items:center;gap:.4em;font:italic 800 1.18em/1 var(--display);text-transform:uppercase;white-space:nowrap}
+.wind-name svg {width:1.15em;height:1.15em;color:var(--gold);stroke-width:2.6}
+.wind-name em {font:inherit;color:var(--gold);font-variant-numeric:tabular-nums;min-width:2.6em;text-align:left}
+.wind-stars {display:flex;justify-content:center;gap:.14em}
+.wind-star {display:block;width:1.9em;height:1.9em;color:#1a344c}
+.wind-star svg {display:block;width:100%;height:100%;fill:currentColor;stroke:#6f90aa;stroke-width:1.5;overflow:visible}
+.wind-star.on {color:var(--gold)}
+.wind-star.on svg {stroke:#8a5a00;filter:drop-shadow(0 0 .28em #ffcb4588)}
+.wind-star.pop {animation:wind-pop .42s cubic-bezier(.2,1.6,.4,1)}
+@keyframes wind-pop {from {transform:scale(.2) rotate(-70deg)} 60% {transform:scale(1.35) rotate(8deg)} to {transform:none}}
+.wind-control[data-wind="0"] .wind-name em {color:#c2d3e3}
+.wind-control>i:hover {color:var(--navy);background:var(--ice)}
+.wind-control:hover {border-color:white}
+.wind-control:focus {background:var(--focus);border-color:white}
+.wind-control:focus>i {color:white;background:#992c18}
+.wind-control:focus .wind-name :is(svg,em) {color:#fff2c4}
+.wind-control:focus .wind-star:not(.on) {color:#7e2413}
+.wind-control:focus .wind-star:not(.on) svg {stroke:#ffc1ad}
+
+/* Driver select: one low row under the chin, clear of the card, the smile
+   and the name. Small and tall windows stack the word over the stars. */
+@media (orientation:landscape) and (min-height:501px) {
+  .driver-room .wind-body {flex-direction:row;gap:.9em;padding:.42em .5em}
+  .driver-room .wind-star {width:2em;height:2em}
+}
+.driver-room .wind-control {
+  position:absolute;z-index:1;font-size:clamp(12px,min(1.5vw,2.45vh),2.3rem);
+  bottom:calc(100vh - var(--stage) + 20.2vh);width:min(40vw,27em);
+  left:calc(var(--edge) + var(--roster) + (100vw - 2*var(--edge) - var(--roster) + min(var(--edge),3.45vw))/2);transform:translateX(-50%);
+}
+.driver-room .wind-control:focus {outline:var(--frame) solid var(--ice)}
+@media (orientation:landscape) and (max-height:500px) {
+  .driver-room .stat-card {font-size:clamp(9px,1.35vw,11px)}
+  .driver-room .wind-control {left:calc(var(--edge) + var(--roster) + 1.6vw);transform:none;width:min(24vw,19em);
+    bottom:calc(100vh - var(--stage) + 21.4vh);font-size:clamp(10px,min(1.35vw,2.5vh),2rem)}
+  .driver-room .wind-control>i {width:2em}
+  .driver-room .wind-body {padding-inline:.25em}
+}
+@media (orientation:portrait) {
+  .driver-room .wind-control {
+    left:2vw;top:27.2vh;bottom:auto;transform:none;width:47vw;font-size:clamp(11px,min(2.7vw,1.62vh),1.7rem);
+  }
+  .driver-room .wind-control>i {width:2.1em}
+  .driver-room .wind-name {gap:.3em;font-size:1.1em}
+  .driver-room .wind-name em {min-width:0}
+  .driver-room .wind-star {width:1.65em;height:1.65em}
+}
+
+/* LAN room: one more row of the same height as the others. */
+.lan-options .wind-control {
+  height:5.68vh;min-height:2em;font-size:1em;background:none;box-shadow:none;border:0;border-top:1px solid #9ec5db38;
+}
+.lan-options .wind-control>i {width:2.1em;background:none;color:#91aabe}
+.lan-options .wind-control>i svg {width:1.1em;height:1.1em}
+.lan-options .wind-body {flex-direction:row;justify-content:space-between;gap:.5em;padding:0 .4em}
+.lan-options .wind-star {width:1.6em;height:1.6em}
+.lan-options .wind-control:focus {background:var(--focus);box-shadow:inset 4px 0 white;outline:0}
+.lan-options .wind-control:focus>i {color:white;background:none}
+.lan-layout:has(.lan-grid) .wind-control {min-height:0}
+@media (orientation:landscape) and (max-width:800px) {
+  .lan-options .wind-control>i {width:1.5em}
+  .lan-options .wind-body {gap:.2em;padding:0 .1em}
+  .lan-options .wind-name {font-size:1.02em;gap:.25em}
+  .lan-options .wind-name em {min-width:0}
+  .lan-options .wind-star {width:1.2em;height:1.2em}
+}
+.lan-grid li .wind-badge {margin-left:0;font-size:.86em}
+@media (orientation:landscape) and (max-height:460px) {
+  .lan-layout:has(.lan-grid) {top:14.5vh;bottom:3vh}
+  .lan-layout:has(.lan-grid) .lan-options {gap:.65vh}
+}
+@media (orientation:portrait) {
+  .lan-layout:has(.lan-grid) .wind-control {height:clamp(28px,4.15vh,46px)}
+  .lan-layout:has(.lan-grid) .lan-options {gap:.42vh}
+  .lan-grid:has(li:nth-child(9)) li {height:max(20px,2.35vh)}
+  .lan-options .wind-name em {min-width:0}
+}
+
+/* The gust: a gold bar that blows out of the last lit pip. Its length is the
+   step's share of the pips behind it, so ten percent looks like ten percent. */
+.stat-card .pips {position:relative;margin-right:calc(var(--wind,0)*4.9em);transition:margin-right .34s cubic-bezier(.2,1.3,.4,1)}
+.pip-gust {
+  --lit:0;
+  position:absolute;left:calc(var(--lit)*.98em - .06em);width:calc(var(--lit)*.98em*var(--wind,0));height:.8em;
+  border-radius:.12em;transform:skew(-14deg);transition:width .34s cubic-bezier(.2,1.3,.4,1);
+  background:repeating-linear-gradient(90deg,#fff3 0 .12em,transparent .12em .44em),linear-gradient(#ffe48a,#ffb321);
+  box-shadow:0 0 .5em #ffcb4588;
+}
+.stat-card:not([data-wind]) .pip-gust,.stat-card[data-wind="0"] .pip-gust {box-shadow:none}
+.pips[data-pips="1"] .pip-gust {--lit:1}
+.pips[data-pips="2"] .pip-gust {--lit:2}
+.pips[data-pips="3"] .pip-gust {--lit:3}
+.pips[data-pips="4"] .pip-gust {--lit:4}
+.pips[data-pips="5"] .pip-gust {--lit:5}
+/* Aron's star rides on the tip of his gust. */
+.stat-card .pip-star {transform:translateX(calc(var(--wind,0)*4.9em));transition:transform .34s cubic-bezier(.2,1.3,.4,1)}
+/* Split setup: the same card as five little level meters on the portrait,
+   and the stars as a slim row between the driver and the vehicle. */
+.stat-card.meters {
+  top:auto;bottom:.7vh;right:.7vh;display:flex;align-items:stretch;gap:.45em;
+  padding:.4em .45em .4em .4em;font-size:clamp(9px,min(1.15vw,1.95vh),1.6rem);
+}
+.stat-card.meters .stat-card-head {padding:0 .42em 0 0;margin:0;border-bottom:0;border-right:2px solid color-mix(in srgb,var(--tier) 38%,transparent)}
+.stat-card.meters .stat-card-head strong,.stat-card.meters .stat-name {display:none}
+.stat-card.meters .tier-badge svg {width:100%;height:100%}
+.stat-card.meters ul {display:flex;align-items:flex-end;gap:.32em}
+.stat-card.meters li {display:flex;flex-direction:column;align-items:center;gap:.22em}
+.stat-card.meters li>svg {width:1.5em;height:1.5em;padding:.24em}
+.stat-card.meters .pips {flex-direction:column-reverse;gap:.1em;margin:calc(var(--wind,0)*2.5em) 0 0;transition:margin-top .34s cubic-bezier(.2,1.3,.4,1)}
+.stat-card.meters .pip {width:1.15em;height:.4em;transform:none}
+.stat-card.meters .pip-star {width:1.15em;height:1.15em;margin:0 0 .04em;color:#ffcb45;transform:translateY(calc(var(--wind,0)*-2.5em))}
+.stat-card.meters .pip-star svg {width:100%;height:100%;stroke-width:1.2}
+.stat-card.meters:not([data-tier=S]) .pips::after {width:1.15em;height:1.19em}
+.stat-card.meters .pip-gust {
+  left:0;bottom:calc(var(--lit)*.5em - .05em);width:100%;height:calc(var(--lit)*.5em*var(--wind,0));transform:none;
+  transition:height .34s cubic-bezier(.2,1.3,.4,1);
+}
+.split-seat .wind-control {
+  --gold:#ffcb45;
+  grid-template-columns:10% minmax(0,1fr) 10%;font-size:max(12px,min(1.5vw,2.5vh));color:#f7fafc;
+  background:#0d2439;box-shadow:none;border:0;border-block:1px solid #35536c;
+}
+.split-seat .wind-control>i {width:100%;height:100%;background:none;color:var(--team)}
+.split-seat .wind-control>i svg {width:min(2vw,3.65vh);height:4vh;stroke-width:3;transform:none}
+.split-seat .wind-body {flex-direction:row;justify-content:center;gap:min(1em,1.6vw);padding:0 .2em}
+.split-seat .wind-name em {min-width:2.4em}
+@media (orientation:landscape) and (max-height:500px) {
+  .split-seat .wind-control {font-size:clamp(10px,min(1.36vw,3vh),2rem)}
+  .split-seat .wind-star {width:1.7em;height:1.7em}
+  .stat-card.meters {font-size:7.4px;bottom:.2vh}
+  .split-seat {grid-template-rows:minmax(0,1fr) 8.4vh 10vh}
+  .split-seat .split-driver {grid-template-rows:minmax(0,1fr) 9.4vh}
+}
+.split-seat .wind-control:is(:focus,:hover) {background:var(--focus);box-shadow:inset .38rem 0 white}
+.split-seat .wind-control:is(:focus,:hover)>i {color:white}
+.split-seat .wind-control:is(:focus,:hover) .wind-star:not(.on) {color:#7e2413}
+
+@media (orientation:portrait) {
+  .driver-room .stat-card .pips {margin:calc(var(--wind,0)*2.5em) 0 0}
+  .driver-room .pip-gust {left:0;bottom:calc(var(--lit)*.5em - .05em);width:1em;height:calc(var(--lit)*.5em*var(--wind,0));transform:none;
+    transition:height .34s cubic-bezier(.2,1.3,.4,1)}
+  .driver-room .stat-card .pip-star {transform:translateY(calc(var(--wind,0)*-2.5em))}
+}
+
+/* The badge beside a boosted driver's name. */
+.wind-badge {
+  display:inline-flex;align-items:center;gap:.24em;padding:.14em .42em .16em .3em;vertical-align:middle;white-space:nowrap;
+  font:italic 800 .78em/1 var(--display);letter-spacing:0;color:#2b1a00;background:linear-gradient(#ffe07c,#ffb927);border-radius:.3em;
+}
+.wind-badge svg {width:1.1em;height:1.1em;stroke-width:2.8;color:inherit}
+.wind-badge b,.standings .wind-badge b {font:inherit;color:inherit;width:auto;min-width:0;margin:0;padding:0}
+.standings .wind-badge {margin-left:.6em}
+.loadout .pilot .wind-badge {font-size:.82em}
+.loadout .pilot .wind-badge svg {width:1.1em;height:1.1em}
+@media (max-width:700px) {
+  .loadout .pilot .wind-badge {display:none}
+}
+.wind-note {display:flex;align-items:center;justify-content:center;gap:.5em;margin:.5em 0 0;color:#ffe3a0;font-size:max(12px,min(1.5vw,2.3vh))}
+.wind-note svg {flex:none;width:1.3em;height:1.3em;color:#ffcb45}

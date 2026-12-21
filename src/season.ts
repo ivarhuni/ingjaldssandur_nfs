@@ -252,18 +252,48 @@ function applyToMaterial(material: T.Material, kind: string) {
   material.needsUpdate = true
 }
 
-// Called as each stage is assembled, before prewarming its programs. The
-// stage is rebuilt on season changes. Only named landscape surfaces opt in.
-export function applySeason(root: T.Object3D, light: SkyLight, winter: boolean) {
-  if (!winter && light !== 'sunset') return
+function landscapeMaterials(root:T.Object3D, light:SkyLight, winter:boolean, visit:(material:T.Material, kind:string)=>void) {
   root.traverse(node => {
     if (!(node instanceof T.Mesh)) return
     const kind = treatment(node.name,winter,light)
     if (!kind) return
     if (node.name==='Sedge and meadow grasses' && node.customDepthMaterial)
-      applyToMaterial(node.customDepthMaterial,kind)
+      visit(node.customDepthMaterial,kind)
     if (Array.isArray(node.material)) {
-      for (const material of node.material) applyToMaterial(material,kind)
-    } else applyToMaterial(node.material,kind)
+      for (const material of node.material) visit(material,kind)
+    } else visit(node.material,kind)
   })
+}
+
+// Called as each stage is assembled, before prewarming its programs. The
+// stage is rebuilt on season changes. Only named landscape surfaces opt in.
+export function applySeason(root: T.Object3D, light: SkyLight, winter: boolean) {
+  if (winter || light === 'sunset') landscapeMaterials(root,light,winter,applyToMaterial)
+}
+
+/** A winter flashback on a spring stage. Preserve the terrain, vegetation
+ * uniforms, depth passes and existing material hooks. Only the two cuts
+ * change programs. Calling the returned function with false releases it. */
+export function winterFlashback(root:T.Object3D, light:SkyLight) {
+  const changes=new Map<T.Material,string>()
+  landscapeMaterials(root,light,true,(material,kind)=>{
+    if(!installed.has(material))changes.set(material,kind)
+  })
+  const restore:(()=>void)[]=[]
+  return (winter:boolean)=>{
+    if(!winter) {
+      for(const undo of restore)undo()
+      restore.length=0
+    } else if(!restore.length)for(const [material,kind] of changes) {
+      if(installed.has(material))continue
+      const {onBeforeCompile,customProgramCacheKey}=material
+      applyToMaterial(material,kind)
+      restore.push(()=>{
+        material.onBeforeCompile=onBeforeCompile
+        material.customProgramCacheKey=customProgramCacheKey
+        installed.delete(material)
+        material.needsUpdate=true
+      })
+    }
+  }
 }

@@ -1,12 +1,15 @@
 import './bindings.css'
 import { deviceName, keyboardAction, actionLabel as label } from './input'
 import { tr } from './i18n'
+import { EASE_OUT } from './flow'
 import type { Action, Inputs, Profile } from './input'
 
 const analog: Action[] = ['steer','throttle','brake','clutch']
-const drive: Action[] = ['throttle','brake','clutch','handbrake','item','itemBack','boost','shiftUp','shiftDown','reset','camera','pause','restart']
+const drive: Action[] = ['throttle','brake','clutch','handbrake','item','itemBack','itemNext','boost','shiftUp','shiftDown','reset','camera','pause','restart']
 const navigation: Action[] = ['confirm','back','up','down','left','right']
 const stickDirection: Partial<Record<Action,string>> = {up:'↑', down:'↓', left:'←', right:'→'}
+// The hint line may come bare (the hints only) or in its footer.
+const footed = (footer: string) => footer.trimStart().startsWith('<footer') ? footer : '<footer>' + footer + '</footer>'
 const escape = (value: string) => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 
 export function navigateBindings(host: HTMLElement, direction: 'up'|'down'|'left'|'right'|'back'): boolean {
@@ -74,7 +77,13 @@ const telemetry = () => `
     </div>`).join('')}
   </aside>`
 
-export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => void): () => void {
+// shell: the menu's shared heading and hint line (decision 6.6). With it the
+// editor stands on the world like every other settings page: the shared
+// heading (the row's picture flies into it) and the hint line are the host's
+// own children, the backdrop is the world's bench view under a scrim, the
+// rows deal in and one slab follows focus. Without it the editor keeps its
+// own heading and backdrop.
+export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => void, shell?: {head: string, footer: string}): () => void {
   const profiles: Record<Profile,string> = {
     keyboard:tr('Keyboard','Lyklaborð'), controller:tr('Controller','Fjarstýring'), wheel:tr('Wheel & pedals','Stýri og pedalar'),
   }
@@ -85,13 +94,13 @@ export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => voi
   // receives it. Keep the pad whose assignments the player is looking at.
   let pad=inputs.controller
   let edit: Action | undefined
-  let prompt = false, frame = 0, listening = false, lastDevices = '', focus = ''
-  el.innerHTML = `<section class="io-screen" aria-label="${tr('Control settings','Stillingar stýringa')}">
+  let prompt = false, frame = 0, listening = false, lastDevices = '', focus = '', dealt = false
+  el.innerHTML = `<section class="io-screen${shell?' io-shelled':''}" aria-label="${tr('Control settings','Stillingar stýringa')}">
     <div class="io-shell">
-      <div class="io-heading"><h1>${tr('Controls','Stýringar')}</h1><div data-devices></div></div>
+      <div class="io-heading">${shell?'':'<h1>'+tr('Controls','Stýringar')+'</h1>'}<div data-devices></div></div>
       <div class="io-layout"><div class="io-panel"></div>${telemetry()}</div>
       <div class="io-bottom"><span role="status" aria-live="polite"></span><span data-save></span></div>
-    </div></section>`
+    </div></section>${shell?shell.head+footed(shell.footer):''}`
   const screen = el.querySelector<HTMLElement>('.io-screen')!
   const panel = screen.querySelector<HTMLElement>('.io-panel')!
   const info = screen.querySelector<HTMLElement>('[role=status]')!
@@ -178,10 +187,27 @@ export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => voi
           'Ýttu á takka til að tengjast. Notaðu vinstri pinna eða örvatakka í valmyndum.')
       : tr('Assign each wheel, pedal or shifter separately. Start with all controls at rest.',
         'Stilltu stýrið, hvern pedala og gírstöngina fyrir sig. Byrjaðu með allt í hvíld.')
+    if (shell) {
+      // One slab glides under the focused binding (src/flow.ts listens for focus on #ui).
+      const grid = panel.querySelector<HTMLElement>('.io-grid')
+      if (grid) {
+        grid.dataset.slab = ''
+        grid.insertAdjacentHTML('afterbegin','<i class="slab" aria-hidden="true"></i>')
+        if (!dealt) deal([...panel.querySelectorAll<HTMLElement>('.io-tabs > button, .io-grid > button, .io-panel > .io-tools > button')])
+      }
+    }
     const buttons = Array.from(panel.querySelectorAll('button'))
     const selected = buttons.find(b => b.dataset.io === target) ?? buttons[0]
     selected.focus({ preventScroll:true })
     selected.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+
+  // The rows deal in from the right once, as on every settings page.
+  function deal(rows: HTMLElement[]) {
+    dealt = true
+    const dx = 5*innerWidth/100
+    rows.forEach((row,i)=>row.animate([{translate:dx+'px 0',opacity:0},{translate:'0 0',opacity:1}],
+      {duration:430,delay:90+Math.min(i,12)*30,easing:EASE_OUT,fill:'backwards'}))
   }
 
   // False only while every connected controller lacks a vibration output.

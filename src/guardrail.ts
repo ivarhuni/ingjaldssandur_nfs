@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { galvanized, type ValleySky } from './galvanized'
 import type { Frame } from './road'
@@ -45,7 +46,7 @@ class Section {
     g.setAttribute('color',new T.Float32BufferAttribute(this.tint,3))
     g.setAttribute('reflector',new T.Uint8BufferAttribute(this.reflector,1))
     g.setIndex(this.indices)
-    g.computeVertexNormals()
+    fastNormals(g)
     return g
   }
 }

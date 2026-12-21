@@ -4,8 +4,11 @@ import { test } from 'node:test'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import { ChristmasDrive } from '../src/christmas-drive'
 import { FlightPlay, flightIntro } from '../src/flight-play'
+import { heliCues } from '../src/flight-heli-cues'
 import { flightTitle } from '../src/flight-routes'
-import { RoadworksPlay } from '../src/roadworks-play'
+import { roadworksCues } from '../src/roadworks-voice'
+import { bakeryLines } from '../src/bakery-voice'
+import { rivalLines } from '../src/kappakort-lines'
 import { kubbTeams } from '../src/kubb-match'
 import { atlasIds } from '../src/story-atlas'
 import { storyBook } from '../src/story-book'
@@ -15,8 +18,9 @@ import { RoamDrive } from '../src/roam-drive'
 import { StoryPlay } from '../src/story-play'
 import { terrainFor } from '../src/terrain-height'
 import { StoryVoice, storyVoiceId } from '../src/story-voice'
-import { storyVoiceClips } from '../src/story-voices'
+import { storyVoiceClips, voiceParts } from '../src/story-voices'
 import { wildlifeConversation } from '../src/wildlife-hud'
+import { radioItems } from '../src/radio-items'
 
 test('each line has one local Icelandic MP3 in either caption language', t => {
   const previous = isIcelandic() ? 'is' : 'en'
@@ -63,20 +67,23 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
   }
   setLanguage('is')
   for (const id of atlasIds) {
-    // Ljósin á Sæbóli ships with captions until its lines are recorded.
+    // Ljósin á Sæbóli has no map recording. Its call is in the chapter's part.
     if (id === 'plough') {
-      assert.equal(Object.keys(clips).some(key=>key.includes('plough')),false)
+      assert.ok(!clips['pin-plough'])
+      if(clips['plough-b1'])assert.equal(clips['plough-b1'].speaker,'betty')
       continue
     }
     expectClip('pin-'+id,'arelia')
     if (id === 'year') continue
-    if (id === 'christmas' || id === 'roadworks') {
-      const scene = id === 'christmas' ? new ChristmasDrive(false)
-        : new RoadworksPlay({stations:[30,60,90],lanes:[-2,0,2]},false)
+    if (id === 'christmas') {
+      const scene = new ChristmasDrive(false)
       for (let i=1;scene.phase==='intro';i++) {
         expectClip(`host-${id}-${i}`,scene.line.speaker,scene.line.text)
         scene.advance()
       }
+    } else if (id === 'roadworks') {
+      // The road crew's cue table names every clip, its speaker and its words.
+      for (const cue of roadworksCues) expectClip(cue.id,cue.speaker,cue.is)
     } else if (id === 'kubb') {
       kubbTeams.forEach(({captain},i)=>expectClip('host-kubb-'+(i+1),captain))
     } else if (id === 'heli' || id === 'plane' || id === 'haywing') {
@@ -86,18 +93,41 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
       const hosts = {bakery:'gummi',shepherd:'kristjan',fishing:'halli',birds:'betty',
         quad:'arelia',six:'gummi',sled:'kristjan'}
       expectClip('host-'+id+'-1',hosts[id],id==='birds'?wildlifeConversation(true,false):undefined)
+      if (id === 'bakery') for (const line of bakeryLines.slice(1)) expectClip(line.id, line.speaker, line.is)
     }
   }
   expectClip('host-birds-outro-1','betty',wildlifeConversation(true,true))
   const plane = new FlightPlay('plane',()=>0,false)
   plane.phase='outro'
   expectClip('host-plane-outro-1',plane.line.speaker,plane.line.text)
+  // Þyrlubjörgun: every row of the cue table past the two intro lines, which
+  // flightIntro covered above; the closing line matches the outro caption.
+  for (const cue of heliCues.slice(2)) expectClip(cue.id,cue.speaker,cue.is)
+  const heli = new FlightPlay('heli',()=>0,false)
+  heli.phase='outro'
+  assert.equal(clips['host-heli-outro-1'].text,heli.line.text)
   const christmas = new ChristmasDrive(false)
   christmas.phase='drive'
   christmas.leg=3
   expectClip('host-christmas-drive-4',christmas.line.speaker,christmas.line.text)
   christmas.phase='finale'
   expectClip('host-christmas-finale-1',christmas.line.speaker,christmas.line.text)
+  for(const racer of ['gummi','gudni','mundi','siggi','halla','kristjan','halli','logi','eyrun'] as const) {
+    const {name,boast,grace}=rivalLines(racer)
+    for(const word of racer==='mundi'?[boast,grace]:[name,boast,grace]) {
+      expectClip(word.cue,word.who,word.is)
+      assert(clips[word.cue].duration<=word.hold!,word.cue)
+    }
+  }
+  // Útvarp Sandur: all 37 items, each within the length its table allows.
+  for (const item of radioItems) {
+    expectClip(item.id,'sigurvins',item.is)
+    assert(clips[item.id].duration<=item.limit,item.id+' is '+clips[item.id].duration+' s')
+  }
+  // Each unit checks its own words against the script. Check every new file
+  // here too, including lines in play rather than a film.
+  for(let n=1;n<=7;n++)for(const [id,clip] of Object.entries(voiceParts['saga-a'+n]))
+    expectClip(id,clip.speaker,clip.text)
   assert.deepEqual(new Set(Object.keys(clips)),ids)
   assert.deepEqual(new Set(readdirSync(dir).filter(f=>f.endsWith('.mp3'))),new Set([...ids].map(id=>id+'.mp3')))
 })
@@ -341,6 +371,24 @@ test('flight dialogue advances on a natural end and waits for the players before
   }
 })
 
+
+test('a heli flight plays the cue table row the director points at, and its own closing line',()=>{
+  const {voice,reads}=fixture()
+  heliCues.forEach((cue,index)=>{
+    voice.activity('heli','drive',index,cue.radio)
+    assert.equal(reads.at(-1)?.id,cue.id)
+  })
+  voice.activity('heli','outro',0,false)
+  assert.equal(reads.at(-1)?.id,'host-heli-outro-1')
+  const before=reads.length
+  voice.activity('heli','drive',-1,false)
+  voice.activity('plane','drive',0,false)
+  voice.activity('haywing','outro',0,false)
+  assert.equal(reads.length,before)
+  voice.activity('plane','outro',0,false)
+  assert.equal(reads.at(-1)?.id,'host-plane-outro-1')
+  voice.clear()
+})
 
 test('a carried bonfire call is heard once to its end, over the handset, before the arrival call',async t=>{
   const clips=storyVoiceClips

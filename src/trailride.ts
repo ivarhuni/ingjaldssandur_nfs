@@ -57,10 +57,14 @@ export class Trailride implements FieldMode {
   private orbit=0
   private time=0
   private ended=false
+  private readonly tune
+  // Surtur's place in the garage, with the engine of this machine.
+  private readonly ride
 
   constructor(private readonly ctx:FieldContext,resume:boolean,confirm:()=>string,readonly kind:TrailKind) {
     const land=terrainFor(ctx.track)
-    const tune=ctx.tune(ctx.car)
+    const tune=this.tune=ctx.tune(ctx.car)
+    this.ride={...ctx.car,voice:kind}
     this.play=new TrailDrive(kind,ctx.car,tune,resume)
     this.run=this.play.run
     const model=this.model=makeTrailVehicle(kind,ctx.car,tune,ctx.ground,ctx.driverHero,()=>this.play.altitude>0)
@@ -142,7 +146,7 @@ export class Trailride implements FieldMode {
     if(this.ended)return
     this.draw(dt)
     ctx.motor?.(dt,Math.abs(run.speed),run.braking?0:input.throttle,
-      input.handbrake&&Math.abs(run.speed)>6,run.impact,run.boosting)
+      input.handbrake&&Math.abs(run.speed)>6,run.impact,run.boosting,this.ride,this.tune,run)
   }
   dispose() {this.ended=true;this.hud.dispose()}
 }

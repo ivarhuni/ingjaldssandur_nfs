@@ -1,5 +1,10 @@
 import { tr } from './i18n'
 import { storyBook, storyTitle } from './story-book'
+import { neonHex, neonSite, type NeonPlace } from './neon-save'
+import { neonPicture } from './neon-art'
+import { sagaChapters, sagaPath, type SagaPath } from './saga-chapters'
+import { pullText, sagaStrip, stepPicture, stepTitle, switchOf } from './saga-trail'
+import { atlasSigns, atlasTrail, lampLit, leverPoints, nightDefs, nightPaint, nightSky, nightVeil, stepPin } from './story-atlas-night'
 
 export const atlasIds = [
   'year', 'christmas', 'roadworks', 'shepherd', 'fishing', 'birds',
@@ -37,7 +42,7 @@ function places():Record<AtlasId,Place> {
     quad:[tr('Quad bike','Fjórhjól'),'Brekka',tr('Find the lost bells.','Finndu týndu bjöllurnar.')],
     six:[tr('Six-wheeler','Sexhjól'),'Ástún',tr('Help Gummi at his workshop.','Hjálpaðu Gumma á verkstæðinu.')],
     sled:[tr('Snowmobile','Snjósleði'),'Sandsheiði',tr('Follow the star trail.','Fylgdu stjörnuslóðinni.')],
-    heli:[tr('Helicopter rescue','Þyrlubjörgun'),strip,tr('Find the lost crates and lift them home.','Finndu týndu kassana og hífðu þá heim.')],
+    heli:[tr('Helicopter rescue','Þyrlubjörgun'),strip,tr('Fetch Gummi’s wheel and rescue Kolla’s lamb.','Sæktu hjólið hans Gumma og bjargaðu lambinu hennar Kollu.')],
     plane:[tr('Air mail','Flugpóstur'),strip,tr('Deliver mail to the farms.','Fljúgðu með póst á bæina.')],
     haywing:[tr('Hay wings','Heyflug'),strip,tr('Catch the updrafts and paint the sky.','Gríptu uppstreymið og skreyttu himininn.')],
     plough:[tr('Lights at Sæból','Ljósin á Sæbóli'),'Sæból',tr('Plough the road so Bettý can light up.','Ryðjið veginn svo Bettý geti kveikt ljósin.')],
@@ -56,6 +61,10 @@ function at(x:number,y:number,art:string,scale=1) {
 }
 function wheel(x:number,y:number,r:number) {
   return `<circle cx="${x}" cy="${y}" r="${r}" fill="${ink}" stroke="#f9f6d8" stroke-width="1.6"/><circle cx="${x}" cy="${y}" r="${r*.46}" fill="#b2d5dd" stroke="none"/>`
+}
+// An RAF roundel with its yellow ring, squashed a little for the three-quarter view.
+function roundel(x:number,y:number,s:number) {
+  return `<g stroke="none" transform="translate(${x} ${y}) scale(${s} ${+(s*.72).toFixed(2)})"><circle r="4.6" fill="#f5c22b"/><circle r="4" fill="#02529c"/><circle r="2" fill="#e6e4dc"/><circle r="1.5" fill="#dc1e35"/></g>`
 }
 function bike(six:boolean) {
   return `<path fill="#102638" d="M10 43H34L42 33L57 36L63 49H11Z"/>
@@ -104,12 +113,27 @@ const icons:Record<AtlasId,string> = {
     <path fill="#79e6ee" d="M46 24Q62 23 65 38H46Z"/>
     <path stroke="#fff3c6" stroke-width="4" d="M34 29V41M28 35H40"/>
     <circle cx="9" cy="28" r="5" fill="#ffe78f"/>`,
-  plane:`<path fill="#ffc41a" d="M8 35L4 21L12 20L22 31H30L36 22H49L55 31L61 32V43L43 47L21 42L8 40Z"/>
-    <path fill="#3b98b5" d="M36 24H47L53 32H34Z"/>
-    <path fill="#ffdc4e" d="M23 21L36 10H48L44 20L26 23ZM31 32H44L24 54H12Z"/>
-    <path d="M41 47L45 56H51L54 44M63 35H67" fill="none"/>
-    <path class="sa-prop" d="M66 24V50" stroke-width="3.5"/>
-    ${wheel(48,56,6)}`,
+  // The Spitfire in D-Day stripes and roundels, the near wing towards the viewer.
+  plane:`<g transform="translate(0 3.5)"><path fill="#7d8c95" d="M49 29L49.6 27.3L50.2 25.7L50.7 24L51.2 22.4L51.7 20.7L52 19.1L52.3 17.4L52.5 15.7L52.6 14.1L52.5 12.4L52.2 10.8L50.7 9.1L49.5 9.1L47.2 10.8L45.8 12.4L44.6 14.1L43.5 15.7L42.5 17.4L41.6 19.1L40.7 20.7L39.9 22.4L39.1 24L38.4 25.7L37.6 27.3L37 29Z"/>
+    <path fill="#4a6040" stroke="none" d="M52 19L52.3 17.4L52.5 15.7L52.6 14.1L52.5 12.4L52.1 10.8L50.7 9.1L49.5 9.1L47.2 10.8L45.8 12.4L44.6 14.1L43.6 15.7L42.6 17.4L41.6 19Z"/><path stroke="none" fill="#f4f1e6" d="M49.7 27L50.2 25.6L38.4 25.6L37.8 27ZM50.7 24.2L51.1 22.8L39.7 22.8L39 24.2ZM51.5 21.4L51.8 20L41.1 20L40.4 21.4Z"/><path stroke="none" fill="#23262b" d="M50.2 25.6L50.7 24.2L39 24.2L38.4 25.6ZM51.1 22.8L51.5 21.4L40.4 21.4L39.7 22.8Z"/>
+    ${roundel(48.3,15,0.85)}
+    <path fill="#4a6040" d="M6 30Q5 17 11 16Q16 17 17.5 29Z"/>
+    <path fill="#7d8c95" d="M5 35Q5 29 16 29L33 27Q51 25 59 29L62 34L58 39Q47 42 33 41L15 38Q6 38 5 35Z"/>
+    <path fill="#a9b0b3" stroke="none" d="M7 36L15 37L33 39Q47 40 58 37L59.5 37.5L58 38Q47 41 33 40L15 37.6Q8 37.4 7 36Z"/>
+    <path fill="#4a6040" stroke="none" d="M18 29.5L33 28Q42 26.6 50 27.4Q44 31 36 30.6Q27 32 18 29.5Z"/>
+    <path stroke="none" fill="#f4f1e6" d="M18.5 29.4H21V38.1H18.5ZM23.5 29.2H26V38.6H23.5Z"/>
+    <path stroke="none" fill="#23262b" d="M21 29.3H23.5V38.4H21ZM26 29.1H28.5V38.9H26Z"/>
+    ${roundel(31,34,.6)}
+    <path fill="#a8f1fe" d="M34 27.2Q36 19.5 43 20Q47 21.5 48.5 26.3Z"/><path d="M40.5 20.2L41.5 26.6" fill="none" stroke-width="2"/>
+    <path fill="#bfd0b0" d="M58.5 28.6Q66 30 68.5 34Q66 38 58.5 39.4Z"/>
+    <path class="sa-prop" d="M66 19V49" stroke-width="3.5"/>
+    <path d="M2 34Q9 31 16 33.5Q9 36.5 2 34Z" fill="#7d8c95"/>
+    <path fill="#7d8c95" d="M49.9 39L48.7 40.9L47.6 42.8L46.3 44.7L45 46.6L43.6 48.5L42.1 50.4L40.5 52.3L38.8 54.3L36.9 56.2L34.7 58.1L32.2 60L28 61.9L26.4 61.9L25.2 60L25.2 58.1L25.5 56.2L26 54.3L26.6 52.3L27.3 50.4L28.1 48.5L29 46.6L29.9 44.7L30.8 42.8L31.8 40.9L32.9 39Z"/>
+    <path fill="#4a6040" stroke="none" d="M42.8 49.6L41.1 51.6L39.3 53.7L37.3 55.7L35.1 57.8L32.4 59.8L28 61.9L26.4 61.9L25.2 59.8L25.3 57.8L25.6 55.7L26.2 53.7L26.9 51.6L27.7 49.6Z"/><path stroke="none" fill="#f4f1e6" d="M48.8 40.8L47.7 42.6L30.9 42.6L31.8 40.8ZM46.6 44.3L45.4 46L29.2 46L30.1 44.3ZM44.2 47.7L42.9 49.5L27.7 49.5L28.5 47.7Z"/><path stroke="none" fill="#23262b" d="M47.7 42.6L46.6 44.3L30.1 44.3L30.9 42.6ZM45.4 46L44.2 47.7L28.5 47.7L29.2 46Z"/>
+    <path fill="none" d="M49.9 39L48.7 40.9L47.6 42.8L46.3 44.7L45 46.6L43.6 48.5L42.1 50.4L40.5 52.3L38.8 54.3L36.9 56.2L34.7 58.1L32.2 60L28 61.9L26.4 61.9L25.2 60L25.2 58.1L25.5 56.2L26 54.3L26.6 52.3L27.3 50.4L28.1 48.5L29 46.6L29.9 44.7L30.8 42.8L31.8 40.9L32.9 39Z"/>
+    ${roundel(32.2,54.6,1.25)}
+    <path d="M48 40L52 50M14 38L13 45" fill="none"/>
+    ${wheel(52.5,52,5.5)}<circle cx="13" cy="46" r="2.2" fill="${ink}"/></g>`,
   haywing:`<path d="M19 38L4 24L12 14L34 34L59 13L68 24L53 37ZM9 32L31 49H41L62 32" fill="#eaaa32"/>
     ${[12,60].map(x=>`<g transform="translate(${x},25)">
       <ellipse rx="10" ry="9" fill="#fff3b4"/><ellipse rx="8" ry="7" fill="#edb526" stroke="#ea4628"/>
@@ -154,6 +178,7 @@ function ridge(x:number,y:number,w:number,h:number) {
 function cliffs() {
   return `<path fill="url(#sa-sky)" d="M0 0H1600V170L0 161Z"/>
     <path fill="#ffedc0" opacity=".8" d="M0 120L182 103L93 116L310 110L103 127ZM312 134L512 103L393 129L544 125L267 163ZM807 118L1090 78L962 108Z"/>
+    <!--sky-->
     <path fill="#7195a2" d="M0 154L91 139L128 124L183 123L234 87L263 85L289 104L369 83L442 82L512 110L673 83L730 69L803 73L924 40L1049 77L1177 40L1247 60V215L0 164Z"/>
     <path fill="#628694" d="M0 143L103 153L147 141L217 141L345 162L493 193L0 162Z"/>
     <path fill="#295666" d="M42 189L107 167L119 145L149 142L202 99L243 101L259 128L355 161L437 211Z"/>
@@ -329,7 +354,7 @@ const pennants=`<path d="M0 39V0Q45 30 96 0V42" fill="none" stroke="#163650" str
   <path d="M3 3L14 22L21 10M42 15L50 30L59 14M77 9L86 22L94 2" fill="#ed4729"/>
   <path d="M22 10L31 28L39 14M60 14L68 28L76 10" fill="#ffcf3d"/>`
 function village(done:Set<string>,chapters:number) {
-  const gift=(id:AtlasId,art:string,otherwise='')=>done.has(id)?`<g data-atlas-keepsake="${id}">${art}</g>`:otherwise
+  const gift=(id:AtlasId,art:string,otherwise='')=>done.has(id)?`<g data-atlas-keepsake="${id}">${lampLit(art)}</g>`:otherwise
   const fence=(x:number,y:number,count:number)=>{
     const end=(count-1)*15
     return at(x,y,`<path d="M0 0H${end}M0 -8H${end}" stroke="#fff4bf" stroke-width="2"/>
@@ -396,7 +421,12 @@ const pickup=`<svg aria-hidden="true" viewBox="0 0 85 54" stroke-width="3" strok
 const driveText=()=>tr('Drive there','Keyra þangað')
 const driveLabel=(id:AtlasId)=>driveText()+' · '+atlasPlace(id).title
 
-export function storyAtlas(selected:AtlasId, completed:readonly string[], chapters:number):string {
+// The big switch is on the wall of the hall, not up at the shelter it lights.
+const leverSite=(id:NeonPlace)=>neonSite(id==='gudnabud'?'hall':id)
+/** The map at night. path: the saga so far, with its lit signs. fresh: the
+    sign the family has just lit. 'lever' selects the switch that is ready. */
+export function storyAtlas(selected:AtlasId|'lever', completed:readonly string[], chapters:number,
+                           path:SagaPath=sagaPath([],completed,[]),fresh?:NeonPlace):string {
   const catalog=places(), total=storyBook.length
   const count=Number.isFinite(chapters)?Math.min(total,Math.max(0,Math.trunc(chapters))):0
   const done=new Set(atlasIds.filter(id=>completed.includes(id)))
@@ -405,32 +435,47 @@ export function storyAtlas(selected:AtlasId, completed:readonly string[], chapte
   const finished=tr('Complete','Lokið')
   const progress=`${chaptersDone} / ${total} ${tr('chapters','kaflar')}`
   const title=tr('Story','Saga')
-  const active=atlasIds.includes(selected)?selected:'year'
+  const chapter=path.current===undefined?undefined:sagaChapters[path.current]
+  const event=path.next&&!stepPin(path.next)?path.next:undefined
+  const ready=path.lever??(event?chapter?.place:undefined)
+  const action=event?'saga-next':'lever-'+ready
+  const label=event?stepTitle(event):ready?pullText(ready):''
+  const pulls=selected==='lever'&&!!ready
+  const active=atlasIds.find(id=>id===selected)??'year'
+  const next=path.next===undefined?undefined:stepPin(path.next)
+  const lit=sagaChapters.filter((_,i)=>path.states[i]==='lit').map(c=>c.place)
   const pins=atlasIds.map(id=>{
     const [name,site,detail]=catalog[id]
     const label=[name,site,id==='year'?progress:detail,done.has(id)?finished:''].filter(Boolean).join(' · ')
     return `<button class="sa-pin" data-act="atlas-${id}" data-marker="${id}" aria-label="${label}" tabindex="${id===active?0:-1}"
-        aria-current="${id===active}" style="${position(points[id])}">
+        aria-current="${id===active&&!pulls}" style="${position(points[id])}${id===next?';--sign:'+neonHex[chapter!.place]:''}"${id===next?' data-next':''}>
       <span class="sa-seal">${picture(id)}${done.has(id)?`<i class="sa-earned">${stamp}</i>`:''}</span>
     </button>`
   }).join('')
-  const descriptions=atlasIds.map(id=>{
+  // The switch is a pin of its own, on its sign, while it waits to be pulled.
+  const lever=ready?`<button class="sa-lever" data-act="${action}"${event?' data-next':''} data-lever="${leverPoints[ready].join()}" aria-current="${pulls}" tabindex="0"
+      aria-label="${label} · ${leverSite(ready)}" style="${position(leverPoints[ready])};--sign:${neonHex[ready]}"><span>${event?stepPicture(event):switchOf(ready)}</span></button>`:''
+  const note=chapter?`<span class="sa-chapter-note" style="--sign:${neonHex[chapter.place]}">${neonPicture(chapter.place,false,'-note')}${chapter.title}${
+    next==='year'&&path.next?`<em>${stepTitle(path.next)}</em>`:''}</span>`:''
+  const pull=ready?`<div data-preview="lever"${pulls?'':' hidden'}>${note}<h2>${label}</h2><span class="sa-detail">${leverSite(ready)}</span></div>`:''
+  const descriptions=pull+atlasIds.map(id=>{
     const [name,site,detail]=catalog[id]
-    return `<div data-preview="${id}"${id===active?'':' hidden'}>
+    return `<div data-preview="${id}"${id===active&&!pulls?'':' hidden'}>${id===next?note:''}
       <span class="sa-site">${site}${id==='year'?' &nbsp; · &nbsp; '+progress:''}${done.has(id)?' &nbsp; ✓ '+finished:''}</span>
       <h2>${name}</h2>
       <span class="sa-detail">${detail}</span>
     </div>`
   }).join('')
   return `<section data-screen="story-atlas" class="story-atlas" aria-label="${title} · Ingjaldssandur">
-    <svg aria-hidden="true" class="sa-map" viewBox="0 0 1600 900" preserveAspectRatio="none" stroke-linejoin="round">${defs()}${valley()}${village(done,chaptersDone)}</svg>
+    <svg aria-hidden="true" class="sa-map" viewBox="0 0 1600 900" preserveAspectRatio="none" stroke-linejoin="round">${nightPaint(defs())}<defs>${nightDefs()}</defs>${
+      nightPaint(valley()).replace('<!--sky-->',nightSky)}${nightVeil}${nightPaint(village(done,chaptersDone),.62)}${atlasTrail(path,points)}${atlasSigns(lit,fresh)}</svg>
     <div class="sa-labels" aria-hidden="true">${landmarks()}</div>
     <div class="sa-mast">
       <button class="sa-back" aria-label="${tr('Back','Til baka')}" data-act="back">${back}</button>
-      <h1>${title}</h1><span>Ingjaldssandur</span>
+      <h1>${title}</h1><span>Ingjaldssandur</span>${sagaStrip(path)}
       <strong aria-label="${tr('Activities completed','Lokið við')} · ${done.size} / ${atlasIds.length}">${stamp}${done.size} / ${atlasIds.length}</strong>
     </div>
-    <nav aria-label="${tr('Choose an activity','Veldu verkefni')}">${pins}</nav>
+    <nav aria-label="${tr('Choose an activity','Veldu verkefni')}">${pins}${lever}</nav>
     <div class="sa-launch">
       <div class="sa-summary" aria-live="polite" aria-atomic="true">${descriptions}</div>
       <button class="sa-drive" data-act="atlas-drive" aria-label="${driveLabel(active)}">
@@ -444,15 +489,18 @@ export function storyAtlas(selected:AtlasId, completed:readonly string[], chapte
 // Arrow navigation is spatial. Prefer a nearby marker in the same direction
 // over an isolated one almost perpendicular to it. At an edge hold focus.
 type Direction='up'|'down'|'left'|'right'
-type Target=AtlasId|'back'
+type Target=AtlasId|'back'|'lever'
 const targets:readonly Target[]=[...atlasIds,'back']
-function targetPoint(id:Target):Point { return id==='back'?[74,63]:points[id] }
-export function atlasNeighbor(current:Target,direction:Direction):Target {
+/** lever: where the switch that waits stands, while there is one. */
+export function atlasNeighbor(current:AtlasId|'back',direction:Direction):AtlasId|'back'
+export function atlasNeighbor(current:Target,direction:Direction,lever:Point|undefined):Target
+export function atlasNeighbor(current:Target,direction:Direction,lever?:Point):Target {
+  const targetPoint=(id:Target):Point=>id==='back'?[74,63]:id==='lever'?lever??points.year:points[id]
   const [x,y]=targetPoint(current)
   const vertical=direction==='up'||direction==='down'
   const sign=direction==='left'||direction==='up'?-1:1
   let next=current,best=Infinity
-  for(const id of targets) {
+  for(const id of lever?[...targets,'lever' as const]:targets) {
     const [a,b]=targetPoint(id)
     const along=sign*(vertical?b-y:a-x)
     const cross=Math.abs(vertical?a-x:b-y)
@@ -462,12 +510,16 @@ export function atlasNeighbor(current:Target,direction:Direction):Target {
   }
   return next
 }
+export const leverChosen=(root:HTMLElement)=>!!root.querySelector('.sa-lever[aria-current="true"]')
 export function navigateStoryAtlas(root:HTMLElement,action:string):boolean {
   if(action!=='up'&&action!=='down'&&action!=='left'&&action!=='right')return false
   const focus=root.ownerDocument.activeElement as HTMLElement|null
-  const current=focus?.dataset.act==='back'?'back':selectedAtlasId(root)
-  const next=focus?.dataset.act==='atlas-drive'?current:atlasNeighbor(current,action)
-  root.querySelector<HTMLElement>(next==='back'?'.sa-back':`[data-marker="${next}"]`)?.focus({preventScroll:true})
+  const switchPin=root.querySelector<HTMLElement>('.sa-lever')
+  const lever=switchPin?.dataset.lever?.split(',').map(Number) as [number,number]|undefined
+  const current=focus?.dataset.act==='back'?'back':leverChosen(root)?'lever':selectedAtlasId(root)
+  const next=focus?.dataset.act==='atlas-drive'?current:atlasNeighbor(current,action,lever)
+  const target=next==='back'?root.querySelector<HTMLElement>('.sa-back'):next==='lever'?switchPin:root.querySelector<HTMLElement>(`[data-marker="${next}"]`)
+  target?.focus({preventScroll:true})
   return true
 }
 export function mountStoryAtlas(root:HTMLElement,motion=true):()=>void {
@@ -475,6 +527,7 @@ export function mountStoryAtlas(root:HTMLElement,motion=true):()=>void {
   sheet.classList.toggle('sa-living',motion)
   const markers=sheet.querySelectorAll<HTMLButtonElement>('.sa-pin')
   const notes=sheet.querySelectorAll<HTMLElement>('[data-preview]')
+  const lever=sheet.querySelector<HTMLButtonElement>('.sa-lever')
   const launch=sheet.querySelector<HTMLButtonElement>('.sa-go')!
   const drive=sheet.querySelector<HTMLButtonElement>('.sa-drive')!
   // A trip from the airstrip to Drive crosses several other markers.
@@ -483,14 +536,20 @@ export function mountStoryAtlas(root:HTMLElement,motion=true):()=>void {
   function cancelPreview() { window.clearTimeout(previewTimer) }
   function preview(event:PointerEvent) {
     cancelPreview()
-    const pin=(event.target as Element).closest<HTMLButtonElement>('.sa-pin')
+    const pin=(event.target as Element).closest<HTMLButtonElement>('.sa-pin,.sa-lever')
     if(!pin||pin===sheet.ownerDocument.activeElement||event.pointerType==='touch')return
     previewTimer=window.setTimeout(()=>pin.focus({preventScroll:true}),105)
   }
   function select(event:Event) {
     cancelPreview()
-    const pin=(event.target as Element).closest<HTMLButtonElement>('.sa-pin')
+    const pin=(event.target as Element).closest<HTMLButtonElement>('.sa-pin,.sa-lever')
     if(!pin)return
+    lever?.setAttribute('aria-current',String(pin===lever))
+    if(pin===lever) {
+      for(const button of markers)button.setAttribute('aria-current','false')
+      for(const note of notes)note.hidden=note.dataset.preview!=='lever'
+      return
+    }
     // The map is a single Tab stop. Tab reaches Drive without changing the
     // journey, Shift+Tab returns to this exact marker. Confirm still plays.
     for(const button of markers) {
@@ -500,7 +559,7 @@ export function mountStoryAtlas(root:HTMLElement,motion=true):()=>void {
     drive.setAttribute('aria-label',driveLabel(selectedAtlasId(sheet)))
     for(const note of notes)note.hidden=note.dataset.preview!==pin.dataset.marker
   }
-  const play=()=>sheet.querySelector<HTMLButtonElement>('.sa-pin[aria-current="true"]')?.click()
+  const play=()=>sheet.querySelector<HTMLButtonElement>(':is(.sa-pin,.sa-lever)[aria-current="true"]')?.click()
   sheet.addEventListener('focusin',select)
   sheet.addEventListener('pointermove',preview)
   sheet.addEventListener('pointerleave',cancelPreview)

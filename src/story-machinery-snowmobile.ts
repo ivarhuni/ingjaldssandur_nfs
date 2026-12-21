@@ -7,6 +7,7 @@ import { cars } from './cars'
 import { trailMarkings } from './trail-vehicles-graphics'
 import { groundTrail } from './ground-trail'
 import { loft } from './motorbike-loft'
+import { gold, sky } from './story-figure'
 import { Parts, pivot, type Point, dark, ivory, red, rubber, steel, tau, yellow } from './story-machinery-parts'
 import type { Tune, VehicleModel } from './types'
 
@@ -156,13 +157,17 @@ function rider(frame:T.Group,child:boolean) {
   body.scale.setScalar(k)
   const g=new Parts()
   g.oval(ink,[.213,.147,.176],[0,.074,.028])
-  g.oval(coat,[.228,.35,.176],[0,.362,-.046],-.19)
+  const jacket:[Point,Point,number]=[[child?.214:.228,.35,child?.168:.176],[0,.362,-.046],-.19]
+  g.oval(coat,...jacket)
+  // Aron's knitted yoke goes over his winter suit too, so afi can follow it from behind.
+  if(child)g.yoke(sky,gold,ink,jacket[0],jacket[1],.86,1.2,12,jacket[2])
+  const slim=child?.87:1
   g.oval(dark,[.189,.084,.165],[0,.146,.014],-.12)
   g.oval(trim,[.214,.052,.164],[0,.23,-.008],-.16)
   g.oval(ink,[.164,.086,.139],[0,.619,-.11])
   for(const s of sides) {
     // Rear reflective chevrons follow the volume of the insulated jacket.
-    g.pipe(trim,.019,[[s*.2,.545,-.014],[s*.121,.509,.045],[0,.448,.107]])
+    if(!child)g.pipe(trim,.019,[[s*.2,.545,-.014],[s*.121,.509,.045],[0,.448,.107]])
     g.pipe(child?ivory:dark,.012,[[s*.18,.488,.002],[s*.11,.458,.062],[0,.399,.119]])
     const knee:Point=[s*(child?.409*anchor:.303),-.027*anchor,-.337*anchor]
     const boot:Point=[s*(child?.457*anchor:.341),child?-.463*anchor:-.388,child?-.233*anchor:-.274]
@@ -174,11 +179,11 @@ function rider(frame:T.Group,child:boolean) {
     const shoulder:Point=[s*.178,.515,-.092]
     const elbow:Point=[s*(child?.32:.334),.345,-.166]
     const hand:Point=child?[s*.38*anchor,.29*anchor,-.443*anchor]:[s*.359,.312,-.616]
-    g.oval(coat,[.111,.117,.127],shoulder)
-    g.bar(coat,.108,shoulder,elbow,12,.09)
-    g.oval(coat,[.094,.092,.098],elbow)
-    g.bar(coat,.092,elbow,hand,12,.068)
-    g.bar(trim,.091,elbow,[elbow[0],elbow[1]-.015,elbow[2]-.082],12,.09)
+    g.oval(coat,[.111*slim,.117*slim,.127*slim],shoulder)
+    g.bar(coat,.108*slim,shoulder,elbow,12,.09*slim)
+    g.oval(coat,[.094*slim,.092*slim,.098*slim],elbow)
+    g.bar(coat,.092*slim,elbow,hand,12,.068*slim)
+    g.bar(trim,.091*slim+.002,elbow,[elbow[0],elbow[1]-.015,elbow[2]-.082],12,.09*slim+.002)
     g.oval(ink,[.075,.073,.091],hand)
     g.oval(trim,[.069,.046,.061],[hand[0],hand[1]+.036,hand[2]])
   }

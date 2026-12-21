@@ -3,6 +3,7 @@ import { airDropLead } from './deck-items'
 import { reelTicks, revealTime } from './item-reveal'
 import type { ItemKind } from './item-core'
 import type { ArenaItems } from './arena-items'
+import type { ItemCue } from './item-sounds'
 import type { ArenaRound } from './arena-sim'
 
 // What the player hears of their own prize in Karmageddon, as the circuits
@@ -21,6 +22,9 @@ export interface ItemSoundSink {
   chime(hz:number):void
   /** Placed on the deck at x/z; the mode pans it. */
   impact(kind:ImpactKind, intensity:number, x:number, z:number):void
+  /** The circuits' own sound for the moment (item-sounds.ts), at x/z. False
+   * while it cannot play: then the notes below stand in for it. */
+  cue?(cue:ItemCue, x:number, z:number):boolean
 }
 
 // Pitches in Hz. The pickup, stamp, guard and warning pitches are the
@@ -64,7 +68,7 @@ export class ArenaItemSounds {
   // The last whistle note each air drop played, -1 when not falling.
   private whistle = new Int8Array(0)
 
-  constructor(private readonly items:ArenaItems, private readonly round:ArenaRound, private readonly seat:number,
+  constructor(private readonly items:ArenaItems, private readonly round:ArenaRound, readonly seat:number,
     private readonly sink:ItemSoundSink) {}
 
   /** One frame. Silent frames (audible false) keep the state and drop queued notes. */
@@ -77,7 +81,7 @@ export class ArenaItemSounds {
     if(state.draw!==this.draw) {
       this.draw=state.draw
       this.tick=0
-      if(play && state.held) {
+      if(play && state.held && !sink.cue?.({phase:'pickup',own:true},me.x,me.z)) {
         sink.impact('landing',.45,me.x,me.z)
         this.chord(itemNotes.pickup,spacing.pickup,time)
       }
@@ -94,8 +98,11 @@ export class ArenaItemSounds {
     } else if(this.rolling) {
       this.rolling=false
       if(play && state.held) {
-        sink.impact('landing',.6,me.x,me.z)
-        this.chord(itemNotes.stamp,spacing.stamp,time)
+        if(sink.cue?.({phase:'stamp',kind:state.held,own:true},me.x,me.z)) sink.cue({phase:'ready',kind:state.held,own:true,after:.27},me.x,me.z)
+        else {
+          sink.impact('landing',.6,me.x,me.z)
+          this.chord(itemNotes.stamp,spacing.stamp,time)
+        }
       }
     }
     // The player's own launches.
@@ -110,21 +117,21 @@ export class ArenaItemSounds {
     }
     // Uses that launch nothing: Túrbó, the guard and Hvellur's wind-up.
     const timers=this.timers
-    if(state.turbo>0 && !(timers[0]>0) && play) {
+    if(state.turbo>0 && !(timers[0]>0) && play && !sink.cue?.({phase:'fire',kind:'turbo',own:true},me.x,me.z)) {
       sink.impact('boom',.4,me.x,me.z)
       this.chord(itemNotes.turbo,spacing.turbo,time)
     }
-    if(state.shield>0 && !(timers[1]>0) && play) {
+    if(state.shield>0 && !(timers[1]>0) && play && !sink.cue?.({phase:'fire',kind:'shield',own:true},me.x,me.z)) {
       sink.impact('landing',.3,me.x,me.z)
       this.chord(itemNotes.shield,spacing.shield,time)
     }
-    if(state.windup>0 && !(timers[2]>0) && play) this.chord(itemNotes.shockwave,spacing.shockwave,time)
+    if(state.windup>0 && !(timers[2]>0) && play && !sink.cue?.({phase:'fire',kind:'shockwave',own:true},me.x,me.z)) this.chord(itemNotes.shockwave,spacing.shockwave,time)
     timers[0]=state.turbo
     timers[1]=state.shield
     timers[2]=state.windup
     // Every gatling ball the player fires, with a rattle on every other one.
     const balls=items.balls[this.seat]
-    if(balls>this.balls && play) {
+    if(balls>this.balls && play && !sink.cue?.({phase:'ball',count:balls-1,own:true},me.x,me.z)) {
       sink.chime(itemNotes.gatling[balls%2])
       if(balls%2===0) sink.impact('crash',.22,me.x,me.z)
     }
@@ -135,7 +142,7 @@ export class ArenaItemSounds {
       const shot=shots[i]
       if(shot.kind!=='homing' || shot.target!==this.seat || shot.id<=this.warned) continue
       this.warned=shot.id
-      if(play) this.chord(itemNotes.warning,spacing.warning,time)
+      if(play && !sink.cue?.({phase:'warning'},shot.x,shot.z)) this.chord(itemNotes.warning,spacing.warning,time)
     }
     this.drops(play,me)
     // Notes due by now.
@@ -149,6 +156,11 @@ export class ArenaItemSounds {
   }
 
   private launch(kind:ItemKind, x:number, z:number, time:number) {
+    // The weapon's own crack, over the light boom of its launch.
+    if(this.sink.cue?.({phase:'fire',kind,own:true},x,z)) {
+      if(kind!=='gatling') this.sink.impact('boom',.3,x,z)
+      return
+    }
     if(kind==='bazooka' || kind==='homing') {
       this.sink.impact('boom',.45,x,z)
       this.chord(itemNotes.rocket,spacing.rocket,time)

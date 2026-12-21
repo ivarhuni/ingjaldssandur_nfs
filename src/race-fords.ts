@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { ValleySky } from './galvanized'
 import { particleDetail } from './particle-detail'
@@ -46,7 +47,7 @@ function crossing(track: Track, ford: Ford, material: T.ShaderMaterial) {
   g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
   g.setAttribute('channel', new T.Float32BufferAttribute(uv, 4))
   g.setIndex(index)
-  g.computeVertexNormals()
+  fastNormals(g)
   const water = new T.Mesh(g, material)
   water.name = 'Ford | cross current'
   water.renderOrder = -2

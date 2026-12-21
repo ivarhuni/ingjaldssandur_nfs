@@ -1,0 +1,26 @@
+@import './poster-rig.css';
+/* The persistent world behind the menu (src/menu-world.ts), imported by
+   src/main.ts so the world's modules stay importable in node tests. Step 0: each
+   view is a plain class. The poster keeps the title screen's own crop on
+   every view, so the world never jumps when a screen changes. */
+#world {position:absolute;inset:0;overflow:hidden;pointer-events:none;isolation:isolate;z-index:0;background:#061120}
+#world.view-hidden {display:none}
+/* The painting itself comes from the .cover rule in src/style.css (one url()
+   for the single-file edition); this file only places and crops it. */
+.world-poster {position:absolute;inset:0;z-index:0}
+@media (min-aspect-ratio: 2/1) {.world-poster {background-position:50% 58%}}
+@media (max-aspect-ratio: 7/5) {.world-poster {background-position:56% 50%}}
+@media (orientation:portrait) {
+  .world-poster {background-position:74% 18%;background-size:cover,cover,auto 53%,auto 53%;background-color:#04101e}
+  .world-poster::before {position:absolute;content:"";inset:0;background:linear-gradient(#040e1c 10%,transparent 32% 42%,#04101e 61%)}
+}
+@media (max-aspect-ratio:8/5) and (orientation:landscape) {.world-poster {background-position:36% 50%}}
+/* Out of focus: a still, blurred frame under a scrim (Lane B swaps the blur
+   for a pre-blurred plate and adds the cross-fades, the away road and the bench push-in). */
+#world:is(.view-soft,.view-away,.view-bench) .world-poster {filter:blur(7px);transform:scale(1.03)}
+/* While a race is built the car's layers rest: each one is blended and blurred
+   again on every frame, which slows the shaders the race waits for. */
+[data-screen="loading"] #world .rig {display:none}
+#world::after {content:"";position:absolute;inset:0;pointer-events:none}
+:where(#world.view-soft,#world.view-away)::after {background:linear-gradient(90deg,#041021f0 8%,#05122570 70%,#0512258c)}
+:where(#world.view-bench)::after {background:linear-gradient(90deg,#041021fe 20%,#05122596 80%)}

@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { featureAnchor } from './course-cards'
 import { Craft, coral, gold, rose, sea, snow, type Festival } from './race-festival-kit'
@@ -19,7 +20,7 @@ export function skippingShell(fair:Festival) {
       const radius=.24+u*(3.45+.26*ridge-.5*a*a)
       position.setXYZ(i,radius*Math.sin(a),radius*Math.cos(a),u*(.12+.37*ridge)+.28*Math.sin(u*Math.PI))
     }
-    sail.computeVertexNormals()
+    fastNormals(sail)
     const silk=parts.add(coral,sail)
     const paint=sail.getAttribute('color'), color=new T.Color()
     for(let i=0;i<position.count;i++) {

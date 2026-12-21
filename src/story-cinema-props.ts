@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { Parts } from './story-machinery-parts'
 
@@ -30,7 +31,7 @@ export function startingFlag() {
         x*(.118*Math.sin(a)+.032*Math.sin(2*a)))
     }
     p.needsUpdate=true
-    cloth.computeVertexNormals()
+    fastNormals(cloth)
   }}
 }
 
@@ -104,16 +105,15 @@ function paint(c:CanvasRenderingContext2D,finale:boolean) {
     line(blue,67,840,288,844,329)
     line(gold,8,842,293,832,310,850,306,840,327)
     face(840,219,49)
-    line('#f4c56f',20,800,208,805,188,824,176,850,173,871,182,880,207,873,192,852,196,845,193,824,198,807,195)
-    line('#ffe8a4',14,807,195,818,183,840,178,862,184,873,192,851,193,841,191,822,196,814,194,842,186)
-    for(const x of [821,839,855])line('#f4c56f',3,x-3,186,x+2,201)
+    // He draws himself with one big swoosh of hair, like afi's, and a closed smile.
+    line('#e0b656',20,803,205,806,186,822,172,848,162,872,166,882,184)
+    line('#f8e2a0',10,812,190,830,174,856,166,874,174)
     for(const x of [823,857]){
-      dot(x,219,8,'#4f9bd3')
+      line('#a07030',6,x-9,203,x+8,201)
+      dot(x,219,8,'#3d8fd6')
       dot(x,219,4,ink)
     }
-    line(ink,8,824,234,830,241,840,245,850,241,856,234,842,236,824,234)
-    // One small white stroke for the row of teeth in his grin.
-    line('#fffaf1',4,830,237,850,237)
+    line(ink,5,825,238,833,244,843,244,857,235)
     line(ink,8,917,246,911,103)
     for(let i=0;i<4;i++)for(let j=0;j<3;j++) {
       c.fillStyle=(i+j)%2?ink:'#fff'
@@ -162,7 +162,7 @@ export function logbook(finale:boolean) {
   const paper=new T.PlaneGeometry(.87,.478,32)
   const p=paper.getAttribute('position')
   for(let i=0;i<p.count;i++)p.setZ(i,.022*Math.sin(Math.abs(p.getX(i))*Math.PI/.435))
-  paper.computeVertexNormals()
+  fastNormals(paper)
   // The finale keeps Kolla's spread open until the cinema turns to the
   // last page. Both spreads are built here, so the warm-up uploads them.
   const pages=(finale?[false,true]:[false]).map(last=>{

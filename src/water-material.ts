@@ -4,12 +4,14 @@ import { valleyLightGLSL } from './valley-light'
 import { rainFront, showerLight } from './rain-front'
 import { activeGraphics } from './graphics'
 import { deckGLSL, reflectDeck } from './tidal-span'
-import { tidalMaps } from './tidal-profile'
+import { tidalMaps, tidalSteps } from './tidal-profile'
 import { bayFinish, baySurface, riverFinish, riverLight, shoreFinish, tidalLight } from './tidal-light'
 import type { SkyLight } from './sky'
 import { coastRidge, coastRidgeGLSL } from './coast-ridge'
 import { farReflection, seesFjord } from './far-coast'
 import type { terrainFor } from './terrain-height'
+import type { Steps } from './steps'
+import type { Track } from './types'
 // Installs the direction-aware fog chunks that the bay fog also calls.
 import './aerial-fog'
 
@@ -84,6 +86,10 @@ const waveLight = /* glsl */ `
           col += sparkle * (.09 + .18 * grazingLight) * pow(crestLight,78.) * resolved;
         }`
 
+/** What the material below reads, painted ahead. */
+export function* waterPrints(track: Track, sky?: THREE.CubeTexture): Steps<void> {
+  if (activeGraphics().shader === 'high') yield* tidalSteps(!!sky && seesFjord(track))
+}
 export function waterMaterial(texture: THREE.Texture, moon: THREE.Vector3, time: THREE.Uniform<number>,
                               light: SkyLight, land: ReturnType<typeof terrainFor>, sky?: THREE.CubeTexture) {
   const coast = sky && seesFjord(land.track)

@@ -8,7 +8,8 @@ const { randomInt } = require('node:crypto')
 
 // v5 added the expanded circuit prize pool and rearward item presses, v6 the
 // course fingerprint in the hand-shake.
-const { version, capacity } = require('./lan-rules.json')
+// v8 sends each driver's Tailwind step (src/handicap.ts).
+const { version, capacity, handicap: steps } = require('./lan-rules.json')
 const roomPort = 50624
 const maxState = 24 * 1024
 const validMode = mode => mode === 'circuit' || mode === 'arena'
@@ -16,6 +17,8 @@ const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,30}$/.test(v
 // The renderer's course fingerprint (src/course-fingerprint.ts). Host and guest
 // must hold the same circuits, even when a layout change missed the version.
 const validCourse = value => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value)
+// A step outside the shared list drives the plain car.
+const handicap = value => steps.includes(value) ? value : 0
 const text = value => typeof value === 'string' ? value.normalize('NFC')
   .replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) : ''
 // The renderer also checks the exact plate rules before painting a vehicle.
@@ -73,6 +76,7 @@ function controls(raw) {
     steer: axis(raw.steer, -1), throttle: axis(raw.throttle), brake: axis(raw.brake), clutch: axis(raw.clutch),
     handbrake: raw.handbrake === true, boost: raw.boost === true, item: raw.item === true,
     itemBack: raw.item === true && raw.itemBack === true,
+    itemNext: raw.itemNext === true, itemHold: raw.itemHold === true, itemAuto: raw.itemAuto === true,
     shiftUp: raw.shiftUp === true, shiftDown: raw.shiftDown === true, reset: raw.reset === true,
   }
 }
@@ -165,7 +169,7 @@ function createLan(emit, loadTimeout = 30000) {
     const address = data.address
     if (!addresses().includes(address)) return close('Choose this computer’s Wi-Fi or Ethernet address.')
     const code = String(randomInt(100000, 1000000))
-    const people = [{ name: text(data.name) || 'Host', plate:plate(data.plate), car: data.car, slot: 0, assisted: true, ready: false }]
+    const people = [{ name: text(data.name) || 'Host', plate:plate(data.plate), car: data.car, slot: 0, assisted: true, handicap: handicap(data.handicap), ready: false }]
     let mode = 'circuit', trackId = data.trackId, round = 0, playing = false, go = false, invite
     const broadcast = event => {
       for (const p of people.slice(1)) p.send?.(event)
@@ -173,8 +177,8 @@ function createLan(emit, loadTimeout = 30000) {
     }
     const roster = type => {
       // Reassign anonymous labels when rematches compact the grid.
-      const players = people.map(({ name, plate, car, slot, assisted }) => ({
-        name: name || 'Driver ' + (slot + 1), plate, car, slot, assisted,
+      const players = people.map(({ name, plate, car, slot, assisted, handicap }) => ({
+        name: name || 'Driver ' + (slot + 1), plate, car, slot, assisted, handicap,
       }))
       // Arena always runs on the airstrip. Preserve the previous circuit
       // selection for the lobby when everybody returns after the battle.
@@ -189,6 +193,7 @@ function createLan(emit, loadTimeout = 30000) {
       if (playing) return
       if (r.cars.includes(msg.car) && person.car !== msg.car) person.car = msg.car
       else if (typeof msg.assisted === 'boolean' && person.assisted !== msg.assisted) person.assisted = msg.assisted
+      else if (steps.includes(msg.handicap) && person.handicap !== msg.handicap) person.handicap = msg.handicap
       else return
       roster('room')
     }
@@ -231,7 +236,7 @@ function createLan(emit, loadTimeout = 30000) {
             ? 'This room has eight drivers already.' : 'This room has twelve drivers already.')
           clearTimeout(deadline)
           person = { slot: people.length, name: text(msg.name),
-            car: msg.car, plate:plate(msg.plate), assisted: true, send, socket }
+            car: msg.car, plate:plate(msg.plate), assisted: true, handicap: handicap(msg.handicap), send, socket }
           people.push(person)
           roster('room')
           return
@@ -353,7 +358,7 @@ function createLan(emit, loadTimeout = 30000) {
         round = msg.round
         emit({ type:msg.type, mode:msg.mode, trackId:msg.trackId, round,
           invite:data.invite, slot:msg.slot,
-          players: players.map(p => ({ name:text(p.name), plate:plate(p.plate), car:p.car, slot:p.slot, assisted:p.assisted !== false })) })
+          players: players.map(p => ({ name:text(p.name), plate:plate(p.plate), car:p.car, slot:p.slot, assisted:p.assisted !== false, handicap:handicap(p.handicap) })) })
       } else if (connected && msg.round === round) {
         if (msg.type === 'state' && validState(msg.state)) emit({type:'state', round, state:msg.state})
         if (msg.type === 'go') emit({ type:'go', round })
@@ -365,13 +370,13 @@ function createLan(emit, loadTimeout = 30000) {
     })
     socket.once('connect', () => {
       if (room !== r) return socket.destroy()
-      send({ type:'join', version, course:r.course, code:target.code, name:text(data.name), plate:plate(data.plate), car:data.car })
+      send({ type:'join', version, course:r.course, code:target.code, name:text(data.name), plate:plate(data.plate), car:data.car, handicap:handicap(data.handicap) })
       r.timer = setInterval(() => send({type:'ping'}), 1800)
     })
     r.deadline = setTimeout(() => close('No response. Check the network and address.'), 6000)
     r.action = msg => {
       if (!connected || msg.round !== round) return
-      if (msg.type === 'driver') send({type:'driver', round, car:msg.car, assisted:msg.assisted})
+      if (msg.type === 'driver') send({type:'driver', round, car:msg.car, assisted:msg.assisted, handicap:msg.handicap})
       if (msg.type === 'ready') send({type:'ready', round})
       if (msg.type === 'input' && msg.input) send({type:'input', round, input:controls(msg.input)})
     }

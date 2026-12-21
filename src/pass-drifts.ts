@@ -1,3 +1,5 @@
+import { openScenery } from './open-scenery'
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { isDescent } from './descent'
 import { ranged } from './descent-scenery'
@@ -24,6 +26,7 @@ export function snowBanks(land: ReturnType<typeof terrainFor>, grain:T.Texture, 
   const {track}=land
   const pass=isDescent(track)
   if (activeGraphics().model!=='high' || (!pass && !winter) || track.id==='airport') return []
+  const field=openScenery(track)
   const winterDetail=winter && activeGraphics().shader==='high'
   const cover=new T.MeshLambertMaterial({vertexColors:true,toneMapped:winterDetail})
   const blade=pass && winterDetail
@@ -229,7 +232,7 @@ export function snowBanks(land: ReturnType<typeof terrainFor>, grain:T.Texture, 
             const ripple = .21*striation+.25*Math.cos(u*2.2+d*.89)
             const offset=side*(face+u*span+(cut ? .24 : 1)*ripple)
             const x=p.x+r.x*offset,z=p.z+r.z*offset,y=land.height(x,z)
-            if(land.roadEdge(x,z)<1.91 || land.inYard(x,z) || land.wet(x,z,y) || land.stripOffset(x,z)<12) valid=false
+            if(field?.occupied(x,z,2) || land.roadEdge(x,z)<1.91 || land.inYard(x,z) || land.wet(x,z,y) || land.stripOffset(x,z)<12) valid=false
             const lip = roll && roll * Math.sin(phase+d*1.62) * Math.cos(d*.38+u*2.7)
             // On one run the blade shaves the crest back. On the
             // next it leaves an angular slab standing above the shelf.
@@ -274,7 +277,7 @@ export function snowBanks(land: ReturnType<typeof terrainFor>, grain:T.Texture, 
       geometry.setAttribute('uv',new T.BufferAttribute(uv,2))
     }
     geometry.setIndex(indices)
-    geometry.computeVertexNormals()
+    fastNormals(geometry)
     const mesh=new T.Mesh(geometry,cover)
     mesh.name='Snow · roadside drifts'
     pieces.push(ranged(mesh,248))

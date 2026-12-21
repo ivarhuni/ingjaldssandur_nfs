@@ -2,7 +2,6 @@
   background:linear-gradient(#041326ed,#03162c5c 21%,#04182c20 53%,#03132aae 67%,#041022fb 89%),
     url('./brekka-cover.webp') 65% center/cover no-repeat;
 }
-[data-screen=story-setup] .cover .grille {display:none}
 [data-screen=story-setup] .go-back:focus {outline:2px solid white;background:var(--focus)}
 .story-seats {
   --column:min(37vw,61vh);--gap:min(4vw,7vh);

@@ -8,7 +8,7 @@ import { circuitDeck, legacyBehaviours, standIns } from '../src/item-legacy'
 import { mountFor } from '../src/item-mounts'
 import { powerIcon } from '../src/hud-item-art'
 import { readPowers, samplePowers, showPowers, validPowers, type PowerFrame } from '../src/network-powers'
-import { itemHint, itemKinds, itemName, practiceItemKinds, RaceItems, reelKinds, type ItemKind, type ItemShot } from '../src/race-items'
+import { itemHint, itemKinds, itemName, practiceItemKinds, rackTime, RaceItems, reelKinds, type ItemKind, type ItemShot } from '../src/race-items'
 import { racingTracks, tracks } from '../src/tracks'
 import type { Drive } from '../src/types'
 import { onRoster, onTodaysDeck } from './item-roster'
@@ -193,6 +193,8 @@ test('a weapon bot waits out the pickup delay and the assisted cool-off',()=>{
     assert.equal(items.states[1].held,'bazooka')
     for(let i=0;i<121;i++)items.step(dt,go)
     assert.equal(items.states[1].held,null)
+    // A rival breathes between two items. Let that wait run out.
+    for(let i=0;i<241;i++)items.step(dt,go)
     // The local driver just ahead is still recovering from a hit.
     items.states[1].held='bazooka'
     choices(items)[0].baleRest=5
@@ -239,7 +241,7 @@ test('shots carry the host serial id on the wire and guests sample by id',()=>{
     items.states[0].held='bazooka'
     items.step(dt,press)
     items.states[0].held='bazooka'
-    items.step(dt,go)
+    for(let t=0;t<=rackTime.gap;t+=dt)items.step(dt,go)
     items.step(dt,press)
     const [first,second]=items.shots
     assert.ok(first.id! >0 && second.id===first.id!+1)

@@ -13,7 +13,7 @@
 .flight-hud:is([data-job=search],[data-job=lift],[data-job=deliver],[data-job=mail],[data-job=gust],[data-job=streamer]) {
   --guide:var(--job);
 }
-.flight-hud[data-phase=done],.flight-hud[data-phase=drive] .story-voice,
+.flight-hud[data-phase=done],.flight-hud[data-phase=drive]:not([data-radio]) .story-voice,
 .flight-hud:not([data-phase=drive]) :is(.flight-jobs,.flight-task b,.flight-score,.flight-dials) {display:none}
 .flight-task,.flight-score,.flight-dials {
   position:absolute;display:flex;align-items:center;background:var(--ink);
@@ -95,6 +95,83 @@
 .flight-hud[data-command=busy] .story-command {background:#fff1b7}
 .flight-hud:is([data-command=armed],[data-command=land]) .story-command {background:#afffe0}
 .flight-hud[data-command=land] .flight-keys {display:none}
+/* The heli's radio card: bottom left above the dials, only while a line plays. */
+.flight-hud[data-phase=drive] .story-voice {bottom:calc(var(--inset) + 6.2em)}
+/* Þyrlubjörgun (spec heli 12). The pictures carry the job and the words shrink
+   to a line for the grown-up: three slots top left, a prompt bottom centre with
+   the player's own key and a hand, and the reward card in the finisher. */
+.flight-hud[data-kind=heli] .flight-jobs {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.flight-hud[data-kind=heli] .flight-score {display:none}
+.flight-hud[data-kind=heli] .flight-task {top:calc(var(--inset) + 5.3em);font-size:.8em}
+.flight-hud[data-kind=heli] .story-command {font-size:.88em}
+.flight-slots {position:absolute;left:var(--edge);top:var(--inset);display:flex;gap:.55em}
+.flight-hud[data-phase=done] :is(.flight-slots,.flight-prompt,.flight-reward) {display:none}
+.flight-slots>span {
+  position:relative;display:grid;place-items:center;width:4.5em;height:4.5em;border-radius:1.15em;
+  background:var(--ink);box-shadow:inset 0 0 0 .2em #2b4660;
+}
+.flight-slots svg {display:block;width:3.4em;height:3.4em}
+.flight-slots :is(b,em) {grid-area:1/1;display:grid}
+.flight-slots>span>svg,.flight-slots b {filter:grayscale(1) brightness(.6);opacity:.75}
+.flight-hud:not([data-called]) [data-slot=lamb] b,.flight-hud[data-called] [data-slot=lamb] em {display:none}
+.flight-slots [data-done] {background:#fff1b0;box-shadow:inset 0 0 0 .22em #ffd22b,0 0 1.1em #ffd22b99;animation:flight-flash .9s ease-out}
+.flight-slots [data-done]>svg,.flight-slots [data-done] b {filter:none;opacity:1}
+.flight-slots i {position:absolute;right:-.6em;top:-.6em;width:2.1em;height:2.1em;display:none}
+.flight-slots i svg,.flight-stars svg {width:100%;height:100%}
+.flight-slots [data-done] i {display:block;animation:flight-star .6s cubic-bezier(.3,1.6,.5,1) .15s both}
+.flight-prompt {
+  position:absolute;left:50%;bottom:var(--inset);transform:translateX(-50%);transform-origin:50% 100%;
+  display:none;align-items:center;gap:.6em;padding:.55em 1.1em .55em .6em;font-size:1.25em;
+  background:var(--ink);border-radius:1.5em;box-shadow:inset 0 0 0 .22em var(--job);transition:font-size .3s;
+}
+.flight-hud:is([data-prompt=hold],[data-prompt=press],[data-prompt=auto]) .flight-prompt {display:flex}
+.flight-hud[data-prompt=hold] .flight-prompt {box-shadow:inset 0 0 0 .22em #55ffed}
+.flight-hud[data-kind=heli]:not([data-phase=drive]) .flight-prompt {bottom:calc(var(--inset) + 10.6em)}
+.flight-prompt [data-picture] {width:4.3em;height:4.3em;flex:none}
+.flight-prompt [data-picture] svg {display:block;width:100%;height:100%}
+.flight-prompt kbd {font-size:2em;min-width:1.9em;height:1.9em;background:#fff;color:var(--navy);box-shadow:0 .14em 0 #7d93a8}
+.flight-hand {width:3.1em;height:3.1em;margin:1.7em 0 0 -1.6em;flex:none}
+.flight-hand svg {display:block;width:100%;height:100%}
+.flight-prompt [data-pips] {display:none;gap:.32em}
+.flight-hud[data-pips]:not([data-pips="-1"]) .flight-prompt [data-pips] {display:flex}
+.flight-prompt [data-pips] i {width:1.15em;height:1.15em;border-radius:50%;background:#2b4660;box-shadow:inset 0 0 0 .16em #ffd22b}
+.flight-hud[data-pips="1"] [data-pips] i:nth-child(-n+1),.flight-hud[data-pips="2"] [data-pips] i:nth-child(-n+2),
+.flight-hud[data-pips="3"] [data-pips] i {background:#ffd22b;animation:flight-star .35s cubic-bezier(.3,1.6,.5,1)}
+.flight-hud[data-prompt=press] .flight-prompt {animation:flight-pulse 1s ease-in-out infinite}
+.flight-hud[data-prompt=press] .flight-hand {animation:flight-tap .8s ease-in-out infinite}
+.flight-hud[data-swell] .flight-prompt {font-size:1.65em}
+.flight-hud:is([data-prompt=hold],[data-prompt=auto]) .flight-prompt kbd {translate:0 .12em;box-shadow:0 .02em 0 #7d93a8}
+.flight-hud[data-prompt=hold] .flight-prompt kbd {background:#c9fff8}
+.flight-hud[data-prompt=auto] .flight-prompt kbd {background:#ffd22b}
+.flight-hud:is([data-prompt=hold],[data-prompt=auto]) .flight-hand {translate:0 .3em}
+.flight-hud[data-kind=heli][data-phase=intro] .flight-prompt {animation:flight-pulse 1.2s ease-in-out infinite}
+/* Flying on: after 6 s the pedal picture tucks into the top right corner. */
+.flight-hud[data-corner] .flight-prompt {
+  left:auto;right:var(--edge);top:var(--inset);bottom:auto;transform:none;font-size:.62em;animation:flight-fade .4s;
+}
+.flight-reward {
+  position:absolute;left:50%;top:7vh;translate:-50% 0;display:none;
+  grid-template:'sticker stars' auto 'sticker name' auto 'sticker more' 1fr/auto auto;
+  align-items:center;column-gap:1.3em;padding:1em 1.6em 1em 1em;
+  background:var(--ink);border-radius:1.8em;box-shadow:inset 0 0 0 .26em #ffd22b;
+}
+.flight-hud[data-reward] .flight-reward {display:grid;animation:flight-stamp .5s cubic-bezier(.2,1.3,.4,1) both}
+.flight-sticker {grid-area:sticker;width:min(27vh,20vw);aspect-ratio:1}
+.flight-sticker svg {display:block;width:100%;height:100%}
+.flight-stars {grid-area:stars;display:flex;gap:.3em}
+.flight-stars i {width:3.3em;height:3.3em;animation:flight-star .5s cubic-bezier(.3,1.6,.5,1) both}
+.flight-stars i:nth-child(1) {animation-delay:.45s}
+.flight-stars i:nth-child(2) {animation-delay:.75s}
+.flight-stars i:nth-child(3) {animation-delay:1.05s}
+.flight-reward b {grid-area:name;font:italic 800 1.6em/1.05 var(--display);color:#ffd22b;max-width:9em;text-wrap:balance}
+/* Room for one more picture: the car a future unlock('heli') gives. */
+.flight-reward-slot {grid-area:more;min-height:4.5em}
+@keyframes flight-pulse {50% {scale:1.07}}
+@keyframes flight-tap {0%,100% {translate:0 -.4em} 45%,60% {translate:0 .3em}}
+@keyframes flight-star {0% {scale:0;rotate:-45deg} 100% {scale:1;rotate:0deg}}
+@keyframes flight-flash {0% {box-shadow:inset 0 0 0 .22em #ffd22b,0 0 0 .7em #ffffffaa}}
+@keyframes flight-stamp {0% {opacity:0;scale:2.3;rotate:-12deg} 70% {opacity:1;scale:.95;rotate:2deg} 100% {scale:1;rotate:-2deg}}
+@keyframes flight-fade {from {opacity:0}}
 @media (prefers-reduced-motion:no-preference) {
   .flight-motion[data-spark] .flight-score svg {animation:flight-award .48s ease-out}
   .flight-motion[data-signal] .story-compass [data-pointer] {animation:flight-signal .45s ease-out}
@@ -113,6 +190,12 @@
   .flight-badge {width:3.35em;height:3.35em}
   .flight-dials {height:4.68em;gap:.4em;padding-right:1em}
   .flight-dials>svg {width:5.26em;height:5.26em}
+  .flight-hud[data-phase=drive] .story-voice {bottom:calc(var(--inset) + 5.4em)}
+  .flight-prompt {font-size:.95em}
+  .flight-hud[data-swell] .flight-prompt {font-size:1.25em}
+  .flight-slots>span {width:3.9em;height:3.9em}
+  .flight-slots svg {width:2.9em;height:2.9em}
+  .flight-hud[data-kind=heli] .flight-task {top:calc(var(--inset) + 4.7em)}
   .flight-hud .story-instruments {min-width:min(16em,37vw);max-width:40vw}
   .flight-hud .story-command {font-size:1em;padding:.44em .7em}
   .flight-keys {padding:.75em .85em}

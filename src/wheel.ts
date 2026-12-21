@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import { vehicleDetail } from './vehicle-detail'
 import { activeGraphics } from './graphics'
 import * as THREE from 'three'
@@ -183,7 +184,7 @@ class Finish {
     }
     g.setIndex(this.indices)
     if (this.sections) wheelSections.set(g,this.sections)
-    g.computeVertexNormals()
+    fastNormals(g)
     const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({vertexColors: true, ...material}))
     mesh.name = name
     mesh.castShadow = mesh.receiveShadow = true

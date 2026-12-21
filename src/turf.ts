@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { drain, type Steps } from './steps'
 
 const size=256
 let print:Uint8Array<ArrayBuffer> | undefined
@@ -6,13 +7,14 @@ let print:Uint8Array<ArrayBuffer> | undefined
 // A repeating patch of bent and cut grass at roughly a centimetre per
 // pixel. Each stem darkens the ground below its root, curves over and
 // catches light on one edge. Keep the dry tips in their own channel.
-function blades() {
+function* blades(): Steps<Uint8Array<ArrayBuffer>> {
   let state=0x6242026
   const random=()=> (state=Math.imul(state,1664525)+1013904223>>>0)/4294967296
   const data=new Uint8Array(size*size*2)
   for(let i=0;i<data.length;i+=2)data[i]=79+random()*49
   const index=(x:number,y:number)=>(((y&255)<<8)+(x&255))*2
   for(let i=0;i<1230;i++) {
+    if(i%100===0) yield
     const u=random()*size, v=random()*size
     const sweep=3.54+1.67*(random()-.5)+.55*Math.sin(u*.049+v*.098)
     const dry=random()**3
@@ -36,8 +38,9 @@ function blades() {
   return data
 }
 
+export function* turfSteps(): Steps<void> { print??=yield* blades() }
 export function turfTexture() {
-  const map=new T.DataTexture(print??=blades(),size,size,T.RGFormat)
+  const map=new T.DataTexture(print??=drain(blades()),size,size,T.RGFormat)
   map.name='Ingjaldssandur · bent stems'
   map.wrapS=map.wrapT=T.RepeatWrapping
   map.magFilter=T.LinearFilter

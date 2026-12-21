@@ -18,6 +18,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   const snap=name=>shot(version+'-'+name)
   const focused=()=>page.evaluate(()=>document.activeElement?.dataset.act)
   const journal=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.story.year.v1')))
+  const carLamps=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.saga.lamps.v1')??'[]'))
   const stamps=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.plates.v1'))?.chapters)
   const driver=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.driver.v1')))
   const seats=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.story.seats.v1')))
@@ -64,9 +65,12 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       assert.doesNotMatch(await hud.locator('[data-name]').textContent(),/Aron Máni|Jói Afi/)
       if(firstClick && i===0)await click('story-advance')
       else await key('Enter')
+      // The bonfire verse can hold the page between two lines. Its cut
+      // hides the chapter HUD until the other side of the conversation.
       await page.waitForFunction(({name,current})=>document.body.dataset.screen!=='field' ||
-        document.querySelector('.story-hud')?.dataset.phase!==name ||
-        document.querySelector('.story-hud [data-words]')?.textContent!==current,{name,current})
+        (!document.querySelector('#telemetry')?.hidden && (
+          document.querySelector('.story-hud')?.dataset.phase!==name ||
+          document.querySelector('.story-hud [data-words]')?.textContent!==current)),{name,current},{timeout:90000})
       if(await page.locator('body').getAttribute('data-screen')!=='field')break
     }
     if(name==='intro')await phase('drive')
@@ -482,6 +486,26 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await click('story-menu')
   await screen('story')
   await click('story-0')
+  // Chapter 1 opens with its film. A held pedal leaves it (check-films.mjs).
+  await page.waitForSelector('#telemetry .cutscene:not([hidden])')
+  await page.keyboard.down('ArrowUp')
+  await page.waitForFunction(()=>!document.querySelector('#telemetry .cutscene:not([hidden])'))
+  await page.keyboard.up('ArrowUp')
+  await page.waitForSelector('.opening-lap,.story-hud[data-phase="intro"]')
+  if(await page.locator('.opening-lap').count()) {
+    await pause()
+    await click('story-skip-lap')
+    await page.waitForSelector('#telemetry .cutscene[data-scene="s01-myrkrid"]:not([hidden])')
+    await pause()
+    await click('film-skip')
+    await phase('drive')
+    assert.equal(await hud.locator('[data-face] .handset').count(),1)
+    assert.deepEqual((await journal()).active,{id:'sheep',step:0,target:0})
+    // A chapter retry still offers the full conversation, including button,
+    // controller and pedal advance. The first drive above needs no confirm.
+    await pause()
+    await click('story-retry')
+  }
   await phase('intro')
   assert.deepEqual(await driver(),racer,'choosing story seats edited the racing driver')
   const gpu=await page.evaluate(()=>{
@@ -555,13 +579,16 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await drive(id)
     await phase('outro')
     assert.deepEqual((await journal()).completed,ids.slice(0,i+1))
+    assert.deepEqual(await carLamps(),ids.slice(0,i+1),id+' did not light its lamp on the last pickup')
     assert.equal((await journal()).active,null)
     if([0,7,9].includes(i))await snap(id+'-outro')
     await dialogue('outro')
     const prize=await page.locator('.story-prize>span>strong').textContent()
     assert.ok(prize)
     assert.equal(await stamps(),i+1)
-    assert.equal(await focused(),i===9?'story-menu':'story-next')
+    // The trail leads on from the card. With the farm's gate open, that is
+    // the first lever, whatever page has just been finished.
+    assert.equal(await focused(),'lever-brekka')
     assert.deepEqual(await profile(),saved,'chapter changed garage or racing settings')
     assert.equal(await page.evaluate(()=>document.querySelector('#scene canvas').getContext('webgl2').getError()),0)
     console.log('Story chapter',i+1,id,prize)
@@ -594,6 +621,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await page.reload()
   await screen('home')
   assert.deepEqual((await journal()).completed,ids)
+  assert.deepEqual(await carLamps(),ids,'the lamp order changed on reload')
   assert.equal(await stamps(),10)
   assert.equal((await seats()).plate,lettering)
   assert.deepEqual(await driver(),racer)
@@ -669,6 +697,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await screen('field-finish')
   const valley=await page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.story.valley.v1')))
   assert.ok(Number.isInteger(valley.records.plough),'the plough stamp was not saved')
+  assert.deepEqual(await carLamps(),[...ids,'plough'],'the stamp did not add its lamp after the ten book pages')
   await click('story-menu')
   await screen('story-atlas')
   assert.ok(await page.locator('[data-atlas-keepsake="plough"]').count()>0,'the plough keepsake is missing from the map')

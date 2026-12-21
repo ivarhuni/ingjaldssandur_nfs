@@ -3,10 +3,12 @@ import { BodyMesh, mix, smooth, type P, type UV } from './body-mesh'
 import { lampGlow } from './body-glow'
 import { atlas, brandUV, makeLivery, sideUV } from './body-livery'
 import { makeExhaust } from './exhaust'
+import { repaintable } from './plate-repaint'
 import { roadExhaust } from './road-exhaust'
 import { lens, lensUV, roadLamps } from './road-lamps'
 import type { Car, Tune } from './types'
 import type { RoadShell } from './vehicle'
+import type { Steps } from './steps'
 import { vehicleDetail } from './vehicle-detail'
 
 const sides = [-1,1] as const
@@ -18,7 +20,7 @@ const eyeY = .727, eyeX = .523
 
 // A pair of folded puffin wings. Keep the plate, maker and model tiles
 // below them intact, including the driver's chosen plate enamel.
-function plumage(car:Car,tune:Tune) {
+function plumage(car:Car,tune:Tune):T.CanvasTexture|null {
   const wrap = makeLivery(car,tune,'04')
   if (!wrap) return null
   const ctx = (wrap.image as HTMLCanvasElement).getContext('2d')!
@@ -90,10 +92,10 @@ function plumage(car:Car,tune:Tune) {
   type('04',246,837,265,ice)
   type('S A N D U R',256,974,25,tune.accent)
   ctx.restore()
-  return wrap
+  return repaintable(wrap,()=>plumage(car,tune))
 }
 
-export function lundiBody(car:Car,tune:Tune):RoadShell {
+export function* lundiBody(car:Car,tune:Tune):Steps<RoadShell> {
   const root = new T.Group(), shell = new T.Group()
   root.name = car.make+' '+car.model
   root.add(shell)
@@ -143,6 +145,7 @@ export function lundiBody(car:Car,tune:Tune):RoadShell {
   }
   const edgeSteps = vehicleDetail(14,20,28), across = vehicleDetail(20,26,32)
   const columns:number[] = []
+  yield
   for (const s of sides) {
     const flank = (n:number,station:(t:number)=>[number,number]) => {
       g.grid(vinyl,n,8,(u,v)=>{
@@ -203,6 +206,7 @@ export function lundiBody(car:Car,tune:Tune):RoadShell {
   columns.push(end)
   g.grid(paint,across,columns.length-1,(u,v)=>top(2*u-1,columns[Math.round(v*(columns.length-1))]))
   g.box(black,[0,floor+.194,0],1.216,.39,3.365)
+  yield
   for (const e of sides) g.grid(paint,across,8,(u,v)=>face(e,2*u-1,v))
   // The crest is read from in front of the car. Its base follows the
   // convex bonnet rather than sitting on a separate horizontal board.
@@ -230,6 +234,7 @@ export function lundiBody(car:Car,tune:Tune):RoadShell {
   const panels = vehicleDetail(12,18,24)
   g.grid(vinyl,panels,panels,(u,v)=>roof(2*u-1,v),
     (u,v)=>atlas(1540+504*u,517+502*v))
+  yield
   for (const s of sides) {
     g.grid(carbon,panels,10,(u,v)=>canopy(s,u,v))
     for (const [start,finish] of [[.04,.515],[.552,.925]]) {
@@ -263,6 +268,7 @@ export function lundiBody(car:Car,tune:Tune):RoadShell {
     return p
   })
   g.tube(accent,u=>scoop(u,0),16,.011,[0,0,1])
+  yield
   for (const s of sides) {
     g.grid(carbon,6,1,(u,v)=>{
       const p=scoop(s>0?1:0,u)
@@ -283,6 +289,7 @@ export function lundiBody(car:Car,tune:Tune):RoadShell {
   // The iris follows the paint picker without inheriting the shell's rain and grit.
   const iris = material('Projector iris',tune.paint)
   const rings = vehicleDetail(24,32,40)
+  yield
   for (const s of sides) {
     const x = s*eyeX
     glow.add([x,eyeY,-1.842],[s*.61,.766,1.807])
@@ -321,6 +328,7 @@ export function lundiBody(car:Car,tune:Tune):RoadShell {
     g.grid(carbon,24,1,(u,v)=>smile(u,edge,-.051*v))
   }
   for (let i=1;i<5;i++) g.grid(carbon,22,1,(u,v)=>smile(u,.2*i+.04*v,.001))
+  yield
   for (const s of sides) {
     g.oval(accent,smile(s>0?1:0,.5,.005),.02,.032,.014)
     // The outer inlets sweep back into the ends of the splitter.
@@ -348,6 +356,7 @@ export function lundiBody(car:Car,tune:Tune):RoadShell {
     return p
   })
   g.tube(accent,u=>splitter(u,0),24,.013,[0,1,0])
+  yield
   for (const s of sides) {
     const corner = (u:number,v:number):P => [s*(.807+.171*u),floor+.043+.037*v,
       -1.727+.166*u*u]
@@ -368,6 +377,7 @@ export function lundiBody(car:Car,tune:Tune):RoadShell {
   for (const edge of [0,1]) {
     g.grid(carbon,36,1,(u,v)=>fascia(2*u-1,edge,-.072*v))
   }
+  yield
   for (const s of sides) {
     g.grid(carbon,3,1,(u,v)=>fascia(s,u,-.072*v))
     const plume = (x:number,v:number,d:number):P => fascia(s*x,v,d)
@@ -407,6 +417,7 @@ export function lundiBody(car:Car,tune:Tune):RoadShell {
     (u,v)=>lensUV(lens.diodes,u,v))
   g.grid(decals,1,1,(u,v)=>[(u-.5)*.41,.545+.048*v,1.826],
     (u,v)=>atlas(5+768*u,1011-86*v))
+  yield
   for (const e of sides) {
     const y = e>0 ? .439 : floor+.115
     const z = e*1.84

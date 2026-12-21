@@ -183,6 +183,66 @@
 .arena-hud.pair.split .arena-call {top:18%;font-size:clamp(44px,9vmin,140px)}
 .arena-hud.pair.split .arena-card svg {width:clamp(56px,9vmin,150px)}
 
+/* Split screen side by side (t3/split-layout): seat one's panel is the left
+   half and seat two's the right, mirrored as on one screen, but each keeps its
+   own radar (it turns with that seat's lens) in its outer corner and its own
+   count; the clock shows once, over the seam. */
+.arena-hud.pair.side {font-size:clamp(11px,min(1.3vw,1.8vh),30px)}
+.arena-hud.pair.side.seat-1 {right:50%}
+.arena-hud.pair.side.seat-2 {left:50%}
+.arena-hud.pair.side.seat-1 .arena-clock {left:100%}
+.arena-hud.pair.side.seat-2 .arena-clock {display:none}
+.arena-hud.pair.side .arena-top {top:calc(var(--gutter) + 5.4em);max-width:80%}
+.arena-hud.pair.side.seat-1 .arena-top {left:var(--gutter);right:auto}
+.arena-hud.pair.side .arena-item {top:calc(var(--gutter) + 11em)}
+.arena-hud.pair.side.seat-2 .arena-standing {
+  left:auto;right:var(--gutter);flex-direction:row-reverse;
+  border-left:0;border-right:.3em solid var(--seat);
+  clip-path:polygon(.84em 0,100% 0,100% 100%,0 100%);
+}
+.arena-hud.pair.side.seat-2 .arena-item {left:auto;right:var(--gutter);flex-direction:row-reverse}
+.arena-hud.pair.side.seat-2 :is(.arena-top,.arena-item) {right:calc(2.8vw + 3.4em)}
+.arena-hud.pair.side .arena-map {width:clamp(64px,13vmin,220px)}
+.arena-hud.pair.side.seat-2 .arena-map {left:auto;right:var(--gutter)}
+.arena-hud.pair.side.seat-2 :is(.arena-charge,.arena-power) {
+  right:auto;left:var(--gutter);
+  clip-path:polygon(0 0,calc(100% - 1.12em) 0,100% 100%,0 100%);
+}
+.arena-hud.pair.side .arena-call {font-size:clamp(44px,10vmin,160px)}
+.arena-hud.pair.side .arena-tip {max-width:86%}
+
+/* The seam between the pictures (side by side and dynamic): an ink core
+   between rims in the two seat colours, as in a split race. It turns with
+   --split-angle and thins away with --split-open; a bead runs it each time
+   it opens. */
+.arena-divider {
+  position:absolute;left:50%;top:50%;
+  width:max(6px,.62vmin);height:160vmax;
+  translate:-50% -50%;
+  rotate:var(--split-angle,0deg);
+  scale:var(--split-open,1) 1;
+  opacity:min(1,calc(var(--split-open,1) * 3));
+  background:#031223;
+  box-shadow:-2px 0 0 var(--seat-1),2px 0 0 var(--seat-2),
+    -.7vmin 0 1.6vmin -.4vmin var(--seat-1),.7vmin 0 1.6vmin -.4vmin var(--seat-2);
+  pointer-events:none;
+}
+.arena-divider i {
+  position:absolute;left:50%;top:50%;
+  width:1.6vmin;height:5.6vmin;
+  translate:-50% -50%;
+  border-radius:1vmin;
+  background:white;
+  box-shadow:0 0 1.4vmin .4vmin #ffffffb3;
+  opacity:0;
+}
+.arena-divider:not([data-merged]) i {animation:arena-bead .6s cubic-bezier(.16,1,.3,1)}
+@keyframes arena-bead {
+  from {opacity:1;translate:-50% 30vh}
+  70% {opacity:1}
+  to {opacity:0;translate:-50% -55vh}
+}
+
 /* A pair's result (K13): one row per seat, led by its badge, the better
    placed first with the trophy. */
 .arena-results {list-style:none;margin:1.4vh 0 2.6vh;padding:0;display:grid;gap:.55em;justify-items:start;

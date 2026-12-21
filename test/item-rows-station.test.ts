@@ -61,7 +61,8 @@ test('every placed row on every v5 card is collectable on both laps', () => {
       const car = driver(0, lateral)
       const items = new RaceItems(track, [car]), gate = items.gates[index]
       for (let lap = 0; lap < track.laps; lap++) {
-        items.player.held = null
+        // A twin cog can have filled two windows on the previous lap.
+        items.player.rack.length = 0
         items.player.pad = 0
         let got = false
         for (let x = -27; x <= 27 && !got; x += .3) {

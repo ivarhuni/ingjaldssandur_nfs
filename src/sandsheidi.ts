@@ -6,6 +6,7 @@ import { ranged } from './descent-scenery'
 import { FarmKit } from './farm-kit'
 import type { SkyLight } from './sky'
 import type { terrainFor } from './terrain-height'
+import type { Track } from './types'
 
 // One opaque atlas for the uneven timber paint, enamel nameboard and trim.
 // Only the procedural brush marks vary. The name is a physical inscription.
@@ -102,11 +103,15 @@ function cabin() {
   return mesh
 }
 
+export function shelterSite(track: Track) {
+  const {position: {x, z}, right} = track.at(37)
+  return {x: x-8.3*right.x, z: z-8.3*right.z, yaw: Math.atan2(right.x,right.z)-.59}
+}
+
 export function sandsheidiShelter(land: ReturnType<typeof terrainFor>, light: SkyLight) {
-  const {position, right} = land.track.at(37)
-  position.addScaledVector(right,-8.3)
+  const {x, z, yaw} = shelterSite(land.track)
   const kit = new FarmKit(land.height,light,land.time)
-  const site = kit.world.ground(position.x,position.z,Math.atan2(right.x,right.z)-.59)
+  const site = kit.world.ground(x,z,yaw)
   const hut = cabin()
   hut.position.copy(site.origin)
   hut.rotation.y = site.yaw

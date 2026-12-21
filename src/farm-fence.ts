@@ -1,5 +1,7 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { Frame } from './farm-kit'
+import { drain, type Steps } from './steps'
 
 // Split timber, cut slightly across the grain. The lower course darkens
 // towards the ground. The buried end does not need a closing face.
@@ -33,7 +35,7 @@ export function fencePost(): T.BufferGeometry {
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   return geometry
 }
 
@@ -42,35 +44,38 @@ export function fencePost(): T.BufferGeometry {
 // Mipmaps integrate the narrowest grooves into the silvered wood at speed.
 const width = 128, height = 192
 let wood: Uint8Array<ArrayBuffer> | undefined
-export function fenceTimber(): T.DataTexture {
-  if (!wood) {
-    const pixels = wood = new Uint8Array(width * height * 4)
-    let state = 0x6f7272
-    const random = () => (state = (Math.imul(state,1664525) + 1013904223) >>> 0) / 4294967296
-    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-      const k = (j * width + i) * 4
-      const face = Math.floor(i/32), u = (i%32 + .5)/32, v = (j+.5)/height
-      const dx = u - (.33 + .24*Math.sin(face*1.66))
-      const dy = v - (.55 + .21*Math.cos(4*face))
-      const ring = Math.sqrt(dx*dx*22 + dy*dy*830)
-      const knot = Math.max(0,1 - .49*ring)
-      const line = i + .83*Math.sin(v*16 + face*8) + 8*dx*knot
-      const fibre = Math.sin(line*1.85) + .67*Math.cos(line*4.46) + .26*Math.sin(i*12.67 + v*33)
-      const grain = .79 + .092*fibre + .085*Math.sin(line*.68) + .13*(random()-.5)
-      const split = Math.max(0,1 - Math.abs(u-.63-.013*Math.sin(v*46+face))*28)
-      const fissure = split * T.MathUtils.smoothstep(v,.73+.1*Math.sin(face*5),.93)
-      const foot = 1 - T.MathUtils.smoothstep(v,.14,.36+.04*fibre)
-      const patina = grain - .46*fissure - knot*(.21 + .16*Math.cos(ring*13)) - .36*foot
-      // Bake the contact gradient so each upright needs four side quads.
-      const shade = .03 + .97*Math.min(1,v/.36)**.78
-      const value = Math.max(.04,Math.min(.99,patina))*shade*255
-      pixels[k] = value
-      pixels[k+1] = value*(1-.07*foot)
-      pixels[k+2] = value*(1-.32*foot-.09*knot)
-      pixels[k+3] = 255
-    }
+function* timber(): Steps<Uint8Array<ArrayBuffer>> {
+  const pixels = new Uint8Array(width * height * 4)
+  let state = 0x6f7272
+  const random = () => (state = (Math.imul(state,1664525) + 1013904223) >>> 0) / 4294967296
+  for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
+    if (i === 0 && j % 16 === 0) yield
+    const k = (j * width + i) * 4
+    const face = Math.floor(i/32), u = (i%32 + .5)/32, v = (j+.5)/height
+    const dx = u - (.33 + .24*Math.sin(face*1.66))
+    const dy = v - (.55 + .21*Math.cos(4*face))
+    const ring = Math.sqrt(dx*dx*22 + dy*dy*830)
+    const knot = Math.max(0,1 - .49*ring)
+    const line = i + .83*Math.sin(v*16 + face*8) + 8*dx*knot
+    const fibre = Math.sin(line*1.85) + .67*Math.cos(line*4.46) + .26*Math.sin(i*12.67 + v*33)
+    const grain = .79 + .092*fibre + .085*Math.sin(line*.68) + .13*(random()-.5)
+    const split = Math.max(0,1 - Math.abs(u-.63-.013*Math.sin(v*46+face))*28)
+    const fissure = split * T.MathUtils.smoothstep(v,.73+.1*Math.sin(face*5),.93)
+    const foot = 1 - T.MathUtils.smoothstep(v,.14,.36+.04*fibre)
+    const patina = grain - .46*fissure - knot*(.21 + .16*Math.cos(ring*13)) - .36*foot
+    // Bake the contact gradient so each upright needs four side quads.
+    const shade = .03 + .97*Math.min(1,v/.36)**.78
+    const value = Math.max(.04,Math.min(.99,patina))*shade*255
+    pixels[k] = value
+    pixels[k+1] = value*(1-.07*foot)
+    pixels[k+2] = value*(1-.32*foot-.09*knot)
+    pixels[k+3] = 255
   }
-  const map = new T.DataTexture(wood,width,height)
+  return pixels
+}
+export function* timberSteps(): Steps<void> { wood ??= yield* timber() }
+export function fenceTimber(): T.DataTexture {
+  const map = new T.DataTexture(wood ??= drain(timber()),width,height)
   map.generateMipmaps = true
   map.minFilter = T.LinearMipmapLinearFilter
   map.magFilter = T.LinearFilter

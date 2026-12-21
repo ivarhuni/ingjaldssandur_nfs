@@ -1,4 +1,5 @@
 import type { DriverId } from './driver-roster'
+import type { Handicap } from './handicap'
 import type { Race } from './race'
 import type { Drive, Tune } from './types'
 
@@ -7,8 +8,8 @@ import type { Drive, Tune } from './types'
 export class SplitRace {
   readonly second: Race
 
-  constructor(readonly first: Race, secondTune: Tune, secondDriver?: DriverId) {
-    this.second = first.addLocalDriver(secondTune, secondDriver)
+  constructor(readonly first: Race, secondTune: Tune, secondDriver?: DriverId, secondHandicap?: Handicap) {
+    this.second = first.addLocalDriver(secondTune, secondDriver, secondHandicap)
   }
 
   get done() {

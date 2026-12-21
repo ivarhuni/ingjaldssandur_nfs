@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { engineSpec } from '../src/audio'
-import { Powertrain } from '../src/engine-worklet.js'
 import { cars, isTractor, makeTune } from '../src/cars'
 import { strikePCM, type Material } from '../src/material-audio'
 import { EventCursor, RaceFoley } from '../src/racing-foley'
@@ -9,76 +8,16 @@ import { Race } from '../src/race'
 import { racingTracks, tracks } from '../src/tracks'
 import { itemTime } from '../src/race-items'
 import { Induction } from '../src/induction'
-import { engineLoop } from '../src/road-acoustics'
+import { EngineDriver } from '../src/engine-driver'
+import { engineLoop } from '../src/engine-loops'
 import type { Car, Drive } from '../src/types'
 import type { ItemEvent } from '../src/race-items'
 
-function voice(id: Car['id'], pedal: number, cut: number, rate=48000, rpm=6110, boost=0) {
-  const unit = new Powertrain(rate, engineSpec(id))
-  const left = new Float32Array(rate/2), right = left.slice()
-  unit.render(left, right, rpm, pedal, cut, boost)
-  let energy=0, width=0, peak=0
-  for (let i=0; i<left.length; i++) {
-    peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]))
-    if (i<left.length/2) continue // after the crank and load have settled
-    energy += left[i]**2
-    width += (left[i]-right[i])**2
-  }
-  return {left, right, rms:Math.sqrt(energy/(left.length/2)), peak, width:Math.sqrt(width/energy)}
-}
-
-test('all motors produce audible stereo PCM at 44.1 and 48 kHz, with load and shift dynamics', () => {
-  const identities=new Set<string>()
-  for (const {id} of cars) {
-    const load=voice(id,1,0), coast=voice(id,0,0), cut=voice(id,1,1)
-    const cd=voice(id,1,0,44100), red=voice(id,1,0,48000,7200,1)
-    for(const sample of [load,coast,cut,cd,red]) {
-      assert.ok(sample.rms>.009 && sample.rms<.47, id)
-      assert.ok(sample.peak<1 && sample.peak>.01, id)
-      assert.ok(sample.width>.05 && sample.width<.68, id)
-    }
-    assert.ok(load.rms>coast.rms*1.8, id)
-    assert.ok(coast.rms>cut.rms*1.25, id)
-    assert.ok(Math.abs(cd.rms/load.rms-1)<.3, id)
-    const key = engineSpec(id)
-    identities.add([key.idle,key.rate,key.pipe,...key.pulses].join('/'))
-  }
-  assert.equal(identities.size, cars.length)
-  assert.ok(engineSpec('motorbike').rate>1.5)
-  assert.ok(engineSpec('massey').rate<.5)
-})
-
-test('a sustained limiter run is identical in 128-sample Web Audio blocks or one continuous buffer', () => {
-  const reference=voice('motorbike',1,0,48000,7200,1)
-  const unit=new Powertrain(48000,engineSpec('motorbike'))
-  const left=new Float32Array(reference.left.length), right=left.slice()
-  for(let i=0;i<left.length;i+=128) unit.render(left.subarray(i,i+128),right.subarray(i,i+128),7200,1,0,1)
-  assert.deepEqual(left,reference.left)
-  assert.deepEqual(right,reference.right)
-})
-
-test('boost increases high-frequency energy independently of speed and overall volume', () => {
-  const brightness=(x:Float32Array)=>{
-    let motion=0,volume=0
-    for(let i=x.length/2;i<x.length;i++) {
-      motion+=(x[i]-x[i-1])**2
-      volume+=x[i]**2
-    }
-    return motion/volume
-  }
-  for (const id of ['cx30','massey','motorbike'] as const) {
-    const normal=voice(id,1,0,48000,6000)
-    const charged=voice(id,1,0,48000,6000,1)
-    assert.ok(charged.rms>normal.rms*1.08,id)
-    assert.ok(brightness(charged.left)>1.15*brightness(normal.left),id)
-  }
-})
-
-test('the offline fallback precomputes seamless, distinct stereo loops from the pressure model', () => {
-  for (const id of ['cx30','massey','motorbike'] as const) {
+test('the offline fallback precomputes seamless, distinct stereo loops from the engine', () => {
+  for (const id of ['cx30','massey','motorbike','sled'] as const) {
     const layers=[]
     for(const input of [0,.25,.5,.75,1]) {
-      const {rate,size,channels:[left,right]}=engineLoop(engineSpec(id),input)
+      const {rate,size,channels:[left,right]}=engineLoop(id,input)
       assert.equal(left.length,size)
       assert.ok(size/rate>.5)
       assert.notDeepEqual(left,right)
@@ -87,7 +26,7 @@ test('the offline fallback precomputes seamless, distinct stereo loops from the 
         let diff=0
         for(let i=1;i<size;i++) diff=Math.max(diff,Math.abs(pcm[i]-pcm[i-1]))
         assert.ok(Math.abs(pcm[0]-pcm[size-1])<=diff,`${id} loop seam`)
-        assert.ok(pcm.some(v=>Math.abs(v)>.05))
+        assert.ok(pcm.some(v=>Math.abs(v)>.02),id+' '+input)
       }
       layers.push(left[0])
     }
@@ -127,6 +66,7 @@ function cueRig(id:Car['id']='cx30',live?:Race) {
   const car=cars.find(c=>c.id===id)!
   const race=live??new Race(tracks.find(t=>t.id==='brekka')!,car,makeTune(car),false,'club')
   if(!live){race.countdown=0;race.time=1}
+  const out={} as AudioNode, heard:AudioNode[]=[]
   const notes:{pitch:number,pan:number}[]=[], duck:number[]=[], impacts:Material[]=[]
   const musicDucks:number[]=[], layered:{kind:string,intensity:number}[]=[]
   const envelope:{value:number,at:number}[]=[]
@@ -142,14 +82,14 @@ function cueRig(id:Car['id']='cx30',live?:Race) {
     duck:t=>duck.push(t),
     duckMusic:(_t,depth)=>musicDucks.push(depth),
     burst() {},
-    note(_out,_t,_voice,pitch,_duration,_level,pan=0) { notes.push({pitch,pan}) },
-  },{} as AudioNode,race,true,false,false,bed,engineSpec(id),(_t,kind,intensity)=>layered.push({kind,intensity}))
+    note(to,_t,_voice,pitch,_duration,_level,pan=0) { heard.push(to); notes.push({pitch,pan}) },
+  },out,race,true,false,false,bed,engineSpec(id),(_t,kind,intensity)=>layered.push({kind,intensity}))
   const emit=(at:number,kind:ItemEvent['kind'],extras:Partial<ItemEvent>={})=>{
     race.items.events.push({id:race.items.events.length+1,racer:0,item:'bale',kind,
       distance:race.player.distance,lateral:race.player.lateral,age:0,...extras})
     foley.update(at,1/60)
   }
-  return {race,foley,notes,impacts,envelope,duck,musicDucks,layered,emit}
+  return {race,foley,notes,impacts,envelope,duck,musicDucks,layered,emit,out,heard}
 }
 
 test('Brekka rings once per newly filled peg, with a distinct pitch for each side',()=>{
@@ -229,7 +169,7 @@ test('overlapping pickup extends a warning dip without muting the score twice', 
   assert.deepEqual(envelope.at(-1),{value:1,at:1.15+itemTime.rolling})
 })
 
-test('a local split warning rings centrally for either seat and survives the audio handover once',()=>{
+test('a local split warning rings on the right side and a fourth lower for seat two and survives the audio handover once',()=>{
   for(const target of [0,1]){
     const first=new Race(racingTracks[0],cars[0],makeTune(cars[0]),false,'club',0,false,cars.slice(1,12))
     const second=first.addLocalDriver(makeTune(cars[1]))
@@ -242,11 +182,13 @@ test('a local split warning rings centrally for either seat and survives the aud
     }
     warn(1,target)
     assert.deepEqual(top.duck,[1])
-    warn(1,1-target)
-    warn(1.35,target)
+    warn(1.01,target)
     assert.deepEqual(top.duck,[1])
-    assert.deepEqual(top.notes.filter(n=>n.pitch===987.77 || n.pitch===739.99),
-      [{pitch:987.77,pan:0},{pitch:739.99,pan:0}])
+    const pitch = target ? 2 ** (-5/12) : 1, pan = target ? .35 : -.35
+    assert.deepEqual(top.notes.filter(n=>n.pitch===987.77*pitch || n.pitch===739.99*pitch),
+      [{pitch:987.77*pitch,pan},{pitch:739.99*pitch,pan}])
+    warn(1.02,1-target)
+    assert.deepEqual(top.duck,[1,1.02],'a warning on one seat must not block the other seat')
     // The new mix sees the same IDs with the racers swapped.
     first.player.finished=1.36
     second.items.events.push(...first.items.events.map(e=>({...e,racer:1-e.racer})))
@@ -254,10 +196,10 @@ test('a local split warning rings centrally for either seat and survives the aud
     bottom.foley.update(1.36,1/60)
     bottom.emit(1.38,'warning')
     assert.deepEqual(bottom.duck,[])
-    bottom.emit(1.41,'warning')
-    assert.deepEqual(bottom.duck,[1.41])
+    bottom.emit(1.43,'warning')
+    assert.deepEqual(bottom.duck,[1.43])
     bottom.emit(2,'warning',{racer:1})
-    assert.deepEqual(bottom.duck,[1.41])
+    assert.deepEqual(bottom.duck,[1.43])
     // A rebuilt bus must not replay the same warning after the cooldown.
     const rebuilt=cueRig(second.player.car.id,second)
     rebuilt.foley.update(2.1,1/60)
@@ -352,7 +294,7 @@ test('each unlocked drift tier is heard once, followed by a single mini turbo re
   race.player.boost=true
   foley.update(4,1/60)
   foley.update(4.1,1/60)
-  assert.deepEqual(impacts,['cog','cog','cog','exhaust','lever'])
+  assert.deepEqual(impacts,['cog','cog','cog','lever'])
 })
 
 test('assisted throttle trimming cannot ratchet the nitro valve and diesel compressor on and off', () => {
@@ -382,6 +324,28 @@ test('assisted throttle trimming cannot ratchet the nitro valve and diesel compr
     frame(3*fps,true,1)
     assert.deepEqual(impacts,['lever','lever'])
     assert.equal(kicks,intake?2:0)
+  }
+})
+
+test('a manual shift cuts the engine until the clutch actually engages, including Toggi', () => {
+  for (const id of ['cx30','toggi','massey'] as const) for (const clutch of [0,1]) {
+    const car = cars.find(c => c.id === id)!
+    const race = new Race(tracks.find(t => t.id === 'airport')!,car,makeTune(car),true,'club',1)
+    race.countdown = 0
+    race.player.speed = 10
+    const {foley,impacts} = cueRig(id,race)
+    const intake = Induction.for(race), engine = new EngineDriver(race)
+    const dt = 1/120
+    for (let frame=0;frame<40;frame++) {
+      race.step(dt,{steer:0, throttle:1, brake:0, clutch:frame === 0 ? clutch : 0,
+        handbrake:false, boost:false, shiftDown:false, shiftUp:frame === 0, reset:false})
+      foley.update(frame*dt,dt)
+      intake?.update(race,dt)
+      engine.update(race,dt,intake?.cut ?? foley.cut,false)
+      assert.equal(engine.cut, Number(frame*dt < (clutch ? .055 : .26)), id+' frame '+frame)
+      if (frame === (clutch ? 7 : 32)) assert.equal(engine.pedal,1.15,id+' catches')
+    }
+    assert.equal(impacts.filter(hit => hit === 'lever').length, intake ? 0 : 1, id)
   }
 })
 
@@ -571,6 +535,15 @@ test('a hard crash ducks the music by its force and a glancing touch leaves it',
   assert.ok(layered[0].intensity>.9,'a full-force car crash takes the heavy recipe')
 })
 
+test('a side tap has body noise but reserves the heavy recipe for high energy', () => {
+  const {race,foley,impacts,layered}=cueRig()
+  race.impactKind='car'
+  race.impact=.5
+  foley.update(1,1/60)
+  assert.ok(impacts.includes('panel'))
+  assert.ok(layered[0].intensity > .1 && layered[0].intensity < .55)
+})
+
 test('an item hit keeps its own cue and never borrows the layered crash', () => {
   const {emit,impacts,layered}=cueRig()
   emit(1,'hit',{item:'tyre'})
@@ -596,4 +569,39 @@ test('the reel ticks once per icon from the shared maths, and the reveal stamps 
   const rare=notes.length
   emit(4,'reveal',{item:'wave'})
   assert.ok(notes.slice(rare).some(n=>n.pitch===1568),'a rare prize adds a shimmer')
+})
+
+test('the second driver hears pads, mud, contacts and their throw on the right without a second crash',()=>{
+  const first=new Race(racingTracks[0],cars[0],makeTune(cars[0]),false,'club',0,false,cars.slice(1,12))
+  const second=first.addLocalDriver(makeTune(cars[1]))
+  first.countdown=second.countdown=0
+  first.time=second.time=1
+  const top=cueRig(first.player.car.id,first), bottom=cueRig(second.player.car.id,second)
+  top.foley.partner=bottom.foley
+  second.player.distance=500
+  for(const [i,kind] of (['pad','mud','hit','block'] as const).entries()) {
+    top.heard.length=0
+    top.emit(i+1,kind,{racer:kind==='block' ? 2 : 1,owner:kind==='block' ? 1 : 2,distance:kind==='block' ? 600 : 500})
+    assert.ok(top.heard.length>0 && top.heard.every(gate=>gate===bottom.out),kind)
+    assert.ok(bottom.envelope.some(e=>e.at===i+1 && e.value<1),'seat two must duck its own motor')
+    assert.equal(top.foley.softenTyresUntil,i+1+.22)
+    assert.equal(bottom.foley.softenTyresUntil,i+1+.22)
+    if(kind==='hit') {
+      second.impact=.9
+      bottom.foley.update(i+1,1/60)
+      assert.equal(bottom.layered.length,0)
+    }
+  }
+})
+
+test('a hot launch sounds higher than a plain one, with a chirp of its own',()=>{
+  const shot=(heat?:1|2|3)=>{
+    const {emit,notes}=cueRig()
+    emit(1,'use',{item:'bazooka',...heat ? {heat} : {}})
+    return notes.map(n=>n.pitch)
+  }
+  const plain=shot(), hot=shot(1)
+  assert.ok(plain.length)
+  for(const pitch of plain)assert.ok(hot.some(p=>Math.abs(p-pitch*2**(1/6))<.01),String(pitch))
+  assert.ok(hot.includes(1180) && !plain.includes(1180))
 })

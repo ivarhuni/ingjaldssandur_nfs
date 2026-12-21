@@ -3,103 +3,111 @@ import test from 'node:test'
 import * as T from 'three'
 import { drivingSurface } from '../src/field-session'
 import { road624 } from '../src/road-624'
-import { RoadworksSite, workLanes, workStations } from '../src/roadworks-site'
-import { roadJobs } from '../src/roadworks-play'
+import { RoadworksSite, siteView } from '../src/roadworks-site'
+import { RoadworksFx } from '../src/roadworks-fx'
+import { Boulder, GravelStrip } from '../src/roadworks-site-strip'
+import { ClosureTape } from '../src/roadworks-site-signals'
+import { doneStations, holeLanes, parkStations, RoadworksPlay, stripEnd, stripStart, verge,
+  type PlayInput } from '../src/roadworks-play'
 
 const ground=drivingSurface(road624)
-function setup() {
-  const root=new T.Group()
-  const site=new RoadworksSite({track:road624,root,ground})
-  const find=(id:string)=>root.getObjectByName('624 · '+id)!
-  const bed=find('fill and compaction') as T.Mesh
-  const gravel=find('rockfall, spoil and flowing gravel') as T.InstancedMesh
-  const signals=find('work signals') as T.InstancedMesh
-  const clouds=find('dust at the working edge') as T.Points
-  function draw(step:number,target:number,work:number,gap=0) {
-    const job=roadJobs[step]
-    const {position,right,forward}=road624.at(workStations[target]+job.offset+
-      job.pass*(T.MathUtils.smoothstep(work,0,1)-.5)-gap)
-    const {x,z}=position.addScaledVector(right,workLanes[target])
-    site.update(1/60,step,target,work,{x,z,yaw:Math.atan2(forward.x,-forward.z),speed:0})
-  }
-  function peak(target:number) {
-    const attr=bed.geometry.getAttribute('position')
-    const count=attr.count/workStations.length
-    let top=-Infinity
-    for(let i=count*target;i<count*(target+1);i++)
-      top=Math.max(top,attr.getY(i)-ground(attr.getX(i),attr.getZ(i)))
-    return top
-  }
-  return {site,bed,gravel,signals,clouds,root,draw,peak}
+const store=()=>{const m=new Map<string,string>();return {getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v)}}}
+const lateralOf=(station:number,p:T.Vector3)=>{
+  const {position,right}=road624.at(station)
+  return (p.x-position.x)*right.x+(p.z-position.z)*right.z
 }
 
-test('each tool changes only the intended patch and the drum exposes the actual 624 gravel',()=>{
-  const {draw,peak,bed}=setup()
-  draw(0,0,0)
-  const bank=peak(1)
-  assert.ok(bank>.24)
-  draw(1,1,.89)
-  assert.ok(peak(0)<.05&&peak(1)<.05&&peak(2)>.24)
-  draw(2,1,1)
-  const rock=peak(1)
-  assert.ok(rock>.5&&rock<.7)
-  draw(3,1,1)
-  assert.ok(peak(1)>rock+.25)
-  draw(4,1,1)
-  assert.ok(peak(1)>.14&&peak(1)<.26)
-  draw(5,1,1)
-  assert.ok(peak(0)<0&&peak(1)<0&&peak(2)>.14)
-  draw(5,2,1)
-  assert.equal(bed.visible,false)
-  draw(0,0,0)
-  assert.equal(bed.visible,true)
-  assert.equal(peak(1),bank)
+test('T12: pebbles, mud and chunks released and then starved of input still land',()=>{
+  const root=new T.Group()
+  const fx=new RoadworksFx({root,ground})
+  const from=road624.at(6368).position
+  from.y=ground(from.x,from.z)+2
+  const to=road624.at(6368).position.addScaledVector(road624.at(6368).right,5)
+  fx.throw(from,to,20,.1,[0x664433])
+  fx.puff(to,30)
+  fx.burst(to,new T.Vector3(1,0,0),100)
+  assert.ok(fx.flying>0)
+  for(let i=0;i<5*30;i++)fx.update(1/30)
+  assert.equal(fx.flying,0,'every bit has landed')
+  for(const b of fx.bits)assert.ok(Math.abs(b.y-ground(b.x,b.z))<.5)
+  const boulder=new Boulder({root,ground,track:road624})
+  for(let s=0;s<=4;s++){boulder.crack(s);boulder.update(1/30);assert.equal(boulder.stage,s)}
+  boulder.shatter(fx)
+  assert.equal(boulder.chunks.length,8)
+  for(let i=0;i<3*30;i++)boulder.update(1/30)
+  for(const c of boulder.chunks)assert.ok(c.t>=c.flight,'each chunk lands')
 })
 
-test('restore a work site directly from the saved stop without stale effects or stacked draws',()=>{
-  const {draw,bed,gravel,signals,clouds,root,site}=setup()
-  const original=root.getObjectsByProperty('isMesh',true)
-  assert.ok(original.length<=7)
-  for(let step=0;step<roadJobs.length;step++)for(let target=0;target<workStations.length;target++){
-    draw(step,target,0,10)
-    assert.equal(clouds.visible,false)
-    const dirt=bed.geometry.getAttribute('position') as T.BufferAttribute
-    const version=dirt.version
-    draw(step,target,0,3)
-    assert.equal(dirt.version,version,'stationary site does not rebuild the bed')
-    for(const t of [.33,.48,.65,.79,.96,1]) {
-      draw(step,target,t)
-      for(const batch of [gravel,signals]){
-        assert.ok(batch.count>0&&batch.count<=batch.instanceMatrix.count)
-        assert.ok(batch.instanceMatrix.array.every(Number.isFinite))
-      }
-      if(t===.48)assert.ok(clouds.visible)
-      if(t===1)assert.equal(clouds.visible,false)
-    }
+test('T12: the strip only moves forward, loose to spread to rolled',()=>{
+  const root=new T.Group()
+  const strip=new GravelStrip({root,ground,track:road624})
+  const empty={ribbon:stripStart-1,ribbonLateral:0,spread:stripStart-1,rolled:stripStart-1,bumps:false,flattened:0}
+  strip.update(0,empty)
+  assert.ok(strip.state.every(s=>s===0))
+  strip.update(0,{...empty,ribbon:6370,ribbonLateral:.4})
+  const row=strip.rowAt(6360)
+  assert.equal(strip.state[row],1)
+  assert.ok(Math.abs(strip.lateral[row]-.4)<1e-6)
+  // A later frame that reports less work never takes gravel away.
+  strip.update(0,empty)
+  assert.equal(strip.state[row],1)
+  strip.update(0,{...empty,ribbon:stripEnd+1,spread:6365,rolled:6350})
+  assert.equal(strip.state[row],2)
+  assert.equal(strip.state[strip.rowAt(6348)],3)
+  strip.update(0,{...empty,ribbon:stripEnd+1,spread:stripEnd+1,rolled:stripEnd+1,bumps:true,flattened:8})
+  assert.ok(strip.state.slice(strip.rowAt(stripStart),strip.rowAt(stripEnd)).every(s=>s===3))
+})
+
+test('T13: parked and finished machines stand left of the road; nothing thrown lands left of the centre line',()=>{
+  // The left verge, well clear of the road edge at about 3.3 m.
+  assert.ok(verge<-4.4)
+  assert.ok([...parkStations,...doneStations].every(s=>s<stripStart||s>stripEnd))
+  const root=new T.Group()
+  const play=new RoadworksPlay(false,store())
+  const site=new RoadworksSite({root,ground,track:road624},play)
+  const none:PlayInput={throttle:1,steer:0,press:false,held:false}
+  let i=0
+  while(play.phase==='drive'&&i++<30*600) {
+    play.update(1/30,{...none,press:i%15===0,held:i%15<8,steer:Math.sin(i/30)})
+    for(const e of play.events)site.hear(e,play)
+    site.update(1/30,play)
   }
-  const restored=setup()
-  restored.draw(3,2,0)
-  draw(3,2,0)
-  assert.deepEqual(gravel.instanceMatrix.array.slice(0,gravel.count*16),
-    restored.gravel.instanceMatrix.array.slice(0,restored.gravel.count*16))
-  assert.deepEqual(bed.geometry.getAttribute('position').array,restored.bed.geometry.getAttribute('position').array)
-  const current=root.getObjectsByProperty('isMesh',true)
-  assert.ok(current.length===original.length&&current.every((v,i)=>v===original[i]))
-  site.dispose()
-  assert.equal(root.children[0].visible,false)
+  assert.equal(play.phase,'done')
+  for(const b of site.fx.bits) {
+    let near=stripStart,dist=Infinity
+    for(let s=stripStart-4;s<=stripEnd+12;s+=.5){const d=road624.at(s).position.distanceTo(new T.Vector3(b.x,road624.at(s).position.y,b.z));if(d<dist){dist=d;near=s}}
+    const lat=lateralOf(near,new T.Vector3(b.x,0,b.z))
+    // Stone poured into hole B sits at its own lane; everything else is on the right.
+    assert.ok(lat>holeLanes[1]-1.2,'bit at lateral '+lat.toFixed(2))
+  }
+  for(const c of site.boulder.chunks)assert.ok(c.lateral>2)
+  const view=siteView(play)
+  assert.deepEqual(view.holes,[6,6,6])
+  assert.ok(view.tape)
 })
 
-test('a celebration stays over the finished patch and a restored stop starts clean',()=>{
-  const active=setup(), resumed=setup()
-  active.draw(0,0,.99)
-  active.draw(0,0,1)
-  active.draw(0,1,0,9)
-  resumed.draw(0,1,0,9)
-  assert.ok(active.signals.count>resumed.signals.count)
-  const pose=new T.Matrix4()
-  const first=road624.at(workStations[0]).position
-  active.signals.getMatrixAt(active.signals.count-1,pose)
-  assert.ok(first.distanceTo(new T.Vector3().setFromMatrixPosition(pose))<5)
-  for(let i=0;i<65;i++)active.draw(0,1,0,9)
-  assert.equal(active.signals.count,resumed.signals.count)
+test('F1: the snapped tape leaves nothing across the road',()=>{
+  const root=new T.Group()
+  const tape=new ClosureTape({root,ground,track:road624})
+  const mesh=root.children.find(o=>o.name==='624 · closure tape') as T.Mesh
+  const pos=mesh.geometry.getAttribute('position')
+  const index=mesh.geometry.getIndex()!
+  const widest=()=>{
+    let w=0
+    for(let t=0;t<index.count;t+=3) {
+      const xs=[0,1,2].map(k=>pos.getX(index.getX(t+k)))
+      w=Math.max(w,Math.max(...xs)-Math.min(...xs))
+    }
+    return w
+  }
+  tape.update(1/30)
+  const whole=pos.getX(index.getX(0))
+  assert.ok(Number.isFinite(whole))
+  assert.ok(widest()<.5,'before the snap the tape is fine strips')
+  tape.snap()
+  for(let i=0;i<3*30;i++)tape.update(1/30)
+  assert.ok(widest()<.5,'no triangle spans the gap after the snap')
+  let inner=Infinity
+  for(let i=0;i<pos.count;i++)inner=Math.min(inner,Math.abs(pos.getX(i)))
+  assert.ok(inner>2,'each half hangs from its own post, inner end '+inner.toFixed(2))
 })

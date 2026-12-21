@@ -190,8 +190,8 @@ test('High relights the same rolling geometry without splitting the item batches
     const {gears,lanes,glints}=batches(fx)
     const tools=['Rolling hay','Loose wheels'].map(n=>fx.root.getObjectByName(n) as InstancedMesh)
     assert.equal(tools[0].material,tools[1].material)
-    // The prime draw also reveals the blast kit.
-    assert.equal(fx.root.children.filter(c=>c.visible).length,8)
+    // The prime draw also reveals the blast kit and the hot-shot kit.
+    assert.equal(fx.root.children.filter(c=>c.visible).length,9)
     for(const layer of [gears,glints,lanes])assert.equal(!!layer.material.defines.POLISHED,quality==='high')
     for(const light of ['markerSun','markerKey']){
       const key=gears.material.uniforms[light]

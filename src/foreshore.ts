@@ -1,3 +1,4 @@
+import { openScenery } from './open-scenery'
 import * as THREE from 'three'
 import { skyDirection, type SkyLight } from './sky'
 import type { terrainFor } from './terrain-height'
@@ -22,6 +23,7 @@ function shingleMaterial(base: THREE.MeshBasicMaterial) {
 export function foreshore(land: ReturnType<typeof terrainFor>, light: SkyLight): THREE.Object3D[] {
   if (land.shoreline(0) < -1000) return []
   const { track } = land
+  const field = openScenery(track)
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
   const shingle = shingleMaterial(material)
   const sun = skyDirection(track, light)
@@ -137,6 +139,7 @@ export function foreshore(land: ReturnType<typeof terrainFor>, light: SkyLight):
         const pz = centre + along * slope + cross + bend * Math.sin(along)
         const y = land.height(px, pz)
         if (y < .57 || y > 4.6 || land.wet(px, pz) || land.inYard(px, pz)) continue
+        if (field?.occupied(px,pz,3)) continue
         if (wrack) weed(px, pz, Math.atan(slope) + (random() - .5) * 1.35)
         else stone(px, y, pz, .065 + (rocky ? 1.06 : .29) * random() ** 2)
       }

@@ -1,5 +1,6 @@
 import { DataTexture, LinearFilter } from 'three'
 import { elevation } from './elevation'
+import { drain, type Steps } from './steps'
 
 // Aligned to the Brekka farm pin and the local metre projection used by
 // terrain-height. The source is ÍslandsDEM v1.0 (docs/elevation.md).
@@ -10,9 +11,10 @@ const west = -2560, north = -2140
 const lat = 66.0346, lon = -23.6845
 const clamp = (x:number) => Math.min(1,Math.max(0,x))
 
-function slopes() {
+function* slopes(): Steps<Uint8Array<ArrayBuffer>> {
   const terrain = new Float32Array(width*height)
   for (let j=0; j<height; j++) {
+    if (j%32===0) yield
     const latitude = lat - (north+j*step)/111500
     for (let i=0; i<width; i++) {
       terrain[j*width+i] = elevation(latitude,lon + (west+i*step)/45400)
@@ -24,6 +26,7 @@ function slopes() {
   // A positive difference gives a steep lip in the middle of a gentler
   // slope. Across that slope, lower ground than the flanks marks a cut.
   for (let j=5; j<height-5; j++) {
+    if (j%32===0) yield
     for (let k=j*width+5; k<(j+1)*width-5; k++) {
       if (terrain[k]<42) continue
       const dx = terrain[k+1] - terrain[k-1], dz = terrain[k+width] - terrain[k-width]
@@ -45,6 +48,7 @@ function slopes() {
   for (const side of [1,-1]) {
     const first = side===1 ? 6 : width-7
     for (let i=first; i!==width/2; i+=side) {
+      if (i%32===0) yield
       for (let k=6*width+i; k<(height-6)*width; k+=width) {
         const u = k-side
         if (terrain[k]<48 || terrain[u]<=terrain[k]) continue
@@ -58,9 +62,10 @@ function slopes() {
 }
 
 let survey: Uint8Array<ArrayBuffer> | undefined
+export function* brekkaSteps(): Steps<void> { survey ??= yield* slopes() }
 export function brekkaRelief() {
   // The game disposes a stage's GPU maps on departure. Share only CPU bytes.
-  const texture = new DataTexture(survey ??= slopes(),width,height)
+  const texture = new DataTexture(survey ??= drain(slopes()),width,height)
   texture.name = 'Brekka · ÍslandsDEM slope breaks'
   texture.minFilter = texture.magFilter = LinearFilter
   texture.needsUpdate = true

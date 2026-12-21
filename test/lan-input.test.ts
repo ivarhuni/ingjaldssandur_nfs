@@ -86,3 +86,14 @@ test('held controls repeat every 32 ms and pedal changes and taps go out promptl
   assert.equal(at(85,{throttle:1}),false)
   assert.equal(at(86,{throttle:1}),true)
 })
+
+test('one switch tap survives a sub-frame release while the hitch follows the current pedal sample',()=>{
+  const pace={next:0,pedals:''}
+  assert.equal(inputDue(pace,idle,0),true)
+  assert.equal(inputDue(pace,{...idle,itemNext:true},1),true)
+  assert.equal(inputDue(pace,{...idle,itemHold:true},9),true)
+  assert.equal(inputDue(pace,idle,17),true)
+  const next={...idle,itemHold:false,itemNext:false}
+  mergeTaps(next,{...idle,itemHold:true,itemNext:true})
+  assert.ok(next.itemNext && !next.itemHold)
+})

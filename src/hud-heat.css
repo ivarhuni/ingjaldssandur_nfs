@@ -1,0 +1,129 @@
+/* Hiti. Flames on the window's lower edge say how big a shot would be if it
+   left now: one in a slide. The rim takes their colour. (src/hud-item-art.ts) */
+.hud-flames {
+  position:absolute;
+  left:0;
+  display:flex;
+  justify-content:center;
+  gap:calc(var(--flame) * .04);
+  pointer-events:none;
+  color:#5de8ee;
+}
+.hud-flames svg {display:none;width:calc(var(--flame) * .8);height:var(--flame);overflow:visible}
+[data-heat="1"] > .hud-flames svg:nth-child(1),
+[data-heat="2"] > .hud-flames svg:nth-child(-n+2),
+[data-heat="3"] > .hud-flames svg {display:block}
+[data-heat="2"] > .hud-flames {color:#ffc147}
+[data-heat="3"] > .hud-flames {color:#ff83c8}
+
+.hud-power-slot > .hud-flames {
+  --flame:calc(var(--window) * .46);
+  top:calc(var(--window) * .7);
+  width:var(--window);
+  filter:drop-shadow(0 0 .3em currentColor) drop-shadow(0 .1em .08em #021122);
+}
+.hud-power-slot[data-item][data-heat="1"] {--lane:#5de8ee}
+.hud-power-slot[data-item][data-heat="2"] {--lane:#ffc147}
+.hud-power-slot[data-item][data-heat="3"] {--lane:#ff83c8}
+.hud-power-slot[data-heat] .hud-power-emblem {filter:drop-shadow(0 0 .5em var(--lane))}
+
+/* The driver it is coming at counts the same flames over the danger mark. */
+.hud-threat > .hud-flames {
+  --flame:clamp(26px,4.6vmin,58px);
+  left:50%;
+  bottom:84%;
+  transform:translateX(-50%);
+  filter:drop-shadow(0 0 2px #041020) drop-shadow(0 1px 1px #041020);
+}
+
+/* Each split panel. */
+.split-hud-draw [data-icon] {position:relative}
+.split-hud-rack {position:relative}
+.split-hud-rack > .hud-flames {--flame:1.9em;width:3.45em;top:1.95em;z-index:1;filter:drop-shadow(0 0 .3em currentColor) drop-shadow(0 .08em .06em #021122)}
+.split-hud-rack[data-heat] [data-icon] {filter:drop-shadow(0 0 .3em #5de8ee)}
+.split-hud-rack[data-heat="2"] [data-icon] {filter:drop-shadow(0 0 .35em #ffc147)}
+.split-hud-rack[data-heat="3"] [data-icon] {filter:drop-shadow(0 0 .4em #ff83c8)}
+.split-hud-warning > .hud-flames {--flame:1.5em;position:static}
+.split-hud-warning:not([data-heat]) > .hud-flames {display:none}
+
+@media (prefers-reduced-motion:no-preference) {
+  .hud-motion .hud-power-slot > .hud-flames svg,
+  .with-motion .split-hud-rack > .hud-flames svg {transform-origin:50% 90%;animation:hud-flame-in .22s cubic-bezier(.22,1,.36,1),hud-flame .34s ease-in-out .22s infinite alternate}
+  .hud-motion .hud-power-slot > .hud-flames svg:nth-child(2) {animation-delay:.04s,.3s}
+  .hud-motion .hud-power-slot > .hud-flames svg:nth-child(3) {animation-delay:.08s,.38s}
+  .hud-motion .hud-power-slot:is([data-heat="2"],[data-heat="3"]) .hud-power-emblem {animation:hud-heat-ready .25s ease-in-out infinite alternate}
+}
+@keyframes hud-flame-in {from {transform:scale(.1)}}
+@keyframes hud-flame {from {transform:scale(.94,1.04) rotate(-2deg)} to {transform:scale(1.06,.95) rotate(3deg)}}
+@keyframes hud-heat-ready {to {filter:drop-shadow(0 0 .95em var(--lane)) brightness(1.2)}}
+
+/* One line under each rack. Never move a warning or cover the road. */
+.hud-style {
+  --ink:#5de8ee;
+  display:flex;
+  align-items:center;
+  gap:.38em;
+  width:max-content;
+  margin-top:.48em;
+  padding:.16em .92em .16em .52em;
+  background:linear-gradient(90deg,var(--ink) var(--fill,0%),transparent 0) left bottom / 100% .19em no-repeat,#071426ed;
+  color:var(--ink);
+  clip-path:polygon(.36em 0,100% 0,calc(100% - .36em) 100%,0 100%);
+  pointer-events:none;
+}
+.hud-style[hidden] {display:none}
+.hud-style[data-ink="mint"] {--ink:#65ffa5}
+.hud-style[data-ink="gold"] {--ink:#ffc147}
+.hud-style[data-ink="pink"] {--ink:#ff83c8}
+.hud-style[data-ink="white"] {--ink:#fff8dc}
+.hud-style svg {display:block;height:clamp(26px,4.6vmin,72px);width:auto;overflow:visible}
+.hud-style b {font:italic 900 clamp(18px,3.3vmin,54px)/1 var(--display);letter-spacing:.012em}
+.hud-style.has-wake::after {
+  content:"";
+  width:1.48em;
+  height:1.48em;
+  flex:none;
+  border-radius:50%;
+  background:conic-gradient(#76f6ff var(--wake),#3a596e 0);
+  mask:radial-gradient(circle,transparent 39%,#000 44%);
+}
+.hud-power-rack .hud-style.is-fusion b {font-size:clamp(22px,4.1vmin,60px)}
+.hud-power-rack .hud-style.is-fusion svg {height:clamp(32px,5.5vmin,86px)}
+.split-hud-seat > .hud-style {position:absolute;right:var(--edge);top:5.3em;margin:0}
+.split-hud-seat:has(.split-hud-warning:not([hidden])) > .hud-style {top:8.4em}
+/* The two columns share one viewport. Anchor each call to its own item
+   panel below both the lap pips and any warning. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat > .hud-style {
+  top:18em;
+  max-width:var(--column);
+  box-sizing:border-box;
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="1"] > .hud-style {left:var(--edge);right:auto}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat:has(.split-hud-warning:not([hidden])) > .hud-style {top:21.3em}
+.split-hud-seat > .hud-style svg {height:2.2em}
+.split-hud-seat > .hud-style b {font-size:1.4em}
+.is-hitched .hud-power-emblem,.split-hud-rack.is-hitched [data-icon] {rotate:12deg}
+[data-glove] {--ring:#ffd362}
+[data-glove="go"] {--ring:#65ffa5}
+[data-glove] .hud-pocket[data-empty]:not([data-empty]+[data-empty]),
+[data-glove] .split-hud-pockets i:not([data-level]):not(i:not([data-level])+i) {
+  opacity:1;
+  color:var(--ring);
+  outline:.23em solid var(--ring);
+  outline-offset:calc(var(--ring-gap,0em) - .06em);
+  border-radius:50%;
+  box-shadow:0 0 .5em var(--ring);
+}
+:is(.hud-pocket,.split-hud-pockets i)[data-hot]::after {
+  content:"";
+  position:absolute;
+  width:28%;
+  height:32%;
+  left:35%;
+  bottom:-3%;
+  border-radius:0 65% 65%;
+  background:#defbff;
+  border:.14em solid #25eaff;
+  box-shadow:0 0 .34em #00ebff;
+  transform:rotate(45deg);
+}

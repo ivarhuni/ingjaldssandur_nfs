@@ -19,12 +19,12 @@ function memory(value:string|null=null) {
   }
 }
 // The body each chapter drives in the game, on its stock spec.
-function start(id:StoryId,storage=memory(),resume=true) {
+function start(id:StoryId,storage=memory(),resume=true,holdRally=false) {
   const chapter=storyBook.find(c=>c.id===id)!
   const car=cars.find(c=>c.id===chapter.car)!
   const run=storyBody(land,chapter,car)
   let sounds=0,notes=0
-  const story=new StoryPlay(chapter,resume,()=>sounds++,storage,{chime:()=>notes++})
+  const story=new StoryPlay(chapter,resume,()=>sounds++,storage,{chime:()=>notes++,holdRally})
   story.place(run)
   const tick=(input:Drive,dt=1/60)=>{
     run.update(dt,story.controls(dt,run,input))
@@ -462,5 +462,21 @@ test('a held pedal or the do button never skips a line; the last line ending sta
     assert.equal(other.story.line,chapter.intro[0])
     other.story.advance()
     assert.equal(other.story.line,chapter.intro[0])
+  }
+})
+
+test('only the chapter ten rally defers the closing lines, and still banks the last lamp',()=>{
+  for(const hold of [false,true]) {
+    const store=memory()
+    const {story,tick}=start('rally',store,false,hold)
+    begin(story)
+    for(let i=0;i<60*120&&story.phase==='drive';i++)tick(drive)
+    assert.equal(story.phase,hold?'done':'outro')
+    assert.deepEqual(readStory(store).completed,['rally'])
+    if(!hold) {
+      assert.equal(story.line,story.chapter.outro[0])
+      story.advance()
+      assert.equal(story.line,story.chapter.outro[1])
+    }
   }
 })

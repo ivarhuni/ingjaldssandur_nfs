@@ -1,11 +1,13 @@
 import * as T from 'three'
 import { onAirfieldRoad } from './airfield-fields'
 import { bridge, isDescent, runout } from './descent'
-import { descentDrives } from './descent-drives'
+import { brekkaLane, descentDrives } from './descent-drives'
+import { openScenery } from './open-scenery'
 import { saebolVergeMask } from './saebol-lanes'
 import type { SkyLight } from './sky'
 import type { terrainFor } from './terrain-height'
-import { plants, rootShade, sequence, wildMaterial } from './wild-verge-plants'
+import { drain, type Steps } from './steps'
+import { plants, rootShade, sequence, wildMaterial, wildSteps } from './wild-verge-plants'
 
 // Roots are ordered along the course. Trim the tail when only the first
 // part of a section reaches the camera, then restore it for other lenses.
@@ -31,7 +33,7 @@ function trimPlants(mesh:T.Mesh<T.InstancedBufferGeometry>) {
 }
 
 function onDrive(x:number,z:number) {
-  for(const {points,bounds,halfWidth} of descentDrives) {
+  for(const {points,bounds,halfWidth} of [...descentDrives,brekkaLane]) {
     if(x<bounds[0][0]||x>bounds[0][1]||z<bounds[1][0]||z>bounds[1][1])continue
     for(let j=1;j<points.length;j++) {
       const [px,pz]=points[j-1],dx=points[j][0]-px,dz=points[j][1]-pz
@@ -95,12 +97,18 @@ function patch(form:T.BufferGeometry,material:T.Material,shadow?:T.Material) {
 // Seasonal meadow accents are an interpretation, distributed in irregular
 // ribbons of fertile growth on the landward side of the gravel shoulder.
 export function wildVerge(land:ReturnType<typeof terrainFor>,time:T.Uniform<number>,light:SkyLight) {
+  return drain(wildVergeSteps(land,time,light))
+}
+
+export function* wildVergeSteps(land:ReturnType<typeof terrainFor>,time:T.Uniform<number>,light:SkyLight):Steps<T.Group> {
   const {track}=land,descent=isDescent(track)
   const random=sequence(track.seed^0x65a849)
   const group=new T.Group()
   group.name='Wild verge'
+  yield* wildSteps()
   const grass=plants(false),flower=plants(true),material=wildMaterial(track,time,light),shade=rootShade()
   const lane=saebolVergeMask(track)
+  const field=openScenery(track)
   const frame=track.at(0)
   const half=track.width/2
   const end=track.length+(descent?runout:0)
@@ -108,6 +116,7 @@ export function wildVerge(land:ReturnType<typeof terrainFor>,time:T.Uniform<numb
   const ivory=new T.Color(0xfffbe7),buttercup=new T.Color(0xffc800),pink=new T.Color(0xff669e)
   const patchLength=40
   for(let start=0;start<end;start+=patchLength) {
+    yield
     const turf=patch(grass,material,shade),sprays=patch(flower,material)
     for(let d=start+random()*.55;d<Math.min(end,start+patchLength);d+=.61+.53*random()) {
       if(descent&&Math.abs(d-bridge)<64)continue
@@ -136,6 +145,7 @@ export function wildVerge(land:ReturnType<typeof terrainFor>,time:T.Uniform<numb
           const level=.77+.46*random()
           const width=(row===0?.92:1.27)+.21*random()
           const height=(.378+.32*random()+vigour*.23)*(row===0?.81:1)*(.51+.49*shelter)
+            *(field?.occupied(x,z,.25)?.22:1)
           // Warm and cool islands spanning several roots. The blooms
           // within a stand keep one dominant colour as the road bends.
           const heat=.47+.39*Math.sin(x*.49+z*.31)+.21*(random()-.5)

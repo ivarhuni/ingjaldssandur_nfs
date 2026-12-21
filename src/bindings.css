@@ -142,6 +142,22 @@
   .io-tools {flex-wrap:wrap; gap:5px}
   .io-tools button {padding:.4em .55em}
 }
+/* In the menu's shell (decision 6.6): the world's bench view shows through a
+   scrim, the shared heading and hint line sit on top, and one slab follows
+   focus in the bindings grid. */
+[data-screen="controls"] #world::after {
+  background:linear-gradient(118deg,#041220f5 10%,#0b2034e6 60%,#072131c8)
+}
+.io-screen.io-shelled {
+  background:none;padding:max(15.5vh,4.7vh + 3.9rem) var(--pad) max(10.5vh,4.65vh + 2.8rem);
+}
+.io-shelled .io-heading {justify-content:flex-end;margin-top:-1em}
+[data-screen="controls"] #ui > :is(.inner-head,footer) {z-index:6}
+.io-shelled .io-grid > button {position:relative;z-index:1}
+.io-shelled .io-grid > button:focus {background:transparent;box-shadow:none;outline:none}
+.io-shelled .io-grid > .slab {z-index:0}
+.io-shelled .io-grid > .slab::before {transform:skewX(-8deg);box-shadow:inset .3vw 0 white,0 .6vh 2.6vh -.8vh #ff4c2599}
+.io-shelled .io-grid > .slab::after {display:none}
 @media(prefers-reduced-motion:reduce) {
   .io-screen button {transition:none}
 }

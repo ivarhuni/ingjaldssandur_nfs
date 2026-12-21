@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { elevation } from './elevation'
-import { waveSpectrum } from './coastal-waves'
+import { waveSpectrum, waveSteps } from './coastal-waves'
+import { drain, type Steps } from './steps'
 import type { Track } from './types'
 
 // ÍslandsDEM v1.0, as in docs/elevation.md. A panorama sampled from the
@@ -9,9 +10,10 @@ import type { Track } from './types'
 // R = sine of ridge elevation, G = distance from the water in 20 m steps.
 const width=128, rows=81, planes=3
 const lat=66.0346, lon=-23.6845
-function skyline() {
+function* skyline():Steps<Uint8Array<ArrayBuffer>> {
   const data=new Uint8Array(width*rows*planes*2)
   for(let i=0;i<width;i++) {
+    if(i%4===0) yield
     const angle=(i/width-.5)*Math.PI*2
     const east=Math.sin(angle)/45400, south=Math.cos(angle)/111500
     for(let k=0;k<planes;k++) for(let j=0;j<rows;j++) {
@@ -33,13 +35,14 @@ function skyline() {
 // Periodic rounded shingle with an independent lens mask along the
 // boundaries. Mip filtering keeps even a grazing view free of sparkles.
 // Refract the pebbles in world space but advect the light on top of them.
-function shingle() {
+function* shingle():Steps<Uint8Array<ArrayBuffer>> {
   const size=256, cells=16
   const pixels=new Uint8Array(size*size*4)
   let seed=87
   const random=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296
   const sites=Float32Array.from({length:cells*cells*4},random)
   for(let j=0;j<size;j++) for(let i=0;i<size;i++) {
+    if(i===0 && j%16===0) yield
     const x=(i+.5)*cells/size, y=(j+.5)*cells/size
     const col=Math.floor(x), row=Math.floor(y)
     let near=8, second=8, stone=0, normal=0
@@ -60,10 +63,16 @@ function shingle() {
   return pixels
 }
 
-let ridges:ReturnType<typeof skyline>|undefined, gravel:ReturnType<typeof shingle>|undefined
+let ridges:Uint8Array<ArrayBuffer>|undefined, gravel:Uint8Array<ArrayBuffer>|undefined
+/** The three prints ahead of the water, a little at a time. */
+export function* tidalSteps(bay:boolean):Steps<void> {
+  gravel??=yield* shingle()
+  if(bay) ridges??=yield* skyline()
+  yield* waveSteps()
+}
 export function tidalMaps(track:Track,high:boolean,bay:boolean) {
   // Cache the survey bytes, never the disposable scene textures.
-  const floor=high?new T.DataTexture(gravel??=shingle(),256,256):null
+  const floor=high?new T.DataTexture(gravel??=drain(shingle()),256,256):null
   if(floor) {
     floor.name='Áin · shingle and caustic lens'
     floor.wrapS=floor.wrapT=T.RepeatWrapping
@@ -72,7 +81,7 @@ export function tidalMaps(track:Track,high:boolean,bay:boolean) {
     floor.generateMipmaps=true
     floor.needsUpdate=true
   }
-  const profile=high&&bay?new T.Data3DTexture(ridges??=skyline(),width,rows,planes):null
+  const profile=high&&bay?new T.Data3DTexture(ridges??=drain(skyline()),width,rows,planes):null
   if(profile) {
     profile.name='Áin · valley skyline'
     profile.format=T.RGFormat

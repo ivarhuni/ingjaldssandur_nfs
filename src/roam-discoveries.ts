@@ -107,6 +107,13 @@ export class RoamDiscoveries {
     return closest
   }
 
+  // Picking up a star and greeting Álfasteinninn share the same clock.
+  star(run:Pick<Traveller,'nitro'>) {
+    this.streak++
+    this.lastStar=this.clock
+    run.nitro=Math.min(1,run.nitro+.25)
+  }
+
   update(dt:number,run:Traveller):RoamFind|undefined {
     this.clock+=dt
     if(this.clock-this.lastStar>20)this.streak=0
@@ -134,11 +141,7 @@ export class RoamDiscoveries {
       if(f.kind==='star' || f.kind==='nitro') {
         this.cooling.set(f.id,this.clock+15)
         if(f.kind==='nitro')run.nitro=1
-        else {
-          this.streak++
-          this.lastStar=this.clock
-          run.nitro=Math.min(1,run.nitro+.25)
-        }
+        else this.star(run)
       } else {
         this.found.add(f.id)
         try {this.store().setItem(key,JSON.stringify([...this.found]))}

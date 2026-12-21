@@ -1,4 +1,4 @@
-import type { Drive } from './types'
+import type { Drive, DriveControl } from './types'
 import { isIcelandic, tr } from './i18n'
 import { KartFeedback, type FeedbackFrame } from './kart-feedback'
 import { StoryFeedback, storyFeedbackFrame, vehiclePulse, type StoryFeedbackSource } from './story-feedback'
@@ -7,8 +7,8 @@ import { gripExtras, joyButtons, joyKind, joyName, selectJoy, webJoy } from './j
 import type { Joy, JoyFrame, JoyMode } from './joycon'
 
 export type Nav = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'camera' | 'restart'
-export type Action = keyof Drive | Nav
-export type DrivingAction = keyof Drive | 'camera' | 'pause' | 'restart'
+export type Action = DriveControl | Nav
+export type DrivingAction = DriveControl | 'camera' | 'pause' | 'restart'
 export type Profile = 'keyboard' | 'controller' | 'wheel'
 type MenuAction = Exclude<Nav,'pause'|'restart'|'camera'>
 type Pending = Nav | {menu: Nav, race?: Nav}
@@ -27,6 +27,7 @@ export const actionLabel: Record<Action,string> = {
   get boost() { return tr('Boost','Nitró') },
   get item() { return tr('Use item','Nota hlut') },
   get itemBack() { return tr('Aim behind (hold)','Miða aftur (halda)') },
+  get itemNext() { return tr('Switch item','Skipta um hlut') },
   get shiftUp() { return tr('Shift up','Gíra upp') },
   get shiftDown() { return tr('Shift down','Gíra niður') },
   get reset() { return tr('Recover','Aftur á braut') },
@@ -111,6 +112,7 @@ type MapSet = Partial<Record<Action, Mapping>>
 interface Config {
   itemBindings: true
   rearAimBindings: true
+  switchBindings: true
   restartMigrated: true
   rumble: boolean
   keyboard: Record<string, Action>
@@ -145,12 +147,12 @@ const keyNav: Record<string, Nav> = {
   KeyW:'up', KeyS:'down', KeyA:'left', KeyD:'right',
   Enter:'confirm', NumpadEnter:'confirm', Backspace:'back', Escape:'pause',
 }
-const commands: Action[] = ['steer','throttle','brake','clutch','handbrake','boost','item','itemBack','shiftUp',
+const commands: Action[] = ['steer','throttle','brake','clutch','handbrake','boost','item','itemBack','itemNext','shiftUp',
   'shiftDown','reset','camera','pause','restart','up','down','left','right','confirm','back']
 const directions: Nav[] = ['up','down','left','right']
 const menu = (action: Action) => action === 'confirm' || action === 'back' || directions.includes(action as Nav)
 const direct = (a: Action) => a === 'pause' || a === 'camera' || a === 'restart'
-const edge = (a: Action) => a === 'reset' || a === 'shiftUp' || a === 'shiftDown' || a === 'item'
+const edge = (a: Action) => a === 'reset' || a === 'shiftUp' || a === 'shiftDown' || a === 'item' || a === 'itemNext'
 const continuous = (action: Action) => ['steer','throttle','brake','clutch'].includes(action)
 const clip = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 const axis = (n: number) => Number.isFinite(n) ? clip(n, -1) : 0
@@ -161,6 +163,10 @@ const wheelAdapter = (id:string) => /wheel|steering|shifter|pedal|handbrake/i.te
 // thresholds on this half-axis are 64% and 48% of downward travel.
 const rearStick = ():Mapping => ({...mapping('',true,1), stickOnly:true, dead:.2})
 const pauseButton = mapping('',false,9)
+// A pad's D-pad right switches the item, and so does a flick of the right
+// stick to either side.
+const switchButton = 15
+const flickAxis = 2
 
 function padLayout(buttons: readonly (Action|null)[], confirm: 0|1): MapSet {
   const table: MapSet = {steer:{...mapping('', true, 0),dead:.1}, itemBack:rearStick(),
@@ -186,6 +192,7 @@ function defaults(): Config {
   // click free, and share D-pad left with menu navigation like the shifter.
   nintendo.reset=mapping('',false,14)
   for (const table of [controller,nintendo]) {
+    table.itemNext=mapping('',false,switchButton)
     table.shiftUp=mapping('',false,12)
     table.shiftDown=mapping('',false,13)
   }
@@ -193,10 +200,10 @@ function defaults(): Config {
   const solo=padLayout(['brake','throttle','boost','reset','shiftDown','shiftUp',
     'item','handbrake','camera','pause'],1)
   return {
-    itemBindings:true, rearAimBindings:true, restartMigrated:true, rumble:true,
+    itemBindings:true, rearAimBindings:true, switchBindings:true, restartMigrated:true, rumble:true,
     keyboard: {KeyW:'throttle', ArrowUp:'throttle', KeyS:'brake', ArrowDown:'brake',
       KeyA:'left', ArrowLeft:'left', KeyD:'right', ArrowRight:'right',
-      ShiftLeft:'boost', ShiftRight:'boost', KeyZ:'boost', KeyX:'clutch', KeyV:'item', KeyB:'itemBack',
+      ShiftLeft:'boost', ShiftRight:'boost', KeyZ:'boost', KeyX:'clutch', KeyV:'item', KeyB:'itemBack', KeyF:'itemNext',
       Space:'handbrake', KeyQ:'shiftDown', KeyE:'shiftUp', KeyR:'reset', KeyC:'camera',
       KeyP:'pause'},
     controller, nintendo, dualshock:structuredClone(nintendo), solo, joyMode:'auto', wheel:{},
@@ -250,6 +257,23 @@ function addRearAim(value: Config) {
     if(!table.itemBack && !Object.values(table).some(m=>m.axis && m.index===1)) table.itemBack=rearStick()
   }
   value.rearAimBindings=true
+}
+
+// The three pockets came later than most saves. A taken key or D-pad right
+// stays as it is; a seat without a switch button gets the automatic pick.
+function addItemSwitch(value: Config) {
+  const {keyboard}=value
+  const key=['KeyF','KeyG','KeyJ','KeyK'].find(code=>!keyboard[code])
+  if(key && !Object.values(keyboard).includes('itemNext')) keyboard[key]='itemNext'
+  for(const table of [value.controller,value.nintendo,value.dualshock]) {
+    if(!table || table.itemNext) continue
+    const taken=commands.some(a=>{
+      const m=table[a]
+      return m && !m.axis && (m.index===switchButton || m.alternate===switchButton) && conflicting(a,'itemNext')
+    })
+    if(!taken) table.itemNext=mapping('',false,switchButton)
+  }
+  value.switchBindings=true
 }
 
 // Older saves shared controller assignments across brands. Preserve an entire
@@ -324,6 +348,7 @@ function load(host: Window): Config {
       if (!keys.KeyZ && keys.ShiftLeft === 'boost' && keys.ShiftRight === 'boost') keys.KeyZ = 'boost'
       if (!value.itemBindings) addItemBindings(value)
       if (!value.rearAimBindings) addRearAim(value)
+      if (!value.switchBindings) addItemSwitch(value)
       if (!value.nintendo || !value.dualshock) splitPadProfiles(value)
       return value
     }
@@ -368,7 +393,7 @@ function printed(code: string) {
 
 // With no layout map and no typed character, punctuation keys still read as
 // what they print on a US keyboard, not as their codes.
-const fallbackNames: Record<string,string> = {Quote:"'", Slash:'/'}
+const fallbackNames: Record<string,string> = {Quote:"'", Slash:'/', Comma:','}
 
 export function keyName(code: string) {
   const names: Record<string,string> = {ArrowUp:'↑',ArrowRight:'→',ArrowDown:'↓',ArrowLeft:'←',
@@ -416,6 +441,21 @@ function padLift(d:Device, table:MapSet) {
   return Math.sign(up) * clip((Math.abs(up) - .2) / .8)
 }
 
+// A sideways flick of the right stick, from 0 to 1. Only on a pad whose
+// switch button is bound and whose stick has no job of its own. A wheel's
+// axes are pedals, and a sideways Joy-Con has one stick.
+function switchFlick(d:Device, table:MapSet) {
+  if (!table.itemNext || !d.standard || wheelAdapter(d.id) || d.joy && d.joy!=='pair') return 0
+  const x = Math.abs(d.axes[flickAxis] ?? 0)
+  // Below the release threshold it is drift, not a hand on the stick.
+  if (!(x >= .35)) return 0
+  for (const a of commands) {
+    const m = table[a]
+    if (m?.axis && m.index === flickAxis) return 0
+  }
+  return clip(x)
+}
+
 function stickDirection(d:Device) {
   if (!d.standard) return
   const x = d.axes[0] ?? 0, y = d.axes[1] ?? 0
@@ -455,6 +495,7 @@ export class Inputs {
   private pending: Pending[] = []
   private edges = {shiftUp:false, shiftDown:false, reset:false, item:false}
   private itemBack = false
+  private itemNext = false
   private handbrakeTap = false
   private lastBrake = false
   private padDrifting = false
@@ -497,8 +538,21 @@ export class Inputs {
   }
 
   padValue(pad:Device, action:Action) {
-    const m=this.assignments('controller',pad)[action]
-    return m && (!m.device || m.device===pad.key) ? output(pad,m,action==='steer') : 0
+    const table=this.assignments('controller',pad), m=table[action]
+    const value=m && (!m.device || m.device===pad.key) ? output(pad,m,action==='steer') : 0
+    return action==='itemNext' ? Math.max(value,switchFlick(pad,table)) : value
+  }
+
+  // Whether the driver can switch items on the device in hand. Without a
+  // button for it the game picks the right item instead (Drive.itemAuto).
+  canSwitch(pad?:Device) {
+    const source=pad ?? (this.device==='Keyboard' ? undefined : this.devices.find(d=>d.label===this.device))
+    if(!source) {
+      for(const code in this.config.keyboard) if(this.config.keyboard[code]==='itemNext') return true
+      return false
+    }
+    const m=this.assignments(source.standard?'controller':'wheel',source).itemNext
+    return !!m && (!m.device || this.devices.some(d=>d.key===m.device))
   }
 
   // Height for the Saga's aircraft (P12). One pad: its stick. 'keyboard':
@@ -872,7 +926,8 @@ export class Inputs {
     // direction of the first press until that tick, including across releases.
     if (action==='item' && !this.edges.item)
       this.itemBack=held.has('itemBack') || this.keyHeld('itemBack')
-    if (edge(action)) this.edges[action] = true
+    if (action==='itemNext') this.itemNext = true
+    else if (edge(action)) this.edges[action] = true
     else if (direct(action) || menu(action))
       this.pending.push(action as Nav)
   }
@@ -1045,7 +1100,7 @@ export class Inputs {
       for (const action of commands) {
         const m = table[action]
         if (!m || (m.device && m.device !== d.key) || blocked?.has(action)) continue
-        const strength = output(d,m,action === 'steer')
+        const strength = action==='itemNext' ? Math.max(output(d,m,false),switchFlick(d,table)) : output(d,m,action === 'steer')
         if(action==='confirm' && d.standard && strength>=.55 && !confirmation) confirmation=d
         merge(action, strength, d.label)
         if (!this.capture && Math.abs(strength) > .12 && !menu(action) && !direct(action)) {
@@ -1117,6 +1172,7 @@ export class Inputs {
 
   private clearEdges() {
     this.handbrakeTap=false
+    this.itemNext = false
     this.itemBack = this.edges.item = this.edges.shiftUp = this.edges.shiftDown = this.edges.reset = false
   }
 
@@ -1160,6 +1216,10 @@ export class Inputs {
       ...this.edges,
     }
     if(this.itemBack) result.itemBack=true
+    if(this.itemNext) result.itemNext=true
+    if(!this.canSwitch()) result.itemAuto=true
+    // The host measures the hold on its own simulation clock.
+    if(this.drivingHeld('item'))result.itemHold=true
     for (const code of this.pressed) {
       const a = this.config.keyboard[code]
       if (a === 'left') left = true

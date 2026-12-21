@@ -1,5 +1,5 @@
-[data-screen="graphics"] .cover::after {
-  content:"";position:absolute;inset:0;
+@import './graphics-preview.css';
+[data-screen="graphics"] #world::after {
   background:linear-gradient(96deg,#041021 4%,#041021f5 35%,#041021cd max(55vw,37rem),#06112015 88%);
 }
 [data-screen="graphics"] .graphics-panel {
@@ -47,6 +47,23 @@
 .graphics-notes {border-top:1px solid #9ec5db38;line-height:1.25;padding-bottom:0}
 .graphics-notes p+p {color:#fff;margin-top:.35em}
 [data-screen="graphics"] .hints {font-size:max(12px,.91rem)}
+/* Off the bodywork (decision 6.5, 10.4): beside the lens, the panel ends
+   before the bonnet and the plate of the car the world publishes
+   (--car-x and --car-w, src/menu-world.ts; the bonnet's front edge is 8.7 %
+   into the car's box). In that narrower column a row puts its value beside
+   the name and the note under both. */
+@media (orientation:landscape) and (min-width:901px) {
+  [data-screen="graphics"] .graphics-panel {
+    width:max(21rem,min(clamp(36rem,49vw,51rem),calc(var(--car-x,100vw) + var(--car-w,0px)*.08 - var(--pad) - 1.2vw)));
+  }
+  .graphics-panel .adjust:not(.graphics-preset) {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;column-gap:.5em;padding-right:.2em;
+  }
+  .graphics-panel .adjust:not(.graphics-preset) > span {display:contents}
+  .graphics-panel .adjust:not(.graphics-preset) > strong {grid-row:1;grid-column:2;width:11em;white-space:nowrap;align-self:center}
+  .graphics-panel .adjust:not(.graphics-preset) small {grid-row:2;grid-column:1/-1}
+  .graphics-panel .graphics-preset strong {width:64%}
+}
 @media (max-height:560px) {
   .graphics-panel .adjust {height:9vh;font-size:1rem}
   .graphics-panel .adjust small {margin-top:.13em}
@@ -55,7 +72,7 @@
   .graphics-notes p+p {margin-top:.1em}
 }
 @media (orientation:portrait) {
-  [data-screen="graphics"] .cover::after {background:#041021cf}
+  [data-screen="graphics"] #world::after {background:#041021cf}
   [data-screen="graphics"] .graphics-panel {top:10vh;bottom:4vh;width:88vw}
   .graphics-panel .adjust {height:10vh;padding-left:.65em}
 }

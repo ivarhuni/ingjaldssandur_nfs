@@ -85,5 +85,11 @@ export function finishRibbons(track: Track, span: number) {
     }
     vertices.needsUpdate=true
   }
-  return {mesh,update}
+  function reset() {
+    mesh.visible=false
+    geometry.setDrawRange(0,Infinity)
+    vertices.array.fill(0)
+    vertices.needsUpdate=true
+  }
+  return {mesh,update,reset}
 }

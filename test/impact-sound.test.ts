@@ -46,3 +46,14 @@ test('a bazooka-style hit plays one boom through the soundtrack at the hit, and 
   impacts.emit({kind: 'boom', intensity: 1})
   assert.equal(audio.played.filter(([kind]) => kind === 'boom').length, 2)
 })
+
+test('what was hit travels with the event, so steel, hay and water each get their own recipe', () => {
+  const heard: (string | undefined)[] = []
+  const unbind = playImpactsThrough({playImpact: (_kind, _intensity, position) => { heard.push(position?.material); return true }})
+  try {
+    for (const cause of ['car', 'fence', 'break', 'steel', 'bale', 'tyre', 'water', 'snow', undefined] as const)
+      impacts.emit({kind: 'crash', intensity: .7, cause})
+  } finally { unbind() }
+  // Something broken is a fence, and a solid wall keeps the plain crash.
+  assert.deepEqual(heard, ['car', 'fence', 'fence', 'steel', 'hay', 'tyre', 'water', 'snow', undefined])
+})

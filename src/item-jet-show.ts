@@ -1,3 +1,5 @@
+import { amp } from './item-core'
+import { running } from './item-seam'
 import type { ItemShow } from './item-show'
 import { homeModel } from './item-home-models'
 
@@ -20,7 +22,8 @@ export const jetShow:ItemShow = {
   color:0xff6818,
   mount:()=>homeModel('jet'),
   car(state,view){
-    if(state.active==='jet')view.model?.animate(view.motion ? view.time : 0,1)
+    const run=running(state,'jet')
+    if(run)view.model?.animate(view.motion ? view.time : 0,amp(run.heat),run.level)
   },
   blast(event,view){
     if(event.kind!=='blast')return false

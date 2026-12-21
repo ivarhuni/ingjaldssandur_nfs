@@ -49,3 +49,17 @@ test('the home mounts leave the centre open and the rival ahead in sight, held a
     }
   }
 })
+
+test('fusing widens the wave and lengthens the jet independently of heat',t=>{
+  for(const kind of ['wave','jet'] as const){
+    const model=homeModel(kind)
+    t.after(model.dispose)
+    const wake=model.root.getObjectByName(kind==='wave'?'Wave crest':'Jet wash chevrons')!
+    for(const level of [3,2,1]){
+      model.animate(.2,1.4,level)
+      const reach=1.4*(1+.5*(level-1))
+      assert.equal(wake.scale.x,kind==='wave'?reach:1.4)
+      assert.equal(wake.scale.z,kind==='jet'?reach:1.4)
+    }
+  }
+})

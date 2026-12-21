@@ -49,6 +49,7 @@ const pictures:Record<DrivingAction,string> = {
   steer:trainingIcon('steer'), throttle:trainingIcon('throttle'), brake:trainingIcon('brake'),
   boost:trainingIcon('nitro'), handbrake:trainingIcon('drift'), item:powerIcon('cog'),
   itemBack:mark('<path fill="#ffd962" d="M10 75V43A39 39 0 0 1 88 43V57H99L78 90 55 57H68V43A19 19 0 0 0 30 43V75Z"/>'),
+  itemNext:mark('<path fill="none" stroke="#ffd962" stroke-width="11" d="M15 40A37 37 0 0 1 80 27M85 60A37 37 0 0 1 20 73"/><path fill="#ffd962" d="M92 8V42H58ZM8 92V58H42Z"/>'),
   camera:trainingIcon('camera'), reset:trainingIcon('reset'), clutch:trainingIcon('gear'),
   shiftUp:mark('<path fill="#5de8ee" d="M12 52 50 9 88 52H65V90H35V52Z"/>'),
   shiftDown:mark('<path fill="#5de8ee" d="M12 48 50 91 88 48H65V10H35V48Z"/>'),

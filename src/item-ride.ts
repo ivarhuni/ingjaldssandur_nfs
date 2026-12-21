@@ -1,5 +1,5 @@
 import { reactionFor } from './item-core'
-import { carHalf, spendShot, type ItemBehaviour, type ItemHost } from './item-seam'
+import { carHalf, running, spendShot, type ItemBehaviour, type ItemHost } from './item-seam'
 import type { ItemShot, ItemState } from './race-items'
 
 // Rakettureið, the rocket ride (decision §2.2, Opus card 8). A catch-up
@@ -17,8 +17,9 @@ export const rideIgnition = .8
 // The verge beside the road stays out of reach while riding: the car's
 // side keeps to the road surface (Chassis.limit includes this shoulder).
 export const rideShoulder = 1.19
-// Target speed in m/s [design]: min(1.2 × boostTop, 100).
-export const rideTop = (boostTop:number) => Math.min(1.2*boostTop, 100)
+// Target speed in m/s [design]: min(1.2 × boostTop, 100). A boosted seat
+// (src/handicap.ts) lifts the ceiling too, so the rocket outruns its car.
+export const rideTop = (boostTop:number, wind=1) => Math.min(1.2*boostTop, 100*wind)
 // Touch and mine reach, in metres between centres. A rear bump leaves the
 // two chassis about two half-lengths apart after the contact resolves.
 export const rideTouch = {along:carHalf.length*2+.5, across:carHalf.width+.4} as const
@@ -28,10 +29,11 @@ const rocket='ride.rocket'
 
 // The speed the rocket holds a riding seat to, or -1 when the seat is not
 // riding. A seat state from the host or from a LAN snapshot reads the same.
-export function rideFloor(state:Pick<ItemState,'active'|'activeLeft'>|undefined, boostTop:number) {
-  if(!state || state.active!=='ride' || !(state.activeLeft>0)) return -1
-  const elapsed=Math.max(0,rideTime-state.activeLeft)
-  return rideTop(boostTop)*Math.min(1,elapsed/rideIgnition)
+export function rideFloor(state:Pick<ItemState,'actives'>|undefined, boostTop:number, wind=1) {
+  const run=running(state,'ride')
+  if(!run || !(run.left>0)) return -1
+  const elapsed=Math.max(0,rideTime+(run.level-1)*1.5-run.left)
+  return rideTop(boostTop,wind)*Math.min(1,elapsed/rideIgnition)
 }
 
 // The item a shot came from, by the "<kind>.<name>" rule for weapon shots.
@@ -50,15 +52,17 @@ export const ride:ItemBehaviour = {
     // The rocket rights the car: a pose still running ends at ignition, so
     // no lock outlasts the press and the ride shows no flip.
     const s=host.states[index], driver=host.racers[index]
+    const run=s.actives?.find(a=>a.kind==='ride')
+    if(run)run.left=rideTime+(run.level-1)*1.5
     s.reaction=null
     s.react=0
     if(driver.reaction)driver.reaction=null
     driver.react=0
     rides(host).set(index,{touched:new Set()})
   },
-  tick(host,index) {
+  tick(host,index,_dt,run) {
     const s=host.states[index], rider=host.racers[index]
-    if(!s.activeLeft){
+    if(!run.left){
       // The rocket detaches: a sparkle, and a short grace.
       s.immune=Math.max(s.immune,rideGrace)
       rides(host).delete(index)

@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import { mowPath } from './story-mow-path'
 import * as T from 'three'
 import { storyHay } from './story-hay'
@@ -131,7 +132,7 @@ function meadow(site:StorySite,story:StoryPlay):StoryScene {
   bedGeometry.setAttribute('color',new T.Float32BufferAttribute(tones,3))
   bedGeometry.setAttribute('bed',new T.Float32BufferAttribute(laneData,3))
   bedGeometry.setIndex(indices)
-  bedGeometry.computeVertexNormals()
+  fastNormals(bedGeometry)
   const bedMaterial=new T.MeshLambertMaterial({
     vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
   })

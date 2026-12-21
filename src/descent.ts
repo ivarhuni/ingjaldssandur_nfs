@@ -20,3 +20,9 @@ export function descentWidth(d: number) {
   const t = Math.min(1, Math.max(0, (Math.abs(d - bridge) - deckHalfLength) / 50))
   return 3.4 + (roadWidth - 3.4) * t * t * (3 - 2 * t)
 }
+
+// The last 600 metres belong to the two of them, even on a slow run.
+export const greetingAt = descentLength - 600
+export const ghostLead = 25
+export const ghostTrail = 15
+export const ribbonLength = 20

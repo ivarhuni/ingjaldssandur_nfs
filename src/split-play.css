@@ -1,6 +1,8 @@
 .split-pause.pause-icon {top:50%;right:50%;transform:translate(50%,-50%);width:3.2em;height:1.85em;
   border:1px solid #a9cfdf99;border-radius:.32em;background:#061625ed;z-index:2}
 .split-pause.pause-icon:hover,.split-pause.pause-icon:focus {background:#ce3515}
+/* Columns and the dynamic view: on the seam at the top, clear of the cars. */
+.split-pause.pause-icon:is([data-split="side"],[data-split="dynamic"]) {top:.7vh;transform:translateX(50%)}
 .split-guide {display:grid;gap:.48em;margin-top:2vh;max-width:94vw;font:600 clamp(12px,1.75vh,24px)/1.2 var(--body);text-align:center}
 .split-guide b {color:#78efff;margin-right:.6em}
 .split-guide div+div b {color:#ffd471}

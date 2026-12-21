@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { farmGrain } from './farm-grain'
 import type { FarmKit, Frame } from './farm-kit'
@@ -126,7 +127,7 @@ class Skin {
     this.geometry.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2))
     this.geometry.setIndex(this.indices)
     this.geometry.deleteAttribute('normal')
-    this.geometry.computeVertexNormals()
+    fastNormals(this.geometry)
   }
 }
 

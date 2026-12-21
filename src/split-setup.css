@@ -1,5 +1,5 @@
-[data-screen=split] .cover::after {
-  content:"";position:absolute;inset:0;background:linear-gradient(120deg,#061121ac,#06112150 60%,#061121c4);
+[data-screen=split] #world::after {
+  background:linear-gradient(120deg,#061121ac,#06112150 60%,#061121c4);
 }
 .split-setup {
   --gold:#ffca47;
@@ -10,7 +10,7 @@
 }
 .split-seat {
   --team:var(--ice);--wash:#03839b;
-  display:grid;grid-template-rows:minmax(0,1fr) 12.2vh;
+  display:grid;grid-template-rows:minmax(0,1fr) 9vh 11vh;
   background:#071828;box-shadow:0 .7em 1.6em #02091755;
 }
 .split-seat[data-player="2"] {--team:var(--gold);--wash:#b66816}
@@ -47,6 +47,9 @@
   background:linear-gradient(var(--team) 44%,transparent 44%);
 }
 .split-seat[data-player="2"] .split-half::before {transform:scaleY(-1)}
+/* Side by side and dynamic: the seat's half is the left or the right one. */
+.split-half:not([data-layout="stack"])::before {background:linear-gradient(90deg,var(--team) 44%,transparent 44%)}
+.split-seat[data-player="2"] .split-half:not([data-layout="stack"])::before {transform:scaleX(-1)}
 .split-seat .split-car,.split-name {
   display:grid;grid-template-columns:10% minmax(0,1fr) 10%;align-items:center;
   background:#091c30;color:white;
@@ -60,7 +63,7 @@
   display:block;font:700 max(12px,2.3vh)/1.1 var(--body);color:var(--team);
   text-transform:none;letter-spacing:.05em;
 }
-.split-seat i {height:100%;width:100%;color:var(--team)}
+.split-seat button i {height:100%;width:100%;color:var(--team)}
 .split-seat i svg {width:min(2vw,3.65vh);height:4vh;stroke-width:3}
 .split-seat i[data-delta="-1"] svg {transform:scaleX(-1)}
 .split-seat i:not([data-delta]) svg {stroke-width:2}
@@ -105,4 +108,23 @@
   .split-setup {inset-inline:3vw}
   .split-seat .split-car>span {gap:.8em}
   .split-car small {letter-spacing:0}
+}
+/* The split layout, chosen before every race: its picture beside the row. The
+   page is headed Split screen, so the row shows only the picture and the value. */
+.split-layout-row {flex:1 1 0;min-width:0;display:flex;align-items:center;gap:.8em;font-size:max(12px,min(1.4vw,2.4vh))}
+.split-launch:has(.split-layout-row) {gap:min(1.8vw,2.6vh)}
+.split-launch:has(.split-layout-row) .split-devices {flex:0 1 auto;font-size:max(12px,min(1.2vw,2.1vh))}
+.split-launch:has(.split-layout-row) .action {flex-basis:28%;font-size:min(2.1vw,3.6vh);gap:.45em;white-space:nowrap}
+.split-layout-row .adjust > span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.split-layout-row .adjust i {width:1.5em}
+.split-layout-row .adjust strong {flex:1;justify-content:space-between;letter-spacing:.01em;white-space:nowrap}
+.split-layout-row .split-layout-picture {flex:none;width:4.6em;height:auto}
+.split-layout-row .adjust {flex:1 1 auto;min-width:0;height:7.4vh;min-height:0;padding-left:.3em}
+@media(max-width:1000px) {
+  .split-launch:has(.split-layout-row) .split-devices {display:flex;flex-direction:column;align-items:start;gap:.25em}
+  .split-launch:has(.split-layout-row) .split-devices .menu-picture {display:none}
+}
+@media(max-height:460px) {
+  .split-setup {max-width:200vh}
+  .split-layout-row .split-layout-picture {display:none}
 }

@@ -53,16 +53,21 @@ export const rainVertex = /* glsl */ `
         float speed = smoothstep(2., 15., thrust);
         float trail = .5 + .5 * q.y;
         float flutter = .73 + .51 * fract(phase.y);
-        float spread = size * (.46 + .46 * trail + .41 * mist);
+        float spread = size * (.44 + .67 * trail + .37 * mist);
         float sweep = size * (1.03 + .56 * speed - .26 * mist);
+        // The water sheet breaks away from its dense base. Drag arrests
+        // the droplets as the top rolls out over the lip of the sheet.
+        float peel = smoothstep(.0, .24, age) * (1. - .65 * f);
+        float lip = crest * (.41 + .59 * trail);
+        p += across * sign(shape.x) * (lip * peel * (.61 + .48 * speed));
         p += across * sign(shape.x) * (spread * q.x + .13 * sweep * q.y)
           - ahead * (sweep * q.y + .21 * spread * q.x);
-        p.y += .055 + size * (.10 + .43 * crest + .08 * trail + mist * (.39 - .42 * q.y))
+        p.y += .055 + size * (.10 + .62 * crest + .16 * lip + mist * (.49 - .42 * q.y))
           * flutter * (1. - .53 * f);
         phase.y = shape.w;
         camera = modelViewMatrix * vec4(p, 1.);
-        float exposure = .56 + .86 * crest + .14 * mist;
-        pigment.a *= 1. - .28 * mist;
+        float exposure = .51 + 1.24 * crest + .24 * mist;
+        pigment.a *= 1.17 - .29 * mist;
       #else
         if (shape.w < 0.) {
           // Suspended mist stays visible above the sheet at grazing angles.
@@ -106,13 +111,13 @@ export const rainVertex = /* glsl */ `
         + q.x * vec2(axis.y, -axis.x) * shape.x;
       if (sprayCount > 0) pigment.rgb = scatterLight(p, pigment.rgb);
       #ifdef WATER_WAKE
-        pigment.rgb *= .82 + 2.3 * shape.z;
+        pigment.rgb *= .90 + 3.3 * shape.z;
       #else
         pigment.rgb *= .74 + 1.52 * shape.z;
       #endif
       pigment.a *= (1. - smoothstep(.44, 1., f)) * mix(.53, 1., activity);
     #endif
-    pigment.a *= smoothstep(1.15, 3.35, -camera.z) * (1. - smoothstep(58., 95., -camera.z));
+    pigment.a *= beforeReuse() * smoothstep(1.15, 3.35, -camera.z) * (1. - smoothstep(58., 95., -camera.z));
     gl_Position = projectionMatrix * camera;
   }
 `
@@ -177,7 +182,7 @@ export function rainEmitter(foam: Pool, drops: Pool, random: () => number,
   return function emit(wheel: Patch, dx: number, dy: number, dz: number, travel: number,
     ahead: Vector3, right: Vector3, side: number, tread: number, speed: number,
     slip: number, gripLoss: number, mud: number, rx: number, rz: number, tail: number, beam: number,
-    player: boolean, animate: boolean, now: number, dt: number) {
+    player: boolean, animate: boolean, now: number, dt: number, split = false) {
     const rolling = Math.min(1, Math.max(0, (speed - 3) / 33))
     if (!rolling) return
     const heavy = tread > .4
@@ -191,9 +196,12 @@ export function rainEmitter(foam: Pool, drops: Pool, random: () => number,
     // Keep neighbouring sheets in the same moving wake at speed.
     // Individual drops retain their full sideways scatter.
     const haze = animate && fineMist ? fast : 0
+    // Share the extra camera detail equally in split play. Neither
+    // driver's drops need to expire early to make room for the other.
+    const share = player ? (split ? .5 : 1) : 0
     for (let pass = 0; pass < 2; pass++) {
       const fan = pass === 0
-      const density = fan ? (player ? 2.32 : 1.85) : (player ? 14.5 : 3.95) * (animate ? detail.density : .59)
+      const density = fan ? 1.85 + .47 * share : (3.95 + 10.55 * share) * (animate ? detail.density : .59)
       const rate = density * travel * (.46 + .54 * fast)
       const total = rate + (fan ? wheel.clouds : wheel.stones)
       const count = Math.floor(total)
@@ -214,8 +222,11 @@ export function rainEmitter(foam: Pool, drops: Pool, random: () => number,
           const mist = random() < (player ? .23 : .45) + .04 * haze
           const seed = 1 + random() * 99
           const fog = mist ? haze : 0
+          // One motorcycle tyre sheds water on both sides. A signed
+          // zero here would collapse each sheet to a single point.
+          const bank = side || (seed < 50 ? -.72 : .72)
           foam.add(x, y, z, birth, vx, vy, vz, .30 + .16 * random() + .085 * fog,
-            side * size * (.48 + .38 * random()) * (1 + .08 * fog), right.x, right.z, mist ? -seed : seed,
+            bank * size * (.48 + .38 * random()) * (1 + .08 * fog), right.x, right.z, mist ? -seed : seed,
             tail, beam, mud, pressure * (player ? (mist ? .205 : .39) : .285))
         } else {
           const up = 1.55 + random() * (1.1 + fast * 4.7 + .56 * slip)

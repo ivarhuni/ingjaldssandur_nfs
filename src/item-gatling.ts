@@ -1,5 +1,5 @@
-import { reactionFor, reactionSpec, type ReactionClass } from './item-core'
-import { keepShot, spendShot, type ItemBehaviour, type ItemHost, type StrikeOptions } from './item-seam'
+import { amp, reactionFor, reactionSpec, type ReactionClass } from './item-core'
+import { flames, keepShot, running, spendShot, type ItemBehaviour, type ItemHost, type StrikeOptions } from './item-seam'
 import type { ItemDriver, ItemShot } from './race-items'
 
 // Boltabyssa: one press fires the whole burst. The host tests a cone every
@@ -14,6 +14,10 @@ export const gatlingTime = {
   // The stream outlives its last tick by a little, so every tick runs.
   life:1.25,
 } as const
+// A hot burst fires more balls at the same beat: 14, 17 or 19 of them. Its
+// stream lives as much longer.
+export const burstTicks = (heat?:number,level=1) => Math.round((gatlingTime.ticks+8*(level-1))*amp(heat))
+export const streamLife = (heat?:number,level=1) => gatlingTime.life+(burstTicks(heat,level)-gatlingTime.ticks)*gatlingTime.tick
 // Metres: the cone reaches this far ahead; Back reaches this share of it.
 export const gatlingReach = {ahead:35, back:.6, bot:30} as const
 // A bot fires on this share of its chances at an assisted human.
@@ -52,12 +56,13 @@ const heading = (driver:ItemDriver) => {
   return across ? Math.atan2(across,Math.max(1,driver.speed)) : 0
 }
 
-// The nearest live car in the cone, ahead (or behind for Back), or -1.
+// The nearest live car in the cone, ahead (or behind for Back), or -1. wide
+// is the share a hot burst adds to the cone's width (amp).
 export function coneTarget(host:Pick<ItemHost,'racers'|'live'|'helps'>, index:number, back=false,
-  reach=gatlingReach.ahead*(back ? gatlingReach.back : 1)) {
+  reach:number=gatlingReach.ahead*(back ? gatlingReach.back : 1), wide=1, air=false) {
   const owner=host.racers[index]
   const slope=Math.tan(heading(owner))
-  const assisted=host.helps(index)
+  const assisted=air || host.helps(index)
   let best=-1, nearest=Infinity
   for(let j=0;j<host.racers.length;j++){
     if(j===index || !host.live(j)) continue
@@ -65,7 +70,7 @@ export function coneTarget(host:Pick<ItemHost,'racers'|'live'|'helps'>, index:nu
     const gap=(other.distance-owner.distance)*(back ? -1 : 1)
     if(gap<=0 || gap>reach || gap>=nearest) continue
     const line=owner.lateral+slope*gap*(back ? -1 : 1)
-    if(Math.abs(other.lateral-line)>coneHalfWidth(gap,assisted)) continue
+    if(Math.abs(other.lateral-line)>coneHalfWidth(gap,assisted)*wide) continue
     best=j
     nearest=gap
   }
@@ -126,7 +131,8 @@ function strike(host:ItemHost, shot:ItemShot, burst:Burst, victim:number) {
 }
 
 function fire(host:ItemHost, shot:ItemShot, burst:Burst) {
-  const victim=coneTarget(host,shot.owner,burst.back)
+  const k=amp(shot.heat)
+  const victim=coneTarget(host,shot.owner,burst.back,gatlingReach.ahead*(burst.back ? gatlingReach.back : 1)*k,k,shot.air)
   burst.fired++
   // The stream names the car it pelted last, for the show and the HUD.
   if(victim!==shot.target){
@@ -135,6 +141,9 @@ function fire(host:ItemHost, shot:ItemShot, burst:Burst) {
   }
   if(victim<0) return
   const pelts=(burst.pelts.get(victim) ?? 0)+1
+  // A longer stream may find new rivals, but a driver using assist pays
+  // at most the cost of the ordinary twelve-pelt burst.
+  if(pelts>gatlingTime.ticks && host.helps(victim))return
   burst.pelts.set(victim,pelts)
   burst.waiting.set(victim,(burst.waiting.get(victim) ?? 0)+1)
   // A child in assisted Rookie is warned at the first pelt: the host lands
@@ -162,10 +171,12 @@ export const gatling:ItemBehaviour = {
   guard:false,
   // The drum runs for the whole burst: the HUD drains the icon.
   duration:gatlingTime.tick*(gatlingTime.ticks-1)+gatlingTime.tick,
-  use(host, index, {back}) {
+  use(host, index, {back,heat,air,level=1}) {
     const owner=host.racers[index]
     const shot:ItemShot={kind:streamShot,owner:index,target:-1,distance:owner.distance,lateral:owner.lateral,
-      speed:0,sideSpeed:0,life:gatlingTime.life}
+      speed:0,sideSpeed:0,life:streamLife(heat,level),...level===1 ? {} : {level},...flames(heat),...air ? {air} : {}}
+    const run=running(host.states[index],'gatling')
+    if(run) run.left=burstTicks(heat,level)*gatlingTime.tick
     follow(shot,owner,back)
     memory(host).bursts.set(shot,{back,fired:0,pelts:new Map(),waiting:new Map(),spun:new Set()})
     host.launch(shot)
@@ -176,13 +187,13 @@ export const gatling:ItemBehaviour = {
     if(!burst) bursts.set(shot,burst={back:shot.speed<0,fired:0,pelts:new Map(),waiting:new Map(),spun:new Set()})
     if(!host.live(shot.owner)){settle(host,shot,burst);return spendShot}
     follow(shot,host.racers[shot.owner],burst.back)
-    const elapsed=gatlingTime.life-shot.life
+    const elapsed=streamLife(shot.heat,shot.level)-shot.life, ticks=burstTicks(shot.heat,shot.level)
     const batch=Math.round(gatlingTime.batch/gatlingTime.tick)
-    while(burst.fired<gatlingTime.ticks && elapsed+1e-9>=burst.fired*gatlingTime.tick){
+    while(burst.fired<ticks && elapsed+1e-9>=burst.fired*gatlingTime.tick){
       fire(host,shot,burst)
       if(burst.fired%batch===0) settle(host,shot,burst)
     }
-    if(burst.fired<gatlingTime.ticks) return keepShot
+    if(burst.fired<ticks) return keepShot
     settle(host,shot,burst)
     return spendShot
   },
@@ -208,6 +219,6 @@ export const gatling:ItemBehaviour = {
     return verdict.fire
   },
   validShot(shot) {
-    return shot.kind===streamShot && shot.life>=0 && shot.life<=gatlingTime.life+1e-6 && shot.sideSpeed===0
+    return shot.kind===streamShot && shot.life>=0 && shot.life<=streamLife(shot.heat,shot.level)+1e-6 && shot.sideSpeed===0
   },
 }

@@ -1,5 +1,6 @@
 import { MathUtils, Quaternion, Vector3, Vector4, type Group } from 'three'
 import { dip, lensCentre, spread } from './vehicle-light'
+import { PassingPaint } from './passing-paint'
 import type { SkyLight } from './sky'
 import type { Vehicle } from './types'
 
@@ -27,10 +28,16 @@ class Pair {
   readonly forward = new Vector3()
   readonly across = new Vector3()
   readonly beams = [new Beam(), new Beam(), new Beam()]
-  readonly uniforms = {
-    packLamp: this.beams[0].lamp, packBeam: this.beams[0].axis, packSpan: this.beams[0].span,
-    packLamp2: this.beams[1].lamp, packBeam2: this.beams[1].axis, packSpan2: this.beams[1].span,
-    packLamp3: this.beams[2].lamp, packBeam3: this.beams[2].axis, packSpan3: this.beams[2].span,
+  readonly passing
+  readonly uniforms
+  constructor(reflect:boolean) {
+    this.passing = reflect ? new PassingPaint() : undefined
+    this.uniforms = {
+      ...this.passing?.uniforms,
+      packLamp: this.beams[0].lamp, packBeam: this.beams[0].axis, packSpan: this.beams[0].span,
+      packLamp2: this.beams[1].lamp, packBeam2: this.beams[1].axis, packSpan2: this.beams[1].span,
+      packLamp3: this.beams[2].lamp, packBeam3: this.beams[2].axis, packSpan3: this.beams[2].span,
+    }
   }
 }
 
@@ -40,12 +47,12 @@ export class PackLights {
   private readonly rotation = new Quaternion()
   private readonly gain: number
 
-  constructor(light: SkyLight) {
+  constructor(light: SkyLight, private readonly reflect=false) {
     this.gain = light === 'day' ? .085 : light === 'sunset' ? .54 : light === 'rain' ? .87 : 1
   }
 
   fit(root: Group) {
-    const pair = this.fitted.get(root) ?? new Pair()
+    const pair = this.fitted.get(root) ?? new Pair(this.reflect)
     this.fitted.set(root,pair)
     return pair.uniforms
   }
@@ -55,7 +62,8 @@ export class PackLights {
   update(cars: readonly Vehicle[], offset?:Vector3) {
     // Vehicle transforms have moved but matrixWorld is still a frame old.
     // Reconstruct the sprung optical frame directly from its two poses.
-    for (const {beams} of this.fitted.values()) {
+    for (const {beams,passing} of this.fitted.values()) {
+      passing?.reset()
       for (let j=0;j<beams.length;j++) beams[j].lamp.value.w = 0
     }
     for (let i=0;i<cars.length;i++) {
@@ -78,6 +86,7 @@ export class PackLights {
         if (other.root === root || (i && !other.root.visible)) continue
         const source = this.fitted.get(other.root)
         if (!source) continue
+        if (other.root.visible) receiver.passing?.include(root.position,other,source.origin,source.forward,offset)
         const delta = this.delta.subVectors(root.position,source.origin)
         delta.y += .84
         const range2 = delta.lengthSq()
@@ -113,6 +122,7 @@ export class PackLights {
         beam.axis.value.set(forward.x,forward.y,forward.z,other.lamps.emission.y)
         beam.span.value.set(across.x,across.y,across.z,other.lamps.front[0] * (i ? 1 : -1))
       }
+      receiver.passing?.finish()
     }
   }
 }

@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { Craft, coral, ink, snow, type Point } from './race-festival-kit'
 import { applyRaceLoop, loopHalfWidth, loopStations } from './race-loops'
@@ -157,7 +158,7 @@ function build(track:Track, start:number, end:number, root:T.Group) {
       position.setXYZ(j,point.x,point.y,point.z)
       uv.setXY(j,x,rows[i].length)
     }
-    g.computeVertexNormals()
+    fastNormals(g)
     const silk = p.add(hex,g)
     if (pattern) for (let j=0;j<silk.count;j++) {
       const shade = pattern===1 ? Math.max(0,-g.attributes.normal.getY(j)) : 0

@@ -2,11 +2,15 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { createRequire } from 'node:module'
 import { compileFunction } from 'node:vm'
+
+const instance = createRequire(import.meta.url)('../desktop/instance.cjs')
 
 // Run desktop/main.cjs against fake Electron and desktop modules, and record
 // how it wires the renderer recovery on each platform.
-async function launch(platform: string) {
+async function launch(platform: string, argv: string[] = []) {
+  const shown: string[] = [], inputs: { scanAtStart?: boolean }[] = []
   const watched: {win: unknown, load: () => Promise<void>}[] = []
   const app = Object.assign(new EventEmitter(), {
     commandLine: { appendSwitch() {} }, disableDomainBlockingFor3DAPIs() {}, quit() {}, exit() {},
@@ -24,7 +28,8 @@ async function launch(platform: string) {
     static getAllWindows = () => []
     isDestroyed() { return false }
     loadURL(url: string) { this.loads.push(url); return Promise.resolve() }
-    show() {}
+    show() { shown.push('show') }
+    showInactive() { shown.push('showInactive') }
   }
   const electron = {
     app, BrowserWindow, dialog: { showErrorBox() {} }, clipboard: {},
@@ -40,8 +45,8 @@ async function launch(platform: string) {
     './assets.cjs': { gameAssets: () => () => {} },
     './accessibility-keys.cjs': { shortcutGuard: () => ({ suspend() {}, restore() {} }), win32Shortcuts: () => ({}) },
     './display-awake.cjs': { displayKeeper: () => ({}) },
-    './instance.cjs': { claimInstance: () => true, focusWindow() {} },
-    './native-input.cjs': { sdlLibrary: () => '', startInput() {}, afterFirstPaint: () => Promise.resolve() },
+    './instance.cjs': { ...instance, claimInstance: () => true },
+    './native-input.cjs': { sdlLibrary: () => '', startInput: (_win: unknown, options: { scanAtStart?: boolean }) => { inputs.push(options) }, afterFirstPaint: () => Promise.resolve() },
     './recovery.cjs': { lossText: '', watchForLoss: (options: {win: unknown, load: () => Promise<void>}) => {
       watched.push(options)
       return () => {}
@@ -59,14 +64,15 @@ async function launch(platform: string) {
   }
   const source = readFileSync(new URL('../desktop/main.cjs', import.meta.url), 'utf8')
   const run = compileFunction(source, ['require', 'process', '__dirname', 'module', 'exports'])
-  const fakeProcess = { platform, env: {}, argv: [], resourcesPath: '/resources' }
+  const fakeProcess = { platform, env: {}, argv, resourcesPath: '/resources' }
   try {
     run(require, fakeProcess, '/app/desktop', { exports: {} }, {})
     for (let n = 0; n < 5; n++) await new Promise(resolve => setImmediate(resolve))
   } finally {
     Reflect.deleteProperty(globalThis, 'sandurStartup')
   }
-  return { watched, win: win! }
+  win!.emit('ready-to-show')
+  return { watched, win: win!, shown, inputs }
 }
 
 for (const platform of ['darwin', 'win32']) {
@@ -80,3 +86,16 @@ for (const platform of ['darwin', 'win32']) {
     assert.deepEqual(win.webContents.sent, ['sandur:recovered'])
   })
 }
+
+test('a player gets a focused window, and only the release checks ask for a quiet one', async () => {
+  for (const platform of ['darwin', 'win32']) {
+    const player = await launch(platform)
+    assert.deepEqual(player.shown, ['show'])
+    assert.deepEqual(player.inputs.map(options => options.scanAtStart), [false])
+  }
+  const check = await launch('darwin', ['--sandur-launch-inactive'])
+  assert.deepEqual(check.shown, ['showInactive'])
+  assert.deepEqual(check.inputs.map(options => options.scanAtStart), [true])
+  assert.equal(instance.launchInactive({ SANDUR_LAUNCH_INACTIVE: '1' }, []), true)
+  assert.equal(instance.launchInactive({ SANDUR_LAUNCH_INACTIVE: '0' }, ['--mute-audio']), false)
+})

@@ -5,6 +5,7 @@ import { cars, makeTune, isTractor } from './cars'
 import { localGridSize } from './race'
 import { racingTracks } from './tracks'
 import type { Car, Track, Tune } from './types'
+import { isSplitChoice, type SplitChoice } from './split-layout'
 
 export const skies = ['aurora','sunset','day','rain'] as const
 // The circuit layout generation that records and Cup rounds are earned on.
@@ -17,6 +18,7 @@ type CircuitBoard = 'results' | 'assistedResults'
 type CircuitBoards = Record<CircuitBoard,Record<string,Result>>
 type PlacementGrids<Size extends number> = Record<CircuitBoard,Record<string,Size>>
 export interface Profile {
+  itemHints?:number
   paintVersion:1
   courseVersion:CourseVersion
   shortCircuits?:CircuitBoards
@@ -33,12 +35,17 @@ export interface Profile {
   winter:boolean
   light: typeof skies[number]
   camera:number
+  // Two players' split screen (.studio/t3/split/design.md section 6): side by
+  // side by default, as Mario Kart; top and bottom; or together and apart.
+  split:SplitChoice
   master:number
   music:number
   sfx:number
   quality:Tier | 'auto' | 'performance'
   graphics?: Partial<Graphics>
   motion:boolean
+  // The title scene's season at Brekka; 'auto' follows the date in Iceland (src/title-season.ts).
+  titleSeason:'auto' | 'spring' | 'summer' | 'autumn' | 'winter'
   tunes: Record<string, Tune>
   results: Record<string, Result>
   assistedResults: Record<string, Result>
@@ -70,10 +77,10 @@ export function liveryColors(car:Car) {
 // `current` is the layout generation this build races. Only tests pass a
 // later one, to read today's saves as the next generation will.
 export function readProfile(raw: string|null, current: CourseVersion = courseVersion): Profile {
-  const p: Profile = {paintVersion:1,courseVersion:current,car:cars[0].id,track:'brekka',level:'rookie',manual:false,winter:false,assist:false,camera:0,light:'aurora',
+  const p: Profile = {paintVersion:1,courseVersion:current,car:cars[0].id,track:'brekka',level:'rookie',manual:false,winter:false,assist:false,camera:0,split:'side',light:'aurora',
     master:.7,music:.4,sfx:.85,quality:'high',motion:true,tunes:{},results:{},assistedResults:{},
     placementGrids:{results:{},assistedResults:{}},
-    roamLight:'day',trialLevel:'rookie',trialLight:'sunset',stageBests:{},assistedStageBests:{}}
+    roamLight:'day',trialLevel:'rookie',trialLight:'sunset',stageBests:{},assistedStageBests:{},titleSeason:'auto'}
   let data
   try { data = JSON.parse(raw || '{}') ?? {} } catch { data = {} }
   if (!data || typeof data !== 'object' || Array.isArray(data)) data = {}
@@ -102,12 +109,15 @@ export function readProfile(raw: string|null, current: CourseVersion = courseVer
   if (['low','medium','high','performance','auto'].includes(data.quality)) p.quality = data.quality
   if (data.graphics && typeof data.graphics === 'object') setGraphics(p, data.graphics)
   if ([0,1,2].includes(data.camera)) p.camera = data.camera
+  if (isSplitChoice(data.split)) p.split = data.split
+  if(typeof data.itemHints==='number' && Number.isInteger(data.itemHints) && data.itemHints>=0 && data.itemHints<16384)p.itemHints=data.itemHints
   for (const k of ['manual','motion','assist','winter'] as const) if(typeof data[k] === 'boolean') p[k] = data[k]
   for (const k of ['master','music','sfx'] as const)
     if(Number.isFinite(data[k])) p[k] = Math.min(1,Math.max(0,data[k]))
   if (skies.includes(data.roamLight)) p.roamLight = data.roamLight
   if (skies.includes(data.trialLight)) p.trialLight = data.trialLight
   if (['rookie','club','pro'].includes(data.trialLevel)) p.trialLevel = data.trialLevel
+  if (['auto','spring','summer','autumn','winter'].includes(data.titleSeason)) p.titleSeason = data.titleSeason
   for(const c of cars) {
     for(const field of ['stageBests','assistedStageBests'] as const) {
       const best = data[field]?.[c.id]
@@ -219,7 +229,8 @@ export function ghostKey(car: Car, assisted: boolean) {
 }
 
 export function record(p: Profile, track: Track, car:Car, place:number, time:number, assisted=p.assist) {
-  if(!racingTracks.some(t=>t.id===track.id && t.at===track.at && t.length===track.length && t.laps===track.laps)) return false
+  // Wider lines share their circuit's ID and geometry, but never its board.
+  if(track.openSides || !racingTracks.some(t=>t.id===track.id && t.at===track.at && t.length===track.length && t.laps===track.laps)) return false
   if(!Number.isInteger(place) || place<1 || place>localGridSize || !Number.isFinite(time) || time<=0) return false
   const results = circuitRecords(p, assisted)
   const best = results[track.id]

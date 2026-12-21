@@ -68,7 +68,6 @@ const film = (clearing: string, detailed: boolean) => /* glsl */`
   ` : ''}
   outgoingLight *= 1. - wet * (.56*water.r + .15*water.b);
   outgoingLight += wet * (rainTint * (.73*water.g + .044*water.b) + vec3(.092,.145,.186)*water.a);
-  #include <opaque_fragment>
 `
 
 const lacquer = /* glsl */`
@@ -112,8 +111,14 @@ export function applyRainFinish(root:T.Group) {
       `)
       const sheen=shader.uniforms.paintedSky ? lacquer : 'vec3 rainTint = vec3(.59,.79,1.);\n'
       const clearing=sweep?.(shader) ?? ''
+      // The rain layer consumes the valley reflection above it. Keep its
+      // local highlights and drop coordinates out of the shared main scope.
       shader.fragmentShader=vars+'uniform sampler2D beadMap;\n'+shader.fragmentShader
-        .replace('#include <opaque_fragment>',sheen+film(clearing,detailed))
+        .replace('#include <opaque_fragment>',`{
+          ${sheen}
+          ${film(clearing,detailed)}
+        }
+        #include <opaque_fragment>`)
     }
     mat.needsUpdate=true
   })

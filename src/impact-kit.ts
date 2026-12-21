@@ -1,18 +1,22 @@
-import { db } from './mix-bus'
+import { Deal, drawLayer, layerNames, layerRate, layerTakes, partsOf, recipeNames, rng, type LayerName, type Part, type Random, type RecipeName } from './impact-layers'
 
-// Big moments are built from layers, each owning one job and one band: crack,
-// body, sub, punch, debris and a valley tail. Every layer is synthesized. Each
-// recipe is rendered a few times into buffers once, off the main thread, so a
-// crash in play costs one buffer source and a pan, not a hundred live nodes.
+// Big moments are built from layers, each owning one job and one band: a tick,
+// the body of both materials, a weight under them, debris and a valley tail.
+// src/impact-layers.ts draws six takes of every layer once, at unlock. A crash
+// in play picks one take of each, apart from the others, so no two are alike
+// and none costs more than a handful of buffer sources.
 
 export type ImpactKind = 'boom' | 'crash' | 'landing'
 export type SetPieceKind = 'loop' | 'jump'
 // pan: -1 left to 1 right. distance: metres from the listener.
-export type ImpactPosition = Readonly<{pan?:number, distance?:number}>
-export type ImpactSurface = 'gravel' | 'runway'
+// material: what was hit, when it is not another car.
+export type ImpactPosition = Readonly<{pan?:number, distance?:number, material?:ImpactMaterial}>
+export type ImpactMaterial = 'car' | 'fence' | 'steel' | 'hay' | 'tyre' | 'snow' | 'water'
+export type ImpactSurface = 'gravel' | 'runway' | 'snow' | 'grass' | 'water' | 'deck'
 // A caller's limits on an impact's music duck. duck false: no duck at all.
 // ceilingDb: the deepest duck after the music fader's lift. releaseMax: s.
-export type ImpactMix = Readonly<{duck?:boolean, ceilingDb?:number, releaseMax?:number}>
+// delay: seconds before it sounds.
+export type ImpactMix = Readonly<{duck?:boolean, ceilingDb?:number, releaseMax?:number, delay?:number}>
 
 const clamp01 = (x:number) => Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0
 const clampPan = (x:number) => Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0
@@ -22,6 +26,8 @@ const clampPan = (x:number) => Number.isFinite(x) ? Math.max(-1, Math.min(1, x))
 
 export type ImpactVoice = Readonly<{
   bake:BakeName, gain:number, pan:number, cutoff?:number
+  // 0 to 1. A harder hit brings more layers and a sharper tick.
+  level:number
   duckDb:number, hold:number, release:number
 }>
 
@@ -38,14 +44,15 @@ export function impactVoice(kind:ImpactKind, intensity:number, position:ImpactPo
   // Distant hits lose their top end first, as through air.
   const cutoff = distance > 0 ? 1200 + 18000 * near : undefined
   const gain = level > 0 ? (.3 + .7 * level) * near : 0
-  if (!gain) return {bake:kind === 'boom' ? 'boom-small' : kind === 'crash' ? 'crash-light' : 'landing-gravel',
-    gain, pan, cutoff, duckDb:0, hold:0, release:0}
-  if (kind === 'boom') return {bake:level < .5 ? 'boom-small' : 'boom-large', gain, pan, cutoff,
-    duckDb:(4 + 4 * level) * near, hold:.2 + .2 * level, release:.8 + .6 * level}
-  if (kind === 'crash') return {bake:level < .55 ? 'crash-light' : 'crash-heavy', gain, pan, cutoff,
-    duckDb:5 * level * near, hold:.1, release:.5}
-  return {bake:surface === 'runway' ? 'landing-runway' : 'landing-gravel', gain, pan, cutoff,
-    duckDb:(2 + 3 * level) * near, hold:.1, release:.5}
+  const {material = 'car'} = position
+  const bake:BakeName = kind === 'boom' ? level < .5 ? 'boom-small' : 'boom-large'
+    : kind === 'landing' ? material === 'water' ? 'landing-water' : `landing-${surface}`
+    : material === 'car' ? level < .55 ? 'crash-light' : 'crash-heavy' : `crash-${material}`
+  const voice = {bake, gain, pan, cutoff, level}
+  if (!gain) return {...voice, duckDb:0, hold:0, release:0}
+  if (kind === 'boom') return {...voice, duckDb:(4 + 4 * level) * near, hold:.2 + .2 * level, release:.8 + .6 * level}
+  if (kind === 'crash') return {...voice, duckDb:5 * level * near, hold:.1, release:.5}
+  return {...voice, duckDb:(2 + 3 * level) * near, hold:.1, release:.5}
 }
 
 // A set piece's roar follows the car through it. The buffer stretches a
@@ -62,24 +69,13 @@ export function setPieceVoice(kind:SetPieceKind, seconds:number, strength:number
 // ---------------------------------------------------------------------------
 // Synthesis
 
-type Rng = () => number
-function rng(seed:number):Rng {
-  let s = seed | 0
-  return () => {
-    s = s + 0x6D2B79F5 | 0
-    let t = Math.imul(s ^ s >>> 15, 1 | s)
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-}
-
-type Color = 'white' | 'pink' | 'brown'
+type Color = 'white' | 'pink'
 type Channels = Float32Array<ArrayBuffer>[]
 type Sources = Readonly<{noise:Record<Color,Channels>, valley:Channels}>
 
-// One set of noise colours and one valley response per session, shared by
-// every bake. Two decorrelated channels give the body of a boom its width.
-function sources(sampleRate:number, draw:Rng):Sources {
+// The two set pieces, a rush of air through a loop and one off a lip, are
+// rendered whole by the browser. They share their noise and one valley response.
+function sources(sampleRate:number, draw:Random):Sources {
   const length = Math.round(sampleRate * 2)
   const make = (fill:(d:Float32Array) => void) => [0, 1].map(() => {
     const d = new Float32Array(length)
@@ -98,16 +94,12 @@ function sources(sampleRate:number, draw:Rng):Sources {
       b6 = w * .115926
     }
   })
-  const brown = make(d => {
-    let l = 0
-    for (let i = 0; i < d.length; i++) { l = (l + .02 * (draw() * 2 - 1)) / 1.02; d[i] = l * 3.5 }
-  })
-  return {noise:{white, pink, brown}, valley:valleyResponse(sampleRate, 2.4, draw)}
+  return {noise:{white, pink}, valley:valleyResponse(sampleRate, 2.4, draw)}
 }
 
 // An outdoor valley: slap echoes off the slopes at 118, 262 and 431 ms, then a
 // diffuse tail that darkens as the air absorbs its top end.
-export function valleyResponse(sampleRate:number, seconds:number, draw:Rng) {
+export function valleyResponse(sampleRate:number, seconds:number, draw:Random) {
   const n = Math.round(sampleRate * seconds)
   const taps = [[.118, .42, -.7], [.262, .3, .6], [.431, .17, -.35]]
   return [0, 1].map(c => {
@@ -132,31 +124,19 @@ export function valleyResponse(sampleRate:number, seconds:number, draw:Rng) {
   })
 }
 
-const curves = new Map<number,Float32Array>()
-function tanhCurve(drive:number) {
-  let curve = curves.get(drive)
-  if (!curve) {
-    curve = new Float32Array(2048)
-    const norm = Math.tanh(drive)
-    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(drive * (i / 2047 * 2 - 1)) / norm
-    curves.set(drive, curve)
-  }
-  return curve
-}
-
 // The building blocks of every recipe, bound to one offline render.
 class Layers {
   private readonly noise:Record<Color,AudioBuffer>
   // dry: straight to the output. send: through the valley response.
   readonly dry:GainNode
   readonly send:GainNode
-  constructor(readonly ctx:OfflineAudioContext, readonly random:Rng, made:Sources) {
+  constructor(readonly ctx:OfflineAudioContext, readonly random:Random, made:Sources) {
     const buffer = (channels:Channels) => {
       const b = ctx.createBuffer(2, channels[0].length, ctx.sampleRate)
       channels.forEach((d, i) => b.copyToChannel(d, i))
       return b
     }
-    this.noise = {white:buffer(made.noise.white), pink:buffer(made.noise.pink), brown:buffer(made.noise.brown)}
+    this.noise = {white:buffer(made.noise.white), pink:buffer(made.noise.pink)}
     this.dry = new GainNode(ctx)
     this.dry.connect(ctx.destination)
     this.send = new GainNode(ctx)
@@ -171,7 +151,6 @@ class Layers {
   filter(type:BiquadFilterType, frequency:number, Q = Math.SQRT1_2) {
     return new BiquadFilterNode(this.ctx, {type, frequency, Q})
   }
-  shaper(drive:number) { return new WaveShaperNode(this.ctx, {curve:tanhCurve(drive), oversample:'2x'}) }
   source(color:Color, t:number, length:number, rate = 1) {
     const s = new AudioBufferSourceNode(this.ctx, {buffer:this.noise[color], playbackRate:rate, loop:true})
     s.start(t, this.range(0, 1.9))
@@ -195,16 +174,14 @@ class Layers {
     param.setValueAtTime(from, t)
     param.exponentialRampToValueAtTime(Math.max(1e-4, to), t + length)
   }
-  // A sine with a falling pitch, optionally saturated.
-  thump(out:AudioNode, t:number, o:{f0:number, f1:number, drop:number, peak:number, decay:number, drive?:number, attack?:number}) {
+  // A sine with a falling pitch.
+  thump(out:AudioNode, t:number, o:{f0:number, f1:number, drop:number, peak:number, decay:number, attack?:number}) {
     const attack = o.attack ?? .002
     const osc = this.osc('sine', o.f0, t, attack + o.decay + .1)
     this.glide(osc.frequency, t, o.f0, o.f1, o.drop)
     const v = this.gain()
     this.perc(v.gain, t, o.peak, attack, o.decay)
-    if (o.drive) osc.connect(this.shaper(o.drive)).connect(v)
-    else osc.connect(v)
-    v.connect(out)
+    osc.connect(v).connect(out)
   }
   // Filtered noise with an envelope and an optional filter sweep.
   hiss(out:AudioNode, t:number, o:{color?:Color, type?:BiquadFilterType, f:number, Q?:number, peak:number,
@@ -215,27 +192,6 @@ class Layers {
     if (o.f1) this.glide(f.frequency, t, o.f, o.f1, o.sweep ?? attack + hold + o.decay)
     this.perc(v.gain, t, o.peak, attack, o.decay, hold)
     s.connect(f).connect(v).connect(out)
-  }
-  // A struck object: a few resonant partials excited at once.
-  modal(out:AudioNode, t:number, partials:number[], peak:number, decay:number, side = 0) {
-    const bus = this.pan(side)
-    bus.connect(out)
-    partials.forEach((f, i) => {
-      const o = this.osc('sine', f * this.range(.985, 1.015), t, decay + .05), v = this.gain()
-      this.perc(v.gain, t, peak / (1 + i * .6), .001, decay * (1 - i * .12))
-      o.connect(v).connect(bus)
-    })
-  }
-  // Grains of material falling back, densest at first.
-  debris(out:AudioNode, t:number, o:{count:number, span:number, lo:number, hi:number, peak:number, start:number, wood:number}) {
-    for (let i = 0; i < o.count; i++) {
-      const u = this.random() ** 1.8, at = t + o.start + u * o.span, f = this.range(o.lo, o.hi)
-      const side = this.pan(this.range(-.85, .85))
-      side.connect(out)
-      const level = o.peak * (1 - .7 * u) * this.range(.4, 1)
-      if (this.random() < o.wood) this.modal(side, at, [f * .25, f * .675], level * 1.2, this.range(.04, .09))
-      else this.hiss(side, at, {f, Q:this.range(2, 6), peak:level, attack:.0006, decay:this.range(.012, .05)})
-    }
   }
   // A source moving along [time, x, y, z] waypoints around the listener.
   mover(out:AudioNode, t:number, path:number[][]) {
@@ -250,75 +206,6 @@ class Layers {
     p.connect(out)
     return p
   }
-}
-
-// Explosion: crack, snap, saturated fireball, dry sub, punch, debris, valley roll.
-function boom(g:Layers, size:number) {
-  const t = .005, air = g.gain(db(2))
-  air.connect(g.dry)
-  const wet = g.gain(.35)
-  air.connect(wet).connect(g.send)
-  g.hiss(air, t, {type:'highpass', f:1800, peak:.9 * size, attack:.0004, decay:.035})
-  g.thump(air, t, {f0:1400, f1:160, drop:.025, peak:.35, decay:.05})
-  for (const color of ['brown', 'pink'] as const) {
-    const s = g.source(color, t, 2.6, color === 'brown' ? .8 : 1)
-    const lp = g.filter('lowpass', 5000 * size, .9), v = g.gain()
-    g.glide(lp.frequency, t + .01, 5200 * size, 160, .55 + .6 * size)
-    g.perc(v.gain, t, (color === 'brown' ? 1.1 : .55) * size, .006, .7 + 1.1 * size)
-    s.connect(lp).connect(g.shaper(2.5)).connect(v).connect(air)
-  }
-  // The boom you feel: dry and centred.
-  const sub = g.gain(db(2))
-  sub.connect(g.dry)
-  g.thump(sub, t + .004, {f0:110, f1:34, drop:.38, peak:1.05 * size, decay:.9 + .7 * size, drive:1.6})
-  g.thump(air, t + .002, {f0:190, f1:60, drop:.09, peak:.7 * size, decay:.22})
-  // Hay, plank and bolt grains landing back on the gravel.
-  g.debris(air, t, {count:Math.round(26 * size), span:1.5, lo:900, hi:6500, peak:.16 * size, start:.25, wood:.35})
-  g.hiss(wet, t + .08, {color:'brown', type:'lowpass', f:400, peak:.5 * size, attack:.15, decay:2.2})
-}
-
-// Car crash: crack, crumpled panel modes, crunch, punch, sub, loose parts, tail.
-function crash(g:Layers, size:number) {
-  const t = .005, body = g.gain(db(3.5))
-  body.connect(g.dry)
-  const wet = g.gain(.3)
-  body.connect(wet).connect(g.send)
-  g.hiss(body, t, {type:'highpass', f:2000, peak:.5 * size, attack:.0004, decay:.03})
-  g.modal(body, t, [g.range(290, 330), g.range(700, 780), g.range(1120, 1240), g.range(1800, 1950)], .32 * size, .32)
-  g.modal(body, t + .012, [g.range(2300, 2600), g.range(3700, 4100)], .12 * size, .14, g.range(-.3, .3))
-  const crunch = g.shaper(3)
-  crunch.connect(body)
-  g.hiss(crunch, t, {color:'pink', f:g.range(800, 1000), Q:.9, peak:.55 * size, attack:.001, decay:.24})
-  g.thump(body, t + .002, {f0:170, f1:55, drop:.08, peak:.8 * size, decay:.28, drive:1.5})
-  const sub = g.gain(db(2))
-  sub.connect(g.dry)
-  g.thump(sub, t + .004, {f0:90, f1:38, drop:.22, peak:.75 * size, decay:.45 + .35 * size, drive:1.3})
-  g.debris(body, t, {count:Math.round(18 * size), span:.9, lo:1800, hi:7000, peak:.12 * size, start:.08, wood:.2})
-  g.hiss(wet, t + .05, {color:'brown', type:'lowpass', f:500, peak:.35 * size, attack:.05, decay:1.2})
-}
-
-// Landing: weight thump, suspension bottoming out, front then rear tyres,
-// gravel scatter or a runway chirp, and panels rattling.
-function landing(g:Layers, surface:ImpactSurface) {
-  const t = .005, fx = g.gain(.9 * db(1.6))
-  fx.connect(g.dry)
-  const wet = g.gain(.3)
-  fx.connect(wet).connect(g.send)
-  const low = g.gain(db(1.6))
-  low.connect(g.dry)
-  g.thump(low, t, {f0:88, f1:36, drop:.14, peak:.95, decay:.7, drive:1.4})
-  g.hiss(low, t, {color:'brown', type:'lowpass', f:320, peak:.8, decay:.16})
-  g.hiss(fx, t + .012, {f:190, f1:95, sweep:.12, Q:7, peak:.7, attack:.001, decay:.18})
-  g.modal(fx, t + .018, [340, 910, 1530], .2, .12)
-  for (const [d, f, side] of [[0, 1700, -.2], [.07, 1300, .2]]) {
-    const p = g.pan(side)
-    p.connect(fx)
-    g.hiss(p, t + d, {color:'pink', f, Q:1, peak:.45, decay:.11})
-    g.thump(p, t + d, {f0:130, f1:60, drop:.05, peak:.35, decay:.12})
-  }
-  if (surface === 'gravel') g.debris(fx, t, {count:40, span:.5, lo:1600, hi:6000, peak:.14, start:.01, wood:0})
-  else g.hiss(fx, t + .03, {f:2600, Q:6, peak:.18, attack:.003, decay:.25})
-  for (let i = 0; i < 4; i++) g.modal(fx, t + g.range(.04, .22), [g.range(500, 800), g.range(1300, 2100)], .06, .05, g.range(-.5, .5))
 }
 
 const loopSeconds = 3.6
@@ -379,45 +266,50 @@ function jumpWhoosh(g:Layers) {
   g.thump(g.dry, t, {f0:72, f1:46, drop:.3, peak:.4, decay:.5, attack:.06})
 }
 
-const bakes = {
-  'boom-large':     {seconds:4,   variants:2, recipe:(g:Layers) => boom(g, 1)},
-  'boom-small':     {seconds:3.2, variants:2, recipe:(g:Layers) => boom(g, .55)},
-  'crash-heavy':    {seconds:2.2, variants:3, recipe:(g:Layers) => crash(g, 1)},
-  'crash-light':    {seconds:1.6, variants:3, recipe:(g:Layers) => crash(g, .5)},
-  'landing-gravel': {seconds:1.8, variants:2, recipe:(g:Layers) => landing(g, 'gravel')},
-  'landing-runway': {seconds:1.8, variants:2, recipe:(g:Layers) => landing(g, 'runway')},
-  'whoosh-loop':    {seconds:loopSeconds + 2, variants:2, recipe:loopWhoosh},
-  'whoosh-jump':    {seconds:jumpSeconds + 1.6, variants:2, recipe:jumpWhoosh},
+const whooshes = {
+  'whoosh-loop': {seconds:loopSeconds + 2, recipe:loopWhoosh},
+  'whoosh-jump': {seconds:jumpSeconds + 1.6, recipe:jumpWhoosh},
 } as const
-export type BakeName = keyof typeof bakes
-export const bakeNames = Object.keys(bakes) as BakeName[]
+type WhooshName = keyof typeof whooshes
+export type BakeName = RecipeName | WhooshName
+const whooshNames = Object.keys(whooshes) as WhooshName[]
+export const bakeNames:readonly BakeName[] = [...recipeNames, ...whooshNames]
 
 // ---------------------------------------------------------------------------
-// The kit: baked variants and their playback
+// The kit: baked layers and their playback
 
-type Live = {source:AudioBufferSourceNode, level:GainNode, end:number}
-type Baked = Map<BakeName,AudioBuffer[]>
+type Live = {sources:AudioBufferSourceNode[], level:GainNode, end:number}
+type Clip = LayerName | WhooshName
 
-// One fixed rate whatever the device runs at: about 19 MB of buffers, and a
-// 96 kHz output costs no more. Buffer sources resample on playback.
+// One fixed rate whatever the device runs at, and a third of it for the layers
+// that have no top. Buffer sources resample on playback.
 const bakeRate = 48000
 const yieldFrame = () => new Promise<void>(done => setTimeout(done, 0))
 
-// Render every variant in turn, yielding between renders so graph building
-// never holds the main thread for long. Each recipe draws from its own seeded
-// stream, so variants differ but every session sounds the same. Shared by
-// every kit in the page.
-const bakedBySeed = new Map<number,Promise<Baked>>()
+// One take at a time with a breath between them, so the menu keeps its frames.
+// Each take draws from its own seeded stream: takes differ, sessions do not.
+// Shared by every kit in the page.
+const bakedBySeed = new Map<number,Promise<Map<Clip,AudioBuffer[]>>>()
 function bakeAll(seed:number) {
   let baking = bakedBySeed.get(seed)
   if (!baking) bakedBySeed.set(seed, baking = (async () => {
+    const out = new Map<Clip,AudioBuffer[]>()
+    for (const name of layerNames) {
+      const list:AudioBuffer[] = [], sampleRate = layerRate(name)
+      for (let take = 0; take < layerTakes; take++) {
+        await yieldFrame()
+        const data = drawLayer(name, take, seed)
+        const buffer = new AudioBuffer({length:data.length, numberOfChannels:1, sampleRate})
+        buffer.copyToChannel(data, 0)
+        list.push(buffer)
+      }
+      out.set(name, list)
+    }
     const made = sources(bakeRate, rng(seed))
-    const out:Baked = new Map()
     let n = 0
-    for (const name of bakeNames) {
-      const {seconds, variants, recipe} = bakes[name]
-      const list:AudioBuffer[] = []
-      for (let v = 0; v < variants; v++) {
+    for (const name of whooshNames) {
+      const {seconds, recipe} = whooshes[name], list:AudioBuffer[] = []
+      for (let take = 0; take < 2; take++) {
         await yieldFrame()
         const ctx = new OfflineAudioContext(2, Math.round(seconds * bakeRate), bakeRate)
         recipe(new Layers(ctx, rng(seed + ++n * 7919), made))
@@ -430,13 +322,18 @@ function bakeAll(seed:number) {
   return baking
 }
 
+import { fadeVoice, priority, type VoicePool } from './voice-pool'
+
 export class ImpactKit {
-  private readonly buffers:Baked = new Map()
-  private readonly last = new Map<BakeName,number>()
+  private readonly buffers = new Map<Clip,AudioBuffer[]>()
+  private readonly deal = new Deal()
   private live:Live[] = []
   readonly ready:Promise<boolean>
+  // A live room for every impact. With one set, the valley tail that is drawn
+  // into the hits stays out of them.
+  room?:AudioNode
 
-  constructor(private readonly ctx:BaseAudioContext, seed = 0x5a17d, private readonly voices = 8) {
+  constructor(private readonly ctx:BaseAudioContext, seed = 0x5a17d, private readonly voices = 8, private readonly pool?: VoicePool) {
     this.ready = typeof OfflineAudioContext === 'undefined' ? Promise.resolve(false)
       : bakeAll(seed).then(baked => {
         for (const [name, list] of baked) this.buffers.set(name, list)
@@ -444,46 +341,63 @@ export class ImpactKit {
       }, () => false)
   }
 
-  has(name:BakeName) { return !!this.buffers.get(name)?.length }
+  private parts(name:BakeName, level:number):readonly (Omit<Part,'layer'> & {layer:Clip})[] {
+    return name in whooshes ? [{layer:name as WhooshName, db:0}] : partsOf(name as RecipeName, level, !!this.room)
+  }
+
+  has(name:BakeName) { return this.parts(name, 1).every(p => !!this.buffers.get(p.layer)?.length) }
+
+  private fade(v:Live, t:number) {
+    v.level.gain.setTargetAtTime(0, t, .012)
+    for (const source of v.sources) source.stop(t + .08)
+  }
 
   // Fade out and stop every sounding impact, e.g. on pause or exit.
   silence(t:number) {
     for (const v of this.live) if (v.end > t) {
       v.level.gain.cancelScheduledValues(t)
-      v.level.gain.setTargetAtTime(0, t, .012)
-      v.source.stop(t + .08)
+      this.fade(v, t)
     }
     this.live = []
   }
 
-  // Never the same variant twice in a row. Returns false before the bake ends.
-  play(out:AudioNode, t:number, name:BakeName, gain:number, pan = 0, cutoff?:number, rate = 1) {
-    const list = this.buffers.get(name)
-    if (!list?.length || !(gain > 0)) return false
-    const previous = this.last.get(name) ?? -1
-    let index = Math.floor(Math.random() * list.length)
-    if (list.length > 1 && index === previous) index = (index + 1) % list.length
-    this.last.set(name, index)
-    const ctx = this.ctx, buffer = list[index]
-    const source = new AudioBufferSourceNode(ctx, {buffer, playbackRate:rate * (.97 + .06 * Math.random())})
-    const level = new GainNode(ctx, {gain})
-    let tail:AudioNode = source
-    if (cutoff) tail = tail.connect(new BiquadFilterNode(ctx, {type:'lowpass', frequency:cutoff}))
-    tail = tail.connect(level)
+  // Returns false before the bake ends. level picks the layers of the hit, gain
+  // its loudness: a hard hit far away is still a hard hit.
+  play(out:AudioNode, t:number, name:BakeName, gain:number, pan = 0, cutoff?:number, rate = 1, level = 1) {
+    if (!(gain > 0) || !this.has(name)) return false
+    const {ctx, deal} = this, main = new GainNode(ctx, {gain}), sources:AudioBufferSourceNode[] = []
+    const front = cutoff ? new BiquadFilterNode(ctx, {type:'lowpass', frequency:cutoff}) : main
+    let end = t
+    for (const part of this.parts(name, level)) {
+      const list = this.buffers.get(part.layer)!, buffer = list[deal.take(part.layer, list.length)], own = deal.play(part, level)
+      const whole = part.layer in whooshes
+      const source = new AudioBufferSourceNode(ctx, {buffer, playbackRate:rate * own.rate})
+      let node:AudioNode = source
+      if (!whole) node = node.connect(new GainNode(ctx, {gain:own.gain}))
+      if (part.pan) node = node.connect(new StereoPannerNode(ctx, {pan:part.pan}))
+      node.connect(front)
+      source.start(t + own.at)
+      sources.push(source)
+      end = Math.max(end, t + own.at + buffer.duration / source.playbackRate.value)
+    }
+    if (this.pool && !this.pool.take(ctx.currentTime, end, level > .5 ? priority.own : priority.other, gain,
+        at => fadeVoice(main.gain, at, sources))) {
+      for (const source of sources) source.stop(ctx.currentTime)
+      return false
+    }
+    let tail:AudioNode = front === main ? main : front.connect(main)
     if (pan) tail = tail.connect(new StereoPannerNode(ctx, {pan:clampPan(pan)}))
     tail.connect(out)
-    source.start(t)
-    const end = t + buffer.duration / source.playbackRate.value
+    if (this.room) tail.connect(this.room)
     this.live = this.live.filter(v => v.end > t)
-    this.live.push({source, level, end})
+    this.live.push({sources, level:main, end})
     // A pile-up steals the voice closest to its end, so a fresh boom or a
     // long loop rush outlives an old tail. The stolen one fades in a few ms.
     while (this.live.length > this.voices) {
       let steal = 0
       for (let i = 1; i < this.live.length - 1; i++) if (this.live[i].end < this.live[steal].end) steal = i
       const [old] = this.live.splice(steal, 1)
-      old.level.gain.setTargetAtTime(0, t, .012)
-      old.source.stop(t + .08)
+      this.fade(old, t)
     }
     return true
   }

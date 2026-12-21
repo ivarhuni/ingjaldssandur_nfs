@@ -6,6 +6,7 @@ import { gardenEast, gardenEnd } from './brekka-garden'
 import { parcels } from './farm-parcels'
 import { coastline, rivers, ain, merkislaekur } from './terrain-hydrography'
 import type { Track } from './types'
+import type { Steps } from './steps'
 
 const terrainShoulder = 2
 
@@ -721,7 +722,25 @@ function* buildTerrain(track: Track) {
 }
 
 type Terrain = ReturnType<typeof buildTerrain> extends Generator<unknown, infer T> ? T : never
-let active: Terrain | undefined
+// The last courses driven, the current one first. A round of a cup and a
+// timed lap carry their own copy of the track, so compare what shapes the
+// land instead of the object. Laps do not.
+const kept: Terrain[] = []
+const room = 3
+export function sameCourse(a: Track, b: Track) {
+  if (a === b) return true
+  const keys = Object.keys(a) as (keyof Track)[]
+  return keys.length === Object.keys(b).length && keys.every(key => key === 'laps' || Object.is(a[key],b[key]))
+}
+const find = (track: Track) => kept.find(land => sameCourse(land.track,track))
+function use(land: Terrain) {
+  if (kept[0] === land) return land
+  const at = kept.indexOf(land)
+  if (at >= 0) kept.splice(at,1)
+  kept.unshift(land)
+  kept.length = Math.min(kept.length,room)
+  return land
+}
 
 // Draw from the menu's idle frame time. A player can launch at any point:
 // the normal synchronous load finishes the same iterator without restarting.
@@ -731,7 +750,7 @@ export class TerrainDraft {
   private result?: Terrain
   constructor(readonly track: Track) {
     this.work = buildTerrain(track)
-    if (active?.track === track) this.result = active
+    this.result = find(track)
   }
 
   prepare(budgetMs = 2) {
@@ -748,14 +767,27 @@ export class TerrainDraft {
   }
 
   activate() {
-    if (active?.track !== this.track) {
-      this.prepare(Infinity)
-      active = this.result!
-    }
-    return active
+    this.prepare(Infinity)
+    return use(this.result!)
   }
 }
 
 export function terrainFor(track: Track) {
-  return active?.track === track ? active : new TerrainDraft(track).activate()
+  const land = find(track)
+  return land ? use(land) : new TerrainDraft(track).activate()
+}
+
+/** The same terrain, a slice at a time. */
+export function* terrainSteps(track: Track): Steps<Terrain> {
+  return use(find(track) ?? (yield* buildTerrain(track)))
+}
+
+// The land that already stands at this course, whichever copy of its track asks:
+// a race and the field around it hold one each. Building it takes a quarter of a
+// second, so code that runs in every frame asks here.
+export function landAt(track: Track) {
+  // A field and its race may use two copies with different lap counts.
+  // Prefer the visible land. A background request must not reorder the cache.
+  for (const land of kept) if (land.track === track || (land.track.id === track.id && sameCourse(land.track,track))) return land
+  return terrainFor(track)
 }

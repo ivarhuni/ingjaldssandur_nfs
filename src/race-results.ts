@@ -15,17 +15,18 @@ export function raceNumber(seat:number) {
   return '#'+String(seat+1).padStart(2,'0')
 }
 
-export function quickStandings(racers:readonly Racer[], adjust:Adjust) {
+// `mark` is the player's Tailwind badge, or nothing.
+export function quickStandings(racers:readonly Racer[], adjust:Adjust, mark='') {
   const rows = raceOrder(racers).map(({racer,seat})=>({
-    seat, model:racer.car.model,
+    seat, model:racer.car.model, badge:seat===0 ? mark : '',
     result:`<strong>${racer.finished===null ? tr('Racing','Í keppni') : clock(racer.finished)}</strong>`,
   }))
   return board(rows, tr('Race results','Úrslit'), adjust)
 }
 
-export function cupStandings(order:readonly CupStanding[], championBadge:string, adjust:Adjust) {
+export function cupStandings(order:readonly CupStanding[], championBadge:string, adjust:Adjust, mark='') {
   const rows = order.map(({seat,car,earned,points})=>({
-    seat, model:car.model, badge:seat===1 ? championBadge : '',
+    seat, model:car.model, badge:seat===1 ? championBadge : seat===0 ? mark : '',
     result:`<small>+${earned}</small><strong>${points} ${tr('pts','stig')}</strong>`,
   }))
   return board(rows, tr('Cup standings','Staðan í bikarnum'), adjust)

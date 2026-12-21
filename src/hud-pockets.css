@@ -1,0 +1,120 @@
+/* The two pockets behind the front window (src/hud-pockets.ts): half its size,
+   in a row under it, left edges aligned. Pictures only, no numbers. */
+.hud-pockets {
+  --pocket-gap:6px;
+  --pop-x:calc(var(--window) * 1.4);
+  /* The front window grows 1.6 times while its own reel runs. */
+  --push:0px;
+  display:flex;
+  align-items:center;
+  gap:var(--pocket-gap);
+  width:max-content;
+  margin-top:var(--pocket-gap);
+  /* The roll moves the pocket faces down. Reserve that space before the warning. */
+  padding-bottom:var(--push);
+}
+.hud-pockets[hidden] {display:none}
+.hud-power-slot[data-item="rolling"] ~ .hud-pockets {--push:calc(var(--window) * .6)}
+.hud-pocket {
+  --lane:#ffca44;
+  --at:0px;
+  position:relative;
+  display:block;
+  flex:none;
+  width:calc(var(--window) * .5);
+  height:calc(var(--window) * .5);
+  color:var(--lane);
+  transform:translateY(var(--push));
+  transform-origin:0 0;
+  filter:drop-shadow(0 .16em .15em #0211229e);
+}
+.hud-pocket:nth-child(2) {--at:calc(var(--window) * .5 + var(--pocket-gap))}
+.hud-pocket[data-lane="support"] {--lane:#50dfff}
+.hud-pocket[data-lane="attack"] {--lane:#ff6858}
+.hud-pocket-frame {position:absolute;inset:0;display:block;width:100%;height:100%}
+.hud-pocket .hud-prize {inset:9%;filter:none}
+.hud-pocket .hud-prize > svg,.hud-pocket .hud-cards > svg {display:block;width:100%;height:100%}
+/* An empty pocket is an outline: three places are always in sight. */
+.hud-pocket[data-empty] {color:#e6f4ff;opacity:.3}
+.hud-pocket[data-empty] .hud-pocket-shine {display:none}
+.hud-pocket[data-empty] .hud-pocket-glass {fill-opacity:.55}
+
+/* A level II prize lies as two cards, III as three. The rim says it again. */
+.hud-cards {position:relative;display:block;width:100%;height:100%}
+.hud-cards > svg {position:absolute;inset:0;transform:translateX(-12%) rotate(-7deg) scale(.86)}
+.hud-cards > svg:last-child {transform:translateX(12%) rotate(7deg) scale(.86)}
+.hud-cards[data-cards="3"] > svg:first-child {transform:translateX(-19%) rotate(-11deg) scale(.8)}
+.hud-cards[data-cards="3"] > svg:nth-child(2) {transform:scale(.86)}
+.hud-cards[data-cards="3"] > svg:last-child {transform:translateX(19%) rotate(11deg) scale(.8)}
+.hud-power-slot[data-level="2"]:not([data-item="rolling"]),.hud-pocket[data-level="2"] {--lane:#ffc147}
+.hud-power-slot[data-level="3"]:not([data-item="rolling"]),.hud-pocket[data-level="3"] {--lane:#ff83c8}
+
+/* Shots left in a waiting weapon, as dots on the lower edge. */
+.hud-pocket-pips {position:absolute;inset:auto 0 -2px;display:flex;justify-content:center;gap:2px}
+.hud-pocket-pips i {width:7px;height:7px;border-radius:50%;background:#fff6b0;box-shadow:0 0 0 1.5px #041020}
+
+/* Its reel: the pocket pops out to full size beside the front window's keys,
+   runs, takes the stamp and shrinks home. The front keeps its key cap, so a
+   press never becomes a question. */
+.hud-pocket.is-drawing {
+  z-index:3;
+  transform:translate(calc(var(--pop-x) + .35em + var(--push) - var(--at) + var(--nth,0) * (var(--window) + var(--pocket-gap))),
+    calc(-1 * (var(--window) + var(--pocket-gap)))) scale(2);
+}
+.hud-pocket.is-drawing .hud-prize {overflow:hidden;border-radius:16%}
+.hud-pocket.is-drawing[data-stamp] .hud-prize {overflow:visible}
+.hud-pocket[data-stamp="rare"] {--lane:#ffd34a}
+.hud-pocket[data-stamp="jackpot"] {--lane:#9dffcf}
+.hud-pocket[data-stamp] .hud-rays {opacity:.8}
+.hud-power-slot:has(~ .hud-pockets .is-drawing) .hud-power-label {visibility:hidden}
+
+/* The switch key belongs to the row: one small cap after the pockets. */
+.hud-pockets .hud-switch-key {
+  display:grid;
+  place-items:center;
+  position:relative;
+  min-width:1.75em;
+  min-height:1.6em;
+  max-width:6em;
+  margin-left:1.75em;
+  padding:.1em .3em .2em;
+  border:1px solid currentColor;
+  border-radius:.42em;
+  background:#0c2744;
+  box-shadow:inset 0 -.15em #275274;
+  color:#b7eeff;
+  font:700 max(13px,1.16em)/1 var(--body);
+  letter-spacing:0;
+  text-transform:none;
+  transform:translateY(var(--push));
+}
+.hud-pockets .hud-switch-key[hidden] {display:none}
+.hud-pockets .hud-switch-key.is-face {width:2.1em;padding:0}
+/* Two arrows chasing each other: the pockets turn. */
+.hud-pockets .hud-switch-key::before {
+  content:"";
+  position:absolute;
+  right:calc(100% + .32em);
+  width:1.15em;
+  height:1.15em;
+  background:#b7eeff;
+  -webkit-mask:var(--turn) center/contain no-repeat;
+  mask:var(--turn) center/contain no-repeat;
+  --turn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.4' stroke-linejoin='round'%3E%3Cpath d='M4 11a8 8 0 0 1 14-4.5M18.600 1.500v5.400h-5.400M20 13a8 8 0 0 1-14 4.500M5.400 22.500v-5.400h5.400'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .hud-pockets.with-motion .hud-pocket {transition:transform .2s cubic-bezier(.3,0,.2,1),opacity .15s}
+  .hud-pockets.with-motion .hud-pocket.is-drawing {transition-duration:.12s}
+  .hud-pockets.with-motion .hud-pocket[data-stamp] .hud-prize > :is(svg:not(.hud-rays),.hud-cards) {animation:hud-stamp .28s cubic-bezier(.2,.9,.3,1)}
+  .hud-pockets.with-motion .hud-pocket[data-stamp] .hud-rays {animation:hud-rays .9s ease-out forwards}
+}
+@media (max-width:500px) {
+  .hud-standing:has(.hud-pockets:not([hidden])) ~ .hud-turn {top:calc(var(--hud-top) + 11em + 42px)}
+}
+
+@media (max-height:440px),(max-width:500px) {
+  .hud-power-slot[data-item="rolling"] .hud-power-emblem {transform:scale(1.22)}
+  .hud-power-slot[data-item="rolling"] > :not(.hud-power-emblem) {transform:translateX(calc(var(--window) * .22))}
+  .hud-power-slot[data-item="rolling"] ~ .hud-pockets {--push:calc(var(--window) * .22)}
+}

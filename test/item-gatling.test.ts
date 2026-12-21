@@ -356,8 +356,8 @@ test('splat stickers sit on the body of every vehicle, never on glass or a rider
         const where=vehicle.id+(back ? ' front ' : ' rear ')+JSON.stringify(hit)
         assert.ok(hit,where+' floats')
         if(hit.kind!=='body')report.push(where)
-        // Lifted 2 cm off the panel, curvature adds a few more.
-        assert.ok(hit.gap<=.07,where)
+        // The centre is measured on the panel, not across a crease.
+        assert.ok(Math.abs(hit.gap-.02)<.001,where)
         assert.ok(sticker.y+sticker.size<=panelBox(s.roots[1]).max.y*.6+1e-9,where)
       }
     }
@@ -515,3 +515,24 @@ test('the mount drum is the shared gatling model and the ball pool fits the budg
   assert.equal(s.show.balls!.material,s.show.splats!.material)
   assert.equal(s.show.balls!.material,build('snowball').parts[0].material)
 })
+
+test('the longest hot stream cannot take extra speed from a driver with assist',()=>armed(()=>{
+  const finish=(level:1|3)=>{
+    const probe=new RaceItems(brekka,[car(0)]), d=quiet(probe,80)
+    const drivers=[car(d),car(d+20)]
+    const items=new RaceItems(brekka,drivers,'club',true,[false,true])
+    gatling.use(hostOf(items),0,{dt,back:false,level,heat:level===3?3:0})
+    let count=0,seen=0
+    for(let n=0;n<5/dt;n++){
+      items.step(dt,go)
+      for(const event of items.events)if(event.id>seen){
+        seen=event.id
+        if(event.racer===1 && event.kind==='hit')count+=event.count ?? 1
+      }
+    }
+    return {count,speed:drivers[1].speed}
+  }
+  const plain=finish(1)
+  assert.equal(plain.count,12)
+  assert.deepEqual(finish(3),plain)
+}))

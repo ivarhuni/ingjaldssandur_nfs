@@ -1,43 +1,52 @@
 import type { Frame } from './farm-kit'
 
 // In Brekka's frame the valley road is +Z and the parking apron is +X.
-// Both borders leave about 3.45 m of garden against the house. The spans,
-// post spacing and the size of the wicket are artistic estimates.
+// The family remembers dark posts and green wire. The depth of cut grass,
+// age of the timber and little iron wicket are estimates for the period.
 export const mast = [-10.6, -7.8] as const
 export const gardenEnd = 10.25
+// Keep the original graded terrace and 1.8 m driving clearance. The open
+// wicket ends at 8.54 m. Short grass extends beyond the wire to the apron.
 export const gardenEast = 7
+export const wireEast = 7.25
+export const grassEast = 8.2
 export const gardenDoor = -1.5
 
 export function brekkaGarden(home: Frame) {
-  const timber = 0x262a29, wire = 0x258447
+  const timber = [0x423e33,0x35352c,0x454235,0x3a3a30], wire = 0x46694a
   let last: [number,number,number] | undefined
-  function upright(x:number,z:number) {
+  let n=0
+  function upright(x:number,z:number,brace=false) {
     const post = home.ground(x,z)
     const y = post.origin.y - home.origin.y
-    post.box(timber,0,.27,0,.091,.77,.091)
-    post.box(0x383b39,0,.662,0,.11,.038,.11)
-    post.shade(.39,.39,.36)
+    // Hewn ends, no caps. A short, lighter cut across the end grain
+    // catches the sun. Keep the hinge posts square to the threshold.
+    const h=brace?.695:.61+.042*Math.sin(2.5*n)
+    const w=brace?.074:.052+.007*Math.cos(1.72*n), lean=brace?0:.026*Math.sin(1.8*n)
+    post.box(timber[n++%timber.length],-lean*h*.5,(h-.08)*.5,0,w,h+.08,w,lean)
+    post.box(0x746955,-lean*(h+.04),h,0,w,.009,w,lean)
+    post.shade(.27,.26,.27,'oval')
     if (last) {
-      for (const h of [.15,.36,.57]) {
-        home.beam(wire,[last[0],last[1]+h,last[2]],[x,y+h,z],.012)
+      for (const h of [.15,.34,.53]) {
+        home.beam(wire,[last[0],last[1]+h,last[2]],[x,y+h,z],.006)
       }
     }
     last = [x,y,z]
   }
 
-  // The wire stops at the left edge of the road frontage. Only the
-  // Brekkufjall corner turns, stopping level with the sea end of the house.
+  // Open on the sea and Ástún sides. The wire turns at Brekkufjall.
   const left = -4.35, sea = -6.8
   const hinge = gardenDoor + .69, latch = gardenDoor - .69
-  for (let i=0;i<=6;i++) upright(left+(gardenEast-left)*i/6,gardenEnd)
-  for (let i=1;i<=6;i++) upright(gardenEast,gardenEnd+(hinge-gardenEnd)*i/6)
+  for (let i=0;i<=5;i++) upright(left+(wireEast-left)*i/5,gardenEnd,i===5)
+  for (let i=1;i<=4;i++) upright(wireEast,gardenEnd+(hinge-gardenEnd)*i/4,i===4)
   last = undefined
-  for (let i=0;i<=3;i++) upright(gardenEast,latch+(sea-latch)*i/3)
+  for (let i=0;i<=2;i++) upright(wireEast,latch+(sea-latch)*i/2,i===0)
 
-  // Looking from the parked cars, the leaf swings out from the left
-  // jamb. The opening lines up with the blue-grey door and both steps.
-  const gate = home.ground(gardenEast,hinge)
-  for (const y of [.13,.54]) gate.box(timber,.66,y,0,1.29,.065,.05)
-  for (const x of [.065,1.26]) gate.box(timber,x,.33,0,.058,.54,.062)
-  gate.beam(timber,[.09,.15,0],[1.24,.53,0],.055)
+  // Slim, dull galvanised frame swung out from the left jamb, opposite
+  // the blue-grey door. The path stays open from the steps to the cars.
+  const gate = home.ground(wireEast,hinge), iron=0x686c61
+  for (const y of [.13,.56]) gate.box(iron,.66,y,0,1.26,.023,.024)
+  for (const x of [.046,1.28]) gate.box(iron,x,.345,0,.027,.46,.027)
+  gate.box(wire,.66,.34,0,1.24,.006,.006)
+  gate.beam(wire,[.05,.55,0],[1.27,.14,0],.007)
 }

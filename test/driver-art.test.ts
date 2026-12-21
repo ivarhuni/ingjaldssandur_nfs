@@ -13,41 +13,55 @@ test('every driver has distinct local artwork that can repeat on the same screen
   }
 })
 
-test('Aron is drawn bare-headed with his blond fringe, blue eyes and a neat row of small teeth',()=>{
+const numbers=(d:string)=>d.match(/-?\d*\.?\d+/g)!.map(Number)
+const extent=(d:string)=>{
+  const n=numbers(d), xs=n.filter((_,i)=>i%2===0), ys=n.filter((_,i)=>i%2===1)
+  return {w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}
+}
+const shapes=(svg:string,fill:string)=>[...svg.matchAll(new RegExp('fill="'+fill+'" d="(M[^"]+)"','g'))].map(m=>m[1])
+
+test('Aron is drawn bare-headed with afi’s wave in blond, blue eyes and a closed smile',()=>{
   const svg=driverPortrait('aron')
-  assert.match(svg,/fill="#f6df9f"/,'pale blond hair')
-  assert.match(svg,/fill="#2a86df"/,'blue iris')
-  // One row of upper teeth that touch: a single white band across the
-  // smile, about half the height of the old pair of front teeth.
-  const teeth=[...svg.matchAll(/fill="#fffbf3" d="([^"]+)"/g)]
-  assert.equal(teeth.length,1)
-  assert.equal(teeth[0][1].match(/M/g)?.length,1,'no gap between the teeth')
-  // The points on the outline (not the curve controls): a band about 3 to
-  // 4 units tall where the old front teeth were about 7.
-  const ends=[...teeth[0][1].matchAll(/[MLQ]([^MLQZ]+)/g)].map(m=>m[1].trim().split(/[ ,]+/).map(Number).slice(-2))
-  const xs=ends.map(p=>p[0]), ys=ends.map(p=>p[1])
-  assert.ok(Math.max(...xs)-Math.min(...xs)>=24,'a row across the smile, not two front teeth')
-  assert.ok(Math.max(...ys)-Math.min(...ys)<=4.5,'small teeth under the lip')
+  assert.match(svg,/fill="#3d8fd6"/,'blue iris')
+  // The wave climbs to his left, the right side of the card. Read the points on the outline, not the curve controls.
+  const wave=shapes(svg,'#e0b656').sort((a,b)=>b.length-a.length)[0]
+  const outline=[...wave.matchAll(/[MLQ]([^MLQZ]+)/g)].map(m=>numbers(m[1]).slice(-2))
+  const top=(from:number,to:number)=>Math.min(...outline.filter(([x])=>x>=from&&x<=to).map(([,y])=>y))
+  assert.ok(top(60,90)-top(130,190)>=18,'the hair leans to his left by '+(top(60,90)-top(130,190)))
+  // One closed line, higher on his left. No teeth, tongue or dark mouth.
+  const lips=[...svg.matchAll(/d="(M[^"]+)" stroke="#b8605a"/g)]
+  assert.equal(lips.length,1)
+  const [,right,,,,left]=numbers(lips[0][1])
+  assert.ok(left<right,'his left corner at '+left+', his right at '+right)
+  assert.doesNotMatch(svg,/#fffbf3|#ff7f8a|#6b1d31/)
   // No helmet shell, visor, star earpiece or cape.
   assert.doesNotMatch(svg,/#0e3456|#127ca4|#b61f41|#142850/)
 })
 
-test('Aron’s card has a school-age face: almond eyes no wider than a sixth of his face',()=>{
+test('Aron’s card is a three-quarter view with almond eyes no wider than a sixth of his face',()=>{
   const svg=driverPortrait('aron')
-  const extent=(d:string)=>{
-    const n=d.match(/-?\d*\.?\d+/g)!.map(Number), xs=n.filter((_,i)=>i%2===0), ys=n.filter((_,i)=>i%2===1)
-    return {w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}
-  }
   // The face is the widest skin-coloured shape; each eye white is drawn about its own centre.
-  const face=[...svg.matchAll(/fill="#ffd1ad" d="(M[^"]+)"/g)].map(m=>extent(m[1])).sort((a,b)=>b.w-a.w)[0]
-  const whites=[...svg.matchAll(/fill="#ffffff" d="(M-[^"]+)"/g)].map(m=>extent(m[1]))
+  const outline=shapes(svg,'#f7c49e').sort((a,b)=>extent(b).w-extent(a).w)[0], face=extent(outline)
+  const whites=shapes(svg,'#fbfaf6').map(extent)
   assert.equal(whites.length,2)
   for(const eye of whites) {
-    assert.ok(eye.h<eye.w,'eye '+eye.w+' x '+eye.h)
+    assert.ok(eye.h<eye.w*.75,'eye '+eye.w+' x '+eye.h)
     assert.ok(eye.w<=face.w/6,'eye width '+eye.w+' on a face '+face.w+' wide')
   }
   // A longer face than wide.
   assert.ok(face.h>face.w*1.1,'face '+face.w+' x '+face.h)
+  // Lean below the eyes, with a corner at the height of the mouth and a short flat chin.
+  const points=[...outline.matchAll(/[MLQ]([^MLQZ]+)/g)].map(m=>numbers(m[1]).slice(-2))
+  const across=(from:number,to:number)=>{const at=points.filter(([,y])=>y>=from&&y<=to).map(([x])=>x);return Math.max(...at)-Math.min(...at)}
+  const jaw=across(158,164)/across(120,130), chin=across(188,189)/across(120,130)
+  assert.ok(jaw>.78&&jaw<.86,'jaw '+jaw.toFixed(2)+' of the width at the eyes')
+  assert.ok(chin>.15&&chin<.4,'chin '+chin.toFixed(2))
+  // He turns toward afi: the far eye is narrower and both sit off the middle of the face.
+  const eyes=[...svg.matchAll(/translate\((\d+) 128\) scale\(([\d.]+) 1\)/g)].map(m=>[Number(m[1]),Number(m[2])])
+  assert.equal(eyes.length,2)
+  assert.ok(eyes[0][1]<eyes[1][1])
+  const xs=numbers(outline).filter((_,i)=>i%2===0)
+  assert.ok((eyes[0][0]+eyes[1][0])/2<(Math.min(...xs)+Math.max(...xs))/2-5)
 })
 
 test('unknown saved driver names cannot become markup or address prototype members',()=>{
@@ -56,16 +70,17 @@ test('unknown saved driver names cannot become markup or address prototype membe
   }
 })
 
-test('Aron’s card nose bridge starts below his lower lids as a thin line',()=>{
+test('Aron’s card nose starts below his lower lids',()=>{
   const svg=driverPortrait('aron')
   // Both eyes are drawn about their own centres at the same height.
-  const eyeY=[...svg.matchAll(/translate\((?:99|143) (\d+\.?\d*)\)/g)].map(m=>Number(m[1]))
+  const eyeY=[...svg.matchAll(/translate\((?:89|137) (\d+\.?\d*)\)/g)].map(m=>Number(m[1]))
   assert.equal(eyeY.length,2)
-  const lid=svg.match(/d="(M-[^"]+)" stroke="#e8a58c"/)!
-  const lidBottom=eyeY[0]+Math.max(...lid[1].match(/-?\d*\.?\d+/g)!.map(Number).filter((_,i)=>i%2===1))
-  const bridge=[...svg.matchAll(/fill="none" d="M(1[01]\d\.?\d*) (\d+\.?\d*)[^"]*" stroke="#f0a688" stroke-width="([\d.]+)"/g)]
-  assert.equal(bridge.length,1)
-  const [,, top, width]=bridge[0].map(Number)
-  assert.ok(top>=lidBottom,'bridge top '+top+' above the lower lid '+lidBottom)
-  assert.ok(width<=2,'bridge stroke '+width)
+  const lid=svg.match(/d="(M-6[^"]+)" stroke="#a95f48"/)!
+  const lidBottom=eyeY[0]+Math.max(...numbers(lid[1]).filter((_,i)=>i%2===1))
+  const nose=shapes(svg,'#dd9774').concat(shapes(svg,'#ffe0c4')).filter(d=>/^M105/.test(d))
+  assert.equal(nose.length,2)
+  for(const d of nose) {
+    const top=Math.min(...numbers(d).filter((_,i)=>i%2===1))
+    assert.ok(top>=lidBottom,'nose top '+top+' above the lower lid '+lidBottom)
+  }
 })

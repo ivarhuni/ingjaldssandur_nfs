@@ -47,6 +47,11 @@ test('Quick keeps both players together and lists the whole race by time then pr
   for (const language of ['is','en'] as const) {
     setLanguage(language)
     const html = splitResults(r,undefined,undefined,pair)
+    // A Tailwind badge sits beside its own driver and nowhere else.
+    const windy = splitResults(r,undefined,undefined,pair,false,[0,40])
+    assert.equal(windy.match(/wind-badge/g)?.length,1)
+    assert.match(board(windy).players[1],/Jói Afi<\/bdi><span class="wind-badge" data-wind="40"/)
+    assert.doesNotMatch(html,/wind-badge/)
     assert.doesNotMatch(html,/data-salute/)
     assert.equal(splitResults(r,undefined,undefined,pair,true).replace(' data-salute',''),html)
     const heading=html.split('</header>')[0]

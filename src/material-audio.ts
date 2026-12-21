@@ -14,10 +14,12 @@ const voices = {
 export type Material=keyof typeof voices
 const rate=24000
 
-export function strikePCM(material: Material) {
+// Every take after the first has its own grit, its own spacing and modes a
+// little off, as two blows on the same thing have.
+export function strikePCM(material: Material, take=0) {
   const v=voices[material]
   const pcm=new Float32Array(Math.ceil(rate*(v.tail+v.spread)))
-  let random=Math.round(v.tail*100000)+v.hits
+  let random=Math.round(v.tail*100000)+v.hits+take*7919
   const draw=()=>((random=Math.imul(random,1664525)+1013904223>>>0)/4294967296)
   for(let k=0;k<v.hits;k++){
     const at=Math.round(k?v.spread*rate*(k-.48+.42*draw())/(v.hits-1):0)
@@ -33,7 +35,7 @@ export function strikePCM(material: Material) {
       pcm[at+i]+=energy*level*level*v.grit*(low+.23*noise)
     }
     for(let h=0;h<3;h++) {
-      const phase=2*Math.PI*v.hz[h]/rate*(k?1+.033*(draw()-.5):1)
+      const phase=2*Math.PI*v.hz[h]/rate*(k?1+.033*(draw()-.5):take?1+.12*(draw()-.5):1)
       const fall=Math.exp(-(5.6+h*1.6)/size)
       const decay=Math.exp(-14/size)
       let bend=v.bend,y=0,level=energy*[.83,.53,.31][h]
@@ -52,25 +54,43 @@ export function strikePCM(material: Material) {
   return pcm
 }
 
+const takes=4
+import { fadeVoice, priority, type VoicePool } from './voice-pool'
+
 export class Impacts {
-  private cache=new Map<Material,AudioBuffer>()
-  constructor(private readonly ctx:BaseAudioContext) {}
+  private cache=new Map<Material,AudioBuffer[]>()
+  private last=new Map<Material,number>()
+  constructor(private readonly ctx:BaseAudioContext, private readonly pool?:VoicePool) {}
+  // The first take, made before it is needed.
   prepare(kind:Material) {
-    let clip=this.cache.get(kind)
-    if(!clip) {
-      const pcm=strikePCM(kind)
-      clip=this.ctx.createBuffer(1,pcm.length,rate)
+    return this.take(kind,0)
+  }
+  private take(kind:Material, index:number) {
+    let clips=this.cache.get(kind)
+    if(!clips) this.cache.set(kind,clips=[])
+    if(!clips[index]) {
+      const pcm=strikePCM(kind,index)
+      const clip=clips[index]=this.ctx.createBuffer(1,pcm.length,rate)
       clip.getChannelData(0).set(pcm)
-      this.cache.set(kind,clip)
     }
-    return clip
+    return clips[index]
+  }
+  // One more take is drawn with each of the first blows, then they go round in
+  // any order but never twice the same.
+  private next(kind:Material) {
+    const last=this.last.get(kind) ?? -1, made=this.cache.get(kind)?.length ?? 0
+    const index=last<0 ? 0 : made<takes ? made : (last+1+Math.floor(Math.random()*(takes-1)))%takes
+    this.last.set(kind,index)
+    return this.take(kind,index)
   }
   play(out:AudioNode, t:number, kind:Material, strength:number, pan=0, pitch=1) {
     if(strength<.001)return
     const ctx=this.ctx
-    const clip=this.prepare(kind)
+    const clip=this.next(kind)
     const node=new AudioBufferSourceNode(ctx,{buffer:clip,playbackRate:pitch*(.963+.074*Math.random())})
     const gain=new GainNode(ctx,{gain:strength})
+    if (this.pool && !this.pool.take(ctx.currentTime, t + clip.duration / node.playbackRate.value,
+      priority.debris, strength, at => fadeVoice(gain.gain, at, [node]))) return
     node.connect(gain)
     if(pan)gain.connect(new StereoPannerNode(ctx,{pan})).connect(out)
     else gain.connect(out)

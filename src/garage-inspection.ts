@@ -119,7 +119,7 @@ export class GarageInspection {
       // existing exhaust simulate the warm afterfire as the valve shuts.
       const jet=motion && part==='nitrous' && this.time>.34 && this.time<.34+this.firing
       const friend=!!model.root.userData.sandurFriend
-      const running=motion && (friend || !!this.spin || (part==='nitrous' && this.time<.92+this.firing))
+      const running=motion && (friend || model.root.userData.sagaLamps || !!this.spin || (part==='nitrous' && this.time<.92+this.firing))
       if(running) model.update(dt,this.spin*radius,this.steer,false,jet,friend || part==='nitrous')
       else if(this.active) model.update(0,0,0,false,false,false)
       this.active=running

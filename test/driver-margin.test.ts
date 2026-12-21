@@ -102,7 +102,8 @@ if (process.env.SANDUR_RACE_SWEEP === '1') {
     if (wide && left < 340 && left > 165) aim = 5.8
     const steer = .89 * bend * p.speed ** 2 / turn + .2 * (aim - p.lateral) - .115 * p.sideSpeed
     return { steer: clamp(steer, -1, 1), brake: +brake, throttle: +!brake, boost: p.speed > 15 && limit > p.speed + 5,
-      item: !!r.items.player.held && !r.items.player.rolling, handbrake: false, clutch: 0, reset: false, shiftUp: false, shiftDown: false }
+      // A press is an edge: let go between two items.
+      item: !!r.items.player.held && !r.items.player.rolling && Math.round(r.time * 120) % 2 === 0, handbrake: false, clutch: 0, reset: false, shiftUp: false, shiftDown: false }
   }
   function duel(partner: DriverId, aronWide: boolean, seed: number) {
     const a = new Race(brekka, cx30, makeTune(cx30), false, 'rookie', 0, false, splitRivals(cx30, legacy01, brekka),

@@ -15,7 +15,7 @@ import { onTodaysDeck } from './item-roster'
 const require = createRequire(import.meta.url)
 const { createLan, parseInvite, controls, inviteClipboard, channel, addresses } = require('../desktop/lan.cjs')
 
-type Packet = {type:string,players?:{slot:number,name:string,plate?:string,assisted?:boolean,car:string}[],slot?:number,round?:number,
+type Packet = {type:string,players?:{slot:number,name:string,plate?:string,assisted?:boolean,handicap?:number,car:string}[],slot?:number,round?:number,
   invite?:string,reason?:string,input?:Record<string,unknown>,state?:unknown,trackId?:string,mode?:string}
 function client(index:number, loadTimeout?:number) {
   const queue:Packet[]=[]
@@ -43,7 +43,7 @@ test('LAN invitations use private numeric endpoints and bounded controls',()=>{
     assert.equal(parseInvite(sample),undefined)
   }
   assert.deepEqual(controls({steer:-4, throttle:8, brake:-2, clutch:NaN, boost:'yes', reset:true, camera:true}),
-    {steer:-1,throttle:1,brake:0,clutch:0,boost:false,item:false,itemBack:false,shiftUp:false,shiftDown:false,handbrake:false,reset:true})
+    {steer:-1,throttle:1,brake:0,clutch:0,boost:false,item:false,itemBack:false,itemNext:false,itemAuto:false,itemHold:false,shiftUp:false,shiftDown:false,handbrake:false,reset:true})
   assert.equal(controls({item:'yes'}).item,false)
   assert.equal(controls({item:true,itemBack:'yes'}).itemBack,false)
   assert.equal(controls({itemBack:true}).itemBack,false)
@@ -215,6 +215,36 @@ test('desktop invitation control requires the active focused LAN button and an e
   assert.equal(calls,1)
 })
 
+test('each driver brings a Tailwind step into the room, the host checks it and passes it on',async t=>{
+  const host=client(0), guest=client(1)
+  t.after(()=>{host.close();guest.close()})
+  host.command({...host.info,type:'host',handicap:20})
+  const steps=(p:Packet)=>p.players!.map(d=>d.handicap)
+  const invite=(await host.next('room')).invite!
+  guest.command({...guest.info,type:'join',invite,handicap:15})
+  // Not a step on the list: the guest drives the plain car.
+  assert.deepEqual(steps(await guest.next('room')),[20,0])
+  assert.deepEqual(steps(await host.next('room')),[20,0])
+  guest.command({type:'driver',round:0,handicap:50})
+  assert.deepEqual(steps(await host.next('room')),[20,50])
+  for(const bad of [60,-10,'30',null,{},1e9]) guest.command({type:'driver',round:0,handicap:bad})
+  guest.command({type:'driver',round:0,assisted:false})
+  const room=await host.next('room')
+  assert.deepEqual(steps(room),[20,50])
+  assert.equal(room.players![1].assisted,false)
+  host.command({type:'driver',round:0,handicap:0})
+  assert.deepEqual(steps(await guest.next('room',p=>p.players![0].handicap===0)),[0,50])
+  host.queue.length=0
+  host.command({type:'start'})
+  assert.deepEqual(steps(await guest.next('start')),[0,50])
+  // Nobody changes the wind once the round is on.
+  guest.command({type:'driver',round:1,handicap:10})
+  guest.command({type:'ready',round:1})
+  host.command({type:'ready',round:1})
+  await guest.next('go')
+  assert.equal(host.queue.some(p=>p.type==='room'),false)
+})
+
 test('old builds cannot join the new circuit geometry and item layout',async t=>{
   const host=client(0)
   t.after(()=>host.close())
@@ -296,13 +326,16 @@ test('twelve drivers share a circuit, input, snapshots and disconnects before an
   assert.ok(!host.queue.some(p=>p.type==='go'))
   guests[10].command({type:'ready', round:1})
   await Promise.all(all.map(p=>p.next('go')))
-  guests[2].command({type:'input',round:1,slot:4,input:{steer:48,boost:true,item:true,itemBack:true,custom:8}})
+  guests[2].command({type:'input',round:1,slot:4,input:{steer:48,boost:true,item:true,itemBack:true,itemNext:true,itemHold:true,itemAuto:true,custom:8}})
   const received=await host.next('input')
   assert.equal(received.slot,3)
   assert.equal(received.input?.steer,1)
   assert.equal(received.input?.boost,true)
   assert.equal(received.input?.item,true)
   assert.equal(received.input?.itemBack,true)
+  assert.equal(received.input?.itemHold,true)
+  assert.equal(received.input?.itemNext,true)
+  assert.equal(received.input?.itemAuto,true)
   assert.equal(received.input?.custom,undefined)
   guests[10].command({type:'input',round:1,slot:1,input:{throttle:.6,item:true}})
   const rear=await host.next('input')

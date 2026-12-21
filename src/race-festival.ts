@@ -1,3 +1,4 @@
+import { neonDress } from './neon-dress'
 import { featureReady, type CourseFeature } from './course-cards'
 import { isRacingTrack } from './tracks'
 import { Festival } from './race-festival-kit'
@@ -8,6 +9,7 @@ import { airshow, balloons, sheep, terns, whale, windsocks } from './race-festiv
 import { waterfallStars, farmer, lanterns, pinwheels, tractor } from './race-festival-meadow'
 import type { Track } from './types'
 import type { SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 
 // Fictional, temporary village celebrations on the short family circuits.
 // A time trial, tour, story or free drive may share the same farm ID.
@@ -27,10 +29,16 @@ const makers:Record<string,readonly (readonly [CourseFeature,(fair:Festival)=>vo
   airport:[['airport.airshow',airshow]],
 }
 
-export function raceFestival(track:Track,light:SkyLight,ground:(x:number,z:number)=>number) {
+type Ground=(x:number,z:number)=>number
+export const raceFestival=(track:Track,light:SkyLight,ground:Ground,neon=false)=>drain(festivalSteps(track,light,ground,neon))
+export function* festivalSteps(track:Track,light:SkyLight,ground:Ground,neon=false):Steps<Festival|undefined> {
   if(!isRacingTrack(track))return
   const fair=new Festival(track,light,ground)
-  for(const [feature,make] of makers[track.id])if(featureReady(feature))make(fair)
+  for(const [feature,make] of makers[track.id])if(featureReady(feature)) {
+    yield
+    make(fair)
+  }
+  if(neon)neonDress(fair,ground)
   fair.update(0)
   return fair
 }

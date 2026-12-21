@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { FarmKit } from './farm-kit'
 import { makeSheep } from './farm-sheep'
@@ -57,7 +58,7 @@ function gulls(count:number) {
   geometry.setAttribute('position',new T.Float32BufferAttribute(position,3))
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   const flight=new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('flight',flight)
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})

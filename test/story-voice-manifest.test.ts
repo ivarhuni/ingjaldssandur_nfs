@@ -18,13 +18,15 @@ test('every mission voice file is imported once, in alphabetical order', () => {
   const imports = [...source.matchAll(/^import (\w+) from '\.\/([\w-]+)\.json'$/gm)].map(m => m[2])
   assert.deepEqual(imports, files)
   assert.deepEqual(Object.keys(voiceParts), files)
-  for (const name of ['bakery', 'heli', 'roadworks']) assert(files.includes(name), name + '.json')
+  for (const name of ['bakery', 'heli', 'kappalisti', 'radio', 'roadworks']) assert(files.includes(name), name + '.json')
 })
 
-test('the merged voices keep all 97 cues, each with its own MP3', () => {
+test('the combined voice count equals the sum of the parts and every cue owns a separate MP3', () => {
+  for(let n=1;n<=7;n++)assert.ok(voiceParts['saga-a'+n])
   const parts = Object.values(voiceParts)
-  assert.equal(Object.keys(storyVoiceClips).length, 97)
-  assert.equal(parts.reduce((n, part) => n + Object.keys(part).length, 0), 97)
+  assert.equal(Object.keys(storyVoiceClips).length, parts.reduce((n, part) => n + Object.keys(part).length, 0))
+  assert.equal(Object.keys(voiceParts.kappalisti).length, 26)
+  assert.equal(Object.keys(voiceParts.radio).length, 37, 'Útvarp Sandur has 37 items')
   for (const [id, clip] of Object.entries(storyVoiceClips)) {
     assert.equal(clip.file, id + '.mp3', id)
     assert(existsSync(new URL(clip.file, dir)), id)

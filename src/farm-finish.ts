@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { farmGrain } from './farm-grain'
 import { ranged } from './descent-scenery'
@@ -236,7 +237,7 @@ export function farmFinish(p: Frame, surface?: FarmSurface) {
     geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
     geometry.setAttribute('finish', new T.Float32BufferAttribute(surfaces, 4))
     geometry.setIndex(indices)
-    geometry.computeVertexNormals()
+    fastNormals(geometry)
     const mesh = new T.Mesh(geometry, coating(p, surface))
     mesh.name = name
     p.kit.add(ranged(mesh, 140))

@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as THREE from 'three'
 import { skyDirection, type SkyLight } from './sky'
 import type { Track } from './types'
@@ -15,7 +16,7 @@ export function cobbleGeometry() {
     const light = .95 + .14 * facet + .1 * Math.sin(Math.floor(i / 3) * 11)
     shades.set([light + .06 * facet, light, light - .04 * facet], i * 3)
   }
-  shape.computeVertexNormals()
+  fastNormals(shape)
   shape.setAttribute('color', new THREE.BufferAttribute(shades,3))
   return shape
 }

@@ -1,6 +1,7 @@
 import { makeTune } from './cars'
 import type { DriftExit } from './circuit-drift'
 import rules from '../desktop/lan-rules.json'
+import type { Handicap } from './handicap'
 import { Race } from './race'
 import { RaceItems } from './race-items'
 import { readPowers, roundForWire, samplePowers, showPowers, validPowers, type PowerFrame } from './network-powers'
@@ -93,7 +94,7 @@ const validExit=(e?:DriftExit)=>e===undefined || e && (e.stage==='catch' || e.st
 function validSeat(s:CircuitSeat) {
   return s && Number.isFinite(s.distance) && Math.abs(s.distance)<100000 &&
     Number.isFinite(s.lateral) && Math.abs(s.lateral)<50 &&
-    Number.isFinite(s.speed) && s.speed>=0 && s.speed<150 &&
+    Number.isFinite(s.speed) && s.speed>=0 && s.speed<200 &&
     Number.isFinite(s.sideSpeed) && Math.abs(s.sideSpeed)<100 &&
     Number.isFinite(s.steer) && Math.abs(s.steer)<=1 &&
     Number.isFinite(s.yaw) && Math.abs(s.yaw)<=2 &&
@@ -153,16 +154,16 @@ function contact(first:Race, second:Race) {
   if(overlap<width) {
     const front = gap>0 ? a:b, rear = gap>0 ? b:a
     hit = Math.max(0,rear.speed-front.speed)
-    rear.speed -= hit*.68
-    front.speed += hit*.32
+    rear.speed -= hit*.68/rear.wind
+    front.speed += hit*.32/front.wind
     rear.distance -= overlap
   } else {
     const dir = Math.sign(offset)||1
     hit = Math.max(0,(b.sideSpeed-a.sideSpeed)*dir)
-    a.sideSpeed += dir*hit*.62
-    b.sideSpeed -= dir*hit*.62
-    a.speed = Math.max(0,a.speed-hit*(gap>0?.14:.46))
-    b.speed = Math.max(0,b.speed-hit*(gap>0?.46:.14))
+    a.sideSpeed += dir*hit*.62/a.wind
+    b.sideSpeed -= dir*hit*.62/b.wind
+    a.speed = Math.max(0,a.speed-hit*(gap>0?.14:.46)/a.wind)
+    b.speed = Math.max(0,b.speed-hit*(gap>0?.46:.14)/b.wind)
     // If one tyre is at the verge, give the other car the remaining shove.
     const move = clamp(width*.5, Math.max(0,width-b.limit-dir*b.lateral), a.limit-dir*a.lateral)
     a.lateral = clamp(a.lateral+dir*move,-a.limit,a.limit)
@@ -198,11 +199,13 @@ export class CircuitHost {
   deadline:number
   done=false
 
-  constructor(track:Track, models:Car[], assisted:readonly boolean[] = [], seed=track.seed) {
+  constructor(track:Track, models:Car[], assisted:readonly boolean[] = [], seed=track.seed,
+    handicaps:readonly Handicap[] = []) {
     checkGrid(models.length)
     this.deadline=gridTicks+lapLimit(track.length)*tickRate
     this.drivers = models.map((car,slot)=>{
-      const race = new Race(track,car,makeTune(car),false,'rookie',1,assisted[slot]!==false)
+      const race = new Race(track,car,makeTune(car),false,'rookie',1,assisted[slot]!==false,
+        undefined,undefined,false,undefined,undefined,handicaps[slot])
       setGrid(race.player,slot)
       return race
     })
@@ -210,6 +213,7 @@ export class CircuitHost {
     this.commands = models.map(()=>({...idle,active:true}))
     this.items = new RaceItems(this.drivers[0].track,this.drivers.map(d=>d.player),
       'rookie',true,this.drivers.map(d=>d.assisted))
+    this.items.hosted=true
     this.items.setSeed(seed)
     this.drivers.forEach((d,i)=>d.bindNetworkItems(this.items,i))
   }
@@ -226,6 +230,9 @@ export class CircuitHost {
       command.brake = input.brake
       command.boost = input.boost
       command.handbrake = input.handbrake
+      command.itemNext ||= input.itemNext===true
+      command.itemHold=input.itemHold===true
+      command.itemAuto=input.itemAuto===true
       if(input.item && !command.item) {
         command.item=true
         command.itemBack=input.itemBack===true
@@ -266,7 +273,7 @@ export class CircuitHost {
     // Advance pickups once for the whole track. No seat, even the host's,
     // may simulate independently or consume the same press twice.
     if(this.tick>gridTicks) this.items.stepAll(1/tickRate,this.commands)
-    for(const command of this.commands) command.item=command.itemBack=false
+    for(const command of this.commands) command.item=command.itemBack=command.itemNext=false
     this.done = running===0 || this.tick>=this.deadline
   }
 
@@ -324,22 +331,27 @@ export class CircuitPlayback extends Race {
     return {slot,position,distance,ahead,finished:rival.finished!==null}
   }
 
-  constructor(track:Track, models:Car[], local:number, assisted=true) {
+  constructor(track:Track, models:Car[], local:number, assisted=true, handicaps:readonly Handicap[] = []) {
     checkGrid(models.length,local)
     const car = models[local]
-    super({...track,laps:1},car,makeTune(car),false,'rookie',0,assisted)
+    super({...track,laps:1},car,makeTune(car),false,'rookie',0,assisted,
+      undefined,undefined,false,undefined,undefined,handicaps[local])
     this.local = local
     this.delay = local===0?0:snapshotTicks
     this.standings = models.map((_,i)=>i)
     this.hops = models.map(()=>0)
     this.order = [local,...models.map((_,i)=>i).filter(i=>i!==local)]
     this.bySlot = models.map((model,i)=>{
-      const player = i===local ? this.player : new Race(track,model,makeTune(model),false,'rookie',1).player
+      const player = i===local ? this.player : new Race(track,model,makeTune(model),false,'rookie',1,false,
+        undefined,undefined,false,undefined,undefined,handicaps[i]).player
       setGrid(player,i)
       return player
     })
     this.racers.splice(0,this.racers.length,...this.order.map(i=>this.bySlot[i]))
-    this.bindNetworkItems(new RaceItems(this.track,this.racers,'rookie'),0)
+    const items=new RaceItems(this.track,this.racers,'rookie',true,[assisted])
+    items.guest=local!==0
+    items.hosted=true
+    this.bindNetworkItems(items,0)
     this.rank=local+1
   }
 
@@ -385,6 +397,7 @@ export class CircuitPlayback extends Race {
       p.boost=b.boost
       p.brake=b.brake
       p.finished=b.left?-10:b.finished
+      p.rpm=blend(a.rpm,b.rpm)
       if(b.left) {
         p.speed=p.sideSpeed=0
         p.boost=p.brake=false

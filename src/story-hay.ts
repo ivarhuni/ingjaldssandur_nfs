@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 
 // One shape from the mouth of the baler to the field and the wrapping table.
@@ -56,6 +57,6 @@ export function storyHay() {
   shape.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   shape.setAttribute('color',new T.Float32BufferAttribute(colours,3))
   shape.setIndex(indices)
-  shape.computeVertexNormals()
+  fastNormals(shape)
   return {shape,loose}
 }

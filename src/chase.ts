@@ -25,7 +25,8 @@ export class Chase {
   private roll = 0
   private slip = 0
   private pitch = 0
-  private velocity = 0
+  private velocity?: number
+  private pace?: number
   private crest = 0
   private drive = 0
   back = 0
@@ -39,7 +40,8 @@ export class Chase {
   get boost() { return this.settled }
 
   reset() {
-    this.thrust = this.rate = this.settled = this.roll = this.slip = this.velocity = 0
+    this.thrust = this.rate = this.settled = this.roll = this.slip = 0
+    this.velocity = this.pace = undefined
     this.pitch = this.crest = this.drive = 0
     this.back = this.height = this.zoom = this.bank = this.side = this.exposure = 0
   }
@@ -56,7 +58,7 @@ export class Chase {
     const running = state.countdown <= 0
     // Ignore spikes in acceleration from a collision. The impact already
     // has its own camera response. Keep the normal motion below that level.
-    const load = clamp((v-this.velocity)/(dt*16),-1,1)
+    const load = clamp((v-(this.velocity ?? v))/(dt*16),-1,1)
     this.velocity = v
     this.drive = follow(this.drive, running ? smootherstep(v,3,50) : 0,5,dt)
     // Closed-form critically damped travel. The lens starts opening with
@@ -75,14 +77,20 @@ export class Chase {
     this.crest = follow(this.crest, falling, 8, dt)
 
     const pulse = this.thrust - this.settled
-    const speed = Math.min(1, v / 65)
+    // A strike can cut tens of metres per second in one tick. Absorb
+    // that step in the lens, leaving boost, shake and the shutter live.
+    const target = Math.min(1, v / 65)
+    const speed = this.pace = follow(this.pace ?? target, target, 20, dt)
+    // Crossing from one slide to the other used to reverse the vertical
+    // velocity instantly at zero slip. Round the bottom of the arc.
+    const lift = this.slip * this.slip * (2 - Math.abs(this.slip))
     const weight = wide ? .38 : 1
     // At speed bring the lens closer to the surface to amplify parallax.
     // Briefly pull back under power. On the far side of a crest retain
     // extra height so that the road remains visible over the roof.
     this.back = weight * (-(tractor ? 1.14 : .77) * this.drive + .52*pulse + .14*this.pitch)
     this.height = weight * (-(tractor ? .89 : .59) * this.drive - .12*this.pitch +
-        speed * (.54*this.crest + .39*Math.abs(this.slip)))
+        speed * (.54*this.crest + .39*lift))
     this.side = weight * this.slip * (tractor ? .8 : .64)
     this.bank = speed * (this.roll*.021 + this.slip*.016) * (bumper ? .55 : 1)
     this.zoom = speed*4.3 + this.settled*5.1 + pulse*8.5

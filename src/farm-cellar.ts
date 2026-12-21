@@ -1,6 +1,7 @@
 // Álfadalur at Bolaflöt. The store's survival is documented. The shape of
 // the entrance, stonework, turf and ventilation are art direction. See
 // docs/farm-reference.md. Local +Z faces east down the slope.
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { ranged } from './descent-scenery'
 import type { Frame } from './farm-kit'
@@ -144,7 +145,7 @@ function bank(p:Frame, grain?:T.Texture) {
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   const material=new T.MeshLambertMaterial({vertexColors:true,toneMapped:false,map:grain??null})
   if(p.kit.light==='rain' || p.kit.light==='aurora') material.color.multiplyScalar(.59)
   if(grain) {

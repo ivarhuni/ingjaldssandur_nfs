@@ -1,12 +1,13 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three'
+import { drain, type Steps } from './steps'
 
 // One periodic tile for the whole water mesh. Integer wave vectors close at
 // the boundaries, so the normal, height and curvature can all be mipmapped.
 // The shader advects different bands of this spectrum at different speeds.
 const size = 256
-let cached: Uint8Array | undefined
+let cached: Uint8Array<ArrayBuffer> | undefined
 
-function spectrum() {
+function* spectrum(): Steps<Uint8Array<ArrayBuffer>> {
   const field = new Float32Array(size * size * 4)
   const sine = Float32Array.from({ length: size }, (_, i) => Math.sin(i * Math.PI * 2 / size))
   let seed = 624
@@ -14,6 +15,7 @@ function spectrum() {
   // Broad swells are more directional than the short, crossing wavelets.
   // Give each octave similar slope energy, with progressively less height.
   for (let n = 0; n < 64; ++n) {
+    if (n % 3 === 0) yield
     const frequency = 4 * 2 ** ((n + random()) / 16)
     const angle = (random() - .5) * (1.32 + n * .024)
     const u = Math.round(frequency * Math.sin(angle))
@@ -35,6 +37,7 @@ function spectrum() {
   // Encode signed slopes, elevation and negative Laplacian. High curvature
   // at a positive elevation gives us the tops that can carry whitecaps.
   const gains = [12, 7, 57, .24]
+  yield
   const pixels = new Uint8Array(field.length)
   for (let i = 0; i < field.length; i++) {
     pixels[i] = Math.min(255, Math.max(0, 128 + Math.round(field[i] * gains[i & 3])))
@@ -42,8 +45,9 @@ function spectrum() {
   return pixels
 }
 
+export function* waveSteps(): Steps<void> { cached ??= yield* spectrum() }
 export function waveSpectrum() {
-  const map = new DataTexture(cached ??= spectrum(), size, size)
+  const map = new DataTexture(cached ??= drain(spectrum()), size, size)
   map.name = 'Sæbólsvík · wind waves'
   map.wrapS = map.wrapT = RepeatWrapping
   map.magFilter = LinearFilter

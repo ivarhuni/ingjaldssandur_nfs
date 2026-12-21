@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { skyDirection, type SkyLight } from './sky'
+import { openScenery } from './open-scenery'
 import { terrainFor } from './terrain-height'
 import { rivers, ain } from './terrain-hydrography'
 import { bridge, descentWidth, isDescent } from './descent'
@@ -123,8 +124,9 @@ export function riverbank(track: Track, light: SkyLight, texture?: THREE.Texture
   const color = new THREE.Color(), grade = new THREE.Color()
   if (light === 'day') grade.setRGB(3.34,3.69,2.84)
   if (light === 'sunset') grade.setRGB(2.72,1.86,1.62)
+  const field = openScenery(track)
   const clear = (x: number,z: number) =>
-    land.distance(x,z) > track.width * .5 + 7 && !land.inYard(x,z)
+    land.distance(x,z) > track.width * .5 + 7 && !land.inYard(x,z) && !field?.occupied(x,z,3)
   function place(mesh: THREE.InstancedMesh,x: number,y: number,z: number,tint: number,shade: number) {
     if (mesh.count >= mesh.instanceMatrix.count) return
     pose.position.set(x,y,z)

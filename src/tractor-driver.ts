@@ -90,7 +90,7 @@ export function tractorDriver(body:T.Group, eye:number, red:number) {
     section.position.copy(from)
     section.quaternion.setFromUnitVectors(up,axis.subVectors(to,from).normalize())
   }
-  let look = 0, nod = 0, previous = NaN
+  let look = 0, nod = 0, previous = NaN, stale = false
   function update(dt:number, steer:number, speed:number, brake:boolean, boost:boolean) {
     const drive = Math.min(1,Math.abs(speed)/12)
     const follow = 1 - Math.exp(-dt*9)
@@ -103,6 +103,13 @@ export function tractorDriver(body:T.Group, eye:number, red:number) {
     helmet.position.set(.034*look,eye-.009*nod,.812-.022*nod)
     helmet.rotation.set(-.098*nod,-.327*look,-.087*look,'YXZ')
     rim.rotation.set(tilt,0,-steer*1.08)
+    stale = true
+  }
+  // Only a driver who shows needs his vertices moved. Three rebuilds the
+  // matrices of what it is about to draw, so this runs in time for both the
+  // colour and the shadow pass.
+  function pose() {
+    stale = false
     for (const {side,shoulder,upper,lower} of arms) {
       wrist.set(side*.192,0,.022).applyQuaternion(rim.quaternion).add(rim.position)
       // Equal-length sleeves meet on the circle halfway from shoulder to
@@ -128,6 +135,16 @@ export function tractorDriver(body:T.Group, eye:number, red:number) {
     }
     positions.needsUpdate = normals.needsUpdate = true
   }
+  mesh.updateMatrixWorld = force => {
+    if (stale) pose()
+    T.Mesh.prototype.updateMatrixWorld.call(mesh,force)
+  }
   update(0,0,0,false,false)
-  return update
+  pose()
+  function renew() {
+    look = nod = 0
+    previous = NaN
+    update(0,0,0,false,false)
+  }
+  return Object.assign(update,{renew})
 }

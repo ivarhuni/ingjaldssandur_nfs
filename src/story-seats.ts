@@ -104,7 +104,7 @@ function hero(seats:StorySeats,id:StoryHero) {
   const seat=first?'P1' as const:'P2' as const, assigned=first||seats.players===2
   return `<button class="seat-hero" data-act="story-${id}" aria-pressed="${first}"
       aria-label="${name} · ${assigned?seat+' · '+role:tr('Choose driver','Velja ökumann')}">
-    <span class="seat-bust">${storyPortrait(id)}</span>
+    <span class="seat-bust" data-share="face-${id}">${storyPortrait(id)}</span>
     <b>${name}</b>
     ${assigned?`<span class="seat-role">${first?wheel:heart}<strong>${seatPips(seat)}</strong>${role}</span>`:''}
   </button>`

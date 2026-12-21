@@ -1,0 +1,152 @@
+{
+  "s08-open-1": {
+    "speaker": "arelia",
+    "text": "Svo kom veturinn.",
+    "duration": 1.3296,
+    "file": "s08-open-1.mp3"
+  },
+  "s08-open-2": {
+    "speaker": "kristjan",
+    "text": "Þrjú hjól. Hana vantar eitt enn.",
+    "duration": 2.5168,
+    "file": "s08-open-2.mp3"
+  },
+  "s08-open-3": {
+    "speaker": "betty",
+    "text": "Brekka, Brekka, Sæból kallar. Ég á varadekk. En hér er allt á kafi!",
+    "duration": 4.6178,
+    "file": "s08-open-3.mp3"
+  },
+  "s08-open-4": {
+    "speaker": "arelia",
+    "text": "Þrjú ljós eftir. Svo er Neonnótt.",
+    "duration": 2.3224,
+    "file": "s08-open-4.mp3"
+  },
+  "s08-mid-1": {
+    "speaker": "halli",
+    "text": "Í Hrauni keyrum við líka þegar snjóar. Þorið þið?",
+    "duration": 3.1417,
+    "file": "s08-mid-1.mp3"
+  },
+  "s08-mid-2": {
+    "speaker": "gauja",
+    "text": "Perurnar sem vantaði! Kolla var með þær allan tímann.",
+    "duration": 3.5247,
+    "file": "s08-mid-2.mp3"
+  },
+  "s08-garage-1": {
+    "speaker": "brodir",
+    "text": "Örfá ljós eftir! Hann verður flottastur á Neonnóttinni.",
+    "duration": 2.4535,
+    "file": "s08-garage-1.mp3"
+  },
+  "s08-end-1": {
+    "speaker": "gauja",
+    "text": "Sjáið þið! Nú er snjórinn fjólublár.",
+    "duration": 2.0018,
+    "file": "s08-end-1.mp3"
+  },
+  "s08-end-2": {
+    "speaker": "kristjan",
+    "text": "Fjórða hjólið, Aron! Annars fer hún bara í skaflinn.",
+    "duration": 3.7214,
+    "file": "s08-end-2.mp3"
+  },
+  "s08-end-3": {
+    "speaker": "halli",
+    "text": "Þetta eru ekki mín för.",
+    "duration": 1.302,
+    "file": "s08-end-3.mp3"
+  },
+  "s09-open-1": {
+    "speaker": "sigurvins",
+    "text": "Neonnóttin er á morgun! Og spáin er ... bíddu nú við.",
+    "duration": 3.6668,
+    "file": "s09-open-1.mp3"
+  },
+  "plough-b1": {
+    "speaker": "betty",
+    "text": "Brekka, Brekka, Sæból kallar. Allt er á kafi í snjó hjá mér.",
+    "duration": 4.1698,
+    "file": "plough-b1.mp3"
+  },
+  "s09-open-3": {
+    "speaker": "arelia",
+    "text": "Rafmagnið er farið. Og Mummi Sigurvins er fastur uppi á heiði!",
+    "duration": 4.1387,
+    "file": "s09-open-3.mp3"
+  },
+  "s09-open-4": {
+    "speaker": "betty",
+    "text": "Aron minn? Ertu þarna? ... Ég sé ekkert ljós.",
+    "duration": 3.1623,
+    "file": "s09-open-4.mp3"
+  },
+  "s09-open-5": {
+    "speaker": "gummi",
+    "text": "Brekka, Brekka, Kappalistinn kallar!",
+    "duration": 2.118,
+    "file": "s09-open-5.mp3"
+  },
+  "s09-open-6": {
+    "speaker": "gummi",
+    "text": "Við erum mætt! Hvað gerum við, Aron?",
+    "duration": 2.0814,
+    "file": "s09-open-6.mp3"
+  },
+  "s09-open-7": {
+    "speaker": "arelia",
+    "text": "Sandur, Sandur, Brekka kallar! Aron Máni ræður!",
+    "duration": 3.1883,
+    "file": "s09-open-7.mp3"
+  },
+  "s09-mid-1": {
+    "speaker": "betty",
+    "text": "Nú má Kolla fá varadekkið mitt.",
+    "duration": 2.0577,
+    "file": "s09-mid-1.mp3"
+  },
+  "s09-mid-2": {
+    "speaker": "gummi",
+    "text": "Fálki fer með sleðann upp á heiði. Haldið ykkur fast!",
+    "duration": 3.3426,
+    "file": "s09-mid-2.mp3"
+  },
+  "s09-mid-3": {
+    "speaker": "sigurvins",
+    "text": "Ég samdi þrjú lög á meðan ég beið!",
+    "duration": 1.9561,
+    "file": "s09-mid-3.mp3"
+  },
+  "s09-mid-4": {
+    "speaker": "halli",
+    "text": "Við Gauja lýsum ykkur niður. Eltið blysin!",
+    "duration": 2.724,
+    "file": "s09-mid-4.mp3"
+  },
+  "s09-mid-5": {
+    "speaker": "arelia",
+    "text": "Allir að Samkomuhúsinu! Stóri rofinn bíður.",
+    "duration": 3.0265,
+    "file": "s09-mid-5.mp3"
+  },
+  "s09-end-1": {
+    "speaker": "betty",
+    "text": "Nú sé ég ljós! Öll ljósin!",
+    "duration": 2.2307,
+    "file": "s09-end-1.mp3"
+  },
+  "s09-end-2": {
+    "speaker": "sigurvins",
+    "text": "Útvarp Sandur er aftur í loftinu. Og Neonnóttin ... er í kvöld!",
+    "duration": 4.0147,
+    "file": "s09-end-2.mp3"
+  },
+  "visa-ghost-sigurvins": {
+    "speaker": "sigurvins",
+    "text": "Gengur kvöld um gamlan dal, gítar læt ég hljóma. Köld er birta kringum sal ... kannski vill hann rjóma!",
+    "duration": 7.0398,
+    "file": "visa-ghost-sigurvins.mp3"
+  }
+}

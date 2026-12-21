@@ -34,25 +34,25 @@ function wheel(c:Pen,x:number,y:number,r:number,angle:number,fill:string) {
   c.restore()
 }
 
-// Jói and Aron inside the steel frame, with a high wave and a straight fringe.
+// Jói and Aron inside the steel frame, both with the same high wave, brown and blond.
 function pair(c:Pen) {
   for(const small of [false,true]){
     c.save();c.translate(small?-27:0,-91)
     if(small)c.scale(.88,.88)
     oval(c,0,21,15,14,small?gold:sea,ink,2)
-    oval(c,0,0,13.5,14.5,small?'#ffd3b2':'#f8b487',ink,2)
+    if(small)poly(c,[-11.6,-8,12,-9,12.6,2,11,8,5.6,14,-1,14.4,-8.4,10,-12,3],'#f7c49e',ink,2)
+    else oval(c,0,0,13.5,14.5,'#f8b487',ink,2)
     if(small) {
-      poly(c,[-13,1,-14,-8,-11,-13,-6,-16,3,-17,10,-14,14,-9,13,-4,10,-6,6,-5,4,-6,1,-5,-4,-4,-8,-5,-9,-1],'#f4c56f',ink,1.8)
-      poly(c,[-12,-6,-10,-12,-5,-15,3,-15,9,-13,12,-8,8,-7,5,-11,6,-7,1,-7,-2,-12,-1,-6,-5,-6,-9,-11,-9,-6],'#ffe8a4','')
-      for(const x of [-3,8]){
-        oval(c,x,.2,2.4,2.3,'#4f9bd3',ink,1)
+      // Open forehead, straight brows and a closed smile that climbs on his left.
+      poly(c,[-13,-1,-14,-8,-11,-13,-5,-17,4,-20,11,-19,15,-14,14,-8,11,-10,5,-12,-2,-11,-8,-8,-10,-3],'#e0b656',ink,1.8)
+      poly(c,[-9,-11,-3,-16,5,-18,11,-16,5,-15,-2,-13],'#f8e2a0','')
+      for(const x of [-3,8]) {
+        line(c,[x-2.6,-4.6,x+2.2,-5.2],'#a07030',1.6)
+        oval(c,x,.2,2.4,2.3,'#3d8fd6',ink,1)
         oval(c,x,.4,1.15,1.25,ink,'')
         oval(c,x-.7,-.9,.68,.68,ivory,'')
       }
-      poly(c,[-2,5,3,5.5,8,5,6,8.6,3,9.7,0,8.6],'#942d39','#6f2633',.9)
-      // One neat row of small upper teeth, no gap.
-      box(c,-.4,5.55,6.8,1,.4,'#fffaf1','')
-      oval(c,3,8.7,1.7,.5,'#fe8082','')
+      line(c,[-1,6.4,3,8,7.6,5.6],'#b8605a',1.5)
     } else {
       // Afi's high brown wave, cropped sides and smile lines at cab scale.
       poly(c,[-13,0,-14,-7,-11,-11,-8,-13,-4,-15,4,-15,10,-17,14,-14,12,-10,13,-3,10,-6,9,-9,3,-9,-4,-10,-9,-7,-10,-1],'#593923',ink,1.8)
@@ -65,7 +65,7 @@ function pair(c:Pen) {
       for(const x of [-3,8])oval(c,x,0,1.9,2.7,ink,'')
       line(c,[0,6,3,8,7,6],'#802f31',1.7)
     }
-    oval(c,-7,4,3,1.8,'#f68273','')
+    if(!small)oval(c,-7,4,3,1.8,'#f68273','')
     c.restore()
   }
 }

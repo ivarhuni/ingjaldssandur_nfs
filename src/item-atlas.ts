@@ -11,6 +11,7 @@
 // - B: heat for fire cells, grain for the others.
 // - A: 255 wherever R is above zero.
 import { ItemPalette } from './item-core'
+import { drain, type Steps } from './steps'
 
 export const atlasSize = 1024
 export const cellSize = 256
@@ -103,7 +104,7 @@ const shapes = (seed:number):Texel[] => {
   return cells
 }
 
-export function bakeItemAtlas(seed = 624) {
+export function* itemAtlasSteps(seed = 624): Steps<Uint8Array> {
   const data = new Uint8Array(atlasSize * atlasSize * 4)
   const cells = shapes(seed)
   for (let c = 0; c < cells.length; c++) {
@@ -111,6 +112,7 @@ export function bakeItemAtlas(seed = 624) {
     const ox = (c % atlasColumns) * cellSize, oy = Math.floor(c / atlasColumns) * cellSize
     // One texel of gutter keeps linear filtering inside the cell.
     for (let y = 1; y < cellSize - 1; y++) {
+      if (y % 8 === 0) yield
       const v = (y + .5) / cellSize * 2 - 1
       let p = ((oy + y) * atlasSize + ox + 1) * 4
       for (let x = 1; x < cellSize - 1; x++, p += 4) {
@@ -124,6 +126,7 @@ export function bakeItemAtlas(seed = 624) {
   }
   return data
 }
+export const bakeItemAtlas = (seed = 624) => drain(itemAtlasSteps(seed))
 
 // The palette ramp: one row per palette, five fire stops then the sparks.
 export const rampWidth = 8

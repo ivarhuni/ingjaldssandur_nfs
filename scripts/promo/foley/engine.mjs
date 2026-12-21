@@ -3,13 +3,13 @@ import ts from 'typescript'
 import { voice, noise, random, mode, slew, mix, curve, tau, sampleRate, burst, thud } from './studio.mjs'
 
 // Use the original game motor table and its exhaust Fourier coefficients.
-const source=readFileSync(new URL('../../../src/audio.ts',import.meta.url),'utf8')
-const file=ts.createSourceFile('audio.ts',source,ts.ScriptTarget.Latest,true)
+const source=readFileSync(new URL('../../../src/motors.ts',import.meta.url),'utf8')
+const file=ts.createSourceFile('motors.ts',source,ts.ScriptTarget.Latest,true)
 const core=file.statements.filter(s=>
   ts.isFunctionDeclaration(s) && s.name?.text==='exhaust' ||
   ts.isVariableStatement(s) && s.declarationList.declarations[0].name.getText(file)==='motors')
 if(core.length!==2)throw Error('Expected the game motor bank and exhaust oscillator')
-const declarations=core.map(s=>'export '+s.getText(file)).join('\n')
+const declarations=core.map(s=>s.getText(file)).join('\n')
 const body=ts.transpile(declarations,{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022})
 const {motors,exhaust}=await import('data:text/javascript;base64,'+Buffer.from(body).toString('base64'))
 const tables=new Map()

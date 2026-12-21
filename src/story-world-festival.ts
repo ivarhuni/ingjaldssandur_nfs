@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { FarmKit, type Frame } from './farm-kit'
 import { rallyOpeningGates, storyGateAxis, type StoryPlay } from './story-play'
@@ -42,7 +43,7 @@ function bunting(frame:Frame,width:number,height:number) {
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
   geometry.setAttribute('color',new T.Float32BufferAttribute(tones,3))
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   const flags=new T.Mesh(geometry,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
   flags.name='Heim · bunting'
   frame.kit.add(flags)

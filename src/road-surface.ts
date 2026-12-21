@@ -6,7 +6,8 @@ import { gridHeader, gridReflections, gridUniforms } from './grid-reflections'
 import { dippedBeams, gravelLightSpill, roadLightUniforms, roadLightReflections, type RoadLights } from './road-reflections'
 import type { Racer, Track } from './types'
 import { localGridSize } from './race'
-import { gravelTexture, packedStone, siltPrint } from './road-gravel'
+import { gravelSteps, gravelTexture, packedStone, siltPrint } from './road-gravel'
+import { drain, type Steps } from './steps'
 import { aggregateDetail, gravelSunlight } from './road-aggregate'
 import { airstrip } from './airstrip'
 import { approach, bridge, deckHalfLength, descentWidth, isDescent, runout } from './descent'
@@ -75,10 +76,19 @@ function aggregatePixels() {
   return data
 }
 
+/** The prints of the road ahead of its material, a little at a time. */
+export function* roadPrints(track: Track): Steps<void> {
+  if (!onGravel(track)) return
+  grain ??= aggregatePixels()
+  yield
+  if (activeGraphics().shader === 'high') silt ??= yield* siltPrint(grain,grainSize)
+  yield* gravelSteps()
+}
+
 function aggregate(detailed: boolean) {
   // Keep the deterministic pixels, but give each scene its own disposable map.
   grain ??= aggregatePixels()
-  const pixels = detailed ? silt ??= siltPrint(grain,grainSize) : grain
+  const pixels = detailed ? silt ??= drain(siltPrint(grain,grainSize)) : grain
   const map = new THREE.DataTexture(pixels.slice(), grainSize, grainSize)
   map.wrapS = map.wrapT = THREE.RepeatWrapping
   map.magFilter = THREE.LinearFilter

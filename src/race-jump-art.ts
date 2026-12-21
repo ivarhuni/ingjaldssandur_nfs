@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { airstrip } from './airstrip'
 import { flightPrizes, silkJump, type FlightPrize } from './flight-prizes'
@@ -241,7 +242,7 @@ function ramp(track:Track, start:number, length:number, root:T.Group, paint:T.Ma
     const seat = .006 - .009*T.MathUtils.smoothstep(s,.8,2)
     pos.setXYZ(i, position.x+x*right.x, position.y+rampRise(s,length)*size+pos.getY(i)+seat, position.z+x*right.z)
   }
-  mesh.geometry.computeVertexNormals()
+  fastNormals(mesh.geometry)
   mesh.geometry.computeBoundingSphere()
 }
 

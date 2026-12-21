@@ -1,0 +1,41 @@
+/* The title poster split into layers so the Mazda can arrive, idle and rev.
+   Every child of .rig-space is placed in the poster's own 1672 x 941 pixels;
+   src/poster-rig.ts scales and offsets the space to match the cover crop. */
+.rig {position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.rig-space {position:absolute;left:0;top:0;width:1672px;height:941px;transform-origin:0 0}
+.rig-space>*,.rig-move>*,.rig-body>* {position:absolute;background-repeat:no-repeat;background-size:100% 100%}
+.rig-road {left:0;top:0;width:1672px;height:941px;background-image:url('./poster/road.webp');opacity:0}
+.rig-road,.rig-night {display:none}
+.rig-night {left:0;top:0;width:1672px;height:941px;background:radial-gradient(ellipse 60% 70% at 72% 62%,#04101fd9,#020812 70%);opacity:0}
+.rig-aurora {left:836px;top:0;width:836px;height:300px;background-image:url('./poster/aurora.webp');mix-blend-mode:screen;opacity:0;transform-origin:70% 30%}
+.rig-move {left:0;top:0;width:1672px;height:941px}
+.rig-glow {left:480px;top:360px;width:1192px;height:581px;background-image:url('./poster/glow.webp')}
+.rig-body {left:0;top:0;width:1672px;height:941px;transform-origin:1390px 610px}
+.rig-car {left:596px;top:283px;width:1076px;height:433px;background-image:url('./poster/car.webp')}
+.rig-plate {left:0;top:0;width:1672px;height:941px;background-image:var(--title-plate,none);transform-origin:785px 575px}
+.rig-wheel {width:400px;height:400px}
+.rig-wheel.front {left:1010px;top:388px;transform:rotate(4deg) scale(.315,.455)}
+.rig-wheel.rear {left:1370px;top:355px;transform:rotate(2deg) scale(.17,.38)}
+.rig-wheel>* {position:absolute;inset:0;background-size:100% 100%}
+.rig-wheel .spin {will-change:transform}
+.rig-wheel.front .spin {transform-origin:182px 206px}
+.rig-wheel.rear .spin {transform-origin:200px 200px}
+.rig-wheel .spin>* {position:absolute;inset:0;background-size:100% 100%}
+.rig-wheel.front .face {background-image:url('./poster/wheel-front-spokes.webp')}
+.rig-wheel.front .blur {background-image:url('./poster/wheel-front-blur.webp');opacity:0}
+.rig-wheel.front .caliper {background-image:url('./poster/wheel-front-caliper.webp')}
+.rig-wheel.rear .face {background-image:url('./poster/wheel-rear-spokes.webp')}
+.rig-wheel.rear .blur {background-image:url('./poster/wheel-rear-blur.webp');opacity:0}
+/* The headlights: a soft cyan bloom on each lamp of the painting (poster
+   1025,490 and 678,512) and an anamorphic streak through the near one. */
+.rig-lamp {left:600px;top:420px;width:600px;height:140px;transform-origin:425px 70px;opacity:.0;
+  background:radial-gradient(circle 70px at 70.8% 50%,#ffffffee,#bfefff99 18%,#5de8ee33 45%,transparent),
+    radial-gradient(circle 34px at 13% 65.7%,#ffffffcc,#bfefff77 25%,transparent),
+    linear-gradient(90deg,transparent,#a8e9ff44 30%,#ffffffaa 70.8%,#a8e9ff44 85%,transparent) 0 50%/100% 5px no-repeat;
+  mix-blend-mode:screen}
+/* A glint on the plate's top corner as it flips on. */
+.rig-spark {left:808px;top:516px;width:90px;height:90px;opacity:0;mix-blend-mode:screen;
+  background:radial-gradient(closest-side,#fff 0 8%,#ffe9a8aa 20%,transparent 70%),
+    conic-gradient(from 0deg,transparent 0 10%,#fff8 12%,transparent 14% 35%,#fff8 37%,transparent 39% 60%,#fff8 62%,transparent 64% 85%,#fff8 87%,transparent 89%)}
+/* On home the rig owns the plate; the static grille would double it. */
+.cover.rigged .grille {display:none}

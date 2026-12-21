@@ -51,11 +51,11 @@ export function addGround(root: Group, width: number, length: number, tune: Tune
       // Pull its soft edge in at both bumpers so it stays close to the car.
       // Keep the LED spill strongest between the two axles.
       const shadow = high
-        ? 1 - (1 - .92 / (1 + Math.exp((edge - .983) * 30))) *
-          (1 - .68 / (1 + Math.exp((edge - 1.135 + .09 * z * z) * 10)))
+        ? 1 - (1 - .95 / (1 + Math.exp((edge - .995) * 33))) *
+          (1 - .73 / (1 + Math.exp((edge - 1.155 + .09 * z * z) * 11)))
         : .94 / (1 + Math.exp((edge - 1.02) * 16))
       const light = !tune.neon ? 0 : high
-        ? Math.exp(-((edge - .96) ** 2) * 10) * (.078 + .66 * Math.exp(-((x - .95) ** 2) * 8 - z ** 2 * 2))
+        ? Math.exp(-((x - 1.06) ** 2) * 7 - z ** 4 * 4) * .58
         : Math.exp(-((edge - .9) ** 2) * 8) * (.38 + .47 * Math.exp(-((x - .89) ** 2) * 7 - z ** 2 * 2))
       const fade = high ? MathUtils.smoothstep(Math.min(span / 2 - lateral, depth / 2 - Math.abs(along)), .025, .23) : 1
       const i = (row * w + col) * 4

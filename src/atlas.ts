@@ -1,4 +1,5 @@
 import { airstrip } from './airstrip'
+import { extraRoom } from './open-verges'
 import { elevation } from './elevation'
 import { isIcelandic, tr } from './i18n'
 import { coastline, rivers } from './terrain-hydrography'
@@ -260,12 +261,15 @@ export function geography(c: Context, v: View, detail = false) {
 }
 
 // Both map scales must agree about the actual course and its fictional links.
-function routeSamples(track: Track) {
+export function routeSamples(track: Track) {
   const steps = Math.ceil(track.length / 6)
   return Array.from({length: steps + 1}, (_, i) => {
     const distance = i * track.length / steps
-    const {x, z} = track.at(distance).position
-    return {x, z, solid: i > 0 && followsRoad(track, distance - track.length / (2 * steps))}
+    const {position: {x, z}, right} = track.at(distance)
+    const verge = track.openSides ? {
+      x:right.x, z:right.z, left:extraRoom(track,distance,-1), right:extraRoom(track,distance,1)
+    } : undefined
+    return {x, z, verge, solid: i > 0 && followsRoad(track, distance - track.length / (2 * steps))}
   })
 }
 
@@ -355,6 +359,33 @@ function clearHeading(v: View, track: Track, pins: Pin[], occupied: Rect[]) {
   return best
 }
 
+// The valley overview is too small to distinguish the two shoulders. In the
+// lap detail, exaggerate their widths just enough to clear the orange line.
+// Use the actual drivable side and let the colour taper back into the road.
+function fieldLines(c: Context, v: View, samples: Samples, ox: number, oy: number) {
+  const paths = new Path2D(), ends = new Path2D()
+  for (const side of [-1,1]) {
+    let drawing = false, returning = false
+    for (const {x,z,verge} of samples) {
+      if (!verge) continue
+      const room = side<0 ? verge.left : verge.right
+      if (room<1) { drawing=false; returning=false; continue }
+      const offset = side * Math.min(1,room/6) * (4.6*v.unit + .85*room*v.scale)
+      const px=ox+x*v.scale+verge.x*offset, py=oy+z*v.scale+verge.z*offset
+      if (drawing) paths.lineTo(px,py)
+      else paths.moveTo(px,py)
+      // A short amber tip on the way back matches the return boards.
+      if (room>9) returning=true
+      if (returning && room<=9) ends.lineTo(px,py)
+      else ends.moveTo(px,py)
+      drawing=true
+    }
+  }
+  stroke(c,paths,'#061624',4.8*v.unit)
+  stroke(c,paths,'#41f5ff',2.5*v.unit)
+  stroke(c,ends,'#ffac24',2.5*v.unit)
+}
+
 function inset(c: Context, view: View, track: Track, samples: Samples) {
   const u = view.unit
   const w = insetWidth(view), h = w*0.86
@@ -379,6 +410,7 @@ function inset(c: Context, view: View, track: Track, samples: Samples) {
   geography(c, v, true)
   c.fillStyle = '#03132564'
   c.fillRect(0, 0, w, h)
+  if (track.openSides) fieldLines(c, v, samples, ox, oy)
   course(c, v, track, samples)
 
   // Checker at the actual timing line and a heading chevron further along the lap.

@@ -1,9 +1,11 @@
 // Static model builder. All local coordinates are metres, with the front gable on +Z.
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { makeBales } from './farm-bales'
 import { makeSheep } from './farm-sheep'
-import { fencePost, fenceTimber } from './farm-fence'
+import { fencePost, fenceTimber, timberSteps } from './farm-fence'
 import type { SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 
 type Shape = 'post' | 'box' | 'drum' | 'spruce' | 'gable' | 'hip' | 'arch' | 'archLight' | 'ring' | 'rock' | 'pane' | 'halo'
 type Vertex = [number, number, number]
@@ -27,7 +29,7 @@ function evergreen() {
   }
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   return geometry
 }
 
@@ -47,7 +49,7 @@ function form(shape: Shape): T.BufferGeometry {
       for (let i = 0; i < p.count; ++i) {
         if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * .01, .5, p.getZ(i) * .43)
       }
-      geometry.computeVertexNormals()
+      fastNormals(geometry)
       return geometry
     }
     case 'archLight':
@@ -160,13 +162,19 @@ export class FarmKit {
   }
 
   finish() {
+    return drain(this.finishSteps())
+  }
+
+  *finishSteps(): Steps<T.Group> {
     const root = new T.Group()
     root.name = 'Ingjaldssandur · farmsteads'
     if (this.bales.length) root.add(makeBales(this.bales, this.light))
     if (this.flock.length) root.add(makeSheep(this.flock, this.light, this.time))
+    yield
     for (const detail of this.details) root.add(detail)
     const color = new T.Color()
     for (const [shape, poses] of this.instances) {
+      if (shape === 'post') yield* timberSteps()
       const material = shape === 'halo' ? spill(this.glow) : shape === 'pane' || shape === 'archLight'
         ? new T.MeshBasicMaterial({toneMapped: false})
         : shape === 'post' ? new T.MeshLambertMaterial({map: fenceTimber(), vertexColors: true})
@@ -178,6 +186,7 @@ export class FarmKit {
         mesh.setColorAt(i, color.setHex(tint))
       })
       root.add(mesh)
+      yield
     }
     if (this.indices.length) {
       const geometry = new T.BufferGeometry()

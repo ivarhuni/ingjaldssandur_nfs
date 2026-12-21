@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { approach } from './descent'
 import { activeGraphics } from './graphics'
@@ -98,7 +99,7 @@ function basalt(detail:boolean) {
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(vertices,3))
   geometry.setAttribute('color', new T.Float32BufferAttribute(shades,3))
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   if (detail) {
     // Ease only the edge normals. A remnant of each split plane still
     // catches the light, without making every triangle a separate slab.

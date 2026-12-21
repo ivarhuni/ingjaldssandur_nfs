@@ -1,7 +1,10 @@
 import * as T from 'three'
+import { isDescent } from './descent'
+import { onBrekkaLane } from './descent-drives'
 import { ranged } from './descent-scenery'
 import type { terrainFor } from './terrain-height'
 import type { SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 
 function sequence(seed:number) {
   return () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296
@@ -12,7 +15,7 @@ const width = 192, height = 96
 // The approach in docs/brekka-reference.md has fine yellow-green rushes
 // and drifts of little white flowers. Four prints share one mip chain.
 // The two flowering prints have grass-only counterparts for winter.
-function meadow() {
+function* meadow():Steps<Uint8Array<ArrayBuffer>> {
   const random = sequence(64821)
   const data = new Uint8Array(4*width*height*4)
   for (let i=0; i<data.length; i+=4) {
@@ -32,6 +35,7 @@ function meadow() {
     // Bend the narrow tips more than the sheaths. A few dry stems break
     // through the green, especially where the grass is left a little longer.
     for (let blade=0; blade<151; blade++) {
+      if (blade%50===0) yield
       const knot = blade%7
       const x = 17+26*knot+12*(random()+random()-1)
       const fan = Math.min(1,x/66,(width-x)/66)
@@ -76,10 +80,10 @@ function meadow() {
   return data
 }
 
-let print:ReturnType<typeof meadow> | undefined
+let print:Uint8Array<ArrayBuffer> | undefined
 
 function surface(time:T.Uniform<number>) {
-  const map = new T.DataTexture(print ??= meadow(),4*width,height)
+  const map = new T.DataTexture(print ??= drain(meadow()),4*width,height)
   map.colorSpace = T.SRGBColorSpace
   map.magFilter = T.LinearFilter
   map.minFilter = T.LinearMipmapLinearFilter
@@ -124,9 +128,12 @@ function surface(time:T.Uniform<number>) {
 type Terrain = ReturnType<typeof terrainFor>
 type Parcel = {world:(u:number,v:number)=>number[],local:(x:number,z:number)=>number[]}
 
-function planting(land:Terrain, home:Parcel, barn:Parcel) {
+type Planting = {bounds:T.Box3, poses:Float32Array, colors:Float32Array, prints:Uint8Array}
+function* planting(land:Terrain, home:Parcel, barn:Parcel):Steps<Planting> {
   const random = sequence(62442)
   const {height,track} = land
+  // The farm lane up the bank to Hlaða stays bare gravel in the story valley.
+  const lane = (x:number,z:number) => isDescent(track) && onBrekkaLane(x,z,.7)
   const matrix = new T.Matrix4(), tint = new T.Color()
   const bounds = new T.Box3(), point = new T.Vector3()
   const poses:number[] = [], colors:number[] = [], prints:number[] = []
@@ -144,6 +151,7 @@ function planting(land:Terrain, home:Parcel, barn:Parcel) {
   }
   // Stagger the cuts in metres in the shared Brekka and road 624 frame.
   for (let z0=-38; z0<5; z0+=.274) for (let x0=-30; x0<8; x0+=.274) {
+    if (x0===-30) yield
     const x=x0+.273*random(), z=z0+.273*random()
     const [u,v]=home.local(x,z)
     const edge=Math.max(-u-16,Math.abs(v)-16,u-6)
@@ -152,7 +160,7 @@ function planting(land:Terrain, home:Parcel, barn:Parcel) {
         (u> -6 && u<5 && Math.abs(v)>6 && Math.abs(v)<9.65)) continue
     const [a,b]=barn.local(x,z)
     if ((a<0 && a> -14 && Math.abs(b)<15) || land.inYard(x,z) ||
-        land.nearbyRoad(x,z)<track.width/2+3.8 || land.wet(x,z)) continue
+        land.nearbyRoad(x,z)<track.width/2+3.8 || land.wet(x,z) || lane(x,z)) continue
     // A short apron in front of the house gives way to an uneven fringe
     // on the bank. Leave narrow gaps in the longer undergrowth.
     const bank = T.MathUtils.smoothstep(Math.max(-u-8,Math.abs(v)-8)+.67*Math.sin(v+u),0,5)
@@ -173,7 +181,7 @@ function planting(land:Terrain, home:Parcel, barn:Parcel) {
     const crest=14.1-2.6*T.MathUtils.smoothstep(v,18.4,22.7)
     const u=crest+1.98*(random()-.5)+.31*Math.sin(v*2.45)
     const [x,z]=barn.world(u,v)
-    if (land.inYard(x,z) || land.wet(x,z) || land.nearbyRoad(x,z)<track.width/2+4) continue
+    if (land.inYard(x,z) || land.wet(x,z) || land.nearbyRoad(x,z)<track.width/2+4 || lane(x,z)) continue
     const tuft=.5+.32*Math.sin(v*3.16)+.18*Math.cos(u*4.2)
     if (random()<.38*(1-tuft)) continue
     plant(x,z,.34+.33*random(),.16+.216*tuft+.18*random(),Math.PI*random())
@@ -188,17 +196,26 @@ function planting(land:Terrain, home:Parcel, barn:Parcel) {
 
 // Changing sky or season rebuilds the stage, but leaves the terrain intact.
 // Reuse the placement while letting the renderer dispose its own GPU assets.
-const beds = new WeakMap<Terrain,ReturnType<typeof planting>>()
+const beds = new WeakMap<Terrain,Planting>()
+/** The print and the placement ahead of the mesh, a few rows at a time. */
+export function* lawnSteps(land:Terrain, home:Parcel, barn:Parcel):Steps<void> {
+  print ??= yield* meadow()
+  if (!beds.has(land)) beds.set(land,yield* planting(land,home,barn))
+}
+
+export function pastureLight(light:SkyLight) {
+  return light==='day' ? .93 : light==='sunset' ? .86 : light==='rain' ? .46 : .25
+}
 
 export function brekkaLawn(land:Terrain, light:SkyLight, home:Parcel, barn:Parcel) {
-  if (!beds.has(land)) beds.set(land,planting(land,home,barn))
+  if (!beds.has(land)) beds.set(land,drain(planting(land,home,barn)))
   const {bounds,poses,colors,prints}=beds.get(land)!
   const clump = new T.PlaneGeometry().translate(0,.5,0)
   // Light both faces as upright turf, including their backs at the turnoff.
   for (let i=0; i<4; i++) clump.attributes.normal.setXYZ(i,0,1,0)
   clump.setAttribute('printIndex',new T.InstancedBufferAttribute(prints,1))
   const mesh = new T.InstancedMesh(clump,surface(land.time),prints.length)
-  mesh.material.color.multiplyScalar(light==='day' ? .93 : light==='sunset' ? .86 : light==='rain' ? .46 : .25)
+  mesh.material.color.setScalar(pastureLight(light))
   mesh.name='Brekka | short pasture'
   mesh.boundingBox=bounds.clone()
   mesh.boundingSphere=bounds.getBoundingSphere(new T.Sphere())

@@ -1,7 +1,9 @@
 import { storyVoiceId } from './story-voice'
 import { tr } from './i18n'
+import { roadworksRadio } from './roadworks-voice'
 import type { AtlasId } from './story-atlas'
 import type { StoryPlay } from './story-play'
+import { heliRadio } from './flight-heli-cues'
 
 // Use the recording IDs, independent of caption language and car position.
 // A minigame can hold the preceding line even after the drive step changes.
@@ -21,10 +23,11 @@ export function storyCall(play: Pick<StoryPlay,'chapter'|'cue'>) {
 
 export function hostCall(id: AtlasId, phase: string | undefined, index: number) {
   if (id==='sled') return phase==='intro' // Kristján at Brekka
+  if (id==='heli') return phase==='drive' && heliRadio(index) // past the two intro rows
   if (id==='plough') return phase==='drive' // Bettý at Sæból
   if (id==='christmas') return (phase==='intro' && index===2) || phase==='drive' ||
     (phase==='finale' && index===1)
-  return id==='roadworks' && phase==='outro' && index===1
+  return id==='roadworks' && roadworksRadio(index)
 }
 
 export function handset(remote: boolean) {

@@ -59,7 +59,7 @@ try{
  const page=await browser.newPage()
  const errors=[]
  page.on('pageerror',error=>errors.push(error.message))
- await page.addInitScript(lang=>{localStorage.setItem('sandur.language',lang);sessionStorage.setItem('sandur.driver-ready','1')},lang)
+ await page.addInitScript(lang=>{localStorage.setItem('sandur.language',lang);sessionStorage.setItem('sandur.driver-ready','1');sessionStorage.setItem('sandur.arrived','1')},lang)
  await page.goto(server.resolvedUrls.local[0])
  await page.waitForFunction(()=>!!window.cupFixture)
  const next=page.locator('[data-act=cup-harder]')

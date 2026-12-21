@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cars, makeTune } from '../src/cars'
+import { makePocket } from '../src/item-rack'
 import { Race } from '../src/race'
 import { raceRows } from '../src/race-rows'
 import { FinishReplay } from '../src/replay'
@@ -19,6 +20,9 @@ function grid(assisted=false) {
   r.countdown=0
   return r
 }
+
+// Every pocket taken: no cog is collected.
+const fill=(r:Race)=>{while(r.items.player.rack.length<r.items.pockets)r.items.player.rack.push(makePocket('oil'))}
 
 test('only a full local Sæból 3 race has a wagon and replay poses carry no act',()=>{
   const r=grid()
@@ -76,7 +80,7 @@ test('a crate counts at its physical crossing even with no pickup, a magnet cann
     const r=grid()
     const side=condition==='held'||condition==='cooldown'
     Object.assign(r.player,{distance:row-.1,lateral:side?-4.9:7.7,speed:30})
-    if(condition==='held')r.items.player.held='oil'
+    if(condition==='held')fill(r)
     if(condition==='cooldown')for(const g of r.items.gates)if(g.kind==='crate')g.cooldown=5
     if(condition==='magnet')r.items.player.magnet=5
     if(condition==='other')Object.assign(r.racers[1],{distance:row,lateral:0,speed:30})
@@ -96,7 +100,7 @@ test('a crate counts at its physical crossing even with no pickup, a magnet cann
 test('late strip contact after a miss or a side crossing cannot change the choice',()=>{
   for(const lane of [4.9,7.7]){
     const r=grid()
-    r.items.player.held='oil'
+    fill(r)
     Object.assign(r.player,{distance:row-.1,lateral:lane,speed:30})
     r.step(dt,gas)
     r.player.lateral=0

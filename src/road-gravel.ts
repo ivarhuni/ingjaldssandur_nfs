@@ -1,5 +1,6 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector3 } from 'three'
 import type { SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 
 // Display-space tones shared by the ground and the buried road edge.
 export const packedStone: Record<SkyLight, Vector3> = {
@@ -13,7 +14,7 @@ export const packedStone: Record<SkyLight, Vector3> = {
 // integer lattice vectors close the print on both axes without the square
 // patches of a single interpolated grid. Bake once, before the GPU builds
 // the mip chain. Tyre dust keeps the original grains and signed slopes.
-export function siltPrint(source: Uint8Array<ArrayBuffer>, side: number) {
+export function* siltPrint(source: Uint8Array<ArrayBuffer>, side: number): Steps<Uint8Array<ArrayBuffer>> {
   const data = source.slice()
   const ease = (t: number) => t * t * (3 - 2 * t)
   function layer(x: number, y: number, a: number, b: number) {
@@ -30,6 +31,7 @@ export function siltPrint(source: Uint8Array<ArrayBuffer>, side: number) {
       + dy * ((1 - dx) * sample(i,j+1) + dx * sample(i+1,j+1))
   }
   for (let y = 0; y < side; y++) {
+    if (y % 8 === 0) yield
     for (let x = 0; x < side; x++) {
       const wash = .63 * layer(x,y,7,4) + .39 * layer(x,y,17,-5)
         + .24 * layer(x,y,29,19) + .124 * layer(x,y,63,-26)
@@ -45,7 +47,7 @@ let gravel: Uint8Array<ArrayBuffer> | undefined
 // Broken chips pressed into the fines. RG holds signed slopes, B the local
 // change in value (mean .477), A the exposed footprint. Both the road
 // and the field edge can read this in a single filtered lookup.
-function gravelPixels() {
+function* gravelPixels(): Steps<Uint8Array<ArrayBuffer>> {
   const pixels = new Uint8Array(size * size * 4)
   let state = 0x678fb103
   const random = () => {
@@ -64,6 +66,7 @@ function gravelPixels() {
   let groupX = 0, groupY = 0, strike = 0
   const pieces = 17100
   for (let n = 0; n < pieces; n++) {
+    if (n % 1000 === 0) yield
     if (n % 13 === 0) {
       groupX = size * random()
       groupY = size * random()
@@ -112,8 +115,9 @@ function gravelPixels() {
 
 // Share the read-only pixels, never the GPU resource or the Source that
 // the stage releases between Scenic Tour stops.
+export function* gravelSteps(): Steps<void> { gravel ??= yield* gravelPixels() }
 export function gravelTexture(anisotropy = 4) {
-  gravel ??= gravelPixels()
+  gravel ??= drain(gravelPixels())
   const texture = new DataTexture(gravel, size, size)
   texture.wrapS = texture.wrapT = RepeatWrapping
   texture.magFilter = LinearFilter

@@ -12,7 +12,9 @@
 
 The family remembers black posts and fine green wire along the road and the side facing Brekkufjall. From the blue-grey door a short path runs straight to the gate, which opens out towards the parked cars. There was room for one or two rows between the garden and the outbuildings. The sea and Ástún sides remain open.
 
-The [garden model](../src/brekka-garden.ts) allows about 3.45 m of grass along each fenced wall. The spacing of the posts, three strands of wire and the path across the lawn are estimates. The game leaves the [gravel apron](../src/brekka-yard.ts) clear for the drive to Hlaða. The view above shows the 14 December 2026 correction. The earlier house views below predate the change in gate position.
+The family remembers a tidy yard fitted out in the 1960s to 1980s. In the [garden model](../src/brekka-garden.ts), low dark posts with exposed end grain carry fine green wire. A light metal wicket opens beside the path. The east lawn continues under the wire for about 4.65 m in all, a third more than in the picture above. A little longer grass grows against the plinth and under the wire. The [gravel apron](../src/brekka-yard.ts) stays clear for the drive to Hlaða. The spacing, dimensions, fittings and grass margins are artistic estimates.
+
+The parking view shows the gate position as of 14 December 2026, before the grass and wire revision. The house views below predate the correction to the gate position.
 
 ## Four sides of the house
 

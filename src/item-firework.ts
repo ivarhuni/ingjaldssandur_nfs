@@ -1,5 +1,5 @@
-import { blastRadius, reactionFor, shockwaveClear, type ReactionClass } from './item-core'
-import { keepShot, spendShot, warningTime, type ItemBehaviour, type ItemHost } from './item-seam'
+import { amp, blastRadius, reactionFor, shockwaveClear, type ReactionClass } from './item-core'
+import { flames, keepShot, spendShot, warningTime, type ItemBehaviour, type ItemHost } from './item-seam'
 import type { ItemShot } from './race-items'
 
 // Áramótaraketta, the New Year rocket (decision §2.2, Opus card 9). A
@@ -46,7 +46,9 @@ export function fireworkHeight(age:number) {
 
 const started=(shot:ItemShot)=>fireworkLife-shot.life>1e-9
 // The live car furthest along, other than the owner, or -1.
-export function fireworkTarget(host:Pick<ItemHost,'racers'|'live'>, owner:number) {
+export function fireworkTarget(host:Pick<ItemHost,'racers'|'live'>, owner:number, rank=1) {
+  if(rank>1)return host.racers.map((car,j)=>({j,d:car.distance})).filter(r=>r.j!==owner && host.live(r.j))
+    .sort((a,b)=>b.d-a.d)[rank-1]?.j ?? -1
   let target=-1
   for(let j=0;j<host.racers.length;j++){
     if(j===owner || !host.live(j))continue
@@ -64,7 +66,7 @@ function burstClass(host:ItemHost, shot:ItemShot, j:number, offset:number):React
     if(host.states[j].turbo>0)return 'bounce'
     return reactionFor('firework',0,host.helps(j),false,{target:true}).reaction
   }
-  return reactionFor('firework',offset,host.helps(j),false).reaction
+  return reactionFor('firework',offset,host.helps(j),false,{heat:shot.heat}).reaction
 }
 
 // A Hvellur that went off near the burst point just before the dive.
@@ -88,9 +90,10 @@ function burst(host:ItemHost, shot:ItemShot) {
     host.event('block',blocker,'firework',shot.distance,shot.lateral,shot.owner)
     return
   }
-  const radius=blastRadius('firework')
+  const radius=blastRadius('firework',amp(shot.heat))
   const blast=host.event('blast',target>=0 ? target : shot.owner,'firework',shot.distance,shot.lateral,shot.owner)
   blast.radius=radius
+  Object.assign(blast,flames(shot.heat))
   for(let j=0;j<host.racers.length;j++){
     if(j===shot.owner || !host.live(j))continue
     const car=host.racers[j]
@@ -104,15 +107,25 @@ function burst(host:ItemHost, shot:ItemShot) {
 
 export const firework:ItemBehaviour = {
   kind:'firework', replaces:[], shots:[fireworkShot], aimBack:false, guard:false,
-  use(host,index) {
+  use(host,index,{heat,level=1}) {
     const d=host.racers[index]
-    host.launch({kind:fireworkShot,owner:index,target:fireworkTarget(host,index),distance:d.distance,lateral:d.lateral,
-      speed:0,sideSpeed:0,life:fireworkLife})
+    for(let rank=1;rank<=level;rank++){
+      const target=fireworkTarget(host,index,rank)
+      if(rank>1 && target<0)break
+      host.launch({kind:fireworkShot,owner:index,target,distance:d.distance,lateral:d.lateral,
+        speed:0,sideSpeed:0,life:fireworkLife+.6*(rank-1),...flames(heat),...level===1?{}:{level,rank}})
+    }
   },
   step(host,shot,dt) {
     const owner=host.racers[shot.owner]
     const before=fireworkLife-shot.life-dt
-    if(before<1e-9 && host.shots.some(other=>other!==shot && other.kind===fireworkShot && started(other))){
+    if(shot.rank && shot.rank>1 && before<0){
+      shot.distance=owner.distance
+      shot.lateral=owner.lateral
+      return keepShot
+    }
+    if(before<1e-9 && host.shots.some(other=>other!==shot && other.kind===fireworkShot && started(other) &&
+       !(shot.rank && other.owner===shot.owner && other.rank))){
       // Another rocket is in the sky: wait on the car, fuse lit.
       shot.life=fireworkLife
       shot.distance=owner.distance
@@ -124,7 +137,7 @@ export const firework:ItemBehaviour = {
     const climb=fireworkFlight-fireworkWindow
     // Before the window the rocket follows whoever leads; then it is fixed.
     if(age<=climb+1e-9 && host.warned(shot)===undefined){
-      const leader=fireworkTarget(host,shot.owner)
+      const leader=fireworkTarget(host,shot.owner,shot.rank)
       if(leader!==shot.target)shot.target=leader
     }
     const target=shot.target
@@ -174,5 +187,5 @@ export const firework:ItemBehaviour = {
     const s=host.states[target]
     return !s.shield && !s.immune
   },
-  validShot:shot=>shot.kind===fireworkShot && shot.life>0 && shot.life<=fireworkLife+1e-6 && shot.speed>=0,
+  validShot:shot=>shot.kind===fireworkShot && shot.life>0 && shot.life<=fireworkLife+.6*((shot.rank ?? 1)-1)+1e-6 && shot.speed>=0,
 }

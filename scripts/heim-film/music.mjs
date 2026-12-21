@@ -5,9 +5,9 @@ import { execFileSync,spawnSync } from 'node:child_process'
 import { readFileSync,writeFileSync,renameSync,rmSync } from 'node:fs'
 import { join,resolve } from 'node:path'
 import { createHash } from 'node:crypto'
-import { Powertrain } from '../../src/engine-worklet.js'
+import { EngineCore } from '../../src/engine-core-worklet.js'
 import { rate,frames,duration,field,motors,clip,ease,db,lerp,white,mark,cues,strike,rush,note,wind } from './foley.mjs'
-const {engineSpec}=await import('../../src/audio.ts')
+const {engineSpecs}=await import('../../src/engine-specs.ts')
 const {gravelStrip}=await import('../../src/descent-audio.ts')
 const cuts=JSON.parse(readFileSync(new URL('./cuts.json',import.meta.url)))
 assert.equal(cuts.at(-1)[0],duration)
@@ -78,7 +78,7 @@ for(const [i,[at,id]] of cuts.slice(0,-1).entries()){
     const m=mic.length===count?mic[n]:mic[Math.min(2,Math.floor(n/count*3))]
     const t=(start+n)/60
     const fresh=m.id!==lastId
-    if(fresh){unit=new Powertrain(rate,engineSpec(m.id));lastId=m.id;prev=undefined}
+    if(fresh){unit=new EngineCore(rate,engineSpecs[m.id]);lastId=m.id;prev=undefined}
     const side=m.pan*.65
     if(prev&&n){
       if(m.gear!==prev.gear)strike(t,'lever',-23,side)

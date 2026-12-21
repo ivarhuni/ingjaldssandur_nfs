@@ -4,6 +4,7 @@ import { fieldRadio } from '../src/field-radio'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { handset, hostCall, storyCall } from '../src/handset'
+import { roadworksCues } from '../src/roadworks-voice'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import { storyBook, type StoryId } from '../src/story-book'
 import { StoryPlay } from '../src/story-play'
@@ -66,8 +67,10 @@ test('Kristján calls the sled, Gauja calls from Hraun and Árelía calls from a
   assert(!hostCall('christmas','game',0))
   assert(!hostCall('christmas','finale',0))
   assert(hostCall('christmas','finale',1))
-  assert(!hostCall('roadworks','intro',1))
-  assert(hostCall('roadworks','outro',1))
+  // Árelía's two calls from Brekka are the only radio lines of the road crew.
+  const radio=roadworksCues.flatMap((c,i)=>hostCall('roadworks','drive',i+1)?[c.id]:[])
+  assert.deepEqual(radio,['roadworks-half','roadworks-waffles'])
+  assert(!hostCall('roadworks','drive',0))
   assert(!hostCall('kubb','intro',2))
 })
 

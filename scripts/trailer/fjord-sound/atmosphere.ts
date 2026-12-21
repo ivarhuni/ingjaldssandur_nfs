@@ -1,7 +1,8 @@
 // A continuous listener for each place, including the two airport runs.
 // Reuse the game's seeded wind, birds, water, surf and rain synthesis.
 // The extra loop catches air passing the camera on fast crane moves.
-import {Studio,Landscape} from '../../src/audio'
+import {Studio} from '../../src/audio'
+import {Landscape} from './landscape-sound'
 import {rainBuffers,RainSound} from '../../src/rain-audio'
 import {terrainFor} from '../../src/terrain-height'
 import {tracks} from '../../src/tracks'

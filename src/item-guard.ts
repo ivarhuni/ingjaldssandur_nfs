@@ -1,5 +1,5 @@
 import { exposedSeat, reactionFor, type ItemKind as WeaponKind } from './item-core'
-import { carHalf, keepShot, spendShot, warningTime, type ItemBehaviour, type ItemHost } from './item-seam'
+import { carHalf, keepShot, running, spendShot, warningTime, type ItemBehaviour, type ItemHost } from './item-seam'
 import type { ItemShot } from './race-items'
 
 // Vörn, the guard (decision §2.1, §2.2; Opus card 6). A 7 s bubble that
@@ -30,11 +30,10 @@ interface Seat {
 }
 interface GuardMemory {
   seats:(Seat|undefined)[]
-  drawnAt:number[]
   // The rocket each reflected shot came from, for its boom.
   origin:WeakMap<ItemShot,WeaponKind>
 }
-const freshMemory=():GuardMemory=>({seats:[],drawnAt:[],origin:new WeakMap()})
+const freshMemory=():GuardMemory=>({seats:[],origin:new WeakMap()})
 const memory=(host:ItemHost)=>host.memory<GuardMemory>('shield',freshMemory)
 const lastEvent=(host:ItemHost)=>host.events.reduce((id,e)=>Math.max(id,e.id),0)
 
@@ -51,18 +50,13 @@ function threat(host:ItemHost, index:number, only=(_:ItemShot)=>true) {
   return soonest
 }
 
-// A guard bubble running on this seat: Hvellur hands the active slot back.
-export function guardRunning(host:ItemHost, index:number) {
-  const seat=memory(host).seats[index]
-  return !!seat && seat.raised>=0 && host.states[index].shield>0
-}
-
 function raise(host:ItemHost, index:number, seat:Seat) {
-  host.guard(index,guardTime)
+  const run=running(host.states[index],'shield')
+  const duration=run?.level===3?12:run?.level===2?10:guardTime
+  host.guard(index,duration)
   seat.raised=seat.age
   seat.wait=0
-  const s=host.states[index]
-  s.activeLeft=guardTime
+  if(run){run.left=duration;run.stops=run.level}
 }
 
 function reflect(host:ItemHost, index:number, shot:ItemShot) {
@@ -81,8 +75,9 @@ export const guard:ItemBehaviour={
     const m=memory(host)
     const seat:Seat={age:0,raised:-1,wait:0,pelts:0,seen:lastEvent(host)}
     m.seats[index]=seat
-    // A Pro bot holds the press until the rocket is nearly there.
-    const eta=threat(host,index,shot=>reflectable(shot.kind))
+    // A Pro bot holds the press until the rocket is nearly there, but never
+    // for an assisted child's rocket: it only blocks that one.
+    const eta=threat(host,index,shot=>reflectable(shot.kind) && !host.helps(shot.owner))
     if(host.difficulty==='pro' && index>=host.localCount && eta<Infinity && eta>perfectWindow &&
       host.roll()<proPerfectChance){
       seat.wait=Math.min(2,eta-perfectWindow*.5)
@@ -90,10 +85,10 @@ export const guard:ItemBehaviour={
     }
     raise(host,index,seat)
   },
-  tick(host,index,dt) {
+  tick(host,index,dt,run) {
     const seat=memory(host).seats[index]
     const s=host.states[index]
-    if(!seat){s.activeLeft=0;return}
+    if(!seat){run.left=0;return}
     seat.age+=dt
     if(seat.raised<0){
       seat.wait-=dt
@@ -106,6 +101,10 @@ export const guard:ItemBehaviour={
       seat.seen=e.id
       if(e.kind==='block' && e.racer===index && e.item==='gatling')seat.pelts+=e.count ?? 1
       if(seat.pelts>=peltsToPop && s.shield>0){
+        seat.pelts=0
+        // The strike path spends a stop on the last pelt. This fallback
+        // covers hosts that report only soak events.
+        if(run.level>1)continue
         s.shield=0
         s.immune=Math.max(s.immune,1)
         host.event('block',index,'shield',undefined,undefined,e.owner)
@@ -113,13 +112,14 @@ export const guard:ItemBehaviour={
         break
       }
     }
-    if(s.shield<=0)s.activeLeft=0
+    if(s.shield<=0)run.left=0
   },
   // A rocket inside the first 0.3 s goes back; the bubble then blocks as usual.
   block(host,index,shot) {
     const seat=memory(host).seats[index]
     if(!seat || seat.raised<0)return false
-    if(host.states[index].shield>0 && seat.age-seat.raised<=perfectWindow+1e-9 && reflectable(shot.kind))
+    if(index>=host.localCount && host.helps(shot.owner))return false
+    if(host.states[index].shield>0 && seat.age-seat.raised<=(running(host.states[index],'shield')?.level===3?.45:perfectWindow)+1e-9 && reflectable(shot.kind))
       reflect(host,index,shot)
     return false
   },
@@ -156,8 +156,7 @@ export const guard:ItemBehaviour={
   bot(host,index) {
     const s=host.states[index], d=host.racers[index]
     if(s.slow>0 || s.slip>0)return true
-    return d.distance-(memory(host).drawnAt[index] ?? d.distance)>600
+    return d.distance-(s.rack[0]?.drawnAt ?? d.distance)>600
   },
-  drawn(host,index) {memory(host).drawnAt[index]=host.racers[index].distance},
   validShot:shot=>shot.kind===reflectShot && shot.life<=reflectTime.life+1e-6,
 }

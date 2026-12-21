@@ -3,7 +3,7 @@ import type { MusicLibrary, MusicTrack } from './music-library'
 import { songTrim } from './music-loudness'
 
 type Channel = 'menu' | 'race'
-type Stream = { play(): Promise<void>, close(): number }
+type Stream = { play(): Promise<void>, close(): number, time?(): number }
 type OpenStream = (file: Blob, offset: number, ended: () => void, failed: () => void, track: MusicTrack) => Stream
 
 // Stream a single local recording through the same gain and limiter as the score.
@@ -33,7 +33,7 @@ export function localStream(ctx: AudioContext, output: GainNode): OpenStream {
       clip.onerror = failed
       clip.src = url
       if (offset > 0) clip.currentTime = offset
-      return { play: () => clip.play(), close }
+      return { play: () => clip.play(), close, time: () => clip.currentTime }
     } catch (error) {
       close()
       throw error
@@ -59,6 +59,9 @@ export class MusicPlayer {
   private menuResume?: PlaybackPosition
   private readonly previous: Partial<Record<Channel,string>> = {}
   private readonly failed = new Set<string>()
+  /** Útvarp Sandur (src/valley-radio.ts) may speak before a song starts from
+      its beginning. The song waits for the returned promise. */
+  interlude?: (signal: AbortSignal) => Promise<void> | undefined
 
   constructor(private readonly library: Pick<MusicLibrary,'tracks'|'ready'|'subscribe'> & {
                 getFile(id: string, signal: AbortSignal): Promise<Blob | undefined>
@@ -76,6 +79,12 @@ export class MusicPlayer {
   }
 
   get loading() { return this.selection?.state === 'loading' }
+
+  /** The song that sounds and where it is, in seconds. */
+  get playhead() {
+    const current = this.selection, time = current?.state === 'playing' ? current.stream?.time?.() : undefined
+    return time === undefined ? undefined : { id: current!.track.id, time }
+  }
 
   mode(channel?: Channel) {
     if (this.channel === channel) return
@@ -181,6 +190,12 @@ export class MusicPlayer {
       const file = await this.library.getFile(item.track.id, item.request.signal)
       if (this.selection !== item) return
       if (!file?.size) return this.fail(item)
+      const gap = item.offset ? undefined : this.interlude?.(item.request.signal)
+      if (gap) {
+        clearTimeout(item.timeout)
+        await gap.catch(() => {})
+        if (this.selection !== item) return
+      }
       this.watch(item)
       item.stream = this.open(file, item.offset,
         () => { if (this.selection === item) this.select(true) },

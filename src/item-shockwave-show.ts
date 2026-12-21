@@ -1,8 +1,9 @@
 import * as T from 'three'
-import { blastSizes } from './item-core'
+import { amp, blastSizes, heatColors } from './item-core'
 import { defenceFx } from './item-defence-fx'
 import { windUp } from './item-shockwave'
 import type { BlastView, CarView, FrameView, ItemShow, ShowLayer } from './item-show'
+import { running } from './item-seam'
 import type { ItemEvent, ItemState } from './race-items'
 
 // Hvellur's colour family: a white-hot core into violet, away from Vörn's
@@ -43,15 +44,16 @@ const at=new T.Matrix4(), place=new T.Vector3(), size=new T.Vector3(), lift=new 
 
 // The shock round a car: a white-hot ring with a violet trail, and a dust
 // wall at its front. With Motion off it shows at full size and only fades.
-function shock(view:BlastView, car:T.Object3D, t:number) {
+// A hot one reaches further and its trail burns in its flames' colour.
+function shock(view:BlastView, car:T.Object3D, t:number, full:number, heat=0) {
   const fx=defenceFx(view.layer)
   const u=view.motion ? ease(Math.min(1,t/shockTime.grow)) : 1
   const fade=1-smooth(shockTime.grow,shockTime.end,t)
-  const r=1.6+(radius-1.6)*u
+  const r=1.6+(full-1.6)*u
   at.compose(car.position,car.quaternion,size.set(r,1e-3,r))
   fx.ring('shock',at,whiteHot,fade)
   at.compose(car.position,car.quaternion,size.set(r*.9,1e-3,r*.9))
-  fx.ring('shock',at,violet,.8*fade)
+  fx.ring('shock',at,heat ? heatColors[heat] : violet,(heat ? 1 : .8)*fade)
   const wall=r*1.03
   at.compose(car.position,car.quaternion,size.set(wall,wallRise*r,wall))
   fx.ring('dust',at,dust[view.surface] ?? dust[0],fade)
@@ -75,22 +77,23 @@ export const shockwaveShow:ItemShow={
     blasts.hideWord(event.id,0)
     blasts.hideWord(event.id,1)
     const m=memory(view.layer), car=m.cars[view.seat][event.racer]
-    if(car && event.age<shockTime.end)shock(view,car,event.age)
+    if(car && event.age<shockTime.end)shock(view,car,event.age,event.radius ?? radius,event.heat)
     return true
   },
   car(state:ItemState, view:CarView) {
     if(view.index>=0 && view.index<seats)memory(view.layer).cars[view.seat][view.index]=view.root
-    if(state.active!=='shockwave' || view.hidden)return
+    const run=running(state,'shockwave')
+    if(!run || view.hidden)return
     // The wind-up: a violet shell swelling round the car and a ring drawn
     // in towards it.
     const fx=defenceFx(view.layer), root=view.root
-    const p=Math.min(1,Math.max(0,1-state.activeLeft/windUp))
+    const p=Math.min(1,Math.max(0,1-run.left/windUp))
     const grow=view.motion ? .7+.3*p : .85
     place.copy(lift.set(0,.62,0).applyQuaternion(root.quaternion)).add(root.position)
     at.compose(place,root.quaternion,size.set(hug[0]*grow,hug[1]*grow,hug[2]*grow))
     fx.shell('windUp',at,violet,.35+.55*p,.12)
-    const reach=view.motion ? 6.5-3.5*p : 3.5
+    const reach=(view.motion ? 6.5-3.5*p : 3.5)*amp(run.heat)
     at.compose(root.position,root.quaternion,size.set(reach,1e-3,reach))
-    fx.ring('shock',at,violet,.3+.5*p)
+    fx.ring('shock',at,run.heat ? heatColors[run.heat] : violet,.3+.5*p)
   },
 }

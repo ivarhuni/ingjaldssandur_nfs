@@ -4,6 +4,7 @@ import { makeSheep } from './farm-sheep'
 import type { StoryPlay } from './story-play'
 import { penRun } from './story-pen'
 import { heard, inEarshot, type Honk } from './story-horn'
+import { ring } from './ear'
 import { feedRack } from './story-racks'
 import type { StoryScene, StorySite } from './story-world'
 
@@ -203,7 +204,10 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
         stride.setW(i,i)
       }
       if(range<175)visible=true
-      const y=ground(x,z), c=Math.cos(a.yaw)*.5,s=Math.sin(a.yaw)*.5
+      const y=ground(x,z)
+      // Kolla wears a bell. A child can find her by ear.
+      if(a.black)ring('kolla',x,y,z,moved/Math.max(.001,dt))
+      const c=Math.cos(a.yaw)*.5,s=Math.sin(a.yaw)*.5
       pose.makeRotationY(a.yaw).setPosition(x,y+(a.g===active-1?lift:0),z)
       pose.elements[1]=ground(x+c,z-s)-ground(x-c,z+s)
       pose.elements[9]=ground(x+s,z+c)-ground(x-s,z-c)

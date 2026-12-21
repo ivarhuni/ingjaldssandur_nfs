@@ -1,0 +1,43 @@
+/* The pedals sit on the open side of the shot, clear of the family. */
+.neon-lever {position:absolute;inset:0;pointer-events:none;color:#fff;font:700 clamp(14px,min(1.3vw,2.3vh),32px)/1.12 var(--body)}
+.nl-flash {position:absolute;inset:0;background:var(--sign);opacity:0}
+.nl-flash[data-on] {animation:nl-flash .15s linear}
+@keyframes nl-flash {0%,70% {opacity:.35} 100% {opacity:0}}
+.nl-place {
+  position:absolute;left:3vw;top:3.7vh;display:flex;align-items:center;gap:.7em;
+  padding:.5em 1.5em .5em .6em;background:#071b33f0;clip-path:polygon(0 0,100% 0,calc(100% - .8em) 100%,0 100%);
+}
+.nl-place svg {width:3.6em;height:3.6em}
+.nl-place .nl-lit {position:absolute;left:.6em;opacity:0}
+.nl-place span {display:grid;gap:.16em}
+.nl-place small {font-size:max(12px,.9em);color:#bfe9f5}
+.nl-place b {font:italic 800 1.6em/1 var(--display);text-transform:uppercase}
+.nl-hands {position:absolute;right:3vw;bottom:4.4vh;display:flex;align-items:center;gap:min(1.1em,1.4vw)}
+.neon-lever[data-left] .nl-hands {left:3vw;right:auto}
+.nl-hand {position:relative;width:min(8.6em,21vh,10.4vw);display:grid;justify-items:center}
+.nl-hand svg {width:100%;height:auto;display:block;filter:drop-shadow(0 .2em .4em #000a)}
+.nl-ring {stroke:var(--sign);filter:drop-shadow(0 0 5px var(--sign))}
+.nl-hand kbd {
+  margin-top:-.7em;min-width:1.9em;padding:.18em .5em;text-align:center;z-index:1;
+  font:800 max(15px,1.2em)/1.15 var(--body);color:#0b2136;background:#fff9e6;border-radius:.32em;box-shadow:0 .12em 0 #a9b7bf;
+}
+.nl-hand[data-seat=P2] kbd {background:#ffdf85}
+.nl-plus {position:relative;width:1.5em;height:1.5em}
+.nl-plus::before,.nl-plus::after {content:"";position:absolute;background:#fff9e6;border-radius:.2em}
+.nl-plus::before {left:0;right:0;top:40%;height:20%}
+.nl-plus::after {top:0;bottom:0;left:40%;width:20%}
+.nl-foot {transform-box:fill-box;transform-origin:50% 100%}
+.nl-hand[data-down] .nl-foot {transform:scaleY(.8)}
+.nl-lift {display:none}
+.nl-hand[data-stuck] .nl-foot {transform:translateY(calc(-41% - 26% * var(--lift))) scaleY(.64)}
+.nl-hand[data-stuck] .nl-lift {display:block;transform:translateY(calc(-6px * var(--lift)))}
+.nl-hand[data-stuck] svg circle:first-child {stroke:#ae742b}
+.nl-hand[data-down] svg circle:first-child {stroke:#4d998b}
+.nl-live {position:absolute;left:50%;bottom:.6vh;transform:translateX(-50%);margin:0;font-size:max(12px,.95em);text-shadow:0 1px 3px #000}
+.neon-lever[data-state=wait] .nl-hands,.neon-lever:is([data-state=thrown],[data-state=lit]) .nl-hands {opacity:0}
+.neon-lever[data-state=lit] .nl-lit {opacity:1}
+.neon-lever[data-motion] :is(.nl-hands,.nl-lit) {transition:opacity .3s}
+.neon-lever[data-motion][data-state=hold] .nl-hand:not([data-down]):not([data-stuck]) .nl-foot {animation:nl-press 1.15s ease-in-out infinite}
+@keyframes nl-press {0%,20%,100% {transform:none} 45%,80% {transform:scaleY(.8)}}
+[data-screen=field] #telemetry:has(.neon-lever)+#ui {pointer-events:none}
+[data-screen=field] #telemetry:has(.neon-lever)+#ui .pause-icon {pointer-events:auto}

@@ -41,7 +41,7 @@ The ten chapters contain 21 driving steps and 58 lines in each language. The boo
 
 [![Jói Afi and Aron Máni in their racing portraits](../docs/images/next/portraits.png)](../src/driver-art.ts)
 
-Jói Afi is 62 and clean-shaven, with a wave of brown hair and creases at the corners of his eyes. Aron Máni is four, with blue eyes and a pale blond fringe. Look for the tiny gap in Jói's front teeth in the [3D close-ups](../src/story-faces.ts); Aron smiles with a neat row of small teeth. Jói wears red. Aron has a different [racing suit](../src/story-suits.ts) for each chapter and one more for Kubb.
+Jói Afi is 62 and clean-shaven, with a wave of brown hair and creases at the corners of his eyes. Aron Máni is four and big for his age, with blue eyes and his grandfather's wave in golden blond. Look for the tiny gap in Jói's front teeth in the [3D close-ups](../src/story-faces.ts). Aron smiles with his mouth closed and shows a neat row of small teeth when he waves or grins. Jói wears red. Aron's jacket has a knitted yoke, and he has a [kit in different colours](../src/story-suits.ts) for each chapter and one more for Kubb.
 
 ## Family and fiction
 
@@ -63,9 +63,15 @@ The [bilingual script](../src/story-book.ts) defines the two leads and eleven sp
 
 The 14 pictures on the [playable map](../docs/images/saga/valley.png) group into eleven roadside stops. Drive there follows the 624 landscape. Turnouts, meadow links, signs and the compressed paths between the farms are creative interpretations. The vehicle changes at arrival. A completed visit marks the map and lights the corresponding roadside sign. A single star for the logbook needs all ten chapters.
 
+Ten neon signs gather the book and the visits into [ten parts](../src/saga-chapters.ts). The family holds the pedal to pull a lever or cord at the first nine sites. The wheels light the last sign on the bridge. [One small save](../src/neon-save.ts) remembers which signs are lit. The [signs](../src/neon-signs.ts) are invented. They stand on the farms, the lane to Brekka, the old strip, Guðnabúð and the bridge, and they move no fence, prop or racing line. The tubes are two instanced draws for the whole valley, with no real lights and no extra render pass. After a build, `node scripts/check-neon.mjs` checks the first lever solo and all ten sites with two players.
+
+The [family car](../src/saga-dress.ts) earns a lamp on the first finish of each of the ten book pages and fourteen valley visits. The [lamp record](../src/saga-car.ts) preserves the order across both books. Older saves fill the bars in chapter order. Six, twelve, eighteen and twenty-four lamps change the CX-30's appearance without changing its handling. Films can scrub the same lights without changing the family's record.
+
 The [old airstrip](../docs/airport.md) is the starting point for three flying adventures. The rescue site, air mail routes, landing aids and tractor-powered flying machine are inventions. During testing one player flew while the other searched for two loads, operated the winch, dropped mail and flew a ribbon through the gusts. All 19 jobs and all three landings completed. Players can swap roles in the pause menu. A pilot who releases the controls can wait for the next prompt safely.
 
-The Christmas drive includes four stops and 32 musical rounds. The open trails have 28 goals across the quad, six-wheeler and snowmobile. The three farm teams in Kubb and the six-stage bread recipe have their own saves. Fishing returns each catch to Áin. The bird hunt uses a camera. Jói and Aron leave the bonfire to the grown-ups and take the litter to a sorting skip.
+In **Þyrlubjörgun**, Gummi í Ástúni waits on the airstrip apron beside his three-wheeled red Massey after a rear wheel rolled down to the sand at Sæbólsvík. Aron Máni and Jói Afi fly the red rescue helicopter out through boost gates, sweep the beach with the light (startling a puffin first), winch the wheel up in three counted pulls and bring it back so the tractor starts. Árelía then calls over the radio because Kolla’s lamb is stuck on a gravel bar in Áin; they follow the river low, lift the lamb in a basket to Brekka’s home field and finish with a victory lap and a counted landing on the pad. The runaway wheel, the stranded lamb, Gummi’s Massey parked at the airstrip, the landing pad in Brekka’s home field and the storybook-size puffin are creative interpretations. Nobody and no animal is hurt or in danger.
+
+The Christmas drive includes four stops and 32 musical rounds. The open trails have 28 goals across the quad, six-wheeler and snowmobile. The three farm teams in Kubb and the seven-stage bread recipe have their own saves. Fishing returns each catch to Áin. The bird hunt uses a camera. Jói and Aron leave the bonfire to the grown-ups and take the litter to a sorting skip.
 
 The gathering at Ástún in [this photograph](https://www.flickr.com/photos/olafur/6010344830/in/album-72157627344305752) inspired the timber, corrugated walls and hanging lamp of the baking scene. The room is an interpretation. The photo caption does not identify the building.
 

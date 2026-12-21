@@ -3,6 +3,7 @@ import { crewHead } from './story-crew'
 import { earAt, FEATURES, headBand } from './story-aron-head'
 import {Parts,pivot,dark,ivory,rubber,steel,yellow,tau,type Point} from './story-machinery-parts'
 import {complexion} from './story-faces'
+import {gold,sky} from './story-figure'
 import {paintPlateFace,validPlate} from './plates'
 
 export type Pilot='aron'|'joi'
@@ -11,7 +12,7 @@ type Spin={axis:'x'|'y'|'z',group:T.Group,rate:number}
 
 // The two familiar story faces make eye contact through the windshield.
 // Each head, including headset and mic, is one mesh on a separate neck pivot.
-function aviator(root:T.Group,child:boolean,material:T.Material) {
+export function aviator(root:T.Group,child:boolean,material:T.Material) {
   const seat=pivot(root,child?'Aron Máni':'Jói')
   const coat=child?blue:scarlet
   const lift=child?.187:0,scale=child?.82:1
@@ -20,14 +21,30 @@ function aviator(root:T.Group,child:boolean,material:T.Material) {
   const p=new Parts()
   p.box(dark,[.51,.645,.172],[0,.279,.154],.072,-.087)
   p.box(rubber,[.51,.098,.49],[0,-.043,-.036],.037)
-  p.oval(coat,[.234,.319,.171],[0,.299,-.032])
-  p.bar(complexion(child),.087,[0,.471,-.028],[0,.695,-.028])
+  // Aron wears his jacket with the knitted yoke: lower, square shoulders under
+  // an open neck, a dark collar and slimmer arms than afi's.
+  const chest:[Point,Point]=child?[[.224,.272,.165],[0,.25,-.032]]:[[.234,.319,.171],[0,.299,-.032]]
+  p.oval(coat,...chest)
+  p.bar(complexion(child),child?.066:.087,[0,child?.44:.471,-.028],[0,.695,-.028])
+  if(child){
+    p.yoke(sky,gold,ink,...chest,.76,1.15)
+    p.bar(ink,.096,[0,.462,-.034],[0,.518,-.03],14,.083)
+  }
+  const drop=child?-.034:0, slim=child?.88:1
   for(const s of sides){
-    p.bar(coat,.088,[s*.183,.473,-.04],[s*.235,.266,-.177],11,.072)
-    p.bar(coat,.074,[s*.235,.266,-.177],[s*.144,.323,-.407],11,.065)
+    const shoulder:Point=[s*.183,.473+drop,-.04], elbow:Point=[s*.235,.266,-.177]
+    p.bar(coat,.088*slim,shoulder,elbow,11,.072*slim)
+    p.bar(coat,.074*slim,elbow,[s*.144,.323,-.407],11,.065*slim)
+    if(child){
+      // Round shoulder caps, and the yoke running on over the sleeve.
+      p.add(coat,new T.SphereGeometry(.079,12,8).translate(...shoulder))
+      const along=(t:number):Point=>[0,1,2].map(i=>shoulder[i]+(elbow[i]-shoulder[i])*t) as Point
+      p.bar(ink,.0795,along(.08),along(.46),12,.0745)
+      p.bar(sky,.0815,along(.11),along(.43),12,.0765)
+    }
     p.oval(complexion(child),[.062,.069,.069],[s*.14,.32,-.411])
-    p.pipe(dark,.028,[[s*.127,.529,.053],[s*.14,.489,-.137],[s*.044,.164,-.198]])
-    p.pipe(child?yellow:ivory,.013,[[s*.167,.513,-.025],[s*.169,.491,-.129],[s*.071,.164,-.182]])
+    p.pipe(dark,.028*slim,[[s*.127,.529+drop,.053],[s*.14,.489+drop,-.137],[s*.044,.164,-.198]])
+    p.pipe(child?yellow:ivory,.013,[[s*.167,.513+drop,-.025],[s*.169,.491+drop,-.129],[s*.071,.164,-.182]])
   }
   p.bar(ink,.031,[-.178,.304,-.419],[.178,.304,-.419])
   p.bar(steel,.026,[0,.312,-.419],[0,.089,-.35])
@@ -35,14 +52,16 @@ function aviator(root:T.Group,child:boolean,material:T.Material) {
   const neck=pivot(seat,'Pilot head',0,lift+.556*scale,-.028)
   const head=crewHead(material,child,f=>{
     // Aron's cups sit on his own ear line, and his band arches clear of
-    // the fringe.
+    // the wave.
     const ear=child?FEATURES.ear.y:11.6, out=child?(earAt(1).x+1.8)/15.7:1, squash=child?.92:1
     for(const sign of sides) {
       f.oval(ink,sign*15.7*out,ear,0,4.3,6.9*squash,6)
       f.oval(child?yellow:ivory,sign*18.05*out,ear,0,3.1,5.2*squash,4.35)
-      if(child)f.line(ink,.95,...headBand(sign,3.3))
+      if(child)f.line(ink,.95,...headBand(sign,4.2))
       else f.line(ink,.95,[sign*16.4,12,0],[sign*15.9,23,-1],[sign*11,30,-1],[0,32,-2])
     }
+    // Close the joint where the two halves of his band meet.
+    if(child)f.oval(ink,...headBand(1,4.2).at(-1)!,.95,.95,.95)
     // Keep the boom beside the cheek to leave both smiles unobstructed.
     // Aron's narrower face brings the microphone in to his cheek.
     const boom:Point[]=child?[[13.4,8.8,.5],[11.4,5.2,7.2],[8.6,4.3,9.4],[7.6,4.3,9.4]]:[[16,10,1],[13,6,12],[9.5,5,14],[8.5,5,14]]

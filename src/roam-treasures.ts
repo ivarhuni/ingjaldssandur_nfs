@@ -227,11 +227,18 @@ function keepsake(zone:string|undefined,root:T.Group,paint:T.Material) {
 
 type Site=Pick<FieldContext,'root'|'ground'|'motion'|'light'>
 type Find={x:number,z:number,kind:string,zone?:string}
+type Traveller=Pick<RoamDrive,'x'|'z'|'yaw'|'recovered'>
+// A courtesy star belongs to this outing's streak and boost, just like a
+// star on the lane. There is no extra treasure and no story save in Roam.
+const courtesy=new WeakMap<Traveller,(run:RoamDrive)=>void>()
+export function courtesyStar(run:RoamDrive) {courtesy.get(run)?.(run)}
+
 const smooth=T.MathUtils.smoothstep
 
 // Discoveries owns rewards, cooldowns and persistence. Only react to a
 // change in availability. A resumed game must not replay old celebrations.
-export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],discoveries:{available(find:F):boolean}) {
+export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],discoveries:{available(find:F):boolean,star?(run:RoamDrive):void},
+  reward?:(find:F)=>T.Object3D|undefined) {
   const animated=ctx.motion!==false
   const root=new T.Group()
   root.name='Free Roam · finds'
@@ -249,10 +256,12 @@ export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],di
   const props=finds.filter(f=>f.kind==='treasure'||f.kind==='nitro'||f.kind==='star')
     .map(find=>{
       const {x,z}=find, chest=find.kind==='treasure'
+      const prize=chest?reward?.(find):undefined
+      if(prize){prize.visible=false;root.add(prize)}
       return {find,y:ctx.ground(x,z),angle:NaN,age:discoveries.available(find)?-1:Infinity,remaining:1,
         slopeX:chest?(ctx.ground(x+1,z)-ctx.ground(x-1,z))*.5:0,
         slopeZ:chest?(ctx.ground(x,z+1)-ctx.ground(x,z-1))*.5:0,
-        gift:chest?keepsake(find.zone,root,paint):undefined}
+        gift:prize??(chest?keepsake(find.zone,root,paint):undefined)}
     })
   const batches:T.InstancedMesh[]=[]
   function batch(name:string,geometry:T.BufferGeometry,material:T.Material,capacity=props.length){
@@ -294,7 +303,8 @@ export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],di
     mesh.setMatrixAt(mesh.count++,matrix.setPosition(x,y,z))
   }
   let time=0
-  return {update(dt:number,run:Pick<RoamDrive,'x'|'z'|'yaw'|'recovered'>){
+  return {update(dt:number,run:Traveller){
+    if(discoveries.star&&!courtesy.has(run))courtesy.set(run,discoveries.star.bind(discoveries))
     if(animated)time+=dt
     for(const mesh of batches)mesh.count=0
     for(let i=0;i<props.length;i++){
@@ -319,7 +329,9 @@ export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],di
         const a=prop.angle
         if(!available)prop.remaining=Math.min(prop.remaining,smooth(d,.85,3.6))
         const r=prop.remaining*(1-smooth(age,.85,1.38))*(1-smooth(d,116,145))
-        if(r>0){
+        // Custom story prizes are already staged on the fence, bridge or
+        // in the cabinet. Keep the same reward burst and discovery clock.
+        if(r>0&&!reward){
           // A soft contact patch follows the meadow grade without another
           // shadow caster or a fresh sample of the terrain each frame.
           const footprint=3.24*r

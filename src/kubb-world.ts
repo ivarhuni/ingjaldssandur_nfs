@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { FieldContext } from './field'
@@ -51,7 +52,7 @@ function decorate(f:Figure,y:Ground) {
       g.setAttribute('position',new T.Float32BufferAttribute([
         x1,y1,z1+.055,x+s*.13,y0-.48,z,x2,y2,z2-.055,
       ],3))
-      g.computeVertexNormals()
+      fastNormals(g)
       f.add([red,gold,cream,blue][i%4],g)
     }
   }

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { activeGraphics } from './graphics'
 import { skyDirection, type SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 import type { Track } from './types'
 
 export function sequence(seed:number) {
@@ -10,7 +11,7 @@ export function sequence(seed:number) {
 // The broad tile is a bed of bent leaves. Reserve the narrow strip for
 // one feathered ear, on two crossed planes at the tip of each taller stem.
 // Premultiply before mip filtering, then unassociate in the surface shader.
-function meadowPrint() {
+function* meadowPrint():Steps<Uint8Array<ArrayBuffer>> {
   const w=512,h=192,pixels=new Uint8ClampedArray(w*h*4)
   const random=sequence(3627)
   function stroke(x:number,y:number,r:number,l:number,warmth:number,limit=444) {
@@ -24,6 +25,7 @@ function meadowPrint() {
     }
   }
   for(let i=0;i<395;i++) {
+    if(i%50===0) yield
     // Gaps between small rooted crowns break the dark, straight line
     // otherwise left by the buried edge at grazing camera angles.
     const root=.106+.131*(i%7)+.053*(random()-.5),fan=random()-.5
@@ -53,9 +55,10 @@ function meadowPrint() {
   return new Uint8Array(pixels.buffer)
 }
 
-let print:ReturnType<typeof meadowPrint>|undefined
+let print:Uint8Array<ArrayBuffer>|undefined
+export function* wildSteps():Steps<void> { print??=yield* meadowPrint() }
 function undergrowth() {
-  const map=new T.DataTexture(print??=meadowPrint(),512,192)
+  const map=new T.DataTexture(print??=drain(meadowPrint()),512,192)
   map.magFilter=T.LinearFilter
   map.minFilter=T.LinearMipmapLinearFilter
   map.generateMipmaps=map.needsUpdate=true

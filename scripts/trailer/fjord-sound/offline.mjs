@@ -13,7 +13,7 @@ export const write=(k,data)=>fs.writeFileSync(k+'.json',JSON.stringify(data,null
 export async function offline(file,callback){
  const bundle=await build({entryPoints:[join(dir,file)],write:false,platform:'browser',bundle:true,format:'iife',plugins:[
    {name:'offline-only',setup(b){
-    b.onLoad({filter:/\/src\/audio\.ts$/},a=>({loader:'ts',resolveDir:dirname(a.path),contents:fs.readFileSync(a.path,'utf8')+'\nexport {Studio,motors,exhaust,Landscape}'}))
+    b.onLoad({filter:/\/src\/audio\.ts$/},a=>({loader:'ts',resolveDir:dirname(a.path),contents:fs.readFileSync(a.path,'utf8')+'\nexport {Studio,motors}\nexport {exhaust} from "./motors"'}))
    }}
  ]})
  const browser=await chromium.launch(testBrowser([

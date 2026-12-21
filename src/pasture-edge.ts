@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { isDescent } from './descent'
 import { ranged } from './descent-scenery'
@@ -5,6 +6,7 @@ import type { Frame } from './farm-kit'
 import { onAirfieldRoad } from './airfield-fields'
 import { plots } from './hay-plots'
 import { roughPasture } from './rough-pasture'
+import { drain, type Steps } from './steps'
 import type { terrainFor } from './terrain-height'
 
 // Select individual sides of the cuts in docs/hayfields.md. The short runs
@@ -37,6 +39,11 @@ const heath = [
 // only two triangles. The earth bank and leaning posts have solid relief.
 export function pastureEdges(land: ReturnType<typeof terrainFor>, world: Frame,
                              clear: (p: Frame, radius: number) => boolean) {
+  return drain(pastureEdgeSteps(land,world,clear))
+}
+
+export function* pastureEdgeSteps(land: ReturnType<typeof terrainFor>, world: Frame,
+                                  clear: (p: Frame, radius: number) => boolean): Steps<T.Object3D | undefined> {
   const east=(-23.7049-land.track.lon)*45400, south=(land.track.lat-66.0572)*111500
   const positions:number[]=[], colors:number[]=[], index:number[]=[]
   const color=new T.Color()
@@ -124,6 +131,7 @@ export function pastureEdges(land: ReturnType<typeof terrainFor>, world: Frame,
     const dx=bx-ax,dz=bz-az, length=Math.hypot(dx,dz)
     // The midpoint test rejects whole sides before sampling the DEM.
     if (land.distance(east+ax+dx/2,south+az+dz/2)>260+length/2) continue
+    yield
     const heading=Math.atan2(-dz,dx), n=Math.ceil(length/4.3)
     const run:Frame[]=[]
     for (let i=1;i<n;i++) {
@@ -223,17 +231,21 @@ export function pastureEdges(land: ReturnType<typeof terrainFor>, world: Frame,
     fringe(446,819,404,581)
     fringe(285,227,337,286)
     fringe(217,289,230,365)
+    yield
     for (const [ax,az,bx,bz] of heath) fringe(ax,az,bx,bz,true)
     for (const [name,,,,ring] of plots) for (const side of headlands[name]??[]) {
+      yield
       fringe(...ring[side],...ring[(side+1)%ring.length])
     }
+    yield
     roughPasture(land,world,clear,east,south,positions,colors,index)
   }
+  yield
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.setIndex(index)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   const edges=new T.Mesh(geometry,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
   edges.name='Pasture · field banks'
   return ranged(edges,380)

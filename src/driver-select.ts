@@ -2,6 +2,8 @@ import { ArrowLeft, Check, ChevronLeft, ChevronRight, ChevronsRight, Delete, Fla
 import { cars } from './cars'
 import { driverPortrait } from './driver-art'
 import { driverById, type DriverId } from './drivers'
+import { handicapOf, type Handicaps } from './handicap'
+import { handicapControl, paintHandicap } from './handicap-view'
 import { tr } from './i18n'
 import type { Nav } from './input'
 import { paintPlateFace, plateStyles, validPlate, validPlateStyle, type PlateStyle } from './plates'
@@ -27,14 +29,14 @@ const shortNames:Record<string,string>={
 const carName=(car:Car)=>car.make+' '+car.model
 const plateTitle=()=>tr('Number plate','Númeraplata')
 
-function feature(id:DriverId, car:Car, locked:boolean, playerTwo:boolean, preview=false) {
+function feature(id:DriverId, car:Car, locked:boolean, playerTwo:boolean, handicaps:Handicaps, preview=false) {
   const driver=driverById(id)
   const cue=playerTwo ? tr('Shared vehicle','Sama farartæki og leikmaður 1') :
     locked ? tr('Vehicle fixed for this cup','Sama farartæki í öllu bikarmótinu') :
     preview ? tr('Select this driver and vehicle','Veldu ökumanninn og farartækið') :
     driver.car!==car.id ? tr('Your pick from the barn','Þitt val úr hlöðunni') : ''
   return `<div class="driver-bust" data-face="${id}">${driverPortrait(id)}</div>
-    ${statCard(id)}
+    ${statCard(id,handicapOf(handicaps,id))}
     <div class="driver-bio">
       ${preview?'<strong>'+tr('Preview','Forskoðun')+'</strong>':''}
       <h2 class="${driver.name.length>14?'driver-long':''}">${driver.name}</h2>
@@ -89,7 +91,7 @@ function editor() {
   </dialog>`
 }
 
-export function driverScreen(id:DriverId,plate:string,car:Car,starting:boolean,locked=false,options:readonly string[]=[],playerTwo=false,style:PlateStyle='classic'):string {
+export function driverScreen(id:DriverId,plate:string,car:Car,starting:boolean,locked=false,options:readonly string[]=[],playerTwo=false,style:PlateStyle='classic',handicaps:Handicaps={}):string {
   const title=playerTwo?tr('Player 2','Leikmaður 2'):tr('Choose driver','Veldu ökumann')
   locked ||= playerTwo
   // validPlate permits only visible letters, digits, spaces and hyphens.
@@ -97,7 +99,8 @@ export function driverScreen(id:DriverId,plate:string,car:Car,starting:boolean,l
   const position=options.indexOf(initial)
   return `<section class="driver-room" aria-labelledby="driver-heading">
     <div class="driver-sky"></div>
-    <div class="driver-feature" data-driver="${id}" data-locked="${locked}" data-player-two="${playerTwo}" aria-live="polite" aria-atomic="true">${feature(id,car,locked,playerTwo)}</div>
+    <div class="driver-feature" data-driver="${id}" data-locked="${locked}" data-player-two="${playerTwo}" aria-live="polite" aria-atomic="true">${feature(id,car,locked,playerTwo,handicaps)}</div>
+    ${handicapControl('driver-wind',handicapOf(handicaps,id))}
     <header class="driver-head">
       <button class="go-back" aria-label="${tr('Back','Til baka')}" data-act="back">${icon(ArrowLeft)}</button>
       <h1 id="driver-heading">${title}</h1>
@@ -131,7 +134,7 @@ export function driverScreen(id:DriverId,plate:string,car:Car,starting:boolean,l
   </section>`
 }
 
-export function mountDriverScreen(root:HTMLElement, car:Car, onCustom:(plate:string)=>void, onStyle:(style:PlateStyle)=>void) {
+export function mountDriverScreen(root:HTMLElement, car:Car, onCustom:(plate:string)=>void, onStyle:(style:PlateStyle)=>void, handicaps:()=>Handicaps=()=>({})) {
   const room=root.querySelector<HTMLElement>('.driver-room')!
   const hero=room.querySelector<HTMLElement>('.driver-feature')!
   const selected=driverById(hero.dataset.driver!)
@@ -172,7 +175,8 @@ export function mountDriverScreen(root:HTMLElement, car:Car, onCustom:(plate:str
     const preview=d.id!==selected.id
     if(preview) room.querySelector('[data-portrait="'+viewed+'"]')?.setAttribute('data-hovered','')
     room.querySelector('.driver-head b')!.textContent=number(drivers.indexOf(d)+1)
-    hero.innerHTML=feature(d.id,preview&&!locked ? cars.find(c=>c.id===d.car)! : car,locked,hero.dataset.playerTwo==='true',preview)
+    hero.innerHTML=feature(d.id,preview&&!locked ? cars.find(c=>c.id===d.car)! : car,locked,hero.dataset.playerTwo==='true',handicaps(),preview)
+    paintHandicap(room,'driver-wind',handicapOf(handicaps(),d.id))
   }
   room.addEventListener('focusin',e=>show((e.target as HTMLElement).dataset.portrait))
   const portraits=room.querySelector<HTMLElement>('.driver-roster')!
@@ -357,19 +361,24 @@ export function navigateDriver(root:HTMLElement, action:Nav):boolean {
     const row=rows.findIndex(buttons=>buttons.some(button=>button===el))
     const index=rows[row].findIndex(button=>button===el)
     const to=rows[sideways?row:row+delta]
-    if(!to) next=delta===1?'driver-plate':'back'
+    // Right from the last column steps over to the stars on the driver.
+    if(action==='right'&&index===to!.length-1) next='driver-wind'
+    else if(!to) next=delta===1?'driver-plate':'back'
     else {
       const target=sideways ? (index+delta+to.length)%to.length : Math.round((index+.5)*to.length/rows[row].length-.5)
       next=to[target].dataset.act
     }
   } else {
     const pick=root.querySelector<HTMLButtonElement>('[data-portrait][aria-pressed=true]')?.dataset.act
-    if(which==='driver-plate') {
+    if(which==='driver-wind') {
+      if(sideways) return false
+      next=delta===1?'driver-confirm':pick
+    } else if(which==='driver-plate') {
       if(sideways) return false
       next=delta===1?'driver-write':pick
     } else if(which==='driver-write') next=action==='right'?'driver-style':delta===1?'driver-confirm':'driver-plate'
     else if(which==='driver-style') next=delta===1?'driver-confirm':sideways?'driver-write':'driver-plate'
-    else if(which==='driver-confirm') next=delta===1?'back':sideways?'driver-style':'driver-plate'
+    else if(which==='driver-confirm') next=delta===1?'back':sideways?'driver-style':'driver-wind'
     else next=delta===1?pick:'driver-confirm'
   }
   const button=root.querySelector<HTMLButtonElement>('[data-act="'+next+'"]')

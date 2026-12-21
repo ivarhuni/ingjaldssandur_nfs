@@ -1,16 +1,17 @@
 import * as THREE from 'three'
 import { activeGraphics } from './graphics'
+import { drain, type Steps } from './steps'
 import { skyDirection, type SkyLight } from './sky'
 import type { Track } from './types'
 
 const width = 256, height = 128
-let atlas: Uint8Array | undefined
-let fineAtlas: Uint8Array | undefined
+let atlas: Uint8Array<ArrayBuffer> | undefined
+let fineAtlas: Uint8Array<ArrayBuffer> | undefined
 
 // Two silhouettes with irregular crowns. Red stores light on the leaf,
 // green the ripe straw and blue the silver awns. Weight each by coverage
 // before mip filtering so thin stems retain their colour against the sky.
-function paintSedge(fine = false) {
+function* paintSedge(fine = false): Steps<Uint8Array<ArrayBuffer>> {
   let seed = 475
   const random = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296
   const pixels = new Uint8Array(2 * width * height * 4)
@@ -36,6 +37,7 @@ function paintSedge(fine = false) {
     const stemSpacing = fine ? (tile ? 7 : 9) : (tile ? 11 : 16)
     const silverChance = fine ? (tile ? .08 : .32) : (tile ? .21 : .65)
     for (let i = 0; i < (fine ? 286 : 215); i++) {
+      if (i % 36 === 0) yield
       const centre = crowns[i % crowns.length]
       const root = centre + .11 * (random() - .5)
       const stem = i % stemSpacing === 0
@@ -72,10 +74,14 @@ function paintSedge(fine = false) {
   return pixels
 }
 
+export function* sedgeSteps(): Steps<void> {
+  if (activeGraphics().shader === 'high') fineAtlas ??= yield* paintSedge(true)
+  else atlas ??= yield* paintSedge()
+}
 export function sedgeTexture() {
   // Keep only the immutable pixel buffer across restarts. Stage owns and
   // disposes the GPU texture and its source with the rest of each world.
-  const data = activeGraphics().shader === 'high' ? (fineAtlas ??= paintSedge(true)) : (atlas ??= paintSedge())
+  const data = activeGraphics().shader === 'high' ? (fineAtlas ??= drain(paintSedge(true))) : (atlas ??= drain(paintSedge()))
   const map = new THREE.DataTexture(data, width*2, height)
   map.magFilter = THREE.LinearFilter
   map.minFilter = THREE.LinearMipmapLinearFilter

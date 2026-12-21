@@ -51,7 +51,15 @@ await checkRenderer('pads', async ({ page, screen, profile }) => {
     }, id)
     await frame()
     assert.equal(await focus(), 'cup')
-    for (const target of ['race','map','story','garage','pass','events','tour']) {
+    for (const target of ['story','race','roam','garage','events']) {
+      await press(13)
+      assert.equal(await focus(), target)
+    }
+    // Valley tour and Road 624 sit under More modes (decision 4.1).
+    await press(confirm)
+    await screen('events')
+    assert.equal(await focus(), 'arena')
+    for (const target of ['drift','training','tour']) {
       await press(13)
       assert.equal(await focus(), target)
     }
@@ -64,12 +72,14 @@ await checkRenderer('pads', async ({ page, screen, profile }) => {
     await press(8)
     assert.equal(await page.locator('h2').isVisible(), true)
     await press(back)
-    await screen('home')
+    await screen('events')
     assert.equal(await focus(), 'tour')
     // Enter Road 624 without a mouse. Prove a full return path from a
     // moving car to the previous menu, including independent sky settings.
-    await press(13)
-    assert.equal(await focus(), 'trial')
+    for (const target of ['map','pass','trial']) {
+      await press(13)
+      assert.equal(await focus(), target)
+    }
     await press(confirm)
     await screen('trial')
     assert.equal(await focus(), 'race')
@@ -115,10 +125,12 @@ await checkRenderer('pads', async ({ page, screen, profile }) => {
     await press(confirm)
     await screen('trial')
     await press(back)
-    await screen('home')
+    await screen('events')
     assert.equal(await focus(), 'trial')
-    await press(12)
-    assert.equal(await focus(), 'tour')
+    for (const target of ['pass','map','tour']) {
+      await press(12)
+      assert.equal(await focus(), target)
+    }
     console.log(id, 'Road 624, change sky, drive, pause, return passed')
     await press(confirm)
     await screen('tour')
@@ -249,7 +261,9 @@ await checkRenderer('pads', async ({ page, screen }) => {
   assert.match(await page.locator('[data-act="arena-view"]').textContent(), /Split screen/)
   await page.locator('[data-act="play-field"]').click()
   await screen('field')
-  assert.equal(await page.locator('.arena-hud.pair.split').count(), 2)
+  // Split screen draws the profile's layout (t3/split-layout): side by side by default.
+  assert.equal(await page.locator('.arena-hud.pair.side').count(), 2)
+  assert.equal(await page.locator('.arena-divider[data-layout="side"]').count(), 1)
   await hold(0, throttle[0], 1)
   await hold(1, throttle[1], 1)
   await page.waitForFunction(() => document.querySelector('.seat-1 [data-ring="clock"]')?.textContent < '1:25')

@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { farmGrain } from './farm-grain'
 import type { Frame } from './farm-kit'
@@ -138,7 +139,7 @@ class Shell {
     g.setAttribute('surface',new T.Float32BufferAttribute(this.surfaces,1))
     g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2))
     g.setIndex(this.indices)
-    g.computeVertexNormals()
+    fastNormals(g)
     const mesh = new T.Mesh(g,finish(p.kit.light))
     mesh.name = 'Sæbólskirkja · concrete and glazing'
     p.kit.add(mesh)

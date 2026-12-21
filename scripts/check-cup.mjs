@@ -82,6 +82,9 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
     }
   }
   await checkRoute(defaults)
+  // Three confirms start a round: the Cup door opens on Start (decision 3.5).
+  assert.equal(await focused(),'cup-start')
+  await action('choose-takeoff').focus()
   assert.equal(await focused(),'choose-takeoff')
   const move = async (button,target) => {
     await key(button)

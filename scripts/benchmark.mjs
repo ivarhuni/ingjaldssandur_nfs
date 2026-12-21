@@ -112,6 +112,7 @@ try {
       60000+Math.ceil(circuit.length*1000/9)
     await page.evaluate(({data,bench,gpu,pixels})=>{
       sessionStorage.setItem('sandur.driver-ready','1')
+      sessionStorage.setItem('sandur.arrived','1')
       if(bench) sessionStorage.setItem('sandur.bench','1')
       else sessionStorage.removeItem('sandur.bench')
       if(gpu) sessionStorage.setItem('sandur.bench.gpu','1')
@@ -130,7 +131,11 @@ try {
       const selected=(await page.locator('.loadout [data-act="garage"]').textContent()).trim()
       if(selected!==model) throw new Error('Expected '+model+' in the garage, got '+selected)
     }
-    if(trial) await page.locator('[data-act="trial"]').click()
+    if(trial) {
+      // Time trial sits under More modes (decision 4.1).
+      await page.locator('[data-act="events"]').first().click()
+      await page.locator('#ui [data-act="trial"]').click()
+    }
     if(grid) {
       // Give the selected course the same time in the menu on each visit.
       // Both endpoints are in the page so driver transport time is excluded.

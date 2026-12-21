@@ -231,3 +231,12 @@ test('circuits and the descent keep independent skies across game sessions',()=>
   const legacy=readProfile('{"light":"day"}')
   assert.deepEqual([legacy.light,legacy.trialLight],['day','sunset'])
 })
+
+// Design section 6, test 14: the split layout rides in the existing profile key.
+test('14: two players split side by side by default; each layout round-trips; junk and old saves read side by side',()=>{
+  assert.equal(readProfile(null).split,'side')
+  assert.equal(readProfile('{"camera":1}').split,'side')
+  for(const split of ['side','stack','dynamic'] as const)
+    assert.equal(readProfile(JSON.stringify({...readProfile(null),split})).split,split)
+  for(const split of ['top',3,null,{},'Side'])assert.equal(readProfile(JSON.stringify({split})).split,'side')
+})

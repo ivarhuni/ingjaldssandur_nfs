@@ -10,6 +10,7 @@ import { Race } from '../src/race'
 import { makePiecePose, pieceKinds, type PieceSpec } from '../src/set-piece'
 import { road624 } from '../src/road-624'
 import { makeTrackFrame, racingTracks, tracks } from '../src/tracks'
+import type { Handicap } from '../src/handicap'
 import type { Drive, Track } from '../src/types'
 
 // Shared checks for the course cards: the G3 lap with the accelerator held
@@ -71,10 +72,12 @@ const inside = (track: Track, spec: PieceSpec, distance: number) => {
 }
 
 // G3: a two-lap Rookie race, twelve cars, Corner assist, the accelerator
-// held, at 120 Hz on the raced card of this track.
-export function runLap(track: Track): LapReport {
+// held, at 120 Hz on the raced card of this track. A handicap boosts the
+// player alone; the rivals keep their stock cars and plans.
+export function runLap(track: Track, handicap: Handicap = 0): LapReport {
   const pieces = courseCard(track)?.pieces ?? []
-  const race = new Race({ ...track, laps: 2 }, cars[0], makeTune(cars[0]), false, 'rookie', 0, true)
+  const race = new Race({ ...track, laps: 2 }, cars[0], makeTune(cars[0]), false, 'rookie', 0, true,
+    undefined, undefined, false, undefined, undefined, handicap)
   const internals = race as unknown as RaceInternals
   // Item hits off: G3 measures the course and the speed plans only, so
   // every car is checked on every piece.

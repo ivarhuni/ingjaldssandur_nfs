@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { activeGraphics } from './graphics'
+import { fixtureOffset } from './open-scenery'
 import { airRaceGates } from './air-race-gates'
 import { airstrip } from './airstrip'
 import type { SkyLight } from './sky'
@@ -40,8 +41,9 @@ export function raceBeacons(land: ReturnType<typeof terrainFor>, light: SkyLight
   for (let i = 0; i < pairs; i++) {
     // Move the pair by the 100 m braking board a few metres north.
     const along = 4 + i * ((airstrip.length - 8) / (pairs - 1)) + (i === 19 ? 6 : 0)
-    for (const side of [-1,1]) {
-      const offset = airstrip.width / 2 + (i === 0 ? 7.2 : 1.4)
+    for (const side of [-1,1] as const) {
+      const base = airstrip.width / 2 + (i === 0 ? 7.2 : 1.4)
+      const offset = fixtureOffset(land.track,along-airstrip.start,side,base,2.25)
       const { x, z } = runway.at(along, offset * side)
       const y = land.height(x,z)
       const lens = i < 2 || i >= pairs - 3 ? 0xff922d : 0xbcfaff

@@ -36,11 +36,11 @@ async function launch(executablePath,light,car,winter){
       localStorage.setItem('need-for-sandur.v1',JSON.stringify(settings))
       sessionStorage.setItem('sandur.plate-seed','624')
       sessionStorage.setItem('sandur.driver-ready','1')
+      sessionStorage.setItem('sandur.arrived','1')
     },{light,roamLight:light,car,winter,quality:'auto'})
     await page.reload()
     await home()
     await page.evaluate(()=>document.fonts.ready)
-    await click('events')
     await click('roam')
     await page.evaluate(()=>{
       window.fieldLaunch=new Promise(resolve=>{

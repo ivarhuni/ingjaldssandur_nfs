@@ -12,6 +12,8 @@ export interface Car {
  topSpeed: number // km/h
  acceleration: number // base m/s²
  grip: number // ~1
+ // The engine of a borrowed ride that sits in this car's place.
+ voice?: 'quad'|'six'|'sled'
 }
 export interface Tune extends Parts {
  paint:string
@@ -38,6 +40,8 @@ export interface Vehicle {
   emission:Vector4
  }
  resetMotion?:()=>void
+ // Every moving part back as it was built, not just at rest as on Retry.
+ renew?:()=>void
  update:(dt:number,speed:number,steer:number,brake:boolean,boost:boolean,motion?:boolean,twist?:number,gridRpm?:number)=>void
 }
 export interface VehicleModel extends Vehicle {
@@ -52,6 +56,7 @@ export interface TrackFrame {
  curvature:number // signed 1/radius, positive for right turns
 }
 export interface Track {
+ openSides?:true
  lat:number
  lon:number
  id:string
@@ -77,9 +82,24 @@ export interface Drive {
  handbrake:boolean
  item?:boolean // consume held power on press, never on repeated ticks
  itemBack?:boolean // rear aim sampled with the item press
+ // Left out unless true, like itemBack.
+ itemNext?:boolean // edge: the next pocket comes to the front
+ itemHold?:boolean // fire button still down, timed by the host
+ itemAuto?:boolean // this seat's device has no switch button, so the game switches
  shiftUp:boolean // edge (single simulation step)
  shiftDown:boolean
  reset:boolean // edge
+}
+// What a button or a key can be bound to: not the two states read from them.
+export type DriveControl = Exclude<keyof Drive,'itemHold'|'itemAuto'>
+// on: sideways with the tyres loaded, so a tap of the handbrake on a straight
+// is none. tier is the spark earned so far; released counts the seconds since
+// a slide with a spark ended, and releasedTier names that spark.
+export interface SlideState {
+ on:boolean
+ tier:0|1|2|3
+ released:number
+ releasedTier:0|1|2|3
 }
 export interface Racer {
  car:Car
@@ -91,7 +111,14 @@ export interface Racer {
  brake:boolean
  boost:boolean
  finished:number|null // seconds
+ // The loaded slide this car is in, when its own Race drives it. A rival
+ // that follows a plain line has none.
+ slide?:SlideState
  // A hit reaction and seconds since it began, mirrored from the items.
  reaction?:ReactionMark|null
  react?:number
+ // A boosted seat's factor (src/handicap.ts), 1 for everyone else.
+ readonly wind?:number
+ // Engine speed, 900 to 7200, for a car that someone else drives on the network.
+ rpm?:number
 }

@@ -1,6 +1,6 @@
 import { tr } from './i18n'
 import { actionLabel, keyName, type Action, type Inputs } from './input'
-import type { Drive } from './types'
+import type { Drive, DriveControl } from './types'
 
 export type StoryHero = 'aron'|'joi'
 type Pad = Inputs['devices'][number]
@@ -97,11 +97,14 @@ export abstract class LocalSeats {
       for(const a of ['steer','throttle','brake','clutch'] as const) sample[a]=this.input.padValue(pad,a)
       for(const a of ['item','reset','boost','handbrake'] as const)
         sample[a]=this.input.padValue(pad,a)>=(previous[a] ? .35 : .55)
+      if(sample.item)sample.itemHold=true
+      if(this.input.padValue(pad,'itemNext')>=(previous.itemNext ? .35 : .55))sample.itemNext=true
     } else {
       const table=this.table(station)
       let left=false, right=false
       for(const [key,a] of Object.entries(table)) {
-        const tap=a==='item'||a==='reset'
+        if(a==='item' && this.keys.down(key))sample.itemHold=true
+        const tap=a==='item'||a==='reset'||a==='itemNext'
         if(!(tap ? this.keys.taps.has(key) : this.keys.down(key)))continue
         if(a==='left')left=true
         else if(a==='right')right=true
@@ -131,9 +134,22 @@ export abstract class LocalSeats {
     // Keyboard taps are already rising edges. A second fast tap while the
     // other player is holding the same button must still count.
     const keyboard=typeof station==='string'
-    return {...state, boost:state.boost && !this.waitBoost[index],
+    const drive:Drive={...state, boost:state.boost && !this.waitBoost[index],
       item:!confirmed && !!state.item && (keyboard || !previous.item),
       reset:state.reset && (keyboard || !previous.reset)}
+    if(drive.itemNext && (confirmed || !keyboard && previous.itemNext))delete drive.itemNext
+    return drive
+  }
+
+  // Whether this seat has a switch button of its own.
+  protected switches(station:Station) {
+    if(typeof station!=='string') {
+      const pad=this.pad(station)
+      return !!pad && this.input.canSwitch(pad)
+    }
+    const table=this.table(station)
+    for(const code in table)if(table[code]==='itemNext')return true
+    return false
   }
 
   dispose() { this.keys.dispose() }
@@ -151,10 +167,15 @@ export class StoryControls extends LocalSeats {
 
   constructor(input:Inputs, readonly hero:StoryHero, coop:boolean) {
     super(input,coop)
+    this.left.KeyB='itemBack'
+    this.right.KeyN='itemBack'
     // Each shared-keyboard seat gets two height keys beside its own hand.
     // They are read while held and never send a shift edge.
     Object.assign(this.left,{KeyE:'shiftUp',KeyQ:'shiftDown'})
     Object.assign(this.right,{Quote:'shiftUp',Slash:'shiftDown'})
+    // A Cup race in the Saga: the pockets' keys, as in split screen.
+    Object.assign(this.left,{KeyB:'itemBack',KeyF:'itemNext'})
+    Object.assign(this.right,{KeyN:'itemBack',Comma:'itemNext'})
     this.keys.onThrottle=pad=>{this.freshPedal=coop || pad<.25}
     this.resume()
   }
@@ -165,6 +186,19 @@ export class StoryControls extends LocalSeats {
     super.resume()
   }
 
+  // Each hero's own pedal, also while nobody drives: a film answers both.
+  // Alone, the other hero has no pedal.
+  private alone=0
+  get heroPedals():Record<StoryHero,number> {
+    const [first,second]=this.coop?this.disconnected?[0,0]:this.previous.map(d=>d.throttle):[this.alone,0]
+    return this.hero==='aron'?{aron:first,joi:second}:{aron:second,joi:first}
+  }
+
+  /** Each seat's pedal this frame, the driver's first, like the keys a page
+      shows for them. Alone, the one pedal is the drive's. */
+  get pedals():readonly boolean[]|undefined {
+    return this.coop?[this.driving,1-this.driving].map(i=>this.previous[i].throttle>=.45):undefined
+  }
   get driver() { return this.driving===0 ? this.hero : other(this.hero) }
   get helper() { return other(this.driver) }
   // The seats whose page pedal was held in from before the page; seat 0
@@ -199,7 +233,7 @@ export class StoryControls extends LocalSeats {
   // boost) name the helper's and every other action the driver's.
   // The two shift actions name the height axis (P12): a pad's stick, or
   // the keys a keyboard seat holds for it.
-  label(action:keyof Drive,seat?:'driver'|'helper') {
+  label(action:DriveControl,seat?:'driver'|'helper') {
     const stick=action==='shiftUp'||action==='shiftDown' ?
       tr('Stick ','Pinni ')+(action==='shiftUp'?'↑':'↓') : undefined
     if(!this.coop) {
@@ -269,8 +303,38 @@ export class StoryControls extends LocalSeats {
       releasePedal:!this.coop && down && !state.pedal}
   }
 
+  // Two people in one race car: the driver steers, either pedal goes, and
+  // either seat fires, aims behind and switches, so the helper can look after
+  // the pockets. Read once per simulation tick; a press lasts one.
+  raceDrive():Drive {
+    const merged=this.input.drive()
+    if(!this.coop)return merged
+    if(this.disconnected)return idle()
+    const seats=[this.driving,1-this.driving], [driver,helper]=seats.map(i=>this.player(i,false))
+    const drive:Drive={...driver,throttle:Math.max(driver.throttle,helper.throttle),
+      boost:driver.boost||helper.boost,item:!!(driver.item||helper.item)}
+    const shooter=driver.item ? 0 : 1
+    if(drive.item && this.aims(seats[shooter]))drive.itemBack=true
+    if(helper.itemNext)drive.itemNext=true
+    if(helper.itemHold)drive.itemHold=true
+    if(!seats.some(i=>this.switches(this.seats[i])))drive.itemAuto=true
+    this.keys.taps.clear()
+    return drive
+  }
+
+  private aims(index:number) {
+    const station=this.seats[index]
+    if(typeof station!=='string') {
+      const pad=this.pad(station)
+      return !!pad && this.input.padValue(pad,'itemBack')>=.55
+    }
+    const table=this.table(station)
+    return Object.keys(table).some(code=>table[code]==='itemBack' && this.keys.down(code))
+  }
+
   frame(merged:Drive, driving:boolean, confirmed=false,playing=false):StoryFrame {
     const {drive,helper}=this.seatFrame(merged,driving,confirmed,playing)
+    this.alone=merged.throttle
     const pedal=!this.coop?merged.throttle:this.disconnected?0:
       Math.max(this.previous[0].throttle,this.previous[1].throttle)
     const go=this.pedalArmed && pedal>=.45

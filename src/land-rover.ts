@@ -5,6 +5,7 @@ import { BodyMesh, mix, type P } from './body-mesh'
 import { lampGlow } from './body-glow'
 import { lens, lensUV, roadLamps } from './road-lamps'
 import { makeExhaust } from './exhaust'
+import { repaintable } from './plate-repaint'
 import { roadExhaust } from './road-exhaust'
 import { fitSpoiler } from './road-spoilers'
 import { atlas, brandUV, makeLivery } from './body-livery'
@@ -20,7 +21,7 @@ const side = .838
 // The 88-inch Series III has separate front wings, a recessed radiator,
 // and a removable roof above the high tub. Dimensions follow the 1975
 // Leyland brochure. Arches, track and aero are the Sandur racing conversion.
-export function roverBody(car:Car, tune:Tune) {
+export function* roverBody(car:Car, tune:Tune) {
   const root = new T.Group()
   root.name = car.make + ' ' + car.model
   const shell = new T.Group()
@@ -76,6 +77,7 @@ export function roverBody(car:Car, tune:Tune) {
 
   // Ladder chassis, differential housings, running boards and undertray.
   stripe(black,0,.456,0,1.25,.233,3.29)
+  yield
   for(const axle of [front,rear]) {
     stripe(carbon,0,.351,axle,1.53,.111,.12)
     g.oval(black,[0,.336,axle],.18,.14,.16,12)
@@ -108,6 +110,7 @@ export function roverBody(car:Car, tune:Tune) {
   const bonnet=(x:number,z:number):P=>[x*.476,1.096-.042*x**4+.037*z,-1.647+1.043*z]
   g.grid(paint,20,4,(u,v)=>bonnet(2*u-1,v))
   g.grid(paint,20,1,(u,v)=>{const p=bonnet(2*u-1,0);p[1]-=.082*v;return p})
+  yield
   for(const s of sides) {
     g.grid(paint,4,1,(u,v)=>{const p=bonnet(s,u);p[1]-=.064*v;return p})
     g.grid(accent,2,3,(u,v)=>{const p=bonnet(s*(.582+u*.092),v);p[1]+=.003;return p})
@@ -164,8 +167,8 @@ export function roverBody(car:Car, tune:Tune) {
 
   // A hand-painted door roundel, broken hill ribbon and two gold sashes.
   // Only the top row of the vehicle's private livery atlas is repurposed.
-  if(livery) {
-    const c = (livery.image as HTMLCanvasElement).getContext('2d')!
+  const paintDoors=(sheet:T.Texture)=>{
+    const c = (sheet.image as HTMLCanvasElement).getContext('2d')!
     for (const s of sides) {
       const x=(px:number)=>s>0?1536-px:px
       c.save()
@@ -204,7 +207,12 @@ export function roverBody(car:Car, tune:Tune) {
       c.fillRect(0,735,1536,16)
       c.restore()
     }
+    return sheet
   }
+  if(livery) repaintable(paintDoors(livery),()=>{
+    const sheet=makeLivery(car,tune,'88')
+    return sheet && paintDoors(sheet)
+  })
   // All visible faces use the touring cars' pane space. The rubber
   // returns to the metal behind the pane and stays out of the cabin.
   const paneUV=(u:number,v:number):[number,number]=>[1+u,v]
@@ -251,6 +259,7 @@ export function roverBody(car:Car, tune:Tune) {
   stripe(paint,0,1.165,-.546,1.596,.143,.121)
   if(high) stripe(cream,0,1.464,1.654,1.548,.583,.081)
   else stripe(cream,0,1.497,1.654,1.584,.562,.081)
+  yield
   for (const s of sides) {
     // Sliding split door window, upright B pillar and exposed hinges.
     g.grid(vinyl,2,1,(u,v)=>[s*.84,mix(.432,1.106,v),mix(-.598,.646,u)],
@@ -329,6 +338,7 @@ export function roverBody(car:Car, tune:Tune) {
       mix(-.467+depth,1.726-depth,v)]
   }
   g.grid(cream,36,high ? 1 : 3,(u,v)=>roofPoint(u,v))
+  yield
   for(const end of [0,1]) {
     if(high) {
       g.grid(cream,36,3,(u,v)=>roofPoint(u,end,v*Math.PI*.5))
@@ -373,6 +383,7 @@ export function roverBody(car:Car, tune:Tune) {
   stripe(paint,0,1.121,1.729,.887,1.245,.018)
   if(!high) stripe(rubber,0,1.494,1.742,.802,.429,.013)
   windowPanel(0,1.494,1.752,.766,.395,.012)
+  yield
   for (const s of sides) {
     if(!high) stripe(black,s*.624,1.496,1.699,.234,.434,.024)
     windowPanel(s*.624,1.496,1.714,.207,.404,.013,.032)
@@ -413,6 +424,7 @@ export function roverBody(car:Car, tune:Tune) {
   const profile = [[.223,1.778],[.334,1.779],[.364,1.803],[.364,1.979],[.335,1.999],[.233,2.004],[.214,1.987],[.212,1.79]]
   // Half-rings retain the 40-sided outline at the detail switch.
   const arcs=high ? 2 : 1
+  yield
   for(let i=1;i<profile.length;i++) {
     const a=profile[i-1],b=profile[i]
     for(let j=0;j<arcs;j++) g.grid(rubber,40/arcs,1,(u,v)=>

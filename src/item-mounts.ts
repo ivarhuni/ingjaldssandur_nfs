@@ -15,28 +15,30 @@ import { makeVehicle } from './vehicle'
 // would hide the car ahead. test/item-mounts.test.ts holds every rule.
 const tow=.3
 const handSet:Record<Car['id'],MountFit>={
+  // The road cars' forks reach .575 m forward from the tail anchor. Leave
+  // room for the return of the rear valance under the bumper.
   // Feet on the roof skin, just ahead of the hatch spoiler.
-  cx30:{height:1.481, z:.3, halfSpan:.64, tail:[0,tow,2.87], openSill:true, hoop:{y:tow, z:2.52, scale:.9}},
+  cx30:{height:1.481, z:.3, halfSpan:.64, tail:[0,tow,2.92], openSill:true, hoop:{y:tow, z:2.57, scale:.9}},
   // Feet on the estate's own roof rails.
   volvo:{height:1.483, z:.16, halfSpan:.64, tail:[0,tow,3.07], openSill:true, hoop:{y:tow, z:2.72, scale:.9}},
-  lancer:{height:1.332, z:.1, halfSpan:.64, tail:[0,tow,2.81], openSill:true, hoop:{y:tow, z:2.45, scale:.9}},
+  lancer:{height:1.332, z:.1, halfSpan:.64, tail:[0,tow,2.86], openSill:true, hoop:{y:tow, z:2.5, scale:.9}},
   // Feet on the wagon's roof rails.
-  legacy01:{height:1.458, z:.16, halfSpan:.64, tail:[0,tow,3.01], openSill:true, hoop:{y:tow, z:2.66, scale:.9}},
-  legacy03:{height:1.362, z:.16, halfSpan:.64, tail:[0,tow,2.99], openSill:true, hoop:{y:tow, z:2.63, scale:.9}},
-  corolla:{height:1.382, z:.2, halfSpan:.64, tail:[0,tow,2.81], openSill:true, hoop:{y:tow, z:2.46, scale:.9}},
+  legacy01:{height:1.458, z:.16, halfSpan:.64, tail:[0,tow,3.06], openSill:true, hoop:{y:tow, z:2.71, scale:.9}},
+  legacy03:{height:1.362, z:.16, halfSpan:.64, tail:[0,tow,3.04], openSill:true, hoop:{y:tow, z:2.69, scale:.9}},
+  corolla:{height:1.382, z:.2, halfSpan:.64, tail:[0,tow,2.86], openSill:true, hoop:{y:tow, z:2.51, scale:.9}},
   // Feet on the roof rails, clear of the hatch spoiler.
-  cx3:{height:1.47, z:.2, halfSpan:.64, tail:[0,tow,2.79], openSill:true, hoop:{y:tow, z:2.44, scale:.9}},
+  cx3:{height:1.47, z:.2, halfSpan:.64, tail:[0,tow,2.86], openSill:true, hoop:{y:tow, z:2.51, scale:.9}},
   // Over the front seats, ahead of the raised rear roof.
   rover:{height:1.959, z:-.2, halfSpan:.64, tail:[0,.45,2.52], openSill:true, hoop:{y:tow, z:2.31, scale:1}},
   // Every Massey: on the cab roof between the post and the rear rail, clear
   // of the stack, beacon and wing.
-  massey:{height:2.612, z:.78, halfSpan:.675, tail:[0,.55,2.75], openSill:true, hoop:{y:tow, z:2.55, scale:1}},
+  massey:{height:2.612, z:.78, halfSpan:.675, tail:[0,.55,2.8], openSill:true, hoop:{y:tow, z:2.55, scale:1}},
   // Feet on the Fjall's roof rails, above its beacon and lamp bar.
-  'massey-rally':{height:2.941, z:.7, halfSpan:.675, tail:[0,.55,2.75], openSill:true, hoop:{y:tow, z:2.55, scale:1}},
-  'massey-rod':{height:2.187, z:.8, halfSpan:.675, tail:[0,.55,2.75], openSill:true, hoop:{y:tow, z:2.61, scale:1}},
+  'massey-rally':{height:2.941, z:.7, halfSpan:.675, tail:[0,.55,2.8], openSill:true, hoop:{y:tow, z:2.55, scale:1}},
+  'massey-rod':{height:2.187, z:.8, halfSpan:.675, tail:[0,.55,2.8], openSill:true, hoop:{y:tow, z:2.61, scale:1}},
   'massey-super':{height:2.543, z:.8, halfSpan:.675, tail:[0,.55,2.75], openSill:true, hoop:{y:tow, z:2.53, scale:1}},
   // Forward on the cab, so the launcher's bell clears the raised air brake.
-  'massey-max':{height:2.346, z:.48, halfSpan:.675, tail:[0,.55,2.83], openSill:true, hoop:{y:tow, z:2.47, scale:1}},
+  'massey-max':{height:2.346, z:.48, halfSpan:.675, tail:[0,.55,2.85], openSill:true, hoop:{y:tow, z:2.5, scale:1}},
   // Side cases at the rider's hips; their frame crosses over the tail cowl,
   // behind the rider. Cases and hitch bank with the bike (mountCarrier), so
   // at full lean the lowest case still clears the road by 0.1 m.

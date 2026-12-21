@@ -5,7 +5,8 @@ const key='sandur.story.valley.v1'
 export class ValleyJournal {
   private records=new Map<AtlasId,number>()
   last:AtlasId='year'
-  constructor(private ids:readonly AtlasId[],private store:()=>StorageSlot=()=>localStorage) {
+  constructor(private ids:readonly AtlasId[],private store:()=>StorageSlot=()=>localStorage,
+    private readonly onFirst?:(id:Exclude<AtlasId,'year'>)=>void) {
     try {
       const data=JSON.parse(store().getItem(key)??'null')
       if(ids.includes(data?.last))this.last=data.last
@@ -21,10 +22,11 @@ export class ValleyJournal {
   visit(target:AtlasId) {this.last=target; this.save()}
   finish(id:AtlasId,score=0) {
     if(id==='year')return
-    const best=this.records.get(id)??0
-    if(this.records.has(id) && best>=score)return
+    const first=!this.records.has(id),best=this.records.get(id)??0
+    if(!first && best>=score)return
     this.records.set(id,Number.isFinite(score)?Math.max(best,Math.round(score)):best)
     this.save()
+    if(first)this.onFirst?.(id)
   }
   private save() {
     try { this.store().setItem(key,JSON.stringify({last:this.last,records:Object.fromEntries(this.records)})) }

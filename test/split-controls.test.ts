@@ -61,6 +61,34 @@ test('shared keyboard drives, slides, boosts, recovers and throws independently 
   assert.deepEqual(input.actions(true),['pause'],'restore the personal keyboard remap on exit')
 })
 
+test('each seat switches its own items, and a seat without a button gets the automatic pick',()=>{
+  const {start,key,tap}=fixture()
+  const {controls,read}=start()
+  assert.match(controls.hint(0),/Switch F/)
+  assert.match(controls.hint(1),/Switch ,/)
+  tap('KeyF')
+  let [a,b]=read()
+  assert.ok(a.itemNext && !b.itemNext && !a.itemAuto && !b.itemAuto)
+  tap('Comma');key('KeyF')
+  ;[a,b]=read()
+  assert.ok(a.itemNext && b.itemNext)
+  ;[a,b]=read()
+  assert.ok(!a.itemNext && !b.itemNext,'a hold does not repeat')
+  controls.dispose()
+  const pro=pad(0,'Nintendo Switch Pro Controller'), solo=pad(1,'Joy-Con (L)')
+  const two=fixture(pro,solo)
+  const seats=two.start()
+  pro.axes[2]=-.7
+  const one=seats.controls.devices[0]==='Switch Pro' ? 0 : 1, other=one ? 0 : 1
+  const drives=seats.read()
+  assert.ok(drives[one].itemNext && !drives[one].itemAuto)
+  assert.ok(drives[other].itemAuto && !drives[other].itemNext)
+  assert.ok(!seats.read()[one].itemNext)
+  assert.match(seats.controls.hint(one),/Switch D-pad →/)
+  assert.doesNotMatch(seats.controls.hint(other),/Switch (?!Pro)/)
+  seats.controls.dispose()
+})
+
 test('live rear aim stays local to each keyboard seat without changing an earlier throw',()=>{
   const {start,key,tap}=fixture()
   const {controls,read}=start()

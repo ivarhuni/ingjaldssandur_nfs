@@ -134,6 +134,8 @@ export class ValleyDrive implements FieldMode {
   private readonly signs
   private readonly hud
   private closed=false
+  private travelled=0
+  get metres() {return this.travelled}
   constructor(private readonly ctx:FieldContext,target:AtlasId,from:AtlasId|undefined,done:readonly AtlasId[],
     private readonly arrive:(id:AtlasId)=>void,confirm:()=>string,parts:ValleyParts=sceneParts) {
     this.route=new ValleyRoute(target)
@@ -165,7 +167,10 @@ export class ValleyDrive implements FieldMode {
     }
     const controls=route.controls(dt,run,destinationInput(input))
     this.signs(dt,run.x,run.z)
+    const {x,z}=run
     drive.update(dt,controls)
+    // A reset places the car back on the road without driving there.
+    if(!controls.reset)this.travelled+=Math.hypot(run.x-x,run.z-z)
     route.observe(run)
     this.hud.update()
   }

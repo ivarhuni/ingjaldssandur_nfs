@@ -232,10 +232,11 @@ test('the jump, the landing and the loop each reach the impact bus once', t => {
   const layers:StuntLayers = {
     impact:(_t,kind,intensity)=>{ assert.ok(intensity>.5 && intensity<=1); heard.push(kind) },
     setPiece:(_t,kind,seconds,strength)=>{ assert.ok(strength>0 && seconds>=0); heard.push(kind) },
+    splash:(_t,intensity,pan)=>{ assert.ok(intensity>.25 && intensity<=1 && Math.abs(pan)<=1); heard.push('splash') },
   }
   const sound = StuntSound.for(studio,{} as AudioNode,brekka,layers)!
   const speed = 48
   for (let i=0; i/60*speed < brekka.length; i++) sound.update(driver(i/60*speed,speed),1/60,i/60)
-  assert.deepEqual(heard,['jump','landing','loop','jump','landing'])
+  assert.deepEqual(heard,['jump','landing','loop','splash','jump','landing'])
   sound.stop(100)
 })

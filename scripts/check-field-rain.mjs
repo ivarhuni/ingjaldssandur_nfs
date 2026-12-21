@@ -66,8 +66,11 @@ async function run({page,click,screen,action,key,shot,profile}) {
   }
 
   async function enter(mode,sky,beach=false) {
-    await click('events')
-    await screen('events')
+    // Free roam is on home; the other field modes sit under More modes.
+    if (mode!=='roam') {
+      await click('events')
+      await screen('events')
+    }
     await click(mode)
     await screen('activity')
     if (beach) {

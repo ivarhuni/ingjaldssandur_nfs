@@ -7,7 +7,7 @@ import { guard } from '../src/item-guard'
 import { lobSpeed, mine, mineCaps, mineShot, mineTime } from '../src/item-mine'
 import { shockwave } from '../src/item-shockwave'
 import { readPowers, showPowers, validPowers } from '../src/network-powers'
-import { RaceItems, type ItemShot } from '../src/race-items'
+import { rackTime, RaceItems, type ItemShot } from '../src/race-items'
 import { racingTracks } from '../src/tracks'
 import type { Drive } from '../src/types'
 import { Group, type InstancedMesh } from 'three'
@@ -118,6 +118,8 @@ test('three per driver and ten per race: the oldest fizzles first, and a fizzlin
   const racers=[driver(100),...Array.from({length:6},(_,i)=>driver(1500+i*100))]
   const items=new RaceItems(brekka,racers)
   for(let i=0;i<4;i++){
+    // The fire gap passes before each drop, so the last one is still fresh.
+    ticks(items,rackTime.gap+dt)
     items.states[0].held='mine'
     items.step(dt,back)
     racers[0].distance+=20

@@ -86,6 +86,33 @@
   .lan-grid:has(li:nth-child(9)) li {height:max(21px,2.57vh)}
 }
 
+/* In the menu's shell (decision 6.6): the world's soft view behind a scrim,
+   the shared heading and hint line, one slab under the focused row. */
+[data-screen="lan"] #world::after {
+  background:linear-gradient(96deg,#030e1d 4%,#051527fc 31%,#061120c2 47%,#06112022 74%);
+}
+.lan-menu.lan-shelled {background:none}
+.lan-shelled .lan-options[data-slab] > :is(.adjust,.wind-control,.action) {position:relative}
+.lan-shelled .lan-options[data-slab] > :is(.adjust,.wind-control,.action) > * {position:relative;z-index:1}
+.lan-shelled .lan-options[data-slab] > :is(.adjust,.wind-control):focus {background:transparent;box-shadow:none}
+.lan-shelled .lan-options[data-slab] > .room-wait {position:relative;z-index:1}
+.lan-shelled .lan-options[data-slab] > .room-wait:focus {background:transparent;outline:none;color:white}
+.lan-shelled .lan-options > .slab::before {transform:skewX(-8deg);box-shadow:inset .3vw 0 white,0 .6vh 2.6vh -.8vh #ff4c2599}
+.lan-shelled .lan-options > .slab::after {display:none}
+/* The options end before the bonnet and the plate of the car the world
+   publishes (--car-*, src/menu-world.ts), as on the Graphics page. */
+@media (orientation:landscape) {
+  .lan-shelled .lan-layout {grid-template-columns:min(42%,max(20rem,calc(var(--car-x,100vw) + var(--car-w,0px)*.08 - var(--pad) - 1.2vw))) 47%}
+}
+@media (orientation:portrait) {
+  [data-screen="lan"] #world::after {background:#061120f0}
+}
+/* A short window keeps every row above the hint line; the note about the mode gives way. */
+@media (orientation:landscape) and (max-height:460px) {
+  .lan-shelled .lan-layout:has(.lan-grid) {bottom:10.5vh}
+  .lan-shelled .lan-layout:has(.lan-grid) .lan-options > p:not([class],[role]) {display:none}
+}
+
 /* Reuse the field finish menu with one results column in the open space. */
 .overlay:has(.lan-results) {
   right:var(--pad);max-height:94vh;display:grid;grid-template-columns:41% 54%;

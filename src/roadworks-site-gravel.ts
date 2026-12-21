@@ -1,19 +1,19 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { SiteContext } from './roadworks-site'
 import { gravelTexture } from './road-gravel'
+import { paleStone } from './roadworks-fx'
 
 const smooth=T.MathUtils.smoothstep
 const side=22, length=34, count=(side+1)*(length+1)
-const earth=new T.Color(0x6c4632), scoured=new T.Color(0x50443c)
-const basalt=new T.Color(0x69635f), fines=new T.Color(0xb29777)
+const earth=new T.Color(0x6c4632), scoured=new T.Color(0x7d7062)
+const basalt=new T.Color(0xb3ab9d), fines=new T.Color(0xb29777)
 export const stone=[0x514e4b,0x767069,0x827468,0x595250,0x45464a]
-export const scoopRelease=.68
 const grit=[0x877568,0xb4a18b,0x8e7e6e,0xa2907a]
-const mud=[0x594031,0x8e6041,0x654333,0x633729]
 
 // The washout is staged above the ordinary drivable 624 ribbon. The
-// roller reveals the real road behind its drum. No old mesh survives
-// on top of the tyre tracks when a family returns to the repaired patch.
+// roller reveals the real road behind its drum. Each hole runs a stage
+// value from 0 to 6: rocks out, mud out, stone in, gravel, blade, drum.
 function bed(ctx:SiteContext,stations:readonly number[],lanes:readonly number[]) {
   const surface=new T.BufferGeometry()
   const pos=new T.BufferAttribute(new Float32Array(stations.length*count*3),3).setUsage(T.DynamicDrawUsage)
@@ -51,10 +51,10 @@ function bed(ctx:SiteContext,stations:readonly number[],lanes:readonly number[])
   ctx.root.add(mesh)
   const color=new T.Color()
   const last=stations.map(()=>-1)
-  return (step:number,target:number,work:number)=>{
+  return (holes:readonly number[])=>{
     let changed=false
     for(let p=0;p<stations.length;p++) {
-      const at=step+(p<target?1:p===target?work:0)
+      const at=holes[p]
       if(last[p]===at) continue
       last[p]=at
       changed=true
@@ -81,127 +81,72 @@ function bed(ctx:SiteContext,stations:readonly number[],lanes:readonly number[])
     }
     if(!changed)return
     pos.needsUpdate=rgb.needsUpdate=true
-    surface.computeVertexNormals()
+    fastNormals(surface)
     mesh.visible=last.some(n=>n<6)
   }
 }
 
-// Work phase doubles as the particle clock. Pausing or returning to a
-// checkpoint cannot leave an old cloud hanging over a new vehicle.
-function gritCloud(ctx:SiteContext) {
-  const pixels=new Uint8Array(32*32*4).fill(255)
-  for(let i=0;i<1024;i++) {
-    const edge=Math.hypot(i%32-15.5,Math.floor(i/32)-15.5)/16
-    pixels[4*i+3]=255*(1-smooth(edge,.05,.985))*(.75+.16*Math.sin(i*84))
-  }
-  const map=new T.DataTexture(pixels,32,32)
-  map.magFilter=map.minFilter=T.LinearFilter
-  map.needsUpdate=true
-  const position=new T.BufferAttribute(new Float32Array(36*3),3).setUsage(T.DynamicDrawUsage)
-  const rgba=new T.BufferAttribute(new Float32Array(36*4),4).setUsage(T.DynamicDrawUsage)
-  const geo=new T.BufferGeometry().setAttribute('position',position).setAttribute('color',rgba)
-  const cloud=new T.Points(geo,new T.PointsMaterial({
-    size:1.64,map,vertexColors:true,transparent:true,depthWrite:false,toneMapped:false,
-  }))
-  cloud.name='624 · dust at the working edge'
-  cloud.visible=cloud.frustumCulled=false
-  ctx.root.add(cloud)
-  return (step:number,work:number,patch?:{centre:T.Vector3,right:T.Vector3,forward:T.Vector3})=>{
-    cloud.visible=false
-    if(!patch||work<=0||work>=1)return
-    const {centre:c,right,forward}=patch
-    const scrape=step<2, tip=step===2||step===3
-    let n=0
-    for(let i=0;i<position.count;i++) {
-      const born=(scrape?.255:tip?.4:.1)+(i/position.count)*(scrape?.16:tip?.41:.74)
-      const t=(work-born)/.24
-      if(t<0||t>=1)continue
-      const angle=2.41*i
-      const x=Math.cos(angle)*(.75+1.25*t)
-      const z=(scrape?-.5:tip?-.87:-2.55+5.1*smooth(born,.06,.96))+.56*Math.sin(angle)
-      const y=(tip?.37:.17)+t*(.37+.33*Math.sin(i*2.17))
-      position.setXYZ(n,c.x+x*right.x+z*forward.x,c.y+z*forward.y+y,c.z+x*right.z+z*forward.z)
-      rgba.setXYZW(n++,.64,.488,.347,(step===1||step===5?.075:.167)*Math.sin(t*Math.PI)*(1-smooth(work,.89,1)))
-    }
-    if(!n)return
-    geo.setDrawRange(0,n)
-    position.needsUpdate=rgba.needsUpdate=true
-    cloud.visible=true
-  }
-}
-
+// Dark rounded rocks wait in the holes; the ones lifted out pile on the
+// right shoulder. Hole B holds the boulder instead. Pale angular stone and
+// fine gravel fill the holes once Búkolla and the truck have been.
 export function repairBeds(ctx:SiteContext,stations:readonly number[],lanes:readonly number[]) {
   const updateBed=bed(ctx,stations,lanes)
-  const dust=ctx.motion===false?undefined:gritCloud(ctx)
   const patches=stations.map((s,i)=>{
     const {position,right,forward}=ctx.track.at(s)
     const centre=position.addScaledVector(right,lanes[i])
     centre.y=ctx.ground(centre.x,centre.z)
-    const spoil=centre.clone().addScaledVector(right,3.83).addScaledVector(forward,-2.96)
+    const spoil=centre.clone().addScaledVector(right,4.2-lanes[i]).addScaledVector(forward,-1.2)
     spoil.y=ctx.ground(spoil.x,spoil.z)
     return {centre,right,forward,spoil}
   })
-  const mesh=new T.InstancedMesh(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial(),stations.length*84+54)
-  mesh.name='624 · rockfall, spoil and flowing gravel'
+  const mesh=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshLambertMaterial({flatShading:true}),stations.length*64)
+  mesh.name='624 · rocks, spoil and new stone'
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.frustumCulled=false
+  mesh.castShadow=true
   ctx.root.add(mesh)
   const pose=new T.Matrix4(), size=new T.Vector3(), tilt=new T.Euler(), tint=new T.Color()
   let used=0
-  function pebble(p:typeof patches[number],x:number,y:number,z:number,r:number,a:number,hex:number) {
+  function pebble(p:typeof patches[number],x:number,y:number,z:number,r:number,a:number,hex:number,angular=false) {
     if(r<.007)return
     const {centre:c,right,forward}=p
     pose.makeRotationFromEuler(tilt.set(a*.17,a,.31*Math.sin(a)))
-    pose.scale(size.set(r*1.3,r*.91,r))
+    pose.scale(angular?size.set(r*1.2,r*.7,r*1.05):size.set(r*1.3,r*.91,r))
     pose.setPosition(c.x+x*right.x+z*forward.x,c.y+y+z*forward.y,c.z+x*right.z+z*forward.z)
     mesh.setMatrixAt(used,pose)
     mesh.setColorAt(used++,tint.setHex(hex))
   }
-  let previous=-1
-  return (step:number,target:number,work:number)=>{
-    const stamp=step*3+target+work
+  let previous=''
+  return (holes:readonly number[])=>{
+    const stamp=holes.join()
     if(stamp===previous)return
     previous=stamp
-    updateBed(step,target,work)
-    dust?.(step,work,patches[target])
+    updateBed(holes)
     used=0
     for(let i=0;i<patches.length;i++) {
-      const p=patches[i], at=step+(i<target?1:i===target?work:0)
-      const cleared=smooth(at,.29,.49), tipped=smooth(at,.74,.99)
-      const fill=smooth(at,2.42,2.77), top=smooth(at,3.44,3.82)
-      const blade=-3+6*smooth(at,4,5)
+      const p=patches[i], at=holes[i]
+      const lifted=Math.min(1,at)
       for(let j=0;j<20;j++) {
         const a=2.4*j+i*.6, distance=Math.sqrt(j/20)
         const x=Math.sin(a)*distance, z=Math.cos(a)*distance
-        const radius=(.53-.31*distance)*(.92+.22*Math.cos(1.42*j))
-        // The stones the excavator takes out stay on the shoulder.
-        pebble(p,x*1.49,.21+radius*.44,z*1.91-cleared*.74,radius*(1-cleared),a,stone[j%5])
-        const dy=p.spoil.y-p.centre.y+2.96*p.forward.y
-        pebble(p,3.83+x*.88,dy+.36*(1-distance),-2.96+z*.98,radius*tipped*.78,a,stone[j%5])
+        const radius=(.5-.28*distance)*(.92+.22*Math.cos(1.42*j))
+        // Each bite takes its share of the rocks, biggest first.
+        const out=j<lifted*20-1e-6
+        if(i!==1&&!out)pebble(p,x*1.49,.21+radius*.44,z*1.91,radius,a,stone[j%5])
+        // The rocks the excavator lifted stay on the right shoulder.
+        const dy=p.spoil.y-p.centre.y
+        const sx=(p.spoil.x-p.centre.x)*p.right.x+(p.spoil.z-p.centre.z)*p.right.z
+        if(out||i===1&&at>=1)pebble(p,sx+x*.9,dy+.3*(1-distance),-1.2+z*1.1,radius*.8,a,stone[j%5])
       }
-      if(at<2.4||at>=5)continue
-      for(let j=0;j<44;j++) {
-        const a=j*2.4, d=Math.sqrt(j/44)
-        const x=d*Math.sin(a)*1.71, z=d*Math.cos(a)*2.52
+      const fill=smooth(at,2.3,2.95), top=smooth(at,3.3,3.9)
+      if(at<2.3||at>=5)continue
+      const blade=-3+6*smooth(at,4,5)
+      for(let j=0;j<24;j++) {
+        const a=j*2.4, d=Math.sqrt(j/24)
+        const x=d*Math.sin(a)*1.6, z=d*Math.cos(a)*2.4
         const exposed=1-smooth(blade-z,-.63,.11)
-        const r=fill*exposed*(.12+.048*Math.cos(j*13.2))*(1-.62*top)
-        pebble(p,x,.06+(.56*fill+.38*top)*(1-smooth(d,.02,1))*.94,z,r,a,top>.5?grit[j%4]:stone[j%5])
-      }
-    }
-    // A short ballistic fall follows the lip of the raised bed or bucket.
-    const p=patches[target]
-    if(p&&step<4&&work>0&&work<1) {
-      const scoop=step<2, begin=scoop?scoopRelease:.36, span=scoop?.12:.33
-      const palette=step===3?grit:step===1?mud:stone
-      for(let j=0;j<54;j++) {
-        const u=(work-begin-span*j/54)/(scoop?.2:.19)
-        if(u<0||u>1)continue
-        const a=j*2.4
-        const x=scoop?3.83+.56*u*Math.sin(a):(.61+.35*u)*Math.sin(a)
-        const z=scoop?-2.96+.42*u*Math.cos(a):-.22-u*(.76+.58*Math.cos(a))
-        const h=scoop?2.1:1.59
-        const y=h*(1-u*u)+u*u*(scoop?p.spoil.y-p.centre.y:.31+.24*work)
-        pebble(p,x,y,z,(step%2?.057:.11)*(.94+.41*Math.cos(a)),a+u*6,palette[j%palette.length])
+        const r=fill*exposed*(.13+.05*Math.cos(j*13.2))*(1-.62*top)
+        pebble(p,x,.06+(.5*fill+.3*top)*(1-smooth(d,.02,1))*.94,z,r,a,top>.5?grit[j%4]:paleStone[j%4],true)
       }
     }
     mesh.count=used

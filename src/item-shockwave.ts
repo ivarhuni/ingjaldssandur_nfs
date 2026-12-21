@@ -1,6 +1,5 @@
-import { blastSizes, exposedSeat, reactionFor, shockwaveClear } from './item-core'
-import { guardRunning } from './item-guard'
-import { carHalf, spendShot, type ItemBehaviour, type ItemHost } from './item-seam'
+import { amp, blastRadius, exposedSeat, reactionFor, shockwaveClear, type Heat } from './item-core'
+import { carHalf, flames, spendShot, type ItemBehaviour, type ItemHost } from './item-seam'
 import type { ItemShot } from './race-items'
 
 // Hvellur, the shockwave (decision §2.1, §2.2; Opus card 5). A 0.25 s
@@ -19,10 +18,6 @@ export function apart(host:Pick<ItemHost,'length'>, a:{distance:number,lateral:n
   return Math.hypot(wrap(a.distance-b.distance,host.length),a.lateral-b.lateral)
 }
 
-interface ShockMemory {drawnAt:number[]}
-const freshMemory=():ShockMemory=>({drawnAt:[]})
-const memory=(host:ItemHost)=>host.memory<ShockMemory>('shockwave',freshMemory)
-
 // Projectiles on the road. Not the gatling's burst or the rocket ride,
 // which ride on their cars, and not the New Year rocket in the sky, which
 // only a Hvellur under its gold ring pops. Shots are named <kind>.<name>.
@@ -34,20 +29,25 @@ const projectile=(shot:ItemShot)=>
 // with Vörn), since incoming() skips it.
 const diving=(host:ItemHost, shot:ItemShot)=>shot.kind.startsWith('firework.') && host.warned(shot)!==undefined
 
-function burst(host:ItemHost, index:number) {
+function burst(host:ItemHost, index:number, heat:Heat, scale=1) {
   const d=host.racers[index], s=host.states[index]
   const blast=host.event('blast',index,'shockwave',d.distance,d.lateral,index)
-  blast.radius=blastSizes.shockwave!.radius
+  blast.radius=blastRadius('shockwave',amp(heat)*scale)
+  Object.assign(blast,flames(heat))
+  const radius=Math.min(20,shockwaveClear*amp(heat)*scale)
   let pops=0
   for(const shot of [...host.shots]){
-    if(!(projectile(shot) || diving(host,shot)) || apart(host,shot,d)>shockwaveClear)continue
+    if(!(projectile(shot) || diving(host,shot)) || apart(host,shot,d)>radius)continue
     host.remove(shot)
     if(pops++<shownPops)host.event('block',index,'shockwave',shot.distance,shot.lateral,shot.owner)
   }
-  const wave:ItemShot={kind:blastShot,owner:index,target:-1,distance:d.distance,lateral:d.lateral,speed:d.speed,sideSpeed:0,life:0}
+  const wave:ItemShot={kind:blastShot,owner:index,target:-1,distance:d.distance,lateral:d.lateral,speed:d.speed,sideSpeed:0,life:0,...flames(heat)}
   for(let j=0;j<host.racers.length;j++){
     if(j===index || !host.live(j))continue
-    const {reaction}=reactionFor('shockwave',apart(host,host.racers[j],d),host.helps(j),exposedSeat(host.racers[j].car?.id ?? ''))
+    const distance=apart(host,host.racers[j],d)
+    if(distance>radius)continue
+    host.popTrail?.(j,index)
+    const {reaction}=reactionFor('shockwave',distance/scale,host.helps(j),exposedSeat(host.racers[j].car?.id ?? ''),{heat})
     if(reaction)host.strike(j,wave,reaction,{reward:reaction!=='wobble'})
   }
   s.slow=s.slip=0
@@ -75,16 +75,17 @@ export const shockwave:ItemBehaviour={
     s.slow=s.slip=0
   },
   // The blast goes off on the last tick of the wind-up.
-  tick(host,index) {
-    const s=host.states[index]
-    if(s.activeLeft>0)return
-    burst(host,index)
-    if(guardRunning(host,index)){s.active='shield';s.activeLeft=s.shield}
+  tick(host,index,_dt,run) {
+    if(run.left<=0){
+      burst(host,index,run.heat,run.level>1?1.35:1)
+      if(run.level===3 && !run.pulse && _dt>0){run.pulse=true;run.left=.5}
+    }
   },
   // The wave never travels: a stray one leaves the road.
   step:()=>spendShot,
   collide() {},
   forecast:()=>-1,
+  answers:(host,index)=>incoming(host,index)<Infinity,
   // A projectile aimed at this car will be inside 12 m when the wind-up
   // ends, or two rivals are within 6 m and none of them is an assisted
   // child. Never hoarded past 700 m.
@@ -97,8 +98,7 @@ export const shockwave:ItemBehaviour={
       child||=host.helps(j)
     }
     if(close>=2 && !child)return true
-    return d.distance-(memory(host).drawnAt[index] ?? d.distance)>700
+    return d.distance-(host.states[index].rack[0]?.drawnAt ?? d.distance)>700
   },
-  drawn(host,index) {memory(host).drawnAt[index]=host.racers[index].distance},
   validShot:()=>false,
 }

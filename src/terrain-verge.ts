@@ -1,16 +1,18 @@
 import * as THREE from 'three'
 import { approach, bridge, isDescent, runout } from './descent'
+import { openScenery } from './open-scenery'
 import { cobbleGeometry, cobbleMaterial } from './loose-stones'
 import { parcels } from './farm-parcels'
-import { sedgeMaterial, sedgeShadows, sedgeTexture } from './verge-sedge'
-import { roadside } from './roadside'
+import { sedgeMaterial, sedgeShadows, sedgeSteps, sedgeTexture } from './verge-sedge'
+import { roadsideSteps } from './roadside'
 import { activeGraphics } from './graphics'
-import { wildVerge } from './wild-verge'
+import { wildVergeSteps } from './wild-verge'
 import { ranged } from './descent-scenery'
 import { onAirfieldRoad } from './airfield-fields'
 import { saebolVergeMask } from './saebol-lanes'
 import type { terrainFor } from './terrain-height'
 import type { SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 
 function generator(seed: number) {
   let state = seed | 1
@@ -23,6 +25,11 @@ function generator(seed: number) {
 }
 
 export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<number>, light: SkyLight, grain?: THREE.Texture) {
+  return drain(vergeSteps(land,time,light,grain))
+}
+
+export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<number>, light: SkyLight,
+                            grain?: THREE.Texture): Steps<THREE.Object3D[]> {
   const { track } = land
   const farmLane = saebolVergeMask(track)
   // The ungraded bank has no level yard in the DEM. Keep grass cards out
@@ -48,26 +55,44 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
   ],3))
   blade.setAttribute('uv',new THREE.Float32BufferAttribute([.5,0, 0,1, .5,1, 1,1],2))
   blade.setIndex([0,1,2, 0,2,3])
+  yield* sedgeSteps()
   const map = sedgeTexture()
   const mat = sedgeMaterial(track, time, light, map)
   const cast = sedgeShadows(mat,time)
   // Group consecutive stretches of the lap. Keep the instance transforms in
   // world space for the wind shader, but put the LOD origin at the patch centre.
   const patches: THREE.LOD[] = []
+  const fieldRoute = openScenery(track)
   const stride = 112
-  function newPatch(start: number) {
-    const capacity = (descent ? 12 : 14) + 2*extra
-    const rows = Math.min(stride,count-start)
-    const heads = pasture ? 10 * Math.ceil(rows/3) : 0
-    const mesh = new THREE.InstancedMesh(blade, mat, rows * capacity + heads)
-    cast(mesh)
-    mesh.name = 'Sedge and meadow grasses'
-    mesh.count = 0
-    return mesh
+  // One patch at a time is gathered here and copied out at its final size.
+  // Half the room a patch may need is usually left over.
+  const capacity = stride * ((descent ? 12 : 14) + 2*extra) + (pasture ? 10 * Math.ceil(stride/3) : 0)
+  const tufts = new Float32Array(capacity * 16), tints = new Float32Array(capacity * 3)
+  let planted = 0
+  function plant(matrix: THREE.Matrix4, color: THREE.Color) {
+    const e = matrix.elements, at = planted * 16
+    for (let k = 0; k < 16; k++) tufts[at+k] = e[k]
+    // Crop the tall fringe across the opening. Keep the same footprints,
+    // seed and wind pattern as the uncut sward on both sides.
+    if(fieldRoute?.occupied(e[12],e[14],.25)) {
+      tufts[at+1]*=.21
+      tufts[at+4]*=.21
+      tufts[at+5]*=.21
+    }
+    const tint = planted++ * 3
+    tints[tint] = color.r
+    tints[tint+1] = color.g
+    tints[tint+2] = color.b
   }
-  let grass = newPatch(0)
   function finishPatch() {
-    if (!grass.count) return
+    if (!planted) return
+    const grass = new THREE.InstancedMesh(blade, mat, 0)
+    grass.instanceMatrix = new THREE.InstancedBufferAttribute(tufts.slice(0,planted*16),16)
+    grass.instanceColor = new THREE.InstancedBufferAttribute(tints.slice(0,planted*3),3)
+    grass.count = planted
+    planted = 0
+    cast(grass)
+    grass.name = 'Sedge and meadow grasses'
     grass.computeBoundingSphere()
     const bounds = grass.boundingSphere!
     bounds.radius += 1 // Full wind deflection plus any blade bent to ground level.
@@ -106,6 +131,7 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
     // Áin has its own fitted shingle on this reach. Consume the usual
     // random samples first so plants farther down the road stay unchanged.
     if (deck && Math.hypot(x-deck.x,z-deck.z) < 69) return
+    if (fieldRoute?.occupied(x,z,2.6+size*1.25)) return
     const cell = Math.round(x / 700) * 64 + Math.round(z / 700)
     let bin = stoneBins.get(cell)
     if (!bin) stoneBins.set(cell, bin = [])
@@ -130,10 +156,8 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
   const green = new THREE.Color(0x58634f).multiply(grade)
   const frame = track.at(0)
   for (let i = 0; i < count; i++) {
-    if (i && i % stride === 0) {
-      finishPatch()
-      grass = newPatch(i)
-    }
+    if (i && i % stride === 0) finishPatch()
+    if (i % 8 === 0) yield
     const station = i * length / count - (descent ? approach : 0)
     const { position, forward, right } = track.at(station, frame)
     const meadow = descent ? 1 - THREE.MathUtils.smoothstep(position.y,110,355) : 1
@@ -231,8 +255,7 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
           obj.matrix.elements[1] = obj.scale.y * .62 * lean
           obj.matrix.elements[4] = obj.scale.y * (.44 * lean - .16)
         }
-        grass.setMatrixAt(grass.count, obj.matrix)
-        grass.setColorAt(grass.count++, color)
+        plant(obj.matrix, color)
       }
       // Five fans crest a broken tuft beyond the grazed verge. The lower
       // fields have room for a wider scatter. Keep these in the existing
@@ -266,8 +289,7 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
           if (drive(x+dx,z+dz) || drive(x-dx,z-dz) || drive(x+2*dx,z+2*dz) || drive(x-2*dx,z-2*dz)) continue
           obj.matrix.elements[1] = .08 * (2*shoots()-1)
           color.copy(green).lerp(straw, .08 + .29*warm).multiplyScalar(.32 + .29*shoots())
-          grass.setMatrixAt(grass.count, obj.matrix)
-          grass.setColorAt(grass.count++, color)
+          plant(obj.matrix, color)
         }
       }
     }
@@ -275,6 +297,7 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
   finishPatch()
 
   for (const { points, width } of land.streams) {
+    yield
     for (let i = 1; i < points.length; i++) {
       const a = points[i-1], b = points[i]
       if (Math.hypot(b.x,b.z) > 1040) continue
@@ -293,6 +316,7 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
   // Break up the grassy aprons with a few clusters on the scree and the
   // hummocky ground at Hraun. Keep large rocks out of the road corridor.
   for (let i = 0; i < 160; i++) {
+    if (i % 32 === 0) yield
     const x = (random() - .5) * 1420, z = (random() - .5) * 1420
     const y = land.height(x,z)
     const grade = Math.hypot(land.height(x + 3, z) - y, land.height(x, z + 3) - y)
@@ -306,15 +330,20 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
   // Stones remain visible at any distance. Broad cells let us cull either
   // bank of Áin without a draw per stone cluster.
   const rocks = Array.from(stoneBins.values(), bin => {
-    const mesh = new THREE.InstancedMesh(cobble, stoneMat, bin.length)
+    const mesh = new THREE.InstancedMesh(cobble, stoneMat, 0)
     mesh.name = 'Shingle and talus'
+    mesh.count = bin.length
+    const placed = new Float32Array(bin.length * 16), tint = new Float32Array(bin.length * 3)
     bin.forEach((id, i) => {
-      mesh.setMatrixAt(i, obj.matrix.fromArray(transforms, id * 16))
-      mesh.setColorAt(i, color.fromArray(colors, id * 3))
+      placed.set(transforms.subarray(id * 16, id * 16 + 16), i * 16)
+      tint.set(colors.subarray(id * 3, id * 3 + 3), i * 3)
     })
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(placed,16)
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(tint,3)
     return descent ? ranged(mesh,460) : mesh
   })
-  const objects=[...patches, ...rocks, roadside(land,light,map)]
-  if (activeGraphics().model === 'high') objects.push(wildVerge(land,time,light))
+  yield
+  const objects: THREE.Object3D[]=[...patches, ...rocks, yield* roadsideSteps(land,light,map)]
+  if (dense) objects.push(yield* wildVergeSteps(land,time,light))
   return objects
 }

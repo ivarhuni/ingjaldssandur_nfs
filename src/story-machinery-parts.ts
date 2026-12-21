@@ -51,6 +51,36 @@ export class Parts {
     this.add(hex,new T.TubeGeometry(path,steps,r,7))
   }
 
+  // The knitted yoke of Aron's jacket: a band round an oval body with a row
+  // of diamonds. from and to are angles down from the top of the oval.
+  yoke(band:number,trim:number,edge:number,size:Point,center:Point,from:number,to:number,count=12,pitch=0) {
+    const ring=(hex:number,a:number,b:number,k:number)=>this.add(hex,new T.SphereGeometry(1,20,2,0,tau,a,b-a)
+      .scale(size[0]*k,size[1]*k,size[2]*k).rotateX(pitch).translate(...center))
+    ring(edge,from-.05,to+.05,1.012)
+    ring(band,from,to,1.03)
+    const middle=(from+to)/2, tall=size[1]*(to-from)*.4, wide=tall*.8
+    for(let i=0;i<count;i++) {
+      const a=tau*(i+.5)/count, s=Math.sin(middle)
+      // The sleeves cover both sides. A diamond there leaves a sliver of
+      // gold at the shoulder when the camera turns around the rider.
+      if(Math.abs(Math.cos(a))<.35)continue
+      const at=new T.Vector3(size[0]*Math.sin(a)*s,size[1]*Math.cos(middle),size[2]*Math.cos(a)*s)
+      const normal=new T.Vector3(at.x/size[0]**2,at.y/size[1]**2,at.z/size[2]**2).normalize()
+      const g=new T.CircleGeometry(1,4).scale(wide,tall,1)
+        .applyMatrix4(new T.Matrix4().lookAt(normal,new T.Vector3(),new T.Vector3(0,1,0))).translate(...at.toArray())
+      // Bent to the oval, so no corner stands off the jacket.
+      const p=g.attributes.position, n=g.attributes.normal, v=new T.Vector3()
+      for(let j=0;j<p.count;j++) {
+        v.fromBufferAttribute(p,j)
+        v.multiplyScalar(1.042/Math.hypot(v.x/size[0],v.y/size[1],v.z/size[2]))
+        p.setXYZ(j,v.x,v.y,v.z)
+        v.set(v.x/size[0]**2,v.y/size[1]**2,v.z/size[2]**2).normalize()
+        n.setXYZ(j,v.x,v.y,v.z)
+      }
+      this.add(trim,g.rotateX(pitch).translate(...center))
+    }
+  }
+
   // Extrude a (Z,Y) side elevation across the vehicle.
   profile(hex:number,width:number,x:number,points:[number,number][],bevel=.01) {
     const shape=new T.Shape(points.map(([z,y])=>new T.Vector2(-z,y)))

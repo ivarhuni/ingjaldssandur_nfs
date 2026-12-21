@@ -46,12 +46,14 @@ try {
     const beach=mode==='drift' && car==='cx30'
     await page.evaluate(cfg=>{
       sessionStorage.setItem('sandur.driver-ready','1')
+      sessionStorage.setItem('sandur.arrived','1')
       localStorage.setItem('need-for-sandur.v1',JSON.stringify(cfg))
     },{light,roamLight:light,car,winter,quality:'auto'})
     await page.reload()
     await screen('home')
     await page.evaluate(()=>document.fonts.ready)
-    await click('events')
+    // Free roam is on home; the other field modes sit under More modes.
+    if(mode!=='roam') await click('events')
     await click(mode)
     if(beach)await click('venue')
     const start=performance.now()

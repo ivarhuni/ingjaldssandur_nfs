@@ -1,5 +1,6 @@
 import { isDescent } from './descent'
 import { FlightChain } from './flight-prizes'
+import { poseLength } from './reaction-pose'
 import type { Race } from './race'
 
 // An immutable result can stay on screen while a separate four-second excerpt
@@ -7,6 +8,8 @@ import type { Race } from './race'
 type Pose = { -readonly [K in keyof Race['player']]: Race['player'][K] }
 export type SceneState = Pick<Race, 'track'|'countdown'|'time'|'impact'|'drifting'> & {
   racers: Pose[], player: Pose, rpm?: number, flight?: FlightChain,
+  // The camera glides between ticks. The lights use the exact countdown.
+  introCountdown?: number
   // The seat's item boost (Túrbó, Alda, Þotuhreyfill) for the chase lens.
   // Only the live view carries it, never a replay sample.
   itemBoost?: boolean
@@ -65,7 +68,21 @@ export class FinishReplay {
     result.racers.forEach((r,i)=>{
       const from=a.racers[i], to=b.racers[i]
       Object.assign(r,nearest.racers[i])
-      for(const k of ['distance','lateral','yaw','steer','speed'] as const) r[k]=from[k]+(to[k]-from[k])*factor
+      for(const k of ['distance','lateral','yaw','steer','speed','sideSpeed'] as const) r[k]=from[k]+(to[k]-from[k])*factor
+      // A clip saves only every fourth tick. Reconstruct the time of a
+      // strike between samples, even if another spin was already playing.
+      if(from.reaction || to.reaction) {
+        if(from.reaction===to.reaction && to.react>=from.react) {
+          r.react=from.react+(to.react-from.react)*factor
+        } else if(to.reaction && time>=b.time-to.react) {
+          r.reaction=to.reaction
+          r.react=time-(b.time-to.react)
+        } else {
+          const age=from.react+(time-a.time)
+          r.reaction=from.reaction && time<b.time && age<poseLength(from.reaction) ? from.reaction : null
+          r.react=r.reaction ? age : 0
+        }
+      }
     })
     if(now > time) {
       // Cinematic roll-out down the surveyed straight. The final timed pose
@@ -108,6 +125,7 @@ export class Motion {
     const {distance,lateral,speed}=this.race.player
     this.visible.flight?.step(distance,lateral,speed)
     this.previous.time=this.race.time
+    this.previous.countdown=this.race.countdown
     for(let i=0;i<this.previous.racers.length;i++) {
       const a=this.previous.racers[i], b=this.race.racers[i]
       a.distance=b.distance
@@ -116,6 +134,8 @@ export class Motion {
       a.steer=b.steer
       a.speed=b.speed
       a.sideSpeed=b.sideSpeed
+      a.reaction=b.reaction
+      a.react=b.react
     }
   }
   view(alpha:number):SceneState {
@@ -124,6 +144,8 @@ export class Motion {
     // other car still needs the same interpolated transform as its camera.
     if(!this.sharedGrid && race.player.finished!==null) return race
     visible.countdown=race.countdown
+    const remaining=previous.countdown-race.countdown
+    visible.introCountdown=remaining>0 && remaining<.05 ? previous.countdown-remaining*alpha : race.countdown
     visible.rpm=race.rpm
     visible.impact=race.impact
     visible.drifting=race.drifting
@@ -145,9 +167,11 @@ export class Motion {
       r.boost=b.boost
       r.brake=b.brake
       r.finished=b.finished
-      // Weapon reactions (flip, spin, bounce) pose the drawn car.
+      // Each hit owns a distinct mark. Never rewind a new one into the
+      // previous hit or carry a spin over a recovery or release.
       r.reaction=b.reaction
-      r.react=b.react
+      r.react=b.reaction && b.reaction===a.reaction && b.react>=a.react && t<1
+        ? a.react+(b.react-a.react)*t : b.react
     }
     return visible
   }

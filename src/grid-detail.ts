@@ -1,19 +1,23 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { indexedCoachwork } from './tractor'
 import { tractorMotion, rollingTractors } from './tractor-rims'
 import { tractorIndices } from './wheel'
 import { isTractor, makeTune } from './cars'
 import { activeGraphics } from './graphics'
+import { drain, type Steps } from './steps'
 import { installCabin } from './cabin-glass'
 import { cabinFor } from './vehicle-finish'
 import { panelGrids } from './body-mesh'
 import { caliper, rimCell, rivalWheelUniforms, rollingRivals, samplePanels } from './rival-panels'
 import { reflective } from './valley-reflections'
 import { FieldLights } from './field-lights'
-import { plateNames, plateOptions, plateStyles, withPlate } from './plates'
+import { plateNames, plateOptions, plateStyles, platedSteps, withPlate, type PlateStyle } from './plates'
 import type { SceneState } from './replay'
 import type { Car, VehicleModel } from './types'
-import { makeVehicle } from './vehicle'
+import { vehicleSteps } from './vehicle'
+import { repaint } from './plate-repaint'
+import { stockRivals, type Shape, type StockRival } from './rival-store'
 import { RivalGlow } from './rival-glow'
 
 // Keep the rolled tailpipes, tow ring, stacks and narrow lamp surrounds.
@@ -41,18 +45,20 @@ function tractorCell(p:T.Vector3,scale:number,driverRed:number|undefined,metal:b
 // Bake a distant rival from the actual assembled vehicle in its rest pose.
 // Collapse adjacent vertices within each finish separately. In particular,
 // preserve thin Massey roof pillars and keep decals separate from sheet metal.
-function silhouette(root:T.Group,detailed:boolean,field:boolean) {
+function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.BufferGeometry> {
   const positions:number[]=[], colors:number[]=[], uv:number[]=[], lamp:number[]=[], indices:number[]=[]
   const vertex=new T.Vector3(), normal=new T.Vector3(), transform=new T.Matrix3()
   const normals:number[]=[]
   root.updateMatrixWorld()
-  root.traverseVisible(node=>{
-    if(!(node instanceof T.Mesh)) return
+  const shown:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial|T.MeshBasicMaterial>[]=[]
+  root.traverseVisible(node=>{ if(node instanceof T.Mesh) shown.push(node) })
+  for(const node of shown) {
     const m=node.material
-    if(!(m instanceof T.MeshStandardMaterial || m instanceof T.MeshBasicMaterial)) return
+    if(!(m instanceof T.MeshStandardMaterial || m instanceof T.MeshBasicMaterial)) continue
     // The distant draw is opaque. A transparent cab pane here would
     // completely cover the driver and the bars on the opposite side.
-    if(m.transparent && (field || m.name!=='Polarized glass')) return
+    if(m.transparent && (field || m.name!=='Polarized glass')) continue
+    yield
     const {position,color,uv:coords}=node.geometry.attributes
     const index=node.geometry.index
     const wrap=m.map && (m.name==='Motorsport wrap' || m.name==='Lettering' || m.name==='Enamel lettering')
@@ -125,7 +131,7 @@ function silhouette(root:T.Group,detailed:boolean,field:boolean) {
         normal.fromBufferAttribute(source,i).applyNormalMatrix(transform)
         add(i)
       })
-      return
+      continue
     }
     if(sectors) {
       const selected=new Uint32Array(position.count)
@@ -141,7 +147,7 @@ function silhouette(root:T.Group,detailed:boolean,field:boolean) {
           indices.push(selected[i]-1)
         }
       }
-      return
+      continue
     }
     const driver=field && node.name==='Driver and steering wheel'
     const metal=field && (m.name==='Polished steel' || m.name==='Pinstripes')
@@ -208,7 +214,8 @@ function silhouette(root:T.Group,detailed:boolean,field:boolean) {
         lamp.push(9,92,40,0)
       })
     }
-  })
+  }
+  yield
   const mesh=new T.BufferGeometry()
   mesh.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3))
@@ -218,7 +225,7 @@ function silhouette(root:T.Group,detailed:boolean,field:boolean) {
   if(detailed || field) {
     mesh.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
     mesh.normalizeNormals()
-  } else mesh.computeVertexNormals()
+  } else fastNormals(mesh)
   return mesh
 }
 
@@ -388,8 +395,95 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
   return material
 }
 
-type Shape={distant:T.BufferGeometry, parts:{geometry:T.BufferGeometry, map?:T.Texture}[]}
-type Entry={car:VehicleModel, close:T.Group, distant:T.Mesh, detailed:[boolean,boolean]}
+type Entry={rival:StockRival, car:VehicleModel, close:T.Group, distant:T.Mesh, detailed:[boolean,boolean]}
+
+// A stock rival with its close and distant copies, under one seat's plate.
+// A second car of the same model takes the first one's static buffers.
+export function* rivalSteps(model:Car,label:string,style:PlateStyle,twin?:Shape):Steps<StockRival> {
+  const {model:tier,shader}=activeGraphics()
+  const high=tier==='high' && shader==='high'
+  const detailed=high && !isTractor(model) && model.id!=='motorbike'
+  const field=high && isTractor(model)
+  const car=yield* platedSteps(model.id,label,vehicleSteps(model,makeTune(model)),style)
+  const {root}=car
+  yield
+  const shape:Shape=twin ?? {distant:yield* silhouette(root,detailed,field),parts:[]}
+  yield
+  // The two copies use the same stock build. Never share the deforming
+  // driver or wiper buffers, lamp uniforms, paint atlas or suspension.
+  let part=0
+  root.traverse(node=>{
+    if(!(node instanceof T.Mesh) || node.geometry.attributes.position.usage!==T.StaticDrawUsage) return
+    const m=node.material
+    if(detailed && m.name==='Privacy glass') m.userData.uprightGlass=true
+    if(twin) {
+      const shared=twin.parts[part++]
+      node.geometry=shared.geometry
+      if(shared.map) {
+        if(m.emissiveMap===m.map) m.emissiveMap=shared.map
+        m.map=shared.map
+      }
+    } else {
+      const map=m.map instanceof T.DataTexture || m.name==='Rolled guards' || m.name==='Graphite leathers'
+        ? m.map : undefined
+      shape.parts.push({geometry:node.geometry,map})
+    }
+  })
+  const distant=new T.Mesh(shape.distant,finish(car,detailed,field))
+  distant.name='Distant rival'
+  // Pose parts sampled by the distant material while the close group sleeps.
+  const poses=[car.lamps.frame,...field ? [root.getObjectByName('Steering knuckle')] : []]
+  distant.updateMatrixWorld=force=>{
+    for(const node of poses) node?.updateMatrix()
+    T.Mesh.prototype.updateMatrixWorld.call(distant,force)
+  }
+  // A clear screen must blend over the driver. Share the four original
+  // panes (eight triangles in one draw) and the body's live suspension.
+  const glass=field && car.lamps.frame.getObjectByName('Polarized glass')
+  if(glass instanceof T.Mesh && glass.material.transparent) {
+    const panes=new T.Mesh(glass.geometry,glass.material)
+    panes.name='Distant cab glass'
+    panes.matrixAutoUpdate=false
+    // The close group updates first, even when hidden. The body shader
+    // and panes both read the same sprung frame on this render.
+    panes.matrix=car.lamps.frame.matrix
+    distant.add(panes)
+  }
+  const close=new T.Group()
+  close.name='Racing detail'
+  for(const child of root.children.slice()) if(child.name!=='Tyre shadows and sill light') close.add(child)
+  root.add(close,distant)
+  return {id:model.id,car,close,distant,detailed,shape,label,style,
+    repaint(name,enamel) {
+      const letters=root.getObjectByName('Lettering') ?? root.getObjectByName('Enamel lettering')
+      const sheet=letters instanceof T.Mesh && letters.material.map
+      if(sheet) withPlate(model.id,name,()=>repaint(sheet),enamel as PlateStyle)
+    }}
+}
+
+/** A plate for every seat, the drivers' own first. */
+export function gridPlates(cars:readonly Car[],mine:string,secondPlate?:string) {
+  // The garage has more models than names. Reserve the first seat for
+  // each name before dealing the rest, so an earlier duplicate can't
+  // take a later rival's plate. Keep the same cast for a Cup and Retry.
+  const players=[mine]
+  if(secondPlate)players.push(secondPlate.toLowerCase()===mine.toLowerCase()
+    ?plateOptions.find(name=>name.toLowerCase()!==mine.toLowerCase())!
+    :secondPlate)
+  const free=new Set(plateOptions.filter(name=>!players.some(label=>label.toLowerCase()===name.toLowerCase())))
+  const rivals=cars.slice(players.length)
+  const cast=rivals.map(car=>'storyPlate' in car && typeof car.storyPlate==='string'?car.storyPlate:undefined)
+  // Unmet rivals cannot sneak back in via the garage’s shuffled plate pool.
+  const story=cast.some(Boolean)
+  const preferred=rivals.map((car,i)=>{
+    if(story)return cast[i]??'SANDUR '+String(i+players.length+1).padStart(2,'0')
+    const name=plateNames[car.id]
+    return free.delete(name) ? name : undefined
+  })
+  const spares=[...free]
+  return [...players,...preferred.map(name=>name ?? spares.shift()!)]
+}
+export const seatStyle=(seat:number)=>plateStyles[seat%plateStyles.length]
 
 export class GridDetail {
   glow?:RivalGlow
@@ -404,77 +498,26 @@ export class GridDetail {
   private readonly launch:SceneState
 
   constructor(race:SceneState,secondPlate?:string) {
-    // The garage has more models than names. Reserve the first seat for
-    // each name before dealing the rest, so an earlier duplicate can't
-    // take a later rival's plate. Keep the same cast for a Cup and Retry.
-    const mine=plateNames[race.player.car.id]
-    const players=[mine]
-    if(secondPlate)players.push(secondPlate.toLowerCase()===mine.toLowerCase()
-      ?plateOptions.find(name=>name.toLowerCase()!==mine.toLowerCase())!
-      :secondPlate)
-    const free=new Set(plateOptions.filter(name=>!players.some(label=>label.toLowerCase()===name.toLowerCase())))
-    const preferred=race.racers.slice(players.length).map(({car})=>{
-      const name=plateNames[car.id]
-      return free.delete(name) ? name : undefined
-    })
-    const spares=[...free]
-    this.plates=[...players,...preferred.map(name=>name ?? spares.shift()!)]
+    this.plates=gridPlates(race.racers.map(({car})=>car),plateNames[race.player.car.id],secondPlate)
     this.launch={track:race.track,player:race.player,racers:[],time:0,countdown:3,impact:0,drifting:false}
   }
 
   rival(model:Car,seat:number) {
     const label=this.plates[seat] ?? plateNames[model.id]
-    const {model:tier,shader}=activeGraphics()
-    const high=tier==='high' && shader==='high'
-    const detailed=high && !isTractor(model) && model.id!=='motorbike'
-    const field=high && isTractor(model)
-    const car=withPlate(model.id,label,()=>makeVehicle(model,makeTune(model)),plateStyles[seat%plateStyles.length])
-    const {root}=car
-    const cached=this.shapes.get(model.id)
-    const shape:Shape=cached ?? {distant:silhouette(root,detailed,field),parts:[]}
-    // The two copies use the same stock build. Never share the deforming
-    // driver or wiper buffers, lamp uniforms, paint atlas or suspension.
-    let part=0
-    root.traverse(node=>{
-      if(!(node instanceof T.Mesh) || node.geometry.attributes.position.usage!==T.StaticDrawUsage) return
-      const m=node.material
-      if(detailed && m.name==='Privacy glass') m.userData.uprightGlass=true
-      if(cached) {
-        const shared=cached.parts[part++]
-        node.geometry=shared.geometry
-        if(shared.map) {
-          if(m.emissiveMap===m.map) m.emissiveMap=shared.map
-          m.map=shared.map
-        }
-      } else {
-        const map=m.map instanceof T.DataTexture || m.name==='Rolled guards' || m.name==='Graphite leathers'
-          ? m.map : undefined
-        shape.parts.push({geometry:node.geometry,map})
-      }
-    })
-    this.shapes.set(model.id,shape)
-    const distant=new T.Mesh(shape.distant,finish(car,detailed,field))
-    distant.name='Distant rival'
-    // A clear screen must blend over the driver. Share the four original
-    // panes (eight triangles in one draw) and the body's live suspension.
-    const glass=field && car.lamps.frame.getObjectByName('Polarized glass')
-    if(glass instanceof T.Mesh && glass.material.transparent) {
-      const panes=new T.Mesh(glass.geometry,glass.material)
-      panes.name='Distant cab glass'
-      panes.matrixAutoUpdate=false
-      // The close group updates first, even when hidden. The body shader
-      // and panes both read the same sprung frame on this render.
-      panes.matrix=car.lamps.frame.matrix
-      distant.add(panes)
-    }
-    const close=new T.Group()
-    close.name='Racing detail'
-    for(const child of root.children.slice()) if(child.name!=='Tyre shadows and sill light') close.add(child)
-    root.add(close,distant)
-    if(detailed) (this.glow ??= new RivalGlow()).add(car)
-    this.entries.push({car,close,distant,detailed:[true,true]})
+    const style=seatStyle(seat)
+    const rival=stockRivals.take(model.id,label,style) ??
+      stockRivals.add(drain(rivalSteps(model,label,style,this.shapes.get(model.id))))
+    this.shapes.set(model.id,rival.shape)
+    const {car,close,distant}=rival
+    if(rival.detailed) (this.glow ??= new RivalGlow()).add(car)
+    this.entries.push({rival,car,close,distant,detailed:[true,true]})
     return car
   }
+
+  /** The race is over: the rivals wait for the next one. Returns what the scene had hung on them. */
+  release() { return this.entries.splice(0).flatMap(({rival})=>stockRivals.giveBack(rival)) }
+  /** The scene still needs its cars for a while, so it keeps and frees them. */
+  abandon() { for(const {rival} of this.entries.splice(0)) stockRivals.abandon(rival) }
 
   get nearby() { return this.fleet.nearby }
 

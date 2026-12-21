@@ -45,11 +45,12 @@ class CockpitFigure extends Figure {
 
 // Bake the close-up rig into one low-detail head at rest. Pilots add
 // their headphones here. The trail driver wears a helmet instead. Aron's
-// head is built at its native size on the cab tier, smiling, eyes open.
-export function crewHead(material:T.Material,child:boolean,dress?:(f:Figure)=>void) {
+// head is built at its native size on the cab tier, with his closed smile and open eyes.
+// Both waves tuck away under the road crew's hard hats.
+export function crewHead(material:T.Material,child:boolean,dress?:(f:Figure)=>void,hat?:'hardHat') {
   const source=new T.Group(),f=new CockpitFigure(material,!dress)
-  if(child)aronHead(f,source,0,dress?tiers.L2:tiers.visor,['smile'])
-  else face(f,source,0)
+  if(child)aronHead(f,source,0,hat?tiers.hat:dress?tiers.L2:tiers.visor,['closed'])
+  else face(f,source,0,hat)
   if(dress) {
     dress(f)
     f.joint(source,'Headphones')

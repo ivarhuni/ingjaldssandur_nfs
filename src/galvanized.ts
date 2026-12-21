@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { SkyLight } from './sky'
 import { RoadLights } from './road-reflections'
+import { drain, type Steps } from './steps'
 import type { valleyReflections } from './valley-reflections'
 
 export type ValleySky = Pick<ReturnType<typeof valleyReflections>, 'sky' | 'ridge' | 'station'>
@@ -8,7 +9,8 @@ export type ValleySky = Pick<ReturnType<typeof valleyReflections>, 'sky' | 'ridg
 // One four-metre sheet, unrolled. The first 100 rows cover the corrugation.
 // The remaining strip supplies plain zinc for the backs of posts and tags.
 const width = 1024, height = 128
-function plate() {
+type Plate = { color:Uint8Array<ArrayBuffer>, normal:Uint8Array<ArrayBuffer> }
+function* plate():Steps<Plate> {
   const color = new Uint8ClampedArray(width*height*4)
   const normal = new Uint8ClampedArray(color.length)
   const relief = new Float32Array(width*height)
@@ -18,6 +20,7 @@ function plate() {
   for(let i=0; i<zinc.length; i++) zinc[i] = random()-.5
   const cell = (x:number,y:number) => zinc[(x&255)+(y&31)*256]
   for(let y=0; y<height; y++) {
+    if(y%8===0) yield
     const line = random()**5
     const dirt = Math.max(0,1-y*.032)
     for(let x=0; x<width; x++) {
@@ -65,6 +68,7 @@ function plate() {
     }
   }
   for(let y=0; y<height; y++) for(let x=0; x<width; x++) {
+    if(x===0 && y%32===0) yield
     const i=y*width+x
     const nx=relief[y*width+((x-1)&1023)] - relief[y*width+((x+1)&1023)]
     const ny=relief[Math.max(0,y-1)*width+x] - relief[Math.min(height-1,y+1)*width+x]
@@ -77,7 +81,9 @@ function plate() {
   return {color:new Uint8Array(color.buffer),normal:new Uint8Array(normal.buffer)}
 }
 
-let print: ReturnType<typeof plate> | undefined
+let print: Plate | undefined
+/** The sheet ahead of the first barrier, some rows at a time. */
+export function* plateSteps():Steps<void> { print ??= yield* plate() }
 function surface(pixels:Uint8Array<ArrayBuffer>) {
   const texture=new T.DataTexture(pixels,width,height)
   texture.wrapS=T.RepeatWrapping
@@ -90,7 +96,7 @@ function surface(pixels:Uint8Array<ArrayBuffer>) {
 }
 
 export function galvanized(light:SkyLight, lights = new RoadLights(), sky?:ValleySky) {
-  const tile=print??=plate()
+  const tile=print??=drain(plate())
   const wet=light==='rain'
   const metal = new T.MeshStandardMaterial({
     vertexColors:true, side:T.DoubleSide, metalness:wet ? .64 : .49, roughness:wet ? .32 : .45,

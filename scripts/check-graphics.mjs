@@ -21,6 +21,8 @@ try {
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,400))})
   await page.addInitScript(()=>{
+    // The title car's drive-in has been seen: a first press acts at once.
+    sessionStorage.setItem('sandur.arrived','1')
     const pad = {id:'Standard controller',mapping:'standard',connected:true,index:0,axes:[0,0,0,0],
       buttons:Array.from({length:17},()=>({value:0,pressed:false}))}
     Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]})
@@ -32,28 +34,31 @@ try {
     button.value=0
     await new Promise(requestAnimationFrame)
   },index)
-  const action = name=>page.locator('[data-act="'+name+'"]').first()
+  // #ui only: the leaving screen's copy fades out beside it for a moment.
+  const action = name=>page.locator('#ui [data-act="'+name+'"]').first()
   const click = async name=>{
     await action(name).click()
     // A mode with a second local seat asks for the player count first.
     if(['cup','race','map','story'].includes(name) && await page.evaluate(()=>document.body.dataset.screen==='players'))
       await action('players-1').click()
   }
-  const focus = name=>page.waitForSelector('[data-act="'+name+'"]:focus')
+  const focus = name=>page.waitForSelector('#ui [data-act="'+name+'"]:focus')
   const screen = name=>page.waitForSelector('body[data-screen="'+name+'"]')
   const key = code=>page.keyboard.press(code)
   const settings = async()=>{await click('settings');await click('quality');await screen('graphics');await focus('preset')}
   const state = ()=>page.evaluate(()=>JSON.parse(localStorage.getItem('need-for-sandur.v1')))
-  const tier = name=>page.locator('[data-tier="'+name+'"]').click()
+  const tier = name=>page.locator('#ui [data-tier="'+name+'"]').click()
   const layout = async(language,paused=false)=>{
     for(const [width,height] of [[1280,800],[900,560],[720,390],[390,844],[320,568]]) {
       await page.setViewportSize({width,height})
       await page.mouse.move(0,0)
       const problems=await page.evaluate(async()=>{
         await document.fonts.ready
+        // A resize can deal the page in again: measure where the rows settle.
+        await Promise.all(document.getAnimations().filter(a=>a.playState==='running'&&a.effect?.getComputedTiming().endTime!==Infinity).map(a=>a.finished.catch(()=>{})))
         await new Promise(requestAnimationFrame)
         const issues=[]
-        const all=[...document.querySelectorAll('.graphics-panel > *, .graphics-panel span, .graphics-panel strong, .graphics-panel i')]
+        const all=[...document.querySelectorAll('#ui .graphics-panel > *, #ui .graphics-panel span, #ui .graphics-panel strong, #ui .graphics-panel i')]
         for(const el of all) {
           const r=el.getBoundingClientRect()
           if(r.left<0 || r.right>innerWidth+.6 || r.top<0 || r.bottom>innerHeight+.6 ||
@@ -62,10 +67,10 @@ try {
           if(el.matches('button') && !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
             issues.push('occluded '+el.dataset.act)
         }
-        const header=document.querySelector('.inner-head').getBoundingClientRect()
-        const footer=document.querySelector('footer').getBoundingClientRect()
+        const header=document.querySelector('#ui .inner-head').getBoundingClientRect()
+        const footer=document.querySelector('#ui footer').getBoundingClientRect()
         if(header.bottom>all[0].getBoundingClientRect().top ||
-            footer.height && footer.top<document.querySelector('.graphics-notes').getBoundingClientRect().bottom)
+            footer.height && footer.top<document.querySelector('#ui .graphics-notes').getBoundingClientRect().bottom)
           issues.push('header or footer collision')
         return issues
       })
@@ -83,8 +88,8 @@ try {
   await key('ArrowRight')
   await screen('graphics')
   await focus('preset')
-  assert.equal(await page.locator('.inner-head h1').textContent(),'Myndgæði')
-  assert.equal(await page.locator('[data-tier].chosen').getAttribute('data-tier'),'high')
+  assert.equal(await page.locator('#ui .inner-head h1').textContent(),'Myndgæði')
+  assert.equal(await page.locator('#ui [data-tier].chosen').getAttribute('data-tier'),'high')
   await layout('is')
   await tap(14)
   assert.equal((await state()).quality,'medium')
@@ -108,7 +113,7 @@ try {
   await Promise.all([page.waitForEvent('load'),click('language')])
   await screen('home')
   await settings()
-  assert.equal(await page.locator('.inner-head h1').textContent(),'Graphics')
+  assert.equal(await page.locator('#ui .inner-head h1').textContent(),'Graphics')
   assert.match(await action('preset').getAttribute('aria-label'),/Custom/)
   assert.match(await action('msaa').textContent(),/8× MSAA/)
   for(const [key,label] of Object.entries({msaa:'Multisampling Anti-Aliasing Mode',model:'Model/Texture Detail',
@@ -122,9 +127,9 @@ try {
   await key('ArrowDown')
   await focus('msaa')
   await key('ArrowLeft')
-  await page.waitForFunction(()=>document.querySelector('[data-act="msaa"] strong').textContent.includes('2×'))
+  await page.waitForFunction(()=>document.querySelector('#ui [data-act="msaa"] strong').textContent.includes('2×'))
   await key('ArrowLeft')
-  await page.waitForFunction(()=>document.querySelector('[data-act="msaa"] strong').textContent.includes('Off'))
+  await page.waitForFunction(()=>document.querySelector('#ui [data-act="msaa"] strong').textContent.includes('Off'))
   await click('model')
   await action('shader').locator('[data-delta="-1"]').click()
   await click('particles')
@@ -160,7 +165,7 @@ try {
   await tier('medium')
   await click('shader')
   await focus('shader')
-  assert.match(await page.locator('.graphics-notes').textContent(),/GPU support.*next event/s)
+  assert.match(await page.locator('#ui .graphics-notes').textContent(),/GPU support.*next event/s)
   await layout('en',true)
   await click('back')
   await focus('quality')

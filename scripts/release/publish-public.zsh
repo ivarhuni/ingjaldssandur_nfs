@@ -317,106 +317,15 @@ check_duel() { in_cand npm run check:duel }
 check_portable() { in_cand npm run check:portable }
 check_languages() { in_cand node scripts/check-languages.mjs }
 
-# Launch the packaged Mac app the way a player does: LaunchServices, a visible
-# window, a disposable profile. The first launch must stay up for 30 s while it is
-# brought to the front, hidden and shown again. Startup crashes can be racy, so
-# NFS_LAUNCH_ROUNDS (default 8) quick relaunches of 8 s follow. Any exit, and any new
-# crash report for the app in ~/Library/Logs/DiagnosticReports that is from a launch
-# here or cannot be read, fails the stage.
+# Launch the packaged Mac app through LaunchServices with disposable profiles. The first launch
+# comes to the front like a player's and is hidden, shown and refocused for 30 s. Startup crashes
+# can be racy, so NFS_LAUNCH_ROUNDS (default 8) relaunches of 8 s follow without taking focus. Any
+# exit and any new crash report from a launch here, or one that cannot be read, fails the stage.
 mac_launch() {
   setopt local_options err_return pipe_fail
-  local app=$cand/release/$APP-darwin-arm64/$APP.app reports=$HOME/Library/Logs/DiagnosticReports
-  local exe round rounds=$(( 1 + ${NFS_LAUNCH_ROUNDS:-8} )) seconds profile pid alive i failed=0 events_refused=0
-  local -a new pids before
-  exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' $app/Contents/Info.plist)
-  ls -1 $reports >$run/reports-before.txt
-  for round in {1..$rounds}; do
-    seconds=$(( round == 1 ? 30 : 8 ))
-    profile=$run/launch-profile
-    rm -rf $profile
-    mkdir -p $profile
-    before=(${(f)"$(pgrep -f "^$app/Contents/MacOS/$exe" || true)"})
-    open -n $app --args --user-data-dir=$profile --mute-audio
-    pid= alive=1
-    for i in {1..20}; do
-      sleep 0.5
-      pid=$(launched_pid)
-      [[ -n $pid ]] && break
-    done
-    if [[ -z $pid ]]; then
-      alive=0
-      print "Launch $round: the app was gone before it could be seen"
-    else
-      pids+=($pid)
-      for i in {1..$seconds}; do
-        if (( round == 1 )); then
-          case $i in
-            3|20) system_events "set frontmost of (first process whose unix id is $pid) to true" ;;
-            10) system_events "set visible of (first process whose unix id is $pid) to false" ;;
-            12) system_events "set visible of (first process whose unix id is $pid) to true" ;;
-          esac
-        fi
-        sleep 1
-        kill -0 $pid 2>/dev/null || { alive=0; print "Launch $round: pid $pid exited after about $i s"; break }
-      done
-    fi
-    if (( alive )); then
-      kill $pid 2>/dev/null || true
-      for i in {1..5}; do kill -0 $pid 2>/dev/null || break; sleep 1; done
-      kill -9 $pid 2>/dev/null || true
-      print "Launch $round: pid $pid ran for $seconds s"
-    else
-      failed=1
-    fi
-  done
-  # A report can be written seconds after the crash. Other copies of the game may run at the
-  # same time, so a readable report from another pid is ignored. A report from a process launched
-  # here or from its children, such as the SDL input host, counts, and so does one that cannot be read.
-  sleep 20
-  local report rpid rparent
-  for report in ${(f)"$(ls -1 $reports | comm -13 $run/reports-before.txt - | grep -F -- "$exe" || true)"}; do
-    rpid=$(tail -n +2 $reports/$report | jq -r .pid 2>/dev/null || true)
-    rparent=$(tail -n +2 $reports/$report | jq -r .parentPid 2>/dev/null || true)
-    if [[ $rpid != <-> ]]; then
-      print "Crash report $report cannot be read, so it counts"
-      new+=($report)
-    elif (( ${pids[(Ie)$rpid]} || ${pids[(Ie)$rparent]} )); then
-      new+=($report)
-    else
-      print "Ignored crash report $report from pid $rpid (parent $rparent), not launched here"
-    fi
-  done
-  if (( $#new )); then
-    print -l 'New crash reports:' $new
-    cp $reports/$^new $run/evidence/ 2>/dev/null || true
-    failed=1
-  fi
-  (( failed )) && return 1
-  if (( events_refused )); then
-    (( publish )) && { print 'System Events refused the focus, hide or show steps, so this check did not exercise them. Let this terminal control System Events, then resume.'; return 1 }
-    print 'Note: System Events refused some steps. Publishing would fail here.'
-  fi
-  print "All $rounds launches stayed up with no new crash report"
-}
-
-# The game's main process from this launch in mac_launch: a child of launchd running the app's
-# executable that was not running before open (before), and not the SDL input host, which runs
-# the same executable with pad-host.cjs.
-launched_pid() {
-  local p found=
-  for p in ${(f)"$(pgrep -P 1 -f "^$app/Contents/MacOS/$exe" || true)"}; do
-    (( ${before[(Ie)$p]} )) && continue
-    [[ $(ps -o command= -p $p 2>/dev/null || true) == *pad-host.cjs* ]] && continue
-    found=$p
-  done
-  print -r -- $found
-}
-
-# Sets events_refused in mac_launch when macOS refuses the request.
-system_events() {
-  osascript -e "tell application \"System Events\" to $1" >/dev/null 2>&1 && return 0
-  print "System Events could not: $1"
-  events_refused=1
+  local -a flags=(--rounds=${NFS_LAUNCH_ROUNDS:-8} --evidence=$run/evidence)
+  (( ! publish )) || flags+=(--publish)
+  node $here/../check-mac-launch.mjs $cand/release/$APP-darwin-arm64/$APP.app $flags
 }
 
 # The source's own hide, show, focus and host-restart check, when it has one.
@@ -680,7 +589,7 @@ pages_source() {
 # of the site to be served as published, checking again only the files that still differ.
 pages_live() {
   setopt local_options err_return pipe_fail
-  local url build i f got
+  local url build deploy state i f got
   local -a waiting still
   gh api repos/$PUBLIC_REPO/pages >$run/evidence/pages.json
   url=$(jq -r .html_url $run/evidence/pages.json)
@@ -690,6 +599,14 @@ pages_live() {
     build=$(gh api repos/$PUBLIC_REPO/pages/builds/latest --jq '"\(.status) \(.commit)"' 2>/dev/null || true)
     [[ $build == "built $1" ]] && break
     [[ $build == "errored $1" ]] && { print "The Pages build of $1 failed"; return 1 }
+    # The build list can stay on an older commit after the site went out (v1.4.0, 18 December 2026),
+    # so the github-pages deployment of this exact commit counts too. The live files are compared below either way.
+    deploy=$(gh api "repos/$PUBLIC_REPO/deployments?environment=github-pages&sha=$1&per_page=1" --jq '.[0].id // empty' 2>/dev/null || true)
+    if [[ $deploy == <-> ]]; then
+      state=$(gh api repos/$PUBLIC_REPO/deployments/$deploy/statuses --jq '.[0].state // empty' 2>/dev/null || true)
+      [[ $state == (failure|error) ]] && { print "The Pages deployment $deploy of $1 ended as $state"; return 1 }
+      [[ $state == success ]] && { print "Pages deployment $deploy of $1 succeeded; latest build record: ${build:-none}"; build="built $1"; break }
+    fi
     (( i % 4 != 1 )) || print -r -- "Pages build: ${build:-not reported yet}"
     sleep 15
   done

@@ -34,14 +34,16 @@ function drawingTools(t:TestContext) {
 
 test('Afi and Aron keep their own hair, eyes and smiles in the cab, on the sled and in the book',t=>{
   const {c,marks}=drawingTools(t)
-  const brown='#593923',brows='#674026',blond='#f4c56f',iris='#4f9bd3',teeth='#fffaf1'
-  const checkPair=()=>{
+  const brown='#593923',brows='#674026',blond='#e0b656',iris='#3d8fd6',teeth='#fffaf1'
+  const checkPair=(tips=true)=>{
     assert.equal(marks.filter(m=>m===brown).length,1)
     assert.equal(marks.filter(m=>m===brows).length,2)
     assert.ok(!marks.includes('#465064')&&!marks.includes('#c6cfd2'),'remove the old beard and silver streaks')
-    assert.ok(marks.includes(blond)&&marks.includes('#ffe8a4'))
-    // Aron's teeth are one neat row, drawn once, with no gap.
-    assert.deepEqual(marks.filter(m=>m===iris||m===teeth),[iris,iris,teeth])
+    assert.ok(marks.includes(blond))
+    assert.equal(marks.includes('#f8e2a0'),tips,'pale tips on the wave')
+    assert.equal(marks.filter(m=>m==='#a07030').length,2,'Aron’s straight brows')
+    // Aron's mouth rests closed: blue eyes and no teeth.
+    assert.deepEqual(marks.filter(m=>m===iris||m===teeth),[iris,iris])
   }
   for(const id of ['mow','rake','bale'] as const) {
     marks.length=0
@@ -51,7 +53,7 @@ test('Afi and Aron keep their own hair, eyes and smiles in the cab, on the sled 
   }
   marks.length=0
   flockGame('snowmobile').draw(c,0,true)
-  checkPair()
+  checkPair(false) // The helmet covers all but one end of the wave.
   const faces=marks.filter(m=>m==='#ffca9d'||m===brown||m===blond)
   assert.deepEqual(faces,['#ffca9d',blond,'#ffca9d',brown]) // Aron rides behind Afi, drawn first.
   marks.length=0
@@ -61,7 +63,7 @@ test('Afi and Aron keep their own hair, eyes and smiles in the cab, on the sled 
   checkPair()
 })
 
-test('Aron’s blue eyes are drawn at a school-age size on the sled and in the tractor cab',t=>{
+test('Aron’s blue eyes are drawn at a natural size on the sled and in the tractor cab',t=>{
   drawingTools(t)
   const irises:number[][]=[]
   let last:number[]|undefined
@@ -72,7 +74,7 @@ test('Aron’s blue eyes are drawn at a school-age size on the sled and in the t
   },{
     get:(obj,key)=>Reflect.get(obj,key)??(()=>{}),
     set(obj,key,value){
-      if(key==='fillStyle'&&value==='#4f9bd3'&&last)irises.push(last)
+      if(key==='fillStyle'&&value==='#3d8fd6'&&last)irises.push(last)
       return Reflect.set(obj,key,value)
     }
   }) as unknown as CanvasRenderingContext2D

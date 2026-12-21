@@ -1,11 +1,13 @@
 import * as T from 'three'
+import { drain, type Steps } from './steps'
 
 // The left half holds the fluted round lens, the right the horizontal
 // LED bar. Use the same mould for the brake lamps and amber indicators.
-function makeLenses() {
+function* makeLenses():Steps<Uint8Array<ArrayBuffer>> {
   const data=new Uint8Array(256*128*4)
   const band=(x:number,r:number)=>Math.exp(-((x/r)**2))
   for(let j=0;j<128;j++) for(let i=0;i<256;i++) {
+    if(i===0 && j%16===0) yield
     const x=((i%128)-63.5)/60, y=(j-63.5)/60
     const round=i<128
     const r=Math.hypot(x,y)
@@ -24,10 +26,11 @@ function makeLenses() {
   }
   return data
 }
-let pixels:Uint8Array | undefined
+let pixels:Uint8Array<ArrayBuffer> | undefined
+export function* lensSteps():Steps<void> { pixels ??= yield* makeLenses() }
 
 export function tailLenses() {
-  pixels ??= makeLenses()
+  pixels ??= drain(makeLenses())
   const map=new T.DataTexture(pixels,256,128)
   map.colorSpace=T.SRGBColorSpace
   map.magFilter=T.LinearFilter
@@ -45,6 +48,30 @@ export function lensUV(mesh:T.BufferGeometry,w:number,h:number,round=false) {
     uv.setXY(i,(round ? .25 : .75)+.46875*p.getX(i)/w,.5+.9375*p.getY(i)/h)
   }
   return mesh
+}
+
+// A light guide carries the bright filament along its length, including
+// the upright returns. Keep the dark rubber edge on the separate housing.
+export function guideUV(mesh:T.BufferGeometry,w:number,h:number) {
+  const p=mesh.getAttribute('position'),uv=mesh.getAttribute('uv')
+  for (let i=0;i<p.count;i++) {
+    const x=p.getX(i)/w, y=p.getY(i)/h
+    uv.setXY(i,.75+.423*(w>=h ? x : y),.52+.44*(w>=h ? y : x))
+  }
+  return mesh
+}
+
+// One continuous horseshoe set into each stepped Superstock pod. The
+// two legs bend around a common heel, leaving the black pocket open.
+export function horseshoe() {
+  const outline=new T.Shape()
+  outline.moveTo(-.087,.088)
+  for (const [x,y] of [[-.087,-.072],[-.053,-.11],[.053,-.11],[.087,-.072],
+    [.087,.088],[.029,.088],[.029,-.039],[.021,-.05],[-.021,-.05],
+    [-.029,-.039],[-.029,.088]]) outline.lineTo(x,y)
+  outline.closePath()
+  const lens=new T.ExtrudeGeometry(outline,{depth:.042,bevelEnabled:false})
+  return guideUV(lens,.174,.22)
 }
 
 // The Fjall roof beacon carries one rotating amber reflector. It lights

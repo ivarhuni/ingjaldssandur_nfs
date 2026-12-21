@@ -120,5 +120,9 @@ export function valleyLight(track: Track, light: SkyLight, clouds?: CloudDeck) {
     installed.add(material)
     material.needsUpdate = true
   }
-  return { uniforms, fit }
+  // A car that comes back for another race has left its shader hooks behind.
+  function forget(materials: Iterable<T.Material>) {
+    for (const material of materials) installed.delete(material)
+  }
+  return { uniforms, fit, forget }
 }

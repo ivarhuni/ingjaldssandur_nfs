@@ -236,8 +236,8 @@ const fragmentShader=/* glsl */`
 export class TrackLanes {
   readonly mesh
   private readonly flow={value:0}
-  private gates?:readonly ItemGate[]
-  private count=0
+  // Two seats hold two lists of the same lanes and take turns every frame.
+  private strips:{gates:readonly ItemGate[],count:number,geometry:T.BufferGeometry}[]=[]
   constructor(private readonly track:Track,light:SkyLight,winter:boolean) {
     this.mesh=new T.Mesh(new T.BufferGeometry(),new T.ShaderMaterial({
       defines:activeGraphics().shader==='high'?{POLISHED:1}:{},
@@ -248,16 +248,24 @@ export class TrackLanes {
     this.mesh.name='Gravel boost strips and peat ruts'
     this.mesh.visible=false
     this.mesh.renderOrder=-1
+    // The scene retires the mesh with the strip it shows. Retire the other.
+    this.mesh.material.addEventListener('dispose',()=>{
+      for(const {geometry} of this.strips.splice(0))geometry.dispose()
+    })
   }
 
   update(gates:readonly ItemGate[],time:number) {
-    if(gates!==this.gates || gates.length!==this.count){
-      this.gates=gates
-      this.count=gates.length
-      this.mesh.geometry.dispose()
-      this.mesh.geometry=strips(this.track,gates)
-      this.mesh.visible=!!this.mesh.geometry.index?.count
+    let strip=this.strips.find(s=>s.gates===gates && s.count===gates.length)
+    if(!strip){
+      strip={gates,count:gates.length,geometry:strips(this.track,gates)}
+      // Make room: this seat's outdated strip, or else the one not in use.
+      const old=this.strips.find(s=>s.gates===gates) ??
+        (this.strips.length>1 ? this.strips.find(s=>s.geometry!==this.mesh.geometry) : undefined)
+      old?.geometry.dispose()
+      this.strips=[...this.strips.filter(s=>s!==old),strip]
     }
+    this.mesh.geometry=strip.geometry
+    this.mesh.visible=!!strip.geometry.index?.count
     this.flow.value=padFlow(time)
   }
 }

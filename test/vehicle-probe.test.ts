@@ -68,6 +68,10 @@ test('a High probe keeps its own finish through preset changes, rain and a secon
     assert.equal(shader.uniforms.coatGlass.value,1)
     assert.equal(shader.uniforms.paintedSky.value,probe.sky)
     assert.ok(shader.uniforms.packLamp && shader.uniforms.beadMap)
+    // Inject the film in a child scope after the coat. It reads the sky,
+    // but its locals cannot collide with either the coat or a later pass.
+    assert.match(shader.fragmentShader,/\{\s*vec3 rainTint = [^;]*cloud[\s\S]+?\}\s*#include <opaque_fragment>/)
+    assert.equal(shader.fragmentShader.match(/#include <opaque_fragment>/g)?.length,1)
     assert.equal(draws(),initial)
     shader.uniforms.beadMap.value.dispose()
     glass.dispose()
@@ -186,4 +190,41 @@ test('the mirrored CX-30 hatch uses the visible normal for the same lacquer fold
   assert.match(shader.fragmentShader,/panelProfile\.y\s*\*\s*faceDirection/)
   assert.equal(panel.material.color.getHex(),0xac0922)
   probe.dispose()
+})
+
+test('night exposure reaches both lamp circuits and the plate without changing brake timing or the base paint', t=>{
+  t.after(()=>activateGraphics({quality:'low'}))
+  activateGraphics({quality:'high'})
+  const {renderer,draws}=capture()
+  for(const id of ['cx30','volvo','motorbike'] as const) {
+    const spec=cars.find(c=>c.id===id)!
+    const car=makeVehicle(spec,makeTune(spec))
+    const get=(name:string)=>{
+      const mesh=car.root.getObjectByName(name)
+      assert.ok(mesh instanceof T.Mesh && mesh.material instanceof T.MeshBasicMaterial,name)
+      return mesh.material.color
+    }
+    const guide=get('Running lamps'), bowl=get('Stop lamps'), label=get('Lettering')
+    const factory=guide.clone()
+    const sky=new T.Group()
+    sky.name='Aurora'
+    // Free driving can have no pack or explicit light parameter.
+    const night=valleyReflections(renderer,sky,tracks[0])
+    const initial=draws()
+    night.apply(car.root)
+    const idle=guide.clone(), dim=bowl.clone()
+    assert.ok(idle.r>factory.r*2 && label.r<.5 && label.b>label.r,id)
+    car.update(1/60,12,0,true,false)
+    const charge=car.lamps.emission.x, hot=bowl.clone()
+    assert.ok(charge>0 && charge<1 && hot.r>dim.r && hot.g>dim.g)
+    night.apply(car.root)
+    assert.equal(car.lamps.emission.x,charge)
+    assert.deepEqual(bowl,hot)
+    car.resetMotion!()
+    assert.deepEqual(guide,idle)
+    assert.deepEqual(bowl,dim)
+    assert.equal(car.lamps.paint.getHexString(),spec.paint.slice(1))
+    assert.equal(draws(),initial)
+    night.dispose()
+  }
 })

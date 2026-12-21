@@ -18,6 +18,11 @@ try {
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error') errors.push(m.text().slice(0,360))})
   const click=async(a,players=1)=>{
+    // Track map and the other moved modes sit under More modes (decision 4.1).
+    if(['map','pass','tour','trial','drift','arena','training','lan'].includes(a) && await page.evaluate(()=>document.body.dataset.screen==='home')) {
+      await page.locator('[data-act="events"]').first().click()
+      await page.waitForSelector('body[data-screen="events"] #ui [data-act="'+a+'"]')
+    }
     await page.locator('[data-act="'+a+'"]').first().click()
     // A mode with a second local seat asks for the player count first.
     if(['cup','race','map','story'].includes(a) && await page.evaluate(()=>document.body.dataset.screen==='players'))
@@ -25,6 +30,9 @@ try {
   }
   const screen=a=>page.waitForSelector('body[data-screen="'+a+'"]')
   await screen('home')
+  // The packaged app cannot be seeded before its first paint: let the title
+  // car's drive-in end, or the first click would only land it.
+  await page.waitForSelector('body[data-arrival="done"]')
   assert.equal(page.url(),'sandur://game/index.html')
   // Use the actual language action. A Playwright reload bypasses Electron's
   // will-navigate event and can hide a menu that never changes on screen.

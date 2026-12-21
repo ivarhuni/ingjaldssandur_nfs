@@ -207,7 +207,7 @@ test('pointer and keyboard choices clear the last controller even across loading
   assert.ok(i.confirmedPad,'disposing also releases the pointer listeners')
 })
 
-test('no stock input restarts the race, F stays free and recovery and pause keep their jobs',()=>{
+test('no stock input restarts the race, F only switches items and recovery and pause keep their jobs',()=>{
   const {inputs:i,key,web}=fixture()
   const pad=joystick('DualSense',0,[0,0,0,0])
   web.push(pad)
@@ -225,9 +225,12 @@ test('no stock input restarts the race, F stays free and recovery and pause keep
     pad.buttons[n]=0
     i.poll()
   }
-  assert.equal(key('KeyF'),true,'photo tilt key is not intercepted')
+  i.drive()
+  key('KeyF')
   key('KeyF',true,true)
   key('KeyF',false)
+  assert.deepEqual(i.actions(false),[],'the photo tilt key is no menu command')
+  assert.ok(!i.drive().itemNext,'and a menu or the photo page drops its press')
   key('KeyR')
   assert.equal(i.drive().reset,true)
   key('Escape')
@@ -311,7 +314,7 @@ for (const [id,name] of [
     assert.ok(Math.abs(drive.steer + .5) < 1e-6)
     assert.deepEqual({...drive,steer:-.5},{
       steer:-.5,throttle:kart ? 1 : .825,brake:kart ? 1 : .175,clutch:1,boost:true,handbrake:true,
-      shiftUp:true,shiftDown:false,reset:true,item:true,
+      shiftUp:true,shiftDown:false,reset:true,item:true,itemHold:true,
     })
     assert.deepEqual(i.actions().sort(),kart ? ['back','confirm','left','pause','up'] : ['back','confirm','pause','up'])
     i.clear()
@@ -359,7 +362,7 @@ test('three SDL peripherals combine calibrated asymmetric steering, reversed and
   i.poll()
   assert.deepEqual(i.drive(),{
     steer:-1, throttle:1, brake:1, clutch:1, boost:false, handbrake:false,
-    reset:false, shiftUp:true, shiftDown:false, item:false,
+    reset:false, shiftUp:true, shiftDown:false, item:false, itemAuto:true,
   })
   assert.equal(i.drive().shiftUp,false)
   i.config.wheel.steer!.inverted = true
@@ -938,7 +941,7 @@ for (const id of ['Switch Pro','Joy-Con Grip','DualShock 4']) {
     i.poll()
     assert.deepEqual(i.actions(true),[])
     assert.deepEqual(i.drive(),{steer:0,throttle:1,brake:0,clutch:0,handbrake:true,boost:false,
-      shiftUp:false,shiftDown:false,reset:false,item:true,itemBack:true})
+      shiftUp:false,shiftDown:false,reset:false,item:true,itemHold:true,itemBack:true})
     assert.deepEqual((['throttle','handbrake','item'] as const).map(a=>i.driveBinding(a,id,true).label),
       sony ? ['Circle / Square','R1 / R2','L1 / L2'] : ['A / Y','R / ZR','L / ZL'])
     pad.buttons[2]=pad.buttons[6]=pad.buttons[7]=1
@@ -947,7 +950,7 @@ for (const id of ['Switch Pro','Joy-Con Grip','DualShock 4']) {
     pad.buttons[1]=pad.buttons[4]=pad.buttons[5]=0
     i.poll()
     assert.deepEqual(i.drive(),{steer:0,throttle:1,brake:0,clutch:0,handbrake:true,boost:false,
-      shiftUp:false,shiftDown:false,reset:false,item:false})
+      shiftUp:false,shiftDown:false,reset:false,item:false,itemHold:true})
     pad.buttons[6]=0;i.poll()
     pad.buttons[6]=1;i.poll()
     const shot=i.drive()
@@ -1419,7 +1422,8 @@ test('pads and both sideways rails can aim and use together without shifting, br
     assert.deepEqual(i.actions(true),[],id)
     assert.deepEqual(i.drive(),{
       steer:0, throttle:0, brake:0, clutch:0, boost:false, handbrake:false,
-      shiftUp:false, shiftDown:false, reset:false, item:true, itemBack:true,
+      shiftUp:false, shiftDown:false, reset:false, item:true,itemHold:true, itemBack:true,
+      ...(solo ? {itemAuto:true} : {}),
     },id)
     assert.equal(i.drive().item,false)
     pad.axes[y]=1;i.poll()
@@ -1908,4 +1912,116 @@ test('the story crew names the pad in each seat only in co-op',async()=>{
   assert.equal(solo.seatPads,undefined)
   solo.dispose()
   i.dispose()
+})
+
+test('one press switches the item once: F, D-pad right or a flick of the right stick',()=>{
+  const {inputs:i,key,web}=fixture()
+  key('KeyF')
+  assert.equal(i.live().itemNext,true)
+  assert.equal(i.drive().itemNext,true)
+  assert.ok(!('itemNext' in i.drive()),'one tick, then gone')
+  key('KeyF',true,true)
+  assert.ok(!i.drive().itemNext,'a held key does not repeat')
+  key('KeyF',false)
+  for(const id of ['DualSense','DualShock 4','Switch Pro','Xbox']) {
+    const pad=joystick(id,0,[0,0,0,0])
+    web.splice(0,1,pad)
+    i.poll();i.actions(true)
+    pad.buttons[15]=1;i.poll()
+    assert.deepEqual(i.actions(true),[],id+': the menu keeps its own right')
+    assert.equal(i.drive().itemNext,true,id)
+    i.poll()
+    assert.ok(!i.drive().itemNext,id)
+    pad.buttons[15]=0;i.poll();i.drive()
+    for(const side of [-1,1]) {
+      pad.axes[2]=.5*side;i.poll()
+      assert.ok(!i.drive().itemNext,id+' half way')
+      pad.axes[2]=.6*side;i.poll()
+      assert.equal(i.drive().itemNext,true,id+' flick')
+      pad.axes[2]=.4*side;i.poll();pad.axes[2]=.9*side;i.poll()
+      assert.ok(!i.drive().itemNext,id+': the stick must come back first')
+      pad.axes[2]=0;i.poll();i.drive()
+    }
+    assert.ok(!i.drive().itemAuto)
+  }
+})
+
+test('the right stick switches nothing on a wheel, a sideways Joy-Con or a stick with another job',()=>{
+  for(const id of ['Thrustmaster Wheel','Joy-Con (L)']) {
+    const {inputs:i,web}=fixture()
+    const pad=joystick(id,0,[0,0,0,0])
+    web.push(pad);i.poll()
+    pad.axes[2]=1;i.poll()
+    assert.ok(!i.drive().itemNext,id)
+  }
+  const {inputs:i,web}=fixture()
+  const pad=joystick('DualSense',0,[0,0,0,0])
+  web.push(pad)
+  i.config.controller.brake={...i.config.controller.steer!,index:2,dead:.03}
+  pad.axes[2]=1;i.poll()
+  const drive=i.drive()
+  assert.ok(!drive.itemNext && drive.brake===1)
+})
+
+test('a device with no switch button asks for the automatic pick',()=>{
+  const {inputs:i,web,native}=fixture()
+  assert.ok(!i.drive().itemAuto,'the keyboard has F')
+  i.remove('keyboard','itemNext')
+  assert.equal(i.drive().itemAuto,true)
+  web.push(joystick('Joy-Con (R)',0,[0,0]));i.poll()
+  web[0].buttons[0]=1;i.poll()
+  assert.equal(i.drive().itemAuto,true,'a sideways Joy-Con has no button left')
+  web.length=0
+  const rim=joystick('Rim',100,[0])
+  native.push(rim);i.poll()
+  i.begin('wheel','itemNext')
+  rim.buttons[3]=1;i.poll();rim.buttons.fill(0);i.poll()
+  rim.buttons[3]=1;i.poll()
+  const drive=i.drive()
+  assert.ok(drive.itemNext && !drive.itemAuto)
+})
+
+test('fire alone holds a hitch, independently of aim and the single fire edge',()=>{
+  const {inputs:i,key}=fixture()
+  key('KeyB')
+  assert.ok(!i.drive().itemHold)
+  key('KeyV')
+  const first=i.drive()
+  assert.ok(first.item && first.itemHold && first.itemBack)
+  key('KeyB',false)
+  const held=i.drive()
+  assert.ok(!held.item && held.itemHold)
+  key('KeyV',false)
+  assert.ok(!i.drive().itemHold)
+})
+
+test('older saves gain the switch button once and keep every custom control',()=>{
+  const {inputs:i,host,memory}=fixture()
+  i.save()
+  const old=JSON.parse(memory.get('sandur.controls.v1')!)
+  delete old.switchBindings
+  delete old.keyboard.KeyF
+  for(const table of [old.controller,old.nintendo,old.dualshock])delete table.itemNext
+  const load=(saved:unknown)=>{memory.set('sandur.controls.v1',JSON.stringify(saved));return new Inputs(host)}
+  const stock=load(old)
+  assert.deepEqual(stock.config,i.config)
+  stock.remove('keyboard','itemNext')
+  stock.remove('controller','itemNext')
+  const unbound=new Inputs(host)
+  assert.equal(unbound.driveLabel('itemNext'),'')
+  assert.equal(unbound.config.controller.itemNext,undefined,'a deliberate unbind survives')
+  old.keyboard.KeyF='camera'
+  old.controller.camera.index=15
+  const custom=load(old)
+  assert.equal(custom.config.keyboard.KeyF,'camera')
+  assert.equal(custom.driveLabel('itemNext'),'G')
+  assert.equal(custom.config.controller.camera?.index,15)
+  assert.equal(custom.config.controller.itemNext,undefined)
+  assert.equal(custom.config.nintendo.itemNext?.index,15)
+  // Before the pads had a table each, all of them shared this one.
+  const shared=legacyControls(i)
+  delete shared.switchBindings
+  delete shared.keyboard.KeyF
+  delete shared.controller.itemNext
+  assert.deepEqual(load(shared).config,i.config)
 })

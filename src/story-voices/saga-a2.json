@@ -1,0 +1,146 @@
+{
+  "s02-open-1": {
+    "speaker": "sigurvins",
+    "text": "Góðan daginn, Sandur! FM sextíu og tvö komma fjögur.",
+    "duration": 2.6243,
+    "file": "s02-open-1.mp3"
+  },
+  "s02-open-2": {
+    "speaker": "arelia",
+    "text": "Þetta er Kappalistinn: þeir átta fljótustu í dalnum.",
+    "duration": 3.5499,
+    "file": "s02-open-2.mp3"
+  },
+  "s02-open-3": {
+    "speaker": "arelia",
+    "text": "Efst er Draugurinn. Og enginn nær honum.",
+    "duration": 2.968,
+    "file": "s02-open-3.mp3"
+  },
+  "s02-open-4": {
+    "speaker": "arelia",
+    "text": "Og neðst ... eruð þið tveir!",
+    "duration": 2.1461,
+    "file": "s02-open-4.mp3"
+  },
+  "s02-open-5": {
+    "speaker": "gummi",
+    "text": "Fyrst lögum við veginn. Svo keppum við!",
+    "duration": 2.391,
+    "file": "s02-open-5.mp3"
+  },
+  "s02-open-6": {
+    "speaker": "arelia",
+    "text": "Sandur, Sandur, Brekka kallar! Vegurinn bíður!",
+    "duration": 3.2659,
+    "file": "s02-open-6.mp3"
+  },
+  "s02-mid-2": {
+    "speaker": "arelia",
+    "text": "Það vantar eina bjöllu. Hvar skyldi hún vera?",
+    "duration": 3.2263,
+    "file": "s02-mid-2.mp3"
+  },
+  "s02-end-1": {
+    "speaker": "gummi",
+    "text": "Nú sést verkstæðið alla leið neðan frá sjó!",
+    "duration": 2.3577,
+    "file": "s02-end-1.mp3"
+  },
+  "s02-end-2": {
+    "speaker": "sigurvins",
+    "text": "Heyrðuð þið þetta? ...",
+    "duration": 0.9379,
+    "file": "s02-end-2.mp3"
+  },
+  "s02-end-3": {
+    "speaker": "sigurvins",
+    "text": "Æ, nei. Þetta er bara vindurinn.",
+    "duration": 1.5557,
+    "file": "s02-end-3.mp3"
+  },
+  "s03-open-3": {
+    "speaker": "gudni",
+    "text": "Ég raka!",
+    "duration": 0.6995,
+    "file": "s03-open-3.mp3"
+  },
+  "s03-open-4": {
+    "speaker": "mundi",
+    "text": "Ég rúlla!",
+    "duration": 0.6335,
+    "file": "s03-open-4.mp3"
+  },
+  "s03-open-5": {
+    "speaker": "brodir",
+    "text": "Ég pakka!",
+    "duration": 0.5819,
+    "file": "s03-open-5.mp3"
+  },
+  "s03-open-6": {
+    "speaker": "kristjan",
+    "text": "Og Aron slær!",
+    "duration": 1.0512,
+    "file": "s03-open-6.mp3"
+  },
+  "s03-open-7": {
+    "speaker": "mundi",
+    "text": "En í kvöld keppum við! Við Guðni erum númer sjö!",
+    "duration": 3.2875,
+    "file": "s03-open-7.mp3"
+  },
+  "s03-open-8": {
+    "speaker": "arelia",
+    "text": "Sandur, Sandur, Brekka kallar! Slátturinn er byrjaður!",
+    "duration": 3.412,
+    "file": "s03-open-8.mp3"
+  },
+  "s03-mid-2": {
+    "speaker": "gudni",
+    "text": "Vegur úr heyi! Prófum hann áður en Mundi rúllar honum upp!",
+    "duration": 4.0935,
+    "file": "s03-mid-2.mp3"
+  },
+  "s03-garage-1": {
+    "speaker": "brodir",
+    "text": "Sjáðu, Aron! Bíllinn er að vakna!",
+    "duration": 1.6921,
+    "file": "s03-garage-1.mp3"
+  },
+  "s03-mid-3": {
+    "speaker": "una",
+    "text": "Hver er búinn að narta í rófurnar mínar?",
+    "duration": 2.1452,
+    "file": "s03-mid-3.mp3"
+  },
+  "s03-end-1": {
+    "speaker": "kristjan",
+    "text": "Heyið er komið í hús. Og ljós alla leið heim!",
+    "duration": 2.9794,
+    "file": "s03-end-1.mp3"
+  },
+  "utkall-answer-gummi": {
+    "speaker": "gummi",
+    "text": "Heyrt og kvittað!",
+    "duration": 0.912,
+    "file": "utkall-answer-gummi.mp3"
+  },
+  "utkall-answer-gudni": {
+    "speaker": "gudni",
+    "text": "Heyrt og kvittað!",
+    "duration": 1.1049,
+    "file": "utkall-answer-gudni.mp3"
+  },
+  "utkall-answer-betty": {
+    "speaker": "betty",
+    "text": "Heyrt og kvittað!",
+    "duration": 1.1346,
+    "file": "utkall-answer-betty.mp3"
+  },
+  "utkall-done": {
+    "speaker": "arelia",
+    "text": "Klárt og kvittað!",
+    "duration": 1.1557,
+    "file": "utkall-done.mp3"
+  }
+}

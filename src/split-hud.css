@@ -65,6 +65,57 @@
 .split-hud-draw [data-prize] {font:700 1.48em/1.05 var(--display);letter-spacing:.03em}
 .split-hud-draw [data-icon],.split-hud-draw [data-icon] svg {display:block;width:3.45em;height:3.45em}
 .split-hud-draw[data-slot="cog"] [data-icon] {filter:grayscale(1);opacity:.7}
+/* The two pockets behind the front prize: pictures beside it, outlines when
+   empty, and the switch key once there is something to switch to. */
+.split-hud-rack {position:relative;display:flex;align-items:center;gap:.35em}
+.split-hud-pockets:not([hidden]) {display:flex;align-items:center;gap:.3em}
+.split-hud-pockets i {
+  --lane:#ffca44;
+  position:relative;
+  display:block;
+  width:max(24px,1.8em);
+  height:max(24px,1.8em);
+  padding:.12em;
+  box-sizing:border-box;
+  overflow:hidden;
+  border-radius:22%;
+  background:#0b2240;
+  box-shadow:inset 0 0 0 max(1.5px,.12em) var(--lane);
+}
+.split-hud-pockets i[data-lane="support"] {--lane:#50dfff}
+.split-hud-pockets i[data-lane="attack"] {--lane:#ff6858}
+.split-hud-pockets i[data-level="2"] {--lane:#ffc147}
+.split-hud-pockets i[data-level="3"] {--lane:#ff83c8}
+.split-hud-pockets i:empty {--lane:#e6f4ff;opacity:.3;background:transparent}
+.split-hud-pockets i[data-rolling] {box-shadow:0 0 0 .14em var(--seat),0 0 .5em var(--seat)}
+.split-hud-pockets i svg {display:block;width:100%;height:100%}
+.split-hud-draw :is([data-icon],[data-pockets] i) .hud-cards {position:relative;display:block;width:100%;height:100%}
+.split-hud-draw :is([data-icon],[data-pockets] i) .hud-cards > svg {position:absolute;inset:0;width:100%;height:100%;transform:translateX(-12%) rotate(-7deg) scale(.86)}
+.split-hud-draw :is([data-icon],[data-pockets] i) .hud-cards > svg:last-child {transform:translateX(12%) rotate(7deg) scale(.86)}
+.split-hud-draw :is([data-icon],[data-pockets] i) .hud-cards[data-cards="3"] > svg:nth-child(2) {transform:scale(.86)}
+.split-hud-draw .hud-reel {position:relative;display:block;height:100%;transform:translateY(calc(var(--reel,0) * -100%))}
+.split-hud-draw .hud-reel.is-fading {transform:none}
+.split-hud-draw .hud-reel.is-fading svg {position:absolute;inset:0;opacity:0}
+.split-hud-draw .hud-reel.is-fading svg.is-shown {opacity:1}
+.split-hud-draw kbd.split-hud-switch:not([hidden]) {
+  position:relative;
+  margin:0 0 0 1.35em;
+  background:transparent;
+  color:var(--seat);
+  box-shadow:inset 0 0 0 1px currentColor;
+}
+.split-hud-draw kbd.split-hud-switch::before {
+  content:"";
+  position:absolute;
+  right:calc(100% + .22em);
+  top:.12em;
+  width:1em;
+  height:1em;
+  background:currentColor;
+  --turn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.4' stroke-linejoin='round'%3E%3Cpath d='M4 11a8 8 0 0 1 14-4.5M18.600 1.500v5.400h-5.400M20 13a8 8 0 0 1-14 4.500M5.400 22.500v-5.400h5.400'/%3E%3C/svg%3E");
+  -webkit-mask:var(--turn) center/contain no-repeat;
+  mask:var(--turn) center/contain no-repeat;
+}
 /* An item still running after use, its time left as a ring. */
 .split-hud-draw[data-active] [data-icon] {
   filter:none;
@@ -303,3 +354,171 @@
   .split-hud-arrival {left:50%;top:5.6em;padding:.6em .8em}
 }
 .split-hud-seat:has(.split-hud-arrival:not([hidden])) :is(.split-hud-draw,.split-hud-instruments,.split-hud-start) {display:none}
+
+/* Side by side and together-and-apart (t3/split-layout, .studio/t3/split/design.md
+   section 3.3). Both seats overlay the whole screen: seat one's column hugs the
+   left edge, seat two's mirrors it on the right. Each column stays inside 22vw,
+   so every panel keeps to its own region at any angle the divider can take.
+   The rules above stay the top and bottom look. */
+.split-hud-pips,.split-divider,.split-map {display:none}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) {
+  grid-template-rows:1fr;
+  font-size:clamp(12px,min(1.5vw,2.3vh),34px);
+  --seat-1:var(--ice);
+  --seat-2:#ffca47;
+  --column:22vw;
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat {grid-area:1/1;overflow:visible}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat + .split-hud-seat {border-top:0}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat[data-seat="1"] {--cx:var(--cx-1,25%)}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat[data-seat="2"] {--cx:var(--cx-2,75%)}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) :is(.split-hud-standing,.split-hud-draw,.split-hud-warning,.split-hud-instruments) {max-width:var(--column);box-sizing:border-box}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="1"] :is(.split-hud-standing,.split-hud-draw,.split-hud-warning:not([hidden]),.split-hud-instruments) {left:var(--edge);right:auto}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] :is(.split-hud-standing,.split-hud-draw,.split-hud-warning:not([hidden]),.split-hud-instruments) {right:var(--edge);left:auto}
+
+/* Place and lap, restacked: the seat badge and a big place numeral, then the
+   laps as pips a four-year-old can count. The words stay small for a parent. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-standing {
+  display:grid;
+  grid-template-columns:auto auto;
+  align-items:center;
+  gap:.3em .75em;
+  padding:.4em 1.35em .55em .45em;
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-standing>div {font-size:.8em;letter-spacing:.06em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-standing>div:first-of-type b {font-size:2.35em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-standing>div:nth-of-type(2) {grid-column:1/-1;display:flex;align-items:baseline;gap:.55em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-standing>div:nth-of-type(2)>div {font-size:1.1em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-pips {display:flex;gap:.34em;grid-column:1/-1;padding-left:.2em}
+.split-hud-pips u {width:1.1em;height:1.1em;transform:skewX(-15deg);background:#425568}
+.split-hud-pips u[data-done] {background:var(--seat)}
+.split-hud-pips u[data-now] {background:transparent;box-shadow:inset 0 0 0 .22em var(--seat)}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] .split-hud-standing {
+  grid-template-columns:auto auto;
+  padding:.4em .45em .55em 1.35em;
+  clip-path:polygon(0 0,calc(100% - .65em) 0,100% 100%,.65em 100%);
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] .split-hud-standing>strong {grid-column:2;grid-row:1;clip-path:polygon(.29em 0,100% 0,100% 100%,0 100%)}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] .split-hud-standing>div:first-of-type {grid-column:1;grid-row:1;text-align:right}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] .split-hud-standing>div:nth-of-type(2) {justify-content:flex-end}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] .split-hud-pips {justify-content:flex-end;padding:0 .2em 0 0}
+
+/* The item under it: a bigger icon, its name beneath. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-draw {
+  top:8.4em;
+  flex-direction:column-reverse;
+  align-items:flex-start;
+  gap:.25em;
+  padding:.45em 1.3em .5em .6em;
+  text-align:left;
+  clip-path:polygon(0 0,100% 0,calc(100% - .65em) 100%,0 100%);
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-draw [data-icon],.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-draw [data-icon] svg {width:4.6em;height:4.6em}
+/* The switch key stands under the two pockets, so the panel keeps its height. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-pockets:not([hidden]) {width:4em;flex-wrap:wrap;row-gap:.35em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-draw [data-prize] {font-size:1.25em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-draw [data-ready]:not([hidden]) {justify-content:flex-start}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] .split-hud-draw {
+  align-items:flex-end;
+  padding:.45em .6em .5em 1.3em;
+  text-align:right;
+  clip-path:polygon(.65em 0,100% 0,100% 100%,0 100%);
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] .split-hud-draw [data-ready]:not([hidden]) {justify-content:flex-end}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-warning:not([hidden]) {top:18em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="1"] .split-hud-warning:not([hidden]) {padding:.16em 1em .16em .55em;clip-path:polygon(0 0,100% 0,calc(100% - .52em) 100%,0 100%)}
+
+/* Gauges above the speed, anchored to the outer bottom corner. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-instruments {
+  flex-direction:column;
+  align-items:flex-start;
+  gap:.45em;
+  padding:.5em 1.4em .5em .7em;
+  border-right:0;
+  border-left:.28em solid var(--seat);
+  clip-path:polygon(0 0,calc(100% - .61em) 0,100% 100%,0 100%);
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] .split-hud-instruments {
+  align-items:flex-end;
+  padding:.5em .7em .5em 1.4em;
+  border-left:0;
+  border-right:.28em solid var(--seat);
+  clip-path:polygon(.61em 0,100% 0,100% 100%,0 100%);
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-gauge i {width:5.4em}
+
+/* The countdown and the arrival follow the seat's region. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-start {top:16%;left:var(--cx);max-width:40vw}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"])[data-merged] [data-seat="2"] .split-hud-start {display:none}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-arrival {
+  top:14%;
+  left:var(--cx);
+  max-width:44vw;
+  grid-template-columns:auto auto;
+  justify-content:center;
+  align-items:baseline;
+  gap:.3em .7em;
+  padding:.95em 1.8em 1.05em;
+  clip-path:polygon(.9em 0,100% 0,calc(100% - .9em) 100%,0 100%);
+  animation:split-arrive .55s cubic-bezier(.16,1,.3,1);
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-arrival .finish-pair {grid-row:auto;grid-column:1/-1;justify-self:center;font-size:3.2em;margin-bottom:.12em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-arrival b {justify-self:end;font-size:2.3em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-arrival strong {justify-self:start;font-size:2.3em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-arrival [data-wait] {grid-column:1/-1;justify-self:center;font-size:.95em;color:#c6d9e9}
+@keyframes split-arrive {
+  from {clip-path:polygon(.9em 0,.9em 0,0 100%,0 100%);translate:-.6em 0}
+}
+
+/* The seam: an ink core between two lit rims, cyan from the left and amber
+   from the right. It turns with --split-angle and thins away with --split-open. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-divider {
+  display:block;
+  position:absolute;
+  left:50%;
+  top:50%;
+  z-index:1;
+  width:max(6px,.36em);
+  height:160vmax;
+  translate:-50% -50%;
+  rotate:var(--split-angle,0deg);
+  scale:var(--split-open,1) 1;
+  opacity:min(1,calc(var(--split-open,1) * 3));
+  background:#031223;
+  box-shadow:-2px 0 0 var(--seat-1),2px 0 0 var(--seat-2),-.45em 0 1em -.25em var(--seat-1),.45em 0 1em -.25em var(--seat-2);
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-divider i {
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:.9em;
+  height:3.2em;
+  translate:-50% -50%;
+  border-radius:1em;
+  background:white;
+  box-shadow:0 0 .8em .25em #ffffffb3;
+  opacity:0;
+}
+/* A bright bead runs the seam once as it opens. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]):not([data-merged]) .split-divider i {animation:split-bead .6s cubic-bezier(.16,1,.3,1)}
+@keyframes split-bead {
+  from {opacity:1;translate:-50% 30vh}
+  70% {opacity:1}
+  to {opacity:0;translate:-50% -55vh}
+}
+
+/* One map for both, on the seam at the bottom, as Mario Kart's split screen. */
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-map {
+  display:block;
+  position:absolute;
+  left:50%;
+  bottom:.8em;
+  z-index:2;
+  width:min(10.5em,19vw);
+  aspect-ratio:180/96;
+  translate:-50% 0;
+  padding:.3em .55em;
+  background:#031223e0;
+  clip-path:polygon(.6em 0,calc(100% - .6em) 0,100% 100%,0 100%);
+}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-map svg {display:block;width:100%;height:100%}

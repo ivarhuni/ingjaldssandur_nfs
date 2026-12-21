@@ -1,0 +1,224 @@
+{
+  "radio-ident-1": {
+    "speaker": "sigurvins",
+    "text": "Útvarp Sandur! Sextíu og tvö komma fjögur!",
+    "duration": 2.4583,
+    "file": "radio-ident-1.mp3"
+  },
+  "radio-ident-2": {
+    "speaker": "sigurvins",
+    "text": "Þú hlustar á Útvarp Sandur, rödd dalsins!",
+    "duration": 2.118,
+    "file": "radio-ident-2.mp3"
+  },
+  "radio-ident-3": {
+    "speaker": "sigurvins",
+    "text": "Útvarp Sandur í loftinu, alla leið til sjávar!",
+    "duration": 2.513,
+    "file": "radio-ident-3.mp3"
+  },
+  "radio-ad-1": {
+    "speaker": "sigurvins",
+    "text": "Komdu við á Brekku undir græna þakinu! Árelía hitar kakó og Kristján sýnir þér túnið. Það kostar ekkert, bara eitt hressilegt flaut!",
+    "duration": 8.1017,
+    "file": "radio-ad-1.mp3"
+  },
+  "radio-ad-2": {
+    "speaker": "sigurvins",
+    "text": "Guli skiptilykillinn snýst í Ástúni! Gummi lagar skrölt, pumpar í dekk og tekur nýbakaðar bollur úr ofninum. Enginn reikningur, bara bros í dyragættinni!",
+    "duration": 9.6328,
+    "file": "radio-ad-2.mp3"
+  },
+  "radio-ad-3": {
+    "speaker": "sigurvins",
+    "text": "Heyljósin glóa alla heimreiðina að Brekku! Una á Sæbóli á heita baunasúpu og upprúllaðar pönnukökur eftir sláttinn. Allt í boði hússins ef þú mætir svangur!",
+    "duration": 9.962,
+    "file": "radio-ad-3.mp3"
+  },
+  "radio-ad-4": {
+    "speaker": "sigurvins",
+    "text": "Ísblá alda ljómar á Sæbóli! Hjá Bettý færðu fallegar skeljar í fjörunni, vind í hárið og heitt kakó inni. Opið allt árið, líka þegar snjóar!",
+    "duration": 9.2119,
+    "file": "radio-ad-4.mp3"
+  },
+  "radio-ad-5": {
+    "speaker": "sigurvins",
+    "text": "Berjarauðir stafir lýsa á Samkomuhúsinu! Kubbvöllur á túninu, gítartónar á tröppunum og einn stafur sem á það til að blikka. Komdu í kaffi, allt er frítt!",
+    "duration": 9.5158,
+    "file": "radio-ad-5.mp3"
+  },
+  "radio-ad-6": {
+    "speaker": "sigurvins",
+    "text": "Bláar örvar elta hver aðra út flugbrautina! Besta golan á öllum Vestfjörðum fyrir flugdreka, heyvængi og skýjamyndir. Nóg pláss á brautinni og engir miðar!",
+    "duration": 10.187,
+    "file": "radio-ad-6.mp3"
+  },
+  "radio-ad-7": {
+    "speaker": "sigurvins",
+    "text": "Hlý lukt logar yfir kartöflukjallaranum í Álfadal! Nýjar kartöflur, nýlagaðir hankar og lítið ljós handa huldufólkinu. Flautaðu kurteislega við steininn!",
+    "duration": 10.118,
+    "file": "radio-ad-7.mp3"
+  },
+  "radio-ad-8": {
+    "speaker": "sigurvins",
+    "text": "Fjólublátt snjókorn skín yfir Hrauni! Gauja leggur braut í nýfallinn snjó og Halli veifar við hliðið. Komdu með lopahúfu, rjóðar kinnar fylgja ókeypis!",
+    "duration": 9.4919,
+    "file": "radio-ad-8.mp3"
+  },
+  "radio-ad-9": {
+    "speaker": "sigurvins",
+    "text": "Appelsínugult ljós sveiflast yfir Sandsheiði! Í Guðnabúð er skjól fyrir vindinum, heitt kakó á brúsa og glænýtt gítarlag. Hvíldu þig, skjólið kostar ekkert!",
+    "duration": 10.2445,
+    "file": "radio-ad-9.mp3"
+  },
+  "radio-ad-10": {
+    "speaker": "sigurvins",
+    "text": "Níu litir dansa á handriðinu yfir Ána! Hægðu á þér á brúnni, flautaðu einu sinni út í nóttina og hlustaðu á fjallið svara. Fallegasta sýningin í dalnum!",
+    "duration": 9.0518,
+    "file": "radio-ad-10.mp3"
+  },
+  "radio-race-1": {
+    "speaker": "sigurvins",
+    "text": "Kappafréttir! Framhjólin hjá Gumma lyftust í Ástúni, og rauði bíllinn frá Brekku fékk fyrsta hakið á Kappalistanum!",
+    "duration": 7.1668,
+    "file": "radio-race-1.mp3"
+  },
+  "radio-race-2": {
+    "speaker": "sigurvins",
+    "text": "Fréttir af Brekku! Tveir rauðir Masseyar óku í kross, heyrúllur skoppuðu, og Brekkufélagarnir héldu í við báða bræðurna!",
+    "duration": 6.8035,
+    "file": "radio-race-2.mp3"
+  },
+  "radio-race-3": {
+    "speaker": "sigurvins",
+    "text": "Strandfréttir! Siggi rann á hlið um alla Sæbólsvík með aðra höndina út um gluggann, og tók svo ofan fyrir Aroni og afa!",
+    "duration": 7.745,
+    "file": "radio-race-3.mp3"
+  },
+  "radio-race-4": {
+    "speaker": "sigurvins",
+    "text": "Sandurinn þyrlaðist kringum rekaviðinn í fjörunni! Skeljarnar glóðu og Halla Signý klappaði út um bílgluggann!",
+    "duration": 6.024,
+    "file": "radio-race-4.mp3"
+  },
+  "radio-race-5": {
+    "speaker": "sigurvins",
+    "text": "Stórfrétt frá Samkomuhúsinu! Logi lagði þvert í krítarkassann, en nú er Aron Máni kominn upp að hlið hans á listanum!",
+    "duration": 7.2225,
+    "file": "radio-race-5.mp3"
+  },
+  "radio-race-6": {
+    "speaker": "sigurvins",
+    "text": "Eitt ljós skar þokuna við Háls og hjólið reis upp á afturhjólið. Og rauði bíllinn frá Brekku fylgdi því alla leið yfir Þverá!",
+    "duration": 6.885,
+    "file": "radio-race-6.mp3"
+  },
+  "radio-race-7": {
+    "speaker": "sigurvins",
+    "text": "Halli teiknaði heilan hring í snjóinn í Hrauni og Brekkuliðið lét kuldann ekki á sig fá! Nú vantar bara eitt hak: það efsta!",
+    "duration": 7.7814,
+    "file": "radio-race-7.mp3"
+  },
+  "radio-race-8": {
+    "speaker": "sigurvins",
+    "text": "Allir bílar dalsins flautuðu á brúnni undir norðurljósunum! Aron og afi eru efst á listanum, við hliðina á hvíta krítarbílnum!",
+    "duration": 7.5465,
+    "file": "radio-race-8.mp3"
+  },
+  "radio-ghost-1": {
+    "speaker": "sigurvins",
+    "text": "Einhver heyrði bjöllu uppi á ásnum fyrir ofan Ástún í gærkvöldi. Bara norðangolan að leika sér. Ekkert annað þarna uppi!",
+    "duration": 7.97,
+    "file": "radio-ghost-1.mp3"
+  },
+  "radio-ghost-2": {
+    "speaker": "sigurvins",
+    "text": "Lítil ljós dönsuðu milli heyrúllanna á Brekku og rófurnar hennar Unu hurfu. Hvasst í nótt, þótt vindurinn éti nú sjaldan rófur.",
+    "duration": 7.73,
+    "file": "radio-ghost-2.mp3"
+  },
+  "radio-ghost-3": {
+    "speaker": "sigurvins",
+    "text": "Eitthvað hvítt með ljós skokkaði eftir fjörunni við Sæból, og sængurverið hennar Bettýjar hvarf af snúrunni. Einkennileg gola!",
+    "duration": 7.86,
+    "file": "radio-ghost-3.mp3"
+  },
+  "radio-ghost-4": {
+    "speaker": "sigurvins",
+    "text": "Eitthvað hvítt sveif fram hjá glugganum á Samkomuhúsinu og bikarinn er horfinn! Afskaplega sniðugur gustur ... er það ekki?",
+    "duration": 7.3768,
+    "file": "radio-ghost-4.mp3"
+  },
+  "radio-ghost-5": {
+    "speaker": "sigurvins",
+    "text": "Spor í snyrtilegum hring um alla flugbrautina! Heyrðu, ég er gítarleikari, ekki veðurfræðingur, en vindurinn æfir sko ekki hringi!",
+    "duration": 7.7393,
+    "file": "radio-ghost-5.mp3"
+  },
+  "radio-ghost-6": {
+    "speaker": "sigurvins",
+    "text": "Það starði beint á Loga við enda brautarinnar, bjallan hringdi og ljósin blikkuðu! Gleymum vindinum: einhver þarna úti vill keppa!",
+    "duration": 8.0183,
+    "file": "radio-ghost-6.mp3"
+  },
+  "radio-weather-1": {
+    "speaker": "sigurvins",
+    "text": "Tært vorveður og dögg í grasinu. Og græna þakið á Brekku sést alla leið neðan af vegi!",
+    "duration": 5.6213,
+    "file": "radio-weather-1.mp3"
+  },
+  "radio-weather-2": {
+    "speaker": "sigurvins",
+    "text": "Sól á mölinni í dag. Gott veður til að kveikja á gulum skiptilykli í Ástúni.",
+    "duration": 4.8198,
+    "file": "radio-weather-2.mp3"
+  },
+  "radio-weather-3": {
+    "speaker": "sigurvins",
+    "text": "Þurr gola og glampandi sól. Heyþurrkur í dag, og tólf rúllur bíða eftir að glóa.",
+    "duration": 4.9818,
+    "file": "radio-weather-3.mp3"
+  },
+  "radio-weather-4": {
+    "speaker": "sigurvins",
+    "text": "Blíða og lygnt við sjóinn. Ísblátt ljós bíður á gaflinum á Sæbóli.",
+    "duration": 4.3164,
+    "file": "radio-weather-4.mp3"
+  },
+  "radio-weather-5": {
+    "speaker": "sigurvins",
+    "text": "Léttur blær í fánunum. Bikarveður! Og rauðir stafir vakna bráðum á Samkomuhúsinu.",
+    "duration": 5.6903,
+    "file": "radio-weather-5.mp3"
+  },
+  "radio-weather-6": {
+    "speaker": "sigurvins",
+    "text": "Þykk morgunþoka yfir víkinni. Bláar örvar á flugbrautinni vísa ykkur veginn.",
+    "duration": 4.0317,
+    "file": "radio-weather-6.mp3"
+  },
+  "radio-weather-7": {
+    "speaker": "sigurvins",
+    "text": "Kyrrt kvöld og þoka í lautum. Einhvers staðar í Álfadal bíður hlý lukt.",
+    "duration": 4.1362,
+    "file": "radio-weather-7.mp3"
+  },
+  "radio-weather-8": {
+    "speaker": "sigurvins",
+    "text": "Nýfallinn snjór á báðum bökkum. Fjólublátt snjókorn bíður ykkar í Hrauni.",
+    "duration": 4.5523,
+    "file": "radio-weather-8.mp3"
+  },
+  "radio-weather-9": {
+    "speaker": "sigurvins",
+    "text": "Það þykknar upp yfir Sandsheiði og spáð er skafrenningi í nótt. Gott að eiga skjól í Guðnabúð.",
+    "duration": 5.5494,
+    "file": "radio-weather-9.mp3"
+  },
+  "radio-weather-10": {
+    "speaker": "sigurvins",
+    "text": "Heiðskírt í kvöld og von á norðurljósum. Allir níu litirnir vakna á brúnni í nótt!",
+    "duration": 5.7948,
+    "file": "radio-weather-10.mp3"
+  }
+}

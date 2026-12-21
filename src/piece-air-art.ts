@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { silkJump } from './flight-prizes'
 import { makeJumpArt, type JumpDeck } from './race-jump-art'
@@ -356,7 +357,7 @@ function envelope(p: Parts, s: number, top: number, base: number, across: number
     // The merged structure carries the attributes every primitive has.
     g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(position.length / 3 * 2), 2))
     g.setIndex(index)
-    g.computeVertexNormals()
+    fastNormals(g)
     p.add(i % 2 ? snow : coral, g)
   }
   return {throat: throat * across, throatAlong: throat * envelopeAlong}
@@ -442,7 +443,7 @@ function bend(mesh: T.Mesh, track: Track, start: number) {
     const x = pos.getX(i), {position, right} = track.at(start - pos.getZ(i), frame)
     pos.setXYZ(i, position.x + x * right.x, position.y + pos.getY(i), position.z + x * right.z)
   }
-  mesh.geometry.computeVertexNormals()
+  fastNormals(mesh.geometry)
   mesh.geometry.computeBoundingSphere()
 }
 

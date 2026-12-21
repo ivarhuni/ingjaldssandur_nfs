@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { Parts, pivot, type Point } from './story-machinery-parts'
 import type { SkyLight } from './sky'
@@ -49,7 +50,7 @@ export class Craft extends Parts {
     const g=new T.PlaneGeometry(1,1,2,steps)
     const pos=g.getAttribute('position')
     for(let i=0;i<=steps;i++)for(let j=-1;j<=1;j++)pos.setXYZ(i*3+j+1,...section(i/steps,j))
-    g.computeVertexNormals()
+    fastNormals(g)
     const silk=this.add(hex,g)
     const paint=g.getAttribute('color')
     for(let i=0;i<pos.count;i++){
@@ -64,7 +65,7 @@ export class Craft extends Parts {
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...c],3))
     g.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,0,1],2))
-    g.computeVertexNormals()
+    fastNormals(g)
     this.add(hex,g)
   }
 }

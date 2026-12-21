@@ -234,6 +234,8 @@ export class FlightPrizeArt {
   private readonly hits=new Float64Array(5)
   private finishedAt=-Infinity
   showingTally=false
+  /** A merged split picture holds both seats' tallies: seat one's moves left (-1), seat two's right (1). */
+  shift=0
   constructor(private readonly track:Track,private readonly camera:T.PerspectiveCamera) {
     this.chain=new FlightChain(track)
     this.marks=flightPrizes(track).map(({distance,lateral,motif})=>{
@@ -277,7 +279,7 @@ export class FlightPrizeArt {
       const side=i-(count-1)/2
       const centre=side===0
       const lift=(perfect?.011:.007)*(1-Math.abs(side))+(perfect?.009:.005)*hop
-      pin.position.set(.048*side*unit,.31*height+lift*unit,-depth)
+      pin.position.set(.048*side*unit+this.shift*.22*height*camera.aspect,.31*height+lift*unit,-depth)
         .applyQuaternion(camera.quaternion).add(camera.position)
       pin.quaternion.copy(camera.quaternion)
       pin.rotateZ(-side*.105)

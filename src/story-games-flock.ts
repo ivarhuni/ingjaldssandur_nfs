@@ -796,18 +796,20 @@ function rider(c:Pen,x:number,y:number,child:boolean,tilt:number,cheer:boolean){
     tint(c,-18,19,'#427fa4','#11324e'),ink,4)
   paint(c,'M-5 -8 Q10 -17 29 -10 Q35 -2 30 9 Q10 20 -4 10 Q-9 3 -5 -8Z','#ffca9d',ink,2.5)
   if(child) {
-    // Aron's side-swept fringe stays tucked just inside his helmet.
-    paint(c,'M-5 -8 Q10 -17 29 -10 L30 -6 L25 -8 Q20 -6 13 -8 L15 -6 Q8 -5 2 -7 L-1 -2 L-6 0Z','#f4c56f','')
-    paint(c,'M-2 -8 Q12 -15 28 -10 L26 -9 L19 -8 L15 -12 L17 -8 L10 -7 L6 -11 L7 -8Z','#ffe8a4','')
-    for(const a of [6,24]){
-      oval(c,a,-.8,3.6,3.4,'#4f9bd3',ink,1.3)
-      oval(c,a,-.5,1.6,1.8,ink,'')
-      oval(c,a-1.1,-2,.95,.95,cream,'')
+    // Aron's brows and one end of his blond wave show inside the helmet.
+    paint(c,'M21 -10 Q27 -13 31 -8 L31 -2 L27 -8Z','#e0b656','')
+    for(const a of [6,23])line(c,[a-3.4,-6.2,a+3,-7.2],'#a07030',1.9)
+    for(const a of [6,23]){
+      oval(c,a,-.4,3.6,3.4,'#3d8fd6',ink,1.3)
+      oval(c,a,-.1,1.6,1.8,ink,'')
+      oval(c,a-1.1,-1.6,.95,.95,cream,'')
     }
-    paint(c,cheer?'M7 4 Q15 6 23 4 Q16 22 7 4Z':'M8 5 Q15 6 22 5 Q15 17 8 5Z','#942d39',ink,1.2)
-    // One neat row of small upper teeth, no gap.
-    box(c,10.2,5.4,9.6,1.2,.5,'#fffaf1','')
-    oval(c,15,cheer?11:9.7,2.7,cheer?1.1:.7,'#fe8082','')
+    if(cheer) {
+      paint(c,'M7 4 Q15 6 23 4 Q16 22 7 4Z','#942d39',ink,1.2)
+      // One neat row of small upper teeth.
+      box(c,10.2,5.4,9.6,1.2,.5,'#fffaf1','')
+      oval(c,15,11,2.7,1.1,'#fe8082','')
+    } else line(c,[9,6.2,12,8,16,8,22,5],'#b8605a',1.7)
   } else {
     // Keep the brows clear of the rim of Afi's helmet.
     paint(c,'M-5 -8 Q10 -17 29 -10 L30 -6 L27 -10 Q20 -8 11 -11 L1 -8 L-2 -1 L-6 0Z','#593923','')
@@ -819,7 +821,7 @@ function rider(c:Pen,x:number,y:number,child:boolean,tilt:number,cheer:boolean){
     if(cheer)paint(c,'M7 5 Q15 7 23 4 Q17 21 7 5Z','#d83739',ink,2)
     else paint(c,'M10 6 Q14 12 20 5','',ink,2)
   }
-  oval(c,0,6,4,2.3,'#fc8079','')
+  if(!child)oval(c,0,6,4,2.3,'#fc8079','')
   oval(c,-23,-1,8.5,8.5,jacket,ink,3)
   oval(c,-23,-1,3,3,cream,'')
   paint(c,'M-7 -17 L4 -26 Q30 -26 42 -18 L41 -15Z',child?'#ee822b':'#ec4235',ink,3)

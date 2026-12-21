@@ -20,6 +20,13 @@ test('camera trimming retains every visible sample and resets between views', ()
   const track = tracks.find(t => t.id === 'brekka')!
   const road = roadSurface(track, new T.Uniform(0), 'day')
   const terrain = makeWorld(track, 'day').children.slice(0, terrainFor(track).sections.length)
+  // Every sector must follow occluding solids and still precede the sky.
+  for (const tile of terrain) {
+    assert.ok(tile instanceof T.Mesh)
+    assert.equal(tile.material.depthFunc,T.LessDepth)
+    assert.ok(tile.renderOrder > road.renderOrder)
+    assert.ok(tile.renderOrder < 10_000)
+  }
   const camera = new T.PerspectiveCamera(66,16/9,.1,1800)
   const clip = new T.Matrix4(), frustum = new T.Frustum(), point = new T.Vector3()
   let roadCut = false, groundCut = false

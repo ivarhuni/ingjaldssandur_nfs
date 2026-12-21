@@ -1,5 +1,5 @@
-import { blastSizes, exposedSeat, reactionFor } from './item-core'
-import { carHalf, keepShot, spendShot, type ItemBehaviour, type ItemHost } from './item-seam'
+import { amp, blastRadius, exposedSeat, reactionFor } from './item-core'
+import { carHalf, flames, keepShot, spendShot, type ItemBehaviour, type ItemHost } from './item-seam'
 import type { ItemShot } from './race-items'
 
 // Heyrúllubomba, Brekka's special (decision §2.2, Opus card 10): a hay
@@ -18,7 +18,6 @@ export const baleBomb = {
   projectile:1.2,
 } as const
 export const baleShot = 'balebomb.bale'
-const radius = blastSizes.balebomb!.radius
 // A bot bowls at an assisted human ahead on this share of its draws (Opus §5.5).
 const assistedShare = .35
 // Per race: whether each bot drew the share that may bowl at an assisted human.
@@ -29,7 +28,8 @@ const wrap = (delta:number, length:number) => delta-Math.round(delta/length)*len
 // (I8, named by the <kind>.<name> rule). The bale rolls under them.
 const aloft = (shot:Pick<ItemShot,'kind'>) => shot.kind.startsWith('firework.')
 export const fuseLeft = (shot:Pick<ItemShot,'life'>) => Math.max(0,shot.life-baleBomb.tail)
-const speedFor = (speed:number, back:boolean) => back ? baleBomb.back : Math.max(speed+baleBomb.lead,baleBomb.least)
+const speedFor = (speed:number, back:boolean, reach=1) =>
+  back ? baleBomb.back : Math.max(speed+baleBomb.lead*reach,baleBomb.least*reach)
 
 // Today's straight-shot forecast (the spare tyre's range and horizon, Opus
 // §5.5) run at the bale's speed in its own lane: the next car ahead within
@@ -54,12 +54,14 @@ function forecast(host:ItemHost, index:number, guarded:boolean) {
 // that set it off earns the thrower's pass boost; the rest do not.
 function burst(host:ItemHost, shot:ItemShot, struck=-1) {
   const blast=host.event('blast',shot.owner,'balebomb',shot.distance,shot.lateral,shot.owner)
-  blast.radius=radius
+  const scale=shot.level===2?1.35:1
+  blast.radius=blastRadius('balebomb',amp(shot.heat)*scale)
+  Object.assign(blast,flames(shot.heat))
   for(let j=0;j<host.racers.length;j++){
     if(j===shot.owner || !host.live(j))continue
     const d=host.racers[j]
     const offset=Math.hypot(wrap(d.distance-shot.distance,host.length),d.lateral-shot.lateral)
-    const {reaction}=reactionFor('balebomb',offset,host.helps(j),exposedSeat(d.car?.id ?? ''))
+    const {reaction}=reactionFor('balebomb',offset/scale,host.helps(j),exposedSeat(d.car?.id ?? ''),{heat:shot.heat})
     if(reaction)host.strike(j,shot,reaction,{reward:j===struck})
   }
   return spendShot
@@ -67,22 +69,26 @@ function burst(host:ItemHost, shot:ItemShot, struck=-1) {
 
 export const balebomb:ItemBehaviour = {
   kind:'balebomb', replaces:['wool'], shots:[baleShot], aimBack:true, guard:false,
-  use(host,index,{back}){
+  use(host,index,{back,heat,level=1}){
     const d=host.racers[index], distance=d.distance+(back?-3:2.4)
     // From a car on the verge it starts just inside the edge, not on it.
-    const edge=host.edgeAt(distance)-.05
-    host.launch({kind:baleShot,owner:index,target:-1,distance,lateral:Math.max(-edge,Math.min(edge,d.lateral)),
-      speed:speedFor(d.speed,back),sideSpeed:0,life:baleBomb.fuse+baleBomb.tail})
+    for(const offset of level===3 ? [-1.8,1.8] : [0]){
+      const edge=host.edgeAt(distance,d.lateral+offset)-.05
+      const lateral=Math.max(-edge,Math.min(edge,d.lateral+offset))
+      host.launch({kind:baleShot,owner:index,target:-1,distance,lateral,speed:speedFor(d.speed,back,amp(heat)),
+        sideSpeed:0,life:baleBomb.fuse+baleBomb.tail,...flames(heat),...level===1?{}:{level}})
+    }
   },
   step(host,shot,dt){
     if(shot.life<=baleBomb.tail+1e-9)return burst(host,shot)
     host.warnPath(shot,0)
     if(host.move(shot,dt))return burst(host,shot)
     for(const other of host.shots){
-      if(other===shot || aloft(other))continue
+      if(other===shot || aloft(other) || other.owner===shot.owner && other.kind===baleShot)continue
       if(Math.abs(other.lateral-shot.lateral)>baleBomb.projectile)continue
       if(Math.abs(wrap(other.distance-shot.distance,host.length))>baleBomb.projectile)continue
       host.remove(other)
+      if(shot.level===2 && !shot.pierced){shot.pierced=true;continue}
       return burst(host,shot)
     }
     const j=host.contact(shot,carHalf.width)

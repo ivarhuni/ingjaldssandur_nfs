@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Color, ConeGeometry, Group, LatheGeometry, Mesh, SphereGeometry, type Material, type Object3D } from 'three'
+import { Color, ConeGeometry, Group, LatheGeometry, Mesh, Raycaster, SphereGeometry, Vector3, type Material, type Object3D } from 'three'
 import { deltaE, tapeYellow, tapeZone } from '../src/arena-signal'
 import { cars, makeTune } from '../src/cars'
 import { drivingSurface } from '../src/field-session'
@@ -312,7 +312,13 @@ test('the mission plays end to end: bursts thump, lamps chime, Bettý waits for 
   const across=snow.geometry.getAttribute('position').count/(roadRows+1)
   assert.equal(across%1,0)
   const snowRow=(across-1)*6,laneRow=lane.geometry.getIndex()!.count/Math.floor(field.play.route.length)
-  assert.ok(snow.geometry.drawRange.start<=3*snowRow,'the road starts under snow')
+  const edge=root.getObjectByName('Ljósin · cut edge') as Mesh
+  const spot=(mesh:Mesh,row:number,column:number)=>{
+    const at=mesh.geometry.getAttribute('position'),i=row*across+column
+    return [at.getX(i),at.getY(i),at.getZ(i)]
+  }
+  const edgeRows=edge.geometry.getAttribute('position').count/across
+  assert.ok(snow.geometry.drawRange.start<=5*snowRow,'the road starts under snow')
   let cleared=0
   // The press that answers Bettý, a second in, is heard as the radio
   // where the player hears it; the next press is the tractor's horn.
@@ -326,12 +332,26 @@ test('the mission plays end to end: bursts thump, lamps chime, Bettý waits for 
   for(let f=0;f<60*400 && !ended;f++) {
     const outro=field.phase==='outro'
     field.update(1/60,{...idle,throttle:outro?0:1})
-    // The snow ends where the ploughed lane begins, at the blade, and
-    // never grows back.
+    // The snow ends at the blade and never grows back. The edge patch
+    // fills the few metres to the ploughed lane with no gap: its first row
+    // is the lane's last and its last row the snow's first.
     const {start}=snow.geometry.drawRange
     assert.ok(start>=cleared)
     cleared=start
-    assert.equal(start/snowRow,Math.min(roadRows,lane.geometry.drawRange.count/laneRow))
+    const snowFrom=start/snowRow,laneTo=lane.geometry.drawRange.count/laneRow,blade=field.play.far+2.5
+    assert.ok(laneTo<blade && laneTo>=Math.min(blade-6.5,Math.floor(field.play.route.length)),`the lane ends at ${laneTo} m, the blade is at ${blade}`)
+    for(let j=0;j<across;j++) {
+      if(laneTo>0) {
+        assert.deepEqual(spot(edge,0,j),spot(lane,laneTo,j))
+        const a=edge.geometry.getAttribute('uv'),b=lane.geometry.getAttribute('uv')
+        assert.equal(a.getX(j),b.getX(laneTo*across+j))
+        assert.equal(a.getY(j),laneTo)
+      }
+      if(snowFrom<roadRows) {
+        assert.ok(snowFrom>blade && snowFrom<=blade+2.5)
+        assert.deepEqual(spot(edge,edgeRows-1,j),spot(snow,snowFrom,j))
+      }
+    }
     assert.equal(betty.visible,field.play.parked)
     if(!field.play.lightsOn)assert.equal(church.visible,false)
     if(outro && f%60===0)field.advance()
@@ -401,6 +421,27 @@ test('everything the blade breaks wears the tape; nothing else near the road com
   assert.equal(bands('Ljósin · drift tape band'),field.play.drifts.length)
   assert.equal(bands('Ljósin · skittle tape band'),field.play.skittles.length)
   assert.equal(bands('Ljósin · road tape'),field.play.drifts.length)
+  // From a low approach the blade must see every stripe, even on a lumpy bank.
+  world.updateMatrixWorld(true)
+  for(const drift of field.play.drifts) {
+    const snow=world.getObjectByName('Ljósin · drift '+drift.index+' slice 0')!
+    const before=routeAt(field.play.route,drift.s-1)
+    const into=new Vector3(drift.x-before.x,-.6,drift.z-before.z).normalize()
+    const point=new Vector3(), ray=new Raycaster()
+    for(const tape of snow.getObjectByName('Ljósin · drift tape band')!.children) {
+      assert.ok(tape instanceof Mesh)
+      const p=tape.geometry.getAttribute('position')
+      for(let i=0;i<p.count;i+=3) {
+        point.set(0,0,0)
+        for(let j=i;j<i+3;j++)point.add(new Vector3().fromBufferAttribute(p,j))
+        tape.localToWorld(point.multiplyScalar(1/3))
+        ray.set(point.addScaledVector(into,-1),into)
+        const hit=ray.intersectObject(snow,false)[0]
+        const gap=hit?.distance-1
+        assert.ok(gap>.003&&gap<.07,'drift '+drift.index+' stripe '+i/3+' clearance '+gap)
+      }
+    }
+  }
   const inTape=(o:Object3D)=>{for(let p:Object3D|null=o;p;p=p.parent)if(/tape/.test(p.name))return true;return false}
   const near:string[]=[]
   const check=(o:Object3D,hex:number)=>{if(deltaE(hex,tapeYellow)<tapeZone)near.push(o.name+' #'+hex.toString(16))}
@@ -447,9 +488,10 @@ test('every ground-level surface of the mission faces up',t=>{
   }
   const field=new Plough(ctx,false,()=>'Enter')
   const surfaces:Mesh[]=[]
-  root.traverse(o=>{if(o instanceof Mesh && /drift \d+ slice|lamp pools|windrow|farm lane|road snow/.test(o.name))surfaces.push(o)})
-  // Twenty drift slices, the pools, twenty windrows, the lane and the snow.
-  assert.equal(surfaces.length,20+1+20+1+1)
+  root.traverse(o=>{if(o instanceof Mesh && /drift \d+ slice|lamp pools|windrow|farm lane|road snow|cut edge/.test(o.name))surfaces.push(o)})
+  // Twenty drift slices, the pools, twenty windrows, the lane, the snow and
+  // the edge between them.
+  assert.equal(surfaces.length,20+1+20+1+1+1)
   // The fresh snow lies on the road the player sees down the whole road
   // part, past the end of the timed course too, where the driving surface
   // is the terrain under the road.
@@ -472,6 +514,55 @@ test('every ground-level surface of the mission faces up',t=>{
       area+=Math.hypot(nx,ny,nz)/2
     }
     assert.ok(up>.3*area,`${mesh.name} faces down (${(up/area).toFixed(2)})`)
+  }
+  field.dispose()
+})
+
+// The edge follows the blade, not the metre, so it never jumps: between any
+// two nearby blade positions no point of it moves further than the blade did.
+test('the cut edge of the snow glides with the blade',t=>{
+  const body=miniDocument(t)
+  const root=new Group()
+  const paint:object=new Proxy(function(){},{get:(_,key)=>key===Symbol.toPrimitive?()=>0:paint,apply:()=>paint,set:()=>true})
+  const page=document as unknown as {createElement:(tag:string)=>unknown}
+  const make=page.createElement
+  page.createElement=tag=>tag==='canvas'?{width:0,height:0,style:{},getContext:()=>paint}:make(tag)
+  t.after(()=>{page.createElement=make})
+  if(!('Path2D' in globalThis)) {
+    Object.defineProperty(globalThis,'Path2D',{configurable:true,value:class{addPath(){}}})
+    t.after(()=>Reflect.deleteProperty(globalThis,'Path2D'))
+  }
+  const ctx:FieldContext={root,hud:body as unknown as HTMLElement,track:road624,light:'aurora',winter:true,car:massey,
+    tune:makeTune,ground:drivingSurface(road624),draw(){},end(){}}
+  const field=new Plough(ctx,false,()=>'Enter')
+  const edge=root.getObjectByName('Ljósin · cut edge') as Mesh
+  const lane=root.getObjectByName('Ljósin · farm lane') as Mesh
+  const across=lane.geometry.getAttribute('position').count/(Math.floor(field.play.route.length)+1)
+  const at=edge.geometry.getAttribute('position'),rows=at.count/across
+  const still={x:0,z:0,yaw:0,speed:0}
+  const points=(far:number)=>{
+    field.play.far=far
+    ;(field as unknown as {world:{update(dt:number,model:typeof still):void}}).world.update(0,still)
+    return Array.from(at.array)
+  }
+  for(const from of [160,523,field.play.route.road-4]) {
+    let last=points(from)
+    for(let far=from+.05;far<from+3;far+=.05) {
+      const now=points(far)
+      for(let i=0;i<now.length;i++)assert.ok(Number.isFinite(now[i]))
+      // The inner rows; the two border rows step with the strips they join.
+      for(let r=1;r<rows-1;r++)for(let j=0;j<across;j++) {
+        const i=(r*across+j)*3,step=Math.hypot(now[i]-last[i],now[i+1]-last[i+1],now[i+2]-last[i+2])
+        assert.ok(step<.12,`row ${r}, column ${j} jumps ${step.toFixed(2)} m at ${far.toFixed(2)} m`)
+      }
+      last=now
+    }
+    // The bank rises out of the cut edge: no open end stands beside the blade.
+    for(let r=1;r<rows;r++)for(let j=1;j<across;j++) {
+      const i=(r*across+j)*3,p=((r-1)*across+j)*3
+      const run=Math.hypot(last[i]-last[p],last[i+2]-last[p+2]),climb=Math.abs(last[i+1]-last[p+1])
+      assert.ok(climb<.3+run*.5,`a ${climb.toFixed(2)} m step in ${run.toFixed(2)} m`)
+    }
   }
   field.dispose()
 })

@@ -97,7 +97,7 @@ test('emit fills one clamped record, in subscription order, and the sound hook s
   assert.deepEqual(sounds, [['boom', 1, 1, 5], ['landing', 0, 0, 0]])
   const e = records[2]
   assert.deepEqual({ ...e }, { kind: 'landing', intensity: 0, x: 10, y: 1, z: 0, cause: 'solid', seat: -1,
-    audio: true, shake: 0, kick: 0, punch: 0 })
+    audio: true, shake: 0, kick: 0, punch: 0, delay: 0 })
   first()
   impacts.emit({ kind: 'crash', intensity: .5, seat: 1, shake: 3, kick: .25, punch: 3, cause: 'steel' })
   assert.equal(seen.at(-1), 'b:crash:0.5')

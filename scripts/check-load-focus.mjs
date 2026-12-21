@@ -7,11 +7,15 @@ import { checkRenderer } from './check-renderer.mjs'
 
 await checkRenderer('load-focus',async({page,action,click,screen})=>{
   await page.addInitScript(()=>{
-    // The master bus is the gain that feeds the 20 Hz guard of the limiter chain.
+    // The fallback and worklet share one input in front of the 20 Hz
+    // guard. Studio.master controls the gain feeding that input. Switching
+    // guards must not replace the master with the fixed unity gain.
+    const inputs=new WeakSet()
     const connect=AudioNode.prototype.connect
     AudioNode.prototype.connect=function(target,...rest) {
       if(this instanceof GainNode && target instanceof BiquadFilterNode && target.type==='highpass'
-        && target.frequency.value===20) window.masterGain=this.gain
+        && target.frequency.value===20) inputs.add(this)
+      if(this instanceof GainNode && inputs.has(target)) window.masterGain=this.gain
       return connect.call(this,target,...rest)
     }
     const aim=AudioParam.prototype.setTargetAtTime
@@ -28,16 +32,16 @@ await checkRenderer('load-focus',async({page,action,click,screen})=>{
       const watcher=new MutationObserver(()=>{
         if(document.body.dataset.screen!=='loading') return
         watcher.disconnect()
-        // The game builds the race in its second frame on the loading screen.
-        // These callbacks run right after that one, where a queued event lands.
-        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        // A retained grid may already be racing by the end of the second
+        // frame. Send focus changes during the first loading frame.
+        requestAnimationFrame(()=>{
           window.stimulusScreen=document.body.dataset.screen
           if(stimulus==='hidden') {
             Object.defineProperty(document,'hidden',{configurable:true,get:()=>true})
             Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'})
             document.dispatchEvent(new Event('visibilitychange'))
           } else window.dispatchEvent(new Event('blur'))
-        }))
+        })
       })
       watcher.observe(document.body,{attributes:true,attributeFilter:['data-screen']})
     },stimulus)
@@ -51,9 +55,11 @@ await checkRenderer('load-focus',async({page,action,click,screen})=>{
         found:!!window.masterGain}
     })
     console.log(stimulus,'arrived on',state.arrived+', final screen',state.final+', master target',state.master)
+    assert.equal(state.arrived,'loading',stimulus+' must arrive during loading')
     assert.equal(state.final,'pause',stimulus+' during loading must open the race paused')
+    assert.ok(state.found,'Master bus not found')
+    if(stimulus==='blur') assert.ok(state.master>0,'Visible pause must retain master volume')
     if(stimulus==='hidden') {
-      assert.ok(state.found,'Master bus not found')
       assert.equal(state.master,0,'A hidden window must stay silent')
       await page.evaluate(()=>{
         delete document.hidden
@@ -79,10 +85,14 @@ await checkRenderer('load-focus',async({page,action,click,screen})=>{
         if(document.body.dataset.screen!=='loading') return
         watcher.disconnect()
         press()
-        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        requestAnimationFrame(()=>{
           window.stimulusScreen=document.body.dataset.screen
           press()
-        }))
+          // Exercise a pending build too, without pausing a fast rematch.
+          requestAnimationFrame(()=>{
+            if(document.body.dataset.screen==='loading') press()
+          })
+        })
       })
       watcher.observe(document.body,{attributes:true,attributeFilter:['data-screen']})
     },code)
@@ -94,6 +104,7 @@ await checkRenderer('load-focus',async({page,action,click,screen})=>{
       return {arrived:window.stimulusScreen,final:document.body.dataset.screen}
     })
     console.log(code,'arrived on',state.arrived+', final screen',state.final)
+    assert.equal(state.arrived,'loading',code+' must arrive during loading')
     assert.equal(state.final,'race',code+' during loading must not leave the race')
     await page.keyboard.press('Escape')
     await screen('pause')
@@ -132,6 +143,7 @@ await checkRenderer('load-focus',async({page,action,click,screen})=>{
     for(let i=0;i<30;i++) await new Promise(requestAnimationFrame)
     return document.body.dataset.screen
   })
+  assert.equal(await page.evaluate(()=>window.stimulusScreen),'loading','the pad must drop during loading')
   console.log('pad lost on loading, final screen',lost)
   assert.equal(lost,'pause','a pad lost during loading must open the race paused')
   await click('home')

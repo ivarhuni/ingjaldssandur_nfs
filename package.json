@@ -1,6 +1,6 @@
 {
   "name": "need-for-sandur",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "Need For Speed: Ingjaldssandur is an original 3D arcade racer set in Iceland's Westfjords.",
@@ -24,7 +24,9 @@
     "check:native-input": "node scripts/check-native-input.mjs",
     "package:portable": "node scripts/portable.mjs",
     "benchmark": "node scripts/benchmark.mjs",
+    "sound-lab": "tsx scripts/sound-lab/lab.ts",
     "check:duel": "npm run build && node scripts/check-duel.mjs",
+    "check:split": "npm run build && node scripts/check-split-layouts.mjs",
     "check:warmup": "node scripts/check-warmup.mjs",
     "check:load-focus": "npm run build && node scripts/check-load-focus.mjs",
     "check:portable": "npm run package:portable && node scripts/check-duel.mjs --portable && node scripts/check-town-debris.mjs --portable"

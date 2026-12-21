@@ -47,11 +47,14 @@ function streamers(root:T.Group,p:FlightPlay,craft:T.Group) {
   const indices:number[]=[]
   const path=Array.from({length:2},()=>Array.from({length:steps+1},()=>new T.Vector3()))
   const color=new T.Color()
+  // The Spitfire trails white vapour from its wingtip hooks instead of silk.
+  const tips=['port','starboard'].map(s=>craft.getObjectByName('hook:wingtip_streamer_'+s))
+  const vapour=p.id==='plane'&&tips.every(Boolean)
   for(let side=0;side<2;side++)for(let j=0;j<=steps;j++){
     const i=2*(side*(steps+1)+j)
     if(j<steps)indices.push(i,i+1,i+2,i+2,i+1,i+3)
     for(let k=0;k<2;k++) {
-      color.setHex(k===0?gold:side?aqua:pink)
+      color.setHex(vapour?0xf3f6fa:k===0?gold:side?aqua:pink)
       colors.setXYZW(i+k,color.r,color.g,color.b,1-(j/steps)**2)
     }
   }
@@ -73,7 +76,7 @@ function streamers(root:T.Group,p:FlightPlay,craft:T.Group) {
     tail=show?1:Math.max(0,tail-dt*2.2)
     ribbon.visible=tail>0
     if(!ribbon.visible)return
-    material.opacity=tail*(active?.99:.7)
+    material.opacity=tail*(vapour?.68:active?.99:.7)
     // Sample the actual wingtip transform, including bank and pitch. Each
     // point follows its predecessor with a time-based decay at all rates.
     const span=1-Math.exp(-dt*43)
@@ -81,7 +84,8 @@ function streamers(root:T.Group,p:FlightPlay,craft:T.Group) {
       const chain=path[side]
       const s=side===0?-1:1
       const hay=p.id==='haywing'
-      chain[0].set(hay?3.124*s:5.095*s,hay?1.982:2.44,hay?1.041:.229)
+      if(vapour)tips[side]!.getWorldPosition(chain[0])
+      else chain[0].set(hay?3.124*s:5.095*s,hay?1.982:2.44,hay?1.041:.229)
         .applyQuaternion(craft.quaternion).add(craft.position)
       for(let j=steps;j>0;j--){
         if(reset)chain[j].copy(chain[0])
@@ -90,9 +94,10 @@ function streamers(root:T.Group,p:FlightPlay,craft:T.Group) {
       for(let j=0;j<=steps;j++){
         const v=chain[j],t=j/steps
         const pulse=Math.sin(j*.41-time*9+side)
-        const width=(active?.54:.19)*tail*(1-t*.58)
-        const x=v.x+s*t*(1.22+Math.cos(time*6-j*.24))
-        const y=v.y+t*(pulse*1.19-1)
+        const width=(vapour?.2:active?.54:.19)*tail*(1-t*.58)
+        const flutter=vapour?.1:1
+        const x=v.x+flutter*s*t*(1.22+Math.cos(time*6-j*.24))
+        const y=v.y+flutter*t*(pulse*1.19-1)
         const i=(side*(steps+1)+j)*2
         points.setXYZ(i,x+width*pulse,y-width,v.z)
         points.setXYZ(i+1,x-width*pulse,y+width,v.z)

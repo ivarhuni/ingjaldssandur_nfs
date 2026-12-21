@@ -1,5 +1,6 @@
 import { tr } from './i18n'
 import { impactVoice } from './impact-kit'
+import { maxBlastRadius } from './item-seam'
 
 // The items and weapons roster, its draw tables, hit classes and blast
 // sizes. Pure data and maths: no three.js, no DOM, no race state. Circuits,
@@ -31,11 +32,41 @@ const labels:Record<ItemKind,readonly [string,string,string,string]> = {
   wave: ['Wave','Alda','Surf, splash cars aside','Þjóttu, skvettu bílum frá'],
   jet: ['Afterburner','Þotuhreyfill','Boost with a jet wash','Aukakraftur, þotustrókur'],
 }
+// Pockets a driver carries items in. A press fires the front one.
+export const pocketCount = 3
+// What the automatic pick uses a kind for: an answer to a warning, a shot
+// with a car in its sights, or speed on a clear road.
+export const pickClass:Readonly<Record<ItemKind,'guard'|'attack'|'speed'>> = {
+  bazooka:'attack', homing:'attack', gatling:'attack', mine:'attack', shockwave:'attack', firework:'attack',
+  balebomb:'attack', shield:'guard', turbo:'speed', ride:'speed', wave:'speed', jet:'speed',
+}
+
 export const itemName = (kind:ItemKind) => tr(labels[kind][0],labels[kind][1])
 export const itemHint = (kind:ItemKind) => tr(labels[kind][2],labels[kind][3])
 
+// ---- Hiti, the heat of a shot --------------------------------------------
+
+// Each flame makes an attack reach 20 % further: its speed, its width and its
+// blast. It never changes the reaction class, the lock, the immunity, the
+// warning or what a hit costs, so every rule that protects a child holds.
+export type Heat = 0|1|2|3
+export const heatStep = .2, heatCap = 3
+export const amp = (heat:number|undefined) => 1+heatStep*Math.min(heatCap,Math.max(0,heat ?? 0))
+// What lights a flame, judged on the tick the shot leaves.
+export interface Style {sliding:boolean; releaseTier:Heat; airborne:boolean; sog:boolean; caught:boolean}
+export const heatFor = (s:Partial<Style>) =>
+  Math.min(heatCap,(s.releaseTier || (s.sliding ? 1 : 0))+Number(!!s.airborne)+Number(!!s.sog)+Number(!!s.caught)) as Heat
+// Attacks heat up. Vörn, Túrbó and Rakettureið never do.
+export const heatKinds:readonly ItemKind[] = ['bazooka','homing','gatling','mine','shockwave','firework','balebomb','wave','jet']
+// The drift sparks' own colours: cyan, gold, pink.
+export const heatColors:readonly [number,number,number,number] = [0,0x5de8ee,0xffc147,0xff83c8]
+// A rival with no slide of its own lights a flame on this share of its shots
+// in a loaded bend.
+export const botSlideShare = {rookie:0, club:.15, pro:.35} as const
+
 // World words and HUD notices. Never "kill", "destroy" or "dead".
 export const worldWords = {
+  slide: () => tr('SLIDE!','SKRIÐSKOT!'),
   boom: () => tr('BOOM!','BÚMM!'), kaboom: () => tr('KABOOM!','KABÚMM!'), splat: () => tr('SPLAT!','SPLATT!'),
   pop: () => tr('POP!','POPP!'), clink: () => tr('CLINK!','KLING!'),
 } as const
@@ -94,10 +125,14 @@ export interface DrawSeat {
   separatedLast:boolean
   fireworkInFlight:boolean
   previous?:ItemKind|null
+  // What the seat's other pockets hold.
+  holding?:readonly string[]
 }
 
-// Gates come before weights. Neither catch-up item reaches the top half.
+// Gates come before weights. Neither catch-up item reaches the top half,
+// and a leader with a guard in a pocket cannot bank a second one.
 export function gateOpen(kind:ItemKind, seat:Omit<DrawSeat,'deck'|'bucket'|'lane'|'previous'>) {
+  if(kind==='shield') return seat.rank!==1 || !seat.holding?.includes('shield')
   if(kind!=='ride' && kind!=='firework') return true
   if(seat.rank<=seat.count/2) return false
   return kind==='ride' ? seat.separatedLast || seat.behindLeader>=catchUpGates.rideBehind
@@ -186,7 +221,7 @@ export const edgeBurst = 2.5
 export const shockwaveClear = 12
 export const directFlip = .9
 export const peltsToSpin = {unassisted:8, assisted:12} as const
-export function blastRadius(kind:ItemKind, scale=1) {return (blastSizes[kind]?.radius ?? 0)*scale}
+export function blastRadius(kind:ItemKind, scale=1) {return Math.min(maxBlastRadius,(blastSizes[kind]?.radius ?? 0)*scale)}
 
 export interface HitContext {
   // The projectile burst on the road edge rather than on the car.
@@ -195,6 +230,8 @@ export interface HitContext {
   pelts?:number
   // The car is the item's own target, such as the leader under a New Year rocket.
   target?:boolean
+  // The shot's flames: every distance below grows with them, no class does.
+  heat?:number
 }
 export interface Reaction {reaction:ReactionClass|null; pose:ReactionPose|null}
 
@@ -202,7 +239,7 @@ export interface Reaction {reaction:ReactionClass|null; pose:ReactionPose|null}
 // changes it. offset is metres from the blast centre, or from the rocket's
 // line on a direct hit.
 export function reactionFor(kind:ItemKind, offset:number, assisted:boolean, exposed:boolean, hit:HitContext={}):Reaction {
-  const reaction=reactionClass(kind,Math.abs(offset),assisted,hit)
+  const reaction=reactionClass(kind,Math.abs(offset)/amp(hit.heat),assisted,hit)
   return {reaction,pose:reaction && poseFor(kind,reaction,exposed)}
 }
 
@@ -298,6 +335,9 @@ export const impactEmits:Readonly<Record<ImpactMoment,ImpactEmit>> = {
   touchdown: {kind:'landing', intensity:.5, audio:true},
   pelt: {kind:'crash', intensity:.1, audio:false, shake:.03},
 }
+// A hot launch is louder and kicks harder on the seat that fired it.
+export const hotLaunch = (heat:number):ImpactEmit => heat ? {...impactEmits.launch, intensity:.3+.1*heat, shake:.1+.03*heat, kick:.25+.08*heat}
+  : impactEmits.launch
 export const popIntensity = {min:.15, max:.3} as const
 export const peltShakeCap = .2
 export const peltEmitsPerSecond = 10

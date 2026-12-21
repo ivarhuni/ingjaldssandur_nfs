@@ -1,14 +1,19 @@
+import { catchWindow, glove, hitch, trailable, rearBlock } from './item-hitch'
+import { promote, shotStyle, sparkTime, styleTag, wakeLeader, wakeTime, type Launch } from './item-style'
 import { airstrip, runwayFraction } from './airstrip'
 import { isDescent } from './descent'
+import { extraRoom, vergeEdge } from './open-verges'
 import { tr } from './i18n'
 import { itemBehaviours, keepShot, shotItem, showsWeapon, spendShot, type ItemBehaviour, type ItemHost, type StrikeOptions } from './item-behaviours'
-import { bucketFor, deckFor, drawItem, drawWeight, exposedSeat, itemHint as weaponHint, itemName as weaponName, laneOf, poseFor, reactionSpec, tierOf,
-  type DrawSeat, type ItemBucket, type ItemKind as WeaponKind, type ItemTier, type ReactionClass } from './item-core'
-import { carHalf, maxPelts, shotHeight, warningTime } from './item-seam'
+import { amp, botSlideShare, bucketFor, deckFor, drawItem, drawWeight, exposedSeat, heatFor, heatKinds, itemHint as weaponHint, itemName as weaponName, laneOf, poseFor, reactionSpec, tierOf,
+  pickClass, pocketCount, type DrawSeat, type ItemBucket, type Heat, type ItemKind as WeaponKind, type ItemTier, type ReactionClass } from './item-core'
+import { carHalf, flames, maxPelts, running, shotHeight, stopRunning, warningTime } from './item-seam'
 import { circuitDeck, itemKinds, practiceItemKinds, type LegacyKind } from './item-legacy'
+import { makePocket, SeatItems, type Pocket, type Running } from './item-rack'
 import { revealTime, slam } from './item-reveal'
 import { courseCard } from './course-cards'
 import { firstRaceRow, nearestRow, raceRows, rowAfter, type RaceRow } from './race-rows'
+import { isAirborne, jumpLip, rampArcs } from './race-jumps'
 import { raceStunts } from './race-stunts'
 import { poseLength, type ReactionMark } from './reaction-pose'
 import { pieceKinds } from './set-piece'
@@ -41,6 +46,20 @@ const padLength=30
 const padCatch=.04
 const minimumBoostRadius=48
 const waitingForTarget=.01
+// Items that may run on one seat at once.
+const maxRunning=3
+// Pockets a rival may fill. A Rookie rival keeps one.
+const botPockets={rookie:1,club:2,pro:3} as const
+// Seconds between uses from two pockets, so a full rack never goes in one
+// frame; between two automatic picks; the pause in them after a driver's own
+// switch; and how much later a twin cog's second reel starts.
+export const rackTime={gap:.5,pick:.5,manual:3,twin:.35} as const
+const roomToBoost=120
+const thirdCopyChance=.05
+// v² times curvature in m/s² from which a rival counts as in a bend, the
+// metres a child gets between them and a rival's hot shot, and the seconds
+// the one-button child sees a new prize before the game fires it in a slide.
+const bendLoad=4, childRoom=60, onShow=.8
 const proLeaderBonus=1.1
 const recoveryTime=6.5
 // While only the corner assist brakes a local assisted Rookie seat, each
@@ -74,6 +93,9 @@ export interface ItemGate {
   width:number
   length:number
   cooldown:number
+  // Twin cogs at forks and in fields give two prizes when both fit.
+  twin?:true
+  field?:true
 }
 export interface PracticeRow {
   distance:number
@@ -93,6 +115,13 @@ export interface ItemShot {
   speed:number
   sideSpeed:number
   life:number
+  // The flames it left with; each adds 20 % to its reach (amp).
+  heat?:1|2|3
+  air?:true
+  level?:2|3
+  fraction?:number
+  rank?:number
+  pierced?:true
 }
 // The same ordering is used by the HUD and assisted crossing protection.
 export function closestThreat(shots:readonly ItemShot[],index:number,distance:number,length:number) {
@@ -109,8 +138,18 @@ export function closestThreat(shots:readonly ItemShot[],index:number,distance:nu
 }
 
 export interface ItemState {
+  // Every pocket, the front one first, and every item still running after
+  // use, the newest first. held, rolling, charges, active and activeLeft
+  // below read the first of each (item-rack.ts).
+  readonly rack:Pocket[]
+  readonly actives:Running[]
   held:ItemKind|null
   rolling:number
+  fumble:number
+  trail:boolean
+  sog:number
+  sogReady:number
+  wake:number
   shield:number
   magnet:number
   turbo:number
@@ -131,7 +170,11 @@ export interface ItemState {
 export interface ItemEvent {
   id:number
   // A reveal follows each pickup when the reel stops on the drawn prize.
-  kind:'pickup'|'reveal'|'use'|'hit'|'block'|'pad'|'mud'|'warning'|'blast'
+  // Only the drivers on this machine get 'full', a cog left behind because
+  // every pocket holds something, and 'switch', a new item at the front.
+  kind:'pickup'|'reveal'|'use'|'hit'|'block'|'pad'|'mud'|'warning'|'blast'|'full'|'switch'|'style'
+  tags?:number
+  level?:2|3
   racer:number
   owner?:number
   deflected?:boolean
@@ -143,6 +186,10 @@ export interface ItemEvent {
   count?:number
   // A blast's radius in metres.
   radius?:number
+  // The game, not the driver, made this switch.
+  auto?:true
+  // The flames on a use or on its blast.
+  heat?:1|2|3
   item:ItemKind|null
   distance:number
   lateral:number
@@ -168,8 +215,8 @@ export function latestSave(events:readonly ItemEvent[],index:number) {
 }
 
 export type ItemDriver = Pick<Racer,'distance'|'lateral'|'speed'|'finished'> &
-  Partial<Pick<Racer,'steer'|'brake'|'reaction'|'react'|'car'>> & {readonly boostTop?:number; readonly sideSpeed?:number}
-type Commands = Partial<Pick<Drive,'item'|'itemBack'|'throttle'|'brake'|'handbrake'>> & {active?:boolean}
+  Partial<Pick<Racer,'steer'|'brake'|'reaction'|'react'|'car'|'slide'|'wind'>> & {readonly boostTop?:number; readonly sideSpeed?:number; openEdge?(lateral:number):number|undefined}
+type Commands = Partial<Pick<Drive,'item'|'itemBack'|'itemNext'|'itemHold'|'itemAuto'|'throttle'|'brake'|'handbrake'>> & {active?:boolean}
 type Level = 'rookie'|'club'|'pro'
 interface Row {distance:number; start:number; end:number; fastSide?: -1 | 1}
 const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x))
@@ -178,11 +225,6 @@ const hash=(seed:number)=>{
   n=Math.imul(n ^ n>>>16,0x7feb352d)
   n=Math.imul(n ^ n>>>15,0x846ca68b)
   return (n ^ n>>>16)>>>0
-}
-
-function state():ItemState {
-  return {held:null,rolling:0,shield:0,magnet:0,turbo:0,pad:0,slow:0,slip:0,hit:0,immune:0,warning:0,
-    reaction:null,react:0,charges:0,active:null,activeLeft:0}
 }
 
 // Keep the shuffle and bot decisions off the wire. A separated last place
@@ -232,6 +274,7 @@ class Choice {
   queue=false
   aimBack=false
   autoTimer=0
+  preview?:Heat
   baleRest=0
   // Metres of sideways shove still to apply, and its direction.
   shove=0
@@ -246,6 +289,29 @@ class Choice {
   turboSeen=0
   // Seconds until the next charge of a multi-shot item can go.
   spacing=0
+  // Seconds until another pocket than the last one fired can go.
+  gap=0
+  fired?:Pocket
+  // A switch press waiting its turn, and whether the button is still down.
+  next=false
+  nextDown=false
+  // Seconds until the next automatic pick, and since a driver's own switch.
+  pickRest=0
+  manual=0
+  // The last row whose cog was left behind with every pocket full.
+  refused=-1
+  hold=0
+  pelts=0
+  wakeRest=0
+  // A rival decides once per prize, not once per frame near the same lip.
+  airPocket?:Pocket
+  waitForLip=false
+  hitchPocket?:Pocket
+  hungFor=0
+  // Held across a queued press, then across the release grace period.
+  press?:Launch
+  early?:Launch & {item:ItemKind}
+  uses=0
   previousColumn:WeaponKind|null=null
   pick(deck:readonly ItemKind[],key:number, bucket:ItemBucket, magnet:boolean, lane:number):ItemKind {
     const weights=tables[bucket]
@@ -264,9 +330,17 @@ class Choice {
   }
   // The v2 draw: item-core's tables and gates over the deck's columns, each
   // column dealing its weapon or today's stand-in.
-  pickColumn(deck:V2Deck,key:number,seat:Omit<DrawSeat,'deck'|'previous'>):ItemKind {
+  pickColumn(deck:V2Deck,key:number,seat:Omit<DrawSeat,'deck'|'previous'>,rack:readonly Pocket[]):ItemKind {
     const roll=hash(key+Math.imul(++this.draw,0x9e3779b1))/4294967296
-    const column=drawItem({...seat,deck:deck.dealt,previous:this.previousColumn},roll)
+    // A driver keeping a double through every red row would otherwise
+    // upgrade to a triple nearly every race. Open those columns only on a
+    // seeded share of draws. Keep the base weights and draw order intact.
+    let eligible=deck.dealt
+    if(rack.some(p=>p.level===2) && hash(key^Math.imul(this.draw,0x117613a5))/4294967296>=thirdCopyChance){
+      const open=eligible.filter(kind=>!rack.some(p=>p.level===2 && p.kind===kind))
+      if(open.length)eligible=open
+    }
+    const column=drawItem({...seat,deck:eligible,previous:this.previousColumn},roll)
     this.previousColumn=column
     return this.previous=deck.resolved[deck.columns.indexOf(column)] ?? 'turbo'
   }
@@ -303,6 +377,7 @@ export class RaceItems {
   private readonly host=this.makeHost()
   // Shots launched or removed while shots travel wait for the tick's end.
   private travelling=false
+  private road?:TrackFrame
   private readonly pending:ItemShot[]=[]
   private readonly spent=new Set<ItemShot>()
   private readonly homing=new WeakSet<ItemShot>()
@@ -319,6 +394,7 @@ export class RaceItems {
   private readonly shown:(ItemShot|undefined)[]=[]
   private readonly shownFor=[0,0]
   private second?:RaceItems
+  private readonly triedGlove=new WeakSet<ItemShot>()
   private readonly warnings=new WeakMap<ItemShot,number>()
   private readonly guardTail:(ItemShot|undefined)[]=[]
   private readonly redirected=new WeakSet<ItemShot>()
@@ -338,10 +414,20 @@ export class RaceItems {
   private botRest=0
   private readonly largeGrid:boolean
   get autoUseIn() {return this.choices[this.playerIndex].autoTimer}
+  // Every seat of a LAN circuit is human. The host judges every input.
+  hosted=false
+  guest=false
+  // The pockets a seat may fill. Training and scenic decks keep one.
+  pocketsOf(index:number) {
+    if(this.legacyDeck)return 1
+    return index<this.localCount ? pocketCount : botPockets[this.difficulty]
+  }
+  get pockets() {return this.pocketsOf(this.playerIndex)}
   playerIndex=0
   get player(){return this.states[this.playerIndex]}
   get riddenPad(){return this.choices[this.playerIndex].pad}
   get itemQueued(){return this.choices[this.playerIndex].queue}
+  get hitchProgress(){return this.player.trail ? 1 : Math.min(1,this.choices[this.playerIndex].hold/hitch.hold)}
   get turboDuration(){return this.choices[this.playerIndex].turboDuration}
   // Only the winning cog disappears for this driver, even when a magnet
   // collects it early and the car comes to a stop before reaching the row.
@@ -354,8 +440,9 @@ export class RaceItems {
   choiceAt(index:number):Readonly<Pick<Choice,'queue'|'turboDuration'|'autoTimer'|'pickup'>> {
     return this.choices[index]
   }
-  showChoice(index:number,queue:boolean,turboDuration:number,autoTimer=0,pickup?:ItemGate) {
+  showChoice(index:number,queue:boolean,turboDuration:number,autoTimer=0,pickup?:ItemGate,preview?:Heat) {
     const choice=this.choices[index]
+    choice.preview=preview
     choice.queue=queue
     choice.autoTimer=autoTimer
     choice.turboDuration=turboDuration
@@ -445,8 +532,7 @@ export class RaceItems {
     view.shots.length=this.shots.length
     for(let i=0;i<this.shots.length;i++){
       const shot=this.shots[i]
-      const local=view.shots[i] ??= {...shot}
-      Object.assign(local,shot)
+      const local=view.shots[i]?.id===shot.id && shot.id!==undefined ? Object.assign(view.shots[i],shot) : (view.shots[i]={...shot})
       local.owner=swapLocal(shot.owner)
       local.target=swapLocal(shot.target)
     }
@@ -460,7 +546,7 @@ export class RaceItems {
     }
   }
 
-  private get localCount(){return this.second?2:1}
+  private get localCount(){return this.hosted || this.network ? this.racers.length : this.second?2:1}
 
   // Only the local players get help in a local race. A LAN host runs one
   // shared inventory simulation with each driver's lobby preference.
@@ -477,13 +563,37 @@ export class RaceItems {
   private grow() {
     // The local grid constructs the player first, then appends its opponents.
     while(this.states.length<Math.max(1,this.racers.length)){
-      this.states.push(state())
+      this.states.push(new SeatItems())
       this.choices.push(new Choice())
     }
   }
 
+  // One extra pair per lap. Use an existing row so crossing back onto
+  // the road cannot pay out twice. Prefer room to turn in and out.
+  private fieldPrize(track:Track, rows:readonly RaceRow[]) {
+    const {forks}=raceStunts(track)
+    let best=0, prize:ItemGate|undefined
+    for(const {distance} of rows){
+      if(distance<180 || forks.some(f=>distance>=f.start && distance<=f.end))continue
+      for(const side of [-1,1] as const){
+        const room=(offset:number)=>extraRoom(track,distance+offset,side)
+        const clear=Math.min(room(-12),room(0),room(12))
+        if(clear<8)continue
+        const score=clear+.2*(room(-40)+room(32))
+        if(score<=best)continue
+        best=score
+        const edge=vergeEdge(track,distance,side)-room(0)
+        // A late opening leaves less time to steer across with assist on.
+        const lateral=side*(edge+Math.min(9,clear*.4,4+.15*room(-60)))
+        prize={kind:'crate',distance,lateral,width:5,length:3,cooldown:0,field:true,twin:true}
+      }
+    }
+    return prize
+  }
+
   private raceLayout(track:Track,rows:readonly RaceRow[],sample?:TrackFrame) {
     const {forks}=raceStunts(track)
+    const prize=track.openSides && this.competitive ? this.fieldPrize(track,rows) : undefined
     for(const {distance,line:lane} of rows){
       const fork=forks.find(f=>distance>=f.start && distance<=f.end)
       const start=this.gates.length
@@ -503,8 +613,10 @@ export class RaceItems {
       if(!clear){
         cog(-4.25); cog(0); cog(4.25)
       } else if(fork){
-        // Two cogs abreast fit the narrowest road with a clear divider.
+        // Two cogs abreast fit the narrowest road with a clear divider. The
+        // outer one is the twin: a strip now, or two prizes.
         cog(-fork.fastSide*3.25,3); cog(-fork.fastSide*6.5,3)
+        if(this.competitive)this.gates[this.gates.length-1].twin=true
         pad(fork.fastSide*4.8,4.8)
       } else if(lane==='split'){
         cog(-4.9); cog(4.9)
@@ -517,6 +629,7 @@ export class RaceItems {
       } else {
         pad(0,8.2)
       }
+      if(prize?.distance===distance)this.gates.push(prize)
       this.rows.push({distance,start,end:this.gates.length,fastSide:fork?.fastSide})
     }
   }
@@ -595,15 +708,17 @@ export class RaceItems {
     // pickup on some starts. Later rows depend on the line actually driven.
     const approach=index>0 && distance<this.first && this.racers.length>=4 && !this.largeGrid
       ? ((hash(this.seed)+index)%3-1)*this.lane : lateral
+    const full=state.rack.length>=this.pocketsOf(index)
     let best=Infinity, aim=line
     for(let i=row.start;i<row.end;i++){
       const gate=this.gates[i]
+      if(gate.field)continue
       const x=gate.lateral
       if(gate.kind==='mud'){
         if(best===Infinity && Math.abs(line-x)<gate.width*.5+.7) aim=0
         continue
       }
-      if(gate.kind==='crate' && (state.held || gate.cooldown>gap/40)) continue
+      if(gate.kind==='crate' && (full || gate.cooldown>gap/40)) continue
       const miss=Math.abs(approach-x)+Math.abs(line-x)*.42
       if(miss<best){aim=x;best=miss}
     }
@@ -660,7 +775,7 @@ export class RaceItems {
       helps:index=>this.helps(index),
       next:(index,range)=>this.next(index,range),
       separated:index=>this.separated(index),
-      edgeAt:distance=>this.edgeAt(distance),
+      edgeAt:(distance,lateral)=>this.edgeAt(distance,lateral),
       event:(kind,racer,item,distance,lateral,owner)=>this.event(kind,racer,item,distance,lateral,owner),
       launch:shot=>this.launch(shot),
       remove:shot=>this.remove(shot),
@@ -681,6 +796,7 @@ export class RaceItems {
         const s=this.states[index]
         if(s.turbo<seconds)this.choices[index].turboDuration=s.turbo=seconds
       },
+      popTrail:(index,owner)=>this.popTrail(index,owner),
       guard:(index,seconds)=>{
         const s=this.states[index]
         this.guardTail[index]=undefined
@@ -727,10 +843,17 @@ export class RaceItems {
       }
       const input=network?network[i]:i===0?local:i===1?secondDrive:undefined
       const choice=this.choices[i]
+      // Slingshots and release timing belong to the weapon deck. The
+      // original circuit deck has no heat system or extra wake thrust.
+      if(this.competitive && this.v2){
+        this.draft(i,dt)
+        this.release(i,dt)
+      }
       if(state.shield>0){
         state.shield=Math.max(0,state.shield-dt)
         if(!state.shield && state.warning>0 && this.covering(i))state.shield=dt
       }
+      if(state.fumble>0)state.fumble=Math.max(0,state.fumble-dt)
       if(state.immune>0)state.immune=Math.max(0,state.immune-dt)
       if(state.hit>0)state.hit=Math.max(0,state.hit-dt)
       if(choice.baleRest>0)choice.baleRest=Math.max(0,choice.baleRest-dt)
@@ -744,23 +867,48 @@ export class RaceItems {
       if(state.slip>0)state.slip=Math.max(0,state.slip-dt)
       if(state.warning>0)state.warning=Math.max(0,state.warning-dt)
       if(state.magnet>0)state.magnet=Math.max(0,state.magnet-dt)
+      if(choice.gap>0)choice.gap=Math.max(0,choice.gap-dt)
+      if(choice.pickRest>0)choice.pickRest=Math.max(0,choice.pickRest-dt)
+      if(choice.manual>0)choice.manual=Math.max(0,choice.manual-dt)
+      for(const pocket of state.rack)if(pocket.wait>0)pocket.wait=Math.max(0,pocket.wait-dt)
+      const switching=!!input?.itemNext
+      if(switching && !choice.nextDown && !state.trail && !choice.hold)choice.next=true
+      choice.nextDown=switching
+      if(this.competitive && state.rack.length>1)this.arrange(i,input)
+      else choice.next=false
       // A remote seat cannot have seen the prize on its first host tick.
       // Ignore an already in-flight tap, but accept a fresh edge afterwards.
       const unseen=network && state.rolling===itemTime.rolling
       const rolled=state.rolling>0
       if(state.rolling>0)state.rolling=Math.max(0,state.rolling-dt)
+      // The other pockets' reels stop by themselves.
+      for(let k=state.rack.length-1;k>=1;k--){
+        const pocket=state.rack[k]
+        if(pocket.rolling>0 && !(pocket.rolling=Math.max(0,pocket.rolling-dt)))this.stamp(i,k)
+      }
       if(choice.delay>0)choice.delay=Math.max(0,choice.delay-dt)
       if(choice.spacing>0)choice.spacing=Math.max(0,choice.spacing-dt)
-      // An item still running after use: its clock, then its own tick.
-      if(state.active){
-        state.activeLeft=Math.max(0,state.activeLeft-dt)
-        this.behaviour(state.active).tick?.(this.host,i,dt)
-        if(!state.activeLeft)state.active=null
+      // Every item still running after use: its clock, then its own tick.
+      for(let r=state.actives.length-1;r>=0;r--){
+        const run=state.actives[r]
+        run.left=Math.max(0,run.left-dt)
+        this.behaviour(run.kind).tick?.(this.host,i,dt,run)
+        if(!run.left)state.actives.splice(r,1)
       }
       if(this.competitive) {
         const pressed=!!input?.item
-        if(pressed && !choice.down && !choice.queue && state.held && !unseen){
+        const fresh=pressed && !choice.down && !choice.queue && !unseen
+        const bot=!network && i>=this.localCount
+        const caught=bot ? this.botCatch(i) : fresh && this.attempt(i)
+        if(bot && state.trail){
+          choice.hungFor+=dt
+          this.bite(i)
+        }
+        if(fresh && !caught && state.held){
           choice.queue=true
+          if(input?.itemHold && this.pocketsOf(i)>1 && trailable(state.held) &&
+             !(this.difficulty==='rookie' && this.helps(i)))choice.hold=dt
+          if(this.heats(state.held))choice.press=this.style(i)
           // Sample the aim with the edge. Releasing it while the cog rolls
           // or tapping again must not reverse a buffered throw.
           choice.aimBack=this.racing && !this.practice && !!input?.itemBack && this.aims(state.held)
@@ -768,13 +916,27 @@ export class RaceItems {
           if(state.rolling>0)state.rolling=slam(state.rolling)
         }
         choice.down=pressed
+        if(choice.hold){
+          if(input?.itemHold){
+            if(!fresh)choice.hold+=dt
+            if(!state.rolling && !state.trail && choice.hold+1e-9>=hitch.hold){
+              state.trail=true
+              this.event('style',i,state.held)
+            }
+            if(state.trail)this.bite(i)
+          }else{
+            if(state.trail)choice.aimBack=true
+            choice.hold=choice.pelts=0
+            state.trail=false
+          }
+        }
         const help=this.difficulty==='rookie' && this.helps(i)
         // A timed defensive press should beat an incoming hit, even while
         // the reel is running. Other prizes wait for the reveal to finish.
         if(this.guards(state.held) && state.warning && !state.shield && !state.immune &&
           (choice.queue || help))state.rolling=0
         // The stamp, its sound and its rumble all key off this one event.
-        if(rolled && state.held && !state.rolling)this.event('reveal',i,state.held)
+        if(rolled && state.held && !state.rolling)this.stamp(i,0)
         if(state.held && !state.rolling){
           if(help){
             // Allow a child the full count at a gentle pace. At speed,
@@ -782,7 +944,8 @@ export class RaceItems {
             const wait=this.practice?Math.min(itemTime.autoUse,145/Math.max(1,driver.speed)):itemTime.autoUse
             choice.autoTimer=Math.max(waitingForTarget,Math.min(choice.autoTimer||wait,wait)-dt)
           }
-          if(!choice.spacing && (choice.queue || (help && this.assistReady(i)) ||
+          const waiting=choice.gap>0 && state.rack[0]!==choice.fired && !(this.guards(state.held) && state.warning>0)
+          if(!caught && !choice.hold && !choice.spacing && !waiting && (choice.queue || (help && (this.assistReady(i) || this.showy(i))) ||
               (!input && !network && this.botReady(i))))this.use(i,dt)
         }
       }
@@ -802,6 +965,158 @@ export class RaceItems {
     }
   }
 
+  // One timing source for the green ring, the host and the rivals. Never
+  // infer a catch from the generic warning alone (mines have one too).
+  catchOf(i=this.playerIndex) {
+    const seat=this.states[i]
+    if(!this.competitive || !seat?.warning || seat.fumble>0 || seat.trail || this.pocketsOf(i)<2 ||
+       seat.rack.length>=this.pocketsOf(i) || this.guards(seat.held))return
+    const target=glove(this.shots,this.racers[i],i,this.length)
+    if(!target)return
+    const window=this.helps(i) ? catchWindow.help : this.guest || this.hosted && i>0 ? catchWindow.guest : catchWindow.plain
+    return {shot:target.shot,eta:target.eta,ready:target.eta<=window+1e-9}
+  }
+
+  private attempt(i:number) {
+    const target=this.catchOf(i)
+    if(!target)return false
+    const s=this.states[i], shot=target.shot
+    if(!target.ready){
+      if(this.helps(i))return false
+      s.fumble=catchWindow.fumble
+      this.event('style',i,null).tags=styleTag.fumble
+      // Amber costs the glove a half-second. Only a catch spends the
+      // press, so the driver can still fire a wave or boost out of trouble.
+      return false
+    }
+    const pocket=makePocket(shot.kind==='shield.reflect'?'homing':this.itemOf(shot))
+    this.remove(shot)
+    const event=this.event('style',i,pocket.kind,undefined,undefined,shot.owner)
+    event.tags=styleTag.catch
+    pocket.hot=1
+    pocket.charges=1
+    pocket.event=event.id
+    if(i>=this.localCount)pocket.wait=catchWindow.immune
+    pocket.drawnAt=this.racers[i].distance
+    s.rack.push(pocket)
+    s.immune=Math.max(s.immune,catchWindow.immune)
+    return true
+  }
+
+  private popTrail(i:number,owner:number) {
+    const s=this.states[i], c=this.choices[i]
+    if(!s.trail || !s.held)return
+    const event=this.event('block',i,s.held,undefined,undefined,owner)
+    event.tags=styleTag.block
+    if(s.held==='bazooka' && (s.charges||3)>1)s.charges=(s.charges||3)-1
+    else s.rack.shift()
+    c.hold=c.pelts=c.autoTimer=0
+    c.press=undefined
+    c.queue=c.aimBack=s.trail=false
+  }
+
+  private bite(i:number) {
+    const d=this.racers[i], item=this.states[i].held
+    for(let j=0;j<this.racers.length;j++){
+      if(j===i || !this.live(j) || (i>=this.localCount && this.helps(j)))continue
+      const other=this.racers[j], gap=d.distance-other.distance
+      if(Math.abs(gap-hitch.reach)>hitch.tolerance || Math.abs(other.lateral-d.lateral)>hitch.tolerance)continue
+      const kind=this.behaviour(item!).shots[0]
+      this.popTrail(i,j)
+      this.strike(j,{kind,owner:i,target:j,distance:d.distance,lateral:d.lateral,speed:0,sideSpeed:0,life:0},'bounce',{reward:false})
+      return
+    }
+  }
+
+  private stamp(i:number,k:number) {
+    const rack=this.states[i].rack, fresh=rack[k]
+    this.event('reveal',i,fresh.kind)
+    if(this.pocketsOf(i)<2)return
+    const match=rack.findIndex(p=>p!==fresh && !p.rolling && p.kind===fresh.kind && p.level<3)
+    if(match<0)return
+    // Keep the oldest pocket's position, including a press already queued.
+    const older=rack[match]
+    older.level=older.level===1?2:3
+    older.hot=older.hot || fresh.hot
+    older.charges=(this.behaviour(older.kind).charges ?? 0)>1 ? this.behaviour(older.kind).charges! : 0
+    if(k===0)rack[0]=older
+    rack.splice(k===0?match:k,1)
+    const event=this.event('style',i,older.kind)
+    event.tags=styleTag.fuse
+    event.level=older.level
+  }
+
+  // The Switch button, else the automatic pick for a seat that has none, an
+  // assisted one or a rival. Neither turns the rack under a use that is
+  // queued, a burst still firing or a Hvellur winding up.
+  private arrange(index:number,input?:Commands) {
+    const s=this.states[index], c=this.choices[index]
+    if(c.queue || s.trail || running(s,'gatling') || running(s,'shockwave'))return
+    if(c.next){
+      c.next=false
+      c.manual=rackTime.manual
+      const k=s.rack.findIndex((pocket,n)=>n>0 && !pocket.rolling)
+      if(k>0){
+        // The item a child chose gets its whole count before it fires itself.
+        c.autoTimer=0
+        this.bring(index,k)
+      }
+      return
+    }
+    if(input && !input.itemAuto && !this.helps(index))return
+    if(c.manual>0 || input?.item || (c.pickRest>0 && !s.warning))return
+    c.pickRest=.1
+    const k=this.pickFor(index)
+    if(k>0)this.bring(index,k,true)
+  }
+
+  // Turns the rack until pocket k is at the front.
+  private bring(index:number,k:number,auto=false) {
+    const {rack}=this.states[index]
+    for(;k>0;k--)rack.push(rack.shift()!)
+    this.choices[index].pickRest=rackTime.pick
+    if(index>=this.localCount)return
+    const event=this.event('switch',index,rack[0].kind)
+    if(auto)event.auto=true
+  }
+
+  // The pocket the automatic pick wants in front: an answer to a live
+  // warning, then an attack with a car in its sights (the rarest first), then
+  // speed on a clear road. 0 leaves the order alone.
+  private pickFor(index:number) {
+    const s=this.states[index], help=this.difficulty==='rookie' && this.helps(index)
+    if(s.warning>0 && !s.shield && !s.immune){
+      let guard=-1
+      for(let k=0;k<s.rack.length;k++){
+        const {kind,rolling}=s.rack[k], entry=this.behaviour(kind)
+        if(!rolling && entry.answers?.(this.host,index))return k
+        if(guard<0 && entry.guard && (!rolling || help))guard=k
+      }
+      if(guard>=0)return guard
+    }
+    let best=0, most=0
+    for(let k=0;k<s.rack.length;k++){
+      const {kind,rolling,level}=s.rack[k], use=pickClass[kind as WeaponKind]
+      if(rolling || itemBehaviours.isLegacy(this.behaviour(kind)))continue
+      let worth=0
+      if(use==='attack' && this.behaviour(kind).forecast(this.host,index,false)>=0)
+        worth=10+level+(tierOf(kind as WeaponKind)==='jackpot' ? 20 : tierOf(kind as WeaponKind)==='rare' ? 10 : 0)
+      else if(use==='speed' && !s.turbo && this.clearRoad(index))worth=1
+      if(worth>most){most=worth;best=k}
+    }
+    return best
+  }
+
+  // No bend ahead that a boost would have to brake for.
+  private clearRoad(index:number) {
+    const at=this.racers[index].distance
+    for(let ahead=0;ahead<=roomToBoost;ahead+=10){
+      this.road=this.track.at(at+ahead,this.road)
+      if(Math.abs(this.road.curvature)>1/minimumBoostRadius)return false
+    }
+    return true
+  }
+
   private touch(index:number) {
     const driver=this.racers[index]
     const lap=Math.floor(driver.distance/this.length)
@@ -817,11 +1132,15 @@ export class RaceItems {
     const margin=this.helps(index)?.48:0
     // A magnet should not spend the whole row on a side cog while the
     // driver is lined up for the strip between or beside the prizes.
-    const strip=this.gates[row.end-1]
+    const last=this.gates[row.end-1]
+    const strip=last?.field ? this.gates[row.end-2] : last
     const aligned=strip?.kind==='pad' && Math.abs(strip.lateral-driver.lateral)<strip.width*.5+.22+margin
-    let nearest=Infinity,pickup:ItemGate|undefined
+    const pockets=this.pocketsOf(index), full=s.rack.length>=pockets
+    let nearest=Infinity,pickup:ItemGate|undefined,left:ItemGate|undefined
     for(let j=row.start;j<row.end;j++){
       const g=this.gates[j]
+      // Drive out to the pair. A magnet on the road cannot collect it.
+      if(g.field && Math.abs(g.lateral-driver.lateral)>=g.width*.5+.35+margin)continue
       // Even a magnet cannot reach through the median from the quick lane.
       if(row.fastSide && g.kind==='crate' && row.fastSide*driver.lateral>=0)continue
       const pull=g.kind==='crate' && s.magnet>0 && g.distance>=at && !aligned
@@ -831,9 +1150,12 @@ export class RaceItems {
         // A waiting assisted player may trade at the next pickup instead
         // of auto-firing a missed attack into an empty stretch of road.
         const trade=choice.autoTimer===waitingForTarget || (this.practice && !this.practice[n].bonus)
-        if((!s.held || trade) && miss<nearest && (s.magnet>0 || miss<g.width*.5+.35+margin)){
-          pickup=g
-          nearest=miss
+        if(miss<nearest && (s.magnet>0 || miss<g.width*.5+.35+margin)){
+          if(full && !trade)left=g
+          else {
+            pickup=g
+            nearest=miss
+          }
         }
       } else if(miss<g.width*.5+(g.kind==='mud'?-.1-margin:.22+margin)){
         choice.visited=visit
@@ -852,7 +1174,14 @@ export class RaceItems {
         return
       }
     }
-    if(!pickup)return
+    if(!pickup){
+      // No room: the cog stays on the road, and the driver hears why once.
+      if(left && pockets>1 && choice.refused!==visit){
+        choice.refused=visit
+        if(index<this.localCount)this.event('full',index,null,lap*this.length+left.distance,left.lateral)
+      }
+      return
+    }
     choice.visited=visit
     // On the short circuits every seat gets its own draw per row. A
     // child following the pack still sees and can take the same prize.
@@ -868,27 +1197,39 @@ export class RaceItems {
       count++
       if(this.racers[j].distance>driver.distance)rank++
     }
-    const traded=s.held??undefined
+    const traded=full ? s.rack.shift()?.kind : undefined
     const prize=this.practice?.[n].prize
     const separatedLast=rank===count && this.separated(index)
     const bucket=prize && prize!=='pad' ? undefined
       : bucketFor(rank,count,this.finish-driver.distance<410,separatedLast)
     const key=this.seed+Math.imul(index+1,0x17ecf3)
-    s.held=!bucket ? prize as ItemKind
-      : this.v2 ? choice.pickColumn(this.v2,key,{bucket,lane:laneOf(pickup.lateral),rank,count,separatedLast,
-        behindLeader:this.behindLeader(index),fireworkInFlight:this.shots.some(shot=>this.itemOf(shot)==='firework')})
-      : choice.pick(this.availableKinds,key,bucket,s.magnet>0,pickup.lateral)
-    // A multi-shot item shows its charges from the stamp.
-    const drawn=this.behaviour(s.held)
-    s.charges=(drawn.charges ?? 0)>1 ? drawn.charges! : 0
-    drawn.drawn?.(this.host,index)
-    s.rolling=this.practice?practiceReveal:itemTime.rolling
-    choice.autoTimer=0
-    choice.queue=choice.aimBack=false
-    choice.delay=itemTime.rolling+(.45+hash(choice.draw+index*3+this.seed)%100/100)
-      *(this.difficulty==='rookie'?1.55:this.difficulty==='club'?1:.69)
-    const event=this.event('pickup',index,s.held,lap*this.length+pickup.distance,pickup.lateral,undefined,traded)
-    if(bucket)event.bucket=bucket
+    const draws=pickup.twin && pockets-s.rack.length>1 ? 2 : 1
+    for(let draw=0;draw<draws;draw++){
+      const pocket=makePocket(!bucket ? prize as ItemKind
+        : this.v2 ? choice.pickColumn(this.v2,key,{bucket,lane:laneOf(pickup.lateral),rank,count,separatedLast,
+          behindLeader:this.behindLeader(index),fireworkInFlight:this.shots.some(shot=>this.itemOf(shot)==='firework'),
+          holding:s.rack.map(held=>held.kind)},s.rack)
+        : choice.pick(this.availableKinds,key,bucket,s.magnet>0,pickup.lateral))
+      const front=!!traded || !s.rack.length
+      if(front)s.rack.unshift(pocket)
+      else s.rack.push(pocket)
+      // A multi-shot item shows its charges from the stamp.
+      const drawn=this.behaviour(pocket.kind)
+      pocket.charges=(drawn.charges ?? 0)>1 ? drawn.charges! : 0
+      pocket.drawnAt=driver.distance
+      drawn.drawn?.(this.host,index)
+      pocket.lane=pickup.lateral<0 ? -1 : pickup.lateral>0 ? 1 : 0
+      pocket.rolling=this.practice?practiceReveal:itemTime.rolling+draw*rackTime.twin
+      if(front){
+        choice.autoTimer=0
+        choice.queue=choice.aimBack=false
+      }
+      pocket.wait=draw*rackTime.twin+itemTime.rolling+(.45+hash(choice.draw+index*3+this.seed)%100/100)
+        *(this.difficulty==='rookie'?1.55:this.difficulty==='club'?1:.69)
+      const event=this.event('pickup',index,pocket.kind,lap*this.length+pickup.distance,pickup.lateral,undefined,traded)
+      if(bucket)event.bucket=bucket
+      pocket.event=event.id
+    }
   }
 
   // A glancing touch gives a small kick. Staying on the strip earns the
@@ -908,9 +1249,10 @@ export class RaceItems {
     const p=this.racers[index],s=this.states[index],c=this.choices[index]
     if(c.shove>0){
       // A bounce or a spin carries the car sideways over about 0.3 s.
-      const step=Math.min(c.shove,shoveRate*dt), edge=this.edgeAt(p.distance)
+      const step=Math.min(c.shove,shoveRate*dt), lane=p.lateral+c.shoveSide*step
+      const edge=p.openEdge?.(lane) ?? this.edgeAt(p.distance)
       c.shove-=step
-      p.lateral=clamp(p.lateral+c.shoveSide*step,-edge,edge)
+      p.lateral=clamp(lane,-edge,edge)
     }
     const protectedDriver=this.helps(index)
     if(s.slow>0){
@@ -925,11 +1267,11 @@ export class RaceItems {
         // At walking pace each small bit of strip can add less than one
         // simulation step. Pay only that fraction, even at a low tick rate.
         const duration=this.choices[index].turboDuration
-        const thrust=duration===itemTime.jet?22:duration===recoveryTime?21:duration===itemTime.spring?19:13
+        const thrust=duration===itemTime.jet || duration===4 || duration===3.3 || duration===4.4 ? 22:duration===recoveryTime?21:duration===itemTime.spring?19:13
         const force=Math.min(1,s.pad/dt)*17+(s.turbo>0?thrust:0)+(s.magnet>0?2.1:0)
         // Share the chassis' tuned boost limit with drift and nitro. On a
         // downhill run above that limit a pad should never brake the driver.
-        const cap=Math.min(p.boostTop??92,protectedDriver?78:92)
+        const cap=Math.min(p.boostTop??92,(protectedDriver?78:92)*(p.wind??1))
         p.speed+=Math.min(Math.max(0,cap-p.speed),Math.min(22,force)*dt)
       }
       // Each new strip or item boost gets its own short hold. The driver's
@@ -963,22 +1305,24 @@ export class RaceItems {
     return target
   }
 
-  private edgeAt(distance:number) {
-    return this.edge+(airstrip.width-this.track.width)*.5*runwayFraction(this.track,distance)
+  private edgeAt(distance:number,lateral?:number) {
+    const road=this.edge+(airstrip.width-this.track.width)*.5*runwayFraction(this.track,distance)
+    if(!this.track.openSides || lateral===undefined)return road
+    return road+extraRoom(this.track,distance,lateral<0 ? -1 : 1)
   }
 
-  // The runway tapers, so a tyre may have bounced at a different width
-  // from the point of contact. Trace only airport shots near an edge.
+  // Trace the actual bank for a tyre that could reach a taper on the
+  // runway or in a field. A straight run inside the road needs no trace.
   private reflectedLane(lateral:number,sideSpeed:number,distance:number,speed:number,t:number) {
     const end=lateral+sideSpeed*t
     if(Math.max(Math.abs(lateral),Math.abs(end))<=this.edge)return end
-    if(this.track.id==='airport'){
+    if(this.track.id==='airport' || this.track.openSides){
       while(t>0){
         const step=Math.min(t,1/120)
         t-=step
         distance+=speed*step
         lateral+=sideSpeed*step
-        const edge=this.edgeAt(distance)
+        const edge=this.edgeAt(distance,lateral)
         if(Math.abs(lateral)>edge){
           lateral=Math.sign(lateral)*edge
           sideSpeed=-Math.sign(lateral)*Math.abs(sideSpeed)
@@ -1065,17 +1409,73 @@ export class RaceItems {
     const s=this.states[index], c=this.choices[index]
     const entry=this.behaviour(s.held!)
     if(itemBehaviours.isLegacy(entry))return entry.bot(this.host,index)
-    if(c.delay>0)return false
+    if(s.rack[0].wait>0)return false
     if(entry.guard){
       if(s.shield || s.immune)return false
       if(s.warning>0)return s.warning<=itemTime.warning-this.botReaction()
     }
+    if(c.delay>0)return false
+    // With more pockets than one, a second boost waits for the first to end.
+    if(this.pocketsOf(index)>1 && s.turbo>.1 && pickClass[entry.kind as WeaponKind]==='speed')return false
     if(entry.shots.length){
       if(index>=this.localCount && this.botRest)return false
       const target=this.next(index,240)
       if(target>=0 && target<this.localCount && this.choices[target].baleRest>0)return false
     }
-    return entry.bot(this.host,index)
+    if(index<this.localCount || this.difficulty==='rookie' || !this.heats(s.held))return entry.bot(this.host,index)
+    if(s.held==='mine' || s.held==='balebomb'){
+      const pursuer=this.pursuer(index)
+      if(!s.trail && c.hitchPocket!==s.rack[0] && pursuer>=0 && !this.behindLeader(index)){
+        c.hitchPocket=s.rack[0]
+        if(!this.helps(pursuer) && (this.difficulty==='pro' || this.host.roll()<.5)){
+          s.trail=true
+          c.hungFor=0
+          this.event('style',index,s.held)
+        }
+      }
+      if(s.trail){
+        if(c.hungFor<hitch.hold)return false
+        // A mine waits for its arm distance, a bale for a clear rear lane.
+        // Keep the hitch as a defence if the pursuer runs up close.
+        if(pursuer>=0 && this.helps(pursuer))return false
+        if(s.held==='mine' ? !entry.bot(this.host,index) : pursuer<0 && !this.behindLeader(index))return false
+        c.aimBack=true
+        s.trail=false
+        return true
+      }
+    }
+    if(!entry.bot(this.host,index))return false
+    const d=this.racers[index], station=d.distance%this.length
+    if(entry.forecast(this.host,index,false)<0)return true
+    for(const arc of rampArcs(this.track)){
+      const lip=arc.start+(arc.end-arc.start)*jumpLip
+      if(station<lip-60 || station>=arc.end)continue
+      if(c.airPocket!==s.rack[0]){
+        c.airPocket=s.rack[0]
+        c.waitForLip=this.host.roll()<(this.difficulty==='pro'?.6:.25)
+      }
+      return !c.waitForLip || station>lip
+    }
+    return true
+  }
+
+  private botCatch(index:number) {
+    if(this.difficulty!=='pro' || !this.states[index].warning)return false
+    const glove=this.catchOf(index)
+    if(!glove?.ready || this.helps(glove.shot.owner) || this.triedGlove.has(glove.shot))return false
+    this.triedGlove.add(glove.shot)
+    return this.host.roll()<.25 && this.attempt(index)
+  }
+
+  private pursuer(index:number) {
+    let nearest=40, seat=-1
+    const d=this.racers[index]
+    for(let i=0;i<this.racers.length;i++){
+      if(i===index || !this.live(i))continue
+      const car=this.racers[i], gap=d.distance-car.distance
+      if(gap>=8 && gap<=nearest && Math.abs(d.lateral-car.lateral)<2.2){nearest=gap;seat=i}
+    }
+    return seat
   }
   private botReaction() {return this.difficulty==='rookie'?.44:this.difficulty==='club'?.31:.22}
   private restBots() {this.botRest=this.difficulty==='rookie'?1.25:this.difficulty==='club'?.9:.7}
@@ -1090,13 +1490,14 @@ export class RaceItems {
   private legacyBot(index:number) {
     const c=this.choices[index],s=this.states[index]
     const d=this.racers[index]
-    if(c.delay>0 && this.racing)return false
+    const waits=c.delay>0 || s.rack[0].wait>0
+    if(waits && this.racing)return false
     if(this.guards(s.held) && (s.shield || s.immune))return false
     if(this.guards(s.held) && s.warning>0){
       const reaction=this.difficulty==='rookie'?.44:this.difficulty==='club'?.31:.22
       return s.warning<=itemTime.warning-reaction
     }
-    if(c.delay>0)return false
+    if(waits)return false
     // Space rival throws out across the pack. The driver's own button,
     // assisted actions, boosts and defensive reactions are always live.
     if(index>=this.localCount && this.botRest && s.held && (this.aims(s.held) || s.held==='oil'))return false
@@ -1153,18 +1554,157 @@ export class RaceItems {
     const s=this.states[index]
     const choice=this.choices[index]
     const back=choice.aimBack
-    const item=s.held!
+    const pocket=s.rack[0], item=pocket.kind
     const entry=this.behaviour(item)
+    const launch=choice.press ?? (!this.heats(item) ? undefined : index<this.localCount
+      ? this.style(index) : this.botLaunch(index,item))
+    choice.press=undefined
+    const heat=launch?.heat ?? this.heat(index,item)
+    // A rival keeps the stronger prize for open competition. The same
+    // buffer that cools the attack protects a child from extra volleys.
+    const level=pocket.level>1 && index>=this.localCount && this.heats(item) &&
+      this.sparesChild(index,item) ? 1 : pocket.level
+    pocket.hot=0
+    if(launch && (launch.tags&styleTag.draft))s.sogReady=0
     // A multi-shot item stays held until its last charge.
-    const left=(entry.charges ?? 0)>1 ? (s.charges || entry.charges!)-1 : 0
-    if(left>0){s.charges=left;choice.spacing=entry.spacing ?? 0}
-    else {s.held=null;s.charges=0}
+    const left=(entry.charges ?? 0)>1 ? (pocket.charges || entry.charges!)-1 : 0
+    if(left>0){pocket.charges=left;choice.spacing=entry.spacing ?? 0}
+    else s.rack.shift()
+    if(this.pocketsOf(index)>1){
+      choice.gap=rackTime.gap
+      choice.fired=pocket
+      // A rival breathes between two items, like after a pickup.
+      if(left<=0 && index>=this.localCount)choice.delay=(.9+hash(this.seed^Math.imul(++choice.uses*64+index,0x5bd1e995))%1000/1000*.7)
+        *(this.difficulty==='rookie'?1.55:this.difficulty==='club'?1:.69)
+    }
     choice.autoTimer=0
     choice.queue=choice.aimBack=false
-    this.event('use',index,item)
-    if(entry.duration){s.active=item;s.activeLeft=entry.duration}
+    const event=this.event('use',index,item)
+    Object.assign(event,flames(heat))
+    if(launch?.tags)event.tags=launch.tags
+    if(level!==1)event.level=level
+    if(entry.duration)this.runItem(index,item,entry.duration,heat,level)
     if(!itemBehaviours.isLegacy(entry) && entry.shots.length && index>=this.localCount && this.largeGrid && !this.network)this.restBots()
-    entry.use(this.host,index,{dt,back})
+    const before=this.shotSerial
+    entry.use(this.host,index,{dt,back,heat,level,air:!!(launch && launch.tags&styleTag.air)})
+    if(index<this.localCount && launch && launch.age<sparkTime.early && (launch.tags&styleTag.slide)){
+      launch.run=running(s,item)
+      launch.shots=this.shots.filter(shot=>shot.owner===index && shot.id!>before)
+      choice.early=Object.assign(launch,{item})
+    }
+  }
+
+  private style(i:number,preview=false) {
+    const s=this.states[i], window=this.helps(i) ? sparkTime.help : this.network && i>0 ? sparkTime.guest : sparkTime.late
+    return shotStyle(this.track,this.racers[i],window,s.sogReady>0,!!s.rack[0]?.hot,preview)
+  }
+  private release(i:number,dt:number) {
+    const c=this.choices[i], launch=c.press ?? c.early
+    if(!launch)return
+    launch.age+=dt
+    const slide=this.racers[i].slide
+    if(launch.age>sparkTime.early+1e-9){c.early=undefined;return}
+    if(!(launch.tags&styleTag.slide) || !slide?.releasedTier || slide.released>dt+1e-9)return
+    if(promote(launch,slide.releasedTier) && launch===c.early){
+      Object.assign(this.event('style',i,c.early.item),flames(launch.heat),{tags:launch.tags})
+      c.early=undefined
+    }
+  }
+  private draft(i:number,dt:number) {
+    const s=this.states[i], c=this.choices[i], bot=i>=this.localCount && !this.network
+    if(bot && this.difficulty==='rookie')return
+    s.sogReady=Math.max(0,s.sogReady-dt)
+    c.wakeRest=Math.max(0,c.wakeRest-dt)
+    if(c.wakeRest>1e-9){s.wake=-1;return}
+    const fill=bot ? wakeTime.bot : this.helps(i) ? wakeTime.help : wakeTime.fill
+    s.wake=wakeLeader(this.track,this.racers,i,this.host.live)
+    s.sog=Math.max(0,s.sog+(s.wake<0 ? -2 : 1)*dt/fill)
+    if(s.sog<1-1e-9)return
+    s.sog=0
+    c.wakeRest=wakeTime.cycle-fill
+    s.sogReady=wakeTime.ready
+    if(!bot)this.host.boost(i,wakeTime.boost)
+    this.event('style',i,null).tags=styleTag.draft
+  }
+
+  // Hiti. A shot fired while the car slides leaves with a flame, judged on
+  // the tick it leaves. A Basúka asks again for each rocket. Training
+  // keeps its own prizes.
+  private heats(kind:ItemKind|null|undefined) {
+    return !!kind && heatKinds.includes(kind as WeaponKind) &&
+      !itemBehaviours.isLegacy(this.behaviour(kind))
+  }
+  // The flames a seat's front item would leave with now, for the live
+  // preview under its window.
+  heatOf(index=this.playerIndex):Heat {
+    const s=this.states[index]
+    // A reel still turning never tells an attack by its flames.
+    return this.competitive && !s?.rolling && this.heats(s?.held) ? this.choices[index].preview ?? (this.choices[index].press ?? this.style(index,true)).heat : 0
+  }
+  private heat(index:number,kind:ItemKind):Heat {
+    if(!this.heats(kind))return 0
+    if(index<this.localCount)return this.style(index).heat
+    return this.botLaunch(index,kind).heat
+  }
+  private botLaunch(index:number,kind:ItemKind):Launch {
+    const d=this.racers[index], s=this.states[index], c=this.choices[index]
+    const launch:Launch={heat:0,tags:0,age:0,speed:d.speed}
+    if(this.difficulty==='rookie' || this.sparesChild(index,kind))return launch
+    const air=c.airPocket===s.rack[0] && c.waitForLip && isAirborne(this.track,d.distance)
+    const drift=d.slide
+    const releaseTier=!air && drift && drift.released<=sparkTime.late && drift.releasedTier>=2 && this.host.roll()<.5 ? drift.releasedTier : 0
+    const sliding=!air && !releaseTier && (drift ? drift.on : this.bendShot(d))
+    const sog=s.sogReady>0, caught=!!s.rack[0]?.hot
+    launch.heat=heatFor({airborne:air,sliding,releaseTier,sog,caught})
+    launch.tags=(air?styleTag.air:releaseTier?styleTag.release:sliding?styleTag.slide:0) |
+      (sog?styleTag.draft:0) | (caught?styleTag.caught:0)
+    return launch
+  }
+  private bendShot(d:ItemDriver) {
+    // A rival on a plain line has no slide: in a loaded bend it gets the flame
+    // on a share of its shots, from one seeded roll.
+    const share=botSlideShare[this.difficulty]
+    if(!share)return false
+    this.road=this.track.at(d.distance,this.road)
+    return Math.abs(this.road.curvature)*d.speed*d.speed>bendLoad && this.host.roll()<share
+  }
+  // A rival never fires hot at a driver who races with help, nor with one
+  // close enough to be caught in a wider blast.
+  private sparesChild(index:number,kind:ItemKind) {
+    const entry=this.behaviour(kind)
+    const open=entry.forecast(this.host,index,false), target=open>=0 ? open : entry.forecast(this.host,index,true)
+    if(target>=0 && this.helps(target))return true
+    for(let j=0;j<this.localCount;j++){
+      if(!this.helps(j) || !this.live(j))continue
+      const gap=this.racers[j].distance-this.racers[index].distance
+      if(Math.abs(gap-Math.round(gap/this.length)*this.length)<childRoom)return true
+    }
+    return false
+  }
+  // The one-button child: in a slide, with a car in its sights, the game
+  // fires an attack before the clock runs out, so the bigger shot is the one
+  // the child sees. The prize gets a moment on show first.
+  private showy(index:number) {
+    const left=this.choices[index].autoTimer
+    return left>=1 && left<=itemTime.autoUse-onShow && this.heatOf(index)>0 &&
+      pickClass[this.states[index].held as WeaponKind]==='attack' && this.forecast(false,index)>=0
+  }
+
+  // A used item keeps running beside the others: a Vörn still stands while a
+  // Túrbó burns. The same kind starts over. Past the cap the item nearest
+  // its end goes first, and one with a closing act (a landing, a blast)
+  // plays it.
+  private runItem(index:number,kind:ItemKind,seconds:number,heat:Heat=0,level:Pocket['level']=1) {
+    const s=this.states[index]
+    stopRunning(s,kind)
+    while(s.actives.length>=maxRunning){
+      const acts=(run:Running)=>this.behaviour(run.kind).tick ? 1 : 0
+      const gone=s.actives.reduce((a,b)=>acts(b)-acts(a) || b.left-a.left<0 ? b : a)
+      gone.left=0
+      this.behaviour(gone.kind).tick?.(this.host,index,0,gone)
+      stopRunning(s,gone.kind)
+    }
+    s.actives.unshift({kind,left:seconds,heat,level})
   }
 
   private legacyUse(index:number,item:LegacyKind,dt:number,back:boolean) {
@@ -1274,7 +1814,8 @@ export class RaceItems {
       if(shot.owner===j || !this.live(j))continue
       const d=this.racers[j]
       // Only tyres can change lanes during this forecast.
-      if(!tyre && Math.abs(shot.lateral-d.lateral)>halfWidth)continue
+      const width=shot.kind==='bazooka.rocket' ? Math.min(4,(carHalf.width+.35)*amp(shot.heat)+.9*((shot.level ?? 1)-1)) : halfWidth
+      if(!tyre && Math.abs(shot.lateral-d.lateral)>width)continue
       const relative=direction*(speed-d.speed)
       if(relative<=0)continue
       const delta=d.distance-at
@@ -1402,8 +1943,10 @@ export class RaceItems {
       else {
         const d=this.racers[shot.target]
         const gap=d.distance-shot.distance
-        const minimumChase=23, deceleration=24
-        const chase=Math.max(minimumChase,Math.min(53,gap*.34))
+        // A hot rocket closes faster. The alert below reads the same numbers,
+        // so its warning still runs the full time.
+        const reach=amp(shot.heat), minimumChase=23*reach, deceleration=24
+        const chase=Math.max(minimumChase,Math.min(53*reach,gap*.34*reach))
         const cruising=Math.max(d.speed+chase,shot.speed-dt*deceleration)
         // Let a point-blank throw arc overhead before rolling into traffic.
         // Keep a nearby rival just ahead until they can react to the cue.
@@ -1421,8 +1964,8 @@ export class RaceItems {
           // excess speed while it lasts or the cue can expire before impact.
           const excess=cruising-d.speed-minimumChase
           const braking=Math.min(itemTime.warning,excess/deceleration)
-          const reach=minimumChase*itemTime.warning+braking*(excess-.5*deceleration*braking)
-          if(gap<reach)this.alert(shot,shot.target)
+          const alarm=minimumChase*itemTime.warning+braking*(excess-.5*deceleration*braking)
+          if(gap<alarm)this.alert(shot,shot.target)
         }
       }
     }
@@ -1432,7 +1975,7 @@ export class RaceItems {
   private move(shot:ItemShot,dt:number) {
     shot.distance+=shot.speed*dt
     shot.lateral+=shot.sideSpeed*dt
-    const edge=this.edgeAt(shot.distance)
+    const edge=this.edgeAt(shot.distance,shot.lateral)
     if(Math.abs(shot.lateral)<=edge)return false
     shot.lateral=Math.sign(shot.lateral)*edge
     if(shot.lateral*shot.sideSpeed>0)shot.sideSpeed*=-1
@@ -1469,10 +2012,27 @@ export class RaceItems {
     const item=this.itemOf(shot)
     const s=this.states[index],driver=this.racers[index]
     const count=hit.count===undefined ? undefined : Number.isFinite(hit.count) ? clamp(Math.round(hit.count),1,maxPelts) : 1
-    const guard=s.active?itemBehaviours.get(s.active,this.legacyDeck):undefined
-    if(guard?.block && !itemBehaviours.isLegacy(guard) && guard.block(this.host,index,shot,reaction))return
+    if(s.trail && rearBlock(shot,driver,this.length)){
+      if(shot.kind==='gatling.stream'){
+        const c=this.choices[index]
+        c.pelts+=count ?? 1
+        if(c.pelts<hitch.pelts)return
+        const overflow=c.pelts-hitch.pelts
+        this.popTrail(index,shot.owner)
+        if(overflow>0)this.strike(index,shot,'wobble',{count:overflow,reward:false})
+      }else this.popTrail(index,shot.owner)
+      return
+    }
+    for(const run of s.actives){
+      const guard=itemBehaviours.get(run.kind,this.legacyDeck)
+      if(guard?.block && !itemBehaviours.isLegacy(guard) && guard.block(this.host,index,shot,reaction))return
+    }
     if(s.immune>0 || s.shield>0 || this.assistedSave(index,shot)){
-      if(!s.immune && s.shield && !hit.soak){s.shield=0;s.immune=1}
+      if(!s.immune && s.shield && !hit.soak){
+        const guard=running(s,'shield')
+        if(guard?.stops && guard.stops>1)guard.stops--
+        else {s.shield=0;s.immune=1}
+      }
       const event=this.event('block',index,item,driver.distance,driver.lateral,shot.owner)
       if(count!==undefined)event.count=count
       if(!s.immune && !s.shield)event.deflected=true
@@ -1494,7 +2054,8 @@ export class RaceItems {
     }
     const severity=clamp(second*.38/Math.max(1,driver.speed*.27),.5,1)*
       (this.helps(index)?.55:1)
-    driver.speed*=1-(1-spec.speed)*severity
+    const wind=driver.wind??1
+    driver.speed*=1-(1-spec.speed)*severity/wind
     s.hit=itemTime.hit
     const soft=this.helps(index)
     // Legacy hits keep their flat pose; a weapon's pose follows its kind.
@@ -1507,7 +2068,7 @@ export class RaceItems {
     const [least,most]=spec.shove
     if(most>0){
       const choice=this.choices[index]
-      choice.shove=least+(most-least)*severity
+      choice.shove=(least+(most-least)*severity)/wind
       // Away from the shot, or to the side with more road.
       choice.shoveSide=Math.sign(driver.lateral-shot.lateral) || (driver.lateral>0 ? -1 : 1)
     }

@@ -1,0 +1,176 @@
+{
+  "s07-open-1": {
+    "speaker": "arelia",
+    "text": "Draugurinn, annar hluti: Gildran.",
+    "duration": 2.3561,
+    "file": "s07-open-1.mp3"
+  },
+  "vaktin-una-1": {
+    "speaker": "una",
+    "text": "Var baunasúpan góð, Jói minn?",
+    "duration": 1.6091,
+    "file": "vaktin-una-1.mp3"
+  },
+  "vaktin-una-2": {
+    "speaker": "una",
+    "text": "Þrjár skálar! Geri aðrir betur!",
+    "duration": 1.9488,
+    "file": "vaktin-una-2.mp3"
+  },
+  "vaktin-mummi-1": {
+    "speaker": "brodir",
+    "text": "Sérðu nokkuð, Jói? Logi er búinn að loka augunum.",
+    "duration": 3.2523,
+    "file": "vaktin-mummi-1.mp3"
+  },
+  "vaktin-betty-1": {
+    "speaker": "betty",
+    "text": "Halló, Brekka? Sæból hér.",
+    "duration": 1.5606,
+    "file": "vaktin-betty-1.mp3"
+  },
+  "vaktin-betty-2": {
+    "speaker": "betty",
+    "text": "Var þetta draugurinn að ýlfra?",
+    "duration": 1.8111,
+    "file": "vaktin-betty-2.mp3"
+  },
+  "vaktin-mummi-2": {
+    "speaker": "brodir",
+    "text": "ÞARNA ER HANN! Af stað, Jói!",
+    "duration": 1.5634,
+    "file": "vaktin-mummi-2.mp3"
+  },
+  "s07-open-8": {
+    "speaker": "arelia",
+    "text": "Brekka kallar! Á eftir honum!",
+    "duration": 1.8645,
+    "file": "s07-open-8.mp3"
+  },
+  "s07-play-1": {
+    "speaker": "arelia",
+    "text": "Hlustið eftir bjöllunni! Snúið bílnum að hljóðinu.",
+    "duration": 3.3617,
+    "file": "s07-play-1.mp3"
+  },
+  "s07-play-2": {
+    "speaker": "brodir",
+    "text": "Flautaðu, Aron! Þá svarar bjallan.",
+    "duration": 2.0817,
+    "file": "s07-play-2.mp3"
+  },
+  "s07-play-3": {
+    "speaker": "brodir",
+    "text": "Engin bjalla hérna megin. Snúið við!",
+    "duration": 2.5493,
+    "file": "s07-play-3.mp3"
+  },
+  "s07-play-4": {
+    "speaker": "arelia",
+    "text": "Hann hvarf við Álfadal. Nú þurfum við gildru!",
+    "duration": 2.9769,
+    "file": "s07-play-4.mp3"
+  },
+  "s07-play-5": {
+    "speaker": "gauja",
+    "text": "Fyrst rúllurnar! Ýtið þremur í trekt.",
+    "duration": 2.3245,
+    "file": "s07-play-5.mp3"
+  },
+  "s07-play-6": {
+    "speaker": "gauja",
+    "text": "Flautið á Guðna og Munda!",
+    "duration": 1.7337,
+    "file": "s07-play-6.mp3"
+  },
+  "s07-play-7": {
+    "speaker": "gauja",
+    "text": "Og nú kóngurinn. Eitt kast!",
+    "duration": 1.9429,
+    "file": "s07-play-7.mp3"
+  },
+  "visa-ghost-gauja": {
+    "speaker": "gauja",
+    "text": "Máninn lýsir myrka nótt, mjúk er brekkan okkar. Svífur einhver seint og hljótt ... sjást þó rauðir sokkar!",
+    "duration": 6.8502,
+    "file": "visa-ghost-gauja.mp3"
+  },
+  "s07-play-8": {
+    "speaker": "arelia",
+    "text": "Aron á betra ráð. Rófur upp rampinn!",
+    "duration": 2.4159,
+    "file": "s07-play-8.mp3"
+  },
+  "s07-play-9": {
+    "speaker": "betty",
+    "text": "Uss. Sleppið öllu. Alveg kyrr.",
+    "duration": 2.1618,
+    "file": "s07-play-9.mp3"
+  },
+  "s07-mid-1": {
+    "speaker": "gauja",
+    "text": "Borði, tvær dráttarvélar og einn kóngur. Þetta getur ekki klikkað!",
+    "duration": 4.1454,
+    "file": "s07-mid-1.mp3"
+  },
+  "s07-plan-a-1": {
+    "speaker": "mundi",
+    "text": "Jæja. Við náðum allavega Loga!",
+    "duration": 2.3254,
+    "file": "s07-plan-a-1.mp3"
+  },
+  "s07-hver-ertu-1": {
+    "speaker": "arelia",
+    "text": "Jæja, draugur. Hver ertu?",
+    "duration": 1.9077,
+    "file": "s07-hver-ertu-1.mp3"
+  },
+  "s07-hver-ertu-2": {
+    "speaker": "betty",
+    "text": "Það var þá bara hún sem var að ýlfra!",
+    "duration": 2.2065,
+    "file": "s07-hver-ertu-2.mp3"
+  },
+  "s07-hver-ertu-3": {
+    "speaker": "una",
+    "text": "Og hún sem át rófurnar mínar!",
+    "duration": 1.8253,
+    "file": "s07-hver-ertu-3.mp3"
+  },
+  "s07-hver-ertu-4": {
+    "speaker": "kristjan",
+    "text": "Sagði ég ykkur ekki! Kindurnar vilja keppa líka!",
+    "duration": 3.4957,
+    "file": "s07-hver-ertu-4.mp3"
+  },
+  "s07-mid-2": {
+    "speaker": "kristjan",
+    "text": "Komið með mér. Það er dálítið í kjallaranum.",
+    "duration": 3.0905,
+    "file": "s07-mid-2.mp3"
+  },
+  "s07-kjallarinn-1": {
+    "speaker": "kristjan",
+    "text": "Bikarinn þurfti nýjan hanka. Og Kolla þurfti bíl.",
+    "duration": 3.5162,
+    "file": "s07-kjallarinn-1.mp3"
+  },
+  "s07-kjallarinn-2": {
+    "speaker": "arelia",
+    "text": "Miðinn þinn datt á bak við skápinn, Kristján minn!",
+    "duration": 2.6499,
+    "file": "s07-kjallarinn-2.mp3"
+  },
+  "s07-hver-er-tha-1": {
+    "speaker": "arelia",
+    "text": "Eitt ljós handa huldufólkinu líka.",
+    "duration": 2.2763,
+    "file": "s07-hver-er-tha-1.mp3"
+  },
+  "s07-hver-er-tha-2": {
+    "speaker": "kristjan",
+    "text": "Bíddu nú við. Ef Kolla er hérna ... hver er þá þarna uppi?",
+    "duration": 3.2782,
+    "file": "s07-hver-er-tha-2.mp3"
+  }
+}

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { makeRoadMachine } from '../src/roadworks-machines'
-import { roadJobs } from '../src/roadworks-play'
+import { roadMachines } from '../src/roadworks-play'
 
 type Model=ReturnType<typeof makeRoadMachine>
 function part(m:Model,name:string) {
@@ -17,14 +17,14 @@ function bounds(n:T.Object3D) {
 }
 
 test('six roadwork rigs keep detailed glazed cabs, beacons and bounded moving assemblies',()=>{
-  assert.equal(new Set(roadJobs.map(j=>j.kind)).size,6)
-  for(const {kind} of roadJobs) {
+  assert.equal(new Set(roadMachines.map(j=>j.kind)).size,6)
+  for(const {kind} of roadMachines) {
     const m=makeRoadMachine(kind)
     const beacon=part(m,'Rotating amber beacon') as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>
     const glass=part(m,'Polarised cab windows')
     assert.ok(bounds(glass).max.y>2.9)
     const initial=beacon.material.color.clone()
-    m.update(.2,0,0,0)
+    m.update(.2,0,0,0,1,{active:true})
     assert.notEqual(initial.g,beacon.material.color.g)
     let count=0,triangles=0
     m.root.traverse(node=>{
@@ -33,8 +33,9 @@ test('six roadwork rigs keep detailed glazed cabs, beacons and bounded moving as
       triangles+=(node.geometry.index?.count??node.geometry.attributes.position.count)/3*
         (node instanceof T.InstancedMesh?node.count:1)
     })
-    // Two printed plates are added in desktop and browser builds.
-    assert.ok(count<=16 && triangles<18500,kind+' '+count+' / '+triangles)
+    // Two printed plates are added in desktop and browser builds. The
+    // wheeled excavator's outrigger legs are one more instanced draw.
+    assert.ok(count<=17 && triangles<19500,kind+' '+count+' / '+triangles)
     for(let i=0;i<=20;i++){
       m.update(.05,3,.29,i/20,1-i/20)
       m.root.updateMatrixWorld(true)
@@ -53,7 +54,7 @@ test('excavators scoop at the marked station, retract, swing, unload then clear 
     assert.equal(soil.visible,false)
     m.update(.1,0,0,.25)
     assert.ok(bounds(bucket).min.y<.07)
-    assert.ok(Math.abs(bounds(bucket).min.z-roadJobs[0].offset)<.26)
+    assert.ok(Math.abs(bounds(bucket).min.z+roadMachines[0].ahead)<.26)
     m.update(.1,0,0,.51)
     assert.ok(world(bucket).z>-3.5 && soil.visible)
     const lip=new T.Vector3(0,-.765,.93)
@@ -103,7 +104,7 @@ test('the tracked bucket seats rigid stones behind the teeth and releases them t
 test('only the off-road hauler articulates, both rear hinges stay put as the tailboard opens',()=>{
   for(const kind of ['hauler','truck'] as const) {
     const m=makeRoadMachine(kind)
-    const bed=part(m,'Tip body'),gate=part(m,'Drop gate'),cargo=part(m,'Gravel cargo')
+    const bed=part(m,'Tip body'),gate=part(m,'Drop gate'),cargo=part(m,kind==='hauler'?'Stone cargo':'Gravel cargo')
     const joint=m.root.getObjectByName('Articulation joint')
     assert.equal(!!joint,kind==='hauler')
     m.update(.02,3,.45,0)
@@ -142,4 +143,44 @@ test('steering after stopping a long pass cannot teleport the crawler shoes',()=
   assert.deepEqual(belt.instanceMatrix.array,before)
   m.update(.1,-4,.85,.29)
   assert.notDeepEqual(belt.instanceMatrix.array,before)
+})
+test('T11: outriggers plant and lift, the drum shakes, the slam and bed lock exist, the glass is clear',()=>{
+  const w=makeRoadMachine('wheeled')
+  const legs=part(w,'Outrigger legs') as T.InstancedMesh
+  const lowest=()=>{
+    w.root.updateMatrixWorld(true)
+    const pos=legs.geometry.getAttribute('position'),m=new T.Matrix4(),v=new T.Vector3()
+    let low=Infinity
+    for(let i=0;i<legs.count;i++) {
+      legs.getMatrixAt(i,m)
+      m.premultiply(legs.matrixWorld)
+      for(let k=0;k<pos.count;k++)low=Math.min(low,v.fromBufferAttribute(pos,k).applyMatrix4(m).y)
+    }
+    return low
+  }
+  w.update(.1,0,0,0,1,{legs:1})
+  assert.ok(Math.abs(lowest())<.04,'pads on the ground '+lowest())
+  w.update(.1,0,0,0,1,{legs:0})
+  assert.ok(lowest()>=.2,'pads clear by 0.2 m '+lowest())
+  const r=makeRoadMachine('roller')
+  const drum=part(r,'Drum')
+  let low=Infinity,high=-Infinity
+  for(let i=0;i<40;i++){r.update(1/120,0,0,0,1,{shake:1});drum.updateWorldMatrix(true,false);const y=world(drum).y;low=Math.min(low,y);high=Math.max(high,y)}
+  assert.ok(high-low>=.02,'drum moves '+(high-low))
+  const t=makeRoadMachine('tracked')
+  const bucket=part(t,'Bucket')
+  t.update(0,0,0,0,1,{slam:.3})
+  const up=world(bucket).y
+  t.update(0,0,0,0,1,{slam:.44})
+  assert.ok(world(bucket).y<up-.5,'the slam drops the bucket')
+  const truck=makeRoadMachine('truck')
+  truck.update(0,0,0,0,1,{tilt:1})
+  assert.ok(part(truck,'Tip body').rotation.x>.89,'the bed locks at full tilt')
+  for(const {kind} of roadMachines) {
+    const m=makeRoadMachine(kind)
+    const glass=part(m,'Polarised cab windows') as T.Mesh
+    const material=glass.material as T.Material
+    assert.ok(material.transparent&&material.opacity<.6,kind)
+    assert.ok(m.cab&&m.cab.width>.6,kind+' has a cab for the crew')
+  }
 })

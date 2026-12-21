@@ -21,6 +21,11 @@ export const snowBasins = /* glsl */`
     float load = altitude + 145. * snowBasin + 154. * (broad.r - .5)
                + 64. * (gully.r - .5) + 314. * (faceNormal.y - .81);
     float melt = 1. - smoothstep(1340.,3460.,length(farm * vec2(.95,.82)));
+    #ifdef WINTER
+      // The home field's thaw is a summer look. In winter the faces round
+      // the farm keep their full load, so cover grows with height there too.
+      melt = 0.;
+    #endif
     load -= melt * (255. - 72. * gill);
     #if defined(DESCENT) && !defined(WINTER)
       // The July gravel pass and the Guðnabúð photograph show exposed

@@ -1,10 +1,14 @@
+import { openScenery } from './open-scenery'
 import * as T from 'three'
 import { onAirfieldRoad } from './airfield-fields'
+import { onBrekkaLane } from './descent-drives'
 import { parcels } from './farm-parcels'
 import { activeGraphics } from './graphics'
+import { isDescent } from './descent'
 import { ranged } from './descent-scenery'
 import { saebolVergeMask } from './saebol-lanes'
 import { skyDirection, type SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 import type { terrainFor } from './terrain-height'
 
 function sequence(seed: number) {
@@ -16,12 +20,13 @@ function sequence(seed: number) {
 
 // Clumps of fine fescue, joined at their dark roots. Keep enough mass
 // in the lower leaves to read as turf even in the mip levels at speed.
-function leaves() {
+function* leaves(): Steps<Uint8Array<ArrayBuffer>> {
   const w = 256, h = 64, random = sequence(665)
   const pixels = new Uint8Array(w*h*4)
   // Mid-tone padding prevents black edges in the filtered tips.
   for (let i = 0; i < pixels.length; i += 4) pixels[i] = pixels[i+1] = pixels[i+2] = 157
   for (let clump = 0; clump < 19; clump++) {
+    if (clump % 5 === 0) yield
     const centre = .06 + clump*.049 + random()*.032
     const size = (.66 + random()*.34)*(1-3.28*(centre-.5)**2)
     const tilt = (random()-.44)*.054
@@ -53,7 +58,7 @@ function leaves() {
 // Four different stands of fescue. Each has its own gaps between crowns,
 // arching basal leaves and taller stalks bearing a loose spray of seeds.
 // Keep a clear margin at either end so adjacent stands never form a hedge.
-function floweringFescue() {
+function* floweringFescue(): Steps<Uint8Array<ArrayBuffer>> {
   const w = 256, h = 128, random = sequence(5678)
   const pixels = new Uint8Array(4*w*h*4)
   for (let i=0; i<pixels.length; i+=4) pixels[i]=pixels[i+1]=pixels[i+2]=161
@@ -67,6 +72,7 @@ function floweringFescue() {
   ]
   for (let tile=0; tile<forms.length; tile++) {
     for (const [root,height,lean] of forms[tile]) {
+      yield
       for (let j=0; j<44; j++) {
         const spike = random() < .078
         const spread = random()-.5
@@ -98,13 +104,17 @@ function floweringFescue() {
 }
 
 // Share the print, but let each scene dispose of its own GPU texture.
-let print: ReturnType<typeof leaves> | undefined
-let flowering: ReturnType<typeof floweringFescue> | undefined
+let print: Uint8Array<ArrayBuffer> | undefined
+let flowering: Uint8Array<ArrayBuffer> | undefined
+function* fescuePrint(): Steps<void> {
+  if (activeGraphics().shader==='high') flowering ??= yield* floweringFescue()
+  else print ??= yield* leaves()
+}
 function fescue(time: T.Uniform<number>, pockets: boolean, light: SkyLight) {
   const fine = activeGraphics().shader==='high'
   const wet = light==='rain', daylight = pockets && light==='day'
-  const map = fine ? new T.DataTexture(flowering ??= floweringFescue(),1024,128)
-                   : new T.DataTexture(print ??= leaves(),256,64)
+  const map = fine ? new T.DataTexture(flowering ??= drain(floweringFescue()),1024,128)
+                   : new T.DataTexture(print ??= drain(leaves()),256,64)
   map.colorSpace = T.SRGBColorSpace
   map.minFilter = T.LinearMipmapLinearFilter
   map.magFilter = T.LinearFilter
@@ -165,11 +175,17 @@ function fescue(time: T.Uniform<number>, pockets: boolean, light: SkyLight) {
 }
 
 export function bankGrass(land: ReturnType<typeof terrainFor>, time: T.Uniform<number>, light: SkyLight) {
+  return drain(bankGrassSteps(land,time,light))
+}
+
+export function* bankGrassSteps(land: ReturnType<typeof terrainFor>, time: T.Uniform<number>, light: SkyLight): Steps<T.LOD[]> {
   const { track, height } = land
+  const field = openScenery(track)
   const random = sequence(track.seed + 619)
   const fine = activeGraphics().model==='high' && activeGraphics().shader==='high'
   const pocket = sequence(track.seed + 981)
   const lane = saebolVergeMask(track)
+  const farmLane = isDescent(track)
   // Include ungraded ruins and clear the working ground around each wing.
   const yards = parcels.map(([,lat,lon,,w,d,,dx=0,dz=0]) => ({
     x: (lon-track.lon)*45400, z: (track.lat-lat)*111500,
@@ -184,6 +200,7 @@ export function bankGrass(land: ReturnType<typeof terrainFor>, time: T.Uniform<n
   // On High, use the existing four triangles to bend across the bank.
   const rows = !fine && activeGraphics().model==='high' ? 2 : 1
   const blade = new T.PlaneGeometry(1,1,fine ? 2 : 1,rows).translate(0,.5,0)
+  yield* fescuePrint()
   const material = fescue(time,fine,light)
   const matrix = new T.Matrix4(), color = new T.Color(), frame = track.at(0)
   const patches: T.LOD[] = []
@@ -198,6 +215,7 @@ export function bankGrass(land: ReturnType<typeof terrainFor>, time: T.Uniform<n
   for (let start = 0; start < track.length; start += stride*spacing) {
     let count = 0
     for (let i = 0; i < stride; i++) {
+      if (i % 12 === 0) yield
       const d = start + i*spacing
       if (d >= track.length) break
       const {position:p, forward:f, right:r} = track.at(d,frame)
@@ -228,7 +246,7 @@ export function bankGrass(land: ReturnType<typeof terrainFor>, time: T.Uniform<n
           const vigour = Math.sin(x*.56 + z*.34) + Math.cos(x*.09 - z*.67)
           if (sample() > .81+.36*vigour || land.nearbyRoad(x,z) < track.width/2+7 ||
               land.nearbyRiver(x,z) < 16 || land.stripOffset(x,z) < 10 || land.inYard(x,z) ||
-              onAirfieldRoad(land.runway,x,z) || lane?.(x,z)) continue
+              onAirfieldRoad(land.runway,x,z) || lane?.(x,z) || farmLane && onBrekkaLane(x,z,.8)) continue
           if (yards.some(plot=>(plot.x-x)**2+(plot.z-z)**2 < plot.radius**2)) continue
           if (y < 6 || (!hill && y > 59) || z-land.shoreline(x)<36) continue
           const span = hill ? 1.27+1.35*sample() : 1.24+1.11*sample()
@@ -245,7 +263,8 @@ export function bankGrass(land: ReturnType<typeof terrainFor>, time: T.Uniform<n
           const quarter = fine ? (mid+y)*.5 : mid
           if (height(x+dx*.25,z+dz*.25) < quarter + (b-a)*.25-.032 ||
               height(x-dx*.25,z-dz*.25) < quarter - (b-a)*.25-.032) continue
-          matrix.set(dx,0,-dz,x, b-a,h,fine ? y-mid : 0,mid-.06, dz,0,dx,z, 0,0,0,1)
+          const stem = field?.occupied(x,z,.75) ? h*.21 : h
+          matrix.set(dx,0,-dz,x, b-a,stem,fine ? y-mid : 0,mid-.06, dz,0,dx,z, 0,0,0,1)
           matrix.toArray(transforms, count * 16)
           const warmth = hill ? .12*mature + .035*sample() : sample()**2.5
           color.copy(hill ? heath : green).lerp(straw,warmth).multiplyScalar(.62+.58*sample())
@@ -263,8 +282,9 @@ export function bankGrass(land: ReturnType<typeof terrainFor>, time: T.Uniform<n
       }
     }
     if (!count) continue
-    const mesh = new T.InstancedMesh(blade,material,count)
-    mesh.instanceMatrix.array.set(transforms.subarray(0, count * 16))
+    const mesh = new T.InstancedMesh(blade,material,0)
+    mesh.count = count
+    mesh.instanceMatrix = new T.InstancedBufferAttribute(transforms.slice(0, count * 16),16)
     mesh.instanceColor = new T.InstancedBufferAttribute(colors.slice(0, count * 3),3)
     mesh.name = 'Fescue on cut banks'
     // Leave room for LOD hysteresis beyond the last visible tips.

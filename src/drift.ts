@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import { hasTallCab, isTractor } from './cars'
 import { makeVehicle } from './vehicle'
+import { dressSagaCar } from './saga-dress'
 import { Shadows } from './shadows'
 import { driftBest, driftVenues, DriftRun, saveDrift } from './drift-run'
 import { driftLine } from './drift-line'
@@ -138,21 +139,22 @@ export class Drift implements FieldMode {
   private side=0
   private ended=false
 
-  constructor(private readonly ctx:FieldContext) {
+  constructor(private readonly ctx:FieldContext,private readonly story?:(ctx:FieldContext,run:DriftRun)=>ReturnType<typeof instruments>) {
     const venue=driftVenues.find(v=>v.track.id===ctx.track.id)
     if(!venue) throw new Error('Unknown drift venue')
     const tune=ctx.tune(ctx.car)
     this.run=new DriftRun(venue,ctx.car,tune)
-    this.best=driftBest(ctx.track)
+    this.best=story?0:driftBest(ctx.track)
     this.line=driftLine(venue)
     this.tall=hasTallCab(ctx.car)
     this.refresh=driftCourse(ctx.root,this.line,this.run)
     this.car=makeVehicle(ctx.car,tune)
+    dressSagaCar(ctx.car,this.car)
     ctx.prepareVehicle?.(this.car)
     Shadows.prepare(this.car.root)
     ctx.root.add(this.car.root)
     this.wake=driftWake(ctx,this.line,this.car,isTractor(ctx.car))
-    this.cluster=instruments(ctx,this.run,this.best)
+    this.cluster=story?story(ctx,this.run):instruments(ctx,this.run,this.best)
     this.draw(0,false)
   }
 
@@ -193,6 +195,7 @@ export class Drift implements FieldMode {
     this.ctx.motor?.(dt,run.speed,drive.throttle,run.sliding,0,run.boost)
     if(run.finished) {
       this.ended=true
+      if(this.story) {this.ctx.end('',run.score);return}
       const record=saveDrift(this.ctx.track,run.score)
       const verdict=run.score>=run.venue.target?tr('Target met','Markmiði náð'):tr('Target ','Markmið ')+points(run.venue.target)
       const gates=run.hits+'/'+run.gates.length+tr(' gates',' hlið')

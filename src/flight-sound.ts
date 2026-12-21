@@ -22,15 +22,15 @@ const trim: Record<FlightKind, number> = {plane: 1.3, heli: 1.3, haywing: 1.25}
 const windAmount: Record<FlightKind, number> = {plane: .085, heli: .09, haywing: .085}
 const response: Record<FlightKind, number> = {plane: .3, heli: .7, haywing: .22}
 
-const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
-const approach = (from: number, to: number, dt: number, lag: number) =>
+export const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
+export const approach = (from: number, to: number, dt: number, lag: number) =>
   from + (to - from) * (1 - Math.exp(-dt / lag))
-const hash = (n: number) => {
+export const hash = (n: number) => {
   const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453
   return x - Math.floor(x)
 }
 
-interface Frame {
+export interface Frame {
   readonly t: number
   readonly dt: number
   readonly first: boolean
@@ -51,19 +51,21 @@ interface Frame {
   readonly gust: number
 }
 
-interface Craft {
+export interface Craft {
   update(f: Frame): void
+  /** A named event from the aircraft's rig, at audio time t. */
+  cue?(name: string, t: number): void
 }
 
 // The first frame jumps straight to its values so a craft rebuilt after a
 // pause does not sweep up from idle under the fade-in.
-const to = (param: AudioParam, value: number, f: Frame, lag: number) => {
+export const to = (param: AudioParam, value: number, f: Frame, lag: number) => {
   if (f.first) param.setValueAtTime(value, f.t)
   else param.setTargetAtTime(value, f.t, lag)
 }
 
 // A short knock on a persistent voice: no nodes are created per hit.
-const strike = (gain: AudioParam, pan: AudioParam, at: number, level: number,
+export const strike = (gain: AudioParam, pan: AudioParam, at: number, level: number,
                 decay: number, side: number) => {
   pan.setValueAtTime(side, at)
   gain.setValueAtTime(0, at)
@@ -124,7 +126,7 @@ function waveFor(ctx: BaseAudioContext, kind: Wave) {
   return wave
 }
 
-class Rig {
+export class Rig {
   readonly nodes: AudioNode[] = []
   readonly sources: AudioScheduledSourceNode[] = []
   readonly out: GainNode
@@ -543,7 +545,7 @@ export class FlightSound {
   private released = false
   private timer = 0
 
-  constructor(ctx: AudioContext, destination: AudioNode, readonly kind: FlightKind) {
+  constructor(ctx: AudioContext, destination: AudioNode, readonly kind: FlightKind, voice?: (r: Rig) => Craft) {
     const r = this.rig = new Rig(ctx, destination)
     // Rushing air, decorrelated left and right, with a low buffet at speed.
     this.bandL = r.band(r.a, 'bandpass', 500, .7)
@@ -555,7 +557,7 @@ export class FlightSound {
     this.buffet = r.gain(r.out)
     r.band(r.a, 'lowpass', 170, .5).connect(this.buffet)
 
-    this.craft = kind === 'plane' ? new Plane(r) : kind === 'heli' ? new Heli(r) : new Haywing(r)
+    this.craft = voice ? voice(r) : kind === 'plane' ? new Plane(r) : kind === 'heli' ? new Heli(r) : new Haywing(r)
     const t = ctx.currentTime
     r.start(t)
     r.out.gain.setValueAtTime(0, t)
@@ -614,6 +616,11 @@ export class FlightSound {
     to(this.windL.gain, level * (1 + sway), f, .2)
     to(this.windR.gain, level * (1 - sway), f, .2)
     to(this.buffet.gain, .22 * pace ** 2 * (.3 + .7 * f.gust), f, .25)
+  }
+
+  /** Forwards a rig cue (start, run, stop, gear...) to the craft's voice. */
+  cue(name: string) {
+    if (!this.disposed) this.craft.cue?.(name, this.rig.ctx.currentTime)
   }
 
   /** Fades out over about half a second, then detaches the graph. Safe to call twice. */

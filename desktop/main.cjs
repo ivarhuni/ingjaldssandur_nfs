@@ -5,7 +5,7 @@ const path = require('node:path')
 const { gameAssets } = require('./assets.cjs')
 const { shortcutGuard, win32Shortcuts } = require('./accessibility-keys.cjs')
 const { displayKeeper } = require('./display-awake.cjs')
-const { claimInstance, focusWindow } = require('./instance.cjs')
+const { claimInstance, focusWindow, launchInactive, firstShow } = require('./instance.cjs')
 const { sdlLibrary, startInput: startNativeInput, afterFirstPaint } = require('./native-input.cjs')
 const { watchForLoss, lossText } = require('./recovery.cjs')
 const { sandurScheme } = require('./scheme.cjs')
@@ -33,6 +33,7 @@ if (!claimInstance(app, process.platform, () => focusWindow(BrowserWindow.getAll
 }
 const benchmark = process.env.SANDUR_BACKGROUND_TEST === '1'
 if (benchmark) app.dock?.hide()
+const inactive = launchInactive(process.env, process.argv)
 const windows = process.platform === 'win32'
 // Windows: software HUD raster unless SANDUR_GPU_RASTER=1 or --sandur-gpu-raster.
 for (const name of chromiumSwitches(process.platform, process.env, process.argv)) app.commandLine.appendSwitch(name)
@@ -127,6 +128,7 @@ function startInput(win) {
   const input = startNativeInput(win, {
     library: sdlLibrary(app, process.platform, process.resourcesPath),
     awake: windows ? displayKeeper({ blocker: powerSaveBlocker }) : undefined,
+    scanAtStart: inactive,
   })
   // Controller vibration from the game's own document only.
   const contents = win.webContents
@@ -181,7 +183,7 @@ app.whenReady().then(async () => {
       if (input.type === 'keyDown' && !input.isAutoRepeat) win.setFullScreen(!win.isFullScreen())
     }
   })
-  if (!benchmark) win.once('ready-to-show', () => win.show())
+  if (!benchmark) win.once('ready-to-show', () => firstShow(win, inactive))
   // Startup marks in ms since the main process began, for scripts/benchmark-windows.mjs.
   const startup = globalThis.sandurStartup = {}
   win.once('ready-to-show', () => { startup.painted = performance.now() })

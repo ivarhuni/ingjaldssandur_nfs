@@ -1,17 +1,26 @@
 import { driftOnHold } from './circuit-drift'
 import type { Race } from './race'
+import { Induction } from './induction'
 import { NitroWait } from './nitro-wait'
 import type { Impacts } from './material-audio'
 import type { engineSpec } from './audio'
+import { styleTag } from './item-style'
+import { amp } from './item-core'
 import { itemTime, legacyTier, type ItemEvent } from './race-items'
 import { reelTicks, revealTime } from './item-reveal'
 import type { ImpactKind } from './impact-kit'
+import type { ItemBank } from './item-sound-bank'
+import { ItemSounds } from './item-sounds'
 
 type ImpactCall = (time:number,kind:ImpactKind,intensity:number,pan:number)=>void
 
 // Short sounds are scheduled on the same bus as the engine. They inherit
 // pause, photo mode, mute and the player's effects slider.
 type FoleyStudio = {
+  // The item game's strips. A test rig has neither and hears the older cues.
+  ctx?: BaseAudioContext
+  mix?: import('./mix-director').MixDirector
+  items?: ItemBank
   hits: Pick<Impacts,'play'>
   glass: PeriodicWave
   reed: PeriodicWave
@@ -46,10 +55,12 @@ export class EventCursor {
 
 // Both views carry the same event IDs. Retain the last shared ring across
 // the new audio bus built when the first driver finishes.
-const splitBells=new WeakMap<Race,{id:number,until:number}>()
+const splitBells=new WeakMap<Race,{id:number,until:number[]}>()
 
 export class RaceFoley {
   private events = new EventCursor()
+  items?: AudioNode
+  partner?: RaceFoley
   private gear: number
   private count = 4
   private collisionAt = -1
@@ -60,8 +71,8 @@ export class RaceFoley {
   private launched = false
   private hop: 'ground' | 'drift' | 'masked' = 'ground'
   private padChime = false
-  private throttle = 0
-  private nextCrackle = 0
+  private nextChain=0
+  private nextWake=0
   private nextStone = 0
   private nextGrass = 0
   private inGrass = false
@@ -79,25 +90,54 @@ export class RaceFoley {
   private foregroundUntil = -1
   // The local reel's ticks play through their own gate, so a slam or the
   // stamp can cut the ones that have not sounded yet.
-  private reel?: {gate:GainNode, start:number}
+  private reel?: {gate:GainNode, start:number, event:number}
   private tyreDipUntil = -1
+  // The room's return, when the race has one (src/world-sound.ts).
+  room?: AudioParam
   get softenTyresUntil() { return this.tyreDipUntil }
   private underlay = 1
   cut = 0
+  // The twelve weapons, the warning and the pockets.
+  private readonly weapons:ItemSounds
   get bottleOpen() { return this.nitro }
 
   constructor(private s:FoleyStudio, private out:AudioNode, private race:Race,
               private loose:boolean, private wet:boolean, private winter:boolean, private bed: AudioParam,
-              private motor:ReturnType<typeof engineSpec>, private layered?:ImpactCall) {
+              private motor:ReturnType<typeof engineSpec>, private layered?:ImpactCall, private second = false) {
     this.gear=race.gear
     this.bells=race.bell?.mask ?? 0
-    this.diesel=motor.rate<.7
+    // Only the tractors have a separate pressure controller. Toggi's slow
+    // six still needs the ordinary shift, cut and bottle release.
+    this.diesel=Induction.fits(race.player.car)
     this.boxer=race.player.car.id.startsWith('legacy')
     this.sport=!this.diesel && motor.rasp>1.35
+    this.weapons=new ItemSounds(s,race,{
+      dip:(t,level,length)=>this.itemDip(t,level,length),
+      hush:(t,hold)=>{
+        this.itemDip(t,.316,hold,.002)
+        if (s.mix) s.mix.hush(t,hold)
+        else s.duckMusic(t,10,hold,.09)
+      },
+      boom:(t,intensity,pan)=>this.layered?.(t,'boom',intensity,pan),
+    })
   }
 
-  private foreground(t:number,level:number,length:number) {
-    const gain=this.bed
+  // The bus fades by itself. Whatever still flies or hums stops with it.
+  stop(t:number) {this.weapons.stop(t)}
+
+  // The shared ear must still hear a bell over the other local engine.
+  private itemDip(t:number,level:number,length:number,attack?:number) {
+    this.foreground(t,level,length,attack)
+    this.partner?.foreground(t,level,length,attack)
+    // Stones and rain spray mask the short attack at speed. Reuse the
+    // existing tyre dip, never stretching it across a whole prize roll.
+    const until=t+Math.min(.22,length)
+    this.tyreDipUntil=Math.max(this.tyreDipUntil,until)
+    if(this.partner)this.partner.tyreDipUntil=Math.max(this.partner.tyreDipUntil,until)
+  }
+
+  private foreground(t:number,level:number,length:number,attack=.012,duckRoom=true) {
+    const {bed,room}=this
     const clustered=t<this.foregroundUntil+.2
     // A simultaneous tier, pickup or collision must not lift an incoming
     // warning. Smooth at audio rate to avoid clicks even at low game FPS.
@@ -109,31 +149,35 @@ export class RaceFoley {
       release=Math.max(release,this.foregroundUntil)
       if(release===this.foregroundUntil && level===this.underlay)return
     }
-    if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(t)
-    else gain.cancelScheduledValues(t)
     this.foregroundUntil=release
     this.underlay=level
-    gain.setTargetAtTime(level,t,.012)
-    // Avoid an abrupt rush back to full level between tightly grouped cues.
-    gain.setTargetAtTime(1,release,clustered?.151:.093)
+    // Reflections of the previous engine note continue after the bed ducks.
+    // Attenuate those 18 dB further with a 2 ms attack, well before the
+    // tunnel's first 23 ms flutter. A gear change leaves the room alone.
+    for (const gain of duckRoom && level<.6 && room ? [bed,room] : [bed]) {
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(t)
+      else gain.cancelScheduledValues(t)
+      gain.setTargetAtTime(gain===bed ? level : level*.125,t,gain===bed ? attack : Math.min(attack,.002))
+      // Avoid an abrupt rush back to full level between tightly grouped cues.
+      gain.setTargetAtTime(1,release,clustered?.151:.093)
+    }
+  }
+
+  // Spray masks the first drift bell and the release, especially on a bike.
+  // Give those attacks an extra 2 dB of space in rain without lifting the cue.
+  private driftCue(t:number,level:number,length:number) {
+    this.foreground(t,this.wet ? level*.8 : level,length,this.wet ? .006 : .012)
   }
 
   // A brief opening for the selector while the driveline is unloaded.
   // This leaves the music untouched and respects stronger, ongoing dips.
   transmission(t:number, vent=false) {
-    this.foreground(t,vent?.65:this.wet?.681:.745,vent?.161:.083)
+    // The returning sleeve competes with the engine's rev-match blip.
+    // Let the bed fall about 4.5 dB during the clack, 5.3 dB in spray.
+    this.foreground(t,vent?.65:this.wet?.545:.595,vent?.161:.083,.012,false)
     this.tyreDipUntil=Math.max(this.tyreDipUntil,t+(vent?.163:.075))
   }
 
-  private pop(t:number, energy:number, side=0) {
-    const {s,out,motor}=this
-    const pitch=motor.pipe*detune()
-    const edge=motor.rasp*.93
-    s.hits.play(out,t,'exhaust',.57*energy,side,pitch)
-    s.burst(out,t,560*pitch,.7,.073/pitch,.36*energy,side)
-    s.note(out,t,'sine',176*pitch,.115/pitch,.22*energy,side,.0018,53*pitch)
-    s.burst(out,t+.007,2450*edge,.8,.046,.125*energy*edge,side)
-  }
 
   // A waiting finger gets one close mechanical detent only. The hiss,
   // intake swell and ducking still require delivery of actual power.
@@ -158,8 +202,8 @@ export class RaceFoley {
     s.note(out,t+.058,'triangle',737,.38,this.diesel?.291:.209,.16,.032,1710,.23)
   }
 
-  private contact(t:number,kind:'fence'|'car'|'steel'|'bale'|'tyre'|'oil',level:number,pan:number,crash=true) {
-    const {s,out}=this
+  private contact(t:number,kind:'fence'|'car'|'steel'|'bale'|'tyre'|'oil',level:number,pan:number,crash=true,out=this.out) {
+    const {s}=this
     if (kind==='oil') {
       s.burst(out,t,3860,.6,.49,.54*level,pan,.04)
       // The rear contact patch skates outwards after the first splash.
@@ -173,7 +217,10 @@ export class RaceFoley {
     // Above a glancing touch, a layered crash carries the weight: sub, crunch,
     // loose parts and a valley tail. The material voices below keep its character.
     // Item hits keep their own cue: the item kit owns their weight (playImpact).
-    if(crash && level>.3) this.layered?.(t,'crash',Math.sqrt((level-.3)/.7)*(soft?.6:1),pan)
+    // Level is already the square root of the collision energy. A second
+    // square root made routine rubbing sound like a full-speed impact. Keep
+    // the dry taps below and reserve folded metal for a genuinely heavy hit.
+    if(crash && level>.3) this.layered?.(t,'crash',((level-.3)/.7)**2.5*(soft?.6:1),pan)
     s.hits.play(out,t,material[kind],.57*level,pan)
     s.note(out,t,'sine',soft?103:174,.29,(kind==='fence'?.435:.39)*level,pan*.44,.003,soft?48:61)
     s.burst(out,t,soft?312:488,.57,.24,.86*level,pan)
@@ -195,44 +242,108 @@ export class RaceFoley {
     } else {
       // Thin rails keep ringing. A crushed panel damps the high modes quickly.
       const rail=kind==='steel'
+      // On hard car hits the door skin springs back after the initial thud.
+      // Keep the crackle off the first peak, so the sub can speak underneath.
+      const fold = rail ? 0 : Math.max(0, (level - .7) / .3)
       if(rail) {
         s.note(out,t+.023,'sine',1667*detune(),.76,.122*level,pan,.008)
         s.note(out,t+.067,'sine',728*detune(),.52,.14*level,pan,.007)
-      } else s.hits.play(out,t+.086,'panel',.38*level,-pan*.45,.72)
+      } else s.hits.play(out,t+.086+.06*fold,'panel',.38*level+.98*fold,-pan*.45,.72)
       for(let i=0;i<4;i++) s.note(out,t+i*.005,'sine',detune()*(rail?[425,938,1590,3008]:[219,373,816,1277])[i],
         rail?.61:.21,level*(rail?.138-i*.026:.12-i*.019),pan,.002)
       s.burst(out,t+.016,2980,.8,rail?.4:.29,.43*level,pan)
-      s.burst(out,t+.09,1430,1.4,.17,.27*level,-pan*.3)
+      s.burst(out,t+.09+.05*fold,1430,1.4,.17+.07*fold,.27*level+.68*fold,-pan*.3)
     }
   }
 
   private item(t:number,event:ItemEvent) {
-    const {s,out,race}=this
+    const {s,race}=this
     const {kind,item}=event
+    // The target hears the hit, the thrower hears a far-off confirmation.
+    // Both the strips and the older pad, mud and guard cues use this route.
+    const target=event.racer===race.items.playerIndex ? this : event.racer===1 ? this.partner : undefined
+    const owner=event.owner===race.items.playerIndex ? this : event.owner===1 ? this.partner : undefined
+    const ear=target ?? owner ?? this
+    const out=ear.out
+    if(target && (kind==='pickup' || kind==='reveal')) s.mix?.pickup(t)
+    if(target && kind==='hit') target.collisionAt=t
+    if(this.weapons.event(t,event,out))return
     const host=kind==='warning' ? race.splitHost : undefined
-    const mine=event.racer===race.items.playerIndex || (!!host && event.racer===1)
+    const mine=!!target || (!!host && event.racer===1)
+    const second = host && (host === race ? event.racer === 1 : event.racer === 0)
     if(host && mine){
       const state=race.items.states[event.racer]
       if(!state.warning || state.shield || state.immune || race.racers[event.racer].finished!==null)return
-      const bell=splitBells.get(host) ?? {id:-1,until:-1}
+      const seat=second ? 1 : 0
+      const bell=splitBells.get(host) ?? {id:-1,until:[-1,-1]}
       if(event.id<=bell.id)return
       bell.id=event.id
-      if(t<bell.until)return
-      bell.until=t+.4
+      if(t<bell.until[seat])return
+      bell.until[seat]=t+.4
       splitBells.set(host,bell)
     }
-    let pan=host?0:clamp((event.lateral-race.player.lateral)/6)
-    const distance=Math.abs(event.distance-race.player.distance)
+    const listener=ear.race.player
+    let pan=host ? this.partner ? 0 : second ? .35 : -.35 : clamp((event.lateral-listener.lateral)/6)
+    const distance=Math.abs(event.distance-listener.distance)
     const contact=kind==='hit' || kind==='block'
-    const returned=contact && !mine && event.owner===race.items.playerIndex
+    const returned=contact && !mine && !!owner
     if(!mine && !contact) return
+    if(kind==='style'){
+      if(event.heat){this.hotLaunch(t,event.heat,pan,1);return}
+      if(event.tags===styleTag.catch){
+        s.note(out,t,'sine',120,.09,.5,pan,.002,66)
+        s.burst(out,t,2000,1.2,.09,.46,pan)
+        s.note(out,t,'triangle',720,.19,.24,pan,.005,480)
+        s.hits.play(out,t+.15,'lever',.39,pan,1.14)
+      }else if(event.tags===styleTag.fumble){
+        s.note(out,t,'sine',1130,.2,.25,pan,.012,365)
+      }else if(event.tags===styleTag.fuse){
+        for(let i=0;i<(event.level ?? 2);i++){
+          const at=t+i*.07
+          s.hits.play(out,at,'rail',.23,pan,.93+i*.14)
+          s.note(out,at,s.glass,[784,1175,1568][i],.31,.245,pan,.003)
+        }
+        if(event.level===3)s.note(out,t+.19,s.glass,2349,.47,.16,pan,.015)
+      }else if(event.tags===styleTag.draft){
+        s.note(out,t,'sine',240,.087,.37,pan,.002,725)
+        s.burst(out,t+.026,1070,.65,.37,.48,pan,.033)
+      }else{
+        for(let i=0;i<5;i++)s.hits.play(out,t+i*.04,'lever',.29-i*.024,pan,.93+i*.091)
+        this.nextChain=t+.24
+      }
+      return
+    }
+    if(mine && event.tags===styleTag.block){
+      s.hits.play(out,t,'rail',.37,pan,1.52)
+      s.burst(out,t+.016,3900,2,.098,.38,pan)
+    }
+    if(kind==='use' && ((event.tags ?? 0)&styleTag.air)){
+      this.foreground(t,.32,.3)
+      s.note(out,t,'sine',2400,.25,.22,pan,.022,900)
+    }
+    // Every pocket taken: two dull knocks on a full box, in time with the
+    // shaking rack. A turned rack is one soft click, softer still when the
+    // game turned it. Neither pushes the engine or the music back.
+    if(kind==='full'){
+      for(const at of [0,.1]){
+        s.hits.play(out,t+at,'timber',.4-at,at?.12:-.12,.62)
+        s.note(out,t+at,'triangle',168,.12,.26-at,0,.002,92)
+      }
+      return
+    }
+    if(kind==='switch'){
+      const soft=event.auto?.5:1
+      s.hits.play(out,t,'lever',.26*soft,.1,1.22)
+      s.note(out,t+.03,'triangle',659,.09,.11*soft,-.08,.003,784)
+      return
+    }
     // The local driver's throw earns feedback even if the contact takes
     // place far ahead. Unrelated rival collisions stay in the distance.
     if(returned) {
       const block=kind==='block'
-      const loudBike=this.motor.rate>1.4 && race.player.speed>25
-      const sliding=this.wet && race.drifting
-      this.foreground(t,sliding?.37:loudBike?.42:.49,.28)
+      const loudBike=ear.motor.rate>1.4 && listener.speed>25
+      const sliding=this.wet && ear.race.drifting
+      this.itemDip(t,sliding?.37:loudBike?.42:.49,.28)
       const side=pan*.57
       // The physical hit fades with distance. Let the confirmation ring
       // fill in gradually as that sound vanishes over the next bend.
@@ -246,15 +357,18 @@ export class RaceFoley {
     if(!level)return
     // Wet spray and a sustained slide both mask the 1 kHz confirmation.
     // Leave the much quieter idle and dry-road mix at its nominal level.
-    const spray = this.wet && race.player.speed>20
-    const accent = 1.2 + (spray?.19:0) + (race.drifting?.21:0)
+    const spray = this.wet && listener.speed>20
+    const accent = 1.2 + (spray?.19:0) + (ear.race.drifting?.21:0)
+    // A hot shot leaves two semitones up for each flame and a fifth louder.
+    const flames=kind==='use' ? event.heat ?? 0 : 0, lift=2**(flames/6), loud=amp(flames)
     if(mine) {
-      if(event.deflected)this.foreground(t,.24,.28)
-      else if (kind==='warning') this.foreground(t,.26,.4)
-      else if (kind==='pickup') this.foreground(t,.48,revealTime)
-      else if (kind==='use' && item==='bale') this.foreground(t,spray?.34:.4,.49)
-      else this.foreground(t,spray && race.drifting?.35:.43,.33)
+      if(event.deflected)this.itemDip(t,.24,.28)
+      else if (kind==='warning') this.itemDip(t,.26,.4)
+      else if (kind==='pickup') this.itemDip(t,.48,revealTime)
+      else if (kind==='use' && item==='bale') this.itemDip(t,spray?.34:.4,.49)
+      else this.itemDip(t,spray && ear.race.drifting?.35:.43,.33)
     }
+    if(flames)this.hotLaunch(t,flames,pan,level)
     if(kind==='warning'){
       // In split play the HUD gives each driver their own direction.
       if(!host){
@@ -264,13 +378,19 @@ export class RaceFoley {
       s.duck(t)
       // Two firm strokes of a warning bell. A worn ratchet bites between
       // the strokes. The slight detuning adds a metallic beat, not a siren.
-      for(const [at,hz] of [[0,987.77],[.184,739.99]]){
+      for(const [at,base] of [[0,987.77],[.184,739.99]]){
+        const hz = second ? base * 2 ** (-5 / 12) : base
         s.hits.play(out,t+at,'rail',.193,pan,hz/1040)
         s.note(out,t+at,s.glass,hz,.365,.231,pan,.005)
         s.note(out,t+at,'sine',hz*.498,.25,.158,pan,.006)
         s.note(out,t+at+.002,'sine',hz*2.046,.17,.112,pan,.003)
       }
       s.hits.play(out,t+.113,'lever',.29,pan,1.16)
+    } else if(kind==='pickup' && this.reel && t-this.reel.start<.05){
+      // The second prize of a double cog arrives on the same strike. Its reel
+      // runs a moment behind the first: one more bright tooth, no second roll.
+      s.hits.play(out,t+.09,'cog',.22*accent,.2,1.4)
+      s.note(out,t+.1,s.glass,2637,.3,.12*accent,.2,.004)
     } else if(kind==='pickup'){
       // The smash: a cog strike with a glass shimmer. Then one ratchet tick
       // per icon crossing the window and a soft riser under the spin. The
@@ -286,7 +406,7 @@ export class RaceFoley {
       // A studio without a context (a test rig) plays the ticks directly.
       const gate=(out as Partial<AudioNode>).context?.createGain()
       gate?.connect(out)
-      if(gate)this.reel={gate,start:t}
+      if(gate)this.reel={gate,start:t,event:event.id}
       s.note(gate ?? out,t+.05,'sine',196,1.1,.05,0,.25,587,.9)
       ticks.forEach((at,i)=>{
         const late=i>=ticks.length-3
@@ -296,7 +416,8 @@ export class RaceFoley {
     } else if(kind==='reveal'){
       // The stamp: a sting by tier, then a ka-chunk. A buffered use can
       // fire on the same frame, so keep it short and clear of the launch.
-      this.cutReel(t)
+      // Another pocket's reel may still be turning: let it tick on.
+      if(!(this.reelPocket()?.rolling))this.cutReel(t)
       const tier=item ? legacyTier(item) : 'common'
       const lift=tier==='common' ? 1 : 1.25
       s.hits.play(out,t,'cog',.31*accent*lift,-.18,.75)
@@ -330,11 +451,10 @@ export class RaceFoley {
         s.note(out,t+.011+.044*i,s.reed,160+i*28,.127,.162,side,.009,74)
       }
     } else if(kind==='hit'){
-      this.contact(t,item==='oil'?'oil':item==='tyre'?'tyre':'bale',level,pan,false)
-      if(mine)this.collisionAt=t
+      this.contact(t,item==='oil'?'oil':item==='tyre'?'tyre':'bale',level,pan,false,out)
     } else if(event.deflected){
       // The short rising pair distinguishes an assist from the falling guard chime.
-      const cue=level*(race.player.car.id==='motorbike'?1.13:1)
+      const cue=level*(listener.car.id==='motorbike'?1.13:1)
       s.note(out,t+.088,'sine',2094,.231,.14*cue,pan,.005)
       s.burst(out,t,2080,1.1,.26,.31*cue,pan)
       s.note(out,t+.012,s.glass,932,.28,.286*cue,pan-.08,.005)
@@ -373,13 +493,37 @@ export class RaceFoley {
         s.burst(out,t+at+.04,hz*1.4,3,.141,amt*1.72,pan)
       }
     } else {
-      s.hits.play(out,t,'lever',.36,-.2,.82)
-      s.hits.play(out,t+.028,'hay',spray?.481:.35,.22,1.62)
-      s.burst(out,t,630,.64,.51,.53,pan,.031)
-      s.note(out,t,s.reed,98,.34,spray?.397:.315,pan,.006,262)
-      s.burst(out,t+.046,2130,.78,.38,spray?.675:.489,-.18,.018)
-      s.note(out,t+.032,'triangle',1740,.22,.115,.26,.01,940,.094)
+      s.hits.play(out,t,'lever',.36*loud,-.2,.82*lift)
+      s.hits.play(out,t+.028,'hay',(spray?.481:.35)*loud,.22,1.62*lift)
+      s.burst(out,t,630*lift,.64,.51,.53*loud,pan,.031)
+      s.note(out,t,s.reed,98*lift,.34,(spray?.397:.315)*loud,pan,.006,262*lift)
+      s.burst(out,t+.046,2130*lift,.78,.38,(spray?.675:.489)*loud,-.18,.018)
+      s.note(out,t+.032,'triangle',1740*lift,.22,.115*loud,.26,.01,940*lift,.094)
     }
+  }
+
+  // The tyres let go into the shot: a chirp, then a whoosh that climbs from
+  // 900 to 3200 Hz over 180 ms, in four overlapping bands.
+  private hotLaunch(t:number,flames:number,pan:number,level:number) {
+    const {s,out}=this, gain=(.46+.1*flames)*level
+    if(flames===2){
+      s.note(out,t,s.glass,1318.5,.22,.194,pan,.004)
+      s.note(out,t+.08,s.glass,1976,.22,.161,pan,.004)
+    }else if(flames===3){
+      for(let i=0;i<4;i++)s.note(out,t+.04*i,s.glass,[659,831,988,1318.5][i],.25,.176,pan,.004)
+      s.note(out,t,'sine',55,.16,.38,pan,.002)
+    }
+    s.note(out,t,s.reed,1180,.09,.2*gain,pan,.002,1760,.07)
+    s.note(out,t+.012,'triangle',2360,.07,.16*gain,pan,.002,3100,.05)
+    ;[900,1380,2100,3200].forEach((hz,i)=>
+      s.burst(out,t+.02+.045*i,hz,1.5,.11+.03*i,(.5+.13*i)*gain,pan*(1-i/4),.02))
+  }
+
+  // The pocket whose reel is ticking, including after a switch on the host.
+  private reelPocket() {
+    const rack=this.race.items?.player.rack
+    if(!rack || !this.reel)return
+    return rack.find(pocket=>pocket.event===this.reel!.event) ?? (rack[0]?.event===-1 ? rack[0] : undefined)
   }
 
   // Silence the ticks still to come, at an audio-rate ramp.
@@ -396,10 +540,10 @@ export class RaceFoley {
   private followReel(t:number) {
     const reel=this.reel
     if(!reel)return
-    const state=this.race.items?.player
+    const pocket=this.reelPocket()
     const heard=t-reel.start
     if(heard>=revealTime+.2) {this.cutReel(t); return}
-    if(state && state.rolling>0 && revealTime-state.rolling-heard>.05)this.cutReel(t)
+    if(pocket && pocket.rolling>0 && revealTime-pocket.rolling-heard>.05)this.cutReel(t)
   }
 
   update(t:number,dt:number,jump=false) {
@@ -408,7 +552,7 @@ export class RaceFoley {
     const p=r.player, k=Math.min(1, Math.abs(p.speed)/52)
     const slide=!!r.drifting
     const count=Math.ceil(r.countdown)
-    if(count<this.count && (count>0 || r.time<.35)){
+    if(!this.second && count<this.count && (count>0 || r.time<.35)){
       // Mechanical relay and a split-tone starting horn. Pitch jumps at green.
       const hz=count?440:880
       // Let the race bus fade in before the first beat, without delaying green.
@@ -421,7 +565,19 @@ export class RaceFoley {
       else s.note(out,start+.066,s.glass,1318.5,.43,.155,.19)
     }
     this.count=count
-    if (r.items?.enabled) for (const e of r.items.events) if(this.events.take(e,r.items))this.item(t,e)
+    if (!this.second && r.items?.enabled) for (const e of r.items.events) if(this.events.take(e,r.items))this.item(t,e)
+    if (!this.second) this.weapons.follow(t,this.items ?? out)
+    // Advance against the audio clock. A late frame never replays a backlog.
+    const rack=r.items?.player
+    if(rack?.trail && t>=this.nextChain && k>.05){
+      s.hits.play(out,t,'rail',.12*k,0,1.2+.14*Math.sin(t*21))
+      this.nextChain=t+.19-.12*k
+    }
+    if(rack?.sog && rack.wake>=0 && t>=this.nextWake){
+      const pitch=180+240*rack.sog
+      s.burst(out,t,pitch,5,.21,.18+.14*rack.sog,0,.044)
+      this.nextWake=t+.117
+    }
     // A peg fills just once. Seed from the rack on entry so rebuilding
     // the race bus never rings a bell that is already hanging there.
     const bell=r.bell
@@ -477,33 +633,9 @@ export class RaceFoley {
       s.note(out,t+.012,'triangle',(up?343:426)*pitch,.128,(up?.208:.296)*trim,.08,.003,(up?134:578)*pitch,.062)
       s.burst(out,t+.037,3250*pitch,1.05,.115,(up?.316:.409)*spray*trim,-.2)
       s.note(out,t+.024,'triangle',1870*pitch,.093,(up?.167:.201)*spray*trim,-.18,.003,1240*pitch,.037)
-      if(up && r.throttle>.52){
-        if(this.sport)this.pop(t+.023,.63,-.34)
-        else if(this.boxer)this.pop(t+.042,.49,-.22)
-        else if(pitch>.85)this.pop(t+.066,.35,-.24)
-      }
     }
     this.gear=r.gear
     this.cut=Math.min(1,this.boostCut/.041)
-    if(!this.nitro && this.throttle>.6 && r.throttle<.29 && r.rpm>3240 && p.speed>12 && t>this.nextCrackle){
-      this.nextCrackle=t+.61
-      if(this.sport) {
-        const interval=.118/this.motor.pipe
-        this.pop(t+.019,.67,-.26)
-        this.pop(t+interval,.44,.31)
-        if(r.rpm>4950)this.pop(t+interval*1.72,.29,-.04)
-      } else if(this.boxer) {
-        // Uneven header pairs answer from opposite banks.
-        this.pop(t+.037,.61,-.34)
-        this.pop(t+.099,.39,.36)
-        this.pop(t+.241,.27,-.32)
-      } else if(!this.diesel) {
-        this.pop(t+.052,.46,-.12)
-        if(this.motor.pipe>.92 && r.rpm>5700)this.pop(t+.159,.19,.07)
-      }
-      s.burst(out,t+.04,1680*this.motor.pipe,.81,.29,this.diesel?.074:.165*this.motor.rasp,.32,.019)
-    }
-    this.throttle=r.throttle
 
     // A handbrake tap in flight must not play a second takeoff or landing.
     const lifted=jump || r.hop>0
@@ -544,7 +676,7 @@ export class RaceFoley {
       const tone=[0,659.25,880,1174.66][r.driftTier]
       // The tyre band rises with charge. Lift the bell's upper partial
       // through it so the second and third stages stay distinct in a slide.
-      this.foreground(t,this.loose?.445:.365,.216)
+      this.driftCue(t,this.loose?.445:.365,.216)
       this.tyreDipUntil=t+.218
       // Tyre squeal on the runway occupies the fundamental of the
       // first two bells. Give these tones a longer, brighter decay.
@@ -562,9 +694,9 @@ export class RaceFoley {
     if(r.miniTurbo<=0)this.launched=false
     if(r.miniTurbo>0&&!this.launched&&!driftOnHold(r)) {
       this.launched=true
-      this.foreground(t,.371,.29)
+      this.driftCue(t,.371,.29)
       this.tyreDipUntil=t+.25
-      this.pop(t,.92,-.23)
+      // The cylinders already make the exhaust crack when torque returns.
       const tier=r.miniTurboTier||1
       s.hits.play(out,t+.021,'lever',.41,.38,1.17)
       s.burst(out,t+.039,1190,.8,.44,.47+.09*tier,.21,.021)

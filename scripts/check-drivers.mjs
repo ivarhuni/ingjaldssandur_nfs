@@ -79,6 +79,9 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
   await key('Escape')
   await screen('home')
   await action('cup').focus()
+  // Up from the Cup reaches the language, then wraps to the driver (decision 8.1).
+  await key('ArrowUp')
+  await page.waitForFunction(()=>document.activeElement.dataset.act==='language')
   await key('ArrowUp')
   await page.waitForFunction(()=>document.activeElement.dataset.act==='driver')
   await key('Enter')
@@ -144,8 +147,13 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
     assert.equal(await saved(),null)
     await key('Escape')
     // Back from a mode's settings returns to its player-count step first.
-    await page.waitForFunction(()=>['players','home'].includes(document.body.dataset.screen),null,{timeout:5000}).catch(async()=>{throw new Error(route+': Back landed on '+await page.evaluate(()=>document.body.dataset.screen))})
+    await page.waitForFunction(()=>['players','home','events'].includes(document.body.dataset.screen),null,{timeout:5000}).catch(async()=>{throw new Error(route+': Back landed on '+await page.evaluate(()=>document.body.dataset.screen))})
     if(await page.evaluate(()=>document.body.dataset.screen==='players')) await key('Escape')
+    // Track map and Time trial live in More modes, so Back passes through it.
+    if(route!=='cup') {
+      await screen('events')
+      await key('Escape')
+    }
     await screen('home')
   }
   await click('events')
@@ -169,7 +177,8 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
       await image.decode()
       return [image.naturalWidth,image.naturalHeight]
     }
-    return Promise.all([layer('.cover'),layer('.grille')])
+    // The title painting and its plate now live in the menu world (src/menu-world.ts).
+    return Promise.all([layer('#world .world-poster'),layer('#world .rig-plate')])
   })
   assert.deepEqual(artwork,[[1672,941],[1672,941]])
   await click('driver')
@@ -210,7 +219,7 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
   assert.deepEqual(await saved(),{id:'kristjan',plate:'Örn Þór 12',style:'sunset'})
   const chosen=await poster()
   assert.notEqual(chosen,original)
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.grille')).backgroundImage.includes('image/svg+xml'))
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#world .rig-plate')).backgroundImage.includes('image/svg+xml'))
   await shot('home-bike')
   await click('garage')
   await screen('garage')

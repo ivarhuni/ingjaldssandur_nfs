@@ -1,0 +1,48 @@
+/* Motion system for the front end: ghost layer, focus slab, hero pair,
+   values in place. Timings live in src/flow.ts. */
+@property --volume {syntax:'<percentage>';inherits:false;initial-value:0%}
+#ui {z-index:1}
+#flash {z-index:3}
+.ui-ghost {position:fixed;inset:0;z-index:0;overflow:hidden;isolation:isolate;pointer-events:none}
+.ui-ghost:has(.cup-board) {--pad:4.3vw}
+.ui-ghost:has(.cup-board) .inner-head {top:4.1vh}
+.ui-ghost:has(.cup-board) h1 {font-size:min(4.25vw,7.7vh)}
+.ui-ghost:has(.cup-board)>.cup-info {position:absolute;right:var(--pad);top:4.55vh;display:grid;text-align:right;padding:0;font-size:clamp(12px,min(1.4vw,2.58vh),44px);line-height:1.14}
+.flow-bg {position:absolute;inset:0;z-index:-3;pointer-events:none}
+.flow-value {display:inline-block}
+/* Shared elements must take a transform to fly. */
+span[data-share],b[data-share] {display:inline-block}
+
+/* --- the focus slab --- */
+/* The slab's list is its containing block. Zero specificity: a list that is
+   already placed (the event menu, the settings book) keeps its own position. */
+:where([data-slab]) {position:relative}
+.slab {position:absolute;left:0;top:0;z-index:0;display:block;pointer-events:none;opacity:0;font-style:normal}
+.slab::before,.slab::after {content:"";position:absolute;transform:skewX(-12deg)}
+.slab::before {inset:0;background:var(--focus);box-shadow:0 .6vh 2.6vh -.8vh #ff4c2599}
+.slab::after {top:0;bottom:0;left:-.55vw;width:.3vw;background:white}
+[data-slab]>.action {z-index:auto}
+[data-slab]>.action>* {position:relative;z-index:1}
+[data-slab]>.action:focus::before {background:transparent!important;border-color:transparent!important}
+[data-slab]>.action:focus::after {display:none}
+[data-slab]>.action>span {transition:translate .36s var(--spring,ease-out)}
+[data-slab]>.action:focus>span {translate:.2em 0}
+.settings-book>.slab::before {inset:0 .72vh;transform:skewX(-8deg);box-shadow:inset .3vw 0 white,0 .6vh 2.6vh -.8vh #ff4c2599}
+.settings-book>.slab::after {display:none}
+[data-slab].settings-book>button:focus::before {background:transparent!important;box-shadow:none;border-color:transparent}
+[data-slab].settings-book>button:hover:not(:focus)::before {background:linear-gradient(98deg,#112941ed,#061325df)}
+[data-slab].settings-book>button>* {position:relative;z-index:1}
+
+/* Home's cards and rows are in src/menu-home.css. */
+
+/* Racing modes show the world out of focus (src/menu-world.css); Story keeps the farm. */
+[data-screen=cup] #ui:has(.cup-board) {background:radial-gradient(ellipse at 23% 50%,#16426466,transparent 67%),linear-gradient(114deg,#112c46c4 0,#081c32b0 49%,#061123a0 71%,#06101e90)}
+
+.head-pic {display:inline-flex;align-items:center;height:1em;font-size:1.7em;margin-left:-.1em}
+.head-pic .menu-picture {display:flex;align-items:center;filter:drop-shadow(0 .06em .06em #010e20)}
+.head-pic svg {width:1.45em;height:1.45em;overflow:visible}
+.head-pic .menu-picture>b {display:block;position:relative}
+.head-pic .menu-picture>b+b {margin-left:-.35em}
+.head-pic .menu-picture>b svg {width:1.2em;height:1.3em}
+.inner-head .head-note {display:inline-flex;align-items:center;gap:.5em}
+@keyframes start-nudge {50% {transform:translateX(.22em)}}

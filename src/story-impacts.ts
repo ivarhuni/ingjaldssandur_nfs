@@ -114,9 +114,9 @@ export class StoryImpacts {
       if (airborne) this.air += dt
       // The landing rule of impact-events' LandingOnset, on the body's own flag.
       else if (this.airborne && this.air >= .25) this.emit({ kind: 'landing', cause: 'landing', seat: 0, intensity: clamp(.2 + .5 * this.air) })
-      // No water timbre exists yet: a splash sounds as a landing, at most a
-      // medium one, so driving into water never reads as hitting a rock.
-      if (wet && !this.wet && Math.abs(body.speed) > 1.5) this.emit({ kind: 'landing', cause: 'solid', seat: 0, intensity: Math.min(.5, Math.abs(body.speed) / 12) })
+      // A splash has its own sound. It is at most a medium hit for the lens and
+      // the pad, so driving into water never feels like hitting a rock.
+      if (wet && !this.wet && Math.abs(body.speed) > 1.5) this.emit({ kind: 'landing', cause: 'water', seat: 0, intensity: Math.min(.5, Math.abs(body.speed) / 12) })
     }
     if (!airborne) this.air = 0
     this.airborne = airborne

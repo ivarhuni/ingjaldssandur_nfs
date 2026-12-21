@@ -1461,9 +1461,8 @@ test('bots wait the reveal plus their unchanged reaction delay',()=>{
   racers[1].distance=items.gates[0].distance
   racers[1].lateral=items.gates[0].lateral
   items.step(dt,go)
-  const choice=items.choiceAt(1) as unknown as {delay:number}
   assert.ok(items.states[1].held)
-  const extra=choice.delay-itemTime.rolling
+  const extra=items.states[1].rack[0].wait-itemTime.rolling
   assert.ok(extra>=.45-1e-9 && extra<=1.45+1e-9,String(extra))
 })
 

@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { type BodyMesh, type P, mix } from './body-mesh'
 import type { Car } from './types'
@@ -125,7 +126,7 @@ export function makeRearWiper(shell: T.Group, g: BodyMesh, glass: T.Material, bl
         position.setXYZ(j * 8 + k, x + s * side, q[1] + y * c * side - z * h, q[2] + z * c * side + y * h)
       }
     })
-    geometry.computeVertexNormals()
+    fastNormals(geometry)
     return { xyz: position.array.slice(), normals: normal.array.slice() }
   })
   position.array.set(poses[0].xyz)

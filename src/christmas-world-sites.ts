@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { FieldContext } from './field'
 import { FarmKit, type Frame } from './farm-kit'
@@ -19,7 +20,7 @@ const colors:Record<House,Palette>={
 
 // Use the same parcel origins, eave bearings and grade adjustment as
 // makeScenery. All the seasonal decorations are fictional and removable.
-function parcel(kit:FarmKit,ctx:ChristmasSite,name:House) {
+export function parcel(kit:FarmKit,ctx:ChristmasSite,name:House) {
   const [,lat,lon,bearing,w,d,,dx=0,dz=0]=parcels.find(([id])=>id===name)!
   const x=(lon-ctx.track.lon)*45400,z=(ctx.track.lat-lat)*111500
   const p=kit.world.at(x,0,z,(180-bearing)*Math.PI/180).ground(dx,dz)
@@ -138,7 +139,7 @@ function fir(p:Frame,lights:Lights,height:number,palette:Palette) {
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-  g.computeVertexNormals()
+  fastNormals(g)
   const tree=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
   tree.name='Jólaljós · fir'
   tree.position.copy(p.origin)

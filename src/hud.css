@@ -63,13 +63,6 @@
 }
 .hud-stat span {margin:0 .16em 0 .12em;color:var(--hud-hot)}
 .hud-stat .is-pass {color:var(--hud-ice);text-shadow:0 0 .3em #23dffc85,0 .05em .12em #041020}
-.hud-standing [data-split] {
-  white-space:nowrap;
-  padding:.3em .75em .35em;
-  background:linear-gradient(100deg,#041020cf 75%,transparent);
-  font:italic 800 1.48em/1 var(--display);
-  letter-spacing:.03em;
-}
 .hud-time {right:var(--hud-margin);text-align:right;font-size:max(12px,1em)}
 .hud-time div {margin-top:.1em;font-size:min(3.55em,6.5vh)}
 /* Barlow Condensed italic has proportional numerals, so reserve the columns. */
@@ -674,7 +667,7 @@
   white-space:nowrap;
   padding:0;
 }
-.hud-assisted-rookie :is(.is-muted,.hud-rpm,.hud-time b:nth-child(n+6),[data-split]) {display:none}
+.hud-assisted-rookie :is(.is-muted,.hud-rpm,.hud-time b:nth-child(n+6)) {display:none}
 /* With no tachometer, keep the contrast behind the digits rather than
    shading the whole rear quarter of an overtaking car. */
 .hud-assisted-rookie .hud-dial {

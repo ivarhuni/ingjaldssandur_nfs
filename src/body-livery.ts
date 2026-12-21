@@ -5,6 +5,7 @@ import type { Car, Tune } from './types'
 import { paintWord } from './wordmark'
 import { racingPanels } from './body-stripes'
 import { paintPlate } from './plates'
+import { repaintable } from './plate-repaint'
 import type { UV } from './body-mesh'
 
 export const atlas = (x: number, y: number): UV => [x / 2048, 1 - y / 1024]
@@ -15,7 +16,7 @@ export const topUV = (x: number, z: number) => atlas(1792 + x * 244, 5 + z * 101
 
 // Paint the wrap in metres normalized to the panels. Both sides have their
 // own lettering so the lettering stays legible when the artwork is mirrored.
-export function makeLivery(car: Car, tune: Tune, number: string) {
+export function makeLivery(car: Car, tune: Tune, number: string): CanvasTexture | null {
   if (typeof document === 'undefined') return null
   const { canvas, ctx: c } = vehicleCanvas(2048, 1024)
   if (!c) return null
@@ -65,5 +66,5 @@ export function makeLivery(car: Car, tune: Tune, number: string) {
   const tex = new CanvasTexture(canvas)
   tex.colorSpace = SRGBColorSpace
   tex.anisotropy = 4
-  return tex
+  return repaintable(tex, () => makeLivery(car, tune, number))
 }

@@ -5,6 +5,8 @@ import { plateNames, validPlate, withPlate } from './plates'
 import { racingTracks as tracks } from './tracks'
 import rules from '../desktop/lan-rules.json'
 import type { CircuitSnapshot } from './network-circuit-sim'
+import { nextHandicap, validHandicap, type Handicap } from './handicap'
+import { handicapBadge, handicapControl } from './handicap-view'
 import { tr } from './i18n'
 import { courseFingerprint } from './course-fingerprint'
 import { arenaMenuName, arenaName, arenaStart } from './arena-name'
@@ -13,7 +15,7 @@ import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ClipboardPaste, Copy,
 import './lan.css'
 export { standingsMarkup } from './network-standings'
 
-type Player = { slot:number, name:string, car:Car['id'], plate?:string, assisted?:boolean }
+type Player = { slot:number, name:string, car:Car['id'], plate?:string, assisted?:boolean, handicap?:Handicap }
 type Room = {
   type:'room'|'start', players:Player[], slot:number, round:number,
   mode:'arena'|'circuit', trackId:string, invite:string
@@ -84,8 +86,8 @@ const post = (message:object)=>window.sandurLan?.command(message)
 // send taps at once.
 export function inputDue(pace:{next:number,pedals:string}, input:Drive, now:number) {
   const pedals=+input.boost + '/' + +input.handbrake + '/' + +(input.brake>.1) +
-    '/' + +(input.throttle>.1) + '/' + Math.round(input.steer*32)
-  const tap=input.item || input.reset || input.shiftUp || input.shiftDown
+    '/' + +(input.throttle>.1) + '/' + Math.round(input.steer*32) + '/' + +!!input.itemHold
+  const tap=input.item || input.itemNext || input.reset || input.shiftUp || input.shiftDown
   if(!tap && (now<pace.next-24 || (now<pace.next && pedals===pace.pedals))) return false
   pace.pedals=pedals
   pace.next=now+32
@@ -99,6 +101,7 @@ export function mergeTaps(drive:Drive, prior:Drive) {
     drive.item=true
     drive.itemBack=prior.itemBack===true
   }
+  if(prior.itemNext)drive.itemNext=true
   drive.reset ||= prior.reset
   drive.shiftUp ||= prior.shiftUp
   drive.shiftDown ||= prior.shiftDown
@@ -139,7 +142,7 @@ export class Match implements LanRace {
     this.host = this.slot===0
     // Driver cards already migrated old presets. The same text can be intentional here.
     this.players = info.players.map(p=>({...p,name:driverName(p.name,p.slot),
-      plate:validPlate(p.plate)?p.plate:undefined}))
+      plate:validPlate(p.plate)?p.plate:undefined,handicap:validHandicap(p.handicap)?p.handicap:0}))
     this.trackId = info.trackId
     this.mode = info.mode
     this.round = info.round
@@ -173,7 +176,7 @@ export class Match implements LanRace {
     const sample=this.controls.get(slot)
     if(!this.connected(slot) || !sample || performance.now()-sample.at>450) return
     const d=sample.drive
-    if(d.item || d.reset || d.shiftDown || d.shiftUp) sample.drive={...d,item:false,itemBack:false,reset:false,shiftUp:false,shiftDown:false}
+    if(d.item || d.itemNext || d.reset || d.shiftDown || d.shiftUp) sample.drive={...d,item:false,itemBack:false,itemNext:false,reset:false,shiftUp:false,shiftDown:false}
     return d
   }
   send(input:Drive) {
@@ -225,12 +228,34 @@ const cycle=(id:string,title:string,value:string)=>
   '<button class="adjust" data-lan="'+id+'"><span>'+title+'</span><strong>'+
   '<i data-dir="-1">'+icon(ChevronLeft)+'</i>'+value+'<i data-dir="1">'+icon(ChevronRight)+'</i></strong></button>'
 
-export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void, back:()=>void, portrait?:LanRace['driver']) {
+// shell: the menu's shared heading and hint line (decision 6.6). With it the
+// lobby stands on the world's soft view like every other menu page: no cover
+// of its own, the shared heading and the hint line as the host's own children
+// (they stay put while the lobby redraws), the rows dealt in and one slab
+// under the focused row. Without it the lobby paints its own cover and heading.
+export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void, back:()=>void, portrait?:LanRace['driver'], shell?:{head:string,footer:string},
+  step:Handicap=0, saveStep:(step:Handicap)=>void=()=>{}) {
   // A driver's plate stays with them even when they change car in the room.
   const plate=plateNames[car.id]
   const menu=document.createElement('section')
-  menu.className='lan-menu'
+  menu.className='lan-menu'+(shell?' lan-shelled':'')
   host.append(menu)
+  if(shell) {
+    // The heading's Back is the lobby's own exit, which asks before leaving a room.
+    const footer=shell.footer.trimStart().startsWith('<footer')?shell.footer:'<footer>'+shell.footer+'</footer>'
+    host.insertAdjacentHTML('beforeend',shell.head.replace('data-act="back"','data-lan="exit"')+footer)
+    host.querySelector<HTMLElement>(':scope > .inner-head [data-lan="exit"]')?.addEventListener('click',()=>handle('exit'))
+    menu.addEventListener('focusin',event=>{
+      // Fields and the invite's buttons sit inside a row: the slab steps aside for their own outline.
+      const options=menu.querySelector<HTMLElement>('.lan-options')
+      const slab=options?.querySelector<HTMLElement>(':scope > .slab')
+      if(!slab || (event.target as Element).parentElement===options || !slab.dataset.on) return
+      delete slab.dataset.on
+      slab.animate({opacity:[1,0]},{duration:140,fill:'forwards'})
+    })
+  }
+  let dealt=false
+  const own='<div class="cover"><i class="grille"></i></div>'
   const bridge=window.sandurLan
   let addresses:string[]=[], index=0, prefix=''
   let busy=false, handedOff=false, disposed=false, confirming=false, error=''
@@ -290,7 +315,7 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
       const title=mine?tr('Close room?','Loka herbergi?'):tr('Leave room?','Fara úr herbergi?')
       const effect=mine?tr('All drivers will disconnect.','Allir ökumenn aftengjast.'):
         tr('You will need an invitation to join again.','Þú þarft boð til að komast aftur inn.')
-      menu.innerHTML='<div class="cover"><i class="grille"></i></div>'+
+      menu.innerHTML=(shell?'':own)+
         '<section class="overlay room-exit" role="dialog" aria-labelledby="lan-question" aria-describedby="lan-effect">'+
         '<h2 id="lan-question">'+title+'</h2><p id="lan-effect">'+effect+'</p><nav class="menu">'+
         action('stay',tr('Stay in room','Vera áfram'),Users)+
@@ -337,7 +362,8 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
       const startLabel=r.players.length>1?(circuit?tr('Start '+mode,'Hefja hringkeppni'):arenaStart()):
         tr('Waiting for players','Beðið eftir ökumönnum')
       panel=(mine?invitation(true):'<h2>'+longMode+'</h2>')+
-        choose+chooseCar+(circuit?cycle('assist',tr('Corner assist','Beygjuaðstoð'),assist):'')+
+        choose+chooseCar+(circuit?cycle('assist',tr('Corner assist','Beygjuaðstoð'),assist)+
+          handicapControl('lan-wind',driver?.handicap??0).replace('data-act="lan-wind"','data-lan="wind"'):'')+
         '<p>'+(circuit?tr('One lap in stock vehicles.','Einn hringur á óbreyttum bílum.'):
           tr('Battle on the airstrip. Bots fill spare spots.','Keppið á flugbrautinni. Tölvan fyllir laus sæti.'))+
           (mine && locked?tr(' '+arenaName()+' allows up to 8 drivers.',' Hámark 8 ökumenn í '+arenaName()+'.'):'')+'</p>'+
@@ -354,12 +380,20 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
           const model=cars.find(c=>c.id===p.car)!
           return '<li'+(i===r.slot?' class="lan-self"':'')+'><b data-driver="'+i+'"></b>'+
             (i===r.slot?'<small>· '+tr('You','Þú')+'</small>':'')+
-            (i===0 && p.name!=='Host'?'<em>'+tr('Host','Gestgjafi')+'</em>':'')+'<span>'+model.model+'</span></li>'
+            (i===0 && p.name!=='Host'?'<em>'+tr('Host','Gestgjafi')+'</em>':'')+(circuit?handicapBadge(p.handicap):'')+'<span>'+model.model+'</span></li>'
         }).join('')+'</ol></section>'
     }
-    menu.innerHTML='<div class="cover"><i class="grille"></i></div><header class="inner-head"><button data-lan="exit" class="go-back" aria-label="'+tr('Back','Til baka')+'">'+
-      icon(ArrowLeft)+'</button><h1>'+tr('Multiplayer','Fjölspilun')+'</h1></header><div class="lan-layout"><div class="lan-options">'+panel+
+    menu.innerHTML=(shell?'':own+'<header class="inner-head"><button data-lan="exit" class="go-back" aria-label="'+tr('Back','Til baka')+'">'+
+      icon(ArrowLeft)+'</button><h1>'+tr('Multiplayer','Fjölspilun')+'</h1></header>')+'<div class="lan-layout"><div class="lan-options"'+(shell?' data-slab><i class="slab" aria-hidden="true"></i>':'>')+panel+
       '<p role="status"></p></div>'+board+'</div>'
+    if(shell && !dealt) {
+      // The rows deal in from the right once, as on every menu page (src/flow.ts).
+      dealt=true
+      const dx=5*innerWidth/100
+      menu.querySelectorAll<HTMLElement>('.lan-options > :not(.slab), .lan-grid').forEach((row,i)=>row.animate(
+        [{translate:dx+'px 0',opacity:0},{translate:'0 0',opacity:1}],
+        {duration:430,delay:90+Math.min(i,12)*30,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'}))
+    }
     menu.querySelector('[role="status"]')!.textContent=error
     for(const p of r?.players ?? []) {
       const name=menu.querySelector<HTMLElement>('[data-driver="'+p.slot+'"]')!
@@ -413,6 +447,10 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
       else render('car')
     } else if(id==='assist' && r?.mode==='circuit') {
       post({type:'driver',round:r.round,assisted:r.players[r.slot].assisted===false})
+    } else if(id==='wind' && r?.mode==='circuit') {
+      step=nextHandicap(r.players[r.slot].handicap??0,d)
+      saveStep(step)
+      post({type:'driver',round:r.round,handicap:step})
     } else if((id==='host'||id==='join') && !busy && !r && bridge) {
       if(id==='join' && !invite.trim()) {
         error=tr('Enter the address and code shown on the host computer.',
@@ -422,7 +460,7 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
       }
       busy=true;error='';lastName=name
       unlisten ??= bridge.listen(receive)
-      post({type:id, address:addresses[index], invite:expandInvite(prefix,invite), name, plate, car:selected.id,
+      post({type:id, address:addresses[index], invite:expandInvite(prefix,invite), name, plate, car:selected.id, handicap:step,
         trackId:tracks[0].id, cars:cars.map(c=>c.id),tracks:tracks.map(t=>t.id), course:courseFingerprint()})
       render()
     } else if(r && r.slot===0) {
@@ -447,7 +485,7 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
       return
     }
     if(a==='left'||a==='right') {
-      if(['address','mode','track','car','assist'].includes(id)) handle(id,a==='left'?-1:1)
+      if(['address','mode','track','car','assist','wind'].includes(id)) handle(id,a==='left'?-1:1)
       return
     }
     if(a!=='up' && a!=='down') return
@@ -473,7 +511,7 @@ export function openLobby(host:HTMLElement, car:Car, start:(link:LanRace)=>void,
   menu.addEventListener('click', event=>{
     const target=event.target as HTMLElement
     const item=target.closest<HTMLButtonElement>('button[data-lan]')
-    if(item) handle(item.dataset.lan!,Number(target.closest<HTMLElement>('[data-dir]')?.dataset.dir ?? 1))
+    if(item) handle(item.dataset.lan!,Number(target.closest<HTMLElement>('[data-dir]')?.dataset.dir ?? target.closest<HTMLElement>('[data-delta]')?.dataset.delta ?? 1))
   })
   lobby=packet=>{
     busy=false

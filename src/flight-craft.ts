@@ -1,66 +1,12 @@
 import * as T from 'three'
 import {Airframe,blue,scarlet,cyan,orange,ink,sides,type Pilot} from './flight-craft-detail'
 import {dark,ivory,steel,yellow,tau,type Point} from './story-machinery-parts'
+import {Spitfire,defaultAirframe,type AirframeChoice} from './spitfire-craft'
+import type {FlightState} from './spitfire-rig'
 
 export type FlightKind='heli'|'plane'|'haywing'
 
-function helicopter(root:T.Group,plate:string) {
-  const body=new Airframe(root,1.104,-1.018,.357)
-  const {shell:p,lights:l,glass:g}=body
-  // A scalloped lower bowl and an open bubble above the instrument panel.
-  p.oval(scarlet,[1.066,.442,1.956],[0,.981,-.383])
-  p.oval(scarlet,[1.029,1.024,1.136],[0,1.496,.493])
-  p.oval(ivory,[1.071,.166,1.419],[0,1.326,.235])
-  g.oval(0x419dc6,[1.088,1.036,1.42],[0,1.624,-.944])
-  p.oval(scarlet,[.917,.196,1.278],[0,2.433,-.279],-.035)
-  p.oval(dark,[.572,.17,.911],[0,2.595,.035])
-  p.oval(dark,[.819,.222,.255],[0,1.436,-1.687],-.15)
-  p.pipe(ink,.045,[[0,1.089,-2.212],[0,1.802,-2.343],[0,2.261,-2.042],
-    [0,2.497,-1.582],[0,2.489,-1.18]])
-  // The field cable emerges from the roller between two cheek plates.
-  p.box(ink,[.45,.177,.394],[0,.536,-.22],.039)
-  p.bar(steel,.105,[-.185,.382,-.22],[.185,.382,-.22],16)
-  for(const s of sides) {
-    p.box(yellow,[.078,.227,.233],[s*.187,.397,-.22],.036)
-    p.pipe(scarlet,.061,[[s*.855,1.101,-1.334],[s*1.072,1.58,-1.149],
-      [s*.986,2.062,-.937],[s*.634,2.448,-.981]])
-    p.bar(ivory,.052,[s*.997,1.286,-.279],[s*.804,2.411,-.358])
-    p.bar(ink,.031,[s*.991,1.398,-.162],[s*1.021,1.398,.145])
-    p.pipe(ink,.064,[[s*1.068,.31,-2.128],[s*1.068,.096,-1.828],[s*1.068,.071,-1.427],
-      [s*1.068,.071,.735],[s*1.068,.096,1.502]])
-    for(const z of [-1.117,.741]){
-      p.bar(steel,.071,[s*.58,.814,z],[s*1.068,.102,z])
-      p.bar(dark,.081,[s*.926,.279,z],[s*1.073,.078,z])
-    }
-    p.box(dark,[.323,.349,.9],[s*.512,2.518,.518],.141)
-    p.bar(steel,.141,[s*.531,2.504,.847],[s*.581,2.519,1.122],14)
-    p.bar(ink,.11,[s*.581,2.519,1.12],[s*.58,2.519,1.14],14)
-    for(let i=0;i<5;i++)p.box(steel,[.04,.168,.049],[s*.679,2.514,.28+i*.113],.012,.15)
-    p.oval(ink,[.201,.146,.185],[s*.334,.937,-2.207])
-    l.oval(0xfff9e0,[.157,.109,.124],[s*.334,.955,-2.303])
-  }
-  p.bar(dark,.162,[0,2.568,.05],[0,2.897,.05],18)
-  p.bar(steel,.116,[0,2.89,.05],[0,3.099,.05],16)
-  body.rotor('Main rotor',[0,3.101,.05],'y',4.3,3,yellow,21)
-  p.oval(scarlet,[.238,.12,.238],[0,3.219,.05])
-  p.bar(scarlet,.609,[0,1.561,.999],[0,2.068,5.158],22,.155)
-  for(let i=0;i<3;i++){
-    const w=3.699+i*.294, y=1.561+(w-.999)*.122
-    const r=.625-(w-.999)*.109
-    p.bar(i===1?blue:ivory,r,[0,y,w],[0,y+.0225,w+.183],22,r-.02)
-  }
-  p.profile(scarlet,.169,0,[[4.278,2.046],[5.058,3.383],[5.536,3.311],
-    [5.319,2.024],[5.031,1.331],[4.832,1.428],[4.672,1.974]],.036)
-  p.profile(ivory,.25,0,[[4.949,3.111],[5.475,3.048],[5.503,3.164],[5.022,3.244]],.012)
-  body.flag(.13,2.821,5.168)
-  body.beacon([0,3.409,5.26])
-  p.profile(scarlet,2.772,0,[[3.455,1.991],[3.768,2.026],[4.112,1.954],[3.476,1.926]],.025)
-  for(const s of sides)l.oval(s<0?0xff3d27:0x5bff90,[.061,.065,.166],[s*1.384,1.977,3.748])
-  p.bar(ink,.107,[-.153,2.209,5.054],[.34,2.209,5.054],14)
-  body.rotor('Tail rotor',[.33,2.209,5.054],'x',.88,4,ivory,-37)
-  body.plate(plate,[-.822,1.959,4.161],.885)
-  return body
-}
+import {helicopter} from './flight-heli'
 
 // Tapered foil roots, sail ribs and struts are built into the opaque batch.
 function fixedWing(root:T.Group,plate:string,farm:boolean) {
@@ -215,14 +161,16 @@ function hayKit(body:Airframe) {
 // point at y=0 and only turns the moving assemblies in local space.
 export class FlightCraft {
   readonly root=new T.Group()
-  private readonly body:Airframe
-  constructor(kind:FlightKind,pilot:Pilot,plate:string){
+  private readonly body:Airframe|Spitfire
+  constructor(kind:FlightKind,pilot:Pilot,plate:string,airframe:AirframeChoice=defaultAirframe()){
+    const spitfire=kind==='plane'&&airframe!=='bush'
     this.root.name=kind==='heli'?'Brekka · Hringur':kind==='plane'?'Brekka · Lóa':'Brekka · Heyvængur'
-    this.body=kind==='heli'?helicopter(this.root,plate):fixedWing(this.root,plate,kind==='haywing')
+    if(spitfire)this.root.name='Spitfire Mk IX · Lundi'
+    this.body=kind==='heli'?helicopter(this.root,plate):spitfire?new Spitfire(this.root,plate):fixedWing(this.root,plate,kind==='haywing')
     this.body.finish()
     this.update(0,0,0,pilot)
   }
-  update(time:number,speed:number,airborne:number,pilot:Pilot) {
-    this.body.pose(time,speed,airborne,pilot)
+  update(time:number,speed:number,airborne:number,pilot:Pilot,state?:FlightState) {
+    return this.body.pose(time,speed,airborne,pilot,state)
   }
 }

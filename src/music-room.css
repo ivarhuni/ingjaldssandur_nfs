@@ -1,7 +1,6 @@
-/* Keep the Brekka cover visible beyond the song list. Reuse the same art in
-   the portable file, which embeds the cover once for all menu screens. */
-[data-screen="playlist"] .cover::after {
-  content:"";position:absolute;inset:0;
+/* The world's bench view stays visible beyond the song list, under a scrim
+   on the world itself (My music paints no cover of its own). */
+[data-screen="playlist"] #world::after {
   background:linear-gradient(90deg,#041121f5 0%,#041323e8 34%,#041323ab 54%,transparent 75%),
              linear-gradient(0deg,#020c1b 0%,#020d1ed6 16%,transparent 45%)
 }
@@ -128,16 +127,9 @@
   .music-columns {font-size:.97em}
 }
 @media (orientation:portrait) {
-  [data-screen="playlist"] .cover::after {
+  [data-screen="playlist"] #world::after {
     background:linear-gradient(#050f20ce,#030e1c9e 26%,#030e1cf2 59%)
   }
-  [data-screen="playlist"] #ui:has(#music-room:not(.has-tracks)) .cover {
-    background-size:cover,cover,auto 63%,auto 63%;background-position:center,center,73% 59%,73% 59%
-  }
-  [data-screen="playlist"] #ui:has(#music-room:not(.has-tracks)) .cover::before {
-    background:linear-gradient(#04101e 22%,#04101ec9 28%,transparent 43% 67%,#04101e 85%)
-  }
-  [data-screen="playlist"] #ui:has(#music-room:not(.has-tracks)) .cover::after {background:none}
   #music-room,#music-room:not(.has-tracks) {
     grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);
     grid-template-areas:"files" "deck" "help" "library";inset:max(10vh,62px) var(--pad) 3vh;

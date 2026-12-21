@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { activeGraphics } from './graphics'
 import { descentWidth, isDescent } from './descent'
@@ -27,7 +28,7 @@ function shell() {
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   return geometry
 }
 

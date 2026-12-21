@@ -101,6 +101,8 @@ test('the animated helmet stays below the roof lining under braking and boost at
     for (const lock of [-1,1]) {
       for (const brake of [true,false]) {
         for (let i=0;i<12;i++) model.update(1/30,38,lock,brake,!brake)
+        // The driver takes his pose with the matrices of the next picture.
+        driver.updateMatrixWorld()
         driver.geometry.computeBoundingBox()
         assert.ok(driver.geometry.boundingBox!.max.y + .01 < headroom,id)
       }

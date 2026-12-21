@@ -1,5 +1,6 @@
-import type { ItemKind as WeaponKind, ReactionClass } from './item-core'
+import type { Heat, ItemKind as WeaponKind, ReactionClass } from './item-core'
 import type { LegacyKind } from './item-legacy'
+import type { Running } from './item-rack'
 import type { ItemDriver, ItemEvent, ItemKind, ItemShot, ItemState } from './race-items'
 
 // The weapon seam's contract: a leaf module. Weapon and show modules import
@@ -26,6 +27,18 @@ export const shotHeight=1.15
 // in metres. strike and the wire writer clamp to these.
 export const maxPelts=12
 export const maxBlastRadius=20
+
+// The item of this kind still running on a seat after its use, if any. A
+// seat may run several at once: a guard holds while a turbo burns.
+export const running=(state:Pick<ItemState,'actives'>|undefined, kind:ItemKind)=>state?.actives?.find(run=>run.kind===kind)
+export function stopRunning(state:Pick<ItemState,'actives'>, kind:ItemKind) {
+  const at=state.actives.findIndex(run=>run.kind===kind)
+  if(at>=0)state.actives.splice(at,1)
+}
+
+// A shot or an event wears its flames only when it has some, so a plain one
+// keeps the shape it always had.
+export const flames=(heat:Heat|undefined):{heat?:1|2|3}=>heat ? {heat} : {}
 
 export interface StrikeOptions {
   // Pelts landed in this burst, 1 to maxPelts (strike rounds and clamps);
@@ -70,7 +83,8 @@ export interface ItemHost {
   next(index:number, range:number):number
   // A last place more than 100 m clear of everyone.
   separated(index:number):boolean
-  edgeAt(distance:number):number
+  // Without a lateral, return the ordinary road edge. Fields differ on each side.
+  edgeAt(distance:number, lateral?:number):number
   event(kind:ItemEvent['kind'], racer:number, item:ItemKind|null, distance?:number, lateral?:number, owner?:number):ItemEvent
   // Adds a shot with a fresh id, retiring the oldest past the wire's
   // 32-shot cap. While shots travel it lands after the current tick.
@@ -99,6 +113,7 @@ export interface ItemHost {
   strike(index:number, shot:ItemShot, reaction:ReactionClass, hit?:StrikeOptions):void
   // An item boost: never shortens a longer one. Thrust follows the length.
   boost(index:number, seconds:number):void
+  popTrail?(index:number,owner:number):void
   // A guard bubble for this long, clearing mud and slip.
   guard(index:number, seconds:number):void
   // An assisted child just hit: bots hold their projectiles off them.
@@ -135,10 +150,11 @@ export interface ItemBehaviour {
   // Uses per draw (3 for the bazooka), at least spacing seconds apart.
   readonly charges?:number
   readonly spacing?:number
-  // Seconds the item stays active after use (state.active, activeLeft).
+  // Seconds the item keeps running after use (an entry of state.actives).
   readonly duration?:number
   // After the held item is spent or a charge taken, and the use event logged.
-  use(host:ItemHost, index:number, use:{dt:number, back:boolean}):void
+  // heat is the flames this one charge leaves with; a shot carries it on.
+  use(host:ItemHost, index:number, use:{dt:number, back:boolean, heat?:Heat, air?:boolean, level?:1|2|3}):void
   // Advance one of this item's shots once a tick: keepShot, spendShot or a racer.
   step(host:ItemHost, shot:ItemShot, dt:number):number
   // The shot reached that racer. RaceItems removes it afterwards.
@@ -148,13 +164,17 @@ export interface ItemBehaviour {
   forecast(host:ItemHost, index:number, guarded:boolean):number
   // Whether a bot fires now, asked after the shared bot gates pass.
   bot(host:ItemHost, index:number):boolean
+  // Whether using it now would stop the shot coming at this seat: the
+  // automatic pick brings it forward ahead of a guard.
+  answers?(host:ItemHost, index:number):boolean
   // The LAN whitelist for this item's shots.
   validShot(shot:ItemShot):boolean
-  // Each tick while active, after the seat's timers.
-  tick?(host:ItemHost, index:number, dt:number):void
+  // Each tick while it runs, after the seat's timers and its own clock
+  // (run.left). Setting run.left to 0 ends it on this tick.
+  tick?(host:ItemHost, index:number, dt:number, run:Running):void
   // When a seat draws this item, before its reveal.
   drawn?(host:ItemHost, index:number):void
-  // While this seat's active item is this kind: a strike on it. true means
+  // While this kind runs on the struck seat: a strike on it. true means
   // handled here (soaked, reflected); the strike then does nothing more.
   block?(host:ItemHost, index:number, shot:ItemShot, reaction:ReactionClass):boolean
   // Metres over the road this item's shot flies at now, for shots meeting

@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { featureAnchor } from './course-cards'
 import { RunwaySalute } from './runway-salute'
@@ -300,7 +301,7 @@ function gore(p:Craft,balloon:number,j:number,night:boolean) {
     const a=(j+u)*tau/16
     pos.setXYZ(i,Math.sin(a)*radius,y,Math.cos(a)*radius)
   }
-  cloth.computeVertexNormals()
+  fastNormals(cloth)
   const lamp=p.add(snow,cloth),paint=cloth.getAttribute('color')
   const base=new T.Color()
   for(let i=0;i<pos.count;i++){

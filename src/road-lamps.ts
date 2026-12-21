@@ -1,6 +1,7 @@
 import { vehicleDetail } from './vehicle-detail'
 import * as T from 'three'
 import type { UV } from './body-mesh'
+import { drain, type Steps } from './steps'
 
 // Each tile describes a lens mould, independent of the light source inside.
 // Unmapped tubes and the smallest elements sample the plain white corner.
@@ -10,12 +11,13 @@ export const lens={
 export function lensUV(tile:number,u:number,v:number):UV {
   return [((tile%4)+.035+.93*u)/4,(Math.floor(tile/4)+.035+.93*v)/2]
 }
-let pixels:Uint8Array|undefined
-function lampData(size:number){
+let pixels:Uint8Array<ArrayBuffer>|undefined
+function* lampData(size:number):Steps<Uint8Array<ArrayBuffer>> {
   const data=new Uint8Array(size*size*8*4)
   const wave=(v:number)=>Math.cos(2*Math.PI*v)
   const peak=(x:number,w:number)=>Math.exp(-((x/w)**2))
   for(let y=0;y<2*size;y++)for(let x=0;x<4*size;x++){
+    if(x===0 && y%8===0) yield
     const tile=4*Math.floor(y/size)+Math.floor(x/size)
     const u=((x%size+.5)/size-.5)/.465
     const v=((y%size+.5)/size-.5)/.465
@@ -68,9 +70,22 @@ function lampData(size:number){
   return data
 }
 
+const lampSize=()=>vehicleDetail(96,128,160)
+/** The lens moulds ahead of the first road car, some rows at a time. */
+export function* lampSteps():Steps<void> {
+  const size=lampSize()
+  if(pixels?.length!==size*size*8*4) pixels=yield* lampData(size)
+}
+// The colour references also drive the one-draw distant cars. Re-expose
+// them in place on a change of sky, leaving the brake's thermal state alone.
+const exposure = new WeakMap<T.Material, (dusk:number)=>void>()
+export function setRunningLight(material:T.Material, dusk:number) {
+  exposure.get(material)?.(dusk)
+}
+
 export function roadLamps(classic:boolean,glow:T.SpriteMaterial) {
-  const size=vehicleDetail(96,128,160)
-  if(pixels?.length!==size*size*8*4) pixels=lampData(size)
+  const size=lampSize()
+  if(pixels?.length!==size*size*8*4) pixels=drain(lampData(size))
   const map=new T.DataTexture(pixels,size*4,size*2)
   map.magFilter=T.LinearFilter
   map.minFilter=T.LinearMipmapLinearFilter
@@ -87,7 +102,7 @@ export function roadLamps(classic:boolean,glow:T.SpriteMaterial) {
   const running=tail.color.clone(),off=stop.color.clone()
   const rim=new T.Color(classic ? 0xff764b : size>128 ? 0xff997e : 0xff6456)
   const hot=new T.Color(classic ? 0xff8458 : 0xff7257)
-  let charge=0
+  let charge=0, dusk=0
   function update(dt:number,brake:boolean,motion:boolean) {
     // Exact exponential integration keeps the first 50 ms identical at
     // 60 and 120 Hz. A paused redraw preserves the partially heated lamp.
@@ -96,9 +111,25 @@ export function roadLamps(classic:boolean,glow:T.SpriteMaterial) {
     else if(dt>0)charge+=(Number(brake)-charge)*-Math.expm1(-dt*rate)
     stop.color.lerpColors(off,hot,charge)
     tail.color.lerpColors(running,rim,charge)
-    glow.opacity=(classic ? .225 : .162)+charge*1.13
+    if(dusk) {
+      // Red light guide, hot filament and reflected light inside the bowl
+      // stay separate. The stop signal always has the warmest centre.
+      tail.color.r *= 1 + dusk * (classic ? 8.4 : 2.05)
+      tail.color.g += dusk * (.055 + .124*charge)
+      tail.color.b += dusk * (.013 + .026*charge)
+      stop.color.r += dusk * ((classic ? .17 : .29) + charge * 1.04)
+      stop.color.g += dusk * charge * .19
+    }
+    // Keep the line visible in snow without filling in the optical centre.
+    // The running halo surrenders its headroom to the brake filament.
+    glow.opacity=(classic ? .225 : .162)+charge*1.13+dusk*(.34-.2*charge)
     return charge
   }
+  exposure.set(tail, amount=>{
+    dusk=amount
+    glow.color.setRGB(.69 + 1.28*dusk, .007 + .019*dusk, .016 + .009*dusk)
+    update(0,false,true)
+  })
   update(0,false,false)
   return {tail,stop,headlight,amber,update}
 }

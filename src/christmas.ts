@@ -12,6 +12,7 @@ import { Shadows } from './shadows'
 import { terrainFor } from './terrain-height'
 import type { Drive } from './types'
 import { makeVehicle } from './vehicle'
+import { dressSagaCar } from './saga-dress'
 
 const houses=[{x:44,z:704},{x:-710,z:-755},{x:-664,z:-1271.5},treeLocation]
 
@@ -35,6 +36,7 @@ export class Christmas implements FieldMode {
     this.run=new RoamDrive(terrainFor(ctx.track),ctx.car,tune)
     this.drive.place(this.run)
     this.model=makeVehicle(ctx.car,tune)
+    dressSagaCar(ctx.car,this.model)
     ctx.prepareVehicle?.(this.model)
     Shadows.prepare(this.model.root)
     ctx.root.add(this.model.root)
@@ -141,7 +143,7 @@ export class Christmas implements FieldMode {
     this.draw(dt)
     if(drive.phase==='game')this.startGame()
     this.ctx.motor?.(dt,Math.abs(run.speed),run.braking?0:controls.throttle,
-      controls.handbrake && Math.abs(run.speed)>6,run.impact,run.boosting)
+      controls.handbrake && Math.abs(run.speed)>6,run.impact,run.boosting,undefined,undefined,run)
     this.finish()
   }
 

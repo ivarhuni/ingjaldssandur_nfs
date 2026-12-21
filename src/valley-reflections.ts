@@ -4,7 +4,10 @@ import { elevation } from './elevation'
 import { activeGraphics } from './graphics'
 import { isDescent } from './descent'
 import { PackLights, packUniforms, packLight } from './pack-light'
+import { passingLight, passingUniforms } from './passing-paint'
+import { setRunningLight } from './road-lamps'
 import type { SkyLight } from './sky'
+import { drain, type Steps } from './steps'
 import type { Track, Vehicle } from './types'
 
 // Each row is the apparent height of the ridge in all compass directions.
@@ -23,14 +26,23 @@ export function skylineAt(track:Track,x:number,y:number,z:number,data:Uint8Array
     data[offset+j]=Math.round(255*rise/Math.sqrt(1+rise*rise))
   }
 }
+// The survey walks the elevation model thousands of times and never changes.
+const surveys = new WeakMap<Track['at'], Uint8Array<ArrayBuffer>>()
 export function skyline(track: Track) {
+  return drain(skylineSteps(track))
+}
+export function* skylineSteps(track: Track): Steps<Uint8Array<ArrayBuffer>> {
+  const known = surveys.get(track.at)
+  if (known) return known
   const count = Math.ceil(track.length / 74)
   const data = new Uint8Array((count+1)*bearings)
   const from = track.at(0)
   for(let i=0;i<=count;i++) {
     const {position:p}=track.at(track.length*i/count,from)
     skylineAt(track,p.x,p.y,p.z,data,i*bearings)
+    if(i%4===3) yield
   }
+  surveys.set(track.at,data)
   return data
 }
 
@@ -42,6 +54,16 @@ export const reflective: ReadonlySet<string> = new Set([
 const polished = new Set(['Polished steel','Polished alloy','Wheel and hub'])
 
 const coat = /* glsl */`
+  #if defined(FINISH_HIGH) && defined(USE_MAP) && (defined(RIVAL_PANELS) || defined(FIELD_TRACTOR))
+    // A positive atlas UV on an unlit surface identifies the plate and
+    // badges. The lamp lenses occupy a different atlas, even in this LOD.
+    if (signalKind > .5 && signalKind < 1.5 && vMapUv.x >= 0.) {
+      #ifdef RIVAL_PANELS
+        if(surfaceFinish.z < .5)
+      #endif
+      outgoingLight *= printLight;
+    }
+  #endif
   #ifdef RIVAL_PANELS
     // Near window beading and exhaust rims use the alloy gain from
     // finishPanels instead of lacquer. Keep that return in the pack.
@@ -116,6 +138,28 @@ const coat = /* glsl */`
     vec3 enamel = coatTint * (.31 * bounce + .044 * opening);
     outgoingLight += gloss * (enamel + (.082 + .44 * coatTint) * wash
       + (.088 + .17 * coatTint) * contour + (.016 + .14 * grazing) * sceneTint);
+
+    // Resolve the clear topcoat separately from the coloured layer. A
+    // reflection seen almost edge-on crosses several pixels of sky per
+    // pixel of body. Widen the horizon there instead of drawing a seam.
+    float width = .014 + .82 * fwidth(valleyRay.y) + .07 * roughnessFactor;
+    float coatOffset = rise / width;
+    float fresnel = .035 + .49 * grazing * edge;
+    vec3 rimSky = cloud * (.16 + .84 * opening);
+    outgoingLight += gloss * fresnel * (rimSky + .12 * contour) / (1. + coatOffset * coatOffset);
+    if (auroraGain > 0.) {
+      // The curtain is already in the track's sky photograph. The curved
+      // roof sees the narrow hem, while the broader lobe on the rolled
+      // shoulder picks up the light a little higher up. Both stay fixed
+      // to the valley as the car yaws, rolls and crests the pass.
+      float lift = smoothstep(-.18,.54,valleyRay.y);
+      vec3 silk = textureCube(paintedSky,vec3(valleyRay.x,.106 + .36*lift,valleyRay.z), .45).rgb;
+      float band = max(0.,silk.g - .52*silk.r - .48*silk.b);
+      float green = max(0.,cloud.g - .52*cloud.r - .48*cloud.b);
+      float arc = smoothstep(-.12,.16,rise);
+      vec3 light = silk * smoothstep(.002,.088,band) + cloud * smoothstep(.002,.092,green);
+      outgoingLight += auroraGain * gloss * arc * (.11 + .65*edge) * light;
+    }
 
     #if defined(ROAD_LACQUER) || defined(RIVAL_PANELS)
       #ifdef RIVAL_PANELS
@@ -266,6 +310,11 @@ function vehicleEnvironment(renderer:T.WebGLRenderer, sky:T.CubeTexture) {
 
 export function valleyReflections(renderer:T.WebGLRenderer, sky:T.Group, track:Track, light?:SkyLight, exposure?:number, field?:FieldHorizon) {
   const high = activeGraphics().shader === 'high'
+  // In a solo field the pack is disabled, but the sky still has a name.
+  const night = sky.name === 'Aurora' || light === 'aurora'
+  const dusk = night ? 1 : sky.name === 'Rain' || light === 'rain' ? .65
+    : sky.name === 'Sunset' || light === 'sunset' ? .41 : 0
+  const printLight = new T.Color(1-.67*dusk,1-.63*dusk,1-.55*dusk)
   const cube = captureSky(renderer,sky)
   const environment = exposure === undefined ? undefined : vehicleEnvironment(renderer,cube.texture)
   const rows = field?.rows ?? skyline(track)
@@ -277,14 +326,19 @@ export function valleyReflections(renderer:T.WebGLRenderer, sky:T.Group, track:T
   const station={value:.5/height}
   const open = isDescent(track)
   const attached = new Set<T.MeshStandardMaterial>()
-  const pack = light ? new PackLights(light) : undefined
+  const pack = light ? new PackLights(light,high) : undefined
   const opaque = '#include <opaque_fragment>'
-  const finish = pack ? coat.replace(opaque,packLight+opaque) : coat
+  const finish = pack ? coat.replace(opaque,(high ? passingLight : '')+packLight+opaque) : coat
   function apply(root:T.Group) {
     const uniforms = pack?.fit(root)
     root.traverse(node=>{
       if(!(node instanceof T.Mesh)) return
       const mat = node.material
+      if(high && mat instanceof T.MeshBasicMaterial) {
+        if(mat.name==='Lettering' || mat.name==='Enamel lettering') mat.color.copy(printLight)
+        if(mat.name==='Running lamps') setRunningLight(mat,dusk)
+        if(mat.name==='Brake glow') mat.color.setRGB(1 + .94*dusk,.006 + .017*dusk,.016)
+      }
       if(!(mat instanceof T.MeshStandardMaterial) || attached.has(mat)) return
       const tractor = mat.userData.tractorPanels===true
       const distant = tractor || mat.userData.rivalPanels===true
@@ -311,14 +365,16 @@ export function valleyReflections(renderer:T.WebGLRenderer, sky:T.Group, track:T
         if(!distant) shader.uniforms.coatGlass={value:Number(glass)}
         if(upright) shader.defines={...shader.defines,UPRIGHT_GLASS:1}
         if(high) {
+          shader.uniforms.auroraGain={value:Number(night)}
+          if(distant) shader.uniforms.printLight={value:printLight}
           shader.vertexShader='#define USE_UV\n'+shader.vertexShader
-          shader.fragmentShader='#define USE_UV\n#define FINISH_HIGH\n'+shader.fragmentShader
+          shader.fragmentShader='#define USE_UV\n#define FINISH_HIGH\nuniform float auroraGain;\nuniform vec3 printLight;\n'+shader.fragmentShader
         }
         shader.fragmentShader=`uniform samplerCube paintedSky;
           uniform sampler2D ridgeAngles;
           uniform float roadStation;
           ${distant ? '' : 'uniform float coatGlass;'}
-          ${pack && !distant ? packUniforms : ''}` + shader.fragmentShader.replace(opaque,distant ? coat : finish)
+          ${pack && !distant ? packUniforms + (high ? passingUniforms : '') : ''}` + shader.fragmentShader.replace(opaque,distant ? coat : finish)
       }
     })
   }
@@ -334,11 +390,15 @@ export function valleyReflections(renderer:T.WebGLRenderer, sky:T.Group, track:T
     if(field.version!==version) ridge.needsUpdate=true
   }
   function updatePack(cars:readonly Vehicle[],origin?:T.Vector3) { pack?.update(cars,origin) }
-  return {apply, update, updateField, updatePack, sky:cube.texture, outdoor:high?environment?.texture:undefined, ridge, station, dispose(){
+  // The next grid brings its own cars. Their materials no longer come here.
+  function release() {
+    attached.clear()
+    pack?.clear()
+  }
+  return {apply, release, update, updateField, updatePack, sky:cube.texture, outdoor:high?environment?.texture:undefined, ridge, station, dispose(){
     environment?.dispose()
     cube.dispose()
     ridge.dispose()
-    attached.clear()
-    pack?.clear()
+    release()
   }}
 }

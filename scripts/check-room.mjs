@@ -6,6 +6,7 @@ import {createServer} from 'vite'
 import {mkdirSync,readFileSync} from 'node:fs'
 import {inviteClipboard} from '../desktop/lan.cjs'
 import assert from 'node:assert/strict'
+import {layoutAudit} from './layout-audit.mjs'
 const out=(process.env.SANDUR_ROOM_CHECK_DIR || '.studio/room-check')+'/'
 mkdirSync(out,{recursive:true})
 const server=await createServer({root:process.cwd(),cacheDir:out+'vite',server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'error'})
@@ -22,6 +23,7 @@ const code='192.168.100.222 / 123456'
 await page.exposeFunction('clip',(action,hosted)=>inviteClipboard(clip,action,hosted?code:undefined))
 await page.addInitScript(({code,preload})=>{
   sessionStorage.setItem('sandur.driver-ready','1')
+  sessionStorage.setItem('sandur.arrived','1')
   localStorage.setItem('sandur.language',location.search.includes('is')?'is':'en')
   let simulated=performance.now(),last=0
   const raf=requestAnimationFrame.bind(window)
@@ -37,7 +39,7 @@ await page.addInitScript(({code,preload})=>{
     name,slot,car:['cx30','rover','massey','motorbike','volvo','lancer','massey-max','legacy01',
       'corolla','massey-rod','legacy03','massey-super'][slot],
     plate:['Jói Afi','Halla Signý','Kristján Guðmunds','Bettý 26','Áin','Aron Máni','Bræðurnir','Mundi',
-      'Sæból','Elías','Vestfirðir','Freydís'][slot],assisted:true
+      'Sæból','Elías','Vestfirðir','Freydís'][slot],assisted:true,handicap:slot===2?30:slot===6?50:0
   }))
   let emit,room
   const ipcRenderer={on(tag,fn){if(tag==='sandur:lan-event')emit=packet=>fn({},packet)},off(){},
@@ -52,6 +54,9 @@ await page.addInitScript(({code,preload})=>{
       }else if(m.type==='configure'){
         if(m.mode==='arena' && room.players.length>8)throw Error('oversized arena')
         Object.assign(room,{mode:m.mode,trackId:m.trackId})
+        queueMicrotask(()=>emit({...room}))
+      }else if(m.type==='driver' && m.handicap!==undefined){
+        room.players=room.players.map(p=>p.slot===room.slot?{...p,handicap:m.handicap}:p)
         queueMicrotask(()=>emit({...room}))
       }else if(m.type==='leave'){room=undefined}
       else if(m.type==='ready')queueMicrotask(()=>emit({type:'go',round:1}))
@@ -113,6 +118,12 @@ const capture=async(tag,width,height)=>{
         throw Error('Controls obscure drivers')
       const panel=roster.closest('.lan-layout,.overlay')
       if(panel.scrollHeight>panel.clientHeight+1)throw Error('Room needs scrolling')
+      const hints=document.querySelector('footer .hints')?.getBoundingClientRect()
+      const last=[...document.querySelectorAll('.lan-options > button')].at(-1)?.getBoundingClientRect()
+      if(hints?.height && last && last.bottom>hints.top+1)throw Error('Controls cover the hints')
+      const stars=document.querySelector('.lan-options .wind-body')
+      if(stars && stars.scrollWidth>stars.clientWidth+1)throw Error('The stars are cut')
+      if(stars && document.querySelector('.lan-shelled') && getComputedStyle(stars).zIndex!=='1')throw Error('The slab covers the stars')
     }
     return ['.lan-layout','.lan-grid','.lan-options','.overlay','.lan-results','.menu','.circuit-link','.circuit-message'].map(row).filter(Boolean)
   })
@@ -148,6 +159,32 @@ try{
     assert.match(await ctl('track').textContent(),/Ástún/)
     await button(14)
     assert.match(await ctl('track').textContent(),/Brekka/)
+    // Meðbyr / Tailwind: own stars by controller, badges for everyone.
+    assert.equal(await page.locator('.lan-grid .wind-badge').count(),2)
+    await ctl('wind').focus()
+    await button(15)
+    await button(15)
+    await page.waitForFunction(()=>document.querySelector('[data-lan=wind]').dataset.wind==='20')
+    await lobbyFocus('wind')
+    assert.match(await page.locator('.lan-self .wind-badge').getAttribute('aria-label'),lang==='is'?/Meðbyr \+20%/:/Tailwind \+20%/)
+    assert.equal(await page.evaluate(()=>window.roster().players[0].handicap),20)
+    // Decision 10.4 item 4: at 1280 x 720 and 1024 x 768 no label in the full
+    // room is clipped and the options keep off the car's bonnet and plate. The
+    // driver list fills the right half of the soft view, so its overlap is
+    // logged for the world's framing, not failed.
+    const size=page.viewportSize()
+    for(const [width,height] of [[1280,720],[1024,768]]) {
+      await page.setViewportSize({width,height})
+      await page.waitForTimeout(120)
+      const found=await page.evaluate(layoutAudit,'lan room')
+      const where=lang+' '+width+'x'+height+' room'
+      assert.ok(found.car.bonnet && found.car.plate,where+': the world publishes the car box')
+      assert.deepEqual(found.clipped,[],where+': a clipped label')
+      assert.deepEqual(found.over.filter(o=>o.group!=='lan-grid'),[],where+': on the bonnet or the plate')
+      const open=found.over.filter(o=>o.group==='lan-grid')
+      if(open.length)console.log('on the car, open:',where,open.map(o=>o.part+' '+o.share+'% '+o.label).join('; '))
+    }
+    await page.setViewportSize(size)
     if(lang==='is'){
       await capture('room',1280,720)
       await capture('room',760,440)
@@ -196,7 +233,8 @@ try{
       const s=h.snapshot()
       s.tick=120*9
       for(const seat of s.seats){seat.speed=16;seat.distance+=65}
-      s.powers.states[slot].held='oil'
+      // A prize of this circuit's deck: a frame with any other is turned away.
+      s.powers.states[slot].held='bazooka'
       window.packet(structuredClone(s))
       const pulse=setInterval(()=>{s.tick+=12;window.packet(structuredClone(s))},50)
       window.finish=()=>{
@@ -222,6 +260,8 @@ try{
       }
     })
     await page.waitForFunction(()=>document.querySelector('[data-position]')?.textContent==='12')
+    // Seat twelve reads 12 before any packet. The gap line needs an accepted one.
+    await page.waitForFunction(()=>!/Óbreyttir|Stock builds/.test(document.querySelector('.circuit-link').textContent))
     assert.equal(await page.locator('.hud-rival').count(),11)
     if(lang==='is')await capture('driving',760,440)
     await page.keyboard.press('Escape')
@@ -238,6 +278,7 @@ try{
     const widths=lang==='is'?[[1280,720],[760,440],[720,390],[640,400],[390,844]]:[[960,560],[640,400]]
     for(const [width,height] of widths)await capture('results-'+lang,width,height)
     assert.equal(await page.locator('.lan-results li').count(),12)
+    assert.equal(await page.locator('.lan-results .wind-badge').count(),2)
     assert.match(await page.locator('.lan-results h3').textContent(),/Samkomuhúsið/)
     assert.match(await page.locator('.lan-results li:last-child').textContent(),/63%/)
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'room-wait')

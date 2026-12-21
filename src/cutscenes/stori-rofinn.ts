@@ -1,0 +1,35 @@
+import type { Cutscene } from '../cutscene'
+import { high } from '../storm-night'
+
+export const storiRofinn:Cutscene={
+  id:'s09-end',title:{is:'Stóri rofinn',en:'The Big Switch'},stamp:'snowflake',site:'hall',total:21,
+  world:{light:'aurora',winter:true},cast:['aron','joi','kolla','logi','oskar','betty','sigurvins','car'],open:0,
+  handoff:{vehicle:'massey-super',mark:'hall.hitch',speed:6,liveAt:21},
+  shots:[
+    {t0:0,dur:2,light:'off',cam:{kind:'wide',on:'hall.ice',from:[.35,1.38,-3.32],aim:[-.04,1.04,0],fov:50,move:'hold'},
+      cues:[{at:0,cue:'snowfall',until:13,gain:.38},{at:.3,cue:'creak'},{at:.92,cue:'rope'}]},
+    {t0:2,dur:2,cam:{kind:'two',on:'hall.ice',from:[3.66,1.19,-1.41],aim:[.08,1,-1.63],fov:43,move:'hold'},
+      acts:[{who:'aron',at:'hall.rope.aron',t:2,dur:11.02,do:'pull',face:'set'},
+        {who:'joi',at:'hall.rope.joi',t:2.27,dur:10.78,do:'pull'}],
+      cues:[{at:2.4,cue:'jacket'},{at:3.05,cue:'creak'}]},
+    {t0:4,dur:2,cam:{kind:'wide',on:'hall.ice',from:[4.87,1.35,-1.85],aim:[.06,1,-1.87],fov:50,move:'hold'},
+      acts:[{who:'logi',at:'hall.rope.logi',t:4.01,dur:8.98,do:'lean'}],
+      cues:[{at:4.2,cue:'rope'},{at:5.08,cue:'crunch',gain:.78}]},
+    {t0:6,dur:3.5,cam:{kind:'wide',on:'hall.ice',from:[8.4,1.36,-4.31],to:[7.89,1.22,-5.54],aim:[0,1.11,-4.17],fov:55,move:'track'},
+      acts:[{who:'oskar',at:'hall.hitch',t:8.48,dur:.8,do:'lean'}],
+      cues:[{at:6.11,cue:'bark',car:'massey-super'},{at:7.46,cue:'ratchet'},
+        {at:7.95,cue:'slide',until:9.31},{at:8.41,cue:'horn-oskar'}]},
+    {t0:9.5,dur:3.5,cam:{kind:'close',on:'hall.ice',from:[4.04,.82,-3.3],to:[4.35,.69,-4.16],aim:[.94,.69,-4.92],aimTo:[1.19,.71,-5.87],fov:37,move:'track'},
+      acts:[{who:'kolla',at:'hall.rope.kolla',t:9.81,dur:3.25,do:'tug'}],
+      cues:[{at:9.92,cue:'rope'},...[10.29,11.23,12.17].map(at=>({at,cue:'boots-snow' as const,gain:.74})),{at:12.78,cue:'hush',until:13}]},
+    {t0:13,dur:4,cam:high,light:'lit',cues:[{at:13,cue:'thunk'},{at:13.3,cue:'jingle',notes:[81,62,69,62]},{at:15.9,cue:'glint'}],
+      lines:[{t:13.6,cue:'s09-end-1',who:'betty',via:'radio',hold:2.4,
+        is:'Nú sé ég ljós! Öll ljósin!',en:"Now I can see light! All the lights!"},{t:16.6,cue:'s09-end-2',who:'sigurvins',via:'radio',hold:4.2,
+        is:'Útvarp Sandur er aftur í loftinu. Og Neonnóttin ... er í kvöld!',en:"Radio Sandur is back on the air. And the Neon Night ... is tonight!"}]},
+    {t0:17,dur:4,cam:{kind:'wide',on:'hall.ice',from:[5.85,.93,-3.94],to:[6.4,1.08,-3.42],aim:[.1,.73,-3.18],fov:55,move:'pull'},
+      acts:[{who:'aron',at:'hall.rope.aron',t:17,dur:4,do:'sit',face:'grin'},
+        {who:'joi',at:'hall.rope.joi',t:17.25,dur:3.75,do:'sit'},
+        {who:'kolla',at:'hall.rope.kolla',t:18.15,dur:2.86,do:'sit'}],
+      cues:[{at:17.1,cue:'boots-snow'},{at:17.56,cue:'boots-snow'},{at:18.34,cue:'bleat',gain:.47}]},
+  ],
+}

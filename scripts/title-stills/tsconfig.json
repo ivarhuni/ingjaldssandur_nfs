@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDirs": ["..", "../.."]
+  },
+  "include": ["scene.ts", "seasons.ts", "facts.ts", "heights.ts"]
+}

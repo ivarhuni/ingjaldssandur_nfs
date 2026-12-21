@@ -2,20 +2,24 @@
 // hide, show and refocus it repeatedly, then kill its SDL host once. Passes
 // when the game stays up, the host is restarted, both exit together and no
 // new crash report names the game's or the host's process.
-//   node scripts/check-native-input.mjs [path/to/need-for-sandur.app]
+//   node scripts/check-native-input.mjs [path/to/need-for-sandur.app] [--dry-run]
+// The app opens without focus. Each focus step waits for a pause in the
+// owner's typing, holds the front for 0.4 s and hands it back at once.
 // SANDUR_FOCUS_SECONDS sets the toggling time (default 60). System Events
-// needs Accessibility access for the terminal that runs this.
-import { execFileSync } from 'node:child_process'
+// needs Accessibility access for the terminal that runs this. --dry-run
+// prints every step with its time and opens nothing.
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { mainProcess } from './check-mac-launch.mjs'
+import { focusKeeper, macDesk, pretendDesk, quietSwitch } from './mac-focus.mjs'
 
 const root = resolve(import.meta.dirname, '..')
-const app = resolve(process.argv[2] ?? join(root, 'release/need-for-sandur-darwin-arm64/need-for-sandur.app'))
+const app = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? join(root, 'release/need-for-sandur-darwin-arm64/need-for-sandur.app'))
 const executable = join(app, 'Contents/MacOS/need-for-sandur')
 const seconds = Number(process.env.SANDUR_FOCUS_SECONDS ?? 60)
 const reports = join(homedir(), 'Library/Logs/DiagnosticReports')
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const crashReports = () => new Set(readdirSync(reports).filter(name => /^(need-for-sandur|Electron)[-_].*\.ips$/.test(name)))
 // The crashed process ID from a report's body, which follows a one-line header.
 function reportPid(name) {
@@ -26,69 +30,91 @@ function reportPid(name) {
     return undefined
   }
 }
-const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
-const processes = () => execFileSync('ps', ['-axww', '-o', 'pid=,ppid=,command='], { encoding: 'utf8' })
-  .split('\n').map(line => line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)).filter(Boolean)
-  .map(([, pid, ppid, command]) => ({ pid: Number(pid), ppid: Number(ppid), command }))
-const system = (pid, property, value) => execFileSync('osascript', ['-e',
-  `tell application "System Events" to set ${property} of (first process whose unix id is ${pid}) to ${value}`])
-async function waitFor(what, find, ms = 20000) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) {
-    const found = find()
-    if (found) return found
+// Everything up to the clean exit, on the real Mac or on a pretend one.
+export async function toggleFocus({ desk, keeper, app, executable, profile, seconds, log, started = () => {} }) {
+  const { alive } = desk
+  async function waitFor(what, find, ms = 20000) {
+    for (const end = desk.now() + ms; desk.now() < end; await keeper.rest(250)) {
+      const found = await find()
+      if (found) return found
+    }
+    throw new Error('Timed out waiting for ' + what)
   }
-  throw new Error('Timed out waiting for ' + what)
-}
-
-if (process.platform !== 'darwin') throw new Error('This check drives the macOS app.')
-mkdirSync(join(root, '.studio'), { recursive: true })
-const profile = mkdtempSync(join(root, '.studio', 'native-input-'))
-const before = crashReports()
-const log = []
-let main
-try {
-  execFileSync('open', ['-n', '-a', app, '--args', '--user-data-dir=' + profile, '--mute-audio'])
-  main = await waitFor('the game', () => processes().find(p =>
-    p.command.startsWith(executable + ' ') && p.command.includes('--user-data-dir=' + profile)))
-  const hostOf = parent => processes().find(p => p.ppid === parent && p.command.includes('pad-host.cjs'))
+  await keeper.sample()
+  await desk.open(app, ['--user-data-dir=' + profile, '--mute-audio', quietSwitch], true)
+  const main = await waitFor('the game', async () => mainProcess(await desk.processes(), executable, profile))
+  started(main.pid)
+  keeper.add(main.pid)
+  const hostOf = async parent => (await desk.processes()).find(p => p.ppid === parent && p.command.includes('pad-host.cjs'))
   // The host starts after the game document loads, which is slow on a busy machine.
   const host = await waitFor('the SDL host', () => hostOf(main.pid), 60000)
   log.push(`game ${main.pid}, SDL host ${host.pid}`)
   // Let the window paint and SDL finish its first scan before toggling.
-  await sleep(3000)
+  await keeper.rest(3000)
+  const refused = name => { throw new Error(`System Events could not ${name} the game. Give this terminal Accessibility access.`) }
   const steps = [
-    ['hide', 'visible', 'false'], ['show', 'visible', 'true'], ['focus', 'frontmost', 'true'],
+    ['hide', async () => await desk.visible(main.pid, false) || refused('hide')],
+    ['show', async () => await desk.visible(main.pid, true) || refused('show')],
+    ['focus', async () => {
+      const came = await keeper.borrow(main.pid, 400)
+      if (came === 'refused') refused('focus')
+      if (came === 'missed') throw new Error('The game did not come to the front when asked.')
+    }],
   ]
   let count = 0
-  for (const end = Date.now() + seconds * 1000; Date.now() < end; count++) {
-    const [name, property, value] = steps[count % steps.length]
-    system(main.pid, property, value)
-    await sleep(1500)
+  for (let end = desk.now() + seconds * 1000; desk.now() < end; count++) {
+    const [name, act] = steps[count % steps.length]
+    // Waiting for the owner to pause adds to the run, not to the toggling time.
+    if (name === 'focus') end += await keeper.calmMoment()
+    await act()
+    await keeper.rest(1500, { shown: name === 'show' })
     if (!alive(main.pid)) throw new Error(`The game exited after ${count + 1} steps (last: ${name}).`)
   }
   log.push(`${count} hide, show and focus steps over ${seconds} s`)
-  const steady = hostOf(main.pid)
+  const steady = await hostOf(main.pid)
   if (steady?.pid !== host.pid) throw new Error('The SDL host was replaced while toggling: ' + JSON.stringify(steady))
-  process.kill(host.pid, 'SIGKILL')
-  const replacement = await waitFor('a restarted SDL host', () => { const p = hostOf(main.pid); return p?.pid !== host.pid && p }, 5000)
+  desk.kill(host.pid, 'SIGKILL')
+  const replacement = await waitFor('a restarted SDL host', async () => { const p = await hostOf(main.pid); return p?.pid !== host.pid && p }, 5000)
   log.push(`killed host ${host.pid}, restarted as ${replacement.pid}`)
   if (!alive(main.pid)) throw new Error('The game exited with its SDL host.')
-  process.kill(main.pid, 'SIGTERM')
+  desk.kill(main.pid, 'SIGTERM')
   await waitFor('the game to quit', () => !alive(main.pid), 10000)
   await waitFor('the SDL host to leave with the game', () => !alive(replacement.pid), 5000)
   log.push('game and host exited')
-  await sleep(2000) // ReportCrash writes reports shortly after a crash.
-  // Other copies of the game on this Mac write reports under the same name.
-  // A report this check cannot read counts against it.
-  const ours = new Set([main.pid, host.pid, replacement.pid])
-  const fresh = [...crashReports()].filter(name => !before.has(name))
-  const crashes = fresh.filter(name => { const pid = reportPid(name); return pid === undefined || ours.has(pid) })
-  const others = fresh.filter(name => !crashes.includes(name))
-  if (others.length) log.push('ignored reports from other processes: ' + others.map(name => `${name} (pid ${reportPid(name)})`).join(', '))
-  if (crashes.length) throw new Error('New crash reports: ' + crashes.join(', '))
-  log.push('no new crash reports')
-  console.log(log.join('\n'))
-} finally {
-  if (main && alive(main.pid)) process.kill(main.pid, 'SIGKILL')
-  rmSync(profile, { recursive: true, force: true })
+  return new Set([main.pid, host.pid, replacement.pid])
 }
+
+async function main() {
+  const log = []
+  if (process.argv.includes('--dry-run')) {
+    const desk = pretendDesk({ say: console.log }), keeper = focusKeeper(desk)
+    await toggleFocus({ desk, keeper, app, executable, profile: '/profile', seconds, log })
+    console.log(log.join('\n'))
+    console.log(`Dry run: nothing was opened. ${keeper.report()} on a Mac that answers in 0.1 s`)
+    return
+  }
+  if (process.platform !== 'darwin') throw new Error('This check drives the macOS app.')
+  mkdirSync(join(root, '.studio'), { recursive: true })
+  const profile = mkdtempSync(join(root, '.studio', 'native-input-'))
+  const before = crashReports(), desk = macDesk(), keeper = focusKeeper(desk)
+  let game
+  try {
+    const ours = await toggleFocus({ desk, keeper, app, executable, profile, seconds, log, started: pid => { game = pid } })
+    await desk.sleep(2000) // ReportCrash writes reports shortly after a crash.
+    // Other copies of the game on this Mac write reports under the same name.
+    // A report this check cannot read counts against it.
+    const fresh = [...crashReports()].filter(name => !before.has(name))
+    const crashes = fresh.filter(name => { const pid = reportPid(name); return pid === undefined || ours.has(pid) })
+    const others = fresh.filter(name => !crashes.includes(name))
+    if (others.length) log.push('ignored reports from other processes: ' + others.map(name => `${name} (pid ${reportPid(name)})`).join(', '))
+    if (crashes.length) throw new Error('New crash reports: ' + crashes.join(', '))
+    log.push('no new crash reports')
+    console.log(log.join('\n'))
+  } finally {
+    console.log(keeper.report())
+    if (game && desk.alive(game)) desk.kill(game, 'SIGKILL')
+    rmSync(profile, { recursive: true, force: true })
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main()

@@ -4,6 +4,7 @@
 // circling plane. Original procedural art; it sits on the deck root and
 // never touches the airstrip below. Presentation only: it reads town
 // events and never writes simulation state.
+import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { Breakables, TownEvent } from './arena-breakables'
 import { outlineSeconds } from './arena-breakables'
@@ -276,7 +277,7 @@ export class TownSet {
       geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
       geometry.setAttribute('color', new T.Float32BufferAttribute(colours, 3))
       geometry.setIndex(index)
-      geometry.computeVertexNormals()
+      fastNormals(geometry)
       mesh.material = signalMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: T.DoubleSide }))
       mesh.position.set(cx, 0, cz)
     } else if (s.shape.kind === 'box') {
@@ -290,7 +291,7 @@ export class TownSet {
         const t = (position.getZ(k) + hz) / (2 * hz)
         position.setY(k, Math.max(.02, s.rise[0] + (s.rise[1] - s.rise[0]) * t))
       }
-      geometry.computeVertexNormals()
+      fastNormals(geometry)
       mesh.material = signalMaterial(s.kind === 'ledge'
         ? new T.MeshStandardMaterial({ color: loftRed, roughness: .8 })
         : new T.MeshStandardMaterial({ color: rampSteel, roughness: .45, metalness: .55 }))
@@ -335,7 +336,7 @@ export class TownSet {
     deck.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
     deck.setAttribute('color', new T.Float32BufferAttribute(colours, 3))
     deck.setIndex(index)
-    deck.computeVertexNormals()
+    fastNormals(deck)
     const signals: T.BufferAttribute[] = []
     const signalled = (geometry: T.BufferGeometry) => {
       const signal = new T.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3), 3)

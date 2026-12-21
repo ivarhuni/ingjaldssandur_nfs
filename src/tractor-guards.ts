@@ -1,3 +1,4 @@
+import { fastNormals } from './fast-normals'
 import { vehicleCanvas, vehicleDetail } from './vehicle-detail'
 import * as T from 'three'
 import type { Car, Tune } from './types'
@@ -226,6 +227,6 @@ export function curvedGuard(g: Guard, side: -1 | 1) {
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setIndex(indices)
-  geometry.computeVertexNormals()
+  fastNormals(geometry)
   return geometry
 }

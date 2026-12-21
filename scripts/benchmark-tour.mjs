@@ -28,7 +28,11 @@ try {
   const page = await app.firstWindow()
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if(m.type()==='error') errors.push(m.text().slice(0,300)) })
-  const click = id => page.locator('[data-act="'+id+'"]').click()
+  const click = async id => {
+    // Valley tour sits under More modes (decision 4.1).
+    if (id === 'tour' && await page.evaluate(() => document.body.dataset.screen === 'home')) await page.locator('[data-act="events"]').first().click()
+    await page.locator('#ui [data-act="'+id+'"]').click()
+  }
   const screen = id => page.waitForSelector('body[data-screen="'+id+'"]')
   const press = key => page.keyboard.press(key)
   const at = i => page.waitForFunction(name => document.querySelector('.tour-frame h2')?.textContent === name &&
@@ -41,7 +45,7 @@ try {
 
   await screen('home')
   // The linked drive measures the transition into the race, not first-run setup.
-  await page.evaluate(()=>sessionStorage.setItem('sandur.driver-ready','1'))
+  await page.evaluate(()=>{sessionStorage.setItem('sandur.driver-ready','1');sessionStorage.setItem('sandur.arrived','1')})
   await page.reload()
   await screen('home')
   await page.emulateMedia({reducedMotion:'reduce'}) // Hold the initial view just like subsequent manual stops.

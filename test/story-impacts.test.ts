@@ -375,7 +375,7 @@ test('re-placing a vehicle that was in the air is no landing',()=>{
   }
 })
 
-test('a splash is at most a medium landing until water has its own sound',()=>{
+test('a splash is water to the ear and at most a medium landing to the lens and the pad',()=>{
   const {events,stop}=heard()
   const story=new StoryImpacts()
   try {
@@ -385,6 +385,7 @@ test('a splash is at most a medium landing until water has its own sound',()=>{
       story.step(1/60,body({speed}),0)
     }
     assert.deepEqual(events.map(e=>e.intensity),[.25,.5,.5])
+    assert.ok(events.every(e=>e.cause==='water'))
   } finally {
     story.dispose()
     stop()
