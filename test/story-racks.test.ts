@@ -66,7 +66,7 @@ test('the assisted tractor and pivoting feed trailer clear all three racks',()=>
       check(trailer.matrixWorld,2.56,-.04,4.91,'trailer')
     }
     assert.equal(story.phase,'outro')
-    assert.equal(story.streak,4)
+    assert.equal(story.streak,5)
   }
 })
 
@@ -102,6 +102,7 @@ test('the ewes face the filled rails and the ending frames Kolla from across her
     assert.ok(Math.hypot(pose.elements[12],pose.elements[14])<.001)
     assert.ok(Math.abs(pose.elements[0]-4.36)<.001)
     for(let k=0;k<3;k++){
+      if(i===0&&k===1)continue
       sheep.getMatrixAt(i*3+k,pose)
       pose.premultiply(local)
       assert.ok(Math.abs(pose.elements[12]-(k-1)*1.28)<.001)
@@ -117,13 +118,24 @@ test('the ewes face the filled rails and the ending frames Kolla from across her
     const foot=pair.getObjectByName(name)!.getWorldPosition(new Vector3()).applyMatrix4(local)
     assert.ok(Math.abs(foot.x)>3.2 || Math.abs(foot.z)>1.605)
   }
+  // Kolla stands in front of her hay, clear of the boards, and turns her face to the pair and the lens.
   sheep.getMatrixAt(1,pose)
+  const beside=new Vector3().setFromMatrixPosition(pose).applyMatrix4(local)
+  assert.ok(Math.abs(beside.x)<2.2 && beside.z<-1.05 && beside.z>-1.5)
+  const nose=new Vector3(0,0,1).transformDirection(pose)
+  const aron=pair.getObjectByName('Aron Máni')!.getWorldPosition(new Vector3()).sub(new Vector3().setFromMatrixPosition(pose)).setY(0).normalize()
+  assert.ok(nose.dot(aron)>.7 && nose.x<-.3)
   const face=new Vector3(0,.8,.75).applyMatrix4(pose)
   for(const dt of [2.11,1,1.07]){
     movie.draw(dt,0)
     assert.ok(camera.position.clone().applyMatrix4(local).z<-.605)
     const p=face.clone().project(camera)
     assert.ok(Math.abs(p.x)<.6 && Math.abs(p.y)<.6 && p.z<1)
+    // Both of them stand there from top to toe, clear of the speaker's plate on the left.
+    for(const [name,tall] of [['Jói',1.86],['Aron Máni',1.2]] as const)for(const y of [0,tall]){
+      const q=pair.getObjectByName(name)!.getWorldPosition(new Vector3()).add(new Vector3(0,y,0)).project(camera)
+      assert.ok(q.x>-.2 && q.x<.92 && Math.abs(q.y)<.95,name)
+    }
   }
 })
 
@@ -160,7 +172,7 @@ test('the rack pose follows each ewe to the hay and back, including her shadow',
   assert.equal(stride.getZ(1),0,'the tractor displaced Kolla')
   story.phase='outro'
   for(let i=0;i<=190;i++)scene(run,1/60,3+i/60)
-  assert.equal(stride.getZ(1),1)
+  assert.deepEqual([stride.getZ(0),stride.getZ(1),stride.getZ(2)],[1,0,1],'she has eaten and holds her head up, her friends eat on')
   function program(material:Material,pass:'lambert'|'depth'){
     const shader={...ShaderLib[pass],uniforms:{}} as WebGLProgramParametersWithUniforms
     material.onBeforeCompile(shader,{} as WebGLRenderer)
@@ -171,7 +183,5 @@ test('the rack pose follows each ewe to the hay and back, including her shadow',
   }
   const color=program(sheep.material,'lambert'),depth=program(sheep.customDepthMaterial!,'depth')
   assert.equal(color.uniforms.attention,depth.uniforms.attention)
-  assert.equal(color.uniforms.attention.value,1)
-  scene(run,1/60,9)
   assert.equal(color.uniforms.attention.value,0)
 })

@@ -63,5 +63,5 @@ test('the note lies outside the item display in both views',()=>{
   const hud=readFileSync(new URL('../src/hud.ts',import.meta.url),'utf8')
   const split=readFileSync(new URL('../src/split-hud.ts',import.meta.url),'utf8')
   assert.match(hud,/<div class="hud-notices"><\/div>\n      <\/div>\n      \$\{lapNote\(true\)\}/)
-  assert.match(split,/data-device><\/span><\/div>\n    \$\{lapNote\(false\)\}/)
+  assert.match(split,/data-device><\/span><\/div>\n    \$\{goSign\}\n    \$\{lapNote\(false\)\}/)
 })

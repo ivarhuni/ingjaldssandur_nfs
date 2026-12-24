@@ -11,7 +11,7 @@ import { spot, type RaceTape } from './tape'
 // stands is for tv-cameras.ts.
 
 export type ChapterKind = 'start' | 'ring' | 'jump' | 'splash' | 'wild' | 'hit' | 'pass' | 'slide' | 'finish'
-export type ShotKind = 'lamps' | 'edge' | 'tripod' | 'drone' | 'board' | 'back' | 'heli' | 'ring' | 'leap' | 'wing' | 'line'
+export type ShotKind = 'lamps' | 'edge' | 'tripod' | 'drone' | 'heli' | 'ring' | 'leap' | 'wing' | 'line'
 export type Slow = { at: number, rate: number, half: number }
 export type Cut = {
   kind: ShotKind
@@ -51,6 +51,8 @@ function found(tape: RaceTape, track: Track, own: readonly number[]) {
   const frame = makeTrackFrame(), pose = makePiecePose()
   const flying = (tick: number, car: number) => {
     tape.pose(tick, car, at)
+    // The road first: a piece moves the frame it is given.
+    track.at(at.distance, frame)
     return !!posePieceAt(track, at.distance, at.lateral, at.speed, frame, pose) && pose.airborne
   }
   const crowd = (tick: number, car: number, reach: number) => {
@@ -125,20 +127,21 @@ function cutsOf(m: Found, tape: RaceTape): Cut[] {
   const cut = (kind: ShotKind, a: number, b: number, who = car, too = other): Cut => ({ kind, from: Math.round(a), to: Math.round(b), car: who, other: too })
   switch (m.kind) {
     case 'start': return [cut('lamps', t - 170, t + 150), cut('edge', t + 150, t + 350), cut('drone', t + 350, t + opening)]
-    case 'ring': return [cut('tripod', up - 300, up - 70), cut('board', up - 70, t - 6), cut('ring', t - 6, mix(t, down, .88)), cut('back', mix(t, down, .88), down + 200)]
+    // The ring whole, from far enough out for all of it, up one side and down the other.
+    case 'ring': return [cut('tripod', up - 300, up - 70), cut('ring', up - 70, down + 20), cut('tripod', down + 20, down + 200)]
     case 'jump': {
-      // On the car up to the lip: what holds the ramp up would stand before any camera beside it.
+      // Behind the car up to the lip: what holds the ramp up would stand before any camera beside it.
       const lip = Math.max(from - 100, up - 14), air = Math.max(lip + 60, mix(up, down, .42)), land = Math.max(air + 56, down + 10)
-      return [cut('board', lip - 200, lip), cut('leap', lip, air), cut('wing', air, land), cut('tripod', land, land + 190)]
+      return [cut('drone', lip - 200, lip), cut('leap', lip, air), cut('wing', air, land), cut('tripod', land, land + 190)]
     }
     case 'splash': return [cut('tripod', from - 220, from - 40), cut('leap', from - 40, to + 70), cut('drone', to + 70, to + 240)]
     // The heath: from low in the grass, then beside him in the air.
     case 'wild': return [cut('tripod', up - 260, up - 60), cut('leap', up - 60, Math.max(down, up + 60) + 30), cut('wing', Math.max(down, up + 60) + 30, Math.max(down, up + 60) + 190)]
     // Whoever threw it, then whoever got it.
-    case 'hit': return [other !== undefined ? cut('board', t - 250, t - 40, other, car) : cut('drone', t - 230, t - 40), cut('tripod', t - 40, t + 190), cut('back', t + 190, t + 340, other ?? car, car)]
-    case 'pass': return [cut('tripod', t - 320, t - 80), cut('board', t - 80, t + 110), cut('drone', t + 110, t + 290)]
-    case 'slide': return [cut('tripod', t - 260, t + 40), cut('board', t + 40, t + 220)]
-    case 'finish': return [cut('heli', tape.ticks - ending, tape.ticks - 350), cut('back', tape.ticks - 350, tape.ticks - 170), cut('line', tape.ticks - 170, tape.ticks + 130)]
+    case 'hit': return [other !== undefined ? cut('drone', t - 250, t - 40, other, car) : cut('drone', t - 230, t - 40), cut('tripod', t - 40, t + 190), cut('drone', t + 190, t + 340, other ?? car, car)]
+    case 'pass': return [cut('tripod', t - 320, t - 80), cut('drone', t - 80, t + 290)]
+    case 'slide': return [cut('tripod', t - 260, t + 40), cut('drone', t + 40, t + 220)]
+    case 'finish': return [cut('heli', tape.ticks - ending, tape.ticks - 350), cut('drone', tape.ticks - 350, tape.ticks - 170), cut('line', tape.ticks - 170, tape.ticks + 130)]
   }
 }
 

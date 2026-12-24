@@ -7,7 +7,7 @@
 // to -z), origin above the main axle. Level frame: the D-frame lifted so the
 // main wheels touch y 0 with the thrust line level. The game builds the
 // aeroplane in the level frame and scales it about that origin.
-import { Matrix4, Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 
 export const spitfireSpec = {
   spec_version: 2,
@@ -363,13 +363,11 @@ export const spitfireSpec = {
   },
   materials: {
     paint: {
-      name: "Coach enamel",
+      name: "Aircraft paint",
       type: "MeshPhysicalMaterial",
-      roughness: 0.58,
-      metalness: 0.05,
-      clearcoat: 0.25,
-      clearcoat_roughness: 0.24,
-      tune_on_sunset_stills: {clearcoat: [0.25, 0.45], roughness: [0.5, 0.58]},
+      roughness: 0.82,
+      metalness: 0,
+      specular: 0.25,
     },
     metal: {name: "Polished alloy"},
     glass: {render_order: {crew: 0, prop_disc: 1, rear_glass: 2, front_glass: 3, flames: 4}},
@@ -378,7 +376,6 @@ export const spitfireSpec = {
     high: {
       albedo: [2048, 2048],
       normal: [2048, 2048],
-      normal_also_as: "clearcoatNormalMap",
       memory_mb_with_mips: 45,
     },
     medium: {albedo: [1024, 1024]},
@@ -565,11 +562,4 @@ export function gearTransform(side: Side, travel: number) {
 export function gearPoint(side: Side, travel: number, p: Vec) {
   const {pivot, rotation} = gearTransform(side, travel)
   return new Vector3(...p).sub(pivot).applyQuaternion(rotation).add(pivot)
-}
-/** The same motion as a matrix about the pivot, for the scene graph. */
-export function gearMatrix(side: Side, travel: number) {
-  const {pivot, rotation} = gearTransform(side, travel)
-  return new Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)
-    .multiply(new Matrix4().makeRotationFromQuaternion(rotation))
-    .multiply(new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z))
 }

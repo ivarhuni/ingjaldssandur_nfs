@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
+import { runwayFraction } from '../src/airstrip'
 import { cars, makeTune } from '../src/cars'
 import { takeFocus } from '../src/focus'
 import { localGridSize, Race } from '../src/race'
+import { makePiecePose } from '../src/set-piece'
+import { coursePieces, posePieceAt } from '../src/set-piece-director'
+import { loopHalfWidth } from '../src/race-loops'
+import { rampDecks, rampHalf } from '../src/race-jump-art'
+import { jumpLip } from '../src/race-jumps'
+import { trickPlaces } from '../src/race-tricks'
 import type { SceneState } from '../src/replay'
 import { pace, programme } from '../src/show/programme'
 import { Rerun } from '../src/show/rerun'
@@ -50,7 +57,8 @@ function drive(track: Track, split: boolean, wild = false) {
 function stand(track: Track, race: SceneState, models: VehicleModel[]) {
   const frame = makeTrackFrame(), pose = makeJumpPose(), basis = new T.Matrix4()
   race.racers.forEach((r, i) => {
-    if (roundTheStunt(track, r) || !stuntFrame(track, r.distance, r.lateral, r.speed, frame, pose)) track.at(r.distance, frame)
+    track.at(r.distance, frame)
+    if (!roundTheStunt(track, r)) stuntFrame(track, r.distance, r.lateral, r.speed, frame, pose)
     const { root } = models[i] ??= { root: new T.Group(), axles: { front: -1.3, rear: 1.33, radius: .33 }, lamps: { halfWidth: .9 } } as unknown as VehicleModel
     root.position.copy(frame.position).addScaledVector(frame.right, r.lateral)
     if (r.stand !== undefined && Math.abs(r.lateral) > track.width / 2) root.position.y = r.stand
@@ -58,6 +66,20 @@ function stand(track: Track, race: SceneState, models: VehicleModel[]) {
     root.updateMatrixWorld()
   })
   return models
+}
+
+// The road of the ring with the way up and down again, as something one cannot see through.
+function ringRoad(track: Track) {
+  const spots: T.Vector3[] = [], frame = makeTrackFrame(), pose = makePiecePose(), half = loopHalfWidth(track)
+  for (const { kind, start, span } of coursePieces(track)) if (kind === 'orbit') for (let d = start; d < start + span; d += 3) {
+    const [a, b, c, e] = [d, d + 3].flatMap(s => {
+      track.at(s, frame)
+      posePieceAt(track, s, 0, 40, frame, pose)
+      return [-half, half].map(x => frame.position.clone().addScaledVector(frame.right, x))
+    })
+    spots.push(a, b, c, b, e, c)
+  }
+  return new T.Mesh(new T.BufferGeometry().setFromPoints(spots), new T.MeshBasicMaterial({ side: T.DoubleSide }))
 }
 
 for (const [id, split, wild] of [['brekka', false, false], ['hraun', true, false], ['saebol', false, true]] as const) test('the replay of ' + id + (split ? ' for two' : wild ? ' through the heath' : '') + ' is a programme, filmed from places a camera can stand', () => {
@@ -93,7 +115,8 @@ for (const [id, split, wild] of [['brekka', false, false], ['hraun', true, false
 
   const land = terrainFor(track), before = JSON.stringify(race.racers.map(r => [r.distance, r.lateral, r.finished]))
   const show = new Rerun({ race, own, height: (x, z) => land.height(x, z), sun: skyDirection(track, 'day'), tape }), cam = new T.PerspectiveCamera(50, 1.6), models: VehicleModel[] = [], local = new T.Vector3()
-  let frames = 0, seen = 0, shots = 0
+  const road = ringRoad(track), sight = new T.Raycaster()
+  let frames = 0, seen = 0, shots = 0, near = Infinity, nearest = '', ring = 0, hidden = 0
   for (; frames < 60 * 120 && !show.done; frames++) {
     show.step(1 / 60)
     if (show.cues.includes('cut') || show.cues.includes('open')) shots++
@@ -103,22 +126,97 @@ for (const [id, split, wild] of [['brekka', false, false], ['hraun', true, false
     cam.updateMatrixWorld()
     const { x, y, z } = cam.position, at = show.chapter.kind + ' ' + show.kind
     assert.ok(Number.isFinite(x + y + z + cam.fov) && cam.fov > 3 && cam.fov < 80, at)
-    assert.ok(y > land.height(x, z) - .4 || show.kind === 'board' || show.kind === 'back', at + ' stands in the ground')
+    assert.ok(y > land.height(x, z) - .4, at + ' stands in the ground')
+    assert.ok(show.glare > .1 && show.glare <= 1, at + ' takes ' + show.glare + ' of the lamps')
     const sharp = takeFocus()!
     assert.ok(sharp.at > .3 && sharp.lens > 0)
     models.forEach((m, i) => {
       local.copy(cam.position)
       m.root.worldToLocal(local)
-      if (show.kind !== 'edge' && show.kind !== 'lamps' && show.kind !== 'line') assert.ok(Math.abs(local.x) > .9 || Math.abs(local.z) > 2 || local.y > 1.5 || local.y < 0, at + ' films from inside car ' + i)
+      // Three metres from its panels, and from the flame behind it.
+      const tall = show.state.racers[i].car.id === 'massey' ? 2.7 : 1.5
+      const away = Math.hypot(Math.max(0, Math.abs(local.x) - .9), Math.max(0, -local.z - 2.3, local.z - 4.3), Math.max(0, local.y - tall, -local.y))
+      if (away < near) { near = away; nearest = at + ' ' + away.toFixed(2) + ' m from car ' + i }
     })
+    if (show.kind === 'ring') {
+      const car = models[show.cut.car].root, way = car.position.clone().addScaledVector(local.set(0, 1, 0).applyQuaternion(car.quaternion), .9).sub(cam.position)
+      sight.far = way.length() - 1.5
+      sight.set(cam.position, way.normalize())
+      ring++
+      if (sight.intersectObject(road).length) hidden++
+    }
     // Whoever it is about is in the picture.
     local.copy(models[show.cut.car].root.position).project(cam)
     if (local.z < 1 && Math.abs(local.x) < 1.25 && Math.abs(local.y) < 1.25) seen++
   }
   assert.ok(show.done)
+  assert.ok(near > 2.8, nearest)
+  if (chapters.some(c => c.kind === 'ring')) assert.ok(ring > 60 && hidden / ring < .1, 'behind the road of the ring in ' + hidden + ' of ' + ring + ' pictures')
   assert.equal(shots, chapters.reduce((n, c) => n + c.cuts.length, 0))
   assert.ok(seen / frames > .7, 'in the picture ' + (seen / frames).toFixed(2))
   assert.equal(JSON.stringify(race.racers.map(r => [r.distance, r.lateral, r.finished])), before, 'the race itself has not moved')
+})
+
+test('the crew looks for him where he is: over a jump and all the way round a ring', () => {
+  let high = 0
+  for (const track of racingTracks.filter(t => ['brekka', 'saebol', 'hals', 'airport'].includes(t.id))) {
+    const land = terrainFor(track), frame = makeTrackFrame(), pose = makeJumpPose(), seen = new T.Vector3(), up = new T.Vector3()
+    let distance = 0
+    const tape = { pose: (_: number, __: number, at: ReturnType<typeof spot>) => Object.assign(at, { distance, lateral: 1, speed: 45, stand: NaN }) } as unknown as RaceTape
+    const scout = new Scout({ track, height: (x, z) => land.height(x, z), sun: skyDirection(track, 'day'), tape })
+    for (const { kind, start, span } of coursePieces(track)) if (kind === 'air' || kind === 'orbit') for (distance = start + 1; distance < start + span; distance += 7) {
+      track.at(distance, frame)
+      const road = frame.position.y
+      stuntFrame(track, distance, 1, 45, frame, pose)
+      const real = frame.position.clone().add(frame.right).addScaledVector(up.crossVectors(frame.right, frame.forward), .8)
+      assert.ok(scout.where(0, 0, seen).distanceTo(real) < .01, track.id + ' ' + kind + ' ' + distance.toFixed(0))
+      high = Math.max(high, real.y - road)
+    }
+  }
+  assert.ok(high > 25, 'up there: ' + high.toFixed(0) + ' m')
+})
+
+test('no lens on legs stands behind a board at a lip or at the foot of a gantry, and none looks through one', () => {
+  for (const track of racingTracks.filter(t => ['brekka', 'saebol', 'hals', 'airport'].includes(t.id))) {
+    const land = terrainFor(track), scout = new Scout({ track, height: (x, z) => land.height(x, z), sun: skyDirection(track, 'day'), tape: undefined as unknown as RaceTape })
+    const places = [...rampDecks(track).map(({ start, end }) => [start + jumpLip * (end - start) - .45, rampHalf(track, start) + 1.3]), ...trickPlaces(track).map(({ spec }) => [spec.start - 84, track.width / 2 + 5.1])]
+    assert.ok(places.length > 1, track.id)
+    for (const [distance, out] of places) for (const side of [-1, 1]) {
+      const { position, right, forward } = track.at(distance), foot = position.clone().addScaledVector(right, side * out)
+      const eye = foot.clone().addScaledVector(right, side * 2).addScaledVector(forward, -2)
+      assert.equal(scout['free'](eye.x, eye.z), false, track.id + ' a lens at the mast at ' + distance.toFixed(0))
+      const from = foot.clone().addScaledVector(right, side * 12), over = foot.clone().addScaledVector(right, -side * 9)
+      from.y = over.y = position.y + 5
+      assert.equal(scout['clear'](from, [over]), 0, track.id + ' looks through the mast at ' + distance.toFixed(0))
+    }
+  }
+})
+
+test('no replay lens looks through an arrow board from behind, or up at the underside of a ring', () => {
+  for (const track of racingTracks.filter(t => ['brekka', 'saebol', 'hals', 'airport'].includes(t.id))) {
+    const land = terrainFor(track), scout = new Scout({ track, height: (x, z) => land.height(x, z), sun: skyDirection(track, 'day'), tape: undefined as unknown as RaceTape })
+    let bends = 0
+    for (let d = 40; d < track.length - 40; d += 20) {
+      const { position, right, curvature } = track.at(d), side = -Math.sign(curvature)
+      if (Math.abs(curvature) < .0065 || track.id === 'airport' && runwayFraction(track, d)) continue
+      const eye = position.clone().addScaledVector(right, side * (track.width / 2 + 10)), car = position.clone()
+      eye.y = position.y + .7; car.y += .8
+      assert.equal(scout['clear'](eye, [car]), 0, track.id + ' sees through a board at ' + d)
+      assert.equal(scout['free'](position.x + right.x * side * (track.width / 2 + 3.2), position.z + right.z * side * (track.width / 2 + 3.2)), false, track.id + ' stands among the boards at ' + d)
+      bends++
+    }
+    assert.ok(bends > 3, track.id + ' has ' + bends + ' bends')
+    for (const { strip } of scout['decks']) {
+      // Where the road is three metres and more off the ground.
+      const high = strip.findIndex(([a, b]) => (a.y + b.y) / 2 - land.height((a.x + b.x) / 2, (a.z + b.z) / 2) > 3), [a, b] = strip[high]
+      const across = b.clone().sub(a).setY(0).normalize(), car = a.clone().add(b).multiplyScalar(.5), low = b.clone().addScaledVector(across, 12), level = low.clone()
+      car.y += .8
+      low.y = car.y - 3
+      level.y = car.y + 1.5
+      assert.equal(scout['through'](low, [car], strip), 0, track.id + ' films the ring from under it')
+      assert.equal(scout['through'](level, [car], strip), 1, track.id)
+    }
+  }
 })
 
 test('a replay goes on at a press and stops at another', () => {

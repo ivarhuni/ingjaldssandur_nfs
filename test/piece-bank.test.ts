@@ -4,7 +4,7 @@ import * as T from 'three'
 import { courseCard } from '../src/course-cards'
 import { checkCourse, formatCourseReport, limitsFor } from '../src/course-rules'
 import { courseGenerations } from '../src/family-circuits'
-import { bankContact, bankCues, bankKind, bankLayout, bankSection, bankSettings, bankShoulder, bankSpans, bankSurface, type BankProfile } from '../src/piece-bank'
+import { bankContact, bankKind, bankLayout, bankSection, bankSettings, bankShoulder, bankSpans, bankSurface, type BankProfile } from '../src/piece-bank'
 import { bankBudgets, bulbWave, makeBankArt, plankDust } from '../src/piece-bank-art'
 import { makePiecePose, validatePiece, type ArtContext, type PieceArt, type PieceSpec } from '../src/set-piece'
 import { makeTrackFrame, racingTracks } from '../src/tracks'
@@ -198,30 +198,6 @@ test('the wall and the berm rise under their bend nearby, no faster than a ramp 
   assert.equal(layout.bend, Math.min(1 / 250, .8 * layout.tightest))
   // Rounding takes at most a little off the peak of each side's lean.
   for (const rise of layout.rise) assert.ok(Math.max(...rise) > .9, 'peak ' + Math.max(...rise))
-})
-
-test('bankCues names each profile\'s moments as span fractions', () => {
-  const wall = sample('wall'), pipe = sample('pipe'), berm = sample('berm')
-  const [on, off] = bankCues(wall.track, wall.spec)
-  assert.deepEqual(on, {name: 'wall', at: 0})
-  assert.equal(off.name, 'wall-off')
-  // The exit ramp starts where the wall last stands at full height.
-  const layout = bankLayout(wall.track, wall.spec), after = wall.spec.start + off.at * wall.spec.span
-  assert.ok(Math.abs(bankSection(layout, after).right + bankSection(layout, after).left - layout.angle) < 1e-9)
-  assert.ok(bankSection(layout, after + 2).right + bankSection(layout, after + 2).left < layout.angle)
-  assert.deepEqual(bankCues(pipe.track, pipe.spec).map(c => c.name), ['wall', 'swing-left', 'swing-right', 'swing-left', 'swing-right'])
-  assert.deepEqual(bankCues(pipe.track, pipe.spec).slice(1).map(c => c.at), [1 / 8, 3 / 8, 5 / 8, 7 / 8])
-  // At a swing-left the trough lies right of the centre line, so a car
-  // on the centre line climbs the left wall.
-  assert.ok(roll(pipe.track, pipe.spec, pipe.spec.start + pipe.spec.span / 8, 0) < 0)
-  const swishes = bankCues(berm.track, berm.spec)
-  assert.ok(swishes.some(c => c.name === 'berm-left') && swishes.some(c => c.name === 'berm-right'))
-  for (const {name, at} of swishes) {
-    const d = berm.spec.start + at * berm.spec.span, outside = name === 'berm-left' ? -1 : 1
-    assert.ok(lift(berm.track, berm.spec, d, outside * 9) > .5, name + ' at ' + at)
-  }
-  assert.ok(swishes.every((c, i) => !i || c.at >= swishes[i - 1].at))
-  assert.deepEqual(bankKind.cues, [{name: 'wall', at: 0}])
 })
 
 test('the pipe swings a car held on the centre line up each wall in turn', () => {

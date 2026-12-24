@@ -13,7 +13,6 @@ import { EngineDriver } from './engine-driver'
 import { BackupMotor } from './engine-loops'
 import { RivalPack } from './engine-pack'
 import { engineSpecs, voiceOf, type EngineVoice } from './engine-specs'
-import { Tings, ting } from './ting'
 import { BodySound } from './body-knocks'
 import { GroundSound, type Footing } from './ground-sound'
 import type { ImpactKind, ImpactMaterial, ImpactSurface } from './impact-kit'
@@ -60,7 +59,6 @@ export class Road {
   // Tyres, stones, snow, water, wind and the body on a rail.
   readonly ground: GroundSound
   private readonly body: BodySound
-  private readonly tings?: Tings
   private readonly cues: RaceFoley
   private readonly stunts?: StuntSound
   private playStunts = false
@@ -84,6 +82,8 @@ export class Road {
   private backup?: BackupMotor
   private stopped=false
   private driving=false
+  // The rider got off: no engine and no wheels until somebody drives again.
+  private parked=false
   private readonly rivalLevel: GainNode
   private readonly joints?: DescentTyres
   private load = 0
@@ -126,9 +126,7 @@ export class Road {
     })
     this.ground=new GroundSound(s,this.outside,race,{onCourse,wet,winter})
     if (onCourse) this.passing = new Passing(s,bed,race.track,winter)
-    // Two people on one sofa hear a bell once.
     this.body=new BodySound(s,bed,race.player.car)
-    if (onCourse) this.tings=new Tings(race.track)
     this.induction = Induction.for(race)
     // The diesel's first boost schedules a casing knock. Synthesize it
     // once during engine setup, before the driver opens the bottle.
@@ -214,7 +212,6 @@ export class Road {
     this.studio.impacts.silence(t)
     this.pack.stop(t+.25)
     this.ground.stop(t)
-    this.body.stop(t+.25)
     this.stunts?.stop(t)
     this.toys?.stop(t)
     this.breathe(0, t)
@@ -240,7 +237,7 @@ export class Road {
     this.pack.mode(this.driving,this.studio.ctx.currentTime)
     this.ground.mode(this.driving)
     smooth(this.bus.gain, scene === 'race' ? 1 : 0, this.studio.ctx.currentTime, .04)
-    smooth(this.motors.gain, scene === 'race' ? this.seat ? Math.SQRT1_2 : 1 : 0, this.studio.ctx.currentTime, .04)
+    smooth(this.motors.gain, scene === 'race' && !this.parked ? this.seat ? Math.SQRT1_2 : 1 : 0, this.studio.ctx.currentTime, .04)
     smooth(this.prizes.gain, scene === 'race' ? 1 : 0, this.studio.ctx.currentTime, .04)
     smooth(this.booms.gain, scene === 'race' ? 1 : 0, this.studio.ctx.currentTime, .04)
     // A paused, photographed or finished race keeps no impact tails to resume into.
@@ -301,6 +298,10 @@ export class Road {
   // view: 0 behind the car, 1 on the bumper. inside: 1 behind the wheel.
   update(dt: number, photo: boolean, view = 0, footing?: Footing, location?: import('./field-session').FieldPlace, inside = 0) {
     if (photo) return
+    if (!!location?.parked !== this.parked) {
+      this.parked = !this.parked
+      smooth(this.motors.gain, this.parked ? 0 : this.seat ? Math.SQRT1_2 : 1, this.studio.ctx.currentTime, .35)
+    }
     const {race, studio: s} = this
     const t = s.ctx.currentTime, p = race.player
     const stunt = this.playStunts ? this.stunts?.update(p,dt,t) : undefined
@@ -339,7 +340,6 @@ export class Road {
     // Stones and spray stop as the wheels clear the ground. Only the air is left.
     const lift=footing?.airborne || flying ? 1 : Math.min(1, (race.hop||0)*3)
     this.joints?.update(p, race.drifting, dt, t)
-    if (this.tings?.update(p.distance,p.speed,dt)) ting(s,this.bus,t)
     this.ground.update(t,dt,{contact:1-lift,quiet:t<this.cues.softenTyresUntil,footing})
     // The humps everybody knows after a lap knock at the same place every time.
     if (this.onCourse) {
@@ -347,7 +347,7 @@ export class Road {
       const bump = .35 * (p.heave ?? 0) * (p.heath ?? 0)
       this.sides[0] = up - tip + bump; this.sides[1] = up + tip + bump
     }
-    this.body.update(t,dt,p.speed,race.rpm,this.ground.surface,1-lift,this.onCourse ? this.sides : undefined)
+    this.body.update(t,dt,p.speed,this.ground.surface,1-lift,this.onCourse ? this.sides : undefined)
     if (location?.pack && location.heading !== undefined) {
       this.listener.x = location.x
       this.listener.z = location.z

@@ -7,7 +7,9 @@ import { Race } from '../src/race'
 import { SplitRace } from '../src/split-race'
 import { racingTracks } from '../src/tracks'
 import { powerIcon } from '../src/hud-item-art'
-import { itemTime, type ItemShot } from '../src/race-items'
+import { itemTime, type ItemKind, type ItemShot } from '../src/race-items'
+import { makePocket } from '../src/item-rack'
+import { readFileSync } from 'node:fs'
 
 registerHooks({
   load:(url,context,next)=>url.endsWith('.css') ? {format:'module',source:'',shortCircuit:true} : next(url,context),
@@ -45,7 +47,7 @@ class Panel {
   append(...kids:Panel[]) { this.children.push(...kids) }
 }
 
-function instruments(t:TestContext, track=racingTracks[0]) {
+function instruments(t:TestContext, track=racingTracks[0], level:'rookie'|'club'='rookie') {
   const language=isIcelandic()?'is':'en'
   setLanguage('is')
   const seats:Panel[]=[]
@@ -60,7 +62,7 @@ function instruments(t:TestContext, track=racingTracks[0]) {
     else Reflect.deleteProperty(globalThis,'document')
     setLanguage(language)
   })
-  const a=new Race(track,cars[0],makeTune(cars[0]),false,'rookie')
+  const a=new Race(track,cars[0],makeTune(cars[0]),false,level)
   const {second:b}=new SplitRace(a,makeTune(a.racers[1].car))
   const hud=new SplitHud(new Panel() as unknown as HTMLElement,[{id:'aron',name:'Aron Máni'},{id:'joi',name:'Jói Afi'}])
   const top={controller:'A',use:'V',brakeKey:'Bilslá',rearKey:'B',boostKey:'V Shift',aiming:false}
@@ -76,7 +78,7 @@ function instruments(t:TestContext, track=racingTracks[0]) {
       seats[i].querySelector('[data-nitro]').flags.has('is-active'),
       seats[i].querySelector('[data-drift]').getAttribute('aria-label')]
   }
-  return {a,b,seats,draw,read,top,bottom}
+  return {a,b,seats,draw,read,top,bottom,hud}
 }
 
 test('each driver sees the last-lap flag at their own line',t=>{
@@ -99,7 +101,7 @@ test('each driver sees the last-lap flag at their own line',t=>{
 })
 
 test('each star passenger asks only its own driver for an available nitro hold',t=>{
-  const {a,b,seats,draw,top,bottom}=instruments(t,racingTracks.find(track=>track.id==='alfadalur')!)
+  const {a,b,seats,draw,top,bottom}=instruments(t,racingTracks.find(track=>track.id==='alfadalur')!,'club')
   const keys=seats.map(s=>s.querySelector('[data-comet]'))
   const labels=seats.map(s=>s.querySelector('[data-nitro]'))
   const expect=(first:string,second:string)=>{
@@ -163,6 +165,7 @@ for (const first of [0,1]) test('P'+(first+1)+' at the flag follows the other dr
   assert.equal(seats[last].querySelector('[data-arrival]').hidden,true)
   assert.equal(partner.dataset.racing,'')
   assert.equal(partner.styles.get('--progress'),'0%')
+  assert.match(seats[first].querySelector('[data-medal]').innerHTML,new RegExp('data-place="'+Math.min(4,home.position)+'".*<b>'+home.position+'</b>'))
   chasing.player.distance+=200
   draw()
   assert.equal(partner.styles.get('--progress'),'50%')
@@ -171,6 +174,43 @@ for (const first of [0,1]) test('P'+(first+1)+' at the flag follows the other dr
   draw()
   assert.equal(partner.dataset.racing,undefined)
   assert.ok(seats.every(seat=>seat.querySelector('[data-wait]').hidden))
+})
+
+test('a beginner sees his spare prizes where he picks among them himself, and no empty places',t=>{
+  const {a,b,seats,hud,top,bottom}=instruments(t)
+  assert.ok(a.difficulty==='rookie' && !a.assisted)
+  const row=(i:number)=>seats[i].querySelector('[data-pockets]'), key=(i:number)=>seats[i].querySelector('[data-switch-key]')
+  a.countdown=b.countdown=0
+  const draw=()=>hud.update(a,b,{...top,switchKey:'F'},{...bottom,switchKey:'M'})
+  const fill=(race:Race,...kinds:ItemKind[])=>race.items.player.rack.splice(0,9,...kinds.map((kind,i)=>({...makePocket(kind),event:i})))
+  draw()
+  assert.deepEqual([row(0).hidden,row(1).hidden],[true,true],'nothing in them')
+  fill(a,'turbo','oil')
+  fill(b,'turbo')
+  draw()
+  assert.deepEqual([row(0).hidden,key(0).hidden,row(1).hidden],[false,false,true])
+  const css=readFileSync(new URL('../src/hud-race.css',import.meta.url),'utf8')
+  assert.match(css,/\.split-hud-seat\.hud-calm :is\(\.split-hud-pockets i:empty,/)
+})
+
+test('with nobody at the other pad the ring runs down, and fills again when he drives on',t=>{
+  const {a,b,seats,hud,top,bottom}=instruments(t)
+  const partner=seats[0].querySelector('[data-face-1]')
+  a.player.finished=121
+  b.player.distance=300
+  const ring=(waiting:number)=>{hud.update(a,b,top,bottom,undefined,waiting);return partner.styles.get('--progress')}
+  assert.equal(ring(1),'0%')
+  assert.deepEqual([.9,.5,.1,0].map(ring),['90%','50%','10%','0%'])
+  b.player.distance+=(b.track.laps*b.track.length-300)/2
+  assert.equal(ring(1),'50%')
+})
+
+test('side by side, what stands in the middle of the glass for one stands in the middle of his own half for two',()=>{
+  const css=readFileSync(new URL('../src/split-hud.css',import.meta.url),'utf8'), trick=readFileSync(new URL('../src/trick-hud.css',import.meta.url),'utf8')
+  const side=css.split('\n').filter(line=>line.startsWith('.split-hud:is([data-layout="side"],[data-layout="dynamic"])') && line.includes('var(--cx)')).join('\n')
+  const middle=trick.split('\n').filter(line=>line.includes('left:50%')).map(line=>line.slice(0,line.indexOf('{')))
+  assert.deepEqual(middle,['.trick-call','.trick-stamp'])
+  for(const name of [...middle,'.trick-more','.split-hud-start'])assert.ok(side.includes(name),name)
 })
 
 test('split drift shows the local action and lights only the source of thrust',t=>{
@@ -197,8 +237,17 @@ test('split drift shows the local action and lights only the source of thrust',t
   assert.deepEqual(read(1),['banked',false,false,'Skrið · Haltu gjöfinni ×1'])
 })
 
+// A beginner gets no small tag at the dial for a hop, and at Flugvöllur nobody does: the great key asks there.
+for(const [id,level] of [['hals','rookie'],['airport','rookie'],['airport','club']] as const) test('no small tag at the dial for a hop: '+id+', '+level,t=>{
+  const {a,b,draw,read}=instruments(t,racingTracks.find(track=>track.id===id)!,level)
+  a.countdown=b.countdown=0
+  a.padHop!.cue=b.padHop!.cue='hop'
+  draw()
+  assert.deepEqual([read(0)[0],read(1)[0]],[undefined,undefined])
+})
+
 test('each seat sees its own gold flags, tap key and reward without hiding a charged slide',t=>{
-  const {a,b,seats,draw,read}=instruments(t)
+  const {a,b,seats,draw,read}=instruments(t,racingTracks[0],'club')
   const pad=(i:number)=>seats[i].querySelector('[data-pad]')
   const key=(i:number)=>seats[i].querySelector('[data-handbrake]')
   a.padHop!.cue='flags'

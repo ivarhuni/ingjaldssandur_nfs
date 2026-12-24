@@ -207,8 +207,6 @@ export const reactionSpec:Readonly<Record<ReactionClass,ReactionSpec>> = {
 export const heavyLock = .7
 export const lockFor = (reaction:ReactionClass, assisted:boolean, heavy=false) =>
   assisted ? 0 : reactionSpec[reaction].lock*(heavy ? heavyLock : 1)
-// Assisted drivers lose 0.55 of the speed an unassisted driver loses.
-export const assistedLoss = .55
 
 // A Massey shows its driver and the Surtur 900 its rider. Those vehicles
 // never go upside down.
@@ -375,9 +373,6 @@ export const localBoomReach = 40
 export const boomMoment = (kind:ItemKind):ImpactMoment => {
   const size=boomSound[kind] ?? blastSizes[kind]?.size
   return size==='L' ? 'boomL' : size==='M' ? 'boomM' : 'pop'
-}
-export function boomDistance(distance:number, causedByLocalSeat:boolean) {
-  return causedByLocalSeat ? Math.min(distance,localBoomReach) : distance
 }
 // A quiet blast sounds 6 dB down (§2.6): the intensity whose impact gain is
 // half the full one, as far as the quietest impact allows. TrackPowers and

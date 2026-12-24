@@ -11,7 +11,6 @@ export class GoggleSeal {
   readonly root=new T.Group()
   private readonly head=new T.Group()
   private readonly pose:T.InstancedBufferAttribute
-  private readonly kit:T.Mesh
   constructor() {
     this.root.name='Crash | seal'
     this.root.visible=false
@@ -33,7 +32,7 @@ export class GoggleSeal {
     }
     p.bar(brass,.012,[-.03,.004,.10],[.03,.004,.10],6)
     p.pipe(leather,.022,Array.from({length:13},(_,i)=>{const an=lerp_(-2.55,2.55,i/12)+Math.PI;return [Math.sin(an)*.148,.012,Math.cos(an)*.150-.055] as [number,number,number]}),40)
-    this.kit=p.finish(this.head,'Crash | goggles',new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.15}))
+    p.finish(this.head,'Crash | goggles',new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.15}))
     const scarf=new Parts(), red=0xe0302a
     for(const [n,r] of [.185,.200].entries())scarf.pipe(n?0xfff3d9:red,.042,Array.from({length:17},(_,i)=>{const an=i/16*tau;return [Math.sin(an)*r,-.21-.055*n,Math.cos(an)*r-.10] as [number,number,number]}),48)
     scarf.box(red,[.10,.26,.035],[.13,-.40,.10],.012,.25);scarf.box(0xfff3d9,[.102,.05,.037],[.13,-.49,.077],.01,.25)

@@ -38,6 +38,7 @@ class ElementStub extends EventTarget {
   getContext() {return null}
   hasAttribute() {return false}
   toggleAttribute() {}
+  replaceChildren() {}
   remove() {this.removed=true}
 }
 
@@ -171,7 +172,7 @@ test('the garage kit changes the looks only: each kit drives a chapter in the sa
   }
 })
 
-test('the beach drive lands only the first two sacks and transfers one matching slot at a time',t=>{
+test('the beach drive lands all but the last sack on the open trailer and transfers one matching slot at a time',t=>{
   storyPanel(t)
   const chapter=storyBook.find(c=>c.id==='rubbish')!
   const car=cars.find(c=>c.id===chapter.car)!
@@ -191,29 +192,29 @@ test('the beach drive lands only the first two sacks and transfers one matching 
     const {story}=mode
     const sacks=root.getObjectsByProperty('name','Tied sack')
     const bags=root.getObjectsByProperty('name','Heim · tied bag')
-    assert.equal(sacks.length,3)
-    assert.equal(bags.length,3)
+    assert.equal(sacks.length,5)
+    assert.equal(bags.length,5)
     assert.ok(sacks.every(s=>!s.visible))
     const input={throttle:1,steer:0,brake:0,clutch:0,boost:false,handbrake:false,
       shiftUp:false,shiftDown:false,reset:false,helper,item:false}
     while(story.phase==='intro')mode.advance()
-    const ledger=[0],heights:number[][]=[[],[],[]]
+    const ledger=[0],heights:number[][]=[[],[],[],[],[]]
     let page=false,replayed=false
-    for(let n=0;n<60*90 && story.phase==='drive';n++) {
+    for(let n=0;n<60*150 && story.phase==='drive';n++) {
       input.item=early && story.canHelp
       const before=story.cargo
       mode.update(1/60,input)
       const count=sacks.filter(s=>s.visible).length
       if(count!==ledger.at(-1))ledger.push(count)
       for(const [i,sack] of sacks.entries()) {
-        const aboard=story.step===0?i<story.target:story.cargo>0&&story.progress<=(i+.5)/3
+        const aboard=story.step===0?i<story.target:story.cargo>0&&story.progress<=(i+.5)/5
         assert.equal(sack.visible,aboard,'trailer slot '+i)
         assert.equal(bags[i].visible,!aboard,'shore or skip slot '+i)
         if(!motion||story.step||i!==story.target-1)assert.equal(sack.position.y,0)
       }
       if(story.cargo>before) {
         const sack=sacks[before]
-        assert.equal(sack.position.y,motion&&before<2?.43:0)
+        assert.equal(sack.position.y,motion&&before<4?.43:0)
         if(sack.position.y){
           assert.ok(sack instanceof Mesh)
           sack.geometry.computeBoundingBox()
@@ -233,7 +234,7 @@ test('the beach drive lands only the first two sacks and transfers one matching 
         }
       }
       if(story.game){
-        assert.equal(count,3,'the final sack is already aboard under the page')
+        assert.equal(count,5,'the final sack is already aboard under the page')
         page=true
       } else if(page && !replayed) {
         assert.ok(story.replayPage())
@@ -242,15 +243,39 @@ test('the beach drive lands only the first two sacks and transfers one matching 
     }
     assert.equal(story.phase,'outro')
     assert.ok(page&&replayed)
-    assert.equal(chimes,4)
-    assert.deepEqual(ledger,[0,1,2,3,2,1,0])
-    if(motion)for(const h of heights.slice(0,2)){
+    assert.equal(chimes,6)
+    assert.deepEqual(ledger,[0,1,2,3,4,5,4,3,2,1,0])
+    if(motion)for(const h of heights.slice(0,4)){
       assert.ok(h[8]>.28 && h[8]<h[0])
       assert.ok(h[17]<.015 && h[23]>.05 && h[23]<.06)
       assert.ok(h.slice(30).every(y=>y===0))
     }
     mode.dispose()
   }
+})
+
+test('when a song ends the page, the two of the closing picture stand nowhere a second time',t=>{
+  storyPanel(t)
+  const chapter=storyBook.find(c=>c.id==='bonfire')!
+  const car=cars.find(c=>c.id===chapter.car)!
+  const root=new Group()
+  let ends=0
+  const mode=new Story({root,car,track:road624,winter:chapter.winter,light:chapter.light,motion:true,
+    tune:makeTune,ground:drivingSurface(road624),hud:{appendChild(){}} as unknown as HTMLElement,
+    draw(){},trick(){},end(){ends++}},chapter,false)
+  const input={throttle:1,steer:0,brake:0,clutch:0,boost:false,handbrake:false,
+    shiftUp:false,shiftDown:false,reset:false}
+  const pair=root.getObjectByName('Heim · parked family')!
+  while(mode.story.phase==='intro')mode.advance()
+  for(let n=0;n<60*200 && !(mode.story.phase==='outro'&&pair.visible);n++)mode.update(1/60,input)
+  assert.equal(pair.visible,true)
+  // This is how the verse at the fire closes the page.
+  mode.story.close()
+  mode.update(1/60,input)
+  assert.equal(ends,1)
+  assert.equal(pair.visible,false)
+  assert.equal(mode['model'].root.visible,true,'their car is there for the dance')
+  mode.dispose()
 })
 
 test('alone there is one key sign on the glass, the pedal, also while a sheep could be called',t=>{

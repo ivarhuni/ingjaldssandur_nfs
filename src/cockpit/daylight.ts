@@ -14,8 +14,6 @@ import { openness, type Pane } from './trim'
 /** In place of a line in the book: a thing that stands on the dash, wherever that is. */
 export const onDash=-2
 
-/** The windows by the side they are on: ahead, left, right, behind and above. */
-export const sides=5
 const wide=1024
 
 /** One mesh of trim: still parts throw shade, others only take light. */

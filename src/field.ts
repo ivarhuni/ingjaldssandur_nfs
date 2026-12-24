@@ -16,8 +16,9 @@ export interface FieldContext {
   itemHeld?(): boolean
   lan?: import("./lan").LanRace
   /** The key for an action; seat names one seat's key in a pair (StoryControls.label). */
-  hint?(action:"item"|"boost"|"reset"|"brake"|"handbrake"|"throttle"|"shiftUp"|"shiftDown", seat?:'driver'|'helper'): string
-  chime?(frequencyHz:number):void
+  hint?(action:"item"|"boost"|"reset"|"brake"|"handbrake"|"throttle"|"steer"|"shiftUp"|"shiftDown", seat?:'driver'|'helper'): string
+  /** One soft struck note, now or so many seconds from now. */
+  chime?(frequencyHz:number, after?:number):void
   horn?(voice:import('./story-horn').HornVoice):void
   driverHero?():"aron"|"joi"
   /** The profile driver's id, for portrait art on the player's own vehicle. */
@@ -66,8 +67,8 @@ export interface FieldContext {
   /** Single effects on the road share the scene shelf without taking its voice. */
   sceneCue?(name:import('./scene-cues').SceneCueName|import('./kid-voices').KidCue,at?:import('./scene-sound').CueAt):import('./scene-sound').HeldCue|undefined
   prepareCue?(name:import('./scene-cues').SceneCueName|import('./kid-voices').KidCue,at?:import('./scene-sound').CueAt):void
-  /** Keep the last two lines for the finale when driving the tenth chapter. */
-  holdRally?:boolean
+  /** This visit is the next step of the story, and not one from the map or played again. */
+  onTrail?:boolean
   /** Opener selected for this visit, in the world or just played on the trail. Absent on retry or replay. */
   sagaOpening?:string
   /** Final car pose of the film just cut to this drive, before its set retired. */
@@ -88,9 +89,11 @@ export interface FieldContext {
   /** seats: a local pair's result, one row per seat, the better placed first. */
   end(summary:string, score?:number, seats?:readonly FieldSeatResult[]): void
   prepareCraft?(root:import('three').Group): ((x:number,z:number)=>void)|void
+  /** No grass over the instances of this mesh, from now on: ground that people dig up (src/earth-site.ts). */
+  dugUp?(node:import('three').InstancedMesh): void
   flightCue?(name:string): void
-  /** Plays a line of src/story-voices by its id, after the ones already waiting. */
-  say?(cue:string): void
+  /** Plays a line of src/story-voices by its id, after the ones already waiting: over the handset, unless radio is false. */
+  say?(cue:string, radio?:boolean): void
   /** Calls TF-LÓA (src/rescue-call.ts). Put the vehicle where it should come back to first. False when nobody can come. */
   rescue?(call:import('./rescue-call').RescueCall): boolean
   /** She has the car, and the players wait for the road. */

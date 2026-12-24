@@ -15,12 +15,12 @@ import type { Track, Vehicle } from './types'
 export const prizeColour = (lane: number) => lane < 0 ? 0x1cbeff : lane > 0 ? 0xff4438 : 0xffac18
 const frame = makeTrackFrame()
 const ahead = 110, astern = 30
-/** The lamps of the start on the cars that wait under them (show/start-line.ts paints them on the road itself). */
+/** The lamps of the start on the cars that wait under them: a breath of it, or the whole road turns red, amber and green. */
 const signals = [0xff2a1a, 0xffa21a, 0x2cff7a] as const
 function startGlow(track: Track, countdown: number, time: number) {
   const { lit, colour } = startLamps(countdown, time)
   if (!lit || time > 4) return
-  const { out } = mastAt(track), power = .36 * lit * (1 - T.MathUtils.smoothstep(time, .8, 4))
+  const { out } = mastAt(track), power = .13 * lit * (1 - T.MathUtils.smoothstep(time, .8, 4))
   for (const station of masts) {
     const { position: { x, y, z }, right } = track.at(station, frame)
     for (const side of [-1, 1]) lampField.add(x + right.x * side * out, y + 2.5, z + right.z * side * out, 10, signals[colour], power)

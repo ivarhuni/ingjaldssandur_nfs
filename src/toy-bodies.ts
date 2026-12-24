@@ -9,7 +9,7 @@ export type ShapeKind = typeof Shape[keyof typeof Shape]
 const pull = 13.5
 const per = 32
 // The columns of a body.
-const P = 0, Q = 3, V = 7, W = 10, HALF = 13, SHAPE = 16, BOUNCE = 17, GRIP = 18, DRAG = 19, REST = 20, AGE = 21, HIT = 22, WEIGHT = 23, REACH = 24, ROLL = 25, TOUCH = 26, SOFT = 27
+const Q = 3, V = 7, W = 10, HALF = 13, SHAPE = 16, BOUNCE = 17, GRIP = 18, DRAG = 19, REST = 20, AGE = 21, HIT = 22, WEIGHT = 23, REACH = 24, ROLL = 25, TOUCH = 26
 export const State = { Free: 0, Live: 1, Asleep: 2, Held: 3 } as const
 
 /** A machine that shoves: its middle on the ground, the way it points, its speed, half its width and length, its height. */

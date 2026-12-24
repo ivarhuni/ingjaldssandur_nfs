@@ -1,11 +1,12 @@
 import type { Group, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
-import { MissionCut, type CutOptions, type FilmOptions, type KitShot } from './mission-cut'
+import { MissionCut, type CutOptions, type FilmOptions, type KitShot, type Stand } from './mission-cut'
 import { MissionGuide } from './mission-guide'
 import { ArrivalHands, IdleHands } from './mission-hands'
 import { MissionHost, type Speaker } from './mission-host'
 import { LensTheatre, type Wipe } from './mission-lens'
 import { MissionWin, flavours, type Flavour, type Win } from './mission-win'
 import { houseGap } from './mission-ground'
+import { takeFocus } from './focus'
 import type { View } from './cutscene-camera'
 import type { FieldContext } from './field'
 import type { MissionGroup } from './missions/mission'
@@ -104,7 +105,7 @@ export class MissionKit {
       this.theatre=new LensTheatre()
       this.theatre.stock([...new Set([...this.flavour.wipes,...house.group?['page' as const]:[]])])
     }
-    this.cuts=new MissionCut(ctx.ground,{theatre:this.theatre,keep:()=>this.keep(),wipes:this.flavour.wipes,pick:()=>this.pick?.(),
+    this.cuts=new MissionCut((x,z)=>ctx.ground(x,z),{theatre:this.theatre,keep:()=>this.keep(),wipes:this.flavour.wipes,pick:()=>this.pick?.(),
       swish:(kind,seconds)=>house.sound?.swish?.(kind,seconds),mark:()=>this.dress(),gap:seen?houseGap(ctx.track):undefined})
     this.host=new MissionHost(this.layer,ctx)
     this.guide=new MissionGuide(this.layer,ctx)
@@ -152,10 +153,9 @@ export class MissionKit {
     this.guide.clear()
     this.house.won?.(win.score)
     if(!this.party) {this.house.card?.(win.summary,win.score);return}
-    this.cuts.resting=true
     this.house.sound?.still?.(true)
     this.party.start(win,this.driver,()=>this.house.card?.(win.summary,win.score))
-    if(this.flavour.dissolve)this.cuts.dissolve()
+    if(this.flavour.dissolve||win.dissolve)this.cuts.dissolve()
     this.dress()
   }
 
@@ -165,8 +165,14 @@ export class MissionKit {
     if(phase!=='intro')this.cuts.stay()
     this.dress()
   }
+  /** Where they dance after ctx.end, for a mission whose own ending stands in the way of the title. */
+  floor?:Stand
+  /** What lives on around them while they dance and stand there: a fire burns. */
+  alive?:(dt:number)=>void
+  /** Their dance begins with a short dissolve: the ending is a film whose lens has the machine between itself and them. Call wipes('fade') first. */
+  dissolve=false
   /** ctx.end of a mission that knows nothing of the kit. */
-  finish(summary:string,score?:number) {this.still=true;this.win({summary,score})}
+  finish(summary:string,score?:number) {this.still=true;this.win({summary,score,at:this.floor,dissolve:this.dissolve})}
   /** The mission does not draw any more, so the kit does. */
   still=false
   /** Before the mission's update. Returns the seconds the mission may use. */
@@ -180,6 +186,7 @@ export class MissionKit {
     this.guide.frame(dt,this.playing&&!this.host.busy)
     this.party?.frame(dt,pressed)
     this.dress()
+    if(this.still)this.alive?.(dt)
     if(this.still&&this.party)this.draw(this.cuts.asked.eye,this.cuts.asked.aim,this.cuts.asked.fov,dt,this.driver,0)
     return arriving?Math.min(dt,standing):dt
   }
@@ -202,6 +209,8 @@ export class MissionKit {
     // The celebration has a lens of its own: where the mission would look now is neither a flight nor a change of place.
     const view:View=this.party?.on?this.party.view(this.cuts.rest(eye,aim,fov),dt):this.cuts.view(eye,aim,fov,dt,driver)
     this.cuts.shown(view)
+    // The mission set the sharp stretch for its own view. From anywhere else all is sharp.
+    if(view.eye.distanceToSquared(eye)>1)takeFocus()
     this.send(view.eye,view.aim,view.fov,dt,driver??(this.still?this.driver:undefined),this.speed)
     const {theatre}=this
     if(!theatre)return

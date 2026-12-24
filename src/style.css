@@ -102,7 +102,6 @@ footer {bottom:4.65vh;gap:1.5em;text-shadow:0 1px 8px #001126cc}
 .specs div {display:flex;flex-direction:column;gap:.4em;font:700 .8em/1 var(--body);color:#b4c9da;text-transform:uppercase;letter-spacing:.11em}
 .specs b {font:700 2.1em/1 var(--display);color:white;letter-spacing:0;text-transform:none}
 .specs small {font-size:.65em}
-.tuning {margin-bottom:1.35vh}
 .adjust,.locked,.record {height:5.68vh;min-height:2em;color:#c3d6e2;border-top:1px solid #9ec5db38;padding-left:.6em;text-align:left}
 .adjust strong,.record strong {display:flex;align-items:center;justify-content:flex-end;height:100%;font:700 1.16em var(--display);color:#fff;text-transform:uppercase;letter-spacing:.04em}
 .adjust i {height:100%;width:2.1em;color:#91aabe}
@@ -232,7 +231,6 @@ footer {bottom:4.65vh;gap:1.5em;text-shadow:0 1px 8px #001126cc}
 
 .hints.driving {position:absolute;pointer-events:none;background:#04101edb;padding:1em 1.3em;font-weight:600}
 .hints.driving[hidden] {display:none}
-[data-screen="race"] .driving {left:50%;bottom:5%;transform:translateX(-50%)}
 [data-screen="pause"] .driving {right:var(--pad);top:50%;transform:translateY(-50%);display:grid;grid-template-columns:1fr 1fr}
 [data-screen="race"] #flash:not(:empty) {left:auto;right:3.3vw;transform:none;top:23vh}
 @media(max-aspect-ratio:6/5),(max-width:760px) {

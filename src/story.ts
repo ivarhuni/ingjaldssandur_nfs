@@ -10,8 +10,10 @@ import { grassTracks } from './grass-tracks'
 import { feedTracks, woodTracks } from './story-feed-tracks'
 import { fieldSpray } from './field-spray'
 import { Shadows } from './shadows'
-import { StoryPlay } from './story-play'
+import { munches, StoryPlay } from './story-play'
 import { StoryHud } from './story-hud'
+import { notes, pitches, stroke } from './story-song'
+import { storyFloor } from './story-floor'
 import { pageWipes } from './mission-house'
 import { lineSeconds, storyVoiceId } from './story-voice'
 import { StoryWorld } from './story-world'
@@ -68,10 +70,14 @@ export class Story implements FieldMode {
     if(chapter.id==='snowmobile')this.ride=[{...ctx.car,voice:'sled'},tune]
     this.story=new StoryPlay(chapter,resume,()=>ctx.trick?.(0,.6,0),
       undefined,ctx)
+    if(chapter.id==='bonfire')for(const fret of pitches)ctx.prepareCue?.('strum',stroke(notes[fret]))
+    if(chapter.id==='feed')for(const munch of munches)ctx.prepareCue?.('crunch',munch)
     this.run=storyBody(land,chapter,ctx.car)
     this.story.place(this.run)
     this.camera=framing(chapter.id)
     this.model=makeStoryVehicle(ctx.car,tool==='none'?tune:{...tune,wing:false,neon:false},tool,ctx.ground,ctx.driverHero)
+    // The rally car comes home from the road whole and red, with no straws through its roof.
+    if(chapter.id==='rally')this.model.clean=true
     if(tool!=='snowmobile')dressSagaCar(ctx.car,this.model,chapter.id)
     ctx.prepareVehicle?.(this.model)
     Shadows.prepare(this.model.root)
@@ -95,13 +101,13 @@ export class Story implements FieldMode {
       Object.assign(this.run,ctx.sagaHandoff)
       this.story.enter(this.run,chapter.intro.map((_,i)=>'sheep-intro-'+(i+1)))
     }
-    const pass=pageWipes[chapter.id]
-    if(pass&&ctx.kit) {
-      let ending=false
+    if(ctx.kit) {
+      let pass=pageWipes[chapter.id]
       ctx.kit.pick=()=>{
-        if(ending||this.story.phase!=='outro')return 'fade'
-        ending=true
-        return pass
+        if(this.story.phase!=='outro')return 'fade'
+        const wipe=pass??'fade'
+        pass=undefined
+        return wipe
       }
     }
     this.draw(0)
@@ -163,6 +169,9 @@ export class Story implements FieldMode {
     ctx.draw(eye,aim,fov,dt,model,speed)
   }
 
+  /** The place lives on while a beat of the season has the lens: a fire burns, a flag waves. */
+  live(dt:number) {this.scene.update(dt,this.run)}
+
   /** A film is showing, and the drive, its panels and its lines wait. */
   get filming() {return !!this.film}
   private show(film:Film) {
@@ -195,7 +204,15 @@ export class Story implements FieldMode {
   private finish() {
     if(!this.ended && this.story.phase==='done') {
       this.ended=true
+      // The two of the closing picture dance now, and stand nowhere else.
+      this.cinema?.hide()
       this.ctx.parkMotor?.()
+      const {kit}=this.ctx
+      if(kit) {
+        const {id}=this.story.chapter
+        kit.floor=storyFloor(id,this.run,this.story.goal)
+        if(id==='bonfire')kit.alive=dt=>this.live(dt)
+      }
       this.ctx.end(this.story.chapter.title)
     }
   }
@@ -208,23 +225,24 @@ export class Story implements FieldMode {
 
   // The voice or its caption timer finished the current line.
   lineEnded() {
-    if(this.ended || this.film)return
+    // While a song has the floor its page waits: a line that ends beneath it must not end the page.
+    if(this.ended || this.film || this.sagaBusy)return
     this.story.lineEnded()
     this.settle()
   }
 
   // No line waits for a key: when neither voice nor caption moved it on, it
-  // leaves by itself in the game's own time.
+  // leaves by itself in the game's own time. So does one carried onto the road.
   private overstayed(dt:number) {
-    const {phase}=this.story
-    const id=phase==='intro'||phase==='outro'?storyVoiceId(this.story):undefined
+    const {phase,carried}=this.story
+    const id=(carried||phase==='intro'||phase==='outro')&&!this.story.quietLeg?storyVoiceId(this.story):undefined
     this.stood=id===this.standing?this.stood+dt:0
     this.standing=id
     return !!id && !this.sagaBusy && this.stood>=lineSeconds(id)
   }
 
   private settle() {
-    if(this.story.phase==='drive'||this.story.phase==='done')this.cinema?.hide()
+    if(this.story.phase==='drive')this.cinema?.hide()
     this.finish()
   }
 
@@ -240,9 +258,10 @@ export class Story implements FieldMode {
     const controls=story.controls(dt,run,input)
     run.update(dt,controls)
     const playing=story.phase!=='outro'
+    story.flying=!!this.ctx.kit?.arriving
     story.update(dt,run,input)
     if(playing && (story.phase==='outro'||story.phase==='done'))sagaCar.light(story.chapter.id)
-    if(this.overstayed(dt))this.advance()
+    if(this.overstayed(dt))this.lineEnded()
     if(story.phase==='done') {this.finish();return}
     // After the story's turn, so a vehicle it re-placed reads as recovered.
     this.impacts.step(dt,run,this.ctx.ground(run.x,run.z))

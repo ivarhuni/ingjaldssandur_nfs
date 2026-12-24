@@ -137,8 +137,6 @@ export class SoftSheet {
       softMap: { value: t }, coatTile: { value: coatTile.map }, softLow: { value: grid.low }, softWide: { value: grid.wide }, softRows: { value: new T.Vector2(rows, nz) }, softNow: { value: 0 },
       softA: four(d => { c.setHex(d.a); return new T.Vector4(c.r, c.g, c.b, d.cover) }), softB: four(d => { c.setHex(d.b); return new T.Vector4(c.r, c.g, c.b, d.rough) }),
       softC: four(d => new T.Vector4(d.relief, d.scale, d.soft, 0)), softW: four(d => new T.Vector4(...d.torn)),
-      /** For each of them: a ring of light round a place, how much it glitters, how strongly what is left glows. */
-      softRing: { value: Array.from({ length: Math.max(4, rows) }, () => new T.Vector4(0, 0, 0, -1)) }, softLit: { value: Array.from({ length: Math.max(4, rows) }, () => new T.Vector2()) },
     }
   }
   change() { this.stale = true }
@@ -304,7 +302,6 @@ export class SoftCoat implements Washable {
     this.wave = { at: from.clone(), r: .1, end, speed }
   }
   clean() { this.now.fill(0); this.left.fill(0); this.rest = 0; this.done = true; for (let i = 0; i < this.sheet.grid.cube.length; i++) this.write(i); this.sheet.change() }
-  help(_part: number, strength: number) { this.sheet.uniforms.softLit.value[this.row].y = strength }
   /** All the water and foam at once, for whoever shakes: how much there was. */
   shake(k = 1) {
     const { now } = this, had = this.foam + this.wet
@@ -323,17 +320,13 @@ export class SoftCoat implements Washable {
 
   update(dt: number) {
     if (this.where) { this.where.updateWorldMatrix(true, false); this.toWorld.copy(this.where.matrixWorld); this.toRest.copy(this.toWorld).invert() }
-    const lit = this.sheet.uniforms.softLit.value[this.row], ring = this.sheet.uniforms.softRing.value[this.row], { now } = this, { grid } = this.sheet, n = grid.cube.length
-    lit.x = Math.max(0, lit.x - dt * .5)
     if (!dt) return
-    const { wave } = this
+    const { now, wave } = this, { grid } = this.sheet, n = grid.cube.length
     if (wave) {
       wave.r += wave.speed * dt
-      ring.set(wave.at.x, wave.at.y, wave.at.z, wave.r)
-      lit.x = 1
       for (let i = 0; i < n; i++) if (Math.hypot(grid.at[3 * i] - wave.at.x, grid.at[3 * i + 1] - wave.at.y, grid.at[3 * i + 2] - wave.at.z) < wave.r) { now[4 * i] = now[4 * i + 1] = 0; now[4 * i + 2] *= .8; this.write(i) }
       this.sheet.change()
-      if (wave.r > wave.end + .4) { this.wave = undefined; this.left.fill(0); this.rest = 0; ring.w = -1 }
+      if (wave.r > wave.end + .4) { this.wave = undefined; this.left.fill(0); this.rest = 0 }
     }
     // Foam slides down and drips off, water dries. Every fourth frame is enough for that.
     this.busy = Math.max(0, this.busy - dt)
@@ -366,8 +359,7 @@ export const softHead = /* glsl */`
   uniform vec3 softLow, softWide;
   uniform vec2 softRows;
   uniform float softNow;
-  uniform vec4 softA[2], softB[2], softC[2], softW[2], softRing[ROWS];
-  uniform vec2 softLit[ROWS];
+  uniform vec4 softA[2], softB[2], softC[2], softW[2];
   vec4 softAt(vec3 p, float row) {
     vec3 q = (p - softLow)/softWide;
     q.z = (row + clamp(q.z,.5/softRows.y,1. - .5/softRows.y))/softRows.x;
@@ -385,7 +377,6 @@ export const softHead = /* glsl */`
     float soaked = clamp(m.a*1.2,0.,1.);
     col *= 1. - .14*soaked;
     rough = mix(rough,rough*.45,soaked);
-    float left = 0.;
     for (int k = 0; k < 2; k++) {
       float lies = k == 0 ? m.r : m.g;
       if (lies < .012 || softA[k].a <= 0.) continue;
@@ -396,7 +387,7 @@ export const softHead = /* glsl */`
       col = mix(col,mix(tone,softB[k].rgb*(1. - .4*soaked),film/(film + cover + .001)),o);
       rough = mix(rough,mix(softB[k].a,softB[k].a*.35,soaked),o);
       high += cover*c.x*(.4 + 1.1*t);
-      hides = max(hides,o); left = max(left,o);
+      hides = max(hides,o);
     }
     if (m.b > .02) {
       vec4 t = softTile(p + vec3(0.,.02*softNow,0.),n,2.1);
@@ -405,17 +396,8 @@ export const softHead = /* glsl */`
       rough = mix(rough,.55,foam); high += foam*(.008 + .016*d); hides = max(hides,foam);
       glow += vec3(.030,.036,.045)*foam;
     }
-    int r = int(row + .5);
-    if (softRing[r].w > 0. || softLit[r].x > 0.) {
-      float far = distance(p,softRing[r].xyz) - softRing[r].w, star = softTile(p,n,1.9).a*softTile(p.zxy,n,.83).a;
-      glow += vec3(1.5,1.8,2.)*exp(-far*far*60.)*step(0.,softRing[r].w) + vec3(3.)*softLit[r].x*smoothstep(.50,.70,star*(.8 + .3*sin(softNow*9. + p.y*30.)));
-    }
-    float run = fract(p.y*.6 - softNow*.45);
-    glow += vec3(.62,.50,.26)*left*softLit[r].y*(.06 + .8*smoothstep(0.,.16,run)*smoothstep(.42,.16,run));
   }
 `
-const rowsOf = (glsl: string, sheet: SoftSheet) => glsl.replaceAll('ROWS', String(Math.max(4, sheet.rows)))
-export const softGLSL = (sheet: SoftSheet) => rowsOf(softHead, sheet)
 
 const doors = ['physical', 'lambert', 'phong', 'toon'].map(kind => '#include <lights_' + kind + '_fragment>')
 /** Puts a soft coat on a lit finish that belongs to this thing alone. Its geometry needs `softPlace` (restPlace). */
@@ -456,7 +438,7 @@ export function wear<M extends T.Material>(material: M, sheet: SoftSheet, row = 
     }\n#include <opaque_fragment>`)
     // What covers the lacquer has no mirror in it.
     else f = f.replace('#include <opaque_fragment>', () => 'outgoingLight = mix(outgoingLight,reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + .5*reflectedLight.directSpecular + totalEmissiveRadiance,softHides);\n#include <opaque_fragment>')
-    shader.fragmentShader = 'varying vec3 softV;\nfloat softHides = 0.;\n' + softGLSL(sheet) + f
+    shader.fragmentShader = 'varying vec3 softV;\nfloat softHides = 0.;\n' + softHead + f
   }
   material.customProgramCacheKey = () => key() + '+soft' + sheet.rows + ':' + row
   material.needsUpdate = true

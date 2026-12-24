@@ -281,7 +281,11 @@ function* photographSky(renderer:T.WebGLRenderer, sky:T.Group):Steps<{cube:T.Web
   const backdrop = new T.Scene()
   // The sun itself stays out of the picture: it is a lamp in the scene already.
   if(show) show.material.uniforms.plain.value = 1
+  // Three writes userData out as text for a copy, with the whole sky show in it.
+  const { userData } = sky
+  sky.userData = {}
   backdrop.add(sky.clone())
+  sky.userData = userData
   try { probe.update(renderer,backdrop) } finally { if(show) show.material.uniforms.plain.value = 0 }
   let turned = show?.state.turned ?? 0, side = -1, rest = 0
   /** A shower that passes changes what water, glass and paint mirror: one side of it a frame, now and then. */

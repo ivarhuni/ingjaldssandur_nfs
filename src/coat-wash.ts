@@ -48,6 +48,8 @@ export class Washer {
   spread = 1
   /** How much more than usual comes off: soaked in foam, for instance. */
   power = 1
+  /** How much of the spray is seen where it hits: less where somebody stands in the water. */
+  mist = 1
   /** How hard it works right now, and what the last frame took off. */
   press = 0
   gone = 0
@@ -61,6 +63,9 @@ export class Washer {
   private seek = new T.Vector3()
   private look = 0
   private stuck = 0
+  /** The place that is sought, and seconds of water on it. */
+  private readonly sought = new T.Vector3()
+  private held = 0
   /** Square metres a second that come off, evened out: when nothing does, the help lends a hand. */
   private fruit = 0
   /** Below this many it counts as nothing: more for a big thing full of corners. */
@@ -92,8 +97,6 @@ export class Washer {
   ready(...names: ToolName[]) { for (const n of names) if (!this.tools.has(n)) this.tools.set(n, makeTool(n)); return names.map(n => this.tools.get(n)!.root) }
   get sound() { return this.ctx.soundKit?.('wash', (c, out) => new WashSound(c, out)) }
   get kind() { return this.worker.tool?.name }
-  /** Seconds since somebody last did something. */
-  get waiting() { return this.idle }
   jump(u: number, v: number) { this.u = u; this.v = v; this.vu = this.vv = 0; this.fresh = true }
 
   /** Moves the aim: by hand, and by itself along what is still dirty when nobody steers. */
@@ -116,7 +119,11 @@ export class Washer {
           else this.seek.copy(this.target)
           // A corner that no jet reaches from here: it has had its water, and goes by itself.
           this.stuck = wish.press > .1 && this.kind !== 'foamer' && this.fruit < this.least && this.left < .6 ? this.stuck + .16 : 0
-          if (this.stuck > .75) { this.stuck = .35; goal.coat!.polish(goal.part ?? 0, this.a.copy(this.seek).applyMatrix4(goal.coat!.toRest), .62) }
+          // And no place takes longer than two and a half seconds of water, however little still comes off it.
+          const same = wish.press > .1 && this.kind === 'lance' && this.left < .8 && this.seek.distanceTo(this.sought) < .35
+          this.held = same ? this.held + .16 : 0
+          if (!same) this.sought.copy(this.seek)
+          if (this.stuck > .75 || this.held > 2.5) { this.stuck = .35; this.held = 0; goal.coat!.polish(goal.part ?? 0, this.a.copy(this.seek).applyMatrix4(goal.coat!.toRest), .5) }
         }
       }
       this.b.copy(this.seek).sub(f.at)
@@ -183,6 +190,7 @@ export class Washer {
         pad(brush, spot, slope, f.up, w, h, .22)
         brush.round = 6; brush.hard = .6
         if (this.fresh || on < .1) { lift(brush); this.fresh = on < .1 }
+        if (kind === 'wiper') { const goal = this.on && far < 1.9 ? .37 + far / worker.size : .38; this.pole += (goal - this.pole) * (1 - Math.exp(-dt * 7)); tool!.act(this.pole) }
         this.pull = on > .1 ? this.before.distanceTo(spot) / Math.max(dt, 1e-3) : 0
         this.before.copy(spot)
         if (on > .1) {
@@ -194,6 +202,8 @@ export class Washer {
     }
   }
   private lean = 0
+  /** How far the wiper's pole is out. */
+  private pole = .38
   private readonly sum = { all: 0, moss: 0, at: new T.Vector3() }
   private stroke(b: typeof this.brush, dt: number, work: Work, coats: readonly Washable[]) {
     const { sum } = this
@@ -212,7 +222,7 @@ export class Washer {
   private scatter(got: { all: number, moss: number, at: T.Vector3 }, dt: number, on: number, wide: number, strong: boolean, foam: boolean) {
     const { water, spot, slope, worker } = this, r = () => Math.random(), s = () => Math.random() * 2 - 1
     const jets = this.kind === 'lance' || this.kind === 'foamer'
-    if (jets && !foam) water.burst(spot, slope, worker.way, on * (strong ? 2.6 : 1), Math.min(.5, wide), dt)
+    if (jets && !foam) water.burst(spot, slope, worker.way, on * (strong ? 2.6 : 1) * this.mist, Math.min(.5, wide) * this.mist, dt)
     else if (foam && jets) { if (r() < dt * 26) water.heap(spot.x + s() * .2, spot.y + s() * .2, spot.z + s() * .2, slope.x * 1.2 + s(), .8 + r(), slope.z * 1.2 + s(), .4, .18, .8, .1) }
     else if (r() < dt * 18 * on) water.drop(spot.x, spot.y, spot.z, s() * .8 + slope.x, .4 * r(), s() * .8 + slope.z, .5, .006)
     if (this.onMoss) { this.moss += got.moss; if (this.moss > .16) { this.onMoss(got.at, this.moss); this.moss = 0 } }

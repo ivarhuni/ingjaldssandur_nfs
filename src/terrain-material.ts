@@ -299,7 +299,8 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
       #endif
       float hot = pow(key,83.);
       sand = mix(sand,wetSand,edge);
-      sand = mix(sand,sky,(.14 + .72 * sheen + .26 * (1. - sheen) * (1. - edge)) * wet);
+      // Without the detail wet sand keeps more of its own colour, or it is all sky.
+      sand = mix(sand,sky,(.14 + .72 * sheen + .26 * (1. - sheen) * (1. - edge)) * wet${detailed ? '' : ' * .38'});
       sand += gleam * hot * wet;
     }
     ${detailed ? coastalSand : ''}return sand;

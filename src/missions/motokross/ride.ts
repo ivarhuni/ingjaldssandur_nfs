@@ -1,10 +1,10 @@
-import { bagFrom, bagTo, bankAt, curveAt, earthAt, jumps, lapLength, lineAt, paceAt, smooth, wrap, type Jump, type Pit } from './course'
+import { bankAt, curveAt, earthAt, jumps, lapLength, lineAt, paceAt, smooth, wrap, type Jump, type Pit } from './course'
 import { sagOf } from './ride-shape'
 import { trickFor, type Trick } from './tricks'
 
 // How a motocross bike moves: two wheels on long springs, a rider who ducks and
 // springs up, a lip that throws, and the air. All of it in the plane of the lane
-// (along it and up), with a simple answer for sideways, so that it holds for nine
+// (along it and up), with a simple answer for sideways, so that it holds for all the
 // riders at a hundred and twenty steps a second and nobody can ever get lost.
 
 const g = 9.81, floats = 8.9
@@ -26,8 +26,6 @@ export type RideEvent =
   | { kind: 'fall', why: 'flip' | 'digger' | 'short' }
   | { kind: 'up' }
   | { kind: 'burn' }
-  /** In the show: one trick is over and there is still sky left. */
-  | { kind: 'did', trick: Trick }
 
 export class Ride {
   s = 0; lat = 0; lap = 0
@@ -48,8 +46,6 @@ export class Ride {
   turns = 0
   /** Seconds left on the ground after a fall. */
   down = 0
-  grip = 1
-  wet = 0
   /** Metres beside the good line, for whoever leaves room for others. */
   bias = 0
   /** How far grandfather hangs out by his own will, -1 to 1: with the bend it grips, against it they slide. */
@@ -62,15 +58,10 @@ export class Ride {
   jump?: Jump
   /** Seconds to touch down, as it looks now. */
   toGround = 0
-  /** The show: how fast the lip of the digger throws them up, and where they come down. One trick after the other, as long as there is air. */
-  soar?: { up: number, to: number }
-  private kept = 0
   private popped: 0 | 1 | 2 = 0
   private held = false
   private wasPressed = false
   private released = 9
-  private leftAt = 0
-  private from = 0
   private flip = 0
   private forceF = 0
   private forceR = 0
@@ -116,7 +107,7 @@ export class Ride {
       if (fresh) this.held = true
       if (hands.press && this.held) this.charge = Math.min(1, this.charge + dt / .38)
       if (let_ && this.held) { this.held = false; this.released = 0; this.spring(false) }
-    } else if ((fresh || this.soar && hands.press && this.airTime > .15) && !this.trick) {
+    } else if (fresh && !this.trick) {
       const left = this.toGround
       const trick = trickFor((hands.wish ?? hands).steer, (hands.wish ?? hands).brake, left, this.look++)
       if (trick && left > .32) {
@@ -145,7 +136,6 @@ export class Ride {
   }
   /** Metres to the next edge that throws, if there is one close by. */
   nextLip(reach = 9) { for (const j of jumps) { const d = wrap(j.lip - this.s); if (d < reach) return d } return undefined }
-  nextJump(reach: number) { for (const j of jumps) { const d = wrap(j.lip - this.s); if (d < reach) return j } return undefined }
 
   private step(h: number, hands: Hands) {
     const { pit } = this
@@ -187,14 +177,14 @@ export class Ride {
     const touching = ff > 0 || fr > 0, v = this.vs
 
     if (touching) {
-      const cap = this.pace(hands), hold = clamp(fr / 6, 0, 1.3), mud = this.grip
+      const cap = this.pace(hands), hold = clamp(fr / 6, 0, 1.3)
       const room = clamp((cap - v) / 2.2, -1, 1)
-      let push = hands.gas * (this.burn ? 13 : 9.6 * (1 - .55 * v / topSpeed)) * mud * Math.max(this.burn ? .5 : 0, clamp(room, 0, 1))
+      let push = hands.gas * (this.burn ? 13 : 9.6 * (1 - .55 * v / topSpeed)) * Math.max(this.burn ? .5 : 0, clamp(room, 0, 1))
       // The engine can also hold back. Nobody has to know what a brake is.
       if (room < 0 && !this.burn) push = 8.5 * room * clamp(hold + ff / 8, 0, 1)
-      as += push * Math.min(1, hold) - .28 - .018 * v - this.wet * .11 * v
-      as -= hands.brake * 9 * mud * Math.min(1, (ff + fr) / 7) * (v > .2 ? 1 : 0)
-      this.slip = ease(this.slip, clamp(hands.gas * (push > 0 ? push / 9 : .15) * (1.4 - mud * .6) + (this.burn ? .6 : 0)), 12, h)
+      as += push * Math.min(1, hold) - .28 - .018 * v
+      as -= hands.brake * 9 * Math.min(1, (ff + fr) / 7) * (v > .2 ? 1 : 0)
+      this.slip = ease(this.slip, clamp(hands.gas * (push > 0 ? push / 9 : .15) * .8 + (this.burn ? .6 : 0)), 12, h)
       // The front comes up under power and goes down under the brake.
       torque += (push > 0 ? push : push * .55) * .34 * Math.min(1, hold) - hands.brake * 9 * .20
       if (this.pitch - Math.atan(slopeR) > .32) torque -= 26 * (this.pitch - Math.atan(slopeR) - .32) + 3 * this.spin
@@ -229,7 +219,6 @@ export class Ride {
   }
 
   private move(h: number) {
-    const before = this.s
     // In a bend the inside is shorter.
     this.s += this.vs * h / Math.max(.6, 1 - this.lat * curveAt(this.s))
     if (this.s >= lapLength) { this.s -= lapLength; this.lap++ }
@@ -241,14 +230,11 @@ export class Ride {
       this.lat = side * Math.min(wide, 5.9)
       this.vl = -side * Math.max(.6, Math.abs(this.vl) * .3)
     }
-    void before
   }
 
   private leave(hands: Hands) {
     this.air = true
     this.airTime = this.high = this.turns = 0
-    this.leftAt = this.s
-    this.from = this.y
     const j = this.jump = jumps.find(j => { const d = this.s - j.lip; return d > -3.2 && d < 5 })
     let scrub = false
     if (j && this.held && hands.press && this.charge > .3) {
@@ -260,13 +246,7 @@ export class Ride {
     } else if (this.released < .22 && this.popped < 2 && j) this.popped = 2
     this.held = false
     this.charge = 0
-    if (j && this.soar && j.id === 'digger') {
-      const { up, to } = this.soar, ground = this.pit.height(to, 0) + sag * .4
-      this.vy = up
-      const t = (up + Math.sqrt(Math.max(.01, up * up + 2 * floats * (this.y - ground)))) / floats
-      this.wantS = (to - this.s) / t - this.vs
-      this.kept = 0
-    } else if (j) this.aim(j)
+    if (j) this.aim(j)
     if (this.vy > 1.4 || j) this.events.push({ kind: 'leave', jump: j, up: this.vy, pop: this.popped, scrub })
     this.toGround = this.fall(this.vs, this.vy).t
   }
@@ -304,17 +284,14 @@ export class Ride {
     if (this.wanted <= 0) { this.wanted = .09; this.toGround = this.fall(this.vs, this.vy).t }
     const { trick } = this, left = this.toGround
     if (trick) {
-      this.kept = this.pose > .98 ? this.kept + h : this.kept
-      const over = !!this.soar && (trick.id === 'flip' ? !this.flip : this.kept > .20), out = over || left < trick.back + .05
-      this.pose = clamp(this.pose + (out ? -h / trick.back : hands.press || this.soar || this.pose < .999 && this.airTime < 3 ? h / trick.into : 0))
+      this.pose = clamp(this.pose + (left < trick.back + .05 ? -h / trick.back : hands.press || this.pose < .999 && this.airTime < 3 ? h / trick.into : 0))
       if (!hands.press && this.pose >= .999 && trick.id !== 'flip' && left < .55) this.pose -= h / trick.back
-      if (over && this.pose <= 0) { this.events.push({ kind: 'did', trick }); this.trick = undefined; this.kept = 0 }
     }
     const slope = Math.atan((this.pit.height(this.s + this.vs * left + .8, this.lat) - this.pit.height(this.s + this.vs * left - .8, this.lat)) / 1.6)
     if (this.flip) {
       // Once round and on to the slope, in the time there is.
-      const goal = 2 * Math.PI + (this.soar ? .1 : slope), need = (goal - this.pitch) / Math.max(.12, left - .08)
-      const rate = this.soar ? 6.6 : clamp(need * 1.12, .5, 6.4)
+      const goal = 2 * Math.PI + slope, need = (goal - this.pitch) / Math.max(.12, left - .08)
+      const rate = clamp(need * 1.12, .5, 6.4)
       this.spin += (rate - this.spin) * Math.min(1, h * 9)
       if (this.pitch > goal - .35) { this.flip = 0; this.turns++; this.pitch -= 2 * Math.PI; this.spin *= .35 }
       return
@@ -325,7 +302,7 @@ export class Ride {
   }
 
   private touch(slopeR: number, slopeF: number) {
-    const slope = (slopeR + slopeF) / 2, hard = Math.max(0, (slope * this.vs - this.vy) / Math.hypot(1, slope)) * (this.pit.bag > .5 && this.s > bagFrom && this.s < bagTo ? .3 : 1)
+    const slope = (slopeR + slopeF) / 2, hard = Math.max(0, (slope * this.vs - this.vy) / Math.hypot(1, slope))
     const short = this.flip === 1 && this.pitch > 1.2 && this.pitch < 5.2
     this.air = false
     if (this.flip) { if (this.pitch > 4) this.turns++; this.pitch -= 2 * Math.PI * Math.round(this.pitch / (2 * Math.PI)); this.flip = 0 }
@@ -382,6 +359,4 @@ export class Ride {
     if (this.y < this.pit.floor(this.s) - .95 && !this.air && this.down <= 0 && this.heard !== Math.floor(this.s / 9)) { this.heard = Math.floor(this.s / 9); this.events.push({ kind: 'splash', speed: vs }) }
   }
   private heard = -1
-  /** The height it left from, for whoever films it. */
-  get tookOff() { return { s: this.leftAt, y: this.from } }
 }

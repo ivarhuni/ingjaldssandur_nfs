@@ -5,7 +5,9 @@ import type { FieldContext } from './field'
 import { parcels } from './farm-parcels'
 import { Figure, cream, gold, ink, red } from './story-figure'
 import { makeStoryActors } from './story-actors'
-import { baseline, batonRadius, blockWidth, hand, king, lanes, rising, type KubbMatch, type Throw } from './kubb-match'
+import { baseline, batonRadius, blockWidth, hand, king, lanes, rising, theirHand, type KubbMatch, type Throw } from './kubb-match'
+import { Captains, holds, swing } from './kubb-captains'
+import { gusts } from './meadow-gusts'
 import { SoftAnswer } from './visit-clock'
 
 const wood=0xffc17e, grain=0xb77340, blue=0x009bd4
@@ -184,6 +186,7 @@ export class KubbWorld {
   private readonly guide=new T.InstancedMesh(new T.SphereGeometry(.049,10,7),this.cue,14)
   private readonly joints:{limb:T.Object3D,turn:T.Quaternion,at:T.Vector3}[]=[]
   private readonly arm
+  private readonly captains
   private readonly answer
   private readonly pose=new T.Object3D()
   private readonly y:Ground
@@ -192,7 +195,7 @@ export class KubbWorld {
   private salute=0
   private follow=0
 
-  constructor(private readonly ctx:FieldContext) {
+  constructor(private readonly ctx:FieldContext,game:KubbMatch) {
     const {x,z}=kubbSite(ctx.track)
     this.origin=this.root.position.set(x,ctx.ground(x,z),z)
     this.y=(dx,dz)=>ctx.ground(x+dx,z+dz)-this.origin.y+.035
@@ -226,6 +229,7 @@ export class KubbWorld {
     }
     const inner=(name:string)=>this.family.aron.getObjectsByProperty('name',name)[1]
     this.arm={shoulder:inner('Shoulder'),elbow:inner('Elbow'),hand:inner('Hand')}
+    this.captains=new Captains(this.root,game.round,(dx,dz)=>this.y(dx,dz)-.035)
     this.answer=new SoftAnswer(hz=>ctx.chime?.(hz))
   }
 
@@ -246,8 +250,8 @@ export class KubbWorld {
       // flat. Raising the centre by half its depth keeps it off the grass.
       const angle=quarter*a*(1.28-.28*a)+.13*Math.sin(Math.PI*T.MathUtils.clamp((t-.32)/.18,0,1))
       const depth=blockWidth*.5+(royal?.05:0)
-      // Ours slide less: Aron and his grandfather stand behind them.
-      const dz=z+sign*(depth*(1-Math.cos(angle))+(home?.1:.27)*slide*(2-slide))
+      // They slide no farther than to the feet of those who stand behind them.
+      const dz=z+sign*(depth*(1-Math.cos(angle))+(royal?.27:.1)*slide*(2-slide))
       model.rotation.set(sign*angle,Math.sign(x)*.14*a,0,'YXZ')
       model.position.set(x,this.y(x,dz)+depth*Math.sin(angle)+.065*Math.sin(Math.PI*a),dz)
       const sz=dz+sign*.31*a
@@ -261,7 +265,7 @@ export class KubbWorld {
     this.baton.visible=this.spot.visible=!!shot || game.phase!=='outro' && game.armed
     if(!this.baton.visible)return
     const path=shot??{x:targetX+game.offset,z:targetZ,lane:game.lane,age:0,
-      fromX:game.home?hand.x:-hand.x,fromZ:game.home?hand.z:-hand.z,time:game.lane===king?.62:.82,home:game.home,hit:false}
+      fromX:(game.home?hand:theirHand).x,fromZ:(game.home?hand:theirHand).z,time:game.lane===king?.62:.82,home:game.home,hit:false,look:0}
     const {age,time,home}=path
     const direction=home?-1:1
     if(ready) {
@@ -281,8 +285,8 @@ export class KubbWorld {
     const settle=Math.min(1,tail/.58)
     this.baton.rotation.set(direction*tip,(1-turn)*.56+settle*(path.hit?-.66:.81),.52*(1-turn),'YXZ')
     if(tail>0) {
-      // The neighbours' stick stops short of the feet behind our line.
-      p.z+=direction*settle*(2-settle)*(home?path.hit?.87:1.52:.6)
+      // A stick stops short of the feet behind the line.
+      p.z+=direction*settle*(2-settle)*(path.lane===king?.87:.6)
       p.x+=(path.x<0?1:-1)*settle*(path.hit?.45:.12)
       const floor=this.y(p.x,p.z)+batonRadius
       const first=Math.min(1,tail/.22)
@@ -293,15 +297,15 @@ export class KubbWorld {
     this.spot.scale.set(.12,1,.36)
   }
 
-  // Aron's inside arm holds the stick out in front of him while it is his
-  // throw, points after it, and sinks when the neighbours throw.
+  // Aron's inside arm holds the stick out in front of him, swings up after it
+  // when it flies, and sinks.
   private hold(game:KubbMatch) {
-    const {shot}=game
-    const turn=game.home?game.armed:game.left===1 && !!shot && shot.age>shot.time+.3
-    if(game.phase==='outro'||!turn)return
+    const {shot}=game, after=!!shot?.home && shot.age<swing
+    if(!after && !holds(game,true))return
     const {shoulder,elbow,hand:palm}=this.arm
     // Along the stick, a little below its middle.
     grip.set(0,-.2,0).applyEuler(rest).add(place.set(hand.x,this.y(hand.x,hand.z)+hand.y,hand.z)).add(this.root.position)
+    if(after)grip.add(follow)
     const torso=shoulder.parent!
     torso.updateWorldMatrix(true,false)
     torso.worldToLocal(grip).sub(shoulder.position).normalize()
@@ -349,10 +353,13 @@ export class KubbWorld {
     this.baton.visible=this.spot.visible=false
     root.updateWorldMatrix(true,true)
     root.visible=false
+    this.captains.leave()
     return {aron:aron.getWorldPosition(new T.Vector3()),joi:joi.getWorldPosition(new T.Vector3())}
   }
 
   update(game:KubbMatch,dt:number) {
+    // The lens stands still here: the grass keeps one tone while the wind goes through it.
+    gusts.uniforms.silvering.value=0
     const {shot}=game
     const {motion}=this.ctx
     for(const block of this.blocks)block.paint?.(game.team.color)
@@ -371,7 +378,10 @@ export class KubbWorld {
     this.prize.visible=game.complete
     if(game.complete)this.salute+=dt
     this.people(game,dt)
-    const emphasis=motion!==false && shot?.home && game.phase==='drive'?Math.sin(Math.PI*shot.age/(shot.time+.63)):0
+    // The same grip as ours, seen from the other end.
+    grip.set(0,-.2,0).applyEuler(theirs)
+    this.captains.update(game,dt,grip.add(place.set(theirHand.x,this.y(theirHand.x,theirHand.z)+theirHand.y,theirHand.z)))
+    const emphasis=motion!==false && shot?.home && game.phase==='drive'?Math.sin(Math.PI*Math.min(1,shot.age/(shot.time+.63))):0
     this.follow+=(emphasis-this.follow)*-Math.expm1(-dt*10)
     const lead=this.follow
     if(game.complete) {
@@ -387,4 +397,7 @@ export class KubbWorld {
 }
 // How the stick lies in the hand, as trajectory() draws it before a throw.
 const rest=new T.Euler(-(quarter-1.15),.56,.52,'YXZ')
+const theirs=new T.Euler(quarter-1.15,.56,.52,'YXZ')
+/** Where an arm swings to when the stick is gone. */
+const follow=new T.Vector3(.05,.5,-.42)
 const grip=new T.Vector3(), place=new T.Vector3(), down=new T.Vector3(0,-1,0)

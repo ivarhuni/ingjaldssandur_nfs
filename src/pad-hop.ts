@@ -29,6 +29,8 @@ export class PadHop {
   }
 
   get target():ItemGate|undefined { return this.strips[this.index] }
+  /** Which of the lap's strips that is, from 0. */
+  get next() { return this.index }
 
   // Race applies the lock after update. Both the roadside flags and the
   // HUD need the live branch, and only for a strip inside that same fork.

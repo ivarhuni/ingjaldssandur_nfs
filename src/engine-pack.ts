@@ -111,8 +111,6 @@ export class RivalPack {
       slot.fresh = true
     }
   }
-  /** The voices in mono, for the sound of a room. Nothing without the audio thread. */
-  connectSend(to: AudioNode) { this.node?.connect(to, 1) }
 
   // Along a track: metres of road, and metres across it.
   update(race: Race, t: number, cover?: (racer: Racer) => Cover, second?: Racer) {

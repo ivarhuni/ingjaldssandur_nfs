@@ -298,20 +298,6 @@ export function orbitUnits(spec: PieceSpec, lap: number): readonly Loop[] {
   return Array.from({length: n}, (_, i) => ringAt(spec, spec.start + (i + .5) * spec.span / n, lap))
 }
 
-// Cue stations as span fractions for each profile and lap, unit by unit:
-// on a ring the `rush` at its entry and a `key` at each steel inlay row
-// (.4, .5 and .6 of the ring); on a roll's flight `launch` at the
-// kicker's lip and `landing` where the wheels meet the landing ramp.
-export function orbitCues(spec: PieceSpec, lap: number): readonly { readonly name: string, readonly at: number }[] {
-  const at = (station: number) => (station - spec.start) / spec.span
-  return orbitUnits(spec, lap).flatMap(unit => {
-    if (spec.profile === 'loop') return [{name: 'rush', at: at(unit.start)}, ...loopStations(unit).map(s => ({name: 'key', at: at(s)}))]
-    if (isPlace(spec)) return [{name: 'rush', at: at(unit.start)}]
-    const ramp = rollUnits(spec, lap).ramp
-    return [{name: 'launch', at: at(unit.start + ramp)}, {name: 'landing', at: at(unit.end - ramp)}]
-  })
-}
-
 // The art reads lap one. A valid lap-two setting keeps every ring, kicker
 // and arch: a second ring needs twice the span, and a roll that would split
 // into one flight per turn on one lap has a flight over the cap on the other.
@@ -367,7 +353,7 @@ export const orbitKind: PieceKind = {
   // side view for a ring, and for a roll an upright chase eye carried round
   // with the deck. The director looks with world up.
   camera: 'side',
-  // One ring's cues, as span fractions. A piece's own are orbitCues.
+  // One ring's cues, as span fractions.
   cues: [{name: 'rush', at: 0}, ...loopStations({start: 0, end: 1}).map(at => ({name: 'key', at}))],
   flags: {pointer: true, quietHints: true, bumper: 'chase', offSurface: true, reaction: 'wobble'},
   *ahead(track, specs) {

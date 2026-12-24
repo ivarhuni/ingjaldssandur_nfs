@@ -115,7 +115,7 @@ export class CakeModel {
   /** Floors: x, z, height, how wide. The fourth is the top of the top. */
   private readonly floors = [0, 1, 2, 3].map(() => new T.Vector4(0, 0, 0, 1))
   private readonly tilts = [0, 1, 2, 3].map(() => new T.Vector2())
-  private readonly own = { floors: { value: this.floors }, tilts: { value: this.tilts }, run: { value: 0 }, stolen: { value: 0 }, warm: { value: 1 } }
+  private readonly own = { floors: { value: this.floors }, tilts: { value: this.tilts }, run: { value: 0 }, stolen: { value: 0 }, warm: { value: 1 }, lamp: { value: 0 } }
   private readonly spots: T.InstancedBufferAttribute
   private readonly fires: T.InstancedBufferAttribute
   private readonly smoke = new Float32Array(candles)
@@ -157,7 +157,7 @@ export class CakeModel {
         vTier = tier; vCake = vec3(angle,run,squash); vGloss = gloss;`)
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', () => `#include <common>
         varying vec4 vTier; varying vec3 vCake; varying float vGloss;
-        uniform float warm;
+        uniform float warm, lamp;
         float drip(float a, float i) { return .30 + .17*sin(a*5. + i*2.) + .11*sin(a*11. + i) + .06*sin(a*23. + 2.*i); }
         float crumb(vec2 p) { vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
         vec3 icingOf(float i) { return i < .5 ? vec3(${[...hex(icings[0]).toArray()].map(v => v.toFixed(3))}) : i < 1.5 ? vec3(${[...hex(icings[1]).toArray()].map(v => v.toFixed(3))}) : vec3(${[...hex(icings[2]).toArray()].map(v => v.toFixed(3))}); }
@@ -179,10 +179,12 @@ export class CakeModel {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vTier.w < .5 ? mix(.92,.30,wetness) : vGloss;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // Candlelight goes a little way into cream.
-        totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.55,.24)*(.035 + .10*smoothstep(.5,1.1,vTier.y))*warm;`)
+        totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.55,.24)*(.035 + .10*smoothstep(.5,1.1,vTier.y))*warm;
+        // The string of lanterns over the table and the lamp of the evening: pink, cream and mint, also at night.
+        totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.88,.72)*(.62 + .38*clamp(vTier.y,0.,1.))*lamp;`)
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= wetness;')
     }
-    material.customProgramCacheKey = () => 'birthday cake 1'
+    material.customProgramCacheKey = () => 'birthday cake 2'
     const shape = bake(), mesh = this.mesh = new T.Mesh(shape, material)
     mesh.name = 'The birthday cake'; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false
     // The shadow is that of the cake as it left the oven.
@@ -207,8 +209,9 @@ export class CakeModel {
     const f = this.floors[tier + 1], t = this.tilts[tier + 1], x = Math.sin(a) * r * f.w, z = Math.cos(a) * r * f.w
     return out.set(x + f.x - t.x * over, f.z + over + t.x * x + t.y * z, z + f.y - t.y * over)
   }
-  /** wind right and back in metres a second; night 0 to 1. */
-  update(dt: number, cake: Cake, wind: { x: number, z: number }, night: number) {
+  /** wind right and back in metres a second; night 0 to 1; lamp: how much of the light round it falls on it, 0 to 1. */
+  update(dt: number, cake: Cake, wind: { x: number, z: number }, night: number, lamp = 0) {
+    this.own.lamp.value = lamp
     this.time.value += dt
     let y = 0
     this.floors[0].set(0, 0, 0, 1 / Math.sqrt(clamp(cake.layers[0].q, .4, 1.2)) * .5 + .5)
@@ -236,7 +239,7 @@ export class CakeModel {
       light += beat
       const big = i === brave ? .85 : 1
       this.spots.setXYZW(i, p.x, p.y, p.z, big); this.fires.setXYZW(i, beat, on > 0 ? 0 : this.smoke[i], 0, 1)
-      this.spots.setXYZW(i + candles, p.x, p.y, p.z, big); this.fires.setXYZW(i + candles, beat, 0, 1, .55 + 1.1 * night)
+      this.spots.setXYZW(i + candles, p.x, p.y, p.z, big); this.fires.setXYZW(i + candles, beat, 0, 1, 1.65 * night * night)
     }
     this.spots.needsUpdate = this.fires.needsUpdate = true
     this.own.warm.value = light / candles * (.35 + 1.5 * night)

@@ -1,0 +1,62 @@
+{
+  "host-christmas-drive-2": {
+    "speaker": "sigurvins",
+    "text": "Sleðinn er á leið að Samkomuhúsinu. Hjálpið mér með pakkana!",
+    "duration": 3.61,
+    "file": "host-christmas-drive-2.mp3"
+  },
+  "host-christmas-drive-3": {
+    "speaker": "gummi",
+    "text": "Heyrið þið þetta? Kindurnar í Ástúni ætla að syngja!",
+    "duration": 3.503,
+    "file": "host-christmas-drive-3.mp3"
+  },
+  "host-christmas-finale-3": {
+    "speaker": "gudni",
+    "text": "Takk, Aron Máni og Jói. Gleðileg jól!",
+    "duration": 3.331,
+    "file": "host-christmas-finale-3.mp3"
+  },
+  "host-haywing-outro-1": {
+    "speaker": "brodir",
+    "text": "Sjáið allar litræmurnar! Ætli við getum líka flogið á sláttuvélinni?",
+    "duration": 4.333,
+    "file": "host-haywing-outro-1.mp3"
+  },
+  "host-kubb-outro-1": {
+    "speaker": "gauja",
+    "text": "Þið unnuð okkur! Gummi hefur æft sig í allt sumar.",
+    "duration": 3.349,
+    "file": "host-kubb-outro-1.mp3"
+  },
+  "host-kubb-outro-2": {
+    "speaker": "gummi",
+    "text": "Þið eruð komnir í úrslit! Guðni bíður eftir ykkur.",
+    "duration": 3.254,
+    "file": "host-kubb-outro-2.mp3"
+  },
+  "host-kubb-outro-3": {
+    "speaker": "gudni",
+    "text": "Þið unnuð, Aron Máni! Ætli kórónan passi á afa?",
+    "duration": 3.857,
+    "file": "host-kubb-outro-3.mp3"
+  },
+  "host-quad-outro-1": {
+    "speaker": "arelia",
+    "text": "Bjöllurnar eru komnar heim. Heyrið þið í allri hjörðinni?",
+    "duration": 3.602,
+    "file": "host-quad-outro-1.mp3"
+  },
+  "host-six-outro-1": {
+    "speaker": "gummi",
+    "text": "Þið funduð allt! Nú get ég gert við traktorinn.",
+    "duration": 2.503,
+    "file": "host-six-outro-1.mp3"
+  },
+  "host-sled-outro-1": {
+    "speaker": "kristjan",
+    "text": "Það ljómar allur himinninn! Ég sá ykkur frá Brekku.",
+    "duration": 3.61,
+    "file": "host-sled-outro-1.mp3"
+  }
+}

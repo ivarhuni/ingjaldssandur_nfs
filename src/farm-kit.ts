@@ -11,7 +11,7 @@ import type { Glow } from './lamp-field'
 import type { SkyLight } from './sky'
 import { drain, type Steps } from './steps'
 
-type Shape = 'post' | 'box' | 'drum' | 'spruce' | 'gable' | 'hip' | 'arch' | 'archLight' | 'ring' | 'rock' | 'pane' | 'halo'
+type Shape = 'post' | 'box' | 'drum' | 'spruce' | 'gable' | 'hip' | 'arch' | 'ring' | 'rock' | 'pane' | 'halo'
 type Vertex = [number, number, number]
 type Pose = { matrix: T.Matrix4, color: number }
 const up = new T.Vector3(0, 1, 0)
@@ -56,7 +56,6 @@ function form(shape: Shape): T.BufferGeometry {
       fastNormals(geometry)
       return geometry
     }
-    case 'archLight':
     case 'arch':
     case 'gable': {
       const outline = new T.Shape()
@@ -117,8 +116,8 @@ export class FarmKit {
     // In daylight the glazing catches sky light with the rest of the facade.
     if (!this.glow) {
       if (shape === 'halo') return
-      if (shape === 'pane' || shape === 'archLight') {
-        shape = shape === 'pane' ? 'box' : 'arch'
+      if (shape === 'pane') {
+        shape = 'box'
         color = 0x364e60
       }
     }
@@ -192,7 +191,7 @@ export class FarmKit {
     const color = new T.Color()
     for (const [shape, poses] of this.instances) {
       if (shape === 'post') yield* timberSteps()
-      const material = shape === 'halo' ? spill(this.glow) : shape === 'pane' || shape === 'archLight'
+      const material = shape === 'halo' ? spill(this.glow) : shape === 'pane'
         ? new T.MeshBasicMaterial({toneMapped: false})
         : shape === 'post' ? new T.MeshLambertMaterial({map: fenceTimber(), vertexColors: true})
         : new T.MeshLambertMaterial()

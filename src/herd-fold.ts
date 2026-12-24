@@ -39,7 +39,7 @@ export function foldWalls(c: { x: number; z: number }) {
 }
 
 /** Every place in every heap, in the order in which they fill. */
-const placesOf = (c: { x: number; z: number }) => heaps.map(({ from, to }, heap) => {
+export const heapPlaces = (c: { x: number; z: number }) => heaps.map(({ from, to }, heap) => {
   const list: { x: number; z: number; k: number }[] = [], bay = heap === 2, wide = to - from
   for (let r = (bay ? foldPlan.bay : foldPlan.outer) - 1.4, row = 0; r > (bay ? 17.4 : foldPlan.inner + 1.2); r -= 1.6, row++) {
     const many = Math.max(1, Math.floor((wide * r - 1.6) / 1.75))
@@ -80,7 +80,7 @@ export class Sorter {
   /** Three heaps from here on. */
   readonly third: number
   constructor(readonly flock: Flock, readonly c: { x: number; z: number }, ids: readonly number[] = flock.sheep.map(s => s.id)) {
-    this.cells = placesOf(c)
+    this.cells = heapPlaces(c)
     // First only white and dark. The coloured ones wait until the hand knows the gate.
     const kind = (id: number) => heapOf(flock.sheep[id].coat), two = ids.filter(id => kind(id) < 2), rest = ids.filter(id => kind(id) === 2)
     const first = two.slice(0, Math.min(two.length, Math.round(ids.length * .34))), later = [...two.slice(first.length), ...rest]

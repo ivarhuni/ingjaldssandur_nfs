@@ -55,8 +55,33 @@ test('chase and delivery shots keep the pilot, searchlight and mailbag in view',
       }
     }
     assert.equal(p.phase,'outro')
-    assert.equal(actions.size,kind==='heli'?4:kind==='plane'?1:2)
+    assert.equal(actions.size,kind==='heli'?4:1)
   }
+})
+
+test('a bag taken back before it is down gets its heart when it lands, once',()=>{
+  const p=new FlightPlay('plane',ground,false),craft=new Group()
+  const ctx={track:road624,ground,root:new Group(),light:'day'} as FieldContext
+  const draw=makeFlightWorld(ctx,p,craft)
+  while(p.phase==='intro')p.advance()
+  const index=p.goals.findIndex(g=>g.action==='mail')
+  p.target=index
+  let time=0
+  const at=(progress:number,seconds=.1)=>{
+    p.progress=progress
+    for(let t=0;t<seconds;t+=.05){time+=.05;draw(time,.05)}
+    return ctx.root.getObjectByName('Flight · thank you from home')!.visible
+  }
+  assert.equal(at(.3),false)
+  assert.equal(at(.5),true,'it rises while the bag comes down')
+  // Back to the ring before: nothing has landed yet.
+  assert.equal(at(0),false)
+  assert.equal(at(.3,6),false)
+  assert.equal(at(.5),true,'and it comes again with the bag')
+  p.target++
+  assert.equal(at(0),true,'it finishes rising')
+  assert.equal(at(0,4),false)
+  assert.equal(at(0,4),false,'once')
 })
 
 test('geographic airfield and mission effects follow progress, including a restored visit',()=>{
@@ -84,6 +109,25 @@ test('geographic airfield and mission effects follow progress, including a resto
     assert.equal(find('active station').visible,false)
     if(kind==='haywing'){
       assert.equal(find('silk streamers').visible,true)
+      // He paints: the pair hangs there when he is well past it, until he has landed.
+      for(let i=0;i<30;i++){p.x+=3;craft.position.x=p.x;draw(1+i/30,.033)}
+      assert.equal(ctx.root.getObjectByName('Flight · painted ribbons'),undefined)
+      p.target++
+      p.progress=0
+      draw(2,.033)
+      const ribbons=find('painted ribbons') as Mesh
+      assert.equal(ribbons.visible,false,'never near the lens')
+      p.x+=70
+      draw(2.1,.033)
+      assert.equal(ribbons.visible,true)
+      const at=ribbons.geometry.getAttribute('position')
+      for(let i=0;i<at.count;i++)assert.ok(Number.isFinite(at.getX(i)+at.getY(i)+at.getZ(i)))
+      p.x-=70
+      draw(2.2,.033)
+      assert.equal(ribbons.visible,true,'he may fly back to it')
+      p.phase='outro'
+      draw(2.3,.033)
+      assert.equal(ribbons.visible,false)
       continue
     }
     if(kind==='heli'){

@@ -4,7 +4,7 @@ import * as T from 'three'
 import { cars, isTractor } from '../src/cars'
 import { ArenaDriver } from '../src/arena-sim'
 import {
-  clearTapeYellow, makeSoapbox, seatedDrivers, soapboxBody, soapboxPortrait, soapboxThemes, tapeClearance, tapeDistance,
+  clearTapeYellow, makeSoapbox, soapboxBody, soapboxPortrait, soapboxThemes, tapeClearance, tapeDistance,
   tapeYellow,
 } from '../src/soapbox'
 import { drivers } from '../src/driver-roster'
@@ -53,8 +53,8 @@ test('no theme colour and no built soapbox material comes within the tape cleara
       assert.ok(tapeDistance(colour) >= tapeClearance, `${id} ${colour} is ΔE ${tapeDistance(colour).toFixed(1)} from the tape`)
   }
   const tape = new T.Color(tapeYellow)
-  for (const car of cars) for (const seated of [false, true]) {
-    const kit = makeSoapbox(car, { seated })
+  for (const car of cars) {
+    const kit = makeSoapbox(car)
     for (const material of materials(kit.root)) {
       const colour = (material as T.MeshStandardMaterial).color
       if (!colour) continue
@@ -189,20 +189,13 @@ test('no part of the wind-up key hides the plate from either arena eye, at any k
   }
 })
 
-test('D1: empty toys carry a wind-up key and a portrait flag until the flag seats a helmeted driver', () => {
-  assert.equal(seatedDrivers, false)
-  const car = cars[0]
-  const empty = makeSoapbox(car)
-  assert.equal(empty.seated, false)
+test('D1: empty toys carry a wind-up key, dizzy stars and a portrait flag', () => {
+  const empty = makeSoapbox(cars[0])
   reach(empty.root, 'Wind-up key')
   reach(empty.root, 'Portrait flag')
+  reach(empty.root, 'Stars')
   assert.equal(empty.root.getObjectByName('Driver'), undefined)
-  const seated = makeSoapbox(car, { seated: true })
-  assert.equal(seated.seated, true)
-  assert.equal(seated.root.getObjectByName('Wind-up key'), undefined)
-  reach(seated.root, 'Portrait flag')
-  reach(reach(seated.root, 'Driver'), 'Helmet')
-  for (const kit of [empty, seated]) kit.dispose()
+  empty.dispose()
 })
 
 test('the wind-up key turns with speed and stands still when parked', () => {
@@ -217,8 +210,8 @@ test('the wind-up key turns with speed and stands still when parked', () => {
 })
 
 test('A8: mesh count and hierarchy are identical after 100 hits, with no deformation', () => {
-  for (const car of cars) for (const seated of [false, true]) {
-    const kit = makeSoapbox(car, { seated })
+  for (const car of cars) {
+    const kit = makeSoapbox(car)
     const before = shape(kit.root)
     const count = meshCount(kit.root)
     for (let i = 0; i < 100; i++) {
@@ -277,21 +270,6 @@ test('reduced motion keeps the toy still through a hit', () => {
   }
   assert.equal(moved, 0)
   kit.dispose()
-})
-
-test('a seated driver never gets dizzy stars over the helmet', () => {
-  for (const car of cars) {
-    const kit = makeSoapbox(car, { seated: true })
-    assert.equal(kit.root.getObjectByName('Stars'), undefined)
-    let shown = false
-    kit.hit(1, 1)
-    for (let t = 0; t < 1; t += 1 / 60) { kit.update(1 / 60, 0); kit.root.traverse(o => { if (o.name === 'Dizzy stars' && o.visible) shown = true }) }
-    assert.equal(shown, false)
-    kit.dispose()
-  }
-  const empty = makeSoapbox(cars[0])
-  reach(empty.root, 'Stars')
-  empty.dispose()
 })
 
 test('the toy declares itself a car to the prop lint', () => {

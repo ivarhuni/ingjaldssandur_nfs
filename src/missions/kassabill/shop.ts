@@ -181,7 +181,11 @@ export class Shop {
   private choose() {
     const {shed,step}=this
     if(step==='paint')shed.paint=this.choice
-    else if(step&&step!=='hands')shed.build={...shed.build,[step]:inSlot(step)[this.choice].id}
+    else if(step&&step!=='hands'){
+      const {id}=inSlot(step)[this.choice]
+      shed.build={...shed.build,[step]:id}
+      this.ctx.say?.('kassabill-part-'+id)
+    }
   }
   private arrive() {
     const {show:{model,fx,noise},shed,step}=this, from=model.root.position, tint=paints[shed.paint]

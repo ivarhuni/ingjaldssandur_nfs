@@ -6,6 +6,7 @@ import { addGround } from './body-ground'
 import { cars } from './cars'
 import { trailMarkings } from './trail-vehicles-graphics'
 import { groundTrail } from './ground-trail'
+import { volumeSky } from './volume-atlas'
 import { loft } from './motorbike-loft'
 import { gold, sky } from './story-figure'
 import { bakedLight } from './coachwork-body'
@@ -381,8 +382,12 @@ function bodywork(frame:T.Group) {
 // Keep the two narrow ski grooves separate from the wider, ribbed track.
 // All three stamps share the same short history and one draw submission.
 function tracks(root:T.Group,ground:(x:number,z:number)=>number) {
+  // A groove is a share of the snow it lies in, never a colour of its own: a
+  // colour glows like glass at night. Half grey leaves the snow as it is.
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,toneMapped:false,
+    blending:T.CustomBlending,blendSrc:T.DstColorFactor,blendDst:T.SrcColorFactor,
+    blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
     uniforms:{distanceNow:{value:0}},
     vertexShader:`
@@ -402,18 +407,17 @@ function tracks(root:T.Group,ground:(x:number,z:number)=>number) {
         // The steel runner presses into a rounded groove. Lose the fine
         // line at distance and leave a broader, shallower bed for the belt.
         float runner=(1.-smoothstep(.07,.25,edge))*(1.-smoothstep(.10,.32,fwidth(mark.x)));
-        float ski=.34*(1.-edge*edge)+.06*runner;
-        float bed=.31+.121*tread;
+        float ski=.72*(1.-edge*edge)+.18*runner;
+        // Barely ribbed: a ladder of stripes behind the sled reads as a bar-code.
+        float bed=.40+.05*tread;
         float shade=mix(ski,bed,mark.w)*(1.-smoothstep(.48,.86,edge));
         // Each ski pushes loose snow outward. The broad belt pushes less
         // to each side, independent of lighting or travel direction.
         float shoulder=mix(mark.x,edge,mark.w);
         float lip=smoothstep(.54,.80,shoulder)*(1.-smoothstep(.80,1.,shoulder))*(1.-.42*mark.w);
         float fade=1.-smoothstep(17.,26.,distanceNow-mark.y);
-        vec3 snow=mix(vec3(.065,.165,.26),vec3(.09,.21,.32),mark.w);
-        gl_FragColor=vec4(mix(snow,vec3(.94,.985,1.),lip),
-          (shade+.14*lip)*fade);
-        #include <colorspace_fragment>
+        vec3 left=(1.-vec3(.70,.58,.46)*shade*fade)*(1.+.22*lip*fade);
+        gl_FragColor=vec4(.5*left,1.);
       }`
   })
   material.forceSinglePass=true
@@ -461,38 +465,63 @@ function tracks(root:T.Group,ground:(x:number,z:number)=>number) {
   }
 }
 
+// What the belt throws up: grains of snow, each in the light of the hour, up
+// behind the sled and down again. They are too small to be seen one by one.
 function powder(root:T.Group){
-  const count=76
+  const count=420
   const points=new T.BufferGeometry()
-  const position=new T.BufferAttribute(new Float32Array(count*3),3)
-  points.setAttribute('position',position)
-  const rgba=new Uint8Array(16*16*4)
-  for(let j=0;j<256;j++) {
-    const r=Math.hypot(j%16-7.5,Math.floor(j/16)-7.5)/8
-    rgba.set([255,255,255,Math.max(0,1-r)**1.5*255],4*j)
+  const grain=new Float32Array(count*3),size=new Float32Array(count)
+  const toss=(n:number)=>{const x=Math.sin(n)*43758.5453;return x-Math.floor(x)}
+  for(let i=0;i<count;i++) {
+    // To which side, where on its way, how far.
+    grain.set([toss(i*1.71+2)+toss(i*3.13+5)-1,(i+toss(i*2.37))/count,toss(i*5.19+1)],3*i)
+    size[i]=.010+.022*toss(i*7.43+3)**2
   }
-  const map=new T.DataTexture(rgba,16,16)
-  map.magFilter=T.LinearFilter
-  map.needsUpdate=true
-  const material=new T.PointsMaterial({map,transparent:true,depthWrite:false,color:0xd8f3ff,size:.27})
+  points.setAttribute('position',new T.BufferAttribute(grain,3))
+  points.setAttribute('size',new T.BufferAttribute(size,1))
+  const time={value:0},power={value:0},lines={value:500},view=new T.Vector4()
+  const material=new T.ShaderMaterial({
+    name:'Powder',transparent:true,depthWrite:false,toneMapped:false,
+    uniforms:{...volumeSky,time,power,lines},
+    vertexShader:`
+      attribute float size;
+      uniform float time,power,lines;
+      varying float cover;
+      void main(){
+        float t=fract(time*2.+position.y),far=position.z;
+        vec3 p=vec3(position.x*(.20+t*power*(.55+.75*far)),
+          .06+power*t*(1.-t)*(.8+3.1*far*far),
+          1.12+t*(.5+power*(1.5+2.3*far)));
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        float wide=2.*size*projectionMatrix[1][1]*lines/max(.4,-eye.z);
+        gl_PointSize=clamp(wide,1.4,12.);
+        cover=min(1.,wide/1.4)*smoothstep(0.,.35,power)*(1.-smoothstep(.55,1.,t));
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`
+      uniform vec3 volumeKey,volumeDome;
+      varying float cover;
+      void main(){
+        float a=cover*(1.-smoothstep(.5,1.,2.*length(gl_PointCoord-.5)));
+        if(a<.02)discard;
+        gl_FragColor=vec4(vec3(1.05,1.12,1.18)*(volumeDome+.7*volumeKey),a);
+        #include <colorspace_fragment>
+      }`
+  })
   const plume=new T.Points(points,material)
   plume.frustumCulled=false
   plume.name='Powder wake'
+  plume.onBeforeRender=renderer=>{
+    renderer.getCurrentViewport(view)
+    if(lines.value===view.w/2)return
+    lines.value=view.w/2
+    material.uniformsNeedUpdate=true
+  }
   root.add(plume)
-  let time=0
   return (dt:number,speed:number,motion:boolean)=>{
     plume.visible=motion&&speed>1.5
-    if(!plume.visible){time=0;return}
-    time=(time+dt)%1
-    const power=T.MathUtils.smoothstep(speed,1.5,16)
-    material.opacity=.61*power
-    for(let i=0;i<count;i++){
-      const t=(time*2+i/count)%1
-      const w=Math.sin(i*89.7)
-      position.setXYZ(i,w*(.19+t*power*.844),.102+power*t*(1-t)*(1.25+Math.cos(i*33.5)),
-        1.176+t*(.53+power*(1.96+Math.sin(i*18.2))))
-    }
-    position.needsUpdate=true
+    time.value=plume.visible?(time.value+dt)%1:0
+    power.value=T.MathUtils.smoothstep(speed,1.5,16)
   }
 }
 

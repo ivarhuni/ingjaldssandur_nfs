@@ -6,7 +6,7 @@ import { songReferenceLufs, songTrimDb, unmeasuredLufs } from '../src/music-loud
 import { soundtrack } from '../src/soundtrack-list'
 
 test('every shipped song carries its measured loudness and plays at the reference', () => {
-  assert.equal(soundtrack.length, 24)
+  assert.equal(soundtrack.length, 12)
   const levels = soundtrack.map(song => {
     assert.ok(Number.isFinite(song.lufs) && song.lufs < -3 && song.lufs > -24, song.id)
     return song.lufs + songTrimDb(song)

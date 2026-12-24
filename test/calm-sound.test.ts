@@ -11,17 +11,22 @@ import { drawDrive, driveClips, driveRate, takesOf } from '../src/drive-bank'
 import { EngineCore } from '../src/engine-core-worklet.js'
 import { engineSpecs, engineVoices } from '../src/engine-specs'
 import { fieldMotor } from '../src/field-session'
+import { Deal, mixImpact, recipeNames, rng } from '../src/impact-layers'
 import { bankRate, clipNames, drawClip, loops } from '../src/item-sound-bank'
+import { menuCues, playMenuCue, type MenuVoices } from '../src/menu-sound'
 import type { Race } from '../src/race'
 import { recipes, renderScene } from '../src/scene-foley'
 import { strayCue } from '../src/scene-sound'
 import type { SceneCueName } from '../src/scene-cues'
 import { stripRate } from '../src/strip'
+import { drawStrip, stripRate as stripBankRate, type StripRecipe } from '../src/strip-bank'
+import { toyStrips } from '../src/toy-strips'
 import { racingTracks } from '../src/tracks'
 import { TrickSound } from '../src/trick-sound'
 import type { TrickRun } from '../src/race-tricks'
 import type { Studio } from '../src/sound-studio'
 import type { Car } from '../src/types'
+import { roadStrips, showStrips, valleyStrips } from '../src/valley-strips'
 
 // Says yes to everything a sound asks of the studio, and does nothing.
 const nothing: unknown = new Proxy(() => {}, {get: (_, key) => key === Symbol.toPrimitive ? () => 0 : key === 'then' ? undefined : nothing, set: () => true, apply: () => nothing})
@@ -124,6 +129,12 @@ test('no item, no nitro and no warning of the races has a line of a siren in it'
     const {left, right} = drawDrive(name, take)
     found.push(...siren(name, mono(left, right), driveRate))
   }
+  for (const [set, strips] of [['heath', toyStrips], ['road', valleyStrips]] as const) for (const [i, name] of Object.keys(strips).entries()) {
+    // The drivers' own horns are heard in the garage and in a story, never in a race.
+    if (set === 'road' && !([...roadStrips, ...showStrips] as string[]).includes(name)) continue
+    const {left, right} = drawStrip((strips as Record<string, StripRecipe>)[name], 1 + i * 6007)
+    found.push(...siren(set + ' ' + name, mono(left, right), stripBankRate))
+  }
   assert.deepEqual(found, [])
 })
 
@@ -143,6 +154,18 @@ test('no engine sings: idling, cruising, pulling, with nitro or let go, it stays
     power.forEach((p, k) => { whole += p; if (k * bin < 800) low += p })
     assert.ok(low / whole > .85, id + ' ' + state + ': only ' + Math.round(100 * low / whole) + ' % lies below 800 Hz')
   }
+  // Held at one speed, the second beat of an even four stood alone at 350 to 450 Hz.
+  for (const id of engineVoices) for (const revs of [.65, .8, .95]) {
+    const unit = new EngineCore(rate, engineSpecs[id]), x = new Float32Array(1.4 * rate), rpm = 900 + 6300 * revs
+    unit.render(new Float32Array(rate / 2), undefined, rpm, 1, 0, 0)
+    for (let i = 0; i < x.length; i += 100) unit.render(x.subarray(i, i + 100), undefined, rpm, 1, 0, 0)
+    for (const l of lines(x, rate, {low: 290, over: 13}).filter(l => l.long > .5)) found.push(id + ' held at ' + rpm.toFixed(0) + ' ' + tell(l))
+  }
+  // The Land Rover fetches the bags on the beach at one pace for a minute and a half: its third beat stood alone at 265 Hz.
+  const rover = new EngineCore(rate, engineSpecs.rover), beach = new Float32Array(16 * rate)
+  rover.render(new Float32Array(rate / 2), undefined, 3415, .8, 0, 0)
+  for (let i = 0; i < beach.length; i += 100) rover.render(beach.subarray(i, i + 100), undefined, 3415, .8, 0, 0)
+  for (const l of lines(beach, rate, {low: 240, over: 11}).filter(l => l.long > .4)) found.push('rover on the beach ' + tell(l))
   assert.deepEqual(found, [])
 })
 
@@ -177,5 +200,47 @@ test('the beat of a trick knocks on one pitch, and what the press was worth is o
     assert.equal(chord.length, grade)
     assert.equal(new Set(chord.map(n => n.at)).size, 1, 'one chord and no scale')
     for (const n of [...flash, ...chord]) assert.ok(n.pitch >= 390 && n.pitch <= 1050 && n.length < .4 && n.gain <= .2, JSON.stringify(n))
+  }
+})
+
+test('a hit, a landing and a splash leave no note behind: no hubcap that rings, no rail, no drops that chirp', () => {
+  const found: string[] = []
+  for (const name of recipeNames) for (let take = 0; take < 3; take++) {
+    const {left, right, rate} = mixImpact(name, 1, new Deal(rng(41 + take)), 24000)
+    found.push(...siren(name, mono(left, right), rate))
+    // What falls down afterwards is soft and dull: the sharp part is the blow itself.
+    const whole = mono(left, right), late = whole.subarray(.3 * rate), power = psd(late, 2048), bin = rate / (2 * power.length)
+    let high = 0, all = 0, blow = 0, after = 0
+    for (let k = 1; k < power.length; k++) { all += power[k]; if (k * bin > 3000) high += power[k] }
+    for (const v of whole) blow += v * v
+    for (const v of late) after += v * v
+    const sharp = 10 * Math.log10(high / all * after / blow)
+    if (sharp > -20) found.push(`${name} ${sharp.toFixed(1)} dB over 3 kHz after the blow`)
+  }
+  assert.deepEqual(found, [])
+})
+
+test('in the menu a door, a driver or a slider is one soft touch or two notes, never a run, a glide or a glitter', () => {
+  const globals = ['GainNode', 'AudioBufferSourceNode', 'BiquadFilterNode', 'StereoPannerNode', 'OscillatorNode']
+  const before = globals.map(name => Object.getOwnPropertyDescriptor(globalThis, name))
+  for (const name of globals) Object.defineProperty(globalThis, name, {value: function () { return nothing }, configurable: true})
+  try {
+    for (const cue of menuCues) for (const value of [0, .5, 1]) {
+      const notes = new Set<number>()
+      const studio = {ctx: {currentTime: 0}, noise: nothing, glass: 'glass', reed: 'reed', osc: () => nothing, hold() {},
+        hits: {play() {}}, valley: {play() {}},
+        note(_out: unknown, _t: number, _voice: unknown, pitch: number, length: number, _gain: number, _pan = 0, _attack = 0, end = pitch) {
+          if (Math.max(pitch, end) < 250) return
+          notes.add(Math.round(pitch))
+          assert.ok(pitch <= 1050 && length <= .6 && Math.abs(12 * Math.log2(end / pitch)) <= 2, `${cue}: ${pitch.toFixed(0)} to ${end.toFixed(0)} Hz for ${length} s`)
+        },
+        burst(_out: unknown, _t: number, pitch: number, q: number) { assert.ok(pitch <= 1500 && q <= 3, `${cue}: a puff at ${pitch} Hz, Q ${q}`) }}
+      playMenuCue({studio, out: nothing, exhaust: nothing} as unknown as MenuVoices, 0, cue, value)
+      assert.ok(notes.size <= 4, `${cue}: ${[...notes].join(', ')} Hz`)
+      const run = [...notes].filter(n => n > 450)
+      assert.ok(run.length <= 2 || cue.startsWith('garage'), `${cue}: ${run.join(', ')} Hz`)
+    }
+  } finally {
+    globals.forEach((name, i) => before[i] ? Object.defineProperty(globalThis, name, before[i]!) : Reflect.deleteProperty(globalThis, name))
   }
 })

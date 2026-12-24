@@ -4,9 +4,13 @@ import { cars } from '../src/cars'
 import { bridge } from '../src/descent'
 import { road624 } from '../src/road-624'
 import { storyBook, type StoryId } from '../src/story-book'
-import { readStory, StoryPlay, storyKey, storyRoute } from '../src/story-play'
+import { finishPage, readStory, readStoryJournal, StoryPlay, storyKey, storyRoute } from '../src/story-play'
 import { storyBody } from '../src/story-profiles'
+import { storyVoiceId } from '../src/story-voice'
+import { storyVoiceClips } from '../src/story-voices'
 import { terrainFor } from '../src/terrain-height'
+import type { Frame } from '../src/farm-kit'
+import { fieldFences } from '../src/ground/field-fences'
 import type { Drive } from '../src/types'
 
 const land=terrainFor(road624)
@@ -19,12 +23,12 @@ function memory(value:string|null=null) {
   }
 }
 // The body each chapter drives in the game, on its stock spec.
-function start(id:StoryId,storage=memory(),resume=true,holdRally=false) {
+function start(id:StoryId,storage=memory(),resume=true) {
   const chapter=storyBook.find(c=>c.id===id)!
   const car=cars.find(c=>c.id===chapter.car)!
   const run=storyBody(land,chapter,car)
   let sounds=0,notes=0
-  const story=new StoryPlay(chapter,resume,()=>sounds++,storage,{chime:()=>notes++,holdRally})
+  const story=new StoryPlay(chapter,resume,()=>sounds++,storage,{chime:()=>notes++})
   story.place(run)
   const tick=(input:Drive,dt=1/60)=>{
     run.update(dt,story.controls(dt,run,input))
@@ -99,6 +103,25 @@ test('every chapter drives on real terrain with the throttle alone or optional h
       assert.equal(story.phase,'done')
     }
     assert.deepEqual(readStory(store).completed,storyBook.map(c=>c.id))
+  }
+})
+
+test('with the pedal alone nobody drives through the fences of the fields',()=>{
+  // The valley stands 620 posts and stops there. A few places are taken, so look a little further.
+  const posts:{x:number,z:number}[]=[]
+  for(const _ of fieldFences(land,(x,z)=>({origin:{x,z}}) as Frame,p=>{posts.push(p.origin);return false}))
+    if(posts.length>800)break
+  assert.ok(posts.length>620)
+  for(const {id} of storyBook) {
+    const {story,run,tick}=start(id)
+    begin(story)
+    let near=Infinity
+    for(let i=0;story.phase==='drive'&&i<60*200;i++) {
+      tick(drive)
+      for(const p of posts)near=Math.min(near,Math.hypot(p.x-run.x,p.z-run.z))
+    }
+    // The posts stand 4.2 m apart: whoever goes between two of them comes nearer than this.
+    assert.ok(near>4,id+' passes a fence at '+near.toFixed(1)+' m')
   }
 })
 
@@ -267,7 +290,6 @@ test('changing chapters, resetting and replaying preserve completed jobs and par
   const store=memory()
   const feed=start('feed',store)
   begin(feed.story)
-  // Include the feeding page between loading at the barn and the first rack.
   for(let i=0;i<25*60 && feed.story.target<1;i++)
     feed.tick(drive)
   const saved={id:'feed',step:1,target:1}
@@ -305,7 +327,7 @@ test('changing chapters, resetting and replaying preserve completed jobs and par
 })
 
 test('the clean wood and the rubbish never share a destination or a fire control',()=>{
-  assert.deepEqual(storyRoute('rubbish').flat().map(g=>g.action),['collect','collect','collect','sort'])
+  assert.deepEqual(storyRoute('rubbish').flat().map(g=>g.action),['collect','collect','collect','collect','collect','sort'])
   const {story,tick,run}=start('bonfire')
   begin(story)
   const cargo:number[]=[]
@@ -352,6 +374,11 @@ test('the thanks wait for delivery and the cocoa waits for the lookout, even on 
     resumed.tick(drive)
   }
   assert.equal(resumed.story.phase,'outro')
+  for(let i=0;i<90;i++) {
+    assert.equal(resumed.story.quietLeg,true,'the jingle of the lookout rings out first')
+    resumed.tick(drive)
+  }
+  resumed.tick(drive)
   assert.equal(resumed.story.quietLeg,false)
   assert.deepEqual(resumed.story.cue,{phase:'drive',index:2})
   for(let i=0;i<60 && resumed.run.speed;i++)resumed.tick(drive)
@@ -362,7 +389,7 @@ test('the thanks wait for delivery and the cocoa waits for the lookout, even on 
 })
 
 test('unknown ids, corrupt checkpoints and blocked storage cannot strand the driver',()=>{
-  const record={completed:['rally','missing','rally','__proto__'],active:{id:'feed',target:0,step:2},
+  const record={completed:['rally','missing','rally','__proto__'],active:{id:'feed',target:0,step:3},
     checkpoints:{mow:{id:'mow',step:1,target:1.1},rake:{id:'rake',step:0,target:-1}}}
   const bad=memory(JSON.stringify(record))
   assert.deepEqual(readStory(bad),{completed:['rally'],active:null})
@@ -404,51 +431,74 @@ test('Kvitta honks without moving the car, answers spoken lines and never re-pla
   assert.deepEqual([run.x,run.z,run.speed],[mark.x,mark.z,0])
   for(let i=0;i<5000 && story.phase==='drive';i++)tick(drive)
   assert.equal(story.phase,'outro')
+  // The last call of the road is still being spoken: he answers that one first, then the line of the ending.
+  if(story.cue.phase==='drive')tick({...drive,kvitta:true} as Drive)
+  assert.equal(story.cue.phase,'outro')
   const line=story.lineIndex
   tick({...drive,kvitta:true} as Drive)
   assert.equal(story.lineIndex,line+1)
 })
 
-test('a fresh pedal press starts the drive at once and the intro carries on over the radio',async ()=>{
-  const { storyVoiceClips:clips }=await import('../src/story-voices')
-  const seconds=(id:string)=>clips[id]?.duration ?? 3
-  for(const hz of [30,60,120])for(const chapter of storyBook) {
-    const {story,run,tick}=start(chapter.id)
-    const first=chapter.intro[0]
+test('a fresh pedal press starts the drive at once, and on the road the lines come one at a time with air between them',()=>{
+  const seconds=(id:string)=>storyVoiceClips[id]?.duration ?? 3
+  for(const hz of [30,60])for(const chapter of storyBook) {
+    const {story,run,tick}=start(chapter.id), parked=chapter.id==='rally'
     tick({...drive,go:true} as Drive,1/hz)
-    if(chapter.id==='rally') {
-      // The first step opens a page: the intro behaves as before.
-      assert.equal(story.phase,'intro')
-      assert.equal(story.carried,false)
-      continue
-    }
-    assert.equal(story.phase,'drive',chapter.id)
-    assert.equal(story.carried,true)
-    assert.equal(story.line,first)
-    const shown:{line:unknown,time:number}[]=[{line:story.line,time:0}]
-    let moving=-1,time=0
-    // The voice reports each natural end once the clip has played.
-    for(let i=0;story.carried && i<60*hz;i++) {
+    // The first step of the rally opens a page: they talk before it.
+    const begun=():string=>story.phase
+    assert.equal(begun(),parked?'intro':'drive',chapter.id)
+    assert.equal(story.carried,!parked)
+    assert.equal(story.line,chapter.intro[0])
+    const heard:{id:string,at:number,end:number,road:boolean}[]=[]
+    let now:string|undefined,time=0,moving=-1,finish=0,told=false
+    for(let i=0;story.phase!=='done' && i<200*hz;i++) {
       tick(drive,1/hz)
       time+=1/hz
       if(moving<0 && run.speed>0)moving=time
-      if(time-shown.at(-1)!.time>=seconds(chapter.id+'-intro-'+(story.cue.index+1)))story.lineEnded()
-      if(story.line!==shown.at(-1)!.line)shown.push({line:story.line,time})
-      assert.equal(story.phase,'drive')
-      // Lines that begin once the vehicle moves come over the radio.
-      if(story.carried)assert.equal(story.overRadio,story.lineIndex>0)
+      if(!finish && story.phase==='outro')finish=time
+      const id=story.quietLeg?undefined:storyVoiceId(story)
+      if(id!==now) {
+        if(now)assert.ok(time>=heard.at(-1)!.end-1/hz,now+' is cut off at '+time)
+        if(id)heard.push({id,at:time,end:time+seconds(id),road:story.phase==='drive'})
+        now=id
+        told=false
+      }
+      // The voice reports each natural end once.
+      if(id && !told && time>=heard.at(-1)!.end) {told=true;story.lineEnded()}
     }
-    assert.ok(moving>=0 && moving<seconds(chapter.id+'-intro-1'),chapter.id+' moved after '+moving)
-    const lines=shown.slice(0,chapter.intro.length)
-    assert.deepEqual(lines.map(s=>s.line),chapter.intro,chapter.id+' every line once, in order')
-    for(const [i,s] of lines.entries()) {
-      const next=shown[i+1]?.time ?? time
-      assert.ok(next-s.time>=seconds(chapter.id+'-intro-'+(i+1))-1e-9,chapter.id+' line '+i)
+    assert.equal(story.phase,'done',chapter.id)
+    if(!parked)assert.ok(moving>=0 && moving<1 && heard[0].at>=3-1/hz,chapter.id+' speaks at '+heard[0].at)
+    const ids=heard.map(h=>h.id)
+    assert.equal(new Set(ids).size,ids.length,'nobody says a thing twice: '+ids)
+    const intro=ids.filter(id=>id.includes('-intro-'))
+    assert.deepEqual(intro,chapter.intro.map((_,i)=>chapter.id+'-intro-'+(i+1)).slice(0,intro.length),'in their order')
+    for(const [i,h] of heard.entries())if(i && h.road)assert.ok(h.at-heard[i-1].end>=8-2/hz,h.id+' after '+(h.at-heard[i-1].end))
+    // The jingle of the finish rings out first.
+    const last=heard.find(h=>h.at>=finish)!
+    assert.ok(last.at-finish>=1.5-2/hz && last.at-finish<4,last.id+' after '+(last.at-finish))
+  }
+})
+
+test('nobody speaks on the flight down, and who drives off at the landing hears the first line on the road',()=>{
+  for(const {id,intro,steps} of storyBook)for(const pedal of [true,false]) {
+    const {story,tick}=start(id)
+    story.flying=true
+    // The chapter stands while the lens comes down.
+    for(let i=0;i<120;i++)tick({...drive,throttle:0},1e-4)
+    story.flying=false
+    if(pedal && id!=='rally') {
+      tick({...drive,go:true} as Drive)
+      assert.equal(story.phase,'drive',id)
+      let seconds=1/60
+      for(;story.quietLeg && seconds<9;seconds+=1/60)tick(drive)
+      // Kolla's hay lies before the wheel. With it on, nobody asks any more where it is.
+      assert.ok(seconds>=3-1/60 && seconds<5,id+' speaks after '+seconds)
+      assert.equal(story.line,id==='feed'?steps[1].line:intro[0],id)
+    } else {
+      tick({...drive,throttle:0})
+      assert.equal(story.quietLeg,false,id)
+      assert.equal(story.line,intro[0],id)
     }
-    assert.equal(story.carried,false)
-    assert.equal(story.cue.phase,'drive')
-    assert.equal(story.line,chapter.steps[story.step-Number(!!story.game)].line)
-    assert.equal(story.overRadio,false)
   }
 })
 
@@ -485,20 +535,31 @@ test('a held pedal or the do button never skips a line; the last line ending sta
   }
 })
 
-test('only the chapter ten rally defers the closing lines, and still banks the last lamp',()=>{
-  for(const hold of [false,true]) {
-    const store=memory()
-    const {story,tick}=start('rally',store,false,hold)
-    begin(story)
-    for(let i=0;i<60*120&&story.phase==='drive';i++)tick(drive)
-    assert.equal(story.phase,hold?'done':'outro')
-    assert.deepEqual(readStory(store).completed,['rally'])
-    if(!hold) {
-      assert.equal(story.line,story.chapter.outro[0])
-      story.advance()
-      assert.equal(story.line,story.chapter.outro[1])
-    }
-  }
+test('the rally of the book ends on its own two closing lines',()=>{
+  const store=memory(),{story,tick}=start('rally',store,false)
+  begin(story)
+  for(let i=0;i<60*120&&story.phase==='drive';i++)tick(drive)
+  assert.equal(story.phase,'outro')
+  assert.deepEqual(readStory(store).completed,['rally'])
+  assert.equal(story.line,story.chapter.outro[0])
+  story.advance()
+  assert.equal(story.line,story.chapter.outro[1])
+})
+
+test('a page finished on another drive keeps every other page as it was, also without storage',()=>{
+  const store=memory(JSON.stringify({completed:['sheep'],checkpoints:{rally:{id:'rally',step:0,target:4},mow:{id:'mow',step:0,target:2}},
+    active:{id:'rally',step:0,target:4}}))
+  finishPage('rally',store)
+  const {completed,active,checkpoints}=readStoryJournal(store)
+  assert.deepEqual(completed,['sheep','rally'])
+  assert.deepEqual(Object.keys(checkpoints),['mow'])
+  assert.equal(active?.id,'mow')
+  finishPage('rally',store)
+  assert.deepEqual(readStory(store).completed,['sheep','rally'])
+  const full={getItem:()=>null,setItem(){throw Error('full')}}
+  finishPage('rally',full)
+  assert.deepEqual(readStory(full).completed,['rally'],'it is done for this sitting')
+  assert.doesNotThrow(()=>finishPage('rally',undefined))
 })
 
 test('three hundred metres off the way the car is set back at its last mark, and never on the way',()=>{

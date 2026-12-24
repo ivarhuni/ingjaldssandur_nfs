@@ -5,7 +5,7 @@ import { radioItems, radioPlaces, raceSteps } from '../src/radio-items'
 import { deadAirChapters, identGap, onAir, planBreak, radioChapter, RadioLog, review, stormFilm, vaktinFilm, type RadioFacts } from '../src/radio-schedule'
 import { deadAirGhost, ghostPitch, ghostSeconds, radioSoundSeconds, renderDeadAir, renderGuitar, renderStatic, renderTune, type RadioSound } from '../src/radio-sound'
 import type { RadioShow } from '../src/radio-ui'
-import { betweenGap, maxHold, quietGap, readLit, songGuard, ValleyRadio, type RadioDeck, type RadioGate } from '../src/valley-radio'
+import { betweenGap, maxHold, quietGap, songGuard, ValleyRadio, type RadioDeck, type RadioGate } from '../src/valley-radio'
 
 const memory=()=>{ const m=new Map<string,string>(); return {getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v)}} }
 const upTo=(place:typeof radioPlaces[number])=>radioPlaces.slice(0,radioPlaces.indexOf(place)+1)
@@ -138,8 +138,6 @@ test('idents take turns, adverts of lit places rotate, and the log survives a re
   again.hear(ad!)
   const second=planBreak(f,again,{opening:false,sinceIdent:10,sinceTalk:200})
   assert.notEqual(second[0].kind==='item'&&second[0].item.id,ad!.id)
-  assert.equal(readLit({getItem:()=>JSON.stringify({lit:['brekka',4,'astun'],repaired:false})}).join(),'brekka,astun')
-  assert.deepEqual(readLit({getItem:()=>'{'}),[])
 })
 
 // A car radio with no sound card: it records what the station did.

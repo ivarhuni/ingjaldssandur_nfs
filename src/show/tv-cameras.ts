@@ -5,11 +5,19 @@ import { focusNext, filmFocus } from '../focus'
 import { makePiecePose } from '../set-piece'
 import { coursePieces, posePieceAt } from '../set-piece-director'
 import { groundKinds, roughPlan } from '../rough-plan'
+import { onGravel } from '../road-kind'
+import { turnBoard } from '../road-signs'
+import { runwayFraction } from '../airstrip'
 import type { SceneState } from '../replay'
 import { makeJumpPose, stuntFrame } from '../stunt-pose'
 import { makeTrackFrame } from '../tracks'
 import type { Track, VehicleModel } from '../types'
+import { rampDecks, rampHalf } from '../race-jump-art'
+import { jumpLip, rampRise } from '../race-jumps'
 import { loopHalfWidth } from '../race-loops'
+import { trickPlaces } from '../race-tricks'
+import { trickHalf } from '../trick-deck'
+import { gantries } from '../trick-signs'
 import { ease, framed, mix, sway, type Height } from './camera-moves'
 import type { Chapter, Cut, ShotKind } from './programme'
 import { roundTheStunt } from '../open-track'
@@ -17,9 +25,10 @@ import { spot, type RaceTape } from './tape'
 
 // The camera crew of the replay. Before a chapter they walk the course and
 // pick their places: long lenses on tripods beside the bends, a small camera
-// at the edge of the road, one on the car, one on a drone, one in a helicopter.
-// While it runs, every one of them is a hand: it follows late, zooms gently
-// and pulls the focus along.
+// beside the road, one on a drone, one in a helicopter. While it runs, every one
+// of them is a hand: it follows late, zooms gently and pulls the focus along.
+// None comes nearer than three metres to a car, a flame or a frame.
+export const lensRoom = 3.2
 
 export type Ground = { track: Track, height: Height, sun: T.Vector3, tape: RaceTape }
 /** Where one shot is taken from. A camera that rides along has no eye of its own. */
@@ -33,6 +42,12 @@ export class Scout {
   private readonly line: Float32Array
   /** What nobody sees through: houses, ramps on their legs, hay and stones of the heath. */
   private readonly homes: { x: number, z: number, r: number, top: number, /** Metres a camera keeps from it. */ off: number }[]
+  /** Rings on their legs: one sees through them, but no camera stands among them. */
+  private readonly frames: { x: number, z: number, r: number, top: number, off: number }[] = []
+  /** The boards on their masts at a lip and the feet of the gantries: no lens stands among them or looks through them. */
+  private readonly masts: { x: number, z: number, r: number, top: number, off: number }[] = []
+  /** The road of every ring with the way up to it and down again, edge to edge: whoever stands under it sees no car on it. */
+  private readonly decks: { strip: (readonly [T.Vector3, T.Vector3])[], middle: T.Vector3, reach: number }[] = []
   private readonly frame = makeTrackFrame()
   private readonly lift = makeJumpPose()
   private readonly at = spot()
@@ -56,18 +71,50 @@ export class Scout {
     })
     const pose = makePiecePose(), { frame } = this
     for (const { kind, start, span } of coursePieces(track)) {
-      if (kind !== 'air') continue
+      if (kind !== 'air' && kind !== 'orbit') continue
+      if (kind === 'orbit') {
+        const half = loopHalfWidth(track), strip: (readonly [T.Vector3, T.Vector3])[] = []
+        for (let d = start; d <= start + span; d += 4) {
+          track.at(d, frame)
+          posePieceAt(track, d, 0, 40, frame, pose)
+          const { position, right } = frame
+          strip.push([position.clone().addScaledVector(right, -half), position.clone().addScaledVector(right, half)])
+        }
+        const box = new T.Box3().setFromPoints(strip.flat())
+        this.decks.push({ strip, middle: box.getCenter(new T.Vector3()), reach: box.getSize(new T.Vector3()).length() / 2 })
+      }
       for (let d = start; d < start + span; d += 5) {
         track.at(d, frame)
         if (!posePieceAt(track, d, 0, 40, frame, pose) || pose.airborne) continue
         const { x, y, z } = frame.position
-        if (y - height(x, z) > 2) this.homes.push({ x, z, r: track.width / 2, top: y, off: 3 })
+        if (y - height(x, z) < (kind === 'air' ? 2 : 1)) continue
+        if (kind === 'air') this.homes.push({ x, z, r: track.width / 2, top: y, off: lensRoom })
+        else this.frames.push({ x, z, r: loopHalfWidth(track) + 1, top: y + 2, off: lensRoom })
       }
+    }
+    const mast = (distance: number, out: number, r: number, tall: number) => {
+      const { position, right } = track.at(distance, frame)
+      for (const side of [-out, out]) this.masts.push({ x: position.x + right.x * side, z: position.z + right.z * side, r, top: position.y + tall, off: lensRoom })
+    }
+    for (const { start, end, size = 1 } of rampDecks(track)) {
+      const long = jumpLip * (end - start)
+      mast(start + long, rampHalf(track, start) + 1.7, 1.3, rampRise(long, long) * size + 10.5)
+    }
+    for (const { spec } of trickPlaces(track)) for (const back of gantries) mast(spec.start - back, trickHalf(track) + 2.6, .9, 14.8)
+    // Arrow boards along the outside of the bends: from behind they are black, and as tall as a lens on low legs.
+    const from = onGravel(track) ? turnBoard.gravel : turnBoard.paved
+    const beside = track.width / 2 + turnBoard.out
+    for (let d = 35, pitch = 2; d < track.length - 35; d += pitch) {
+      const { position, right, curvature } = track.at(d, frame), out = -Math.sign(curvature) * beside
+      // Two metres apart where they stand, not in the middle of the road: a line without a gap.
+      pitch = 2 / (1 + Math.abs(curvature) * beside)
+      if (Math.abs(curvature) < from || runwayFraction(track, d)) continue
+      this.masts.push({ x: position.x + right.x * out, z: position.z + right.z * out, r: 1.2, top: position.y + turnBoard.top, off: lensRoom })
     }
     if (track.openSides) for (const toy of roughPlan(track, false).toys) {
       if (toy.kind === 'shoe' || toy.kind === 'flowers' || toy.kind === 'fence' || toy.kind === 'puddle' || toy.kind === 'mud' || groundKinds.has(toy.kind)) continue
       const { position, right } = track.at(toy.s, frame), x = position.x + right.x * toy.x, z = position.z + right.z * toy.x
-      this.homes.push({ x, z, r: Math.max(toy.length, toy.width) / 2, top: height(x, z) + (toy.kind === 'pyramid' ? 4 : toy.size), off: 2 })
+      this.homes.push({ x, z, r: Math.max(toy.length, toy.width) / 2, top: height(x, z) + (toy.kind === 'pyramid' ? 4 : toy.size), off: lensRoom })
     }
     this.sunny = sun.clone().setY(0).normalize()
   }
@@ -77,7 +124,9 @@ export class Scout {
     const { track, tape } = this.ground, { at, frame } = this
     tape.pose(tick, car, at)
     const round = roundTheStunt(track, at)
-    if (round || !stuntFrame(track, at.distance, at.lateral, at.speed, frame, this.lift)) track.at(at.distance, frame)
+    // First the road, then what a ramp or a ring makes of it: the piece moves the frame it is given.
+    track.at(at.distance, frame)
+    if (!round) stuntFrame(track, at.distance, at.lateral, at.speed, frame, this.lift)
     out.copy(frame.position).addScaledVector(frame.right, at.lateral)
     // Beside the road it stands on the land, or over it.
     if (at.stand === at.stand && (round || Math.abs(at.lateral) > track.width / 2)) { out.y = at.stand + .8; return out }
@@ -94,6 +143,18 @@ export class Scout {
     return Math.sqrt(least)
   }
 
+  /** Nothing stands within three metres of a camera here, and no car drives there. */
+  private free(x: number, z: number) {
+    const near = (h: { x: number, z: number, r: number, off: number }) => Math.hypot(h.x - x, h.z - z) < h.r + h.off
+    return this.road(x, z) >= this.ground.track.width / 2 + lensRoom - .1 && !this.homes.some(near) && !this.frames.some(near) && !this.masts.some(near)
+  }
+  /** How high a camera that flies has to be here to clear what stands on the ground. */
+  ceiling(x: number, z: number) {
+    let top = -Infinity
+    for (const list of [this.homes, this.frames]) for (const h of list) if (Math.hypot(h.x - x, h.z - z) < h.r + h.off) top = Math.max(top, h.top + lensRoom)
+    return top
+  }
+
   /** The share of these places that neither a hill nor a house hides. */
   private clear(eye: T.Vector3, points: readonly T.Vector3[]) {
     const { height } = this.ground
@@ -105,7 +166,7 @@ export class Scout {
         free = height(mix(eye.x, p.x, u), mix(eye.z, p.z, u)) < mix(eye.y, p.y, u) - .25
       }
       const dx = p.x - eye.x, dz = p.z - eye.z, long = dx * dx + dz * dz
-      for (const home of this.homes) {
+      for (const list of [this.homes, this.masts]) for (const home of list) {
         if (!free) break
         // Whoever is on a ramp or beside a bale is not behind it.
         if (home.off < 4 && Math.hypot(home.x - p.x, home.z - p.z) < home.r + 2) continue
@@ -126,16 +187,17 @@ export class Scout {
     // A high flight needs a camera further out.
     const high = Math.max(...points.map(p => p.y)) - Math.min(points[0].y, points[6].y), far = 15 + .8 * high
     let best: Stand = { side, score: -1 }
-    for (const ahead of tight ? [-10, 5, 20, 38, 58] : [-30, -5, 20, 45, 70, 100, 135]) for (const off of tight ? [1.5, 4, 8, 14, 22] : [2.5, 5, 9, 14, 21, 30, 42]) {
+    for (const ahead of tight ? [-10, 5, 20, 38, 58] : [-30, -5, 20, 45, 70, 100, 135]) for (const off of tight ? [lensRoom, 5, 8, 14, 22] : [lensRoom, 5, 9, 14, 21, 30, 42]) {
       track.at(station + ahead, frame)
       eye.copy(frame.position).addScaledVector(frame.right, side * (track.width / 2 + off))
-      if (this.road(eye.x, eye.z) < track.width / 2 + Math.min(1.2, off * .8)) continue
-      if (this.homes.some(h => Math.hypot(h.x - eye.x, h.z - eye.z) < h.r + h.off)) continue
+      if (!this.free(eye.x, eye.z)) continue
       const under = height(eye.x, eye.z), road = frame.position.y
       for (const tall of tight ? [.7, 1.5] : [1.3, 2.8, 6]) {
         eye.y = Math.max(under, road - 1) + tall
         if (eye.y - road > 16 || under < road - 14) continue
-        const open = this.clear(eye, points)
+        let open = this.clear(eye, points)
+        if (open < (tight ? .55 : .7)) continue
+        for (const { strip, middle, reach } of this.decks) if (points.some(p => p.distanceTo(middle) < reach + 8)) open = Math.min(open, this.through(eye, points, strip))
         if (open < (tight ? .55 : .7)) continue
         // How far, how much from the front, how fast it has to turn, where the light is.
         const mid = points[3], away = eye.distanceTo(mid)
@@ -155,25 +217,6 @@ export class Scout {
       }
     }
     return best
-  }
-
-  /** Nobody drives where a camera on this side of the car is. 1 is free all the way. */
-  private beside(cut: Cut, side: 1 | -1, behind: number, before: number) {
-    const { tape } = this.ground, own = spot()
-    let free = 0
-    for (let i = 0; i <= 8; i++) {
-      const tick = mix(cut.from, cut.to, i / 8)
-      tape.pose(tick, cut.car, own)
-      let room = true
-      for (let k = 0; k < tape.field && room; k++) {
-        if (k === cut.car) continue
-        tape.pose(tick, k, this.at)
-        const away = this.at.distance - own.distance, across = (this.at.lateral - own.lateral) * side
-        room = away < behind - 2.6 || away > before + 2.6 || across < 0 || across > 3.4
-      }
-      if (room) free++
-    }
-    return free / 9
   }
 
   /** The share of points on a ring that its own road does not hide. */
@@ -196,46 +239,53 @@ export class Scout {
 
   // Far enough out for a whole ring.
   private ring(cut: Cut, side: 1 | -1): Stand {
-    const { height } = this.ground, box = new T.Box3(), points = Array.from({ length: 13 }, (_, i) => this.where(mix(cut.from * 2 - cut.to, cut.to, i / 12), cut.car, new T.Vector3()))
-    // Its road, as wide as it is, from one end to the other.
-    const half = loopHalfWidth(this.ground.track), strip: [T.Vector3, T.Vector3][] = []
-    for (let i = 0; i <= 26; i++) {
-      const p = this.where(mix(cut.from * 2 - cut.to, cut.to, i / 26), cut.car, new T.Vector3()), { right, position } = this.frame
-      const across = p.clone().sub(position).dot(right)
-      strip.push([p.clone().addScaledVector(right, -half - across), p.addScaledVector(right, half - across)])
-    }
+    const { height } = this.ground, box = new T.Box3(), points = Array.from({ length: 25 }, (_, i) => this.where(mix(cut.from, cut.to, i / 24), cut.car, new T.Vector3()))
     // The ring itself, without the road to it.
     const foot = Math.min(...points.map(p => p.y)) + 2.5
     for (const p of points) if (p.y > foot) box.expandByPoint(p)
     if (box.isEmpty()) return { side, score: -1 }
     box.min.y = foot - 3.3
-    const centre = box.getCenter(new T.Vector3()), size = box.getSize(new T.Vector3()), tall = size.y + 3.4
-    const run = points[12].clone().sub(points[0]).setY(0).normalize(), eye = new T.Vector3()
+    // Its road and the way to it, as wide as they are: they hide whoever drives on them from a lens below.
+    const centre = box.getCenter(new T.Vector3()), { strip } = this.decks.reduce((a, b) => b.middle.distanceTo(centre) < a.middle.distanceTo(centre) ? b : a), size = box.getSize(new T.Vector3()), tall = size.y + 3.4
+    const run = points[24].clone().sub(points[0]).setY(0).normalize(), eye = new T.Vector3()
     let best: Stand = { side, score: -1, centre, tall }
-    // The car comes down towards whoever stands ahead of the ring.
-    for (const bend of [.62, .82, 1.02, 1.18]) for (const out of [.95, 1.2, 1.5, 1.9]) {
+    // From beside it one looks in and sees him all the way round; the further ahead of it, the more the way down hides the way up.
+    for (const bend of [-.4, -.2, 0, .2, .35, .5, .7, .95]) for (const out of [.95, 1.2, 1.5, 1.9]) {
       const turn = bend, away = out * tall, c = Math.cos(turn), s = Math.sin(turn)
       eye.set(centre.x + (-run.z * side * c + run.x * s) * away, 0, centre.z + (run.x * side * c + run.z * s) * away)
-      if (this.road(eye.x, eye.z) < this.ground.track.width / 2 + 1.5 || this.homes.some(h => Math.hypot(h.x - eye.x, h.z - eye.z) < h.r + h.off)) continue
+      if (!this.free(eye.x, eye.z)) continue
       const under = height(eye.x, eye.z)
-      for (const high of [1.4, 5]) {
+      // From the ground, or from a crane: whoever wants to see him go up, over and down again stands higher than the road to the ring.
+      for (const high of [1.4, 5, 10, 16, 23, 31]) {
         eye.y = Math.max(under + high, box.min.y - 3)
         if (eye.y > centre.y + tall * .4) continue
-        // It has to show the second half: the first is the driver's own.
-        const open = Math.min(this.clear(eye, points), this.through(eye, points.slice(6), strip))
-        const score = 3 * open - Math.abs(out - 1.2) * .5 - Math.abs(bend - .95) * .4 - .4 * ((centre.x - eye.x) * this.sunny.x + (centre.z - eye.z) * this.sunny.z) / away + (high < 2 ? .2 : 0)
-        if (open > .6 && score > best.score) best = { side, score, eye: eye.clone(), centre, tall }
+        // To see him counts more than anything else here. A place that could not win is not looked at.
+        const plain = -4 - Math.abs(out - 1.2) * .5 - Math.abs(bend - .35) * .4 - .4 * ((centre.x - eye.x) * this.sunny.x + (centre.z - eye.z) * this.sunny.z) / away - .012 * high
+        const enough = Math.max(.75, (best.score - plain) / 7)
+        if (enough >= 1) continue
+        let open = this.clear(eye, points)
+        if (open > enough) open = Math.min(open, this.through(eye, points, strip))
+        if (open > enough) best = { side, score: 7 * open + plain, eye: eye.clone(), centre, tall }
       }
     }
     return best
   }
 
-  /** At the edge of the road, that many metres from the line of a car. */
-  private kerb(station: number, side: 1 | -1, off: number, tall: number): Stand {
-    const { track, height } = this.ground, { position, right } = track.at(station, this.frame)
-    const eye = position.clone().addScaledVector(right, side * (track.width / 2 + off))
-    eye.y = Math.max(eye.y, height(eye.x, eye.z)) + tall
-    return { side, eye, score: 3 }
+  /** Beside the road, as near as a camera may stand and high enough that the lamps do not lie flat along the road into it. */
+  private kerb(station: number, side: 1 | -1, cut: Cut): Stand {
+    const { track, height } = this.ground, eye = new T.Vector3(), points = Array.from({ length: 5 }, (_, i) => this.where(mix(cut.from, cut.to, i / 4), cut.car, new T.Vector3()))
+    let best: Stand = { side, score: -1 }
+    for (const off of [lensRoom, 4.6, 6.5, 9]) for (const along of [0, 5, -5, 10, -10]) {
+      const { position, right } = track.at(station + along, this.frame)
+      eye.copy(position).addScaledVector(right, side * (track.width / 2 + off))
+      if (!this.free(eye.x, eye.z)) continue
+      eye.y = Math.max(eye.y, height(eye.x, eye.z)) + 1.7
+      const score = 3 * this.clear(eye, points)
+      if (score > best.score) best = { side, eye: eye.clone(), score }
+      // The nearest that sees nearly all of it.
+      if (score > 2.3) break
+    }
+    return best
   }
 
   private stand(cut: Cut, side: 1 | -1): Stand {
@@ -244,11 +294,9 @@ export class Scout {
       case 'tripod': return this.tripod(cut, side, false)
       case 'leap': return this.tripod(cut, side, true)
       case 'ring': return this.ring(cut, side)
-      case 'lamps': return this.kerb(20, side, -1.1, .55)
-      case 'edge': return this.kerb(tape.pose(mix(cut.from, cut.to, .56), cut.car, this.at).distance, side, .2, .46)
-      case 'line': return this.kerb(track.length * track.laps + 21, side, -.7, .55)
-      case 'board': return { side, score: 3 * this.beside(cut, side, -3.6, 1) - .6 }
-      case 'back': return { side, score: 3 * this.beside(cut, side, -1, 4.2) - .6 }
+      case 'lamps': return this.kerb(20, side, cut)
+      case 'edge': return this.kerb(tape.pose(mix(cut.from, cut.to, .56), cut.car, this.at).distance, side, cut)
+      case 'line': return this.kerb(track.length * track.laps + 21, side, cut)
       default: return { side, score: 2.4 }
     }
   }
@@ -260,9 +308,8 @@ export class Scout {
   }
   /** A shot that found no place is taken from the air. */
   static kind(cut: Cut, stand: Stand): ShotKind {
-    if (cut.kind === 'board' || cut.kind === 'back') return stand.score > 1.9 ? cut.kind : 'drone'
-    // Nowhere to see a ring from: the car takes the picture with it.
-    if (cut.kind === 'ring' && !stand.eye) return 'back'
+    // Nowhere to see a ring from: high over it.
+    if (cut.kind === 'ring' && !stand.eye) return 'heli'
     return stand.eye || cut.kind === 'heli' || cut.kind === 'wing' ? cut.kind : 'drone'
   }
 }
@@ -272,7 +319,8 @@ const up = new T.Vector3(0, 1, 0)
 export class Operator {
   readonly focus = new T.Vector3()
   reach = 30
-  shutter = 1 / 60
+  /** How much of the headlamps' light it takes: less, the more it looks into them. */
+  glare = 1
   private readonly eye = new T.Vector3()
   private readonly want = new T.Vector3()
   private readonly offset = new T.Vector3()
@@ -290,8 +338,11 @@ export class Operator {
   private sharp = 20
   private fresh = true
   private clock = 0
+  /** Metres it stands higher than it would, out of somebody's way. */
+  private lifted = 0
+  private readonly local = new T.Vector3()
 
-  constructor(private readonly ground: Ground) {}
+  constructor(private readonly ground: Ground, private readonly scout: Scout) {}
 
   /** The next picture is another shot. */
   cut() { this.fresh = true; this.clock = 0 }
@@ -321,26 +372,29 @@ export class Operator {
     this.lastPitch = pitch
   }
 
-  // Bolted on: no hand, and in a ring it goes over with the car.
-  private ride(cam: T.PerspectiveCamera, car: VehicleModel, side: 1 | -1) {
-    const { eye, want, clock } = this
-    cam.position.copy(eye)
-    cam.up.set(0, 1, 0).applyQuaternion(car.root.quaternion)
-    cam.lookAt(want)
-    cam.up.set(0, 1, 0)
-    cam.rotateZ(side * .03 + .004 * sway(clock * 5, 2))
-    cam.rotateX(.003 * sway(clock * 7, 6))
-    cam.fov = framed(50, cam.aspect)
-    this.focus.copy(car.root.position)
-    this.reach = 26
-    const focus = filmFocus(eye, this.focus, 50, .25)
-    focusNext(focus)
-    this.fresh = false
+  // Up and over whoever comes too near, and over whatever stands there.
+  private keepOff(dt: number, flies: boolean, state: SceneState, cars: readonly VehicleModel[]) {
+    const { eye, local } = this
+    let floor = flies ? this.scout.ceiling(eye.x, eye.z) : -Infinity, least = -Infinity
+    for (let i = 0; i < cars.length && i < state.racers.length; i++) {
+      const { root, lamps } = cars[i], car = state.racers[i].car, tall = hasTallCab(car) ? 2.7 : 1.5
+      if (!root.visible || eye.y < root.position.y - lensRoom) continue
+      root.worldToLocal(local.copy(eye))
+      // The flame of the bottle is as long as a man behind the car.
+      const away = Math.hypot(Math.max(0, Math.abs(local.x) - (lamps.halfWidth ?? .9)), Math.max(0, -local.z - 2.3, local.z - 4.3))
+      if (away < lensRoom) floor = Math.max(floor, root.position.y + tall + Math.sqrt(lensRoom ** 2 - away ** 2))
+      if (away < lensRoom - .05) least = Math.max(least, root.position.y + tall + Math.sqrt((lensRoom - .05) ** 2 - away ** 2))
+    }
+    const need = Math.max(0, floor - eye.y)
+    this.lifted = this.fresh ? need : mix(this.lifted, need, -Math.expm1(-(need > this.lifted ? 14 : 2.5) * dt))
+    // It rises softly, but nobody who rushes by underneath comes any nearer.
+    this.lifted = Math.max(this.lifted, least - eye.y)
+    eye.y += this.lifted
   }
 
   aim(cam: T.PerspectiveCamera, dt: number, kind: ShotKind, cut: Cut, stand: Stand, u: number, state: SceneState, cars: readonly VehicleModel[]) {
     const { ground, eye, want, offset, frame, ahead } = this, { track, height } = ground, { side } = stand
-    const car = cars[cut.car], r = state.racers[cut.car], root = car.root.position, wide = car.lamps.halfWidth ?? .9
+    const r = state.racers[cut.car], root = cars[cut.car].root.position
     this.clock += dt
     const { clock } = this
     track.at(r.distance, frame)
@@ -348,7 +402,6 @@ export class Operator {
     want.copy(root).addScaledVector(up, .72)
     let fov = 27, stiff = 9, hand = 1, open = 1
     this.reach = 30
-    this.shutter = 1 / 60
     // Two in the picture, when both fit.
     const mate = cut.other !== undefined ? cars[cut.other] : undefined, gap = mate ? mate.root.position.distanceTo(root) : Infinity
     let span = 0
@@ -385,24 +438,13 @@ export class Operator {
       open = kind === 'edge' || kind === 'lamps' ? .6 : 1
     } else if (kind === 'ring') {
       eye.copy(stand.eye!)
-      want.lerp(stand.centre!, .4)
-      fov = clamp(2 * T.MathUtils.radToDeg(Math.atan(stand.tall! * .33 / eye.distanceTo(stand.centre!))), 14, 54)
+      // The ring whole, and then nearer and nearer to the car in it.
+      const near = ease(.1, .6, u)
+      want.lerp(stand.centre!, mix(.4, .2, near))
+      fov = clamp(2 * T.MathUtils.radToDeg(Math.atan(stand.tall! * mix(.33, .2, near) / eye.distanceTo(want))), 9, 54)
       stiff = 6
       open = .35
       this.reach = 44
-    } else if (kind === 'board' || kind === 'back') {
-      // Screwed to the car, low beside the wheels.
-      const { rear, front } = car.axles ?? { rear: 1.3, front: -1.3 }, tall = car.axles?.radius ?? .33
-      if (kind === 'board') {
-        eye.set(side * (wide + .82), tall * 1.25 + .16, rear + 2.05 - .5 * u).applyMatrix4(car.root.matrixWorld)
-        want.set(side * (wide + .35), 1 + tall * .3, -8).applyMatrix4(car.root.matrixWorld)
-        if (mate && gap < 70) want.lerp(this.second.copy(mate.root.position).addScaledVector(up, .8), .4)
-      } else {
-        eye.set(side * (wide + .5), tall + .62, front - 1.5 + .25 * u).applyMatrix4(car.root.matrixWorld)
-        want.set(side * (wide - .5), .82, 9).applyMatrix4(car.root.matrixWorld)
-      }
-      this.ride(cam, car, side)
-      return
     } else if (kind === 'heli') {
       offset.set(0, 0, 0).addScaledVector(ahead, 52 - 44 * u).addScaledVector(frame.right, side * (24 + 10 * u)).addScaledVector(up, 19 + 5 * u)
       eye.copy(root).add(offset)
@@ -429,6 +471,7 @@ export class Operator {
       open = .22
       this.reach = 34
     }
+    this.keepOff(dt, kind === 'drone' || kind === 'wing' || kind === 'heli', state, cars)
     this.follow(dt, stiff)
     this.fov = this.fresh ? fov : mix(this.fov, fov, -Math.expm1(-(kind === 'line' ? 6 : 2.6) * dt))
     const away = eye.distanceTo(root)
@@ -440,6 +483,8 @@ export class Operator {
     cam.lookAt(this.second.copy(eye).add(this.out))
     cam.fov = framed(this.fov, cam.aspect)
     this.focus.copy(root)
+    // out is where the lens looks, ahead becomes where the lamps of this car do.
+    this.glare = 1 - .84 * ease(-.1, .7, -this.out.dot(ahead.set(0, 0, -1).applyQuaternion(cars[cut.car].root.quaternion)))
     const focus = filmFocus(eye, root, this.fov, open)
     focus.at = this.sharp
     focusNext(focus)

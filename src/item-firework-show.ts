@@ -32,7 +32,7 @@ export const shells = [
   {name:'aurora', delay:.3, ahead:26, side:11, up:38, radius:18, colors:[0x21f0d0, 0x8a55ff, 0xff4fc6]},
 ] as const
 // Seconds from a shell's burst until its last star is out.
-export const shellLife = 1.9
+export const shellLife = 1.7
 const starsPerShell = 64
 // Each star draws its head and this many fading points behind it.
 const tail = 3
@@ -199,10 +199,11 @@ function throwShell(stars:Sparks, start:number, burst:Burst, shell:typeof shells
     stars.add(x,y,z,start+.02*jitter(i,3),Math.cos(a)*r*own,h*own,Math.sin(a)*r*own,life*(.8+.35*jitter(i,7)),size,2.6,aloft,6.283*jitter(i,5),
       color.r,color.g,color.b,white)
   }
-  const [first,second,third]=shell.colors, fast=R*1.42
-  for(let i=0;i<heads;i++)throwOne(i,heads,fast,i%5 ? first : third,shellLife,.46,.25)
-  for(let i=0;i<hearts;i++)throwOne(i,hearts,fast*.52,second,shellLife*.9,.34,.2)
-  for(let i=0;i<glitter;i++)throwOne(i,glitter,fast*(.3+.75*jitter(i,11)),0xffd98a,shellLife*1.25,.14,.7)
+  // The longest of them is out with its shell.
+  const [first,second,third]=shell.colors, fast=R*1.42, burn=shellLife/1.15
+  for(let i=0;i<heads;i++)throwOne(i,heads,fast,i%5 ? first : third,burn,.46,.25)
+  for(let i=0;i<hearts;i++)throwOne(i,hearts,fast*.52,second,burn*.9,.34,.2)
+  for(let i=0;i<glitter;i++)throwOne(i,glitter,fast*(.3+.75*jitter(i,11)),0xffd98a,burn,.14,.7)
 }
 const heart=new T.Vector3()
 const middle=({x,y,z,f,r,n}:Burst, {ahead,side,up}:typeof shells[number])=>heart.set(x,y,z).addScaledVector(f,ahead).addScaledVector(r,side).addScaledVector(n,up)
@@ -211,11 +212,11 @@ const middle=({x,y,z,f,r,n}:Burst, {ahead,side,up}:typeof shells[number])=>heart
 function drawPowder({smoke}:ShowLayer, burst:Burst, now:number) {
   for(const [k,shell] of shells.entries()){
     const t=now-burst.start-shell.delay, R=shell.radius
-    if(!smoke || t<0 || t>=2.6)continue
+    if(!smoke || t<0 || t>=shellLife)continue
     const {x,y,z}=middle(burst,shell)
     if(t<.8)smoke.fire(x,y,z,R*(.20+.26*Math.sqrt(t)),.02+.98*t/.8,k*2.1,0xd9dde6,2.8,shell.colors[0],.9)
     // Dyed powder, thrown out with the stars and left behind by them.
-    const u=t/2.6
+    const u=t/shellLife
     for(let i=0;i<16;i++){
       const h=1-2*(i+.5)/16, flat=Math.sqrt(1-h*h), a=i*2.39996+k, out=R*(.10+.62*(1-Math.exp(-3.4*t)))*(.72+.4*jitter(i,k))
       smoke.puff(x+Math.cos(a)*flat*out+1.4*t,y+h*out-.6*t*t,z+Math.sin(a)*flat*out,R*(.13+.25*Math.sqrt(u)),i*5+k*3,a+.2*t,
@@ -420,7 +421,7 @@ export const fireworkShow:ItemShow = {
     for(let i=0;i<slots;i++){s.rockets[i].root.visible=false;s.rings[i].visible=false;s.flights[i].owner=-1;s.flights[i].age=0}
     s.used=s.marked=0
     s.count=0
-    for(let b=s.bursts.length-1;b>=0;b--)if(now-s.bursts[b].start>shells[shells.length-1].delay+(s.stars ? 2.6 : shellLife))s.bursts.splice(b,1)
+    for(let b=s.bursts.length-1;b>=0;b--)if(now-s.bursts[b].start>shells[shells.length-1].delay+shellLife)s.bursts.splice(b,1)
     drawTrail(s,now)
     for(const burst of s.bursts)drawShells(s,burst,now)
     // Hidden when empty and on the warm-up frame, like the other item

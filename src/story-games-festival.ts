@@ -43,6 +43,8 @@ function glow(c:Pen,x:number,y:number,r:number,color:string) {
 // without colour the pull tab, narrow neck and open box read differently.
 const bags=[208,480,752]
 const litter=[1,2,0,2,1,0]
+// A can drops like a stone and an empty box takes its time.
+const fall=[.86,1.08,1.36]
 const fabric=[
   ['#ff8563','#d13c35','#9a263d'],
   ['#66e3ec','#168baa','#174a6f'],
@@ -235,7 +237,7 @@ class Sorting implements StoryGame {
     }
     // A mismatch bounces off the rim and into the right pocket. A child
     // who recognises the symbol immediately gets the satisfying short toss.
-    this.drop+=dt/(this.pick===kind?1.08:1.53)+(input.tap&&this.drop>.01?.16:0)
+    this.drop+=dt/(fall[kind]*(this.pick===kind?1:1.42))+(input.tap&&this.drop>.01?.16:0)
     if(this.drop>=1) {
       this.y=103
       this.score++
@@ -308,8 +310,6 @@ class Sorting implements StoryGame {
 // Mummi's four chord buttons let Aron write his own little tune. Hold
 // alone plays a phrase. Each new note plucks the strings and lifts the sky.
 const frets=[429,541,653,765]
-// G, B, D, E. Kolla echoes each with a fourth or fifth in the same scale.
-const bells=[4,5,6,2]
 const tune=[0,1,2,1,3,2,1,0]
 const fretY=(x:number)=>286-(x-400)*.118
 const strum=.9,rest=.5
@@ -453,8 +453,7 @@ function bouncingStar(c:Pen,key:number,age:number,motion:boolean) {
   star(c,x,y,22,gold,ink,3)
 }
 
-// Kolla's little bell answers halfway between two beats, at the top of
-// her jump. A free strum gets a smaller bounce and keeps its own pitch.
+// Kolla leaps between two beats. A free strum gets a smaller bounce.
 function dancingKolla(c:Pen,t:number,age:number,last:Chord|undefined,motion:boolean,finished:boolean) {
   const leap=motion?clamp((age-.17)/.56):0
   const lift=sin(PI*leap)*(last?.onBeat?1:.3)
@@ -517,7 +516,6 @@ class Guitar implements StoryGame {
 
   update(dt:number,input:GameInput) {
     if(this.score>=this.total)return
-    const before=this.clock
     this.clock+=dt
     const last=this.song.at(-1)
     const age=this.clock-(last?.at??-10)
@@ -544,10 +542,7 @@ class Guitar implements StoryGame {
     // letting a player composing a melody change pitch immediately.
     if(input.tap)this.queued=true
     const changed=input.tap&&this.chosen&&this.key!==last?.key
-    if(!(changed||this.queued&&age>=.3-1e-8||input.held&&age>=strum-1e-8)) {
-      if(last?.onBeat && before<last.at+strum/2 && this.clock>=last.at+strum/2)this.note=bells[last.key]
-      return
-    }
+    if(!(changed||this.queued&&age>=.3-1e-8||input.held&&age>=strum-1e-8))return
     this.queued=this.chosen=false
     this.song.push({key:this.key,at:this.clock,onBeat:!last||!input.motion||starReady(age)})
     this.note=pitches[this.key]

@@ -14,7 +14,7 @@ import type { HeliCue } from './flight-heli-cues'
 
 // The flight state the director reads: FlightPlay's public fields.
 export type VoiceView={
-  phase:'intro'|'drive'|'outro'|'done',lineIndex:number,departed:number,target:number,
+  phase:'intro'|'drive'|'outro'|'done',lineIndex:number,target:number,
   goal:{action:string},goals:readonly {action:string}[],progress:number,canAct:boolean,queued:boolean,
   pull:number,awaiting:boolean,since:number,stay:number,height:number,outroTime:number,
 }
@@ -66,10 +66,11 @@ export class FlightVoice {
     this.length=this.seconds(cue.id)??cue.max
     this.said.push([this.time,row])
   }
-  // The instruction for where the flight is: a job's prompt line, or the
-  // line that opened the leg of rings it is on.
+  // The instruction for where the flight is: a job's prompt line where the
+  // key does something, or the line that opened the leg it is on.
   instruction(view:VoiceView) {
-    const prompt=this.find(c=>c.when.on==='prompt' && c.when.at===view.target)
+    const near=view.canAct || view.queued || view.awaiting || view.progress>0
+    const prompt=near?this.find(c=>c.when.on==='prompt' && c.when.at===view.target):-1
     if(prompt>=0)return prompt
     return this.find(c=>!!c.legs && view.target>=c.legs[0] && view.target<=c.legs[1])
   }

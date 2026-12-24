@@ -41,3 +41,56 @@ test('after a photograph of the podium the same button is lit as before', async 
   show.steer('back')
   assert.equal(lit(), retry)
 })
+
+test('the signs under a replay do what they show: its square ends it, its camera takes a picture', async t => {
+  const body = miniDocument(t)
+  Object.assign(globalThis.window, { crypto: globalThis.crypto })
+  const { RaceShow } = await import('../src/show/race-show')
+  const done: string[] = [], input = { device: 'pad', flying: false, actions: () => [], bindingLabel: () => 'Stefnuhnappur niður / R3', navLabel: (a: string) => a === 'back' ? 'Hægri' : 'Neðri' }
+  const show = new RaceShow({ stage: () => ({}), audio: { mode() {} }, input, still: () => false, photographer: () => { done.push('photo'); return { strange: false, dispose() {} } } } as never, body as never)
+  const inside = show as unknown as { signs(chapters: object[]): void, click(e: object): void }
+  Object.assign(show, { rerun: { show: { showing: true, cut: { car: 0 }, end: () => done.push('end'), next: () => done.push('next') } } })
+  inside.signs([{ kind: 'start' }])
+  const keys = body.querySelector('.show-keys')!, press = (target: MiniElement) => inside.click({ target })
+  press(keys.querySelectorAll('svg').at(-1)!)
+  press(keys.querySelectorAll('span').at(-1)!)
+  press(body)
+  press(keys.querySelector('button')!)
+  assert.deepEqual(done, ['end', 'next', 'next', 'photo'])
+  // A name is written whole: three letters of it are the name of nothing.
+  assert.deepEqual(keys.querySelectorAll('b').map(b => b.textContent), ['Stefnuhnappur niður', 'Neðri', 'Hægri'])
+})
+
+test('on a keyboard the replay names the keys it hears, and keeps its own sound', async t => {
+  const body = miniDocument(t)
+  Object.assign(globalThis.window, { crypto: globalThis.crypto })
+  const { RaceShow } = await import('../src/show/race-show')
+  let next = 0
+  const names: Record<string, string> = { confirm: 'Enter', back: 'Esc' }, input = { device: 'Keyboard', bindingLabel: () => 'C', navLabel: (a: string) => names[a] }
+  const show = new RaceShow({ stage: () => ({}), audio: { mode() {} }, input, still: () => false, photographer: () => ({}) } as never, body as never)
+  assert.equal(show.sound, undefined)
+  Object.assign(show, { rerun: { show: { showing: true, next: () => next++ } } })
+  assert.equal(show.sound, 'race', 'whoever leaves the window and comes back hears the replay, not the results')
+  ;(show as unknown as { signs(chapters: object[]): void }).signs([{ kind: 'start' }])
+  assert.deepEqual(body.querySelector('.show-keys')!.querySelectorAll('b').map(b => b.textContent), ['C', 'Enter', 'Esc'])
+  show.steer('confirm')
+  assert.equal(next, 1)
+})
+
+test('for two the last picture of the arrival melts over the shared screen, for one the race just goes on', async t => {
+  const body = miniDocument(t)
+  Object.assign(globalThis.window, { crypto: globalThis.crypto })
+  const { RaceShow } = await import('../src/show/race-show')
+  for (const pair of [true, false]) {
+    let drawn = 0
+    const stage = { drawShow: () => drawn++, keep: () => new MiniElement('canvas') }, film = { done: false, scene: 'hero', skip() { this.done = true } }
+    const show = new RaceShow({ stage: () => stage, audio: { mode() {}, update() {} }, input: { device: 'Keyboard', actions: () => [] }, still: () => false } as never, body as never)
+    Object.assign(show, { arrival: { show: film, race: { track: {} }, pair, view: {}, scene: 'hero' }, age: 1, pressed: true })
+    assert.equal(show.frame(1 / 60), false, 'the race has the picture')
+    assert.equal(show.active, false)
+    assert.equal(drawn, Number(pair))
+    const last = body.querySelectorAll('.show-last')
+    assert.equal(last.length, Number(pair))
+    for (const picture of last) { picture.send('animationend'); assert.equal(body.querySelector('.show-last'), null) }
+  }
+})

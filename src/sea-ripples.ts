@@ -153,12 +153,6 @@ export class SeaRipples {
     return (h[p + l] * (1 - a) + h[p + r] * a) * (1 - b) + (h[q + l] * (1 - a) + h[q + r] * a) * b
   }
 
-  reset() {
-    this.height.fill(0); this.speed.fill(0); this.picture.fill(0)
-    this.energy = this.carry = 0
-    this.known = false
-    this.texture.needsUpdate = true
-  }
   dispose() { this.texture.dispose() }
 }
 

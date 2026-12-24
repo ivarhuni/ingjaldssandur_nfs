@@ -52,7 +52,6 @@ const tools:Record<Tool,string>={
   flag:line('M24 84V10q16-8 28 0t26 0v34q-14 8-26 0t-28 0'),
   bulb:line('M34 62q-14-12-14-28T46 10t26 24q0 16-14 28v10H34ZM36 80h20'),
   map:line('M10 22l24-8 24 8 24-8v56l-24 8-24-8-24 8ZM34 14v56M58 22v56'),
-  spade:line('M62 12 78 28M70 20 42 48M48 34 22 60q-8 14-6 20q8 2 20-6l26-26Z'),
   rake:line('M82 12 38 60M18 46 56 82M18 46l-8 10M28 55l-8 10M37 64l-8 10M47 73l-8 10M56 82l-8 10'),
   bale:'<circle cx="46" cy="52" r="34"/>'+line('M46 52q8-8 12 2t-12 12-20-12 18-22 32 14')+line('M66 80h20'),
   wrap:'<circle cx="48" cy="50" r="34" fill="currentColor" fill-opacity=".22"/>'+line('M22 28 70 76M34 18 80 62M16 42l38 40'),
@@ -111,7 +110,7 @@ export class CutsceneUi {
     const root=this.root=document.createElement('section')
     root.className='cutscene'
     root.innerHTML=`<i class="cutscene-grey"></i><i class="cutscene-iris"></i><i class="cutscene-veil"></i>
-      <i class="cutscene-wipe"></i><i class="cutscene-bar top"></i><i class="cutscene-bar bottom"></i>
+      <i class="cutscene-bar top"></i><i class="cutscene-bar bottom"></i>
       <div class="cutscene-radio" aria-hidden="true"><span class="cutscene-face"></span><span class="cutscene-set"></span><span class="cutscene-meter"><i></i><i></i><i></i></span></div>
       <div class="cutscene-badges" aria-hidden="true"></div>
       <div class="cutscene-rivals"></div>
@@ -120,7 +119,7 @@ export class CutsceneUi {
       <p class="cutscene-caption" role="status"><b></b><span></span></p>
       <div class="cutscene-skip" aria-hidden="true"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="31"/><circle class="ring" cx="36" cy="36" r="31" pathLength="1"/></svg>${pedal}</div>`
     const at=<T extends HTMLElement=HTMLElement>(name:string)=>root.querySelector<T>('.cutscene-'+name)!
-    this.parts={black:at('black'),veil:at('veil'),iris:at('iris'),wipe:at('wipe'),grey:at('grey'),radio:at('radio'),face:at('face'),
+    this.parts={black:at('black'),veil:at('veil'),iris:at('iris'),grey:at('grey'),radio:at('radio'),face:at('face'),
       handset:at('set'),meter:at('meter'),badges:at('badges'),rivals:at('rivals'),title:at('title'),caption:at('caption'),skip:at('skip')}
     this.parts.handset.innerHTML=handset(true)
     parent.append(root)
@@ -165,12 +164,6 @@ export class CutsceneUi {
     this.showTitle(s)
     set(parts.skip,'--ring',num(ring))
     set(parts.skip,'opacity',num(ring>0?1:s.bars>.5&&seen?.62:0))
-  }
-
-  /** The colour of a sign that has just come on, for .15 s. */
-  wipe(colour:string,level:number) {
-    set(this.parts.wipe,'background',colour)
-    set(this.parts.wipe,'opacity',num(level*.35))
   }
 
   private showBadges({badges}:SceneScreen) {

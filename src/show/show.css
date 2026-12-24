@@ -16,7 +16,8 @@ body[data-show] #telemetry,body[data-show] #ui {visibility:hidden}
 #show::after {bottom:0;transform:translateY(101%)}
 #show.open::before,#show.open::after {transform:none}
 .show-veil {position:absolute;inset:0;background:#02060d;opacity:0}
-.show-flash {position:absolute;inset:0;background:#fff;opacity:0}
+.show-last {position:absolute;inset:0;width:100%;height:100%;animation:show-last .5s ease-in-out both}
+@keyframes show-last {to {opacity:0}}
 .show-place {position:absolute;left:var(--pad);bottom:calc(var(--bar) + 5.4vh);display:grid;grid-template-columns:auto auto;column-gap:1.6vh;align-items:end;opacity:0;transform:translateX(-3vh)}
 .show-place.on {opacity:1;transform:none;transition:opacity .35s,transform .6s cubic-bezier(.16,1,.3,1)}
 .show-place.off {opacity:0;transform:translateX(3vh);transition:opacity .3s,transform .4s ease-in}
@@ -30,7 +31,7 @@ body[data-show] #telemetry,body[data-show] #ui {visibility:hidden}
 .show-laps i {width:3.5vh;height:2.5vh;background:conic-gradient(#fff 25%,#0b0f16 0 50%,#fff 0 75%,#0b0f16 0) 0 0/1.16vh 1.25vh;clip-path:polygon(0 0,100% 12%,92% 100%,0 86%);box-shadow:0 0 1vh #0008}
 .show-skip {position:absolute;right:var(--pad);bottom:calc((var(--bar) - 4vh)/2);display:flex;align-items:center;gap:1vh;font:700 2.3vh/1 var(--display);opacity:0;transition:opacity .4s}
 .show-skip.on {opacity:.92}
-.show-skip b {min-width:4vh;height:4vh;padding:0 1vh;border-radius:2vh;border:.25vh solid #fff;display:grid;place-items:center;font:800 2.2vh/1 var(--display)}
+.show-skip b {white-space:nowrap;min-width:4vh;height:4vh;padding:0 1vh;border-radius:2vh;border:.25vh solid #fff;display:grid;place-items:center;font:800 2.2vh/1 var(--display)}
 .show-skip svg {width:3.4vh;height:2.4vh;fill:#fff}
 
 /* A photograph of the line. */
@@ -41,17 +42,23 @@ body[data-show] #telemetry,body[data-show] #ui {visibility:hidden}
 .show-post .show-medal b {font-size:10.2vh}
 @keyframes show-pop {from {transform:scale(0) rotate(-40deg)} to {transform:none}}
 
-/* The replay. Its bands, its row of moments and its two buttons. */
+/* The replay. Its bands, its row of moments and its two buttons.
+   Between the bands is the last picture. It stands still on the screen while
+   they run: what moves and leans the bands, undone. */
 .show-wipe {position:absolute;inset:-6% -34%;display:flex;visibility:hidden;transform:translateX(-128%) skewX(-16deg);will-change:transform}
 .show-wipe i:nth-child(1) {flex:0 0 5%;background:#5de8ee}
 .show-wipe i:nth-child(2) {flex:0 0 7%;background:#ffc61a}
 .show-wipe i:last-child {flex:0 0 9%;background:#ff4c25}
-.show-wipe b {flex:1;background:#061120;display:grid;place-items:center}
-.show-wipe b svg {width:30vh;height:30vh;transform:skewX(16deg)}
-.show-wipe svg,.show-strip svg {fill:#fff;overflow:visible}
-.show-wipe .line,.show-strip .line {fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.show-wipe b {flex:1;position:relative;overflow:hidden}
+.show-wipe canvas {position:absolute;left:10.428%;top:5.357%;width:75.347%;height:89.286%;transform:skewX(16deg) translateX(215.04%);will-change:transform}
+.show-strip svg {fill:#fff;overflow:visible}
+.show-strip .line {fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
 .show-wipe.shut {visibility:visible;animation:show-shut .26s cubic-bezier(.3,.1,.4,1) both}
 .show-wipe.open {visibility:visible;animation:show-open .34s cubic-bezier(.5,0,.7,.5) both}
+.show-wipe.shut canvas {animation:show-hold .26s cubic-bezier(.3,.1,.4,1) both}
+.show-wipe.open canvas {animation:show-leave .34s cubic-bezier(.5,0,.7,.5) both}
+@keyframes show-hold {from {transform:skewX(16deg) translateX(215.04%)} to {transform:skewX(16deg) translateX(0)}}
+@keyframes show-leave {from {transform:skewX(16deg) translateX(0)} to {transform:skewX(16deg) translateX(-215.04%)}}
 @keyframes show-shut {from {transform:translateX(-128%) skewX(-16deg)} to {transform:translateX(0) skewX(-16deg)}}
 @keyframes show-open {from {transform:translateX(0) skewX(-16deg)} to {transform:translateX(128%) skewX(-16deg);visibility:hidden}}
 .show-strip,.show-keys {display:none;position:absolute;align-items:center}
@@ -66,13 +73,13 @@ body[data-show="replay"] :is(.show-strip,.show-keys) {display:flex}
 .show-strip svg {width:100%;height:100%;display:block;transform:skewX(9deg)}
 .show-keys {right:var(--pad);bottom:4.4vh;gap:2.6vh;filter:drop-shadow(0 0 1vh #000a)}
 .show-keys span {display:flex;align-items:center;gap:1vh}
-.show-keys b {min-width:4vh;height:4vh;padding:0 1vh;border-radius:2vh;border:.25vh solid #fff;display:grid;place-items:center;font:800 2.2vh/1 var(--display)}
+.show-keys b {white-space:nowrap;min-width:4vh;height:4vh;padding:0 1vh;border-radius:2vh;border:.25vh solid #fff;display:grid;place-items:center;font:800 2.2vh/1 var(--display)}
 .show-keys svg {height:2.3vh;width:auto;fill:#fff}
 .show-keys button {display:flex;align-items:center;gap:1vh;padding:0;border:0;background:none;color:inherit;font:inherit;pointer-events:auto;cursor:pointer}
 /* A camera between the results: the podium wants its picture taken. */
 .show-chip {position:absolute;left:48.500%;top:4.4vh;transform:translateX(-50%);display:grid;justify-items:center;gap:.7vh;padding:1.1vh 1.2vh;border:0;border-radius:1.5vh;background:#061120c9;color:#fff;pointer-events:auto;cursor:pointer}
 .show-chip svg {height:3.4vh;width:auto;fill:#fff}
-.show-chip b {min-width:3vh;height:3vh;padding:0 .7vh;border-radius:1.5vh;background:#fff;color:#061120;display:grid;place-items:center;font:800 1.9vh/1 var(--display)}
+.show-chip b {white-space:nowrap;min-width:3vh;height:3vh;padding:0 .7vh;border-radius:1.5vh;background:#fff;color:#061120;display:grid;place-items:center;font:800 1.9vh/1 var(--display)}
 /* Somebody takes a picture of the replay. */
 .show-studio {position:absolute;inset:0;pointer-events:auto;touch-action:none}
 .show-back {position:absolute;z-index:1;left:var(--pad);top:4.4vh;width:6vh;height:6vh;padding:1.2vh;border:0;border-radius:1.4vh;background:#061120b8;cursor:pointer}

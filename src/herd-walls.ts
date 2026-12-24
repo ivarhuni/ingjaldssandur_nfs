@@ -120,7 +120,6 @@ export class Timber {
     this.parts.push(g.translate(x, y, z))
     return this
   }
-  get empty() { return !this.parts.length }
   build(name: string, wood: 'planks' | 'driftwood' = 'driftwood', color: T.ColorRepresentation = 0xffffff) {
     const plain = this.parts.map(g => { const n = g.index ? g.toNonIndexed() : g; for (const key of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(key)) n.deleteAttribute(key); return n })
     const mesh = new T.Mesh(mergeGeometries(plain), libraryMaterial(wood, { color }))

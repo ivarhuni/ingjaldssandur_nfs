@@ -9,13 +9,12 @@ import { makeWheel } from './wheel'
 
 // Þyrlubjörgun's cargo (spec heli 11.2): Gummi's runaway Massey wheel in a
 // three-strap sling, the soft net basket for Kolla's lamb, the hoist cable
-// and hook, the lamp's cone and ground pool, and the gold pillars of light
-// that mark found cargo and the drop site from far away. Every state follows
-// play.target and play.progress, so a resumed flight draws the same scene.
-// No light is added to the scene: the lamp and pillars are additive meshes.
+// and hook, the lamp's cone, and the gold ring on the ground round found cargo
+// and round the drop site. Every state follows play.target and play.progress,
+// so a resumed flight draws the same scene. No light is added to the scene.
 
 const up=new T.Vector3(0,1,0)
-const gold=0xffd23f, warm=0xffe7a0
+const gold=0xffd23f
 // Loads hang this far below the hoist: the lamb's basket stays 10 m clear of
 // the rotor (spec heli 3), the wheel rides a little closer to show its swing.
 export const wheelLine=7.5, basketLine=11.6
@@ -99,38 +98,28 @@ function basket(root:T.Group) {
 
 function lamp(root:T.Group) {
   const halo=soft()
-  const cone=new T.Mesh(new T.CylinderGeometry(.22,4.6,1,28,1,true),glowing(0xfff1b8,.2))
-  cone.name='Flight · lamp cone'
-  const pool=new T.Mesh(new T.CircleGeometry(4.5,30).rotateX(-Math.PI/2),glowing(0xffe089,.9,halo))
-  pool.name='Flight · Lamp pool'
-  pool.frustumCulled=false
+  // Bright at the lamp and gone where it meets the ground: nothing is painted there.
+  const g=new T.CylinderGeometry(.22,3.4,1,28,6,true)
+  const at=g.getAttribute('position'),colors=new T.BufferAttribute(new Float32Array(at.count*4),4)
+  for(let i=0;i<at.count;i++)colors.setXYZW(i,1,1,1,(at.getY(i)+.5)**1.3)
+  g.setAttribute('color',colors)
+  const cone=new T.Mesh(g,glowing(0xfff1b8,.4))
+  cone.material.vertexColors=true
+  cone.name='Flight · Lamp cone'
   const head=new T.Mesh(new T.PlaneGeometry(2.6,2.6),glowing(0xfff6d4,1,halo))
   head.name='Flight · lamp glow'
-  root.add(cone,pool,head)
-  return {cone,pool,head}
+  root.add(cone,head)
+  return {cone,head}
 }
 
-function pillar(root:T.Group) {
-  const g=new T.CylinderGeometry(.85,1.15,60,24,6,true).translate(0,30,0)
-  const a=g.getAttribute('position'),colors=new T.BufferAttribute(new Float32Array(a.count*4),4)
-  for(let i=0;i<a.count;i++) {
-    const h=a.getY(i)/60
-    colors.setXYZW(i,1,1,1,(1-h)**1.6*(.35+.65*T.MathUtils.smoothstep(h,0,.05)))
-  }
-  g.setAttribute('color',colors)
-  const material=glowing(gold,.22)
-  material.vertexColors=true
-  const mesh=new T.Mesh(g,material)
-  mesh.name='Flight · light pillar'
-  // The ring at its foot is laid on the slope (drapeRing), so it stands beside the pillar.
+/** A gold ring where the load is, or where it goes. It is laid on the slope (drapeRing). */
+function marker(root:T.Group) {
   const foot=new T.Mesh(new T.RingGeometry(.65,1,32,2).rotateX(-Math.PI/2),glowing(gold,.75))
-  foot.name='Flight · pillar ring'
+  foot.name='Flight · job ring'
   foot.frustumCulled=false
-  root.add(mesh,foot)
-  return {column:mesh,foot}
+  root.add(foot)
+  return foot
 }
-
-export type HeliCargo=ReturnType<typeof heliCargo>
 
 export function heliCargo(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
   const root=pivot(ctx.root,'Flight · rescue cargo')
@@ -148,11 +137,11 @@ export function heliCargo(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
   const net=basket(root)
   const {line,hook}=cable(root)
   const beam=lamp(root)
-  const {column,foot}=pillar(root)
+  const foot=marker(root)
   const hoist=new T.Vector3(),lens=new T.Vector3(),end=new T.Vector3(),dir=new T.Vector3()
   const load=new T.Vector3(),rest=new T.Vector3(),hang=new T.Vector3()
   const rollFrom=new T.Vector3()
-  let found=-1,raised=0,rolling=-1,rolled=false,firstTarget=-1,lampOn=0
+  let raised=0,rolling=-1,rolled=false,firstTarget=-1,lampOn=0
   // Craft attach points: the model's named nodes once they exist, else the
   // fixed offsets the old winch used.
   const node=(name:string,x:number,y:number,z:number,out:T.Vector3)=>{
@@ -203,7 +192,9 @@ export function heliCargo(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
       if(wheelDone && hub && !rolled && firstTarget<=drops[0] && p.since<1.2) {
         rolled=true
         rolling=0
-        rollFrom.set(place.x,ground(place.x,place.z)+.92,place.z)
+        // From where it was set down: the place of this part is the lamb's already.
+        const {x,z}=goals[drops[0]]
+        rollFrom.set(x,ground(x,z)+.92,z)
       }
       if(rolling>=0) {
         rolling=Math.min(1,p.since/.9)
@@ -263,45 +254,33 @@ export function heliCargo(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
         hook.position.y+=.66
         hook.rotation.y=-p.yaw
       }
-      // The lamp: a cone from the pod under the nose to a pool that sweeps
-      // the ground and settles on what it finds. Three bright frames first.
+      // The lamp: a beam from the pod under the nose that sweeps the ground
+      // and settles on what it finds. Three bright frames first.
       const lit=search&&progress>0
-      beam.cone.visible=beam.pool.visible=beam.head.visible=lit
+      beam.cone.visible=beam.head.visible=lit
       if(lit) {
         const spot=goals[target+1]??goal
         const sweep=(1-T.MathUtils.smoothstep(progress,.25,.85))*Math.sin(progress*7.5)*13
         const x=spot.x+sweep*Math.cos(p.yaw),z=spot.z+sweep*Math.sin(p.yaw)
         end.set(x,ground(x,z)+.18,z)
-        beam.pool.position.copy(end)
-        const points=beam.pool.geometry.getAttribute('position')
-        for(let i=0;i<points.count;i++)points.setY(i,ground(x+points.getX(i),z+points.getZ(i))+.18-end.y)
-        points.needsUpdate=true
         node('Lamp',0,-.75,-2.1,lens)
         connect(beam.cone,lens,end)
         beam.head.position.copy(lens)
         beam.head.lookAt(eye)
         const flash=progress<.03?2.2:1
-        ;(beam.cone.material as T.MeshBasicMaterial).opacity=.16*flash
-        ;(beam.pool.material as T.MeshBasicMaterial).opacity=Math.min(1,.82*flash)
+        ;(beam.cone.material as T.MeshBasicMaterial).opacity=.4*flash
       }
-      // The model's rotor blur, lamp pod and stowed hook follow the play.
+      // The model's rotor, lamp pod and stowed hook follow the play.
       const model=craft.userData.heli as HeliControls|undefined
       lampOn=T.MathUtils.clamp(lampOn+(lit?dt:-dt)*2.5,0,1)
       model?.rotor(p.rotor)
       model?.lamp(lampOn)
       model?.hoist(attached)
-      // A thin gold column: on cargo once found, on the drop site while carrying.
+      // The ring on the ground: round the cargo once it is found, round the drop site while carrying.
       const showing=(search&&progress>=.85)?goals[target+1]:lift&&progress===0?goal:
         (p.cargo||drop&&progress===0)&&goals.slice(target).find(g=>g.action==='deliver')||undefined
-      if(showing && found!==goals.indexOf(showing)) {found=goals.indexOf(showing);column.scale.y=.02}
       foot.visible=!!showing
-      // Seen from afar; gone before it could hide the job or the helicopter.
-      column.visible=!!showing && Math.hypot(showing.x-p.x,showing.z-p.z)>30
-      if(showing) {
-        column.position.set(showing.x,ground(showing.x,showing.z),showing.z)
-        column.scale.y=Math.min(1,column.scale.y+dt*1.7)
-        drapeRing(foot,ground,showing.x,showing.z,3.4,.12)
-      } else found=-1
+      if(showing)drapeRing(foot,ground,showing.x,showing.z,3.4,.12)
       return raised
     },
   }

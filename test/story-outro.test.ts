@@ -86,6 +86,26 @@ test('returning home stamps all three trail rides and the completed flock',()=>{
   check(field,flockSize)
 })
 
+test('a film of the round-up that is ended early takes the rest of its sounds with it',()=>{
+  const heard:string[]=[], shake={name:'shake',t:0,long:5}, ram={name:'ram',t:0,long:4.4}, play={film:shake as object|undefined}
+  const field=Object.assign(Object.create(Shepherd.prototype),{play,later:[]})
+  const {after,soon}=field as {after(seconds:number,run:()=>void):void,soon(dt:number):void}
+  after.call(field,.5,()=>heard.push('rattle'))
+  after.call(field,2.4,()=>heard.push('bark'))
+  soon.call(field,.6)
+  assert.deepEqual(heard,['rattle'])
+  play.film=ram
+  after.call(field,1.4,()=>heard.push('line'))
+  for(let i=0;i<40;i++)soon.call(field,.1)
+  assert.deepEqual(heard,['rattle','line'],'the bark belongs to the film before')
+  // What play itself asked for goes on into the next film.
+  play.film=undefined
+  after.call(field,.55,()=>heard.push('answer'))
+  play.film=ram
+  soon.call(field,.6)
+  assert.deepEqual(heard,['rattle','line','answer'])
+})
+
 test('only a winning Kubb final stamps the valley before dismissing the result',()=>{
   const {store,check}=trip('kubb')
   const match=new KubbMatch(false,store)

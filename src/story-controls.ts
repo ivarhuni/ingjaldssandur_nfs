@@ -251,7 +251,11 @@ export class StoryControls extends LocalSeats {
       if(stick)return this.pad(station) && this.input.liftsByStick(this.pad(station)!) ? stick : tr('Auto ','Sjálfkrafa ')+stick.slice(-1)
       return this.input.bindingLabel('controller',action,true,this.pad(station)) || actionLabel[action]
     }
-    if(station==='keyboard')return this.input.bindingLabel('keyboard',action,true).split(' / ')[0] || actionLabel[action]
+    if(station==='keyboard') {
+      // No single key steers: name the two that do, as for the halves of the keyboard.
+      const key=(a:Action)=>this.input.bindingLabel('keyboard',a,true).split(' / ')[0]
+      return action==='steer' ? key('left')+' / '+key('right') : key(action) || actionLabel[action]
+    }
     if(action==='steer')return station==='wasd' ? 'A / D' : '← / →'
     const table=this.table(station)
     const code=Object.keys(table).find(code=>table[code]===action)

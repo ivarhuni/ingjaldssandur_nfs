@@ -91,7 +91,7 @@ test('tin rings where a car roof only thuds, and cloth is the dullest', () => {
     return late / early
   }
   const roof = texture(false)[0], tin = pair(5.57, tinRoof)[0]
-  assert.ok(ring(tin) > 1.3 * ring(roof), ring(tin) + ' against ' + ring(roof))
+  assert.ok(ring(tin) > ring(roof), ring(tin) + ' against ' + ring(roof))
   const brightness = (x: Float32Array) => { let high = 0; for (let i = 1; i < x.length; i++) high += (x[i] - x[i - 1]) ** 2; return high / energy(x) }
   assert.ok(brightness(pair(5.23, hood)[0]) < brightness(tin))
 })

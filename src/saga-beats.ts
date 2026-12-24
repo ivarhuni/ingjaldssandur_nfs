@@ -21,7 +21,8 @@ export interface BeatContext {
   step:number
   field?:FamilyField
   ctx?:FieldContext
-  say(cue:string):void
+  /** wait: seconds of quiet before it, while other words still stand on the screen. */
+  say(cue:string,radio?:boolean,wait?:number):void
 }
 export interface SagaBeat {
   mission:SagaStep|NeonPlace
@@ -29,6 +30,7 @@ export interface SagaBeat {
   /** On a drive the beat fires once as this distance is crossed. */
   step?:number
   cue?:string
+  wait?:number
   run?(context:BeatContext):void
 }
 /** One-off drives run on the same stage and seats as a mission. Finish through
@@ -76,21 +78,18 @@ export class SagaBeats {
       if(beat.mission!==context.mission||beat.moment!==context.moment||this.fired.has(beat))continue
       if(beat.step!==undefined&&(beat.moment==='drive'?context.step<beat.step:context.step!==beat.step))continue
       this.fired.add(beat)
-      if(beat.cue)context.say(beat.cue)
+      if(beat.cue)context.say(beat.cue,undefined,beat.wait)
       beat.run?.(context)
     }
   }
 }
 
-// In the storm the dispatcher calls everyone to the hall. Nothing is done
-// until the great switch is thrown, so that call replaces the usual cheer.
+// One call for one lever. Where Adda has something to say about it, at the
+// first lever and before the great switch, that takes the place of the cheer.
 export function readyCall(place:NeonPlace,say:BeatContext['say'],beats:readonly SagaBeat[]=sagaBeats) {
-  let calledToHall=false
-  new SagaBeats(beats).fire({mission:place,moment:'ready',step:0,say(cue) {
-    if(place==='gudnabud'&&cue==='s09-mid-5')calledToHall=true
-    say(cue)
-  }})
-  if(!calledToHall)say('utkall-done')
+  let called=false
+  new SagaBeats(beats).fire({mission:place,moment:'ready',step:0,say(...line) {called=true;say(...line)}})
+  if(!called)say('utkall-done')
 }
 
 /** Drives that aren't on the ladder earn only completion. The board owns

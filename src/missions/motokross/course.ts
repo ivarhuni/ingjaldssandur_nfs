@@ -111,7 +111,6 @@ export const jumps: readonly Jump[] = [
   { id: 'leap', lip: 591, high: 4.6, run: 7, angle: 19, land: [628.8, 645], pace: 19.5, big: 1 },
   { id: 'drop', lip: 716, high: 1.9, run: 8, angle: 25, land: [736, 747], pace: 15.5, big: .9 },
 ]
-export const brookAt = [55, 289, 390, 621] as const
 export const tunnel = [457, 478] as const
 export const rhythm = [204, 234] as const, whoops = [423, 451] as const
 
@@ -193,16 +192,10 @@ export const banks: readonly (readonly [from: number, to: number, v: number, hig
 /** Ruts: a sheet of the lane rolled out flat. One row is a hand's breadth of the lap, one column a finger of its width. */
 export const rutRows = 2048, rutColumns = 96
 const rutSpan = 2 * 5.2
-
-/** The cushion of the show: where it lies on the lane, and how high it stands when it is full. */
-export const bagFrom = 270, bagTo = 313
-export const bagAt = (s: number) => 1.35 * smooth(bagFrom, bagFrom + 6.5, s) * smooth(bagTo, bagTo - 8, s)
+/** Places across the lane, and how far apart, where the bank of the brook is asked for. */
+const across = 17, apart = 2 * shoulder / (across - 1)
 
 export class Pit {
-  /** The cushion: 0 rolled up, 1 full. And where somebody lies in it, and how deep. */
-  bag = 0
-  dentAt = 0
-  sunk = 0
   private readonly base = new Float32Array(cols * rows)
   private readonly level = new Float32Array(count)
   private readonly brookAway = new Float32Array(cols * rows)
@@ -211,8 +204,8 @@ export class Pit {
   /** Rows that changed since somebody last looked. */
   readonly stale: number[] = []
   private readonly marked = new Uint8Array(rutRows)
-  /** 0 dry, 1 after an hour of rain: mud gives way more. */
-  soft = 0
+  /** Earth on top of the lane where the bank of the brook would come up through it. */
+  private readonly cover = new Float32Array(count * across)
 
   constructor(private readonly land: Land) {
     const raw = new Float32Array(cols * rows)
@@ -241,6 +234,21 @@ export class Pit {
       const was = this.level.slice()
       for (let i = 0; i < count; i++) this.level[i] = (was[(i - 3 + count) % count] + was[(i + 3) % count] + 2 * was[i]) / 4
     }
+    const need = new Float32Array(count * across)
+    for (let i = 0; i < count; i++) for (let j = 0; j < across; j++) {
+      const s = i * step, lat = (j - (across - 1) / 2) * apart, x = px[i] - fz[i] * lat, z = pz[i] + fx[i] * lat
+      if (this.brook(x, z) < 16) need[i * across + j] = Math.max(0, land.height(x, z) + .45 - this.level[i] - earthAt(s, lat))
+    }
+    // The highest need of a metre round about, and then evened: a bank, not a step.
+    for (let i = 0; i < count; i++) for (let j = 0; j < across; j++) {
+      let h = 0
+      for (let a = -3; a <= 3; a++) for (let b = -1; b <= 1; b++) h = Math.max(h, need[((i + a + count) % count) * across + clamp(j + b, 0, across - 1)])
+      this.cover[i * across + j] = h
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      const was = this.cover.slice(), at = (i: number, j: number) => was[((i + count) % count) * across + clamp(j, 0, across - 1)]
+      for (let i = 0; i < count; i++) for (let j = 0; j < across; j++) this.cover[i * across + j] = (2 * at(i, j) + at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1)) / 6
+    }
     // A sharp eye sees a rut on the first lap already: the crew has ridden it in.
     for (const [at, deep] of [[-1.35, .055], [.95, .045]]) for (let row = 0; row < rutRows; row++)
       this.press(row, at + .5 * Math.sin(row * .021 + at) + .2 * Math.sin(row * .07), deep * (.7 + .3 * Math.sin(row * .11 + at * 3)), .3)
@@ -258,9 +266,13 @@ export class Pit {
   /** The flat of the lane, as if nobody had heaped anything on it. */
   floor(s: number) { return tabled(this.level, s) }
   /** Everything the wheels stand on. */
-  height(s: number, lat: number) { return this.floor(s) + earthAt(s, lat) + this.rut(s, lat) + (this.bag > .01 && s > bagFrom && s < bagTo ? this.bag * bagAt(s) - this.sunk * Math.exp(-(((s - this.dentAt) / 3.4) ** 2)) * smooth(0, .8, bagAt(s)) : 0) }
+  height(s: number, lat: number) { return this.shape(s, lat) + this.rut(s, lat) }
   /** Without the ruts, for the shape of the mesh. */
-  shape(s: number, lat: number) { return this.floor(s) + earthAt(s, lat) }
+  shape(s: number, lat: number) { return this.floor(s) + earthAt(s, lat) + this.covered(s, lat) }
+  private covered(s: number, lat: number) {
+    const t = wrap(s) / step, v = clamp(lat / apart + (across - 1) / 2, 0, across - 1.001), i = Math.floor(t) % count, j = Math.floor(v), a = v - j, k = i * across + j, l = (i + 1) % count * across + j, c = this.cover
+    return mix(mix(c[k], c[k + 1], a), mix(c[l], c[l + 1], a), t - Math.floor(t))
+  }
 
   rut(s: number, lat: number) {
     const v = (lat / rutSpan + .5) * rutColumns - .5
@@ -275,7 +287,7 @@ export class Pit {
       const d = Math.abs(i - v) / rutColumns * rutSpan / wide
       // A groove with a lip on both sides: what is pressed out has to go somewhere.
       const groove = d < 1 ? -((1 - d * d) ** 1.5) : 0, lip = .42 * Math.exp(-(((d - 1.25) / .34) ** 2))
-      const r = this.ruts[k + i], room = groove < 0 ? clamp((r + .17 + .12 * this.soft) / .12) : clamp((.12 + .05 * this.soft - r) / .1)
+      const r = this.ruts[k + i], room = groove < 0 ? clamp((r + .17) / .12) : clamp((.12 - r) / .1)
       this.ruts[k + i] = r + deep * (groove + lip) * room
     }
   }
@@ -291,8 +303,6 @@ export class Pit {
   }
   /** Somebody has looked at the rows that changed. */
   seen() { for (const row of this.stale) this.marked[row] = 0; this.stale.length = 0 }
-  /** A heavy landing leaves a bowl. */
-  dent(s: number, lat: number, deep: number) { for (let k = -5; k <= 5; k++) this.roll(s + k * .4, s + (k + 1) * .4, lat, deep * (1 - Math.abs(k) / 6), .34) }
 
   /** Long banks between the lanes, where people stand. */
   private bankFor(u: number, v: number) {
@@ -315,17 +325,19 @@ export class Pit {
   /** The ground beside the lanes: gravel flats, heaps, and the brook left open. */
   outfield(x: number, z: number) {
     const u = origin.z - z, v = x - origin.x, edge = this.hem(x, z)
-    const land = this.land.height(x, z), wet = smooth(4.6, 9.5, this.brook(x, z))
+    const land = this.land.height(x, z), brook = this.brook(x, z), wet = smooth(4.6, 9.5, brook)
     let y = this.filled(x, z) + .16 * Math.sin(x * .31 + z * .17) * Math.sin(z * .23 - x * .11) + .07 * Math.sin(x * 1.1) * Math.sin(z * .9)
     for (const [u, v, r, h] of heaps) { const d = Math.hypot(origin.z - z - u, x - origin.x - v) / r; if (d < 1) y += h * smooth(0, 1, 1 - d + .08 * Math.sin(x * 1.3 + z * .9) * (1 - d)) }
     y += this.bankFor(u, v)
-    y = mix(land - .9, y, smooth(0, 11, edge) * wet)
+    // The old bank is blue and wet: the gravel lies over it, down to the water.
+    const over = smooth(0, 11, edge), bank = land + mix(-.9, .24, smooth(2.4, 4.4, brook) * over) - 1.4 * smooth(18, 30, brook)
+    y = Math.max(mix(land - .9, y, over * wet), bank)
     const near = nearest(x, z)
     if (near.away < shoulder + 5) {
       const inside = near.away < shoulder
       // Under the lane it hides, at its shoulder it meets it.
       const edgeY = this.shape(near.s, clamp(near.lat, -shoulder, shoulder))
-      y = inside ? edgeY - .12 - .5 * smooth(shoulder - .2, shoulder - 1.6, near.away) : mix(edgeY - .06, y, smooth(shoulder, shoulder + 5, near.away))
+      y = inside ? edgeY - .12 - .5 * smooth(shoulder - .2, shoulder - 1.6, near.away) : Math.max(mix(edgeY - .06, y, smooth(shoulder, shoulder + 5, near.away)), bank)
     }
     return y
   }

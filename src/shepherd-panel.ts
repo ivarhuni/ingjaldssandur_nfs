@@ -13,7 +13,7 @@ const pictures = [
   icon('<path d="M2 20q4-4 7 0t7 0 7 0 7 0M2 26q4-4 7 0t7 0 7 0 7 0M9 13q0-6 7-6t7 5l4-1"/>'),
   icon('<path d="M5 28V8M27 28V8M5 12l13 6M5 18l13 6M5 24l13-6M18 16v9"/>'),
 ]
-const tasks = [
+export const tasks = [
   () => tr('Find the sheep', 'Finndu kindurnar'), () => tr('Drive them home', 'Rektu þær heim'), () => tr('Stop the bus', 'Stöðvaðu rútuna'),
   () => tr('Over Áin', 'Yfir Ána'), () => tr('Home to the fold', 'Heim í réttina'),
 ]
@@ -24,11 +24,17 @@ export function shepherdPanel(ctx: FieldContext, play: ShepherdPlay) {
   const root = document.createElement('div')
   root.className = 'story-hud shepherd-hud'
   root.innerHTML = '<div class="flock-board" role="status"><div class="flock-way" aria-hidden="true">' + pictures.map(p => '<i>' + p + '</i>').join('') + '</div><b class="flock-task"></b></div>'
-    + '<div class="flock-second" aria-hidden="true" hidden>' + dog + '<kbd>← ↑ →</kbd></div>'
+    + '<div class="flock-second" aria-hidden="true" hidden>' + dog + '<kbd></kbd></div>'
   ctx.hud.appendChild(root)
   const el = (s: string) => root.querySelector<HTMLElement>(s)!
-  const marks = Array.from(root.querySelectorAll<HTMLElement>('.flock-way i')), task = el('.flock-task'), second = el('.flock-second')
+  const marks = Array.from(root.querySelectorAll<HTMLElement>('.flock-way i')), task = el('.flock-task'), second = el('.flock-second'), keys = el('.flock-second kbd')
   const text = (node: HTMLElement, s: string) => { if (node.textContent !== s) node.textContent = s }
+  /** The keys of whoever is the dog now: the two may change seats at any time. */
+  const legs = () => {
+    // A stick has one long name; its two arrows say the same.
+    const steer = ctx.hint?.('steer', 'helper') ?? '', [left, right] = steer.includes(' / ') ? steer.split(' / ') : ['←', '→']
+    return left + ' ' + (ctx.hint?.('throttle', 'helper') || '↑') + ' ' + right
+  }
   let shown = '', still = 6
   function update(dt = 0) {
     const { phase, part, film, dog: { mood: does } } = play
@@ -43,6 +49,7 @@ export function shepherdPanel(ctx: FieldContext, play: ShepherdPlay) {
     // The second seat is the dog: its key stands there until it runs, and comes back when nobody has led it for a while.
     still = does === 'led' ? 0 : still + dt
     const show = play.pair && mood === 'drive' && still >= 6
+    if (show) text(keys, legs())
     if (second.hidden === show) second.hidden = !show
   }
   return { root, update, dispose: () => root.remove() }

@@ -16,7 +16,7 @@ export type RGB = [number, number, number]
 const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
 export const colours = Object.fromEntries(Object.entries(S.palette).map(([k, v]) => [k, hex(v)])) as Record<keyof typeof S.palette, RGB>
 const PF = S.liveries.puffin
-const puffin = {top: hex(PF.top), under: hex(PF.underside), bands: PF.spinner_bands_tip_to_base.map(hex), hubs: hex(PF.wheel_hubs)}
+const puffin = {top: hex(PF.top), under: hex(PF.underside), bands: PF.spinner_bands_tip_to_base.map(hex)}
 
 /** CIE L* of an sRGB colour, for the lightness rule. */
 export function lightness([r, g, b]: RGB) {

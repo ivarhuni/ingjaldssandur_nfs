@@ -34,8 +34,13 @@ export interface Flavour {
   readonly paints:readonly Paint[]
   readonly enamel:number
   readonly ribbon:readonly [number,number]
-  /** The celebration begins with a dissolve, not with a flight from wherever the ending stood. */
+  /** The celebration begins with a dissolve, not with a flight from wherever the ending stood.
+   *  They stood on the ground in the picture before, so they stand on it in the first one here. */
   readonly dissolve?:boolean
+  /** A quiet evening: they stand there with a cup of cocoa in one hand and wave with the other. */
+  readonly cocoa?:boolean
+  /** The machine stands still among them: on a meadow its wheels would leave the ground. */
+  readonly parked?:boolean
 }
 export const flavours:Readonly<Record<MissionGroup,Flavour>>={
   sea:{wipes:['wave','bubbles'],who:['betty','siggi','halli'],suit:'rubbish',paints:['blue','white','gold'],enamel:0x0a5f8c,ribbon:[0x0b3c66,0x5fd7ee]},
@@ -60,12 +65,16 @@ export interface Win {
   readonly count?:{readonly value:number,readonly unit?:string,readonly best?:number}
   /** Where the two of them stand when it is done, if they are out of their machine already: they leap from there. */
   readonly from?:Readonly<Record<'aron'|'joi',{readonly x:number,readonly y:number,readonly z:number}>>
+  /** They stay where `from` has them: whoever stands between them is the one the picture is about. */
+  readonly stay?:boolean
   /** Flat, dry ground where they dance, and the way they look. Before the machine unless said. */
   readonly at?:Stand
   /** The machine of the mission. It dances on its springs with them. */
   readonly machine?:T.Object3D
   /** Or it dances its own way: t seconds since the start, beat counts up by one every beat. */
   readonly dance?:(t:number,beat:number)=>void
+  /** It begins with a dissolve here too, whatever the mission's group does: the ending stands far from the dance floor, or something is between them. */
+  readonly dissolve?:boolean
   /** Neighbours of this mission's own. */
   readonly who?:readonly CastId[]
   /** The enamel, the ribbon and the picture of its medal. */
@@ -78,6 +87,10 @@ const soft=(u:number)=>{const v=clamp(u);return v*v*v*(v*(6*v-15)+10)}
 /** Seconds of a beat, and how many they dance: then everybody stands. */
 const bar=.47, beats=12
 type Part='party'|'air'|'medal'
+const quiet:readonly HeroAct[]=(['aron','joi'] as const).flatMap((who,k):HeroAct[]=>[
+  {who,t:-9,dur:1e6,do:'cup',face:'smile'},
+  {who,t:.8+k*.9,dur:1.5,do:'wave',face:'grin'},{who,t:3.6,do:'glance',face:'grin'},{who,t:5.4,do:'glance',face:'smile'},
+])
 const partSeconds:Record<Part,number>={party:5.4,air:3.9,medal:Infinity}
 /** Seconds that no press may cut short, and from the fall of the medal to the way on. */
 const sure=2, hung=2.7
@@ -126,7 +139,7 @@ export class MissionWin {
     this.fireworks=new Fireworks(this.sun,light==='day'?.7:light==='aurora'?.8:1)
     this.dust=new ShowDust(ctx.winter?0xe8eef6:0xa3988a,activeGraphics().shader==='high')
     this.heroes=makeHeroes(flavour.suit)
-    this.cast=new Company(flavour.who,ctx.ground)
+    this.cast=new Company(flavour.who,(x,z)=>ctx.ground(x,z))
     this.root.name='Celebration'
     this.root.add(this.fireworks.root,this.dust.mesh,this.heroes.root,this.cast.root)
     ctx.root.add(this.root)
@@ -256,7 +269,8 @@ export class MissionWin {
     this.danced=.001
     this.heroes.root.visible=true
     const {flavour,win,side}=this, who=(win?.who??flavour.who).filter(id=>this.cast.ids.includes(id))
-    const places:readonly [number,number][]=[[2.0*side,-.6],[-2.1*side,-.4],[-3.2*side,-1.5],[3.2*side,-1.5]]
+    // Nobody stands behind another where the last picture is seen from.
+    const places:readonly [number,number][]=[[2.0*side,-.6],[-1.6*side,-.2],[-2.8*side,-.6],[3.2*side,-1.5]]
     this.paths.clear()
     who.forEach((id,i)=>{
       const [right,ahead]=places[i%4], far=right+Math.sign(right)*(6+i*.6), a=this.spot(far,0,ahead-1.6), b=this.spot(right,0,ahead), start=Math.atan2(b.x-a.x,b.z-a.z)
@@ -278,18 +292,19 @@ export class MissionWin {
   private people(dt:number) {
     if(!this.danced||!this.stand)return
     this.danced+=dt
-    const t=this.danced, {heroes,ctx,side,win}=this
+    const t=this.danced, {heroes,ctx,side,win}=this, stay=!!win?.stay&&!!win.from, stood=stay||!!this.flavour.dissolve&&!win?.from
     for(const [k,who] of (['aron','joi'] as const).entries()) {
-      const hero=heroes[who], right=(k?.62:-.52)*side, u=clamp((t-.05-k*.14)/.62), out=win?.from?.[who]
-      const to=this.spot(right,0,0,this.a), from=out?this.b.set(out.x,out.y,out.z):this.spot(right*2.4,0,-3.1,this.b)
+      // With the cups they stand a little further apart: the letters on the roof of the hall do not grow out of Jói's head.
+      const hero=heroes[who], right=(k?this.flavour.cocoa?.88:.62:-.52)*side, u=stood?1:clamp((t-.05-k*.14)/.62), out=win?.from?.[who]
+      const to=stay&&out?this.a.set(out.x,out.y,out.z):this.spot(right,0,0,this.a), from=out?this.b.set(out.x,out.y,out.z):this.spot(right*2.4,0,-3.1,this.b)
       hero.rig.position.lerpVectors(from,to,u)
       // From where he stands, or out of the machine in one leap, from its own door.
-      if(out)hero.rig.position.y+=Math.sin(Math.PI*u)*.55
+      if(out)hero.rig.position.y+=stay?0:Math.sin(Math.PI*u)*.55
       else hero.rig.position.y=ctx.ground(hero.rig.position.x,hero.rig.position.z)+(u<1?((1-u)*.9+Math.sin(Math.PI*u)*.95)*(1-u**6):0)
       hero.rig.rotation.set(0,this.facing(-right*.25)+(out?0:(1-soft(u*1.1))*side*.9),0)
       hero.rig.visible=!!out||u>0
-      hero.apply(heroPose(who as HeroId,this.acts,t))
-      if(u>=1&&!(this.landed&1<<k)) {
+      hero.apply(heroPose(who as HeroId,this.flavour.cocoa?quiet:this.acts,t))
+      if(!stood&&u>=1&&!(this.landed&1<<k)) {
         this.landed|=1<<k
         for(let i=0;i<9;i++) {const a=i/9*6.283;this.dust.puff({x:to.x,y:to.y+.05,z:to.z,vx:Math.cos(a)*2.2,vy:.35,vz:Math.sin(a)*2.2,size:.75,life:.9,cover:.30,rise:.2})}
       }
@@ -304,6 +319,7 @@ export class MissionWin {
     const {machine,win,driver}=this
     if(!this.danced)return
     if(win?.dance) {win.dance(this.danced,this.beat);return}
+    if(this.flavour.parked)return
     if(!machine||machine===win?.machine&&!win.machine)return
     this.rest??={p:machine.position.clone(),q:machine.quaternion.clone(),lamp:driver?.lamps?.emission.y}
     const {p,q,lamp}=this.rest, b=this.beat, up=clamp(this.danced/1.2), hop=Math.abs(Math.sin(b*Math.PI))**1.6
@@ -347,7 +363,7 @@ export class MissionWin {
       if(this.part!=='medal') {this.go('medal');return}
       if(this.at>.9)this.at=Math.max(this.at,hung)
     }
-    if(this.at>=partSeconds[this.part])this.go(this.part==='party'?'air':'medal')
+    if(this.at>=partSeconds[this.part])this.go(this.part==='party'&&!this.stand?.near?'air':'medal')
     this.people(dt)
     this.dance()
     // At night three shells while they dance, and none after.
@@ -377,7 +393,7 @@ export class MissionWin {
     // A long way takes longer.
     const far=this.stand?Math.hypot(from.eye.x-this.stand.x,from.eye.z-this.stand.z):0
     this.blend=Math.min(1,this.blend+dt/({party:1.15+clamp((far-8)*.022,0,.9),air:1.5,medal:1.3} as const)[part])
-    const u=at/Math.min(partSeconds[part],8), {dissolve}=this.flavour
+    const u=at/Math.min(partSeconds[part],8), dissolve=this.flavour.dissolve||this.win?.dissolve
     if(dissolve&&part==='party')this.blend=1
     if(part==='party') {
       // Low before them, and round to the other side.

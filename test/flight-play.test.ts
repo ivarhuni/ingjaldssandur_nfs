@@ -23,9 +23,10 @@ const gas:Drive={throttle:1,steer:0,brake:0,reset:false,handbrake:false,boost:fa
   clutch:0,shiftUp:false,shiftDown:false}
 const idle={...gas,throttle:0}
 const expected={
-  heli:['search','lift','deliver','search','lift','deliver','touchdown'],
+  // The lamp lights itself: nobody is asked for it.
+  heli:['lift','deliver','lift','deliver','touchdown'],
   plane:['mail','mail','mail','mail','mail'],
-  haywing:['gust','streamer','gust','streamer','gust','streamer','gust','streamer'],
+  haywing:['streamer','streamer','streamer','streamer'],
 }
 function memory() {
   const data=new Map<string,string>()
@@ -95,7 +96,7 @@ test('held throttle and single helper taps complete all flights through real ter
     const store=memory()
     const p=launch(id,store)
     const jobs:string[]=[]
-    let touchdownAt=0,worked=false,extraLift=0
+    let touchdownAt=0,worked=false
     for(let i=0;i<hz*320 && p.phase==='drive';i++) {
       const {y,goal,cargo}=p
       const item=p.canAct
@@ -114,12 +115,10 @@ test('held throttle and single helper taps complete all flights through real ter
         assert.ok(Math.abs(p.height-(p.goal.action==='search'?36:12))<.001)
       }
       if(cargo!==p.cargo)assert.equal(goal.action,p.cargo?'lift':'deliver')
-      if(p.goal.action==='gust' && p.progress)extraLift=Math.max(extraLift,p.y-p.goal.y)
       if(goal.action==='land' && !p.height && !touchdownAt)touchdownAt=runway.project(p.x,p.z).along
       if(p.height===0)assert.ok(Math.abs(runway.project(p.x,p.z).lateral)<.05)
     }
     if(boost)assert.ok(worked)
-    if(id==='haywing')assert.ok(extraLift>23)
     assert.equal(p.phase,'outro')
     assert.equal(p.landed,true)
     assert.equal(p.jobs,p.total)
@@ -143,8 +142,8 @@ test('held throttle and single helper taps complete all flights through real ter
 
 test('over a job the helicopter waits for a hand, and not for long',()=>{
   const p=launch('heli')
-  arrive(p,()=>p.canAct)
-  const first=p.target
+  arrive(p,()=>p.canAct && p.goal.action==='deliver',gas,240)
+  const first=p.target, before=p.autos, done=p.jobs
   let waited=0
   while(p.canAct && waited<10) {
     p.update(.05,idle)
@@ -153,14 +152,14 @@ test('over a job the helicopter waits for a hand, and not for long',()=>{
     assert.ok(p.height>=10)
   }
   assert.ok(Math.abs(waited-promptWait)<.11,'it pressed after '+waited)
-  assert.equal(p.autos,1)
+  assert.equal(p.autos,before+1)
   arrive(p,()=>p.target>first,idle,18)
-  assert.equal(p.jobs,1)
-  assert.equal(p.goal.action,'lift')
-  arrive(p,()=>p.canAct)
+  assert.equal(p.jobs,done+1)
+  arrive(p,()=>p.canAct && p.goal.action==='touchdown')
+  const alone=p.autos
   p.update(.05,{...idle,item:true})
   assert.ok(p.progress>0 || p.queued)
-  assert.equal(p.autos,1,'a hand was quicker')
+  assert.equal(p.autos,alone,'a hand was quicker')
 })
 
 for(const [id,most] of [['plane',200],['haywing',230]] as const) {
@@ -447,20 +446,16 @@ test('the plane always flies forward, trades height for speed and stays between 
   assert.equal(hand.hand,0)
 })
 
-test('the hay-wing glides: a hand climbs slowly, sinks when let go and soars in an updraft',()=>{
+test('the hay-wing glides: a hand climbs slowly and sinks when let go',()=>{
   const p=launch('haywing')
   leg(p,9)
-  assert.equal(p.goal.action,'gust')
+  assert.equal(p.goal.action,'ring')
   const y=p.y
   for(let i=0;i<40;i++)p.update(.05,lifted(1))
   assert.ok(p.y-y<=2.2*2+.01 && p.y>y,'a glider climbs slowly in still air')
   const top=p.y
   for(let i=0;i<20;i++)p.update(.05,gas)
   assert.ok(p.y<top,'let go, it sinks')
-  arrive(p,()=>p.distance<p.goal.radius+30,lifted(1),60)
-  const low=p.y
-  for(let i=0;i<10;i++)p.update(.05,lifted(1))
-  assert.ok(p.y-low>2.2*.5+1,'an updraft is the engine')
 })
 
 test('the horizon stays level in the camera through a hard bank and a hand dive',()=>{

@@ -2,7 +2,7 @@
   "host-heli-1": {
     "speaker": "gummi",
     "text": "Aron Máni og Jói! Hjólið datt af Masseynum og rúllaði niður í fjöru!",
-    "duration": 3.986,
+    "duration": 4.342,
     "file": "host-heli-1.mp3"
   },
   "host-heli-2": {
@@ -28,12 +28,6 @@
     "text": "Þarna er fjaran! Hjólið mitt er í sandinum.",
     "duration": 2.5554,
     "file": "heli-beach.mp3"
-  },
-  "heli-lamp": {
-    "speaker": "gummi",
-    "text": "Kveikið á ljósinu! Ýtið á stóra takkann!",
-    "duration": 2.4815,
-    "file": "heli-lamp.mp3"
   },
   "heli-found-wheel": {
     "speaker": "gummi",
@@ -86,14 +80,8 @@
   "heli-lamb-call": {
     "speaker": "arelia",
     "text": "Lambið hennar Kollu er fast úti í Ánni! Getið þið sótt það?",
-    "duration": 4.0388,
+    "duration": 3.804,
     "file": "heli-lamb-call.mp3"
-  },
-  "heli-lamp-lamb": {
-    "speaker": "arelia",
-    "text": "Það er hérna! Kveikið á ljósinu!",
-    "duration": 2.2225,
-    "file": "heli-lamp-lamb.mp3"
   },
   "heli-found-lamb": {
     "speaker": "arelia",
@@ -109,8 +97,8 @@
   },
   "heli-carry-lamb": {
     "speaker": "arelia",
-    "text": "Upp að Brekku! Kolla bíður við ljósið.",
-    "duration": 2.7895,
+    "text": "Upp að Brekku!",
+    "duration": 1.2,
     "file": "heli-carry-lamb.mp3"
   },
   "heli-lower-lamb": {
@@ -122,7 +110,7 @@
   "heli-reunion": {
     "speaker": "arelia",
     "text": "Kolla fékk lambið sitt! Takk, elsku Aron Máni og Jói!",
-    "duration": 3.866,
+    "duration": 3.982,
     "file": "heli-reunion.mp3"
   },
   "heli-lap": {
@@ -134,7 +122,7 @@
   "heli-land": {
     "speaker": "gummi",
     "text": "Lendið á pallinum! Ýtið á takkann!",
-    "duration": 2.234,
+    "duration": 2.062,
     "file": "heli-land.mp3"
   },
   "heli-countdown": {

@@ -30,17 +30,17 @@ Each `<li class="trailer" data-slot="…" data-tier="…">` in `index.html` is o
 | `saman` | archive | Saman, 1.3.0 | Snoop Dogg feat. The Doors · Riders on the Storm | 46 s |
 | `a-fullri-ferd` | archive | Á fullri ferð, 1.3.0, 86.7 s | Spiderbait · Black Betty | 18.03 s |
 
-Every trailer runs on a song from the game playlist, at the song's own speed and pitch. Never score one with composed music. The `.song` line in each tile credits it, and `test/site.test.ts` checks the credits against the release playlist in `src/soundtrack-list.ts`. The seven films with a length in the table were recut on 22 December 2026 ([cue notes](../production/trailer.md#trailers-recut-to-the-playlist--v152)). For the 1.6.0 site, which is the first to go out with these cuts, keep all eleven original masters outside the checkout. Dýfan follows the racers into the ford at Brekka. Leiðarljós follows Aron Máni as he signals with his torch. Both slots stay marked “Á leiðinni” or “On its way” until their movies are present. The archive retains all nine earlier films.
+Every new trailer runs on a song from the game playlist, at the song's own speed and pitch. Never score one with composed music. The `.song` line in each tile credits it, and `test/site.test.ts` checks the credits against the release playlist in `src/soundtrack-list.ts`. Four archive films still run on songs that left the game on 24 December 2026: `hjolfor`, `heim-i-hlad`, `grjot-og-glod` and `allt-i-botn`. They stand in `waitingForASong` in that test until they have been made again. The seven films with a length in the table were recut on 22 December 2026 ([cue notes](../production/trailer.md#trailers-recut-to-the-playlist--v152)). The 1.6.0 site was the first to go out with these cuts. Keep all eleven original masters outside the checkout. Dýfan follows the racers into the ford at Brekka. Leiðarljós follows Aron Máni as he signals with his torch. Both slots stay marked “Á leiðinni” or “On its way” until their movies are present. The archive retains all nine earlier films.
 
 ### Offline staging
 
-Use a new media folder for this version. Keep the older release and its cache separate. Re-encode from the original masters to avoid compressing earlier web copies twice. An archive-only rehearsal uses that folder with the nine finished films and no new leads. Check all nine archive links and the two waiting messages.
+Use a new media folder for this version. Keep the older release and its cache separate; a copy of its cache saves encoding the same films again. Re-encode from the original masters to avoid compressing earlier web copies twice. An archive-only rehearsal uses that folder with the nine finished films and no new leads. Check all nine archive links and the two waiting messages.
 
 With the approved cuts, set `SITE_MEDIA_DIR` to the folder containing all eleven named MP4s. The two trailer slots store the approved frame times. Stage into a fresh local folder with no server or network access.
 
 ```sh
-node scripts/build-site.mjs --media "$SITE_MEDIA_DIR" --version 1.6.0 \
-  --out .studio/site-160/candidate --cache .studio/site-160/cache
+node scripts/build-site.mjs --media "$SITE_MEDIA_DIR" --version 1.6.1 \
+  --out .studio/site-161/candidate --cache .studio/site-161/cache
 ```
 
 The builder may skip dark frames and leave oversized films pending. Confirm all eleven links, the two exact poster times in its log, the Icelandic and English titles, the tagged installers and the media total before handing off. Only the approved final cut can establish the exact durations. Never publish the rehearsal folder.
@@ -73,7 +73,7 @@ The source links the Mac and Windows buttons to the latest release page. On load
 Use the built folder for the website and a separate `FILMS_DIR` containing only Dýfan and Leiðarljós for the release assets. Before publishing, check the build log for all eleven durations, inspect each poster at desktop and phone widths, and confirm the installer links name the intended tag. Follow the [release checks](../scripts/release/README.md) and rehearse the exact version that passed local CI on private main.
 
 ```sh
-scripts/release/publish-public.zsh --version 1.6.0 --films "$FILMS_DIR" --site .studio/site-160/candidate
+scripts/release/publish-public.zsh --version 1.6.1 --films "$FILMS_DIR" --site .studio/site-161/candidate
 ```
 
 After the dry run passes, publish that run with `--resume --publish`.

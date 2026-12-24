@@ -73,6 +73,8 @@ export class SplitSession {
   private readonly hud:SplitHud
   private readonly calls:readonly RivalCalls[]
   private hints:readonly [SeatHints,SeatHints]
+  /** Ticks on the tape as the first of the two came home. */
+  private home?:number
 
   constructor(host:HTMLElement,readonly controls:SplitControls,first:Race,tune:Tune,drivers:DriverPair,handicap:Handicap=0,layout:SplitChoice='side') {
     this.grid=new SplitRace(first,tune,drivers[1].id,handicap)
@@ -84,6 +86,9 @@ export class SplitSession {
   }
 
   get second() {return this.grid.second}
+  /** Both are home, or whoever is not has long put the pad away. */
+  get over() {return this.grid.done}
+  private get together() {return this.grid.first.player.finished!==null && this.second.player.finished!==null}
   /** A layout chosen from the pause menu. The stage takes it too (Stage.setSplitLayout). */
   setLayout(layout:SplitChoice) {this.hud.setLayout(layout)}
   private bindings() {
@@ -91,7 +96,7 @@ export class SplitSession {
     const seat=(i:0|1):SeatHints=>({
       controller:devices[i], use:this.controls.binding(i,'item'),
       brakeKey:this.controls.binding(i,'handbrake'), rearKey:this.controls.binding(i,'itemBack'),
-      boostKey:this.controls.binding(i,'boost'), switchKey:this.controls.binding(i,'itemNext'), aiming:false,
+      boostKey:this.controls.binding(i,'boost'), switchKey:this.controls.binding(i,'itemNext'), goKey:this.controls.binding(i,'throttle'), aiming:false,
     })
     return [seat(0),seat(1)] as const
   }
@@ -102,12 +107,16 @@ export class SplitSession {
     this.hints=this.bindings()
   }
 
-  private tick=(a:Drive,b:Drive)=>{
+  /** One tick for both seats. */
+  readonly tick=(a:Drive,b:Drive=a)=>{
     if(this.grid.done)return
     this.top.beforeTick()
     this.bottom.beforeTick()
     this.grid.step(1/120,a,b)
     this.tape?.record(a,b)
+    if(this.home===undefined && (this.grid.first.player.finished ?? this.second.player.finished)!==null)this.home=this.tape?.ticks
+    // Nobody came after the first: the film of the race ends as he crosses the line.
+    if(this.home && this.grid.done && !this.together)this.tape?.trim(this.home)
   }
 
   frame(dt:number,stage:Stage,audio:Soundtrack) {
@@ -121,7 +130,7 @@ export class SplitSession {
     const [top,bottom]=this.hints
     top.aiming=this.controls.aimingBack(0)
     bottom.aiming=this.controls.aimingBack(1)
-    this.hud.update(first,second,top,bottom,stage.splitFrame)
+    this.hud.update(first,second,top,bottom,stage.splitFrame,this.grid.waiting)
     for(const call of this.calls) call.update(first,stage.moving,stage.splitFrame?.choice)
     // Keep the two seats and their shared item cursor stable through both finishes.
     audio.update(dt,first,true,undefined,second)

@@ -36,11 +36,13 @@ test('whoever only holds the pedal bakes the whole bread in under three minutes,
   // Dough on wood, two eggs, one lid, the bellows and one bite: nothing else has a sound.
   assert.deepEqual([...calls.keys()].sort(),['chomp','clink','crack','puff','slap'])
   assert.equal(calls.get('chomp'),1);assert.equal(calls.get('crack'),2);assert.equal(calls.get('clink'),1)
-  assert.deepEqual(said,['host-bakery-pour-go','host-bakery-knead-go','host-bakery-rise-go','host-bakery-shape-go','bread-blow','host-bakery-ding','host-bakery-share-go'])
+  // There is no film without a theatre, so its line, bread-open, is not heard here.
+  assert.deepEqual(said,['host-bakery-pour-go','host-bakery-knead-go','host-bakery-rise-go','bread-mould','bread-blow','host-bakery-ding','bread-give'])
 })
 
 test('nobody touches anything: the hands do it, and no line is heard more than twice',()=>{
   const {t,said}=whole(0)
   assert.ok(t<260,'took '+t.toFixed(0)+' s')
+  assert.equal(said[0],'host-bakery-pour-go')
   for(const id of said)assert.ok(said.filter(s=>s===id).length<=2,id)
 })

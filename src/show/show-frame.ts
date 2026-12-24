@@ -4,6 +4,7 @@ import { makeTrackFrame } from '../tracks'
 import type { Track } from '../types'
 import type { ChapterKind } from './programme'
 import './show.css'
+import { medal } from './medal'
 
 // What lies over the picture during a show. Built once and reused.
 
@@ -23,7 +24,6 @@ const signs: Record<ChapterKind, string> = {
 const sign = (kind: ChapterKind) => '<svg viewBox="0 0 48 48" aria-hidden="true">' + signs[kind] + '</svg>'
 
 const cameraSign = '<svg viewBox="0 0 30 24" aria-hidden="true"><path fill-rule="evenodd" d="M10 1h10l2.500 4H27a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h4.500zM15 7a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13z"/></svg>'
-const medal = (place: number, i: number, colour = 'transparent') => '<div class="show-medal" data-place="' + Math.min(4, place) + '" style="--seat:' + colour + ';--late:' + i * .16 + 's"><i></i><b>' + place + '</b></div>'
 
 const lineColour: Record<SkyLight, string> = { day: '#ff8a1c', sunset: '#54dcff', aurora: '#45f0cf', rain: '#ffab4a' }
 
@@ -43,11 +43,12 @@ export function lapOutline(track: Track, count = 120) {
 export class ShowFrame {
   readonly root = document.createElement('div')
   private readonly veil
-  private readonly flash
   private readonly place
   private readonly skip
   private readonly medals
   private readonly swipe
+  /** The last picture, which the bands of the wipe carry in and out. */
+  readonly still
   private readonly strip
   private readonly keys
   private readonly post
@@ -60,13 +61,13 @@ export class ShowFrame {
     const { root } = this
     root.id = 'show'
     root.hidden = true
-    root.innerHTML = '<div class="show-place"></div><div class="show-post"></div><div class="show-medals"></div><div class="show-veil"></div><div class="show-flash"></div><div class="show-skip"></div><div class="show-strip"></div><div class="show-keys"></div><div class="show-wipe"><i></i><i></i><b></b><i></i></div>'
+    root.innerHTML = '<div class="show-place"></div><div class="show-post"></div><div class="show-medals"></div><div class="show-veil"></div><div class="show-skip"></div><div class="show-wipe"><i></i><i></i><b><canvas></canvas></b><i></i></div><div class="show-strip"></div><div class="show-keys"></div>'
     this.place = root.querySelector<HTMLElement>('.show-place')!
     this.veil = root.querySelector<HTMLElement>('.show-veil')!
-    this.flash = root.querySelector<HTMLElement>('.show-flash')!
     this.skip = root.querySelector<HTMLElement>('.show-skip')!
     this.medals = root.querySelector<HTMLElement>('.show-medals')!
     this.swipe = root.querySelector<HTMLElement>('.show-wipe')!
+    this.still = root.querySelector('canvas')!
     this.strip = root.querySelector<HTMLElement>('.show-strip')!
     this.keys = root.querySelector<HTMLElement>('.show-keys')!
     this.post = root.querySelector<HTMLElement>('.show-post')!
@@ -75,6 +76,7 @@ export class ShowFrame {
 
   open(kind: string, key: string) {
     this.root.hidden = false
+    if (kind !== 'replay') this.still.width = this.still.height = 0
     document.body.dataset.show = kind
     this.place.className = 'show-place'
     this.medals.replaceChildren()
@@ -83,7 +85,6 @@ export class ShowFrame {
     this.skip.querySelector('b')!.textContent = key
     this.skip.setAttribute('aria-label', tr('Skip', 'Sleppa'))
     this.fade(0)
-    this.flash.style.opacity = '0'
     void this.root.offsetWidth
     this.root.classList.add('open')
   }
@@ -93,8 +94,8 @@ export class ShowFrame {
     this.open('replay', '')
     this.root.classList.remove('open')
     this.strip.innerHTML = '<em><svg viewBox="0 0 48 48" aria-hidden="true"><path class="line" d="M40 24a16 16 0 1 1-6-12.500M35 3v10H25"/></svg></em>' + kinds.map(kind => '<i>' + sign(kind) + '</i>').join('')
-    this.keys.innerHTML = '<span><b></b><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M2 2l14 10L2 22zM17 2l14 10-14 10z"/></svg></span><span><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/></svg></span>'
-    if (camera) this.keys.insertAdjacentHTML('afterbegin', '<button data-show-act="photo" tabindex="-1" aria-label="' + tr('Photo mode', 'Myndataka') + '"><b></b>' + cameraSign + '</button>')
+    this.keys.innerHTML = '<span><b></b><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M2 2l14 10L2 22zM17 2l14 10-14 10z"/></svg></span><button data-show-act="back" tabindex="-1" aria-label="' + tr('Back', 'Til baka') + '"><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/></svg></button>'
+    if (camera) this.keys.insertAdjacentHTML('afterbegin', '<button data-show-act="camera" tabindex="-1" aria-label="' + tr('Photo mode', 'Myndataka') + '"><b></b>' + cameraSign + '</button>')
     this.keys.querySelectorAll('b').forEach((b, i, all) => { b.textContent = [camera, next, back][i + 3 - all.length] ?? '' })
     this.at(0)
   }
@@ -154,11 +155,10 @@ export class ShowFrame {
   private chip?: HTMLElement
   private room?: HTMLElement
 
-  /** Four bands run across. shut covers the picture, open leaves it. sign: what comes next. */
-  wipe(way: 'shut' | 'open', next?: ChapterKind) {
+  /** Bands run across: one brings the last picture and holds it there, two take it away again. */
+  wipe(way: 'shut' | 'open') {
     const { swipe } = this
     this.root.hidden = false
-    swipe.querySelector('b')!.innerHTML = way === 'shut' && next ? sign(next) : swipe.querySelector('b')!.innerHTML
     swipe.className = 'show-wipe'
     void swipe.offsetWidth
     swipe.classList.add(way)
@@ -166,8 +166,13 @@ export class ShowFrame {
 
   /** Blackness, 0 to 1. */
   fade(share: number) { this.veil.style.opacity = String(share) }
-  /** A white blink, 0 to 1. */
-  blink(share: number) { this.flash.style.opacity = share < .01 ? '0' : share.toFixed(3) }
+  /** The last picture, over what comes next, for the half second it needs to melt. */
+  melt(picture: HTMLCanvasElement) {
+    picture.className = 'show-last'
+    picture.addEventListener('animationend', () => picture.remove())
+    this.root.hidden = false
+    this.root.append(picture)
+  }
   hint(on: boolean) { this.skip.classList.toggle('on', on) }
 
   title(track: Track, light: SkyLight) {
@@ -226,7 +231,6 @@ export class ShowFrame {
     this.name(false)
     this.hint(false)
     this.fade(0)
-    this.blink(0)
     delete document.body.dataset.show
   }
 }

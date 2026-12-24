@@ -41,6 +41,7 @@ import { clamp, hz, smooth, Studio, type Scene } from './sound-studio'
 import { WorldSound } from './world-sound'
 import type { SkyLight } from './sky'
 import { TrickSound } from './trick-sound'
+import { hopBeat } from './hop-beat'
 import { toysOf } from './toy-sound'
 import { roadStrips, showStrips } from './valley-strips'
 import { festive, type Festive } from './festive'
@@ -74,7 +75,7 @@ export class Soundtrack {
   private guide?: StoryVoice
   private radioVoice?: StoryVoice
   private beatVoice?: StoryVoice
-  private readonly beatQueue:string[]=[]
+  private readonly beatQueue:{id:string,radio:boolean,wait:number}[]=[]
   private radioSounds?: RadioSounds
   private radioPanel?: RadioDeck
   private talk = (_on: boolean) => {}
@@ -128,7 +129,6 @@ export class Soundtrack {
   /** Seconds until the song's next beat, for a picture that is cut to it. */
   get nextBeat() { return songBeat(this.player?.playhead)?.next }
   nextSong() { this.player?.next() }
-  refreshMusic() { this.player?.refresh() }
   onSongChange(listener: () => void) {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
@@ -180,6 +180,7 @@ export class Soundtrack {
         if(voice && this.flightEngine.running)this.aircraft.cue('run')
       }
       this.aircraft.update(dt,speed,power,boost)
+      this.world?.rides(speed)
       this.rain?.fly(speed,this.world?.seed)
     }
   }
@@ -232,6 +233,7 @@ export class Soundtrack {
   kitchenKit() {
     const s=this.studio
     if(!s || this.scene!=='race' || !this.master || !this.sfx)return
+    this.world?.indoors()
     return this.kitchen??=new BakeryNoise(s.ctx,s.roadLevel)
   }
   /** A mission's own sounds on the road bus, made once and kept while the visit lasts. */
@@ -252,22 +254,28 @@ export class Soundtrack {
     this.voice?.host(id, index, onEnd, id && hostCall(id,'intro',index))
   }
 
+  storyQuiet(id: AtlasId) { this.voice?.quiet(id) }
+
   storyActivity(id: AtlasId, phase: string, index: number) {
     this.voice?.activity(id, phase, index, hostCall(id,phase,index))
   }
 
   // Short lines between mission calls. A call owns the radio even while its
   // recording loads. Waiting voices pause with the field and leave with it.
-  sagaCue(id:string) {this.beatQueue.push(id)}
-  sagaFrame() {
+  /** radio: a call over the handset, as every call of the saga is; false for whoever stands there and speaks. */
+  /** wait: seconds of quiet before it, counted only while nobody else speaks. */
+  sagaCue(id:string,radio=true,wait=0) {this.beatQueue.push({id,radio,wait})}
+  sagaFrame(dt=0) {
     const voice=this.beatVoice
     if(!voice)return
     const play=(this.scene==='race'||this.scene==='finish'||this.scene==='menu')&&!!this.master&&!!this.sfx
       &&!this.film&&!this.voice?.pending&&!this.guide?.pending
     voice.enable(play)
     if(play&&!voice.pending&&this.beatQueue.length) {
+      if((this.beatQueue[0].wait-=dt)>0)return
+      const {id,radio}=this.beatQueue.shift()!
       voice.clear()
-      voice.play(this.beatQueue.shift()!,undefined,true)
+      voice.play(id,undefined,radio)
     }
   }
   clearSagaCues() {
@@ -288,19 +296,21 @@ export class Soundtrack {
       s.note(s.sfx,s.ctx.currentTime+.04+i*.13,'sine',hz(note),.4,.16,i?.12:-.12,.006)
   }
 
-  chime(frequency:number, voice:'bell'|'flute'='bell') {
+  chime(frequency:number, voice:'bell'|'flute'='bell', after=0) {
     const s=this.studio
     if(!s || !this.master || !this.sfx || this.scene!=='race' || !Number.isFinite(frequency)) return
-    const t=s.ctx.currentTime
-    // Many callers ring for the same success. What comes within half a second is one
-    // answer of three notes at most, and none is a whistle.
+    const t=s.ctx.currentTime+after
+    // Many callers ring for the same success, some with a whole scale. What comes
+    // within half a second of the last is one answer: two notes, a fourth apart.
     if (t-this.rang<.1) return
     this.notes=t-this.rang<.5 ? this.notes+1 : 1
     this.rang=t
-    if (this.notes>3) return
+    if (this.notes>2) return
     let hz=Math.max(60,frequency)
     while (hz>1050) hz/=2
     while (hz<390) hz*=2
+    if (this.notes===2 && voice==='bell') hz=this.first>787 ? this.first : this.first*4/3
+    this.first=hz
     if (voice==='flute') {
       // A soft breath. The race fader takes the tail with it on pause, photo mode or a restart.
       if (this.road) s.note(this.road.bus,t,'sine',hz,.32,.12,0,.023)
@@ -310,6 +320,7 @@ export class Soundtrack {
     s.note(s.cues,t,'sine',hz*2.005,.14,.03,.08,.004)
   }
   private rang=-Infinity
+  private first=0
   private notes=0
 
   // The Saga's Kvitta: each vehicle's horn, the radio's double-beep over a
@@ -323,7 +334,7 @@ export class Soundtrack {
     const t=s.ctx.currentTime, out=voice==='radio' ? s.sfx : this.world?.calls ?? s.sfx
     if(voice!=='radio') this.world?.honked()
     if(voice==='radio') {
-      for(const at of [0,.15])s.hold(out,t+at,'sine',1175,.09,.122,.005,.02)
+      for(const at of [0,.15])s.hold(out,t+at,'sine',587.33,.09,.15,.008,.02)
       return
     }
     if(voice==='bleat') {
@@ -358,8 +369,8 @@ export class Soundtrack {
     } else if(kind===2) {
       s.hits.play(out,t,'lever',level*.37,pan,.7)
       s.hits.play(out,t+.09,'rail',level*.22,pan,.68)
-      for(let i=0;i<4;i++) s.burst(out,t+i*.061,620+i*280,1.1,.29,.28*level,pan)
-      s.note(out,t,'sine',80,.32,.2*level,pan,.012,290)
+      for(let i=0;i<4;i++) s.burst(out,t+i*.061,620+i*120,.8,.29,.28*level,pan)
+      s.note(out,t,'sine',110,.32,.2*level,pan,.012,60)
     } else {
       s.hits.play(out,t,'panel',level*.65,pan,.72)
       s.hits.play(out,t+.058,'rail',level*.14,pan,.54)
@@ -407,7 +418,7 @@ export class Soundtrack {
     const s=this.studio
     if (!s || !this.master || !this.sfx || this.scene==='silent' || this.scene==='pause') return false
     this.itemVoices ??= new ItemVoices(s)
-    return this.itemVoices.play(cue.phase === 'warning' ? s.cues : s.prizes, s.ctx.currentTime, cue)
+    return this.itemVoices.play(s.prizes, s.ctx.currentTime, cue)
   }
 
   weather(isRaining: boolean, winter=false, light: SkyLight = 'day', town = false) {
@@ -773,8 +784,8 @@ export class Soundtrack {
     if (onCourse) {
       this.director?.update(dt, race, other)
       const open = this.scene==='race' && dt>0
-      this.trickBell.step(race.tricks,this.studio,open)
-      this.otherTrickBell.step(other?.tricks,this.studio,open)
+      this.trickBell.step(race.tricks ?? hopBeat(race),this.studio,open)
+      if(other)this.otherTrickBell.step(other.tricks ?? hopBeat(other),this.studio,open)
     }
     this.rain?.update(race)
     if (aurora.awake) aurora.song(this.nextBeat)

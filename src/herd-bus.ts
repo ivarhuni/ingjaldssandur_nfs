@@ -47,7 +47,7 @@ export class HerdBus {
   private bob = 0
   private clock = 0
   constructor(ctx: FieldContext) {
-    const { root } = this, { long, wide, high, floor } = busSize, body = high - floor
+    const { root } = this, { long, wide, high, floor } = busSize
     root.name = 'Sveitarútan'
     const yellow = new T.MeshPhysicalMaterial({ name: 'Bus paint', color: paint, roughness: .34, metalness: .05, clearcoat: .7, clearcoatRoughness: .16 }), pale = new T.MeshStandardMaterial({ name: 'Bus cream', color: cream, roughness: .4 })
     const black = new T.MeshStandardMaterial({ name: 'Bus rubber', color: dark, roughness: .82 }), chrome = new T.MeshStandardMaterial({ name: 'Bus chrome', color: 0xd9dcdf, metalness: 1, roughness: .2 })

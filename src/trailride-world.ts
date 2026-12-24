@@ -1,16 +1,14 @@
 import * as T from 'three'
-import { FarmKit } from './farm-kit'
-import { makeSheep } from './farm-sheep'
-import { standIns } from './creatures/standin'
 import type { FieldContext } from './field'
 import { Parts, dark, ivory, red, rubber, steel, yellow } from './story-machinery-parts'
+import { gummiAtHome } from './trailride-gummi'
 import type { TrailDrive } from './trailride-drive'
 
 const gold=0xffcf30, ink=0x052337
 /** Metres from the ground to the middle of what is waiting there, and its size. It hangs or stands still. */
-const high={quad:3.3,sled:2}, size={quad:1.2,six:1.5,sled:1.6}
+const high=2, size={quad:1,six:1.5,sled:1.6}
 // The wheel and the toolbox stand on the grass, the rope lies in it.
-const lies=[.98,.16,.56]
+const lies=[.98,.34,.56]
 function star(sides:number,inner:number) {
   const shape=new T.Shape()
   for(let i=0;i<sides*2;i++){
@@ -23,19 +21,10 @@ function star(sides:number,inner:number) {
   return new T.ExtrudeGeometry(shape,{depth:.13,bevelSize:.065,bevelThickness:.085,bevelSegments:2})
 }
 
-function treasure(root:T.Group,play:TrailDrive) {
+function treasure(root:T.Group) {
   const parts=new Parts()
-  if(play.kind==='quad'){
-    parts.add(yellow,new T.TorusGeometry(.26,.075,7,20).translate(0,.68,0))
-    parts.bar(gold,.78,[0,-.52,0],[0,.37,0],32,.5)
-    parts.bar(dark,.774,[0,-.5,0],[0,-.386,0],32,.744)
-    parts.add(gold,new T.TorusGeometry(.8,.087,8,32).rotateX(-Math.PI/2).translate(0,-.53,0))
-    parts.oval(gold,[.51,.28,.51],[0,.36,0])
-    parts.oval(yellow,[.2,.22,.2],[0,-.68,0])
-  }else{
-    parts.add(gold,star(5,.51))
-    parts.add(ivory,star(5,.48).scale(.63,.63,.5).translate(0,0,.175))
-  }
+  parts.add(gold,star(5,.51))
+  parts.add(ivory,star(5,.48).scale(.63,.63,.5).translate(0,0,.175))
   return parts.finish(root,'Trail · treasure',new T.MeshStandardMaterial({
     vertexColors:true,roughness:.47,metalness:.24,emissive:0x6c4206,
   }))
@@ -63,33 +52,26 @@ function prize(root:T.Group,index:number){
   return parts.finish(root,'Trail · freight')
 }
 
-export function makeTrailWorld(ctx:FieldContext,play:TrailDrive) {
+export function makeTrailWorld(ctx:FieldContext,play:TrailDrive,machine:T.Object3D) {
   const {root,ground}=ctx
+  const gummi=play.kind==='six'?gummiAtHome(ctx,play,machine):undefined
   const group=new T.Group()
-  if(play.kind!=='six')treasure(group,play)
+  if(play.kind==='sled')treasure(group)
   const cargo=play.kind==='six'?[0,1,2].map(i=>prize(group,i)):[]
   if(cargo.length)cargo[1].rotation.x=-Math.PI/2
   root.add(group)
-  const clock=new T.Uniform(0)
-  const pen=play.kind==='quad'?new FarmKit(ctx.ground,ctx.light,clock).world:undefined
-  const flock=pen?makeSheep([0,1,2].map(i=>({
-    p:pen.ground(23,7+i*2,Math.PI/2),
-    black:i===1,
-  })),ctx.light,clock):undefined
-  if(flock)root.add(flock)
-  const cast=flock&&standIns(flock as T.InstancedMesh,ctx.ground,{coats:['white','black','clean'],night:ctx.light==='aurora'})
   let target=-1,yaw=0
   return (dt:number)=>{
     const {run,goal,distance,home}=play
-    if(ctx.motion!==false)clock.value+=dt
+    gummi?.(dt)
     // It faces whoever comes along the way, and stays as it stands.
     if(target!==play.target) {
       target=play.target
       const {path}=play.route,from=path[Math.max(0,play.next-4)]
       yaw=Math.atan2(from.x-goal.x,from.z-goal.z)
     }
-    group.visible=!home&&distance<300
-    group.position.set(goal.x,ground(goal.x,goal.z)+(play.kind==='six'?lies[play.target]??0:high[play.kind]),goal.z)
+    group.visible=play.kind!=='quad'&&!home&&distance<300
+    group.position.set(goal.x,ground(goal.x,goal.z)+(play.kind==='six'?lies[play.target]??0:high),goal.z)
     group.rotation.y=yaw
     group.scale.setScalar(size[play.kind])
     cargo.forEach((p,i)=>{
@@ -102,10 +84,8 @@ export function makeTrailWorld(ctx:FieldContext,play:TrailDrive) {
       const c=Math.cos(yaw),s=Math.sin(yaw),scale=size[play.kind]
       const by=ground(run.x,run.z)+1.17-group.position.y
       p.position.set((c*bx-s*bz)*u/scale,
-        Math.sin(Math.PI*u)*1.22+by*u/scale,(s*bx+c*bz)*u/scale)
+        Math.sin(Math.PI*u)*1.7+by*u/scale,(s*bx+c*bz)*u/scale)
       p.scale.setScalar(1-.58*u)
     })
-    if(flock)flock.visible=home&&play.phase==='outro'
-    cast?.follow(ctx.motion===false?0:dt,run.x,run.z)
   }
 }

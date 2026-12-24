@@ -10,66 +10,65 @@ const tap={...idle,item:true}
 function guitar(motion=true) {
   const notes:number[]=[]
   const game=new StoryPage('bonfire',motion,hz=>notes.push(hz))
-  return {game,notes}
+  // She leaps to a strum that met the star.
+  const leaps=()=>(game.play as unknown as {song:{onBeat:boolean}[]}).song.map(chord=>chord.onBeat)
+  return {game,notes,leaps}
 }
 
-test('Kolla answers a strum on any returning beat without taking a turn',()=>{
+test('Kolla leaps to a strum on any returning beat, without a sound and without taking a turn',()=>{
   for(const hz of [10,30,60,120]) {
-    const {game,notes}=guitar()
+    const {game,notes,leaps}=guitar()
     const frames=(seconds:number)=>{
       for(let i=0;i<Math.round(seconds*hz);i++)game.update(1/hz,idle)
     }
     frames(3)
     assert.deepEqual(notes,[])
     game.update(1/hz,tap)
-    frames(.4)
+    frames(.5)
     assert.deepEqual(notes,[392])
-    frames(.1)
-    assert.deepEqual(notes,[392,587.33])
     frames(2.7-.5-1/hz)
     assert.equal(game.play.score,1)
     game.press({x:765,y:240})
     game.release()
     game.update(1/hz,idle)
     frames(2)
-    assert.deepEqual(notes,[392,587.33,659.26,493.88])
+    assert.deepEqual(notes,[392,659.26])
+    assert.deepEqual(leaps(),[true,true])
     assert.equal(game.play.score,2)
   }
 })
 
 test('a free strum plays immediately, and timing the next one brings Kolla back in',()=>{
-  const {game,notes}=guitar()
+  const {game,notes,leaps}=guitar()
   game.update(.01,tap)
-  // The new note takes priority over the previous bell in this frame.
   for(let i=1;i<=45;i++)game.update(.01,i===45?tap:idle)
   for(let i=1;i<=90;i++)game.update(.01,i===90?tap:idle)
-  assert.deepEqual(notes,[392,493.88,587.33])
   for(let i=0;i<60;i++)game.update(.01,idle)
-  assert.deepEqual(notes,[392,493.88,587.33,783.99])
+  assert.deepEqual(notes,[392,493.88,587.33])
+  assert.deepEqual(leaps(),[true,false,true])
   assert.equal(game.play.score,3)
 })
 
 test('the star rests for half a second and a stationary star always counts',()=>{
   for(const frames of [64,65,90,115,116]) {
     for(const motion of [true,false]) {
-      const {game,notes}=guitar(motion)
+      const {game,notes,leaps}=guitar(motion)
       game.update(.01,tap)
       for(let i=1;i<=frames+50;i++)game.update(.01,i===frames?tap:idle)
       assert.equal(game.play.score,2)
-      const reply=!motion||frames>=65&&frames<=115
-      assert.deepEqual(notes,reply?[392,587.33,493.88,659.26]:[392,587.33,493.88])
+      assert.deepEqual(notes,[392,493.88])
+      assert.equal(leaps()[1],!motion||frames>=65&&frames<=115)
     }
   }
 })
 
-test('hold plays eight notes with seven replies, rapid tapping can finish the same tune',()=>{
+test('hold plays the eight notes of her song, rapid tapping can finish the same tune',()=>{
   for(const motion of [true,false]) {
     for(const hz of [10,30,60,120]) {
       const {game,notes}=guitar(motion)
       for(let i=0;i<8*hz;i++)game.update(1/hz,{...idle,throttle:1})
       assert.equal(game.won,true)
-      assert.deepEqual(notes,[392,587.33,493.88,659.26,587.33,783.99,493.88,659.26,
-        659.26,493.88,587.33,783.99,493.88,659.26,392])
+      assert.deepEqual(notes,[392,493.88,587.33,493.88,659.26,587.33,493.88,392])
 
       const retry=guitar(motion)
       for(let i=0;i<3*hz&&!retry.game.won;i++)retry.game.update(1/hz,tap)

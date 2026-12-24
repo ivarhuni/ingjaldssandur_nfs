@@ -6,7 +6,7 @@ import { dice, Filter, midi, soft, Strip, tau } from './strip'
 // throat: no hard start, nothing low, nothing sudden, and always far away.
 // At the finish line of the last chapter the same three notes come home to A.
 export const ghostSeconds = 3.7
-const first = midi(62), second = midi(69), wrong = midi(68)
+const first = midi(62), second = midi(69)
 const secondAt = .7, slideAt = 1.8
 
 /** The tune's pitch in Hz at t seconds. */

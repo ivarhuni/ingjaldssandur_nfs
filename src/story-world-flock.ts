@@ -6,7 +6,7 @@ import type { StoryPlay } from './story-play'
 import { penRun } from './story-pen'
 import { heard, inEarshot, type Honk } from './story-horn'
 import { ring } from './ear'
-import { feedRack } from './story-racks'
+import { feedRack, kollaThanks } from './story-racks'
 import { flockCrowd } from './story-flock-crowd'
 import type { StoryScene, StorySite } from './story-world'
 
@@ -103,10 +103,11 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
   scene.name='Heim · pasture rails'
   const sheep=makeSheep(animals,light,clock,!feeding) as T.InstancedMesh<T.BufferGeometry,T.MeshLambertMaterial>
   sheep.name='Heim · flock'
-  // The black ewe looks up from the pasture, then repeats that gesture
-  // at the winter rack. Use her existing grazing rig and shadow pass.
+  // The black ewe looks up from the pasture. Use her existing grazing rig
+  // and shadow pass.
   const attention=new T.Uniform(0)
-  let ending:number|undefined
+  const thanks=feeding?kollaThanks(groups[0]):undefined
+  let fed=false
   const stride=new T.InstancedBufferAttribute(new Float32Array(animals.length*4),4)
   sheep.geometry.setAttribute('stride',stride)
   trot(sheep.material,attention,feeding,!feeding)
@@ -127,7 +128,8 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
       const calls=stride.getZ(i)
       if(feeding) { body.graze=.62*calls; body.chew=1; if(calls>.4)body.look=0 }
       else if(calls>.2) { body.perk=Math.max(body.perk,calls); body.graze=0 }
-      if(animals[i].black && attention.value>.15) { body.graze=0; body.look=body.perk=1 }
+      if(animals[i].black && (fed||attention.value>.15)) { body.graze=0; body.look=body.perk=1 }
+      if(fed&&thanks&&animals[i].black) { body.lookX=thanks.to.x; body.lookZ=thanks.to.z }
     }})
   if(cast)shade.material.visible=false
   const crowd=feeding?undefined:flockCrowd(site,groups,pen,gateYaw)
@@ -145,8 +147,16 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
     }
     clock.value=time
     const complete=story.phase==='outro'||story.phase==='done'
-    if(complete)ending??=time
-    const cue=feeding?time-(ending??time):story.phase==='intro'?time:0
+    // The drawn page or the road was the last picture: she is simply there in the next one.
+    if(complete&&!fed&&thanks&&kolla>=0) {
+      const a=animals[kolla]
+      a.dest.set(thanks.x,0,thanks.z)
+      a.x=thanks.x
+      a.z=thanks.z
+      a.yaw=a.feedYaw=thanks.yaw
+    }
+    fed=complete&&!!thanks
+    const cue=!feeding&&story.phase==='intro'?time:0
     attention.value=T.MathUtils.smoothstep(cue,2.08,3.1)*(1-T.MathUtils.smoothstep(cue,4.25,5.37))
     const pack=story.phase==='drive' && !story.game && story.goal.action==='pen'?homeward:undefined
     pack?.update(run,dt)
@@ -210,7 +220,7 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
       if(feeding) {
         // Use the actual position after the rig has pushed a ewe aside.
         const gap=Math.hypot(x-a.dest.x,z-a.dest.z)
-        stride.setZ(i,called?1-T.MathUtils.smoothstep(gap,.42,.94):0)
+        stride.setZ(i,called&&!(fed&&a.black)?1-T.MathUtils.smoothstep(gap,.42,.94):0)
         stride.setW(i,1/a.size)
       } else {
         stride.setZ(i,Math.max(pack?.perk(i)??0,site.motion===false?0:heard(honk,x,z,story.clock)))

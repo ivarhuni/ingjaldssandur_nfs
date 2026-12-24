@@ -68,7 +68,9 @@ test('airborne particles can change colour without a new birth and stay frozen o
       race.player.distance = 100 + k * 40 / 60
       spray.update(1 / 60, race, true, [player])
     }
-    assert.ok(mist.visible && chips.visible)
+    assert.ok(chips.visible)
+    // Damp tarmac gives drops and no mist.
+    assert.equal(mist.visible, id !== 'airport')
     const count = mist.geometry.instanceCount
     const seconds = u.seconds.value
     emission.set(.6, 0, 0, .8)

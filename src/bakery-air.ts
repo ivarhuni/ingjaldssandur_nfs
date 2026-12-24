@@ -108,7 +108,6 @@ interface Puff {x:number,y:number,z:number,vx:number,vy:number,vz:number,r:numbe
 export class RoomAir {
   readonly mesh:T.Mesh<T.BufferGeometry,T.ShaderMaterial>
   private readonly list:(Puff|undefined)[]=Array.from({length:puffs},()=>undefined)
-  private next=0
   /** Flour that hangs in the whole room, 0 to 1. The beams live on it. */
   haze=.16
   constructor(private readonly light:RoomLight) {
@@ -147,7 +146,6 @@ export class RoomAir {
     let at=this.list.findIndex(p=>!p)
     if(at<0) {at=0;let most=-1;this.list.forEach((p,i)=>{const k=p!.age/p!.life;if(k>most){most=k;at=i}})}
     this.list[at]={mist,x,y,z,vx,vy,vz,r,grow,thick,life,age:0,rise}
-    this.next=at
   }
   update(dt:number,time:number) {
     const u=this.mesh.material.uniforms,spots=u.puff.value as T.Vector4[],tones=u.tone.value as T.Vector4[]

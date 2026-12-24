@@ -87,10 +87,10 @@ export class Take {
     }
   }
 
-  // An air bubble of radius metres. It rises as it dies.
+  // An air bubble of radius metres. It rises a hair as it dies: more is a chirp.
   bubble(at:number, radius:number, level:number) {
     const {d, rate} = this, hz = 3.26 / radius, seconds = 11 / hz + .004, n = Math.min(d.length - Math.round(at * rate), Math.ceil(seconds * 3 * rate))
-    const from = Math.round(at * rate), k = Math.exp(-1 / (seconds * .5 * rate)), up = 1 + .08 / (seconds * 1.6 * rate)
+    const from = Math.round(at * rate), k = Math.exp(-1 / (seconds * .5 * rate)), up = 1 + .025 / (seconds * 1.6 * rate)
     let phase = 0, step = tau * hz / rate, e = level
     for (let i = 0; i < n; i++) { d[from + i] += Math.sin(phase) * e; phase += step; step *= up; e *= k }
   }
@@ -123,9 +123,8 @@ const low = 16000
 const layerSpecs = {
   // ---- ticks: 0 to 8 ms, 2 to 6 kHz
   'tick-metal': {seconds:.09, draw(g) {
-    g.hiss(0, g.near(3100, .12), 1.1, .022, 1, {attack:.0002})
-    g.ring(0, g.near(3100, .08), .03, .5)
-    g.ring(.0006, g.near(5200, .1), .018, .35)
+    g.hiss(0, g.near(1900, .12), .9, .022, 1, {attack:.0002})
+    g.ring(0, g.near(1300, .08), .02, .35)
   }},
   'tick-wood': {seconds:.08, draw(g) {
     g.hiss(0, g.near(2200, .14), 1, .016, 1, {attack:.0002})
@@ -133,8 +132,8 @@ const layerSpecs = {
     g.hiss(g.range(.004, .011), g.near(3400, .2), 1.2, .01, .5)
   }},
   'tick-steel': {seconds:.11, draw(g) {
-    g.hiss(0, g.near(4400, .08), 1.4, .014, .8, {attack:.0002})
-    for (const hz of [4400, 6100, 7300]) g.ring(0, g.near(hz, .05), .06, .4)
+    g.hiss(0, g.near(2300, .08), 1, .016, .9, {attack:.0002})
+    for (const hz of [760, 1340]) g.ring(0, g.near(hz, .05), .05, .3)
   }},
   'tick-slap': {seconds:.12, draw(g) {
     g.hiss(0, g.near(1500, .15), .7, .05, 1, {attack:.0012, to:900})
@@ -148,8 +147,8 @@ const layerSpecs = {
   }},
 
   // ---- bodies: the modes of both materials
-  panel: {seconds:.75, draw(g) { crumple(g, {events:15, span:.2, hz:[210, 470, 980], t60:.34, edge:2400, snap:.9}) }},
-  bumper: {seconds:.4, draw(g) { crumple(g, {events:6, span:.09, hz:[165, 390, 820], t60:.16, edge:1500, snap:.8}) }},
+  panel: {seconds:.75, draw(g) { crumple(g, {events:15, span:.2, hz:[180, 390, 760], t60:.24, edge:1500, snap:.9}) }},
+  bumper: {seconds:.4, draw(g) { crumple(g, {events:6, span:.09, hz:[150, 340, 690], t60:.14, edge:1200, snap:.8}) }},
   timber: {seconds:.5, draw(g) {
     // One clear crack, then the fibres.
     for (const [k, hz] of [180, 390, 820, 1430].entries()) g.ring(0, g.near(hz, .07), .2 / (1 + .5 * k), 1 / (1 + .3 * k))
@@ -161,14 +160,15 @@ const layerSpecs = {
       g.ring(at, g.range(330, 900), .06, size * .6)
     }
   }},
-  rail: {seconds:1.5, draw(g) {
-    // Two edges of the same rail, a hair apart, and the body chattering on it.
+  rail: {seconds:.6, draw(g) {
+    // A steel edge held fast in the ground: it knocks and is damped at once.
+    // Left to ring, a rail is an alarm bell.
     const hits = 2 + Math.floor(3 * g.random())
     for (let i = 0; i < hits; i++) {
       const at = i ? g.range(.012, .085) : 0, size = i ? g.range(.2, .6) : 1
-      for (const [k, hz] of [340, 1180, 2650, 4310].entries()) for (const edge of [-1, 1])
-        g.ring(at, g.near(hz * (1 + edge * .0035), .012), 1.1 / (1 + .4 * k), size * g.range(.35, 1) / (1 + .45 * k))
-      g.hiss(at, g.near(2600, .2), .9, .02, size)
+      for (const [k, hz] of [236, 540, 960].entries())
+        g.ring(at, g.near(hz, .03), .3 / (1 + .8 * k), size * g.range(.35, 1) / (1 + .8 * k))
+      g.hiss(at, g.near(1500, .2), .7, .025, size)
     }
     g.ring(0, g.near(128, .08), .22, .9)
   }},
@@ -225,21 +225,17 @@ const layerSpecs = {
     let phase = 0
     for (let i = 0; i < d.length; i++) {
       const u = i / d.length
-      phase += tau * (from + 40 * u) / rate
+      phase += tau * from / rate
       d[i] += Math.sin(phase) * Math.sin(Math.PI * u) ** 2 * .8
     }
-    g.hiss(.02, g.near(1700, .2), 1.2, .16, .22, {attack:.05})
-    for (let i = 0; i < 3; i++) g.ring(g.range(.04, .2), g.range(420, 1150), .06, g.range(.06, .16))
+    g.hiss(.02, g.near(900, .2), .7, .16, .22, {attack:.05})
+    for (let i = 0; i < 2; i++) g.ring(g.range(.04, .2), g.range(240, 420), .06, g.range(.06, .16))
   }},
+  // Rubber takes hold of tarmac: a short dry bark of noise, no note in it.
   chirp: {seconds:.3, draw(g) {
-    const {d, rate} = g, hz = g.near(740, .08), length = g.range(.09, .15)
-    let phase = 0
-    for (let i = 0, n = Math.round(length * rate); i < n; i++) {
-      const u = i / n
-      phase += tau * hz * (1 - .14 * u) * (1 + .02 * Math.sin(tau * 61 * i / rate)) / rate
-      d[i] += Math.tanh(1.8 * Math.sin(phase)) * Math.sin(Math.PI * Math.min(1, u * 1.1)) * .5
-    }
-    g.hiss(0, g.near(1500, .12), 1.2, .14, .9, {attack:.004})
+    const hz = g.near(640, .1)
+    g.hiss(0, hz, .9, g.range(.09, .14), 1.4, {attack:.006, to:hz * .7})
+    g.hiss(0, g.near(1300, .12), .8, .08, .5, {attack:.004})
   }},
   // Burning gas: a low roar that closes and flutters as it rolls up.
   fireball: {seconds:2.9, rate:24000, draw(g) {
@@ -267,15 +263,14 @@ const layerSpecs = {
 
   // ---- debris: 150 to 900 ms and what falls last
   plastic: {seconds:.95, draw(g) {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       let at = .04 + .42 * g.random() ** 1.3, size = g.range(.4, 1), gap = g.range(.035, .09)
-      const hz = g.range(1300, 2900)
+      const hz = g.range(800, 1700)
       // A shard cartwheels. Its edge ticks, then the flat scrapes the road.
       // A train of ringing single notes here sounds like drops of water.
       for (let hop = 0; hop < 3; hop++) {
-        g.hiss(at, hz * 1.7, .85, g.range(.006, .012), size * 1.8, {attack:.0001})
-        g.ring(at, g.near(hz, .07), .008, size * .35)
-        g.hiss(at + g.range(.001, .005), hz, .65, g.range(.01, .025), size, {attack:.00025})
+        g.hiss(at, hz * 1.8, .7, g.range(.006, .012), size * 1.3, {attack:.0003})
+        g.hiss(at + g.range(.001, .005), hz, .6, g.range(.014, .03), size, {attack:.0005})
         at += gap
         gap *= g.range(.48, .72)
         size *= g.range(.35, .6)
@@ -305,45 +300,45 @@ const layerSpecs = {
     }
   }},
   stalks: {seconds:1.25, draw(g) {
-    g.hiss(.02, 3400, .6, .9, .16, {attack:.08, to:2200, flutter:.5})
-    for (let i = 0; i < 46; i++) g.hiss(.02 + 1.1 * g.random() ** 1.5, g.range(1800, 5200), 2, g.range(.004, .014), g.range(.15, .8))
+    g.hiss(.02, 2000, .6, .9, .2, {attack:.08, to:1300, flutter:.5})
+    for (let i = 0; i < 34; i++) g.hiss(.02 + 1.1 * g.random() ** 1.5, g.range(1100, 2900), 1.2, g.range(.004, .014), g.range(.15, .8))
   }},
   powder: {seconds:1, draw(g) {
-    g.hiss(.01, 5200, .45, .8, 1, {attack:.07, to:2600, flutter:.35, flutterHz:9})
-    g.hiss(.03, 1500, .6, .4, .5, {attack:.06, to:700})
+    g.hiss(.01, 2600, .45, .8, 1, {attack:.07, to:1400, flutter:.35, flutterHz:9})
+    g.hiss(.03, 900, .6, .4, .7, {attack:.06, to:500})
   }},
   // Forty bubbles under the surface and the rain of drops coming back down.
+  // Slow, large bubbles under the surface and soft drops coming back down.
+  // Many small ones are a flock of chirps.
   droplets: {seconds:1.35, draw(g) {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 14; i++) {
       const u = g.random()
-      g.bubble(.03 + 1.05 * u ** 1.2, .001 * 6 ** g.random(), g.range(.2, 1) * (1 - .6 * u))
+      g.bubble(.03 + 1.05 * u ** 1.2, .009 * 2.4 ** g.random(), g.range(.2, 1) * (1 - .6 * u))
     }
-    for (let i = 0; i < 55; i++) g.hiss(.18 + g.random() ** .8 * .95, g.range(2200, 6500), 1.8, g.range(.004, .012), g.range(.08, .42))
+    for (let i = 0; i < 40; i++) g.hiss(.18 + g.random() ** .8 * .95, g.range(700, 2200), .9, g.range(.006, .018), g.range(.08, .42))
   }},
   sheet: {seconds:.95, draw(g) {
-    g.hiss(0, g.near(2500, .12), .45, g.range(.5, .65), 1, {attack:.018, to:1300, flutter:.4, flutterHz:16})
-    g.hiss(.03, 5600, .6, .5, .5, {attack:.05, to:3600, flutter:.4, flutterHz:21})
+    g.hiss(0, g.near(1700, .12), .45, g.range(.5, .65), 1, {attack:.018, to:900, flutter:.4, flutterHz:16})
+    g.hiss(.03, 3000, .5, .5, .35, {attack:.05, to:2000, flutter:.4, flutterHz:21})
   }},
+  // Gravel thrown up and falling: dull ticks of noise. A stone has no note.
   stones: {seconds:.8, draw(g) {
-    for (let i = 0; i < 44; i++) {
-      const at = .004 + .7 * g.random() ** 2, size = g.random() ** 2 * (1 - .5 * at) + .06, hz = g.range(1500, 5000)
-      g.ring(at, hz, .012 * 2600 / hz + .006, size)
-      g.ring(at, hz * 1.6, .008, size * .5)
+    for (let i = 0; i < 26; i++) {
+      const at = .004 + .7 * g.random() ** 2, size = g.random() ** 2 * (1 - .5 * at) + .06, hz = g.range(700, 2100)
+      g.hiss(at, hz, .8, g.range(.008, .02), size * 1.6, {attack:.0005})
+      g.ring(at, g.range(180, 420), .014, size * .5)
     }
-    g.hiss(0, 1900, .5, .13, .5, {attack:.003, to:1200})
+    g.hiss(0, 1300, .5, .13, .5, {attack:.003, to:700})
   }},
   // Hay, planks and bolts coming down on the road again.
   rain: {seconds:1.9, draw(g) {
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 18; i++) {
       const at = .22 + 1.5 * g.random() ** 1.4, size = g.range(.2, 1) * (1 - .75 * at / 1.8)
       if (g.random() < .42) {
-        const hz = g.range(220, 720)
-        for (const [k, m] of [1, 2.2, 4.1].entries()) g.ring(at, hz * m, .07 / (1 + k), size / (1 + .5 * k))
-        g.hiss(at, 1600, .9, .012, size * .7)
-      } else {
-        g.hiss(at, g.range(1500, 5200), 1.8, g.range(.01, .03), size * .8)
-        g.ring(at, g.range(1400, 3600), .025, size * .3)
-      }
+        const hz = g.range(170, 420)
+        for (const [k, m] of [1, 2.2].entries()) g.ring(at, hz * m, .06 / (1 + k), size / (1 + .8 * k))
+        g.hiss(at, 1000, .8, .014, size * .7)
+      } else g.hiss(at, g.range(800, 2400), .9, g.range(.01, .03), size * .8)
     }
   }},
 
@@ -366,56 +361,39 @@ const layerSpecs = {
       g.fall(at, hz * 1.7, hz, .008, g.range(.05, .11), size)
       g.hiss(at, g.range(500, 1500), .7, g.range(.02, .06), size * 1.1)
     }
-    for (let i = 0; i < 60; i++) g.hiss(.45 + 2 * g.random() ** 1.2, g.range(2200, 6500), 1.8, g.range(.005, .016), g.range(.08, .4))
-    g.hiss(.3, 1900, .5, 1.7, .1, {attack:.35, to:900, flutter:.4})
+    for (let i = 0; i < 30; i++) g.hiss(.45 + 2 * g.random() ** 1.2, g.range(900, 2400), .9, g.range(.006, .02), g.range(.08, .35))
+    g.hiss(.3, 1100, .5, 1.7, .1, {attack:.35, to:600, flutter:.4})
   }},
-  // A hubcap runs off on its own, falls over and spins to rest, faster and
-  // faster and flatter and flatter. It always gets the last word.
-  hubcap: {seconds:2.5, draw(g) {
-    const hz = g.near(690, .09)
+  // A hubcap comes off, lands on its rim, turns over once and lies still.
+  hubcap: {seconds:1.2, draw(g) {
+    const hz = g.near(330, .09)
     const clank = (at:number, size:number, short:number) => {
-      for (const [k, m] of [1, 2.32, 3.87, 5.6].entries()) g.ring(at, g.near(hz * m, .006), short / (1 + .4 * k), size * g.range(.5, 1) / (1 + .5 * k))
-      g.hiss(at, g.near(3600, .2), 1, .008, size * .9, {attack:.0002})
+      for (const [k, m] of [1, 1.72, 2.9].entries()) g.ring(at, g.near(hz * m, .02), short / (1 + .8 * k), size * g.range(.5, 1) / (1 + .7 * k))
+      g.hiss(at, g.near(1500, .2), .8, .012, size * .8, {attack:.0005})
     }
-    clank(0, 1, .3)
-    clank(g.range(.17, .24), .75, .28)
-    let at = g.range(.44, .56), gap = g.range(.13, .16), size = .7
-    while (gap > .013 && at < 2.3) {
-      clank(at, size * g.range(.8, 1.1), .05 + gap)
-      at += gap
-      gap *= .905
-      size *= .955
-    }
+    clank(0, 1, .16)
+    clank(g.range(.17, .24), .6, .13)
+    clank(g.range(.5, .72), .34, .1)
   }},
   // Trim, a lamp and a number plate slide away over the road behind the car.
   skitter: {seconds:1.7, draw(g) {
-    for (let i = 0; i < 3; i++) {
-      const at = .05 + .16 * i + g.range(0, .08), length = g.range(.5, 1.1)
-      g.hiss(at, g.range(1500, 3200), 1.1, length, g.range(.3, .6), {attack:.02, to:g.range(700, 1300), flutter:.85, flutterHz:g.range(24, 41)})
-      for (let k = 0; k < 9; k++) {
+    for (let i = 0; i < 2; i++) {
+      const at = .05 + .2 * i + g.range(0, .08), length = g.range(.5, 1.1)
+      g.hiss(at, g.range(900, 1700), .8, length, g.range(.3, .6), {attack:.02, to:g.range(450, 800), flutter:.85, flutterHz:g.range(24, 41)})
+      for (let k = 0; k < 6; k++) {
         const when = at + length * g.random() ** 1.3, size = g.range(.3, 1) * (1 - .6 * (when - at) / length)
-        g.ring(when, g.range(900, 3400), g.range(.012, .04), size * .7)
-        g.hiss(when, g.range(2200, 5000), 1.2, .008, size)
+        g.hiss(when, g.range(700, 1900), .8, .014, size, {attack:.0005})
       }
     }
   }},
   // The body goes on ringing and settles on its springs after the blow.
-  settle: {seconds:1.3, draw(g) {
+  settle: {seconds:1.1, draw(g) {
     for (const at of [g.range(.16, .22), g.range(.36, .46), g.range(.62, .78)]) {
       const size = 1.1 - at
       g.fall(at, 150, g.near(88, .1), .012, .16, size)
-      for (const hz of [240, 530, 1180]) g.ring(at + .004, g.near(hz, .08), .1, size * .3)
-      g.hiss(at, g.near(1500, .2), .8, .03, size * .5)
+      for (const hz of [240, 470]) g.ring(at + .004, g.near(hz, .08), .08, size * .25)
+      g.hiss(at, g.near(900, .2), .7, .03, size * .5)
     }
-    // A door creaks on its hinge.
-    const {d, rate} = g, from = g.range(.3, .5), length = .5, hz = g.near(310, .15)
-    let phase = 0
-    for (let i = 0, n = Math.round(length * rate); i < n; i++) {
-      const u = i / n
-      phase += hz * (1 + .5 * u + .12 * Math.sin(tau * 5 * u)) / rate
-      if (phase >= 1) { phase -= 1; g.ring(from + i / rate, g.near(1450, .05), .012, .2 * Math.sin(Math.PI * u)) }
-    }
-    d[0] = 0
   }},
 
   // ---- the valley's own answer, for a kit without a live room
@@ -465,13 +443,15 @@ const wheels = (db:number, body = db - 4):Part[] => [
 export const recipes = {
   // The fire and the roll stand in both ears. Leave the sharp attack in the
   // middle, where it hits.
-  'boom-large': [{layer:'tick-crack', db:-3, bright:1}, {layer:'punch', db:2}, {layer:'sub', db:0}, ...both('fireball', 9, .85),
-    ...both('roll', 4, .95, {open:1}), ...both('clods', -7, .8, {from:.6}), ...both('rain', -12, .9), ...tail(0)],
-  'boom-small': [{layer:'tick-crack', db:-5, bright:1}, {layer:'punch', db:0, rate:1.15}, {layer:'sub', db:-5, rate:1.2}, ...both('fireball', 2, .7, {rate:1.35}),
-    ...both('roll', -5, .9, {open:1, rate:1.2}), ...both('rain', -16, .7), ...tail(-5)],
+  'boom-large': [{layer:'tick-crack', db:-3, bright:1}, {layer:'punch', db:2}, {layer:'sub', db:0}, ...both('fireball', 4, .85),
+    // One blow and it is over: with the fire and the roll as loud as the blow
+    // a race of a minute with five of these was a tenth of it thunder.
+    ...both('roll', -5, .95, {open:1}), ...both('clods', -11, .8, {from:.6}), ...both('rain', -15, .9), ...tail(-4)],
+  'boom-small': [{layer:'tick-crack', db:-5, bright:1}, {layer:'punch', db:0, rate:1.15}, {layer:'sub', db:-5, rate:1.2}, ...both('fireball', -1, .7, {rate:1.35}),
+    ...both('roll', -10, .9, {open:1, rate:1.2}), ...both('rain', -18, .7), ...tail(-8)],
   'crash-heavy': [{layer:'tick-metal', db:-4, bright:1}, {layer:'panel', db:4, pan:-.6}, {layer:'panel', db:7.5, at:[.05, .08], pan:.6, rate:.9}, {layer:'bumper', db:4.5, at:[.11, .15]}, weight(85, 1),
     {layer:'deep', db:0}, ...both('plastic', -5, .8, {at:.04}), ...both('skitter', -7, .9, {at:[.1, .16]}), ...both('settle', -8, .5),
-    {layer:'hubcap', db:-11, at:[.3, .42], pan:.7, from:.72}, ...both('roll', -9, .9, {open:1, rate:1.15, from:.7}), ...tail(-3)],
+    {layer:'hubcap', db:-11, at:[.3, .42], pan:.7, from:.72}, ...both('roll', -14, .9, {open:1, rate:1.15, from:.7}), ...tail(-6)],
   'crash-light': [{layer:'tick-metal', db:-8, bright:1}, {layer:'bumper', db:2}, ...both('panel', -3, .5, {at:[.02, .05], from:.2}), weight(85, -3),
     ...both('plastic', -12, .7, {at:.04, from:.25}), ...both('skitter', -15, .8, {at:.08, from:.35}), ...tail(-13)],
   'crash-fence': [{layer:'tick-wood', db:-5, bright:1}, {layer:'timber', db:3, pan:-.35}, {layer:'timber', db:0, at:[.02, .05], pan:.5, rate:.86, from:.4},

@@ -11,7 +11,8 @@ import { lenses, stops } from './photo-flight'
 export const tools = ['light', 'lens', 'blur', 'speed', 'lean', 'paper'] as const
 export type Tool = typeof tools[number]
 export type Settings = { light: SkyLight, lens: number, stop: number, exposure: number, lean: number, paper: Paper }
-export type Keys = { fly: string, look: string, place: string, car: string, shoot: string }
+/** An empty name leaves its sign out. tool and change: the next tool and its next value, for a pad without arrows. */
+export type Keys = { fly: string, look: string, place: string, car: string, tool?: string, change?: string, shoot: string }
 
 const labels: Record<Tool, () => string> = {
   light: () => tr('Light', 'Birta'), lens: () => tr('Lens', 'Linsa'), blur: () => tr('Soft background', 'Mjúkur bakgrunnur'),
@@ -59,19 +60,21 @@ export class PhotoDesk {
   private readonly buttons = new Map<Tool, HTMLElement>()
   private layout?: Layout
   private drawn = ''
+  private keys?: Keys
   tool: Tool = 'light'
 
   constructor(mount: HTMLElement, keys: Keys, private readonly press: (what: string) => void) {
     const root = this.root = document.createElement('div')
     root.className = 'photo-desk'
-    const chip = (key: string, what: string, picture: string, name = '') => (what ? '<button data-photo="' + what + '" aria-label="' + name + '">' : '<span>') + '<kbd></kbd>' + box(picture) + (what ? '</button>' : '</span>')
+    const chip = (key: keyof Keys, what: string, picture: string, name = '') => (what ? '<button data-photo="' + what + '" aria-label="' + name + '">' : '<span>') + '<kbd data-key="' + key + '"></kbd>' + box(picture) + (what ? '</button>' : '</span>')
     root.innerHTML = '<canvas class="photo-paper"></canvas><div class="photo-thirds"></div><svg class="photo-marks" aria-hidden="true"><path/></svg>' +
       '<div class="photo-place"><button data-act="prev-view" aria-label="' + tr('Previous view', 'Fyrri sýn') + '">' + box('<path class="line" d="M30 8L14 24l16 16"/>') + '</button><span><b data-view></b><small data-shot></small></span><button data-act="next-view" aria-label="' + tr('Next view', 'Næsta sýn') + '">' + box('<path class="line" d="M18 8l16 16-16 16"/>') + '</button></div>' +
-      '<div class="photo-keys">' + chip(keys.fly, '', '<path d="M24 3l7 9h-5v10h10v-5l9 7-9 7v-5H26v10h5l-7 9-7-9h5V26H12v5l-9-7 9-7v5h10V12h-5z"/>') + chip(keys.look, '', '<path fill-rule="evenodd" d="M2 24C10 11 38 11 46 24 38 37 10 37 2 24zM24 15a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM24 20a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/>') +
-      chip(keys.place, 'place', '<path d="M2 41L16 14l8 12 6-8 16 23z"/><circle cx="35" cy="11" r="4.500"/>', tr('Next place', 'Næsti staður')) + chip(keys.car, 'car', '<path d="M4 34l3-9 8-3 6-8h13l6 8 5 3v9h-4a5 5 0 0 1-10 0H17a5 5 0 0 1-10 0z"/>', tr('Next side of the car', 'Næsta hlið bílsins')) + '</div>' +
+      '<div class="photo-keys">' + chip('fly', '', '<path d="M24 3l7 9h-5v10h10v-5l9 7-9 7v-5H26v10h5l-7 9-7-9h5V26H12v5l-9-7 9-7v5h10V12h-5z"/>') + chip('look', '', '<path fill-rule="evenodd" d="M2 24C10 11 38 11 46 24 38 37 10 37 2 24zM24 15a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM24 20a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/>') +
+      chip('place', 'place', '<path d="M2 41L16 14l8 12 6-8 16 23z"/><circle cx="35" cy="11" r="4.500"/>', tr('Next place', 'Næsti staður')) + chip('car', 'car', '<path d="M4 34l3-9 8-3 6-8h13l6 8 5 3v9h-4a5 5 0 0 1-10 0H17a5 5 0 0 1-10 0z"/>', tr('Next side of the car', 'Næsta hlið bílsins')) +
+      chip('tool', '', '<path opacity=".6" d="M2 18h11v12H2zM35 18h11v12H35z"/><path d="M16 14h16v20H16z"/>') + chip('change', '', '<path d="M24 4l12 15H12zM24 44L12 29h24z"/>') + '</div>' +
       '<div class="photo-tools" role="toolbar">' + tools.map(t => '<button data-photo="' + t + '" aria-label="' + labels[t]() + '"><i></i><em></em></button>').join('') + '</div><p class="photo-label" aria-live="polite"></p>' +
-      '<button class="photo-release" data-act="save-photo" aria-label="' + tr('Save photo', 'Vista mynd') + '">' + box('<path fill-rule="evenodd" d="M18 8h12l4 6h6a5 5 0 0 1 5 5v18a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V19a5 5 0 0 1 5-5h6zM24 18a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM24 22.500a5.500 5.500 0 1 1 0 11 5.500 5.500 0 0 1 0-11z"/>') + '<kbd></kbd></button><div class="photo-prints"></div><div class="photo-iris"></div><div class="photo-flash"></div>'
-    root.querySelectorAll('kbd').forEach((k, i) => { k.textContent = [keys.fly, keys.look, keys.place, keys.car, keys.shoot][i] })
+      '<button class="photo-release" data-act="save-photo" aria-label="' + tr('Save photo', 'Vista mynd') + '">' + box('<path fill-rule="evenodd" d="M18 8h12l4 6h6a5 5 0 0 1 5 5v18a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V19a5 5 0 0 1 5-5h6zM24 18a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM24 22.500a5.500 5.500 0 1 1 0 11 5.500 5.500 0 0 1 0-11z"/>') + '<kbd data-key="shoot"></kbd></button><div class="photo-prints"></div><div class="photo-iris"></div><div class="photo-flash"></div>'
+    this.name(keys)
     root.addEventListener('click', this.click)
     mount.append(root)
     this.over = root.querySelector<HTMLCanvasElement>('.photo-paper')!
@@ -129,9 +132,16 @@ export class PhotoDesk {
     this.marks.classList.toggle('sharp', sharp)
   }
 
-  name(view: string, shot: string) {
-    this.root.querySelector('[data-view]')!.textContent = view
-    this.root.querySelector('[data-shot]')!.textContent = shot
+  /** What is printed on the keys, for whatever is in hand now. */
+  name(keys: Keys) {
+    if (keys === this.keys) return
+    this.keys = keys
+    this.root.querySelectorAll<HTMLElement>('kbd').forEach(k => {
+      const name = keys[k.dataset.key as keyof Keys] ?? ''
+      k.textContent = name
+      // The shutter itself stays, whatever it is called.
+      if (k.dataset.key !== 'shoot') k.parentElement!.hidden = !name
+    })
   }
   /** Dark while another light is lit. */
   shut(closed: boolean, s?: Settings) {

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { DoubleSide, Material, Mesh, Object3D, Raycaster, Vector3 } from 'three'
 import type { CourseCard } from '../src/course-cards'
 import { circuitCards } from '../src/family-circuits'
-import { aimOrbit, orbitCues, orbitKind, orbitUnits, rollShape, rollState } from '../src/piece-orbit'
+import { aimOrbit, orbitKind, rollShape, rollState } from '../src/piece-orbit'
 import { aimRaceLoop, loopHalfWidth } from '../src/race-loops'
 import type { SceneState } from '../src/replay'
 import { makePiecePose, validatePiece, type ArtContext, type PieceSpec } from '../src/set-piece'
@@ -132,24 +132,6 @@ test('the validator takes the samples and rejects settings, spans and roads the 
   bad('airport', {...screw, params: {}, lap2: {turns: 2}}, /flight of 224 m/)
   bad('villingadalur', {...double, span: 300}, /each ring needs/)
   bad('villingadalur', {...double, params: {}, lap2: {count: 2}}, /each ring needs/)
-})
-
-test('cues fall on each ring and each flight, never on the ground between', () => {
-  const units = (spec: PieceSpec, lap: number) => orbitUnits(spec, lap).map(u => [(u.start - spec.start) / spec.span, (u.end - spec.start) / spec.span])
-  const cues = (spec: PieceSpec, lap = 0) => orbitCues(spec, lap).map(c => c.name + ' ' + c.at.toFixed(3))
-  assert.deepEqual(units(double, 0), [[0, .5], [.5, 1]])
-  assert.deepEqual(cues(double), ['rush 0.000', 'key 0.200', 'key 0.250', 'key 0.300', 'rush 0.500', 'key 0.700', 'key 0.750', 'key 0.800'])
-  assert.deepEqual(cues(screw), ['launch 0.100', 'landing 0.400', 'launch 0.600', 'landing 0.900'])
-  assert.deepEqual(cues(roll, 1), ['launch 0.200', 'landing 0.800'])
-  // A plain ring's cues are the kind's own.
-  const ring = cardOrbits(track('brekka'))[0]
-  assert.deepEqual(cues(ring), orbitKind.cues!.map(c => c.name + ' ' + c.at.toFixed(3)))
-  // Launch and landing stand where the pose leaves and meets the ramps.
-  const t = track('airport')
-  for (const {name, at} of orbitCues(screw, 0)) {
-    const d = screw.start + at * screw.span, inside = name === 'launch' ? .05 : -.05
-    assert.ok(pose(t, screw, d + inside, 0).out.airborne && !pose(t, screw, d - inside, 0).out.airborne, name + ' ' + at)
-  }
 })
 
 function measure(node: Object3D) {

@@ -22,7 +22,6 @@ export const restPose=():Pose=>({slam:0,legs:0,tilt:-1,shake:0,blade:-1,answer:0
 const bright=0xdce8ef, black=0x131722, seam=0x141c26
 // Handrails and warning paint are yellow, except on what is yellow already.
 const loud=(color:number)=>color===yellow?ink:yellow
-const mirror=(p:Point[],s:number)=>p.map(([x,y,z]):Point=>[x*s,y,z])
 
 function excavator(root:T.Group,tracked:boolean):Rig {
   const hull=new Parts(),color=tracked?yellow:orange
@@ -485,7 +484,6 @@ function compact(root:T.Group,dozer:boolean):Rig {
   const g=new Parts(),color=dozer?yellow:orange
   contactShade(root,dozer?-.145:0,dozer?3.86:4.71,dozer?[[1.015,0,.482,1.57]]:[[1.015,1.461,.398,.596],[0,-1.42,1.38,.58]])
   const rig=dozer?tracks(root,g,1.015,1.19,.671,color):axle(root,g,1.461,1.015,.664,.455,false,yellow)
-  const x=dozer?1.118:1.009
   const z=dozer?-.642:1.547
   if(dozer) {
     g.box(ink,[1.10,.42,3.10],[0,.78,-.05],.05)

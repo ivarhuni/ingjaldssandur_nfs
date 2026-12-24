@@ -38,7 +38,6 @@ const stockBots: Car['id'][] = ['massey-rod', 'lancer', 'volvo', 'massey-rally',
  * default (owner decision D3).
  */
 export type ArenaLayout = 'ring' | 'town'
-export const arenaLayouts: readonly ArenaLayout[] = ['town', 'ring']
 export function arenaLayout(requested: ArenaLayout | undefined, lan: boolean): ArenaLayout {
   return lan ? 'ring' : requested ?? 'town'
 }

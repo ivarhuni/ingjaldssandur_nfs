@@ -272,6 +272,30 @@ test('cars press the grass below them, wherever they point', () => {
   assert.equal(uniforms.parked.value, 0)
 })
 
+test('in a race nothing grows into the line from a lens to its own car, in either seat', () => {
+  const { meadow } = field(), { renderer } = easel(), cars = [[40, 3, -70], [44, 3, -62], [43, 3, -61]].map(([x, y, z]) => {
+    const root = new T.Group()
+    root.add(new T.Mesh(new T.BoxGeometry(2, 1, 4.4)))
+    root.position.set(x, y, z)
+    root.updateMatrixWorld(true)
+    return { root }
+  })
+  const { uniforms, vertexShader } = (meadow.root.children[0] as T.Mesh).material as T.ShaderMaterial, { sight, sightFrom } = uniforms as { sight: T.IUniform<T.Vector4>, sightFrom: T.IUniform<T.Vector3> }
+  assert.ok(vertexShader.includes('tall = min(tall,underSight(root,ground));'))
+  const near = lens(44, -60, 3, 0), look = (camera: T.PerspectiveCamera, seat: 0 | 1 = 0) => { meadow.prepare(renderer, camera, seat); return sight.value }
+  meadow.part(cars, 1 / 60)
+  assert.equal(look(near).w, 0, 'a mission keeps its meadow whole')
+  meadow.race(cars)
+  // Two others stand nearer to this lens than the car it follows.
+  assert.deepEqual([look(near).x, sight.value.y], [40, -70])
+  assert.ok(sight.value.w > 1 && Math.abs(sight.value.z - 3.4) < 1e-6)
+  assert.deepEqual(sightFrom.value.toArray(), near.position.toArray())
+  const other = lens(44, -54, 3, 0)
+  assert.deepEqual([look(other, 1).x, sight.value.y], [44, -62], 'the second seat sees its own')
+  assert.equal(look(lens(80, -60, 3, 0)).w, 0, 'a lens that films from afar cuts no lane')
+  assert.equal(look(lens(40, -69, 1, 0)).w, 0, 'nor one that sits in the car')
+})
+
 test('the worn yard at Brekka thins the grass by its own print', () => {
   const { world } = field(), yard = world.getObjectByName(yardName) as Ground
   const wear = yardWear(yard)
@@ -497,6 +521,14 @@ test('where somebody works the lawn is short, and it grows back when he has left
   leave(); leave()
   meadow.prepare(renderer, camera)
   assert.equal(tidy.uniforms.lawnCount.value, 0)
+  // Where only the bushes step aside the grass is not drawn again.
+  const drawn = plan.count, back = tidy.bushes(20, -20, 60)
+  assert.ok(tidy.holds(60, -20))
+  meadow.prepare(renderer, camera)
+  assert.equal(tidy.uniforms.lawnCount.value, 0)
+  assert.equal(plan.count, drawn)
+  back()
+  assert.deepEqual(tidy.lawns, [])
   meadow.dispose()
 })
 

@@ -11,8 +11,8 @@ import type { DriverId } from './drivers'
 export type CastId=Exclude<DriverId,'joi'|'aron'|'kristjan'>|'kristjan'|'kristjanG'|'arelia'|'una'|'gauja'
 /** How somebody stands when nothing else is asked of them. */
 export type Habit='easy'|'hips'|'folded'|'clasped'|'pocket'|'braces'
-/** work is a hard hat and a vest, socks is thick red wool where the shoes were, bath is for the hot pot. */
-export type Dress='own'|'work'|'socks'|'bath'
+/** work is a hard hat and a vest, socks is thick red wool where the shoes were. */
+export type Dress='own'|'work'|'socks'
 
 export interface Look {
   name:string
@@ -32,8 +32,6 @@ export interface Look {
   visor?:boolean
   /** The hair joint carries glasses that slide down the nose. */
   slips?:boolean
-  /** Bathing clothes, for somebody who wears more than trunks. */
-  suit?:number
 }
 
 const {peach,ruddy,rose,copper}=skins
@@ -418,7 +416,7 @@ export const looks:Record<CastId,Look>={
 
   // Halla Signý: a long fair bob, a wide sea-green collar, red drops in her
   // ears and sunglasses when the hot tub calls for them.
-  halla:{name:'Halla Signý',build:{height:169,head:.97,shoulder:.88,girth:.93,waist:.88,hip:.98,limb:.86},jaw:'heart',skin:rose,habit:'hips',beat:14,suit:0x0f7f86,
+  halla:{name:'Halla Signý',build:{height:169,head:.97,shoulder:.88,girth:.93,waist:.88,hip:.98,limb:.86},jaw:'heart',skin:rose,habit:'hips',beat:14,
     head(b) {
       b.head3(rose)
       b.nose(rose,'fine')
@@ -600,17 +598,6 @@ export const looks:Record<CastId,Look>={
       b.legs(0x3b4a45)
       b.shoes(0x6b3a2a,0x241613,{top:27,cuff:0x8a4f38})
     }},
-}
-
-/** Siggi and Halla Signý in the pot: bare shoulders, and whatever they never take off on their heads. */
-export function bathing(b:Body,{skin,suit}:Look) {
-  const trunks=0xe0453a
-  b.torso((i,row)=>row===0?suit??trunks:suit!==undefined&&row<5?suit:i===3||i===4||i===10||i===11?mixed(skin.base,skin.mid,.35):row>4&&(i<2||i>12)?skin.light:skin.base)
-  if(suit!==undefined)for(const s of [1,-1])b.ribbon(b.chest(.6),[[s*7.4,122],[s*7.8,128],[s*8,132.6]],2.2,suit,'chest')
-  else for(const s of [1,-1])b.ribbon(b.chest(.4),[[s*3,119],[s*8.4,115.6],[s*13.6,118.4]],.9,mixed(skin.base,skin.mid,.6),'chest')
-  b.sleeves((row,i)=>i===2||i===3?mixed(skin.base,skin.mid,.3):skin.base,.86)
-  b.legs((i,row)=>row>3?suit??trunks:skin.base)
-  b.shoes(skin.base,skin.mid,{top:10})
 }
 
 /** Work wear on a building site: a hard hat and a reflective vest over the person's own clothes. */

@@ -1,9 +1,8 @@
 """Develops the pictures of the garage's shelves: python3 develop.py <folder of png>
 
 booth.js photographs every part and vehicle from the game's own models. It runs
-inside a page that has the garage open as window.stage (scripts/title-stills or
-the look tool do) and gives back [name, picture] pairs; keep each as name.png in
-one folder. This writes them as src/art/garage/<name>.webp at the size a shelf
+inside a page that has the garage open as window.stage (the look tool does) and
+gives back [name, picture] pairs; keep each as name.png in one folder. This writes them as src/art/garage/<name>.webp at the size a shelf
 shows on a 4K television.
 """
 import sys

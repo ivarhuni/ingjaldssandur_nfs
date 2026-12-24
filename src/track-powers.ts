@@ -551,7 +551,7 @@ export class TrackPowers {
     if(this.glow)this.root.add(this.glow.mesh)
     if(this.nitro)this.root.add(this.nitro.root)
     if(this.embers && this.glow){
-      this.bumps=new BumpShow(track,light,this.embers,this.glow,this.threads,this.density.density)
+      this.bumps=new BumpShow(track,light,this.embers,this.glow,this.density.density)
       for(const mesh of this.bumps.parts.meshes)this.group(mesh.name,mesh)
       this.root.add(this.bumps.root)
     }
@@ -690,7 +690,7 @@ export class TrackPowers {
         if(car.banked && car.holder.visible)carrierPose(car.root,car.carrier!,car.banked.matrix)
       }
       this.worn.open()
-      this.styleFx.car(car.root,car.fit,state,this.cars[state.wake]?.root,
+      this.styleFx.car(car.root,car.fit,state,
         index===race.items.playerIndex ? race.items.catchOf() : undefined,
         race.racers[index]?.steer ?? 0,race.items.events,index,time)
       this.lanterns.carry(car,state.rack,kind=>tint(kind,legacy),time)
@@ -993,6 +993,8 @@ export class TrackPowers {
   // all of them with the first lens of a frame; each lens sees its own list.
   private jets(race:Race,seat:0|1,time:number,prime:boolean) {
     const nitro=this.nitro!, {items,racers}=race, indexOf=(c:number)=>seat && c<2 ? 1-c : c
+    // Two seats, one clock: who is home already stands at his time of arrival.
+    if((race.splitHost || race.splitOther) && time<this.nitroTime)time=this.nitroTime
     const dt=time-this.nitroTime
     if(!prime && dt!==0) {
       const s=this.nitroState, host=race.splitHost ?? race
@@ -1267,7 +1269,7 @@ export class TrackPowers {
           if(!drawn)this.blasts.blast(e.id,burst?blastSizes[weapon]?.size ?? 'M':boom?'M':'S',e.item ?? '',o.x,o.y,o.z,
             burst?e.radius ?? blastRadius(weapon):boom?4:1.5,'circuit',quiet,e.age,surface,ford,this.normal)
           if(burst && e.heat)this.blasts.hot(e.id,e.heat)
-          if(boom && e.age<.25 && this.reaches(e,race))this.blasts.mine(e.id)
+          if(e.age<.25 && (boom ? this.reaches(e,race) : pop && own))this.blasts.mine(e.id)
         }
       }
       if(prime)continue

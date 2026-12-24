@@ -2,7 +2,6 @@
 // wall, a roof or a car, foam, and small things that happen once. Native Web Audio nodes
 // only, made once for a visit (FieldContext.soundKit). Nothing here holds or bends a
 // note: water, foam and dirt are noise, and a success is two soft struck notes.
-import { call, creatureRate, takesEach, type Creature } from './creature-voices'
 
 export interface WashState {
   /** 0 to 1: how hard water comes, how near the wall it hits, how much dirt breaks, how much foam. */
@@ -13,7 +12,7 @@ export interface WashState {
   squeak: number
   pump: number
 }
-export type WashHit = 'click' | 'whoosh' | 'slap' | 'ding' | 'pop' | 'shake' | 'gong' | 'quack' | 'sneeze' | 'puff'
+export type WashHit = 'click' | 'whoosh' | 'slap' | 'ding' | 'pop' | 'shake'
 const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
 
 export class WashSound {
@@ -72,18 +71,6 @@ export class WashSound {
     to(this.wallBand.frequency, 900 + 1500 * clamp(wall), .08)
   }
   silence() { this.update({ jet: 0, wall: 0, dirt: 0, foam: 0, tin: 0, squeak: 0, pump: 0 }) }
-  private readonly calls = new Map<string, AudioBuffer>()
-  private take = 0
-  /** Somebody says something: the dog or a sheep. */
-  say(who: Creature, level = 1, pitch = 1) {
-    const { ctx, out } = this, t = ctx.currentTime, v = clamp(level, 0, 1.4), g = ctx.createGain()
-    const take = this.take++ % takesEach, key = who + take
-    let buffer = this.calls.get(key)
-    if (!buffer) { const s = call(who, take); buffer = ctx.createBuffer(1, s.length, creatureRate); buffer.getChannelData(0).set(s); this.calls.set(key, buffer) }
-    const src = ctx.createBufferSource()
-    src.buffer = buffer; src.playbackRate.value = pitch; g.gain.value = 2.2 * v
-    src.connect(g).connect(out); src.start(t)
-  }
   hit(kind: WashHit, level = 1, pitch = 1) {
     const { ctx, out } = this, t = ctx.currentTime, v = clamp(level, 0, 1.4)
     // One soft struck note that stays where it is.
@@ -124,16 +111,10 @@ export class WashSound {
       src.connect(f).connect(g).connect(out)
       src.start(t, Math.random(), long + .05)
     }
-    if (kind === 'whoosh') hiss('bandpass', 400, 2600, .5, .7, .18)
+    if (kind === 'whoosh') hiss('bandpass', 400, 1200, .5, .7, .18)
     else if (kind === 'slap') { hiss('lowpass', 1800, 300, .28, .9, .003); tone('sine', 140, 60, .2, .5) }
     else if (kind === 'pop') hiss('bandpass', 1300, 1300, .10, .55, .004)
-    else if (kind === 'shake') hiss('bandpass', 1500, 1100, .45, .45, .10)
-    // A bell of bronze: its notes do not fit each other, and the lowest stays longest.
-    else if (kind === 'gong') { const f = 294; for (const [k, loud, long] of [[1, .34, 2.6], [2, .26, 2.0], [2.4, .2, 1.6], [3, .15, 1.2], [4.5, .1, .7], [5.33, .07, .5]] as const) tone('sine', f * k, f * k * .998, long, loud) ; hiss('bandpass', 2600, 1800, .06, .3, .002) }
-    // Rubber that talks: twice, through the nose.
-    else if (kind === 'quack') for (const at of [0, .17]) { tone('sawtooth', at ? 330 : 420, at ? 250 : 300, .13, .20, at); tone('square', at ? 990 : 1240, at ? 760 : 900, .11, .07, at) }
-    else if (kind === 'sneeze') hiss('bandpass', 900, 2600, .42, .22, .36)
-    else hiss('bandpass', 2000, 900, .30, .8, .004)
+    else hiss('bandpass', 1500, 1100, .45, .45, .10)
   }
   dispose() {
     this.out.gain.setTargetAtTime(0, this.ctx.currentTime, .05)

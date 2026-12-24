@@ -21,7 +21,7 @@ export const heroGestures=[
   'sit','stand','lean','bounce','hop','hero','leanOut',
   // The hands.
   'point','reach','wave','raise','greet','accuse','pull','torch','chalk','hatOn',
-  'handOnShoulder','tuckHair','pat','key','dip',
+  'handOnShoulder','tuckHair','pat','key','dip','cup',
 ] as const
 export type HeroGesture=typeof heroGestures[number]
 
@@ -136,6 +136,8 @@ export interface HeroPose {
   crest:number, lock:number
   torch?:{hand:0|1,on:boolean,press:number}
   chalk?:{hand:0|1}
+  /** A cup of cocoa in that hand. */
+  cup?:{hand:0|1}
   /** 0 nothing, 1 the key is turned all the way. */
   key?:number
   /** 0 in his hands, 1 pulled down over the ears. */
@@ -161,7 +163,7 @@ const holds:Partial<Record<HeroGesture,number>>={
   glance:.8,nod:.5,blink:.04,still:1,lookUp:1.2,wink:.25,sideEye:.7,brows:.5,
   lean:1,bounce:.7,hop:.92,hero:1.6,leanOut:2,
   point:1.1,reach:1,wave:1.1,raise:1.2,greet:.8,accuse:1.5,pull:1.2,torch:1.6,chalk:2.4,hatOn:1.25,
-  handOnShoulder:1.6,tuckHair:.5,pat:.95,key:.45,dip:1.5,
+  handOnShoulder:1.6,tuckHair:.5,pat:.95,key:.45,dip:1.5,cup:2,
 }
 export const heldFor=(act:HeroAct)=>act.dur??holds[act.do as HeroGesture]??.6
 
@@ -272,7 +274,7 @@ export function chalkDrawn(u:number):Dot[][] {
 // The hands. Shapes are written for a hand on his left, x outwards, and
 // mirrored for the other one.
 const open:Curl=[.15,.06,.04,.08,.12], loose:Curl=[.18,.2,.28,.34,.4], fist:Curl=[1,1,1,1,1]
-const pointing:Curl=[.85,0,1,1,1], two:Curl=[.95,0,.02,1,1], horns:Curl=[.9,.02,1,1,.06], pinch:Curl=[.62,.55,.66,.8,.9]
+const pointing:Curl=[.85,0,1,1,1], two:Curl=[.95,0,.02,1,1], pinch:Curl=[.62,.55,.66,.8,.9]
 const around:Curl=[.75,.7,.72,.74,.78]
 const hanging={
   aron:{of:'arm',at:[.1,-.972,.07],by:'wrist',fingers:[-.06,-1,.16],palm:[-1,0,.28],elbow:[.35,-.1,-1],curl:loose},
@@ -576,6 +578,13 @@ export function heroPose<A extends HeroAct>(who:HeroId,acts:readonly A[],t:numbe
         break
       }
       case 'torch':torch(age,hold,target);break
+      case 'cup': {
+        // Level before the chest, in the hand he does not wave with.
+        const i=child?0:1, on=land(age,hold,.5,.45)
+        put(i,{of:'chest',at:child?[7,13,20]:[10,21,29],by:'fist',fingers:[-.35,0,1],palm:[-1,0,-.35],elbow:[.7,-1,-.5],curl:[.55,.42,.44,.46,.5]},on,[2,3,4])
+        if(on>.001)pose.cup={hand:i}
+        break
+      }
       case 'chalk': {
         // He draws with his flag hand. The eyes stay on the chalk.
         const {at:[x,y,z],width}=place.board, i=child?1:0, u=clamp((age-.45)/hold)

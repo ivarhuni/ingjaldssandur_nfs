@@ -110,13 +110,14 @@ export class Crew {
     this.sound?.hit('slap', .6 * much, 1.3)
     const p = this.at[i], r = () => Math.random()
     for (let k = 0; k < 26 * much; k++) { const a = r() * 7; this.water.drop(p.x, p.y + .5 + r() * .8, p.z, Math.cos(a) * 3 * r(), 1 + 3 * r(), Math.sin(a) * 3 * r(), .9, .012) }
-    for (let k = 0; k < 4 * much; k++) this.water.heap(p.x, p.y + .8, p.z, r() * 3 - 1.5, 1.6, r() * 3 - 1.5, .5, .32, .6, .2)
+    for (let k = 0; k < 2 * much; k++) this.water.heap(p.x, p.y + .7, p.z, r() * 3 - 1.5, 1.4, r() * 3 - 1.5, .4, .17, .34, .2)
   }
   /** Water flies off somebody in all directions: at, how wide it is, how much. */
   fling(x: number, y: number, z: number, wide: number, much: number, soap = 0) {
     const r = () => Math.random(), { water } = this
     for (let k = 0; k < much; k++) { const a = r() * 6.3, q = 2.4 + 3.6 * r(), up = -.3 + 1.5 * r(); water.drop(x + Math.cos(a) * wide * r(), y + (r() - .3) * wide, z + Math.sin(a) * wide * r(), Math.cos(a) * q, up * 2.4, Math.sin(a) * q, .5 + .6 * r(), .006 + .012 * r() * r()) }
-    for (let k = 0; k < much / 9; k++) { const a = r() * 6.3; water.heap(x, y, z, Math.cos(a) * 3.4, 1 + r(), Math.sin(a) * 3.4, .45 + .3 * r(), .26 + soap * .2, .34 + .4 * soap, .35) }
+    // Little mist: one sees him shake.
+    for (let k = much / 30; k > r(); k--) { const a = r() * 6.3; water.heap(x, y, z, Math.cos(a) * 3.4, 1 + r(), Math.sin(a) * 3.4, .35 + .2 * r(), .16 + soap * .08, .20 + .16 * soap, .35) }
   }
   /** After the mission's own update: they walk, turn and stand in their poses. */
   step(dt: number, sounds: boolean) {

@@ -9,10 +9,10 @@ const { toggleFocus } = await import(native)
 const app = '/scratch/need-for-sandur.app', executable = app + '/Contents/MacOS/need-for-sandur'
 const owner = { pid: 501, name: 'Editor' }
 
-async function rounds(options = {}, count = 8) {
+async function rounds({ away = 0, ...options }: { away?: number; [name: string]: unknown } = {}, count = 8) {
   const lines: string[] = [], say = (line: string) => { lines.push(line) }
   const desk = pretendDesk({ owner, ...options }), keeper = focusKeeper(desk, { say })
-  const result = await launchRounds({ desk, keeper, app, executable, rounds: count, profile: (n: number) => '/p/' + n, say })
+  const result = await launchRounds({ desk, keeper, app, executable, rounds: count, profile: (n: number) => '/p/' + n, say, away })
   const { failed, refused, pids } = result as { failed: boolean; refused: boolean; pids: Set<number> }
   return { failed, refused, pids, desk, keeper, lines }
 }
@@ -52,6 +52,23 @@ test('a launch that dies fails the check', async () => {
   const gone = await rounds({ dies: { launch: 1, after: 1 } })
   assert.equal(gone.failed, true)
   assert.ok(gone.lines.includes('Launch 1: the app was gone before it could be seen'))
+})
+
+test('no window opens while somebody uses the Mac, and one closed by hand is opened again', async () => {
+  const waits = await rounds({ idle: (ms: number) => ms < 60000 ? 100 : ms - 60000, away: 180000 })
+  assert.equal(waits.failed, false)
+  assert.equal(waits.lines.filter(line => line.startsWith('Somebody is using this Mac')).length, 1)
+  assert.ok(waits.desk.now() > 240000)
+  // Somebody comes back for the fourth launch and quits it.
+  let touched = -1e9
+  const closed = await rounds({ idle: (ms: number) => ms - touched, dies: { launch: 4, after: 3000, then: (ms: number) => { touched = ms } }, away: 180000 })
+  assert.equal(closed.failed, false)
+  assert.equal(closed.desk.launches.length, 10)
+  assert.ok(closed.lines.some(line => line.startsWith('Launch 4: ') && line.includes('exited')))
+  // Nobody near the Mac: a launch that dies is a fault.
+  const alone = await rounds({ dies: { launch: 4, after: 3000 }, away: 180000 })
+  assert.equal(alone.failed, true)
+  assert.equal(alone.desk.launches.length, 9)
 })
 
 test('a Mac that refuses System Events is reported, and the owner still gets focus back', async () => {

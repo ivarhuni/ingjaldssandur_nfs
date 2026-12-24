@@ -91,7 +91,7 @@ const first = (r:RaceHeard) => r.player.finished !== null && r.position === 1
 export class MusicDirector {
   /** Songs and the score enter here. */
   readonly input:GainNode
-  /** What a roof throws back. Connect it to a room with ringTo. */
+  /** What a roof throws back. */
   readonly ring:GainNode
   private readonly low:Glide
   private readonly high:Glide
@@ -129,15 +129,6 @@ export class MusicDirector {
     this.send = new Glide(this.ring.gain, 0, 0, 'straight')
   }
 
-  /** The tunnel of the world's own sound. Until it is given, the song has a small one here. */
-  ringTo(room:AudioNode) {
-    this.ring.disconnect()
-    if (this.room) for (const node of this.room) node.disconnect()
-    this.ring.connect(room)
-    // Only the fallback nodes belong to us. The world still uses its room
-    // for the other cars and their surroundings after the song leaves it.
-    this.room = []
-  }
   private smallRoom() {
     if (this.room) return
     const {ctx} = this, wall = ctx.createBiquadFilter(), delays = [.023, .0295].map(seconds => { const d = ctx.createDelay(.1); d.delayTime.value = seconds; return d })

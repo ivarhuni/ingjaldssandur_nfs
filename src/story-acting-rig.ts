@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { builds, type HandLayer, type HandShape, type HeroId, type HeroPose } from './story-acting'
 import { actingHand, grips } from './story-acting-hands'
-import { brimAt, hats, heroChalk, heroHat, heroKey, heroTorch } from './story-acting-props'
+import { brimAt, hats, heroChalk, heroCup, heroHat, heroKey, heroTorch } from './story-acting-props'
 import { makeStoryActors } from './story-actors'
 import { Figure } from './story-figure'
 import { tiers } from './story-aron-head'
@@ -272,6 +272,8 @@ function hero(rig:T.Group,who:HeroId,suit:SuitId):Hero&Landmarks&{partner?:Landm
     return torch
   })
   const chalk=heroChalk(material), chalkHand=arms[child?1:0], key=heroKey(material), hat=heroHat(material,who,suit)
+  const cup=heroCup(material,child?0xd6402f:0x2fb3bd,(child?1.15:1.3)/size)
+  arms[child?0:1].fist.add(cup)
   for(const [prop,arm] of [[chalk,chalkHand],[key.root,arms[0]]] as const) {
     prop.position.set(arm.s*grips.pinch[0],grips.pinch[1],grips.pinch[2])
     arm.hand.add(prop)
@@ -281,7 +283,7 @@ function hero(rig:T.Group,who:HeroId,suit:SuitId):Hero&Landmarks&{partner?:Landm
   key.root.rotation.set(Math.PI-.15,0,0)
   key.root.scale.setScalar(1/size)
   head.add(hat)
-  for(const prop of [...torches.map(t=>t.root),chalk,key.root,hat])prop.traverse(o=>{if(o instanceof T.Mesh && o.material===material)o.castShadow=true})
+  for(const prop of [...torches.map(t=>t.root),cup,chalk,key.root,hat])prop.traverse(o=>{if(o instanceof T.Mesh && o.material===material)o.castShadow=true})
 
   const p=new T.Vector3(), goal=new T.Vector3(), pole=new T.Vector3(), from=new T.Vector3(), to=new T.Vector3()
   const v=new T.Vector3(), fingersWay=new T.Vector3(), palmWay=new T.Vector3(), across=new T.Vector3()
@@ -434,6 +436,7 @@ function hero(rig:T.Group,who:HeroId,suit:SuitId):Hero&Landmarks&{partner?:Landm
       ;(self as {lens:T.Object3D}).lens=torches[pose.torch.hand].lens
     }
     chalk.visible=!!pose.chalk
+    cup.visible=!!pose.cup
     key.root.visible=pose.key!==undefined
     key.charm.rotation.z=.5*(pose.key??0)
     hat.visible=pose.hat!==undefined

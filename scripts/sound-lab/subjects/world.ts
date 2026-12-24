@@ -15,26 +15,22 @@ const roomShots: readonly ShotSubject[] = roomIds.map(id => ({
   },
 }))
 
-// Six takes of each. No two may be alike, but for the bell: it is one bell.
+// Six takes of each. No two may be alike.
 const shape: Readonly<Partial<Record<Creature, Expect>>> = {
-  snipe: {tone: {low: 250, high: 360, prominence: 6}},
   plover: {tone: {low: 1600, high: 3000, prominence: 20}},
-  bell: {tone: {low: 1225, high: 1255, prominence: 12}},
 }
 const creatureShots: readonly ShotSubject[] = creatures.map(kind => ({
   kind: 'shot', id: 'creature-' + kind, take: 'next', takes: takesEach,
-  expect: {truePeak: -3, ...(kind === 'bell' ? {} : {takesBelow: .9}), ...shape[kind]},
+  expect: {truePeak: -3, takesBelow: .9, ...shape[kind]},
   render: (rate, take) => {
     const x = call(kind, take, rate)
     return {left: x, right: x, rate}
   },
 }))
 // Each bed twice round its own seam: the seam is at the middle of the picture.
-// The rope on the windsock's pole taps now and then and is silent between, so
-// its loop is quieter than the wind and the water.
 const bedShots: readonly ShotSubject[] = bedIds.map(id => ({
   kind: 'shot', id: 'bed-' + id, take: 'next',
-  expect: {truePeak: -.5, integrated: [id === 'mast' ? -30 : -25.5, -21]},
+  expect: {truePeak: -.5, integrated: [-25.5, -21]},
   render: () => {
     const {samples, rate} = finish(bakeBed(id)), half = samples.length >> 1
     const turned = new Float32Array(samples.length)

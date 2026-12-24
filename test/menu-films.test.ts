@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { cars } from '../src/cars'
 import { carPicture, carShot, dressKey, mixPaint } from '../src/car-shots'
-import { courseAir, courseMoment, courseReel, modeFilm, moving, tipFilm, tips, type Moving } from '../src/course-films'
+import { courseAir, courseMoment, courseReel, modeFilm, moving, type Moving } from '../src/course-films'
 import { cupRoutes } from '../src/cup-routes'
 import { placeMetal, trophyShot, trophyTurn } from '../src/cup-shots'
 import { setLanguage } from '../src/i18n'
@@ -19,7 +19,7 @@ registerHooks({
 })
 const { courseView } = await import('../src/course-view')
 const { cupRounds } = await import('../src/cup-selector')
-const { loadingShow, nextTip } = await import('../src/loading-show')
+const { loadingShow } = await import('../src/loading-show')
 const { modesShown, modeWindow } = await import('../src/mode-window')
 
 const lights: SkyLight[] = ['day', 'sunset', 'aurora', 'rain']
@@ -37,7 +37,6 @@ test('every course has its flight in every light and season, and its set piece',
     assert.deepEqual(courseReel(id, 'aurora')!.films, [id + '-piece', id + '-aurora'])
   }
   for (const id of ['road-624', 'training']) for (const light of lights) there(courseAir(id, light), id)
-  for (const tip of tips) there(tipFilm(tip), tip)
   for (const mode of ['arena', 'drift', 'roam', 'story', 'trial'] as const) there(modeFilm(mode), mode)
   there(trophyTurn, 'trophy')
   assert.equal(courseAir('nowhere'), undefined)
@@ -51,7 +50,7 @@ test('low sun and rain are the day in another light, night and snow are their ow
 
 test('no film is left over and none is heavy', () => {
   const files = readdirSync(fileURLToPath(new URL('../public/films/', import.meta.url))).filter(name => name.endsWith('.webm'))
-  const used = new Set([...trophyTurn.films, ...tips.flatMap(tip => tipFilm(tip).films), ...(['arena', 'drift', 'roam', 'story', 'trial'] as const).flatMap(mode => modeFilm(mode).films),
+  const used = new Set([...trophyTurn.films, ...(['arena', 'drift', 'roam', 'story', 'trial'] as const).flatMap(mode => modeFilm(mode).films),
     ...[...racingTracks.map(t => t.id), 'road-624', 'training'].flatMap(id => [...lights.flatMap(light => [false, true].flatMap(winter => courseAir(id, light, winter)!.films)), ...courseMoment(id)?.films ?? []])] as string[])
   assert.deepEqual(files.map(name => name.slice(0, -5)).filter(name => !used.has(name)), [])
   for (const name of files) assert.ok(statSync(film(name.slice(0, -5))).size < 3e6, name)
@@ -83,19 +82,16 @@ test('paint mixes between the black and the white photograph', () => {
   assert.deepEqual([...red], [200, 10, 10, 255, 60, 60, 60, 128])
 })
 
-test('the loading screen shows the course, the seats, the laps and one trick', () => {
+test('the loading screen shows the course, the seats and the laps, and no key', () => {
   const [car, other] = cars
-  const shown = tips.map(() => nextTip())
-  assert.deepEqual([...shown].sort(), [...tips].sort(), 'three races teach all three')
-  const html = loadingShow({ title: 'Sæból & co', course: 'saebol', light: 'day', laps: 3, seats: [{ car, driver: 'aron', name: 'Aron Máni' }, { car: other, driver: 'joi', name: 'Jói Afi' }], key: () => 'RB' })
+  const html = loadingShow({ title: 'Sæból & co', course: 'saebol', light: 'day', laps: 3, seats: [{ car, driver: 'aron', name: 'Aron Máni' }, { car: other, driver: 'joi', name: 'Jói Afi' }] })
   assert.match(html, /data-seats="2"/)
   assert.equal(html.match(/<figure /g)!.length, 2)
   assert.equal(html.match(/show-laps">(<svg.*?<\/svg>)+/)![0].match(/<svg/g)!.length, 3)
   assert.match(html, /data-film="saebol-day"/)
-  assert.match(html, /<kbd class="">RB<\/kbd>/)
+  assert.ok(!html.includes('<kbd'))
   assert.ok(html.includes('Sæból &amp; co'))
-  // A second try goes straight back in, and a place without a flight still has its machine.
-  assert.ok(!loadingShow({ title: 'x', course: 'saebol', light: 'day', seats: [{ car }], again: true }).includes('show-tip'))
+  // A place without a flight still has its machine.
   assert.match(loadingShow({ title: 'Drift', light: 'day', seats: [{ car }] }), /no-air/)
 })
 

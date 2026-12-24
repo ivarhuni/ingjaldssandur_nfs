@@ -14,7 +14,7 @@ import { popKit } from './piece-pop'
 import { rippleKind } from './piece-ripple'
 
 // Five engine kinds plus the ford. A profile picks the shape inside a kind;
-// a costume is the track's own ornament, kept in src/course-<id>-art.ts.
+// a costume is the name of the track's own ornament.
 export type KindId = 'air' | 'orbit' | 'bank' | 'ripple' | 'dress' | 'ford'
 type Setting = number | string | boolean
 
@@ -156,23 +156,4 @@ export function validatePiece(track: Track, spec: PieceSpec): string[] {
   if (!(spec.start >= 0) || !(spec.start + spec.span <= track.length))
     errors.push(`${spec.id}: ${spec.start}+${spec.span} m leaves the ${track.length} m lap`)
   return [...errors, ...kind.validate(track, spec)]
-}
-
-function wrap(track: Track, distance: number) {
-  const d = distance % track.length
-  return d < 0 ? d + track.length : d
-}
-
-// The display pose of a car at a race distance, from the first piece whose
-// pose answers. Resets `out`; leaves `frame` as the road frame elsewhere.
-export function posePiece(track: Track, pieces: readonly PieceSpec[], distance: number, lateral: number,
-                          speed: number, frame: TrackFrame, out: PiecePose): boolean {
-  out.lift = out.pitch = out.compression = 0
-  out.airborne = false
-  const station = wrap(track, distance), lap = Math.floor(distance / track.length)
-  for (const spec of pieces) {
-    const pose = pieceKinds[spec.kind].pose
-    if (pose?.(track, spec, station, lateral, speed, lap, frame, out)) return true
-  }
-  return false
 }

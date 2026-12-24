@@ -702,6 +702,7 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
       shader.uniforms.carJet = { value: lights.jet }
       shader.uniforms.carBody = { value: lights.body }
       shader.uniforms.carEmission = { value: lights.emission }
+      shader.uniforms.carGlare = lights.glare
     }
     if (chips) {
       shader.uniforms.gravelMap = { value: chips }

@@ -11,13 +11,12 @@ import test from 'node:test'
 process.env.SANDUR_COURSES = '5'
 const { courseSuite } = await import('./course-harness')
 const { v5 } = await import('../src/course-saebol-3')
-const { costumes } = await import('../src/course-saebol-3-art')
 const { cardRows } = await import('../src/race-rows')
 const { courseTrack } = await import('../src/course-rules')
 const { cardForks } = await import('../src/race-stunts')
 const { validatePiece } = await import('../src/set-piece')
 const { deckEdge } = await import('../src/piece-air')
-const { bankCues } = await import('../src/piece-bank')
+const { bankLayout } = await import('../src/piece-bank')
 const { heldAccelerator } = await import('./course-harness')
 const { cars, makeTune } = await import('../src/cars')
 const { Race } = await import('../src/race')
@@ -100,13 +99,8 @@ test('a held accelerator rides the saebol-3 v5 tractor train decks', () => {
 // one banked bend.
 test('the saebol-3 v5 post slalom leans both ways', () => {
   const slalom = v5.pieces.find(p => p.id === 'saebol-3.post-slalom')!
-  const leans = bankCues(courseTrack(v5), slalom).map(cue => cue.name)
-  assert.ok(leans.includes('berm-left') && leans.includes('berm-right'), slalom.start + ' m: ' + leans.join(', '))
-})
-
-test('every costume a saebol-3 v5 piece names is declared in its art file', () => {
-  const named = v5.pieces.flatMap(p => p.costume ? [p.costume] : [])
-  assert.deepEqual(named.filter(c => !(costumes as readonly string[]).includes(c)), [])
+  const leans = bankLayout(courseTrack(v5), slalom).rise.map(side => Math.max(...side))
+  assert.ok(leans.length === 2 && leans.every(lean => lean > .5), slalom.start + ' m: ' + leans.join(', '))
 })
 
 export {}

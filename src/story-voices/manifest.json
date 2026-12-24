@@ -1,8 +1,8 @@
 {
   "sheep-intro-1": {
     "speaker": "arelia",
-    "text": "Aron Máni, hvar eigum við að hafa markið?",
-    "duration": 3.0125,
+    "text": "Í ár keppum við aftur, Aron Máni. Hvar á markið að vera?",
+    "duration": 3.375,
     "file": "sheep-intro-1.mp3"
   },
   "sheep-intro-2": {
@@ -50,7 +50,7 @@
   "mow-drive-1": {
     "speaker": "kristjan",
     "text": "Hvar byrjum við, Aron? Einn skára í einu.",
-    "duration": 3.29,
+    "duration": 3.16,
     "file": "mow-drive-1.mp3"
   },
   "mow-drive-2": {
@@ -98,13 +98,13 @@
   "rake-outro-1": {
     "speaker": "gudni",
     "text": "Aron, ætlarðu að leyfa Munda bróður mínum að rúlla upp veginum?",
-    "duration": 4.9056,
+    "duration": 3.778,
     "file": "rake-outro-1.mp3"
   },
   "bale-intro-1": {
     "speaker": "mundi",
     "text": "Jæja, hvar er þessi vegur sem ég má ekki rúlla upp?",
-    "duration": 3.3089,
+    "duration": 3.66,
     "file": "bale-intro-1.mp3"
   },
   "bale-drive-1": {
@@ -128,7 +128,7 @@
   "bale-outro-2": {
     "speaker": "una",
     "text": "Ætli hún éti ekki dekkin? Fáðu þér pönnuköku á meðan.",
-    "duration": 3.6087,
+    "duration": 3.529,
     "file": "bale-outro-2.mp3"
   },
   "wrap-intro-1": {
@@ -146,7 +146,7 @@
   "wrap-drive-1": {
     "speaker": "brodir",
     "text": "Teldu hringina með mér, Aron Máni. Einn …",
-    "duration": 2.8483,
+    "duration": 3.101,
     "file": "wrap-drive-1.mp3"
   },
   "wrap-drive-2": {
@@ -164,7 +164,7 @@
   "rubbish-intro-1": {
     "speaker": "betty",
     "text": "Jói minn, ég tíndi rusl í Sæbólsvík. Má ég fá ykkur lánaða?",
-    "duration": 3.818,
+    "duration": 3.742,
     "file": "rubbish-intro-1.mp3"
   },
   "rubbish-intro-2": {
@@ -176,7 +176,7 @@
   "rubbish-drive-1": {
     "speaker": "betty",
     "text": "Fjórða hjólið hennar Kollu? Æ, Aron, þetta er varadekkið mitt!",
-    "duration": 3.678,
+    "duration": 3.997,
     "file": "rubbish-drive-1.mp3"
   },
   "rubbish-drive-2": {
@@ -254,7 +254,7 @@
   "bonfire-drive-2": {
     "speaker": "sigurvins",
     "text": "Takk fyrir, vinur. Veldu nú lag, Aron Máni!",
-    "duration": 2.8665,
+    "duration": 2.752,
     "file": "bonfire-drive-2.mp3"
   },
   "bonfire-drive-3": {
@@ -266,14 +266,8 @@
   "bonfire-outro-1": {
     "speaker": "sigurvins",
     "text": "Lagið hennar Kollu? Það kann ég. Me-e-e!",
-    "duration": 3.6688,
+    "duration": 3.282,
     "file": "bonfire-outro-1.mp3"
-  },
-  "bonfire-outro-2": {
-    "speaker": "arelia",
-    "text": "Jói, sjáðu! Nú eruð þið báðir með kakóskegg.",
-    "duration": 3.4795,
-    "file": "bonfire-outro-2.mp3"
   },
   "snowmobile-intro-1": {
     "speaker": "halli",
@@ -296,7 +290,7 @@
   "snowmobile-drive-2": {
     "speaker": "gauja",
     "text": "Komið aftur til mín. Ég þarf að sýna ykkur svolítið.",
-    "duration": 3.3948,
+    "duration": 3.117,
     "file": "snowmobile-drive-2.mp3"
   },
   "snowmobile-outro-1": {
@@ -326,7 +320,7 @@
   "rally-drive-1": {
     "speaker": "gudni",
     "text": "Þarna er Áin! Þessi vegur er víst ekki úr heyi, Aron.",
-    "duration": 3.5859,
+    "duration": 3.841,
     "file": "rally-drive-1.mp3"
   },
   "rally-drive-2": {
@@ -344,7 +338,7 @@
   "rally-outro-2": {
     "speaker": "arelia",
     "text": "Sjáðu, Jói. Á síðustu síðunni teiknaði hann ykkur tvo.",
-    "duration": 3.5646,
+    "duration": 3.449,
     "file": "rally-outro-2.mp3"
   },
   "pin-year": {
@@ -433,8 +427,8 @@
   },
   "host-shepherd-1": {
     "speaker": "kristjan",
-    "text": "Jói og Aron Máni! Finnið þið kindurnar? Fljúgið drónanum á bak við þær og rekið þær rólega inn í réttina.",
-    "duration": 7.205,
+    "text": "Jói og Aron Máni, finnið þið kindurnar og rekið þær heim?",
+    "duration": 4.004,
     "file": "host-shepherd-1.mp3"
   },
   "host-fishing-1": {
@@ -452,13 +446,13 @@
   "host-kubb-1": {
     "speaker": "gauja",
     "text": "Jói og Aron, fellið kubbana okkar fjóra. Svo er það kóngurinn!",
-    "duration": 4.47,
+    "duration": 4.882,
     "file": "host-kubb-1.mp3"
   },
   "host-kubb-2": {
     "speaker": "gummi",
     "text": "Jói og Aron, fellið kubbana okkar fjóra. Svo er það kóngurinn!",
-    "duration": 4.6061,
+    "duration": 3.72,
     "file": "host-kubb-2.mp3"
   },
   "host-kubb-3": {
@@ -482,7 +476,7 @@
   "host-six-1": {
     "speaker": "gummi",
     "text": "Aron og Jói, sækið varadekkið, reipið og verkfærakassann minn fyrir mig.",
-    "duration": 4.6667,
+    "duration": 4.039,
     "file": "host-six-1.mp3"
   },
   "host-sled-1": {
@@ -494,7 +488,7 @@
   "pin-heli": {
     "speaker": "arelia",
     "text": "Þyrlubjörgun! Á flugvöllinn!",
-    "duration": 2.8799,
+    "duration": 1.967,
     "file": "pin-heli.mp3"
   },
   "pin-plane": {
@@ -527,12 +521,6 @@
     "duration": 3.1568,
     "file": "host-haywing-1.mp3"
   },
-  "host-haywing-2": {
-    "speaker": "brodir",
-    "text": "Grípið uppstreymið og skreytið himininn með litum!",
-    "duration": 3.1535,
-    "file": "host-haywing-2.mp3"
-  },
   "host-birds-outro-1": {
     "speaker": "betty",
     "text": "Sjáið lundann! Aron Máni, geymdu pláss fyrir þessar þrjár myndir í eldhúsglugganum mínum.",
@@ -548,7 +536,7 @@
   "host-christmas-drive-4": {
     "speaker": "betty",
     "text": "Við bíðum eftir ykkur á Sæbóli með stjörnuna.",
-    "duration": 2.606,
+    "duration": 2.577,
     "file": "host-christmas-drive-4.mp3"
   },
   "host-christmas-finale-1": {

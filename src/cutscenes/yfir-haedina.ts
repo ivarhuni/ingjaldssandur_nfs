@@ -22,7 +22,7 @@ export const yfirHaedina:Cutscene={
         {who:'halla',at:'saebol.halla',t:6.3,do:'look',toward:'siggi',dur:2.5},
         {who:'halla',at:'saebol.halla',t:9.4,do:'smile',dur:4},
       ],
-      lines:[{t:6.6,cue:'s04-open-2',who:'betty',via:'room',is:'Þetta eru Siggi og Halla Signý. Þau halda að þau eigi alla víkina!',en:'That is Siggi and Halla Signý. They think they own the whole bay!',hold:4.9}],
+      lines:[{t:6.6,cue:'s04-open-2',who:'betty',via:'room',is:'Þetta eru Siggi og Halla Signý. Þau þekkja hverja öldu í víkinni!',en:'These are Siggi and Halla Signý. They know every wave in the bay!',hold:4}],
       cues:[{at:5.5,cue:'steam',until:16,gain:.37},{at:5.6,cue:'surf',until:31,gain:.31},{at:9.42,cue:'horn-siggi',gain:.8}]},
     {t0:11.5,dur:4.5,
       cam:{kind:'wide',on:'saebol.pot',from:[.2,1.53,-3.1],aim:[.13,1.13,0],fov:43,move:'hold'},

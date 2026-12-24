@@ -27,7 +27,6 @@ export class Pack {
     this.measure = head.measure
     this.copies = head.copies
   }
-  get levels() { return this.copies.length }
   bone(name: string) { return this.bones.findIndex(b => b.name === name) }
   /** The middle of the left eye, in the pose the body was drawn in. */
   eye(): [number, number, number] {

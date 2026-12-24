@@ -11,7 +11,6 @@ import test from 'node:test'
 process.env.SANDUR_COURSES = '5'
 const { courseSuite } = await import('./course-harness')
 const { v5 } = await import('../src/course-saebol-1')
-const { costumes } = await import('../src/course-saebol-1-art')
 const { cardRows } = await import('../src/race-rows')
 const { courseTrack } = await import('../src/course-rules')
 const { cardForks } = await import('../src/race-stunts')
@@ -51,11 +50,6 @@ test('each saebol-1 v5 fork holds one row, marked on its fast side', () => {
 test('a saebol-1 v5 centre strip opens the run past the gulls', () => {
   const rows = cardRows(v5.rows, courseTrack(v5).length)
   assert.deepEqual(rows.filter(row => row.distance === v5.anchors['gulls.line'] - 31).map(row => row.line), ['centre'])
-})
-
-test('every costume a saebol-1 v5 piece names is declared in its art file', () => {
-  const named = v5.pieces.flatMap(p => p.costume ? [p.costume] : [])
-  assert.deepEqual(named.filter(c => !(costumes as readonly string[]).includes(c)), [])
 })
 
 export {}

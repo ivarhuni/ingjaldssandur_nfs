@@ -4,8 +4,8 @@ import { fieldRadio } from '../src/field-radio'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { handset, hostCall, storyCall } from '../src/handset'
-import { roadworksCues } from '../src/roadworks-voice'
 import { isIcelandic, setLanguage } from '../src/i18n'
+import { shepherdWords } from '../src/shepherd-words'
 import { storyBook, type StoryId } from '../src/story-book'
 import { StoryPlay } from '../src/story-play'
 
@@ -30,6 +30,8 @@ test('the bridge receives Bettý from Sæból, then Gauja starts the rally in pe
 test('driving calls leave the guitar handoff and reunions local', () => {
   for(const chapter of storyBook) {
     chapter.steps.forEach((_,index)=>{
+      // Nobody speaks in the step in which Kolla eats from his hand: Una's call before it stays.
+      if(chapter.id==='feed' && index===2)return
       assert.equal(storyCall({chapter,cue:{phase:'drive',index}}),chapter.id!=='bonfire'||index===0)
     })
     chapter.outro.forEach((_,index)=>assert(!storyCall({chapter,cue:{phase:'outro',index}})))
@@ -57,9 +59,11 @@ test('wood delivery and cocoa are local greetings, silent until the car arrives'
   assert(!storyCall(play))
 })
 
-test('Kristján calls the sled, Gauja calls from Hraun and Adda Langamma calls from across the valley', () => {
+test('Kristján calls the sled and the round-up, Gauja calls from Hraun and Adda Langamma calls from across the valley', () => {
   assert(hostCall('sled','intro',0))
   assert(!hostCall('sled','outro',0))
+  assert(hostCall('shepherd','intro',0))
+  assert(Object.values(shepherdWords).every(line=>line.radio),'nobody sees him out there')
   assert(!hostCall('quad','intro',0))
   assert(!hostCall('christmas','intro',1))
   assert(hostCall('christmas','intro',2))
@@ -67,9 +71,7 @@ test('Kristján calls the sled, Gauja calls from Hraun and Adda Langamma calls f
   assert(!hostCall('christmas','game',0))
   assert(!hostCall('christmas','finale',0))
   assert(!hostCall('christmas','finale',2))
-  // Adda Langamma's two calls from Brekka are the only radio lines of the road crew.
-  const radio=roadworksCues.flatMap((c,i)=>hostCall('roadworks','drive',i+1)?[c.id]:[])
-  assert.deepEqual(radio,['roadworks-half','roadworks-waffles'])
+  // The road crew stand on the road themselves.
   assert(!hostCall('roadworks','drive',0))
   assert(!hostCall('kubb','intro',2))
 })

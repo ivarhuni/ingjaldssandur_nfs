@@ -17,8 +17,8 @@ test('the shore bags keep their tie, folds and colours aboard and fit between th
   new StoryWorld({root,ground:()=>0,light:chapter.light,winter:false},story)
   const sacks=rig.root.getObjectsByProperty('name','Tied sack')
   const bags=root.getObjectsByProperty('name','Heim · tied bag')
-  assert.equal(sacks.length,3)
-  assert.equal(bags.length,3)
+  assert.equal(sacks.length,5)
+  assert.equal(bags.length,5)
   const loaded:T.Box3[]=[]
   for(const [i,sack] of sacks.entries()){
     const bag=bags[i]
@@ -30,8 +30,9 @@ test('the shore bags keep their tie, folds and colours aboard and fit between th
     const box=new T.Box3().setFromBufferAttribute(sack.geometry.attributes.position)
     assert.ok(box.min.x>-.86&&box.max.x<.86)
     assert.ok(box.min.z>.99&&box.max.z<3.016)
-    assert.ok(Math.abs(box.min.y-.66)<1e-5 && box.max.y>1.78)
-    assert.ok(loaded.every(other=>!other.intersectsBox(box)))
+    // The last one lies in the hollow between the four.
+    assert.ok(Math.abs(box.min.y-(i<4?.66:1.24))<1e-5 && box.max.y>1.78)
+    if(i<4)assert.ok(loaded.every(other=>!other.intersectsBox(box)))
     loaded.push(box)
     const onShore=new T.Box3().setFromBufferAttribute(bag.geometry.attributes.position)
     assert.ok(onShore.min.y===0&&onShore.max.y>1.6)
@@ -40,7 +41,7 @@ test('the shore bags keep their tie, folds and colours aboard and fit between th
 })
 
 test('one closed, lightweight cloth shell per slot, with a split crown and a dark foot',()=>{
-  for(let slot=0;slot<3;slot++){
+  for(let slot=0;slot<5;slot++){
     const mesh=tiedSack(slot)
     const {position,color,normal}=mesh.geometry.attributes
     const triangles=mesh.geometry.index!.array
@@ -67,6 +68,7 @@ test('one closed, lightweight cloth shell per slot, with a split crown and a dar
         assert.ok(Math.abs(x)>.09)
       }
       if(y<.13)assert.ok(color.getX(i)<.1)
+      assert.ok(color.getX(i)>color.getZ(i)*1.25,'a cold tone looks violet in the shade')
       if(y>.45&&y<.7)assert.ok(color.getX(i)>.5)
     }
     assert.ok(left&&right)

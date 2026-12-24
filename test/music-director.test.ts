@@ -239,14 +239,6 @@ test('a win meets a nearby beat and never waits more than a quarter second', () 
   }
 })
 
-test('switching tunnel sends leaves the shared engine and ambience room connected', () => {
-  const {director} = desk()
-  let disconnected = false
-  director.ringTo({disconnect() { disconnected = true }} as unknown as AudioNode)
-  director.ringTo({} as AudioNode)
-  assert.equal(disconnected, false)
-})
-
 test('two players share the lights, the last lap and the win, and nobody else\'s drift', () => {
   const d = desk(), a = race('brekka', {position:4}), b = race('brekka', {position:2})
   b.track = a.track

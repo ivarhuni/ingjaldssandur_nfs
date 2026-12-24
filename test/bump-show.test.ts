@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Color, InstancedMesh } from 'three'
+import { Color, InstancedMesh, Mesh, Object3D } from 'three'
 import { BumpParts, capRadius } from '../src/bump-parts'
+import { BumpShow, flashTime } from '../src/bump-show'
 import { BumpSound } from '../src/bump-sound'
 import { BumpWatch, knockGap, type Watched } from '../src/bump-watch'
 import { cars, makeTune } from '../src/cars'
@@ -109,4 +110,21 @@ test('every machine has a place for the arm of whoever drives it, on the left, a
     springs.update(1 / 60, {along:0, across:0, lift:0, tip:0, wheels:[0, 0, 0, 0], air:false, slam:0, lock:0})
     assert.ok(springs.heave > 0 && (springs.roll > 0 || spec.id === 'motorbike'), spec.id)
   }
+})
+
+test('a shove from behind flashes at the corner that is seen past his own car, for a few pictures and no longer', () => {
+  const grains:number[] = [], sparks = {seconds:{value:0}, add:(x:number) => grains.push(x)}, show = new BumpShow(track, 'aurora', sparks as never, {add() {}} as never)
+  const me = car({speed:52}), him = car({speed:40, distance:104.3, lateral:.9}), roots = [new Object3D(), new Object3D()]
+  roots[1].position.set(.9, 0, -4.3)
+  show.bind(roots.map((root, i) => ({root, id:cars[i].id})))
+  const news = {mended:() => false, shoves:() => 0, perfect:() => false, played:() => true}, star = show.root.getObjectByName('Knock flashes') as Mesh
+  show.step(1 / 60, 1, [me, him], news); show.step(1 / 60, 1, [me, him], news); show.draw(1)
+  assert.ok(star.visible)
+  const spot = star.geometry.getAttribute('spot'), lit = Array.from({length:spot.count}, (_, i) => i).filter(i => spot.getW(i) === 1)
+  assert.equal(lit.length, 1)
+  assert.ok(Math.abs(spot.getX(lit[0]) - .95) < .01 && Math.abs(spot.getZ(lit[0]) + 2.2) < .01, 'his own front corner on the side where the other one is')
+  assert.ok(grains.some(x => x > .9) && grains.some(x => x < .1), 'sparks from both ends of what met')
+  assert.ok(flashTime <= .1)
+  show.draw(1 + flashTime + .01)
+  assert.equal(star.visible, false)
 })

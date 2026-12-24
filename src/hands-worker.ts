@@ -18,7 +18,7 @@ export class Spring {
     return this.x
   }
 }
-export type Mood = 'work' | 'cheer' | 'laugh' | 'scared' | 'look' | 'wet'
+export type Mood = 'work' | 'cheer' | 'laugh' | 'look' | 'wet'
 
 export class Worker {
   readonly root = new T.Group()
@@ -54,7 +54,12 @@ export class Worker {
   private run = 0
   /** How wet he is, 0 to 1: his hair hangs and he blinks. */
   wet = 0
-  private readonly size: number
+  /** A place in the world that he leans his right hand on, for a button, and whether he does so now. */
+  readonly button = new T.Vector3()
+  leans = false
+  private leant = 0
+  /** Against grandfather. */
+  readonly size: number
   constructor(readonly hero: Hero) {
     this.time = hero.who === 'aron' ? 0 : 3.7
     this.size = hero.who === 'aron' ? .66 : 1
@@ -99,7 +104,9 @@ export class Worker {
     if (this.stood < .12 || this.hop % 1 > .02) this.hop += dt * (3.1 + .7 * run)
     const air = Math.abs(Math.sin(Math.PI * this.hop)) * (this.stood < .12 || this.hop % 1 > .02 ? 1 : 0)
     // ---- the body turns to the work, the tool goes ahead of it
-    const want = facing ?? Math.atan2(target.x - at.x, target.z - at.z)
+    const lean = this.leant += (+this.leans - this.leant) * (1 - Math.exp(-dt * (this.leans ? 14 : 9)))
+    // With a hand on a button he stands a little sideways to it, so his right arm is long enough.
+    const want = this.leans ? Math.atan2(this.button.x - at.x, this.button.z - at.z) + .30 : facing ?? Math.atan2(target.x - at.x, target.z - at.z)
     if (this.fresh) { this.turn.x = want; this.yaw.x = 0; this.pitch.x = 0; this.fresh = false }
     const goal = this.turn.x + wrap(want - this.turn.x), off = wrap(want - this.turn.x)
     root.rotation.y = this.turn.to(Math.abs(off) > .30 || this.stood < .1 ? goal : this.turn.x + off * .35, dt) + this.spin
@@ -119,7 +126,7 @@ export class Worker {
     const jx = shake * .5 * Math.sin(this.time * 61), jy = shake * .5 * Math.sin(this.time * 53 + 1)
     const s = build.shoulder[0], high = build.hip + build.shoulder[1]
     const gun = this.tool?.hold === 'gun', hand = this.tool?.hold === 'hand'
-    const twist = (gun ? -.42 : -.22) + yaw * .45
+    const twist = Math.min(.6, (gun ? -.42 : -.22) + yaw * .45 + .35 * lean)
     // The right hand by his ribs. A stick is held further out, a small tool right in front.
     const px = (gun ? -s * .42 : hand ? -s * .7 : -s * .30) + jx, py = high - (gun ? s * 1.05 : hand ? s * .9 : s * 1.25) + 6 * Math.max(0, pitch) + jy - swap * 6, pz = (gun ? s * .62 : hand ? s * 1.55 : s * .95) + push * 5
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch)
@@ -147,22 +154,21 @@ export class Worker {
       v.copy(tool.left).multiplyScalar(size).applyQuaternion(this.holder.quaternion).multiplyScalar(100)
       hands.push(grip([rx + v.x, ry + v.y - 1, rz + v.z], over, cross(d, over), [.8, -.8, .1]))
     }
-    const cheer = this.mood === 'cheer', scared = this.mood === 'scared', beat = this.time * 9
+    const cheer = this.mood === 'cheer', beat = this.time * 9
     const bounce = cheer ? Math.abs(Math.sin(beat * .5)) : 0, laugh = this.mood === 'laugh' ? Math.sin(this.time * 17) : 0
     const free = (side: 1 | -1): HandShape => cheer
       ? { of: 'arm', at: [side * .55, .78 + .1 * Math.sin(beat), .25], fingers: [side * .3, 1, 0], palm: [0, 0, 1], elbow: [side, -.3, -.2], curl: [0, 0, 0, 0, 0] }
-      : scared ? { of: 'head', at: [side * 13, 3, 6], fingers: [-side * .3, 1, .1], palm: [-side, 0, -.2], elbow: [side, -.6, .4], curl: [.2, .2, .2, .2, .2] }
       : run > .3 ? { of: 'arm', at: [side * (.34 + .10 * Math.sin(this.time * 7)), .16 + .24 * Math.sin(this.time * 11 + side), .86], fingers: [side * .15, .45, 1], palm: [-side * .5, -.8, .2], elbow: [side * .9, -.5, -.2], curl: [.05, .1, .1, .1, .15] }
       : { of: 'arm', at: [side * .32, -.9, .16 + .04 * Math.sin(this.time * 1.7)], fingers: [side * .1, -1, .15], palm: [-side, 0, .2], elbow: [side * .6, -.2, -1], curl: [.3, .35, .4, .45, .5] }
     const pose: HeroPose = {
       yaw: clamp(yaw * .5 - twist, -.95, .95), pitch: clamp(-pitch * .62, -.7, .5) + .1 * laugh * .5, roll: .09 * run * Math.sin(Math.PI * this.hop) + .03 * Math.sin(this.time * .9) + (press ? .05 : 0),
       eyeYaw: 0, eyePitch: 0,
-      lids: [0, 0], brows: [scared ? 1 : cheer ? .8 : press * .3, scared ? 1 : cheer ? .8 : press * .3],
-      lean: .20 * run + (press ? .10 * press : -.02) + push * .10 - .10 * Math.max(0, pitch) + .05 * laugh, twist, sway: .02 * Math.sin(this.time * .7) + shake * .008 * Math.sin(this.time * 47),
+      lids: [0, 0], brows: [cheer ? .8 : press * .3, cheer ? .8 : press * .3],
+      lean: .20 * run + .22 * lean + (press ? .10 * press : -.02) + push * .10 - .10 * Math.max(0, pitch) + .05 * laugh, twist, sway: .02 * Math.sin(this.time * .7) + shake * .008 * Math.sin(this.time * 47),
       drop: (press * (child ? 3 : 5) + (1 - air) * 1.2 * (this.stood < .12 ? 1 : 0)), fore: push * 3, shift: 1.2 * Math.sin(this.time * .7), breath: .3 * Math.sin(this.time * 1.8), air: air * (child ? 6 : 4) * (1 + 1.5 * run) + bounce * (child ? 14 : 6),
       seat: undefined, seatWeight: 0, boots: [0, 0],
       hands: [{ layers: [], curl: [.3, .3, .3, .3, .3] }, { layers: [], curl: [.3, .3, .3, .3, .3] }],
-      face: scared ? 'oh' : cheer || laugh ? 'grin' : press > .5 ? 'smile' : 'closed', crest: -this.wet * .8 + .15 * Math.sin(this.time * 2) + air * .4, lock: 0,
+      face: cheer || laugh ? 'grin' : press > .5 ? 'smile' : 'closed', crest: -this.wet * .8 + .15 * Math.sin(this.time * 2) + air * .4, lock: 0,
       pulled: 0, drawn: 0, travelled: 0,
     }
     const blink = this.time % 3.3
@@ -170,6 +176,11 @@ export class Worker {
     for (const i of [0, 1] as const) {
       const shape = hands[i] && !(cheer && i) ? hands[i] : free(i ? 1 : -1)
       pose.hands[i] = { layers: [{ shape, w: 1 }], curl: shape.curl }
+    }
+    if (lean > .01) {
+      const p = root.worldToLocal(v.copy(this.button)).multiplyScalar(100), away = Math.atan2(p.x, p.z)
+      const shape: HandShape = { of: 'floor', at: [p.x, p.y, p.z], by: 'palm', fingers: [Math.sin(away), .45, Math.cos(away)], palm: [.45 * Math.sin(away), -.9, .45 * Math.cos(away)], elbow: [-.9, -.7, -.3], curl: [.10, .16, .16, .18, .22] }
+      pose.hands[0] = { layers: [...pose.hands[0].layers, { shape, w: lean, arc: [-2, 9, 2] }], curl: lean > .5 ? shape.curl : pose.hands[0].curl }
     }
     hero.apply(pose)
     this.wet = Math.max(0, this.wet - dt * .06)

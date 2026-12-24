@@ -35,7 +35,7 @@ export type ShowHost = {
 
 export class RaceShow {
   private readonly frame_: ShowFrame
-  private arrival?: { show: Arrival, race: Race, view: ReturnType<Motion['view']>, scene?: ArrivalScene }
+  private arrival?: { show: Arrival, race: Race, /** Two share the screen that follows. */ pair: boolean, view: ReturnType<Motion['view']>, scene?: ArrivalScene }
   private finale?: { show: Finale, race: Race, results?: () => void, won: readonly number[] }
   private rerun?: { show: Rerun, first: boolean }
   /** The replay stands still, or the podium, and somebody takes a picture of it. */
@@ -61,6 +61,8 @@ export class RaceShow {
   get active() { return !!this.arrival || !!this.finale || !!this.rerun }
   /** The replay, or a photographer, has the picture and the buttons. */
   get rerunning() { return !!this.rerun || !!this.leaving || !!this.photo }
+  /** What it sounds like while the page below is not what one sees. */
+  get sound() { return this.photo ? 'photo' as const : this.rerun ? 'race' as const : undefined }
   /** There is a race on tape to look at. */
   get taped() { return !!this.finale && !!this.tape }
   /** Presses belong to the show, not to a menu. */
@@ -77,7 +79,7 @@ export class RaceShow {
     const show = new Arrival({ track, racers: race.racers, own: second ? [0, 1] : [0], height: (x, z) => land.height(x, z),
       sun: skyDirection(track, light), course: stage.show.course, beat: () => host.audio.nextBeat, short: this.flown.has(key) })
     this.flown.add(key)
-    this.arrival = { show, race, view: new Motion(race).view(0) }
+    this.arrival = { show, race, pair: !!second, view: new Motion(race).view(0) }
     this.press = new AnyPress(host.input)
     this.age = 0
     this.pressed = false
@@ -94,7 +96,8 @@ export class RaceShow {
     if (!stage?.show || host.still() || !isRacingTrack(race.track)) return false
     const { track } = race, land = terrainFor(track)
     // On a shared screen the show follows whoever came in last, just now.
-    const own = second ? (second.player.finished! > race.player.finished! ? [1, 0] : [0, 1]) : [0]
+    const home = (r: Race) => r.player.finished ?? -1
+    const own = second ? (home(second) > home(race) ? [1, 0] : [0, 1]) : [0]
     this.own = own
     const show = new Finale({ race, own, height: (x, z) => land.height(x, z), sun: skyDirection(track, light), art: stage.show })
     this.finale = { show, race, results, won: second ? [race.position, second.position] : [race.position] }
@@ -104,6 +107,8 @@ export class RaceShow {
     stage.director = show
     host.audio.curtain()
     this.frame_.open('finale', this.key)
+    // One of them stayed out there: nobody is crossing the line now, so it begins with the podium.
+    if (second && Math.min(home(race), home(second)) < 0) show.skip()
     return true
   }
 
@@ -114,17 +119,16 @@ export class RaceShow {
     const pressed = this.press?.poll() && this.age > 1.8
     show.step(dt)
     stage.drawShow(show.state, dt * show.rate)
+    // The podium stays in the picture until the replay has its first.
+    if (this.leaving) stage.keep(frame.still)
     this.quieten(dt)
     for (const cue of show.cues) this.cheer(cue)
     for (const shell of stage.show?.fireworks.opened ?? []) host.audio.festive(shell.kind, shell)
     frame.judge(show.marks)
-    this.snapped = Math.max(0, this.snapped - dt)
     if (!finale.results) {
       this.wait(dt)
       return true
     }
-    if (show.scene === 'line' && this.age < .3) frame.blink(.9 * (1 - this.age / .3))
-    else frame.blink(this.snapped / .22)
     frame.hint(this.age > 1.9)
     if (pressed || show.scene === 'podium' && show.seconds > alone) {
       show.skip()
@@ -158,7 +162,7 @@ export class RaceShow {
   /** From the results to the replay. */
   replay() {
     if (this.rerunning || !this.taped || this.finishing) return
-    this.frame_.wipe('shut', 'start')
+    this.frame_.wipe('shut')
     this.host.audio.sceneCue('gust', { gain: .5, pitch: 1.6 })
     this.leaving = { wait: closing + .05 }
   }
@@ -168,7 +172,6 @@ export class RaceShow {
     this.frame_.offer()
     if (!stage?.show || !tape) return
     const { race, show: podium } = finale, land = terrainFor(race.track)
-    podium.release()
     stage.show.reset()
     const show = new Rerun({ race, own: podium.places.length ? this.own : [0], height: (x, z) => land.height(x, z), sun: skyDirection(race.track, stage.show.light), tape })
     // Its own race, so its boxes, weapons and lamps are the ones in the picture.
@@ -176,13 +179,17 @@ export class RaceShow {
     stage.restart(show.race)
     stage.director = show
     this.rerun = { show, first: true }
-    const { input } = host, pad = input.device !== 'Keyboard'
-    this.frame_.replay(show.chapters.map(c => c.kind), pad ? input.navLabel('confirm').slice(0, 3) : '␣', pad ? input.navLabel('back').slice(0, 3) : 'Esc', host.photographer && this.cameraKey)
+    this.signs(show.chapters)
     host.audio.mode('race')
     host.window?.addEventListener('pointerdown', this.click)
   }
+  // The replay hears what a menu hears, and its signs name just that.
+  private signs(chapters: Rerun['chapters']) {
+    const { input, photographer } = this.host
+    this.frame_.replay(chapters.map(c => c.kind), input.navLabel('confirm'), input.navLabel('back'), photographer && this.cameraKey)
+  }
   private readonly click = (e: Event) => {
-    if (!this.photo) this.steer((e.target as Element | null)?.closest?.('[data-show-act]') ? 'camera' : 'confirm')
+    if (!this.photo) this.steer((e.target as Element | null)?.closest?.<HTMLElement>('[data-show-act]')?.dataset.showAct ?? 'confirm')
   }
   /** What the menu's buttons do to a replay. */
   steer(a: string) {
@@ -253,18 +260,20 @@ export class RaceShow {
     if (!stage) return false
     show.step(dt)
     for (const cue of show.cues) {
-      if (cue === 'wipe') frame.wipe('shut', show.coming)
-      else if (cue === 'open') {
-        frame.at(show.index)
-        frame.wipe('open')
-      }
+      if (cue === 'wipe') frame.wipe('shut')
+      else if (cue === 'open') frame.wipe('open')
       if (cue === 'wipe') host.audio.sceneCue('gust', { gain: .5, pitch: 1.6 })
       else if (cue === 'by') host.audio.sceneCue('launch', { gain: .55, car: show.state.racers[show.cut.car].car.id })
       else if (cue === 'slow') host.audio.sceneCue('hush', { gain: .8 })
     }
     if (show.done) return this.back(dt)
-    if (show.blind) return true
+    if (show.blind) {
+      // The last picture stays, and the row of moments has gone on.
+      frame.at(show.index)
+      return true
+    }
     stage.drawShow(show.state, dt * show.rate)
+    if (show.closing) stage.keep(frame.still)
     host.audio.update(dt * show.rate, show.race)
     return true
   }
@@ -282,11 +291,11 @@ export class RaceShow {
     host.returned?.()
     return true
   }
-  // The podium behind the results, from the start, with what stands on the stage now.
+  // The podium behind the results, as it was left, with what stands on the stage now.
   private again() {
     const stage = this.host.stage()!, { race, won } = this.finale!, land = terrainFor(race.track)
     const show = new Finale({ race, own: this.own, height: (x, z) => land.height(x, z), sun: skyDirection(race.track, stage.show!.light), art: stage.show! })
-    show.skip()
+    show.settle()
     show.showing = true
     show.panel = 1
     this.finale = { show, race, won }
@@ -297,7 +306,7 @@ export class RaceShow {
   }
   private get cameraKey() {
     const { input } = this.host
-    return input.bindingLabel(input.device === 'Keyboard' ? 'keyboard' : 'controller', 'camera', true).split(' / ')[0].slice(0, 3)
+    return input.bindingLabel(input.device === 'Keyboard' ? 'keyboard' : 'controller', 'camera', true).split(' / ')[0]
   }
   // Nothing of the replay stays but the wipe over it.
   private quit() {
@@ -313,8 +322,6 @@ export class RaceShow {
     host.input.actions(false)
   }
   private own: readonly number[] = [0]
-  /** Seconds of the flash of a photo finish that are left. */
-  private snapped = 0
 
   // One crowd at a time, and never longer than this: the cue itself has no end.
   private applaud(gain: number) {
@@ -332,10 +339,8 @@ export class RaceShow {
     if (cue === 'line') {
       this.applaud(1)
       this.frame_.won(won, won.length > 1 ? seatColours : undefined)
-    } else if (cue === 'snap') {
-      audio.sceneCue('shutter', { gain: 1 })
-      this.snapped = .22
-    } else if (cue === 'shell') audio.festive('mortar', undefined, pan)
+    } else if (cue === 'snap') audio.sceneCue('shutter', { gain: 1 })
+    else if (cue === 'shell') audio.festive('mortar', undefined, pan)
     else if (cue === 'spin') audio.sceneCue('launch', { gain: 1, car: race.player.car.id })
     else if (cue === 'podium') {
       this.applaud(1.2)
@@ -347,7 +352,7 @@ export class RaceShow {
 
   private get key() {
     const { input } = this.host
-    return input.device === 'Keyboard' ? '␣' : input.navLabel('confirm').slice(0, 3)
+    return input.device === 'Keyboard' ? '␣' : input.navLabel('confirm')
   }
 
   /** Draw this frame of the show. False when the race has the picture. */
@@ -367,7 +372,8 @@ export class RaceShow {
     if (this.press?.poll()) this.pressed = true
     if (this.pressed && this.age > .35) show.skip()
     if (show.done) {
-      this.stop()
+      if (arrival.pair) stage.drawShow(view, dt)
+      this.part(stage)
       return false
     }
     stage.drawShow(view, dt)
@@ -379,12 +385,15 @@ export class RaceShow {
     } else frame.name(false)
     frame.hint(this.age > 1.4)
     host.audio.update(dt, race)
-    if (show.done) {
-      this.stop()
-      // The last picture of the show is the first of the race.
-      return true
-    }
+    // The last picture of the show is the first of the race.
+    if (show.done) this.part(stage)
     return true
+  }
+  // One lens becomes two: the whole picture melts away over the shared screen instead of jumping to it.
+  private part(stage: Stage) {
+    const last = this.arrival?.pair && stage.keep()
+    this.stop()
+    if (last) this.frame_.melt(last)
   }
 
   // What each shot sounds like, with the cues the films of the valley have.
@@ -407,10 +416,7 @@ export class RaceShow {
     if (!arrival && !finale) return
     this.arrival = this.finale = this.tape = undefined
     arrival?.show.skip()
-    if (finale) {
-      finale.show.release()
-      host.stage()?.show?.reset()
-    }
+    if (finale) host.stage()?.show?.reset()
     this.air?.stop(.2)
     this.air = undefined
     this.press?.dispose()

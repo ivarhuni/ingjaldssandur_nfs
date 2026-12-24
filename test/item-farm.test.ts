@@ -11,7 +11,7 @@ import { running } from '../src/item-seam'
 import { inFan, fan, puddleShot } from '../src/item-slurry'
 import { backShot } from '../src/item-umbrella'
 import { iron, ironShot } from '../src/item-waffle'
-import { flightOf, isFlight } from '../src/item-flight'
+import { flightOf, isFlight, mercy } from '../src/item-flight'
 import { RaceItems, type ItemEvent, type ItemKind, type ItemShot } from '../src/race-items'
 import { racingTracks } from '../src/tracks'
 import type { Drive } from '../src/types'
@@ -86,6 +86,16 @@ test('the muck spreader reaches whoever is behind in the fan, once each, and lea
   assert.equal(r.items.shots.filter(s=>s.kind===puddleShot).length+r.hits(1).filter(e=>e.reaction==='wobble').length>=2,true)
   assert.equal(r.hits(1).filter(e=>e.reaction==='spin').length,1)
   assert.equal(r.hits(2).length+r.hits(3).length+r.hits(0).length,0)
+})
+
+test('one puddle slides him, and then nothing touches him for three seconds',()=>{
+  const r=road([car(260),car(210)])
+  r.fire(0,'slurry')
+  let slid=0, was=0
+  r.run(5,()=>{const {slip}=r.items.states[1];if(slip>was)slid++;was=slip})
+  assert.equal(slid,1,'the other puddles of the same load leave him alone')
+  assert.deepEqual(r.hits(1).map(e=>e.reaction),['wobble'])
+  assert.ok(mercy>=3)
 })
 
 test('the waffle iron bakes the car that stays under it, and only the road when it swerves',()=>{

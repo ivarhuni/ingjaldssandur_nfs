@@ -11,7 +11,6 @@ import test from 'node:test'
 process.env.SANDUR_COURSES = '5'
 const { courseSuite } = await import('./course-harness')
 const { v5 } = await import('../src/course-hals')
-const { costumes } = await import('../src/course-hals-art')
 const { cardRows } = await import('../src/race-rows')
 const { courseTrack, limitsFor } = await import('../src/course-rules')
 const { tracks } = await import('../src/tracks')
@@ -88,11 +87,6 @@ test('every hals v5 fork row lays its boost pad on the fast side, in a full race
       assert.deepEqual(pads.map(p => Math.sign(p.lateral)), [fork.fastSide], 'turn ' + turn + ': the fork at ' + fork.start + ' m, row ' + row.distance + ' m')
     }
   }
-})
-
-test('every costume a hals v5 piece names is declared in its art file', () => {
-  const named = v5.pieces.flatMap(p => p.costume ? [p.costume] : [])
-  assert.deepEqual(named.filter(c => !(costumes as readonly string[]).includes(c)), [])
 })
 
 export {}

@@ -6,6 +6,3 @@ export function placeName(place:number) {
   return tr(place+ending+' place', place+'. sæti')
 }
 
-export function raceNumber(seat:number) {
-  return '#'+String(seat+1).padStart(2,'0')
-}

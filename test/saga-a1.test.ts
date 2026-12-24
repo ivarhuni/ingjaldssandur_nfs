@@ -276,6 +276,7 @@ class Panel extends EventTarget {
   toggleAttribute(){}
   remove(){}
   appendChild(){}
+  replaceChildren(){}
 }
 
 test('the guided sheep drive clears the gate, passes the closing gate and saves the ending',t=>{

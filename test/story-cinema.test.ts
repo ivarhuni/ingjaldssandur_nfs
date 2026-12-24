@@ -5,6 +5,8 @@ import { cars, makeTune } from '../src/cars'
 import type { FieldContext } from '../src/field'
 import { drivingSurface } from '../src/field-session'
 import { Inputs } from '../src/input'
+import { MissionCut } from '../src/mission-cut'
+import { houseGap, ridge } from '../src/mission-ground'
 import { road624 } from '../src/road-624'
 import { RoamDrive } from '../src/roam-drive'
 import { storyBook } from '../src/story-book'
@@ -28,6 +30,42 @@ function paintless(t:TestContext) {
     else Reflect.deleteProperty(globalThis,'document')
   })
 }
+
+test('the flight down to a page never goes through a house, nor loses whoever stands there out of the picture',t=>{
+  const ground=drivingSurface(road624), land=terrainFor(road624), gap=houseGap(road624)
+  const pages=storyBook.map(chapter=>{
+    const car=cars.find(c=>c.id===chapter.car)!
+    return {chapter,car,model:makeStoryVehicle(car,makeTune(car),storyTool(chapter.id),ground)}
+  })
+  paintless(t)
+  for(const {chapter,car,model} of pages) {
+    const story=new StoryPlay(chapter,false), run=new RoamDrive(land,car,makeTune(car)), eye=new Vector3(), aim=new Vector3()
+    story.place(run)
+    let fov=45
+    const ctx:FieldContext={root:new Group(),ground,track:road624,light:chapter.light,winter:chapter.winter,car,hud:{} as HTMLElement,tune:makeTune,
+      end() {},draw(e,a,f) {eye.copy(e);aim.copy(a);fov=f}}
+    new StoryCinema(ctx,story,model).draw(1/60,0)
+    for(const held of [false,true]) {
+      const cut=new MissionCut(ground,{keep:()=>false,wipes:['page'],gap}), name=chapter.id+(held?' with W held':'')
+      cut.arrive()
+      const last=new Vector3(), look=new Vector3(), there=new Vector3()
+      let step=0, off=0
+      for(let i=0;cut.arriving&&i<900;i++) {
+        cut.frame(1/60,held)
+        const view=cut.view(eye,aim,fov,1/60)
+        cut.shown(view)
+        const p=view.eye
+        assert.ok(gap(p.x,p.z)>.5||p.y>ground(p.x,p.z)+ridge-.1,name+' flies through a house '+(i/60).toFixed(1)+' s after it begins')
+        // Whoever stands there stays in the picture, all the way down.
+        off=Math.max(off,look.subVectors(view.aim,p).angleTo(there.subVectors(aim,p))*180/Math.PI/view.fov)
+        if(i)step=Math.max(step,last.distanceTo(p))
+        last.copy(p)
+      }
+      assert.ok(last.distanceTo(eye)<.1&&step<3,name+' lands where the page begins, '+step.toFixed(2))
+      assert.ok(off<.3,name+' loses them out of the picture: '+off.toFixed(2)+' of its height from the middle')
+    }
+  }
+})
 
 test('all twenty parked films follow the gesture, hold their last frame, and hand control back safely',t=>{
   const ground=drivingSurface(road624), land=terrainFor(road624)
@@ -106,9 +144,11 @@ test('all twenty parked films follow the gesture, hold their last frame, and han
           assert.ok(Math.abs(face.x)<.75 && face.y>-.46 && face.y<.9,label)
         }
       }
-      checkEyes()
+      // At Hraun Gauja's flag comes first, and then the two of them to the end.
+      const alone=()=>assert.ok(family.every(p=>!p.visible),label)
+      ;(snow?alone:checkEyes)()
       movie.draw(1.88,0)
-      checkEyes()
+      ;(snow?alone:checkEyes)()
       assert.notDeepEqual(frame,start,label)
       const gesture=frame
       movie.draw(0,0)
@@ -119,7 +159,8 @@ test('all twenty parked films follow the gesture, hold their last frame, and han
       // first closing line cuts from the gesture straight to the reaction.
       const lastPage=chapter.id==='rally' && phase==='outro'
       if(lastPage)checkEyes()
-      else assert.ok(family.every(p=>!p.visible),label)
+      else if(chapter.id==='feed' && phase==='outro')checkEyes()
+      else alone()
       const detail=frame
       movie.draw(1.2,0)
       assert.notDeepEqual(frame,detail,label)
@@ -142,6 +183,11 @@ test('all twenty parked films follow the gesture, hold their last frame, and han
       movie.draw(1.6,0)
       checkEyes()
       checkFlag(snow,snow?Math.PI/18:0)
+      // Beside the speaker's plate in the left corner, from top to toe.
+      if(rally)for(const [i,tall] of [1.86,1.2].entries())for(const y of [0,tall]) {
+        const at=family[i].getWorldPosition(new Vector3()).add(new Vector3(0,y,0)).project(camera)
+        assert.ok(at.x>-.3 && at.x<.9 && Math.abs(at.y)<.9,label+' whole: '+at.toArray())
+      }
       const end=frame
       movie.draw(12,0)
       assert.deepEqual(frame,end,label)

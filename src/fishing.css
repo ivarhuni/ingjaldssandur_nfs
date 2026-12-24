@@ -1,0 +1,10 @@
+/* While somebody fishes the strip shows who sits where, and no keys that do nothing. */
+#telemetry:has(.angler) .story-seat-hud :is(.seat-bindings,[data-seat-kvitta]) {display:none}
+.angler-strip {
+  position:absolute;left:var(--edge);top:var(--inset);display:flex;align-items:center;gap:1.1vh;height:6.6vh;padding:0 1.8vh 0 1.2vh;background:#061529d9;color:#fff;border-radius:1vh;
+}
+.angler-strip svg {display:block;height:4.4vh}
+.angler-strip b {display:block;font:italic 800 2.7vh/1 var(--display);white-space:nowrap}
+.angler-strip span {display:flex;gap:.6vh;margin-top:.7vh}
+.angler-strip i {width:2.6vh;height:.8vh;border-radius:.4vh;background:#ffffff40}
+.angler-strip i[data-done] {background:var(--ice)}

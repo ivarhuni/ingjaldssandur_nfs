@@ -15,7 +15,7 @@ import { isRacingTrack } from './tracks'
 import { raceFlags } from './race-flags'
 import { gateLift, gridSignals, signalGlow, type SignalPose } from './grid-signals'
 import { gateCloth, gateMesh, lacedCloth } from './yard-gate'
-import { brakingFaces, chevronFace, fadeTurnBoards, gantryFace, glare, localityFace } from './road-signs'
+import { brakingFaces, chevronFace, fadeTurnBoards, gantryFace, glare, localityFace, turnBoard } from './road-signs'
 import { terrainFor } from './terrain-height'
 import { rivers, thvera } from './terrain-hydrography'
 import { shale, stoneSteps } from './road-stones'
@@ -464,7 +464,7 @@ function* roadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMark
       barriers.add(row, next, x, side, i, fixed, rails[i+1], !!bridge[i])
       if (gap?.[i]) continue
       if (boards.some(b => b.side === side && Math.abs(d - b.distance) < 6)) continue
-      if (turn >= (gravel ? 0.0049 : 0.004) && Math.min(d, track.length - d) > 35
+      if (turn >= (gravel ? turnBoard.gravel : turnBoard.paved) && Math.min(d, track.length - d) > 35
         && d - lastArrow > (turn > 0.008 ? 12 : 21)) {
         // Aim upstream and toward the race line. Reverse the graphic on left turns.
         const angle = -side * 1.24

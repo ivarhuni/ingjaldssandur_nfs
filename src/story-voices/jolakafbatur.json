@@ -1,0 +1,14 @@
+{
+  "sub-xmas-end": {
+    "speaker": "arelia",
+    "text": "Gleðileg jól, Viðar og Ragnar Flóki.",
+    "duration": 2.313,
+    "file": "sub-xmas-end.mp3"
+  },
+  "sub-xmas-start": {
+    "speaker": "arelia",
+    "text": "Við förum með jólapakkana til Viðars og Ragnars Flóka.",
+    "duration": 2.839,
+    "file": "sub-xmas-start.mp3"
+  }
+}

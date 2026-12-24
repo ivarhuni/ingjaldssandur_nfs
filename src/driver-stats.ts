@@ -1,4 +1,4 @@
-import { drivers, type DriverId } from './driver-roster'
+import type { DriverId } from './driver-roster'
 
 // Every driver has a stat sheet. Aron Máni drives today's physics exactly;
 // everyone else is a hair below him in every stat. The steps are tiny on
@@ -21,12 +21,11 @@ export const statKeys: readonly StatKey[] = ['speed', 'acceleration', 'grip', 'n
 export const statScale = 1
 // Fraction lost per pip below Aron's 6 (toughness: fraction of the fence loss added).
 export const statSteps = { speed: .00004, acceleration: .0002, grip: .0001, nitro: .0004, toughness: .0025 } as const
-export const tierSeed = 624
 
 const sheet = (tier: Tier, speed: Pips, acceleration: Pips, grip: Pips, nitro: Pips, toughness: Pips): DriverSheet =>
   ({ tier, stats: { speed, acceleration, grip, nitro, toughness } })
 
-// S is fixed. A, B and C are the seeded draw of drawTiers(tierSeed), pinned
+// S is fixed. A, B and C were drawn once with seed 624 and are pinned
 // here so a roster reorder can never reshuffle anyone. Inside a tier each
 // driver's two strong stats follow their roster tag.
 export const driverSheets: Readonly<Record<DriverId, DriverSheet>> = {
@@ -45,17 +44,6 @@ export const driverSheets: Readonly<Record<DriverId, DriverSheet>> = {
   siggi: sheet('C', 2, 3, 3, 2, 2),
   kristjan: sheet('C', 3, 2, 2, 2, 3),
   halli: sheet('C', 2, 2, 3, 2, 3),
-}
-
-// Fisher–Yates over the roster order with the grid's LCG (expandGrid in race.ts).
-export function drawTiers(seed = tierSeed): { A: DriverId[], B: DriverId[], C: DriverId[] } {
-  const pool = drivers.map(d => d.id).filter(id => id !== 'aron' && id !== 'joi')
-  for (let i = pool.length - 1; i > 0; i--) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    const j = Math.floor(seed / 4294967296 * (i + 1))
-    ;[pool[i], pool[j]] = [pool[j], pool[i]]
-  }
-  return { A: pool.slice(0, 4), B: pool.slice(4, 9), C: pool.slice(9) }
 }
 
 const known = (id?: string): id is DriverId => !!id && Object.hasOwn(driverSheets, id)

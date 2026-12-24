@@ -1,11 +1,12 @@
 import { MathUtils, type Vector3 } from 'three'
 import { roughness } from './ground-feel'
 import { NitroBurn } from './nitro-burn'
+import { deckAt } from './set-piece-director'
 import type { Attitude } from './attitude'
 import type { Racer, Track, TrackFrame } from './types'
 
 const { clamp, lerp, smoothstep, smootherstep } = MathUtils
-const tau = 2 * Math.PI, deg = Math.PI / 180
+const tau = 2 * Math.PI
 
 // The chase lens on a crane behind the car: low, close and late. It stands
 // where a driver's eye wants the car, big in the lower half with the road open
@@ -65,7 +66,16 @@ export interface RigInput {
   running:boolean
   /** 0 on the road, 1 out in the heath: lower, closer and wider there. */
   heath?:number
+  /** The car is on a ramp or just off it: the lens keeps over the planks that it has left behind. */
+  ramp?:boolean
+  /** This jump is flown with the car: behind it and a little below, so that it hangs in the upper middle over the valley until it comes down. */
+  high?:boolean
 }
+
+/** Seconds that the lens looks ahead for a deck. */
+const lead = .12
+/** Metres over the car's wheels, and radians down, that a high jump is seen from. */
+const high = {rise:.2, dip:.095}
 
 export class ChaseRig {
   private readonly arm = new Spring(1.5, .82)
@@ -81,6 +91,7 @@ export class ChaseRig {
   private readonly look = new Spring(1.05, .95)
   private readonly tilt = new Spring(1.3, .7)
   private readonly climb = new Spring(1.35, .85)  // follows the car into the air, late
+  private readonly gaze = new Spring(7, .95)    // looks after the car, never with a jerk
   private readonly bob = new Spring(1.5, .4)
   private readonly nod = new Spring(2.1, .55)
   private readonly knock = new Spring(2.6, .42)
@@ -95,7 +106,7 @@ export class ChaseRig {
   static reach(speed:number) { return clamp(8 + .36 * speed, 10, 27) }
 
   reset() {
-    for (const s of [this.arm, this.rise, this.thrown, this.gape, this.swing, this.look, this.tilt, this.climb, this.bob, this.nod, this.knock, this.over]) s.set(0)
+    for (const s of [this.arm, this.rise, this.thrown, this.gape, this.swing, this.look, this.tilt, this.climb, this.gaze, this.bob, this.nod, this.knock, this.over]) s.set(0)
     this.nitro.reset()
     this.settled = this.push = this.impact = 0
     this.speed = undefined
@@ -137,7 +148,18 @@ export class ChaseRig {
     const carry = this.over.to(q.carry, step)
     // The car leaves the ground first, the lens a moment later. It climbs half as
     // far out of a small jump and stays 2.6 m below a big one, so the landing is in the picture.
-    const climb = this.climb.to(q.lift - 2.6 * -Math.expm1(-q.lift / 5.2), step), above = Math.atan2(q.lift - climb, fit.arm + 1)
+    const from = this.climb.at
+    // A steep deck rises faster than the lens does. It sees the planks coming, and may be nearer to them than to the road, never under them.
+    const planks = q.ramp ? deckAt(track, r.distance - arm, r.lateral, v) - .3 * rise : 0
+    const coming = q.ramp ? deckAt(track, r.distance - arm + lead * v, r.lateral, v) : 0
+    this.climb.to(Math.max(q.lift - 2.6 * -Math.expm1(-q.lift / 5.2), coming), step)
+    if (planks > this.climb.at) {
+      if (dt > 0) this.climb.rate = Math.max(this.climb.rate, (planks - from) / dt)
+      this.climb.at = planks
+    }
+    const flown = q.high ? smoothstep(q.lift, .6, 8) : 0
+    this.climb.at = lerp(this.climb.at, Math.max(q.lift + high.rise - rise, .5 * q.lift), flown)
+    const climb = this.climb.at, above = this.gaze.to(Math.atan2(q.lift - climb, fit.arm + 1), step)
     const bob = this.bob.to(clamp(load.lift * .0052, -.05, .05), dt)
 
     // In a bend the lens hangs back on the old line and looks into the new one.
@@ -150,7 +172,7 @@ export class ChaseRig {
     const curve = (far.position.x - here.position.x) * right.x + (far.position.z - here.position.z) * right.z
     const look = this.look.to((clamp(.52 * curve, -4.6, 4.6) + 2.5 * yaw - .1 * r.lateral) * (1 - .45 * tall), step)
     const nod = this.nod.to(0, dt)
-    const dip = fit.dip * (q.wide ? 1.12 : 1) + .012 * tall + .018 * Math.min(0, this.push) * -1 + .016 * heat + .45 * clamp(here.forward.y - far.forward.y, -.08, .12) + nod - .82 * above + .022 * carry
+    const dip = lerp(fit.dip * (q.wide ? 1.12 : 1) + .012 * tall + .018 * Math.min(0, this.push) * -1 + .016 * heat + .45 * clamp(here.forward.y - far.forward.y, -.08, .12) + nod - .82 * above + .022 * carry, high.dip, flown)
 
     const c = Math.cos(swing), s = Math.sin(swing), height = rise + climb + bob + .34 * carry
     eye.copy(spot).addScaledVector(forward, -arm * c).addScaledVector(right, arm * s + knock)

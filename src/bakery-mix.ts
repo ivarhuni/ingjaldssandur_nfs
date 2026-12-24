@@ -14,12 +14,18 @@ import { Pour } from './bakery-mess'
 // it on the table.
 
 /** Where the lens stands for the whole of the mixing: the opening film ends here. */
-export const view:View={eye:[.08,1.60,1.02],aim:[0,1.0,-.40],fov:43}
+export const view:View={eye:[.08,1.60,1.02],aim:[0,1.09,-.40],fov:48}
 /** The view the kneading is seen from: the lens goes there while the table is cleared. */
-export const close:View={eye:[0,1.52,1.00],aim:[0,1.08,-.42],fov:43}
+export const close:View={eye:[0,1.58,1.00],aim:[0,1.08,-.42],fov:50}
+/** Where the ball is laid down and kneaded: far enough back that the key's sign stands below it. */
+export const knead=-.18
 export const basin={r:.285,high:.175,y:table.top} as const
 /** Seconds of stirring, turns a second, and how wide. */
 const stirring=14,turns=1.2,ring=.075
+/** How far the whisk's handle leans over to the right, so that the hand is over the rim and its sleeve outside the basin. */
+const lean=.80
+/** Gummi's place while the red mitten has the jug and the whisk: on the other side, so that no sleeve lies across him. */
+export const home={x:-.85,z:-1.36,yaw:.22} as const
 /** Where the blue mitten waits, clear of the two eggs. */
 const aside=[-.76,table.top+.12,-.02,.25] as const
 
@@ -38,7 +44,7 @@ interface Egg {root:T.Group,x:number,y:number,z:number,home:readonly [number,num
 export class Stir implements Station {
   readonly id='mix'
   done=false
-  readonly ask:Ask='hold'
+  get ask():Ask { return this.part==='out'?undefined:'hold' }
   /** Eggs that are in. */
   caught=0
   part:'milk'|'eggs'|'stir'|'out'='milk'
@@ -56,7 +62,8 @@ export class Stir implements Station {
   private clock=0
   private raise=0
   private tilt=0
-  private milk=0
+  /** How much of the milk is in, 0 to 1. */
+  milk=0
   private drip=0
   private rev=0
   private turn=0
@@ -89,16 +96,20 @@ export class Stir implements Station {
     this.whisk.add(w.mesh(paint,'Mixing · whisk'));root.add(this.whisk)
     k.house.add(root)
   }
+  /** 0 to 1 the milk, 1 to 2 the eggs, 2 to 3 the stirring, and 3 when it is one dough. */
+  get far() { const {part}=this;return part==='milk'?Math.min(.999,this.milk):part==='eggs'?1+.5*this.caught:part==='stir'?2+Math.min(.999,this.mixed):3 }
+  get mute() { return this.part!=='milk' }
   /** Where the basin stands, from the middle of the table. */
   get x() { return this.tub.position.x-table.x }
-  begin(k:Kitchen) {
+  begin(k:Kitchen,far=0) {
     const d=k.dough,s=k.lumps/920
-    this.root.visible=true;this.done=false
+    this.root.visible=true;this.done=false;this.part='milk'
+    this.t=this.raise=this.tilt=this.milk=this.drip=this.rev=this.turn=this.hold=this.mixed=this.caught=0
     k.look(view,.55)
-    k.gummi.stand.x=.66;k.gummi.stand.z=-1.36;k.gummi.stand.yaw=-.2
+    k.gummi.stand.x=home.x;k.gummi.stand.z=home.z;k.gummi.stand.yaw=home.yaw
     k.dusting()
     d.clear();k.still=false;k.shown=true
-    this.ways.stiff=.03;this.ways.round=.006;k.ways(this.ways)
+    Object.assign(this.ways,batter,{stiff:.03,round:.006});k.ways(this.ways)
     d.solids.push(this.bowl);d.fists.push(this.rod);this.rod.on=false
     this.tub.position.set(table.x,table.top,table.z)
     // The flour, a heap in the basin.
@@ -106,8 +117,31 @@ export class Stir implements Station {
     for(let i=0;i<heap;i++){const a=i*2.4,q=Math.floor(i/row),r=.20*Math.sqrt((i%row)/row)*(1-.12*q),at=d.add(table.x+Math.cos(a)*r,table.top+.05+q*.030,table.z+Math.sin(a)*r);d.flour[at]=1}
     for(const e of this.eggs){e.state='wait';e.root.visible=true;this.lie(e)}
     this.whisk.position.set(.50,table.top+.074,.06);this.whisk.rotation.set(0,.5,Math.PI/2)
+    if(far>0)this.left(k,far)
     this.pourer(k,0);this.rest(k)
   }
+  /** The basin as somebody left it: so much milk, so many eggs, stirred so far. */
+  private left(k:Kitchen,far:number) {
+    const d=k.dough,s=k.lumps/920,milk=this.milk=Math.min(1,far)
+    for(let i=0;i<d.n;i++){d.flour[i]*=1-.8*milk;d.wet[i]=.5*milk}
+    for(let i=Math.round(331*s*milk);i>0&&d.n<660*s;i--){const a=i*2.4,r=.17*Math.sqrt((i*.618)%1),at=d.add(table.x+Math.cos(a)*r,table.top+.15+.02*(i%3),table.z+Math.sin(a)*r);if(at>=0)d.wet[at]=1}
+    if(far>=1)this.go('eggs')
+    for(const e of this.eggs.slice(0,far>=2?2:Math.floor((far-1)*2+.01))){e.state='gone';e.root.visible=false;this.caught++;this.yolk(k)}
+    if(far>=2) {
+      // It is one thing by now, and the whisk stands in it.
+      const m=this.mixed=Math.min(1,far-2),run=1-Math.exp(-.30*stirring*m)
+      for(let i=0;i<d.n;i++){d.flour[i]-=d.flour[i]*run;d.wet[i]+=(.34-d.wet[i])*run;d.brown[i]+=(.03-d.brown[i])*run}
+      this.thick();d.ways=this.ways;this.hold=1
+      this.whisk.position.set(table.x+ring,table.top+.082,table.z);this.whisk.rotation.set(.30,0,-lean)
+      this.go(far>=3?'out':'stir')
+    }
+    // It has come to rest by the time anybody looks.
+    for(let i=0;i<40;i++){d.step(1/60);this.inside(k)}
+  }
+  /** The more it is stirred, the stiffer it gets. */
+  private thick() { const {ways,mixed}=this;ways.round=lerp(.006,batter.round,mixed);ways.stiff=lerp(.03,.24,mixed);ways.bears=lerp(batter.bears,.05,mixed) }
+  /** One egg falls into the basin. */
+  private yolk({dough}:Kitchen) { for(let i=0;i<13;i++){const at=dough.add(table.x-.05+(i%4-1.5)*.02,table.top+.16+.02*Math.floor(i/4),table.z+.05+.03*(i%3-1),0,-.6,0);if(at>=0){dough.brown[at]=.16;dough.wet[at]=.9}} }
   private lie(e:Egg) { e.x=e.home[0];e.y=table.top+.040;e.z=e.home[1];e.root.position.set(e.x,e.y,e.z);e.root.rotation.set(0,e.home[0]*4,Math.PI/2) }
   /** The hands as they wait: the red one on the jug, the blue one beside the basin. */
   rest(k:Kitchen) { k.blue.to(...aside).aim(.1,-.4,-.25);this.jugHand(k) }
@@ -170,7 +204,7 @@ export class Stir implements Station {
     if(this.milk>=1)this.go('eggs')
   }
   private cracking(dt:number,k:Kitchen,down:boolean) {
-    const {blue,dough}=k,rimX=table.x-.27,rimZ=table.z+.12
+    const {blue}=k,rimX=table.x-.27,rimZ=table.z+.12
     // The jug goes back to its place meanwhile.
     this.tilt=near(this.tilt,0,5,dt);if(this.tilt<.1)this.raise=Math.max(0,this.raise-dt/.8)
     this.pourer(k,0);this.jugHand(k)
@@ -191,7 +225,7 @@ export class Stir implements Station {
       if(e.t>.52) {
         e.state='gone';e.root.visible=false;this.caught++
         k.sound()?.crack?.();k.crumbs.throw('shell',9,rimX+.03,table.top+.21,rimZ-.05,.5,{up:.8})
-        for(let i=0;i<13;i++){const at=dough.add(table.x-.05+(i%4-1.5)*.02,table.top+.16+.02*Math.floor(i/4),table.z+.05+.03*(i%3-1),0,-.6,0);if(at>=0){dough.brown[at]=.16;dough.wet[at]=.9}}
+        this.yolk(k)
       }
     }
   }
@@ -206,7 +240,7 @@ export class Stir implements Station {
     // First the hand goes for it, then both come over the basin.
     const lift=ease((this.hold-.4)/.6),up=Math.sin(Math.max(0,Math.min(1,(this.hold-.4)/.6))*Math.PI)*.16
     w.position.set(lerp(.50,table.x+c*r,lift),lerp(table.top+.074,table.top+.082,lift)+up,lerp(.06,table.z+s*r,lift))
-    w.rotation.set(.34*lift,.5*(1-lift),lerp(Math.PI/2,-.42,lift))
+    w.rotation.set(.30*lift,.5*(1-lift),lerp(Math.PI/2,-lean,lift))
     this.handle(k)
     blue.to(-.31,table.top+.17,table.z+.17,.55).aim(.1,-.7,-.3)
     red.pull=2.6
@@ -219,7 +253,7 @@ export class Stir implements Station {
       dough.flour[i]-=dough.flour[i]*run;dough.wet[i]+=(.34-dough.wet[i])*run;dough.brown[i]+=(.03-dough.brown[i])*run
     }
     this.mixed=Math.min(1,this.mixed+this.rev*dt/stirring)
-    const {ways}=this;ways.round=lerp(.006,batter.round,this.mixed);ways.stiff=lerp(.03,.24,this.mixed);ways.bears=lerp(batter.bears,.05,this.mixed);dough.ways=ways
+    this.thick();dough.ways=this.ways
     if(this.mixed>=1){rod.on=false;this.go('out')}
   }
   /** The red mitten round the whisk's handle, wherever that is. */
@@ -227,7 +261,7 @@ export class Stir implements Station {
     const {whisk,grip}=this
     grip.set(0,.245,0).applyEuler(whisk.rotation).add(whisk.position)
     const wait=1-ease(this.hold/.36)
-    k.red.to(grip.x+.02,grip.y+.045+.10*wait,grip.z+.075,.95-.6*wait).aim(-.05,.35,-.25)
+    k.red.to(grip.x+.045,grip.y+.045+.10*wait,grip.z+.055,.95-.6*wait).aim(-.05,.35+.75*(1-wait),-.25)
   }
   private from=new T.Vector3()
   // The whisk is laid aside, the dough comes out as one ball, and the table is cleared.
@@ -236,7 +270,7 @@ export class Stir implements Station {
     if(t<lay+.35) {
       if(t<=dt)this.from.copy(w.position)
       const e=ease(t/lay)
-      w.position.set(lerp(this.from.x,.62,e),lerp(this.from.y,table.top+.074,e)+.20*Math.sin(e*Math.PI),lerp(this.from.z,.06,e));w.rotation.set(.34*(1-e),.3*e,lerp(-.42,Math.PI/2,e))
+      w.position.set(lerp(this.from.x,.62,e),lerp(this.from.y,table.top+.074,e)+.20*Math.sin(e*Math.PI),lerp(this.from.z,.06,e));w.rotation.set(.30*(1-e),.3*e,lerp(-lean,Math.PI/2,e))
       red.pull=2.6;this.handle(k)
     }
     const stiff=ease(t/.9),up=ease((t-.75)/.75),down=ease((t-2.0)/.5),clear=t-3.0
@@ -246,21 +280,21 @@ export class Stir implements Station {
       // All of it to the middle: no hole is left where the whisk went round.
       if(t>.1&&t<1)dough.close(ring*Math.sqrt(1.5*dt))
       dough.ball(t<1.9?170:260,t<1.9?.02:.10,dt)
-      if(t>.9)dough.even(0.75,4,dt)
+      if(t>.9)dough.even(.75,4,dt)
       // The skin of it dries.
       for(let i=0;i<dough.n;i++)dough.wet[i]*=1-.9*dt
       if(t>.5) {
         const {solids}=dough,at=solids.indexOf(this.bowl);if(at>=0)solids.splice(at,1)
-        dough.bear(table.x,table.top+.125+.25*up-.262*down,lerp(table.z,-.12,ease((t-1.45)/.6)),dt)
+        dough.bear(table.x,table.top+.125+.25*up-.262*down,lerp(table.z,knead,ease((t-1.45)/.6)),dt)
       }
       const [cx,cy,cz]=dough.centre,in_=ease((t-.45)/.4)
       blue.pull=2;blue.to(lerp(-.34,cx-.165,in_),cy+.02+.10*(1-in_),cz+.075,.5).aim(0,-.5,-.75)
       if(t>=lay+.35){red.pull=2;red.to(cx+.165,cy+.02,cz+.075,.5).aim(0,.5,.75)}
     }
-    if(t>=2.5&&t-dt<2.5){k.lay(.4,table.x,-.12);k.ways(kneaded);k.gummi.act('thumb',1.4);k.look(close,.7)}
+    if(t>=2.5&&t-dt<2.5){k.lay(.4,table.x,knead);k.ways(kneaded);k.gummi.act('thumb',1.4);k.look(close,.7)}
     // Under the ball the basin has gone back; then the blue one carries it off, and the red one takes the jug and the whisk along.
     const back=ease((t-1.55)/.55),off=ease(clear/1.0),{tub,jug}=this
-    tub.position.set(lerp(table.x,-1.75,off),table.top+.10*Math.sin(off*Math.PI*.5),lerp(table.z,-.58,back))
+    tub.position.set(lerp(table.x,-1.75,off),table.top+.10*Math.sin(off*Math.PI*.5),lerp(table.z,-.62,back))
     if(clear>0) {
       dough.gather(95,.10,dt)
       const s=ease((clear-.25)/.9)

@@ -77,4 +77,5 @@
 .christmas-light:not(.lit) .christmas-filament {display:none}
 .christmas-hud .story-voice {border-color:#ffca48}
 .christmas-hud .story-words b {color:#ffda81}
-.christmas-hud:is([data-phase=game],[data-phase=done]) .story-voice {display:none}
+/* Who calls is seen while he calls: the road and the lights have no plate. */
+.christmas-hud:is([data-phase=drive],[data-phase=game],[data-phase=done]) .story-voice {display:none}

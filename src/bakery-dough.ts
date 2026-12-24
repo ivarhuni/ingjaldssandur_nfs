@@ -21,7 +21,6 @@ export interface Ways {
 }
 export const kneaded:Ways={stiff:.42,bears:.10,flows:5.5,tears:2.35,round:.05,thick:1.4,gravity:9.8,grip:.55}
 export const batter:Ways={stiff:.10,bears:.02,flows:26,tears:1.55,round:.03,thick:1.1,gravity:9.8,grip:.10}
-export const milk:Ways={stiff:.02,bears:.01,flows:60,tears:1.25,round:.02,thick:.35,gravity:9.8,grip:.02}
 /** Holds whatever shape it is given. */
 export const moulded:Ways={stiff:.5,bears:.05,flows:9,tears:2.1,round:.012,thick:6,gravity:3,grip:.95}
 
@@ -82,9 +81,6 @@ export class Dough {
   private readonly next:Int32Array
   private readonly pullX:Float32Array
   private readonly weigh:Float32Array
-  private readonly goal:Float32Array
-  private readonly key:Float32Array
-  private readonly order:Uint16Array
   private left=0
   constructor(readonly cap:number,d:number) {
     this.d=d
@@ -96,7 +92,6 @@ export class Dough {
     this.near=new Uint32Array(cap);this.nearOf=new Uint16Array(cap*32);this.nears=new Uint8Array(cap)
     this.head=new Int32Array(8192);this.next=new Int32Array(cap)
     this.pullX=new Float32Array(cap*3);this.weigh=new Float32Array(cap)
-    this.goal=new Float32Array(cap*3);this.key=new Float32Array(cap);this.order=new Uint16Array(cap)
   }
 
   clear() { this.n=0;this.pairs=0;this.held.fill(0);this.gone.fill(0);this.glue.fill(0);this.flour.fill(0);this.brown.fill(0);this.wet.fill(0);this.coat.fill(0);for(const h of this.holds)drop(h) }
@@ -363,8 +358,6 @@ export class Dough {
       x[a]+=gx;o[a]+=gx;x[a+1]+=gy;o[a+1]+=gy;x[a+2]+=gz;o[a+2]+=gz
     }
   }
-  /** Everything is driven to its own share of a speed. */
-  push3(ax:number,ay:number,az:number,dt:number) { for(let i=0;i<this.n;i++){const a=3*i;this.v[a]+=ax*dt;this.v[a+1]+=ay*dt;this.v[a+2]+=az*dt} }
   /** Everything gets this speed on top of its own. */
   kick(vx:number,vy:number,vz:number,spin=0) {
     const [cx,,cz]=this.centre
@@ -411,16 +404,6 @@ export class Slab implements Solid {
       return
     }
     d.stop(i,0,1,0,deep,h,this.grip)
-  }
-}
-/** A plane, with everything on the side its normal points to. sticky holds a hard landing for that many seconds. */
-export class Wall implements Solid {
-  constructor(public nx:number,public ny:number,public nz:number,public w:number,public sticky=0,public grip?:number) {}
-  meet(d:Dough,i:number,h:number) {
-    const a=3*i,deep=this.w+.45*d.d-(d.x[a]*this.nx+d.x[a+1]*this.ny+d.x[a+2]*this.nz)
-    if(deep<=0)return
-    const into=d.stop(i,this.nx,this.ny,this.nz,deep,h,this.grip)
-    if(this.sticky&&into>1.1&&d.glue[i]<=0)d.glue[i]=this.sticky*(.35+.65*((i*7919%97)/97))
   }
 }
 /** The inside of a round bowl: a ball cut off at its rim, with a flat bottom. */

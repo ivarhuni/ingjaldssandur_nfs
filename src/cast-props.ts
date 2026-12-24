@@ -183,11 +183,6 @@ export function keys(figure:CastFigure,material:T.Material) {
   p.ball([.6,-13.6,2.4],[1.2,2.2,1.6],0x07a29a,'prop',6,3)
   return on(p.mesh('Car keys',material),figure.joint('handR'))
 }
-/** Where tossed keys are, u seconds into a catch act that starts in the right hand and ends behind the back. */
-export function tossed(from:T.Vector3,to:T.Vector3,u:number,out=new T.Vector3()) {
-  const k=T.MathUtils.clamp((u-.24)/.94,0,1)
-  return out.lerpVectors(from,to,k).setY(T.MathUtils.lerp(from.y,to.y,k)+3.1*k*(1-k))
-}
 
 /** Langafi's welding mask, pushed up on the cap (up 1) or down over the face (up 0). */
 export function weldingMask(figure:CastFigure,material:T.Material) {

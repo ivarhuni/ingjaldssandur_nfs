@@ -62,21 +62,6 @@ test('fixed presets never step down and a CPU plateau undoes unhelpful reduction
   }
 })
 
-test('full resolution recovers before blur and a failed blur trial does not repeat',()=>{
-  const control = new AdaptiveResolution({quality:'medium'})
-  run(control,60,40,3)
-  assert.ok(control.shutterLimited && control.scale<1)
-  for(let i=0;i<60*12 && control.scale<1;i++) control.sample(1/60,60)
-  assert.equal(control.scale,1)
-  assert.ok(control.shutterLimited)
-  run(control,60,60,5)
-  assert.equal(control.shutterLimited,false)
-  run(control,60,40,3)
-  run(control,60,60,40)
-  assert.equal(control.scale,1)
-  assert.ok(control.shutterLimited)
-})
-
 test('a failed 75 Hz recovery returns to the working scale and backs off',()=>{
   const control = new AdaptiveResolution({quality:'medium'})
   run(control,75,37.5,3)
@@ -91,19 +76,17 @@ test('a failed 75 Hz recovery returns to the working scale and backs off',()=>{
   assert.equal(control.scale,1)
 })
 
-test('Stage sets the shutter limit and buffer together through a retry and recovery',()=>{
+test('Stage sizes the buffer through a retry and recovery',()=>{
   const updates:number[] = []
   const adaptive = new AdaptiveResolution({quality:'low'})
   const stage = Object.assign(Object.create(Stage.prototype),{
     adaptive,ratio:1.5,desiredRatio:1.5,canvas:{setPixelRatio:(value:number)=>updates.push(value)}
   })
   for(let i=0;i<90;i++) stage.adaptToLoad(1/30)
-  assert.ok(stage.shutterLimited)
+  assert.ok(stage.ratio<1.5)
   assert.equal(stage.ratio,updates.at(-1))
   adaptive.restart()
-  assert.ok(stage.shutterLimited)
   for(let i=0;i<1000;i++) stage.adaptToLoad(1/60)
-  assert.equal(stage.shutterLimited,false)
   assert.equal(stage.ratio,1.5)
   assert.equal(updates.at(-1),1.5)
 })

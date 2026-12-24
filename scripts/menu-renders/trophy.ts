@@ -30,7 +30,6 @@ function petals(profile: (u: number) => [number, number], open: (u: number) => n
   shape.computeVertexNormals()
   return shape
 }
-const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const lathe = (points: number[][]) => new T.LatheGeometry(new T.SplineCurve(points.map(p => new T.Vector2(p[0], p[1]))).getPoints(90), 96)
 
 function plate(text: string) {

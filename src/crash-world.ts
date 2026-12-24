@@ -2,7 +2,7 @@ import * as T from 'three'
 import { acts, type ActName, type Blow, type Piece, type Play, type Stand, type Theatre } from './crash-acts'
 import { Actor, CrashBatch, type Boards } from './crash-cast'
 import { fencePlay, type FenceAct } from './crash-fence'
-import { fly, planFlight, wayOn, type Flight, type Pose } from './crash-flight'
+import { fly, planFlight, type Flight, type Pose } from './crash-flight'
 import { crash, type CrashGuard, type CrashStep } from './crash-guard'
 import { Hosts } from './crash-hosts'
 import { cutHouse, houseShow, Stunt } from './crash-house'
@@ -384,8 +384,7 @@ export class CrashWorld implements CrashGuard, Theatre {
   private show(o: Building, blow: Blow) {
     if (o.busy) return
     const stunt = this.stunts.find(h => !h.house)
-    // The church only rings.
-    if (o.id === 'church') for (let i = 0; i < 6; i++) this.sound.play('bell', o.x, o.z, 1.6, i % 2 ? .42 : .5, .25 + i * .42)
+    if (o.id === 'church') this.sound.toll(o.x, o.z)
     if (stunt && o.lod && cutHouse(o.id)) this.play({ play: houseShow(this, stunt, o, blow, this.hosts), actors: [] })
     else this.mess.dust(26, blow.x, blow.y, blow.z, blow.dx * -5, blow.dz * -5, 1.2, colours.plaster, { out: 4.5, up: 3.4, stay: 1.2 })
   }
@@ -583,8 +582,6 @@ export class CrashWorld implements CrashGuard, Theatre {
       if (hypot(...lean) > .05) this.sway.hold(o, lean)
     })
   }
-  /** Where to from here, for a mission that asks. */
-  way(x: number, z: number, yaw: number) { return wayOn({ yaw, nx: 0, nz: 0, free: this.roomy }, x, z) }
 
   dispose() {
     this.settle()

@@ -111,8 +111,9 @@ export function createProgression(storage:()=>StorageSlot, announce:Notice, curr
     // chapter ahead of the plate collection.
     record(ids,storyCount,false,true)
   }
-  function awardFinish(id:string, completeCup=false) {
-    if(events.has(id)) record([id],0,completeCup && circuits.has(id))
+  /** silent: the plate waits in the workshop, and nothing lies over the board of the race. */
+  function awardFinish(id:string, completeCup=false, silent=false) {
+    if(events.has(id)) record([id],0,completeCup && circuits.has(id),silent)
   }
   function awardStory(completedCount:number) {
     // The plate waits in the workshop: no present lies over the page's buttons.

@@ -1,4 +1,4 @@
-import { awardBoard, gridPlaces, placeCup, placesBefore } from './award-show'
+import { awardBoard, placeCup } from './award-show'
 import { carPicture, type Dress } from './car-shots'
 import { cupRouteName } from './cup-routes'
 import { raceOrder, type Cup, type CupStanding } from './cup'
@@ -24,6 +24,8 @@ export function splitResults(race:Race, series:Cup|undefined, rows:CupStanding[]
   const time = (seat:number) => {
     const { finished, distance } = race.racers[seat]
     if (finished !== null) return clock(finished)
+    // Whoever is still out there has his place, and nobody counts what he had left.
+    if (seat < 2) return ''
     const left = Math.max(0, Math.ceil(race.track.length * race.track.laps - distance))
     return left + tr(' m left',' m eftir')
   }
@@ -44,11 +46,10 @@ export function splitResults(race:Race, series:Cup|undefined, rows:CupStanding[]
   // The two summaries stay in controller order. The board follows the
   // recorded Cup order (including countback) or the current race order.
   const rest = others(race.racers.map(r => r.car), race.crew)
-  const from = standings ? placesBefore(standings,2) : gridPlaces(order.map(({seat}) => seat),2)
   const field = (standings ?? order).map(({seat},index) => {
     const cup = standings?.[index], { car } = race.racers[seat]
     return {
-      seat, car, model:text(car.model), from:from[index],
+      seat, car, model:text(car.model),
       ...seat < 2 ? { player:seat, dress:dresses[seat], name:`<bdi>${text(drivers[seat].name)}</bdi>` } : { ...rest[seat], name:text(rest[seat].name) },
       ...cup ? { points:{ total:cup.points, earned:cup.earned, unit:tr('pts','stig') } } : { time:time(seat) },
     }

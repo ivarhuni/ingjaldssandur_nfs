@@ -59,6 +59,8 @@ export class Motocross implements MissionField {
   private driven = false
   private shown = 0
   private capped = false
+  /** Nobody sits behind to press the button: over the great jumps the trick comes by itself. */
+  private lone = false
   private readonly pack: { car: FieldContext['car'], x: number, z: number, speed: number, boost: boolean }[]
 
   constructor(private readonly ctx: FieldContext, resume: boolean, confirm: () => string) {
@@ -66,10 +68,10 @@ export class Motocross implements MissionField {
     this.pit = new Pit(roadUnder(ctx.track))
     this.frame = frameOf(ctx)
     this.frame.words(words)
-    this.world = new World(ctx, this.pit, false)
+    this.world = new World(ctx, this.pit)
     this.chase = new Chase(this.pit)
     this.pack = this.world.pack.rigs.slice(1).map(() => ({ car: ctx.car, x: 0, z: 0, speed: 0, boost: false }))
-    if (ctx.hud && typeof document !== 'undefined') { this.panel = new Panel(ctx.hud, laps); this.panel.root.toggleAttribute('data-pair', !!ctx.pedals?.()); this.panel.quiet(true) }
+    if (ctx.hud && typeof document !== 'undefined') { this.panel = new Panel(ctx.hud, laps); this.panel.quiet(true) }
     this.dial = dialOf(ctx, 'bike')
     ctx.weather?.(0)
     this.ready()
@@ -112,7 +114,10 @@ export class Motocross implements MissionField {
     for (const rider of this.world.pack.hero.riders) rider.root.visible = false
     this.ctx.parkMotor?.()
     spotAt(24, 0, s)
-    this.frame.win({ summary: card.title(), stars: 3, at: { x: s.x, z: s.z, yaw: Math.atan2(-s.fx, s.fz) }, who: ['halli', 'gauja', 'gummi'], last: false })
+    const yaw = Math.atan2(-s.fx, s.fz)
+    // They stand there already: nobody falls out of the sky where no bike is.
+    const floor = (right: number) => { const x = s.x + Math.cos(yaw) * right, z = s.z + Math.sin(yaw) * right; return { x, y: this.ctx.ground(x, z), z } }
+    this.frame.win({ summary: card.title(), stars: 3, at: { x: s.x, z: s.z, yaw }, from: { aron: floor(-.52), joi: floor(.62) }, who: ['halli', 'gauja', 'gummi'], last: false })
     setTimeout(() => { this.phase = 'done' })
   }
 
@@ -135,6 +140,7 @@ export class Motocross implements MissionField {
     const { ctx, frame, world, hands } = this, { pack, dress, crowd, roost, flock } = world, { hero } = pack, ride = hero.ride
     // Nobody else empties the list of lamps in a mission.
     lampField.clear()
+    world.evening.lift()
     const playing = frame.playing && (this.beat === 'line' || this.beat === 'race')
     this.time += dt
     this.clock += dt
@@ -146,6 +152,7 @@ export class Motocross implements MissionField {
     this.idle = playing && !hands.gas && !hands.press && this.beat === 'race' ? this.idle + dt : 0
     // Nobody waits for ever: after a while the bike goes on by itself.
     if (this.idle > alone) hands.gas = Math.max(hands.gas, .8)
+    if (playing && this.lone) hands.press = true
     ride.sway = ease(ride.sway, second && playing ? clamp(second.steer, -1, 1) : 0, 8, dt)
     if (hands.press && !this.pressing) this.pressedAt = this.time
     this.pressing = hands.press
@@ -153,7 +160,8 @@ export class Motocross implements MissionField {
     // The count begins when the lens has come to rest behind them.
     if (this.beat === 'line') { if (frame.playing) this.count(); else this.clock = 0 }
     const racing = this.beat === 'race' || this.beat === 'flag', won = this.beat === 'won'
-    if (this.beat === 'flag') { hands.gas = ride.vs < 7 ? .5 : 0; hands.brake = ride.vs > 10 ? .5 : 0; hands.press = hands.boost = false; hands.steer = 0 }
+    // Past the flag they roll out and come to a stand in the picture.
+    if (this.beat === 'flag') { hands.gas = 0; hands.brake = this.clock < .5 ? 0 : .5; hands.press = hands.boost = false; hands.steer = 0 }
     if (!racing && !won) for (const rig of pack.rigs) {
       const r = rig.ride
       r.duck = ease(r.duck, clamp(.35 + .5 * Math.sin(this.time * (5 + rig.index * .7) + rig.index * 2)), 8, dt); r.gas = clamp(Math.sin(this.time * (4 + rig.index * .5) + rig.index) * 1.6)
@@ -161,16 +169,15 @@ export class Motocross implements MissionField {
     if (!won) pack.update(dt, this.time, hands, racing)
     for (const rig of pack.rigs) { for (const e of rig.ride.events) this.happen(rig, e); rig.ride.events.length = 0 }
     if (this.beat === 'race') this.race(pair)
-    if (this.beat === 'flag') { this.cheer(1); this.chase.round = 1; if (this.clock > 4.6) this.over() }
-    dress.update(dt, this.time, ride, this.chase.eye)
+    if (this.beat === 'flag') { this.cheer(1); this.chase.round = 1; if (this.clock > 5) this.over() }
+    dress.update(dt, this.time, ride)
     crowd.joy.value = ease(crowd.joy.value, this.beat === 'flag' ? 1 : this.beat === 'race' ? .22 : .35, 2, dt)
     crowd.update(dt)
     // At the end a picture is taken from somewhere else, so nobody may be missing then.
     const lens = frame.cuts?.last ?? this.chase
     crowd.see(lens.eye, won ? lens.eye : lens.aim, lens.fov)
-    flock.update(dt, ride, this.chase.eye)
-    roost.update(dt, pack.rigs, this.chase.eye, 0)
-    world.ground.chalk.value.set(this.beat === 'race' && ride.duck > .1 && !ride.air ? 1.6 : .25, this.time)
+    flock.update(dt, this.chase.eye)
+    roost.update(dt, pack.rigs, this.chase.eye)
     world.ground.update()
     // Asked again here: the race may have ended a few lines above.
     if (this.beat !== 'won') {
@@ -209,7 +216,7 @@ export class Motocross implements MissionField {
   }
 
   private race(pair: boolean) {
-    const { world, ctx, panel } = this, r = world.pack.hero.ride
+    const { world, frame, panel } = this, r = world.pack.hero.ride
     this.cheer(0)
     panel?.laps(r.lap, r.s / lapLength)
     if (r.lap === laps - 1 && !this.last) { this.last = true; this.frame.say('moto-11') }
@@ -217,9 +224,10 @@ export class Motocross implements MissionField {
     const high = r.air && !r.trick && !!r.jump && r.jump.big > large && r.toGround > .55 && r.airTime > .12
     if (high && !this.capped && this.shown < showings) { this.capped = true; this.shown++ }
     if (!r.air) this.capped = false
-    if (!this.driven || this.idle > sign) panel?.press('hold', ctx.hint?.('throttle') ?? 'W')
-    else if (high && this.capped) panel?.press('tap', ctx.hint?.('item', pair ? 'helper' : undefined) ?? 'V')
-    else panel?.press('')
+    this.lone = high && !pair
+    if (!this.driven || this.idle > sign) frame.guide.step('gas', { key: 'throttle', press: 'hold', seat: 'driver', after: [999, 999] })
+    else if (pair && high && this.capped) frame.guide.step('trick', { key: 'item', press: 'tap', seat: 'helper', after: [999, 999] })
+    else frame.guide.clear()
     if (r.lap >= laps && r.s > finish) this.flagged()
   }
   private flagged() {
@@ -227,21 +235,20 @@ export class Motocross implements MissionField {
     this.place = hero.place
     this.beat = 'flag'
     this.clock = 0
-    this.panel?.press('')
+    this.frame.guide.clear()
     this.panel?.laps(laps, 0)
     this.world.crowd.excite(hero.at.x, hero.at.z, 1)
-    this.frame.say('moto-6')
   }
   private cheer(on: number) { const { hero } = this.world.pack; hero.joy = clamp(hero.joy + (on - hero.joy) * .08) }
 
   // ---- everything that is heard and thrown ----
   private happen(rig: Rig, e: Rig['ride']['events'][number]) {
     const { world, ctx, chase } = this, mine = rig === world.pack.hero
-    world.roost.event(rig, e, 0)
+    world.roost.event(rig, e)
     if (e.kind === 'land') {
       for (const r of rig.riders) r.thud(e.hard)
       // The small hops of the washboard are felt in the forks, not heard one by one.
-      if (!mine || e.air < .3) return
+      if (!mine || e.air < .5) return
       ctx.impact?.('landing', clamp(e.hard / 13, .08, 1), this.ear(rig.at.x, rig.at.z))
       chase.thud(e.hard)
       if (e.trick) this.tricks++

@@ -14,10 +14,6 @@ import type { Car } from './types'
 export const tapeYellow = '#FFC61A'
 export const tapeClearance = 20
 
-// Owner decision D1. Off: empty remote-control toys with a wind-up key.
-// On: a helmeted driver sits in the tub instead of the key.
-export const seatedDrivers = false
-
 export type SoapboxTheme = { paint:string, trim:string, cab:boolean }
 
 // Massey themes keep their tractor red and get a steel-framed roofed cab.
@@ -92,13 +88,12 @@ export function soapboxPortrait(car:Car['id'], taken?:string|null):string|null {
 
 // portrait: a driver id, null for a plain cloth, or left out for the
 // first roster driver of the vehicle.
-export type SoapboxOptions = { seated?:boolean, portrait?:string|null }
+export type SoapboxOptions = { portrait?:string|null }
 export type Soapbox = {
   root:T.Group
   theme:SoapboxTheme
   radius:number
   mass:number
-  seated:boolean
   // Rear axle, metres behind the centre (positive Z points to the rear).
   axle:number
   // power 0-1, side -1 (hit from the left) or 1 (from the right)
@@ -160,7 +155,6 @@ function portraitFlag(id:string|null, trim:string) {
 export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
   const theme:SoapboxTheme = soapboxThemes[car.id] ?? soapboxThemes[cars[0].id]
   const { radius, mass } = soapboxBody(car)
-  const seated = options.seated ?? seatedDrivers
   const s = radius/1.03
   const root = new T.Group()
   root.name = `Kassabíll · ${car.id}`
@@ -266,47 +260,32 @@ export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
   flag.position.set(pole.position.x+.3, flagTop-.2, pole.position.z)
   flag.castShadow = false
 
-  let key:T.Group|undefined
-  if (seated) {
-    const driver = new T.Group()
-    driver.name = 'Driver'
-    driver.position.set(0, deck-.1, .1*s)
-    sway.add(driver)
-    mesh('Torso', new T.BoxGeometry(.44, .46, .3), trim, driver).position.y = .23
-    const helmet = mesh('Helmet', new T.SphereGeometry(.21, 16, 12), standard('Soapbox helmet', '#f7f4ee', .3), driver)
-    helmet.position.y = .66
-    mesh('Visor', new T.BoxGeometry(.3, .1, .06), standard('Soapbox visor', '#20303c', .2, .3), helmet).position.set(0, .02, -.19)
-  } else {
-    // Bows stay ahead of the rear face: from the chase camera nothing in
-    // front of the plate can cover it, whatever angle the key has turned to.
-    // Off the centre line, clear of the roll hoop and the cab uprights.
-    const side = .2*s, at = half.z-.6
-    key = new T.Group()
-    key.name = 'Wind-up key'
-    key.position.set(side, deck+.17, at)
-    sway.add(key)
-    const post = mesh('Key post', new T.CylinderGeometry(.05, .05, .2, 8), steel, sway)
-    post.position.set(side, deck+.08, at)
-    const shaft = mesh('Key shaft', new T.CylinderGeometry(.04, .04, .4, 8).rotateX(Math.PI/2), steel, key)
-    shaft.position.z = .2
-    const bow = new T.TorusGeometry(.13, .04, 8, 18).rotateY(Math.PI/2)
-    const bows = [-.15, .15].map(y => { const m = mesh('Key bow', bow, trim, key); m.position.set(0, y, .42); return m })
-    for (const m of [post, shaft, ...bows]) m.castShadow = false
-  }
+  // The owner's decision D1: an empty remote-control toy with a wind-up key.
+  // Bows stay ahead of the rear face: from the chase camera nothing in
+  // front of the plate can cover it, whatever angle the key has turned to.
+  // Off the centre line, clear of the roll hoop and the cab uprights.
+  const beside = .2*s, at = half.z-.6
+  const key = new T.Group()
+  key.name = 'Wind-up key'
+  key.position.set(beside, deck+.17, at)
+  sway.add(key)
+  const post = mesh('Key post', new T.CylinderGeometry(.05, .05, .2, 8), steel, sway)
+  post.position.set(beside, deck+.08, at)
+  const shaft = mesh('Key shaft', new T.CylinderGeometry(.04, .04, .4, 8).rotateX(Math.PI/2), steel, key)
+  shaft.position.z = .2
+  const bow = new T.TorusGeometry(.13, .04, 8, 18).rotateY(Math.PI/2)
+  const bows = [-.15, .15].map(y => { const m = mesh('Key bow', bow, trim, key); m.position.set(0, y, .42); return m })
+  for (const m of [post, shaft, ...bows]) m.castShadow = false
 
-  // Dizzy stars: built once, hidden, shown after a hit. Only on an empty toy:
-  // stars over a seated driver's helmet would animate a dazed person, and no
-  // hit ever animates harm on a driver figure.
+  // Dizzy stars: built once, hidden, shown after a hit.
   const stars = new T.Group()
   stars.name = 'Dizzy stars'
   stars.visible = false
-  if (!seated) {
-    stars.position.y = (theme.cab ? cabTop : deck+.9)+.35
-    sway.add(stars)
-    const starMaterial = new T.MeshStandardMaterial({ name:'Soapbox stars', color:'#dff6ff', emissive:'#7fc8ff', emissiveIntensity:.6, roughness:.4 })
-    const starRing = Array.from({ length:4 }, (_, i) => [Math.cos(i*Math.PI/2)*.45, 0, Math.sin(i*Math.PI/2)*.45] as const)
-    instanced('Stars', new T.OctahedronGeometry(.11), starMaterial, starRing, stars).castShadow = false
-  }
+  stars.position.y = (theme.cab ? cabTop : deck+.9)+.35
+  sway.add(stars)
+  const starMaterial = new T.MeshStandardMaterial({ name:'Soapbox stars', color:'#dff6ff', emissive:'#7fc8ff', emissiveIntensity:.6, roughness:.4 })
+  const starRing = Array.from({ length:4 }, (_, i) => [Math.cos(i*Math.PI/2)*.45, 0, Math.sin(i*Math.PI/2)*.45] as const)
+  instanced('Stars', new T.OctahedronGeometry(.11), starMaterial, starRing, stars).castShadow = false
 
   // since: time from the latest hit (stars). age: time from the latest hit
   // that rocked the toy. phase: the rocking clock, kept through a re-hit so
@@ -332,7 +311,7 @@ export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
     if (!(dt >= 0) || !Number.isFinite(dt)) return
     const pace = Number.isFinite(speed) ? speed : 0
     for (const w of wheels) w.rotation.x -= pace*dt/wheelRadius
-    if (key) key.rotation.z += pace*dt*.6
+    key.rotation.z += pace*dt*.6
     since += dt
     age += dt
     hop += dt
@@ -340,7 +319,7 @@ export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
     // A pile-up of hits keeps the stars off once they have shown for the limit.
     overlay = since < dizzy ? overlay+dt : 0
     const shown = since < dizzy && overlay <= overlayLimit
-    stars.visible = shown && !seated
+    stars.visible = shown
     if (shown && motion) stars.rotation.y += dt*4
     if (!motion || age >= upright) {
       sway.rotation.set(0, 0, 0)
@@ -370,5 +349,5 @@ export function makeSoapbox(car:Car, options:SoapboxOptions = {}):Soapbox {
     })
     for (const item of seen) item.dispose()
   }
-  return { root, theme, radius, mass, seated, axle:.7*s, hit, update, dispose }
+  return { root, theme, radius, mass, axle:.7*s, hit, update, dispose }
 }

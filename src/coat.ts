@@ -58,7 +58,6 @@ export interface Washable {
   polish(part: number, at: T.Vector3, r?: number): Done
   finish(part: number, from: T.Vector3, speed?: number): void
   clean(part: number): void
-  help(part: number, strength: number): void
   update(dt: number): void
 }
 
@@ -91,7 +90,6 @@ export class Coat implements Washable {
   readonly toRest = new T.Matrix4()
   private film: T.WebGLRenderTarget[] = []
   private readonly fall?: T.WebGLRenderTarget
-  private readonly place: T.WebGLRenderTarget
   private readonly at: Float32Array
   private readonly up: Float32Array
   private readonly amount: Float32Array
@@ -102,7 +100,7 @@ export class Coat implements Washable {
   private readonly mesh: T.Mesh
   private readonly groups: { start: number, count: number, materialIndex: number }[] = []
   private readonly rows: { start: number, count: number, materialIndex: number }[]
-  private readonly m: Record<'dirt' | 'film' | 'paint' | 'seal' | 'start' | 'art' | 'fall' | 'where', T.ShaderMaterial | undefined>
+  private readonly m: Record<'dirt' | 'film' | 'paint' | 'seal' | 'start' | 'art' | 'fall', T.ShaderMaterial | undefined>
   private readonly run?: FullScreenQuad
   private begun = false
   private awake = 0
@@ -161,7 +159,6 @@ export class Coat implements Washable {
     const mips = { generateMipmaps: true, minFilter: T.LinearMipMapLinearFilter, magFilter: T.LinearFilter, anisotropy: 8 }
     this.dirt = target(size, mips)
     if (o.paint) this.paint = target(size, mips)
-    this.place = target(half, { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter })
     if (o.film !== false) {
       this.fall = target(half, { minFilter: T.NearestFilter, magFilter: T.NearestFilter })
       this.film = [0, 1].map(() => target(half, { type: T.HalfFloatType }))
@@ -169,7 +166,6 @@ export class Coat implements Washable {
     const u = this.uniforms, shared = { coatTile: u.coatTile, coatWide: u.coatWide }
     u.coatMap.value = this.dirt.texture
     u.coatPaint.value = this.paint?.texture ?? null
-    u.coatPlace.value = this.place.texture
     u.coatFilm.value = this.film[0]?.texture ?? null
     const brushed = () => ({ ...shared, brushNow: { value: new T.Matrix4() }, brushWas: { value: new T.Matrix4() }, brushFrom: { value: new T.Vector4() }, brushHow: { value: new T.Vector3() }, amount: { value: new T.Vector4() }, more: { value: new T.Vector4() }, dirt: { value: this.dirt.texture } })
     const flat = { depthTest: false, depthWrite: false, toneMapped: false, side: T.DoubleSide } as const
@@ -216,7 +212,6 @@ export class Coat implements Washable {
           way = length(way) > 1e-6 ? normalize(way) : vec2(0.);
           gl_FragColor = vec4(way*.5 + .5,steep,1.);
         }`, shared) : undefined,
-      where: pass('uniform float part; void main() { gl_FragColor = vec4(rest,part + 1.); }', { ...shared, part: { value: 0 } }),
     }
     if (this.film.length) this.run = new FullScreenQuad(new T.ShaderMaterial({ ...flat, blending: T.NoBlending, uniforms: { film: { value: null }, fall: { value: this.fall!.texture }, coatTile: u.coatTile, coatWide: u.coatWide, dt: { value: 0 }, texel: { value: 1 / half } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy,0.,1.); }',
@@ -374,7 +369,7 @@ export class Coat implements Washable {
   private readonly rag = newBrush()
   /** A last bit that no jet reaches goes by itself, in the thing's own space. */
   polish(part: number, at: T.Vector3, r = .5) { return this.stroke(ball(this.rag, at, r), 1, { take: [2, 2, 2, 2] }, part) }
-  /** The rest of a part goes by itself: a ring runs out from a place, takes everything along and leaves it glittering. */
+  /** The rest of a part goes by itself: clean spreads from a place and takes everything along. */
   finish(part: number, from: T.Vector3, speed = 7) {
     const row = this.parts[part]
     if (!row || row.done) return
@@ -391,27 +386,19 @@ export class Coat implements Washable {
     row.done = true; row.left = 0
     for (const c of this.cells) if (c.part === part) { c.left = 0; this.amount.fill(0, 4 * c.first, 4 * (c.first + c.count)) }
   }
-  /** What is left of this part glows, 0 to 1. */
-  help(part: number, strength: number) { this.uniforms.coatLit.value.z = part; this.uniforms.coatLit.value.w = strength }
   get washing() { return this.waves.length > 0 }
 
   update(dt: number) {
     this.root.updateWorldMatrix(true, false)
     this.toWorld.copy(this.root.matrixWorld)
     this.toRest.copy(this.toWorld).invert()
-    const { coatNow, coatRing, coatLit } = this.uniforms
-    coatNow.value += dt
+    this.uniforms.coatNow.value += dt
     this.owed = Math.min(this.owed + dt, .1)
     this.awake = Math.max(0, this.awake - dt)
     this.foams = Math.max(0, this.foams - dt)
-    coatLit.value.y = Math.max(0, coatLit.value.y - dt * .55)
-    if (!this.waves.length && !coatLit.value.y) coatRing.value.w = -1
     const wave = this.waves[0]
     if (!wave || !dt) return
     wave.r += wave.speed * dt * (1 + wave.r * .12)
-    coatRing.value.set(wave.at.x, wave.at.y, wave.at.z, wave.r)
-    coatLit.value.x = wave.part
-    coatLit.value.y = 1
     const op = this.op('wave', undefined, -1, wave.part), s = 1 / wave.r
     op.b.now.set(s, 0, 0, -wave.at.x * s, 0, s, 0, -wave.at.y * s, 0, 0, s, -wave.at.z * s, 0, 0, 0, 1)
     op.b.was.copy(op.b.now)
@@ -441,7 +428,7 @@ export class Coat implements Washable {
     if (op.kind !== 'paint') m.blendEquation = m.blendEquationAlpha = way
   }
   private work(r: T.WebGLRenderer) {
-    const { m, dirt, paint, place } = this
+    const { m, dirt, paint } = this
     if (!this.begun) {
       this.begun = true
       coatTile.bake(r)
@@ -458,7 +445,6 @@ export class Coat implements Washable {
       all(dirt, m.start!)
       if (paint) all(paint, m.art!)
       if (this.fall) all(this.fall, m.fall!)
-      all(place, m.where!)
       for (const f of this.film) { r.setRenderTarget(f); r.clear(true, false, false) }
       r.setClearColor(was, alpha)
       // Every program once, behind the loading card.
@@ -496,7 +482,7 @@ export class Coat implements Washable {
   }
   dispose() {
     this.free()
-    for (const t of [this.dirt, this.paint, this.fall, this.place, ...this.film]) t?.dispose()
+    for (const t of [this.dirt, this.paint, this.fall, ...this.film]) t?.dispose()
     for (const m of Object.values(this.m)) m?.dispose()
     this.run?.material.dispose()
     this.run?.dispose()

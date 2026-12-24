@@ -92,10 +92,6 @@ def half(a):
 def shrink(a, n):
     while a.shape[0] > n: a = half(a)
     return a
-def norm01(a, low=.5, high=99.5):
-    p, q = np.percentile(a[::7, ::7], (low, high)); return np.clip((a - p) / max(q - p, 1e-9), 0, 1).astype(F)
-
-
 def png(path, a):
     b = np.clip(a * 255 + .5, 0, 255).astype(np.uint8); h, w = b.shape[:2]
     raw = np.empty((h, 1 + w * 3), np.uint8); raw[:, 0] = 1; raw[:, 1:4] = b[:, 0]; raw[:, 4:] = (b[:, 1:].astype(np.int16) - b[:, :-1]).astype(np.uint8).reshape(h, -1)

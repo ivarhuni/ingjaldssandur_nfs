@@ -112,3 +112,18 @@ test('identical names and exact ties keep P1 and P2 distinct without interpretin
   assert.equal(html.match(/A &amp; &lt;button&gt;Ö&lt;\/button&gt;/g)?.length,4)
   for (const seat of [0,1])assert.ok(players[seat].includes('P'+(seat+1)))
 })
+
+test('whoever put the pad away has a place and no time, and hears no word about it',()=>{
+  for (const language of ['is','en'] as const) for (const away of [0,1]) {
+    setLanguage(language)
+    const r = race()
+    r.racers[away].finished = null
+    r.racers[away].distance = 812
+    const html = splitResults(r,undefined,undefined,pair), {players,field} = board(html)
+    assert.ok(players[away].includes(placeName(12)) && players[away].includes('<span></span>'))
+    assert.ok(players[1-away].includes(placeName(1)))
+    assert.equal(field.length,12)
+    assert.doesNotMatch(html,/ m eftir| m left|null|NaN|DNF/)
+    assert.ok(html.includes(language==='is'?'Vel ekið!':'Well driven!'))
+  }
+})

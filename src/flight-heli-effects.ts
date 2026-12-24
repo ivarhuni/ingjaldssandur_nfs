@@ -5,7 +5,7 @@ import { terrainFor } from './terrain-height'
 import { pivot, tau } from './story-machinery-parts'
 
 // Þyrlubjörgun's effects (spec heli 11.3): the rotor wash spreading over
-// sand, water and grass under a low helicopter, the grass flattened in a
+// water under a low helicopter, the grass flattened in a
 // widening ring and a gold shock ring at touchdown. None adds a light.
 
 const gold=0xffd23f
@@ -63,13 +63,11 @@ export function heliEffects(ctx:FieldContext,p:FlightPlay) {
   return (time:number)=>{
     const {phase}=p
     eye.set(p.x,p.y+2,p.z)
-    // Wash: a ring of soft puffs racing out under a low rotor, tinted by
-    // what lies below.
-    const h=p.height,strength=phase==='drive'||phase==='outro'?(1-T.MathUtils.smoothstep(h,4,30))*T.MathUtils.smoothstep(p.rotor,.4,.8):0
+    // Wash: a ring of soft puffs racing out under a low rotor, over water only.
+    const h=p.height,strength=(phase==='drive'||phase==='outro')&&land.wet(p.x,p.z)?(1-T.MathUtils.smoothstep(h,4,30))*T.MathUtils.smoothstep(p.rotor,.4,.8):0
     wash.count=strength>.02?24:0
     if(wash.count) {
-      const wet=land.wet(p.x,p.z),sand=land.sand(p.x,p.z)
-      ;(wash.material as T.MeshBasicMaterial).color.setHex(wet?0xeaf8ff:sand>.5?0xf1dfb6:0x9a9a7a)
+      ;(wash.material as T.MeshBasicMaterial).color.setHex(0xeaf8ff)
       ;(wash.material as T.MeshBasicMaterial).opacity=.55*strength
       for(let i=0;i<24;i++) {
         const a=i/24*tau+time*.4,age=(time*.9+i*.37)%1

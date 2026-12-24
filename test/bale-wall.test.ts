@@ -4,7 +4,7 @@ import test from 'node:test'
 import { BaleWall, clearOf } from '../src/bale-wall'
 import { baleHalf, WallField, wallStacks } from '../src/bale-wall-field'
 import { courseCard } from '../src/course-cards'
-import { acts, lapOf, placesOn } from '../src/course-acts'
+import { placesOn } from '../src/course-acts'
 import { impacts, type Impact } from '../src/impact-events'
 import { withOpenSides } from '../src/open-track'
 import { bodyHalf, edgeReach } from '../src/piece-pop'
@@ -29,15 +29,6 @@ test('every raced course has its wall: on open road that is nearly straight, jus
     for (const p of courseCard(track)?.pieces ?? []) assert.ok(place.wall < p.start - 8 || place.wall > p.start + p.span + 8, track.id + ' ' + p.id)
     for (const arc of rampArcs(track)) assert.ok(place.wall < arc.start || place.wall > arc.end + 40, track.id + ' has cars in the air there')
   }
-})
-
-test('the same road, another story each lap: the wall always, the sheep on the lap before the last, the rest at the end', () => {
-  assert.deepEqual(acts(1, 3), ['wall'])
-  assert.deepEqual(acts(2, 3), ['wall', 'flock'])
-  assert.ok(acts(3, 3).includes('giant') && acts(3, 3).includes('barn'))
-  assert.ok(acts(1, 2).includes('flock'))
-  assert.equal(lapOf(-20, 1000), 1)
-  assert.equal(lapOf(2400, 1000), 3)
 })
 
 test('there is no way round it: the taped bales close the road from edge to edge, and plain ones stand on level grass', () => {

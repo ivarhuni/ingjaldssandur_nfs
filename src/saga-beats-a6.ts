@@ -32,7 +32,7 @@ const translations:Record<string,string>={
   's09-mid-2':'Fálki is taking the sled up to the pass. Hold on tight!',
   's09-mid-3':'I wrote three songs while I waited!',
   's09-mid-4':'Gauja and I will light your way down. Follow the torches!',
-  'visa-ghost-sigurvins':'Evening walks the ancient dale, my guitar is ringing. Cold the glow around the hall: maybe it wants cream!',
+  'bonfire-outro-1':'Kolla’s song? I know that one! Baa-aa-aa!',
 }
 function subtitle(ctx:FieldContext,id:string,onRoad=false){
   const clip=storyVoiceClips[id],host=ctx.hud.parentElement
@@ -46,12 +46,8 @@ function subtitle(ctx:FieldContext,id:string,onRoad=false){
   box.append(name,words)
   box.hidden=true
   host.append(box)
-  const lyrics=tr(translations[id],clip.text).split(/(?<=\.) (?=Köld|Cold)/)
-  return {frame(age:number){
-    box.hidden=age<0||age>clip.duration+.14
-    const next=lyrics[lyrics.length>1&&age>clip.duration*.52?1:0]
-    if(words.textContent!==next)words.textContent=next
-  },remove:()=>box.remove()}
+  words.textContent=tr(translations[id],clip.text)
+  return {frame(age:number){box.hidden=age<0||age>clip.duration+.14},remove:()=>box.remove()}
 }
 
 type Draw=(t:number,eye:T.Vector3,aim:T.Vector3)=>number
@@ -59,7 +55,7 @@ type Unit=Required<Pick<BeatContext,'field'|'ctx'|'say'>>
 
 // A beat borrows the mission's field. It neither replaces its camera after
 // the cut nor advances its physics while the cast have the floor.
-function interlude({ctx,field,say}:Unit,ready:()=>boolean,length:number,cue:string,make:(root:T.Group)=>Draw,delay=0) {
+function interlude({ctx,field,say}:Unit,ready:()=>boolean,length:number,cue:string,make:(root:T.Group)=>Draw,delay=0,after?:()=>void) {
   const root=pivot(ctx.root,cue),eye=new T.Vector3(),aim=new T.Vector3()
   root.visible=false
   const show=make(root),line=subtitle(ctx,cue)
@@ -72,6 +68,7 @@ function interlude({ctx,field,say}:Unit,ready:()=>boolean,length:number,cue:stri
     if(!started||!root.visible)return
     field.sagaBusy=root.visible=false
     ctx.hud.hidden=hidden
+    after?.()
   }
   field.dispose=()=>{release();dispose()}
   field.advance=()=>started&&!done?release():advance()
@@ -141,7 +138,7 @@ function missingBulbs(unit:Unit) {
   },.42)
 }
 
-const verseAt=3.84
+const songAt=.3
 function host(parent:T.Group,ground:FieldContext['ground'],x:number,z:number) {
   const cast=new Company(['sigurvins'],ground)
   const at=cast.path('sigurvins',{x,z,yaw:.1})
@@ -150,40 +147,51 @@ function host(parent:T.Group,ground:FieldContext['ground'],x:number,z:number) {
   const bale=new Parts()
   bale.box(0xc3974e,[1.12,.56,.58],[x,ground(x,z)+.28,z-.11],.07)
   bale.finish(parent,'Sæti')
-  return (t:number,from:number)=>cast.play('sigurvins',t,[{do:'strum',t:from,dur:9}],{blocking:at,seat:seats.bale,voice:t>from?.72:0})
+  return (t:number,from:number,until=Infinity)=>cast.play('sigurvins',t,[{do:'strum',t:from,dur:9}],{blocking:at,seat:seats.bale,voice:t>from&&t<until?.72:0})
 }
 
 function threeNotes(unit:Unit) {
-  const {ctx,field}=unit,{story}=field as Story
+  const {ctx,field}=unit,page=field as Story,{story}=page
   const {ground}=ctx
-  interlude(unit,()=>story.phase==='outro'&&story.lineIndex>0,12.35,'visa-ghost-sigurvins',root=>{
+  // The song the child has just played.
+  const song={seconds:6.4},answer='bonfire-outro-1',said=songAt+(storyVoiceClips[answer]?.duration??0)
+  ctx.prepareCue?.('strum',song)
+  // After the greeting with the cocoa he knows the song the child chose and plays it by the fire. That is the end of the evening.
+  interlude(unit,()=>story.phase==='outro'&&story.lineIndex>=0,7.35,answer,root=>{
     const x=-687,z=-710,y=ground(x,z),sing=host(root,ground,x,z)
     const logi=new Company(['logi'],ground)
     const bales=new Parts()
-    for(const offset of [-3.9,-2.4])bales.box(0xbd894f,[1.25,.58,.58],[x+offset,ground(x+offset,z)+.29,z-.11],.067)
+    bales.box(0xbd894f,[1.25,.58,.58],[x-2.4,ground(x-2.4,z)+.29,z-.11],.067)
     bales.finish(root,'Hálmbaggar')
-    const light=new T.PointLight(0xff792d,25,10)
-    light.position.set(x-1.6,y+1.24,z+2.2)
-    root.add(logi.root,light)
-    let next=0,echo=false
+    root.add(logi.root)
+    // The lamp of the bonfire shines on the two of them, from the left. A lamp of
+    // their own would change the light count, and every program of the valley with it.
+    const light=ctx.root.getObjectByName('Heim · firelight') as T.PointLight|undefined
+    const path=logi.path('logi',{x:x-2.4,z,yaw:.66})
+    let playing=false,seen=0
     return (t,eye,aim)=>{
-      if(!echo){ctx.sceneCue?.('ghost',{gain:.21,pan:-.66});echo=true}
-      if(t>=verseAt+next*.99&&next<9){
-        const note=[50,55,57,50][next++%4]
-        ctx.sceneCue?.('strum',{gain:.39,notes:[note,note+7,note+16]})
+      // The fire behind them burns on.
+      page.live(t-seen)
+      seen=t
+      if(t>=songAt&&!playing){
+        playing=true
+        ctx.sceneCue?.('strum',song)
       }
-      sing(t,verseAt)
-      const shift=smooth(t,2.03,3.65),lx=x-3.9+1.5*shift
-      const path=logi.path('logi',{x:lx,z,yaw:.66})
-      logi.play('logi',t,[{do:'shrug',t:2.21,dur:.78}],{blocking:path,seat:seats.bale})
-      light.intensity=28+3*Math.sin(t*11)+2*Math.cos(t*18)
-      // Frame both listeners by the left firelight. Leave room for
-      // Logi to scoot along the bales without panning away from them.
-      eye.set(x-1.5,y+1.46,z+8.1-.43*smooth(t,2.2,11.6))
+      sing(t,songAt,said)
+      logi.play('logi',t,[],{blocking:path,seat:seats.bale})
+      // Far to their left, so that it lies evenly on them and on the snow and makes no bright spot anywhere.
+      light?.position.set(x-14,y+4.5,z+14)
+      if(light)light.intensity=1000+55*Math.sin(t*11)+36*Math.cos(t*18)
+      // The singer and his listener by the firelight on their left.
+      eye.set(x-1.5,y+1.46,z+8.1-.43*smooth(t,0,7.35))
       aim.set(x-2.85,y+1.14,z+.42)
       return 45
     }
-  },verseAt)
+  },songAt,()=>{
+    story.close()
+    // And its lamp is back over it.
+    page.live(0)
+  })
 }
 
 function airlift({ctx,field,say}:BeatContext) {
@@ -283,7 +291,8 @@ function shelter(unit:Unit) {
   }
   // After a film of their own only: the flight that brings them here has the
   // lens, and it would show nothing but the floor of this room from below.
-  if(!ctx.kit?.house.arrive)interlude(unit,()=>true,6,'s09-mid-3',root=>{
+  // Whoever comes back in the middle of the ride drives on at once.
+  if(!ctx.kit?.house.arrive&&!play.target)interlude(unit,()=>true,6,'s09-mid-3',root=>{
     // Use a level cutaway high enough to clear the mountainside at
     // every corner. The host and radio then share the same floor.
     const x=run.x+8,z=run.z-5,y=ground(x,z)+14,play=host(root,()=>y,x,z)
@@ -333,6 +342,8 @@ function pickUp({field,ctx}:BeatContext) {
 export const beatsA6:SagaUnit={
   events:{'rung-3':'duel'},
   beats:[
+    // His challenge before the duel in the snow.
+    {mission:'rung-3',moment:'intro',cue:'s08-mid-1'},
     {mission:'feed',moment:'intro',run:pickUp},
     {mission:'christmas',moment:'intro',run:loaded(missingBulbs)},
     {mission:'bonfire',moment:'intro',run:loaded(threeNotes)},
@@ -341,5 +352,5 @@ export const beatsA6:SagaUnit={
     {mission:'sled',moment:'step',step:1,cue:'s09-mid-4'},
     {mission:'gudnabud',moment:'ready',cue:'s09-mid-5'},
   ],
-  relief:[{scene:'bonfire',at:0,relief:verseAt},{scene:'s08-end',at:10.4,relief:10.9}],
+  relief:[{scene:'s08-end',at:10.4,relief:10.9}],
 }

@@ -96,20 +96,15 @@ test('only the newly delivered rack settles, including the last one, and pausing
   for(const hz of [60,120])assert.deepEqual(drive(hz),reference)
 })
 
-test('no late toss on a checkpoint, page replay, skip, recovery or reduced motion',()=>{
+test('no late toss on a checkpoint, skip, recovery or reduced motion',()=>{
   const checkpoint=JSON.stringify({active:{id:'feed',step:1,target:1}})
-  for(const reason of ['checkpoint','page','skip','recovery','still']) {
+  for(const reason of ['checkpoint','skip','recovery','still']) {
     const {story,hay,draw,run}=setup(reason!=='still',reason==='checkpoint'?checkpoint:undefined)
     const rest=hay.instanceMatrix.array.slice()
     if(reason!=='checkpoint') {
       story.phase='drive'
       story.step=1
       draw(.01)
-      if(reason==='page') {
-        assert.ok(story.replayPage())
-        draw(.01)
-        story.game=undefined
-      }
       story.target=1
       draw(reason==='skip'?0:.08)
       if(reason==='recovery') {

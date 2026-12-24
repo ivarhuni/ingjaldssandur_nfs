@@ -6,10 +6,6 @@ from surf import *
 from mesh import *
 
 
-def merge(*xs):
-    return np.unique(np.round(np.concatenate([np.atleast_1d(x) for x in xs]), 6))
-
-
 def region(outline, axes):
     """Signed distance to a closed outline drawn over two of the axes."""
     r = Region(outline)

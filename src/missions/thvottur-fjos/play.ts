@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { missionKit, type KitShot } from '../../mission-kit'
+import { turnViews } from '../../mission-cut'
 import type { FieldContext } from '../../field'
 import type { Drive } from '../../types'
 import type { MissionField } from '../mission'
@@ -9,7 +10,7 @@ import { dirts, type Dirt } from '../../coat-look'
 import { SoftCoat, softCoat } from '../../coat-soft'
 import { Suds } from '../../coat-suds'
 import { Bathers, calfRow, calfWay } from '../../coat-herd'
-import { Crew, both, byItself, lineAgain, still } from '../../coat-crew'
+import { Crew, both, byItself, lineAgain, still, type Who } from '../../coat-crew'
 import { Laundry } from '../../coat-laundry'
 import { Machine, belt, washplace } from '../../coat-machine'
 import { Puddle } from '../../coat-puddle'
@@ -34,6 +35,12 @@ const clamp = (v: number, a = 0, b = 1) => v < a ? a : v > b ? b : v
 const smooth = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t) }
 /** The middle of the slab in the valley, how long and wide it is, where the drain is, and where the car wash stands on it. */
 export const site = { x: -906.9, z: -2466.5, long: 21, wide: 11.5, drain: [2.4, 2.9], line: -1.9 } as const
+/** Where the trailer stands on the slab: its middle, and its tail. */
+const yard = { x: 8.9, z: 5.6 } as const
+/** Seconds the lens needs from one place to the next. */
+const way = 2.8
+/** Where whoever is clean stands and looks on, beside the end of the belt: the first at the far end. */
+const dry = (i: number) => -2.5 + 1.15 * i
 /** Where a brown puddle lies in the meadow. */
 const muddy = [2.9, 10.9, 2.3] as const
 const seated = /figure|rider|driver|saddle seat|aron|jói|joi|adult|junior/i
@@ -47,8 +54,6 @@ interface Stage {
   readonly line?: string
   readonly joy?: number
   finish?(): void
-  /** Bubbles go over the lens and the next part stands ready behind them. */
-  readonly wipe?: boolean
 }
 interface Thing { root: T.Group, coat: SoftCoat, suds: Suds }
 
@@ -77,7 +82,8 @@ class BathDay implements MissionField {
   private t = 0
   private clock = 0
   private party = 0
-  private changing = false
+  /** The way of the lens to the next place: 0 where it left, 1 there. */
+  private trip = 1
   private soft = 0
   private fresh = true
   private awake = false
@@ -87,6 +93,9 @@ class BathDay implements MissionField {
   private readonly gaze = V()
   private readonly eyeGoal = V()
   private readonly gazeGoal = V()
+  private readonly left = { eye: V(), aim: V(), fov: 50 }
+  private readonly want = { eye: this.eyeGoal, aim: this.gazeGoal, fov: 50 }
+  private readonly now = { eye: this.eye, aim: this.gaze, fov: 50 }
   private readonly fov = new Spring(50, 30, 11)
   private readonly v = V()
   private readonly w = V()
@@ -102,7 +111,6 @@ class BathDay implements MissionField {
     const { root } = ctx
     this.kit = missionKit(ctx)
     this.kit.words(words)
-    this.kit.wipes('bubbles')
     let top = -Infinity
     for (let i = -4; i <= 4; i++) for (let j = -2; j <= 2; j++) top = Math.max(top, ctx.ground(site.x + i * site.long / 8, site.z + j * site.wide / 4))
     this.top = top += .06
@@ -112,7 +120,7 @@ class BathDay implements MissionField {
     const slab = this.place = washplace(site.long, site.wide, site.drain)
     slab.position.set(site.x, top, site.z)
     const crew = this.crew = new Crew(ctx, this.floor, ['lance', 'foamer'])
-    this.yard = new Yard((x, z) => { const u = x - site.x, v = z - site.z; return Math.abs(u) < site.long / 2 && Math.abs(v) < site.wide / 2 ? top : ctx.ground(x, z) - .03 }, { x: site.x, z: site.z, size: site.long + 1, drain: site.drain, fall: .010, rough: .004, silt: 0x5a432c, soak: .04 })
+    this.yard = new Yard((x, z) => { const u = x - site.x, v = z - site.z; return Math.abs(u) < site.long / 2 && Math.abs(v) < site.wide / 2 ? top : ctx.ground(x, z) - .03 }, { x: site.x, z: site.z, size: site.long + 1, drain: site.drain, fall: .010, rough: .004, silt: 0x5a432c, soak: .3 })
     for (const w of crew.washers) { w.crumbs = [[0x4a3521, 0x2f2115], [0x6d5a42, 0x57462f]]; w.onWater = (at, slope, much, dirt, soap) => this.yard.pour(at.x + slope.x * .35, at.z + slope.z * .35, .42, much * 5, clamp(dirt * 2.4), soap * .55) }
     this.L(0, 0, site.line, this.machine.root.position)
     this.laundry = new Laundry(this.floor, [12.6, 15.2, 17.8].map((x, i) => ({ x: site.x + x, z: site.z + 1.2 + i * .3, yaw: Math.PI / 2, long: 4.4 })))
@@ -126,7 +134,7 @@ class BathDay implements MissionField {
     }
     const tractor = parkedMassey(true) ?? box(4.4, 2.6, 2.3, 0xd51c29)
     this.massey = wash(tractor, 'Massey on bath day', .085, (x, y, z) => { const n = noise(x, y, z); return [clamp(1.25 - y * .52 + .55 * (n - .5) + (y < 1.1 ? .35 : 0)), .75 + .25 * n] }, 900)
-    const { root: wagon } = sheepTrailer()
+    const { root: wagon } = sheepTrailer({ hatch: -1, ramp: false })
     this.tow.add(wagon)
     try {
       const { root: quad } = makeTrailVehicle('quad', ctx.car, ctx.tune(ctx.car)), people: T.Object3D[] = []
@@ -136,7 +144,7 @@ class BathDay implements MissionField {
       this.tow.add(quad)
     } catch { /* a test has no garage */ }
     // Only the side that somebody can reach, and the roof over it. The quad before it is clean: one thing to wash.
-    this.trailer = wash(this.tow, 'Trailer and quad on bath day', .075, (x, y, z, _nx, ny) => { const n = noise(x, y, z); return z < -5.6 || x < -.15 || x < .40 && ny < .25 ? [0, 0] : [clamp(.95 + .5 * n - Math.max(0, y - 1.9) * .5), 1] }, 800, m => /hey|Lukt/.test(m.name) || m.material instanceof T.MeshBasicMaterial && m.material.transparent)
+    this.trailer = wash(this.tow, 'Trailer and quad on bath day', .075, (x, y, z, _nx, ny) => { const n = noise(x, y, z); return z < -5.6 || x > .15 || x > -.40 && ny < .25 ? [0, 0] : [clamp(.95 + .5 * n - Math.max(0, y - 1.9) * .5), 1] }, 800, m => /hey|Lukt/.test(m.name) || m.material instanceof T.MeshBasicMaterial && m.material.transparent)
     // Two of the red one's colours and one white: a child points at "hers" at once.
     const legs = (x: number, y: number, z: number): readonly [number, number] => { const n = noise(x * 2, y * 2, z * 2); return [clamp(1.35 - y * 1.15 + .7 * (n - .5)), clamp(1.2 - y * .5)] }
     this.calves = Bathers.of('calf', calfWay, [calfRow('red'), calfRow('pied'), calfRow('white')], { need: legs, dirt: [{ ...thick, relief: .012 }, { ...old, cover: .7 }], hold: [.35, .5], cell: .045, suds: 900, bubble: 1.05 })
@@ -153,9 +161,11 @@ class BathDay implements MissionField {
   /** Where everybody waits for his turn. */
   private home() {
     this.L(-14.5, 0, -5.5, this.massey.root.position); this.stand(this.massey.root); this.massey.root.rotation.y = -Math.PI / 2 - .25
-    this.L(-18.5, 0, 8.6, this.tow.position); this.stand(this.tow); this.tow.rotation.y = -Math.PI / 2 + .2
+    // The trailer waits at the end of the slab, where it will be washed. Nothing has to be moved for it.
+    this.L(yard.x, 0, yard.z, this.tow.position); this.stand(this.tow); this.tow.rotation.y = 0
     this.calves?.beasts.forEach((b, i) => { this.set(b, -11.8 - i * 1.5, 2.2 - i * .9, 1.2) })
-    if (this.ram) this.set(this.ram.beasts[0], -17.6, 8.3, 1.5)
+    // Nobody knows yet who sits in the trailer.
+    if (this.ram) this.ram.root.visible = false
   }
   private stand(o: T.Object3D) { o.position.y = this.floor(o.position.x, o.position.z) }
   private set(b: { x: number, z: number, yaw: number, fresh: boolean, vx: number, vz: number }, x: number, z: number, yaw: number) { b.x = site.x + x; b.z = site.z + z; b.yaw = yaw; b.vx = b.vz = 0; b.fresh = true }
@@ -197,7 +207,8 @@ class BathDay implements MissionField {
   // ---------- parts ----------
   advance() {}
   skipTo(part: number) {
-    this.kit.cuts.leave()
+    // Whoever comes back later does not hear the film's line again.
+    this.kit.cuts.leave(); this.kit.host.hush()
     for (let k = 0; k < part - 1; k++) this.stages[k].settle()
     this.start(clamp(part - 1, 0, this.stages.length - 1), true)
   }
@@ -205,11 +216,13 @@ class BathDay implements MissionField {
     const { crew } = this
     this.part = Math.min(k, this.stages.length - 1)
     this.laps[this.part] = this.clock
-    this.t = 0; this.party = 0; this.soft = 0; this.changing = false; this.knows = false
+    this.t = 0; this.party = 0; this.soft = 0; this.knows = false
+    this.trip = jumped ? 1 : 0; this.left.eye.copy(this.eye); this.left.aim.copy(this.gaze); this.left.fov = this.fov.x
     // Whoever does nothing at all need not wait again at every step.
     if (crew.idle < byItself) crew.idle = 0
-    for (const h of crew.hands) h.mood = 'work'
-    for (const w of crew.washers) { w.power = w.spread = 1; w.least = .008; w.lo = -1; w.hi = 1 }
+    for (const h of crew.hands) { h.mood = 'work'; h.leans = false }
+    this.machine.held = false
+    for (const w of crew.washers) { w.power = w.spread = 1; w.mist = .5; w.least = .008; w.lo = -1; w.hi = 1 }
     this.kit.guide.clear()
     if (jumped) crew.carry[0] = crew.carry[1] = undefined
     this.stages[this.part].enter(jumped)
@@ -219,7 +232,8 @@ class BathDay implements MissionField {
     const stage = this.stages[this.part]
     stage.finish?.()
     this.sound?.hit('ding')
-    for (const h of this.crew.hands) h.mood = 'cheer'
+    for (const h of this.crew.hands) { h.mood = 'cheer'; h.leans = false }
+    this.machine.held = false
     this.party = stage.joy ?? 1.6
     this.kit.guide.clear()
   }
@@ -273,7 +287,7 @@ class BathDay implements MissionField {
         from.copy(massey.root.position)
         this.ride = { x: -4.2, v: 0, way: 1, passes: 0 }
         crew.washers[0].use(undefined); crew.washers[1].use('foamer')
-        crew.go(0, site.x + machine.button.x + .1, site.z + site.line + machine.button.z + .85)
+        this.atButton(0)
         crew.go(1, site.x - 3.4, site.z + 2.3)
         asked = false
       },
@@ -281,8 +295,9 @@ class BathDay implements MissionField {
       update: dt => {
         const { wish } = crew
         this.spot.copy(machine.button).add(machine.root.position)
-        crew.look[0].copy(this.spot)
+        crew.look[0].copy(massey.root.position).y += 1.3
         const on = clamp(wish.press * 1.1), before = machine.spin
+        this.lean(0, on > .1 && this.awake)
         machine.spin += (on - machine.spin) * (1 - Math.exp(-dt * 4))
         if (on > .5 && before < .06) { machine.push(); this.sound?.hit('click', 1, 1); this.sound?.hit('whoosh', 1, 1) }
         this.press('massey', this.there)
@@ -307,7 +322,7 @@ class BathDay implements MissionField {
         const inside = clamp((2.75 - Math.abs(ride.x)) / .5)
         machine.close += (inside - machine.close) * (1 - Math.exp(-dt * 5)); machine.reach = 1.22
         machine.low += (3.02 + .10 * (1 - inside) - .24 * inside * clamp((2.0 - Math.abs(ride.x - .2)) / .4) - machine.low) * (1 - Math.exp(-dt * 5))
-        const soap = ride.passes === 0 ? 1 : 0, got = massey.coat.stroke(onto(machine.slab(.6), massey.coat.toWorld, massey.coat.toRest, own2), dt, { take: [1.35 * machine.spin * (soap ? .75 : 1.5), 2.0 * machine.spin, 0, 0], foam: soap * 2.6 * machine.spin, water: 1.5 * machine.spin, rinse: (1 - soap) * 4 * machine.spin })
+        const soap = ride.passes === 0 ? 1 : 0, got = massey.coat.stroke(onto(machine.slab(.6), massey.coat.toWorld, massey.coat.toRest, own2), dt, { take: [1.35 * machine.spin * (soap ? .75 : 1.5), 2.0 * machine.spin, 0, 0], foam: soap * .28 * machine.spin, water: 1.5 * machine.spin, rinse: (1 - soap) * 4 * machine.spin })
         this.washed += got.all
         this.rub(dt, machine.spin, 2.4, 1.3, got.all, soap)
         // The other one soaps it from the side.
@@ -316,7 +331,6 @@ class BathDay implements MissionField {
         crew.goal[1].set(site.x + clamp(ride.x - 1.4, -5, 3), 0, site.z + 2.4)
         crew.work(1, dt, crew.help, [massey.coat], f, .7)
         const share = massey.coat.share()
-        massey.coat.help(0, crew.idle > 6 ? .8 : 0)
         // Clean: it rides out to the front by itself and is seen whole.
         done ||= share > .945
         return done && ride.x > 2.7
@@ -330,100 +344,122 @@ class BathDay implements MissionField {
       },
     }
   }
-  private parkMassey() { const { root } = this.massey; this.L(4.4, 0, -8.6, root.position); this.stand(root); root.rotation.set(0, -Math.PI / 2 - .35, 0) }
+  /** Where it dries: at the other end of the slab, with its face to whoever comes. */
+  private parkMassey() { const { root } = this.massey; this.L(-8.5, 0, -2.0, root.position); this.stand(root); root.rotation.set(0, Math.PI + .35, 0) }
+  /** Whoever wants a shower stands in the row along the belt, the calves first: two are seen whole, the others wait beside the picture. */
+  private readonly row = (n: number) => n < 2 ? [-4.95 - 1.18 * n, .2] as const : [-6.5, 2.4 + 1.1 * (n - 2)] as const
+  private queue(b: Beast, i: number) { const [x, z] = this.row(i); this.set(b, x, z, Math.PI / 2); b.air = b.tuck = 0; b.look = b.perk = 1 }
+  /** To the red button, so near that his hand reaches it, and on the side from which both his hand and the button are seen. */
+  private atButton(i: Who) { const { button } = this.machine; this.crew.go(i, site.x + button.x - .30, site.z + site.line + button.z + .30) }
+  /** His hand lies on the button as long as it is held down, and the button stays down under it. */
+  private lean(i: Who, down: boolean) {
+    const h = this.crew.hands[i], { machine } = this
+    h.leans = machine.held = down && this.crew.near(i, .3)
+    h.button.copy(machine.button).add(machine.root.position); h.button.x -= .06; h.button.y -= .02; h.button.z += .07
+  }
 
   // ---------- part 2: a trailer nobody knows the colour of ----------
   private trailerStage(): Stage {
-    const { crew, trailer, tow, ram } = this, wall = face(V(), V(0, 0, 1), 2.45, .95), target: Target = { coat: trailer.coat, part: 0 }, his: Target = { coat: trailer.coat, part: 0, lead: V(0, 0, 1) }
-    let slow = 0, clods = 0, out = 0
+    const { crew, trailer, calves, ram } = this, wall = face(V(), V(-1, 0, 0), 2.2, .95), target: Target = { coat: trailer.coat, part: 0 }, his: Target = { coat: trailer.coat, part: 0, lead: V(0, 0, -1) }, mid = yard.z - 2.15
+    let slow = 0, clods = 0, out = 0, away = false, worked = 0
     return {
-      wipe: true,
       line: 'vf-trailer',
-      enter: () => {
-        this.parkMassey()
+      enter: jumped => {
+        away = jumped
+        if (jumped) { this.parkMassey(); calves?.beasts.forEach((b, i) => this.queue(b, i)) }
         this.machine.spin = 0; this.machine.speed = 0; this.machine.close = 0; this.machine.low = 3.02
-        tow.position.copy(this.L(-1.6, 0, 1.3)); tow.rotation.y = -Math.PI / 2
-        this.L(-.6, 1.30, 2.35, wall.at)
+        this.L(yard.x - 1, 1.30, mid, wall.at)
         for (const q of crew.washers) { q.use('lance'); q.nozzle = 1 }
         crew.washers[0].jump(.35, .4); crew.washers[1].jump(-.5, 0)
-        crew.go(0, site.x + 1.2, site.z + 5.0); crew.go(1, site.x - 1.8, site.z + 5.0)
-        slow = .35; clods = 0; out = 0
-        if (ram) this.set(ram.beasts[0], -.7, 1.3, -Math.PI / 2)
+        crew.go(0, site.x + 5.2, site.z + mid + 1.7); crew.go(1, site.x + 5.4, site.z + mid - .8)
+        slow = .35; clods = 0; out = 0; worked = 0
+        if (ram) { this.set(ram.beasts[0], yard.x - .56, mid, -Math.PI / 2); ram.root.visible = false }
         this.kit.say('vf-trailer')
       },
-      settle: () => { trailer.coat.clean(); this.away() },
+      settle: () => { trailer.coat.clean(); if (ram) ram.root.visible = true },
       update: dt => {
         const [w, h] = crew.washers, { wish } = crew
+        // Behind the lens the tractor goes to where it dries, and the calves come to wait.
+        if (!away && this.trip >= 1) { away = true; this.parkMassey(); calves?.beasts.forEach((b, i) => this.queue(b, i)) }
         this.spot.copy(w.spot)
         this.press('trailer', this.there)
-        for (const q of crew.washers) { q.power = .78; q.spread = 1; q.least = .018 }
-        w.aim(dt, wish, wall, target, .8)
+        // Whoever has nobody beside him washes broader and quicker.
+        const lone = crew.pair && crew.help < .1
+        for (const q of crew.washers) { q.power = lone ? 1.1 : .78; q.spread = lone ? 1.2 : 1; q.least = .018 }
+        w.aim(dt, wish, wall, target, lone ? 1 : .8)
         slow += (w.u - slow) * (1 - Math.exp(-dt * 1.5))
-        crew.goal[0].set(site.x - .6 + slow * 1.7 + 1.1, 0, site.z + 5.05)
+        // When the ram looks out nobody stands before him.
+        const room = out > 0
+        crew.goal[0].set(site.x + 5.2, 0, site.z + clamp(mid + slow * 1.6 + 1.1, room ? mid + 1.15 : 0, 5.5))
         crew.work(0, dt, crew.near(0, 1.6) ? wish.press : 0, [trailer.coat], wall, .8)
         // The other one has a lance of his own, always on his left.
         h.hi = Math.max(-.9, w.u - .2)
         mate.press = crew.help
         h.aim(dt, mate, wall, his, .55)
-        crew.goal[1].set(crew.goal[0].x - 2.5, 0, site.z + 4.6)
+        crew.goal[1].set(site.x + 5.5, 0, Math.min(crew.goal[0].z - 2.5, room ? site.z + mid - .9 : 1e9))
         crew.work(1, dt, crew.near(1, 1.6) ? crew.help : 0, [trailer.coat], wall, .8)
         // Whole clods come loose and fall on the slab with a slap.
         clods += (w.gone + h.gone) * 1.6
         for (; clods > 1; clods--) {
           const p = w.gone > h.gone ? w.spot : h.spot
           this.sound?.hit('slap', .7, .6)
-          for (let n = 0; n < 14; n++) crew.water.flake(p.x + (Math.random() - .5) * .7, p.y + (Math.random() - .5) * .4, p.z + .1, (Math.random() - .5) * 3, 1.5 * Math.random(), 1 + 1.6 * Math.random(), .03 + .07 * Math.random() ** 2, n % 2 ? 0x3a2b1d : 0x57432e, 14)
-          this.yard.pour(p.x, p.z + .5, .5, 1.2, 1, 0)
+          for (let n = 0; n < 14; n++) crew.water.flake(p.x - .1, p.y + (Math.random() - .5) * .4, p.z + (Math.random() - .5) * .7, -1 - 1.6 * Math.random(), 1.5 * Math.random(), (Math.random() - .5) * 3, .03 + .07 * Math.random() ** 2, n % 2 ? 0x3a2b1d : 0x57432e, 14)
+          this.yard.pour(p.x - .5, p.z, .5, 1.2, 1, 0)
         }
-        const share = trailer.coat.share()
+        // Whoever washes alone need not find every corner: after three quarters of a minute less and less is enough.
+        worked += dt * +(wish.press > .1)
+        const share = trailer.coat.share(), enough = .90 - clamp((worked - 45) * .012, 0, .3)
         // Somebody lives in there.
-        if (ram && share > .66) {
+        if (ram && share > enough - .24) {
           const b = ram.beasts[0]
-          out = Math.min(1, out + dt * 1.1)
-          b.air = .74 + .40 * smooth(out) + .05 * Math.abs(Math.sin(this.clock * 3)); b.tuck = .3
+          // Up out of the hay, and his head through the hatch.
+          out = Math.min(1, out + dt * 1.1); ram.root.visible = true
+          b.air = .45 + .50 * smooth(out) + .03 * Math.abs(Math.sin(this.clock * 3)); b.tuck = .3
           b.look = 1; b.lookX = crew.at[0].x; b.lookY = crew.at[0].y + 1; b.lookZ = crew.at[0].z; b.chew = 1; b.perk = 1
-          if (!this.told) { this.told = true; this.kit.say('vf-ram') }
+          if (out > .6 && !this.told) { this.told = true; this.kit.say('vf-ram', true) }
         }
-        trailer.coat.help(0, crew.idle > 6 ? .8 : 0)
-        return share > .90
+        return share > enough
       },
       joy: 2.8,
-      finish: () => { this.told = false; trailer.coat.finish(0, V(1, 1.2, 1), 4.2) },
+      finish: () => { this.told = false; trailer.coat.finish(0, V(-1, 1.2, -1), 4.2) },
       lens: (eye, aim) => {
-        this.L(-.1 + slow * 1.0, 1.85, 9.0, eye); this.L(-.5 + slow * 1.0, 1.15, 1.6, aim)
+        this.L(1.25, 1.85, mid + .3 + slow, eye); this.L(8.6, 1.15, mid - .1 + slow, aim)
         return 50
       },
     }
   }
-  private away() { const { tow, ram } = this; this.L(-4.5, 0, -9.4, tow.position); this.stand(tow); tow.rotation.y = -Math.PI / 2 + .15; if (ram) { ram.beasts[0].air = ram.beasts[0].tuck = 0 } }
 
   // ---------- part 3: a warm shower for three calves and a ram ----------
   private showerStage(): Stage {
     const { crew, calves, ram } = this, list = [...(calves?.beasts ?? []).map((b, i) => ({ b, coat: calves!.coats[i], tall: .62, long: .55, ram: false })), ...(ram ? [{ b: ram.beasts[0], coat: ram.coats[0], tall: .55, long: .45, ram: true }] : [])]
     const S = V(), front = face(V(), V(0, 0, 1), .6, .4), ends = [face(V(), V(0, 0, 1), .6, .4), face(V(), V(0, 0, 1), .6, .4)], rub = newBrush(), own = newBrush(), goal = V()
     let k = 0, step: 'come' | 'foam' | 'rinse' | 'shake' = 'come', since = 0, worked = 0
+    // Whether the ram has come out of the trailer.
+    let out = false
     const turn = (s: typeof step) => { step = s; since = worked = 0 }
     return {
-      wipe: true,
       line: 'vf-calf',
-      enter: () => {
-        this.away()
-        k = 0; turn('come')
-        list.forEach((q, i) => { this.set(q.b, -4.0 - i * 1.5, 1.6 + .5 * (i % 2), Math.PI / 2); q.b.air = q.b.tuck = 0; q.b.look = 1; q.b.perk = 1 })
+      enter: jumped => {
+        k = 0; turn('come'); out = jumped
+        if (jumped) list.forEach((q, i) => this.queue(q.b, i))
         this.L(-.6, 0, 2.6, S)
         crew.washers[0].use('foamer'); crew.washers[1].use('lance'); crew.washers[1].nozzle = 3
         crew.go(0, S.x - 1.6, S.z + 1.2); crew.go(1, S.x + 2.1, S.z + .1)
         this.kit.say('vf-calf')
       },
-      settle: () => list.forEach((q, i) => { q.coat.clean(); this.watch(q.b, i); q.b.air = q.b.tuck = 0 }),
+      settle: () => list.forEach((q, i) => { q.coat.clean(); this.set(q.b, 6.9, dry(i), -1.2); q.b.air = q.b.tuck = 0 }),
       update: dt => {
         const [w, h] = crew.washers, { wish } = crew, q = list[k]
         since += dt
-        // Whoever waits hops on the spot and wants to be next. Whoever is clean trots about and shows it.
-        list.forEach(({ b }, p) => {
+        // He climbs down behind the lens and is the last in the row.
+        if (!out && this.trip >= 1) { out = true; list.forEach((q, i) => { if (q.ram) this.queue(q.b, i) }) }
+        // Whoever waits hops on the spot and wants to be next. Whoever is clean goes round the button and stands at the side.
+        list.forEach(({ b, ram }, p) => {
+          if (ram && !out) return
           b.shake = 0; b.wag = 1
-          if (p > k) { this.trot(b, -3.7 - (p - k - 1) * 1.6 + .3 * Math.sin(this.clock + p), 1.7 + .5 * (p % 2), dt, 2.2, Math.PI / 2); b.look = 1; b.lookX = S.x; b.lookY = S.y + 1; b.lookZ = S.z; b.air = Math.max(0, .16 * Math.sin(this.clock * 6 + p * 2)) * +(Math.sin(this.clock * .9 + p * 1.7) > .55); b.perk = 1 }
-          else if (p < k) { this.trot(b, 8.3 + .9 * Math.cos(this.clock * .5 + p * 2.1), .4 + .9 * Math.sin(this.clock * .5 + p * 2.1), dt, 2.0); b.look = .5; b.air = Math.max(0, .22 * Math.sin(this.clock * 7 + p)) * +(Math.sin(this.clock * .7 + p) > .3); b.perk = 1 }
+          if (p > k) { const [x, z] = this.row(p - k - 1); this.trot(b, x + .06 * Math.sin(this.clock + p), z, dt, 2.6, Math.PI / 2); b.look = 1; b.lookX = S.x; b.lookY = S.y + 1; b.lookZ = S.z; b.air = Math.max(0, .16 * Math.sin(this.clock * 6 + p * 2)) * +(Math.sin(this.clock * .9 + p * 1.7) > .55); b.perk = 1 }
+          // First back to the belt and then along it, behind the one who holds the lance.
+          else if (p < k) { const u = b.x - site.x, back = u < 1 && b.z - site.z > .75, round = u < 5.9; this.trot(b, back ? .5 : 6.9, back ? .35 : round ? .35 : dry(p), dt, 2.8, round ? undefined : -1.2); b.look = .5; b.air = Math.max(0, .22 * Math.sin(this.clock * 7 + p)) * +(Math.sin(this.clock * .7 + p) > .3); b.perk = 1 }
         })
         if (!q) return true
         const { b, coat, tall, long } = q
@@ -434,17 +470,19 @@ class BathDay implements MissionField {
         for (const i of both) { ends[i].at.copy(front.at); ends[i].normal.copy(crew.hands[i].tip).sub(front.at).setY(0).normalize() }
         const press = wish.press
         if (step === 'come') {
-          const far = this.trot(b, S.x - site.x, S.z - site.z, dt, q.ram ? 3.6 : 2.8, Math.PI / 2)
+          const far = this.trot(b, S.x - site.x, S.z - site.z, dt, q.ram ? 4.2 : 3.6, Math.PI / 2)
           b.look = .4
           crew.look[0].copy(front.at); crew.look[1].copy(front.at)
-          if (far < .12 && since > .4) { turn('foam'); w.jump(-.8, .4) }
+          // Nothing begins before the lens is there.
+          if (far < .12 && since > .4 && this.trip >= 1) { turn('foam'); w.jump(-.8, .4) }
         } else if (step === 'foam' || step === 'rinse') {
           // It leans into the warm water, shuts its eyes, and its tail goes round.
           const foams = step === 'foam'
           this.trot(b, S.x - site.x + w.u * .05, S.z - site.z + .02 * Math.sin(this.clock * 9) * press, dt, 1, Math.PI / 2)
           b.look = .8; b.lookX = crew.at[0].x; b.lookY = crew.at[0].y + 1.4; b.lookZ = crew.at[0].z
           b.blink = clamp(.62 + .3 * Math.sin(this.clock * 1.3)) * press; b.chew = press; b.perk = 0; b.twist = -.06 * press + .03 * Math.sin(this.clock * 8) * press
-          w.power = 1
+          // The animal is seen through the water.
+          w.power = 1; w.mist = h.mist = .3
           w.aim(dt, wish, front, { coat, part: 0 }, 1.2)
           if (since > .4) w.target.x += Math.sin(this.clock * 3) * long * .6
           crew.goal[0].set(S.x + w.u * long * .5 - 1.6, 0, S.z + 1.25)
@@ -483,11 +521,8 @@ class BathDay implements MissionField {
         return k >= list.length
       },
       joy: 1.8,
-      lens: (eye, aim) => {
-        const over = k >= list.length ? 1 : 0
-        this.L(-.1 + 2.5 * over, 1.25, 6.4, eye); this.L(-.35 + 3 * over, .80, 2.4, aim)
-        return 50
-      },
+      // So far off that the two who come next are whole in the picture.
+      lens: (eye, aim) => { this.L(-.9, 1.30, 7.2, eye); this.L(-1.05, .85, 2.4, aim); return 50 },
     }
   }
 
@@ -500,12 +535,17 @@ class BathDay implements MissionField {
     b.yaw += off * (1 - Math.exp(-dt * 6))
     return far
   }
-  /** Those who are done stand at the side and watch. */
-  private watch(b: Beast, i: number) { this.set(b, -9.4 + i * 1.25, 4.6 - .35 * (i % 2), 2.0 + .1 * i) }
+
+  /** The same, from one side of the belt to the other: round its end. */
+  private around(b: Beast, x: number, z: number, dt: number, fast?: number, yaw?: number) {
+    const u = b.x - site.x, v = b.z - site.z, far = z < site.line
+    if (far ? v < -3.5 : v > -.4) this.trot(b, x, z, dt, fast, yaw)
+    else this.trot(b, 7.0, u < 6.3 ? v : far ? -4.6 : .6, dt, fast)
+  }
 
   // ---------- part 4: and then it is grandfather's turn ----------
   private grandpaStage(): Stage {
-    const { crew, machine, ram } = this, { joi, aron } = crew, bed = { o: machine.root as T.Object3D, up: belt.high - .04, x: 0, z: 0 }, j = crew.hands[joi], from = -3.0, off = 2.4, tall = .87
+    const { crew, machine } = this, herd = [...this.calves?.beasts ?? [], ...this.ram?.beasts ?? []], { joi, aron } = crew, bed = { o: machine.root as T.Object3D, up: belt.high - .04, x: 0, z: 0 }, j = crew.hands[joi], from = -3.0, off = 2.4, tall = .87
     let since = 0, x = from, mode: 'climb' | 'ride' | 'up' = 'climb'
     const turn = (m: typeof mode) => { mode = m; since = 0 }
     return {
@@ -514,7 +554,7 @@ class BathDay implements MissionField {
         turn('climb'); x = from
         machine.reach = .9; machine.close = 0; machine.low = 3.02
         for (const w of crew.washers) w.use(undefined)
-        crew.go(joi, site.x + from + tall, site.z + site.line + 1.7); crew.go(aron, site.x + machine.button.x + .1, site.z + site.line + machine.button.z + .85)
+        crew.go(joi, site.x + from + tall, site.z + site.line + 1.7); this.atButton(aron)
         bed.x = x + tall
         if (jumped) crew.carry[joi] = bed
         this.kit.say('vf-joi')
@@ -523,10 +563,11 @@ class BathDay implements MissionField {
       update: dt => {
         const { wish } = crew, on = clamp(Math.max(wish.press, crew.pair ? crew.help : 0) * 1.1), at = crew.at[joi]
         since += dt
-        // Whoever was in the shower last makes room and looks on.
-        if (ram) { const b = ram.beasts[0]; this.trot(b, -7.4, 1.9, dt, 3.4, 1.2); b.look = 1; b.lookX = at.x; b.lookY = at.y + .6; b.lookZ = at.z }
+        // The clean ones look on from the other side of the belt.
+        herd.forEach((b, i) => { this.around(b, 1.9 + .98 * i, -4.5, dt, 3, .1 - .12 * i); b.air = b.shake = 0; b.look = 1; b.lookX = at.x; b.lookY = at.y + .6; b.lookZ = at.z })
         this.spot.copy(machine.button).add(machine.root.position)
         crew.look[aron].copy(at).y += .8
+        this.lean(aron, mode === 'ride' && on > .1)
         if (mode === 'climb') {
           // Onto the belt, and down on his back, feet first.
           crew.look[joi].set(at.x + 4, at.y + 1, at.z)
@@ -567,7 +608,7 @@ class BathDay implements MissionField {
         // The side from which the tractor was seen: before him while he lies down, and from where he comes out while the brushes turn, so none of them stands before him.
         const at = mode === 'climb' ? from : Math.min(x, off), by = smooth((at + 2.7) / 1.5), out = smooth((at - .6) / 1.6)
         this.L(-.4 + 5.6 * by + .9 * out, 1.95 - .25 * by + .2 * out, 4.7 - 1.4 * by + 1.8 * Math.sin(Math.PI * by) + 1.2 * out, eye); this.L(at * .9, .55 + .35 * out, site.line, aim)
-        return 42
+        return 45
       },
     }
   }
@@ -575,25 +616,24 @@ class BathDay implements MissionField {
   // ---------- the end ----------
   private endStage(): Stage {
     const { crew, calves, ram } = this
+    // The ram and the calves in a row with the two of them, and everybody shines.
+    const row = [...(ram?.beasts ?? []).map(b => ({ b, x: -2.4, z: 1.4, yaw: .5 })), ...(calves?.beasts ?? []).map((b, i) => ({ b, x: 6.4 - i * 1.25, z: .4 + .25 * i, yaw: .15 * i - .2 }))]
+    // When the dance is over the lens stands still before them: then each of the calves looks out between two people, and none from behind a head.
+    const page = [[-1.1, 1.4, .3], [6.9, .9, -.5], [4.77, .9, -.35], [1.27, 0, -.1]] as const
     return {
-      wipe: true,
-      enter: () => {
+      enter: jumped => {
         for (const h of crew.hands) h.mood = 'cheer'
         for (const w of crew.washers) w.use(undefined)
         crew.go(0, site.x + 1.2, site.z + 3.4); crew.go(1, site.x + 2.6, site.z + 3.2)
-        // Everybody in a row, and everybody shines.
-        const { massey, tow } = this
-        massey.coat.clean(); this.trailer.coat.clean(); for (const g of [calves, ram]) g?.coats.forEach(c => c.clean())
-        this.L(-5.6, 0, 1.2, massey.root.position); massey.root.rotation.set(0, Math.PI - .5, 0)
-        this.away()
-        calves?.beasts.forEach((b, i) => { this.set(b, -1.3 + i * 1.5, .9, .1 + i * .1); b.look = 0; b.perk = 1 })
-        if (ram) this.set(ram.beasts[0], 5.0, 1.8, -.3)
+        if (jumped) for (const { b, x, z, yaw } of row) this.set(b, x, z, yaw)
+        for (const { b } of row) { b.look = 0; b.perk = 1 }
         for (const h of crew.hands) h.lie = h.roll = 0
         const beard = this.beard[crew.joi]; beard.visible = true; beard.scale.setScalar(1)
       },
       settle: () => {},
       update: dt => {
-        [...calves?.beasts ?? [], ...ram?.beasts ?? []].forEach((b, i) => { b.air = Math.max(0, .20 * Math.sin(this.clock * 7 + i * 1.4)); b.fresh = false })
+        const danced = this.kit.beat >= 12
+        row.forEach(({ b, ...by }, i) => { const [x, z, yaw] = danced ? page[i + (ram ? 0 : 1)] : [by.x, by.z, by.yaw]; this.around(b, x, z, dt, danced ? 2.2 : 3.6, yaw); b.air = this.t < 6 ? Math.max(0, .20 * Math.sin(this.clock * 7 + i * 1.4)) : 0 })
         // The feast has a pair of its own: ours goes, and hands over the foam.
         if (this.kit.beat > 0 && crew.hands[0].root.visible) {
           const feast = this.ctx.root.getObjectByName('Celebration')?.getObjectByName('Cutscene · heroes')
@@ -605,7 +645,7 @@ class BathDay implements MissionField {
           }
         }
         // Everybody has a look at them first, and then it is a feast.
-        if (this.t > 2.4 && this.phase === 'drive') {
+        if (this.t > way + .4 && this.phase === 'drive') {
           this.phase = 'outro'
           this.score = Math.round(this.washed)
           const p = this.L(1.8, 0, 3.7), stands = Object.fromEntries(crew.hands.map(h => [h.hero.who, h.root.position])) as { aron: T.Vector3, joi: T.Vector3 }
@@ -624,17 +664,13 @@ class BathDay implements MissionField {
     this.clock += dt; this.t += dt; this.soft += dt
     const playing = kit.playing && this.phase === 'drive', waited = crew.idle
     if (playing && !this.awake) { this.awake = true; for (const h of crew.hands) h.mood = 'work' }
-    crew.read(dt, input, playing && !this.changing)
+    crew.read(dt, input, playing)
     const stage = this.stages[this.part]
     if (stage.line && this.party <= 0 && waited < lineAgain && crew.idle >= lineAgain) kit.say(stage.line)
     if (this.party > 0) {
       this.party -= dt
-      if (this.party <= 0) {
-        const next = this.stages[this.part + 1]
-        if (next?.wipe) { this.changing = true; kit.cut('bubbles', () => this.start(this.part + 1, true), { seconds: 1.5 }) }
-        else this.start(this.part + 1, false)
-      }
-    } else if (!this.changing && stage.update(dt)) this.finished()
+      if (this.party <= 0) this.start(this.part + 1, false)
+    } else if (stage.update(dt)) this.finished()
     crew.step(dt, playing)
     machine.update(dt)
     this.laundry.update(dt)
@@ -644,7 +680,15 @@ class BathDay implements MissionField {
     for (const b of [this.calves, this.ram]) if (b?.root.visible) b.update(dt, this.eyes, this.floor)
     // ---- the lens
     const angle = this.stages[this.part].lens(this.eyeGoal, this.gazeGoal), k = this.fresh ? 1 : 1 - Math.exp(-dt * (1.4 + 2.8 * clamp(this.soft / 2.5)))
-    this.eye.lerp(this.eyeGoal, k); this.gaze.lerp(this.gazeGoal, k)
+    if (this.trip < 1) {
+      // To the next place in one calm flight, over everybody's heads.
+      this.trip = Math.min(1, this.trip + dt / way)
+      const u = smooth(this.trip), over = Math.sin(Math.PI * u)
+      this.want.fov = angle
+      turnViews(this.left, this.want, u, this.now)
+      this.eye.y += 2.8 * over ** .7; this.gaze.y += .3 * over
+      this.fov.x = this.now.fov; this.fov.v = 0
+    } else { this.eye.lerp(this.eyeGoal, k); this.gaze.lerp(this.gazeGoal, k) }
     // Never through anybody's head: the lens goes round whoever stands in its way.
     for (const i of both) {
       const o = this.crew.at[i], dx = this.eye.x - o.x, dz = this.eye.z - o.z, d = Math.hypot(dx, dz)

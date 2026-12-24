@@ -34,7 +34,6 @@ export class Chase {
   zoom = 0
   bank = 0
   side = 0
-  exposure = 0
 
   /** The settled boost, 0..1: the slow part of the boost response. */
   get boost() { return this.settled }
@@ -43,7 +42,7 @@ export class Chase {
     this.thrust = this.rate = this.settled = this.roll = this.slip = 0
     this.velocity = this.pace = undefined
     this.pitch = this.crest = this.drive = 0
-    this.back = this.height = this.zoom = this.bank = this.side = this.exposure = 0
+    this.back = this.height = this.zoom = this.bank = this.side = 0
   }
 
   update(state: SceneState, frame: TrackFrame, ahead: TrackFrame, dt:number,
@@ -78,7 +77,7 @@ export class Chase {
 
     const pulse = this.thrust - this.settled
     // A strike can cut tens of metres per second in one tick. Absorb
-    // that step in the lens, leaving boost, shake and the shutter live.
+    // that step in the lens, leaving boost and shake live.
     const target = Math.min(1, v / 65)
     const speed = this.pace = follow(this.pace ?? target, target, 20, dt)
     // Crossing from one slide to the other used to reverse the vertical
@@ -94,8 +93,5 @@ export class Chase {
     this.side = weight * this.slip * (tractor ? .8 : .64)
     this.bank = speed * (this.roll*.021 + this.slip*.016) * (bumper ? .55 : 1)
     this.zoom = speed*4.3 + this.settled*5.1 + pulse*8.5
-    // Shutter time is independent of frame rate. The near field ramps up
-    // gradually, including when crossing the threshold in either direction.
-    this.exposure = smoothstep(v,18,43) * (.0055 + .0042*this.thrust + .0015*Math.max(0,pulse))
   }
 }

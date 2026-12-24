@@ -62,7 +62,6 @@ export class SpitfireRig {
   private sample = 0
   /** The angles the last rate was measured from. */
   private readonly ref = {pitch: 0, bank: 0, yaw: 0}
-  private stall = 0
   private readonly rate = {pitch: 0, bank: 0, yaw: 0}
   private readonly smoothRate = {pitch: 0, bank: 0, yaw: 0}
   private torque = 0
@@ -91,7 +90,7 @@ export class SpitfireRig {
     this.cues.length = 0
     this.rate.pitch = this.rate.bank = this.rate.yaw = 0
     this.smoothRate.pitch = this.smoothRate.bank = this.smoothRate.yaw = 0
-    this.torque = this.sample = this.stall = this.startClock = this.stopClock = this.wheelSpin = this.headTurn = 0
+    this.torque = this.sample = this.startClock = this.stopClock = this.wheelSpin = this.headTurn = 0
     this.outro = this.landAt = -1
     this.finished = false
     this.gearClock = [0, 0]

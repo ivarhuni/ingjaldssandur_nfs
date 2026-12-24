@@ -20,5 +20,3 @@ export function roughPosts({ id, anchors: a }: Pick<CourseCard, 'id' | 'anchors'
   }
   return []
 }
-/** The windsock of the airfield, with its three stays. */
-export const windsockPost = { r: 3.3 } as const

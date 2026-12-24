@@ -7,6 +7,9 @@ import type { AtlasId } from './story-atlas'
 // own saves: the ten pages of the story book and the fourteen visits on the
 // map. A chapter only gathers them round one dark place. Every mission can be
 // played at any time. Only a lever waits, for its chapter and the one before.
+// The tenth page of the book stands beside the trail: the last drive goes the
+// same way to Sæból, and finishes the page for whoever hasn't played it.
+export const tenthPage='rally' as const satisfies StoryId
 export type SagaMission=StoryId|Exclude<AtlasId,'year'>
 /** Steps that are not missions: the duels of the Racers' List, the Cup and
     the ghost hunt. A chapter lists one as soon as it can be played. */
@@ -51,7 +54,7 @@ const chapters=():readonly SagaChapter[]=>[
   chapter('alfadalur','The Ghost, part two: The Trap','Draugurinn II: Gildran',['chase','trap-a','trap-b'],'cord'),
   chapter('hraun','Even When It Snows','Líka þegar snjóar',['feed','snowmobile','rung-3','christmas','bonfire']),
   chapter('gudnabud','The Storm','Óveðrið',['plough','sled'],'great'),
-  chapter('bridge','The Neon Night','Neonnóttin',['rally','neon-cup','road-624'],'bridge'),
+  chapter('bridge','The Neon Night','Neonnóttin',['neon-cup','road-624'],'bridge'),
 ]
 export let sagaChapters=chapters()
 export let sagaMissions=sagaChapters.flatMap(c=>c.missions)
@@ -83,7 +86,7 @@ export interface SagaPath {
 /** completed: pages of the story book. stamps: visits on the map. events: the
     duels and rounds that have been driven. */
 export function sagaPath(completed:readonly string[],stamps:readonly string[],lit:readonly NeonPlace[],events:readonly string[]=[]):SagaPath {
-  const done=new Set(sagaMissions.filter(id=>(storyIndexOf(id)>=0?completed:isMission(id)?stamps:events).includes(id)))
+  const done=new Set<SagaStep>([...sagaMissions,tenthPage].filter(id=>(storyIndexOf(id)>=0?completed:isMission(id)?stamps:events).includes(id)))
   const states:ChapterState[]=[]
   let open=true
   for(const c of sagaChapters) {

@@ -14,8 +14,6 @@ const grows: readonly { part: PartId, kind: Kind, many: number, near: number, fa
   { part: 'wall', kind: 'tuft', many: 230, near: 1.3, far: 13 }, { part: 'wall', kind: 'heather', many: 70, near: 2, far: 13 },
   { part: 'bog', kind: 'tuft', many: 130, near: 6.4, far: 14 },
   { part: 'rim', kind: 'tuft', many: 150, near: 4.5, far: 13 },
-  { part: 'rocks', kind: 'tuft', many: 190, near: 6.2, far: 14 },
-  { part: 'heath', kind: 'tuft', many: 1900, near: 1.3, far: 14 }, { part: 'heath', kind: 'heather', many: 520, near: 1.9, far: 14 },
   { part: 'sand', kind: 'dune', many: 330, near: 8.5, far: 16 },
 ]
 const m = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), e = new T.Euler(), k = new T.Vector3()

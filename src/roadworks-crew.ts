@@ -5,7 +5,7 @@ import { complexion } from './story-faces'
 import type { Figure } from './story-figure'
 import type { Cab } from './roadworks-machines-parts'
 import { castMaterial } from './cast-kit'
-import { blocking, CastFigure, leanOut, perform } from './cutscene-cast'
+import { blocking, CastFigure, perform } from './cutscene-cast'
 
 // Aron Máni and Jói afi ride in the cab of whichever machine is working:
 // one rig, moved from cab to cab. Hard hats and hi-vis vests. The driver
@@ -106,10 +106,27 @@ export class CabCrew {
   }
 }
 
+// One of them alone, for whoever drives the dumper.
+export class SoloCrew {
+  private readonly who:Seated
+  private look=0
+  constructor(readonly hero:Hero) {this.who=seated(hero)}
+  board(cab:Cab) {
+    cab.parent.add(this.who.root)
+    this.who.root.position.set(cab.x-Math.min(.24,cab.width*.27),cab.base+.42+(this.hero==='aron'?.12:0),cab.z+cab.length*.12)
+  }
+  show(on:boolean) {this.who.root.visible=on}
+  update(dt:number,yaw:number,nod=0) {
+    this.look+=(T.MathUtils.clamp(yaw,-1.6,1.6)-this.look)*Math.min(1,dt*3)
+    this.who.neck.rotation.y=this.look
+    this.who.neck.rotation.x=nod
+  }
+}
+
 // Gummi and Mummi from the story's cast, in the site's vests and hard hats.
 // The one on the radio talks with his hands and points at the machine; the
-// other watches the work.
-export type Foreman={root:T.Group,update:(dt:number,speaking:number)=>void}
+// other watches the work. When the road is open Gummi lifts a hand.
+export type Foreman={root:T.Group,update:(dt:number,speaking:number,wave?:number)=>void}
 export function foreman(who:'gummi'|'mummi'):Foreman {
   const root=new T.Group()
   const figure=new CastFigure(who==='gummi'?'gummi':'brodir',castMaterial(),{dress:'work',hat:who==='gummi'?0xffffff:0xff7a1a})
@@ -117,29 +134,17 @@ export function foreman(who:'gummi'|'mummi'):Foreman {
   root.add(figure.root)
   // The machines and their crews look toward -z.
   const stand=blocking({x:0,z:0,yaw:Math.PI},[],figure)
-  let time=who==='gummi'?0:2.6, said=0
+  let time=who==='gummi'?0:2.6, said=0, lifts=0
   const draw=()=>{
     const beat=Math.floor(time/5.2)*5.2
     figure.pose(perform(figure,[{do:'talk',t:-1,amount:said},{do:'look',t:-1,toward:[-.6,1.5,-6]},
-      {do:'point',t:beat+.6,dur:1.7,toward:[-1.6,.9,-6],amount:said},{do:'wave',t:beat+3,dur:1.5,amount:said},{do:'nod',t:beat+2.2,dur:.9,amount:1-said}],time,{blocking:stand}))
+      {do:'point',t:beat+.6,dur:1.7,toward:[-1.6,.9,-6],amount:said},{do:'wave',t:-1,amount:lifts},{do:'nod',t:beat+2.2,dur:.9,amount:1-said}],time,{blocking:stand}))
   }
   draw()
-  return {root,update(dt:number,speaking:number){
+  return {root,update(dt:number,speaking:number,wave=0){
     time+=dt
     said+=(speaking-said)*Math.min(1,dt*6)
+    lifts+=(wave-lifts)*Math.min(1,dt*3)
     draw()
   }}
-}
-
-// Bettý in her Land Rover, from the same cast. The glass of the cars is
-// painted, so she has the window down and her head out to see how it goes.
-export function bettyFigure(rover:T.Object3D) {
-  const betty=leanOut(rover,'betty',castMaterial(),{side:.82,sill:1.25,ahead:.06})
-  const update=(time:number,rolling=0)=>{
-    const beat=Math.floor(time/7)*7
-    betty.play(time,[{do:'smile',t:-1,amount:rolling},{do:'wave',t:-1,arm:'L',amount:rolling},
-      {do:'look',t:beat+1,dur:3,toward:[-3,1.2,-9]},{do:'nod',t:beat+4.6,dur:1,amount:1-rolling}])
-  }
-  update(0)
-  return {root:betty.root,update}
 }

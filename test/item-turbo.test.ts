@@ -29,18 +29,6 @@ const press:Drive={...go,item:true}
 const driver=(distance:number,lateral=0,speed=36)=>({distance,lateral,speed,finished:null})
 // Only this slice's weapons and shows, whatever else the rosters hold.
 const on=<T>(run:()=>T)=>onRoster([balebomb,wave,jet,turbo],[balebombShow,waveShow,jetShow,turboShow],run)
-// Steps the race and moves each car on at its own speed.
-function drive(items:RaceItems, racers:{distance:number,speed:number}[], seconds:number, first:Drive=go) {
-  for(let tick=0;tick<Math.round(seconds/dt);tick++){
-    items.step(dt,tick ? go : first)
-    for(const racer of racers)racer.distance+=racer.speed*dt
-  }
-}
-const hits=(items:RaceItems, racer:number, seen:Set<number>)=>{
-  for(const e of items.events)if(e.kind==='hit' && e.racer===racer)seen.add(e.id)
-  return seen
-}
-
 
 test('Túrbó is today\'s single 2.2 s boost, its flames lit for the boost',()=>on(()=>{
   assert.equal(turboTime.boost,itemTime.turbo)

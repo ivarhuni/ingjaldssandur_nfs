@@ -1,7 +1,7 @@
 import { type Kitchen } from './bakery-kitchen'
 import { table } from './bakery-room'
 import { drop } from './bakery-dough'
-import { close } from './bakery-mix'
+import { close, home, knead } from './bakery-mix'
 import { ease, mix, near, type Ask, type Station } from './bakery-station'
 
 // Kneading. Hold, and both hands dig into the dough at its two sides, lift it a
@@ -27,11 +27,12 @@ export class Knead implements Station {
   private hit=false
   /** How long this lift takes: no blow comes exactly when the one before says it will. */
   private long=lift
-  begin(k:Kitchen) {
+  get far() { return this.blows }
+  begin(k:Kitchen,far=0) {
     if(!k.dough.n||!k.shown)k.lump()
-    this.blows=0;this.done=false;this.go('hover')
+    this.blows=Math.min(blowsToEnd,Math.floor(far));this.done=false;this.go(this.blows<blowsToEnd?'hover':'still')
     k.still=false;k.dusting();k.look(close,.7)
-    k.gummi.stand.x=.72;k.gummi.stand.z=-1.36;k.gummi.stand.yaw=-.15
+    k.gummi.stand.x=home.x;k.gummi.stand.z=home.z;k.gummi.stand.yaw=home.yaw
   }
   end(k:Kitchen) { drop(k.blue.hold);drop(k.red.hold) }
   private go(phase:Phase) { this.phase=phase;this.t=0 }
@@ -79,14 +80,14 @@ export class Knead implements Station {
         this.x=near(this.x,Math.max(-.33,Math.min(.33,this.x+steer*.9*dt)),30,dt)
         const y=top+.085+this.high,w=this.wide+.035*ease(t/.5)
         blue.pull=red.pull=1.6
-        blue.to(this.x-w,y,table.z+.16,.95).aim(.35,-.35,-.25);red.to(this.x+w,y,table.z+.16,.95).aim(.35,.35,.25)
+        blue.to(this.x-w,y,knead,.95).aim(.35,-.35,-.25);red.to(this.x+w,y,knead,.95).aim(.35,.35,.25)
         if(!down&&t>.12||t>this.long){this.hit=false;this.go('slam')}
         break
       }
       case 'slam': {
         const y=top+.075
         blue.pull=red.pull=4.5
-        blue.to(this.x-this.wide,y,table.z+.06,.55).aim(-.2,-.3,-.1);red.to(this.x+this.wide,y,table.z+.06,.55).aim(-.2,.3,.1)
+        blue.to(this.x-this.wide,y,knead-.10,.55).aim(-.2,-.5,-.1);red.to(this.x+this.wide,y,knead-.10,.55).aim(-.2,.5,.1)
         if(t<=dt)dough.kick(0,-2.8-this.high*3.4,0)
         if(t>.085){drop(blue.hold);drop(red.hold)}
         if(t>fall){if(!this.hit)this.struck(k,.5,c[0],c[2]);this.go('rest')}
@@ -94,14 +95,14 @@ export class Knead implements Station {
       }
       case 'rest': {
         const y=c[1]+.12
-        blue.to(this.x-this.wide-.02,y,c[2]+.11,.2).aim(.2,-.3,-.2);red.to(this.x+this.wide+.02,y,c[2]+.11,.2).aim(.2,.3,.2)
+        blue.to(this.x-this.wide-.02,y,c[2]+.11,.2).aim(.2,-.5,-.2);red.to(this.x+this.wide+.02,y,c[2]+.11,.2).aim(.2,.5,.2)
         if(t>lie)this.go(this.blows>=blowsToEnd?'still':'hover')
         break
       }
       case 'still': {
         // Round and smooth. The hands lie beside it.
         const e=ease(t/.5)
-        blue.to(cx-.30,mix(over,top+.045,e),table.z+.20,.15).aim(0,-.5,0);red.to(cx+.30,mix(over,top+.045,e),table.z+.20,.15).aim(0,.5,0)
+        blue.to(cx-.30,mix(over,top+.045,e),knead+.04,.15).aim(0,-.5,0);red.to(cx+.30,mix(over,top+.045,e),knead+.04,.15).aim(0,.5,0)
         if(t>1.5&&!this.done){this.done=true;k.gummi.act('thumb',1.4)}
       }
     }

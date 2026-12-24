@@ -16,13 +16,17 @@ const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(m
 const section = (html: string, id: string) => html.match(new RegExp('<section class="[^"]*" id="' + id + '"[\\s\\S]*?</section>'))?.[0] ?? ''
 const slots = (html: string) => all(html, /<li class="trailer" data-slot="([a-z0-9-]+)"/g)
 
+// Any release: the builder takes the version as an argument and writes it into every link.
+const version = '1.6.1'
+const tag = 'v' + version.replaceAll('.', '\\.')
+
 function withTemp(run: (dir: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), 'sandur-site-'))
   try { run(dir) } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 function build(dir: string, media: string, ...extra: string[]) {
   const out = join(dir, 'out', 'dist')
-  const result = spawnSync(process.execPath, [join(repo, 'scripts/build-site.mjs'), '--out', out, '--media', media, '--cache', join(dir, 'cache'), '--version', '1.6.0', ...extra], { encoding: 'utf8' })
+  const result = spawnSync(process.execPath, [join(repo, 'scripts/build-site.mjs'), '--out', out, '--media', media, '--cache', join(dir, 'cache'), '--version', version, ...extra], { encoding: 'utf8' })
   return { out, result, html: result.status === 0 ? readFileSync(join(out, 'index.html'), 'utf8') : '' }
 }
 
@@ -30,7 +34,7 @@ const premieres = ['dyfan', 'leidarljos']
 const archive = ['hjolfor', 'heim-i-hlad', 'ljosin-i-dalnum', 'grjot-og-glod', 'heim-fyrir-jol', 'allt-i-botn', 'megatrailer', 'saman', 'a-fullri-ferd']
 const films = [...premieres, ...archive]
 
-test('1.6.0 opens with the two new films and keeps all nine earlier films after the gallery', () => {
+test('the page opens with the two new films and keeps all nine earlier films after the gallery', () => {
   const main = section(page, 'stiklur'), older = section(page, 'safn')
   assert.deepEqual(slots(main), premieres)
   assert.deepEqual(slots(older), archive)
@@ -70,7 +74,10 @@ const trailerSongs: Record<string, [id: string, credit: string]> = {
   'a-fullri-ferd': ['black-betty', 'Spiderbait · Black Betty'],
 }
 
-test('every trailer credits its own song, and the game plays every one of them', () => {
+// Old films whose song left the game on 24 December 2026. A film leaves this list when it has been made again.
+const waitingForASong = ['hjolfor', 'heim-i-hlad', 'grjot-og-glod', 'allt-i-botn']
+
+test('every trailer credits its own song, and the game plays every one of them but those of films waiting to be made again', () => {
   const shipped = new Set<string>(soundtrack.map(song => song.id))
   const credits = films.map(slot => {
     const tile = page.match(new RegExp('<li class="trailer" data-slot="' + slot + '"[\\s\\S]*?</li>'))![0]
@@ -82,7 +89,7 @@ test('every trailer credits its own song, and the game plays every one of them',
   for (const [i, slot] of films.entries()) {
     const [id, credit] = trailerSongs[slot]
     assert.equal(credits[i], credit, slot)
-    assert.ok(shipped.has(id), id + ' is on the release playlist')
+    assert.equal(shipped.has(id), !waitingForASong.includes(slot), slot + ': ' + id + (shipped.has(id) ? ' ships, so take the film off the waiting list' : ' is not on the release playlist'))
   }
   assert.equal(new Set(credits).size, films.length)
 })
@@ -136,12 +143,12 @@ test('without films all eleven posters wait, and the six download buttons target
   assert.equal(all(html, /(data-state="pending")/g).length, films.length)
   assert.doesNotMatch(html, / href="media\/|data-optional/)
   assert.match(html, /<html lang="is" class="no-js" data-direct>/)
-  assert.match(html, /releases\/tag\/v1\.6\.0" data-release-link/)
+  assert.match(html, new RegExp('releases/tag/' + tag + '" data-release-link'))
   assert.doesNotMatch(html, /releases\/latest/)
-  assert.match(html, /data-release-label data-en="Release v1\.6\.0 on GitHub">Útgáfa v1\.6\.0 á GitHub</)
+  assert.match(html, new RegExp('data-release-label data-en="Release ' + tag + ' on GitHub">Útgáfa ' + tag + ' á GitHub<'))
   for (const [os, file] of [['mac', 'darwin-arm64.dmg'], ['win', 'win32-x64-setup.exe']]) {
     const hrefs = all(html, new RegExp('href="([^"]+)" data-dl="' + os + '"', 'g'))
-    assert.deepEqual(hrefs, Array(3).fill('https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.6.0/need-for-sandur-1.6.0-' + file))
+    assert.deepEqual(hrefs, Array(3).fill('https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v' + version + '/need-for-sandur-' + version + '-' + file))
   }
   assert.ok(!existsSync(join(out, 'README.md')) && !existsSync(join(out, 'AGENTS.md')))
 }))

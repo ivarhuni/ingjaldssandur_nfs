@@ -29,17 +29,22 @@ test('ekki has its breath, veggur its silence, fjall its t and amma its long m',
   assert(typical('stop',4)>=65,'closure of bb, dd, gg: '+typical('stop',4))
   assert(typical('stop',3)<=30,'no breath before bb, dd, gg: '+typical('stop',3))
   assert(typical('tl',4)>=44,'closure of ll [tl]: '+typical('tl',4))
-  assert(typical('long',5)>=80,'length of mm, nn, ss, rr, ff: '+typical('long',5))
+  // A hum, a hiss and the l of Halli are held for different times. Measured together, the middle of them moved from 87 to
+  // 77 ms when lines were taken out and no recording had changed, so each kind has a measure of its own.
+  const held=(letters:string)=>{const v=all.filter(w=>w[1]==='long'&&letters.includes(w[0].toLowerCase().match(double)![1])).map(w=>w[5]).sort((a,b)=>a-b);return v[v.length>>1]}
+  assert(held('mn')>=72,'length of mm, nn: '+held('mn'))
+  assert(held('sf')>=120,'length of ss, ff: '+held('sf'))
+  assert(held('l')>=50,'length of ll in Halli and rúlla: '+held('l'))
 })
 
 // Words a family hears again and again, and the ones that were wrong before.
 const critical:readonly [line:string,word:string][]=[
   ['rescue-come-1','Kaffið'],['rescue-come-1','heitt'],['rescue-come-10','klettabrún'],['rescue-come-10','kappar'],
-  ['rescue-come-11','kölluðuð'],['rescue-come-11','Ellefu'],['rescue-come-11','nýtt'],['rescue-come-2','stokkinn'],
   ['rescue-come-4','skeggið'],['rescue-come-5','bílaþvottur'],['rescue-come-6','Þrettán'],['rescue-come-6','einn'],
   ['rescue-come-6','fínn'],['rescue-come-6','bíll'],['rescue-come-7','Úthafssigling'],['rescue-come-8','Dekkin'],
-  ['rescue-come-8','yfirleitt'],['rescue-come-9','Pikkfastur'],['rescue-drop-1','Ekki'],['rescue-drop-10','Þurr'],
-  ['rescue-drop-10','dekkjum'],['rescue-drop-2','ykkur'],['rescue-drop-3','komma'],
+  ['rescue-come-8','yfirleitt'],['rescue-come-9','Pikkfastur'],
+  ['rubbish-intro-1','ykkur'],['vaktin-betty-2','þetta'],['rally-drive-1','ekki'],['bale-intro-1','ekki'],['s06-mid-10','Bíddu'],
+  ['kappakort-mundi-boast','rúllar'],['host-heli-1','rúllaði'],['radio-ad-8','Halli'],['s09-mid-1','Kolla'],['gongur-10','Allar'],
 ]
 test('the critical words are said right',()=>{
   for(const [line,word] of critical) {
@@ -51,5 +56,5 @@ test('the critical words are said right',()=>{
 
 test('the lines that are still too short only become fewer',()=>{
   const faulty=Object.entries(measured).filter(([,line])=>line.words.some(w=>w[7]>.15)).map(([id])=>id)
-  assert(faulty.length<=142,faulty.length+' lines: '+faulty.join(' '))
+  assert(faulty.length<=54,faulty.length+' lines: '+faulty.join(' '))
 })

@@ -209,9 +209,9 @@ test('blade step rule: at 30 Hz a frame that would turn the drawn blades past 36
   }
 })
 
-test('effects stay within three draws: flames on the start coughs, the puff, and no paper of its own at the finish', () => {
+test('effects stay within three draws: flames on the start coughs, the puff', () => {
   const c = craft()
-  const fx = [c.sp.effects.flames, c.sp.effects.puff, c.sp.effects.burst]
+  const fx = [c.sp.effects.flames, c.sp.effects.puff]
   assert.ok(fx.length <= S.budgets.high.effect_draws_max)
   assert.ok(fx.every(o => !o.visible || o === c.sp.effects.flames && !o.visible))
   frame(c, 0, state({phase: 'intro', height: 0, speed: 0, rotor: 0}))
@@ -222,11 +222,9 @@ test('effects stay within three draws: flames on the start coughs, the puff, and
     puff ||= c.sp.effects.puff.visible
   }
   assert.ok(coughs > 0 && puff)
-  for (let i = 0; i < 150; i++) frame(c, t += 1 / 60, state({phase: 'outro', height: 0, speed: 0, rotor: 0, landed: true}))
-  assert.equal(c.sp.effects.burst.visible, false, 'the paper is the celebration\'s')
 })
 
-test('the finisher: the landing lamps flash once with the burst, both wings, and never more than three effect draws at once', () => {
+test('the finisher: the landing lamps flash once, both wings, and never more than three effect draws at once', () => {
   const c = craft()
   const fx = c.sp.effects
   frame(c, 0, state({phase: 'intro', height: 0, speed: 0, rotor: 0}))
@@ -238,11 +236,11 @@ test('the finisher: the landing lamps flash once with the burst, both wings, and
   for (let i = 0; i < 300; i++) {
     frame(c, t += 1 / 60, state({phase: 'outro', height: 0, speed: 0, rotor: 0, landed: true}))
     if (fx.lamps.visible) lit.push(c.sp.rig.finisher)
-    worst = Math.max(worst, [fx.flames, fx.puff, fx.burst, fx.lamps].filter(o => o.visible).length)
+    worst = Math.max(worst, [fx.flames, fx.puff, fx.lamps].filter(o => o.visible).length)
   }
   const F = S.finisher.timeline_s
   assert.ok(lit.length > 3, 'the lamps flash')
-  assert.ok(lit[0] >= F.burst - 1e-6 && lit[0] < F.burst + .05, 'with the burst at ' + lit[0])
+  assert.ok(lit[0] >= F.burst - 1e-6 && lit[0] < F.burst + .05, 'at ' + lit[0])
   assert.ok(lit.every((v, i) => i === 0 || v - lit[i - 1] < .05) && lit.at(-1)! - lit[0] < .9, 'once, and short')
   assert.ok(worst <= S.budgets.high.effect_draws_max, worst + ' effect draws')
   // One lamp in each wing's leading edge, mirrored.

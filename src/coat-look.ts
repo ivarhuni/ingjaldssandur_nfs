@@ -27,12 +27,10 @@ export const dirts = {
   algae: { a: 0x3f5428, b: 0x6f7f3a, cover: .92, rough: .9, relief: .002, scale: .5, soft: .22, torn: [.45, .15, .35, .05] },
   moss: { a: 0x3a4c18, b: 0x8aa23c, cover: 1, rough: 1, relief: .020, scale: .8, soft: .12, torn: [.44, .46, 0, .10] },
   mud: { a: 0x2f2318, b: 0x6a5540, cover: 1, rough: .93, relief: .014, scale: .9, soft: .09, torn: [.42, .46, .02, .10] },
-  dung: { a: 0x2b2a14, b: 0x5d5a2c, cover: 1, rough: .75, relief: .012, scale: 1.1, soft: .08, torn: [.40, .50, 0, .10] },
   dust: { a: 0x8d8069, b: 0xb3a68c, cover: .82, rough: 1, relief: 0, scale: .7, soft: .45, torn: [.5, 0, .3, .2] },
   droppings: { a: 0xdedbcb, b: 0xf6f4ea, cover: 1, rough: .8, relief: .004, scale: .9, soft: .06, torn: [.45, .20, .30, .05] },
   soot: { a: 0x0d0c0b, b: 0x2a2724, cover: .95, rough: 1, relief: 0, scale: .6, soft: .4, torn: [.6, 0, .3, .1] },
   rust: { a: 0x5b2410, b: 0xa85a26, cover: .96, rough: .95, relief: .002, scale: 1.2, soft: .16, torn: [.45, .20, .10, .25] },
-  flaking: { a: 0xb9b2a0, b: 0xe2dccb, cover: 1, rough: .7, relief: .003, scale: .9, soft: .03, torn: [.30, .60, 0, .10] },
   snow: { a: 0xdfe8f2, b: 0xffffff, cover: 1, rough: .85, relief: .05, scale: .35, soft: .12, torn: [.75, .10, 0, .15] },
 } as const satisfies Record<string, Dirt>
 export const noDirt: Dirt = { a: 0, b: 0, cover: 0, rough: 1, relief: 0, scale: 1, soft: .2, torn: [1, 0, 0, 0] }
@@ -42,7 +40,7 @@ export function coatUniforms(dirt: readonly Dirt[], metres: number, silt: number
   const row = (k: number) => dirt[k] ?? noDirt, c = new T.Color()
   const four = (of: (d: Dirt) => T.Vector4) => ({ value: [0, 1, 2, 3].map(k => of(row(k))) })
   return {
-    coatMap: { value: null as T.Texture | null }, coatPaint: { value: null as T.Texture | null }, coatFilm: { value: null as T.Texture | null }, coatPlace: { value: null as T.Texture | null },
+    coatMap: { value: null as T.Texture | null }, coatPaint: { value: null as T.Texture | null }, coatFilm: { value: null as T.Texture | null },
     coatTile: { value: coatTile.map },
     coatA: four(d => { c.setHex(d.a); return new T.Vector4(c.r, c.g, c.b, d.cover) }),
     coatB: four(d => { c.setHex(d.b); return new T.Vector4(c.r, c.g, c.b, d.rough) }),
@@ -51,10 +49,6 @@ export function coatUniforms(dirt: readonly Dirt[], metres: number, silt: number
     coatWide: { value: metres },
     coatNow: { value: 0 },
     coatSilt: { value: new T.Color(silt) },
-    /** A ring of light that runs over a part when it is done: its middle at rest and how far it has come. */
-    coatRing: { value: new T.Vector4(0, 0, 0, -1) },
-    /** Which part shines, how strongly it glitters, which part is asked for, how strongly what is left there glows. */
-    coatLit: { value: new T.Vector4(-1, 0, -1, 0) },
     /** The lines of the paint and where a wet brush has been: rough, relief. */
     coatPaintHow: { value: new T.Vector2(.38, .0015) },
   }
@@ -63,8 +57,8 @@ export type CoatUniforms = ReturnType<typeof coatUniforms>
 
 const head = /* glsl */`
   varying vec3 coatV;
-  uniform sampler2D coatMap, coatPaint, coatFilm, coatPlace, coatTile;
-  uniform vec4 coatA[4], coatB[4], coatC[4], coatW[4], coatRing, coatLit;
+  uniform sampler2D coatMap, coatPaint, coatFilm, coatTile;
+  uniform vec4 coatA[4], coatB[4], coatC[4], coatW[4];
   uniform float coatWide, coatNow;
   uniform vec3 coatSilt;
   uniform vec2 coatPaintHow;
@@ -149,19 +143,6 @@ const body = /* glsl */`
       vec3 q1p = cross(q1,normal), q0p = cross(normal,q0), along = q1p*s0.x + q0p*s1.x, rise = q1p*s0.y + q0p*s1.y;
       float size = max(dot(along,along),dot(rise,rise));
       if (size > 0.) normal = normalize(normal - (along*slope.x + rise*slope.y)/e*inversesqrt(size)*min(1.,.02/e*3.));
-    }
-    if (coatRing.w > 0. || coatLit.y > 0. || coatLit.w > 0.) {
-      vec4 place = texelFetch(coatPlace,ivec2(at*vec2(textureSize(coatPlace,0))),0);
-      if (abs(place.w - 1. - coatLit.x) < .25) {
-        float far = distance(place.xyz,coatRing.xyz) - coatRing.w, band = exp(-far*far*9.);
-        totalEmissiveRadiance += vec3(.50,.60,.66)*band*step(0.,coatRing.w);
-      }
-      if (abs(place.w - 1. - coatLit.z) < .25) {
-        float left = max(max(cover.x*coatA[0].a,cover.y*coatA[1].a),max(cover.z*coatA[2].a,cover.w*coatA[3].a))*(1. - foam);
-        // A soft light runs up over what is still dirty.
-        float run = fract(place.y*.16 - coatNow*.42), sweep = smoothstep(0.,.16,run)*smoothstep(.42,.16,run);
-        totalEmissiveRadiance += vec3(.62,.50,.26)*left*coatLit.w*(.05 + .75*sweep);
-      }
     }
   }
 `

@@ -11,7 +11,7 @@ const read = file => readFileSync(join(root, file), 'utf8')
 const data = (file, mime) => `data:${mime};base64,${readFileSync(join(root, file)).toString('base64')}`
 const soundtrack = join(root, 'public/soundtrack')
 const tracks = readdirSync(soundtrack).filter(file => /\.mp3$/i.test(file)).sort()
-assert.equal(tracks.length, 24, 'Expected the complete portable soundtrack')
+assert.equal(tracks.length, 12, 'Expected the complete portable soundtrack')
 for (const track of tracks) {
   assert.match(track, /^[a-z0-9-]+\.mp3$/)
   assert(statSync(join(soundtrack, track)).size > 0, 'Empty track: ' + track)

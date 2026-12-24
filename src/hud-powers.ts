@@ -9,11 +9,12 @@ import type { Camera } from 'three'
 import { hasTallCab } from './cars'
 import { driftOnHold, turboSeconds } from './circuit-drift'
 import type { HopCue } from './pad-hop'
+import { tagsHops } from './hop-beat'
 import type { Race } from './race'
 import type { TrackFrame } from './types'
 import { activeFraction, shotItem } from './item-behaviours'
 import type { Pocket } from './item-rack'
-import { AnswerSign, type Answer } from './hud-answer'
+import { AnswerSign, answerTo } from './hud-answer'
 import { canAimBack, closestThreat, defensive, latestSave, legacyTier, recentGuard, itemHint, itemName, itemTime, type ItemEvent, type ItemKind, type ItemShot, type ItemState, type RaceItems } from './race-items'
 
 export { powerIcon } from './hud-item-art'
@@ -614,11 +615,14 @@ export class PowerHud {
     // A tap on the strip can also begin a slide. Confirm the hop until
     // the slide actually earns a spark and the exit cue takes priority.
     const readyDrift=!!(race.driftTier || race.miniTurbo || race.driftExit)
-    const hop=!hazard && !readyDrift ? race.padHop?.cue : undefined
+    const hop=!hazard && !readyDrift && tagsHops(race) ? race.padHop?.cue : undefined
     const showItem=!!slot || (!!used && !hazard && !blocked && !saved && !state.hit)
     const freshPrize=slot==='rolling' || slot==='cog' || !!used || remaining>itemTime.autoUse-.55
-    const prompts=this.simple ? assistedPrompts(!this.turn.hidden,!!hazard,canBlock,showItem,
-      !!(race.driftCharge || readyDrift || hop),rival>=0 && !readyDrift && hop!=='hop' && hop!=='landed',
+    // The calm glass of Rookie (hud-race.css) shows neither the bend, the slide
+    // nor the thing that comes. What it never shows takes no place from the prize.
+    const {classList}=this.parent, quiet=classList.contains('hud-calm') && !classList.contains('rival-hud')
+    const prompts=this.simple ? assistedPrompts(!quiet && !this.turn.hidden,!!hazard,canBlock,showItem,
+      !quiet && !!(race.driftCharge || readyDrift || hop),rival>=0 && !readyDrift && hop!=='hop' && hop!=='landed',
       !freshPrize && readyDrift) : undefined
     if(prompts) {
       this.turn.classList.toggle('is-muted',!prompts.turn)
@@ -698,7 +702,7 @@ export class PowerHud {
       }
       this.placeWarning(race,bumper?undefined:camera)
     }
-    this.answer.show(!hazard ? 0 : canBlock ? 'block' : this.evade as Answer,canBlock ? this.binding?.('item') ?? 'V' : '')
+    this.answer.show(answerTo(!!hazard,canBlock,this.evade,quiet),canBlock ? this.binding?.('item') ?? 'V' : '')
     // A retry restarts the race clock and the event ids.
     if(time<this.confirmAt){this.confirmId=-1;this.confirmAt=-Infinity}
     const hit=active ? latestOwnHit(items) : undefined

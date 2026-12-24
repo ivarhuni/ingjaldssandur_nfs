@@ -163,7 +163,8 @@ function signature(sign:Signature) {
   return s
 }
 function bleat({pitch, take}:Shape) { // "Me-e-e": a nose, then an open throat that shakes.
-  const length = .82 + .07 * (take % 3), s = new Strip(length + .05), draw = dice(take + 40)
+  // Short: a call that goes on is a call for help.
+  const length = .46 + .05 * (take % 3), s = new Strip(length + .05), draw = dice(take + 40)
   const throat = [[640, 6, 1], [1420, 9, .62], [2620, 10, .34]].map(([hz, q, level]) => [new Filter(hz * pitch ** .4, q), level] as const), nose = new Filter(270, 2.4)
   let phase = 0, loose = 0
   return s.add(0, length, (age, u) => {
@@ -404,7 +405,7 @@ export const foley = {
   }},
   creak:{lufs:-28, varied:true, make({pitch, take}) { // Timber at 1, ice at 2.
     const s = new Strip(1.2)
-    creak(s, 0, .5, 26 * pitch, 41 * pitch, .4, [[330 * pitch, 1, 0], [760 * pitch, .6, 0], [1640 * pitch, .35, 0]], take)
+    creak(s, 0, .5, 26 * pitch, 41 * pitch, .4, [[330 * pitch, 1, 0], [760 * pitch, .6, 0], [1240 * pitch, .14, 0]], take)
     creak(s, .62, .42, 38 * pitch, 24 * pitch, .32, [[300 * pitch, 1, 0], [820 * pitch, .6, 0]], take + 4)
     return s
   }},
@@ -501,7 +502,7 @@ export const foley = {
   bell:{lufs:-29, reach:60, make() { // Kolla's: wood in wool, two dull strokes at the pace of a walk.
     // It rang on at 1240 Hz for more than a second, with every press in the round-up.
     const s = new Strip(.6)
-    for (const [t, g] of [[0, 1], [.3, .62]] as const) { ring(s, t, [[523, 1, .13], [871, .4, .08]], .4 * g, .003); click(s, t, .08 * g, 1500) }
+    for (const [t, g] of [[0, 1], [.3, .62]] as const) { ring(s, t, [[236, 1, .12], [523, .4, .06]], .4 * g, .003); click(s, t, .08 * g, 1500) }
     return s
   }},
   bleat:{lufs:-24, reach:40, varied:true, make:bleat},
@@ -524,7 +525,7 @@ export const foley = {
   gust:{lufs:-29, room:'none', make() {
     const s = new Strip(2.4)
     rush(s, 0, 2.4, {from:220, to:340, q:.6, gain:.8, env:u => Math.sin(Math.PI * u ** .7) ** 2})
-    rush(s, .1, 2.1, {from:900, to:1700, q:1.2, gain:.16, seed:6, env:u => Math.sin(Math.PI * u ** .7) ** 3})
+    rush(s, .1, 2.1, {from:760, to:640, q:.5, gain:.16, seed:6, env:u => Math.sin(Math.PI * u ** .7) ** 3})
     return s
   }},
   surf:{lufs:-35, rise:.8, room:'none', loop:9.5, make:() => air(9.5, (s, whole) => { // A swell far below the road.

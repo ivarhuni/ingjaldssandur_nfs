@@ -1,0 +1,14 @@
+{
+  "moto-11": {
+    "speaker": "halli",
+    "text": "Síðasti hringurinn!",
+    "duration": 1.084,
+    "file": "moto-11.mp3"
+  },
+  "moto-3": {
+    "speaker": "halli",
+    "text": "Númer fjögur: Aron og afi!",
+    "duration": 1.717,
+    "file": "moto-3.mp3"
+  }
+}

@@ -1,25 +1,20 @@
-/* The big red button at the right edge, over the dial. Held down it stays where
-   it is, and a ring fills round it. */
+/* Crashing on purpose: a picture in ink above the dial, 56 px at 1080 lines. Held
+   down it stays where it is, and a ring fills round it. */
 .crash-ui {font:600 clamp(14px,min(1.26vw,2.2vh),34px)/1.2 var(--body)}
 .crash-button {
-  position:absolute;right:3vw;bottom:calc(var(--speedo,31vh) + 3vh);width:5.4em;display:grid;justify-items:center;gap:.38em;z-index:4;pointer-events:none;
-  transform-origin:100% 100%;transition:scale .3s,opacity .3s;
+  position:absolute;right:1.4vw;bottom:calc(var(--speedo,31vh) + 3.4vh);width:var(--speedo,31vh);display:grid;justify-items:center;gap:.3em;z-index:4;pointer-events:none;
+  transition:opacity .3s;
 }
-.crash-button[data-state=off] {opacity:0;scale:.6}
-.crash-press {position:relative;width:5em;height:5em}
-.crash-press b {
-  position:absolute;inset:.52em;border-radius:50%;display:grid;place-items:center;
-  background:radial-gradient(circle at 36% 28%,#ff8a7d 0 9%,#ee2b2b 36%,#b80f1c 78%,#7c0612);
-  box-shadow:0 .34em 0 #6b0510,0 .55em .5em #0007;transition:translate .09s,box-shadow .09s;
-}
-.crash-press b svg {width:78%;height:78%;margin-top:.12em;overflow:visible}
+.crash-button[data-state=off] {opacity:0}
+.crash-press {position:relative;width:2.8em;height:2.8em}
+.crash-press b {position:absolute;inset:.22em;border-radius:50%;display:grid;place-items:center;background:#10243a}
+.crash-press b svg {width:72%;height:72%}
 .crash-ring {position:absolute;inset:0;width:100%;height:100%;rotate:-90deg}
-.crash-ring circle {fill:none;stroke:#10202ed9;stroke-width:9}
-.crash-ring .go {stroke:#ffd22b;stroke-linecap:round;stroke-width:9}
+.crash-ring circle {fill:none;stroke:#10243a;stroke-width:9}
+.crash-ring .go {stroke:#ffd22b;stroke-linecap:round}
 .crash-button kbd {
-  font:800 1.2em/1 var(--display);min-width:1.75em;padding:.3em .55em;text-align:center;border-radius:.3em;background:#fff;color:#14283a;box-shadow:0 .16em 0 #8297a8;
+  font:800 1.1em/1 var(--display);min-width:1.7em;padding:.22em .5em;text-align:center;border-radius:.3em;background:#fff;color:#14283a;box-shadow:0 .14em 0 #8297a8;
 }
-.crash-button[data-state=held] .crash-press b {translate:0 .26em;box-shadow:0 .08em 0 #6b0510,0 .2em .3em #0007}
 .crash-button[data-state=held] kbd {translate:0 .1em;box-shadow:0 .03em 0 #8297a8}
 
 /* While the film runs only its own bars are over the picture: the same bars as the kit's (mission-kit.css). */

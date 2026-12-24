@@ -42,8 +42,9 @@ export class WaySign {
     this.root.setAttribute('role','status')
   }
 
-  update(race:Race) {
-    const sign=this.sense(race)
+  /** `keyed`: the sign of the grid still shows him which key it is. */
+  update(race:Race, keyed=false) {
+    const seen=this.sense(race), sign=keyed && seen==='gas' ? undefined : seen
     if(sign===this.sign)return
     this.sign=sign
     this.root.hidden=!sign

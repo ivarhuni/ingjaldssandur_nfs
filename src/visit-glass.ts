@@ -29,8 +29,8 @@ export class VisitPlate {
       this.words=words
       const p=root.querySelector<HTMLElement>('[data-message]')!
       p.textContent=words
-      // Two lines, or three for a long one: the plate ends before the key in the middle.
-      p.style.maxWidth=Math.ceil(words.length>70?words.length*.27+4.5:words.length*.39+6)+'ch'
+      // Two lines, however long it is.
+      p.style.maxWidth=Math.ceil(words.length*.39+6)+'ch'
     }
     if(root.hidden)root.hidden=false
   }

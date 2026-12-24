@@ -26,11 +26,10 @@ export function handsetClip(ctx: BaseAudioContext, speech: AudioBuffer) {
     }
   }
 
-  // Key down, receiver chirp, then short patches of interference separated
-  // by real quiet. Leave hard consonants clear of any continuous noise.
+  // Key down, then short patches of interference separated by real quiet. No
+  // chirp: it came before every spoken line. Leave hard consonants clear of
+  // any continuous noise.
   burst(0, .076, .125)
-  burst(.012, .017, .071, .096, 650, -330)
-  burst(.037, .052, .013, .059, 1090, 310)
   for (let t = .24 + draw() * .28; t < duration - .28; t += .29 + draw() * .55) {
     burst(t, .035 + draw() * .095, .021 + draw() * .018)
     for (let i = 0; i < 3; i++) burst(t + draw() * .048, .003 + draw() * .006, .04 + draw() * .03)
@@ -39,7 +38,7 @@ export function handsetClip(ctx: BaseAudioContext, speech: AudioBuffer) {
   if (duration > .25) {
     burst(duration - .115, .095, .116)
     burst(duration - .073, .034, .084)
-    burst(duration - .027, .023, .04, .113, 740, -475)
+    burst(duration - .027, .023, .04)
   }
   return clip
 }

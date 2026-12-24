@@ -1,0 +1,98 @@
+{
+  "vf-1": {
+    "speaker": "gudni",
+    "text": "Í dag er baðdagur á Sæbóli!",
+    "duration": 1.587,
+    "file": "vf-1.mp3"
+  },
+  "vf-calf": {
+    "speaker": "gudni",
+    "text": "Kálfunum þykir svo gott í heitri sturtu.",
+    "duration": 2.5,
+    "file": "vf-calf.mp3"
+  },
+  "vf-joi": {
+    "speaker": "gudni",
+    "text": "Nú er röðin komin að þér, Jói!",
+    "duration": 1.924,
+    "file": "vf-joi.mp3"
+  },
+  "vf-massey": {
+    "speaker": "gudni",
+    "text": "Rauði traktorinn fyrst. Sjáið bara drulluna!",
+    "duration": 3.219,
+    "file": "vf-massey.mp3"
+  },
+  "vf-ram": {
+    "speaker": "gudni",
+    "text": "Hrúturinn! Þarna var hann.",
+    "duration": 2.237,
+    "file": "vf-ram.mp3"
+  },
+  "vf-shake": {
+    "speaker": "gudni",
+    "text": "Passið ykkur, nú hristir hann sig!",
+    "duration": 1.789,
+    "file": "vf-shake.mp3"
+  },
+  "vf-trailer": {
+    "speaker": "gudni",
+    "text": "Er þetta kerra eða moldarhaugur?",
+    "duration": 2.184,
+    "file": "vf-trailer.mp3"
+  },
+  "wb-1": {
+    "speaker": "arelia",
+    "text": "Öll fjölskyldan er að koma í kvöld!",
+    "duration": 2.274,
+    "file": "wb-1.mp3"
+  },
+  "wb-2": {
+    "speaker": "arelia",
+    "text": "Og sjáið húsið! Grátt eftir veturinn.",
+    "duration": 2.429,
+    "file": "wb-2.mp3"
+  },
+  "wb-barn": {
+    "speaker": "arelia",
+    "text": "Skolið hlöðuna líka, elskurnar mínar.",
+    "duration": 2.32,
+    "file": "wb-barn.mp3"
+  },
+  "wb-boy": {
+    "speaker": "arelia",
+    "text": "Jói minn málaði þetta! Þá var hann sjö ára.",
+    "duration": 2.705,
+    "file": "wb-boy.mp3"
+  },
+  "wb-hello": {
+    "speaker": "arelia",
+    "text": "Nei, þarna eruð þið. Hæ!",
+    "duration": 1.882,
+    "file": "wb-hello.mp3"
+  },
+  "wb-pane": {
+    "speaker": "arelia",
+    "text": "Ég sé ekkert út!",
+    "duration": 1.485,
+    "file": "wb-pane.mp3"
+  },
+  "wb-roof": {
+    "speaker": "arelia",
+    "text": "Og þakið! Þar er komið heilt tún.",
+    "duration": 2.245,
+    "file": "wb-roof.mp3"
+  },
+  "wb-what": {
+    "speaker": "arelia",
+    "text": "Bíddu nú við. Hvað er þetta?",
+    "duration": 2.093,
+    "file": "wb-what.mp3"
+  },
+  "wb-white": {
+    "speaker": "arelia",
+    "text": "Hvítt og grænt. Eins og nýtt!",
+    "duration": 2.352,
+    "file": "wb-white.mp3"
+  }
+}

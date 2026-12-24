@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { MissionKit } from '../src/mission-kit'
 import { idleSeconds } from '../src/mission-hands'
+import { kitHouse, type HouseOptions } from '../src/mission-house'
+import { filmFocus, focusNext, takeFocus } from '../src/focus'
 import type { FieldContext } from '../src/field'
 import type { StoryInput } from '../src/story-controls'
 
@@ -42,6 +44,13 @@ test('below that flight the mission stands: no time, no key, and it is drawn all
   assert.equal(f.kit.arriving,false)
   assert.ok(f.clock>.5)
 })
+test('the flight sees all of the place sharp, and the view of the mission has its own lens again',()=>{
+  const f=flight(), near=filmFocus(new Vector3(0,3,9),new Vector3(0,1,0),37)
+  f.step(hands());focusNext(near);f.step(hands())
+  assert.equal(takeFocus(),undefined)
+  f.run(8,hands());focusNext(near);f.step(hands())
+  assert.equal(f.kit.arriving,false);assert.equal(takeFocus(),near)
+})
 test('what left the flight counts only after it was let go once, but a held pedal drives on',()=>{
   const f=flight()
   f.run(1,hands())
@@ -68,4 +77,11 @@ test('whoever presses nothing for twenty seconds is driven, until he touches a k
   assert.equal(f.run(5,hands()).throttle,0)
   const race=flight({},'drive')
   assert.equal(race.run(60,hands()).throttle,0,'not in the visits, which know their own help')
+})
+test('the pages of the story book are driven too for whoever presses nothing, the drive between the visits is not',()=>{
+  const house=(more:Partial<HouseOptions>)=>kitHouse({id:'year',travelling:false,ride:false,winter:false,title:'',pair:false,filmed:false,
+    stage:{} as HouseOptions['stage'],audio:{} as HouseOptions['audio'],won(){},finished(){},...more})
+  for(const page of ['sheep','feed','rubbish','bonfire','snowmobile','rally'] as const)assert.equal(house({page}).idles,true,page)
+  assert.equal(house({travelling:true}).idles,false)
+  assert.equal(house({id:'quad'}).idles,false)
 })

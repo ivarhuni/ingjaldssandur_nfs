@@ -11,23 +11,10 @@ registerHooks({
   resolve: (specifier, context, next) => specifier.endsWith('.css') ? { url: new URL(specifier, context.parentURL).href, shortCircuit: true } : next(specifier, context),
   load: (url, context, next) => url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context),
 })
-const { awardBoard, awardLegs, climbTime, gridPlaces, nextCard, placeCup, placesBefore } = await import('../src/award-show')
+const { awardBoard, awardLegs, nextCard, placeCup } = await import('../src/award-show')
 const { quickStandings, cupStandings } = await import('../src/race-results')
 const { whole } = await import('../src/loading-show')
 const count = (html: string, part: RegExp) => (html.match(part) ?? []).length
-
-test('the people start the race from the last row and everybody else in the order of the seats', () => {
-  assert.deepEqual(gridPlaces([0, 1, 2, 3]), [4, 1, 2, 3])
-  assert.deepEqual(gridPlaces([3, 0, 1, 2], 2), [2, 3, 4, 1])
-})
-
-test('a round climbs from the points that were there before it', () => {
-  const rows = [{ seat: 0, points: 56, earned: 30 }, { seat: 4, points: 50, earned: 20 }, { seat: 2, points: 28, earned: 28 }]
-  assert.deepEqual(placesBefore(rows), [2, 1, 3])
-  // Nobody had any before the first round, so it climbs from the grid.
-  assert.deepEqual(placesBefore([{ seat: 0, points: 30, earned: 30 }, { seat: 1, points: 26, earned: 26 }]), [2, 1])
-  for (const list of [rows, rows.slice(1)]) assert.deepEqual([...placesBefore(list)].sort(), list.map((_, i) => i + 1))
-})
 
 test('the board is written with its final places, whole field, one row for the player', () => {
   setLanguage('is')
@@ -37,10 +24,9 @@ test('the board is written with its final places, whole field, one row for the p
   assert.equal(count(html, /class="me"/g), 1)
   assert.equal(count(html, /Aron Máni/g), 1)
   assert.deepEqual([...html.matchAll(/<b>(\d+)<\/b>/g)].map(m => Number(m[1])), Array.from({ length: 12 }, (_, i) => i + 1))
-  assert.deepEqual([...html.matchAll(/data-from="(\d+)"/g)].map(m => Number(m[1])).sort((a, b) => a - b), Array.from({ length: 12 }, (_, i) => i + 1))
   assert.equal(count(html, /class="car-shot/g), 12, 'every row shows its machine')
   const cup = cupStandings([{ seat: 0, car: cars[0], earned: 30, points: 56 }, { seat: 1, car: cars[1], earned: 20, points: 50 }] as never, '<i>ace</i>')
-  assert.match(cup, /data-total="56" data-earned="30">56 stig/)
+  assert.match(cup, /<small>\+30<\/small><strong>56 stig/)
   assert.match(cup, /data-seat="1"[^]*<i>ace<\/i>/)
 })
 
@@ -53,10 +39,22 @@ test('the board after a win has twelve names and one time', () => {
   assert.doesNotMatch(html, /keppni/i)
 })
 
-test('a climb is never a wait: short for a small step, under two seconds for the whole field', () => {
-  assert.ok(climbTime(0) < climbTime(3) && climbTime(3) < climbTime(11))
-  assert.equal(climbTime(11), climbTime(40))
-  assert.ok(climbTime(40) < 2000)
+test('every row of the board comes up in its own place, and the whole of it is there in under a second', async () => {
+  const { dealt, runAwards } = await import('../src/award-show')
+  const played: { keys: Keyframe[], end: number }[] = [], cues: string[] = []
+  const row = (me: boolean) => ({ classList: { contains: (c: string) => c === 'me' && me }, animate: (keys: Keyframe[], how: KeyframeAnimationOptions) => {
+    played.push({ keys, end: Number(how.delay) + Number(how.duration) })
+    return { finish() {} }
+  } })
+  const rows = Array.from({ length: 12 }, (_, i) => row(i === 4)), window_ = globalThis.window
+  globalThis.window = { setTimeout: () => 0 } as never
+  const end = runAwards({ querySelectorAll: (what: string) => what.includes('board') ? rows : [] } as never, { cue: name => { cues.push(name) } })
+  end()
+  globalThis.window = window_
+  assert.equal(played.length, 13)
+  assert.ok(played.every(({ keys, end }) => end < 1000 && keys.every(key => !('transform' in key) && !('translate' in key))), 'no row travels')
+  assert.ok(played.slice(0, 12).every(({ end }) => end <= dealt))
+  assert.deepEqual(cues, ['deal'])
 })
 
 test('metal is for the podium, and the winner alone sees it turn', () => {

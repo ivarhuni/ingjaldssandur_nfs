@@ -32,7 +32,6 @@ export const hide = (paint:number, rough=.44):Stuff => ({paint,rough,skin:'hide'
 /** Foam under a grained skin, as on top of a dash. */
 export const soft = (paint:number, rough=.70):Stuff => ({paint,rough,skin:'moulded',deep:1})
 export const cloth = (paint:number):Stuff => ({paint,rough:.95,skin:'woven',deep:1})
-export const velour = (paint:number):Stuff => ({paint,rough:.95,skin:'velour',deep:1})
 /** The lining of a roof. */
 export const knit = (paint:number):Stuff => ({paint,rough:.96,skin:'knit',deep:.8})
 /** Hard plastic. */

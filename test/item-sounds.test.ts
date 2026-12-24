@@ -118,7 +118,8 @@ test('the bank holds under 27 MB, fills in slices and finishes at once when aske
   assert.ok(!bank.ready)
   bank.warm()
   assert.equal(buffers, 0, 'nothing is drawn on the frame that asks')
-  await new Promise(done => setTimeout(done, 15))
+  // On a busy machine the first slice comes later than on a quiet one.
+  for (let i = 0; i < 400 && !buffers; i++) await new Promise(done => setTimeout(done, 5))
   const early = buffers
   assert.ok(early > 0)
   bank.finish()
@@ -188,14 +189,14 @@ test('two or three abreast crack two or three times, with one thump', () => {
   assert.deepEqual([1, 2, 3].map(count), [[1, 1], [2, 1], [3, 1]])
 })
 
-test('the pockets ring C5, E5 and G5, and a full rack the whole chord once', () => {
-  const ring = (pocket: number) => {
+test('the pockets ring C5, E5 and G5, one note each, and no stamp ever holds a chord', () => {
+  const ring = (pocket?: number) => {
     const {studio, out} = rig()
     new ItemVoices(studio).play(out, 0, {phase: 'stamp', kind: 'mine', pocket, own: true})
     return {notes: heard('note').map(n => Math.round(523.25 * n.playbackRate.value)), chords: heard('chord').length}
   }
   assert.deepEqual([0, 1, 2].map(ring), [{notes: [523], chords: 0}, {notes: [659], chords: 0}, {notes: [784], chords: 0}])
-  assert.deepEqual(ring(-1), {notes: [], chords: 1})
+  assert.deepEqual(ring(), {notes: [523], chords: 0})
   assert.equal(pocketRates.length, 3)
 })
 
@@ -212,13 +213,13 @@ test('distance makes a cue quieter and duller, and behind it is duller still', (
   assert.ok(behind.cutoff <= 2500)
 })
 
-test('at most 24 blows and 6 loops: a warning always finds a voice, debris never takes one', () => {
+test('at most 24 blows and 6 loops: what matters most always finds a voice, debris never takes one', () => {
   const {studio, out} = rig(), voices = new ItemVoices(studio)
   for (let i = 0; i < 40; i++) voices.strike(out, 0, 'rattle', .5, {rank: 2})
   assert.equal(voices.live.shots, voiceCap.shots)
   assert.equal(voices.strike(out, 0, 'shrapnel', .5, {rank: 4}), undefined)
   const before = sources().filter(s => s.stopped >= 0).length
-  assert.ok(voices.bell(out, 0, 0, 0, false))
+  assert.ok(voices.strike(out, 0, 'latch', .5, {rank: 0}))
   assert.equal(voices.live.shots, voiceCap.shots)
   assert.equal(sources().filter(s => s.stopped >= 0).length, before + 1, 'one gave way')
   voices.begin()
@@ -247,9 +248,16 @@ function course({legacyDeck = false, split = false} = {}) {
   const dips: number[][] = [], hushes: number[][] = [], booms: number[][] = []
   const sounds = new ItemSounds(r.studio, race as Race, {dip: (...a) => { dips.push(a) }, hush: (...a) => { hushes.push(a) }, boom: (...a) => { booms.push(a) }})
   let id = 0
-  const event = (t: number, kind: string, more: Loose = {}) => sounds.event(r.at(t), {id: id++, kind, racer: 0, item: null, age: 0, distance: 1000, lateral: 0, ...more} as Loose, r.out)
+  // One event to a frame. Several in one frame: batch, then settle.
+  const batch = (t: number, kind: string, more: Loose = {}) => sounds.event(r.at(t), {id: id++, kind, racer: 0, item: null, age: 0, distance: 1000, lateral: 0, ...more} as Loose, r.out)
+  const settle = (t: number) => sounds.settle(r.at(t))
+  const event = (t: number, kind: string, more: Loose = {}) => {
+    const heard = batch(t, kind, more)
+    settle(t)
+    return heard
+  }
   const frame = (t: number) => sounds.follow(r.at(t), r.out)
-  return {...r, race, items, sounds, event, frame, dips, hushes, booms}
+  return {...r, race, items, sounds, event, batch, settle, frame, dips, hushes, booms}
 }
 
 test('without strips, and for the Training Ground, the older cues keep the event', () => {
@@ -279,7 +287,7 @@ test('a crate is one strike, its window turns in silence, and the stamp brings t
   assert.deepEqual(clips(), ['smash'])
   c.items.states[0].rolling = 0
   assert.ok(c.event(2.5, 'reveal', {item: 'homing'}))
-  assert.equal(heard('chord').length, 1)
+  assert.deepEqual([heard('note').length, heard('chord').length], [1, 0])
   assert.ok(heard('homingReady')[0].started > 2.7)
 })
 
@@ -329,7 +337,7 @@ test('a rocket that goes by within three metres slaps the air, one a lane away d
   assert.equal(pass(9), 0)
 })
 
-test('the gatling places twelve balls on the audio clock whatever the frame rate', () => {
+test('the gatling places its balls on the audio clock whatever the frame rate', () => {
   for (const rate of [30, 60, 144]) {
     const c = course(), shot = {id: 4, kind: 'gatling.stream', owner: 0, target: -1, distance: 1000, lateral: 0, speed: 0, sideSpeed: 0, life: 1.25}
     c.items.shots.push(shot)
@@ -339,8 +347,7 @@ test('the gatling places twelve balls on the audio clock whatever the frame rate
       shot.life -= 1 / rate
     }
     const balls = sources().filter(s => s.buffer!.clip.startsWith('tonk'))
-    assert.equal(balls.length, 12, rate + ' fps')
-    balls.forEach((ball, k) => assert.ok(Math.abs(ball.started - 1 - k * .1) < 1e-6, rate + ' fps: ball ' + k + ' at ' + ball.started))
+    assert.deepEqual(balls.map(ball => Math.round((ball.started - 1) * 1e4) / 1e4), [0, .3, .5, .9], rate + ' fps: four are heard, at no even beat')
     assert.equal(heard('spinDown').length, 1)
   }
 })
@@ -418,12 +425,12 @@ test('my hit rings however far off it lands, a pink one booms twice, and a stran
   assert.ok(clips().includes('bazookaCrack'), 'a rival close by is')
 })
 
-test('three foreground sounds in half a second, and no fourth from a stranger', () => {
+test('strangers are heard one at a time, .7 s apart, and my own always sounds', () => {
   const c = course()
   for (let i = 0; i < 6; i++) c.event(1 + i * .05, 'use', {item: 'mine', racer: 1, distance: 1010})
-  assert.equal(heard('boink').length, 3)
+  assert.equal(heard('boink').length, 1)
   c.event(1.35, 'use', {item: 'mine'})
-  assert.equal(heard('boink').length, 4, 'my own always sounds')
+  assert.equal(heard('boink').length, 2, 'my own always sounds')
 })
 
 test('heat, twins, draft, tail, catch and fumble sound from their tags and states, each once', () => {
@@ -441,7 +448,7 @@ test('heat, twins, draft, tail, catch and fumble sound from their tags and state
   c.event(2.1, 'style', {item: 'bazooka', heat: 3, tags: styleTag.release})
   assert.equal(heard('heat3').length, 1)
   c.event(3, 'style', {item: 'mine', level: 3, tags: styleTag.fuse})
-  assert.deepEqual([heard('clink').length, heard('mineReady').length, heard('sting').length], [3, 3, 1])
+  assert.deepEqual([heard('clink').length, heard('mineReady').length, heard('sting').length], [2, 1, 1])
   Object.assign(c.items.states[0], {sog: .6}); c.frame(4)
   Object.assign(c.items.states[0], {sog: 1, sogReady: 4}); c.frame(4.2)
   c.event(4.25, 'style', {tags: styleTag.sog})
@@ -475,6 +482,20 @@ test('leaving the race stops every loop and tail', () => {
   c.sounds.stop(1.1)
   assert.deepEqual(c.sounds.voices.live, {shots: 0, loops: 0})
   assert.ok(sources().every(s => s.stopped > 0))
+})
+
+test('a blast that throws one car and glances off another has hit, whoever comes first', () => {
+  for (const order of [['block', 'hit'], ['hit', 'block']]) {
+    const c = course(), answers = () => clips().filter(name => name === 'landed' || name === 'refused')
+    for (const [i, kind] of order.entries()) c.batch(1, kind, {item: 'shockwave', owner: 0, racer: i + 1, distance: 1006 + i})
+    assert.deepEqual(answers(), [], 'the answer waits for the last of them')
+    c.settle(1)
+    assert.deepEqual(answers(), ['landed'], order.join())
+  }
+})
+
+test('no animal calls out of an item, and nothing rings for a shot on its way', () => {
+  for (const name of clipNames) assert.ok(!/cluck|bleat|moo|crow|bell|siren|alarm/.test(name), name)
 })
 
 test('every weapon name the race deals has cues', () => {

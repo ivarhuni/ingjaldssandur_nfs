@@ -11,9 +11,7 @@ export const slamLeft = .25
 export const slamFloor = .4
 export const reelLength = 12
 // Seconds from touching the cog.
-export const reelPhases = {spin:.05, settle:1.15, hang:.12, stamp:revealTime, equip:1.85} as const
-// The window grows by this during the reel.
-export const reelScale = 1.6
+export const reelPhases = {spin:.05, settle:1.15, hang:.12, stamp:revealTime} as const
 
 // The rolling time left after a press, given the time left before it.
 export function slam(rolling:number) {

@@ -298,6 +298,8 @@ function rack(c:Pen,x:number,bites:number,promised:number){
   c.restore()
 }
 
+// She is hungry at first, and the last mouthful takes the longest.
+const chew=[.62,.74,.98]
 // An action is two hops out of the field or three mouthfuls from the mitten.
 // A fresh press while one is under way can give the next sheep its turn.
 class Flock implements StoryGame {
@@ -368,12 +370,15 @@ class Flock implements StoryGame {
     if(feed){
       feed.selected=this.selected
       if(input.tap||feed.fresh)this.pressed=1
-      if((input.tap&&!feed.fresh) || (input.held&&!feed.line.length))feed.tap()
+      const tap=input.tap&&!feed.fresh, held=!tap&&input.held&&!feed.line.length
+      if(tap||held)feed.tap()
       feed.fresh=false
       if(this.active<0&&feed.line.length){
         this.active=feed.line[0]
         this.phase=0
         this.flourish=false
+        // Who offers a mouthful hears it eaten. Under a pedal that only stays down each sheep is heard once, with her full share.
+        this.asked=!held
       }
     }
     // Keep the cue with the call, even if the previous sheep is midair.
@@ -395,14 +400,14 @@ class Flock implements StoryGame {
     if(this.active<0)return
     if(this.feeding&&input.pointer&&abs(input.pointer.x-target)<106&&abs(input.pointer.y-213)<81)this.flourish=true
     const previous=this.phase
-    this.phase+=dt*(1+this.pressed*.68+(this.flourish?.22:0))/(this.feeding?.78:1.11)
+    this.phase+=dt*(1+this.pressed*.68+(this.flourish?.22:0))/(this.feeding?chew[this.count[this.active]]:1.11)
     if(this.flowerChime&&previous<.38&&this.phase>=.38)this.note=2
     if(this.phase>=1){
       const i=this.active
       this.landed[i]=this.elapsed
       if(!this.feeding&&this.flourish)this.flowers[i]|=1<<this.count[i]
       if(++this.count[i]===this.needed)this.score++
-      else if(this.feeding||this.asked&&!this.flowerChime)this.note=2
+      else if(this.asked&&!this.flowerChime)this.note=2
       this.selected=this.next(this.selected)
       if(feed){feed.line.shift();feed.selected=this.selected}
       this.active=-1

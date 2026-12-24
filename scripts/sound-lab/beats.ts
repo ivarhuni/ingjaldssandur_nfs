@@ -3,7 +3,7 @@
 // leave this script; the songs stay as they are.
 //
 //   npx tsx scripts/sound-lab/beats.ts            needs ffmpeg
-//   npx tsx scripts/sound-lab/beats.ts --listen rush-hour,nobody
+//   npx tsx scripts/sound-lab/beats.ts --listen rush-hour,mind-killer
 //
 // --listen plays a song in the headless shell the way the game does and measures
 // how far what sounds is from what the element says, in milliseconds.

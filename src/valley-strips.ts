@@ -66,9 +66,9 @@ const horns = {
 function bar({mid, both}:Ears, at:number, f:number, size:number) {
   mid.tone(at, {f:96, to:41, sweep:.12, peak:.95 * size, attack:.0015, decay:.42, drive:1.7})
   air(mid, at, {f:1900, q:.6, peak:.5 * size, attack:.0004, decay:.02})
-  mid.ring(at, [f, f * 2.74, f * 5.37], .5 * size, .5, .001)
+  mid.ring(at, [f, f * 2.74], .5 * size, .22, .001)
   both((p, side) => {
-    p.ring(at + .002, [f * (1 + .003 * side), f * 1.52, f * 4.1], .28 * size, .62, .002)
+    p.ring(at + .002, [f * (1 + .003 * side), f * 1.52], .28 * size, .24, .002)
     air(p, at, {f:560, to:240, q:.6, peak:.4 * size, attack:.002, decay:.2})
   })
 }
@@ -138,10 +138,10 @@ const strips = {
   }},
   ...horns,
   // Kvitta, the one answer the children have, on whatever they sit in.
-  honkCar:horn(car, [[0, .34]], -19), honkTractor:horn(tractor, [[0, .42]], -19), honkRover:horn({low:392, high:494, hump:1900}, [[0, .38]], -19),
-  honkBike:horn(bike, [[0, .15], [.23, .15]], -19),
+  honkCar:horn(car, [[0, .34]], -21), honkTractor:horn(tractor, [[0, .42]], -21), honkRover:horn({low:392, high:494, hump:1900}, [[0, .38]], -21),
+  honkBike:horn(bike, [[0, .15], [.23, .15]], -21),
   // An old aeroplane has a rubber bulb by the seat. Somebody squeezes it twice.
-  honkPlane:horn({low:554, high:560, hump:1250, wind:.14, slow:.02}, [[0, .14], [.22, .16]], -19),
+  honkPlane:horn({low:554, high:560, hump:1250, wind:.14, slow:.02}, [[0, .14], [.22, .16]], -21),
   // Corrugated iron takes the air of a car and gives it back: every sheet hums on its nails.
   iron:{seconds:.8, takes:3, lufs:-20, wide:1.1, draw({mid, both}:Ears) {
     const f = mid.between(104, 128)

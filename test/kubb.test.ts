@@ -79,6 +79,18 @@ function wholeCup(hands:(m:KubbMatch)=>Partial<Drive>,fps=30) {
   return {m,seconds,misses}
 }
 
+test('a held pedal knocks in no beat: a second of looking after each throw, and no two gaps alike in a row',()=>{
+  const m=new KubbMatch(false,undefined),lands:number[]=[]
+  m.advance()
+  for(let i=0;i<60*60&&m.phase==='drive';i++) {
+    const flying=!!m.shot&&m.shot.age<m.shot.time
+    m.update(1/60,{throttle:1,item:false})
+    if(flying&&m.shot&&m.shot.age>=m.shot.time)lands.push(i/60)
+  }
+  const gaps=lands.slice(1).map((t,i)=>t-lands[i])
+  assert.ok(gaps.length>=5&&Math.min(...gaps)>2.1,gaps.map(g=>g.toFixed(2)).join())
+  for(const [i,gap] of gaps.slice(1).entries())assert.ok(Math.abs(gap-gaps[i])>.12,gaps.map(g=>g.toFixed(2)).join())
+})
 test('a held pedal alone wins the cup, and every throw of it hits',()=>{
   for(const fps of [20,60]) {
     const {m,seconds,misses}=wholeCup(()=>({throttle:1}),fps)

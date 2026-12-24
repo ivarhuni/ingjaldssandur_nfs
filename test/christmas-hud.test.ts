@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { cars, makeTune } from '../src/cars'
 import { ChristmasDrive } from '../src/christmas-drive'
@@ -9,7 +10,7 @@ import { road624 } from '../src/road-624'
 import { RoamDrive } from '../src/roam-drive'
 import { terrainFor } from '../src/terrain-height'
 import { storyPicker } from '../src/story-hud'
-import { storyBook } from '../src/story-book'
+import { storyBook, storyCast } from '../src/story-book'
 import { miniDocument } from './mini-dom'
 
 test('the winter episode stays one step above chapter one at every level of progress',()=>{
@@ -39,6 +40,9 @@ test('the glass has a strip and one key, a speaker only for a few seconds, and n
   const root=body.querySelector('.christmas-hud')! as unknown as HTMLElement
   const key=body.querySelector('.trail-key')! as unknown as HTMLElement
   const seconds:Record<string,number>={}
+  const name=body.querySelector('[data-name]')! as unknown as HTMLElement
+  const css=readFileSync(new URL('../src/christmas.css',import.meta.url),'utf8')
+  const bare=css.match(/\.christmas-hud:is\((.+)\) \.story-voice \{display:none\}/)![1]
   let shown=0
   hud.update(play,0)
   for(let i=0;i<9000 && play.phase!=='done';i++) {
@@ -49,10 +53,13 @@ test('the glass has a strip and one key, a speaker only for a few seconds, and n
     hud.update(play,run.speed,1,.05)
     const phase=root.dataset.phase!
     seconds[phase]=(seconds[phase]??0)+.05
+    // The plate goes with the call, and it never stands there without words.
+    if(phase==='drive'||phase==='game')assert.ok(bare.includes(`[data-phase=${phase}]`),'the plate stands in '+phase)
+    else if(phase!=='done')assert.equal(name.textContent,storyCast[play.line.speaker].name)
     if(!key.hidden)shown+=.05
   }
   assert.equal(play.phase,'done')
-  assert.ok(Math.abs(seconds.call-12)<.5,'three calls of four seconds, not '+seconds.call)
+  assert.ok(Math.abs(seconds.call-15)<.5,'three calls of five seconds, not '+seconds.call)
   assert.ok(shown>1.9&&shown<4,'the key for '+shown+' s')
   hud.dispose()
   setLanguage('en')

@@ -131,6 +131,17 @@ export function focusKeeper(desk, { say = console.log, look = 200, calm = 3000, 
   }
 }
 
+// Opens nothing while somebody sits at the Mac: waits until nobody has touched
+// it for `away` ms, for at most `most`. Returns the time spent waiting.
+export async function nobodyThere(desk, { away = 180000, most = 1800000, say = console.log } = {}) {
+  const from = desk.now()
+  if (away > 0 && await desk.idle() < away) {
+    say(`Somebody is using this Mac. Waiting until it has been left alone for ${Math.round(away / 1000)} s, at most ${Math.round(most / 60000)} minutes`)
+    while (desk.now() - from < most && await desk.idle() < away) await desk.sleep(2000)
+  }
+  return desk.now() - from
+}
+
 // A Mac that exists only in memory: --dry-run prints what a check would do on
 // it, and the tests drive the same steps through it. `slow` makes an app take
 // that long to come to the front. `showRaises`: unhiding an app also
@@ -174,7 +185,7 @@ export function pretendDesk({ owner = { pid: 501, name: 'the app in use' }, say 
       running.set(pid, { pid, ppid: 1, name: 'the game', command: exe + ' ' + args.join(' ') })
       host(pid)
       if (!quiet || !obeys) bring(pid)
-      if (dies?.launch === number) later(dies.after, () => desk.kill(pid))
+      if (dies?.launch === number) later(dies.after, () => { desk.kill(pid); dies.then?.(time) })
     },
     async processes() { past(); return [...running.values()] },
     alive: pid => { past(); return running.has(pid) },

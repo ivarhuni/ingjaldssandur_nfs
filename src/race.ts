@@ -64,6 +64,10 @@ const recoveryCut = .35
 export const perfectPush = { seconds: 1.1, more: 1.4 } as const
 /** Seconds after the moment of the start in which the car may still be too slow for its bottle. */
 const startRoll = .6
+// Softer ground where nearly every bend may be cut and no fence stands in one,
+// or whoever never steers would win there every time. Firmer ground where he
+// runs wide all the way round, or he would always be the last.
+const softGround: Readonly<Record<string, number>> = { alfadalur: 2, 'saebol-1': 1.5, brekka: .7, saebol: .5 }
 const guideHorizon = .46
 // A perfect trick throws until two rivals are behind, at most so many seconds,
 // and only while the next one is so many metres away or less.
@@ -416,7 +420,6 @@ export class Race {
   private readonly turnSpeed?: Float32Array
   private steeringConfidence = 0
   private steeringMean = 0
-  private fieldHold = 0
   minds?: RivalMinds
   /** What the last round of a Cup left behind (Cup.before). The field reads it when it is seeded. */
   before?: { readonly hare?: number, readonly grudge?: number }
@@ -443,6 +446,7 @@ export class Race {
   private shut = Infinity
   /** The bottle was asked for with the green light. */
   private green = false
+  private greenSpent = false
   readonly hand: RoughHand = new HeathHand(this)
   readonly lapTimes: number[] = []
 
@@ -1111,6 +1115,19 @@ export class Race {
     p.sideSpeed = side * Math.max(-(offset > limit + 1 ? .6 : .42) * p.speed, across)
   }
 
+  // How much of its full drag the loose ground has for a car beside the road. With help it is what it always was. Without,
+  // a car that runs wide ploughs the harder the bend throws it out, and on the straight it rolls on: nobody crawls along a
+  // fence. The heath takes the same from a car that only slid there. Whoever chose it drives as on the road.
+  private plough(bend: number, field: number, inside: boolean) {
+    if (inside || this.assisted) return 1 - field
+    const p = this.player, cut = bend * Math.sign(p.lateral) / .004
+    const thrown = clamp(Math.abs(bend) * p.speed ** 2 / 20, 0, 1)
+    // Nobody gets round the inside of a bend for nothing.
+    const verge = Math.max(.15, cut > 0 ? Math.min(1, cut) : thrown)
+    const heath = this.heath.away || this.heath.homing ? 0 : thrown
+    return Math.min(1.5, (verge + (heath - verge) * field) * (this.difficulty === 'rookie' ? .5 : 1) * (softGround[this.track.id] ?? 1))
+  }
+
   private control(dt: number, input: Drive) {
     const p = this.player
     const spec = this.spec
@@ -1198,11 +1215,12 @@ export class Race {
     // Opened with the green light or straight out of a slide, it pushes a good deal harder for a moment.
     this.perfect = Math.max(0, this.perfect - dt)
     if (bottle) {
-      if (this.shut > nitroGap && !descent && (this.green && this.time < perfectWindow.start + startRoll ||
-          perfectMoment(this.time, this.drift.released, turboSeconds[this.drift.releasedTier]))) {
+      // One green light, one perfect start, however often he pumps the key.
+      const start = !this.greenSpent && this.time < perfectWindow.start + (this.green ? startRoll : 0)
+      if (this.shut > nitroGap && !descent && (start || perfectMoment(-1, this.drift.released, turboSeconds[this.drift.releasedTier]))) {
         this.perfect = perfectPush.seconds
         this.perfects++
-        this.green = false
+        if (start) this.greenSpent = true
       }
       if (this.shut > nitroGap) this.lit = 0
       this.shut = 0
@@ -1222,7 +1240,7 @@ export class Race {
     const acceleration = (engine * (1 - .68 * ratioTop ** 2) + thrust) * throttle * engaged
     // The loose bank beyond the compacted mountain line slows even rally tyres.
     const bankDrag = descent ? gravel * (.8 + .2 * spec.gravel) * (.43 * p.speed + 2)
-      : (gravel * spec.gravel * (.21 * p.speed + 1.5) + this.grass * (.23 * p.speed + 1.3)) * (1 - field)
+      : (gravel * spec.gravel * (.21 * p.speed + 1.5) + this.grass * (.23 * p.speed + 1.3)) * this.plough(bend, field, inside)
     const drag = .35 + 1.25 * ratioTop ** 2 + (descent ? 9.81 : 7) * grade * Math.min(1, p.speed) + bankDrag
     // Power through a committed slide. Lifting still tightens the turn and
     // braking with no direction selected retains ordinary handbrake drag.

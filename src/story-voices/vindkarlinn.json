@@ -1,0 +1,20 @@
+{
+  "vindkarl-1": {
+    "speaker": "gummi",
+    "text": "Vindkarlarnir sofa. Keyrið yfir rauðu plötuna!",
+    "duration": 2.964,
+    "file": "vindkarl-1.mp3"
+  },
+  "vindkarl-2": {
+    "speaker": "gummi",
+    "text": "Keyrið bara beint á vindkarlinn!",
+    "duration": 1.667,
+    "file": "vindkarl-2.mp3"
+  },
+  "vindkarl-3": {
+    "speaker": "gummi",
+    "text": "Sjáið þið! Þeir veifa ykkur allir.",
+    "duration": 2.44,
+    "file": "vindkarl-3.mp3"
+  }
+}

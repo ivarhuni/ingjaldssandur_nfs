@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { foldPlan, inFold } from './herd-fold'
+import { foldPlan } from './herd-fold'
 import { road624 } from './road-624'
-import { bandsAt, crossing, fold, ford, lookout } from './shepherd-land'
+import { bandsAt, crossing, fold, ford, lookout, washing } from './shepherd-land'
 import { films, type FilmName, type ShepherdPlay } from './shepherd-play'
 
 // The lens of the round-up. It never cuts: every film begins at the picture that
@@ -10,9 +10,6 @@ import { films, type FilmName, type ShepherdPlay } from './shepherd-play'
 
 export interface Look { eye: T.Vector3; aim: T.Vector3; fov: number }
 export const look = (): Look => ({ eye: new T.Vector3(), aim: new T.Vector3(), fov: 50 })
-type Place = (out: Look, t: number) => void
-/** From this second on the lens flies into this look, for so many seconds. */
-interface Key { at: number; fly: number; to: Place }
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const soft = (u: number) => { const v = clamp(u); return v * v * v * (v * (6 * v - 15) + 10) }
@@ -32,8 +29,6 @@ export class ShepherdCamera {
   readonly now = look()
   /** Where the lens of play looks, clockwise from north: for the second seat's stick. */
   view = 0
-  /** The lens looks back at whoever drives, so left and right change places. */
-  back = false
   private readonly live = look()
   private readonly was = look()
   private readonly a = look()
@@ -61,10 +56,11 @@ export class ShepherdCamera {
     this.shake = Math.max(0, this.shake - dt * 2.2)
     this.follow(dt)
     const film = play.film?.name
-    if (film !== this.film) { copy(this.was, now); this.film = film }
+    // Whoever comes back in the middle of the round-up may begin with a film: then there is no picture yet, and it starts behind the quad.
+    if (film !== this.film) { copy(this.was, this.fresh ? live : now); this.film = film }
     if (!film) copy(now, live)
     else {
-      const t = play.film!.t, keys = shots[film], out = film === 'song' || film === 'shake' || film === 'home' || film === 'aboard' ? 0 : film === 'dawn' ? 2.3 : 1.5
+      const t = play.film!.t, keys = shots[film], out = film === 'song' || film === 'shake' || film === 'home' ? 0 : film === 'dawn' ? 2.3 : film === 'aboard' ? 1.2 : 1.5
       let k = 0
       while (k + 1 < keys.length && t >= keys[k + 1].at) k++
       const key = keys[k], u = soft((t - key.at) / Math.max(.01, key.fly))
@@ -107,7 +103,6 @@ export class ShepherdCamera {
     const { play, live: { eye, aim }, live, ground } = this, { part } = play
     const jump = !dt || this.fresh
     const ease = (a: number, b: number, rate: number) => jump ? b : near(a, b, rate, dt)
-    this.back = false
     if (part === 1) {
       const d = play.drone, y = ground(d.x, d.z) + d.altitude, band = play.target.kind === 'band' ? play.target : undefined
       this.bearing += turnTo(this.bearing, d.yaw) * (jump ? 1 : -Math.expm1(-dt * 7))
@@ -134,16 +129,17 @@ export class ShepherdCamera {
       return
     }
     if (part === 5) {
-      // Beside the machine, looking back at who comes behind it: he is as large as the quad.
-      this.back = !play.film || play.film.name === 'ram'
-      this.bearing += turnTo(this.bearing, run.yaw) * (jump ? 1 : -Math.expm1(-dt * 3.4))
+      // Behind the machine and to its right: he trots between, at its heels, and hides nothing.
+      this.bearing += turnTo(this.bearing, run.yaw) * (jump ? 1 : -Math.expm1(-dt * 2.2))
       const s = Math.sin(this.bearing), c = -Math.cos(this.bearing), tup = play.tup
-      this.boom = ease(this.boom, 2.5 + Math.min(1.3, Math.abs(run.speed) * .13), 2)
-      this.side = ease(this.side, 3.5, 2)
-      eye.set(run.x + s * this.boom - c * this.side, 0, run.z + c * this.boom + s * this.side)
-      eye.y = Math.max(ground(eye.x, eye.z) + 1.0, y + 1.6)
-      const gx = tup.x - run.x, gz = tup.z - run.z, g = Math.hypot(gx, gz) + .01, k = Math.min(g, 6) * .56 / g
-      aim.set(run.x + gx * k, y + 1.0, run.z + gz * k)
+      // Round the end of the washing line, not through it: the lens is past it before he is.
+      const by = (run.x - washing.x) * washing.dx + (run.z - washing.z) * washing.dz, close = by > -12 && by < 9
+      this.boom = ease(this.boom, close ? 2.8 : 8.6 + Math.min(.9, Math.abs(run.speed) * .1), close ? 1.7 : .8)
+      this.side = ease(this.side, 5.8, 1.6)
+      eye.set(run.x - s * this.boom - c * this.side, 0, run.z - c * this.boom + s * this.side)
+      eye.y = Math.max(ground(eye.x, eye.z) + 2.2, y + 2.9)
+      const gx = tup.x - run.x, gz = tup.z - run.z, g = Math.hypot(gx, gz) + .01, k = Math.min(g, 6) * .42 / g
+      aim.set(run.x + gx * k, y + .9, run.z + gz * k)
       live.fov = 52
       return
     }
@@ -222,14 +218,14 @@ const shots: Record<FilmName, readonly { at: number; fly: number; to: Shot }[]> 
       o.fov = 40
     } },
   ],
-  // From the roadside: the quad backs away, and the bus drives on.
+  // From the roadside: the quad backs away, and the bus drives on. The lens crosses the road before the bus does,
+  // so that it is on the quad's own side and nothing yellow comes between them when play goes on.
   aboard: [
-    { at: 0, fly: 1.1, to(o, t, { p, g, s }) {
-      const { lane } = p, { right, forward, position: q } = road624.at(p.halt + 12), x = q.x + right.x * 12.5, z = q.z + right.z * 12.5
-      o.eye.set(x, Math.max(g(x, z) + 1.9, g(q.x, q.z) + 2.7), z)
+    { at: 0, fly: 1.4, to(o, t, { p, g, s }) {
+      const { right, position: q } = road624.at(p.halt + 26), x = q.x - right.x * 11.5, z = q.z - right.z * 11.5, { run } = p
+      o.eye.set(x, Math.max(g(x, z) + 1.9, g(q.x, q.z) + 2.6), z)
       s.busAt(0, 1.3, -1, o.aim)
-      const k = 1 - .55 * soft((t - .8) / 2.2)
-      o.aim.lerp(spot.set(lane.x + forward.x * 2, g(lane.x, lane.z) + .8, lane.z + forward.z * 2), k)
+      o.aim.lerp(spot.set(run.x, g(run.x, run.z) + .9, run.z), .55 + .4 * soft((t - .6) / 1.8))
       o.fov = 50
     } },
   ],
@@ -271,8 +267,8 @@ const shots: Record<FilmName, readonly { at: number; fly: number; to: Shot }[]> 
   ram: [
     { at: 0, fly: 1.2, to(o, t, { p, g }) {
       const { tup, run } = p, dx = run.x - tup.x, dz = run.z - tup.z, d = Math.hypot(dx, dz) + .01, y = g(tup.x, tup.z)
-      o.eye.set(tup.x + dx / d * (3.3 - .2 * t) + dz / d * 1.1, y + .62, tup.z + dz / d * (3.3 - .2 * t) - dx / d * 1.1)
-      o.aim.set(tup.x, y + .74, tup.z)
+      o.eye.set(tup.x + dx / d * (3.3 - .2 * t) - dz / d * 1.1, y + 1.3, tup.z + dz / d * (3.3 - .2 * t) + dx / d * 1.1)
+      o.aim.set(tup.x, y + .72, tup.z)
       o.fov = 42
     } },
   ],
@@ -286,13 +282,13 @@ const shots: Record<FilmName, readonly { at: number; fly: number; to: Shot }[]> 
       o.fov = 38
     } },
   ],
-  // The whole valley's flock pours into the fold.
+  // The whole valley's flock pours into the fold. The lens goes up behind them and round the right side, until it looks back over the full ring.
   home: [
-    { at: 0, fly: 1.7, to(o, t, { p, g }) {
-      const y = g(fold.x, fold.z), m = p.flock.middle
-      o.eye.set(fold.x + 11 - 1.1 * t, y + 7 + .5 * t, fold.z - 4)
-      o.aim.set(fold.x + (m.x - fold.x) * .3, y + .4, fold.z + 20)
-      o.fov = 52
+    { at: 0, fly: 1.7, to(o, t, { g }) {
+      const y = g(fold.x, fold.z), u = clamp(t / films.home), v = u * u * (3 - 2 * u), a = 2.72 * v, far = 38 - 13 * v, z = fold.z + 14 - 12 * v
+      o.eye.set(fold.x + far * Math.sin(a), y + 9 + 1.5 * v, z + far * Math.cos(a))
+      o.aim.set(fold.x, y + .4, z)
+      o.fov = 50
     } },
   ],
   gate: [
@@ -303,24 +299,11 @@ const shots: Record<FilmName, readonly { at: number; fly: number; to: Shot }[]> 
       o.fov = 50
     } },
   ],
-  // From the two at the gate, over the full ring to those who sing at the rail, and up, until all of them and the farm are in the picture.
+  // Up over the full ring, until all of them, those who sing at the rail and the farm are in the picture.
   song: [
-    { at: 0, fly: 2.0, to(o, t, { g }) {
-      const y = g(fold.x, fold.z - 14)
-      o.eye.set(fold.x - 5.4 + .40 * t, y + 2.1 + .06 * t, fold.z - 17.2 + .06 * t)
-      o.aim.set(fold.x + .8, y + .9, fold.z - 6)
-      o.fov = 46
-    } },
-    { at: 3.6, fly: 2.0, to(o, t, { g }) {
-      // Over white and brown backs to the singers and the fire behind the rail.
-      const p = inFold(fold, -1.35 + .03 * (t - 3.6), 11.4), q = inFold(fold, 1.85, 6), y = g(p.x, p.z)
-      o.eye.set(p.x, y + 3.2, p.z)
-      o.aim.set(q.x, g(q.x, q.z) + .7, q.z)
-      o.fov = 48
-    } },
-    { at: 6.6, fly: 2.6, to(o, t, { g }) {
-      const y = g(fold.x, fold.z), a = -.95 + .045 * (t - 6.6), far = 23
-      o.eye.set(fold.x + far * Math.sin(a), y + 11 + .35 * (t - 6.6), fold.z - far * Math.cos(a))
+    { at: 0, fly: 2.6, to(o, t, { g }) {
+      const y = g(fold.x, fold.z), a = -.95 + .045 * t, far = 23
+      o.eye.set(fold.x + far * Math.sin(a), y + 11 + .35 * t, fold.z - far * Math.cos(a))
       o.aim.set(fold.x + 2, y - .3, fold.z + 1)
       o.fov = 46
     } },

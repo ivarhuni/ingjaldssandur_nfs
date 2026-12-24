@@ -1,0 +1,50 @@
+{
+  "fjall-1": {
+    "speaker": "gauja",
+    "text": "Adda Langamma á afmæli! Hún er níutíu og eitthvað.",
+    "duration": 3.175,
+    "file": "fjall-1.mp3"
+  },
+  "fjall-11": {
+    "speaker": "gummi",
+    "text": "Og nú niður fjallið!",
+    "duration": 1.005,
+    "file": "fjall-11.mp3"
+  },
+  "fjall-16": {
+    "speaker": "arelia",
+    "text": "Fínasta kaka sem ég hef séð!",
+    "duration": 2.19,
+    "file": "fjall-16.mp3"
+  },
+  "fjall-17": {
+    "speaker": "arelia",
+    "text": "Skakkur turn! En hvað hann er fallegur!",
+    "duration": 2.559,
+    "file": "fjall-17.mp3"
+  },
+  "fjall-18": {
+    "speaker": "arelia",
+    "text": "Pönnukaka! Uppáhaldið mitt!",
+    "duration": 1.935,
+    "file": "fjall-18.mp3"
+  },
+  "fjall-19": {
+    "speaker": "arelia",
+    "text": "Takk, strákarnir mínir.",
+    "duration": 1.617,
+    "file": "fjall-19.mp3"
+  },
+  "fjall-2": {
+    "speaker": "gummi",
+    "text": "Kakan þarf að komast yfir fjallið!",
+    "duration": 1.659,
+    "file": "fjall-2.mp3"
+  },
+  "fjall-6": {
+    "speaker": "gauja",
+    "text": "Upp fossinn!",
+    "duration": 0.736,
+    "file": "fjall-6.mp3"
+  }
+}

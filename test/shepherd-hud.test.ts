@@ -30,6 +30,27 @@ test('the strip of the round-up shows the way home without a digit', t => {
   }
 })
 
+test('the dog shows the keys of whoever sits in its seat, also after the two have changed seats', t => {
+  let turned = false
+  const table = { wasd: { steer: 'A / D', throttle: 'W' }, arrows: { steer: '← / →', throttle: '↑' }, pad: { steer: 'Left stick X', throttle: 'RT' } } as const
+  let own: keyof typeof table = 'arrows'
+  const body = miniDocument(t), ctx = { hud: body, hint: (key: 'steer' | 'throttle', seat?: string) => table[(seat === 'helper') !== turned ? own : 'wasd'][key] } as unknown as FieldContext
+  const play = new ShepherdPlay(false, terrainFor(road624), cars[0], makeTune(cars[0]), { getItem: () => null, setItem: () => {} }), panel = shepherdPanel(ctx, play), keys = body.querySelector('.flock-second kbd')!
+  play.skipTo(2)
+  play.film = undefined
+  play.pair = true
+  panel.update(.1)
+  assert.equal(keys.textContent, '← ↑ →')
+  turned = true
+  panel.update(.1)
+  assert.equal(keys.textContent, 'A W D')
+  turned = false
+  own = 'pad'
+  panel.update(.1)
+  assert.equal(keys.textContent, '← RT →')
+  panel.dispose()
+})
+
 test('a film hides the strip at once, and the dog has its sign only when two play', t => {
   const body = miniDocument(t), ctx = { hud: body } as unknown as FieldContext
   const play = new ShepherdPlay(false, terrainFor(road624), cars[0], makeTune(cars[0]), { getItem: () => null, setItem: () => {} }), panel = shepherdPanel(ctx, play)

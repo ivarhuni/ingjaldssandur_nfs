@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs'
 import { matchSong } from '../src/music-catalog'
 import { GameMusic } from '../src/game-music'
 import type { MusicTrack } from '../src/music-library'
+import { readProfile } from '../src/profile'
 import { MusicPlayer } from '../src/music-player'
 import { soundtrack } from '../src/soundtrack-list'
 
@@ -58,8 +59,8 @@ test('a bundled song reaches the player with its measured loudness', async()=>{
 test('portable reads only the requested recording, rotates races and resumes the menu opener', async()=>{
   const {music,player,reads,imports,clips,tracks} = fixture()
   assert.equal(music.tracks.filter(t=>t.place==='menu').length,5)
-  assert.equal(music.tracks.filter(t=>t.place==='race').length,19)
-  assert.equal(new Set(music.tracks.map(t=>t.id)).size,24)
+  assert.equal(music.tracks.filter(t=>t.place==='race').length,7)
+  assert.equal(new Set(music.tracks.map(t=>t.id)).size,12)
   assert.deepEqual(reads,[])
   player.mode('menu')
   await flush()
@@ -190,7 +191,7 @@ test('disabled copies suppress the same song even with different edit names', ()
     ['Xzibit - LAX.mp3','lax'],
     ['Snoop Dogg ft The Doors - Riders on the Storm.mp3','riders-on-the-storm'],
     ['Spiderbait - Black Betty.mp3','black-betty'],
-    ['Unwritten Law - The Celebration Song.mp3','celebration-song'],
+    ['Freeland - Mind Killer.mp3','mind-killer'],
   ]) {
     const song = matchSong(filename)
     assert.ok(song)
@@ -198,4 +199,87 @@ test('disabled copies suppress the same song even with different edit names', ()
     tracks.push({...song,id:filename,place:'off'})
     assert.ok(!music.tracks.some(t => t.id === key))
   }
+})
+
+// Taken out of the game on 24 December 2026. The name matcher still knows them.
+const gone = [
+  ['crashing-foreign-cars','Helmet - Crashing Foreign Cars'], ['the-death-resurrection-show','Killing Joke - The Death & Resurrection Show'],
+  ['scavenger','Killradio - Scavenger'], ['no-w','Ministry - No W'], ['determined','Mudvayne - Determined'],
+  ['in-my-head','Queens of the Stone Age - In My Head'], ['give-it-all','Rise Against - Give It All'],
+  ['i-am-weightless','Septembre - I Am Weightless'], ['nobody','Skindred - Nobody'], ['skeptic','Snapcase - Skeptic'],
+  ['notice-of-eviction','The Bronx - Notice of Eviction'], ['celebration-song','Unwritten Law - Celebration Song'],
+] as const
+const stays = ['back-on-a-mission','black-betty','hard-ebm','mind-killer','nothing-but-you','rush-hour','switch-twitch']
+
+test('seven race songs come round in a new order every launch, never the same one twice in a row', async()=>{
+  const openers = new Set<string>()
+  for (let launch = 0; launch < 60; launch++) {
+    const {player,clips} = fixture()
+    const heard: string[] = []
+    player.mode('menu')
+    await flush()
+    assert.equal(player.nowPlaying?.id,opener.id)
+    // Half of the songs run out, half are cut short by a trip to the menu.
+    for (let i = 0; i < 15; i++) {
+      if (i % 2) { player.mode('menu'); await flush() }
+      else if (i) clips.at(-1)!.ended()
+      player.mode('race')
+      await flush()
+      heard.push(player.nowPlaying!.id)
+    }
+    player.mode(undefined)
+    openers.add(heard[0])
+    assert.deepEqual(heard.slice(0,7).sort(),stays)
+    for (let i = 1; i < heard.length; i++) assert.notEqual(heard[i],heard[i-1])
+  }
+  assert.ok(openers.size > 1,'the first race always opened with '+[...openers])
+})
+
+test('a saved game that remembers songs that are gone goes on with the ones that stay', async()=>{
+  // A profile keeps no song of its own; one that names some still opens whole.
+  const saved = readProfile(JSON.stringify({car:'cx30',music:.3,song:'determined',songAt:93.5,
+    songsOff:gone.map(([id])=>id),favourites:['give-it-all','nobody']}))
+  assert.equal(saved.car,'cx30')
+  assert.equal(saved.music,.3)
+  // The player's own copies of them, switched off, keep their names and hide nothing that ships.
+  const {music,player,tracks,clips,refresh} = fixture()
+  for (const [id,name] of gone) {
+    const song = matchSong(name+'.mp3')
+    assert.equal(song?.place,'race',name)
+    tracks.push({...song!,id:'copy-'+id,place:'off'})
+    assert.ok(!music.tracks.some(track=>track.id===id),id)
+    assert.equal(await (await music.getFile('copy-'+id,new AbortController().signal))?.text(),'copy-'+id)
+  }
+  assert.deepEqual(music.tracks.filter(t=>t.place==='race').map(t=>t.id).sort(),stays)
+  // A favourite copy that is playing and disappears: the race goes on with a shipped song.
+  tracks[0] = {...tracks[0],place:'race'}
+  refresh()
+  player.mode('race')
+  await flush()
+  assert.equal(player.nowPlaying?.title,'Crashing Foreign Cars')
+  tracks.shift()
+  refresh()
+  await flush()
+  assert.ok(clips[0].closed)
+  assert.ok(stays.includes(player.nowPlaying!.id))
+  assert.equal(clips[1].offset,0)
+  player.mode(undefined)
+})
+
+test('a page from before the change skips every song the server no longer has', async t=>{
+  // An open page may still ask for the old files: a missing one is passed over without silence.
+  const old: MusicTrack[] = [...gone.map(([id])=>({id,title:id,artist:'',place:'race' as const})),
+    ...soundtrack.filter(s=>s.id==='black-betty')]
+  const asked: string[] = []
+  const errors = t.mock.method(console,'error',()=>{})
+  const player = new MusicPlayer({tracks:old,ready:Promise.resolve(),subscribe:()=>()=>{},
+    async getFile(id) { asked.push(id); return soundtrack.some(s=>s.id===id) ? new Blob([id]) : undefined },
+  },()=>({async play() {},close:()=>0}),()=>{})
+  await flush()
+  player.mode('race')
+  for (let i = 0; i < 4 && !player.nowPlaying; i++) await flush()
+  assert.deepEqual(asked,[...gone.map(([id])=>id),'black-betty'])
+  assert.equal(player.nowPlaying?.id,'black-betty')
+  assert.equal(errors.mock.callCount(),0)
+  player.mode(undefined)
 })

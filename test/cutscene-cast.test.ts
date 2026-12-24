@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
-import { blocking, behind, castGestures, castOf, Company, CastFigure, emptySeat, leanOut, partOf, perform, seatInCab, seats, type CastId, type Gesture, type SceneAct } from '../src/cutscene-cast'
+import { blocking, behind, castGestures, Company, CastFigure, emptySeat, leanOut, partOf, perform, seatInCab, seats, type CastId, type Gesture, type SceneAct } from '../src/cutscene-cast'
 import { castMaterial } from '../src/cast-kit'
 import { neutral } from '../src/cast-figure'
 import { looks } from '../src/cast-people'
-import { grip, guitar, held, keys, kollaProps, soot, sunglasses, tossed, weldingMask } from '../src/cast-props'
+import { grip, guitar, held, keys, kollaProps, soot, sunglasses, weldingMask } from '../src/cast-props'
 import { cars, makeTune } from '../src/cars'
 import { makeVehicle } from '../src/vehicle'
 import { cabinFor } from '../src/vehicle-finish'
 import { activateGraphics } from '../src/graphics'
-import { bettyFigure, foreman } from '../src/roadworks-crew'
+import { foreman } from '../src/roadworks-crew'
 import { Kolla, kollaAt, track, type KollaGesture } from '../src/kolla-ghost'
-import { DuvetCover, duvetLong, duvetWide, onKolla, onLine, overArm, overFigure, overPerson, pulledOver, releaseAt, sail, type ClothShape } from '../src/duvet-cover'
+import { DuvetCover, duvetLong, duvetWide, onKolla, overArm, overFigure, overPerson, pulledOver, releaseAt, sail, type ClothShape } from '../src/duvet-cover'
 
 const ids=Object.keys(looks) as CastId[], flat=()=>0, material=castMaterial()
 // A skin keeps its own inverse of where it stands, and only updateMatrixWorld refreshes it.
@@ -208,19 +208,6 @@ test('props are one mesh each and hang on the joint that carries them',()=>{
   kolla.root.updateMatrixWorld(true)
   const nose=kolla.nose.clone(), away=rope.getObjectByName('Rope · lead')!.getWorldPosition(new T.Vector3())
   assert.ok(away.distanceTo(nose)<.35&&away.z>nose.z,'the rope leads away in front of her')
-  // Up out of the right hand and down behind the back.
-  const from=new T.Vector3(0,1.2,.4), to=new T.Vector3(0,.9,-.3)
-  assert.ok(tossed(from,to,.7).y>1.5)
-  assert.ok(tossed(from,to,1.3).distanceTo(to)<1e-6)
-})
-
-test('every name a scene may call has a body',()=>{
-  assert.equal(castOf('eyrun'),'eyrun')
-  assert.equal(castOf('kristjanG'),'kristjanG')
-  assert.equal(castOf('mamma'),'eyrun')
-  assert.equal(castOf('logi'),'logi')
-  assert.equal(castOf('aron'),undefined)
-  assert.equal(castOf('kolla'),undefined)
 })
 
 test('what people hold stands right while they use it',()=>{
@@ -284,11 +271,6 @@ test('the last plan, one by one: soot that wipes off, dark glasses, a visor, red
   }
   const [socks]=colours(new CastFigure('logi',material,{dress:'socks'})), [shoes]=colours(new CastFigure('logi',material))
   assert.ok(socks>shoes+.2,'two red socks')
-  for(const id of ['siggi','halla'] as const) {
-    const own=new CastFigure(id,material), bath=new CastFigure(id,material,{dress:'bath'})
-    assert.ok(bath.triangles<own.triangles)
-    assert.equal(bath.height,own.height)
-  }
 })
 
 test('a sheet follows whoever is under it: head, arms and all, and Bettý folds the cover over her arm',()=>{
@@ -329,8 +311,7 @@ test('a sheet follows whoever is under it: head, arms and all, and Bettý folds 
   assert.ok([.2,.4,.6,.8].every(k=>ends(k).toArray().every(Number.isFinite)))
 })
 
-test('Gummi, Mummi and Bettý are the same people in the road crew as in the scenes',()=>{
-  const car=cars.find(c=>c.id==='rover')!, rover=makeVehicle(car,makeTune(car)).root
+test('Gummi and Mummi are the same people in the road crew as in the scenes',()=>{
   for(const who of ['gummi','mummi'] as const) {
     const man=foreman(who), [mesh,...rest]=meshes(man.root)
     assert.equal(rest.length,0)
@@ -339,12 +320,6 @@ test('Gummi, Mummi and Bettý are the same people in the road crew as in the sce
     const before=mesh.parent!.getObjectByName('handR')!.matrix.clone()
     for(let i=0;i<30;i++)man.update(1/30,1)
     assert.ok(!mesh.parent!.getObjectByName('handR')!.matrix.equals(before),'he talks with his hands')
-  }
-  const betty=bettyFigure(rover)
-  for(const t of [0,1.5,3,5,8]) {
-    betty.update(t,1)
-    rover.updateMatrixWorld(true)
-    assert.ok(betty.root.getObjectByName('head')!.getWorldPosition(new T.Vector3()).x<-.82,'she can be seen outside the painted glass')
   }
 })
 
@@ -399,7 +374,7 @@ test('the duvet cover lies, hangs, sails and lands in one piece at every second'
   assert.ok(cover.triangles<=1800)
   assert.equal(meshes(cover.mesh).length,1)
   const on:readonly [number,number,number]=[6,0,3]
-  const shapes=[onKolla(kolla,1),onKolla(kolla,1,3,2),onLine([0,2,0],[2.2,2,0],1,.9),sail([0,3,0],{t:2}),overPerson(on,1.84),
+  const shapes=[onKolla(kolla,1),onKolla(kolla,1,3,2),sail([0,3,0],{t:2}),overPerson(on,1.84),
     ...[0,.6,1.4,2,2.6,3.4,4.4,5.6,6.2,6.6,7,8].map(t=>releaseAt(kolla,{t:0,on,height:1.84},t).shape)]
   for(const [n,shape] of shapes.entries()) {
     for(let x=-duvetWide/2;x<duvetWide/2-.05;x+=.1)for(let z=-duvetLong/2;z<duvetLong/2-.05;z+=.1) {

@@ -9,11 +9,12 @@ import { choose, keepBook, readBook, seen, waysOut, type CrashBook, type CrashId
 import { CloudWipe, CrashBarn, SnowTongue } from './flight-crash-set'
 import { makeWays, type WayOut, type WaySound } from './flight-crash-ways'
 import { Wreck } from './flight-crash-wreck'
+import { tidy } from './meadow-tidy'
 import { Shadows } from './shadows'
 import type { Drive } from './types'
 
-// Five glorious crashes on purpose, and five ways to walk away. Hold the big
-// red button in anything that flies: a film takes over, made of the machine
+// Five glorious crashes on purpose, and four ways to walk away. Hold the button
+// above the dial in anything that flies: a film takes over, made of the machine
 // that was really flown, and hands the mission back at the very spot and
 // moment where it took it. Nothing else in the valley can crash a machine.
 //
@@ -74,15 +75,15 @@ export class FlightCrash {
   private readonly p=new T.Vector3()
   private readonly v=new T.Vector3()
   private readonly pose={yaw:0,pitch:0,bank:0}
-  private smoke
   private shakes=0
   private skipping=false
+  /** The bushes come back where a film was made. */
+  private free?:()=>void
   private readonly away:T.Object3D[]=[]
   constructor(private readonly ctx:FieldContext,private readonly flown:Flown) {
     const {root}=this
     root.name='Crash'
     this.air=new CrashAir(ctx)
-    this.smoke=this.air.end_()
     this.wreck=new Wreck(flown.craft,flown.kind)
     this.barn=new CrashBarn(flown.kind)
     this.wipe=new CloudWipe(ctx.light)
@@ -97,12 +98,10 @@ export class FlightCrash {
     const wreckage:WaySound={
       cue:(name,at)=>{if(this.film.since>=this.film.joke.from-.3)once('joke',()=>ctx.sceneCue?.(name,at))},
       boom:(kind,power,at)=>{const d=quake(power,at);if(power>=.7)once('boom',()=>ctx.impact?.('crash',power,{pan:0,distance:d}))},
-      cry:()=>{},
     }
     const falling:WaySound={
       cue:(name,at)=>{if(name==='sheet'||name==='steam')once('open',()=>ctx.sceneCue?.(name,at));if(name==='thump'&&this.left&&this.t-this.film.leave>=this.way.arc.leap.seconds-.1)once('thump',()=>ctx.sceneCue?.(name,at))},
       boom:(_kind,power,at)=>{quake(power,at)},
-      cry:()=>{},
     }
     root.add(this.wreck.root,this.cast.root,this.barn.root,this.snow.root,this.wipe.mesh)
     const world={ground:ctx.ground,wreck:this.wreck,air:this.air,barn:this.barn,snow:this.snow,root,cast:this.cast}
@@ -162,7 +161,7 @@ export class FlightCrash {
     return fov
   }
   /** Straight to one of the twenty-five, for tests and for the book. */
-  show(crash:CrashId,way:WayId){this.begin(crash,way)}
+  show(crash:CrashId,way:WayId){this.begin(crash,way);this.ctx.kit?.filming()}
 
   private clouds(dt:number) {
     this.cloud=T.MathUtils.clamp(this.cloud+(this.wantCloud>this.cloud?dt:-dt)/.46,0,1)
@@ -195,13 +194,12 @@ export class FlightCrash {
     const fast=Math.max(16,Math.min(40,speed))
     this.v.set(Math.sin(yaw)*fast,0,-Math.cos(yaw)*fast)
     Object.assign(this.pose,{yaw,pitch,bank})
-    this.smoke=this.air.end_()
     ctx.hud.classList.add('crash-film')
     this.bars.dataset.on=''
     this.bars.querySelector('kbd')!.textContent=ctx.hint?.('item')??'V'
     this.shakes=.5
   }
-  /** Still over the mission: the big lever, a cough of smoke, and down it goes. */
+  /** Still over the mission: the big lever, and down it goes. */
   private alarm(dt:number) {
     const {s,p,v,pose,wreck,air,ctx}=this, {frame}=wreck
     this.toggleSkip()
@@ -216,9 +214,6 @@ export class FlightCrash {
     frame.quaternion.setFromEuler(turn.set(pose.pitch,-pose.yaw,-pose.bank))
     frame.position.copy(a.copy(wreck.middle).applyQuaternion(frame.quaternion).add(p))
     wreck.spin(dt,s<1?7+5*Math.sin(s*23):4)
-    a.set(.2,wreck.half.y*.4,-wreck.half.z*.5).applyQuaternion(frame.quaternion).add(frame.position)
-    air.trail(this.smoke,a.x,a.y,a.z,.42,0x4a4543,2.4,.35)
-    if(Math.floor(s*8)!==Math.floor((s-dt)*8)&&s<2){air.cloud(a.x,a.y+.2,a.z,v.x*.8,2.4,v.z*.8,1.1,.7,1.1,[.16,.15,.14])}
     const pull=smoothstep(s,.45,.85)
     this.aboard(s,(who,t)=>s<1.15?poses.lever(who,t,pull):poses.ride(who,t,.2))
     if(s>=.8&&s-dt<.8){ctx.sceneCue?.('thunk',{gain:1.2});this.shakes=.7}
@@ -237,6 +232,9 @@ export class FlightCrash {
     this.left=false
     this.air.sleep();this.air.wake()
     film.begin({x,y,z,height,speed,pitch})
+    // No bush stands before the lens, wherever on the strip it is.
+    this.free?.()
+    this.free=tidy.bushes(film.rest.x,film.rest.z,260)
     this.shots=film.shots
     this.wantCloud=0
   }
@@ -258,7 +256,6 @@ export class FlightCrash {
     const seconds=Math.max(film.flight,film.over-film.leave+1,film.glideFrom-film.leave+2.2)
     way.begin({from,velocity:film.pace.clone(),to:film.land,seconds})
     film.due=film.leave+way.down+.25
-    way.drift=0
   }
   private play(dt:number) {
     const {film,way,cast,air}=this, step=dt*film.rate(this.t)
@@ -359,6 +356,8 @@ export class FlightCrash {
     const {ctx,flown}=this
     // Pulled out before the film had begun, there is nothing of it to end.
     if(this.phase==='film'){this.film.end();if(this.left)this.way.end()}
+    this.free?.()
+    this.free=undefined
     this.cast.reset()
     this.wreck.whole()
     this.wreck.root.visible=this.cast.root.visible=false
@@ -376,6 +375,7 @@ export class FlightCrash {
     ctx.hud.classList.remove('crash-film')
   }
   dispose() {
+    this.free?.()
     this.air.dispose()
     this.button.dispose()
     this.bars.remove()

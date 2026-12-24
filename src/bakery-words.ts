@@ -1,18 +1,16 @@
 import type { Speaker } from './mission-host'
 
-// The eight lines that are said while the bread is made: one for the film and
-// one for every part, and one when the breads come out. Six of them have a
-// recording (host-bakery-…); the other two stand as words until somebody has
-// said them. The table is in the lane's words.md.
+// The lines that are said while the bread is made: one for the film and one for
+// every part, and one when the breads come out.
 const gummi=(is:string,en:string):Speaker=>({who:'gummi',is,en})
 export const breadWords={
-  'bread-open':gummi('Aron Máni, Jói! Nú bökum við brauð!','Aron Máni, Jói! Let’s bake some bread!'),
+  'bread-open':gummi('Allir eru svangir eftir keppnina. Bökum bollur fyrir hléið!','Everybody is hungry after the race. Let us bake buns for the break!'),
   'host-bakery-pour-go':gummi('Hveiti, mjólk og egg. Hellið!','Flour, milk and eggs. Pour!'),
   'host-bakery-knead-go':gummi('Hnoðið deigið! Kless, kless!','Knead it! Squish, squish!'),
   'host-bakery-rise-go':gummi('Uss, deigið sefur. Haldið inni.','Shh, the dough’s asleep. Hold down.'),
-  'host-bakery-shape-go':gummi('Ég flet út. Veljið stimpil og skellið!','I’ll roll it flat. Pick a stamp and slam!'),
+  'bread-mould':gummi('Veljið mót og skellið!','Pick a mould and slam!'),
   'bread-blow':gummi('Blásið í eldinn!','Blow on the fire!'),
   'host-bakery-ding':gummi('Ding! Bollurnar eru tilbúnar!','Ding! The rolls are ready!'),
-  'host-bakery-share-go':gummi('Hver er svangur? Ein bolla á mann!','Who’s hungry? A roll for each of us!'),
+  'bread-give':gummi('Heitt brauð handa þér, Adda Langamma!','Warm bread for you, Adda Langamma!'),
 } as const satisfies Record<string,Speaker>
 export type BreadWord=keyof typeof breadWords

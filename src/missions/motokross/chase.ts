@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { curveAt, lapLength, spotAt, wrap, type Pit } from './course'
+import { curveAt, spotAt, tunnel, type Pit } from './course'
 import type { Ride } from './ride'
 
 // The lens behind the bike. It keeps to the track, stays low while they fly so
@@ -43,8 +43,10 @@ export class Chase {
     const s = r.s - this.back, lat = clamp(r.lat * .86 + this.side, -5.6, 5.6)
     const ground = this.pit.floor(s) * .5 + this.pit.height(s, lat) * .5
     // Half of what the rider climbs, not more: the landing stays in sight.
-    this.lift = go(this.lift, 1.75 + .35 * this.fast, 3)
-    const want = Math.max(this.pit.height(s, lat) + .75, ground + this.lift, r.y + .55 - .15 * flying)
+    // Under the tyres it ducks, so that none of them hangs into the picture.
+    const duck = s > tunnel[0] - 5 && s < tunnel[1] + .6 ? .45 : 0
+    this.lift = go(this.lift, 1.75 + .35 * this.fast - duck, 3)
+    const want = Math.max(this.pit.height(s, lat) + .75, ground + this.lift, r.y + .55 - .15 * flying - duck)
     this.y = now ? want : this.y + (want - this.y) * -Math.expm1(-(want > this.y ? 7.5 : 4.2) * dt)
     this.y = Math.max(this.y, this.pit.height(s, lat) + .6)
     spotAt(s, lat, spot)
@@ -68,7 +70,7 @@ export class Chase {
     }
     this.turned = go(this.turned, this.round, 1.5)
     if (this.turned > .004) {
-      const k = this.turned * this.turned * (3 - 2 * this.turned), a = Math.PI * (.12 + .74 * k) + .16 * Math.sin(time * .5), far = 3.9
+      const k = this.turned * this.turned * (3 - 2 * this.turned), a = Math.PI * (.12 + .74 * k) + .16 * Math.sin(time * .5), far = 4.4
       spotAt(r.s, r.lat, spot)
       const fx = spot.fx, fz = spot.fz, x = spot.x - fx * Math.cos(a) * far - fz * Math.sin(a) * far, z = spot.z - fz * Math.cos(a) * far + fx * Math.sin(a) * far
       this.eye.x += (x - this.eye.x) * k; this.eye.z += (z - this.eye.z) * k; this.eye.y += (Math.max(r.y + .95, this.pit.ground(this.eye.x, this.eye.z) + .5) - this.eye.y) * k
@@ -79,4 +81,3 @@ export class Chase {
     this.fov = go(this.fov, 60 + 12 * this.fast + (r.burn ? 9 : 0) - 14 * this.beside - 22 * this.round, 3)
   }
 }
-void lapLength; void wrap

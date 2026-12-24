@@ -355,11 +355,12 @@ function trailer(parent:T.Group,g:Parts,tool:'feed'|'wood'|'haul') {
       loads.push(roll)
     }
   } else if(tool==='haul'){
-    for(let i=0;i<3;i++){
+    // Two and two along the rails, and the last one lies in the hollow on top.
+    for(let i=0;i<5;i++){
       const sack=tiedSack(i)
       sack.name='Tied sack'
       // Keep the origin at the trailer floor for the landing animation.
-      sack.geometry.translate(i===2?0:sides[i]*.44,.66,front+(i===2?1.56:.58))
+      sack.geometry.translate(i<4?sides[i%2]*.44:0,i<4?.66:1.24,front+(i<4?.58+.98*(i>>1):1.07))
       parent.add(sack)
       loads.push(sack)
     }

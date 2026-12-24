@@ -31,7 +31,7 @@ export type ArrivalPlace = {
 }
 
 export type ArrivalScene = 'valley' | 'flight' | 'comet' | 'pipe' | 'wheel' | 'hero'
-type Shot = { name: ArrivalScene, seconds: number, move(u: number, t: number, out: Pose, cam: T.PerspectiveCamera): void, reach: number, shutter: number, station(u: number): number }
+type Shot = { name: ArrivalScene, seconds: number, move(u: number, t: number, out: Pose, cam: T.PerspectiveCamera): void, reach: number, station(u: number): number }
 
 /** The construction worth a flight: a ring if there is one, else whatever is longest. */
 export function greatest(track: Track): PieceSpec | undefined {
@@ -85,7 +85,6 @@ export class Arrival implements Director {
   readonly focus = new T.Vector3()
   reach = 60
   station = 0
-  shutter = 0
   done = false
   readonly shots: readonly Shot[]
   private index = 0
@@ -156,7 +155,6 @@ export class Arrival implements Director {
     pose.roll = 0
     shot.move(this.at / shot.seconds, this.at, pose, cam)
     this.reach = shot.reach
-    this.shutter = shot.shutter
     this.station = shot.station(this.at / shot.seconds)
     put(cam, pose)
   }
@@ -167,7 +165,7 @@ export class Arrival implements Director {
   private valley(): Shot {
     const { track, height, sun, course } = this.place, view = lookout(track, height, sun), { middle } = view
     const comet = new T.Vector3(), turn = view.azimuth > Math.PI ? 1 : -1
-    return { name: 'valley', seconds: 4.7, reach: 112, shutter: 0, station: () => 0, move: (u, t, out) => {
+    return { name: 'valley', seconds: 4.7, reach: 112, station: () => 0, move: (u, t, out) => {
       const push = ease(-.35, 1.3, u), azimuth = view.azimuth + turn * (.13 - .26 * push), distance = mix(view.from, view.to, push)
       out.eye.set(middle.x + Math.sin(azimuth) * distance, middle.y + view.rise * mix(1.25, .92, push), middle.z + Math.cos(azimuth) * distance)
       out.eye.y = Math.max(out.eye.y, height(out.eye.x, out.eye.z) + 26)
@@ -203,7 +201,7 @@ export class Arrival implements Director {
     })
     const comet = new T.Vector3(), look = new T.Vector3(), from = middle - 190 * Math.max(1, piece.span / 175) + 74
     let started = false
-    return { name: 'flight', seconds: 3, reach: 90, shutter: 1 / 110, station: u => middle - 150 + 300 * u, move: (u, t, out) => {
+    return { name: 'flight', seconds: 3, reach: 90, station: u => middle - 150 + 300 * u, move: (u, t, out) => {
       const run = T.MathUtils.clamp(u, 0, 1.15)
       course.head = Math.min(track.length, from + (piece.span + 250) * (run * .8 + run * run * .2))
       course.strength = 1
@@ -226,7 +224,7 @@ export class Arrival implements Director {
     const { track, racers, course } = this.place, frame = makeTrackFrame()
     const front = Math.max(...racers.map(r => r.distance)), first = racers.find(r => r.distance === front)!
     const lane = first.lateral > 0 ? -1 : 1, spot = new T.Vector3()
-    return { name: 'comet', seconds: 1.9, reach: 34, shutter: 1 / 80, station: () => front, move: (u, t, out) => {
+    return { name: 'comet', seconds: 1.9, reach: 34, station: () => front, move: (u, t, out) => {
       track.at(front + 9.5 - 2.2 * u, frame)
       out.eye.copy(frame.position).addScaledVector(frame.right, lane * (2.1 + .5 * u))
       out.eye.y += .62 + .1 * u
@@ -256,7 +254,7 @@ export class Arrival implements Director {
     // An outside car of the back rows with a real pipe: nobody stands behind the lens.
     const car = racers.map((r, i) => ({ r, i })).filter(({ r, i }) => i && !own.includes(i) && !hasTallCab(r.car) && !open.has(r.car.id) && Math.abs(r.lateral) > 2)
       .sort((a, b) => Number(low.has(b.r.car.id)) - Number(low.has(a.r.car.id)) || a.r.distance - b.r.distance)[0]?.i ?? own[0]
-    return { name: 'pipe', seconds: 1.45, reach: 26, shutter: 1 / 60, station: () => racers[car].distance, move: (u, t, out) => {
+    return { name: 'pipe', seconds: 1.45, reach: 26, station: () => racers[car].distance, move: (u, t, out) => {
       this.cars[car]?.root.updateMatrixWorld()
       const [half, high, z] = this.cars[car]?.lamps.exhaust ?? [.5, .3, 2.1], side = racers[car].lateral > 0 ? 1 : -1
       this.on(car, side * (half + .95 - .35 * u), high + .13 + .05 * u, z + 1.75 - .3 * u, out.eye)
@@ -270,7 +268,7 @@ export class Arrival implements Director {
   // A front wheel, the body working above it.
   private wheel(): Shot {
     const { racers, own } = this.place, car = own[0], side = racers[car].lateral > 0 ? 1 : -1
-    return { name: 'wheel', seconds: 1.45, reach: 26, shutter: 1 / 60, station: () => racers[car].distance, move: (u, t, out) => {
+    return { name: 'wheel', seconds: 1.45, reach: 26, station: () => racers[car].distance, move: (u, t, out) => {
       this.cars[car]?.root.updateMatrixWorld()
       const axle = this.cars[car]?.axles ?? { front: -1.3, rear: 1.3, radius: .33 }, wide = this.cars[car]?.lamps.halfWidth ?? .9
       this.on(car, side * (wide + 1.62 - .16 * u), axle.radius * 1.02, axle.front - 1.6 + .62 * u, out.eye)
@@ -286,7 +284,7 @@ export class Arrival implements Director {
   private hero(seconds: number): Shot {
     const { racers, own } = this.place, pair = own.length > 1, from = new T.Vector3(), centre = new T.Vector3(), ahead = new T.Vector3(), right = new T.Vector3()
     const lead = racers[own[0]], tall = own.some(i => hasTallCab(racers[i].car)), outside = lead.lateral > 0 ? 1 : -1
-    return { name: 'hero', seconds, reach: 30, shutter: 1 / 60, station: () => lead.distance, move: (u, t, out, cam) => {
+    return { name: 'hero', seconds, reach: 30, station: () => lead.distance, move: (u, t, out, cam) => {
       centre.setScalar(0)
       for (const i of own) if (this.cars[i]) centre.addScaledVector(this.cars[i].root.position, 1 / own.length)
       this.place.track.at(lead.distance, this.frame)

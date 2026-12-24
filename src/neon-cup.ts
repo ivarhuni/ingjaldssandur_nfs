@@ -212,7 +212,7 @@ export function cupDrive(ctx:FieldContext){
     if(done)return
     done=true
     radio.stop()
-    ctx.end(tr('The Neon Cup','Neonbikarinn'))
+    ctx.end(neonCup.title())
   }
   return {phase:'drive',get race(){return live.race},orders,
     update(dt:number,input:Drive){
@@ -244,4 +244,4 @@ export function cupDrive(ctx:FieldContext){
     advance(){if(after>=0)finish()},
     dispose(){done=true;radio.stop();panel.remove();live.dispose()}}
 }
-export const neonCup:SagaDrive={car:'cx30',light:'sunset',track:cupRounds[0],title:()=>tr('The Neon Cup','Neonbikarinn'),racing:true,build:cupDrive}
+export const neonCup:SagaDrive={car:'cx30',light:'sunset',track:cupRounds[0],title:()=>tr('The Cup Final','Bikarúrslitin'),racing:true,build:cupDrive}

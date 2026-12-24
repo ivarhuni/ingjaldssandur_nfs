@@ -11,7 +11,6 @@ import { heliCaption } from './flight-heli-cues'
 import type { SpokenLine } from './flight-voice'
 
 const art=(body:string)=>`<svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`
-const chevrons=art('<path d="M14 13 33 32 14 51M34 13 53 32 34 51" stroke="currentColor" stroke-width="8"/>')
 const crate=`<path d="M14 29H50V55H14Z" fill="#ffc229" stroke="#92541f" stroke-width="3"/>
   <path d="M18 34 46 50M18 50 46 34" stroke="#c07124" stroke-width="4"/>
   <path d="M21 30V54M43 30V54" stroke="#fff9dd" stroke-width="5"/>
@@ -41,8 +40,6 @@ export function flightSymbol(action:FlightGoal['action']) {
       <path fill="#fff6ba" d="M20 20 26 15 53 43 42 49Z"/>
       <path fill="#b4c9d5" d="M5 10Q11 3 22 7L31 13 13 27 5 20Z"/>
       <path stroke="#fff" stroke-width="4" d="M12 27 31 13M55 30 59 29M29 55 29 60"/>`)
-    case 'gust':return art(`<path stroke="#55ffed" stroke-width="5" d="M7 23H32C50 23 46 2 32 10M13 45H32C46 45 44 61 32 56"/>
-      <path stroke="#fff" stroke-width="5" d="M5 34H48C64 34 60 15 49 21"/>`)
     case 'streamer':return art(`<path d="M6 21Q18 8 31 19T58 18" stroke="#ff68ac" stroke-width="7"/>
       <path d="M6 34Q18 21 31 32T58 31" stroke="#ffd22b" stroke-width="7"/>
       <path d="M6 47Q18 34 31 45T58 44" stroke="#55ffed" stroke-width="7"/>`)
@@ -56,7 +53,7 @@ export function flightSymbol(action:FlightGoal['action']) {
   }
 }
 
-const tap=art(`<path stroke="#593419" stroke-width="8" d="M20 30V18M11 23 6 17M32 17 36 10M20 9V3"/>
+const tap=art(`<path stroke="#ffd22b" stroke-width="6" d="M20 30V18M11 23 6 17M32 17 36 10M20 9V3"/>
   <path fill="#fff9ec" stroke="#10243a" stroke-width="3.5" d="M25 55 7 42Q3 32 14 34L20 39V21Q24 12 29 21V33Q33 26 38 31Q45 27 49 35Q58 34 55 46L51 57Z"/>
   <path stroke="#10243a" stroke-width="3" d="M38 32V40M48 35V42"/><path fill="#e84131" stroke="#10243a" stroke-width="3" d="M24 54H53V62H24Z"/>`)
 
@@ -109,15 +106,18 @@ export function flightCue(play:CueState) {
   return play.canAct?'press':'fly'
 }
 
+/** At most one exclamation mark stands on the glass: the last one of a line. */
+export const oneMark=(text:string)=>text.replace(/!(?=.*!)/gs,'.')
+
 function write(node:HTMLElement,value:string) {
   if(node.textContent!==value)node.textContent=value
 }
 
 // voice: the heli's cue director. While one of its lines plays in flight,
 // the radio card (portrait, walkie-talkie, caption) shows for the clip's length.
-export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,advance:()=>void,voice?:{readonly line?:SpokenLine}) {
+export function flightPanel(ctx:FieldContext,play:FlightPlay,voice?:{readonly line?:SpokenLine}) {
   const root=document.createElement('div')
-  root.className='story-hud flight-hud'+(ctx.motion===false?'':' flight-motion')
+  root.className='story-hud flight-hud'
   root.dataset.kind=play.id
   const heli=play.id==='heli'
   root.innerHTML=`
@@ -132,7 +132,6 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
       <div class="story-words" role="status" aria-atomic="true">
         <b data-name></b><span data-role></span><p data-words></p>
       </div>
-      <button data-act="flight-advance"><kbd></kbd><span></span>${chevrons}</button>
     </div>
     <div class="flight-dials">
       ${horizon}
@@ -142,16 +141,15 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
       </div>
     </div>
     <div class="story-instruments">
-      <div class="story-command" role="status" aria-atomic="true"><kbd></kbd><b></b>${tap}<i></i></div>
+      <div class="story-command" role="status" aria-atomic="true"><kbd></kbd><b></b></div>
+    </div>
+    <div class="flight-prompt" aria-hidden="true">
+      <span data-picture></span><kbd></kbd><span class="flight-hand">${tap}</span>${heli?'<span data-pips><i></i><i></i><i></i></span>':''}
     </div>`+(heli?`
     <div class="flight-slots" aria-hidden="true">
       <span data-slot="wheel">${tyre}<i>${star}</i></span>
       <span data-slot="lamb"><b>${lamb}</b><em>${unknown}</em><i>${star}</i></span>
       <span data-slot="pad">${pad}<i>${star}</i></span>
-    </div>
-    <div class="flight-prompt" aria-hidden="true">
-      <span data-picture></span><kbd></kbd><span class="flight-hand">${tap}</span>
-      <span data-pips><i></i><i></i><i></i></span>
     </div>
 `:'')
   const pick=(selector:string)=>root.querySelector<HTMLElement>(selector)!
@@ -159,24 +157,22 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
     badge:pick('.flight-badge'),place:pick('.flight-task small'),task:pick('.flight-task b'),jobs:pick('.flight-jobs'),
     high:pick('[data-high]'),pace:pick('[data-pace]'),sky:pick('[data-horizon]'),
     face:pick('[data-face]'),name:pick('[data-name]'),role:pick('[data-role]'),dialogue:pick('[data-words]'),
-    confirm:pick('button kbd'),next:pick('button span'),key:pick('.story-command kbd'),
-    action:pick('.story-command b'),fill:pick('.story-command i'),speed:pick('[data-speed]'),
-    height:pick('[data-height]'),
+    key:pick('.story-command kbd'),action:pick('.story-command b'),speed:pick('[data-speed]'),height:pick('[data-height]'),
   }
-  pick('button').onclick=advance
   ctx.hud.appendChild(root)
   let line:StoryLine|undefined, lastTarget=-1, lastJobs=-1
-  let lastFill=-1,lastSky='',high=-1,pace=-1,spoken=-1
+  let lastSky='',high=-1,pace=-1,spoken=-1
   // The rescue's slots fill at the two drops and the landing; the lamb's
-  // slot shows a question mark until Adda Langamma's call. The prompt pictures the
-  // job with the player's own key (the helper's in two-player) and a hand.
+  // slot shows a question mark until Adda Langamma's call.
   const drops=play.goals.flatMap((g,i)=>g.action==='deliver'?[i]:[])
-  // The pedal is shown until he has flown once, and again when he has let go of it for a while.
   let slots='',prompted='',flown=false
-  const prompt=(job:string,picture:string)=>{
+  // One sign at the bottom centre in all three aircraft: the picture of the job, the
+  // player's own key (the helper's in two-player) and a hand.
+  const prompt=(job:string,picture:string,pulling=false)=>{
+    const state=job==='fly'?'hold':pulling?'pull':job?'press':'none'
+    if(root.dataset.prompt!==state)root.dataset.prompt=state
     if(job===prompted)return
     prompted=job
-    root.dataset.prompt=job==='fly'?'hold':job?'press':'none'
     pick('.flight-prompt [data-picture]').innerHTML=picture
   }
   function rescue() {
@@ -188,13 +184,18 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
       root.querySelectorAll<HTMLElement>('[data-slot]').forEach((slot,i)=>slot.toggleAttribute('data-done',done[i]))
       root.toggleAttribute('data-called',called)
     }
+  }
+  function sign() {
     if(play.phase==='outro'){prompt('','');return}
-    // The intro shows the pedal held; in flight the job's picture while a tap
-    // is wanted, and the pedal again only for someone who has let go of it.
+    // The pedal is shown held before the flight, and again only for someone who has
+    // let go of it for a while; the job's picture while a tap is wanted.
     const cue=play.phase==='intro'?'fly':flightCue(play)
-    const job=cue==='press'?play.goal.action:cue==='fly' && (!flown || play.idle>=6)?'fly':''
-    prompt(job,job==='fly'?pedal:job?flightSymbol(play.goal.action):'')
+    // While the winch turns the sign stays with its dots, and only the hand is gone.
+    const pulling=cue==='busy' && play.goal.action==='lift'
+    const job=cue==='press' || pulling?play.goal.action:(cue==='fly'||cue==='armed') && (!flown || play.idle>=6)?'fly':''
+    prompt(job,job==='fly'?pedal:job?flightSymbol(play.goal.action):'',pulling)
     write(pick('.flight-prompt kbd'),job==='fly'?ctx.hint?.('throttle')??'W':ctx.hint?.('item')??'V')
+    if(!heli)return
     const pips=play.goal.action==='lift'?play.progress>0||play.awaiting?play.pull:0:-1
     if(root.dataset.pips!==String(pips))root.dataset.pips=String(pips)
   }
@@ -213,6 +214,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
       if(phase==='done')return
       flown||=phase==='drive' && play.speed>8
       if(heli)rescue()
+      sign()
       if(phase!=='drive') {
         if(line!==play.line) {
           line=play.line
@@ -220,11 +222,8 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
           ui.face.innerHTML=storyPortrait(line.speaker)
           ui.name.textContent=who.name
           ui.role.textContent=who.role
-          ui.dialogue.textContent=line.text
+          ui.dialogue.textContent=oneMark(line.text)
         }
-        write(ui.confirm,confirm())
-        write(ui.next,play.lineIndex+1<play.lineCount?tr('Next','Áfram'):
-          phase==='intro'?tr('Take off!','Á loft!'):tr('Finish','Ljúka'))
         return
       }
       const said=voice?.line,row=said?said.row:-1
@@ -237,7 +236,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
           ui.face.innerHTML=storyPortrait(cue.speaker)+handset(cue.radio)
           ui.name.textContent=who.name
           ui.role.textContent=who.role
-          ui.dialogue.textContent=heliCaption(cue)
+          ui.dialogue.textContent=oneMark(heliCaption(cue))
         }
       }
       const {goal}=play
@@ -276,8 +275,6 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,confirm:()=>string,
       write(ui.action,cue==='land'?tr('Landing automatically','Sjálfvirk lending'):
         cue==='busy'?tr('Got it!','Komið!'):cue==='press'?tr('Tap once','Ýttu einu sinni'):
         cue==='armed'?tr('Ready! Hold to fly','Tilbúið! Haltu inni'):tr('Hold to fly','Haltu inni til að fljúga'))
-      const fill=Math.round(play.progress*100)
-      if(lastFill!==fill) {lastFill=fill;ui.fill.style.transform='scaleX('+fill/100+')'}
     },
     dispose() {root.remove()},
   }

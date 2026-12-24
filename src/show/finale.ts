@@ -6,7 +6,7 @@ import { raceRows } from '../race-rows'
 import { coursePieces } from '../set-piece-director'
 import { makeTrackFrame } from '../tracks'
 import type { Track, VehicleModel } from '../types'
-import { ease, makePose, mix, put, sway, type Height, type Pose } from './camera-moves'
+import { beside, ease, makePose, mix, put, sway, type Height, type Pose } from './camera-moves'
 import type { Director } from './director'
 import type { Burst, Paint } from './fireworks'
 import { podiumSpot, type PodiumSpot } from './podium-spot'
@@ -14,9 +14,10 @@ import { steps } from './podium-trailer'
 import type { ShowArt } from './show-art'
 
 // After the line. The race is over and its times are written down; everything
-// here is a picture: the crossing once more, slowly, low along the wheels under
+// here is a picture: the crossing once more, slowly, rolling out beside the car under
 // the first fireworks, a burn-out in a ring of headlights, and the three first
-// machines on the trailer. The podium stays alive behind the results.
+// machines on the trailer. The podium stands behind the results, and when the
+// party is over it stands still.
 
 export type FinalePlace = {
   race: Race
@@ -60,7 +61,6 @@ export class Finale implements Director {
   readonly focus = new T.Vector3()
   reach = 34
   station = 0
-  shutter = 1 / 60
   readonly everyone = true
   readonly bare = true
   readonly state: SceneState
@@ -76,7 +76,6 @@ export class Finale implements Director {
   private at = 0
   private elapsed = 0
   private clock = -.75
-  private lastShell = 0
   private volley = 0
   private readonly start: SceneState
   private readonly pose_: Pose = makePose()
@@ -85,9 +84,6 @@ export class Finale implements Director {
   private readonly ring: number
   private readonly along: T.Vector3
   private cars: readonly VehicleModel[] = []
-  private blinking = 0
-  /** How bright each car's headlights were. */
-  private readonly lamps: number[] = []
   private readonly goal: number
   private smoke = 0
   /** Whoever came over the line nose by nose with the person: the picture is taken from the line itself. */
@@ -131,19 +127,24 @@ export class Finale implements Director {
 
   /** Where a picture of the podium is about. */
   get heart() { return this.spot.centre.clone().setY(this.spot.centre.y + 2) }
-  /** Give the cars back as they were. */
-  release() { this.cars.forEach((car, i) => { if (this.lamps[i] !== undefined) car.lamps.emission.y = this.lamps[i] }) }
 
   /** Straight to the podium. */
   skip() {
     if (this.scene !== 'podium') this.go('podium')
+  }
+  /** The podium as it was left, after a replay or in another light: the paper is down, the four shells are out and the sky is quiet. */
+  settle() {
+    this.skip()
+    this.at = 6
+    this.volley = 4
+    this.cues.length = 0
   }
   private go(scene: FinaleScene) {
     this.scene = scene
     this.rate = 1
     this.marks.length = 0
     this.at = 0
-    this.volley = this.lastShell = 0
+    this.volley = 0
     this.moved = true
     // The podium stands in clear air.
     if (scene === 'podium') this.place.art.dust.reset()
@@ -217,7 +218,7 @@ export class Finale implements Director {
     const speed = mix(Math.min(own.speed, 58), 21, ease(0, 1, u)), gone = own.speed * .2 + this.integral(Math.min(own.speed, 58), 21, lengths.wheel, u)
     state.racers.forEach((r, i) => {
       const from = start.racers[i], apart = from.distance - own.distance
-      r.distance = own.distance + gone + (Math.abs(apart) < 7 && i !== lead ? Math.sign(apart || 1) * 7 : apart)
+      r.distance = own.distance + gone + (Math.abs(apart) < 9 && i !== lead ? Math.sign(apart || 1) * 9 : apart)
       r.speed = speed
       r.boost = false
       r.steer = r.yaw = 0
@@ -305,8 +306,8 @@ export class Finale implements Director {
       const x = [-6.7, 6.7, -8.9, 8.9][k], z = [2.2, 2.2, -1.5, -1.5][k]
       this.along.set(x, .3, z).applyMatrix4(root.matrixWorld)
       this.along.y = Math.max(this.along.y, place.height(this.along.x, this.along.z) + .2)
-      const beat = this.at < 6 ? 1 : .35 + .65 * Math.max(0, Math.sin(this.at * .9 + (k >> 1) * 2.4))
-      art.fireworks.spout(k, this.along, ease(0, .5, this.at - .12 * k) * beat)
+      // They sink as the results come: behind a page nothing goes on calling.
+      art.fireworks.spout(k, this.along, ease(0, .5, this.at - .12 * k) * (1 - ease(alone, alone + 1.4, this.at)))
     }
     this.fly(this.at, .25, 1.2, 4)
   }
@@ -370,12 +371,6 @@ export class Finale implements Director {
         car.root.rotateY(Math.PI + (k ? -.62 : .62))
       })
     }
-    // Everybody flashes their lamps.
-    this.blinking = this.scene === 'spin' || (scene === 'podium' && this.at < 6) ? 1 : 0
-    cars.forEach((car, i) => {
-      const usual = this.lamps[i] ??= car.lamps.emission.y
-      car.lamps.emission.y = usual * (1 + this.blinking * 1.4 * Math.max(0, Math.sin(this.elapsed * 13 + i * 1.7)))
-    })
     for (const car of cars) car.root.updateMatrixWorld()
   }
   /** Drop a place onto the road beside the podium. */
@@ -392,7 +387,6 @@ export class Finale implements Director {
     const { pose_: pose, track, frame, state, lead, elapsed } = this, { eye, target } = pose, car = state.racers[lead]
     void dt
     pose.roll = 0
-    this.shutter = 1 / 60
     if (this.scene === 'line' && this.tight) this.judge(cam)
     else if (this.scene === 'line') {
       const side = car.lateral > 0 ? -1 : 1, u = this.at / lengths.line
@@ -403,18 +397,16 @@ export class Finale implements Director {
       target.copy(frame.position).addScaledVector(frame.right, car.lateral * .85)
       target.y += .95
       pose.fov = mix(21, 40, ease(-.4, .12, this.clock))
-      this.shutter = mix(1 / 60, 1 / 240, Math.exp(-(((this.clock) / .22) ** 2)))
       this.station = this.goal
       this.reach = 40
     } else if (this.scene === 'wheel') {
       const u = this.at / lengths.wheel, model = this.cars[lead], side = car.lateral > 0 ? -1 : 1
-      const wide = model?.lamps.halfWidth ?? .9, { rear, radius } = model?.axles ?? { rear: 1.3, radius: .33 }
       if (model) {
-        eye.set(side * (wide + .74 - .1 * u), radius * 1.05 + .06, rear + 1.75 - .7 * u).applyMatrix4(model.root.matrixWorld)
-        target.set(side * (wide + .1), 1.35 + .5 * u, -7).applyMatrix4(model.root.matrixWorld)
+        pose.fov = beside(car, side, u, cam.aspect, eye, target)
+        eye.applyMatrix4(model.root.matrixWorld)
+        target.applyMatrix4(model.root.matrixWorld)
       }
-      pose.fov = 62
-      pose.roll = side * .06 + .008 * sway(elapsed * 6, 1)
+      pose.roll = .008 * sway(elapsed * 6, 1)
       this.station = car.distance
       this.reach = 34
     } else if (this.scene === 'spin') {
@@ -430,10 +422,9 @@ export class Finale implements Director {
       pose.roll = .012 * sway(elapsed * 3, 4)
       this.station = this.goal + this.ring
       this.reach = 30
-      this.shutter = 1 / 80
     } else {
-      const { root } = this.place.art.podium, t = this.at, rise = ease(-.3, 3.6, t), drift = Math.sin((t - 3.2) * .16) * ease(2.6, 7, t)
-      eye.set(mix(-7.2, 2.6, rise) + mix(4.6, 3, ease(0, 1, this.panel)) * drift, mix(.5, 1.25, rise) + .3 * drift, mix(8.6, 10.7, rise) + 3.1 * ease(0, 1, this.panel)).applyMatrix4(root.matrixWorld)
+      const { root } = this.place.art.podium, t = this.at, rise = ease(-.3, 3.6, t)
+      eye.set(mix(-7.2, 2.6, rise), mix(.5, 1.25, rise), mix(8.6, 10.7, rise) + 3.1 * ease(0, 1, this.panel)).applyMatrix4(root.matrixWorld)
       eye.y = Math.max(eye.y, this.place.height(eye.x, eye.z) + .7)
       // The results stand on either side, and the winner between them.
       const between = ease(0, 1, this.panel)
@@ -441,7 +432,6 @@ export class Finale implements Director {
       pose.fov = mix(52, 47, rise)
       this.station = this.goal + this.spot.station
       this.reach = 26
-      this.shutter = 0
     }
     if (this.scene !== 'podium') eye.y = Math.max(eye.y, this.place.height(eye.x, eye.z) + .25)
     this.focus.copy(this.scene === 'podium' ? this.spot.centre : target)
@@ -460,7 +450,6 @@ export class Finale implements Director {
     target.copy(frame.position).addScaledVector(frame.right, -near * track.width * .5)
     target.y += .35
     pose.fov = 47 / Math.max(1, cam.aspect / 1.9)
-    this.shutter = this.stood > 0 && this.stood < .62 ? 0 : 1 / 500
     this.station = goal
     this.reach = 30
   }

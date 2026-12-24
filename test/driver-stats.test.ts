@@ -10,7 +10,7 @@ import { driverById, readDriver } from '../src/drivers'
 import { LapGhost } from '../src/lap-ghost'
 import { CircuitHost } from '../src/network-circuit-sim'
 import {
-  drawTiers, driverPace, driverSheets, driverSpec, sheetOf, statKeys, statScale, statSteps, tierSeed, type Tier,
+  driverPace, driverSheets, driverSpec, sheetOf, statKeys, statScale, statSteps, type Tier,
 } from '../src/driver-stats'
 import { nitrousSystems } from '../src/parts'
 import { kits, performance } from '../src/performance'
@@ -59,7 +59,6 @@ test('every roster driver has one pinned sheet: S is Aron and Jói, then four A,
   assert.deepEqual(Object.keys(driverSheets).sort(), [...ids].sort())
   assert.deepEqual(statKeys, ['speed', 'acceleration', 'grip', 'nitro', 'toughness'])
   assert.equal(statScale, 1)
-  assert.equal(tierSeed, 624)
   assert.deepEqual(statSteps, { speed: .00004, acceleration: .0002, grip: .0001, nitro: .0004, toughness: .0025 })
   const byTier = (tier: Tier) => ids.filter(id => driverSheets[id].tier === tier).sort()
   assert.deepEqual(byTier('S'), ['aron', 'joi'])
@@ -71,16 +70,6 @@ test('every roster driver has one pinned sheet: S is Aron and Jói, then four A,
     assert.equal(driverSheets[id].tier, tier, id)
     assert.deepEqual(statKeys.map(k => driverSheets[id].stats[k]), pips, id)
   }
-})
-
-test('the seeded draw over the roster deals the pinned A, B and C tiers in order', () => {
-  const pinned = { A: ['mundi', 'eyrun', 'logi', 'brodir'], B: ['gummi', 'oskar', 'halla', 'betty', 'gudni'],
-    C: ['sigurvins', 'siggi', 'kristjan', 'halli'] }
-  assert.deepEqual(drawTiers(624), pinned)
-  assert.deepEqual(drawTiers(), pinned)
-  for (const tier of ['A', 'B', 'C'] as const) for (const id of pinned[tier]) assert.equal(driverSheets[id as DriverId].tier, tier)
-  // Another seed deals another order, so the pin is the draw and not an accident.
-  assert.notDeepEqual(drawTiers(625), pinned)
 })
 
 test('stats are banded by tier, so a higher tier is never below a lower one in any stat and Aron leads every stat', () => {

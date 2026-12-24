@@ -176,7 +176,7 @@ export const hallCup:SetBuilder=(ctx,scene,own)=>{
     extras.push(id)
   }
   const cast=troupe(ctx,scene,{
-    marks,machines,hire:end?['arelia','kristjan','logi']:['arelia','kristjan','logi','gauja'],
+    marks,machines,hire:end?['arelia','logi']:['arelia','kristjan','logi','gauja'],
     points:{'hall.window.shoulders':[-694.91,day.floor(-694.91,-764.34)+.86,-764.34]},
     floor:day.floor,
     tweak(who,pose,t){
@@ -261,7 +261,8 @@ export const hallCup:SetBuilder=(ctx,scene,own)=>{
       const cabin=!end&&t>=22&&t<26
       const deck=end&&t>=10&&t<23.2
       const card=shot.cam.kind==='card'
-      const people=end?t<4?['arelia','kristjan']:t<5.6?['arelia']:deck?['aron','joi',...t>=15&&t<20?['logi']:[]]:t>=24.6?['car','rival']:[]:
+      // Langafi is not there when the cloth comes off: he is in his cellar already, with the Cup.
+      const people=end?t<5.6?['arelia']:deck?['aron','joi',...t>=15&&t<20?['logi']:[]]:t>=24.6?['car','rival']:[]:
         t<10?[]:t<16?['arelia','kristjan']:t<22?['rival',...t>=17.64?['logi']:[]]:cabin?['aron','joi','rival']:['gauja','car','rival',...extras]
       cast.frame(t,dt,taps,{only:people})
       if(end&&t>=4&&t<5.6)cast.company.play('arelia',t,cast.parts.get('arelia')!.acts,{blocking:pull})

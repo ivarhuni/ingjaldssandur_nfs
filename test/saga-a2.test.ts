@@ -19,8 +19,6 @@ import { road624 } from '../src/road-624'
 import type { StoryInput } from '../src/story-controls'
 import { SagaBeats } from '../src/saga-beats'
 import { beatsA2 } from '../src/saga-beats-a2'
-import { capSalute } from '../src/saga-props-a2'
-import { CabCrew } from '../src/roadworks-crew'
 import { storyBook, storyCast } from '../src/story-book'
 import { chaseView, framing } from '../src/story-chase'
 import type { StoryId } from '../src/story-book'
@@ -58,7 +56,7 @@ test('all twenty-four recordings are the words on screen, and nobody without a v
   }
   const used=new Set([...lines.map(l=>l.cue),...beatsA2.beats!.flatMap(b=>b.cue??[]),
     // Said by the code of a beat, and by the shared hooks of the chapters.
-    's02-mid-2','s03-mid-3','utkall-answer-gummi','utkall-answer-gudni','utkall-answer-betty','utkall-done'])
+    'utkall-answer-gummi','utkall-answer-gudni','utkall-answer-betty','utkall-done','s02-mid-2'])
   for(const [cue,clip] of Object.entries(part)) {
     assert.ok(used.has(cue),cue+' is never heard')
     assert.ok(spoken.includes(clip.speaker))
@@ -191,7 +189,7 @@ test('the spanner over the workshop stays whole in the picture through its quart
 })
 
 test('the Massey that starts to mow has its driver, its own wheel and every triangle back',()=>{
-  const {scene,set}=films['s03-open'], ctx=context('massey',{light:'sunset'}), tractor=makeVehicle(ctx.car,ctx.tune(ctx.car))
+  const {scene,set}=films['s03-open'], ctx=context('massey',{light:'day'}), tractor=makeVehicle(ctx.car,ctx.tune(ctx.car))
   const parts=()=>{let triangles=0, names=0;tractor.root.traverse(o=>{names++;if(o instanceof Mesh)triangles+=(o.geometry.index??o.geometry.attributes.position).count/3});return [names,triangles]}
   const driver=tractor.root.getObjectByName('Driver and steering wheel')!, before=parts()
   const built=set(ctx,scene,tractor)
@@ -259,10 +257,13 @@ test('one garage beat of four seconds serves the barn, the beach and the snow',(
 
 test('both duels are on the path and each beat fires once in its own mission',()=>{
   assert.deepEqual(beatsA2.events,{'rung-8':'duel','rung-7':'duel'})
-  const said:string[]=[], beats=new SagaBeats(beatsA2.beats)
-  for(let i=0;i<3;i++)beats.fire({mission:'rake',moment:'outro',step:1,say:cue=>said.push(cue)})
-  beats.fire({mission:'wrap',moment:'outro',step:1,say:cue=>said.push(cue)})
-  assert.deepEqual(said,['s03-mid-2'])
+  for(const onTrail of [true,false]) {
+    const said:string[]=[], waits:unknown[]=[], beats=new SagaBeats(beatsA2.beats)
+    const say=(cue:string,_radio?:boolean,wait?:number)=>{said.push(cue);waits.push(wait)}
+    for(let i=0;i<3;i++)for(const mission of ['quad','rake','wrap'] as const)beats.fire({mission,moment:'outro',step:1,say,ctx:{onTrail} as FieldContext})
+    assert.deepEqual(said,[...onTrail?['s02-mid-2']:[],'s03-mid-2','s03-mid-3'])
+    if(onTrail)assert.deepEqual(waits,[8,undefined,undefined],'the bell waits until the welcome home has left the screen')
+  }
 })
 
 // A field that only counts, so a cut can be told from the drive it interrupts.
@@ -271,7 +272,7 @@ function job(extra:object) {
   const ctx=context('massey',{hud,draw:(eye,aim)=>{drawn.push(eye.distanceTo(aim))}})
   let updates=0, advanced=0
   const field={phase:'drive',sagaBusy:false,update(){updates++},advance(){advanced++},dispose(){},...extra}
-  const fire=(mission:'bale'|'mow'|'roadworks')=>new SagaBeats(beatsA2.beats).fire({mission,moment:'intro',step:0,field:field as never,ctx,say:cue=>said.push(cue)})
+  const fire=(mission:'bale'|'mow')=>new SagaBeats(beatsA2.beats).fire({mission,moment:'intro',step:0,field:field as never,ctx,say:cue=>said.push(cue)})
   return {ctx,field,said,drawn,fire,get updates(){return updates},get advanced(){return advanced}}
 }
 const pedal={steer:0,throttle:1,brake:0,clutch:0,boost:false,handbrake:false,reset:false,shiftUp:false,shiftDown:false,item:false} as StoryInput
@@ -315,23 +316,4 @@ test('the mowing starts without the two lines its film has said, and still owes 
     assert.equal(story.carried,owed!==undefined)
     if(owed!==undefined)assert.equal(story.line,chapter.intro[owed])
   }
-})
-
-test('afi bends his own arm to his hat and puts it back exactly',()=>{
-  const crew=new CabCrew(()=>'aron'), cab=new Group()
-  crew.board({parent:cab,x:0,base:1.38,z:0,width:1.66,length:1.48,height:1.75})
-  const joi=crew.joi.root, body=joi.getObjectByName('Hi-vis and hard hat') as Mesh, at=body.geometry.attributes.position
-  const rest=Float32Array.from(at.array), salute=capSalute(joi)
-  salute(1)
-  const moved=new Set<number>()
-  let top=0
-  for(let i=0;i<at.count;i++)if(Math.abs(at.array[3*i]-rest[3*i])+Math.abs(at.array[3*i+1]-rest[3*i+1])+Math.abs(at.array[3*i+2]-rest[3*i+2])>1e-4) {
-    moved.add(i)
-    top=Math.max(top,at.array[3*i+1])
-    assert.ok(rest[3*i]>.1,'only the outer arm')
-  }
-  assert.ok(moved.size>250&&moved.size<at.count/3,moved.size+' vertices')
-  assert.ok(top>.88&&top<1,'the hand is at the peak, '+top)
-  salute(0)
-  for(let i=0;i<rest.length;i++)assert.ok(Math.abs(at.array[i]-rest[i])<1e-3)
 })

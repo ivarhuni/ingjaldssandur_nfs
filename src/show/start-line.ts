@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { gateLift } from '../grid-signals'
-import { addedLight, drawLate, lateGLSL, lateUniforms } from '../late-light'
 import type { SceneState } from '../replay'
 import { gateHalfSpan } from '../road-surface'
 import type { SkyLight } from '../sky'
@@ -12,8 +11,9 @@ import type { ShowDust } from './show-dust'
 // The start, for somebody who cannot read a number: three lamps as big as a
 // tractor wheel on top of the gantry, and the same three on masts beside the
 // grid. One, two, three in red, amber for the blink in which a perfect start
-// is made, and then everything is green, the green runs away down the road and
-// the whole field goes in its own dust.
+// is made, and then everything is green and the whole field goes in its own
+// dust. The lamps shine and nothing is painted on the road (the owner's word,
+// 24 December 2026).
 
 /** The last seconds of the countdown in which the lamps say: now. */
 export const nowWindow = .45
@@ -93,85 +93,13 @@ const lensFragment = /* glsl */`
   }
 `
 
-const floorVertex = /* glsl */`
-  attribute vec2 road; // metres along the course, and out from its middle
-  uniform float eyeLift;
-  varying vec2 at, ground;
-  varying float away;
-  void main() {
-    at = road;
-    ground = position.xz;
-    vec4 view = viewMatrix*vec4(position,1.);
-    away = -view.z;
-    view.xyz *= 1. - min(.02,eyeLift/max(1.,away));
-    gl_Position = projectionMatrix*view;
-  }
-`
-const floorFragment = /* glsl */`
-  ${lateGLSL}
-  ${stateGLSL}
-  uniform float half_, bright, reach;
-  uniform vec4 jump[2]; // where a car got away perfectly, seconds ago, and how well
-  varying vec2 at, ground;
-  varying float away;
-  float lot(vec2 p) { return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); }
-  float stones(vec2 p) {
-    vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f);
-    return mix(mix(lot(i),lot(i + vec2(1.,0.)),f.x),mix(lot(i + vec2(0.,1.)),lot(i + vec2(1.,1.)),f.x),f.y);
-  }
-  float pool(vec2 d, vec2 size) { d /= size; float f = 1./(1. + dot(d,d)); return f*f; }
-  void main() {
-    if (hidden()) discard;
-    float light = 0., all = 0.;
-    for (int k = 0; k < 3; k++) all += lampPower(float(k));
-    // Under the crown, and at the foot of every mast.
-    float calm = lamps.y > 1.5 ? .5 : 1.;
-    light += .5*calm*all*pool(at - vec2(-8.,0.),vec2(9.,6.5));
-    for (int k = 0; k < 3; k++) {
-      float s = k == 0 ? ${masts[0].toFixed(1)} : k == 1 ? ${masts[1].toFixed(1)} : ${masts[2].toFixed(1)};
-      light += .62*calm*all*pool(vec2(at.x - s + 2.6,abs(at.y) - half_ - .4),vec2(3.4,4.2));
-    }
-    vec3 tone = lampColour(), extra = vec3(0.);
-    // A perfect start: a ring of cold light jumps out from under the car.
-    for (int k = 0; k < 2; k++) {
-      vec4 j = jump[k];
-      if (j.w <= 0. || j.z > .8) continue;
-      float d = length(ground - j.xy), ring = d - 1.6 - j.z*15.;
-      extra += vec3(.08,.78,1.)*j.w*(2.6*exp(-ring*ring*3.) + 1.7*exp(-d*d/5.))*exp(-j.z*4.2)*(1. - smoothstep(.6,.8,j.z));
-    }
-    // Each lamp that strikes sends a bar of light down the grid.
-    float age = lamps.z, across = smoothstep(half_ + .3,half_ - 1.2,abs(at.y));
-    if (idle < .5 && lamps.y < 1.5) {
-      float bar = at.x - (2. - age*95.);
-      light += .8*exp(-bar*bar/9.)*exp(-age*3.)*across;
-    } else if (lamps.y > 1.5) {
-      // Green: arrows that run away down the road, and show where it goes.
-      float front = -46. + age*78., behind = front - at.x;
-      float arrow = fract((at.x + abs(at.y)*.8 - age*26.)/7.), edge = max(.012,fwidth(at.x)*.11);
-      arrow = smoothstep(.0,edge,arrow)*smoothstep(.26 + edge,.26,arrow)*smoothstep(3.3,3.1,abs(at.y));
-      float lead = step(0.,behind)*exp(-max(0.,behind)/34.);
-      light += across*lead*(.10 + 3.6*arrow)*(1. - smoothstep(1.7,2.9,age));
-      light += across*1.4*exp(-behind*behind/14.);
-    }
-    light *= (.62 + .5*stones(at*3.1) + .3*stones(at*9.7))*bright*smoothstep(.6,3.5,away);
-    light *= 1. - smoothstep(reach*.75,reach,at.x);
-    vec3 sum = tone*light + extra*(.7 + .5*stones(at*3.1));
-    if (sum.r + sum.g + sum.b < .004) discard;
-    gl_FragColor = vec4(sum,1.);
-    #include <colorspace_fragment>
-  }
-`
-
-const powers: Record<SkyLight, { lens: number, floor: number }> = {
-  day: { lens: 3, floor: .2 }, sunset: { lens: 2.7, floor: .26 }, aurora: { lens: 2.3, floor: .2 }, rain: { lens: 2.7, floor: .3 },
-}
+/** How bright a lit lamp is. */
+const powers: Record<SkyLight, number> = { day: 3, sunset: 2.7, aurora: 2.3, rain: 2.7 }
 
 export class StartLine {
   readonly root = new T.Group()
   private readonly lamps = { value: new T.Vector4(0, 1, 9, 0) }
   private readonly idle = { value: 1 }
-  private readonly jumps = [new T.Vector4(0, 0, 9, 0), new T.Vector4(0, 0, 9, 0)]
-  private readonly floor: T.Mesh
   private readonly half: number
   private key = ''
   /** Seconds since the lamps turned green, while the show of it lasts. */
@@ -184,7 +112,7 @@ export class StartLine {
   private readonly frame = makeTrackFrame()
 
   constructor(private readonly track: Track, light: SkyLight, private readonly winter: boolean) {
-    const half = this.half = gateHalfSpan(track), power = powers[light], { frame } = this
+    const half = this.half = gateHalfSpan(track), { frame } = this
     const steel: Part[] = [], drums: Part[] = [], spots: number[] = [], faces: number[] = []
     const zinc = 0x9aa3a8, ink = 0x0b1826, rubber = 0x15171a
     const matrix = new T.Matrix4(), up = new T.Vector3(0, 1, 0), way = new T.Vector3(), right = new T.Vector3()
@@ -282,46 +210,12 @@ export class StartLine {
     lens.instanceCount = spots.length / 4
     lens.boundingSphere = new T.Sphere().setFromPoints(Array.from({ length: spots.length / 4 }, (_, i) => new T.Vector3().fromArray(spots, i * 4)))
     lens.boundingSphere.radius += 2
-    const uniforms = { lamps: this.lamps, idle: this.idle }
-    const glass = new T.Mesh(lens, new T.ShaderMaterial({ name: 'Start lamps', toneMapped: false, vertexShader: lensVertex, fragmentShader: lensFragment, uniforms: { ...uniforms, bright: { value: power.lens } } }))
+    const glass = new T.Mesh(lens, new T.ShaderMaterial({ name: 'Start lamps', toneMapped: false, vertexShader: lensVertex, fragmentShader: lensFragment, uniforms: { lamps: this.lamps, idle: this.idle, bright: { value: powers[light] } } }))
     glass.name = 'Start lamps'
 
-    this.floor = this.pool(power.floor, uniforms)
     this.root.name = 'Start line'
-    this.root.add(metal, enamel, glass, this.floor)
+    this.root.add(metal, enamel, glass)
     this.reset()
-  }
-
-  /** What the lamps throw on the road, and the green that runs away along it. */
-  private pool(bright: number, uniforms: Record<string, T.IUniform>) {
-    const { track, half, frame } = this, from = -50, to = 150, step = 2.5, rows = (to - from) / step + 1, wide = half + 2.2
-    const at: number[] = [], road: number[] = [], index: number[] = []
-    for (let i = 0; i < rows; i++) {
-      const s = from + i * step
-      track.at(s, frame)
-      for (const u of [-1, -.5, 0, .5, 1]) {
-        const p = frame.position.clone().addScaledVector(frame.right, u * wide), n = at.length / 3
-        at.push(p.x, p.y + .05, p.z)
-        road.push(s, u * wide)
-        if (i && u > -1) index.push(n - 6, n - 5, n - 1, n - 1, n - 5, n)
-      }
-    }
-    const geometry = new T.BufferGeometry()
-    geometry.setAttribute('position', new T.Float32BufferAttribute(at, 3))
-    geometry.setAttribute('road', new T.Float32BufferAttribute(road, 2))
-    geometry.setIndex(index)
-    geometry.computeBoundingSphere()
-    const mesh = new T.Mesh(geometry, new T.ShaderMaterial({ ...addedLight, name: 'Start light on the road', side: T.DoubleSide, vertexShader: floorVertex, fragmentShader: floorFragment,
-      uniforms: { ...lateUniforms, ...uniforms, jump: { value: this.jumps }, half_: { value: track.width * .5 }, bright: { value: bright }, reach: { value: to }, eyeLift: { value: .12 } } }))
-    mesh.name = 'Start light on the road'
-    drawLate(mesh, 'light', 'course light')
-    return mesh
-  }
-
-  /** Seat 0 or 1 pressed on amber and was right: 0 to 1, how right. */
-  perfect(seat: 0 | 1, car: VehicleModel, how = 1) {
-    const { x, z } = car.root.position
-    this.jumps[seat].set(x, z, 0, how)
   }
 
   /** The race draws this moment. live is false for a picture nobody drives in. */
@@ -335,9 +229,7 @@ export class StartLine {
       lamps.x = now.lit
       lamps.y = now.colour
     }
-    for (const jump of this.jumps) jump.z += dt
     this.idle.value = Number(now.idle)
-    this.floor.visible = !now.idle && now.lit > 0
     if (race.countdown > 0) {
       this.waited = true
       this.gone = Infinity
@@ -377,12 +269,10 @@ export class StartLine {
 
   reset() {
     this.lamps.value.set(0, 1, 9, 0)
-    for (const jump of this.jumps) jump.set(0, 0, 9, 0)
     this.idle.value = 1
     this.key = ''
     this.gone = Infinity
     this.waited = false
     this.smoke.length = 0
-    this.floor.visible = false
   }
 }

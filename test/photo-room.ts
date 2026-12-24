@@ -15,6 +15,8 @@ import { MiniElement, miniDocument } from './mini-dom'
 
 const pen = new Proxy({}, { get: (_, name) => name === 'measureText' ? () => ({ width: 0 }) : () => {}, set: () => true })
 
+export const keyboard = { fly: 'WASD', look: 'Mouse', place: 'Q', car: 'E', shoot: '␣' }
+
 export async function photoRoom(t: TestContext, more: Partial<PhotoHost> = {}) {
   const body = miniDocument(t), win = Object.assign(new EventTarget(), { innerWidth: 1280, innerHeight: 720 })
   Object.defineProperty(globalThis, 'window', { configurable: true, value: win })
@@ -46,7 +48,7 @@ export async function photoRoom(t: TestContext, more: Partial<PhotoHost> = {}) {
   body.append(ui)
   let lit: (() => void) | undefined
   const photo = new Photo(stage, race, ui as unknown as HTMLElement, {
-    light: sky, keys: { fly: 'WASD', look: 'Mouse', place: 'Q', car: 'E', shoot: '␣' }, failed: e => { throw e },
+    light: sky, keys: () => keyboard, failed: e => { throw e },
     relight: light => { log.push('relight ' + light); return new Promise<void>(done => { lit = () => { sky = light; done() } }) }, ...more,
   })
   t.after(() => photo.dispose())

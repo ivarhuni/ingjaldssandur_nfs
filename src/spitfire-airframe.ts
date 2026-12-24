@@ -109,7 +109,6 @@ function wing(d: Detail): {skin: Patch[], ailerons: Patch[], flaps: Patch[]} {
       {inside: () => { const p = chordMid(1, eta, .85); return [p[0] + (k ? .1 : -.1), p[1], p[2]] }})),
   ]
   // The aileron: the aft 27 % of the chord, closed by a round nose at the hinge.
-  const hingeAt = (eta: number) => chordMid(1, eta, A.hinge_chord_fraction)
   const etaAil = (v: number) => lerp(A.eta[0] + gap / S.wing.half_span, A.eta[1] - gap / S.wing.half_span, v)
   const aileronPoint = (u: number, eta: number): P3 => {
     const h = A.hinge_chord_fraction + .004

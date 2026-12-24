@@ -7,6 +7,7 @@ import { packOf } from './creatures/pack'
 import { smallRow } from './creatures/coats'
 import type { FieldContext } from './field'
 import type { Kitchen, View } from './bakery-kitchen'
+import { onTable } from './bakery-hands'
 import { cup } from './bakery-room'
 import { ease, mix, near, type Station } from './bakery-station'
 import { moulded } from './bakery-dough'
@@ -125,7 +126,9 @@ export class Feast implements Station {
     this.root.visible=true;this.show(true);this.done=false;this.t=0;this.bites=0
     k.gummi.root.visible=false;k.shade=14;k.hearth=false
     k.air.over([middle.x,this.top-.7,middle.z],9)
-    for(const h of k.hands){h.indoors(0);h.jump(middle.x,this.top-.4,middle.z-2.2)}
+    // Their arms lie on the cloth, and come over the edge that is towards the lens.
+    const edge=middle.z-deep/2-.12,cloth=(_x:number,z:number)=>this.top+.006-2.2*Math.max(0,edge-z)
+    for(const h of k.hands){h.floor=cloth;h.indoors(0);h.jump(middle.x,this.top-.4,middle.z-2.2)}
     for(const [i,l] of this.shape.loaves.entries()) {
       if(l.bake<.3)l.brown(.48)
       l.root.visible=l.mesh.visible=true;l.inside(0);l.root.scale.setScalar(1)
@@ -142,7 +145,7 @@ export class Feast implements Station {
   end(k:Kitchen) {
     const m=k.doughMesh
     this.root.visible=false;this.show(false);k.still=false;k.shown=false;m.position.set(0,0,0);m.rotation.set(0,0,0);m.scale.setScalar(1);m.material.userData.dough.crumb.value=0;dust(m.material,undefined)
-    k.gummi.root.visible=true;k.hearth=true;k.air.over();for(const h of k.hands)h.indoors(1)
+    k.gummi.root.visible=true;k.hearth=true;k.air.over();for(const h of k.hands){h.floor=onTable;h.indoors(1)}
   }
   /** The live skin goes where the bread is, and the butter melts on it. */
   private hang(k:Kitchen) {
@@ -156,13 +159,13 @@ export class Feast implements Station {
   private crest(k:Kitchen,x:number) { const d=k.dough;let top=.03;for(let i=0;i<d.n;i++){const a=3*i;if(!d.gone[i]&&Math.abs(d.x[a]+x)<.03&&d.x[a+1]>top)top=d.x[a+1]}return top }
   private chomp(k:Kitchen) {
     const l=this.shape.loaves[0],d=k.dough,g=this.lady,p=this.mouth
-    // Her mouth, seen from the bread.
-    l.root.updateMatrix();const m=spare.copy(p).applyMatrix4(inverse.copy(l.root.matrix).invert())
-    for(let i=0;i<d.n;i++){const a=3*i;if(Math.hypot(d.x[a]-m.x,(d.x[a+1]-m.y)*.85,(d.x[a+2]-m.z)*.5)<.074)d.gone[i]=1}
-    l.root.children.forEach((c,i)=>{if(i&&Math.hypot(c.position.x-m.x,c.position.y-m.y)<.074)c.visible=false})
+    // Her mouth, seen from the bread. She bites a little deeper on the side towards the lens: what is inside shows.
+    l.root.updateMatrix();const m=spare.copy(p).applyMatrix4(inverse.copy(l.root.matrix).invert()),bitten=(x:number,y:number,z:number)=>Math.hypot(x-.86*m.x,(y-m.y)*.85)<.072+.50*Math.max(-.03,Math.min(.07,z))
+    for(let i=0;i<d.n;i++){const a=3*i;if(bitten(d.x[a],d.x[a+1],d.x[a+2]))d.gone[i]=1}
+    l.root.children.forEach((c,i)=>{if(i&&bitten(c.position.x,c.position.y,c.position.z))c.visible=false})
     k.rewrap()
     g.chew=2.2;this.bites++
-    k.sound()?.chomp?.(Math.min(1,l.bake));k.crumbs.throw('crumb',26,p.x+.04,p.y-.03,p.z-.08,.9,{up:.5,vz:-.5,spread:.04})
+    k.sound()?.chomp?.(Math.min(1,l.bake));k.crumbs.throw('crumb',22,p.x+.06,p.y-.05,p.z-.14,.8,{up:.2,vz:-.9,spread:.03})
     g.acts.push({do:'clap',t:this.clock+.55,dur:1.6})
   }
   // The way of the lens: round the end of the table, to her, a little nearer for the bite, and back to all of them.
@@ -202,8 +205,9 @@ export class Feast implements Station {
       // One mitten under it and one at its far end: her face stays free.
       // They come from the lens, over the cloth.
       const come=ease((t-1.5)/.95),[ex,ey,ez]=this.eye
-      blue.to(mix(ex+.34,r.position.x+.20,come),mix(ey-.62,r.position.y+.005,come),mix(ez+.42,r.position.z-.06,come),.62).aim(-.05,Math.PI+1.05,.7)
-      red.to(mix(ex-.34,r.position.x+.02,come),mix(ey-.62,r.position.y-.015+.05*lay,come),mix(ez+.42,r.position.z-.115,come),.45).aim(.1,Math.PI-.25,0)
+      const under=up*(1-lay)
+      blue.to(mix(ex+.34,r.position.x+.235,come),mix(ey-.62,r.position.y+.055,come),mix(ez+.42,r.position.z-.055,come),.62).aim(.25,Math.PI-1.0,-1.0)
+      red.to(mix(ex-.34,r.position.x+.06,come),mix(ey-.62,r.position.y+mix(.05,-.05,under),come),mix(ez+.42,r.position.z-mix(.15,.05,under),come),.45).aim(.55*under,Math.PI+.45,-2.6*under)
     } else for(const h of k.hands)h.to(this.eye[0]+(h===blue?.45:-.45),this.eye[1]-.95,this.eye[2]+.15,.3)
     for(const h of k.hands)h.root.visible=t>1.5&&t<down+1.6&&!this.over
     if(t>=end)this.done=true

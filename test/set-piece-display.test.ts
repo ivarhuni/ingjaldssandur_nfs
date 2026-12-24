@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, Mesh, type Material, type Object3D } from 'three'
+import { Group, Mesh, type Material, type Object3D, type Vector3 } from 'three'
 import { makeForkArt } from '../src/race-fork-art'
 import { makeFords } from '../src/race-fords'
 import { makeJumpArt } from '../src/race-jump-art'
@@ -92,9 +92,9 @@ test('fork signs keep clear of the same piece ends as before', () => {
   }
 })
 
-test('the chase, bumper and LAN lenses aim exactly as the jump and loop camera did', () => {
+test('the chase, bumper and LAN lenses aim as the jump and loop camera did, and never lose the own car in a ring', () => {
   const ride = makeRide(), lens = makeLens()
-  let ringed = 0, lifted = 0
+  let ringed = 0, lifted = 0, turned = 0
   for (const track of racingTracks) for (const distance of stations(track, 1.3)) {
     const speed = 36, lateral = 2.1
     const pose = makePiecePose(), frame = track.at(distance, makeTrackFrame())
@@ -141,9 +141,20 @@ test('the chase, bumper and LAN lenses aim exactly as the jump and loop camera d
           split, motion}))
         assert.equal(fov, 0)
         assert.deepEqual(eyeB.toArray(), eyeA.toArray(), track.id + ' ' + distance + ' ' + lensKind)
-        assert.deepEqual(targetB.toArray(), targetA.toArray(), track.id + ' ' + distance + ' ' + lensKind)
+        const beside = (target: Vector3) => {
+          const x = target.x - eyeB.x, z = target.z - eyeB.z, bx = here.x - eyeB.x, bz = here.z - eyeB.z
+          return Math.abs(Math.atan2(x * bz - z * bx, x * bx + z * bz))
+        }
+        // Since the calm of 1.6.0 the lens turns in a ring as far as it must to keep the own car in the middle third.
+        const most = Math.atan(split ? .13 : .26)
+        if (ride.side && beside(targetA) > most) {
+          turned++
+          assert.ok(Math.abs(beside(targetB) - most) < 1e-9, track.id + ' ' + distance + ' ' + lensKind)
+          assert.ok(Math.abs(targetB.distanceTo(eyeB) - targetA.distanceTo(eyeA)) < 1e-9 && targetB.y === targetA.y)
+        } else assert.deepEqual(targetB.toArray(), targetA.toArray(), track.id + ' ' + distance + ' ' + lensKind)
       }
   }
+  assert.ok(turned > 50, turned + ' turned')
   assert.ok(ringed > 500 && lifted > 1000, ringed + ' ' + lifted)
 })
 

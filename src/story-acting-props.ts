@@ -1,14 +1,11 @@
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
-import { actingHand } from './story-acting-hands'
 import type { HeroId } from './story-acting'
 import { cream, Figure, ink, red } from './story-figure'
 import { suits, type SuitId } from './story-suits'
 
 // What Aron and afi hold or wear while they act. Every part is built with the
 // heroes and hidden, so a scene never waits for a shader when a torch comes on.
-
-export type Hand=ReturnType<typeof actingHand>
 
 /** A big yellow hand torch. Its barrel runs along +y and the lens is at the top. */
 export function heroTorch(material:T.Material,size:number) {
@@ -61,6 +58,23 @@ void main(){
     dark.visible=!on
     button.position.z=-3.05+.5*press
   }}
+}
+
+/** A cup of cocoa with a white band, as they stand by the guitar on the drawn page. It stands along +y, its handle away from the palm. */
+export function heroCup(material:T.Material,tint:number,size:number) {
+  const f=new Figure(material,true), root=new T.Group()
+  root.name='Cup'
+  root.scale.setScalar(size)
+  f.of('wet',()=>{
+    f.loft(tint,[[-4.5,.1,.1],[-4.45,3.3,3.3],[-4.1,3.6,3.6],[4.3,4,4],[4.6,3.85,3.85],[4.5,3.5,3.5],[3.3,3.4,3.4]],0,20)
+    f.loft(cream,[[-1.2,3.7,3.7],[-1.1,3.86,3.86],[1.3,3.98,3.98],[1.4,3.8,3.8]],0,20)
+    f.add(tint,new T.TorusGeometry(2.3,.62,8,16).rotateY(Math.PI/2).translate(0,0,4.6))
+    f.loft(0x6b3d26,[[3.4,3.5,3.5],[3.5,.1,.1]],0,20)
+  })
+  f.joint(root,'Cup of cocoa')
+  root.position.set(0,.6*size,1.5*size)
+  root.visible=false
+  return root
 }
 
 /** A stick of chalk. It runs along +y from the pinch and draws with its top, 4 cm out. */

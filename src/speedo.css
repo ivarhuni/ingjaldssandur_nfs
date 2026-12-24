@@ -83,7 +83,6 @@
 #telemetry:has(.speedo) .drift-gauge {right:calc(var(--speedo,0px) + 3vw)}
 
 /* It speaks for itself: what used to say the speed, and what stood in its corner, makes room. */
-#telemetry:has(.speedo) :is(.story-speed [data-pace],.roam-gauge,.flight-dials,.shepherd-alt) {display:none}
+#telemetry:has(.speedo) :is(.story-speed [data-pace],.flight-dials) {display:none}
 #telemetry:has(.speedo) .story-hud .story-instruments {right:calc(var(--speedo,0px) + 2.6vw)}
 #telemetry:has(.speedo[data-look=sky]) .story-hud .story-instruments {right:calc(var(--speedo,0px)*1.52 + 2.2vw)}
-#telemetry:has(.speedo) .roadworks :is(.rw-tool,.rw-horn) {right:calc(var(--speedo,0px) + 3.4vw)}

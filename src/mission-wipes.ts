@@ -7,9 +7,9 @@ import type { LensLight } from './mission-lens'
 // Soft ones (water, snow, dust, cloud, light) are one pass over the picture;
 // solid ones (a bale, a door, a page) are models before the lens.
 
-export const wipes = ['bale', 'door', 'page', 'wave', 'bubbles', 'snow', 'dust', 'cloud', 'aurora', 'flag', 'paint', 'fade'] as const
+export const wipes = ['bale', 'door', 'page', 'wave', 'bubbles', 'snow', 'dust', 'cloud', 'aurora', 'flag', 'paint', 'fade', 'surface'] as const
 export type Wipe = typeof wipes[number]
-export const wipeSeconds: Record<Wipe, number> = { bale: 1.5, door: 2.3, page: 1.55, wave: 2.4, bubbles: 2.2, snow: 1.9, dust: 1.9, cloud: 1.9, aurora: 2.4, flag: 1.7, paint: 2.3, fade: .3 }
+export const wipeSeconds: Record<Wipe, number> = { bale: 1.5, door: 2.3, page: 1.55, wave: 2.4, bubbles: 2.2, snow: 1.9, dust: 1.9, cloud: 1.9, aurora: 2.4, flag: 1.7, paint: 2.3, fade: .4, surface: .75 }
 
 export interface WipePose {
   u: number, seconds: number, held: number, way: 1 | -1, aspect: number, size: T.Vector2, light: LensLight
@@ -162,6 +162,28 @@ const soft: Partial<Record<Wipe, { covered: number, hold: number, refracts?: boo
       float cover = max(max(body,drop),spray*.9);
       vec3 whole = body > .5 ? c : mix(bead,vec3(.90,.97,1.)*(.6 + .4*bright),spray);
       lay(whole,cover,rising);
+    }` },
+  // The lens goes through the surface, down (1) or up again (-1): the line of the water runs over the glass. Up, a few drops stay low on it.
+  surface: { covered: 0, hold: 1, refracts: true, body: /* glsl */`
+    void main() {
+      float x = (at.x - .5)*aspect, t = smoothstep(0.,.62,u), run = way > 0. ? t : 1. - t;
+      float line = mix(-.05,1.05,run) + .016*sin(x*4.1 + seconds*5.) + .009*sin(x*9.7 - seconds*7.), d = at.y - line;
+      // Over the line is the air and under it the water. One of the two is the old picture.
+      float air = smoothstep(-.0015,.0015,d), old = way > 0. ? air : 1. - air;
+      float edge = exp(-d*d*9000.), lit = exp(-(d + .010)*(d + .010)*40000.);
+      vec3 c = through(at,old);
+      c = mix(c,vec3(.03,.17,.19)*(.4 + .6*dome),.62*edge) + lit*.22*key;
+      float drop = 0.;
+      vec2 push = vec2(0.);
+      if (way < 0.) for (int k = 0; k < 10; k++) {
+        vec2 lot = vec2(hash(vec2(float(k),1.3)),hash(vec2(float(k),7.1)));
+        vec2 o = vec2(x - (lot.x - .5)*aspect*.94,at.y - .03 - .14*lot.y + .02*u);
+        float rad = .007 + .013*hash(lot), inside = 1. - smoothstep(rad*.82,rad,length(o*vec2(1.,.84)));
+        if (inside > drop) { drop = inside; push = o/rad; }
+      }
+      drop *= smoothstep(.12,.2,u)*(1. - smoothstep(.8,1.,u))*air;
+      vec3 bead = now(clamp(at - push*.05,0.,1.))*(.86 + .34*push.y) + pow(clamp(1.1 - length(push - vec2(-.3,.42))*1.5,0.,1.),3.)*key*.5;
+      lay(mix(c,bead,drop),max(max(edge,lit),drop),old);
     }` },
   // Nothing passes: the old picture goes over into the new one.
   fade: { covered: 1, hold: 1, body: /* glsl */`

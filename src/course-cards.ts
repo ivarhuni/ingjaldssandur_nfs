@@ -95,26 +95,6 @@ export function courseCard(track: Pick<Track, 'id' | 'at'>): CourseCard | undefi
   return isRacingTrack(track) ? circuitCards[track.id] : undefined
 }
 
-function card(id: string): CourseCard {
-  const known = circuitCards[id]
-  if (!known) throw new Error(`No course card for ${id}`)
-  return known
-}
-
-// Strict lookups for tests and tools; they throw on a missing name. A
-// feature reads through featureAnchor and featureLink instead.
-export function courseAnchor(id: string, name: string): number {
-  const station = card(id).anchors[name]
-  if (station === undefined) throw new Error(`No anchor ${name} on ${id}`)
-  return station
-}
-
-export function coursePiece(id: string, piece: string): CoursePiece {
-  const found = card(id).pieces.find(p => p.id === piece)
-  if (!found) throw new Error(`No piece ${piece} on ${id}`)
-  return found
-}
-
 // Stations where a blast draws its quiet variant. Empty off the circuits.
 export function courseQuietZones(track: Pick<Track, 'id' | 'at'>): readonly QuietZone[] {
   return courseCard(track)?.quiet ?? []

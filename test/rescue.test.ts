@@ -31,16 +31,16 @@ test('one call is heard once',()=>{
   assert.equal(heard()?.why,'river')
   assert.equal(heard(),undefined)
 })
-test('forty and more lines, each with a clip name of its own, short enough to shout under a rotor',()=>{
-  assert.ok(rescueLines.length>=40&&rescueLines.length<=52)
+test('each line has a clip name of its own and is short enough to shout under a rotor',()=>{
+  assert.equal(rescueLines.length,9)
   assert.equal(new Set(rescueLines.map(l=>l.id)).size,rescueLines.length)
   assert.equal(new Set(rescueLines.map(l=>l.is)).size,rescueLines.length)
-  for(const l of rescueLines)assert.ok(l.is.length<=(l.when==='race'?16:44),l.is)
+  for(const l of rescueLines)assert.ok(l.is.length<=44,l.is)
 })
 test('no line comes back before every other that fits has been heard',()=>{
   let seed=5
-  const talk=new RescueTalk(()=>(seed=(seed*16807)%2147483647)/2147483647), fit=rescueLines.filter(l=>l.when==='come'&&(l.fits==='any'||l.fits==='river'))
-  const said=fit.map(()=>talk.next('come','river','hook').id)
+  const talk=new RescueTalk(()=>(seed=(seed*16807)%2147483647)/2147483647), fit=rescueLines.filter(l=>l.fits==='any'||l.fits==='river')
+  const said=fit.map(()=>talk.next('river','hook').id)
   assert.equal(new Set(said).size,fit.length)
   // What belongs to the river comes before what always fits.
   assert.deepEqual(new Set(said.slice(0,2)),new Set(fit.filter(l=>l.fits==='river').map(l=>l.id)))

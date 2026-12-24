@@ -8,11 +8,15 @@ export type WorksHit='clank'|'snap'|'splash'|'suck'|'thunk'|'rattle'
 const clamp=(x:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x))
 const approach=(param:AudioParam,value:number,t:number,lag=.06)=>param.setTargetAtTime(value,t,lag)
 
+/** Noise without a pitch. The product is taken in whole numbers: rounded, it came round every 419th sample and hummed. */
+export function noise(data:Float32Array) {
+  let seed=1234567
+  for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1103515245)+12345)>>>0;data[i]=seed/2147483648-1}
+  return data
+}
 function noiseBuffer(ctx:BaseAudioContext,seconds=2) {
   const buffer=ctx.createBuffer(1,Math.floor(ctx.sampleRate*seconds),ctx.sampleRate)
-  const data=buffer.getChannelData(0)
-  let seed=1234567
-  for(let i=0;i<data.length;i++){seed=(seed*1103515245+12345)>>>0;data[i]=seed/2147483648-1}
+  noise(buffer.getChannelData(0))
   return buffer
 }
 

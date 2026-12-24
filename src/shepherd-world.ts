@@ -82,7 +82,7 @@ export function shepherdWorld(ctx: FieldContext, play: ShepherdPlay, tune: Tune,
   root.add(bus.root, pen.root, wash.root, fire.root)
   const place = ringOn(ctx), mine = ringOn(ctx, 28), paw = pawSign(ctx), ringAt = { x: 0, z: 0, r: 1 }
 
-  const v = new T.Vector3(), eyes: T.Vector3[] = [new T.Vector3()]
+  const eyes: T.Vector3[] = [new T.Vector3()]
   let time = 0, wading = 0, glow = 0
   const under = (x: number, z: number) => { const w = water(x, z); return w === undefined ? ground(x, z) : Math.max(ground(x, z), w - draught) }
 
@@ -134,8 +134,7 @@ export function shepherdWorld(ctx: FieldContext, play: ShepherdPlay, tune: Tune,
       fire.update(dt, over)
       for (const r of riders) if (r) r.visible = !atGate
       // Where to: a still ring, until whoever drives is in it.
-      const at = part === 1 ? play.drone : run, inside = Math.hypot(at.x - target.x, at.z - target.z) < target.r + (glow > .5 ? 0 : 1.5)
-      const on = target.kind !== 'none' && target.kind !== 'run' && !inside
+      const on = target.lit
       glow += ((on ? 1 : 0) - glow) * Math.min(1, dt * 5)
       if (on) { ringAt.x = target.x; ringAt.z = target.z; ringAt.r = target.r }
       place(ringAt.x, ringAt.z, ringAt.r, part === 1 ? .55 : .34, glow * .75, mint)

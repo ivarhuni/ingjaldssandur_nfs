@@ -157,7 +157,7 @@ export class Water {
           float speed = length(flight), tilt = (fract(shape.w*.37) - .5)*mix(.5,6.,fine), c = cos(tilt), s = sin(tilt);
           vec2 up = speed > .01 ? flight/speed : vec2(0.,1.);
           up = vec2(c*up.x - s*up.y,s*up.x + c*up.y);
-          view.xy += vec2(up.y,-up.x)*position.x*radius + up*position.y*(radius + min(speed*.03,radius)*(1. - fine));
+          view.xy += (vec2(up.y,-up.x)*position.x + up*position.y)*radius;
           away = -view.z; big = radius; torn = f; which = floor(fract(shape.w*.731)*8.);
           thick = shape.y*smoothstep(0.,.05,age)*(1. - f*f)*smoothstep(.5,1.8,away);
           at = position.xy*.5 + .5;
@@ -183,7 +183,8 @@ export class Water {
           vec3 ray = normalize(seen - cameraPosition);
           float through = pow(max(0.,dot(ray,volumeSun)),5.), lobe = smoothstep(-1.1,1.15,.8*up_ + 1.1*(max(strands,beads) - .3));
           vec3 light = volumeKey*(mix(.20,.66,lobe) + 1.2*through) + volumeDome*mix(.7,1.1,lobe) + volumeGround*.2;
-          light += bow(ray,volumeSun)*volumeKey*mix(.03,1.1,fine*fine);
+          // A breath of colour, never a coloured cloud.
+          light += bow(ray,volumeSun)*volumeKey*mix(.03,.13,fine*fine);
           LAY_SMOKE(light,cover)
         }` })
     const mist = new T.Mesh(this.white.geometry, puff)
@@ -204,7 +205,7 @@ export class Water {
           float speed = length(way);
           way = speed > .01 ? way/speed : vec2(0.,1.);
           float thin = max(size,-view.z*.00055);
-          view.xy += vec2(way.y,-way.x)*position.x*thin + way*position.y*(thin + speed*.011);
+          view.xy += vec2(way.y,-way.x)*position.x*thin + way*position.y*(thin + min(speed*.004,thin));
           at = position.xy; left = min(1.,size/thin*1.2)*(1. - smoothstep(.7,1.,age/life));
           gl_Position = projectionMatrix*view;
         }`,
@@ -285,7 +286,7 @@ export class Water {
         const q = 1.6 + 5.5 * r() * r(), u = r1(), v = r1(), w = r1()
         this.drop(at.x + n.x * .03 + u * wide * .6, at.y + n.y * .03 + v * wide * .6, at.z + n.z * .03 + w * wide * .6, (ox * .4 + n.x * .7 + u) * q, (oy * .4 + n.y * .6 + v + .3) * q, (oz * .4 + n.z * .7 + w) * q, .35 + .6 * r(), .004 + .010 * r() * r())
       }
-      if (r() < .16) this.heap(at.x + n.x * .3, at.y + n.y * .3 + .1, at.z + n.z * .3, n.x * 1.1 + r1() * .5, .5 + .5 * r(), n.z * 1.1 + r1() * .5, 1.5 + 1.3 * r(), .32 + .36 * r(), .11, 1)
+      if (r() < .12) this.heap(at.x + n.x * .3, at.y + n.y * .3 + .1, at.z + n.z * .3, n.x * 1.1 + r1() * .5, .5 + .5 * r(), n.z * 1.1 + r1() * .5, .9 + .7 * r(), .26 + .26 * r(), .08, 1)
     }
   }
   private owed = 0

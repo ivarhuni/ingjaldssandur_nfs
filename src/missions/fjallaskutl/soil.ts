@@ -2,10 +2,10 @@ import * as T from 'three'
 import { fastNormals } from '../../fast-normals'
 import { activeGraphics } from '../../graphics'
 import { dressGround, hasMaterial } from '../../material-library'
-import { boulders, breaks, clamp, clefts, cragTop, length, mix, part, partAt, planks, reach, smooth, spotAt, within, type Trail } from './trail'
+import { breaks, clamp, clefts, cragTop, length, mix, part, partAt, planks, reach, smooth, spotAt, within, type Trail } from './trail'
 
 // The skin of the way: rock, moss, bog, snow and sand laid over the mountain,
-// and what stands on it: a wall of loose stones, planks, boulders in a brook.
+// and what stands on it: a wall of loose stones, planks over the bog.
 
 const noise = /* glsl */`
   float hashAt(vec2 p) { vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
@@ -40,7 +40,7 @@ type Four = readonly [number, number, number, number]
 /** What the ground is made of at a place. */
 function made(s: number, lat: number): { kind: Four, more: Four } {
   const p = partAt(s), side = Math.abs(lat), here = within(p, s, 9), off = smooth(4, reach - 3, side)
-  const hill: Four = s > 1700 ? [.35, .75, 0, 0] : s > 1100 ? [.9, .25, 0, 0] : [.55, .55, 0, 0]
+  const hill: Four = s > 1100 ? [.35, .75, 0, 0] : [.55, .55, 0, 0]
   let kind: Four = hill, wet = 0, deep = 0, rock = 0
   const blend = (to: Four, k: number) => { kind = kind.map((v, i) => mix(v, to[i], k)) as unknown as Four }
   switch (p.id) {
@@ -49,12 +49,10 @@ function made(s: number, lat: number): { kind: Four, more: Four } {
     case 'crag': rock = here * (1 - off * .35); wet = s < cragTop ? here * smooth(.4, -.6, lat) * smooth(-7, -3, lat) : 0; break
     case 'snow': { blend([.1, 0, 1.1, 0], here * (1 - smooth(9, reach, side) * .7)); for (const [at, half] of clefts) deep = Math.max(deep, smooth(half + .3, half - 1.2, Math.abs(s - at))); break }
     case 'rim': rock = here * .75 * (1 - off); break
-    case 'scree': blend([1.1, 0, 0, 0], here); break
-    case 'rocks': blend([1, .1, 0, 0], here); wet = here * smooth(7, 4.5, side); break
-    case 'heath': blend([.25, .95, 0, 0], here); break
+    case 'slope': blend([.25, .95, 0, 0], here); break
     case 'sand': { const k = smooth(p.from + 6, p.from + 70, s + 14 * Math.sin(lat * .4)); blend([.1, .5 * (1 - k), 0, k * 1.1], Math.max(here, k)); wet = k * smooth(-5, -12, lat) * .7; break }
   }
-  const worn = side < 2.4 && p.id !== 'snow' && p.id !== 'sand' && p.id !== 'bog' && p.id !== 'rocks' ? smooth(1.0, .35, Math.abs(side - .0)) : 0
+  const worn = side < 2.4 && p.id !== 'snow' && p.id !== 'sand' && p.id !== 'bog' ? smooth(1.0, .35, side) : 0
   return { kind, more: [wet, deep, rock, worn] }
 }
 const lats: readonly number[] = (() => { const out: number[] = []; for (let l = 0; l <= 3; l += .5) out.push(l); for (const l of [3.6, 4.4, 5.4, 6.6, 8, 9.6, 11.4, 13.4, 15.4, 17.2, reach]) out.push(l); return [...out.slice(1).map(v => -v).reverse(), ...out] })()
@@ -85,7 +83,6 @@ export class Soil {
     const { stone } = this
     if (has('wall')) this.wall(stone)
     if (has('bog')) this.planks = this.boards()
-    if (has('rocks')) this.boulders(this.stoneMaterial(true))
     if (has('snow')) clefts.forEach((_, i) => this.bridge(i, material))
   }
   private strip(material: T.Material, a: number, b: number) {
@@ -119,15 +116,14 @@ export class Soil {
   }
   /** Grey stone with a little moss on top, for whoever builds something here. */
   readonly stone: T.Material = this.stoneMaterial()
-  /** washed: boulders that a brook has rubbed bare and pale, so that one sees by night where the wheels go. */
-  private stoneMaterial(washed = false) {
-    const m = new T.MeshStandardMaterial({ name: washed ? 'Boulders by the way' : 'Stones by the way', roughness: 1, metalness: 0, color: 0xffffff })
-    if (!hasMaterial('cliff')) { m.color.set(washed ? 0x9a978f : 0x77736c); return m }
+  private stoneMaterial() {
+    const m = new T.MeshStandardMaterial({ name: 'Stones by the way', roughness: 1, metalness: 0, color: 0xffffff })
+    if (!hasMaterial('cliff')) { m.color.set(0x77736c); return m }
     return dressGround(m, 'cliff', { code: /* glsl */`
       g = groundFace(GROUND_CLIFF,at*1.6,up,dx*1.6,dy*1.6,up);
       float top = smoothstep(.55,.9,normalize(up).y);
       Ground moss = ground(GROUND_MOSS,at.xz,dx.xz,dy.xz);
-      ${washed ? 'g.colour = mix(vec3(dot(g.colour,vec3(.3,.5,.2))),g.colour,.4)*2.5;' : 'g.colour *= 1.15;'}
+      g.colour *= 1.15;
       g = groundMix(g,moss,top*smoothstep(-.05,.55,sin(at.x*1.7 + sin(at.z*2.3)*1.4)*sin(at.z*1.5 + sin(at.x*2.1)*1.3) + .35*sin(at.x*5.3 + at.z*4.1)),.02);` })
   }
   /** Stones without mortar, laid by somebody who had time. */
@@ -181,34 +177,6 @@ export class Soil {
       }
     })
     mesh.instanceMatrix.needsUpdate = true
-  }
-  private boulders(material: T.Material) {
-    const position: number[] = [], index: number[] = [], spot = { x: 0, z: 0, fx: 0, fz: 0 }, around = 36, rings = 14
-    boulders.forEach((b, q) => {
-      const base = position.length / 3
-      for (let j = 0; j <= rings; j++) for (let i = 0; i <= around; i++) {
-        // Flat where the wheels go, a round shoulder, and a belly that stands wide in the water.
-        const a = (i % around) / around * 2 * Math.PI, u = j / rings, top = Math.min(1, u / .56), over = clamp((u - .56) / .22), down = clamp((u - .78) / .22)
-        const e = .88 * top + .20 * Math.sin(over * 1.5708) + .16 * down, wob = 1 + .06 * Math.sin(a * 3 + q) + .03 * Math.sin(a * 7 + q * 2) + (over + down) * .035 * Math.sin(a * 5 + u * 9 + q * 3)
-        const ds = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** .8 * e * b.r * wob, dl = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** .8 * e * b.r * 1.15 * wob
-        spotAt(b.s + ds, b.lat + dl, spot)
-        const low = mix(b.up * (1 - .16 * (.88 * top) ** 2 - .52 * (1 - Math.cos(over * 1.5708))), -1.2, down) + (.03 * top + .05 * over) * Math.sin(a * 5 + e * 6 + q)
-        position.push(spot.x, this.trail.floor(b.s + ds * (1 - .7 * down), b.lat + dl * (1 - down)) + low - .015, spot.z)
-        if (j < rings && i < around) { const k = base + j * (around + 1) + i; index.push(k, k + 1, k + around + 1, k + 1, k + around + 2, k + around + 1) }
-      }
-    })
-    const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.Float32BufferAttribute(position, 3)); g.setIndex(index)
-    const mesh = new T.Mesh(fastNormals(g), material)
-    mesh.name = 'Boulders in the brook'; mesh.castShadow = mesh.receiveShadow = true
-    this.root.add(mesh)
-    // Small ones between them.
-    const r = part('rocks'), list: T.Matrix4[] = [], lot = lots(5), e = new T.Euler()
-    for (let i = 0; i < 260; i++) {
-      const s = mix(r.from, r.to, lot()), lat = (lot() - .5) * 15, p = spotAt(s, lat), k = .16 + .38 * lot() ** 2
-      list.push(new T.Matrix4().compose(this.p.set(p.x, this.trail.skin(s, lat) + .1 * k, p.z), this.q.setFromEuler(e.set(lot() * 6, lot() * 6, lot() * 6)), new T.Vector3(k, k * .7, k)))
-    }
-    this.instances('Stones in the brook', stoneShape(2, 9), material, list)
   }
   private instances(name: string, shape: T.BufferGeometry, material: T.Material, list: readonly T.Matrix4[]) {
     const mesh = new T.InstancedMesh(shape, material, list.length)

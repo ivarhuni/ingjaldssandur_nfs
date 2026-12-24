@@ -20,6 +20,7 @@ import { awardLegs, nextCard, placeCup, playShow, runAwards } from './award-show
 import { Cup, cupName, cupLaps, defaultCup, cycleCup, restoreRounds, roundsKey } from './cup'
 import type { Drive } from './types'
 import { RaceTape, type Twin } from './show/tape'
+import { driveBack, keepRace, takeRace, type KeptRace, type RaceParts } from './race-resume'
 import { SplitRace } from './split-race'
 import type { FieldMode, FieldContext, FieldSeatResult } from './field'
 import { seatColours } from './arena-seats'
@@ -42,7 +43,7 @@ import { drawEventAtlas } from './event-atlas'
 import { BookOpen, SkipBack, SkipForward } from 'lucide'
 import { Story } from './story'
 import { storyBook, storyTitle } from './story-book'
-import { readStory, readStoryJournal } from './story-play'
+import { finishPage, readStory, readStoryJournal } from './story-play'
 import { pausedChapter, pausedPage, storyPageReplay, storyPicker, storyResult } from './story-hud'
 import { SceneField } from './cutscene-field'
 import { sceneCues, worldLight } from './cutscene'
@@ -84,7 +85,7 @@ import './missions/page.css'
 import { onward } from './saga-trail'
 import { sagaCar } from './saga-car'
 import './saga-trail.css'
-import { bridgeReady, chapterOf, isMission, missionPin, placeOf, sagaChapters, sagaPath, storyIndexOf, type SagaEvent, type SagaStep } from './saga-chapters'
+import { bridgeReady, chapterOf, isMission, missionPin, placeOf, sagaChapters, sagaPath, storyIndexOf, tenthPage, type SagaEvent, type SagaStep } from './saga-chapters'
 import { follow, prologue, readyCall, SagaBeats, SagaBook, sagaDrives, sceneProgress, type SagaDrive } from './saga-beats'
 import { storyVoiceClips } from './story-voices'
 import { neon, neonSite, type NeonPlace } from './neon-save'
@@ -94,6 +95,7 @@ import { Christmas } from './christmas'
 import { readChristmas } from './christmas-drive'
 import { christmasResult } from './christmas-hud'
 import { Roadworks, roadworksResult } from './roadworks'
+import { rockPhysics } from './rock-body'
 import { MissionBook, missionById, missionCards, type MissionCard, type MissionField } from './missions'
 import { missionPage, missionPicture, missionsEntry, missionsTitle } from './missions/page'
 import { rowMove } from './missions/row'
@@ -127,6 +129,7 @@ import { mountGraphicsPreview } from './graphics-preview'
 import { preset as graphicsPreset } from './graphics'
 import './tour.css'
 import './time-trial.css'
+import './roadworks.css'
 import { prepareHay } from './hayfields'
 import { Check, Timer, Undo2, Zap } from 'lucide'
 import { bodyRail, carStrip, changePart, isSlot, kitStrip, layStrip, neonStrip, paintStrip, partRail, partStrip, pressPicture, rowDetail, slotNames, stats } from './garage'
@@ -144,11 +147,11 @@ import { drawDescent, prepareMaps, cancelMapPrep } from './descent-map'
 import { StageClock, checkpoints, timeGap } from './descent-timing'
 import { TerrainDraft } from './terrain-height'
 import { NextRaces, type NextRace } from './next-race'
-import { courseAir, courseReel, followFilms, modeFilm } from './course-films'
+import { courseAir, courseMoment, courseReel, followFilms, modeFilm } from './course-films'
 import { courseView } from './course-view'
 import { followModes, modeWindow } from './mode-window'
 import { carPicture, paintedBy } from './car-shots'
-import { leaveShow, loadingShow, openShow, showSeen, warmShow } from './loading-show'
+import { leaveShow, loadingShow, openShow, showSeen, titled, warmShow } from './loading-show'
 import { tourStops, ValleyTour } from './tour'
 import { MountainSnow, Users, Camera, Download, CarFront, Settings, Map as MapIcon, Flag, Trophy, Volume2, VolumeX, ChevronLeft, ChevronRight, ChevronsRight, ArrowLeft, Wrench, Gauge, Route, RotateCcw, Gamepad2, Home, Play, Pause, Medal, createElement, type IconNode } from 'lucide'
 import { cars, makeTune, isTractor } from './cars'
@@ -174,6 +177,7 @@ import { LapGhost } from './lap-ghost'
 import { FinishReplay, Motion, type SceneState } from './replay'
 import type { SkyLight } from './sky'
 import { Photo, type PhotoHost } from './photo'
+import { lightAgain, noteLit, readOn } from './lit-button'
 import { Stage } from './stage'
 import { menuRefresh } from './adaptive-resolution'
 import { Hud } from './hud'
@@ -187,6 +191,7 @@ import './training-controls.css'
 import './handicap.css'
 import './speedo.css'
 import './way.css'
+import './fishing.css'
 import { drawAtlas } from './atlas'
 import { activationEvents, startMenuMusic } from './menu-music-start'
 import { bindItemHints } from './hud-style'
@@ -242,7 +247,6 @@ let replay = new FinishReplay()
 let playback = 0
 let finishViewport = -1
 let motion:Motion | undefined
-let drivingHints:HTMLElement | null = null
 let step = 0
 let lastTime = 0
 let notifyTimer = 0
@@ -262,6 +266,10 @@ let arenaSplit=false
 const arenaTwo=()=>!link && playsTwo(party,'arena')
 let localRace:SplitSession|undefined
 let tape:RaceTape|undefined
+/** What the grid of the race on tape was made of, for a page that must begin again. */
+let parts:RaceParts|undefined
+/** The tick at which this race went on after a lost picture. */
+let carriedOn:number|undefined
 /** The light of the race that is being driven. */
 let raceSky:SkyLight='day'
 function clearPair() {
@@ -280,7 +288,7 @@ let previous: 'pause'|'home' = 'home'
 type Screen = 'ladder'|'films'|'missions'|'players'|'split'|'training-controls'|'story-setup'|'story-atlas'|'story'|'driver'|'playlist'|'cup'|'events'|'activity'|'language'|'field'|'field-pause'|'field-finish'|'lan'|'home'|'tour'|'map'|'trial'|'garage'|'settings'|'graphics'|'controls'|'credits'|'loading'|'recovery'|'race'|'pause'|'photo'|'finish'
 let screen:Screen = 'home'
 const raceUi = ()=>localRace?`<button class="pause-icon split-pause" data-split="${p.split}" aria-label="${tr('Pause','Hlé')}" data-act="pause">${icon(Pause)}</button>`:`${attempt?'<div class="pace" data-pace aria-live="polite"></div>':''}${
-  ghostRun?'<div class="duel-target">'+tr('Ghost','Draugur')+' <span data-gap></span></div>':''}${race?.turn===2?'<div class="duel-target">P1 &nbsp; '+clock(duel?.first)+' <span data-gap></span></div>':''}<button class="pause-icon" aria-label="${tr('Pause','Hlé')}" data-act="pause">${icon(Pause)}</button>${race instanceof Training?'':'<div class="hints driving"></div>'}`
+  ghostRun?'<div class="duel-target">'+tr('Ghost','Draugur')+' <span data-gap></span></div>':''}${race?.turn===2?'<div class="duel-target">P1 &nbsp; '+clock(duel?.first)+' <span data-gap></span></div>':''}<button class="pause-icon" aria-label="${tr('Pause','Hlé')}" data-act="pause">${icon(Pause)}</button>`
 const levelName=(level:typeof p.level)=>tr(level,{rookie:'Byrjandi',club:'Vanur',pro:'Atvinnumaður'}[level])
 const cupLevel=(series:Cup)=>series.champion?tr('Pro+','Atvinnumaður+'):levelName(series.level)
 const checkpointName=(name:string)=>name==='Finish'?tr(name,'Endamark'):name==='Switchbacks'?tr(name,'Krókaleið'):name
@@ -341,11 +349,9 @@ function refreshHints() {
   const driving = ui.querySelector('.driving')
   if(driving) {
     const actions: Action[] = ['throttle','brake','boost']
-    if(screen==='pause') {
-      if(race?.items.competitive) actions.push('item')
-      actions.push('handbrake','camera','reset','restart')
-      if(p.manual) actions.push('shiftDown','shiftUp','clutch')
-    }
+    if(race?.items.competitive) actions.push('item')
+    actions.push('handbrake','camera','reset','restart')
+    if(p.manual) actions.push('shiftDown','shiftUp','clutch')
     driving.innerHTML = actions.map(action=>{
       const label=crew?.coop && (action==='throttle' || action==='brake' || action==='boost')
         ?crew.label(action)
@@ -431,7 +437,6 @@ function render(next:Screen,html:string,active='') {
   }
   gapLabel = next==='race'?ui.querySelector('[data-gap]'):null
   gapUpdated=-1
-  drivingHints = next==='race'?ui.querySelector('.driving'):null
   lastInput = ''
   refreshHints()
   // Leave Pause in the Tab order without taking focus on launch or resume.
@@ -1067,13 +1072,13 @@ function cupMenu(active?:string) {
   })
 }
 
-// The result as a show (src/award-show.ts): the field climbs to its places, the
+// The result as a show (src/award-show.ts): the field stands in its places, the
 // metal lands, and the next race waits as a picture of itself.
 const winner=()=>({name:driverById(driver.id).name,dress:driver})
-const raceCard=(action:string,label:string,t:Track,shot=courseReel(t.id,p.light,p.winter))=>nextCard(action,label,t.name,shot,icon(ChevronsRight))
+const raceCard=(action:string,label:string,t:Track,shot=courseMoment(t.id)??courseAir(t.id,p.light,p.winter))=>nextCard(action,label,t.name,shot,icon(ChevronsRight))
 const bestMark=(assisted:boolean)=>'<b>'+icon(Medal)+(assisted?tr('Assisted best','Met með aðstoð'):tr('Personal best','Persónulegt met'))+'</b>'
 function award(returning=false) {
-  cleanup=runAwards(ui,{cue:(name,value,delay)=>audio.cue(name,value,delay),step:()=>audio.ui('move'),thump:strong=>input.tap(strong,120)},menuMotion&&p.motion&&!returning)
+  cleanup=runAwards(ui,{cue:(name,value,delay)=>audio.cue(name,value,delay),thump:strong=>input.tap(strong,120)},menuMotion&&p.motion&&!returning)
 }
 function cupResults(r:Race, series:Cup, returning=false) {
   const order=series.record(r)
@@ -1384,7 +1389,7 @@ type Showing={reel:Reel,after():void,story?:boolean}
 type Excursion={id:SagaEvent|'prologue'|'follow',drive:SagaDrive,after():void}
 // For a check that is about the drive: its chapters open without their films.
 const withFilms=motionQuery.get('films')!=='0'
-const say=(cue:string)=>{if(storyVoiceClips[cue])audio.sagaCue(cue)}
+const say=(cue:string,radio?:boolean,wait?:number)=>{if(storyVoiceClips[cue])audio.sagaCue(cue,radio,wait)}
 const chapterId=(n:number)=>'s'+String(n+1).padStart(2,'0')
 function showSaga(id:string,after:(played?:string)=>void) {
   const reel=withFilms&&reels.find(r=>r.id===id&&r.at==='standalone')
@@ -1411,6 +1416,12 @@ function announceReady() {
   readyCall(lever,say)
 }
 function afterLight(place:NeonPlace,shown=false) {
+  if(place==='bridge') {
+    // They have driven the tenth page's own road to Sæból: its sticker, and the car's last lamp.
+    finishPage(tenthPage)
+    sagaCar.light(tenthPage)
+    awardStory(readStory().completed.length)
+  }
   const end=()=>{
     valley(undefined,place)
     new SagaBeats().fire({mission:place,moment:'lit',step:0,say})
@@ -1482,16 +1493,18 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
   applyDriverPlate(vehicle.id,episode?seats.plate:driver.plate,driver.style)
   const t=card?.track??ride?.drive.track??(run?run.track:episode?road624:activityTrack()), token=++opening
   const light=visit?.light??(link?'day':activity==='roam'?p.roamLight:p.light)
+  const page=episode==='year'&&!travelling&&!film&&!run&&!lever&&!ride&&!card?storyBook[storyIndex].id:undefined
   if(!matchCut)render('loading',curtain??(film?restingCard():undefined)??loadingShow({title:visit?.title??(activity==='roam'?'Brekka':t.name),course:!visit&&activity==='circuit'?t.id:undefined,light,winter,
-    // Nobody drives to a flight: the car would roll out of the card over the first picture of the machine.
-    seats:flying?[]:[{driver:episode?seats.first:driver.id,car:vehicle,paint:episode?vehicle.paint:undefined,
+    // Nobody drives to a flight, nor to these: the card's machine would stand over the first picture of theirs, and roll into the river.
+    seats:flying||card?.rolls===false||episode==='plough'||episode==='quad'||episode==='six'||episode==='sled'||
+      // The page's racing motorbike would stand over Jói and Aron beside the sled they ride.
+      page==='snowmobile'||episode==='fishing'&&!travelling?[]:[{driver:episode?seats.first:driver.id,car:vehicle,paint:episode?vehicle.paint:undefined,
       plate:episode?seats.plate:driver.plate,style:driver.style}],
     spoken:(visit?sagaTitle():activities[activity])+' · '+(visit?.title??t.name)}))
   if(!matchCut)void openShow(ui,menuMotion)
   const start=async()=>{
     if(screen!==(matchCut?'field':'loading')||token!==opening) return
     try {
-      const page=episode==='year'&&!travelling&&!film&&!run&&!lever&&!ride&&!card?storyBook[storyIndex].id:undefined
       const selected=page?pageFilms(page,{enabled:withFilms,resume,checkpoint:!!readStoryJournal().checkpoints[page],
         next:trail().next,seen:readSeen()}):{}
       // Warm the second strip with the first, or when restarting the lap.
@@ -1499,6 +1512,8 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
       const ahead=prologue && (film?.story && film.reel.id==='i-fyrra' || ride?.id==='prologue')
         ?reels.find(r=>r.id==='s01-myrkrid')?.films:undefined
       const queue=film?.reel.films??[selected.opening,selected.ending].flatMap(f=>f?[f]:[])
+      // The last film cuts straight into the first chapter: its medal is drawn now.
+      if(ahead&&!matchCut)await medalDrawing(housePicture(undefined,'year','sheep'))
       for(const {scene,bed,room} of matchCut?[]:[...queue,...ahead??[]]) {
         await audio.prepareScene(sceneCues(scene),bed,scene.total,room)
         if(screen!=='loading'||token!==opening)return
@@ -1510,6 +1525,9 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
         if(screen!=='loading'||token!==opening)return
       }
       const job=await card?.load()
+      if(episode==='roadworks')await rockPhysics()
+      // The trip opens on the gravel of the bank: the loading page waits for it.
+      if(episode==='fishing'&&!travelling)await openStage().dressed()
       if(episode&&!matchCut&&!film&&!travelling)await medalDrawing(housePicture(card,episode,page))
       if(screen!==(matchCut?'field':'loading')||token!==opening)return
       stage = openStage()
@@ -1537,7 +1555,7 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
           else stage!.beginWeather(shower)
           audio.weather(shower>.3,winter,shower>.3?'rain':'day')
         },
-        holdRally:page==='rally'&&trail().current===9&&!!sagaDrives['neon-cup'],
+        onTrail:!film&&!lever&&!run&&!travelling&&!card&&!!episode&&trail().next===(ride?.id??page??episode),
         prepareCue:(name,at)=>audio.prepareCue(name,at),
         sceneCue:(name,at)=>{
           const cue=audio.sceneCue(name,at)
@@ -1546,11 +1564,12 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
         },
         film:(cues,bed,seconds,room)=>audio.playScene(cues,bed,seconds,room),
         itemHeld:()=>crew?.itemHeld??false,
-        chime:frequency=>audio.chime(frequency),
+        chime:(frequency,after)=>audio.chime(frequency,'bell',after),
         horn:voice=>audio.horn(voice),
         hint:(action,seat)=>crew?crew.label(action,seat):input.bindingLabel(input.device==='Keyboard'?'keyboard':input.devices.some(d=>d.standard&&d.label===input.device)?'controller':'wheel',action,true).split(' / ')[0] || actionLabel[action],
         prepareVehicle:model=>stage!.prepareVehicle(model),
         prepareCraft:root=>stage!.prepareCraft(root),
+        dugUp:node=>stage!.dugUp(node),
         flightCue:name=>audio.flightCue(name),
         soundKit:(name,make)=>audio.soundKit(name,make),
         say,
@@ -1721,7 +1740,8 @@ function finishField(summary:string,score?:number,seats?:readonly FieldSeatResul
   if(kit?.winning) {
     // The world goes on dancing behind it.
     audio.storyHost(undefined)
-    const path=trail(), next=mission?undefined:onward(path)
+    // A mission with no other beside it on its shelf leads back to the trail of the story.
+    const path=trail(), next=onward(path)
     render('field-finish',winCard({mission,title:mission?.title()??(field instanceof Story?storyBook[storyIndex].title:adventure(journey.last,storyIndex).title),
       book:missionBook,next:next&&{act:next.act,step:path.next,lever:path.lever}}),'')
     announceReady()
@@ -1766,7 +1786,7 @@ function finishField(summary:string,score?:number,seats?:readonly FieldSeatResul
     if(field instanceof Christmas) {
       render('field-finish',christmasResult(field.drive.score,p.motion),'story-menu')
     } else if(field instanceof Roadworks) {
-      render('field-finish',roadworksResult(field.play.gold),'story-menu')
+      render('field-finish',roadworksResult(),'story-menu')
     } else {
       render('field-finish',`<section class="overlay family-reward"><div class="family-cup">${atlasPicture(journey.last)}${icon(Trophy)}</div>
         <h2>${adventure(journey.last,storyIndex).title}</h2>
@@ -2078,18 +2098,41 @@ function controls() {
   // The editor draws the hint line after render() filled it: fill it again.
   lastInput='';refreshHints()
 }
+/** Leaves an ordinary race for the next page. Not one that has just been carried over: a card that keeps losing the picture gets the menu. */
+function keepCurrentRace() {
+  if(!race || !tape || !parts || (localRace ? localRace.over : race.player.finished!==null)) return false
+  if(carriedOn!==undefined && tape.ticks<carriedOn+20*120) return false
+  try { return keepRace(sessionStorage,parts,race,tape) } catch { return false }
+}
+/** The race of the last page, on the pause page where it was. */
+function carryOn(kept:KeptRace) {
+  const own=cars.find(c=>c.id===kept.car), other=kept.second && cars.find(c=>c.id===kept.second!.car)
+  if(!own || kept.driver!==driver.id || kept.second && !other) return
+  car=own
+  track=raceAt(kept.track)
+  if(kept.second && other) pair={source:kept.cup?'cup':'home',card:{id:kept.second.driver,plate:driverById(kept.second.driver).plate},car:other}
+  if(kept.cup) {
+    const saved=kept.cup.round>1?restoreCup(!!pair):new Cup(car,rounds,kept.level,kept.cup.champion,pair?.car,pair?.card.id,driver.id)
+    if(saved?.round!==kept.cup.round || saved.track.id!==kept.track) {clearPair();return}
+    cup=saved
+  }
+  start(0,kept)
+}
 // WebGL events don't bubble. Listen in capture on the host before Stage exists.
 // A restored renderer has empty baked reflections. Reload to the 2D menu where
-// a new Stage is built only when the player chooses another 3D scene.
+// a new Stage is built only when the player chooses another 3D scene, or the
+// race that was lost goes on.
 scene.addEventListener('webglcontextlost',event=>{
   event.preventDefault()
   if(screen==='recovery') return
+  const goesOn=keepCurrentRace()
   leaveRace()
   audio.mode('silent')
   render('recovery',`<section class="overlay">
     <div class="overline" role="alert">${tr('Graphics interrupted','Myndin datt út')}</div>
-    <p>${tr('The menu will open when graphics return.','Valmyndin opnast þegar myndin kemur aftur.')}</p>
-    <nav class="menu">${control('reload',tr('Main menu','Aðalvalmynd'),Home)}</nav>
+    <p>${goesOn?tr('The race goes on when graphics return.','Keppnin heldur áfram þegar myndin kemur aftur.')
+      :tr('The menu will open when graphics return.','Valmyndin opnast þegar myndin kemur aftur.')}</p>
+    <nav class="menu">${goesOn?control('reload',tr('Resume','Halda áfram'),Play):control('reload',tr('Main menu','Aðalvalmynd'),Home)}</nav>
   </section>`,'reload')
 },true)
 scene.addEventListener('webglcontextrestored',()=>{
@@ -2105,7 +2148,7 @@ function fail(e:unknown) {
     'Ekki tókst að birta leikinn. Athugaðu stuðning við WebGL 2 og prófaðu Stillingar → Myndgæði → Lág.')
   ui.append(note)
 }
-async function grid(restart:boolean,turn:0|1|2=0) {
+async function grid(restart:boolean,turn:0|1|2=0,kept?:KeptRace) {
   const token=opening,run=challenge
   show.stop()
   try {
@@ -2115,22 +2158,24 @@ async function grid(restart:boolean,turn:0|1|2=0) {
     course=undefined
     const solo = !run && isDescent(track)
     // Carry one ruleset through a complete match, including every retry.
-    const assisted = restart && race ? race.assisted : p.assist
+    const assisted = kept?.assisted ?? (restart && race ? race.assisted : p.assist)
     const seat=turn===2 && guest?guest:driver
     const changeSeat=race && race.turn!==turn
     applyDriverPlate(run?.car.id??car.id,run?seats.plate:seat.plate,seat.style)
     const practice = !run && track===trainingTrack
     const gridCars=cup?.rivals??(pair?splitRivals(car,pair.car,route,p.level,driver.id,pair.card.id):undefined)
-    const manual=pair?false:p.manual, level=solo?p.trialLevel:cup?.level??p.level, champion=cup?.champion, wind=handicapOf(handicaps,seat.id)
+    const manual=kept?.manual ?? (pair?false:p.manual), level=solo?p.trialLevel:cup?.level??kept?.level??p.level, champion=cup?.champion, wind=handicapOf(handicaps,seat.id)
     const line=(tune:Tune)=>Object.assign(new Race(route,car,tune,manual,level,turn,assisted,gridCars,undefined,champion,localGridSize,seat.id,wind),{before:cup?.before})
     race = run ? run.race(crew!.driver) : practice ? new Training(car,current(),p.manual) : line(current())
-    if(!restart && turn!==2) sessionSeed=window.crypto.getRandomValues(new Uint32Array(1))[0] || 624
+    if(kept) sessionSeed=kept.seed
+    else if(!restart && turn!==2) sessionSeed=window.crypto.getRandomValues(new Uint32Array(1))[0] || 624
     if(!practice) {
       race.items.setSeed(sessionSeed)
       if(!solo && !turn) race.seedGrid(sessionSeed)
     }
     // An ordinary race goes on tape. Its replay is this grid once more, driven by the same buttons.
-    tape=undefined
+    tape=parts=undefined
+    carriedOn=kept?.ticks
     if(!run && !practice && !solo && !turn && !drivenByScript) {
       const seed=sessionSeed, tune={...current()}, two=pair && {tune:{...p.tunes[pair.car.id]},driver:driverById(pair.card.id).id,wind:handicapOf(handicaps,pair.card.id)}
       tape=new RaceTape(race,():Twin=>{
@@ -2144,7 +2189,16 @@ async function grid(restart:boolean,turn:0|1|2=0) {
     }
     if(turn===1) duel={ghost:new LapGhost(race.track)}
     attempt = solo ? {clock:new StageClock(),ghost:new LapGhost(track)} : undefined
-    const sky = raceSky = run?run.sky.light:solo?p.trialLight:p.light
+    const sky = raceSky = run?run.sky.light:solo?p.trialLight:kept?.sky ?? p.light
+    if(tape) parts={track:track.id,car:car.id,driver:driver.id,second:pair && {car:pair.car.id,driver:driverById(pair.card.id).id},
+      cup:cup && {round:cup.round,champion:cup.champion},level,assisted,manual,seed:sessionSeed,sky}
+    // The race whose picture was lost is driven again by its own buttons, to where it was.
+    const again=async(step:(a:Drive,b?:Drive)=>void)=>{
+      if(!kept || !race) return true
+      const there=await driveBack(kept,race,step,async()=>{await new Promise(requestAnimationFrame);return token===opening})
+      if(!there && token===opening) home()
+      return there
+    }
     const reference = run?.rung===1?chalkGhost():solo && showGhost ? shadows.get(ghostKey(car,assisted))?.ghost : turn===2 ? duel?.ghost : undefined
     ghostRun=solo?reference:undefined
     paceUntil=0
@@ -2161,9 +2215,11 @@ async function grid(restart:boolean,turn:0|1|2=0) {
       const tune=p.tunes[pair.car.id]
       localRace=new SplitSession(telemetry,localControls,race,tune,[driverById(driver.id),driverById(pair.card.id)],handicapOf(handicaps,pair.card.id),p.split)
       localRace.tape=tape
+      if(!await again(localRace.tick)) return
       await stage.startSplit(race,localRace.second,current(),tune,pair.card.plate,sky,true)
       if(token!==opening) return
     } else {
+      if(!await again(a=>{race!.step(1/120,a);tape!.record(a)})) return
       if(restart && !changeSeat) {
         stage.reference=reference
         stage.restart(race)
@@ -2196,15 +2252,15 @@ async function grid(restart:boolean,turn:0|1|2=0) {
     lastTime = performance.now()
     audio.mode('race')
     // Fly into a new race. A retry and a turn against a ghost start at once.
-    if(!restart && !run && !practice && !solo && !turn && !unfocusedWhileLoading) show.arrive(race,localRace?.second,sky)
-    if(unfocusedWhileLoading) {
+    if(!restart && !run && !practice && !solo && !turn && !unfocusedWhileLoading && !kept) show.arrive(race,localRace?.second,sky)
+    if(unfocusedWhileLoading || kept) {
       unfocusedWhileLoading=false
       pause()
       if(document.hidden) audio.mode('silent')
     }
   } catch(e) { if(token===opening) fail(e) }
 }
-function start(turn:0|1|2=passMode?race?.turn||1:0) {
+function start(turn:0|1|2=passMode?race?.turn||1:0,kept?:KeptRace) {
   if(screen==='loading') return
   unfocusedWhileLoading=false
   const restarting=!!race && !!stage && race.track.id===track.id && race.player.car===car
@@ -2222,10 +2278,9 @@ function start(turn:0|1|2=passMode?race?.turn||1:0) {
   const seat=(card:DriverCard,machine:typeof car)=>({driver:card.id,name:driverById(card.id).name,car:machine,plate:card.plate,style:card.style})
   render('loading',loadingShow({title:track.name,course:track.id,light:descent?p.trialLight:p.light,winter:p.winter,again:restarting,
     laps:track===trainingTrack||descent?undefined:raceLaps(track),seats:[seat(at,car),...pair?[seat(pair.card,pair.car)]:[]],
-    key:pair?undefined:tip=>raceHint(tip==='slide'?'handbrake':'item'),
     spoken:track.name+' · '+(descent?tr('Time trial','Tímataka'):distance(track))}))
   void openShow(ui,menuMotion).then(()=>{
-    if(screen==='loading') grid(restarting,turn)
+    if(screen==='loading') grid(restarting,turn,kept)
   })
 }
 function pause(active='resume') {
@@ -2278,12 +2333,20 @@ async function relight(r:Race,second:Race|undefined,light:SkyLight) {
   else await stage.start(r,run?.tune??current(),stage.reference,light,true,run?.sky.winter,run?.rung===4?125:undefined)
 }
 function photographer(r:Race,second:Race|undefined,mount:HTMLElement,moment:Partial<Omit<PhotoHost,'keys'>>&{relit?():void}={}) {
-  const pad=input.device!=='Keyboard'
+  // The names follow whatever is in hand, also when a pad is unplugged on the way.
+  let on='', keys:ReturnType<PhotoHost['keys']>
+  const named=()=>{
+    if(on===input.device)return keys
+    on=input.device
+    const half=input.singleJoyCon
+    return keys=on==='Keyboard'?{fly:'WASD',look:tr('Mouse','Mús'),place:'Q',car:'E',shoot:'␣'}:
+      {fly:input.stickLabel('left'),look:input.stickLabel('right'),place:input.placeLabel(4),car:input.placeLabel(5),shoot:input.navLabel('confirm'),
+        ...half&&{tool:input.placeLabel(3),change:input.placeLabel(2)}}
+  }
   input.flying='camera'
   return new Photo(stage!,r,mount,{...moment,light:raceSky,failed:fail,relight:light=>relight(r,second,light).then(moment.relit),
     sound:cue=>cue==='shutter'?void audio.sceneCue('shutter',{gain:1}):audio.ui('move'),
-    keys:pad?{fly:input.placeLabel(10),look:input.placeLabel(11),place:input.placeLabel(4),car:input.placeLabel(5),shoot:input.navLabel('confirm').slice(0,3)}
-      :{fly:'WASD',look:tr('Mouse','Mús'),place:'Q',car:'E',shoot:'␣'}})
+    keys:named})
 }
 function photoMode() {
   if(!race || !stage) return
@@ -2330,12 +2393,11 @@ function results(r:Race,returning=false) {
     else awardRival(run,result==='gold')
     return
   }
-  const time = r.player.finished!
   audio.mode('finish')
   if(localRace && pair) {
     audio.ui('success')
     // Everyone playing on this profile shares one stamp collection.
-    if(!returning) awardFinish(r.track.id,cup?.round===3)
+    if(!returning) awardFinish(r.track.id,cup?.round===3,true)
     telemetry.hidden=true
     const rows=cup?.record(r)
     if(cup)storeCup()
@@ -2350,9 +2412,10 @@ function results(r:Race,returning=false) {
     award(returning)
     return
   }
+  const time = r.player.finished!
   if(!returning) {
     audio.ui('success')
-    awardFinish(r.track.id,cup?.round===3)
+    awardFinish(r.track.id,cup?.round===3,true)
   }
   telemetry.hidden = true
   if(cup){cupResults(r,cup,returning);return}
@@ -2458,7 +2521,6 @@ function confirmCupDeparture(series:Cup,r:Race,destination:'home'|'restart') {
   const leader=localRace && localRace.second.player.distance>r.player.distance?localRace.second:r
   const distance=Math.max(0,leader.player.distance)
   const travelled=distance<1000?Math.round(distance)+' m':cupKm(distance)
-  const clockTime=Math.max(r.time,localRace?.second.time??0)
   const message=retry
     ? tr('This round starts over. Earlier scores stay the same.','Umferðin hefst aftur. Fyrri stig haldast.')
     : cupExitMessage(series)
@@ -2490,8 +2552,13 @@ function goBack() {
     case 'story-setup':backTo('story');break
     case 'story-atlas':setupStory();break
     case 'story':valley('year');break
-    case 'ladder':case 'films':chapters(storyIndex);break
-    case 'missions':valley();break
+    // The three doors at the foot of the chapters: back at the one that was opened.
+    case 'ladder':case 'films':case 'missions': {
+      const door=screen
+      chapters(storyIndex)
+      focus(door)
+      break
+    }
     case 'split':
       if(pair?.source==='cup')cupMenu('cup-start')
       else if(pair?.source==='map')trackMap('split-quick')
@@ -2953,10 +3020,11 @@ function nav(a:Nav) {
   if(a==='back'||a==='pause'){goBack();return}
   if(screen==='finish' && a==='camera' && show.portrait()) return
   if(a==='camera'||a==='restart')return
+  if(lightAgain(ui)) {audio.ui('move');return}
+  if(screen==='credits' && (a==='up'||a==='down')) {readOn(ui.querySelector<HTMLElement>('.credits')!,a==='down');return}
   if(screen==='players' && a!=='confirm') {
     const from=document.activeElement as HTMLElement|null
     const action=from?.dataset.act??''
-    const seat=playerCountOf(action)
     focus(playerMove(action,a))
     if(document.activeElement!==from)audio.ui('move')
     return
@@ -3068,7 +3136,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden && screen==='race')pause()
   if(document.hidden && screen==='field')pauseField()
   if(document.hidden && screen==='loading')unfocusedWhileLoading=true
-  audio.mode(document.hidden?'silent':screen==='race'||screen==='field'?'race':screen==='tour'?'tour':screen==='photo'?'photo':screen==='finish'||screen==='field-finish'?'finish':race||field?'pause':'menu')
+  audio.mode(document.hidden?'silent':show.sound ?? (screen==='race'||screen==='field'?'race':screen==='tour'?'tour':screen==='photo'?'photo':screen==='finish'||screen==='field-finish'?'finish':race||field?'pause':'menu'))
 })
 // Five enamel badges play an ascending pentatonic phrase across a jump.
 const flightNotes = [523.25,587.33,659.25,783.99,880] as const
@@ -3156,12 +3224,13 @@ function frame(now:number) {
         if(phase==='intro')audio.storyHost(journey.last,index,()=>{
           if(screen==='field' && familyField===host)advanceHost(host,index)
         })
-        else if(phase && !(field instanceof Christmas && phase==='drive' && !field.drive.calling))
-          audio.storyActivity(journey.last,phase,index)
+        // On the road to Hraun nobody calls, but a welcome that still speaks is heard out.
+        else if(field instanceof Christmas && phase==='drive' && !field.drive.calling)audio.storyQuiet(journey.last)
+        else if(phase)audio.storyActivity(journey.last,phase,index)
         else audio.storyHost(undefined)
       }
       if(familyField && controls.kvitta && !arriving) {
-        const calling=audio.transmitting || (field instanceof Story && field.story.carried) || !!familyField.calling
+        const calling=audio.transmitting || (field instanceof Story && field.story.calling) || !!familyField.calling
         const voice=hornAnswer(chapterPhase(familyField),sagaHorn,calling)
         const heard=hornAnswer(answering,voice)
         audio.horn(heard)
@@ -3182,9 +3251,11 @@ function frame(now:number) {
       if(!kit.still)field.update(own,neutral)
     } catch(e) {fail(e)}
   }
-  audio.sagaFrame()
+  audio.sagaFrame(dt)
   // No voice and no card on the way to a visit or in Free Roam: engine, ground and wind (wave 4).
   valleyRadio.frame(dt,undefined,undefined,telemetry,screen!=='field')
+  // The film over the course ends, and then the clock of the race begins.
+  const runs=before==='race' && !titled()
   if(screen==='race' && show.active) {
     try {
       // The first tick of the race comes with the next frame.
@@ -3193,13 +3264,13 @@ function frame(now:number) {
     } catch(e) {show.stop();fail(e)}
   } else if(screen==='race' && race && stage && localRace) {
     try {
-      if(localRace.frame(before==='race'?dt:0,stage,audio))crossed(race)
+      if(localRace.frame(runs?dt:0,stage,audio))crossed(race)
     } catch(e) {fail(e)}
   } else if(screen==='race'&&race&&hud&&stage&&motion) {
     // The interval that opened the race belonged to the menu. A or Circle
     // selects Retry and would otherwise accelerate in the first lesson.
     // Time always runs as fast as the clock while somebody steers.
-    if (before==='race') step += dt
+    if (runs) step += dt
     while(step>=1/120 && race.player.finished===null) {
       motion.beforeTick()
       const drive=challenge && crew?crew.raceDrive():race.padHop?input.circuitDrive():input.drive()
@@ -3225,10 +3296,6 @@ function frame(now:number) {
       if(race.turn===1) duel?.ghost.record(race)
       if(!(race instanceof Training)) replay.record(race)
       step-=1/120
-    }
-    if(drivingHints && race.countdown<=0) {
-      drivingHints.remove()
-      drivingHints=null
     }
     if(paceUntil>0 && race.time>paceUntil) {
       ui.querySelector('[data-pace]')?.replaceChildren()
@@ -3304,6 +3371,7 @@ function frame(now:number) {
 void installTitlePlate(document.documentElement,driver.plate,driver.style)
 // The slab follows focus; on home the car answers every move to a door.
 ui.addEventListener('focusin',e=>{
+  noteLit(e.target)
   moveSlab(ui,e.target as Element,slabDelay)
   slabDelay=0
   if(screen!=='home') return
@@ -3314,6 +3382,11 @@ window.addEventListener('resize',()=>settleSlab(ui))
 // so the drive-in is heard there.
 if(location.protocol==='sandur:' && !muted && p.master>0 && p.sfx>0) audio.unlock()
 home()
+// The last page lost its picture in the middle of a race.
+try {
+  const kept=takeRace(sessionStorage)
+  if(kept) carryOn(kept)
+} catch { /* The menu stands. */ }
 // ?mission=<id> opens one at once, for whoever is building it.
 if(missionById(motionQuery.get('mission')))runMission(motionQuery.get('mission')!,false)
 // The desktop app reloads to this menu after its renderer was lost.

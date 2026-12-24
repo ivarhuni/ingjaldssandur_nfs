@@ -71,6 +71,8 @@ export class Parlour {
     this.mood = 'wave'
     if (now) this.z = this.panes[this.at].z
   }
+  /** She stands at her pane. */
+  get there() { return Math.abs(this.panes[this.at].z - this.z) < .1 }
   update(dt: number) {
     this.t += dt; this.since += dt
     const { pose, t } = this, goal = this.panes[this.at].z, d = goal - this.z, walking = Math.abs(d) > .04

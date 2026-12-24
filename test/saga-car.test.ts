@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { LampBook, dressStage, lampKey, lampOrder } from '../src/saga-car'
-import { sagaChapters, sagaEvents, type SagaMission } from '../src/saga-chapters'
+import { sagaChapters, sagaEvents, tenthPage, type SagaMission } from '../src/saga-chapters'
 import { ValleyJournal } from '../src/story-journal'
 
 function memory() {
@@ -12,8 +12,9 @@ function memory() {
 test('a jewel per mission, in the order earned, through the four garage beats',()=>{
   const book=new LampBook(memory)
   const counts:number[]=[],beats:SagaMission[]=[]
-  for(const {missions} of sagaChapters) {
-    for(const id of missions) {
+  for(const {missions,place} of sagaChapters) {
+    // The last drive finishes the tenth page of the book as well.
+    for(const id of place==='bridge'?[...missions,tenthPage]:missions) {
       const before=book.stage
       if(!book.light(id))continue
       if(before!==book.stage)beats.push(book.lamps.at(-1)!)

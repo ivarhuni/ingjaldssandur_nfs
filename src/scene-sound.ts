@@ -100,7 +100,6 @@ export class SceneSound {
   private last = 0
   private step = -1
   private calm = 1
-  private heard = 0
   private held = true
   private over = false
   private watch?:ReturnType<typeof setTimeout>
@@ -147,7 +146,6 @@ export class SceneSound {
       this.place(ring, ear, now)
     }
     this.last = t
-    this.heard = now
     // Nobody called for a fifth of a second: the film is paused.
     clearTimeout(this.watch)
     this.watch = setTimeout(() => this.pause(), 220)
@@ -271,7 +269,6 @@ export class SceneSound {
     this.playing = undefined
     setTimeout(() => { this.out.disconnect(); this.level.disconnect(); this.wall.disconnect() }, 160)
   }
-  get lastHeard() { return this.heard }
 }
 
 // ---------------------------------------------------------------- one at a time, while driving

@@ -10,7 +10,6 @@ import type { SplitChoice } from './split-layout'
 // outside it. At 0 the group is top and bottom with seat one on top.
 
 const ink='#06162d', paper='#f4fbff', ice='#5de8ee', gold='#ffca47'
-export const seatColour = [ice, gold] as const
 
 /** The group's rotation in degrees for each layout. */
 export const splitTurn = {side:-90, stack:0, dynamic:-55} as const

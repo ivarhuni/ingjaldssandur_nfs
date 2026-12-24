@@ -9,7 +9,6 @@ import type { SkyLight } from './sky'
 // missing (the one-file edition) the stills stand alone.
 const raced=['brekka','astun','saebol','hraun','vonarland','saebol-1','alfadalur','saebol-3','villingadalur','hals','airport']
 const flown=new Set([...raced,'road-624','training'])
-export const filmed:readonly string[]=raced
 const still=(name:string)=>new URL(`./art/courses/${name}.webp`,import.meta.url).href
 
 /** Films by name, one after another, the picture that stands before them, and the light laid over that picture (src/course-films.css). */
@@ -31,9 +30,6 @@ export function courseReel(id:string, light?:SkyLight, winter?:boolean):Moving|u
   return air && raced.includes(id) ? {...air,films:[id+'-piece',...air.films]} : air
 }
 
-export const tips=['slide','prize','guard'] as const
-export type Tip=typeof tips[number]
-export const tipFilm=(tip:Tip)=>alone('tip-'+tip)
 export type Mode='arena'|'drift'|'roam'|'story'|'trial'
 export const modeFilm=(mode:Mode)=>alone('mode-'+mode)
 
@@ -70,7 +66,7 @@ export function warmFilm(name:string|undefined) {
   video.tabIndex=-1
   video.dataset.name=name
   // Taken in its own weather, so no light is laid over it.
-  if(/-piece$|^(tip|mode|trophy)-/.test(name)) video.dataset.own=''
+  if(/-piece$|^(mode|trophy)-/.test(name)) video.dataset.own=''
   ready.set(video,fetchFilm(video,name))
   kept.push(video)
   const spare=kept.length>3 ? kept.findIndex(v=>!v.isConnected && v!==video) : -1
@@ -79,8 +75,9 @@ export function warmFilm(name:string|undefined) {
 }
 
 const running=new WeakMap<HTMLElement,()=>void>()
-/** Run the films of this frame. Each fades in on its first real picture; if none comes the still stands. */
-export function runFilm(frame:HTMLElement|null|undefined, loop=true) {
+/** Run the films of this frame. Each fades in on its first real picture; if none comes the still stands.
+ * With `rest` the film lies on its first picture for so many ms, the still under it, before it moves (data-moves). */
+export function runFilm(frame:HTMLElement|null|undefined, loop=true, rest=0) {
   const names=frame?.dataset.film?.split(' ')
   if(!frame || !names?.length || running.has(frame)) return
   let at=0, stopped=false
@@ -93,6 +90,15 @@ export function runFilm(frame:HTMLElement|null|undefined, loop=true) {
       if(stopped) return
       video.classList.add('on')
       frame.toggleAttribute('data-own','own' in video.dataset)
+      if(rest) {
+        video.pause()
+        video.currentTime=0
+        setTimeout(()=>{
+          if(stopped || !video.isConnected) return
+          frame.setAttribute('data-moves','')
+          void video.play().catch(()=>{})
+        },rest)
+      }
       if(before && before!==video) setTimeout(()=>{if(!before.classList.contains('on') || frame.lastElementChild!==before) before.remove()},200)
     }
     if('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(shown)
@@ -113,6 +119,7 @@ export function stopFilm(frame:HTMLElement|null|undefined) {
   running.get(frame)?.()
   running.delete(frame)
   frame.removeAttribute('data-own')
+  frame.removeAttribute('data-moves')
   for(const video of frame.querySelectorAll('video')) {
     video.onended=null
     video.pause()

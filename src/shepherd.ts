@@ -10,6 +10,7 @@ import { flockSize, partCount, ShepherdPlay, type Controls, type Cue } from './s
 import { shepherdWords, type ShepherdLine } from './shepherd-words'
 import { shepherdWorld } from './shepherd-world'
 import { speedo, type Speedo } from './speedo'
+import { storyVoiceClips } from './story-voices'
 import { terrainFor } from './terrain-height'
 import type { Car, Tune } from './types'
 import { wayFinder, type Place, type WayFinder, type WayGoal } from './way'
@@ -33,7 +34,7 @@ export class Shepherd implements FieldMode {
   private readonly goal: WayGoal & { x: number; z: number } = { x: 0, z: 0 }
   private line: Place[] = []
   private relay = 0
-  private readonly later: { in: number; run: () => void }[] = []
+  private readonly later: { in: number; run: () => void; film?: object }[] = []
   private readonly said = new Set<string>()
   private readonly spot = new T.Vector3()
   private readonly eye = new T.Vector3()
@@ -61,8 +62,6 @@ export class Shepherd implements FieldMode {
       this.land = wayFinder(ctx, { open: true })
     }
     kit.words(shepherdWords)
-    const y = ctx.ground(fold.x, fold.z)
-    kit.before({ eye: new T.Vector3(fold.x + 34, y + 19, fold.z + 26), aim: new T.Vector3(fold.x, y, fold.z), fov: 46 })
     this.frame(0)
   }
   /** Straight to one of the five parts, as if the ones before were done. */
@@ -78,7 +77,7 @@ export class Shepherd implements FieldMode {
     this.ended = true
     this.kit.win({
       summary: tr('80 sheep are home.', '80 kindur komnar heim.'), score: flockSize, stars: 3,
-      count: { value: this.play.safe, unit: tr('sheep', 'kindur') }, at: { x: fold.x + 28.3 * Math.sin(2.036), z: fold.z - 28.3 * Math.cos(2.036), yaw: 1.93 }, machine: this.world.quad.root, who: ['logi', 'gudni', 'eyrun'], last: false,
+      count: { value: this.play.safe, unit: tr('sheep', 'kindur') }, at: { x: fold.x + 28.3 * Math.sin(2.26), z: fold.z - 28.3 * Math.cos(2.26), yaw: 1.93 }, machine: this.world.quad.root, who: ['logi', 'gudni', 'eyrun'], last: false,
     })
   }
 
@@ -87,7 +86,7 @@ export class Shepherd implements FieldMode {
     const { play, ctx, lens, kit } = this, pair = kit.playing && play.part > 1 && play.part < 6 ? ctx.seats?.() : undefined
     // Each seat has its own machine here. R is the driver's horn, and only the pause menu sets them back.
     const hands: Controls = pair ? { ...pair.driver, reset: input.reset, kvitta: false } as Controls : input
-    play.update(dt, lens.back ? { ...hands, steer: -hands.steer } : hands, pair?.helper, lens.view)
+    play.update(dt, hands, pair?.helper, lens.view)
     for (const cue of play.cues.splice(0)) this.answer(cue)
     this.open()
     this.tell()
@@ -128,8 +127,8 @@ export class Shepherd implements FieldMode {
       } else air.to(undefined)
     }
     if (land) {
-      // With the ram behind them the lens looks back, and the quad knows the way.
-      const show = on && part > 1 && part < 5 && target.kind !== 'none' && target.kind !== 'wait'
+      // With the ram behind them the quad knows the way, and nothing is drawn on it.
+      const show = on && part > 1 && part < 5 && target.kind !== 'none' && target.kind !== 'wait' && target.kind !== 'run'
       land.show(show)
       this.relay -= dt
       if (show && this.relay <= 0) { this.relay = 1.3; this.line = this.route() }
@@ -160,7 +159,8 @@ export class Shepherd implements FieldMode {
     const { play, kit, ctx, spot } = this, { guide } = kit, { part, flock, target } = play
     if (play.film || play.phase !== 'drive') { guide.clear(); return }
     const over = (x: number, z: number, h: number) => () => spot.set(x, ctx.ground(x, z) + h, z), seat = play.pair ? 'driver' as const : undefined
-    const astray = part === 2 ? flock.sheep.find(s => s.astray && s.kept < 0) : undefined
+    // Once the dog is on its way there is nothing left to press.
+    const astray = part === 2 && play.dog.mood !== 'fetch' ? flock.sheep.find(s => s.astray && s.kept < 0) : undefined
     if (part === 1 && !play.found.some(Boolean) && play.distance < 32 && target.kind === 'band') guide.step('bell', { key: 'item', press: 'tap', at: over(target.x, target.z, 2.6) })
     else if (astray) {
       // Over the one that ran off as long as it is in the picture, and nowhere else: the dog goes by itself.
@@ -183,10 +183,18 @@ export class Shepherd implements FieldMode {
     return { pan: T.MathUtils.clamp((dx * Math.cos(view) + dz * Math.sin(view)) / d, -1, 1) * .8, distance: d }
   }
   private hear(name: SceneCueName, x: number, z: number, gain = 1) { this.ctx.sceneCue?.(name, { ...this.at(x, z), gain }) }
-  private after(seconds: number, run: () => void) { this.later.push({ in: seconds, run }) }
-  private soon(dt: number) { for (let i = this.later.length - 1; i >= 0; i--) if ((this.later[i].in -= dt) <= 0) this.later.splice(i, 1)[0].run() }
-  /** A line is said once in a round-up. */
-  private say(id: ShepherdLine, now = false) { if (this.said.has(id)) return; this.said.add(id); this.kit.say(id, now) }
+  /** What is asked for in a film belongs to that film: whoever ends it early hears none of the rest. */
+  private after(seconds: number, run: () => void) { this.later.push({ in: seconds, run, film: this.play.film }) }
+  private soon(dt: number) {
+    for (let i = this.later.length - 1; i >= 0; i--) {
+      const one = this.later[i], gone = !!one.film && one.film !== this.play.film
+      if (!gone && (one.in -= dt) > 0) continue
+      this.later.splice(i, 1)
+      if (!gone) one.run()
+    }
+  }
+  /** A line is said once in a round-up, and only one that can be heard is shown. The recording that opens the visit speaks the first, and the story needs its question about Kolla. */
+  private say(id: ShepherdLine, now = false) { if (this.said.has(id) || id !== 'gongur-1' && id !== 'gongur-kolla' && !storyVoiceClips[id]) return; this.said.add(id); this.kit.say(id, now) }
   private film?: string
   private answer(cue: Cue) {
     const { ctx, play, world } = this, { bus, dog, tup, target, drone } = play
@@ -213,13 +221,15 @@ export class Shepherd implements FieldMode {
       }
       case 'pants': this.hear('rope', tup.x, tup.z, .9); this.after(1.25, () => this.hear('bleat', tup.x, tup.z, 1)); this.after(1.8, () => this.say('gongur-19', true)); break
       case 'home': this.say('gongur-13'); this.after(3.4, () => { world.pen.cheer(); this.hear('cheer', fold.x, fold.z, .8) }); break
-      case 'done': this.after(.3, () => this.hear('cheer', fold.x, fold.z, .9)); this.after(.8, () => this.say('gongur-18')); for (const t of [1.2, 3.5, 5.8]) this.after(t, () => ctx.sceneCue?.('strum', { gain: .7 })); break
+      case 'done': this.after(.8, () => this.say(ctx.onTrail ? 'gongur-kolla' : 'gongur-18')); this.after(1.2, () => ctx.sceneCue?.('strum', { gain: .6, seconds: 6.6 })); break // once: three at a time were a din
     }
   }
   /** The first words of each film. */
   private open() {
     const name = this.play.film?.name
     if (name === this.film) return
+    // The words of the opening end with it.
+    if (this.film === 'dawn') this.kit.host.hush()
     this.film = name
     if (name === 'dawn') this.after(.05, () => this.say('gongur-1'))
     if (name === 'saddle') this.after(.8, () => this.say('gongur-4'))

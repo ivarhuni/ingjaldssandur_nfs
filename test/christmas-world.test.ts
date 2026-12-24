@@ -122,3 +122,8 @@ test('reduced motion freezes the lights, skips flying crystals and completes the
   world.update(3,run)
   assert.equal(circuit('hraun').clock.value,0)
 })
+
+test('no lantern, arch or house paints a patch of light on the snow',()=>{
+  const {root}=fixture()
+  root.traverse(o=>assert.equal(o.userData.glows?.length??0,0,o.name))
+})

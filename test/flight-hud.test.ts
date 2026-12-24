@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { FieldContext } from '../src/field'
-import { flightCue, flightPanel, flightSymbol, horizonTransform } from '../src/flight-hud'
+import { flightCue, flightPanel, flightSymbol, horizonTransform, oneMark } from '../src/flight-hud'
 import { keyName, readKeyboardLayout } from '../src/input'
 import { setLanguage } from '../src/i18n'
 import { miniDocument, shownText } from './mini-dom'
@@ -10,6 +10,13 @@ import { FlightPlay } from '../src/flight-play'
 import { flightRoute, type FlightAction } from '../src/flight-routes'
 import { heliCues } from '../src/flight-heli-cues'
 import type { SpokenLine } from '../src/flight-voice'
+
+test('at most one exclamation mark stands on the glass',()=>{
+  assert.equal(oneMark('Þrír! Og upp!'),'Þrír. Og upp!')
+  assert.equal(oneMark('Einn!'),'Einn!')
+  assert.equal(oneMark('Lambið er fast! Getið þið sótt það?'),'Lambið er fast! Getið þið sótt það?')
+  for(const cue of heliCues)assert.ok(oneMark(cue.is).split('!').length<=2,cue.id)
+})
 
 test('aircraft ask for one press and acknowledge a queued or running job without requesting another',()=>{
   const job={goal:{action:'lift'},canAct:true,queued:false,progress:0} as const
@@ -42,7 +49,8 @@ test('following only the on-screen prompts reaches every job and lands all three
       })
     }
     assert.equal(play.phase,'outro',id+' stopped at '+play.goal.action)
-    assert.equal(pressed.size,play.total)
+    // The helicopter's lamp lights itself, twice.
+    assert.equal(pressed.size,play.total-(id==='heli'?2:0))
     assert.equal(play.jobs,play.total)
     assert.ok(play.landed)
   }
@@ -78,7 +86,7 @@ test('every flight shows jobs, distance, height and speed as rows, never digits'
     const body=miniDocument(t)
     const ctx={hud:body,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
     const play=new FlightPlay(id,()=>0,false)
-    const panel=flightPanel(ctx,play,()=>'Enter',()=>{})
+    const panel=flightPanel(ctx,play)
     const seen=new Set<string>()
     let rungs=0
     const look=()=>{
@@ -111,7 +119,7 @@ test('the heli prompt pictures each job with the real key and a hand, and the he
     const hint=(key:string,seat?:'driver'|'helper')=>key==='item'?coop&&seat!=='driver'?'J':'V':key==='throttle'?'W':'R'
     const ctx={hud:body,hint} as unknown as FieldContext
     const play=new FlightPlay('heli',()=>0,false)
-    const panel=flightPanel(ctx,play,()=>'Enter',()=>{})
+    const panel=flightPanel(ctx,play)
     const root=body.querySelector('.flight-hud')!
     const key=()=>body.querySelector('.flight-prompt kbd')!.textContent
     panel.update()
@@ -120,6 +128,7 @@ test('the heli prompt pictures each job with the real key and a hand, and the he
     while(play.phase==='intro')play.advance()
     const asks=new Map<number,number>(),actions=new Set<string>()
     let pips=0
+    const turning=new Set<number>()
     for(let i=0;i<9000 && play.phase==='drive';i++) {
       panel.update()
       const cue=flightCue(play)
@@ -134,18 +143,76 @@ test('the heli prompt pictures each job with the real key and a hand, and the he
         assert.notEqual(root.getAttribute('data-prompt'),'press')
         if(root.getAttribute('data-prompt')==='hold')assert.equal(key(),'W')
       }
+      // While the winch turns the sign stands still with its dots: it does not come and go with every pull.
+      if(cue==='busy' && play.goal.action==='lift') {
+        assert.equal(root.getAttribute('data-prompt'),'pull')
+        assert.equal(root.getAttribute('data-pips'),String(play.pull))
+        turning.add(play.pull)
+      }
       if(play.goal.action==='lift')pips=Math.max(pips,Number(root.getAttribute('data-pips')))
       else assert.equal(root.getAttribute('data-pips'),'-1')
       play.update(.1,{steer:0,throttle:cue==='fly'||cue==='armed'?1:0,item:cue==='press',
         brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false})
     }
     assert.equal(play.phase,'outro')
-    assert.deepEqual([...actions].sort(),['deliver','lift','search','touchdown'])
+    assert.deepEqual([...actions].sort(),['deliver','lift','touchdown'])
     // A press before each of the three winch pulls, one for every other job.
     for(const [target,count] of asks)assert.equal(count,play.goals[target].action==='lift'?3:1,play.goals[target].action)
     assert.equal(pips,3)
+    assert.deepEqual([...turning],[1,2,3],'also in the last pull')
     panel.update()
     assert.equal(root.getAttribute('data-prompt'),'none')
+  }
+})
+
+test('all three open the same way: the welcome with nothing to press on it, one key with a hand, and in the air the key of the job in the same place',t=>{
+  setLanguage('is')
+  for(const id of ['heli','plane','haywing'] as const) {
+    const body=miniDocument(t)
+    const ctx={hud:body,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
+    const play=new FlightPlay(id,()=>0,false)
+    const panel=flightPanel(ctx,play)
+    const root=body.querySelector('.flight-hud')!
+    assert.equal(body.querySelectorAll('button').length,0,id+' has no button')
+    assert.equal(body.querySelectorAll('.flight-prompt').length,1)
+    const seen=new Set<string>()
+    for(let i=0;i<9000 && play.phase!=='outro';i++) {
+      panel.update()
+      const sign=root.getAttribute('data-prompt')!,key=body.querySelector('.flight-prompt kbd')!.textContent
+      if(play.phase==='intro')assert.deepEqual([sign,key],['hold','W'],id)
+      if(sign==='press')assert.equal(key,'V',id+' '+play.goal.action)
+      seen.add(sign)
+      const cue=flightCue(play)
+      if(play.phase==='drive')assert.equal(sign==='press',cue==='press',id+' '+play.goal.action+': '+cue)
+      play.update(.1,{steer:0,throttle:play.phase==='drive'&&(cue==='fly'||cue==='armed')?1:0,item:play.phase==='drive'&&cue==='press',
+        brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false})
+    }
+    assert.equal(play.phase,'outro',id)
+    panel.update()
+    assert.equal(root.getAttribute('data-prompt'),'none')
+    assert.ok(seen.has('hold') && seen.has('press') && seen.has('none'),id+': '+[...seen])
+  }
+})
+
+test('whoever comes back on the last glide is told for three seconds that it lands by itself',t=>{
+  setLanguage('is')
+  for(const id of ['plane','haywing'] as const) {
+    const body=miniDocument(t)
+    const ctx={hud:body,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
+    const target=flightRoute(id,()=>0).length-1
+    const kept=JSON.stringify({active:{target,score:0,queued:false}})
+    const play=new FlightPlay(id,()=>0,true,undefined,{getItem:()=>kept,setItem:()=>{}})
+    assert.equal(play.goal.action,'land')
+    const panel=flightPanel(ctx,play)
+    const root=body.querySelector('.flight-hud')!
+    let told=0
+    for(let i=0;i<30*8 && play.phase==='drive';i++) {
+      panel.update()
+      assert.equal(root.getAttribute('data-command'),'land')
+      if(!root.hasAttribute('data-quiet'))told+=1/30
+      play.update(1/30,{steer:0,throttle:0,item:false,brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false})
+    }
+    assert.ok(Math.abs(told-3)<.1,id+' told for '+told.toFixed(1)+' s')
   }
 })
 
@@ -154,7 +221,7 @@ test('the heli\'s three slots fill at jobs 3, 6 and 7, and the lamb\'s is a ques
   const body=miniDocument(t)
   const ctx={hud:body,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
   const play=new FlightPlay('heli',()=>0,false)
-  const panel=flightPanel(ctx,play,()=>'Enter',()=>{})
+  const panel=flightPanel(ctx,play)
   const root=body.querySelector('.flight-hud')!
   const slots=body.querySelectorAll('.flight-slots [data-slot]')
   assert.deepEqual(slots.map(s=>s.getAttribute('data-slot')),['wheel','lamb','pad'])
@@ -186,12 +253,12 @@ test('the heli radio card shows the speaker, the walkie-talkie and the line whil
   const ctx={hud:body,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
   const play=new FlightPlay('heli',()=>0,false)
   const voice:{line?:SpokenLine}={}
-  const panel=flightPanel(ctx,play,()=>'Enter',()=>{},voice)
+  const panel=flightPanel(ctx,play,voice)
   while(play.phase==='intro')play.advance()
   const root=body.querySelector('.flight-hud')!
   panel.update()
   assert.equal(root.hasAttribute('data-radio'),false)
-  const index=heliCues.findIndex(c=>c.id==='heli-lamp')
+  const index=heliCues.findIndex(c=>c.id==='heli-gate')
   voice.line={row:index,cue:heliCues[index],age:0,length:2.5}
   panel.update()
   assert.equal(root.hasAttribute('data-radio'),true)

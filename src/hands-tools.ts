@@ -16,10 +16,10 @@ export interface Tool {
   readonly weight: number
   /** Held along the forearm like a gun, or like a stick across the body. */
   readonly hold: 'gun' | 'stick' | 'hand'
-  /** Its own moving part: turns the nozzles, spins the roller, closes the shears, 0 to 1. */
+  /** Its own moving part: turns the nozzles, spins the roller, closes the shears, 0 to 1. The wiper: how far ahead its blade is, in metres. */
   act(value: number): void
 }
-export type ToolName = 'lance' | 'foamer' | 'wiper' | 'brush' | 'roller' | 'paintbrush' | 'hammer' | 'saw' | 'shears' | 'shovel' | 'spanner' | 'sponge' | 'snake'
+export type ToolName = 'lance' | 'foamer' | 'wiper' | 'brush' | 'roller' | 'hammer' | 'shears' | 'sponge'
 const steel = 0xc9d2d8, dark = 0x1b222b, yellow = 0xffc51f, red = 0xd82330, wood = 0xc08a4e, blue = 0x1f7fd0, cream = 0xfff3dc
 /** The four nozzles of the lance, in the order they turn: needle, blade, fan, shower. */
 export const nozzles = [
@@ -66,12 +66,20 @@ const makers: Record<ToolName, (p: Parts, root: T.Group, m: T.Material) => Build
     return { left: new T.Vector3(0, .03, .31), tip: new T.Vector3(0, .06, .57), tail: new T.Vector3(0, .035, -.13), weight: 3, hold: 'gun' }
   },
   wiper(p, root, m) {
-    p.bar(red, .017, [0, 0, -.10], [0, 0, .24], 12)
-    p.bar(steel, .010, [0, 0, .24], [0, 0, .33], 10)
-    p.box(steel, [.36, .022, .022], [0, 0, .34], .004)
-    p.box(dark, [.37, .010, .036], [0, 0, .362], .002)
+    // A pole that slides out of its handle until the blade lies on the glass.
+    p.bar(red, .030, [0, 0, -.16], [0, 0, .30], 14)
+    for (const z of [-.15, .29]) p.bar(dark, .034, [0, 0, z - .012], [0, 0, z + .012], 14)
     p.finish(root, 'Wiper', m)
-    return { left: new T.Vector3(0, 0, .12), tip: new T.Vector3(0, 0, .38), weight: .5, hold: 'stick' }
+    const pole = new T.Group(), blade = new T.Group()
+    p.bar(cream, .017, [0, 0, 0], [0, 0, 1], 12)
+    p.finish(pole, 'Pole', m)
+    p.box(yellow, [.40, .055, .040], [0, 0, -.030], .010)
+    p.box(dark, [.42, .014, .036], [0, 0, 0], .002)
+    p.finish(blade, 'Blade', m)
+    root.add(pole, blade)
+    const act = (far: number) => { pole.position.z = .28; pole.scale.z = far - .30; blade.position.z = far }
+    act(.38)
+    return { left: new T.Vector3(0, 0, .20), tip: new T.Vector3(0, 0, .38), weight: .5, hold: 'stick', act }
   },
   brush(p, root, m) {
     p.bar(wood, .017, [0, 0, -.35], [0, 0, .72], 12)
@@ -92,13 +100,6 @@ const makers: Record<ToolName, (p: Parts, root: T.Group, m: T.Material) => Build
     root.add(sleeve)
     return { left: new T.Vector3(0, 0, -.08), tip: new T.Vector3(0, 0, .42), weight: .8, hold: 'stick', act: v => { sleeve.rotation.x = v } }
   },
-  paintbrush(p, root, m) {
-    p.bar(wood, .012, [0, 0, -.12], [0, 0, .05], 12, .020)
-    p.box(steel, [.075, .024, .045], [0, 0, .075], .004)
-    p.box(0x3a2a1c, [.070, .018, .075], [0, 0, .132], .008)
-    p.finish(root, 'Paintbrush', m)
-    return { left: new T.Vector3(0, 0, -.06), tip: new T.Vector3(0, 0, .17), weight: .3, hold: 'hand' }
-  },
   hammer(p, root, m) {
     p.bar(wood, .015, [0, 0, -.10], [0, 0, .24], 12)
     p.bar(red, .018, [0, 0, -.11], [0, 0, .03], 12)
@@ -106,14 +107,6 @@ const makers: Record<ToolName, (p: Parts, root: T.Group, m: T.Material) => Build
     p.bar(steel, .021, [0, -.065, .255], [0, -.085, .255], 14)
     p.finish(root, 'Hammer', m)
     return { left: new T.Vector3(0, 0, .10), tip: new T.Vector3(0, -.085, .255), weight: 1.1, hold: 'hand' }
-  },
-  saw(p, root, m) {
-    p.box(0xd8862f, [.028, .12, .12], [0, .01, -.02], .012)
-    p.box(dark, [.030, .050, .055], [0, .012, -.02], .010)
-    p.profile(steel, .004, 0, [[.03, .07], [.60, .035], [.60, -.012], [.03, -.055]], 0)
-    for (let i = 0; i < 26; i++) p.bar(steel, .006, [0, -.052 + i * .0016, .05 + i * .021], [0, -.066 + i * .0016, .056 + i * .021], 4, .001)
-    p.finish(root, 'Saw', m)
-    return { left: new T.Vector3(0, .05, .10), tip: new T.Vector3(0, -.04, .32), weight: .9, hold: 'hand' }
   },
   shears(p, root, m) {
     p.box(0x2f8f5b, [.060, .055, .20], [0, 0, 0], .022)
@@ -126,32 +119,7 @@ const makers: Record<ToolName, (p: Parts, root: T.Group, m: T.Material) => Build
     root.add(comb)
     return { left: new T.Vector3(0, 0, -.06), tip: new T.Vector3(0, -.01, .20), weight: .8, hold: 'hand', act: v => { comb.position.x = .004 * Math.sin(v * 40) } }
   },
-  shovel(p, root, m) {
-    p.bar(wood, .017, [0, 0, -.55], [0, 0, .50], 12)
-    p.bar(wood, .015, [-.06, 0, -.55], [.06, 0, -.55], 10)
-    p.box(steel, [.27, .012, .31], [0, -.006, .66], .006)
-    for (const s of [-1, 1]) p.box(steel, [.012, .055, .31], [s * .135, .018, .66], .005)
-    p.box(steel, [.27, .055, .012], [0, .018, .505], .005)
-    p.finish(root, 'Shovel', m)
-    return { left: new T.Vector3(0, 0, .28), tip: new T.Vector3(0, 0, .80), weight: 2, hold: 'stick' }
-  },
-  spanner(p, root, m) {
-    p.box(steel, [.030, .010, .24], [0, 0, .04], .004)
-    p.bar(steel, .030, [0, -.006, .175], [0, .006, .175], 18)
-    p.box(steel, [.020, .013, .035], [.022, 0, .205], .003); p.box(steel, [.020, .013, .035], [-.022, 0, .205], .003)
-    p.finish(root, 'Spanner', m)
-    return { left: new T.Vector3(0, 0, -.05), tip: new T.Vector3(0, 0, .20), weight: .7, hold: 'hand' }
-  },
   /** The end of a hose with a will of its own: a brass nozzle whose two tap knobs look back at you. */
-  snake(p, root, m) {
-    p.bar(0xd9a441, .034, [0, 0, -.16], [0, 0, -.02], 18, .046)
-    p.bar(red, .052, [0, 0, -.03], [0, 0, .02], 20)
-    p.bar(0xd9a441, .046, [0, 0, .02], [0, 0, .17], 18, .026)
-    p.bar(dark, .020, [0, 0, .165], [0, 0, .178], 14)
-    for (const s of [-1, 1]) { p.bar(0xd9a441, .010, [s * .030, .025, -.005], [s * .046, .062, -.005], 8); p.oval(0xffffff, [.027, .029, .027], [s * .050, .075, .0]); p.oval(0x14181d, [.012, .014, .010], [s * .052, .078, .022]) }
-    p.finish(root, 'Snake', m)
-    return { left: new T.Vector3(0, 0, .11), tip: new T.Vector3(0, 0, .19), tail: new T.Vector3(0, 0, -.16), weight: 2.2, hold: 'stick' }
-  },
   sponge(p, root, m) {
     p.box(yellow, [.17, .075, .12], [0, 0, .10], .024)
     p.box(0x3fae6a, [.172, .020, .122], [0, -.040, .10], .008)

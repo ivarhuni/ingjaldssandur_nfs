@@ -151,10 +151,17 @@ export class MiniElement extends EventTarget {
     this.parent.childNodes.splice(this.parent.childNodes.indexOf(this),1)
     this.parent=undefined
   }
+  insertAdjacentHTML(where:string,html:string) {
+    const nodes=parse(html)
+    if(where==='afterbegin')this.replaceChildren(...nodes,...this.childNodes)
+    else if(where==='beforeend')this.append(...nodes)
+    else throw Error('Unsupported place '+where)
+  }
   matches(selector:string) {return selector.split(',').some(s=>matches(this,parseCompound(s.trim())))}
   closest(selector:string):MiniElement|null {return this.matches(selector)?this:this.parent?.closest(selector)??null}
   contains(node:unknown):boolean {return node===this || [...this.descendants()].some(el=>el===node)}
   get isConnected():boolean {return typeof document!=='undefined' && ((document.body as unknown)===this || !!this.parent?.isConnected)}
+  get parentElement() {return this.parent??null}
   get childElementCount() {return this.children.length}
   get lastElementChild() {return this.children.at(-1)??null}
   readonly offsetWidth=0

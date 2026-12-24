@@ -20,7 +20,7 @@ export const door={z0:.25,z1:1.35,high:2.06} as const
 export const mouth={x:-2.36,z:-1.05,half:.36,sill:.80,top:1.36} as const
 export const lampPlace=[0,1.92,-.28] as const
 
-const cream=0xe9dcc0,sage=0x5c7f7b,trim=0xefe6d2,pine=0xb98a55,dark=0x5a3a22,oak=0xa8713d,iron=0x25262a,brick=0x9b4a30
+const cream=0xe9dcc0,sage=0x5c7f7b,trim=0xefe6d2,dark=0x5a3a22,iron=0x25262a,brick=0x9b4a30
 const wood=(tone:number,grain:0|1|2=0):Look=>({tone,stuff:'wood',grain})
 
 /** Something loose that jumps when the table or the floor is struck. */
@@ -174,7 +174,8 @@ function sacks(m:Make) {
     g.rotateY(yaw);g.translate(0,.02,0)
     m.add(g,[x,0,z],{tone,stuff:'sack',seed:k})
   }
-  sack(-1.72,-1.05,.3,0xcdb58c,.2);sack(-1.52,-.62,1.2,0xd6c29b,.6);sack(-1.98,-.68,2.2,0xc2a87c,.9)
+  // Under the window: nobody works there, and nothing of the oven is hidden.
+  sack(-1.62,-2.36,.3,0xcdb58c,.2);sack(-1.20,-2.42,1.2,0xd6c29b,.6);sack(-1.40,-2.02,2.2,0xc2a87c,.9)
 }
 /** A pot with a plant in it. */
 function geranium(m:Make,x:number,k:number) {
@@ -282,13 +283,13 @@ export class BakeryRoom {
     // What lies on the table: a rolling pin, a crock of spoons, a cup of coffee, a candle.
     {const m=new Make();const g=lathe([[0,-.23],[.011,-.23],[.015,-.215],[.012,-.17],[.011,-.155],[.030,-.150],[.033,-.14],[.033,.14],[.030,.150],[.011,.155],[.012,.17],[.015,.215],[.011,.23],[0,.23]],24);g.rotateZ(Math.PI/2);m.add(g,[0,.033,0],wood(0xd3a56a));this.put(m,'rolling pin',-1.16,table.top,-.14,'table',.7,Math.PI/2)}
     {const m=new Make();jar(m,0xb9b2a2,.15);for(let i=0;i<5;i++){const a=i*1.3;m.bar([.012*Math.cos(a),.05,.012*Math.sin(a)],[.050*Math.cos(a),.27+.015*(i%3),.050*Math.sin(a)],.0055,wood([0xc79560,0xa8713d,0xd3a56a][i%3],1));m.add(carve((x,y,z)=>egg(x,y,z,0,0,0,.022,.032,.007),[-.03,-.04,-.015],[.03,.04,.015],.006),[.054*Math.cos(a),.295+.015*(i%3),.054*Math.sin(a)],{...wood([0xc79560,0xa8713d,0xd3a56a][i%3],1),turn:[0,a,0]})}
-      this.put(m,'spoons',-1.10,table.top,-.62,'table',.5)}
-    {const m=new Make();cup(m,0xf2efe6);m.turned([0,.050,0],[[0,.0002],[.035,0]],{tone:0x2a1509,rough:.05},20);this.put(m,'coffee',-1.13,table.top,.17,'table',1.3,-.8)}
+      this.put(m,'spoons',-1.13,table.top,.19,'table',.5)}
+    {const m=new Make();cup(m,0xf2efe6);m.turned([0,.050,0],[[0,.0002],[.035,0]],{tone:0x2a1509,rough:.05},20);this.put(m,'coffee',-1.10,table.top,-.62,'table',1.3,-.8)}
   }
   private hang() {
     const m=new Make(),shade=0x2f5f63
     m.bar([0,.0,0],[0,.60,0],.0045,{tone:0x2a2624})
-    m.turned([0,-.16,0],[[.030,.175],[.034,.15],[.052,.135],[.120,.085],[.182,.018],[.190,.004],[.186,0],[.178,.012],[.115,.074],[.048,.122],[.028,.135]],{tone:shade,stuff:'enamel'},44,(x,y,z)=>{const r=Math.hypot(x,z);return y<.006?0xc79a4a:undefined})
+    m.turned([0,-.16,0],[[.030,.175],[.034,.15],[.052,.135],[.120,.085],[.182,.018],[.190,.004],[.186,0],[.178,.012],[.115,.074],[.048,.122],[.028,.135]],{tone:shade,stuff:'enamel'},44,(_x,y)=>y<.006?0xc79a4a:undefined)
     m.turned([0,-.075,0],[[0,.052],[.020,.052],[.021,.02],[0,.02]],{tone:0xc79a4a,stuff:'copper'},18)
     m.turned([0,-.125,0],[[0,.0],[.018,.006],[.030,.024],[.032,.040],[.024,.062],[.014,.078],[0,.080]],{tone:0xffd9a0,stuff:'glow',rough:7},22)
     // Under the shade it is white, and it glows.

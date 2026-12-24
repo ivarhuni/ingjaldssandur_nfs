@@ -232,6 +232,9 @@ const vertexShader = /* glsl */`
     float gust = wind.z;
     lean += wind.xy * (flower ? .6 : 1.) * (.75 + .5*lot.z) + hit.push;
     tall = min(tall * (1. - .76*hit.pressed),hit.most);
+    #if RING < 3
+      tall = min(tall,underSight(root,ground));
+    #endif
 
     // Bend without growing longer.
     float l = dot(lean,lean), curl = inversesqrt(1. + .85*l*t*t);
@@ -372,7 +375,7 @@ const daylight: Readonly<Record<SkyLight, readonly [number, number, number]>> = 
 export type GrassWorld = { track: Track, light: SkyLight, world: T.Object3D, still: readonly T.Object3D[], /** Its lamps light the map of the ground. */ scene?: T.Scene }
 
 const box = new T.Box3(), clip = new T.Matrix4(), frustum = new T.Frustum(), place = new T.Vector3(), nose = new T.Vector3(), buffer = new T.Vector2()
-type Parked = { x: number, y: number, z: number, nx: number, nz: number, right: number, ahead: number, speed: number, away: number }
+type Parked = { /** Its place in the list. */ who: number, x: number, y: number, z: number, nx: number, nz: number, right: number, ahead: number, speed: number, away: number }
 
 export class Meadow {
   readonly root = new T.Group()
@@ -399,6 +402,8 @@ export class Meadow {
   private readonly noise = surfaceTexture()
   private readonly past = new WeakMap<T.Object3D, { x: number, z: number, speed: number, extent: T.Vector4 }>()
   private readonly draft: (size: typeof nearPlan) => MeadowPlan
+  /** Nothing grows over the instances of this mesh any more (earth-site.ts). */
+  clear(node: T.InstancedMesh) { for (const plan of [...this.plans, ...this.wide]) plan.clear(node) }
   /** Moving clouds change the light on the ground. */
   private readonly clouded: boolean
   /** Share of the blades to draw. */
@@ -412,6 +417,8 @@ export class Meadow {
   private readonly parked: Parked[] = []
   private readonly wearers: { root: T.Object3D, half: number, reach: number }[] = []
   private sown = false
+  /** This field is a race's, so the first cars are those of its drivers. */
+  private raced = false
   /** The lawns it knows of (meadow-tidy.ts). */
   private tidied = 0
   private guests = 0
@@ -440,6 +447,7 @@ export class Meadow {
       stature: { value: species.map(s => s === 'none' ? new T.Vector4() : new T.Vector4(...stature[s], crowd[s] / 9)) },
       cars: { value: Array.from({ length: maxCars }, () => new T.Vector4()) },
       bodies: { value: Array.from({ length: maxCars }, () => new T.Vector4()) }, parked: { value: 0 }, trod: { value: 0 },
+      sightFrom: { value: new T.Vector3() }, sight: { value: new T.Vector4() },
       trodden: { value: this.trodden.target.texture }, owners: { value: this.trodden.owners }, now: { value: 0 }, ...gusts.uniforms,
       nightShare: { value: new T.Vector2(...nightShare[light] ?? [1, 1]) }, lampMap, ...lampUniforms }
     this.root.name = 'Meadow'
@@ -509,7 +517,7 @@ export class Meadow {
       this.past.set(car.root, last)
       const { extent } = last, flat = Math.hypot(nose.x, nose.z) || 1, nx = nose.x / flat, nz = nose.z / flat
       if (!car.clean) wearers.push({ root: car.root, half: extent.x - .3, reach: extent.z - .45 })
-      parked.push({ x: place.x, y: place.y, z: place.z, nx, nz, right: extent.x - .3, ahead: extent.z - .5, speed: last.speed, away: 0 })
+      parked.push({ who: i, x: place.x, y: place.y, z: place.z, nx, nz, right: extent.x - .3, ahead: extent.z - .5, speed: last.speed, away: 0 })
       const { rear, rearTyre } = car.axles ?? {}
       // On the road there is nothing to press down or tear out, and neither is there in the air.
       if (!(dt > 0) || rear === undefined || !rearTyre || this.land.nearbyRoad(place.x, place.z) < this.half + .6 || place.y - this.land.height(place.x, place.z) > 1.1) continue
@@ -527,6 +535,7 @@ export class Meadow {
 
   /** The field of a race, behind the loading screen: every roof is measured, and hay blows off within seconds. */
   race(cars: readonly GrassCar[]) {
+    this.raced = true
     this.wigs.brief = true
     this.part(cars, 0)
     this.wigs.fit(this.wearers)
@@ -560,6 +569,14 @@ export class Meadow {
     shared.parked.value = n
     this.guests = n
     shared.trod.value = this.trodden.now - this.trodden.last < 41 ? 1 : 0
+  }
+
+  /** In a race nothing stands higher than the line from a driver's lens to the sills of his own car. A lens in the car, or one that films from afar, asks for nothing. */
+  private watch(eye: T.Vector3, seat: 0 | 1) {
+    const { sight: { value: sight }, sightFrom } = this.shared, own = this.raced ? this.parked.find(car => car.who === seat) : undefined
+    sightFrom.value.copy(eye)
+    if (own && own.away > 3 && own.away < 14) sight.set(own.x, own.z, own.y + .4, own.right + .35)
+    else sight.set(0, 0, 0, 0)
   }
 
   /** The cars that may bend something in a square, a bit for each: those that stand near it or have just gone by. */
@@ -606,7 +623,7 @@ export class Meadow {
       // Somebody works here now, or has packed up: these places are drawn again.
       const { value: origin } = shared.origin
       tidy.fill(origin)
-      for (const { x, z, radius } of tidy.since(this.tidied)) for (const map of [...this.plans, ...this.wide]) map.forget(x, z, radius + 3)
+      for (const { x, z, radius, tall } of tidy.since(this.tidied)) if (tall < Infinity) for (const map of [...this.plans, ...this.wide]) map.forget(x, z, radius + 3)
       this.tidied = tidy.version
       this.shrubs.forget()
     }
@@ -615,6 +632,7 @@ export class Meadow {
     this.trodden.draw(renderer)
     this.fluff.prepare(this.trodden.now)
     this.near(eye)
+    this.watch(eye, seat)
     // The car that this lens follows. It takes a second to thin out, so no blade is seen to go.
     const pace = Math.min(1, Math.max(0, ((this.parked[0]?.speed ?? 0) - 14) / 30)), rush = this.rush[seat] += Math.min(.02, Math.max(-.02, pace - this.rush[seat]))
     shared.meadowPlan.value = plan.uniforms.meadowPlan.value

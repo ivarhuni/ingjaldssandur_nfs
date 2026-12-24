@@ -71,8 +71,6 @@ function puffs(root:T.Group) {
   })
 }
 
-export type HeliCast=ReturnType<typeof heliCast>
-
 export function heliCast(ctx:FieldContext,p:FlightPlay) {
   const root=pivot(ctx.root,'Flight · rescue cast')
   const land=terrainFor(ctx.track)
@@ -229,9 +227,10 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
       let lambYaw=0,lambSize=.55
       if(riding&&basket) {
         basket.getWorldPosition(at)
-        at.y+=.32
+        // High enough that its head and back show over the rim of the basket.
+        at.y+=.58
         lambYaw=-p.yaw
-        lambSize=.5
+        lambSize=.62
       } else if(home) {
         drop.set(field.x,ctx.ground(field.x,field.z),field.z)
         const run=first>drops[1]?1:smooth(target===drops[1]+1?since:9,.3,2.1)
@@ -243,11 +242,11 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
           at.lerp(new T.Vector3(landing.x+12,0,landing.z-6),towards*.25)
           at.y=ctx.ground(at.x,at.z)+Math.abs(Math.sin(p.outroTime*7))*.3*(1-smooth(p.outroTime,4,6))
         }
-        if(run>.85&&!reunited){reunited=true;ctx.horn?.('bleat')}
+        if(run>.85&&!reunited){reunited=true;ctx.sceneCue?.('bleat')}
       } else {
         at.set(lambAt.x,ctx.ground(lambAt.x,lambAt.z)+Math.abs(Math.sin(time*2.6))*.06,lambAt.z)
         lambYaw=Math.sin(time*.7)*.8
-        if(goals[target]?.action==='search'&&target===lifts[1]-1&&progress>=.85&&bleated!==target){bleated=target;ctx.horn?.('bleat')}
+        if(goals[target]?.action==='search'&&target===lifts[1]-1&&progress>=.85&&bleated!==target){bleated=target;ctx.sceneCue?.('bleat')}
       }
       place(lamb,at,lambYaw,lambSize)
       const kollaPos=kollaAt.clone()

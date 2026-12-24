@@ -4,8 +4,12 @@ import {Vector2,type Mesh} from 'three'
 import {makeTrailVehicle} from '../src/trail-vehicles'
 import {cars,makeTune} from '../src/cars'
 import {linePlaces} from '../src/farm-line'
+import {brekkaLane} from '../src/descent-drives'
+import {groveTrees} from '../src/groves'
 import {Shrubs} from '../src/shrubs'
 import {road624} from '../src/road-624'
+import {fieldMotor} from '../src/field-session'
+import type {Race} from '../src/race'
 import {terrainFor} from '../src/terrain-height'
 import {TrailDrive,readTrail,trailRoutes,type TrailKind} from '../src/trailride-drive'
 import type {Drive,Tune} from '../src/types'
@@ -28,8 +32,8 @@ test('all three expeditions take open paths and keep manual free steering',()=>{
   const land=terrainFor(road624)
   for(const kind of kinds){
     const {path,stops,distances}=trailRoutes[kind]
-    assert.ok(distances[0]>2800)
-    assert.ok(stops.length>=4)
+    assert.ok(distances[0]>(kind==='quad'?2100:2800))
+    assert.equal(stops.length,{quad:6,six:4,sled:trailRoutes.sled.stops.length}[kind])
     for(let i=1;i<path.length;i++){
       const a=path[i-1],b=path[i]
       for(let j=0;j<=5;j++){
@@ -62,13 +66,22 @@ test('a young driver who only holds the pedal gets from the first second to the 
     assert.equal(play.run.speed,0)
     assert.equal(air>.95,kind==='sled')
     if(kind==='quad')assert.equal(play.run.nitro,0)
-    const wait=kind==='quad'?8:3
+    const wait=kind==='quad'?8:4.4
     for(let i=0;i<(wait-.2)*hz;i++)play.update(1/hz,gas)
     assert.equal(play.phase,'outro')
     for(let i=0;i<.4*hz;i++)play.update(1/hz,gas)
     assert.equal(play.phase,'done')
     assert.deepEqual(readTrail(kind,record),{target:0,score:0,best:play.score})
   }
+})
+
+test('the sled has a belt and no gears: its note stays where it is from bend to bend',()=>{
+  const heard:Race[]=[],sled={...ride,voice:'sled' as const},tune=makeTune(ride)
+  const motor=fieldMotor({update:(_:number,race:Race)=>{heard[0]=race},prepareDrive(){},primeField(){}} as never,road624,ride,tune)
+  const at=(speed:number)=>{for(let i=0;i<180;i++)motor(1/60,speed,1,false,0,false,sled,tune);return heard[0]}
+  const slow=at(10).rpm
+  assert.equal(at(33).gear,1)
+  assert.ok(12*Math.log2(at(33).rpm/slow)<4,'it climbs '+(12*Math.log2(at(33).rpm/slow)).toFixed(1)+' semitones')
 })
 
 test('with no key at all every ride still comes home, slowly',()=>{
@@ -146,6 +159,46 @@ test('a six-wheeler parks to load, saves only delivered pickups and resumes inde
   const fresh=start('six','street',s,false)
   assert.equal(fresh.target,0)
   assert.equal(readTrail('six',s).target,0)
+})
+
+test('a quad ride saved by release 1.6.0 goes on at the last bell it had passed, and is not written over before that',()=>{
+  // As 1.5.1 and 1.6.0 wrote them, for a ride of nine stops: what is next, up to three points a stop, the best ride.
+  const next=[0,0,1,2,3,3,3,3,4]
+  for(let target=1;target<9;target++) {
+    const s=store(),old=JSON.stringify({target,score:target*(target%3+1),best:9+target})
+    s.setItem('sandur.trail.quad.v1',old)
+    assert.deepEqual(readTrail('quad',s),{target:next[target],score:next[target],best:9+target},'old stop '+target)
+    const play=new TrailDrive('quad',ride,makeTune(ride),true,s)
+    assert.equal(s.getItem('sandur.trail.quad.v2'),null,'nothing is written by looking')
+    assert.equal(play.target,next[target])
+    for(let i=0;i<4000&&play.target===next[target]&&play.phase!=='outro';i++)play.update(.05,gas)
+    assert.equal(readTrail('quad',s).target,play.phase==='outro'?0:next[target]+1)
+    assert.equal(readTrail('quad',s).best,9+target)
+    assert.equal(s.getItem('sandur.trail.quad.v1'),old)
+  }
+  const done=store()
+  done.setItem('sandur.trail.quad.v1','{"target":0,"score":0,"best":27}')
+  assert.deepEqual(readTrail('quad',done),{target:0,score:0,best:27})
+  const play=start('quad','street',done)
+  assert.equal(play.target,0)
+  assert.equal(readTrail('quad',done).best,27)
+  for(const broken of ['[','{"target":9,"score":2,"best":28}','{"target":"3"}']){
+    done.setItem('sandur.trail.quad.v2','')
+    done.setItem('sandur.trail.quad.v1',broken)
+    assert.deepEqual(readTrail('quad',done),{target:0,score:0,best:0})
+  }
+})
+
+test('whoever presses once more on arriving still sees the welcome home, and may leave it a little later',()=>{
+  for(const kind of kinds){
+    const play=start(kind)
+    for(let i=0;i<9000&&play.phase==='drive';i++)play.update(.05,gas)
+    for(let i=0;i<48;i++){play.advance();play.update(.05,{...gas,item:i%8===0})}
+    assert.equal(play.phase,'outro',kind)
+    for(let i=0;i<3;i++)play.update(.05,gas)
+    play.advance()
+    assert.equal(play.phase,'done',kind)
+  }
 })
 
 test('a boosted manual approach cannot coast out of a pickup during loading',()=>{
@@ -237,4 +290,12 @@ test('no bush stands between the lens and the quad or the six-wheeler, and the s
   }
   // Where the wall of the home field at Ástún ends (farm-life.ts).
   for(const p of trailRoutes.six.path)assert.ok(Math.hypot(p.x+626.9,p.z+1250.9)>10)
+})
+
+test('the quad rides clear of every tree, and between two of the bales along the lane to Brekka',()=>{
+  // The twelve rolls of neon-signs.ts, on either side of the lane.
+  const [[ax,az],[bx,bz]]=[brekkaLane.points[6],brekkaLane.points[7]],l=Math.hypot(bx-ax,bz-az),ux=(bx-ax)/l,uz=(bz-az)/l
+  const rolls=Array.from({length:12},(_,i)=>5+i*(l-10)/11).flatMap(s=>[-3.5,3.5].map(off=>({x:ax+ux*s-uz*off,z:az+uz*s+ux*off})))
+  for(const {x,z} of [...rolls,...groveTrees(road624)])
+    for(const p of trailRoutes.quad.path)assert.ok(Math.hypot(x-p.x,z-p.z)>3.9,Math.round(x)+' '+Math.round(z)+' stands in the way')
 })

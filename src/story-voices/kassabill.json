@@ -1,0 +1,50 @@
+{
+  "kassabill-chair": {
+    "speaker": "arelia",
+    "text": "Hvar í ósköpunum er stóllinn minn?",
+    "duration": 1.997,
+    "file": "kassabill-chair.mp3"
+  },
+  "kassabill-field": {
+    "speaker": "una",
+    "text": "Heystakkurinn! Beint á hann!",
+    "duration": 1.825,
+    "file": "kassabill-field.mp3"
+  },
+  "kassabill-found": {
+    "speaker": "arelia",
+    "text": "Þarna er þá stóllinn minn!",
+    "duration": 1.235,
+    "file": "kassabill-found.mp3"
+  },
+  "kassabill-hands": {
+    "speaker": "una",
+    "text": "Báðar hendur í málninguna!",
+    "duration": 1.227,
+    "file": "kassabill-hands.mp3"
+  },
+  "kassabill-meet": {
+    "speaker": "gauja",
+    "text": "Hjálmana á! Hinir krakkarnir bíða.",
+    "duration": 2.499,
+    "file": "kassabill-meet.mp3"
+  },
+  "kassabill-pick": {
+    "speaker": "kristjan",
+    "text": "Veljið skrýtna hluti! Við neglum allt á hann.",
+    "duration": 2.864,
+    "file": "kassabill-pick.mp3"
+  },
+  "kassabill-start": {
+    "speaker": "gauja",
+    "text": "Tilbúin … viðbúin … ýta!",
+    "duration": 1.547,
+    "file": "kassabill-start.mp3"
+  },
+  "kassabill-wind": {
+    "speaker": "gauja",
+    "text": "Nú kemur hlýi vindurinn. Upp með seglið!",
+    "duration": 2.36,
+    "file": "kassabill-wind.mp3"
+  }
+}

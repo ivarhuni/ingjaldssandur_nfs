@@ -63,6 +63,8 @@ const recipes = {
   bell: plain(1.3, () => { const v = voice(() => 523.3, [[.5, .2, 3], [1, .4, 3.4], [2.4, .27, 5], [4.1, .16, 8], [6.2, .1, 11]]); return (t, _k, r) => v(t) + (r() - .5) * .25 * Math.exp(-250 * t) }),
   /** Somebody who has a great deal to say, through a trombone with a hat over it. */
   wah: plain(.3, () => { let low = 0, band = 0; const v = voice(t => 196 + 34 * Math.sin(Math.PI * Math.min(1, t / .3)), [[1, .5, .6], [2, .5, .6], [3, .42, .6], [4, .36, .7], [5, .3, .8], [6, .24, .9], [7, .2, 1], [8, .15, 1]]); return (t, k) => { const x = v(t), f = 2 * Math.sin(Math.PI * (380 + 1250 * Math.sin(Math.PI * k) ** 1.4) / 44100); low += f * band; band += f * (x - low - band / 3.2); return (.25 * x + band) * Math.sin(Math.PI * k) ** .5 } }),
+  /** The bell of the church, from outside: one dull stroke. */
+  toll: plain(1.5, () => { const v = voice(() => 208, [[.5, .3, 2.6], [1, .5, 3.2], [2.4, .12, 16], [4.1, .05, 26]]); return (t, _k, r) => v(t) * Math.min(1, t * 400) + (r() - .5) * .12 * Math.exp(-200 * t) }),
 } as const satisfies Record<string, Recipe>
 export type CrashNoise = keyof typeof recipes
 export const crashNoises = Object.keys(recipes) as CrashNoise[]
@@ -85,6 +87,8 @@ export class CrashSound {
   /** Where the lens is, set once a frame. */
   readonly ear = { x: 0, z: 0, rx: 1, rz: 0 }
   /** Nothing more is heard: the field closes. */ quiet = false
+  /** When the church may answer again, on the clock of the sound. */
+  private tolls = 0
   constructor(private readonly bus: () => CrashBus | undefined) {}
   /** Works one more sound out. True when all are ready. */
   prepare() {
@@ -97,6 +101,13 @@ export class CrashSound {
       return false
     }
     return true
+  }
+  /** Whoever bumps the church hears its bell once, and then not for twenty seconds. */
+  toll(x: number, z: number) {
+    const now = this.bus()?.ctx.currentTime
+    if (now === undefined || now < this.tolls) return
+    this.tolls = now + 20
+    this.play('toll', x, z, 1, 1, .25)
   }
   play(name: CrashNoise, x: number, z: number, loud = 1, rate = 1, delay = 0) {
     const bus = this.bus(), buffer = this.buffers.get(name)

@@ -33,7 +33,7 @@ export const aFlug:Cutscene={
       acts:[{who:'joi',at:'brekka.afi',t:14.58,do:'sideEye',dur:.45},{who:'joi',at:'brekka.afi',t:14.83,do:'nod',dur:.38}],
       cues:[{at:15,cue:'call',gain:.55}]},
     {t0:15.3,dur:2.4,cam:{...yard,from:[-1.12,1.95,7.4],aim:[1.82,1.33,-2]},
-      badges:[{t:15.3,who:'gummi',tool:'heli'},{t:16.1,who:'logi',tool:'torch'},{t:16.9,who:'aron',tool:'drone'}],
+      badges:[{t:15.3,who:'joi',tool:'heli'},{t:16.1,who:'logi',tool:'torch'},{t:16.9,who:'aron',tool:'drone'}],
       acts:[{who:'arelia',at:'brekka.radio',do:'speak',t:15.34,dur:4.12},{who:'aron',at:'brekka.aron',do:'point',t:16.9,dur:1.3}],
       lines:[{t:15.6,cue:'s06-open-4',who:'arelia',via:'radio',hold:3.9,is:'Sandur, Sandur, Brekka kallar. Við leitum að sporum!',en:'Sandur, Sandur, Brekka calling! We are looking for tracks!'}],
       cues:[{at:15.38,cue:'key',gain:.41}]},

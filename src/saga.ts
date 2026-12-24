@@ -8,6 +8,7 @@ import { Christmas } from './christmas'
 import { christmasTitle } from './christmas-hud'
 import { Roadworks } from './roadworks'
 import { Wildlife } from './wildlife'
+import { Fishing } from './fishing'
 import { Kubb } from './kubb'
 import { Bakery } from './bakery'
 import { Trailride } from './trailride'
@@ -23,6 +24,7 @@ import { SagaBeats, type BeatContext, type SagaMoment } from './saga-beats'
 import type { SagaStep } from './saga-chapters'
 import { ValleyDrive } from './valley-drive'
 import type { AtlasId } from './story-atlas'
+import { lineSeconds, storyVoiceId } from './story-voice'
 import type { ValleyJournal } from './story-journal'
 import './trailride.css'
 import './visit-glass.css'
@@ -57,13 +59,14 @@ export function adventure(id:AtlasId,index:number) {
 export type FamilyField=FieldMode & {advance():void,sagaBusy?:boolean,readonly skippable?:boolean,readonly phase?:string,readonly calling?:boolean}
 export function beginAdventure(id:AtlasId,index:number,ctx:FieldContext,resume:boolean,confirm:()=>string,films:PageFilms={}):FamilyField {
   switch(id) {
-    case 'heli':case 'plane':case 'haywing':return new Flight(ctx,resume,confirm,id)
+    case 'heli':case 'plane':case 'haywing':return new Flight(ctx,resume,id)
     case 'year':return new Story(ctx,storyBook[index],resume,films.opening,films.ending)
     case 'christmas':return new Christmas(ctx,resume)
     case 'plough':return new Plough(ctx,resume,confirm)
     case 'roadworks':return new Roadworks(ctx,resume,confirm)
     case 'shepherd':return new Shepherd(ctx,resume)
-    case 'birds':case 'fishing':return new Wildlife(ctx,resume,confirm,id)
+    case 'birds':return new Wildlife(ctx,resume)
+    case 'fishing':return new Fishing(ctx,resume)
     case 'kubb':return new Kubb(ctx,resume,confirm)
     case 'bakery':return new Bakery(ctx,resume,confirm)
     case 'quad':case 'six':case 'sled':return new Trailride(ctx,resume,confirm,id)
@@ -91,9 +94,9 @@ export const sagaTitle=()=>tr('Aron & Grandpa','Aron og afi')
 // Only a supporting character addresses the players. The final line holds
 // until the family is ready to drive, even if audio has finished.
 export function hostIndex(field:FamilyField) {
-  if(field instanceof Roadworks)return field.cueIndex
   if(field instanceof Christmas)return field.drive.phase==='drive'?field.drive.lit:field.drive.line.clip
   if(field instanceof Flight)return field.hostIndex??0
+  if(field instanceof Trailride)return field.hostIndex
   if(field instanceof Kubb)return field.match.round
   if(field instanceof Bakery)return field.voice
   return 0
@@ -120,11 +123,27 @@ export function hasFollowingLine(field:FamilyField) {
   return false
 }
 
+/** The recording that reads out what the strip or the page asks for right now.
+    Most steps are already said by their own line, and those have none here. */
+export function taskVoice(f:FamilyField) {
+  if(f instanceof Story)return f.story.chapter.id+(f.story.game?'-page':'-task-'+(f.story.step+1))
+  if(f instanceof Flight)return f.kind==='heli'?undefined:f.kind+'-'+f.play.goal.action
+  if(f instanceof Wildlife)return 'birds-'+(f.play.index+1)
+  if(f instanceof Shepherd)return 'gongur-task-'+f.play.part
+}
+
+/** Seconds of quiet before a task of a page is read out. */
+const air=8
+
 /** Give every activity the same chapter hooks without moving any of its own
     save points. A prelude installed during intro can hold the host and clock. */
 export class MissionBeats {
   private readonly beats=new SagaBeats()
   private step=-1
+  private readonly told=new Set<string>()
+  private line?:string
+  /** On the story's clock, the end of the last line of the page. */
+  private over=0
   constructor(private readonly mission:SagaStep,private readonly field:FamilyField,
     private readonly ctx:FieldContext,private readonly say:BeatContext['say']) {
     if(!(field instanceof ValleyDrive))this.fire('intro')
@@ -141,9 +160,23 @@ export class MissionBeats {
     if(phase==='outro'||phase==='done') {this.finish();return}
     if(phase!=='drive')return
     const step=f instanceof Story?f.story.step:f instanceof Roadworks?f.play.step:
-      f instanceof Flight||f instanceof Trailride?f.play.target:f instanceof Wildlife?f.play.index:
+      f instanceof Flight||f instanceof Trailride?f.play.target:f instanceof Wildlife||f instanceof Fishing?f.play.index:
       f instanceof Shepherd?f.play.round:hostIndex(f)
     if(this.step!==step)this.fire('step',this.step=step)
+    const task=taskVoice(f)
+    if(!task||this.told.has(task)||f instanceof Story&&!this.quiet(f))return
+    this.told.add(task)
+    this.say(task)
+  }
+  // On the road of a page nobody reads a task into the talk: it comes when it
+  // has been quiet for eight seconds. A drawn page says its title at once.
+  private quiet({story}:Story) {
+    const line=story.quietLeg?undefined:storyVoiceId(story)
+    if(line&&line!==this.line) {
+      this.line=line
+      this.over=story.clock+lineSeconds(line)-1.5
+    }
+    return !!story.game||!story.speaksNext&&story.clock>=this.over+air
   }
   finish() {this.fire('outro',Math.max(0,this.step))}
 }

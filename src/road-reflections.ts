@@ -12,6 +12,8 @@ export class RoadLights {
   readonly jet = bank()
   readonly body = bank()
   readonly emission = bank()
+  /** How much of the headlamps' image on the road the lens of this picture takes. */
+  readonly glare = { value: 1 }
   private centre = new Vector3()
 
   private place(out: Vector4, car: Vehicle, pair: Vehicle['lamps']['front'], brake = false) {
@@ -45,6 +47,7 @@ export const roadLightUniforms = /* glsl */ `
   uniform vec4 carJet[${slots}];
   uniform vec4 carBody[${slots}];
   uniform vec4 carEmission[${slots}];
+  uniform float carGlare;
 
   #ifdef GRAVEL_RELIEF
     // At one lamp height behind the lens its squared distance to the
@@ -273,6 +276,7 @@ export const roadLightReflections = /* glsl */ `
         #endif
       }
     #endif
+    if (white) fade *= carGlare;
     gleam += colour * fade * lampPair(lens, lateralRay, longRay, offset * span, jitter, lensRadius);
     vec4 jet = carJet[i];
     if (!white && jet.w > 0.0) {

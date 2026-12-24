@@ -20,8 +20,11 @@ export class Slabs {
   private readonly p = new T.Vector3()
   private readonly s = new T.Vector3()
   count = 0
-  /** thud: one has landed there, so heavy. */
-  constructor(private readonly under: Under, private readonly thud: (x: number, y: number, z: number, size: number) => void) {
+  /** Seconds until the next one is heard, and how many were. */
+  private hush = 0
+  private heard = 0
+  /** thud: one has landed there, so heavy, and whether it is heard: every one or two or three seconds, never at an even beat. */
+  constructor(private readonly under: Under, private readonly thud: (x: number, y: number, z: number, size: number, heard: boolean) => void) {
     const g = new T.IcosahedronGeometry(.5, 3), p = g.attributes.position, c = new Float32Array(3 * p.count), top = new T.Color(0x7d9a35), dark = new T.Color(0x2c3a10), soil = new T.Color(0x35261a), k = new T.Color()
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i), lumps = .10 * Math.sin(x * 15 + z * 4) * Math.sin(z * 13 - x * 5) + .06 * Math.sin(x * 29 + 1) * Math.sin(z * 31), edge = 1 + .16 * Math.sin(Math.atan2(z, x) * 5 + 1) + .09 * Math.sin(Math.atan2(z, x) * 11)
@@ -47,6 +50,7 @@ export class Slabs {
     this.awake = true; this.count++
   }
   update(dt: number) {
+    this.hush -= dt
     if (!this.awake || !dt) return
     const { u, m, q, e, p, s: k } = this
     this.awake = false
@@ -74,7 +78,9 @@ export class Slabs {
         s.ax = (over ? Math.PI : 0) + (Math.random() - .5) * .25; s.az = (Math.random() - .5) * .25
         s.y = u.y + (over ? .20 * s.size * s.tall : .03)
         s.state = 2
-        this.thud(s.x, u.y, s.z, s.size)
+        const loud = this.hush <= 0 && s.size > .3
+        if (loud) this.hush = 1 + 1.9 * (++this.heard * .618034 % 1)
+        this.thud(s.x, u.y, s.z, s.size, loud)
       }
       e.set(s.ax, s.turn, s.az)
       m.compose(p.set(s.x, s.y, s.z), q.setFromEuler(e), k.set(s.size, s.size * s.tall, s.size))

@@ -663,16 +663,21 @@ test('interpolated laps sum to a frozen finish time and results keep finish orde
 })
 
 test('a player cannot win by holding the accelerator and AI pace increases with difficulty', () => {
-  let last = Infinity
+  // The ground beside the road takes half as much from him on Rookie, so he comes round sooner there, and the field, which
+  // measures itself by him, with him. What rises with the level is how far the best of them is ahead of the same hands.
+  const winners: number[] = []
+  let ahead = 0
   for (const level of ['rookie', 'club', 'pro'] as const) {
     const race = new Race(tracks[0], car, makeTune(car), false, level)
     holdToFinish(race, false)
     assert.ok(race.racers.every(d => d.finished !== null))
     assert.equal(race.position, 4)
-    const winner = Math.min(...race.racers.map(d => d.finished!))
-    assert.ok(winner < last)
-    last = winner
+    const winner = Math.min(...race.racers.map(d => d.finished!)), lead = race.player.finished! - winner
+    assert.ok(lead > ahead * 1.5, level + ': ' + lead + ' s ahead, after ' + ahead)
+    ahead = lead
+    winners.push(winner)
   }
+  assert.ok(winners[2] < Math.min(winners[0], winners[1]) - 60, 'on Pro somebody drives his own race: ' + winners)
 })
 
 // The slow way around runs almost continuously in the grass. Budget by

@@ -4,7 +4,7 @@ import { tr } from './i18n'
 import { road624 } from './road-624'
 
 export type FlightId='heli'|'plane'|'haywing'
-export type FlightAction='takeoff'|'ring'|'search'|'lift'|'deliver'|'mail'|'gust'|'streamer'|'approach'|'land'|'touchdown'
+export type FlightAction='takeoff'|'ring'|'search'|'lift'|'deliver'|'mail'|'streamer'|'approach'|'land'|'touchdown'
 export type FlightGround=(x:number,z:number)=>number
 type Site={x:number,z:number}
 export type FlightGoal=Site & {
@@ -59,7 +59,8 @@ const rescue=[
   mark(-196,-200,12,'Áin','lift',{label:['Winch up the lamb','Hífa lambið upp']}),
   mark(-60,-80,12,'Brekka','deliver',{hold:2.5,label:['Lower the lamb','Láta lambið síga']}),
   mark(60,-60,30,'Brekka'),mark(30,50,30,'Brekka'),
-  mark(-60,-30,14,'Brekka','touchdown'),
+  // West of the old wall of the home field, which runs along x -55.
+  mark(-73,-30,14,'Brekka','touchdown'),
 ]
 const post=[
   axis(240,26,'takeoff'),axis(595,65),mark(-713,-2300,59,'Sæból'),
@@ -73,14 +74,16 @@ const post=[
   mark(70,24,44,'Brekka','mail'),mark(-165,-262,60,'Brekka'),
   mark(-289,-555,83,valley),axis(-480,65),axis(-200,38,'approach'),axis(460,0,'land'),
 ]
+// Heyflug has one job: four gold rings, and in each of them two ribbons that
+// hang in the sky until he has landed.
 const festival=[
-  axis(225,25,'takeoff'),axis(485,41,'gust'),axis(890,79),
+  axis(225,25,'takeoff'),axis(485,41),axis(890,79),
   mark(-815,-2462,63,'Sæból','streamer'),mark(-1006,-2688,55,end),
-  mark(-877,-2860,40,end,'gust'),mark(-457,-2709,85,end),
+  mark(-877,-2860,40,end),mark(-457,-2709,85,end),
   mark(-163,-2292,77,'Áin','streamer'),mark(40,-1835,75,valley),
-  mark(108,-1324,50,'Ástún','gust'),mark(79,-833,80,hall),
+  mark(108,-1324,50,'Ástún'),mark(79,-833,80,hall),
   mark(57,-432,72,valley,'streamer'),mark(133,12,53,'Brekka'),
-  mark(201,456,41,'Hraun','gust'),mark(49,763,83,'Hraun'),
+  mark(201,456,41,'Hraun'),mark(49,763,83,'Hraun'),
   mark(-142,514,68,'Hraun','streamer'),mark(-236,149,64,'Áin'),
   mark(-245,-228,75,'Brekka'),axis(-678,78),axis(-200,38,'approach'),axis(460,0,'land'),
 ]

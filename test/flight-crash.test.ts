@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Quaternion, Vector3 } from 'three'
 import { corners, HeavyBody, Trail } from '../src/flight-crash-body'
 import { Hold, holdSeconds, tapSeconds } from '../src/flight-crash-hold'
-import { asks, choose, crashIds, emptyBook, keepBook, readBook, seen, stickers, wayIds, type CrashBook, type Place } from '../src/flight-crash-plan'
+import { asks, choose, crashIds, emptyBook, keepBook, readBook, seen, waysOut, type CrashBook, type Place } from '../src/flight-crash-plan'
 import { Arc } from '../src/flight-crash-ways'
 
 const over=(z:number,height=30,y=50):Place=>({x:0,y,z,height,speed:35,pitch:0})
@@ -29,7 +29,7 @@ test('a key that was already down when the mission began does nothing', () => {
   const hold=new Hold()
   for(let i=0;i<300;i++)assert.equal(hold.step(1/60,true),undefined)
 })
-test('five crashes and four ways out are all seen in five goes, the terns never, and nothing comes twice in a row', () => {
+test('five crashes and four ways out are all seen in five goes, and nothing comes twice in a row', () => {
   for(let seed=1;seed<40;seed++) {
     const roll=dice(seed*7919)
     let book:CrashBook=emptyBook
@@ -38,8 +38,7 @@ test('five crashes and four ways out are all seen in five goes, the terns never,
       const {crash,way}=choose(place,book,roll)
       if(book.last){assert.notEqual(crash,book.last[0]);assert.notEqual(way,book.last[1])}
       book=seen(book,crash,way)
-      assert.notEqual(way,'birds')
-      if(n===4)assert.equal(stickers(book),9)
+      if(n===4)assert.equal(Object.keys(book.crashes).length+Object.keys(book.ways).length,9)
     }
   }
 })
@@ -49,17 +48,17 @@ test('the place has its say when the family has seen them all as often', () => {
   assert.equal(choose(over(0,12),emptyBook,()=>0).crash,'barn')
   assert.equal(choose({...over(0,30),y:180},emptyBook,()=>0).crash,'snow')
 })
-test('the book of stickers survives a round trip and shrugs at rubbish', () => {
+test('what has been seen survives a round trip and shrugs at rubbish', () => {
   const box=new Map<string,string>(), store={getItem:(k:string)=>box.get(k)??null,setItem:(k:string,v:string)=>{box.set(k,v)}}
   assert.deepEqual(readBook(store),emptyBook)
-  const book=seen(seen(emptyBook,'hay','birds'),'sea','chutes')
+  const book=seen(seen(emptyBook,'hay','wings'),'sea','chutes')
   keepBook(book,store)
   assert.deepEqual(readBook(store),book)
   box.set('sandur.crash.v1','{"crashes":{"hay":"many","moon":4},"last":["moon","birds"]}')
   assert.deepEqual(readBook(store),emptyBook)
   box.set('sandur.crash.v1','{{')
   assert.deepEqual(readBook(store),emptyBook)
-  assert.equal(crashIds.length+wayIds.length,10)
+  assert.equal(crashIds.length+waysOut.length,9)
 })
 test('a sliding body comes to rest on a slope of any kind without sinking in or flying off', () => {
   for(const slope of [0,.12,-.08]) {

@@ -91,6 +91,8 @@ export interface FieldPlace {
   x:number, z:number, airborne?:boolean, surface?:Footing['surface']
   pack?: readonly import('./engine-pack').PackSource[]
   heading?: number
+  /** The rider got off: the engine is out, also after a pause. */
+  parked?:boolean
 }
 
 // Feed the production motor, boost, shift and tyre voices from a free
@@ -132,10 +134,14 @@ export function fieldMotor(audio:FieldAudio,track:Track,car:Car,tune:Tune,winter
       // Use the current ride's full speed range, including room for nitro.
       // A slightly lower downshift point prevents chatter near each change.
       const ratio=v/driveLimit
-      while(engine.gear<gears.length && ratio>gears[engine.gear-1]*.94) engine.gear++
+      // A belt pulls the sled, with no gears: the revs come up as it sets off
+      // and then stay almost where they are, whatever the bends do.
+      const belt=ride.voice==='sled'
+      while(!belt && engine.gear<gears.length && ratio>gears[engine.gear-1]*.94) engine.gear++
       while(engine.gear>1 && ratio<gears[engine.gear-2]*.90) engine.gear--
-      const target=Math.max(idle+engine.throttle*1400,redline*ratio/gears[engine.gear-1])
-      engine.rpm+=(Math.min(redline,target)-engine.rpm)*(1-Math.exp(-dt*15))
+      const target=belt?idle+(redline-idle)*(.24*Math.min(1,v/8)+.12*ratio+.06*engine.throttle):
+        Math.max(idle+engine.throttle*1400,redline*ratio/gears[engine.gear-1])
+      engine.rpm+=(Math.min(redline,target)-engine.rpm)*(1-Math.exp(-dt*(belt?3:15)))
     } else {
       engine.gear=Math.max(1,Math.min(6,Math.floor(v/11)+1))
       engine.rpm=Math.min(7200,Math.max(900,900+v*490/(1+(engine.gear-1)*.91)+engine.throttle*700))

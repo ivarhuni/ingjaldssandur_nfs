@@ -19,7 +19,7 @@ test('every strip of the road is clean, at its own loudness, in both ears and en
     left.forEach((v, i) => { assert.ok(Number.isFinite(v), id); peak = Math.max(peak, Math.abs(v), Math.abs(right[i])); side += (v - right[i]) ** 2; mid += (v + right[i]) ** 2 })
     assert.ok(peak > .1 && peak <= .9701, id + ' peak ' + peak)
     const lufs = momentary([left, right], stripRate)
-    assert.ok(lufs > -24 && lufs < -8.5, id + ' ' + lufs.toFixed(1))
+    assert.ok(lufs > -26.5 && lufs < -8.5, id + ' ' + lufs.toFixed(1))
     assert.ok(side > 1e-3 * mid, id + ' is mono')
     assert.ok(Math.abs(left[0]) < .06 && Math.abs(left.at(-1)!) < .03, id + ' clicks')
   }

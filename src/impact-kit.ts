@@ -147,7 +147,6 @@ class Layers {
   }
   range(a:number, b:number) { return a + (b - a) * this.random() }
   gain(value = 0) { return new GainNode(this.ctx, {gain:value}) }
-  pan(value:number) { return new StereoPannerNode(this.ctx, {pan:clampPan(value)}) }
   filter(type:BiquadFilterType, frequency:number, Q = Math.SQRT1_2) {
     return new BiquadFilterNode(this.ctx, {type, frequency, Q})
   }
@@ -183,13 +182,12 @@ class Layers {
     this.perc(v.gain, t, o.peak, attack, o.decay)
     osc.connect(v).connect(out)
   }
-  // Filtered noise with an envelope and an optional filter sweep.
-  hiss(out:AudioNode, t:number, o:{color?:Color, type?:BiquadFilterType, f:number, Q?:number, peak:number,
-       attack?:number, decay:number, hold?:number, rate?:number, f1?:number, sweep?:number}) {
+  // A band of noise with an envelope. It stays on its pitch.
+  hiss(out:AudioNode, t:number, o:{color?:Color, f:number, Q?:number, peak:number,
+       attack?:number, decay:number, hold?:number, rate?:number}) {
     const attack = o.attack ?? .002, hold = o.hold ?? 0
     const s = this.source(o.color ?? 'white', t, attack + hold + o.decay + .1, o.rate ?? 1)
-    const f = this.filter(o.type ?? 'bandpass', o.f, o.Q ?? .8), v = this.gain()
-    if (o.f1) this.glide(f.frequency, t, o.f, o.f1, o.sweep ?? attack + hold + o.decay)
+    const f = this.filter('bandpass', o.f, o.Q ?? .8), v = this.gain()
     this.perc(v.gain, t, o.peak, attack, o.decay, hold)
     s.connect(f).connect(v).connect(out)
   }
@@ -211,45 +209,34 @@ class Layers {
 const loopSeconds = 3.6
 const jumpSeconds = 1.1
 
-// Air roaring round the car through the loop: left-front, overhead,
-// right-behind. It is air only: a triangle that whistled along from 480 to 900 Hz
-// and back was a siren in every loop, as the one of 420 to 820 Hz was in every
-// jump. G-force swells at entry and exit and a
-// reversed cymbal into the crown. The track's own loop bells stay on top.
+// Air round the car through the loop: left-front, overhead, right-behind, and the
+// weight of the car at the way in and the way out. It is a low rush whose pitch moves
+// an octave in two seconds and no more. White noise that rose over 5 kHz up to the
+// crown and a cymbal played backwards stood 15 dB over the whole race, once a lap.
 function loopWhoosh(g:Layers) {
   const t = .005, dur = loopSeconds, fx = g.gain(.9)
   fx.connect(g.dry)
   const roar = g.gain()
   roar.connect(g.mover(fx, t, [[0, -3, 0, -2], [dur * .5, 0, 4, 0], [dur, 3, 0, 2]]))
-  const bp = g.filter('bandpass', 220, .7)
-  bp.frequency.setValueAtTime(220, t)
-  bp.frequency.exponentialRampToValueAtTime(900, t + dur * .55)
-  bp.frequency.exponentialRampToValueAtTime(320, t + dur)
+  const bp = g.filter('bandpass', 280, .7)
+  bp.frequency.setValueAtTime(280, t)
+  bp.frequency.exponentialRampToValueAtTime(540, t + dur * .55)
+  bp.frequency.exponentialRampToValueAtTime(300, t + dur)
   roar.gain.setValueAtTime(0, t)
-  roar.gain.linearRampToValueAtTime(.95, t + dur * .55)
+  roar.gain.linearRampToValueAtTime(.7, t + dur * .55)
   roar.gain.linearRampToValueAtTime(0, t + dur + .2)
   g.source('pink', t, dur + .4).connect(bp).connect(roar)
-  const air = g.gain()
-  air.gain.setValueAtTime(0, t)
-  air.gain.linearRampToValueAtTime(.25, t + dur * .55)
-  air.gain.linearRampToValueAtTime(0, t + dur)
-  g.source('white', t, dur + .4).connect(g.filter('highpass', 5000)).connect(air).connect(roar)
   g.thump(g.dry, t, {f0:60, f1:42, drop:.4, peak:.55, decay:.7, attack:.12})
   g.thump(g.dry, t + dur * .92, {f0:70, f1:40, drop:.3, peak:.45, decay:.5, attack:.05})
-  const crown = g.gain()
-  crown.connect(fx)
-  crown.connect(g.gain(.6)).connect(g.send)
-  g.hiss(crown, t + dur * .5 - .45, {type:'highpass', f:6000, peak:.22, attack:.45, decay:.02})
 }
 
-// Takeoff: the pressure front rising past the windscreen, air opening under
-// the wheel arches and a soft lift in the low end.
+// Takeoff: the air opens under the wheel arches with a soft lift in the low end.
+// One low breath that stays where it is: nothing climbs, nothing hisses.
 function jumpWhoosh(g:Layers) {
   const t = .005, fx = g.gain(.9)
   fx.connect(g.dry)
   fx.connect(g.gain(.35)).connect(g.send)
-  g.hiss(fx, t, {color:'pink', f:300, f1:1100, sweep:.45, Q:.7, peak:.75, attack:.06, decay:.7, hold:.1})
-  g.hiss(fx, t + .05, {type:'highpass', f:4200, peak:.18, attack:.25, decay:.5})
+  g.hiss(fx, t, {color:'pink', f:460, Q:.6, peak:.65, attack:.06, decay:.7, hold:.1})
   g.thump(g.dry, t, {f0:72, f1:46, drop:.3, peak:.4, decay:.5, attack:.06})
 }
 
@@ -315,6 +302,7 @@ export class ImpactKit {
   private readonly buffers = new Map<Clip,AudioBuffer[]>()
   private readonly deal = new Deal()
   private live:Live[] = []
+  private blow = {at:-Infinity, gain:0}
   readonly ready:Promise<boolean>
   // A live room for every impact. With one set, the valley tail that is drawn
   // into the hits stays out of them.
@@ -354,6 +342,11 @@ export class ImpactKit {
   // its loudness: a hard hit far away is still a hard hit.
   play(out:AudioNode, t:number, name:BakeName, gain:number, pan = 0, cutoff?:number, rate = 1, level = 1) {
     if (!(gain > 0) || !this.has(name)) return false
+    // A boom, a crash and the landing that come together are one blow, not three.
+    if (!(name in whooshes)) {
+      if (t - this.blow.at < .3 && t >= this.blow.at && gain <= this.blow.gain * 1.3) return true
+      this.blow = {at:t, gain}
+    }
     const {ctx, deal} = this, main = new GainNode(ctx, {gain}), sources:AudioBufferSourceNode[] = []
     const front = cutoff ? new BiquadFilterNode(ctx, {type:'lowpass', frequency:cutoff}) : main
     let end = t

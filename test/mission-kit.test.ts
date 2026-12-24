@@ -5,8 +5,9 @@ import { MissionCut, turnViews } from '../src/mission-cut'
 import type { LensTheatre } from '../src/mission-lens'
 import { MissionGuide } from '../src/mission-guide'
 import { MissionHost } from '../src/mission-host'
+import { Soundtrack } from '../src/audio'
 import { missionKit } from '../src/mission-kit'
-import { nextMission } from '../src/mission-card'
+import { bigDoor, nextMission } from '../src/mission-card'
 import { houseGap, overHouses, ridge } from '../src/mission-ground'
 import { parcels } from '../src/farm-parcels'
 import type { FieldContext } from '../src/field'
@@ -34,6 +35,16 @@ const watch=(cut:MissionCut,secs:number,play:(t:number)=>{eye:Vector3,aim:Vector
 }
 const car={}, at=(x:number,z:number)=>({eye:new Vector3(x,3,z+8),aim:new Vector3(x,1,z)})
 
+test('what burns beside them goes on burning after the mission has stopped',()=>{
+  const kit=missionKit(bare().ctx), none={throttle:0,brake:0,steer:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false,item:false}
+  let burnt=0
+  kit.alive=dt=>{burnt+=dt}
+  kit.frame(.1,none)
+  assert.equal(burnt,0,'while the mission draws, it lets the fire burn itself')
+  kit.finish('')
+  for(let i=0;i<5;i++)kit.frame(.1,none)
+  assert.ok(Math.abs(burnt-.5)<1e-9)
+})
 test('without a picture everything a mission asks for happens at once',()=>{
   const {ctx,log}=bare(), kit=missionKit(ctx)
   assert.equal(missionKit(ctx),kit)
@@ -65,6 +76,18 @@ test('while the medal hangs no jump behind it sends anything past the lens',()=>
   }
   assert.equal(begun.length,1)
   assert.ok(cut.rest(win.eye,win.aim,44).eye.distanceTo(win.eye)<1e-6)
+})
+test('a page that says how its pictures change is never flown between two of them',()=>{
+  const begun:string[]=[], theatre={running:false,begin:(kind:string)=>{begun.push(kind)}} as unknown as LensTheatre
+  const next=['dust','fade'] as const, cut=new MissionCut(flat,{theatre,keep:()=>false,wipes:['dust','fade'],pick:()=>next[Math.min(1,begun.length)]})
+  for(const x of [0,20,-9]) {
+    const {eye,aim}=at(x,0)
+    cut.frame(1/60,false)
+    const view=cut.view(eye,aim,50,1/60,car)
+    assert.ok(view.eye.distanceTo(eye)<1e-6,'the new picture stands at once')
+    cut.shown(view)
+  }
+  assert.deepEqual(begun,['dust','fade'])
 })
 test('the lens turns evenly the short way round, also when it has to look behind it',()=>{
   const view=(yaw:number)=>({eye:new Vector3(0,2,0),aim:new Vector3(Math.sin(yaw)*5,2,Math.cos(yaw)*5),fov:50}), out=view(0), before=new Vector3(), now=new Vector3()
@@ -139,6 +162,20 @@ test('one line at a time, and the long waiting ones are let go',()=>{
   for(let i=0;i<12;i++)host.frame(.1)
   assert.deepEqual(log,['say a','say b'])
 })
+test('whoever stands beside them speaks without a handset; a call, and a line of the saga, comes over it',()=>{
+  const heard:[string,boolean?][]=[], host=new MissionHost(undefined,{say:(id:string,radio?:boolean)=>{heard.push([id,radio])}} as unknown as FieldContext)
+  host.words({here:{who:'gummi',is:'Hér er ég!',en:'Here I am!',secs:.1},far:{who:'betty',is:'Heyrið þið í mér?',en:'Can you hear me?',secs:.1,radio:true}})
+  for(const id of ['here','far','s01-mid-1'])host.say(id)
+  for(let i=0;i<30;i++)host.frame(.1)
+  assert.deepEqual(heard,[['here',false],['far',true],['s01-mid-1',undefined]])
+  // And the queue hands it on: true is what a call of the saga has always been.
+  const played:[string,boolean][]=[], tape={pending:false,enable(){},clear(){},play:(id:string,_end:unknown,radio:boolean)=>{played.push([id,radio])}}
+  const sound=new Soundtrack()
+  Object.assign(sound,{beatVoice:tape,scene:'race'})
+  sound.sagaCue('here',false);sound.sagaCue('s01-mid-1');sound.sagaCue('s01-mid-2',undefined)
+  for(let i=0;i<3;i++)sound.sagaFrame()
+  assert.deepEqual(played,[['here',false],['s01-mid-1',true],['s01-mid-2',true]])
+})
 test('help grows while nothing happens, and begins anew when something did',()=>{
   const {ctx}=bare(), guide=new MissionGuide(undefined,ctx)
   let helped=0
@@ -160,4 +197,9 @@ test('the next adventure is the nearest of its shelf that has no medal',()=>{
   done.add('c')
   assert.equal(nextMission(cards[0],book,cards)?.id,'b')
   assert.equal(nextMission(cards[0],book,[cards[0]]),undefined)
+})
+test('the only mission on the shelf opens the next door of the story, never the shelf of one',()=>{
+  const mission={id:'alone',group:'farm',title:()=>'Ein'} as unknown as MissionCard, book={done:()=>true} as never
+  assert.equal(bigDoor({mission,book,next:{act:'lever-brekka',lever:'brekka'}})?.act,'lever-brekka')
+  assert.equal(bigDoor({mission,book}),undefined)
 })

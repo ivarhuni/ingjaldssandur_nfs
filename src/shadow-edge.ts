@@ -44,7 +44,7 @@ const penumbra = /* glsl */`
       float obscured = 0.;
       for (int y = -1; y <= 2; ++y) {
         for (int x = -1; x <= 2; ++x) {
-          float z = unpackRGBAToDepth(texelFetch(mapDepth, ivec2(centre) + ivec2(x,y), 0));
+          float z = texelFetch(mapDepth, ivec2(centre) + ivec2(x,y), 0).r;
           float distanceToCaster = (receiver - z) * 380.;
           float cover = 1. - .29 * smoothstep(.28, 3.5, distanceToCaster);
           obscured += wx[x+1] * wy[y+1] * step(0., distanceToCaster) * cover;

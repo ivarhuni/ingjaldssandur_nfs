@@ -392,9 +392,7 @@ try {
       }
       // Require both a clear attack and enough time/band coverage to avoid
       // passing on a single lucky spike of gravel or random impact noise.
-      // The oil and the waffle are one soft slap on the road behind the car.
-      const [least,pairs]=['use:oil','use:waffle:circuit'].includes(event) ? [-12,0] : [5,4]
-      if (!(margin>=least && metrics.windows[event]>=pairs))
+      if (!(margin>=5 && metrics.windows[event]>=4))
         errors.push(label+' '+event+' masked, '+margin+' dB over '+metrics.windows[event]+' time/band pairs')
     }
   }

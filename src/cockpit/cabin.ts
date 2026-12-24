@@ -54,7 +54,7 @@ export function roadInterior(car:Car, vehicle:Vehicle, alone:boolean):Interior|u
   const look=lookOf(car), seat=seatIn(room,look), shell=vehicle.lamps.frame, cabin=cabinFor.get(shell)!
   const inside=new T.Vector3(0,room.belt+.1,room.header+.4), bench=new Bench(panesOf(room.house),inside), {root,light}=bench
   const glass:{at?:T.Vector3}={}
-  const zf=seat.wheel.z-.125, k=room.wide/.75, top=car.topSpeed>240 ? 280 : 240
+  const zf=seat.wheel.z-.125, top=car.topSpeed>240 ? 280 : 240
   // What stands on the dash, from the driver's window to the far door: the cup
   // with the thing one holds, the dials, the map, the sheep, the bottle.
   // How far to the right a thing stands in the picture counts, not how far in the car: 1 is the edge of a wide one.

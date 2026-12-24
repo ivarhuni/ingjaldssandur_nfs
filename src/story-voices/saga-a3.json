@@ -7,8 +7,8 @@
   },
   "s04-open-2": {
     "speaker": "betty",
-    "text": "Þetta eru Siggi og Halla Signý. Þau halda að þau eigi alla víkina!",
-    "duration": 4.8919,
+    "text": "Þetta eru Siggi og Halla Signý. Þau þekkja hverja öldu í víkinni!",
+    "duration": 3.745,
     "file": "s04-open-2.mp3"
   },
   "s04-open-3": {
@@ -26,19 +26,19 @@
   "s04-garage-1": {
     "speaker": "brodir",
     "text": "Hálfnaðir, strákar! Nú lýsir hann upp alla fjöruna.",
-    "duration": 2.0885,
+    "duration": 2.474,
     "file": "s04-garage-1.mp3"
   },
   "s04-end-2": {
     "speaker": "betty",
     "text": "Heyrðu! Hvað varð um sængurverið mitt?",
-    "duration": 2.6947,
+    "duration": 2.347,
     "file": "s04-end-2.mp3"
   },
   "s05-open-1": {
     "speaker": "sigurvins",
     "text": "Vorblóms Bikarinn! Þrjár brautir. Einn bikar.",
-    "duration": 2.4598,
+    "duration": 2.857,
     "file": "s05-open-1.mp3"
   },
   "s05-open-2": {
@@ -74,7 +74,7 @@
   "s05-mid-2": {
     "speaker": "sigurvins",
     "text": "Logi flautar tvisvar. Það þýðir: þú ert ekkert slor, Aron!",
-    "duration": 3.918,
+    "duration": 3.789,
     "file": "s05-mid-2.mp3"
   },
   "s05-mid-3": {

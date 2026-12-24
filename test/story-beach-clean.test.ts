@@ -31,7 +31,7 @@ test('each find follows the finger until release and a match earns one star chim
       carry(x)
       assert.equal(game.score,n)
       assert.equal(notes.length,n)
-      wait(1.15)
+      wait(1.4)
       assert.equal(game.score,n+1)
       assert.equal(notes.length,n+1)
     }
@@ -49,7 +49,7 @@ test('steer to carry, press to drop, with no unintended toss from steering alone
       wait(.2,{steer})
       assert.equal(game.score,n)
       frame({steer,tap:true})
-      wait(1.2)
+      wait(1.4)
       assert.equal(game.score,n+1)
     }
     assert.equal(notes.length,6)

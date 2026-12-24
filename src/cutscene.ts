@@ -95,7 +95,7 @@ export interface Line {
 /** Seconds a line takes: its recording, the scene's reading time, or a guess. */
 export const lineSeconds=(line:Line,clip?:(cue:string)=>number|undefined)=>clip?.(line.cue)??line.hold??Math.max(1.2,line.is.length*.072)
 
-export type Tool = 'wrench'|'handset'|'rope'|'flag'|'bulb'|'map'|'spade'|'point'|
+export type Tool = 'wrench'|'handset'|'rope'|'flag'|'bulb'|'map'|'point'|
   'rake'|'bale'|'wrap'|'mower'|'car'|'kubb'|'bun'|'cup'|'heli'|'torch'|'drone'|'digger'|'blade'
 export interface Badge { t:number, who:StorySpeaker|MuteId|'aron'|'joi', tool:Tool }
 export type Stamp = 'neon'|'sun'|'hoof'|'net'|'snowflake'|'cup'
@@ -179,7 +179,7 @@ export interface Cutscene {
   open?:number
 }
 
-export const fadeSeconds=.6, dissolveSeconds=.5, whipSeconds=.1, irisSeconds=.25, matchSeconds=.8, wipeSeconds=.15
+export const fadeSeconds=.6, dissolveSeconds=.5, whipSeconds=.1, irisSeconds=.25, matchSeconds=.8
 export const captionWidth=34, captionLines=2
 /** First viewing: no skip before this, and a longer hold. */
 export const guardSeconds=3, firstHold=1.5, laterHold=.6

@@ -153,7 +153,6 @@ class Forge {
   }
 }
 
-const circle = (r:number,n:number,from = 0,to = tau):XY[] => Array.from({length:n+1},(_,i)=>{ const a = from+(to-from)*i/n; return [r*Math.cos(a),r*Math.sin(a)] as const })
 const mirror = (f:(s:number)=>void) => { f(1); f(-1) }
 const dotted = (points:XY[],every:number) => points.filter((_,i)=>i%every===0)
 
@@ -437,6 +436,13 @@ export const badgeModel = (motif:BadgeMotif) => {
 export const prizeHeight = 1.1, prizeRadius = .78
 
 /**
+ * How the parts of a broken prize leave the bumper: out to their own side in
+ * metres a second, and ahead as a share of the car's speed. Never slower than
+ * the car, so none comes back over its bonnet or into the lens behind it.
+ */
+export const prizeThrow = {side:3.4,wide:3.2,ahead:1,far:.26}
+
+/**
  * Enamel, brass and lamps under the light of the race. With rows, an instance
  * says in silhouette which prize it is, its phase, how long ago it broke (0 is
  * whole; the phase is then the way it faced) and how fast the car was that hit it.
@@ -459,7 +465,9 @@ export function prizeFinish(light:SkyLight,rows = false) {
           float age = silhouette.z, size = length(instanceMatrix[1].xyz), ca = cos(silhouette.y), sa = sin(silhouette.y);
           float k = fract(piece.w * 7.31), m = fract(piece.w * 13.7), q = fract(piece.w * 29.1);
           vec3 c = piece.xyz * size, w = vec3(ca * c.x + sa * c.z,c.y,ca * c.z - sa * c.x);
-          vec3 v = vec3(w.x * 5.2 + (k - .5) * 4.6,3.2 + w.y * 2.2 + 3.4 * m,-silhouette.w * (.50 + .55 * q));
+          float away = w.x + .3 * (k - .5) < 0. ? -1. : 1.;
+          vec3 v = vec3(w.x * 1.6 + away * (${prizeThrow.side.toFixed(2)} + ${prizeThrow.wide.toFixed(2)} * k),3.2 + w.y * 2.2 + 3.4 * m,
+            -silhouette.w * (${prizeThrow.ahead.toFixed(2)} + ${prizeThrow.far.toFixed(2)} * q));
           float g = 17., high = max(.05,${prizeHeight.toFixed(2)} + w.y - .12), land = (v.y + sqrt(v.y * v.y + 2. * g * high)) / g;
           float t = min(age,land), after = age - t, hop = .34 * (g * land - v.y), u = min(after,2. * hop / g);
           float along = t + .55 * after;
@@ -471,7 +479,9 @@ export function prizeFinish(light:SkyLight,rows = false) {
           tumble = mat3(co + n.x * n.x * o,n.x * n.y * o + n.z * si,n.x * n.z * o - n.y * si,
             n.x * n.y * o - n.z * si,co + n.y * n.y * o,n.y * n.z * o + n.x * si,
             n.x * n.z * o + n.y * si,n.y * n.z * o - n.x * si,co + n.z * n.z * o);
-          left = 1. - smoothstep(.60,.88,age);
+          // What does come close to a lens is gone before it fills the picture.
+          vec3 there = (modelMatrix * instanceMatrix * vec4(centre,1.)).xyz;
+          left = (1. - smoothstep(.60,.88,age)) * smoothstep(2.4,5.,distance(there,cameraPosition));
         }
       #endif
       ` + shader.vertexShader

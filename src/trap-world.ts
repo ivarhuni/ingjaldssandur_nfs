@@ -519,13 +519,14 @@ export const upRamp=(ground:Ground):Ground=>(x,z)=>{
 }
 
 /** Bettý's sheep trailer: slats, a round roof, a ramp and a great deal of hay. Origin on the ground under its tail; the drawbar points to -z. */
-export function sheepTrailer() {
+/** hatch: on that side (1 right, -1 left) the two upper boards leave the middle bay open, wide enough for a ram's head. ramp: down on the ground, or else the tail is shut. */
+export function sheepTrailer({hatch=0,ramp:open=true}:{hatch?:-1|0|1,ramp?:boolean}={}) {
   const root=new T.Group(), p=new Parts(), hay=new Parts(), long=4.3, half=.98, floor=ramp.floor, eave=2.05
   const green=0x2f7a52, pale=0xe9efe6, steel=0xa9b7c0
   p.box(0x7b5a36,[2*half,.09,long],[0,floor,-long/2],.01)
   for(const s of [-1,1]) {
     for(const z of [-.05,-long/3,-2*long/3,-long+.05])p.box(green,[.08,eave-floor+.1,.08],[s*half,(eave+floor)/2,z],.01)
-    for(let i=0;i<5;i++)p.box(i<2?green:pale,[.035,.17,long],[s*(half+.02),floor+.2+i*.27,-long/2],.01)
+    for(let i=0;i<5;i++)for(const [from,to] of hatch===s&&i>2?[[0,1/3],[2/3,1]]:[[0,1]])p.box(i<2?green:pale,[.035,.17,(to-from)*long],[s*(half+.02),floor+.2+i*.27,-(from+to)*long/2],.01)
     p.box(green,[.1,.1,long+.1],[s*half,eave,-long/2],.02)
     p.box(green,[.07,.16,long+.1],[s*(half+.01),floor-.05,-long/2],.02)
     for(const z of [-1.72,-2.52]) {
@@ -541,14 +542,15 @@ export function sheepTrailer() {
   p.bar(steel,.05,[0,.05,-long-1.4],[0,.52,-long-1.4],8)
   // The ramp, with cleats for small hooves.
   const down=ramp.foot-ramp.top, at=(k:number):Point=>[0,lerp(floor+.02,.05,k),k*down]
-  for(let i=0;i<9;i++) {
+  if(!open)p.box(pale,[2*half,.95,.05],[0,floor+.5,.03],.01)
+  else for(let i=0;i<9;i++) {
     const [x,y,z]=at((i+.5)/9)
     p.box(i%2?0x9a7044:0x8a6238,[2*ramp.half,.05,down/9+.01],[x,y,z],0,Math.atan2(floor,down))
     p.box(0xe9d3a4,[2*ramp.half-.1,.035,.05],[x,y+.035,z],.008,Math.atan2(floor,down))
   }
   p.finish(root,'Bettý · fjárkerra',solid(0x0b120e))
   heap(hay,[2*half-.08,1.12,long-.55],[0,floor+.04,-long/2-.25],1100)
-  heap(hay,[1.5,.17,1.15],[0,floor-.05,.1],260,40)
+  if(open)heap(hay,[1.5,.17,1.15],[0,floor-.05,.1],260,40)
   hay.finish(root,'Bettý · hey í kerrunni',solid(0x3b2a0a))
   const lantern=pivot(root,'Lukt í kerrunni',0,eave+.16,-.35), box=new Parts()
   box.box(0x2c3541,[.2,.04,.2],[0,.13,0],.01)

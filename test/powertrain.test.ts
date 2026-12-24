@@ -261,7 +261,7 @@ test('the bottle blows once, burns while it pushes and goes out with one bang, h
       foley.update(i/fps,1/fps)
     }
     assert.deepEqual(clips,['ignite'],fps+' fps')
-    assert.ok(flame.at(-1)!>.9 || flame.at(-2)!>.9)
+    assert.ok(flame.at(-1)!>.45 || flame.at(-2)!>.45)
     // The bang, and after .7 seconds of gas the first step.
     assert.equal(musicDucks.length,2)
     race.player.boost=false

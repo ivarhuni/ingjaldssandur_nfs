@@ -6,7 +6,7 @@ must refuse, plus clean controls, and runs the helper on it. The details are
 assembled at run time so this file passes the audit itself, which the last
 test checks. Run: python3 -I -B scripts/release/test_public_snapshot.py
 """
-import getpass, gzip, io, json, os, random, socket, struct, subprocess, sys, tempfile, unittest, zipfile
+import getpass, gzip, importlib.util, io, json, os, random, socket, struct, subprocess, sys, tempfile, time, unittest, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -222,7 +222,7 @@ class AuditTest(unittest.TestCase):
             'notes/home.txt': ('saved in ' + HOME + '\n').encode(),
             # Look-alike names outside the upstream licence places are not exempt.
             'dist/notice-board.json': credit,
-            'dist/lyrics/notice-of-eviction.json': credit,
+            'dist/lyrics/notice-to-drivers.json': credit,
             'dist/LICENSE': credit,
         })
         write_tree(build, {
@@ -244,7 +244,7 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
         found = [l for l in run.stdout.splitlines() if l.startswith('FINDING')]
         def hit(name, label): return any(f'{name}:' in l and label in l or f'{name} (' in l and label in l for l in found)
-        for name in ('app.asar!node_modules/dep/index.js', 'app.asar!dist/notice-board.json', 'app.asar!dist/lyrics/notice-of-eviction.json',
+        for name in ('app.asar!node_modules/dep/index.js', 'app.asar!dist/notice-board.json', 'app.asar!dist/lyrics/notice-to-drivers.json',
                      'app.asar!dist/LICENSE', 'resources/references/authors-guide.md', 'resources/native/sdl-license.txt.orig',
                      'resources/readme.txt'):
             self.assertTrue(hit(name, 'email'), (name, found))
@@ -255,6 +255,20 @@ class AuditTest(unittest.TestCase):
                   f'{app}/LICENSE:', 'LICENSES.chromium.html', 'native/sdl-license.txt:')
         self.assertFalse([l for l in found if any(e in l for e in exempt)], found)
         self.assertNotIn('UNUSED ALLOW', run.stdout)
+
+    def test_addresses_are_found_as_the_pattern_finds_them_and_in_linear_time(self):
+        spec = importlib.util.spec_from_file_location('snapshot_under_test', HELPER)
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        draw = random.Random(7)
+        pieces = [b'@', b'@', b'.', b'a', b'bc', b'.com', b'.is', b'-', b' ', b'\0', b'9', b'2x.', b'\xc3\xa1', b'%', b'/']
+        for _ in range(4000):
+            data = b''.join(draw.choices(pieces, k=draw.randint(1, 40)))
+            for rx in (helper.EMAIL, helper.BINARY_EMAIL):
+                self.assertEqual([m.span() for m in helper.addresses(rx, data)], [m.span() for m in rx.finditer(data)], data)
+        started = time.monotonic()
+        self.assertEqual(list(helper.addresses(helper.EMAIL, b'A' * 4_000_000)), [])
+        self.assertLess(time.monotonic() - started, 5)
 
     def test_release_tooling_passes_its_own_audit(self):
         tree = self.root / 'tooling'

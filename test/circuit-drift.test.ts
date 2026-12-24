@@ -347,15 +347,26 @@ test('a glance off tall grass spends some charge, four tenths there exhausts the
 })
 
 test('grass costs speed progressively and cancels a charge before a fence hit', () => {
-  const centre = driving(0), verge = driving(0), grass = driving(0)
-  verge.player.lateral = verge.player.limit - .7
-  grass.player.lateral = grass.player.limit - .03
-  for (const race of [centre, verge, grass]) hold(race, .3, gas)
-  assert.equal(centre.grass, 0)
-  assert.ok(verge.grass > 0 && verge.grass < grass.grass)
-  assert.ok(grass.grass > .99)
-  assert.ok(centre.player.speed > verge.player.speed + 1)
-  assert.ok(verge.player.speed > grass.player.speed + 2)
+  const beside = (curve: number, assisted: boolean) => {
+    const [centre, verge, grass] = [0, .7, .03].map(room => {
+      const race = driving(curve, assisted)
+      if (room) race.player.lateral = race.player.limit - room
+      hold(race, .3, { ...gas, steer: .5 * Math.sign(curve) })
+      return race
+    })
+    assert.equal(centre.grass, 0)
+    assert.ok(verge.grass > 0 && verge.grass < grass.grass)
+    assert.ok(grass.grass > .95)
+    return [centre, verge, grass].map(race => race.player.speed)
+  }
+  // With help on any road, and without it on the outside of a bend that throws him there.
+  for (const [centre, verge, grass] of [beside(0, true), beside(-1 / 72, true), beside(-1 / 72, false)]) {
+    assert.ok(centre > verge + 1)
+    assert.ok(verge > grass + 2)
+  }
+  // Without help the straight costs him a little, and never so much that whoever does not steer crawls along the fence.
+  const [centre, verge, grass] = beside(0, false)
+  assert.ok(centre > verge && verge > grass && grass > centre - 1)
   const race = driving()
   hold(race, .65, slide)
   race.player.lateral = race.player.limit - .4

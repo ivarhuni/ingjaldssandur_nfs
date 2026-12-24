@@ -35,9 +35,10 @@
 .kit-sign[hidden]{display:none}
 .kit-sign kbd{grid-area:1/1;display:grid;place-items:center;box-sizing:border-box;min-width:6.7vh;height:6.7vh;padding:0 .4em;font:800 3.6vh/1 var(--body);color:#0a1a2c;background:linear-gradient(#fff,#dfe9f2);border-radius:1.2vh;box-shadow:0 .8vh 0 #8fa5b8,0 1.3vh 2vh #0008;animation:kit-tap 6s ease-in-out infinite}
 .kit-sign kbd[data-wide]{font-size:2.6vh;padding:0 .7em}
-.kit-sign svg{grid-area:1/1;justify-self:end;align-self:end;width:4.4vh;translate:2.6vh 3vh;fill:#fff;stroke:#0a1a2c;stroke-width:3.4;stroke-linejoin:round;animation:kit-hand 6s ease-in-out infinite}
+.kit-sign kbd svg{width:1.5em;height:auto;fill:currentColor}
+.kit-sign>svg{grid-area:1/1;justify-self:end;align-self:end;width:4.4vh;translate:2.6vh 3vh;fill:#fff;stroke:#0a1a2c;stroke-width:3.4;stroke-linejoin:round;animation:kit-hand 6s ease-in-out infinite}
 .kit-sign[data-press=hold] kbd{animation-name:kit-hold}
-.kit-sign[data-press=hold] svg{animation-name:kit-hand-hold}
+.kit-sign[data-press=hold]>svg{animation-name:kit-hand-hold}
 @keyframes kit-tap{0%,6.7%,100%{translate:0 0}3.3%{translate:0 .65vh;box-shadow:0 .15vh 0 #8fa5b8}}
 @keyframes kit-hand{0%,6.7%,100%{transform:translate(18%,20%)}3.3%{transform:none}}
 @keyframes kit-hold{0%,28%,100%{translate:0 0}3.3%,24%{translate:0 .65vh;box-shadow:0 .15vh 0 #8fa5b8}}

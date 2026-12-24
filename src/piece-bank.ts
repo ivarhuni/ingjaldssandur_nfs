@@ -214,43 +214,6 @@ function heldAtFull(layout: BankLayout) {
   return held
 }
 
-export type BankCue = { readonly name: string, readonly at: number }
-
-// The cue stations of one piece as span fractions, for src/set-piece-cues.ts:
-// a wall's `wall` at entry and `wall-off` where its exit ramp begins; a
-// pipe's `wall` at entry and a `swing-left` or `swing-right` at each
-// swing's peak, named for the wall a car on the centre line climbs; a
-// berm's `berm-left` or `berm-right` at each peak of its lean. The
-// kind's own cues stay for callers that read only those.
-export function bankCues(track: Track, spec: PieceSpec): readonly BankCue[] {
-  const layout = bankLayout(track, spec)
-  if (layout.profile === 'pipe') {
-    const swings: BankCue[] = []
-    if (layout.sway > 0) for (let k = 0; k < 2 * layout.waves; k++)
-      swings.push({name: k % 2 ? 'swing-right' : 'swing-left', at: (2 * k + 1) / (4 * layout.waves)})
-    return [{name: 'wall', at: 0}, ...swings]
-  }
-  if (layout.profile === 'wall') {
-    const rise = layout.rise[0], n = rise.length - 1
-    let last = -1
-    for (let i = 0; i <= n; i++) if (rise[i] >= 1 - 1e-9) last = i
-    return [{name: 'wall', at: 0}, {name: 'wall-off', at: last < 0 ? 1 - layout.ramp / layout.span : last / n}]
-  }
-  const cues: BankCue[] = []
-  layout.rise.forEach((rise, index) => {
-    const n = rise.length - 1
-    for (let i = 1; i < n; i++) {
-      if (!(rise[i] > rise[i - 1] && rise[i] > .5)) continue
-      // A peak, or a plateau whose far side falls: its middle.
-      let j = i
-      while (j < n && rise[j + 1] === rise[i]) j++
-      if (j < n && rise[j + 1] < rise[i]) cues.push({name: index ? 'berm-right' : 'berm-left', at: (i + j) / 2 / n})
-      i = j
-    }
-  })
-  return cues.sort((a, b) => a.at - b.at)
-}
-
 export interface BankPoint { across: number, up: number, angle: number }
 
 // The surface `a` metres from the centre towards one bank leaning at

@@ -66,7 +66,8 @@ export class MissionHost {
     const words=tr(line.en,line.is), clip=storyVoiceClips[id]?.duration
     this.said={id,age:0,left:0,secs:line.secs??clip??clamp(.9+words.length*.062,1.4,6.5)}
     this.said.left=this.said.secs+.35
-    this.ctx.say?.(id)
+    // Whoever stands there is heard as he is; only a line that says so comes over the handset.
+    this.ctx.say?.(id,!!line.radio)
     const {box,parts}=this
     if(!box||!parts)return
     if(this.who!==line.who) {

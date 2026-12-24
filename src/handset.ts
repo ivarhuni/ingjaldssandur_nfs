@@ -1,6 +1,5 @@
 import { storyVoiceId } from './story-voice'
 import { tr } from './i18n'
-import { roadworksRadio } from './roadworks-voice'
 import type { AtlasId } from './story-atlas'
 import type { StoryPlay } from './story-play'
 import { heliRadio } from './flight-heli-cues'
@@ -22,11 +21,10 @@ export function storyCall(play: Pick<StoryPlay,'chapter'|'cue'>) {
 }
 
 export function hostCall(id: AtlasId, phase: string | undefined, index: number) {
-  if (id==='sled') return phase==='intro' // Kristján at Brekka
+  if (id==='sled' || id==='shepherd') return phase==='intro' // Kristján at Brekka
   if (id==='heli') return phase==='drive' && heliRadio(index) // past the two intro rows
   if (id==='plough') return phase==='drive' // Bettý at Sæból
-  if (id==='christmas') return (phase==='intro' && index===2) || phase==='drive'
-  return id==='roadworks' && roadworksRadio(index)
+  return id==='christmas' && ((phase==='intro' && index===2) || phase==='drive')
 }
 
 export function handset(remote: boolean) {

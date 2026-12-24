@@ -114,7 +114,7 @@
 .settings-book button:focus :is(.sound-waves,.glint,.keycap) {
   transform-origin:center;transform-box:fill-box;animation:setting-beat .46s ease-out;
 }
-.settings-book button:focus :is(.front-car,.map-pin) {animation:setting-drop .45s ease-out}
+.settings-book button:focus .map-pin {animation:setting-drop .45s ease-out}
 .settings-book .setting-changed .setting-switch::before {animation:setting-toggle .19s ease-out}
 .settings-book .setting-changed .setting-switch[data-on="true"] {--switch-travel:-.87em}
 .settings-book .setting-changed .setting-rank u {animation:setting-star .29s ease-out}

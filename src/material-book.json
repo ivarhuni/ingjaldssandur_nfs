@@ -13,49 +13,6 @@
   "slide": 1,
   "note": "worn asphalt with cracks, tar seams"
  },
- "bark": {
-  "size": 0.8,
-  "depth": 0.01166,
-  "pixels": 1024,
-  "colour": [
-   0.5583,
-   0.4787,
-   0.3921
-  ],
-  "rough": 0.618,
-  "spin": 0,
-  "slide": 1,
-  "note": "birch bark, peeling; v runs up the trunk"
- },
- "chequer": {
-  "size": 0.96,
-  "depth": 0.00253,
-  "pixels": 1024,
-  "colour": [
-   0.1969,
-   0.2109,
-   0.2192
-  ],
-  "rough": 0.566,
-  "spin": 0,
-  "slide": 1,
-  "note": "steel chequer plate, 30 mm pitch, worn bright on top"
- },
- "chipped": {
-  "size": 1.5,
-  "depth": 0.00121,
-  "pixels": 1024,
-  "colour": [
-   0.8461,
-   0.8152,
-   0.7678
-  ],
-  "rough": 0.254,
-  "spin": 1,
-  "slide": 1,
-  "paint": true,
-  "note": "enamel on steel (paint = its colour), chips through red primer, scratches"
- },
  "cliff": {
   "size": 8.0,
   "depth": 0.77551,
@@ -310,20 +267,6 @@
   "slide": 1,
   "note": "cut hayfield: stubble with pale ends, new grass, loose hay"
  },
- "tarred": {
-  "size": 2.4,
-  "depth": 0.03318,
-  "pixels": 1024,
-  "colour": [
-   0.0685,
-   0.0437,
-   0.0296
-  ],
-  "rough": 0.573,
-  "spin": 0,
-  "slide": 1,
-  "note": "boards black with tar, 150 mm wide, along u"
- },
  "turf": {
   "size": 2.0,
   "depth": 0.06514,
@@ -337,48 +280,5 @@
   "spin": 1,
   "slide": 1,
   "note": "turf grazed short, with clover, moss and dead straw"
- },
- "tyres": {
-  "size": 1.6,
-  "depth": 0.0855,
-  "pixels": 1024,
-  "colour": [
-   0.0343,
-   0.0296,
-   0.0262
-  ],
-  "rough": 0.667,
-  "spin": 0,
-  "slide": 1,
-  "note": "tyre wall, eight stacked tyres of 200 mm, u goes round; v is up"
- },
- "workshop": {
-  "size": 4.0,
-  "depth": 0.00691,
-  "pixels": 1024,
-  "colour": [
-   0.144,
-   0.15,
-   0.1559
-  ],
-  "rough": 0.315,
-  "spin": 0,
-  "slide": 1,
-  "note": "polished workshop floor, joints every 2 m, oil and rubber"
- },
- "wrap": {
-  "size": 2.0,
-  "depth": 0.01477,
-  "pixels": 1024,
-  "colour": [
-   0.8143,
-   0.8382,
-   0.7926
-  ],
-  "rough": 0.303,
-  "spin": 0,
-  "slide": 1,
-  "paint": true,
-  "note": "bale wrap, white film with folds (paint = its colour), wound along u"
  }
 }

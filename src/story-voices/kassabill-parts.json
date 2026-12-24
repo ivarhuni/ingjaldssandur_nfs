@@ -1,0 +1,74 @@
+{
+  "kassabill-part-barrow": {
+    "speaker": "kristjan",
+    "text": "Hjólbörur",
+    "duration": 0.927,
+    "file": "kassabill-part-barrow.mp3"
+  },
+  "kassabill-part-bells": {
+    "speaker": "kristjan",
+    "text": "Kúabjöllur",
+    "duration": 0.957,
+    "file": "kassabill-part-bells.mp3"
+  },
+  "kassabill-part-bonnet": {
+    "speaker": "kristjan",
+    "text": "Húdd af Massey",
+    "duration": 1.015,
+    "file": "kassabill-part-bonnet.mp3"
+  },
+  "kassabill-part-churns": {
+    "speaker": "kristjan",
+    "text": "Mjólkurbrúsar",
+    "duration": 1.16,
+    "file": "kassabill-part-churns.mp3"
+  },
+  "kassabill-part-crate": {
+    "speaker": "kristjan",
+    "text": "Fiskikar",
+    "duration": 0.867,
+    "file": "kassabill-part-crate.mp3"
+  },
+  "kassabill-part-door": {
+    "speaker": "kristjan",
+    "text": "Kamarhurð",
+    "duration": 0.697,
+    "file": "kassabill-part-door.mp3"
+  },
+  "kassabill-part-pram": {
+    "speaker": "kristjan",
+    "text": "Barnavagnshjól",
+    "duration": 1.15,
+    "file": "kassabill-part-pram.mp3"
+  },
+  "kassabill-part-runners": {
+    "speaker": "kristjan",
+    "text": "Sleðameiðar",
+    "duration": 0.875,
+    "file": "kassabill-part-runners.mp3"
+  },
+  "kassabill-part-sail": {
+    "speaker": "kristjan",
+    "text": "Lakasegl",
+    "duration": 0.896,
+    "file": "kassabill-part-sail.mp3"
+  },
+  "kassabill-part-tub": {
+    "speaker": "kristjan",
+    "text": "Baðkar",
+    "duration": 0.61,
+    "file": "kassabill-part-tub.mp3"
+  },
+  "kassabill-part-tyre": {
+    "speaker": "kristjan",
+    "text": "Feitt dekk",
+    "duration": 0.945,
+    "file": "kassabill-part-tyre.mp3"
+  },
+  "kassabill-part-umbrella": {
+    "speaker": "kristjan",
+    "text": "Regnhlíf",
+    "duration": 0.837,
+    "file": "kassabill-part-umbrella.mp3"
+  }
+}

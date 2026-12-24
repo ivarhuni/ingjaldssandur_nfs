@@ -144,17 +144,20 @@ export class Pen {
     })
   }
 
-  // A struck thing: partials that start together, the high ones gone first.
+  // A struck thing: partials that start together, the high ones gone first. What
+  // lies over 1050 Hz is only the edge of the blow: quiet, and gone in a blink. A
+  // bank full of bright metal that rang on was a race full of whistles.
   ring(at: number, partials: readonly number[], peak: number, decay: number, loose = .01) {
-    partials.forEach((f, i) => this.tone(at, {f: f * this.between(1 - loose, 1 + loose), peak: peak / (1 + i * .55),
-      attack: .0008, decay: decay / (1 + i * .35)}))
+    partials.forEach((f, i) => this.tone(at, {f: f * this.between(1 - loose, 1 + loose), peak: peak / (1 + i * .55) * Math.min(1, (950 / f) ** 1.3),
+      attack: .0015, decay: Math.min(f > 1050 ? .08 : 1, decay / (1 + i * .35))}))
   }
 
   // Small pieces landing, densest at first (early above 1).
   grains(at: number, o: Grains) {
     for (let i = 0; i < o.count; i++) {
       const u = this.random() ** (o.early ?? 1.6)
-      this.noise(at + u * o.span, {f: this.between(o.lo, o.hi), q: o.q ?? 3, peak: o.peak * (1 - .65 * u) * this.between(.35, 1),
+      const f = this.between(o.lo, o.hi)
+      this.noise(at + u * o.span, {f: f > 1800 ? 1800 * (f / 1800) ** .4 : f, q: Math.min(1.5, o.q ?? 1.5), peak: o.peak * (1 - .65 * u) * this.between(.35, 1),
         attack: .0006, decay: o.decay * this.between(.5, 1.5)})
     }
   }
@@ -393,17 +396,18 @@ const recipes = {
     p.bed({f: 700, q: .6, peak: .16})
   }},
   guardBreak: {seconds: .7, squash: 1.5, draw(p) {
-    p.ring(0, [1250, 2610, 4010], .55, .3)
-    p.ring(.04, [844, 1760], .5, .34)
-    p.ring(.085, [616, 1300], .5, .42)
+    // It cracks and falls: with half a second in every piece it was a chord of bells.
+    p.ring(0, [1250, 2610, 4010], .55, .06)
+    p.ring(.04, [844, 1760], .5, .07)
+    p.ring(.085, [616, 1300], .5, .08)
     p.noise(0, {f: 3100, q: .9, peak: .6, attack: .001, decay: .16})
     p.grains(.04, {count: 9, span: .4, lo: 3200, hi: 7000, peak: .25, decay: .03})
   }},
-  // The perfect block: struck iron, and it rings.
+  // The perfect block: struck iron, and a hand on it.
   anvil: {seconds: .7, draw(p) {
     p.noise(0, {f: 4200, q: .7, peak: .8, attack: .0004, decay: .02})
-    p.tone(0, {f: 659.25, peak: .75, attack: .0008, decay: .42})
-    p.tone(0, {f: 1318.5, peak: .4, attack: .0008, decay: .3})
+    p.tone(0, {f: 659.25, peak: .75, attack: .0008, decay: .2})
+    p.tone(0, {f: 1318.5, peak: .4, attack: .0008, decay: .14})
     p.tone(0, {f: 3300, peak: .2, attack: .0008, decay: .12})
   }},
   domeDown: {seconds: .5, draw(p) {
@@ -465,7 +469,6 @@ const recipes = {
       p.noise(at, {f: 900 * k, to: 240, sweep: .1, pass: 'low', q: .9, peak: k, attack: .004, decay: .17})
       p.tone(at, {f: 96 * k, to: 50, sweep: .08, peak: .7 * k, attack: .003, decay: .15, drive: 1.5})
     }
-    for (const [at, f] of [[.78, 2640], [1, 2490], [1.17, 2710]]) p.ring(at, [f, f * 1.64], .16, .12)
   }},
   jetReady: {seconds: .62, draw(p) {
     p.noise(0, {f: 700, to: 2800, sweep: .35, q: 1, peak: .55, attack: .14, hold: .2, decay: .2})
@@ -527,13 +530,13 @@ const recipes = {
 
   // ---- Home specials ----------------------------------------------------------
   twine: {seconds: .55, draw(p) {
-    // Stick and slip: the twine tightens, so the slips come faster and higher.
-    let at = 0, gap = .03
+    // Stick and slip: a few dry creaks that get farther apart as the knot sits.
+    let at = 0, gap = .04
     while (at < .42) {
-      p.tone(at, {f: 300 + 620 * at, to: 190 + 380 * at, sweep: .012, wave: 'saw', peak: .7, attack: .001, decay: .03})
-      p.noise(at, {f: 1500 + 1600 * at, q: 2.2, peak: .6, attack: .0008, decay: .02})
+      p.tone(at, {f: 230, to: 170, sweep: .012, wave: 'tri', peak: .7, attack: .001, decay: .03})
+      p.noise(at, {f: 1200, q: 1, peak: .6, attack: .001, decay: .02})
       at += gap * p.between(.85, 1.2)
-      gap *= .955
+      gap *= 1.16
     }
   }},
   grunt: {seconds: .55, squash: 1.4, draw(p) {
@@ -543,16 +546,14 @@ const recipes = {
   gruntLow: {seconds: .42, draw(p) {
     p.tone(0, {f: 96, to: 70, sweep: .08, peak: 1, attack: .006, hold: .04, decay: .3, drive: 1.4})
   }},
-  // Eight bumps a second, no two the same.
+  // Something heavy and soft rolls: a low rumble with five lumps in it that never
+  // come evenly. Eight even knocks a second, faster still for the egg, were a rattle.
   rollLoop: {seconds: 1, loop: true, squash: 1.5, draw(p) {
-    const weight = [1, .6, .82, .5, .94, .66, .78, .46]
-    weight.forEach((w, i) => {
-      const at = i / 8 + p.between(0, .012)
-      p.tone(at, {f: 104, to: 58, sweep: .05, peak: w, attack: .004, decay: .13})
-      p.noise(at, {f: 520, q: .7, peak: .8 * w, attack: .006, decay: .1})
-      p.noise(at + .02, {f: 2700, q: .7, peak: .35 * w, attack: .012, decay: .09})
-    })
-    p.bed({f: 1800, q: .6, peak: .1})
+    for (const [at, w] of [[0, 1], [.23, .55], [.39, .8], [.66, .5], [.8, .7]]) {
+      p.tone(at, {f: 98, to: 58, sweep: .06, peak: .9 * w, attack: .012, decay: .16})
+      p.noise(at, {f: 380, q: .6, peak: .45 * w, attack: .018, decay: .12})
+    }
+    p.bed({f: 420, pass: 'low', q: .6, peak: .42})
   }},
   straw: {seconds: 1.4, draw(p) {
     p.noise(0, {f: 620, to: 260, pass: 'low', q: .7, peak: 1, attack: .008, decay: .34})
@@ -591,29 +592,14 @@ const recipes = {
   }},
 
   // ---- The farm's ten -----------------------------------------------------------
-  // Buck, buck, bu-gawk, and there it lies.
-  cluck: {seconds: .72, squash: 1.3, draw(p) {
-    for (const [at, k, l] of [[0, 1, .05], [.13, 1, .05], [.27, 1, .06]] as const) {
-      p.tone(at, {f: 430 * k, wave: 'saw', peak: .6, attack: .006, hold: l * .5, decay: l})
-      p.tone(at, {f: 1290 * k, peak: .3, attack: .006, hold: l * .4, decay: l * .8})
-      p.noise(at, {f: 1900 * k, q: 2.6, peak: .25, attack: .004, decay: l})
-    }
-  }},
   plop: {seconds: .3, draw(p) {
-    p.tone(0, {f: 190, to: 660, sweep: .09, peak: 1, attack: .004, decay: .16})
+    p.tone(0, {f: 245, to: 120, sweep: .09, peak: 1, attack: .004, decay: .16})
     p.noise(0, {f: 900, to: 1700, q: 1.6, peak: .3, attack: .003, decay: .05})
   }},
   shell: {seconds: .6, squash: 1.8, draw(p) {
     p.noise(0, {f: 2900, to: 1500, q: .9, peak: 1, attack: .0005, decay: .05})
     p.grains(0, {count: 22, span: .38, lo: 1700, hi: 5600, peak: .7, decay: .022, q: 3.5, early: 2})
     p.tone(0, {f: 240, to: 120, sweep: .05, peak: .6, attack: .001, decay: .12})
-  }},
-  // A very small tractor, and very proud of its horn.
-  toot: {seconds: .62, draw(p) {
-    for (const [at, l] of [[0, .09], [.17, .2]] as const) {
-      p.tone(at, {f: 330, wave: 'tri', peak: .5, attack: .012, hold: l, decay: .07})
-      p.tone(at, {f: 415, wave: 'tri', peak: .42, attack: .012, hold: l, decay: .07})
-    }
   }},
   glug: {seconds: .6, draw(p) {
     for (let i = 0; i < 5; i++) p.tone(.09 * i, {f: 130 + 26 * i, to: 330 + 40 * i, sweep: .06, peak: .85, attack: .008, decay: .08})
@@ -640,10 +626,9 @@ const recipes = {
   }},
   // Two iron doors, the size of a shed's.
   clang: {seconds: 1.1, squash: 1.6, draw(p) {
-    p.ring(0, [156, 371, 633, 1180, 2170], 1, .85, .004)
+    p.ring(0, [156, 371, 633], 1, .3, .004)
     p.tone(0, {f: 92, to: 48, sweep: .1, peak: 1, attack: .001, decay: .28, drive: 1.4})
-    p.noise(0, {f: 2400, to: 900, q: .7, peak: .8, attack: .0005, decay: .06})
-    p.ring(.09, [840, 1930, 3120], .3, .3)
+    p.noise(0, {f: 1500, to: 800, q: .7, peak: .8, attack: .001, decay: .06})
   }},
   poing: {seconds: .6, draw(p) {
     p.tone(0, {f: 130, to: 236, sweep: .2, peak: 1, attack: .003, hold: .03, decay: .4, fm: [17, .05]})
@@ -658,12 +643,6 @@ const recipes = {
     p.ring(.13, [420, 730], .8, .12)
     p.noise(.13, {f: 1700, q: .8, peak: .9, attack: .0005, decay: .05})
     p.tone(.13, {f: 130, to: 64, sweep: .06, peak: .9, attack: .001, decay: .16})
-  }},
-  // A bleat out of a tin throat.
-  bleat: {seconds: .8, squash: 1.4, draw(p) {
-    p.tone(0, {f: 372, to: 352, sweep: .3, wave: 'saw', peak: .6, attack: .03, hold: .22, decay: .14, am: [11, .75], fm: [11, .02]})
-    p.noise(0, {f: 1250, q: 2, peak: .6, attack: .04, hold: .2, decay: .14, am: [11, .8]})
-    p.tone(0, {f: 1116, to: 1056, sweep: .3, wave: 'saw', peak: .16, attack: .03, hold: .2, decay: .12, am: [11, .75]})
   }},
   gallop: {seconds: 1.1, squash: 1.5, draw(p) {
     for (let i = 0; i < 4; i++) for (const [d, k] of [[0, 1], [.07, 1.18], [.14, .92]] as const) {
@@ -713,10 +692,11 @@ const recipes = {
   party: {seconds: .75, draw(p) {
     p.noise(0, {f: 700, q: .8, peak: .5, attack: .02, hold: .3, decay: .16, am: [24, .5]})
   }},
-  // Something opens that was a stone a moment ago.
-  hidden: {seconds: 1.6, draw(p) {
-    for (const [at, f] of [[0, 1318.5], [.09, 1568], [.18, 1975.5], [.27, 2637], [.4, 2349.3], [.52, 3136]] as const) p.ring(at, [f * .5, f, f * 1.51], .5, .28, .002)
-    p.noise(0, {f: 3200, to: 7600, sweep: 1, q: 1.4, peak: .16, attack: .3, hold: .2, decay: .8})
+  // Something opens that was a stone a moment ago: stone on stone, and a breath of air.
+  hidden: {seconds: .9, draw(p) {
+    p.ring(0, [392, 640], .5, .12, .002)
+    p.noise(0, {f: 700, to: 1300, sweep: .5, q: .7, peak: .6, attack: .16, hold: .1, decay: .5})
+    p.tone(0, {f: 110, to: 84, sweep: .1, peak: .5, attack: .004, decay: .2})
   }},
   // Very small people who have just taken something.
   giggle: {seconds: .62, draw(p) {
@@ -736,36 +716,27 @@ const recipes = {
     p.noise(.1, {f: 6200, to: 3800, sweep: 1.2, q: .6, peak: .42, attack: .1, hold: .4, decay: 1.2})
   }},
 
-  // ---- Warnings ---------------------------------------------------------------
-  bell: {seconds: .5, squash: 1.5, draw(p) {
-    p.ring(0, [987.77, 2021, 2766, 5400], .62, .4, 0)
-    p.tone(0, {f: 491.9, peak: .42, attack: .003, decay: .3})
-    p.noise(0, {f: 2500, q: 1.4, peak: .4, attack: .0006, decay: .02})
-  }},
   past: {seconds: .55, draw(p) {
     p.noise(0, {f: 3000, to: 620, sweep: .34, q: 1.1, peak: 1, attack: .13, decay: .34})
   }},
 
   // ---- The cog, the reel and the pockets ----------------------------------------
-  // A cast-iron cog knocked out of the air into an enamel bowl. The notes are the
-  // iron's own: no beep anywhere.
-  smash: {seconds: .95, squash: 1.7, wide: .8, draw(p) {
+  // A wooden box gives way under a wheel: a knock, two boards and some
+  // splinters. It carries no note, the prize has its own two.
+  smash: {seconds: .7, squash: 1.7, wide: .8, draw(p) {
     p.tone(0, {f: 176, to: 88, sweep: .05, peak: .95, attack: .001, decay: .16, drive: 1.3})
-    p.noise(0, {f: 2900, to: 1500, q: .7, peak: .9, attack: .0004, decay: .045})
-    p.ring(0, [392, 1068, 2010, 3190, 4620], .62, .42, .006)
-    p.ring(.052, [987.77, 2330, 3890, 5600], .5, .5, .003)
-    p.ring(.13, [1318.5, 3110, 5190], .3, .42, .003)
-    for (let i = 0; i < 9; i++) { const f = p.between(2100, 5200); p.ring(.05 + .5 * p.random() ** 1.3, [f, f * 1.71], .3 * p.between(.3, 1), p.between(.03, .09)) }
-    p.grains(.01, {count: 16, span: .4, lo: 3400, hi: 8200, peak: .3, decay: .025})
+    p.noise(0, {f: 1500, to: 800, q: .7, peak: .8, attack: .0008, decay: .05})
+    p.ring(0, [262, 610], .55, .09, .006)
+    p.ring(.052, [330, 760], .4, .07, .003)
+    p.grains(.01, {count: 12, span: .34, lo: 1100, hi: 2400, peak: .3, decay: .02})
   }},
-  // The whole spin: a tooth for every icon that crosses the window, each a
-  // step higher, over a soft riser. A slam fades what is left of it.
+  // The last three icons cross the window: three soft clicks, slower and
+  // slower, all of one pitch. A slam fades what is left of it.
   reel: {seconds: revealTime, draw(p) {
-    reelTicks().slice(0, -1).forEach((at, i, all) => {
-      const late = i >= all.length - 3
-      p.noise(at, {f: (late ? 1700 : 2060) + i * 90, q: 1.5, peak: late ? 1 : .8, attack: .0006, decay: .034})
-      p.tone(at, {f: 370, peak: .34, attack: .002, decay: .05})
-    })
+    for (const at of reelTicks().slice(-4, -1)) {
+      p.noise(at, {f: 1150, q: 1, peak: .7, attack: .001, decay: .034})
+      p.tone(at, {f: 240, peak: .34, attack: .002, decay: .05})
+    }
   }},
   stamp: {seconds: .65, squash: 1.4, draw(p) {
     p.tone(0, {f: 150, to: 44, sweep: .24, peak: 1, attack: .002, decay: .42, drive: 1.3})
@@ -778,19 +749,17 @@ const recipes = {
   }},
   // C5. The other pockets and the chord play it faster.
   note: {seconds: .85, draw(p) {
-    p.tone(0, {f: 523.25, wave: 'tri', peak: .75, attack: .006, decay: .36})
-    p.tone(0, {f: 1046.5, peak: .14, attack: .004, decay: .18})
+    p.tone(0, {f: 523.25, wave: 'tri', peak: .75, attack: .006, decay: .24})
+    p.tone(0, {f: 1046.5, peak: .14, attack: .004, decay: .12})
   }},
-  chord: {seconds: .95, draw(p) {
-    for (const [f, peak] of [[523.25, .5], [659.25, .46], [783.99, .46], [1046.5, .4]]) {
-      p.tone(0, {f, wave: 'tri', peak, attack: .004, decay: .88})
-      p.tone(0, {f: f * 2, peak: peak * .3, attack: .003, decay: .5})
-    }
+  // Every pocket is full, or his only one: the two soft notes of something good.
+  chord: {seconds: .55, draw(p) {
+    for (const [at, f, decay] of [[0, 587.33, .16], [.09, 783.99, .32]] as const) p.tone(at, {f, wave: 'tri', peak: .6, attack: .005, decay})
   }},
-  sparkle: {seconds: .8, draw(p) {
-    p.ring(0, [1568, 3136], .5, .55, 0)
-    p.ring(.06, [2093, 4186], .45, .5, 0)
-    p.noise(0, {f: 7000, q: .7, peak: .2, attack: .02, decay: .6})
+  // A rarer prize: the lid of a wooden chest, no glitter.
+  sparkle: {seconds: .4, draw(p) {
+    p.ring(0, [294, 530], .6, .1, 0)
+    p.noise(0, {f: 1300, to: 800, q: .7, peak: .4, attack: .02, decay: .25})
   }},
   tok: {seconds: .3, squash: 1.6, draw(p) {
     for (const [at, k] of [[0, 1], [.11, .86]]) {
@@ -823,14 +792,14 @@ const recipes = {
     p.noise(.02, {f: 700, to: 1700, sweep: .22, q: .7, peak: .6, attack: .05, hold: .05, decay: .4})
   }},
   clink: {seconds: .4, squash: 1.4, draw(p) {
-    p.ring(0, [783.99, 2160, 4230], .7, .26, 0)
-    p.noise(0, {f: 4400, q: 1.4, peak: .35, attack: .0005, decay: .014})
+    p.ring(0, [523.25, 1180], .7, .12, 0)
+    p.noise(0, {f: 1700, q: 1, peak: .35, attack: .001, decay: .014})
   }},
   sting: {seconds: 1, draw(p) {
     // A prize is two notes, never a run of five up to 1300 Hz.
     ;[587.33, 784].forEach((f, i) => {
-      p.ring(i * .1, [f, f * 2.002], .5, .3, 0)
-      p.tone(i * .1, {f, wave: 'tri', peak: .3, attack: .004, decay: .3})
+      p.ring(i * .1, [f, f * 2.002], .5, .2, 0)
+      p.tone(i * .1, {f, wave: 'tri', peak: .3, attack: .004, decay: .22})
     })
   }},
   ratchet: {seconds: .3, squash: 1.5, draw(p) {
@@ -897,35 +866,34 @@ export const bankSeconds = clipNames.reduce((sum, name) => sum + recipes[name].s
 // LUFS of each strip, both ears together, with its highest sample at full scale:
 // the loudest 400 ms, or the whole turn of a loop. test/item-sounds.test.ts measures them again.
 export const clipLoudness: Readonly<Record<ClipName, number>> = {
-  latch: -20.3, punch: -10, shrapnel: -10.1, rollAway: -13.4, landed: -12.4,
-  refused: -13.4, bazookaReady: -14.9, bazookaCrack: -11.1, tube: -9.9, backblast: -14.7,
-  rocketLoop: -8.6, homingReady: -13.8, homingPop: -14.9, ignite: -12.8, peep: -17.5,
-  spinUp: -8.8, tonk1: -16.9, tonk2: -17.1, tonk3: -16.6, recoil: -13.1,
-  whirr: -8.1, pok: -17.6, spinDown: -9.3, mineReady: -16, boink: -12.1,
-  boinkLow: -13.6, armed: -17.2, minePulse: -14.7, trigger: -18.5, inhale: -11.8,
-  shockLow: -5.4, shockRingA: -7.1, shockRingB: -6.3, rattle: -9.8, shieldReady: -12.2,
-  dome: -16.1, domeLow: -12.6, shieldHum: -4.7, guardBreak: -9.6, anvil: -14.9,
+  latch: -20.7, punch: -10, shrapnel: -13.7, rollAway: -13.4, landed: -12.5,
+  refused: -13.8, bazookaReady: -15.5, bazookaCrack: -11.1, tube: -9.3, backblast: -14.7,
+  rocketLoop: -8.6, homingReady: -14.3, homingPop: -14.9, ignite: -12.8, peep: -16.6,
+  spinUp: -9, tonk1: -16, tonk2: -16.1, tonk3: -15.4, recoil: -13.1,
+  whirr: -8.1, pok: -17.6, spinDown: -9.3, mineReady: -16.1, boink: -12,
+  boinkLow: -13.6, armed: -17.4, minePulse: -14.7, trigger: -18.7, inhale: -11.8,
+  shockLow: -5.4, shockRingA: -7.1, shockRingB: -6.3, rattle: -9.8, shieldReady: -12.3,
+  dome: -15.6, domeLow: -12.6, shieldHum: -4.7, guardBreak: -12.5, anvil: -17.8,
   domeDown: -14.1, turboReady: -15.4, turbine: -5, dump: -13.2, kick: -9.9,
   turboLoop: -8.4, sigh: -11.9, fuse: -10.4, roar: -10.5, roarLow: -4.3,
   rideLoop: -8, coughs: -12.1, jetReady: -8.1, jetLight: -9.5, jetScream: -5.2,
   jetLoop: -8.3, jetLow: -6.7, jetDown: -12.4, match: -11.7, mortar: -9,
-  rocketRise: -7.9, rocketFall: -6.6, crackles: -8.5, twine: -12.3, grunt: -11.9,
-  gruntLow: -9.4, rollLoop: -12.4, straw: -7.8, heave: -9.4, surge: -10.8,
-  surfLoop: -9.4, foam: -9.3, cluck: -6.6, plop: -15.7, shell: -15.9,
-  toot: -6.4, glug: -10.6, spread: -4.6, splat: -15, sizzle: -8,
-  clang: -11.2, poing: -9.5, rotor: -8.9, magnet: -10.1, bleat: -7.3,
-  gallop: -12, boing: -8.6, needles: -11.3, woolly: -11.5, fwop: -10.9,
-  drum: -14, inflate: -11.3, bang: -13.7, party: -10.3, hidden: -9.2,
-  giggle: -12.9, bubbles: -13, gush: -3.6, bell: -12.9, past: -10.4,
-  smash: -11.9, reel: -17.3, stamp: -11.6, note: -13.5, chord: -14,
-  sparkle: -9.2, tok: -17.5, heat1: -12.2, heat2: -15.2, heat3: -13.7,
-  embers: -14.3, airDive: -9.3, cork: -12.8, clink: -13.8, sting: -11.1,
-  ratchet: -15.7, chain: -18.2, snap: -11.9, smack: -14.7, tame: -8.8,
-  clunk: -14.6, droop: -7.5, notch: -17.3,
+  rocketRise: -7.9, rocketFall: -6.6, crackles: -8.5, twine: -17.9, grunt: -11.8,
+  gruntLow: -9.4, rollLoop: -12.9, straw: -9.5, heave: -9.4, surge: -10.8,
+  surfLoop: -9.4, foam: -9.3, plop: -15.6, shell: -16.1,
+  glug: -10.9, spread: -5.1, splat: -15, sizzle: -7.4, clang: -13.4,
+  poing: -9.5, rotor: -8.5, magnet: -10.3, gallop: -11.6, boing: -8.3,
+  needles: -9.6, woolly: -11.4, fwop: -11.9, drum: -14.2, inflate: -11.6,
+  bang: -14.5, party: -10.6, hidden: -15.2, giggle: -12.9, bubbles: -11.8,
+  gush: -4.2, past: -10.7, smash: -14.7, reel: -20.3, stamp: -11.5,
+  note: -15.1, chord: -12.1, sparkle: -19.1, tok: -17.1, heat1: -12.5,
+  heat2: -14.9, heat3: -13.7, embers: -13.7, airDive: -10.2, cork: -12.7,
+  clink: -16.5, sting: -11.7, ratchet: -16.1, chain: -15.3, snap: -12.1,
+  smack: -14.7, tame: -7.8, clunk: -14.5, droop: -7.5, notch: -17.2,
 }
 
 // What little blows keep to the middle: they are close to the hand.
-const close = new Set<ClipName>(['latch', 'trigger', 'punch', 'kick', 'boinkLow', 'gruntLow', 'peep', 'notch', 'smack', 'clunk', 'bell', 'tonk1', 'tonk2', 'tonk3'])
+const close = new Set<ClipName>(['latch', 'trigger', 'punch', 'kick', 'boinkLow', 'gruntLow', 'peep', 'notch', 'smack', 'clunk', 'tonk1', 'tonk2', 'tonk3'])
 const widthOf = (name: ClipName) => (recipes[name] as Recipe).wide ?? (close.has(name) ? .35 : .75)
 
 // One strip for two ears with its highest sample at full scale. Levels live in

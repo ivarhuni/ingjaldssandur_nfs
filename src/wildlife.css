@@ -7,7 +7,6 @@
 }
 .wildlife-album canvas {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 .wildlife-album .wildlife-print canvas {display:block}
-.wildlife[data-kind=fishing] .wildlife-album .wildlife-earned {background:#ffd462}
 .wildlife:not([data-phase=drive]) .wildlife-frame {display:none}
 .wildlife-frame {
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -20,18 +19,18 @@
 .wildlife-frame i:nth-child(2) {inset:0 0 auto auto;transform:rotate(90deg)}
 .wildlife-frame i:nth-child(3) {inset:auto 0 0 auto;transform:rotate(180deg)}
 .wildlife-frame i:nth-child(4) {inset:auto auto 0 0;transform:rotate(270deg)}
-.wildlife:is([data-kind=fishing],[data-taken=yes]) .wildlife-frame {visibility:hidden}
+.wildlife[data-taken=yes] .wildlife-frame {visibility:hidden}
 .wildlife[data-framed=yes] .wildlife-frame i {border-color:#ffda57}
-.wildlife[data-kind=birds][data-phase=outro] .wildlife-album {
+.wildlife[data-phase=outro] .wildlife-album {
   right:50%;transform:translateX(50%);top:22%;gap:1.1em;
 }
-.wildlife[data-kind=birds][data-phase=outro] .wildlife-album>div {
+.wildlife[data-phase=outro] .wildlife-album>div {
   width:min(27vw,40vh);border-width:.38em .38em 1.96em;aspect-ratio:1.15;transform:rotate(-4deg);
 }
-.wildlife[data-kind=birds][data-phase=outro] .wildlife-album>div:nth-child(2) {transform:rotate(3deg)}
-.wildlife[data-kind=birds][data-phase=outro] .wildlife-album>div:nth-child(3) {transform:rotate(-1deg)}
+.wildlife[data-phase=outro] .wildlife-album>div:nth-child(2) {transform:rotate(3deg)}
+.wildlife[data-phase=outro] .wildlife-album>div:nth-child(3) {transform:rotate(-1deg)}
 .wildlife-album span {display:none}
-.wildlife[data-kind=birds][data-phase=outro] .wildlife-album span {
+.wildlife[data-phase=outro] .wildlife-album span {
   display:block;position:absolute;bottom:-1.24em;left:0;right:0;text-align:center;color:var(--navy);font:italic 800 1.3em/1 var(--display);
 }
 @media (max-height:610px) {

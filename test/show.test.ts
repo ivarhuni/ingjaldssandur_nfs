@@ -6,7 +6,7 @@ import { Race } from '../src/race'
 import { coursePieces } from '../src/set-piece-director'
 import { AnyPress } from '../src/show/any-press'
 import { Arrival, greatest, lookout } from '../src/show/arrival'
-import { Cutter, through } from '../src/show/camera-moves'
+import { Cutter, beside, homeFilm, rolls, through } from '../src/show/camera-moves'
 import { Finale, placed } from '../src/show/finale'
 import { blip, packRpm, packThrottle, waitingRpm } from '../src/show/pack-revs'
 import { podiumSpot } from '../src/show/podium-spot'
@@ -120,16 +120,83 @@ test('the finish show never touches the race that was driven', () => {
       show.cues.forEach(c => cues.add(c))
       if (scenes.at(-1) !== show.scene) scenes.push(show.scene)
       assert.ok(finite(cam.position) && Number.isFinite(cam.fov), show.scene)
+      assert.ok(cars.every(c => c.lamps.emission.y === 1), 'nobody blinks his headlights')
     }
     assert.deepEqual(scenes, ['line', 'wheel', 'spin', 'podium'])
     // No horns over the finish: the owner found them noisy (23 December 2026).
     for (const cue of ['line', 'shell', 'open', 'spin', 'podium', 'paper']) assert.ok(cues.has(cue), cue)
     assert.equal(facts(), before)
-    show.release()
-    for (const c of cars) assert.equal(c.lamps.emission.y, 1, 'the headlights are as bright as before')
     art.reset()
     assert.ok(art.root.children.every(c => c === art.start.root || !c.visible || c.children.every(x => !x.visible)), 'a sleeping show draws nothing but the lamps at the line')
   }
+})
+
+// Where a lens stands and how much of the picture the whole machine takes, seen from the machine.
+const whole = (r: { halfWidth: number, halfLength: number }, fov: number, aspect: number, eye: T.Vector3, target: T.Vector3) => {
+  const lens = new T.PerspectiveCamera(fov, aspect, .1, 100), corner = new T.Vector3()
+  lens.position.copy(eye)
+  lens.lookAt(target)
+  lens.updateMatrixWorld()
+  let wide = 0, high = 0
+  for (let k = 0; k < 8; k++) {
+    corner.set(k & 1 ? r.halfWidth : -r.halfWidth, k & 2 ? 1.5 : 0, k & 4 ? r.halfLength : -r.halfLength).project(lens)
+    wide = Math.max(wide, Math.abs(corner.x))
+    high = Math.max(high, Math.abs(corner.y))
+  }
+  return { wide, high, off: Math.hypot(Math.max(0, Math.abs(eye.x) - r.halfWidth), Math.max(0, Math.abs(eye.z) - r.halfLength)) }
+}
+const garaged = garage.map(c => new Race(racingTracks[0], c, makeTune(c), false, 'rookie').player)
+
+test('rolling out, the lens stands three metres off and has the whole car in the picture', () => {
+  const eye = new T.Vector3(), target = new T.Vector3()
+  for (const r of garaged) for (const aspect of [1.54, 1.78, 2.33]) for (const side of [-1, 1]) for (let u = 0; u <= 1; u += .1) {
+    const fov = beside(r, side, u, aspect, eye, target), { wide, high, off } = whole(r, fov, aspect, eye, target)
+    assert.ok(fov > 20 && fov < 74, r.car.id + ' ' + fov)
+    assert.ok(off >= 3 - 1e-6)
+    assert.ok(wide < .92 && high < .84, r.car.id + ' is cut')
+    assert.ok(wide > .3 || high > .3, 'and it is no toy in the distance')
+  }
+})
+
+test('who is home first sees his own machine, whole and from all round, for as long as he waits', () => {
+  const eye = new T.Vector3(), target = new T.Vector3(), before = new T.Vector3()
+  for (const r of garaged) for (const aspect of [.89, 1.78, 3.5]) for (const side of [-1, 1]) {
+    let low = Infinity, front = 0, last = 0
+    for (let t = 0; t < 40; t += 1 / 30) {
+      const fov = homeFilm(r, side, t, aspect, eye, target), { wide, high, off } = whole(r, fov, aspect, eye, target)
+      assert.ok(wide < .95 && high < .9 && off >= 2.9, r.car.id + ' at ' + t.toFixed(1) + ': ' + [wide, high, off].map(n => n.toFixed(2)))
+      if (t) assert.ok(before.distanceTo(eye) < .12 && Math.abs(fov - last) < 1.5, 'no jump at ' + t.toFixed(2))
+      before.copy(eye)
+      last = fov
+      low = Math.min(low, eye.y)
+      if (t > rolls) front = Math.min(front, eye.z)
+    }
+    assert.ok(low > .9 && front < -3)
+  }
+})
+
+test('the podium that comes back after a replay is the one that was left: no paper, no shell', () => {
+  const track = racingTracks[0], r = race(track), art = new ShowArt(track, 'day', false), cars = r.racers.map(car), cam = new T.PerspectiveCamera(60, 1.6)
+  r.racers.forEach((racer, i) => { racer.distance = track.length * track.laps + 1 - i * 9 })
+  const show = new Finale({ race: r, own: [0], height: land(track), sun: sun(track), art }), cues: string[] = []
+  show.settle()
+  for (let k = 0; k < 60 * 8; k++) {
+    show.step(1 / 60)
+    show.pose(cars)
+    show.aim(cam, 1 / 60)
+    art.update(1 / 60, cam, show.state, cars, 720, true)
+    cues.push(...show.cues)
+  }
+  assert.equal(show.scene, 'podium')
+  assert.deepEqual(cues, [])
+  // And behind the results the page stands still: no fountain, and a lens that rests.
+  const rest = cam.position.clone()
+  show.step(3)
+  show.aim(cam, 3)
+  art.update(1 / 60, cam, show.state, cars, 720, true)
+  assert.ok(cam.position.distanceTo(rest) < 1e-6)
+  assert.ok(!art.root.getObjectByName('Spark fountains')!.visible, 'the fountains have ended with the party')
+  art.reset()
 })
 
 test('the podium takes the first three in the order they came', () => {
@@ -183,6 +250,7 @@ test('the start throws its dust and sparks once, and a kept valley can start aga
     }
     assert.ok(dusty > 60 && dusty < 60 * 4.5, 'dust for ' + dusty / 60 + ' s')
     art.reset()
-    assert.ok(!art.dust.mesh.visible && !art.start.root.children.at(-1)!.visible)
+    assert.ok(!art.dust.mesh.visible)
+    assert.deepEqual(art.start.root.children.map(c => c.name), ['Start steel', 'Start drums', 'Start lamps'], 'the lamps shine and paint nothing on the road')
   }
 })

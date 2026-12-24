@@ -39,9 +39,10 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   const gate = async(name, setup, run)=>{
     await setup()
     let result = await frameGate(page, name, run)
-    if(result.over20) {
+    // A stutter of the menu's own comes every time; a frame lost to another program on this Mac does not.
+    for(let again=1; result.over20 && again<=3; again++) {
       await setup()
-      result = await frameGate(page, name+' (rerun)', run)
+      result = await frameGate(page, name+' (rerun '+again+')', run)
     }
     if(result.over20) gateFailures.push(name+' '+JSON.stringify(result))
   }

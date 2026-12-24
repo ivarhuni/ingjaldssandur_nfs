@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { limb, type P, type SkinRig } from './cast-kit'
 import { Body, mixed, sides, signOf, type CastJoint, type Side } from './cast-body'
-import { bathing, looks, workWear, type CastId, type Dress, type Look } from './cast-people'
+import { looks, workWear, type CastId, type Dress, type Look } from './cast-people'
 
 // The poser. A pose is a plain description of one instant, so a cutscene can
 // seek, pause and skip. Hands and feet are placed and the limbs follow.
@@ -89,8 +89,7 @@ export class CastFigure {
   constructor(readonly id:CastId|Look,material:T.Material,private readonly options:{legs?:boolean,dress?:Dress,hat?:number}={}) {
     const look=this.look=typeof id==='string'?looks[id]:id, work=options.dress==='work', body=this.body()
     body.neck(look.skin,(look.build.limb??1)>1.15?1.4:1)
-    if(options.dress==='bath')bathing(body,look)
-    else look.clothes(body)
+    look.clothes(body)
     body.hands(look.skin.base,mixed(look.skin.base,look.skin.mid,.3))
     body.inHead(()=>{
       look.head(body)

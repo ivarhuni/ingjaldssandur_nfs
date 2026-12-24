@@ -94,17 +94,6 @@ export const poses={
     p.pitch=-.22
     return p
   },
-  /** On the floor of a basket or a blanket, one arm over the edge and waving. */
-  sit(who:HeroId,t:number):HeroPose {
-    const p=blank(who,t,'grin'), k=who==='aron'?0:1.4
-    arm(p,0,.55,.70+.20*Math.sin(t*7+k),.22,{fingers:[.3,1,.1]})
-    arm(p,1,.42,-.42,.55,{curl:fist,fingers:[.1,-.2,1],palm:[0,-1,0]})
-    p.seat=1
-    p.seatWeight=1
-    p.boots=[.55+.45*Math.sin(t*5+k),.55-.45*Math.sin(t*5+k)]
-    p.yaw=.5*Math.sin(t*1.2+k)
-    return p
-  },
   /** Feet first into the grass: deep into the knees and up again. */
   land(who:HeroId,t:number,since:number):HeroPose {
     const p=blank(who,t,'grin'), deep=since<0?.25:Math.exp(-3.2*since)*Math.abs(Math.cos(since*7.5))
@@ -188,34 +177,19 @@ export function joy(who:HeroId,t:number) {
   return k*Math.max(first,.7*last)
 }
 
-const v=new T.Vector3(), upright=new T.Quaternion(), own=new T.Quaternion(), upMe=new T.Vector3(0,1,0), acrossMe=new T.Vector3(1,0,0)
+const v=new T.Vector3(), upright=new T.Quaternion()
 /** One of the two at a place in the air. */
 export class Flyer {
   readonly contact?:T.Object3D
-  /** How far into a turn of his own he is, 0 to 1, and whether it goes head over heels or round like a top. */
-  round=0
-  flips=false
-  /** Mouth wide open for something that comes from above, 0 to 1. */
-  gape=0
-  private nod=0
   constructor(readonly hero:Hero,readonly who:HeroId){this.contact=hero.rig.getObjectByName('Contact')}
   /** The middle of his hips goes to a place, turned as asked. */
   hang(at:T.Vector3,turn:T.Quaternion,pose:HeroPose) {
     const {rig}=this.hero, s=rig.scale.y
     this.hero.bust(false)
-    if(this.gape>0) {
-      const k=this.gape
-      pose.yaw*=1-.8*k;pose.pitch-=.30*k
-      if(k>.4){pose.face='oh';pose.brows=[1,1]}
-    }
     this.hero.apply(pose)
-    this.nod=pose.pitch+pose.lean
     if(this.contact)this.contact.visible=false
     rig.quaternion.copy(turn)
-    if(this.round>0)rig.quaternion.multiply(this.flips?own.setFromAxisAngle(acrossMe,-this.round*Math.PI*2):own.setFromAxisAngle(upMe,this.round*Math.PI*2))
     rig.position.copy(at).add(v.set(0,-(hips[this.who]-pose.drop*.01)*s,0).applyQuaternion(rig.quaternion))
-    // Out of a basket he has to jump first.
-    if(this.flips)rig.position.y+=3.6*this.round*(1-this.round)
     rig.visible=true
   }
   /** Only head, chest and arms, with the eyes at a place: in a cockpit. */
@@ -235,13 +209,11 @@ export class Flyer {
     this.hero.apply(pose)
     if(this.contact)this.contact.visible=true
     rig.scale.setScalar(1)
-    rig.quaternion.copy(upright.setFromAxisAngle(v.set(0,1,0),yaw+this.round*Math.PI*2))
-    rig.position.set(x,y+1.5*this.round*(1-this.round),z)
+    rig.quaternion.copy(upright.setFromAxisAngle(v.set(0,1,0),yaw))
+    rig.position.set(x,y,z)
     rig.visible=true
   }
   hide(){this.hero.rig.visible=false}
-  /** Where his mouth is, however he is turned. */
-  mouth(out:T.Vector3){const {rig}=this.hero, y=.035, z=.115, s=Math.sin(this.nod), c=Math.cos(this.nod);return out.set(0,builds[this.who].neck*.01+y*c-z*s,y*s+z*c).multiplyScalar(rig.scale.y).applyQuaternion(rig.quaternion).add(rig.position)}
   get rig(){return this.hero.rig}
 }
 export class CrashCast {
@@ -251,5 +223,5 @@ export class CrashCast {
   readonly both=[this.aron,this.joi] as const
   constructor(){this.pair.root.name='Crash | the two of them';this.pair.root.visible=false}
   get root(){return this.pair.root}
-  reset(){for(const f of this.both){f.rig.scale.setScalar(1);f.round=f.gape=0;f.hide()}}
+  reset(){for(const f of this.both){f.rig.scale.setScalar(1);f.hide()}}
 }

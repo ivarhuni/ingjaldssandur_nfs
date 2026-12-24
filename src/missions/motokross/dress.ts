@@ -1,22 +1,18 @@
 import * as T from 'three'
-import { Flames } from '../../flames'
-import { GlowLights } from '../../glow-lights'
 import { activeGraphics } from '../../graphics'
-import { lampField } from '../../lamp-field'
 import { libraryMaterial, metreUV } from '../../material-library'
 import { parkedMassey } from '../../parked-massey'
 import { makeRoadMachine } from '../../roadworks-machines'
 import { bankAt, banks, curveAt, jumps, lapLength, nearest, origin, shoulder, spotAt, tunnel, type Pit } from './course'
 import { solidMaterial, type Team } from './bikes'
-import { look, Solid, type V } from './solid-kit'
+import { look, Solid } from './solid-kit'
 
 // Everything the road crew has put up round the track: two diggers that hold the
 // arch, a gate that falls, a tunnel of tyres, a digger whose arm swings under a
-// jump, straw, flags, boards, light towers, and flames for the evening.
+// jump, straw, flags, boards and light towers.
 
 const spot = { x: 0, z: 0, fx: 0, fz: 0 }
-const m = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), s3 = new T.Vector3(), Y = new T.Vector3(0, 1, 0)
-const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
+const q = new T.Quaternion(), p = new T.Vector3(), s3 = new T.Vector3(), Y = new T.Vector3(0, 1, 0)
 const crew: Team = { first: 0xf08a14, second: 0xf4f5f3, number: '', name: '' }
 /** Turned so that -z looks along the track there. */
 const headingAt = (s: number, lat: number) => { spotAt(s, lat, spot); return Math.atan2(-spot.fx, -spot.fz) }
@@ -78,61 +74,26 @@ export class Dress {
   private readonly digger = makeRoadMachine('wheeled')
   private readonly arms: { boom: T.Object3D, stick: T.Object3D, scoop: T.Object3D, swivel: T.Object3D }[] = []
   private readonly machines = [makeRoadMachine('tracked'), makeRoadMachine('tracked')]
-  private readonly flames?: Flames
-  private readonly glow?: GlowLights
-  private readonly jets: { x: number, y: number, z: number, s: number, side: number }[] = []
-  private readonly lampGlass: T.MeshStandardMaterial
-  private readonly fires: number[] = []
   /** 1 shut, 0 lying on the ground. */
   gate = 1
   private fall = 0
-  /** 1: the digger under the jump waves to everybody. */
-  wave = 0
   /** 0 to 1: how high the arm under the jump stands. */
   reach = 0
-  /** 0 to 1: raised for the show. */
-  lift = 0
-  /** How bright the towers burn. */
-  power = 0
-  readonly towers: V[] = []
-  /** Where each of them throws its light on the lane. */
-  private readonly pools: V[] = []
   /** Where nobody else may stand. */
   readonly keep: { x: number, z: number, r: number }[] = []
 
-  constructor(private readonly pit: Pit, map: T.Texture, private readonly night: boolean) {
+  constructor(private readonly pit: Pit, map: T.Texture) {
     this.root.name = 'Motocross · what the crew put up'
     const fine = activeGraphics().model === 'high'
-    this.lampGlass = new T.MeshStandardMaterial({ name: 'Floodlight glass', color: 0xe8eef2, roughness: .15, emissive: 0xfff0d2, emissiveIntensity: 0 })
     this.start(map)
     this.tyres(fine)
     this.digs()
-    this.straw(fine)
+    this.straw()
+    this.rope(map)
     this.flags()
     this.posters()
     this.lights(map)
     this.tractors()
-    if (night) {
-      this.flames = new Flames(28, 'Motocross flames', 'flames')
-      this.root.add(this.flames.mesh)
-      this.glow = new GlowLights()
-      this.glow.night = true
-      this.root.add(this.glow.mesh)
-      this.burn(0, true)
-    }
-    for (const j of jumps) if (j.big > .45) for (const side of [-1, 1]) {
-      spotAt(j.lip - .4, side * 6.5, spot)
-      this.jets.push({ x: spot.x, y: pit.height(j.lip - .4, side * 6.5), z: spot.z, s: j.lip, side })
-    }
-    this.fires = this.jets.map(() => 0)
-    if (this.jets.length) {
-      const g = new Solid()
-      g.tube(look(0x1a1c20, .5, .6), [[0, -.3, 0], [0, .62, 0]], .11, { sides: 12 })
-      g.tube(look(0xc9a13a, .3, .9), [[0, .60, 0], [0, .72, 0]], .13, { sides: 12 })
-      g.block(look(0xd8231f, .4), [0, .12, .20], [.30, .40, .22])
-      const mesh = many('Flame pots', g.geometry(), solidMaterial(map, 'Flame pots', false, { team: crew, state: new T.Vector4() }), this.jets.map(j => new T.Matrix4().makeTranslation(j.x, j.y, j.z)))
-      this.root.add(mesh)
-    }
     this.root.traverse(o => { o.updateMatrix() })
   }
 
@@ -196,19 +157,18 @@ export class Dress {
   }
 
   private tyres(fine: boolean) {
-    const g = new Solid(), rubber = look(0x1b1b1d, .88), R = .52, w = .15, sides = fine ? 20 : 12
+    const g = new Solid(), rubber = look(0x655c53, .92), R = .52, w = .15, sides = fine ? 20 : 12
     g.turned(rubber, [0, 0, 0], [[-w * .7, .30], [-w, .36], [-w, .45], [-w * .72, R], [w * .72, R], [w, .45], [w, .36], [w * .7, .30], [-w * .7, .30]], { sides, soft: true })
-    const list: T.Matrix4[] = [], tints: T.Color[] = [], radius = 5.75, n = 17, gap = fine ? .60 : 1.2
+    const list: T.Matrix4[] = [], tints: T.Color[] = [], radius = 5.75, n = 17, gap = fine ? .95 : 1.2
     const turn = new T.Quaternion(), flat = new T.Quaternion()
     let ring = 0
     for (let s = tunnel[0]; s <= tunnel[1]; s += gap, ring++) for (let i = 0; i < n; i++) {
-      const a = Math.PI * (i + .5 + (ring % 2 ? .0 : .5) - .25) / n, lat = radius * Math.cos(a), up = radius * .92 * Math.sin(a) - .1, near = clamp(lat, -shoulder, shoulder)
+      const a = Math.PI * (i + .5 + (ring % 2 ? .0 : .5) - .25) / n, lat = radius * Math.cos(a), up = radius * .92 * Math.sin(a) - .1
       spotAt(s, lat, spot)
       turn.setFromAxisAngle(Y, headingAt(s, lat) + Math.PI / 2)
       flat.setFromAxisAngle(p.set(0, 0, 1), .06 * Math.sin(i * 5 + ring * 3))
       list.push(new T.Matrix4().compose(p.set(spot.x, this.pit.floor(s) + up, spot.z), turn.clone().multiply(flat), s3.setScalar(1)))
-      tints.push(new T.Color(ring % 6 === 0 ? 0xf2f3f0 : ring % 6 === 3 ? 0xe8501e : 0xffffff).multiplyScalar(ring % 3 === 0 ? 5.5 : 1))
-      void near
+      tints.push(new T.Color(ring % 6 === 0 ? 0xf2f3f0 : ring % 6 === 3 ? 0xe8501e : 0xffffff).multiplyScalar(ring % 3 === 0 ? 2.4 : 1))
     }
     const material = new T.MeshStandardMaterial({ name: 'Tunnel tyres', vertexColors: true, roughness: .86 })
     const mesh = many('Tunnel of tyres', g.geometry(), material, list)
@@ -228,7 +188,7 @@ export class Dress {
     this.arms.push(this.armOf(root))
   }
 
-  private straw(fine: boolean) {
+  private straw() {
     const list: T.Matrix4[] = [], g = metreUV(new T.BoxGeometry(1.15, .46, .52)), lot = (n: number) => { const v = Math.sin(n * 91.7) * 43758.5; return v - Math.floor(v) }
     const put = (x: number, y: number, z: number, yaw: number) => list.push(new T.Matrix4().compose(p.set(x, y, z), q.setFromAxisAngle(Y, yaw), s3.set(.94 + .12 * lot(list.length), .95 + .1 * lot(list.length + 7), 1)))
     // The inside of every bend, two high.
@@ -250,7 +210,23 @@ export class Dress {
     }
     const mesh = many('Straw bales', g, libraryMaterial('hay'), list, true)
     this.root.add(mesh)
-    void fine
+  }
+
+  /** Poles with two ropes, all along before the people. */
+  private rope(map: T.Texture) {
+    const g = new Solid(), pole = look(0xffffff, .5, 0, 1), line = look(0xf2f3f2, .7), foot: [number, number, number][] = []
+    for (const [a, b, v, high] of banks) for (const side of high > 1.2 ? [-1, 1] : [v < -50 ? 1 : -1]) {
+      foot.length = 0
+      for (let u = a; u <= b; u += 2.8) {
+        const x = origin.x + v + side * (high > 1.2 ? 3.5 : 2.2), z = origin.z - u, last = foot.at(-1)
+        if (this.pit.brook(x, z) < 9.5 || nearest(x, z).away < shoulder + .8 || this.keep.some(k => (k.x - x) ** 2 + (k.z - z) ** 2 < (k.r - 1) ** 2)) { foot.length = 0; continue }
+        const y = this.pit.outfield(x, z)
+        g.tube(pole, [[x, y - .2, z], [x, y + 1.02, z]], .028, { sides: 6 })
+        if (last) for (const up of [.55, .95]) g.tube(line, [[last[0], last[1] + up, last[2]], [(last[0] + x) / 2, (last[1] + y) / 2 + up - .07, (last[2] + z) / 2], [x, y + up, z]], .014, { sides: 4, steps: 4, caps: false })
+        foot.push([x, y, z])
+      }
+    }
+    this.root.add(painted(g, 'Rope before the people', map))
   }
 
   private flags() {
@@ -279,7 +255,8 @@ export class Dress {
       tints.push(new T.Color(tones[Math.floor(s / 7) % tones.length]))
     }
     for (const j of jumps) for (const side of [-1, 1]) for (const d of j.big > .6 ? [-9, -4.5, 0] : [-5, 0]) at(j.lip + d, side * (shoulder + 1.0))
-    for (let s = 18; s < 40; s += 7) for (const side of [-1, 1]) at(s, side * (shoulder + 1.0))
+    // None on the left at 32 metres: there the medal hangs on the last page.
+    for (let s = 18; s < 40; s += 7) for (const side of [-1, 1]) if (s !== 32 || side > 0) at(s, side * (shoulder + 1.0))
     const mesh = many('Sail flags', shape, material, list, true)
     tints.forEach((c, i) => mesh.setColorAt(i, c))
     this.root.add(mesh)
@@ -291,7 +268,7 @@ export class Dress {
 
   /** Boards along the outside of the bends and the long straights. */
   private posters() {
-    const list: T.Matrix4[] = [], which: number[] = [], g = new T.BoxGeometry(4.2, .92, .05), uv = g.attributes.uv
+    const list: T.Matrix4[] = [], which: number[] = [], g = new T.BoxGeometry(4.2, .92, .05)
     let k = 0
     const at = (s: number, lat: number, lift: number) => {
       spotAt(s, lat, spot)
@@ -304,7 +281,6 @@ export class Dress {
       if (Math.abs(b) > .55) { if (Math.floor(s / 5) % 2 === 0) at(s, -Math.sign(b) * (shoulder + .8), .62) }
     }
     for (const s of [20, 26, 32, 104, 109, 226, 232, 238, 258, 264, 530, 536, 555, 566, 600, 606, 612, 722, 728]) for (const side of [-1, 1]) at(s, side * (shoulder + 1.5), .55)
-    void uv
     const material = new T.MeshStandardMaterial({ name: 'Boards along the track', map: this.boardMap ??= boards(), roughness: .6 })
     material.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float word;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.y = 1. - (word + 1. - vMapUv.y)/8.;')
@@ -330,15 +306,12 @@ export class Dress {
       const x = spot.x, z = spot.z, y = this.pit.outfield(x, z)
       if (this.pit.brook(x, z) < 8) return
       list.push(new T.Matrix4().compose(p.set(x, y, z), q.setFromAxisAngle(Y, headingAt(s, lat) + (lat > 0 ? -Math.PI / 2 : Math.PI / 2) + Math.PI), s3.setScalar(1)))
-      this.towers.push([x, y + 7, z])
-      spotAt(s, lat * .22, spot)
-      this.pools.push([spot.x, this.pit.floor(s) + 5.2, spot.z])
       this.keep.push({ x, z, r: 1.4 })
     }
     for (const j of jumps) at(j.lip + 6, (j.lip * 7) % 2 > 1 ? 12.6 : -12.6)
     for (const s of [30, 172, 219, 345, 437, 505, 575, 660, 700, 755]) at(s, s % 2 ? 12.4 : -12.4)
     this.root.add(many('Light towers', g.geometry(), solidMaterial(map, 'Light towers', false, { team: crew, state: new T.Vector4() }), list))
-    const lamps = many('Floodlights', glass.geometry(), this.lampGlass, list, false)
+    const lamps = many('Floodlights', glass.geometry(), new T.MeshStandardMaterial({ name: 'Floodlight glass', color: 0xe8eef2, roughness: .15 }), list, false)
     this.root.add(lamps)
   }
 
@@ -358,7 +331,7 @@ export class Dress {
   drop() { this.fall = Math.max(this.fall, .01) }
   stand() { this.fall = 0; this.gate = 1 }
 
-  update(dt: number, time: number, hero: { s: number, vs: number }, eye: T.Vector3) {
+  update(dt: number, time: number, hero: { s: number }) {
     this.wind.value += dt
     if (this.fall > 0 && this.gate > 0) { this.fall += dt * 9; this.gate = Math.max(0, this.gate - this.fall * dt) }
     // Falls away from them, forward.
@@ -372,51 +345,11 @@ export class Dress {
       boom.rotation.x = pose.boom; stick.rotation.x = pose.stick; scoop.rotation.x = -.9 - pose.boom - pose.stick
     })
     const d = ((diggerAt.s - hero.s) % lapLength + lapLength) % lapLength
-    this.reach += ((this.wave ? .5 + .5 * Math.sin(time * 5) : d < 46 || d > lapLength - 6 ? .5 + .5 * Math.sin(time * 2.4) : .1) - this.reach) * Math.min(1, dt * 3)
+    this.reach += ((d < 46 || d > lapLength - 6 ? .5 + .5 * Math.sin(time * 2.4) : .1) - this.reach) * Math.min(1, dt * 3)
     this.digger.update(dt, 0, 0, 0, 1, { legs: 1 })
     const arm = this.arms[2]
     arm.swivel.rotation.y = .10 * Math.sin(time * .9)
-    const pose = armTo(5.15 - 1.2 * this.lift, 1.75 + .75 * this.reach + 2.5 * this.lift)
+    const pose = armTo(5.15, 1.75 + .75 * this.reach)
     arm.boom.rotation.x = pose.boom; arm.stick.rotation.x = pose.stick; arm.scoop.rotation.x = -.5 - pose.boom - pose.stick + .5 * Math.sin(time * 3.1) * this.reach
-    this.flicker = Math.max(0, this.flicker - dt)
-    this.lampGlass.emissiveIntensity = 5 * this.power * (this.flicker > 0 && Math.sin(this.wind.value * 50) < .2 ? .1 : 1)
-    if (this.night) this.burn(dt, false, eye)
   }
-  /** The pots beside a jump go up. */
-  fire(s: number, strong = 1) { this.jets.forEach((j, i) => { if (Math.abs(j.s - s) < 3) this.fires[i] = Math.max(this.fires[i] ?? 0, strong) }) }
-  /** How high the pots burn when nobody jumps. */
-  embers = .16
-  private readonly from = new T.Vector3()
-  private readonly way = new T.Vector3()
-  private burn(dt: number, warm: boolean, eye?: T.Vector3) {
-    const { flames } = this
-    if (!flames) return
-    flames.seconds.value += dt
-    flames.begin()
-    this.glow?.begin()
-    if (eye) this.shine(eye)
-    this.jets.forEach((j, i) => {
-      const f = this.fires[i] = Math.max(this.embers, (this.fires[i] ?? 0) - dt * .75), t = flames.seconds.value
-      const tall = 5.2 * f + .25 * Math.sin(t * 19 + i * 3) * f
-      flames.burn(this.from.set(j.x, j.y + .70, j.z), this.way.set(.07 * Math.sin(t * 3 + i), 1, .07 * Math.cos(t * 2.3 + i)).normalize(), tall, .20 + .30 * f, 0xff7a1c, .55 + .8 * f, { lot: i * 7, ragged: 1.4, white: .5 })
-      lampField.add(j.x, j.y + 1 + tall * .4, j.z, 9 + 9 * f, 0xff8a3a, 1.2 + 5 * f)
-      this.glow?.add(j.x, j.y + 1 + tall * .4, j.z, 9 + 9 * f, 0xff8a3a, .8 + 2.2 * f, false)
-    })
-    flames.end(warm)
-    this.glow?.end(warm)
-  }
-  /** The towers near the lens light the lane, each as bright as it burns just now. */
-  private shine(eye: T.Vector3) {
-    this.towers.forEach(([x, y, z], i) => {
-      const lit = this.lit(i)
-      if (lit < .02 || (x - eye.x) ** 2 + (z - eye.z) ** 2 > 88 ** 2) return
-      const [px, py, pz] = this.pools[i]
-      lampField.add(px, py, pz, 38, 0xffe3b4, 5.5 * lit)
-      this.glow?.add(x, y, z, 5, 0xffe6bd, 1.1 * lit, false)
-    })
-  }
-  /** They come on one by one, and stutter when they go. */
-  private lit(i: number) { const n = this.towers.length, on = clamp(this.power * (n + 2) - i); return on * (this.flicker > 0 ? (Math.sin(this.wind.value * (40 + i * 3)) > .2 ? 1 : .1) : 1) }
-  flicker = 0
 }
-void clamp; void m

@@ -39,7 +39,7 @@ export function gravelRoad(track: Track, light: SkyLight, parts: RoadParts) {
       gateSpan: {value: parts.gateSpan}, rainTime: rain ?? {value: 0},
     })
     if (mirror) Object.assign(shader.uniforms, {paintedSky: {value: mirror.sky}, ridgeAngles: {value: mirror.ridge}, roadStation: mirror.station})
-    if (lights) Object.assign(shader.uniforms, {carFront: {value: lights.front}, carRear: {value: lights.rear}, carJet: {value: lights.jet}, carBody: {value: lights.body}, carEmission: {value: lights.emission}})
+    if (lights) Object.assign(shader.uniforms, {carFront: {value: lights.front}, carRear: {value: lights.rear}, carJet: {value: lights.jet}, carBody: {value: lights.body}, carEmission: {value: lights.emission}, carGlare: lights.glare})
     shader.vertexShader = `attribute vec4 road;
       varying vec4 vRoad;
       varying vec3 vGround;

@@ -1,5 +1,6 @@
 import type { Soundtrack } from './audio'
 import type { KitHouse } from './mission-kit'
+import type { Flavour } from './mission-win'
 import type { Wipe } from './mission-wipes'
 import type { MissionCard, MissionGroup } from './missions/mission'
 import type { Stage } from './stage'
@@ -16,10 +17,13 @@ const kinds:Readonly<Record<Exclude<AtlasId,'year'>|StoryId,MissionGroup>>={
   quad:'race',six:'race',rally:'race',sled:'winter',snowmobile:'winter',plough:'winter',christmas:'winter',feed:'winter',bonfire:'surprise',
   sheep:'farm',mow:'farm',rake:'farm',bale:'farm',wrap:'farm',
 }
-/** Once, as the ending of a page begins. Every other change of place on these pages is a short dissolve. */
+/** Once, as the ending of a page begins. Every other change of place on the pages is a short dissolve. */
 export const pageWipes:Partial<Readonly<Record<StoryId,Wipe>>>={sheep:'dust',mow:'dust',rake:'dust',bale:'bale',wrap:'bale'}
+/** Who stands there at the end, where it is not the family of its kind: first the one it was done for. At the end of the quad Adda is at her pen already. */
+const guests:Partial<Readonly<Record<AtlasId,Flavour['who']>>>={christmas:['betty','arelia','gudni'],
+  six:['gummi','gauja','halli'],sled:['kristjan','gauja','halli']}
 /** They tell their own arrival, or play on a page that has no landscape. */
-const own:readonly string[]=['bakery','heli','plane','haywing','shepherd','roadworks','plough','quad','sled']
+const own:readonly string[]=['fishing','bakery','heli','plane','haywing','shepherd','roadworks','plough','quad','sled']
 
 export interface HouseOptions {
   card?:MissionCard
@@ -39,18 +43,21 @@ export interface HouseOptions {
   finished:NonNullable<KitHouse['card']>
 }
 /** What is drawn on the medal: the card's own picture, that of the page, or the pin of the map. */
-export const housePicture=(card:MissionCard|undefined,id:AtlasId,page?:StoryId)=>card?card.picture?.():page?storyIcon(page):id==='year'?undefined:atlasPicture(id)
+export const housePicture=(card:MissionCard|undefined,id:AtlasId,page?:StoryId)=>card?card.picture?.():page?'<g color="#fff1cf">'+storyIcon(page)+'</g>':id==='year'?undefined:atlasPicture(id)
 
 export function kitHouse({card,id,page,travelling,ride,winter,title,pair,filmed,stage,audio,won,finished}:HouseOptions):KitHouse {
   const old=page??(id==='year'?undefined:id), group=card?.group??(old&&!travelling&&!ride?kinds[old]:winter?'winter':'race')
   return {
     id:card?.id??old??'drive',title,group,pair,won,card:finished,
     picture:housePicture(card,id,page),
-    flavour:page&&pageWipes[page]?{wipes:[pageWipes[page]!,'fade'],dissolve:true}:undefined,
+    // The race's own enamel is near black, and the road ends in the low sun: there the medal is red. By the river they keep on what they fished in.
+    flavour:page?{wipes:pageWipes[page]?[pageWipes[page]!,'fade']:['fade'],dissolve:true,parked:true,...card?{}:{suit:page},...page==='rally'?{enamel:0xc0301f}:page==='bonfire'?{cocoa:true}:{}}:
+      old==='fishing'&&!travelling?{suit:'bale'}:guests[id]&&!travelling&&!ride?{who:guests[id],dissolve:true}:undefined,
     // A drive to a place ends at the place: nobody celebrates on the way.
     feast:!travelling,
     arrive:!card&&!travelling&&!ride&&!filmed&&!!old&&!own.includes(old),
-    idles:!!card,
+    // The pages of the book too. The drive between the visits and the borrowed rides know their own help.
+    idles:!!card||!!page,
     over:draw=>stage.over(draw),
     again:()=>stage.again(),
     sound:{

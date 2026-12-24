@@ -40,9 +40,9 @@ export const plate={ w:.164, h:.0615 }
 
 function dialsOf(d:DialDress):Dial[] {
   const speed:Scale={ top:d.top, step:40, parts:4, name:d.layout==='trio' || d.layout==='wide' ? undefined : 'km/h', label:v=>String(v) }, rev:Scale={ top:8, step:1, parts:4, hot:7, label:v=>String(v), name:d.layout==='wide' ? undefined : 'x1000' }
-  const tank:Scale={ top:4, step:1, parts:2, picture:'flame' }, warm:Scale={ top:4, step:1, parts:1, hot:3.4, picture:'warm' }
+  const tank:Scale={ top:4, step:1, parts:2, picture:'flame' }
   const of=(x:number,y:number,r:number,scale:Scale,read:Dial['read']):Dial=>({x,y,r,scale,read})
-  const kmh=(r:Reading)=>r.speed*3.6/d.top, rpm=(r:Reading)=>r.rpm/8000, nitro=(r:Reading)=>r.nitro, heat=(r:Reading)=>.40+.10*Math.min(1,r.speed/50)+(r.boost ? .16 : 0)
+  const kmh=(r:Reading)=>r.speed*3.6/d.top, rpm=(r:Reading)=>r.rpm/8000, nitro=(r:Reading)=>r.nitro
   if (d.layout==='trio') return [of(0,-.001,.0565,speed,kmh),of(-.103,-.004,.0425,rev,rpm),of(.103,-.004,.0425,tank,nitro)]
   if (d.layout==='wide') return [of(0,-.001,.0565,rev,rpm),of(-.103,-.004,.0425,speed,kmh),of(.103,-.004,.0425,tank,nitro)]
   if (d.layout==='low') return [of(-.082,-.002,.0545,speed,kmh),of(.082,-.002,.0545,rev,rpm)]

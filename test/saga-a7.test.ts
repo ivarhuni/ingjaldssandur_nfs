@@ -16,9 +16,10 @@ import { drivingSurface } from '../src/field-session'
 import { PipeSong, pipeDistance, pipeSong } from '../src/ghost-pipes'
 import { Inputs } from '../src/input'
 import { cupRounds, cupRace, RaceClock, neonCup } from '../src/neon-cup'
-import { AuroraRun, auroraDrive, auroraField, Companion, Greeting } from '../src/aurora-run'
+import { AuroraRun, calls, auroraDrive, auroraField, Companion, Greeting } from '../src/aurora-run'
 import { road624 } from '../src/road-624'
 import { beatsA7, rallyFinale } from '../src/saga-beats-a7'
+import { lampOrder, sagaCar } from '../src/saga-car'
 import { chaseView, framing } from '../src/story-chase'
 import { StoryPlay } from '../src/story-play'
 import { storyBook } from '../src/story-book'
@@ -150,11 +151,13 @@ test('the authored descent waits, handles recovery and lets the player reach the
   assert.ok(Math.abs(friend.distance-descentLength+2.2)<.01)
 })
 
-test('the one-pedal descent has a moving ghost, a two second bend, two calls, ten lights and one answer',()=>{
-  const run=new AuroraRun(context()),cues:string[]=[],calls:string[]=[]
+test('the one-pedal descent has a moving ghost, a two second bend, four calls, ten lights and one answer',()=>{
+  const run=new AuroraRun(context()),cues:string[]=[],said:{cue:string,at:number,until:number}[]=[]
+  let clock=0
   let side=0,slow=0,join=0,approach=0,reveal=0
   for(let i=0;i<6000&&run.race.player.finished===null;i++){
-    run.step(.1,{...pedal,kvitta:run.hello.open},c=>cues.push(c),l=>calls.push(l.cue))
+    clock+=.1
+    run.step(.1,{...pedal,kvitta:run.hello.open},c=>cues.push(c),l=>said.push({cue:l.cue,at:clock,until:clock+l.t+l.hold!}))
     const d=run.race.player.distance
     if(run.bend>=0&&run.bend<2)side++
     if(run.race.miniTurbo>0)slow++
@@ -172,7 +175,13 @@ test('the one-pedal descent has a moving ghost, a two second bend, two calls, te
   assert.ok(join>=bridge&&join<bridge+5)
   assert.ok(approach>=bridge-120&&approach<bridge-112)
   assert.ok(reveal>=22&&reveal<=24)
-  assert.deepEqual(calls,['s10-mid-4','s10-mid-5'])
+  assert.deepEqual(said.map(l=>l.cue),['s10-mid-4','rally-intro-1','s10-mid-5','rally-drive-2'])
+  said.forEach((l,i)=>assert.ok(l.until<(said[i+1]?.at??clock),l.cue+' is heard to its end'))
+  for(const {line} of calls){
+    assert.equal(storyVoiceClips[line.cue].text,line.is)
+    assert.equal(storyVoiceClips[line.cue].speaker,line.who)
+    assert.ok(storyVoiceClips[line.cue].duration<=line.hold!+.001,line.cue)
+  }
   assert.equal(cues.filter(c=>c.startsWith('horn')).length,11)
   assert.equal(cues.at(-1),'ghost-home')
 })
@@ -237,59 +246,21 @@ test('a split keyboard and a gamepad helper can each fire a pocket between physi
   }
 })
 
-test('the finale hook leaves a normal map rally completely alone',()=>{
-  const ctx=context(),end=ctx.end
-  const field={story:{},advance(){},dispose(){},update(){}}
-  const original=field.update
-  rallyFinale({field,ctx,mission:'rally',moment:'intro',step:0,say(){}})
-  assert.equal(field.update,original)
-  assert.equal(ctx.end,end)
-})
-
-test('only an immediate film handoff replaces the opening flag game with an 8 m/s launch',()=>{
-  for(const opening of ['s10-open',undefined]){
-    const ctx=context(),story=new StoryPlay(storyBook.find(c=>c.id==='rally')!,false)
-    Object.assign(ctx,{holdRally:true,sagaOpening:opening})
-    const run={...roadMark(0),speed:0}
-    const field={story,run,dispose(){},update(){},advance(){}}
-    rallyFinale({field,ctx,mission:'rally',moment:'intro',step:0,say(){}})
-    if(opening){
-      assert.equal(run.speed,8)
-      assert.equal(story.phase,'drive')
-      assert.equal(story.game,undefined)
-      assert.equal(story.goal.action,'gate')
-    }else{
-      story.enter(run as Parameters<typeof story.enter>[0])
-      assert.equal(story.game?.id,'rally')
-      assert.equal(run.speed,0)
-    }
-    field.dispose()
-  }
-})
-
-test('the helper seat still drives the last lamp shot after the story page has closed',()=>{
-  let gas=0,pedalReading=1,ended=0
-  const ctx=context(),model=makeVehicle(car,makeTune(car))
-  ctx.holdRally=true
-  ctx.heroPedals=()=>({aron:0,joi:pedalReading})
-  ctx.end=()=>{ended++}
-  const run={...roadMark(descentLength),speed:6,steer:0,braking:false,boosting:false,
-    update(_dt:number,input:Drive){gas=input.throttle}}
-  const field={story:{phase:'drive'},run,advance(){},dispose(){},update(_dt:number,_input:Drive){
-    ctx.draw(new Vector3(),new Vector3(),38,.1,model,6)
+test('the tenth page keeps its own ending, and says a word about the car only when it lights the last lamp',()=>{
+  const book=(open:readonly string[])=>{
+    const said:string[]=[],ended:string[]=[],ctx=context()
+    ctx.end=title=>{ended.push(title)}
+    for(const id of lampOrder)if(!open.includes(id))sagaCar.light(id)
+    const field={story:{},advance(){},dispose(){},update(){}},own=field.update
+    rallyFinale({field,ctx,mission:'rally',moment:'intro',step:0,say:cue=>said.push(cue)})
+    assert.equal(field.update,own)
     ctx.end('Sæból')
-  }}
-  rallyFinale({field,ctx,mission:'rally',moment:'intro',step:0,say(){}})
-  const silent={...pedal,throttle:0}
-  field.update(.1,silent)
-  field.update(.1,silent)
-  assert.ok(gas>0)
-  pedalReading=0
-  field.update(.1,silent)
-  assert.equal(gas,0)
-  for(let i=0;i<65;i++)field.update(.1,silent)
-  assert.equal(ended,1)
-  field.dispose()
+    assert.deepEqual(ended,['Sæból'])
+    return said
+  }
+  assert.deepEqual(book(['rally','sled']),[])
+  assert.deepEqual(book(['rally']),['s10-mid-1'])
+  assert.deepEqual(book([]),[],'played again it is nothing new')
 })
 
 test('both full fields stay live and holding brake can leave them only once',()=>{

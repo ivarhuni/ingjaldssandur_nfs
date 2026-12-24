@@ -244,8 +244,7 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
     await photo('standings-'+round)
     assert.match(await page.locator('.cup-results .retries').textContent(),/rookie · \d+:\d\d\.\d{3} · (Lead|Behind)/)
     assert.equal(await page.locator('.standings .me').count(),1)
-    // The whole field stands on one board. It climbs first, then rests.
-    await page.waitForFunction(()=>!document.querySelector('.award-board').hasAttribute('data-climbing'))
+    // The whole field stands on one board, every row in its place from the start.
     const standings = await page.locator('.standings [data-seat]').evaluateAll(rows=>rows.map(row=>({
       place:Number(row.querySelector('b').textContent),
       seat:Number(row.dataset.seat),

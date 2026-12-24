@@ -50,7 +50,7 @@ function studio() {
     return [light,{scene,sky}]
   }))
   const paint=hex=>new T.MeshStandardMaterial({color:hex,roughness:.8})
-  const hay=paint(0xd9b65a), dark=paint(0x23262d), steel=paint(0x9aa3ab), wood=paint(0x8a5f38), slate=paint(0x1f3a33), water=paint(0x4fb3c4), shell=paint(0xb8202c)
+  const hay=paint(0xd9b65a), dark=paint(0x23262d), steel=paint(0x9aa3ab), wood=paint(0x8a5f38), water=paint(0x4fb3c4), shell=paint(0xb8202c)
   const pairs=new Map()
   const heroes=suit=>{
     if(!pairs.has(suit)){pairs.set(suit,makeHeroes(suit))}

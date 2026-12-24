@@ -3,6 +3,9 @@ import { Make } from './bakery-make'
 import { carve, egg, melt, rod } from './bakery-skin'
 import type { RoomLight } from './bakery-light'
 import { fist, hold, type Fist, type Hold } from './bakery-dough'
+import { sew } from './bakery-seams'
+import { laySleeve, sleeveOf } from './bakery-sleeve'
+import { table } from './bakery-room'
 
 // Two mittens, knitted: Aron Máni's blue one and grandfather's red one. A hand
 // is a spring that runs after the place it is sent to, so it overshoots, sags
@@ -41,16 +44,15 @@ function mittenShape(side:1|-1) {
     return melt(melt(hand,thumb,.026),rod(x,y,z,[0,.002,.05],[0,.002,.085],.044,.041),.03)
   }
   const g=carve(shape,[-.13,-.06,-.19],[.13,.06,.09],activeCell),p=g.getAttribute('position'),n=p.count
-  const place=new Float32Array(n*3),thumb=new Float32Array(n)
-  for(let i=0;i<n;i++) {
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),far=T.MathUtils.smoothstep(side*x,.046,.070)*T.MathUtils.smoothstep(z,-.105,-.07)
-    thumb[i]=far
-    place.set(far>.5?[Math.atan2(y+.006,z+.02)*.026+.2,side*x,0]:[Math.atan2(y*1.7,x)*.0471,-z,0],3*i)
-  }
-  g.setAttribute('place',new T.BufferAttribute(place,3));g.setAttribute('thumb',new T.BufferAttribute(thumb,1))
-  return g
+  const thumb=new Float32Array(n),far=(x:number,z:number)=>T.MathUtils.smoothstep(side*x,.046,.070)*T.MathUtils.smoothstep(z,-.105,-.07)
+  for(let i=0;i<n;i++)thumb[i]=far(p.getX(i),p.getZ(i))
+  g.setAttribute('thumb',new T.BufferAttribute(thumb,1))
+  // The thumb is knitted by itself.
+  return sew(g,[{at:(x,y,z)=>[Math.atan2(y*1.7,x)*hoop,-z],round:hoop*2*Math.PI},{at:(x,y,z)=>[Math.atan2(y+.006,z+.02)*thin+.2,side*x],round:thin*2*Math.PI}],(x,_y,z)=>far(x,z)>.5?1:0)
 }
 const activeCell=.0065
+/** Forty stitches round the hand and twenty-two round the thumb, by the half of what they are across. */
+const hoop=40*.0074/(2*Math.PI),thin=22*.0074/(2*Math.PI)
 
 export class Mitten {
   readonly root=new T.Group()
@@ -91,23 +93,22 @@ export class Mitten {
     depth.customProgramCacheKey=()=>'mitten-depth'
     mesh.customDepthMaterial=depth
     this.root.add(mesh)
-    // The cuff, ribbed and turned up, and a sleeve that goes home to its owner.
+    // The cuff, ribbed, turned up and closed round the wrist, and a sleeve that goes home to its owner.
     const c=new Make()
-    const cuff=carve((x,y,z)=>{const a=Math.atan2(y,x),r=Math.hypot(x,y*1.08)-.050-.0032*Math.cos(a*26)-.004*Math.sin((z-.07)*52);return Math.max(Math.abs(r)-.008,Math.abs(z-.098)-.030)-.004},[-.08,-.08,.05],[.08,.08,.145],.0068)
-    const cp=cuff.getAttribute('position'),pl=new Float32Array(cp.count*3)
-    for(let i=0;i<cp.count;i++)pl.set([Math.atan2(cp.getY(i),cp.getX(i))*.0471,cp.getZ(i),0],3*i)
-    cuff.setAttribute('place',new T.BufferAttribute(pl,3))
+    const cuff=carve((x,y,z)=>{const a=Math.atan2(y,x),r=Math.hypot(x,y*1.08)-.050+.021*T.MathUtils.smoothstep(z,.088,.124)-.0032*Math.cos(a*26)-.004*Math.sin((z-.07)*52);return Math.max(Math.abs(r)-.008,Math.abs(z-.098)-.030)-.004},[-.08,-.08,.05],[.08,.08,.145],.0068)
+    sew(cuff,[{at:(x,y,z)=>[Math.atan2(y,x)*hoop,z],round:hoop*2*Math.PI}])
     c.add(cuff,[0,0,0],{tone:0xe9e2d2,stuff:'wool',seed:.1})
     const plain=light.paint({key:''})
     this.suns.push(paint.userData.inside,plain.userData.inside)
     this.root.add(c.mesh(plain,'Mitten · cuff'))
     // A stub of a sleeve, closed like a glove puppet's: the rest of the arm is left to the eye.
     const l=new Make()
-    l.turned([0,0,0],[[0,-.004],[.030,.0],[.046,.004],[.047,.016],[.036,.026],[0,.029]],{tone:jacket,stuff:'cloth'},30)
+    l.turned([0,0,0],[[0,-.004],[.022,.0],[.027,.004],[.026,.012],[0,.016]],{tone:jacket,stuff:'cloth'},30)
     this.sleeve=l.mesh(plain,'Mitten · sleeve')
     this.sleeve.rotation.x=Math.PI/2;this.sleeve.position.z=.108
     this.root.add(this.sleeve)
-    this.arm=armOf(plain,side)
+    // Aron Máni's blue sleeve has two yellow bands, grandfather's red one two white ones.
+    this.arm=sleeveOf(plain,side>0?'Sleeve · blue':'Sleeve · red',jacket,side>0?0xe3a81c:0xe0d9c8)
     this.root.scale.setScalar(1.28)
     this.root.rotation.order='YXZ'
   }
@@ -117,37 +118,28 @@ export class Mitten {
   /** Go there. */
   to(x:number,y:number,z:number,curl=this.curlGoal) { this.goal.set(x,y,z);this.curlGoal=curl;return this }
   aim(up:number,round:number,roll:number) { this.turnGoal.set(up,round,roll);return this }
-  /** The sleeve, thin and straight, from the cuff to a shoulder at the lens's own lower corner. Further than an arm goes there is none. */
+  /** Its sleeve takes the shortest way out over the lower edge of the picture. So many metres further out to its own side it goes where it would lie over the work. */
+  aside=0
+  private left=0
+  /** What an arm may lie on: how high it is at a place. */
+  floor:(x:number,z:number)=>number=onTable
+  /** The sleeve, from the cuff to where it leaves the picture. */
   reach(eye:T.Vector3,aim:T.Vector3,fov:number) {
-    const {arm,root}=this
+    const {arm,root}=this,half=Math.tan(fov*Math.PI/360)
     ahead.copy(aim).sub(eye).normalize();wide.crossVectors(ahead,topmost).normalize();tall.crossVectors(wide,ahead)
-    // The blue one stands to the left.
-    p3.copy(eye).addScaledVector(wide,-.38*this.side).addScaledVector(tall,-.50).addScaledVector(ahead,.35)
-    out.set(0,0,1).applyQuaternion(root.quaternion);p0.copy(root.position).addScaledVector(out,.118*1.28*this.sized)
-    const far=p0.distanceTo(p3)
-    arm.visible=root.visible&&far<1.75&&far>.12
-    if(!arm.visible)return
-    // Out of the cuff the way the hand points, and then down to the corner: the elbow hangs lower than both.
-    p1.copy(p0).addScaledVector(out,Math.min(.10,far*.2)).addScaledVector(tall,-.10*far);p2.copy(p3).lerp(p0,.45).addScaledVector(tall,-.16*far)
-    // Never broader than a twentieth of the picture, however near the lens it comes.
-    const slim=.0889*Math.tan(fov*Math.PI/360),thin=this.side>0?.034:.042
-    const g=arm.geometry,p=g.getAttribute('position') as T.BufferAttribute,n=g.getAttribute('normal') as T.BufferAttribute
-    side.copy(wide)
-    for(let i=0;i<=armLong;i++) {
-      const t=i/armLong,u=1-t
-      spot.set(0,0,0).addScaledVector(p0,u*u*u).addScaledVector(p1,3*u*u*t).addScaledVector(p2,3*u*t*t).addScaledVector(p3,t*t*t)
-      along.set(0,0,0).addScaledVector(p0,-3*u*u).addScaledVector(p1,3*u*u-6*u*t).addScaledVector(p2,6*u*t-3*t*t).addScaledVector(p3,3*t*t).normalize()
-      side.addScaledVector(along,-side.dot(along)).normalize();over.crossVectors(along,side)
-      const s=t*far,deep=(spot.x-eye.x)*ahead.x+(spot.y-eye.y)*ahead.y+(spot.z-eye.z)*ahead.z,broad=Math.min(thin+(.050-thin)*t,Math.max(.028,slim*deep))
-      for(let j=0;j<=armRound;j++) {
-        const a=j/armRound*Math.PI*2,c=Math.cos(a),d=Math.sin(a)
-        const r=broad*(1+.04*Math.sin(s*46+1.3*Math.sin(a+s*9))+.02*Math.sin(a*3+s*21))
-        const k=i*(armRound+1)+j
-        nm.set(0,0,0).addScaledVector(side,c).addScaledVector(over,d).addScaledVector(along,-.22*Math.cos(s*46+1.3*Math.sin(a+s*9))).normalize()
-        p.setXYZ(k,spot.x+(side.x*c+over.x*d)*r,spot.y+(side.y*c+over.y*d)*r,spot.z+(side.z*c+over.z*d)*r);n.setXYZ(k,nm.x,nm.y,nm.z)
-      }
-    }
-    p.needsUpdate=n.needsUpdate=true
+    out.set(0,0,1).applyQuaternion(root.quaternion);cuff.copy(root.position).addScaledVector(out,.118*1.28*this.sized)
+    // The lower edge of the picture is a plane through the lens: along low, so much for every metre ahead.
+    low.copy(ahead).addScaledVector(tall,-1.07*half);leave.subVectors(cuff,eye)
+    const deep=leave.dot(ahead),across=leave.dot(wide),inside=leave.dot(tall)>-half*deep,nearest=leave.dot(low)/low.lengthSq()
+    // Straight down in the picture, a little the way the cuff points. The blue one stands to the left.
+    const at=(d:number)=>leave.copy(eye).addScaledVector(low,d).addScaledVector(wide,across*(.35+.65*d/deep)+.10*out.dot(wide)-this.side*this.left)
+    let far=Math.max(.42,nearest),near=.36
+    // Over the table, not through it: then it leaves a little nearer.
+    if(at(far).y<this.floor(leave.x,leave.z)+.06){for(let i=0;i<12;i++){const d=(near+far)/2;if(at(d).y<this.floor(leave.x,leave.z)+.06)far=d;else near=d}at(near)}
+    const long=cuff.distanceTo(leave)
+    arm.visible=root.visible&&deep>.2&&inside&&long<1.2&&long>.06
+    // Never broader than a twentieth of the picture; close up, where the mitten fills a quarter of it, broader with it.
+    if(arm.visible)laySleeve(arm,cuff,out,leave,{eye,ahead,wide,half},{thick:(this.side>0?.040:.043)*this.sized,slim:.082+.07*T.MathUtils.clamp((46-fov)/10,0,1),floor:this.floor})
   }
   jump(x:number,y:number,z:number) { this.at.set(x,y,z);this.goal.copy(this.at);this.speed.set(0,0,0) }
   update(dt:number) {
@@ -158,6 +150,7 @@ export class Mitten {
       at.addScaledVector(speed,h)
     }
     const e=1-Math.exp(-14*dt)
+    this.left+=(this.aside-this.left)*(1-Math.exp(-16*dt))
     turn.lerp(turnGoal,e);this.curl+=(this.curlGoal-this.curl)*(1-Math.exp(-20*dt));this.squash*=Math.exp(-9*dt)
     this.uniforms.curl.value=this.curl;this.uniforms.pinch.value=this.curl;this.uniforms.squash.value=this.squash
     const {root}=this
@@ -170,23 +163,6 @@ export class Mitten {
   }
 }
 
-const armLong=15,armRound=18
-const ahead=new T.Vector3(),wide=new T.Vector3(),tall=new T.Vector3(),topmost=new T.Vector3(0,1,0),out=new T.Vector3(),p0=new T.Vector3(),p1=new T.Vector3(),p2=new T.Vector3(),p3=new T.Vector3()
-const side=new T.Vector3(),over=new T.Vector3(),along=new T.Vector3(),spot=new T.Vector3(),nm=new T.Vector3()
-/** Aron Máni's blue sleeve with its yellow zigzag, grandfather's red one with the white band. */
-function armOf(paint:T.Material,blue:1|-1) {
-  const n=(armLong+1)*(armRound+1),place=new Float32Array(3*n),tone=new Float32Array(3*n),stuff=new Float32Array(4*n),index:number[]=[],c=new T.Color()
-  for(let i=0;i<=armLong;i++)for(let j=0;j<=armRound;j++) {
-    const k=i*(armRound+1)+j,a=j/armRound
-    place.set([a*.38,i*.055,0],3*k)
-    const band=blue>0?i===2+(j%2)||i===3&&j%2===0:i===4||i===5
-    c.setHex(band?(blue>0?0xffc21a:0xf1ece0):blue>0?0x2358a8:0xb51d22);tone.set([c.r,c.g,c.b],3*k)
-    stuff.set([4,.92,0,.3],4*k)
-    if(i<armLong&&j<armRound)index.push(k,k+1,k+armRound+1,k+1,k+armRound+2,k+armRound+1)
-  }
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.BufferAttribute(new Float32Array(3*n),3).setUsage(T.DynamicDrawUsage));g.setAttribute('normal',new T.BufferAttribute(new Float32Array(3*n).fill(.577),3).setUsage(T.DynamicDrawUsage))
-  g.setAttribute('place',new T.BufferAttribute(place,3));g.setAttribute('color',new T.BufferAttribute(tone,3));g.setAttribute('stuff',new T.BufferAttribute(stuff,4));g.setIndex(index)
-  const mesh=new T.Mesh(g,paint);mesh.name=blue>0?'Sleeve · blue':'Sleeve · red';mesh.frustumCulled=false;mesh.castShadow=false;mesh.receiveShadow=true
-  return mesh
-}
+/** The table, and a hand's breadth out over its front edge: there the picture ends. */
+export const onTable=(x:number,z:number)=>Math.abs(x)<table.half+.04&&z>table.z-table.deep-.1?table.top-2.2*Math.max(0,z-table.z-table.deep-.14):-9
+const low=new T.Vector3(),ahead=new T.Vector3(),wide=new T.Vector3(),tall=new T.Vector3(),topmost=new T.Vector3(0,1,0),out=new T.Vector3(),cuff=new T.Vector3(),leave=new T.Vector3()

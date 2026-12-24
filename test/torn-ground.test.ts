@@ -155,6 +155,6 @@ test('whatever draws a race lets its air pass: a drive of a story and a network 
   const nothing = { settle() {}, measure() {}, still() {} }
   const stage = Object.assign(Object.create(Stage.prototype), { view, canvas, vehicles: [], beams: [], lensMotion: nothing, multisample: { draw() { seen.push('drawn') } }, aa: 0 }) as Stage
   aloft.air = { step: (...now: unknown[]) => { seen.push(...now) } } as unknown as AirField
-  stage.renderView(0, 0, true)
+  stage.renderView(0, true)
   assert.deepEqual(seen, [canvas, view, 'drawn'])
 })

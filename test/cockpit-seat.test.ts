@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
-import { CameraMotion } from '../src/camera-motion'
 import { cars, makeTune } from '../src/cars'
 import { Cockpit, type CockpitFrame } from '../src/cockpit'
 import { mapScreen } from '../src/cockpit/fittings'
@@ -131,22 +130,6 @@ test('flat as a waffle or small as an elf, the driver sits in a whole cabin and 
     assert.ok(cockpit.root.getWorldScale(size).distanceTo(new T.Vector3(1, 1, 1)) < 1e-6)
     cockpit.rise()
     assert.ok(root.scale.equals(pressed))
-  }
-})
-
-test('the shutter knows for each driver what stood still: a cabin that is whole for one and flat for the other', () => {
-  const motion = new CameraMotion(), root = new T.Group(), lenses = [0, 1].map(i => { const c = new T.PerspectiveCamera(60, 1); c.position.set(i * 4 - 2, 1, 9); c.updateMatrixWorld(true); return c })
-  for (let i = 0; i < 4; i++) {
-    for (const lens of [0, 1] as const) {
-      root.scale.set(1, lens ? .13 : 1, 1)
-      root.updateMatrixWorld(true)
-      const seen = motion.measure(lens, lenses[lens], 1 / 60, 1 / 100, [{ root }])
-      if (!i) continue
-      // Nothing moves, so the car's past is where its present is.
-      assert.equal(seen.bodies.length, i > 1 ? 1 : seen.bodies.length)
-      for (const b of seen.bodies) new T.Matrix4().multiplyMatrices(b.gone, b.inside).elements.forEach((n, k) => assert.ok(Math.abs(n - seen.past.elements[k]) < 1e-6))
-    }
-    motion.settle()
   }
 })
 

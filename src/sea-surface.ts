@@ -2,7 +2,6 @@ import * as T from 'three'
 import { waveSpectrum } from './coastal-waves'
 import { coastRidge, coastRidgeGLSL } from './coast-ridge'
 import { farReflection } from './far-coast'
-import { activeGraphics } from './graphics'
 import { seaFoamGLSL } from './sea-foam'
 import { seaRipplesGLSL } from './sea-ripples'
 import { seaWavesGLSL, shoreFrom, type SeaWaves } from './sea-waves'
@@ -377,4 +376,3 @@ function lidShape(land: Land) {
   geometry.setIndex(index)
   return geometry
 }
-export const seaTier = () => activeGraphics().shader

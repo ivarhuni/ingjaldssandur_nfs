@@ -1,6 +1,6 @@
 import type { SpotLight, Vector3 } from 'three'
 import { MathUtils, Color, Vector3 as V3 } from 'three'
-import { lampBlockers, lampKinds, nightColour, setLamp, type LampKind } from './lamp-light'
+import { lampBlockers, lampKinds, lampNumber, nightColour, setLamp, type LampKind } from './lamp-light'
 import type { SkyLight } from './sky'
 import { makeTrackFrame } from './tracks'
 import type { Car, Racer, Track, Vehicle } from './types'
@@ -17,8 +17,6 @@ const kinds: Partial<Record<Car['id'], LampKind>> = {
   massey: 'work', 'massey-rally': 'work', 'massey-rod': 'work', 'massey-super': 'work', 'massey-max': 'work', motorbike: 'bike',
 }
 export const lampKind = (id: Car['id']): LampKind => kinds[id] ?? 'led'
-/** The lens of a lit lamp, and what its light makes of a white wall: far less colour than the glass has. */
-export const lampColours: Readonly<Record<LampKind, number>> = { led: 0xe1f4ff, halogen: 0xffdca8, work: 0xffcf70, bike: 0xffdca8 }
 export const lampLight: Readonly<Record<LampKind, number>> = { led: 0xecf7ff, halogen: 0xffe9cc, work: 0xffdd9c, bike: 0xffe9cc }
 
 // Before Three updates matrixWorld, the suspension and the car already have
@@ -110,6 +108,9 @@ export class MainBeam {
     return this.level
   }
 }
+
+/** For this picture only that much of them: a lens that looks into the lamps would burn the road white. */
+export const shadeHeadlights = (share: number) => setLamp(6, lampNumber(6, 0), lampNumber(6, 1), lampNumber(6, 2), lampNumber(6, 3) * share)
 
 /** Eyes lose colour by moonlight. 1 is as much as they ever do. */
 export const setNight = (light?: SkyLight) => setLamp(5, 0, light === 'aurora' ? nightColour : 0, 0, 150)

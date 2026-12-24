@@ -2,13 +2,12 @@ import * as T from 'three'
 import { fastNormals } from '../../fast-normals'
 import { activeGraphics } from '../../graphics'
 import { dressGround, hasMaterial } from '../../material-library'
-import { heapAt, jumps, wrap, lapLength, nearest, origin, reachU, reachV, rutColumns, rutRows, shoulder, smooth, spotAt, type Pit } from './course'
+import { jumps, wrap, lapLength, nearest, origin, reachU, reachV, rutColumns, rutRows, shoulder, smooth, spotAt, type Pit } from './course'
 
 // The pit as it is drawn: a sheet of earth along the lap that the wheels really
 // dig into, and grey gravel round it. The ruts live in one small picture of the
 // lane rolled out flat; the graphics card lowers the earth by it and lights it.
 
-const across = 10.4
 const laneCode = /* glsl */`
   vec2 q = vec2(vLane.y/10.4 + .5,vLane.x/LAP), px = vec2(1./COLS,1./ROWS);
   float inside = 1. - smoothstep(4.85,5.15,abs(vLane.y)), far = distance(cameraPosition,at);
@@ -28,7 +27,7 @@ const laneCode = /* glsl */`
   g = groundMix(loam,hard,clamp(.52 + .7*(n - .5) - .55*track - .4*ridge,0.,1.),.012);
   if (w > 3.6) {
     Ground loose = ground(GROUND_GRAVEL_LOOSE,at.xz,dx.xz,dy.xz);
-    loose.colour *= mix(vec3(.80,.60,.42),vec3(1.05,1.02,1.0),smoothstep(5.2,7.6,w + n));
+    loose.colour *= mix(vec3(.80,.60,.42),vec3(1.10,.84,.60),smoothstep(5.2,7.6,w + n));
     g = groundMix(g,loose,smoothstep(3.8,6.6,w + 1.6*(n - .5)),.01);
   }
   // Knobs: every wheel prints its tread into the bottom of its rut.
@@ -36,17 +35,11 @@ const laneCode = /* glsl */`
   dug.y += print*.34;
   g.colour *= 1. - .16*track*near*smoothstep(.2,1.,sin(vLane.x*58. + 1.2));
   g.open *= 1. - .35*track;
-  float level = soak*clamp(-dig*.95 + .018*soak + .02*(n - .5),0.,.11);
-  g = groundWet(g,soak*(.75 + .25*n),level);
-  g.rough = mix(g.rough,.36,soak*.55*(1. - ridge));
   // Paint across the lip, worn by the wheels: this is where one lets go.
   float bar = smoothstep(.12,.2,vLip)*(1. - smoothstep(1.35,1.45,vLip))*(1. - smoothstep(4.5,4.6,w)), stripe = step(.5,fract(vLane.y*.55 + vLip*.55));
   bar *= smoothstep(.18,.42,noiseAt(at.xz*7.)*.6 + .4 - .45*track);
   g.colour = mix(g.colour,mix(vec3(.80,.80,.78),vec3(.95,.24,.03),stripe),bar*.92);
   g.rough = mix(g.rough,.6,bar);
-  shine = bar*chalk.x*(.55 + .45*sin(chalk.y*14.))*mix(vec3(1.,.9,.7),vec3(1.,.35,.06),stripe);
-  float full = smoothstep(.0,.03,level)*step(.01,soak);
-  dug *= 1. - .8*full;
   vec3 f = vec3(vAlong.x,0.,vAlong.y), r = vec3(-vAlong.y,0.,vAlong.x);
   up = groundNormal(up,vec3(1.,0.,0.),vec3(0.,0.,1.),g.slope);
   up = groundNormal(up,r,f,dug);`
@@ -54,11 +47,11 @@ const laneCode = /* glsl */`
 const fieldCode = /* glsl */`
   float n = noiseAt(at.xz*.06)*.55 + noiseAt(at.xz*.21)*.3 + noiseAt(at.xz*.9)*.15;
   Ground hard = ground(GROUND_GRAVEL_HARD,at.xz,dx.xz,dy.xz), loose = ground(GROUND_GRAVEL_LOOSE,at.xz,dx.xz,dy.xz);
-  hard.colour *= vec3(.80,.83,.92); loose.colour *= vec3(1.05,1.06,1.12);
+  hard.colour *= vec3(1.0,.84,.62); loose.colour *= vec3(1.17,1.0,.76);
   g = groundMix(hard,loose,smoothstep(.36,.66,n + .5*vKind.w),.01);
   // Tracks of the machines that dug it, criss-cross.
   float belt = max(1. - smoothstep(.0,.12,abs(abs(fract((at.x*.83 + at.z*.55 + 6.*sin(at.z*.03))/17.) - .5) - .055)*8.),1. - smoothstep(.0,.12,abs(abs(fract((at.z*.9 - at.x*.44 + 9.*sin(at.x*.05))/23.) - .5) - .042)*10.))*smoothstep(.45,.6,noiseAt(at.xz*.045 + 9.));
-  g.colour *= 1. - .22*belt; 
+  g.colour *= 1. - .22*belt;
   // Brown where the bikes have thrown it, green at the rim.
   float brown = (1. - smoothstep(.0,6.5,vKind.y + 5.*(n - .5)))*.85;
   g.colour = mix(g.colour,vec3(.20,.13,.075)*clamp(dot(g.colour,vec3(1.35)),.4,1.6),brown);
@@ -69,10 +62,13 @@ const fieldCode = /* glsl */`
   }
   if (vKind.z < 11.) {
     Ground rolled = ground(GROUND_SHINGLE,at.xz,dx.xz,dy.xz);
+    // The stones of the brook are as brown as the pit they were dug from: grey ones turn blue under the evening sky.
+    rolled.colour = dot(rolled.colour,vec3(.33,.34,.33))*vec3(1.24,.94,.64); rolled.rough = max(rolled.rough,.88);
+    rolled.colour = mix(rolled.colour,vec3(.20,.13,.075)*clamp(dot(rolled.colour,vec3(1.35)),.4,1.6),brown);
     g = groundMix(rolled,g,smoothstep(6.5,10.,vKind.z + 4.*(n - .5)),.03);
-    g = groundWet(g,1. - smoothstep(4.2,5.6,vKind.z),0.);
+    // Wet at the water's edge only: a wet bank in the shade is black and full of sparks.
+    g = groundWet(g,.5*(1. - smoothstep(1.8,3.,vKind.z)),0.);
   }
-  g = groundWet(g,soak*.9,soak*clamp((.5 - n)*.09,0.,.03));
   up = groundNormal(up,vec3(1.,0.,0.),vec3(0.,0.,1.),g.slope);`
 
 const noise = /* glsl */`
@@ -82,10 +78,6 @@ const noise = /* glsl */`
 
 export class PitGround {
   readonly root = new T.Group()
-  /** 0 bone dry, 1 an hour of rain. */
-  readonly soak = { value: 0 }
-  /** The bar of colour at every lip where one lets go: how bright it shines, and the clock of its pulse. */
-  readonly chalk = { value: new T.Vector2(.0, 0) }
   private readonly picture: T.DataTexture
   private readonly halves: Uint16Array
 
@@ -117,8 +109,8 @@ export class PitGround {
   private lane(fine: boolean) {
     const { pit } = this, material = new T.MeshStandardMaterial({ name: 'Motocross lane', color: 0xffffff, roughness: 1, metalness: 0 })
     if (!hasMaterial('mud')) material.color.set(0x6b4a30)
-    const defines = `const float LAP = ${lapLength.toFixed(4)}, COLS = ${rutColumns}., ROWS = ${rutRows}.;\nuniform sampler2D ruts;\n`, glow = 'vec3 shine = vec3(0.);\n'
-    const uniforms = { ruts: { value: this.picture }, soak: this.soak, chalk: this.chalk }
+    const defines = `const float LAP = ${lapLength.toFixed(4)}, COLS = ${rutColumns}., ROWS = ${rutRows}.;\nuniform sampler2D ruts;\n`
+    const uniforms = { ruts: { value: this.picture } }
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, uniforms)
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
@@ -127,10 +119,9 @@ export class PitGround {
         vLane = lane; vAlong = along; vSteep = steep.x; vLip = steep.y;
         if (abs(lane.y) < 5.15) transformed.y += texture2D(ruts,vec2(lane.y/10.4 + .5,lane.x/LAP)).r;`)
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', () => `#include <common>
-        ${defines} uniform float soak; uniform vec2 chalk; varying vec2 vLane; varying vec2 vAlong; varying float vSteep; varying float vLip;${glow}${noise}`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shine;')
+        ${defines} varying vec2 vLane; varying vec2 vAlong; varying float vSteep; varying float vLip;${noise}`)
     }
-    material.customProgramCacheKey = () => 'motocross lane 2'
+    material.customProgramCacheKey = () => 'motocross lane 4'
     dressGround(material, 'mud', { code: laneCode })
     const lats: number[] = []
     for (let l = -shoulder; l < -5.2; l += .55) lats.push(l)
@@ -169,19 +160,17 @@ export class PitGround {
       mesh.receiveShadow = mesh.castShadow = true
       this.root.add(mesh)
     }
-    this.root.children[0].addEventListener('removed', () => {})
     material.addEventListener('dispose', () => this.picture.dispose())
   }
 
   private field(fine: boolean) {
-    const { pit } = this, material = new T.MeshStandardMaterial({ name: 'Motocross gravel', roughness: 1, metalness: 0 }), uniforms = { soak: this.soak }
+    const { pit } = this, material = new T.MeshStandardMaterial({ name: 'Motocross gravel', roughness: 1, metalness: 0 })
     if (!hasMaterial('mud')) material.color.set(0xa79a84)
     material.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, uniforms)
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kind; varying vec4 vKind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind;')
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', () => '#include <common>\nuniform float soak; varying vec4 vKind;' + noise)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', () => '#include <common>\nvarying vec4 vKind;' + noise)
     }
-    material.customProgramCacheKey = () => 'motocross gravel 1'
+    material.customProgramCacheKey = () => 'motocross gravel 3'
     dressGround(material, 'gravel-loose', { code: fieldCode })
     const step = fine ? 1 : 2, wide = reachU[1] - reachU[0], deep = reachV[1] - reachV[0], parts = 4
     for (let p = 0; p < parts; p++) for (let q = 0; q < 2; q++) {
@@ -205,6 +194,5 @@ export class PitGround {
       mesh.receiveShadow = mesh.castShadow = true
       this.root.add(mesh)
     }
-    void heapAt; void across
   }
 }

@@ -1,0 +1,20 @@
+{
+  "lp-end": {
+    "speaker": "arelia",
+    "text": "Hlý og góð. Hún er þín.",
+    "duration": 2.072,
+    "file": "lp-end.mp3"
+  },
+  "lp-start": {
+    "speaker": "arelia",
+    "text": "Við rýjum kindina og prjónum peysu.",
+    "duration": 2.309,
+    "file": "lp-start.mp3"
+  },
+  "lp-yoke": {
+    "speaker": "arelia",
+    "text": "Hvaða munstur viltu?",
+    "duration": 1.105,
+    "file": "lp-yoke.mp3"
+  }
+}

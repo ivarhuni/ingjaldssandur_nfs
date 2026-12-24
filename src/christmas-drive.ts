@@ -4,6 +4,7 @@ import { bridge } from './descent'
 import { descentDrives } from './descent-drives'
 import { tr } from './i18n'
 import { road624 } from './road-624'
+import { linePlaces } from './farm-line'
 import type { RoamDrive } from './roam-drive'
 import type { StoryLine, StorySpeaker } from './story-book'
 import type { Drive } from './types'
@@ -16,7 +17,7 @@ export type ChristmasStop = Post & {id:'hraun'|'hall'|'astun'|'saebol',name:stri
 export const christmasStops:readonly ChristmasStop[]=[
   {id:'hraun',name:'Hraun',x:64,z:688,yaw:-2.25},
   {id:'hall',name:'Samkomuhúsið',x:-687,z:-769,yaw:-2.1},
-  {id:'astun',name:'Ástún',x:-635,z:-1262,yaw:-1.25},
+  {id:'astun',name:'Ástún',x:-645,z:-1240,yaw:-1.25},
   {id:'saebol',name:'Sæból',x:-891,z:-2494,yaw:-.75},
 ]
 function say(speaker:StorySpeaker,is:string,en:string,clip=0):StoryLine & {clip:number} {
@@ -45,9 +46,11 @@ const finale=[
     'Thank you, Aron Máni and Jói. Merry Christmas!',2),
 ]
 // Seconds: a line stays this long, and a held pedal sets off a little sooner.
-const lineTime=4,opened=1
+const lineTime=4,callTime=5,opened=1
 /** Seconds of a held pedal that light a whole house. */
 export const lightTime=6
+/** From here on a pedal counts as held: on the road, at a house and at the start. */
+export const held=.05
 /** With no key for this long the evening goes on by itself. */
 export const idleHelp=20
 
@@ -63,18 +66,23 @@ function road(from:number,to:number) {
   points.push(road624.at(to).position)
   return points
 }
-const lane=descentDrives[0].points.slice(1,-1).map(([x,z])=>({x,z}))
+// Up the lane to Hraun, a step to the side where a cairn and a pole stand at its edge.
+const lane=[[-110,246],[-103.5,259.5],[-63.56,334.5],[-45.5,415],[-37.5,449],[-26,473],[-18.16,490.6],[18.16,546.35],[54.48,624.4]].map(([x,z])=>({x,z}))
 const hallTurn={x:-435,z:descentDrives[1].points[0][1]}
 // Use 624 and both surveyed farm drives. The links through the snowy fields,
 // parking places and the turn into the festival are playful approximations.
+// Nothing that can be hit stands within three metres of them.
 const itineraries=[
-  [{x:14,z:2},{x:56,z:11},{x:115,z:92},{x:141,z:207},{x:138,z:237},
-    ...road(5992,6221),{x:-112,z:231},...lane,hraun],
+  [{x:14,z:2},{x:56,z:11},{x:104,z:92},{x:98,z:170},{x:91,z:215},{x:84,z:236},
+    ...road(6046,6221),{x:-112,z:231},...lane,hraun],
   [hraun,...[...lane].reverse(),{x:-114,z:226},...road(6249,7292),hallTurn,hall],
-  [hall,hallTurn,...road(7312,7790),{x:-507,z:-1262},astun],
-  [astun,{x:-508,z:-1262},...road(7816,8910),{x:-695,z:-2397},
-    {x:-754,z:-2408},{x:-831,z:-2420},{x:-865,z:-2465},saebol],
+  [hall,hallTurn,...road(7312,7730),{x:-524,z:-1195},astun],
+  // Before Sæból between the ends of two fences, and then along the inside of the first.
+  [astun,{x:-525,z:-1246},...road(7816,8910),{x:-695,z:-2397},{x:-754,z:-2408},
+    {x:-773.4,z:-2417},{x:-790,z:-2421},{x:-835,z:-2422.5},{x:-866,z:-2463},saebol],
 ]
+
+const poles=linePlaces(road624)
 
 // Resample into equal distances so the wheel can look through a bend while
 // the lanterns remain widely spaced. Work backwards from each bend to
@@ -103,11 +111,22 @@ function route(points:Point[]) {
     speed[i]=Math.min(cap,Math.sqrt(speed[i+1]**2+step*9))
   }
   const marks=Math.round(length/37)
-  const indices=Array.from({length:marks},(_,i)=>Math.round((i+1)*count/marks))
+  const indices=Array.from({length:marks},(_,i)=>{
+    const at=Math.round((i+1)*count/marks)
+    // A few metres on or back, wherever no pole of the power line stands in
+    // the picture of the arch or beside a lantern.
+    return i===marks-1?at:[0,1,-1,2,-2,3,-3,4,-4,5,-5].map(n=>at+n).find(k=>free(line,k))??at
+  })
   return {line,indices,length,speed,step}
+}
+function free(line:Point[],k:number) {
+  const p=line[k],yaw=heading(line[k-1],line[k+1]),s=Math.sin(yaw),c=Math.cos(yaw)
+  return poles.every(q=>Math.abs((q.x-p.x)*c+(q.z-p.z)*s)>9.5||Math.abs((q.x-p.x)*s-(q.z-p.z)*c)>11)
 }
 type Route = ReturnType<typeof route>
 const routes=itineraries.map(route)
+/** The way to each farm, four metres from point to point. */
+export const christmasRoutes:readonly (readonly Point[])[]=routes.map(r=>r.line)
 function lightTrail({line,indices}:Route,stop:ChristmasStop):ChristmasPost[] {
   return indices.map((i,k)=>k===indices.length-1?{...stop,radius:5}:
     {...line[i],yaw:heading(line[i-1],line[i+1]),radius:10})
@@ -243,7 +262,7 @@ export class ChristmasDrive {
       this.earned=this.glow=this.target=0
       this.place(run)
       this.arrival=1
-      this.talk=lineTime
+      this.talk=callTime
     }
     this.save()
     this.chime?.(392)
@@ -288,7 +307,7 @@ export class ChristmasDrive {
     const {speed,line}=this.route
     const dist=this.measure(run)
     const cap=speed[this.nearest]
-    const assist=Math.abs(input.steer)<.08 && input.throttle>.01 && !input.brake && !input.handbrake
+    const assist=Math.abs(input.steer)<.08 && input.throttle>held && !input.brake && !input.handbrake
     const look=clamp(Math.round(Math.abs(run.speed)*.17),2,8)
     const aim=line[Math.min(line.length-1,this.nearest+look)]
     const error=angle(heading(run,aim)-run.yaw)
@@ -303,17 +322,19 @@ export class ChristmasDrive {
     this.time+=dt
     // The second of the two soft notes for a house that is lit.
     if(this.second>0 && (this.second-=dt)<=0)this.chime?.(523.25)
-    const asleep=input.throttle<=.01 && Math.abs(input.steer)<.08 && !input.brake && !input.item && !input.handbrake && !input.reset
+    // At a house only the pedal and the press light anything, so nothing else counts as awake.
+    const asleep=input.throttle<=held && !input.item &&
+      (this.phase==='game' || Math.abs(input.steer)<.08 && !input.brake && !input.handbrake && !input.reset)
     this.idle=asleep?this.idle+dt:0
     if(this.phase==='intro' || this.phase==='finale') {
-      if(this.phase==='intro' && this.time>=opened && input.throttle>.3)this.setOff()
+      if(this.phase==='intro' && this.time>=opened && input.throttle>held)this.setOff()
       else if(input.item || this.time>=lineTime)this.advance()
       return
     }
     if(this.phase==='game') {
       // Bulb after bulb while a pedal is held, an eighth of them for a press.
       if(input.item)this.glow+=1/8
-      if(input.throttle>.5 || this.idle>=idleHelp)this.glow+=dt/lightTime
+      if(input.throttle>held || this.idle>=idleHelp)this.glow+=dt/lightTime
       this.glow=Math.min(1,this.glow)
       if(this.glow<1)this.milestone(Math.floor(this.glow*8))
       else this.light(run)

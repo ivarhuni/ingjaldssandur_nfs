@@ -130,7 +130,6 @@ export class Grains {
   private dirty = 0
   private expiry = -Infinity
   private readonly tint = new T.Color()
-  private readonly lens: { map?: GroundMap } = {}
 
   /** ground tells which map belongs to the lens that draws. */
   constructor(readonly capacity: number, ground: (camera: T.Camera) => GroundMap | undefined, readonly seconds: { value: number }, wind: T.Vector2) {

@@ -109,8 +109,6 @@ test('letting go hands back to guidance and blends in its steering',()=>{
   assert.ok(Math.abs(run.steer-turn)<1.5)
 })
 
-const round=(n:number)=>Math.round(n*1e4)/1e4
-
 test('the pedal alone keeps the recorded checkpoint order, arrives gently and loses at most a second',async ()=>{
   // Recorded with the pedal alone before the story learned to arrive.
   const { default:recorded }=await import('./story-pedal-trace.json',{with:{type:'json'}})

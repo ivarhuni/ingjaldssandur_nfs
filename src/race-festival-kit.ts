@@ -13,7 +13,7 @@ import { WhaleBreach } from './whale-breach'
 
 export { pivot, tau, type Point } from './story-machinery-parts'
 export const ink=0x172038, snow=0xfff8e2, coral=0xff3c20, gold=0xffbf1c, sea=0x11cbd1,
-  blue=0x2468c6, rose=0xff4078, mint=0x8ce762, plum=0x743abb, wood=0x8b492c
+  blue=0x2468c6, rose=0xff4078, wood=0x8b492c
 
 // A single indexed batch for each moving part. Round fabric, cut plywood
 // and folded paper share the painted vertex colours of the farm machinery.

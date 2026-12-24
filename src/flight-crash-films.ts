@@ -19,7 +19,7 @@ import { Fleck } from './toy-flecks'
 
 const {clamp,lerp,smoothstep}=T.MathUtils
 const X=new T.Vector3(1,0,0), Y=new T.Vector3(0,1,0), Z=new T.Vector3(0,0,1)
-const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3(), q1=new T.Quaternion(), m=new T.Matrix4(), one=new T.Vector3(1,1,1)
+const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3(), q1=new T.Quaternion(), m=new T.Matrix4()
 const turn=new T.Euler(0,0,0,'YXZ')
 export interface Stand { readonly x:number, readonly z:number, readonly yaw:number }
 export type Lens=(t:number,eye:T.Vector3,aim:T.Vector3)=>number
@@ -44,28 +44,20 @@ export abstract class CrashFilm {
   due=99
   /** Seconds after both stand at which something large and flat comes down on whatever they came with. */
   readonly flat:number=Infinity
-  /** Where the new machine lands, metres behind them and to their left. */
-  readonly gift:{readonly back:number,readonly side:number}={back:6.5,side:5.6}
-  /** The moment somebody took the picture, by the clock of the film. */
-  photo=3
-  /** The best few seconds by themselves, for the flight in which everything happens. */
-  abstract readonly best:readonly [number,number]
   protected site:Strip={x:0,z:0,yaw:0}
   protected readonly d=new T.Vector3()
   protected readonly r=new T.Vector3()
   private readonly cues:(readonly [at:number,go:()=>void])[]=[]
   private readonly last:(readonly [at:number,go:()=>void])[]=[]
-  private smoke
   protected readonly drift=new T.Vector3()
   private readonly before=new T.Vector3()
   private once=false
-  constructor(readonly id:CrashId,protected readonly world:FilmWorld){this.smoke=world.air.end_()}
+  constructor(readonly id:CrashId,protected readonly world:FilmWorld){}
   /** A film near a place, though never on the same ground as the one before. */
   begin(place:Place) {
     this.cues.length=this.last.length=0
     this.since=-1
     this.once=false
-    this.smoke=this.world.air.end_()
     this.world.wreck.whole()
     this.world.wreck.root.visible=true
     this.stage(place)
@@ -81,7 +73,7 @@ export abstract class CrashFilm {
   protected along(s:number,side:number,out:T.Vector3){return out.set(this.site.x+this.d.x*s+this.r.x*side,0,this.site.z+this.d.z*s+this.r.z*side)}
   protected floor(p:{x:number,z:number}){return Math.max(0,this.world.ground(p.x,p.z))}
   /** They stand so that the lens sees the wreck behind them. */
-  protected landAt(x:number,z:number){(this as {land:Stand}).land={x,z,yaw:Math.atan2(x-this.rest.x,z-this.rest.z)}}
+  protected landAt(x:number,z:number,aside=0){(this as {land:Stand}).land={x,z,yaw:Math.atan2(x-this.rest.x,z-this.rest.z)+aside}}
   protected at(t:number,go:()=>void){this.cues.push([t,go])}
   /** Seconds after both are down: the last small joke. */
   protected afterwards(t:number,go:()=>void){this.last.push([t,go])}
@@ -113,13 +105,6 @@ export abstract class CrashFilm {
     air.clods(p.x,this.floor(p)+.05,p.z,0,2+hard*.4,0,Math.min(26,6+hard*2),turf,Fleck.Clod,2.5)
     air.dust(p.x,p.z,.8,0,0,Math.min(.4,.06*hard),1)
     if(hard>3)sound.cue(name==='wheel'?'thump':'clatter',{gain:Math.min(1,hard/11),pitch:name==='spin'?1.2:.9})
-  }
-  /** Black smoke with a little fire in it, from the engine. */
-  protected fume(dt:number,power=1,heat=.25) {
-    if(dt<=0)return
-    const {wreck,air}=this.world
-    a.set(0,wreck.half.y*.35,-wreck.half.z*.55).applyQuaternion(wreck.frame.quaternion).add(wreck.frame.position)
-    air.trail(this.smoke,a.x,a.y,a.z,.42*power,0x4a4543,2.6,heat)
   }
   /** The middle of the machine, moved in its own frame. */
   protected from(x:number,y:number,z:number,out:T.Vector3){const {frame}=this.world.wreck;return out.set(x,y,z).applyQuaternion(frame.quaternion).add(frame.position)}
@@ -232,16 +217,16 @@ class Hay extends CrashFilm {
     const {stop}=this
     this.leave=.8
     this.over=stop+2.4
-    this.photo=stop+.10
     this.trail.at(this.trail.seconds,a)
     this.along(0,0,b)
     const s=a.sub(b).dot(this.d)
     this.along(s-5,this.r.dot(this.nose.clone().sub(this.along(s,0,c)))>0?-13:13,c)
-    this.landAt(c.x,c.z)
+    // The tail that stands up out of the bales stands beside Afi, not on his head.
+    this.landAt(c.x,c.z,.42)
     this.at(touch,()=>{
       sound.boom('crash',.8,wreck.frame.position);sound.cue('slide',{gain:1.1})
       const f=wreck.frame.position
-      for(let n=0;n<9;n++)air.dust(f.x+this.r.x*(n-4),f.z+this.r.z*(n-4),1.6,this.d.x*9,this.d.z*9,.34,1.5)
+      for(const s of [-2,2])air.dust(f.x+this.r.x*s,f.z+this.r.z*s,1,this.r.x*s,this.r.z*s,.14,.7)
       air.clods(f.x,this.floor(f)+.1,f.z,this.d.x*14,7,this.d.z*14,60,earth,Fleck.Clod,5,.13)
     })
     this.at(touch+.75,()=>{
@@ -252,16 +237,14 @@ class Hay extends CrashFilm {
     })
     this.at(stop,()=>{
       sound.boom('crash',1,this.nose);sound.cue('crunch',{gain:1.3});sound.cue('creak',{gain:1,pitch:.7})
-      air.bang(this.nose.x,this.nose.y+.6,this.nose.z,2.4,'M')
+      for(const s of [-2.4,-1.2,1.2,2.4])air.dust(this.nose.x+this.r.x*s,this.nose.z+this.r.z*s,1,this.r.x*s*1.6-this.d.x,this.r.z*s*1.6-this.d.z,.16,.8)
       for(let n=0;n<4;n++)air.clods(this.nose.x,this.nose.y+.7,this.nose.z,this.d.x*5,8,this.d.z*5,30,straw,Fleck.Straw,6,.13,4)
       a.set(0,0,1).applyQuaternion(wreck.frame.quaternion)
       wreck.lose('spin',b.copy(this.d).multiplyScalar(6),c.copy(this.r).multiplyScalar(5).setY(9),X.clone().multiplyScalar(9),{calm:.06})
     })
-    this.at(stop+1.1,()=>sound.cry('dog',this.nose,2))
-    this.at(stop+1.75,()=>sound.cry('dog',this.nose,0))
     if(wreck.kind!=='heli') {
       this.afterwards(2.7,()=>sound.cue('horn-tractor',{gain:.5,pitch:2}))
-      this.afterwards(3.95,()=>{sound.cue('thump',{gain:.7,pitch:1.3});sound.cry('dog',this.nose,2)})
+      this.afterwards(3.95,()=>{sound.cue('thump',{gain:.7,pitch:1.3})})
     }
     this.afterwards(wreck.kind==='heli'?3.05:4.45,()=>{
       sound.cue('creak',{gain:.8,pitch:1.4})
@@ -328,10 +311,8 @@ class Hay extends CrashFilm {
   }
   protected override effects(t:number,dt:number) {
     const {world,touch,stop}=this, {air,wreck}=world, f=wreck.frame.position, v=this.drift
-    this.fume(dt,t>stop?.6:1,t>stop?0:.3)
     if(t>touch&&t<stop&&dt>0) {
       const fast=Math.hypot(v.x,v.z)
-      air.dust(f.x-this.d.x*2,f.z-this.d.z*2,1.3,v.x*.25,v.z*.25,fast*.012,1.1)
       if(Math.random()<.8) {
         this.from((Math.random()-.5)*2,-wreck.half.y,-wreck.half.z*.8,a)
         air.clods(a.x,this.floor(a)+.05,a.z,v.x*.5,fast*.22,v.z*.5,5,Math.random()<.5?earth:straw,Math.random()<.5?Fleck.Clod:Fleck.Straw,3.4,.11)
@@ -361,7 +342,6 @@ class Hay extends CrashFilm {
     aim.copy(this.nose).addScaledVector(this.d,-1).setY(this.nose.y+4.6-2.4*smoothstep(u,.35,1.0))
     return 52
   }
-  get best():readonly [number,number]{return [this.touch-.5,this.stop+.9]}
   override end(){this.world.air.set?.reset()}
 }
 
@@ -373,7 +353,6 @@ class Sea extends CrashFilm {
   private readonly hops=[[2.7,1.25,2.1],[3.95,.95,1.35],[4.9,.62,.6]] as const
   private readonly down=5.52
   private readonly bubble:T.Mesh<T.SphereGeometry,T.MeshStandardMaterial>
-  private readonly drip={t:0}
   private readonly seal=new GoggleSeal()
   override readonly joke={from:2.85,to:5.0}
   constructor(world:FilmWorld) {
@@ -403,7 +382,6 @@ class Sea extends CrashFilm {
     this.landAt(a.x+dir*6,zb+3)
     this.leave=.8
     this.over=11.2
-    this.photo=down+.30
     const splash=(power:number)=>{
       const f=wreck.frame.position
       air.splash(f.x+this.d.x*2,f.z+this.d.z*2,this.drift.x,this.drift.z,power)
@@ -455,18 +433,11 @@ class Sea extends CrashFilm {
   }
   protected override effects(t:number,dt:number) {
     const {air,wreck}=this.world, f=wreck.frame.position, {drift}=this
-    if(this.since<1.4)this.fume(dt,t>this.down?.55:1,t>this.down?0:.3)
     if(dt<=0)return
     const fast=Math.hypot(drift.x,drift.z)
     if(t>this.down&&t<this.down+1.6)air.splash(f.x+this.d.x*3,f.z+this.d.z*3,drift.x,drift.z,.10+.012*fast)
     // Spray that streams off it while it hops.
     if(t>this.touch&&t<this.down)air.clods(f.x,f.y-.4,f.z,drift.x*.7,1,drift.z*.7,4,[.8,.9,.95],Fleck.Drop,1.6,.05,1.2)
-    this.drip.t+=dt
-    if(this.since>0&&this.since<3.2&&this.drip.t>.09) {
-      this.drip.t=0
-      const an=Math.random()*6.28
-      air.cloud(this.rest.x+Math.cos(an)*1.6,.1,this.rest.z+Math.sin(an)*1.6,Math.cos(an),1.4,Math.sin(an),.8,.5,.8,white)
-    }
   }
   get shots():readonly Shot[] {
     const {touch,down}=this
@@ -487,7 +458,6 @@ class Sea extends CrashFilm {
     aim.copy(this.rest).setY(lerp(.95,.62,near))
     return 42
   }
-  get best():readonly [number,number]{return [this.touch-.35,this.down+1.1]}
   override end(){this.bubble.visible=this.seal.root.visible=false;this.world.wreck.root.visible=true}
 }
 
@@ -504,7 +474,7 @@ class Barn extends CrashFilm {
   private stopAt=8
   private base=0
   private readonly flying:Flying[]=[]
-  private readonly hens:{from:T.Vector3,v:T.Vector3,t:number,lot:number}[]=[]
+  private readonly hens:{from:T.Vector3,aside:number,up:number,t:number,lot:number}[]=[]
   private cockAt=-1
   constructor(world:FilmWorld){super('barn',world)}
   protected stage(p:Place) {
@@ -531,7 +501,9 @@ class Barn extends CrashFilm {
       h.root.getWorldPosition(a)
       this.world.root.add(h.root)
       h.root.position.copy(a)
-      this.hens.push({from:a.clone(),v:new T.Vector3().copy(this.r).multiplyScalar((i%2?1:-1)*(1.6+i*.35)).addScaledVector(this.d,3.4+1.5*(i%3)).setY(5.2+.5*(i%4)),t:this.inAt-.16+.03*i,lot:i*1.7})
+      // They hear it coming: well before the door each of them is over at its wall.
+      const x=c.copy(a).sub(barn.root.position).dot(this.r)
+      this.hens.push({from:a.clone(),aside:Math.sign(x||1)*(3.35+.12*(i%3))-x,up:3.3+.3*(i%3),t:this.inAt-.95+.04*i,lot:i*1.7})
     })
     this.along(end,0,this.rest)
     this.rest.y=this.floor(this.rest)
@@ -541,7 +513,6 @@ class Barn extends CrashFilm {
     this.lie=Math.PI/2-Math.atan2(this.floor(this.along(door-hatch.middle,0,b))-this.base-.02,hatch.middle)
     this.leave=.8
     this.over=this.stopAt+2.3
-    this.photo=this.outAt+.16
     const {inAt,outAt}=this
     this.at(this.run.when(10),()=>{sound.boom('crash',.6,frame.position);sound.cue('slide',{gain:1})})
     this.at(inAt-.35,()=>{sound.cue('beep',{gain:.5,pitch:1.2})})
@@ -552,7 +523,6 @@ class Barn extends CrashFilm {
       wreck.lose('wingR',this.drift,back.clone().addScaledVector(this.r,6).setY(6.5),new T.Vector3(-3,-6,2),{})
       if(wreck.kind==='heli')wreck.lose('spin',this.drift,back.clone().setY(13),new T.Vector3(0,16,0),{air:.6,calm:.02})
       for(const s of [-1,1]){this.along(door,s*3.3,b);air.sparks(b.x,this.base+2,b.z,26,8);air.clods(b.x,this.base+2,b.z,0,5,0,18,[.5,.4,.28],Fleck.Splinter,5,.16)}
-      for(let n=0;n<10;n++){this.along(door,(n-4.5)*1.1,b);air.dust(b.x,b.z,1.4,this.d.x*6,this.d.z*6,.4,1.6)}
     })
     this.at(inAt+.16,()=>{this.squawk()})
     this.at(outAt,()=>{
@@ -569,7 +539,6 @@ class Barn extends CrashFilm {
       this.flying.push({o:this.loose,v:this.d.clone().multiplyScalar(this.run.speed(outAt)*1.12).setY(7.5),w:this.r.clone().multiplyScalar(-3.6),floor:.25,done:false})
       this.along(door+shed.long,0,b)
       for(let n=0;n<4;n++)air.clods(b.x+this.r.x*(n-1.5)*1.1,this.base+1.3+.4*n,b.z+this.r.z*(n-1.5)*1.1,this.d.x*19,5,this.d.z*19,30,[.55,.44,.30],Fleck.Splinter,6,.24,4)
-      for(let n=0;n<12;n++){this.along(door+shed.long+1,(n-5.5)*.8,b);air.cloud(b.x,this.base+.8+2*Math.random(),b.z,this.d.x*9,1.6,this.d.z*9,1.9,.6,1.6,[.62,.52,.38])}
       air.feathers(b.x,this.base+2,b.z,this.d.x*12,3,this.d.z*12,90)
     })
     this.at(outAt+.42,()=>{this.cockAt=outAt+.42})
@@ -582,15 +551,14 @@ class Barn extends CrashFilm {
     this.afterwards(this.flat,()=>{
       const {land}=this
       sound.boom('crash',1,barn.root.position);sound.cue('tin-door',{gain:1.4});sound.cue('clatter',{gain:1.1})
-      // The dust goes out from under it on three sides, and up through the hatch.
-      for(let n=0;n<26;n++) {
-        const s=n<13?-1:1, u=(n%13)/12
+      // A little dust comes out from under it on three sides.
+      for(let n=0;n<10;n++) {
+        const s=n<5?-1:1, u=(n%5)/4
         this.along(door-u*8,s*5.1,b)
-        air.dust(b.x,b.z,1.3,this.r.x*s*7,this.r.z*s*7,.36,1.1)
+        air.dust(b.x,b.z,1,this.r.x*s*2.4,this.r.z*s*2.4,.16,.7)
         this.along(door-8.2,s*u*5,b)
-        air.dust(b.x,b.z,1.3,-this.d.x*7,-this.d.z*7,.34,1.0)
+        air.dust(b.x,b.z,1,-this.d.x*2.4,-this.d.z*2.4,.16,.7)
       }
-      for(let n=0;n<14;n++){const an=n*.45;air.cloud(land.x+Math.sin(an)*.9,this.base+.2,land.z+Math.cos(an)*.9,Math.sin(an)*.6,3.2,Math.cos(an)*.6,.6,.35,1.1,[.62,.52,.38])}
       air.feathers(land.x,this.base+1.2,land.z,0,2,0,40)
     })
     this.afterwards(this.flat+.75,()=>{sound.cue('pop',{gain:.5,pitch:1.5});this.squawk()})
@@ -598,9 +566,7 @@ class Barn extends CrashFilm {
   private readonly loose=new T.Group()
   private lie=Math.PI/2
   override readonly flat=tips+1.12
-  override readonly gift={back:.6,side:8.4}
   override readonly joke={from:2.6,to:4.9}
-  get best():readonly [number,number]{return [this.inAt-1.0,this.outAt+1.15]}
   private squawk(){const {sound}=this.world;for(const [i,p] of [1.5,1.9,1.3].entries())sound.cue('chirp',{gain:.8,pitch:p*.6,pan:i-1})}
   override rate(t:number) {
     const {inAt,outAt}=this, slow=(at:number,before:number,to:number,deep:number)=>1-(1-deep)*smoothstep(t,at-before-.12,at-before)*(1-smoothstep(t,at+to*.6,at+to))
@@ -672,40 +638,23 @@ class Barn extends CrashFilm {
   }
   private readonly cockFrom=new T.Vector3()
   private coop(t:number) {
-    const {hens,world,stopAt}=this, {barn,wreck,air}=world, {half}=wreck
+    const {hens,world}=this, {barn,air}=world
     for(const [i,h] of hens.entries()) {
       const hen=barn.hens[i], u=t-h.t
       if(u<0){hen.pose(t+h.lot,0,smoothstep(Math.sin(t*2.3+h.lot),.5,.8));continue}
-      // One of them rides along and has something to say about it.
-      if(i===0) {
-        const at=smoothstep(t,stopAt+.1,stopAt+1.0), seat=this.from(0,half.y*.98,half.z*.05,c)
-        a.copy(h.from).addScaledVector(h.v,Math.min(u,1.1)).setY(this.base+1+3.2*Math.min(1,u))
-        a.lerp(seat,clamp(u*1.4,0,1))
-        a.y+=1.3*(1-at)
-        hen.root.position.copy(a)
-        hen.root.rotation.set(0,-this.site.yaw+Math.PI*(.5+.5*at)+.3*Math.sin(t*1.2),0)
-        hen.pose(t,1-at,0)
-        continue
-      }
-      const g=5.4, land=(h.v.y+Math.sqrt(h.v.y**2+2*g*.2))/g, w=Math.min(u,land)
-      a.copy(h.from).addScaledVector(h.v,w).setY(h.from.y+h.v.y*w-.5*g*w*w)
-      const f=this.floor(a)
-      if(u>=land||a.y<f)a.y=f
-      // Down again they walk off as if nothing had happened.
-      const walk=Math.max(0,u-land)
-      a.addScaledVector(this.r,(i%2?1:-1)*.7*walk)
-      a.y=walk>0?this.floor(a):a.y
+      const g=5.4, land=2*h.up/g, w=Math.min(u,land), walk=Math.max(0,u-land), side=Math.sign(h.aside||1)
+      // Down again they walk off along the wall as if nothing had happened.
+      a.copy(h.from).addScaledVector(this.r,h.aside*smoothstep(w,0,.8)).addScaledVector(this.d,(i%2?.35:-.35)*Math.min(3,walk))
+      a.y=h.from.y+h.up*w-.5*g*w*w
       hen.root.position.copy(a)
-      hen.root.rotation.set(0,Math.atan2(-h.v.x,-h.v.z)+(walk>0?.5*Math.sin(t+h.lot):0),0)
+      hen.root.rotation.set(0,walk>0?-this.site.yaw+(i%2?Math.PI:0)+.5*Math.sin(t+h.lot):Math.atan2(-side*this.r.x,-side*this.r.z),0)
       hen.pose(t+h.lot,walk>0?0:1,0)
       if(u<.9&&Math.random()<.5)air.feathers(a.x,a.y+.3,a.z,0,1,0,2,i%3?white:[.72,.42,.22],.08)
     }
   }
   protected override effects(t:number,dt:number) {
     const {air,wreck}=this.world, f=wreck.frame.position, v=this.drift, fast=Math.hypot(v.x,v.z)
-    this.fume(dt,t>this.stopAt?.5:1,t>this.stopAt?0:.3)
     if(dt>0&&fast>2&&t>this.run.when(10)) {
-      air.dust(f.x-this.d.x*2,f.z-this.d.z*2,1.2,v.x*.2,v.z*.2,fast*.011,1)
       if(Math.random()<.6){this.from(0,-wreck.half.y,-wreck.half.z*.5,a);air.clods(a.x,this.floor(a)+.05,a.z,v.x*.45,fast*.2,v.z*.45,4,Math.random()<.6?earth:turf,Fleck.Clod,3,.10)}
       if(Math.random()<.4)air.sparks(f.x,this.floor(f)+.1,f.z,4,5)
     }
@@ -746,14 +695,13 @@ class Barn extends CrashFilm {
 
 /** Up the mountain, a moment of peace, and then all the way down again, backwards. */
 class Snow extends CrashFilm {
-  readonly flight=5.2
-  get best():readonly [number,number]{return [this.go+2.55,this.hit+.45]}
+  readonly flight=4.8
   private readonly path:{x:number,z:number}[]=[]
-  private long=150
+  private long=125
   private readonly lip=2.1
   private readonly touch=.95
   private readonly still_=2.3
-  private readonly go=3.15
+  private readonly go=2.7
   private lipAt=10
   private hit=11.5
   private down=new Run(0,1,1,()=>0)
@@ -788,7 +736,6 @@ class Snow extends CrashFilm {
     this.leave=this.hit+.05
     this.landAt(this.stack.x+dx*17+dz*3,this.stack.z+dz*17-dx*3)
     this.over=this.hit+1.4
-    this.photo=this.lipAt+.58
     const {touch,still_,go}=this
     this.at(touch,()=>{
       sound.boom('landing',.8,frame.position);sound.cue('crunch',{gain:1.1})
@@ -804,7 +751,6 @@ class Snow extends CrashFilm {
     this.at(this.hit,()=>{
       sound.boom('crash',1,this.stack);sound.cue('crunch',{gain:1.5});sound.cue('thump',{gain:1.2})
       for(let n=0;n<5;n++)air.clods(this.stack.x,this.stack.y+2.4,this.stack.z,this.d.x*7,9,this.d.z*7,46,straw,Fleck.Straw,8,.15,4.5)
-      for(let n=0;n<14;n++){const an=n*.45;air.cloud(this.stack.x,this.stack.y+1.5,this.stack.z,Math.cos(an)*7,3.4,Math.sin(an)*7,2.5,.62,2.1,straw)}
       wreck.lose('spin',new T.Vector3(),a.copy(this.d).multiplyScalar(9).setY(14),new T.Vector3(7,3,0),{})
     })
     this.afterwards(2.95,()=>sound.cue('creak',{gain:.8,pitch:.8}))
@@ -859,7 +805,6 @@ class Snow extends CrashFilm {
   private readonly gone=new T.Vector3()
   protected override effects(t:number,dt:number) {
     const {air,wreck}=this.world, f=wreck.frame.position, v=this.drift, fast=v.length()
-    if(t<this.hit)this.fume(dt,.8,t<this.still_?.25:0)
     if(dt<=0||t<this.touch||t>this.lipAt||fast<2)return
     for(const s of [-1,1]) {
       this.from(s*wreck.half.x,-wreck.half.y,wreck.half.z*.6*(t>this.go?1:-1),a)
@@ -876,15 +821,15 @@ class Snow extends CrashFilm {
       {from:go+.55,shake:.25,lens:(_t,eye,aim)=>{this.from(-1.05,this.headsUp+.62,this.headsAt-2.3,eye);this.from(.1,this.headsUp-.05,this.headsAt+.7,aim);return 60}},
       {from:go+2.5,shake:.3,lens:(_t,eye,aim)=>{this.beside(3.5,-14,5.5,eye);this.look(aim,0).addScaledVector(this.d,2.5);return 50}},
       {from:go+4.1,shake:.6,lens:(_t,eye,aim)=>{this.beside(-11.5,1.6,2.4,eye);this.look(aim,.2).addScaledVector(this.d,5);return 60}},
-      {from:lipAt-.75,shake:.6,lens:(_t,eye,aim)=>{eye.copy(this.launch).addScaledVector(this.d,15).addScaledVector(this.r,-8.5);eye.y=this.floor(eye)+1.3;this.look(aim,.4);return 56}},
-      {from:hit-.38,shake:1,lens:(_t,eye,aim)=>{eye.copy(this.stack).addScaledVector(this.d,-1.5).addScaledVector(this.r,15.5);eye.y=this.floor(eye)+1.7;aim.copy(this.stack).addScaledVector(this.d,-1.5).setY(this.stack.y+3.4);return 54}},
+      {from:lipAt-.75,shake:.6,lens:(_t,eye,aim)=>{eye.copy(this.launch).addScaledVector(this.d,15).addScaledVector(this.r,-8.5);eye.y=this.floor(eye)+3.4;this.look(aim,.4);return 56}},
+      {from:hit-.38,shake:1,lens:(_t,eye,aim)=>{eye.copy(this.stack).addScaledVector(this.d,-1.5).addScaledVector(this.r,15.5);eye.y=this.floor(eye)+3.2;aim.copy(this.stack).addScaledVector(this.d,-1.5).setY(this.stack.y+3.4);return 54}},
       {from:hit+.55,slot:'leave'},
     ]
   }
   override mood(t:number){return t>this.still_-.3&&t<this.go+1.1?0:1}
   /** The haystack has a hiccup. */
   gag(_u:number,eye:T.Vector3,aim:T.Vector3) {
-    eye.copy(this.stack).addScaledVector(this.d,-5).addScaledVector(this.r,-14);eye.y=this.floor(eye)+1.6
+    eye.copy(this.stack).addScaledVector(this.d,-5).addScaledVector(this.r,-14);eye.y=this.floor(eye)+3
     aim.copy(this.stack).addScaledVector(this.d,-2).setY(this.stack.y+3)
     return 48
   }
@@ -897,7 +842,6 @@ const tau_=Math.PI*2
 /** High up everything says goodbye, one after the other, until there are two seats. */
 class Bits extends CrashFilm {
   readonly flight=6
-  get best():readonly [number,number]{return [1.55,7.5]}
   readonly seats=[ejectorSeat(),ejectorSeat()]
   private readonly speed=27
   private readonly high=58
@@ -920,12 +864,12 @@ class Bits extends CrashFilm {
     this.fallen.length=0
     this.leave=7.75
     this.over=this.leave+3.4
-    this.photo=6.95
     this.along(150,0,c)
     this.along(160,3,b)
     this.heap.copy(this.along(142,-3,a)).setY(this.floor(a))
     this.rest.copy(this.heap)
-    this.landAt(b.x,b.z)
+    // What comes down after them comes down to the right of Afi, not on top of his head.
+    this.landAt(b.x,b.z,.30)
     const colours:readonly (readonly [number,number,number])[]=[[1.3,.35,.25],[1.3,1.0,.2],[.3,.9,1.4],[1.3,.45,.95],[.45,1.25,.4],[1.35,.65,.15],[1.2,1.2,1.3]]
     for(const [n,[name,when]] of this.bye.entries()) {
       const part=wreck.part(name)
@@ -934,14 +878,12 @@ class Bits extends CrashFilm {
       this.at(when,()=>{
         const s=name==='wingL'?-1:name==='wingR'?1:0
         a.copy(part.home).applyQuaternion(frame.quaternion).add(frame.position)
-        // Fireworks, not a fire: every part leaves in a colour of its own.
+        // Paper and sparks, no smoke: every part leaves in a colour of its own.
         const [r,g,bl]=colours[n%colours.length]
-        for(let k=0;k<16;k++){const an=k*.39+n;air.cloud(a.x,a.y,a.z,Math.cos(an)*8+this.d.x*speed*.8,Math.sin(an)*8,Math.sin(an*2)*4+this.d.z*speed*.8,1.0,.8,.8,[r,g,bl])}
         air.clods(a.x,a.y,a.z,this.d.x*speed,3,this.d.z*speed,44,[r,g,bl],Fleck.Petal,8,.12,3.6)
         air.sparks(a.x,a.y,a.z,34,11)
-        air.light(a.x,a.y,a.z,30,new T.Color(r,g,bl),14)
         sound.boom('boom',.34+.07*n,a);sound.cue('pop',{gain:1,pitch:.8+.1*n})
-        const kick=name==='spin'?b.copy(this.d).multiplyScalar(15).setY(3.5):name==='tail'?b.copy(this.d).multiplyScalar(-8).setY(4):name==='body'?b.copy(this.d).multiplyScalar(-2).setY(-1.5):b.copy(this.r).multiplyScalar(s*8+(name==='wheel'?3:0)).addScaledVector(this.d,-5).setY(name==='glass'?8:2.5)
+        const kick=name==='spin'?b.copy(this.d).multiplyScalar(26).setY(3.5):name==='tail'?b.copy(this.d).multiplyScalar(-8).setY(4):name==='body'?b.copy(this.d).multiplyScalar(-2).setY(-1.5):b.copy(this.r).multiplyScalar(s*8+(name==='wheel'?3:0)).addScaledVector(this.d,-5).setY(name==='glass'?8:2.5)
         wreck.lose(name,this.drift,kick,name==='spin'?c.copy(this.d).multiplyScalar(13):name==='body'?c.copy(this.r).multiplyScalar(.5):c.set(1.4*(n%2?1:-1),2.2*(s||1),1.3),{air:.22,calm:.12})
       })
     }
@@ -1012,7 +954,7 @@ class Bits extends CrashFilm {
           sound.boom(big?'crash':'landing',big?.9:.45,f.p);sound.cue(f.name==='wheel'?'thump':'clatter',{gain:big?1:.8,pitch:1+.1*(this.fallen.indexOf(f)%4)})
           if(f.name==='spin')sound.cue('bell',{gain:.9,pitch:1.5})
           if(f.name==='wheel')sound.cue('winddown',{gain:.7,pitch:1.4})
-          for(let n=0;n<(big?10:3);n++){const an=n*.63;air.dust(this.heap.x+Math.cos(an)*2,this.heap.z+Math.sin(an)*2,1.5,Math.cos(an)*4,Math.sin(an)*4,big?.4:.2,1.3)}
+          for(let n=0;n<(big?10:3);n++){const an=n*.63;air.dust(this.heap.x+Math.cos(an)*2,this.heap.z+Math.sin(an)*2,1,Math.cos(an)*2,Math.sin(an)*2,big?.14:.1,.7)}
         }
       }
     }
@@ -1046,7 +988,6 @@ class Bits extends CrashFilm {
     aim.copy(this.heap).setY(this.heap.y+2.6)
     return 48
   }
-  protected override effects(t:number,dt:number){if(!this.world.wreck.lost('spin')&&t<5)this.fume(dt,.7,.2)}
   get shots():readonly Shot[] {
     const near=(ahead:number,right:number,up:number,fov:number,lift=.3):Lens=>(_t,eye,aim)=>{this.from(right,up,-ahead,eye);this.look(aim,lift);return fov}
     return [

@@ -1,16 +1,16 @@
 import * as T from 'three'
 import { fastNormals } from './fast-normals'
 import type { Height } from './flight-crash-body'
-import { gingham, patchwork, Ropes, Sheet } from './flight-crash-cloth'
+import { patchwork, Ropes, Sheet } from './flight-crash-cloth'
 import type { CrashAir } from './flight-crash-air'
-import { straw, white } from './flight-crash-air'
+import { straw } from './flight-crash-air'
 import { poses, type CrashCast, type Flyer } from './flight-crash-heroes'
 import type { WayId } from './flight-crash-plan'
 import { haystack } from './flight-crash-set'
 import { builds, type HeroId } from './story-acting'
 import { dark, ivory, Parts, pivot, red, steel, tau, yellow, type Point } from './story-machinery-parts'
 
-// The five ways out. Every one of them takes the two from any place in the air,
+// The four ways out. Every one of them takes the two from any place in the air,
 // at any speed, to a place on the ground where they stand side by side and
 // face the lens, whichever crash goes on beneath them.
 
@@ -30,7 +30,6 @@ export type Slot='leave'|'glide'|'land'
 export interface WaySound {
   cue(name:import('./scene-cues').SceneCueName,at?:import('./scene-sound').CueAt):void
   boom(kind:import('./impact-kit').ImpactKind,power:number,at?:T.Vector3):void
-  cry(who:import('./ear').Call['who'],at:T.Vector3,db?:number):void
 }
 export interface WayWorld { readonly ground:Height, readonly cast:CrashCast, readonly air:CrashAir, readonly sound:WaySound, readonly root:T.Group }
 
@@ -102,10 +101,6 @@ export abstract class WayOut {
   arc!:Arc
   /** Seconds after leaving when both stand on the grass. */
   down=0
-  /** Metres to the right of the way down, for whoever steers. */
-  drift=0
-  /** In a basket or on a blanket one jumps and turns over; under a cloth one spins. */
-  readonly flips:boolean=false
   protected readonly spots=[new T.Vector3(),new T.Vector3()]
   protected readonly side=new T.Vector3()
   protected readonly hips=[new T.Vector3(),new T.Vector3()]
@@ -147,22 +142,11 @@ export abstract class WayOut {
     arc.at(t,this.middle)
     arc.ahead(t,this.ahead)
     this.right.set(-this.ahead.z,0,this.ahead.x)
-    if(this.drift) {
-      this.middle.addScaledVector(this.right,this.drift)
-      this.middle.y=Math.max(this.middle.y,Math.max(0,this.world.ground(this.middle.x,this.middle.z))+this.low)
-    }
     this.yaw=Math.atan2(this.ahead.x,this.ahead.z)
     this.pose(t,dt)
   }
   /** Whatever is to be heard at this moment, in the air and on the ground. */
   ring(t:number,dt:number){for(const [at,go] of this.cues)if(at<=t&&at>t-dt)go()}
-  /** How much room there is to steer: none in the seat, none over the last few metres. */
-  room(t:number){const {seconds}=this.arc.leap;return smoothstep(t,1,2)*(1-smoothstep(t,seconds-2.3,seconds-.5))}
-  /** Air enough below for a turn. */
-  free(t:number){return t>1.25&&t<this.arc.leap.seconds-.85}
-  /** Which way is right for them, seen from above. */
-  get across(){return this.right}
-  mouth(i:number,out:T.Vector3){return out.copy(this.hips[i]).setY(this.hips[i].y+(i?.52:.36))}
   /** Something large and flat comes down on what is left of it. */
   flatten(){this.root.visible=false}
   protected abstract pose(t:number,dt:number):void
@@ -225,18 +209,15 @@ class Chutes extends WayOut {
   private readonly quilt=new Sheet('quilt',36,30,patchwork())
   private readonly canopy=new Sheet('canopy',48,12,null,u=>Math.floor(u*12)%2?0xfff8ea:0xff6a1c)
   private readonly lines=new Ropes('lines',4+12,0xf6f0df)
-  private readonly smoke
   private readonly corners=Array.from({length:4},()=>new T.Vector3())
   constructor(world:WayWorld) {
     super('chutes',world)
-    this.smoke=[world.air.end_(),world.air.end_()]
     this.root.add(...this.seats,this.quilt.mesh,this.canopy.mesh,this.lines.mesh)
   }
   protected override get kick(){return 13}
   protected override tall(t:number){return 3.2*smoothstep(t,1,1.7)}
   protected override start() {
     const {sound}=this.world
-    this.smoke[0]=this.world.air.end_();this.smoke[1]=this.world.air.end_()
     this.at(0,()=>{sound.cue('pops',{gain:1});sound.boom('boom',.45,this.middle);sound.cue('launch',{gain:.8,car:'motorbike'})})
     this.at(1.12,()=>{sound.cue('sheet',{gain:1.4});sound.cue('thunk',{gain:.7})})
     this.at(1.42,()=>{sound.cue('cloth',{gain:1.3})})
@@ -246,7 +227,7 @@ class Chutes extends WayOut {
     const {world,middle,right,ahead,yaw}=this, land=this.arc.leap.seconds, {air}=world
     for(const i of [0,1]) {
       const f=this.cast.both[i], s=i?1:-1, w=who(i), seat=this.seats[i], open=clamp((t-(i?1.12:1.35))/.55,0,1), k=open<=0?0:1+.22*Math.sin(open*9)*Math.exp(-3.6*open)-Math.exp(-7*open)
-      const spread=lerp(.45,2.35,smoothstep(t,.05,1.3)), swing=(.26*Math.exp(-.12*t)*Math.sin(t*1.9+i*2)-.085*this.drift*Math.cos(t*.8))*open, hips=this.hips[i], turn=this.turns[i]
+      const spread=lerp(.45,2.35,smoothstep(t,.05,1.3)), swing=(.26*Math.exp(-.12*t)*Math.sin(t*1.9+i*2))*open, hips=this.hips[i], turn=this.turns[i]
       hips.copy(middle).addScaledVector(right,s*spread).addScaledVector(ahead,s*.9*open)
       hips.y+=i?.9*open:0
       turn.setFromAxisAngle(Y,yaw).multiply(q2.setFromAxisAngle(Z,swing))
@@ -258,7 +239,6 @@ class Chutes extends WayOut {
         seat.visible=true
         if(dt>0&&t<.75) {
           a.set(0,-.4,-.12).applyQuaternion(turn).add(hips)
-          air.trail(this.smoke[i],a.x,a.y,a.z,.22,0xf2efe8,2.2,.7)
           air.light(a.x,a.y,a.z,7,0xffa040,2.2)
           air.sparks(a.x,a.y,a.z,2,3)
         }
@@ -319,7 +299,7 @@ class Wings extends WayOut {
     this.suits=world.cast.both.map(f=>this.suit(f))
     this.root.add(this.stack)
   }
-  protected override get after(){return 1.75}
+  protected override get after(){return 1.45}
   protected override get low(){return 1.5}
   protected override tall(){return .6}
   private suit(f:Flyer) {
@@ -358,9 +338,8 @@ class Wings extends WayOut {
     this.at(seconds,()=>{
       sound.cue('crunch',{gain:1.4});sound.boom('landing',.55,this.stack.position)
       for(let n=0;n<4;n++)air.clods(x,this.stack.position.y+1.6,z,Math.sin(to.yaw)*n*1.6,6+n,Math.cos(to.yaw)*n*1.6,38,straw,1,6,.17,4.5)
-      for(let n=0;n<7;n++)air.cloud(x,this.stack.position.y+1.2,z,Math.sin(n)*3,2.4,Math.cos(n)*3,1.6,.6,1.6,straw)
     })
-    this.at(seconds+1.75,()=>this.thud())
+    this.at(seconds+1.45,()=>this.thud())
   }
   protected pose(t:number) {
     const {middle,right,yaw,arc}=this, {seconds}=arc.leap
@@ -378,16 +357,16 @@ class Wings extends WayOut {
         turn.setFromAxisAngle(Y,yaw).multiply(q2.setFromAxisAngle(X,lerp(.2,1.42,open)+.5*gone)).multiply(q2.setFromAxisAngle(Y,roll))
         f.hang(hips,turn,open>.3?poses.soar(f.who,t):poses.flail(f.who,t))
         this.flap(i,t,Math.max(.1,open))
-      } else if(since<.55+.22*i) {
+      } else if(since<.25+.22*i) {
         // Only the boots stick out, and they kick.
         hips.copy(this.stack.position).addScaledVector(right,s*.55).setY(this.stack.position.y+1.12+.05*Math.sin(t*30+i))
         turn.setFromAxisAngle(Y,arc.leap.to.yaw+s*.3).multiply(q2.setFromAxisAngle(X,Math.PI*.93))
         const p=poses.flail(f.who,t*1.4,.4)
         f.hang(hips,turn,p)
       } else {
-        const u=clamp((since-.55-.22*i)/.85,0,1)
+        const u=clamp((since-.25-.22*i)/.85,0,1)
         if(u<1)this.hop(i,b.copy(this.stack.position).setY(this.stack.position.y+1.5).addScaledVector(right,s*.55).clone(),u,1.0,t)
-        else this.stand(i,since-1.4-.22*i,t)
+        else this.stand(i,since-1.1-.22*i,t)
       }
     }
   }
@@ -409,7 +388,6 @@ class Balloon extends WayOut {
   private readonly lines=new Ropes('balloon lines',8,0xe8dcc0)
   private readonly off=new T.Vector3()
   private readonly behind=new T.Vector3()
-  private hiss=0
   constructor(world:WayWorld) {
     super('balloon',world)
     this.root.add(this.sheep,this.basket,this.lines.mesh)
@@ -459,13 +437,11 @@ class Balloon extends WayOut {
     w.add(0x9a6632,new T.CylinderGeometry(.74,.70,.06,28).translate(0,.02,0))
     w.finish(this.basket,'Crash | basket',plain(.85)).castShadow=true
   }
-  override readonly flips=true
   protected override get after(){return 1.25}
   protected override get low(){return .12}
   protected override tall(t:number){return 4.6*smoothstep(t,.7,1.8)}
   protected override start() {
     const {sound,air}=this.world, {seconds}=this.arc.leap
-    this.hiss=0
     // The basket comes down a step behind the place where they will stand.
     const {to}=this.arc.leap, {ground}=this.world
     this.behind.set(-Math.sin(to.yaw)*1.65,0,-Math.cos(to.yaw)*1.65)
@@ -473,7 +449,7 @@ class Balloon extends WayOut {
     this.sheep.visible=this.basket.visible=true
     this.at(0,()=>{sound.cue('hatch',{gain:.9});sound.cue('steam',{gain:1.1});sound.cue('pop',{gain:.8})})
     this.at(.75,()=>sound.cue('creak',{gain:.9,pitch:1.5}))
-    this.at(1.35,()=>{sound.boom('landing',.4,this.middle);sound.cry('ewe',this.sheep.position,4)})
+    this.at(1.35,()=>{sound.boom('landing',.4,this.middle)})
     this.at(seconds,()=>{sound.cue('thump',{gain:1});for(let n=0;n<6;n++)air.cloud(this.middle.x,this.middle.y+.1,this.middle.z,Math.sin(n)*2,.7,Math.cos(n)*2,.7,.5,1,straw)})
     this.at(seconds+1.25,()=>this.thud())
     this.at(seconds+1.7,()=>{sound.cue('pop',{gain:1});sound.cue('hiss',{gain:1.2});sound.cue('launch',{gain:.35,car:'motorbike',pitch:1.8})})
@@ -520,7 +496,7 @@ class Balloon extends WayOut {
     }
   }
   /** Somebody has let go of the knot: off it goes, round and round and smaller and smaller. */
-  override linger(t:number,dt:number) {
+  override linger(t:number) {
     const {sheep,off,arc}=this, since=t-arc.leap.seconds-1.7
     if(since<0){this.tie(true);this.inflate(t,1);sheep.position.copy(off).setY(off.y+.05*Math.sin(t*3));return}
     this.tie(false)
@@ -529,7 +505,6 @@ class Balloon extends WayOut {
     sheep.rotation.set(Math.sin(an*1.7)*1.1,-an+Math.PI,Math.cos(an*1.3)*1.2)
     this.inflate(t*3,lerp(1,.12,smoothstep(u,0,1)))
     sheep.visible=u<1
-    if(dt>0&&u<1&&(this.hiss+=dt)>.03){this.hiss=0;this.world.air.cloud(sheep.position.x,sheep.position.y,sheep.position.z,0,-1,0,.5,.45,.5,white)}
   }
 }
 
@@ -618,119 +593,6 @@ class Umbrella extends WayOut {
   }
 }
 
-/** Sixteen terns that would rather carry a picnic home than chase anybody. */
-class Birds extends WayOut {
-  private static readonly many=16
-  private readonly bodies:T.InstancedMesh
-  private readonly wings:T.InstancedMesh[]
-  private readonly blanket=new Sheet('blanket',28,24,gingham(),undefined,2)
-  private readonly hamper=new T.Group()
-  private readonly lines=new Ropes('threads',Birds.many,0xf6f0df)
-  private readonly m=new T.Matrix4()
-  private readonly one=new T.Vector3(1,1,1)
-  private cry=0
-  constructor(world:WayWorld) {
-    super('birds',world)
-    const {many}=Birds, grey=0xc9d3dc, snow=0xfafcff, cap=0x15181e, bill=0xd9202a, material=plain(.7)
-    const b_=new Parts()
-    b_.oval(snow,[.075,.07,.19],[0,0,0]);b_.oval(grey,[.07,.045,.16],[0,.035,-.02]);b_.oval(snow,[.055,.055,.065],[0,.035,.17]);b_.oval(cap,[.054,.036,.064],[0,.062,.172])
-    b_.bar(bill,.014,[0,.03,.22],[0,.015,.33],6,.002)
-    for(const s of [-1,1]){b_.add(snow,new T.ConeGeometry(.022,.34,4).rotateX(-Math.PI/2).translate(s*.035,.02,-.30));b_.bar(bill,.008,[s*.03,-.05,-.02],[s*.03,-.12,-.05],5)}
-    const holder=new T.Group(), body=b_.finish(holder,'Crash | tern',material)
-    this.bodies=new T.InstancedMesh(body.geometry,material,many)
-    this.wings=[-1,1].map(s=>{
-      const p=new Parts()
-      const shape=new T.Shape([[0,.07],[.22,.10],[.62,-.05],[.36,-.075],[.12,-.07],[0,-.06]].map(([x,y])=>new T.Vector2(s*x,y)))
-      p.add(grey,new T.ExtrudeGeometry(shape,{depth:.012,bevelEnabled:false}).rotateX(Math.PI/2).translate(s*.05,.03,0))
-      const mesh=p.finish(holder,'Crash | tern wing',material)
-      return new T.InstancedMesh(mesh.geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:.7,side:T.DoubleSide}),many)
-    })
-    for(const mesh of [this.bodies,...this.wings]){mesh.name='Crash | terns';mesh.frustumCulled=false;mesh.castShadow=true;this.root.add(mesh)}
-    const h=new Parts(), willow=0xc98d4c
-    h.box(willow,[.52,.26,.34],[0,.14,0],.04);h.box(0xa9713a,[.55,.05,.37],[0,.28,0],.02);h.box(0xfffaf0,[.40,.03,.28],[.03,.31,.02],.01)
-    h.pipe(0x8d5a2b,.022,[[-.24,.26,0],[-.18,.50,0],[0,.58,0],[.18,.50,0],[.24,.26,0]])
-    h.bar(0xe6342f,.055,[.40,.02,.05],[.40,.30,.05],12);h.bar(steel,.045,[.40,.30,.05],[.40,.38,.05],12)
-    h.finish(this.hamper,'Crash | hamper',plain(.8)).castShadow=true
-    this.root.add(this.blanket.mesh,this.hamper,this.lines.mesh)
-  }
-  override readonly flips=true
-  protected override get after(){return .75}
-  protected override get low(){return .22}
-  protected override tall(t:number){return 1.8*smoothstep(t,.8,1.6)}
-  protected override start() {
-    const {sound}=this.world, {seconds}=this.arc.leap
-    this.cry=0
-    this.at(0,()=>{sound.cue('hatch',{gain:.8});sound.cue('jacket',{gain:1.1})})
-    this.at(1.05,()=>{sound.cue('sheet',{gain:1.2});sound.cue('thump',{gain:.6})})
-    this.at(seconds,()=>{sound.cue('thump',{gain:.8});sound.cue('clatter',{gain:.35})})
-    this.at(seconds+.75,()=>this.thud())
-  }
-  private flock(t:number,mid:T.Vector3,facing:T.Quaternion,meet:number,leave:number) {
-    const {many}=Birds, {m,one,bodies,wings,lines,blanket}=this
-    for(let n=0;n<many;n++) {
-      const an=(n+.5)/many*tau, ring=n%2, lot=Math.sin(n*37.7)
-      // Its place at the edge of the blanket, and where it comes from and goes to.
-      c.set(Math.sin(an)*(1.55+.45*ring),1.15+.55*ring+.09*Math.sin(t*5+n*1.7),Math.cos(an)*(1.35+.45*ring))
-      const away=(1-meet)*(16+6*lot)+leave*(26+8*lot), up=(1-meet)*(7+3*lot)+leave*(9+5*lot)
-      c.x+=Math.sin(an)*away;c.z+=Math.cos(an)*away*.9+leave*8;c.y+=up
-      c.applyQuaternion(facing).add(mid)
-      // They look the way they fly, and outwards when they come and go.
-      q2.setFromAxisAngle(Y,(1-meet)*(an+Math.PI)+leave*an).premultiply(facing).multiply(q1.setFromAxisAngle(X,-.22))
-      bodies.setMatrixAt(n,m.compose(c,q2,one))
-      const beat=Math.sin(t*(15+2*lot)+n*2.1)
-      for(const s of [0,1])wings[s].setMatrixAt(n,m.compose(c,q1.copy(q2).multiply(new_.setFromAxisAngle(Z,(s?1:-1)*(.18+.62*beat))),one))
-      if(meet>.96&&leave<.01){d.set(Math.sin(an)*.98,.34,Math.cos(an)*.84).applyQuaternion(facing).add(blanket.mesh.position);lines.set(n,d,c.setY(c.y-.08),.005)}
-      else lines.none(n)
-    }
-    for(const mesh of [bodies,...wings])mesh.instanceMatrix.needsUpdate=true
-  }
-  private spread(t:number,open:number,flat:number) {
-    this.blanket.form((u,v,out)=>{
-      const x=u*Math.sqrt(1-v*v/2), z=v*Math.sqrt(1-u*u/2), r2=x*x+z*z, k=.15+.85*open
-      const px=lerp(x,u*1.05,flat)*1.02*k, pz=lerp(z,v*1.05,flat)*.90*k, front=1-.72*smoothstep(z,.25,.85)*(1-flat)
-      let y=((.42*r2)*front-.06+.02*Math.sin(t*9+u*5+v*4)*r2)*open*(1-flat)
-      if(flat>0) {
-        // On the ground it lies as the ground lies.
-        a.set(px,0,pz).applyQuaternion(this.blanket.mesh.quaternion).add(this.blanket.mesh.position)
-        y+=(Math.max(0,this.world.ground(a.x,a.z))+.035+.012*Math.sin(u*9)*Math.sin(v*7)-this.blanket.mesh.position.y)*flat
-      }
-      out.set(px,y,pz)
-    })
-  }
-  protected pose(t:number,dt:number) {
-    const {middle,right,ahead,yaw,arc,hips,blanket,hamper}=this, {seconds}=arc.leap, since=t-seconds
-    const meet=smoothstep(t,.15,1.0), open=smoothstep(t,.55,1.05), leave=clamp(since/2.2,0,1)**1.4, sag=.35*Math.exp(-3.4*Math.max(0,t-1.05))*Math.cos(Math.max(0,t-1.05)*9)*open
-    const facing=new_2.setFromAxisAngle(Y,yaw).multiply(q2.setFromAxisAngle(Z,.10*Math.sin(t*1.3)*(since<0?1:0)))
-    blanket.mesh.position.copy(middle).setY(middle.y-sag)
-    blanket.mesh.quaternion.copy(facing)
-    if(since>0){const g=Math.max(0,this.world.ground(middle.x,middle.z));blanket.mesh.position.y=lerp(middle.y,g+.04,smoothstep(since,0,.4))}
-    this.spread(t,open,smoothstep(since,0,.5))
-    hamper.position.copy(blanket.mesh.position).add(a.set(-.25,.04,-.45).applyQuaternion(facing))
-    if(since>0) {
-      // Down on the ground it slides to the side of the small one.
-      const {to}=arc.leap, k=smoothstep(since,.1,.8)
-      a.set(to.x-Math.cos(to.yaw)*1.25-Math.sin(to.yaw)*.45,0,to.z+Math.sin(to.yaw)*1.25-Math.cos(to.yaw)*.45)
-      a.y=Math.max(0,this.world.ground(a.x,a.z))+.04
-      hamper.position.lerp(a,k)
-    }
-    hamper.quaternion.copy(facing)
-    this.flock(t,middle,facing,meet,leave)
-    for(const i of [0,1]) {
-      const f=this.cast.both[i], s=i?1:-1, sit=smoothstep(t,.6,1.1)
-      // They sit on the front edge of it, with their legs over the valley.
-      hips[i].copy(blanket.mesh.position).addScaledVector(right,-s*.40).addScaledVector(ahead,.56)
-      hips[i].y+=(i?.30:.26)+(1-sit)*1.0
-      const u=clamp((since-.05-.1*i)/.6,0,1)
-      if(since<=.05+.1*i)f.hang(hips[i],this.facing(yaw+(i?-.2:.2)),t<.8?poses.flail(f.who,t):poses.sit(f.who,t))
-      else if(u<1)this.hop(i,b.copy(hips[i]).clone(),u,.35,t)
-      else this.stand(i,since-.65-.1*i,t)
-    }
-    if((this.cry-=dt)<0){this.cry=.55+.5*Math.random();this.world.sound.cry('tern',middle,since>0?-4:0)}
-  }
-  override linger(t:number){const {yaw}=this.arc.leap.to;this.flock(t,this.middle,new_2.setFromAxisAngle(Y,yaw),1,clamp((t-this.arc.leap.seconds)/2.2,0,1)**1.4)}
-}
-const new_=new T.Quaternion(), new_2=new T.Quaternion()
-
 export const makeWays=(world:WayWorld):Record<WayId,WayOut>=>({
-  chutes:new Chutes(world),wings:new Wings(world),balloon:new Balloon(world),umbrella:new Umbrella(world),birds:new Birds(world),
+  chutes:new Chutes(world),wings:new Wings(world),balloon:new Balloon(world),umbrella:new Umbrella(world),
 })

@@ -23,10 +23,14 @@ export function nextMission(from:MissionCard,book:Pick<MissionBook,'done'>,cards
   const at=cards.findIndex(c=>c.id===from.id), after=[...cards.slice(at+1),...cards.slice(0,Math.max(0,at))]
   return after.find(c=>c.group===from.group&&!book.done(c.id))??after.find(c=>!book.done(c.id))??after[0]
 }
-export function winCard({title,mission,book,next}:CardOf) {
+/** The big door: the next mission of its shelf, and where there is no other, the next job of the story. */
+export function bigDoor({mission,book,next}:Omit<CardOf,'title'>) {
   const onward=mission?nextMission(mission,book):undefined
-  const door=onward?{act:'mission-'+onward.id,name:onward.title(),art:missionPicture(onward)}:
+  return onward?{act:'mission-'+onward.id,name:onward.title(),art:missionPicture(onward)}:
     next?.lever?{act:next.act,name:pullText(next.lever),art:switchOf(next.lever)}:next?.step?{act:next.act,name:stepTitle(next.step),art:stepPicture(next.step)}:undefined
+}
+export function winCard({title,...what}:CardOf) {
+  const {mission}=what, door=bigDoor(what)
   const small=(act:string,label:string,icon:Parameters<typeof createElement>[0])=>`<button class="action win-small" data-act="${act}" aria-label="${label}">${drawn(icon)}</button>`
   return `<section class="overlay win-card">
     <header><h2>${title}</h2></header>

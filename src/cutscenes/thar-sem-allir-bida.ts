@@ -22,7 +22,7 @@ export const allHere:Cutscene={
         {who:'joi',at:'saebol.afi',t:11.39,do:'glance',toward:'aron',dur:1.36},
         {who:'joi',at:'saebol.afi',t:12.4,do:'wink',face:'smile'}],
       lines:[{t:8.2,cue:'s10-end-1',who:'arelia',via:'room',is:'Þessa kveðju þekki ég.',en:'I know that greeting.',hold:1.9},
-        {t:10.4,cue:'s10-end-2',who:'kristjan',via:'room',is:'Hm. Hann kann veginn.',en:'Hm. That one knows the road.',hold:1.7}]},
+        {t:10.15,cue:'s10-end-2',who:'kristjan',via:'room',is:'Huldufólkið kann veginn. Það þakkar fyrir ljósið.',en:'The hidden folk know the road. They say thanks for the light.',hold:3.29}]},
     {t0:13,dur:5,cam:{kind:'card',on:'saebol.slate',from:[0,2.04,1.68],to:[-.019,2.04,1.57],aim:[-.019,2.04,0],fov:34,move:'push'},
       cues:[{at:13.31,cue:'chalk',until:16.73},{at:16.83,cue:'glint'},{at:17.19,cue:'button'}]},
     {t0:18,dur:8,cam:{kind:'wide',on:'saebol.podium',from:[.35,1.61,6.82],to:[-.25,1.4,6.06],aim:[.36,1.12,-.06],fov:50,move:'track'},

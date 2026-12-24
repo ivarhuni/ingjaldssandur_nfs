@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Group } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { bridge } from '../src/descent'
 import { heard } from '../src/rescue-call'
 import { RoamDrive, roamStart } from '../src/roam-drive'
 import { road624 } from '../src/road-624'
 import { terrainFor } from '../src/terrain-height'
-import { roamFinds } from '../src/roam-discoveries'
+import { roamFinds, roamZones } from '../src/roam-discoveries'
+import { wayFinder } from '../src/way'
 import { wayMap } from '../src/way-map'
 import { shutPlaces } from '../src/way-shut'
 import type { Drive } from '../src/types'
@@ -130,4 +132,16 @@ test('no way from one chest to another goes through water, a brook or a grove, w
     for(let i=0;i<way.count;i++)assert.ok(!land.wet(way.x[i],way.z[i])||land.nearbyRoad(way.x[i],way.z[i])<3,from.zone+' to '+to.zone+' at '+way.x[i]+' '+way.z[i])
     for(let i=8;i<way.count-8;i++)assert.ok(!shut.has(key(way.x[i],way.z[i])),from.zone+' to '+to.zone+' between trees or over a brook at '+way.x[i]+' '+way.z[i])
   }
+})
+
+test('the way to the next chest is thought out a little in each frame, also while no line is drawn',()=>{
+  const world=globalThis as {document?:unknown},had=world.document,land=terrainFor(road624),[here]=roamZones,sea=roamZones.at(-1)!
+  world.document={createElement:()=>({dataset:{},setAttribute() {},toggleAttribute() {},remove() {}})}
+  try {
+    const way=wayFinder({track:road624,ground:land.height,light:'day',root:new Group(),hud:{append() {}}} as never,{calm:true}),at={x:here.x,z:here.z,yaw:0,speed:4}
+    const wait=(to:{x:number,z:number})=>{let n=0;way.to({x:to.x,z:to.z,radius:12});way.show(false);do {way.update(1/60,at);n++} while(!way.ready&&n<600);return n}
+    assert.equal(wait({x:here.x+60,z:here.z}),1,'the first way is there at once')
+    const n=wait(sea)
+    assert.ok(n>3&&n<400,'ready after '+n+' frames')
+  } finally {world.document=had}
 })

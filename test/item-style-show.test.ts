@@ -21,26 +21,25 @@ test('a saved profile teaches each gesture three times, independent of language 
   assert.equal(readProfile('{"itemHints":16384}').itemHints,undefined)
 })
 
-test('a banked bike tows on a real chain, wears six wake marks, and catches with a whole glove over a ring on the gravel',()=>{
-  const fx=new StyleFx(1), car=new Group(), leader=new Group(), state=new SeatItems()
+test('a banked bike tows on a real chain, draws no lines of air in a slipstream, and catches with a whole glove over a ring on the gravel',()=>{
+  const fx=new StyleFx(1), car=new Group(), state=new SeatItems()
   car.rotation.z=.43
-  leader.position.z=-15
   state.rack.push(makePocket('bazooka'))
   state.trail=true
   state.sog=.8
-  fx.car(car,panniers,state,leader,undefined,.4,[],0,1)
+  fx.car(car,panniers,state,undefined,.4,[],0,1)
   const pool=(name:string)=>fx.root.getObjectByName(name) as InstancedMesh
   const links=pool('Tow chain'), marks=pool('Wake streaks'), ring=pool('Catch ring on the gravel')
   assert.equal(links.count,8)
-  assert.ok(marks.count>=6)
+  assert.equal(marks.count,0)
   assert.ok(links.instanceMatrix.array.every(Number.isFinite))
   fx.begin()
   state.trail=false
-  fx.car(car,panniers,state,undefined,{ready:false,eta:1.2},.2,[],0,1)
+  fx.car(car,panniers,state,{ready:false,eta:1.2},.2,[],0,1)
   const amber=ring.instanceMatrix.array[0]
   assert.ok(ring.count===1 && ring.instanceMatrix.array[13]<.2,'it lies on the road')
   fx.begin()
-  fx.car(car,panniers,state,undefined,{ready:true,eta:.25},.2,[{kind:'style',tags:styleTag.catch,id:1,racer:0,item:'homing',age:.1,distance:100,lateral:0}],0,1)
+  fx.car(car,panniers,state,{ready:true,eta:.25},.2,[{kind:'style',tags:styleTag.catch,id:1,racer:0,item:'homing',age:.1,distance:100,lateral:0}],0,1)
   assert.equal(ring.count,1)
   assert.ok(ring.instanceMatrix.array[0]<amber,'the ring closes as the shot approaches')
   assert.deepEqual([pool('Catching glove').count,pool('Catching glove fingers').count],[1,5])
@@ -55,7 +54,7 @@ test('the mine hangs beyond the bumper, with a visible length of chain before th
   state.trail=true
   for(const steer of [-1,0,1]){
     fx.begin()
-    fx.car(car,fit,state,undefined,undefined,steer,[],0,2.3)
+    fx.car(car,fit,state,undefined,steer,[],0,2.3)
     const mine=fx.root.getObjectByName('Hitch mine · Horned mine') as InstancedMesh
     assert.equal(mine.count,1)
     const [,h,tail]=fit.tail, pose=mine.instanceMatrix.array

@@ -3,7 +3,6 @@ import { Coat, dirts } from './coat'
 
 // What was under the moss on the barn: a picture that grandfather painted on the wall
 // when he was seven. Thick brush, bright paint, everything as large as it matters.
-// Once it is clean, the things in it begin to move.
 
 const px = 186 // to the metre
 export const muralWide = 10.6, muralHigh = 3.2
@@ -50,7 +49,7 @@ const ring = (x: number, y: number, rx: number, ry = rx, n = 22): [number, numbe
 const box = (x: number, y: number, w: number, h: number): [number, number][] => [[x + wob(3), y + wob(3)], [x + w + wob(3), y + wob(3)], [x + w + wob(3), y + h + wob(3)], [x + wob(3), y + h + wob(3)]]
 const ink = '#22262b'
 
-/** The things that come alive: where they are (metres from the lower left corner), how large, and how each is drawn. */
+/** What he painted: where it is (metres from the lower left corner), how large, and how each is drawn. */
 interface Thing { name: string, x: number, y: number, w: number, h: number, draw(c: Pen, w: number, h: number): void }
 const things: readonly Thing[] = [
   { name: 'sun', x: 1.15, y: 2.42, w: 1.5, h: 1.5, draw(c, w, h) {
@@ -129,17 +128,12 @@ function backdrop(c: Pen, w: number, h: number) {
   c.globalAlpha = 1
 }
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); return c }
-const texture = (c?: HTMLCanvasElement) => { const t = c ? new T.CanvasTexture(c) : new T.Texture(); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t }
 
 export class Mural {
   readonly root = new T.Group()
   readonly coat: Coat
   private readonly wall: T.Mesh<T.PlaneGeometry, T.MeshStandardMaterial>
-  private readonly with: T.Texture
-  private readonly without: T.Texture
-  private readonly figures: { thing: Thing, mesh: T.Mesh<T.PlaneGeometry, T.MeshStandardMaterial>, x: number, y: number }[] = []
-  private t = 0
-  alive = false
+  private readonly paint: T.Texture
   /** at: the middle of the lower edge on the wall; yaw: the way it looks. */
   constructor(at: T.Vector3, yaw: number) {
     const { root } = this, w = muralWide * px, h = muralHigh * px
@@ -147,53 +141,39 @@ export class Mural {
     root.position.copy(at); root.rotation.y = yaw
     state = 11
     // A test has no canvas to draw on: then the wall is bare.
-    const draws = typeof document !== 'undefined', plain = draws ? canvas(w, h) : undefined, full = draws ? canvas(w, h) : undefined, f = full?.getContext('2d')
-    if (plain) { backdrop(plain.getContext('2d')!, w, h); f!.drawImage(plain, 0, 0) }
-    for (const thing of things) {
-      const own = draws ? canvas(thing.w * px, thing.h * px) : undefined
-      if (own) { thing.draw(own.getContext('2d')!, own.width, own.height); f!.drawImage(own, (thing.x - thing.w / 2) * px, h - (thing.y + thing.h / 2) * px) }
-      const mesh = new T.Mesh(new T.PlaneGeometry(thing.w, thing.h), new T.MeshStandardMaterial({ map: texture(own), roughness: .93, transparent: true, alphaTest: .02, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
-      const x = thing.x - muralWide / 2, y = thing.y
-      mesh.name = 'Painted ' + thing.name
-      mesh.position.set(x, y, .012)
-      mesh.visible = false
-      mesh.receiveShadow = true
-      root.add(mesh)
-      this.figures.push({ thing, mesh, x, y })
+    const full = typeof document !== 'undefined' ? canvas(w, h) : undefined
+    if (full) {
+      const c = full.getContext('2d')!
+      backdrop(c, w, h)
+      for (const thing of things) { const own = canvas(thing.w * px, thing.h * px); thing.draw(own.getContext('2d')!, own.width, own.height); c.drawImage(own, (thing.x - thing.w / 2) * px, h - (thing.y + thing.h / 2) * px) }
     }
-    this.with = texture(full); this.without = texture(plain)
-    this.wall = new T.Mesh(new T.PlaneGeometry(muralWide, muralHigh, 26, 8).translate(0, muralHigh / 2, 0), new T.MeshStandardMaterial({ map: this.with, roughness: .94 }))
+    const paint = this.paint = full ? new T.CanvasTexture(full) : new T.Texture()
+    paint.colorSpace = T.SRGBColorSpace; paint.anisotropy = 8
+    this.wall = new T.Mesh(new T.PlaneGeometry(muralWide, muralHigh, 52, 16).translate(0, muralHigh / 2, 0), new T.MeshStandardMaterial({ map: paint, roughness: .94 }))
     this.wall.name = 'Painted wall'
-    this.wall.receiveShadow = true
     root.add(this.wall)
     this.coat = new Coat([{ mesh: this.wall }], {
       root, points: 44, silt: 0x4a4a2a, size: 1024,
-      dirt: [{ ...dirts.storm, scale: .5 }, { ...dirts.moss, scale: .55, relief: .045 }, dirts.algae],
-      pattern: 'vec4 a = tile(q*.17), b = tile(q*.5); d.x = 1.; d.y = .72 + .28*a.g; d.z = smoothstep(.35,.7,a.r); float e = min(min(p.x + 5.3,5.3 - p.x),min(p.y,3.2 - p.y)); d *= smoothstep(-.02,.35 + .3*b.r,e + .12*b.g);',
-      need: () => [1, .8, 0, 0],
+      dirt: [{ ...dirts.storm, scale: .34, cover: 1 }, { ...dirts.moss, a: 0x2b3b12, b: 0x8aa03c, relief: .036, scale: .62 }, dirts.algae],
+      part: (x, y) => +(x > .32 * Math.sin(y * 2.1 + .6)),
+      // The same coat as on the roof: a grey skin that hides the paint, and cushions of moss on it, thickest at the foot.
+      pattern: /* glsl */`
+        vec4 a = tile(q*.10), b = tile(q*.31 + .3), c = tile(q*1.3);
+        float low = 1. - smoothstep(0.,2.2,p.y), m = a.r*.62 + b.g*.50 + low*.22;
+        d.x = .94 + .06*b.b;
+        d.y = smoothstep(.40,.66,m)*(.55 + .45*c.g);
+        d.z = smoothstep(.45,.75,b.r)*.7;`,
+      need: () => [.9, .55, 0, 0],
     })
   }
-  /** The other picture is on the card as well, behind the loading card. */
-  get textures() { return [this.with, this.without] }
-  wake() { if (this.alive) return; this.alive = true; this.wall.material.map = this.without; for (const f of this.figures) f.mesh.visible = true; this.t = 0 }
   update(dt: number) {
+    // The shadow of the yard lamp would lie on the picture as a dark hole. The valley asks for it after this was built.
+    this.wall.receiveShadow = false
     this.coat.update(dt)
-    if (!this.alive) return
-    this.t += dt
-    const { t } = this, up = Math.min(1, t / 1.6), soft = up * up * (3 - 2 * up)
-    for (const { thing, mesh, x, y } of this.figures) {
-      const p = mesh.position
-      if (thing.name === 'sun') { mesh.rotation.z = -t * .5 * soft; mesh.scale.setScalar(1 + .06 * soft * Math.sin(t * 5)) }
-      else if (thing.name === 'tractor') { const run = Math.sin(t * .55) * .8 * soft; p.set(x - run, y + .035 * Math.abs(Math.sin(t * 9)) * soft, .013); mesh.scale.x = Math.cos(t * .55) >= 0 ? 1 : -1; mesh.rotation.z = .03 * Math.sin(t * 9) * soft }
-      else if (thing.name === 'ewe') { p.y = y + .10 * Math.max(0, Math.sin(t * 4)) * soft; mesh.rotation.z = .07 * Math.sin(t * 4 + 1) * soft }
-      else if (thing.name === 'lamb') { p.y = y + .34 * Math.abs(Math.sin(t * 5.2)) * soft; p.x = x - .16 * Math.sin(t * 1.3) * soft; mesh.rotation.z = .2 * Math.sin(t * 5.2) * soft }
-      else { p.x = x - (t * .5 % 9) * soft; if (p.x < -muralWide / 2 + .9) p.x += 9; p.y = y + .08 * Math.sin(t * 3); mesh.scale.y = 1 + .35 * Math.sin(t * 11) * soft }
-    }
   }
   dispose() {
     this.coat.dispose()
-    this.with.dispose(); this.without.dispose()
-    for (const { mesh } of this.figures) { mesh.geometry.dispose(); mesh.material.map?.dispose(); mesh.material.dispose() }
+    this.paint.dispose()
     this.wall.geometry.dispose(); this.wall.material.dispose()
     this.root.removeFromParent()
   }

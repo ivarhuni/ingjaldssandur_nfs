@@ -2,7 +2,7 @@ import * as T from 'three'
 import { castMaterial, Contacts, type P } from './cast-kit'
 import { blocking, castGestures, perform, type Act, type Blocking, type Gesture, type Mark, type Move } from './cast-acts'
 import { CastFigure, type Pose, type Seat } from './cast-figure'
-import { looks, type CastId, type Dress } from './cast-people'
+import type { CastId, Dress } from './cast-people'
 import type { Side } from './cast-body'
 import { cabinFor } from './vehicle-finish'
 
@@ -164,9 +164,6 @@ export function leanOut(model:T.Object3D,id:CastId,material:T.Material,{side,sil
   }}
 }
 
-// ---------- scenes as data ----------
-/** Which of the cast a scene's actor is: nobody for the heroes, Kolla and the machines. The first plan called Eyrún mamma. */
-export const castOf=(actor:string):CastId|undefined=>actor==='mamma'?'eyrun':actor in looks?actor as CastId:undefined
 /** The shape of an act in a cutscene's data, whatever else that data holds. */
 export interface SceneAct {who:string, at:string, t:number, dur?:number, do:string, toward?:string}
 const gestures:Partial<Record<string,readonly Gesture[]>>={

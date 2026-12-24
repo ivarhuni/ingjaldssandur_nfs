@@ -10,7 +10,7 @@ import { grains } from './flames'
 import { geyserTime } from './item-geyser'
 import { InstancedModel } from './item-mine-show'
 import { bodyBox } from './item-mounts'
-import { hoverClock, hoverPhase } from './item-pursuit'
+import { hoverClock, hoverLife, hoverPhase, type Hover } from './item-pursuit'
 import { running } from './item-seam'
 import type { BlastView, CarView, FrameView, ItemShow, ShotView, ShowLayer } from './item-show'
 import { fanLength, puddleShot, slurryTime } from './item-slurry'
@@ -153,6 +153,14 @@ const boxOf=(view:CarView)=>seen(view,view.index).box ??= bodyBox(view.root)
 /** The car a shot is after, as this seat sees it. */
 const quarry=(view:ShotView, shot:ItemShot)=>shot.target>=0 && shot.target<seats ? seen(view,shot.target).root : undefined
 const still=flightStill()
+const lost=new WeakSet<ItemShot>()
+/** What hangs over cars and has nobody to hang over is out of the sky a second and a half after it was thrown, and stays out: 1 there, 0 gone. */
+function astray(shot:ItemShot, h:Hover) {
+  const way=hoverPhase(h,shot.life)==='way'
+  if(way && shot.target<0)lost.add(shot)
+  else if(way)lost.delete(shot)
+  return lost.has(shot) ? way ? 1-smooth((hoverLife(h)-shot.life-1)/.5) : 0 : 1
+}
 
 // ---- Traktorsegg ----------------------------------------------------------------
 
@@ -298,7 +306,8 @@ export const waffleShow:ItemShow={
   attach(layer) {make(layer,'waffle')},
   frame:view=>clear(view,'waffle'),
   projectile(shot,view) {
-    const phase=hoverPhase(iron,shot.life), t=hoverClock(iron,shot.life), k=.92*amp(shot.heat)**.5
+    const phase=hoverPhase(iron,shot.life), t=hoverClock(iron,shot.life), k=.92*amp(shot.heat)**.5*astray(shot,iron)
+    if(k<.02)return
     // On its way and over him it snaps like a mouth; then it opens wide, and falls.
     const hang=5.6, chew=view.motion ? .30+.24*Math.sin(view.time*13) : .3
     if(phase==='after'){
@@ -368,6 +377,8 @@ export const craneShow:ItemShow={
   frame:view=>clear(view,'crane'),
   projectile(shot,view) {
     if(shot.kind!==magnetShot)return
+    const there=astray(shot,magnet)
+    if(there<.02)return
     const phase=hoverPhase(magnet,shot.life), t=hoverClock(magnet,shot.life), near=1-clamp((shot.life-magnet.after)/magnet.over), root=quarry(view,shot)
     const held=phase==='after' && shot.target>=0 && t<cranePull && root
     let y=5.4
@@ -382,7 +393,7 @@ export const craneShow:ItemShow={
     }else stand(view,y)
     const sway=view.motion ? .13*Math.sin(view.time*5.1+(shot.id ?? 0)) : 0
     turn.multiply(spin.setFromAxisAngle(Z,sway))
-    put(view,'magnet',1.25)
+    put(view,'magnet',1.25*there)
     view.at?.copy(place)
     from.copy(place).addScaledVector(view.normal,.2)
     // The rope, up to the drone that leans into its way.
@@ -394,10 +405,10 @@ export const craneShow:ItemShow={
     const long=way.length()
     turn.setFromUnitVectors(Y,way.normalize())
     place.copy(from)
-    put(view,'rope',size.set(1,long,1))
+    put(view,'rope',size.set(there,long,there))
     turn.copy(view.basis).multiply(spin.setFromAxisAngle(X,phase==='way' ? -.30 : held ? .06*Math.sin(view.time*31) : 0)).multiply(spin.setFromAxisAngle(Z,sway*.7))
     place.copy(to).addScaledVector(view.normal,.35)
-    put(view,'drone',1.5)
+    put(view,'drone',1.5*there)
     inner.copy(at)
     pool(view,'blades').add(at)
     // Its pull: rings that close in on the roof below.
@@ -553,6 +564,9 @@ export const umbrellaShow:ItemShow={
 
 // Metres it runs in front of the car.
 const balloonAhead=5.2
+/** Seconds it is up there. Then it is let down again, and the small one on the roof says who still has it. */
+export const balloonUp=2
+const aloft=(c:Seen, time:number)=>1-smooth((time-c.on[order.indexOf('balloon')]-balloonUp+.35)/.35)
 export const balloonShow:ItemShow={
   kind:'balloon', color:0xe01f26, mount:()=>farmModel('balloon'),
   icon:`<path d="M47 71Q40 82 48 88 55 93 50 99" fill="none" stroke="#c9d2d8" stroke-width="4" stroke-linecap="round"/>
@@ -564,8 +578,8 @@ export const balloonShow:ItemShow={
   blast(event,view) {
     if(event.kind==='block'){knocked(event,view,'balloon');return true}
     // Where it hung, not where the wheels are.
-    const lift=view.own ? 2.9 : 3.5, age=event.age
-    view.origin.addScaledVector(side.set(view.own ? 2.1 : 0,0,-balloonAhead).applyQuaternion(view.basis),1)
+    const age=event.age, up=event.racer>=0 && event.racer<seats ? aloft(seen(view,event.racer),view.time-age) : 0, lift=1.7+(view.own ? 1.2 : 1.8)*up
+    view.origin.addScaledVector(side.set(view.own ? 2.1 : 0,0,-balloonAhead).applyQuaternion(view.basis),up)
     litter(view,event,lift)
     confetti(view,event.id,age,64,1.7,colours,lift,1.5)
     if(view.layer.smoke){
@@ -576,8 +590,8 @@ export const balloonShow:ItemShow={
     return false
   },
   car(state,view) {
-    const on=worn(view,state,'balloon',.7,.05), root=view.root, c=seen(view,view.index)
-    if(!on)return
+    const c=seen(view,view.index), on=worn(view,state,'balloon',.7,.05)*aloft(c,view.time), root=view.root
+    if(on<.02)return
     const box=boxOf(view), hit=since(view,view.index,'balloon'), wob=view.motion && hit>=0 && hit<1 ? .16*Math.sin(23*hit)*Math.exp(-4*hit) : 0
     const own=view.own, k=(own ? .78 : 1.05)*on, high=box.max.y+(own ? 1.55 : 2.2)
     // It is in more of a hurry than he is: up in front, pulling at its string, and it swings out in the bends.

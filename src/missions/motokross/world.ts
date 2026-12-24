@@ -1,17 +1,15 @@
-import * as T from 'three'
 import type { FieldContext } from '../../field'
 import { tidy } from '../../meadow-tidy'
 import { lapLength, spotAt, type Pit } from './course'
 import { Crowd } from './crowd'
 import { Dress } from './dress'
+import { EveningLight } from './evening-light'
 import { Pack } from './pack'
 import { PitGround } from './pit-ground'
 import { Roost } from './roost'
 import { Flock } from './flock'
-import { Show } from './show'
-import { Fireworks } from './sparks'
 
-/** Everything that stands and moves in the pit under one sky. The pit itself, with its ruts, outlives it. */
+/** Everything that stands and moves in the pit. */
 export class World {
   readonly ground: PitGround
   readonly pack: Pack
@@ -19,31 +17,22 @@ export class World {
   readonly crowd: Crowd
   readonly roost: Roost
   readonly flock: Flock
-  /** Only in the evening. */
-  readonly show?: Show
-  readonly fire?: Fireworks
+  readonly evening: EveningLight
   private readonly lawns: readonly (() => void)[]
-  constructor(ctx: FieldContext, readonly pit: Pit, readonly night: boolean) {
+  constructor(ctx: FieldContext, readonly pit: Pit) {
     this.ground = new PitGround(pit)
     this.pack = new Pack(pit)
-    this.dress = new Dress(pit, this.pack.bikes.texture, night)
-    if (night) {
-      this.show = new Show(pit)
-      this.dress.keep.push(this.show.keep)
-      this.fire = new Fireworks(6500)
-      this.fire.floor = pit.floor(280)
-      ctx.root.add(this.show.root, this.fire.mesh)
-    }
+    this.dress = new Dress(pit, this.pack.bikes.texture)
     this.crowd = new Crowd(pit, this.dress.keep)
     this.roost = new Roost(ctx.track, pit)
-    this.flock = new Flock(pit, night)
+    this.flock = new Flock(pit)
     ctx.root.add(this.ground.root, this.pack.root, this.dress.root, this.crowd.root, this.roost.root, this.flock.root)
     ctx.prepareCraft?.(this.pack.root)
+    this.evening = new EveningLight(ctx.root)
     this.lawns = cleared(pit)
   }
-  release() { this.roost.release(); this.show?.release(); for (const lawn of this.lawns) lawn() }
+  release() { this.evening.release(); this.roost.release(); for (const lawn of this.lawns) lawn() }
 }
-void T
 /** No bush of the meadow stands where the diggers have been. The lanes in the middle of the pit come last. */
 function cleared(pit: Pit) {
   return Array.from({ length: Math.floor(lapLength / 10) }, (_, i) => { spotAt(i * 10, 0, spot); return { x: spot.x, z: spot.z, hem: pit.hem(spot.x, spot.z) } })

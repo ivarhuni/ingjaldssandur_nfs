@@ -36,11 +36,11 @@ test('chase lens takes a damped set under boost, then settles equally at differe
         assert.ok(Math.abs(chase.zoom-prior)*hz<64)
         prior=chase.zoom
       }
-      result.push(chase.zoom-zoom,chase.exposure)
+      result.push(chase.zoom-zoom)
       if(sample===3) race.player.boost=false
     }
-    assert.ok(result[2]>5 && result[3]>.009)
-    assert.ok(Math.abs(result.at(-2)!)<.4 && result.at(-1)!<.0056)
+    assert.ok(result[1]>5)
+    assert.ok(Math.abs(result.at(-1)!)<.4)
     return result
   }
   const reference=run(120)

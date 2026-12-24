@@ -59,12 +59,15 @@ test('three cars close in front of a person are a rare sight', async () => {
 })
 
 test('somebody stays near a child who plays in the heath', async () => {
-  const rows = await run('wanderer', {}, sweep ? tracks : ['brekka', 'hals', 'saebol'])
+  // Three grids always, as above: one race in thirty is unlucky, and with a single grid that one alone would speak for a circuit.
+  const rows = await run('wanderer', {}, sweep ? tracks : ['brekka', 'hals', 'saebol'], [624, 625, 626])
   for (const r of rows) assert.ok(r.heath.seconds > 5, r.track + ': ' + r.heath.seconds + ' s in the heath')
   assert.ok(mean(rows, r => r.heath.near) > .93, 'near for ' + mean(rows, r => r.heath.near))
   // Three quarters of an hour of racing in the heath: third on average, and one race in thirty ends below sixth.
+  // Nine races can only count whole ones: one of them may, and nobody is ever among the last four.
   const late = rows.filter(r => r.place > 6)
-  assert.ok(mean(rows, r => r.place) < 4 && late.length <= rows.length * .07, late.map(r => r.track + ' ' + r.place).join())
+  assert.ok(mean(rows, r => r.place) < 4 && late.length <= Math.max(1, rows.length * .07), late.map(r => r.track + ' ' + r.place).join())
+  assert.ok(rows.every(r => r.place <= 8), rows.map(r => r.track + ' ' + r.place).join())
 })
 
 test('the same seed is the same race', () => {

@@ -26,6 +26,7 @@ EMAIL = re.compile(rb'[A-Za-z0-9._%+-]+@(?!\d+x\.)(?:[A-Za-z0-9-]|[\xc2-\xf4][\x
 # In binary data the generic pattern matches compressed bytes by chance; common top-level domains keep that rare.
 BINARY_EMAIL = re.compile(rb'[A-Za-z0-9._%+-]{2,}@[A-Za-z0-9-]{2,}(?:\.[A-Za-z0-9-]+)*\.'
                           rb'(?:com|net|org|is|io|dev|app|co|uk|de|me|edu|gov|info|ai|us|eu|se|no|dk|fi|fr|nl|ch|ca|au)\b')
+EMAIL_CHARS = frozenset(b'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._%+-')
 NOREPLY = re.compile(rb'(?i)^[A-Za-z0-9._%+-]+@users\.noreply\.github\.com$')
 SECRET = re.compile(
     rb'github_pat_[A-Za-z0-9_]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----'
@@ -70,6 +71,20 @@ UTF16_BOMS = {b'\xff\xfe': 'utf-16-le', b'\xfe\xff': 'utf-16-be'}
 GENERIC_MACHINE = {'localhost', 'macbook', 'macbook pro', 'macbook-pro', 'macbook air', 'macbook-air', 'imac', 'mac mini',
                    'mac-mini', 'mac studio', 'mac-studio', 'mac pro', 'mac-pro'}
 MAX_EXPANDED = 4 << 30
+
+
+def addresses(rx, data):
+    """The matches of rx.finditer(data) for an address pattern, found from each at sign backwards. finditer starts again
+    at every byte of a long run without one, such as the zeros of a packed model: 26 minutes on the portable file."""
+    end, at = 0, data.find(b'@')
+    while at != -1:
+        start = at
+        while start > end and data[start - 1] in EMAIL_CHARS: start -= 1
+        m = rx.match(data, start)
+        if m:
+            yield m
+            end = m.end()
+        at = data.find(b'@', max(at + 1, end))
 
 
 def fail(message):
@@ -275,7 +290,7 @@ class Checks:
         if self.known_rx: rules.append(('account email', self.known_rx))
         if emails: rules.append(('email', BINARY_EMAIL if binary else EMAIL))
         for kind, rx in rules:
-            for m in rx.finditer(data):
+            for m in addresses(rx, data) if kind == 'email' else rx.finditer(data):
                 if kind == 'email' and NOREPLY.match(m.group(0)): continue
                 self.hit(name, kind, data, m, where)
 

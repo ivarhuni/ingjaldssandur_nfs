@@ -1,0 +1,26 @@
+{
+  "bread-open": {
+    "speaker": "gummi",
+    "text": "Allir eru svangir eftir keppnina. Bökum bollur fyrir hléið!",
+    "duration": 3.787,
+    "file": "bread-open.mp3"
+  },
+  "gongur-kolla": {
+    "speaker": "kristjan",
+    "text": "Allar eru komnar heim. En hvar er Kolla?",
+    "duration": 2.544,
+    "file": "gongur-kolla.mp3"
+  },
+  "host-sled-2": {
+    "speaker": "kristjan",
+    "text": "Útvarpið er fast í kofanum á heiðinni. Fylgið stjörnunum niður með það!",
+    "duration": 3.917,
+    "file": "host-sled-2.mp3"
+  },
+  "s01-mid-2": {
+    "speaker": "arelia",
+    "text": "Kindurnar eru komnar heim. Nú megið þið kveikja!",
+    "duration": 2.903,
+    "file": "s01-mid-2.mp3"
+  }
+}

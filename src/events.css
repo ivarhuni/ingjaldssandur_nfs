@@ -18,7 +18,7 @@
 .more-modes .action>.menu-picture {flex-basis:1.7em}
 .more-modes .menu-picture>:is(svg,img) {width:1.6em;height:1.6em}
 .more-modes .more-rule {border:0;height:2px;width:86%;margin:.8vh 0 .8vh 1.2em;background:linear-gradient(90deg,#c8e4f7a0,#c8e4f700)}
-.event-copy,.field-summary {line-height:1.35;color:#d2e4ed;margin-bottom:1vh;text-wrap:pretty}
+.field-summary {line-height:1.35;color:#d2e4ed;margin-bottom:1vh;text-wrap:pretty}
 .field-summary {white-space:pre-line;max-width:min(32em,85vw);font-size:1.2em}
 :is([data-screen="cup"],[data-screen="activity"]) #ui {background:linear-gradient(110deg,#0c2033,#041021 50%)}
 :is([data-screen="field-pause"],[data-screen="field-finish"]) #ui {background:linear-gradient(90deg,#03101df7 1%,#041123d9 31%,#02091540 84%);backdrop-filter:blur(6px)}
@@ -66,7 +66,6 @@
   .conditions strong,.rounds strong {font-size:1.06em}
   .conditions .adjust {min-height:0}
   [data-screen="cup"] .side-panel {gap:.45vh}
-  .event-copy {margin-bottom:0;font-size:.94em}
   .side-panel .action {font-size:1.25rem}
   .side-panel .action.secondary {font-size:1.04em}
   .event-menu {width:max(32vw,242px)}
@@ -143,7 +142,6 @@
 }
 @media (max-height:490px) and (orientation:landscape) {
   [data-screen="activity"] .side-panel h2 {font-size:2em}
-  [data-screen="activity"] .event-copy {line-height:1.2}
 }
 /* A stacked two-word mode name keeps the heading's one-line height and ends
    before the map; a one-word name is capped in landscape for the same reason.

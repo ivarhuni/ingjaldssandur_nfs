@@ -3,9 +3,12 @@
 // front, stays up for 30 s and is hidden, shown and refocused. Startup crashes
 // can be racy, so quick relaunches of 8 s follow; those open without taking
 // focus. Any exit, and any new crash report from a process launched here or
-// one that cannot be read, fails the check.
+// one that cannot be read, fails the check. No window opens while somebody uses
+// the Mac. If somebody comes back and a window goes while they are at the keys,
+// they may have closed it: that launch is made again, three times at most.
 //   node scripts/check-mac-launch.mjs <path/to/need-for-sandur.app> [--rounds=8]
-//     [--publish] [--evidence=dir] [--dry-run]
+//     [--away=180] [--publish] [--evidence=dir] [--dry-run]
+// --away: seconds the Mac has to be left alone before a window opens, 0 for none.
 // --publish fails when macOS refuses the hide, show or focus steps.
 // --dry-run prints every step with its time and opens nothing.
 import { execFileSync } from 'node:child_process'
@@ -13,7 +16,7 @@ import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'no
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { focusKeeper, macDesk, pretendDesk, quietSwitch } from './mac-focus.mjs'
+import { focusKeeper, macDesk, nobodyThere, pretendDesk, quietSwitch } from './mac-focus.mjs'
 
 // The process and parent IDs in a crash report, whose JSON body follows a
 // one-line header. Undefined when it cannot be read.
@@ -41,12 +44,14 @@ export function crashesOf(fresh, read, pids, say) {
 export const mainProcess = (list, executable, profile) => list.find(p => p.ppid === 1 &&
   p.command.startsWith(executable + ' ') && p.command.includes('--user-data-dir=' + profile) && !p.command.includes('pad-host.cjs'))
 
-export async function launchRounds({ desk, keeper, app, executable, rounds, profile, say }) {
+export async function launchRounds({ desk, keeper, app, executable, rounds, profile, say, away = 0 }) {
   const pids = new Set()
-  let failed = false, refused = false
+  let failed = false, refused = false, again = 0
   const step = async (what, done) => { if (!await done) { refused = true; say(`System Events could not ${what}`) } }
   for (let round = 1; round <= rounds + 1; round++) {
-    const first = round === 1, seconds = first ? 30 : 8, folder = profile(round)
+    const first = round === 1, seconds = first ? 30 : 8, folder = profile(round + (again ? '-' + again : ''))
+    await nobodyThere(desk, { away: first ? away : Math.min(away, 60000), say })
+    const opened = desk.now()
     if (first) await keeper.calmMoment()
     await keeper.sample()
     await desk.open(app, ['--user-data-dir=' + folder, '--mute-audio', ...first ? [] : [quietSwitch]], !first)
@@ -80,9 +85,16 @@ export async function launchRounds({ desk, keeper, app, executable, rounds, prof
       await keeper.rest(1000, { front: opening, shown: first && second === 12 })
       if (opening && await keeper.sample()) front = true
       up = desk.alive(pid)
-      if (!up) { failed = true; say(`Launch ${round}: pid ${pid} exited after about ${second} s`) }
+      if (!up) say(`Launch ${round}: pid ${pid} exited after about ${second} s`)
     }
-    if (!up) continue
+    if (!up) {
+      if (away > 0 && again < 3 && await desk.idle() < desk.now() - opened) {
+        again++
+        round--
+        say('Somebody was at the Mac just then and may have closed it. The same launch again')
+      } else failed = true
+      continue
+    }
     await keeper.giveBack()
     desk.kill(pid, 'SIGTERM')
     for (let i = 0; i < 20 && desk.alive(pid); i++) await keeper.rest(250)
@@ -97,8 +109,8 @@ async function main() {
   const option = (name, fallback) => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback
   const path = args.find(arg => !arg.startsWith('--'))
   const dry = args.includes('--dry-run'), publish = args.includes('--publish')
-  const rounds = Number(option('rounds', 8)), say = console.log
-  if (!path || !Number.isInteger(rounds) || rounds < 0) throw new Error('Usage: check-mac-launch.mjs <app> [--rounds=8] [--publish] [--evidence=dir] [--dry-run]')
+  const rounds = Number(option('rounds', 8)), away = Number(option('away', 180)) * 1000, say = console.log
+  if (!path || !Number.isInteger(rounds) || rounds < 0 || !(away >= 0)) throw new Error('Usage: check-mac-launch.mjs <app> [--rounds=8] [--away=180] [--publish] [--evidence=dir] [--dry-run]')
   const app = resolve(path)
   if (dry) {
     const desk = pretendDesk({ say }), keeper = focusKeeper(desk, { say })
@@ -113,7 +125,7 @@ async function main() {
   const before = new Set(reports()), desk = macDesk(), keeper = focusKeeper(desk, { say })
   const profiles = mkdtempSync(join(tmpdir(), 'sandur-launch-'))
   try {
-    const { pids, failed, refused } = await launchRounds({ desk, keeper, app, executable: join(app, 'Contents/MacOS', name), rounds, profile: round => join(profiles, String(round)), say })
+    const { pids, failed, refused } = await launchRounds({ desk, keeper, app, executable: join(app, 'Contents/MacOS', name), rounds, profile: round => join(profiles, String(round)), say, away })
     await desk.sleep(20000) // A report can be written seconds after the crash.
     const crashes = crashesOf(reports().filter(file => !before.has(file)), file => readFileSync(join(folder, file), 'utf8'), pids, say)
     say(keeper.report())

@@ -34,7 +34,6 @@ export interface Frame4 {
   stream: number
 }
 
-const fore = 0, hind = 2
 const turnOf = (y: number, z: number) => Math.atan2(z, y)
 const wrap = (a: number) => a - Math.round(a)
 const angle = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI))
@@ -478,4 +477,3 @@ const jog: Gait = {beat: [.5, 0, 0, .5], duty: .42, stride: [.48, .26], lift: .0
 const dash: Gait = {beat: [.44, .55, 0, .10], duty: .24, stride: [1.10, .15], lift: .12, knee: 1.6, hock: 1.15, bob: .050, times: 1, rock: .15, bend: .20, nod: .05}
 export const dogWay: Frame4 = {gaits: [[1.2, pad], [4.4, jog], [999, dash]], neck: .02, nape: .02, head: .04, tail: 0, bite: .55, down: .24, ears: 'up', stream: .12}
 export const foxWay: Frame4 = {...dogWay, neck: .16, nape: .06, head: -.08, stream: .95}
-export const foreLegs = fore, hindLegs = hind

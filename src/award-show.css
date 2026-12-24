@@ -1,7 +1,8 @@
-/* The end of a race (src/award-show.ts): what it gave on the left, the whole field on the right, the replay between them. */
+/* The end of a race (src/award-show.ts): what it gave on the left, the whole field on the right, the podium between them.
+   The left is calm ground: no firework burns behind the heading. */
 .overlay.awards {left:0;top:0;width:100%;height:100%;transform:none;pointer-events:none}
 .awards :is(button,.menu) {pointer-events:auto}
-:is([data-screen="finish"],[data-screen="field-finish"]):has(.awards) #ui {background:linear-gradient(90deg,#020d1bf2,#041327c7 26%,#030e1c1f 47%,#030e1c1f 55%,#041327a6)}
+:is([data-screen="finish"],[data-screen="field-finish"]):has(.awards) #ui {background:linear-gradient(90deg,#020d1bf7,#041327f2 33%,#030e1c1f 48%,#030e1c1f 55%,#041327a6)}
 .award-lead {
   position:absolute;left:var(--pad);top:7vh;bottom:7vh;width:min(35vw,70vh);display:flex;flex-direction:column;justify-content:center;gap:1.6vh;
 }
@@ -20,12 +21,14 @@
 .award-cup {display:block;filter:drop-shadow(0 1.4vh 1.6vh #01060ca6)}
 .award-cup .film {position:absolute;inset:0;background:none;overflow:visible}
 .award-cup .film>video {transition-duration:.05s}
-.award-cup .film:has(video.on)>img {opacity:0}
-/* At the end of a cup it stands free, as tall as the picture allows. */
+/* The same picture under the film until it turns: no moment without the cup. */
+.award-cup .film[data-moves]>img {opacity:0}
+/* At the end of a cup it stands free, as wide as the room between the menu and the board. */
+.awards[data-final] {--cup:min(42vh,23.5vw);--middle:calc(50vw + (min(35vw,70vh) - min(38vw,72vh))/2)}
 .awards[data-final] .award-title:has(.award-cup) {padding-left:0;min-height:0}
-.awards[data-final] .award-cup {position:fixed;left:49vw;top:auto;bottom:3vh;width:66vh;height:66vh;margin:0 0 0 -33vh}
+.awards[data-final] .award-cup {position:fixed;left:var(--middle);top:auto;bottom:9vh;width:var(--cup);height:var(--cup);margin:0 0 0 calc(var(--cup)/-2)}
 .awards[data-final]:has(.award-cup)::before {
-  content:"";position:absolute;left:49vw;bottom:-14vh;width:120vh;height:120vh;margin-left:-60vh;
+  content:"";position:absolute;left:var(--middle);bottom:calc(9vh - var(--cup)/2);width:calc(var(--cup)*2);height:calc(var(--cup)*2);margin-left:calc(var(--cup)*-1);
   background:radial-gradient(closest-side,#ffd98a73,#ffb84a2e 42%,transparent);
 }
 /* For a parent who asks, and for a screen reader; the board says it to everyone else. */
@@ -93,8 +96,6 @@
 .award-board:has([data-player="1"]) .me[data-player="0"]::before {background:var(--ice)}
 .award-board:has([data-player="1"]) .me[data-player="1"]::before {background:#ffca47}
 .standings.award-board .me>b {color:inherit!important}
-.award-board[data-climbing]>div {will-change:transform}
-.award-board[data-climbing] .me {z-index:3}
 
 @media (max-height:480px) {
   .awards~.replay {display:none}

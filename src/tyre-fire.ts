@@ -49,9 +49,6 @@ function steel(color: number) {
   if (own === undefined) steels.set(color, own = new T.Color(0xffa23a).lerp(tint.setHex(color), .30).getHex())
   return own
 }
-/** From the colour that was earned to the blue of a flame that has all the air it wants. */
-const mantle = new T.Color(0x4f97ff), mixed = new T.Color()
-const blue = (color: number, share: number) => mixed.copy(mantle).lerp(tint.setHex(deep(color)), share).getHex()
 
 export class TyreFire {
   private readonly owed = new Float32Array(8)
@@ -111,15 +108,5 @@ export class TyreFire {
     const heat = (launch ? 2.2 * kick : .20 + .34 * tier * power) * share * flicker
     tint.setHex(color).lerp(hot, .25)
     glow.add(at.x + out.x * .22 + back.x * .25, at.y + .20, at.z + out.z * .22 + back.z * .25, 1.0 + .55 * tier + 1.3 * kick, tint, 1.7 * heat)
-  }
-
-  /** The jet of one pipe. push is how hard it burns, 0 to 1, and surge the thump as it lights. */
-  pipe(at: T.Vector3, back: T.Vector3, lot: number, push: number, surge: number, tier: number, color: number, radius: number, time: number, light = true) {
-    if (push < .02 && surge < .02) return
-    const beat = 1 + .07 * wave(time, lot), long = (.62 + .26 * tier) * (.45 + .55 * push) * beat + .45 * surge
-    // It lights in the colour that was earned and then burns blue, like any clean flame.
-    const own = blue(color, Math.min(1, surge * 1.6))
-    this.flames.burn(at, back, long, radius * (1.65 + .10 * tier + .35 * surge), own, (.50 + .08 * tier) * push + .7 * surge, { lot, diamonds: 1, ragged: .34, white: .80 })
-    if (light) this.glow.add(at.x + back.x * long * .5, at.y + back.y * long * .5, at.z + back.z * long * .5, 2.3 + .3 * tier + 1.2 * surge, own, (.75 + .15 * tier) * push * beat + 1.6 * surge, false)
   }
 }

@@ -37,9 +37,9 @@ test('the five winter films keep their script, clocks, marks and bilingual capti
   }
 })
 
-test('twenty-five new recordings, plus Una’s original first call',()=>{
+test('twenty-four new recordings, plus Una’s original first call',()=>{
   const part=voiceParts['saga-a6']
-  assert.equal(Object.keys(part).length,25)
+  assert.equal(Object.keys(part).length,24)
   for(const clip of Object.values(part)){
     assert.ok(existsSync(new URL('../src/story-voices/'+clip.file,import.meta.url)))
     assert.ok(clip.duration>0&&clip.duration<=8.4)
@@ -197,6 +197,12 @@ test('both mystery beats get a warm answer',()=>{
   assert.deepEqual(calls,['s09-mid-4','s09-mid-5'])
 })
 
+test('Halli dares them before the duel in the snow',()=>{
+  const heard:unknown[][]=[]
+  new SagaBeats(beatsA6.beats).fire({mission:'rung-3',moment:'intro',step:0,say:(...line)=>{heard.push(line)}})
+  assert.deepEqual(heard,[['s08-mid-1',undefined,undefined]])
+})
+
 test('sled and transmitter reach home from a fresh start with keyboard, shared keyboard and one pad',t=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'document')
   const panel={dataset:{},querySelector:()=>({style:{},dataset:{},children:[{style:{}}]}),hasAttribute:()=>false,toggleAttribute(){},remove(){}}
@@ -243,11 +249,38 @@ test('sled and transmitter reach home from a fresh start with keyboard, shared k
     }
     assert.ok(ctx.root.getObjectByName('Útvarp · sendir'))
     assert.deepEqual(heard,controls==='pad'?['s09-mid-4']:['s09-mid-3','s09-mid-4'])
+    // The welcome home is seen first: a press right on arrival leaves it standing.
+    ride.advance()
+    assert.equal(done,0)
+    for(let i=0;i<51;i++)ride.update(.05,drive)
     ride.advance()
     assert.equal(done,1)
     ride.dispose()
     crew.dispose()
   }
+})
+
+test('at the fire Sigurvin knows the song the child has just played, and plays it once',()=>{
+  const cues:string[]=[],heard:string[]=[]
+  const ctx:FieldContext={root:new Group(),hud:{hidden:false} as HTMLElement,track:road624,light:'aurora',winter:true,
+    car:cars.find(c=>c.id==='legacy03')!,tune:makeTune,ground,draw(){},end(){},sceneCue(name){cues.push(name);return undefined}}
+  let passed=0,closed=0
+  const story={phase:'drive',lineIndex:0,close(){closed++;story.phase='done'}}
+  const field={story,live(){},advance(){},dispose(){},update(){passed++}} as unknown as FamilyField
+  new SagaBeats(beatsA6.beats).fire({mission:'bonfire',moment:'intro',step:0,ctx,field,say:cue=>heard.push(cue)})
+  const idle={throttle:0,steer:0,brake:0,clutch:0,handbrake:false,boost:false,shiftUp:false,shiftDown:false,reset:false}
+  field.update(.05,idle)
+  story.phase='outro'
+  story.lineIndex=-1
+  field.update(.05,idle)
+  assert.equal(passed,2,'the greeting with the cocoa is heard out')
+  story.lineIndex=0
+  for(let i=0;i<150&&!closed;i++)field.update(.05,idle)
+  assert.deepEqual(heard,['bonfire-outro-1'])
+  assert.deepEqual(cues,['strum'])
+  assert.equal(closed,1)
+  assert.equal(passed,2)
+  assert.equal(ctx.hud.hidden,false)
 })
 
 test('the live rescue carries a real body and a sled, then hands control back without missing a frame',()=>{

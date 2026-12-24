@@ -72,7 +72,6 @@ export type PhotoPlace = {
 
 export class PhotoFlight implements Director {
   readonly everyone = true
-  readonly shutter = 0
   readonly focus = new T.Vector3()
   reach = 30
   readonly eye = new T.Vector3()

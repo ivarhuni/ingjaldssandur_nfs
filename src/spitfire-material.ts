@@ -1,5 +1,5 @@
-// Paint, metal and glass for the Spitfire. The names are what the valley
-// coat shader looks for: 'Coach enamel' is lacquered, 'Polished alloy' metal.
+// Paint, metal and glass for the Spitfire. The valley's coat shader lacquers
+// what is called enamel: this paint is matt, and 'Polished alloy' is metal.
 import * as T from 'three'
 import { spitfireSpec as S } from './spitfire-spec'
 import type { Painted } from './spitfire-livery'
@@ -21,15 +21,13 @@ export function atlasTextures(painted: Painted) {
   return {map: make(painted.albedo, true), normal: make(painted.normal, false)}
 }
 
-/** Coach enamel: clearcoated paint. The panel-line normal map is also the clearcoat's, which ignores normalMap. */
-export function enamel(textures?: {map: T.Texture, normal: T.Texture}) {
-  const m = new T.MeshPhysicalMaterial({name: P.name, roughness: P.roughness, metalness: P.metalness, clearcoat: P.clearcoat,
-    clearcoatRoughness: P.clearcoat_roughness, vertexColors: !textures})
+/** Matt paint: the lens sees the wings along their whole length from behind, and lacquer throws the low light back at it as a white glow. */
+export function paintwork(textures?: {map: T.Texture, normal: T.Texture}) {
+  const m = new T.MeshPhysicalMaterial({name: P.name, roughness: P.roughness, metalness: P.metalness, specularIntensity: P.specular, vertexColors: !textures})
   if (textures) {
     m.map = textures.map
-    m.normalMap = m.clearcoatNormalMap = textures.normal
+    m.normalMap = textures.normal
     m.normalScale.set(.8, .8)
-    m.clearcoatNormalScale.set(.8, .8)
   }
   return m
 }

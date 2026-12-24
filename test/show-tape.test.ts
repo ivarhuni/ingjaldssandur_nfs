@@ -74,3 +74,23 @@ test('the film between two pictures is smooth and stops at both ends', () => {
   }
   assert.ok(Math.abs(before - live.first.player.distance) < 3)
 })
+
+test('a tape ends where it is cut, and what came after is gone from it', () => {
+  const track = racingTracks[0], live = build(track, true, true), tape = new RaceTape(live.first, () => build(track, true, true))
+  const states: string[] = [], state = (r: Race) => JSON.stringify(r.racers.map(x => [x.distance, x.lateral, x.speed]))
+  for (let k = 0; k < 120 * 20; k++) {
+    const a = hands(live.first, k / 120, 1), b = hands(live.second!, k / 120, 4)
+    live.step(a, b)
+    tape.record(a, b)
+    if (k === 1499) states.push(state(live.first))
+  }
+  tape.moments.push({ tick: 1490, kind: 'hit', racer: 0, power: 1 }, { tick: 1600, kind: 'hit', racer: 0, power: 1 })
+  tape.trim(1500)
+  assert.equal(tape.ticks, 1500)
+  assert.ok(tape.moments.some(m => m.tick === 1490) && tape.moments.every(m => m.tick <= 1500))
+  const play = tape.play()
+  while (!play.done) play.step()
+  assert.equal(state(play.race), states[0])
+  tape.trim(9000)
+  assert.equal(tape.ticks, 1500)
+})

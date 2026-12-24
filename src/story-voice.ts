@@ -3,12 +3,11 @@ import type { AtlasId } from './story-atlas'
 import { connectHandset, handsetClip } from './handset-sound'
 import { storyVoiceClips as clips } from './story-voices'
 import { heliVoiceId } from './flight-heli-cues'
-import { roadworksCueId } from './roadworks-voice'
 import { bakeryVoiceId } from './bakery-voice'
 
 // A line carried onto the road is shown for its clip's length even when
 // nothing can be heard; a missing clip gets three seconds.
-function clipSeconds(id: string) {
+export function clipSeconds(id: string) {
   return clips[id]?.duration ?? 3
 }
 /** The longest an opening or ending line stands before the story moves on by itself. */
@@ -16,6 +15,9 @@ export function lineSeconds(id: string|undefined) {
   const clip = id && clips[id]
   return clip ? clip.duration + 1.5 : 6
 }
+
+/** On the road and over a drawn page the speaker's plate leaves half a second after the line. */
+export const plateSeconds = (id: string|undefined) => lineSeconds(id) - 1
 
 // Vite supplies local asset URLs on desktop and data URLs in the standalone
 // build. Node can exercise the transport with an injected decoder.
@@ -40,14 +42,16 @@ export function storyVoiceId(play: Pick<StoryPlay,'chapter'|'cue'>) {
 
 // After the introduction, only some captions have a voice. Match the phase
 // as well as the index so a closing line never repeats the welcome.
-function activityVoiceId(id: AtlasId, phase: string, index: number) {
+const farewells = new Set<AtlasId>(['plane', 'haywing', 'birds', 'heli', 'quad', 'six', 'sled'])
+export function activityVoiceId(id: AtlasId, phase: string, index: number) {
   if (id === 'heli' && phase === 'drive') return heliVoiceId(index)
-  if (id === 'roadworks') return roadworksCueId(index)
   if (id === 'bakery') return bakeryVoiceId(index)
-  if (phase === 'outro' && index === 0 && (id === 'plane' || id === 'birds' || id === 'heli')) return `host-${id}-outro-1`
+  // The three captains of kubb each have their own ending.
+  if (phase === 'outro' && id === 'kubb') return `host-kubb-outro-${index + 1}`
+  if (phase === 'outro' && index === 0 && farewells.has(id)) return `host-${id}-outro-1`
   if (id === 'christmas') {
-    if (phase === 'drive' && index === 3) return 'host-christmas-drive-4'
-    if (phase === 'finale' && index === 0) return 'host-christmas-finale-1'
+    if (phase === 'drive' && index > 0) return `host-christmas-drive-${index + 1}`
+    if (phase === 'finale') return `host-christmas-finale-${index + 1}`
   }
 }
 
@@ -104,13 +108,18 @@ export class StoryVoice {
 
   activity(id: AtlasId, phase: string, index: number, radio: boolean) {
     const key = activityVoiceId(id, phase, index)
-    // These two begin by themselves while the host still speaks. The sentence is finished.
-    if (!key && phase === 'drive' && (id === 'kubb' || id === 'birds') && this.pending && this.cue?.id === `host-${id}-${index + 1}`) return
+    // These begin by themselves while the host still speaks. The sentence is finished.
+    if (!key && phase === 'drive' && ['kubb','birds','quad','six','sled'].includes(id) && this.greeting(id)) return
     // A driving call must never advance the trip or dismiss the last caption.
     if (key) this.select(key, undefined, undefined, 0, radio)
     else if (radio) this.signal(id, phase, index)
     else this.clear()
   }
+
+  private greeting(id: AtlasId) { return this.pending && !!this.cue?.id.match(`^host-${id}-\\d`) }
+
+  /** The road without a caller: a welcome that still speaks is finished, then nobody does. */
+  quiet(id: AtlasId) { if (!this.greeting(id)) this.host() }
 
   // Calls without a recorded line get just a quick radio acknowledgement.
   // Use the speech transport so pause, skip and exit also stop the squelch.

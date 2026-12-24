@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { aerialUniforms } from './aerial-fog'
 import { stoneShape, stoneSkin } from './creatures/wall'
 import { fastNormals } from './fast-normals'
 import { activeGraphics } from './graphics'
@@ -312,7 +311,6 @@ export class SeaUnder {
   /** Height of the picture in pixels, for round specks of the right size. */
   view(camera: T.PerspectiveCamera, height: number) { this.size.value = height / (2 * Math.tan(camera.fov * Math.PI / 360)) }
 }
-export const underSea = () => aerialUniforms.aerialSea.value.w > .5
 
 /** The bubble of air that goes down with a machine: a clear dome that pops up over the seats and away again. */
 export class AirDome {

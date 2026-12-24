@@ -2161,7 +2161,10 @@ export class RaceItems {
     }
     // The legacy oil slick keeps its slide and the protection that stops a
     // second slick trapping a slow driver, though its class is the wobble.
-    s.immune=item==='oil' ? itemTime.immune : flight ? Math.max(mercy,spec.immunity,flight.length+cost.shelter) : spec.immunity
+    // Whatever strikes once, a puddle too, leaves him alone for as long as a
+    // flight does. The pelts of a Gatling count together, so they come close.
+    const once=!this.legacyDeck && !old && count===undefined
+    s.immune=item==='oil' ? itemTime.immune : flight ? Math.max(mercy,spec.immunity,flight.length+cost.shelter) : once ? mercy : spec.immunity
     if(item==='oil')s.slip=itemTime.slip*severity
     const event=this.event('hit',index,item,driver.distance,driver.lateral,shot.owner)
     event.reaction=reaction

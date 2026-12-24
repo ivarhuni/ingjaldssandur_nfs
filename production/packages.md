@@ -4,6 +4,23 @@
 
 [Meet the fifteen drivers](racing.md) or choose **Hraðkeppni / Quick race** for a first game on the longer circuits. For two drivers sharing a controller, **Skiptast á / Pass & play** keeps the same setup and gives each player a plate. Use **Stillingar → Tónlistin mín** to turn off individual songs in your own library. The installers stay in `release/` outside Git.
 
+## Public release 1.6.1
+
+[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.6.1) · not published yet. The day, the commits, the sizes and the checksums are written here after the release; until then the checksums stand in `SHA256SUMS` on the release page.
+
+The Apple silicon build comes as a DMG or ZIP and the Windows x64 build as a setup program or ZIP. The HTML file runs offline.
+
+| File | Size | SHA-256 |
+| --- | ---: | --- |
+| `need-for-sandur-1.6.1-darwin-arm64.dmg` | | |
+| `need-for-sandur-1.6.1-darwin-arm64.zip` | | |
+| `need-for-sandur-1.6.1-win32-x64-setup.exe` | | |
+| `need-for-sandur-1.6.1-win32-x64.zip` | | |
+| `need-for-sandur-1.6.1.html` | | |
+| `dyfan.mp4` | | |
+| `leidarljos.mp4` | | |
+| `SHA256SUMS` | | |
+
 ## Public release 1.5.1
 
 [Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.5.1) · published 21 December 2026 from private commit `96135d97c2c207be8792195ff48da73bcfcaff89`, public commit `c7dec0c53579257af6d9c5aa9381e886e4650719`.

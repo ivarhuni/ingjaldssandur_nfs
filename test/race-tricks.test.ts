@@ -169,12 +169,13 @@ function lap(track: typeof tracks[number], press: boolean, assisted = true) {
   const race = new Race(track, car, makeTune(car), false, 'rookie', 0, assisted)
   const place = trickPlaces(track)[0], drive = { ...idle }
   let crossed = 0, best = 0
-  for (let i = 0; i < 120 * 200 && race.player.distance < place.out + 160; i++) {
+  for (let i = 0; i < 120 * 200 && race.player.distance < place.out + 310; i++) {
     const until = race.tricks!.until
     drive.handbrake = press && race.tricks!.grade === undefined && until < .03 && until > -.1
     race.step(1 / 120, drive)
     if (race.player.distance > place.out) best = Math.max(best, race.player.speed)
-    if (!crossed && race.player.distance > place.out + 150) crossed = race.time
+    // Where the longest throw has let go of him: half way through it a perfect one is only a quarter of a second ahead.
+    if (!crossed && race.player.distance > place.out + 300) crossed = race.time
   }
   return { race, crossed, best }
 }
@@ -222,7 +223,7 @@ test('in a race the catapult is worth it, and the same drive gives the same race
     assert.equal(good.race.player.distance, again.race.player.distance, track.id)
     assert.equal(good.crossed, again.crossed, track.id)
     assert.ok(good.best > plain.best + 5, track.id + ': ' + good.best.toFixed(1) + ' against ' + plain.best.toFixed(1))
-    assert.ok(good.crossed < plain.crossed - .25, track.id + ': ' + good.crossed.toFixed(2) + ' against ' + plain.crossed.toFixed(2))
+    assert.ok(good.crossed < plain.crossed - .3, track.id + ': ' + good.crossed.toFixed(2) + ' against ' + plain.crossed.toFixed(2))
     assert.ok(Math.abs(good.race.player.lateral) < track.width / 2 + 2, track.id + ' keeps the road')
   }
 })

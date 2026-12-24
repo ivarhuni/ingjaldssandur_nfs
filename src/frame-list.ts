@@ -169,7 +169,7 @@ class Still {
     for (const lod of this.levels) if (lod.autoUpdate && shown(lod)) lod.update(camera)
   }
 
-  reach(into: T.Object3D[], frustum: T.Frustum | undefined, casting: boolean) {
+  reach(into: T.Object3D[], frustum: T.Frustum | undefined, casting: boolean, cutouts: T.Object3D[]) {
     const { units, bounds } = this
     const planes = frustum?.planes
     next: for (let i = 0, j = 0; i < units.length; i++, j += 4) {
@@ -182,7 +182,12 @@ class Still {
         }
       }
       if (casting && !unit.castShadow && !unit.children.length) continue
-      if (shown(unit)) into.push(unit)
+      if (!shown(unit)) continue
+      // Draw the opaque landscape and car batches first. Silhouettes
+      // that discard can then test against the finished opaque depth.
+      const m = casting && unit instanceof T.Mesh ? unit.material : undefined
+      if (m && (m.alphaTest || m.alphaToCoverage || m.alphaHash)) cutouts.push(unit)
+      else into.push(unit)
     }
   }
 }
@@ -196,6 +201,7 @@ export class FrameList {
   private extra?: ShadowBatches
   private readonly seen: T.Object3D[] = []
   private readonly casters: T.Object3D[] = []
+  private readonly cutouts: T.Object3D[] = []
   private readonly clip = new T.Matrix4()
   private readonly lens = new T.Frustum()
 
@@ -295,7 +301,7 @@ export class FrameList {
     into.length = 0
     for (const child of own) {
       const still = plain ? undefined : this.stills.get(child)
-      if (still) still.reach(into, frustum, casting)
+      if (still) still.reach(into, frustum, casting, this.cutouts)
       else into.push(child)
     }
   }
@@ -311,11 +317,13 @@ export class FrameList {
       sun = light.shadow.getFrustum()
     }
     this.own ??= this.scene.children
+    this.cutouts.length = 0
     this.fill(this.casters, this.own, sun, true, !listed)
     if (this.extra) {
       this.extra.follow(sun)
       this.casters.push(...this.extra.batches)
     }
+    for (const cutout of this.cutouts) this.casters.push(cutout)
     this.scene.children = this.casters
     // The lens's list is already sorted by now: nothing reads it again.
     try {
@@ -332,7 +340,7 @@ function within(node: T.Object3D, root: T.Object3D) {
 }
 
 /** Let this renderer's shadow pass draw from the scene's frame list. */
-export function shareFrameLists(renderer: T.WebGLRenderer) {
+export function shareFrameLists(renderer: T.WebGLRenderer, prepareSun?: (r: T.WebGLRenderer, light: T.DirectionalLight) => void) {
   const map = renderer.shadowMap
   if (sharing.has(renderer) || typeof map?.render !== 'function') return
   const render = map.render
@@ -343,6 +351,11 @@ export function shareFrameLists(renderer: T.WebGLRenderer) {
     if (map.enabled === false || (map.autoUpdate === false && map.needsUpdate === false)) {
       list?.release()
       return render.call(map, lights, scene, camera)
+    }
+    // Allocate lazily on the first real draw, including after valley.leave().
+    if (prepareSun) for (const light of lights) {
+      if (light instanceof T.DirectionalLight && !light.shadow.map)
+        prepareSun(renderer, light)
     }
     const draw = () => render.call(map, lights, scene, camera)
     if (list) list.shadows(lights, draw)

@@ -30,7 +30,6 @@ export interface YardOptions {
 const pours = 12
 export class Yard {
   readonly mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
-  private readonly side: number
   private films: T.WebGLRenderTarget[]
   private readonly bed: T.DataTexture
   private readonly run: FullScreenQuad
@@ -47,7 +46,7 @@ export class Yard {
   gurgle = 0
 
   constructor(ground: (x: number, z: number) => number, private readonly o: YardOptions) {
-    const { x, z, size, yaw = 0, drain = [0, 0], fall = .012, rough = .006 } = o, side = this.side = activeGraphics().shader === 'high' ? 384 : 192, n = 97
+    const { x, z, size, yaw = 0, drain = [0, 0], fall = .012, rough = .006 } = o, side = activeGraphics().shader === 'high' ? 384 : 192, n = 97
     this.c = Math.cos(yaw); this.s = Math.sin(yaw)
     const at = (u: number, v: number) => [x + this.c * u + this.s * v, z - this.s * u + this.c * v] as const
     // ---- the ground, as water sees it: its own shape, and a fall to the drain
@@ -135,7 +134,7 @@ export class Yard {
         float p0 = fract(yardClock*.7), p1 = fract(yardClock*.7 + .5), blend3 = abs(p0*2. - 1.);
         #define RIPPLE(o) mix(texture2D(coatTile,(q - go*p0)*.55 + o).r + .5*texture2D(coatTile,(q - go*p0*1.3)*1.7 + o).r,texture2D(coatTile,(q - go*p1)*.55 + .37 + o).r + .5*texture2D(coatTile,(q - go*p1*1.3)*1.7 + .37 + o).r,blend3)
         float h0 = RIPPLE(0.), hx = RIPPLE(vec2(.012,0.)), hy = RIPPLE(vec2(0.,.012));
-        vec2 lean = (vec2(hx,hy) - h0)*(.35 + 1.3*min(1.,length(slope)*3.))*there*1.6 + slope*.30*there;
+        vec2 lean = (vec2(hx,hy) - h0)*(.35 + 1.3*min(1.,length(slope)*3.))*there*.7 + slope*.16*there;
         lean = vec2(yardTurn.x*lean.x + yardTurn.y*lean.y,-yardTurn.y*lean.x + yardTurn.x*lean.y);
         normal = normalize(normal - mat3(viewMatrix)*vec3(lean.x,0.,lean.y));
         float froth = texture2D(coatTile,(q - go*mix(p0,p1,blend3))*1.1).g*.6 + texture2D(coatTile,q*2.7).g*.4, foam = smoothstep(.10 + froth*1.05,.30 + froth*1.15,.95*w.b/max(.14,deep*.8))*rim*smoothstep(.01,.06,w.b);
@@ -144,11 +143,12 @@ export class Yard {
         diffuseColor.rgb = mix(body*brown,vec3(.92,.95,.97),foam);
         // Wet ground is darker; clear water lets it through.
         diffuseColor.a = max(max(.44*damp,brown),foam);
-        yardThere = max(there,.35*damp)*(1. - foam);
-        roughnessFactor = mix(mix(.34,.045,there),.6,foam);
+        // A skin of water on concrete is dark and shows a little sky, never a lake.
+        yardThere = max(.42*there,.22*damp)*(1. - foam);
+        roughnessFactor = mix(mix(.42,.16,there),.6,foam);
       }
       #include <lights_physical_fragment>`)
-        .replace('#include <opaque_fragment>', 'outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + (reflectedLight.directSpecular + reflectedLight.indirectSpecular)*yardThere;\n#include <opaque_fragment>')
+        .replace('#include <opaque_fragment>', 'outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + min(reflectedLight.directSpecular*.25 + reflectedLight.indirectSpecular,vec3(.30))*yardThere;\n#include <opaque_fragment>')
     }
     material.customProgramCacheKey = () => 'running-water'
     this.mesh = new T.Mesh(g, material)

@@ -76,7 +76,7 @@ export const laidSmoke = { ...flat, blendSrc: T.OneFactor, blendDst: T.OneMinusS
 // What lies over what. No two share a place, so the picture never depends on
 // which of them was made first: a valley that is driven again is older than
 // everything the new race brings along.
-const places = ['course light', 'show dust', 'show paper', 'glow', 'fog', 'dust', 'splash', 'wave splash', 'threads', 'blast smoke', 'item smoke', 'toy smoke', 'line shade', 'fire shade', 'motes', 'way threads', 'way sparks', 'burning lines', 'flames', 'nitro cone', 'nitro streaks', 'firework stars', 'knock flashes', 'tyre sparks', 'crash sparks', 'ford drops', 'wave drops', 'blast sparks', 'fireworks', 'slipstream', 'rain', 'lens spray', 'sea lens'] as const
+const places = ['course light', 'show dust', 'show paper', 'glow', 'fog', 'dust', 'splash', 'wave splash', 'threads', 'blast smoke', 'item smoke', 'toy smoke', 'line shade', 'fire shade', 'motes', 'way threads', 'way sparks', 'burning lines', 'flames', 'nitro cone', 'nitro streaks', 'firework stars', 'knock flashes', 'tyre sparks', 'crash sparks', 'ford drops', 'wave drops', 'blast sparks', 'fireworks', 'rain', 'lens spray', 'sea lens'] as const
 export type LatePlace = typeof places[number]
 
 /** Draw this mesh after the world. Its material needs lateUniforms and the GLSL of its kind. It leaves with its geometry. */

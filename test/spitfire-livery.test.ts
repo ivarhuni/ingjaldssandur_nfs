@@ -9,6 +9,7 @@ import { airframePatches } from '../src/spitfire-airframe'
 import { packAtlas } from '../src/spitfire-loft'
 import { FlightCraft } from '../src/flight-craft'
 import { activateGraphics } from '../src/graphics'
+import { reflective } from '../src/valley-reflections'
 
 const M = S.markings
 const at = (part: Texel['part'], x: number, y: number, z: number, n: [number, number, number], livery: Livery = 'dday', mask?: (u: number, v: number) => number) =>
@@ -105,19 +106,17 @@ test('the painter is deterministic and its cache is keyed by livery, plate text 
   paintCache.clear()
 })
 
-test('at High the paint is clearcoated Coach enamel with panel lines on both normal maps, each aeroplane with its own textures', () => {
+test('at High the paint is matt, without lacquer that glows in the low sun, with panel lines and textures of its own for each aeroplane', () => {
   activateGraphics({quality: 'high'} as never)
   try {
     const a = new FlightCraft('plane', 'aron', 'Aron Máni'), b = new FlightCraft('plane', 'aron', 'Aron Máni')
     const paint = (craft: FlightCraft) => (craft.root.getObjectByName('Airframe skin') as T.Mesh).material as T.MeshPhysicalMaterial
     const m = paint(a)
     assert.ok(m instanceof T.MeshPhysicalMaterial)
-    assert.equal(m.name, 'Coach enamel')
-    // Tuned in the review fix round so the Dark Green reads in the chase view (grazing reflections washed it out at .50/.40).
-    assert.equal(m.roughness, .58)
-    assert.equal(m.clearcoat, .25)
-    assert.equal(m.clearcoatRoughness, .24)
-    assert.ok(m.map && m.normalMap && m.clearcoatNormalMap === m.normalMap)
+    assert.ok(!reflective.has(m.name), 'the coat shader lays no lacquer on it')
+    assert.equal(m.clearcoat, 0)
+    assert.ok(m.roughness >= .8 && m.specularIntensity <= .25)
+    assert.ok(m.map && m.normalMap)
     assert.equal(m.map.image.width, 2048)
     assert.notEqual(paint(b).map, m.map)
     assert.equal(paint(b).map!.image.data, m.map.image.data)

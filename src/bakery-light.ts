@@ -389,6 +389,26 @@ export class RoomLight {
     return m
   }
 
+  /** Somebody else's material in this room's light: an animal, a hero, wool. It keeps its own look. sky: what the room gives from everywhere, for a material that has no mirror. The uniform it answers with is 1 in the room and 0 under the sky. */
+  indoors(m:T.Material,sky=m instanceof T.MeshStandardMaterial?0:1):T.IUniform<number> {
+    const inside={value:1},before=m.onBeforeCompile,key=m.customProgramCacheKey(),own={...this.uniforms,inside,roomSky:{value:sky}}
+    m.onBeforeCompile=(shader,renderer)=>{
+      before.call(m,shader,renderer)
+      Object.assign(shader.uniforms,own)
+      shader.vertexShader='varying vec3 vWorld_;\n'+shader.vertexShader.replace('#include <project_vertex>',()=>`#include <project_vertex>
+          vec4 at_=vec4(transformed,1.);
+          #ifdef USE_INSTANCING
+            at_=instanceMatrix*at_;
+          #endif
+          vWorld_=(modelMatrix*at_).xyz;`)
+      shader.fragmentShader=common+'uniform float roomSky;\n'+lit(shader.fragmentShader,'').replace('irradiance*=1.-inside;',()=>`irradiance*=1.-inside;
+    irradiance+=inside*roomSky*3.1416*(mix(vec3(.24,.17,.12),vec3(.19,.16,.14),.5+.5*roomN.y)+vec3(.62,.44,.34)*pow(max(0.,dot(roomN,vec3(-.42,.20,-.88))),1.5));`)
+    }
+    m.customProgramCacheKey=()=>key+'+room'
+    m.needsUpdate=true
+    return inside
+  }
+
   /** The dough: pale, soft, lets the light into it; and the crust it turns into. */
   dough({inside=1,uniforms={},key=''}:{inside?:number,uniforms?:Record<string,T.IUniform>,key?:string}={}) {
     const m=new T.MeshStandardMaterial({envMap:inside?this.picture:null,envMapIntensity:1})
@@ -424,8 +444,10 @@ export class RoomLight {
             a=max(a,ink(length(vec3(p.x+.088,p.y-.158,abs(p.z)-.050))-.022));
           } else if(print<3.5) {
             float r=length(p.xz);
-            a=ink(abs(p.y-.046)-.0095)*step(.060,r)*step(r,.104);
-            a=max(a,ink(abs(length(p.xy-vec2(-.034,.066))-.020)-.0045)*step(.066,p.z));
+            // A dark ribbon round the crown, and the rose on it stays pale.
+            a=ink(abs(p.y-.086)-.0135)*step(r,.112);
+            vec2 g=p.xy-vec2(-.030,.086);
+            a*=1.-ink(length(g)-.027-.007*cos(5.*atan(g.y,g.x)))*step(0.,p.z);
           } else if(print<4.5) {
             float r=length(p.xy-vec2(.070,.064)),q=length(p.xy-vec2(-.092,.036));
             a=ink(abs(r-.044)-.0125)*step(.040,abs(p.z));

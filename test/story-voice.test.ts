@@ -8,6 +8,7 @@ import { heliCues } from '../src/flight-heli-cues'
 import { flightTitle } from '../src/flight-routes'
 import { roadworksCues } from '../src/roadworks-voice'
 import { bakeryLines } from '../src/bakery-voice'
+import { breadWords } from '../src/bakery-words'
 import { rivalLines } from '../src/kappakort-lines'
 import { kubbTeams } from '../src/kubb-match'
 import { atlasIds } from '../src/story-atlas'
@@ -22,6 +23,7 @@ import { storyVoiceClips, voiceParts } from '../src/story-voices'
 import { wildlifeConversation } from '../src/wildlife-hud'
 import { radioItems } from '../src/radio-items'
 import { rescueLines } from '../src/rescue-lines'
+import { shepherdWords } from '../src/shepherd-words'
 
 test('each line has one local Icelandic MP3 in either caption language', t => {
   const previous = isIcelandic() ? 'is' : 'en'
@@ -55,6 +57,12 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
       for (let n = 0; n < count; n++) {
         if (phase === 'drive') play.step = n
         else play.lineIndex = n
+        // A page with no road after it keeps the line of the road before.
+        if (phase === 'drive' && play.goal.action === 'hand') {
+          assert.equal(storyVoiceId(play),chapter.id+'-drive-'+n)
+          assert.equal(play.line.text,chapter.steps[n].line.text)
+          continue
+        }
         setLanguage('is')
         const id = storyVoiceId(play)!
         expectClip(id,play.line.speaker,play.line.text)
@@ -93,11 +101,11 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
     } else {
       const hosts = {bakery:'gummi',shepherd:'kristjan',fishing:'halli',birds:'betty',
         quad:'arelia',six:'gummi',sled:'kristjan'}
-      expectClip('host-'+id+'-1',hosts[id],id==='birds'?wildlifeConversation(true,false):undefined)
+      expectClip('host-'+id+'-1',hosts[id],id==='birds'?wildlifeConversation(false):undefined)
       if (id === 'bakery') for (const line of bakeryLines.slice(1)) expectClip(line.id, line.speaker, line.is)
     }
   }
-  expectClip('host-birds-outro-1','betty',wildlifeConversation(true,true))
+  expectClip('host-birds-outro-1','betty',wildlifeConversation(true))
   const plane = new FlightPlay('plane',()=>0,false)
   plane.phase='outro'
   expectClip('host-plane-outro-1',plane.line.speaker,plane.line.text)
@@ -127,10 +135,13 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
   }
   // Each unit checks its own words against the script. Check every new file
   // here too, including lines in play rather than a film.
-  const plain=['saga-a1','saga-a2','saga-a3','saga-a4','saga-a5','saga-a6','saga-a7']
-  for(const name of plain)for(const [id,clip] of Object.entries(voiceParts[name]))expectClip(id,clip.speaker,clip.text)
+  // What the missions show and who says it is held by spoken-lines.test.ts.
+  const above=['bakery','heli','kappalisti','manifest','radio','rescue','roadworks']
+  for(const name of Object.keys(voiceParts).filter(name=>!above.includes(name)))for(const [id,clip] of Object.entries(voiceParts[name]))expectClip(id,clip.speaker,clip.text)
+  assert.equal(clips['bread-open'].text,breadWords['bread-open'].is)
+  assert.equal(clips['gongur-kolla'].text,shepherdWords['gongur-kolla'].is)
   // The rescue crew. A line without a recording is still a caption.
-  for(const line of rescueLines)if(clips[line.id])expectClip(line.id,line.who,line.is)
+  for(const line of rescueLines)if(clips[line.id]&&!ids.has(line.id))expectClip(line.id,line.who,line.is)
   assert.deepEqual(new Set(Object.keys(clips)),ids)
   assert.deepEqual(new Set(readdirSync(dir).filter(f=>f.endsWith('.mp3'))),new Set([...ids].map(id=>id+'.mp3')))
 })
@@ -295,6 +306,28 @@ test('hosts follow the introduction and fall silent if it is skipped',async()=>{
   assert.deepEqual(reads.map(r=>r.id),['host-christmas-1','host-christmas-3'])
 })
 
+test('a welcome is heard out when the ride sets off by itself, and nothing is said after it',async()=>{
+  for(const id of ['quad','six','sled','christmas'] as const) {
+    const {voice,reads,sources}=fixture(),road=()=>id==='christmas'?voice.quiet(id):voice.activity(id,'drive',0,false)
+    voice.host(id,0)
+    reads[0].resolve(sample)
+    await flush()
+    for(let i=0;i<60;i++)road()
+    assert.equal(sources[0].stops,0,id+' is cut off')
+    sources[0].onended!()
+    road()
+    assert.equal(voice.pending,false)
+    assert.equal(sources.length,1)
+    // Leaving the ride silences it at once.
+    const left=fixture()
+    left.voice.host(id,0)
+    left.reads[0].resolve(sample)
+    await flush()
+    left.voice.host(undefined)
+    assert.equal(left.sources[0].stops,1)
+  }
+})
+
 test('Bettý speaks once per activity cue, even after switching captions or pausing',async t=>{
   const previous = isIcelandic() ? 'is' : 'en'
   t.after(()=>setLanguage(previous))
@@ -365,8 +398,8 @@ test('flight dialogue advances on a natural end and waits for the players before
       sources[i].onended!()
       voice.host(id,flight.hostIndex,complete)
     }
-    assert.deepEqual(completions,[0,1])
-    assert.equal(reads.length,2)
+    assert.deepEqual(completions,flight.lineCount>1?[0,1]:[0])
+    assert.equal(reads.length,flight.lineCount)
     assert.equal(flight.phase,'intro')
     flight.advance()
     assert.equal(flight.phase,'drive')
@@ -386,8 +419,9 @@ test('a heli flight plays the cue table row the director points at, and its own 
   const before=reads.length
   voice.activity('heli','drive',-1,false)
   voice.activity('plane','drive',0,false)
-  voice.activity('haywing','outro',0,false)
   assert.equal(reads.length,before)
+  voice.activity('haywing','outro',0,false)
+  assert.equal(reads.at(-1)?.id,'host-haywing-outro-1')
   voice.activity('plane','outro',0,false)
   assert.equal(reads.at(-1)?.id,'host-plane-outro-1')
   voice.clear()
@@ -418,7 +452,7 @@ test('a carried bonfire call is heard once to its end, over the handset, before 
   t.after(()=>voice.clear())
   const radio=new Map<string,boolean>()
   // The field loop's order: drive, then hand the line to the voice.
-  for(let frame=0;frame<60*60 && !story.game && story.phase==='drive'||frame<2;frame++) {
+  for(let frame=0;frame<60*60 && !(sources.at(-1)?.buffer!.id==='bonfire-drive-2');frame++) {
     const dt=1/60,input={...idle,throttle:1,go:frame===1}
     run.update(dt,story.controls(dt,run,input))
     story.update(dt,run,input)
@@ -435,6 +469,8 @@ test('a carried bonfire call is heard once to its end, over the handset, before 
   const heard=sources.map(s=>s.buffer!.id)
   assert.deepEqual(stopped.filter(id=>id.includes('intro')),[],'no intro line is cut off')
   assert.deepEqual(heard.filter(id=>id.includes('intro')),['bonfire-intro-1','bonfire-intro-2'],'each intro line once')
+  const [first,second]=sources
+  assert.ok(second.at-first.at-first.buffer!.duration>=8-1/30,'with eight seconds of road between them')
   assert.ok(sources.filter(s=>s.buffer!.id.includes('intro')).every(s=>s.offset===0 && s.done))
   assert.equal(heard.at(-1),'bonfire-drive-2','the arrival call follows')
   // The first line was already playing when the pedal departed; the next

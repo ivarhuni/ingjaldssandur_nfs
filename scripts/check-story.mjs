@@ -8,7 +8,7 @@ const ids=['sheep','mow','rake','bale','wrap','rubbish','feed','bonfire','snowmo
 // Count goals on each leg independently of the game code, including
 // checkpoints which no longer require a stop or a button press.
 const targets={
-  sheep:[3,1],mow:[15,1],rake:[15,1],bale:[3,1],wrap:[3,1],rubbish:[3,1],
+  sheep:[3,1],mow:[15,1],rake:[15,1],bale:[3,1],wrap:[3,1],rubbish:[5,1],
   feed:[1,3],bonfire:[2,1,1],snowmobile:[5,1],rally:[7,1],
 }
 const pickups={sheep:[0],bale:[0],wrap:[0],rubbish:[0],feed:[0,1],bonfire:[0]}
@@ -71,7 +71,14 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       })
       if(now.screen!=='field' || now.phase!==name)break
       const {current}=now
-      assert.ok(current)
+      if(!current) {
+        // The jingle of a finished place rings out before anybody answers, and nobody stands on an empty plate.
+        assert.equal(await hud.locator('.story-voice').isVisible(),false,'an empty plate')
+        await page.waitForFunction(name=>document.body.dataset.screen!=='field' ||
+          document.querySelector('.story-hud')?.dataset.phase!==name ||
+          document.querySelector('.story-hud [data-words]')?.textContent,name)
+        continue
+      }
       assert.doesNotMatch(now.name,/Aron Máni|Jói Afi/)
       await key('Enter')
       // The bonfire verse can hold the page between two lines. Its cut
@@ -91,7 +98,8 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await snap('game-sheep-en')
     const prompt=await instruction()
     assert.ok(prompt)
-    assert.deepEqual(await play.locator('kbd').allTextContents(),['V'])
+    // One player sees the key he drove here with.
+    assert.deepEqual(await play.locator('kbd').allTextContents(),['W'])
     await pad(4,true)
     await pause()
     const score=Number(await game.getAttribute('data-score'))
@@ -140,36 +148,42 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
         !r.width || !r.height || r.x<0 || r.y<0 || r.right>innerWidth || r.bottom>innerHeight).map(r=>r.toJSON()),
     }
   })
-  function checkPage(id,{total,motion,pips,keys,title,hint,caption,label,clipped,...at}) {
+  function checkPage(id,{total,motion,pips,keys,title,hint,caption,label,clipped,...at},silent=false) {
     assert.equal(at.id,id)
     assert.ok(total>0,id+' needs a visible goal')
     assert.equal(motion,!reduced)
     assert.equal(pips,total)
     // One key sign alone: the helper's, beside a finger. The pedal plays too.
     assert.deepEqual(keys,[id==='sheep'?'Enter':'V'])
-    assert.ok(title && hint && caption)
+    assert.ok(title && hint && (caption || silent))
     if(id==='rally')assert.match(caption,/Aron Máni, (þú ræsir|you start the race)!/)
     assert.equal(label,title+' · '+hint)
     assert.deepEqual(clipped,[],id+' clips')
     return {total,title,caption}
   }
   // The page is over and the road goes on with the next instruction.
-  async function afterPage(id,step,caption) {
-    assert.deepEqual((await journal()).active,{id,step,target:0})
+  async function afterPage(id,step,caption,carried=false) {
+    // Kolla's page is the last thing of its chapter: the ending follows.
+    if(id==='feed')assert.ok((await journal()).completed.includes(id))
+    else assert.deepEqual((await journal()).active,{id,step,target:0})
     assert.equal(await canvas.isVisible(),false)
     if(id==='bonfire') {
       assert.equal(await words.textContent(),'','cocoa greeting played before reaching the lookout')
       assert.equal(await hud.locator('.story-voice').isVisible(),false)
       assert.ok(await hud.locator('[data-task]').innerText())
-    } else {
-      const next=await words.textContent()
-      assert.ok(next && next!==caption,id+' lost the next driving cue')
+    } else if(!carried) {
+      // Three seconds of road come first, then the next call. Under a held pedal the road goes on and is watched there.
+      await page.waitForFunction(last=>{
+        const next=document.querySelector('.story-hud [data-words]')?.textContent
+        return next && next!==last
+      },caption)
     }
   }
   // The pedal that drove here is never let go. It plays the page to its last
   // point and drives on from it: nobody has to find another key.
   async function carryPage(id,step) {
-    const {total,title,caption}=checkPage(id,await readPage())
+    // Whoever spoke on the road has just finished: the page may open without a word and be won before the next one.
+    const {total,title,caption}=checkPage(id,await readPage(),true)
     const watch=page.evaluate(async()=>{
       const h=document.querySelector('.story-hud'), g=h.querySelector('.story-page'), scores=[]
       const until=performance.now()+60000
@@ -185,14 +199,14 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       return {scores,won}
     })
     const [{scores,won}]=await Promise.all([watch,snap('game-'+id)])
-    await afterPage(id,step,caption)
+    await afterPage(id,step,won.caption,true)
     assert.equal(scores.at(-1),total,id+' ended before its last point')
     assert.ok(scores.every((n,i)=>!i || n>scores[i-1]),id+' lost a point '+scores)
-    assert.deepEqual(won,{caption,inked:total,game:false})
+    assert.deepEqual(won,{caption:caption||won.caption,inked:total,game:false})
     console.log('Story game',id,title,'the pedal held from the road',total+'/'+total)
   }
   async function playPage(id,carried=false) {
-    const checkpoint={id,step:id==='rally'?0:id==='bonfire'?2:1,target:0,game:true}
+    const checkpoint={id,step:id==='rally'?0:id==='bonfire'||id==='feed'?2:1,target:0,game:true}
     assert.deepEqual((await journal()).active,checkpoint)
     if(carried)return carryPage(id,checkpoint.step)
     assert.equal(await hud.getAttribute('data-game'),id)
@@ -217,6 +231,9 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     }
     await frames(4)
     assert.equal(await game.getAttribute('data-score'),'0')
+    // A page that opens a drive has its three silent seconds too.
+    await page.waitForFunction(()=>document.querySelector('.story-hud .story-page [data-words]')?.textContent ||
+      document.querySelector('.story-hud [data-words]')?.textContent)
     const {total,title,caption}=checkPage(id,await readPage())
     await snap('game-'+id)
     if(id==='bonfire') {
@@ -271,10 +288,16 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       await page.waitForSelector('.story-seat-hud .seat-badge:first-child[data-seat="P2"]')
     }
   }
+  // A pedal still down plays the page after a second's look, an eighth of a second at the accelerated display clock.
+  // Take the foot off in the very frame the page opens, whatever a round trip through Playwright takes.
+  const letGo=key=>page.evaluate(async key=>{
+    while(!document.querySelector('.story-hud')?.dataset.game)await new Promise(requestAnimationFrame)
+    window.dispatchEvent(new KeyboardEvent('keyup',{key,code:key==='w'?'KeyW':key,cancelable:true}))
+  },key)
   // Sample inside the page. A short pickup can be over between two Playwright
   // calls, particularly with the accelerated display clock. Read the real
   // journal and the rendered HUD together without writing to either.
-  const observeDrive=firstCall=>page.evaluate(async firstCall=>{
+  const observeDrive=(firstCall,letGo)=>page.evaluate(async ({firstCall,letGo})=>{
     const h=document.querySelector('.story-hud'), seen=[]
     const text=()=>h.querySelector('[data-words]').textContent
     const voice=h.querySelector('.story-voice'), assist=h.querySelector('.story-assist')
@@ -283,10 +306,12 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     const command=h.querySelector('.story-command')
     // The number a child sees on the round speedometer.
     const dial=()=>Number([...document.querySelectorAll('#telemetry .speedo .speedo-digits b')].map(b=>b.textContent).join(''))
-    let cue=text()
+    let cue=text(),heard=cue
     for(;;) {
       if(document.body.dataset.screen!=='field')throw Error('Left the field while driving')
       const active=JSON.parse(localStorage.getItem('sandur.story.year.v1')).active
+      if(h.dataset.game && letGo)
+        window.dispatchEvent(new KeyboardEvent('keyup',{key:letGo,code:letGo==='w'?'KeyW':letGo,cancelable:true}))
       if(h.dataset.phase==='outro' || h.dataset.game || firstCall && active?.target===1)
         return {seen,cue,active,phase:h.dataset.phase,game:h.dataset.game,score:h.querySelector('.story-page').dataset.score,
           line:text(),remote:!!voice.querySelector('.handset'),hidden:voice.hidden,
@@ -296,10 +321,14 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       cue=text()
       const {step,target}=active
       const quiet=active.id==='bonfire' && (step===2 || step===1 && h.dataset.cue!=='busy')
-      if(voice.hidden!==quiet || !cue!==quiet || !h.querySelector('[data-task]').textContent)
+      // The plate leaves half a second after its line. On a quiet stretch it never stands. A drive begins with
+      // three seconds in which nobody speaks: no words yet, and no empty plate either.
+      // Whoever still speaks when a quiet stretch begins is heard out.
+      if(!quiet)heard=cue
+      if(quiet && cue && cue!==heard || !cue && !voice.hidden || !h.querySelector('[data-task]').textContent)
         throw Error('Unexpected driving caption at '+JSON.stringify({active,cue,quiet}))
-      if(quiet && (voice.querySelector('[data-name]').textContent || voice.querySelector('[data-face]').childNodes.length ||
-        document.querySelector('#telemetry[data-transmitting]')))throw Error('Stale bonfire caller')
+      const plate=voice.querySelector('[data-name]').textContent, faces=voice.querySelector('[data-face]').childNodes.length
+      if(quiet && !cue && (plate || faces))throw Error('Stale bonfire caller '+JSON.stringify({active,plate,faces}))
       const offer=coop && h.hasAttribute('data-can-help')
       if(coop && active.id==='bale' && step===0) {
         const seat=document.querySelector('.story-seat-hud')
@@ -330,7 +359,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       if(busy)mark.unloading++
       await new Promise(requestAnimationFrame)
     }
-  },firstCall)
+  },{firstCall,letGo})
   // On these pages the pedal stays down from the road through the page and
   // out on the road again. The others try every other way to play.
   const heldThrough=['wrap','feed','snowmobile']
@@ -342,7 +371,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     if(id!=='rally')await page.keyboard.down(throttle)
     try {
       for(;;) {
-        const leg=await observeDrive(firstCall)
+        const leg=await observeDrive(firstCall,heldThrough.includes(id)?undefined:throttle)
         // A pedal still down plays the page after a second's look at it.
         const carried=!!leg.game && heldThrough.includes(id)
         if(!carried)await page.keyboard.up(throttle)
@@ -355,15 +384,20 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
         }
         assert.equal(leg.helper,false,id+' left a helper action on the page or reunion')
         if(id==='bonfire') {
-          assert.equal(leg.hidden,false)
-          assert.equal(leg.remote,false)
-          assert.match(leg.line,leg.phase==='outro'?/Kakóið er tilbúið|Cocoa’s ready/:/Veldu nú lag|Pick a song/)
+          // The jingle rings out first, and a page has its three silent seconds.
+          const said=await (await page.waitForFunction(()=>{
+            const h=document.querySelector('.story-hud'), voice=h.querySelector('.story-voice')
+            const line=h.querySelector('[data-words]').textContent
+            return line && !voice.hidden && {line,remote:!!voice.querySelector('.handset')}
+          })).jsonValue()
+          assert.equal(said.remote,false)
+          assert.match(said.line,leg.phase==='outro'?/Kakóið er tilbúið|Cocoa’s ready/:/Veldu nú lag|Pick a song/)
         }
         if(leg.phase==='outro')break
         assert.equal(leg.game,id)
         assert.ok(!played,id+' repeated the game')
         assert.equal(leg.score,'0',id+' opened with a point already won')
-        assert.equal(await words.textContent(),leg.cue,id+' gave the next instruction too early')
+        if(leg.cue)assert.equal(await words.textContent(),leg.cue,id+' gave the next instruction too early')
         await playPage(id,carried)
         played=true
         throttle='ArrowUp'
@@ -407,6 +441,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
         return h?.hasAttribute('data-helped') && active?.id==='sheep' && active.target===1
       })
       await snap('sheep-help')
+      await letGo('w')
       await canvas.waitFor()
     } finally {await page.keyboard.up('w')}
     assert.deepEqual((await journal()).active,checkpoint)
@@ -455,9 +490,17 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await page.waitForFunction(()=>parseInt(document.querySelector('.story-compass [data-distance]').textContent,10)>=50)
     assert.deepEqual((await journal()).active,{id:'bale',step:0,target:0})
     // Away from any call, Kvitta (the recover key) sounds the tractor's horn.
-    await page.waitForSelector('#telemetry:not([data-transmitting])',{state:'attached'})
-    await key('r')
-    await page.waitForSelector('#telemetry[data-horn="tractor"]',{state:'attached'})
+    // The call comes three seconds after the start and is answered by the radio. It sounds in real seconds while the
+    // game's clock runs eightfold here, so keep pressing: whoever touches no key for half a minute is driven on.
+    const heard=[]
+    while(heard.at(-1)!=='tractor') {
+      assert.ok(heard.length<150,'Kvitta never sounded the tractor\'s horn, only '+heard.join(' '))
+      await page.evaluate(()=>document.querySelector('#telemetry').removeAttribute('data-horn'))
+      await key('r')
+      await frames(12)
+      heard.push(await page.locator('#telemetry').getAttribute('data-horn') ?? '-')
+    }
+    console.log('Kvitta after the call: '+heard.join(' '))
     await pause()
     await click('story-retry')
     await pedalStart()
@@ -536,7 +579,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await screen('story')
   await click('story-0')
   // Chapter 1 opens with its film. A held pedal leaves it (check-films.mjs).
-  await page.waitForSelector('#telemetry .cutscene:not([hidden])')
+  await page.waitForSelector('#telemetry .cutscene:not([hidden])',{timeout:90000})
   await page.keyboard.down('ArrowUp')
   await page.waitForFunction(()=>!document.querySelector('#telemetry .cutscene:not([hidden])'))
   await page.keyboard.up('ArrowUp')
@@ -544,11 +587,12 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   if(await page.locator('.opening-lap').count()) {
     await pause()
     await click('story-skip-lap')
-    await page.waitForSelector('#telemetry .cutscene[data-scene="s01-myrkrid"]:not([hidden])')
+    await page.waitForSelector('#telemetry .cutscene[data-scene="s01-myrkrid"]:not([hidden])',{timeout:90000})
     await pause()
     await click('film-skip')
     await phase('drive')
-    assert.equal(await hud.locator('[data-face] .handset').count(),1)
+    // Nobody speaks while the lens lands and in the first three seconds of a drive: then the call comes, with its handset.
+    await hud.locator('[data-face] .handset').waitFor({state:'attached'})
     assert.deepEqual((await journal()).active,{id:'sheep',step:0,target:0})
     // A chapter retry still offers the full conversation, including
     // controller and pedal advance. The first drive above needs no confirm.
@@ -609,7 +653,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await pause()
   await click('story-retry')
   await phase('intro')
-  assert.match(await words.textContent(),/finish line/)
+  assert.match(await words.textContent(),/Where shall the finish be/)
   // Kvitta answers every parked intro line over the radio, the last one
   // too, although that press starts the drive.
   for(let i=0;await hud.getAttribute('data-phase')==='intro';i++) {

@@ -1,4 +1,3 @@
-import { readSeen } from './cutscene-seen'
 import type { RadioItem } from './radio-items'
 import { onAir, planBreak, radioChapter, RadioLog, type RadioFacts, type RadioSlot } from './radio-schedule'
 import type { RadioSound } from './radio-sound'
@@ -266,23 +265,4 @@ export class ValleyRadio {
       this.waiters.push(go)
     })
   }
-}
-
-type Store=Pick<Storage,'getItem'>
-const local=():Store|undefined=>{
-  try { return typeof window==='undefined'?undefined:window.localStorage }
-  catch { return undefined }
-}
-/** The neon-lights lane's save (src/neon-save.ts, neonKey): which signs glow. */
-export const neonKey='sandur.neon.v1'
-export function readLit(store=local()):string[] {
-  try {
-    const lit=JSON.parse(store?.getItem(neonKey)??'null')?.lit
-    return Array.isArray(lit)?lit.filter((id):id is string=>typeof id==='string'):[]
-  } catch { return [] }
-}
-/** Everything the radio reads, from the saves that own it. The saga's duels
-    (rung-8 to road-624) arrive as events from whoever saves them. */
-export function radioFacts(stamps:readonly string[],events:readonly string[]=[]):RadioFacts {
-  return {lit:readLit(),events,stamps,seen:readSeen()}
 }

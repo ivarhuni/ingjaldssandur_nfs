@@ -210,7 +210,8 @@ export class LampField {
         if (n >= 0) this.block(n, bodies)
       }
       lensCentre(place, car, rear)
-      const red = (.75 + 2.9 * emission.x) * power
+      // The brake is seen in the lamp itself: on the road it stays a breath of red, never a patch.
+      const red = (.6 + .8 * emission.x) * power
       this.put(place.x, place.y, place.z, 6.4, red, red * .022, red * .012, 0, -way.x, -way.z, rear[0], 9)
       if (lamps.sill !== undefined) {
         tint.set(lamps.sill).multiplyScalar(1.5 * power / Math.max(.2, tint.r, tint.g, tint.b))

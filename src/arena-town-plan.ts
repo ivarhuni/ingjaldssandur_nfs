@@ -100,7 +100,6 @@ export type TownPlan = {
   /** Wall inner face distance from the centre: half the width across the flats. */
   apothem: number
   wallThickness: number
-  wallHeight: number
   solids: readonly SolidPlan[]
   sites: readonly SitePlan[]
   prizes: readonly PrizePlan[]
@@ -395,7 +394,7 @@ const starts: StartPlan[] = Array.from({ length: 8 }, (_, slot) => {
 function wrap(r: number) { return r - tau * Math.floor((r + Math.PI) / tau) }
 
 export const townPlan: TownPlan = {
-  apothem, wallThickness, wallHeight: 1.2,
+  apothem, wallThickness,
   solids, sites: [...castle, ...harbour, ...dairy, ...post, ...barn, ...loftSites, ...north, ...south, ...hoops], prizes, starts,
   conveyor: { id: 'post-conveyor', from: { x: 27.58, z: 27.58 }, to: { x: 25.46, z: 25.46 }, width: 1.6 },
   plane: { id: 'plane', altitude: 22, speed: 30 },

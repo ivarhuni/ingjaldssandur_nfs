@@ -17,6 +17,8 @@ const idle:Drive={steer:0,throttle:0,brake:0,clutch:0,boost:false,handbrake:fals
 const held={...idle,throttle:1}
 const land=terrainFor(road624)
 const page=(id:StoryId)=>new StoryPage(id,true)
+// Aron starts the rally, the song follows the wood and Kolla is fed last. Every other page opens after the first drive.
+const pageAt=(id:StoryId)=>id==='rally'?0:id==='bonfire'||id==='feed'?2:1
 
 test('every page waits for a child, then plays by tapping, holding or pointing at different frame rates',()=>{
   for(const {id} of storyBook) {
@@ -43,6 +45,53 @@ test('every page waits for a child, then plays by tapping, holding or pointing a
       assert.equal(notes.length,end)
     }
   }
+})
+
+const gaps=(id:StoryId,hz=60)=>{
+  const at:number[]=[],game=new StoryPage(id,true,()=>at.push(game.time))
+  for(let i=0;!game.won && i<20*hz;i++)game.update(1/hz,held)
+  return at.slice(1).map((t,i)=>t-at[i])
+}
+
+test('under a held pedal the bags never answer at an even beat',()=>{
+  const steps=gaps('rubbish')
+  assert.equal(steps.length,5)
+  for(let i=1;i<steps.length;i++)assert.ok(Math.abs(steps[i]-steps[i-1])>.1,String(steps))
+})
+
+test('under a held pedal the three sheep are heard chewing once each, never alike and never as a tone',()=>{
+  const heard:{pitch?:number,take?:number}[]=[],chimes:number[]=[]
+  const story=new StoryPlay(storyBook.find(c=>c.id==='feed')!,false,undefined,undefined,{
+    chime:hz=>chimes.push(hz),
+    sceneCue:(name,at)=>{assert.equal(name,'crunch');heard.push(at!);return undefined},
+  })
+  story.step=pageAt('feed')
+  ;(story as unknown as {openPage():void}).openPage()
+  for(let i=0;i<60*12;i++)story.game!.update(1/60,held)
+  assert.ok(story.game!.won)
+  assert.equal(heard.length,3)
+  assert.equal(new Set(heard.map(at=>at.pitch+' '+at.take)).size,3)
+  assert.deepEqual(chimes,[])
+})
+
+test('the guitar sounds once for each of its eight notes, by a string of its own',()=>{
+  const played:number[]=[],chimes:number[]=[]
+  let ringing=0
+  const story=new StoryPlay(storyBook.find(c=>c.id==='bonfire')!,false,undefined,undefined,{
+    chime:hz=>chimes.push(hz),
+    sceneCue:(name,at)=>{
+      assert.equal(name,'strum')
+      played.push(...at!.notes!)
+      ringing++
+      return {done:new Promise(()=>{}),move(){},stop(){ringing--}}
+    },
+  })
+  story.step=pageAt('bonfire')
+  ;(story as unknown as {openPage():void}).openPage()
+  for(let i=0;i<60*12;i++)story.game!.update(1/60,held)
+  assert.deepEqual(played,[67,71,74,71,76,74,71,67])
+  assert.equal(ringing,1,'a new note damps the one before')
+  assert.deepEqual(chimes,[])
 })
 
 test('a quick touch survives a frame and the same page can change language',()=>{
@@ -78,7 +127,7 @@ test('only a paused illustration gets its pictured replay action in either langu
 
 test('replaying the page keeps the drive, stamps and any checkpoint earned during the cheer',()=>{
   for(const chapter of storyBook){
-    const {id}=chapter, step=id==='rally'?0:id==='bonfire'?2:1
+    const {id}=chapter, step=pageAt(id)
     const active={id,step,target:0},completed=['mow','sheep']
     let text=JSON.stringify({completed,active:{...active,game:true}})
     const store={getItem:()=>text,setItem:(_:string,next:string)=>{text=next}}
@@ -112,7 +161,9 @@ test('replaying the page keeps the drive, stamps and any checkpoint earned durin
 
 test('replaying from the road parks at speed and closes the offer at the next goal',()=>{
   for(const chapter of storyBook){
-    const {id}=chapter,step=id==='rally'?0:id==='bonfire'?2:1
+    const {id}=chapter,step=pageAt(id)
+    // No road follows Kolla's page.
+    if(id==='feed')continue
     const other=id==='mow'?'sheep':'mow'
     const active={id:other,step:0,target:1}
     const saved=JSON.stringify({completed:['mow','sheep'],active,checkpoints:{[id]:{id,step,target:0}}})
@@ -178,7 +229,7 @@ test('every real chapter parks once, keeps the voice cue and saves the page befo
         continue
       }
       pages++
-      const step=id==='rally'?0:id==='bonfire'?2:1
+      const step=pageAt(id)
       const active={id,step,target:0}
       assert.deepEqual(readStory(store),{completed:[],active:{...active,game:true}})
       assert.equal(story.game.id,id)
@@ -199,6 +250,8 @@ test('every real chapter parks once, keeps the voice cue and saves the page befo
         if(story.game?.won)assert.deepEqual(readStory(store).active,active)
       }
       assert.equal(story.game,undefined,id)
+      // Kolla is fed last: her page closes on the ending, not on a road.
+      if(id==='feed')break
       assert.equal(story.replayId,id)
       assert.deepEqual(readStory(store),{completed:[],active})
       assert.equal(make().game,undefined,'reloading after the cheer cannot repeat the page')
@@ -243,10 +296,9 @@ test('every point of a page sounds the same note, whatever the score',()=>{
     const page=new StoryPage(id,true,hz=>heard.push(hz))
     for(let i=0;i<60*90 && !page.won;i++)page.update(1/60,still)
     assert.ok(page.won,id)
-    // Three handfuls to each of three sheep; a landing at each of five gates.
-    assert.equal(heard.length,id==='feed'?9:page.play.total,id)
+    // One for each sheep with her full share; a landing at each of five gates.
+    assert.equal(heard.length,page.play.total,id)
     if(id==='rally')assert.ok(new Set(heard.slice(0,3)).size===1 && heard[3]>heard[0],heard.join())
-    else if(id==='feed')assert.equal(new Set(heard).size,2,'a handful, and a full rack: '+heard.join())
     else assert.equal(new Set(heard).size,1,id+': '+heard.join())
   }
 })

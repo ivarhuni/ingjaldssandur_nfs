@@ -11,7 +11,6 @@ import test from 'node:test'
 process.env.SANDUR_COURSES = '5'
 const { courseSuite } = await import('./course-harness')
 const { v5 } = await import('../src/course-hraun')
-const { costumes } = await import('../src/course-hraun-art')
 const { cardRows } = await import('../src/race-rows')
 const { courseTrack } = await import('../src/course-rules')
 const { cardForks } = await import('../src/race-stunts')
@@ -57,11 +56,6 @@ test('the hraun v5 mitten flies from the first strip to the first ford', () => {
   assert.ok(strip.distance < farmer && farmer < caught, 'strip ' + strip.distance + ' m, greeter ' + farmer + ' m, catch ' + caught + ' m')
   assert.equal(caught, ford.start)
   assert.ok(drop > ford.start + ford.span, 'the mitten is gone after the ford')
-})
-
-test('every costume a hraun v5 piece names is declared in its art file', () => {
-  const named = v5.pieces.flatMap(p => p.costume ? [p.costume] : [])
-  assert.deepEqual(named.filter(c => !(costumes as readonly string[]).includes(c)), [])
 })
 
 export {}

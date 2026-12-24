@@ -53,7 +53,7 @@ export function grazing(places: readonly number[]) { flock = places }
 
 // An animal in the picture opens its mouth: a sheep that skips aside, a dog at a
 // fence. Whoever moves it says so once, and the sound follows on the same frame.
-export interface Call { who: 'ewe' | 'lamb' | 'tern' | 'plover' | 'oystercatcher' | 'raven' | 'eider' | 'dog'; x: number; y: number; z: number; db: number }
+export interface Call { who: 'ewe' | 'lamb' | 'plover' | 'dog'; x: number; y: number; z: number; db: number }
 /** The voices that will be needed on this course, so that none is made while somebody drives. */
 let choir: readonly Call['who'][] = []
 export const singersHere = () => choir

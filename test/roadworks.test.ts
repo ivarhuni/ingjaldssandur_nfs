@@ -1,228 +1,147 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { appendFileSync } from 'node:fs'
+import { test } from 'node:test'
+import * as T from 'three'
+import { cars, makeTune } from '../src/cars'
+import type { FieldContext } from '../src/field'
+import { setLanguage } from '../src/i18n'
 import { road624 } from '../src/road-624'
-import { bumpStations, doneStations, holeLanes, holeStations, parkStations, readRoadworks, roadMachines,
-  roadworksKey, RoadworksPlay, roverSpot, stripEnd, stripStart, tapeStation, verge, type PlayInput } from '../src/roadworks-play'
+import { Roadworks, roadworksResult } from '../src/roadworks'
+import { readRoadworks, roadSteps, roadworksKey, saveRoadworks } from '../src/roadworks-play'
+import { noise } from '../src/roadworks-sound'
+import { roadTarget, trench } from '../src/roadworks-lay'
+import { roadAcross } from '../src/roadworks-slide'
+import { rockPhysics } from '../src/rock-body'
+import { terrainFor } from '../src/terrain-height'
+import type { Drive } from '../src/types'
+import { digitsIn, visibleText } from './visible-text'
 
-function book() {
-  const data=new Map<string,string>()
-  return {data,getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>{data.set(key,value)}}
+const book = () => { const data = new Map<string, string>(); return { data, getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value) } } }
+const none: Drive = { throttle: 0, brake: 0, steer: 0, clutch: 0, boost: false, handbrake: false, reset: false, shiftUp: false, shiftDown: false, item: false } as Drive
+const note = (line: string) => { if (process.env.ROAD_LOG) appendFileSync(process.env.ROAD_LOG, line + '\n') }
+/** A page that has nothing but what the game remembers. */
+function remembers<R>(run: (store: ReturnType<typeof book>) => R) {
+  const store = book(), page = globalThis as { window?: unknown }
+  // The physics asks the window for the time.
+  page.window = { localStorage: store, performance }
+  try { return run(store) } finally { delete page.window }
 }
-const none:PlayInput={throttle:0,steer:0,press:false,held:false}
-const pedal:PlayInput={...none,throttle:1}
-// Run until a condition or a time limit; the input may depend on the play.
-function run(play:RoadworksPlay,input:(p:RoadworksPlay,t:number)=>PlayInput,until:(p:RoadworksPlay)=>boolean,limit=60,dt=1/60,
-  after?:(p:RoadworksPlay)=>void) {
-  let t=0
-  for(;t<limit&&!until(play)&&play.phase==='drive';t+=dt){play.update(dt,input(play,t));after?.(play)}
-  return t
+/** The same dice every time. */
+function dice(seed: number) { let a = seed * 7919 + 1; Math.random = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+function visit(pedals?: () => readonly [boolean, boolean]) {
+  dice(1)
+  const ends: string[] = [], car = cars.find(c => c.id === 'rover')!
+  const ctx = { root: new T.Group(), hud: {} as HTMLElement, track: road624, light: 'day', winter: false, car, tune: makeTune, ground: terrainFor(road624), pedals, draw() {}, end(summary: string) { ends.push(summary) } } as unknown as FieldContext
+  return { ctx, ends, field: new Roadworks(ctx, false, () => '') }
 }
-const atTool=(p:RoadworksPlay)=>p.mode==='tool'&&p.wants!=='none'
 
-test('T7 the work zone, park, done-row and tape lie on the open road at Brekka, holes 16 m apart',()=>{
-  const stations=[...holeStations,...parkStations,...doneStations,tapeStation,roverSpot.station,stripStart,stripEnd]
-  for(const station of stations) {
-    const {position}=road624.at(station)
-    assert(Math.hypot(position.x,position.z)<200,String(station))
-  }
-  assert.deepEqual(holeStations.slice(1).map((s,i)=>s-holeStations[i]),[16,16])
-  for(const lane of holeLanes)assert(Math.abs(lane)+1.7<road624.width/2)
-  assert(verge<-road624.width/2-2)
-  assert(holeStations.every(s=>s>stripStart&&s<stripEnd))
-  assert(Math.min(...doneStations)>tapeStation&&tapeStation>stripEnd)
-  assert(Math.max(...parkStations)<stripStart)
+test('what the game remembers of it survives a bad save, and an old one', () => {
+  const store = book()
+  assert.deepEqual(readRoadworks(store), { completed: false, active: false, step: 0 })
+  saveRoadworks({ completed: true, active: true, step: 3 }, store)
+  assert.deepEqual(readRoadworks(store), { completed: true, active: true, step: 3 })
+  store.data.set(roadworksKey, '{"active":true,"step":19}')
+  assert.equal(readRoadworks(store).active, false)
+  // An older visit had six machines, one after the other.
+  store.data.set(roadworksKey, '{"active":true,"step":5,"spot":2,"gold":3}')
+  assert.deepEqual(readRoadworks(store), { completed: false, active: true, step: 4 })
+  store.data.set(roadworksKey, 'nonsense')
+  assert.equal(readRoadworks(store).step, 0)
+  const old = book()
+  old.data.set('sandur.roadworks.v1', '{"completed":true}')
+  assert.equal(readRoadworks(old).completed, true)
 })
-
-test('T1 a held pedal alone never digs: the machine waits at the stop until the demo stroke, then still finishes everything',()=>{
-  for(const dt of [1/120,1/60,1/24,.1]) {
-    const store=book(),play=new RoadworksPlay(false,store)
-    const seen=new Set<string>()
-    let arrived=-1,spots=0,demos=0
-    for(let t=0;t<900&&play.phase==='drive';t+=dt) {
-      seen.add(play.kind)
-      const wasTool=play.mode==='tool'
-      play.update(dt,{...pedal,steer:Math.sin(t)})
-      for(const e of play.events) {
-        if(e.kind==='arrive'&&arrived<0)arrived=t
-        if(e.kind==='demo')demos++
-        if(e.kind==='spot'){spots++;assert(demos>0,'a spot finished before any demo stroke')}
-      }
-      if(play.mode==='leg'||play.mode==='pass')assert(Math.abs(play.lateral)<2.2||play.station<stripStart,'lane '+play.lateral)
-      if(wasTool&&play.mode==='tool'&&play.kind!=='dozer')assert.equal(play.speed,0)
-    }
-    assert.deepEqual([...seen],['tracked','wheeled','hauler','truck','dozer','roller'],String(dt))
-    assert.equal(spots,9)
-    assert.equal(play.phase,'done',String(dt))
-    assert.equal(play.gold,0b110000,'demo strokes cost the four tool machines their gold rims')
-    assert.equal(readRoadworks(store).completed,true)
-    assert.equal(readRoadworks(store).active,false)
+test('the page after it has no number and no star count on it', () => {
+  for (const lang of ['is', 'en'] as const) {
+    setLanguage(lang)
+    const html = roadworksResult()
+    for (const act of ['story-menu', 'story-retry', 'home']) assert.ok(html.includes('data-act="' + act + '"'))
+    assert.deepEqual(digitsIn(visibleText(html)), [])
+  }
+  setLanguage('is')
+})
+test('stones and gravel have no pitch of their own', () => {
+  // It once came round every 419th sample, and every scoop of gravel sang at 1031 Hz.
+  const data = noise(new Float32Array(24000)), whole = data.reduce((sum, x) => sum + x * x, 0)
+  for (let lag = 8; lag < 4000; lag++) {
+    let same = 0
+    for (let i = lag; i < data.length; i++) same += data[i] * data[i - lag]
+    assert.ok(Math.abs(same) < .05 * whole, 'it repeats after ' + lag)
   }
 })
-
-test('a child who does nothing at all still reaches the card, in about seven minutes',()=>{
-  const play=new RoadworksPlay(false,book())
-  const t=run(play,()=>none,()=>false,900,1/30)
-  assert.equal(play.phase,'done')
-  assert(t>300&&t<540,'idle run '+t)
-})
-
-test('T2 each press is one stroke: three bites at A and C, five slams at the boulder; early presses earn nothing',()=>{
-  const play=new RoadworksPlay(false,book())
-  // Mash the button the whole way to the first hole: nothing is dug.
-  let early=0
-  run(play,(p,t)=>{if(p.mode==='leg'&&Math.floor(t*10)%2===0)early++;return {...pedal,press:Math.floor(t*10)%2===0}},p=>p.mode==='tool',30)
-  assert(early>0)
-  assert.equal(play.strokes,0)
-  assert.equal(play.stroke,undefined)
-  const strokes:number[]=[]
-  for(const spot of [0,1,2]) {
-    run(play,()=>pedal,p=>p.spot===spot&&atTool(p),30)
-    let presses=0,slams=0,bites=0
-    run(play,p=>{
-      const press=atTool(p)
-      if(press)presses++
-      return {...none,press}
-    },p=>p.success||p.spot!==spot,20,1/60,p=>{
-      for(const e of p.events){if(e.kind==='slam'||e.kind==='shatter')slams++;if(e.kind==='bite')bites++}
-    })
-    strokes.push(presses)
-    if(spot===1)assert.equal(slams,5);else assert.equal(bites,3)
+/** No stone of the trench stands so high that the gravel could not lie over it. */
+function roomForGravel({ works: { site: { field: f } } }: Roadworks) {
+  for (let v = roadAcross - 3; v <= roadAcross + 3; v += .2) for (let u = trench.u - 2; u <= trench.u + 2; u += .2) {
+    const over = f.height(f.worldX(u, v), f.worldZ(u, v)) - roadTarget(f, u, v)
+    assert.ok(over < -.05, 'at ' + u.toFixed(1) + ' ' + v.toFixed(1) + ' it stands ' + over.toFixed(2) + ' over the road')
   }
-  assert.deepEqual(strokes,[3,5,3])
-})
-
-test('T3 Hjólagrafa: a 1.2 s hold then release is one scoop, a tap is a third; two, two and one giant scoop',()=>{
-  const store=book()
-  store.setItem(roadworksKey,JSON.stringify({active:true,step:1,spot:0,metres:0,gold:0}))
-  const play=new RoadworksPlay(true,store)
-  assert.equal(play.kind,'wheeled')
-  run(play,()=>pedal,atTool,30)
-  assert.equal(play.legs,1,'outriggers planted on arrival')
-  // One held scoop.
-  let held=0
-  run(play,(p)=>{held+=1/60;return {...none,press:held<1/50,held:held<1.2}},p=>p.dug>0,5)
-  assert(Math.abs(play.dug-1)<.02,'held scoop '+play.dug)
-  // Taps: each a third.
-  run(play,()=>none,atTool,5)
-  run(play,p=>({...none,press:atTool(p)}),p=>p.dug>1.3,5)
-  assert(Math.abs(play.dug-4/3)<.02,'tap '+play.dug)
-  run(play,p=>({...none,press:atTool(p)}),p=>p.success,8)
-  run(play,()=>pedal,p=>p.spot===1&&atTool(p),20)
-  assert.equal(play.legs,1)
-  run(play,p=>({...none,press:atTool(p),held:true}),p=>p.success,10)
-  run(play,()=>pedal,p=>p.spot===2&&atTool(p),20)
-  let flings=0,giant=false
-  run(play,p=>({...none,press:atTool(p),held:true}),p=>p.success,10,1/60,p=>{
-    for(const e of p.events)if(e.kind==='fling'){flings++;giant||=!!e.strong}
+}
+test('W alone mends the road, step by step', { timeout: 1_800_000 }, async () => {
+  await rockPhysics()
+  remembers(() => {
+  const { field, ends } = visit(), dt = 1 / 30, input = { ...none, throttle: 1 }, wall = performance.now()
+  let t = 0, step = 0, began = 0, mark = 0
+  while (field.phase !== 'done' && t < 600) {
+    field.update(dt, input)
+    t += dt
+    if (t > mark) { mark += 5; note([t.toFixed(0), field.play.step, field.haul.state, 'buckets ' + field.haul.buckets, 'load ' + field.haul.lorry.load.toFixed(2), 'heaped ' + field.haul.heaped, 'at ' + field.steps[field.play.step].root.position.toArray().map(v => v.toFixed(1)).join(' '), 'speed ' + field.steps[field.play.step].speed.toFixed(2), 'wall ' + Math.round((performance.now() - wall) / 1000)].join(' ')) }
+    if (field.play.step !== step) { note('--- ' + roadSteps[step] + ' ' + Math.round(t - began) + ' s'); began = t; step = field.play.step; assert.deepEqual(readRoadworks(), { completed: false, active: true, step }); if (step === 3) roomForGravel(field) }
+    assert.ok(t - began < 130, roadSteps[step] + ' never ends')
+  }
+  note('whole ' + Math.round(t) + ' s')
+  assert.equal(field.phase, 'done')
+  assert.equal(ends.length, 1)
+  assert.ok(t > 225 && t < 300, 'it takes ' + Math.round(t) + ' s')
+  assert.deepEqual(readRoadworks(), { completed: true, active: false, step: 0 })
+  // Enter during play does nothing, and breaks nothing.
+  field.advance()
+  field.dispose()
   })
-  assert.equal(flings,1)
-  assert(giant,'the last hole takes one giant scoop')
 })
-
-test('T4 Búkolla reverses tail-first, both holding and mashing raise the bed, and a started pour finishes by itself',()=>{
-  const store=book()
-  store.setItem(roadworksKey,JSON.stringify({active:true,step:2,spot:0,metres:0,gold:0}))
-  const play=new RoadworksPlay(true,store)
-  assert.equal(play.kind,'hauler')
-  assert(Math.cos(play.heading)<-.9,'nose up the road')
-  let tail=-Infinity
-  run(play,p=>{tail=Math.max(tail,p.tool);return pedal},atTool,30)
-  assert(tail<=holeStations[0]+1e-6,'the tail never passes an open hole')
-  assert(play.station<play.tool,'tail first')
-  // Holding raises the bed; below half tilt nothing pours.
-  run(play,()=>({...none,held:true}),p=>p.tilt>.4,3)
-  assert.equal(play.pouring,-1)
-  const raised=play.tilt
-  run(play,()=>none,()=>false,1)
-  assert(play.tilt<raised&&play.tilt>raised-.2,'released, it sinks slowly')
-  // One more press passes half tilt; the pour then finishes with no input.
-  play.update(1/60,{...none,press:true})
-  run(play,()=>none,p=>p.pouring>=0,1)
-  assert(play.pouring>=0)
-  run(play,()=>none,p=>p.success,6)
-  assert(play.success)
-  assert(Math.abs(play.load-2/3)<.01)
-  // Mashing alone does the next hole.
-  run(play,()=>pedal,p=>{tail=Math.max(tail,p.tool);return p.spot===1&&atTool(p)},30)
-  assert(tail<=holeStations[1]+1e-6)
-  let presses=0
-  run(play,(p,t)=>{const press=Math.floor(t*4)%2===0&&atTool(p);if(press)presses++;return {...none,press}},p=>p.success,8)
-  assert(play.success&&presses>=2)
+for (const [name, throttle, pedals] of [['with no key at all', 0, undefined], ['with two people', 1, () => [true, true] as const], ['with a second one who does nothing', 1, () => [true, false] as const]] as const) test('the road is mended ' + name, { timeout: 1_800_000 }, async () => {
+  await rockPhysics()
+  remembers(() => {
+    const { field, ends } = visit(pedals), dt = 1 / 30, input = { ...none, throttle }
+    let t = 0
+    for (; field.phase !== 'done' && t < 700; t += dt) field.update(dt, input)
+    assert.equal(field.phase, 'done', 'after ' + Math.round(t) + ' s it is at ' + roadSteps[field.play.step])
+    assert.equal(ends.length, 1)
+    field.dispose()
+  })
 })
-
-test('T5 passes move only with the pedal until the creep; the shove and vibration are optional; the eighth bump starts the finisher',()=>{
-  const store=book()
-  store.setItem(roadworksKey,JSON.stringify({active:true,step:3,spot:0,metres:0,gold:0}))
-  const play=new RoadworksPlay(true,store)
-  assert.equal(play.kind,'truck')
-  run(play,()=>pedal,atTool,30)
-  run(play,p=>({...none,press:atTool(p)}),p=>p.mode==='pass',8)
-  assert.equal(play.tilt,1)
-  const from=play.tool
-  run(play,()=>none,()=>false,7)
-  assert.equal(play.tool,from,'no pedal, no pour before the creep')
-  run(play,()=>none,()=>false,3)
-  assert(play.tool>from,'the creep carries an idle child on')
-  run(play,()=>pedal,p=>p.kind==='dozer',30)
-  run(play,()=>pedal,p=>p.mode==='pass',30)
-  let boulders=0,shoves=0
-  run(play,()=>pedal,p=>p.kind==='roller',40,1/60,p=>{for(const e of p.events){if(e.kind==='boulder')boulders++;if(e.kind==='shove')shoves++}})
-  assert.equal(boulders,4)
-  assert.equal(shoves,0)
-  run(play,()=>pedal,p=>p.mode==='pass',30)
-  let bumps=0,shaken=0
-  run(play,(_,t)=>({...pedal,held:t%4<2}),p=>p.mode==='finale',40,1/60,p=>{for(const e of p.events)if(e.kind==='bump'){bumps++;if(e.strong)shaken++}})
-  assert.equal(bumps,8)
-  assert(shaken>0&&shaken<8)
-  assert.equal(play.mode,'finale')
-  assert.equal(play.flattened,bumpStations.length)
+test('whoever leaves in the middle comes back to the same step, or begins anew', { timeout: 900_000 }, async () => {
+  await rockPhysics()
+  remembers(() => {
+    for (let step = 1; step < roadSteps.length; step++) {
+      saveRoadworks({ completed: false, active: true, step })
+      const { ctx, field: anew } = visit(), back = new Roadworks(ctx, true, () => '')
+      assert.equal(anew.play.step, 0)
+      assert.equal(back.play.step, step)
+      const { x, z } = back.steps[step].root.position
+      for (let i = 0; i < 240; i++) back.update(1 / 30, { ...none, throttle: 1 })
+      assert.equal(back.play.step, step)
+      assert.ok(step === 2 || Math.hypot(back.steps[step].root.position.x - x, back.steps[step].root.position.z - z) > 1, 'nothing moves in step ' + step)
+      anew.dispose(); back.dispose()
+    }
+  })
 })
-
-test('T6 save v2 resumes at every spot and mid-pass; a v1 record yields only completed; bad storage stays playable',()=>{
-  const store=book(),play=new RoadworksPlay(false,store)
-  const resumed=new Set<string>()
-  for(let t=0;t<600&&play.mode!=='finale';t+=1/30) {
-    play.update(1/30,{...pedal,press:atTool(play)})
-    const saved=readRoadworks(store)
-    if(!saved.active)continue
-    const key=saved.step+':'+saved.spot+':'+saved.metres
-    if(resumed.has(key))continue
-    resumed.add(key)
-    const copy=new RoadworksPlay(true,store)
-    assert.equal(copy.step,saved.step,key)
-    assert.equal(copy.spot,saved.spot,key)
-    assert.notEqual(copy.mode,'open',key)
-    if(roadMachines[saved.step].pass&&saved.metres>0)assert(Math.abs(copy.tool-stripStart-saved.metres)<1e-6,key)
+test('every step can be the first', { timeout: 900_000 }, async () => {
+  await rockPhysics()
+  const { field } = visit(), input = { ...none, throttle: 1 }
+  for (let part = field.parts; part; part--) {
+    field.skipTo(part)
+    assert.equal(field.play.step, part - 1)
+    for (let i = 0; i < 90; i++) field.update(1 / 30, input)
+    const now = field.steps[part - 1], { x, y, z } = now.root.position
+    assert.equal(field.play.step, part - 1)
+    assert.ok(now.root.visible && Number.isFinite(x + y + z), 'step ' + part)
+    // One machine of each kind is in sight, and only those that belong there.
+    assert.equal(field.haul.lorry.root.visible, part < 3)
+    assert.equal(field.gravel.lorry.root.visible, part > 2)
+    // The one digger is at the slide, then at the trench, and beside the road when the gravel comes.
+    const digs = field.works.site.field.along(field.pipe.digger.root.position.x, field.pipe.digger.root.position.z)
+    assert.ok(part < 4 ? digs > 5 && digs < 22 : digs > 17, 'the digger at ' + digs.toFixed(0))
+    for (const h of field.works.site.field.h) if (!Number.isFinite(h)) assert.fail('the ground is broken in step ' + part)
   }
-  assert(resumed.size>=12,'checkpoints '+resumed.size)
-  assert.equal(new RoadworksPlay(true,store).mode,'finale','the ending resumes at the tape')
-  const old=book()
-  old.setItem('sandur.roadworks.v1',JSON.stringify({active:true,completed:true,step:3,target:1,stars:7}))
-  assert.deepEqual(readRoadworks(old),{completed:true,active:false,step:0,spot:0,metres:0,gold:0,ending:false})
-  assert.equal(new RoadworksPlay(true,old).mode,'open')
-  const bad=book()
-  bad.setItem('sandur.story.year.v1','keep')
-  for(const text of ['bad','null','{"active":true,"step":6,"spot":0}','{"active":true,"step":2,"spot":3}']) {
-    bad.setItem(roadworksKey,text)
-    assert.equal(new RoadworksPlay(true,bad).mode,'open',text)
-  }
-  assert.equal(bad.getItem('sandur.story.year.v1'),'keep')
-  const denied={getItem:()=>{throw Error()},setItem:()=>{throw Error()}}
-  const blocked=new RoadworksPlay(false,denied)
-  run(blocked,p=>({...pedal,press:atTool(p)}),p=>p.spot===1,60)
-  assert.equal(new RoadworksPlay(true,denied).spot,1,'a denied store keeps progress in memory')
-})
-
-test('the finisher answers the horn and calls the end once, also when confirm is mashed',()=>{
-  const store=book()
-  store.setItem(roadworksKey,JSON.stringify({active:true,step:5,spot:0,metres:40,gold:63,ending:true}))
-  const play=new RoadworksPlay(true,store)
-  assert.equal(play.mode,'finale')
-  let ends=0
-  run(play,p=>{p.advance();return {...pedal,kvitta:true}},()=>false,60,1/60,p=>{for(const e of p.events)if(e.kind==='end')ends++})
-  assert.equal(play.phase,'done')
-  assert.equal(ends,1)
-  assert.equal(readRoadworks(store).completed,true)
-  assert.equal(readRoadworks(store).active,false)
-  assert.equal(new RoadworksPlay(true,store).mode,'open')
+  field.dispose()
 })

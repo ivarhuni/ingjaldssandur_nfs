@@ -121,7 +121,7 @@ test('the lights come on while a pedal is held, stay when it is let go, and a pr
   assert.equal(again.drive.phase,'game')
 })
 
-test('each farm calls for four seconds at the start of its own stretch, and nobody calls to Hraun',()=>{
+test('each farm calls for five seconds at the start of its own stretch, and nobody calls to Hraun',()=>{
   const {drive,run,tick}=start()
   go(drive)
   assert.equal(drive.calling,false)
@@ -135,7 +135,19 @@ test('each farm calls for four seconds at the start of its own stretch, and nobo
     assert.equal(drive.line.speaker,who)
     let shown=0
     while(drive.calling) {tick();shown+=1/30}
-    assert.ok(Math.abs(shown-4)<.1)
+    assert.ok(Math.abs(shown-5)<.1)
+  }
+})
+
+test('a trigger pressed two fifths of the way lights every bulb it has driven to, and so does nobody who only steers',()=>{
+  for(const [input,most] of [[{...gas,throttle:.4},7],[{...gas,throttle:0,steer:1},27]] as const) {
+    const {drive,tick}=start()
+    go(drive)
+    drive.phase='game'
+    let clock=0
+    while(drive.phase==='game'&&clock<60) {tick(input);clock+=1/30}
+    assert.equal(drive.lit,1)
+    assert.ok(clock<most,'it took '+clock.toFixed(1)+' s')
   }
 })
 

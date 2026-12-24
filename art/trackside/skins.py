@@ -52,15 +52,6 @@ def blur(x, px, py=None):
     k = np.exp(-2 * (np.pi / N) ** 2 * ((FX * px) ** 2 + (FY * py) ** 2))
     return np.fft.irfft2(np.fft.rfft2(x) * k, s=(N, N))
 
-def sample(x, du, dv):
-    """x read at a displaced place, wrapping, bilinear. du and dv in tiles."""
-    a, b = ((U + du) * N - .5), ((V + dv) * N - .5)
-    i, j = np.floor(a).astype(int), np.floor(b).astype(int)
-    f, g = a - i, b - j
-    if x.ndim == 3: f, g = f[..., None], g[..., None]
-    i0, i1, j0, j1 = i % N, (i + 1) % N, j % N, (j + 1) % N
-    return (x[j0, i0] * (1 - f) + x[j0, i1] * f) * (1 - g) + (x[j1, i0] * (1 - f) + x[j1, i1] * f) * g
-
 def cells(seed, nx, ny, jitter=.8, warp=None):
     """Distance to the nearest and second nearest point of a jittered grid, and the nearest one's number."""
     r = rng(seed)

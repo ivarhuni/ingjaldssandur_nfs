@@ -3,7 +3,6 @@ import test from 'node:test'
 import { decayTime } from '../scripts/sound-lab/metrics'
 import { Biquad } from '../scripts/sound-lab/signal'
 import { courseGenerations } from '../src/family-circuits'
-import { tunnelCostumes } from '../src/piece-dress-art'
 import type { PieceSpec } from '../src/set-piece'
 import { answer, Fell, response, roomIds, rooms, Space } from '../src/space'
 import { curtain, lee, spotAt, zoneCostumes, zoneOf } from '../src/space-zones'
@@ -31,6 +30,22 @@ test('a room carries the energy of one click, so its send is its level, and it i
     assert.equal(left.length, Math.round(rooms[id].seconds * rate))
   }
   assert.deepEqual(response('barn', rate), made.get('barn'))
+})
+
+test('a car in the rain has no comb of its own: a steady road does not whistle in it', () => {
+  // The road and its room together, in both ears at once, bin by bin as an ear would.
+  const [left, right] = made.get('cab')!, send = 10 ** (rooms.cab.sendDb / 20) / 2, size = 2048
+  const level = Array.from({length: 200}, (_, k) => {
+    const turn = 2 * Math.PI * k / size
+    let re = 1, im = 0
+    for (let i = 0; i < 3000; i++) { const x = (left[i] + right[i]) * send; re += x * Math.cos(turn * i); im -= x * Math.sin(turn * i) }
+    return 10 * Math.log10(re * re + im * im)
+  })
+  for (let k = 11; k < 170; k++) {
+    const half = Math.max(7, Math.round(k * .14)), round = level.slice(Math.max(0, k - half), k + half + 1)
+    const over = level[k] - round.reduce((a, b) => a + b) / round.length
+    assert.ok(over < 3, Math.round(k * rate / size) + ' Hz stands ' + over.toFixed(1) + ' dB out')
+  }
 })
 
 test('the two ears agree in the bass and differ above it', () => {
@@ -63,7 +78,6 @@ test('every tunnel on a course card has a sound, and every sound belongs to a pi
   const tunnels = dresses.filter(p => p.profile === 'tunnel')
   assert.ok(tunnels.length >= 14)
   for (const piece of tunnels) assert.ok(zoneOf(piece), piece.id)
-  for (const costume of Object.keys(tunnelCostumes)) assert.ok(zoneCostumes.includes(costume), costume)
   for (const costume of zoneCostumes) assert.ok(dresses.some(p => p.costume === costume), costume)
   assert.equal(zoneOf({...tunnels[0], costume: 'picture-screens'}), undefined)
 })

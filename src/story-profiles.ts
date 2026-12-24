@@ -44,6 +44,8 @@ export type StoryCaps = {
   readonly hand:number
   // Guided while turning hard towards the next mark.
   readonly turn:number
+  // Guided while the pedal stays down: wide bends that lean on this sideways push, m/s², at full pace.
+  readonly carve?:number
   // Mowing or raking a row, guided and by hand.
   readonly work?:{readonly guided:number,readonly hand:number}
   // Running a bale or wrap aboard.
@@ -66,7 +68,7 @@ export const storyProfiles:Record<StoryId,StoryProfile> = {
   rubbish:profile('rover',{guided:8,hand:11,turn:5.1},true),
   feed:profile('tractor',{guided:6,hand:9,turn:4.8}),
   bonfire:profile('car',{guided:7,hand:10,turn:5.7}),
-  snowmobile:profile('sled',{guided:14,hand:20,turn:6.2},true),
+  snowmobile:profile('sled',{guided:14,hand:20,turn:6.2,carve:3.5},true),
   rally:profile('car',{guided:33.3,hand:33.3,turn:5.5,crossing:14.7}),
 }
 
@@ -74,6 +76,10 @@ export const storyProfiles:Record<StoryId,StoryProfile> = {
 // reaches at full throttle without boost.
 export function storyTop(car:Car) {
   return car.topSpeed/3.6*performance(makeTune(car)).top
+}
+// How much harder than plain it answers the wheel.
+export function storyGrip(car:Car) {
+  return car.grip*performance(makeTune(car)).grip
 }
 
 export type StoryLand = Ground & ChassisLand

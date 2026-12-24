@@ -1,5 +1,3 @@
-import { tr } from '../../i18n'
-
 export type TrickId = 'wave' | 'hat' | 'superman' | 'nac' | 'cod' | 'flip'
 export interface Trick {
   id: TrickId
@@ -9,16 +7,15 @@ export interface Trick {
   needs: number
   into: number
   back: number
-  name(): string
 }
-const make = (id: TrickId, worth: number, needs: number, into: number, back: number, en: string, is: string): Trick => ({ id, worth, needs, into, back, name: () => tr(en, is) })
+const make = (id: TrickId, worth: number, needs: number, into: number, back: number): Trick => ({ id, worth, needs, into, back })
 export const tricks: Readonly<Record<TrickId, Trick>> = {
-  wave: make('wave', .35, .35, .16, .18, 'Hello, Grandma!', 'Halló, amma!'),
-  hat: make('hat', .45, .5, .2, .2, 'Hold on to your hat!', 'Haltu í hattinn!'),
-  nac: make('nac', .65, .8, .24, .26, 'Nac-nac!', 'Nakk-nakk!'),
-  cod: make('cod', .8, .85, .26, .28, 'The flying cod!', 'Fljúgandi þorskurinn!'),
-  superman: make('superman', .9, .9, .28, .3, 'Super Grandpa!', 'Ofurafi!'),
-  flip: make('flip', 1, 1.05, .1, .12, 'Backwards!', 'Aftur á bak!'),
+  wave: make('wave', .35, .35, .16, .18),
+  hat: make('hat', .45, .5, .2, .2),
+  nac: make('nac', .65, .8, .24, .26),
+  cod: make('cod', .8, .85, .26, .28),
+  superman: make('superman', .9, .9, .28, .3),
+  flip: make('flip', 1, 1.05, .1, .12),
 }
 
 /** One button and a direction: left, right, back, or none. None picks the biggest that fits, and never the same twice. */

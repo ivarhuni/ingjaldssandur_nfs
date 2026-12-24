@@ -377,7 +377,7 @@ export class Rescuer {
     if(this.count%2===0)return
     // The click of the radio.
     this.ctx.sceneCue?.('key',{gain:.8})
-    const line=this.talk.next('come',this.why,this.way.id), who=document.createElement('b'), words=document.createElement('span')
+    const line=this.talk.next(this.why,this.way.id), who=document.createElement('b'), words=document.createElement('span')
     this.card.innerHTML=''
     who.textContent=crewNames[line.who]
     words.textContent=tr(line.en,line.is)

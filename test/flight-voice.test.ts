@@ -74,7 +74,7 @@ test('the rescue is told as it is flown: each prompt with its instruction, one v
     assert.ok(own>=0,'job '+target+' has a line')
     assert.ok(said.some(s=>s.index===own && s.at>=time-.02 && s.at<=time+.3),'instruction for job '+target+' at '+time.toFixed(2))
   }
-  assert.equal(prompts.length,7)
+  assert.equal(prompts.length,5)
   for(let i=1;i<said.length;i++) {
     const before=said[i-1],now=said[i]
     if(heliCues[now.index].kind!=='count')
@@ -94,7 +94,7 @@ test('the rescue is told as it is flown: each prompt with its instruction, one v
 test('an unanswered prompt is told once and done for him after 4 s, without a word of nagging',()=>{
   const {said,prompts,play}=fly(false)
   assert.equal(play.phase,'done')
-  assert.equal(prompts.length,7)
+  assert.equal(prompts.length,5)
   for(const {time,target} of prompts) {
     const own=heliCues[promptRow(target)].id
     assert.equal(said.filter(s=>s.id===own).length,1,own)
@@ -143,16 +143,47 @@ test('the pedal from intro line 1 carries the welcome on; a resume at each job o
   for(let i=0;i<60;i++) {play.update(1/60,gas);voice.step(1/60,play,1)}
   assert.equal(voice.index,row('host-heli-1'))
   assert.deepEqual(voice.said.map(([,index])=>heliCues[index].id),['host-heli-1'])
-  const jobs=flightRoute('heli',ground).flatMap((g,i)=>g.action==='ring' || g.action==='takeoff'?[]:[i])
-  assert.equal(jobs.length,7)
+  // The lamp has no line of its own: a resume there says why he flies there.
+  const jobs=flightRoute('heli',ground).flatMap((g,i)=>['ring','takeoff','search'].includes(g.action)?[]:[i])
+  assert.equal(jobs.length,5)
+  for(const [target,id] of [[5,'heli-beach'],[19,'heli-lamb-call']] as const) {
+    const voice=new FlightVoice(heliCues,seconds),resumed=resumeAt(target)
+    voice.repeat()
+    resumed.update(1/60,gas)
+    voice.step(1/60,resumed,1)
+    assert.equal(voice.said[0]?.[1],row(id),'resume at '+target)
+  }
+  // Over the job it is the job's line. On the way there it is the line of the leg,
+  // because the key does nothing yet, and the job's own when he is there.
+  const legs:Record<number,string>={6:'heli-beach',12:'heli-carry-wheel',20:'heli-lamb-call',21:'heli-carry-lamb',24:'heli-lap'}
+  const far:number[]=[]
   for(const target of jobs) {
     const resumed=resumeAt(target)
     const voice=new FlightVoice(heliCues,seconds)
     voice.repeat()
     resumed.update(1/60,gas)
     voice.step(1/60,resumed,1)
-    assert.equal(voice.said[0]?.[1],promptRow(target),'resume at '+target)
+    const near=resumed.canAct || resumed.queued || resumed.progress>0
+    if(!near)far.push(target)
+    assert.equal(voice.said[0]?.[1],near?promptRow(target):row(legs[target]),'resume at '+target)
+    for(let i=0;i<60*60 && resumed.target===target && resumed.phase==='drive';i++) {resumed.update(1/60,gas);voice.step(1/60,resumed,1)}
+    assert.equal(voice.said.filter(([,index])=>index===promptRow(target)).length,1,'the job itself at '+target)
   }
+  assert.ok(far.includes(12),'the way to the pad is long: '+far.join(', '))
+})
+
+test('the pedal let go far from a job: nobody asks for a key that does nothing there, and a tap does not send the help away',()=>{
+  const hz=60,play=resumeAt(12),voice=new FlightVoice(heliCues,seconds)
+  let moved=0
+  for(let i=0;i<hz*24 && !play.canAct;i++) {
+    // A child presses V every second and a half and never the pedal.
+    play.update(1/hz,{...gas,throttle:0,item:i%90===0})
+    voice.step(1/hz,play,0)
+    assert.ok(play.canAct || play.queued || voice.index!==promptRow(12),'asked for the button '+play.distance.toFixed(0)+' m away')
+    if(play.speed>4 && !moved)moved=i/hz
+  }
+  assert.ok(voice.said.some(([,index])=>index===row('heli-carry-wheel')),'the leg is told once more')
+  assert.ok(moved>=20 && moved<23,'it goes on by itself after '+moved.toFixed(1)+' s')
 })
 
 test('Retry says the current step again, letting the voice go for one step when it is the same clip',()=>{

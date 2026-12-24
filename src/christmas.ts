@@ -1,5 +1,5 @@
-import { MathUtils, Vector3 } from 'three'
-import { ChristmasDrive } from './christmas-drive'
+import { MathUtils, Vector3, type Object3D } from 'three'
+import { ChristmasDrive, christmasStops } from './christmas-drive'
 import { ChristmasHud, christmasTitle } from './christmas-hud'
 import { ChristmasWorld } from './christmas-world'
 import { treeLocation } from './christmas-world-sites'
@@ -8,7 +8,9 @@ import { RoamDrive } from './roam-drive'
 import { dippedBeams } from './roam-lights'
 import { Shadows } from './shadows'
 import { terrainFor } from './terrain-height'
+import { clearFinish } from './plough-road'
 import type { Drive } from './types'
+import type { NeonSigns } from './neon-signs'
 import { makeVehicle } from './vehicle'
 import { dressSagaCar } from './saga-dress'
 import { dialOf } from './speedo'
@@ -18,6 +20,15 @@ import { rideGuide } from './way-ride'
 
 const houses=[{x:44,z:704},{x:-710,z:-755},{x:-664,z:-1271.5},treeLocation]
 
+/** At the end they stand beside the car with the great tree behind them, and the lens
+    looks once at the whole yard from where it kept it dark before the start. */
+export const yard=(()=>{
+  const {x,z}=christmasStops[3],{x:tx,z:tz}=treeLocation
+  const far=Math.hypot(tx-x,tz-z),dx=(tx-x)/far,dz=(tz-z)/far
+  const spot=(back:number,right:number)=>({x:x-dx*back-dz*right,z:z-dz*back+dx*right})
+  return {floor:{...spot(6.5,4.6),yaw:Math.atan2(-dx,dz)},lens:spot(20,1.5)}
+})()
+
 export class Christmas implements FieldMode {
   readonly drive:ChristmasDrive
   readonly run:RoamDrive
@@ -26,10 +37,15 @@ export class Christmas implements FieldMode {
   private readonly hud
   private readonly headlights
   private readonly guide
+  private readonly restore
+  /** The neon snowflake on the roof at Hraun belongs to another evening. */
+  private unhang?:()=>void
   private goal?:WayGoal
   private readonly eye=new Vector3()
   private readonly aim=new Vector3()
   private bearing=0
+  /** The lens stands still: before the start, or at a house that has just been lit. */
+  private looking=false
   private ended=false
 
   constructor(private readonly ctx:FieldContext,resume:boolean) {
@@ -46,7 +62,16 @@ export class Christmas implements FieldMode {
     this.headlights=dippedBeams(ctx)
     this.hud=new ChristmasHud(ctx)
     this.guide=rideGuide(ctx,dialOf(ctx.car))
+    this.restore=clearFinish(ctx.root,ctx.track)
+    let valley:Object3D=ctx.root
+    while(valley.parent)valley=valley.parent
+    valley.traverse(({userData:{neon}})=>{this.unhang??=(neon as NeonSigns|undefined)?.cover('hraun')})
+    const {lens}=yard
+    ctx.kit?.before({eye:new Vector3(lens.x,ctx.ground(lens.x,lens.z)+5.2,lens.z),
+      aim:new Vector3(treeLocation.x,ctx.ground(treeLocation.x,treeLocation.z)+2.4,treeLocation.z),fov:42})
     this.draw(0)
+    // The yard is far from the start: it stands ready for the picture that is kept of it.
+    this.scene.update(0,treeLocation)
   }
 
   private draw(dt:number,throttle=0) {
@@ -75,13 +100,19 @@ export class Christmas implements FieldMode {
       eye.set(21,ctx.ground(21,15)+3.85,15)
       aim.set(8,ctx.ground(8,0)+1.2,0)
       this.bearing=yaw
+      this.looking=true
     } else if(drive.arrival>0 || drive.phase!=='drive') {
       // The same view while the lights come on and while they are looked at.
       const at=drive.phase==='game'?drive.leg:drive.lit-1,focus=houses[at]
       eye.set(x,h+3.5,z)
       aim.set(focus.x,ctx.ground(focus.x,focus.z)+(at===3?3.45:3),focus.z)
       this.bearing=yaw
+      this.looking=drive.arrival>0
     } else {
+      // The still picture dissolves into the car on its way: a lens that swung round
+      // would carry the car under the plate and the dial.
+      if(this.looking)ctx.kit?.cuts.dissolve()
+      this.looking=false
       const gap=yaw-this.bearing
       this.bearing=!dt||!motion||recovered?yaw:
         this.bearing+Math.atan2(Math.sin(gap),Math.cos(gap))*-Math.expm1(-dt*7)
@@ -97,7 +128,11 @@ export class Christmas implements FieldMode {
   private finish() {
     if(this.ended || this.drive.phase!=='done')return
     this.ended=true
+    const {kit}=this.ctx
+    if(kit)kit.floor=yard.floor
     this.ctx.end(christmasTitle(),this.drive.score)
+    // The snow goes on falling and the bulbs go on glowing over the end.
+    if(kit?.winning)kit.still=false
   }
 
   private get playing() {return this.ctx.kit?.playing!==false}
@@ -109,7 +144,13 @@ export class Christmas implements FieldMode {
   }
 
   update(dt:number,input:Drive & {kvitta?:boolean}) {
-    if(this.ended)return
+    if(this.ended) {
+      if(this.ctx.kit?.winning) {
+        this.scene.update(dt,this.run)
+        this.ctx.draw(this.eye,this.aim,45,dt,this.model,0)
+      }
+      return
+    }
     const {drive,run}=this
     // While the camera arrives from the air no clock of the evening runs.
     if(!this.playing) {this.draw(dt);return}
@@ -131,6 +172,8 @@ export class Christmas implements FieldMode {
     this.hud.dispose()
     this.guide.dispose()
     this.scene.dispose()
+    this.restore()
+    this.unhang?.()
     // The field host retires its Three.js scene with the stage.
   }
 }

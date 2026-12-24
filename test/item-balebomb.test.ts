@@ -42,10 +42,6 @@ function drive(items:RaceItems, racers:{distance:number,speed:number}[], seconds
     for(const racer of racers)racer.distance+=racer.speed*dt
   }
 }
-const hits=(items:RaceItems, racer:number, seen:Set<number>)=>{
-  for(const e of items.events)if(e.kind==='hit' && e.racer===racer)seen.add(e.id)
-  return seen
-}
 
 const baleRadius=blastSizes.balebomb!.radius
 const bowled=(items:RaceItems)=>items.shots.find(s=>s.kind===baleShot)

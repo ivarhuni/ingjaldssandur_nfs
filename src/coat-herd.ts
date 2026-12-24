@@ -3,7 +3,7 @@ import { coatRow, type Coat as Fur } from './creatures/coats'
 import { Herd } from './creatures/herd'
 import { packOf, type Species } from './creatures/pack'
 import { Beast, Rig, sheepWay, type Frame4, type Gait, type Ground } from './creatures/rig'
-import { SoftCoat, SoftGrid, SoftSheet, softGLSL, type SoftOptions } from './coat-soft'
+import { SoftCoat, SoftGrid, SoftSheet, softHead, type SoftOptions } from './coat-soft'
 import { Suds } from './coat-suds'
 import type { Dirt } from './coat-look'
 
@@ -60,7 +60,7 @@ export class Bathers {
         before.call(m, shader, renderer)
         Object.assign(shader.uniforms, this.sheet.uniforms)
         shader.vertexShader = 'varying float vRow;\n' + shader.vertexShader.replace('vec3 transformed = out3;', 'vec3 transformed = out3; vRow = beast;')
-        shader.fragmentShader = 'varying float vRow;\n' + softGLSL(this.sheet) + shader.fragmentShader.replace('diffuseColor.rgb = fur;', `if (kind != 5) {
+        shader.fragmentShader = 'varying float vRow;\n' + softHead + shader.fragmentShader.replace('diffuseColor.rgb = fur;', `if (kind != 5) {
           float rough3 = .9, hides3, high3; vec3 glow3, face3 = normalize(cross(dFdx(vRest),dFdy(vRest)) + vec3(1e-6));
           softLies(vRest,face3,floor(vRow + .5),fur,rough3,hides3,high3,glow3);
           hideBack *= 1. - .85*hides3; hideSheen *= 1. - hides3; hideGloss = mix(hideGloss,.5*(1. - rough3),hides3); hideCurl *= 1. - hides3; hideAo = mix(hideAo,.92,hides3);

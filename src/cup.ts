@@ -433,11 +433,12 @@ export class Cup {
     // A late finish event or a second callback cannot overwrite a round.
     if (this.results.length !== this.index || track.id !== this.track.id || track.at !== this.track.at ||
         track.laps !== cupLaps || track.length !== this.track.length ||
-        player.car.id !== this.player.id || player.finished === null ||
-        racers.length !== this.field.length) return this.standings
+        player.car.id !== this.player.id || racers.length !== this.field.length) return this.standings
     const finish = this.track.length * cupLaps
-    if (racers[0].finished !== player.finished || racers[0].distance < finish ||
-        (this.split && (racers[1].finished === null || racers[1].distance < finish)) ||
+    // One of two may still be out there when the race is over (SplitRace.waiting).
+    const people = racers.slice(0, this.split ? 2 : 1), home = people.filter(r => r.finished !== null)
+    if (racers[0].finished !== player.finished || !home.length ||
+        people.some(r => (r.finished === null) !== (r.distance < finish)) ||
         new Set(racers).size !== this.size ||
         racers.some((r,seat) => r.car.id !== this.field[seat].id || !Number.isFinite(r.distance) ||
           (r.finished !== null && (!Number.isFinite(r.finished) || r.finished <= 0)))) return this.standings
@@ -450,7 +451,7 @@ export class Cup {
     this.grudges[this.index] = minds?.cross ?? 0
     // Keep P1's time relative to the leader, or to the runner-up after a win.
     const other=order[order[0].seat===0 ? 1 : 0].racer
-    this.times.push(other.finished===null
+    this.times.push(player.finished===null ? null : other.finished===null
       ? { time:player.finished, margin:Math.max(0,finish-other.distance), unit:'m' }
       : { time:player.finished, margin:Math.abs(player.finished-other.finished), unit:'s' })
     return this.standings

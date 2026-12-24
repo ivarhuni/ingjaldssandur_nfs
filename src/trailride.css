@@ -2,7 +2,12 @@
 [data-screen=field] #telemetry:has(.trail-ride)+#ui .pause-icon {pointer-events:auto}
 /* Four things on the glass: the strip, the seats with the pause, the dial and,
    while it is needed, one key. Sizes are given for 1080 lines. */
-.trail-ride {--px:.0926vh}
+.trail-ride,.trail-key {--px:.0926vh}
+/* The name of the ride goes first, then its strip comes. */
+[data-titled] .trail-ride .story-task {visibility:hidden}
+/* The end is a film: who speaks, and nothing else on the glass. */
+.trail-ride[data-phase=outro] .story-task {display:none}
+[data-screen=field] #telemetry:has(.trail-ride[data-phase=outro])+#ui .pause-icon {opacity:0}
 .trail-ride .story-task {
   height:calc(72*var(--px));max-width:calc(320*var(--px));box-sizing:border-box;
   padding:0 calc(26*var(--px)) 0 calc(14*var(--px));gap:calc(12*var(--px));
@@ -21,12 +26,12 @@
   transform:scaleX(0);transform-origin:left;transition:transform .4s ease-out;
 }
 /* The host: at most a third of the picture, and never a button. */
-.trail-ride[data-phase=drive] .story-voice {display:none}
+.trail-ride[data-spoken] .story-voice {display:none}
 .trail-ride .story-voice {
   right:auto;width:max-content;max-width:30vw;box-sizing:border-box;flex-wrap:nowrap;
-  padding:calc(14*var(--px)) calc(20*var(--px));gap:calc(16*var(--px));
+  padding:calc(14*var(--px)) calc(14*var(--px));gap:calc(14*var(--px));
 }
-.trail-ride .story-voice [data-face] {display:grid;width:calc(84*var(--px));height:calc(72*var(--px))}
+.trail-ride .story-voice [data-face] {display:grid;width:calc(72*var(--px));height:calc(72*var(--px))}
 .trail-ride .story-words b {font-size:calc(24*var(--px))}
 .trail-ride .story-words p {font-size:max(13px,calc(26*var(--px)));margin-top:calc(4*var(--px))}
 .trail-key[hidden] {display:none!important}
@@ -37,5 +42,16 @@
   animation:trail-key-a .4s ease-in-out;
 }
 .story-hud .trail-key[data-nudge='1'] {animation-name:trail-key-b}
-@keyframes trail-key-a {30% {rotate:-7deg} 70% {rotate:6deg}}
-@keyframes trail-key-b {30% {rotate:-7deg} 70% {rotate:6deg}}
+.story-hud .trail-key[data-seat=driver] {left:42%}
+.story-hud .trail-key[data-seat=helper] {left:58%;display:flex;align-items:center;gap:calc(12*var(--px));font-size:calc(24*var(--px))}
+.trail-key svg {width:calc(46*var(--px));height:calc(46*var(--px));flex:none}
+/* The hand presses the key beside it while the game drives for him. */
+.trail-hand {display:none}
+.trail-key[data-hand]:not([hidden])+.trail-hand {
+  display:block;position:absolute;left:50%;bottom:12%;width:calc(48*var(--px));translate:calc(12*var(--px)) calc(30*var(--px));
+  fill:#fff;stroke:#0a1a2c;stroke-width:3.4;stroke-linejoin:round;animation:trail-hand 6s ease-in-out infinite;
+}
+.trail-key[data-hand][data-seat=driver]+.trail-hand {left:42%}
+@keyframes trail-hand {0%,28%,100% {transform:translate(18%,20%)} 3.3%,24% {transform:none}}
+@keyframes trail-key-a {40% {scale:1.15}}
+@keyframes trail-key-b {40% {scale:1.15}}

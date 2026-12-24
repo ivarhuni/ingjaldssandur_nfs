@@ -222,67 +222,6 @@ export function trafficCone() {
   p.finish(root,'Keila · plast',new T.MeshLambertMaterial({vertexColors:true}))
   return root
 }
-/** The cone on the tip of the roadworks digger, like a party hat. It rides with the bucket for as long as the machines are there. */
-export function partyHat(world:T.Object3D) {
-  const bucket=world.getObjectByName('Digging bucket and five teeth')
-  if(!bucket?.parent)return
-  const cone=trafficCone()
-  cone.name='Keilan á skóflunni'
-  // On the heel of the bucket, which is the top of it while it is curled up.
-  cone.position.set(0,.05,-.34)
-  cone.rotation.set(-.62,.4,.16)
-  cone.scale.setScalar(1.15)
-  bucket.parent.add(cone)
-  return cone
-}
-
-/**
- * Jói afi in the cab of the road crew touches the peak of his hard hat. The
- * crew's bodies are one mesh each, so the vertices of his outer arm are bent
- * from the shoulder and the elbow. 0 is his hand where the crew keeps it.
- */
-export function capSalute(joi:T.Object3D) {
-  const mesh=joi.getObjectByName('Hi-vis and hard hat'), s=Math.sign(joi.position.x)||1
-  if(!(mesh instanceof T.Mesh))return ()=>{}
-  const g=mesh.geometry as T.BufferGeometry, at=g.attributes.position as T.BufferAttribute, normal=g.attributes.normal as T.BufferAttribute
-  const V=(x:number,y:number,z:number)=>new T.Vector3(x*s,y,z)
-  const shoulder=V(.2,.54,.06), elbow=V(.25,.36,-.06), wrist=V(.17,.36,-.3), peak=V(.135,.885,-.135)
-  const upper=shoulder.distanceTo(elbow), lower=elbow.distanceTo(wrist), v=new T.Vector3(), w=new T.Vector3()
-  // Arms end the body, each a sleeve, a forearm and a hand, and the neck after them.
-  const bar=new T.CylinderGeometry(1,1,1,10).attributes.position.count, hand=new T.SphereGeometry(1,16,10).attributes.position.count
-  const arm=2*bar+hand, start=at.count-bar-arm*(s>0?1:2)
-  const bones=[{first:start,count:bar,from:shoulder,to:elbow},{first:start+bar,count:bar+hand,from:elbow,to:wrist}].map(({first,count,from,to})=>
-    ({from,way:to.clone().sub(from).normalize(),points:Array.from({length:count},(_,i)=>({i:first+i,p:v.fromBufferAttribute(at,first+i).clone().sub(from),n:w.fromBufferAttribute(normal,first+i).clone()}))}))
-  // Not the body this was measured on: leave him alone.
-  if(start<0||bones[0].points.some(({p})=>p.length()>.3))return ()=>{}
-  const q=new T.Quaternion(), reach=new T.Vector3(), pole=new T.Vector3(), joint=new T.Vector3(), out=elbow.clone().sub(shoulder), up=V(.5,.1,.02), way=new T.Vector3()
-  let was=0
-  return (k:number)=>{
-    if(k===was)return
-    was=k
-    reach.lerpVectors(wrist,peak,k)
-    // The hand swings out in front of him on the way, not through his beard.
-    reach.z-=.1*Math.sin(Math.PI*k);reach.x+=.05*s*Math.sin(Math.PI*k)
-    way.copy(reach).sub(shoulder)
-    const d=Math.min(way.length(),(upper+lower)*.998), along=(upper*upper-lower*lower+d*d)/(2*d)
-    way.normalize()
-    pole.lerpVectors(out,up,k)
-    pole.addScaledVector(way,-pole.dot(way)).normalize()
-    joint.copy(shoulder).addScaledVector(way,along).addScaledVector(pole,Math.sqrt(Math.max(0,upper*upper-along*along)))
-    reach.copy(shoulder).addScaledVector(way,d)
-    bones.forEach((bone,n)=>{
-      const a=n?joint:shoulder, b=n?reach:joint
-      q.setFromUnitVectors(bone.way,v.copy(b).sub(a).normalize())
-      for(const {i,p,n:face} of bone.points) {
-        v.copy(p).applyQuaternion(q).add(a)
-        at.setXYZ(i,v.x,v.y,v.z)
-        w.copy(face).applyQuaternion(q)
-        normal.setXYZ(i,w.x,w.y,w.z)
-      }
-    })
-    at.needsUpdate=normal.needsUpdate=true
-  }
-}
 
 /** Kolla's mark in soft ground: two slim drops, 5 cm long, the points ahead. */
 export function hoofprints(steps:readonly {x:number,z:number,yaw:number}[],ground:(x:number,z:number)=>number,hex=0x2b1d12,size=1.45) {

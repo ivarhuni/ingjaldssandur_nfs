@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
-import { Group, Vector3, type InstancedMesh } from 'three'
+import { Group, HemisphereLight, Scene, Vector3, type InstancedMesh } from 'three'
 import type { FieldContext } from '../src/field'
 import { tidy } from '../src/meadow-tidy'
 import { road624 } from '../src/road-624'
+import { activateGraphics } from '../src/graphics'
+import { evening } from '../src/sky-mood'
+import { card } from '../src/missions/motokross/card'
 import { Crowd } from '../src/missions/motokross/crowd'
 import { heapAt, jumps, lapLength, lineAt, nearest, paceAt, Pit, place, spotAt, tunnel, wrap } from '../src/missions/motokross/course'
 import { roadUnder } from '../src/missions/motokross/site'
 import { noHands, Ride, type Hands, type RideEvent } from '../src/missions/motokross/ride'
 import { Pack } from '../src/missions/motokross/pack'
-import { flights, marks, runFrom } from '../src/missions/motokross/show'
 import { trickFor } from '../src/missions/motokross/tricks'
 import type { Drive } from '../src/types'
 
@@ -55,6 +57,17 @@ test('the lap closes, and every place on it is found again', () => {
 
 test('the pit lies over the land everywhere, and its hem is ragged', () => {
   for (let s = 0; s < lapLength; s += 9) { const p = place(pit, s, 0); assert(p[1] - land.height(p[0], p[2]) > .1, 's ' + s) }
+  // The old bank of the brook lay blue and wet right across the lane under the first jump.
+  for (let s = 0; s < lapLength; s += .5) for (let lat = -7; lat <= 7; lat += .5) { const p = spotAt(s, lat); assert(pit.shape(s, lat) - land.height(p.x, p.z) > .3, 's ' + s + ' lat ' + lat) }
+  // Nor does it show beside the lanes: gravel lies on it down to the water.
+  let bare = 0, seen = 0
+  for (let s = 0; s < lapLength; s += 2) for (const lat of [-24, -19, -15, -11, -8, 8, 11, 15, 19, 24]) {
+    const p = spotAt(s, lat), brook = pit.brook(p.x, p.z)
+    if (brook < 5 || brook > 18 || pit.hem(p.x, p.z) < 12 || nearest(p.x, p.z).away < 7.4) continue
+    seen++
+    if (pit.outfield(p.x, p.z) < land.height(p.x, p.z) + .04) bare++
+  }
+  assert(seen > 100 && bare === 0, bare + ' of ' + seen + ' places by the brook are bare')
   const hems = Array.from({ length: 60 }, (_, i) => pit.hem(80 - 60 + i * 2, -1165 - 72))
   assert(Math.max(...hems) - Math.min(...hems) > .1)
 })
@@ -68,9 +81,8 @@ test('whoever only holds the gas goes round and over everything without a fall',
 })
 
 /** The whole race against the three others, as the mission does it. */
-function race(play?: (r: Ride, h: Hands) => void, soft = 0) {
+function race(play?: (r: Ride, h: Hands) => void) {
   const own = new Pit(land), pack = new Pack(own), h = noHands(), r = pack.hero.ride
-  own.soft = soft
   pack.line(8)
   r.fuel = .5
   h.gas = 1
@@ -134,9 +146,23 @@ test('from the gate to the flag there are three knocks and a go, no crowd, and n
   const m = mission(() => 1)
   assert.equal(m.heard.chime, 4, JSON.stringify(m.heard))
   for (const no of ['cheer', 'horn-tractor', 'launch', 'bleat', 'winddown', 'crash', 'solved', 'pop', 'pops']) assert.equal(m.heard[no], undefined, no)
-  assert.deepEqual(m.lines, ['moto-11', 'moto-6'])
+  assert.deepEqual(m.lines, ['moto-11'])
   assert(m.place <= 2, 'place ' + m.place)
   assert(m.t > 160 && m.t < 200, 'it took ' + m.t)
+})
+
+for (const seats of [1, 2]) test('one key at a time: the gas until it is found, and the button over the great jumps only for whoever sits behind, ' + seats, () => {
+  const field = new Motocross({ root: new Group(), light: 'evening', winter: false, track: road624, car: { position: new Vector3(), quaternion: { x: 0, y: 0, z: 0, w: 1 } }, ground: (x: number, z: number) => land.height(x, z), draw() {}, end() {}, say: () => true, pedals: () => seats === 2 ? [true, true] : undefined } as unknown as FieldContext, false, () => '')
+  const asked: string[] = []
+  let now = '', last = 99
+  Object.assign(field.frame.guide, { step: (id: string) => { if (now !== id) asked.push(field.beat + ' ' + id); now = id }, clear: () => { now = '' } })
+  for (let t = 0; t < 330 && field.beat !== 'won'; t += 1 / 60) { field.update(1 / 60, { steer: 0, throttle: field.beat === 'race' && t > 16 ? 1 : 0, brake: 0, boost: false, handbrake: false } as Drive); if (field.beat === 'flag') last = field.world.pack.hero.ride.vs }
+  assert.deepEqual(asked, seats === 1 ? ['race gas'] : ['race gas', 'race trick', 'race trick', 'race trick'])
+  // Alone the tricks come by themselves, and past the flag the bike comes to a stand.
+  assert(seats === 2 || field.tricks >= 3, 'tricks ' + field.tricks)
+  assert(last < 1, 'the bike still rolls at ' + last)
+  assert.equal(now, '')
+  field.dispose()
 })
 
 test('whoever comes back starts the lap he left', () => {
@@ -158,54 +184,11 @@ test('a trick fits the time that is left in the air', () => {
   }
 })
 
-test('the riders dig ruts, deeper in mud, and never a hole', () => {
+test('the riders dig ruts, and never a hole', () => {
   const fresh = new Pit(land), deep = (p: Pit) => { let d = 0; for (let s = 0; s < lapLength; s += 1) for (let lat = -3; lat <= 3; lat += .25) d = Math.max(d, fresh.height(s, lat) - p.height(s, lat)); return d }
-  const dry = deep(held.pit), mud = deep(race(undefined, .75).pit)
+  const dry = deep(held.pit)
   assert(dry > .02, 'dry ' + dry)
-  assert(mud > dry, mud + ' and ' + dry)
-  assert(mud < .6, 'mud ' + mud)
-})
-
-test('a heavy landing leaves a bowl in the ground, with the cushion on it or without', () => {
-  const own = new Pit(land), before = own.height(120, 0)
-  own.bag = 1
-  own.dent(120, 0, .3)
-  assert(before - own.height(120, 0) > .05, 'a bowl of ' + (before - own.height(120, 0)))
-})
-
-test('in the show every flight is higher, has room for more tricks, and comes down on the cushion', () => {
-  const own = new Pit(land), highs: number[] = [], done: number[] = []
-  own.bag = 1
-  for (const f of flights) {
-    const r = new Ride(own), h = noHands()
-    r.put(runFrom, 0)
-    r.soar = f
-    h.gas = 1
-    let high = 0, tricks = 0, down = 0, off = false
-    for (let t = 0; t < 20 && !down; t += 1 / 60) {
-      h.press = off && !r.trick
-      h.steer = tricks % 2 ? 1 : -1
-      r.update(1 / 60, h)
-      if (off) high = Math.max(high, r.y - own.floor(r.s))
-      for (const e of r.events) {
-        if (e.kind === 'leave' && e.jump?.id === 'digger') off = true
-        if (e.kind === 'did') tricks++
-        if (e.kind === 'land' && off) { down = r.s; if (e.trick) tricks++; assert(e.hard < 6, 'hard ' + e.hard) }
-        assert.notEqual(e.kind, 'fall')
-      }
-      r.events.length = 0
-    }
-    assert(Math.abs(down - f.to) < 3, down + ' and ' + f.to)
-    highs.push(high); done.push(tricks)
-  }
-  assert(highs[0] > 6 && highs[1] > highs[0] + 2 && highs[2] > highs[1] + 2, highs.join())
-  assert(done[2] > done[0], done.join())
-})
-
-test('the judges are always glad, and gladder for tricks of ones own', () => {
-  const none = marks(0, 0, 0), some = marks(0, 0, 2), good = marks(4, 3, 4)
-  for (const m of [none, some, good]) for (const n of m) assert(n >= 6 && n <= 10)
-  assert(good[0] > some[0] && some[0] > none[0])
+  assert(dry < .4, 'dry ' + dry)
 })
 
 test('everybody before the lens is drawn once, near ones finely, and nobody behind it', () => {
@@ -225,4 +208,19 @@ test('everybody before the lens is drawn once, near ones finely, and nobody behi
   // Straight down there is no behind.
   crowd.see(eye, eye, 60)
   assert.equal(people().length, crowd.count)
+})
+
+test('it is the same dry evening on every quality, with twice the light of the sky, and whoever leaves finds the sky as it was', () => {
+  assert.equal(card.light, 'sunset')
+  activateGraphics({ quality: 'high' })
+  const scene = new Scene(), root = new Group(), dome = new HemisphereLight(0xffffff, 0x888888, 1.4)
+  scene.environmentIntensity = .6
+  scene.add(dome, root)
+  const field = new Motocross({ root, light: card.light, winter: false, track: road624, car: { position: new Vector3(), quaternion: { x: 0, y: 0, z: 0, w: 1 } }, ground: (x: number, z: number) => land.height(x, z), draw() {}, end() {}, say: () => true } as unknown as FieldContext, false, () => '')
+  for (let i = 0; i < 3; i++) field.update(1 / 60, {} as Drive)
+  assert.deepEqual([dome.intensity, scene.environmentIntensity], [2.8, 1.2])
+  assert(evening.latest < 30, 'the sun stands still')
+  field.dispose()
+  assert.deepEqual([dome.intensity, scene.environmentIntensity], [1.4, .6])
+  assert.equal(evening.latest, Infinity)
 })

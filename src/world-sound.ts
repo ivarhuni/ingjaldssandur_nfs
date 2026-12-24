@@ -40,7 +40,6 @@ export class WorldSound {
   private white?: {source: AudioBufferSourceNode; level: GainNode; band: BiquadFilterNode}
   private road?: Road
   private track?: Track
-  private light: SkyLight = 'day'
   private raining = false
   private town = false
   private frame?: TrackFrame
@@ -54,6 +53,9 @@ export class WorldSound {
   private arches?: Zone
   private lastRace = -1
   private pace = 0
+  private paced = -Infinity
+  /** How fast the player drives or flies, m/s. */
+  rides(speed: number) { this.pace = Math.abs(speed); this.paced = this.s.ctx.currentTime }
   private covered = false
   private forced?: RoomId
   private readonly covers = new Map<Racer, Cover>()
@@ -87,7 +89,6 @@ export class WorldSound {
   get seed() { return this.track?.seed ?? 0 }
 
   setting(light: SkyLight, raining: boolean, winter: boolean, town: boolean) {
-    this.light = light
     this.raining = raining
     this.town = town
     this.ambience.setting(light, raining, winter, town)
@@ -188,10 +189,12 @@ export class WorldSound {
 
   // Free Roam, the Saga, drift, Karmageddon and the air. Whoever calls it, and
   // however often, the world is looked at twenty times a second.
-  around(track: Track, {speed = this.pace, covered = this.covered, road, rain, at}: {speed?: number; covered?: boolean; road?: Road; rain?: RainSound; at?: import('./field-session').FieldPlace} = {}) {
+  around(track: Track, {speed, covered = this.covered, road, rain, at}: {speed?: number; covered?: boolean; road?: Road; rain?: RainSound; at?: import('./field-session').FieldPlace} = {}) {
     const t = this.s.ctx.currentTime
     if (road) this.follow(road)
-    this.pace = speed
+    // An engine tells its speed every frame. When nobody has told it, he stands.
+    if (speed !== undefined) this.rides(speed)
+    else if (t - this.paced > .3) this.pace = 0
     this.covered = covered
     // A network race is drawn as a field, and is already heard as a race.
     if (t - this.lastRace < .25) return
@@ -206,7 +209,7 @@ export class WorldSound {
     if (at) this.cars.push(at)
     if (at?.pack) for (const car of at.pack) if (!car.gone) this.cars.push(car)
     this.covers.clear()
-    this.sound(track, true, covered, speed, t)
+    this.sound(track, true, covered, this.pace, t)
   }
 
   tour(track: Track, x: number, z: number, rightZ: number, {rightX, y}: {rightX?: number; y?: number} = {}) {
@@ -251,6 +254,9 @@ export class WorldSound {
     if (lit && !this.lit) this.ambience.struck(this.s.ctx.currentTime, (flash!.x * this.ownEar.rightX + flash!.z * this.ownEar.rightZ) * .8)
     this.lit = lit
   }
+
+  // Somebody works in a house. Said again every frame, for as long as it lasts.
+  indoors() { this.ambience.indoors(this.s.ctx.currentTime + 2) }
 
   // Somebody honked. The valley holds its breath until the mountain has answered.
   honked() {

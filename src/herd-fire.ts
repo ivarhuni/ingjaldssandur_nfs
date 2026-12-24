@@ -19,7 +19,7 @@ const bed: readonly Tongue[] = [[0, 0, 2.3, .46], ...Array.from({ length: 5 }, (
 /** And licks that tear loose from it, rise and are gone. */
 const licks = 13, all = bed.length + licks
 
-export function foldFire(ctx: FieldContext, at: { x: number; z: number }) {
+export function foldFire(ctx: Pick<FieldContext, 'ground'>, at: { x: number; z: number }) {
   const root = new T.Group(), { x, z } = at, y = ctx.ground(x, z)
   root.name = 'Eldurinn'
   const wood = new Timber()

@@ -27,13 +27,13 @@ test('all seven units contribute once, and no story step is installed before it 
   assert.deepEqual(Object.keys(sagaDrives),expected)
 })
 
-test('loading drives adds all fifteen events without changing the twenty-four car lamps',t=>{
+test('loading drives adds all fifteen events without changing the missions of the trail',t=>{
   t.after(()=>installSagaSteps(sagaDrives))
   const lamps=sagaMissions.filter(isMission)
   installSagaSteps({})
   assert.deepEqual(sagaMissions,lamps)
   installSagaSteps(Object.fromEntries(sagaEvents.map(id=>[id,id.startsWith('rung-')?'duel':{title:()=>'Drive '+id}])))
-  assert.equal(sagaMissions.length,39)
+  assert.equal(sagaMissions.length,38)
   assert.deepEqual(sagaMissions.filter(isMission),lamps)
   assert.equal(sagaPath(lamps,lamps,['brekka']).next,'rung-8')
   assert.equal(sagaPath(lamps,lamps,['brekka'],['rung-8']).lever,'astun')
@@ -125,7 +125,7 @@ test('one beat per play, including crossed metre marks and each chapter trigger'
   assert.deepEqual(calls,['twelve','first','step 1','last','ready','lit'])
 })
 
-test('the call to the great switch replaces the cheer only when the storm chapter supplies it',()=>{
+test('a call of its own takes the place of the cheer at that one lever',()=>{
   const calls:string[]=[],say=(cue:string)=>calls.push(cue)
   const storm={mission:'gudnabud',moment:'ready',cue:'s09-mid-5'} as const
   readyCall('gudnabud',say,[storm])
@@ -136,6 +136,8 @@ test('the call to the great switch replaces the cheer only when the storm chapte
     readyCall(place,say,[storm])
     assert.deepEqual(calls.splice(0),['utkall-done'],place)
   }
+  readyCall('brekka',say,[storm,{mission:'brekka',moment:'ready',cue:'s01-mid-2'}])
+  assert.deepEqual(calls.splice(0),['s01-mid-2'])
 })
 
 test('the great switch and the N use the scene clock, including a skip over the mark',()=>{

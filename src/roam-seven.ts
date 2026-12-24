@@ -15,7 +15,7 @@ export class SevenFound {
   private readonly turn=new T.Euler()
   private readonly size=new T.Vector3()
   constructor(private readonly ctx:Pick<FieldContext,'root'|'chime'|'lens'|'motion'>) {
-    const paper=new T.PlaneGeometry(.2,.13),paint=new T.MeshBasicMaterial({side:T.DoubleSide,toneMapped:false})
+    const paper=new T.PlaneGeometry(.34,.22),paint=new T.MeshBasicMaterial({side:T.DoubleSide,toneMapped:false})
     this.mesh=new T.InstancedMesh(paper,paint,pieces)
     this.mesh.name='Free Roam · all seven'
     this.mesh.frustumCulled=this.mesh.visible=false

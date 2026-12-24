@@ -76,7 +76,7 @@ export function theCup({size=1,handle=1,tin=false}:{size?:number,handle?:number,
 
 /** Kollubíllinn: a soapbox car for a sheep, cream like a fleece and coral like her collar, with `wheels` of its four wheels on. */
 export function kollasCar(wheels:3|4=3) {
-  const volvo=cars.find(c=>c.id==='volvo')!, box=makeSoapbox(volvo,{seated:false,portrait:null}), {root}=box
+  const volvo=cars.find(c=>c.id==='volvo')!, box=makeSoapbox(volvo,{portrait:null}), {root}=box
   root.name='Kollubíllinn'
   const repaint:Record<string,number>={'Soapbox paint':0xf3e7cf,'Soapbox trim':0xff5b43}
   let bare:T.Object3D|undefined

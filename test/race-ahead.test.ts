@@ -86,7 +86,9 @@ test('the results of a cup round prepare the next one while the finish replay ru
   const one = race(cup.raceTrack,cars1)
   frames(one)
   const finish = cup.raceTrack.length*cup.raceTrack.laps
-  for(const [i,racer] of one.racers.entries()) { racer.distance = finish+20-i; racer.finished = 100+i }
+  // Down the road before the lens, seven metres apart: a rival the lens stands in dissolves, and a dozen of them
+  // within a dozen metres left little to compare.
+  for(const [i,racer] of one.racers.entries()) { racer.distance = finish+20+i*7; racer.finished = 100+i }
   cup.record(one)
   assert.equal(cup.coming,rounds[1])
   const next = nextRace(menu({screen:'finish',cup}))

@@ -19,6 +19,7 @@ import { miniDocument, shownText } from './mini-dom'
 import { readFileSync } from 'node:fs'
 import { storyCall } from '../src/handset'
 import { hornAnswer } from '../src/story-horn'
+import { plateSeconds, storyVoiceId } from '../src/story-voice'
 
 test('all thirteen story portraits have distinct artwork, including the four story-only faces',()=>{
   const people=Object.keys(storyCast) as StoryPerson[]
@@ -235,7 +236,11 @@ test('the rendered drive HUD shows no digit in any chapter, page or ending, alon
       state=now
       for(const text of shownText(body))seen.add(text)
       near.add(body.querySelector('[data-near]')!.innerHTML)
-      if(story.game)pages++
+      if(story.game) {
+        pages++
+        // One player keeps the key he drove here with. A helper has a key of their own.
+        assert.equal(body.querySelector('[data-help]')!.textContent,hint(coop?'item':'throttle'))
+      }
     }
     for(let i=0;story.phase==='intro' && i<40;i++){look();story.advance()}
     for(let i=0;story.phase==='drive' && i<120*60;i++) {
@@ -276,6 +281,39 @@ test('on the move a line is the radio strip alone, with no key, button or horn b
   hud.dispose()
 })
 
+test('the speaker leaves the road half a second after the line, and stands through a conversation',t=>{
+  setLanguage('is')
+  const body=miniDocument(t)
+  const hud=new StoryHud({hud:body,hint,motion:false} as unknown as FieldContext)
+  const story=new StoryPlay(storyBook.find(c=>c.id==='rally')!,false,()=>{},{getItem:()=>null,setItem:()=>{}})
+  const plate=()=>!body.querySelector('.story-voice')!.hidden
+  hud.update(story,0)
+  story.clock=60
+  hud.update(story,0)
+  assert(plate(),'the opening conversation')
+  story.phase='drive'
+  story.step=1
+  story.clock=70
+  hud.update(story,0)
+  assert(plate())
+  const last=plateSeconds(storyVoiceId(story))
+  assert(last>1 && last<12)
+  story.clock=70+last-.1
+  hud.update(story,0)
+  assert(plate())
+  story.clock=70+last+.1
+  hud.update(story,0)
+  assert(!plate())
+  story.phase='outro'
+  story.lineIndex=-1
+  hud.update(story,0)
+  assert(!plate(),'not again while the car rolls to rest')
+  story.lineIndex=0
+  hud.update(story,0)
+  assert(plate())
+  hud.dispose()
+})
+
 test('the seat keys are told exactly when a press answers the radio',t=>{
   setLanguage('is')
   const body=miniDocument(t)
@@ -293,7 +331,7 @@ test('the seat keys are told exactly when a press answers the radio',t=>{
       story.carried=carried
       hud.update(story,0)
       // What main.ts's field loop sounds for a press at this moment.
-      const sound=hornAnswer(story.phase,'car',transmitting || story.carried)
+      const sound=hornAnswer(story.phase,'car',transmitting || story.calling)
       const label=chapter.id+' '+step+(transmitting?' transmitting':'')+(carried?' carried':'')
       assert.equal(body.hasAttribute('data-kvitta-radio'),sound==='radio',label)
     }
@@ -305,6 +343,11 @@ test('the seat keys are told exactly when a press answers the radio',t=>{
   assert.ok(body.hasAttribute('data-kvitta-radio'),'a parked line is answered over the radio')
   hud.dispose()
   assert.equal(body.hasAttribute('data-kvitta-radio'),false)
+})
+
+test('a plate without a line is not drawn, on the road or at the end',()=>{
+  const css=readFileSync(new URL('../src/story.css',import.meta.url),'utf8')
+  assert.match(css,/^\.story-hud\[data-phase\] \.story-page \.story-voice\[hidden\] \{display:none\}$/m)
 })
 
 test('the radio strip caption reads at 4.5 to 1 over any picture',()=>{

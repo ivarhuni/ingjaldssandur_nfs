@@ -19,6 +19,7 @@ class Gusts {
     /** x, z, reach, and the meadow's own time at which it began. */ blasts: { value: Array.from({ length: mostBlasts }, () => new T.Vector4(0, 0, 0, -1e6)) },
     /** x, z, reach, power. */ washes: { value: Array.from({ length: mostWashes }, () => new T.Vector4()) },
     /** How many of each. */ stirred: { value: new T.Vector2() },
+    /** 1: the great gust turns the field to silver. 0: it only bends it. Where the lens stands still for minutes that wave reads as a fault in the light. */ silvering: { value: 1 },
   }
   private readonly list: Blast[] = []
   private readonly below: { x: number, z: number, reach: number, power: number }[] = []

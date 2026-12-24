@@ -1,4 +1,4 @@
-import type { TrickRun } from './race-tricks'
+import type { TrickBeat } from './hop-beat'
 import type { Studio } from './sound-studio'
 
 // The beat of the great places in the ear: three dull knocks on the same
@@ -11,7 +11,7 @@ export class TrickSound {
   private flash = false
   private count = 0
 
-  step(run:TrickRun|undefined, s:Studio|undefined, open:boolean) {
+  step(run:TrickBeat|undefined, s:Studio|undefined, open:boolean) {
     if(!run) return
     const play = open && !!s, t = s ? s.ctx.currentTime : 0
     if(run.bars!==this.bars) {

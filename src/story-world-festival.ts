@@ -1,7 +1,8 @@
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { FarmKit, type Frame } from './farm-kit'
-import { rallyOpeningGates, storyGateAxis, type StoryPlay } from './story-play'
+import { foldFire } from './herd-fire'
+import { storyGateAxis, type StoryPlay } from './story-play'
 import { baleStack } from './story-world-meadow'
 import { feedHay } from './story-feed-hay'
 import { tiedSack } from './story-sack'
@@ -54,15 +55,15 @@ function firelight(site:StorySite,story:StoryPlay,kit:FarmKit):StoryScene {
   const axis=Math.atan2(-17,-12)
   const rail=kit.world.ground(stop.x,stop.z,axis).ground(0,4.5)
   const fire=kit.world.ground(stop.x-17,stop.z-12,axis)
-  bunting(rail.ground(0,1.2),24,6.8)
+  // Everything stands to one side of where the two are seen at the end: no pole behind a head.
+  bunting(rail.ground(-3,1.2),18,6.8)
   // Rope and low lamps mark the lookout. No lit fire during a drive.
-  for(let i=-3;i<=3;i++) {
+  for(let i=-3;i<=2;i++) {
     const post=rail.ground(i*3.2,0)
     post.box(0x744637,0,.54,0,.145,1.11,.145)
     post.box(dark,0,1.19,0,.37,.45,.34)
     post.shape('pane',0xffc160,0,1.18,0,.39,.31,.36)
-    post.pool(3.2,2,.53)
-    if(i===3)continue
+    if(i===2)continue
     post.beam(gold,[0,.91,0],[1.6,.68,0],.044)
     post.beam(gold,[1.6,.68,0],[3.2,.91,0],.044)
   }
@@ -71,47 +72,24 @@ function firelight(site:StorySite,story:StoryPlay,kit:FarmKit):StoryScene {
     const rock=fire.ground(Math.cos(a)*2.03,Math.sin(a)*2.03,a)
     rock.shape('rock',i%3?0x4d555d:0x7a7a7b,0,.16,0,.62,.39+.18*Math.sin(i*7),.67)
   }
-  const light=new FarmKit(site.ground,site.light)
-  const center=light.world.ground(fire.origin.x,fire.origin.z,axis)
-  center.pool(23,23,1.2)
-  center.pool(9,9,1.3)
-  const glow=light.finish()
-  glow.name='Heim · warm snow'
-  const geometry=new T.IcosahedronGeometry(1,1)
-  const mat=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true})
-  const position=geometry.getAttribute('position')
-  const tint=new T.BufferAttribute(new Float32Array(position.count*3),3)
-  const color=new T.Color()
-  for(let i=0;i<position.count;i++) {
-    const h=position.getY(i),t=(h+1)*.5
-    color.setHex(h<-.28?0xfffbc8:h<.15?0xffcb3c:h<.71?0xff7625:0xff431e)
-    tint.setXYZ(i,color.r,color.g,color.b)
-    position.setXYZ(i,position.getX(i)*(1.1-t),t,position.getZ(i)*(1.1-t))
-  }
-  geometry.setAttribute('color',tint)
-  const flames=new T.InstancedMesh(geometry,mat,54)
-  flames.name='Heim · bonfire'
-  flames.position.copy(fire.origin)
-  flames.frustumCulled=false
-  site.root.add(glow,flames)
-  const pose=new T.Matrix4(),scale=new T.Vector3()
-  return (_,__,time)=>{
-    flames.visible=glow.visible=story.phase==='outro'||story.phase==='done'
-    if(!flames.visible)return
-    for(let i=0;i<flames.count;i++) {
-      const a=i*2.4, wave=Math.sin(i*7+time*6),drift=Math.cos(time*4+i*11)
-      if(i<22) {
-        const r=Math.sqrt(i/22),w=.78-r*.21
-        pose.makeRotationZ(-.1+.113*drift).scale(scale.set(w,4.47-2.63*r+.52*wave,w))
-          .setPosition(r*Math.sin(a)*1.18,.013,r*Math.cos(a)*1.18)
-      } else {
-        const t=(time*.44+i*.219)%1
-        pose.makeRotationZ(-.35).scale(scale.set(.055,.17,.055).multiplyScalar(1-t*.72))
-          .setPosition(Math.sin(a)*1.53+.33*wave+2.3*t*t,1.25+t*6,Math.cos(a)*1.62)
-      }
-      flames.setMatrixAt(i,pose)
-    }
-    flames.instanceMatrix.needsUpdate=true
+  // The fire itself, and its light on the snow, the stones and the people. The lamp hangs there from
+  // the start, dark: the light count is part of every program, so the evening never stops to build them.
+  const flames=foldFire(site,fire.origin)
+  flames.root.name='Heim · bonfire'
+  const lamp=new T.PointLight(0xff9448,0,42)
+  lamp.name='Heim · firelight'
+  site.root.add(flames.root,lamp)
+  const still=site.motion===false
+  let burnt=0
+  return (_,dt)=>{
+    const lit=flames.root.visible=story.phase==='outro'||story.phase==='done'
+    // With motion off it stands there in full flame and does not move.
+    if(still&&lit&&!burnt)for(let i=0;i<40;i++)flames.update(.1,true)
+    else if(!still||!lit)flames.update(dt,lit)
+    burnt=lit?burnt+Math.max(dt,1e-6):0
+    const t=still?3:burnt
+    lamp.position.set(fire.origin.x,fire.origin.y+2.9,fire.origin.z)
+    lamp.intensity=lit?230*T.MathUtils.smoothstep(t,0,1.5)*(1+.05*Math.sin(t*11)+.04*Math.cos(t*18)):0
   }
 }
 
@@ -131,12 +109,6 @@ function gates(story:StoryPlay,kit:FarmKit,panels?:SnowPanel[]) {
       if(panels)panels.push({frame:p,side,color})
       else {
         p.box(color,.41*side,2.46,0,.89,1.89,.115)
-        if(rally && i>=rallyOpeningGates) {
-          // A two-sided wheel roundel above the arrows, clear of the road.
-          p.shape('drum',dark,side*.42,3.66,0,.78,.14,.78,0,Math.PI/2)
-          p.shape('drum',gold,side*.42,3.66,0,.45,.16,.45,0,Math.PI/2)
-          p.shape('drum',white,side*.42,3.66,0,.18,.18,.18,0,Math.PI/2)
-        }
         for(const dy of [-.31,.31]) {
           p.box(white,side*.42,2.52+dy,0,.71,.16,.13,side*Math.sign(dy)*.54)
         }
@@ -154,7 +126,6 @@ function gates(story:StoryPlay,kit:FarmKit,panels?:SnowPanel[]) {
     const post=frame.ground(s*finish.radius,0)
     post.box(vermilion,0,2.27,0,.52,4.69,.44)
     for(let i=0;i<7;i++)post.box(white,0,.6+i*.56,0,.548,.26,.464)
-    post.pool(4.8,4,.4)
   }
   for(let i=0;i<32;i++)for(let j=0;j<3;j++) {
     frame.box((i+j)%2===0?dark:white,(i-15.5)*.45,4.17+j*.43,0,.451,.432,.13)
@@ -293,7 +264,8 @@ function errands(site:StorySite,story:StoryPlay,kit:FarmKit):StoryScene {
   const stop=story.route[1][0]
   const bin=kit.world.ground(stop.x,stop.z).ground(0,4.3,.44)
   if(wood) {
-    bunting(bin,11,4.88)
+    // Behind the place, clear of the lens when the car turns off to the fire.
+    bunting(bin.ground(0,12),11,4.88)
     bin.box(0x885a39,0,.35,0,3.2,.26,1.61)
     for(const s of sides)bin.box(dark,s*1.46,.62,0,.15,1.39,1.77)
   } else {
@@ -334,7 +306,7 @@ function errands(site:StorySite,story:StoryPlay,kit:FarmKit):StoryScene {
     loads.forEach((load,i)=>{
       const stored=storedCargo(story,i)
       if(stored) {
-        load.position.copy(bin.point(wood?0:(i-1)*1.1,wood?.48+i*.93:.39,0))
+        load.position.copy(wood?bin.point(0,.48+i*.93,0):bin.point((i<3?i-1:i-3.5)*1.1,.39,i<3?-.44:.44))
         load.rotation.y=bin.yaw
       }
       load.visible=stored||story.step===0&&i>=story.target

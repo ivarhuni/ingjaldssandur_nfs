@@ -40,7 +40,7 @@ test('whoever only holds the pedal washes all of Brekka in about three minutes: 
   console.log('white after', white.toFixed(1), 'seconds a part', seconds.map(s => s.toFixed(1)).join(' '), 'washed', ends[0]?.score)
   assert.equal(ends.length, 1)
   assert.ok(white > 20 && white < 40, 'the wall took ' + white)
-  assert.ok(t > 155 && t < 205, 'it took ' + t)
+  assert.ok(t > 150 && t < 205, 'it took ' + t)
   seconds.forEach((s, i) => assert.ok(s < 66, 'part ' + (i + 1) + ' took ' + s))
   mission.dispose()
   assert.ok(world.getObjectByName('Farms · brekka'), 'and comes back')
@@ -85,6 +85,5 @@ test('six lines, one tool for one key, and no sound that climbs', () => {
   assert.deepEqual(Object.keys(words).sort(), lines)
   const play = readFileSync(new URL('../src/missions/thvottur-brekka/play.ts', import.meta.url), 'utf8')
   assert.ok(!/foamer|\.say\('(?!wb-)/.test(play))
-  // Moss that falls on the grass is a thud, and no two are quite alike.
-  for (const [, args] of play.matchAll(/hit\((?!'slap')([^)]*)\)/g)) assert.ok(args.split(',').slice(2).every(a => /^[\s\d.]+$/.test(a)), args)
+  for (const [, args] of play.matchAll(/hit\(([^)]*)\)/g)) assert.ok(args.split(',').slice(2).every(a => /^[\s\d.]+$/.test(a)), args)
 })

@@ -11,7 +11,6 @@ import test from 'node:test'
 process.env.SANDUR_COURSES = '5'
 const { courseSuite } = await import('./course-harness')
 const { v5 } = await import('../src/course-alfadalur')
-const { costumes } = await import('../src/course-alfadalur-art')
 const { cardRows } = await import('../src/race-rows')
 const { courseTrack } = await import('../src/course-rules')
 const { cardForks } = await import('../src/race-stunts')
@@ -56,11 +55,6 @@ test('the alfadalur v5 star lift rides the star jump', () => {
   assert.equal(pickup, jump.start)
   assert.equal(deliver - pickup, 170)
   assert.ok(deliver > jump.start + jump.span, 'the ride ends past the touchdown')
-})
-
-test('every costume an alfadalur v5 piece names is declared in its art file', () => {
-  const named = v5.pieces.flatMap(p => p.costume ? [p.costume] : [])
-  assert.deepEqual(named.filter(c => !(costumes as readonly string[]).includes(c)), [])
 })
 
 export {}

@@ -9,5 +9,5 @@ export function success(ctx:Pick<FieldContext,'chime'>) {
   if(now-last<1.5&&now>=last)return
   last=now
   ctx.chime?.(523.25)
-  setTimeout(()=>ctx.chime?.(698.46),170)
+  ctx.chime?.(698.46,.17)
 }

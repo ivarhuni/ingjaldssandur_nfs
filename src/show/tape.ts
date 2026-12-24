@@ -22,6 +22,8 @@ const shelf = 4096
 // Order is the format. itemBack and what follows stay undefined unless pressed, as the pads leave them.
 const flags = ['boost', 'handbrake', 'shiftUp', 'shiftDown', 'reset', 'item', 'itemBack', 'itemNext', 'itemHold', 'itemAuto'] as const
 const loose = 6
+// One entry of a packed tape: four levels, the flags and the count.
+const entry = 36
 type Shelf = { levels: Float64Array, bits: Uint16Array }
 
 class Buttons {
@@ -50,6 +52,44 @@ class Buttons {
     }
     return out
   }
+  /** Every change of the buttons and for how many ticks it held, as text. */
+  pack(ticks: number) {
+    let runs = 0, last = -1
+    const bytes = new Uint8Array(ticks * entry), view = new DataView(bytes.buffer)
+    for (let tick = 0; tick < ticks; tick++) {
+      const { levels, bits } = this.shelves[Math.floor(tick / shelf)], n = tick % shelf, at = runs * entry
+      for (let i = 0; i < 4; i++) view.setFloat64(at + 8 * i, levels[n * 4 + i])
+      view.setUint16(at + 32, bits[n])
+      let same = last >= 0 && view.getUint16(last + 34) < 0xffff
+      for (let i = 0; same && i < 34; i++) same = bytes[at + i] === bytes[last + i]
+      if (same) view.setUint16(last + 34, view.getUint16(last + 34) + 1)
+      else { view.setUint16(at + 34, 1); last = at; runs++ }
+    }
+    let text = ''
+    for (let i = 0; i < runs * entry; i += 8190) text += btoa(String.fromCharCode(...bytes.subarray(i, Math.min(runs * entry, i + 8190))))
+    return text
+  }
+}
+
+/** Reads what RaceTape.pack wrote: the buttons of one seat, tick after tick. */
+export function pressed(text: string) {
+  const raw = atob(text), view = new DataView(Uint8Array.from(raw, c => c.charCodeAt(0)).buffer)
+  let at = 0, left = view.byteLength ? view.getUint16(34) : 0
+  return (): Drive | undefined => {
+    if (!left) {
+      at += entry
+      if (at + entry > view.byteLength) return
+      left = view.getUint16(at + 34)
+    }
+    left--
+    const out = blank(), bits = view.getUint16(at + 32)
+    out.steer = view.getFloat64(at)
+    out.throttle = view.getFloat64(at + 8)
+    out.brake = view.getFloat64(at + 16)
+    out.clutch = view.getFloat64(at + 24)
+    flags.forEach((flag, i) => { if (bits & 1 << i) (out[flag] as boolean) = true })
+    return out
+  }
 }
 
 const blank = (): Drive => ({ steer: 0, throttle: 0, brake: 0, clutch: 0, boost: false, handbrake: false, item: false, shiftUp: false, shiftDown: false, reset: false })
@@ -62,6 +102,7 @@ export class RaceTape {
   readonly moments: Moment[] = []
   private readonly own = new Buttons()
   private readonly other = new Buttons()
+  private pair = false
   private film = new Float32Array(1 << 16)
   private readonly cars: number
   private seen = 0
@@ -77,7 +118,7 @@ export class RaceTape {
   record(a: Drive, b?: Drive) {
     const { race, ticks } = this
     this.own.write(ticks, a)
-    if (b) this.other.write(ticks, b)
+    if (b) { this.other.write(ticks, b); this.pair = true }
     if (ticks % filmStep === 0) this.picture()
     this.note()
     if (race.countdown > 0) this.green = ticks + 1
@@ -155,6 +196,16 @@ export class RaceTape {
     return out
   }
   get field() { return this.cars }
+
+  /** Ends the tape here: what came after is not on it any more. */
+  trim(ticks: number) {
+    if (ticks >= this.ticks) return
+    this.ticks = ticks
+    this.moments.splice(0, Infinity, ...this.moments.filter(m => (m.to ?? m.tick) <= ticks))
+  }
+
+  /** Everything pressed so far, a text for each seat: with the grid it is the whole race. */
+  pack() { return (this.pair ? [this.own, this.other] : [this.own]).map(seat => seat.pack(this.ticks)) }
 
   play() { return new Playback(this, this.build(), this.own, this.other) }
 }

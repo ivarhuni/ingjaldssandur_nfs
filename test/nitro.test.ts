@@ -106,6 +106,27 @@ test('a bottle opened with the green light pushes harder for a moment, and only 
   assert.ok(perfectPush.more > 1.2 && early.perfect === 0)
 })
 
+test('one green light pays one perfect start, however often the key is pumped, and a slow car still gets its own', () => {
+  const car = cars.find(c => c.id === 'corolla')!, track = racingTracks.find(t => t.id === 'airport')!
+  const drive = {throttle:1, brake:0, steer:0, handbrake:false, clutch:0, shiftUp:false, shiftDown:false, reset:false}
+  const start = (open:(time:number, speed:number) => boolean) => {
+    const race = new Race(track, car, {...makeTune(car), kit:'street'}, false, 'club')
+    let most = 0
+    race.countdown = 0
+    for (let i = 0; i < 120 * 3; i++) {
+      const was = race.perfect
+      race.step(1 / 120, {...drive, boost:open(race.time, race.player.speed)})
+      if (race.perfect > was) most++
+    }
+    return {perfects:race.perfects, times:most}
+  }
+  assert.deepEqual(start(() => true), {perfects:1, times:1}, 'held')
+  for (const [out, again] of [[.52, .85], [.52, .8], [.46, .74], [.6, .95]])
+    assert.deepEqual(start(time => time < out || time > again), {perfects:1, times:1}, 'pumped at ' + again)
+  assert.deepEqual(start(time => time > .4), {perfects:1, times:1}, 'pressed in the light, rolling a little later')
+  assert.equal(start(time => time > 1.3).perfects, 0)
+})
+
 test('metal under a nitro grows hot within a second and needs a few seconds to be cold again', () => {
   let heat = 0, after = 0
   for (let i = 0; i < 60; i++) heat = warmed(heat, 1, 1 / 60)

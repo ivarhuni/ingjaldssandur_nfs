@@ -124,7 +124,8 @@ test('a resting finger lets a partner steer the next bite, including a fresh tap
     const bites=(page.play as unknown as {count:number[]}).count
     assert.equal(bites[0],1)
     assert.ok(bites[1]>=1)
-    assert.deepEqual(notes.slice(0,2),[493.88,493.88])
+    // A finger that only rests is like a pedal that stays down: a sheep is heard when it is full. A tap is heard at once.
+    assert.deepEqual(notes.slice(0,2),item?[493.88,493.88]:[493.88])
   }
 })
 
@@ -142,14 +143,15 @@ test('cancel and pause stop pointer repeats, retaining already offered bites onl
   }
 })
 
-test('taps and held pedals retain the original bite clock',()=>{
+test('taps and a held pedal share one clock: every sheep starts hungry and chews the last bite longest',()=>{
   for(const hz of [10,30,60,120]){
     const {page,frame,notes}=dinner(hz)
-    for(let i=0;i<9*Math.ceil(.78*hz)-1;i++)frame({throttle:1})
+    const bites=[.62,.74,.98].reduce((sum,s)=>sum+Math.ceil(s*hz-1e-6),0)
+    for(let i=0;i<3*bites-1;i++)frame({throttle:1})
     assert.equal(page.won,false)
     frame({throttle:1})
     assert.ok(page.won)
-    assert.equal(notes.length,9)
+    assert.equal(notes.length,3,'the pedal only stays down: one sound for each full sheep')
     const trio=dinner(hz)
     let i=0
     for(;i<hz*4&&trio.notes.length<3;i++){
@@ -157,7 +159,7 @@ test('taps and held pedals retain the original bite clock',()=>{
       if(index!==-1){trio.page.press(nose(185+index*295));trio.page.release()}
       trio.frame()
     }
-    assert.equal(i,hz===10?21:hz===30?60:hz===60?119:237)
+    assert.equal(i,hz===10?16:hz===30?46:hz===60?91:182)
   }
 })
 

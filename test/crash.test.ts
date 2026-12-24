@@ -4,6 +4,7 @@ import test from 'node:test'
 import * as T from 'three'
 import { fly, planFlight, type Pose } from '../src/crash-flight'
 import { apart } from '../src/crash-parts'
+import { CrashSound } from '../src/crash-sound'
 import { solid, Solids, touching, type Hull, type Touch } from '../src/crash-shapes'
 import { inventory, kinds } from '../src/crash-stands'
 import { clearFarms, deliverFarms, farmSheet } from '../src/farm-models'
@@ -95,4 +96,14 @@ test('every tree of the groves can be run into, bends out of the picture and whi
   for (let k = 0; k < 240; k++) { sway.step(1 / 60); if (treeSway.bends.value) past = Math.min(past, lean()) }
   assert.ok(past < -.6 && past > -2.2, 'swung to ' + past)
   assert.equal(treeSway.bends.value, 0)
+})
+
+test('the church answers a bump with one stroke of its bell, and then not for twenty seconds', () => {
+  let strokes = 0
+  const node = () => ({ gain: { value: 0 }, pan: { value: 0 }, playbackRate: { value: 0 }, connect: (to: unknown) => to, disconnect() {}, start: () => void strokes++ })
+  const ctx = { currentTime: 3, sampleRate: 8000, createBuffer: () => ({ copyToChannel() {} }), createBufferSource: node, createGain: node, createStereoPanner: node }
+  const sound = new CrashSound(() => ({ ctx, out: {} }) as never)
+  while (!sound.prepare());
+  for (; ctx.currentTime < 63; ctx.currentTime += .5) sound.toll(0, 0)
+  assert.equal(strokes, 3)
 })

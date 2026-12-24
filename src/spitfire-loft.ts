@@ -413,11 +413,6 @@ export function hoodPoint(z: number, phi: number, peak: number, base: number = s
   const height = Math.max(.002, peak - base)
   return [halfWidth * sgnPow(Math.cos(phi), 2 / hoodPower), base + height * Math.abs(Math.sin(phi)) ** (2 / hoodPower) + L, z]
 }
-/** Half-width of a hood at height y: the super-ellipse of the spec. */
-export function hoodHalfWidth(y: number, peak: number, base: number = sill, halfWidth: number = C.hood_half_width_at_sill) {
-  const t = clamp((y - base) / (peak - base))
-  return halfWidth * (1 - t ** hoodPower) ** (1 / hoodPower)
-}
 
 // ---------- the wing-root fillet ----------
 const F = S.wing_fillet

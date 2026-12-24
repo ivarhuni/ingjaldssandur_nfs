@@ -30,7 +30,7 @@ function context():FieldContext {
 const pedal:Drive={steer:0,throttle:1,brake:0,clutch:0,boost:false,handbrake:false,reset:false,shiftUp:false,shiftDown:false}
 test('five films, two silent heroes, one salute and an answer to both scares',()=>{
   assert.deepEqual(filmsA3.map(({scene})=>[scene.id,scene.total]),[
-    ['s04-open',32],['s04-garage',4],['s04-end',12],['s05-open',36],['s05-end',26]])
+    ['s04-open',32],['s04-garage',4],['s04-end',15.4],['s05-open',36],['s05-end',26]])
   for(const {scene} of filmsA3){
     assert.deepEqual(sceneFaults(scene,{opening:scene.id.endsWith('-open')}),[])
     assert.ok(!sceneCues(scene).some(c=>c.cue==='reed'))
@@ -43,14 +43,14 @@ test('five films, two silent heroes, one salute and an answer to both scares',()
   }
 })
 
-test('eighteen new recordings and six reprises in the shore and Cup films fit the cuts',()=>{
+test('eighteen new recordings and seven reprises in the shore and Cup films fit the cuts',()=>{
   const part=voiceParts['saga-a3']
   assert.equal(Object.keys(part).length,18)
   const lines=filmsA3.flatMap(({scene})=>{
     assert.deepEqual(sceneFaults(scene,{opening:scene.id.endsWith('-open'),clip:k=>storyVoiceClips[k]?.duration}),[])
     return sceneLines(scene)
   })
-  assert.equal(lines.filter(l=>!(l.cue in part)).length,6)
+  assert.equal(lines.filter(l=>!(l.cue in part)).length,7)
   assert.deepEqual([...lines.filter(l=>l.cue in part).map(l=>l.cue),'s05-mid-1','s05-mid-2','s05-mid-3'].sort(),Object.keys(part).sort())
   for(const line of lines){
     const clip=storyVoiceClips[line.cue]

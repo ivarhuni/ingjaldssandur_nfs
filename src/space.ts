@@ -73,9 +73,11 @@ export const rooms: Readonly<Record<RoomId, Room>> = {
   // Plastered walls across a yard or a village street.
   harbour: {seconds: .8, decay: [.70, .60, .35], own: [.743, .701, .661, .49, .401], seed: 9, sendDb: -11, tailDb: 3, tiltDb: -1, grown: .1, early: random => [
     ...face(random, .062, 1, .8, 7000, .006, 5), ...face(random, .087, .82, -.8, 6200, .008, 6), ...face(random, .14, .58, .25, 4800, .014, 8)]},
-  cab: {seconds: .12, decay: [.08, .05, .03], own: [.0875, .0652, .0486, .0361, .0296], seed: 114, sendDb: -9, tailDb: 3, tiltDb: -1, grown: .006, early: () =>
+  // Glass, seats and people: every side answers as a bundle. Six clean returns on
+  // the steady roar of the road made a comb of it that whistled at 400 and 960 Hz.
+  cab: {seconds: .12, decay: [.08, .05, .03], own: [.0875, .0652, .0486, .0361, .0296], seed: 71, sendDb: -15, tailDb: 3, tiltDb: -1, grown: .006, early: random =>
     [[3, .8, -.8], [3.9, .7, .7], [5.1, .55, -.3], [6.2, .5, .5], [7.6, .4, -.6], [9, .33, .2]]
-      .map(([ms, gain, side]) => ({at: ms / 1000, gain, side, hz: 6800 - ms * 420}))},
+      .flatMap(([ms, gain, side]) => face(random, ms / 1000, gain, side, 6800 - ms * 420, .005, 24))},
 }
 
 const octaves = [125, 250, 500, 1000, 2000, 4000]

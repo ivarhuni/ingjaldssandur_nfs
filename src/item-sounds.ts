@@ -26,7 +26,7 @@ import type { ItemEvent, ItemKind as PrizeKind, ItemShot, ItemState } from './ra
 // too. ItemSounds reads a circuit race and calls it.
 
 export type ItemPhase = 'ready' | 'fire' | 'hit' | 'end' | 'struck' | 'block' | 'perfect' | 'landed' | 'refused'
-  | 'pickup' | 'stamp' | 'ball' | 'warning' | 'full' | 'fuse' | 'tail' | 'reel-in' | 'snap' | 'catch' | 'fumble' | 'air' | 'sog' | 'past' | 'handicap'
+  | 'pickup' | 'stamp' | 'ball' | 'full' | 'fuse' | 'tail' | 'reel-in' | 'snap' | 'catch' | 'fumble' | 'air' | 'sog' | 'past' | 'handicap'
 
 export interface ItemCue {
   phase: ItemPhase
@@ -35,7 +35,7 @@ export interface ItemCue {
   heat?: number
   // 2 for a Tvenna, 3 for a Þrenna.
   level?: number
-  // The pocket a stamp lands in, 0 in front. -1 rings the whole rack.
+  // The pocket a stamp lands in, 0 in front.
   pocket?: number
   // Which of a burst's balls.
   count?: number
@@ -133,12 +133,13 @@ export const weaponCues: Readonly<Record<ItemKind, {
   firework: {
     ready: [layer('match', -22), layer('crackles', -28, .2, {rate: 1.35})],
     fire: [layer('latch', -29), layer('mortar', -14, hole, bright), layer('kick', -19, hole, low)],
-    hit: [layer('crackles', -17, .1, {part: 'tail', pan: -.4}), layer('crackles', -17, .5, {part: 'tail', pan: .4, rate: .93}), layer('crackles', -21, 1.1, {part: 'tail', rate: 1.1})],
+    hit: [layer('crackles', -17, .1, {part: 'tail', pan: -.4}), layer('crackles', -17, .5, {part: 'tail', pan: .4, rate: .93})],
   },
   egg: {
-    ready: [layer('cluck', -25)],
-    fire: [layer('cluck', -17, 0, {part: 'bright', rate: 1.1}), layer('plop', -14, .3, low)],
-    hit: [layer('shell', -15, 0, bright), layer('toot', -20, .34, tail)],
+    // No hen and no ram calls out, and nothing honks: the thing itself is heard.
+    ready: [layer('plop', -26)],
+    fire: [layer('plop', -14, 0, bright)],
+    hit: [layer('shell', -15, 0, bright)],
     hush: 0,
   },
   slurry: {
@@ -149,8 +150,8 @@ export const weaponCues: Readonly<Record<ItemKind, {
   },
   waffle: {
     ready: [layer('sizzle', -26)],
-    fire: [layer('latch', -27), layer('rotor', -19, .04, {part: 'bright', rate: .8}), layer('heave', -22, 0, tail)],
-    hit: [layer('clang', -12, 0, low), layer('sizzle', -17, .08, tail), layer('poing', -19, 2.12, {part: 'tail', rate: 1.1})],
+    fire: [layer('latch', -27), layer('rotor', -13.5, .04, {part: 'bright', rate: .8}), layer('heave', -17, 0, tail)],
+    hit: [layer('clang', -12, 0, low), layer('sizzle', -17, .08, tail)],
     hush: .03,
   },
   crane: {
@@ -160,9 +161,9 @@ export const weaponCues: Readonly<Record<ItemKind, {
     hush: 0,
   },
   ram: {
-    ready: [layer('bleat', -25)],
-    fire: [layer('bleat', -17, 0, bright), layer('gallop', -17, .18, low)],
-    hit: [layer('boing', -11.5, 0, low), layer('bleat', -23, .42, {part: 'tail', rate: 1.2})],
+    ready: [layer('tok', -25)],
+    fire: [layer('gallop', -16, 0, bright)],
+    hit: [layer('boing', -11.5, 0, low)],
     hush: 0,
   },
   jumper: {
@@ -180,7 +181,7 @@ export const weaponCues: Readonly<Record<ItemKind, {
   balloon: {
     ready: [layer('inflate', -26)],
     fire: [layer('inflate', -17)],
-    hit: [layer('bang', -10), layer('party', -18, .16, {part: 'tail', pan: .3})],
+    hit: [layer('bang', -10, 0, {rate: .7})],
     hush: 0,
   },
   elf: {
@@ -280,6 +281,8 @@ interface Loop {
   level: number; seen: number; rate: number
 }
 
+const heardBalls: readonly number[] = [0, 3, 5, 9]
+
 export class ItemVoices {
   private readonly shots: Voice[] = []
   private readonly loops: Loop[] = []
@@ -345,7 +348,6 @@ export class ItemVoices {
     if (phase === 'fuse') this.fuse(out, t, cue, level)
     if (phase === 'stamp') this.stamp(out, t, cue)
     if (phase === 'ball') this.ball(out, t, cue.count ?? 0, 1, {pan: cue.pan})
-    if (phase === 'warning') for (const i of [0, 1]) this.bell(out, t + .184 * i, i, cue.pan ?? 0, !!cue.behind)
     if (layers) this.lay(out, t, layers, cue, heat)
     if (phase === 'fire') {
       this.lay(out, t + hole, flames[heat], cue, 0)
@@ -370,30 +372,25 @@ export class ItemVoices {
   }
 
   private stamp(out: AudioNode, t: number, cue: ItemCue) {
-    const pocket = cue.pocket ?? -1, trim = cue.trim ?? 0
-    if (pocket < 0) this.strike(out, t + .02, 'chord', gainFor('chord', -19 + trim))
-    else this.strike(out, t + .02, 'note', gainFor('note', -19.5 + trim), {rate: pocketRates[Math.min(2, pocket)], pan: (Math.min(2, pocket) - 1) * .2})
+    const pocket = Math.min(2, cue.pocket ?? 0), trim = cue.trim ?? 0
+    this.strike(out, t + .02, 'note', gainFor('note', -19.5 + trim), {rate: pocketRates[pocket], pan: (pocket - 1) * .2})
     if (cue.kind && tierOf(cue.kind) !== 'common') this.strike(out, t + .1, 'sparkle', gainFor('sparkle', -25 + trim), {pan: .1})
   }
 
-  // Tins that clink together, then the weapon's own latch once for each.
+  // Two knocks of tin, then the weapon's own latch, once however many there are.
   private fuse(out: AudioNode, t: number, cue: ItemCue, level: number) {
-    const rates = level > 2 ? [1, semitones(4), fifth] : [1, fifth]
-    rates.forEach((rate, i) => this.strike(out, t + .07 * i, 'clink', gainFor('clink', -21), {rate, pan: (i - .5) * .3}))
-    if (cue.kind) rates.forEach((_, i) => this.play(out, t + .07 * rates.length + .07 + .13 * i, {phase: 'ready', kind: cue.kind, own: true, trim: -1}))
+    for (const i of [0, 1]) this.strike(out, t + .09 * i, 'clink', gainFor('clink', -23), {pan: (i - .5) * .3})
+    if (cue.kind) this.play(out, t + .28, {phase: 'ready', kind: cue.kind, own: true, trim: -1})
     if (level > 2) this.strike(out, t + .34, 'sting', gainFor('sting', -19))
   }
 
-  // One ball of the gatling: three takes in turn, each a hair higher.
-  // Every other one kicks the car as well.
+  // One ball of the gatling. Twelve go in a little over a second, and twelve
+  // knocks that climb are a rattle: four are heard, never at an even beat.
   ball(out: AudioNode, t: number, k: number, level: number, place: {rate?: number; pan?: number; cutoff?: number; rank?: number}) {
-    this.strike(out, t, 'recoil', gainFor('recoil', k % 2 ? -21 : -17.5) * level, {...place, pan: 0, rate: .96 + .04 * (k % 3), rank: rank.debris})
-    return this.strike(out, t, (['tonk1', 'tonk2', 'tonk3'] as const)[k % 3], gainFor('tonk1', -21) * level, {...place, rate: (place.rate ?? 1) * 1.015 ** (k % 12)})
-  }
-
-  // The bell of an incoming threat. Two pitches take turns.
-  bell(out: AudioNode, t: number, stroke: number, pan: number, behind: boolean, lufs = -18, pitch = 1) {
-    return this.strike(out, t, 'bell', gainFor('bell', lufs), {rate: pitch * (stroke % 2 ? 739.99 / 987.77 : 1), pan, cutoff: behind ? 2500 : undefined, rank: rank.warning})
+    const beat = heardBalls.indexOf(k % 12)
+    if (beat < 0) return undefined
+    this.strike(out, t, 'recoil', gainFor('recoil', beat % 2 ? -21 : -18.5) * level, {...place, pan: 0, rate: .96 + .04 * (beat % 3), rank: rank.debris})
+    return this.strike(out, t, (['tonk1', 'tonk2', 'tonk3'] as const)[beat % 3], gainFor('tonk1', -22) * level, place)
   }
 
   // Loops are asked for every frame. One that nobody asked for fades out.
@@ -473,8 +470,6 @@ type Seat = ItemState & {
   actives?: readonly {kind: PrizeKind; left: number}[]
   sog?: number; sogReady?: number; trail?: boolean
 }
-// heatOf tells the flames a shot would leave with if it left now.
-type Field = {pockets?: number; heatOf?: (seat: number) => number}
 
 // What RaceFoley lends: the engine's bed and the weight of a boom.
 export interface ItemStage {
@@ -530,6 +525,8 @@ export class ItemSounds {
   private picked = -1
   // Cues begun in the last half second, so a pile-up stays readable.
   private readonly recent = [-1, -1, -1]
+  private answered = -1
+  private answer?: {phase: 'landed' | 'refused'; pan: number; out: AudioNode}
   private lastHeat = 0
   private lastFire = -1
   private trailing = false
@@ -566,9 +563,9 @@ export class ItemSounds {
 
   private mine(index: number | undefined) { return index !== undefined && this.seats.includes(index) }
 
-  // A fourth sound in half a second from somebody else is not played.
+  // What somebody else does is heard when nothing of an item was heard just before.
   private crowded(t: number) {
-    if (this.recent[0] > t - .5) return true
+    if (this.recent[2] > t - .7) return true
     this.note(t)
     return false
   }
@@ -634,7 +631,7 @@ export class ItemSounds {
       case 'hit': {
         if (!weapon) return false
         const caused = this.mine(e.owner) && !mine
-        if (caused) this.landed(t, 'landed', out)
+        if (caused) this.answers('landed', out)
         if (weapon === 'gatling') {
           if (!mine && !caused && this.distance > 40) return true
           for (let i = 0; i < Math.min(3, e.count ?? 1); i++) voices.strike(out, t + .055 * i, 'pok',
@@ -654,7 +651,7 @@ export class ItemSounds {
         if (!weapon && item !== 'shield' || e.deflected) return false
         this.broken[e.racer] = t
         const tailed = !!(e.tags && e.tags & styleTag.tail)
-        if (this.mine(e.owner) && !mine) this.landed(t, 'refused', out)
+        if (this.mine(e.owner) && !mine) this.answers('refused', out)
         if (!mine && this.distance > 45) return true
         const perfect = !tailed && race.items.shots.some(s => s.kind === reflectShot && s.owner === e.racer && s.life > reflectTime.life - .2)
         if (mine) {
@@ -669,11 +666,21 @@ export class ItemSounds {
     }
   }
 
-  // My shot reached somebody. It rings however far off they are.
-  private landed(t: number, phase: 'landed' | 'refused', out: AudioNode) {
+  // My shot reached somebody. It is heard however far off they are.
+  private answers(phase: 'landed' | 'refused', out: AudioNode) {
+    if (!this.answer || phase === 'landed') this.answer = {phase, pan: this.pan * .57, out}
+  }
+  // After the last event of a frame. A blast that throws one car and glances off
+  // another has hit: several of them at once are one answer, and a hit wins.
+  settle(t: number) {
+    const {answer} = this
+    if (!answer) return
+    this.answer = undefined
+    if (this.answered > t - .6) return
+    this.answered = t
     this.note(t)
     this.stage.dip(t, .45, .28)
-    this.voices.play(out, t + .03, {phase, pan: this.pan * .57, own: true})
+    this.voices.play(answer.out, t + .03, {phase: answer.phase, pan: answer.pan, own: true})
   }
 
   // A tractor rattles low, a bike high.
@@ -704,9 +711,9 @@ export class ItemSounds {
     const trim = (this.race.drifting ? 1.5 : 0) + (this.race.player.speed > 35 ? 1 : 0)
     this.note(t)
     this.stage.dip(t, .43, .5)
-    // Every pocket taken rings the whole rack, as does a driver's only one.
-    const held = rack?.filter(p => !(p.rolling > 0)).length ?? 1, pockets = (this.race.items as Field).pockets ?? 1
-    this.voices.play(out, t, {phase: 'stamp', kind: weapon, pocket: held >= pockets ? -1 : held - 1, own: true, trim})
+    // One note a stamp, higher for each pocket already full. A chord held over the road is a siren.
+    const held = rack?.filter(p => !(p.rolling > 0)).length ?? 1
+    this.voices.play(out, t, {phase: 'stamp', kind: weapon, pocket: Math.max(0, held - 1), own: true, trim})
     if (weapon) this.voices.play(out, t + readyAfter, {phase: 'ready', kind: weapon, own: true, trim})
     return true
   }

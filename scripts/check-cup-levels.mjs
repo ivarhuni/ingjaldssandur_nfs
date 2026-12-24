@@ -80,7 +80,6 @@ try{
    await fit()
    if(!series)assert.equal(await page.locator('.overlay h2').textContent(),lang==='is'?'10. sæti':'10th place')
    const places=async()=> (await page.locator('.standings b').allTextContents()).map(Number)
-   await page.waitForFunction(()=>!document.querySelector('.award-board').hasAttribute('data-climbing'))
    assert.deepEqual(await places(),Array.from({length:12},(_,i)=>i+1))
    assert.equal(await page.locator('.standings .me b').textContent(),String(place))
    await page.screenshot({path:out+'/field-'+place+'-'+lang+'.jpg',quality:94})

@@ -1141,22 +1141,11 @@
  },
  "materials": {
   "paint": {
-   "name": "Coach enamel",
+   "name": "Aircraft paint",
    "type": "MeshPhysicalMaterial",
-   "roughness": 0.58,
-   "metalness": 0.05,
-   "clearcoat": 0.25,
-   "clearcoat_roughness": 0.24,
-   "tune_on_sunset_stills": {
-    "clearcoat": [
-     0.25,
-     0.45
-    ],
-    "roughness": [
-     0.5,
-     0.58
-    ]
-   }
+   "roughness": 0.82,
+   "metalness": 0,
+   "specular": 0.25
   },
   "metal": {
    "name": "Polished alloy",
@@ -1184,7 +1173,6 @@
     2048,
     2048
    ],
-   "normal_also_as": "clearcoatNormalMap",
    "memory_mb_with_mips": 45
   },
   "medium": {

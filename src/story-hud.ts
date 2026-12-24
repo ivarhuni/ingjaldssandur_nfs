@@ -10,6 +10,7 @@ import type { StoryPage } from './story-games'
 import type { StoryHero } from './story-controls'
 import { assistive, lightRow, nearPips, thingRow } from './hud-things'
 import { answersRadio } from './story-horn'
+import { plateSeconds, storyVoiceId } from './story-voice'
 
 // The chapter list and driving prompt use matching pictures. The awards in
 // Aron's logbook show what he draws after each drive.
@@ -253,16 +254,17 @@ export function storyHudWords(story:StoryPlay,hint:(action:StoryHint)=>string|un
   const {phase,chapter}=story
   const line=story.quietLeg?undefined:story.line
   const who=line&&storyCast[line.speaker]
-  const item=hint('item')??'V'
+  const item=hint('item')??'V', pedal=hint('throttle')??'W'
   const words={
-    item,heading:chapter.title,helperTask:interaction(story.goal.action),
+    // One player plays a page with the key he drives with. The sign stays the same under his finger.
+    item,pedal,heading:chapter.title,helperTask:interaction(story.goal.action),
     name:who?.name??'',role:who?.role??'',line:line?.text??'',
     task:'',key:'',caption:chapter.title,title:'',
   }
   if(story.game)words.title=story.game.play.title
   else if(phase==='drive') {
     words.task=chapter.steps[story.step].label
-    words.key=storyPrompt(story)?hint('throttle')??'W':''
+    words.key=storyPrompt(story)?pedal:''
   }
   return words
 }
@@ -271,6 +273,8 @@ export class StoryHud {
   private readonly root=document.createElement('div')
   private readonly ui
   private lastLine?:StoryLine
+  // The story's clock when the line on the plate began.
+  private said=0
   private lastGoal?:StoryPlay['goal']
   private chapter?:StoryId
   private angle=Infinity
@@ -282,7 +286,7 @@ export class StoryHud {
 
   constructor(private readonly ctx:FieldContext) {
     const root=this.root
-    root.className='story-hud'
+    root.className='story-hud story-chapter'
     root.innerHTML=storyHudMarkup()
     const el=(selector:string)=>root.querySelector<HTMLElement>(selector)!
     this.ui={
@@ -394,7 +398,7 @@ export class StoryHud {
       ui.page.toggleAttribute('data-won',game.won)
     }
     this.pagePlayers(coop?this.ctx.driverHero?.():undefined)
-    write(ui.help,words.item)
+    write(ui.help,coop?words.item:words.pedal)
     if(ui.play.hasAttribute('data-pressed')!==game.active)ui.play.toggleAttribute('data-pressed',game.active)
     game.draw(ui.canvas)
   }
@@ -420,7 +424,7 @@ export class StoryHud {
     // The field loop's rule: a carried line, or the radio transmitting,
     // takes the press as the radio's answer. The seat HUD reads the flag.
     const hud=this.ctx.hud
-    const radio=answersRadio(phase,story.carried || !!hud.hasAttribute?.('data-transmitting'))
+    const radio=answersRadio(phase,story.calling || !!hud.hasAttribute?.('data-transmitting'))
     if(this.radio!==radio) {
       this.radio=radio
       hud.toggleAttribute?.('data-kvitta-radio',radio)
@@ -432,9 +436,9 @@ export class StoryHud {
       ui.chapter.textContent=words.heading
     }
     if(root.dataset.phase!==phase)root.dataset.phase=phase
-    if(ui.voice.hidden!==quietLeg)ui.voice.hidden=quietLeg
     if(this.lastLine!==line) {
       this.lastLine=line
+      this.said=story.clock
       if(line) {
         ui.face.innerHTML=storyPortrait(line.speaker)+handset(storyCall(story)||story.overRadio)
         ui.name.textContent=words.name
@@ -446,6 +450,9 @@ export class StoryHud {
         ui.name.textContent=ui.role.textContent=ui.words.textContent=''
       }
     }
+    // The plate leaves with its line. The one of a conversation stays until the next.
+    const over=!line || story.cue.phase==='drive' && story.clock-this.said>plateSeconds(storyVoiceId(story))
+    if(ui.voice.hidden!==over)ui.voice.hidden=over
     if(story.game) {this.page(story.game,coop,words);return}
     if(this.game) {
       this.game=undefined

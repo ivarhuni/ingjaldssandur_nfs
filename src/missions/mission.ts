@@ -22,6 +22,8 @@ export interface MissionCard {
   readonly site:string
   /** The vehicle that waits there: its paint, plate, engine and horn. */
   readonly car:string
+  /** false: it does not begin on wheels, so no vehicle rolls over the loading picture. */
+  readonly rolls?:boolean
   readonly light:SkyLight
   readonly winter:boolean
   /** Another course than Road 624, whose world is the whole valley. */

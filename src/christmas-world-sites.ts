@@ -2,6 +2,7 @@ import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { FieldContext } from './field'
 import { FarmKit, type Frame } from './farm-kit'
+import { makeSheep } from './farm-sheep'
 import { parcels } from './farm-parcels'
 import { Lights, star, gold, cream, berry, ice, leaf, night, type Point, type Palette } from './christmas-world-lights'
 
@@ -83,7 +84,8 @@ function roof(lights:Lights,p:Frame,w:number,d:number,name:House) {
     }
     snowflake(p.at(0,h+1.04,b),lights)
   }
-  if(name==='hraun')wreath(p.at(.22,2.86,-b,Math.PI),lights,.58)
+  // Close to the wall, so that its shadow lies behind it and not beside it.
+  if(name==='hraun')wreath(p.at(.22,2.86,-d/2-.15,Math.PI),lights,.58)
   if(name==='brekka')wreath(p.at(0,4.14,b),lights,.55)
   if(name==='vonarland') {
     const front=p.at(0,0,d/2+.36)
@@ -157,7 +159,58 @@ export function lantern(p:Frame,lights:Lights,tint:number,h=1.36) {
     lights.bulb(p.point(s*.148,h,t*.148),tint,.97)
   }
   p.box(0xfff8d7,0,h+.359,0,.596,.063,.596)
-  p.pool(4.6,4.6,.42)
+}
+
+function present(p:Frame,i:number,h:number,size=1) {
+  const hue=[0x176856,0xc92244,0x19729a][i%3]
+  p.box(hue,0,h/2,0,.89*size,h,.84*size)
+  p.box(hue,0,h,0,.932*size,.152*size,.88*size)
+  p.box(0xe7ba50,0,h/2+.046*size,0,.147*size,h+.102*size,.887*size)
+  p.box(0xe7ba50,0,h/2+.046*size,0,.936*size,h+.102*size,.15*size)
+  for(const s of [-1,1])p.box(0xffc863,s*.114*size,h+.163*size,0,.264*size,.109*size,.102*size,.58*s)
+}
+
+// The sleigh with the presents, as long as a car, its nose at +z.
+function sleigh(p:Frame,lights:Lights) {
+  const red=0xc21f36,dark=0x8f1529,brass=0xd9a437
+  const runner:Point[]=[[0,.07,-1.75],[0,.07,1.3],[0,.2,1.72],[0,.52,1.98],[0,.86,1.93],[0,.98,1.7]]
+  const rail:Point[]=[[0,1.62,-1.62],[0,1.52,-.7],[0,1.25,-.2],[0,1.08,.3],[0,1.12,.95],[0,1.4,1.45]]
+  for(const s of [-1,1]) {
+    const on=([,y,z]:Point,x:number):Point=>[x*s,y,z]
+    for(let i=1;i<runner.length;i++)p.beam(brass,on(runner[i-1],.66),on(runner[i],.66),.09)
+    for(const z of [-1.15,-.1,.95])p.beam(night,[s*.66,.07,z],[s*.6,.55,z],.07)
+    // Boards one above the other, high round the seat and low where one steps in.
+    for(const [y,from,to] of [[.64,-1.38,1.3],[.85,-1.44,1.36],[1.04,-1.5,.3],[1.23,-1.55,-.22],[1.41,-1.6,-.62],[1.04,.98,1.42],[1.2,1.2,1.46]])
+      p.beam(red,[s*.62,y,from],[s*.62,y,to],.07,.2)
+    for(let i=1;i<rail.length;i++) {
+      const a=on(rail[i-1],.63),b=on(rail[i],.63)
+      p.beam(brass,a,b,.1,.07)
+      lights.strand(p.at(0,.06,0),a,b,[cream,gold,berry],0,.19,.36,.12+i*.09,.09)
+    }
+  }
+  p.box(dark,0,.57,-.04,1.24,.1,2.7)
+  p.box(red,0,1.03,-1.5,1.24,.9,.08)
+  p.box(red,0,.93,1.4,1.24,.62,.08)
+  p.box(brass,0,1.53,-1.52,1.3,.08,.12)
+  p.box(0x5a3a25,0,.86,-1.05,1.14,.12,.6)
+  for(const [i,[x,y,z,h,size]] of ([[-.27,.62,.72,.42,.6],[.29,.62,.78,.5,.52],[.24,.62,.18,.46,.66],[-.3,.62,.12,.6,.56],[0,1.04,.68,.32,.5],[.05,1.1,.12,.34,.5],[.02,.92,-1.05,.52,.7]] as const).entries())
+    present(p.at(x,y,z,.3*Math.sin(i*2.4)),i,h,size)
+  p.shade(1.9,3.9,.5)
+}
+
+// Three ewes with scarves before the house at Ástún, their heads up. They sing.
+function choir(kit:FarmKit) {
+  const scarves=[0xc92244,0x1f8f7c,0xe0a52c]
+  return [[-651.9,-1251.9,.95],[-649.6,-1253.9,.55],[-646.7,-1254.7,.1]].map(([x,z,yaw],i)=>{
+    const p=kit.world.ground(x,z,yaw),scarf=scarves[i]
+    // Two turns close round the neck, behind the head that turns, one end on the breast.
+    p.shape('ring',scarf,0,.765,.55,.43,.46,1.5,0,-.54)
+    p.shape('ring',scarf,0,.79,.61,.37,.4,1.35,0,-.54)
+    p.shape('box',scarf,.13,.55,.68,.13,.42,.045,.16,-.12)
+    p.shape('box',0xf4ead2,.095,.36,.705,.14,.05,.05,.16,-.12)
+    p.shade(1.1,1.6,.42,'oval')
+    return {p,black:i===1}
+  })
 }
 
 function festival(kit:FarmKit,lights:Lights) {
@@ -175,13 +228,7 @@ function festival(kit:FarmKit,lights:Lights) {
     // Keep the two eastern parcels just inside the garden wire.
     const r=i===1||i===2?2.79:3.41
     const gift=p.ground(Math.sin(a)*r,Math.cos(a)*r,.36*i)
-    const h=.39+.25*(1+Math.cos(i*8))
-    const hue=[0x176856,0xc92244,0x19729a][i%3]
-    gift.box(hue,0,h/2,0,.89,h,.84)
-    gift.box(hue,0,h,0,.932,.152,.88)
-    gift.box(0xe7ba50,0,h/2+.046,0,.147,h+.102,.887)
-    gift.box(0xe7ba50,0,h/2+.046,0,.936,h+.102,.15)
-    for(const s of [-1,1])gift.box(0xffc863,s*.114,h+.163,0,.264,.109,.102,.58*s)
+    present(gift,i,.39+.25*(1+Math.cos(i*8)))
     gift.shade(1.25,1.25,.53)
   }
   // A pair of festive canopies keeps the tree's silhouette clear.
@@ -206,21 +253,19 @@ export function houses(ctx:ChristmasSite,root:T.Group,alreadyLit=0) {
     if(name==='hraun')fir(p.ground(8.56,-7.2),lights,3.83,colors.hraun)
     if(name==='astun')fir(p.ground(7.73,5.15),lights,4.47,colors.astun)
     const top=name==='saebol'?festival(kit,lights):null
+    if(name==='vonarland')sleigh(p.ground(9.5,8.5,-1.04),lights)
+    const flock=name==='astun'?choir(kit):[]
     const lamps=lights.mesh()
     const farm=kit.finish()
     farm.name='Jólaljós · '+name
     farm.add(lamps)
-    // Let warm light rise on the surrounding snow with the bulbs. No
-    // extra point lights or shader recompiles during the reveal.
-    const spill=new FarmKit(ctx.ground,ctx.light)
-    const snow=spill.world.ground(p.origin.x,p.origin.z,p.yaw)
-    for(const s of [-1,1]) {
-      snow.ground(s*w/2,0).pool(7.2,d+3,.23)
-      snow.ground(0,s*d/2).pool(w+3,7.2,.23)
+    const breath=new T.Uniform(0)
+    const ewes=flock.length?makeSheep(flock,ctx.light,breath) as T.InstancedMesh<T.BufferGeometry,T.MeshLambertMaterial>:null
+    if(ewes) {
+      // Each at a moment of her own of the same slow nod, heads up.
+      flock.forEach(({black},i)=>ewes.geometry.getAttribute('coat').setXYZ(i,-2.4+.09*(i-1),.3+.2*i,black?1:0))
+      farm.add(ewes)
     }
-    if(top)spill.world.ground(treeLocation.x,treeLocation.z).pool(14,14,.39)
-    const pool=spill.finish().children[0] as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>|undefined
-    if(pool)farm.add(pool)
     root.add(farm)
     let power=index<=alreadyLit?1:0
     return (dt:number,clock:number,x:number,z:number,lit:number,glow:number)=>{
@@ -231,9 +276,11 @@ export function houses(ctx:ChristmasSite,root:T.Group,alreadyLit=0) {
       lights.time.value=clock
       lights.power.value=power
       lamps.visible=power>0
-      if(pool){
-        pool.visible=power>0
-        pool.material.opacity=T.MathUtils.smoothstep(power,0,.83)
+      if(ewes) {
+        breath.value=.16*Math.sin(clock*1.9)
+        // The light of the house on their wool: the white ones shine, the black one stays black.
+        const lit=T.MathUtils.smoothstep(power,0,.83)
+        ewes.material.color.setRGB(1+1.5*lit,1+1.25*lit,1+.9*lit)
       }
       if(top) {
         top.material.color.setHex(0xffc838).multiplyScalar(.134+.93*T.MathUtils.smoothstep(power,.73,.92))

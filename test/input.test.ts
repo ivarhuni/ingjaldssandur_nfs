@@ -75,6 +75,26 @@ test('on the board after a race the driving keys and the stick choose nothing, h
   i.dispose()
 })
 
+test('gas held from the finish through the result page drives on the next road, and a released or blurred key does not',()=>{
+  const {inputs:i,key,host}=fixture()
+  key('KeyW');key('ArrowLeft');key('KeyE');i.poll()
+  i.clear() // The result page.
+  assert.equal(i.drive().throttle,0)
+  key('KeyW',true,true) // The key repeats while the page stands.
+  assert.equal(i.drive().throttle,0)
+  i.clear(true) // The next road.
+  const on=i.drive()
+  assert.equal(on.throttle,1)
+  assert.ok(on.steer<0)
+  assert.equal(on.shiftUp,false,'a held gear lever is no new shift')
+  key('KeyW',false);key('ArrowLeft',false)
+  assert.equal(i.drive().throttle,0)
+  key('KeyW');i.clear();key('KeyW',false);i.clear(true)
+  assert.equal(i.drive().throttle,0,'let go on the page')
+  key('KeyW');host.dispatchEvent(new Event('blur'));i.clear(true)
+  assert.equal(i.drive().throttle,0,'the window was left')
+})
+
 test('solo circuits remember a released handbrake once, without changing the live or field controls',()=>{
   const {inputs:i,key,host}=fixture()
   i.beginCircuit()

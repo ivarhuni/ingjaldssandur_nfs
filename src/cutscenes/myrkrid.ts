@@ -60,7 +60,7 @@ export const myrkrid:Cutscene={
         {who:'aron',at:'brekka.aron',t:23.55,dur:1.45,do:'point',toward:'brekka.house',face:'set',tapBy:'aron',window:[23.1,23.55]},
         {who:'arelia',at:'brekka.door',t:22.2,dur:2.14,do:'wave'}],
       cues:[{at:20.9,cue:'sheet'},{at:22.39,cue:'cloth'},{at:23.95,cue:'start',car:'cx30',gain:.7,until:25}],
-      lines:[{t:22.2,cue:'s01-myrkrid-3',who:'arelia',via:'room',is:'Nema einhver kveiki þau aftur.',en:'Unless somebody lights them again.',hold:2.2}]},
+      lines:[{t:21.35,cue:'s01-myrkrid-3',who:'arelia',via:'room',is:'Nema við kveikjum á þeim aftur. Eitt á hverjum bæ.',en:'Unless we light them again. One on every farm.',hold:3.27}]},
     // Cut on the ignition to the exact station and heading of sheep.
     {t0:24.65,dur:.35,cam:{kind:'car',on:'car',from:[.42,5.42,-10.37],aim:[0,.86,6],fov:58,move:'chase'}},
   ],

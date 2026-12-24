@@ -9,13 +9,14 @@ import type { ReactionMark } from './reaction-pose'
 
 const near=(from:number,to:number,rate:number,dt:number)=>to+(from-to)*Math.exp(-rate*dt)
 
+/** Metres from the thrown car: at most so far behind it, and between these above it. */
+export const hitLens={behind:12, above:[2,5]} as const
+
 export class HitLens {
   private share=0
   private height=0
   private side=0
   private big=0
-  /** 0 to 1: how far it has left its place. */
-  get away() {return this.share}
   reset() {this.share=this.height=this.side=this.big=0}
 
   place(dt:number, mark:ReactionMark|null|undefined, react:number, car:Object3D, ground:number, eye:Vector3, target:Vector3,
@@ -47,6 +48,19 @@ export class HitLens {
     target.x+=(car.position.x-target.x)*look
     target.z+=(car.position.z-target.z)*look
     target.y+=(car.position.y+.75-target.y)*look
+    this.hold(eye,car.position,Math.min(1,a*1.8),small<1 ? 1-(1-small)*.74 : 1)
     return wider+3.5*a*this.big
+  }
+
+  // Never on the ground far behind a car that is up in the air, never under it:
+  // through the whole flight the lens stays close behind and a little above.
+  private hold(eye:Vector3, car:Vector3, share:number, size:number) {
+    const low=car.y+hitLens.above[0]*size, high=car.y+hitLens.above[1]*size
+    eye.y+=(Math.min(high,Math.max(low,eye.y))-eye.y)*share
+    const x=eye.x-car.x, z=eye.z-car.z, far=Math.hypot(x,z), most=hitLens.behind*size
+    if(far<=most)return
+    const pull=(1-most/far)*share
+    eye.x-=x*pull
+    eye.z-=z*pull
   }
 }

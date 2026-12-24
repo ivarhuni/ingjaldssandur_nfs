@@ -7,7 +7,7 @@ import { drift, mown } from './meadow-herbs'
 import { planGLSL } from './meadow-plan'
 import { farPlan, nearPlan, reachOf } from './meadow-size'
 import { road624 } from './road-624'
-import { sheepWay } from './shepherd-land'
+import { crossing, sheepWay } from './shepherd-land'
 import { roughPlan } from './rough-plan'
 import { shrub, shrubs, type Copy, type Shrub } from './shrub-models'
 import { tidy } from './meadow-tidy'
@@ -79,6 +79,9 @@ const vertexShader = /* glsl */`
     float ground = groundAt(root), range = distance(vec3(root.x,ground,root.y),lens), turnover = 5. * own;
     if (range < span.x + turnover * step(.01,span.x) || range >= span.y + turnover * step(span.y,habit.w - .01)) return;
     size *= 1. - smoothstep(habit.w * .74,habit.w,range + .1*habit.w*own);
+    #if !defined(FAR) && !defined(BARE)
+      size *= min(1.,underSight(root,ground) / max(.1,habit.x * size));
+    #endif
     if (size < .05) return;
     float a = 6.2832 * fract(own * 7.31), c = cos(a), s = sin(a);
     vec3 at = position * size * vec3(1.,.86 + .28*fract(own*23.7),1.), n = normal;
@@ -148,9 +151,7 @@ const fragmentShader = /* glsl */`
   #include <packing>
   #include <fog_pars_fragment>
   void main() {
-    #ifdef CASTS
-      gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
-    #else
+    #ifndef CASTS
       gl_FragColor = vec4(tone,1.);
       #include <colorspace_fragment>
       #include <fog_fragment>
@@ -231,7 +232,8 @@ export class Shrubs {
       for (let a = -r; a <= r; a += 3.5) for (let b = -r; b <= r; b += 3.5) this.open.add(Math.floor((x + a) / 4) + ',' + Math.floor((z + b) / 4))
     }
     // Down the hill behind the flock the lens is eight metres behind the quad, and the quad now and then beside the way.
-    if (this.track === road624) for (const { x, z } of sheepWay) for (let a = -10.5; a <= 10.5; a += 3.5) for (let b = -10.5; b <= 10.5; b += 3.5) if (Math.hypot(a, b) < 11) this.open.add(Math.floor((x + a) / 4) + ',' + Math.floor((z + b) / 4))
+    // Above the road it goes round all of them to the front of the bus.
+    if (this.track === road624) for (const { x, z } of sheepWay) { const r = z > crossing.z ? 17.5 : 10.5; for (let a = -r; a <= r; a += 3.5) for (let b = -r; b <= r; b += 3.5) if (Math.hypot(a, b) < r + .5) this.open.add(Math.floor((x + a) / 4) + ',' + Math.floor((z + b) / 4)) }
     if (!this.track.openSides) return
     for (const { s, x, length, width } of roughPlan(this.track, false).toys) {
       const { position, right } = this.track.at(s), mid = { x: position.x + right.x * x, z: position.z + right.z * x }, r = Math.min(26, Math.max(length, width) / 2 + 3)

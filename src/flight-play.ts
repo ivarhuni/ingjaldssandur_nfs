@@ -5,6 +5,7 @@ import {
 import { tr } from './i18n'
 import type { StoryLine, StorySpeaker } from './story-book'
 import { FixedClock, fixedStep } from './fixed-clock'
+import { success } from './field-success'
 import { road624 } from './road-624'
 import { terrainFor } from './terrain-height'
 import type { Drive } from './types'
@@ -29,8 +30,6 @@ export const flightIntro:Record<FlightId,readonly StoryLine[]>={
   haywing:[
     say('brodir','Sjáið þið hvað ég smíðaði úr gömlu rakstrarvélinni?',
       'See what I made from the old hay rake?'),
-    say('brodir','Grípið uppstreymið og skreytið himininn með litum!',
-      'Catch the updrafts and paint the sky with colour!'),
   ],
 }
 const endings:Record<FlightId,StoryLine>={
@@ -48,7 +47,6 @@ const instructions:Record<FlightAction,readonly [string,string]>={
   lift:['Winch up the wheel','Hífa hjólið upp'],
   deliver:['Lower the wheel','Láta hjólið síga'],
   mail:['Drop the mail','Sleppa póstinum'],
-  gust:['Catch the updraft','Grípa uppstreymið'],
   streamer:['Unfurl the ribbon','Sleppa litræmunni'],
   approach:['Line up with the airstrip','Stefna á flugbrautina'],
   land:['Land gently','Lenda mjúklega'],
@@ -56,7 +54,7 @@ const instructions:Record<FlightAction,readonly [string,string]>={
 }
 // search, lift, deliver and touchdown are the helicopter's alone.
 const duration:Partial<Record<FlightAction,number>>={
-  search:4.5,lift:2.6,deliver:3,mail:2.2,gust:2.8,streamer:3.5,touchdown:3.6,
+  search:4.5,lift:2.6,deliver:3,mail:2.2,streamer:3.5,touchdown:3.6,
 }
 const isJob=(g:FlightGoal)=>!!duration[g.action]
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v))
@@ -74,10 +72,12 @@ const pulls:Partial<Record<FlightId,Partial<Record<FlightAction,number>>>>={heli
 // the child after this long, and a winch pull after pullWait.
 export const promptWait=4,pullWait=1.5
 // Hands off everything: after this long the flight goes on by itself, slowly,
-// until somebody takes it again. The welcome goes over into the flight after
-// introWait, or once it has been said when the pedal is down already.
+// until somebody takes it again.
 export const lendAfter=20
-const introWait=20,introSaid=12,lentPedal=.6
+const lentPedal=.6
+// Seconds each line of the welcome has. The next one follows by itself, and with
+// the last one said it is his: the pedal takes off.
+export const lineTakes:Record<FlightId,readonly number[]>={heli:[4.4,3.6],plane:[3.7,4.4],haywing:[6]}
 // The last line is said, and then the finish comes.
 const outroFor:Record<FlightId,number>={heli:8,plane:6,haywing:6}
 
@@ -121,9 +121,8 @@ const touched=(d:Controls)=>d.throttle>.05 || Math.abs(d.steer)>.08 || d.brake>.
 // One rule per aircraft for a hand on the height (decision P13). Rates in
 // m/s. The helicopter hovers when let go and can settle on open ground at
 // a walk; the plane always flies forward and trades height for speed; the
-// hay-wing glides, sinking a little unless an updraft carries it.
+// hay-wing glides, sinking a little.
 const handRate:Record<FlightId,number>={heli:7,plane:9,haywing:2.2}
-const updraft=8
 const sink=1.1
 const ceiling:Record<FlightId,number>={heli:110,plane:150,haywing:120}
 // Hysteresis on the axis: hands on at once above .10, hands off below .06.
@@ -177,8 +176,6 @@ export class FlightPlay {
   private introTime=0
   // Seconds since anybody touched anything.
   idle=0
-  // The intro line showing when the flight began, so a voice carries on.
-  departed=-1
   // Seconds a prompt or a winch pull has waited for a tap; autos counts the
   // jobs the game began for the child; pull counts the
   // winch pulls begun and awaiting holds the winch for the next one.
@@ -202,7 +199,7 @@ export class FlightPlay {
   private readonly journal:FlightSave
 
   constructor(readonly id:FlightId,private readonly ground:FlightGround,resume=true,
-    private readonly chime?:(hz:number)=>void,private readonly store=browserStore()) {
+    private readonly chime?:(hz:number,after?:number)=>void,private readonly store=browserStore()) {
     this.goals=flightRoute(id,ground)
     this.total=this.goals.filter(isJob).length
     this.journal=readFlight(id,store)
@@ -231,8 +228,9 @@ export class FlightPlay {
   get bearing(){return this.distance<1?0:angle(Math.atan2(this.goal.x-this.x,this.z-this.goal.z)-this.yaw)}
   get interact(){return isJob(this.goal)}
   get inRange(){return this.distance<=this.goal.radius}
+  // The lamp lights itself over its mark: nobody is asked for it.
   get canAct(){
-    return this.phase==='drive' && this.interact && !this.queued && !this.progress &&
+    return this.phase==='drive' && this.interact && this.goal.action!=='search' && !this.queued && !this.progress &&
       this.distance<=(this.id==='heli'?72:148)
   }
   get lineCount(){return this.phase==='intro'?flightIntro[this.id].length:1}
@@ -268,6 +266,7 @@ export class FlightPlay {
 
   advance() {
     if(this.phase==='intro') {
+      this.introTime=0
       if(this.hasFollowingLine) {this.lineIndex++;return}
       this.depart()
     } else if(this.phase==='outro') {
@@ -278,7 +277,6 @@ export class FlightPlay {
 
   // A fresh pedal press or the last Confirm takes off from any intro line.
   private depart() {
-    this.departed=this.lineIndex
     this.lineIndex=0
     this.phase='drive'
     this.save()
@@ -297,7 +295,8 @@ export class FlightPlay {
     this.rotor=previous ? .85 : 0
     this.pitch=this.bank=this.boost=this.spark=this.manual=0
     this.stay=0
-    this.since=99
+    // Whoever comes back on the last glide is told once more that it lands by itself.
+    this.since=this.goal.action==='land'?0:99
     this.wait=this.pull=0
     this.awaiting=false
     this.hand=this.handIdle=this.climbRate=0
@@ -311,15 +310,18 @@ export class FlightPlay {
     this.cargo=past.filter(g=>g.action==='lift'||g.action==='deliver').at(-1)?.action==='lift'
   }
 
+  // True when the tap did something.
   private help() {
-    if(this.awaiting) {this.nextPull();return}
-    if(this.progress || this.queued)return
+    if(this.awaiting) {this.nextPull();return true}
+    if(this.progress || this.queued)return false
     // Accept a tap before the visible cue. Far from a job a tap does nothing.
-    if(this.interact && (this.canAct || this.distance<(this.id==='heli'?115:214))) {
+    if(this.interact && this.goal.action!=='search' && (this.canAct || this.distance<(this.id==='heli'?115:214))) {
       this.queued=true
       this.save()
       this.chime?.(659.25)
+      return true
     }
+    return false
   }
 
   private complete() {
@@ -347,7 +349,10 @@ export class FlightPlay {
       this.phase='outro'
       this.outroTime=0
     } else this.target++
-    this.chime?.(action==='land'||action==='touchdown'?1046.5:job||this.precise?987.77:783.99)
+    // A ring answers with its light. A bell at every ring was a bell every five
+    // seconds of the way; what is done and what is reached has the one answer.
+    const {chime}=this
+    if(chime && (job || this.landed))success({chime})
     this.save()
   }
 
@@ -443,9 +448,8 @@ export class FlightPlay {
     } else if(this.id!=='heli') {
       this.speed=approach(this.speed,action==='mail'?28:32,dt*10)
       const x=this.x+Math.sin(this.yaw)*this.speed*dt,z=this.z-Math.cos(this.yaw)*this.speed*dt
-      const lift=action==='gust'?24*smooth(this.progress):0
-      this.position(x,z,Math.max(this.baseY+lift,this.ground(x,z)+18))
-      this.pitch=approach(this.pitch,action==='gust'?.35*Math.sin(Math.PI*this.progress):0,dt*.65)
+      this.position(x,z,Math.max(this.baseY,this.ground(x,z)+18))
+      this.pitch=approach(this.pitch,0,dt*.65)
     }
     if(action==='touchdown') {
       // A counted, eased descent from the hover onto the pad.
@@ -491,7 +495,6 @@ export class FlightPlay {
   private handHeight(dt:number,lift:number,input:Controls,guided:number,stable:boolean,
     floor:number,surface:number) {
     const glider=this.id==='haywing'
-    const rising=glider && this.goal.action==='gust' && this.distance<this.goal.radius+45
     // Over a job, and on the approach so the landing starts from the guided
     // glide, guidance takes the height back.
     if(stable || this.goal.action==='approach')this.hand=approach(this.hand,0,dt/.4)
@@ -502,11 +505,11 @@ export class FlightPlay {
       this.manual=.65
       // A plane short of speed climbs less: height is paid for with speed.
       const slow=this.id==='plane'?clamp(this.speed/30,.35,1):1
-      const rate=lift>0?(rising?updraft:handRate[this.id]*slow):Math.max(handRate[this.id],9)
+      const rate=lift>0?handRate[this.id]*slow:Math.max(handRate[this.id],9)
       this.handY+=lift*rate*dt
     } else if(this.hand) {
       this.handIdle+=dt
-      if(glider)this.handY+=(rising?updraft*.5:-sink)*dt
+      if(glider)this.handY-=sink*dt
       const hover=this.id==='heli' && input.throttle<=.05
       if(!hover && this.handIdle>handHold)this.hand=approach(this.hand,0,dt/handReturn)
     }
@@ -579,13 +582,13 @@ export class FlightPlay {
       this.placed=true
       this.speed=this.bank=this.pitch=0
       this.hover=true
-      if(this.queued)this.beginAction()
+      if(this.queued || goal.action==='search')this.beginAction()
       return
     }
     if(this.distance>goal.radius || stable)return
     const along=(this.x-goal.x)*Math.sin(goal.yaw)-(this.z-goal.z)*Math.cos(goal.yaw)
     if(this.distance>5 && along<0)return
-    // In the ring the mail falls and the wind takes hold, pressed or not.
+    // In the ring the mail falls and the ribbons fly, pressed or not.
     if(job)this.beginAction()
     else this.complete()
   }
@@ -621,12 +624,16 @@ export class FlightPlay {
   update(dt:number,input:Controls) {
     this.showing=false
     if(this.phase!=='drive') {
-      // The same child, the same pedal: a fresh press leaves the intro, and
-      // nobody is left standing there.
+      // The same child, the same pedal: a fresh press leaves the welcome, and
+      // it goes on without one.
       if(this.phase==='intro') {
         this.introTime+=Math.max(0,dt)
         this.idle=touched(input)?0:this.idle+Math.max(0,dt)
-        if(input.go || this.introTime>=(input.throttle>.05?introSaid:introWait)) {this.depart();return}
+        if(input.go) {this.depart();return}
+        if(this.introTime>=lineTakes[this.id][this.lineIndex]) {
+          this.advance()
+          if((this.phase as string)!=='intro')return
+        }
       }
       if(this.phase==='outro')this.outroTime+=Math.max(0,dt)
       if(input.item)this.advance()
@@ -635,8 +642,9 @@ export class FlightPlay {
       return
     }
     if(input.reset) {this.reset();return}
-    if(input.item)this.help()
-    this.idle=touched(input)?0:this.idle+Math.max(0,dt)
+    // A tap that does nothing here is no hand on the flight: the help still comes.
+    const item=!!input.item && this.help()
+    this.idle=touched({...input,item})?0:this.idle+Math.max(0,dt)
     if(this.idle>=lendAfter)input={...input,throttle:lentPedal}
     if(input.throttle>.05)this.started=true
     // Input edges are read once a frame; the flight steps on the shared

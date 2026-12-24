@@ -6,6 +6,7 @@ import * as T from 'three'
 //
 //   const lawn = tidy.keep(x, z, radius)            // 4 cm, a metre and a half of ragged edge
 //   const lawn = tidy.keep(x, z, radius, 0)         // nothing grows there
+//   const free = tidy.bushes(x, z, radius)          // only the bushes step aside: no lens stands in one
 //   lawn()                                          // as it was
 
 export const mostLawns = 16
@@ -29,11 +30,13 @@ class Tidy {
       this.changes.push(lawn)
     }
   }
+  /** The grass and its flowers stand as they do; it costs no new map. */
+  bushes(x: number, z: number, radius: number) { return this.keep(x, z, radius, Infinity) }
   holds(x: number, z: number, room = 0) { return this.lawns.some(l => Math.hypot(x - l.x, z - l.z) < l.radius + room) }
   readonly uniforms = { lawns: { value: Array.from({ length: mostLawns }, () => new T.Vector4()) }, lawnCount: { value: 0 } }
   /** For the map of the ground, whose metres are the whole valley's. */
   fill(origin: { x: number, y: number }) {
-    const last = this.lawns.slice(-mostLawns)
+    const last = this.lawns.filter(l => l.tall < Infinity).slice(-mostLawns)
     last.forEach(({ x, z, radius, tall }, i) => this.uniforms.lawns.value[i].set(x + origin.x, z + origin.y, radius, tall))
     this.uniforms.lawnCount.value = last.length
   }

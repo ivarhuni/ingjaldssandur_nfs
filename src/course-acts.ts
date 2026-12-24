@@ -7,11 +7,6 @@ import type { Track } from './types'
 // wall   the wall of bales, across a row that pushes: a present to drive through
 // flock  thirty sheep and a dog cross
 // giant  the giant bale tips off its wagon and rolls ahead of the leaders, into the wall
-// barn   the barn over a fork whose doors stood shut
-// hook   a tractor holds out a ring and pulls whoever takes it
-// tide   the sea has gone out (Sæból only)
-
-export type Act = 'wall' | 'flock' | 'giant' | 'barn' | 'hook' | 'tide'
 
 /** Metres of the lap. The wall stands a little before its row, so its push comes out of the straw. */
 export interface Place { readonly wall: number, readonly flock: number, readonly giant: number }
@@ -33,10 +28,3 @@ const places: Readonly<Record<string, Place>> = {
   airport: { wall: 2158, flock: 1720, giant: 1590 },
 }
 export const placesOn = (track: Pick<Track, 'id'>): Place | undefined => places[track.id]
-
-/** The first lap opens, the last one closes. In a race of two laps the flock joins the first. */
-export const acts = (lap: number, laps: number): readonly Act[] =>
-  lap >= laps ? ['wall', 'giant', 'barn', 'hook'] : lap === laps - 1 ? ['wall', 'flock'] : ['wall']
-
-/** The lap a car is on, 1 on the grid. */
-export const lapOf = (distance: number, length: number) => Math.max(1, Math.floor(distance / length) + 1)

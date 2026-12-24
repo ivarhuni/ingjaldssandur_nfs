@@ -3,7 +3,7 @@ import courses from '../data/rills.json'
 import type { SkyLight } from '../sky'
 import type { terrainFor } from '../terrain-height'
 import { hayAt } from '../hayfields'
-import { drain, type Steps } from '../steps'
+import type { Steps } from '../steps'
 import { slowNoise } from './noise'
 
 // The streams that run down the hills and leap over the ledges of lava. Where they run was worked out from the shape
@@ -11,7 +11,6 @@ import { slowNoise } from './noise'
 const stride = 5
 
 /** One mesh for every stream in sight of a course, or nothing when none is near. */
-export const rills = (land: ReturnType<typeof terrainFor>, light: SkyLight, winter: boolean) => drain(rillSteps(land, light, winter))
 export function* rillSteps(land: ReturnType<typeof terrainFor>, light: SkyLight, winter: boolean): Steps<THREE.Mesh | undefined> {
   const east = (-23.69 - land.track.lon) * 45400, south = (land.track.lat - 66.04) * 111500
   const position: number[] = [], normal: number[] = [], across: number[] = [], flow: number[] = [], index: number[] = []
@@ -52,7 +51,7 @@ export function* rillSteps(land: ReturnType<typeof terrainFor>, light: SkyLight,
   geometry.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3))
   geometry.setIndex(index)
   const material = new THREE.MeshStandardMaterial({ name: 'Hill streams', transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })
-  material.customProgramCacheKey = () => 'hill-streams-2' + light + (winter ? '-ice' : '')
+  material.customProgramCacheKey = () => 'hill-streams-3' + light + (winter ? '-ice' : '')
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { slowNoise: { value: slowNoise() }, time: land.time })
     shader.vertexShader = shader.vertexShader
@@ -67,6 +66,8 @@ export function* rillSteps(land: ReturnType<typeof terrainFor>, light: SkyLight,
           transformed.xz += across.xy * (shown - across.w);
           vThin = across.w / shown;
           vFlow = vec4(flow, across.z);
+          // On level ground it goes from sight before anybody stands beside it: only the falls lie as if in a bed.
+          vFlow.z *= max(smoothstep(30.,80.,away), smoothstep(.16,.4,flow.y));
         }`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>

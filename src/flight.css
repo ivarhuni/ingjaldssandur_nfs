@@ -29,8 +29,10 @@
   background:#496079;height:.32em;max-width:1.6em;flex:1;transform:skewX(-12deg);
 }
 .flight-jobs i.lit {background:var(--job)}
-/* The end comes by itself: nothing there to press. */
-.flight-hud[data-phase=outro] .story-voice button {display:none}
+/* The welcome stands on the left, and the sign with the key has the middle of the picture. */
+.flight-hud[data-phase=intro] .story-voice {right:auto;width:calc(50vw - 9.5em - var(--edge));box-sizing:border-box;padding:.9em 1.1em;gap:1em}
+.flight-hud[data-phase=intro] .story-voice [data-face] {width:6em;height:5.2em}
+.flight-hud[data-phase=intro] .story-words p {font-size:1.2em}
 .flight-hud:not([data-phase=drive]) .flight-badge {
   background:#e9fbff;border-radius:50%;width:3.55em;height:3.55em;border:.15em solid #77e5ef;
 }
@@ -59,22 +61,13 @@
 .flight-readings em i.got {background:var(--guide)}
 .flight-readings [data-pace] i {clip-path:polygon(0 35%,50% 0,100% 35%,100% 100%,50% 65%,0 100%)}
 .flight-hud .story-instruments {min-width:min(18em,36vw)}
-.flight-hud .story-command {font-size:1.07em;padding:.56em .78em;gap:.68em}
-.flight-hud .story-command>svg {width:2em;height:2em;flex:none;margin-left:auto;display:none}
-.flight-hud .story-command>i {background:#0ea38e}
-/* The job's sign is one key and a hand. The words are for a screen reader. */
-.flight-hud[data-command=press] .story-instruments {min-width:0}
-.flight-hud[data-command=press] .story-command {background:none;box-shadow:none;border:0;gap:.1em}
-.flight-hud[data-command=press] .story-command b {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.flight-hud[data-command=press] .story-command>svg {display:block;width:3.6em;height:3.6em;margin:1.9em 0 0 -1.7em}
-.flight-hud[data-command=press] .story-command kbd {font-size:2.6em;min-width:1.75em;background:#fff;color:var(--navy);box-shadow:0 .14em 0 #7d93a8}
-.flight-hud[data-command=busy] .story-command {background:#fff1b7}
-.flight-hud:is([data-command=armed],[data-command=land]) .story-command {background:#afffe0}
+.flight-hud .story-command {font-size:1.07em;padding:.56em .78em;gap:.68em;background:#afffe0}
+/* The sign at the bottom centre says every key. This bar has one thing to say: it lands by itself. */
+.flight-hud:not([data-command=land]) .story-instruments {display:none}
 /* The heli's radio card: bottom left above the dials, only while a line plays. */
 .flight-hud[data-phase=drive] .story-voice {bottom:calc(var(--inset) + 6.2em)}
 /* Þyrlubjörgun (spec heli 12). The pictures carry the job and the words shrink
-   to a line for the grown-up: three slots top left, a prompt bottom centre with
-   the player's own key and a hand. */
+   to a line for the grown-up: three slots top left. */
 .flight-hud[data-kind=heli] .flight-jobs {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .flight-hud[data-kind=heli] .flight-task {top:calc(var(--inset) + 5.3em);font-size:.8em}
 .flight-hud:is([data-kind=heli],[data-quiet]) .story-instruments {display:none}
@@ -93,15 +86,16 @@
 .flight-slots i {position:absolute;right:-.6em;top:-.6em;width:2.1em;height:2.1em;display:none}
 .flight-slots i svg {width:100%;height:100%}
 .flight-slots [data-done] i {display:block;animation:flight-star .6s cubic-bezier(.3,1.6,.5,1) .15s both}
+/* All three: the job, the player's own key and a hand, bottom centre. */
 .flight-prompt {
   position:absolute;left:50%;bottom:var(--inset);transform:translateX(-50%);transform-origin:50% 100%;
   display:none;align-items:center;gap:.6em;padding:.55em 1.1em .55em .6em;font-size:1.25em;
   background:var(--ink);border-radius:1.5em;box-shadow:inset 0 0 0 .22em var(--job);animation:flight-wobble .4s ease-in-out;
 }
-.flight-hud:is([data-prompt=hold],[data-prompt=press]) .flight-prompt {display:flex}
+.flight-hud:is([data-prompt=hold],[data-prompt=press],[data-prompt=pull]) .flight-prompt {display:flex}
+.flight-hud[data-prompt=pull] .flight-prompt kbd {opacity:.35}
+.flight-hud[data-prompt=pull] .flight-hand {visibility:hidden}
 .flight-hud[data-prompt=hold] .flight-prompt {box-shadow:inset 0 0 0 .22em #55ffed}
-/* Before the flight it stands in the sky, clear of the cabin and the two who sit in it. */
-.flight-hud[data-kind=heli][data-phase=intro] .flight-prompt {top:14vh;bottom:auto}
 .flight-prompt [data-picture] {width:4.3em;height:4.3em;flex:none}
 .flight-prompt [data-picture] svg {display:block;width:100%;height:100%}
 .flight-prompt kbd {font-size:2em;min-width:1.9em;height:1.9em;background:#fff;color:var(--navy);box-shadow:0 .14em 0 #7d93a8}
@@ -120,10 +114,6 @@
 @keyframes flight-tap {0%,100% {translate:0 -.4em} 45%,60% {translate:0 .3em}}
 @keyframes flight-star {0% {scale:0;rotate:-45deg} 100% {scale:1;rotate:0deg}}
 @keyframes flight-flash {0% {box-shadow:inset 0 0 0 .22em #ffd22b,0 0 0 .7em #ffffffaa}}
-@media (prefers-reduced-motion:no-preference) {
-  .flight-motion[data-command=press] .story-command>svg {animation:flight-press 1.6s ease-in-out}
-}
-@keyframes flight-press {0%,17%,100% {transform:translateY(0) rotate(-10deg)} 27%,47% {transform:translateY(.18em) rotate(0)}}
 @media (max-width:980px),(max-height:590px) {
   .flight-task {padding:.45em 1em .45em .52em;gap:.56em}
   .flight-task b {font-size:1.23em}

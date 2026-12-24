@@ -1,7 +1,7 @@
 import type { MenuStudio } from './audio'
 
 // What the workshop sounds like: the jack lets go, the gun hisses, a spanner
-// rings on the bench. Everything is struck at the moment garage-show.ts shows
+// knocks on the bench. Nothing rings on and nothing climbs. Everything is struck at the moment garage-show.ts shows
 // it. The numbers follow that film: a drop lands after fifteen hundredths of a
 // second, an engine coughs twice and then runs.
 type Voice = '' | '-tractor' | '-bike'
@@ -45,9 +45,9 @@ export function playGarageCue(s: MenuStudio, out: AudioNode, exhaust: PeriodicWa
     src.start(t + at, Math.random())
     src.stop(t + at + long + .02)
   }
-  /** Steel rings in tones that do not belong together. */
-  const ring = (at: number, pitch: number, gain: number, long = .5, pan = 0) => {
-    for (const [i, k] of [1, 2.76, 5.4, 8.93].entries()) s.note(out, t + at, 'sine', pitch * k, long / (1 + i * .8), gain * a / (1 + i * .7), pan, .001)
+  /** Steel in a hand: it knocks and is damped at once. */
+  const ring = (at: number, pitch: number, gain: number, pan = 0) => {
+    for (const [i, k] of [1, 1.62].entries()) s.note(out, t + at, 'sine', pitch * k, .1 / (1 + i), gain * a / (1 + i), pan, .002)
   }
   const thump = (at: number, gain: number) => {
     s.note(out, t + at, 'sine', 92, .26, gain * a, 0, .003, 41)
@@ -61,7 +61,7 @@ export function playGarageCue(s: MenuStudio, out: AudioNode, exhaust: PeriodicWa
       motor([[.03, 52, .12], [.28, 138, .15], [.95, 104, .10], [1.25, 90, 0]], -.1, .7)
       motor([[.20, 74, 0], [.55, 112, .085], [1.05, 78, .075], [1.5, 46, .06], [1.9, 43, 0]], -.35, 0)
       air(0, 620, 380, .6, 1.5, .055, .25, -.2)
-      s.burst(out, t + 1.34, 2550, 6, .15, .035 * a, -.1, .03)
+      s.burst(out, t + 1.34, 900, .8, .15, .04 * a, -.1, .03)
       thump(1.53, .13)
       break
     // The starter, two coughs, and then it runs for a while.
@@ -76,52 +76,51 @@ export function playGarageCue(s: MenuStudio, out: AudioNode, exhaust: PeriodicWa
       break
     // The jack lets go. The floor answers when the car gets there.
     case 'garage-drop':
-      air(0, 3400, 1500, 1.1, .17, .07, .01, -.1)
+      air(0, 1500, 800, .8, .17, .07, .01, -.1)
       s.hits.play(out, t, 'lever', .16 * a, -.1, .9)
       break
     case 'garage-land':
       thump(0, .40)
       s.hits.play(out, t + .012, 'cog', .15 * a, 0, .55)
       // The springs, and whatever stood on the bench.
-      s.note(out, t + .05, 'triangle', 148, .20, .035 * a, 0, .02, 205, .16)
-      for (const [i, at] of [.07, .13, .24].entries()) ring(at, 1450 + i * 370, .010, .16, .55)
+      s.note(out, t + .05, 'triangle', 148, .20, .035 * a, 0, .02)
+      for (const at of [.09, .22]) ring(at, 420, .012, .55)
       break
     case 'garage-spray':
-      s.hits.play(out, t, 'cog', .09 * a, -.2, 2.3)
-      air(.03, 5200, 6800, .8, .66, .085, .05, -.25)
-      air(.05, 2300, 3100, 1.3, .58, .035, .08, .2)
+      s.hits.play(out, t, 'lever', .09 * a, -.2, 1)
+      air(.03, 1900, 2300, .6, .66, .06, .08, -.25)
+      air(.05, 900, 1100, .7, .58, .035, .1, .2)
       break
     // Two blows and the ratchet.
     case 'garage-clank':
       s.hits.play(out, t, 'lever', .30 * a, .1, .85)
-      ring(0, 690, .060, .55, .1)
-      s.hits.play(out, t + .10, 'cog', .22 * a, -.1, 1.05)
-      ring(.10, 930, .045, .42, -.1)
-      for (let i = 0; i < 6; i++) s.burst(out, t + .27 + i * .034, 3400 + i * 130, 5, .024, .055 * a, .15)
+      ring(0, 330, .060, .1)
+      s.hits.play(out, t + .14, 'lever', .20 * a, -.1, 1.05)
+      ring(.14, 390, .045, -.1)
+      for (let i = 0; i < 3; i++) s.burst(out, t + .34 + i * .06, 1200, .9, .024, .05 * a, .15)
       break
     // An air wrench, twice.
     case 'garage-wrench':
       for (const from of [0, .24]) {
-        for (let i = 0; i < 9; i++) {
-          s.burst(out, t + from + i * .019, 1500 + i * 60, 3.5, .020, .075 * a, from ? .3 : -.3)
-          s.note(out, t + from + i * .019, 'square', 210 + i * 14, .018, .030 * a, from ? .3 : -.3, .001)
+        for (let i = 0; i < 6; i++) {
+          s.burst(out, t + from + i * .028, 950, .8, .024, .07 * a, from ? .3 : -.3)
+          s.note(out, t + from + i * .028, 'sine', 120, .024, .050 * a, from ? .3 : -.3, .002)
         }
-        ring(from + .17, 1250, .022, .22, from ? .3 : -.3)
+        ring(from + .17, 360, .022, from ? .3 : -.3)
       }
       break
     // The strips flicker before they burn: garage-show.ts lamps().
     case 'garage-strips':
       for (const [at, long] of [[0, .05], [.13, .05], [.26, .34]] as const) {
         s.hold(out, t + at, 'sawtooth', 100, long, .022 * a, .004, .10)
-        s.hits.play(out, t + at, 'cog', .06 * a, 0, 2.1)
+        s.hits.play(out, t + at, 'lever', .06 * a, 0, 1.1)
       }
-      s.note(out, t + .27, s.glass, 659, .5, .035 * a)
       break
     // The switch by the door, then the tubes behind the cloths.
     case 'garage-lamps':
       s.hits.play(out, t + .09, 'lever', .24 * a, -.3, 1.1)
       for (const at of [.42, .55, .66]) {
-        s.hits.play(out, t + at, 'cog', .08 * a, at === .55 ? .3 : -.2, 1.9)
+        s.hits.play(out, t + at, 'lever', .08 * a, at === .55 ? .3 : -.2, 1.1)
         s.hold(out, t + at, 'sawtooth', 100, at === .66 ? .9 : .045, .012 * a, .004, at === .66 ? .7 : .04)
       }
       break

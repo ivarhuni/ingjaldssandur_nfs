@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
-  cardHasFeature, courseAnchor, courseCard, courseFeatures, coursePiece, courseProblems, courseQuietZones,
+  cardHasFeature, courseCard, courseFeatures, courseProblems, courseQuietZones,
   type CourseCard, type CourseFeature,
 } from '../src/course-cards'
 import { courseGenerations } from '../src/family-circuits'
@@ -134,14 +134,12 @@ test('rows, forks, jumps, fords and loops sit at the same stations', () => {
 test('badge, silk and festival anchors keep their stations', () => {
   for (const track of racingTracks) {
     const was = today[track.id], card = courseCard(track)!
-    const ramp = coursePiece(track.id, card.badge.piece), silk = coursePiece(track.id, card.silk)
+    const piece = (id: string) => card.pieces.find(p => p.id === id)!
+    const ramp = piece(card.badge.piece), silk = piece(card.silk)
     assert.deepEqual([ramp.start, ramp.span], was.jumps[was.badge], track.id)
     assert.deepEqual([silk.start, silk.span], was.jumps[1 - was.badge], track.id)
     assert.deepEqual(card.anchors, was.anchors, track.id)
-    for (const [name, station] of Object.entries(was.anchors)) assert.equal(courseAnchor(track.id, name), station)
   }
-  assert.throws(() => courseAnchor('brekka', 'whale.surface'))
-  assert.throws(() => coursePiece('brekka', 'astun.jump-1'))
 })
 
 test('pieces carry unique ids in lap order', () => {

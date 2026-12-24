@@ -53,7 +53,6 @@ test('a headless soundtrack needs neither media playback nor storage to change m
   const unsubscribe = audio.onSongChange(()=>seen++)
   for (const scene of ['menu','race','pause','photo','silent','finish','tour'] as const) {
     audio.mode(scene)
-    audio.refreshMusic()
     audio.nextSong()
     assert.equal(audio.nowPlaying,undefined)
   }

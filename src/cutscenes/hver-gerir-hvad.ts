@@ -22,7 +22,7 @@ export const hverGerirHvad:Cutscene={
   title:{is:'Hver gerir hvað',en:'Who Does What'},
   stamp:'sun',
   site:'brekka',
-  world:{light:'sunset',winter:false},
+  world:{light:'day',winter:false},
   total:30,
   cast:['aron','joi','kolla','kristjan','gudni','mundi','brodir','arelia','car','rival','grid'],
   handoff:{vehicle:'massey',mark:'brekka.slattur.away',speed:7,liveAt:29.2},

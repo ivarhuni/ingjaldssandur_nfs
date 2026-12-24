@@ -30,6 +30,11 @@ import { makeVehicle } from './vehicle'
 const smooth=T.MathUtils.smoothstep,clamp=T.MathUtils.clamp
 const follow:Line={t:.05,cue:'s10-mid-4',who:'arelia',via:'radio',is:'Eltu græna borðann, Aron. Hann sýnir þér veginn.',en:'Follow the green ribbon, Aron. It shows you the road.',hold:3.6}
 const light:Line={t:.05,cue:'s10-mid-5',who:'sigurvins',via:'radio',is:'Brúin lýsir! Tíunda ljósið!',en:'The bridge is lit! The tenth light!',hold:2}
+const flag:Line={t:.05,cue:'rally-intro-1',who:'betty',via:'radio',is:'Ég er með fánann á Sæbóli. Eruð þið tilbúnir við brúna?',en:'I’ve got the flag here at Sæból. Are you ready by the bridge?',hold:3.14}
+const waiting:Line={t:.05,cue:'rally-drive-2',who:'betty',via:'radio',is:'Sjáið þið fánann minn? Hér bíðum við öll eftir ykkur!',en:'Can you see my flag? We’re all here waiting for you!',hold:3.3}
+/** What is said on the way down, by the metre. Bettý asks before the bridge, and
+ * once more when the green car has said goodbye and the crowd is in sight. */
+export const calls:readonly {at:number,line:Line}[]=[{at:123,line:follow},{at:bridge-330,line:flag},{at:bridge-120,line:light},{at:descentLength-380,line:waiting}]
 
 // Speeds are in metres per second. The pass is slowest at the switchbacks.
 // Record the steering, lateral placement and lift on each approach once.
@@ -115,7 +120,7 @@ export class AuroraRun {
   joined=false
   approaching=false
   reveal=-1
-  called=false
+  heard=0
   lifts=false
   constructor(ctx:Pick<FieldContext,'car'|'tune'|'driverHero'>){
     this.race=rollingStart(new Race(road624,ctx.car,ctx.tune(ctx.car),false,'rookie',0,true,
@@ -141,10 +146,10 @@ export class AuroraRun {
       this.drift.update(race,tick,{...drive,steer},on?bend:0,false,on?1:0)
     })
     const d=p.distance
-    if(!this.called&&d>=123){this.called=true;say(follow)}
+    if(d>=calls[this.heard]?.at)say(calls[this.heard++].line)
     if(this.bend<0&&d>=lowerHairpin-15)this.bend=0
     if(this.bend>=0)this.bend+=dt
-    if(!this.approaching&&d>=bridge-120){this.approaching=true;say(light)}
+    this.approaching||=d>=bridge-120
     if(!this.joined&&d>=bridge)this.joined=true
     if(this.reveal<0&&d>=bridge+32)this.reveal=0
     if(this.reveal>=0)this.reveal+=dt

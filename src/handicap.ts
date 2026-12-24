@@ -10,7 +10,6 @@ import { tr } from './i18n'
 export type Handicap = 0 | 10 | 20 | 30 | 40 | 50
 // The LAN host reads the same list, so both ends of a room agree.
 export const handicapSteps = rules.handicap as readonly Handicap[]
-export const fullHandicap = handicapSteps[handicapSteps.length - 1]
 export const validHandicap = (value: unknown): value is Handicap => handicapSteps.includes(value as Handicap)
 export const handicapName = () => tr('Tailwind', 'Meðbyr')
 export const handicapLabel = (step: Handicap) => (step ? '+' : '') + step + '%'

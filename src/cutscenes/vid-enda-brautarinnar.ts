@@ -22,7 +22,7 @@ export const runwayEnd:Cutscene={
       lines:[{t:4.9,cue:'s06-end-1',who:'gummi',via:'room',hold:2.8,is:'Sástu þetta, Logi? Draugurinn missti rófu!',en:'Did you see that, Logi? The ghost dropped a turnip!'}],
       cues:[{at:4.6,cue:'boots',gain:.48},{at:5.08,cue:'thunk',gain:.44},{at:7.8,cue:'button'}]},
     {t0:8.5,dur:1.5,cam:{kind:'insert',on:'astun.turnip',from:[.25,.31,-.94],to:[.14,.27,-.81],aim:[0,.14,0],fov:30,move:'push'},
-      lines:[{t:8.9,cue:'s06-end-2',who:'arelia',via:'radio',hold:2.2,is:'Þá leggjum við gildru. Í kvöld!',en:'Then we set a trap. Tonight!'}],
+      lines:[{t:8.9,cue:'s06-end-2',who:'arelia',via:'radio',hold:2.2,is:'Þá stöndum við vaktina. Í kvöld!',en:'Then we keep watch. Tonight!'}],
       cues:[{at:8.68,cue:'key',gain:.28}]},
     {t0:10,dur:2,cam:{kind:'close',on:'astun.aron',from:[-.44,1.05,1.96],aim:[0,.95,0],fov:37,move:'hold'},
       acts:[{who:'aron',at:'astun.aron',do:'hero',t:10,dur:2,face:'set'},{who:'aron',at:'astun.aron',do:'nod',t:11.12,dur:.43}],

@@ -44,6 +44,7 @@ class Node extends EventTarget {
   readonly children=new Proxy(this.kids,{get:(kids,key)=>typeof key==='string'&&/^\d+$/.test(key)?kids[+key]??=new Node():Reflect.get(kids,key)})
   get innerHTML() {return this.html}
   set innerHTML(v:string) {this.html=v}
+  replaceChildren() {this.html=''}
   querySelector(name:string) {
     if(!this.found.has(name))this.found.set(name,new Node())
     return this.found.get(name)!

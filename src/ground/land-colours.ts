@@ -8,8 +8,6 @@ const table = {
   scree: [.251, .219, .186], basalt: [.125, .109, .095], redBed: [.181, .092, .073], lichen: [.327, .341, .277], // #93897b #5e554c #7a4a3a #a9ad98
   rolled: [.374, .319, .254], stone: [.188, .166, .149], earth: [.086, .062, .042], peat: [.032, .028, .020],
 } satisfies Record<string, [number, number, number]>
-export type LandColour = keyof typeof table
-export const landColours: Readonly<Record<LandColour, readonly [number, number, number]>> = table
 /** hay, heath and the others as constants of a shader: LAND_HAY and so on. */
 export const landColourGLSL = Object.entries(table).map(([name, c]) =>
   'const vec3 LAND_' + name.replace(/[A-Z]/g, l => '_' + l).toUpperCase() + ' = vec3(' + c.map(v => v.toFixed(4)).join(', ') + ');').join('\n') + '\n'

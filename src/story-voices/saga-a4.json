@@ -68,7 +68,7 @@
   "s06-mid-8": {
     "speaker": "betty",
     "text": "Þetta eru bara æðarkollurnar mínar. Og nú eru þær móðgaðar!",
-    "duration": 4.2627,
+    "duration": 3.587,
     "file": "s06-mid-8.mp3"
   },
   "s06-mid-9": {
@@ -80,7 +80,7 @@
   "s06-mid-10": {
     "speaker": "gummi",
     "text": "Bíddu nú við! Er draugurinn að æfa hringi á flugbrautinni?",
-    "duration": 3.3965,
+    "duration": 3.804,
     "file": "s06-mid-10.mp3"
   },
   "s06-mid-11": {
@@ -92,13 +92,13 @@
   "s06-end-1": {
     "speaker": "gummi",
     "text": "Sástu þetta, Logi? Draugurinn missti rófu!",
-    "duration": 2.459,
+    "duration": 2.264,
     "file": "s06-end-1.mp3"
   },
   "s06-end-2": {
     "speaker": "arelia",
-    "text": "Þá leggjum við gildru. Í kvöld!",
-    "duration": 1.9671,
+    "text": "Þá stöndum við vaktina. Í kvöld!",
+    "duration": 2.094,
     "file": "s06-end-2.mp3"
   },
   "visa-ghost-arelia": {
@@ -110,7 +110,7 @@
   "visa-ghost-kristjan": {
     "speaker": "kristjan",
     "text": "Ljós í þoku líða hjá, lítil bjalla ómar. Svífur einhver sandi á ... súpuskálar tómar!",
-    "duration": 7.3465,
+    "duration": 6.022,
     "file": "visa-ghost-kristjan.mp3"
   }
 }

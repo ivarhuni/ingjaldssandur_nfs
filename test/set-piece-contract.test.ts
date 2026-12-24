@@ -6,7 +6,8 @@ import { popKit } from '../src/piece-pop'
 import { pieceCarry } from '../src/race'
 import { isAirborne, minJumpSpeed } from '../src/race-jumps'
 import { inRaceLoop, loopCarry } from '../src/race-loops'
-import { makePiecePose, pieceKinds, posePiece, validatePiece, type KindId, type PiecePose, type PieceSpec } from '../src/set-piece'
+import { posePieceAt } from '../src/set-piece-director'
+import { makePiecePose, pieceKinds, validatePiece, type KindId, type PiecePose, type PieceSpec } from '../src/set-piece'
 import { makeJumpPose, stuntFrame } from '../src/stunt-pose'
 import { makeTrackFrame, racingTracks } from '../src/tracks'
 import type { Track, TrackFrame } from '../src/types'
@@ -42,7 +43,8 @@ test('today\'s jump and loop poses are bit-identical through the registry', () =
         const a = track.at(distance, makeTrackFrame()), b = track.at(distance, makeTrackFrame())
         const was = makeJumpPose(), now = makePiecePose()
         const hit = stuntFrame(track, distance, lateral, speed, a, was)
-        assert.equal(posePiece(track, pieces, distance, lateral, speed, b, now), hit, track.id + ' ' + distance)
+        // The very call the game makes for every car it draws, not a copy of it.
+        assert.equal(!!posePieceAt(track, distance, lateral, speed, b, now), hit, track.id + ' ' + distance)
         assert.deepEqual(read(b, now), read(a, was), track.id + ' ' + distance)
         if (hit) inside++
       }

@@ -1,5 +1,5 @@
 import './trick-hud.css'
-import type { TrickRun } from './race-tricks'
+import type { TrickBeat } from './hop-beat'
 import { tr } from './i18n'
 
 // The move on the glass: the button this seat has under its thumb, three dots
@@ -35,7 +35,7 @@ export class TrickHud {
     parent.append(this.root)
   }
 
-  update(run:TrickRun, steer:boolean) {
+  update(run:TrickBeat, steer:boolean) {
     const phase = run.phase
     if(phase!==this.phase) {
       this.phase = this.root.dataset.phase = phase

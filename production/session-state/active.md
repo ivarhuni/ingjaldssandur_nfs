@@ -12,6 +12,14 @@ Start at **Saga → Hve margir spila? → Hver keyrir?**. Pick one or two player
 
 The two leads stay silent. Relatives have Icelandic voice cues and both languages have captions. Keep the user’s songs in their own library. The old family preset migrates to Jói Afi. His driver ID and earned finishes stay the same.
 
+## Release 1.6.1 · not published yet
+
+[Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.6.1) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-161) · [Release notes](../../scripts/release/notes/v1.6.1.md)
+
+Private source, public game and website: not published yet. Play on Windows hardware, physical controllers and a listening session with the family remain open.
+
+In **Saga** try **Fjórhjól** and hold the accelerator: five lost bells ride home to Brekka in a little over two minutes. Then leave **Ljósin á Sæbóli** half way and open it again. The lamps that were lit still burn. In **Myndataka** reach every tool with half a pair of Joy-Cons.
+
 ## Release 1.5.1 · 21 December 2026
 
 [Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.5.1) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-151) · [Release notes](../../scripts/release/notes/v1.5.1.md) · [Hjólför](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/hjolfor.mp4) · [Heim í hlað](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/heim-i-hlad.mp4)

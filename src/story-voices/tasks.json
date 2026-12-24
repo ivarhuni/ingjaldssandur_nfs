@@ -1,0 +1,212 @@
+{
+  "bale-page": {
+    "speaker": "mundi",
+    "text": "Rúllaðu upp veginum",
+    "duration": 1.125,
+    "file": "bale-page.mp3"
+  },
+  "bale-task-1": {
+    "speaker": "mundi",
+    "text": "Rúllaðu upp görðunum þremur",
+    "duration": 1.827,
+    "file": "bale-task-1.mp3"
+  },
+  "birds-1": {
+    "speaker": "betty",
+    "text": "Lundi",
+    "duration": 0.539,
+    "file": "birds-1.mp3"
+  },
+  "birds-2": {
+    "speaker": "betty",
+    "text": "Mávur",
+    "duration": 0.47,
+    "file": "birds-2.mp3"
+  },
+  "birds-3": {
+    "speaker": "betty",
+    "text": "Tjaldur",
+    "duration": 0.585,
+    "file": "birds-3.mp3"
+  },
+  "bonfire-page": {
+    "speaker": "sigurvins",
+    "text": "Lagið hennar Kollu",
+    "duration": 0.972,
+    "file": "bonfire-page.mp3"
+  },
+  "bonfire-task-1": {
+    "speaker": "arelia",
+    "text": "Sæktu tvö búnt af hreinu timbri",
+    "duration": 2.252,
+    "file": "bonfire-task-1.mp3"
+  },
+  "bonfire-task-2": {
+    "speaker": "sigurvins",
+    "text": "Með timbrið til fullorðna fólksins!",
+    "duration": 1.84,
+    "file": "bonfire-task-2.mp3"
+  },
+  "feed-page": {
+    "speaker": "una",
+    "text": "Matur handa Kollu",
+    "duration": 1.01,
+    "file": "feed-page.mp3"
+  },
+  "feed-task-2": {
+    "speaker": "una",
+    "text": "Fylltu allar þrjár jöturnar",
+    "duration": 1.65,
+    "file": "feed-task-2.mp3"
+  },
+  "feed-task-3": {
+    "speaker": "una",
+    "text": "Gefðu Kollu úr hendinni",
+    "duration": 1.325,
+    "file": "feed-task-3.mp3"
+  },
+  "haywing-approach": {
+    "speaker": "brodir",
+    "text": "Stefna á flugbrautina",
+    "duration": 1.149,
+    "file": "haywing-approach.mp3"
+  },
+  "haywing-land": {
+    "speaker": "brodir",
+    "text": "Lenda mjúklega",
+    "duration": 0.801,
+    "file": "haywing-land.mp3"
+  },
+  "haywing-ring": {
+    "speaker": "brodir",
+    "text": "Fljúga í gegnum hringinn",
+    "duration": 1.422,
+    "file": "haywing-ring.mp3"
+  },
+  "haywing-streamer": {
+    "speaker": "brodir",
+    "text": "Sleppa litræmunni",
+    "duration": 1.039,
+    "file": "haywing-streamer.mp3"
+  },
+  "lever-bridge": {
+    "speaker": "arelia",
+    "text": "Aktu yfir brúna",
+    "duration": 1.15,
+    "file": "lever-bridge.mp3"
+  },
+  "lever-cord": {
+    "speaker": "arelia",
+    "text": "Togaðu í snúruna",
+    "duration": 1.403,
+    "file": "lever-cord.mp3"
+  },
+  "lever-great": {
+    "speaker": "arelia",
+    "text": "Taktu í stóra rofann",
+    "duration": 1.284,
+    "file": "lever-great.mp3"
+  },
+  "lever-pull": {
+    "speaker": "arelia",
+    "text": "Taktu í rofann",
+    "duration": 0.815,
+    "file": "lever-pull.mp3"
+  },
+  "mow-page": {
+    "speaker": "kristjan",
+    "text": "Sláðu túnið",
+    "duration": 1.027,
+    "file": "mow-page.mp3"
+  },
+  "plane-approach": {
+    "speaker": "betty",
+    "text": "Stefna á flugbrautina",
+    "duration": 1.195,
+    "file": "plane-approach.mp3"
+  },
+  "plane-land": {
+    "speaker": "betty",
+    "text": "Lenda mjúklega",
+    "duration": 0.947,
+    "file": "plane-land.mp3"
+  },
+  "plane-mail": {
+    "speaker": "betty",
+    "text": "Sleppa póstinum",
+    "duration": 1.027,
+    "file": "plane-mail.mp3"
+  },
+  "plane-ring": {
+    "speaker": "betty",
+    "text": "Fljúga í gegnum hringinn",
+    "duration": 1.512,
+    "file": "plane-ring.mp3"
+  },
+  "rake-page": {
+    "speaker": "gudni",
+    "text": "Leggðu veg úr heyi",
+    "duration": 1.02,
+    "file": "rake-page.mp3"
+  },
+  "rake-task-1": {
+    "speaker": "gudni",
+    "text": "Rakaðu heyinu í þrjá garða",
+    "duration": 1.902,
+    "file": "rake-task-1.mp3"
+  },
+  "rally-page": {
+    "speaker": "gauja",
+    "text": "Aron ræsir!",
+    "duration": 0.799,
+    "file": "rally-page.mp3"
+  },
+  "rally-task-1": {
+    "speaker": "gudni",
+    "text": "Gegnum sjö hlið!",
+    "duration": 1.012,
+    "file": "rally-task-1.mp3"
+  },
+  "rubbish-page": {
+    "speaker": "betty",
+    "text": "Finndu rétta pokann",
+    "duration": 1.211,
+    "file": "rubbish-page.mp3"
+  },
+  "rubbish-task-1": {
+    "speaker": "betty",
+    "text": "Sæktu pokana í Sæbólsvík",
+    "duration": 1.707,
+    "file": "rubbish-task-1.mp3"
+  },
+  "sheep-page": {
+    "speaker": "arelia",
+    "text": "Yfir lækinn",
+    "duration": 0.829,
+    "file": "sheep-page.mp3"
+  },
+  "sheep-task-1": {
+    "speaker": "arelia",
+    "text": "Sæktu kindurnar þrjár",
+    "duration": 1.612,
+    "file": "sheep-task-1.mp3"
+  },
+  "snowmobile-page": {
+    "speaker": "gauja",
+    "text": "Stökktu gegnum fimm hlið",
+    "duration": 1.51,
+    "file": "snowmobile-page.mp3"
+  },
+  "wrap-page": {
+    "speaker": "brodir",
+    "text": "Pakkaðu inn handa Kollu",
+    "duration": 1.292,
+    "file": "wrap-page.mp3"
+  },
+  "wrap-task-1": {
+    "speaker": "brodir",
+    "text": "Pakkaðu inn þremur heyrúllum",
+    "duration": 1.507,
+    "file": "wrap-task-1.mp3"
+  }
+}

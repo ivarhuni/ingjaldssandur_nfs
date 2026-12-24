@@ -32,7 +32,7 @@ test('without files everything keeps its old look and nothing asks the graphics 
   assert.equal(dressGround(plain, 'gravel-loose').onBeforeCompile, before)
   const steel = libraryMaterial('galvanised', { color: '#ffffff' })
   assert.equal(steel.map, null)
-  assert.equal(libraryMaterial('chipped', { paint: '#14233b' }).color.getHexString(), '14233b')
+  assert.equal(libraryMaterial('corrugated', { paint: '#14233b' }).color.getHexString(), '14233b')
 })
 test('the shader names every layer', () => {
   grounds.forEach((id, i) => assert(groundGLSL.includes('#define GROUND_' + id.toUpperCase().replace(/-/g, '_') + ' ' + i + '\n')))

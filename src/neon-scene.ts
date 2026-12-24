@@ -2,7 +2,7 @@ import { MathUtils, Vector3, type Group, type Object3D } from 'three'
 import { bridge, deckHalfLength } from './descent'
 import type { FieldContext, FieldMode } from './field'
 import { neonSign } from './neon-art'
-import { holdTime, leverModel, leverPlay, LeverPlay, LeverSparks, type LeverEvent, type LeverKind } from './neon-lever'
+import { leverModel, leverPlay, LeverPlay, LeverSparks, type LeverEvent, type LeverKind } from './neon-lever'
 import { allNeon, hallWave, neon, neonHex, neonSite, neonWave, stormBlackout, waveLength, waveStep, type NeonPlace } from './neon-save'
 import { strikeLength, type NeonSigns } from './neon-signs'
 import { makeStoryActors } from './story-actors'
@@ -84,6 +84,7 @@ export class NeonScene implements FieldMode {
   private lift=0
   private reach=0
   private finished=false
+  private asked=false
 
   // When s09-end is installed, the hold cues the film and its rope team
   // throws the switch. Standalone play still performs the whole wave.
@@ -149,6 +150,10 @@ export class NeonScene implements FieldMode {
       this.hud.update(this.play,true)
       this.draw(dt)
       return
+    }
+    if(!this.asked) {
+      this.asked=true
+      this.ctx.say?.(leverVoice(this.place))
     }
     if(this.storm && !this.play.thrown)neon.show(allNeon('off'))
     const events=this.crossing?this.cross(dt,pedals):this.play.update(dt,pedals)
@@ -390,4 +395,5 @@ class LeverHud {
   flash(motion:boolean) { if(motion)this.shade.dataset.on='' }
   dispose() { this.root.remove() }
 }
-export const leverSeconds=holdTime
+/** The recording of the one thing to do here, the words beside the sign. */
+export const leverVoice=(place:NeonPlace)=>'lever-'+(place==='bridge'?'bridge':place==='alfadalur'?'cord':place==='gudnabud'?'great':'pull')

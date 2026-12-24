@@ -1,0 +1,38 @@
+{
+  "plough-b2": {
+    "speaker": "betty",
+    "text": "Enginn kemst til mín! Getið þið rutt veginn? Skipti.",
+    "duration": 3.707,
+    "file": "plough-b2.mp3"
+  },
+  "plough-c1": {
+    "speaker": "kristjan",
+    "text": "Í gegn! Áfram með ykkur.",
+    "duration": 2.024,
+    "file": "plough-c1.mp3"
+  },
+  "plough-g1": {
+    "speaker": "gauja",
+    "text": "Krakkarnir bjuggu til snjókeilur handa ykkur. Keyrið bara í gegn!",
+    "duration": 3.595,
+    "file": "plough-g1.mp3"
+  },
+  "plough-ok": {
+    "speaker": "betty",
+    "text": "Takk, elskurnar. Ég bíð inni með kakóið.",
+    "duration": 2.874,
+    "file": "plough-ok.mp3"
+  },
+  "plough-w1": {
+    "speaker": "betty",
+    "text": "Þið komust! Nú kveiki ég.",
+    "duration": 2.39,
+    "file": "plough-w1.mp3"
+  },
+  "plough-w2": {
+    "speaker": "betty",
+    "text": "Sjáið þið ljósin? Nú rata allir heim.",
+    "duration": 3.172,
+    "file": "plough-w2.mp3"
+  }
+}

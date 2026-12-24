@@ -16,8 +16,12 @@ export const throwsPerTurn=2
 export const baseline=3.65
 export const blockWidth=.36
 export const batonRadius=.085
-/** Where the hand that throws holds the stick, on our side. The neighbours' is the same place seen from theirs. */
+/** Where the hand that throws holds the stick, on our side. */
 export const hand={x:-.6,y:.95,z:4.58} as const
+/** And theirs. Their captain stands between two blocks, so that his boots and the grass round them are seen. */
+export const theirHand={x:1.43,y:.95,z:-4.78} as const
+/** Seconds of looking after a stick has come down, never twice the same: a held key must not knock in a beat. */
+export const looks=[1.25,.95,1.55,1.1,1.4] as const
 /** Seconds the fallen blocks take to stand up again before the next match. */
 export const rising=.6
 export const kubbKey='sandur.kubb.v1'
@@ -27,7 +31,9 @@ type KubbPhase='intro'|'drive'|'outro'|'done'
 type Controls=Pick<Drive,'throttle'|'item'>&Partial<Pick<Drive,'steer'>>
 export type Throw = {
   home:boolean, lane:number, x:number, z:number, fromX:number, fromZ:number,
-  time:number, age:number, hit:boolean
+  time:number, age:number, hit:boolean,
+  /** Seconds from the landing until the next stick is there. */
+  look:number
 }
 
 const pending=new WeakMap<StoragePort,KubbSave>()
@@ -71,6 +77,7 @@ export class KubbMatch {
   elapsed=0
   private time=0
   private rivalThrows=0
+  private thrown=0
   private misses=0
   private inRow=0
   private item=false
@@ -144,8 +151,8 @@ export class KubbMatch {
   }
   private throw(offset:number) {
     const {targetX,targetZ,lane,home}=this
-    this.shot={home,lane,x:targetX+offset,z:targetZ,fromX:home?hand.x:-hand.x,fromZ:home?hand.z:-hand.z,
-      time:lane===king?.62:.82,age:0,hit:Math.abs(offset)<=this.tolerance}
+    this.shot={home,lane,x:targetX+offset,z:targetZ,fromX:(home?hand:theirHand).x,fromZ:(home?hand:theirHand).z,
+      time:lane===king?.62:.82,age:0,hit:Math.abs(offset)<=this.tolerance,look:looks[this.thrown++%looks.length]}
   }
   private finishThrow(shot:Throw) {
     if(shot.hit && shot.lane===king) {
@@ -186,7 +193,7 @@ export class KubbMatch {
           else {this.misses++;this.inRow++}
         }
       }
-      if(shot.age>=shot.time+.62)this.finishThrow(shot)
+      if(shot.age>=shot.time+shot.look)this.finishThrow(shot)
       return
     }
 

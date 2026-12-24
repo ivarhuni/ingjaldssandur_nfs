@@ -64,7 +64,7 @@ The owner ruled on 16 December 2026 that only account and machine details stay p
 - credentials, tokens, keys and login state, by content and by file name
 - the raw reference recordings and photos used to make assets that never ship in the game
 
-Everything the private game ships goes public, including the synthetic family voices, films, names and the 24 songs.
+Everything the private game ships goes public, including the synthetic family voices, films, names and the twelve songs.
 
 The audit (`public_snapshot.py audit`) fails on any such detail in the exported tree. That covers file and folder names, text files, the bytes of binary files and the UTF-16 text inside them, the members of ZIP, tar, gzip, bzip2, xz and zstd files, decompressed Blender files, image and media metadata, the text chunks of images (PNG `zTXt` and `iTXt` inflated), the cover pictures attached to audio files, which get the photo checks, and the bytes of audio and video files. Email addresses on internationalised domains count too. It refuses 7z and RAR files, which it cannot open. It also checks every address that appears in the private Git history. It fails as well on raw source formats such as WAV, Opus, AAC, MOV, HEIC and PSD, on media inside `refs/` or `references/` folders, on photos whose EXIF names a camera (Make, Model or Artist) or a place, on `.DS_Store` and other desktop folder metadata, and on anything under `.github/`.
 

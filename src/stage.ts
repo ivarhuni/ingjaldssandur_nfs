@@ -1,5 +1,5 @@
 import { makeJumpPose, stuntFrame } from './stunt-pose'
-import { directCamera, landingLift, makeLens, makeRide, rideAt, type Lens, type Ride } from './set-piece-director'
+import { directCamera, flownHigh, landingLift, makeLens, makeRide, rideAt, type Lens, type Ride } from './set-piece-director'
 import { PieceThumps } from './set-piece-cues'
 import type { Prizes, stuntCourse } from './stunt-course'
 import { activateGraphics, activeGraphics, drawingScale, graphics, holdGraphics } from './graphics'
@@ -14,6 +14,7 @@ import { takeFocus, type Focus } from './focus'
 import { takeShade } from './close-shade'
 import { FieldLights } from './field-lights'
 import { FrameList, shareFrameLists } from './frame-list'
+import { sunDepth } from './sun-depth'
 import { CarCasters } from './car-casters'
 import { drawLast, solidOrder } from './draw-order'
 import { FieldBales } from './field-bales'
@@ -28,7 +29,7 @@ import { terrainFor } from './terrain-height'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { cars, hasTallCab, isTractor, makeTune } from './cars'
 import { gridVapour } from './grid-vapour'
-import { GridDetail, blocksDriver } from './grid-detail'
+import { GridDetail, blocksDriver, keptByLens } from './grid-detail'
 import { prepareItemAtlas } from './item-blasts'
 import { finishBeforeDelete, KeptPrograms, logFailedLinksOnly } from './kept-programs'
 import { flatFromFirstCorner } from './first-corner'
@@ -37,6 +38,7 @@ import { RivalDraft } from './rival-draft'
 import { stockRivals } from './rival-store'
 import { dispose } from './scene-assets'
 import { Valleys, type Valley, type ValleyPlan } from './valley'
+import { homeFilm } from './show/camera-moves'
 import type { Director } from './show/director'
 import { ShowArt } from './show/show-art'
 import { packRpm } from './show/pack-revs'
@@ -47,7 +49,7 @@ import { auroraRace } from './aurora-race'
 import { festoon } from './festoon'
 import { raceGlows } from './race-glows'
 import { dressForLamps } from './night-surfaces'
-import { aimHeadlights, headlightsOff, lampPower, MainBeam, setNight } from './vehicle-light'
+import { aimHeadlights, headlightsOff, lampPower, MainBeam, setNight, shadeHeadlights } from './vehicle-light'
 import { buildOf, GarageAhead, link, order, ring } from './garage-ready'
 import { makeVehicle, vehicleSteps } from './vehicle'
 import { Cockpit, type CockpitFrame } from './cockpit'
@@ -79,7 +81,7 @@ import { SpeedStreaks } from './speed-streaks'
 import { WetAir } from './wet-air'
 import { SnowAir } from './snow-air'
 import { lightVolumes, volumes } from './volume-atlas'
-import { hangMaterials } from './material-library'
+import { groundUniforms, hangMaterials, materialsReady } from './material-library'
 import { SplitStencil, SplitViews } from './split-views'
 import { halves, seam, splitTune, type SplitChoice } from './split-layout'
 import { fieldLens } from './story-impacts'
@@ -250,6 +252,7 @@ export class Stage {
   // The cabins of the cars that people drive here, one per seat.
   private cockpits:(Cockpit|undefined)[]=[]
   private meadow?:Meadow
+  private dug?:unknown
   /** The animals of this valley. */
   life?:Wildlife
   private cabinNight=0
@@ -290,14 +293,13 @@ export class Stage {
   private streaks?:SpeedStreaks|WetAir|SnowAir
   private split?:SplitViews
   private showStencil=false
-  // What moved since the last frame, for the blur of the open shutter. Created
-  // on first draw, as the trauma above is.
+  // Where a lens's own car is in the picture, and what an open shutter in the
+  // photo mode sees move. Created on first draw, as the trauma above is.
   private lensMotion?:CameraMotion
   private eyes?:Eye[]
   private fieldEyes?:T.PerspectiveCamera[]
   /** What the lens leaves soft, in the garage and in photographs. A film asks for its own (focus.ts), a race never does. */
   focus?:Focus
-  private get shutterLimited() { return this.adaptive?.shutterLimited ?? false }
   private ratio = 1
   private desiredRatio = 1
   private resizeCount = 0
@@ -335,7 +337,7 @@ export class Stage {
     finishBeforeDelete(r.getContext())
     flatFromFirstCorner(r)
     r.toneMapping = sceneToneMapping
-    shareFrameLists(r)
+    shareFrameLists(r, sunDepth)
     r.setOpaqueSort(solidOrder(r.properties))
     r.domElement.setAttribute('aria-hidden','true')
     host.appendChild(r.domElement)
@@ -528,6 +530,7 @@ export class Stage {
       void hangMaterials(this.canvas)
       this.applyGraphics()
       this.mode = 'garage'
+      this.programs?.settle()
       this.host.hidden = false
       this.view.clearViewOffset()
       setGrade()
@@ -627,8 +630,7 @@ export class Stage {
   }
   // The film director also places the active stage camera directly.
   // Give those takes the same resolve and colour path as a playable race.
-  // seconds is how long the shutter stays open: 0 for a still.
-  renderView(dt=0,seconds=0,prime=false) {
+  renderView(dt=0,prime=false) {
     if(!prime) this.lookAround(0,this.view)
     this.barn?.prepare(this.canvas,this.scene,this.view,dt)
     this.grid?.glow?.update(this.view)
@@ -641,12 +643,11 @@ export class Stage {
     const pan=prime ? undefined : this.director?.pan
     this.multisample.draw(this.scene,this.view,this.aa,()=>prime ? motion.still(0,this.view,this.vehicles)
       : pan ? motion.expose(0,this.view,pan,this.vehicles)
-      : motion.measure(0,this.view,dt,seconds,this.vehicles),this.useSplitStencil,takeFocus() ?? this.focus)
-    motion.settle()
+      : motion.measure(0,this.view,this.vehicles),this.useSplitStencil || !!this.dug && this.dug===this.valley,takeFocus() ?? this.focus)
   }
   // Everybody else's lamps, seen from above, for the picture that comes next.
   private lightRoad(lens:T.Camera,seat:0|1) {
-    if((this.valley || this.fieldView) && this.beams[0].parent) lampField.prepare(this.canvas,lens,this.vehicles,this.vehicles[seat],this.beams[0].intensity)
+    if((this.valley || this.fieldView) && this.beams[0].parent) lampField.prepare(this.canvas,lens,this.vehicles,this.vehicles[seat],this.beams[0].intensity*(this.director?.glare ?? 1))
   }
   // Real lacquer mirrors what stands round its car (lacquer.ts). The one
   // nearest the lens has the say, until another is clearly nearer.
@@ -776,6 +777,7 @@ export class Stage {
     void hangMaterials(this.canvas)
     this.applyGraphics()
     this.mode = mode
+    if(mode==='tour') this.programs?.settle()
     this.host.hidden = false
     this.view.clearViewOffset()
     this.scene.background = null
@@ -871,6 +873,14 @@ export class Stage {
     this.tourTrack=track
     this.shadows!.prepare(this.scene)
   }
+  /** The gravel, the grass and the rock are on the card: for whoever opens with a picture of them. After the first time in a visit it takes no time. */
+  async dressed() {
+    activateGraphics(this.p)
+    void hangMaterials(this.canvas)
+    // The first who reads them has them unpacked.
+    void groundUniforms.groundColour
+    await materialsReady()
+  }
   field(track:Track, light:SkyLight, rivals=false, winter=this.p.winter) {
     this.landscape(track,light,'field',rivals,winter)
     this.fieldView=new FieldLights()
@@ -932,6 +942,12 @@ export class Stage {
     if(!this.fieldView || !this.fieldSky || this.vehicles.includes(car)) return
     this.finishVehicle(car,this.fieldSky)
     this.vehicles.push(car)
+  }
+  // Ground that is dug up (earth-site.ts): no grass over the instances of this
+  // mesh, and a stencil in the picture, which the old surface is cut out with.
+  dugUp(node:T.InstancedMesh) {
+    this.dug=this.valley
+    this.meadow?.clear(node)
   }
   /** Things a mission has put on the meadow: no grass grows through them. */
   stand(things:readonly T.Object3D[]) {this.meadow?.stand(things)}
@@ -1485,7 +1501,6 @@ export class Stage {
     } finally {
       split.unlock(this.canvas)
       this.multisample.close(whole ? eyes : [],split.seam(this.canvas))
-      motion.settle()
       split.release()
       split.end(this.canvas)
       if(bench) {
@@ -1563,22 +1578,28 @@ export class Stage {
       this.view.updateProjectionMatrix()
     }
   }
+  /** The picture that has just been drawn, on a canvas that keeps it. Later in the frame it is gone. */
+  keep(picture=document.createElement('canvas')) {
+    const source=this.canvas.domElement
+    if(picture.width!==source.width || picture.height!==source.height) {
+      picture.width=source.width
+      picture.height=source.height
+    }
+    picture.getContext('2d')!.drawImage(source,0,0)
+    return picture
+  }
   /** This moment once more on a canvas of its own, that many pixels wide if the machine can. */
   develop(race:SceneState,wide:number) {
     const gl=this.canvas.getContext(), most=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number,this.canvas.capabilities.maxTextureSize)
     const long=Math.max(window.innerWidth,window.innerHeight), ratio=Math.max(this.ratio,Math.min(wide,most)/long)
-    const picture=document.createElement('canvas'), source=this.canvas.domElement
     try {
       if(ratio!==this.ratio) this.canvas.setPixelRatio(ratio)
       this.drawShow(race,0)
-      picture.width=source.width
-      picture.height=source.height
-      picture.getContext('2d')!.drawImage(source,0,0)
+      return this.keep()
     } finally {
       if(ratio!==this.ratio) this.canvas.setPixelRatio(this.ratio)
       this.drawShow(race,0)
     }
-    return picture
   }
   // mode: 'own' draws this seat's picture; in a merged dynamic frame 'quiet'
   // runs seat one's set-up without a render and 'pair' draws the one picture.
@@ -1596,6 +1617,8 @@ export class Stage {
     const sceneDistance=director ? director.station : pair ? split!.rearDistance : player.distance
     // 1 split, 0 merged; the blend towards the shared camera runs below 1.
     const blend=split?.live ? split.w : 1
+    // Whoever is home before the other one sees his own film in his own half.
+    const home=!!split && !prime && replay===undefined && mode==='own' && blend===1 && player.finished!==null && this.p.motion
     const cam = seat ? split!.camera : this.view
     // The second lens resamples position-dependent scenery at the same
     // instant. Only the first pass advances shared animation clocks.
@@ -1611,10 +1634,10 @@ export class Stage {
     // The horizon stays level: a ring is seen from its side, and the driver
     // takes the seat again below it. A car without a cabin of its own keeps the
     // low view instead.
-    const cabin = replay===undefined && !director && this.p.camera===3 && mode==='own' && !loop && !(split?.live && blend<1) ? this.cockpits?.[seat] : undefined
+    const cabin = !home && replay===undefined && !director && this.p.camera===3 && mode==='own' && !loop && !(split?.live && blend<1) ? this.cockpits?.[seat] : undefined
     // The other driver of a split screen stays in his seat while this one's picture is drawn.
     this.cockpits?.forEach((room,i)=>room?.show(!!cabin && i===seat,i!==seat))
-    const bumper = replay===undefined && !director && !cabin && this.p.camera>=2 && !ride.chase
+    const bumper = !home && replay===undefined && !director && !cabin && this.p.camera>=2 && !ride.chase
     const inside = bumper || !!cabin
     let lift=seat ? split!.lift : 0, pitch=seat ? split!.pitch : 0
     const live=seat ? split!.second : replay===undefined ? this.liveRace : undefined
@@ -1781,7 +1804,6 @@ export class Stage {
     const reach = circuitBumper ? Math.min(1.73,player.halfLength-.5) : 1.73
     const rider = circuitBumper && player.car.id==='motorbike'
     const back = bumper ? -reach : follow-intro*.75+chase.back
-    const rover = player.car.id==='rover' || player.car.id==='toggi'
     // The arcade bumper view sits just above the helmet crown. At close
     // contact the wagon stays in the lower frame with the road above it.
     const height = bumper ? (rider ? 1.70 : 1.2) : rig.height+chase.height
@@ -1811,7 +1833,7 @@ export class Stage {
         const farther=track.at(player.distance+ChaseRig.reach(player.speed),this.farther ??= makeTrackFrame())
         rig.place(dt,{r:player,track,here:driver,far:farther,attitude:this.attitudes![seat],boost:player.boost||!!race.itemBoost,perfect:(live?.perfect ?? 0)>0,lift,
           impact:race.impact,impactSide:live?.impactSide ?? 0,aspect:cam.aspect,wide,running:race.countdown<=0,
-          carry:live?.items?.player?.held ? 1 : 0,heath:heath.share},spot,cam.position,target,this.shot ??= {fov:59,roll:0})
+          carry:live?.items?.player?.held ? 1 : 0,heath:heath.share,ramp:!!ride.spec,high:flownHigh(ride)},spot,cam.position,target,this.shot ??= {fov:59,roll:0})
         cam.position.addScaledVector(f,.75*intro).addScaledVector(right,-1.36*intro)
         cam.position.y-=.3*intro
         cam.fov=this.shot.fov
@@ -1889,8 +1911,23 @@ export class Stage {
     cam.fov+=trauma.fov
     // Rings and glides keep a level horizon. The bumper lens sits close to the nose.
     trauma.apply(cam,ride.level ? 0 : 1,(cabin ? .32 : loop ? .5 : bumper ? .4 : 1)*(split?.live ? splitTune.shake+(1-splitTune.shake)*blend : 1))
+    if(this.roadLights) this.roadLights.glare.value=1
+    if(home) {
+      const eye=cam.position, target=this.aim, side=player.lateral>0 ? -1 : 1
+      cam.fov=homeFilm(player,side,time-player.finished!,cam.aspect,eye,target)
+      for(const p of [eye,target]) {
+        const {x,y,z}=p
+        p.copy(here).addScaledVector(right,x).addScaledVector(f,-z)
+        p.y+=y
+      }
+      eye.y=Math.max(eye.y,terrainFor(track).height(eye.x,eye.z)+.35)
+      cam.lookAt(target)
+    }
     if(director) {
       director.aim(cam,dt)
+      const {glare=1}=director
+      shadeHeadlights(glare)
+      if(this.roadLights) this.roadLights.glare.value=glare
       // The cars nearest this lens are the ones drawn in full.
       const close=this.grid?.follow(this.vehicles,cam.position) ?? this.vehicles
       this.roadLights?.update(close)
@@ -1900,7 +1937,7 @@ export class Stage {
     if(!seat && mode!=='pair') this.show?.update(elapsed,cam,race,this.vehicles,this.canvas.domElement.height,this.p.motion)
     // Streaks follow speed and the settled boost, never in a replay or a
     // shader warm-up. Each lens advances its own phase at its driver's level.
-    let streak=replay===undefined && !prime && !cabin && !director ? Math.max(chase.boost,T.MathUtils.smoothstep(player.speed,40,60)) : 0
+    let streak=replay===undefined && !prime && !cabin && !director && !home ? Math.max(chase.boost,T.MathUtils.smoothstep(player.speed,40,60)) : 0
     if(split) split.streaks[seat]=streak
     // One picture shows the streaks once, a little softer than the faster seat's.
     if(pair) streak=splitTune.streaks*Math.max(split!.streaks[0],streak)
@@ -1941,19 +1978,22 @@ export class Stage {
         // Never hide a player's car while the two views share or blend.
         if(i===seat || ((pair || blend<1) && i<2))continue
         const {root}=this.vehicles[i]
-        const model=race.racers[seat && i===0 ? 1 : i].car
+        if(!root.visible)continue
+        const racer=race.racers[seat && i===0 ? 1 : i], model=racer.car
         const tall=hasTallCab(model)||model.id==='rover'
-        if(root.visible && (blocksDriver(cam.position,focus,root.position,tall) || (partner && blocksDriver(cam.position,partner,root.position,tall)))) {
-          for(const part of [root,this.powers?.carriedBy?.(root)]) if(part) {
-            part.visible=false
-            this.obstructing.push(part)
-          }
+        const stands=blocksDriver(cam.position,focus,root.position,tall) || (partner && blocksDriver(cam.position,partner,root.position,tall))
+        // A car beside the lens dissolves before its wheel fills a corner of the picture.
+        const kept=stands ? 0 : keptByLens(cam.position,root,racer.halfWidth,racer.halfLength,tall)
+        if(!(kept<1))continue
+        const thin=kept>0 && this.grid?.fade(this.vehicles[i],kept)
+        for(const part of [thin ? undefined : root,this.powers?.carriedBy?.(root)]) if(part) {
+          part.visible=false
+          this.obstructing.push(part)
         }
       }
     }
     // The owner's word, 24 December 2026: no smear. Driving, replays and the end
     // of a race are sharp in every frame. Only the photo mode opens its shutter.
-    const seconds=0
     try {
       cabin?.shine(this.canvas,this.scene)
       if(mode==='quiet') {
@@ -1972,19 +2012,20 @@ export class Stage {
         stepSea(this.canvas,cam,this.world,seat)
         this.surroundings?.[seat]?.show()
         this.canvas.render(this.scene,cam)
-        this.eyes!.push({camera:cam,x,y,w,h,seat,moving:this.lensMotion!.measure(seat,cam,dt,seconds,this.vehicles)})
+        this.eyes!.push({camera:cam,x,y,w,h,seat,moving:this.lensMotion!.measure(seat,cam,this.vehicles)})
       } else {
         if(!prime && cabin) {
           const mirror=()=>cabin.reflect(this.canvas,this.scene,this.vehicles[seat].root)
           if(this.meadow) this.meadow.without(mirror)
           else mirror()
         }
-        this.renderView(dt,seconds,prime)
+        this.renderView(dt,prime)
       }
     } finally {
       // Restore photo mode, replays and the starting grid even on GPU loss.
       for(const root of this.obstructing)root.visible=true
       this.obstructing.length=0
+      this.grid?.whole()
       cabin?.rise()
     }
     return flightNote

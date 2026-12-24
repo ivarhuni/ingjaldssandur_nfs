@@ -50,6 +50,14 @@ test('a child can collect every plate with story alone, once per distinct chapte
   assert.deepEqual(family(first.data).styles(),plateStyles)
 })
 
+test('a race puts its plate in the workshop, and no present lies over the board',()=>{
+  const session=family()
+  for(const id of ['brekka','saebol','airport']) session.awardFinish(id,false,true)
+  assert.deepEqual(session.styles(),[...free,'aurora','glacier','turbo'])
+  assert.equal(session.writes,3)
+  assert.equal(session.notices.length,0)
+})
+
 test('track, Cup retry, handoff and reload all share one stamp for the same location',()=>{
   const session=family()
   for(const id of ['roam','unknown','constructor','__proto__']) session.awardFinish(id,true)

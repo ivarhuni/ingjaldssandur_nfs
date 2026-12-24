@@ -91,16 +91,10 @@ function hiss(out:Float32Array,rate:number,level:number,seed:number,swell=(_t:nu
   }
 }
 
-/** The dial swept onto 62,4: a whistle sliding down through a wisp of hiss. */
+/** The dial swept onto 62,4: a wisp of hiss that closes. No whistle. */
 export function renderTune(rate:number) {
   const seconds=.5, out=new Float32Array(Math.round(seconds*rate))
   hiss(out,rate,.07,62,t=>Math.sin(Math.PI*Math.min(1,t/seconds)))
-  let phase=0
-  for(let i=0;i<out.length;i++) {
-    const t=i/rate, u=t/seconds
-    phase+=2*Math.PI*(2600-1700*u)/rate
-    out[i]+=.045*Math.sin(Math.PI*u)**2*Math.sin(phase)
-  }
   return band(out,rate)
 }
 

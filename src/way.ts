@@ -95,6 +95,8 @@ export class WayFinder {
   private ashore=0
   private behind=0
   private there=false
+  /** No way yet: the very first is thought out at once, every later one a little in each frame. */
+  private fresh=true
   /** Free play: he has other plans. */
   private alone=false
   /** Metres still to go along the way. */
@@ -252,6 +254,7 @@ export class WayFinder {
   }
   private take(way:Way) {
     this.way=way
+    this.fresh=false
     this.end=way.length
     this.index=this.along=this.off=this.lost=0
   }
@@ -305,7 +308,7 @@ export class WayFinder {
       if(jumped)this.index=-1
     } else if(jumped&&this.way)this.plan(me)
     if(!this.way&&!this.work)this.plan(me)
-    this.think(jumped||!this.way&&!this.light)
+    this.think(jumped||this.fresh)
     if(!this.way) {
       this.remaining=far
       return

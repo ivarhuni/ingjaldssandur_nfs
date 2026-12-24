@@ -108,7 +108,7 @@ export class Sheep {
   }
 }
 
-export interface Members { count?: number; seed?: number; lambs?: number; rams?: number; groups?: readonly { x: number; z: number; count: number; spread?: number }[] }
+export interface Members { count?: number; seed?: number; lambs?: number; rams?: number; /** The coat of each, by its number, instead of a drawn one. */ coats?: readonly string[]; groups?: readonly { x: number; z: number; count: number; spread?: number }[] }
 // More than half are white, as in the valley.
 const colours = ['white', 'clean', 'white', 'clean', 'grey', 'white', 'clean', 'black', 'brown', 'badger', 'mouflon', 'white', 'piedBrown', 'hooded', 'darkMouflon', 'white', 'clean', 'black', 'white', 'clean']
 /** Some have a blaze and white socks. */
@@ -142,14 +142,14 @@ export class Flock {
   private readonly scare: Float64Array
   private readonly note: Float64Array
 
-  constructor(readonly land: Ground2, { count = 80, seed = 7, lambs = .34, rams = 1, groups }: Members = {}) {
+  constructor(readonly land: Ground2, { count = 80, seed = 7, lambs = .34, rams = 1, coats, groups }: Members = {}) {
     const random = this.random = lots(seed), young = Math.round(count * lambs)
     for (let i = 0; i < count; i++) {
       // The leader is the first, the rams come next. Every lamb keeps to one ewe.
       const kind: Kind = i === 0 ? 'leader' : i <= rams ? 'ram' : i >= count - young ? 'lamb' : 'ewe'
       const friend = kind === 'lamb' ? 1 + rams + (i - (count - young)) % Math.max(1, count - young - rams - 1) : kind === 'ewe' ? clamp(i ^ 1, 1, count - 1) : i
       const drawn = colours[Math.floor(random() * colours.length)], more = kinds[drawn]
-      const coat = kind === 'leader' ? 'badger' : kind === 'ram' ? 'clean' : more ? more[i % more.length] : drawn
+      const coat = coats?.[i] ?? (kind === 'leader' ? 'badger' : kind === 'ram' ? 'clean' : more ? more[i % more.length] : drawn)
       this.sheep.push(new Sheep(i, kind, friend, random(), coat))
     }
     this.fx = new Float64Array(count)
@@ -472,7 +472,8 @@ export class Flock {
         if (s.alone > 9 && far > 8) { most = 3.4; wantX = (middle.x - s.x) / far * 3.4; wantZ = (middle.z - s.z) / far * 3.4; s.act = 'go' }
       }
     }
-    const far = Math.hypot(middle.x - s.x, middle.z - s.z), wide = Math.max(9, middle.r * 1.7 + 3)
+    // It is home when it is among them again, not when they happen to pass by.
+    const far = Math.hypot(middle.x - s.x, middle.z - s.z), wide = Math.max(8.5, middle.r + 2)
     if (s.astray && s.bolt <= 0 && far < wide) { s.astray = false; s.alone = 0; this.tell('back', s.id) }
     // Nobody is ever lost: the farther off, the more it wants to be with the others, also when all is quiet.
     const snug = 6 + 1.25 * Math.sqrt(middle.n)

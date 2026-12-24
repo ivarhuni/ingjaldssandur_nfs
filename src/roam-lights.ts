@@ -36,6 +36,13 @@ export function dippedBeams(ctx:FieldContext){
     toneMapped:false,depthWrite:false,opacity:ctx.light==='aurora'?.54:ctx.light==='rain'?.27:.14
   }))
   pool.material.forceSinglePass=true
+  // The grid is coarser than the snow: where a bank rises between two of its points the
+  // light would sink into it and leave a ragged dark hole. It keeps its place in the
+  // picture and is only tested a little nearer to the lens.
+  pool.material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n  gl_Position=projectionMatrix*vec4(mvPosition.xyz*.95,1.);')
+  }
   pool.name='Free Roam · dipped beams'
   pool.frustumCulled=false
   ctx.root.add(pool)

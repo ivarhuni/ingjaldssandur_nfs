@@ -282,7 +282,10 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
   material.customProgramCacheKey=()=>key
   if(detailed) material.userData.rivalPanels=true
   if(tractor) material.userData.tractorPanels=true
+  // 1 is a whole car. Close to the lens it dissolves in fine grain (GridDetail.fade).
+  const kept=material.userData.kept={value:1}
   material.onBeforeCompile=shader=>{
+    shader.uniforms.rivalKept=kept
     if(tractor) {
       const tail=car.root.getObjectByName('Brake lights')
       if(tail instanceof T.Mesh) {
@@ -341,6 +344,7 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
     `)
     shader.fragmentShader=`
       varying float signalKind;
+      uniform float rivalKept;
       #ifdef RIVAL_PANELS
         uniform vec3 rivalStop, rivalRunning;
       #else
@@ -359,6 +363,7 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
       #endif
     `+shader.fragmentShader
       .replace('#include <map_fragment>',`
+        if(rivalKept<1. && fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=rivalKept) discard;
         #ifdef RIVAL_PANELS
           if(signalKind>1.5) diffuseColor.rgb=signalKind>2.5 ? rivalRunning : rivalStop;
         #endif
@@ -576,6 +581,26 @@ export class GridDetail {
     return this.nearby
   }
 
+  private readonly faded:{entry:Entry,close:boolean}[]=[]
+  /** This lens stands almost inside that car: it is drawn as one body that lets the road through. */
+  fade(car:VehicleModel,kept:number) {
+    const entry=this.entries.find(e=>e.car===car)
+    if(!entry)return false
+    this.faded.push({entry,close:entry.close.visible})
+    entry.close.visible=false
+    entry.distant.visible=true
+    ;(entry.distant.material as T.Material).userData.kept.value=kept
+    return true
+  }
+  /** After the picture: every car is whole again. */
+  whole() {
+    for(const {entry,close} of this.faded.splice(0)) {
+      entry.close.visible=close
+      entry.distant.visible=!close
+      ;(entry.distant.material as T.Material).userData.kept.value=1
+    }
+  }
+
   lineUp(vehicles:readonly VehicleModel[]) {
     this.outlets.length=this.seats.length=this.launch.racers.length=0
     for(const car of this.nearby) {
@@ -593,6 +618,19 @@ export class GridDetail {
     for(let i=0;i<this.seats.length;i++) state.racers[i]=frame.racers[this.seats[i]]
     return state
   }
+}
+
+/** Metres between the lens and a rival's body: gone, and whole again. */
+export const lensGap={gone:1.6,whole:2.6} as const
+const inside=new T.Vector3(), turned=new T.Quaternion()
+/** How much of a rival is left for a lens this near: 0 to 1. */
+export function keptByLens(eye:T.Vector3,root:T.Object3D,halfWidth:number,halfLength:number,tall:boolean) {
+  inside.copy(eye).sub(root.position)
+  if(inside.lengthSq()>64)return 1
+  inside.applyQuaternion(turned.copy(root.quaternion).invert())
+  const x=Math.max(0,Math.abs(inside.x)-halfWidth), z=Math.max(0,Math.abs(inside.z)-halfLength)
+  const y=Math.max(0,-inside.y,inside.y-(tall?2.7:1.5))
+  return T.MathUtils.smoothstep(Math.hypot(x,y,z),lensGap.gone,lensGap.whole)
 }
 
 // In the chase view the lens can sit *inside* a car following close

@@ -3,7 +3,7 @@ import { tr } from './i18n'
 import { handset, hostCall } from './handset'
 import { storyPortrait } from './story-portraits'
 import { storyCast, type StoryLine } from './story-book'
-import { christmasStops, readChristmas, type ChristmasDrive } from './christmas-drive'
+import { christmasStops, held, readChristmas, type ChristmasDrive } from './christmas-drive'
 import { wayKey } from './trailride-hud'
 
 export const christmasTitle=()=>tr('Christmas Lights','Jólaljós')
@@ -189,7 +189,7 @@ export class ChristmasHud {
     }
     // At a house the held key lights the bulbs, on the road it drives.
     const game=phase==='game'
-    this.key(dt,game?throttle>.5:Math.abs(speed)>1,play.arrival>0,phase==='drive'||game)
+    this.key(dt,game?throttle>held:Math.abs(speed)>1,play.arrival>0,phase==='drive'||game)
   }
 
   dispose(){this.root.remove()}

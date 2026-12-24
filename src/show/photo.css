@@ -19,6 +19,7 @@
 .photo-place small {font:700 1.9vh/1 var(--display);margin-top:.6vh;opacity:.75}
 .photo-keys {position:absolute;right:var(--pad,4vh);top:4.4vh;display:grid;grid-template-columns:auto;gap:1.3vh;justify-items:end;filter:drop-shadow(0 .2vh .9vh #000b)}
 .photo-keys > * {display:flex;align-items:center;gap:1.1vh}
+.photo-keys > [hidden] {display:none}
 .photo-keys svg {width:4.4vh;height:4.4vh}
 .photo-tools {position:absolute;left:50%;bottom:6.2vh;transform:translateX(-50%);display:flex;align-items:center;gap:1.1vh}
 .photo-tools button {position:relative;width:8.6vh;height:8.6vh;padding:1.7vh;border-radius:2.2vh;background:#061120c9;transform:skewX(-7deg);transition:transform .22s cubic-bezier(.2,1.5,.4,1),background .15s}
@@ -35,9 +36,11 @@
 .photo-release:active,.photo-release.down {transform:scale(.88)}
 .photo-release svg {width:7.2vh;height:7.2vh;margin:-.6vh auto 0}
 .photo-release kbd {position:absolute;right:-1.6vh;top:-.4vh;font-size:2.4vh;height:4.4vh;min-width:4.4vh;border-radius:2.2vh;box-shadow:0 .3vh 1vh #0008}
-.photo-prints {position:absolute;left:var(--pad,4vh);bottom:4.6vh;height:26vh}
+/* Left of the tools, which take 60vh round the middle: a print, its tilt and its mark fit in what is free. On a tall screen nothing is, so it lies above them. */
+.photo-prints {position:absolute;left:var(--pad,4vh);bottom:4.6vh;height:26vh;--free:calc(50vw - var(--pad,4vh) - 38vh)}
+@media(max-aspect-ratio:6/5) {.photo-prints {bottom:19vh;--free:38vh}}
 .photo-prints figure {position:absolute;left:0;bottom:0;margin:0;padding:.7vh;background:#fffdf6;box-shadow:0 1vh 3vh #000a;transform:rotate(var(--lean));animation:photo-print .85s cubic-bezier(.2,.9,.25,1) both}
-.photo-prints canvas {display:block;height:22vh;width:auto;max-width:38vh}
+.photo-prints canvas {display:block;height:auto;width:auto;max-height:22vh;max-width:min(38vh,var(--free))}
 .photo-prints figure::after {content:"";position:absolute;right:-1.8vh;top:-1.8vh;width:5vh;height:5vh;border-radius:50%;background:#2fc55e center/62% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13l5 5L20 6'/%3E%3C/svg%3E");transform:scale(0);transition:transform .35s cubic-bezier(.2,1.7,.4,1)}
 .photo-prints .kept::after {transform:none}
 .photo-prints .lost::after {transform:none;background:#ff4c25 center/58% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E")}

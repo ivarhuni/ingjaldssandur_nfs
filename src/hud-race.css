@@ -438,4 +438,4 @@
 @media (hover:hover) {
   [data-screen="race"] #telemetry:has(>.race-hud.hud-calm:not(.rival-hud)) + #ui .pause-icon:not(.split-pause,:hover,:focus-visible) {opacity:0}
 }
-.split-hud-seat.hud-calm :is(.split-hud-pockets,[data-rear],.trick-stamp,.trick-more,.hud-style,.hud-of) {display:none}
+.split-hud-seat.hud-calm :is(.split-hud-pockets i:empty,[data-rear],.trick-stamp,.trick-more,.hud-style,.hud-of) {display:none}

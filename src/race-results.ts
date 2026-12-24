@@ -1,4 +1,4 @@
-import { awardBoard, gridPlaces, placesBefore } from './award-show'
+import { awardBoard } from './award-show'
 import type { Dress } from './car-shots'
 import { raceOrder, type CupStanding } from './cup'
 import type { DriverId } from './driver-roster'
@@ -20,9 +20,8 @@ export function others(cars:readonly Car[], crew:readonly DriverId[]) {
 // The whole field at once. `mark` is the player's Tailwind badge, or nothing.
 export function quickStandings(racers:readonly Racer[], mark='', me=you(), crew:readonly DriverId[]=[]) {
   const rest = others(racers.map(r=>r.car),crew)
-  const order = raceOrder(racers), from = gridPlaces(order.map(({seat})=>seat))
-  return awardBoard(order.map(({racer:{car,finished},seat},i)=>({
-    seat, car, model:car.model, from:from[i], ...seat ? rest[seat] : { ...me, player:0, badge:mark },
+  return awardBoard(raceOrder(racers).map(({racer:{car,finished},seat})=>({
+    seat, car, model:car.model, ...seat ? rest[seat] : { ...me, player:0, badge:mark },
     // Whoever is still on the way has a place and no time: the place says it all.
     time:finished===null ? '' : clock(finished),
   })), tr('Race results','Úrslit'))
@@ -30,9 +29,8 @@ export function quickStandings(racers:readonly Racer[], mark='', me=you(), crew:
 
 export function cupStandings(order:readonly CupStanding[], championBadge:string, mark='', me=you(), crew:readonly DriverId[]=[]) {
   const rest = others([...order].sort((a,b)=>a.seat-b.seat).map(row=>row.car),crew)
-  const from = placesBefore(order)
-  return awardBoard(order.map(({seat,car,earned,points},i)=>({
-    seat, car, model:car.model, from:from[i], ...seat ? rest[seat] : { ...me, player:0 },
+  return awardBoard(order.map(({seat,car,earned,points})=>({
+    seat, car, model:car.model, ...seat ? rest[seat] : { ...me, player:0 },
     badge:seat===1 ? championBadge : seat===0 ? mark : '',
     points:{ total:points, earned, unit:tr('pts','stig') },
   })), tr('Cup standings','Staðan í bikarnum'))

@@ -67,11 +67,15 @@ function bubble(rate: number, radius: number, bend: number) {
   }
   return out
 }
-// Sixty sizes from 15 mm to .7 mm, close enough together that no ear counts them.
+// Many small sounds, each made when it is first asked for: made all at once they
+// held the picture of the menu.
+export const asked = (make: (i: number) => Float32Array) => { const made: Float32Array[] = []; return (i: number) => made[i] ??= make(i) }
+// Sizes from 15 mm to .7 mm, so close together that each rings into the next: with
+// sixty, a brook sang on the few notes they had.
 export function bubbles(rate: number, random: Rng) {
-  const least = .0007, steps = 60, span = Math.log2(.015 / least)
-  const bank = Array.from({length: steps}, (_, i) => bubble(rate, least * 2 ** (span * i / (steps - 1)), .05 + .12 * random()))
-  return (radius: number) => bank[Math.max(0, Math.min(steps - 1, Math.round(Math.log2(radius / least) / span * (steps - 1))))]
+  const least = .0007, steps = 480, span = Math.log2(.015 / least)
+  const size = asked(i => bubble(rate, least * 2 ** (span * i / (steps - 1)), .05 + .12 * random()))
+  return (radius: number) => size(Math.max(0, Math.min(steps - 1, Math.round(Math.log2(radius / least) / span * (steps - 1)))))
 }
 
 // One swell is a rumble that comes closer, a crash, a hiss up the sand and
@@ -175,25 +179,27 @@ function stream(perSecond: number, ice: boolean): Fill {
 }
 
 // Blades on blades. The gust is played on the level, live, so the loop is even.
+// Hundreds of different ones: with twenty-eight, the loudest of them came back so
+// often that its own pitch stood out of the meadow, a thin call every 31 seconds.
 const grass: Fill = function* (loop, rate, random) {
-  const blades = Array.from({length: 28}, () => {
+  const blade = asked(() => {
     const n = Math.round(rate * (.004 + .02 * random())), out = new Float32Array(n), f = new Band(rate, 1300 + 2300 * random(), .7)
     for (let i = 0; i < n; i++) { f.step(random() * 2 - 1); out[i] = f.band * Math.sin(Math.PI * i / n) ** 2 }
     return out
   })
   const patch = drift(random, loop.length / rate, [5, 12, 19])
   for (let i = 0, k = 0; i < loop.length; i += 1 + Math.floor(random() * rate * .0016), k++) {
-    addAround(loop, i, blades[Math.floor(random() * blades.length)], (.16 + .5 * random() ** 3) * (.45 + .55 * patch(i / rate)))
+    addAround(loop, i, blade(Math.floor(random() * 480)), (.16 + .5 * random() ** 3) * (.45 + .55 * patch(i / rate)))
     if (k % 256 === 255) yield
   }
   const air = new Band(rate, 900, .5)
-  yield* endless(loop, rate, () => () => { air.step(random() * 2 - 1); return air.band * .06 })
+  yield* endless(loop, rate, () => () => { air.step(random() * 2 - 1); return air.band * .07 })
 }
 
-// Open wind: three hollow places in the air that wander.
+// Open wind: three wide places in the air that wander. None is narrow enough to howl.
 const wind: Fill = function* (loop, rate, random) {
   const seconds = loop.length / rate
-  const bands = [[150, 1.1, 1], [310, 2.4, .5], [560, 3.4, .22]].map(([hz, q, gain]) =>
+  const bands = [[150, .9, 1], [310, 1, .42], [560, 1, .16]].map(([hz, q, gain]) =>
     ({hz, gain, f: new Band(rate, hz, q), move: drift(random, seconds, [2, 5, 9]), swell: drift(random, seconds, [3, 8])}))
   const floor = new Band(rate, 90)
   yield* endless(loop, rate, () => i => {
@@ -212,14 +218,14 @@ const wind: Fill = function* (loop, rate, random) {
 // falls into the barrel and a downpipe that swallows.
 const gutters: Fill = function* (loop, rate, random) {
   const seconds = loop.length / rate
-  // Many patches of roof, each dead after a few milliseconds: few and ringing
-  // ones made one long note of the rain.
-  const sheet = Array.from({length: 48}, () => {
+  // Hundreds of patches of roof, each dead after a few milliseconds: few and
+  // ringing ones made one long note of the rain.
+  const sheet = asked(() => {
     const hz = 480 + 1100 * random()
-    return struck(rate, [[hz, .005 + .004 * random(), 1], [hz * 1.62, .004, .5], [hz * 2.71, .003, .3], [hz * .42, .008, .5]], .0006)
+    return struck(rate, [[hz, .003 + .002 * random(), 1], [hz * 1.62, .003, .5], [hz * 2.71, .002, .3], [hz * .42, .006, .5]], .0006)
   })
   for (let i = 0, k = 0; i < loop.length; i += 1 + Math.floor(random() * rate * .024), k++) {
-    addAround(loop, i, sheet[Math.floor(random() * sheet.length)], .05 + .3 * random() ** 4)
+    addAround(loop, i, sheet(Math.floor(random() * 480)), .05 + .3 * random() ** 4)
     if (k % 64 === 63) yield
   }
   const drops = bubbles(rate, random)
@@ -267,18 +273,18 @@ const ice: Fill = function* (loop, rate, random) {
 const mast: Fill = function* (loop, rate, random) {
   const seconds = loop.length / rate
   // A dull knock of wood. A pole that rang on at 418 and 1132 Hz was a bell.
-  const pole = (hard: number) => struck(rate, [[182, .03, .8], [420, .014, .5 * hard], [980, .006, .3 * hard]], .002)
+  const pole = (hard: number) => struck(rate, [[182, .055, .8], [420, .022, .5 * hard], [980, .006, .16 * hard]], .004)
   const soft = pole(.45), full = pole(1)
   for (let at = .6; at < seconds - .5; at += 3 + 5 * random()) {
     const hits = 1 + Math.floor(3 * random() ** 1.5)
     for (let k = 0, t = at; k < hits; k++) {
-      addAround(loop, t * rate, k % 2 ? soft : full, (.16 + .3 * random()) * (1 - .1 * k))
+      addAround(loop, t * rate, k % 2 ? soft : full, (.1 + .16 * random()) * (1 - .1 * k))
       t += .13 + .14 * random()
     }
     yield
   }
   const air = new Band(rate, 300, .7)
-  yield* endless(loop, rate, () => () => { air.step(random() * 2 - 1); return air.band * .035 })
+  yield* endless(loop, rate, () => () => { air.step(random() * 2 - 1); return air.band * .07 })
 }
 
 // Cloth: it fills, and the free edge cracks.

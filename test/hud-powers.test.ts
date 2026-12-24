@@ -200,6 +200,15 @@ test('assisted Rookie shows at most two cues and always leaves a guard response'
   }
 })
 
+test('on the calm glass neither the bend nor the slide takes the place of the prize',()=>{
+  // It shows neither of them, so the dashboard counts neither (src/hud-powers.ts).
+  const css=readFileSync(new URL('../src/hud-race.css',import.meta.url),'utf8'), calm=css.slice(css.indexOf('.race-hud.hud-calm:not(.rival-hud) :is('))
+  for(const hidden of ['.hud-drift','.hud-effects','.hud-threat','.hud-target'])assert.ok(calm.slice(0,calm.indexOf('{display:none}')).includes(hidden),hidden)
+  assert.match(calm,/\.hud-assisted-rookie:not\(\.rival-hud\) \.hud-turn \{display:none\}/)
+  for(const danger of [false,true])for(const block of [false,true])for(const target of [false,true])for(const ready of [false,true])
+    assert.equal(assistedPrompts(false,danger,block,true,false,target,ready).item,!danger || block)
+})
+
 test('the same drift tray teaches pad hops in both languages',()=>{
   const previous=isIcelandic()?'is':'en'
   const labels=()=>(['flags','hop','landed'] as const).map(stage=>driftPrompt(stage,0))

@@ -14,19 +14,19 @@
   "radio-ident-3": {
     "speaker": "sigurvins",
     "text": "Útvarp Sandur í loftinu, alla leið til sjávar!",
-    "duration": 2.513,
+    "duration": 2.684,
     "file": "radio-ident-3.mp3"
   },
   "radio-ad-1": {
     "speaker": "sigurvins",
     "text": "Komdu við á Brekku undir græna þakinu! Adda Langamma hitar kakó og Kristján sýnir þér túnið. Það kostar ekkert, bara eitt hressilegt flaut!",
-    "duration": 8.042,
+    "duration": 7.939,
     "file": "radio-ad-1.mp3"
   },
   "radio-ad-2": {
     "speaker": "sigurvins",
     "text": "Guli skiptilykillinn snýst í Ástúni! Gummi lagar skrölt, pumpar í dekk og tekur nýbakaðar bollur úr ofninum. Enginn reikningur, bara bros í dyragættinni!",
-    "duration": 9.6328,
+    "duration": 10.973,
     "file": "radio-ad-2.mp3"
   },
   "radio-ad-3": {
@@ -38,7 +38,7 @@
   "radio-ad-4": {
     "speaker": "sigurvins",
     "text": "Ísblá alda ljómar á Sæbóli! Hjá Bettý færðu fallegar skeljar í fjörunni, vind í hárið og heitt kakó inni. Opið allt árið, líka þegar snjóar!",
-    "duration": 9.2119,
+    "duration": 9.92,
     "file": "radio-ad-4.mp3"
   },
   "radio-ad-5": {
@@ -62,7 +62,7 @@
   "radio-ad-8": {
     "speaker": "sigurvins",
     "text": "Fjólublátt snjókorn skín yfir Hrauni! Gauja leggur braut í nýfallinn snjó og Halli veifar við hliðið. Komdu með lopahúfu, rjóðar kinnar fylgja ókeypis!",
-    "duration": 9.4919,
+    "duration": 9.233,
     "file": "radio-ad-8.mp3"
   },
   "radio-ad-9": {
@@ -86,7 +86,7 @@
   "radio-race-2": {
     "speaker": "sigurvins",
     "text": "Fréttir af Brekku! Tveir rauðir Masseyar óku í kross, heyrúllur skoppuðu, og Brekkufélagarnir héldu í við báða bræðurna!",
-    "duration": 6.8035,
+    "duration": 8.001,
     "file": "radio-race-2.mp3"
   },
   "radio-race-3": {
@@ -98,31 +98,31 @@
   "radio-race-4": {
     "speaker": "sigurvins",
     "text": "Sandurinn þyrlaðist kringum rekaviðinn í fjörunni! Skeljarnar glóðu og Halla Signý klappaði út um bílgluggann!",
-    "duration": 6.024,
+    "duration": 6.87,
     "file": "radio-race-4.mp3"
   },
   "radio-race-5": {
     "speaker": "sigurvins",
     "text": "Stórfrétt frá Samkomuhúsinu! Logi lagði þvert í krítarkassann, en nú er Aron Máni kominn upp að hlið hans á listanum!",
-    "duration": 7.2225,
+    "duration": 7.873,
     "file": "radio-race-5.mp3"
   },
   "radio-race-6": {
     "speaker": "sigurvins",
     "text": "Eitt ljós skar þokuna við Háls og hjólið reis upp á afturhjólið. Og rauði bíllinn frá Brekku fylgdi því alla leið yfir Þverá!",
-    "duration": 6.885,
+    "duration": 7.885,
     "file": "radio-race-6.mp3"
   },
   "radio-race-7": {
     "speaker": "sigurvins",
     "text": "Halli teiknaði heilan hring í snjóinn í Hrauni og Brekkuliðið lét kuldann ekki á sig fá! Nú vantar bara eitt hak: það efsta!",
-    "duration": 7.7814,
+    "duration": 6.937,
     "file": "radio-race-7.mp3"
   },
   "radio-race-8": {
     "speaker": "sigurvins",
     "text": "Allir bílar dalsins flautuðu á brúnni undir norðurljósunum! Aron og afi eru efst á listanum, við hliðina á hvíta krítarbílnum!",
-    "duration": 7.5465,
+    "duration": 7.556,
     "file": "radio-race-8.mp3"
   },
   "radio-ghost-1": {
@@ -134,7 +134,7 @@
   "radio-ghost-2": {
     "speaker": "sigurvins",
     "text": "Lítil ljós dönsuðu milli heyrúllanna á Brekku og rófurnar hennar Unu hurfu. Hvasst í nótt, þótt vindurinn éti nú sjaldan rófur.",
-    "duration": 7.73,
+    "duration": 8.217,
     "file": "radio-ghost-2.mp3"
   },
   "radio-ghost-3": {
@@ -146,7 +146,7 @@
   "radio-ghost-4": {
     "speaker": "sigurvins",
     "text": "Eitthvað hvítt sveif fram hjá glugganum á Samkomuhúsinu og bikarinn er horfinn! Afskaplega sniðugur gustur ... er það ekki?",
-    "duration": 7.3768,
+    "duration": 6.187,
     "file": "radio-ghost-4.mp3"
   },
   "radio-ghost-5": {
@@ -158,13 +158,13 @@
   "radio-ghost-6": {
     "speaker": "sigurvins",
     "text": "Það starði beint á Loga við enda brautarinnar, bjallan hringdi og ljósin blikkuðu! Gleymum vindinum: einhver þarna úti vill keppa!",
-    "duration": 8.0183,
+    "duration": 8.624,
     "file": "radio-ghost-6.mp3"
   },
   "radio-weather-1": {
     "speaker": "sigurvins",
     "text": "Tært vorveður og dögg í grasinu. Og græna þakið á Brekku sést alla leið neðan af vegi!",
-    "duration": 5.6213,
+    "duration": 5.842,
     "file": "radio-weather-1.mp3"
   },
   "radio-weather-2": {
@@ -194,7 +194,7 @@
   "radio-weather-6": {
     "speaker": "sigurvins",
     "text": "Þykk morgunþoka yfir víkinni. Bláar örvar á flugbrautinni vísa ykkur veginn.",
-    "duration": 4.0317,
+    "duration": 5.109,
     "file": "radio-weather-6.mp3"
   },
   "radio-weather-7": {
@@ -206,7 +206,7 @@
   "radio-weather-8": {
     "speaker": "sigurvins",
     "text": "Nýfallinn snjór á báðum bökkum. Fjólublátt snjókorn bíður ykkar í Hrauni.",
-    "duration": 4.5523,
+    "duration": 4.634,
     "file": "radio-weather-8.mp3"
   },
   "radio-weather-9": {

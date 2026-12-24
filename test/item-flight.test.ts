@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chooseFlight, flightFrame, flightLift, flightOf, flightPoses, hitCost, mercy, touchdowns, type Blow, type FlightMark } from '../src/item-flight'
 import { reactionSpec } from '../src/item-core'
+import type { ReactionMark } from '../src/reaction-pose'
+import * as T from 'three'
+import { FlightFx } from '../src/item-flight-show'
+import type { ShowLayer } from '../src/item-show'
 
 const blow=(b:Partial<Blow>):Blow=>({kind:'flip',item:'homing',ahead:-2,right:0,sliding:0,close:Infinity,room:[8,8],exposed:false,soft:false,seed:7,...b})
 const marks:FlightMark[]=flightPoses.flatMap(pose=>[false,true].flatMap(soft=>([-1,1] as const).flatMap(side=>[3,90,201].map(seed=>
@@ -82,4 +86,18 @@ test('a hit costs more than it did, and mercy lasts until the car stands again',
     assert.ok(hitCost[kind].shelter>.5)
   }
   assert.equal(hitCost.wobble.blow,reactionSpec.wobble.speed)
+})
+
+test('a thrown car sheds sparks and draws nothing behind it along its way',()=>{
+  let sparks=0, laid=0
+  const layer={sparks:{seconds:{value:0},add(){sparks++}},threads:{to(){laid++}}} as unknown as ShowLayer
+  const show=new FlightFx(layer,()=>0), car=new T.Object3D()
+  const mark=marks.find(m=>flightOf(m)!.turn && !m.soft && m.kind==='flip') as ReactionMark, f=flightOf(mark)!
+  for(let t=0;t<f.length;t+=1/60){
+    show.begin()
+    car.position.set(0,flightLift(mark,t),-40*t)
+    show.car(car,mark,t,40,t,1/60)
+  }
+  assert.ok(sparks>40,'sparks: '+sparks)
+  assert.equal(laid,0)
 })

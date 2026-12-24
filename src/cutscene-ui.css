@@ -18,7 +18,7 @@
   content:'';position:absolute;inset:0;opacity:var(--bars);
   background:radial-gradient(ellipse 76% 74% at 50% 50%,transparent 52%,#01060d8c 118%);
 }
-.cutscene-black,.cutscene-veil,.cutscene-wipe,.cutscene-grey {inset:0;opacity:0}
+.cutscene-black,.cutscene-veil,.cutscene-grey {inset:0;opacity:0}
 .cutscene-black {background:#000}
 .cutscene-veil {background:#030b13}
 .cutscene-grey {backdrop-filter:saturate(.3) contrast(1.04);background:#0a14201f}

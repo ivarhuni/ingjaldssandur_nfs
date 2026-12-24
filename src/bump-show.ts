@@ -7,13 +7,12 @@ import type { GlowLights } from './glow-lights'
 import { addedLight, drawLate, lateGLSL, lateUniforms } from './late-light'
 import { answerDelay, answerRest, answerTime, chuckles, firstDidIt, waveAt, windowOf, worthIt, type Mood, type Wave } from './pilot-answer'
 import type { SkyLight } from './sky'
-import { threadEnd, type SmokeThreads, type ThreadEnd } from './smoke-thread'
 import type { Sparks } from './sparks'
 import { springsOf } from './sprung-body'
 import type { Car, Track } from './types'
 
-// Car against car. Doors that rub throw a fan of sparks and a ribbon of dust in
-// the paint of both. A knock is a flash, a burst of sparks and flakes of paint,
+// Car against car. Doors that rub throw a fan of sparks and leave nothing hanging
+// in the air behind them. A knock is a flash, a burst of sparks and flakes of paint,
 // and a good one takes a hub cap, a mirror or a strip of the bumper with it. A
 // shove at the right moment bursts in gold. Nobody is hurt and nothing stays
 // broken: the next pad mends it all. High only.
@@ -22,8 +21,9 @@ const { clamp, lerp } = T.MathUtils
 const white = new T.Color(1, 1, 1)
 const steel = 0xffb050, gold = 0xffc44a
 const flashes = 16, stride = 12
-/** Seconds a flash lasts, and how long a strip of bumper drags at the most. */
-const flashTime = .19, dragTime = 13
+/** Seconds a flash lasts, bright for its first two pictures and gone three later, and how long a strip of bumper drags at the most. */
+export const flashTime = .09
+const dragTime = 13
 
 const vertexShader = /* glsl */`
   attribute vec4 spot;  // where, and when
@@ -44,7 +44,7 @@ const vertexShader = /* glsl */`
     vec4 seen = viewMatrix*vec4(spot.xyz + vec3(form.w,0.,tone.w)*(seconds - spot.w),1.);
     float away = -seen.z;
     // In front of the two bodies it leaps out of, and never large in the picture.
-    float size = min(form.x*(.62 + .5*f),away*.30);
+    float size = min(form.x*(.85 + .25*f),away*.30);
     seen.xyz *= max(.5,(away - .8)/max(away,.01));
     seen.xy += position.xy*size;
     light *= smoothstep(1.6,3.4,away);
@@ -61,29 +61,26 @@ const fragmentShader = /* glsl */`
     if (hidden()) discard;
     float r = length(at), a = atan(at.y,at.x)/6.2831853 + .5, f = life.x;
     if (r >= 1.) discard;
-    // Rays of all lengths, sharp as splinters.
+    // Splinters of light, straight and pointed, no two of a length: a star, and no ball in the middle of it.
     float star = 0.;
     for (int k = 0; k < 2; k++) {
-      float n = k == 0 ? 7. : 17., turn = a*n + life.y*(3. + 5.*float(k)), i = floor(turn), long_ = (k == 0 ? .55 : .30) + .45*toss(mod(i,n) + life.y*19. + float(k)*7.);
-      float thin = 1. - abs(fract(turn) - .5)*2.;
-      star += pow(thin,3. + 16.*r)*smoothstep(long_,.05,r)*(k == 0 ? 1. : .6);
+      float n = k == 0 ? 7. : 13., turn = a*n + life.y*(3. + 5.*float(k)), end = (k == 0 ? .58 : .30) + .42*toss(mod(floor(turn),n) + life.y*19. + float(k)*7.);
+      float wide = max((k == 0 ? .062 : .036)*(1. - r/end)*(1. - .6*f),1e-4), off = abs(fract(turn) - .5)*6.2831853*r/n;
+      star = max(star,(1. - smoothstep(wide*.35,wide,off))*step(r,end));
     }
-    float core = exp(-r*r*34.), ring = exp(-pow((r - .16 - .62*f)/.045,2.))*.20*life.z;
-    float fades = (1. - f)*(1. - f);
-    gl_FragColor = vec4((vec3(1.,.95,.84)*(core*5. + star*star*1.6) + light*(star*2.2 + ring + exp(-r*r*7.)*.35))*fades*(.5 + .8*life.z),1.);
+    float fades = 1. - smoothstep(.36,1.,f);
+    gl_FragColor = vec4((mix(vec3(1.,.95,.84)*3.4,light*2.6,smoothstep(.04,.62,r))*star + light*exp(-r*r*9.)*.28)*fades*(.6 + .6*life.z),1.);
     #include <colorspace_fragment>
   }
 `
 
-interface Seen { root:T.Object3D, id:Car['id'], paint:T.Color, halfWidth:number, halfLength:number, ribbon:ThreadEnd, /** When it last lost something. */ lost:number, /** Since when a strip of its bumper drags, or -1. */ drags:number, side:number, owed:number
+interface Seen { root:T.Object3D, id:Car['id'], paint:T.Color, halfWidth:number, halfLength:number, /** When it last lost something. */ lost:number, /** Since when a strip of its bumper drags, or -1. */ drags:number, side:number, owed:number
   /** The body on its springs, and where its driver leans out of it. */ body:T.Object3D, sill:T.Vector3, /** What he has to say, since when, and until when he keeps his hands on the wheel. */ mood:Mood | undefined, says:number, quiet:number }
 interface Lamp { x:number, y:number, z:number, vx:number, vz:number, reach:number, color:number, power:number, start:number, life:number }
 /** What only the game knows about a car. */
 export interface BumpNews { /** It has just run over a pad. */ mended:(car:number) => boolean, /** How many good shoves its driver has made, and whether the last was a perfect one. */ shoves:(car:number) => number, perfect:(car:number) => boolean, /** Somebody who plays drives it. */ played:(car:number) => boolean }
 
-const at = new T.Vector3(), right = new T.Vector3(), back = new T.Vector3(), tint = new T.Color(), mixed = new T.Color(), frame = new T.Matrix4(), bend = new T.Matrix4()
-const ribbonLook = {width:.13, grow:.95, life:1.05, color:mixed as T.ColorRepresentation, heat:0, thick:.62, lot:0}
-const dust = new T.Color(0x9a8a74)
+const at = new T.Vector3(), right = new T.Vector3(), back = new T.Vector3(), tint = new T.Color(), frame = new T.Matrix4(), bend = new T.Matrix4()
 const wave:Wave = {out:0, forward:0, side:0}
 
 export class BumpShow {
@@ -103,7 +100,7 @@ export class BumpShow {
   private readonly round:number
   private readonly touched = (p:T.Vector3, hard:number) => { this.burst(p.x, p.y + .03, p.z, 0, 0, Math.round(3 + 9 * hard), 1.6, 1.2, steel, .003) }
 
-  constructor(track:Track, light:SkyLight, private readonly sparks:Sparks, private readonly glow:GlowLights, private readonly threads:SmokeThreads | undefined, private readonly density = 1) {
+  constructor(track:Track, light:SkyLight, private readonly sparks:Sparks, private readonly glow:GlowLights, private readonly density = 1) {
     this.parts = new BumpParts(track, light)
     this.round = isDescent(track) ? Infinity : track.length
     this.root.name = 'Bumps'
@@ -124,14 +121,14 @@ export class BumpShow {
   }
 
   bind(cars:readonly {root:T.Object3D, id:Car['id'], paint?:T.Color, halfWidth?:number, halfLength?:number, body?:T.Object3D}[]) {
-    this.cars = cars.map(({root, id, paint, halfWidth = .95, halfLength = 2.2, body = root}) => ({root, id, paint:paint?.clone() ?? new T.Color(0x9aa0a6), halfWidth, halfLength, ribbon:threadEnd(), lost:-1e9, drags:-1, side:1, owed:0,
+    this.cars = cars.map(({root, id, paint, halfWidth = .95, halfLength = 2.2, body = root}) => ({root, id, paint:paint?.clone() ?? new T.Color(0x9aa0a6), halfWidth, halfLength, lost:-1e9, drags:-1, side:1, owed:0,
       body, sill:windowOf(id, body).clone(), mood:undefined, says:-1e9, quiet:-1e9}))
     this.reset()
   }
   reset() {
     this.watch.reset()
     this.parts.reset()
-    for (const c of this.cars) { c.ribbon.at = c.lost = -1e9; c.drags = -1; c.owed = 0; c.mood = undefined; c.says = c.quiet = -1e9 }
+    for (const c of this.cars) { c.lost = -1e9; c.drags = -1; c.owed = 0; c.mood = undefined; c.says = c.quiet = -1e9 }
     for (const l of this.lamps) l.start = -1e9
     this.data.fill(0)
     this.buffer.needsUpdate = true
@@ -186,13 +183,6 @@ export class BumpShow {
         flake ? .009 + .006 * this.lot() : .0036 + .0055 * this.lot() ** 2, .3 + 4.2 * this.lot() ** 2, lerp(.30, .82, u), 6.28 * this.lot(), tint.r, tint.g, tint.b, flake ? .06 : .95)
     }
     if (nose) return
-    at.set(wide, .56, -low).applyMatrix4(m)
-    // What it grinds off hangs behind them in both their colours.
-    if (this.threads && near > .15 && hard > .3) {
-      mixed.copy(c.paint).lerp(d.paint, .5 + .5 * Math.sin(now * 9)).lerp(dust, .42)
-      ribbonLook.lot = a * 3.1
-      this.threads.to(c.ribbon, at.x + right.x * Math.sin(now * 31) * .12, at.y + .16 * Math.sin(now * 23), at.z + right.z * Math.sin(now * 31) * .12, ribbonLook, .8, now)
-    }
     at.set(wide, .6, -(low + high) / 2).applyMatrix4(m)
     this.light(at.x, at.y, at.z, 3.4, steel, hard * (.7 + .5 * this.lot()), now, .06)
   }
@@ -207,13 +197,19 @@ export class BumpShow {
       const {matrixWorld:m} = c.root, v = Math.min(one.speed, two.speed), offset = two.lateral - one.lateral
       right.set(1, 0, 0).transformDirection(m)
       back.set(0, 0, 1).transformDirection(m)
-      at.set(nose ? clamp(offset * .5, -.8, .8) : side * c.halfWidth, nose ? .55 : .66, nose ? -ahead * c.halfLength : -clamp(gap * .5, -c.halfLength, c.halfLength)).applyMatrix4(m)
+      // Nose on tail it happens at the two ends of what overlaps: the outer one can be seen past the car behind.
+      const out = offset < 0 ? -1 : 1, outer = out * Math.min(c.halfWidth, Math.abs(offset) + d.halfWidth), inner = out * Math.max(-c.halfWidth, Math.abs(offset) - d.halfWidth)
+      at.set(nose ? inner : side * c.halfWidth, .62, nose ? -ahead * c.halfLength : -clamp(gap * .5, -c.halfLength, c.halfLength)).applyMatrix4(m)
+      const ix = at.x, iz = at.z
+      if (nose) at.set(outer, .62, -ahead * c.halfLength).applyMatrix4(m)
       const {x, y, z} = at
       this.bang(x, y, z, .55 + 1.15 * hard, steel, hard, now, -back.x * v, -back.z * v)
-      this.light(x, y, z, 5 + 4 * hard, 0xffd9a0, 1.1 + 2.4 * hard, now, .24, -back.x * v, -back.z * v)
+      this.light(x, y, z, 5 + 4 * hard, 0xffd9a0, 1.1 + 2.4 * hard, now, .15, -back.x * v, -back.z * v)
       const vx = -back.x * v * .62, vz = -back.z * v * .62
-      this.burst(x, y, z, vx, vz, Math.round((36 + 130 * hard) * near * this.density), 3 + 5.5 * hard, y - c.root.position.y, steel, .0044)
-      for (const car of [c, d]) this.burst(x, y, z, vx, vz, Math.round((7 + 26 * hard) * near * this.density), 2.4 + 4 * hard, y - c.root.position.y, car.paint, .012, .05)
+      const n = Math.round((36 + 130 * hard) * near * this.density), low = y - c.root.position.y
+      this.burst(x, y, z, vx, vz, nose ? Math.round(n * .65) : n, 3 + 5.5 * hard, low, steel, .0044)
+      if (nose) this.burst(ix, y, iz, vx, vz, Math.round(n * .35), 3 + 5.5 * hard, low, steel, .0044)
+      for (const car of [c, d]) this.burst(x, y, z, vx, vz, Math.round((7 + 26 * hard) * near * this.density), 2.4 + 4 * hard, low, car.paint, .012, .05)
       const {air} = aloft
       if (air && hard > .25) for (let k = 0; k < 8; k++) {
         const angle = (k + .5) * Math.PI / 4, px = Math.cos(angle), pz = Math.sin(angle), out = 3 + 5 * hard

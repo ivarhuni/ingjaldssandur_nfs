@@ -46,5 +46,4 @@ span[data-share],b[data-share] {display:inline-block}
 .head-pic .menu-picture>b {display:block;position:relative}
 .head-pic .menu-picture>b+b {margin-left:-.35em}
 .head-pic .menu-picture>b svg {width:1.2em;height:1.3em}
-.inner-head .head-note {display:inline-flex;align-items:center;gap:.5em}
 @keyframes start-nudge {50% {transform:translateX(.22em)}}

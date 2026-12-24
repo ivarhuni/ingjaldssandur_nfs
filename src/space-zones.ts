@@ -10,7 +10,6 @@ type Water = 'curtain' | 'wave'
 interface Sounding { room?: RoomId; water?: Water; hoops?: (span: number) => number[] }
 
 const every = (count: number, span: number) => Array.from({length: count}, (_, i) => span * i / (count - 1))
-// The arches stand where src/piece-dress-art.ts puts them.
 const costumes: Readonly<Record<string, Sounding>> = {
   'elf-hill': {room: 'tunnel'},
   'troll-tunnel': {room: 'tunnel'},

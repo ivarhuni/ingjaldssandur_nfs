@@ -24,7 +24,6 @@ export class RescueRotor {
   private readonly blades:OscillatorNode
   private readonly weight:OscillatorNode
   private readonly tail:OscillatorNode
-  private readonly turbines:OscillatorNode[]
   private readonly side:StereoPannerNode
   private readonly far:BiquadFilterNode
   private readonly level:GainNode
@@ -64,9 +63,8 @@ export class RescueRotor {
     r.band(b,'bandpass',1500,.5).connect(wash)
     r.drive(soft,wash.gain,.55)
     this.whine=r.gain(this.level,0)
-    // Two turbines never agree completely.
-    this.turbines=[2310,2342].map(f=>{const o=r.osc('triangle',f);o.connect(this.whine);return o})
-    r.band(a,'bandpass',4100,3).connect(r.gain(this.whine,3))
+    // The turbines are a breath of air. Two notes at 2.3 kHz that beat against each other were a whistle.
+    r.band(a,'bandpass',1500,.7).connect(r.gain(this.whine,3))
     this.tail=r.osc('whirr',94)
     this.buzz=r.gain(this.level,0)
     r.band(this.tail,'lowpass',900,.6).connect(this.buzz)
@@ -78,7 +76,6 @@ export class RescueRotor {
     this.bend=approach(this.bend,1+clamp(closing,-90,90)/340*.7,Math.max(.001,dt),.12)
     const turn=pass*this.bend*(1+.03*(load-1))
     set(this.blades.frequency,turn);set(this.weight.frequency,turn*3);set(this.tail.frequency,94*this.bend)
-    this.turbines.forEach((o,i)=>set(o.frequency,(i?2342:2310)*this.bend))
     set(this.far.frequency,clamp(16000/(1+(distance/22)**1.5),190,15000),.08)
     set(this.side.pan,clamp(pan,-.7,.7),.08)
     // The low beat carries further than the rest.

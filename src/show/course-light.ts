@@ -163,7 +163,6 @@ const flareFragment = /* glsl */`
 export class CourseLight {
   readonly root = new T.Group()
   private readonly shared
-  private readonly line
   private readonly comet = new T.Vector3()
   private readonly frame = makeTrackFrame()
   private readonly jump = makeJumpPose()
@@ -177,7 +176,7 @@ export class CourseLight {
   private sweep = 0
 
   constructor(private readonly track: Track, light: SkyLight) {
-    const look = looks[light], path = this.line = courseLine(track)
+    const look = looks[light], path = courseLine(track)
     const { count, spacing } = path
     const shared = this.shared = { ...lateUniforms,
       head: { value: 0 }, lap: { value: track.length }, seconds: { value: 0 }, strength: { value: 0 }, sweep: { value: 0 },

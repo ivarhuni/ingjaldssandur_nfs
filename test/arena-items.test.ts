@@ -468,7 +468,7 @@ test("an assisted seat that never presses Use still fires its prize after the ci
   assert.equal(mine.held,null,'a prize never waits longer than '+arenaItemTuning.autoAnyway+' s')
 })
 
-test('a prize is heard from pickup to stamp, and its use, the turbo, the shield, a warning and an air drop sound',()=>{
+test('a prize is heard from pickup to stamp, and its use, the turbo, the shield and an air drop sound, a warning does not',()=>{
   const listen=(round:ArenaRound, items:ArenaItems)=>{
     const heard:{at:number, kind:string, hz:number}[]=[]
     const sink:ItemSoundSink={chime:hz=>heard.push({at:round.time,kind:'chime',hz}),
@@ -491,15 +491,14 @@ test('a prize is heard from pickup to stamp, and its use, the turbo, the shield,
       return tick()
     })
     assert.ok(between(heard,picked,picked+.1).length>=2,kind+': the pickup is heard')
-    assert.ok(between(heard,picked+.1,stamped-.02,'chime').length>=5,kind+': the reel ticks')
-    assert.ok(between(heard,stamped,stamped+.2).length>=3,kind+': the stamp is heard')
+    assert.equal(between(heard,picked+.12,stamped-.02,'chime').length,0,kind+': the reel does not climb a scale')
+    assert.ok(between(heard,stamped,stamped+.2,'landing').length>=1,kind+': the stamp is heard')
     const used=round.time
     run(round,items,.6,press(0),tick)
     assert.equal(state.held,null)
-    assert.ok(between(heard,used,used+.6,'chime').length>=3,kind+': its use is heard')
-    if(kind==='turbo') assert.ok(between(heard,used,used+.6,'boom').length>=1,'the turbo booms')
+    assert.ok(between(heard,used,used+.6,kind==='turbo'?'boom':'landing').length>=1,kind+': its use is heard')
   }
-  // A homing rocket at the player rings the warning bell, held prize or not.
+  // A homing rocket at the player is a sign and no sound, held prize or not.
   const round=town(), lane=openLane(round,25)
   park(round,0,lane.to.x,lane.to.z,lane.yaw)
   park(round,1,lane.from.x,lane.from.z,lane.yaw)
@@ -515,17 +514,16 @@ test('a prize is heard from pickup to stamp, and its use, the turbo, the shield,
   })
   const warned=round.time
   run(round,items,.3,undefined,tick)
-  assert.ok(between(heard,warned,warned+.3,'chime').length>=2,'the warning bell rings')
-  // An air drop whistles for its 2 s fall, falling in pitch, and lands with a thump.
+  assert.ok(items.deck.states[0].warning>0,'the sign is up')
+  assert.equal(between(heard,warned,warned+.3,'chime').length,0,'the warning is silent')
+  // An air drop falls without a whistle and lands with a thump.
   const sky=town()
   park(sky,0,0,-12,0)
   only(sky,0)
   const drops=new ArenaItems(sky,options({deck:['turbo'],sites:[{x:10,z:-12,drop:'air',respawn:999}]}))
   const air=listen(sky,drops)
   run(sky,drops,2.4,undefined,air.tick)
-  const whistle=between(air.heard,0,2,'chime')
-  assert.ok(whistle.length>=4,'the drop whistles: '+whistle.length)
-  for(let i=1;i<whistle.length;i++) assert.ok(whistle[i].hz<whistle[i-1].hz,'the whistle falls')
+  assert.equal(between(air.heard,0,2,'chime').length,0,'nothing whistles down')
   assert.ok(between(air.heard,1.9,2.4,'landing').length>=1,'the drop lands with a thump')
 })
 

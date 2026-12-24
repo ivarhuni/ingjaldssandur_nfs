@@ -27,7 +27,6 @@ type Car={distance:number,lateral:number,speed:number,finished:null,yaw?:number}
 const car=(distance:number,lateral=0,yaw=0):Car=>({distance,lateral,speed:36,finished:null,yaw})
 const armed=<T,>(run:()=>T)=>onRoster([gatling],[gatlingShow],run)
 const hostOf=(items:RaceItems)=>(items as unknown as {host:ItemHost}).host
-const choices=(items:RaceItems)=>(items as unknown as {choices:{delay:number}[]}).choices
 // A stretch of Brekka with no cog row within reach, so no car draws a prize.
 function quiet(items:RaceItems, span:number) {
   const rows=items.gates.filter(g=>g.kind==='crate').map(g=>g.distance)

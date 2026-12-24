@@ -34,7 +34,6 @@ export class NeonBook {
   private repaired=false
   private showRepair?:boolean
   private shown?:Readonly<Partial<Record<NeonPlace,NeonState>>>
-  private readonly listeners=new Set<(id:NeonPlace)=>void>()
   constructor(private readonly store:()=>Slot=()=>localStorage) {}
 
   private get book() {
@@ -58,7 +57,6 @@ export class NeonBook {
     if(this.book.has(id))return false
     this.book.add(id)
     this.save()
-    for(const listener of [...this.listeners])listener(id)
     return true
   }
 
@@ -77,12 +75,6 @@ export class NeonBook {
     }
   }
 
-  /** Called once for each newly lit sign. Returns the way out. */
-  onLight(listener:(id:NeonPlace)=>void) {
-    this.listeners.add(listener)
-    return ()=>{this.listeners.delete(listener)}
-  }
-
   /** What a scene shows instead of the saved valley: the all-lit cold open,
       the blackout. A place left out keeps its saved state. Never saved. */
   show(states?:Readonly<Partial<Record<NeonPlace,NeonState>>>,mended?:boolean) {
@@ -97,12 +89,9 @@ export const neon=new NeonBook()
 export const allNeon=(state:NeonState)=>
   Object.fromEntries(neonPlaces.map(id=>[id,state])) as Record<NeonPlace,NeonState>
 
-// The two waves of the story, one sign every 0.35 s. Chapter 1 loses the
-// valley from the sea, with Brekka last. The storm takes it from the pass to
-// the sea. The great switch gives it back outward from the hall.
+// The two waves of the story, one sign every 0.35 s. The storm takes the
+// valley from the pass to the sea. The great switch gives it back outward from the hall.
 export const waveStep=.35
-export const firstBlackout:readonly NeonPlace[]=
-  ['saebol','airstrip','astun','hall','hraun','alfadalur','gudnabud','bridge','bales','brekka']
 export const stormBlackout:readonly NeonPlace[]=
   ['gudnabud','hraun','brekka','bales','bridge','alfadalur','hall','astun','airstrip','saebol']
 export const hallWave:readonly NeonPlace[]=

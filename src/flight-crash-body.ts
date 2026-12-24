@@ -36,11 +36,6 @@ export class HeavyBody {
     // One over the inertia of a box of these half sizes, for a mass of one.
     this.ease=new T.Vector3(3/(half.y**2+half.z**2),3/(half.x**2+half.z**2),3/(half.x**2+half.y**2))
   }
-  /** Radians a second for a push at an arm from the middle. */
-  kick(at:T.Vector3,by:T.Vector3) {
-    this.v.add(by)
-    this.spin(turn.crossVectors(arm.subVectors(at,this.p),by))
-  }
   private spin(torque:T.Vector3) {
     back.copy(this.q).invert()
     own.copy(torque).applyQuaternion(back).multiply(this.ease).applyQuaternion(this.q)

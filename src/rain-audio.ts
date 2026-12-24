@@ -1,16 +1,17 @@
-import { bubbles } from './ambience-beds'
+import { asked, bubbles } from './ambience-beds'
 import { gustAt } from './gusts'
 import type { Race } from './race'
 import { addAround, Band, rng } from './sound-kernel'
 import type { Car, TrackFrame } from './types'
 
-// Generate the resonances once, then scatter them in stereo. The roof has
-// a short hollow ring. Water hitting glass makes a finer, brighter tick.
+// Hundreds of different drops, scattered in stereo: with thirteen, the rain sang
+// on the few notes they had. The roof has a short hollow ring. Water hitting
+// glass makes a finer, brighter tick.
 // The tail of any impact crossing the end wraps into the start of the loop.
 export function patter(left: Float32Array, right: Float32Array, rate: number, glass: boolean) {
   let seed = glass ? 4517 : 624
   const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296)
-  const drops = Array.from({length: 13}, () => {
+  const drops = asked(() => {
     const hz = glass ? 1220 + 1650 * random() : 340 + 780 * random()
     const duration = (glass ? .005 : .009) * (1 + random())
     const hit = new Float32Array(Math.round(duration * rate))
@@ -25,7 +26,7 @@ export function patter(left: Float32Array, right: Float32Array, rate: number, gl
   })
   const interval = rate * (glass ? .0065 : .0105)
   for (let i = 0; i < left.length; i += 1 + Math.floor(interval * random())) {
-    const hit = drops[Math.floor(random() * drops.length)]
+    const hit = drops(Math.floor(random() * 160))
     const level = .065 + .48 * random() ** 3
     const side = .03 + .94 * random()
     const l = level * Math.sqrt(1 - side), r = level * Math.sqrt(side)
@@ -43,35 +44,36 @@ const spread = (left: Float32Array, right: Float32Array, at: number, hit: ArrayL
 }
 
 // Thin sheet over an old Land Rover: every drop rings the panel it lands on, at
-// the panel's own notes, and the big ones boom.
+// the panel's own notes, and the big ones boom. The higher the note the sooner
+// it is gone, or the roof would sing.
 export function tinRoof(left: Float32Array, right: Float32Array, rate: number) {
   const random = rng(911)
-  const panels = Array.from({length: 9}, (_, i) => {
-    const hz = 310 + 95 * i + 60 * random(), hit = new Float32Array(Math.round(rate * .075))
+  const panels = asked(() => {
+    const hz = 280 + 620 * random(), ring = Math.min(.026, 9 / hz), hit = new Float32Array(Math.round(rate * .05))
     let tick = 0
     for (let k = 0; k < hit.length; k++) {
       const t = k / rate
       tick += ((random() * 2 - 1) - tick) * .6
-      hit[k] = Math.min(1, k / 8) * (.6 * Math.sin(2 * Math.PI * hz * t) * Math.exp(-t / .016) + .42 * Math.sin(2 * Math.PI * hz * 2.76 * t) * Math.exp(-t / .011) +
-        .24 * Math.sin(2 * Math.PI * hz * 5.4 * t) * Math.exp(-t / .006) + .5 * tick * Math.exp(-t / .0016))
+      hit[k] = Math.min(1, k / 8) * (.6 * Math.sin(2 * Math.PI * hz * t) * Math.exp(-t / ring) + .42 * Math.sin(2 * Math.PI * hz * 2.76 * t) * Math.exp(-t / .004) +
+        .24 * Math.sin(2 * Math.PI * hz * 5.4 * t) * Math.exp(-t / .004) + .5 * tick * Math.exp(-t / .0016))
     }
     return hit
   })
   for (let i = 0; i < left.length; i += 1 + Math.floor(rate * .0105 * random()))
-    spread(left, right, i, panels[Math.floor(random() * panels.length)], .05 + .42 * random() ** 3.4, .08 + .84 * random())
+    spread(left, right, i, panels(Math.floor(random() * 96)), .05 + .42 * random() ** 3.4, .08 + .84 * random())
 }
 
 // A jacket hood on the bike and the open tractors: soft, dull and right at the
 // ears, so each drop belongs to one of them.
 export function hood(left: Float32Array, right: Float32Array, rate: number) {
   const random = rng(1723)
-  const pats = Array.from({length: 10}, () => {
+  const pats = asked(() => {
     const hit = new Float32Array(Math.round(rate * .016)), cloth = new Band(rate, 380 + 520 * random(), .9), felt = new Band(rate, 1300)
     for (let k = 0; k < hit.length; k++) { cloth.step(random() * 2 - 1); hit[k] = felt.step(cloth.band) * Math.exp(-k / rate / .0042) * Math.min(1, k / 20) * 2.1 }
     return hit
   })
   for (let i = 0; i < left.length; i += 1 + Math.floor(rate * .019 * random()))
-    spread(left, right, i, pats[Math.floor(random() * pats.length)], .1 + .7 * random() ** 2.6, random() < .5 ? .04 + .2 * random() : .76 + .2 * random())
+    spread(left, right, i, pats(Math.floor(random() * 120)), .1 + .7 * random() ** 2.6, random() < .5 ? .04 + .2 * random() : .76 + .2 * random())
 }
 
 // Drops that land in standing water. Each one pulls down an air bubble, and the
@@ -203,11 +205,18 @@ export class RainSound {
     const pace = Math.max(0, Math.min(1, (p.speed + head) / 76))
     this.roof = roofOf(p.car.id)
     this.wiping = hasWipers(p.car.id)
+    this.away(p.speed, t)
     this.levels(t, pace, this.force(t, race.track.seed), side * .055)
   }
 
   // Parked, or standing at a farm gate while somebody talks.
   still(seed = 0) { this.fly(0, seed, false) }
+
+  // Rain is loud on a car that stands. Behind the wheel it is the world outside,
+  // well under the engine and the road.
+  private away(speed: number, t: number) {
+    this.bus.gain.setTargetAtTime(1 - .78 * Math.max(0, Math.min(1, (Math.abs(speed) - 1) / 5)), t, .5)
+  }
 
   // Under a canopy, in the air: no puddles and no blades.
   fly(speed: number, seed = 0, aloft = true) {
@@ -216,6 +225,7 @@ export class RainSound {
     this.next = t + .096
     this.roof = 'car'
     this.wiping = false
+    this.away(speed, t)
     this.levels(t, Math.min(1, speed / 60), this.force(t, seed), 0, aloft)
   }
 

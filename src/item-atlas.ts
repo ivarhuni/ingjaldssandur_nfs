@@ -146,7 +146,3 @@ export function bakeRamp() {
   return data
 }
 
-// UV rectangle of a cell, for the shader's cell index.
-export function cellOrigin(cell:number) {
-  return {u: (cell % atlasColumns) / atlasColumns, v: Math.floor(cell / atlasColumns) / atlasColumns}
-}

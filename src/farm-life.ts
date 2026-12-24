@@ -96,7 +96,7 @@ export function farmLife(p: Frame, id: string, w: number, d: number, free: Free)
 }
 
 /** The wall of an old home field, long since grown over, in the frame of its farm. */
-const walls: Record<string, readonly (readonly [number, number])[]> = {
+export const homeWalls: Record<string, readonly (readonly [number, number])[]> = {
   brekka: [[-41, -34], [-47, -12], [-44, 6]],
   hraun: [[-31, -36], [-39, -12], [-37, 14]],
   astun: [[34, -30], [40, -4], [35, 24]],
@@ -105,7 +105,7 @@ const walls: Record<string, readonly (readonly [number, number])[]> = {
 }
 const pieces = ['ruin-a', 'ruin-b', 'ruin-c'] as const
 export function homeField(p: Frame, id: string, clear: Free) {
-  const line = walls[id]
+  const line = homeWalls[id]
   if (!line || !farmsModelled()) return
   let k = 0, rest = 0
   for (let i = 1; i < line.length; i++) {

@@ -21,7 +21,11 @@ const down = 12, box = 14, tail = 16, snorkel = 18, wall = 20, lines = 21
 // itself so that the size of the audio block never shows.
 const stride = 16
 // How much air rides on the beats, against the beats themselves.
-const breath = 10
+const breath = 19
+// How much of what an engine is by nature louder at one speed than at another is
+// taken away, and the level it is drawn to. Without this the pipes made some machines
+// 15 dB louder flat out than in an even cruise.
+const evened = .5, middle = .06
 // The reflections that stand an engine in both ears reach back 30 ms.
 const echoes = [.0047, .0113, .0191]
 
@@ -100,7 +104,7 @@ export class EngineCore {
     this.kSkin = pole(rate, s.wall); this.kTip = pole(rate, s.tip); this.kFlow = pole(rate, 900)
     this.kJet = pole(rate, 3200); this.kRumble = pole(rate, 420); this.kMouth = pole(rate, 2600); this.kBreath = pole(rate, 1500)
     this.kDc = pole(rate, 14); this.kRoad = pole(rate, 2300); this.kSide = pole(rate, 3600); this.kBase = pole(rate, 170)
-    this.kSwell = pole(rate, 60); this.kHushD = pole(rate, 220)
+    this.kCalm = lag(rate, .3); this.kSwell = pole(rate, 60); this.kHushD = pole(rate, 110)
     this.knockFade = Math.exp(-1 / (rate * s.knockTime)); this.tapFade = Math.exp(-1 / (rate * .00022))
     this.popFade = Math.exp(-1 / (rate * .0011)); this.dumpFade = Math.exp(-stride / (rate * (s.flutter ? .2 : .14)))
     this.step48 = rate / 48000
@@ -116,6 +120,7 @@ export class EngineCore {
     this.knock = this.tap = this.pop = this.popFront = 0
     this.dump = this.dumpX = this.dumpY = this.dumpPhase = 0
     this.dc = this.roadL = this.roadR = 0
+    this.calm = middle * middle
     this.lowA = this.lowB = this.lowC = this.swell = this.hushA = this.hushB = this.hushC = this.hushD = 0
     this.limiter = this.window = this.popsLeft = this.popWait = this.worked = this.cutWas = 0
     this.popDue = false
@@ -180,9 +185,10 @@ export class EngineCore {
     // Bonnet, wool and floor stand between the pipes and the ear. What climbs with the
     // revs stays low, and the pedal opens it: an engine breathes, it never sings.
     this.kVoice = pole(rate, 215 + 180 * Math.min(1.25, this.push) * (.4 + .6 * revs))
-    this.kHushA = pole(rate, 620 + 380 * Math.min(1.25, this.push) * (.3 + .7 * revs))
+    this.kHushA = pole(rate, 600 + 330 * Math.min(1.25, this.push) * (.3 + .7 * revs))
     // Full pedal is heard over an even cruise without a shout, and an idle is a purr.
-    this.make = 1.75 * 10 ** ((8 * Math.max(0, 1 - this.push) - 2 * kick + (revs < .55 ? -24 * (1 - revs / .55) ** 1.6 : 4 * (revs - .55) / .45)) / 20)
+    this.make = 1.75 * 10 ** ((5 * Math.max(0, 1 - this.push) - 2 * kick + (revs < .55 ? -(s.purr + (14 - s.purr) * Math.min(1, this.push)) * (1 - revs / .55) ** 1.6 : 2 * (revs - .55) / .45)) / 20)
+    this.even = clamp((this.calm / (middle * middle) + 1e-6) ** (-evened / 2), .3, 2.2)
     // The compressor needs both gas and revs, and takes its time.
     const want = s.turbo ? Math.min(1, load * clamp((revs - .16) / .62, 0, 1) * (1 + .15 * kick)) : 0
     this.spool += (want - this.spool) * lag(rate / stride, want > this.spool ? .55 : .25)
@@ -419,13 +425,14 @@ export class EngineCore {
       this.lowA += this.kVoice * (y - this.lowA)
       this.lowB += this.kVoice * (this.lowA - this.lowB)
       this.lowC += this.kVoice * (this.lowB - this.lowC)
+      this.calm += this.kCalm * (this.lowC * this.lowC - this.calm)
       // The breath rides on every beat and hides what would stand alone above 400 Hz.
       this.swell += this.kSwell * (Math.abs(this.lowC) - this.swell)
       this.hushA += this.kHushA * (this.random() - this.hushA)
       this.hushB += this.kHushA * (this.hushA - this.hushB)
       this.hushC += this.kHushA * (this.hushB - this.hushC)
       this.hushD += this.kHushD * (this.hushC - this.hushD)
-      y = this.make * (this.lowC + breath * this.swell * (this.hushC - this.hushD))
+      y = this.make * this.even * (this.lowC + breath * this.swell * (this.hushC - this.hushD))
       if (right) {
         // The road sends the sound back a little later, on two sides.
         ring[road + head] = y

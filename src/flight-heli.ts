@@ -7,8 +7,8 @@ import { Parts, dark, ivory, pivot, rubber, steel, yellow, tau, type Point } fro
 // rescue type in the storybook proportions of the cars. Signal red with an
 // ivory belly band and a clear-coated finish, a framed bubble nose with both
 // pilots in view, a fenestron in the fin, a hoist above the left door and a
-// lamp pod under the nose. Four tapered blades droop at rest and blur into a
-// streaked disc from 35% rpm. The world drives the rotor level, the lamp and
+// lamp pod under the nose. Four tapered blades droop at rest and are seen
+// turning in the air. The world drives the rotor level, the lamp and
 // the hoist through root.userData.heli (see heliControls).
 
 const navy=0x13285a, belly=0x3a4452, band=0xfbf1dc
@@ -90,26 +90,6 @@ function loft() {
   return {shell,colors:new T.Float32BufferAttribute(color,3),glass:make(glass)}
 }
 
-// Angular streaks for the blur disc, brighter at the yellow tips.
-function streaks() {
-  const size=256,rgba=new Uint8Array(size*size*4)
-  for(let i=0;i<size*size;i++) {
-    const x=(i%size)/(size-1)*2-1,y=Math.floor(i/size)/(size-1)*2-1
-    const r=Math.hypot(x,y),a=Math.atan2(y,x)
-    const tip=T.MathUtils.smoothstep(r,.86,.9)*(1-T.MathUtils.smoothstep(r,.97,1))
-    const blade=.5+.5*Math.cos(a*4)
-    const body=T.MathUtils.smoothstep(r,.1,.2)*(1-T.MathUtils.smoothstep(r,.96,1))
-    const alpha=r>1?0:body*(.16+.22*blade**3+.12*Math.sin(r*60)**2)+tip*.55
-    const warm=tip>.2
-    rgba.set([warm?255:34,warm?208:40,warm?60:52,Math.round(255*Math.min(1,alpha))],4*i)
-  }
-  const map=new T.DataTexture(rgba,size,size)
-  map.magFilter=T.LinearFilter
-  map.minFilter=T.LinearMipmapLinearFilter
-  map.generateMipmaps=map.needsUpdate=true
-  return map
-}
-
 // The marking sheet: navy BJÖRGUN on the ivory band, a pinstripe and a row
 // of rivets. One 1024 canvas; browsers only, like the plate.
 function markings(root:T.Group) {
@@ -162,10 +142,6 @@ class Rescue extends Airframe {
   readonly paint=new Parts()
   readonly metal=new Parts()
   private readonly droop=new T.Uniform(.22)
-  private blades?:T.Mesh
-  private disc?:T.Mesh
-  private fan?:T.Mesh
-  private fanBlur?:T.Mesh
   private lampPod?:T.Group
   private lens?:T.Mesh
   private hook?:T.Group
@@ -261,8 +237,9 @@ class Rescue extends Airframe {
     this.lampPod=lamp
     this.lens=lens
     // The main rotor: four tapered blades with yellow tips over a hub with
-    // pitch links, and the blur disc that takes over as it spins up.
-    this.rotor('Main rotor',[0,3.14,.2],'y',4.25,4,yellow,21)
+    // pitch links. The blades themselves are seen turning, at a pace the eye can
+    // follow at 30 pictures a second: no blur, no disc.
+    this.rotor('Main rotor',[0,3.14,.2],'y',4.25,4,yellow,14)
     const main=this.root.getObjectByName('Main rotor') as T.Group
     const stock=main.getObjectByName('Balanced blades') as T.Mesh
     main.remove(stock)
@@ -288,28 +265,18 @@ class Rescue extends Airframe {
     }
     blade.add(steel,new T.CylinderGeometry(.2,.26,.2,16).translate(0,.02,0))
     blade.add(scarlet,new T.SphereGeometry(.17,14,8,0,tau,0,Math.PI/2).translate(0,.12,0))
-    const bladeMaterial=new T.MeshStandardMaterial({name:'Rotor blades',vertexColors:true,metalness:.3,roughness:.42,transparent:true})
+    const bladeMaterial=new T.MeshStandardMaterial({name:'Rotor blades',vertexColors:true,metalness:.3,roughness:.42})
     const droop=this.droop
     bladeMaterial.onBeforeCompile=shader=>{
       shader.uniforms.droop=droop
       shader.vertexShader='uniform float droop;\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\nfloat reach=length(transformed.xz);\ntransformed.y-=droop*reach*reach/18.0;')
     }
-    this.blades=blade.finish(main,'Rotor blades',bladeMaterial)
-    this.disc=new T.Mesh(new T.CircleGeometry(4.25,72).rotateX(-Math.PI/2),new T.MeshBasicMaterial({name:'Rotor disc',
-      map:streaks(),transparent:true,depthWrite:false,side:T.DoubleSide,opacity:0}))
-    this.disc.name='Rotor disc'
-    this.disc.position.y=.02
-    main.add(this.disc)
+    blade.finish(main,'Rotor blades',bladeMaterial)
     // The fenestron fan: the stock blades as ten short ivory-tipped vanes.
-    this.rotor('Tail rotor',[0,2.02,5.28],'x',.5,10,ivory,-37)
+    this.rotor('Tail rotor',[0,2.02,5.28],'x',.5,10,ivory,-6)
     const tail=this.root.getObjectByName('Tail rotor') as T.Group
-    this.fan=tail.getObjectByName('Balanced blades') as T.Mesh
-    this.fan.name='Fenestron fan'
-    this.fanBlur=new T.Mesh(new T.CircleGeometry(.5,32).rotateY(Math.PI/2),new T.MeshBasicMaterial({name:'Fan blur',
-      color:0x6c7680,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide}))
-    this.fanBlur.name='Fan blur'
-    tail.add(this.fanBlur)
+    tail.getObjectByName('Balanced blades')!.name='Fenestron fan'
     this.plate(this.label,[-.56,2.05,4.56],.62)
     markings(this.root)
     return this
@@ -323,8 +290,7 @@ class Rescue extends Airframe {
     this.glass.finish(this.root,'Cabin glazing',new T.MeshPhysicalMaterial({name:'Polarized glass',vertexColors:true,
       roughness:.04,metalness:.05,clearcoat:1,transparent:true,opacity:.26,depthWrite:false,envMapIntensity:1.7,side:T.DoubleSide}))
   }
-  // level 0 at rest to 1 at full rpm: the blades droop and show at rest,
-  // fade into the disc from 35%.
+  // level 0 at rest to 1 at full rpm: the blades droop at rest and are lifted as they turn.
   rotor(name:string,origin:Point,axis:'x'|'y'|'z',r:number,count:number,tip:number,rate:number):void
   rotor(level:number):void
   rotor(...args:unknown[]) {
@@ -333,23 +299,7 @@ class Rescue extends Airframe {
       return super.rotor(name,origin,axis,r,count,tip,rate)
     }
     const level=args[0] as number
-    const blur=T.MathUtils.smoothstep(level,.35,.75)
-    this.droop.value=.22*(1-T.MathUtils.smoothstep(level,.1,.6))-.04*blur
-    if(this.blades) {
-      const m=this.blades.material as T.MeshStandardMaterial
-      m.opacity=1-blur
-      m.depthWrite=blur<.5
-      this.blades.visible=blur<.98
-    }
-    if(this.disc) {
-      ;(this.disc.material as T.MeshBasicMaterial).opacity=blur*.85
-      this.disc.visible=blur>.02
-    }
-    if(this.fanBlur&&this.fan) {
-      ;(this.fanBlur.material as T.MeshBasicMaterial).opacity=blur*.7
-      this.fanBlur.visible=blur>.02
-      this.fan.visible=blur<.98
-    }
+    this.droop.value=.22*(1-T.MathUtils.smoothstep(level,.1,.6))-.04*T.MathUtils.smoothstep(level,.35,.75)
   }
   lamp(on:number) {
     if(this.lampPod)this.lampPod.rotation.x=-.85*T.MathUtils.smoothstep(on,0,1)

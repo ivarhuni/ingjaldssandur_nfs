@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { lapLength, paceAt, spotAt, curveAt, wrap, jumps, type Pit } from './course'
+import { lapLength, spotAt, curveAt, wrap, type Pit } from './course'
 import { Bikes, prints, stance, type Team } from './bikes'
 import type { BikeStance } from './bike-model'
 import { noHands, Ride, type Hands } from './ride'
@@ -71,8 +71,7 @@ export class Rig {
     d.trick = r.trick?.id; d.pose = r.pose; d.time = time + this.clock
     d.glance = clamp(-curveAt(r.s + 9) * 7, -.8, .8)
     d.down = ease(d.down, r.down > .35 ? 1 : 0, 9, dt)
-    b.dirt = Math.min(1, b.dirt + r.vs * dt * (.00016 + .0011 * r.wet))
-    b.wet = ease(b.wet, r.wet, .4, dt)
+    b.dirt = Math.min(1, b.dirt + r.vs * dt * .00016)
     for (const rider of this.riders) rider.update(dt, b, d)
   }
   /** What one of the three does with the pedals. */
@@ -165,9 +164,9 @@ export class Pack {
     for (const rig of this.rigs) {
       const r = rig.ride
       if (r.air || r.vs < .5) continue
-      const d = r.vs * dt, soft = 1 + 1.6 * this.pit.soft
-      this.pit.roll(r.s - .72 - d, r.s - .72, r.lat - r.yaw * .7, (.0042 + .010 * r.slip) * soft, .13)
-      this.pit.roll(r.s + .76 - d, r.s + .76, r.lat, .0026 * soft, .11)
+      const d = r.vs * dt
+      this.pit.roll(r.s - .72 - d, r.s - .72, r.lat - r.yaw * .7, .0042 + .010 * r.slip, .13)
+      this.pit.roll(r.s + .76 - d, r.s + .76, r.lat, .0026, .11)
     }
   }
   private rank() {
@@ -175,4 +174,3 @@ export class Pack {
     order.forEach((rig, i) => { rig.place = i + 1 })
   }
 }
-void jumps; void paceAt

@@ -16,7 +16,7 @@ const stride = 28
 
 /** How a kind of part moves. */
 export interface PieceWays { /** Share of its fall it comes up with. */ bounce: number, /** How the ground holds it, 0 to 1. */ grip: number, /** How the air holds it, a second. */ drag: number }
-export const oak: PieceWays = { bounce: .30, grip: .50, drag: .22 }, steelBar: PieceWays = { bounce: .36, grip: .34, drag: .08 },
+export const steelBar: PieceWays = { bounce: .36, grip: .34, drag: .08 },
   plastic: PieceWays = { bounce: .46, grip: .36, drag: .45 }, haySlab: PieceWays = { bounce: .08, grip: .80, drag: .70 }
 
 const head = (cell: number) => /* glsl */`

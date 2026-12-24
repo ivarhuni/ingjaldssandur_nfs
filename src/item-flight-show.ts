@@ -3,19 +3,19 @@ import { flightCentre, flightOf, touchdowns, blows } from './item-flight'
 import { grains } from './flames'
 import type { ShowLayer } from './item-show'
 import type { ReactionMark } from './reaction-pose'
-import { threadEnd, type ThreadEnd } from './smoke-thread'
 
-// What a thrown car leaves behind it: a smoking spiral through the air, sparks
-// and dust where it comes down, and more sparks while it slides back into line.
-// The thread and the sparks are thrown once, whoever looks; the dust stands on
-// the road where the car touched it and is drawn for each lens.
+// What a thrown car shows: sparks as it goes up, sparks and dust where it comes
+// down, and more sparks while it slides back into line. No thread of smoke along
+// the way it flew (the owner, 24 December 2026). The sparks are thrown once,
+// whoever looks; the dust stands on the road where the car touched it and is
+// drawn for each lens.
 
 const clouds=20, dustLife=1.5
 interface Cloud { x:number; y:number; z:number; wx:number; wz:number; at:number; power:number; lot:number }
-interface Seen { mark?:ReactionMark; react:number; x:number; y:number; z:number; ends:[ThreadEnd,ThreadEnd] }
+interface Seen { mark?:ReactionMark; react:number }
 
-const at=new T.Vector3(), way=new T.Vector3(), corner=new T.Vector3(), up=new T.Vector3(0,1,0)
-const spark=0xffb45a, soot=0x8f8880
+const at=new T.Vector3(), way=new T.Vector3(), up=new T.Vector3(0,1,0)
+const spark=0xffb45a
 
 export class FlightFx {
   private readonly cars=new Map<T.Object3D,Seen>()
@@ -36,10 +36,10 @@ export class FlightFx {
   /** After the car is posed. dt is 0 for a second lens on the same instant. */
   car(root:T.Object3D, mark:ReactionMark|null, react:number, speed:number, time:number, dt:number) {
     let seen=this.cars.get(root)
-    if(!seen)this.cars.set(root,seen={react:0,x:0,y:0,z:0,ends:[threadEnd(),threadEnd()]})
+    if(!seen)this.cars.set(root,seen={react:0})
     const f=mark ? flightOf(mark) : undefined
     if(!mark || !f){seen.mark=undefined;return}
-    const last=seen.mark===mark ? seen.react : 0, {sparks,threads}=this.layer
+    const last=seen.mark===mark ? seen.react : 0, {sparks}=this.layer
     // The guest gets a fresh copy of the mark with every packet.
     if(seen.mark && seen.mark!==mark && (seen.mark.seed!==mark.seed || seen.mark.pose!==mark.pose))seen.react=0
     const from=seen.mark && seen.mark.seed===mark.seed && seen.mark.pose===mark.pose ? seen.react : last
@@ -62,16 +62,9 @@ export class FlightFx {
       }
     }
     if(!(dt>0))return
-    if(threads && f.turn && react<f.air && (mark.kind==='flip' || mark.kind==='spin')){
-      // Two corners smoke, so the car draws a corkscrew where it went.
-      for(let i=0;i<2;i++){
-        corner.set(i ? .8 : -.8,flightCentre+(i ? .3 : -.2),i ? 1.9 : -1.6).applyQuaternion(root.quaternion).add(root.position)
-        threads.to(seen.ends[i],corner.x,corner.y,corner.z,{width:.13,grow:.55,life:1.7,color:soot,heat:react<.35 ? .8 : 0,thick:.75,lot:i*.4+(mark.seed ?? 0)/256},.55)
-      }
-      if(sparks){
-        at.copy(root.position).addScaledVector(up,flightCentre)
-        grains(sparks,dt,130*Math.max(0,1-react/f.air),at,way,speed*.5,speed*.9,3.4,.8,spark,Math.max(.2,at.y-this.ground()),1.2)
-      }
+    if(sparks && f.turn && react<f.air && (mark.kind==='flip' || mark.kind==='spin')){
+      at.copy(root.position).addScaledVector(up,flightCentre)
+      grains(sparks,dt,130*Math.max(0,1-react/f.air),at,way,speed*.5,speed*.9,3.4,.8,spark,Math.max(.2,at.y-this.ground()),1.2)
     }
     // The skid: metal and gravel until it has found its line.
     if(sparks && react>f.air && react<f.length-.25 && speed>6){

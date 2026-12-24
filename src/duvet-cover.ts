@@ -161,19 +161,6 @@ export function sail(at:P,{open=.3,yaw=0,pitch=0,roll=0,t=0,flap=1}:{open?:numbe
   }
 }
 
-/** Folded over a washing line between two pegs. wind runs from still air to a gale. */
-export function onLine(from:P,to:P,t=0,wind=.5):ClothShape {
-  const dx=to[0]-from[0], dz=to[2]-from[2], l=Math.hypot(dx,dz)||1, ux=dx/l, uz=dz/l
-  return (x,z,out)=>{
-    const u=clamp(x/duvetWide+.5,0,1), drop=Math.abs(z), side=Math.sign(z)||1, along=(u-.5)*duvetWide+l/2
-    const sag=.07*Math.sin(Math.PI*u)+.016*Math.sin(u*Math.PI*8)*(1-smoothstep(drop,0,.4))
-    const gust=wind*(.62+.38*Math.sin(t*2.1+u*1.7)), belly=gust*(.34*drop+.3*drop*drop)
-    const ripple=wind*drop*(.15*Math.sin(drop*5.2-t*8.6+u*3.1)+.06*Math.sin(u*13-t*10.4))
-    const off=belly+ripple+side*.018*(1-wind*.4)
-    out.set(from[0]+ux*along-uz*off,lerp(from[1],to[1],u)-sag-Math.sqrt(Math.max(.2*drop*drop,drop*drop-belly*belly*.8)),from[2]+uz*along+ux*off)
-  }
-}
-
 /** Pushes a point of cloth up and out of Kolla's head, neck and back, so nothing of her shows through. */
 function clearOf(kolla:Kolla) {
   kolla.root.updateMatrix()

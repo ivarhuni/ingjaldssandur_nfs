@@ -1,5 +1,6 @@
 import type { StuntStudio } from './audio'
 import type { ImpactKind, SetPieceKind } from './impact-kit'
+import { roundTheStunt } from './open-track'
 import type { Race } from './race'
 import { fordDepth, fordLip } from './race-ford-depth'
 import { makeJumpPose } from './race-jumps'
@@ -162,7 +163,14 @@ export class StuntMix {
     this.clock = t
     this.pace = clamp(speed/58)
     const wasAirborne = this.airborne, wasWet = this.left.wet || this.right.wet
-    const jump = levelPose(this.track,distance,lateral,speed,this.pose)
+    // Whoever drives round it over the grass passes under no bar and leaves no
+    // ramp: he hears his own wheels, and coming back on is no landing.
+    const round = roundTheStunt(this.track,player)
+    const jump = !round && levelPose(this.track,distance,lateral,speed,this.pose)
+    if (round) {
+      this.pose.airborne = false
+      this.launchedAt = NaN
+    }
     if (this.discontinuity) {
       this.left.reset()
       this.right.reset()
@@ -178,7 +186,7 @@ export class StuntMix {
       this.hang = 0
       const base = Math.floor(distance/this.track.length)*this.track.length
       const station = distance-base
-      for (const loop of this.rings) {
+      if (!round) for (const loop of this.rings) {
         if (station<=loop.start || station>=loop.end) continue
         const u = (station-loop.start)/(loop.end-loop.start)
         if (continuous && previous-base<=loop.start) this.entered = loop.end-loop.start
@@ -199,7 +207,7 @@ export class StuntMix {
       }
     }
     if (!continuous) return
-    if (this.airborne !== wasAirborne) {
+    if (!round && this.airborne !== wasAirborne) {
       if (this.airborne) this.launchedAt = t
       else this.airtime = Number.isFinite(this.launchedAt) ? Math.max(0,t-this.launchedAt) : 0
       return this.airborne ? 'launch' : 'landing'
@@ -340,7 +348,7 @@ export class StuntSound {
       }
       this.edge.setTargetAtTime((.052*wind*(1+1.4*this.mix.quiet)+.154*water)*strength,t,this.mix.discontinuity ? .014 : active ? .027 : .083)
       if (active) {
-        this.pressure.setTargetAtTime(205+430*sweep+147*pace+475*water,t,.055)
+        this.pressure.setTargetAtTime(290+230*sweep+147*pace+475*water,t,.055)
         this.spray.setTargetAtTime(1330+1130*sweep+740*pace+1730*water,t,.046)
       }
       this.rushing = active

@@ -1,10 +1,10 @@
 import type { FieldContext } from './field'
 
-// The big red button. It is held down to crash, and it means it: 1.2 seconds,
-// while a ring fills round it in its corner. Letting go empties the ring, and
-// nothing has happened.
+// The button for crashing on purpose: a small picture in ink above the dial. It
+// is held down, and it means it: 1.5 seconds, while a ring fills round it where
+// it stands. Letting go empties the ring, and nothing has happened.
 
-export const holdSeconds=1.2
+export const holdSeconds=1.5
 /** A shorter press belongs to the mission: the shepherds' drone takes it as its own. */
 export const tapSeconds=.28
 export type HoldEvent='press'|'tap'|'alarm'|'sigh'|'crash'
@@ -44,18 +44,12 @@ export class Hold {
   reset(){this.full=this.seconds=0;this.held=this.armed=this.alarmed=false}
 }
 
-export const sheepSkull=`<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M21 19C10 9 1 17 4 28c2 8 12 9 13 2 .6-4-4-5-5-2M43 19c11-10 20-2 17 9-2 8-12 9-13 2-.6-4 4-5 5-2" stroke="#7a4b20" stroke-width="7.5"/>
-    <path d="M21 19C10 9 1 17 4 28c2 8 12 9 13 2 .6-4-4-5-5-2M43 19c11-10 20-2 17 9-2 8-12 9-13 2-.6-4 4-5 5-2" stroke="#f1c27a" stroke-width="4.2"/>
-    <path fill="#fffdf4" stroke="#1b2430" stroke-width="2.6" d="M32 12c10 0 16 6 15 15-.5 6-4 8-5 14-.8 6-1 14-10 14s-9.200-8-10-14c-1-6-4.500-8-5-14-1-9 5-15 15-15Z"/>
-    <path fill="#1b2430" d="M20.500 27c0-4 3-5 5.500-4.500s4.500 3 4 6-3 5-5.500 4.500-4-2.500-4-6ZM43.500 27c0-4-3-5-5.500-4.500s-4.500 3-4 6 3 5 5.500 4.500 4-2.500 4-6Z"/>
-    <path fill="#fff" d="M23.200 26.200a1.500 1.500 0 1 0 3 0 1.500 1.500 0 0 0-3 0ZM37.800 26.200a1.500 1.500 0 1 0 3 0 1.500 1.500 0 0 0-3 0Z"/>
-    <path d="M29.500 41.500 31 38M34.500 41.500 33 38" stroke="#1b2430" stroke-width="2.4"/>
-    <path fill="#ff8fa5" stroke="#1b2430" stroke-width="2" d="M29 50.500h6.500V55c0 5-6.500 5-6.500 0Z"/>
-    <path d="M25 49.500q7 3.500 14 0" stroke="#1b2430" stroke-width="2.4"/>
-    <path fill="#fff" stroke="#c8d2da" stroke-width="1.400" d="M25 13c0-4 4-5 6-3 2-4 8-2 7 2 3 1 2 5-1 5H27c-3 0-4-3-2-4Z"/>
-  </g></svg>`
+/** Somebody under a parachute: that is what comes of it. White on ink, like every picture on the glass. */
+const picture=`<svg viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  <path fill="#fff" stroke="none" d="M7 30C7 15 18 6 32 6s25 9 25 24q-6.200-5-12.500 0-6.200-5-12.500 0-6.200-5-12.500 0-6.300-5-12.500 0Z"/>
+  <path stroke-width="2.4" d="M8 31 30 45M20 32 31 44M44 32 33 44M56 31 34 45"/>
+  <circle cx="32" cy="46" r="4.200" fill="#fff" stroke="none"/><path stroke-width="4" d="M32 50V55M25 46 32 52 39 46M28 61 32 55 36 61"/>
+</svg>`
 
 const round=2*Math.PI*45
 export class HoldButton {
@@ -69,7 +63,7 @@ export class HoldButton {
     this.root.className='crash-ui crash-button'
     this.root.setAttribute('aria-hidden','true')
     this.root.innerHTML=`<div class="crash-press"><svg class="crash-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45"/><circle class="go" cx="50" cy="50" r="45" stroke-dasharray="${round}" stroke-dashoffset="${round}"/></svg>
-      <b>${sheepSkull}</b></div><kbd></kbd>`
+      <b>${picture}</b></div><kbd></kbd>`
     this.ring=this.root.querySelector('.go')!
     this.key=this.root.querySelector('kbd')!
     ctx.hud.append(this.root)

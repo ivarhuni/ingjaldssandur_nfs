@@ -8,8 +8,6 @@ import { hush, type Cue } from './menu-sound'
 // it only through this contract.
 export type WorldView = 'sharp' | 'soft' | 'away' | 'bench' | 'hidden'
 export type Door = 'cup' | 'story' | 'race' | 'roam' | 'garage' | 'events' | 'settings'
-// The car drives off when a drive door is chosen and comes home with the menu.
-export const CAR_LEAVES = true
 
 export const doors: readonly Door[] = ['cup', 'story', 'race', 'roam', 'garage', 'events', 'settings']
 export const isDoor = (name: string): name is Door => (doors as readonly string[]).includes(name)
@@ -23,12 +21,11 @@ const driven = (mode?: string) => mode === 'cup' || mode === 'race'
 
 // Pure. Every name in main.ts's Screen type has a case; an unknown screen is 'hidden'.
 export function worldView(screen: string, ctx: {mode?: string, racing: boolean}): WorldView {
-  const gone = (): WorldView => CAR_LEAVES ? 'away' : 'soft'
   if (screen === 'home') return 'sharp'
   if (soft.has(screen)) return 'soft'
   if (bench.has(screen)) return 'bench'
-  if (away.has(screen)) return gone()
-  if (screen === 'players' || screen === 'split') return driven(ctx.mode) ? gone() : 'soft'
+  if (away.has(screen)) return 'away'
+  if (screen === 'players' || screen === 'split') return driven(ctx.mode) ? 'away' : 'soft'
   return 'hidden'
 }
 

@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isIcelandic, setLanguage } from '../src/i18n'
-import { allNeon, firstBlackout, hallWave, neonColor, neonHex, neonKey, neonPlaces, neonSite, neonWave, NeonBook, stormBlackout,
+import { allNeon, hallWave, neonColor, neonHex, neonKey, neonPlaces, neonSite, neonWave, NeonBook, stormBlackout,
   waveLength, waveStep } from '../src/neon-save'
-import { bridgeReady, chapterOf, isMission, missionPin, placeOf, sagaChapters, sagaEvents, sagaMissions, sagaPath } from '../src/saga-chapters'
+import { bridgeReady, chapterOf, isMission, missionPin, placeOf, sagaChapters, sagaEvents, sagaMissions, sagaPath, tenthPage } from '../src/saga-chapters'
 import { atlasIds } from '../src/story-atlas'
 import { storyBook } from '../src/story-book'
 
 const visits=atlasIds.filter(id=>id!=='year'),pages=storyBook.map(c=>c.id)
 
-test('ten chapters hold all twenty-four missions once, in the order of the saga',()=>{
+test('ten chapters hold every mission once, in the order of the saga, and the tenth page stands beside them',()=>{
   assert.deepEqual(sagaChapters.map(c=>c.place),neonPlaces)
-  assert.deepEqual(sagaMissions.filter(isMission).sort(),[...visits,...pages].sort())
-  assert.equal(sagaMissions.filter(isMission).length,24)
+  assert.deepEqual([...sagaMissions.filter(isMission),tenthPage].sort(),[...visits,...pages].sort())
+  assert.equal(sagaMissions.filter(isMission).length,23)
   let lamps=0
-  assert.deepEqual(sagaChapters.map(c=>lamps+=c.missions.filter(isMission).length),[1,4,8,12,14,17,17,21,23,24])
+  assert.deepEqual(sagaChapters.map(c=>lamps+=c.missions.filter(isMission).length),[1,4,8,12,14,17,17,21,23,23])
   for(const id of sagaMissions) {
     assert.ok(sagaChapters[chapterOf(id)].missions.includes(id))
     if(!isMission(id)) {assert.ok(sagaEvents.includes(id));continue}
@@ -22,7 +22,7 @@ test('ten chapters hold all twenty-four missions once, in the order of the saga'
   }
   // The order of the story, so that the light runs forward through a day.
   assert.deepEqual(sagaChapters.map(c=>c.missions.filter(isMission).join(' ')),['sheep','roadworks quad six','mow rake bale wrap',
-    'rubbish birds fishing plane','kubb bakery','shepherd haywing heli','','feed snowmobile christmas bonfire','plough sled','rally'])
+    'rubbish birds fishing plane','kubb bakery','shepherd haywing heli','','feed snowmobile christmas bonfire','plough sled',''])
   assert.equal(new Set(sagaEvents).size,15)
   assert.ok(sagaEvents.every(id=>!isMission(id)))
 })
@@ -45,9 +45,9 @@ test('the trail walks mission by mission and lever by lever to the neon night',(
       assert.equal(path.lever,here.place)
       assert.equal(book.light(here.place),true)
     }
-    assert.ok(++steps<=49)
+    assert.ok(++steps<=48)
   }
-  assert.equal(steps,34+events.length)
+  assert.equal(steps,33+events.length)
   assert.deepEqual(book.lit,neonPlaces)
   const end=sagaPath(completed,stamps,book.lit,events)
   assert.equal(end.next,undefined)
@@ -75,14 +75,11 @@ test('a mission played early is done when its chapter comes, and only levers wai
 test('the lit signs are saved, and a bad or denied store still lights the valley',()=>{
   const data=new Map<string,string>()
   const store={getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>{data.set(k,v)}}
-  const book=new NeonBook(()=>store),heard:string[]=[]
-  const off=book.onLight(id=>heard.push(id))
+  const book=new NeonBook(()=>store)
   assert.equal(book.light('hall'),true)
   assert.equal(book.light('hall'),false)
   assert.equal(book.light('brekka'),true)
-  off()
   book.light('astun')
-  assert.deepEqual(heard,['hall','brekka'])
   assert.deepEqual(new NeonBook(()=>store).lit,['brekka','astun','hall'])
   for(const bad of ['{','null','[]','{"lit":"hall"}','{"lit":[7,"hall","hall","moon"]}']) {
     data.set(neonKey,bad)
@@ -108,12 +105,11 @@ test('a scene can show another valley without touching the saved one',()=>{
 })
 
 test('the waves take one sign every 0.35 s in the order the story tells',()=>{
-  for(const order of [firstBlackout,stormBlackout,hallWave])assert.deepEqual([...order].sort(),[...neonPlaces].sort())
-  assert.equal(firstBlackout.at(-1),'brekka')
+  for(const order of [stormBlackout,hallWave])assert.deepEqual([...order].sort(),[...neonPlaces].sort())
   assert.equal(stormBlackout[0],'gudnabud')
   assert.equal(stormBlackout.at(-1),'saebol')
   assert.equal(hallWave[0],'hall')
-  const lit=(t:number,to:'on'|'off')=>neonPlaces.filter(id=>neonWave(firstBlackout,t,to)[id]==='on').length
+  const lit=(t:number,to:'on'|'off')=>neonPlaces.filter(id=>neonWave(stormBlackout,t,to)[id]==='on').length
   assert.equal(lit(0,'off'),9)
   assert.equal(lit(0,'on'),1)
   assert.equal(lit(waveLength(10)-.01,'off'),1)

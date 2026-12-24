@@ -39,17 +39,6 @@ function straw({mid, both}:Ears, at:number, size:number) {
   })
 }
 
-// One voice of the flock: harmonics under the two humps of an open mouth, and
-// the shake every sheep has.
-function bleat(p:Pen, at:number, f:number, size:number) {
-  const shake = p.between(7.5, 10), long = p.between(.34, .62)
-  for (let h = 1; h <= 11; h++) {
-    const hz = f * h, mouth = Math.exp(-(((hz - 820) / 420) ** 2)) + .55 * Math.exp(-(((hz - 2100) / 620) ** 2)) + .1
-    p.tone(at, {f:hz * .93, to:hz, sweep:.07, peak:.2 * size * mouth, attack:.04, hold:long, decay:.16, am:[shake, .75], fm:[shake, .018]})
-  }
-  air(p, at, {f:1500, q:.8, peak:.05 * size, attack:.03, hold:long, decay:.1, am:[shake, .8]})
-}
-
 const splash = (seconds:number, lufs:number, size:number):StripRecipe => ({seconds, takes:2, lufs, wide:1.1, draw({mid, both}) {
   mid.tone(0, {f:150, to:62, sweep:.07, peak:.7 * size, attack:.002, decay:.13, drive:1.4})
   both(p => {
@@ -84,18 +73,17 @@ const recipes = {
   // Forged iron on a nail: struck once, sweet, never quite in tune with itself.
   shoe:{seconds:1.25, lufs:-20, wide:.8, draw({mid, both}) {
     air(mid, 0, {f:4600, q:1.2, peak:.2, attack:.0004, decay:.012})
-    mid.ring(0, [659.3, 1323, 1986], .5, .62, .001)
+    mid.ring(0, [659.3, 1323], .5, .3, .001)
     both((p, side) => {
-      p.ring(.002, [659.3 * (1 + .0021 * side), 659.3 * 2.76, 659.3 * 5.42], .34, .8, .001)
-      p.ring(.01, [659.3 * 4.05], .14, .4, .003)
+      p.ring(.002, [659.3 * (1 + .0021 * side), 659.3 * 1.5], .34, .32, .001)
     })
   }},
   // A link of the chain: the bottom of an enamel cup.
   link:{seconds:.4, takes:2, lufs:-24, wide:.5, draw({mid, both}) {
     mid.tone(0, {f:523.3, to:515, peak:.5, attack:.0008, decay:.16})
-    mid.ring(0, [1395, 2510, 4120], .34, .13, .006)
+    mid.ring(0, [697, 1255], .34, .13, .006)
     air(mid, 0, {f:3000, q:1, peak:.16, attack:.0004, decay:.01})
-    both(p => p.ring(.003, [1395 * p.between(.996, 1.004), 3260], .16, .2, .004))
+    both(p => p.ring(.003, [697 * p.between(.99, 1.01), 980 * p.between(.98, 1.02)], .22, .2, .004))
   }},
   bale:{seconds:.95, takes:3, lufs:-15, wide:.9, draw(e) {
     whump(e, 0, 1, .9)
@@ -107,16 +95,17 @@ const recipes = {
     straw(e, .2, .7)
   }},
   boing:{seconds:2.2, lufs:-14, wide:1, draw({mid, both}) {
-    // The cloth gives, and throws.
-    mid.tone(0, {f:61, to:128, sweep:.17, peak:1, attack:.01, hold:.02, decay:.5, drive:1.7, fm:[13, .05]})
-    mid.tone(.03, {f:183, to:372, sweep:.17, peak:.4, attack:.02, hold:.05, decay:.7, fm:[11.5, .07]})
-    mid.tone(.05, {f:366, to:744, sweep:.19, peak:.16, attack:.02, hold:.04, decay:.6, fm:[11.5, .07]})
+    // The cloth gives, and throws. Low: a spring that bent an octave up to 744 Hz
+    // was a whoop every time.
+    mid.tone(0, {f:61, to:84, sweep:.17, peak:1, attack:.01, hold:.02, decay:.5, drive:1.7, fm:[13, .05]})
+    mid.tone(.03, {f:122, to:196, sweep:.17, peak:.4, attack:.02, hold:.05, decay:.5, fm:[11.5, .05]})
     air(mid, 0, {f:260, q:.7, pass:'low', peak:.5, attack:.004, decay:.12})
     // Forty springs go on talking about it.
     both(p => {
+      air(p, .01, {f:480, to:260, q:.7, peak:.4, attack:.012, decay:.34})
       for (let i = 0; i < 20; i++) {
-        const f = 520 * 6 ** p.random()
-        p.tone(.02 + .12 * p.random(), {f, to:f * p.between(.985, 1.02), peak:.055 * p.between(.4, 1), attack:.004, decay:p.between(.5, 1.5), am:[p.between(9, 27), .8]})
+        const f = 260 * 2.4 ** p.random()
+        p.tone(.02 + .12 * p.random(), {f, to:f * p.between(.985, 1.02), peak:.055 * p.between(.4, 1), attack:.004, decay:p.between(.12, .34), am:[p.between(9, 27), .8]})
       }
     })
     // The frame comes down again.
@@ -128,8 +117,8 @@ const recipes = {
     const f = mid.between(455, 560)
     mid.tone(0, {f:210, to:104, sweep:.05, peak:.6, attack:.0008, decay:.12, drive:1.5})
     air(mid, 0, {f:3100, q:.7, peak:.4, attack:.0003, decay:.018})
-    mid.ring(0, [f, f * 1.58, f * 2.41, f * 3.37, f * 4.9], .55, .85, .004)
-    both(p => p.ring(.004, [f * 1.006, f * 2.02, f * 3.9], .26, .95, .008))
+    mid.ring(0, [f, f * 1.58, f * 2.41, f * 3.37, f * 4.9], .55, .16, .004)
+    both(p => p.ring(.004, [f * p.between(.98, 1.02), f * 2.02], .26, .18, .008))
     // It rolls: the handle and the lid knock on every turn, slower and slower.
     let at = .3
     for (let i = 0; at < 1.6; i++) {
@@ -184,21 +173,15 @@ const recipes = {
       air(p, 0, {f:520, q:.7, peak:.3, attack:.002, decay:.05})
     })
   }},
-  // The net, two old tractors by the pitch, and the whole flock is pleased.
-  goal:{seconds:2.7, lufs:-14, wide:1.1, draw({mid, both}) {
+  // The net, and two soft notes: the one sound of something good. No horns, no flock.
+  goal:{seconds:1.4, lufs:-17, wide:1.1, draw({mid, both}) {
     both(p => {
       air(p, 0, {f:3400, to:1300, q:.7, peak:.5, attack:.03, decay:.42})
       p.grains(.02, {count:18, span:.4, lo:2200, hi:6400, peak:.12, decay:.02})
     })
-    mid.ring(0, [268, 706, 1390], .4, .5, .01)
-    both((p, side) => {
-      const f = side < 0 ? 311 : 392
-      for (const [at, long] of side < 0 ? [[.3, .16], [.56, .16], [.82, .5]] : [[.36, .62], [1.15, .2]]) {
-        p.tone(at, {f, peak:.36, attack:.02, hold:long, decay:.09, wave:'saw', am:[f / 6, .35]})
-        p.tone(at, {f:f * 1.007, peak:.26, attack:.03, hold:long, decay:.09, wave:'saw'})
-      }
-      for (let i = 0; i < 5; i++) bleat(p, .42 + 1.15 * p.random(), p.between(215, 380), p.between(.6, 1.2))
-    })
+    mid.ring(0, [268, 706, 1390], .4, .2, .01)
+    mid.ring(.16, [587.33], .5, .24, .002)
+    mid.ring(.29, [784], .5, .34, .002)
   }},
   mud:{seconds:.95, takes:2, lufs:-15.5, wide:1, draw({mid, both}) {
     mid.tone(0, {f:128, to:47, sweep:.09, peak:.9, attack:.003, decay:.2, drive:1.6})
@@ -216,8 +199,8 @@ const recipes = {
   puddle:splash(1.15, -16.5, 1),
   // Off the edge of the road and home, with everything that was earned out there.
   home:{seconds:2.4, lufs:-12.5, wide:1, draw({mid, both}) {
-    mid.tone(0, {f:66, to:150, sweep:.5, peak:.7, attack:.02, hold:.12, decay:.9, drive:2.2, fm:[27, .08]})
-    mid.tone(.04, {f:132, to:300, sweep:.5, peak:.3, attack:.05, hold:.12, decay:.7, wave:'saw', am:[27, .6]})
+    mid.tone(0, {f:66, to:92, sweep:.5, peak:.7, attack:.02, hold:.12, decay:.9, drive:2.2, fm:[27, .05]})
+    mid.tone(.04, {f:132, to:184, sweep:.5, peak:.3, attack:.05, hold:.12, decay:.7, wave:'tri', am:[27, .5]})
     air(mid, 0, {f:210, to:420, q:.8, peak:.7, attack:.03, hold:.25, decay:.9, am:[24, .5]})
     both((p, side) => {
       air(p, .02, {f:480, to:3600, sweep:.7, q:.8, peak:.6, attack:.09, hold:.22, decay:1.1, am:[21 + 2 * side, .35]})
@@ -278,15 +261,12 @@ const recipes = {
       for (const f of [97, 194.5, 292, 389]) p.tone(.03, {f:f * (1 + .004 * side), to:f * .93, sweep:.9, peak:.16, attack:.02, decay:1.5, am:[p.between(8, 15), .55]})
     })
   }},
-  // Nobody touches it. Something under the stone breathes out through glass.
+  // Nobody touches it. Something under the stone breathes out. Breath only: six
+  // glass notes from 1175 to 3520 Hz that swelled for two seconds were an alarm.
   elf:{seconds:3.4, lufs:-20, wide:1.2, draw({mid, both}) {
-    air(mid, 0, {f:1900, to:3100, q:2.2, peak:.12, attack:.7, hold:.2, decay:1.4})
+    air(mid, 0, {f:420, to:760, q:.8, peak:.4, attack:.7, hold:.2, decay:1.4})
     both((p, side) => {
-      for (const f of [1174.7, 1318.5, 1760, 2349, 2637, 3520]) {
-        const hz = f * p.between(.997, 1.003)
-        p.tone(.1 + .9 * p.random(), {f:hz, peak:.15 * 1100 / hz ** .97, attack:p.between(.12, .4), decay:p.between(1.1, 1.9), am:[p.between(3, 6.5) + side, .4]})
-      }
-      air(p, .2, {f:5200, q:1.4, peak:.07, attack:.6, decay:1.5})
+      air(p, .2 + .1 * side, {f:1100, q:.7, peak:.12, attack:.6, decay:1.5})
     })
   }},
   drift:{seconds:1.4, takes:2, lufs:-15.5, wide:1, draw({mid, both}) {

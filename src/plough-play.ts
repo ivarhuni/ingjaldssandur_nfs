@@ -4,6 +4,7 @@ import { descentLength, runout } from './descent'
 import { road624 } from './road-624'
 import { RoamDrive } from './roam-drive'
 import type { StoryLine, StorySpeaker } from './story-book'
+import { storyVoiceClips } from './story-voices'
 import { terrainFor } from './terrain-height'
 import type { Car, Drive, Tune } from './types'
 
@@ -118,7 +119,7 @@ function say(id:string,speaker:StorySpeaker,is:string,en:string) {
 }
 export type PloughLine=StoryLine & {readonly id:string}
 // Bettý's call comes over the radio while the tractor can already move.
-// Her lines ship as captions until their clips are recorded.
+// A line is on the glass while it is spoken: one without a recording is not shown.
 export const ploughLines={
   b1:say('b1','betty','Brekka, Brekka, Sæból kallar. Allt er á kafi í snjó hjá mér.',
     'Brekka, Brekka, Sæból calling. Everything is buried in snow here.'),
@@ -131,8 +132,12 @@ export const ploughLines={
     'The kids built snow skittles for you. Just drive through!'),
   w1:say('w1','betty','Þið komust! Nú kveiki ég.','You made it! Now I’ll switch them on.'),
   w2:say('w2','betty','Sjáið þið ljósin? Nú rata allir heim.','Can you see the lights? Now everyone can find their way home.'),
+  // In the story the road was cleared for this: Kolla's fourth wheel.
+  wheel:say('wheel','betty','Nú má Kolla fá varadekkið mitt.','Now Kolla can have my spare wheel.'),
 } satisfies Record<string,PloughLine>
 type LineId=keyof typeof ploughLines
+/** The recording of a line: her words about the spare wheel belong to the story. */
+export const ploughClip=({id}:PloughLine)=>id==='wheel'?'s09-mid-1':'plough-'+id
 
 // A finished run is recorded: the road stays ploughed and later missions
 // drive on it.
@@ -146,6 +151,16 @@ export function readPlough(store:Store|undefined=storage()):PloughRecord {
     const best=Number.isInteger(data?.best) && data.best>=0 && data.best<=5?data.best:0
     return {ploughed:data?.ploughed===true,best}
   } catch {return {ploughed:false,best:0}}
+}
+
+// A road left half way is taken up again where the last lamp was lit, with the
+// lamps burning and the drifts gone. Kept apart from the finished run.
+export const ploughAtKey='sandur.story.plough.at.v1'
+function readAt(store:Store|undefined) {
+  try{
+    const at=Number(store?.getItem(ploughAtKey)||0)
+    return at>0 && at<ploughTuning.length?at:0
+  }catch{return 0}
 }
 
 export type PloughInput=Drive & {kvitta?:boolean}
@@ -200,7 +215,8 @@ export class PloughPlay {
   private readonly limit:number
   private readonly power:number
 
-  constructor(car:Car,tune:Tune,private readonly store:Store|undefined=storage()) {
+  /** wheel: in chapter nine of the story she hands over her spare wheel at the end. */
+  constructor(car:Car,tune:Tune,private readonly store:Store|undefined=storage(),resume=false,readonly wheel=false) {
     const spec=performance(tune)
     this.power=spec.power
     // Throttle maps straight to the target speed: full pedal is 18 m/s.
@@ -223,10 +239,35 @@ export class PloughPlay {
       const {x,z,yaw}=routeAt(route,s)
       return {index,s,off,x:x+Math.cos(yaw)*off,z:z+Math.sin(yaw)*off,alive:true}
     })
-    const start=routeAt(route,0)
+    const at=resume?readAt(store):0
+    if(!resume)this.keep(0)
+    const start=routeAt(route,at)
     this.run.x=start.x
     this.run.z=start.z
     this.run.yaw=start.yaw
+    if(at)this.takeUp(at)
+  }
+
+  // Everything behind the tractor is as he left it, and nobody says it twice.
+  private takeUp(at:number) {
+    this.s=this.far=this.ps=at
+    this.cursor=Math.round(at/this.route.step)
+    for(const lamp of this.lamps)if(lamp.s-ploughTuning.lampLead<=at){lamp.lit=true;this.lit++}
+    for(const d of this.drifts) {
+      if(d.s-5>=at)continue
+      d.gone=true
+      this.gone++
+      if(d.size==='big'){this.cleared++;this.said.add('c1')}
+      for(const q of d.slices)q.alive=false
+    }
+    for(const k of this.skittles)if(k.s-4<at){k.alive=false;this.toppled++}
+    this.answered=true
+    for(const id of ['b1','b2','ok'] as const)this.said.add(id)
+    if(at>570)this.said.add('g1')
+  }
+  private keep(at:number) {
+    try{this.store?.setItem(ploughAtKey,String(Math.round(at)))}
+    catch{ /* The next visit starts at the first metre. */ }
   }
 
   get bigDrifts(){return this.drifts.filter(d=>d.size==='big')}
@@ -252,7 +293,7 @@ export class PloughPlay {
   // Each caption holds for its reading time; the next one follows.
   private captions(dt:number) {
     this.lineTime+=dt
-    const hold=this.line?Math.max(3.2,this.line.text.length*.075):0
+    const hold=this.line?Math.max(3.2,this.line.text.length*.075,(storyVoiceClips[ploughClip(this.line)]?.duration??0)+.6):0
     if(this.line && this.lineTime<hold)return
     const next=this.queue.shift()
     if(next){this.line=ploughLines[next];this.lineTime=0}
@@ -293,6 +334,7 @@ export class PloughPlay {
   }
 
   private record() {
+    this.keep(0)
     const best=Math.max(readPlough(this.store).best,this.gold)
     try{this.store?.setItem(ploughKey,JSON.stringify({ploughed:true,best}))}
     catch{ /* The road is still ploughed for this sitting. */ }
@@ -347,7 +389,7 @@ export class PloughPlay {
           this.events.push({type:'sink',drift:d.index})
         }
       }
-      if(this.arrival>ploughOutro.line)this.say('w2')
+      if(this.arrival>ploughOutro.line)this.say(this.wheel?'wheel':'w2')
       run.update(dt,this.steering(0,0,1,true))
       if(input.item || input.kvitta)this.advance()
       if(this.arrival>=ploughOutro.end)this.finish()
@@ -395,6 +437,7 @@ export class PloughPlay {
       if(this.far<lamp.s-ploughTuning.lampLead)break
       lamp.lit=true
       this.lit++
+      this.keep(this.far)
       this.events.push({type:'lamp',lamp:lamp.index})
     }
     if(this.far>570)this.say('g1')

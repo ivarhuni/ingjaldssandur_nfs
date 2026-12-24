@@ -68,7 +68,6 @@ export const stock = {
   fire:paint('flame, rim',0xff5a10,.5,0,{glow:.8}),
   core:paint('flame, core',0xfff2cf,.45,0,{glow:1.2}),
 } as const
-export type Stock = typeof stock
 
 // The arena keeps every yellow for its tape (rule A5): brass, amber and hay
 // come in copper and coral there.

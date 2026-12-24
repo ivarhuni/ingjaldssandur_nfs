@@ -3,21 +3,26 @@ import { road624 } from './road-624'
 import { roamStart } from './roam-drive'
 import type { StoryVehicle } from './story-vehicle'
 import type { FieldContext } from './field'
+import type { HeldCue } from './scene-sound'
 import type { StoryChapter, StoryId, StoryLine } from './story-book'
 import type { StoryInput } from './story-controls'
 import type { Honk } from './story-horn'
-import { storyProfiles, storyTop, type StoryCaps } from './story-profiles'
+import { storyGrip, storyProfiles, storyTop, type StoryCaps } from './story-profiles'
 import { cars } from './cars'
 import { StoryPage } from './story-games'
+import { stroke } from './story-song'
+import { clipSeconds, storyVoiceId } from './story-voice'
 import type { Drive } from './types'
 
 export type PenHint='demo'|'call'|'tap'
 export type StoryAction = 'call'|'pen'|'mow'|'rake'|'bale'|'home'|'wrap'|'stack'|'load'|
-  'feed'|'collect'|'sort'|'wood'|'deliver'|'watch'|'snow'|'gate'|'finish'
+  'feed'|'hand'|'collect'|'sort'|'wood'|'deliver'|'watch'|'snow'|'gate'|'finish'
 type Point = {x:number,z:number}
 export type StoryGoal = Point & {radius:number,action:StoryAction}
+/** The three ways a sheep chews on Kolla's page. */
+export const munches=[{gain:.6,take:1},{gain:.6,take:2,pitch:.88},{gain:.6,take:3,pitch:1.12}] as const
 type Route = readonly (readonly StoryGoal[])[]
-type Checkpoint = {id:StoryId,step:number,target:number,game?:true,wheels?:number}
+type Checkpoint = {id:StoryId,step:number,target:number,game?:true}
 export type StorySave = {completed:StoryId[],active:Checkpoint|null}
 type Journal = StorySave & {checkpoints:Partial<Record<StoryId,Checkpoint>>}
 type Store = Pick<Storage,'getItem'|'setItem'>
@@ -61,8 +66,6 @@ const station = (d:number):Point=>{
 // The courses and work sites are play spaces. Coordinates use the existing
 // Brekka frame, survey line, farm footprints and shoreline in the 624 world.
 const grid = 6010
-export const rallyOpeningGates = 2
-export const wheelRange = 180
 export const storyGates:readonly number[] = [6180,6460,6920,7410,7910,8330,8750]
 const starts:Record<StoryId,Point>={
   sheep:roamStart, mow:storyBarn, rake:storyBarn, bale:storyBarn, wrap:storyBarn,
@@ -75,8 +78,11 @@ const routes:Record<StoryId,Route>={
   rake:[rows('rake'),[barn('home')]],
   bale:[rolls('bale'),[barn('home')]],
   wrap:[rolls('wrap'),[barn('stack')]],
-  feed:[[barn('load')],[goal('feed',60,5,9),goal('feed',78,42,9),goal('feed',34,47,9)]],
-  rubbish:[[goal('collect',-998,-2653),goal('collect',-921,-2692),goal('collect',-834,-2647)],
+  feed:[[barn('load')],[goal('feed',60,5,9),goal('feed',78,42,9),goal('feed',34,47,9)],
+    // No way to drive: the page behind the racks is the whole of this step.
+    [goal('hand',34,47,9)]],
+  rubbish:[[goal('collect',-998,-2653),goal('collect',-921,-2692),goal('collect',-834,-2647),
+    goal('collect',-757,-2671),goal('collect',-690,-2637)],
     [goal('sort',-888,-2572)]],
   bonfire:[[goal('wood',-625,-769),goal('wood',-670,-744)],[goal('deliver',-653,-693)],
     [goal('watch',-686,-716)]],
@@ -91,6 +97,11 @@ export function storyRoute(id:StoryId):Route {return routes[id]}
 // direction, but merely grazing its approach ring never counts as crossing.
 const axes=new Map<StoryGoal,Point>()
 routes.rally[0].forEach((gate,i)=>axes.set(gate,road624.at(storyGates[i]).forward))
+// On the road nobody speaks in the first seconds. Then there is air between two lines,
+// and the jingle of a finished place rings out before anybody answers it.
+const firstWord=3, air=8, jingle=1.5
+// A step's call is about its first place and too late once he has been there. These two answer what was said before them.
+const answers:readonly StoryId[]=['rake','rubbish']
 const finish=routes.rally[1][0]
 axes.set(finish,{x:-71,z:-14})
 const snowLoop=routes.snowmobile.flat()
@@ -122,18 +133,14 @@ function isId(value:unknown):value is StoryId {
 // A page opens between jobs at the start of an existing drive step. Aron
 // starts the rally himself before the bridge, and songs follow delivery.
 function pageStep(id:StoryId) {
-  return id==='rally'?0:id==='bonfire'?2:1
+  return id==='rally'?0:id==='bonfire'||id==='feed'?2:1
 }
 function checkpoint(value:unknown):Checkpoint|null {
   if(!value || typeof value!=='object')return null
-  const {id,step,target,game,wheels}=value as Checkpoint
+  const {id,step,target,game}=value as Checkpoint
   if(!isId(id) || !Number.isInteger(step) || !Number.isInteger(target) ||
     !routes[id][step]?.[target])return null
   if(game===true && target===0 && step===pageStep(id))return {id,step,target,game:true}
-  // The target is the next gate. On the final drive all seven have passed.
-  const passed=step===0?target:storyGates.length
-  if(id==='rally' && typeof wheels==='number' && Number.isInteger(wheels) &&
-    wheels>0 && wheels<=passed-rallyOpeningGates)return {id,step,target,wheels}
   return {id,step,target}
 }
 // A visit to another chapter must not erase a child's half-finished job.
@@ -152,6 +159,25 @@ export function readStoryJournal(store:Store|undefined=browserStore()):Journal {
     if(data.active)data.checkpoints[data.active.id]=data.active
   } catch { /* Private storage and malformed saves both allow a fresh game. */ }
   return data
+}
+function keep(data:Journal,store:Store|undefined) {
+  if(!store)return
+  const text=JSON.stringify(data)
+  try {
+    store.setItem(storyKey,text)
+    pending.delete(store)
+  } catch {pending.set(store,text)}
+}
+function complete(data:Journal,id:StoryId) {
+  if(!data.completed.includes(id))data.completed.push(id)
+  delete data.checkpoints[id]
+  if(data.active?.id===id)data.active=Object.values(data.checkpoints).at(-1)??null
+}
+/** A page whose road was driven outside the book: done, with nothing of it left half finished. */
+export function finishPage(id:StoryId,store:Store|undefined=browserStore()) {
+  const data=readStoryJournal(store)
+  complete(data,id)
+  keep(data,store)
 }
 export function readStory(store:Store|undefined=browserStore()):StorySave {
   const {completed,active}=readStoryJournal(store)
@@ -174,7 +200,7 @@ function clipsPickup(from:Point,to:Point,goal:StoryGoal) {
 // Along 624 look ahead through the bends between the seven big gates. The
 // final run turns off towards Sæból along the continuation of the survey.
 const roadLegs=routes.rally.map((goals,step)=>goals.map((_,i)=>{
-  if(step)return [{x:-681,z:-2364},{x:-695,z:-2397},{x:-754,z:-2408},{x:-831,z:-2420}]
+  if(step)return [{x:-681,z:-2364},{x:-695,z:-2397},{x:-754,z:-2411},{x:-775,z:-2418.5},{x:-812,z:-2421},{x:-849,z:-2426}]
   const points:Point[]=[]
   const stride=i<2?6:12
   for(let d=(storyGates[i-1]??grid)+stride;d<storyGates[i];d+=stride)points.push(station(d))
@@ -186,6 +212,7 @@ export class StoryPlay {
   // Speed caps in m/s, and the story body's full-throttle speed.
   private readonly caps:StoryCaps
   private readonly top:number
+  private readonly grip:number
   game?:StoryPage
   private replayFrom?:'drive'|'cheer'
   phase:'intro'|'drive'|'outro'|'done'='intro'
@@ -193,6 +220,14 @@ export class StoryPlay {
   // drive. Lines that begin once the vehicle moves come over the radio.
   carried=false
   private departLine=-1
+  // How many of them there are, and fewer when a place is done before they had their turn.
+  private calls=0
+  // The line that has the floor or had it last, the clock at which it ends and the one at which the next may begin.
+  private told?:{phase:StoryPlay['phase'],index:number}
+  private until=0
+  private floor=0
+  /** The lens is still on its way down to the vehicle: nobody speaks yet. */
+  flying=false
   step=0
   target=0
   lineIndex=0
@@ -211,13 +246,6 @@ export class StoryPlay {
     if(this.baleReady || (this.progress && this.helped))return 'tied'
     if(!this.progress && this.distance<=23)return 'bale'
   }
-  wheels=0
-  wheelCaught=false
-  get wheelGate() {
-    return this.chapter.id==='rally' && this.phase==='drive' && !this.game &&
-      this.step===0 && this.target>=rallyOpeningGates
-  }
-  get wheelReady() {return this.wheelGate && !this.wheelCaught && this.distance<=wheelRange}
   wave=0
   waveGate=-2
   penCall=false
@@ -240,6 +268,8 @@ export class StoryPlay {
   get rolling() {return this.rollOut}
   private manual=false
   private calm=0
+  // Seconds the pedal has been down without a break.
+  private pressed=0
   private guidance=1
   // Guidance steers while nobody holds the stick.
   get guided() {return !this.manual}
@@ -252,23 +282,37 @@ export class StoryPlay {
 
   constructor(readonly chapter:StoryChapter,resume=true,private readonly chime?:()=>void,
     private readonly store:Store|undefined=browserStore(),
-    private readonly effects:Pick<FieldContext,'motion'|'chime'|'holdRally'>={}) {
+    private readonly effects:Pick<FieldContext,'motion'|'chime'|'sceneCue'>={}) {
     this.route=storyRoute(chapter.id)
     this.caps=storyProfiles[chapter.id].caps
-    this.top=storyTop(cars.find(c=>c.id===chapter.car)!)
+    const car=cars.find(c=>c.id===chapter.car)!
+    this.top=storyTop(car)
+    this.grip=storyGrip(car)
     const saved=resume && readStoryJournal(store).checkpoints[chapter.id]
     if(saved) {
       this.step=saved.step
       this.target=saved.target
-      this.wheels=saved.wheels??0
       this.phase='drive'
+      this.floor=firstWord
       if(saved.game)this.openPage()
     }
   }
 
   private openPage() {
     if(this.step===pageStep(this.chapter.id))
-      this.game=new StoryPage(this.chapter.id,this.effects.motion!==false,this.effects.chime)
+      this.game=new StoryPage(this.chapter.id,this.effects.motion!==false,
+        this.chapter.id==='bonfire'?this.strum:this.chapter.id==='feed'?this.munch:this.effects.chime)
+  }
+
+  // Hay is chewed, and no two mouthfuls sound alike.
+  private mouthful=0
+  private readonly munch=()=>{this.effects.sceneCue?.('crunch',munches[this.mouthful++%munches.length])}
+
+  // The guitar has strings, not bells. A new note damps the one before.
+  private string?:HeldCue
+  private readonly strum=(hz:number)=>{
+    this.string?.stop(.3)
+    this.string=this.effects.sceneCue?.('strum',stroke(hz))
   }
 
   get replayId():StoryId|undefined {
@@ -307,11 +351,34 @@ export class StoryPlay {
   // Both bonfire calls describe an arrival. A replay from the road keeps
   // the lookout cue, so it must keep the silence of that drive as well.
   get quietLeg() {
+    if(this.finishing)return false
+    if(this.waits || this.stale)return true
     // Intro lines carried onto the road are heard out first.
     if(this.carried || this.chapter.id!=='bonfire' || this.phase!=='drive')return false
     if(this.step===1)return !this.inRange && !this.progress
     return this.step===2 && (!this.game || this.replayFrom==='drive')
   }
+  /** Whoever has the floor is still on what came before. */
+  private get finishing() {return this.clock<this.until && !this.toldNow}
+  private get toldNow() {return !!this.told && this.told.phase===this.next.phase && this.told.index===this.next.index}
+  private get waits() {return this.phase!=='intro' && this.clock<this.floor && !this.toldNow}
+  /** A line of the page is next to speak, as soon as there has been air. */
+  get speaksNext() {return this.waits && !this.stale}
+  private get stale() {
+    if(this.phase!=='drive' || this.carried || this.toldNow)return false
+    const {id}=this.chapter
+    return this.game?id==='snowmobile':this.target>0 && !(this.step===0 && answers.includes(id))
+  }
+  private listen() {
+    if(this.flying || this.phase==='done' || this.quietLeg || this.finishing || this.toldNow)return
+    this.told=this.next
+    const end=this.clock+clipSeconds(storyVoiceId(this)!)
+    this.until=end+.4
+    // At the end they talk as people do.
+    this.floor=this.phase==='outro'?0:end+air
+  }
+  /** An introduction line is heard on the road just now: the next press answers it. */
+  get calling() {return this.carried && !this.quietLeg}
   get overRadio() {return this.carried && this.lineIndex>this.departLine}
   // A chapter whose first step is a page keeps its parked introduction.
   private get departs() {return pageStep(this.chapter.id)!==0}
@@ -320,11 +387,13 @@ export class StoryPlay {
     return this.carried || this.phase==='intro' || this.phase==='outro'
   }
   lineEnded() {
+    if(this.finishing) {this.until=0;return}
+    this.until=0
     if(!this.carried) {
       if(this.voiceAdvances)this.advance()
       return
     }
-    if(++this.lineIndex<this.chapter.intro.length)return
+    if(++this.lineIndex<this.calls)return
     this.carried=false
     this.lineIndex=0
   }
@@ -332,6 +401,8 @@ export class StoryPlay {
     this.phase='drive'
     this.carried=true
     this.departLine=this.lineIndex
+    this.calls=this.chapter.intro.length
+    this.floor=Math.max(this.floor,this.clock+firstWord)
     this.openPage()
     this.save()
   }
@@ -354,13 +425,15 @@ export class StoryPlay {
 
   // The checkpoint already points at the next leg. Keep the current
   // speaker until the child can act on the next driving instruction.
-  get cue() {
+  get cue() {return this.finishing?this.told!:this.next}
+  private get next():{phase:StoryPlay['phase'],index:number} {
     if(this.carried)return {phase:'intro' as const,index:this.lineIndex}
     if(this.phase==='outro' && this.lineIndex===-1)return {phase:'drive' as const,index:this.step}
     if(this.phase!=='drive')return {phase:this.phase,index:this.lineIndex}
     if(this.replayFrom==='drive')return {phase:this.phase,index:this.step}
     if(this.game && this.step===0)return {phase:'intro' as const,index:this.chapter.intro.length-1}
-    return {phase:'drive' as const,index:this.step-Number(!!this.game)}
+    // A page with no road after it says nothing more.
+    return {phase:'drive' as const,index:this.step-Number(!!this.game || this.goal.action==='hand')}
   }
   get line():StoryLine {
     const {phase,index}=this.cue
@@ -373,40 +446,34 @@ export class StoryPlay {
       case 'sheep': case 'rubbish': case 'wrap':
         return this.step?this.route[0].length:this.target
       case 'bonfire':return this.step===2?0:this.step?2:this.target
-      case 'feed':return this.step?this.goals.length-this.target:0
+      case 'feed':return this.step===1?this.goals.length-this.target:0
       default:return 0
     }
   }
 
-  private save(complete=false) {
+  private save(done=false) {
     const data=readStoryJournal(this.store)
     const id=this.chapter.id
-    if(complete) {
-      if(!data.completed.includes(id))data.completed.push(id)
-      delete data.checkpoints[id]
-      if(data.active?.id===id)data.active=Object.values(data.checkpoints).at(-1)??null
-    } else {
+    if(done)complete(data,id)
+    else {
       data.active={id,step:this.step,target:this.target}
-      if(this.wheels)data.active.wheels=this.wheels
       if(this.game && !this.game.won)data.active.game=true
       data.checkpoints[id]=data.active
     }
-    if(!this.store)return
-    const text=JSON.stringify(data)
-    try {
-      this.store.setItem(storyKey,text)
-      pending.delete(this.store)
-    } catch {pending.set(this.store,text)}
+    keep(data,this.store)
   }
 
   advance() {
     if(this.phase!=='intro' && this.phase!=='outro')return
+    if(this.finishing) {this.until=0;return}
+    this.until=0
     const intro=this.phase==='intro'
     const lines=intro?this.chapter.intro:this.chapter.outro
     if(this.lineIndex+1<lines.length) {this.lineIndex++;return}
     if(intro) {
       this.phase='drive'
       this.lineIndex=0
+      this.floor=Math.max(this.floor,this.clock+firstWord)
       this.openPage()
       this.save()
     } else this.phase='done'
@@ -434,7 +501,6 @@ export class StoryPlay {
     this.baleReady=false
     this.wave=0
     this.waveGate=-2
-    this.wheelCaught=false
     this.penCall=this.penPressed=false
     this.penCue=undefined
     const {mark}=this
@@ -504,7 +570,14 @@ export class StoryPlay {
     // If a child lets go halfway through a tight turn the tool can be
     // inside the tractor’s turning circle. Rejoin at the last completed mark.
     this.turning=assist && Math.abs(error)>1 && this.distance<12?this.turning+dt:0
-    const guided=Math.max(-1,Math.min(1,2.4*error))
+    // With the pedal held down a wide bend costs no speed: the stick goes no further than the push it leans on,
+    // or as far as the mark asks when it lies inside that bend. Whoever taps turns tight and slow.
+    // The body turns by 1.85 rad/s at full stick, a little less the faster it goes.
+    this.pressed=input.throttle>.01?this.pressed+dt:0
+    const {carve}=this.caps, wide=!!carve && this.pressed>1.5, pace=Math.max(1,run.speed)
+    const ask=this.distance>this.goal.radius?2*pace*pace*Math.sin(Math.min(Math.abs(error),Math.PI/2))/Math.max(30,this.distance):0
+    const lock=wide?Math.min(1,Math.max(carve,ask)*(1+.029*pace)/(1.85*this.grip*pace)):1
+    const guided=Math.max(-lock,Math.min(lock,2.4*error))
     const steer=assist?guided*this.guidance+input.steer*(1-this.guidance):input.steer
     const rally=this.chapter.id==='rally'
     const work=this.goal.action==='mow' || this.goal.action==='rake'
@@ -516,7 +589,7 @@ export class StoryPlay {
     let speed=hand?cruise.hand:cruise.guided
     if(working && caps.load && (this.goal.action==='bale'||this.goal.action==='wrap'))speed=caps.load
     if(caps.crossing && this.crossing)speed=caps.crossing
-    if(assist && Math.abs(error)>.42)speed=Math.min(speed,caps.turn)
+    if(assist && !wide && Math.abs(error)>.42)speed=Math.min(speed,caps.turn)
     if(this.interact)speed=Math.min(speed,Math.sqrt(2*handoffEase*Math.max(1,this.distance-this.goal.radius*.6)))
     // Ease in before a page or the ending, so the vehicle arrives slowly
     // and rolls to rest where the next thing happens. The rally car slides
@@ -544,6 +617,10 @@ export class StoryPlay {
   }
 
   update(dt:number,run:StoryVehicle,input:StoryInput) {
+    this.tick(dt,run,input)
+    this.listen()
+  }
+  private tick(dt:number,run:StoryVehicle,input:StoryInput) {
     this.penPressed=false
     this.clock+=Math.max(0,dt)
     // The flags finish their salute on the same poles, even when the
@@ -562,7 +639,13 @@ export class StoryPlay {
       const close=this.game.update(dt,input)
       // A child who leaves during the cheer has still finished this page.
       if(!won && this.game.won && !this.replayFrom)this.save()
-      if(close){this.game=undefined;this.replayFrom=undefined}
+      if(close) {
+        this.game=undefined
+        this.replayFrom=undefined
+        // The start page of the rally: he drives a little first, and there the river is.
+        if(!this.step)this.floor=Math.max(this.floor,this.clock+firstWord)
+        if(this.goal.action==='hand')this.earn(run)
+      }
       return
     }
     // Kvitta answers a spoken line like the item button does. On the move
@@ -585,9 +668,6 @@ export class StoryPlay {
       this.waveGate=this.target
       this.wave=1
     }
-    // On the road Item is a fresh press from the helper or solo player.
-    // Keep a catch through a missed approach, but only bank it on crossing.
-    if(input.item && dt>0 && this.wheelReady)this.wheelCaught=true
     if(this.goal.action==='pen' && input.item && dt>0 && !this.penCall)this.penPressed=this.penCall=true
     if(dt<=0 && this.goal.action==='bale')return
     // Don't turn a stray tap made under the Nitro hint into a prepared row.
@@ -613,16 +693,21 @@ export class StoryPlay {
       this.progress=Math.min(1,this.progress+Math.min(.1,dt)*rate/seconds)
       if(this.progress<1)return
     }
-    if(this.wheelCaught) {
-      this.wheels++
-      this.wheelCaught=false
-    }
+    this.earn(run)
+  }
+
+  private earn(run:StoryVehicle) {
     this.baleReady=false
     this.bend=this.progress=this.turning=0
     this.spark=1
     run.nitro=1
     if(this.target+1<this.goals.length)this.target++
     else if(this.step+1<this.route.length) {
+      // Whoever speaks finishes. What had not had its turn belonged to the place he leaves.
+      if(this.carried) {
+        this.calls=this.lineIndex+Number(!this.waits)
+        if(this.waits) {this.carried=false;this.lineIndex=0}
+      }
       this.step++
       this.target=0
       this.openPage()
@@ -637,11 +722,11 @@ export class StoryPlay {
     }
     this.measure(run)
     this.save(this.phase==='outro')
-    // Finish and bank the page normally. In the finale Adda Langamma speaks these
-    // two lines only at the bridge, after the Cup and the green car.
-    if(this.phase==='outro'&&this.chapter.id==='rally'&&this.effects.holdRally)this.close()
     // In the hayfield a whole row is one piece of work.
     const row=(this.chapter.id==='mow'||this.chapter.id==='rake') && this.step===0
-    if(!row || this.target%5===0)this.chime?.()
+    if(row && this.target%5)return
+    this.chime?.()
+    const rung=this.clock+jingle
+    this.floor=this.phase==='outro'?Math.max(rung,this.until):Math.max(rung,this.floor)
   }
 }

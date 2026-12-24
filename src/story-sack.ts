@@ -2,28 +2,28 @@ import { fastNormals } from './fast-normals'
 import * as T from 'three'
 
 // Reuse the same folded silhouette on the strand, in the trailer and
-// above the skip. These are three collections, not the three sorting bins.
-// A dark foot reads on sand, a light shoulder against grass and the rail.
+// above the skip. These are what lay on the beach, not the three sorting bins.
+// A dark foot reads on sand, a light shoulder against grass and the rail. Every tone is warm: the sky makes violet of a cold one on the side away from the sun.
 const profile=[
   // height, half width, depth, colour
-  [0,    .23, .23, 0x28243e],
-  [.07,  .32, .31, 0x42365f],
-  [.23,  .36, .35, 0x5d4c79],
-  [.29,  .37, .36, 0xb27eac],
-  [.49,  .36, .36, 0xdca5c6],
-  [.65,  .31, .31, 0xf4c8d5],
-  [.79,  .21, .22, 0xd499b7],
-  [.88,  .094,.092,0x763e69],
+  [0,    .23, .23, 0x3d2a30],
+  [.07,  .32, .31, 0x57383b],
+  [.23,  .36, .35, 0x9c6660],
+  [.29,  .37, .36, 0xd08d80],
+  [.49,  .36, .36, 0xe9ae9e],
+  [.65,  .31, .31, 0xf9cfbd],
+  [.79,  .21, .22, 0xdf9d8e],
+  [.88,  .094,.092,0x7d4044],
   [.895, .113,.11, 0xef8e32],
   [.956, .116,.11, 0xffca52],
-  [.97,  .083,.083,0x6b375c],
-  [1.04, .189,.089,0xcf7da7],
-  [1.10, .212,.063,0xfbd8da],
+  [.97,  .083,.083,0x6f3a40],
+  [1.04, .189,.089,0xdb8d84],
+  [1.10, .212,.063,0xfde0d0],
 ] as const
 
 export function tiedSack(slot:number) {
   const position:number[]=[],color:number[]=[],index:number[]=[]
-  const sides=14,tilt=[-.054,.064,.018][slot]
+  const sides=14,tilt=[-.054,.064,.018,-.036,.047][slot]
   const dye=new T.Color()
   for(const [y,rx,rz,hex] of profile) {
     const row=position.length/3

@@ -52,6 +52,9 @@ export class KeptPrograms {
     return this.shaders
   }
 
+  /** The workshop or the tour comes next, not a race. What they throw away goes at once. */
+  settle() { if(waiting===this.shaders) waiting=undefined }
+
   /** The next scene has drawn every program it needs. */
   release(scene:T.Object3D) {
     if(waiting===this.shaders) waiting=undefined

@@ -76,9 +76,6 @@ export class RaceFoley {
   private hop: 'ground' | 'drift' | 'masked' = 'ground'
   private padChime = false
   private nextChain=0
-  private nextWake=0
-  private nextStone = 0
-  private nextGrass = 0
   private inGrass = false
   private readonly hold = new NitroWait()
   private nitro = false
@@ -442,7 +439,7 @@ export class RaceFoley {
     } else if(item==='oil'){
       // Large, slow glugs interleaved with much smaller drops.
       for(const [at,hz,amt] of [[0,640,.21],[.076,378,.22],[.125,835,.11],[.204,295,.24],[.33,241,.27],[.412,567,.098]]){
-        s.burst(out,t+at,hz,2,.12,amt*1.9,pan,.012)
+        s.burst(out,t+at,hz,1.1,.17,amt*6.4,pan,.012)
       }
     } else if(item==='tyre'){
       for(const [at,hz,amt] of [[0,820,.22],[.173,672,.176],[.286,551,.145]]){
@@ -471,7 +468,8 @@ export class RaceFoley {
     const {s,out,race:r}=this
     const p=r.player, k=Math.min(1, Math.abs(p.speed)/52)
     const slide=!!r.drifting
-    const count=Math.ceil(r.countdown)
+    // Nothing is struck before the clock runs.
+    const count=r.countdown>=3 ? 4 : Math.ceil(r.countdown)
     if(!this.second && count<this.count && (count>0 || r.time<.35)){
       // Somebody strikes the iron bar at the gate, a little higher each time, and
       // at green the big horn blows over the engines.
@@ -483,17 +481,13 @@ export class RaceFoley {
     }
     this.count=count
     if (!this.second && r.items?.enabled) for (const e of r.items.events) if(this.events.take(e,r.items))this.item(t,e)
+    this.weapons.settle(t)
     if (!this.second) this.weapons.follow(t,this.items ?? out)
     // Advance against the audio clock. A late frame never replays a backlog.
     const rack=r.items?.player
     if(rack?.trail && t>=this.nextChain && k>.05){
       s.hits.play(out,t,'rail',.12*k,0,1.2+.14*Math.sin(t*21))
-      this.nextChain=t+.19-.12*k
-    }
-    if(rack?.sog && rack.wake>=0 && t>=this.nextWake){
-      const pitch=180+240*rack.sog
-      s.burst(out,t,pitch,5,.21,.18+.14*rack.sog,0,.044)
-      this.nextWake=t+.117
+      this.nextChain=t+.3+.4*Math.random()
     }
     const landed=!!r.padHop?.flash
     if(landed && !this.padChime) {
@@ -613,8 +607,9 @@ export class RaceFoley {
     // The bottle burns hardest; behind a pad or a burst out of a slide the flame is smaller.
     const push=this.flowing ? 1 : r.miniTurbo>0 ? .5+.1*(r.miniTurboTier||1) : .7
     this.fire.update(t,this.burn.update(dt,p.boost && p.finished===null,(r.perfect ?? 0)>0),this.burn,push*(.7+.3*Math.min(1,p.speed/40)))
-    // One swish of the leading stems, then much quieter brush at wheel
-    // height. Hysteresis prevents a recurring thump along the verge.
+    // One swish as the car leaves the road. Everything the wheels do after that,
+    // stones and stems, is the ground's own sound (src/ground-worklet.js): a second
+    // set of ticks thrown from ear to ear was a hundred noises a minute on every ride.
     if(!this.inGrass && r.grass>.24 && k>.05 && !lifted) {
       this.inGrass=true
       const side=.62*Math.sign(p.lateral)
@@ -623,21 +618,6 @@ export class RaceFoley {
       s.burst(out,t+.047,this.winter?2250:4650,.92,.32,.34*brush,-side*.48,.046)
       s.hits.play(out,t+.014,'hay',.24*brush,side,.84)
     } else if(r.grass<.095)this.inGrass=false
-    // Off in the heath each wheel has its own meadow (src/ground-sound.ts).
-    if(r.grass>.12 && k>.05 && !lifted && (p.heath ?? 0)<.35 && t>=this.nextGrass){
-      const pan=.67*Math.sign(p.lateral)
-      this.nextGrass=t+.06+.12*(1-k)+.055*Math.random()
-      s.burst(out,t,this.winter?2450:3260,.85,.21,(.12+.16*k)*r.grass,pan,.015)
-      s.burst(out,t+.03,665,.62,.17,.24*r.grass,pan,.021)
-    }
-    if(this.loose && !lifted && !this.inGrass && k>.2 && t>this.nextStone && t>=this.foregroundUntil) {
-      this.nextStone=t+(.16+Math.random()*.6)/(k+.38+(slide?.55:0))
-      const pan=(Math.random()>.5?.78:-.78)
-      // A stone under the floor is a dull tick of noise. It has no pitch: four
-      // pitched ones a second chirped through every drive on gravel.
-      if(this.winter||this.wet) s.burst(out,t,this.winter?1170:2600,.85,.173,k*.12,pan,.016)
-      else s.burst(out,t,1500*detune(),.9,.05,.12*k,pan)
-    }
     if (r.impact-this.impact>.055 && t-this.collisionAt>.14){
       this.collisionAt=t
       // Let the surface speak through the driveline, while glancing

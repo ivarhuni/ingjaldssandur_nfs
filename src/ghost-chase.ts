@@ -220,7 +220,6 @@ export class DriveCard {
     this.waiting.push(line)
   }
   get talking() {return !!this.line||this.waiting.length>0}
-  heard(cue:string) {return this.said.has(cue)&&this.line?.cue!==cue&&!this.waiting.some(w=>w.cue===cue)}
   /** Held brake in a standing car, long enough to be meant: true once the ring closes. */
   leaves(dt:number,input:StoryInput,standing:boolean) {
     if(input.brake<.3)this.rested=true

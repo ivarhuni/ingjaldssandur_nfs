@@ -4,15 +4,15 @@ import { Grain } from '../../grains'
 import { activeGraphics } from '../../graphics'
 import { heaped } from '../../ground-map'
 import type { Track } from '../../types'
-import { origin, reachU, reachV, shoulder, nearest, type Pit } from './course'
+import { origin, reachU, reachV, type Pit } from './course'
 import type { Rig } from './pack'
 import type { RideEvent } from './ride'
 
 // What the wheels throw: clods of real earth that fly their arc and lie where they
-// fall, dust that hangs in the sun, mud that slaps, and the brook in the face.
+// fall, dust that hangs in the sun, and the brook in the face.
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
-const dry = [0x5d3f27, 0x6e4c30, 0x4a301d, 0x7b5838], soaked = [0x3a2415, 0x2c1b10, 0x4a2f1c, 0x35210f]
+const loam = [0x5d3f27, 0x6e4c30, 0x4a301d, 0x7b5838]
 const cell = .7
 let turn = 1
 const lot = () => { turn = (turn * 16807) % 2147483647; return turn / 2147483647 }
@@ -32,7 +32,7 @@ export class Bits {
   private readonly at = new T.Vector3()
   private readonly way = new T.Vector3()
   private readonly s = new T.Vector3()
-  constructor(readonly room: number, material: T.Material, private readonly stretch: number, private readonly ground: (x: number, z: number) => number) {
+  constructor(readonly room: number, material: T.Material, private readonly ground: (x: number, z: number) => number) {
     this.mesh = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), material, room)
     this.mesh.name = 'Motocross · bits'
     this.mesh.frustumCulled = false
@@ -64,7 +64,7 @@ export class Bits {
       const fast = way.length()
       q.setFromUnitVectors(up, way.divideScalar(Math.max(.01, fast)))
       const w = size[i] * Math.min(1, life[i] * 5)
-      this.mesh.setMatrixAt(i, m.compose(at.set(p[k], p[k + 1], p[k + 2]), q, s.set(w, w * (1 + this.stretch * fast), w)))
+      this.mesh.setMatrixAt(i, m.compose(at.set(p[k], p[k + 1], p[k + 2]), q, s.set(w, w, w)))
     }
     this.mesh.instanceMatrix.needsUpdate = true
     this.alive = any ? 2 : this.alive - 1
@@ -104,8 +104,8 @@ export class Roost {
       this.root.add(this.air.root)
     }
     const ground = (x: number, z: number) => this.height(x, z)
-    this.drops = new Bits(900, new T.MeshStandardMaterial({ name: 'Drops', color: 0x9fb8c0, roughness: .06, metalness: .0, transparent: true, opacity: .62 }), .11, ground)
-    this.clods = new Bits(260, new T.MeshStandardMaterial({ name: 'Clods', color: 0x4a2f1c, roughness: .8 }), .02, ground)
+    this.drops = new Bits(900, new T.MeshStandardMaterial({ name: 'Drops', color: 0x9fb8c0, roughness: .06, metalness: .0, transparent: true, opacity: .62 }), ground)
+    this.clods = new Bits(260, new T.MeshStandardMaterial({ name: 'Clods', color: 0x4a2f1c, roughness: .8 }), ground)
     this.root.add(this.drops.mesh, this.clods.mesh)
     this.clods.mesh.castShadow = true
     this.root.addEventListener('removed', () => this.release())
@@ -116,8 +116,8 @@ export class Roost {
   }
   release() { if (heaped.over === this.over) heaped.over = undefined }
 
-  /** One frame of everybody's wheels. wet: 0 dust, 1 mud. */
-  update(dt: number, rigs: readonly Rig[], eye: T.Vector3, wet: number) {
+  /** One frame of everybody's wheels. */
+  update(dt: number, rigs: readonly Rig[], eye: T.Vector3) {
     this.clock += dt
     const { air } = this, now = this.clock
     air?.begin(now)
@@ -131,7 +131,7 @@ export class Roost {
       const y = this.pit.height(r.s - .72, r.lat) + .04, bent = Math.abs(r.lean), dig = clamp(r.slip * .8 + bent * 1.1 + (r.burn ? .7 : 0) + .12)
       // The dust that hangs.
       if (air && away < 80) {
-        const amount = (.030 + .11 * dig) * (1 - wet) + .012 * wet
+        const amount = .030 + .11 * dig
         air.puff(x, z, .55 + .35 * dig, vx * .22 + back.x * 1.4, vz * .22 + back.z * 1.4, .9 + 1.6 * dig, .8, amount, .35 + .5 * dig)
       }
       if (away > 46) continue
@@ -142,7 +142,7 @@ export class Roost {
         this.debt[rig.index]--
         const a = lot(), b = lot(), fly = 2.2 + 7.5 * dig * (.35 + .65 * a), wide = (lot() - .5) * 2.4 + out * 6.5 * (.4 + .6 * b), high = .8 + 5.6 * dig * (.3 + .7 * lot())
         const ax = vx * .38 + back.x * fly + side.x * wide, az = vz * .38 + back.z * fly + side.z * wide
-        const list = wet > .5 ? soaked : dry, colour = list[Math.floor(lot() * 4)]
+        const colour = loam[Math.floor(lot() * 4)]
         if (air) air.grains.add(lot() < .84 ? Grain.Clod : Grain.Pebble, x + (lot() - .5) * .16, y, z + (lot() - .5) * .16, now, ax, high, az, (.007 + .024 * lot() ** 3) * (1 + .4 * dig), 5 + 9 * lot(), colour, lot(), y)
         if (lot() < (air ? .06 : .5)) this.clods.add(x, y, z, ax, high, az, .008 + .020 * lot() ** 2, 2.6)
       }
@@ -152,12 +152,12 @@ export class Roost {
     this.clods.update(dt)
   }
   /** Take-offs, landings, splashes. */
-  event(rig: Rig, e: RideEvent, wet: number) {
+  event(rig: Rig, e: RideEvent) {
     const { air } = this, now = this.clock, r = rig.ride, { x, z } = rig.at, vx = Math.sin(rig.yaw) * r.vs, vz = -Math.cos(rig.yaw) * r.vs
     const burst = (n: number, out: number, high: number, big: number) => {
       const y = this.pit.height(r.s, r.lat) + .05
       for (let i = 0; i < n; i++) {
-        const q = lot() * 6.283, w = out * (.3 + .7 * lot()), h = high * (.25 + .75 * lot()), colour = (wet > .5 ? soaked : dry)[Math.floor(lot() * 4)], ax = vx * .45 + Math.cos(q) * w, az = vz * .45 + Math.sin(q) * w
+        const q = lot() * 6.283, w = out * (.3 + .7 * lot()), h = high * (.25 + .75 * lot()), colour = loam[Math.floor(lot() * 4)], ax = vx * .45 + Math.cos(q) * w, az = vz * .45 + Math.sin(q) * w
         if (air) air.grains.add(Grain.Clod, x + Math.cos(q) * .3, y, z + Math.sin(q) * .3, now, ax, h, az, (.009 + .030 * lot() ** 3) * big, 6 + 9 * lot(), colour, lot(), y)
         if (lot() < (air ? .10 : .6)) this.clods.add(x, y, z, ax, h, az, (.012 + .024 * lot() ** 2) * big, 2.6)
       }
@@ -165,7 +165,7 @@ export class Roost {
     if (e.kind === 'land' && e.air > .3) {
       const k = clamp(e.hard / 10)
       burst(Math.round(14 + 70 * k), 2 + 3.4 * k, 1.6 + 4.2 * k, 1 + .6 * k)
-      if (air) for (let i = 0; i < 7; i++) { const q = i / 7 * 6.283; air.puff(x + Math.cos(q) * .7, z + Math.sin(q) * .7, .8, vx * .3 + Math.cos(q) * (2 + 3 * k), vz * .3 + Math.sin(q) * (2 + 3 * k), 1.2 + 2 * k, .8, (.10 + .22 * k) * (1 - .8 * wet), .5 + .6 * k) }
+      if (air) for (let i = 0; i < 7; i++) { const q = i / 7 * 6.283; air.puff(x + Math.cos(q) * .7, z + Math.sin(q) * .7, .8, vx * .3 + Math.cos(q) * (2 + 3 * k), vz * .3 + Math.sin(q) * (2 + 3 * k), 1.2 + 2 * k, .8, .10 + .22 * k, .5 + .6 * k) }
     } else if (e.kind === 'leave' && e.jump) burst(16, 1.5, 3.2, 1)
     else if (e.kind === 'fall') burst(80, 4, 5, 1.6)
     else if (e.kind === 'splash') this.splash(rig, clamp(e.speed / 13))
@@ -179,7 +179,4 @@ export class Roost {
     }
     if (this.air) for (const s of [-1, 1]) this.air.puff(x + side.x * s, z + side.z * s, .8, vx * .4 + side.x * s * 3, vz * .4 + side.z * s * 3, 2.4, .6, .05, .8)
   }
-  /** Drops off a hose or a wet dog, wherever they are wanted. */
-  drop(x: number, y: number, z: number, vx: number, vy: number, vz: number, size = .014) { this.drops.add(x, y, z, vx, vy, vz, size, 1.6) }
 }
-void nearest; void shoulder

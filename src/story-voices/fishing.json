@@ -1,0 +1,20 @@
+{
+  "fishing-pan": {
+    "speaker": "halli",
+    "text": "Silungur á pönnu. Verði ykkur að góðu!",
+    "duration": 2.841,
+    "file": "fishing-pan.mp3"
+  },
+  "fishing-salmon": {
+    "speaker": "halli",
+    "text": "Þessi er of fallegur. Slepptu honum, Jói!",
+    "duration": 2.579,
+    "file": "fishing-salmon.mp3"
+  },
+  "fishing-start": {
+    "speaker": "halli",
+    "text": "Okkur vantar fisk í matinn, Aron Máni!",
+    "duration": 2.48,
+    "file": "fishing-start.mp3"
+  }
+}

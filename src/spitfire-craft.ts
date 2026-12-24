@@ -4,7 +4,7 @@ import * as T from 'three'
 import { aviator, type Pilot } from './flight-craft-detail'
 import { detail, spitfireAirframe, type SpitfireParts } from './spitfire-airframe'
 import { letteringMask, nicknameScript, paintedAtlas, vertexPaint, type Livery } from './spitfire-livery'
-import { atlasTextures, enamel } from './spitfire-material'
+import { atlasTextures, paintwork } from './spitfire-material'
 import { spitfireSpec as S, airframeScale, levelLift } from './spitfire-spec'
 import { SpitfireRig, type FlightState } from './spitfire-rig'
 import { SpitfireEffects } from './spitfire-effects'
@@ -58,7 +58,7 @@ export class Spitfire {
       const [adult, child] = this.crew, front = this.pilot === 'aron' ? child : adult
       return [{neck: adult.neck, front: front === adult}, {neck: child.neck, front: front === child}]
     })
-    this.effects = new SpitfireEffects(this.parts, this.parts.tier === 'low' ? S.finisher.burst.particles_low : S.finisher.burst.particles_high)
+    this.effects = new SpitfireEffects(this.parts)
   }
   finish() {}
   /** The livery: a painted atlas at High and Medium, vertex colours at Low. */
@@ -72,8 +72,8 @@ export class Spitfire {
       colours.reduce((at, c) => { all.set(c, at); return at + c.length }, 0)
       const skin = airframe.getObjectByName('Airframe skin') as T.Mesh
       skin.geometry.setAttribute('color', new T.BufferAttribute(all, 3))
-      material = enamel()
-    } else material = enamel(atlasTextures(paintedAtlas(painted, detail[tier].atlas, this.livery, this.plate, tier, mask, script)))
+      material = paintwork()
+    } else material = paintwork(atlasTextures(paintedAtlas(painted, detail[tier].atlas, this.livery, this.plate, tier, mask, script)))
     airframe.traverse(o => { if (o instanceof T.Mesh && o.material === old) o.material = material })
     old.dispose()
     this.parts.paint = material

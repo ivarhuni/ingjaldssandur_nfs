@@ -11,7 +11,6 @@ import test from 'node:test'
 process.env.SANDUR_COURSES = '5'
 const { courseSuite } = await import('./course-harness')
 const { v5 } = await import('../src/course-brekka')
-const { costumes } = await import('../src/course-brekka-art')
 const { cardRows, firstRaceRow } = await import('../src/race-rows')
 const { courseTrack } = await import('../src/course-rules')
 const { cardForks } = await import('../src/race-stunts')
@@ -45,11 +44,6 @@ test('each brekka v5 fork holds one row, marked on its fast side', () => {
     const held = rows.filter(row => row.distance >= fork.start && row.distance <= fork.end)
     assert.deepEqual(held.map(row => row.line), [fork.fastSide > 0 ? 'right' : 'left'], 'the fork at ' + fork.start + ' m')
   }
-})
-
-test('every costume a brekka v5 piece names is declared in its art file', () => {
-  const named = v5.pieces.flatMap(p => p.costume ? [p.costume] : [])
-  assert.deepEqual(named.filter(c => !(costumes as readonly string[]).includes(c)), [])
 })
 
 // RaceItems finds a row by an even pitch from the first race row

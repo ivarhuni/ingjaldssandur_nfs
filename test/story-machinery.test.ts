@@ -66,7 +66,7 @@ test('bales grow during collection and film coverage follows the moving spool fr
 })
 
 test('each pick-up or delivery changes the visible load by exactly one',()=>{
-  for(const [id,name,total] of [['feed','Winter hay',3],['rubbish','Tied sack',3],['bonfire','Clean timber',2]] as const) {
+  for(const [id,name,total] of [['feed','Winter hay',3],['rubbish','Tied sack',5],['bonfire','Clean timber',2]] as const) {
     const rig=build(id)
     const units=all(rig,name)
     assert.equal(units.length,total)
@@ -83,8 +83,8 @@ test('each pick-up or delivery changes the visible load by exactly one',()=>{
 
 test('restoring sacks or recovering the trailer never repeats the drop',()=>{
   const chapter=storyBook.find(c=>c.id==='rubbish')!
-  for(const n of [1,2,3]) {
-    const saved=JSON.stringify({active:{id:'rubbish',step:n===3?1:0,target:n%3,game:n===3}})
+  for(const n of [1,2,3,4,5]) {
+    const saved=JSON.stringify({active:{id:'rubbish',step:n===5?1:0,target:n%5,game:n===5}})
     const story=new StoryPlay(chapter,true,undefined,{getItem:()=>saved,setItem(){}})
     const rig=build('rubbish'),sacks=all(rig,'Tied sack')
     const haul=rig.haul!
@@ -95,7 +95,7 @@ test('restoring sacks or recovering the trailer never repeats the drop',()=>{
     haul(story,-1,true)
     assert.ok(sacks.every(s=>s.position.y===0),'a celebration alone is not a pickup')
     haul(story,n-1,true)
-    assert.equal(sacks[n-1].position.y,n===3?0:.43)
+    assert.equal(sacks[n-1].position.y,n===5?0:.43)
     haul(story,-1,false)
     haul(story,-1,true)
     assert.ok(sacks.every(s=>s.position.y===0),'remains settled after recovery')
@@ -111,12 +111,12 @@ test('the skip takes precisely the matching sack just after each half-slot bound
   const bags=root.getObjectsByProperty('name','Heim · tied bag')
   story.phase='drive'
   story.step=1
-  for(const slot of [0,1,2])for(const delta of [-1e-7,0,1e-7]){
-    story.progress=(slot+.5)/3+delta
+  for(const slot of [0,1,2,3,4])for(const delta of [-1e-7,0,1e-7]){
+    story.progress=(slot+.5)/5+delta
     rig.haul!(story,-1,true)
     world.update(0,{x:0,z:0,yaw:0,speed:0})
-    assert.equal(story.cargo,3)
-    for(let i=0;i<3;i++){
+    assert.equal(story.cargo,5)
+    for(let i=0;i<5;i++){
       const transferred=i<slot || i===slot && delta>0
       assert.equal(sacks[i].visible,!transferred)
       assert.equal(bags[i].visible,transferred)

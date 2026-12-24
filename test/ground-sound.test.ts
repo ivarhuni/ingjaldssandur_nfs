@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bodyOf, BodyKnocks, dashBuzz, drawBuzz, drawKnock, knockTakes } from '../src/body-knocks'
+import { bodyOf, BodyKnocks, drawKnock, knockTakes } from '../src/body-knocks'
 import { cars } from '../src/cars'
 import { groundSpec, surfaceIndex, surfaceNames, type GroundSurface } from '../src/ground-specs'
 import { scraping, slips, slipstream, Underfoot, washboard } from '../src/ground-sound'
@@ -13,7 +13,6 @@ import { raceStunts } from '../src/race-stunts'
 import { road624 } from '../src/road-624'
 import { pieceKinds } from '../src/set-piece'
 import { racingTracks, tracks } from '../src/tracks'
-import { Tings, tingReach } from '../src/ting'
 import { loudness, tonalPeak } from '../scripts/sound-lab/metrics'
 import { sirenLines, tell } from '../scripts/sound-lab/siren'
 import { mono, psd } from '../scripts/sound-lab/signal'
@@ -88,7 +87,8 @@ test('in the air the tyres stop and only the wind is left; shelter takes it down
   const open = wind({}), behind = wind({shelter:.75})
   assert.ok(open > -36 && open < -24, String(open))
   assert.ok(open - behind > 7.5 && open - behind < 10.5, 'nine dB in a slipstream, is ' + (open - behind))
-  assert.ok(lufs(settled('gravel', {speed:30, contact:0}, {...groundSpec, open:true})) > open + 4, 'a rider hears more of it')
+  const rider = lufs(settled('gravel', {speed:30, contact:0}, {...groundSpec, open:true}))
+  assert.ok(rider > open && rider < open + 4, 'a rider hears more of it, never a roar: ' + (rider - open))
 })
 
 test('a rail grinds on its own modes while the body is held and is gone soon after', () => {
@@ -284,31 +284,5 @@ test('each body has its own voice in five takes', () => {
     for (const d of takes) assert.ok(d.every(Number.isFinite) && d[0] === 0 && Math.abs(d[d.length - 1]) < .002, body)
     assert.notDeepEqual(takes[0], takes[1])
   }
-  assert.equal(dashBuzz('estate', 2200), 1)
-  assert.equal(dashBuzz('estate', 3000), 0)
-  assert.equal(dashBuzz('car', 2200), 0)
-  const loop = drawBuzz()
-  assert.ok(Math.abs(loop[0] - loop[loop.length - 1]) < .2, 'the buzz loops')
 })
 
-test('the bell rings once, 25 m before each thing that will burst, at any frame rate and on every lap', () => {
-  const {length} = brekka
-  const cue = (name:string, at:number) => ({piece:brekka, kind:'pop', name, ordinal:0, at}) as never
-  // One of them stands so close to the line that its bell belongs to the lap before.
-  const cues = [cue('burst', 10), cue('skittles', 400), cue('landing', 500)]
-  for (const fps of [12, 60, 144]) {
-    const tings = new Tings(brekka, cues), rung:number[] = []
-    for (let i = 0; i / fps * 40 < 2 * length; i++) {
-      const at = i / fps * 40
-      if (tings.update(at, 40, 1 / fps)) rung.push(at)
-      assert.equal(tings.update(at, 40, 1 / fps), false, 'a held frame rings nothing')
-    }
-    const wanted = [400 - tingReach, length + 10 - tingReach, length + 400 - tingReach, 2 * length + 10 - tingReach]
-    assert.equal(rung.length, wanted.length, fps + ' fps')
-    rung.forEach((at, i) => assert.ok(at >= wanted[i] && at - wanted[i] <= 40 / fps + 1e-6))
-    // A reset to the grid, or a seek past one, is silent.
-    assert.equal(tings.update(380, 40, 1 / fps), false)
-    tings.update(300, 40, 1 / fps)
-    assert.equal(tings.update(395, 40, 1 / fps), false)
-  }
-})

@@ -4,13 +4,11 @@ import { Group, Quaternion, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { amp, blastRadius, heatCap, heatColors, heatFor, heatKinds, homeSpecials, hotLaunch, impactEmits, itemKinds as weaponKinds, reactionFor,
   type Heat } from '../src/item-core'
-import { ItemBlasts } from '../src/item-blasts'
 import { burstTicks, gatling, streamLife, streamShot } from '../src/item-gatling'
 import { heatCaps, HeatFx, heatTime, recoilReach } from '../src/item-heat-show'
 import { homingRange, rocketSpeed } from '../src/item-rocket'
 import { makePocket } from '../src/item-rack'
 import { maxBlastRadius, running, warningTime } from '../src/item-seam'
-import { blastBudgets } from '../src/particle-detail'
 import { Race } from '../src/race'
 import { RaceItems, type ItemDriver, type ItemEvent, type ItemKind, type ItemShot } from '../src/race-items'
 import { SplitRace } from '../src/split-race'
@@ -319,7 +317,6 @@ test('the one-button child sees the hot shot: the game fires it in the slide',()
 
 // ---- What the players see ------------------------------------------------
 
-const kit=()=>new ItemBlasts(blastBudgets.high)
 const use=(id:number,racer:number,age:number,heat?:1|2|3):ItemEvent=>
   ({id,kind:'use',racer,item:'bazooka',distance:0,lateral:0,age,...heat ? {heat} : {}}) as ItemEvent
 const count=(fx:HeatFx,name:string)=>(fx.root.getObjectByName(name) as unknown as {count:number}).count

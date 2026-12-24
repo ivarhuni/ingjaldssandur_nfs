@@ -22,12 +22,23 @@ function preferences() {
 
 // This is a playback view. Only the player's own files belong in IndexedDB.
 export class GameMusic {
+  /** The menu songs as listed, the race songs shuffled once a launch: the first
+      race does not always open with the same song, and each song is heard once
+      before any comes again. */
+  private readonly shipped: readonly (typeof soundtrack[number])[]
   private included = true
   saved = true
 
   constructor(private readonly library: Library,
               private readonly page: Page | undefined = typeof document === 'undefined' ? undefined : document,
-              private readonly storage: Pick<Storage,'getItem'|'setItem'> | undefined = preferences()) {
+              private readonly storage: Pick<Storage,'getItem'|'setItem'> | undefined = preferences(),
+              random: () => number = Math.random) {
+    const race = soundtrack.filter(song => song.place === 'race')
+    for (let i = race.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1))
+      ;[race[i], race[j]] = [race[j], race[i]]
+    }
+    this.shipped = [...soundtrack.filter(song => song.place === 'menu'), ...race]
     try { this.included = storage?.getItem(preference) !== 'off' } catch { this.saved = false }
   }
 
@@ -52,7 +63,7 @@ export class GameMusic {
     if (menu && race) return custom
     // Turning off the last imported copy must not bring back the same recording.
     const off = new Set(custom.filter(t => t.place === 'off').map(songKey))
-    const defaults = soundtrack.filter(song => !(song.place === 'menu' ? menu : race) &&
+    const defaults = this.shipped.filter(song => !(song.place === 'menu' ? menu : race) &&
       !off.has(songKey(song)))
     return [...custom, ...defaults]
   }

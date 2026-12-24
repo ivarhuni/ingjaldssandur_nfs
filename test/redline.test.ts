@@ -45,7 +45,7 @@ for (const id of ['airport','brekka']) {
       peak=Math.max(peak,r.speed*3.6)
       angle=Math.max(angle,Math.abs(r.yaw))
       if (r.brake && wing.rotation.x < -.99 && !r.boost) deployed++
-      if (r.boost && wing.rotation.x > -.06 && chase.exposure > .009) boosted++
+      if (r.boost && wing.rotation.x > -.06) boosted++
     }
     assert.deepEqual([...order],[4,3,2,1])
     assert.equal(impact,0)

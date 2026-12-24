@@ -188,7 +188,7 @@ export class PodiumTrailer {
     this.root.visible = false
   }
 
-  // Warm bulbs along the front of each step and the bed, lit one after the other.
+  // Warm bulbs along the front of each step and the bed. They burn and do not run: the results stand before them.
   private bulbs() {
     const places: number[][] = []
     for (const { x, y, w } of steps) for (let i = 0; i < 13; i++) places.push([x - w / 2 + .14 + i * (w - .28) / 12, y - .085, deep / 2 - .055])
@@ -196,18 +196,17 @@ export class PodiumTrailer {
     const geometry = new T.InstancedBufferGeometry(), ball = new T.SphereGeometry(.03, 12, 8)
     geometry.setIndex(ball.index)
     for (const key of ['position', 'normal']) geometry.setAttribute(key, ball.getAttribute(key))
-    geometry.setAttribute('place', new T.InstancedBufferAttribute(new Float32Array(places.flatMap(([x, y, z], i) => [x, y, z, i])), 4))
+    geometry.setAttribute('place', new T.InstancedBufferAttribute(new Float32Array(places.flat()), 3))
     geometry.instanceCount = places.length
     geometry.boundingSphere = new T.Sphere(new T.Vector3(), 8)
-    const mesh = new T.Mesh(geometry, new T.ShaderMaterial({ name: 'Podium bulbs', toneMapped: false, uniforms: { seconds: this.seconds, power: { value: this.night ? 5.5 : 7.5 } },
-      vertexShader: 'attribute vec4 place; uniform float seconds; varying float glow; varying vec3 n; void main() { n = normalMatrix*normal; glow = .42 + .58*step(.5,fract(place.w/3. - floor(seconds*7.)/3.)); gl_Position = projectionMatrix*modelViewMatrix*vec4(position + place.xyz,1.); }',
+    const mesh = new T.Mesh(geometry, new T.ShaderMaterial({ name: 'Podium bulbs', toneMapped: false, uniforms: { power: { value: this.night ? 4.4 : 6 } },
+      vertexShader: 'attribute vec3 place; varying vec3 n; void main() { n = normalMatrix*normal; gl_Position = projectionMatrix*modelViewMatrix*vec4(position + place,1.); }',
       fragmentShader: /* glsl */`
         uniform float power;
-        varying float glow;
         varying vec3 n;
         void main() {
           float core = max(0.,normalize(n).z);
-          gl_FragColor = vec4(mix(vec3(1.,.46,.12),vec3(1.,.86,.6),core)*power*glow*(.35 + .65*core),1.);
+          gl_FragColor = vec4(mix(vec3(1.,.46,.12),vec3(1.,.86,.6),core)*power*(.35 + .65*core),1.);
           #include <colorspace_fragment>
         }
       ` }))

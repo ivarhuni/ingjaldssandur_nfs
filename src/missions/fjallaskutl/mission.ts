@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { FieldContext } from '../../field'
 import { tr } from '../../i18n'
 import { lampField } from '../../lamp-field'
+import { storyVoiceClips } from '../../story-voices'
 import { terrainFor } from '../../terrain-height'
 import type { Drive } from '../../types'
 import type { MissionField } from '../mission'
@@ -22,7 +23,7 @@ import { words } from './words'
 export function begin(ctx: FieldContext, resume: boolean, confirm: () => string): MissionField { return new OverTheMountain(ctx, resume, confirm) }
 type Beat = 'film' | 'ride' | 'cloud' | 'end' | 'won'
 /** Where they come out of the cloud: on the sand, with the table in sight. */
-const sandAt = length - 136
+const sandAt = length - 78
 const starts = [17, part('crag').from - 12, part('rim').from - 8, sandAt] as const
 /** Seconds without a key: the sign comes back, the bike goes by itself. */
 const sign = 6, alone = 20
@@ -70,23 +71,18 @@ export class OverTheMountain implements MissionField {
     this.frame = frameOf(ctx)
     this.frame.words(words)
     this.frame.wipes('cloud')
-    if (ctx.hud && typeof document !== 'undefined') { this.panel = new Panel(ctx.hud, this.trail); this.panel.root.toggleAttribute('data-pair', !!ctx.pedals?.()); this.panel.quiet(true) }
+    if (ctx.hud && typeof document !== 'undefined') { this.panel = new Panel(ctx.hud, this.trail); this.panel.quiet(true) }
     this.dial = dialOf(ctx, 'bike')
     this.build(0, cloudAt + 34, false)
     this.ride.put(starts[0], 0)
     this.world.waiting = true
     this.settle()
-    // They sit there and wait, in the evening. And in the end the same table once more.
-    const p = place(this.trail, tableAt.s - 8, -6.5, 4.6), q = place(this.trail, tableAt.s + .5, tableAt.lat, 1)
-    this.frame.before({ eye: new T.Vector3(...p), aim: new T.Vector3(...q), fov: 46 })
     this.frame.film(this.opening(), { after: () => this.go(), land: 1.6 })
   }
   private build(from: number, to: number, night: boolean) {
     const { ctx } = this
     this.world?.release()
     this.world = new Mountain(ctx, this.trail, from, to, night)
-    // The sea stays where it is.
-    this.world.hill.tide.value = -11
     this.lens = new Lens(this.trail)
   }
   /** Everything stands where it is, for the first picture after a cut. */
@@ -107,7 +103,8 @@ export class OverTheMountain implements MissionField {
     this.ride.put(s, 0)
     this.last = ''
     this.settle()
-    this.frame.film([this.beside(1.2)], { after: () => this.go(), land: 1.2 })
+    // No film and no line a second time: the bike stands there, and the key sign with it.
+    this.frame.film([this.beside(.2)], { after: () => this.go(), land: .5 })
   }
   private dusk() {
     const { ctx } = this
@@ -118,22 +115,20 @@ export class OverTheMountain implements MissionField {
   }
 
   // ---- films ----
-  private stand = () => ({ x: this.world.bike.x, z: this.world.bike.z, yaw: this.world.yaw })
   private at(s: number, lat: number, up: number) { return () => { const p = place(this.trail, s, lat, 0); return { x: p[0], y: Math.max(p[1], this.trail.skin(s, lat)) + up, z: p[2] } } }
   /** Metres from the cake: right, up, ahead. */
   private byCake(x: number, y: number, z: number) { return () => { const w = this.world, c = Math.cos(w.yaw), s = Math.sin(w.yaw); return { x: w.at.x + c * x + s * z, y: w.at.y + y, z: w.at.z + s * x - c * z } } }
   /** Behind them and never inside the slope. */
   private behind(back: number, lat: number, up: number) { return () => this.at(this.ride.s - back, lat, up)() }
-  private bikeAt(up: number) { return () => { const b = this.world.bike; return { x: b.x, y: b.y + up, z: b.z } } }
   private beside(secs: number): Shot { return { secs, ease: 'even', from: { eye: this.byCake(2.1, .5, -1.9), aim: this.byCake(0, .02, .3), fov: 40 }, to: { eye: this.byCake(1.6, .55, -2.4), aim: this.byCake(0, .05, .4), fov: 42 } } }
   private opening(): Shot[] {
     let n = 0
     return [
       // They sit there with an empty plate. The way to the cake is the way they will have to come.
-      { secs: 3.6, on: () => { const p = this.world.party!.at; return { x: p.x, z: p.z, yaw: p.yaw } }, begin: () => { this.world.waiting = true; this.cake.flame.fill(0); this.cake.flame[brave] = 1 }, from: { eye: [-3.6, 1.9, 2.0], aim: [.1, 1.05, 0], fov: 44 }, to: { eye: [-1.75, 1.42, .5], aim: [.8, 1.22, -.02], fov: 38 }, say: 'fjall-1' },
+      { secs: 4.2, on: () => { const p = this.world.party!.at; return { x: p.x, z: p.z, yaw: p.yaw } }, begin: () => { this.world.waiting = true; this.cake.flame.fill(0); this.cake.flame[brave] = 1 }, from: { eye: [-4.3, 1.95, 3.5], aim: [.1, 1.2, .42], fov: 43 }, to: { eye: [-3.6, 1.7, 2.8], aim: [.1, 1.2, .42], fov: 43 }, act: t => { if (t > 3) this.once('fjall-1') } },
       { secs: 3, join: .5, ease: 'even', from: { eye: this.over_(0), aim: this.over_(-52), fov: 64 }, to: { eye: this.over_(0), aim: this.over_(-52), fov: 58 }, act: t => { this.sweep = clamp(t / 3) } },
-      // The candles catch, one after the other.
-      { secs: 3.4, join: .9, begin: () => { this.world.waiting = false }, from: { eye: this.byCake(.75, .28, -.95), aim: this.byCake(0, .06, 0), fov: 34 }, to: { eye: this.byCake(-.55, .24, -1.0), aim: this.byCake(0, .08, 0), fov: 32 },
+      // The candles catch, one after the other. Both riders are whole in the picture.
+      { secs: 3.4, join: .9, begin: () => { this.world.waiting = false }, from: { eye: this.byCake(1.8, .42, -2.2), aim: this.byCake(0, .03, .35), fov: 46 }, to: { eye: this.byCake(.5, .5, -2.7), aim: this.byCake(0, .03, .4), fov: 46 },
         act: t => { const k = Math.min(9, Math.floor((t - .3) / .28)); while (n < k) { this.cake.light(1); n++ } } },
     ]
   }
@@ -151,16 +146,16 @@ export class OverTheMountain implements MissionField {
     return [
       // Behind them, high enough to see all of it: the bay, the sky, and a small light far away where they are going.
       { secs: 4.2, begin: () => { this.dusk(); this.ride.put(sandAt, 0); this.last = ''; this.settle(); this.world.party?.update(0, undefined, true) },
-        from: { eye: this.behind(3.6, -3.4, 1.9), aim: this.byCake(2.6, -1.6, 9), fov: 60 }, to: { eye: this.behind(4.6, -2.0, 2.1), aim: this.byCake(1.2, -1.5, 10), fov: 60 }, say: 'fjall-11' },
+        from: { eye: this.behind(3.6, -3.4, 1.9), aim: this.byCake(2.6, -1.6, 9), fov: 60 }, to: { eye: this.behind(4.6, -2.0, 2.1), aim: this.byCake(1.2, -1.5, 10), fov: 60 } },
     ]
   }
   /** Whoever is in these pictures is in them whole: first the bike beside the table, then the table and its five. */
   private finale(): Shot[] {
     const party = this.world.party!, on = () => ({ x: party.at.x, z: party.at.z, yaw: party.at.yaw })
     return [
-      { secs: 2.4, on, join: 0, begin: () => { this.ride.put(tableAt.s - .2, 0); this.ride.lat = .55; this.flight = 0 }, from: { eye: [-1.9, 1.9, 5.3], aim: [-1.15, 1.1, 0], fov: 45 }, to: { eye: [-1.85, 1.85, 5], aim: [-1.1, 1.1, 0], fov: 45 } },
+      { secs: 2.4, on, join: 0, begin: () => { this.ride.put(tableAt.s - .2, 0); this.ride.lat = .55; this.flight = 0 }, from: { eye: [-4.7, 1.75, 4.4], aim: [-.35, 1.0, 0], fov: 46 }, to: { eye: [-4.5, 1.72, 4.2], aim: [-.3, 1.0, 0], fov: 46 } },
       { secs: 4.4, on, join: 0, from: { eye: [-3.7, 1.72, 2.95], aim: [.1, 1.22, .42], fov: 43 }, to: { eye: [-3.6, 1.7, 2.8], aim: [.1, 1.22, .42], fov: 43 },
-        begin: () => { const w = this.cake.shape; this.frame.say(w === 'tower' ? 'fjall-16' : w === 'leaning' ? 'fjall-17' : 'fjall-18') },
+        begin: () => { const w = this.cake.shape; const id = w === 'tower' ? 'fjall-16' : w === 'leaning' ? 'fjall-17' : 'fjall-18'; this.once(storyVoiceClips[id] ? id : 'fjall-19') },
         act: t => { if (t > .6 + this.relit * .24 && this.cake.lit < 10) { this.relit++; this.cake.light(1) } } },
     ]
   }
@@ -197,12 +192,13 @@ export class OverTheMountain implements MissionField {
     if (film) { this.lens.eye.copy(film.eye); this.lens.aim.copy(film.aim); this.lens.fov = film.fov } else if (this.beat !== 'won') this.lens.update(dt, r, this.time)
     if (this.beat !== 'won') this.sound(dt)
     w.update(dt, r, cake, this.lens.eye, this.sway, this.flight < 0)
-    // The ridge ends in the clouds. They do not stop to ask.
-    if (playing && !w.night && !this.leapt && r.s > cloudAt - 15) { this.leapt = true; r.fling(8.4, 11); ctx.sceneCue?.('gust', { gain: .8 }); this.panel?.press('') }
+    // The ridge ends in the clouds. They do not stop to ask, and it is said while the edge is still ahead.
+    if (playing && !w.night && r.s > cloudAt - 45) this.once('fjall-11')
+    if (playing && !w.night && !this.leapt && r.s > cloudAt - 15) { this.leapt = true; r.fling(8.4, 11); ctx.sceneCue?.('gust', { gain: .8 }); frame.guide.clear() }
     if (this.beat === 'ride' && !w.night && this.leapt && r.airTime > .62 && frame.playing) { this.beat = 'cloud'; this.panel?.quiet(true); frame.film(this.cloudFilm(), { wipe: 'cloud', after: () => this.go(), land: 1.5 }) }
     if (this.beat === 'ride' && w.night && playing && tableAt.s - 1.6 - r.s < r.vs * r.vs / 11) this.arrive()
     if (this.beat === 'end' && this.flight < 0 && r.vs < 2.2 && frame.playing) { this.panel?.quiet(true); frame.film(this.finale(), { after: () => this.over(), land: 0 }) }
-    if (this.beat === 'won') { const before = this.won; this.won += dt; if (before < 1 && this.won >= 1) frame.say('fjall-19') }
+    if (this.beat === 'won') { const before = this.won; this.won += dt; if (before < 1 && this.won >= 1) this.once('fjall-19') }
     this.panel?.along(r.s)
     this.dial?.show?.(playing)
     this.dial?.update(dt, { speed: r.vs, boost: 1, nitro: hands.boost, steer: hands.steer, roll: r.lean, pitch: r.pitch })
@@ -214,23 +210,24 @@ export class OverTheMountain implements MissionField {
   private on(p: readonly number[]): [number, number, number] { const q = spotAt(p[0], p[2]); return [q.x, Math.max(this.trail.skin(p[0], p[2]), this.trail.height(p[0], p[2])) + p[1], q.z] }
 
   private play(dt: number) {
-    const { ride: r, cake, panel, ctx, world: w } = this, before = this.ridden
+    const { ride: r, cake, frame, ctx, world: w } = this, before = this.ridden
     this.ridden += dt
     if (before < 4 && this.ridden >= 4 && !w.night) this.once('fjall-2')
-    // Lanterns: each gives two candles back.
+    // Lanterns: each gives two candles back. Whoever tells of it tells it when it happens.
     while (this.lantern < cairns.length && r.s > cairns[this.lantern].s - .5) {
-      if (w.hill.flare(this.lantern) && cake.lit < 10) { cake.light(2); ctx.sceneCue?.('glint', { gain: .7 }) }
-      if (!this.lantern) this.once('fjall-4')
+      if (w.hill.flare(this.lantern) && cake.lit < 10) { cake.light(2); ctx.sceneCue?.('glint', { gain: .7 }); this.once('fjall-4') }
       this.lantern++
     }
+    if (w.night && tableAt.s - r.s < 45 && !this.quiet.hail) { this.quiet.hail = 1; w.party.hail() }
     const p = partAt(r.s), now = r.s > p.to ? '' : p.id
     if (now && now !== this.last) { this.last = now; if (now === 'crag') this.once('fjall-6') }
-    panel?.press(!this.driven || this.idle > sign ? 'hold' : '', ctx.hint?.('throttle') ?? 'W')
+    if ((!this.leapt || w.night) && (!this.driven || this.idle > sign)) frame.guide.step('gas', { key: 'throttle', press: 'hold', seat: 'driver', after: [999, 999] })
+    else frame.guide.clear()
   }
   /** They let go of the gas by themselves, and stop beside the table. */
   private arrive() {
     this.beat = 'end'
-    this.panel?.press('')
+    this.frame.guide.clear()
   }
   /** The cake jumps off by itself. It knows where it belongs. */
   private fly(dt: number) {
@@ -253,17 +250,18 @@ export class OverTheMountain implements MissionField {
     // Before the table, so that everybody behind it and the cake between them are in the picture.
     w.dismount()
     // The bike stands behind the lens, beside the poles.
-    this.ride.put(tableAt.s - 5.4, 0); this.ride.lat = 2.9
+    this.ride.put(tableAt.s - 6, 0); this.ride.lat = 2.9
     cake.light(10)
     this.ctx.parkMotor?.()
     this.beat = 'won'
     this.phase = 'outro'
     // They stand there already: nobody leaps over the table.
-    const floor = (right: number) => { const x = party.at.x + Math.sin(out) * 1.85 + Math.cos(out) * right, z = party.at.z - Math.cos(out) * 1.85 + Math.sin(out) * right; return { x, y: this.ctx.ground(x, z), z } }
+    const floor = (right: number) => { const x = party.at.x + Math.sin(out) * 1.0 + Math.cos(out) * right, z = party.at.z - Math.cos(out) * 1.0 + Math.sin(out) * right; return { x, y: this.ctx.ground(x, z), z } }
     this.frame.win({
-      from: { aron: floor(.52), joi: floor(-.62) },
+      // One at each end of the table: Langamma and the burning cake are between them.
+      from: { aron: floor(2.5), joi: floor(-2.5) }, stay: true,
       summary: shape === 'tower' ? tr('The finest cake in the valley', 'Fínasta kaka í dalnum') : shape === 'leaning' ? tr('A leaning tower of cake', 'Skakkur kökuturn') : tr('The best pancake in the valley', 'Besta pönnukaka í dalnum'),
-      stars: 3, at: { x: party.at.x + Math.sin(out) * 1.85, z: party.at.z - Math.cos(out) * 1.85, yaw: out }, who: ['gudni'], last: false,
+      stars: 3, at: { x: party.at.x + Math.sin(out) * 1.85, z: party.at.z - Math.cos(out) * 1.85, yaw: out }, who: [], last: false,
     })
     setTimeout(() => { this.phase = 'done' })
   }
@@ -285,11 +283,13 @@ export class OverTheMountain implements MissionField {
     if (e.kind === 'splat') { if (this.often('splat', .8)) this.ctx.sceneCue?.('plip', { gain: 1 }) }
     else if (e.kind === 'rim' && this.often('rim', .5)) this.ctx.townSound?.('tyre', .15, e.side * .3)
   }
-  private once(id: string) { if (this.quiet[id]) return; this.quiet[id] = 1; this.frame.say(id) }
+  private once(id: string) { if (this.quiet[id]) return; this.quiet[id] = 1; this.say(id) }
+  /** He cannot read yet: a line that nobody has spoken does not stand on the glass. */
+  private say(id: string) { if (storyVoiceClips[id]) this.frame.say(id) }
   private often(id: string, seconds: number) { if (this.time < (this.quiet['t ' + id] ?? -1)) return false; this.quiet['t ' + id] = this.time + seconds; return true }
   private sound(dt: number) {
     const { ctx, ride: r, world: w } = this, { eye, aim } = this.lens, id = partAt(r.s).id
-    ctx.motor?.(dt, revs(r.vs), r.gas, r.slip > .7, 0, this.hands.boost, undefined, undefined, { x: w.bike.x, z: w.bike.z, airborne: r.air, surface: r.trail.wet(r.s, r.lat) ? 'water' : id === 'snow' ? 'snow' : id === 'sand' ? 'sand' : id === 'heath' || id === 'bog' ? 'grass' : 'gravel', heading: Math.atan2(aim.x - eye.x, -(aim.z - eye.z)) })
+    ctx.motor?.(dt, revs(r.vs), r.gas, r.slip > .7, 0, this.hands.boost, undefined, undefined, { x: w.bike.x, z: w.bike.z, airborne: r.air, surface: r.trail.wet(r.s, r.lat) ? 'water' : id === 'snow' ? 'snow' : id === 'sand' ? 'sand' : id === 'bog' ? 'grass' : 'gravel', heading: Math.atan2(aim.x - eye.x, -(aim.z - eye.z)) })
   }
   dispose() { this.world.release(); this.panel?.dispose(); this.dial?.dispose() }
 }

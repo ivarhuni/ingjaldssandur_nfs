@@ -33,7 +33,8 @@ const snowfield = /* glsl */`
       vec3 pack = mix(ice,vec3(.788,.858,.922),.79 - .4 * steep);
       pack *= (1. + relief) * light * shade * (1.04 - .185 * shadow) * contact;
       #ifdef AURORA
-        pack *= vec3(.69,.806,.97);
+        // Under the northern lights the field is as white as the road through it.
+        pack *= vec3(.95,1.17,1.48);
       #endif
       // Let a little of the cropland, wet gravel and land contours read
       // through the thinner snow, especially in the lee of the verges.

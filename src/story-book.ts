@@ -58,7 +58,7 @@ export const storyBook:readonly StoryChapter[] = [
     id:'sheep', car:'cx30', light:'day', winter:false,
     get title() { return tr('Where’s the finish?', 'Hvar er markið?') },
     intro:[
-      say('arelia', 'Aron Máni, hvar eigum við að hafa markið?', 'Aron Máni, where shall we put the finish line?'),
+      say('arelia', 'Í ár keppum við aftur, Aron Máni. Hvar á markið að vera?', 'This year we race again, Aron Máni. Where shall the finish be?'),
       say('kristjan', 'Jói, sjáðu hvert hann bendir! Kindurnar vilja keppa líka.', 'Jói, look where he’s pointing! The sheep want to race too!'),
     ],
     steps:[
@@ -154,7 +154,7 @@ export const storyBook:readonly StoryChapter[] = [
       say('betty', 'Þið megið taka bílinn minn. Aron, hvað sérðu aftan á honum?', 'Take my car. Aron, what can you see on the back?'),
     ],
     steps:[
-      step('Sæktu þrjá poka í Sæbólsvík', 'Pick up three bags at Sæbólsvík',
+      step('Sæktu pokana í Sæbólsvík', 'Pick up the bags at Sæbólsvík',
         say('betty', 'Fjórða hjólið hennar Kollu? Æ, Aron, þetta er varadekkið mitt!', 'Kolla’s fourth wheel? Oh, Aron, that’s my spare!')),
       step('Með pokana í flokkunargáminn!', 'Take the bags to the sorting skip!',
         say('betty', 'Losið pokana í gáminn. Aron, teldu þá með mér.', 'Empty the bags into the skip. Aron, count them with me.')),
@@ -176,6 +176,9 @@ export const storyBook:readonly StoryChapter[] = [
       step('Sæktu heyið hennar Kollu við hlöðuna', 'Pick up Kolla’s hay by the barn',
         say('mundi', 'Heyið er við hlöðuna. Ég tek plastið af og fer með það í endurvinnslu.', 'The hay’s by the barn. I’ll take the wrapping off and recycle it.')),
       step('Fylltu allar þrjár jöturnar', 'Fill all three hay racks',
+        say('una', 'Aron, sérðu svörtu kindina? Kolla er fyrst í matinn!', 'Aron, see the black sheep? Kolla’s first in line for dinner!')),
+      // The page that ends the round. Una has said it all by now.
+      step('Gefðu Kollu úr hendinni', 'Feed Kolla from your hand',
         say('una', 'Aron, sérðu svörtu kindina? Kolla er fyrst í matinn!', 'Aron, see the black sheep? Kolla’s first in line for dinner!')),
     ],
     outro:[
@@ -201,7 +204,6 @@ export const storyBook:readonly StoryChapter[] = [
     ],
     outro:[
       say('sigurvins', 'Lagið hennar Kollu? Það kann ég. Me-e-e!', 'Kolla’s song? I know that one! Baa-aa-aa!'),
-      say('arelia', 'Jói, sjáðu! Nú eruð þið báðir með kakóskegg.', 'Look, Jói! You’ve both got cocoa moustaches.'),
     ],
     get reward() { return tr('A cocoa moustache', 'Kakóskegg') },
   },
@@ -232,7 +234,7 @@ export const storyBook:readonly StoryChapter[] = [
       say('gauja', 'Munið þið hvað við ákváðum? Aron Máni, þú ræsir!', 'Remember what we agreed? Aron Máni, you start the race!'),
     ],
     steps:[
-      step('Gegnum sjö hlið á vegi 624!', 'Race through seven gates on Road 624!',
+      step('Gegnum sjö hlið!', 'Race through seven gates!',
         say('gudni', 'Þarna er Áin! Þessi vegur er víst ekki úr heyi, Aron.', 'There’s Áin! No rolling up this road, Aron. It isn’t made of hay!')),
       step('Í mark hjá Bettý á Sæbóli!', 'To Bettý’s flag at Sæból!',
         say('betty', 'Sjáið þið fánann minn? Hér bíðum við öll eftir ykkur!', 'Can you see my flag? We’re all here waiting for you!')),

@@ -13,17 +13,14 @@ export { groundGLSL, grounds, layerOf, nearGrounds, type GroundId } from './mate
 // until the files are unpacked, a second after the start, and a file that
 // cannot be had leaves hasMaterial false, so its user keeps the old look.
 
-/** Surfaces for single things: walls, roofs, decks, the workshop floor. */
-export const fittings = ['concrete', 'render', 'corrugated', 'galvanised', 'chequer', 'planks', 'driftwood', 'tarred', 'hay', 'wrap', 'tyres', 'chipped', 'bark', 'workshop'] as const
+/** Surfaces for single things: walls, roofs, decks. */
+export const fittings = ['concrete', 'render', 'corrugated', 'galvanised', 'planks', 'driftwood', 'hay'] as const
 export type FittingId = typeof fittings[number]
 export type MaterialId = GroundId | FittingId
 
 const files = new Map<string, readonly [Blob, Blob]>()
 /** Whether the files of a surface are here. Ask when a material is built. */
 export const hasMaterial = (id: MaterialId) => files.has(id)
-/** Side of the square before it repeats, and height of its relief, in metres. */
-export const materialSize = (id: MaterialId) => cardOf(id).size
-export const materialDepth = (id: MaterialId) => cardOf(id).depth
 
 export async function fetched(from: string, name: string, block = 'material-'): Promise<Blob> {
   // The offline page carries them inside itself (scripts/portable.mjs).
@@ -146,7 +143,8 @@ function fit(on: Wall, id: FittingId) {
   const plates = {
     colour: on.upload.plate('colour', side, 0, on.filter, () => [r, g, b, 1]),
     normal: on.upload.plate('normal', side, 0, on.filter, () => [128 / 255, 128 / 255, 1, 1]),
-    surface: on.upload.plate('surface', side, 0, on.filter, () => [1, card.rough, 0, .5]),
+    // Until its picture is there it is all paint: a red roof is red from the first moment.
+    surface: on.upload.plate('surface', side, 0, on.filter, () => [1, card.rough, 0, card.paint ? 1 : .5]),
   }
   on.fitted.set(id, plates)
   for (const kind of ['colour', 'normal', 'surface'] as const) for (const t of views.get(id + ' ' + kind) ?? []) show(on.renderer, t, plates[kind])
@@ -186,7 +184,7 @@ export function libraryMaps(id: FittingId, scale = 1, turn = 0) {
 }
 /**
  * A material for a mesh whose uv are metres (metreUV makes them). color multiplies the whole picture. paint is the
- * colour of the paint alone, on the surfaces that are painted (render, corrugated, wrap, chipped): rust, primer and
+ * colour of the paint alone, on the surfaces that are painted (render, corrugated): rust, primer and
  * bare iron keep their own. Falls back to the plain colour of the surface when its files are missing.
  */
 export function libraryMaterial(id: FittingId, { scale = 1, turn = 0, paint, ...own }: T.MeshStandardMaterialParameters & { scale?: number, turn?: number, paint?: T.ColorRepresentation } = {}) {

@@ -131,20 +131,20 @@ export function* roadsideSteps(land: ReturnType<typeof terrainFor>,light: SkyLig
       if (vMapUv.x >= 0.) vColor.rgb *= diffuse;
       vColor.rgb *= vec3(1. + scatter.w,1.,1. - scatter.w);
       #ifdef SUNLIT_SEDGE
+        if (plant) vColor.rgb = sunlitBlade(vColor.rgb, cameraPosition-anchor.xyz, clamp(position.y,0.,1.));
+      #endif
+      #ifdef WINTER
+        // Wind-blown dead leaves and icy seed heads. The stones share
+        // this draw, so don't apply a seasonal tint to the whole mesh.
         if (plant) {
-          vColor.rgb = sunlitBlade(vColor.rgb, cameraPosition-anchor.xyz, clamp(position.y,0.,1.));
-          #ifdef WINTER
-            // Wind-blown dead leaves and icy seed heads. The stones share
-            // this draw, so don't apply a seasonal tint to the whole mesh.
-            vColor.rgb = dot(vColor.rgb,vec3(.28,.61,.11))*vec3(1.46,1.28,1.04);
-            vStraw *= .68;
-          #endif
+          vColor.rgb = dot(vColor.rgb,vec3(.28,.61,.11))*vec3(1.46,1.28,1.04);
+          vStraw *= .68;
         }
       #endif
     `).replace('#include <begin_vertex>', /* glsl */`
       vec3 p = plant ? position : gravel;
       float fade = 1. - smoothstep(36.,65.,distance(cameraPosition,anchor.xyz));
-      #if defined(WINTER) && defined(SUNLIT_SEDGE)
+      #ifdef WINTER
         if (plant) {
           float lee = smoothstep(-.36,.76,sin(anchor.x*.74+anchor.z*.43));
           fade *= .39 + .41*lee;

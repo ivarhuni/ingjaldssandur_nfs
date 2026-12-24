@@ -273,7 +273,6 @@ class SpritePool {
     this.mesh.frustumCulled = false
     this.mesh.visible = false
   }
-  get full() { return this.count >= this.capacity }
   add(x:number, y:number, z:number, size:number, cell:number, cut:number, opacity:number, spin:number,
     color:number, heat:number, mode:Mode, dx = 0, dy = 0, dz = 0, brightness = 1) {
     if(this.count >= this.capacity || !(opacity > .002) || !(size > 0)) return false

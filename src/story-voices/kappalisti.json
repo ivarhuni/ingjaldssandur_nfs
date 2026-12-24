@@ -20,7 +20,7 @@
   "kappakort-halla-name": {
     "speaker": "sigurvins",
     "text": "Halla Signý!",
-    "duration": 0.7566,
+    "duration": 0.734,
     "file": "kappakort-halla-name.mp3"
   },
   "kappakort-kristjan-g-name": {
@@ -68,25 +68,25 @@
   "kappakort-gudni-grace": {
     "speaker": "gudni",
     "text": "Taktu beygjuna vítt, heykappi!",
-    "duration": 2.1587,
+    "duration": 1.799,
     "file": "kappakort-gudni-grace.mp3"
   },
   "kappakort-mundi-boast": {
     "speaker": "mundi",
     "text": "Hér undir græna þakinu rúllar enginn betur!",
-    "duration": 2.9189,
+    "duration": 2.705,
     "file": "kappakort-mundi-boast.mp3"
   },
   "kappakort-mundi-grace": {
     "speaker": "mundi",
     "text": "Rúllukappi! Ég kem með pönnukökur næst.",
-    "duration": 2.9626,
+    "duration": 2.889,
     "file": "kappakort-mundi-grace.mp3"
   },
   "kappakort-siggi-boast": {
     "speaker": "sigurvins",
     "text": "Siggi flautar: Hér við sjóinn ræður Volvoinn!",
-    "duration": 2.6741,
+    "duration": 2.557,
     "file": "kappakort-siggi-boast.mp3"
   },
   "kappakort-siggi-grace": {
@@ -98,7 +98,7 @@
   "kappakort-halla-boast": {
     "speaker": "sigurvins",
     "text": "Halla brosir: Í fjörunni dansar bíllinn minn!",
-    "duration": 2.5223,
+    "duration": 2.69,
     "file": "kappakort-halla-boast.mp3"
   },
   "kappakort-halla-grace": {
@@ -116,25 +116,25 @@
   "kappakort-kristjan-g-grace": {
     "speaker": "sigurvins",
     "text": "Hann veifar: Horfðu langt fram, þokukappi!",
-    "duration": 2.3725,
+    "duration": 2.617,
     "file": "kappakort-kristjan-g-grace.mp3"
   },
   "kappakort-halli-boast": {
     "speaker": "halli",
     "text": "Corollan mín bítur í snjóinn í Hrauni!",
-    "duration": 2.6518,
+    "duration": 2.592,
     "file": "kappakort-halli-boast.mp3"
   },
   "kappakort-halli-grace": {
     "speaker": "halli",
     "text": "Snjókappi! Við Gauja fylgjum ykkur.",
-    "duration": 2.6368,
+    "duration": 2.707,
     "file": "kappakort-halli-grace.mp3"
   },
   "kappakort-logi-boast": {
     "speaker": "sigurvins",
     "text": "Logi glottir: Lancerinn á bikarinn, litli bróðir!",
-    "duration": 2.4089,
+    "duration": 2.795,
     "file": "kappakort-logi-boast.mp3"
   },
   "kappakort-logi-grace": {
@@ -146,13 +146,13 @@
   "kappakort-eyrun-boast": {
     "speaker": "sigurvins",
     "text": "Mamma hlær: Minn rauði bíll er sneggri!",
-    "duration": 2.4491,
+    "duration": 2.585,
     "file": "kappakort-eyrun-boast.mp3"
   },
   "kappakort-eyrun-grace": {
     "speaker": "sigurvins",
     "text": "Mamma veifar: Hraðakappi! Kakó á eftir.",
-    "duration": 2.7704,
+    "duration": 2.614,
     "file": "kappakort-eyrun-grace.mp3"
   }
 }

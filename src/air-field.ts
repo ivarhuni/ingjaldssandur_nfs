@@ -270,7 +270,16 @@ const marchShader = /* glsl */`
       vec3 stuff = mix(pigment,sootPigment,clamp(b.w,0.,1.));
       // The sun side in the colour of the sun, the rest in that of the sky.
       here = stuff*(volumeKey*sunny*(phase*open*lit) + volumeDome*shady*((.57 + .68*min(y,1.))*mix(.78,1.,lit)) + volumeGround*.42*(1. - min(y,1.)));
-      if (glowCount > 0) here += stuff*glowing(p)*(.55 + .45*lit);
+      if (glowCount > 0) {
+        // A fire lights the dust round it. Close to the lens the same light would
+        // turn the whole road into one bright sheet, so there it takes less of it.
+        // And dust stays dust: the red of a lamp or the pink of a drift is seen in
+        // the flame itself, and behind the car only as a breath of it.
+        vec3 fire = glowing(p);
+        fire = mix(vec3(dot(fire,vec3(.35,.50,.15))),fire,.42);
+        float most = .28 + .05*d;
+        here += stuff*fire*(most/(most + max(fire.r,max(fire.g,fire.b))))*(.55 + .45*lit);
+      }
       }
       light += left*stop*here;
       left *= 1. - stop;

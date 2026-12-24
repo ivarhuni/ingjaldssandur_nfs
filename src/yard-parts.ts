@@ -1,4 +1,4 @@
-import { angle, bar, ring, type P2, type P3, type Yard } from './yard-kit'
+import { angle, bar, type P3, type Yard } from './yard-kit'
 
 // Things the yard puts together more than once: lattice masts, flags on
 // their halyards, strings of pennants, boards of lights, tyres, guy wires.
@@ -7,7 +7,7 @@ import { angle, bar, ring, type P2, type P3, type Yard } from './yard-kit'
 /** Paint as it comes out of the tins in the shed (sRGB). */
 export const paints = {
   oxide:0x9c3a2a, red:0xc92f22, amber:0xf2b01a, blue:0x1f4f86, sea:0x2f7f86, green:0x3f8a4c, white:0xf2eee5,
-  buoy:0xf26a1b, ink:0x15191e, galvanised:0x9aa3a8, creosote:0x4a3b30,
+  buoy:0xf26a1b, ink:0x15191e, galvanised:0x9aa3a8,
 } as const
 /** Light as it comes out of the bulbs. */
 export const lights = { bulb:0xffb45c, amber:0xff9a1f, white:0xffe9c8, red:0xff2a1a, green:0x46ff8a, cyan:0x5de8ee } as const
@@ -269,19 +269,6 @@ export function container(y:Yard, cx:number, base:number, cs:number, along:'x'|'
   y.far(()=>block(0,high/2,0,long,high,wide,'b'))
 }
 
-/** Railway sleepers stacked crosswise. */
-export function crib(y:Yard, x:number, s:number, foot:number, top:number, wide = 2.2) {
-  const n = Math.max(1,Math.round((top-foot)/.17)), h = (top-foot)/n
-  y.near(()=>{
-    for(let i=0;i<n;i++) for(const o of [-1,0,1]) {
-      y.skin('sleeper')
-      const at = o*(wide/2-.16)+(y.random()-.5)*.06, e = (y.random()-.5)*.08, m = foot+(i+.5)*h
-      if(i%2) y.box([x+at,m,s+e],[.25,h-.01,wide]); else y.box([x+e,m,s+at],[wide,h-.01,.25])
-    }
-  })
-  y.far(()=>{ y.skin('sleeper'); y.box([x,(foot+top)/2,s],[wide,top-foot,wide],'tb') })
-}
-
 /** A round bale in its wrap, rolled along s or across. */
 export function bale(y:Yard, x:number, foot:number, s:number, axis:'x'|'s', paint:number, radius = .60, wide = 1.2) {
   const k = wide/2
@@ -292,5 +279,3 @@ export function bale(y:Yard, x:number, foot:number, s:number, axis:'x'|'s', pain
   y.far(()=>y.lathe([x,foot+radius,s],[[.01,-k],[radius,-k*.94],[radius,k*.94],[.01,k]],7,{axis,smooth:false}))
 }
 
-/** Outline of a round bar or pipe, for whoever sweeps one along a path. */
-export const round = (radius:number,sides = 6):P2[] => ring(radius,sides)

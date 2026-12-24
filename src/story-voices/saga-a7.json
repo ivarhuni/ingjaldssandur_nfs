@@ -8,13 +8,13 @@
   "s10-open-1": {
     "speaker": "sigurvins",
     "text": "Útvarp Sandur. Þetta er Neonnóttin!",
-    "duration": 2.5128,
+    "duration": 2.24,
     "file": "s10-open-1.mp3"
   },
   "s10-open-2": {
     "speaker": "brodir",
     "text": "Svona! Nú blikkar það ekki meir.",
-    "duration": 1.8859,
+    "duration": 1.899,
     "file": "s10-open-2.mp3"
   },
   "s10-open-3": {
@@ -26,7 +26,7 @@
   "s10-open-4": {
     "speaker": "arelia",
     "text": "Eyrún? Ætlar mamma ykkar að keppa líka?",
-    "duration": 2.6695,
+    "duration": 2.712,
     "file": "s10-open-4.mp3"
   },
   "s10-open-7": {
@@ -73,8 +73,8 @@
   },
   "s10-end-2": {
     "speaker": "kristjan",
-    "text": "Hm. Hann kann veginn.",
-    "duration": 1.6292,
+    "text": "Huldufólkið kann veginn. Það þakkar fyrir ljósið.",
+    "duration": 3.205,
     "file": "s10-end-2.mp3"
   },
   "s10-end-3": {
@@ -86,13 +86,13 @@
   "s10-end-4": {
     "speaker": "sigurvins",
     "text": "Og mamma blikkar: Eða ég!",
-    "duration": 1.6609,
+    "duration": 1.419,
     "file": "s10-end-4.mp3"
   },
   "s10-end-7": {
     "speaker": "sigurvins",
     "text": "Öll ljósin loga. Góða nótt, Sandur.",
-    "duration": 2.4281,
+    "duration": 2.317,
     "file": "s10-end-7.mp3"
   }
 }

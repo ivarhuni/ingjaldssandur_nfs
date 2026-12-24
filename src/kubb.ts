@@ -2,6 +2,7 @@ import type { FieldContext, FieldMode } from './field'
 import { tr } from './i18n'
 import { KubbMatch, kubbTeams } from './kubb-match'
 import { KubbWorld } from './kubb-world'
+import { gusts } from './meadow-gusts'
 import type { Drive } from './types'
 import { VisitClock } from './visit-clock'
 import { VisitKey, VisitPlate } from './visit-glass'
@@ -13,7 +14,7 @@ export const kubbReward=()=>tr('Wooden crown','Trékórónan')
 const crown='<svg aria-hidden="true" viewBox="0 0 40 32"><path fill="currentColor" d="M3 7l9 8 8-13 8 13 9-8-4 17H7zM7 26h26v4H7z"/><path d="m20 11 3 5-3 4-3-4z" fill="#192434"/></svg>'
 
 // Only the rival captain speaks: before the first match and after each.
-function line(m:KubbMatch) {
+export function line(m:KubbMatch) {
   if(m.phase==='intro')return tr('Jói and Aron, knock down our four blocks. Then it’s the king’s turn!',
     'Jói og Aron, fellið kubbana okkar fjóra. Svo er það kóngurinn!')
   if(m.phase!=='outro')return ''
@@ -67,11 +68,11 @@ export class Kubb implements FieldMode {
   readonly match:KubbMatch
   private readonly world
   private readonly hud
-  private readonly clock=new VisitClock(3)
+  private readonly clock=new VisitClock(4.4)
   private ended=false
   constructor(private readonly ctx:FieldContext,resume:boolean,_confirm?:()=>string) {
     this.match=new KubbMatch(resume)
-    this.world=new KubbWorld(ctx)
+    this.world=new KubbWorld(ctx,this.match)
     this.hud=new Scoreboard(ctx)
     this.draw(0)
   }
@@ -113,6 +114,7 @@ export class Kubb implements FieldMode {
   }
   dispose() {
     this.ended=true
+    gusts.uniforms.silvering.value=1
     this.hud.dispose()
     // Stage disposes the entire field, including the family and all pieces.
   }

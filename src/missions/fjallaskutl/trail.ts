@@ -1,7 +1,7 @@
 // The way over the mountain, as pure maths: along the edge of the plateau five
-// hundred metres above Ingjaldssandur, down the scree of its north ridge, over
-// a boulder field, through the heath and out on the sand to Sæból. s is metres
-// along it, lat metres to the right of its middle.
+// hundred metres above Ingjaldssandur, off its north ridge into the clouds, and
+// over the sand to Sæból. Nobody rides over the slope between the two: the lens
+// flies over it once. s is metres along it, lat metres to the right of its middle.
 
 export interface Land { height(x: number, z: number): number }
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
@@ -53,12 +53,10 @@ export function spotAt(s: number, lat: number, out: Spot = { x: 0, z: 0, fx: 0, 
 export const curveAt = (s: number) => read(bend, s)
 
 // ---- the parts ----
-export type PartId = 'start' | 'wall' | 'bog' | 'crag' | 'snow' | 'rim' | 'scree' | 'rocks' | 'heath' | 'sand'
+export type PartId = 'start' | 'wall' | 'bog' | 'crag' | 'snow' | 'rim' | 'slope' | 'sand'
 export interface Part { id: PartId, from: number, to: number, /** Metres a second for whoever just holds on. */ pace: number, /** Half the width that carries. */ half: number, /** How much one has to balance. */ narrow: number }
-/** Over the clouds it gets dark: here one world ends and the next begins. */
+/** Over the clouds it gets dark: here the first world ends. */
 export const cloudAt = marks[7]
-/** And here it begins again, below the cloud and in the dark. */
-export const nightAt = marks[8] + 54
 const beach = marks[18] + 24
 export const parts: readonly Part[] = [
   { id: 'start', from: 0, to: 56, pace: 8, half: 3, narrow: 0 },
@@ -67,9 +65,7 @@ export const parts: readonly Part[] = [
   { id: 'crag', from: 326, to: 470, pace: 4.6, half: 2.3, narrow: .15 },
   { id: 'snow', from: 514, to: 650, pace: 5.2, half: 1.5, narrow: .35 },
   { id: 'rim', from: 676, to: cloudAt - 14, pace: 9.5, half: 1.25, narrow: .7 },
-  { id: 'scree', from: nightAt + 4, to: marks[11] - 40, pace: 14, half: 8, narrow: .1 },
-  { id: 'rocks', from: marks[11] - 6, to: marks[13] - 8, pace: 5.6, half: 1.5, narrow: .3 },
-  { id: 'heath', from: marks[13], to: beach, pace: 15, half: 3, narrow: 0 },
+  { id: 'slope', from: marks[8] + 58, to: beach, pace: 10, half: 3, narrow: 0 },
   { id: 'sand', from: beach, to: length, pace: 10, half: 13, narrow: 0 },
 ]
 export const part = (id: PartId) => parts.find(p => p.id === id)!
@@ -78,51 +74,34 @@ export function partAt(s: number) { let at = parts[0]; for (const p of parts) if
 export const within = (p: Part, s: number, soft = 4) => smooth(p.from, p.from + soft, s) * smooth(p.to, p.to - soft, s)
 
 /** Edges that ask for a hop: where it starts, where it comes down. */
-export interface Hop { at: number, to: number, /** 0 to 1. */ big: number, id: PartId }
+export interface Hop { at: number, to: number, id: PartId }
 export const hops: Hop[] = []
-const wall = part('wall'), bog = part('bog'), crag = part('crag'), snow = part('snow'), rim = part('rim'), scree = part('scree'), rocks = part('rocks'), heath = part('heath'), sand = part('sand')
+const wall = part('wall'), bog = part('bog'), crag = part('crag'), snow = part('snow'), rim = part('rim')
 
 // The wall has fallen in two places.
 export const breaks: readonly number[] = [wall.from + 34, wall.from + 70]
-for (const b of breaks) hops.push({ at: b - 1.9, to: b + 2.1, big: .3, id: 'wall' })
+for (const b of breaks) hops.push({ at: b - 1.9, to: b + 2.1, id: 'wall' })
 /** Planks over the bog: from, to, and how far beside the middle. */
 export const planks: { from: number, to: number, lat: number, dip: number }[] = []
 for (let s = bog.from + 1, i = 0; s < bog.to - 5; i++) {
   const long = 5.6 + 1.7 * ((i * 7) % 3), gap = i % 3 === 2 ? 1.5 : .5
   planks.push({ from: s, to: Math.min(bog.to, s + long), lat: .26 * Math.sin(i * 2.1), dip: 0 })
-  if (gap > 1) hops.push({ at: s + long - .95, to: s + long + gap + 1.0, big: .3, id: 'bog' })
+  if (gap > 1) hops.push({ at: s + long - .95, to: s + long + gap + 1.0, id: 'bog' })
   s += long + gap
 }
 /** The steps the water falls over. */
 export const stair: { at: number, up: number }[] = []
 export const cragHigh = 13.2
-for (let i = 0; i < 11; i++) { const at = crag.from + 8 + i * 7.1; stair.push({ at, up: cragHigh / 11 }); hops.push({ at: at - 1.05, to: at + 1.15, big: .5, id: 'crag' }) }
+for (let i = 0; i < 11; i++) { const at = crag.from + 8 + i * 7.1; stair.push({ at, up: cragHigh / 11 }); hops.push({ at: at - 1.05, to: at + 1.15, id: 'crag' }) }
 const cragTop = crag.from + 8 + 11 * 7.1 - 3
 /** Two clefts in the snow, with a bridge each: middle and half width. */
 export const clefts: readonly (readonly [at: number, half: number])[] = [[snow.from + 42, 7], [snow.from + 98, 9]]
-/** Boulders: s, lat, how wide, how high above the brook. */
-export const boulders: { s: number, lat: number, r: number, up: number }[] = []
-for (let s = rocks.from + 6, i = 0; s < rocks.to - 5; i++) {
-  const r = 2.0 + 1.0 * ((i * 5) % 4) / 3, up = 1.15 + .55 * Math.sin(i * 1.9) + .25 * Math.sin(i * 4.1)
-  boulders.push({ s: s + r, lat: .5 * Math.sin(i * 2.7), r, up })
-  const gap = .95 + .6 * ((i * 3) % 5) / 4
-  hops.push({ at: s + 2 * r - 1.0, to: s + 2 * r + gap + 1.05, big: .4, id: 'rocks' })
-  s += 2 * r + gap
-}
-hops.pop()
-/** Ledges in the scree. */
-export const ledges: readonly number[] = [scree.from + 84, scree.from + 168, scree.from + 250]
-for (const at of ledges) hops.push({ at: at - .6, to: at + 9, big: .6, id: 'scree' })
-/** Humps in the heath that throw. */
-export const humps: readonly (readonly [at: number, high: number])[] = [[heath.from + 70, 1.0], [heath.from + 158, 1.25], [heath.from + 262, 1.1], [heath.from + 366, 1.5]].filter(h => h[0] < heath.to - 50) as [number, number][]
-for (const [at] of humps) hops.push({ at: at - .3, to: at + 11, big: .8, id: 'heath' })
 hops.sort((a, b) => a.at - b.at)
 
 const wobbly = (s: number) => Math.sin(s * 1.7) * .5 + Math.sin(s * 3.9 + 1) * .3 + Math.sin(s * 7.3 + 2) * .2
 /** The middle of what carries, metres beside the middle of the way. */
 export function lineAt(s: number) {
   if (s > bog.from - 3 && s < bog.to + 3) { let best = 0, near = 9; for (const p of planks) { const d = s < p.from ? p.from - s : s > p.to ? s - p.to : 0; if (d < near) { near = d; best = p.lat } } return best * within(bog, s, 3) }
-  if (s > rocks.from - 2 && s < rocks.to + 2) { let best = 0, near = 9; for (const b of boulders) { const d = Math.abs(s - b.s) - b.r; if (d < near) { near = d; best = b.lat } } return best }
   if (s > crag.from && s < cragTop) return .8
   return 0
 }
@@ -137,7 +116,7 @@ export function halfAt(s: number) {
 
 /** How far the skin reaches to either side, and how much of it follows the way exactly. */
 export const reach = 19
-const inner: Readonly<Record<PartId, number>> = { start: 5, wall: 5, bog: 7, crag: 3.3, snow: 7.5, rim: 2.6, scree: 9, rocks: 7, heath: 6.4, sand: 14 }
+const inner: Readonly<Record<PartId, number>> = { start: 5, wall: 5, bog: 7, crag: 3.3, snow: 7.5, rim: 2.6, slope: 6.4, sand: 14 }
 const around: Spot = { x: 0, z: 0, fx: 0, fz: 0 }
 const near_ = new Map<number, number[]>(), room = 16, key = (i: number, j: number) => i * 4096 + j
 for (let i = 0; i < count; i += 2) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
@@ -160,15 +139,13 @@ export class Trail {
   readonly tilt = new Float32Array(count)
   /** Bridges that have come down: 0 whole, 1 gone. */
   readonly fallen = [0, 0]
-  /** A wave that comes along the sand: where its back is, how high and how long. */
-  readonly swell = { s: 0, high: 0, wide: 7 }
 
   constructor(readonly land: Land) {
     const raw = new Float32Array(count), lean = new Float32Array(count)
     for (let i = 0; i < count; i++) {
-      const s = i * step, p = partAt(s), free = p.id === 'scree' || p.id === 'heath' || p.id === 'sand', spot = spotAt(s, 0)
+      const s = i * step, p = partAt(s), free = p.id === 'slope' || p.id === 'sand', spot = spotAt(s, 0)
       const at = (lat: number) => land.height(spot.x - spot.fz * lat, spot.z + spot.fx * lat)
-      const wide = free ? 7 : p.id === 'rocks' ? 5 : 3.4
+      const wide = free ? 7 : 3.4
       const slope = lean[i] = free ? clamp((at(wide) - at(-wide)) / (2 * wide), -.34, .34) : 0
       let top = -Infinity
       for (let lat = -wide; lat <= wide + .01; lat += wide / 4) top = Math.max(top, at(lat) - slope * lat)
@@ -228,27 +205,10 @@ export class Trail {
         return floor + up
       }
       case 'rim': return floor + this.rise(s) + .055 * wobbly(s * .42) + .02 * wobbly(s) - this.edge(s, lat, 1.1)
-      case 'scree': {
-        let up = .05 * wobbly(s * .7 + lat * 1.1) + .06 * Math.sin(lat * 2.1 + s * .4)
-        for (const at of ledges) up += .75 * smooth(at - 9, at - .2, s) * (s < at ? 1 : 0)
-        return floor + up * within(p, s, 6)
-      }
-      case 'rocks': {
-        let up = -.55 * within(rocks, s, 3) * smooth(5, 3.4, side)
-        for (const b of boulders) { const ds = Math.abs(s - b.s), dl = Math.abs(lat - b.lat); if (ds < b.r && dl < b.r * 1.15) { const e = Math.max(ds / b.r, dl / (b.r * 1.15)); up = Math.max(up, b.up * (1 - .16 * e ** 2 - .55 * smooth(.90, 1, e))) } }
-        return floor + up
-      }
-      case 'heath': {
-        let up = .05 * Math.sin(s * .5) + .03 * Math.sin(s * 1.3 + lat)
-        for (const [at, high] of humps) up += high * (s < at ? smooth(at - 7, at, s) ** 1.4 : smooth(at + 13, at + 1.5, s) * .96)
-        return floor + up * within(p, s, 5) * smooth(6, 4, side)
-      }
       default: return floor + .03 * Math.sin(s * .7 + lat * .8)
     }
   }
-  /** Water that carries them, over the ground. */
-  wave(s: number) { const { swell: w } = this; return w.high > .01 ? w.high * Math.exp(-(((s - w.s) / w.wide) ** 2)) : 0 }
-  /** The ground alone: no wall, no planks, no boulders, and the clefts wide open. */
+  /** The ground alone: no wall, no planks, and the clefts wide open. */
   soil(s: number, lat: number) {
     const p = partAt(s), floor = this.floor(s, lat), side = Math.abs(lat)
     if (p.id === 'wall') {
@@ -257,7 +217,6 @@ export class Trail {
     }
     if (p.id === 'bog') return floor + (-.34 + .06 * Math.sin(s * .9 + lat * 1.3) + .05 * Math.sin(s * 2.3 - lat * 2)) * smooth(6.5, 3.5, side) * within(bog, s, 3)
     if (p.id === 'snow') { let up = this.rise(s) + .05 * wobbly(s * .5 + lat); for (const [at, half] of clefts) up -= 7.5 * smooth(half, half - 1.6, Math.abs(s - at) + .5 * Math.sin(lat * 1.7)); return floor + up }
-    if (p.id === 'rocks') return floor - (.62 + .1 * Math.sin(s * 1.3 + lat * 2)) * within(rocks, s, 3) * smooth(6.5, 4, side)
     if (p.id === 'crag') return this.height(s, lat) - .05
     return this.height(s, lat) - (side < 1.4 ? .012 : 0)
   }
@@ -289,11 +248,10 @@ export class Trail {
     for (const b of breaks) up *= 1 - .62 * smooth(1.1, .75, Math.abs(s - b))
     return up + (up > .3 ? .035 * wobbly(s * 2.1) : 0)
   }
-  /** Whether the brook, the bog or the sea stands here. */
+  /** Whether the bog or the falls stand here. */
   wet(s: number, lat: number) {
     const p = partAt(s)
     if (p.id === 'bog') return this.height(s, lat) < this.floor(s, lat) - .1
-    if (p.id === 'rocks') return this.height(s, lat) < this.floor(s, lat) - .3
     return p.id === 'crag' && s < cragTop && lat < -.6
   }
 }
@@ -308,18 +266,14 @@ export const place = (trail: Trail, s: number, lat: number, up = 0): [number, nu
 /** Cairns with a lantern: whoever passes lights a candle or two again. */
 export const cairns: readonly { s: number, lat: number }[] = [
   { s: 176, lat: 2.6 }, { s: 310, lat: -2.8 }, { s: 490, lat: 3.0 }, { s: 664, lat: -3.2 }, { s: (rim.from + rim.to) / 2, lat: 3.4 },
-  { s: rocks.from - 14, lat: 3.4 }, { s: rocks.to + 5, lat: -3.2 }, { s: heath.from + 212, lat: 4.2 }, { s: heath.to - 14, lat: -4.4 },
 ]
 /** The wind on the pass: from the left (+) or the right, how strong, and where. */
-export const gusts: readonly (readonly [at: number, half: number, push: number])[] = [[rim.from + 52, 20, 1], [rim.from + 128, 20, -1], [rim.from + 214, 24, 1],
-  // And one on the beach that sends the spray of a wave over everything.
-  [sand.from + 104, 22, .85]]
+export const gusts: readonly (readonly [at: number, half: number, push: number])[] = [[rim.from + 52, 20, 1], [rim.from + 128, 20, -1], [rim.from + 214, 24, 1]]
 export function windAt(s: number, time: number) {
   let w = 0
   for (const [at, half, push] of gusts) w += push * smooth(half, half * .55, Math.abs(s - at))
   return w * (.75 + .25 * Math.sin(time * 1.7) + .12 * Math.sin(time * 5.3))
 }
-export const foxAt = rim.from + 90
 export { cragTop }
 /** The same dice every time. */
 export const lots_ = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }

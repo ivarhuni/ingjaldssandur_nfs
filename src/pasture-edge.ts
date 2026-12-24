@@ -6,7 +6,7 @@ import type { Frame } from './farm-kit'
 import { onAirfieldRoad } from './airfield-fields'
 import { plots } from './hay-plots'
 import { roughPasture } from './rough-pasture'
-import { drain, type Steps } from './steps'
+import { type Steps } from './steps'
 import type { terrainFor } from './terrain-height'
 
 // Select individual sides of the cuts in docs/hayfields.md. The short runs
@@ -34,13 +34,6 @@ const heath = [
   [1150,1380,1096,1158], [1162,1338,1215,1370], [1214,1419,1198,1232],
   [1269,1408,1228,1181], [1232,1320,1308,1273], [1340,1254,1298,1139],
 ]
-
-// One opaque batch for the circuit. At these distances wire spans need
-// only two triangles. The earth bank and leaning posts have solid relief.
-export function pastureEdges(land: ReturnType<typeof terrainFor>, world: Frame,
-                             clear: (p: Frame, radius: number) => boolean) {
-  return drain(pastureEdgeSteps(land,world,clear))
-}
 
 export function* pastureEdgeSteps(land: ReturnType<typeof terrainFor>, world: Frame,
                                   clear: (p: Frame, radius: number) => boolean): Steps<T.Object3D | undefined> {

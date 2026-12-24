@@ -9,7 +9,7 @@ import { libraryMaterial, metreUV } from '../../material-library'
 // part, so a cart of forty things costs four draws.
 
 export type V=readonly [x:number,y:number,z:number]
-export type Stuff='coat'|'paint'|'metal'|'cloth'|'planks'|'driftwood'|'hay'|'zinc'|'iron'|'chipped'
+export type Stuff='coat'|'paint'|'metal'|'cloth'|'planks'|'driftwood'|'hay'|'zinc'|'iron'
 export const ink=0x1c2530, bone=0xfff3d9, enamel=0xf4f1ea, rust=0x9a5a34, redPaint=0xd51c29, sky=0x4aa3d8, sun=0xffb51c, leaf=0x5b9e4b, timber=0xb98a58, pale=0xe2c79a
 
 export class Shelf {

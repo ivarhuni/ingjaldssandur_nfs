@@ -20,7 +20,7 @@ test('the log follows one year from calling Kolla to the family finish',()=>{
     assert.ok(c.steps.length>=2 && c.steps.length===storyRoute(c.id).length,c.id)
     for(const scene of [c.intro,c.outro])assert.ok(scene.length===1 || scene.length===2,c.id)
   }
-  assert.equal(storyBook.reduce((count,c)=>count+c.steps.length,0),21)
+  assert.equal(storyBook.reduce((count,c)=>count+c.steps.length,0),22)
 })
 
 test('Jói and Aron are silent in every scene and job, with all eleven neighbours and relatives speaking',()=>{
@@ -44,7 +44,7 @@ test('Aron is invited to help in every chapter and starts the race that answers 
     setLanguage(language)
     const is=language==='is'
     for(const c of storyBook)assert.ok(lines(c).some(l=>l.text.includes('Aron')),c.id)
-    assert.match(chapter('sheep').intro[0].text,is?/Aron Máni.*markið\?/:/Aron Máni.*finish line\?/)
+    assert.match(chapter('sheep').intro[0].text,is?/Aron Máni.*markið/:/Aron Máni.*finish/)
     const finale=chapter('rally')
     assert.ok(finale.intro.some(l=>l.text.includes(is?'Aron Máni, þú ræsir':'Aron Máni, you start')))
     assert.match(finale.outro[0].text,is?/Þar sem allir bíða/:/Where everyone’s waiting/)

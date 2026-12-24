@@ -115,8 +115,6 @@ export const radioWeather=make('weather',[
 ])
 
 export const radioItems:readonly RadioItem[]=[...radioIdents,...radioAds,...radioRaces,...radioGhosts,...radioWeather]
-const byId=new Map(radioItems.map(item=>[item.id,item]))
-export const radioItem=(id:string)=>byId.get(id)
 
 /** The ten signs of Ljósakortið in chapter order, with the ids of the
     neon-lights lane (src/neon-save.ts, neonPlaces). Advert n belongs to

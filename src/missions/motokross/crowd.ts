@@ -35,10 +35,6 @@ function person(level: 0 | 1 | 2) {
     g.tube(look(0x5b1d1a, 0, 3), [[-.036, 1.572, .097], [0, 1.556, .105], [.036, 1.572, .097]], .0085, { sides: 5, steps: 6 })
     g.ball(of(pick.skin, 3), [0, 1.603, .108], [.014, .016, .012], 6, 4)
   }
-  // An umbrella that opens when it rains, and its stick.
-  g.loft(look(0xffffff, 7, 4), [[2.02, .62, .62], [2.10, .56, .56], [2.20, .40, .40], [2.27, .20, .20], [2.30, .01, .01]], { sides: 8, rows: far ? 3 : 6 })
-  g.grid(look(0xffffff, 7, 4), 8, far ? 1 : 3, (u, v) => { const r = .612 * v, a = 6.2832 * u; return [Math.sin(a) * r, 2.285 - .265 * v ** 1.7, Math.cos(a) * r] }, { closed: true })
-  g.tube(look(0x2a2c30, 0, 4), [[.14, 1.05, .10], [0, 2.36, 0]], .012, { sides: 5, steps: 2 })
   return g.geometry()
 }
 
@@ -51,9 +47,6 @@ export class Crowd {
   private readonly all: Float32Array
   private readonly lots: Float32Array
   private readonly seen = { x: NaN, z: 0, fx: 0, fz: 0, zoom: 1 }
-  /** 0 to 1: umbrellas up, and torches lit. */
-  readonly brolly = { value: 0 }
-  readonly torch = { value: 0 }
   /** How wild they are, 0 to 1, and where: the place that has just thrilled them. */
   readonly thrill = { value: new T.Vector4(0, 0, 0, 0) }
   private readonly time = { value: 0 }
@@ -79,9 +72,9 @@ export class Crowd {
     const n = this.count = at.length / 5
     const material = new T.MeshStandardMaterial({ name: 'Motocross crowd', roughness: .92, metalness: 0, vertexColors: true })
     const bend = (shader: T.WebGLProgramParametersWithUniforms) => {
-      Object.assign(shader.uniforms, { thrill: this.thrill, time: this.time, joy: this.joy, brolly: this.brolly })
+      Object.assign(shader.uniforms, { thrill: this.thrill, time: this.time, joy: this.joy })
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec3 finish; attribute vec4 seed; uniform vec4 thrill; uniform float time, joy, brolly;
+        attribute vec3 finish; attribute vec4 seed; uniform vec4 thrill; uniform float time, joy;
         const vec3 wools[10] = vec3[10](vec3(.58,.06,.05),vec3(.05,.12,.32),vec3(.72,.42,.06),vec3(.07,.24,.12),vec3(.52,.50,.45),vec3(.10,.09,.09),vec3(.30,.09,.28),vec3(.06,.30,.36),vec3(.66,.20,.08),vec3(.34,.24,.16));
         const vec3 hairs[5] = vec3[5](vec3(.50,.30,.10),vec3(.12,.06,.03),vec3(.30,.10,.03),vec3(.42,.40,.38),vec3(.62,.46,.22));
         vec3 worn(float kind, vec4 s) {
@@ -92,7 +85,6 @@ export class Crowd {
           if (kind < 3.5) return wools[b];
           if (kind < 4.5) return mix(vec3(.72,.44,.31),vec3(.60,.33,.22),s.z);
           if (kind < 5.5) return hairs[int(s.w*4.99)];
-          if (kind > 6.5) return mix(wools[int(fract(s.x*3. + s.z*5.)*9.99)],vec3(.75,.72,.66),step(.5,fract(s.w*7.))*.0)*1.25;
           return a == 4 ? vec3(.10,.09,.09) : vec3(.70,.67,.60);
         }
         float wildness() {
@@ -100,7 +92,6 @@ export class Crowd {
           return clamp(joy + thrill.w*(1. - smoothstep(6.,30.,distance(p.xz,thrill.xz))) - .35*seed.y,0.,1.);
         }
         float bodyTurn(out mat2 m, float part, float wild) {
-          if (part > 1.5 && part < 2.5) wild *= 1. - .8*brolly;
           float t = time*(6. + 3.*seed.z) + seed.w*6.283, side = part < 1.5 ? 1. : -1.;
           float a = (part > .5 && part < 2.5) ? side*(.10 + wild*(2.55 + .35*sin(t*1.3 + side)) + (1. - wild)*.10*sin(t*.3)) : 0.;
           m = mat2(cos(a),sin(a),-sin(a),cos(a));
@@ -111,12 +102,6 @@ export class Crowd {
         {
           float t = time*(6. + 3.*seed.z) + seed.w*6.283, sx = finish.y < .5 || finish.y > 2.5 ? 0. : finish.y < 1.5 ? .20 : -.20;
           if (sx != 0.) { transformed.xy = swing*(transformed.xy - vec2(sx,1.36)) + vec2(sx,1.36); }
-          // Two in three have an umbrella, and each opens it in its own time.
-          if (finish.y > 3.5) {
-            float open = step(.36,fract(seed.z*3.7 + seed.x))*smoothstep(0.,.3,brolly*1.3 - .3*seed.w);
-            transformed.xz *= open; transformed.xz += .05*vec2(sin(t*.22),cos(t*.19))*(transformed.y - 1.); 
-            if (open < .01) transformed = vec3(0.,1.2,0.);
-          }
           // Hats and long hair by lot.
           if (abs(finish.x - 3.) < .1 || (abs(finish.x - 6.) < .1 && finish.y > 2.5)) { if (seed.y > .62) transformed = vec3(0.,1.6,0.); }
           transformed.x += .05*sin(t*.5)*transformed.y*(.3 + wild);
@@ -131,11 +116,11 @@ export class Crowd {
         .replace('#include <color_vertex>', `#include <color_vertex>
         vColor.rgb *= worn(finish.x,seed);`)
     }
-    material.customProgramCacheKey = () => 'motocross crowd 3'
-    // Their shadows lift the arms as they do, and hold an umbrella only when it rains.
+    material.customProgramCacheKey = () => 'motocross crowd 4'
+    // Their shadows lift the arms as they do.
     const shadow = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })
     shadow.onBeforeCompile = bend
-    shadow.customProgramCacheKey = () => 'motocross crowd shadow 3'
+    shadow.customProgramCacheKey = () => 'motocross crowd shadow 4'
     this.all = new Float32Array(16 * n); this.lots = new Float32Array(seeds)
     for (const level of fine ? [2, 1, 0] as const : [1, 0] as const) {
       const geometry = person(level), mesh = new T.InstancedMesh(geometry, material, n)
@@ -150,29 +135,6 @@ export class Crowd {
     for (let i = 0; i < n; i++) m.compose(p.set(at[5 * i], at[5 * i + 1], at[5 * i + 2]), q.setFromAxisAngle(y, at[5 * i + 3]), s.setScalar(at[5 * i + 4])).toArray(this.all, 16 * i)
     this.root.name = 'Motocross · everybody'
     this.sort(origin.x, origin.z, 0, 0, 1)
-    this.lights(at, seeds)
-  }
-  private lights(at: readonly number[], seeds: readonly number[]) {
-    const n = this.count, place = new Float32Array(3 * n), seed = new Float32Array(4 * n)
-    for (let i = 0; i < n; i++) { place.set([at[5 * i], at[5 * i + 1] + 1.95 * at[5 * i + 4], at[5 * i + 2]], 3 * i); seed.set(seeds.slice(4 * i, 4 * i + 4), 4 * i) }
-    const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.BufferAttribute(place, 3)); g.setAttribute('seed', new T.BufferAttribute(seed, 4))
-    const points = new T.Points(g, new T.ShaderMaterial({
-      name: 'Torches of the crowd', transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
-      uniforms: { torch: this.torch, time: this.time },
-      vertexShader: `uniform float torch, time; attribute vec4 seed; varying vec3 tone;
-        void main() {
-          float on = smoothstep(seed.y*.8,seed.y*.8 + .2,torch), t = time*(2. + 2.*seed.z) + 6.283*seed.w;
-          vec3 p = position + vec3(.35*sin(t),.12*abs(sin(t*1.3)),.35*cos(t*.8));
-          vec4 q = modelViewMatrix*vec4(p,1.);
-          gl_Position = on < .01 ? vec4(2.,2.,2.,1.) : projectionMatrix*q;
-          gl_PointSize = clamp(projectionMatrix[1][1]*420.*.16/max(1.,-q.z),1.6,26.);
-          tone = mix(vec3(1.,.86,.62),mix(vec3(.62,.86,1.),vec3(1.,.55,.80),step(.7,seed.z)),step(.45,seed.x))*on*(2.4 + 1.2*sin(t*2.));
-        }`,
-      fragmentShader: `varying vec3 tone; void main() { vec2 p = 2.*gl_PointCoord - 1.; float d = dot(p,p); if (d > 1.) discard; float k = 1. - d; gl_FragColor = vec4(tone*(k*k*k + .8*smoothstep(.10,.0,d)),1.); }`,
-    }))
-    points.name = 'Torches of the crowd'; points.frustumCulled = false
-    this.root.add(points)
   }
   /** Who is drawn how, from where the lens is. Whoever stands well behind it is not drawn at all. */
   see(eye: T.Vector3, aim: T.Vector3, fov: number) {

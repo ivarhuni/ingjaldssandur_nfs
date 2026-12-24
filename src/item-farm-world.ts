@@ -198,7 +198,6 @@ const draws={
   jumper:(f:Forge)=>knitted(f,false), jumperTall:(f:Forge)=>knitted(f,true), sleeve, bobble:(f:Forge)=>upright(f,[0,0,0],()=>bobble(f)), pool, plume, hiddenOne,
 } satisfies Record<string,(f:Forge)=>void>
 export type WorldPart=keyof typeof draws
-export const worldParts=Object.keys(draws) as WorldPart[]
 export { ironR }
 
 /** One of them as a model of a single part, for an instanced pool. */

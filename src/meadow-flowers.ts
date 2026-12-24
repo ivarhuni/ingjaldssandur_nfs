@@ -61,7 +61,7 @@ const vertexShader = /* glsl */`
     float l = dot(lean,lean), curl = inversesqrt(1. + .85*l*t*t);
     at.xz += lean * t * curl * up;
     at.y *= curl;
-    at.y *= min(1. - .72*hit.pressed,hit.most / max(.09,top));
+    at.y *= min(1. - .72*hit.pressed,min(hit.most,underSight(root,ground)) / max(.09,top));
     at += vec3(root.x,ground + .36*lay.x*herb.g*(1. - hit.pressed),root.y);
     vec3 toEye = normalize(cameraPosition - at);
     n = normalize(n + vec3(lean.x,0.,lean.y) * t * .6);

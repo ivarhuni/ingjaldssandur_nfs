@@ -337,7 +337,8 @@ def main():
             swept.ao = np.interp(np.hypot(swept.P[:, 1], swept.P[:, 2]), [.12 * R, .40 * R, .43 * R], [.95, .8, .45])
             m.add('swept', 'swept', swept, option=name + ' ' + style + '~swept')
             copies += pack(f, m.parts)[0]
-        for tread in ('standard', 'gravel', 'slick', 'rib'):
+        # The drag tractors steer on ribs or slicks, and nobody else has ribs (src/farm-wheel.ts).
+        for tread in ('slick', 'rib') if name in ('rod front', 'super front', 'max front') else ('standard', 'gravel', 'slick'):
             m = Machine()
             ring, N = tyre(m, name, tread)
             wheels[name]['pitches'][tread] = N

@@ -26,9 +26,6 @@ const roof = 1500, near = 1, far = 1900
 /** The grass may ask for ground this far from the lens. */
 export const reachOfPlan = reachOf(nearPlan)
 
-/** Metres of standing grass that alpha 1 stands for. */
-export const fullHeight = .5
-
 /** The uniforms are called after the map: meadowPlan, meadowLie and meadowHerb, or farPlan and so on. */
 export const planGLSL = ({ across, texels }: PlanSize = nearPlan, map = 'meadow') => /* glsl */`
   uniform sampler2D ${map}Plan;
@@ -305,6 +302,23 @@ export class MeadowPlan {
     }
   }
 
+  private readonly dug = new Map<T.InstancedMesh, { mesh: T.Mesh, reach: T.Box3 }>()
+  /** Ground that people dig up while they play: nothing grows over the instances of this mesh. Call again when there are more. */
+  clear(node: T.InstancedMesh) {
+    let own = this.dug.get(node)
+    if (!own) {
+      const from = this.blocks.length
+      this.block([node])
+      own = this.blocks[from]
+      if (!own) return
+      this.dug.set(node, own)
+    }
+    (own.mesh as T.InstancedMesh).count = node.count
+    node.computeBoundingBox()
+    own.reach.copy(node.boundingBox!)
+    const { span } = this, { min, max } = own.reach
+    for (const s of this.squares) if (max.x > s.i * span && min.x < (s.i + 1) * span && max.z > -(s.j + 1) * span && min.z < -s.j * span) s.drawn = false
+  }
   /** Ground that a mission has trodden bare. The fourth number of its colour says how bare it is. */
   bare(earth: T.Mesh) {
     const cover = new T.ShaderMaterial({ name: 'Meadow · trodden bare', toneMapped: false, side: T.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending,

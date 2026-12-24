@@ -56,7 +56,8 @@ export function activePiece(track: Track, distance: number): PieceSpec | undefin
 }
 
 // The display pose of a car on the course, through each piece's kind.
-// Fills `frame` and `out` inside a piece; elsewhere leaves the frame and
+// `frame` has to hold the road at this distance (track.at) before the call: a
+// piece moves it. Fills `out` inside a piece; elsewhere leaves the frame and
 // zeroes the pose. Returns the piece that posed the car.
 export function posePieceAt(track: Track, distance: number, lateral: number, speed: number,
                             frame: TrackFrame, out: PiecePose): PieceSpec | undefined {
@@ -83,6 +84,12 @@ export function levelPose(track: Track, distance: number, lateral: number, speed
   level.right.set(1, 0, 0)
   level.curvature = 0
   return posePieceAt(track, distance, lateral, speed, level, out)
+}
+
+const under = makePiecePose()
+/** Metres that the deck of a ramp stands over its road here, 0 where there is none. */
+export function deckAt(track: Track, distance: number, lateral: number, speed: number): number {
+  return levelPose(track, distance, lateral, speed, under) && !under.airborne ? under.lift : 0
 }
 
 // Whether a piece carries the car off the base road here. A pointer kind
@@ -161,6 +168,9 @@ export function rideAt(track: Track | undefined, distance: number, out: Ride): R
   out.level = out.side || out.shot === 'wide'
   return out
 }
+
+/** The second ramp of Sæból throws a car high over the valley. The lens flies with it. */
+export const flownHigh = (ride: Ride) => ride.spec?.id === 'saebol.jump-2'
 
 // A takeover in split screen shrinks to this share of its offset and of
 // its change of field of view.
@@ -244,7 +254,10 @@ export function directCamera(track: Track, distance: number, ride: Ride, lens: L
   if (ride.side) {
     if (ride.spec && (ride.spec.profile === 'helix' || ride.spec.profile === 'whale' && lens.tilts))
       aimOrbit(track, ride.spec, station(track, distance), 0, here, eye, target, lens.above, lens.lateral, lens.rise)
-    else aimRaceLoop(track, distance, here, eye, target)
+    else {
+      aimRaceLoop(track, distance, here, eye, target)
+      keepInMiddle(here, eye, target, lens.split ? .13 : .26)
+    }
     return 0
   }
   if (lens.rise && !bumper) {
@@ -271,6 +284,18 @@ export function directCamera(track: Track, distance: number, ride: Ride, lens: L
   eye.lerp(vantage, weight)
   target.lerp(focus, weight)
   return takeovers[shot].fov * weight
+}
+
+// Turns the lens just enough that the car stays in the middle third of the
+// picture, all the way out to the side of a ring and back again. `reach` is how
+// far beside the axis it may stand, as a share of its distance.
+function keepInMiddle(here: Vector3, eye: Vector3, target: Vector3, reach: number) {
+  const ax = target.x - eye.x, az = target.z - eye.z, bx = here.x - eye.x, bz = here.z - eye.z
+  const off = Math.atan2(ax * bz - az * bx, ax * bx + az * bz), over = Math.abs(off) - Math.atan(reach)
+  if (over <= 0) return
+  const turn = Math.sign(off) * over, sin = Math.sin(turn), cos = Math.cos(turn)
+  target.x = eye.x + ax * cos - az * sin
+  target.z = eye.z + ax * sin + az * cos
 }
 
 // Each takeover's eye and target, relative to the car or the chase.

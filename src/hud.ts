@@ -6,7 +6,9 @@ import { Ladder } from './hud-ladder'
 import { RoundMap } from './hud-map'
 import { fieldOf, PlaceBoard, placeBoard } from './hud-place'
 import { PowerHud, setButton, type DriveHint } from './hud-powers'
+import { goKey, goSign } from './kit-sign'
 import { TrickHud } from './trick-hud'
+import { callsHops, hopBeat } from './hop-beat'
 import { WaySign } from './hud-way'
 import { keepShots } from './item-shots'
 import { dashOf, parkedLight } from './machine-shots'
@@ -110,6 +112,7 @@ export class Hud {
   private readonly digits: Text[]
   private milliseconds = 0
   private readonly launch: HTMLElement
+  private readonly go: (race: Race) => boolean
   private readonly cue: HTMLElement
   private indicated?: ReturnType<typeof survey>['turns'][number]
   private readonly nearby: SVGSVGElement[]
@@ -188,7 +191,7 @@ export class Hud {
           <path d="M8 6H36L22 13Z" fill="#fff5c7"/>
         </svg>
       </div>
-      <div class="hud-count" role="status"><span data-count></span></div>`
+      <div class="hud-count" role="status"><span data-count></span></div>${goSign}`
     if (!this.course) this.descent = new DescentHud(this.root, race, grip)
     else {
       // Five things for a beginner: place, laps, prize, map and speed (hud-race.css).
@@ -212,7 +215,7 @@ export class Hud {
       this.place = new PlaceBoard(this.root, motion)
       if(race.items.competitive)keepShots(race.items.availableKinds)
       this.powers = new PowerHud(this.root,motion,hint,simple)
-      if(race.tricks) this.trick = new TrickHud(this.root,()=>hint?.('handbrake') || tr('Space','Bil'),setButton)
+      if(race.tricks || callsHops(race.track)) this.trick = new TrickHud(this.root,()=>hint?.('handbrake') || tr('Space','Bil'),setButton)
     }
     const standings = this.course ? ['arrow','distance','farm','brake'] : ['trail']
     for (const name of [...standings,'gear','count','mode','boost']) {
@@ -230,6 +233,8 @@ export class Hud {
     this.pointer = this.root.querySelector('.hud-locator')!
     this.launch = this.root.querySelector('.hud-count')!
     this.cue = this.root.querySelector('.hud-turn')!
+    const go = goKey(this.root, setButton)
+    this.go = race => go(race, () => hint?.('throttle') ?? '')
     this.nearby = Array.from(this.root.querySelectorAll<SVGSVGElement>('.hud-near'))
     container.append(this.root)
     this.update(race)
@@ -260,13 +265,15 @@ export class Hud {
       const teach = this.teach(race)
       if (teach !== this.taught) this.root.dataset.keys = (this.taught = teach) ? 'shown' : 'known'
     }
+    const keyed = this.go(race)
     if (this.descent) this.descent.update(race)
     else {
       this.place!.update(race)
       this.ladder!.update(race)
       this.map!.update(race)
-      this.way!.update(race)
-      if(this.trick && race.tricks) this.trick.update(race.tricks,!race.assisted && race.difficulty!=='rookie')
+      this.way!.update(race, keyed)
+      const beat=race.tricks ?? hopBeat(race)
+      if(this.trick && beat) this.trick.update(beat,!!race.tricks && !race.assisted && race.difficulty!=='rookie')
       this.lapNotes!(race)
     }
     this.dial.speed(player.speed * 3.6)
@@ -340,7 +347,8 @@ export class Hud {
       this.launch.classList.toggle('is-go', !count)
       this.launch.style.setProperty('--beat', String(Math.pow(1 - beat, 6)))
       this.launch.style.setProperty('--rise', String(1 - Math.pow(1 - Math.min(1, time / .25), 3)))
-      this.launch.style.opacity = String(Math.min(1, (1 - beat) * 6))
+      // Nothing counts before the clock runs: the film over the course ends first.
+      this.launch.style.opacity = countdown >= 3 ? '0' : String(Math.min(1, (1 - beat) * 6))
     }
     if (this.course) {
       this.showTurn(race, this.course)

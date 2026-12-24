@@ -77,27 +77,12 @@ export class BodyKnocks {
 // The wheel's own spread on gravel at 20 m/s, so that limit counts in those.
 const travelUnit = .62
 
-// Between 2,100 and 2,300 rpm the old estate's dashboard joins in.
-export const dashBuzz = (body:Body, rpm:number) => body === 'estate' ? Math.max(0, 1 - Math.abs(rpm - 2200) / 110) : 0
-export function drawBuzz() {
-  const seconds = .9, n = Math.round(seconds * knockRate), g = new Take(knockRate, seconds + .1, rng(0x77b))
-  for (let i = 0; i < 33; i++) {
-    const at = (i + .18 * g.random()) / 33 * seconds
-    g.ring(at, g.near(1850, .04), .018, g.range(.5, 1))
-    g.ring(at, g.near(3100, .05), .012, g.range(.3, .7))
-  }
-  // What rings past the end belongs to the beginning.
-  const d = g.d
-  for (let i = n; i < d.length; i++) d[i - n] += d[i]
-  return d.slice(0, n)
-}
-
-const clips = new WeakMap<BaseAudioContext, Map<Body | 'buzz', AudioBuffer[]>>()
-function clipOf(ctx:BaseAudioContext, name:Body | 'buzz') {
+const clips = new WeakMap<BaseAudioContext, Map<Body, AudioBuffer[]>>()
+function clipOf(ctx:BaseAudioContext, name:Body) {
   let known = clips.get(ctx)
   if (!known) clips.set(ctx, known = new Map())
   let list = known.get(name)
-  if (!list) known.set(name, list = (name === 'buzz' ? [drawBuzz()] : Array.from({length:knockTakes}, (_, i) => drawKnock(name, i))).map(data => {
+  if (!list) known.set(name, list = Array.from({length:knockTakes}, (_, i) => drawKnock(name, i)).map(data => {
     const buffer = ctx.createBuffer(1, data.length, knockRate)
     buffer.getChannelData(0).set(data)
     return buffer
@@ -110,20 +95,12 @@ export class BodySound {
   private readonly sim = new BodyKnocks()
   private readonly body:Body
   private last = -1
-  private readonly buzz?:{source:AudioBufferSourceNode, gain:AudioParam}
   constructor(private readonly s:Pick<Studio, 'ctx'|'bus'>, private readonly out:AudioNode, car:Car) {
     this.body = bodyOf(car.id)
     clipOf(s.ctx, this.body)
-    if (this.body === 'estate') {
-      const source = new AudioBufferSourceNode(s.ctx, {buffer:clipOf(s.ctx, 'buzz')[0], loop:true}), level = s.bus(out, 0)
-      source.connect(level)
-      source.start()
-      this.buzz = {source, gain:level.gain}
-    }
   }
 
-  update(t:number, dt:number, speed:number, rpm:number, under:{left:GroundSurface, right:GroundSurface}, contact:number, heave?:readonly [left:number, right:number]) {
-    this.buzz?.gain.setTargetAtTime(.035 * dashBuzz(this.body, rpm), t, .06)
+  update(t:number, dt:number, speed:number, under:{left:GroundSurface, right:GroundSurface}, contact:number, heave?:readonly [left:number, right:number]) {
     const knock = this.sim.update(dt, speed, under.left, under.right, contact, heave)
     if (!knock) return
     const {ctx} = this.s, list = clipOf(ctx, this.body)
@@ -136,6 +113,4 @@ export class BodySound {
     source.connect(gain).connect(new StereoPannerNode(ctx, {pan:.3 * knock.side})).connect(this.out)
     source.start(t)
   }
-
-  stop(at:number) { this.buzz?.source.stop(at) }
 }

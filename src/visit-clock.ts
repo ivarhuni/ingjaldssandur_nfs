@@ -7,8 +7,6 @@ export class VisitClock {
   private phase=''
   private time=0
   constructor(private readonly ending:number) {}
-  /** Seconds in this phase. */
-  get age() {return this.time}
   /** True on the frame in which the phase is over by itself. */
   due(phase:string,dt:number,input:Pick<Drive,'throttle'|'item'>) {
     if(phase!==this.phase) {this.phase=phase;this.time=0}

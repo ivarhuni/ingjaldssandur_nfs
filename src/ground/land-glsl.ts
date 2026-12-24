@@ -259,6 +259,8 @@ export const landLook = {
       s.colour = mix(s.colour * (.92 + .16 * fine.b), LAND_WET_SAND, damp);
       s.colour = mix(s.colour, vec3(.075,.052,.030), .75 * lineAt(shore - 1.32 - .2 * (mid.b - .5), .035, fwidth(shore)) * smoothstep(.40,.56,small.a));
       s.rough = mix(s.rough, mix(.42,.06,film), damp);
+      // The bed lies under water: nothing but the air above a wet beach makes it shine, so no lamp or sky stands in the sea as a blue spot.
+      s.rough = mix(s.rough, .95, smoothstep(-.10,-.45,altitude));
       s.slope *= 1. - .9 * damp;
       g = groundMix(Ground(g.colour, g.height, vec2(0.), g.rough, g.open), s, sand, .02);
       bentUp = groundNormal(mix(bentUp, up, sand), vec3(1.,0.,0.), vec3(0.,0.,1.), s.slope * sand); shade = mix(shade, 1., sand);
@@ -269,7 +271,7 @@ export const landLook = {
       // Snow by weather: it leaves the walls and the wind-swept ribs, fills hollows and lies smooth on the fields. Tussocks and stones stand through it.
       {
         float lay = .33 + .16 * (mid.r - .5) + .9 * (hollowed - .5) * mount + .10 * smoothstep(40.,320.,altitude) - .10 * smoothstep(.3,.75,cut.b * mount) + .05 * (fine.a - .5);
-        float stands = mix(.36 * (tussock.x / .66 + .5) + .10 * (hummock.x / 1.9 + .5), .05, field) + .06 * (g.height > 0. ? g.height / .19 : 0.) * stony;
+        float stands = mix(.28 * (tussock.x / .66 + .5) + .10 * (hummock.x / 1.9 + .5), .05, field) + .06 * (g.height > 0. ? g.height / .19 : 0.) * stony;
         float catches = smoothstep(.50,.80,bentUp.y + .20 * (small.r - .5));
         iced = smoothstep(-.045,.055, lay - stands) * catches * (1. - .9 * bar) * (1. - .8 * bank) * (1. - roads.x * (.25 + .6 * roads.y));
         vec4 drift = texture(swell, base * mat2(.92,-.39,.39,.92) / vec2(24.,88.));
@@ -281,11 +283,12 @@ export const landLook = {
         vec3 bare = g.colour * vec3(.82,.70,.62);
         bare = mix(bare, vec3(dot(bare,vec3(.33))) * vec3(1.45,1.15,.78), leafy);          // straw, not green
         g.colour = mix(bare, white, iced);
-        // Sastrugi: the wind of the last storm has cut long low steps, all the same way.
+        // Sastrugi: the wind of the last storm has cut low steps, all the same way. Short and
+        // shallow: long ones read as snow that is smeared when nothing moves. Near by there is grain.
         vec2 along = base * mat2(.92,-.39,.39,.92);
-        vec4 comb = texture(swell, along / vec2(5.2,23.) + .3);
+        vec4 comb = texture(swell, along / vec2(4.1,9.) + .3);
         float combed = (1. - smoothstep(60.,170.,range)) * (1. - .7 * mount);
-        vec2 s = crust.slope * .32 + drift.gb * vec2(.016,.005) + mat2(.92,-.39,.39,.92) * comb.gb * vec2(.055,.012) * combed + (hummock.yz * .5 + tussock.yz * .22) * (1. - mount);
+        vec2 s = crust.slope * (.32 + .26 * (1. - smoothstep(6.,34.,range))) + drift.gb * vec2(.016,.005) + mat2(.92,-.39,.39,.92) * comb.gb * vec2(.024,.011) * combed + (hummock.yz * .5 + tussock.yz * .22) * (1. - mount);
         bentUp = normalize(mix(bentUp, groundNormal(normalize(mix(vec3(0.,1.,0.),up,.9)), vec3(1.,0.,0.), vec3(0.,0.,1.), s), iced));
         g.rough = mix(g.rough, .62, iced);
         g.open = mix(g.open, 1., iced);

@@ -201,7 +201,7 @@ test('the bow travels with the winter stack and each delivery fills one rack',()
 
 test('the fire and crowd wait for a full stop, and reduced motion holds the flame silhouette still',()=>{
   for(const id of ['bonfire','rally'] as const) {
-    const {story,world,run,node,instances}=setup(id,false)
+    const {story,world,run,node}=setup(id,false)
     const display=node(id==='bonfire'?'bonfire':'stands')
     story.phase='drive'
     story.step=story.route.length-1
@@ -211,11 +211,14 @@ test('the fire and crowd wait for a full stop, and reduced motion holds the flam
     world.update(.5,run)
     assert.equal(display.visible,true)
     if(id==='bonfire') {
-      const flame=instances('bonfire')
+      const flame=display.getObjectByName('Plain fire'),lamp=node('firelight')
+      assert.ok(flame instanceof T.InstancedMesh&&lamp instanceof T.PointLight)
       const fixed=flame.instanceMatrix.array.slice()
+      assert.ok(fixed.some((v,i)=>i%16===5&&v>1),'in full flame at once')
+      assert.ok(lamp.visible&&lamp.intensity>100)
       world.update(.7,run)
       assert.deepEqual(flame.instanceMatrix.array,fixed)
-      assert.ok(Math.hypot(flame.position.x-story.goal.x,flame.position.z-story.goal.z)>20)
+      assert.ok(Math.hypot(lamp.position.x-story.goal.x,lamp.position.z-story.goal.z)>20)
     }
   }
 })

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { momentarySeries } from '../scripts/sound-lab/metrics'
 import { airstrip } from '../src/airstrip'
-import { Ambience, ambienceMegabytes, bakeThunder, callOf, levels, quietMetres } from '../src/ambience'
+import { Ambience, ambienceMegabytes, bakeThunder, callOf, drivingDb, levels, quietMetres } from '../src/ambience'
 import { sirenLines, tell } from '../scripts/sound-lab/siren'
 import { bakeBed, bedIds, bedLufs, bubbleHz } from '../src/ambience-beds'
 import { hourOf, moods, places, survey, type Hour } from '../src/ambience-places'
@@ -248,8 +248,36 @@ test('animals fall silent within twenty metres of a car and do not land in front
   it.stop(ctx.currentTime)
 })
 
+test('no animal is heard while somebody works in a house, and one is again afterwards', async t => {
+  grazing([])
+  const {ctx, it, at} = await world(t, 'day', 24, 30)
+  const wait = (seconds: number, indoors: boolean) => {
+    let most = 0
+    for (let i = 0; i < seconds * 20; i++) { ctx.currentTime += .05; if (indoors) it.indoors(ctx.currentTime + 2); it.update(brekka, at, ctx.currentTime); most = Math.max(most, it.size.visitors) }
+    return most
+  }
+  assert.equal(wait(120, true), 0)
+  assert.ok(wait(120, false) > 0)
+  it.stop(ctx.currentTime)
+})
+
 test('a race is quieter than Free Roam, and a scene is the loudest', () => {
-  assert.deepEqual(levels, {race: -40, field: -33, scene: -30, finish: -38})
+  assert.deepEqual(levels, {race: -45, field: -33, scene: -30, finish: -38})
+})
+
+test('under a driving car the valley lies ten decibels lower, and it comes back when he stands still', async t => {
+  const {ctx, it, at} = await world(t, 'day', 24, 30)
+  const level = () => (it as unknown as {under: FakeNode}).under.gain.value
+  const drive = (speed: number, time: number) => { ctx.currentTime = time; it.update(brekka, at, time, {speed}) }
+  drive(0, 1)
+  assert.equal(level(), 1)
+  for (let i = 0; i < 20; i++) drive(12 + i % 3, 2 + i / 10)
+  assert.ok(Math.abs(20 * Math.log10(level()) - drivingDb) < .1, level() + '')
+  drive(0, 6)
+  assert.equal(level(), 1)
+  // On the circuits the level is that of the race from the start.
+  drive(12, 7); it.listen('race', 8); drive(40, 8)
+  assert.equal(level(), 1)
 })
 
 test('a honk makes the valley hold its breath, and it breathes again', async t => {

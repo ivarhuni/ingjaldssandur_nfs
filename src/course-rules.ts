@@ -272,7 +272,6 @@ export function checkCourse(card: CourseCard, options: CheckOptions = {}): Cours
   const wrap = (s: number) => ((s % L) + L) % L
   const all = card.pieces.filter(p => list === 'all' || p.list !== 'B')
   const pieces = all.filter(p => p.kind !== 'ford')
-  const fords = all.filter(p => p.kind === 'ford')
   const end = (p: PieceSpec) => p.start + p.span
   const carries = new Map(pieces.map(p => [p, carryRange(p)] as const).filter(([, r]) => r)) as Map<PieceSpec, [number, number]>
   const rows: RaceRow[] = cardRows(card.rows, L)

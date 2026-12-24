@@ -24,8 +24,12 @@ const lenses={
 // Leave room between the task badge and the dialogue panel. At Hraun
 // Aron is downhill of Jói. Angle past the parked sled on their left.
 const portrait={opening:.61,reaction:.97,range:3.27,aim:0}
-const snowFlag={opening:.81,reaction:.91,range:4.49,aim:0}
-const rallyFlag={opening:.69,reaction:1,range:3.55,aim:.23}
+// Gauja's flag is close first. Then one picture to the end: both whole, Aron with the flag at his side.
+const snowFlag={opening:.81,reaction:.86,range:5.1,aim:.42}
+// Long enough for Aron's mitten to close round the pole in full view.
+const flagTime=3.1
+// At the bridge both are whole beside the plate, and the flag has room on the right.
+const rallyFlag={opening:.69,reaction:1,range:4.15,aim:-.25}
 // Adda Langamma's second closing line at the rally is about the last page. That
 // insert opens on the caption cue, not on the shot clock, so a slow or
 // missing clip, voice off, a skip or a pause can't show it early or late.
@@ -38,8 +42,8 @@ const marks:Record<StoryId,readonly [Mark,Mark]>={
   bale:[[24.7,4.8,.97,'wide'],[84,47,-.16,'level']],
   wrap:[[17.1,3.5,-.07,'near'],[12.9,-4.1,-.28,'high']],
   rubbish:[[-1035,-2588,-.97,'high'],[-895,-2559,-.41,'low']],
-  feed:[[13,-4,-.38,'wide'],[54,12,-.71,'level']],
-  bonfire:[[-628,-766,-.24,'low'],[-692.18,-707.28,.825,'near']],
+  feed:[[13,-4,-.38,'wide'],[65.6,1.7,-Math.PI/2,'level']],
+  bonfire:[[-628,-766,-.24,'low'],[-693.68,-705.78,.775,'near']],
   snowmobile:[[60.5,708.5,-1.87,'high'],[50,694,-.16,'low']],
   rally:[[108,251,.1,'level'],[-915.5,-2426,-.86,'wide']],
 }
@@ -82,8 +86,9 @@ function subject(story:StoryPlay,model:VehicleModel,outro:boolean) {
       : shot(hitch(1.93),.92,a-.46,3.44,2.32,32,.82)
     case 'feed':{
       if(!outro)return shot(site(first.x-7,first.z-6),1.19,.66,5.43,2.16,39,1.05)
-      const rack=feedRack(destination,0)
-      return shot(offset(rack.x,rack.z,rack.yaw,0,.72),.65,rack.yaw-2.78,2.63,2.13,39,.68)
+      // One picture to the end: Kolla at the hay on the left, the two of them whole on the right.
+      const rack=feedRack(story.route[1][0],0)
+      return shot(site(rack.x,rack.z+1.9),.93,yaw,6.7,1.7,36,.7)
     }
     case 'bonfire':return outro
       ? shot(site(destination.x-17,destination.z-12),1.43,.96,15.75,2.7,37,-2.57)
@@ -207,15 +212,17 @@ export class StoryCinema {
       flag.pose(Math.min(5.8,t))
     }
     actors.pose(t,outro,true,MathUtils.smoothstep(this.listen,0,1),flag?.grip)
-    const detail=line===undefined?t>=2.1&&t<4.2:turned
+    const together=outro && id==='feed'
+    const handed=outro && id==='snowmobile'
+    const detail=together||(handed?t<flagTime:line===undefined?t>=2.1&&t<4.2:turned)
     // Demonstrate the implement without changing cargo or completing
     // work. Leave the finished roll on display through their reaction.
     if(!outro && (id==='rake'||id==='bale'||id==='wrap'))model.setLoad(MathUtils.smoothstep(t,2.1,4.2))
-    actors.joi.visible=actors.aron.visible=!detail
+    actors.joi.visible=actors.aron.visible=!detail||together
     if(detail) {
       const {point,focus,yaw,range,height,fov,travel}=this.insert!
       // The last page holds until the family turns it.
-      const u=line===undefined?MathUtils.smoothstep(t,2.1,4.2):MathUtils.smoothstep(this.page,0,2.1)
+      const u=together?MathUtils.smoothstep(t,0,5.8):handed?MathUtils.smoothstep(t,0,flagTime):line===undefined?MathUtils.smoothstep(t,2.1,4.2):MathUtils.smoothstep(this.page,0,2.1)
       const view=offset(point.x,point.z,yaw,travel*(u-.5),range*(1-.13*u))
       const h=ctx.ground(point.x,point.z)
       this.eye.set(view.x,Math.max(ctx.ground(view.x,view.z)+.48,h+height),view.z)
@@ -223,18 +230,17 @@ export class StoryCinema {
       focusNext(filmFocus(this.eye,this.aim,fov))
       ctx.draw(this.eye,this.aim,fov,dt,model)
     } else {
-      const close=t>=4.2
-      const u=close?MathUtils.smoothstep(t,4.2,5.8):MathUtils.smoothstep(t,0,2.1)
+      const close=t>=4.2||handed
+      const u=close?MathUtils.smoothstep(t,handed?flagTime:4.2,5.8):MathUtils.smoothstep(t,0,2.1)
       const {lift,range,side,focus}=lenses[lens]
       // Keep the eyeline, and let the first camera move make a little
       // space on the side of the frame that Aron points towards.
       const framing=flag?(outro?snowFlag:rallyFlag):portrait
       let across=close?-.93*side*(1-u)+.23:side*(1-.97*u)
-      if(framing===snowFlag)across=close?-.84+.44*u:-.28-.22*u
+      if(framing===snowFlag)across=.72-.3*u
       if(framing===rallyFlag&&!close)across-=.27
       const view=offset(x,z,yaw,across,close?framing.range-.18*u:range-.31*u)
-      const lead=framing===snowFlag?.09-.17*u:focus+.17*u
-      const look=offset(x,z,yaw,close?focus*.32+framing.aim:lead,0)
+      const look=offset(x,z,yaw,close?(handed?0:focus*.32)+framing.aim:focus+.17*u,0)
       const y=actors.root.position.y
       const height=close?1.14+.21*(lift-1):lift+(1.18-lift)*u*.54
       this.eye.set(view.x,Math.max(ctx.ground(view.x,view.z)+.49,y+height),view.z)

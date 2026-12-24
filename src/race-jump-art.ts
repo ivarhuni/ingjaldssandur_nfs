@@ -12,7 +12,7 @@ import { yardMesh } from './yard-kit'
 import { carrySkins, yardMaterial } from './yard-material'
 import { buildRamp, chevronSpan, deckHead, deckPaint, rampSteps, rampStyles, type RampPlan } from './yard-ramp'
 
-function rampHalf(track:Track, start:number) {
+export function rampHalf(track:Track, start:number) {
   const runway = track.id==='airport' && start < airstrip.length-airstrip.start
   return runway ? airstrip.width/2+.35 : track.width/2+1.53
 }

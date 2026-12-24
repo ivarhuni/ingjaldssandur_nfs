@@ -188,6 +188,23 @@ test('the open stage and older valley layouts have no stunt sounds even with mat
   }
 })
 
+test('whoever drives round a ramp or a loop over the grass hears neither bars nor wind nor a landing', () => {
+  assert.ok(circuit.openSides)
+  for (const [from,to] of [[loop.start-20,loop.end+20],[jump.start-20,jump.end+20]]) {
+    const mix = new StuntMix(circuit), wide = 25
+    for (let i=0, d=from; d<to; i++, d=from+i*.7) {
+      assert.equal(mix.update(driver(d,42,wide),1/60,i/60),undefined,'at '+d)
+      assert.ok(!mix.airborne && !mix.wind && !mix.entered && !mix.quiet,'at '+d)
+    }
+  }
+  // Out of the air sideways and over the grass: no landing is made up.
+  const mix = new StuntMix(circuit)
+  mix.update(driver(lip-.4),1/60,0)
+  assert.equal(mix.update(driver(lip+.4),1/60,1/60),'launch')
+  assert.equal(mix.update(driver(lip+1.2,48,25),1/60,2/60),undefined)
+  assert.equal(mix.airtime,0)
+})
+
 test('a landing reports its airtime and each loop entry its length, once per lap', () => {
   for (const fps of [12,60,144]) {
     const mix = new StuntMix(circuit), speed = 48

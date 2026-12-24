@@ -14,7 +14,9 @@ import { dodgeSide, driftPercent, driftPrompt, driftRewardTier, driftStage, inco
   incomingLabel, incomingSide, incomingThreat, powerEffect, revealElapsed, revealTier, setButton } from './hud-powers'
 import { AnswerSign } from './hud-answer'
 import { tr } from './i18n'
+import { goKey, goSign } from './kit-sign'
 import { lapNote, lapNotes } from './lap-note'
+import { medal } from './show/medal'
 import { clock } from './profile'
 import type { Race } from './race'
 import type { Pocket } from './item-rack'
@@ -27,6 +29,7 @@ import './hud-race.css'
 import './hud-item.css'
 import './split-hud.css'
 import { TrickHud } from './trick-hud'
+import { hopBeat, tagsHops } from './hop-beat'
 import './hud-answer.css'
 import './hud-heat.css'
 
@@ -38,6 +41,8 @@ export interface SeatHints {
   boostKey:string
   switchKey?:string
   aiming:boolean
+  /** The key that makes this car go. */
+  goKey?:string
 }
 
 const bound=(key:string)=>!!key && key!=='—'
@@ -94,11 +99,12 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
         <b data-speed></b><small aria-hidden="true">km/h</small><kbd data-comet hidden></kbd></div>
     </div>
     <div class="split-hud-start" data-start><b data-count></b><span data-device></span></div>
+    ${goSign}
     ${lapNote(false)}
     <div class="split-hud-arrival" data-arrival role="status" hidden>
+      <span data-medal></span><b class="hud-assistive">${tr('Finished','Í marki')}</b><strong data-time></strong>
       ${finishPair(drivers)}
-      <b>${tr('Finished','Í marki')}</b><strong data-time></strong>
-      <span data-wait>${tr('Waiting for Player ','Bíðum eftir leikmanni ')}${3-number}</span>
+      <span class="hud-assistive" data-wait>${tr('Waiting for Player ','Bíðum eftir leikmanni ')}${3-number}</span>
     </div>`
   const find=(name:string)=>root.querySelector<HTMLElement>('[data-'+name+']')!
   const place=find('place'), grid=find('grid'), lap=find('lap'), laps=find('laps'), pips=find('pips')
@@ -125,7 +131,7 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
   const warning=find('warning'), hazard=find('hazard'), answer=new AnswerSign(motion,setButton)
   warning.append(answer.root)
   const start=find('start'), count=find('count'), device=find('device')
-  const arrival=find('arrival'), time=find('time'), wait=find('wait')
+  const arrival=find('arrival'), time=find('time'), wait=find('wait'), won=find('medal')
   const partner=find('face-'+(2-number))
   const note=lapNotes(root,false)
   let lastProgress=-1, gap=0
@@ -135,9 +141,9 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
   let reel:HTMLElement|null=null, stampAt=-Infinity, lastDrawTier=''
   let lastStage:ReturnType<typeof driftStage>, lastTier=0
   let lastAim=false, lastRear=false, lastHazard:Slot|undefined
-  const teach=keyCoach(number===1 ? 0 : 1)
+  const teach=keyCoach(number===1 ? 0 : 1), go=goKey(root,setButton)
   let taught:boolean|undefined, dash=''
-  function update(race:Race, other:Race, {controller,use,brakeKey,rearKey,boostKey,switchKey,aiming}:SeatHints) {
+  function update(race:Race, other:Race, {controller,use,brakeKey,rearKey,boostKey,switchKey,aiming,goKey:pedal}:SeatHints, waiting=1) {
     if(!placed)root.classList.toggle('hud-calm',race.difficulty==='rookie')
     const now=held.read(race.position,race.time,race.time<.56 || race.player.finished!==null), need=teach(race), seen=dashOf(number-1)
     if(need!==taught)draw.dataset.keys=(taught=need) ? 'shown' : 'known'
@@ -168,10 +174,11 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
       else delete pips.dataset.final
     }
     note(race)
-    if(race.tricks) {
+    const beat=race.tricks ?? (bound(brakeKey) ? hopBeat(race) : undefined)
+    if(beat) {
       trickButton=brakeKey
       trick??=new TrickHud(root,()=>trickButton,setButton)
-      trick.update(race.tricks,!race.assisted && race.difficulty!=='rookie')
+      trick.update(beat,!!race.tricks && !race.assisted && race.difficulty!=='rookie')
     }
     const finished=race.player.finished
     styleHud.update(race.items,race.time,finished===null && race.countdown<=0)
@@ -184,6 +191,8 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
         nitro.setAttribute('aria-label',nitroLabel)
       }
       write(time,clock(finished))
+      if(won.dataset.won!==String(race.position))won.innerHTML=medal(race.position)
+      won.dataset.won=String(race.position)
       hide(wait,other.player.finished!==null)
       // Show the remaining drive from the first crossing. This fills the
       // ring even when only the last few metres separate the two players.
@@ -193,7 +202,8 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
           gap=Math.max(remaining,1)
           partner.dataset.racing=''
         }
-        const percent=Math.min(99,Math.max(0,Math.floor(100*(1-remaining/gap))))
+        // With nobody at the other pad it runs down instead, and then the race is over.
+        const percent=waiting<.95 ? Math.floor(100*waiting) : Math.min(99,Math.max(0,Math.floor(100*(1-remaining/gap))))
         if(percent!==lastProgress) {
           partner.style.setProperty('--progress',percent+'%')
           lastProgress=percent
@@ -204,7 +214,8 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
       }
       return
     }
-    hide(start,race.countdown<=0 && race.time>=.56)
+    hide(start,race.countdown>=3 || race.countdown<=0 && race.time>=.56)
+    go(race,()=>bound(pedal ?? '') ? pedal! : '')
     if (!start.hidden) {
       write(count,race.countdown>0?String(Math.ceil(race.countdown)):tr('Go!','Áfram!'))
       write(device,controller)
@@ -222,7 +233,7 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
     // The tap can also start a slide. Confirm the landing until a real
     // spark is earned. Never ask for another tap during a slide or threat.
     const warned=race.countdown<=0 && powerEffect(state,race.grass,false)==='warning'
-    const cue=race.countdown>0 || !bound(brakeKey) ? undefined : race.padHop?.cue
+    const cue=race.countdown>0 || !bound(brakeKey) || !tagsHops(race) ? undefined : race.padHop?.cue
     const hop=cue && (!sliding || (cue==='landed' && !race.driftTier && !race.driftExit && !race.miniTurbo))
       && !warned && !state.hit ? cue : undefined
     const stage=hop ?? sliding
@@ -276,7 +287,8 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
       delete draw.dataset.active
     }
     burn(rack,race.countdown>0 ? 0 : race.items.heatOf())
-    hide(pockets,race.items.pockets<2)
+    // A beginner sees the spare prizes he has, and only where he picks among them himself.
+    hide(pockets,race.items.pockets<2 || race.difficulty==='rookie' && (race.assisted || state.rack.length<2))
     showPockets(race.items)
     // The switch key waits for a second prize to switch to.
     const turns=race.countdown<=0 && bound(switchKey ?? '') && state.rack.filter(pocket=>!pocket.rolling).length>1
@@ -467,9 +479,9 @@ export class SplitHud {
     if(this.map.hidden!==charted)this.map.hidden=charted
   }
 
-  update(a:Race,b:Race,first:SeatHints,second:SeatHints,frame?:SplitFrame) {
-    this.first.update(a,b,first)
-    this.second.update(b,a,second)
+  update(a:Race,b:Race,first:SeatHints,second:SeatHints,frame?:SplitFrame,waiting=1) {
+    this.first.update(a,b,first,waiting)
+    this.second.update(b,a,second,waiting)
     if(this.layout==='stack') return
     if(frame && this.layout==='dynamic') this.frame(frame)
     this.drawMap(a)

@@ -40,7 +40,7 @@ await checkRenderer('films', async ({page,action,click,key,screen,shot})=>{
         if(text&&record.cards.at(-1)!==text)record.cards.push(text)
         const hud=document.querySelector('.story-hud')
         if(hud&&!record.first)record.first={phase:hud.dataset.phase,speed:Number(hud.querySelector('.story-speed strong').textContent),
-          words:hud.querySelector('[data-words]').textContent,radio:!!hud.querySelector('[data-face] .handset')}
+          words:hud.querySelector('[data-words]').textContent}
       })
       observer.observe(document.body,{attributes:true,attributeFilter:['data-screen'],attributeOldValue:true})
       observer.observe(document.querySelector('#telemetry'),{childList:true,subtree:true})
@@ -89,8 +89,10 @@ await checkRenderer('films', async ({page,action,click,key,screen,shot})=>{
     assert.equal(loading,false,'the road never gives way to a loading screen')
     assert.equal(first.phase,'drive')
     assert.equal(first.speed,22,'6 m/s at the cut into sheep')
-    assert.match(first.words,/Aron Máni/)
-    assert.equal(first.radio,true)
+    // The call comes when the lens has landed. The first record may be from before it or from its first line.
+    assert.ok(!first.words || first.words.includes('Aron Máni'),first.words)
+    await page.waitForFunction(()=>document.querySelector('.story-hud [data-words]')?.textContent.includes('Aron Máni'))
+    assert.equal(await page.locator('.story-hud [data-face] .handset').count(),1)
     return true
   }
   const chapters=async players=>{

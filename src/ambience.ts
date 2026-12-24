@@ -17,7 +17,10 @@ const clamp = (x: number) => Math.max(0, Math.min(1, x))
 
 export type Listening = 'race' | 'field' | 'scene' | 'finish'
 // LUFS with the faders a new family has (master .7, effects .85).
-export const levels: Readonly<Record<Listening, number>> = {race: -40, field: -33, scene: -30, finish: -38}
+export const levels: Readonly<Record<Listening, number>> = {race: -45, field: -33, scene: -30, finish: -38}
+// While the player drives, the valley lies this much lower still: it is the ground under
+// his own engine (18 dB under a steady 60 km/h), and it comes back when he stands still.
+export const drivingDb = -10
 const freshDb = 20 * Math.log10(.7 * .85)
 const gainOf = (mode: Listening) => amp(levels[mode] - bedLufs - freshDb)
 
@@ -125,6 +128,8 @@ export class Ambience {
   readonly bus: GainNode
   private readonly tone: BiquadFilterNode
   private readonly breath: GainNode
+  private readonly under: GainNode
+  private moving = 0
   private readonly loops = new Map<BedId, Loop>()
   private readonly visitors: Visitor[] = []
   private readonly next = new Map<string, number>()
@@ -145,7 +150,8 @@ export class Ambience {
     this.bus = new GainNode(ctx, {gain: 0})
     this.tone = new BiquadFilterNode(ctx, {type: 'lowpass', frequency: 19000, Q: .5})
     this.breath = new GainNode(ctx)
-    this.tone.connect(this.breath).connect(this.bus).connect(out)
+    this.under = new GainNode(ctx)
+    this.tone.connect(this.breath).connect(this.under).connect(this.bus).connect(out)
   }
 
   setting(light: SkyLight, raining: boolean, winter: boolean, town: boolean) {
@@ -229,6 +235,9 @@ export class Ambience {
     this.opened = quiet
   }
 
+  // Work inside a house: until then no animal is heard.
+  indoors(until: number) { this.peace = Math.max(this.peace, until) }
+
   // Wind and birds sink by 10 dB for three seconds, so that one can hear far.
   holdBreath(t: number) {
     const {gain} = this.breath
@@ -243,6 +252,11 @@ export class Ambience {
   update(track: Track, ear: Ear, t: number, {shelter = 0, sea = false, speed = 0, cars = []}: {shelter?: number; sea?: boolean; speed?: number; cars?: Cars} = {}) {
     const land = landAt(track), gust = gustAt(t, track.seed)
     this.ear = ear
+    const moving = this.mode === 'field' ? clamp((Math.abs(speed) - 1) / 4) : 0
+    if (moving !== this.moving && (Math.abs(moving - this.moving) > .04 || moving === 0 || moving === 1)) {
+      this.moving = moving
+      this.under.gain.setTargetAtTime(amp(drivingDb * moving), t, moving ? .5 : 1.2)
+    }
     if (t >= this.nextSurvey) {
       this.nextSurvey = t + .2
       survey(land, ear.x, ear.z, ear.y - land.height(ear.x, ear.z), this.town, this.around)
@@ -333,7 +347,7 @@ export class Ambience {
       // A car may stay by the bird. Stop the call once, without sliding its
       // retirement time forward on every frame or bringing it back on exit.
       if (v.hushed) continue
-      const scared = !v.startled && v.who !== 'door' && cars.some(c => Math.hypot(c.x - v.placed.x, c.z - v.placed.z) < quietMetres)
+      const scared = !v.startled && cars.some(c => Math.hypot(c.x - v.placed.x, c.z - v.placed.z) < quietMetres)
       if (scared) { v.hushed = true; v.source.stop(t + .12); v.placed.hush(t); v.until = t + .3; continue }
       v.placed.aim(ear, this.cover(land, ear, v.placed, v.indoors, shelter), t)
     }
@@ -383,7 +397,7 @@ export class Ambience {
       }
     }
     const metres = least + (most - least) * this.random()
-    if (g.who === 'door' || g.indoors) {
+    if (g.indoors) {
       const {x, z, metres: far} = this.around.from.farm
       return far < most * 2.4 ? {x, y: y(x, z), z} : undefined
     }
@@ -450,7 +464,7 @@ export class Ambience {
   }
 
   // Live sources and nodes, for the budget check.
-  get size() { return {loops: this.loops.size, visitors: this.visitors.length, nodes: 3 + [...this.loops.values()].reduce((n, l) => n + 1 + 2 * l.sources.length, 0) + 5 * this.visitors.length} }
+  get size() { return {loops: this.loops.size, visitors: this.visitors.length, nodes: 4 + [...this.loops.values()].reduce((n, l) => n + 1 + 2 * l.sources.length, 0) + 5 * this.visitors.length} }
   get playing() { return [...this.loops.keys()] }
   get listening() { return this.mode }
 }

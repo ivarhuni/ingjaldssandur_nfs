@@ -24,8 +24,6 @@ export interface Director {
   readonly reach: number
   /** Metres along the course that the road's own art is drawn for. */
   readonly station: number
-  /** Seconds the shutter is open. */
-  readonly shutter: number
   /** Instead of what really moved since the last picture. */
   readonly pan?: Pan
   /** How hard an engine works while the cars stand still, 900 to 7200. */
@@ -34,6 +32,8 @@ export interface Director {
   readonly everyone?: boolean
   /** True for the first picture somewhere else: the dust of the last place stays there. */
   readonly moved?: boolean
+  /** How much of what the headlamps throw this lens takes, 1 when nothing is said. Seen from the front they would burn the road white. */
+  readonly glare?: number
   /** Nothing of the race's weapons and pickups. */
   readonly bare?: boolean
 }

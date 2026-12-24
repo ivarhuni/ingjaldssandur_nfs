@@ -40,9 +40,7 @@ export interface Doing {
 }
 export const doing = (): Doing => ({ lean: 0, duck: 0, air: false, airTime: 0, gas: 0, brake: 0, speed: 0, steer: 0, sway: 0, pose: 0, glance: 0, time: 0, cheer: 0, down: 0 })
 
-const flat = new T.MeshStandardMaterial()
-void flat
-const qa = new T.Quaternion(), qb = new T.Quaternion(), qc = new T.Quaternion(), qd = new T.Quaternion(), hipTurn = new T.Quaternion(), chestTurn = new T.Quaternion(), headTurn = new T.Quaternion(), one = new T.Quaternion()
+const qa = new T.Quaternion(), qb = new T.Quaternion(), qc = new T.Quaternion(), qd = new T.Quaternion(), hipTurn = new T.Quaternion(), chestTurn = new T.Quaternion(), headTurn = new T.Quaternion()
 const e = new T.Euler(), p = V(), q = V(), r = V(), pole = V(), middle = V(), base = V(), chestAt = V(), neckAt = V(), knee = V()
 const X = V(1), Y = V(0, 1)
 type Seat = 'alone' | 'front' | 'behind'
@@ -141,7 +139,7 @@ export class Rider {
   }
 
   private ride(a: Ask, d: Doing, b: BikeStance) {
-    const { seat, size } = this, sit = seat === 'alone' && !d.air ? smooth((Math.abs(d.lean) - .22) / .3) : 0, sink = this.sink + .09 * d.duck, front = seat === 'front', behind = seat === 'behind'
+    const { seat } = this, sit = seat === 'alone' && !d.air ? smooth((Math.abs(d.lean) - .22) / .3) : 0, sink = this.sink + .09 * d.duck, front = seat === 'front', behind = seat === 'behind'
     const buzz = d.air ? 0 : Math.sin(d.time * 41) * .003 * clamp(d.speed / 12)
     if (front) a.hip.set(this.hang * .05, 1.085 - .5 * sink + buzz + .05 * this.tuck, .085 - .04 * this.surge)
     else if (behind) a.hip.set(this.hang * .40, 1.235 - sink - .15 * Math.abs(this.hang) + buzz + .02 * this.tuck, -.30 - .07 * this.surge - .05 * d.duck)
@@ -168,7 +166,6 @@ export class Rider {
       a.twist -= .72 * guard; a.bow -= .20 * guard; a.nod -= .10 * guard; a.hip.z += .03 * guard
       a.hand[1].lerp(q.set(-.13 + .02 * Math.sin(d.time * 7), 1.52, -.68), smooth(guard)); a.elbow[1].lerp(r.set(-1, .35, -.3), guard)
     }
-    void size
   }
 
   private trick(a: Ask, from: Ask, d: Doing, b: BikeStance) {
@@ -272,12 +269,11 @@ export class Rider {
       if (a.toe[i] > .6) qd.slerp(qc, 0).copy(qc).multiply(qa.setFromAxisAngle(X, .9))
       rig.set(`foot${L}`, r, qd)
     }
-    void one
   }
-  /** The cap has a life of its own. */
+  /** In the air the cap lifts a little, and never leaves the head. */
   private fly(dt: number, d: Doing) {
     if (!this.cap) return
-    const held = d.trick === 'hat' ? smooth(d.pose) : 0, want = d.air && d.airTime > .25 ? .16 + .10 * Math.sin(d.time * 7) : 0
+    const held = d.trick === 'hat' ? smooth(d.pose) : 0, want = d.air && d.airTime > .25 ? .03 + .01 * Math.sin(d.time * 7) : 0
     this.capFast += ((want * (1 - held) - this.capUp) * 60 - this.capFast * 7) * Math.min(dt, .03)
     this.capUp = Math.max(0, this.capUp + this.capFast * Math.min(dt, .03))
     if (!this.capUp) this.capFast = Math.max(0, -this.capFast * .35)

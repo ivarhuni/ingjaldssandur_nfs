@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { freshlyCut } from './hay-rows'
-import { front } from './meadow-gusts'
+import { front, gusts } from './meadow-gusts'
 import { hayKind, herbGLSL, mostKinds } from './meadow-herbs'
 import { tidy, tidyGLSL } from './meadow-tidy'
 
@@ -33,7 +33,7 @@ const standing = /* glsl */`
 const wave = /* glsl */`
   {
     float late = fract((.921*base.x + .39*base.y + time*${front.speed.toFixed(1)} + 60.*(mid.g - .5)) * ${(1 / front.apart).toFixed(10)}) * ${front.apart.toFixed(1)};
-    float silver = smoothstep(0.,9.,late) * smoothstep(${front.deep.toFixed(1)},14.,late) * leafy;
+    float silver = smoothstep(0.,9.,late) * smoothstep(${front.deep.toFixed(1)},14.,late) * leafy * silvering;
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))) * vec3(1.08,1.13,1.00),.30 * silver) * (1. + .40*silver);
   }
 `
@@ -53,8 +53,8 @@ export function shadeBelow(material: Look) {
   material.customProgramCacheKey = () => customProgramCacheKey.call(material) + '-below-meadow'
   material.onBeforeCompile = function(shader, renderer) {
     onBeforeCompile.call(this, shader, renderer)
-    Object.assign(shader.uniforms, look)
-    shader.fragmentShader = 'uniform float meadowDepth;\n' + swap(shader.fragmentShader, before, /* glsl */`
+    Object.assign(shader.uniforms, look, { silvering: gusts.uniforms.silvering })
+    shader.fragmentShader = 'uniform float meadowDepth, silvering;\n' + swap(shader.fragmentShader, before, /* glsl */`
       ${wave}
       if (meadowDepth > 0. && range < 92.) {
         ${standing}

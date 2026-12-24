@@ -521,6 +521,7 @@ test('mixed play chooses the active device, preserves remaps and displays the bu
   assert.equal(first.drive.item,true)
   crew.swap()
   assert.deepEqual([crew.label('throttle'),crew.label('item')],['RT','M'])
+  assert.equal(crew.label('steer','helper'),'A / D')
   // The helper's pedal also drives, so let go of it to read the pad's.
   key('ArrowUp',false)
   pad.buttons[7].value=.6

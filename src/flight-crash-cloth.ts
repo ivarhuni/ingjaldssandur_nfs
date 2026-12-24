@@ -42,14 +42,6 @@ export const patchwork=()=>canvasTexture(1024,(c,size)=>{
     c.beginPath();c.moveTo((i/n+o)*size,0);c.lineTo((i/n+o)*size,size);c.moveTo(0,(i/n+o)*size);c.lineTo(size,(i/n+o)*size);c.stroke()
   }
 })
-/** Red and white, as every picnic wants it. */
-export const gingham=()=>canvasTexture(256,(c,size)=>{
-  c.fillStyle='#fffaf0';c.fillRect(0,0,size,size)
-  c.fillStyle='#d6232ecc'
-  const s=size/8
-  for(let i=0;i<8;i+=2){c.fillRect(i*s,0,s,size);c.fillRect(0,i*s,size,s)}
-})
-
 export class Sheet {
   readonly mesh:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
   private readonly out=new T.Vector3()

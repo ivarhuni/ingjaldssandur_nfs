@@ -134,7 +134,7 @@ export function feedHay({ground,root,motion}:StorySite,story:StoryPlay):StorySce
     if(elapsed>=.5)active=-1
   }
   return (run,dt,time)=>{
-    const complete=story.phase==='outro'||story.phase==='done'
+    const complete=story.step>1||story.phase==='outro'||story.phase==='done'
     const delivered=complete?racks.length:story.step?story.target:0
     hay.count=complete?racks.length*handfuls:story.step?Math.round(handfuls*(story.target+story.progress)):0
     const live=motion!==false && story.step===1 && !story.game && !run.recovered && story.phase!=='done'

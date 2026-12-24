@@ -38,7 +38,6 @@ export type Jaw='round'|'square'|'lean'|'heart'
 
 export const ink=0x18202f
 const front=[0,20,42,66,92,122,152,180,208,238,268,294,318,340] as const
-export const faceColumns:readonly number[]=front
 const jaws:Record<Jaw,readonly number[]>={
   round: [1.06,1.06,1.05,1.03,1.01,1,1,1,1],
   square:[1.2,1.14,1.08,1.03,.99,.99,1,1,1],

@@ -105,11 +105,11 @@ const vite=await createServer({cacheDir:out+'/arena-vite',server:{host:'127.0.0.
             }
             window.itemStep=(seconds,use=false)=>{
               render=true
-              const heard=chimes.length
+              const heard=chimes.length, struck=impacts.length
               for(let t=0;t<seconds;t+=1/30) mode.update(1/30,{...drive,item:use&&t===0})
               const s=mode.items.deck.states[0], strip=document.querySelector('.arena-item .hud-reel')
               return {held:s.held,rolling:s.rolling,charges:s.charges,events:mode.items.events.slice(-6).map(e=>e.type+':'+e.kind),
-                chimes:chimes.length-heard,reel:strip?getComputedStyle(strip).transform:'',bad:sounds.bad}
+                chimes:chimes.length-heard,knocks:impacts.slice(struck).filter(i=>i.kind==='landing').length,reel:strip?getComputedStyle(strip).transform:'',bad:sounds.bad}
             }
             // A bot's homing rocket at the player, whose slot is empty: the
             // warning shows on the car and in the HUD regardless.
@@ -362,7 +362,8 @@ try {
     const used=await page.evaluate(()=>window.itemStep(.4,true))
     await shot('town-'+settings.id+'-item-use',0)
     assert.ok(used.held===null || used.charges<stamped.charges,'Use item fires the prize '+JSON.stringify(used))
-    assert.ok(stamped.chimes>=5 && !stamped.bad,'the reel ticks and the stamp are heard '+JSON.stringify(stamped))
+    // The reel turns in silence and stops with a knock.
+    assert.ok(stamped.chimes===0 && stamped.knocks>0 && !stamped.bad,'a silent reel that stops with a knock '+JSON.stringify(stamped))
     console.log('item',settings.id,dealt,stamped.held,used)
     // The reel strip really moves (its stylesheet is loaded), and the slot
     // clears the pause button and the standing on phones.

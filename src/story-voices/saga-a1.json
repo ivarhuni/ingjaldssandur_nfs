@@ -2,13 +2,13 @@
   "i-fyrra-arelia-1": {
     "speaker": "arelia",
     "text": "Í fyrravetur ...",
-    "duration": 1.3319,
+    "duration": 0.992,
     "file": "i-fyrra-arelia-1.mp3"
   },
   "i-fyrra-sigurvins-1": {
     "speaker": "sigurvins",
     "text": "Útvarp Sandur. Þetta er Neonnóttin!",
-    "duration": 2.5008,
+    "duration": 2.314,
     "file": "i-fyrra-sigurvins-1.mp3"
   },
   "i-fyrra-betty-1": {
@@ -37,14 +37,14 @@
   },
   "s01-myrkrid-3": {
     "speaker": "arelia",
-    "text": "Nema einhver kveiki þau aftur.",
-    "duration": 1.6044,
+    "text": "Nema við kveikjum á þeim aftur. Eitt á hverjum bæ.",
+    "duration": 3.187,
     "file": "s01-myrkrid-3.mp3"
   },
   "s01-end-1": {
     "speaker": "arelia",
     "text": "Komið eitt ljós. Sjáðu, Aron!",
-    "duration": 1.6842,
+    "duration": 1.807,
     "file": "s01-end-1.mp3"
   },
   "s01-end-2": {

@@ -20,19 +20,19 @@
   "vaktin-mummi-1": {
     "speaker": "brodir",
     "text": "Sérðu nokkuð, Jói? Logi er búinn að loka augunum.",
-    "duration": 3.2523,
+    "duration": 3.127,
     "file": "vaktin-mummi-1.mp3"
   },
   "vaktin-betty-1": {
     "speaker": "betty",
     "text": "Halló, Brekka? Sæból hér.",
-    "duration": 1.5606,
+    "duration": 1.645,
     "file": "vaktin-betty-1.mp3"
   },
   "vaktin-betty-2": {
     "speaker": "betty",
     "text": "Var þetta draugurinn að ýlfra?",
-    "duration": 1.8111,
+    "duration": 1.895,
     "file": "vaktin-betty-2.mp3"
   },
   "vaktin-mummi-2": {
@@ -74,7 +74,7 @@
   "s07-play-5": {
     "speaker": "gauja",
     "text": "Fyrst rúllurnar! Ýtið þremur í trekt.",
-    "duration": 2.3245,
+    "duration": 2.547,
     "file": "s07-play-5.mp3"
   },
   "s07-play-6": {
@@ -86,37 +86,37 @@
   "s07-play-7": {
     "speaker": "gauja",
     "text": "Og nú kóngurinn. Eitt kast!",
-    "duration": 1.9429,
+    "duration": 1.817,
     "file": "s07-play-7.mp3"
   },
   "visa-ghost-gauja": {
     "speaker": "gauja",
     "text": "Máninn lýsir myrka nótt, mjúk er brekkan okkar. Svífur einhver seint og hljótt ... sjást þó rauðir sokkar!",
-    "duration": 6.8502,
+    "duration": 6.742,
     "file": "visa-ghost-gauja.mp3"
   },
   "s07-play-8": {
     "speaker": "arelia",
     "text": "Aron á betra ráð. Rófur upp rampinn!",
-    "duration": 2.4159,
+    "duration": 2.49,
     "file": "s07-play-8.mp3"
   },
   "s07-play-9": {
     "speaker": "betty",
     "text": "Uss. Sleppið öllu. Alveg kyrr.",
-    "duration": 2.1618,
+    "duration": 2.05,
     "file": "s07-play-9.mp3"
   },
   "s07-mid-1": {
     "speaker": "gauja",
     "text": "Borði, tvær dráttarvélar og einn kóngur. Þetta getur ekki klikkað!",
-    "duration": 4.1454,
+    "duration": 4.754,
     "file": "s07-mid-1.mp3"
   },
   "s07-plan-a-1": {
     "speaker": "mundi",
     "text": "Jæja. Við náðum allavega Loga!",
-    "duration": 2.3254,
+    "duration": 1.96,
     "file": "s07-plan-a-1.mp3"
   },
   "s07-hver-ertu-1": {
@@ -146,7 +146,7 @@
   "s07-mid-2": {
     "speaker": "kristjan",
     "text": "Komið með mér. Það er dálítið í kjallaranum.",
-    "duration": 3.0905,
+    "duration": 2.707,
     "file": "s07-mid-2.mp3"
   },
   "s07-kjallarinn-1": {
@@ -164,7 +164,7 @@
   "s07-hver-er-tha-1": {
     "speaker": "arelia",
     "text": "Eitt ljós handa huldufólkinu líka.",
-    "duration": 2.2763,
+    "duration": 2.205,
     "file": "s07-hver-er-tha-1.mp3"
   },
   "s07-hver-er-tha-2": {

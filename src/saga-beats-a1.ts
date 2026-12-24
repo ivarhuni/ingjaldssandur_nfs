@@ -102,6 +102,10 @@ export function sheepBeats({field,ctx}:BeatContext) {
 
 export const beatsA1:SagaUnit={
   prologue,
-  beats:[{mission:'sheep',moment:'intro',run:sheepBeats}],
+  beats:[
+    {mission:'sheep',moment:'intro',run:sheepBeats},
+    // The first lever: why it may be pulled now, in place of the cheer (readyCall).
+    {mission:'brekka',moment:'ready',cue:'s01-mid-2'},
+  ],
   relief:[{scene:'s01-myrkrid',at:12.5,relief:15.5}],
 }

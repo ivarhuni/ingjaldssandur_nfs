@@ -16,7 +16,6 @@ function arch(p:Frame,lights:Lights) {
     pier.box(night,0,h*.5,0,.29,h+.37,.29)
     pier.box(0xb11d3c,0,.31,0,.63,.69,.63)
     pier.box(0xe9eadf,0,.68,0,.713,.11,.713)
-    pier.pool(4.2,4.2,.54)
     const count=Math.max(1,Math.floor((h-.72)/.46))
     for(let j=0;j<count;j++){
       const y=.91+j*.46
@@ -63,8 +62,8 @@ function marker(ctx:ChristmasSite,{x,z,yaw}:ChristmasPost,i:number,stop:boolean)
   }}
 }
 
-// Keep the real terrain beneath each post and light pool. Only the
-// nearest route markers submit draws, including the arch just crossed.
+// Each post stands on the real terrain. Only the nearest route markers
+// submit draws, including the arch just crossed.
 function trail(ctx:ChristmasSite,root:T.Group,play:ChristmasDrive) {
   function leg() {
     const group=new T.Group()

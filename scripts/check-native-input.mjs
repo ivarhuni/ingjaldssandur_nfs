@@ -13,7 +13,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mainProcess } from './check-mac-launch.mjs'
-import { focusKeeper, macDesk, pretendDesk, quietSwitch } from './mac-focus.mjs'
+import { focusKeeper, macDesk, nobodyThere, pretendDesk, quietSwitch } from './mac-focus.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const app = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? join(root, 'release/need-for-sandur-darwin-arm64/need-for-sandur.app'))
@@ -99,6 +99,7 @@ async function main() {
   const before = crashReports(), desk = macDesk(), keeper = focusKeeper(desk)
   let game
   try {
+    await nobodyThere(desk)
     const ours = await toggleFocus({ desk, keeper, app, executable, profile, seconds, log, started: pid => { game = pid } })
     await desk.sleep(2000) // ReportCrash writes reports shortly after a crash.
     // Other copies of the game on this Mac write reports under the same name.

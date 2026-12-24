@@ -120,123 +120,99 @@ function recipe(s: MenuStudio, out: AudioNode, exhaust: PeriodicWave, t: number,
     osc.connect(formant).connect(env).connect(out)
     osc.start(t); lfo.start(t); osc.stop(t + .5); lfo.stop(t + .5)
   }
-  // A slide whistle: one tone that glides between heights.
-  const glide = (points: [number, number][], length: number, gain: number, at = 0) => {
-    const osc = new OscillatorNode(ctx, {type: 'sine', frequency: hz(points[0][1])})
-    const env = new GainNode(ctx, {gain: 0})
-    for (const [x, midi] of points) osc.frequency.exponentialRampToValueAtTime(hz(midi), t + at + Math.max(.001, x * length))
-    env.gain.setValueAtTime(0, t + at)
-    env.gain.linearRampToValueAtTime(gain, t + at + .02)
-    env.gain.setValueAtTime(gain, t + at + length * .8)
-    env.gain.linearRampToValueAtTime(0, t + at + length)
-    osc.connect(env).connect(out)
-    osc.start(t + at)
-    osc.stop(t + at + length + .02)
-  }
   switch (name) {
     // Aron climbs up behind the counter: two hands, a stretch, and pop.
     case 'climb':
-      s.hits.play(out, t, 'cog', .1 * a, -.15, 1.5)
-      s.hits.play(out, t + .07, 'cog', .1 * a, .1, 1.7)
-      glide([[0, 74], [.4, 77], [1, 88]], .34, .035 * a, .42)
+      s.hits.play(out, t, 'lever', .1 * a, -.15, .9)
+      s.hits.play(out, t + .09, 'lever', .1 * a, .1, .8)
       break
     case 'pop':
-      glide([[0, 72], [1, 96]], .07, .12 * a)
-      s.note(out, t + .05, s.glass, hz(91), .25, .05 * a, .1)
+      s.burst(out, t, 480, .8, .06, .12 * a, 0, .003)
+      s.note(out, t, 'sine', hz(55), .09, .12 * a, 0, .003)
       break
-    // A driver is picked: three steps up and a sparkle. Everybody has his own key.
+    // A driver is picked: two soft notes, a fourth apart. Everybody has his own key.
     case 'cheer':
-      for (const [i, n] of [0, 4, 7, 12].entries()) {
-        s.note(out, t + i * .075, s.reed, hz(64 + Math.round(a * 11) + n), i === 3 ? .42 : .14, .07, -.2 + i * .13, .01)
-        s.note(out, t + i * .075, s.glass, hz(76 + Math.round(a * 11) + n), .4, .045, .2 - i * .13)
-      }
+      for (const [i, n] of [0, 5].entries())
+        s.note(out, t + i * .09, s.glass, hz(62 + Math.round(a * 9) + n), i ? .4 : .22, .075, -.1 + i * .2, .004)
       break
-    // Gummi's glasses go down his nose, and up again.
+    // Gummi's glasses go down his nose, and up again: cloth and a small knock.
     case 'slide':
-      glide([[0, 91], [1, 70]], .75, .05 * a)
-      glide([[0, 70], [1, 96]], .16, .06 * a, 1.72)
+      s.burst(out, t, 620, .7, .45, .05 * a, 0, .12)
+      s.hits.play(out, t + 1.76, 'lever', .1 * a, 0, .95)
       break
     case 'visor':
-      s.hits.play(out, t, 'lever', .2 * a, -.1, 1.7)
-      s.burst(out, t, 2600, 3, .06, .06 * a)
-      s.hits.play(out, t + 1.93, 'cog', .26 * a, .1, .9)
+      s.hits.play(out, t, 'lever', .16 * a, -.1, 1)
+      s.hits.play(out, t + 1.93, 'lever', .2 * a, .1, .8)
       break
     // The steering wheel flies, and lands in two hands.
     case 'toss':
-      for (let i = 0; i < 4; i++) s.burst(out, t + i * .13, 700 + i * 160, 1.1, .12, .17 * a, -.4 + i * .26)
-      sweep(500, 1900, .56, .19 * a, -.5, .5)
+      for (let i = 0; i < 2; i++) s.burst(out, t + i * .24, 560, .8, .14, .14 * a, -.3 + i * .6, .03)
+      sweep(380, 800, .56, .15 * a, -.5, .5, .7)
       break
     case 'catch':
       s.note(out, t, 'sine', hz(43), .2, .15 * a)
       s.hits.play(out, t, 'lever', .14 * a, 0, 1.1)
-      for (const [i, n] of [76, 81, 88].entries()) s.note(out, t + .05 + i * .06, s.glass, hz(n), .4, .06 * a, -.2 + i * .2)
+      s.note(out, t + .05, s.glass, hz(69), .35, .06 * a)
       break
     // The arrival (decision 3.1), flow's recipes.
     case 'engine':
       engine(132, 150, 58, .55, 1.25, .13 * a)
-      sweep(1600, 900, 1.05, .05 * a, .7, -.1, .7)
+      sweep(900, 500, 1.05, .05 * a, .7, -.1, .7)
       break
     case 'brake':
-      s.burst(out, t, 3300, 5, .16, .045 * a, -.1)
+      s.burst(out, t, 900, .8, .16, .05 * a, -.1, .02)
       s.note(out, t + .1, 'sine', hz(31), .3, .28 * a)
-      s.hits.play(out, t + .1, 'cog', .14 * a, 0, .7)
+      s.hits.play(out, t + .1, 'lever', .12 * a, 0, .7)
       break
     case 'slam':
       s.note(out, t, 'sine', hz(36), .7, .3 * a)
-      s.burst(out, t, 1320, 1.1, .2, .08 * a)
+      s.burst(out, t, 800, .8, .2, .08 * a)
       s.hits.play(out, t, 'lever', .24 * a, 0, .6)
       break
     case 'plate':
-      s.note(out, t, s.glass, hz(88), .45, .1 * a, .3)
-      s.note(out, t + .06, s.glass, hz(95), .6, .09 * a, .35)
+      s.note(out, t, s.glass, hz(69), .22, .08 * a, .3)
+      s.note(out, t + .09, s.glass, hz(74), .4, .08 * a, .35)
       break
     case 'deal':
-      for (const [i, note] of [67, 71, 74, 79].entries()) s.note(out, t + i * .045, s.glass, hz(note), .3, .04 * a, -.3 + i * .2)
+      for (let i = 0; i < 2; i++) s.burst(out, t + i * .07, 900, .8, .06, .05 * a, -.2 + i * .4, .003)
       break
     // A step into or out of a screen, and the cards landing (flow).
-    case 'forward': sweep(520, 2900, .26, .075 + .04 * a, .45, -.35); break
-    case 'backward': sweep(2700, 480, .24, .065 + .04 * a, -.4, .4); break
+    case 'forward': sweep(420, 1100, .26, .075 + .04 * a, .45, -.35, .8); break
+    case 'backward': sweep(1000, 400, .24, .065 + .04 * a, -.4, .4, .8); break
     case 'land':
       s.note(out, t, 'sine', hz(40), .16, .2 * a)
-      s.hits.play(out, t, 'cog', .1 * a, 0, .82)
+      s.hits.play(out, t, 'lever', .1 * a, 0, .82)
       break
-    // Focus settles on a door (childfirst's earcons).
+    // Focus settles on a door. He passes several of them on the way to the one
+    // he wants, so each is one soft touch and never a run of notes.
     case 'door-cup':
-      for (const [i, n] of [67, 72, 76, 79].entries()) s.note(out, t + i * .062, s.glass, hz(n), .5, .085, i % 2 ? .2 : -.2)
+      s.note(out, t, s.glass, hz(67), .4, .07)
       break
     case 'door-story':
-      s.note(out, t, s.reed, hz(76), .42, .06, -.15, .02)
-      s.note(out, t + .13, s.reed, hz(81), .6, .07, .15, .02)
-      s.note(out, t + .13, s.glass, hz(93), .5, .03, .3)
+      s.note(out, t, s.glass, hz(60), .45, .07, 0, .01)
       break
     case 'door-race':
-      for (let i = 0; i < 3; i++) s.burst(out, t + i * .055, 1500 + i * 240, 1.4, .07, .07, i % 2 ? .3 : -.3)
+      for (let i = 0; i < 2; i++) s.burst(out, t + i * .08, 700, .8, .08, .07, i ? .3 : -.3, .006)
       break
     case 'door-roam': bleat(); break
     case 'door-garage':
-      s.hits.play(out, t, 'cog', .22, -.1, 1.25)
-      s.hits.play(out, t + .07, 'lever', .16, .1, 1.4)
+      s.hits.play(out, t, 'lever', .18, -.1, .85)
+      s.hits.play(out, t + .08, 'lever', .13, .1, .95)
       break
     case 'door-events':
-      for (const [i, n] of [84, 88, 91, 96].entries()) s.note(out, t + i * .038, s.glass, hz(n), .35, .045, i % 2 ? .35 : -.35)
+      s.note(out, t, s.glass, hz(72), .35, .06)
       break
     case 'door-settings':
-      s.hits.play(out, t, 'cog', .16, -.1, 1.6)
-      s.hits.play(out, t + .09, 'cog', .13, .1, 1.9)
+      s.hits.play(out, t, 'lever', .14, 0, 1.05)
       break
-    // A door is chosen: flow's four-note cup with its sparkle, flow's warm
-    // story chord, and a rev that pulls away for the other drive doors.
+    // A door is chosen: the two notes of something good, higher for the cup and
+    // lower for the story, and a rev that pulls away for the other drive doors.
     case 'go-cup':
-      for (const [i, note] of [72, 76, 79, 84].entries()) {
-        s.note(out, t + i * .07, s.glass, hz(note), .5 + i * .08, .12, i % 2 ? .25 : -.25)
-        s.note(out, t + i * .07, s.reed, hz(note - 12), .32, .05)
-      }
-      s.burst(out, t + .28, 5200, .7, .55, .05)
+      for (const [i, note] of [74, 79].entries()) s.note(out, t + i * .09, s.glass, hz(note), i ? .5 : .25, .12, i ? .2 : -.2)
       break
     case 'go-story':
-      s.note(out, t, s.glass, hz(76), 1.1, .13, -.2, .01)
-      s.note(out, t + .16, s.glass, hz(81), 1.3, .12, .2, .01)
-      s.note(out, t, s.reed, hz(57), .9, .05, 0, .06)
+      s.note(out, t, s.glass, hz(62), .3, .12, -.2, .01)
+      s.note(out, t + .12, s.glass, hz(67), .55, .12, .2, .01)
       break
     case 'go':
       engine(62, 146, 66, .19, .7, .12)
@@ -249,27 +225,26 @@ function recipe(s: MenuStudio, out: AudioNode, exhaust: PeriodicWave, t: number,
       break
     case 'launch':
       motor([[0, 60, .05], [.08, 90, .2], [.55, 250, .22], [.9, 200, 0]], 1000)
-      s.burst(out, t + .04, 1750, 5, .45, .08, -.2, .02)
+      s.burst(out, t + .04, 800, .8, .45, .06, -.2, .02)
       s.burst(out, t + .25, 500, .5, .6, .09, -.5, .08)
       break
     case 'return':
-      // Home again: a short pull-up, a tyre chirp and two happy toots.
+      // Home again: a short pull-up, gravel under the tyres and two soft toots.
       motor([[0, 80, 0], [.12, 118, .15], [.62, 72, .11], [1.05, 46, 0]])
-      s.burst(out, t + .78, 2300, 3, .12, .05, .15, .01)
+      s.burst(out, t + .78, 800, .8, .14, .05, .15, .02)
       s.valley.play(out, t + 1.12, 'halli', .5)
       break
     case 'chips':
-      s.note(out, t, 'sine', hz(74 + Math.round(a * 5)), .12, .07, 0, .003, hz(81 + Math.round(a * 5)))
+      s.note(out, t, 'sine', hz(65 + Math.round(a * 5)), .1, .07, 0, .003)
       break
     // Settings (flow): a tick pitched to the new value, a switch up or down.
     case 'tick':
-      s.note(out, t, s.glass, hz(62 + Math.round(a * 24)), .16, .085, 0, .002)
-      s.hits.play(out, t, 'lever', .07, 0, 1.1 + a * .4)
+      s.note(out, t, s.glass, hz(57 + Math.round(a * 15)), .12, .07, 0, .003)
+      s.hits.play(out, t, 'lever', .07, 0, .9 + a * .2)
       break
     case 'toggle':
-      s.hits.play(out, t, 'lever', .16, 0, a ? 1.18 : .78)
-      s.hits.play(out, t + .055, 'cog', .1, 0, a ? 1.3 : .7)
-      s.note(out, t + .05, s.glass, hz(a ? 79 : 67), .18, .06)
+      s.hits.play(out, t, 'lever', .16, 0, a ? 1 : .78)
+      s.note(out, t + .05, s.glass, hz(a ? 72 : 67), .18, .06)
       break
   }
 }

@@ -124,6 +124,9 @@ function racePanel(ctx: Ink, kind: 'circuit' | 'stage' | 'distance') {
   }
 }
 
+/** From this curvature on arrow boards stand along the outside of a bend, so many metres from the edge of the road and up to so many over it. */
+export const turnBoard = {gravel: .0049, paved: .004, out: 1.77, top: 2.1} as const
+
 // Let each panel, post and flare resolve together on the approach.
 // Keep the full 160 m approach (over three seconds at 185 km/h).
 export function fadeTurnBoards(material: THREE.Material, firstTurn: number) {

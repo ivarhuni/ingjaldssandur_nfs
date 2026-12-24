@@ -30,8 +30,8 @@ export class Kitchen {
   readonly air=new RoomAir(this.light)
   readonly crumbs=new Crumbs(this.light)
   readonly flour=new FlourMap(this.light)
-  readonly blue=new Mitten(this.light,1,0x2566b4,0x27497f)
-  readonly red=new Mitten(this.light,-1,0xb32a24,0x4a3a30)
+  readonly blue=new Mitten(this.light,1,0x2566b4,0x1f4f99)
+  readonly red=new Mitten(this.light,-1,0xb32a24,0xa3221f)
   readonly hands:readonly [Mitten,Mitten]=[this.blue,this.red]
   readonly pedal:Pedal={down:false,press:false,steer:0}
   readonly dough:Dough
@@ -208,7 +208,7 @@ export class Kitchen {
   /** Something is laid down on the table. */
   lay(power:number,x:number,z:number) { this.room.whump(power*.5,x,z);this.sound()?.slap(power,x/2) }
 
-  update(dt:number) {
+  update(dt:number,wrap=true) {
     this.time+=dt
     for(const h of this.hands)h.update(dt)
     if(this.shown) {
@@ -217,7 +217,7 @@ export class Kitchen {
         for(const h of this.hands)if(h.hold.ids.length)dough.carry(h.hold,h.at.x+h.tip.x,h.at.y+h.tip.y,h.at.z+h.tip.z,Math.max(dt,1/120),1)
         dough.step(dt)
         this.strays()
-        this.rewrap()
+        if(wrap)this.rewrap()
       }
       this.outdoors()
     }

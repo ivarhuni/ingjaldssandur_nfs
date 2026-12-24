@@ -8,14 +8,21 @@ Each mission keeps its voice cues in its own JSON file in [src/story-voices](../
 | --- | ---: | --- |
 | [Hringurinn okkar](story.md) | 58 | The opening, driving instructions and ending of each of the ten chapters. A new target within the same task leaves the voice alone. |
 | [Valley map](../src/story-atlas.ts) | 14 | Adda Langamma announces each activity and place after focus rests on its marker for 280 ms. |
-| [Flights](../src/flight-routes.ts) | 43 | Gummi í Ástúni introduces Þyrlubjörgun, guides the flight over the radio and closes the rescue at Brekka, while Adda Langamma calls over the radio for Kolla’s lamb and guides its rescue home. Bettý introduces Flugpóstur and speaks after the last mail delivery, and Mummi introduces Heyflug. |
-| [Vegavinna](../src/roadworks-voice.ts) | 50 | Gummi í Ástúni runs the road crew: he names each machine and its job, asks for the button, counts the boulder slams and praises the work. Mummi brings the six machines and starts the horn party. Adda Langamma calls twice on the radio from Brekka. A cue director in the mission plays one line at a time. |
-| [Brauðbakstur í Ástúni](../src/bakery-voice.ts) | 28 | After his greeting, Gummi í Ástúni speaks at every station of the kitchen, names each stamp, calls for the bell, greets Kolla and closes the feast. |
+| [Flights](../src/flight-routes.ts) | 28 | Gummi í Ástúni introduces Þyrlubjörgun, guides the flight over the radio and closes the rescue at Brekka, while Adda Langamma calls over the radio for Kolla’s lamb and guides its rescue home. Bettý introduces Flugpóstur and speaks after the last mail delivery, and Mummi introduces Heyflug. |
+| [Vegavinna](../src/roadworks-voice.ts) | 2 | Gummi í Ástúni says after the first look at the slide what the rain has done, and at the end that the road is open. Nobody speaks while the players work. |
+| [Brauðbakstur í Ástúni](../src/bakery-voice.ts) | 10 | After his greeting, Gummi í Ástúni speaks at the stations of the kitchen, when the bell rings and when the bread is shared. |
 | [Útvarp Sandur](../src/radio-items.ts) | 37 | Mummi Sigurvins hosts the valley radio on drives between missions and in Free Roam: three idents, a farm advert for each lit place, racing news, ghost news and weather. He opens a drive or speaks between two songs, never over a song's first ten seconds, and stops at once for any other voice. |
-| [Other adventures](../src/saga.ts) | 17 | Fourteen opening greetings for ten activities. A saved Kubb match uses the current opposing captain. Bettý also speaks when the bird album is complete, on the last drive to Sæból and when the Christmas star lights up. |
+| [Other adventures](../src/saga.ts) | 23 | Opening greetings for the activities. A saved Kubb match uses the current opposing captain, and he also speaks when it is won. Bettý speaks when the bird album is complete, on every drive to the Christmas lights and when the star lights up; the trail rides and Heyflug end with a line of their own host. |
+| [Tasks on the strip](../src/saga.ts) | 35 | The host of the page says a new task once, when it is not already said by the page's own line and nobody has spoken for eight seconds; also the title of every drawn page, the levers, the three birds and the tasks of the two flights. |
+| [Smalað í réttina](../src/shepherd-words.ts) | 12 | Kristján over the handset: one line a scene, and the last two tasks. |
+| [Ljósin á Sæbóli](../src/plough-play.ts) | 6 | Bettý over the handset and at her door. In the story she ends with `s09-mid-1`. |
+| [Kassabíll](../src/missions/kassabill/lines.ts) | 20 | The children of the soap-box race, and Kristján who names each find on the bench. |
+| [Veiðiferð](../src/fishing-words.ts) | 3 | The start, the salmon that goes back and the pan. |
+| [Missions that wait outside the menu](../src/missions/index.ts) | 36 | Dregið í dilka 2, the cake over the mountain 8, the Christmas submarine 2, the sweater 3, motocross 2, the wind men 3 and the three washing days 16. |
 | [Kappalistinn](../src/story-voices/kappalisti.json) | 26 | Rivals speak before and after their challenges on the ladder. |
-| [Rescue crew](../src/rescue-lines.ts) | 51 | Blær, Garpur and Talía talk on the way in, while they lift, in the air, when they set the car down and, in half a second, over the finishing races. One line (`rescue-race-2`) is a caption only. |
+| [Rescue crew](../src/rescue-lines.ts) | 9 | Blær, Garpur and Talía say one line on the way in. |
 | [Neonnóttin](../src/saga-beats.ts) | 141 | The seven story units supply the voices for the films, radio calls inside the missions and the return to Road 624. |
+| [What the story asks on the way](../src/story-voices/story.json) | 4 | Why the lights are lit, the radio in the hut on the heath, buns for the break, and the question where Kolla is. |
 
 ## Cast and source
 
@@ -38,7 +45,7 @@ For the other ten speakers, later lines use the same character’s first synthet
 
 The rescue crew's voices were designed the same way on 23 December 2026, from a sentence of their own: Blær (captain, about 60) *male, elderly, low pitch*, Garpur (winch man, about 35) *male, young adult*, Talía (winch operator, about 30) *female, young adult*. Several designs were spoken, the one with the right pitch, liveliness and the cleanest words was kept, and Blær and Garpur were made 16% larger by resampling. The recipe is one entry per character in the lab's `cast.json`; no recording of a person was used.
 
-Vegavinna's 50 cues (18 December 2026) use audition takes of the same three characters as references: `gummi-6` for Gummi í Ástúni, `brodir-3` for Mummi and `arelia-3` for Adda Langamma, with their transcripts. Each clip was mixed to between −18.3 and −17.1 LUFS integrated with a true peak at or below −2.8 dBTP, in line with the existing clips of each speaker, and stays within its length limit in the mission's text table. `host-roadworks-2` was retired; `host-roadworks-1` is unchanged.
+Vegavinna keeps two of its 50 cues of 18 December 2026 (`host-roadworks-1` and `roadworks-open`, both `gummi-6`, between −18.3 and −17.1 LUFS integrated with a true peak at or below −2.8 dBTP); the others went out on 23 December, when nobody speaks any more while the players work.
 
 Útvarp Sandur's 37 cues (21 December 2026) are all Mummi Sigurvins, from his audition take `sigurvins-4` (the reference behind `bonfire-intro-1`) with the same model, settings, speed (1.043) and mix. Up to four takes were made per item, and the closest transcript (whisper large, Icelandic fine-tune) under the item's length limit was kept: the worst chosen take differs from its text by 3.7% of the letters. Each clip measures between −18.0 and −17.1 LUFS integrated with a true peak at or below −2.8 dBTP. Nobody has listened to them yet. The files hold the clean voice; the game adds the radio band while they play.
 
@@ -72,7 +79,7 @@ Eight children laugh, giggle, squeal, shout *Jibbí!* and say *Vá!*: Vala, Vés
 
 ## Mix and playback
 
-The 414 mono MP3 files total 12,627,840 bytes and play for about 20 minutes 28 seconds. They use 24 kHz, 80 kb/s constant bitrate. Bettý’s original 15 encoded cues measured between −17.5 and −17.2 LUFS integrated, with a maximum true peak of −3.2 dBTP. Þyrlubjörgun's 38 cues (Gummi from `snowmobile-intro-2`, Adda Langamma from `sheep-outro-2`) measured between −18.4 and −17.3 LUFS integrated, with a maximum true peak of −3.9 dBTP, and each fits the time its moment in the flight allows.
+The 462 mono MP3 files total 13,722,480 bytes and play for about 22 minutes 14 seconds. They use 24 kHz, 80 kb/s constant bitrate. Bettý’s original 15 encoded cues measured between −17.5 and −17.2 LUFS integrated, with a maximum true peak of −3.2 dBTP. Þyrlubjörgun's 38 cues (Gummi from `snowmobile-intro-2`, Adda Langamma from `sheep-outro-2`) measured between −18.4 and −17.3 LUFS integrated, with a maximum true peak of −3.9 dBTP, and each fits the time its moment in the flight allows.
 
 In the original set of 15 cues, Bettý calls over the [handset](../src/handset.ts) for both beach driving cues, both of her rally lines and the last leg of the Christmas drive. The other ten play in person. Leave room for the radio to open and close. Keep the effects out of the source files. The four activity lines after the introductions never advance the scene or stop the vehicle.
 

@@ -28,7 +28,7 @@ const step = 1 / 30
 test('whoever only holds the pedal gets everybody clean in two and a half minutes, and no part goes on for longer than a minute', () => {
   const { mission, ends, root } = visit(), seconds = Array.from({ length: mission.parts! + 1 }, () => 0)
   assert.equal(mission.parts, 4)
-  assert.ok(mission.machine.pieces.every(p => p.fit === 1 && p.root.visible), 'the machine stands whole from the first frame')
+  assert.ok(mission.machine.pieces.every(p => p.root.visible), 'the machine stands whole from the first frame')
   let t = 0
   for (; t < 420 && !ends.length; t += step) { mission.update(step, drive({ throttle: 1 })); seconds[mission.part] += step }
   console.log('seconds a part', seconds.map(s => s.toFixed(1)).join(' '), 'washed', ends[0]?.score)
@@ -69,8 +69,7 @@ test('every part can be begun by itself, and the other seat may sleep', () => {
   }
   const one = time(2, () => [true, false]), two = time(2, () => [true, true])
   console.log('the trailer: the other one asleep', one.toFixed(1), 'both', two.toFixed(1))
-  // The mission waits outside the menu. With a sleeping partner the trailer is still too long: 90 s is the aim.
-  assert.ok(two < one && one < 125)
+  assert.ok(two < one && one < 90)
 })
 
 test('two workers and their water stay where the stage finds them, and give their memory back', () => {

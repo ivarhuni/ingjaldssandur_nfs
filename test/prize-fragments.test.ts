@@ -4,6 +4,7 @@ import * as T from 'three'
 import { ItemBlasts } from '../src/item-blasts'
 import { blastBudgets } from '../src/particle-detail'
 import { prizeFragments } from '../src/prize-fragments'
+import { prizeFinish, prizeThrow } from '../src/prize-models'
 
 test('each enamel tooth is a closed outward-facing solid, with both bevels lit',()=>{
   const kit = prizeFragments(144)
@@ -77,4 +78,18 @@ test('passing through a pickup eases out fragments for just that seat',()=>{
   assert.ok(full>0 && Math.abs(half/full-.5)<.0001)
   assert.equal(sample(2.5,1),0)
   assert.equal(sample(8,0),full)
+})
+
+test('no part of a broken prize comes back over the bonnet of the car that took it, or into its lens',()=>{
+  const {side,ahead,far}=prizeThrow
+  // At the slowest and the fastest a prize is taken, until the part lands.
+  for(const speed of [12,40,75]) for(const q of [0,.5,1]) for(let t=.05;t<=.85;t+=.05){
+    const lead=speed*(ahead+far*q)*t-speed*t
+    assert(lead>=0 || side*t>1.1,`${lead.toFixed(1)} m behind the bumper at ${t.toFixed(2)} s`)
+  }
+  const shader={uniforms:{},defines:{},vertexShader:'#include <beginnormal_vertex>\n#include <begin_vertex>',fragmentShader:''}
+  const finish=prizeFinish('sunset',true)
+  finish.onBeforeCompile(shader as never,undefined as never)
+  assert.match(shader.vertexShader,/distance\(there,cameraPosition\)/)
+  assert.doesNotMatch(shader.vertexShader,/undefined|NaN/)
 })

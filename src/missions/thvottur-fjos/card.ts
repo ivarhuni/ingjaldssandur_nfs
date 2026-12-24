@@ -6,7 +6,7 @@ export const card: MissionCard = {
   group: 'farm',
   order: 61,
   title: () => tr('Bath day', 'Baðdagur'),
-  line: () => tr('Tractor, calves, ram, dog and grandfather: everybody has to be washed', 'Traktor, kálfar, hrútur, hundur og afi: allir þurfa í bað'),
+  line: () => tr('Tractor, calves, ram and grandfather: everybody has to be washed', 'Traktor, kálfar, hrútur og afi: allir þurfa í bað'),
   site: 'Sæból',
   car: 'massey',
   light: 'day',

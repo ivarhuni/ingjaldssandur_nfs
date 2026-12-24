@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { activeGraphics } from './graphics'
+import { roundTheStunt } from './open-track'
 import { trickBeat, trickPlaces, trickSide, type TrickMark, type TrickPlace } from './race-tricks'
 import type { SceneState } from './replay'
 import { posePieceAt } from './set-piece-director'
@@ -35,7 +36,7 @@ interface Stand {
 }
 export interface SignSeat { readonly root:T.Object3D, readonly tall:boolean }
 
-const gantries = [84,34] as const
+export const gantries = [84,34] as const
 
 export class TrickSigns {
   readonly root = new T.Group()
@@ -238,6 +239,8 @@ export class TrickSigns {
     return false
   }
   private conduct(place:TrickPlace, state:SceneState) {
+    // Whoever drives round it through the heath does no trick, and lights nothing for the one behind him.
+    if(roundTheStunt(this.track,state.player)) return
     const {length} = this.track, n = Math.floor(state.player.distance/length), d = place.sweet-(state.player.distance-n*length)
     // The next one to come leads; whoever has just gone by only as long as nobody follows.
     const rank = d>-6 ? d : 1000-d

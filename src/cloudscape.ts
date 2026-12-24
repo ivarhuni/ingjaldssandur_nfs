@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { drain, type Steps } from './steps'
-import { blockShader, blockSize, chartShader, chartSize, marchShader, mirrorSpread, shadeShader, span } from './cloudscape-field'
+import { blockShader, blockSize, chartShader, chartSize, marchShader, mirrorSpread, shadeShader } from './cloudscape-field'
 
 // Real clouds, marched through their volume and lit by the sun of the hour. A
 // whole sky is far too much for one frame, so it is made a tile at a time: one
@@ -30,6 +30,8 @@ export type CloudMood = Readonly<{
 export type CloudLight = { sun: T.Vector3, sunlight: T.Color, dome: T.Color, bounce: T.Color }
 
 const period = 4, tileW = 256, tileH = 128
+/** Metres up or down for which a picture can still be drawn into another. Beyond it its clouds would tear. */
+const climb = 80
 const vertexShader = 'void main(){gl_Position=vec4(position,1.);}'
 
 const quad = (fragmentShader: string, uniforms: Record<string, T.IUniform>) => new FullScreenQuad(new T.ShaderMaterial({
@@ -80,7 +82,8 @@ export function aside(r: T.WebGLRenderer, draw: () => void) {
   }
 }
 
-type Plate = { target: T.WebGLRenderTarget, eye: T.Vector3, age: number }
+/** sunk: metres it is shown lower than it was made, for a lens that has jumped down from there. */
+type Plate = { target: T.WebGLRenderTarget, eye: T.Vector3, age: number, sunk: number }
 
 export class Cloudscape {
   /** What the sky's own shader reads. Shared by reference: they never change place. */
@@ -152,7 +155,7 @@ export class Cloudscape {
       const [, away] = target.textures
       away.name = 'How far the clouds are'
       away.format = T.RedFormat
-      this.plates.push({ target, eye: new T.Vector3(), age: 0 })
+      this.plates.push({ target, eye: new T.Vector3(), age: 0, sunk: 0 })
     }
   }
 
@@ -173,6 +176,8 @@ export class Cloudscape {
       }
       this.offset.setScalar(0)
       this.last.copy(eye)
+      // A lens that turns out to stand far from here has jumped, as after any cut: it never looks past the edge of these pictures.
+      this.was.copy(eye)
       this.shadowRow = 0
       this.castShadow(r, this.shadeSize)
     })
@@ -195,6 +200,7 @@ export class Cloudscape {
   private begin(plate: Plate, eye: T.Vector3, age: number) {
     plate.eye.copy(eye)
     plate.age = age
+    plate.sunk = 0
     this.done = 0
     if (this.wanted) this.mood = this.wanted
     this.wanted = undefined
@@ -250,6 +256,9 @@ export class Cloudscape {
   tick(eye: T.Vector3, age: number) {
     const r = this.renderer
     if (!r || !this.ready) return
+    this.notice(eye)
+    // Whoever begins on the shore under a road that starts on the mountain: the picture for the wrong height is not finished but begun anew.
+    if (Math.abs(eye.y - this.plates[2].eye.y) > climb) { this.last.copy(eye).add(this.offset); this.next(this.last.clone()) }
     const plan = Math.ceil(Math.min(1, (age - this.started) / period * 1.06) * this.tiles.length)
     if (this.done < plan || this.shadowRow < this.shadeSize) aside(r, () => {
       // Never more than a few at once, however long the last frame took.
@@ -265,19 +274,28 @@ export class Cloudscape {
   }
 
   private readonly was = new T.Vector3(NaN)
+  // A cut, a restart: the lens is somewhere else, and nobody has seen the clouds travel there. Known before the next
+  // picture is begun, or that one would be made for a place kilometres from the clouds it follows.
+  private notice(eye: T.Vector3) {
+    if (Number.isNaN(this.was.x)) this.was.copy(eye)
+    if (this.was.distanceToSquared(eye) > 250 ** 2) {
+      this.offset.add(this.was).sub(eye).setY(0)
+      // A picture made far above or below keeps its shape until the next one is there.
+      for (const plate of this.plates) plate.sunk = Math.abs(plate.eye.y - eye.y) > climb ? plate.eye.y - eye.y : 0
+    }
+    this.was.copy(eye)
+  }
   /** Where this lens looks from. Called for every lens before it draws. */
   place(eye: T.Vector3, age: number) {
     const [a, b] = this.plates, { seen } = this
     this.drift(age, this.cast.drift.value)
     if (!b) return
-    // A cut, a restart: the lens is somewhere else, and nobody has seen the clouds travel there.
-    if (Number.isNaN(this.was.x)) this.was.copy(eye)
-    if (this.was.distanceToSquared(eye) > 250 ** 2) this.offset.add(this.was).sub(eye).setY(0)
-    this.was.copy(eye)
+    this.notice(eye)
     for (const [plate, move] of [[a, seen.moveA], [b, seen.moveB]] as const) {
       move.value.copy(eye).add(this.offset).sub(plate.eye)
       move.value.x -= this.wind.x * (age - plate.age)
       move.value.z -= this.wind.y * (age - plate.age)
+      move.value.y = T.MathUtils.clamp(move.value.y + plate.sunk, -climb, climb)
       move.value.clampLength(0, 1600)
     }
     seen.turn.value = Math.min(1, Math.max(0, (age - a.age) / Math.max(.001, b.age - a.age)))
@@ -294,5 +312,3 @@ export class Cloudscape {
   }
 }
 
-/** The height the shadow map is laid out over, and its size on the ground. */
-export const shadeSpan = span

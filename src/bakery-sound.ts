@@ -82,14 +82,14 @@ export class BakeryNoise implements BakerySound {
   }
   clink(k:number) {
     k=clamp(k)
-    const many=2+Math.round(5*k)
-    for(let i=0;i<many;i++){const at=i*.021+this.dice()*.05,f=1900+3300*this.dice(),pan=this.dice()*1.6-.8;this.tone(at,.16+.2*this.dice(),f,f*.995,.085*k+.02,pan);this.tone(at,.07,f*2.76,f*2.74,.035*k,pan)}
-    if(k>.5)this.hiss(0,.10,2600,1400,.12*k,{q:3})
+    // Cups that touch: a dull, short knock of stoneware. Thin glass at 2 to 5 kHz was a nest of birds.
+    const many=1+Math.round(2*k)
+    for(let i=0;i<many;i++){const at=i*.034+this.dice()*.05,f=520+380*this.dice(),pan=this.dice()*1.6-.8;this.tone(at,.07+.04*this.dice(),f,f*.995,.085*k+.02,pan);this.hiss(at,.03,1300,900,.06*k+.01,{q:.8,pan})}
   }
-  crack() { for(let i=0;i<5;i++)this.hiss(i*.018+this.dice()*.01,.02,2600+1900*this.dice(),1800,.34,{q:1.6});this.tone(.09,.10,240,120,.28);this.hiss(.10,.10,700,260,.24,{type:'lowpass'}) }
+  crack() { for(let i=0;i<5;i++)this.hiss(i*.018+this.dice()*.01,.024,1200+900*this.dice(),900,.34,{q:.9});this.tone(.09,.10,240,120,.28);this.hiss(.10,.10,700,260,.24,{type:'lowpass'}) }
   puff(k:number) { this.hiss(0,.34,240,620,.34+.2*k,{q:.7,attack:.12});this.hiss(.30,.16,900,300,.12,{q:.8,attack:.03}) }
   chomp(k:number) {
-    for(let i=0;i<6+Math.round(5*k);i++)this.hiss(i*.014+this.dice()*.012,.026,1500+2100*this.dice(),900,(.20+.30*k)*(1-i*.05),{q:1.2})
+    for(let i=0;i<6+Math.round(5*k);i++)this.hiss(i*.014+this.dice()*.012,.026,900+900*this.dice(),700,(.20+.30*k)*(1-i*.05),{q:1.2})
     this.tone(0,.09,170,80,.4);for(const at of [.38,.64,.85])this.hiss(at,.10,680,380,.12,{q:1.4,attack:.03})
   }
   // ---------- what goes on ----------
@@ -98,7 +98,7 @@ export class BakeryNoise implements BakerySound {
     const t=this.now,to=(p:AudioParam,v:number,lag=.07)=>p.setTargetAtTime(v,t,lag)
     to(this.level.fire.gain,.5*h.fire);to(this.level.pour.gain,.34*h.pour)
     // Low, it only glows; the wood cracks when it burns.
-    this.crackle-=dt*(.5+5*h.fire)
+    this.crackle-=dt*(.5+2*h.fire)
     if(h.fire>.12&&this.crackle<0){this.crackle=.3+1.4*this.dice();this.hiss(0,.014+.02*this.dice(),2300+2600*this.dice(),1400,.10+.24*this.dice()*h.fire,{q:1.8,pan:-.5})}
   }
   dispose() {

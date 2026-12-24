@@ -42,7 +42,6 @@ function block(m: T.Mesh, b: number, blocks: number, first = 0, count?: number) 
   return out
 }
 const parked = (points: readonly T.Vector3[]) => points.every(p => p.distanceTo(points[0]) < 1e-6)
-const centroid = (points: readonly T.Vector3[]) => points.reduce((a, p) => a.add(p), new T.Vector3()).divideScalar(points.length)
 // A rider's points in its car's own space, as the stage places the car.
 function inCar(track: Track, spec: PieceSpec, distance: number, lateral: number, points: readonly T.Vector3[]) {
   const m = new T.Matrix4()

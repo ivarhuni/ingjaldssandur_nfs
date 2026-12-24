@@ -14,7 +14,6 @@ const stuff = new Map<number, Tint>([
   [0x303e4d, 'crackle'], [0x141c26, 'black'], [0x172230, 'black'], [0x202833, 'crackle'], [0x3e4854, 'cast'],
   [0x131722, 'rubber'], [0x272933, 'rubber'], [0x30343b, 'rubber'],
 ])
-const soft = (hex: number) => stuff.get(hex) === 'rubber'
 
 /** Corners, faces and how worn each corner is, put together by hand. */
 class Shape {

@@ -92,6 +92,25 @@ test('a program goes when the scene after next does not use it', () => {
   assert.equal(retired,1)
 })
 
+test('what the workshop and the tour throw away after a race goes at once', () => {
+  const kept=new KeptPrograms({info:{programs:[]}} as unknown as T.WebGLRenderer), gone:string[]=[]
+  const shader=(name:string)=>{
+    const material=new T.ShaderMaterial()
+    material.addEventListener('dispose',()=>{gone.push(name)})
+    return material
+  }
+  const race=shader('race')
+  kept.hold(new T.Scene().add(new T.Mesh(new T.BufferGeometry(),race)))
+  race.dispose()
+  kept.settle()
+  // What hangs on the race's shader beside its program may be gone already.
+  const before=gone.length
+  shader('tour').dispose()
+  assert.deepEqual(gone.slice(before),['tour'])
+  kept.release(new T.Scene())
+  assert.deepEqual(gone.toSorted(),['race','tour'])
+})
+
 test('the driver is asked for its logs only about a program that failed', () => {
   let asked=0
   const gl={LINK_STATUS:1,getProgramParameter:(p:{ok:boolean})=>p.ok,

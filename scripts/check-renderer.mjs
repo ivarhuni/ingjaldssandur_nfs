@@ -23,7 +23,8 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
     if(uncapped) args.push('--disable-frame-rate-limit')
     browser = await chromium.launch(testBrowser(args))
     const page = await browser.newPage({viewport:{width:1280,height:800}})
-    page.setDefaultTimeout(25000)
+    // A busy Mac is slow, not wrong: three film renders beside a check took a click past 25 seconds.
+    page.setDefaultTimeout(60000)
     if(portable) await page.context().setOffline(true)
     const errors = []
     page.on('pageerror',e=>{console.error(e);errors.push(e.message)})

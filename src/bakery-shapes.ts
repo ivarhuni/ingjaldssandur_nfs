@@ -31,12 +31,12 @@ export const shapes:Record<Kind,Sdf>={
     return melt(d,egg(x,y,z,.140,.128,0,.022,.018,.018),.016)
   },
   hat:(x,y,z)=>{
-    const a=atan2(z,x),brim=max(hypot(x,z)-.148-.006*sin(a*4),abs(y-.017-.012*(hypot(x,z)/.15)**2)-.013)
-    const crown=egg(x,y,z,.004,.050,0,.086,.082,.080),band=max(abs(y-.040)-.010,hypot(x,z)-.090)
-    let d=melt(melt(brim,crown,.020),band,.006)
-    // A rose on the side, as on hers.
-    for(let i=0;i<5;i++)d=melt(d,egg(x,y,z,-.034+.024*cos(i*1.257),.066+.024*sin(i*1.257),.082,.015,.015,.013),.006)
-    return melt(d,egg(x,y,z,-.034,.066,.090,.011,.011,.011),.004)
+    const r=hypot(x,z),brim=max(r-.152-.004*sin(atan2(z,x)*4),abs(y-.016-.012*(r/.15)**2)-.012)
+    // A crown with straight sides and a flat top, a little narrower above, and a dent along it.
+    const p=r-.080+.18*max(0,y-.040)+.022,q=abs(y-.060)-.060+.022+(y>.06?.010*Math.exp(-((z/.026)**2)):0)
+    let d=melt(brim,hypot(max(p,0),max(q,0))+min(max(p,q),0)-.022,.010)
+    // A rose on the side, as on hers: its petals are pale on the dark ribbon.
+    return melt(d,egg(x,y,z,-.030,.084,.074,.036,.034,.022),.008)
   },
   tractor:(x,y,z)=>{
     let d=melt(box(x,y,z,-.052,.098,0,.082,.032,.036,.018),box(x,y,z,.062,.098,0,.050,.034,.040,.014),.020)
@@ -49,7 +49,6 @@ export const shapes:Record<Kind,Sdf>={
     return melt(max(flat,abs(y-.036)-.036),max(flat+.030,abs(y-.046)-.046),.03)
   },
 }
-export const size=(k:Kind)=>k==='heart'||k==='hat'?.155:.16
 
 const kept=new Map<Kind,Float32Array>()
 /** Metres between two grains of a bread. */

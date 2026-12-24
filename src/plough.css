@@ -2,7 +2,7 @@
    small drift, a long one for a big drift. */
 [data-screen=field] #telemetry:has(.plough-run)+#ui {pointer-events:none}
 [data-screen=field] #telemetry:has(.plough-run)+#ui .pause-icon {pointer-events:auto}
-.plough-run[data-phase=drive]:not([data-line]) .story-voice,
+.plough-run:not([data-line]) .story-voice,
 .plough-run[data-phase=drive] .story-words span {display:none}
 .plough-run .story-task [data-picture] {color:#ffd45c}
 .plough-run .story-task [data-track] {align-items:flex-end}
@@ -11,7 +11,9 @@
 .plough-run .story-task [data-track] i.past {background:#e9f3ff}
 .plough-run .story-task [data-track] i.now {background:white;box-shadow:0 0 0 .1em var(--ice)}
 .plough-run:not([data-phase=drive]) .story-task [data-track] {display:flex}
-.plough-run:not([data-phase=drive]) .story-task b[data-task] {display:block}
+/* The key alone, on its own plate: no word beside it, and nothing in the yard. */
+.plough-run .story-command {padding:0;background:none}
+.plough-run .story-command kbd {min-width:2em;height:2em;font-size:1.5em;border:.08em solid #fff}
 .plough-run .story-command kbd:empty {display:none}
 /* The end is a film: Bettý's name and her line, nothing else on the glass. */
 .plough-run[data-phase=outro] .story-task,
@@ -25,4 +27,5 @@
   25% {transform:rotate(-7deg) scale(1.1)}
   75% {transform:rotate(7deg) scale(1.1)}
 }
-.plough-calm .crash-hud {display:none}
+/* The name of the mission goes first, then its card comes. */
+[data-titled] .plough-run .story-task {visibility:hidden}

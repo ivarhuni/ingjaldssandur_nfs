@@ -28,5 +28,5 @@ export const beatsA3:SagaUnit={
     {mission:'cup-2',moment:'intro',run:finishLine},
     {mission:'show',moment:'intro',cue:'s05-mid-3'},
   ],
-  relief:[{scene:'s04-end',at:7,relief:10.9},{scene:'s05-end',at:14.3,relief:15.6}],
+  relief:[{scene:'s04-end',at:10.4,relief:14.3},{scene:'s05-end',at:14.3,relief:15.6}],
 }

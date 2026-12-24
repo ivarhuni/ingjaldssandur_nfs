@@ -1479,7 +1479,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
           const grit = throwStrength ? clamp((throwStrength - .18) * 1.22 + .22 * shoulder) * (1 - .8 * packed) : 0
           const chipSpeed = side * (3.3 * throwStrength + (powder ? 2.65 : 8.7) * grit)
           const cloudRate = travel * churn * (wake ? (.94 + .48 * share) * (1 + .22 * load) * (1 - .27 * packed)
-            : wet ? 1.58 * water : loose ? .878 + .292 * loose : .86 * slip)
+            : wet ? 0 : loose ? .878 + .292 * loose : .86 * slip)
           const chipRate = travel * churn * (wake ? (1.48 + (1.12 + 2.33 * fast) * share) * (animate ? 1 : .64) * (1 - .48 * packed)
             : wet ? (3.2 + 6.3 * share) * water : loose ? .42 + 1.23 * loose + .56 * fast : 0)
           const spread = tractorTread ? side * (2.2 + 4.85 * fast + 1.25 * slip + .6 * load) + gripLoss * .29
@@ -1543,23 +1543,16 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
                 scatterGravel(mist, px, py, pz, start, vx, vy, vz, f, fast, slip, strength, heavy, i, widthScale,
                   load, brake, mist ? throwStrength : grit, local, plume ? turf : 0)
               } else if (wet) {
+                // Drops only. A sheet of mist in the tail lamps lay behind every
+                // car on the runway like a red smear drawn out along the way.
                 const tail = brake ? .85 : .21
-                if (mist) {
-                  // A fine fan swept outwards by the tread, staying low as
-                  // it spreads. The heavier gravel plumes still rise freely.
-                  const scale = (heavy ? 1.2 : 1) * (.57 + .24 * random()) * (1 + .22 * slip)
-                  haze.add(px, py, pz, start, vx, vy, vz, .38 + .22 * random(),
-                    scale, .46, 1.14 + random() * 1.17 + slip * .57, -1 - random() * 100,
-                    tail, beam, 1, (.24 + .11 * slip + .07 * beam) * water)
-                } else {
-                  // End the drop before first ground contact. Only stones
-                  // and sparks bounce, and the fine mist outlives the glint.
-                  const up = .91 + random() * (.57 + 3.25 * fast + .86 * slip)
-                  const glint = random() ** 2
-                  gravel.add(px, py + .023, pz, start, vx, vy, vz, Math.min(.248, up / 4.905),
-                    (.004 + random() * .008) * widthScale, up, .023, -.24 - random() * .76,
-                    tail, beam, .92 + glint * 1.28, (.31 + glint * .55 + beam * .12) * water * widthScale)
-                }
+                // End the drop before first ground contact. Only stones
+                // and sparks bounce.
+                const up = .91 + random() * (.57 + 3.25 * fast + .86 * slip)
+                const glint = random() ** 2
+                gravel.add(px, py + .023, pz, start, vx, vy, vz, Math.min(.248, up / 4.905),
+                  (.004 + random() * .008) * widthScale, up, .023, -.24 - random() * .76,
+                  tail, beam, .92 + glint * 1.28, (.31 + glint * .55 + beam * .12) * water * widthScale)
               } else if (mist) {
                 const scale = (heavy ? 1.25 : 1) * (.556 + .374 * random()) * (1 + .3 * slip)
                 const alpha = intensity * (.168 + .137 * loose + .141 * slip + .086 * shoulder) * (.69 + .47 * fast)

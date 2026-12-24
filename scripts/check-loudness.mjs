@@ -25,7 +25,8 @@ mkdirSync(out, {recursive:true})
 const songsDir = join(root, 'public', 'soundtrack')
 const list = readFileSync(join(root, 'src', 'soundtrack-list.ts'), 'utf8')
 const catalogue = [...list.matchAll(/"id": "([^"]+)".*?"file": "([^"]+)", "lufs": (-?[\d.]+)/g)].map(m => ({id:m[1], file:m[2], lufs:+m[3]}))
-assert.equal(catalogue.length, 24)
+assert.equal(catalogue.length, 12)
+const byLevel = [...catalogue].sort((a, b) => a.lufs - b.lufs), quietest = byLevel[0].id, loudest = byLevel.at(-1).id
 
 const ffmpeg = async (args) => { const {stdout, stderr} = await run('ffmpeg', ['-nostats', '-hide_banner', ...args], {maxBuffer:1 << 30, encoding:'buffer'}); return {stdout, log:stderr.toString()} }
 const meter = async file => {
@@ -40,7 +41,7 @@ const measured = await Promise.all(catalogue.map(async s => ({...s, actual:(awai
 for (const s of measured) assert.ok(Math.abs(s.actual - s.lufs) <= .15, s.id + ': ' + s.lufs + ' listed, ' + s.actual + ' measured')
 
 // 2. Render.
-const median = 'black-betty', songIds = [median, 'riders-on-the-storm', 'determined', 'give-it-all']
+const median = 'black-betty', songIds = [median, 'riders-on-the-storm', loudest, quietest]
 const pcm = Object.fromEntries(await Promise.all(songIds.map(async id => [id, await segment(join(songsDir, id + '.mp3'))])))
 const fresh = [.7, .4, .85], defaults = [.8, .65, .85], musicMax = [.8, 1, .85], allMax = [1, 1, 1]
 const jobs = [
@@ -55,7 +56,7 @@ for (const event of events) {
   jobs.push({name:'max_' + event, id:median, song:pcm[median], faders:musicMax, event})
 }
 jobs.push({name:'allmax_pileup', id:median, song:pcm[median], faders:allMax, event:'pileup'})
-const imports = Object.fromEntries(['determined', 'give-it-all'].map(id => [id, readFileSync(join(songsDir, id + '.mp3')).toString('base64')]))
+const imports = Object.fromEntries([loudest, quietest].map(id => [id, readFileSync(join(songsDir, id + '.mp3')).toString('base64')]))
 
 const {output} = await build({
   root, configFile:false, publicDir:false, base:'./', logLevel:'error',
@@ -131,7 +132,7 @@ assert.ok(summary.worstTruePeak <= -1, 'true peak over -1 dBTP')
 // Each shipped song before the faders: its file's loudness plus its trim.
 const reference = +readFileSync(join(root, 'src', 'music-loudness.ts'), 'utf8').match(/songReferenceLufs = (-?[\d.]+)/)[1]
 const shipped = measured.map(s => s.actual + reference - s.lufs).sort((a, b) => a - b)
-const library = (shipped[11] + shipped[12]) / 2
+const library = (shipped[shipped.length / 2 - 1] + shipped[shipped.length / 2]) / 2
 summary.libraryMedian = +library.toFixed(2)
 for (const [id, r] of Object.entries(importsTable)) {
   assert.ok(Math.abs(r.level - library) <= 1.5, 'import ' + id + ' lands at ' + r.level + ', library median ' + library)

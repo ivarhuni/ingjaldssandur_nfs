@@ -12,7 +12,7 @@ import {helicopter} from './flight-heli'
 function fixedWing(root:T.Group,plate:string,farm:boolean) {
   const body=new Airframe(root,farm?1.289:1.244,-.417,.324)
   const {shell:p,lights:l,glass:g}=body
-  const paint=farm?scarlet:yellow,trim=farm?ivory:blue
+  const paint=farm?scarlet:yellow
   const w=farm?.837:.722, height=farm?2.52:2.459
   p.box(paint,[w*2,.607,2.107],[0,.934,-.382],.172)
   p.box(dark,[w*1.913,.189,1.875],[0,1.191,-.467],.065)
@@ -131,7 +131,7 @@ function hayKit(body:Airframe) {
       if(i%2===0)p.bar(ink,.024,[x,1.634,0],[x+u*1.039,1.634,v*1.039],7)
     }
     p.bar(steel,.127,[x,1.59,0],[x,1.959,0],16)
-    body.rotor(s<0?'Port fan':'Starboard fan',[x,1.8,0],'y',.977,5,yellow,s*27)
+    body.rotor(s<0?'Port fan':'Starboard fan',[x,1.8,0],'y',.977,5,yellow,s*14)
     l.oval(s<0?0xff4b42:cyan,[.093,.066,.107],[s*4.095,1.991,0])
   }
   // Horizontal bales behind the cab, complete with spiral ends and twine.
@@ -172,5 +172,12 @@ export class FlightCraft {
   }
   update(time:number,speed:number,airborne:number,pilot:Pilot,state?:FlightState) {
     return this.body.pose(time,speed,airborne,pilot,state)
+  }
+  /** They have climbed out: nobody sits in it any more. */
+  leave() {
+    for(const who of ['Aron Máni','Jói']) {
+      const seat=this.root.getObjectByName(who)
+      if(seat)seat.visible=false
+    }
   }
 }

@@ -122,9 +122,11 @@ test('a pile-up steals the hit nearest its end, and a pause stops them all', t =
   const out = {} as AudioNode
   assert.ok(kit.play(out, 100, 'whoosh-loop', 1))
   const whoosh = started.length
-  for (const at of [100.1, 100.2, 100.3]) assert.ok(kit.play(out, at, 'crash-light', 1))
+  // What comes within .3 s of a blow as hard is the same blow.
+  for (const at of [100.1, 100.35, 100.5, 100.9]) assert.ok(kit.play(out, at, 'crash-light', 1))
+  assert.ok(!started.some(s => s.at >= 100.35 && s.at < 100.5), 'one blow')
   const stolen = started.filter(s => s.stop !== undefined)
-  assert.ok(stolen.length > 1 && stolen.every(s => s.at >= 100.1 && s.at < 100.2), 'every layer of the first crash goes')
+  assert.ok(stolen.length > 1 && stolen.every(s => s.at >= 100.1 && s.at < 100.45), 'every layer of the first crash goes')
   assert.ok(started.slice(0, whoosh).every(s => s.stop === undefined), 'the loop outlives it')
   kit.silence(101)
   assert.ok(started.every(s => s.stop !== undefined), 'pause stops every sounding impact')

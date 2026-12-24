@@ -55,7 +55,7 @@ test('excavators scoop at the marked station, retract, swing, unload then clear 
     assert.equal(soil.visible,false)
     m.update(.1,0,0,.25)
     assert.ok(bounds(bucket).min.y<.07)
-    assert.ok(Math.abs(bounds(bucket).min.z+roadMachines[0].ahead)<.26)
+    assert.ok(Math.abs(bounds(bucket).min.z+4.9)<.26)
     m.update(.1,0,0,.51)
     assert.ok(world(bucket).z>-3.5 && soil.visible)
     const lip=new T.Vector3(0,-.765,.93)

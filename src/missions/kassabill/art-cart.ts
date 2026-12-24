@@ -5,7 +5,6 @@ import { slots, type Build, type PartId, type Slot } from './parts'
 // The player's car: a frame of planks, and whatever was nailed on it. Nothing
 // is stiff: the nose nods, the top sways, the wheels shimmy.
 
-const v3=(a:V)=>new T.Vector3(...a)
 /** Where each find sits on the frame. */
 export const mounts:Record<Slot,V>={body:[0,.4,-.12],wheels:[0,0,0],nose:[0,.46,-1.02],top:[0,.42,.42]}
 /** The four hubs, ahead left, ahead right, behind left, behind right. */
@@ -250,5 +249,4 @@ export class CartModel {
   jolt(hard:number) {this.heave.kick(-hard*5);this.nose.kick(hard*.35);this.top.kick(hard*.4);this.nod.kick(hard*.1)}
   still() {for(const w of [this.nod,this.side,this.nose,this.top,this.topSide,this.heave])w.still()}
 }
-export const hubOf=(i:number)=>v3(hubs[i])
 export {ink,sun}

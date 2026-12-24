@@ -51,14 +51,6 @@ export function extraRoom(track: Track, distance: number, side: -1 | 1): number 
           t*t*t * (v[i+2] - b)) / 6) / 5
 }
 
-/** How the heath leans on this side, metres up for each metre away from the road. */
-export function extraLean(track: Track, distance: number, side: -1 | 1): number {
-  const data = profile(track)
-  if (!data) return 0
-  const d = distance % track.length, line = data[side < 0 ? 2 : 3]
-  return (line[Math.min(line.length - 1, Math.floor((d < 0 ? d + track.length : d) / 24))] ?? 0) / 20
-}
-
 /** Unsigned distance from the centreline to the outer edge of the car. */
 export function vergeEdge(track: Track, distance: number, side: -1 | 1) {
   const shoulder = track.width * .5 + 1.19

@@ -1,0 +1,74 @@
+{
+  "gongur-10": {
+    "speaker": "kristjan",
+    "text": "Nú! Allar á eftir!",
+    "duration": 1.62,
+    "file": "gongur-10.mp3"
+  },
+  "gongur-11": {
+    "speaker": "kristjan",
+    "text": "Æ, æ. Hrúturinn er reiður!",
+    "duration": 2.562,
+    "file": "gongur-11.mp3"
+  },
+  "gongur-13": {
+    "speaker": "kristjan",
+    "text": "Réttin er opin! Allar inn!",
+    "duration": 1.985,
+    "file": "gongur-13.mp3"
+  },
+  "gongur-18": {
+    "speaker": "kristjan",
+    "text": "Allt féð er komið heim. Nú syngjum við!",
+    "duration": 3.342,
+    "file": "gongur-18.mp3"
+  },
+  "gongur-19": {
+    "speaker": "kristjan",
+    "text": "Nei, sko! Með brækur á hausnum!",
+    "duration": 2.485,
+    "file": "gongur-19.mp3"
+  },
+  "gongur-3": {
+    "speaker": "kristjan",
+    "text": "Þarna eru þær!",
+    "duration": 1.185,
+    "file": "gongur-3.mp3"
+  },
+  "gongur-4": {
+    "speaker": "kristjan",
+    "text": "Allar saman! Nú rekum við þær heim.",
+    "duration": 2.495,
+    "file": "gongur-4.mp3"
+  },
+  "gongur-5": {
+    "speaker": "kristjan",
+    "text": "Sjáið þær stökkva!",
+    "duration": 1.339,
+    "file": "gongur-5.mp3"
+  },
+  "gongur-7": {
+    "speaker": "kristjan",
+    "text": "Rútan! Stoppið fyrir framan hana!",
+    "duration": 2.474,
+    "file": "gongur-7.mp3"
+  },
+  "gongur-9": {
+    "speaker": "kristjan",
+    "text": "Uss, bíðið rólegir. Forystusauðurinn fer fyrstur.",
+    "duration": 3.752,
+    "file": "gongur-9.mp3"
+  },
+  "gongur-task-4": {
+    "speaker": "kristjan",
+    "text": "Yfir Ána",
+    "duration": 0.679,
+    "file": "gongur-task-4.mp3"
+  },
+  "gongur-task-5": {
+    "speaker": "kristjan",
+    "text": "Heim í réttina",
+    "duration": 0.962,
+    "file": "gongur-task-5.mp3"
+  }
+}

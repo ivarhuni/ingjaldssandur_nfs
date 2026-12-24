@@ -49,7 +49,8 @@ test('every chapter finishes on the pedal alone on the chassis, at 30, 60 and 12
       assert.equal(places,0,chapter.id+'@'+hz+' was put back')
       const seconds=i/hz,was=(today as Record<string,number>)[chapter.id+'@'+hz]
       assert.ok(seconds<=was*1.35,`${chapter.id}@${hz}: ${seconds} s against ${was} s`)
-      if(chapter.id==='snowmobile')assert.ok(slide>=2,'the snowmobile slid only '+slide+' s')
+      // With the pedal held the sled carves its bends clean.
+      if(chapter.id==='snowmobile')assert.ok(slide<=.2,'the snowmobile slid '+slide+' s')
       times.push(seconds)
       // It rolls to rest within a metre and then stays exactly there.
       const arrived=[run.x,run.z]
@@ -233,8 +234,10 @@ test('the sled keeps a steady pace between its flags, never past 55 km/h and nev
     const story=new StoryPlay(chapter,false,undefined,{getItem:()=>null,setItem(){}})
     story.place(run)
     while(story.phase==='intro')story.advance()
-    let seconds=0,top=0
+    let seconds=0,top=0,slow=99
     for(;story.phase==='drive' && !story.game && seconds<120;seconds+=1/hz) {
+      // Once it is up to speed it stays there, through the bends too, until it slows for the last gate.
+      if(seconds>6 && !(story.arriving && story.distance<45))slow=Math.min(slow,run.speed)
       run.update(1/hz,story.controls(1/hz,run,pedal))
       assert.equal(run.boosting,false)
       top=Math.max(top,run.speed)
@@ -242,6 +245,7 @@ test('the sled keeps a steady pace between its flags, never past 55 km/h and nev
     }
     assert.ok(story.game,'the drawn page opens')
     assert.ok(top*3.6>=44 && top*3.6<=55,hz+' Hz tops out at '+top*3.6+' km/h')
+    assert.ok(slow*3.6>=42,hz+' Hz slows down to '+slow*3.6+' km/h between two gates')
     assert.ok(seconds>=32,hz+' Hz opens the page after '+seconds+' s')
   }
 })

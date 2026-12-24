@@ -60,6 +60,38 @@ test('a jump of the lens leaves the clouds where they were in the sky', () => {
   clouds.dispose()
 })
 
+test('a sky that is drawn again for a new weather stays where it was for a lens that is far away', () => {
+  const { r } = brush(), clouds = new Cloudscape(skyMood('day').clouds, lamp(), new T.Vector3(0, .5, .8).normalize(), new T.Vector2(-15, -6), 256, 128)
+  const start = new T.Vector3()
+  clouds.prepare(r, start, 0)
+  clouds.place(start, 0)
+  clouds.rewind()
+  clouds.prepare(r, start, 0)
+  clouds.place(new T.Vector3(700, 0, -600), 0)
+  assert.ok(clouds.seen.moveA.value.setY(0).length() < 1e-6)
+  clouds.dispose()
+})
+
+test('pictures made high on a mountain do not tear for a lens on the shore, and the next one is made for it', () => {
+  const { r } = brush(), clouds = new Cloudscape(skyMood('day').clouds, lamp(), new T.Vector3(0, .5, .8).normalize(), new T.Vector2(-15, -6), 256, 128)
+  clouds.prepare(r, new T.Vector3(1794, 518, 4491), 0)
+  const eye = new T.Vector3(40, 15, -1098), { moveA, moveB, turn } = clouds.seen
+  for (let i = 1; i <= 60 * 8.2; i++) {
+    clouds.tick(eye, i / 60)
+    clouds.place(eye, i / 60)
+    assert.ok(Math.abs(moveA.value.y) < 1 && Math.abs(moveB.value.y) < 1, moveA.value.y + ' and ' + moveB.value.y)
+    // The one made after the jump hangs over the shore too, not kilometres off: only the wind has carried them.
+    for (const move of [moveA, moveB]) assert.ok(Math.hypot(move.value.x, move.value.z) < 100, i / 60 + ' s: ' + move.value.x + ' and ' + move.value.z)
+    if (i === 60 * 6) assert.ok(turn.value > .4, 'the one for this height fades in after four seconds')
+  }
+  // Whoever climbs from there without a cut sees the clouds come nearer, and never further than they can be drawn.
+  eye.y += 40; clouds.place(eye, 8.2)
+  assert.ok(Math.abs(moveA.value.y - 40) < 1, 'after 40 m up ' + moveA.value.y)
+  eye.y += 160; clouds.place(eye, 8.2)
+  assert.ok(moveA.value.y < 80.01)
+  clouds.dispose()
+})
+
 test('the light of every hour is finite, and the tables hold it', () => {
   for (const light of ['day', 'sunset', 'aurora', 'rain'] as const) for (const winter of [false, true]) {
     const mood = skyMood(light, winter), hour = new HourLight(mood, light === 'day' ? .51 : .05)

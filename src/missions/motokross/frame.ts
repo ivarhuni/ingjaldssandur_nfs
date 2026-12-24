@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import type { FieldContext } from '../../field'
-import type { Drive, VehicleModel } from '../../types'
+import type { MissionCut } from '../../mission-cut'
+import type { VehicleModel } from '../../types'
 
 // The frame round a mission: films, changes of place, the host and the
 // celebration. The game's own kit (src/mission-kit.ts) does it when it is there;
@@ -21,6 +22,7 @@ export interface Win {
   readonly summary: string, readonly score?: number, readonly stars?: 0 | 1 | 2 | 3
   readonly count?: { readonly value: number, readonly unit?: string, readonly best?: number }
   readonly at?: { x: number, z: number, yaw: number }, readonly from?: Readonly<Record<'aron' | 'joi', { readonly x: number, readonly y: number, readonly z: number }>>, readonly machine?: import('three').Object3D
+  readonly stay?: boolean
   readonly dance?: (t: number, beat: number) => void, readonly who?: readonly string[], readonly last?: boolean
   readonly medal?: { enamel?: number, ribbon?: readonly [number, number], picture?: string }
 }
@@ -31,8 +33,8 @@ export interface GuideStep {
 export type Words = Readonly<Record<string, { readonly who: string, readonly is: string, readonly en: string }>>
 export interface Frame {
   readonly playing: boolean
-  /** The lens of the last picture, a film's as well. */
-  readonly cuts?: { readonly last: { readonly eye: Vector3, readonly aim: Vector3, readonly fov: number } }
+  /** The lens of the last picture, a film's as well. By its real type, so that the type check tells whoever takes it out. */
+  readonly cuts?: Pick<MissionCut, 'last'>
   film(shots: readonly Shot[], options?: FilmOptions): void
   cut(kind: string, change?: () => void | Promise<void>, options?: { seconds?: number, play?: boolean, after?: () => void }): void
   words(lines: Words): void
@@ -45,11 +47,8 @@ export interface Frame {
 
 const kits = import.meta.env?.MODE ? import.meta.glob<{ missionKit?(ctx: FieldContext): Frame }>('../../mission-kit.ts', { eager: true }) : {}
 const dials = import.meta.env?.MODE ? import.meta.glob<{ speedo?(ctx: FieldContext, kind: string): Dial }>('../../speedo.ts', { eager: true }) : {}
-const ways = import.meta.env?.MODE ? import.meta.glob<{ wayFinder?(ctx: FieldContext, options?: object): Way }>('../../way.ts', { eager: true }) : {}
 export interface Dial { update(dt: number, state: Record<string, unknown>): void, show?(on: boolean): void, dispose(): void }
-export interface Way { to(goal: object | undefined): void, update(dt: number, at: object): number, show(on: boolean): void, dispose(): void }
 export const dialOf = (ctx: FieldContext, kind: string): Dial | undefined => Object.values(dials)[0]?.speedo?.(ctx, kind)
-export const wayOf = (ctx: FieldContext, options?: object): Way | undefined => Object.values(ways)[0]?.wayFinder?.(ctx, options)
 export const frameOf = (ctx: FieldContext): Frame => Object.values(kits)[0]?.missionKit?.(ctx) ?? new Plain(ctx)
 /** What the kit hung into a world that is about to be taken down moves on to the next one. */
 export function moveFrame(from: import('three').Group, change: () => void, to: () => import('three').Group) {
@@ -132,5 +131,3 @@ class Plain implements Frame {
   win(win: Win) { this.ctx.end(win.summary, win.score) }
   readonly guide = { step() {}, did() {}, clear() {} }
 }
-/** Pedals nobody has a foot on. */
-export const still = (input: Drive): Drive => ({ ...input, throttle: 0, brake: 0, steer: 0, boost: false, item: false, handbrake: false, reset: false })

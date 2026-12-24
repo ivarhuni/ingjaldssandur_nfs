@@ -6,7 +6,7 @@ import { lots_, spotAt, type Trail } from './trail'
 
 // Where the cake was made: a red shelter at the edge of the mountain with a lamp
 // in the window, a table still white with flour, and mamma with the whisk in her
-// hand. She waves for as long as she can see the candles.
+// hand. She waves once, as they drive off.
 
 const at = { s: 30, lat: -7.4 }
 const paints = [0xff5a3c, 0xffc61a, 0x35c2b0, 0xff7fb0, 0x5aa8ff]
@@ -17,6 +17,8 @@ export class Departure {
   private readonly cast: Company
   private readonly paths = new Map<CastId, ReturnType<Company['path']>>()
   private t = 0
+  /** When they drove off. */
+  private off = -1
   constructor(trail: Trail) {
     this.root.name = 'Where the cake was made'
     const p = spotAt(at.s, at.lat), q = spotAt(at.s - 9, 0), yaw = Math.atan2(q.x - p.x, q.z - p.z) + .25, ground = (x: number, z: number) => trail.ground(x, z)
@@ -36,7 +38,8 @@ export class Departure {
     this.root.visible = s < 260
     if (!this.root.visible) return
     this.t += dt
-    people.forEach((c, i) => { const t = (this.t + i * 1.3) % 6.5; this.cast.play(c.id, t, [{ do: 'smile', t: 0 }, { do: 'wave', t: .2, dur: 2.8, arm: i ? 'L' : 'R' }, { do: 'clap', t: 3.4, dur: 1.6 }], { blocking: this.paths.get(c.id) }) })
+    if (this.off < 0 && s > at.s - 11) this.off = this.t
+    people.forEach((c, i) => this.cast.play(c.id, this.t, [{ do: 'smile', t: -1 }, ...(this.off >= 0 ? [{ do: 'wave', t: this.off + i * .5, dur: 3.2, arm: i ? 'L' : 'R' } as const] : [])], { blocking: this.paths.get(c.id) }))
   }
 }
 

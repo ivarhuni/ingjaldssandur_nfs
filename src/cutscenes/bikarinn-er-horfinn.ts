@@ -5,14 +5,13 @@ import type { SceneBed } from '../scene-cues'
 export const bikarinnErHorfinn:Cutscene={
   id:'s05-end',title:{is:'Bikarinn er horfinn',en:'The Cup Is Gone'},stamp:'cup',site:'hall',
   world:{light:'aurora',winter:false},total:26,open:0,
-  cast:['aron','joi','arelia','kristjan','logi','kolla','sigurvins','car','rival'],
+  cast:['aron','joi','arelia','logi','kolla','sigurvins','car','rival'],
   handoff:{vehicle:'cx30',mark:'hall.cup.end',speed:6,liveAt:26},
   shots:[
     {t0:0,dur:4,cam:{kind:'wide',on:'hall.door',from:[.4,1.57,9.4],aim:[0,2.69,0],fov:55,move:'hold'},
       acts:[
         {who:'arelia',at:'hall.cup.board',t:0,do:'chalk',dur:1.21,toward:'hall.slate'},
         {who:'arelia',at:'hall.polish',t:1.36,do:'turnTo',toward:'hall.cup',dur:1.3},
-        {who:'kristjan',at:'hall.handle',t:1.65,do:'turnTo',toward:'hall.cup',dur:1.13},
       ],
       cues:[{at:.04,cue:'thump',gain:.54},{at:.42,cue:'chalk'},{at:.21,cue:'cheer',until:4},{at:1.86,cue:'thump',pitch:1.3}],
       lines:[{t:1.4,cue:'s05-end-1',who:'sigurvins',via:'radio',is:'Og nú ... bikarinn sjálfur!',en:'And now ... the Cup itself!',hold:2.2}]},

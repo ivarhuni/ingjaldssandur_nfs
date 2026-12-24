@@ -6,6 +6,7 @@ import { heaped } from '../../ground-map'
 import { lampField } from '../../lamp-field'
 import { Bikes, prints, stance, type Team } from '../motokross/bikes'
 import { lampAt, trayAt, type BikeStance } from '../motokross/bike-model'
+import { EveningLight } from '../motokross/evening-light'
 import { doing, Rider } from '../motokross/rider'
 import { Bits } from '../motokross/roost'
 import { Departure } from './departure'
@@ -51,17 +52,15 @@ export class Mountain {
   guard = 0
   /** They are seen waiting at the table, wherever the bike is. */
   waiting = false
-  /** How bright the headlamp burns. */
-  beam = 1
   /** What is left of the candles, 0 to 1. */
   light = 1
+  private readonly evening = new EveningLight(this.root)
   private readonly doing = doing()
   private readonly lampGlass: T.Mesh
   private readonly drops: Bits
   private readonly flakes: Bits
   private readonly over: NonNullable<typeof heaped.over>
   private clock = 0
-  private debt = 0
   private blown = 0
   private steer = 0
 
@@ -75,14 +74,14 @@ export class Mountain {
     this.afi = new Rider(teams[2], 2, texture, 'cap', 'behind')
     this.rack.name = 'The rack'; this.rack.matrixAutoUpdate = false
     this.rack.add(this.cake.root)
-    this.lampGlass = new T.Mesh(new T.CircleGeometry(.080, 24).rotateY(Math.PI), new T.MeshBasicMaterial({ name: 'Headlamp', color: 0xffffff }))
+    this.lampGlass = new T.Mesh(new T.CircleGeometry(.080, 24).rotateY(Math.PI), new T.MeshBasicMaterial({ name: 'Headlamp', color: new T.Color(7.25, 6.43, 4.78) }))
     this.lampGlass.name = 'Headlamp'; this.lampGlass.matrixAutoUpdate = false; this.lampGlass.frustumCulled = false
     this.root.add(this.soil.root, this.hill.root, this.bikes.root, this.aron.root, this.afi.root, this.rack, this.lampGlass)
     this.root.add((this.party = new Party(trail)).root)
     if (!night) this.root.add((this.departure = new Departure(trail)).root)
     const ground = (x: number, z: number) => trail.ground(x, z)
-    this.drops = new Bits(700, new T.MeshStandardMaterial({ name: 'Drops off the mountain', color: 0xa9c4cc, roughness: .06, transparent: true, opacity: .66 }), .10, ground)
-    this.flakes = new Bits(420, new T.MeshStandardMaterial({ name: 'Snow in the wind', color: 0xf2f7fa, roughness: .8, emissive: 0x9fb4c4, emissiveIntensity: .25 }), .05, () => -1e4)
+    this.drops = new Bits(700, new T.MeshStandardMaterial({ name: 'Drops off the mountain', color: 0xa9c4cc, roughness: .06, transparent: true, opacity: .66 }), ground)
+    this.flakes = new Bits(420, new T.MeshStandardMaterial({ name: 'Snow in the wind', color: 0xf2f7fa, roughness: .8, emissive: 0x9fb4c4, emissiveIntensity: .25 }), () => -1e4)
     this.root.add(this.drops.mesh, this.flakes.mesh)
     this.over = heaped.over = (x, z, land) => trail.ground(x, z, land)
     const g = activeGraphics()
@@ -91,11 +90,15 @@ export class Mountain {
     ctx.prepareCraft?.(this.root)
     this.root.addEventListener('removed', () => this.release())
   }
-  release() { if (heaped.over === this.over) heaped.over = undefined }
+  release() {
+    if (heaped.over === this.over) heaped.over = undefined
+    this.evening.release()
+  }
 
   /** Everything as it is at this moment. on: whether the cake still travels. */
   update(dt: number, r: Trials, cake: Cake, eye: T.Vector3, sway: number, on: boolean) {
     this.clock += dt
+    if (!this.night) this.evening.lift()
     const { stance: b, doing: d, hill } = this, t = this.clock
     this.air?.begin(t)
     hill.glow?.begin()
@@ -113,7 +116,7 @@ export class Mountain {
     b.dirt = Math.min(.6, b.dirt + r.vs * dt * .0003)
     this.bikes.set(0, b); this.bikes.flush()
     this.bike.set(b.x, b.y, b.z)
-    d.lean = r.lean * .8; d.duck = Math.max(r.duck, r.air ? 0 : .12 * clamp(-r.pitch)); d.air = r.air; d.airTime = r.airTime; d.gas = r.gas; d.speed = r.vs; d.steer = 0
+    d.lean = r.lean * .8; d.duck = r.air ? 0 : .12 * clamp(-r.pitch); d.air = r.air; d.airTime = r.airTime; d.gas = r.gas; d.speed = r.vs; d.steer = 0
     // Whoever feels the bike tip leans the other way.
     d.sway = clamp(sway - (narrow > .2 ? r.lean * 2.6 + r.tip * .35 : 0), -1, 1); d.time = t; d.glance = clamp(-curveAt(r.s + 6) * 5, -.6, .6); d.cheer = this.joy
     this.guard = ease(this.guard, on ? cake.shelter : 0, 9, dt)
@@ -123,17 +126,16 @@ export class Mountain {
     if (this.empty) this.aron.root.visible = this.afi.root.visible = false
     Bikes.frame(b, frame)
     this.lampGlass.matrix.multiplyMatrices(frame, moved.makeTranslation(lampAt[0], lampAt[1], lampAt[2] - .024))
-    ;(this.lampGlass.material as T.MeshBasicMaterial).color.setRGB(.25 + 7 * this.beam, .23 + 6.2 * this.beam, .18 + 4.6 * this.beam)
     if (on) { this.rack.matrix.multiplyMatrices(frame, moved.makeTranslation(trayAt[0], trayAt[1] + .003, trayAt[2])); this.rack.matrixWorldNeedsUpdate = true }
     this.at.set(0, .25, 0).applyMatrix4(this.rack.matrix)
-    const cover = 1 - .8 * cake.shelter, blow = clamp(Math.abs(r.wind)) * cover
-    this.light = this.cake.update(dt, cake, on ? { x: r.wind * 5 * cover, z: Math.min(4.5, r.vs * .35) * cover } : { x: .3 * Math.sin(t), z: .2 }, this.night ? 1 : .25)
-    if (this.light > .01) lampField.add(this.at.x, this.at.y + .35, this.at.z, 5.5 + 7 * this.light + 4 * (1 - this.beam), 0xffb67c, (this.night ? 1.5 : .25) * this.light * (1 + .6 * (1 - this.beam)))
-    if (this.night && this.beam > .02) for (const [ahead, reach, power] of [[2.6, 6, 3.0], [6, 8, 4.2], [11, 11, 4.8], [18, 15, 4.8], [28, 20, 4.2]] as const) { spotAt(r.s + ahead, r.lat * .8, spot); lampField.add(spot.x, Math.max(this.trail.floor(r.s + ahead) + this.trail.rise(r.s + ahead), this.trail.height(r.s + ahead, r.lat * .8)) + 1.25, spot.z, reach, 0xffefd0, power * this.beam) }
-    hill.update(dt, r.s, r.lat, r.vs, eye)
+    const cover = 1 - .8 * cake.shelter
+    this.light = this.cake.update(dt, cake, on ? { x: r.wind * 5 * cover, z: Math.min(4.5, r.vs * .35) * cover } : { x: .3 * Math.sin(t), z: .2 }, this.night ? 1 : .25, this.night ? on ? .10 : .34 : 0)
+    if (this.light > .01) lampField.add(this.at.x, this.at.y + .35, this.at.z, 5.5 + 7 * this.light, 0xffb67c, (this.night ? 1.5 : .25) * this.light)
+    if (this.night) for (const [ahead, reach, power] of [[2.6, 6, 3.0], [6, 8, 4.2], [11, 11, 4.8], [18, 15, 4.8], [28, 20, 4.2]] as const) { spotAt(r.s + ahead, r.lat * .8, spot); lampField.add(spot.x, Math.max(this.trail.floor(r.s + ahead) + this.trail.rise(r.s + ahead), this.trail.height(r.s + ahead, r.lat * .8)) + 1.25, spot.z, reach, 0xffefd0, power) }
+    hill.update(dt, eye)
     this.departure?.update(dt, r.s)
     this.party.update(dt, hill.glow, this.waiting || this.night)
-    this.gust(dt, r, blow)
+    this.gust(dt, r)
     this.wheels(dt, r)
     this.mist(dt, r)
     this.air?.car(b.x, b.z, .35, 1, spot.fx * r.vs, spot.fz * r.vs)
@@ -141,18 +143,17 @@ export class Mountain {
     this.drops.update(dt); this.flakes.update(dt)
     hill.glow?.end()
   }
-  /** Snow, or the sea, comes flying across the way wherever it blows. */
-  private gust(dt: number, r: Trials, _blow: number) {
+  /** Snow comes flying across the way wherever it blows. */
+  private gust(dt: number, r: Trials) {
     const wind = r.wind, k = Math.abs(wind)
     if (k < .12) return
     this.blown += dt * 150 * k
-    const sea = partAt(r.s).id === 'sand', side = Math.sign(wind)
+    const side = Math.sign(wind)
     while (this.blown > 1) {
       this.blown--
       spotAt(r.s + 1 + (lot() - .45) * 13, -side * (4.5 + 4 * lot()), spot)
-      const rx = -spot.fz * side, rz = spot.fx * side, fast = 9 + 7 * lot(), y = r.y + (sea ? .1 : .2) + 2.4 * lot()
-      if (sea) this.drops.add(spot.x, y, spot.z, rx * fast + spot.fx * r.vs * .6, 1.5 + 2.6 * lot(), rz * fast + spot.fz * r.vs * .6, .008 + .018 * lot() ** 2, 1.1)
-      else this.flakes.add(spot.x, y, spot.z, rx * fast + spot.fx * r.vs * .7, 3.4 + 1.6 * lot(), rz * fast + spot.fz * r.vs * .7, .007 + .011 * lot(), .95)
+      const rx = -spot.fz * side, rz = spot.fx * side, fast = 9 + 7 * lot(), y = r.y + .2 + 2.4 * lot()
+      this.flakes.add(spot.x, y, spot.z, rx * fast + spot.fx * r.vs * .7, 3.4 + 1.6 * lot(), rz * fast + spot.fz * r.vs * .7, .007 + .011 * lot(), .95)
     }
   }
   /** Where the falls strike a step it smokes. */
@@ -167,13 +168,10 @@ export class Mountain {
   private empty = false
   private wheels(dt: number, r: Trials) {
     if (r.air || r.vs < 1.5) return
-    const id = partAt(r.s).id, dry = id === 'scree' ? 1 : id === 'heath' || id === 'sand' ? .45 : id === 'rim' || id === 'start' ? .3 : 0
+    const id = partAt(r.s).id, dry = id === 'sand' ? .45 : id === 'rim' || id === 'start' ? .3 : 0
     if (!dry || !this.air) return
     spotAt(r.s - .7, r.lat, spot)
     this.air.puff(spot.x, spot.z, .5 + .3 * dry, spot.fx * r.vs * .2, spot.fz * r.vs * .2, .8 + dry, .8, .035 * dry * (.4 + clamp(r.vs / 14)), .4 + .4 * dry)
-    if (id !== 'scree') return
-    this.debt += dt * 46
-    while (this.debt > 1) { this.debt--; this.air.grains.add(1, spot.x + (lot() - .5) * .5, r.y + .05, spot.z + (lot() - .5) * .5, this.clock, spot.fx * r.vs * .5 + (lot() - .5) * 3, .8 + 2.4 * lot(), spot.fz * r.vs * .5 + (lot() - .5) * 3, .012 + .02 * lot(), 6, 0x6d665c, lot(), r.y) }
   }
   /** Water off the wheels, 0 to 1. */
   splash(r: Trials, k: number) {

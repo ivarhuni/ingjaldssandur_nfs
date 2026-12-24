@@ -255,6 +255,20 @@ test('one mouth at a time, and a shut eye is a lid and not a flat eyeball',()=>{
   }
 })
 
+test('a cup of cocoa stands upright before his chest, in the hand he does not wave with, also while he waves',()=>{
+  for(const who of both) {
+    const acts=[act(who,'cup',{t:-9,dur:99}),act(who,'wave',{t:.5})], cup=one(pair[who].rig,'Cup'), {hip}=builds[who]
+    for(let t=0;t<4;t+=.1) {
+      play(acts,t)
+      assert.ok(shown(cup))
+      const up=new T.Vector3(0,1,0).transformDirection(cup.matrixWorld), at=floorOf(who).worldToLocal(cup.getWorldPosition(new T.Vector3()))
+      assert.ok(up.y>.985,who+' spills it at '+t.toFixed(1)+': '+up.y.toFixed(3))
+      assert.ok(at.z>14&&at.z<36&&Math.abs(at.x)<14&&at.y>hip+6&&at.y<builds[who].neck-10,who+' '+at.toArray().map(v=>v.toFixed(1)))
+    }
+    play([],0)
+    assert.ok(!shown(cup))
+  }
+})
 test('the torch beam runs where he points it and is dark until the click',()=>{
   for(const who of both) {
     const lit=act(who,'torch',{toward:'x',dur:2}), way={yaw:who==='aron'?-.3:.3,pitch:.1}

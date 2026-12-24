@@ -13,13 +13,13 @@ const tau = 2 * Math.PI
 /** Where the table stands: metres along, beside the way. */
 export const tableAt = { s: length - 5.4, lat: 3.4, high: .76 }
 const paints = [0xff5a3c, 0xffc61a, 0x35c2b0, 0xff7fb0, 0x5aa8ff]
-// They are glad for a few seconds, and then they stand there and smile.
-const guests: readonly { id: CastId, x: number, z: number, yaw: number, acts: readonly Act[], late: number }[] = [
-  { id: 'arelia', x: 0, z: 1.02, yaw: 0, acts: [{ do: 'smile', t: 0 }, { do: 'clap', t: .3, dur: 2.6 }, { do: 'cheer', t: 3.1, dur: 2.2 }], late: .1 },
-  { id: 'gummi', x: -1.35, z: .95, yaw: -.35, acts: [{ do: 'smile', t: 0 }, { do: 'cheer', t: 0, dur: 3 }, { do: 'clap', t: 3.2, dur: 2.4 }], late: .35 },
-  { id: 'gauja', x: 1.35, z: .95, yaw: .35, acts: [{ do: 'smile', t: 0 }, { do: 'gasp', t: 0, dur: 1.4 }, { do: 'clap', t: 1.6, dur: 3 }], late: .0 },
-  { id: 'una', x: -2.25, z: .25, yaw: -1.2, acts: [{ do: 'smile', t: 0 }, { do: 'wave', t: 0, dur: 2.4, arm: 'R' }, { do: 'cheer', t: 2.6, dur: 2.4 }], late: .5 },
-  { id: 'halli', x: 2.3, z: .2, yaw: 1.2, acts: [{ do: 'smile', t: 0 }, { do: 'raise', t: .2, dur: 2, arm: 'R' }, { do: 'cheer', t: 2.4, dur: 2.6 }], late: .2 },
+// Each of them is glad once, for three seconds, and then they stand there and smile.
+const guests: readonly { id: CastId, x: number, z: number, yaw: number, act: Act, late: number }[] = [
+  { id: 'arelia', x: 0, z: 1.02, yaw: 0, act: { do: 'clap', t: 0, dur: 3 }, late: .1 },
+  { id: 'gummi', x: -1.35, z: .95, yaw: -.35, act: { do: 'cheer', t: 0, dur: 3 }, late: .35 },
+  { id: 'gauja', x: 1.35, z: .95, yaw: .35, act: { do: 'clap', t: 0, dur: 3 }, late: 0 },
+  { id: 'una', x: -2.25, z: .25, yaw: -1.2, act: { do: 'wave', t: 0, dur: 3, arm: 'R' }, late: .5 },
+  { id: 'halli', x: 2.3, z: .2, yaw: 1.2, act: { do: 'clap', t: 0, dur: 3 }, late: .2 },
 ]
 
 export class Party {
@@ -29,6 +29,8 @@ export class Party {
   private readonly paths = new Map<CastId, ReturnType<Company['path']>>()
   private readonly bulbs: T.Vector3[] = []
   private t = 0
+  /** When they began to wave: at once, and again when he comes near. */
+  private hailed = 0
   /** Since the cake came down on the table. */
   joy = -1
 
@@ -40,9 +42,10 @@ export class Party {
     this.at = { x: p.x, y, z: p.z, yaw }
     const place = new T.Matrix4().makeRotationY(-yaw + Math.PI / 2).setPosition(p.x, y, p.z)
     this.root.add(many('The table', table().geometry(), [place]))
-    const poles: V[] = [[-3.4, 2.75, 1.5], [3.4, 2.75, 1.5], [-6.2, 3.1, -1.5], [6.2, 3.1, -1.5]], s = new Solid(), wire = look(0x14161a, .7), wood = look(0x7a5a3c, .85)
+    // The left one stands farther out: on the last page the medal would sit on it like a sweet on a stick.
+    const poles: V[] = [[-3.4, 2.75, 1.5], [3.4, 2.75, 1.5], [-6.2, 3.1, -1.5], [8.4, 3.1, -1.5]], s = new Solid(), wire = look(0x14161a, .7), wood = look(0x7a5a3c, .85)
     for (const [x, h, z] of poles) { s.tube(wood, [[x, -.4, z], [x, h, z]], .035, { sides: 8 }); s.tube(wood, [[x - .16, 0, z], [x, .5, z]], .02, { sides: 6 }); s.tube(wood, [[x + .16, 0, z], [x, .5, z]], .02, { sides: 6 }) }
-    const strings: [V, V, number][] = [[poles[0], poles[1], 9], [poles[2], poles[0], 6], [poles[3], poles[1], 6], [poles[0], poles[3], 0], [poles[1], poles[2], 0]], bulbs: T.Matrix4[] = []
+    const strings: [V, V, number][] = [[poles[0], poles[1], 9], [poles[2], poles[0], 6], [poles[3], poles[1], 8], [poles[0], poles[3], 0], [poles[1], poles[2], 0]], bulbs: T.Matrix4[] = []
     for (const [a, b, n] of strings) {
       const on = (t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - .42 * Math.sin(t * Math.PI), a[2] + (b[2] - a[2]) * t]
       s.tube(wire, Array.from({ length: 13 }, (_, i) => on(i / 12)), .0055, { sides: 4, steps: 24, caps: false })
@@ -69,12 +72,16 @@ export class Party {
   /** Where the cake belongs. */
   top(out: T.Vector3) { return out.set(this.at.x, this.at.y + tableAt.high + .012, this.at.z) }
 
+  /** He is near: each of them waves once more. */
+  hail() { this.hailed = this.t }
   update(dt: number, glow?: GlowLights, seen = true) {
     this.root.visible = seen
     if (!seen) return
     this.t += dt
     if (this.joy >= 0) this.joy += dt
-    for (const g of guests) this.people.play(g.id, this.joy >= 0 ? this.joy : this.t, this.joy >= g.late ? g.acts.map(a => ({ ...a, t: a.t + g.late })) : [{ do: 'smile', t: 0 }, { do: 'look', t: 0 }, ...(Math.sin(this.t * .7 + g.x) > .2 ? [{ do: 'wave', t: 0 } as Act] : [])], { blocking: this.paths.get(g.id) })
+    // Everything counts from the same second, so that no arm and no face jumps when the cake comes down.
+    const glad = this.t - this.joy
+    for (const g of guests) this.people.play(g.id, this.t, [{ do: 'smile', t: -1 }, { do: 'wave', t: this.hailed + g.late, dur: 3.2 }, ...(this.joy >= 0 ? [{ ...g.act, t: glad + g.late }] : [])], { blocking: this.paths.get(g.id) })
     this.bulbs.forEach((b, i) => { if (i % 3 === 0) lampField.add(b.x, b.y - .3, b.z, 7, paints[i % 5], 1.5); if (i % 2 === 0) glow?.add(b.x, b.y, b.z, 1.2, paints[i % 5], .4, false) })
     lampField.add(this.at.x, this.at.y + 2.2, this.at.z, 11, 0xffc98a, 3.2)
   }

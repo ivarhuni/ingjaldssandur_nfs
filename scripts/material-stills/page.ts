@@ -37,7 +37,7 @@ win.show = async (id, quality, view) => {
     if (id === 'cliff') shots.push([[-7, 1.7, 26], [2, 6, 10], 55, hill], [[-1, 2, 13.2], [.2, 2.1, 10], 45, hill], [[-26, 12, 60], [2, 10, 10], 40, hill], [[14, 3, 17], [0, 9, 10], 60, hill])
     else shots.push([[0, 1.15, 0], [3, .62, -4], 58, dry], [[0, 1, 0], [.05, 0, -.45], 42, dry], [[0, 16, 0], [6, 0, -24], 50, dry], [[0, .9, 0], [-3, .32, 4], 58, wet])
   } else {
-    const paints: Partial<Record<FittingId, string>> = { corrugated: '#6dad68', chipped: '#14233b' }, material = libraryMaterial(id as FittingId, { paint: paints[id as FittingId] }), group = new T.Group(), lay = (g: T.BufferGeometry, x: number, y: number, z: number, turn = 0) => {
+    const paints: Partial<Record<FittingId, string>> = { corrugated: '#6dad68' }, material = libraryMaterial(id as FittingId, { paint: paints[id as FittingId] }), group = new T.Group(), lay = (g: T.BufferGeometry, x: number, y: number, z: number, turn = 0) => {
       const m = new T.Mesh(metreUV(g), material); m.position.set(x, y, z); m.rotation.y = turn; m.castShadow = m.receiveShadow = true; group.add(m); return m }
     const floor = new T.Mesh(wide, dressGround(new T.MeshStandardMaterial({ metalness: 0, roughness: 1 }), 'gravel-loose', { deep: 12 })); floor.receiveShadow = true
     lay(new T.BoxGeometry(7, 3.2, .2), 0, 1.6, -1); lay(new T.BoxGeometry(1.2, 1.2, 1.2), 1.7, .6, 1.5, .5); lay(new T.BoxGeometry(5, .08, 3), -1, .06, 1.6)

@@ -5,7 +5,7 @@ import { FlightCraft } from '../src/flight-craft'
 
 const aircraft=['heli','plane','haywing'] as const
 // Draw calls and triangles per aircraft. The rescue helicopter carries its
-// hoist, lamp, rotor disc and fenestron (spec heli 11.1). At the default preset
+// hoist, lamp, rotor and fenestron (spec heli 11.1). At the default preset
 // the Spitfire with its crew stays within the Low budget.
 const budget={heli:[22,70000],plane:[16,41400],haywing:[15,45000]} as const
 const engines={

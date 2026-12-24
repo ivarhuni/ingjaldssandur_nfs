@@ -115,3 +115,18 @@ test('two assisted drivers keep the same twelve seats and earn points across nin
   }
   assert.ok(cup.complete)
 })
+
+test('a round where one of the two put the pad away counts, in the order of the road', () => {
+  for (const away of [0,1]) {
+    const cup = new Cup(a,undefined,'rookie',false,b), race = finish(cup), {length,laps} = race.track
+    const racers = race.racers.map((r,seat) => seat === away ? {...r,finished:null,distance:length*laps-900} : r)
+    const rows = cup.record({...race,player:racers[0],racers}), me = rows.find(row => row.seat === away)!, other = rows.find(row => row.seat === 1-away)!
+    assert.equal(me.finishes[0],12)
+    assert.equal(other.finishes[0],1)
+    assert.ok(me.points < other.points)
+    assert.equal(cup.lastTime?.time,away ? 120 : undefined)
+    const saved = Cup.restore(cup.checkpoint()!,'rookie',true)!
+    assert.deepEqual(saved.standings,rows)
+    assert.equal(saved.round,2,'and the cup goes on')
+  }
+})

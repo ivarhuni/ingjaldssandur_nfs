@@ -49,4 +49,4 @@ The engines, tyres, spaces, instruments, effects and [scene score](../src/scene-
 
 | Committed data | Generator | Origin |
 | --- | --- | --- |
-| [Beat times](../src/soundtrack-beats.ts) | [beats.ts](../scripts/sound-lab/beats.ts), commit `35afc6f`, 19 December 2026 | Original analysis made by this repository, deterministic with no random seed. Ten race tracks have a sufficiently regular beat. The rest use a free drum fill. |
+| [Beat times](../src/soundtrack-beats.ts) | [beats.ts](../scripts/sound-lab/beats.ts), commit `35afc6f`, 19 December 2026 | Original analysis made by this repository, deterministic with no random seed. Four of the seven race tracks have a sufficiently regular beat. The rest use a free drum fill. |

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Color, ConeGeometry, Group, LatheGeometry, Mesh, Raycaster, SphereGeometry, Vector3, type Material, type Object3D } from 'three'
+import { Box3, Color, ConeGeometry, Group, LatheGeometry, Mesh, PerspectiveCamera, SphereGeometry, Vector3, type Material, type Object3D } from 'three'
 import { deltaE, tapeYellow, tapeZone } from '../src/arena-signal'
 import { cars, makeTune } from '../src/cars'
 import { drivingSurface } from '../src/field-session'
@@ -9,12 +9,15 @@ import { setLanguage, isIcelandic } from '../src/i18n'
 import { Plough, ploughPanel } from '../src/plough'
 import { bladeSteel, snowSkittle } from '../src/plough-world'
 import { hornAnswer } from '../src/story-horn'
+import { MissionCut } from '../src/mission-cut'
+import type { LensTheatre } from '../src/mission-lens'
 import { road624 } from '../src/road-624'
 import { atlasIds, atlasPlace } from '../src/story-atlas'
+import { storyVoiceClips } from '../src/story-voices'
 import { valleySites } from '../src/valley-sites'
 import { miniDocument, shownText } from './mini-dom'
 import { digitsIn } from './visible-text'
-import { PloughPlay, ploughKey, ploughOutro, ploughTuning, readPlough, roadEnd, routeAt, type PloughInput } from '../src/plough-play'
+import { PloughPlay, ploughAtKey, ploughKey, ploughOutro, ploughTuning, readPlough, roadEnd, routeAt, type PloughInput } from '../src/plough-play'
 
 const massey=cars.find(c=>c.id==='massey')!
 const idle:PloughInput={steer:0,throttle:0,brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false}
@@ -149,7 +152,7 @@ test('the route follows road 624 to its surveyed end, then the farm track',()=>{
   }
 })
 
-test('every lamp stands off the carriageway and clear of every drift and its tape',()=>{
+test('every lamp stands off the carriageway and clear of every drift',()=>{
   const play=new PloughPlay(massey,makeTune(massey),memory())
   const clear=road624.width/2+1
   for(const lamp of play.lamps) {
@@ -159,7 +162,6 @@ test('every lamp stands off the carriageway and clear of every drift and its tap
       assert.ok(Math.hypot(p.x-lamp.x,p.z-lamp.z)>=clear-.05,`lamp ${lamp.index} stands in the way at ${s} m`)
     }
     for(const d of play.drifts) {
-      // The tape is strung half a metre in front of the drift.
       const length=d.size==='big'?5.6:2.6
       const from=d.s-length/2-1.5,to=d.s+length/2+1
       assert.ok(lamp.s<from || lamp.s>to,`lamp ${lamp.index} at ${lamp.s} m stands inside drift ${d.index}`)
@@ -187,6 +189,33 @@ test('Bettý stays indoors until the tractor parks, then the lights come on',()=
   assert.ok(play.bettyOut)
   for(let f=0;f<60*(ploughOutro.lights+1);f++){play.update(1/60,idle);sawLights||=play.lightsOn}
   assert.ok(sawLights)
+})
+
+test('in the story her last words are for Kolla’s wheel, from the map they are for the lights',t=>{
+  const previous=isIcelandic()?'is':'en'
+  t.after(()=>setLanguage(previous))
+  setLanguage('is')
+  for(const wheel of [false,true]) {
+    const body=miniDocument(t),heard:unknown[][]=[],said:string[]=[]
+    const play=new PloughPlay(massey,makeTune(massey),memory(),false,wheel)
+    const panel=ploughPanel({hud:body,hint:()=>'W',say:(...line:unknown[])=>heard.push(line)} as unknown as FieldContext,play)
+    for(let f=0;f<60*400 && !play.finished;f++) {
+      play.update(1/60,{...idle,throttle:1})
+      for(const e of play.events)if(e.type==='line')said.push(e.id)
+      panel.update()
+    }
+    assert.equal(said.at(-1),wheel?'wheel':'w2')
+    assert.ok(!said.includes(wheel?'w2':'wheel'))
+    assert.equal(play.line?.id,said.at(-1))
+    // On her own step and not over the radio, in the words that stand on the glass.
+    const {speaker,text}=storyVoiceClips['s09-mid-1'],spoken=heard.filter(([id])=>id==='s09-mid-1')
+    assert.deepEqual(spoken,wheel?[['s09-mid-1',false]]:[])
+    if(wheel) {
+      assert.deepEqual([play.line?.speaker,play.line?.text],[speaker,text])
+      assert.ok(shownText(body).includes(text))
+    }
+    panel.dispose()
+  }
 })
 
 test('a press in the yard before the lights have run hurries nothing',()=>{
@@ -264,11 +293,11 @@ test('the HUD shows the drifts, Bettý and one key, and nothing else',t=>{
     setLanguage(lang)
     const body=miniDocument(t)
     const play=new PloughPlay(massey,makeTune(massey),memory())
-    const ctx={hud:body,hint:(key:string)=>key==='boost'?'B':key==='reset'?'R':'W'} as unknown as FieldContext
+    const said:string[]=[]
+    const ctx={hud:body,hint:(key:string)=>key==='boost'?'B':key==='reset'?'R':'W',say:(id:string)=>said.push(id)} as unknown as FieldContext
     const panel=ploughPanel(ctx,play)
     const seen=new Set<string>()
     let sawCall=false,sawOne=false
-    assert.ok(body.classList.contains('plough-calm'))
     for(let f=0;f<60*400 && play.phase!=='done';f++) {
       play.update(1/60,{...idle,...(play.phase==='drive'?afi(play):{})})
       if(f%6)continue
@@ -276,6 +305,8 @@ test('the HUD shows the drifts, Bettý and one key, and nothing else',t=>{
       const shown=shownText(body)
       for(const text of shown)seen.add(text)
       if(play.line?.id==='b1')sawCall||=shown.includes(play.line.text)
+      // Nothing to read that nobody says.
+      if(play.line&&(play.phase as string)!=='done')assert.equal(shown.includes(play.line.text),!!storyVoiceClips['plough-'+play.line.id],play.line.id)
       // One key, always the same, and none once the tractor finds its own way in.
       if(play.phase==='drive')assert.equal(body.querySelector('.story-command kbd')!.textContent,play.arriving?'':'W')
       if(play.drifts.length-play.gone===1) {
@@ -289,10 +320,13 @@ test('the HUD shows the drifts, Bettý and one key, and nothing else',t=>{
     assert.equal(play.phase,'done')
     assert.ok(sawCall,'Bettý’s call shows as a caption')
     assert.ok(sawOne,'the card reached its last drift')
-    assert.ok(seen.size>8)
+    assert.ok(seen.has('W'))
+    // No word stands beside the key, and nothing at all in the yard.
+    for(const word of ['Áfram','Plough on','Bettý bíður','Bettý is waiting'])assert.ok(!seen.has(word),word)
+    assert.equal(new Set(said).size,said.length,'every line is said once')
+    assert.equal(said[0],'plough-b1')
     assert.deepEqual(digitsIn([...seen]),[],lang)
     panel.dispose()
-    assert.ok(!body.classList.contains('plough-calm'))
   }
 })
 
@@ -386,14 +420,15 @@ test('the mission plays end to end: bursts thump, lamps chime, Bettý waits for 
   assert.ok(church.visible)
   assert.equal(cleared,roadRows*snowRow,'the whole road part is ploughed')
   assert.equal(sounds.filter(s=>s.startsWith('impact')).length,15+5,'every bite and burst thumps')
-  assert.equal(sounds.filter(s=>s.startsWith('chime')).length,19+8,'one note for every lamp and eight for the yard, no other')
+  assert.equal(sounds.filter(s=>s.startsWith('chime')).length,19,'one note for every lamp, no other')
+  assert.equal(new Set(sounds.filter(s=>s.startsWith('chime'))).size,1,'and always the same one')
   assert.ok(sounds.includes('town topple'))
   field.dispose()
 })
 
 // No face: no eyes, mouth, nose, buttons or arms. The pin is one turned
 // shape of snow; the only other thing on it is the band of tape.
-test('snow skittles have no face, and wear the tape because they break',()=>{
+test('snow skittles have no face, and wear a band of tape',()=>{
   const skittle=snowSkittle()
   assert.ok(skittle instanceof Mesh)
   assert.ok(skittle.geometry instanceof LatheGeometry)
@@ -415,7 +450,7 @@ test('snow skittles have no face, and wear the tape because they break',()=>{
   assert.ok(colours.some(c=>deltaE(c,tapeYellow)<1))
 })
 
-test('everything the blade breaks wears the tape; nothing else near the road comes close to its yellow',t=>{
+test('no tape bars the road: a drift is snow alone, and nothing but the skittles comes close to the yellow',t=>{
   const body=miniDocument(t)
   const root=new Group()
   const ctx:FieldContext={root,hud:body as unknown as HTMLElement,track:road624,light:'aurora',winter:true,car:massey,
@@ -431,34 +466,9 @@ test('everything the blade breaks wears the tape; nothing else near the road com
   }
   const field=new Plough(ctx,false,()=>'Enter')
   const world=root.getObjectByName('Ljósin á Sæbóli')!
-  const tapes:Object3D[]=[]
-  world.traverse(o=>{if(/tape (yellow|ink)$/.test(o.name))tapes.push(o)})
-  // A band on every drift's face, a band on every skittle, a tape across the road before every drift.
   const bands=(name:string)=>{let n=0;world.traverse(o=>{if(o.name===name)n++});return n}
-  assert.equal(bands('Ljósin · drift tape band'),field.play.drifts.length)
   assert.equal(bands('Ljósin · skittle tape band'),field.play.skittles.length)
-  assert.equal(bands('Ljósin · road tape'),field.play.drifts.length)
-  // From a low approach the blade must see every stripe, even on a lumpy bank.
-  world.updateMatrixWorld(true)
-  for(const drift of field.play.drifts) {
-    const snow=world.getObjectByName('Ljósin · drift '+drift.index+' slice 0')!
-    const before=routeAt(field.play.route,drift.s-1)
-    const into=new Vector3(drift.x-before.x,-.6,drift.z-before.z).normalize()
-    const point=new Vector3(), ray=new Raycaster()
-    for(const tape of snow.getObjectByName('Ljósin · drift tape band')!.children) {
-      assert.ok(tape instanceof Mesh)
-      const p=tape.geometry.getAttribute('position')
-      for(let i=0;i<p.count;i+=3) {
-        point.set(0,0,0)
-        for(let j=i;j<i+3;j++)point.add(new Vector3().fromBufferAttribute(p,j))
-        tape.localToWorld(point.multiplyScalar(1/3))
-        ray.set(point.addScaledVector(into,-1),into)
-        const hit=ray.intersectObject(snow,false)[0]
-        const gap=hit?.distance-1
-        assert.ok(gap>.003&&gap<.07,'drift '+drift.index+' stripe '+i/3+' clearance '+gap)
-      }
-    }
-  }
+  assert.equal(bands('Ljósin · tape yellow'),field.play.skittles.length)
   const inTape=(o:Object3D)=>{for(let p:Object3D|null=o;p;p=p.parent)if(/tape/.test(p.name))return true;return false}
   const near:string[]=[]
   const check=(o:Object3D,hex:number)=>{if(deltaE(hex,tapeYellow)<tapeZone)near.push(o.name+' #'+hex.toString(16))}
@@ -505,10 +515,10 @@ test('every ground-level surface of the mission faces up',t=>{
   }
   const field=new Plough(ctx,false,()=>'Enter')
   const surfaces:Mesh[]=[]
-  root.traverse(o=>{if(o instanceof Mesh && /drift \d+ slice|lamp pools|windrow|farm lane|road snow|cut edge/.test(o.name))surfaces.push(o)})
-  // Twenty drift slices, the pools, twenty windrows, the lane, the snow and
-  // the edge between them.
-  assert.equal(surfaces.length,20+1+20+1+1+1)
+  root.traverse(o=>{if(o instanceof Mesh && /drift \d+ slice|lamp pools|windrow|farm lane|road snow|verge snow|cut edge/.test(o.name))surfaces.push(o)})
+  // Twenty drift slices, the pools, twenty windrows, the lane, the snow, the
+  // edge between them and the snow on the verges.
+  assert.equal(surfaces.length,20+1+20+1+1+1+1)
   // The fresh snow lies on the road the player sees down the whole road
   // part, past the end of the timed course too, where the driving surface
   // is the terrain under the road.
@@ -590,4 +600,87 @@ test('the valley map and drive lead to Sæból for the plough',()=>{
   const site=valleySites().find(s=>s.ids.includes('plough'))!
   const start=routeAt(new PloughPlay(massey,makeTune(massey),memory()).route,0)
   assert.ok(Math.hypot(site.x-start.x,site.z-start.z)<3)
+})
+
+test('a road left half way is taken up again at the last lamp, with the lamps lit and the drifts gone',()=>{
+  const store=memory(),start=(resume:boolean)=>new PloughPlay(massey,makeTune(massey),store,resume)
+  const first=start(false)
+  for(let f=0;f<60*200&&first.far<560;f++)first.update(1/60,{...idle,throttle:1})
+  const again=start(true)
+  assert.ok(first.far-again.far<ploughTuning.lampEvery+1&&again.s===again.far)
+  assert.equal(again.lit,first.lit)
+  assert.deepEqual(again.drifts.map(d=>d.gone),first.drifts.map(d=>d.gone))
+  let lines=0
+  for(let f=0;f<60*200&&again.phase!=='done';f++) {
+    again.update(1/60,{...idle,throttle:again.phase==='drive'?1:0})
+    for(const e of again.events)if(e.type==='line')lines++
+    if(f===60)assert.ok(again.far>first.far-60,'it goes on from there')
+  }
+  assert.equal(again.phase,'done')
+  assert.equal(again.lit,again.lamps.length)
+  assert.equal(lines,3,'the children, and Bettý twice in the yard')
+  // A finished road, and one begun anew, start at the first metre.
+  assert.equal(store.getItem(ploughAtKey),'0')
+  assert.equal(start(true).far,0)
+  store.setItem(ploughAtKey,'463')
+  assert.equal(start(false).far,0)
+  assert.equal(start(true).far,0)
+  store.setItem(ploughAtKey,'far away')
+  assert.equal(start(true).far,0)
+})
+
+test('the end is three still pictures: the tractor whole in the two that show it, nothing against the lens, and the horn on the roof answers the second seat',t=>{
+  const body=miniDocument(t),root=new Group()
+  const paint:object=new Proxy(function(){},{get:(_,key)=>key===Symbol.toPrimitive?()=>0:paint,apply:()=>paint,set:()=>true})
+  const page=document as unknown as {createElement:(tag:string)=>unknown}
+  const make=page.createElement
+  page.createElement=tag=>tag==='canvas'?{width:0,height:0,style:{},getContext:()=>paint}:make(tag)
+  t.after(()=>{page.createElement=make})
+  if(!('Path2D' in globalThis)) {
+    Object.defineProperty(globalThis,'Path2D',{configurable:true,value:class{addPath(){}}})
+    t.after(()=>Reflect.deleteProperty(globalThis,'Path2D'))
+  }
+  const lens=new PerspectiveCamera(56,16/9,.1,3000)
+  // The real cut of the missions beside it: whatever it takes for a jump it hides behind a wipe.
+  const hidden:string[]=[],theatre={running:false,begin:(kind:string)=>{hidden.push(kind)}} as unknown as LensTheatre
+  const cut=new MissionCut(drivingSurface(road624),{theatre,keep:()=>false,wipes:['snow']})
+  const kit={wipes(){},filming(){cut.filming=true},dissolve:false}
+  const ctx={root,hud:body as unknown as HTMLElement,track:road624,light:'aurora',winter:true,car:massey,kit,
+    second:()=>({steer:0,throttle:0,brake:0}),tune:makeTune,ground:drivingSurface(road624),end(){},
+    draw(eye:Vector3,aim:Vector3,fov:number,dt:number){
+      lens.position.copy(eye);lens.fov=fov;lens.lookAt(aim)
+      cut.frame(dt,false)
+      cut.shown(cut.view(eye,aim,fov,dt,root))
+    }} as unknown as FieldContext
+  const field=new Plough(ctx,false,()=>'Enter')
+  assert.equal(kit.dissolve,true,'the dance begins with a dissolve')
+  const horn=root.getObjectByName('Ljósin · horn')!
+  assert.ok(horn.position.y>2&&horn.position.y<2.9,'the horn stands at '+horn.position.y.toFixed(2))
+  field.update(1/30,{...idle,throttle:1,item:true})
+  let wide=1
+  for(let i=0;i<30;i++){field.update(1/30,{...idle,throttle:1});wide=Math.max(wide,horn.scale.z)}
+  assert.ok(wide>1.6&&horn.scale.z===1,'it swells and is itself again')
+  for(let i=0;i<30*200&&field.phase!=='outro';i++)field.update(1/30,{...idle,throttle:1})
+  const tractor=root.children.find(o=>o.getObjectByName('Ljósin · horn'))!,whole=new Box3().setFromObject(tractor)
+  const long=whole.getSize(new Vector3()).length()*.7,tree=(field as unknown as {world:{tree:{x:number,z:number}}}).world.tree
+  const corner=new Vector3(),where=new Vector3()
+  let jumps=0
+  for(let i=0;i<30*12.8;i++) {
+    where.copy(lens.position)
+    field.update(1/30,{...idle,throttle:1})
+    const t=(i+1)/30,at=lens.position
+    if(i&&at.distanceTo(where)>1.5)jumps++
+    assert.ok(Math.hypot(tree.x-at.x,tree.z-at.z)>10,'the tree stands against the lens at '+t.toFixed(1)+' s')
+    assert.ok(at.distanceTo(tractor.position)>long,'the tractor is '+at.distanceTo(tractor.position).toFixed(1)+' m from the lens')
+    if(t>ploughOutro.lookBack-.1&&t<ploughOutro.tree+.1)continue
+    lens.updateProjectionMatrix()
+    lens.updateMatrixWorld(true)
+    for(let c=0;c<8;c++) {
+      corner.set(c&1?whole.max.x:whole.min.x,c&2?whole.max.y:whole.min.y,c&4?whole.max.z:whole.min.z).project(lens)
+      assert.ok(Math.abs(corner.x)<.97&&Math.abs(corner.y)<.9&&corner.z<1,'the tractor is cut at '+t.toFixed(1)+' s: '+corner.toArray().map(v=>v.toFixed(2)))
+    }
+  }
+  assert.equal(jumps,2,'two cuts and no flight between the pictures')
+  assert.deepEqual(hidden,[],'nothing is blown over a cut of the film')
+  field.dispose()
 })

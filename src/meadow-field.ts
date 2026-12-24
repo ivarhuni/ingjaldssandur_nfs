@@ -25,7 +25,10 @@ export const fieldGLSL = /* glsl */`
   uniform highp sampler2D trodden;
   uniform vec2 owners[${trodParts * trodParts}];
   uniform float now;
+  uniform float silvering; // how far the great gust turns the field to silver (meadow-gusts.ts)
   uniform vec4 rotor;      // the wind of a helicopter: x, z, how hard, how far (rescue-wash.ts)
+  uniform vec3 sightFrom;  // the lens of a race
+  uniform vec4 sight;      // and its own car: x, z, how high its sills are, half its breadth. No breadth, no car
   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
     uniform sampler2D directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
@@ -66,10 +69,20 @@ export const fieldGLSL = /* glsl */`
       wash = fan/max(far,.6) * down * (1.2 + .4*sin(far*1.3 - time*19. + phase*2.5));
       gust = max(gust,.9*down);
     }
-    return vec3(vec2(-.921,-.39) * blow + vec2(.39,-.921) * shiver + wash,gust + 1.2*wall);
+    return vec3(vec2(-.921,-.39) * blow + vec2(.39,-.921) * shiver + wash,gust + 1.2*wall*silvering);
   }
 
   ${gustGLSL}
+  // How high something may stand here so that a driver still sees his own car: under the line from the lens to its sills.
+  float underSight(vec2 root, float ground) {
+    if (sight.w <= 0.) return 9.;
+    vec2 line = sight.xy - sightFrom.xz, off = root - sightFrom.xz;
+    float long2 = max(.01,dot(line,line)), way = dot(off,line) / long2;
+    if (way < -.3 || way > 1.) return 9.;
+    float aside = abs(off.x*line.y - off.y*line.x) * inversesqrt(long2);
+    return max(.09,mix(sightFrom.y,sight.z,clamp(way,0.,1.)) - ground) + 1.3*max(0.,aside - sight.w*(.35 + .65*max(0.,way)));
+  }
+
   struct Touch { vec2 push; float pressed, most; };
   // Cars flatten what is below them, brush what is beside them and drag the air behind them. Their tracks stay for a while.
   // company has a bit for every car that may reach this square of the field. For most squares none can.
@@ -122,7 +135,7 @@ export const fieldGLSL = /* glsl */`
       thrown.xyz /= thrown.w;
       vec2 rim = abs(thrown.xy-.5);
       if (max(rim.x,rim.y) < .5) {
-        lit = step(thrown.z - .0006,unpackRGBAToDepth(textureLod(directionalShadowMap[0],thrown.xy,0.)));
+        lit = step(thrown.z - .0006,textureLod(directionalShadowMap[0],thrown.xy,0.).r);
         lit = mix(1.,lit,1. - smoothstep(.41,.5,max(rim.x,rim.y)));
       }
     #endif

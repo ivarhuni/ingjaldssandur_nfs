@@ -20,7 +20,6 @@ type Land=ReturnType<typeof terrainFor>
 type XY=readonly [number,number]
 const turn=Math.PI*2
 const ease=(x:number)=>x<=0?0:x>=1?1:x*x*(3-2*x)
-const clamp=(x:number)=>Math.max(0,Math.min(1,x))
 
 // Every sign owns a run of slots in the level uniform, so its parts can
 // light one after another.
@@ -250,11 +249,18 @@ export class NeonSigns {
   // VONALAND on the ridge of the hall, a letter at a time. The flagpole
   // stands in the gap between the two halves of the word.
   private hall(p:Frame,d:number) {
-    const size=1.5,pitch=1.2,q=p.at(0,5.66,d/2+.1),iron=0x26343f
+    const size=1.5,pitch=1.2,q=p.at(0,5.66,d/2+.1),iron=0x26343f,board=0xb5342a
     letters.forEach((strokes,i)=>{
       const x=(i-3.5)*pitch+(i<4?-.09:.09)
-      for(const s of strokes)
+      for(const s of strokes) {
         this.tubes.stroke(s.map(([u,v])=>q.point(x+u*1.16,v*size,0)),this.glass('hall',i,{radius:.07,halo:1.3}))
+        // Glass that is not lit is a ghost in the air: each tube lies in the
+        // face of a painted letter that stands on the rail.
+        for(let k=1;k<s.length;k++) {
+          const [[u0,v0],[u1,v1]]=[s[k-1],s[k]]
+          q.beam(board,[x+u0*1.16,v0*size,-.09],[x+u1*1.16,v1*size,-.09],.24,.14)
+        }
+      }
       q.box(iron,x,-.1,-.16,.07,.42,.07)
       this.pool('hall',i,p.at(x*1.5,0,d/2+5),10,12,.022)
     })

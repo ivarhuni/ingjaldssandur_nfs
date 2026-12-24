@@ -80,12 +80,11 @@ test('water pickup follows tyre travel at different frame rates and fades on sto
   assert.equal(slow.mist.instanceCount + slow.drops.instanceCount, 0)
   const { race, spray, drops, mist } = drive({ hz: 30 })
   const fast = drive({ hz: 120 })
-  for (const pool of [drops, mist]) {
-    assert.ok(pool.instanceCount > 0)
-    for (let i = 0; i < pool.instanceCount; i++) assert.ok(pool.getAttribute('shape').getW(i) < 0)
-  }
+  assert.ok(drops.instanceCount > 0)
+  for (let i = 0; i < drops.instanceCount; i++) assert.ok(drops.getAttribute('shape').getW(i) < 0)
   assert.ok(Math.abs(drops.instanceCount - fast.drops.instanceCount) <= 2)
-  assert.ok(Math.abs(mist.instanceCount - fast.mist.instanceCount) <= 2)
+  // The owner's word, 24 December 2026: no smear. Nothing hangs over the damp runway behind a car.
+  assert.equal(mist.instanceCount + fast.mist.instanceCount, 0)
   for (let i = 0; i < drops.instanceCount; i++) {
     const up = drops.getAttribute('shape').getY(i)
     assert.ok(drops.getAttribute('motion').getW(i) <= up / 4.905 + 1e-6)
@@ -118,12 +117,10 @@ test('Road 624 keeps grit on the correct grade at launch, across Áin and on the
 
 test('wet spray picks up brake light and a following beam independently', () => {
   const running = drive(), braking = drive({ brake: true }), lit = drive({ follower: true })
-  for (const kind of ['mist', 'drops'] as const) {
-    const base = running[kind].getAttribute('shade')
-    assert.ok(braking[kind].getAttribute('shade').getX(0) > base.getX(0))
-    assert.equal(base.getY(0), 0)
-    assert.ok(lit[kind].getAttribute('shade').getY(0) > 0)
-  }
+  const base = running.drops.getAttribute('shade')
+  assert.ok(braking.drops.getAttribute('shade').getX(0) > base.getX(0))
+  assert.equal(base.getY(0), 0)
+  assert.ok(lit.drops.getAttribute('shade').getY(0) > 0)
 })
 
 test('gravel stays loose and each rear tyre can cross the edge independently', () => {
@@ -136,7 +133,8 @@ test('gravel stays loose and each rear tyre can cross the edge independently', (
     }
     assert.ok(loose[kind].instanceCount > 0)
     assert.equal(wetCount(loose[kind]), 0)
-    assert.ok(wetCount(mixed[kind]) > 0 && wetCount(mixed[kind]) < mixed[kind].instanceCount)
+    assert.ok(mixed[kind].instanceCount > wetCount(mixed[kind]))
+    assert.equal(wetCount(mixed[kind]) > 0, kind === 'drops')
   }
 })
 

@@ -36,6 +36,8 @@ export class Baker {
     const m=new Make();m.add(new T.CircleGeometry(.0425,26),[0,0,0],{tone:0xe9eff0,rough:.55,stuff:'plain'})
     for(const s of [-1,1]){const d=m.mesh(light.paint(),'Gummi · steam on a lens');d.position.set(s*.0519,-.003,.0115);d.rotation.x=-.1;d.visible=false;this.figure.joint('sway').add(d);this.mist.push(d)}
   }
+  /** He stands there from now on. Only while the lens looks the other way. */
+  put(x:number,z:number,yaw:number) { Object.assign(this.stand,{x,z,yaw});Object.assign(this.now,{x,z,yaw}) }
   act(what:Gesture,seconds=1.2,more:Partial<Act>={}) {
     this.acts=this.acts.filter(a=>a.t+(a.dur??1e9)+.6>this.clock&&a.do!==what)
     this.acts.push({do:what,t:this.clock,dur:seconds,...more})

@@ -10,10 +10,8 @@ import { stock as s } from './item-models/paints'
 import { coated, skin, type MountFit } from './item-models'
 import type { ItemEvent, ItemKind, ItemState } from './race-items'
 import { activeGraphics } from './graphics'
-import { Slipstream } from './slipstream'
 
-const ice=0x5de8ee, mint=0x64ff99, butter=0xffce51, white=0xfff8dd
-const z=new T.Vector3(0,0,1)
+const mint=0x64ff99, butter=0xffce51, white=0xfff8dd
 const body=new T.IcosahedronGeometry(1,1)
 // A baked sky key gives the little streaks rounded shoulders
 // without adding a light, texture or draw per racer.
@@ -75,20 +73,13 @@ export class StyleFx {
   private readonly pose=new T.Matrix4()
   private readonly matrix=new T.Matrix4()
   private readonly at=new T.Vector3()
-  private readonly dir=new T.Vector3()
   private readonly scale=new T.Vector3()
   private readonly angles=new T.Euler()
   private readonly turn=new T.Quaternion()
   private readonly tint=new T.Color()
-  private readonly air?:Slipstream
-  private time=0
 
   constructor(cars:number) {
-    if(activeGraphics().particles==='high'){
-      this.air=new Slipstream(cars)
-      this.root.add(this.air.mesh)
-    }
-    this.root.name='Hitch, glove and slipstream'
+    this.root.name='Hitch and glove'
     this.mine=new InstancedModel('mineDrop',cars,'Hitch mine',this.root)
     this.rocket=new InstancedModel('rocket',cars*2,'Hitch rocket',this.root)
     this.seeker=new InstancedModel('seeker',cars*2,'Hitch seeker',this.root)
@@ -124,7 +115,6 @@ export class StyleFx {
   begin() {
     this.rocket.reset(); this.mine.reset(); this.seeker.reset()
     for(const mesh of this.pools)mesh.count=0
-    this.air?.begin()
     this.root.visible=false
   }
 
@@ -149,9 +139,8 @@ export class StyleFx {
     else (kind==='homing'?this.seeker:this.rocket).add(this.place(x,y,z,k,k,k,pitch,yaw))
   }
 
-  car(root:T.Object3D,fit:MountFit,state:ItemState,leader:T.Object3D|undefined,glove:{ready:boolean,eta:number}|undefined,
+  car(root:T.Object3D,fit:MountFit,state:ItemState,glove:{ready:boolean,eta:number}|undefined,
     steer:number,events:readonly ItemEvent[],index:number,time:number) {
-    this.time=time
     if(!root.visible)return
     this.pose.compose(root.position,root.quaternion,root.scale)
     const [,h,tail]=fit.tail, front=state.rack[0]
@@ -184,31 +173,6 @@ export class StyleFx {
         const u=(time*6+i*.273)%1
         this.place(sway+Math.sin(i*4)*u,.08+.28*Math.sin(Math.PI*u),tail+length+u*.9,.03,.025,.22*(1-u))
         this.put(this.marks,i%2?butter:white)
-      }
-    }
-    if(leader && state.sog>0){
-      // Six lines made from moving dashes, from the leader's rear to our
-      // front wings. Run in world space so they follow a corner.
-      this.dir.subVectors(root.position,leader.position)
-      const gap=this.dir.length()
-      if(gap>4 && gap<40 && this.air){
-        this.air.add(leader,root,Math.min(1,.35+.75*state.sog))
-        this.root.visible=true
-      }else if(gap>4 && gap<40){
-        this.dir.divideScalar(gap)
-        this.turn.setFromUnitVectors(z,this.dir)
-        for(let i=0;i<6;i++){
-          const u=(time*1.85+i*.351)%1, side=i%2?1:-1
-          this.at.set(side*(1.08+u+.18*(i>>1)),.49+.33*(i>>1),0).applyQuaternion(root.quaternion)
-            .add(leader.position).addScaledVector(this.dir,2+(gap-1.5)*u)
-          const r=(.042+.055*state.sog)*(.55+.45*Math.sin(u*Math.PI))
-          const span=Math.min(1.9,(gap-3)*.18)*(.62+.5*state.sog)
-          this.matrix.compose(this.at,this.turn,this.scale.set(r,r,span))
-          this.put(this.marks,ice)
-          this.at.addScaledVector(this.dir,span*.72)
-          this.matrix.compose(this.at,this.turn,this.scale.set(r*.92,r*.92,span*.35))
-          this.put(this.marks,white)
-        }
       }
     }
     if(glove) {
@@ -244,7 +208,6 @@ export class StyleFx {
   }
 
   end(prime:boolean) {
-    this.air?.end(this.time,prime)
     for(const mesh of this.pools){
       if(prime && !mesh.count){
         this.matrix.makeTranslation(0,-9999,0)

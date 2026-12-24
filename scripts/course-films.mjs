@@ -40,7 +40,7 @@ try {
     await page.route('**/film.html', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><style>body{margin:0;background:#000}#scene{position:fixed;inset:0}</style><body><div id="scene"></div><script type="module" src="/scripts/menu-renders/courses.ts"></script></body>' }))
     await page.goto(server.resolvedUrls.local[0] + 'film.html')
     await page.waitForFunction(() => window.ready, undefined, { timeout: 60000 })
-    const frames = await page.evaluate(shot => window.film(shot), { id, kind, seconds, rate, light: look.light, winter: look.winter, at: look.at, tip: look.tip, car: look.car })
+    const frames = await page.evaluate(shot => window.film(shot), { id, kind, seconds, rate, light: look.light, winter: look.winter, at: look.at, car: look.car })
     const shoot = async i => { await page.evaluate(i => window.paint(i), i); return page.screenshot({ type: 'jpeg', quality: 96 }) }
     const cover = async (picture, name, w) => {
       const data = await page.evaluate(async ([data, w]) => {

@@ -81,6 +81,7 @@ export class ValleyDrive implements FieldMode {
   private closed=false
   private travelled=0
   private stood=0
+  private greeted=false
   private untouched=0
   get metres() {return this.travelled}
   constructor(private readonly ctx:FieldContext,target:AtlasId,from:AtlasId|undefined,done:readonly AtlasId[],
@@ -119,7 +120,9 @@ export class ValleyDrive implements FieldMode {
     this.hud.update(dt,run)
     // The visit starts by itself: nothing waits for a key.
     if(route.nearby===route.goal && Math.abs(run.speed)<1) {
-      if(!this.stood)success(this.ctx)
+      // Once a drive, however often he lets go and rolls on.
+      if(!this.greeted)success(this.ctx)
+      this.greeted=true
       this.stood+=dt
       if(this.stood>=settle)this.advance()
     } else this.stood=0

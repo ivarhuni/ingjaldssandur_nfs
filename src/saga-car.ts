@@ -1,7 +1,7 @@
-import { isMission, sagaMissions, type SagaMission, type SagaStep } from './saga-chapters'
+import { isMission, sagaMissions, tenthPage, type SagaMission, type SagaStep } from './saga-chapters'
 
 export const lampKey='sandur.saga.lamps.v1'
-export const lampOrder=sagaMissions.filter(isMission)
+export const lampOrder:readonly SagaMission[]=[...sagaMissions.filter(isMission),tenthPage]
 export type DressStage=0|1|2|3|4
 export const dressStage=(lamps:number):DressStage=>lamps>=24?4:lamps>=18?3:lamps>=12?2:lamps>=6?1:0
 

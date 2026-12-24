@@ -1,0 +1,20 @@
+{
+  "bread-blow": {
+    "speaker": "gummi",
+    "text": "Blásið í eldinn!",
+    "duration": 0.834,
+    "file": "bread-blow.mp3"
+  },
+  "bread-give": {
+    "speaker": "gummi",
+    "text": "Heitt brauð handa þér, Adda Langamma!",
+    "duration": 1.952,
+    "file": "bread-give.mp3"
+  },
+  "bread-mould": {
+    "speaker": "gummi",
+    "text": "Veljið mót og skellið!",
+    "duration": 1.273,
+    "file": "bread-mould.mp3"
+  }
+}

@@ -30,7 +30,7 @@ The [course notes](../docs/tracks.md), [place names](../docs/geography.md), [ele
 
 ## Sound
 
-The original instrumental *Northbound / Fracture* runs for 112 bars at 120 BPM. A three-note phrase passes between felt hammers, bowed strings and driven guitars. It opens up at the shore and returns over the final title. Read the [cue sheet](../scripts/trailer/fjord-score/cues.csv).
+The original instrumental *Northbound / Fracture* runs for 112 bars at 120 BPM. A three-note phrase passes between felt hammers, bowed strings and driven guitars. It opens up at the shore and returns over the final title. The cue sheet is `scripts/trailer/fjord-score/cues.csv` in the history (see [Rebuild](#rebuild)).
 
 The engine, shift, tyre, bridge and weather sounds follow the game simulation. Rival revs use speed and gear estimates. A separate mix follows each camera and carries the sound across cuts. The bridge joints briefly take over from the beat during the final crossing.
 
@@ -69,8 +69,8 @@ The masters read −14.0 to −14.3 LUFS with true peaks of −1.6 dBTP or lower
 
 ## Rebuild
 
-The original [film sources](../scripts/trailer) can recreate the edit from the historical game revision.
+The film is retired and neither the repository nor the website carries it, so its sources left the tree on 24 December 2026. Commit `fc2f8ee2` is the last one that has them: `git archive fc2f8ee2 scripts/trailer | tar -x` brings back `scripts/trailer`. They recreate the edit from the historical game revision. `rebuild.zsh` stops when `package-lock.json` differs from the one of that revision, as it does today, so run it in a checkout of that time.
 
 Run `zsh scripts/trailer/rebuild.zsh` from a full Git checkout on macOS with the locked npm dependencies installed. The original capture used Node 25, an installed Chrome with WebGL 2 and WebCodecs H.264 support, Xcode with C++20, Python 3.11 or newer, FFmpeg with libx264 and ffprobe. The script extracts the filmed game from local Git, links the existing dependencies and writes to a fresh directory beneath `.studio`. Its final line gives the new release folder. Existing releases stay untouched. Browser and codec versions can affect the encoded bytes.
 
-Use `zsh scripts/trailer/rebuild.zsh --plan-only` for a lighter run. It recreates the edit list, camera poses and stereo score. The full rebuild runs [the audit](../scripts/trailer/audit.py) on both local movies.
+Use `zsh scripts/trailer/rebuild.zsh --plan-only` for a lighter run. It recreates the edit list, camera poses and stereo score. The full rebuild runs `scripts/trailer/audit.py` on both local movies.

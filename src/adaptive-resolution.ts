@@ -28,8 +28,6 @@ export const menuRefresh = new MenuRefresh()
 // starts a fresh controller when building a landscape or changing settings.
 export class AdaptiveResolution {
   scale = 1
-  shutterLimited = false
-  private triedShutter = false
   private frames = 0
   private elapsed = 0
   private longest = 0
@@ -93,15 +91,9 @@ export class AdaptiveResolution {
       if(!this.holdUp && this.scale<1) {
         this.probe = {scale:this.scale, fps}
         this.scale = Math.min(1,this.scale*1.12)
-      } else if(this.scale===1 && this.shutterLimited && !this.triedShutter) {
-        // Give full resolution three good windows of its own before adding
-        // blur. If it slows us down again, leave it off for this event.
-        this.shutterLimited = false
-        this.triedShutter = true
       }
     }
     if(this.scale===previous) return false
-    this.shutterLimited = true
     this.restart()
     return true
   }

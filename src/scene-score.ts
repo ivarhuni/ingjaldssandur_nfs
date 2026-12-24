@@ -179,9 +179,10 @@ export const stings = {
     const s = new Strip(seconds + 1.2), step = seconds / (notes.length + .8)
     const under:Record<number, readonly number[]> = {67:[55, 59, 62], 71:[55, 59, 62], 74:[50, 57, 62], 76:[48, 55, 64]}
     for (const [i, note] of notes.entries()) {
-      if (i % 2 === 0) strum(s, i * step, under[note] ?? [55, 59, 62], .22)
+      // The hand lies on the strings of the chord: one of them is in every chord, and it would sing on under the whole song.
+      if (i % 2 === 0) strum(s, i * step, under[note] ?? [55, 59, 62], .22, .55)
       strum(s, i * step + .035, [note], .46)
-      if (i % 2) strum(s, i * step + step * .5, (under[note] ?? [55, 59, 62]).slice(1), .12)
+      if (i % 2) strum(s, i * step + step * .5, (under[note] ?? [55, 59, 62]).slice(1), .12, .55)
     }
     return s
   }},
@@ -197,10 +198,10 @@ export const stings = {
   }},
 } satisfies Record<string, Recipe>
 
-function strum(s:Strip, t:number, notes:readonly number[], gain:number) {
+function strum(s:Strip, t:number, notes:readonly number[], gain:number, long = 1.5) {
   for (const [i, note] of notes.entries()) {
-    pluck(s, t + i * .014, midi(note), gain, {ring:2.1, bright:.8, seed:note, pick:.23})
-    pluck(s, t + i * .014 + .003, midi(note) * 1.0025, gain * .45, {ring:1.8, bright:.7, seed:note + 1, pick:.31})
+    pluck(s, t + i * .014, midi(note), gain, {ring:long, bright:.45, seed:note, pick:.23})
+    pluck(s, t + i * .014 + .003, midi(note) * 1.0025, gain * .45, {ring:long - .2, bright:.4, seed:note + 1, pick:.31})
   }
   ring(s, t, [[104, .5, .12], [203, .4, .09], [398, .2, .05]], gain * .12)
 }

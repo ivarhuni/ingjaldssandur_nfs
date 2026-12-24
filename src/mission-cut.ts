@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from 'three'
 import { makeView, viewTurn, type Ground, type View } from './cutscene-camera'
-import { overHouses, type HouseGap } from './mission-ground'
+import { overHouses, ridge, type HouseGap } from './mission-ground'
 import { wipeSeconds, type LensTheatre, type Wipe } from './mission-lens'
 
 // Whoever holds the lens. A mission says every frame which view play has; this
@@ -10,7 +10,7 @@ import { wipeSeconds, type LensTheatre, type Wipe } from './mission-lens'
 
 export type V3=readonly [x:number,y:number,z:number]
 /** Where something stands. yaw is the game's own: 0 faces north (-z) and grows clockwise. */
-export interface Stand {x:number,z:number,yaw:number,y?:number}
+export interface Stand {x:number,z:number,yaw:number,y?:number,/** The lens stays with them after the dance: no flight over the place. */near?:boolean}
 type Spot=V3|(()=>{x:number,y:number,z:number})
 export interface Look {
   /** In the valley: x, metres above the ground there, z. With `on`: right of it, above it and ahead of it. A function gives a place as it is. */
@@ -96,8 +96,6 @@ export class MissionCut {
   readonly asked=makeView()
   /** The last picture came from a film that cuts inside itself (CutscenePlayer). */
   filming=false
-  /** The celebration has the lens: however far off play still stands, that is no change of place. */
-  resting=false
   private filmed_=false
   private readonly seen=makeView()
   private readonly next=makeView()
@@ -107,7 +105,7 @@ export class MissionCut {
   private started=false
   private lastDriver?:unknown
   private running?:Running
-  private travel?:{t:number,secs:number,lift:number,held:boolean,after?:()=>void}
+  private travel?:{t:number,secs:number,lift:number,held:boolean,after?:()=>void,/** The short way down out of the sky. */ down?:boolean}
   private change?:{run?:()=>void|Promise<void>,after?:()=>void,done:boolean,held:boolean}
   private coming?:{t:number,secs:number,path?:CatmullRomCurve3,aim:Vector3}
   private pressed=0
@@ -127,8 +125,6 @@ export class MissionCut {
   get holding() {return !!this.running||!!this.coming||!!this.travel?.held||!!this.change?.held}
   get filmed() {return !!this.running||!!this.coming}
   get busy() {return this.holding||!!this.travel||!!this.house.theatre?.running}
-  /** 0 to 1 while a press leaves the film. */
-  get leaving() {return this.filmed?clamp(this.pressed/holdToLeave):0}
 
   /** The first seconds of a mission: down from the sky to where play stands. */
   arrive(secs=5.2) {this.coming={t:0,secs,aim:new Vector3()};this.down=true}
@@ -175,6 +171,7 @@ export class MissionCut {
       // Straight down from wherever the lens is by now.
       this.coming=undefined
       this.fly(undefined,true)
+      this.travel!.down=true
       return
     }
     if(!running||running.landing!==undefined)return
@@ -331,20 +328,22 @@ export class MissionCut {
       }
       const u=clamp(travel.t/travel.secs)
       this.sweep(from,asked,glide(u),out,u,travel.lift)
+      // Down there somebody stands: they stay in the picture all the way.
+      if(travel.down)out.aim.lerpVectors(from.aim,asked.aim,glide(u))
       return this.lift(out)
     }
     // Nobody announced anything. Does the view jump all the same?
-    const jumped=!this.resting&&!film&&!this.filmed_&&this.jumps(asked,dt)
-    const cutIn=!this.resting&&film!==this.filmed_&&this.jumps(asked,dt)
+    const jumped=!film&&!this.filmed_&&this.jumps(asked,dt)
+    const cutIn=film!==this.filmed_&&this.jumps(asked,dt)
     this.filmed_=film
     if((jumped||cutIn)&&!this.house.theatre?.running&&!this.change) {
-      const far=this.seen.eye.distanceTo(eye)
-      if(far<46&&!cutIn&&(driver===this.lastDriver||far<16)) {
+      const far=this.seen.eye.distanceTo(eye), hide=this.house.pick?.()
+      if(!hide&&far<46&&!cutIn&&(driver===this.lastDriver||far<16)) {
         this.fly()
         this.lastDriver=driver
         return this.view(eye,aim,fov,0,driver)
       }
-      this.wipe(this.house.pick?.()??this.house.wipes[this.turnOf%this.house.wipes.length])
+      this.wipe(hide??this.house.wipes[this.turnOf%this.house.wipes.length])
     }
     this.lastDriver=driver
     return copy(asked,out)
@@ -379,17 +378,32 @@ export class MissionCut {
     }
     return out
   }
+  /** Whether a way down keeps off every roof and wall. */
+  private clears(path:CatmullRomCurve3) {
+    const {gap}=this.house, p=this.a
+    if(gap)for(let i=0;i<60;i++) {
+      path.getPoint(i/60,p)
+      if(gap(p.x,p.z)<1.2&&p.y<this.ground(p.x,p.z)+ridge)return false
+    }
+    return true
+  }
   // Out of the sky: over the valley, in a bend, and down behind whoever is there.
   private fall(coming:{t:number,secs:number,path?:CatmullRomCurve3,aim:Vector3}) {
     const {asked,out,ground}=this, {eye,aim,fov}=asked
     const dx=aim.x-eye.x, dz=aim.z-eye.z, d=Math.hypot(dx,dz)||1, fx=dx/d, fz=dz/d
     if(!coming.path) {
-      const at=(back:number,side:number,up:number)=>{
-        const x=eye.x-fx*back-fz*side, z=eye.z-fz*back+fx*side
-        return new Vector3(x,Math.max(ground(x,z)+up*.5,ground(eye.x,eye.z)+up),z)
+      const way=(turn:number,side:number)=>{
+        const c=Math.cos(turn), s=Math.sin(turn), gx=fx*c-fz*s, gz=fz*c+fx*s
+        const at=(back:number,side:number,up:number)=>{
+          const x=eye.x-gx*back-gz*side, z=eye.z-gz*back+gx*side
+          return new Vector3(x,Math.max(ground(x,z)+up*.5,ground(eye.x,eye.z)+up),z)
+        }
+        return new CatmullRomCurve3([at(175,side*96,78),at(112,side*66,52),at(52,side*30,24),at(16,side*8,8),new Vector3().copy(eye)],false,'centripetal')
       }
-      const side=(eye.x*7+eye.z*3)%2>0?1:-1
-      coming.path=new CatmullRomCurve3([at(175,side*96,78),at(112,side*66,52),at(52,side*30,24),at(16,side*8,8),new Vector3().copy(eye)],false,'centripetal')
+      // With a house at its back the lens comes down from further round, never through the roof.
+      const side=(eye.x*7+eye.z*3)%2>0?1:-1, ways=[0,.45,.9,1.35,1.8].flatMap(a=>[[a*side,side],[-a*side,side],[a*side,-side],[-a*side,-side]] as const)
+      const free=ways.find(([turn,side])=>this.clears(way(turn,side)))??ways[0]
+      coming.path=way(...free)
       coming.aim.set(eye.x+fx*(d+18),ground(eye.x+fx*(d+18),eye.z+fz*(d+18))+4,eye.z+fz*(d+18))
     }
     const raw=clamp(coming.t/coming.secs), u=1-(1-raw)**2.1*(1+.5*raw), {points}=coming.path
@@ -399,7 +413,8 @@ export class MissionCut {
     out.fov=MathUtils.lerp(52,fov,eases.soft(raw))
     return this.lift(out)
   }
-  /** The view of the last picture, for a mission that sorts what it draws by distance. */
+  /** The view of the last picture. Motocross and the birthday cake let their own lens go along with it at the end
+   *  (they know the kit through src/missions/motokross/frame.ts). */
   get last():Readonly<View> {return this.seen}
   /** What was drawn in the end, for the next jump to be measured from. */
   shown(view:View) {

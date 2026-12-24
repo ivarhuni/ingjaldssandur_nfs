@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { FieldContext } from './field'
+import { hand } from './kit-sign'
 
 // Help without words. A mission says what is to be done now: which key, and
 // with what. At once the key stands low in the middle. After six seconds the
@@ -78,7 +79,7 @@ export class MissionGuide {
     this.sign.className='kit-sign'
     this.sign.hidden=true
     this.sign.setAttribute('aria-hidden','true')
-    this.sign.innerHTML='<kbd></kbd><svg viewBox="0 0 64 64"><path d="M24 58q-9-8-14-20q-1-5 4-5l8 7V13q0-5 5-5t5 5v16q6-3 9 1q6-2 8 3q6-1 7 5v8q0 8-5 13Z"/></svg>'
+    this.sign.innerHTML='<kbd></kbd>'+hand
     this.cap=this.sign.querySelector('kbd')!
     layer.append(this.sign)
   }

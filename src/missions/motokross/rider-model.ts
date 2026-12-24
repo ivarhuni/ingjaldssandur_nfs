@@ -16,7 +16,7 @@ export interface Body {
 }
 export const grown: Body = { hip: [.095, .90, 0], knee: .485, ankle: .10, waist: 1.03, neck: 1.50, shoulder: [.185, 1.425, 0], upper: .275, lower: .25, skull: 1, girth: 1 }
 export const small: Body = { hip: [.064, .53, 0], knee: .295, ankle: .068, waist: .615, neck: .905, shoulder: [.116, .855, 0], upper: .158, lower: .145, skull: .90, girth: .67 }
-export type Crown = 'puffin' | 'cap' | 'ram' | 'comb' | 'cod' | 'cow' | 'crown' | 'bucket' | 'prop' | 'mohawk'
+export type Crown = 'puffin' | 'cap' | 'ram' | 'comb' | 'cow' | 'crown'
 
 const jersey = look(0xffffff, .82, 0, 1), panel = look(0xffffff, .78, 0, 2), cream = look(0xe9e6dd, .8), dark = look(0x15171c, .8), rubber = look(0x101114, .7), shell = look(0xffffff, .16, 0, 1), stripe = look(0xffffff, .16, 0, 2), plate = look(0xf0f1ef, .34), black = look(0x121317, .4), steel = look(0xaab0b6, .3, .9), glass = look(0x3b1c08, .07, .9), leather = look(0xd8d5cc, .5)
 const index = (j: Joint) => joints.indexOf(j)
@@ -157,10 +157,6 @@ function helmet(g: Solid, b: Body, crown: Crown) {
     for (let i = 0; i < 6; i++) { const q = .62 + i * .36; g.ball(look(0xd9281e, .45), [0, y0 + (.150 + .020) * k * Math.sin(q), (.158 + .020) * k * Math.cos(q)], [.014 * k, .044 * k, .036 * k], 10, 7) }
     for (const s of [-1, 1]) g.ball(look(0xd9281e, .45), [s * .022 * k, y0 - .165 * k, .175 * k], [.018 * k, .042 * k, .014 * k], 8, 6)
   }
-  if (crown === 'cod') {
-    g.sheet(look(0x7f8f6e, .3), 12, 6, (u, v) => { const q = .75 + 1.75 * u, r = .150 + (.018 + .085 * Math.sin(Math.min(1, u * 1.3) * Math.PI) * (.85 + .15 * Math.cos(u * 40))) * v; return [.004 * k, y0 + r * k * Math.sin(q), (r + .008) * k * Math.cos(q)] }, .008 * k)
-    for (const s of [-1, 1]) g.sheet(look(0x7f8f6e, .3), 6, 5, (u, v) => { const o = .10 * v; return [s * (.138 + o) * k, y0 + (-.02 + .09 * (u - .5) * (1 + 1.2 * v) + .04 * v) * k, (-.02 - .08 * v) * k] }, .006 * k)
-  }
   if (crown === 'cow') for (const s of [-1, 1]) {
     g.tube(look(0xe9e2cf, .4), [[s * .105 * k, y0 + .105 * k, 0], [s * .185 * k, y0 + .140 * k, .01 * k], [s * .205 * k, y0 + .225 * k, .03 * k]], t => [(.024 - .020 * t) * k, (.024 - .020 * t) * k], { sides: 9, steps: 10 })
     g.at(m.makeTranslation(s * .165 * k, y0 + .055 * k, -.02 * k).multiply(new T.Matrix4().makeRotationZ(-s * .35)), () => g.ball(look(0x2a211d, .8), [0, 0, 0], [.052 * k, .026 * k, .016 * k], 10, 6))
@@ -171,13 +167,6 @@ function helmet(g: Solid, b: Body, crown: Crown) {
     g.grid(gold, 40, 3, (u, v) => { const r = (.108 + .018 * v) * k, h = .118 + (v === 1 ? .055 + .040 * Math.max(0, Math.cos(u * tau * 5)) : v * .055); return [r * Math.sin(u * tau), y0 + h * k, r * Math.cos(u * tau) * 1.1] }, { closed: true, flip: true })
     for (let i = 0; i < 5; i++) { const q = i / 5 * tau; g.ball(look([0xd9281e, 0x2a7de1, 0x25a55f][i % 3], .1, .2), [.128 * k * Math.sin(q), y0 + .152 * k, .141 * k * Math.cos(q)], [.014 * k, .014 * k, .014 * k], 8, 6) }
   }
-  if (crown === 'bucket') {
-    const tin = look(0xaeb6bb, .36, .85)
-    g.loft(tin, [[y0 + .080 * k, .152 * k, .164 * k], [y0 + .100 * k, .146 * k, .158 * k], [y0 + .285 * k, .108 * k, .116 * k]], { sides: 28, rows: 8 })
-    g.loft(tin, [[y0 + .283 * k, .108 * k, .116 * k], [y0 + .285 * k, .002, .002]], { sides: 28, rows: 1 })
-    g.tube(steel, Array.from({ length: 11 }, (_, i): V => { const q = i / 10 * Math.PI; return [.150 * k * Math.cos(q), y0 + (.105 - .145 * Math.sin(q)) * k, .115 * k * Math.sin(q) + .02 * k] }), .0045 * k, { sides: 6, steps: 20 })
-  }
-  if (crown === 'mohawk') for (let i = 0; i < 9; i++) { const q = .55 + i * .25; g.tube(stripe, [[0, y0 + .148 * k * Math.sin(q), .156 * k * Math.cos(q)], [0, y0 + .255 * k * Math.sin(q), .262 * k * Math.cos(q)]], t => [(.013 - .010 * t) * k, (.024 - .018 * t) * k], { sides: 6 }) }
 }
 
 /** Grandfather's cap. He will not ride without it, so it sits on top of the helmet. */

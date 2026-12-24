@@ -66,13 +66,10 @@ function badge(root:T.Group,action:FlightAction){
       for(const s of [-1,1])parts.bar(gold,.07,[-.57,d*.31,.21],[-.57+s*.19,d*.11,.21])
       break
     }
-    case 'gust':case 'streamer':
+    case 'streamer':
       for(let i=-1;i<=1;i++){
         const y=i*.33
-        if(action==='gust'){
-          const x=i?.19:.48
-          parts.pipe(i?aqua:ivory,.06,[[-.64,y,.16],[x,y,.16],[x+.15,y+.08,.16],[x+.11,y+.24,.16],[x-.055,y+.21,.16]])
-        }else parts.pipe([aqua,gold,0xff68ac][i+1],.086,[[-.68,y-.055,.17],[-.4,y+.074,.17],[.33,y-.067,.17],[.67,y+.052,.17]])
+        parts.pipe([aqua,gold,0xff68ac][i+1],.086,[[-.68,y-.055,.17],[-.4,y+.074,.17],[.33,y-.067,.17],[.67,y+.052,.17]])
       }
       break
     default:{

@@ -25,10 +25,6 @@ export function racingPanels(c:Canvas,car:Car,tune:Tune,number:string,accent:str
     c.fillStyle=tint
     c.fill(new Path2D(data))
   }
-  function checker(x:number,y:number,w:number,h:number,cols:number,rows:number,tint:string) {
-    for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)
-      if((i+j)%2===0)fill(tint,x+i*w,y+j*h,w+.5,h+.5)
-  }
   function type(text:string,x:number,y:number,width:number,size:number,color:string,italic=false) {
     c.fillStyle=color
     c.textAlign='center'

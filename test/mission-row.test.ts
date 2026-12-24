@@ -15,7 +15,7 @@ test('page two: right walks card by card and stops at the last, left at the firs
 test('no adventure climbs a scale of chimes, and no word is thrown over the hero',()=>{
   const src=new URL('../src/',import.meta.url), found:string[]=[]
   // The others join this list as their lanes come in.
-  const files=[...['kassabill','motokross','fjallaskutl','thvottur-brekka','thvottur-fjos'].flatMap(m=>readdirSync(new URL('missions/'+m+'/',src)).map(f=>'missions/'+m+'/'+f)),...readdirSync(src).filter(f=>/^mission-.*\.ts$/.test(f))].filter(f=>f.endsWith('.ts'))
+  const files=[...['kassabill','motokross','fjallaskutl','thvottur-brekka','thvottur-fjos','thvottur-hlada','dilkar'].flatMap(m=>readdirSync(new URL('missions/'+m+'/',src)).map(f=>'missions/'+m+'/'+f)),...readdirSync(src).filter(f=>/^mission-.*\.ts$/.test(f))].filter(f=>f.endsWith('.ts'))
   for(const f of files)for(const [i,line] of readFileSync(new URL(f,src),'utf8').split('\n').entries()) {
     for(const m of line.matchAll(/chime\??\.?\(([^;]*)/g))if(/\*|\+this\.|Math\.random/.test(m[1]))found.push(f+':'+(i+1))
     if(/\bshout\(|hud\.pop\(/.test(line))found.push(f+':'+(i+1))

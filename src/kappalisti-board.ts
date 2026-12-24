@@ -36,7 +36,7 @@ export const motorSketch=(n:Rung)=>{
 }
 const face=(id:string,x:number,y:number,size:number)=>driverPortrait(id).replace('<svg ',`<svg x="${x}" y="${y}" width="${size}" height="${size}" `)
 const row=(n:Rung,marks:Ladder,earned?:Rung)=>{
-  const colour=chalk[n], name=rivalName(n), pair=n===7
+  const name=rivalName(n), pair=n===7
   const racers=n===1?`<g transform="translate(25 16) scale(.94)">${motorSketch(1)}</g>`:
     ladder[n].drivers.map((id,i)=>face(id,pair?23+52*i:43,4,87)).join('')
   const cars=n===1?(marks[1]?familySketch:''):motorSketch(n)

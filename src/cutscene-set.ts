@@ -1,5 +1,5 @@
 import type { Group, Vector3 } from 'three'
-import type { ActorId, Cutscene, MarkId, Shot } from './cutscene'
+import type { Cutscene, MarkId, Shot } from './cutscene'
 import type { Pose, Stagehand } from './cutscene-camera'
 import type { FieldContext } from './field'
 import type { VehicleModel } from './types'
@@ -64,4 +64,3 @@ export function settle(model:VehicleModel,ground:(x:number,z:number)=>number,x:n
   return {x,y,z,yaw}
 }
 
-export const isVehicle=(id:MarkId|ActorId)=>id==='car'||id==='rival'

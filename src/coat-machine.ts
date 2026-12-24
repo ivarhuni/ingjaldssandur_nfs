@@ -12,7 +12,7 @@ export const belt = { long: 11.5, half: 1.42, high: .30 } as const
 const blue = 0x2f7fd6, green = 0x35a35a, pink = 0xff6f9f, orange = 0xff8a24
 const colours = [blue, yellow, red, green, pink, orange]
 export type PieceName = 'belt' | 'left post' | 'right post' | 'left drum' | 'right drum' | 'beam' | 'top drum' | 'arch'
-export interface Piece { name: PieceName, root: T.Group, home: T.Vector3, /** Where a hammer hits it. */ hit: T.Vector3, /** 0 lies about, 1 in place. */ fit: number, wobble: Spring, pop: Spring }
+export interface Piece { name: PieceName, root: T.Group }
 
 /** A drum with bristles: long ones, in stripes, round an oil drum. Its axis is y. */
 function drum(root: T.Group, tall: number, r: number, wide: number, material: T.Material) {
@@ -55,19 +55,17 @@ export class Machine {
   close = 0
   reach = 1
   low = 3.2
-  /** Metres it shakes about: it is in trouble. */
-  mad = 0
   private readonly brush: Brush = newBrush()
   constructor() {
-    const { root } = this, material = paint(), piece = (name: PieceName, x: number, y: number, z: number, hit: [number, number, number]) => {
+    const { root } = this, material = paint(), piece = (name: PieceName, x: number, y: number, z: number) => {
       const g = pivot(root, name, x, y, z)
-      this.pieces.push({ name, root: g, home: g.position.clone(), hit: new T.Vector3(...hit), fit: 1, wobble: new Spring(0, 260, 7), pop: new Spring(1, 320, 12) })
+      this.pieces.push({ name, root: g })
       return g
     }
     root.name = 'Car wash of drums'
     const p = new Parts(), { long, half, high } = belt
     // ---- the hay conveyor
-    const frame = piece('belt', 0, 0, 0, [-2.4, .4, half + .1])
+    const frame = piece('belt', 0, 0, 0)
     for (const s of [-1, 1]) {
       p.box(green, [long, .20, .10], [0, high - .10, s * (half + .06)], .02); p.box(yellow, [long, .035, .104], [0, high - .06, s * (half + .062)], .008)
       for (let i = 0; i < 7; i++) p.box(dark, [.12, high - .06, .10], [-long / 2 + .5 + i * (long - 1) / 6, (high - .06) / 2, s * (half + .06)], .01)
@@ -84,26 +82,26 @@ export class Machine {
     frame.add(this.slats)
     // ---- posts out of fence and gate, with a hay fork's guard
     for (const s of [-1, 1]) {
-      const post = piece(s < 0 ? 'left post' : 'right post', 0, 0, s * 2.32, [.1, 1.5, 0])
+      const post = piece(s < 0 ? 'left post' : 'right post', 0, 0, s * 2.32)
       for (const x of [-.62, .62]) { p.bar(red, .055, [x, 0, 0], [x * .72, 3.42, 0], 12); p.add(dark, new T.CylinderGeometry(.13, .15, .05, 18).translate(x, .025, 0)) }
       for (const y of [.62, 1.5, 2.4]) p.bar(red, .035, [-.60 + y * .05, y, 0], [.60 - y * .05, y, 0], 10)
       p.box(ivory, [.74, .30, .03], [0, 2.0, s * .05], .02); p.box(blue, [.66, .05, .034], [0, 2.0, s * .052], .01); p.box(blue, [.60, .05, .034], [0, 2.08, s * .052], .01); p.box(blue, [.60, .05, .034], [0, 1.92, s * .052], .01)
       p.finish(post, 'Post', material)
     }
     for (const s of [-1, 1]) {
-      const g = piece(s < 0 ? 'left drum' : 'right drum', 0, 1.42, s * 1.72, [.3, .1, s * .2])
+      const g = piece(s < 0 ? 'left drum' : 'right drum', 0, 1.42, s * 1.72)
       this.drums.push({ root: g, ...drum(g, 2.05, .24, .62, material), way: s, side: s })
     }
-    const beam = piece('beam', 0, 3.44, 0, [0, .1, 1.9])
+    const beam = piece('beam', 0, 3.44, 0)
     p.box(red, [.36, .16, 4.9], [0, 0, 0], .03); p.box(yellow, [.364, .05, 4.9], [0, .02, 0], .01)
     p.box(dark, [.42, .34, .46], [0, .22, .9], .04); p.bar(steel, .05, [0, .42, .9], [0, .62, .9], 12); p.bar(dark, .035, [0, .60, .9], [.12, .74, .9], 10)
     for (let i = 0; i < 9; i++) p.oval(colours[i % 6], [.05, .07, .05], [.20, -.02, -2 + i * .5])
     p.finish(beam, 'Beam', material)
-    const top = piece('top drum', 0, 3.02, 0, [0, .1, 1.3]), lying = pivot(top, 'Lying', 0, 0, 0)
+    const top = piece('top drum', 0, 3.02, 0), lying = pivot(top, 'Lying', 0, 0, 0)
     lying.rotation.x = Math.PI / 2
     this.drums.push({ root: top, ...drum(lying, 2.7, .20, .56, material), way: 1, side: 0 })
     // ---- the arch: milking pipes with eight shower heads
-    const arch = piece('arch', 1.35, 0, 0, [0, 1.4, 2.0])
+    const arch = piece('arch', 1.35, 0, 0)
     p.pipe(steel, .035, [[0, 0, -2.05], [0, 1.6, -2.10], [0, 2.9, -1.75], [0, 3.28, 0], [0, 2.9, 1.75], [0, 1.6, 2.10], [0, 0, 2.05]], 60)
     for (const [y, z] of this.heads) { p.bar(0xd9a441, .028, [0, y, z], [0, y - .10 * Math.sign(y - .9) * (y > 2.6 ? 1 : 0), z * .94], 10, .062) }
     p.finish(arch, 'Shower arch', material)
@@ -121,6 +119,8 @@ export class Machine {
   /** The shower heads on the arch, in the arch's own height and depth. */
   readonly heads: readonly (readonly [number, number])[] = [[.8, -2.06], [1.6, -2.10], [2.45, -1.95], [3.16, -.9], [3.16, .9], [2.45, 1.95], [1.6, 2.10], [.8, 2.06]]
   push() { this.press.v = -3.2 }
+  /** Somebody keeps the button down. */
+  held = false
   /** What the drums touch now, in the world: everything between x - r and x + r. */
   slab(r = .62): Brush {
     const b = this.brush, { root, m } = this
@@ -146,16 +146,11 @@ export class Machine {
       d.hair.scale.set(out, 1 + .10 * (1 - out), out)
     }
     for (const q of this.pieces) {
-      const w = q.wobble.to(0, dt), s = q.pop.to(1, dt), drum = q.name.endsWith('drum')
-      if (q.fit < 1) continue
-      q.root.position.copy(q.home)
       if (q.name === 'left drum') q.root.position.z = -1.72 + (1.72 - this.reach - .42) * this.close
       if (q.name === 'right drum') q.root.position.z = 1.72 - (1.72 - this.reach - .42) * this.close
       if (q.name === 'top drum') q.root.position.y = this.low
-      q.root.rotation.set(0, 0, w * .25 + (drum ? .03 * this.mad * Math.sin(this.turn * 3 + q.home.z) : 0)); q.root.scale.setScalar(s)
     }
-    this.knob.position.y = .94 + .06 * Math.max(-1, this.press.to(0, dt))
-    root.rotation.z = .012 * this.mad * Math.sin(this.turn * 2.3); root.rotation.x = .010 * this.mad * Math.sin(this.turn * 3.1)
+    this.knob.position.y = .94 + .06 * Math.max(-1, this.press.to(this.held ? -.6 : 0, dt))
   }
   dispose() { this.root.traverse(o => { if (o instanceof T.Mesh) { o.geometry.dispose(); (o.material as T.Material).dispose() } }); this.slats.dispose(); this.root.removeFromParent() }
 }

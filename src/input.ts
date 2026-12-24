@@ -486,6 +486,8 @@ export class Inputs {
   persisted = true
   canSplitJoyCons = false
   private pressed = new Set<string>()
+  /** Every key a hand is on, also the ones a menu has put aside. */
+  private down = new Set<string>()
   private throttleKey = ''
   private localKeys?: LocalKeys
   private repeatable = new Set<string>()
@@ -740,8 +742,14 @@ export class Inputs {
   /** What is printed on the button a standard pad has in this place. */
   placeLabel(index: number) {
     const {controller: pad} = this
+    if (pad?.joy && pad.joy !== 'pair') return buttonName(joyButtons[pad.joy][index] ?? '')
     const family = pad?.label.startsWith('Dual') ? 'sony' : pad?.joy || pad?.label.startsWith('Switch') ? 'switch' : 'other'
-    return gamepadNames[family][index] ?? ''
+    return buttonName(gamepadNames[family][index] ?? '')
+  }
+  /** The stick itself, to be pushed and not clicked. Half a Joy-Con has one. */
+  stickLabel(side: 'left'|'right') {
+    if (this.singleJoyCon) return side==='left' ? tr('Stick','Pinni') : ''
+    return buttonName(side==='left' ? sticks[0] : sticks[2]).slice(0,-2)
   }
 
   get driveProfile(): Profile {
@@ -848,6 +856,12 @@ export class Inputs {
         const a = this.config.keyboard[key]
         if (a !== 'left' && a !== 'right' && !continuous(a)) this.pressed.delete(key)
       }
+      // The gas held since the finish line, all through the result page, is
+      // held on the next road too: a key that is down sends no new press.
+      for (const key of this.down) {
+        const a = this.config.keyboard[key]
+        if (a === 'left' || a === 'right' || a && continuous(a)) this.pressed.add(key)
+      }
     } else {
       this.pressed.clear()
       this.driving.clear()
@@ -864,11 +878,13 @@ export class Inputs {
 
   private blur = () => {
     this.cancel()
+    this.down.clear()
     this.clear()
     this.ignoreEdges = true
   }
 
   private keyUp = (e: KeyboardEvent) => {
+    this.down.delete(e.code)
     this.pressed.delete(e.code)
     this.repeatable.delete(e.code)
   }
@@ -896,6 +912,7 @@ export class Inputs {
     // Prevent a native button click on Space even after unbinding handbrake.
     if (!action && !nav && !camera && !this.capture && key !== 'Space' && !reserved) return
     e.preventDefault()
+    this.down.add(key)
     if (this.capture) {
       if (e.repeat) return
       if (key === 'Escape' || key === 'Backspace') this.cancel()
@@ -1141,6 +1158,8 @@ export class Inputs {
       // Half a Joy-Con has nothing but its stick to choose with.
       const direction=this.flying==='camera' || this.flying && !(d.joy && d.joy!=='pair') ? undefined : stickDirection(d)
       if (direction && !blocked?.has(direction)) merge(direction,1,d.label)
+      // A camera is flown with sticks a race has no use for. A push takes it over, a stick that rests badly does not.
+      if (this.flying==='camera' && d.standard && !wheelAdapter(d.id) && [0,1,2,3].some(i=>Math.abs(d.axes[i]??0)>.3)) active=d.label
     }
     // Polling continues while a chapter loads. A held button must not reclaim
     // the driver's seat between the menu click and seat assignment.

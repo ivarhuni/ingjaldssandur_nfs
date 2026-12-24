@@ -229,6 +229,7 @@ class ElementStub extends EventTarget {
   toggleAttribute() {}
   append() {}
   appendChild() {}
+  replaceChildren() {}
   remove() {}
 }
 // Every 2D-context call is a no-op; a measure returns a width.

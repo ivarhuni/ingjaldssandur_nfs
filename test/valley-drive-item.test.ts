@@ -24,10 +24,10 @@ const mazda=cars.find(c=>c.id==='cx30')!
 
 // The real drive with its scene and HUD swapped for the free-roam rides,
 // leaving out WebGL and the document.
-function begin(to:AtlasId,from?:AtlasId) {
+function begin(to:AtlasId,from?:AtlasId,chime=(_hz:number)=>{}) {
   let rides:RoamRides|undefined
   const ctx={root:new Group(),track:road624,car:mazda,ground:drivingSurface(road624),
-    tune:makeTune,driverHero:()=>'aron',prepareVehicle:()=>{},chime:()=>{}} as unknown as FieldContext
+    tune:makeTune,driverHero:()=>'aron',prepareVehicle:()=>{},chime} as unknown as FieldContext
   const arrivals:string[]=[]
   const drive=new ValleyDrive(ctx,to,from,[],id=>arrivals.push(id),{
     roam:roamCtx=>{
@@ -73,6 +73,24 @@ test('whoever only holds the throttle is in the visit, once, without another key
     for(let i=0;i<120;i++)drive.update(1/30,input)
     assert.deepEqual(arrivals,['bakery'],'after '+t)
   }
+})
+
+test('an arrival sounds once, however often he lets go of the throttle and rolls on',t=>{
+  let clock=1e6
+  const notes:number[]=[]
+  t.mock.method(performance,'now',()=>clock)
+  t.mock.timers.enable({apis:['setTimeout']})
+  const {drive,run,arrivals}=begin('bakery',undefined,hz=>notes.push(hz)),go=(input:Drive)=>{drive.update(1/30,input);clock+=1000/30;t.mock.timers.tick(34)}
+  while(!drive.route.nearby)go({...idle,throttle:1})
+  let stops=0
+  for(let press=0;press<4&&!arrivals.length;press++) {
+    for(let i=0;i<150&&Math.abs(run().speed)>=.6;i++)go(idle)
+    for(let i=0;i<8;i++)go(idle)
+    if(!arrivals.length)stops++
+    for(let i=0;i<40&&!arrivals.length&&run().speed<1.6;i++)go({...idle,throttle:1})
+  }
+  assert.ok(stops>1,'he stops more than once: '+stops)
+  assert.deepEqual(notes,[523.25,698.46])
 })
 
 test('the destination filter only clears Item and keeps every other control',()=>{

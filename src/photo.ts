@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three'
 import { tr } from './i18n'
+import type { Joy } from './joycon'
 import type { Race } from './race'
 import type { SceneState } from './replay'
 import { skyDirection, type SkyLight } from './sky'
@@ -20,6 +21,8 @@ const lights: readonly SkyLight[] = ['day', 'sunset', 'aurora', 'rain']
 const wide = 3840
 const dead = (v = 0) => Math.abs(v) < .16 ? 0 : Math.sign(v) * ((Math.abs(v) - .16) / .84) ** 1.6
 
+type Pad = { axes: readonly number[], buttons: readonly number[], joy?: Joy }
+
 export type PhotoHost = {
   /** What stands still. The race itself when it is only paused. */
   state?: SceneState
@@ -30,7 +33,8 @@ export type PhotoHost = {
   /** Puts the machines where they are, when that is not where the race has them: on a podium. */
   pose?(cars: readonly VehicleModel[]): void
   light: SkyLight
-  keys: Keys
+  /** The names of the keys and buttons in hand. The same object as long as nothing about them changes. */
+  keys(): Keys
   /** Build the same place in another light. */
   relight?(light: SkyLight): Promise<void>
   failed(error: unknown): void
@@ -63,6 +67,8 @@ export class Photo {
   /** The shutter was pressed while the light was changing: the picture comes with the light. */
   private late = false
   private closed = false
+  /** The button Enter was pressed on, when it was not the shutter. */
+  private chosen?: HTMLElement
 
   constructor(private readonly stage: Stage, private readonly race: Race, private readonly ui: HTMLElement, private readonly host?: PhotoHost) {
     const { track } = race, land = terrainFor(track), state = this.state, own = state.racers.indexOf(state.player)
@@ -71,7 +77,7 @@ export class Photo {
     this.flight = new PhotoFlight({ state, own: Math.max(0, own), height: (x, z) => Math.max(land.water, land.height(x, z)), sun: skyDirection(track, this.light), pose: host?.pose })
     this.shots = places
     stage.director = this.flight
-    if (host) this.desk = new PhotoDesk(ui, host.keys, what => this.press(what))
+    if (host) this.desk = new PhotoDesk(ui, host.keys(), what => this.press(what))
     this.select(0)
     if (host?.star !== undefined) {
       const { view } = stage, eye = view.position.clone()
@@ -105,6 +111,10 @@ export class Photo {
       if (e.code === 'Space') this.save()
       if (e.code === 'KeyQ') this.press('place')
       if (e.code === 'KeyE') this.press('car')
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        const at = document.activeElement as HTMLElement | null
+        this.chosen = at && ui.contains(at) && at.matches(':focus-visible') && at.dataset.act !== 'save-photo' ? at : undefined
+      }
     }, { signal })
     window.addEventListener('keyup', e => this.keys.delete(e.code), { signal })
     window.addEventListener('blur', () => this.keys.clear(), { signal })
@@ -137,7 +147,13 @@ export class Photo {
   nav(a: string) {
     const { desk } = this
     if (a === 'camera') { this.ui.classList.toggle('clean'); return true }
-    if (a === 'confirm') { this.save(); return true }
+    if (a === 'confirm') {
+      // Enter is for the button that is lit, a pad's button is the shutter.
+      if (this.chosen) this.chosen.click()
+      else this.save()
+      this.chosen = undefined
+      return true
+    }
     if (!desk) return false
     if (a === 'left' || a === 'right') {
       desk.tool = tools[(tools.indexOf(desk.tool) + (a === 'left' ? -1 : 1) + tools.length) % tools.length]
@@ -216,12 +232,17 @@ export class Photo {
     if (this.lit !== this.first && !this.closed) await this.relight(this.first)
   }
 
-  private hands(pad?: { axes: readonly number[], buttons: readonly number[] }): Hands {
+  private hands(pad?: Pad): Hands {
     const { keys, drag } = this, key = (plus: string, minus: string) => Number(keys.has(plus)) - Number(keys.has(minus)), axes = pad?.axes ?? [], buttons = pad?.buttons ?? []
     const now = new Set<number>()
     buttons.forEach((v, i) => { if (v > (this.held.has(i) ? .35 : .55)) now.add(i) })
     if (now.has(4) && !this.held.has(4)) this.press('place')
     if (now.has(5) && !this.held.has(5)) this.press('car')
+    // Half a Joy-Con has no arrows. Two of its buttons go round the tools and round what is in hand.
+    if (pad?.joy && pad.joy !== 'pair') {
+      if (now.has(3) && !this.held.has(3)) this.nav('right')
+      if (now.has(2) && !this.held.has(2)) this.change(1, true)
+    }
     this.held = now
     this.drag = drag && [0, 0]
     // Half a Joy-Con has one stick: it goes round, and nearer.
@@ -230,7 +251,9 @@ export class Photo {
     return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), lift: Math.max(-1, Math.min(1, lift)), turn, tip, drag: drag?.[0] || drag?.[1] ? drag : undefined }
   }
 
-  draw(dt: number, pad?: { axes: readonly number[], buttons: readonly number[] }) {
+  draw(dt: number, pad?: Pad) {
+    this.chosen = undefined
+    if (this.host) this.desk?.name(this.host.keys())
     if (this.lighting) return
     const { stage, flight, desk } = this
     if (this.wait > 0 && (this.wait -= dt) <= 0 && this.light !== this.lit) { this.relight(this.light).catch(this.host!.failed); return }

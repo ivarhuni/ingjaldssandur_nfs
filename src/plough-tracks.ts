@@ -1,5 +1,15 @@
 import * as T from 'three'
 
+// Smooth noise from 0 to 1, and its middle where the stones are smaller than a dot of the picture.
+const pebbles=`
+  float pebble(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+  float pebbles(vec2 p){
+    vec2 cell=floor(p),f=p-cell,e=f*f*(3.-2.*f);
+    float n=mix(mix(pebble(cell),pebble(cell+vec2(1.,0.)),e.x),mix(pebble(cell+vec2(0.,1.)),pebble(cell+1.),e.x),e.y);
+    vec2 w=fwidth(p);
+    return mix(n,.5,smoothstep(.4,1.1,max(w.x,w.y)));
+  }
+`
 // Two rows of chevrons pressed into the cleared strip. Store the lateral
 // offset at each metre as the rear axle passes it, not the current steering
 // angle on the whole road. Reversing cannot slide a print along the lane.
@@ -20,7 +30,7 @@ export function ploughTracks(g:T.BufferGeometry,material:T.MeshLambertMaterial,a
       wheelTrack=uv;
       vGlow=glow;
     `)
-    shader.fragmentShader='varying float vGlow;varying vec2 wheelTrack;uniform float lastTread;\n'+shader.fragmentShader
+    shader.fragmentShader='varying float vGlow;varying vec2 wheelTrack;uniform float lastTread;\n'+pebbles+shader.fragmentShader
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=vGlow;')
       .replace('#include <color_fragment>',`
       #include <color_fragment>
@@ -34,6 +44,12 @@ export function ploughTracks(g:T.BufferGeometry,material:T.MeshLambertMaterial,a
       float relief=1.-smoothstep(.11,.245,abs(fract(phase)-.5));
       float detail=1.-smoothstep(.22,.62,fwidth(phase));
       diffuseColor.rgb*=1.+weight*(.49*berm-groove*(.19+.37*mix(.34,relief,detail)));
+      // Stones of the road where the snow is off it, and what the blade left between them.
+      float bare=1.-smoothstep(.10,.30,diffuseColor.b);
+      float stone=pebbles(wheelTrack*13.)*.6+pebbles(wheelTrack*29.+7.)*.4;
+      diffuseColor.rgb*=1.+bare*(stone-.5)*1.1;
+      float left=smoothstep(.60,.74,pebbles(wheelTrack*vec2(2.3,1.1)+3.)*.7+stone*.3);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.48,.58),bare*left*.55);
     `)
   }
   let previous=0

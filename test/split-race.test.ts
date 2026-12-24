@@ -4,7 +4,7 @@ import { cars, makeTune } from '../src/cars'
 import { performance } from '../src/performance'
 import { Race } from '../src/race'
 import { Motion } from '../src/replay'
-import { SplitRace } from '../src/split-race'
+import { patience, still, SplitRace } from '../src/split-race'
 import { racingTracks } from '../src/tracks'
 import type { Drive } from '../src/types'
 import { onTodaysDeck } from './item-roster'
@@ -221,4 +221,27 @@ test('both cameras interpolate the active driver after the other finishes',()=>{
       assert.ok(rendered>before && rendered<after)
     }
   }
+})
+
+for (const away of [0, 1] as const) test('one is home and nobody holds pad ' + (away + 1) + ': ten seconds pass, a bar runs down for ten more, and the race is over', () => {
+  const split = start(false, 'club'), { first, second } = split, seats = [first, second], home = seats[1 - away], out = seats[away]
+  first.countdown = 0
+  Object.assign(home.player, { distance: track.length * track.laps - 60, speed: 40 })
+  const step = (drive: Drive) => split.step(dt, away ? gas : drive, away ? drive : gas)
+  while (home.player.finished === null) step(idle)
+  assert.equal(split.waiting, 1)
+  for (let n = 0; n < 60 / dt && split.waiting > .4; n++) step(idle)
+  assert.ok(!split.done && split.waiting <= .4)
+  // He comes back and drives on: nobody hurries him, however long it takes.
+  for (let n = 0; n < 40 / dt; n++) step({ ...idle, throttle: .5 })
+  assert.equal(split.waiting, 1)
+  assert.ok(!split.done && out.player.distance > 100)
+  let waited = 0
+  while (!split.done && waited < 200) { step(idle); if (split.waiting < 1) waited += dt }
+  assert.ok(Math.abs(waited - (patience - still)) < .1 && patience === 20, String(waited))
+  assert.equal(split.waiting < .001, true)
+  assert.equal(out.player.finished, null)
+  const { time } = second
+  step(gas)
+  assert.equal(second.time, time, 'it stands still')
 })

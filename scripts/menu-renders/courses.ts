@@ -1,7 +1,7 @@
 // Served by scripts/course-films.mjs only: the eleven courses as short films, in the game's own picture.
 //   air     the whole course from above while its line is drawn from the start, for the loading screen
 //   piece   the field going through its best set piece, for the cards
-//   tip     one trick of the race as it looks from behind the car: slide, prize, guard
+//   tip     a game as it looks from behind the car
 import '@game/style.css'
 import * as T from 'three'
 import { aerialUniforms } from '@game/aerial-fog'
@@ -41,7 +41,7 @@ function lineOver(track: any, width: number, lift: number, color: number, power:
   return { mesh, reach: (share: number) => shape.setDrawRange(0, Math.round(steps * share) * 6) }
 }
 
-win.film = async ({ id, kind, light, winter, seconds, rate, at, tip, car: machine = 'cx30' }: { id: string, kind: 'air' | 'piece' | 'tip', light: any, winter?: boolean, seconds: number, rate: number, at?: number, tip?: string, car?: string }) => {
+win.film = async ({ id, kind, light, winter, seconds, rate, at, car: machine = 'cx30' }: { id: string, kind: 'air' | 'piece' | 'tip', light: any, winter?: boolean, seconds: number, rate: number, at?: number, car?: string }) => {
   let seed = 152624
   Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296)
   setPlateSeed(0)
@@ -59,24 +59,10 @@ win.film = async ({ id, kind, light, winter, seconds, rate, at, tip, car: machin
   if (kind === 'air' && id === 'road-624') aerialUniforms.aerialVeil.value.x *= .12
   stage.adaptive = undefined
   const input: any = { throttle: 1, brake: 0, steer: 0, clutch: 0, boost: false, handbrake: false, item: false, itemBack: false, shiftUp: false, shiftDown: false, reset: false }, frame = makeTrackFrame()
-  // The trick being shown: a slide through every long bend, the first prize fired, a shield raised under fire.
-  let slide = 0, until = 0, rest = 0, held = 0
-  const trick = (bend: number, s: number) => {
-    const c = race.player, mine = race.items.states[0], far = track.at(c.distance + s * .5, frame).curvature, farther = track.at(c.distance + s, frame).curvature
-    if (tip === 'slide') {
-      if (!slide && race.time > rest && race.countdown <= 0 && s > 18 && Math.min(bend * Math.sign(far), Math.abs(far)) > .008 && Math.sign(farther) === Math.sign(bend)) { slide = Math.sign(bend); until = race.time + 2.2 }
-      if (slide && (race.time > until || Math.sign(far) !== slide || Math.abs(far) < .004)) { slide = 0; rest = race.time + 1.4 }
-      input.handbrake = !!slide
-      if (slide) input.steer = race.drift.direction ? Math.max(-1, Math.min(1, (bend * s * s / (27.3 * c.car.grip) - .16 * c.lateral - .1 * c.sideSpeed - .23 * slide) / .77)) : slide
-    }
-    if (tip === 'prize') { held = mine.held && !mine.rolling ? held + 1 : 0; input.item = held === 66 || held === 110 || held === 150 }
-    if (tip === 'guard') { if (!mine.held && !mine.shield) { mine.held = 'shield'; mine.rolling = 0 } input.item = mine.held === 'shield' && !mine.shield && mine.warning > 0 }
-  }
   const step = () => {
     const c = race.player, s = c.speed, bend = track.at(c.distance + s * .14, frame).curvature
     input.throttle = race.countdown > .5 ? .6 : 1
     input.steer = Math.max(-1, Math.min(1, (bend * s * s * .46 - 9 * c.lateral - 3.2 * c.sideSpeed) / (22 * c.car.grip)))
-    if (tip) trick(bend, s)
     race.step(1 / 120, input)
   }
   const live = stage.renderView, ticks = 120 / rate, frames = Math.round(seconds * rate)
