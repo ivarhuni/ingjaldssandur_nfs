@@ -15,7 +15,11 @@ type Rgb = readonly [number, number, number]
 // multisample DisplayTarget is display sRGB, so setAerial hands the shaders
 // the same look re-expressed as display-space deltas for the scene's fog
 // colour (displayLook), and the sky adds them in that space too.
-export type AerialLook = Readonly<{ warm: Rgb, far: Rgb }>
+export type AerialLook = Readonly<{ warm: Rgb, far: Rgb
+  /** How much of warm reaches thin air: a ridge toward the sun is not as bright as the skyline behind it. All of it when left out. */
+  near?: Rgb
+  /** Clear air between here and there, per metre, on top of the scene's fog: each ridge one step paler than the one before it. */
+  veil?: number }>
 
 const none: AerialLook = { warm: [0, 0, 0], far: [0, 0, 0] }
 
@@ -24,14 +28,15 @@ const none: AerialLook = { warm: [0, 0, 0], far: [0, 0, 0] }
 export const aerialLooks: Readonly<Record<SkyLight, AerialLook>> = {
   day: { warm: [.2, .15, .03], far: [-.05, -.02, .015] },
   sunset: { warm: [.3, .15, -.05], far: [-.08, -.05, .05] },
-  aurora: { warm: [.044, .06, .08], far: [-.036, -.04, .008] },
+  // The moon behind thin haze. The land is nearly black, so this is too.
+  aurora: { warm: [.012, .018, .028], far: [-.002, -.003, .004] },
   rain: { warm: [.008, .006, .003], far: [0, 0, 0] },
 }
 // Snow already brightens the fog. Keep the same hue shifts, a little softer.
 export const winterAerialLooks: Readonly<Record<SkyLight, AerialLook>> = {
   day: { warm: [.16, .12, .028], far: [-.045, -.018, .016] },
   sunset: { warm: [.25, .125, -.04], far: [-.067, -.042, .042] },
-  aurora: { warm: [.044, .06, .08], far: [-.032, -.036, .008] },
+  aurora: { warm: [.012, .018, .028], far: [-.003, -.004, .004] },
   rain: { warm: [.008, .006, .003], far: [0, 0, 0] },
 }
 export const aerialWarmCap = .34
@@ -46,19 +51,64 @@ export function aerialLook(light: SkyLight, winter = false): AerialLook {
 // the landscape's ShaderMaterials through UniformsLib.fog) therefore reads
 // these three live values. A material without them reads zero: the old fog.
 type Value = { x: number, y: number, z: number }
+// aerialVeil: x the clear air per metre, y how hard it rains (1 in a shower,
+// also where there is none to show it), z how far the sun has come out of it.
 export const aerialUniforms = {
   aerialSun: { value: { x: 0, y: 1, z: 0 } as Value },
   aerialWarm: { value: { x: 0, y: 0, z: 0 } as Value },
   aerialFar: { value: { x: 0, y: 0, z: 0 } as Value },
+  aerialNear: { value: { x: 1, y: 1, z: 1 } as Value },
+  aerialVeil: { value: { x: 0, y: 1, z: 0 } as Value },
+  // The sea (sea-water.ts): its height, its clock, how much sun plays on its bed, and 1 where a valley shows it. And the colour of deep water, as the display keeps it.
+  aerialSea: { value: { x: 0, y: 0, z: 0, w: 0 } as Value & { w: number } },
+  aerialDeep: { value: { x: 0, y: 0, z: 0 } as Value },
 }
 
 export const aerialGLSL = /* glsl */`
+  #define AERIAL
   uniform vec3 aerialSun;
   uniform vec3 aerialWarm;
   uniform vec3 aerialFar;
+  uniform vec3 aerialNear;
+  uniform vec3 aerialVeil;
   vec3 aerialColour(vec3 fogColour, vec3 ray, float amount) {
-    float lobe = max(0., dot(ray, aerialSun) * inversesqrt(max(dot(ray, ray), 1e-8)));
-    return max(fogColour + aerialWarm * (lobe * lobe * lobe) + aerialFar * (amount * amount), 0.);
+    float lobe = max(0., dot(ray, aerialSun) * inversesqrt(max(dot(ray, ray), 1e-8))), deep = amount * amount;
+    return max(fogColour + aerialWarm * mix(aerialNear, vec3(1.), deep) * (lobe * lobe * lobe) + aerialFar * deep, 0.);
+  }
+  // How much of the air covers a place: the scene's fog over its own depth, and the clear air of the whole way.
+  float aerialAmount(float density, float depth, vec3 ray) {
+    float fog = density * depth;
+    return 1. - exp(-fog * fog - aerialVeil.x * length(ray));
+  }
+  uniform vec4 aerialSea;
+  uniform vec3 aerialDeep;
+  // The sun drawn together by the waves over the bed: threads of light that wander, meet and part.
+  float seaThreads(vec2 p, float t) {
+    vec2 q = p + vec2(sin(p.y * .71 + t * .9), cos(p.x * .63 - t * .7)) * .8;
+    float a = sin(q.x * 1.31 + 1.6 * sin(q.y * .83 + t * .8)) + sin(q.y * 1.57 + 1.7 * sin(q.x * .91 - t));
+    q = q.yx * 1.63 + vec2(t * .23, -t * .31);
+    float b = sin(q.x * 1.17 + 1.8 * sin(q.y * .77 - t * 1.1)) + sin(q.y * 1.43 + 1.5 * sin(q.x * 1.03 + t * .9));
+    a = max(0., 1. - abs(a) * .70); b = max(0., 1. - abs(b) * .70);
+    a *= a * a; b *= b * b;
+    return .55 * a * a + .40 * b * b + 1.5 * a * b;
+  }
+  // Whatever lies in the sea, seen through the water that is in between: red goes first, then the deep's own light comes in.
+  vec3 seaVeil(vec3 colour, vec3 ray, float own) {
+    if (aerialSea.w < .5) return colour;
+    float eye = cameraPosition.y, at = eye + ray.y;
+    if (min(eye, at) >= aerialSea.x) return colour;
+    float whole = length(ray), depth = max(0., aerialSea.x - at);
+    float way = eye < aerialSea.x ? (at < aerialSea.x ? whole : whole * (aerialSea.x - eye) / max(1e-3, at - eye)) : whole * depth / max(1e-3, eye - at);
+    way = min(way, eye < aerialSea.x ? 400. : depth * 3.2);
+    if (own > .5 && depth > 0.) {
+      vec2 p = cameraPosition.xz + ray.xz;
+      float seen = (1. - smoothstep(18., 70., whole)) * smoothstep(.05, .8, depth) * exp(-depth * .13) * aerialSea.z;
+      if (seen > .01) colour *= 1. - .10 * seen + seen * .42 * seaThreads(p * 2.3, aerialSea.y);
+      colour *= mix(vec3(1.), exp(-depth * vec3(.105, .026, .018)), .9);
+    }
+    // A lens that is down there itself has got used to it: red stays red for a few metres more.
+    vec3 left = exp(-way * (eye < aerialSea.x ? vec3(.062, .027, .024) : vec3(.165, .046, .036)));
+    return colour * left + aerialDeep * (1. - left) * mix(1., .55, smoothstep(6., 40., depth));
   }
 `
 
@@ -81,8 +131,12 @@ const chunks = {
   ${aerialGLSL}
 #endif
 `,
-  fog_fragment: replaceOnce(T.ShaderChunk.fog_fragment, 'mix( gl_FragColor.rgb, fogColor, fogFactor )',
+  fog_fragment: `#if defined(USE_FOG) && !defined(SEA_SKIN)
+  gl_FragColor.rgb = seaVeil( gl_FragColor.rgb, vAerialRay, 1. );
+#endif
+` + replaceOnce(replaceOnce(T.ShaderChunk.fog_fragment, 'mix( gl_FragColor.rgb, fogColor, fogFactor )',
     'mix( gl_FragColor.rgb, aerialColour( fogColor, vAerialRay, fogFactor ), fogFactor )'),
+    '1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )', 'aerialAmount( fogDensity, vFogDepth, vAerialRay )'),
 }
 
 function replaceOnce(source: string, from: string, to: string) {
@@ -106,7 +160,7 @@ const encode = (c: number) => c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4)
 // between within a few delta-E of adding in linear light.
 export function displayLook(look: AerialLook, fog: Rgb): AerialLook {
   const shift = (delta: Rgb) => fog.map((f, i) => encode(Math.max(0, f + delta[i])) - encode(f)) as unknown as Rgb
-  return { warm: shift(look.warm), far: shift(look.far) }
+  return { ...look, warm: shift(look.warm), far: shift(look.far) }
 }
 
 let owner: object | undefined
@@ -126,6 +180,12 @@ export function aimAerial(sun: Readonly<Value>, by: object) {
   value.y = sun.y / length
   value.z = sun.z / length
 }
+/** How hard it rains and how far the sun is out, for every surface that asks. */
+export function setShower(shower: number, sunshine: number, by: object) {
+  if (by !== owner) return
+  aerialUniforms.aerialVeil.value.y = shower
+  aerialUniforms.aerialVeil.value.z = sunshine
+}
 export function clearAerial(by?: object) {
   if (by && by !== owner) return
   owner = undefined
@@ -133,17 +193,18 @@ export function clearAerial(by?: object) {
 }
 /** Remembers the look in force. Call the result to put it back, with its owner. */
 export function holdAerial() {
-  const by = owner, { aerialSun, aerialWarm, aerialFar } = aerialUniforms
-  const sun = { ...aerialSun.value }, warm = { ...aerialWarm.value }, far = { ...aerialFar.value }
+  const by = owner, all = Object.values(aerialUniforms).map(({ value }) => [value, { ...value }] as const)
   return () => {
     owner = by
-    Object.assign(aerialSun.value, sun)
-    Object.assign(aerialWarm.value, warm)
-    Object.assign(aerialFar.value, far)
+    for (const [value, held] of all) Object.assign(value, held)
   }
 }
 function setValues(look: AerialLook) {
-  const { aerialWarm, aerialFar } = aerialUniforms
+  const { aerialWarm, aerialFar, aerialNear, aerialVeil } = aerialUniforms, near = look.near ?? [1, 1, 1]
+  ;[aerialNear.value.x, aerialNear.value.y, aerialNear.value.z] = near
+  aerialVeil.value.x = look.veil ?? 0
+  aerialVeil.value.y = 1
+  aerialVeil.value.z = 0
   ;[aerialWarm.value.x, aerialWarm.value.y, aerialWarm.value.z] = look.warm
   ;[aerialFar.value.x, aerialFar.value.y, aerialFar.value.z] = look.far
 }
@@ -154,5 +215,5 @@ export function aerialColour(fog: Rgb, ray: Readonly<Value>, amount: number, loo
   const length = Math.hypot(ray.x, ray.y, ray.z), sunLength = Math.hypot(sun.x, sun.y, sun.z)
   const lobe = Math.max(0, (ray.x * sun.x + ray.y * sun.y + ray.z * sun.z) / Math.max(length * sunLength, 1e-4))
   const warm = lobe ** 3, far = amount * amount
-  return [0, 1, 2].map(i => Math.max(0, fog[i] + look.warm[i] * warm + look.far[i] * far)) as [number, number, number]
+  return [0, 1, 2].map(i => Math.max(0, fog[i] + look.warm[i] * warm * (1 + ((look.near?.[i] ?? 1) - 1) * (1 - far)) + look.far[i] * far)) as [number, number, number]
 }

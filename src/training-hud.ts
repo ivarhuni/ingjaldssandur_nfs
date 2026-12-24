@@ -61,14 +61,14 @@ export function trainingCue(r:LessonState):Cue {
       if(r.driftReleased && input.throttle<=.2) return gas(tr('Accelerate!','Gefðu í!'),tr('Catch your mini-turbo','Náðu smátúrbóinu'),icon)
       if(r.driftReleased) return gas(tr('Keep accelerating','Gefðu áfram inn'),tr('Mini-turbo is ready','Smátúrbó er tilbúið'),icon)
       if(r.player.speed<=9 || input.throttle<=.2) return gas(tr('Build up speed','Auktu hraðann'),tr('Keep accelerating to drift','Gefðu inn fyrir skrið'))
-      if(r.driftTier) return {icon,title:tr('Let go!','Slepptu!'),hint:tr('Keep accelerating for a boost','Haltu gjöfinni fyrir smátúrbó'),
+      if(r.driftTier) return {icon,title:tr('Let go!','Slepptu!'),hint:tr('Keep accelerating for a boost','Haltu gjöfinni inni til að fá smátúrbó'),
         action:r.autoDrift?'steer':'handbrake',gesture:'release'}
       return {icon,title:left?tr('Drift left','Skrið til vinstri'):tr('Drift right','Skrið til hægri'),
         hint:tr('Turn and hold the handbrake','Beygðu með handbremsu'),action:'handbrake',with:'steer',gesture:'hold'}
     case 'pad':
       if(r.padHop?.cue==='hop') return {icon,title:tr('Hop!','Hoppaðu!'),hint:tr('Tap for extra speed','Ýttu til að fá meiri hraða'),
         action:'handbrake',gesture:'tap'}
-      if(r.padHop?.cue==='flags') return gas(tr('Look for gold flags','Finndu gulu fánana'),tr('Get ready to hop','Hopp fram undan'),icon)
+      if(r.padHop?.cue==='flags') return gas(tr('Look for the blue arrows','Finndu bláu örvarnar'),tr('Get ready to hop','Hopp fram undan'),icon)
       return gas(tr('Boost strip','Hraðabraut'),tr('Drive over the blue arrows','Aktu yfir bláu örvarnar'),icon)
     case 'gear':
       if(r.manual && r.gear===gears.length && !r.canDownshift) return {icon,title:tr('Slow down','Hægðu á þér'),hint:tr('Brake before shifting down','Bremsaðu áður en þú gírar niður'),action:'brake',gesture:'hold'}
@@ -83,7 +83,7 @@ export function trainingCue(r:LessonState):Cue {
       if(r.items.player.held!==icon) return gas(tr('Get a cog','Náðu í tannhjól'),
         tr('Drive through the gold wheel','Aktu í gegnum gullhjólið'),'cog')
       if(r.items.itemQueued) return gas(itemName(icon,true),tr('Ready to go!','Allt klárt!'),icon)
-      if(icon==='shield' && r.items.player.warning>0) return {icon,title:tr('Guard now!','Verstu núna!'),
+      if(icon==='shield' && r.items.player.warning>0) return {icon,title:tr('Guard now!','Verðu þig!'),
         hint:tr('A bale is coming','Heyrúlla á leiðinni'),action:'item',gesture:'tap'}
       return {icon,title:itemName(icon,true),hint:itemHint(icon,true),action:'item',gesture:'tap'}
   }

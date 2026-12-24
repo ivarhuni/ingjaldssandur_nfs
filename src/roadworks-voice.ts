@@ -6,7 +6,7 @@ import type { PlayEvent, RoadworksPlay } from './roadworks-play'
 // Every spoken line of Vegavinna and the director that decides which one is
 // current. Words are Neon's final text (.studio/t3/story/missions/roadworks/
 // text.md). Gummi í Ástúni is the foreman and gives every instruction in
-// person, Mummi speaks twice, Árelía calls twice on the radio from Brekka.
+// person, Mummi speaks twice, Adda Langamma calls twice on the radio from Brekka.
 // Aron Máni and Jói afi never speak. Instructions say "takkann"; the glyph
 // over the tool shows which button. Pure: no DOM, no audio.
 export type CuePriority='story'|'instruction'|'praise'|'suggestion'

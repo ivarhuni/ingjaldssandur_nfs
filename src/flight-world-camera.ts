@@ -1,5 +1,6 @@
 import { MathUtils as M, Vector3 } from 'three'
 import type { FlightPlay } from './flight-play'
+import { homeOf } from './flight-routes'
 
 // The chase arm turns with the pilot. The horizon never rolls with the
 // wings, even during a hard bank. Ease wide and low for the sling work.
@@ -16,6 +17,8 @@ export class FlightCamera {
   private time=0
   private mailYaw=0
   private mailing=false
+  /** Which side of the plane the lens stands on, and how far it leans round, in radians from straight ahead. */
+  private beside=0
   private pull=0
   private previous=new Vector3(Infinity,Infinity,Infinity)
   update(p:FlightPlay,ground:(x:number,z:number)=>number,dt:number,motion=true) {
@@ -86,18 +89,28 @@ export class FlightCamera {
       this.fov=M.lerp(this.fov,50,blend)
     }
     // A side cut only during automated mail drops. Looking straight ahead
-    // would put the parachute behind the pilot for the entire descent.
+    // would put the parachute behind the pilot for the entire descent. The
+    // lens stands across the yard from the house, so the bag, its circle and
+    // the house it is for are in one picture.
     if(motion && action==='mail' && progress>0) {
-      if(!this.mailing)this.mailYaw=p.yaw
+      if(!this.mailing) {
+        this.mailYaw=p.yaw
+        const home=homeOf(goal),there=Math.atan2(home.x-goal.x,goal.z-home.z)-p.yaw
+        const side=Math.sin(there)>0?-Math.PI/2:Math.PI/2,lean=there+Math.PI-side
+        this.beside=side+M.clamp(Math.atan2(Math.sin(lean),Math.cos(lean)),-.4,.4)
+      }
       this.mailing=true
-      const bearing=this.mailYaw+.25*(progress-.5)
+      const bearing=this.mailYaw+this.beside-Math.PI/2+.25*(progress-.5)
       const ox=M.lerp(goal.x,x,.39),oz=M.lerp(goal.z,z,.39)
       const base=ground(goal.x,goal.z)
       const distance=Math.max(44,(y-base)*1.22)
       const mx=ox+distance*Math.cos(bearing),mz=oz+distance*Math.sin(bearing)
       this.eye.set(mx,Math.max(ground(mx,mz)+4,base+29+10*progress),mz)
-      this.aim.set(ox,M.lerp(y,base,.49*progress+.08),oz)
       this.fov=63
+      // The circle stays a hand above the lower edge, clear of the action bar.
+      const low=Math.atan2(this.eye.y-base,Math.hypot(goal.x-mx,goal.z-mz))
+      const down=low-Math.atan(.58*Math.tan(M.degToRad(this.fov/2)))
+      this.aim.set(ox,this.eye.y-distance*Math.tan(down),oz)
     } else this.mailing=false
   }
 }

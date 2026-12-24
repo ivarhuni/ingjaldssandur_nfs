@@ -8,7 +8,7 @@ import { readProfile } from '../src/profile'
 import { road624 } from '../src/road-624'
 import { roadSurface } from '../src/road-surface'
 import { Shadows } from '../src/shadows'
-import { applySkyLighting, skyDirection } from '../src/sky'
+import { applySkyLighting, skyDirection, type SkyLight } from '../src/sky'
 import { surfaceTexture, terrainMaterial } from '../src/terrain-material'
 import { tracks } from '../src/tracks'
 import { valleyLight } from '../src/valley-light'
@@ -152,4 +152,81 @@ test('Rain and Aurora keep their own keys and have no sun map or shader hook',()
     assert.equal(paint.onBeforeCompile,before)
     assert.equal(compile(paint).uniforms.valleyCeiling,undefined)
   }
+})
+
+test('a paint every scene shares wears one valley at a time, and its own program again after each',()=>{
+  const paint=new T.MeshStandardMaterial({name:'Shared'})
+  let own=0, retired=0
+  paint.onBeforeCompile=()=>{own++}
+  paint.customProgramCacheKey=()=>'shared'
+  paint.addEventListener('dispose',()=>{retired++})
+  const compiled=()=>{
+    const shader={uniforms:{} as Record<string,T.IUniform>,defines:{},vertexShader:'',fragmentShader:'#include <lights_fragment_begin>'}
+    paint.onBeforeCompile(shader as never,null as never)
+    return shader
+  }
+  const first=valleyLight(road624,'sunset')!, second=valleyLight(tracks[0],'day')!
+  first.fit(paint)
+  const once=compiled(), key=paint.customProgramCacheKey()
+  assert.equal(once.uniforms.valleyFrame,first.uniforms.valleyFrame)
+  const retiredFirst=retired
+  for (let race=0; race<3; race++) {
+    // Another course, then the first one again from the shelf.
+    second.fit(paint)
+    assert.equal(compiled().uniforms.valleyFrame,second.uniforms.valleyFrame)
+    first.fit(paint)
+    first.fit(paint)
+    const again=compiled()
+    assert.equal(again.uniforms.valleyFrame,first.uniforms.valleyFrame)
+    assert.equal(again.fragmentShader,once.fragmentShader,'the shadows were laid on twice')
+    assert.equal(paint.customProgramCacheKey(),key)
+  }
+  assert.equal(own,7,'its own hook runs once per program')
+  assert.equal(retired,retiredFirst+6,'a program keeps the uniforms it was compiled with')
+})
+
+test('a paint every scene shares leaves a sunny valley without its light, also from behind a loading screen',()=>{
+  // The race weapons' coat: one material for as long as the game runs.
+  const paint=new T.MeshStandardMaterial({name:'Shared'}), hook=paint.onBeforeCompile, key=paint.customProgramCacheKey()
+  let retired=0
+  paint.addEventListener('dispose',()=>{retired++})
+  const arrive=(light:SkyLight)=>{
+    const scene=new T.Scene(), guests=new T.Group().add(new T.Mesh(new T.BufferGeometry(),paint))
+    applySkyLighting(scene,road624,light)
+    const shadows=new Shadows(renderer,scene,readProfile(null),light,road624)
+    scene.add(guests)
+    shadows.prepare(guests)
+    return {shadows,guests}
+  }
+  const map=()=>compile(paint).uniforms.valleyCeiling?.value as T.DataTexture|undefined
+  const bare=()=>paint.onBeforeCompile===hook && paint.customProgramCacheKey()===key
+  arrive('day')
+  const first=map()
+  assert.ok(first instanceof T.DataTexture && !bare())
+  // No sun behind the clouds, none at night: nothing of the last valley may stay.
+  let last=first, gone=retired
+  for(const grey of ['rain','aurora'] as const) {
+    arrive(grey)
+    assert.ok(bare() && !map(),grey)
+    assert.equal(retired,++gone,'a program keeps the uniforms it was compiled with')
+    arrive('day')
+    const next=map()
+    assert.ok(next instanceof T.DataTexture && next!==last,'the sun of this valley, not of the one before '+grey)
+    last=next
+  }
+  // The race ends while the driver still links it. Its program goes when the next one comes.
+  const {shadows,guests}=arrive('sunset')
+  gone=retired
+  shadows.release(guests,true)
+  assert.ok(bare() && !map())
+  assert.equal(retired,gone)
+  arrive('day')
+  assert.equal(retired,gone+1)
+  assert.ok(map() instanceof T.DataTexture)
+  // A race that ends in peace puts it back at once, and only its own.
+  const day=arrive('day'), other=arrive('sunset')
+  day.shadows.release(day.guests)
+  assert.ok(!bare(),'the light it wears now belongs to another valley')
+  other.shadows.release(other.guests)
+  assert.ok(bare())
 })

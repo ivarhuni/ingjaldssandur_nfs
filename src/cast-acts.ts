@@ -176,6 +176,13 @@ export function perform(figure:CastFigure,acts:readonly Act[],t:number,stage:Sta
   pose.look.yaw=.05*Math.sin(t*.31+seed)
   pose.look.pitch=.02*Math.sin(t*.53+seed*2)
   pose.sway=.05*Math.sin(t*1.1+seed)
+  // Glasses that slide: seven seconds down the nose, and a toss of the head throws them up again.
+  if(look.slips) {
+    const u=(t+seed*2)%8, toss=Math.sin(Math.PI*Math.min(1,u/.5))
+    pose.slide=u<.3?1-smoothstep(u,.05,.3):smoothstep(u,.8,7.6)
+    pose.look.pitch-=.16*toss
+    pose.brow.rise+=.9*toss
+  }
   const cycle=2.7+look.beat%5*.31, since=(t+seed)%cycle
   pose.blink=since<.17?Math.sin(Math.PI*since/.17):0
 

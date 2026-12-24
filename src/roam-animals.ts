@@ -2,8 +2,14 @@ import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { FarmKit } from './farm-kit'
 import { makeSheep } from './farm-sheep'
+import { birdRow } from './creatures/coats'
+import { Herd } from './creatures/herd'
+import { packOf } from './creatures/pack'
+import { standIns } from './creatures/standin'
+import { Bird, BirdRig, wings } from './creatures/wing'
 import type { FieldContext } from './field'
 import type { RoamDrive } from './roam-drive'
+import { landAt } from './terrain-height'
 import { trot } from './story-world-flock'
 
 type Zone={ x:number,z:number,id:string }
@@ -128,6 +134,8 @@ function pasture(ctx:FieldContext, homes:{x:number,z:number}[]) {
     ctx.root.add(mesh)
   }
 
+  const cast=standIns(sheep,ctx.ground,{coats:['white','black','clean','white','piedBrown','clean','grey'],night:ctx.light==='aurora'})
+  if(cast)shadows.material.visible=false
   const pose=new T.Matrix4(), scale=new T.Vector3()
   let last=-1,cx=0,cz=0, escapeX=0,escapeZ=1, hold=0
   return (dt:number, run:RoamDrive)=>{
@@ -224,41 +232,54 @@ function pasture(ctx:FieldContext, homes:{x:number,z:number}[]) {
       shadows.setMatrixAt(i,pose)
     }
     stride.needsUpdate=sheep.instanceMatrix.needsUpdate=shadows.instanceMatrix.needsUpdate=true
+    cast?.follow(dt,run.x,run.z)
   }
 }
 
+/** Five gulls far out over the bay and high above it. They take no notice of anybody. */
 function shore(ctx:FieldContext, coast:Zone) {
-  const {mesh,flight}=gulls(7)
+  const {mesh,flight}=gulls(5)
   const pose=new T.Matrix4(), euler=new T.Euler(0,0,0,'YXZ')
-  const sea=Math.max(0,ctx.ground(coast.x,coast.z))
-  mesh.boundingSphere=new T.Sphere(new T.Vector3(coast.x,sea+9,coast.z),38)
+  const x0=coast.x, z0=landAt(ctx.track).shoreline(coast.x)-170
+  mesh.boundingSphere=new T.Sphere(new T.Vector3(x0,38,z0),32)
   mesh.visible=false
   ctx.root.add(mesh)
-  let t=0,rise=0
+  // The modelled gulls of the coast fly the same rounds.
+  const pack=packOf('gull')
+  let flock:Herd<Bird>|undefined
+  if(pack) {
+    flock=new Herd<Bird>(pack,new BirdRig(pack,wings.gull),mesh.count,'roaming gulls',2.2)
+    for(let i=0;i<mesh.count;i++)flock.beasts.push(new Bird(i*.37%1,birdRow('gull'),1.5))
+    mesh.material.visible=false
+    mesh.frustumCulled=false
+    mesh.add(flock.root)
+  }
+  const lens=new T.Vector3()
+  let t=0
   return (dt:number,run:RoamDrive)=>{
-    const distance=Math.hypot(run.x-coast.x,run.z-coast.z)
-    mesh.visible=distance<265
+    mesh.visible=Math.hypot(run.x-x0,run.z-z0)<620
     if(!mesh.visible)return
-    const target=1-smooth(distance,12,64)
-    rise+=(target-rise)*-Math.expm1(-dt*(rise<target?1.4:.37))
-    t+=dt*(1+.26*rise)
+    t+=dt
     for(let i=0;i<mesh.count;i++) {
       const side=i%2?1:-1
       const angle=.41*t-.16*i+side*.035
       const a=Math.sin(angle), b=Math.cos(angle)
-      const rx=17+side*(2+i*.65)+6*rise, rz=13+side*(1+i*.63)+7*rise
-      const x=coast.x+rx*a,z=coast.z+rz*b
+      const rx=17+side*(2+i*.65), rz=13+side*(1+i*.63)
+      const x=x0+rx*a,z=z0+rz*b
       const fly=t*1.52+i*2.3
-      const y=Math.max(0,sea,ctx.ground(x,z))+5.5+.47*i+5.5*rise+.46*Math.sin(fly)
+      const y=36+.47*i+.46*Math.sin(fly)
       pose.makeRotationFromEuler(euler.set(.07*Math.cos(fly),Math.atan2(rx*b,-rz*a),-.32+.11*Math.sin(fly)))
       mesh.setMatrixAt(i,pose.setPosition(x,y,z))
       const beat=16.3*t+i*1.64
-      const glide=smooth(Math.sin(fly*.67)+.72*rise,-.3,.65)
+      const glide=smooth(Math.sin(fly*.67),-.3,.65)
       const arm=.11+.62*glide*Math.sin(beat)
       const tip=-.19+.95*glide*Math.sin(beat-.83)
       flight.setXYZW(i,Math.cos(arm),Math.sin(arm),Math.cos(tip),Math.sin(tip))
+      const bird=flock?.beasts[i]
+      if(bird) { if(bird.fresh) { bird.x=x; bird.y=y; bird.z=z }; bird.wing=1; bird.flap=.1+glide; if(dt>0)bird.fly(x,y,z,dt) }
     }
     flight.needsUpdate=mesh.instanceMatrix.needsUpdate=true
+    flock?.update(dt,[lens.set(run.x,ctx.ground(run.x,run.z)+2,run.z)],ctx.ground)
   }
 }
 

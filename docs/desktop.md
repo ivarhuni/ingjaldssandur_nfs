@@ -23,11 +23,11 @@ These are local builds. The Mac bundle has an ad hoc signature and no Apple nota
 
 Use the same desktop game version on each computer. Connect two to eight computers to the same trusted Wi-Fi or Ethernet network. One driver hosts and races on that computer. No separate server, account or internet connection is needed.
 
-1. Everyone opens **More modes → Multiplayer** (**Fleiri leikleiðir → Fjölspilun**). Choose a car and optionally enter a driver name.
+1. Everyone opens **More modes → Multiplayer** (**Fleiri leikir → Fjölspilun**). Choose a car and optionally enter a driver name.
 2. The host selects the active Wi-Fi or Ethernet address if several appear, then chooses **Host game** (**Stofna leik**). Share the complete address and six-digit code displayed in the room. For example, `192.168.1.6:51230 / 607381` includes the port after the address. The address `127.0.0.1` works only on the host computer.
 3. Guests select **Join a game** (**Taka þátt í leik**), paste or type the full invitation and press Enter. Check that the drivers appear in the list. Anyone returning to the same room in the same session can enter just the six digits after the prefilled address and port.
 4. The host chooses **Karmageddon** for a 90-second battle at Flugvöllur with bots filling the field to six, or **Circuit** (**Hringkeppni**) for one lap on a chosen track. Each driver can change cars in the room. Circuit uses factory builds and each driver can switch corner assist on or off. The host starts when everyone is listed.
-5. Opening the pause menu leaves the race running. After the results, the host chooses **Back to room** (**Aftur í herbergi**) to regroup, change events or let another driver join. Closing the host's room ends the session for everyone.
+5. Opening the pause menu leaves the race running. After the results, the host chooses **Back to room** (**Aftur í herbergið**) to regroup, change events or let another driver join. Closing the host's room ends the session for everyone.
 
 If a guest cannot join, check the current invitation, the host's selected address and local network access for the app. Some guest Wi-Fi networks isolate devices from one another. A round already in progress accepts new drivers once the host returns to the room.
 
@@ -91,7 +91,7 @@ The check installs into the current account, so run it on a disposable runner or
 
 ### Local CI
 
-This Mac is the only CI. GitHub Actions is switched off in the private and public repositories, and the tree keeps no `.github/` folder. `npm run ci` runs [the local CI script](../scripts/local-ci.zsh): the type check, the tests, the Game Studios test run and the race sweep, then the page checks in Playwright's `chrome-headless-shell` (smoke, cups, offline HTML, languages, drivers, story, arena, duel, warm-up, load focus, the menu flow and the settings flow). `npm run ci -- cpu` or `-- browser` runs one half, `--only languages,duel` named steps, and `--install` runs `npm ci` first. Each step logs to `.studio/ci/<short sha>/`. Every step runs even after a failure, and the command exits with 1 when any step failed. Run one browser pass at a time per machine, because several checks time frames. Packaging, installers and `npm run release:check` run on this Mac as above. The Windows installer check needs a disposable Windows machine or account.
+This Mac is the only CI. GitHub Actions is switched off in the private and public repositories, and the tree keeps no `.github/` folder. `npm run ci` runs [the local CI script](../scripts/local-ci.zsh): the type check, the tests, the Game Studios test run and the race sweep, then the page checks in Playwright's `chrome-headless-shell` (smoke, every picture quality, cups, offline HTML, languages, drivers, story, arena, duel, warm-up, load focus, the menu flow and the settings flow). `npm run ci -- cpu` or `-- browser` runs one half, `--only languages,duel` named steps, and `--install` runs `npm ci` first. Each step logs to `.studio/ci/<short sha>/`. Every step runs even after a failure, and the command exits with 1 when any step failed. Run one browser pass at a time per machine, because several checks time frames. Packaging, installers and `npm run release:check` run on this Mac as above. The Windows installer check needs a disposable Windows machine or account.
 
 ### Focused checks
 

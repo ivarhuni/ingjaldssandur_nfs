@@ -1,6 +1,7 @@
+import { courseMoment, modeFilm, moving } from './course-films'
 import { tr } from './i18n'
 import type { SplitChoice } from './split-layout'
-import { splitScreen } from './split-layout-art'
+import { familyFigure } from './family-figures'
 
 // Every mode that a second local player can join asks for the player count
 // before its own settings. One player always takes the first focus. The
@@ -43,37 +44,39 @@ export function controllerArt(colour:string) {
     <circle fill="#142342" cx="43" cy="21" r="3.8"/><circle fill="#c93028" cx="50" cy="15" r="3.8"/>`)
 }
 
-// The picture tells a non-reader how the screen will look: one view, two
-// stacked views, one car with a helper beside the driver, or one view with
-// both cars in it.
-type Screen = 'split'|'together'|'shared'
 // The circuits' second seat is yellow; in the arena yellow is the tape's, so
 // seat two is the round's lime there (arena-seats.ts seatColours[1]).
 const secondColour=(mode:PlayerMode)=>mode==='arena'?'#9dff4a':'#ffca47'
-function screenArt(count:PlayerCount,screen:Screen,layout:SplitChoice='side') {
-  const frame='<rect x="2" y="2" width="56" height="38" rx="4" fill="#071b2a" stroke="#c8e4f7" stroke-width="2"/>'
-  if(count===1) return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><path d="M20 36L27 12H33L40 36" fill="#12324a"/><path d="M30 15v5m0 6v5" stroke="white" stroke-width="1.6"/>')
-  if(screen==='shared') return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><rect x="13" y="20" width="13" height="8" rx="2" fill="#12324a" stroke="white" stroke-width="1.4"/><rect x="34" y="14" width="13" height="8" rx="2" fill="'+secondColour('arena')+'" stroke="#06162d" stroke-width="1.4"/>')
-  if(screen==='together') return svg('0 0 60 42',frame+'<path d="M6 6H54V36H6Z" fill="#5de8ee"/><path d="M20 36L27 12H33L40 36" fill="#12324a"/><circle cx="14" cy="14" r="5" fill="#ffca47" stroke="#06162d" stroke-width="1.6"/><circle cx="46" cy="14" r="5" fill="white" stroke="#06162d" stroke-width="1.6"/>')
-// The split screen as the chosen layout draws it (src/split-layout-art.ts).
-  return svg('0 0 60 42',frame+splitScreen(layout,6,6,48,30))
+
+// Who sits down to play, from top to toe and in their true heights.
+const someone=(id:'aron'|'joi',drives:boolean)=>`<b class="player-who" data-star="${id}">${familyFigure(id,drives)}</b>`
+
+// The picture tells a non-reader how the screen will look: one race over the
+// whole of it, two races beside or over each other as the layout is set, or
+// one picture that both share.
+function screenShot(count:PlayerCount,mode:PlayerMode,layout:SplitChoice) {
+  if(mode==='arena') return `<span class="player-screen">${moving(modeFilm('arena'))}</span>`
+  if(mode==='story') return `<span class="player-screen">${moving(modeFilm('story'))}${count===2?someone('joi',false):''}${someone('aron',true)}</span>`
+  const one=courseMoment('saebol-3')!, two=courseMoment('saebol')!
+  return count===1 ? `<span class="player-screen">${moving(one)}</span>` :
+    `<span class="player-screen" data-layout="${layout}">${moving(one)}${moving(two)}</span>`
 }
 
 function choice(count:PlayerCount,mode:PlayerMode,saved?:SavedCup,layout:SplitChoice='side') {
   const together=mode==='story'
-  const screen:Screen=together?'together':mode==='arena'?'shared':'split'
   const label=count===1?tr('1 player','1 leikmaður'):tr('2 players','2 leikmenn')
   const note=count===1
     ?(together?tr('You drive and help','Þú keyrir og hjálpar'):tr('Full screen','Allur skjárinn'))
-    :(together?tr('One drives, one helps','Annar keyrir, hinn hjálpar'):screen==='shared'?tr('One screen','Sami skjár'):tr('Split screen','Skiptur skjár'))
+    :(together?tr('One drives, one helps','Annar keyrir, hinn hjálpar'):mode==='arena'?tr('One screen','Sami skjár'):tr('Split screen','Skiptur skjár'))
   const id=playerAction(count)
   const devices=count===2?`<span class="player-devices" id="${id}-devices">${tr('Controllers, or share the keyboard','Fjarstýringar eða sama lyklaborðið')}</span>`:''
   const save=saved?`<span class="player-saved" id="${id}-saved">${tr('Saved cup','Vistuð keppni')} · ${saved.round}/3 · ${saved.track}</span>`:''
   const described=[devices&&id+'-devices',save&&id+'-saved'].filter(Boolean).join(' ')
   return `<button class="player-choice" data-act="${id}" data-players="${count}" aria-label="${label} · ${note}"${described?` aria-describedby="${described}"`:''}>
+    ${screenShot(count,mode,layout)}
     <span class="player-pads">${controllerArt('#5de8ee')}${count===2?controllerArt(secondColour(mode)):''}</span>
     <strong>${label}</strong>
-    <span class="player-view">${screenArt(count,screen,layout)}<small>${note}</small></span>
+    <span class="player-view"><small>${note}</small></span>
     ${devices}${save}
   </button>`
 }

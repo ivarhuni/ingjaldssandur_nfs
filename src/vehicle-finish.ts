@@ -102,8 +102,9 @@ const wingShade = /* glsl */ `
 export const cabinFor = new WeakMap<Group, Cabin>()
 
 export function finishPanels(frame: Group, wing?: Wing, cabin?: Cabin) {
-  if (activeGraphics().shader !== 'high') return
+  // The driver's seat is built from it on every tier.
   if (cabin) cabinFor.set(frame, cabin)
+  if (activeGraphics().shader !== 'high') return
   const finished = new Set<MeshStandardMaterial>()
   frame.traverse(node => {
     if (!(node instanceof Mesh)) return
@@ -119,6 +120,8 @@ export function finishPanels(frame: Group, wing?: Wing, cabin?: Cabin) {
     }
     if (!panels.has(mat.name)) return
     finished.add(mat)
+    // Real lacquer mirrors the room itself (src/lacquer.ts).
+    if (mat.userData.lacquer) return
     // Keep the red base coat, wraps and oxidised enamel intact. Outdoor
     // reflections still pass through the valley, dust and rain treatments.
     const glass = mat.name.endsWith('glass')

@@ -9,15 +9,20 @@ import { drain, type Steps } from './steps'
 import { installCabin } from './cabin-glass'
 import { cabinFor } from './vehicle-finish'
 import { panelGrids } from './body-mesh'
+import { plainCopies, type Sheet } from './coachwork'
+import { plainWheel } from './forged-wheel'
 import { caliper, rimCell, rivalWheelUniforms, rollingRivals, samplePanels } from './rival-panels'
 import { reflective } from './valley-reflections'
 import { FieldLights } from './field-lights'
-import { plateNames, plateOptions, plateStyles, platedSteps, withPlate, type PlateStyle } from './plates'
+import { plateNames, plateOptions, platedSteps, withPlate, type PlateStyle } from './plates'
 import type { SceneState } from './replay'
+import type { DriverId } from './driver-roster'
+import { markOf, nameOf } from './race-cast'
 import type { Car, VehicleModel } from './types'
 import { vehicleSteps } from './vehicle'
 import { repaint } from './plate-repaint'
 import { stockRivals, type Shape, type StockRival } from './rival-store'
+import { ReflectedRivals } from './reflected-rivals'
 import { RivalGlow } from './rival-glow'
 
 // Keep the rolled tailpipes, tow ring, stacks and narrow lamp surrounds.
@@ -51,7 +56,16 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
   const normals:number[]=[]
   root.updateMatrixWorld()
   const shown:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial|T.MeshBasicMaterial>[]=[]
-  root.traverseVisible(node=>{ if(node instanceof T.Mesh) shown.push(node) })
+  root.traverseVisible(node=>{
+    // Modelled wheels are too fine for this. The simple one they took the place of stands in.
+    const plain=plainWheel(node)
+    if(plain) {
+      node.matrixWorld.decompose(plain.position,plain.quaternion,plain.scale)
+      plain.updateMatrixWorld()
+      for(const part of plain.children) shown.push(part as typeof shown[number])
+    }
+    if(node instanceof T.Mesh && !node.userData.forged) shown.push(node)
+  })
   for(const node of shown) {
     const m=node.material
     if(!(m instanceof T.MeshStandardMaterial || m instanceof T.MeshBasicMaterial)) continue
@@ -78,7 +92,10 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
     // Negative codes leave the fabric and two independently rolling axles separate.
     const kind=sectors ? (rear ? -3 : -2) : lensAtlas ? (signal ? 4 : 3)
       : fabric ? -1 : running ? 3 : signal ? 2 : lit ? 1 : 0
-    const grids=detailed && panelGrids.get(node.geometry)
+    // A modelled body brings a plain copy of itself along.
+    const copy=plainCopies.get(node.geometry)
+    let plain:Sheet|undefined
+    const grids=detailed && (panelGrids.get(node.geometry) ?? (copy && []))
     const glass=m.name.endsWith('glass')
     const lens=grids && m.map && (signal || m.name==='Red lens' || m.name==='Turn signals' || m.name==='Projectors')
     const finish=lens ? 3 : glass ? 2 : reflective.has(m.name) ? 1 : 0
@@ -88,7 +105,7 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
     const wheel=detailed && node.parent?.name.endsWith(' wheel')
     const rim=wheel && node.name==='Wheel and hub'
     const mirrored=(detailed || field) && node.matrixWorld.determinant()<0
-    if((detailed || field) && source) transform.getNormalMatrix(node.matrixWorld)
+    if((detailed || field || copy) && source) transform.getNormalMatrix(node.matrixWorld)
 
     function add(i:number) {
       positions.push(vertex.x,vertex.y,vertex.z)
@@ -96,7 +113,11 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
       // The live lens uniform already includes the tint.
       if((detailed || field) && signal) colors.push(1,1,1)
       else if(color && m.vertexColors) colors.push(c.r*color.getX(i),c.g*color.getY(i),c.b*color.getZ(i))
-      else colors.push(c.r,c.g,c.b)
+      else {
+        const shade=plain ? .22+.78*plain.bake[i] : 1, tint=plain && copy?.tint
+        if(tint) colors.push(tint[3*i]*shade,tint[3*i+1]*shade,tint[3*i+2]*shade)
+        else colors.push(c.r*shade,c.g*shade,c.b*shade)
+      }
       if(sectors) {
         // Keep decal UVs negative. Mark complete strips with a negative
         // radius so only the lugs, spokes and fasteners turn in the shader.
@@ -106,7 +127,10 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
         uv.push(u,sectors.fixed[i] ? -r : r)
       }
       else if(rim) uv.push(position.getY(i),position.getZ(i))
-      else if((wrap || fabric || lens || lensAtlas || detailed && glass) && coords) uv.push(coords.getX(i),coords.getY(i))
+      else if((wrap || fabric || lens || lensAtlas || detailed && glass) && coords) {
+        if(plain) uv.push(plain.uv[2*i],plain.uv[2*i+1])
+        else uv.push(coords.getX(i),coords.getY(i))
+      }
       // Untextured panels carry their paint response in the spare UV.
       // X encodes roughness in −8…−7 for dark glass and −6…−5 for metal.
       // Bright pinstripes and the tow ring use the spare (−1,0) range.
@@ -125,14 +149,28 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
       } else lamp.push(kind)
       if(detailed || field) normals.push(normal.x,normal.y,normal.z)
     }
-    if(grids && source) {
-      samplePanels(grids,m.name,positions.length/3,indices,i=>{
+    const panels=copy ? panelGrids.get(node.geometry) : grids
+    if(copy?.far) {
+      plain=copy.far
+      const first=positions.length/3
+      for(let i=0;i<plain.bake.length;i++) {
+        vertex.fromArray(plain.position,3*i)
+        vertex.y+=copy.rise
+        vertex.applyMatrix4(node.matrixWorld)
+        normal.fromArray(plain.normal,3*i).applyNormalMatrix(transform)
+        add(i)
+      }
+      for(const i of plain.index) indices.push(first+i)
+      plain=undefined
+    }
+    if(panels && source) {
+      samplePanels(panels,m.name,positions.length/3,indices,i=>{
         vertex.fromBufferAttribute(position,i).applyMatrix4(node.matrixWorld)
         normal.fromBufferAttribute(source,i).applyNormalMatrix(transform)
         add(i)
       })
-      continue
     }
+    if(copy || panels && source) continue
     if(sectors) {
       const selected=new Uint32Array(position.count)
       for(let j=0;j<sectors.indices.length;j+=3) {
@@ -404,7 +442,7 @@ export function* rivalSteps(model:Car,label:string,style:PlateStyle,twin?:Shape)
   const high=tier==='high' && shader==='high'
   const detailed=high && !isTractor(model) && model.id!=='motorbike'
   const field=high && isTractor(model)
-  const car=yield* platedSteps(model.id,label,vehicleSteps(model,makeTune(model)),style)
+  const car=yield* platedSteps(model.id,label,vehicleSteps(model,{...makeTune(model),accent:markOf(model).second}),style)
   const {root}=car
   yield
   const shape:Shape=twin ?? {distant:yield* silhouette(root,detailed,field),parts:[]}
@@ -461,8 +499,8 @@ export function* rivalSteps(model:Car,label:string,style:PlateStyle,twin?:Shape)
     }}
 }
 
-/** A plate for every seat, the drivers' own first. */
-export function gridPlates(cars:readonly Car[],mine:string,secondPlate?:string) {
+/** A plate for every seat, the drivers' own first. Everybody else drives under his own name. */
+export function gridPlates(cars:readonly Car[],mine:string,secondPlate?:string,crew?:readonly DriverId[]) {
   // The garage has more models than names. Reserve the first seat for
   // each name before dealing the rest, so an earlier duplicate can't
   // take a later rival's plate. Keep the same cast for a Cup and Retry.
@@ -477,13 +515,14 @@ export function gridPlates(cars:readonly Car[],mine:string,secondPlate?:string) 
   const story=cast.some(Boolean)
   const preferred=rivals.map((car,i)=>{
     if(story)return cast[i]??'SANDUR '+String(i+players.length+1).padStart(2,'0')
-    const name=plateNames[car.id]
-    return free.delete(name) ? name : undefined
+    const who=crew?.[i+players.length], name=who ? nameOf(who) : plateNames[car.id]
+    return free.delete(name) || who && !players.some(label=>label.toLowerCase()===name.toLowerCase()) ? name : undefined
   })
   const spares=[...free]
   return [...players,...preferred.map(name=>name ?? spares.shift()!)]
 }
-export const seatStyle=(seat:number)=>plateStyles[seat%plateStyles.length]
+/** Everybody else wears the plain white plate, the one a name is read from best. */
+export const rivalPlate:PlateStyle='classic'
 
 export class GridDetail {
   glow?:RivalGlow
@@ -498,13 +537,13 @@ export class GridDetail {
   private readonly launch:SceneState
 
   constructor(race:SceneState,secondPlate?:string) {
-    this.plates=gridPlates(race.racers.map(({car})=>car),plateNames[race.player.car.id],secondPlate)
+    this.plates=gridPlates(race.racers.map(({car})=>car),plateNames[race.player.car.id],secondPlate,race.crew)
     this.launch={track:race.track,player:race.player,racers:[],time:0,countdown:3,impact:0,drifting:false}
   }
 
   rival(model:Car,seat:number) {
     const label=this.plates[seat] ?? plateNames[model.id]
-    const style=seatStyle(seat)
+    const style=rivalPlate
     const rival=stockRivals.take(model.id,label,style) ??
       stockRivals.add(drain(rivalSteps(model,label,style,this.shapes.get(model.id))))
     this.shapes.set(model.id,rival.shape)
@@ -520,6 +559,9 @@ export class GridDetail {
   abandon() { for(const {rival} of this.entries.splice(0)) stockRivals.abandon(rival) }
 
   get nearby() { return this.fleet.nearby }
+
+  private readonly reflected = new ReflectedRivals()
+  reflect(at:T.Vector3,draw:()=>void) { this.reflected.draw(this.entries,at,draw) }
 
   follow(vehicles:readonly VehicleModel[], eye?:T.Vector3, prime=false, seat:0|1=0) {
     const player=vehicles[seat]

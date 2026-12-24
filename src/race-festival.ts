@@ -2,7 +2,6 @@ import { neonDress } from './neon-dress'
 import { featureReady, type CourseFeature } from './course-cards'
 import { isRacingTrack } from './tracks'
 import { Festival } from './race-festival-kit'
-import { bellFlight } from './race-festival-bell'
 import { fenceGulls } from './race-festival-gulls'
 import { skippingShell } from './scallop-kite'
 import { airshow, balloons, sheep, terns, whale, windsocks } from './race-festival-flight'
@@ -16,7 +15,7 @@ import { drain, type Steps } from './steps'
 // Each installation is built in this order when the raced card holds the
 // stations it reads.
 const makers:Record<string,readonly (readonly [CourseFeature,(fair:Festival)=>void])[]>={
-  brekka:[['brekka.kites',sheep],['brekka.bell',bellFlight]],
+  brekka:[['brekka.kites',sheep]],
   astun:[['astun.garden',pinwheels]],
   saebol:[['saebol.whales',whale],['saebol.shell',skippingShell]],
   hraun:[['hraun.mitten',farmer]],

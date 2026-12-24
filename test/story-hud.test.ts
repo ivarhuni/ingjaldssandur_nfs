@@ -7,7 +7,7 @@ import { road624 } from '../src/road-624'
 import { RoamDrive } from '../src/roam-drive'
 import {
   chapterCover, pageSnapshot, storyDirection, storyDistance, storyHudMarkup, storyHudWords, storyPicker, storyPrompt,
-  storyResult, storySpeed, storySuccess, storySuccessLabel, StoryHud,
+  storyResult, storySpeed, StoryHud,
 } from '../src/story-hud'
 import { StoryPlay, readStoryJournal } from '../src/story-play'
 import { storyPortrait } from '../src/story-portraits'
@@ -17,8 +17,6 @@ import { digitsIn, visibleText } from './visible-text'
 import type { FieldContext } from '../src/field'
 import { miniDocument, shownText } from './mini-dom'
 import { readFileSync } from 'node:fs'
-import { Inputs } from '../src/input'
-import { StoryControls } from '../src/story-controls'
 import { storyCall } from '../src/handset'
 import { hornAnswer } from '../src/story-horn'
 
@@ -87,25 +85,13 @@ test('driver keeps the pedal through rolling pickups and waits only at automatic
           play.target=target
           play.progress=0
           play.distance=goal.radius+.01
-          assert.equal(storyPrompt(play).key,'throttle')
+          assert.equal(storyPrompt(play),'throttle')
           play.distance=goal.radius
-          const prompt=storyPrompt(play)
           const handoff=['stack','sort','deliver'].includes(goal.action)
-          assert.equal(prompt.key,handoff?null:'throttle')
-          if(handoff) {
-            const labels={
-              stack:['Rúllurnar fara í stafla!','The bales are stacking up!'],
-              sort:['Pokarnir fara í gáminn!','The bags are going in the bin!'],
-              deliver:['Fullorðna fólkið tekur við!','The grown-ups take it from here!'],
-            }
-            assert.equal(prompt.label,labels[goal.action as keyof typeof labels][Number(lang==='en')])
-            play.progress=.25
-            play.distance=goal.radius+1
-            assert.deepEqual(storyPrompt(play),prompt)
-          } else if(play.pickup) {
-            play.progress=.25
-            assert.deepEqual(storyPrompt(play),{key:'throttle',label:lang==='is'?'Svona já!':'That’s it!'})
-          }
+          assert.equal(storyPrompt(play),handoff?null:'throttle')
+          play.progress=.25
+          if(handoff)play.distance=goal.radius+1
+          assert.equal(storyPrompt(play),handoff?null:'throttle')
         }
       }
     }
@@ -123,35 +109,6 @@ test('the arrow and spoken turn use the same relative bearing in either language
   assert.equal(storyDirection(.002).direction,'Ahead')
   assert.equal(storyDirection(.6).direction,'Right')
   assert.equal(storyDirection(-.6).direction,'Left')
-})
-
-test('success lasts for the full reward window and only boosted gates promise boost',()=>{
-  const play=new StoryPlay(storyBook.find(chapter=>chapter.id==='snowmobile')!,false)
-  play.phase='drive'
-  play.target=2
-  setLanguage('is')
-  assert.equal(storySuccess(play),'')
-  play.spark=1
-  assert.equal(storySuccess(play),'Komið! · Nitró!')
-  assert.equal(storySuccessLabel(play),'Markmið 2')
-  play.spark=.02
-  setLanguage('en')
-  assert.equal(storySuccess(play),'Got it! · Boost!')
-  const sheep=new StoryPlay(storyBook[0],false)
-  sheep.phase='drive'
-  sheep.step=1
-  sheep.spark=1
-  assert.equal(storySuccess(sheep),'Got it!')
-  assert.equal(storySuccessLabel(sheep),'Goal 3')
-  sheep.helped=true
-  assert.equal(storySuccess(sheep),'Got it!')
-  assert.equal(storySuccess(sheep,true),'Got it! · Teamwork!')
-  setLanguage('is')
-  assert.equal(storySuccess(sheep),'Komið!')
-  assert.equal(storySuccess(sheep,true),'Komið! · Samvinna!')
-  sheep.spark=0
-  assert.equal(storySuccess(sheep),'')
-  assert.equal(storySuccessLabel(sheep),'')
 })
 
 test('each chapter advertises the checkpoint it will resume, even on a replay',()=>{
@@ -183,8 +140,8 @@ const hint=(action:string)=>({item:'V',throttle:'W',reset:'R'})[action]
 test('the drive HUD keeps every number in assistive text',()=>{
   const html=storyHudMarkup()
   assert.deepEqual(digitsIn(visibleText(html)),[])
-  for(const node of ['<b data-distance class="hud-assistive">','<small class="hud-assistive"><strong></strong> km/h</small>',
-    '<b data-tally class="hud-assistive"','<span></span><small class="hud-assistive"></small></div>'])
+  for(const node of ['<b data-distance class="hud-assistive">','<small class="story-speed hud-assistive"><strong></strong> km/h</small>',
+    '<b data-tally class="hud-assistive"'])
     assert.ok(html.includes(node),node)
   for(const metres of [0,.4,3,14.9,15,39,40,89,90,179,180,2400]) {
     const {pips,label}=storyDistance(metres)
@@ -194,10 +151,9 @@ test('the drive HUD keeps every number in assistive text',()=>{
   }
   assert.equal(storyDistance(0).pips,0)
   assert.equal(storyDistance(2400).pips,5)
-  assert.deepEqual(storySpeed(0),{pips:0,reverse:false,label:'0'})
-  assert.deepEqual(storySpeed(-3),{pips:1,reverse:true,label:'R 11'})
-  assert.equal(storySpeed(12).pips,3)
-  assert.equal(storySpeed(60).pips,5)
+  assert.equal(storySpeed(0),'0')
+  assert.equal(storySpeed(-3),'R 11')
+  assert.equal(storySpeed(12),'43')
 })
 
 test('the chapter book shows ten stickers and no digit',()=>{
@@ -237,7 +193,7 @@ test('every HUD state of every chapter shows no digit',()=>{
       story.place(run)
       const seen=new Set<string>()
       const look=()=>{
-        const words=storyHudWords(story,coop,hint,()=>'Enter')
+        const words=storyHudWords(story,hint)
         for(const text of Object.values(words))if(text)seen.add(text)
       }
       for(let i=0;story.phase==='intro' && i<40;i++){look();story.advance()}
@@ -268,7 +224,7 @@ test('the rendered drive HUD shows no digit in any chapter, page or ending, alon
     const run=new RoamDrive(land,car,makeTune(car))
     const story=new StoryPlay(chapter,false,()=>{},{getItem:()=>null,setItem:()=>{}})
     story.place(run)
-    const hud=new StoryHud(ctx,()=>{},()=>'Enter')
+    const hud=new StoryHud(ctx)
     const seen=new Set<string>(),near=new Set<string>()
     let pages=0,tick=0,state=''
     // Read the screen every fourth tick and whenever the story moves on.
@@ -300,48 +256,31 @@ test('the rendered drive HUD shows no digit in any chapter, page or ending, alon
   assert.ok(allPages>0,'the pass reaches the pages')
 })
 
-test('on the move a line is the radio strip, its Kvitta key following a rebind; in a pair the seats carry the keys',t=>{
+test('on the move a line is the radio strip alone, with no key, button or horn beside it',t=>{
   setLanguage('is')
   const body=miniDocument(t)
-  const host=Object.assign(new EventTarget(),{
-    navigator:{getGamepads:()=>[]},localStorage:{getItem:()=>null}
-  }) as unknown as Window
-  const input=new Inputs(host)
-  const crew=new StoryControls(input,'aron',false)
-  const ctx={hud:body,hint:(key:Parameters<StoryControls['label']>[0])=>crew.label(key),motion:false,
-    driverHero:()=>crew.driver} as unknown as FieldContext
-  const hud=new StoryHud(ctx,()=>{},()=>'Enter')
+  const ctx={hud:body,hint,motion:false,driverHero:()=>'aron'} as unknown as FieldContext
+  const hud=new StoryHud(ctx)
   const story=new StoryPlay(storyBook[0],false,()=>{},{getItem:()=>null,setItem:()=>{}})
-  const kvitta=body.querySelector('.story-kvitta')!
-  const key=()=>kvitta.querySelector('kbd')!.textContent
   hud.update(story,0)
   assert.equal(body.querySelector('.story-hud')!.dataset.phase,'intro','a parked line keeps the wide panel')
   story.phase='drive'
   story.step=1
-  hud.update(story,0)
-  assert.equal(body.querySelector('.story-hud')!.dataset.phase,'drive')
-  assert.ok(shownText(body).includes(story.line.text))
-  assert.ok(shownText(body).includes('R'))
-  assert.equal(body.querySelector('[data-reset]')!.textContent,'R  Flauta')
-  assert.equal(kvitta.getAttribute('aria-label'),'R · Flauta')
-  delete input.config.keyboard.KeyR
-  input.config.keyboard.KeyT='reset'
-  hud.update(story,0)
-  assert.equal(key(),'T','a rebind')
-  assert.equal(kvitta.getAttribute('aria-label'),'T · Flauta')
-  hud.update(story,0,true)
-  assert.equal(key(),'','in a pair the button is the picture alone')
-  assert.equal(kvitta.getAttribute('aria-label'),'Flauta')
+  for(const coop of [false,true]) {
+    hud.update(story,0,coop)
+    assert.equal(body.querySelector('.story-hud')!.dataset.phase,'drive')
+    const words=shownText(body)
+    assert.ok(words.includes(story.line.text))
+    for(const word of words)assert.doesNotMatch(word,/^R$|Flauta|Enter|Áfram|Komið|Haltu inni/)
+  }
   hud.dispose()
-  crew.dispose()
 })
 
-test('the Kvitta picture is the handset exactly when a press answers the radio',t=>{
+test('the seat keys are told exactly when a press answers the radio',t=>{
   setLanguage('is')
   const body=miniDocument(t)
   const ctx={hud:body,hint:()=>'R',motion:false,driverHero:()=>'aron'} as unknown as FieldContext
-  const hud=new StoryHud(ctx,()=>{},()=>'Enter')
-  const kvitta=body.querySelector('.story-kvitta')!
+  const hud=new StoryHud(ctx)
   let calls=0
   for(const chapter of storyBook) for(const step of chapter.steps.keys()) {
     const story=new StoryPlay(chapter,false,()=>{},{getItem:()=>null,setItem:()=>{}})
@@ -356,9 +295,7 @@ test('the Kvitta picture is the handset exactly when a press answers the radio',
       // What main.ts's field loop sounds for a press at this moment.
       const sound=hornAnswer(story.phase,'car',transmitting || story.carried)
       const label=chapter.id+' '+step+(transmitting?' transmitting':'')+(carried?' carried':'')
-      assert.equal(kvitta.hasAttribute('data-radio'),sound==='radio',label)
       assert.equal(body.hasAttribute('data-kvitta-radio'),sound==='radio',label)
-      assert.match(kvitta.getAttribute('aria-label')!,sound==='radio'?/Svara í talstöðina$/:/Flauta$/,label)
     }
   }
   assert.ok(calls>10,'call lines show the horn once the clip has ended')
@@ -370,7 +307,7 @@ test('the Kvitta picture is the handset exactly when a press answers the radio',
   assert.equal(body.hasAttribute('data-kvitta-radio'),false)
 })
 
-test('the radio strip caption and its button read at 4.5 to 1 over any picture',()=>{
+test('the radio strip caption reads at 4.5 to 1 over any picture',()=>{
   const css=readFileSync(new URL('../src/story.css',import.meta.url),'utf8')
   const root=readFileSync(new URL('../src/style.css',import.meta.url),'utf8')
   const colour=(source:string,name:string)=>source.match(new RegExp('--'+name+':(#[0-9a-f]{6,8})'))![1]
@@ -387,12 +324,10 @@ test('the radio strip caption and its button read at 4.5 to 1 over any picture',
     const [hi,lo]=[luminance(a),luminance(b)].sort((x,y)=>y-x)
     return (hi+.05)/(lo+.05)
   }
-  const ink=colour(css,'ink'),ice=rgba(colour(root,'ice')),navy=rgba(colour(root,'navy'))
+  const ink=colour(css,'ink'),ice=rgba(colour(root,'ice'))
   for(const picture of [[1,1,1],[0,0,0],[1,1,0],[.4,.8,.9]]) {
     const strip=over(ink,picture)
     assert.ok(contrast([1,1,1],strip)>=4.5,'caption')
     assert.ok(contrast(ice,strip)>=4.5,'speaker name')
   }
-  const lit=rgba(css.match(/\[data-transmitting\] \.story-kvitta \{background:(#[0-9a-f]{6})\}/)![1])
-  assert.ok(contrast(navy,ice)>=4.5 && contrast(navy,lit)>=4.5,'the Kvitta button')
 })

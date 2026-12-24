@@ -24,6 +24,7 @@ import {activateGraphics} from './graphics'
 import {makeSky,applySkyLighting} from './sky'
 import {Multisample} from './multisample'
 import {setGrade} from './grade'
+import {sceneToneMapping} from './hdr'
 import {tracks} from './tracks'
 import {makeHeroes} from './story-acting-rig'
 import {chalkDrawn,heroGestures,heroPose,heroStage} from './story-acting'
@@ -36,7 +37,7 @@ function studio() {
   const {T,activateGraphics,makeSky,applySkyLighting,Multisample,setGrade,tracks,makeHeroes,chalkDrawn,heroPose,heroStage}=window.game
   activateGraphics({quality:'high'})
   const renderer=new T.WebGLRenderer({alpha:false,preserveDrawingBuffer:true})
-  renderer.toneMapping=T.NeutralToneMapping
+  renderer.toneMapping=sceneToneMapping
   const resolve=new Multisample(renderer), camera=new T.PerspectiveCamera(20,1,.04,6500), place=tracks.find(t=>t.id==='airport')
   const worlds=Object.fromEntries(['day','aurora'].map(light=>{
     const scene=new T.Scene(), sky=makeSky(place,light,false)

@@ -5,6 +5,7 @@ import { cars, makeTune } from '../src/cars'
 import { CircuitPlayback } from '../src/network-circuit-sim'
 import { Race } from '../src/race'
 import { applyRaceLoop, loopStations } from '../src/race-loops'
+import { steelRings } from '../src/race-loop-art'
 import { raceStunts } from '../src/race-stunts'
 import { stuntCourse } from '../src/stunt-course'
 import { racingTracks } from '../src/tracks'
@@ -25,7 +26,7 @@ function fixture(track:Track) {
 
 test('the three key rows meet the tyres on the twisted deck in both turns of pass & play',()=>{
   const car = cars[0]
-  for (const track of racingTracks) for (const loop of raceStunts(track).loops) {
+  for (const track of racingTracks) for (const loop of steelRings(track)) {
     const {course,mesh,along,pressure} = fixture(track)
     const stations = loopStations(loop)
     assert.deepEqual(stations,[.4,.5,.6].map(u=>loop.start+(loop.end-loop.start)*u))

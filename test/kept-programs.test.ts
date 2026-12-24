@@ -13,7 +13,8 @@ const { Race } = await import('../src/race')
 const { readProfile } = await import('../src/profile')
 const { cars, makeTune } = await import('../src/cars')
 const { racingTracks } = await import('../src/tracks')
-const { KeptPrograms, logFailedLinksOnly } = await import('../src/kept-programs')
+const { raceStunts } = await import('../src/race-stunts')
+const { finishBeforeDelete, KeptPrograms, logFailedLinksOnly } = await import('../src/kept-programs')
 
 test('a new race links only what the last one did not have', () => {
   const stage=new Stage(host,{...readProfile(null),quality:'high'})
@@ -28,7 +29,7 @@ test('a new race links only what the last one did not have', () => {
   stage.stop()
   const again=start(racingTracks[0])
   assert.ok(first>80)
-  assert.ok(again<first*.15,again+' of '+first+' programs linked again')
+  assert.ok(again<first*.02,again+' of '+first+' programs linked again')
   const size=canvas.info.programs!.length
   for(let i=0;i<2;i++) {
     stage.stop()
@@ -40,6 +41,37 @@ test('a new race links only what the last one did not have', () => {
   stage.stop()
   assert.equal(canvas.info.programs!.length,size)
   assert.ok(canvas.info.programs!.reduce((sum,{usedTimes})=>sum+usedTimes,0)<live)
+})
+
+// Linking takes tens of milliseconds, a frame has eight. So once the lights are
+// green nothing may ask for a program that is not there yet: no weapon, no
+// blast, no ford, no camera and no first look into the sun.
+test('nothing links while the cars are racing', async () => {
+  const profile={...readProfile(null),quality:'high' as const}
+  const stage=new Stage(host,profile), inside=stage as unknown as {canvas:T.WebGLRenderer}
+  const gl=inside.canvas.getContext() as unknown as {counts:{links:number}}
+  const kinds=['turbo','ride','firework','wave','bazooka','homing','balebomb','mine','shield','jet'] as const
+  for(const [id,light,camera] of [['brekka','rain',3],['saebol','sunset',0],['airport','day',0]] as const) {
+    profile.camera=camera
+    const track=racingTracks.find(t=>t.id===id)!, tune=makeTune(cars[0]), race=new Race(track,cars[0],tune,false,'rookie')
+    race.items.setSeed(624); race.seedGrid(624)
+    await stage.start(race,tune,undefined,light)
+    race.countdown=0
+    const ready=gl.counts.links, ford=raceStunts(track).fords[0]
+    for(let i=0;i<300;i++) {
+      for(let k=0;k<4;k++) race.step(1/120,{steer:Math.sin(i*.1)*.4,throttle:1,brake:0} as never)
+      if(i===30 && ford) Object.assign(race.player,{distance:ford.start-20,speed:40})
+      if(i%27===10) {
+        Object.assign(race.items.states[0],{held:null,rolling:0,active:kinds[Math.floor(i/27)%kinds.length],activeLeft:.8})
+        race.items.events.push({id:9000+i,kind:'blast',racer:1,owner:0,item:(['firework','bazooka','balebomb'] as const)[i%3],radius:7,distance:race.player.distance+30,lateral:0,age:0} as never)
+      }
+      // Every camera, and the first look out of the seat.
+      if(i>=210 && i%30===0) profile.camera=(profile.camera+1)%4
+      stage.drawRace(race,1/30)
+      assert.equal(gl.counts.links,ready,id+' in '+light+': a program was linked in frame '+i)
+    }
+    stage.stop()
+  }
 })
 
 test('a program goes when the scene after next does not use it', () => {
@@ -71,4 +103,52 @@ test('the driver is asked for its logs only about a program that failed', () => 
   assert.equal(asked,0)
   assert.equal(read.getProgramInfoLog({ok:false}),'broken')
   assert.equal(read.getShaderInfoLog({}),'line 3')
+})
+
+test('a program that is still linking is deleted when its link is done, any other at once', () => {
+  const done=new Map<object,boolean>(), gone:object[]=[], waiting:(()=>void)[]=[]
+  let extension:object|null={}, asked=0
+  const gl={
+    getExtension:()=>extension,
+    getProgramParameter:(program:object)=>{asked++;return done.get(program) ?? true},
+    deleteProgram:(program:object)=>{gone.push(program)},
+    isContextLost:()=>false,
+  }
+  finishBeforeDelete(gl as unknown as WebGL2RenderingContext,again=>{waiting.push(again)})
+  const read=gl as unknown as {getProgramParameter(p:object,what:number):boolean, deleteProgram(p:object):void}
+  const quick={}, slow={}, unasked={}, never={}
+  assert.equal(read.getProgramParameter(quick,0x91b1),true)
+  read.deleteProgram(quick)
+  assert.deepEqual(gone,[quick])
+  done.set(slow,false)
+  assert.equal(read.getProgramParameter(slow,0x91b1),false)
+  read.deleteProgram(slow)
+  waiting.shift()!()
+  assert.deepEqual(gone,[quick])
+  done.set(slow,true)
+  waiting.shift()!()
+  assert.deepEqual([gone.length,gone[1]===slow,waiting.length],[2,true,0])
+  // Chrome asks about a program nobody else asked after as well.
+  done.set(unasked,false)
+  read.deleteProgram(unasked)
+  assert.deepEqual([gone.length,waiting.length],[2,1])
+  // Whoever still waits for it hears that it is over, and a second delete is none.
+  assert.equal(read.getProgramParameter(unasked,0x91b1),true)
+  read.deleteProgram(unasked)
+  assert.equal(waiting.length,1)
+  done.set(unasked,true)
+  waiting.shift()!()
+  assert.deepEqual([gone.length,gone[2]===unasked,waiting.length],[3,true,0])
+  // A driver that never answers holds nothing for ever.
+  done.set(never,false)
+  read.getProgramParameter(never,0x91b1)
+  read.deleteProgram(never)
+  let n=0
+  while(waiting.length && n++<5000) waiting.shift()!()
+  assert.deepEqual([gone.length,n<=1500],[4,true])
+  // A driver that cannot be asked is not asked.
+  extension=null
+  asked=0
+  read.deleteProgram({})
+  assert.deepEqual([gone.length,asked],[5,0])
 })

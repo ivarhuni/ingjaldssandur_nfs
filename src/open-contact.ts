@@ -30,7 +30,8 @@ export function openGround(track:Track, station:number, lateral:number, x:number
   return lerp(shoulder,landAt(track).height(x,z),smoothstep(u,.75,1))
 }
 
-function tread(track:Track, frame:TrackFrame, r:Racer, c:number, s:number, side:number, ahead:number) {
+/** Height of the ground beside the road under one point of a car, against the plane of the road under its middle. */
+export function treadHeight(track:Track, frame:TrackFrame, r:Racer, c:number, s:number, side:number, ahead:number) {
   const along=ahead*c-side*s
   const lateral=r.lateral+side*c+ahead*s
   const {position:p,forward:f,right}=frame
@@ -52,8 +53,8 @@ export function fitOpenContact(car:VehicleModel, track:Track, frame:TrackFrame, 
   const w=Math.max(.1,axles.rearTyre?.x ?? .77)
   const nose=isTractor(r.car) ? .84 : w
   const s=Math.sin(r.yaw), c=Math.cos(r.yaw)
-  const fl=tread(track,frame,r,c,s,-nose,front), fr=tread(track,frame,r,c,s,nose,front)
-  const rl=tread(track,frame,r,c,s,-w,-rear), rr=tread(track,frame,r,c,s,w,-rear)
+  const fl=treadHeight(track,frame,r,c,s,-nose,front), fr=treadHeight(track,frame,r,c,s,nose,front)
+  const rl=treadHeight(track,frame,r,c,s,-w,-rear), rr=treadHeight(track,frame,r,c,s,w,-rear)
   const pitch=(fl+fr-rl-rr)*.5/(front+rear)
   const roll=(fr-fl+rr-rl)*.5/(nose+w)
   root.position.y+=weight*((rl+rr)*.5+pitch*rear)

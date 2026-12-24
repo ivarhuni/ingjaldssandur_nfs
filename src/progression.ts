@@ -4,6 +4,7 @@ import { driftBest, driftVenues } from './drift-run'
 import { tr } from './i18n'
 import { arenaName } from './arena-name'
 import { paintPlateFace, plateStyles, validPlateStyle, type PlateStyle } from './plates'
+import { flowers, openPresent, presentBox } from './present'
 import { circuitBoards, courseVersion, type CourseVersion, type Profile } from './profile'
 import { storyBook } from './story-book'
 import { tracks } from './tracks'
@@ -89,7 +90,7 @@ export function createProgression(storage:()=>StorageSlot, announce:Notice, curr
     if(earned.length || (locked.length && before!==stamps())) announce(earned,stamps(),!dirty)
   }
 
-  function restoreProgress(p:Profile, storyCount=0, recoverStoryAward=false) {
+  function restoreProgress(p:Profile, storyCount=0) {
     const ids:string[]=[]
     for(const records of circuitBoards(p)) {
       for(const board of [records.results,records.assistedResults]) {
@@ -107,22 +108,22 @@ export function createProgression(storage:()=>StorageSlot, announce:Notice, curr
       if(series) for(const t of series.route.slice(0,series.round-1)) ids.push(t.id)
     }
     // If the app closed during the ending, the story log may be one
-    // chapter ahead of the plate collection. Restore old races silently.
-    record(ids,recoverStoryAward?0:storyCount,false,true)
-    if(recoverStoryAward)awardStory(storyCount)
+    // chapter ahead of the plate collection.
+    record(ids,storyCount,false,true)
   }
   function awardFinish(id:string, completeCup=false) {
     if(events.has(id)) record([id],0,completeCup && circuits.has(id))
   }
   function awardStory(completedCount:number) {
-    record([],completedCount,false)
+    // The plate waits in the workshop: no present lies over the page's buttons.
+    record([],completedCount,false,true)
   }
   return {plateReward,plateCollection,restoreProgress,awardFinish,awardStory}
 }
 
 function celebrate(styles:PlateStyle[],stamps:number,saved:boolean) {
   // The finish handler replaces #ui synchronously. Attach to the new screen so
-  // retry and exit also dismiss the notice without intercepting a button press.
+  // retry and exit also dismiss the present without intercepting a button press.
   queueMicrotask(()=>{
     if(typeof document==='undefined') return
     const ui=document.getElementById('ui')
@@ -130,33 +131,26 @@ function celebrate(styles:PlateStyle[],stamps:number,saved:boolean) {
     ui.querySelector('.plate-award')?.remove()
     const notice=document.createElement('aside')
     notice.className='plate-award'
+    notice.dataset.kind=styles.length ? 'plates' : 'stamp'
     notice.setAttribute('role','status')
     notice.setAttribute('aria-atomic','true')
-    const heading=document.createElement('strong')
-    heading.textContent=styles.length===0 ? tr('New stamp','Nýr stimpill') :
-      styles.length===1 ? tr('New plate style','Ný númeraplata') :
-      tr('New plate styles','Nýjar númeraplötur')
-    const count=document.createElement('b')
-    count.textContent=plateCollection()
-    heading.append(count)
-    notice.append(heading)
+    const spoken=styles.length ? styles.map(title).join(', ')+' · '+plateCollection()+' · '+tr('Choose driver → Plate style','Veldu ökumann → Útlit plötu') :
+      stamps+tr('/5 · Try a new chapter, track or event','/5 · Prófaðu nýjan kafla, braut eða keppni')
+    notice.innerHTML='<strong>'+(styles.length===0 ? tr('New stamp','Nýr stimpill') :
+      styles.length===1 ? tr('New plate style','Ný númeraplata') : tr('New plate styles','Nýjar númeraplötur'))+'</strong>'+
+      '<span class="present-spoken">'+spoken+'</span>'+
+      presentBox(styles.length ? '<span class="present-plates"></span>' : '')+(styles.length ? '' : flowers(stamps))+
+      (saved ? '' : '<span class="present-note">'+tr('Storage unavailable · this session only','Ekki tókst að vista · gildir í þessari lotu')+'</span>')
     for(const style of styles) {
       const canvas=document.createElement('canvas')
-      canvas.setAttribute('role','img')
-      canvas.setAttribute('aria-label',title(style))
       paintPlateFace(canvas,title(style),style)
-      notice.append(canvas)
+      notice.querySelector('.present-plates')!.append(canvas)
     }
-    const hint=document.createElement('span')
-    hint.textContent=!saved ? tr('Storage unavailable · this session only','Ekki tókst að vista · gildir í þessari lotu') :
-      styles.length ? tr('Choose driver → Plate style','Veldu ökumann → Útlit plötu') :
-      stamps+tr('/5 · Try a new chapter, track or event','/5 · Prófaðu nýjan kafla, braut eða keppni')
-    notice.append(hint)
-    const host=ui.querySelector('.story-prize, .overlay:has(.lan-results) .menu, .overlay.split-results .menu') ?? ui
-    host.append(notice)
-    // Inline awards stay in place with the souvenir, LAN or split standings. Hiding
-    // them on a timer would move the artwork or the rematch button.
-    if(host===ui) window.setTimeout(()=>notice.remove(),5200)
+    // A souvenir keeps its present beside it. Everywhere else it lies over the
+    // picture for a while: nothing under it moves when it comes or goes.
+    const shelf=ui.querySelector('.story-prize'), board=ui.querySelector('.award-board')
+    ;(shelf ?? ui).append(notice)
+    openPresent(notice,board ? 2500 : 500,!shelf)
   })
 }
 

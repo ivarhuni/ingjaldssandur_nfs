@@ -5,7 +5,8 @@ import type { FieldContext } from './field'
 import { parcels } from './farm-parcels'
 import { Figure, cream, gold, ink, red } from './story-figure'
 import { makeStoryActors } from './story-actors'
-import { baseline, batonRadius, blockWidth, king, lanes, type KubbMatch, type Throw } from './kubb-match'
+import { baseline, batonRadius, blockWidth, hand, king, lanes, rising, type KubbMatch, type Throw } from './kubb-match'
+import { SoftAnswer } from './visit-clock'
 
 const wood=0xffc17e, grain=0xb77340, blue=0x009bd4
 const quarter=Math.PI/2
@@ -150,7 +151,7 @@ function paint(model:T.Group,initial:number) {
 // height difference between ends. The guide samples the same trajectory.
 export function flight(out:T.Vector3,shot:Throw,t:number,y:Ground) {
   const {fromX,fromZ,x,z,time}=shot
-  const a=t/time, start=y(fromX,fromZ)+1.02, end=y(x,z)+(shot.lane===king?.52:.39)
+  const a=t/time, start=y(fromX,fromZ)+hand.y, end=y(x,z)+(shot.lane===king?.52:.39)
   out.set(fromX+(x-fromX)*a,start+(end-start)*a+4.905*t*(time-t),fromZ+(z-fromZ)*a)
   return out
 }
@@ -161,6 +162,12 @@ function shadow() {
   mesh.scale.set(.31,1,.28)
   return mesh
 }
+
+// The names of what a figure moves with. Everything it does is eased, so no
+// gesture starts or ends with a jump.
+/** How far behind the middle they stand, clear of our blocks when those lie down. */
+const line=4.95
+const limbs=new Set(['Body','Head','Shoulder','Elbow','Hand','Fingers','Index'])
 
 export class KubbWorld {
   private readonly origin
@@ -173,10 +180,11 @@ export class KubbWorld {
   private readonly baton
   private readonly paintBaton
   private readonly spot=shadow()
-  private readonly pointer=new T.Group()
-  private readonly cue=new T.MeshBasicMaterial({toneMapped:false})
+  private readonly cue=new T.MeshBasicMaterial({toneMapped:false,color:0x4efff6})
   private readonly guide=new T.InstancedMesh(new T.SphereGeometry(.049,10,7),this.cue,14)
-  private readonly confetti=new T.InstancedMesh(new T.PlaneGeometry(.055,.11),new T.MeshBasicMaterial({side:T.DoubleSide}),60)
+  private readonly joints:{limb:T.Object3D,turn:T.Quaternion,at:T.Vector3}[]=[]
+  private readonly arm
+  private readonly answer
   private readonly pose=new T.Object3D()
   private readonly y:Ground
   private last?:Throw
@@ -198,43 +206,48 @@ export class KubbWorld {
       const model=piece(f,this.root,royal?red:home?blue:0xf34624,royal)
       const spot=shadow()
       this.root.add(spot)
-      return {x,z,model,spot,home,royal,paint:royal||home?undefined:paint(model,0xf34624)}
+      return {x,z,model,spot,home,royal,fallen:0,paint:royal||home?undefined:paint(model,0xf34624)}
     })
     this.baton=batonModel(f,this.root)
     this.paintBaton=paint(this.baton,blue)
-    this.root.add(this.spot,this.pointer,this.guide,this.confetti)
-    const ring=new T.Mesh(new T.RingGeometry(.42,.49,48).rotateX(-quarter),this.cue)
-    const arrow=new T.Mesh(new T.ConeGeometry(.216,.28,4).rotateX(Math.PI).rotateY(Math.PI/4),this.cue)
-    arrow.position.y=1.025
-    this.pointer.add(ring,arrow)
-    this.guide.frustumCulled=this.confetti.frustumCulled=false
-    for(let i=0;i<this.confetti.count;i++)this.confetti.setColorAt(i,new T.Color([cream,red,gold,blue][i%4]))
+    this.root.add(this.spot,this.guide)
+    this.guide.frustumCulled=false
     this.root.add(this.family.root)
     this.prize=crown(f,this.family.joi)
     this.family.root.visible=true
-    this.family.root.position.set(-3.89,0,-.92)
-    this.family.root.rotation.y=.6
+    // Behind the near line, both facing the king. The pair is mirrored, so
+    // that Aron, who throws, stands on the inside with the stick.
+    this.family.root.position.set(-1.4,0,line)
+    this.family.root.rotation.y=Math.PI
+    this.family.root.scale.x=-1
     for(const actor of [this.family.joi,this.family.aron]) {
-      const point=actor.position.clone().applyAxisAngle(new T.Vector3(0,1,0),this.family.root.rotation.y).add(this.family.root.position)
-      actor.position.y=this.y(point.x,point.z)
+      actor.position.y=this.y(-1.4+actor.position.x,line-actor.position.z)
+      actor.traverse(limb=>{if(limbs.has(limb.name))this.joints.push({limb,turn:limb.quaternion.clone(),at:limb.position.clone()})})
     }
+    const inner=(name:string)=>this.family.aron.getObjectsByProperty('name',name)[1]
+    this.arm={shoulder:inner('Shoulder'),elbow:inner('Elbow'),hand:inner('Hand')}
+    this.answer=new SoftAnswer(hz=>ctx.chime?.(hz))
   }
 
-  private tumble(game:KubbMatch) {
+  private tumble(game:KubbMatch,dt:number) {
     const {shot}=game
-    for(const [i,{x,z,home,royal,model,spot}] of this.blocks.entries()) {
+    for(const [i,block] of this.blocks.entries()) {
+      const {x,z,home,royal,model,spot}=block
       const lane=i%king
       const falling=shot?.hit && (royal?shot.lane===king:shot.lane===lane && home!==shot.home)
       const down=!royal && !(home?game.brekka:game.rivals)[lane]
-      const t=falling?Math.max(0,shot.age-shot.time):down?1:0
-      const sign=(royal?shot?.home:!home)?-1:1
+      const lies=falling?Math.max(0,shot.age-shot.time):down?1:0
+      // For the next match it stands up again the way it fell.
+      const t=block.fallen=Math.max(Math.min(1,lies),block.fallen-dt/rising)
+      const sign=royal||!home?-1:1
       const a=Math.min(1,t/.32)
       const slide=Math.min(1,t/.56)
       // A block pivots over the far bottom edge, skips once, then lies
       // flat. Raising the centre by half its depth keeps it off the grass.
       const angle=quarter*a*(1.28-.28*a)+.13*Math.sin(Math.PI*T.MathUtils.clamp((t-.32)/.18,0,1))
       const depth=blockWidth*.5+(royal?.05:0)
-      const dz=z+sign*(depth*(1-Math.cos(angle))+.27*slide*(2-slide))
+      // Ours slide less: Aron and his grandfather stand behind them.
+      const dz=z+sign*(depth*(1-Math.cos(angle))+(home?.1:.27)*slide*(2-slide))
       model.rotation.set(sign*angle,Math.sign(x)*.14*a,0,'YXZ')
       model.position.set(x,this.y(x,dz)+depth*Math.sin(angle)+.065*Math.sin(Math.PI*a),dz)
       const sz=dz+sign*.31*a
@@ -244,17 +257,14 @@ export class KubbWorld {
   }
   private trajectory(game:KubbMatch) {
     const {shot,ready,targetX,targetZ}=game
-    this.pointer.visible=this.guide.visible=ready
-    this.baton.visible=this.spot.visible=game.phase==='drive'
+    this.guide.visible=ready
+    this.baton.visible=this.spot.visible=!!shot || game.phase!=='outro' && game.armed
     if(!this.baton.visible)return
     const path=shot??{x:targetX+game.offset,z:targetZ,lane:game.lane,age:0,
-      fromX:targetX*.78,fromZ:game.home?4.13:-4.13,time:game.lane===king?.62:.82,home:game.home,hit:false}
+      fromX:game.home?hand.x:-hand.x,fromZ:game.home?hand.z:-hand.z,time:game.lane===king?.62:.82,home:game.home,hit:false}
     const {age,time,home}=path
     const direction=home?-1:1
     if(ready) {
-      this.cue.color.set(game.onTarget?0x4efff6:0xffbb29)
-      this.pointer.position.set(targetX,this.y(targetX,targetZ)+.032,targetZ)
-      this.pointer.children[1].position.y=(game.lane===king?1.53:1.07)+(this.ctx.motion===false?0:.05*Math.sin(5*game.elapsed))
       for(let i=0;i<this.guide.count;i++) {
         flight(this.pose.position,path,time*(i+1)/this.guide.count,this.y)
         this.pose.rotation.set(0,0,0)
@@ -271,7 +281,8 @@ export class KubbWorld {
     const settle=Math.min(1,tail/.58)
     this.baton.rotation.set(direction*tip,(1-turn)*.56+settle*(path.hit?-.66:.81),.52*(1-turn),'YXZ')
     if(tail>0) {
-      p.z+=direction*settle*(2-settle)*(path.hit?.87:1.52)
+      // The neighbours' stick stops short of the feet behind our line.
+      p.z+=direction*settle*(2-settle)*(home?path.hit?.87:1.52:.6)
       p.x+=(path.x<0?1:-1)*settle*(path.hit?.45:.12)
       const floor=this.y(p.x,p.z)+batonRadius
       const first=Math.min(1,tail/.22)
@@ -282,49 +293,98 @@ export class KubbWorld {
     this.spot.scale.set(.12,1,.36)
   }
 
+  // Aron's inside arm holds the stick out in front of him while it is his
+  // throw, points after it, and sinks when the neighbours throw.
+  private hold(game:KubbMatch) {
+    const {shot}=game
+    const turn=game.home?game.armed:game.left===1 && !!shot && shot.age>shot.time+.3
+    if(game.phase==='outro'||!turn)return
+    const {shoulder,elbow,hand:palm}=this.arm
+    // Along the stick, a little below its middle.
+    grip.set(0,-.2,0).applyEuler(rest).add(place.set(hand.x,this.y(hand.x,hand.z)+hand.y,hand.z)).add(this.root.position)
+    const torso=shoulder.parent!
+    torso.updateWorldMatrix(true,false)
+    torso.worldToLocal(grip).sub(shoulder.position).normalize()
+    shoulder.quaternion.setFromUnitVectors(down,grip)
+    elbow.rotation.set(-.06,0,0)
+    palm.rotation.set(0,0,0)
+  }
+
+  private people(game:KubbMatch,dt:number) {
+    const {family,cheer}=this, {motion}=this.ctx
+    const celebrating=game.complete||cheer>0
+    family.pose(game.complete?4.17+this.salute:cheer>0?5.4-cheer:0,true,motion!==false)
+    // The cup is won: they turn round to whoever looks on.
+    const turn=2.59*T.MathUtils.smoothstep(this.salute,.1,.9)
+    for(const actor of [family.joi,family.aron]) {
+      const body=actor.getObjectByName('Body')!, head=actor.getObjectByName('Head')!
+      actor.rotation.y=turn
+      if(game.complete) {
+        // Turned round they have changed sides: they still look at each other.
+        for(const part of [body,head]) {part.rotation.y*=-1;part.rotation.z*=-1}
+      } else if(!celebrating) {
+        // Both watch the field, not each other.
+        body.rotation.y=body.rotation.z=0
+        head.rotation.set(actor===family.joi?.14:0,0,0)
+      }
+    }
+    this.hold(game)
+    const k=dt>0?-Math.expm1(-dt*11):1
+    for(const {limb,turn,at} of this.joints) {
+      limb.quaternion.copy(turn.slerp(limb.quaternion,k))
+      limb.position.copy(at.lerp(limb.position,k))
+    }
+  }
+
+  /** The celebration has people of its own, and needs the lawn: all blocks stand in one row along the far line. */
+  leave() {
+    const {root,aron,joi}=this.family
+    for(const [i,{home,royal,model,spot}] of this.blocks.entries()) {
+      const x=((royal?4:home?i:i+1)-4)*.62
+      model.rotation.set(0,0,0)
+      model.position.set(x,this.y(x,-baseline),-baseline)
+      spot.scale.z=.28
+      spot.position.set(x,this.y(x,-baseline)+.01,-baseline)
+    }
+    this.baton.visible=this.spot.visible=false
+    root.updateWorldMatrix(true,true)
+    root.visible=false
+    return {aron:aron.getWorldPosition(new T.Vector3()),joi:joi.getWorldPosition(new T.Vector3())}
+  }
+
   update(game:KubbMatch,dt:number) {
     const {shot}=game
     const {motion}=this.ctx
     for(const block of this.blocks)block.paint?.(game.team.color)
     this.paintBaton(game.home?blue:game.team.color)
-    this.tumble(game)
+    this.tumble(game,dt)
     this.trajectory(game)
-    const after=shot?shot.age-shot.time:-1
-    if(shot?.hit && after>=0 && this.last!==shot) {
+    if(shot?.hit && shot.age>=shot.time && this.last!==shot) {
       this.last=shot
-      this.cheer=1.29
-      this.ctx.trick?.(shot.lane===king?2:shot.home?1:0,.75,shot.x/4)
+      if(shot.home)this.cheer=1.29
+      const royal=shot.lane===king
+      this.ctx.townSound?.('topple',royal?.9:.6,royal?0:shot.x/4)
+      if(royal)this.answer.play(.3)
     }
+    this.answer.frame(dt)
     this.cheer=Math.max(0,this.cheer-dt)
     this.prize.visible=game.complete
     if(game.complete)this.salute+=dt
-    const gesture=game.complete?4.17+this.salute:this.cheer>0?5.4-this.cheer:1.7
-    this.family.pose(gesture,!!shot?.home,motion!==false)
-    this.confetti.visible=motion!==false && this.cheer>0 && !!this.last?.home
-    if(this.confetti.visible && this.last) {
-      const t=1.29-this.cheer
-      this.confetti.count=this.last.lane===king?60:18
-      for(let i=0;i<this.confetti.count;i++) {
-        const r=(1+(i%7)*.23)*t
-        this.pose.position.set(this.last.x+Math.sin(i*2.4)*r,0,this.last.z+Math.cos(i*2.4)*r)
-        this.pose.position.y=this.y(this.pose.position.x,this.pose.position.z)+.48+t*(2+i%8*.51)-4.905*t*t
-        this.pose.rotation.set(i+t*8,i+t*5,t*6)
-        this.pose.scale.setScalar(Math.min(1,this.cheer*3))
-        this.pose.updateMatrix()
-        this.confetti.setMatrixAt(i,this.pose.matrix)
-      }
-      this.confetti.instanceMatrix.needsUpdate=true
-    }
+    this.people(game,dt)
     const emphasis=motion!==false && shot?.home && game.phase==='drive'?Math.sin(Math.PI*shot.age/(shot.time+.63)):0
     this.follow+=(emphasis-this.follow)*-Math.expm1(-dt*10)
     const lead=this.follow
     if(game.complete) {
-      this.eye.set(-1.52,1.42,2.95).add(this.origin)
-      this.look.set(-3.66,1.215,-.92).add(this.origin)
+      // The same view of the pair as always, moved with them.
+      this.eye.set(.97,1.42,8.82).add(this.origin)
+      this.look.set(-1.17,1.215,line).add(this.origin)
     } else {
-      this.eye.set(0,3.45-.26*lead,9.86-1.5*lead).add(this.origin)
+      this.eye.set(0,3.45-.1*lead,10.2-.6*lead).add(this.origin)
       this.look.set(game.targetX*.32*lead,.38,-.35-lead).add(this.origin)
     }
     this.ctx.draw(this.eye,this.look,42,dt)
   }
 }
+// How the stick lies in the hand, as trajectory() draws it before a throw.
+const rest=new T.Euler(-(quarter-1.15),.56,.52,'YXZ')
+const grip=new T.Vector3(), place=new T.Vector3(), down=new T.Vector3(0,-1,0)

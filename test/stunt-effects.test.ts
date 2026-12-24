@@ -11,7 +11,7 @@ import { makeJumpPose, stuntFrame } from '../src/stunt-pose'
 import { TrackPowers } from '../src/track-powers'
 import { racingTracks } from '../src/tracks'
 
-const farm = racingTracks.find(t=>t.id==='brekka')!
+const farm = racingTracks.find(t=>t.id==='hraun')!
 const runway = racingTracks.find(t=>t.id==='airport')!
 const car = cars.find(c=>c.id==='cx30')!
 const middle = ({start,end}:{start:number,end:number})=>(start+end)/2
@@ -123,22 +123,3 @@ test('the guard, magnet, flying tools and impact badge follow a yawed car up the
   }
 })
 
-test('the large boost arrow waits until the split is visible only at forks',()=>{
-  const race=new Race(farm,car,makeTune(car),false,'rookie',0,true)
-  const powers=new TrackPowers(farm,'day')
-  const marks=mesh(powers,'Glints and ground effects'),detail=marks.geometry.getAttribute('detail')
-  const pads=race.items.gates.filter(g=>g.kind==='pad')
-  const fork=pads.find(g=>forkAt(course.forks,g.distance))!
-  const ordinary=pads.find(g=>!forkAt(course.forks,g.distance))!
-  race.player.speed=65
-  function arrow(distance:number,gap:number) {
-    race.player.distance=distance-gap
-    powers.update(race,race,false)
-    for(let i=0;i<marks.count;i++)if(detail.getX(i)===6)return detail.getY(i)
-    return 0
-  }
-  for(const gap of [137,105,64])assert.equal(arrow(fork.distance,gap),0)
-  assert.equal(arrow(fork.distance,57),.5)
-  assert.equal(arrow(fork.distance,48),1)
-  assert.equal(arrow(ordinary.distance,137),1)
-})

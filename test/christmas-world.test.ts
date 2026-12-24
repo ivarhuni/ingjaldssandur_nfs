@@ -16,7 +16,7 @@ const mazda=cars.find(c=>c.id==='cx30')!
 
 function fixture(motion=true) {
   const root=new T.Group()
-  const play=new ChristmasDrive(false,undefined,undefined,32)
+  const play=new ChristmasDrive(false)
   const run=new RoamDrive(land,mazda,makeTune(mazda))
   play.place(run)
   const world=new ChristmasWorld({root,ground,track:road624,light:'aurora',motion},play)
@@ -35,33 +35,22 @@ function fixture(motion=true) {
   return {play,world,run,root,node,circuit}
 }
 
-test('guide stars trace all four 624 legs, with the pickup footprint on the snow',()=>{
+test('lanterns and arches trace all four 624 legs, one arch ahead at a time and nothing in the air',()=>{
   const {play,world,root,node,run}=fixture()
   for(const stop of christmasStops) {
     play.phase='drive'
     play.arrival=0
     world.update(1/60,run)
     const route=node(stop.name)
-    assert.equal(route.children.length,play.stars.length)
-    for(const [i,star] of play.stars.entries()) {
+    assert.equal(route.children.length,play.posts.length)
+    assert.equal(route.getObjectByName('Jólaljós · star'),undefined)
+    for(const [i,post] of play.posts.entries()) {
       play.target=i
-      world.update(1/60,star)
-      const gate=route.children[i]
-      assert.ok(gate.visible&&route.visible)
-      assert.ok(route.children.filter(m=>m.visible).length<=6)
-      const p=node('star',gate).position
-      assert.ok(Math.hypot(p.x-star.x,p.z-star.z)<.001)
-      assert.ok(p.y-ground(p.x,p.z)>1)
-      if(star.bonus) {
-        const ring=node('target',gate)
-        assert.ok(ring instanceof T.Mesh)
-        const xyz=ring.geometry.getAttribute('position')
-        for(let j=0;j<xyz.count;j+=2) {
-          const x=xyz.getX(j),z=xyz.getZ(j)
-          assert.ok(Math.abs(Math.hypot(x-star.x,z-star.z)-star.radius)<.001)
-          assert.ok(Math.abs(xyz.getY(j)-ground(x,z)-.07)<.001)
-        }
-      }
+      world.update(1/60,post)
+      assert.ok(route.children[i].visible&&route.visible)
+      const seen=route.children.filter(m=>m.visible)
+      assert.ok(seen.length<=6)
+      assert.ok(route.children.filter((m,j)=>j>=i&&m.visible&&m.name.endsWith('arch')).length<=1)
     }
     play.phase='game'
     world.update(.016,stop)
@@ -81,39 +70,18 @@ test('guide stars trace all four 624 legs, with the pickup footprint on the snow
   assert.equal(root.children[0].visible,false)
 })
 
-test('the passenger call enlarges a blue star and collection carries it from the correct position',()=>{
-  const {play,run,world,node}=fixture()
-  play.phase='drive'
-  const i=play.stars.findIndex(g=>g.bonus)
-  assert.ok(i>0)
-  play.target=i
-  const goal=play.goal
-  const token=node('star',node(play.stop.name).children[i])
-  const input={throttle:1,steer:0,brake:0,handbrake:false,reset:false,clutch:0,
-    boost:false,shiftUp:false,shiftDown:false,item:true}
-  const step=(distance:number)=>{
-    run.x=goal.x-distance*Math.sin(goal.yaw)
-    run.z=goal.z+distance*Math.cos(goal.yaw)
-    run.recovered=false
-    play.update(1/60,run,input)
-    world.update(1/60,run)
+test('the lights of a house follow the held pedal, bulb after bulb, and wait where he lets go',()=>{
+  const {play,world,run,circuit,node}=fixture()
+  play.phase='game'
+  play.place(run)
+  const {power,bulbs}=circuit('hraun')
+  for(const glow of [.25,.5,.75]) {
+    play.glow=glow
+    for(let i=0;i<60;i++)world.update(1/60,run)
+    assert.equal(power.value,glow)
+    assert.ok(bulbs.visible)
+    assert.ok(!node('vonarland').visible||!circuit('vonarland').bulbs.visible)
   }
-  const resting=token.scale.x
-  step(35)
-  assert.equal(play.called,true)
-  assert.ok(token.scale.x>resting)
-  step(12)
-  assert.equal(play.spark,1)
-  const stars=node('stardust')
-  assert.ok(stars.visible&&stars instanceof T.InstancedMesh)
-  const m=new T.Matrix4()
-  stars.getMatrixAt(0,m)
-  assert.ok(Math.abs(m.elements[12]+run.x-goal.x)<.001)
-  assert.ok(Math.abs(m.elements[14]+run.z-goal.z)<.001)
-  play.spark=.88
-  world.update(.108,run)
-  stars.getMatrixAt(0,m)
-  assert.ok(Math.abs(Math.hypot(m.elements[12],m.elements[14])-6)<.001)
 })
 
 test('each stop switches on its own circuit, then Sæból crowns the festival tree',()=>{
@@ -136,7 +104,11 @@ test('each stop switches on its own circuit, then Sæból crowns the festival tr
   assert.ok(Math.abs(crown.position.x-treeLocation.x)<.001)
   assert.ok(Math.abs(crown.position.z-treeLocation.z)<.001)
   assert.ok(crown.position.y-ground(treeLocation.x,treeLocation.z)>9)
+  play.phase='finale'
+  world.update(.5,run)
   assert.ok(node('stardust').visible)
+  for(let i=0;i<30;i++)world.update(.1,run)
+  assert.equal(node('stardust').visible,false,'the spiral rises once')
 })
 
 test('reduced motion freezes the lights, skips flying crystals and completes the reveal immediately',()=>{
@@ -147,7 +119,6 @@ test('reduced motion freezes the lights, skips flying crystals and completes the
   play.light(run)
   world.update(1/60,run)
   assert.equal(circuit('hraun').power.value,1)
-  play.spark=1
   world.update(3,run)
   assert.equal(circuit('hraun').clock.value,0)
 })

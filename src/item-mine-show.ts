@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { build, type ModelKind } from './item-models'
+import { build, type ItemModel, type ModelKind } from './item-models'
 import { defenceFx } from './item-defence-fx'
 import { amp, heatColors } from './item-core'
 import { armed, flightLeft, mineTime, triggerOf } from './item-mine'
@@ -15,12 +15,13 @@ export class InstancedModel {
   private readonly matrix=new T.Matrix4()
   private readonly stretch=new T.Matrix4()
   private count=0
-  constructor(kind:ModelKind, private readonly capacity:number, name:string, parent:T.Object3D) {
-    const model=build(kind)
+  constructor(kind:ModelKind|(()=>ItemModel), private readonly capacity:number, name:string, parent:T.Object3D, shadow=false) {
+    const model=typeof kind==='function' ? kind() : build(kind)
     model.root.updateMatrixWorld(true)
     for(const part of model.parts){
       const mesh=new T.InstancedMesh(part.geometry,part.material,capacity)
       mesh.name=name+' · '+part.name
+      mesh.castShadow=shadow
       mesh.frustumCulled=false
       mesh.count=0
       mesh.visible=false
@@ -51,7 +52,7 @@ export class InstancedModel {
 }
 
 const scenes=new WeakMap<object,InstancedModel>()
-const at=new T.Matrix4(), turn=new T.Quaternion(), spin=new T.Quaternion(), place=new T.Vector3(), size=new T.Vector3(), axis=new T.Vector3(0,1,0)
+const at=new T.Matrix4(), turn=new T.Quaternion(), spin=new T.Quaternion(), place=new T.Vector3(), size=new T.Vector3(), axis=new T.Vector3(0,1,0), tumble=new T.Vector3(1,0,0)
 
 const red=0xff3726
 // A ring is the ground pool's crown pressed flat: no wall.
@@ -90,9 +91,12 @@ export const mineShow:ItemShow={
     if(flying && view.motion)turn.multiply(spin.setFromAxisAngle(axis,f*Math.PI*4))
     place.copy(view.origin).addScaledVector(view.normal,lift)
     view.at?.copy(place).addScaledVector(view.normal,.45)
-    at.compose(place,turn,size.setScalar(1.35*fade*amp(shot.heat)))
+    // It tumbles through the air, and its three legs take the landing: down, up, and still.
+    const landed=mineTime.life-shot.life, sink=flying || !view.motion ? 0 : .42*Math.exp(-landed*7.5)*Math.cos(landed*27)
+    if(flying && view.motion)turn.multiply(spin.setFromAxisAngle(tumble,.5*Math.sin(f*Math.PI)))
+    const large=1.35*fade*amp(shot.heat)
+    at.compose(place,turn,size.set(large*(1+.35*sink),large*(1-sink),large*(1+.35*sink)))
     // The lamp blinks once a second when armed, four times while arming.
-    const landed=mineTime.life-shot.life
     const rate=flying ? 0 : armed(shot) ? 1 : 4
     const blink=view.motion ? .5+.5*Math.cos(2*Math.PI*rate*landed) : 1
     mines.add(at,1,1+.6*blink)

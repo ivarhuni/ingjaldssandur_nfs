@@ -1,0 +1,284 @@
+{
+  "rescue-come-1": {
+    "speaker": "blaer",
+    "text": "Lóan er komin. Kaffið er enn heitt.",
+    "duration": 2.073,
+    "file": "rescue-come-1.mp3"
+  },
+  "rescue-come-10": {
+    "speaker": "garpur",
+    "text": "Flugferð af klettabrún! Djarfir kappar!",
+    "duration": 2.395,
+    "file": "rescue-come-10.mp3"
+  },
+  "rescue-come-11": {
+    "speaker": "talia",
+    "text": "Þið kölluðuð! Ellefu sekúndur, nýtt met!",
+    "duration": 2.159,
+    "file": "rescue-come-11.mp3"
+  },
+  "rescue-come-2": {
+    "speaker": "garpur",
+    "text": "Of seint, Blær, ég er löngu stokkinn!",
+    "duration": 1.979,
+    "file": "rescue-come-2.mp3"
+  },
+  "rescue-come-3": {
+    "speaker": "talia",
+    "text": "Hæ aftur! Sautjánda skiptið í vikunni.",
+    "duration": 1.987,
+    "file": "rescue-come-3.mp3"
+  },
+  "rescue-come-4": {
+    "speaker": "blaer",
+    "text": "Bara smá gola, skeggið hreyfist varla.",
+    "duration": 2.39,
+    "file": "rescue-come-4.mp3"
+  },
+  "rescue-come-5": {
+    "speaker": "blaer",
+    "text": "Jæja, ókeypis bílaþvottur í Ánni.",
+    "duration": 2.189,
+    "file": "rescue-come-5.mp3"
+  },
+  "rescue-come-6": {
+    "speaker": "talia",
+    "text": "Þrettán endur í Ánni og einn fínn bíll!",
+    "duration": 1.914,
+    "file": "rescue-come-6.mp3"
+  },
+  "rescue-come-7": {
+    "speaker": "garpur",
+    "text": "Úthafssigling á bíl! Þessa verður minnst!",
+    "duration": 2.172,
+    "file": "rescue-come-7.mp3"
+  },
+  "rescue-come-8": {
+    "speaker": "blaer",
+    "text": "Dekkin eiga yfirleitt að snúa niður.",
+    "duration": 1.925,
+    "file": "rescue-come-8.mp3"
+  },
+  "rescue-come-9": {
+    "speaker": "talia",
+    "text": "Pikkfastur! Nítján sentimetrum of djúpt!",
+    "duration": 2.277,
+    "file": "rescue-come-9.mp3"
+  },
+  "rescue-drop-1": {
+    "speaker": "blaer",
+    "text": "Mjúk lending. Ekki dropi helltist niður.",
+    "duration": 2.369,
+    "file": "rescue-drop-1.mp3"
+  },
+  "rescue-drop-10": {
+    "speaker": "garpur",
+    "text": "Þurr jörð undir dekkjum! Vatnið sigrað!",
+    "duration": 2.354,
+    "file": "rescue-drop-10.mp3"
+  },
+  "rescue-drop-2": {
+    "speaker": "garpur",
+    "text": "Haldið áfram! Sögur munu af ykkur fara!",
+    "duration": 2.329,
+    "file": "rescue-drop-2.mp3"
+  },
+  "rescue-drop-3": {
+    "speaker": "talia",
+    "text": "Tíu komma þrjú af tíu! Sjáumst bráðum!",
+    "duration": 1.894,
+    "file": "rescue-drop-3.mp3"
+  },
+  "rescue-drop-4": {
+    "speaker": "blaer",
+    "text": "Allt er gott sem lendir á fjórum.",
+    "duration": 1.777,
+    "file": "rescue-drop-4.mp3"
+  },
+  "rescue-drop-5": {
+    "speaker": "garpur",
+    "text": "Stórvirki unnið! Vegurinn er ykkar!",
+    "duration": 2.315,
+    "file": "rescue-drop-5.mp3"
+  },
+  "rescue-drop-6": {
+    "speaker": "talia",
+    "text": "Tuttugu og fimm beygjur í kleinurnar!",
+    "duration": 2.093,
+    "file": "rescue-drop-6.mp3"
+  },
+  "rescue-drop-7": {
+    "speaker": "blaer",
+    "text": "Við bíðum bara rétt handan við hólinn.",
+    "duration": 1.94,
+    "file": "rescue-drop-7.mp3"
+  },
+  "rescue-drop-8": {
+    "speaker": "blaer",
+    "text": "Ljómandi færi hérna uppi á veginum.",
+    "duration": 2.057,
+    "file": "rescue-drop-8.mp3"
+  },
+  "rescue-drop-9": {
+    "speaker": "talia",
+    "text": "Tuttugu og þrjár skeljar á þakinu!",
+    "duration": 1.787,
+    "file": "rescue-drop-9.mp3"
+  },
+  "rescue-fly-1": {
+    "speaker": "blaer",
+    "text": "Fínasta veður til að fljúga bíl.",
+    "duration": 1.723,
+    "file": "rescue-fly-1.mp3"
+  },
+  "rescue-fly-2": {
+    "speaker": "talia",
+    "text": "Ég tel fjörutíu og sjö kindur hér niðri!",
+    "duration": 2.082,
+    "file": "rescue-fly-2.mp3"
+  },
+  "rescue-fly-3": {
+    "speaker": "garpur",
+    "text": "Fagur er dalurinn héðan af vírnum!",
+    "duration": 2.277,
+    "file": "rescue-fly-3.mp3"
+  },
+  "rescue-fly-4": {
+    "speaker": "blaer",
+    "text": "Gott útsýni, sést alveg í kaffistofuna.",
+    "duration": 2.1,
+    "file": "rescue-fly-4.mp3"
+  },
+  "rescue-fly-5": {
+    "speaker": "talia",
+    "text": "Blær er á níunda kaffibollanum í dag.",
+    "duration": 2.017,
+    "file": "rescue-fly-5.mp3"
+  },
+  "rescue-fly-6": {
+    "speaker": "garpur",
+    "text": "Víkið, ský! Hér svífur hetjubíll!",
+    "duration": 2.375,
+    "file": "rescue-fly-6.mp3"
+  },
+  "rescue-fly-7": {
+    "speaker": "blaer",
+    "text": "Engin umferð hér uppi. Bara fuglar.",
+    "duration": 2.144,
+    "file": "rescue-fly-7.mp3"
+  },
+  "rescue-fly-8": {
+    "speaker": "garpur",
+    "text": "Ísskápur í lausu lofti! Söguleg sjón!",
+    "duration": 2.157,
+    "file": "rescue-fly-8.mp3"
+  },
+  "rescue-fly-9": {
+    "speaker": "talia",
+    "text": "Ætluðuð þið í bæinn? Þriðja tilraunin!",
+    "duration": 2.307,
+    "file": "rescue-fly-9.mp3"
+  },
+  "rescue-grab-1": {
+    "speaker": "blaer",
+    "text": "Ekki hreyfa ykkur, ég er með kaffibolla.",
+    "duration": 2.103,
+    "file": "rescue-grab-1.mp3"
+  },
+  "rescue-grab-10": {
+    "speaker": "blaer",
+    "text": "Gula öndin er uppblásin. Fer ykkur vel.",
+    "duration": 2.343,
+    "file": "rescue-grab-10.mp3"
+  },
+  "rescue-grab-11": {
+    "speaker": "talia",
+    "text": "Fimmta skoppið á dúknum! Hærra, hærra!",
+    "duration": 1.957,
+    "file": "rescue-grab-11.mp3"
+  },
+  "rescue-grab-12": {
+    "speaker": "garpur",
+    "text": "Snaran er föst! Á tveimur hjólum heim!",
+    "duration": 2.347,
+    "file": "rescue-grab-12.mp3"
+  },
+  "rescue-grab-13": {
+    "speaker": "garpur",
+    "text": "Veifið úr þaklúgunni, hetjur dalsins!",
+    "duration": 2.327,
+    "file": "rescue-grab-13.mp3"
+  },
+  "rescue-grab-2": {
+    "speaker": "garpur",
+    "text": "Fram, fram, aldrei að víkja! Náði honum!",
+    "duration": 2.345,
+    "file": "rescue-grab-2.mp3"
+  },
+  "rescue-grab-3": {
+    "speaker": "talia",
+    "text": "Bíll númer fimmtán í dag! Komin með hann!",
+    "duration": 2.125,
+    "file": "rescue-grab-3.mp3"
+  },
+  "rescue-grab-4": {
+    "speaker": "blaer",
+    "text": "Smá vesen bara. Þetta reddast.",
+    "duration": 2.117,
+    "file": "rescue-grab-4.mp3"
+  },
+  "rescue-grab-5": {
+    "speaker": "garpur",
+    "text": "Krókur og fjórar ólar! Nú skal lyfta!",
+    "duration": 2.38,
+    "file": "rescue-grab-5.mp3"
+  },
+  "rescue-grab-6": {
+    "speaker": "talia",
+    "text": "Segullinn tók bíl, ísskáp og sjö lykla!",
+    "duration": 2.126,
+    "file": "rescue-grab-6.mp3"
+  },
+  "rescue-grab-7": {
+    "speaker": "blaer",
+    "text": "Mjólkurbrúsinn kom með. Gott út í kaffið.",
+    "duration": 2.354,
+    "file": "rescue-grab-7.mp3"
+  },
+  "rescue-grab-8": {
+    "speaker": "talia",
+    "text": "Þrjátíu og einn fiskur hoppaði glaður út!",
+    "duration": 2.159,
+    "file": "rescue-grab-8.mp3"
+  },
+  "rescue-grab-9": {
+    "speaker": "garpur",
+    "text": "Drullusokkur á þakið! Afrek aldarinnar!",
+    "duration": 2.377,
+    "file": "rescue-grab-9.mp3"
+  },
+  "rescue-race-1": {
+    "speaker": "blaer",
+    "text": "Áfram, rólega!",
+    "duration": 0.869,
+    "file": "rescue-race-1.mp3"
+  },
+  "rescue-race-3": {
+    "speaker": "talia",
+    "text": "Í sjöunda gír!",
+    "duration": 0.827,
+    "file": "rescue-race-3.mp3"
+  },
+  "rescue-race-4": {
+    "speaker": "garpur",
+    "text": "Sigurinn bíður!",
+    "duration": 0.874,
+    "file": "rescue-race-4.mp3"
+  },
+  "rescue-race-5": {
+    "speaker": "talia",
+    "text": "Þrisvar hraðar!",
+    "duration": 0.807,
+    "file": "rescue-race-5.mp3"
+  }
+}

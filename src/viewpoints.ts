@@ -18,7 +18,7 @@ const shots: Record<string, Shot[]> = {
     [tr('Bridge over Áin', 'Áin við brúna'), [69, 15, 319], [22, 8, 241], 49],
     [tr('The green roof', 'Græna þakið'), [10, 13, -42], [-7, 3.3, -18], 29],
     ['Brekkufjall', [-240, 61, 133], [-21, 39, -56], 53],
-    [tr('The flock', 'Kindahópurinn'), [-172.51, 2.92, -20.08], [-172.96, .55, -8.09], 27],
+    [tr('The flock', 'Fjárhópurinn'), [-172.51, 2.92, -20.08], [-172.96, .55, -8.09], 27],
   ],
   astun: [
     ['Ástún', [-20, 7, 27], [2, 4, 10], 38],

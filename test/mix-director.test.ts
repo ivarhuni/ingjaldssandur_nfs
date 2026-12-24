@@ -77,8 +77,8 @@ test('the high-speed mix leaves launch, passes and ordinary road speeds intact',
     assert.ok(cruiseLevel(speed,false) <= cruiseLevel(speed-1,false))
   }
   assert.equal(cruiseLevel(110,false),cruiseLevel(66,false))
-  assert.equal(cruiseLevel(70,false),10**(-4/20))
-  assert.equal(cruiseLevel(70,false,true),10**(-10/20))
+  assert.equal(cruiseLevel(70,false),10**(-3/20))
+  assert.equal(cruiseLevel(70,false,true),10**(-8/20))
   assert.ok(cruiseLevel(70,true) > cruiseLevel(70,false))
 })
 
@@ -106,4 +106,9 @@ test('restarting in race mode reopens both sets of gates without a pause or scen
   game.mode('race')
   assert.deepEqual(gates(road.road),[1,1,1,1])
   assert.equal(road.otherRoad,undefined)
+  const quad=road.road
+  game.parkMotor()
+  game.parkMotor()
+  assert.deepEqual(gates(quad),[0,0,0,0])
+  assert.equal(road.road,undefined)
 })

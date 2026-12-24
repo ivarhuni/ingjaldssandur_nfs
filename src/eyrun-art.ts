@@ -1,4 +1,4 @@
-import { cream, group, ink, line, oval, path, rim, shape } from './driver-ink'
+import { cream, group, ink, joy, line, oval, part, path, rim, shape } from './driver-ink'
 
 export function eyrun(): string {
   const plum='#763776', lilac='#d9aeff', denim='#547694'
@@ -54,12 +54,12 @@ export function eyrun(): string {
     line(rim,'M150 24Q175 37 177 63',3.2)+
     path(honey,'M84 38Q101 4 128 15Q102 6 84 38ZM61 75Q55 82 57 93Z')
 
-  const brows=path('#55322b','M88 89Q93 84 99 83Q104 82 119 86L119 91.5Q106 88 99 87Q94 87 88 89ZM138 85.5Q150 82 156 82.5Q163 83 166 87.5Q160 86 156 86.5Q148 88 138 91Z','#42292c',1.1)
+  const brows=part('brow',path('#55322b','M88 89Q93 84 99 83Q104 82 119 86L119 91.5Q106 88 99 87Q94 87 88 89ZM138 85.5Q150 82 156 82.5Q163 83 166 87.5Q160 86 156 86.5Q148 88 138 91Z','#42292c',1.1))
   const eye=(x:number,y:number,scale:number)=>group('translate('+x+' '+y+') scale('+scale+' 1)',
-    path('#fff7ec','M-12 -1Q-1 -10 12 1Q-1 10 -12 -1Z')+
-    oval(ink,0,-.15,4.75,4.75)+oval('#63818d',0,.35,4,3.95)+oval(ink,0,-.4,2.95)+
+    part('eye',path('#fff7ec','M-12 -1Q-1 -10 12 1Q-1 10 -12 -1Z')+
+    part('iris',oval(ink,0,-.15,4.75,4.75)+oval('#63818d',0,.35,4,3.95)+oval(ink,0,-.4,2.95)+oval('white',scale>0?-1.6:1.6,-1.35,1.45))+
     path(ink,'M-12 .1Q-16 -1 -17 -5Q-14 -3 -11 -3Q1 -10 12 1Q1 -5 -9 .2Z')+
-    line('#9d584b','M-12 0Q-7 4 -2 4.2',1)+oval('white',scale>0?-1.6:1.6,-1.35,1.45))
+    line('#9d584b','M-12 0Q-7 4 -2 4.2',1))+joy(ink))
   const nose=path('#e98c73','M121 121Q127 115 132 117Q139 114 143 121Q141 119 139 121Q133 126 125 121Q123 120 121 121Z')+
     oval(light,132,117,4.7,2)+
     line(crease,'M122 121Q124 120 125 120.5Q132 126.5 140 120Q142 119 143 120',1.25)
@@ -70,5 +70,5 @@ export function eyrun(): string {
     line('#ffbead','M127 143L133 143',1.3)
   const turn='translate(4 6) scale(.969) rotate(-8 123 103)'
   return group(turn,loose)+jacket+neck+collar+group(turn,
-    pony+locks+face+ear+crown+earrings+brows+eye(107.5,101,1)+eye(148.5,100,-.896)+nose+smile)
+    part('head',part('tail',pony+locks)+face+ear+crown+earrings+brows+eye(107.5,101,1)+eye(148.5,100,-.896)+nose+part('mouth',smile)))
 }

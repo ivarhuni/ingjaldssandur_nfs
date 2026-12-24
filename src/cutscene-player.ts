@@ -6,6 +6,7 @@ import { HoldToSkip, markSeen, readSeen, SeatTap } from './cutscene-seen'
 import { lineAt, screenAt, worldTime, type ClipLength, type SceneScreen } from './cutscene-timeline'
 import type { CutsceneUi } from './cutscene-ui'
 import type { FieldContext } from './field'
+import { filmFocus, focusNext } from './focus'
 import { chaseView, type Framing } from './story-chase'
 
 /** The voice and the sound bus of a running game. Every part may be absent:
@@ -103,6 +104,8 @@ export class CutscenePlayer {
     const view=this.viewAt(t,this.view)
     if(screen.whip)turnView(view,screen.whip)
     set.frame(worldTime(scene,t),dt,shot,taps,view.eye)
+    focusNext(filmFocus(view.eye,view.aim,view.fov))
+    ctx.kit?.filming()
     ctx.draw(view.eye,view.aim,view.fov,dt,set.driver as VehicleModel,set.speed(t))
     options.ui?.show(screen,{ring:this.ring,meter:this.meter(t),seen:this.seen})
     return screen

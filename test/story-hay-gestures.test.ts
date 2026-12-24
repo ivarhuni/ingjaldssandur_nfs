@@ -37,7 +37,7 @@ test('the baler winds faster in either direction by hand or with a stick',()=>{
   }
 })
 
-test('pulling the film ahead speeds the wrapper without losing a single seal or chime',()=>{
+test('pulling the film ahead speeds the wrapper without losing a single landing',()=>{
   for(const hz of [10,60,120])for(const motion of [true,false]) {
     const hold=play('wrap',hz,motion)
     const swipe=play('wrap',hz,motion,0,t=>({x:Math.min(465,186+500*t),y:59}))
@@ -45,7 +45,7 @@ test('pulling the film ahead speeds the wrapper without losing a single seal or 
     for(const result of [swipe,stick]) {
       assert.ok(result.time<hold.time)
       assert.deepEqual(result.notes,hold.notes)
-      assert.equal(result.notes.length,12,'nine turns and three landings')
+      assert.equal(result.notes.length,4,'his one press and three landings')
     }
   }
 })

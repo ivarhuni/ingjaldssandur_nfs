@@ -223,9 +223,10 @@ export function houses(ctx:ChristmasSite,root:T.Group,alreadyLit=0) {
     if(pool)farm.add(pool)
     root.add(farm)
     let power=index<=alreadyLit?1:0
-    return (dt:number,clock:number,x:number,z:number,lit:number)=>{
+    return (dt:number,clock:number,x:number,z:number,lit:number,glow:number)=>{
       farm.visible=(x-p.origin.x)**2+(z-p.origin.z)**2<345**2
-      power=index>lit?0:ctx.motion===false?1:Math.min(1,power+dt*(top?.512:.665))
+      const full=index<=lit?1:index===lit+1?glow:0
+      power=ctx.motion===false?full:Math.min(full,power+dt*(top?.512:.665))
       if(!farm.visible)return
       lights.time.value=clock
       lights.power.value=power
@@ -240,7 +241,8 @@ export function houses(ctx:ChristmasSite,root:T.Group,alreadyLit=0) {
       }
     }
   })
-  return (dt:number,clock:number,x:number,z:number,lit:number)=>{
-    for(const update of farms)update(dt,clock,x,z,lit)
+  /** glow: how far the lights of the house after the lit ones have come, 0 to 1. */
+  return (dt:number,clock:number,x:number,z:number,lit:number,glow=0)=>{
+    for(const update of farms)update(dt,clock,x,z,lit,glow)
   }
 }

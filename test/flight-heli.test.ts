@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { Group, InstancedMesh, Light, Material, Matrix4, Mesh, MeshPhysicalMaterial, Object3D, RingGeometry, Vector3 } from 'three'
+import { cars, makeTune } from '../src/cars'
+import { forgetSeen, markSeen } from '../src/cutscene-seen'
 import type { FieldContext } from '../src/field'
 import { drivingSurface } from '../src/field-session'
 import { makeFlightWorld } from '../src/flight-world'
 import { FlightCraft } from '../src/flight-craft'
 import { drapeRing } from '../src/flight-heli-effects'
 import type { HeliControls } from '../src/flight-heli'
-import { FlightPlay, flightKey, flightRouteVersion, readFlight } from '../src/flight-play'
+import { FlightPlay, flightKey, flightRouteVersion, lendAfter, promptWait, pullWait, readFlight } from '../src/flight-play'
 import { flightCue } from '../src/flight-hud'
 import { Flight } from '../src/flight'
 import { heliSummary } from '../src/flight-heli-cues'
+import { searchLeg } from '../src/ghost-clues'
+import { finishRung } from '../src/kappalisti'
+import type { FamilyField } from '../src/saga'
 import { miniDocument } from './mini-dom'
 import { flightRoute, flightStart, flightTitle } from '../src/flight-routes'
 import { Inputs } from '../src/input'
@@ -148,10 +153,11 @@ test('the bot lands at Brekka in 180 to 215 s at any frame rate, never 9 s witho
   assert.ok(Math.max(...times)-Math.min(...times)<=1.5)
 })
 
-test('a child who only holds the pedal still reaches the finisher: the game does all seven jobs',()=>{
+test('a child who only holds the pedal still reaches the finisher in good time: the game does all seven jobs',()=>{
+  assert.deepEqual([promptWait,pullWait],[4,1.5])
   const run=bot(60,false)
   assert.equal(run.p.phase,'outro')
-  assert.ok(run.time<=320,'pedal only took '+run.time)
+  assert.ok(run.time<=235,'pedal only took '+run.time)
   assert.equal(run.p.autos,7)
 })
 
@@ -163,13 +169,13 @@ test('no pedal once a prompt is up: the last 72 m fly themselves to the hover',(
       p.update(1/60,{...gas,item:p.target<target && (p.canAct || p.awaiting)})
     assert.equal(p.target,target)
     assert.ok(p.canAct)
-    for(let i=0;i<60*11;i++)p.update(1/60,{...gas,throttle:0})
+    for(let i=0;i<60*11 && !p.progress;i++)p.update(1/60,{...gas,throttle:0})
     assert.ok(p.distance<.01,'hovering over '+p.goal.action+' at '+p.distance)
     assert.equal(p.speed,0)
   }
 })
 
-test('the winch counts three pulls: it stops at each third for a tap, or goes on by itself after 3.5 s',()=>{
+test('the winch counts three pulls: it stops at each third for a tap, or goes on by itself after 1.5 s',()=>{
   const goals=flightRoute('heli',ground)
   const lift=goals.findIndex(g=>g.action==='lift')
   const p=resumeAt(lift)
@@ -178,7 +184,7 @@ test('the winch counts three pulls: it stops at each third for a tap, or goes on
   for(let i=0;i<60*20 && !p.awaiting;i++)p.update(1/60,gas)
   assert.ok(Math.abs(p.progress-1/3)<1e-9)
   assert.deepEqual([p.pull,flightCue(p)],[1,'press'])
-  for(let i=0;i<60;i++)p.update(1/60,gas)
+  for(let i=0;i<30;i++)p.update(1/60,gas)
   assert.ok(Math.abs(p.progress-1/3)<1e-9,'it waits')
   p.update(1/60,{...gas,item:true})
   assert.deepEqual([p.pull,p.awaiting],[2,false])
@@ -186,7 +192,7 @@ test('the winch counts three pulls: it stops at each third for a tap, or goes on
   assert.ok(Math.abs(p.progress-2/3)<1e-9)
   let waited=0
   for(;waited<6 && p.awaiting;waited+=1/60)p.update(1/60,gas)
-  assert.ok(Math.abs(waited-3.5)<.05,'the third pull came by itself after '+waited)
+  assert.ok(Math.abs(waited-1.5)<.05,'the third pull came by itself after '+waited)
   assert.equal(p.pull,3)
   for(let i=0;i<60*5 && p.target===lift;i++)p.update(1/60,gas)
   assert.deepEqual([p.target,p.cargo,p.autos],[lift+1,true,0])
@@ -210,19 +216,38 @@ test('a fresh pedal press takes off from either intro line; a pedal held from be
   crew.dispose()
 })
 
-test('a ring boosts the helicopter for 2 s and leaves the plane alone',()=>{
-  for(const id of ['heli','plane'] as const) {
-    const p=new FlightPlay(id,ground,false,undefined,memory())
-    while(p.phase==='intro')p.advance()
-    for(let i=0;i<60*60 && p.target<2;i++)p.update(1/60,gas)
-    let boosted=0
-    for(let i=0;i<60*3;i++) {
-      p.update(1/60,gas)
-      if(p.boost>.5)boosted+=1/60
-    }
-    if(id==='heli')assert.ok(boosted>1.2 && boosted<2.3,'boosted for '+boosted)
-    else assert.equal(boosted,0)
+test('a ring answers with one bell and nothing else: no boost, no second note',()=>{
+  const notes:number[]=[]
+  const p=new FlightPlay('heli',ground,false,hz=>{notes.push(hz)},memory())
+  while(p.phase==='intro')p.advance()
+  for(let i=0;i<60*60 && p.target<2;i++) {
+    // V far from any job is no button.
+    p.update(1/60,{...gas,item:p.target===1 && i%30===0 && p.distance>120})
+    assert.ok(p.boost<.01)
   }
+  assert.deepEqual(notes.map(Math.round),[784,784],'lift-off and the first ring')
+  for(let i=0;i<60*3;i++) {
+    p.update(1/60,gas)
+    assert.ok(p.boost<.01)
+  }
+})
+
+test('with no key at all the flight still takes off and lands at Brekka',()=>{
+  const p=new FlightPlay('heli',ground,false,undefined,memory())
+  const none={...gas,throttle:0}
+  let time=0
+  for(;time<lendAfter-1;time+=1/30) {p.update(1/30,none);assert.equal(p.phase,'intro')}
+  for(;time<420 && p.phase!=='done';time+=1/30)p.update(1/30,none)
+  assert.equal(p.phase,'done')
+  assert.equal(p.autos,7)
+  // Let go in the middle it hovers first, and a hand takes it back at once.
+  const q=resumeAt(2)
+  for(let i=0;i<30*15;i++)q.update(1/30,none)
+  assert.equal(q.speed,0)
+  for(let i=0;i<30*8;i++)q.update(1/30,none)
+  assert.ok(q.speed>5,'it goes on by itself')
+  for(let i=0;i<30*6;i++)q.update(1/30,{...none,brake:i?0:1})
+  assert.ok(q.speed<1,'touched, it waits for the pedal again')
 })
 
 test('the river legs stay low: never more than 8 m over the gate ahead',()=>{
@@ -281,7 +306,7 @@ test('the rescue scene has its cast and cargo, no added light and no old crate',
   const p=new FlightPlay('heli',ground,false,undefined,memory())
   const {ctx,find,draw}=rescueScene(p)
   draw(0)
-  for(const name of ['Massey','Gummi','Wheel','Puffin','Lamb','Kolla','Basket','Lamp pool','Cable'])
+  for(const name of ['Massey','Gummi','Wheel','Lamb','Kolla','Basket','Lamp pool','Cable'])
     assert.ok(find(name),name)
   for(const name of ['rescue load','farm supplies','winch','searchlight','delivery zone'])
     assert.equal(ctx.root.getObjectByName('Flight · '+name),undefined,name)
@@ -384,11 +409,8 @@ test('the rotor shows its blades at rest and a blur disc at full rpm',()=>{
   assert.ok(root.getObjectByName('Lamp')!.rotation.x<-.5)
 })
 
-test('the finisher ignores a tap before 8 s, stamps the sticker at 4 s, ends itself at 12 s and hands ctx.end the summary',t=>{
-  const goals=flightRoute('heli',ground)
-  const store=memory()
-  store.setItem(flightKey('heli'),JSON.stringify({active:{target:goals.length-1,score:0,queued:false},route:flightRouteVersion.heli}))
-  const ended:string[]=[]
+/** A page for the panels of a flight, and the flight that reads its save there. */
+function flightPage(t:TestContext) {
   const body=miniDocument(t)
   // The Massey letters its bonnet on a canvas: a 2D context that draws nothing.
   const page=document as unknown as {createElement:(tag:string)=>unknown}
@@ -405,32 +427,60 @@ test('the finisher ignores a tap before 8 s, stamps the sticker at 4 s, ends its
   const art=Object.getOwnPropertyDescriptor(globalThis,'Path2D')
   Object.defineProperty(globalThis,'Path2D',{configurable:true,value:class {}})
   t.after(()=>{if(art)Object.defineProperty(globalThis,'Path2D',art);else Reflect.deleteProperty(globalThis,'Path2D')})
-  const ctx={track:road624,ground,root:new Group(),light:'sunset',hud:body,car:{id:'cx30'},
-    hint:(key:string)=>key==='item'?'V':'W',draw:()=>{},end:(summary:string)=>{ended.push(summary)}} as unknown as FieldContext
-  // FlightPlay reads its save from window.localStorage when it is built.
-  const tab=Object.getOwnPropertyDescriptor(globalThis,'window')
-  Object.defineProperty(globalThis,'window',{configurable:true,value:{localStorage:store}})
-  let flight:Flight
-  try {flight=new Flight(ctx,true,()=>'Enter','heli')} finally {
-    if(tab)Object.defineProperty(globalThis,'window',tab)
-    else Reflect.deleteProperty(globalThis,'window')
+  return {body,build(ctx:Partial<FieldContext>,kind:'heli'|'haywing',store=memory(),resume=true) {
+    const whole={track:road624,ground,root:new Group(),light:'sunset',hud:body,car:{id:'cx30'},
+      hint:(key:string)=>key==='item'?'V':'W',draw:()=>{},end:()=>{},...ctx} as unknown as FieldContext
+    // FlightPlay reads its save from window.localStorage when it is built.
+    const tab=Object.getOwnPropertyDescriptor(globalThis,'window')
+    Object.defineProperty(globalThis,'window',{configurable:true,value:{localStorage:store}})
+    try {return {ctx:whole,flight:new Flight(whole,resume,()=>'Enter',kind)}} finally {
+      if(tab)Object.defineProperty(globalThis,'window',tab)
+      else Reflect.deleteProperty(globalThis,'window')
+    }
+  }}
+}
+
+test('chapter six borrows the aircraft for the clues and gives it back, the real one as well',t=>{
+  const {body,build}=flightPage(t)
+  markSeen('s06-open')
+  finishRung(4,false)
+  t.after(forgetSeen)
+  for(const kind of ['haywing','heli'] as const) {
+    const {ctx,flight}=build({winter:false,motion:true,car:cars.find(c=>c.id==='cx30')!,tune:makeTune,heroPedals:()=>({aron:1,joi:0}),
+      film:()=>({voice:{play(){},clear(){},position:undefined},frame(){},stop(){}})} as unknown as Partial<FieldContext>,kind,memory(),false)
+    assert.deepEqual([flight.phase,flight.sagaBusy],['intro',false])
+    searchLeg({field:flight as unknown as FamilyField,ctx,mission:kind,moment:'intro',step:0,say(){}})
+    assert.ok(flight.sagaBusy,'the clues have the floor')
+    for(let i=0;i<1300 && flight.sagaBusy;i++)flight.update(.1,gas)
+    assert.ok(!flight.sagaBusy,'they give the '+kind+' back')
+    assert.equal(body.querySelector('.sporin'),null)
+    for(let i=0;i<30*30 && flight.phase!=='drive';i++)flight.update(1/30,{...gas,throttle:i%60<30?1:0})
+    assert.equal(flight.phase,'drive')
+    flight.dispose()
   }
+})
+
+test('the finisher ignores a tap, ends itself after 8 s and hands ctx.end the summary',t=>{
+  const goals=flightRoute('heli',ground)
+  const store=memory()
+  store.setItem(flightKey('heli'),JSON.stringify({active:{target:goals.length-1,score:0,queued:false},route:flightRouteVersion.heli}))
+  const ended:string[]=[]
+  const {body,build}=flightPage(t)
+  const {flight}=build({end:(summary:string)=>{ended.push(summary)}} as Partial<FieldContext>,'heli',store)
   const {play}=flight
   assert.equal(play.target,goals.length-1)
   for(let i=0;i<60*30 && play.phase!=='outro';i++)flight.update(1/30,{...gas,item:flightCue(play)==='press'})
   assert.equal(play.phase,'outro')
   const root=body.querySelector('.flight-hud')!
   for(let i=0;i<5*30;i++)flight.update(1/30,gas)
-  assert.ok(root.hasAttribute('data-reward'),'the sticker is up by 5 s')
-  assert.equal(body.querySelectorAll('.flight-stars i').length,3)
-  assert.equal(body.querySelector('.flight-reward-slot')!.innerHTML,'','room for one more picture')
+  assert.equal(root.dataset.phase,'outro')
   flight.advance()
-  assert.equal(play.phase,'outro','a tap before 8 s does nothing')
+  assert.equal(play.phase,'outro','a tap does nothing')
   assert.deepEqual(ended,[])
   for(let i=0;i<8*30 && !ended.length;i++)flight.update(1/30,gas)
   assert.deepEqual(ended,[heliSummary()])
   assert.notEqual(ended[0],flightTitle('heli'))
-  assert.ok(play.outroTime>=11.9,'ended by itself at '+play.outroTime)
+  assert.ok(play.outroTime>=7.9&&play.outroTime<8.2,'ended by itself at '+play.outroTime)
 })
 
 test('the rings on the ground follow the slope at the pad and at both drops',()=>{

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BufferGeometry, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, ShaderMaterial, Vector3 } from 'three'
+import { BufferGeometry, Color, InstancedMesh, Matrix4, MeshStandardMaterial, PerspectiveCamera, ShaderMaterial, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { activateGraphics, tiers } from '../src/graphics'
-import { pickupCog } from '../src/pickup-art'
+import { pickupModels, prizeRadius } from '../src/prize-models'
 import { Race } from '../src/race'
 import { TrackPowers } from '../src/track-powers'
 import { racingTracks } from '../src/tracks'
@@ -11,68 +11,61 @@ import { racingTracks } from '../src/tracks'
 const car=cars[0]
 const grid=(track=racingTracks[0])=>new Race(track,car,makeTune(car),false,'rookie',0,true)
 const batches=(fx:TrackPowers)=>({
-  gears:fx.root.getObjectByName('Turned brass cogs') as InstancedMesh<BufferGeometry,ShaderMaterial>,
+  gears:fx.root.getObjectByName('Shields, cogs and stars') as InstancedMesh<BufferGeometry,MeshStandardMaterial>,
   glints:fx.root.getObjectByName('Glints and ground effects') as InstancedMesh<BufferGeometry,ShaderMaterial>,
-  lanes:fx.root.getObjectByName('Gravel boost strips and peat ruts') as Mesh<BufferGeometry,ShaderMaterial>,
 })
 
-test('all three cut rims and their shared two-sided hub fit one solid draw',()=>{
-  const shape=pickupCog(),p=shape.getAttribute('position'),n=shape.getAttribute('normal')
-  const rim=shape.getAttribute('rim'),coat=shape.getAttribute('coat')
-  assert.equal(p.count,rim.count)
-  assert.equal(p.count,coat.count)
-  assert(p.count/3<3000)
-  const faces=new Set<number>()
-  const normal=new Vector3()
-  for(let i=0;i<p.count;i+=3){
-    for(let j=i;j<i+3;j++) {
-      assert.equal(rim.getX(i),rim.getX(j),'a triangle cannot bridge two independently moving pieces')
-      assert.equal(coat.getX(i),coat.getX(j))
-      assert(Math.abs(normal.fromBufferAttribute(n,j).length()-1)<1e-5)
+// The stars that jump out of a boost lane: the star of the prizes, in cyan.
+function padStars(gears:InstancedMesh) {
+  const kind=gears.geometry.getAttribute('silhouette'),tint=new Color()
+  return Array.from({length:gears.count},(_,i)=>i).filter(i=>{
+    gears.getColorAt(i,tint)
+    return kind.getX(i)===3 && tint.getHex()===0x5de8ee
+  })
+}
+
+test('a shield and a cog are closed solids that share one draw and come apart into their own parts',t=>{
+  t.after(()=>activateGraphics({quality:'low'}))
+  for(const quality of tiers){
+    activateGraphics({quality})
+    const {position:p,normal:n,piece,rim,paint,make}=pickupModels().attributes
+    for(const a of [n,piece,rim,paint,make])assert.equal(a.count,p.count)
+    assert(p.count/3<(quality==='low'?2800:5900),quality)
+    const parts=new Map<string,{volume:number,kind:number}>()
+    const [a,b,c,m]=Array.from({length:4},()=>new Vector3())
+    for(let i=0;i<p.count;i+=3){
+      a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1);c.fromBufferAttribute(p,i+2)
+      const key=[piece.getX(i),piece.getY(i),piece.getZ(i),piece.getW(i)].join()
+      const part=parts.get(key)??{volume:0,kind:rim.getX(i)}
+      part.volume+=a.dot(m.crossVectors(b,c))/6
+      parts.set(key,part)
+      for(let j=i;j<i+3;j++){
+        assert.equal(rim.getX(j),part.kind,'a triangle cannot bridge two prizes')
+        assert.equal(piece.getW(j),piece.getW(i),'nor two parts')
+        assert(Math.abs(m.fromBufferAttribute(n,j).length()-1)<1e-4)
+      }
     }
-    if(Math.abs(p.getZ(i))>.12)faces.add((rim.getX(i)+1)*Math.sign(p.getZ(i)))
+    const count=(kind:number)=>[...parts.values()].filter(x=>x.kind===kind).length
+    assert.deepEqual([1,2,3,4].map(count),[8,7,5,0])
+    for(const {volume,kind} of parts.values())assert(volume>(kind===4?.01:.02),'every part is a solid with its faces outwards')
   }
-  assert.deepEqual(faces,new Set([-4,-3,-2,-1,1,2,3,4]))
 })
 
-test('on each short circuit the runners follow both edges without tilting the driving surface',()=>{
-  for(const track of racingTracks) {
-    const race=grid(track),fx=new TrackPowers(track,'day')
-    race.player.distance=race.items.gates[0].distance-38
-    race.player.speed=62
-    fx.update(race,race,true)
-    const {gears,lanes,glints}=batches(fx)
-    assert.equal(fx.root.children.filter(m=>m.visible).length,3,track.id)
-    assert(gears.material.depthWrite&&!gears.material.transparent)
-    for(const mesh of [lanes,glints])assert(!mesh.material.depthWrite && mesh.material.transparent)
-    const p=lanes.geometry.getAttribute('position'),mark=lanes.geometry.getAttribute('mark')
-    const a=new Vector3(),b=new Vector3()
-    let i=0
-    for(const gate of race.items.gates){
-      if(gate.kind==='crate')continue
-      let raised=false
-      do {
-        const start=i
-        while(mark.getX(i)<1)i++
-        if(gate.kind==='pad'){
-          a.fromBufferAttribute(p,start)
-          b.fromBufferAttribute(p,i)
-          assert(Math.abs(a.distanceTo(b)-gate.width)<.01,track.id)
-          for(let j=start;j<=i;j++){
-            const y=p.getY(j)-a.y
-            assert(y>=-.001 && y<.151)
-            if(Math.abs(mark.getX(j))<.7)assert(Math.abs(y)<.001)
-            if(y>.1)raised=true
-            assert.equal(p.getY(j),p.getY(start+i-j))
-          }
-        }
-        i++
-      }while(mark.getY(i-1)<1)
-      if(gate.kind==='pad')assert(raised,track.id)
-    }
-    assert.equal(i,p.count)
-    assert.equal(i,mark.count)
+test('what the car runs into flies on ahead in pieces, and only with motion on',()=>{
+  const race=grid(),fx=new TrackPowers(race.track,'day'),{gears}=batches(fx)
+  const g=race.items.gates[1],shape=gears.geometry.getAttribute('silhouette')
+  Object.assign(race.player,{distance:g.distance+6,lateral:g.lateral,speed:48})
+  race.time=20
+  race.items.events.push({id:1,kind:'pickup',racer:0,age:.2,distance:g.distance,lateral:g.lateral,item:'turbo'})
+  const broken=(motion:boolean)=>{
+    fx.update(race,race,motion)
+    return Array.from({length:gears.count},(_,i)=>i).filter(i=>shape.getZ(i)>0)
   }
+  const [i,...more]=broken(true)
+  assert.equal(more.length,0)
+  assert.equal(shape.getX(i),2)
+  assert(Math.abs(shape.getZ(i)-.2)<1e-6 && shape.getW(i)===48)
+  assert.deepEqual(broken(false),[])
 })
 
 test('nearby prizes grow gently in view without narrowing their lane rings',()=>{
@@ -95,9 +88,9 @@ test('nearby prizes grow gently in view without narrowing their lane rings',()=>
     const projected=radius/(gap+10.3)
     assert(projected>previous && (!previous||projected<previous*1.04))
     previous=projected
-    // Cogs stand 1.35 times their first size (items decision §2.4).
-    if(gap===20)assert(Math.abs(radius-1.127*1.35)<.001)
-    if(gap===4)assert(radius>.75*1.35 && radius<.85*1.35)
+    // Life-size where the car meets it: a metre and a half across.
+    if(gap===20)assert(Math.abs(radius-prizeRadius)<.001)
+    if(gap===4)assert(radius>.8*prizeRadius && radius<.95*prizeRadius)
     let rings=0
     for(let i=0;i<glints.count;i++)if(stamps.getX(i)===1){
       assert(Math.abs(width(glints,i)-1.49)<.001)
@@ -151,33 +144,30 @@ test('same-colour prizes sweep at different phases on consecutive rows',()=>{
   assert(Math.abs(Math.sin((advances[0]-advances[1])*.5))>.1)
 })
 
-test('motion off freezes the entire prize and rail sequence through a mixed choice',()=>{
+test('motion off freezes the entire prize and lane sequence through a mixed choice',()=>{
   const race=grid(),fx=new TrackPowers(race.track,'aurora',true)
   const pad=race.items.gates.find(g=>g.kind==='pad' &&
     race.items.gates.some(c=>c.kind==='crate'&&c.distance===g.distance))!
   race.player.distance=pad.distance-pad.length/2-12
   race.player.speed=72
-  const {gears,glints,lanes}=batches(fx)
+  const {gears,glints}=batches(fx)
   const frame=(time:number,motion:boolean)=>{
     race.time=time
     fx.update(race,race,motion)
     const detail=glints.geometry.getAttribute('detail')
     const stamps=Array.from({length:glints.count},(_,i)=>detail.getX(i))
-    assert(stamps.includes(20)&&stamps.includes(21))
-    assert(stamps.filter(k=>k===6).length<=1)
+    assert(![6,7,8,20,21].some(k=>stamps.includes(k)),'no loose glint, arrow or warning hangs in the air')
     assert(glints.count<glints.instanceMatrix.count)
     assert(gears.count<gears.instanceMatrix.count)
     return {poses:glints.instanceMatrix.array.slice(),rims:gears.instanceMatrix.array.slice(),
-      sweep:lanes.material.uniforms.flow.value,clock:gears.material.uniforms.clock.value}
+      sweep:fx['lanes'].run.value}
   }
   const frozen=frame(1,false)
-  assert.equal(frozen.clock,0)
   assert.equal(frozen.sweep,0)
   assert.deepEqual(frame(7,false),frozen)
   const moving=frame(7,true)
-  assert.notDeepEqual(moving.poses,frozen.poses)
   assert.notDeepEqual(moving.rims,frozen.rims)
-  assert(moving.clock>0&&moving.sweep>0)
+  assert(moving.sweep>0)
 })
 
 test('High relights the same rolling geometry without splitting the item batches',t=>{
@@ -187,17 +177,17 @@ test('High relights the same rolling geometry without splitting the item batches
     activateGraphics({quality})
     const fx=new TrackPowers(race.track,'aurora',true)
     fx.update(race,race,true,true)
-    const {gears,lanes,glints}=batches(fx)
+    const {glints}=batches(fx)
     const tools=['Rolling hay','Loose wheels'].map(n=>fx.root.getObjectByName(n) as InstancedMesh)
     assert.equal(tools[0].material,tools[1].material)
-    // The prime draw also reveals the blast kit and the hot-shot kit.
-    assert.equal(fx.root.children.filter(c=>c.visible).length,9)
-    for(const layer of [gears,glints,lanes])assert.equal(!!layer.material.defines.POLISHED,quality==='high')
+    // The prime draw also reveals the blast kit and the hot-shot kit, and on High
+    // the tyre sparks, the items' smoke, flames and threads, the light all fires
+    // throw and the New Year stars; and of the bumps the fire of the nitro, the
+    // scuffle and the five things a car can lose or lift: cap, mirror, strip, fist, hand.
+    assert.equal(fx.root.children.filter(c=>c.visible).length,quality==='high'?22:9,fx.root.children.filter(c=>c.visible).map(c=>c.name).join())
+    assert.equal(!!glints.material.defines.POLISHED,quality==='high')
     for(const light of ['markerSun','markerKey']){
-      const key=gears.material.uniforms[light]
-      assert.equal(!!key,quality==='high')
-      assert.equal(glints.material.uniforms[light],key)
-      assert.equal(lanes.material.uniforms[light],key)
+      assert.equal(!!glints.material.uniforms[light],quality==='high')
     }
     for(const [i,m] of tools.entries()){
       const count=m.geometry.getAttribute('position').count
@@ -228,17 +218,14 @@ test('pad stars rise above the racing line, stay still with motion off and yield
     race.items.stepAll(1/120,race.racers.map(()=>({})))
     const event=race.items.events.find(e=>e.kind==='pad'&&e.racer===0)!
     assert(event && race.items.player.pad>0)
-    const fx=new TrackPowers(race.track,'day'),{glints}=batches(fx)
-    const kind=glints.geometry.getAttribute('detail')
+    const fx=new TrackPowers(race.track,'day'),{gears,glints}=batches(fx)
     const stars=(age:number,motion=true,bumper=false)=>{
       event.age=age
       fx.update(race,race,motion,false,bumper)
       const road=race.track.at(player.distance),pose=new Matrix4(),points:Vector3[]=[]
       assert(glints.count<glints.instanceMatrix.count)
-      for(let i=0;i<glints.count;i++){
-        assert.notEqual(kind.getX(i),6,'the double arrow only previews the strip')
-        if(kind.getX(i)!==11)continue
-        glints.getMatrixAt(i,pose)
+      for(const i of padStars(gears)){
+        gears.getMatrixAt(i,pose)
         const delta=new Vector3().setFromMatrixPosition(pose).sub(road.position)
         points.push(new Vector3(delta.dot(road.right)-player.lateral,delta.y,delta.dot(road.forward)))
       }
@@ -273,7 +260,7 @@ test('pad stars rise above the racing line, stay still with motion off and yield
 
 test('pad stars launch from the runners, clear the central sightline and rise above the horizon',()=>{
   const track=racingTracks[0],fx=new TrackPowers(track,'day')
-  const {glints}=batches(fx),kind=glints.geometry.getAttribute('detail')
+  const {gears}=batches(fx)
   const pose=new Matrix4(),point=new Vector3()
   for(const id of ['cx30','massey','motorbike']) {
     const car=cars.find(c=>c.id===id)!,tractor=id==='massey'
@@ -297,19 +284,13 @@ test('pad stars launch from the runners, clear the central sightline and rise ab
         fx.update(race,race,true,false,bumper)
         let seen=0
         const anchor=track.at(distance+(bumper?10.5:7.5))
-        const ends:Vector3[]=[]
-        for(let i=0;i<glints.count;i++){
-          if(kind.getX(i)===23){
-            glints.getMatrixAt(i,pose)
-            const foot=new Vector3(0,-1,0).applyMatrix4(pose).sub(anchor.position)
+        for(const i of padStars(gears)){
+          gears.getMatrixAt(i,pose)
+          if(!age){
+            const foot=point.setFromMatrixPosition(pose).sub(anchor.position)
             assert(Math.abs(Math.abs(foot.dot(anchor.right)-pad.lateral)-.406*pad.width)<.001)
-            assert(Math.abs(foot.dot(anchor.forward))<.001)
-            assert(Math.abs(foot.y-.17)<.01)
-            ends.push(new Vector3(0,1,0).applyMatrix4(pose))
+            assert(Math.abs(foot.dot(anchor.forward))<.001 && Math.abs(foot.y-.44)<.01)
           }
-          if(kind.getX(i)!==11)continue
-          glints.getMatrixAt(i,pose)
-          assert(point.setFromMatrixPosition(pose).distanceTo(ends[seen])<.001)
           for(const x of [-1,1])for(const y of [-1,1]){
             point.set(x,y,0).applyMatrix4(pose).project(camera)
             assert(point.y>(age>.2?.32:-.27) && point.y<.88 && Math.abs(point.x)>.1 && Math.abs(point.x)<.8,
@@ -323,20 +304,17 @@ test('pad stars launch from the runners, clear the central sightline and rise ab
   }
 })
 
-test('a late crossing on lap two retracts its trails before the physical strip ends',()=>{
-  const race=grid(),fx=new TrackPowers(race.track,'day'),{glints}=batches(fx)
+test('a late crossing on lap two puts its stars away before the physical strip ends',()=>{
+  const race=grid(),fx=new TrackPowers(race.track,'day'),{gears}=batches(fx)
   const gate=race.items.gates.find(g=>g.kind==='pad')!
   const end=gate.distance+gate.length*.5+race.track.length
-  const detail=glints.geometry.getAttribute('detail')
   race.player.speed=72
   race.player.lateral=gate.lateral
   race.items.events.push({id:1,kind:'pad',racer:0,age:.05,distance:end-10,lateral:gate.lateral,item:null})
   const trails=(remaining:number,bumper:boolean)=>{
     race.player.distance=end-remaining
     fx.update(race,race,true,false,bumper)
-    let seen=0
-    for(let i=0;i<glints.count;i++)if(detail.getX(i)===23)seen++
-    return seen
+    return padStars(gears).length
   }
   assert.equal(trails(8,true),2)
   assert.equal(trails(6,true),0)

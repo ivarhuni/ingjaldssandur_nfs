@@ -2,6 +2,7 @@ import type { Object3D } from 'three'
 import type { RaceRow } from './race-rows'
 import type { SceneState } from './replay'
 import type { SkyLight } from './sky'
+import type { Steps } from './steps'
 import type { ValleySky } from './galvanized'
 import type { Track, TrackFrame } from './types'
 import { airKind } from './piece-air'
@@ -125,6 +126,8 @@ export interface PieceKind {
   readonly visibleWithin?: number
   // Every pop or solid prop the piece places, for the tape lint.
   props?(spec: PieceSpec): readonly PieceProp[]
+  // Builds what takes long a step at a time, for the same build() to take (made-ahead.ts).
+  ahead?(track: Track, specs: readonly PieceSpec[], ctx: ArtContext): Steps<void>
   build(track: Track, specs: readonly PieceSpec[], ctx: ArtContext): PieceArt
   // Per piece: draw calls, triangles and new shader programs.
   readonly budget: { readonly draws: number, readonly triangles: number, readonly programs: number }

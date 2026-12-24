@@ -2,8 +2,12 @@
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { makeBales } from './farm-bales'
-import { makeSheep } from './farm-sheep'
+import { FieldBales } from './field-bales'
+import type { Roll } from './hay-store'
+import { makeSheep, sheepPosts } from './farm-sheep'
+import { packOf } from './creatures/pack'
 import { fencePost, fenceTimber, timberSteps } from './farm-fence'
+import type { Glow } from './lamp-field'
 import type { SkyLight } from './sky'
 import { drain, type Steps } from './steps'
 
@@ -86,7 +90,7 @@ function spill(opacity: number) {
 
 export class FarmKit {
   private instances = new Map<Shape, Pose[]>()
-  readonly bales: Frame[] = []
+  readonly bales: Roll[] = []
   readonly flock: {p:Frame, black:boolean}[] = []
   private details: T.Object3D[] = []
   private positions: number[] = []
@@ -94,10 +98,15 @@ export class FarmKit {
   private indices: number[] = []
   readonly world = new Frame(this, new T.Vector3(), 0)
   private readonly glow: number
+  private readonly lamps: Glow[] = []
   constructor(readonly height: (x: number, z: number) => number, readonly light: SkyLight,
-              readonly time = new T.Uniform(0)) {
+              readonly time = new T.Uniform(0), readonly winter = false) {
     this.glow = light === 'day' ? 0 : light === 'sunset' ? .36 : 1
   }
+
+  private readonly endings: (() => void | Steps<void>)[] = []
+  /** Work that waits until everything has been placed. */
+  last(work: () => void | Steps<void>) { this.endings.push(work) }
 
   // Keep detailed models inside the same culling sector as their farm.
   add(object: T.Object3D) {
@@ -121,7 +130,12 @@ export class FarmKit {
   // A feathered contact patch that follows the sampled terrain on sloping yards.
   shade(frame: Frame, width: number, depth: number, opacity: number, shape: 'footing' | 'oval' | 'lamp' = 'footing') {
     const lit = shape === 'lamp', oval = shape === 'oval'
-    if (lit && !this.glow) return
+    if (lit) {
+      if (!this.glow) return
+      // The paint lies on the yard. The lamp itself reaches whoever drives by (lamp-places.ts).
+      const { x, y, z } = frame.point(0, 2.3, 0)
+      this.lamps.push({ x, y, z, reach: 3 + .62 * Math.max(width, depth), colour: 0xffb45c, power: 6.5 * opacity })
+    }
     const nx = 2 * Math.max(2, Math.ceil(width / 4))
     const nz = 2 * Math.max(2, Math.ceil(depth / 4))
     const first = this.positions.length / 3
@@ -166,10 +180,13 @@ export class FarmKit {
   }
 
   *finishSteps(): Steps<T.Group> {
+    for (const work of this.endings.splice(0)) { const more = work(); if (more) yield* more; yield }
     const root = new T.Group()
     root.name = 'Ingjaldssandur · farmsteads'
-    if (this.bales.length) root.add(makeBales(this.bales, this.light))
-    if (this.flock.length) root.add(makeSheep(this.flock, this.light, this.time))
+    root.userData.glows = this.lamps
+    if (this.bales.length && !FieldBales.ready()) root.add(makeBales(this.bales, this.light))
+    // With modelled sheep at hand the farm only says where they stand (creatures/wildlife.ts).
+    if (this.flock.length) root.add(packOf('sheep') ? sheepPosts(this.flock) : makeSheep(this.flock, this.light, this.time))
     yield
     for (const detail of this.details) root.add(detail)
     const color = new T.Color()

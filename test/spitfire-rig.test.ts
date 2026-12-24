@@ -209,7 +209,7 @@ test('blade step rule: at 30 Hz a frame that would turn the drawn blades past 36
   }
 })
 
-test('effects stay within three draws: flames on the start coughs, the puff, and the burst at the finish', () => {
+test('effects stay within three draws: flames on the start coughs, the puff, and no paper of its own at the finish', () => {
   const c = craft()
   const fx = [c.sp.effects.flames, c.sp.effects.puff, c.sp.effects.burst]
   assert.ok(fx.length <= S.budgets.high.effect_draws_max)
@@ -223,7 +223,7 @@ test('effects stay within three draws: flames on the start coughs, the puff, and
   }
   assert.ok(coughs > 0 && puff)
   for (let i = 0; i < 150; i++) frame(c, t += 1 / 60, state({phase: 'outro', height: 0, speed: 0, rotor: 0, landed: true}))
-  assert.ok(c.sp.effects.burst.visible, 'the burst shows after the finish cue')
+  assert.equal(c.sp.effects.burst.visible, false, 'the paper is the celebration\'s')
 })
 
 test('the finisher: the landing lamps flash once with the burst, both wings, and never more than three effect draws at once', () => {
@@ -249,44 +249,4 @@ test('the finisher: the landing lamps flash once with the burst, both wings, and
   const box = new T.Box3().setFromBufferAttribute(fx.lamps.geometry.getAttribute('position') as T.BufferAttribute)
   assert.ok(box.min.x < -1.8 && box.max.x > 1.8 && Math.abs(box.min.x + box.max.x) < 1e-6)
   assert.equal(fx.lamps.castShadow, false)
-})
-
-test('the finisher burst is confetti a child can read: one instanced draw of tumbling diamonds, .15 to .25 m, in the five finisher colours', () => {
-  const c = craft()
-  const fx = c.sp.effects
-  const burst = fx.burst as unknown as T.InstancedMesh
-  assert.ok(burst instanceof T.InstancedMesh, 'one instanced draw, not square points')
-  assert.equal(burst.geometry.type, 'OctahedronGeometry')
-  const particles = c.sp.parts.tier === 'low' ? S.finisher.burst.particles_low : S.finisher.burst.particles_high
-  assert.equal(burst.count, particles)
-  assert.equal(burst.castShadow, false)
-  // The five colours, each on a fair share of the pieces.
-  const palette = new Set<string>(), tint = new T.Color()
-  for (let i = 0; i < burst.count; i++) { burst.getColorAt(i, tint); palette.add(tint.getHexString()) }
-  assert.equal(palette.size, S.finisher.burst.colours.length)
-  frame(c, 0, state({phase: 'intro', height: 0, speed: 0, rotor: 0}))
-  let t = 0
-  for (let i = 0; i < 240; i++) frame(c, t += 1 / 60, state({phase: 'drive', height: 0, speed: 0, rotor: .3}))
-  const pose = () => Array.from({length: burst.count}, (_, i) => {
-    const m = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3()
-    burst.getMatrixAt(i, m)
-    m.decompose(p, q, s)
-    return {p, q, s}
-  })
-  let seen: ReturnType<typeof pose> | undefined
-  for (let i = 0; i < 300 && !seen; i++) {
-    frame(c, t += 1 / 60, state({phase: 'outro', height: 0, speed: 0, rotor: 0, landed: true}))
-    if (burst.visible) { for (let k = 0; k < 12; k++) frame(c, t += 1 / 60, state({phase: 'outro', height: 0, speed: 0, rotor: 0, landed: true})); seen = pose() }
-  }
-  assert.ok(seen, 'the burst shows after the finish cue')
-  const box = new T.Box3().setFromBufferAttribute(burst.geometry.getAttribute('position') as T.BufferAttribute), unit = box.getSize(new T.Vector3())
-  for (const {s} of seen) {
-    const across = Math.max(unit.x * s.x, unit.y * s.y, unit.z * s.z)
-    assert.ok(across >= .15 - 1e-6 && across <= .25 + 1e-6, 'a piece ' + across.toFixed(3) + ' m across')
-  }
-  for (let k = 0; k < 6; k++) frame(c, t += 1 / 60, state({phase: 'outro', height: 0, speed: 0, rotor: 0, landed: true}))
-  const later = pose()
-  const tumbling = later.filter((l, i) => angle(l.q.clone().invert().multiply(seen![i].q)) > .05).length
-  assert.ok(tumbling > burst.count * .9, tumbling + ' of ' + burst.count + ' pieces tumble')
-  assert.ok(later.every((l, i) => l.p.distanceTo(seen![i].p) > 1e-3), 'every piece flies')
 })

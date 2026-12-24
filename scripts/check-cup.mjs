@@ -64,7 +64,7 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
     await screen('race')
     assert.equal(await page.locator('[data-farm]').textContent(), name)
     assert.equal(await page.locator('.hud-rival').count(), 11)
-    assert.match(await page.locator('[data-position]').evaluate(el => el.parentElement.textContent), /\/12$/)
+    assert.match(await page.locator('[data-position]').evaluate(el => el.closest('.hud-place').textContent.trim()), /\/12$/)
     assert.equal(await page.locator('[data-assist]').count(), 1)
     const lap = await page.locator('[data-lap]').evaluate(el => el.parentElement.textContent)
     assert.equal(lap.replace(/\s/g,''), '1/3')
@@ -243,28 +243,16 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
     await page.setViewportSize(setup)
     await photo('standings-'+round)
     assert.match(await page.locator('.cup-results .retries').textContent(),/rookie · \d+:\d\d\.\d{3} · (Lead|Behind)/)
-    const nearby = await page.locator('.standings').textContent()
     assert.equal(await page.locator('.standings .me').count(),1)
-    // The first page pins the leader and the driver's immediate neighbours.
-    // Walk every page with the same controls as a controller user.
-    await key('ArrowUp')
-    await page.waitForFunction(()=>document.activeElement.dataset.act==='standings-page')
-    const totals = new Map()
-    for (let n=0;n<=6;n++) {
-      const rows = await page.locator('.standings [data-seat]').evaluateAll(rows=>rows.map(row=>({
-        place:Number(row.querySelector('b').textContent),
-        seat:Number(row.dataset.seat),
-        points:parseInt(row.querySelector('strong').textContent),
-      })))
-      assert.equal(rows.length,4)
-      for (const row of rows) totals.set(row.place,row)
-      await key('ArrowRight')
-      await page.waitForFunction(previous=>Number(document.querySelector('.race-board').dataset.page)!==previous,n)
-      if (await page.locator('.race-board').getAttribute('data-page')==='0') break
-    }
-    assert.equal(await page.locator('.standings').textContent(),nearby)
-    assert.equal(totals.size,12)
-    const standings = [...totals.values()].sort((a,b)=>a.place-b.place)
+    // The whole field stands on one board. It climbs first, then rests.
+    await page.waitForFunction(()=>!document.querySelector('.award-board').hasAttribute('data-climbing'))
+    const standings = await page.locator('.standings [data-seat]').evaluateAll(rows=>rows.map(row=>({
+      place:Number(row.querySelector('b').textContent),
+      seat:Number(row.dataset.seat),
+      points:parseInt(row.querySelector('strong').textContent),
+    })))
+    assert.equal(standings.length,12)
+    assert.deepEqual(standings.map(row=>row.place),Array.from({length:12},(_,i)=>i+1))
     assert.equal(new Set(standings.map(row=>row.seat)).size,12)
     const points = standings.map(row=>row.points)
     assert.equal(points.reduce((sum,n)=>sum+n,0),234*round)

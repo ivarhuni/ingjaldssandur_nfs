@@ -283,7 +283,7 @@ function baleRun(t:TestContext,motion:boolean,build?:Partial<FieldContext>) {
       moved.push(Math.hypot((shifted.x-tractor.x)*960,(shifted.y-tractor.y)*540))
     },
     trick(){},end(){},...build}
-  const mode=new Story(ctx,baleChapter,false,()=>'A')
+  const mode=new Story(ctx,baleChapter,false)
   t.after(()=>mode.dispose())
   return {mode,moved}
 }

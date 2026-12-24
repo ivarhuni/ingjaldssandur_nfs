@@ -177,6 +177,7 @@ function treatment(name: string, winter: boolean, light: SkyLight): string | und
     case 'ÍslandsDEM | valley floor and basalt plateaus': return 'valley'
     case 'Sauðanes | Önundarfjörður': return 'far'
     case 'Rain-polished bitumen': case 'Compacted gravel': return 'road'
+    case 'Loose stones round the lens': return 'bed'
     case 'Roadside | seed heads and gravel': return 'shoulder'
     case 'Flugvöllur | tumbled gravel shoulder': return 'runway'
     case 'Shingle and talus': return 'stone'
@@ -245,7 +246,7 @@ function applyToMaterial(material: T.Material, kind: string) {
   }
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer)
-    if (kind==='road' || kind==='grass' || kind==='brekka' || kind==='shoulder' || kind==='valley' || kind==='streams')
+    if (kind==='road' || kind==='bed' || kind==='grass' || kind==='brekka' || kind==='shoulder' || kind==='valley' || kind==='streams')
       shader.defines = {...shader.defines, WINTER:1}
     shader.fragmentShader = seasonalFragment(shader.fragmentShader,kind)
   }

@@ -1,0 +1,22 @@
+/* One cyan answer beside the prize (src/hud-answer.ts): steer that way, or press. */
+.hud-answer {position:absolute;z-index:2;left:calc(var(--window)*1.13);top:calc(var(--window)*.06);width:calc(var(--window)*.88);height:calc(var(--window)*.88);filter:drop-shadow(0 .2em .4em #01060c99)}
+.hud-power-slot[hidden]~.hud-answer {position:relative;left:0;top:0}
+.hud-power-slot[data-item="rolling"]:not([hidden])~.hud-answer {left:calc(var(--window)*1.76)}
+.hud-answer i {position:absolute;inset:0;display:none;font-style:normal}
+.hud-answer svg {display:block;width:100%;height:100%;overflow:visible}
+.hud-answer:not([data-way="block"]) i:first-child,.hud-answer[data-way="block"] i:last-child {display:block}
+.hud-answer[data-way="left"] i:first-child {transform:scaleX(-1)}
+.hud-answer i kbd {
+  position:absolute;inset:0 0 6%;display:grid;place-items:center;border:0;background:none;box-shadow:none;padding:0;min-width:0;
+  font:italic 900 calc(var(--window)*.4)/1 var(--display);color:#04101f;letter-spacing:-.02em;
+}
+.hud-answer kbd:not(:empty) {font-size:clamp(20px,calc(var(--window)*.36),76px)}
+/* The shield carries the button: the row under the prize need not say it twice. */
+.hud-power-rack:has(.hud-answer[data-way="block"]:not([hidden])) .can-block :is(.hud-power-input,.hud-power-label,.hud-power-rear) {visibility:hidden}
+.hud-power-rack:has(.hud-answer[data-way="block"]:not([hidden])) .can-block::before {opacity:0}
+/* The sign says it. The words stay for whom there is no sign (and for a screen reader). */
+.hud-notices:has(.hud-answer:not([hidden])) .hud-effect[data-effect="warning"] {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-answer.with-motion {animation:hud-answer .34s cubic-bezier(.4,0,.6,1) infinite alternate}
+}
+@keyframes hud-answer {from {transform:scale(.94)} to {transform:scale(1.13)}}

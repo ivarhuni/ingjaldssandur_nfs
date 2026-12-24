@@ -2,108 +2,105 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { cars, isTractor, makeTune } from '../src/cars'
+import { activateGraphics } from '../src/graphics'
 import { makeVehicle } from '../src/vehicle'
-import { dustLoad, fitRoadDust } from '../src/road-dust'
+import { fitRoadDust } from '../src/road-dust'
 import { road624 } from '../src/road-624'
 import { tracks } from '../src/tracks'
 import { applyRainFinish } from '../src/rain-paint'
 import { valleyReflections } from '../src/valley-reflections'
 
+test.afterEach(()=>activateGraphics({quality:'low'}))
+
 function compile(mat:T.Material) {
-  const shader = {...T.ShaderLib.standard, uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0]
+  const base = mat instanceof T.MeshBasicMaterial ? T.ShaderLib.basic : mat instanceof T.MeshPhysicalMaterial ? T.ShaderLib.physical : T.ShaderLib.standard
+  const shader = {...base, uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0]
   mat.onBeforeCompile(shader,{} as T.WebGLRenderer)
   return shader
 }
+const finishes=(root:T.Object3D)=>{
+  const found=new Set<T.Material>()
+  root.traverse(node=>{ if(node instanceof T.Mesh) found.add(node.material) })
+  return [...found]
+}
 
-test('the odometer keeps a clean start, an uninterrupted second lap and a clean retry',()=>{
-  const lap=tracks[0].length
-  assert.equal(dustLoad(-17),0)
-  assert.equal(dustLoad(0),0)
-  const probes=[68,lap-1,lap,lap+1,2*lap,road624.length].sort((a,b)=>a-b)
-  const samples=probes.map(dustLoad)
-  assert.ok(samples[0]>0 && samples[0]<.1)
-  for(let i=1;i<samples.length;i++) assert.ok(samples[i]>samples[i-1])
-  assert.ok(dustLoad(lap+1)-dustLoad(lap-1)<.001)
-  assert.ok(samples.at(-1)!<1)
-  assert.equal(dustLoad(lap),samples[probes.indexOf(lap)])
-  assert.equal(dustLoad(-4),0)
-})
-
-test('the paved airport course leaves every vehicle finish intact',()=>{
-  const track=tracks.find(t=>t.id==='airport')!
-  for(const spec of cars) {
-    const car=makeVehicle(spec,makeTune(spec))
-    const keys=()=>car.root.getObjectsByProperty('isMesh',true).map(o=>(o as T.Mesh<T.BufferGeometry,T.Material>).material.customProgramCacheKey())
-    const clean=keys()
-    assert.equal(fitRoadDust(car,track,new T.Texture(),true),undefined)
-    assert.deepEqual(keys(),clean)
-  }
-})
-
-test('body, vinyl and rubber share one load per racer and do not coat glass, numbers or lamps',()=>{
-  const grain=new T.Texture()
-  const loads=new Set<T.Uniform<number>>()
+test('one layer of dirt covers every finish of all sixteen vehicles, and no driver, flame or glow',()=>{
+  const loads=new Set<T.Vector4>()
   for(const spec of cars) {
     const car=makeVehicle(spec,makeTune(spec))
     assert.ok(car.axles.front<0 && car.axles.rear>0)
     assert.equal(car.axles.radius>.6,isTractor(spec))
-    const amount=fitRoadDust(car,road624,grain,false)!
-    assert.equal(amount.value,0)
-    assert.ok(!loads.has(amount))
-    loads.add(amount)
+    const dust=fitRoadDust(car,road624,false,false,'day')
+    assert.equal(dust.film.value,0)
+    assert.ok(!loads.has(dust.load))
+    loads.add(dust.load)
     const seen=new Set<string>()
-    car.root.traverse(node=>{
-      if(!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return
-      const mat=node.material
-      if(node.name==='Tire') {
-        assert.equal(compile(mat).uniforms.treadDust,amount)
-      } else if(['Bodywork','Motorsport wrap','Lower trim','Clear-coated carbon','Coach enamel','Rolled guards'].includes(mat.name)) {
-        const shader=compile(mat)
-        assert.equal(shader.uniforms.dustAmount,amount)
-        assert.equal(shader.uniforms.dustGrain.value,grain)
-        assert.equal(shader.uniforms.dustAxles.value.z,car.axles.radius)
-        assert.match(shader.vertexShader,/dustPosition=position/)
-        assert.equal(shader.fragmentShader.match(/texture2D\(dustGrain/g)?.length,2)
-        seen.add(mat.name)
-      } else assert.doesNotMatch(mat.customProgramCacheKey(),/-dust-/)
-    })
-    assert.ok(seen.has(isTractor(spec)?'Rolled guards':'Motorsport wrap'),spec.id)
-    assert.ok(seen.has(isTractor(spec)?'Coach enamel':'Bodywork'))
-    if(isTractor(spec)) assert.ok(car.lamps.paint.equals(new T.Color(spec.paint)))
-  }
-})
-
-test('wet grit reaches the exposed side vinyl of both Sandur cars without coating the windows',()=>{
-  for(const id of ['lundi','toggi']) {
-    const spec=cars.find(c=>c.id===id)!
-    const tune={...makeTune(spec),accent:'#da6119'}
-    const car=makeVehicle(spec,tune)
-    const frame=car.lamps.frame
-    frame.updateMatrixWorld()
-    applyRainFinish(car.root)
-    const load=fitRoadDust(car,road624,new T.Texture(),true)
-    assert.ok(load)
-    // The same ray crosses Lundi's flank and Toggi's side locker.
-    const panels=frame.children.filter(node=>node instanceof T.Mesh)
-    for(const s of [-1,1]) {
-      const ray=new T.Raycaster(new T.Vector3(s*3,.637,.48),new T.Vector3(-s,0,0))
-      const panel=ray.intersectObjects(panels,false)[0].object
-      assert.ok(panel instanceof T.Mesh && panel.material instanceof T.MeshStandardMaterial)
-      assert.equal(panel.name,'Motorsport wrap',id)
-      if(id==='toggi') assert.ok(panel.material.color.equals(new T.Color(tune.accent)))
-      const {uniforms}=compile(panel.material)
-      assert.equal(uniforms.dustAmount,load)
-      assert.ok(uniforms.beadMap.value instanceof T.DataTexture)
+    for(const mat of finishes(car.root)) {
+      const dirty=/-grime-/.test(mat.customProgramCacheKey())
+      if(!dirty) continue
+      const {uniforms,fragmentShader}=compile(mat)
+      // The same objects everywhere: dirt arrives without a new program.
+      assert.equal(uniforms.grimeLoad.value,dust.load,mat.name)
+      assert.equal(uniforms.grimeAxles.value.z,car.axles.radius)
+      assert.match(fragmentShader,/layGrime\(/)
+      seen.add(mat.name)
     }
-    const pane=frame.getObjectByName('Privacy glass')
-    assert.ok(pane instanceof T.Mesh)
-    const glass=compile(pane.material)
-    assert.ok(glass.uniforms.beadMap.value instanceof T.DataTexture)
-    assert.equal(glass.uniforms.dustAmount,undefined)
+    if(spec.id!=='motorbike') for(const name of isTractor(spec) ? ['Coach enamel','Rolled guards','Polished steel'] : ['Bodywork','Motorsport wrap','Privacy glass','Lettering'])
+      assert.ok(seen.has(name),spec.id+' '+name)
+    for(const name of seen) assert.doesNotMatch(name,/driver|rider|skin|helmet|flame|glow/i)
+    if(isTractor(spec)) assert.ok(car.lamps.paint.equals(new T.Color(spec.paint)))
+    const keys=finishes(car.root).map(mat=>mat.customProgramCacheKey())
+    dust.follow({distance:4000})
+    assert.ok(dust.load.x>.5 && dust.film.value===dust.load.x)
+    assert.deepEqual(finishes(car.root).map(mat=>mat.customProgramCacheKey()),keys)
+    dust.follow({distance:-17})
+    assert.deepEqual(dust.load.toArray(),[0,0,0,0])
   }
 })
 
-test('a damp film keeps the moving wiper, rain beads, headlights and valley reflections',()=>{
+test('the paved airport leaves a car clean however far it goes',()=>{
+  const spec=cars.find(c=>c.id==='cx30')!, car=makeVehicle(spec,makeTune(spec))
+  const dust=fitRoadDust(car,tracks.find(t=>t.id==='airport')!,true,false,'rain')
+  dust.follow({distance:9000})
+  assert.deepEqual(dust.load.toArray(),[0,0,0,0])
+  assert.equal(dust.air.x,1)
+})
+
+test('rain, dry gravel and snow differ in colour alone',()=>{
+  activateGraphics({quality:'low',graphics:{particles:'high'}})
+  const spec=cars.find(c=>c.id==='cx30')!
+  const [dry,wet,snow]=[[false,false],[true,false],[false,true]].map(([rain,winter])=>{
+    const car=makeVehicle(spec,makeTune(spec))
+    fitRoadDust(car,road624,rain,winter,rain ? 'rain' : 'day')
+    const mat=(car.root.getObjectByName('Bodywork') as T.Mesh<T.BufferGeometry,T.Material>).material
+    return {key:mat.customProgramCacheKey(),tone:compile(mat).uniforms.grimeTone.value as T.Color}
+  })
+  assert.equal(dry.key,wet.key)
+  assert.equal(dry.key,snow.key)
+  assert.ok(dry.tone.r>dry.tone.b && dry.tone.r>wet.tone.r)
+  assert.ok(snow.tone.b>snow.tone.r)
+})
+
+test('the number and the names are held back, and mud has relief on High only',()=>{
+  const spec=cars.find(c=>c.id==='cx30')!
+  for(const shader of ['high','medium','low'] as const) {
+    activateGraphics({quality:'low',graphics:{shader}})
+    const car=makeVehicle(spec,makeTune(spec))
+    // No canvas draws here, so the wrap gets a sheet to stand for its own.
+    const wrap=(car.root.getObjectByName('Motorsport wrap') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>).material
+    wrap.map??=new T.Texture()
+    fitRoadDust(car,road624,false,false,'day')
+    const of=(name:string)=>compile((car.root.getObjectByName(name) as T.Mesh<T.BufferGeometry,T.Material>).material).fragmentShader
+    assert.match(of('Motorsport wrap'),/grimeKeep\(vMapUv\)/)
+    assert.match(of('Lettering'),/grimeKeep/)
+    assert.doesNotMatch(of('Bodywork'),/grimeKeep\(vMapUv\)/)
+    assert.equal(/#define GRIME_RELIEF/.test(of('Bodywork')),shader==='high')
+    // The rear wiper keeps its own arc clean.
+    assert.match(of('Privacy glass'),/grimeWiped\(\)/)
+  }
+})
+
+test('the dirt goes over wet paint and its mirror image, last of all',()=>{
   const renderer = {
     coordinateSystem:T.WebGLCoordinateSystem,xr:{enabled:false},
     getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
@@ -115,33 +112,14 @@ test('a damp film keeps the moving wiper, rain beads, headlights and valley refl
   probe.apply(car.root)
   applyRainFinish(car.root)
   const body=car.root.getObjectByName('Bodywork') as T.Mesh<T.BufferGeometry,T.MeshPhysicalMaterial>
-  const glass=car.root.getObjectByName('Privacy glass') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
-  const clean=compile(body.material), window=compile(glass.material)
-  fitRoadDust(car,tracks[0],new T.Texture(),true)
-  const shader=compile(body.material)
+  const clean=compile(body.material)
+  fitRoadDust(car,tracks[0],true,false,'rain')
+  const {uniforms,fragmentShader}=compile(body.material)
   for(const name of ['beadMap','paintedSky','packLamp','ridgeAngles']) {
-    assert.ok(shader.uniforms[name])
-    assert.equal(shader.uniforms[name].value,clean.uniforms[name].value)
+    assert.ok(uniforms[name])
+    assert.equal(uniforms[name].value,clean.uniforms[name].value)
   }
-  assert.equal(compile(glass.material).fragmentShader,window.fragmentShader)
-  assert.doesNotMatch(window.fragmentShader,/dustAmount/)
-  assert.ok(shader.uniforms.dustTone.value.w<1)
+  const opaque=fragmentShader.indexOf('#include <opaque_fragment>'), over=fragmentShader.indexOf('grimeColour * (sun + sky)')
+  assert.ok(opaque>0 && over>opaque)
   probe.dispose()
-})
-
-test('every countryside course deposits the same mineral film on bodywork and tyres',()=>{
-  const spec=cars.find(c=>c.id==='cx30')!
-  const grain=new T.Texture()
-  for(const track of [...tracks,road624]) {
-    if(track.id==='airport') continue
-    const car=makeVehicle(spec,makeTune(spec))
-    const amount=fitRoadDust(car,track,grain,false)
-    assert.ok(amount,track.id)
-    const body=car.root.getObjectByName('Bodywork') as T.Mesh<T.BufferGeometry,T.MeshPhysicalMaterial>
-    const tyre=car.root.getObjectByName('Tire') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
-    const shell=compile(body.material)
-    assert.equal(shell.uniforms.dustAmount,amount,track.id)
-    assert.equal(compile(tyre.material).uniforms.treadDust,amount,track.id)
-    assert.ok(shell.uniforms.dustTone.value.x>shell.uniforms.dustTone.value.z)
-  }
 })

@@ -1,13 +1,14 @@
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
-import { silkJump } from './flight-prizes'
-import { makeJumpArt, type JumpDeck } from './race-jump-art'
+import { jumpsAhead, makeJumpArt, type JumpDeck, type JumpLook } from './race-jump-art'
 import { coral, gold, ink, sea, snow } from './race-festival-kit'
 import { minJumpSpeed } from './race-jumps'
 import { BeltReactions, Carriers, Riders, ShapeReactions, chuteTemplate, mittenTemplate, riderCapacity, riderMatrix,
   riderFrame, ropeAttach, ropeHeight, ropePoints, ropePrism, slingTemplate, smooth, wingTemplate,
   type AirPoser, type BeltMark, type CarrierBlock, type Rider, type ShapeMark } from './piece-air-reactions'
+import type { Steps } from './steps'
 import { Parts } from './story-machinery-parts'
+import { terrainFor } from './terrain-height'
 import { makeTrackFrame } from './tracks'
 import type { AirProfile } from './piece-air'
 import type { ArtContext, PieceArt, PieceSpec } from './set-piece'
@@ -52,6 +53,9 @@ export const airBudgets: Readonly<Record<AirProfile, { readonly draws: number, r
   lift: {draws: 2, triangles: 14000, programs: 1},
   float: {draws: 2, triangles: 7000, programs: 1},
   deck: {draws: 2, triangles: 4500, programs: 1},
+  // The great leap builds itself in src/yard-cod.ts, by the measure in
+  // src/trick-art.ts.
+  cod: {draws: 0, triangles: 0, programs: 0},
 }
 
 const timber = 0xa8673a, plank = 0xc58a52, dark = 0x6e3f24, rubber = 0x2b3038, straw = 0xe2bf66
@@ -640,19 +644,28 @@ const rail = new T.Vector3(), across = new T.Vector3()
 const toward = (head: T.Vector3, rail: T.Vector3, right: T.Vector3, side: number) =>
   ((head.x - rail.x) * right.x + (head.z - rail.z) * right.z) * side
 
+// The decks of today's ramps with all that decides how they are built.
+function rampsOf(track: Track, specs: readonly PieceSpec[], ctx: ArtContext, read: AirReader): Parameters<typeof jumpsAhead> {
+  let land: ReturnType<typeof terrainFor> | undefined
+  const look: JumpLook = {light: ctx.light, winter: ctx.winter, silk: !!read.silk, ground: (x, z) => (land ??= terrainFor(track)).height(x, z)}
+  return [track, ctx.prizes === 'all', specs.filter(s => s.profile === 'ramp' || s.profile === 'big')
+    .map((s): JumpDeck => s.profile === 'big' ? {start: s.start, end: s.start + s.span, size: read.bigSize(s)} : {start: s.start, end: s.start + s.span}), look]
+}
+export const airAhead = (track: Track, specs: readonly PieceSpec[], ctx: ArtContext, read: AirReader): Steps<void> => jumpsAhead(...rampsOf(track, specs, ctx, read))
+
 export function makeAirArt(track: Track, specs: readonly PieceSpec[], ctx: ArtContext, read: AirReader): PieceArt {
   const root = new T.Group()
   root.name = 'Festival air pieces'
-  const decks: JumpDeck[] = specs.filter(s => s.profile === 'ramp' || s.profile === 'big')
-    .map(s => s.profile === 'big' ? {start: s.start, end: s.start + s.span, size: read.bigSize(s)} : {start: s.start, end: s.start + s.span})
-  if (decks.length) root.add(makeJumpArt(track, ctx.prizes === 'all', decks))
+  const ramps = rampsOf(track, specs, ctx, read)
+  if (ramps[2].length) root.add(makeJumpArt(...ramps))
   const wood = new T.MeshStandardMaterial({vertexColors: true, roughness: .74, metalness: .04})
   wood.name = 'Festival timber and canvas'
   const lamps = new T.MeshStandardMaterial({vertexColors: true, roughness: .5, metalness: 0, emissive: 0xffcf8a,
     emissiveIntensity: ctx.light === 'day' ? .7 : 1.6})
   lamps.name = 'Festival bulbs'
   const half = track.width / 2 + 1.53
-  const silk = ctx.prizes === 'all' ? (read.silk ?? silkJump)(track) : undefined
+  // The decks keep their own paint; only somebody who asks for a silk lane gets one.
+  const silk = ctx.prizes === 'all' ? read.silk?.(track) : undefined
   const variants: { readonly first: readonly T.Mesh[], readonly second: readonly T.Mesh[] }[] = []
   const reacting: Reacting[] = []
   const belts: { readonly belt: BeltReactions, readonly group: T.Group }[] = []

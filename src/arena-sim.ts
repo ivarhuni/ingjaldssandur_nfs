@@ -740,23 +740,26 @@ export class ArenaRound {
     for (const d of this.field) if (d.score>this.field[slot].score) rank++
     return rank
   }
-  private spawn(d:ArenaDriver, angle?:number) {
+  /** Where a car would come back into the ring now. The picture flies it there. */
+  sector(d:ArenaDriver) {
+    // Pick the least occupied sector using predicted positions, including
+    // other drivers that re-entered earlier in this same tick.
     const radius=arenaRadius-7
-    if (angle===undefined) {
-      // Pick the least occupied sector using predicted positions, including
-      // other drivers that re-entered earlier in this same tick.
-      let best=-1
-      for (let i=0; i<16; i++) {
-        const a=tau*i/16
-        let nearest=Infinity
-        for (const b of this.field) if (d!==b && !b.outUntil) {
-          const dx=radius*Math.sin(a)-b.x-b.vx*.21, dz=radius*Math.cos(a)-b.z-b.vz*.21
-          nearest=Math.min(nearest,dx*dx+dz*dz)
-        }
-        if (nearest>best) { best=nearest; angle=a }
+    let best=-1, angle=0
+    for (let i=0; i<16; i++) {
+      const a=tau*i/16
+      let nearest=Infinity
+      for (const b of this.field) if (d!==b && !b.outUntil) {
+        const dx=radius*Math.sin(a)-b.x-b.vx*.21, dz=radius*Math.cos(a)-b.z-b.vz*.21
+        nearest=Math.min(nearest,dx*dx+dz*dz)
       }
+      if (nearest>best) { best=nearest; angle=a }
     }
-    d.yaw=wrapHeading(-(angle??0))
+    return angle
+  }
+  private spawn(d:ArenaDriver, angle=this.sector(d)) {
+    const radius=arenaRadius-7
+    d.yaw=wrapHeading(-angle)
     d.x=-Math.sin(d.yaw)*radius
     d.z=Math.cos(d.yaw)*radius
     d.steer=d.spin=d.vx=d.vz=d.impact=d.shoveUntil=d.outUntil=0

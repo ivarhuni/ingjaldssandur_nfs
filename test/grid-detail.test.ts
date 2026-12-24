@@ -3,8 +3,9 @@ import test from 'node:test'
 import { Vector3, InstancedMesh, Mesh, ShaderLib, Uniform, type MeshStandardMaterial, type WebGLRenderer } from 'three'
 import { cars, isTractor, makeTune } from '../src/cars'
 import { GridDetail, blocksDriver } from '../src/grid-detail'
-import { applyDriverPlate, plateNames, plateOptions, plateStyle, setPlateSeed } from '../src/plates'
+import { applyDriverPlate, plateNames, plateStyle, setPlateSeed, validPlate } from '../src/plates'
 import { Race, localGridSize } from '../src/race'
+import { nameOf } from '../src/race-cast'
 import { roadSurface } from '../src/road-surface'
 import { makeSpray } from '../src/spray'
 import { TrackPowers } from '../src/track-powers'
@@ -14,7 +15,7 @@ import { makeVehicle } from '../src/vehicle'
 const track = racingTracks[0], car = cars[0]
 const grid = () => new Race(track, car, makeTune(car), false, 'pro', 0, false, undefined, undefined, false, localGridSize)
 
-test('local grids reserve the player plate and deal distinct names without changing the garage', t => {
+test('local grids reserve the player plate and give everybody else his own name without changing the garage', t => {
   t.after(() => setPlateSeed(0))
   const hraun = racingTracks.find(t => t.id === 'hraun')!
   const saebol = racingTracks.find(t => t.id === 'saebol')!
@@ -27,14 +28,10 @@ test('local grids reserve the player plate and deal distinct names without chang
       const {plates} = new GridDetail(race)
       assert.equal(plates[0], name)
       assert.equal(new Set(plates.map(s => s.toLowerCase())).size, localGridSize)
-      assert.ok(plates.slice(1).every(s => plateOptions.includes(s)))
-      // Fill gaps only after reserving each car's first choice.
-      const first = new Set([name.toLowerCase()])
-      for (const [seat, driver] of race.racers.entries()) {
-        const preferred = before[driver.car.id]
-        if (!first.has(preferred.toLowerCase())) assert.equal(plates[seat], preferred)
-        first.add(preferred.toLowerCase())
-      }
+      assert.ok(plates.every(validPlate))
+      // Whoever drives reads on the plate, unless the player has taken his name.
+      for (const [seat, who] of race.crew.entries())
+        if (seat && nameOf(who) !== name) assert.equal(plates[seat], nameOf(who))
     }
     // Repeated models in a saved Cup still have one plate per seat.
     const rivals = Array(localGridSize - 1).fill(car)

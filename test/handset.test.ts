@@ -57,7 +57,7 @@ test('wood delivery and cocoa are local greetings, silent until the car arrives'
   assert(!storyCall(play))
 })
 
-test('Kristján calls the sled, Gauja calls from Hraun and Árelía calls from across the valley', () => {
+test('Kristján calls the sled, Gauja calls from Hraun and Adda Langamma calls from across the valley', () => {
   assert(hostCall('sled','intro',0))
   assert(!hostCall('sled','outro',0))
   assert(!hostCall('quad','intro',0))
@@ -66,8 +66,8 @@ test('Kristján calls the sled, Gauja calls from Hraun and Árelía calls from a
   assert(hostCall('christmas','drive',0))
   assert(!hostCall('christmas','game',0))
   assert(!hostCall('christmas','finale',0))
-  assert(hostCall('christmas','finale',1))
-  // Árelía's two calls from Brekka are the only radio lines of the road crew.
+  assert(!hostCall('christmas','finale',2))
+  // Adda Langamma's two calls from Brekka are the only radio lines of the road crew.
   const radio=roadworksCues.flatMap((c,i)=>hostCall('roadworks','drive',i+1)?[c.id]:[])
   assert.deepEqual(radio,['roadworks-half','roadworks-waffles'])
   assert(!hostCall('roadworks','drive',0))

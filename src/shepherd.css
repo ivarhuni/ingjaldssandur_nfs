@@ -1,61 +1,19 @@
-.shepherd-hud:not([data-phase=drive]) :is(.shepherd-controls,.shepherd-alt),
-.shepherd-hud[data-phase=drive] .story-voice {display:none}
-.shepherd-hud .story-task [data-picture] {width:3.25em}
-.shepherd-hud .story-task [data-track] {gap:.22em}
-.shepherd-hud .story-task i {max-width:none;height:.32em}
-.shepherd-hud .story-task i:is(:nth-child(2),:nth-child(5)) {margin-right:.24em}
-.shepherd-total,.shepherd-alt,.shepherd-controls,.shepherd-controls span {
-  display:flex;align-items:center;gap:.55em;background:var(--ink);
+/* The strip of the round-up: the way home as five pictures, and what is to be done now. */
+.shepherd-hud {--u:min(1vw,1.78vh)}
+.flock-board {
+  position:absolute;left:var(--edge);top:var(--inset);box-sizing:border-box;display:grid;align-content:center;gap:calc(.22*var(--u));height:calc(3.75*var(--u));max-width:calc(16.6*var(--u));padding:0 calc(1*var(--u));
+  background:#07182ad9;border-radius:calc(.6*var(--u));color:white;
 }
-.shepherd-alt,.shepherd-total,.shepherd-controls {position:absolute}
-.shepherd-total {
-  right:var(--edge);top:var(--inset);padding:.44em 1.12em .5em 1.25em;
-  clip-path:polygon(.5em 0,100% 0,100% 100%,0 100%);
-}
-/* Sheep home as nine dots beside the lamb, the three flocks as marks by
-   the title, and height and speed as rungs and chevrons. */
-.shepherd-total [data-safe] {display:grid;grid-template-columns:repeat(5,.62em);gap:.16em}
-.shepherd-total [data-safe] i {width:.62em;height:.62em;border-radius:50%;background:#3a5266}
-.shepherd-total [data-safe] i.got {background:white}
-.shepherd-hud .story-task [data-rounds] {display:inline-flex;gap:.2em;margin-left:.45em;vertical-align:middle}
-.shepherd-hud .story-task [data-rounds] i {
-  flex:none;width:.55em;height:.55em;margin:0;border-radius:50%;transform:none;background:#52677a;
-}
-.shepherd-hud .story-task [data-rounds] i.past {background:var(--ice)}
-.shepherd-hud .story-task [data-rounds] i.now {background:white;box-shadow:0 0 0 .12em var(--ice)}
-.shepherd-total svg {width:2.15em}
-.shepherd-controls,.shepherd-alt {bottom:var(--inset)}
-.shepherd-controls {left:var(--edge);gap:0}
-.shepherd-controls span {position:relative;padding:.72em .94em;white-space:nowrap}
-.shepherd-hud[data-free] .shepherd-controls span:nth-child(2),
-.shepherd-hud:not([data-free]) .shepherd-controls span:is(:nth-child(3),:nth-child(4)) {display:none}
-.shepherd-controls span:first-child {background:var(--ice);color:var(--navy)}
-.shepherd-controls span:last-child {border-left:1px solid #ffffff5e}
-.shepherd-controls svg {width:1.4em;color:#ffda56}
-.shepherd-controls span:not(:first-child) kbd {background:white;color:var(--navy)}
-.shepherd-controls i {position:absolute;inset:auto 0 0;height:.3em;background:#ffda56;transform-origin:left}
-.shepherd-alt {right:var(--edge);padding:.68em 1.08em;font:700 1.13em/1 var(--display)}
-.shepherd-alt b {color:var(--ice)}
-.shepherd-alt span {padding-left:.69em;border-left:1px solid #ffffff68}
-.shepherd-alt em {display:flex;align-items:flex-end;gap:.14em;height:1.2em}
-.shepherd-alt em i {width:.5em;background:#3a5266}
-.shepherd-alt em i:nth-child(1) {height:36%}
-.shepherd-alt em i:nth-child(2) {height:52%}
-.shepherd-alt em i:nth-child(3) {height:68%}
-.shepherd-alt em i:nth-child(4) {height:84%}
-.shepherd-alt em i:nth-child(5) {height:100%}
-.shepherd-alt em i.got {background:var(--ice)}
-.shepherd-alt [data-pace] i {clip-path:polygon(0 35%,50% 0,100% 35%,100% 100%,50% 65%,0 100%)}
-@media(max-width:900px),(max-height:490px){
-  .shepherd-controls {font-size:12px}
-  .shepherd-controls span {padding:.58em .7em;gap:.46em}
-  .shepherd-alt {font-size:14px}
-  .shepherd-total {padding:.34em .85em .37em 1.25em}
-  .shepherd-hud .story-task {padding:.58em 1.18em .58em .65em;gap:.54em}
-}
-@media(max-width:650px){
-  .shepherd-alt {bottom:calc(var(--inset) + 3.65em)}
-  .shepherd-hud .story-task [data-picture] {display:none}
-  .shepherd-hud .story-task {max-width:47vw}
-  .shepherd-hud .story-compass {left:57%}
-}
+.flock-board b {font:800 italic calc(1.36*var(--u))/1 var(--display);white-space:nowrap}
+.flock-way {display:flex;gap:calc(.36*var(--u))}
+.flock-way i {display:grid;place-items:center;width:calc(1.75*var(--u));aspect-ratio:1;border-radius:calc(.35*var(--u));background:#1b3a55;color:#7f9bb1}
+.flock-way svg {width:80%;display:block}
+.flock-way i.past {background:#2f9e58;color:white}
+.flock-way i.now {background:#ffc13a;color:#0a1a2c}
+/* Nothing hangs over a film, not for a moment. */
+.shepherd-hud[data-mood=film] {visibility:hidden}
+.flock-second {position:absolute;left:62%;top:78%;translate:0 -50%;display:flex;align-items:center;gap:calc(.6*var(--u));color:#ffc13a}
+.flock-second[hidden] {display:none}
+.flock-second svg {width:calc(3.2*var(--u));display:block;filter:drop-shadow(0 0 calc(.2*var(--u)) #07182a)}
+.flock-second kbd {display:grid;place-items:center;min-width:calc(3.75*var(--u));height:calc(3.75*var(--u));padding:0 .5em;border-radius:calc(.7*var(--u));background:linear-gradient(#fff,#dfe9f2);color:#0a1a2c;font:800 calc(1.7*var(--u))/1 var(--body);box-shadow:0 calc(.45*var(--u)) 0 #8fa5b8}
+#telemetry[data-kit=win] .shepherd-hud {display:none}

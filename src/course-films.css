@@ -1,0 +1,27 @@
+/* Filmed courses (src/course-films.ts). The still lies under its film, the hour over both. */
+.film {position:relative;display:block;overflow:hidden;background:#0a1c2e;isolation:isolate}
+.film>:is(img,video) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.film>video {opacity:0;transition:opacity .16s linear}
+.film>video.on {opacity:1}
+.film[data-tone]::after {content:"";position:absolute;inset:0;pointer-events:none}
+/* A low sun: warm ground, long violet shade at the foot. */
+.film[data-tone=sunset]>:is(img,video:not([data-own])) {filter:sepia(.42) saturate(1.42) hue-rotate(-14deg) brightness(.84) contrast(1.08)}
+.film[data-tone=sunset]::after {background:linear-gradient(174deg,#ff8a4a8c,#ff6a3d3d 38%,#40225e59 78%,#1d133f85)}
+/* Rain: no colour left in the grass, a lid of cloud, water on the lens. */
+.film[data-tone=rain]>:is(img,video:not([data-own])) {filter:saturate(.46) brightness(.7) contrast(1.06)}
+.film[data-tone=rain]::after {
+  inset:-60% -10%;
+  background:
+    repeating-linear-gradient(101deg,transparent 0 31px,#dff1ff1f 31px 32px,transparent 32px 57px),
+    repeating-linear-gradient(101deg,transparent 0 83px,#e9f6ff2e 83px 85px,transparent 85px 140px),
+    linear-gradient(#5d7486a6,#24405a52 60%);
+  -webkit-mask:repeating-linear-gradient(191deg,#000 0 90px,transparent 130px 190px,#000 230px);
+  mask:repeating-linear-gradient(191deg,#000 0 90px,transparent 130px 190px,#000 230px);
+  animation:film-rain .9s linear infinite;
+}
+@keyframes film-rain {from {transform:translate(2.6%,-14%)}to {transform:translate(-2.6%,14%)}}
+.film[data-tone=night]>:is(img,video:not([data-own])) {filter:saturate(.6) brightness(.42) contrast(1.1)}
+.film[data-tone=night]::after {background:linear-gradient(#0c2f4dd9,#0a1f4a59 55%,#04122b8c);mix-blend-mode:screen;opacity:.5}
+/* What was filmed in its own weather needs no other. */
+.film[data-own]::after {opacity:0}
+@media (prefers-reduced-motion:reduce) {.film[data-tone=rain]::after {animation:none}}

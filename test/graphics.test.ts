@@ -11,10 +11,10 @@ type Settings = Parameters<typeof graphics>[0]
 type Quality = Profile['quality']
 const low: Graphics = { msaa: 4, model: 'low', shader: 'low', particles: 'low', filter: 4 }
 const medium: Graphics = { msaa: 4, model: 'medium', shader: 'medium', particles: 'medium', filter: 8 }
-const high: Graphics = { msaa: 8, model: 'high', shader: 'high', particles: 'high', filter: 16 }
+const high: Graphics = { msaa: 4, model: 'high', shader: 'high', particles: 'high', filter: 16 }
 const performance: Graphics = { msaa: 0, model: 'low', shader: 'low', particles: 'low', filter: 1 }
 const presets = { low, medium, high }
-const qualities = ['low', 'medium', 'high', 'auto', 'performance'] as const
+const qualities = ['low', 'medium', 'high', 'performance'] as const
 const samples = [0, 2, 4, 8] as const
 const filters = [1, 2, 4, 8, 16] as const
 const load = (saved: unknown) => readProfile(JSON.stringify(saved))
@@ -37,7 +37,7 @@ test('fresh profiles start on High and a saved Medium selection survives a resta
   assert.deepEqual(graphics(reload(p)), medium)
 })
 
-test('the panel presets stay exactly Low, Medium and High, and Auto stays Low', () => {
+test('the panel presets stay exactly Low, Medium and High, and nobody who never chose is left on Low', () => {
   assert.deepEqual([...tiers], ['low', 'medium', 'high'])
   for (const tier of tiers) {
     const p = load({ quality: tier })
@@ -52,11 +52,11 @@ test('the panel presets stay exactly Low, Medium and High, and Auto stays Low', 
     copy.model = 'high'
     assert.deepEqual(graphics(p), presets[tier])
   }
+  // The first builds wrote 'auto' for somebody who had not touched the setting.
   const auto = load({ quality: 'auto' })
-  assert.equal(auto.quality, 'auto')
-  assert.equal(preset(auto), 'low')
+  assert.equal(auto.quality, 'high')
   assert.equal(isCustom(auto), false)
-  assert.deepEqual(graphics(auto), low)
+  assert.deepEqual(graphics(auto), high)
   // Picking a preset replaces the quality and every override.
   const p = load({ quality: 'performance', graphics: { msaa: 8, model: 'high', filter: 16 } })
   for (const tier of [...tiers, ...tiers]) {
@@ -194,7 +194,7 @@ test('drawing scale keeps each preset budget, the device limit and tall windows'
     drawingScale({ quality, graphics: custom }, w, h, dpr, limit)
   const close = (actual: number, expected: number) =>
     assert.ok(Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(expected)), actual + ' ≠ ' + expected)
-  const budget = { performance: 1.25e6, low: 2.75e6, auto: 2.75e6, medium: 5e6, high: 9e6 }
+  const budget = { performance: 1.25e6, low: 2.75e6, medium: 5e6, high: 9e6 }
 
   // A small window follows the device ratio between each preset's floor and ceiling.
   assert.equal(scale('performance', 1280, 720, .75), .75)
@@ -202,7 +202,6 @@ test('drawing scale keeps each preset budget, the device limit and tall windows'
   assert.equal(scale('low', 1280, 720, .75), .75)
   assert.equal(scale('low', 1280, 720, 1), 1)
   assert.equal(scale('low', 1280, 720, 2), 1.5)
-  assert.equal(scale('auto', 1280, 720, 2), 1.5)
   assert.equal(scale('medium', 1280, 720, 1), 1.2)
   assert.equal(scale('medium', 1280, 720, 3), 2.1)
   assert.equal(scale('high', 1280, 720, 1), 1.65)
@@ -366,7 +365,7 @@ test('adaptive floors follow the current drawing budget at every display density
       const desired = drawingScale(p,w,h,dpr,8192)
       let scale = 1
       for(let i=0;i<6;i++) scale = loadScale(p,scale,25,60)
-      const floor = quality==='medium' ? 1/1.2 : quality==='auto' || quality==='low' ? .68 : 1
+      const floor = quality==='medium' ? 1/1.2 : quality==='low' ? .68 : 1
       assert.equal(desired*scale,desired*floor)
       assert.equal(p.quality,quality)
     }

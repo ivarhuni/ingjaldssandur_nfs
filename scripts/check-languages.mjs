@@ -60,17 +60,24 @@ try {
         const buttons=[...document.querySelectorAll('#ui button[data-act]')].filter(b=>b.offsetWidth && !b.matches('.car-honk'))
         for(const el of buttons) {
           const r=el.getBoundingClientRect()
-          if(r.x<-.6||r.right>innerWidth+.6||r.y<-.6||r.bottom>innerHeight+.6||
-            !el.contains(document.elementFromPoint(r.x+r.width*.5,r.y+r.height*.5))) issues.push('occluded '+el.dataset.act)
-          // Ignore the decorative skewed action background. Measure actual text.
+          // The rounds of a cup lie on each other like cards: the name and both arrows of each must be free.
+          const targets=el.dataset.act.startsWith('round-') ? el.querySelectorAll('strong,[data-delta]') : [el]
+          for(const target of targets) {
+            const t=target.getBoundingClientRect()
+            if(t.x<-.6||t.right>innerWidth+.6||t.y<-.6||t.bottom>innerHeight+.6||
+              !el.contains(document.elementFromPoint(t.x+t.width*.5,t.y+t.height*.5))) {issues.push('occluded '+el.dataset.act);break}
+          }
+          // Ignore the decorative skewed action background, and the films behind a card's slanted edge. Measure actual text.
           for(const child of el.querySelectorAll('span,strong')) {
             // Compact layouts deliberately collapse text beside the driver portrait.
-            if(!child.getClientRects().length)continue
+            if(!child.getClientRects().length || !child.innerText.trim())continue
             const box=child.getBoundingClientRect()
             if(box.x<r.x-2||box.right>r.right+2||box.height>r.height+2)
               issues.push('overflow '+el.dataset.act+' '+child.innerText)
           }
-          if(!el.matches('.action') && el.scrollWidth>el.clientWidth+3) issues.push('wide '+el.dataset.act)
+          // The workshop hangs the two arrows of its car beside the stage, far outside the button with the name.
+          const apart=el.dataset.act==='car' && el.querySelector('i[data-delta]')
+          if(!el.matches('.action') && !apart && el.scrollWidth>el.clientWidth+3) issues.push('wide '+el.dataset.act)
         }
         for(const row of document.querySelectorAll('.side-panel .adjust,.side-panel .record')) {
           const r=row.getBoundingClientRect()
@@ -170,7 +177,7 @@ try {
       }
       await click('events')
       await screen('events')
-      assert.equal(await text('#ui .inner-head h1'),is?'Fleiri leikleiðir':'More modes')
+      assert.equal(await text('#ui .inner-head h1'),is?'Fleiri leikir':'More modes')
       await examine('events')
       for(const id of ['drift','arena']) {
         await click(id)

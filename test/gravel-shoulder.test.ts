@@ -72,7 +72,8 @@ test('dry gravel sunlight has a distinct program per sky without extra texture r
       geometry.dispose()
       material.dispose()
     }
-    assert.equal(keys.size,detailed ? 4 : 2)
+    // Rain has its own water, and the night has no sun to shade the stones by.
+    assert.equal(keys.size,detailed ? 4 : 3)
     assert.equal(samples.size,1)
   }
 })

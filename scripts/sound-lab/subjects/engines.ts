@@ -9,7 +9,7 @@ export const subjects: readonly EngineSubject[] = engineVoices.map(id => {
     kind: 'engine', id, take: 'next', cylinders, idle: spec.idle, red: spec.red,
     ...(spec.twoStroke ? {twoStroke: true as const} : {}),
     ...(id.startsWith('massey') ? {diesel: true as const} : {}),
-    beat: id.startsWith('legacy') ? 'boxer' : cylinders === 4 && id !== 'motorbike' ? 'even-four' : 'other',
+    beat: id.startsWith('legacy') ? 'boxer' : id === 'motorbike' ? 'vee' : cylinders === 4 ? 'even-four' : 'other',
     create: rate => new EngineCore(rate, spec),
   }
 })

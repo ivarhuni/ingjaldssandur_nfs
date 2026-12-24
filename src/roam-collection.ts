@@ -53,6 +53,17 @@ const carvings:Record<string,string>={
     <circle fill="var(--shine)" cx="29" cy="43" r="4"/>`,
 }
 
+// The colours of roam-collection.css, for a picture that stands alone.
+const paints:Record<string,string>={gold:'#ffca26',rim:'#7a4a00',shine:'#fffad9',shade:'#cc7115',red:'#ff4531',ruby:'#c32041',mint:'#45edbb',wood:'#f29336',ice:'#86d9f9',pearl:'#f5feff',ink:'#1c3149'}
+const drawn=new Map<string,string>()
+/** The keepsake of a zone as a picture of its own: for the badge over the chest it lies in. */
+export function prizePicture(zone:string) {
+  let picture=drawn.get(zone)
+  if(!picture)drawn.set(zone,picture='<svg viewBox="0 0 64 64" stroke-width="2" stroke-linejoin="round">'+
+    (carvings[zone]??'').replace(/var\(--(\w+)\)/g,(_,name:string)=>paints[name]??'#fff')+'</svg>')
+  return picture
+}
+
 const prizes=roamFinds.filter(f=>f.kind==='treasure')
 
 export function roamCollection(parent:HTMLElement,discoveries:RoamDiscoveries,motion:boolean) {
@@ -86,5 +97,10 @@ export function roamCollection(parent:HTMLElement,discoveries:RoamDiscoveries,mo
   }
   refresh()
   parent.appendChild(strip)
-  return refresh
+  /** The middle of a slot in the picture, -1 to 1 both ways. */
+  function slot(zone:string) {
+    const svg=slots.find(s=>s.find.zone===zone)?.svg,at=svg?.getBoundingClientRect(),all=parent.getBoundingClientRect()
+    return at&&all.width&&all.height?{x:(at.left+at.width/2-all.left)/all.width*2-1,y:1-(at.top+at.height/2-all.top)/all.height*2}:undefined
+  }
+  return {refresh,slot}
 }

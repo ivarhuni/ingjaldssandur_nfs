@@ -120,8 +120,11 @@ test('a resting finger lets a partner steer the next bite, including a fresh tap
     wait(1.2)
     page.release()
     wait(1)
-    // A repeat on the first rack would give the second bite a higher pitch.
-    assert.deepEqual(notes.slice(0,2),[392,392])
+    // The second bite is on the next rack, not a repeat on the first.
+    const bites=(page.play as unknown as {count:number[]}).count
+    assert.equal(bites[0],1)
+    assert.ok(bites[1]>=1)
+    assert.deepEqual(notes.slice(0,2),[493.88,493.88])
   }
 })
 
@@ -190,7 +193,7 @@ function handControls(t:TestContext,id:'feed'|'rubbish'){
   })
   const root=new Node(),hud=new Node()
   Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>root}})
-  const panel=new StoryHud({hud} as unknown as FieldContext,()=>{},()=>'')
+  const panel=new StoryHud({hud} as unknown as FieldContext)
   const story=new StoryPlay(storyBook.find(c=>c.id===id)!,false)
   story.phase='drive'
   story.step=1
@@ -217,7 +220,7 @@ test('a released box follows the actual canvas endpoint even without a final mov
   point.send('lostpointercapture')
   for(let i=0;i<120;i++)step()
   assert.equal(page.play.score,2)
-  assert.deepEqual(notes,[783.99,493.88])
+  assert.deepEqual(notes,[587.33])
 })
 
 test('the play button releases only its own key, even during a sweep or replay',t=>{

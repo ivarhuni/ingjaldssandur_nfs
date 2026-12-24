@@ -152,7 +152,7 @@ test('a 24-car checkpoint keeps eleven leaders and the player without promoting 
   assert.deepEqual(next.standings,cup.standings)
   next.record(finish(next,[0,1,2,3]))
   const last=Cup.restore(next.checkpoint()!)!
-  assert.deepEqual(JSON.parse(last.checkpoint()!).courseVersions,[2,4])
+  assert.deepEqual(JSON.parse(last.checkpoint()!).courseVersions,[2,5])
   assert.equal(last.round,3)
   assert.equal(last.retries,4)
   assert.deepEqual(last.standings.find(row=>row.player)?.finishes,[24,1])
@@ -210,13 +210,13 @@ test('a Club win on a family circuit keeps its own qualifying distance through a
     assert.deepEqual(JSON.parse(continued.checkpoint()!).courseVersions,[3])
     continued.record({...round,racers})
     const next=JSON.parse(continued.checkpoint()!)
-    assert.deepEqual(next.courseVersions,[3,4])
+    assert.deepEqual(next.courseVersions,[3,5])
     const resumed=Cup.restore(JSON.stringify(next))!
     assert.equal(resumed.retries,2)
     assert.equal(resumed.standings[0].points,60)
     resumed.record(finish(resumed,[0,1,2,3]))
     assert.equal(resumed.challenge,gap>0?'pro':undefined)
-    for(const courseVersions of [null,[],[4],[3,5],[2,4],[4,3],[3,'4']]) {
+    for(const courseVersions of [null,[],[5],[3,6],[2,5],[5,3],[3,'5']]) {
       assert.equal(Cup.restore(JSON.stringify({...next,courseVersions})),undefined)
     }
   }

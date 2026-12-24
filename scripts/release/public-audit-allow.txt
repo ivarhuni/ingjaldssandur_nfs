@@ -4,3 +4,8 @@
 # reported as unused; delete them.
 scripts/check-windows-installer.mjs	C:\Users\RUNNER~1.	Fictional Windows runner profile path in a comment
 test/benchmark-logging.test.ts	C:\\Users\\p	Fictional Windows profile path in a test fixture
+# Models are numbers. Read as UTF-16 a few of their bytes happen to look like an address.
+public/cars/motorbike.car	0@FA.HCLOPJVQTSYTYUUY	Bytes of a model, no text
+public/farms/barns.farm	A@-BA.CB	Bytes of a model, no text
+public/farms/brekka.farm	A@-BA.CB	Bytes of a model, no text
+public/toys/heath.toys	A@-BA.CB	Bytes of a model, no text

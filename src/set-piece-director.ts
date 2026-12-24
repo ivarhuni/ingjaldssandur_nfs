@@ -1,5 +1,6 @@
 import { Box3, MathUtils, Vector3, type Object3D } from 'three'
 import { aimRaceLoop } from './race-loops'
+import { aimOrbit } from './piece-orbit'
 import { courseCard } from './course-cards'
 import { courseGenerations } from './family-circuits'
 import { raceStunts } from './race-stunts'
@@ -209,12 +210,20 @@ export interface Lens {
   reach: number
   split: boolean
   motion: boolean
+  // The car's offset, and the way up to look with: the lens turns over with
+  // the car on the roads that turn over (src/trick-deck.ts).
+  lateral: number
+  above: Vector3
+  // Can the caller's camera roll? Without it a ring keeps its view from the side.
+  tilts: boolean
+  // Metres the car is over its road because of a trick.
+  rise: number
 }
 
 export function makeLens(): Lens {
   const none = new Vector3()
   return {here: none, eye: none, target: none, forward: none, right: none, lift: 0, pitch: 0,
-    raise: 0, bumper: false, rider: false, reach: 0, split: false, motion: false}
+    raise: 0, bumper: false, rider: false, reach: 0, split: false, motion: false, lateral: 0, above: new Vector3(0, 1, 0), tilts: false, rise: 0}
 }
 
 // Pull back as the front axle climbs. A fixed chase distance can crop the
@@ -231,9 +240,16 @@ const vantage = new Vector3(), focus = new Vector3(), up = new Vector3(0, 1, 0)
 // degrees the shot widens the field of view by.
 export function directCamera(track: Track, distance: number, ride: Ride, lens: Lens): number {
   const {here, eye, target, forward, lift, pitch, raise, bumper} = lens
+  lens.above.set(0, 1, 0)
   if (ride.side) {
-    aimRaceLoop(track, distance, here, eye, target)
+    if (ride.spec && (ride.spec.profile === 'helix' || ride.spec.profile === 'whale' && lens.tilts))
+      aimOrbit(track, ride.spec, station(track, distance), 0, here, eye, target, lens.above, lens.lateral, lens.rise)
+    else aimRaceLoop(track, distance, here, eye, target)
     return 0
+  }
+  if (lens.rise && !bumper) {
+    eye.y += .5 * lens.rise
+    target.y += .7 * lens.rise
   }
   if (lift) {
     if (bumper) {

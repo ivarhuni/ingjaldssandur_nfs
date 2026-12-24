@@ -160,20 +160,7 @@
 .bio-film:focus {outline:none}
 .bio-film:focus .bio-frame {outline:.32vw solid var(--focus);outline-offset:.35vw}
 .bio-film:focus b {color:var(--ice)}
-.story-picker :is(.story-bio,.story-ladder) {
-  position:absolute;isolation:isolate;right:0;bottom:calc(100% + 1.3vh);
-  padding:.62em 1.08em;display:flex;align-items:center;gap:.58em;
-  font:italic 800 clamp(15px,min(1.64vw,2.9vh),44px)/1 var(--display);text-transform:uppercase;
-}
-:is(.story-bio,.story-ladder)::before,:is(.story-bio,.story-ladder)::after {content:'';position:absolute;inset:0;transform:skewX(-10deg);z-index:-1}
-:is(.story-bio,.story-ladder)::before {background:#081a30ed}
-:is(.story-bio,.story-ladder)::after {left:-.32em;right:auto;width:0}
-:is(.story-bio,.story-ladder) svg {width:1.18em;height:1.18em;color:var(--ice)}
-:is(.story-bio,.story-ladder):focus::before {background:var(--focus)}
-:is(.story-bio,.story-ladder):focus::after {width:.18em;background:white}
-:is(.story-bio,.story-ladder):focus svg {color:white}
 @media (orientation:portrait) {
-  .story-picker :is(.story-bio,.story-ladder) {bottom:-8vh;right:auto;left:.7em}
   .bio-strip {grid-template-columns:1fr}
 }
 

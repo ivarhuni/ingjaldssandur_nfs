@@ -1,0 +1,18 @@
+{ "brekka": { "light": "day" },
+ "astun": { "light": "sunset" },
+ "saebol": { "light": "day" },
+ "hraun": { "light": "rain" },
+ "vonarland": { "light": "aurora" },
+ "saebol-1": { "light": "sunset" },
+ "alfadalur": { "light": "aurora" },
+ "saebol-3": { "light": "day" },
+ "villingadalur": { "light": "rain" },
+ "hals": { "light": "day", "winter": true },
+ "airport": { "light": "sunset" },
+ "road-624": {},
+ "training": {},
+ "tip-slide": { "tip": "slide", "track": "astun", "light": "day", "at": 930 },
+ "tip-prize": { "tip": "prize", "track": "astun", "light": "day", "at": 34 },
+ "tip-guard": { "tip": "guard", "track": "saebol", "light": "day", "at": 452 },
+ "mode-story": { "tip": "drive", "track": "brekka", "car": "massey", "light": "sunset", "at": 200 }
+}

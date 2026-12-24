@@ -42,6 +42,17 @@ export const scenes: Scenes = {
     race.grass = t > 1 && t < 2 ? .6 : 0
     p.lateral = t > 1 && t < 2 ? p.limit - .3 : 0
   }),
+  // Onto the steel plates of the great ring, and onto the boards of a wall ride.
+  'ride-steel': mix(6, {stem: 'ground'}, (race, t) => {
+    if (t < .02) race.player.distance = 996 + 40
+    cruise(race, 32)
+  }),
+  'ride-boards': mix(6, {stem: 'ground', festival: true}, (race, t) => {
+    const p = race.player
+    if (t < .02) p.distance = 2245 - 40
+    cruise(race, 32)
+    p.lateral = -p.limit + 1.2
+  }),
   // A slide in the icy wheel tracks, then out onto the packed crown.
   'ride-ice': mix(5, {stem: 'ground', winter: true}, (race, t) => {
     cruise(race, 20)

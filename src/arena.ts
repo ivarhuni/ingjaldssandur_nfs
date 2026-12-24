@@ -25,6 +25,7 @@ import type { ImpactKind } from './impact-kit'
 import { ArenaItemsView } from './arena-items-view'
 import { ArenaSeatInput, SharedLens, arenaHumans, arenaPartner, lensCap, pairSplit, seatColours, seatMark, seatMarkScale, seatRanking, type ArenaSeats, type ArenaView } from './arena-seats'
 import type { SplitChoice } from './split-layout'
+import { dialOf, speedo, type Speedo } from './speedo'
 import './hud-item.css'
 import './arena-items.css'
 import './arena.css'
@@ -278,6 +279,7 @@ type SeatHud = {
   shown:{units:number,towers:number,score:number,until:number,text:string}
   selected:number
   nearEdge:boolean
+  dial?:Speedo
   // Key names follow the active device and bindings.
   keys:{boost:string,use:string,swap:string,brake:string,item:string}
 }
@@ -417,7 +419,7 @@ export class Arena implements FieldMode {
         </svg>
       </div>`
     const charge=`
-      <div class="arena-charge"><strong data-ring="speed"></strong> km/h
+      <div class="arena-charge"><span class="arena-pace"><strong data-ring="speed"></strong> km/h</span>
         <div><span data-ring="tank"></span></div>
         <b data-ring="key"></b> ${tr('Boost','Nitró')}</div>
       <div class="arena-tip" data-ring="tip"></div>`
@@ -441,7 +443,8 @@ export class Arena implements FieldMode {
       </div>`+charge
     const fields:Record<string,HTMLElement>={}
     for(const el of panel.querySelectorAll<HTMLElement>('[data-ring]')) fields[el.dataset.ring!]=el
-    return {seat,panel,fields,markers:Array.from(panel.querySelectorAll<SVGCircleElement>('.arena-map circle.mark')),
+    const dial=typeof HTMLCanvasElement==='undefined'?undefined:speedo(this.ctx,town?'kart':seat?'runabout':dialOf(this.ctx.car),{host:panel})
+    return {seat,panel,fields,dial,markers:Array.from(panel.querySelectorAll<SVGCircleElement>('.arena-map circle.mark')),
       stick:panel.querySelector('.arena-map circle.stick')!,arrow:panel.querySelector('.arena-map path')!,
       shown:{units:0,towers:0,score:0,until:-Infinity,text:''},selected:-1,nearEdge:false,
       keys:{boost:'Shift',use:'E',swap:'Q',brake:'S',item:'V'}}
@@ -556,6 +559,7 @@ export class Arena implements FieldMode {
     return this.lens ? this.lens.azimuth : seat===1 && this.seatInput ? this.partnerAzimuth : this.azimuth
   }
 
+  private readonly pace={speed:0,steer:0,impact:0,nitro:false,boost:0,air:false,recovered:false}
   private readout(hud:SeatHud,ready:boolean,stalled:boolean) {
     const {field,time}=this.game
     const me=field[hud.seat], h=hud.fields, keys=hud.keys
@@ -926,7 +930,18 @@ export class Arena implements FieldMode {
       }
     }
     this.keyNames(dt)
-    for(const hud of this.huds) this.readout(hud,ready,stalled)
+    for(const hud of this.huds) {
+      this.readout(hud,ready,stalled)
+      const driver=this.game.field[hud.seat],{pace}=this
+      pace.speed=driver.speed
+      pace.steer=driver.steer
+      pace.impact=driver.impact
+      pace.nitro=driver.boosting
+      pace.boost=driver.charge
+      pace.air=driver.air
+      pace.recovered=!!driver.outUntil
+      hud.dial?.update(dt,pace)
+    }
     if(ready && !stalled) {
       ctx.grid?.(Math.max(0,-time))
       ctx.motor?.(dt,pace,drive.throttle,drive.handbrake,me.impact,me.boosting,undefined,undefined,
@@ -1007,7 +1022,7 @@ export class Arena implements FieldMode {
     const field=this.game.field, me=field[seat]
     const rank=this.game.place(seat)
     const tied=field.filter(d=>d.score===me.score).length>1
-    const finish=rank===1?(tied?tr('Joint first','Deildur sigur'):tr(arenaName()+' winner','Sigur í '+arenaName())):
+    const finish=rank===1?(tied?tr('Joint first','Jafnir í fyrsta sæti'):tr(arenaName()+' winner','Sigur í '+arenaName())):
       tr((tied?'Tied for place ':'Place ')+rank+' of '+field.length,
         (tied?'Jafnt í ':'')+rank+'. sæti af '+field.length)
     const singular=me.shoves%10===1 && me.shoves%100!==11
@@ -1019,7 +1034,7 @@ export class Arena implements FieldMode {
   // The stage frees the shared scene on stop. A town round also frees its
   // own set and toys here, so leaving through any path holds nothing back.
   dispose() {
-    for(const hud of this.huds) hud.panel.remove()
+    for(const hud of this.huds) {hud.dial?.dispose();hud.panel.remove()}
     this.divider?.remove()
     this.set?.dispose()
     this.words?.dispose()

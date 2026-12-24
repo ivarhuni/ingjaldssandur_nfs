@@ -22,7 +22,9 @@ const sample = (id: string) => orbitKind.samples!.find(s => s.spec.id === id)!.s
 const roll = sample('brekka.sample-roll'), screw = sample('airport.sample-screw')
 const double = sample('villingadalur.sample-double-loop')
 const ctx: ArtContext = {light: 'day', winter: false, prizes: 'none'}
-const cardOrbits = (t: Track) => raced[t.id].pieces.filter(p => p.kind === 'orbit')
+// The great places (helix, whale) have tests of their own: test/great-places.test.ts.
+const great = (s: PieceSpec) => s.profile === 'helix' || s.profile === 'whale'
+const cardOrbits = (t: Track) => raced[t.id].pieces.filter(p => p.kind === 'orbit' && !great(p))
 const pieces = [['brekka', roll], ['airport', screw], ['villingadalur', double]] as const
 
 function pose(t: Track, spec: PieceSpec, d: number, lane: number, lap = 0) {

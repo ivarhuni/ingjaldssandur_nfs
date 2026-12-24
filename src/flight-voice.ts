@@ -7,24 +7,21 @@ import type { HeliCue } from './flight-heli-cues'
 // leaves a clip whose id is already current alone, so a line is said once per
 // index change.
 //
-// Rules: every step is told, then nudged at 5 s, told again at 9 s and done
-// for the child at 12 s; one voice at a time (a line never cuts one with more
-// than 0.4 s left, except the counts that answer taps); instructions queue
-// ahead of cheers; a cheer, nudge or flavour line that cannot start within
-// 1.5 s is dropped; cheers rotate and keep 8 s apart; pedal nudges alternate
-// and keep 10 s apart; after 10 s of quiet the next gate always cheers.
+// Rules: every step is told once; one voice at a time (a line never cuts one
+// with more than 0.4 s left, except the counts that answer a pull). Nobody
+// cheers and nobody nags: whoever has touched nothing for 12 s hears the
+// step's own line once more, and no line is heard a third time.
 
 // The flight state the director reads: FlightPlay's public fields.
 export type VoiceView={
   phase:'intro'|'drive'|'outro'|'done',lineIndex:number,departed:number,target:number,
   goal:{action:string},goals:readonly {action:string}[],progress:number,canAct:boolean,queued:boolean,
-  wait:number,auto:boolean,pull:number,awaiting:boolean,since:number,stay:number,height:number,outroTime:number,
+  pull:number,awaiting:boolean,since:number,stay:number,height:number,outroTime:number,
 }
 type Pending={row:number,at:number,target:number}
 export type SpokenLine={row:number,cue:HeliCue,age:number,length:number}
 
-const cutGrace=.4,dropAfter=1.5,staleAfter=8,cheerGap=8,nudgeGap=10,quiet=10,idleAfter=3
-const optional=new Set(['cheer','nudge','flavour'])
+const cutGrace=.4,staleAfter=8,remindAfter=12,most=2
 
 export class FlightVoice {
   index=-1
@@ -32,25 +29,16 @@ export class FlightVoice {
   private started=-Infinity
   private length=0
   private readonly queue:Pending[]=[]
-  private previous?:VoiceView & {throttle:number}
-  private lastCheer=-Infinity
-  private lastNudge=-Infinity
-  private nudges=0
-  private cheers=0
+  private previous?:VoiceView
+  // Seconds the pedal has been let go with no prompt up.
   private idle=0
-  // Seconds the pedal has been idle with no prompt up (the HUD's prompt returns at 3).
-  get idleFor() {return this.idle}
   private asked=-1
-  private ladder=0
   private airborne=false
   private outro=false
   private replay=false
   // A line said again by repeat() whose clip is the current one: the index
   // reads -1 for one step so the voice lets go, then the line starts afresh.
   private deferred=-1
-  // When the director last pressed for the child (P3): the job that press
-  // starts is introduced by heli-auto ("together ... now!"), not by a count.
-  private autoAt=-Infinity
   // Every line started, for tests and the lane notes: [time, row].
   readonly said:[number,number][]=[]
 
@@ -87,9 +75,10 @@ export class FlightVoice {
   }
 
   step(dt:number,view:VoiceView,throttle:number) {
-    this.time+=Math.max(0,dt)
+    const passed=Math.max(0,dt)
+    this.time+=passed
     const before=this.previous
-    this.previous={...view,throttle}
+    this.previous={...view}
     if(view.phase==='done')return
     if(view.phase==='intro') {
       const row=this.find(c=>c.when.on==='intro' && c.when.line===view.lineIndex)
@@ -109,13 +98,21 @@ export class FlightVoice {
     const held=this.deferred
     this.deferred=-1
     if(held>=0)this.request(held,view.target)
-    this.events(view,before,throttle)
+    this.events(view,before,throttle,passed)
     if(this.deferred<0)this.pump(view)
   }
 
-  private events(view:VoiceView,before:VoiceView|undefined,throttle:number) {
+  private events(view:VoiceView,before:VoiceView|undefined,throttle:number,dt:number) {
     const {target}=view,{cues}=this
     const row=(test:(cue:HeliCue)=>boolean)=>this.find(test)
+    // The pedal let go away from any job. After a while the step is told once more.
+    const asking=view.canAct || view.awaiting || view.progress>0 || view.stay>0 || view.queued
+    const still=throttle<=.05 && !asking?this.idle+dt:0
+    if(still>=remindAfter && this.idle<remindAfter) {
+      const again=this.instruction(view)
+      if(again>=0 && this.said.filter(([,said])=>said===again).length<most)this.replay=true
+    }
+    this.idle=still
     if(this.replay) {
       this.replay=false
       const again=this.instruction(view)
@@ -137,31 +134,16 @@ export class FlightVoice {
     const moved=!!before && before.target!==view.target
     if(moved) {
       const passed=before.target
-      const done=view.goals[passed]?.action
-      const own=row(c=>c.when.on==='passed' && c.when.at===passed)
-      if(own>=0)this.request(own,target)
-      else if(done==='ring')this.cheer(view)
-      const leg=row(c=>c.when.on==='target' && c.when.at===view.target)
-      if(leg>=0)this.request(leg,target)
+      this.request(row(c=>c.when.on==='passed' && c.when.at===passed),target)
+      this.request(row(c=>c.when.on==='target' && c.when.at===view.target),target)
       this.asked=-1
-      this.ladder=0
     }
-    // A job: its instruction as soon as it is asked for (or tapped early),
-    // then the ladder while the prompt waits.
+    // A job: its instruction as soon as it is asked for (or tapped early).
     const job=view.canAct || view.queued || view.progress>0
     const prompt=row(c=>c.when.on==='prompt' && c.when.at===view.target)
     if(job && prompt>=0 && this.asked!==view.target) {
       this.asked=view.target
-      this.ladder=0
       this.request(prompt,target)
-    }
-    if(view.canAct && prompt>=0) {
-      if(this.ladder<1 && view.wait>=5) {this.ladder=1;this.request(row(c=>c.when.on==='press'),target)}
-      if(this.ladder<2 && view.wait>=9) {this.ladder=2;this.request(prompt,target)}
-    }
-    if(view.auto && !before?.auto) {
-      this.autoAt=this.time
-      this.request(row(c=>c.when.on==='auto'),target)
     }
     if(before && view.pull>before.pull && view.target===before.target)
       this.request(row(c=>c.when.on==='pull' && c.when.n===view.pull && c.when.job===view.goal.action),target)
@@ -174,44 +156,18 @@ export class FlightVoice {
       if(when.on==='since' && view.target===when.at+1 && view.since>=when.after && (before?.since??0)<when.after && !moved)
         this.request(i,target)
     }
-    // The pedal let go away from any job: a friendly reminder.
-    const asking=view.canAct || view.awaiting || view.progress>0 || view.stay>0 || view.queued
-    this.idle=throttle<=.05 && !asking?this.idle+(this.time-(this.lastTime??this.time)):0
-    this.lastTime=this.time
-    if(this.idle>=idleAfter && this.time-this.lastNudge>=nudgeGap) {
-      const nudges=cues.flatMap((c,i)=>c.when.on==='idle'?[i]:[])
-      if(nudges.length) {
-        this.lastNudge=this.time
-        this.request(nudges[this.nudges++%nudges.length],target)
-      }
-    }
-  }
-  private lastTime?:number
-
-  private cheer(view:VoiceView) {
-    const forced=this.time-Math.max(this.started+this.length,-1e9)>=quiet && !view.canAct
-    const waiting=this.queue.some(p=>!optional.has(this.cues[p.row].kind))
-    if(!forced && (waiting || this.time-this.lastCheer<cheerGap))return
-    const cheers=this.cues.flatMap((c,i)=>c.when.on==='gate'?[i]:[])
-    if(!cheers.length)return
-    this.lastCheer=this.time
-    this.request(cheers[this.cheers++%cheers.length],view.target)
   }
 
   private pump(view:VoiceView) {
     const {cues}=this
-    // Drop what has gone stale: optional lines after 1.5 s, a job's lines once
-    // that job has started or passed, anything else after 8 s.
+    // Drop what has gone stale: a job's line once that job has started or
+    // passed, anything else after 8 s.
     for(let i=this.queue.length-1;i>=0;i--) {
-      const p=this.queue[i],kind=cues[p.row].kind,age=this.time-p.at
-      const stale=optional.has(kind)?age>dropAfter:
-        kind==='prompt'?p.target!==view.target || view.progress>0 && cues[p.row].when.on!=='prompt':
-        kind==='auto'?p.target!==view.target:age>staleAfter
+      const p=this.queue[i],kind=cues[p.row].kind
+      const stale=kind==='prompt'?p.target!==view.target:this.time-p.at>staleAfter
       if(stale)this.queue.splice(i,1)
     }
-    // Counts answer the tap at once; the director's own press has its line.
-    for(let i=this.queue.length-1;i>=0;i--)
-      if(cues[this.queue[i].row].kind==='count' && this.queue[i].at-this.autoAt<.1)this.queue.splice(i,1)
+    // Counts answer a pull at once.
     const count=this.queue.findIndex(p=>cues[p.row].kind==='count')
     if(count>=0) {
       const [p]=this.queue.splice(count,1)
@@ -219,18 +175,12 @@ export class FlightVoice {
       return
     }
     if(this.remaining()>cutGrace)return
-    const order=[...this.queue.keys()].sort((a,b)=>{
-      const rank=(i:number)=>optional.has(cues[this.queue[i].row].kind)?1:0
-      return rank(a)-rank(b) || a-b
-    })
-    for(const i of order) {
-      const p=this.queue[i]
+    for(const p of this.queue) {
       const pause=cues[p.row].pause??0
       if(pause && this.time-(this.started+this.length)<pause)continue
-      this.queue.splice(i,1)
+      this.queue.splice(this.queue.indexOf(p),1)
       // The same clip twice in a row would not be heard again: skip it.
-      if(p.row===this.index)continue
-      this.start(p.row)
+      if(p.row!==this.index)this.start(p.row)
       return
     }
   }

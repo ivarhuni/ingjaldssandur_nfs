@@ -3,12 +3,12 @@ import { featureAnchor } from './course-cards'
 import { makeTrackFrame } from './tracks'
 import { Craft, gold, ink, snow, wood, type Festival, type Point } from './race-festival-kit'
 
-// Carved gulls on the seaward fence. Stagger the perches in depth, then
-// separate the silhouettes vertically as the wings unfurl over the field.
+// Carved gulls that sit on the seaward fence, their wings folded. The
+// perches are staggered in depth and height.
 const line=featureAnchor('saebol-1.gulls','gulls.line')
 const perches=[
-  // Station, height above the road, gliding height, forward reach
-  [line+26,2.86,6.9,9],[line+36,4.08,11.6,6],[line+49,2.56,6.3,5],[line+68,4.19,23.4,0],
+  // Station, height above the road
+  [line+26,2.86],[line+36,4.08],[line+49,2.56],[line+68,4.19],
 ] as const
 
 export function fenceGulls(fair:Festival) {
@@ -39,7 +39,6 @@ export function fenceGulls(fair:Festival) {
     root.remove(source)
     const mesh=new T.InstancedMesh(source.geometry,source.material,count)
     mesh.name=name
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     root.add(mesh)
     return mesh
   }
@@ -68,43 +67,21 @@ export function fenceGulls(fair:Festival) {
   p.facet(ink,[1.37,0,-.1],[1.95,0,.55],[.81,0,.44])
   const wings=batch('Gull wings',perches.length*2)
   const pose=new T.Object3D(),wing=new T.Object3D()
-  const ease=T.MathUtils.smoothstep
-  let resting=false
-  fair.gulls=(distance,flight,motion)=>{
-    // A hit ends the display immediately. Let airborne birds coast out of
-    // view without snapping them back onto the posts. No lift on reset.
-    const leaving=motion&&flight?.interrupted&&flight.interruptedAt>=.08
-    const flying=!!flight?.active||leaving
-    const perch=!flying
-    if(perch&&resting)return
-    resting=perch
-    const time=flying&&motion&&flight?flight.elapsed:0
-    const exit=leaving?ease(time-flight.interruptedAt,0,.78):0
-    bodies.visible=wings.visible=exit<1&&time<2.39
-    if(!bodies.visible)return
-    for(let i=0;i<perches.length;i++){
-      const [start,h,altitude,reach]=perches[i]
-      const t=Math.max(0,time-i*.047)
-      const open=flying&&!motion?1:ease(t,0,.29)
-      const rise=ease(t,0,.72),turn=Math.max(exit,ease(t,1.26,2.24))
-      const travel=Math.max(0,distance-line)*ease(t,0,.16)+rise*reach
-      const beat=Math.sin(t*12+i*.7)*open*(1-turn)
-      pose.position.copy(point(start+travel,h+rise*(altitude-h)+turn*68+.22*beat,-14-turn*turn*25))
-      const heading=Math.atan2(-frame.right.z,frame.right.x)
-      pose.rotation.set(.25*open-.21*rise+.48*turn,heading-1.28*(1-open)+turn*.82,.29*turn,'YXZ')
-      pose.updateMatrix()
-      bodies.setMatrixAt(i,pose.matrix)
-      for(let j=0;j<2;j++){
-        const side=j?1:-1
-        wing.position.set(side*.34,.1,0)
-        wing.rotation.set(1.44-1.03*open,-side*1.52*(1-open),(j?0:Math.PI)+side*(.27*open+.68*beat),'YXZ')
-        wing.scale.setScalar(.54+.46*open)
-        wing.updateMatrix()
-        wings.setMatrixAt(2*i+j,wing.matrix.premultiply(pose.matrix))
-      }
+  for(let i=0;i<perches.length;i++){
+    const [s,h]=perches[i]
+    pose.position.copy(point(s,h))
+    pose.rotation.y=Math.atan2(-frame.right.z,frame.right.x)-1.28
+    pose.updateMatrix()
+    bodies.setMatrixAt(i,pose.matrix)
+    for(let j=0;j<2;j++){
+      const side=j?1:-1
+      wing.position.set(side*.34,.1,0)
+      wing.rotation.set(1.44,-side*1.52,j?0:Math.PI,'YXZ')
+      wing.scale.setScalar(.54)
+      wing.updateMatrix()
+      wings.setMatrixAt(2*i+j,wing.matrix.premultiply(pose.matrix))
     }
-    bodies.instanceMatrix.needsUpdate=wings.instanceMatrix.needsUpdate=true
-    bodies.computeBoundingSphere()
-    wings.computeBoundingSphere()
   }
+  bodies.computeBoundingSphere()
+  wings.computeBoundingSphere()
 }

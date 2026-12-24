@@ -4,7 +4,6 @@ import * as T from 'three'
 import { cars, isTractor, makeTune } from '../src/cars'
 import { makeVehicle } from '../src/vehicle'
 import { applyRainFinish } from '../src/rain-paint'
-import { fitRoadDust } from '../src/road-dust'
 import { valleyReflections } from '../src/valley-reflections'
 import { tracks } from '../src/tracks'
 
@@ -111,7 +110,6 @@ test('the Sandur headlamp eyes, trim and lettering stay clear in wet gravel spra
       remember(part)
     }
     applyRainFinish(model.root)
-    fitRoadDust(model,tracks[0],new T.Texture(),true)
     for(const [mat,key] of protectedParts) {
       assert.equal(mat.customProgramCacheKey(),key,id+' '+mat.name)
       assert.ok(!('rainDrops' in mat))

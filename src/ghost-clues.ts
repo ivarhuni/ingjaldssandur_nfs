@@ -101,6 +101,9 @@ function transmission(ctx:FieldContext,say:BeatContext['say'],id:string) {
   line.innerHTML='<span style="display:block;flex:none;width:2.5em">'+storyPortrait(clip.speaker as StorySpeaker)+'</span><span>'+tr(lines[id],clip.text)+'</span>'
   ctx.hud.append(line)
   line.animate([{opacity:0},{opacity:1,offset:.04},{opacity:1,offset:.94},{opacity:0}],{duration:clip.duration*1000+450}).onfinish=()=>line.remove()
+  // On a drive the game's own seconds count: half a second after the voice it is gone.
+  let left=Math.min(clip.duration+.5,4.5)
+  return (dt:number)=>{if(left>0&&(left-=dt)<=0)line.remove()}
 }
 
 export function headlamp({ctx,say}:BeatContext) {
@@ -318,7 +321,7 @@ export function searchLeg({field,ctx,mission}:BeatContext) {
   const queue:string[]=[]
   // The parent activity's motor belongs to a plane or helicopter. Only use
   // the Mazda and the gravel wind on this leg. Stop loops on every exit.
-  const wind=ctx.sceneCue?.('wind',{gain:.13})
+  const wind=ctx.sceneCue?.('wind',{gain:.13,hold:true})
   let rotor:ReturnType<NonNullable<FieldContext['sceneCue']>>
   let cue='',age=0,seconds=0,time=0,metre=mission==='haywing'?5900:0,speed=0,brake=0
   let phase:Phase=mission==='haywing'?(bike?'milk':'road'):'runway'
@@ -331,7 +334,7 @@ export function searchLeg({field,ctx,mission}:BeatContext) {
     if(q==='road')note('s06-mid-1')
     if(q==='ducks') {ctx.sceneCue?.('ghost',{gain:.15});note('s06-mid-8')}
     if(q==='flashes')note('s06-mid-9')
-    if(q==='oval')rotor=ctx.sceneCue?.('rotor',{pitch:.7,gain:.78})
+    if(q==='oval')rotor=ctx.sceneCue?.('rotor',{pitch:.7,gain:.78,hold:true})
     if(q==='hall'){metre=30;next=5}
   }
   const finish=(skip:boolean)=>{
@@ -456,13 +459,17 @@ export function courtesy({field,ctx,say}:BeatContext) {
   const x=stone.x+Math.cos(stone.yaw)*5.9,z=stone.z+Math.sin(stone.yaw)*5.9
   rock.position.set(x,ctx.ground(x,z)+.86,z);rock.scale.set(1.24,1.21,.93)
   rock.name='Álfasteinninn';ctx.root.add(rock)
-  let called=false,won=false
+  let called=false,won=false,time=0,plate:ReturnType<typeof transmission>
+  const route='route' in field?field.route as {remaining:number}:undefined
   const update=field.update.bind(field)
   field.update=(dt,input:StoryInput)=>{
     update(dt,input)
+    time+=dt
+    plate?.(dt)
     const {run}=drive
     const near=Math.hypot(x-run.x,z-run.z)
-    if(!called&&near<84){transmission(ctx,say,'s06-mid-11');called=true}
+    // Not as they set off, and not over the last metres to the visit.
+    if(!called&&near<84&&time>3&&(route?.remaining??1e3)>40){plate=transmission(ctx,say,'s06-mid-11');called=true}
     if(!won&&near<49&&input.kvitta) {
       won=true;courtesyStar(run)
       ctx.chime?.(784)

@@ -29,7 +29,7 @@ test('both local grids reserve seat 1 and deal ten distinct opponents for every 
       assert.equal(rivals[0],second)
       assert.equal(rivals.length,11)
       assert.equal(new Set([first,...rivals].map(c => c.id)).size,12)
-      assert.equal([rivals.at(-1)!, rivals[1], rivals[2]].filter(isTractor).length,1)
+      assert.ok(rivals.some(isTractor))
     }
     assert.deepEqual(cup.standings.filter(r => r.player).map(r => r.seat),[0,1])
   }

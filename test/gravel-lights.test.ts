@@ -58,19 +58,18 @@ test('High gravel attenuates rear lamps with height and brake charge, independen
     const fragment = shader.fragmentShader
     assert.match(fragment, /#define GRAVEL_RELIEF/)
     assert.equal(shader.uniforms.carEmission.value, lights.emission)
-    assert.equal(fragment.match(/rearReturn\(/g)?.length, 2)
-    assert.ok(fragment.includes(light === 'rain'
-      ? 'rearReturn(exposed,height,light.x)'
-      : 'if (!white) tint *= rearReturn(run,height,light.x)'))
-    assert.ok(fragment.indexOf('rearReturn(', fragment.indexOf('void main()')) < fragment.indexOf('vec4 jet = carJet[i]'))
+    // Dry gravel gets its red pools from the map of all lamps (lamp-field.ts),
+    // like the verge and the cars beside it. Low has no such map.
+    assert.equal(fragment.match(/rearReturn\(/g)?.length, light === 'rain' ? 2 : 1)
+    assert.equal(fragment.includes(gravelLightSpill), false)
+    if (light === 'rain') assert.ok(fragment.includes('rearReturn(exposed,height,light.x)'))
+    if (light === 'rain') assert.ok(fragment.indexOf('rearReturn(', fragment.indexOf('void main()')) < fragment.indexOf('vec4 jet = carJet[i]'))
     if (light === 'rain') {
       assert.match(fragment, /bodyTint \+= finish\.rgb \* footprint \* pool .*returnView/)
       assert.match(fragment, /colour = colour\.r \* lensTint .*pool/)
       assert.match(fragment, /indirectDiffuse \*= bedVisibility/)
       assert.match(fragment, /indirectSpecular \*= visibility/)
       assert.match(fragment, /lampPair\(lens, lateralRay, longRay, offset \* span, jitter, lensRadius\)/)
-    } else {
-      assert.match(fragment, /tint \*= rearReturn.*snowCover/)
     }
     material.map?.dispose()
     material.dispose()

@@ -1,6 +1,9 @@
 import * as T from 'three'
 import type { FieldHorizon } from './field-horizon'
 import { elevation } from './elevation'
+import { aside } from './cloudscape'
+import { halves } from './light-formats'
+import type { grandSky } from './sky-show'
 import { activeGraphics } from './graphics'
 import { isDescent } from './descent'
 import { PackLights, packUniforms, packLight } from './pack-light'
@@ -107,9 +110,8 @@ const coat = /* glsl */`
   // The filtered sky supplies broad reflections. Restrict the sharper
   // moving ridge image to the coat and let the gravel film soften it.
   float gloss = 1. - smoothstep(.27,.76,roughnessFactor);
-  #ifdef ROAD_FILM
-    gloss *= 1. - roadFilm * (.82 - .25 * roadWet);
-  #endif
+  #ifndef LACQUER
+  // Paint that mirrors its real surroundings (lacquer.ts) needs none of this.
   float glaze = mix(.015+.145*grazing, .145+.32*grazing, coatGlass) * gloss;
   float occlusion = .52 * gloss * (1. - opening) * smoothstep(-.14,.025,valleyRay.y);
   outgoingLight -= reflectedLight.indirectSpecular * occlusion;
@@ -255,21 +257,54 @@ const coat = /* glsl */`
       #endif
     }
   #endif
+  #endif
   #if defined(RIVAL_PANELS) || defined(FIELD_TRACTOR)
     }
   #endif
   #include <opaque_fragment>
 `
 
-export function captureSky(renderer:T.WebGLRenderer, sky:T.Group) {
+export function captureSky(renderer:T.WebGLRenderer, sky:T.Group) { return drain(photographSky(renderer,sky)).cube }
+/** How many frames a changing sky waits between two pictures of itself. */
+const skyRest = 75
+function* photographSky(renderer:T.WebGLRenderer, sky:T.Group):Steps<{cube:T.WebGLCubeRenderTarget, follow():void}> {
+  // The marched clouds of High are drawn now, for this and for the race.
+  const show = sky.userData.sky as ReturnType<typeof grandSky> | undefined
+  if(show && !show.scape.ready) {
+    yield* show.prepareSteps(renderer)
+    yield
+  }
   // Photograph only the six faces of the sky once at grid load. At race
   // speed the paint shader needs two lookups and no extra render pass.
-  const cube = new T.WebGLCubeRenderTarget(128, {generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+  const cube = new T.WebGLCubeRenderTarget(128, {type:halves ? T.HalfFloatType : T.UnsignedByteType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const probe = new T.CubeCamera(.1,5,cube)
   const backdrop = new T.Scene()
+  // The sun itself stays out of the picture: it is a lamp in the scene already.
+  if(show) show.material.uniforms.plain.value = 1
   backdrop.add(sky.clone())
-  probe.update(renderer,backdrop)
-  return cube
+  try { probe.update(renderer,backdrop) } finally { if(show) show.material.uniforms.plain.value = 0 }
+  let turned = show?.state.turned ?? 0, side = -1, rest = 0
+  /** A shower that passes changes what water, glass and paint mirror: one side of it a frame, now and then. */
+  function follow() {
+    if(!show || (rest>0 && rest--)) return
+    if(side<0) {
+      if(show.state.turned===turned) return
+      turned = show.state.turned
+      side = 0
+    }
+    const { plain } = show.material.uniforms, { texture } = cube
+    aside(renderer,()=>{
+      plain.value = 1
+      texture.generateMipmaps = side===5
+      renderer.setRenderTarget(cube,side)
+      try { renderer.render(backdrop,probe.children[side] as T.Camera) } finally {
+        plain.value = 0
+        texture.generateMipmaps = true
+      }
+    })
+    if(++side===6) { side = -1; rest = show.state.restless ? 0 : skyRest }
+  }
+  return {cube, follow}
 }
 
 // Bake directly into a CubeUV target from the existing sky photograph.
@@ -311,15 +346,25 @@ function vehicleEnvironment(renderer:T.WebGLRenderer, sky:T.CubeTexture) {
   }
 }
 
-export function valleyReflections(renderer:T.WebGLRenderer, sky:T.Group, track:Track, light?:SkyLight, exposure?:number, field?:FieldHorizon) {
+export const valleyReflections = (...of:Parameters<typeof reflectionSteps>) => drain(reflectionSteps(...of))
+export function* reflectionSteps(renderer:T.WebGLRenderer, sky:T.Group, track:Track, light?:SkyLight, exposure?:number, field?:FieldHorizon) {
   const high = activeGraphics().shader === 'high'
   // In a solo field the pack is disabled, but the sky still has a name.
   const night = sky.name === 'Aurora' || light === 'aurora'
   const dusk = night ? 1 : sky.name === 'Rain' || light === 'rain' ? .65
     : sky.name === 'Sunset' || light === 'sunset' ? .41 : 0
   const printLight = new T.Color(1-.67*dusk,1-.63*dusk,1-.55*dusk)
-  const cube = captureSky(renderer,sky)
-  const environment = exposure === undefined ? undefined : vehicleEnvironment(renderer,cube.texture)
+  const {cube, follow} = yield* photographSky(renderer,sky)
+  let environment:ReturnType<typeof vehicleEnvironment>|undefined, whole = false
+  try {
+    yield
+    if(exposure !== undefined) environment = vehicleEnvironment(renderer,cube.texture)
+    yield
+    whole = true
+  } finally {
+    // Another course was chosen in the menu before this one was ready.
+    if(!whole) { environment?.dispose(); cube.dispose() }
+  }
   const rows = field?.rows ?? skyline(track)
   const height = rows.length / bearings
   const ridge = new T.DataTexture(rows,bearings,height,T.RedFormat)
@@ -367,6 +412,7 @@ export function valleyReflections(renderer:T.WebGLRenderer, sky:T.Group, track:T
         shader.uniforms.roadStation=station
         if(!distant) shader.uniforms.coatGlass={value:Number(glass)}
         if(upright) shader.defines={...shader.defines,UPRIGHT_GLASS:1}
+        if(mat.userData.lacquer) shader.fragmentShader='#define LACQUER\n'+shader.fragmentShader
         if(high) {
           shader.uniforms.auroraGain={value:Number(night)}
           if(distant) shader.uniforms.printLight={value:printLight}
@@ -398,7 +444,7 @@ export function valleyReflections(renderer:T.WebGLRenderer, sky:T.Group, track:T
     attached.clear()
     pack?.clear()
   }
-  return {apply, release, update, updateField, updatePack, sky:cube.texture, outdoor:high?environment?.texture:undefined, ridge, station, dispose(){
+  return {apply, release, update, updateField, updatePack, follow, sky:cube.texture, outdoor:high?environment?.texture:undefined, ridge, station, dispose(){
     environment?.dispose()
     cube.dispose()
     ridge.dispose()

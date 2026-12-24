@@ -6,6 +6,7 @@ import { PadHop } from '../src/pad-hop'
 import { Race } from '../src/race'
 import { raceStunts } from '../src/race-stunts'
 import { road624 } from '../src/road-624'
+import { withOpenSides } from '../src/open-track'
 import { racingTracks, tracks } from '../src/tracks'
 import type { Drive } from '../src/types'
 
@@ -105,7 +106,8 @@ test('only assisted Rookie gets extra travel time, without an earlier tap or an 
 })
 
 for(const [id,index] of [['saebol',0],['saebol',1],['brekka',1]] as const) {
-  const track=racingTracks.find(t=>t.id===id)!
+  // Nobody steers here: keep the car on the marked road between the laps.
+  const track=withOpenSides(racingTracks.find(t=>t.id===id)!,false)
   const fork=raceStunts(track).forks[index]
   for(const level of ['rookie','club'] as const) test(`gold flags follow the lane lock on ${id} fork ${index+1} in ${level}`,()=>{
     const r=new Race(track,car,makeTune(car),false,level,0,level==='rookie')

@@ -13,6 +13,8 @@ for(const immediate of [true,false]) {
     // the real clipped render logic. No GPU or document is needed in Node.
     const stage:Stage=Object.assign(Object.create(Stage.prototype),{
       scene,view,p:{motion:true,quality:'medium'},ratio:1.2,desiredRatio:1.2,world:new T.Group(),road:new T.Group(),
+      // Headlamps that hang on no car: this field is drawn by day.
+      beams:[new T.Group(),new T.Group()],
       landscape(){},landscapeView(){calls.push('drive')},
       // The resolve passes draw the scene through the same canvas.
       multisample:{draw(s:T.Scene,c:T.Camera){(stage as unknown as {canvas:T.WebGLRenderer}).canvas.render(s,c)}},

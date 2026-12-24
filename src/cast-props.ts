@@ -59,7 +59,7 @@ export const held={
     p.ball([0,9,0],[3.5,3.7,3.5],(i,row)=>(i+row)%2?0xc3ced6:0x8796a3,'prop',8,5)
     return grip(figure,p.mesh('Microphone',material),'speak',{mouth:true})
   },
-  /** Árelía's handset with its talk lamp: 'speak'. */
+  /** Adda Langamma's handset with its talk lamp: 'speak'. */
   handset(figure:CastFigure,material:T.Material) {
     const p=new Prop(), box=(y:number)=>({y,rx:3.4,rz:2.2})
     p.loft([box(-8),box(-7.4),box(5.4),{y:6.4,rx:2.8,rz:1.7}],[45,135,225,315],(i)=>i===2?0x2b3a4a:0x1a2430,'prop','both')

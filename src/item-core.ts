@@ -7,12 +7,14 @@ import { maxBlastRadius } from './item-seam'
 // the split HUD, the LAN validator and the arena read the same rules here.
 
 export const itemKinds = ['bazooka','homing','gatling','mine','shockwave','shield','turbo','ride','firework',
+  'egg','slurry','waffle','crane','ram','jumper','umbrella','balloon','elf','geyser',
   'balebomb','wave','jet'] as const
 export type ItemKind = typeof itemKinds[number]
-export const sharedKinds:readonly ItemKind[] = ['bazooka','homing','gatling','mine','shockwave','shield','turbo','ride','firework']
+export const sharedKinds:readonly ItemKind[] = ['bazooka','homing','gatling','mine','shockwave','shield','turbo','ride','firework',
+  'egg','slurry','waffle','crane','ram','jumper','umbrella','balloon','elf','geyser']
 export const homeSpecials:Readonly<Record<string,ItemKind>> = {brekka:'balebomb', saebol:'wave', airport:'jet'}
 
-// Each circuit deals the nine shared items plus its own special.
+// Each circuit deals the shared items plus its own special.
 export function deckFor(trackId:string):readonly ItemKind[] {
   const special=homeSpecials[trackId]
   return special ? [...sharedKinds,special] : sharedKinds
@@ -28,8 +30,18 @@ const labels:Record<ItemKind,readonly [string,string,string,string]> = {
   turbo: ['Turbo','Túrbó','Surge ahead','Þjóttu fram úr'],
   ride: ['Rocket ride','Rakettureið','Ride back to the pack','Þeystu inn í hópinn'],
   firework: ['New Year rocket','Áramótaraketta','Fireworks over the leader','Flugeldar yfir forystubíl'],
+  egg: ['Tractor egg','Traktorsegg','Roll it and see who hatches','Rúllaðu því og sjáðu hver kemur út'],
+  slurry: ['Muck spreader','Mykjudreifari','Hold your nose behind!','Haldið fyrir nefið þarna aftur í!'],
+  waffle: ['Waffle iron','Vöfflujárn','Bake the car ahead','Bakaðu næsta bíl'],
+  crane: ['Magnet crane','Segulkrani','Lift the next car, drive under','Lyftu næsta bíl og aktu undir'],
+  ram: ['Mechanical ram','Vélhrútur','Butts everybody ahead','Stangar alla á undan'],
+  jumper: ['Woolly jumper','Lopapeysa','Everything bounces off','Allt skoppar af'],
+  umbrella: ["Grandpa's umbrella",'Regnhlíf afa','Sends it back to them','Sendir allt til baka'],
+  balloon: ['Balloon tractor','Blöðrutraktor','It takes the hit for you','Tekur höggið fyrir þig'],
+  elf: ['Elf stone','Álfasteinn','Tiny: slip under them all','Agnarsmár: undir alla'],
+  geyser: ['Hot spring','Goshver','Up, up and over','Upp, upp og yfir'],
   balebomb: ['Hay-bale bomb','Heyrúllubomba','Bowl it down the lane','Rúllaðu henni á undan þér'],
-  wave: ['Wave','Alda','Surf, splash cars aside','Þjóttu, skvettu bílum frá'],
+  wave: ['Wave','Alda','Surf, splash cars aside','Skolaðu bílunum burt'],
   jet: ['Afterburner','Þotuhreyfill','Boost with a jet wash','Aukakraftur, þotustrókur'],
 }
 // Pockets a driver carries items in. A press fires the front one.
@@ -38,6 +50,8 @@ export const pocketCount = 3
 // with a car in its sights, or speed on a clear road.
 export const pickClass:Readonly<Record<ItemKind,'guard'|'attack'|'speed'>> = {
   bazooka:'attack', homing:'attack', gatling:'attack', mine:'attack', shockwave:'attack', firework:'attack',
+  egg:'attack', slurry:'attack', waffle:'attack', crane:'attack', ram:'attack',
+  jumper:'guard', umbrella:'guard', balloon:'guard', elf:'guard', geyser:'guard',
   balebomb:'attack', shield:'guard', turbo:'speed', ride:'speed', wave:'speed', jet:'speed',
 }
 
@@ -57,27 +71,23 @@ export interface Style {sliding:boolean; releaseTier:Heat; airborne:boolean; sog
 export const heatFor = (s:Partial<Style>) =>
   Math.min(heatCap,(s.releaseTier || (s.sliding ? 1 : 0))+Number(!!s.airborne)+Number(!!s.sog)+Number(!!s.caught)) as Heat
 // Attacks heat up. Vörn, Túrbó and Rakettureið never do.
-export const heatKinds:readonly ItemKind[] = ['bazooka','homing','gatling','mine','shockwave','firework','balebomb','wave','jet']
+export const heatKinds:readonly ItemKind[] = ['bazooka','homing','gatling','mine','shockwave','firework','egg','slurry','waffle','crane','ram','balebomb','wave','jet']
 // The drift sparks' own colours: cyan, gold, pink.
 export const heatColors:readonly [number,number,number,number] = [0,0x5de8ee,0xffc147,0xff83c8]
 // A rival with no slide of its own lights a flame on this share of its shots
 // in a loaded bend.
 export const botSlideShare = {rookie:0, club:.15, pro:.35} as const
 
-// World words and HUD notices. Never "kill", "destroy" or "dead".
-export const worldWords = {
-  slide: () => tr('SLIDE!','SKRIÐSKOT!'),
-  boom: () => tr('BOOM!','BÚMM!'), kaboom: () => tr('KABOOM!','KABÚMM!'), splat: () => tr('SPLAT!','SPLATT!'),
-  pop: () => tr('POP!','POPP!'), clink: () => tr('CLINK!','KLING!'),
-} as const
+// HUD notices. Never "kill", "destroy" or "dead".
 export const hitNotices = {
-  direct: () => tr('Direct hit!','Hitti!'), flip: () => tr('Flipped!','Bylta!'), spin: () => tr('Spun!','Hringur!'),
+  direct: () => tr('Direct hit!','Hitti!'), flip: () => tr('Flipped!','Bylta!'), spin: () => tr('Spun!','Snerist!'),
 } as const
 
 export type ItemTier = 'common' | 'rare' | 'jackpot'
+const rare:readonly ItemKind[] = ['homing','waffle','crane','ram','elf','geyser','balebomb','wave','jet']
 export function tierOf(kind:ItemKind):ItemTier {
   if(kind==='ride' || kind==='firework') return 'jackpot'
-  return kind==='homing' || kind==='balebomb' || kind==='wave' || kind==='jet' ? 'rare' : 'common'
+  return rare.includes(kind) ? 'rare' : 'common'
 }
 
 // ---- Draw tables ---------------------------------------------------------
@@ -86,22 +96,24 @@ export const itemBuckets = ['lead','frontRun','pack','chase','recover','lastRun'
 export type ItemBucket = typeof itemBuckets[number]
 export type ItemLane = 'help' | 'mix' | 'attack'
 
-// Columns: the nine shared kinds in deck order, then the circuit's special.
-// Each row sums to 100. The special weighs nothing off its home circuit.
+// Columns: the shared kinds in deck order, then the circuit's special. A share
+// is a weight over its row's sum. The special weighs nothing off its home
+// circuit. Nobody is dealt the jumper or the umbrella: they hide the car. In front
+// there is little to throw and much to hide under; at the back the other way.
 export const drawTables:Readonly<Record<ItemBucket,readonly number[]>> = {
-  lead:     [ 6, 0, 4,28,18,30, 6, 0, 0, 8],
-  frontRun: [ 6, 0, 2,30,22,40, 0, 0, 0, 0],
-  pack:     [18,14,16,12,10,10,10, 0, 0,10],
-  chase:    [14,22,10, 4, 8, 6,18, 6, 2,10],
-  recover:  [ 6,18, 4, 0, 2, 2,24,26,10, 8],
-  lastRun:  [10,22, 8, 6, 6, 6,22,10, 4, 6],
+  lead:     [ 3, 0, 2,13, 8,11, 4, 0, 0,   2,11, 0, 0, 0,   0,0,10, 5, 8, 6],
+  frontRun: [ 3, 0, 1,15, 9,14, 0, 0, 0,   0,13, 0, 0, 0,   0,0,12, 3, 8, 0],
+  pack:     [ 9, 7, 8, 5, 6, 5, 5, 0, 0,   8, 4, 6, 6, 7,   0, 0, 3, 4, 3, 6],
+  chase:    [ 7,12, 5, 2, 3, 2,11, 4, 2,   7, 0, 9, 9, 8,   0, 0, 1, 5, 3, 4],
+  recover:  [ 3,11, 2, 0, 1, 1,18,20, 8,   4, 0, 4, 5, 5,   0, 0, 0, 6, 4, 3],
+  lastRun:  [ 6,13, 5, 3, 3, 3,15, 8, 3,   6, 0, 7, 7, 6,   0, 0, 1, 3, 2, 4],
 }
 // Cyan cogs favour help, gold a mixed roll and red attack. Every
 // multiplier is at least one, so a lane never removes a possible prize.
 export const laneBias:Readonly<Record<ItemLane,Partial<Record<ItemKind,number>>>> = {
-  help: {shield:4, shockwave:3, turbo:3, ride:2},
+  help: {shield:4, shockwave:3, turbo:3, ride:2, balloon:3, elf:2, geyser:2},
   mix: {},
-  attack: {bazooka:4, homing:3, gatling:3, mine:2, firework:2},
+  attack: {bazooka:4, homing:3, gatling:3, mine:2, firework:2, egg:3, slurry:2, waffle:2, crane:2, ram:3},
 }
 export const laneOf = (lateral:number):ItemLane => lateral<0 ? 'help' : lateral>0 ? 'attack' : 'mix'
 
@@ -211,6 +223,7 @@ export const blastSizes:Readonly<Partial<Record<ItemKind,BlastSize>>> = {
   mine: {radius:5, core:2.2, fringe:5, size:'L'},
   shockwave: {radius:9, core:5, fringe:12, size:'L'},
   firework: {radius:7, core:0, fringe:7, size:'L'},
+  geyser: {radius:5, core:2.4, fringe:5, size:'M'},
   balebomb: {radius:6, core:2.2, fringe:6, size:'L'},
 }
 // The bale bomb draws an L blast but sounds as an M boom (decision §2.7, §2.8).
@@ -253,6 +266,19 @@ function reactionClass(kind:ItemKind, offset:number, assisted:boolean, hit:HitCo
       if(offset>blastSizes.homing!.radius) return null
       return assisted ? 'spin' : 'flip'
     case 'gatling': return (hit.pelts ?? 1)>=peltsToSpin[assisted?'assisted':'unassisted'] ? 'spin' : 'wobble'
+    case 'egg':
+    case 'waffle':
+    case 'crane':
+    case 'ram':
+    case 'umbrella': return assisted ? 'spin' : 'flip'
+    // Close to the spreader it is a wall, further out a shower.
+    case 'slurry': return offset<=11 && !assisted ? 'spin' : 'bounce'
+    case 'jumper':
+    case 'balloon': return 'bounce'
+    case 'geyser': {
+      const blast=blastSizes.geyser!
+      return offset<=blast.core ? assisted ? 'spin' : 'flip' : offset<=blast.radius ? 'bounce' : null
+    }
     case 'mine':
     case 'balebomb': {
       const blast=blastSizes[kind]!
@@ -269,6 +295,7 @@ function reactionClass(kind:ItemKind, offset:number, assisted:boolean, hit:HitCo
     case 'wave': return 'bounce'
     case 'jet': return assisted ? 'bounce' : 'spin'
     case 'shield':
+    case 'elf':
     case 'turbo': return null
   }
 }
@@ -278,7 +305,7 @@ export function poseFor(kind:ItemKind, reaction:ReactionClass, exposed:boolean):
   if(reaction==='bounce') return 'hop'
   if(reaction==='spin') return 'spin'
   if(exposed) return 'hopSpin'
-  return kind==='mine' || kind==='balebomb' ? 'frontFlip' : 'barrelRoll'
+  return kind==='mine' || kind==='balebomb' || kind==='egg' || kind==='geyser' ? 'frontFlip' : 'barrelRoll'
 }
 export const invertingPoses:readonly ReactionPose[] = ['barrelRoll','frontFlip']
 

@@ -72,7 +72,7 @@ test('High rear glass projects only a mounted blade or GT plane through the rain
     const { uniforms, fragmentShader } = compile(car.root.getObjectByName('Privacy glass'))
     assert.equal(!!uniforms.wing, present)
     assert.equal(!!uniforms.wingFoot, present)
-    assert.ok(uniforms.beadMap && uniforms.wipeTime)
+    assert.ok((quality === 'high' ? uniforms.rainRun : uniforms.beadMap) && uniforms.wipeTime)
     assert.equal(fragmentShader.split('#include <tonemapping_fragment>').length, 2)
     if (present) {
       assert.equal(uniforms.wing.value.w, Number(spoiler === 'gt'))

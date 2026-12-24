@@ -1,9 +1,19 @@
 /* One picture for the action, three sparks for the prize. Unlit outlines
    stay hollow so the smallest reward is readable even without colour. */
 .hud-drift {
-  background:linear-gradient(102deg,#163650,#041020f5 64%);
-  padding:.4em .85em .55em;
-  --spark:2.35em;
+  position:relative;
+  padding:.35em .5em .7em 1.6em;
+  isolation:isolate;
+  --spark:2.9em;
+}
+.hud-drift::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  transform:skewX(-14deg);
+  background:var(--hud-plate,#04101dc9);
+  box-shadow:inset 0 max(1px,.08em) #ffffff24;
 }
 .hud-drift[data-tier="0"] {--power:#d2e7fa}
 .hud-drift[data-tier="2"] {--power:#ffc147}
@@ -15,19 +25,6 @@
   gap:.45em;
 }
 .hud-drift-readout {text-align:center}
-/* Leave room for both languages. The key and arrow stay put when the
-   instruction changes from holding the slide to releasing it. */
-@media (min-width:661px) {
-  .race-hud:not(.hud-assisted-rookie) .hud-power-controls:not(.has-danger) .hud-drift-readout {
-    min-width:var(--message-width,10.8em);
-  }
-}
-.hud-drift-readout span {
-  display:block;
-  font:italic 800 max(15px,1.46em)/1.08 var(--display);
-  white-space:nowrap;
-  text-transform:none;
-}
 .hud-drift-sparks {display:flex;justify-content:center}
 .hud-drift-sparks svg {
   display:block;
@@ -83,7 +80,6 @@
 .hud-drift-cues.to-left .hud-drift-bend {transform:translateX(56px) scaleX(-1)}
 .hud-drift:is([data-stage="flags"],[data-stage="hop"],[data-stage="landed"]) {
   --power:#ffd572;
-  --message-width:0;
 }
 .hud-drift:is([data-stage="boost"],[data-stage="banked"],[data-stage="landed"]) .hud-drift-cue span {
   color:var(--power);
@@ -110,16 +106,7 @@
   inset:0 33.333%;
   border-inline:max(2px,.25em) solid var(--hud-ink);
 }
-.hud-assisted-rookie .hud-drift {--spark:2.82em}
-.hud-assisted-rookie .hud-drift-action {width:max(40px,3.9em)}
 @media (max-width:660px) {
-  .hud-drift .hud-drift-readout span {
-    position:absolute;
-    width:1px;
-    height:1px;
-    overflow:hidden;
-    clip-path:inset(50%);
-  }
   .hud-drift {--spark:1.95em}
   .hud-drift-action {width:3em}
 }

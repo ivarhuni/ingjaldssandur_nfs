@@ -16,10 +16,10 @@ import { onTodaysDeck } from './item-roster'
 const car=cars[0]
 const grid=(t=tracks[0],turn:0|1=0)=>new Race(t,car,makeTune(car),false,'rookie',turn)
 const layers=(fx:TrackPowers,name:string)=>fx.root.getObjectByName(name) as InstancedMesh
-const cogs=(fx:TrackPowers)=>layers(fx,'Turned brass cogs')
+const cogs=(fx:TrackPowers)=>layers(fx,'Shields, cogs and stars')
 const sparks=(fx:TrackPowers)=>layers(fx,'Stubble and sparks')
 const marks=(fx:TrackPowers)=>layers(fx,'Glints and ground effects')
-const lanes=(fx:TrackPowers)=>fx.root.getObjectByName('Gravel boost strips and peat ruts') as Mesh<BufferGeometry,ShaderMaterial>
+const ruts=(fx:TrackPowers)=>fx.root.getObjectByName('Peat ruts') as Mesh<BufferGeometry,ShaderMaterial>
 const center=(mesh:InstancedMesh,i=0)=>{
   const m=new Matrix4()
   mesh.getMatrixAt(i,m)
@@ -36,7 +36,7 @@ function paint(mesh:InstancedMesh,i:number) {
   return c.getHex()
 }
 
-test('every race draws cogs over the real pickup lanes and uses a single road batch for both surfaces',()=>{
+test('every race draws cogs over the real pickup lanes and lays one steel lane for each boost and one batch of ruts',()=>{
   for(const track of tracks) {
     const race=grid(track),fx=new TrackPowers(track,'day')
     pose(race)
@@ -49,32 +49,30 @@ test('every race draws cogs over the real pickup lanes and uses a single road ba
       const g=race.items.gates[i], f=track.at(g.distance)
       const offset=center(cogs(fx),i).sub(f.position)
       assert(Math.abs(offset.dot(f.right)-g.lateral)<.001,track.id)
-      // The larger cog is raised to keep its lower edge (items decision §2.4).
-      assert(offset.y>1&&offset.y<1.6)
+      // Below the driver's eyes, clear of the road ahead.
+      assert(offset.y>1&&offset.y<1.2)
     }
-    const {geometry}=lanes(fx)
+    const {geometry}=ruts(fx)
     const position=geometry.getAttribute('position'), mark=geometry.getAttribute('mark')
-    assert(geometry.index?.count)
     assert.equal(position.count,mark.count)
     assert(position.array.every(Number.isFinite),track.id)
     let i=0
     for(const g of race.items.gates){
-      if(g.kind==='crate') continue
+      if(g.kind!=='mud') continue
       assert.equal(mark.getY(i),0)
       let raised=false
-      const row=g.kind==='mud'?6:2
       do {
         const a=new Vector3().fromBufferAttribute(position,i)
-        const b=new Vector3().fromBufferAttribute(position,i+row-1)
-        assert(Math.abs(a.distanceTo(b)-g.width)<.01,track.id)
-        assert.equal(mark.getZ(i),Number(g.kind==='mud'))
-        if(g.kind==='pad')assert.equal(mark.getW(i),Math.max(3,Math.round(g.length/5)))
+        assert(Math.abs(a.distanceTo(new Vector3().fromBufferAttribute(position,i+5))-g.width)<.01,track.id)
         if(position.getY(i+1)>a.y+.1)raised=true
-        i+=row
-      } while(mark.getY(i-row)<1)
-      assert.equal(raised,g.kind==='mud')
+        i+=6
+      } while(mark.getY(i-6)<1)
+      assert(raised)
     }
     assert.equal(i,mark.count)
+    const pads=race.items.gates.filter(g=>g.kind==='pad').length, muds=race.items.gates.filter(g=>g.kind==='mud').length
+    const built=fx.root.getObjectByName('Boost lanes')!.children.length
+    assert.equal(built,pads+(racingTracks.includes(track)?muds:0),track.id)
     assert.equal(fx.root.children.filter(c=>c.visible).length,3)
   }
 })
@@ -110,149 +108,6 @@ test('repacked item buffers replace a skipped draw with just the next visible ro
   update(3)
 })
 
-test('a fast driver gets full-contrast lane guidance at least 2.5 seconds ahead',()=>{
-  const race=grid(),fx=new TrackPowers(race.track,'aurora')
-  pose(race)
-  const pad=race.items.gates.find(g=>g.kind==='pad')!
-  const marker=()=>{
-    const m=marks(fx),data=m.geometry.getAttribute('detail')
-    const road=race.track.at(pad.distance).position
-    let alpha=0
-    for(let i=0;i<m.count;i++){
-      if(data.getX(i)!==6)continue
-      const at=center(m,i)
-      if(Math.hypot(at.x-road.x,at.z-road.z)<20 && paint(m,i)===0x5de8ee)alpha=Math.max(alpha,data.getY(i))
-    }
-    return alpha
-  }
-  race.player.distance=pad.distance-180
-  race.player.speed=72
-  fx.update(race,race,false)
-  assert.equal(marker(),1)
-  const post=new Matrix4()
-  const m=marks(fx),frame=race.track.at(pad.distance)
-  const target=frame.position.addScaledVector(frame.right,pad.lateral)
-  let attached=false
-  for(let i=0;i<m.count;i++){
-    m.getMatrixAt(i,post)
-    const foot=new Vector3(0,-1,0).applyMatrix4(post)
-    if(foot.distanceTo(target)<.001)attached=true
-  }
-  assert(attached,'The sign must stay attached to the physical midpoint even if its face scales at speed')
-  race.player.distance-=21
-  fx.update(race,race,true)
-  assert.equal(marker(),.5)
-  race.player.distance+=21
-  race.player.speed=24
-  fx.update(race,race,true)
-  assert.equal(marker(),0)
-  race.player.distance=pad.distance-50
-  fx.update(race,race,true)
-  assert.equal(marker(),1)
-})
-
-test('assisted Rookie gets a longer look at fast lane choices without enlarging nearby cues',()=>{
-  const track=tracks[0],fx=new TrackPowers(track,'day')
-  const standard=grid(track)
-  const assisted=new Race(track,car,makeTune(car),false,'rookie',0,true)
-  const pad=assisted.items.gates.find(g=>g.kind==='pad')!
-  function inspect(race:Race,metres:number){
-    race.player.distance=pad.distance-metres
-    race.player.speed=72
-    fx.update(race,race,true)
-    const m=marks(fx),data=m.geometry.getAttribute('detail')
-    let width=0
-    for(let i=0;i<m.count;i++){
-      if(paint(m,i)!==0x5de8ee || data.getY(i)<.99)continue
-      const matrix=new Matrix4()
-      m.getMatrixAt(i,matrix)
-      width=Math.max(width,new Vector3().setFromMatrixScale(matrix).x*2)
-    }
-    return width
-  }
-  assert.equal(inspect(standard,250),0)
-  assert(inspect(assisted,250)>0)
-  assert(inspect(assisted,180)>inspect(standard,180))
-  assert.equal(inspect(assisted,65),inspect(standard,65))
-})
-
-test('near a fast bend the skid warning gives way to the visible peat lane',()=>{
-  const race=grid(),fx=new TrackPowers(race.track,'day')
-  const mud=race.items.gates.find(g=>g.kind==='mud')!
-  race.player.speed=65
-  const m=marks(fx),data=m.geometry.getAttribute('detail')
-  const warning=(metres:number)=>{
-    race.player.distance=mud.distance-metres
-    fx.update(race,race,false)
-    for(let i=0;i<m.count;i++)if(data.getX(i)===7)return data.getY(i)
-    return 0
-  }
-  assert.equal(warning(75),1)
-  assert.equal(warning(60),1)
-  assert.equal(warning(42),1)
-  assert(warning(33)>.3 && warning(33)<.7)
-  assert.equal(warning(25),0)
-  assert(lanes(fx).visible)
-  for(const speed of [32,40,52,72]){
-    race.player.speed=speed
-    assert.equal(warning(43),1)
-    for(let i=0;i<m.count;i++)if(data.getX(i)===7){
-      const matrix=new Matrix4()
-      m.getMatrixAt(i,matrix)
-      const size=new Vector3().setFromMatrixScale(matrix)
-      assert(Math.min(size.x,size.y)>2.4,'Keep a legible skid pictogram until the surface takes over')
-    }
-  }
-})
-
-test('paired skid and boost signs separate across the verges without moving either lane pointer',()=>{
-  const t=tracks[0],fx=new TrackPowers(t,'day'),m=marks(fx)
-  const data=m.geometry.getAttribute('detail'),matrix=new Matrix4()
-  for(const assisted of [true,false]){
-    const race=new Race(t,car,makeTune(car),false,'rookie',0,assisted)
-    const {gates}=race.items
-    const mud=gates.find(g=>g.kind==='mud'&&gates.some(p=>p.kind==='pad'&&p.distance===g.distance))!
-    const pad=gates.find(g=>g.kind==='pad'&&g.distance===mud.distance)!
-    const road=t.at(mud.distance)
-    race.player.speed=72
-    for(const gap of [60,86,120,180]){
-      race.player.distance=mud.distance-gap
-      fx.update(race,race,false)
-      const faces:Vector3[]=[]
-      for(let i=1;i<m.count;i++){
-        const stamp=data.getX(i)
-        if(stamp!==6&&stamp!==7)continue
-        assert.equal(data.getX(i-1),8)
-        if(gap===180)assert(data.getY(i-1)>=.5,'The far pointer must stay visible behind a prize row')
-        m.getMatrixAt(i-1,matrix)
-        const base=new Vector3(0,-1,0).applyMatrix4(matrix)
-        const target=road.position.clone().addScaledVector(road.right,(stamp===6?pad:mud).lateral)
-        assert(base.distanceTo(target)<.001)
-        faces.push(center(m,i).setY(0))
-      }
-      assert.equal(faces.length,2)
-      assert(faces[0].distanceTo(faces[1])>=25)
-    }
-  }
-})
-
-test('collecting the intervening gear row does not move the distant lane signs',()=>{
-  const race=grid(),fx=new TrackPowers(race.track,'aurora')
-  const first=race.items.gates[0]
-  race.player.speed=72
-  race.player.distance=first.distance-6
-  const m=marks(fx),data=m.geometry.getAttribute('detail')
-  const sign=()=>{
-    fx.update(race,race,true)
-    for(let i=0;i<m.count;i++)if(data.getX(i)===6)return center(m,i)
-    assert.fail('Visible approach marker required')
-  }
-  const initial=sign()
-  for(const g of race.items.gates)if(g.distance===first.distance)g.cooldown=.7
-  assert.deepEqual(sign(),initial)
-  assert.equal(cogs(fx).count,0)
-})
-
 test('race effects clear on event suppression, cooldown, camera overtake and restart',()=>{
   const race=grid(),fx=new TrackPowers(race.track,'aurora')
   pose(race)
@@ -279,21 +134,22 @@ test('race effects clear on event suppression, cooldown, camera overtake and res
   const turn=grid(race.track,1)
   pose(turn)
   fx.update(turn,turn,true)
-  assert(fx.root.visible && lanes(fx).visible)
+  assert(fx.root.visible && ruts(fx).visible)
+  // A lap alone has no prizes, and no flags stand at the next hop (23 December 2026).
   assert.equal(cogs(fx).count,0)
   const descent=grid(road624)
   fx.update(descent,descent,true)
   assert(!fx.root.visible)
 })
 
-test('each camera loses only the inaccessible gold flags as the fork locks',()=>{
+test('each driver keeps the cue of the hop he can reach as the fork locks, and no flag stands on the road',()=>{
   const track=racingTracks.find(t=>t.id==='saebol')!
   const fork=raceStunts(track).forks[0]
   const fx=new TrackPowers(track,'day')
-  const m=marks(fx),data=m.geometry.getAttribute('detail')
+  const m=cogs(fx),data=m.geometry.getAttribute('silhouette')
   function flags(r:Race) {
     fx.update(r,r,true)
-    return Array.from({length:m.count},(_,i)=>data.getX(i)).filter(x=>x===18 || x===19)
+    return Array.from({length:m.count},(_,i)=>data.getX(i)).filter(x=>x===4).length
   }
   const gas={throttle:1,steer:0,brake:0,handbrake:false,clutch:0,reset:false,boost:false,shiftUp:false,shiftDown:false}
   for(const side of [-1,1]) {
@@ -304,39 +160,33 @@ test('each camera loses only the inaccessible gold flags as the fork locks',()=>
     for(const r of [first,second])
       Object.assign(r.player,{distance:fork.start,lateral:(r===first?side:-side)*4.8,speed:35})
     pair.step(1/120,gas,gas)
-    for(const r of [first,second])assert.deepEqual(flags(r),[18,19])
+    for(const r of [first,second]) {
+      assert.equal(r.padHop!.cue,'flags')
+      assert.equal(flags(r),0)
+    }
     for(let i=0;i<100 && (!first.player.branch || !second.player.branch);i++)pair.step(1/120,gas,gas)
     for(const r of [first,second]) {
       assert.ok(r.player.branch)
       const correct=r.player.branch===fork.fastSide
       assert.equal(r.padHop!.cue,correct?'flags':undefined)
-      assert.deepEqual(flags(r),correct?[18,19]:[])
+      assert.equal(flags(r),0)
     }
   }
 })
 
-test('gold flags straddle the first boost sill and landing stars hold still with reduced motion',()=>{
+test('no flag stands at the first boost sill, and landing stars hold still with reduced motion',()=>{
   const r=grid(tracks[0],1),fx=new TrackPowers(r.track,'aurora')
   const hop=r.padHop!,g=hop.target!,sill=g.distance-g.length*.5
   Object.assign(r.player,{distance:sill-14,lateral:g.lateral,speed:35})
-  const m=marks(fx),data=m.geometry.getAttribute('detail')
-  const indices=(stamp:number)=>Array.from({length:m.count},(_,i)=>i).filter(i=>data.getX(i)===stamp)
   fx.update(r,r,false)
-  const road=r.track.at(sill)
-  for(const side of [-1,1]) {
-    const flags=indices(side<0?18:19)
-    assert.equal(flags.length,1)
-    const i=flags[0]
-    assert.equal(paint(m,i),0xffc147)
-    const offset=center(m,i).sub(road.position)
-    assert.ok(Math.abs(offset.dot(road.forward))<.01)
-    assert.ok(side*(offset.dot(road.right)-g.lateral)>1)
-  }
+  const kinds=cogs(fx).geometry.getAttribute('silhouette')
+  const flags=()=>Array.from({length:cogs(fx).count},(_,i)=>i).filter(i=>kinds.getX(i)===4)
+  assert.equal(flags().length,0)
   r.player.distance=sill+4
   hop.flash=1
   fx.update(r,r,false)
-  assert.equal(indices(18).length+indices(19).length,0)
-  const stars=()=>indices(11).map(i=>center(m,i))
+  assert.equal(flags().length,0)
+  const stars=()=>Array.from({length:cogs(fx).count},(_,i)=>i).filter(i=>kinds.getX(i)===3 && paint(cogs(fx),i)===0xffc147).map(i=>center(cogs(fx),i))
   const first=stars()
   assert.equal(first.length,2)
   hop.flash=.6
@@ -362,7 +212,7 @@ test('reduced motion keeps drift and release colours with no bob, spark or trave
   race.miniTurboTier=3
   fx.update(race,race,false)
   assert.deepEqual(cogs(fx).instanceMatrix.array,positions)
-  assert.equal(lanes(fx).material.uniforms.flow.value,0)
+  assert.equal(fx['lanes'].run.value,0)
   assert.equal(rearColor(),0xff83c8)
   assert.equal(sparks(fx).count,0)
   fx.update(race,race,true)
@@ -641,13 +491,17 @@ test('a rear parcel keeps red fragments and an armed red footprint beside a new 
   assert.ok(Math.abs(data.getY(rings[2])-(1-.45/.69)*.84)<1e-6)
 })
 
-test('the occupied prize clears the roof before contact without moving the side sockets',()=>{
+test('a prize waits for the bumper, and hops over the roof only when every pocket is full',()=>{
   const race=grid(),fx=new TrackPowers(race.track,'day')
   pose(race)
   fx.update(race,race,false)
   const gears=cogs(fx),side=center(gears),middle=center(gears,1)
   const g=race.items.gates[1]
   race.player.distance=g.distance-g.length/2-.61
+  fx.update(race,race,false)
+  assert(Math.abs(center(gears,1).y-middle.y)<.01)
+  const {rack}=race.items.player
+  while(rack.length<race.items.pockets)rack.push({...rack[0],kind:'turbo'} as typeof rack[number])
   fx.update(race,race,false)
   const raised=center(gears,1)
   assert(raised.y>middle.y+.8)

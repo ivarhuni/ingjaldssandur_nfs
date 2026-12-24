@@ -128,7 +128,8 @@ test('a race that comes too early finishes the draft itself', () => {
   valleys.clear()
   const fresh = drive(track,'day',false), linked = variants()
   inside.stop()
-  for(const slices of [3,30,700]) {
+  // The last is most of the way: with the meadow on High there are no verge cards to build, and the draft is shorter.
+  for(const slices of [3,30,420]) {
     valleys.clear()
     const {built} = valleys.counts
     for(let i=0;i<slices;i++) assert.equal(valleys.prepare(plan(track,'day'),0),false)

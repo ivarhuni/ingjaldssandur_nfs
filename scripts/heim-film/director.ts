@@ -12,7 +12,7 @@ import { chapters,farming } from './farm'
 
 export type Mic={tick:number,id:string,speed:number,rpm:number,gear:number,throttle:number,d:number,pan:number,
   boost:boolean,drift:number,release:number,events:ItemEvent[],held?:ItemKind|null,rolling?:number,position?:number,
-  magnet?:number,turbo?:number,shield?:number,progress?:number,cargo?:number,streak?:number,success?:string,prize?:ItemKind,traded?:ItemKind}
+  magnet?:number,turbo?:number,shield?:number,progress?:number,cargo?:number,streak?:number,prize?:ItemKind,traded?:ItemKind}
 export type Shot=(u:number,dt:number,visible:boolean)=>void
 const {lerp,clamp}=MathUtils
 const ease=(u:number)=>u*u*(3-2*u)

@@ -1,183 +1,195 @@
-/* Leave the middle of the barn clear for the moving inspection camera. */
+/* The barn belongs to the car. What it wears hangs down the left side, one
+   picture a row; the choices of the row in focus lie along the bottom. */
 [data-screen=garage] {
-  --bench-edge:2.65vw;
-  --bench-width:24.85vw;
-  --rack-width:16.25vw;
+  --edge:2.3vw;
+  --tile:min(7.9vh,6vw);
+  --race:17.5vw;
+  --foot:5.6vh;
+  --beside:calc(var(--edge) + var(--tile) + 1.3vw);
+  --shelf:17.4vh;
+  --card:#0a1119d9;
 }
 [data-screen=garage] #ui {
-  background:linear-gradient(90deg,#030c18fc 0%,#041223e6 22%,transparent 38% 72%,#041223e0 88%,#030c18fa),
-    linear-gradient(0deg,#020b17e6,transparent 22%);
+  background:linear-gradient(0deg,#04070be8,#04070b8c 15%,transparent 32%),
+    linear-gradient(90deg,#04070bb3,transparent 17%),linear-gradient(180deg,#04070be0,#04070b80 11%,transparent 21%);
 }
-[data-screen=garage] :is(.inner-head,footer) {left:var(--bench-edge);right:var(--bench-edge)}
-[data-screen=garage] .inner-head {width:var(--bench-width);top:4.2vh;gap:1vw}
-[data-screen=garage] .inner-head h1 {font-size:clamp(22px,min(3.3vw,6.3vh),86px)}
-[data-screen=garage] .inner-head b {margin-left:auto;font:700 clamp(13px,1.25vw,32px)/1 var(--display);letter-spacing:.05em}
-[data-screen=garage] .go-back {width:clamp(30px,4vw,84px);height:clamp(30px,4vw,84px)}
-[data-screen=garage] .go-back:focus {background:var(--focus);box-shadow:inset 4px 0 white}
-[data-screen=garage] .orbit {right:var(--bench-edge);font-size:max(.9rem,12px)}
-[data-screen=garage] .garage-bench {
-  left:var(--bench-edge);width:var(--bench-width);top:14vh;bottom:11vh;gap:.88vh;
-  font-size:clamp(12px,min(1.2vw,2.12vh),32px)
+[data-screen=garage] .inner-head {
+  left:var(--edge);right:auto;top:3.4vh;width:auto;
+  display:flex;align-items:flex-start;gap:1.3vw;
 }
+[data-screen=garage] .head-pic {display:none}
+[data-screen=garage] .go-back {width:var(--tile);height:var(--tile);background:var(--card)}
+[data-screen=garage] .go-back svg {width:46%;height:46%}
+[data-screen=garage] .go-back:focus {background:var(--focus);box-shadow:inset .34vh 0 white}
+[data-screen=garage] .inner-head :is(h1,b) {
+  font:700 max(12px,2.1vh)/1 var(--display);letter-spacing:.17em;text-transform:uppercase;color:#c3d2dc;
+  text-shadow:0 1px .6vh #04070b;
+}
+[data-screen=garage] .inner-head b {letter-spacing:.06em;color:#8fa6b5}
+[data-screen=garage] footer {left:var(--edge);right:var(--edge);bottom:1.5vh}
+[data-screen=garage] .orbit {right:var(--edge);bottom:1.7vh;font-size:max(12px,1.75vh);color:#a9bdc9}
+[data-screen=garage] #ui .garage-bench {
+  position:absolute;inset:0;width:auto;display:block;pointer-events:none;
+  font-size:max(12px,2vh)
+}
+
+/* Who stands on the table. */
 .garage-bench .selector {
-  min-height:11.7vh;margin:0;gap:.3vw;background-color:#11263ddd;
-  color:white;letter-spacing:0;
+  position:absolute;left:calc(var(--beside) - .5vw);top:6.3vh;width:auto;max-width:44vw;height:8.8vh;min-height:0;margin:0;
+  padding:0 1.5vw 0 .5vw;gap:.9vw;justify-content:flex-start;background:none;color:white;
 }
-.garage-bench .selector i {width:1.42em;height:100%;align-self:stretch;background:none}
-.garage-bench .selector .brand-badge {width:clamp(48px,5.25vw,156px);height:auto;margin-right:.38em}
-.garage-bench .selector:focus {background:var(--focus)}
-.garage-bench .selector:focus .brand-badge {background:#09192c;box-shadow:0 0 0 .16em #09192c;border-radius:.18em}
+.garage-bench .selector .brand-badge {width:auto;height:6.7vh;flex:none}
 .garage-bench .selector span {
-  flex:1;min-width:0;font-size:clamp(17px,min(2.4vw,4.4vh),69px);
-  text-align:left;overflow-wrap:normal;line-height:.98;
+  text-align:left;white-space:nowrap;font-size:min(5.7vh,4.4vw);line-height:.9;text-shadow:0 .2vh 1.2vh #04070bc0
 }
-.garage-bench .selector em {
-  font:700 max(12px,.94rem)/1 var(--display);
-  letter-spacing:.045em;margin-bottom:.33em
+.garage-bench .selector em {font:700 max(12px,1.95vh)/1 var(--display);letter-spacing:.08em;margin-bottom:.3em;color:#c3d2dc}
+.garage-bench .selector time {font-weight:600}
+.garage-bench .selector:focus {background:var(--focus);box-shadow:inset .42vh 0 white}
+.garage-bench .selector:focus em {color:white}
+/* Half the makers sign in red. */
+.garage-bench .selector:focus .brand-badge {background:#f4f7f9;border-radius:.8vh;box-shadow:0 0 0 .5vh #f4f7f9}
+/* The arrows stand on either side of the machine itself, measured from the name they belong to. */
+.garage-bench .selector i {
+  --wide:9.4vh;position:absolute;top:34.7vh;width:var(--wide);height:var(--wide);display:grid;place-items:center;
+  background:#0a11198f;border-radius:50%;font-size:5vh;color:#dfe8ee;opacity:.55
 }
-.garage-bench .selector time {font-weight:600;letter-spacing:0}
-.garage-bench .build-stats {margin:1vh 0 1.4vh;gap:.1vw;text-shadow:0 1px 4px #030d19,0 0 2px #030d19}
+.garage-bench .selector i:first-of-type {left:1.7vw}
+.garage-bench .selector i:last-of-type {left:calc(100vw - var(--edge) - var(--beside) - var(--wide) - .1vw)}
+.garage-bench .selector:focus i,.garage-bench .selector i:hover {opacity:1;background:var(--focus);color:white}
+
+.garage-bench .build-stats {
+  position:absolute;right:var(--edge);top:3.6vh;margin:0;gap:1.7vw;justify-content:flex-end;text-shadow:0 1px .6vh #04070b
+}
 .garage-bench .build-stats div {
-  display:block;font:700 max(.89em,12px)/1.08 var(--display);letter-spacing:.04em;color:#bfd3e4
+  display:block;font:700 max(12px,1.75vh)/1.05 var(--display);letter-spacing:.06em;color:#c3d2dc
 }
-.garage-bench .build-stats b {margin-top:.12em;display:block;font-size:1.97em}
+.garage-bench .build-stats b {display:block;margin-top:.1em;font-size:2.15em}
 .build-stats span {font:700 1em var(--display);margin-left:.3em;letter-spacing:0}
 .build-stats .gain {color:var(--ice)}
-/* The vehicle's fleet rating under each figure. Parts never move it. */
-.build-stats .pips {display:flex;margin:.42em 0 0;gap:.22em;font-size:1em}
-.build-stats .pip {width:1.05em;height:.46em}
 .build-stats .loss {color:#ffa281}
-.garage-bench .tuning {margin-bottom:1.6vh}
-.garage-bench :is(.adjust,.locked) {
-  min-height:0;height:6.9vh;padding-left:.62em;gap:.22em;color:#d3e2ef;
-  background-color:#0b20339c;font-size:1em
-}
-.garage-bench .adjust>span,.garage-bench .locked {display:flex;align-items:center;gap:.48em}
-.garage-bench .adjust>span>svg,.garage-bench .locked>svg {width:1.33em;height:1.33em;flex:none}
-.garage-bench .locked {justify-content:start}
-.garage-bench .locked .paint {margin-left:auto}
-.garage-bench .adjust i {width:1.62em}
-.garage-bench .adjust strong {letter-spacing:.015em}
-.garage-bench .paint {width:1.3em;height:1em;outline:1px solid #e6eef482}
-.garage-bench .paint-name {font-size:max(.82em,12px);margin-left:.45em}
-.garage-bench .setup small {display:none}
-@media (min-width:1120px) and (orientation:landscape) {
-  .garage-bench .setup small {display:block;font-size:max(.83em,12px);color:#a8c8d9}
-}
-.garage-bench .adjust:hover {background:#254965}
-.garage-bench .adjust:focus {background:var(--focus);color:#fff}
-.garage-bench .action {
-  height:7vh;min-height:0;font-size:clamp(15px,min(1.77vw,3.32vh),54px);
-  padding:0 .8em;gap:.5em
-}
-.garage-bench .action.secondary {font-size:clamp(14px,min(1.49vw,2.82vh),41px);height:6.2vh}
-.garage-bench .action:not(:focus).primary::before {border:2px solid var(--hot);background:#091d31e0}
-.garage-bench .action:not(:focus).primary>i {opacity:1;color:var(--hot)}
-.garage-bench .action:not(:focus).primary:hover::before {background:#602d24}
+/* The vehicle's fleet rating under each figure. Parts never move it. */
+.build-stats .pips {display:flex;margin:.45em 0 0;gap:.22em;font-size:1em}
+.build-stats .pip {width:1.35em;height:.44em}
+
 .garage-parts {
-  position:fixed;top:4.5vh;right:1.9vw;width:var(--rack-width);
-  display:flex;flex-direction:column;gap:.62vh;pointer-events:auto
+  position:absolute;left:var(--edge);top:15.6vh;
+  display:flex;flex-direction:column;align-items:flex-start;gap:.66vh
 }
-.garage-parts h2 {
-  display:flex;align-items:center;gap:.48em;margin:0 0 1.48vh;
-  font:italic 800 min(2.03vw,3.8vh)/1 var(--display);text-transform:uppercase
+.garage-parts h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.garage-tile {
+  position:relative;display:flex;align-items:center;width:var(--tile);height:var(--tile);
+  background:var(--card);color:white;text-align:left;outline:.14vh solid #ffffff2b;outline-offset:-.14vh
 }
-.garage-parts h2 svg {color:var(--ice);width:1.13em;height:1.13em;flex:none}
-.garage-part {
-  display:grid;grid-template-columns:1.45em 27% 1fr 1.45em;align-items:center;
-  min-height:9.3vh;background:#0a1a2ce8;text-align:left;
-  border-top:1px solid #a4c3db50;color:#d7e9f9
+.tile-art {position:relative;flex:none;display:grid;place-items:center;width:var(--tile);height:var(--tile);overflow:hidden}
+.tile-art img {width:100%;height:100%;object-fit:cover}
+.tile-art svg {height:86%;width:auto;stroke:none}
+.garage-tile>span {display:none}
+.garage-tile:hover {outline-color:#ffffff80}
+.garage-tile:focus {
+  z-index:1;width:auto;background:var(--focus);outline:.42vh solid var(--focus);outline-offset:0;
+  box-shadow:0 .6vh 2.4vh #04070b99
 }
-.garage-part>svg {width:100%;height:auto;stroke:none}
-.garage-part i {height:100%;color:#89a9bd}
-.garage-part i svg {width:1.04em;height:1.04em}
-.garage-part span {display:block;padding:.36em .18em .36em .42em;min-width:0}
-.garage-part small,.garage-part strong {display:block}
-.garage-part small {font:600 max(.86em,12px)/1.08 var(--body);color:#bbd4e5}
-.garage-part strong {margin-top:.19em;font:700 clamp(13px,min(1.36vw,2.35vh),36px)/1 var(--display);color:#fff}
-.garage-part:hover {background:#1a3a52}
-.garage-part:focus {background:var(--focus);box-shadow:inset 4px 0 white;outline:none}
-.garage-part:focus :is(small,i) {color:white}
-.garage-part i:hover {background:#963218;color:white}
+.garage-tile:focus>span {display:block;padding:0 1.5vw 0 1vw;white-space:nowrap}
+.garage-tile small,.garage-tile strong {display:block}
+.garage-tile small {font:600 max(12px,1.85vh)/1.1 var(--body);color:#ffe3da}
+.garage-tile strong {margin-top:.12em;font:italic 800 max(14px,3.3vh)/.95 var(--display);text-transform:uppercase}
+
+/* A drop of the paint itself. */
+.drop {
+  display:block;width:58%;aspect-ratio:1;border-radius:50% 0 50% 50%;transform:translateY(9%) rotate(-45deg);
+  background:radial-gradient(circle at 34% 58%,#ffffffb8 0 7%,transparent 17%),radial-gradient(circle at 62% 38%,transparent 42%,#00000059 100%),var(--paint);
+  box-shadow:0 0 0 .16vh #ffffff70
+}
+.two .drop {position:absolute;width:44%;left:17%;top:22%}
+.two .drop+.drop {left:43%;top:36%;width:36%}
+
 .part-info {
-  align-self:stretch;margin-top:.9vh;padding:.66em .72em;
-  border-top:1px solid #cdf2ff55;color:#d7e8f5;background:#051427ec;
-  font:500 max(.92em,12px)/1.26 var(--body);text-wrap:pretty
+  position:absolute;left:calc(var(--beside) + .4vw);right:calc(var(--edge) + var(--race) + 1.8vw);
+  bottom:calc(var(--foot) + var(--shelf) + 1.7vh);
+  display:flex;align-items:stretch;justify-content:center;gap:0;text-align:center;
+  font:500 max(12px,2vh)/1.2 var(--body);color:#e4edf2
 }
+.part-info>* {margin:0;padding:.42em .8em;background:var(--card)}
+.part-info>div:not(:only-child) {padding-right:0}
 .part-info:empty,.part-strip:empty {display:none}
 .part-info b {display:none}
-.part-info strong {color:var(--ice);font:700 1.2em/1 var(--display)}
-.part-info p {margin-top:.52em}
+.part-info strong {color:var(--ice);font:700 1.18em/1 var(--display);letter-spacing:.03em;white-space:nowrap}
+
 .part-strip {
-  position:absolute;bottom:10.9vh;left:29.5vw;right:19.6vw;
-  display:flex;align-items:stretch;justify-content:center;gap:.35vw
+  position:absolute;left:calc(var(--beside) + .4vw);right:calc(var(--edge) + var(--race) + 1.8vw);bottom:var(--foot);
+  height:var(--shelf);display:flex;align-items:flex-end;justify-content:center;gap:.62vw
 }
 .part-strip button {
-  min-width:0;max-width:8.4vw;flex:1;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:.35vh;
-  padding:.55vh .1em .64vh;background:#061323ef;color:#d1e1eb;
-  border-bottom:.23em solid #526b80;transform:skew(-7deg);
-  font:700 clamp(12px,1.05vw,29px)/1.02 var(--display)
+  flex:0 1 auto;min-width:0;height:80%;aspect-ratio:.86;display:flex;flex-direction:column;overflow:hidden;
+  background:var(--card);color:#d5e0e7;outline:.14vh solid #ffffff2b;outline-offset:-.14vh;
+  transition:height .16s cubic-bezier(.2,.9,.3,1.25)
 }
-.part-strip button:is(:hover,:focus-visible) {background:#24445c}
-.part-strip button[aria-pressed="true"] {background:#103746f5;color:white;border-color:var(--ice)}
-.part-strip svg {width:100%;height:4.46vh;stroke:none;transform:skew(7deg)}
-.part-strip button span {transform:skew(7deg)}
-.paint-strip button {padding:.36em;max-width:5.4em}
-.paint-strip button i {width:100%;height:4vh;background:var(--paint);outline:1px solid #dceefb55}
-@media (max-width:1100px), (max-height:550px) {
-  [data-screen=garage] {--bench-edge:1.8vw;--bench-width:26.3vw;--rack-width:17.8vw}
-  .garage-bench .selector i {width:1.24em}
-  .garage-bench .selector em {letter-spacing:0}
-  .garage-bench .selector time {display:none}
-  .garage-bench .build-stats div {letter-spacing:0}
-  .garage-bench .adjust {padding-left:.36em}
-  .garage-bench .adjust i {width:1.33em}
-  .garage-bench .paint {width:1em}
-  .garage-bench .adjust strong {letter-spacing:0}
-  .garage-bench .paint-name {margin-left:.35em}
-  .garage-part {grid-template-columns:1.15em 25% 1fr 1.15em}
-  .garage-parts {right:1.25vw;gap:.6vh}
-  .garage-parts h2 {font-size:2.15vw;gap:.3em}
-  .part-info {line-height:1.12}
-  .part-info p {margin-top:.28em}
-  .part-strip {left:29.6%;right:20%;bottom:10.2%}
+.part-strip img,.part-strip svg {flex:1;min-height:0;width:100%;object-fit:cover}
+.part-strip svg {padding:.9vh 0 .2vh;stroke:none}
+.part-strip span {
+  flex:none;padding:.42em .2em .5em;font:700 max(12px,2.05vh)/1 var(--display);letter-spacing:.01em;
+  text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
 }
-@media (max-width:860px),(max-height:480px) {
-  .garage-bench .adjust>span {gap:.28em}
-  .garage-bench .adjust>span>svg {width:1em;height:1em}
-  .garage-bench .adjust {font-family:var(--display);font-size:13px}
-  .garage-bench .adjust strong {font-size:1em}
-  .garage-bench .paint-name {font-size:12px;text-transform:none}
-  .garage-bench .action {padding:0 .6em;gap:.3em}
-  .garage-bench .action:not(:focus)>i {display:none}
-  .garage-bench .build-stats div {font-size:12px}
-  .garage-bench .build-stats b {font-size:1.55em}
-  .garage-part span {padding:.22em .05em .22em .3em}
-  .garage-part small {font-family:var(--display)}
-  .garage-part i {font-size:.88em}
-  .part-strip:has(button:nth-child(5)) button span {display:none}
-  .part-strip button {min-height:7.3vh}
-  .part-strip svg {height:4.2vh}
-  .part-strip:has(button:nth-child(5)) svg {height:5.75vh}
+.part-strip .wide {aspect-ratio:1.2}
+.part-strip .far-2 {height:72%;opacity:.86}
+.part-strip .far-3 {height:64%;opacity:.62}
+.part-strip:not(.paint-strip) button:is(:hover,:focus-visible) {outline:.28vh solid #ffffffb0;color:white;opacity:1}
+.part-strip button[aria-pressed="true"] {
+  height:100%;color:white;outline:.42vh solid var(--ice);outline-offset:-.42vh;box-shadow:0 1vh 3vh #04070bb3
+}
+.part-strip button[aria-pressed="true"] span {background:var(--ice);color:#06202a}
+.paint-strip {gap:0;align-items:center}
+.paint-strip button,.paint-strip button[aria-pressed="true"] {
+  flex:1 1 0;max-width:11vh;height:100%;aspect-ratio:auto;display:grid;place-items:center;overflow:visible;background:none;outline:none;box-shadow:none
+}
+.paint-strip .drop {width:min(6.4vh,84%);transition:width .16s cubic-bezier(.2,.9,.3,1.25)}
+.paint-strip button:is(:hover,:focus-visible) .drop {width:min(7.6vh,98%)}
+.paint-strip button[aria-pressed="true"] {flex-grow:1.7;max-width:15vh}
+.paint-strip button[aria-pressed="true"] .drop {width:min(11vh,92%);box-shadow:0 0 0 .5vh var(--ice),0 1vh 3vh #04070bb3}
+
+.garage-bench .action {
+  position:absolute;right:var(--edge);bottom:var(--foot);width:var(--race);height:10.6vh;min-height:0;
+  font-size:min(4.1vh,2.1vw);padding:0 1.1em 0 1em;gap:.5em
+}
+.garage-bench .action.primary:not(:focus)::before {background:#1c1210e8;border:.28vh solid var(--hot)}
+.garage-bench .action.secondary {bottom:calc(var(--foot) + 11.8vh);height:5.4vh;font-size:max(12px,min(2.35vh,1.3vw))}
+.garage-bench .action.secondary:not(:focus)::before {background:var(--card)}
+.garage-bench .action.secondary:not(:focus)>i {display:none}
+.garage-bench .party-note {position:absolute;right:var(--edge);bottom:calc(var(--foot) + 18.4vh);width:var(--race);margin:0;font-size:max(12px,1.9vh)}
+
+@media (max-height:560px) {
+  [data-screen=garage] .inner-head {top:2vh}
+  [data-screen=garage] footer {bottom:.8vh}
+  .garage-bench .selector {top:7.4vh}
+  .garage-bench .selector i {top:33.6vh}
+  .garage-parts {top:17vh;gap:.5vh}
+  [data-screen=garage] .orbit,.part-info p {display:none}
+  .part-strip:has(button:nth-child(8)) button:not([aria-pressed="true"]) span {display:none}
+  .garage-bench .action.secondary {padding:0 .5em;gap:.35em}
+  .garage-bench .action.secondary span {white-space:nowrap}
 }
 @media (orientation:portrait) {
-  [data-screen=garage] {--bench-edge:4vw;--bench-width:49vw;--rack-width:40vw}
-  [data-screen=garage] #ui {background:linear-gradient(0deg,#030e1c 32%,#081526ed 50%,transparent 73%),linear-gradient(180deg,#061323b0,transparent 25%)}
-  [data-screen=garage] .inner-head {top:2vh;width:auto}
-  [data-screen=garage] .inner-head h1 {font-size:3.8vh}
-  [data-screen=garage] .garage-bench {top:48%;bottom:1.55%;gap:.52vh}
-  .garage-bench .selector {min-height:7vh}
-  .garage-bench .selector span {font-size:clamp(16px,4.5vw,28px)}
-  .garage-bench .build-stats {margin:.4vh 0}
-  .garage-bench .tuning {margin-bottom:.28vh}
-  .garage-bench :is(.adjust,.locked) {height:4.7vh}
-  .garage-bench .action,.garage-bench .action.secondary {height:4.8vh;font-size:clamp(13px,3.9vw,24px)}
-  .garage-parts {right:var(--bench-edge);top:49vh;gap:.3vh}
-  .garage-parts h2 {font-size:4.5vw;margin-bottom:.65vh}
-  .garage-part {min-height:5.68vh}
-  .part-info {margin-top:.32vh;padding-top:.6vh}
-  .part-strip {left:3%;right:3%;bottom:53%}
-  .part-strip button {min-height:5vh;max-width:24%}
-  .part-strip svg {height:3.55vh}
+  [data-screen=garage] {--edge:3.4vw;--tile:min(5.7vh,12vw);--race:52vw;--foot:9.6vh;--shelf:12.4vh;--beside:calc(var(--edge) + var(--tile) + 3vw)}
+  [data-screen=garage] #ui {
+    background:linear-gradient(0deg,#04070bf0,#04070ba6 16%,transparent 34%),linear-gradient(180deg,#04070bd9,transparent 24%)
+  }
+  [data-screen=garage] .inner-head {top:1.8vh;gap:3vw}
+  [data-screen=garage] .orbit {display:none}
+  .garage-bench .selector {top:4.4vh;height:6.4vh;max-width:78vw;gap:2vw}
+  .garage-bench .selector .brand-badge {height:4.6vh}
+  .garage-bench .selector span {font-size:min(4vh,7.6vw)}
+  .garage-bench .selector i {--wide:6.8vh;top:57vh;font-size:3.6vh}
+  .garage-bench .build-stats {top:12.4vh;gap:4vw}
+  .garage-bench .build-stats div {font-size:max(12px,1.5vh)}
+  .garage-parts {top:19.6vh;gap:.5vh}
+  .part-strip,.part-info {left:var(--edge);right:var(--edge)}
+  .part-strip {gap:1vw}
+  .part-info p {display:none}
+  .part-info {justify-content:flex-end}
+  .part-strip:has(button:nth-child(5)) button:not([aria-pressed="true"]) span {display:none}
+  .part-strip span {font-size:max(12px,1.5vh);text-overflow:clip}
+  .garage-bench .action {bottom:1.7vh;height:6.6vh;font-size:min(3.2vh,5.4vw)}
+  .garage-bench .action.secondary {right:auto;left:var(--edge);bottom:1.7vh;width:37vw;height:6.6vh;font-size:min(2vh,3.6vw)}
+  .garage-bench .party-note {bottom:auto;top:20.4vh;width:auto}
+  [data-screen=garage] footer {display:none}
 }

@@ -307,7 +307,8 @@ export class StubGL {
     // Room left after the last drawn instance does not show.
     const instances = kind.endsWith('Instanced ') ? args.at(-1) : 0
     const drawn = ({ buffer, layout, divisor }) => {
-      const [size, type, , stride] = layout.split(',').map(Number), end = instances * (stride || size * (type === known.FLOAT ? 4 : 1))
+      // One entry serves as many instances as its divisor says.
+      const [size, type, , stride] = layout.split(',').map(Number), end = Math.ceil(instances / divisor) * (stride || size * (type === known.FLOAT ? 4 : 1))
       if (!divisor || !buffer?.data || !instances || end >= buffer.data.length) return hash(buffer)
       buffer.parts ??= new Map()
       return buffer.parts.get(end) ?? buffer.parts.set(end, digest(buffer.data.subarray(0, end))).get(end)

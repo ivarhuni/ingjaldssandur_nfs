@@ -47,9 +47,8 @@ test('each saebol-1 v5 fork holds one row, marked on its fast side', () => {
   }
 })
 
-// The gulls watch an uninterrupted run from 30 m before their line
-// (src/farm-gulls.ts); as on today's lap, a centre strip opens that run.
-test('a saebol-1 v5 centre strip opens the run to the gulls line', () => {
+// As on today's lap, a centre strip opens the run past the carved gulls.
+test('a saebol-1 v5 centre strip opens the run past the gulls', () => {
   const rows = cardRows(v5.rows, courseTrack(v5).length)
   assert.deepEqual(rows.filter(row => row.distance === v5.anchors['gulls.line'] - 31).map(row => row.line), ['centre'])
 })

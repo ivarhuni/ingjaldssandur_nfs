@@ -14,7 +14,7 @@ test('one depth-tested mist draw shares live optics with rain streaks and clears
   assert.equal(geometry.index!.count, 6)
   assert.equal(material.blending, AdditiveBlending)
   assert.ok(material.depthTest && !material.depthWrite && material.transparent)
-  assert.equal(material.uniforms, rain.beams)
+  for (const [name, beam] of Object.entries(rain.beams)) assert.equal(material.uniforms[name], beam)
   const { front, warm } = rain.beams
   const pack = [0,1,2,1].map(i => makeVehicle(cars[i],makeTune(cars[i])))
   rain.update(camera,pack,0,0,true,false)

@@ -291,9 +291,10 @@ export class Body extends Sculpt<CastJoint> {
       if(stud!==undefined)this.ball([s*(this.skull[3].rx+1.7),6.6,1],[1,1,1],stud,'head',4,3)
     }
   }
-  eyes({iris,lash=ink,open=1,tired=0}:{iris:number,lash?:number,open?:number,tired?:number},skin:Skin) {
+  /** big is what a thick lens does to them. */
+  eyes({iris,lash=ink,open=1,tired=0,big=1}:{iris:number,lash?:number,open?:number,tired?:number,big?:number},skin:Skin) {
     for(const s of [1,-1]) {
-      const at=(lift:number)=>{const on=this.face(lift);return (u:number,v:number)=>on(s*(5.1+u),13+v*open)}
+      const at=(lift:number)=>{const on=this.face(lift);return (u:number,v:number)=>on(s*(5.1+u*big),13+v*open*big)}
       const rim=[[2.9,.2],[1.6,1.25],[-.3,1.5],[-2,.75],[-2.8,-.45],[-1.2,-1.15],[.8,-1.25],[2.2,-.7]] as const
       this.plate(at(.16),rim,0xfff6e6,'head')
       const disc=(r:number,n:number,x=0,y=0)=>Array.from({length:n},(_,i)=>[x+r*Math.cos(i*2*Math.PI/n),y+r*Math.sin(i*2*Math.PI/n)] as const)

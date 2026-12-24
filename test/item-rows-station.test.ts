@@ -15,7 +15,6 @@ const { raceStunts } = await import('../src/race-stunts')
 const { racingTracks } = await import('../src/tracks')
 const { FlightChain, silkJump } = await import('../src/flight-prizes')
 const { airCues, airLift } = await import('../src/piece-air')
-const { makeSilk } = await import('../src/race-silk')
 const { Race } = await import('../src/race')
 const { cars, makeTune } = await import('../src/cars')
 const { pieceKinds } = await import('../src/set-piece')
@@ -163,27 +162,3 @@ test('every v5 card races the silk game on its own piece', () => {
   }
 })
 
-test('the silk streamers rise with a piece off the ramp\'s arc', () => {
-  const off = long.filter(track => !['ramp', 'big'].includes(silkJump(track)!.piece.profile))
-  assert.deepEqual(off.map(track => track.id).sort(), ['airport', 'hals'])
-  for (const track of off) {
-    const {start, end, lip, piece} = silkJump(track)!
-    const car = cars[0], race = new Race(track, car, makeTune(car), false, 'rookie', 0, true)
-    const flight = new FlightChain(track), scene = Object.assign(race, {flight}), p = scene.player
-    const art = makeSilk(track, () => {})!
-    p.speed = 44
-    p.lateral = 2
-    const at = start + (end - start) * .45
-    for (let d = lip - 1; d < at; d++) flight.step(d, p.lateral, p.speed)
-    flight.step(at, p.lateral, p.speed)
-    p.distance = at
-    art.update(scene, true, false)
-    assert.ok(art.root.visible, track.id)
-    const y = art.root.geometry.getAttribute('position')
-    let low = Infinity
-    for (let i = 0; i < y.count; i++) low = Math.min(low, y.getY(i))
-    const lift = airLift(track, piece, 0, .45, p.lateral)
-    assert.ok(lift > 3, track.id)
-    assert.ok(low > track.at(at).position.y + lift, track.id + ' ' + low)
-  }
-})

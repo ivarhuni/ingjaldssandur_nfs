@@ -13,6 +13,7 @@ import type { Race } from './race'
 import type { TrackFrame } from './types'
 import { activeFraction, shotItem } from './item-behaviours'
 import type { Pocket } from './item-rack'
+import { AnswerSign, type Answer } from './hud-answer'
 import { canAimBack, closestThreat, defensive, latestSave, legacyTier, recentGuard, itemHint, itemName, itemTime, type ItemEvent, type ItemKind, type ItemShot, type ItemState, type RaceItems } from './race-items'
 
 export { powerIcon } from './hud-item-art'
@@ -121,9 +122,9 @@ const messages: Record<Effect, [string,string]> = {
   shield:['Protected', 'Í skjóli'], magnet:['Magnet', 'Segull'],
 }
 // A spin or flip is named for as long as its pose runs, Motion on or off.
-// A hop-spin is a flip drawn upright, so it is named for what the player sees.
+// A hop-spin or a whirl is a flip drawn upright, so it is named for what the player sees.
 export function reactionNotice(state:Pick<ItemState,'reaction'>):'flip'|'spin'|undefined {
-  const kind=state.reaction?.pose==='hopSpin' ? 'spin' : state.reaction?.kind
+  const pose=state.reaction?.pose, kind=pose==='hopSpin' || pose==='whirl' ? 'spin' : state.reaction?.kind
   return kind==='flip' || kind==='spin' ? kind : undefined
 }
 // The attacker sees "Hitti!" under the slot for 1.5 s after a clean hit.
@@ -180,7 +181,7 @@ export function incomingFromFront(shot:Pick<ItemShot,'kind'|'speed'>) {
 export function incomingLabel(kind:ItemKind, side:number, block:boolean, steer=0, fromFront=kind==='oil' || kind==='parcel', legacyDeck=false) {
   const source=fromFront ? tr('ahead','fram undan') : tr('behind','fyrir aftan')
   const direction=side<0 ? tr(' on the left',' vinstra megin') : side>0 ? tr(' on the right',' hægra megin') : ''
-  const action=block?tr('. Block now!','. Verstu núna!') : steer<0 ? tr('. Steer left!','. Beygðu til vinstri!') :
+  const action=block?tr('. Block now!','. Verðu þig!') : steer<0 ? tr('. Steer left!','. Beygðu til vinstri!') :
     steer>0 ? tr('. Steer right!','. Beygðu til hægri!') : '!'
   return itemName(kind,legacyDeck)+' '+source+direction+action
 }
@@ -248,7 +249,7 @@ export function driftRewardTier(race:Drift, stage:Meter|undefined) {
 
 export function driftPrompt(stage:Meter,tier:number) {
   switch(stage) {
-    case 'flags': return tr('Gold flags','Gullfánar')
+    case 'flags': return tr('Blue arrows','Bláar örvar')
     case 'hop': return tr('Tap to hop!','Hoppaðu!')
     case 'landed': return tr('Pad hop!','Pallahopp!')
     case 'banked': return tr('Hold gas for boost','Haltu gjöfinni')+' ×'+tier
@@ -257,9 +258,9 @@ export function driftPrompt(stage:Meter,tier:number) {
     case 'release': return tr('Release to boost','Slepptu til að þjóta')
     case 'hold': return tr('Hold to drift','Haltu inni í beygju')
     case 'accelerate': return tr('Accelerate','Gefðu í')
-    case 'catch': return tr('Gas for boost!','Gefðu í fyrir túrbó!')
+    case 'catch': return tr('Gas for boost!','Gefðu í núna!')
     case 'recover': return tr('Steer back','Beygðu inn á braut')
-    case 'steering': return tr('Keep turning','Haltu beygju')
+    case 'steering': return tr('Keep turning','Beygðu áfram')
     case 'charging': return tr('Keep drifting','Haltu skriði')
   }
 }
@@ -311,6 +312,7 @@ export function setButton(el:HTMLElement, value:string) {
 }
 
 export class PowerHud {
+  private readonly answer:AnswerSign
   private starKey?:HTMLElement
   private readonly rack=document.createElement('div')
   private readonly threat=document.createElement('div')
@@ -396,7 +398,7 @@ export class PowerHud {
     this.slot.setAttribute('aria-atomic','true')
     this.slot.innerHTML=`<span class="hud-power-emblem"></span>
       <div class="hud-power-input"><kbd hidden></kbd>${usedMark}<small aria-live="off" hidden></small></div>
-      <div class="hud-power-rear" role="group" aria-label="${tr('Hold to aim behind','Haltu inni til að miða aftur')}" hidden>
+      <div class="hud-power-rear" role="group" aria-label="${tr('Hold to aim behind','Haltu inni til að miða aftur fyrir')}" hidden>
         <kbd></kbd><b aria-hidden="true">${tr('Back','Aftur')}</b>
       </div>
       <div class="hud-power-label"><strong></strong><small></small><span hidden></span></div>`
@@ -447,7 +449,8 @@ export class PowerHud {
       this.threat.classList.add('with-motion')
     }
     this.pockets=new PocketRow(motion,setButton)
-    this.rack.append(this.slot,this.pockets.root)
+    this.answer=new AnswerSign(motion,setButton)
+    this.rack.append(this.slot,this.pockets.root,this.answer.root)
     // A jackpot stamp glows faintly round the screen edge for 0.25 s.
     this.glow.className='hud-reveal-glow'
     this.glow.setAttribute('aria-hidden','true')
@@ -455,7 +458,7 @@ export class PowerHud {
     this.confirm.className='hud-hit-confirm'
     this.confirm.setAttribute('role','status')
     this.confirm.hidden=true
-    this.styleHud=new StyleHud(this.rack,this.rack)
+    this.styleHud=new StyleHud(this.rack,this.rack,parent)
     this.rack.append(this.confirm)
     // Bumper view stays level; Motion off draws no pose. Both show stars.
     this.stars.className='hud-dizzy'
@@ -570,7 +573,7 @@ export class PowerHud {
     if(changedSlot || aimingBack!==this.aimingBack) {
       this.aimingBack=aimingBack
       this.slot.classList.toggle('is-rear',aimingBack)
-      if(reversible)this.hint.textContent=aimingBack ? tr('Aiming behind','Miðað aftur') : itemHint(slot,legacy)
+      if(reversible)this.hint.textContent=aimingBack ? tr('Aiming behind','Miðað aftur fyrir') : itemHint(slot,legacy)
     }
     if(queued!==this.queued) {
       this.queued=queued
@@ -662,7 +665,7 @@ export class PowerHud {
       this.effect.hidden=!effect
       this.effect.dataset.effect=effect ?? ''
       if(effect){
-        this.effect.textContent=canBlock ? tr('Block now!','Verstu núna!') : notice ? hitNotices[notice]() : tr(...messages[effect])
+        this.effect.textContent=canBlock ? tr('Block now!','Verðu þig!') : notice ? hitNotices[notice]() : tr(...messages[effect])
         if(effect==='assist')this.effect.insertAdjacentHTML('afterbegin',sprout)
         if(effect==='hit')this.effect.insertAdjacentHTML('afterbegin',impactIcon)
         if(effect==='block')this.effect.insertAdjacentHTML('afterbegin',powerIcon('shield'))
@@ -685,7 +688,7 @@ export class PowerHud {
     }
     if(hazard){
       const side=incomingSide(threat,player.lateral)
-      const evade=this.simple && threat && !canBlock ? dodgeSide(race,threat,bend) : 0
+      const evade=threat && !canBlock ? dodgeSide(race,threat,bend) : 0
       if(changed || side!==this.side || evade!==this.evade) {
         this.side=side
         this.evade=evade
@@ -695,6 +698,7 @@ export class PowerHud {
       }
       this.placeWarning(race,bumper?undefined:camera)
     }
+    this.answer.show(!hazard ? 0 : canBlock ? 'block' : this.evade as Answer,canBlock ? this.binding?.('item') ?? 'V' : '')
     // A retry restarts the race clock and the event ids.
     if(time<this.confirmAt){this.confirmId=-1;this.confirmAt=-Infinity}
     const hit=active ? latestOwnHit(items) : undefined

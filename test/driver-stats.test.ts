@@ -4,6 +4,7 @@ import test from 'node:test'
 import { Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { splitRivals } from '../src/cup'
+import { castGrid } from '../src/race-cast'
 import { drivers, type DriverId } from '../src/driver-roster'
 import { driverById, readDriver } from '../src/drivers'
 import { LapGhost } from '../src/lap-ghost'
@@ -159,14 +160,16 @@ test('a race resolves the seat driver into its spec and keeps stock physics with
 interface AssistInternals {
   readonly safeSpeed?: Float32Array
   readonly turnSpeed?: Float32Array
-  readonly opponents: readonly { readonly top: number, readonly power: number, readonly nearby?: Float32Array }[]
+  readonly opponents: readonly { readonly top: number, readonly power: number, readonly speeds: Float32Array }[]
 }
 
 test('corner assist and the Rookie family rivals plan from the stock build for every driver', () => {
+  // Who starts depends on who drives, so give everybody the same eleven.
+  const grid = castGrid({ humans: ['aron'], rides: [cx30], tracks: [brekka.id] })
   const plan = (id: DriverId) => {
-    const race = new Race(brekka, cx30, makeTune(cx30), false, 'rookie', 0, true, undefined, undefined, false, localGridSize, id)
+    const race = new Race(brekka, cx30, makeTune(cx30), false, 'rookie', 0, true, grid, undefined, false, localGridSize, id)
     const r = race as unknown as AssistInternals
-    return { safe: r.safeSpeed, turn: r.turnSpeed, rivals: r.opponents.map(o => [o.top, o.power, o.nearby]) }
+    return { safe: r.safeSpeed, turn: r.turnSpeed, rivals: r.opponents.map(o => [o.top, o.power, o.speeds]) }
   }
   const aron = plan('aron')
   assert.ok(aron.safe && aron.turn && aron.rivals.length === localGridSize - 1)

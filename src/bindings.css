@@ -74,6 +74,14 @@
   border-top:2px solid #7ca1af; padding:clamp(13px,2vw,32px);
   gap:clamp(10px,1.9vh,26px); justify-content:space-between;
 }
+/* Aron stands behind the panel and holds on to its edge. */
+.io-telemetry {position:relative}
+.io-boy {position:absolute;left:4%;bottom:100%;width:min(46%,18vh);aspect-ratio:240/197;clip-path:inset(-60% -30% 0)}
+.io-boy svg {
+  position:absolute;left:0;top:0;width:100%;height:auto;transform-origin:50% 84%;
+  transform:translate(calc(var(--lean,0)*6%),calc(var(--duck,0)*47%)) rotate(calc(var(--lean,0)*13deg));transition:transform .09s ease-out;
+}
+.io-mitts {position:absolute;z-index:1;left:calc(4% + min(46%,18vh)/2);width:min(54%,21vh);bottom:calc(100% - .55em);transform:translateX(-50%)}
 .io-mark {white-space:nowrap}
 .io-gauge {
   display:flex; flex-direction:column; justify-content:center; align-items:center;
@@ -105,6 +113,7 @@
   .io-gauge svg {width:min(95%,29vh)}
   .io-bottom {padding-top:.6em}
 }
+@media(max-width:880px),(max-height:560px) {.io-boy,.io-mitts {display:none}}
 @media(max-width:880px) {
   .io-screen {padding:18px 3vw}
   .io-layout {grid-template-columns:minmax(0,1fr) 190px; gap:16px}

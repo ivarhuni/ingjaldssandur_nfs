@@ -3,10 +3,13 @@
   position:relative;height:82%;margin-left:-.38em;filter:drop-shadow(0 .055em .055em #010e20);
   transform-origin:center bottom;transition:transform .19s ease-out;
 }
-:is(.launch,.event-menu) .menu-picture>svg {width:1.45em;height:1.45em;overflow:visible}
+:is(.launch,.event-menu) .menu-picture>:is(svg,img) {width:1.45em;height:1.45em;overflow:visible}
 .launch .menu-picture>b {position:absolute;bottom:0;left:-.25em}
-.launch .menu-picture>b+b {left:.52em}
+.launch .menu-picture>b+b {left:.68em}
 .launch .menu-picture>b svg {display:block;width:1.46em;height:1.57em}
+/* Aron comes up to his grandfather's chin here, not to his forehead. */
+.launch .menu-picture>b:first-child:not(:only-child) {bottom:.16em}
+.launch .menu-picture>b+b svg {width:1.24em;height:1.33em}
 :is(.launch,.event-menu) .action:focus .menu-picture {transform:translateY(-3%) scale(1.06)}
 :is(.launch,.event-menu) .action:focus .gear {transform-origin:30px 30px;animation:menu-tick 6s linear infinite}
 :is(.launch,.event-menu) .action:focus .tick {transform-origin:30px 33px;animation:menu-tick 2.4s steps(12) infinite}

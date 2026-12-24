@@ -58,7 +58,9 @@ export class Lights {
           float depth=max(0.,-p.z);
           float wave=sin(clock*1.9+lamp.z);
           float warm=smoothstep(lamp.y,lamp.y+.18,power);
-          level=(1.-smoothstep(125.,300.,depth))*warm*(.91+.09*wave);
+          // One that is about to brush the lens goes dark instead of filling the picture.
+          float brush=smoothstep(.8,5.5,depth);
+          level=(1.-smoothstep(125.,300.,depth))*warm*(.91+.09*wave)*brush;
           float radius=lamp.x*(.93+.07*wave)+min(.46,depth*.004);
           p.xy+=position.xy*radius;
           p.z+=min(.074,lamp.x*.105);

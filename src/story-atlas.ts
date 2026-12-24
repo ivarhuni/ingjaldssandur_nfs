@@ -35,7 +35,7 @@ function places():Record<AtlasId,Place> {
     christmas:[tr('Christmas Lights','Jólaljós'),'Hraun',tr('Light up the valley.','Kveiktu á jólaljósunum í dalnum.')],
     roadworks:[tr('Road crew','Vegavinna'),'Brekka',tr('Fix Road 624 with six machines.','Gerðu við veg 624 með sex vinnuvélum.')],
     shepherd:[tr('Drone shepherds','Smalað með dróna'),'Brekka',tr('Guide the sheep into the pen.','Rektu kindurnar í réttina.')],
-    fishing:[tr('Fishing','Veiðiferð'),'Áin',tr('Follow the fish with your float.','Fylgdu fiskinum með flotinu.')],
+    fishing:[tr('Fishing','Veiðiferð'),'Áin',tr('Follow the fish with your float.','Fylgdu fiskinum með flotholtinu.')],
     birds:[tr('Bird photography','Fuglamyndir'),'Sæbólsvík',tr('Photograph the birds on the shore.','Taktu myndir af fuglunum í fjörunni.')],
     kubb:[tr('Kubb Cup','Kubbmótið'),'Samkomuhúsið',tr('Knock down the king last.','Felldu kónginn síðast.')],
     bakery:[tr('Bread at Ástún','Brauðbakstur í Ástúni'),'Ástún',tr('Mix the dough and bake together.','Hrærið deigið og bakið saman.')],
@@ -44,7 +44,7 @@ function places():Record<AtlasId,Place> {
     sled:[tr('Snowmobile','Snjósleði'),'Sandsheiði',tr('Follow the star trail.','Fylgdu stjörnuslóðinni.')],
     heli:[tr('Helicopter rescue','Þyrlubjörgun'),strip,tr('Fetch Gummi’s wheel and rescue Kolla’s lamb.','Sæktu hjólið hans Gumma og bjargaðu lambinu hennar Kollu.')],
     plane:[tr('Air mail','Flugpóstur'),strip,tr('Deliver mail to the farms.','Fljúgðu með póst á bæina.')],
-    haywing:[tr('Hay wings','Heyflug'),strip,tr('Catch the updrafts and paint the sky.','Gríptu uppstreymið og skreyttu himininn.')],
+    haywing:[tr('Hay wings','Heyflug'),strip,tr('Catch the updrafts and paint the sky.','Náðu uppstreyminu og skreyttu himininn.')],
     plough:[tr('Lights at Sæból','Ljósin á Sæbóli'),'Sæból',tr('Plough the road so Bettý can light up.','Ryðjið veginn svo Bettý geti kveikt ljósin.')],
   }
 }

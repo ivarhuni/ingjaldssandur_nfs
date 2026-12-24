@@ -2,6 +2,7 @@ import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { farmGrain } from './farm-grain'
 import type { FarmKit, Frame } from './farm-kit'
+import { buildingModel, standBarn } from './farm-stand'
 import type { SkyLight } from './sky'
 
 type Site = 'astun' | 'hraun'
@@ -158,6 +159,7 @@ function endBay(end: Frame, skin: Skin, w: number, h: number) {
 // The low, broad red barn runs east–west. The adjoining, taller cross-wing
 // has its own mapped north–south footprint, with paler sheets to the west.
 export function barn(p: Frame, w: number, d: number, h: number, site: Site) {
+  if (standBarn(p, buildingModel(site + 'Barn', w, d), w, d, w < 10 && site === 'hraun' ? [1.4, d / 2 + 2, 6, 6, .18] : [1.6, d / 2 + 2.2, 6.4, 6, .2])) return
   const astun = site === 'astun'
   const wing = !astun && w < 10
   const main = !astun && !wing

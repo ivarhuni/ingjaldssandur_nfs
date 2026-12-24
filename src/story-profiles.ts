@@ -56,18 +56,18 @@ export type StoryCaps = {
 // own rebuild.
 type StoryProfile = {chassis:boolean,handling:HandlingId,kickers:readonly Kicker[],caps:StoryCaps}
 const profile=(handling:HandlingId,caps:StoryCaps,chassis=false):StoryProfile=>({chassis,handling,kickers:[],caps})
-const field={guided:5.6,hand:8.9}
+const field={guided:4.5,hand:6.5}
 export const storyProfiles:Record<StoryId,StoryProfile> = {
-  sheep:profile('car',{guided:9.2,hand:12.8,turn:5.5}),
-  mow:profile('tractor',{guided:12.1,hand:16.1,turn:4.8,work:field}),
-  rake:profile('tractor',{guided:12.1,hand:16.1,turn:4.8,work:field}),
-  bale:profile('tractor',{guided:14.2,hand:19,turn:5.7,load:8.5}),
-  wrap:profile('tractor',{guided:12.9,hand:17.2,turn:5.2,load:7.7}),
-  rubbish:profile('rover',{guided:12.9,hand:17.1,turn:5.1},true),
-  feed:profile('tractor',{guided:12.1,hand:16.1,turn:4.8}),
-  bonfire:profile('car',{guided:14.3,hand:19.1,turn:5.7}),
-  snowmobile:profile('sled',{guided:20.8,hand:27,turn:6.2},true),
-  rally:profile('car',{guided:42.2,hand:42.2,turn:5.5,crossing:14.7}),
+  sheep:profile('car',{guided:6.5,hand:9,turn:5.5}),
+  mow:profile('tractor',{guided:7,hand:10,turn:4.8,work:field}),
+  rake:profile('tractor',{guided:7,hand:10,turn:4.8,work:field}),
+  bale:profile('tractor',{guided:7,hand:10,turn:5.7,load:4}),
+  wrap:profile('tractor',{guided:7,hand:10,turn:5.2,load:4}),
+  rubbish:profile('rover',{guided:8,hand:11,turn:5.1},true),
+  feed:profile('tractor',{guided:6,hand:9,turn:4.8}),
+  bonfire:profile('car',{guided:7,hand:10,turn:5.7}),
+  snowmobile:profile('sled',{guided:14,hand:20,turn:6.2},true),
+  rally:profile('car',{guided:33.3,hand:33.3,turn:5.5,crossing:14.7}),
 }
 
 // Full throttle on the car's stock spec, in m/s: the speed a story body

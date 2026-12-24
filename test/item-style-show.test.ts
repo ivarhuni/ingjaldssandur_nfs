@@ -21,7 +21,7 @@ test('a saved profile teaches each gesture three times, independent of language 
   assert.equal(readProfile('{"itemHints":16384}').itemHints,undefined)
 })
 
-test('a banked bike carries a swinging hitch, six wake marks and a glove in bounded view pools',()=>{
+test('a banked bike tows on a real chain, wears six wake marks, and catches with a whole glove over a ring on the gravel',()=>{
   const fx=new StyleFx(1), car=new Group(), leader=new Group(), state=new SeatItems()
   car.rotation.z=.43
   leader.position.z=-15
@@ -29,20 +29,21 @@ test('a banked bike carries a swinging hitch, six wake marks and a glove in boun
   state.trail=true
   state.sog=.8
   fx.car(car,panniers,state,leader,undefined,.4,[],0,1)
-  const links=fx.root.getObjectByName('Chain links and catch rings') as InstancedMesh
-  const marks=fx.root.getObjectByName('Gloves and wake streaks') as InstancedMesh
-  assert.equal(links.count,3)
+  const pool=(name:string)=>fx.root.getObjectByName(name) as InstancedMesh
+  const links=pool('Tow chain'), marks=pool('Wake streaks'), ring=pool('Catch ring on the gravel')
+  assert.equal(links.count,8)
   assert.ok(marks.count>=6)
   assert.ok(links.instanceMatrix.array.every(Number.isFinite))
   fx.begin()
   state.trail=false
   fx.car(car,panniers,state,undefined,{ready:false,eta:1.2},.2,[],0,1)
-  const amber=links.instanceMatrix.array[0]
+  const amber=ring.instanceMatrix.array[0]
+  assert.ok(ring.count===1 && ring.instanceMatrix.array[13]<.2,'it lies on the road')
   fx.begin()
   fx.car(car,panniers,state,undefined,{ready:true,eta:.25},.2,[{kind:'style',tags:styleTag.catch,id:1,racer:0,item:'homing',age:.1,distance:100,lateral:0}],0,1)
-  assert.equal(links.count,1)
-  assert.ok(links.instanceMatrix.array[0]<amber,'the ring closes as the shot approaches')
-  assert.equal(marks.count,9)
+  assert.equal(ring.count,1)
+  assert.ok(ring.instanceMatrix.array[0]<amber,'the ring closes as the shot approaches')
+  assert.deepEqual([pool('Catching glove').count,pool('Catching glove fingers').count],[1,5])
   fx.begin();fx.end(false)
   assert.equal(fx.root.visible,false)
 })
@@ -59,8 +60,10 @@ test('the mine hangs beyond the bumper, with a visible length of chain before th
     assert.equal(mine.count,1)
     const [,h,tail]=fit.tail, pose=mine.instanceMatrix.array
     assert.ok(pose[13]>h && pose[14]>.8+tail && pose[14]<3.8)
-    const links=fx.root.getObjectByName('Chain links and catch rings') as InstancedMesh
-    assert.equal(links.count,3)
-    assert.ok(links.instanceMatrix.array[14]<pose[14])
+    const links=fx.root.getObjectByName('Tow chain') as InstancedMesh
+    assert.equal(links.count,8)
+    // From the tow eye to the mine without a gap longer than a link.
+    for(let i=1;i<8;i++)assert.ok(links.instanceMatrix.array[16*i+14]-links.instanceMatrix.array[16*i-2]<.25)
+    assert.ok(links.instanceMatrix.array[14]>tail && links.instanceMatrix.array[16*7+14]<pose[14])
   }
 })

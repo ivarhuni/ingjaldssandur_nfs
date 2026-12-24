@@ -18,13 +18,18 @@ import { makeRain } from './rain'
 import { rainLight } from './rain-light'
 import { applyRainFinish } from './rain-paint'
 import { fitRoadContact } from './road-contact'
-import { applyReaction } from './reaction-pose'
+import { applyReaction, pressCar } from './reaction-pose'
+import { elfSize } from './item-elf'
+import { running } from './item-seam'
+import { HitLens } from './item-hit-lens'
 import { makeSpray } from './spray'
 import { isRacingTrack, makeTrackFrame } from './tracks'
 import { TrackPowers } from './track-powers'
+import { trickRise } from './trick-pose'
+import { TrickSigns } from './trick-signs'
 import { makeVehicle } from './vehicle'
 import { dressSagaCar } from './saga-dress'
-import { aimHeadlights } from './vehicle-light'
+import { aimHeadlights, lampPower } from './vehicle-light'
 import type { FieldContext, FieldMode } from './field'
 import { withLanPlate, type LanRace } from './lan'
 import type { SceneState } from './replay'
@@ -81,9 +86,11 @@ export class NetworkCircuit implements FieldMode {
   private readonly camera = new PerspectiveCamera(59,1,.11,6500)
   private readonly rain?:ReturnType<typeof makeRain>
   private readonly stunts:ReturnType<typeof stuntCourse>
+  private readonly signs?:TrickSigns
   private readonly jump=makeJumpPose()
   private readonly ride=makeRide()
   private readonly lens=makeLens()
+  private readonly hitLens=new HitLens()
   private readonly local = makeTrackFrame()
   private readonly rival = makeTrackFrame()
   private readonly ahead = makeTrackFrame()
@@ -123,7 +130,7 @@ export class NetworkCircuit implements FieldMode {
       return vehicle
     })
     if(ctx.light!=='day') {
-      const lamp=()=>new SpotLight(0xe1f4ff,ctx.light==='aurora'?28:20,52,.47,.82,1.42)
+      const lamp=()=>new SpotLight(0xe1f4ff,lampPower[ctx.light],52,.47,.82,1.42)
       this.beams=[lamp(),lamp()]
       for(const beam of this.beams) ctx.root.add(beam,beam.target)
     }
@@ -134,9 +141,13 @@ export class NetworkCircuit implements FieldMode {
     this.wakes=[]
     for(let i=0;i<selected.length;i+=4) this.wakes.push(wake(ctx,view,this.models,i))
     this.powers=new TrackPowers(ctx.track,ctx.light,ctx.winter)
-    this.powers.bindCars(this.models.map(({root},i)=>({root,id:view.racers[i].car.id})))
+    this.powers.bindCars(this.models.map(({root,lamps},i)=>({root,id:view.racers[i].car.id,paint:lamps.paint,body:lamps.frame,halfWidth:view.racers[i].halfWidth,halfLength:view.racers[i].halfLength})))
     this.stunts=stuntCourse(ctx.track,ctx.light,!!ctx.winter,'forks')
     ctx.root.add(this.powers.root,this.stunts.root)
+    if(view.tricks) {
+      this.signs=new TrickSigns(ctx.track,ctx.light,!!ctx.winter,[{root:this.models[0].root,tall:hasTallCab(view.racers[0].car)}])
+      ctx.root.add(this.signs.root)
+    }
     this.hud=new Hud(ctx.hud,view,{camera:0,tunes:{},motion:ctx.motion},this.camera,
       hint,link.driver)
     this.markers=ctx.hud.querySelectorAll<SVGGElement>('.hud-rival')
@@ -233,7 +244,7 @@ export class NetworkCircuit implements FieldMode {
       model.root.position.addScaledVector(this.up,.013)
       const pool=this.pools[i]
       if(pool)pool.visible=!this.jump.airborne
-      model.root.scale.y=1-(motion?.046*this.jump.compression:0)
+      pressCar(model.root,view.items.states[i]?.reaction,view.items.states[i]?.react,motion,1-(motion?.046*this.jump.compression:0),elfSize(running(view.items.states[i],'elf')))
       this.facing.copy(at.forward).negate()
       model.root.quaternion.setFromRotationMatrix(this.basis.makeBasis(at.right,this.up,this.facing))
       model.root.rotateY(-r.yaw)
@@ -241,13 +252,14 @@ export class NetworkCircuit implements FieldMode {
       if(motion) model.root.position.y+=view.hops[view.order[i]]*.16
       model.update(dt,r.speed,r.steer,r.brake,r.boost,motion,twist,view.countdown>0&&!i?view.rpm:undefined)
     }
-    if(this.beams) aimHeadlights(this.beams,this.models[focus])
+    if(this.beams) aimHeadlights(this.beams,this.models[focus],0,this.models)
     for(const update of this.wakes) update(dt)
     const scene:SceneState=focus===0?view:{player,track,racers:view.racers,countdown:0,time:view.time,impact:0,drifting:false}
     // After finishing, see the cogs and oil warnings of the driver on camera.
     // HUD and engine feedback still belong to the local seat.
     view.items.playerIndex=focus
     this.stunts.update(dt,scene,motion,false,NaN,NaN,hidden)
+    this.signs?.update(dt,scene,undefined,motion)
     this.powers.update(view,scene,motion)
     view.items.playerIndex=0
     chase.update(scene,frame,ahead,dt,motion,tall,false,false)
@@ -268,8 +280,9 @@ export class NetworkCircuit implements FieldMode {
     const lens=this.lens
     lens.here=here; lens.eye=eye; lens.target=target; lens.forward=frame.forward; lens.right=frame.right
     lens.lift=lift; lens.pitch=pitch; lens.raise=lift; lens.bumper=false; lens.rider=false; lens.reach=0
-    lens.split=false; lens.motion=motion
-    const shot=directCamera(track,player.distance,ride,lens)
+    lens.split=false; lens.motion=motion; lens.lateral=player.lateral; lens.rise=trickRise(player.trick,player.distance)
+    const thrown=view.items.states[focus]
+    const shot=directCamera(track,player.distance,ride,lens)+(motion ? this.hitLens.place(dt,thrown?.reaction,thrown?.react ?? 0,this.models[focus].root,frame.position.y+lift,eye,target,frame.forward,frame.right,false,elfSize(running(thrown,'elf'))) : 0)
     // A surface piece's lift is no airtime: it thumps on its cues instead.
     this.shake(dt,scene.impact,loop ? 0 : lift,loop ? 0 : landingLift(ride.spec,lift),player.distance,player.speed,
       motion,eye,target,loop ? .5 : 1,here,

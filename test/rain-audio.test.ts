@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hood, patter, puddles, tinRoof, wipers, wiperSeconds } from '../src/rain-audio'
+import { hood, patter, puddles, RainSound, rainBuffers, tinRoof, wipers, wiperSeconds } from '../src/rain-audio'
+import { racingTracks } from '../src/tracks'
+import type { Race } from '../src/race'
+import { asNode, fakeAudio } from './fake-audio'
 
 const hz = 24000
 
@@ -91,4 +94,28 @@ test('tin rings where a car roof only thuds, and cloth is the dullest', () => {
   assert.ok(ring(tin) > 1.3 * ring(roof), ring(tin) + ' against ' + ring(roof))
   const brightness = (x: Float32Array) => { let high = 0; for (let i = 1; i < x.length; i++) high += (x[i] - x[i - 1]) ** 2; return high / energy(x) }
   assert.ok(brightness(pair(5.23, hood)[0]) < brightness(tin))
+})
+
+test('when the shower has gone over, the roof is quiet and the wipers rest, in the race and on the results', t => {
+  const {ctx, audio, node} = fakeAudio(t), out = node(), before = ctx.nodes.length
+  const rain = new RainSound(audio as unknown as AudioContext, asNode(out) as GainNode, rainBuffers(audio).roof, rainBuffers(audio)), layers = ctx.nodes.slice(before)
+  const race = {player:{distance:100, speed:40, car:{id:'cx30'}}, track:racingTracks[0]} as unknown as Race
+  const loud = () => layers.slice(1).reduce((sum, n) => sum + (n.buffer ? 0 : n.gain.value === 1 ? 0 : n.gain.value), 0)
+  rain.mode('race')
+  rain.update(race)
+  const pouring = loud()
+  assert.ok(pouring > .5)
+  rain.pour = .4
+  ctx.currentTime = 1; rain.update(race)
+  assert.ok(loud() < pouring * .55)
+  rain.pour = 0
+  ctx.currentTime = 2; rain.update(race)
+  assert.ok(loud() < 1e-6, 'still ' + loud())
+  rain.pour = 1
+  ctx.currentTime = 3; rain.update(race)
+  assert.ok(Math.abs(loud() - pouring) < .4 * pouring, 'and it comes back')
+  rain.mode('finish')
+  assert.ok(loud() > .1)
+  rain.pour = 0
+  assert.ok(loud() < 1e-6, 'nobody drives on the results, and it still stops')
 })

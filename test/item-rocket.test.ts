@@ -1,25 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Color, Group, Matrix4, PerspectiveCamera, Quaternion, Vector3, type InstancedMesh, type Mesh } from 'three'
+import { Color, Group, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3, type InstancedBufferGeometry, type InstancedMesh, type Mesh, type ShaderMaterial } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { activateGraphics } from '../src/graphics'
 import { setLanguage } from '../src/i18n'
 import { blastRadius, itemHint, itemName } from '../src/item-core'
 import { itemBehaviours } from '../src/item-behaviours'
 import { rocketBehaviours, rocketShots, rocketTime, homingRange, rocketSpeed } from '../src/item-rocket'
-import { bazookaShow, homingShow, rocketShowCaps, rocketShows, trailLife, trailSpacing, trailTint } from '../src/item-rocket-show'
+import { bazookaShow, homingShow, rocketHaze, rocketShowCaps, rocketShows, rocketThread, trailLife, trailSpacing, trailTint } from '../src/item-rocket-show'
 import type { ShowLayer } from '../src/item-show'
 import { readPowers, validPowers } from '../src/network-powers'
+import { threadRoom } from '../src/smoke-thread'
 import { Race } from '../src/race'
 import { itemTime, practiceItemKinds, RaceItems, type ItemDriver, type ItemEvent, type ItemShot } from '../src/race-items'
 import { TrackPowers } from '../src/track-powers'
+import { withOpenSides } from '../src/open-track'
 import { racingTracks } from '../src/tracks'
 import type { Drive } from '../src/types'
 import { makeVehicle } from '../src/vehicle'
 import { onRoster, onTodaysDeck } from './item-roster'
 
 const dt=1/120
-const brekka=racingTracks.find(t=>t.id==='brekka')!
+const brekka=withOpenSides(racingTracks.find(t=>t.id==='brekka')!,false)
 const go:Drive={steer:0,throttle:1,brake:0,boost:false,shiftUp:false,shiftDown:false,handbrake:false,clutch:0,reset:false}
 const press:Drive={...go,item:true}
 type Car=ItemDriver & {steer:number}
@@ -289,10 +291,79 @@ const pools=(fx:TrackPowers)=>{
   return {rocket,seeker,puffs}
 }
 
-test('rocket trails stay within 192 puffs, one per 2.5 m on High and 5 m below, living 0.8 s',t=>{
+// With High shading the trail and the flames have a volume (smoke-balls.ts,
+// flames.ts). With High particles as well the trail is one thread of smoke
+// instead of puffs (smoke-thread.ts): that is High itself.
+const tiers={balls:{quality:'high',graphics:{particles:'medium'}},medium:{quality:'medium'},low:{quality:'low'},high:{quality:'high'}} as const
+const listed=(fx:TrackPowers,name:string)=>{
+  const mesh=fx.root.getObjectByName(name) as Mesh<InstancedBufferGeometry> | undefined
+  return mesh && {count:mesh.visible ? mesh.geometry.instanceCount : 0,at:mesh.geometry.getAttribute('spot')}
+}
+// Every puff of the trail: where it is and how big.
+function eachPuff(fx:TrackPowers, visit:(at:Vector3,radius:number)=>void) {
+  const haze=listed(fx,'Item smoke and fire'), spot=new Vector3(), size=new Vector3(), turn=new Quaternion(), m=new Matrix4()
+  if(haze)for(let i=0;i<haze.count;i++)visit(spot.fromBufferAttribute(haze.at,i),haze.at.getW(i))
+  const {puffs}=pools(fx)
+  for(let i=0;i<puffs.count;i++){
+    m.fromArray(puffs.instanceMatrix.array,i*16).decompose(spot,turn,size)
+    visit(spot,Math.max(size.x,size.y,size.z))
+  }
+}
+
+// Every length of a thread that still hangs there: its ends, half its width and how much of its life is left.
+function eachLength(fx:TrackPowers, visit:(older:Vector3,newer:Vector3,radius:number,left:number)=>void) {
+  const mesh=fx.root.getObjectByName('Item smoke threads') as Mesh<InstancedBufferGeometry,ShaderMaterial>
+  if(!mesh.visible)return
+  const {older,newer,form}=mesh.geometry.attributes, now=mesh.material.uniforms.seconds.value as number, a=new Vector3(), b=new Vector3()
+  for(let i=0;i<mesh.geometry.instanceCount;i++){
+    const age=now-newer.getW(i), left=1-age/form.getZ(i)
+    if(age>=0 && left>0)visit(a.fromBufferAttribute(older,i),b.fromBufferAttribute(newer,i),form.getX(i)+form.getY(i)*Math.sqrt(now-older.getW(i)),left)
+  }
+}
+const lengths=(fx:TrackPowers)=>{let n=0;eachLength(fx,()=>n++);return n}
+
+test('on High every rocket leaves one thread of smoke behind its flame, which hangs for 1.7 s and never takes more than its room',t=>{
   t.after(()=>activateGraphics({quality:'low'}))
-  for(const quality of ['high','medium','low'] as const){
-    activateGraphics({quality})
+  activateGraphics(tiers.high)
+  scene((fx,race)=>{
+    const at=race.player.distance, shots=race.items.shots as ItemShot[], fly=(frames:number)=>{
+      for(let f=0;f<frames;f++){
+        race.time+=1/60
+        // Nobody sees further than 182 m, so the player follows them.
+        race.player.distance+=36/60
+        for(const s of shots)s.distance+=s.speed/60
+        fx.update(race,race,true)
+      }
+    }
+    shots.push(shot(rocketShots.bazooka,0,at+20,{id:900}))
+    fly(120)
+    // At this speed a step is longer than a length has to be.
+    const step=Math.max(rocketThread.straight,shots[0].speed/60), expected=shots[0].speed*rocketThread.life/step
+    assert.ok(Math.abs(lengths(fx)-expected)<=2,lengths(fx)+' vs '+expected)
+    let end:Vector3|undefined
+    eachLength(fx,(older,newer)=>{
+      assert.ok(older.distanceTo(newer)<step*1.5)
+      if(end)assert.ok(end.distanceTo(older)<1e-4,'each begins where the last one ended')
+      end=newer.clone()
+    })
+    const {rocket,seeker,puffs}=pools(fx)
+    assert.deepEqual([listed(fx,'Item flames')!.count,rocket.count,seeker.count,puffs.count,listed(fx,'Item smoke and fire')!.count],[1,1,0,0,0])
+    shots.length=0
+    fly(105)
+    assert.equal(lengths(fx),0,'and then the air is clear')
+    for(let i=0;i<24;i++)shots.push(shot(i%2 ? rocketShots.homing : rocketShots.bazooka,i%3,race.player.distance+20+i*4,
+      {id:100+i,lateral:(i%5)-2,target:-1,life:i%2 ? rocketTime.homingLife-1 : rocketTime.life-.5}))
+    fly(90)
+    const mesh=fx.root.getObjectByName('Item smoke threads') as Mesh<InstancedBufferGeometry>
+    assert.ok(lengths(fx)>1500 && lengths(fx)<=mesh.geometry.getAttribute('form').count,String(lengths(fx)))
+  })
+})
+
+test('rocket trails stay within their pool, one puff per 1.5 m of smoke with a volume and 5 m without, living 1.25 and 0.8 s',t=>{
+  t.after(()=>activateGraphics({quality:'low'}))
+  for(const quality of ['balls','medium','low'] as const){
+    activateGraphics(tiers[quality])
+    const cap=quality==='balls' ? rocketHaze.trail : rocketShowCaps.trail
     scene((fx,race)=>{
       const at=race.player.distance
       const shots=race.items.shots as ItemShot[]
@@ -305,23 +376,25 @@ test('rocket trails stay within 192 puffs, one per 2.5 m on High and 5 m below, 
         fx.update(race,race,true)
         const {rocket,seeker,puffs}=pools(fx)
         assert.ok(rocket.count<=rocketShowCaps.rockets && seeker.count<=rocketShowCaps.seekers)
-        // Two flame puffs ride on each rocket; the rest is trail.
-        const trail=puffs.count-2*(rocket.count+seeker.count)
-        assert.ok(trail<=rocketShowCaps.trail,String(trail))
+        // One flame of its own on High, two flame puffs below; the rest is trail.
+        const haze=listed(fx,'Item smoke and fire')
+        if(haze)assert.deepEqual([listed(fx,'Item flames')!.count,puffs.count],[rocket.count+seeker.count,0])
+        const trail=haze ? haze.count : puffs.count-2*(rocket.count+seeker.count)
+        assert.ok(trail<=cap,String(trail))
         most=Math.max(most,trail)
       }
-      assert.ok(most>=(quality==='high' ? 150 : 75),quality+' '+most)
-      // One rocket alone: one puff per spacing over its last 0.8 s.
+      assert.ok(most>=(quality==='balls' ? 280 : 75),quality+' '+most)
+      // One rocket alone: one puff per spacing over the last of its flight.
       shots.length=0
       for(let f=0;f<60;f++){race.time+=1/60;fx.update(race,race,true)}
       shots.push(shot(rocketShots.bazooka,0,at+20,{id:900}))
-      for(let f=0;f<60;f++){
+      for(let f=0;f<78;f++){
         race.time+=1/60
         shots[0].distance+=shots[0].speed/60
         fx.update(race,race,true)
       }
-      const trail=pools(fx).puffs.count-2
-      const expected=shots[0].speed*trailLife/(quality==='high' ? trailSpacing.high : trailSpacing.lower)
+      const trail=listed(fx,'Item smoke and fire')?.count ?? pools(fx).puffs.count-2
+      const expected=quality==='balls' ? shots[0].speed*rocketHaze.life/rocketHaze.spacing : shots[0].speed*trailLife/trailSpacing.lower
       assert.ok(Math.abs(trail-expected)<=2,quality+' '+trail+' vs '+expected)
     })
   }
@@ -349,12 +422,15 @@ test('the rocket show pops a harmless end of life, flashes the muzzle and racks 
   assert.ok(holder.visible && mount.visible)
   const rounds=(mount as Group).getObjectsByProperty('name','Straight rocket') as Mesh[]
   assert.equal(rounds.filter(r=>r.visible).length,2)
-  // The homing mount shows its rocket while held.
+  // The homing mount shows its rocket while held, once the one before it has folded away.
   Object.assign(race.items.states[1],{held:'homing',charges:0})
-  race.time+=1/60
-  fx.update(race,race,true)
   const seeker=holder.children.find(n=>n.name==='homing mount')!
-  assert.ok(seeker.visible)
+  let frames=0
+  for(;frames<60 && !seeker.visible;frames++){
+    race.time+=1/60
+    fx.update(race,race,true)
+  }
+  assert.ok(seeker.visible && frames<45,'the next machine is up after '+frames+' frames')
   assert.ok((seeker.getObjectByName('Glass-eye rocket') as Mesh).visible)
 }))
 
@@ -391,7 +467,7 @@ test('a plain car in the back window leaves a bot\'s 35 % chance at an assisted 
 
 test('a rocket fired from the verge flies at least 20 m, and a burst at the shooter\'s nose is the shooter\'s',()=>rockets(()=>{
   for(const id of ['brekka','saebol','airport']){
-    const track=racingTracks.find(t=>t.id===id)!
+    const track=withOpenSides(racingTracks.find(t=>t.id===id)!,false)
     const at=600
     const chassis=new Race(track,cars[0],makeTune(cars[0]),false,'rookie').player
     chassis.distance=at
@@ -443,6 +519,30 @@ function showLayer() {
   const puffs=(root.getObjectByName('Rockets')!.children as InstancedMesh[])[2]
   return {layer,puffs}
 }
+test('a hunted car wears its warning on the road: one ring round it that closes with the rocket',()=>{
+  const {layer}=showLayer(), locks=layer.root.getObjectByName('Lock rings on the road') as InstancedMesh
+  const basis=new Quaternion(), normal=new Vector3(0,1,0), size=new Vector3(), spot=new Vector3(), turn=new Quaternion(), m=new Matrix4()
+  const car=new Group()
+  car.position.set(3,2,-100)
+  const look=(gaps:number[], extra={})=>{
+    const view={seat:0,own:false,time:1,prime:false,motion:true,layer,gap:20,basis,normal}
+    bazookaShow.frame!({...view,origin:car.position} as never)
+    for(const gap of gaps)homingShow.projectile!({...shot(rocketShots.homing,0,100-gap),id:gap,target:2,life:4},{...view,origin:new Vector3(3,1,-100+gap)} as never)
+    const seen={seat:0,index:2,own:false,prime:false,motion:true,hidden:false,time:1,speed:30,root:car,fit:{height:1.4,z:.2,halfSpan:.64,tail:[0,.3,2.8]},layer,...extra}
+    homingShow.car!({} as never,seen as never)
+    if(!locks.count)return 0
+    m.fromArray(locks.instanceMatrix.array).decompose(spot,turn,size)
+    assert.ok(Math.abs(spot.x-3)<1e-6 && spot.y>2 && spot.y<2.12,'it lies on the road under the car')
+    return size.z
+  }
+  look([80])
+  const far=look([80]), near=look([80,12]), shut=look([1])
+  assert.equal(locks.count,1)
+  assert.ok(far>near && near>shut && shut>2.5 && shut<3.4,[far,near,shut].join(' '))
+  assert.equal(look([]),0)
+  assert.equal(look([40],{index:1}),0)
+  assert.equal(look([40],{hidden:true}),0)
+})
 test('in split screen each seat\'s rocket trail keeps that seat\'s colour in both views',()=>{
   const {layer,puffs}=showLayer()
   const at=new Vector3(), basis=new Quaternion(), normal=new Vector3(0,1,0)
@@ -490,7 +590,12 @@ test('in split screen each seat\'s rocket trail keeps that seat\'s colour in bot
 // chase cameras at speed, and the bumper view at the nose.
 const lenses={chase:{back:6.55-.77,height:2.68-.59,fov:61,bumper:false},
   wide:{back:10.3-.38*.77,height:4.16-.38*.59,fov:61,bumper:false},bumper:{back:-1.73,height:1.2,fov:70,bumper:true}} as const
-test('no trail puff or flame comes within 6.5 m of the chase eye or stands over 35 % of the view',()=>{
+for(const quality of ['low','balls','high'] as const)test('no trail puff or flame comes near the chase eye or fills the view on '+quality,t=>{
+  t.after(()=>activateGraphics({quality:'low'}))
+  activateGraphics(tiers[quality])
+  // Smoke with a volume is soft and thin at its rim and may come a little closer.
+  // A thread stays where it was laid, and opens before the lens gets there.
+  const [clear,tall]=quality==='high' ? [0,.35] : quality==='balls' ? [5.6,.45] : [6.5,.35]
   for(const [name,lens] of Object.entries(lenses))scene((fx,race)=>{
     const roots=race.racers.map(r=>{
       const root=makeVehicle(r.car,makeTune(r.car)).root
@@ -500,7 +605,7 @@ test('no trail puff or flame comes within 6.5 m of the chase eye or stands over 
     fx.bindCars(roots.map((root,i)=>({root,id:race.racers[i].car.id})))
     const me=race.items.playerIndex, rival=me ? 0 : 1
     const player=race.player, frame=brekka.at(0)
-    const eye=new Vector3(), look=new Vector3(), spot=new Vector3(), size=new Vector3(), turn=new Quaternion(), m=new Matrix4()
+    const eye=new Vector3(), look=new Vector3(), m=new Matrix4()
     const shots=race.items.shots as ItemShot[]
     player.speed=34
     let id=500, nearest=Infinity, tallest=0, drawn=0
@@ -523,15 +628,19 @@ test('no trail puff or flame comes within 6.5 m of the chase eye or stands over 
       eye.y+=lens.height
       look.copy(frame.position).addScaledVector(frame.forward,lens.bumper ? 29 : 12).sub(eye).normalize()
       fx.update(race,race,true,false,lens.bumper)
-      const {puffs}=pools(fx)
-      for(let i=0;i<puffs.count;i++){
-        m.fromArray(puffs.instanceMatrix.array,i*16).decompose(spot,turn,size)
-        const radius=Math.max(size.x,size.y,size.z)
+      if(quality==='high')eachLength(fx,(older,newer,radius,left)=>{
+        for(const spot of [older,newer]){
+          const depth=spot.sub(eye).dot(look)
+          if(depth>.05)tallest=Math.max(tallest,radius/(depth*Math.tan(lens.fov*Math.PI/360))*left*MathUtils.smoothstep(depth,...threadRoom))
+          drawn++
+        }
+      })
+      eachPuff(fx,(spot,radius)=>{
         nearest=Math.min(nearest,spot.distanceTo(eye)-radius)
         const depth=spot.sub(eye).dot(look)
         if(depth>.05)tallest=Math.max(tallest,radius/(depth*Math.tan(lens.fov*Math.PI/360)))
         drawn++
-      }
+      })
       player.distance+=player.speed/60
       for(let i=shots.length-1;i>=0;i--){
         const s=shots[i]
@@ -542,8 +651,8 @@ test('no trail puff or flame comes within 6.5 m of the chase eye or stands over 
     }
     console.log('lens',name,{nearest:+nearest.toFixed(2),tallest:+tallest.toFixed(3),drawn})
     assert.ok(drawn>500,name+' '+drawn)
-    assert.ok(nearest>=6.5,name+' nearest '+nearest.toFixed(2))
-    assert.ok(tallest<=.35,name+' tallest '+tallest.toFixed(3))
+    assert.ok(nearest>=clear,name+' nearest '+nearest.toFixed(2))
+    assert.ok(tallest<=tall,name+' tallest '+tallest.toFixed(3))
   })
 })
 

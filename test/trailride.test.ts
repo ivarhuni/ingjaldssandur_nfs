@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type {Mesh} from 'three'
+import {Vector2,type Mesh} from 'three'
 import {makeTrailVehicle} from '../src/trail-vehicles'
 import {cars,makeTune} from '../src/cars'
+import {linePlaces} from '../src/farm-line'
+import {Shrubs} from '../src/shrubs'
 import {road624} from '../src/road-624'
 import {terrainFor} from '../src/terrain-height'
 import {TrailDrive,readTrail,trailRoutes,type TrailKind} from '../src/trailride-drive'
@@ -44,69 +46,101 @@ test('all three expeditions take open paths and keep manual free steering',()=>{
   }
 })
 
-test('a young driver can hold the accelerator while a helper catches every prize',()=>{
+test('a young driver who only holds the pedal gets from the first second to the end',()=>{
   const samples=[[10,'turbo',true],[30,'street',false],[120,'rally',false]] as const
   for(const kind of kinds)for(const [hz,kit,boost] of samples) {
-    const record=store(),play=start(kind,kit,record)
-    let last=false,air=0,hauls=0
-    for(let i=0;i<360*hz && play.phase==='drive';i++){
-      const ready=play.ready||play.bolt>=0
-      const item=ready&&!last
-      last=ready
-      play.update(1/hz,{...gas,boost,item})
-      assert.equal(play.run.recovered,false,kind+' recovered at '+play.cursor)
-      if(item&&play.winch)hauls++
+    const record=store(),play=new TrailDrive(kind,ride,{...makeTune(ride),kit},false,record)
+    let air=0,clock=0
+    for(;clock<400*hz && play.phase!=='outro';clock++){
+      play.update(1/hz,{...gas,boost})
+      if(play.phase==='drive'&&play.time>.1)assert.equal(play.run.recovered,false,kind+' recovered at '+play.cursor)
       air=Math.max(air,play.altitude)
     }
     assert.equal(play.phase,'outro',kind+' '+hz+' stalled at '+play.cursor)
-    assert.equal(play.score,play.route.stops.length*3)
+    assert.ok(clock/hz<(kind==='quad'?260:300),kind+' took '+clock/hz)
+    assert.equal(play.score,play.route.stops.length)
     assert.equal(play.run.speed,0)
-    assert.equal(play.caught.size,play.route.bolts.length)
-    if(kind==='six')assert.equal(hauls,3)
-    if(kind==='sled')assert.ok(air>.95)
-    for(let i=0;i<60;i++)play.update(.05,gas)
+    assert.equal(air>.95,kind==='sled')
+    if(kind==='quad')assert.equal(play.run.nitro,0)
+    const wait=kind==='quad'?8:3
+    for(let i=0;i<(wait-.2)*hz;i++)play.update(1/hz,gas)
     assert.equal(play.phase,'outro')
-    assert.equal(play.spark,0)
-    play.advance()
+    for(let i=0;i<.4*hz;i++)play.update(1/hz,gas)
     assert.equal(play.phase,'done')
     assert.deepEqual(readTrail(kind,record),{target:0,score:0,best:play.score})
   }
 })
 
-test('helper bonuses are optional and a single bolt is never awarded twice',()=>{
-  for(const kind of ['quad','sled'] as const){
-    const play=start(kind)
-    for(let i=0;i<360*30&&play.phase==='drive';i++)play.update(1/30,gas)
-    assert.equal(play.phase,'outro')
-    assert.equal(play.score,play.route.stops.length+2)
-    assert.equal(play.caught.size,0)
+test('with no key at all every ride still comes home, slowly',()=>{
+  for(const kind of kinds){
+    const play=new TrailDrive(kind,ride,makeTune(ride),false,store()),none={...gas,throttle:0}
+    let asleep=0,clock=0
+    for(;clock<1500*20&&play.phase!=='done';clock++){
+      play.update(.05,none)
+      if(play.phase==='drive'&&!asleep&&play.run.speed)asleep=play.idle
+    }
+    assert.ok(asleep>=20&&asleep<20.5,kind+' waited '+asleep)
+    assert.equal(play.phase,'done',kind+' stands at '+play.cursor)
   }
-  const play=start('quad')
-  for(let i=0;i<1000&&play.bolt<0;i++)play.update(1/30,gas)
-  const here=play.bolt
-  assert.notEqual(here,-1)
-  play.update(.05,{...gas,item:true})
-  assert.ok(play.caught.has(here))
-  const first=play.charged
-  for(let i=0;i<16;i++)play.update(.05,{...gas,item:true,throttle:0})
-  assert.equal(play.caught.size,1)
-  assert.ok(play.charged<first)
+})
+
+test('the opening waits for its line, a held pedal or a press',()=>{
+  const open=(drive:Drive)=>{
+    const play=new TrailDrive('six',ride,makeTune(ride),false,store())
+    let i=0
+    for(;play.phase==='intro';i++)play.update(.05,drive)
+    return i*.05
+  }
+  assert.ok(Math.abs(open({...gas,throttle:0})-4)<.11)
+  assert.ok(Math.abs(open(gas)-1)<.11)
+  assert.ok(open({...gas,throttle:0,item:true})<.11)
+})
+
+test('the sled hops through every star by itself, and between them as often as once a second',()=>{
+  const play=start('sled')
+  let hops=0,was=0,through=0
+  for(let i=0;i<360*60&&play.phase==='drive';i++){
+    const {target}=play
+    play.update(1/60,gas)
+    if(play.lift&&!was)hops++
+    was=play.lift
+    if(play.target>target&&play.altitude>.8)through++
+  }
+  assert.equal(hops,play.route.stops.length-1)
+  assert.equal(through,play.route.stops.length-1)
+  const free=start('sled')
+  for(let i=0;i<60*4;i++)free.update(1/60,gas)
+  let taps=0;was=0
+  for(let i=0;i<60*4;i++){
+    free.update(1/60,{...gas,item:true})
+    if(free.lift&&!was)taps++
+    was=free.lift
+  }
+  assert.ok(taps>=3&&taps<=4,'hops '+taps)
+})
+
+test('a crawling sled takes its star without a hop',()=>{
+  const play=start('sled')
+  Object.assign(play.run,{x:play.goal.x,z:play.goal.z+8,yaw:0,speed:2})
+  for(let i=0;i<60*8&&!play.target;i++){play.update(1/60,{...gas,throttle:.05});assert.equal(play.lift,0);play.run.speed=Math.min(play.run.speed,3)}
+  assert.equal(play.target,1)
 })
 
 test('a six-wheeler parks to load, saves only delivered pickups and resumes independently',()=>{
   const s=store(),play=start('six','street',s)
   for(let i=0;i<3000&&!play.stopped;i++)play.update(.05,gas)
-  for(let i=0;i<26;i++)play.update(.05,gas)
+  for(let i=0;i<80&&play.run.speed;i++)play.update(.05,gas)
   assert.equal(play.run.speed,0)
   assert.equal(play.target,0)
-  play.update(.05,{...gas,item:true})
-  assert.ok(play.winch)
+  assert.equal(play.winch,0)
+  for(let i=0;i<22&&!play.winch;i++)play.update(.05,gas)
+  assert.ok(play.winch,'it comes aboard after a second, with the pedal still held')
   assert.equal(readTrail('six',s).target,0)
   for(let i=0;i<40;i++)play.update(.05,gas)
   assert.equal(play.target,1)
   const resume=start('six','street',s,true)
   assert.equal(resume.target,1)
-  assert.equal(resume.score,3)
+  assert.equal(resume.score,1)
   assert.equal(resume.run.x,play.route.path[play.route.stops[0]].x)
   assert.equal(readTrail('quad',s).target,0)
   const fresh=start('six','street',s,false)
@@ -120,7 +154,7 @@ test('a boosted manual approach cannot coast out of a pickup during loading',()=
   play.update(.1,{...gas,boost:true,item:true,steer:1})
   for(let i=0;i<15;i++)play.update(.1,gas)
   assert.equal(play.target,1)
-  assert.equal(play.score,3)
+  assert.equal(play.score,1)
 })
 
 test('a damaged or inaccessible checkpoint never blocks a drive',()=>{
@@ -183,4 +217,24 @@ test('a sled jump leaves the old grooves in place and starts fresh tracks at tou
   assert.equal(drawRange.count,18)
   step(5,.1,false)
   assert.ok(!tracks.visible&&!wake.visible)
+})
+
+test('no ride leads into a pole of the power line',()=>{
+  for(const kind of ['quad','six','sled'] as const)for(const {x,z} of linePlaces(road624))
+    for(const p of trailRoutes[kind].path)assert.ok(Math.hypot(x-p.x,z-p.z)>3,kind+' at '+Math.round(p.x)+' '+Math.round(p.z))
+})
+
+test('no bush stands between the lens and the quad or the six-wheeler, and the six comes home clear of the old wall',()=>{
+  const origin={value:new Vector2((road624.lon+23.69)*45400,(66.04-road624.lat)*111500)},shrubs=new Shrubs(road624,{origin},{}),tile=24
+  for(const kind of ['quad','six'] as const) {
+    const {path}=trailRoutes[kind]
+    const squares=new Set(path.flatMap(p=>[-8,8].flatMap(a=>[-8,8].map(b=>Math.floor((p.x+a)/tile)+','+Math.floor((p.z+b)/tile)))))
+    for(const square of squares) {
+      const [i,j]=square.split(',').map(Number)
+      for(const {kind:plant,seats} of shrubs.bed(i,j))if(plant<2)for(let k=0;k<seats.length;k+=4)
+        for(const p of path)assert.ok(Math.hypot(seats[k]-p.x,seats[k+1]-p.z)>4,kind+' at '+Math.round(p.x)+' '+Math.round(p.z))
+    }
+  }
+  // Where the wall of the home field at Ástún ends (farm-life.ts).
+  for(const p of trailRoutes.six.path)assert.ok(Math.hypot(p.x+626.9,p.z+1250.9)>10)
 })

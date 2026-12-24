@@ -18,7 +18,7 @@
 /* --- the two cards --- */
 .launch .home-menu>.action.hero {
   display:grid;align-items:center;
-  grid-template-columns:3.4em minmax(0,1fr) 3.7em;
+  grid-template-columns:3.4em minmax(0,1fr) 1.6em;
   grid-template-rows:auto minmax(0,1fr) auto;
   grid-template-areas:"pic name name" "pic prog live" "pic line live";
   column-gap:.45em;row-gap:.08em;
@@ -36,12 +36,12 @@
   grid-area:pic;align-self:stretch;width:3.4em;height:auto;margin:0;flex:none;
   transform-origin:50% 100%;transform:translateY(-.3em);filter:drop-shadow(0 .1em .08em #010e20d9);
 }
-.launch .hero>.menu-picture>svg {width:3.4em;height:3.4em}
+.launch .hero>.menu-picture>:is(svg,img) {width:3.4em;height:3.4em}
 .launch .hero>.menu-picture>b {left:-.3em;bottom:.05em}
 .launch .hero>.menu-picture>b+b {left:1.15em}
 .launch .hero>.menu-picture>b svg {width:2.3em;height:2.48em}
 .launch .home-menu>.hero:focus>.menu-picture {transform:translateY(-.42em) scale(1.08)}
-.launch .hero-cup:focus>.menu-picture>svg {transform-origin:50% 90%;animation:hero-trophy 1.5s ease-in-out infinite}
+.launch .hero-cup:focus>.menu-picture>:is(svg,img) {transform-origin:50% 90%;animation:hero-trophy 1.5s ease-in-out infinite}
 .launch .home-menu>.hero:not(:focus)>.menu-picture {animation:hero-breathe 3.2s ease-in-out infinite}
 .launch .home-menu>.hero-story:not(:focus)>.menu-picture {animation-delay:-1.6s}
 @keyframes hero-breathe {50% {transform:translateY(-.38em) rotate(-2deg) scale(1.02)}}
@@ -71,50 +71,14 @@
 .launch .hero:focus>.hero-line {color:white}
 .launch .hero:focus>.hero-chip {background:white}
 
-/* The window: the mode, already happening (decision 3.4). Full speed on the
-   focused card, half speed otherwise (paceWindows in src/menu-home.ts). */
-.hero>.hero-live {
-  grid-area:live;align-self:stretch;position:relative;overflow:hidden;min-height:1.6em;margin:.1em 0 .05em;
-  background:linear-gradient(#0c3150,#071c31 74%);
-  clip-path:polygon(.36em 0,100% 0,calc(100% - .36em) 100%,0 100%);
+/* The window: the mode, already happening. It fills the far end of the card and melts into it; the card
+   with the focus runs its films (followFilms in src/course-films.ts), the other shows its picture. */
+.launch .hero>.hero-live {
+  position:absolute;z-index:-1;inset:2px 2px 2px 40%;width:auto;height:auto;margin:0;background:none;transform:skewX(-9deg);
+  -webkit-mask:linear-gradient(90deg,transparent,#000 46%);mask:linear-gradient(90deg,transparent,#000 46%);
 }
-.hero-story>.hero-live {background:linear-gradient(#0e4a66,#0b3048 74%)}
-.hero-live>.hills {
-  position:absolute;inset:auto 0 22% 0;height:58%;background:#143f5e;
-  clip-path:polygon(0 100%,0 64%,8% 62%,13% 30%,30% 27%,36% 60%,51% 62%,57% 12%,77% 9%,84% 56%,100% 58%,100% 100%);
-}
-.hero-story .hills {background:#17566a}
-.hero-live::after {content:"";position:absolute;inset:auto 0 0;height:24%;background:#0a2136;border-top:2px dashed #a5cbe266}
-.hero-story>.hero-live::after {background:#1f6a45;border-top:2px solid #8fdc9a80}
-.launch .hero-live svg {display:block;width:100%;height:100%;overflow:visible}
-.hero-live .lane {position:absolute;inset:0;z-index:1;animation:cup-lane 6s linear infinite}
-.hero-live .lane>b {position:absolute;left:0;bottom:4%;height:40%;aspect-ratio:66/30;display:block}
-/* Three cars race to the flag: they swap places on the way, every 6 s. */
-.hero-live .lane.first {animation-timing-function:cubic-bezier(.45,.05,.55,1)}
-.hero-live .lane.second {animation-timing-function:cubic-bezier(.2,.5,.7,.8)}
-.hero-live .lane.second>b {bottom:16%;height:33%}
-.hero-live .lane.third {animation-timing-function:cubic-bezier(.6,.1,.3,.9)}
-.hero-live .lane.third>b {bottom:27%;height:27%}
-.hero-live .spin {transform-box:fill-box;transform-origin:center;animation:menu-tick .42s linear infinite}
-.hero-live .post {position:absolute;right:9%;bottom:12%;height:80%;aspect-ratio:30/40;z-index:2}
-.hero-live .flutter {transform-box:fill-box;transform-origin:0 50%;animation:hero-flutter 1.1s ease-in-out infinite}
-@keyframes cup-lane {0% {transform:translateX(-45%)} 72% {transform:translateX(58%)} 100% {transform:translateX(112%)}}
-@keyframes hero-flutter {50% {transform:skewY(-9deg) scaleX(.92)}}
-/* The Massey leads the sheep home to Brekka, every 8 s. */
-.hero-live .farm {position:absolute;right:3%;bottom:20%;height:60%;aspect-ratio:60/34}
-.hero-story .lane {animation:story-lane 8s linear infinite}
-.hero-story .lane.massey {animation-delay:-2.2s}
-.hero-story .lane.massey>b {height:60%;aspect-ratio:74/52;bottom:2%}
-.hero-story .massey .spin {animation-duration:1.5s}
-.hero-story .lane.flock>b {height:30%;aspect-ratio:30/24;bottom:4%;animation:hero-hop .52s ease-in-out infinite}
-.hero-story .lane.flock.a {animation-delay:-1.55s}
-.hero-story .lane.flock.b {animation-delay:-1s}
-.hero-story .lane.flock.b>b {animation-delay:-.2s;bottom:10%}
-.hero-story .lane.flock.c {animation-delay:-.45s}
-.hero-story .lane.flock.c>b {animation-delay:-.35s}
-@keyframes story-lane {0% {transform:translateX(-40%);opacity:1} 82% {transform:translateX(52%);opacity:1} 92%,100% {transform:translateX(60%);opacity:0}}
-@keyframes hero-hop {50% {transform:translateY(-24%)}}
-.hero:focus>.hero-live {filter:brightness(1.15) saturate(1.1)}
+.hero>.hero-live>:is(img,video) {transform:skewX(9deg) scale(1.16)}
+.hero:not(:focus)>.hero-live {filter:brightness(.74) saturate(.9)}
 
 /* The car's own button: a click on the bodywork honks (decision 5.3). It is
    placed from the world's --car-* box, outside the focus ring, under the
@@ -133,8 +97,8 @@
   .car-honk {display:none}
 }
 @media (orientation:landscape) and (max-height:500px) {
-  .launch .home-menu>.action.hero {height:3.4em;grid-template-columns:2.6em minmax(0,1fr) 3em}
-  .launch .hero>.menu-picture>svg {width:2.6em;height:2.6em}
+  .launch .home-menu>.action.hero {height:3.4em;grid-template-columns:2.6em minmax(0,1fr) 1.2em}
+  .launch .hero>.menu-picture>:is(svg,img) {width:2.6em;height:2.6em}
   .launch .hero>.menu-picture>b svg {width:1.75em;height:1.9em}
   .launch .hero>.menu-picture>b+b {left:.85em}
   .hero>.hero-name {font-size:1.2em}

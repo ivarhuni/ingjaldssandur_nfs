@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import type { FieldContext } from '../src/field'
-import { RoamDiscoveries, roamFinds } from '../src/roam-discoveries'
+import { miniDocument } from './mini-dom'
+import { RoamDiscoveries, roamFindName, roamFinds } from '../src/roam-discoveries'
 import type { RoamDrive } from '../src/roam-drive'
 import type { RoamRides } from '../src/roam-rides'
 
@@ -14,34 +15,33 @@ registerHooks({
 })
 const {roamPanel}=await import('../src/roam-panel')
 
-test('Motion off awards a treasure without sliding the prize or spinning its slot',t=>{
-  const original=Object.getOwnPropertyDescriptor(globalThis,'document')
-  t.after(()=>{
-    if(original)Object.defineProperty(globalThis,'document',original)
-    else Reflect.deleteProperty(globalThis,'document')
-  })
+test('a treasure shows its picture and its name for three seconds, and its slot fills when the keepsake lands',t=>{
   const treasure=roamFinds.find(f=>f.kind==='treasure')!
-  for(const motion of [false,true,undefined]) {
-    let slides=0,spins=0,found=0
-    const prize={hidden:true,animate(){slides++}}
-    const hud={
-      appendChild(){},
-      querySelector:(s:string)=>s==='.roam-prize'?prize:{style:{}},
-      setAttribute(){},
-    }
-    const document={createElement:()=>hud,createElementNS:()=>({
-      setAttribute(){},hasAttribute:()=>false,
-      toggleAttribute(name:string,on:boolean){if(name==='data-found' && on)found++},
-      classList:{add(name:string){if(name==='just-found')spins++}},
-    })}
-    Object.defineProperty(globalThis,'document',{configurable:true,value:document})
+  for(const motion of [false,true]) {
+    const body=miniDocument(t)
+    Object.assign(document,{createElementNS:(_:string,tag:string)=>document.createElement(tag)})
     const discoveries=new RoamDiscoveries(()=>({getItem:()=>null,setItem(){}}))
-    const ctx={hud,car:{model:'CX-30'},motion} as unknown as FieldContext
-    const panel=roamPanel(ctx,{ride:'car'} as RoamRides,discoveries)
-    const run={x:treasure.x,z:treasure.z,nitro:0,speed:0,recovered:false} as RoamDrive
+    const ctx={hud:body,motion,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
+    const ride={offer:undefined,nearby:undefined} as {offer?:string,nearby?:{id:string}}
+    const panel=roamPanel(ctx,ride as unknown as RoamRides,discoveries)
+    const run={x:treasure.x,z:treasure.z,speed:12,recovered:false} as RoamDrive
+    const prize=body.querySelector('.roam-prize')!,filled=()=>body.querySelectorAll('.roam-collection [data-found]').length
+    const key=()=>body.querySelector('.key-sign.on kbd')?.textContent
     panel.update(.1,run,discoveries.update(.1,run))
-    assert.equal(prize.hidden,false)
-    assert.equal(found,1)
-    assert.deepEqual([slides,spins],motion===false?[0,0]:[1,1])
+    assert.equal(prize.hasAttribute('hidden')||(prize as unknown as {hidden:boolean}).hidden,false)
+    assert.equal(prize.textContent!.trim(),roamFindName(treasure))
+    assert.equal(filled(),motion?0:1)
+    for(let i=0;i<16;i++)panel.update(.1,run)
+    assert.equal(filled(),1)
+    for(let i=0;i<16;i++)panel.update(.1,run)
+    assert.equal((prize as unknown as {hidden:boolean}).hidden,true)
+    // W is gone once it rolls. V comes with a ride beside it, and not at sea.
+    assert.equal(key(),undefined)
+    run.speed=0;ride.offer='quad';ride.nearby={id:'quad'}
+    panel.update(.1,run)
+    assert.equal(key(),'V')
+    panel.update(.1,run,undefined,true)
+    assert.equal(key(),undefined)
+    panel.dispose()
   }
 })

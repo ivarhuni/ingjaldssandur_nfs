@@ -1,10 +1,13 @@
 import * as T from 'three'
 import { AtlasCell, atlasSize, bakeItemAtlas, bakeRamp, itemAtlasSteps, fireCells, rampRows, rampWidth, smokeCells, unit } from './item-atlas'
-import { heatColors, ItemPalette, worldWords } from './item-core'
+import { heatColors, ItemPalette } from './item-core'
 import { blastBudget, type BlastBudget } from './particle-detail'
-import { tr } from './i18n'
 import { advance, drain, type Steps } from './steps'
 import { prizeFragments } from './prize-fragments'
+import { activeGraphics } from './graphics'
+import { aloft } from './aloft'
+import { BlastFilm } from './blast-film'
+import { ItemWreckage } from './item-wreckage'
 
 // The items effects kit (decision §2.7, §5.4). World coordinates in, so a
 // circuit and the arena call the same thing. Fixed pools, nothing created
@@ -21,15 +24,15 @@ export const enum BlastSurface { Dust, Spray, Snow }
 // Layer timings in seconds (§2.7).
 export const blastTime = {
   flash:.05, flashFade:.03, fire:.7, smokeStart:.15, smoke:2.2, surface:.5, sparks:.5, stars:1.2,
-  ring:.35, light:.25, debris:2, scorch:8, scorchFade:2, word:.6, smashLight:.2,
+  ring:.35, light:.25, debris:2, scorch:20, scorchFade:6, smashLight:.2, film:2.8, filmLight:.8, event:4.6,
 } as const
+/** On a person's own car: seconds of fire, and how thick one of three puffs is. Together they cover a third. */
+export const ownBlast = {fire:.3, puff:.13} as const
 // Fill-rate guards (§2.7).
-export const blastGuard = {nearFade:[1.2, 6.5], tallFade:[.35, .55], flashArea:.12, wordHeight:.09, groundLight:8,
-  flashesPerSecond:3, wordReach:60, wordsOnScreen:2, rewind:.25} as const
-export const blastCap = {slots:32, domes:8, words:6, scorches:16, rings:8} as const
+export const blastGuard = {nearFade:[1.2, 6.5], tallFade:[.35, .55], flashArea:.12, groundLight:8,
+  flashesPerSecond:3, rewind:.25} as const
+export const blastCap = {slots:32, domes:8, scorches:16, rings:8} as const
 const lScale = 1.5
-// A launch's word holds a little longer than a blast's: it moves with the car.
-const shoutTime = .62
 // One bake per seed for the process: a retry or a second mode reuses it.
 const gameSeed = 624
 const bakes = new Map<number, Uint8Array>()
@@ -57,11 +60,11 @@ export const popSprites = 6
 // What one blast draws, from the tier's M-boom counts.
 export interface BlastLayers {
   flash:number; fire:number; smoke:number; surface:number; sparks:number; stars:number; confetti:number
-  dome:number; debris:number; ring:number; light:number; scorch:number; word:number
+  dome:number; debris:number; ring:number; light:number; scorch:number
 }
 export function blastLayers(size:BlastSize|'smash', quiet:boolean, budget:BlastBudget, water = false):BlastLayers {
   const none:BlastLayers = {flash:0, fire:0, smoke:0, surface:0, sparks:0, stars:0, confetti:0, dome:0, debris:0,
-    ring:0, light:0, scorch:0, word:0}
+    ring:0, light:0, scorch:0}
   if(size==='smash') {
     // A cog shatters into brass teeth and confetti chips (debris) with a
     // short ground light (§2.4).
@@ -74,28 +77,28 @@ export function blastLayers(size:BlastSize|'smash', quiet:boolean, budget:BlastB
   const n = (v:number) => Math.round(v * m)
   // Near people or animals: a star and confetti burst, no fire, soot,
   // debris or scorch (§2.6).
-  if(quiet) return {...none, stars:n(budget.stars), confetti:n(budget.sparks), ring:1, light:1, word:1}
+  if(quiet) return {...none, stars:n(budget.stars), confetti:n(budget.sparks), ring:1, light:1}
   return {flash:1, fire:n(budget.fire), smoke:n(budget.smoke), surface:n(budget.surface), sparks:n(budget.sparks),
-    stars:n(budget.stars), confetti:0, dome:budget.dome, debris:n(budget.debris), ring:1, light:1, scorch:water ? 0 : 1,
-    word:1}
+    stars:n(budget.stars), confetti:0, dome:budget.dome, debris:n(budget.debris), ring:1, light:1, scorch:water ? 0 : 1}
 }
 
 interface Blast {
   id:number; size:BlastSize|'smash'; kind:string; x:number; y:number; z:number; radius:number; palette:0|1
   quiet:boolean; age0:number; start:number; flash:boolean; surface:BlastSurface; water:boolean; color:number
   nx:number; ny:number; nz:number
-  // One bit per seat whose own car the blast is on: no word in that view.
-  mute:number; seed:number; live:boolean; layers:BlastLayers
-  // The flames of the shot behind it, and a word of its own (see shout).
-  heat:number; word:number
+  seed:number; live:boolean; layers:BlastLayers
+  // The flames of the shot behind it.
+  heat:number
+  // Its sparks are in the air (blast-film.ts).
+  thrown:boolean
+  // It went off on a person's own car: he must go on seeing his car and the road.
+  mine:boolean
 }
 const blank = ():Blast => ({id:-1, size:'M', kind:'', x:0, y:0, z:0, radius:4, palette:0, quiet:false, age0:0, start:0,
-  flash:false, surface:BlastSurface.Dust, water:false, color:0, nx:0, ny:1, nz:0, mute:0, seed:0, live:false,
-  layers:blastLayers('S', false, blastBudget('low')), heat:0, word:-1})
-const wordOnly:BlastLayers = {flash:0, fire:0, smoke:0, surface:0, sparks:0, stars:0, confetti:0, dome:0, debris:0,
-  ring:0, light:0, scorch:0, word:1}
+  flash:false, surface:BlastSurface.Dust, water:false, color:0, nx:0, ny:1, nz:0, seed:0, live:false,
+  layers:blastLayers('S', false, blastBudget('low')), heat:0, thrown:false, mine:false})
 
-const enum Mode { Puff, Glow, Streak, Flash, Word, Flat }
+const enum Mode { Puff, Glow, Streak, Flash, Flat }
 const ease = (u:number) => u <= 0 ? 0 : u >= 1 ? 1 : 1 - (1 - u) * (1 - u)
 const smooth = (a:number, b:number, v:number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
 const hex = (value:string) => parseInt(value.slice(1), 16)
@@ -114,50 +117,6 @@ const debrisTint:Record<string, readonly number[]> = {
   tyre:[0x2b2a2e, 0x8a8278, 0xa69a86], parcel:[0xf3e9d2, 0xff4c25, 0x5de8ee], gravel:[0x8a8278, 0xa69a86, 0x6f6a63],
 }
 const brass = 0xd9a441
-
-// Comic words, drawn once at load in the profile language: four to a row of
-// the sheet. The words of a launch follow the blasts', in their flame's colour.
-export const blastWords = () => [worldWords.boom(), worldWords.kaboom(), worldWords.pop(), tr('YIPPEE!', 'JIBBÍ!'),
-  worldWords.slide(), tr('GOLD!','GULL!'), tr('SUPER!','OFUR!'), tr('AIR!','FLUG!')]
-const firstLaunchWord = 4
-const wordColor = (i:number) => i===firstLaunchWord+3 ? '#ffffff' : i>=firstLaunchWord ? '#'+heatColors[i-firstLaunchWord+1].toString(16).padStart(6, '0') :
-  i===3 ? '#5DE8EE' : '#FFD84A'
-const wordFor = (b:Blast) => b.word>=0 ? b.word : b.quiet ? 3 : b.size==='L' ? 1 : b.size==='S' ? 2 : 0
-// The sheet's rows run down the canvas and up the texture.
-const wordCell = (word:number) => 12 - 4 * Math.floor(word / 4) + word % 4
-
-function wordAtlas() {
-  if(typeof document==='undefined') {
-    const t = new T.DataTexture(new Uint8Array(4), 1, 1)
-    t.needsUpdate = true
-    return t
-  }
-  const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 256
-  const g = canvas.getContext('2d')
-  if(g) {
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    g.lineJoin = 'round'
-    blastWords().forEach((word, i) => {
-      const x = (i % 4) * 256 + 128, y = Math.floor(i / 4) * 64 + 33
-      let size = 46
-      g.font = `italic 900 ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`
-      const width = g.measureText(word).width
-      if(width > 236) size = Math.floor(size * 236 / width)
-      g.font = `italic 900 ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`
-      g.lineWidth = 9
-      g.strokeStyle = '#14101a'
-      g.strokeText(word, x, y)
-      g.fillStyle = wordColor(i)
-      g.fillText(word, x, y)
-    })
-  }
-  const t = new T.CanvasTexture(canvas)
-  t.colorSpace = T.SRGBColorSpace
-  return t
-}
 
 // A ground layer's corner: the quad's (x, y) map to axes a and n × a of
 // the surface, so a × (n × a) = n and its front face looks along the normal.
@@ -187,9 +146,7 @@ const vertexShader = /* glsl */`
     if(mode>2.5 && mode<3.5){
       size=min(size,2.*depth*sqrt(${blastGuard.flashArea.toFixed(2)}/(px*py)));
       fade=1.;
-    }else if(mode>3.5 && mode<4.5){
-      size=min(size,${blastGuard.wordHeight.toFixed(2)}*2.*depth/py);
-    }else if(mode<4.5){
+    }else if(mode<3.5){
       fade*=1.-smoothstep(${blastGuard.tallFade[0].toFixed(2)},${blastGuard.tallFade[1].toFixed(2)},size*py/(2.*depth));
     }
     float c=cos(look.w),s=sin(look.w);
@@ -200,13 +157,10 @@ const vertexShader = /* glsl */`
       vec2 a=length(d.xy)>1e-4?normalize(d.xy):vec2(0.,1.);
       view.xy+=vec2(-a.y,a.x)*q.x*size+a*q.y*length(shape.yzw);
       r=q;
-    }else if(mode>4.5){
+    }else if(mode>3.5){
       // Ground layers lie in the road surface (normal in shape.yzw) and
       // face up it: the quad's +z side maps to the normal, so it is a front face.
       ${flatQuad}
-    }else if(mode>3.5){
-      view.xy+=vec2(q.x*4.,q.y)*size;
-      r=q;
     }else view.xy+=r*size;
     gl_Position=projectionMatrix*view;
     float cell=look.x;
@@ -226,11 +180,6 @@ const fragmentShader = /* glsl */`
   void main(){
     vec4 t=texture2D(atlas,vUv);
     float cut=vLook.y, opacity=vLook.z*vFade;
-    if(vMode>3.5 && vMode<4.5){
-      gl_FragColor=vec4(t.rgb,t.a*opacity);
-      #include <colorspace_fragment>
-      return;
-    }
     float aa=fwidth(t.r)*.75+.008;
     // A zero cut draws the soft field as it is: glows, rings, the ground light.
     float cover=cut>0.?smoothstep(cut-aa,cut+aa,t.r):t.r;
@@ -394,15 +343,18 @@ export class ItemBlasts {
   readonly root = new T.Group()
   readonly alpha:SpritePool
   readonly additive:SpritePool
-  readonly words:SpritePool
   readonly debris:T.InstancedMesh
   readonly domes:T.InstancedMesh
+  // High shows a blast as lit volumes and real sparks instead of drawn flames.
+  readonly film = activeGraphics().shader==='high' ? new BlastFilm() : undefined
+  /** What went off falls apart into its own parts. */
+  readonly wreck = this.film && new ItemWreckage()
   private readonly slots:Blast[] = Array.from({length:blastCap.slots}, blank)
   private readonly flashes = new Float64Array(8).fill(-Infinity)
   private flashCursor = 0
   private clock = 0
   private eye?:T.Vector3
-  // The lens each seat's view was last drawn with, for its sort, cull and word reach.
+  // The lens each seat's view was last drawn with, for its sort and cull.
   private readonly lenses = [new T.Vector3(), new T.Vector3()]
   private readonly seen = [false, false]
   private seat = 0
@@ -422,7 +374,7 @@ export class ItemBlasts {
   private motion = true
   /** What the last update drew, by layer, for the tests and the bench. */
   readonly drawn:BlastLayers = {flash:0, fire:0, smoke:0, surface:0, sparks:0, stars:0, confetti:0, dome:0, debris:0,
-    ring:0, light:0, scorch:0, word:0}
+    ring:0, light:0, scorch:0}
   /** Flash cards started, for the flash-rate test. */
   flashCount = 0
 
@@ -437,11 +389,8 @@ export class ItemBlasts {
     ramp.needsUpdate = true
     this.alpha = new SpritePool('Blast fire, smoke and dust', budget.alpha, spriteMaterial(atlas, ramp, false, budget.ink), true)
     this.additive = new SpritePool('Blast flashes, sparks and stars', budget.additive, spriteMaterial(atlas, ramp, true, false), false)
-    const wordMaterial = spriteMaterial(wordAtlas(), ramp, false, false)
-    this.words = new SpritePool('Blast words', blastCap.words, wordMaterial, false)
     this.alpha.mesh.renderOrder = 4
     this.additive.mesh.renderOrder = 5
-    this.words.mesh.renderOrder = 6
     this.debris = prizeFragments(budget.debrisPool)
     this.debris.name = 'Blast debris'
     this.domes = new T.InstancedMesh(new T.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), domeMaterial(), blastCap.domes)
@@ -459,7 +408,8 @@ export class ItemBlasts {
       this.lenses[this.seat].setFromMatrixPosition(camera.matrixWorld)
       this.seen[this.seat] = true
     }
-    this.root.add(this.alpha.mesh, this.additive.mesh, this.words.mesh, this.debris, this.domes)
+    this.root.add(this.alpha.mesh, this.additive.mesh, this.debris, this.domes)
+    if(this.film) this.root.add(this.film.root, this.wreck!.root)
     this.root.visible = false
     const tints = (row:readonly string[]) => row.map(hex)
     this.additiveTint = [tints(ItemPalette.circuit.additive), tints(ItemPalette.arena.additive)]
@@ -477,11 +427,8 @@ export class ItemBlasts {
    */
   blast(id:number, size:BlastSize, kind:string, x:number, y:number, z:number, radius:number, palette:BlastPalette,
     quiet:boolean, age:number, surface = BlastSurface.Dust, water = false, normal?:T.Vector3Like) {
-    return this.open(id, size, kind, x, y, z, radius, palette, quiet, age, surface, water, 0, 0, normal)
+    return this.open(id, size, kind, x, y, z, radius, palette, quiet, age, surface, water, 0, normal)
   }
-
-  /** A merged split picture (one view, two audiences): a word shows unless both seats mute it. */
-  merged = false
 
   /** Record a seat's lens for its next sort when that seat's pass draws nothing. */
   lens(seat:number, camera:T.Camera) {
@@ -489,22 +436,20 @@ export class ItemBlasts {
     this.seen[seat] = true
   }
 
+  /** What has a picture of its own leaves its parts on the road too, where there is real air. Ask in every frame: it breaks once. */
+  scatter(event:{id:number,kind:string,age:number}, x:number, y:number, z:number, high = 0) { this.wreck?.once(event.id, event.kind, x, y, z, event.age, high) }
+
   /** Where this seat's camera stood when it last drew, once it has. */
   lensOf(seat:number):T.Vector3|undefined { return this.seen[seat] ? this.lenses[seat] : undefined }
 
-  /** The blast is on this seat's own car: that view draws no word over it. */
-  hideWord(id:number, seat:number) {
-    for(const b of this.slots) if(b.live && b.id===id && b.size!=='smash') b.mute |= 1 << seat
-  }
-
   /** A collected cog shatters into teeth and confetti in its lane colour. */
   smash(id:number, x:number, y:number, z:number, color:number, age:number, normal?:T.Vector3Like) {
-    return this.open(id, 'smash', 'cog', x, y, z, 1, 'circuit', false, age, BlastSurface.Dust, false, 3, color, normal)
+    return this.open(id, 'smash', 'cog', x, y, z, 1, 'circuit', false, age, BlastSurface.Dust, false, color, normal)
   }
 
   private open(id:number, size:BlastSize|'smash', kind:string, x:number, y:number, z:number, radius:number,
-    palette:BlastPalette, quiet:boolean, age:number, surface:BlastSurface, water:boolean, mute:number, color:number,
-    normal?:T.Vector3Like, word = -1) {
+    palette:BlastPalette, quiet:boolean, age:number, surface:BlastSurface, water:boolean, color:number,
+    normal?:T.Vector3Like) {
     let slot:Blast|undefined, oldest:Blast|undefined
     for(const b of this.slots) {
       if(b.live && b.id===id && b.size===size) return false
@@ -513,9 +458,9 @@ export class ItemBlasts {
     }
     slot ??= oldest!
     Object.assign(slot, {id, size, kind, x, y, z, radius, palette:palette==='arena' ? 1 : 0, quiet, age0:Math.max(0, age),
-      start:NaN, flash:false, surface, water, mute, color, nx:normal?.x ?? 0, ny:normal?.y ?? 1, nz:normal?.z ?? 0, seed:(id * 2654435761 >>> 0) ^ (size==='smash' ? 0x5a5a : 0),
-      live:true, heat:0, word})
-    slot.layers = word<0 ? blastLayers(size, quiet, this.budget, water) : wordOnly
+      start:NaN, flash:false, surface, water, color, nx:normal?.x ?? 0, ny:normal?.y ?? 1, nz:normal?.z ?? 0, seed:(id * 2654435761 >>> 0) ^ (size==='smash' ? 0x5a5a : 0),
+      live:true, heat:0, thrown:false, mine:false})
+    slot.layers = blastLayers(size, quiet, this.budget, water)
     return true
   }
 
@@ -524,15 +469,8 @@ export class ItemBlasts {
     for(const b of this.slots) if(b.live && b.id===id && b.size!=='smash') b.heat = heat
   }
 
-  /**
-   * A launch's word with no blast, by its flames. It rides with the car that
-   * fired: call it every frame with the place it has now.
-   */
-  shout(id:number, heat:number, x:number, y:number, z:number, metres:number, age:number) {
-    const word = Math.min(blastWords().length - 1, firstLaunchWord + heat - 1)
-    this.open(id, 'S', 'word', x, y, z, metres, 'circuit', false, age, BlastSurface.Dust, false, 0, 0, undefined, word)
-    for(const b of this.slots) if(b.live && b.id===id && b.word>=0) { b.x = x; b.y = y; b.z = z }
-  }
+  /** It hit somebody at the wheel: fire for a moment, then smoke one can see through. */
+  mine(id:number) { for(const b of this.slots) if(b.live && b.id===id && b.size!=='smash') b.mine = true }
 
   private started(b:Blast) { return Number.isNaN(b.start) ? this.clock - b.age0 : b.start }
 
@@ -546,16 +484,20 @@ export class ItemBlasts {
     this.flashes.fill(-Infinity)
     this.clock = 0
     this.flashCount = 0
-    for(const pool of [this.alpha, this.additive, this.words]) { pool.count = 0; pool.flush(undefined) }
+    for(const pool of [this.alpha, this.additive]) { pool.count = 0; pool.flush(undefined) }
     this.debris.count = this.domes.count = 0
     this.debris.visible = this.domes.visible = false
+    this.film?.reset()
+    this.wreck?.reset()
     this.root.visible = false
   }
 
   /** Draw one hidden instance of every pool so each program links behind the loading screen. */
   prime() {
     this.root.visible = true
-    for(const pool of [this.alpha, this.additive, this.words]) pool.prime()
+    for(const pool of [this.alpha, this.additive]) pool.prime()
+    this.film?.end(undefined, true)
+    this.wreck?.flush(true)
     this.matrix.makeTranslation(0, -9999, 0)
     for(const mesh of [this.debris, this.domes]) {
       mesh.setMatrixAt(0, this.matrix)
@@ -600,18 +542,29 @@ export class ItemBlasts {
       next.flash = next.layers.flash > 0 && this.allowFlash(next.start)
     }
     for(const b of this.slots) if(b.live && clock - b.start > this.lifetime(b)) b.live = false
-    this.alpha.count = this.additive.count = this.words.count = 0
+    this.alpha.count = this.additive.count = 0
     this.debris.count = this.domes.count = 0
     for(const key in this.drawn) this.drawn[key as keyof BlastLayers] = 0
     // Fill order sets who keeps a slot when a pool is full: flashes, fire,
     // sparks and stars first; smoke last, newest first, so old smoke goes.
     for(const b of this.slots) if(b.live) this.drawFlash(b)
-    for(const b of this.slots) if(b.live) this.drawFire(b)
-    for(const b of this.slots) if(b.live) this.drawSparks(b)
-    for(const b of this.slots) if(b.live) this.drawSurface(b)
+    const film = this.film
+    if(film) {
+      film.begin(clock, seat ? 1 : 0)
+      for(const b of this.slots) if(b.live) {
+        if(!b.thrown && aloft.air) this.wreck!.add(b, clock - b.start, aloft.air)
+        film.draw(b, clock - b.start)
+      }
+      film.end(this.eye)
+      this.wreck!.flush()
+      for(const b of this.slots) if(b.live && b.quiet && b.size!=='S') this.drawSparks(b)
+    } else {
+      for(const b of this.slots) if(b.live) this.drawFire(b)
+      for(const b of this.slots) if(b.live) this.drawSparks(b)
+      for(const b of this.slots) if(b.live) this.drawSurface(b)
+    }
     for(const b of this.slots) if(b.live) this.drawGround(b)
-    this.drawWords()
-    for(let pass = 0; pass < this.slots.length; pass++) {
+    if(!film) for(let pass = 0; pass < this.slots.length; pass++) {
       // Newest first.
       let next:Blast|undefined
       for(const b of this.slots) if(b.live && !this.smoked.has(b) && (!next || b.start > next.start)) next = b
@@ -622,9 +575,8 @@ export class ItemBlasts {
     this.smoked.clear()
     this.alpha.flush(this.eye)
     this.additive.flush(this.eye)
-    this.words.flush(this.eye)
-    this.root.visible = this.alpha.mesh.visible || this.additive.mesh.visible || this.words.mesh.visible ||
-      this.debris.count > 0 || this.domes.count > 0
+    this.root.visible = this.alpha.mesh.visible || this.additive.mesh.visible ||
+      this.debris.count > 0 || this.domes.count > 0 || !!film?.live || !!this.wreck?.live
     for(const mesh of [this.debris, this.domes]) {
       mesh.visible = mesh.count > 0
       if(mesh.count) {
@@ -642,6 +594,7 @@ export class ItemBlasts {
   private lifetime(b:Blast) {
     if(b.layers.scorch) return blastTime.scorch
     if(b.size==='smash') return blastTime.debris
+    if(this.film && b.size!=='S') return aloft.air ? blastTime.event : blastTime.film
     return b.layers.debris ? blastTime.debris : b.layers.smoke ? blastTime.smoke : blastTime.stars
   }
 
@@ -649,30 +602,35 @@ export class ItemBlasts {
 
   private drawFlash(b:Blast) {
     const a = this.clock - b.start
-    if(b.flash && a < blastTime.flash + blastTime.flashFade) {
+    // With real air over the road the fire itself is the flash, and its light the glow.
+    const real = !!this.film && !!aloft.air
+    if(b.flash && !real && a < blastTime.flash + blastTime.flashFade) {
       const fade = a < blastTime.flash ? 1 : 1 - (a - blastTime.flash) / blastTime.flashFade
       if(this.additive.add(b.x, b.y + 1.6, b.z, b.radius * 3.2, AtlasCell.Glow, 0, fade * (this.motion ? 1 : .5), 0,
         0xffffff, -1, Mode.Flash)) this.drawn.flash++
     }
     // Ground ring and the light stamp, in the additive pool.
     const tint = this.additiveTint[b.palette], rim = b.heat ? heatColors[b.heat] : tint[1 % tint.length]
-    if(b.layers.ring && a < blastTime.ring) {
+    if(b.layers.ring && !real && (!this.film || b.heat || b.quiet) && a < blastTime.ring) {
       const u = a / blastTime.ring
       if(this.drawn.ring < blastCap.rings && this.additive.add(b.x + b.nx * .06, b.y + b.ny * .06, b.z + b.nz * .06,
         b.radius * (.35 + 1.05 * ease(u)), AtlasCell.Ring, 0, .9 * (1 - u), 0,
         rim, -1, Mode.Flat, b.nx, b.ny, b.nz)) this.drawn.ring++
     }
-    const lightTime = b.size==='smash' ? blastTime.smashLight : blastTime.light
-    if(b.layers.light && a < lightTime) {
+    // A film's fire goes on lighting the road while it burns.
+    const burns = !!this.film && b.layers.fire>0
+    const lightTime = b.size==='smash' ? blastTime.smashLight : burns ? blastTime.filmLight : blastTime.light
+    if(b.layers.light && !(real && burns) && a < lightTime) {
       const u = a / lightTime
       const reach = Math.min(blastGuard.groundLight, b.size==='smash' ? 4 : b.size==='S' ? 3 : b.radius * 2)
       // A cog shatters in the air: its light lies on the road below it.
       const lift = b.size==='smash' ? 1.25 : -.05
       if(this.additive.add(b.x - b.nx * lift, b.y - b.ny * lift, b.z - b.nz * lift, reach * (.8 + .2 * u), AtlasCell.Glow, 0,
-        .75 * (1 - u), 0, b.size==='smash' ? b.color : tint[tint.length > 3 ? 3 : 0], -1, Mode.Flat, b.nx, b.ny, b.nz)) this.drawn.light++
+        .75 * (1 - u) * (burns ? 1 - u * (.6 + .3 * Math.sin(31 * a)) : 1), 0, b.size==='smash' ? b.color : burns ? b.heat ? heatColors[b.heat] : 0xff8a3c
+          : tint[tint.length > 3 ? 3 : 0], -1, Mode.Flat, b.nx, b.ny, b.nz)) this.drawn.light++
     }
     // A fresnel dome swells over the core.
-    if(b.layers.dome && a < blastTime.ring && this.domes.count < this.domes.instanceMatrix.count) {
+    if(b.layers.dome && !this.film && a < blastTime.ring && this.domes.count < this.domes.instanceMatrix.count) {
       const u = a / blastTime.ring
       const s = b.radius * (.35 + .8 * ease(u))
       this.matrix.compose(this.position.set(b.x, b.y, b.z), this.turn.identity(), this.scale.set(s, s * .8, s))
@@ -694,7 +652,7 @@ export class ItemBlasts {
   private drawFire(b:Blast) {
     const a = this.clock - b.start, R = b.radius, n = b.layers.fire
     for(let i = 0; i < n; i++) {
-      const life = blastTime.fire * (.75 + .25 * this.r(b, 1, i, 0))
+      const life = (b.mine ? ownBlast.fire : blastTime.fire) * (.75 + .25 * this.r(b, 1, i, 0))
       if(a >= life) continue
       const u = a / life
       const theta = 6.283 * (i / n + .3 * this.r(b, 1, i, 1)), lift = .25 + .9 * this.r(b, 1, i, 2)
@@ -719,13 +677,13 @@ export class ItemBlasts {
       const theta = 6.283 * (i + .5 * this.r(b, 2, i, 0)) / m
       const ring = R * (.5 + .5 * ease(u))
       if(this.alpha.add(b.x + Math.cos(theta) * ring, b.y + .35 + .5 * u, b.z + Math.sin(theta) * ring,
-        R / 4 * (.7 + .8 * u) * (.8 + .4 * this.r(b, 2, i, 1)), smokeCells[i % 4], .14 + .7 * u, .9,
+        R / 4 * (.7 + .8 * u) * (.8 + .4 * this.r(b, 2, i, 1)), smokeCells[i % 4], .14 + .7 * u, b.mine ? .3 : .9,
         6.283 * this.r(b, 2, i, 2), surfaceTint[b.surface], -2, Mode.Puff)) this.drawn.surface++
     }
   }
 
   private drawSmoke(b:Blast) {
-    const a = this.clock - b.start, R = b.radius, n = b.layers.smoke
+    const a = this.clock - b.start, R = b.radius, n = b.mine ? Math.min(3, b.layers.smoke) : b.layers.smoke
     for(let i = 0; i < n; i++) {
       const start = b.size==='S' ? 0 : blastTime.smokeStart + .25 * this.r(b, 3, i, 0)
       const end = b.size==='S' ? .7 : blastTime.smoke
@@ -738,7 +696,7 @@ export class ItemBlasts {
       // Rises at 1.5 m/s and grows threefold.
       const y = b.y + .9 + 1.5 * (a - start) + .4 * this.r(b, 3, i, 3)
       const size = R * (.38 + .16 * this.r(b, 3, i, 4)) * (1 + 2 * u) * (b.size==='S' ? .4 : 1)
-      if(!this.alpha.add(x, y, z, size, smokeCells[i % 4], .1 + .78 * u ** 1.4, 1, 6.283 * this.r(b, 3, i, 5) + .3 * u,
+      if(!this.alpha.add(x, y, z, size, smokeCells[i % 4], .1 + .78 * u ** 1.4, b.mine ? ownBlast.puff : 1, 6.283 * this.r(b, 3, i, 5) + .3 * u,
         smokeTint[i % 2], -1, Mode.Puff)) return
       this.drawn.smoke++
     }
@@ -792,7 +750,7 @@ export class ItemBlasts {
     const tint = b.size==='smash' ? undefined : debrisTint[b.kind] ?? debrisTint.gravel
     const confetti = this.confettiTint[b.palette]
     const teeth = Math.round(n * 12 / 42)
-    if (!n || a >= blastTime.debris) return
+    if (!n || a >= blastTime.debris || this.wreck?.has(b)) return
     const smash = b.size==='smash'
     const normal = this.ground.set(b.nx,b.ny,b.nz).normalize()
     if (normal.lengthSq()===0) normal.copy(this.up)
@@ -842,30 +800,6 @@ export class ItemBlasts {
     }
   }
 
-  // Comic words: at most two, within 60 m, never over the player's own car.
-  private drawWords() {
-    let shown = 0
-    for(let pass = 0; pass < 2; pass++) {
-      let next:Blast|undefined
-      for(const b of this.slots) {
-        if(!b.live || !b.layers.word || (this.merged ? b.mute===3 : b.mute >> this.seat & 1)) continue
-        const a = this.clock - b.start
-        if(a >= (b.word<0 ? blastTime.word : shoutTime) || this.wordShown.has(b)) continue
-        if(this.eye && this.eye.distanceToSquared(this.position.set(b.x, b.y, b.z)) > blastGuard.wordReach ** 2) continue
-        if(!next || b.start > next.start) next = b
-      }
-      if(!next) break
-      this.wordShown.add(next)
-      const a = this.clock - next.start, pop = a < .12 ? 1.2 * ease(a / .12) : 1.2 - .2 * smooth(.12, .22, a)
-      const rides = next.word>=0, last = rides ? shoutTime : blastTime.word
-      if(this.words.add(next.x, next.y + (rides ? .5 * a : next.radius * .7 + 1.6), next.z, next.radius * .32 * pop,
-        wordCell(wordFor(next)), 0, 1 - smooth(last - .15, last, a), 0, 0xffffff, -1, Mode.Word)) this.drawn.word++
-      if(++shown >= blastGuard.wordsOnScreen) break
-    }
-    this.wordShown.clear()
-  }
-  private readonly wordShown = new Set<Blast>()
-
   /**
    * The acceptance counter of §2.7: projected sprite area times opacity,
    * in screens, with the shader's fades and clamps.
@@ -876,7 +810,7 @@ export class ItemBlasts {
     const px = p[0], py = p[5]
     let sum = 0
     const v = this.position
-    for(const pool of [this.alpha, this.additive, this.words]) {
+    for(const pool of [this.alpha, this.additive]) {
       for(let i = 0; i < pool.geometry.instanceCount; i++) {
         const s = pool.at(i)
         v.set(s.x, s.y, s.z).applyMatrix4(view)
@@ -884,9 +818,8 @@ export class ItemBlasts {
         if(depth <= .05) continue
         let size = s.size, fade = smooth(blastGuard.nearFade[0], blastGuard.nearFade[1], depth)
         if(s.mode===Mode.Flash) { size = Math.min(size, 2 * depth * Math.sqrt(blastGuard.flashArea / (px * py))); fade = 1 }
-        else if(s.mode===Mode.Word) size = Math.min(size, blastGuard.wordHeight * 2 * depth / py)
         else fade *= 1 - smooth(blastGuard.tallFade[0], blastGuard.tallFade[1], size * py / (2 * depth))
-        const w = s.mode===Mode.Streak ? s.size * 2 : s.mode===Mode.Word ? size * 4 : size
+        const w = s.mode===Mode.Streak ? s.size * 2 : size
         const h = s.mode===Mode.Streak ? s.length * 2 : size
         // A quad of w by h metres at this depth, as a share of the screen.
         const area = w * h * px * py / (4 * depth * depth)

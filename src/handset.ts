@@ -8,7 +8,7 @@ import { heliRadio } from './flight-heli-cues'
 // Use the recording IDs, independent of caption language and car position.
 // A minigame can hold the preceding line even after the drive step changes.
 // At the bridge Bettý calls from Sæból. Gauja starts the race in person.
-// Mummi hands over the guitar and Árelía greets the crew at the lookout in person.
+// Mummi hands over the guitar and Adda Langamma greets the crew at the lookout in person.
 const calls=new Set([
   'sheep-drive-1','sheep-drive-2','mow-drive-1','mow-drive-2',
   'rake-drive-1','rake-drive-2','bale-drive-1','bale-drive-2',
@@ -25,8 +25,7 @@ export function hostCall(id: AtlasId, phase: string | undefined, index: number) 
   if (id==='sled') return phase==='intro' // Kristján at Brekka
   if (id==='heli') return phase==='drive' && heliRadio(index) // past the two intro rows
   if (id==='plough') return phase==='drive' // Bettý at Sæból
-  if (id==='christmas') return (phase==='intro' && index===2) || phase==='drive' ||
-    (phase==='finale' && index===1)
+  if (id==='christmas') return (phase==='intro' && index===2) || phase==='drive'
   return id==='roadworks' && roadworksRadio(index)
 }
 

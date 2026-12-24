@@ -4,6 +4,7 @@ import { itemKinds, type ItemKind } from '../src/item-core'
 import { ItemBank, bankRate, bankSeconds, clipLoudness, clipNames, clipSeconds, drawClip, loops, type ClipName } from '../src/item-sound-bank'
 import { boomDelay, heatBright, heatLow, hole, ItemSounds, ItemVoices, pocketRates, styleTag, voiceCap, weaponCues, type ItemCue } from '../src/item-sounds'
 import { kWeighting } from '../src/loudness'
+import { apart, printOf } from '../scripts/sound-lab/prints'
 import type { Race } from '../src/race'
 
 // ---- A Web Audio that only writes down what it was asked -------------------
@@ -53,25 +54,28 @@ const clips = () => sources().map(n => n.buffer!.clip)
 
 test('every strip is finite, full scale, as loud as the table says, and the same each time', () => {
   for (const name of clipNames) {
-    const data = drawClip(name)
-    let peak = 0, sum = 0
-    for (const v of data) { assert.ok(Number.isFinite(v), name); peak = Math.max(peak, Math.abs(v)); sum += v }
-    assert.ok(peak > .97 && peak <= 1.0001, name + ' peaks at ' + peak)
-    assert.ok(Math.abs(sum / data.length) < .02, name + ' has an offset of ' + sum / data.length)
-    // The K-weighted power of the loudest 400 ms, or of a whole loop.
-    const [s, h] = kWeighting(bankRate), power = new Float64Array(data.length), round = loops(name)
-    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0
-    for (let pass = 0; pass < (round ? 2 : 1); pass++) for (let i = 0; i < data.length; i++) {
-      const v = data[i], y = s[0] * v + s[1] * x1 + s[2] * x2 - s[3] * y1 - s[4] * y2
-      x2 = x1; x1 = v
-      const z = h[0] * y + h[1] * y1 + h[2] * y2 - h[3] * z1 - h[4] * z2
-      y2 = y1; y1 = y; z2 = z1; z1 = z
-      power[i] = z * z
+    const pair = drawClip(name), n = pair[0].length, power = new Float64Array(n), round = loops(name)
+    let top = 0
+    for (const data of pair) {
+      let sum = 0
+      for (const v of data) { assert.ok(Number.isFinite(v), name); top = Math.max(top, Math.abs(v)); sum += v }
+      assert.ok(Math.abs(sum / n) < .02, name + ' has an offset of ' + sum / n)
+      // The K-weighted power of the loudest 400 ms, or of a whole loop, both ears.
+      const [s, h] = kWeighting(bankRate)
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0
+      for (let pass = round ? 0 : 1; pass < 2; pass++) for (let i = 0; i < n; i++) {
+        const v = data[i], y = s[0] * v + s[1] * x1 + s[2] * x2 - s[3] * y1 - s[4] * y2
+        x2 = x1; x1 = v
+        const z = h[0] * y + h[1] * y1 + h[2] * y2 - h[3] * z1 - h[4] * z2
+        y2 = y1; y1 = y; z2 = z1; z1 = z
+        if (pass) power[i] += z * z
+      }
     }
+    assert.ok(top > .97 && top <= 1.0001, name + ' peaks at ' + top)
     const width = Math.round(.4 * bankRate)
     let running = 0, best = 0
-    for (let i = 0; i < power.length; i++) { running += power[i]; if (i >= width) running -= power[i - width]; best = Math.max(best, running) }
-    const lufs = -.691 + 10 * Math.log10(round ? power.reduce((a, b) => a + b, 0) / power.length : best / width)
+    for (let i = 0; i < n; i++) { running += power[i]; if (i >= width) running -= power[i - width]; best = Math.max(best, running) }
+    const lufs = -.691 + 10 * Math.log10(round ? power.reduce((a, b) => a + b, 0) / n : best / width)
     assert.ok(Math.abs(lufs - clipLoudness[name]) < .3, name + ' measures ' + lufs.toFixed(1) + ', the table says ' + clipLoudness[name])
   }
   assert.deepEqual(drawClip('punch'), drawClip('punch'))
@@ -79,19 +83,37 @@ test('every strip is finite, full scale, as loud as the table says, and the same
 
 test('a loop has no seam and a blow ends in silence', () => {
   for (const name of clipNames) {
-    const data = drawClip(name), n = data.length
-    if (loops(name)) {
+    for (const data of drawClip(name)) if (loops(name)) {
+      const n = data.length
       let step = 0
       for (let i = 1; i < n; i++) step = Math.max(step, Math.abs(data[i] - data[i - 1]))
       assert.ok(Math.abs(data[0] - data[n - 1]) <= step, name + ' jumps where it turns')
-    } else assert.ok(Math.abs(data[n - 1]) < .02, name + ' is cut off at ' + data[n - 1])
+    } else assert.ok(Math.abs(data[data.length - 1]) < .02, name + ' is cut off at ' + data[data.length - 1])
   }
 })
 
-test('the bank holds under 10 MB, fills in slices and finishes at once when asked', async () => {
-  assert.ok(bankSeconds * bankRate * 4 < 10e6)
+test('every strip stands in both ears, with its weight in the middle', () => {
+  for (const name of clipNames) {
+    const [left, right] = drawClip(name)
+    let mid = 0, side = 0, lowMid = 0, lowSide = 0, a = 0, b = 0
+    const k = 1 - Math.exp(-2 * Math.PI * 70 / bankRate)
+    for (let i = 0; i < left.length; i++) {
+      const m = left[i] + right[i], s = left[i] - right[i]
+      a += k * (m - a); b += k * (s - b)
+      mid += m * m; side += s * s; lowMid += a * a; lowSide += b * b
+    }
+    assert.ok(side < .9 * mid, name + ' is hollow in the middle')
+    if (lowMid + lowSide > .1 * mid) assert.ok(lowSide < .4 * lowMid, name + ' has its weight on one side')
+  }
+  const wide = (name: ClipName) => { const [l, r] = drawClip(name); let m = 0, s = 0; for (let i = 0; i < l.length; i++) { m += (l[i] + r[i]) ** 2; s += (l[i] - r[i]) ** 2 } return 10 * Math.log10(s / m) }
+  for (const name of ['shrapnel', 'backblast', 'rollAway', 'turbine', 'crackles', 'straw', 'surfLoop', 'jetLoop'] as const) assert.ok(wide(name) > -12, name + ' ' + wide(name).toFixed(1))
+})
+
+test('the bank holds under 27 MB, fills in slices and finishes at once when asked', async () => {
+  assert.ok(bankSeconds * bankRate * 8 < 27e6)
   let buffers = 0
-  const ctx = {createBuffer: () => { buffers++; return {copyToChannel() {}} }} as unknown as BaseAudioContext
+  const drawn: Float32Array[] = []
+  const ctx = {createBuffer: () => { buffers++; return {copyToChannel(data: Float32Array) { drawn.push(data) }} }} as unknown as BaseAudioContext
   const bank = new ItemBank(ctx)
   assert.ok(!bank.ready)
   bank.warm()
@@ -102,6 +124,8 @@ test('the bank holds under 10 MB, fills in slices and finishes at once when aske
   bank.finish()
   assert.ok(bank.ready)
   assert.equal(buffers, clipNames.length)
+  // The strip that was half drawn when the race began is the whole strip.
+  for (let i = 0; i < clipNames.length; i++) if (i <= early + 1) assert.deepEqual([drawn[2 * i], drawn[2 * i + 1]], [...drawClip(clipNames[i])], clipNames[i])
   bank.finish(); bank.warm()
   await new Promise(done => setTimeout(done, 15))
   assert.equal(buffers, clipNames.length, 'each strip once')
@@ -124,6 +148,13 @@ test('every weapon has its own ready and fire sound, and something of its own wh
   assert.equal(boomDelay('mine', 'hit'), .08)
   assert.equal(boomDelay('ride', 'fire'), .8)
   for (const legacy of ['bale', null, undefined]) assert.equal(boomDelay(legacy, 'fire'), 0)
+})
+
+test('no two weapons can be mistaken for each other with eyes shut', () => {
+  for (const phase of ['ready', 'fire', 'hit'] as const) {
+    const prints = itemKinds.filter(kind => weaponCues[kind][phase].length).map(kind => [kind, printOf(weaponCues[kind][phase])] as const)
+    prints.forEach(([kind, a], i) => { for (const [other, b] of prints.slice(0, i)) assert.ok(apart(a, b) > 6, phase + ' ' + kind + ' and ' + other + ': ' + apart(a, b).toFixed(1) + ' dB apart') })
+  }
 })
 
 test('flames raise the bright layers and only push the thump: its pitch never goes up', () => {
@@ -240,20 +271,16 @@ test('my own shot: the latch, the hole, then the crack; everything else steps ba
   for (const clip of ['bazookaCrack', 'punch'] as const) assert.equal(heard(clip)[0].started, 1 + hole)
 })
 
-test('a cog costs two voices, the reel stops for a slam, and the stamp brings the weapon ready', () => {
+test('a crate is one strike, its window turns in silence, and the stamp brings the weapon ready', () => {
   const c = course()
   Object.assign(c.items.states[0], {held: 'homing', rolling: 1.5})
   assert.ok(c.event(1, 'pickup'))
-  assert.deepEqual(clips(), ['smash', 'reel'])
-  assert.equal(made.length, 6, 'six nodes')
-  c.items.states[0].rolling = 1.3; c.frame(1.2)
-  assert.equal(heard('reel')[0].stopped, -1)
-  c.items.states[0].rolling = .25; c.frame(1.22)
-  assert.ok(heard('reel')[0].stopped > 0)
+  for (let i = 0; i < 70; i++) { c.items.states[0].rolling = 1.5 - i / 60; c.frame(1 + i / 60) }
+  assert.deepEqual(clips(), ['smash'])
   c.items.states[0].rolling = 0
-  assert.ok(c.event(1.5, 'reveal', {item: 'homing'}))
+  assert.ok(c.event(2.5, 'reveal', {item: 'homing'}))
   assert.equal(heard('chord').length, 1)
-  assert.ok(heard('homingReady')[0].started > 1.7)
+  assert.ok(heard('homingReady')[0].started > 2.7)
 })
 
 test('a rocket flies with its motor: it starts, bends with distance in straight lines and stops when it is gone', () => {
@@ -281,23 +308,14 @@ test('a rocket flies with its motor: it starts, bends with distance in straight 
   assert.equal(heard('rocketLoop').length, 2)
 })
 
-test('a threat rings closer and closer from its own side, and the last moment is hushed', () => {
+test('what comes from behind is seen in the window, never rung', () => {
   const c = course(), shot = {id: 3, kind: 'homing.rocket', owner: 2, target: 0, distance: 950, lateral: -2, speed: 80, sideSpeed: 0, life: 6}
   c.items.shots.push(shot)
   c.items.states[0].warning = 1.25
-  for (let i = 0; i < 4; i++) { shot.distance += 40 / 60; c.frame(.9 + i / 60) }
-  assert.ok(c.event(1, 'warning', {item: 'homing', distance: shot.distance, lateral: -2}))
-  while (shot.distance < 998) { shot.distance += 40 / 60; shot.life -= 1 / 60; c.frame(1 + (shot.distance - 952.7) / 40) }
-  const bells = heard('bell'), at = bells.map(b => b.started)
-  assert.ok(bells.length >= 5, 'bells: ' + at)
-  const gaps = at.slice(2).map((t, i) => t - at[i + 1]).slice(1)
-  for (let i = 1; i < gaps.length; i++) assert.ok(gaps[i] < gaps[i - 1], 'gaps shrink: ' + gaps)
-  // From behind on the left: dull, and panned there.
-  const filter = (bells[0].to as Fake).to as Fake
-  assert.equal(filter.frequency.value, 2500)
-  assert.ok((filter.to as Fake).pan.value < -.5)
-  assert.equal(c.hushes.length, 1)
-  assert.ok(c.hushes[0][1] <= .121)
+  assert.equal(c.event(1, 'warning', {item: 'homing', distance: shot.distance, lateral: -2}), false)
+  while (shot.distance < 998) { shot.distance += 40 / 60; shot.life -= 1 / 60; c.frame(1 + (shot.distance - 950) / 40) }
+  assert.ok(clips().every(clip => clip === 'rocketLoop'), 'only its motor: ' + clips())
+  assert.equal(c.hushes.length + c.dips.length, 0)
 })
 
 test('a rocket that goes by within three metres slaps the air, one a lane away does not', () => {
@@ -327,19 +345,14 @@ test('the gatling places twelve balls on the audio clock whatever the frame rate
   }
 })
 
-test('a mine ticks when it is live and pulses only for whoever is near', () => {
+test('a mine clicks once when it is live and then lies still, however near', () => {
   const c = course(), mine = {id: 5, kind: 'mine.mine', owner: 1, target: -1, distance: 1012, lateral: 0, speed: 0, sideSpeed: 0, life: 14.5}
   c.items.shots.push(mine)
   c.frame(1)
   assert.equal(heard('armed').length, 0)
   mine.life = 14.3
-  for (let i = 0; i < 180; i++) c.frame(1.1 + i / 60)
-  assert.equal(heard('armed').length, 1)
-  assert.ok(heard('minePulse').length >= 2)
-  const before = heard('minePulse').length
-  mine.distance = 1060
-  for (let i = 0; i < 180; i++) c.frame(5 + i / 60)
-  assert.equal(heard('minePulse').length, before)
+  for (let i = 0; i < 360; i++) c.frame(1.1 + i / 60)
+  assert.deepEqual(clips(), ['armed'])
 })
 
 test('the New Year rocket climbs, holds its breath and falls, also when it is noticed late', () => {
@@ -418,9 +431,8 @@ test('heat, twins, draft, tail, catch and fumble sound from their tags and state
   c.items.heatOf = () => 2
   Object.assign(c.items.states[0], {held: 'bazooka'})
   c.frame(1)
-  assert.equal(heard('purr').length, 2, 'gold adds the fifth')
+  assert.equal(c.sounds.voices.live.loops, 0, 'the heat of a held thing is seen, never a tone that is held under the drive')
   c.items.states[0].held = 'shield'; c.frame(1.1)
-  assert.ok(heard('purr').every(p => p.stopped > 0), 'a guard never heats')
   c.event(2, 'use', {item: 'bazooka', heat: 1, tags: styleTag.slide | styleTag.air})
   assert.equal(heard('heat1').length, 1)
   assert.equal(heard('airDive').length, 1)
@@ -431,7 +443,6 @@ test('heat, twins, draft, tail, catch and fumble sound from their tags and state
   c.event(3, 'style', {item: 'mine', level: 3, tags: styleTag.fuse})
   assert.deepEqual([heard('clink').length, heard('mineReady').length, heard('sting').length], [3, 3, 1])
   Object.assign(c.items.states[0], {sog: .6}); c.frame(4)
-  assert.equal(heard('hollow').length, 1)
   Object.assign(c.items.states[0], {sog: 1, sogReady: 4}); c.frame(4.2)
   c.event(4.25, 'style', {tags: styleTag.sog})
   assert.equal(heard('cork').length, 1, 'one cork for the state and its event')
@@ -468,7 +479,7 @@ test('leaving the race stops every loop and tail', () => {
 
 test('every weapon name the race deals has cues', () => {
   const kinds: readonly ItemKind[] = itemKinds
-  assert.equal(kinds.length, 12)
+  assert.equal(kinds.length, 22)
   assert.deepEqual(Object.keys(weaponCues).sort(), [...kinds].sort())
-  for (const name of clipNames) assert.ok(clipSeconds(name) <= 2)
+  for (const name of clipNames) assert.ok(clipSeconds(name) <= 2.7)
 })

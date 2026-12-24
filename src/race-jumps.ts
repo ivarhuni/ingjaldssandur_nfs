@@ -39,7 +39,7 @@ export function rampArcs(track:Track): readonly RampArc[] {
   const arcs = raceStunts(track).jumps.flatMap((jump, i) => {
     const profile = air[i]?.profile
     if (profile === 'ramp') return [jump]
-    return profile === 'big' ? [{...jump, size:bigJumpSize(air[i])}] : []
+    return profile === 'big' ? [{...jump, size:bigJumpSize(air[i])}] : profile === 'cod' ? [{...jump, size:codSize(air[i])}] : []
   })
   arcLayouts.set(track.at, arcs)
   return arcs
@@ -134,6 +134,10 @@ const apexShare = (() => {
   }
   return peak / 100
 })()
+
+// The leap through the great cod: its mouth and its gullet are built round this arc.
+const codApex = 12.5
+export const codSize = ({span}: Pick<PieceSpec, 'span'>) => codApex / (apexShare * span)
 
 // A big jump keeps the ramp's arc and scales it to its apex: 18 m unless
 // the card names another.

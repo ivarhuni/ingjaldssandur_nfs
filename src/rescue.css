@@ -1,0 +1,19 @@
+/* The coast guard's own card, and the drive's instruments out of the way while she hangs in the air. */
+#telemetry[data-rescue]>:not(.rescue-card,.story-seat-hud) {opacity:0;transition:opacity .22s}
+#telemetry[data-rescue] .story-seat-hud {opacity:0;transition:opacity .22s}
+.rescue-card {
+  --crew:#ff6a1a;
+  position:absolute;left:50%;bottom:7.5vh;transform:translateX(-50%);z-index:6;
+  display:flex;align-items:center;gap:.7em;padding:.42em 1em .5em .5em;border-radius:.5em;
+  background:#071527e0;color:#fff;font:italic 700 clamp(17px,min(2.3vw,4vh),40px)/1.15 var(--display);white-space:nowrap;
+  animation:rescue-card .22s cubic-bezier(.16,1,.3,1) both;
+}
+.rescue-card[hidden] {display:none}
+/* The mission has its own words at the bottom again. */
+#telemetry:not([data-rescue]) .rescue-card {bottom:auto;top:15vh}
+.rescue-card b {padding:.2em .6em .24em;border-radius:.34em;background:var(--crew);color:#071527;font-weight:800;font-size:.82em}
+.rescue-card[data-who=blaer] {--crew:#ffc21a}
+.rescue-card[data-who=garpur] {--crew:#ff5a3c}
+.rescue-card[data-who=talia] {--crew:#3fd9c9}
+@keyframes rescue-card {from {transform:translate(-50%,.6em);opacity:0}}
+@media (max-width:700px) {.rescue-card {white-space:normal;width:max-content;max-width:88vw}}

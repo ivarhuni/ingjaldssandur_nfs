@@ -1,6 +1,8 @@
-import { bigJumpSize, jumpArc, jumpLip, makeJumpPose, minJumpSpeed } from './race-jumps'
-import { makeAirArt, type AirMark, type AirReader } from './piece-air-art'
+import { bigJumpSize, codSize, jumpArc, jumpLip, makeJumpPose, minJumpSpeed } from './race-jumps'
+import { airAhead, makeAirArt, type AirMark, type AirReader } from './piece-air-art'
 import type { PieceKind, PieceSample, PieceSpec } from './set-piece'
+import { makeTrickArt, tricksAhead } from './trick-art'
+import { Group } from 'three'
 import type { Track, TrackFrame } from './types'
 
 // Every air profile lifts the display frame along a curve of its own and
@@ -8,7 +10,7 @@ import type { Track, TrackFrame } from './types'
 // and the big jump share the ramp's arc (src/race-jumps.ts); the others are
 // built here. Each curve is a pure function of the span fraction, the
 // lateral offset (deck and the glide's lean) and the lap's settings.
-export const airProfiles = ['ramp', 'big', 'glide', 'hops', 'swing', 'lift', 'float', 'deck'] as const
+export const airProfiles = ['ramp', 'big', 'cod', 'glide', 'hops', 'swing', 'lift', 'float', 'deck'] as const
 export type AirProfile = typeof airProfiles[number]
 
 const touchdown = .9
@@ -265,6 +267,9 @@ function shapeOf(spec: PieceSpec, lap: number) {
 // A big jump keeps the ramp's arc and scales it to its apex; the arc
 // and its size live with the race's jumps (src/race-jumps.ts).
 export { bigJumpSize }
+// The leap through the great cod (src/race-tricks.ts) rides the same arc.
+const arched = (spec: PieceSpec) => spec.profile === 'ramp' || spec.profile === 'big' || spec.profile === 'cod'
+const arcSize = (spec: PieceSpec) => spec.profile === 'big' ? bigJumpSize(spec) : spec.profile === 'cod' ? codSize(spec) : 1
 
 // The chassis climbs the curve's slope on a curved, graded road. An inside
 // wheel covers the same rise in less horizontal travel.
@@ -280,9 +285,9 @@ const scratch: Sample = {lift: 0, attitude: 0, airborne: false, compression: 0, 
 // Height and roll of a profile at a span fraction, for the art and tests.
 // The deck answers for its ramp lane.
 export function airLift(track: Pick<Track, 'width'>, spec: PieceSpec, lap: number, u: number, lateral = 0) {
-  if (spec.profile === 'ramp' || spec.profile === 'big') {
+  if (arched(spec)) {
     const pose = makeJumpPose()
-    jumpArc(u * spec.span, spec.span, 0, pose, undefined, 0, spec.profile === 'big' ? bigJumpSize(spec) : 1)
+    jumpArc(u * spec.span, spec.span, 0, pose, undefined, 0, arcSize(spec))
     return pose.lift
   }
   const shape = shapeOf(spec, lap)
@@ -294,7 +299,7 @@ export function airLift(track: Pick<Track, 'width'>, spec: PieceSpec, lap: numbe
 
 // The heights and stations a profile's art stands on, for each lap.
 export function airMarks(spec: PieceSpec, lap: number): readonly AirMark[] {
-  if (spec.profile === 'ramp' || spec.profile === 'big') return [{u: 0, y: 0}, {u: jumpLip, y: airLift({width: 0}, spec, lap, jumpLip)}, {u: touchdown, y: 0}]
+  if (arched(spec)) return [{u: 0, y: 0}, {u: jumpLip, y: airLift({width: 0}, spec, lap, jumpLip)}, {u: touchdown, y: 0}]
   return shapeOf(spec, lap)?.marks ?? []
 }
 
@@ -309,7 +314,7 @@ export function airCues(spec: PieceSpec, lap: number): readonly { readonly name:
   switch (spec.profile) {
     case 'hops': case 'float':
       return [{name: 'launch', at: first.u}, ...rest.map(m => ({name: 'bounce', at: m.u})), {name: 'landing', at: last.u}]
-    case 'ramp': case 'big': case 'glide':
+    case 'ramp': case 'big': case 'cod': case 'glide':
       return [{name: 'launch', at: marks[1].u}, {name: 'landing', at: last.u}]
     case 'deck':
       return [{name: 'launch', at: marks[3].u}, {name: 'landing', at: last.u}]
@@ -325,6 +330,8 @@ export const airRules: Readonly<Record<AirProfile, Rule>> = {
   ramp: {span: [100, 160], params: {}, lap2: {}},
   // The deck is built once, so a big jump's apex is the same on every lap.
   big: {span: [130, 240], params: {apex: [6, 20]}, lap2: {}},
+  // Its mouth and gullet are built for one arc.
+  cod: {span: [180, 200], params: {}, lap2: {}},
   // A glide's canopy is a wing, or a parachute ('chute'); a swing's carrier
   // a sling, or a mitten. Both are art only.
   // `clearFrom` to `clearTo` is a stretch of the flight with no hoop or
@@ -417,8 +424,8 @@ export const airKind: PieceKind = {
     if (!(station >= spec.start - 1e-9 && station < spec.start + spec.span - 1e-9)) return false
     const along = station - spec.start, span = spec.start + spec.span - spec.start
     let roll = 0
-    if (spec.profile === 'ramp' || spec.profile === 'big') {
-      jumpArc(along, span, speed, out, frame, lateral, spec.profile === 'big' ? bigJumpSize(spec) : 1)
+    if (arched(spec)) {
+      jumpArc(along, span, speed, out, frame, lateral, arcSize(spec))
     } else {
       const shape = shapeOf(spec, lap)
       if (!shape) return false
@@ -437,7 +444,7 @@ export const airKind: PieceKind = {
   },
   carry(spec, u) {
     const v = rounded(u)
-    if (spec.profile === 'ramp' || spec.profile === 'big') return v > jumpLip && v < touchdown ? minJumpSpeed : 0
+    if (arched(spec)) return v > jumpLip && v < touchdown ? minJumpSpeed : 0
     const shape = (airRules as Record<string, Rule | undefined>)[spec.profile] && shapeOf(spec, 0)
     return shape && v > shape.carry[0] && v < shape.carry[1] ? minJumpSpeed : 0
   },
@@ -445,7 +452,20 @@ export const airKind: PieceKind = {
   cues: [{name: 'launch', at: jumpLip}, {name: 'landing', at: touchdown}],
   cuesFor: airCues,
   flags: {quietHints: true, bumper: 'allow', offSurface: true, reaction: 'wobble'},
-  build: (track, specs, ctx) => makeAirArt(track, specs, ctx, airReader),
+  *ahead(track, specs, ctx) {
+    yield* airAhead(track, specs.filter(s => s.profile !== 'cod'), ctx, airReader)
+    yield* tricksAhead(track, specs.filter(s => s.profile === 'cod'))
+  },
+  build(track, specs, ctx) {
+    const cods = specs.filter(s => s.profile === 'cod'), art = makeAirArt(track, cods.length ? specs.filter(s => s.profile !== 'cod') : specs, ctx, airReader)
+    if (!cods.length) return art
+    const great = makeTrickArt(track, cods, ctx), root = new Group().add(art.root, great.root)
+    return {
+      root,
+      update(...frame) { art.update(...frame); great.update(...frame) },
+      reset() { art.reset(); great.reset() },
+    }
+  },
   // The heaviest row of airBudgets (src/piece-air-art.ts), which
   // test/piece-air.test.ts measures profile by profile.
   budget: {draws: 3, triangles: 14000, programs: 2},

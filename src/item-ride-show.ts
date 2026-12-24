@@ -2,6 +2,7 @@ import * as T from 'three'
 import { build, type ItemModel } from './item-models'
 import { rideTime } from './item-ride'
 import type { MountFit } from './item-models'
+import { grains, onCar } from './flames'
 import { running } from './item-seam'
 import type { ItemShow } from './item-show'
 
@@ -39,39 +40,22 @@ const smooth=(u:number)=>{const t=Math.min(1,Math.max(0,u));return t*t*(3-2*t)}
 // How far the car stands on the rocket at this point of the ride, 0 to 1.
 export const rideLift=(activeLeft:number)=>smooth(Math.min(rideTime-activeLeft,activeLeft)/rideRise)
 
-// Held, the rocket lies on the roof along the car's centre line, small
-// enough to leave the road ahead in view, so the chase lens draws it over
-// the car and not floating above the road ahead [design]. A rider's bike
-// keeps it in the left case. At ignition it swings down past the left side
-// and under the car as the car rises onto it.
-export const heldScale = .42
-// Metres the held rocket sits behind the roof's centre, so its tail lies
-// over the back of the roof and the chase lens sees it on the car.
-const heldBack = .45
-const hulls=new WeakMap<ItemModel,{hull:T.Mesh,floor:number,middle:number,half:number,length:number}|undefined>()
+// Held, the rocket lies in its cradle on the left rail like every other
+// machine, and leaves the road ahead free. At ignition it swings down past the
+// left side and under the car as the car rises onto it.
+const hulls=new WeakMap<ItemModel,T.Object3D|undefined>()
 const hullOf=(model:ItemModel)=>{
-  if(!hulls.has(model)){
-    const hull=model.root.getObjectByName('Sunburst express') as T.Mesh|undefined
-    const geometry=hull?.geometry
-    if(geometry && !geometry.boundingBox)geometry.computeBoundingBox()
-    const box=geometry?.boundingBox
-    hulls.set(model,hull && box ? {hull,floor:box.min.y,middle:(box.min.z+box.max.z)/2,
-      half:Math.max(-box.min.x,box.max.x),length:box.max.z-box.min.z} : undefined)
-  }
+  if(!hulls.has(model))hulls.set(model,model.root.getObjectByName('Sunburst express'))
   return hulls.get(model)
 }
-// The body under the held rocket, once per car: the top under its
-// footprint and the half width it swings past. A hand-set fit stands its
-// rails on the roof beside the centre line, below a crowned roof, a fin or
-// a spoiler, and spreads them narrower than a tractor's wheels. Visible
-// parts only, flat decals left out, in the car's own frame while it is not
-// riding.
-const bodies=new WeakMap<T.Object3D,{top:number,side:number}>()
+// The half width of the body it swings past, once per car. Visible parts
+// only, flat decals left out, in the car's own frame while it is not riding.
+const bodies=new WeakMap<T.Object3D,number>()
 const part=new T.Box3(), toCar=new T.Matrix4(), partMatrix=new T.Matrix4()
-function bodyUnder(root:T.Object3D, fit:MountFit, half:number, z0:number, z1:number) {
-  let body=bodies.get(root)
-  if(body)return body
-  let top=fit.height, side=0
+function sideOf(root:T.Object3D) {
+  let side=bodies.get(root)
+  if(side!==undefined)return side
+  side=0
   root.updateWorldMatrix(true,true)
   toCar.copy(root.matrixWorld).invert()
   root.traverse(node=>{
@@ -81,51 +65,29 @@ function bodyUnder(root:T.Object3D, fit:MountFit, half:number, z0:number, z1:num
     const geometry=mesh.geometry
     if(!geometry.boundingBox)geometry.computeBoundingBox()
     part.copy(geometry.boundingBox!).applyMatrix4(partMatrix.multiplyMatrices(toCar,mesh.matrixWorld))
-    if(part.max.y-part.min.y<=.05)return
-    side=Math.max(side,-part.min.x,part.max.x)
-    if(part.max.x<-half || part.min.x>half || part.max.z<z0 || part.min.z>z1)return
-    top=Math.max(top,part.max.y)
+    if(part.max.y-part.min.y>.05)side=Math.max(side!,-part.min.x,part.max.x)
   })
-  body={top,side}
-  bodies.set(root,body)
-  return body
+  bodies.set(root,side)
+  return side
 }
+const tail=new T.Vector3(), back=new T.Vector3()
 const roofSpot=new T.Vector3(), flyingSpot=new T.Vector3()
-// e: 0 on the roof (or in the bike's case), 1 in the flying pose under
-// the saddle. Call after the model is animated in its flying pose.
-function rack(model:ItemModel, fit:MountFit, root:T.Object3D, time:number, e:number) {
-  const found=hullOf(model)
-  if(!found)return
-  const {hull,floor,middle,half,length}=found
-  if(e>=1)return
+// e: 0 in its cradle, 1 under the saddle. Call after the model is animated in
+// its flying pose.
+function swing(model:ItemModel, fit:MountFit, root:T.Object3D, time:number, e:number) {
+  const hull=hullOf(model)
+  if(!hull || e>=1)return
   flyingSpot.copy(hull.position)
-  let roofScale=heldScale, roofTilt=0
-  if(fit.rider){
-    // The model's own held pose: the left case beside the rider.
-    model.animate(time,0)
-    roofSpot.copy(hull.position)
-    roofScale=hull.scale.x
-    roofTilt=hull.rotation.x
-    if(e>0)model.animate(time,1)
-  }
-  const z=fit.z+heldBack, reach=heldScale*length/2
-  const body=fit.rider ? undefined : bodyUnder(root,fit,heldScale*half,z-reach,z+reach)
-  if(body)roofSpot.set(0,body.top+.02-heldScale*floor,z-heldScale*middle)
-  if(e<=0 && !fit.rider){
-    hull.position.copy(roofSpot)
-    hull.scale.setScalar(heldScale)
-    hull.rotation.x=0
-    // The rail cradle stays off: the rocket lies on the roof itself.
-    if(model.anchors.left)model.anchors.left.visible=false
-    return
-  }
+  model.animate(time,0)
+  roofSpot.copy(hull.position)
+  const roofScale=hull.scale.x
   if(e<=0)return
+  model.animate(time,1)
   const s=roofScale+(1-roofScale)*e
   hull.position.lerpVectors(roofSpot,flyingSpot,e)
-  // Out past the side as on a body-box fit: 0.62 of the half width, 0.42-0.8.
-  if(body)hull.position.x-=Math.sin(Math.PI*e)*(T.MathUtils.clamp(body.side*.62,.42,.8)+.6+.72*s)
+  // Out past the widest part of the body, then in under it.
+  if(!fit.rider)hull.position.x-=Math.sin(Math.PI*e)*(sideOf(root)-fit.halfSpan*(1-e)+.10+.72*s)
   hull.scale.setScalar(s)
-  hull.rotation.x=roofTilt*(1-e)
 }
 
 export const rideShow:ItemShow = {
@@ -165,10 +127,10 @@ export const rideShow:ItemShow = {
     const run=running(state,'ride'), riding=!!run && run.left>0
     // Extra seconds are spent cruising high, between takeoff and landing.
     const left=!run ? 0 : run.left<rideTime-rideRise ? run.left : Math.max(rideTime-rideRise,run.left-(run.level-1)*1.5)
-    if(cone)cone.visible=riding && !view.hidden
+    const {flames,sparks}=view.layer
+    if(cone)cone.visible=riding && !view.hidden && !flames
     const time=view.motion ? view.time : 0
     if(!riding){
-      if(state.held==='ride')rack(model,view.fit,view.root,time,0)
       return
     }
     // Flying: the saddle under the car, the car lifted onto it.
@@ -176,7 +138,16 @@ export const rideShow:ItemShow = {
     const lift=view.fit.lift ?? model.anchors.saddle?.position.y ?? 1.48
     const up=rideLift(left)
     view.root.translateY(lift*up)
-    if(left>rideTime-rideRise)rack(model,view.fit,view.root,time,up)
+    if(left>rideTime-rideRise)swing(model,view.fit,view.root,time,up)
+    if(flames && !view.hidden && !view.prime && model.anchors.exhaust){
+      onCar(model.anchors.exhaust,model.root,view.root,tail)
+      back.set(0,0,1).applyQuaternion(view.root.quaternion)
+      const surge=left>rideTime-.4 ? 1.4 : 1, beat=view.motion ? 1+.07*Math.sin(view.time*47)+.05*Math.sin(view.time*31) : 1
+      // The driver's own flame ends well before their lens.
+      flames.burn(tail,back,(view.own ? 2.1 : 3.3)*surge*beat,.40,0xff9a2a,.9,{lot:view.index*7.3})
+      const along=(view.speed ?? 0)*-.55
+      if(sparks && view.dt)grains(sparks,view.dt,280,tail,back,along+3,along+14,3.4,.5,flameColor,1)
+    }
     if(cone){
       const flicker=view.motion ? .85+.15*Math.sin(view.time*47)+.1*Math.sin(view.time*31) : 1
       cone.scale.set(1,1,flicker*(left>rideTime-.4 ? 1.5 : 1))

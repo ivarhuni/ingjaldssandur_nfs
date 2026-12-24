@@ -16,8 +16,8 @@ test('the lens changes only what the presets change',()=>{
     if(a===b) continue
     const la=presetLens(a), lb=presetLens(b)
     for(const [feature,key] of Object.entries(source) as [keyof Lens,keyof Graphics][]) {
-      // Edge smoothing shows only where MSAA reaches 8x.
-      const differs = key==='msaa' ? (presets[a].msaa>=8)!==(presets[b].msaa>=8) : presets[a][key]!==presets[b][key]
+      // Edges draw smooth from MSAA 4x, which every preset has.
+      const differs = key==='msaa' ? (presets[a].msaa>=4)!==(presets[b].msaa>=4) : presets[a][key]!==presets[b][key]
       assert.equal(la[feature]!==lb[feature],differs,a+' '+b+' '+feature)
     }
   }
@@ -37,8 +37,9 @@ test('the captions claim only what the presets do',()=>{
   assert.ok(rank[low.shader]<rank[medium.shader] && rank[low.particles]<rank[medium.particles])
   // Miðlungs: more glint and spray than Lág.
   assert.ok(rank[medium.shader]>rank[low.shader] && rank[medium.particles]>rank[low.particles])
-  // Há: the smoothest edges, the most glint and spray.
-  assert.ok(high.msaa>medium.msaa && high.msaa>low.msaa)
+  // Há: contact shadows and an open shutter, which only the high shader tier
+  // runs (src/multisample.ts, src/picture.ts), and the most glint and spray.
+  assert.equal(high.shader,'high')
   assert.ok(rank[high.shader]>rank[medium.shader] && rank[high.particles]>rank[medium.particles])
   // No caption speaks of coarse edges or missing spray, which no preset does.
   assert.ok(low.msaa>0 && medium.msaa>0 && low.particles)
@@ -48,9 +49,9 @@ test('the captions are the decision\'s words in both languages',t=>{
   const previous=isIcelandic()?'is':'en'
   t.after(()=>setLanguage(previous))
   setLanguage('is')
-  assert.deepEqual(tiers.map(lensCaption),['Hraðast · minni glampi og úði','Jafnvægi · meiri glampi og úði','Fallegast · mýkstu útlínur, mestur glampi og úði'])
+  assert.deepEqual(tiers.map(lensCaption),['Hraðast · minni glampi og úði','Jafnvægi · meiri glampi og úði','Fallegast · djúpir skuggar, hraðaþoka, mestur glampi og úði'])
   setLanguage('en')
-  assert.deepEqual(tiers.map(lensCaption),['Fastest · less glint and spray','Balanced · more glint and spray','Best looking · smoothest edges, most glint and spray'])
+  assert.deepEqual(tiers.map(lensCaption),['Fastest · less glint and spray','Balanced · more glint and spray','Best looking · deep shadows, speed blur, most glint and spray'])
 })
 
 test('the wipe runs the way the arrow points',()=>{

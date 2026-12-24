@@ -1,16 +1,13 @@
 import * as T from 'three'
-import { wornGround } from './cutscenes/hall-day-set'
 import { opening } from './cutscenes/set-a2-brekka'
 import type { Roadworks } from './roadworks'
 import type { BeatContext, SagaBeat, SagaUnit } from './saga-beats'
-import { capSalute, emptyHook, hoofprints, partyHat, trail, turnipRow } from './saga-props-a2'
+import { capSalute, partyHat } from './saga-props-a2'
 import type { Story } from './story'
-import type { Trailride } from './trailride'
 
 // What happens inside the missions of chapters 2 and 3: somebody answers the
-// call, a cone rides on a digger, a hook hangs empty and a turnip has been
-// tasted. Every job keeps its own checkpoints, steering, page and horn.
-const smooth=T.MathUtils.smoothstep, lerp=T.MathUtils.lerp
+// call and a cone rides on a digger. Every job keeps its own checkpoints, steering, page and horn.
+const smooth=T.MathUtils.smoothstep
 type P=readonly [x:number,y:number,z:number]
 type View={eye:P,aim:P,fov:number}
 const phaseOf=(field:NonNullable<BeatContext['field']>)=>'story' in field?(field as Story).story.phase:field.phase
@@ -163,79 +160,13 @@ export function partyCone({field,ctx}:BeatContext) {
   }
 }
 
-/** The last post of the bell trail on the quad: the hook still swings, nothing hangs on it, and small prints lead away. */
-export function bellGone(context:BeatContext) {
-  const {field,ctx}=context
-  if(!field||!ctx||(field as Trailride).kind!=='quad')return
-  const {play,run}=field as Trailride, {ground}=ctx, {path,stops}=play.route
-  const from=path[stops.at(-2)!], to=path[stops.at(-2)!+4], long=Math.hypot(to.x-from.x,to.z-from.z)
-  // Beside the way home, 26 m after the last bell and on the right of it.
-  const dx=(to.x-from.x)/long, dz=(to.z-from.z)/long
-  const spot=(ahead:number,right:number)=>({x:from.x+dx*(26+ahead)-dz*(3.1+right),z:from.z+dz*(26+ahead)+dx*(3.1+right)})
-  const on=(ahead:number,right:number,y:number):P=>{const p=spot(ahead,right);return [p.x,ground(p.x,p.z)+y,p.z]}
-  const post=spot(0,0), hook=emptyHook(), group=new T.Group()
-  group.name='Bjallan sem vantar'
-  hook.root.position.set(post.x,ground(post.x,post.z),post.z)
-  // The arm reaches out over the trail.
-  hook.root.rotation.y=Math.atan2(dz,-dx)
-  const off=spot(-1.6,7), first=spot(.15,.35)
-  const worn=[post.x-9,post.z-9,post.x+9,post.z+9] as const
-  group.add(hook.root,
-    wornGround(ctx,worn,(x,z)=>{
-      const ax=x-post.x, az=z-post.z, right=-ax*dz+az*dx, ahead=ax*dx+az*dz
-      return 1.15*(1-Math.hypot(ahead+.22*Math.max(0,right),right>0?right*.16:right*.8)/1.15)
-    },{hex:0x68624b,dark:0x463f30,cell:.35}),
-    hoofprints(trail([first.x,first.z],[off.x,off.z],.4,.1),ground,0x1d130c,2.1))
-  hook.frame(9)
-  ctx.root.add(group)
-  cut(context,{length:6,line:{cue:'s02-mid-2',at:1},
-    when:()=>play.phase==='drive'&&play.home&&Math.hypot(run.x-post.x,run.z-post.z)<13,
-    begin:()=>{ctx.sceneCue?.('creak',{gain:.8})},
-    view:age=>{
-      hook.frame(age)
-      if(age<2.75)return {eye:on(1.95-.06*age,-1.25,1.22),aim:on(-1.6,-.62,1.24),fov:44}
-      const u=smooth(age,2.9,5.5)
-      return {eye:on(1.05,-.75,1.5),aim:[0,1,2].map(i=>lerp(on(-.05,.7,0)[i],on(-1.1,5.2,.35)[i],u)) as unknown as P,fov:42}
-    }})
-}
-
-/** Between two rows at sunset: somebody has been in Una's vegetable patch. */
-export function tastedTurnip(context:BeatContext) {
-  const {field,ctx}=context
-  if(!field||!ctx||!('story' in field))return
-  const {story}=field as Story, {ground}=ctx, bed={x:-4.81,z:-10.1,yaw:.129}
-  const c=Math.cos(bed.yaw), s=Math.sin(bed.yaw)
-  // The row's own frame: x along it, z out towards the lens.
-  const on=(x:number,y:number,z:number):P=>{const px=bed.x+c*x+s*z, pz=bed.z-s*x+c*z;return [px,ground(px,pz)+y,pz]}
-  const group=new T.Group(), a=on(-.42,0,.62), b=on(-.05,0,1.5)
-  group.name='Rófurnar hennar Unu'
-  group.add(turnipRow(ground,bed),
-    hoofprints(trail([a[0],a[2]],[b[0],b[2]],.4,.05),ground,0x160d08,2.1))
-  ctx.root.add(group)
-  let quiet=0
-  cut(context,{length:5,line:{cue:'s03-mid-3',at:1.1},
-    // On the way to the third row, when nobody else is on the radio.
-    when:dt=>{
-      const between=story.phase==='drive'&&!story.step&&story.target===2&&!story.game&&!story.progress
-      quiet=between?quiet+dt:0
-      return quiet>=.9
-    },
-    begin:()=>{ctx.sceneCue?.('boots-grass',{gain:.4,pitch:1.5})},
-    view:age=>{
-      const u=smooth(age,.3,3.4)
-      return {eye:on(lerp(1.75,.3,u),lerp(.62,.5,u),lerp(1.4,1.3,u)),aim:on(lerp(-.1,-.35,u),lerp(.3,.2,u),0),fov:lerp(48,38,u)}
-    }})
-}
-
 const beats:readonly SagaBeat[]=[
   {mission:'roadworks',moment:'intro',run:answered('utkall-answer-gummi')},
   {mission:'roadworks',moment:'intro',run:partyCone},
-  {mission:'quad',moment:'intro',run:bellGone},
   {mission:'mow',moment:'intro',run:mowingAlready},
   {mission:'mow',moment:'intro',run:answered('utkall-answer-gudni')},
   // The reason for the race, over the radio once Guðni has had his say at the barn.
   {mission:'rake',moment:'outro',cue:'s03-mid-2'},
-  {mission:'bale',moment:'intro',run:tastedTurnip},
 ]
 
 export const beatsA2:SagaUnit={

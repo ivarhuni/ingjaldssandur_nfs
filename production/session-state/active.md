@@ -1,6 +1,6 @@
 # Ingjaldssandur · Jói Afi and Aron Máni
 
-21 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Ljósin í dalnum](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.0/ljosin-i-dalnum.mp4) · [Grjót og glóð](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.0/grjot-og-glod.mp4)
+21 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Hjólför](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/hjolfor.mp4) · [Heim í hlað](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/heim-i-hlad.mp4)
 
 [![Family map](../../docs/images/saga/valley.png)](../story.md)
 
@@ -11,6 +11,14 @@ Every circuit now has a line of pins to collect over a jump. Test a central laun
 Start at **Saga → Hve margir spila? → Hver keyrir?**. Pick one or two players, then Jói Afi or Aron Máni and a plate. Each of the ten chapters in the Brekka book includes an illustrated game. Both players can tap or hold the pictured control. A fresh press of the accelerator also works. The map has 14 activities, including the three flights from the old airstrip. **Keyra þangað / Drive there** starts the drive with a guide. **Spila / Play** goes straight to the activity.
 
 The two leads stay silent. Relatives have Icelandic voice cues and both languages have captions. Keep the user’s songs in their own library. The old family preset migrates to Jói Afi. His driver ID and earned finishes stay the same.
+
+## Release 1.5.1 · 21 December 2026
+
+[Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.5.1) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-151) · [Release notes](../../scripts/release/notes/v1.5.1.md) · [Hjólför](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/hjolfor.mp4) · [Heim í hlað](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/heim-i-hlad.mp4)
+
+Private source `96135d97c2c207be8792195ff48da73bcfcaff89`, public game `c7dec0c53579257af6d9c5aa9381e886e4650719`, website `98611c6bc220431224c5fe3be4a032c59932883f`. All 22 local checks passed. The packaged Mac game survived nine launches, refocusing and a restart of the native input host. The publisher verified all downloads and the live site. The Windows packages were inspected on the Mac. Play on Windows hardware, physical controllers and a family listening session remain open.
+
+Try **Út fyrir braut** on **Samkomuhúsið** and steer right at the cyan diamonds just before 900 m. Follow the amber diamonds back. On **Flugvöllur**, try either side just past 1.5 km. On High, look for tyre prints, blades of grass and mud on the side of the vehicle that left the road. A ford washes the mud off. Solo and split screen share each circuit’s setting. With it enabled the race does not save records.
 
 ## Release 1.5.0 · 21 December 2026
 
@@ -112,7 +120,7 @@ A disconnect-order assertion in the twelve-seat test failed during a heavily loa
 
 ## First drive
 
-Use **Fleiri leikleiðir → Æfingasvæði** to try the [15 stations](../../docs/play-guide.md#training-ground) with automatic corner help. **Hlé → Skoða takkana** shows [live controls](../../docs/controls.md#try-a-controller) for the active device. Keep the fictional 3.96 km gravel loop separate from the eleven timed courses. Check the [High lighting and weather](../high-detail.md#light-and-weather) and [frame times](../packages.md#frame-times) on each new build.
+Use **Fleiri leikir → Æfingasvæði** to try the [15 stations](../../docs/play-guide.md#training-ground) with automatic corner help. **Hlé → Skoða takkana** shows [live controls](../../docs/controls.md#try-a-controller) for the active device. Keep the fictional 3.96 km gravel loop separate from the eleven timed courses. Check the [High lighting and weather](../high-detail.md#light-and-weather) and [frame times](../packages.md#frame-times) on each new build.
 
 ## Racing
 

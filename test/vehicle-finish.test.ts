@@ -33,7 +33,7 @@ function vehicle(id: string, shader: Tier, neon = false) {
   return {car, model, material, map, pixel, width, height}
 }
 
-test('High places a soft skirt and opaque tread on the existing pool, with no clipped edges or neon through rubber', () => {
+test('High places a soft skirt and opaque tread on the existing pool, with no clipped edges and no colour on the ground', () => {
   const low = vehicle('cx30', 'low'), medium = vehicle('cx30', 'medium')
   assert.deepEqual(medium.map.image.data, low.map.image.data)
   assert.equal(low.map.generateMipmaps, false)
@@ -47,7 +47,8 @@ test('High places a soft skirt and opaque tread on the existing pool, with no cl
     assert.equal(map.generateMipmaps, true)
     assert.ok(pixel(x, z).alpha >= 250)
     assert.deepEqual(pixel(-x, z), pixel(x, z))
-    assert.ok(pixel(x, z).light < 5 && pixel(.8, 0).light > 100)
+    // The owner's word, 24 December 2026: no smear. The strips under the sills paint nothing on the ground.
+    assert.ok(map.image.data.every((v, i) => i % 4 === 3 || !v))
     assert.equal(pixel(width / 2 - .01, z).alpha, 0)
     assert.equal(pixel(0, -height / 2 + .01).alpha, 0)
   }

@@ -24,7 +24,7 @@ export const iFyrra:Cutscene={
     // Land the orange plug on the lower right, clear of the waving crowd.
     {t0:3.5,dur:4,
       cam:{kind:'wide',on:'hall.yard',from:[-1,9,22],to:[-6,1.55,10.2],aim:[1,6,-17],aimTo:[8.5,3.8,-14],fov:43,fovTo:35,move:'crane',ease:'out'},
-      lines:[{t:4.3,cue:'i-fyrra-sigurvins-1',who:'sigurvins',via:'radio',is:'Útvarp Sandur! Þetta er Neonnóttin!',en:'Radio Sandur! This is the Neon Night!',hold:2.7}],
+      lines:[{t:4.3,cue:'i-fyrra-sigurvins-1',who:'sigurvins',via:'radio',is:'Útvarp Sandur. Þetta er Neonnóttin!',en:'Radio Sandur! This is the Neon Night!',hold:2.7}],
       cues:[{at:3.5,cue:'cheer',until:11,gain:.9},{at:4.1,cue:'key'},
         // The first starter turns before the cut to it.
         {at:7.13,cue:'start',pos:[-689,37,-751],pitch:.62,gain:.7,until:15.4}]},
@@ -61,7 +61,7 @@ export const iFyrra:Cutscene={
     {t0:14.7,dur:1.4,
       cam:{kind:'insert',on:'hall.flag',from:[-.56,1.48,-4.53],to:[-.56,1.45,-4.41],aim:[-.62,3.21,6],aimTo:[-1.47,.91,6],fov:37,move:'tilt',ease:'inOut'},
       acts:[{who:'betty',at:'hall.flag',t:15.0,do:'drop'},{who:'car',at:'hall.grid.saga',t:15.35,do:'launch'}],
-      lines:[{t:15.0,cue:'i-fyrra-betty-2',who:'betty',via:'room',is:'NÚ!',en:'GO!',hold:1}],
+      lines:[{t:15.0,cue:'i-fyrra-betty-2',who:'betty',via:'room',is:'Nú!',en:'Go!',hold:1}],
       cues:[{at:15.02,cue:'cloth'},{at:15.35,cue:'launch',gain:1.7,until:20}]},
     // 7. Away, and the lens becomes the chase camera.
     {t0:16.1,dur:3.9,

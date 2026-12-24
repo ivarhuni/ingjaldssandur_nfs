@@ -65,7 +65,7 @@ export class ValleyTour {
   get light() { return tourStops[this.index].light }
   private syncPlay() {
     this.button.setAttribute('aria-label',this.playing
-      ? tr('Pause tour','Gera hlé á útsýnisferð') : tr('Play tour','Spila útsýnisferð'))
+      ? tr('Pause tour','Gera hlé á útsýnisferð') : tr('Play tour','Hefja útsýnisferð'))
     this.button.classList.toggle('playing',this.playing)
   }
   toggle() {

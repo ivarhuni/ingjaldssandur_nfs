@@ -147,6 +147,8 @@ ul,ol{padding:0;list-style:none}
 .cap{position:absolute;left:clamp(16px,2.2vw,32px);right:clamp(16px,2.2vw,32px);bottom:clamp(14px,2vw,28px);display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
 .cap h3{font:italic 800 clamp(30px,3.2vw,48px)/.92 var(--display);text-transform:uppercase;text-wrap:balance}
 .meta{display:block;margin-top:.55em;font:700 12.5px/1.3 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--ice)}
+.song{display:flex;align-items:flex-start;gap:.45em;margin-top:.5em;font:600 15px/1.35 var(--body);color:#fff;text-wrap:balance}
+.song .i{margin-top:.12em;color:var(--hot)}
 .line{display:block;margin-top:.4em;max-width:36ch;font-size:16px;line-height:1.45;color:var(--soft);text-wrap:pretty}
 .plate{position:relative;isolation:isolate;flex:none;display:inline-flex;align-items:center;gap:.5em;padding:.6em 1.1em;font:italic 800 19px/1 var(--display);text-transform:uppercase;white-space:nowrap}
 .plate::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-12deg);background:#162738eb;border:2px solid var(--hot);transition:background .14s,border-color .14s}
@@ -161,6 +163,8 @@ a.tile:focus-visible::before,button.tile:focus-visible::before{content:"";positi
 
 .trailers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(16px,2.2vw,32px)}
 .trailer>.tile{aspect-ratio:16/9;height:100%}
+/* The player keeps the picture's shape: the row may be taller, for a neighbour's caption. */
+.trailer>.player{width:100%;height:auto}
 .trailer video{position:absolute;inset:0;width:100%;height:100%;background:#000}
 .trailer.playing>.tile{box-shadow:0 0 0 2px var(--hot)}
 .dur:empty{display:none}
@@ -170,12 +174,13 @@ a.tile:focus-visible::before,button.tile:focus-visible::before{content:"";positi
 .trailer[data-state="pending"] .plate.wait{display:inline-flex}
 /* Keep the actors' faces and the racing line clear of the full bilingual caption. */
 @media (min-width:861px){
-  #stiklur .trailer>a.tile,.news :is(.lead,.side){display:flex;flex-direction:column;aspect-ratio:auto;background:var(--ink)}
-  #stiklur .trailer .shot,.news :is(.lead,.side) .shot{position:relative;inset:auto;aspect-ratio:16/9}
-  #stiklur .trailer .shot::after,.news :is(.lead,.side) .shot::after{background:linear-gradient(0deg,var(--ink),transparent 30%)}
-  #stiklur .trailer .cap,.news :is(.lead,.side) .cap{position:relative;inset:auto;margin-top:-1em;padding:0 clamp(16px,2vw,28px) 18px;align-items:flex-start}
-  #stiklur .trailer .cap{margin-top:-1.6em}
-  #stiklur .trailer .plate{margin-top:5px}
+  :is(#stiklur,#safn) .trailer>a.tile,.news :is(.lead,.side){display:flex;flex-direction:column;aspect-ratio:auto;background:var(--ink)}
+  :is(#stiklur,#safn) .trailer .shot,.news :is(.lead,.side) .shot{position:relative;inset:auto;aspect-ratio:16/9}
+  :is(#stiklur,#safn) .trailer .shot::after,.news :is(.lead,.side) .shot::after{background:linear-gradient(0deg,var(--ink),transparent 30%)}
+  :is(#stiklur,#safn) .trailer .cap,.news :is(.lead,.side) .cap{position:relative;inset:auto;margin-top:-1em;padding:0 clamp(16px,2vw,28px) 18px;align-items:flex-start}
+  :is(#stiklur,#safn) .trailer .cap{margin-top:-1.6em}
+  #safn .trailer .cap{padding:0 16px 16px}
+  :is(#stiklur,#safn) .trailer .plate{margin-top:5px}
 }
 .older{margin-top:clamp(14px,2vh,22px);font:700 17px/1 var(--display);letter-spacing:.07em;text-transform:uppercase}
 .older a{display:inline-flex;align-items:center;gap:.55em;min-height:44px;color:var(--soft);text-decoration:none}
@@ -256,10 +261,7 @@ a.tile:focus-visible::before,button.tile:focus-visible::before{content:"";positi
 .archive{padding-top:clamp(24px,4vh,48px)}
 .archive .trailers{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (min-width:1101px){
-  .archive .trailers{grid-template-columns:repeat(6,minmax(0,1fr))}
-  .archive .trailer{grid-column:span 2}
-  /* Pair the two latest and two oldest films around the three from 1.4.0. */
-  .archive .trailer:is(:first-child,:nth-child(6)){grid-column:2/span 2}
+  .archive .trailers{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (min-width:621px) and (max-width:1100px){
   .archive .trailer:last-child{grid-column:1/-1;width:50%;justify-self:center}
@@ -267,6 +269,7 @@ a.tile:focus-visible::before,button.tile:focus-visible::before{content:"";positi
 .archive .cap{left:16px;right:16px;bottom:16px;gap:10px}
 .archive .cap h3{font-size:clamp(24px,2.2vw,32px)}
 .archive .line{display:none}
+.archive .song{font-size:14px}
 .archive .plate{font-size:17px}
 
 /* Button guide */

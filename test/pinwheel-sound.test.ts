@@ -9,16 +9,15 @@ function rig() {
   const garden=new PinwheelGarden(2880)
   const race={garden}
   const strikes:number[]=[]
-  const bus={}
+  const bus={}, ctx={currentTime:0}
   Object.assign(audio,{
     road:{race,bus,update(){},mode(){}},
-    studio:{ctx:{currentTime:0},note(out:unknown,_t:number,_voice:string,_hz:number,duration:number,
-      _gain:number,_pan:number,_attack:number,pitch:number) {
+    studio:{ctx,note(out:unknown,_t:number,_voice:string,pitch:number,duration:number) {
       assert.equal(out,bus)
-      if (duration===.39) strikes.push(pitch)
+      if (duration===.32) strikes.push(pitch)
     }},
   })
-  return {audio,garden,strikes,frame:(dt=1/60)=>audio.update(dt,race as Parameters<Soundtrack['update']>[1])}
+  return {audio,garden,strikes,frame:(dt=1/60)=>{ctx.currentTime+=dt; audio.update(dt,race as Parameters<Soundtrack['update']>[1])}}
 }
 
 test('each Ástún wheel sings on its own peak, once across laps and repeated frames',()=>{
@@ -33,7 +32,7 @@ test('each Ástún wheel sings on its own peak, once across laps and repeated fr
         frame(1/fps)
         frame(1/fps)
       }
-      assert.deepEqual(strikes,lap===0?[783.99,987.77]:[783.99,987.77,880,1174.66])
+      assert.deepEqual(strikes,lap===0?[783.99,987.77]:[783.99,987.77,880,587.33])
     }
   }
 })

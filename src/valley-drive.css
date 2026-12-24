@@ -1,82 +1,21 @@
 [data-screen=field] #telemetry:has(.valley-drive)+#ui {pointer-events:none}
 [data-screen=field] #telemetry:has(.valley-drive)+#ui .pause-icon {pointer-events:auto}
-#telemetry:has(.valley-drive) .roam-hud :is(.roam-place,.roam-controls,.roam-ride) {display:none}
-/* On the way to a stop the map stars are the collection that counts. */
-#telemetry:has(.valley-drive) .roam-collection {display:none}
+#telemetry:has(.valley-drive) .roam-hud {display:none}
 .valley-drive {
   --edge:3vw;--side:3.7vh;--panel:#071b33f5;
   position:absolute;inset:0;
   font:700 clamp(14px,min(1.26vw,2.16vh),31px)/1.12 var(--body);
   color:white;font-variant-numeric:tabular-nums;
 }
-.valley-drive [hidden] {display:none}
-.valley-target,.valley-stamps,.valley-pointer,.valley-hints,.valley-invite {position:absolute;display:flex;align-items:center}
-.valley-target,.valley-stamps,.valley-pointer {top:var(--side)}
-.valley-target,.valley-hints,.valley-invite {left:var(--edge);background:var(--panel)}
 .valley-target {
+  position:absolute;top:var(--side);left:var(--edge);background:var(--panel);display:flex;align-items:center;
   gap:.8em;max-width:40vw;padding:.46em 1.57em .46em .48em;
   clip-path:polygon(0 0,100% 0,calc(100% - .8em) 100%,0 100%);
 }
-.valley-target span,.valley-invite div button {width:3.65em;flex:none;background:#fff9df;border-radius:.44em}
-.valley-target svg,.valley-invite svg {display:block;width:100%;height:auto}
-.valley-target small {color:var(--ice);font-size:max(.91em,12px)}
+.valley-target span {width:3.65em;flex:none;background:#fff9df;border-radius:.44em}
+.valley-target svg {display:block;width:100%;height:auto}
 .valley-target b {display:block;font:italic 800 1.55em/1 var(--display)}
-.valley-stamps {
-  gap:.41em;right:var(--edge);background:var(--panel);color:#ffcf47;
-  padding:.37em .64em .4em .97em;font-size:1.54em;
-  clip-path:polygon(.4em 0,100% 0,100% 100%,0 100%)
-}
-/* One star slot per map activity, in two rows; earned ones gold. */
-.valley-stamps span {display:grid;grid-template-columns:repeat(7,.62em);gap:.1em .12em}
-.valley-stamps i {
-  display:block;width:.62em;height:.62em;background:#43586b;
-  clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);
-}
-.valley-stamps i.got {background:#ffcf47}
-.valley-pointer {left:50%;transform:translateX(-50%);flex-direction:column}
-.valley-pointer span {display:block;width:3.9em;height:3.9em;background:var(--ice);border:.23em solid var(--navy);border-radius:50%}
-.valley-pointer svg {display:block;width:100%;height:100%}
-.valley-pointer .arrived svg {display:none}
-.valley-pointer .arrived::after {
-  content:'✓';display:grid;place-items:center;height:100%;color:var(--navy);
-  font:800 2.55em/1 var(--body)
-}
-.valley-pointer b {background:var(--navy);font:700 1.31em/1 var(--display);padding:.16em .64em .26em}
-.valley-pointer b:empty {display:none}
-.valley-pointer em {display:flex;gap:.22em;padding:.3em .5em;margin-top:-.15em;background:var(--navy);border-radius:.5em}
-.valley-pointer em i {width:.62em;height:.62em;border-radius:50%;background:#3a5266}
-.valley-pointer em i.got {background:var(--ice)}
-.valley-hints,.valley-invite {bottom:var(--side);max-width:73vw}
-.valley-hints span,.valley-invite div,.valley-play {display:flex;gap:.54em;align-items:center}
-.valley-hints span {padding:.65em .93em}
-.valley-hints span:first-child,.valley-play {background:var(--ice);color:var(--navy)}
-.valley-drive kbd {display:inline-block;white-space:nowrap;font:700 1em/1 var(--body);background:white;color:var(--navy);min-width:1.8em;text-align:center;border-radius:.27em;padding:.38em .48em}
-.valley-hints span:first-child kbd,.valley-play kbd {background:var(--navy);color:white}
-.valley-invite {gap:.62em;padding:.52em;pointer-events:auto}
-.valley-invite div button {position:relative;width:3.1em}
-.valley-invite .many button[aria-pressed=false] {opacity:.74;width:2.55em}
-.valley-invite .many button[aria-pressed=true] {outline:.18em solid var(--ice)}
-.valley-invite div.many::before,.valley-invite div.many::after {font:800 1.7em/1 var(--display);color:var(--ice)}
-.valley-invite div.many::before {content:'‹'}
-.valley-invite div.many::after {content:'›'}
-.valley-invite i {font-style:normal;position:absolute;top:-.4em;right:-.25em;color:#ffd043;text-shadow:0 1px 2px var(--navy)}
-.valley-play {padding:.5em .88em;font:700 1.38em/1 var(--display)}
-.valley-play kbd {font-size:.79em}
-.valley-invite button:is(:hover,:focus-visible) {outline:.17em solid white;background:var(--focus);color:white}
 @media(max-height:540px),(max-width:900px) {
   .valley-drive {--edge:2.6vw;--side:3vh;font-size:12px}
   .valley-target b {font-size:1.48em}
-  .valley-hints span {padding:.57em .62em}
-}
-@media(max-width:1024px) {
-  #telemetry:has(.valley-drive) .story-seat-hud:not([hidden]):has([data-seat-item]) {
-    display:grid;grid-template-columns:auto auto;row-gap:.18em;top:17vh;
-    justify-items:center;padding:.18em .58em .45em
-  }
-}
-@media(max-width:650px) {
-  .valley-hints span:last-child {display:none}
-  .valley-drive .valley-invite {max-width:69vw}
-  .valley-invite div button {width:2.4em}
-  .valley-play {padding:.48em .55em;font-size:1.21em}
 }

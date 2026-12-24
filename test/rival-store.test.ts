@@ -61,6 +61,16 @@ const assets=(root:T.Object3D)=>{
   return [...found]
 }
 
+// The buffers of the cars alone, each once.
+const carBytes=(roots:readonly T.Object3D[])=>{
+  const found=new Set<ArrayBufferLike>()
+  for(const root of roots) for(const asset of assets(root)) if(asset instanceof T.BufferGeometry)
+    for(const buffer of [asset.index,...Object.values(asset.attributes)]) if(buffer) found.add(('data' in buffer ? buffer.data.array : buffer.array).buffer)
+  let sum=0
+  for(const buffer of found) sum+=buffer.byteLength
+  return sum
+}
+
 test('a second race takes the same rivals off the shelf and draws what new ones would', () => {
   const first=drive('brekka','rain',cars[0])
   assert.equal(first.rivals.length,11)
@@ -82,7 +92,9 @@ test('a second race takes the same rivals off the shelf and draws what new ones 
   assert.ok(freed>0)
   const fresh=drive('brekka','aurora',cars[0])
   assert.equal(stockRivals.counts.built,22)
-  assert.ok(kept.uploads<fresh.uploads*.8,'the kept buffers went to the GPU again')
+  // The valley is new both times and by far the larger part.
+  const saved=fresh.uploads-kept.uploads, own=carBytes(fresh.rivals)
+  assert.ok(saved>own*.8,'the kept buffers went to the GPU again: '+[kept.uploads,fresh.uploads,own])
   for(const [i,frame] of fresh.frames.entries()) assert.deepEqual(kept.frames[i],frame,'frame '+i)
   inside.stop()
 })

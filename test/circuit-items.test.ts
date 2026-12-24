@@ -3,6 +3,7 @@ import test from 'node:test'
 import { baleTime, canAimBack, itemKinds, itemTime, parcelTime, practiceItemKinds, RaceItems, type ItemKind } from '../src/race-items'
 import { racingTracks, tracks } from '../src/tracks'
 import { airstrip } from '../src/airstrip'
+import { withOpenSides } from '../src/open-track'
 import type { Drive } from '../src/types'
 import { onTodaysDeck } from './item-roster'
 
@@ -127,7 +128,8 @@ test('rear throws stay on either outside runway line instead of striking the adj
 })
 
 test('tyre aim and warning follow the runway at the lap seam and through the exit taper',()=>{
-  const airport=track('airport')
+  // On the marked runway alone: with the field beside it open, a tyre bounces far outside.
+  const airport=withOpenSides(track('airport'),false)
   // At the taper a bounce occurs on the wide part, then the tyre reaches
   // the rival on the narrow road. Using either fixed width misses the car.
   const cases=[[airport.length-5,10,4.5],[airstrip.length-airstrip.start-65,8,4]]

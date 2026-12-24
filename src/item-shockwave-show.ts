@@ -67,15 +67,13 @@ export const shockwaveShow:ItemShow={
   },
   frame(view:FrameView) {defenceFx(view.layer).begin()},
   // No fireball (Opus §6.3): the kit's quiet L blast keeps its stars, ring
-  // and ground light where the blast went off, with no word, and the shock
+  // and ground light where the blast went off, and the shock
   // rides with the car that fired it, so its own chase lens sees it. A
   // popped projectile is the kit's S pop of sparks.
   blast(event:ItemEvent, view:BlastView) {
     if(event.kind!=='blast')return false
     const o=view.origin, blasts=view.layer.blasts
     blasts.blast(event.id,'L','shockwave',o.x,o.y,o.z,event.radius ?? radius,'circuit',true,event.age,view.surface,view.water,view.normal)
-    blasts.hideWord(event.id,0)
-    blasts.hideWord(event.id,1)
     const m=memory(view.layer), car=m.cars[view.seat][event.racer]
     if(car && event.age<shockTime.end)shock(view,car,event.age,event.radius ?? radius,event.heat)
     return true

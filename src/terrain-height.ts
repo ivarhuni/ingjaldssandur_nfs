@@ -7,6 +7,8 @@ import { parcels } from './farm-parcels'
 import { coastline, rivers, ain, merkislaekur } from './terrain-hydrography'
 import type { Track } from './types'
 import type { Steps } from './steps'
+import { roughGround } from './rough-ground'
+import { carved, carvedBy } from './ground/valley-relief'
 
 const terrainShoulder = 2
 
@@ -125,7 +127,9 @@ function switchback(points: Point[], apex: number) {
 
 // Local geographic frame shared with the road and buildings. All heights,
 // including the surveyed river profile, are in metres above sea level.
-function buildSurface(track: Track) {
+// The carved hills belong to High: carved() asks for the graphics setting, here and nowhere else.
+
+function buildSurface(track: Track, cut: boolean) {
   const descent = isDescent(track) ? { deck: track.at(bridge), bends: segments(22) } : undefined
   const deck = descent?.deck
   const lon = (x: number) => track.lon + x / 45400
@@ -340,6 +344,7 @@ function buildSurface(track: Track) {
     return { points, width, brook }
   })
 
+  const heath = roughGround(track)
   function sample(x: number, z: number) {
     const la = lat(z), lo = lon(x)
     const strand = z <= inland ? coast(x, z) : Infinity
@@ -441,6 +446,10 @@ function buildSurface(track: Track) {
                  * (1 - smooth(10,18,Math.abs(along + 16.6)))
       y = mix(y, crown, fill * smooth(1,6,verge))
     }
+    // Mounds, ditches, ramps and the turf bank of the heath beside a race.
+    if (heath && verge > .3) y += heath.lift(x, z) * smooth(.3, 2.6, verge)
+    // The hills are cut into stacked flows, away from every road and stream.
+    if (cut && ground > 40) y += carvedBy(x + (track.lon + 23.69) * 45400, z + (66.04 - track.lat) * 111500) * smooth(16, 60, verge) * smooth(10, 40, river.distance)
     const sand = beach * (1 - smooth(3, 28, strand))
     // Darken the sheltered recesses of the cliffs. Two scales distinguish
     // broad gullies from local ledges without flattening the exposed ridges.
@@ -458,7 +467,7 @@ function buildSurface(track: Track) {
     return { y, sand, verge: Math.min(14, verge), bank: Math.min(7, bank), shelter }
   }
 
-  return { sample, coast, shoreline, channel, road, corridor, descent, streams, pads, yard, stripOffset, runway, crossing }
+  return { sample, coast, shoreline, channel, road, corridor, descent, streams, pads, yard, stripOffset, runway, crossing, heath }
 }
 
 const span = 3584
@@ -467,7 +476,8 @@ const south = 6208 // Include Þorsteinshorn even from the far shore at Sæból.
 // Samples range from 1 m at the narrow bridge to 64 m in the fog.
 // Adjacent blocks share their boundary vertices.
 function* buildTerrain(track: Track) {
-  const { sample, coast, shoreline, channel, road, corridor, descent, streams, pads, yard, stripOffset, runway, crossing } = buildSurface(track)
+  const cut = carved()
+  const { sample, coast, shoreline, channel, road, corridor, descent, streams, pads, yard, stripOffset, runway, crossing, heath } = buildSurface(track, cut)
   yield
   // A long open stage needs its medium-detail terrain along the entire
   // corridor, not just around the local origin at Brekka. A sparse line
@@ -488,7 +498,7 @@ function* buildTerrain(track: Track) {
   // cellar can land just south or north of zero by a fraction of a micron.
   // Adding span first would round a small negative value into the next tile.
   const cellIndex = (x: number, z: number) => (Math.floor(x / cell) + span / cell) + (Math.floor(z / cell) + north / cell) * side
-  const steps = new Uint8Array(side * ((north + south) / cell))
+  const steps = new Float32Array(side * ((north + south) / cell))
   const sizes = new Uint8Array(steps.length)
   const offsets = new Uint32Array(steps.length)
   const regions = new Map<number, { i: number, size: number }[]>()
@@ -496,6 +506,15 @@ function* buildTerrain(track: Track) {
   const hornX = (-23.66696 - track.lon) * 45400
   const hornZ = (track.lat - 66.00836) * 111500
   let capacity = 0, triangles = 0
+  // Cliffs of ten to twenty metres need a grid that can show them.
+  const carvedHill = (x: number, z: number) => {
+    let low = 0, high = 0
+    for (const u of [-24,0,24]) for (const v of [-24,0,24]) {
+      const d = carvedBy(x + u + (track.lon + 23.69) * 45400, z + v + (66.04 - track.lat) * 111500)
+      low = Math.min(low, d); high = Math.max(high, d)
+    }
+    return high - low > 2.2
+  }
   function tile(x: number, z: number, size: number, step: number) {
     const i = cellIndex(x, z)
     for (let row = 0; row < size / cell; row++) {
@@ -521,7 +540,7 @@ function* buildTerrain(track: Track) {
         const detail = radius < 180 || (radius < 735 && (river.distance < 68 || stripOffset(cx,cz) < 66 ||
           pads.some(p => Math.abs(p.x - cx) < 56 && Math.abs(p.z - cz) < 56)))
         if (!detail) {
-          tile(x, z, block, radius < 830 || Math.hypot(cx - hornX, cz - hornZ) < 380 ? 16 : radius < 1500 ? 32 : 64)
+          tile(x, z, block, cut && radius < 2400 && carvedHill(cx, cz) ? (radius < 1500 ? 8 : 16) : radius < 830 || Math.hypot(cx - hornX, cz - hornZ) < 380 ? 16 : radius < 1500 ? 32 : 64)
           continue
         }
         for (let v = z; v < z + block; v += cell) {
@@ -554,19 +573,22 @@ function* buildTerrain(track: Track) {
         : (river.distance < 52 && local < 870) || (local < 1650 && stripOffset(cx,cz) < 48) ||
           pads.some(p => Math.abs(p.x - cx) < 55 && Math.abs(p.z - cz) < 55) ? 4
         : local < 320 || (river.distance < 60 && local < 1500) || (local < 1100 && Math.abs(coast(cx, cz)) < 100) ? 8
+        : cut && local < 2600 && carvedHill(cx, cz) ? (local < 1900 ? 8 : 16)
         : local < 1050 || Math.hypot(cx - hornX, cz - hornZ) < 380 ? 16 : local < 1800 ? 32 : 64
       // A 64 m block can just graze the racing line. Split only its
       // near-road cells to 2 m, keeping the full cut and both shoulders.
       // Preserve the same fine grid at narrow streams and yard entrances.
       const brook = river.brook && river.distance < 58 && river.y < 90 && river.y > 14
-      if (step > 2 && (radius < 124 || brook)) {
+      // The mounds and ditches of the heath want half a metre to two.
+      if ((step > 2 || heath) && (radius < 124 || brook)) {
         for (let v = z; v < z + block; v += cell) {
           for (let u = x; u < x + block; u += cell) {
             const px = u + cell / 2, pz = v + cell / 2
             const verge = road.nearest(px, pz).distance
             const stream = brook && channel.nearest(px, pz)
             const fine = verge < 26 || (stream && stream.distance < 21 && stream.y > 16 && stream.y < 80)
-            tile(u, v, cell, fine ? 2 : verge < 64 ? Math.min(step, 4) : Math.min(step, cell))
+            const plain = step <= 2 ? step : fine ? 2 : verge < 64 ? Math.min(step, 4) : Math.min(step, cell)
+            tile(u, v, cell, heath ? Math.min(plain, heath.grid(px, pz)) : plain)
           }
         }
       } else tile(x, z, block, step)
@@ -666,7 +688,7 @@ function* buildTerrain(track: Track) {
         for (let t = 0; t < size; t += step) {
           const spacing = steps[neighbour + Math.floor(t / cell) * (vertical ? side : 1)]
           if (!spacing || spacing <= step) continue
-          const rem = ((vertical ? z : x) + t) & (spacing - 1)
+          const at = (vertical ? z : x) + t, rem = at - Math.floor(at / spacing) * spacing
           if (rem) stitch(edge(t), edge(t - rem), edge(t - rem + spacing), rem / spacing)
         }
       }
@@ -684,7 +706,7 @@ function* buildTerrain(track: Track) {
     const i = cellIndex(x, z), step = steps[i], size = sizes[i]
     const x0 = Math.floor(x / step) * step, z0 = Math.floor(z / step) * step
     const u = (x - x0) / step, v = (z - z0) / step
-    const col = (x0 & (size - 1)) / step, row = (z0 & (size - 1)) / step
+    const col = (x0 - Math.floor(x0 / size) * size) / step, row = (z0 - Math.floor(z0 / size) * size) / step
     const start = offsets[i] + 6 * (row * (size / step) + col)
     const b = read(start + 1), c = read(start + 2)
     if (u + v <= 1) return (1 - u - v) * read(start) + b * v + c * u
@@ -692,7 +714,7 @@ function* buildTerrain(track: Track) {
   }
 
   return {
-    track, height, streams, shoreline, water: 0, runway, stripOffset, time: new Uniform(0),
+    track, cut, height, streams, shoreline, water: 0, runway, stripOffset, time: new Uniform(0),
     // The pale-strand weight the terrain material paints (0 to 1).
     sand: (x: number, z: number) => sample(x, z).sand,
     inYard: (x: number, z: number, reach = 0) => yard(x,z).distance < 1.8 + reach,
@@ -706,7 +728,11 @@ function* buildTerrain(track: Track) {
       return hit.distance - (hit.width - terrainShoulder)
     },
     nearbyRiver: (x: number, z: number) => channel.nearest(x, z).distance,
+    /** The nearest stream: how far its middle is, how high its water stands there and half its width. */
+    river: (x: number, z: number) => channel.nearest(x, z),
     nearbyRoad: (x: number, z: number) => road.nearest(x, z).distance,
+    /** The road's own surface: how far its middle is, how high it lies there and half its width with the two metres of shoulder. */
+    road: (x: number, z: number) => road.nearest(x, z),
     wet(x: number, z: number, knownHeight?: number) {
       const river = channel.nearest(x, z)
       if (descent) {
@@ -732,7 +758,8 @@ export function sameCourse(a: Track, b: Track) {
   const keys = Object.keys(a) as (keyof Track)[]
   return keys.length === Object.keys(b).length && keys.every(key => key === 'laps' || Object.is(a[key],b[key]))
 }
-const find = (track: Track) => kept.find(land => sameCourse(land.track,track))
+// Another graphics setting may need another land.
+const find = (track: Track) => { const cut = carved(); return kept.find(land => land.cut === cut && sameCourse(land.track,track)) }
 function use(land: Terrain) {
   if (kept[0] === land) return land
   const at = kept.indexOf(land)

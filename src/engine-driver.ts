@@ -17,11 +17,14 @@ export class EngineDriver {
   private blip = 0
   private react = -1
   private hurt = Infinity
+  private flight = 0
+  private touch = 0
 
   constructor(race: Driven) { this.gear = race.gear }
 
   // cut and boost come from the gearbox and the bottle: RaceFoley or Induction.
-  update(race: Driven, dt: number, cut: number, boost: boolean) {
+  // flying: the wheels hang in the air.
+  update(race: Driven, dt: number, cut: number, boost: boolean, flying = false) {
     const p = race.player, {gear} = race
     if (gear !== this.gear) {
       // A jump in time, such as a resumed race, is not a gear change.
@@ -58,6 +61,15 @@ export class EngineDriver {
       this.blip -= dt
       if (race.throttle < .6) { this.pedal = .6; this.cut = 0 }
     }
+    // Nothing holds the wheels back up there: the revs climb towards a fifth above
+    // and the load goes out of the note. The ground takes it all back at once.
+    if (flying) { this.flight = Math.min(1, this.flight + dt / .42); this.touch = this.flight > .35 ? .16 : 0 }
+    else { this.flight = Math.max(0, this.flight - dt / .08); this.touch = Math.max(0, this.touch - dt) }
+    if (this.flight) {
+      this.rpm = Math.max(this.rpm, Math.min(7120, this.rpm * (1 + .5 * this.flight ** .75)))
+      if (flying) this.pedal *= 1 - .5 * this.flight
+    }
+    if (!flying && this.touch) this.pedal = Math.max(this.pedal, 1.15 * race.throttle)
     // At top speed in the last gear the simulation rests on the red line. Stay
     // a breath under the limiter there, or a long straight stutters to its end.
     if (gear >= 6) this.rpm = Math.min(7120, this.rpm)

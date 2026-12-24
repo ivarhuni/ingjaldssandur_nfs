@@ -30,9 +30,11 @@ const creatureShots: readonly ShotSubject[] = creatures.map(kind => ({
   },
 }))
 // Each bed twice round its own seam: the seam is at the middle of the picture.
+// The rope on the windsock's pole taps now and then and is silent between, so
+// its loop is quieter than the wind and the water.
 const bedShots: readonly ShotSubject[] = bedIds.map(id => ({
   kind: 'shot', id: 'bed-' + id, take: 'next',
-  expect: {truePeak: -.5, integrated: [-25.5, -21]},
+  expect: {truePeak: -.5, integrated: [id === 'mast' ? -30 : -25.5, -21]},
   render: () => {
     const {samples, rate} = finish(bakeBed(id)), half = samples.length >> 1
     const turned = new Float32Array(samples.length)

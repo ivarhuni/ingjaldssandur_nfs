@@ -22,6 +22,8 @@ const vite=await createServer({cacheDir:out+'/arena-vite',server:{host:'127.0.0.
           import '/node_modules/@fontsource/barlow-condensed/latin-800-italic.css'
           import '/src/style.css'
           import '/src/events.css'
+          import '/src/hud.css'
+          import '/src/speedo.css'
           import { Arena, arenaTrack } from '/src/arena.ts'
           import { Stage } from '/src/stage.ts'
           import { readProfile } from '/src/profile.ts'
@@ -240,16 +242,23 @@ try {
   await page.waitForFunction(()=>window.createArena)
   assert.equal(await page.evaluate(()=>document.documentElement.lang),language)
   const shot=async (name,time)=>{
-    const pixel=await page.evaluate(async t=>{
+    // A winter night has black corners of its own, so one dark point says nothing: seven rows of seven do.
+    const lit=await page.evaluate(async t=>{
       await new Promise(requestAnimationFrame)
       window.advanceTo(t)
-      const gl=window.stage.canvas.getContext()
+      const gl=window.stage.canvas.getContext(), w=gl.drawingBufferWidth, h=gl.drawingBufferHeight
       const rgba=new Uint8Array(4)
-      gl.readPixels(Math.floor(gl.drawingBufferWidth/2),Math.floor(gl.drawingBufferHeight/2),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
-      return [...rgba]
+      // The light of the aurora is read back through a buffer that stays bound until it has come, and no other read works past it.
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null)
+      let lit=0
+      for(let i=1;i<8;i++) for(let j=1;j<8;j++) {
+        gl.readPixels(Math.floor(w*i/8),Math.floor(h*j/8),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+        if(rgba[0]||rgba[1]||rgba[2]) lit++
+      }
+      return lit
     },time)
-    assert.ok(pixel.some((v,i)=>i<3 && v>0),name+' blank scene')
     await page.screenshot({path:out+'/arena-'+(language==='en'?'en-':'')+name+'.jpg',quality:92})
+    assert.ok(lit>24,name+' blank scene: '+lit+' of 49 points are lit')
     const bad=await page.evaluate(()=>{
       const boxes=[...document.querySelectorAll('.arena-hud>div, .pause-icon')].map(e=>({className:e.className,rect:e.getBoundingClientRect()}))
       const issues=[]

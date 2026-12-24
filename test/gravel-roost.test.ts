@@ -5,11 +5,12 @@ import { cars, makeTune } from '../src/cars'
 import { activateGraphics, type Tier } from '../src/graphics'
 import { Race } from '../src/race'
 import { makeSpray } from '../src/spray'
+import { withOpenSides } from '../src/open-track'
 import { racingTracks, tracks } from '../src/tracks'
 import { road624 } from '../src/road-624'
 
 type Layer = Mesh<InstancedBufferGeometry, ShaderMaterial>
-const farm = racingTracks.find(t => t.id === 'brekka')!
+const farm = withOpenSides(racingTracks.find(t => t.id === 'brekka')!, false)
 const car = cars.find(c => c.id === 'cx30')!
 test.afterEach(() => activateGraphics({ quality: 'low' }))
 
@@ -146,7 +147,8 @@ test('only the fast, lightly loaded player wake parts in High summer sunlight', 
   // so every cloud and stone can be matched including the AI plume.
   function compare({ speed = 48, brake = false, drift = false, winter = false, animate = true,
     driver = car, particles = 'high' as Tier, track = farm, playerPack = true } = {}) {
-    activateGraphics({ quality: particles })
+    // The wheel pools carry the dust below High shading. There it is air (air-field.ts).
+    activateGraphics({ quality: 'low', graphics: { particles } })
     const race = new Race(track, driver, makeTune(driver), false, 'club')
     race.countdown = 0
     race.drifting = drift

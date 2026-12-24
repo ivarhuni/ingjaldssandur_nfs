@@ -28,11 +28,10 @@ function setup(id:StoryId,motion=true,saved?:string,table?:T.Group) {
 
 test('every chapter reuses its geometry across goals and leaves teardown to Stage',()=>{
   for(const chapter of storyBook) {
-    const {root,story,world,run,node,ground}=setup(chapter.id)
+    const {root,story,world,run}=setup(chapter.id)
     world.update(0,run)
-    const marker=node('destination')
-    assert.ok(marker instanceof T.Mesh&&!marker.visible)
-    assert.ok(marker.renderOrder>9000 && marker.renderOrder<10000, 'destination follows the ground and precedes the sky')
+    // The light, the ring and the way there are the bird's: test/way-beacon.test.ts.
+    assert.equal(root.getObjectByName('Heim · destination'),undefined)
     const meshes=new Set<T.BufferGeometry>()
     root.traverse(o=>{if(o instanceof T.Mesh)meshes.add(o.geometry)})
     story.phase='drive'
@@ -42,12 +41,6 @@ test('every chapter reuses its geometry across goals and leaves teardown to Stag
       run.x=g.x-10
       run.z=g.z
       world.update(1/60,run)
-      assert.ok(marker.visible)
-      const position=marker.geometry.getAttribute('position')
-      for(let i=0;i<position.count;i+=4) {
-        const x=position.getX(i),z=position.getZ(i)
-        assert.ok(Math.abs(position.getY(i)-ground(x,z)-.095)<1e-4)
-      }
       root.traverse(o=>{
         if(o instanceof T.Mesh)assert.ok(meshes.has(o.geometry))
         if(o instanceof T.InstancedMesh)assert.ok(o.instanceMatrix.array.every(Number.isFinite))
@@ -55,7 +48,6 @@ test('every chapter reuses its geometry across goals and leaves teardown to Stag
     }
     story.phase='outro'
     world.update(.016,run)
-    assert.ok(!marker.visible)
     world.dispose()
     assert.equal(root.children.length,1)
     assert.equal(root.children[0].visible,false)
@@ -300,8 +292,8 @@ test('feeding sheep step clear of the full trailer even on a reset',()=>{
   }
 })
 
-test('the burst belongs to the goal just completed and is absent with motion off',()=>{
-  const {story,world,run,instances}=setup('sheep')
+test('the burst belongs to the goal just completed and is absent with motion off or at a pickup',()=>{
+  const {story,world,run,instances}=setup('snowmobile')
   const first=story.goal
   story.phase='drive'
   world.update(.03,run)
@@ -318,6 +310,14 @@ test('the burst belongs to the goal just completed and is absent with motion off
   world.update(.02,run)
   assert.equal(burst.visible,false)
   assert.equal(setup('sheep',false).root.getObjectByName(burst.name),undefined)
+  // Where a load comes aboard, the load is the answer.
+  const farm=setup('sheep')
+  farm.story.phase='drive'
+  farm.world.update(.03,farm.run)
+  farm.story.spark=1
+  farm.story.target=1
+  farm.world.update(.02,farm.run)
+  assert.equal(farm.instances('celebration').visible,false)
 })
 
 test('wrapping retains the same stubble without allocating the cut grass a second time',()=>{

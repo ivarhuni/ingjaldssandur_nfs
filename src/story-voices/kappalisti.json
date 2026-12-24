@@ -55,7 +55,7 @@
   },
   "kappakort-gummi-grace": {
     "speaker": "gummi",
-    "text": "Flottur, Ástúnskappi! Ég mæti á Neonnóttina!",
+    "text": "Flottur, Ástúnskappi! Ég mæti á Neonnóttina.",
     "duration": 2.5903,
     "file": "kappakort-gummi-grace.mp3"
   },
@@ -79,7 +79,7 @@
   },
   "kappakort-mundi-grace": {
     "speaker": "mundi",
-    "text": "Rúllukappi! Ég kem með pönnukökur næst!",
+    "text": "Rúllukappi! Ég kem með pönnukökur næst.",
     "duration": 2.9626,
     "file": "kappakort-mundi-grace.mp3"
   },
@@ -103,8 +103,8 @@
   },
   "kappakort-halla-grace": {
     "speaker": "sigurvins",
-    "text": "Halla klappar: Mjúkar hendur í sandi, skriðkappi!",
-    "duration": 3.14,
+    "text": "Halla klappar: Létt á stýrinu í sandi, skriðkappi!",
+    "duration": 3.06,
     "file": "kappakort-halla-grace.mp3"
   },
   "kappakort-kristjan-g-boast": {
@@ -127,7 +127,7 @@
   },
   "kappakort-halli-grace": {
     "speaker": "halli",
-    "text": "Snjókappi! Við Gauja fylgjum ykkur!",
+    "text": "Snjókappi! Við Gauja fylgjum ykkur.",
     "duration": 2.6368,
     "file": "kappakort-halli-grace.mp3"
   },
@@ -151,7 +151,7 @@
   },
   "kappakort-eyrun-grace": {
     "speaker": "sigurvins",
-    "text": "Mamma veifar: Hraðakappi! Kakó á eftir!",
+    "text": "Mamma veifar: Hraðakappi! Kakó á eftir.",
     "duration": 2.7704,
     "file": "kappakort-eyrun-grace.mp3"
   }

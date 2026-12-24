@@ -5,6 +5,7 @@ import { trimCourseDraw } from './course-culling'
 import { passRocks } from './descent-scenery'
 import { snowBanks } from './pass-drifts'
 import { bankGrassSteps } from './bank-grass'
+import { standingGrass } from './meadow-size'
 import { vergeSteps } from './terrain-verge'
 import { raceBeacons } from './terrain-airfield'
 import { airstripVerge } from './airstrip-verge'
@@ -12,8 +13,15 @@ import { skyDirection, type SkyLight } from './sky'
 import type { Track } from './types'
 import { terrainFor } from './terrain-height'
 import { surfaceTexture, terrainMaterial, terrainPrints } from './terrain-material'
+import { landMaterial, landReady } from './ground/land'
+import { noiseSteps } from './ground/noise'
+import { rillSteps } from './ground/rills'
+import { shadeBelow } from './meadow-ground'
 import { waterMaterial, waterPrints } from './water-material'
+import { wornRocks } from './water/boulders'
+import { watersOf, watersPrints, watersReady } from './water/waters'
 import { farCoast, seesFjord } from './far-coast'
+import { makeSea } from './sea-water'
 import { foreshore } from './foreshore'
 import { riverbank } from './riverbank'
 import { brekkaYard, yardSteps } from './brekka-yard'
@@ -49,14 +57,14 @@ export function anchorLandscape(scene: THREE.Scene, world: THREE.Group, farm: TH
 }
 
 /** Seconds of active play. A long pause or dropped frame cannot jump the tide. */
-export function updateWorld(group: THREE.Group, dt: number, motion = true, distance = 0, live?: Pick<Race,'formation'|'lanterns'|'whales'|'mitten'|'pinwheelGust'|'parade'|'gulls'|'bell'|'garden'>) {
+export function updateWorld(group: THREE.Group, dt: number, motion = true, distance = 0, live?: Pick<Race,'formation'|'lanterns'|'whales'|'mitten'|'pinwheelGust'|'parade'|'garden'>) {
   const clock = clocks.get(group)
   if (!clock) return
   if (dt > 0 && Number.isFinite(dt)) clock.time.value += Math.min(dt, .1)
   // A steady lantern glow still acknowledges the slide with motion off.
   clock.festival?.update(motion ? clock.time.value - clock.start : 0, motion ? distance : 0,
     live?.lanterns ?? (motion ? live?.formation ?? live?.whales ?? live?.mitten : undefined), motion && live?.pinwheelGust,
-    live?.parade, motion, live?.gulls, live?.bell, live?.garden)
+    live?.parade, motion, live?.garden)
 }
 
 /** On Retry, rewind a sunset world with the sky's sun. The strand, water and
@@ -79,7 +87,8 @@ export function resetWorld(group: THREE.Group) {
   clock.festival?.update(0)
 }
 
-function waterways(land: ReturnType<typeof terrainFor>, material: THREE.ShaderMaterial) {
+/** open: the sea is drawn by sea-water.ts, and only the rivers are left to do here. */
+function waterways(land: ReturnType<typeof terrainFor>, material: THREE.ShaderMaterial, open = false) {
   const positions: number[] = [], uv: number[] = [], indices: number[] = []
   // Positive offshore distance follows the curved strand. Only the surf zone
   // needs enough rows for the swell to run up the sand and recede again.
@@ -88,7 +97,7 @@ function waterways(land: ReturnType<typeof terrainFor>, material: THREE.ShaderMa
     ? [-22,-9,-6,-4,-2,0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,31,34,37,40,43,46,49,52,56,60,65,70,80,100,170,540,6000]
     : [-80,0,80,6000]
   const stride = depths.length
-  for (let x = -4800; x <= 4800;) {
+  if (!open) for (let x = -4800; x <= 4800;) {
     const shore = land.shoreline(x)
     for (let row = 0; row < stride; row++) {
       const index = positions.length / 3, d = depths[row]
@@ -291,8 +300,12 @@ export function* worldSteps(track: Track, light: SkyLight, sky?: THREE.CubeTextu
   // At a distance the depth buffer can put a rock and its hillside at
   // the same depth. Keep the solid already there when they tie.
   surface.depthFunc = THREE.LessDepth
+  // On High the ground is made of real materials instead of paint.
+  if (landReady()) yield* noiseSteps()
+  const shown = landReady() ? shadeBelow(landMaterial(sun, origin, time, land.runway, light)) : surface
+  shown.depthFunc = THREE.LessDepth
   yield
-  const spill = festivalLight(track, light, position, surface)
+  const spill = festivalLight(track, light, position, shown)
   for (const [i, section] of land.sections.entries()) {
     const tile = new THREE.BufferGeometry()
     tile.setAttribute('position',position)
@@ -301,22 +314,40 @@ export function* worldSteps(track: Track, light: SkyLight, sky?: THREE.CubeTextu
     tile.setAttribute('normal',normal)
     tile.setIndex(new THREE.BufferAttribute(section,1))
     tile.boundingSphere = bounds[i].sphere.clone()
-    const ground = new THREE.Mesh(tile, surface)
+    const ground = new THREE.Mesh(tile, shown)
     if (bounds[i].boxes.length > 1) trimCourseDraw(ground, bounds[i].boxes, indicesPerBox)
     ground.name = 'ÍslandsDEM | valley floor and basalt plateaus'
     ground.renderOrder = groundOrder
     root.add(ground)
   }
-  yield* waterPrints(track, sky)
+  // The bay of the long road has a sea one drives in (src/sea-*.ts).
+  const bay = isDescent(track)
+  if (watersReady(sky)) {
+    yield* watersPrints()
+    yield
+    root.add(yield* watersOf(land, light, winter, time, origin, sky, bay))
+  } else {
+    yield* waterPrints(track, sky)
+    yield
+    yield
+    root.add(waterways(land, waterMaterial(texture,sun,time,light,land,sky), bay))
+  }
+  if (bay) root.add(makeSea(land, light, time, sky).surface.root)
   yield
-  root.add(waterways(land, waterMaterial(texture,sun,time,light,land,sky)))
-  yield
+  const streams = landReady() && (yield* rillSteps(land,light,winter))
+  if (streams) root.add(streams)
   const linking = prepareSurfaces?.(root)
   if (linking) yield* linking
   yield
-  root.add(...yield* vergeSteps(land,time,light,texture),
-      ...yield* bankGrassSteps(land,time,light), ...foreshore(land,light), ...snowBanks(land,texture,winter))
+  const sown = standingGrass() && !winter
+  root.add(...yield* vergeSteps(land,time,light,texture,sown),
+      ...sown ? [] : yield* bankGrassSteps(land,time,light), ...foreshore(land,light), ...snowBanks(land,texture,winter))
   yield
+  if (watersReady(sky)) {
+    const rocks: THREE.InstancedMesh[] = []
+    root.traverse(o => { if (o.name === 'Shingle and talus') rocks.push(o as THREE.InstancedMesh) })
+    wornRocks(rocks, winter)
+  }
   if (seesFjord(track)) root.add(farCoast(track,light,texture,sun))
   if (isDescent(track)) root.add(...passRocks(land,texture,winter))
   if (track.id === 'brekka' || isDescent(track)) {

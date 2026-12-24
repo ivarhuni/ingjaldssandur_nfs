@@ -14,7 +14,7 @@ Race a red Massey against the family cars through Ingjaldssandur. Or spend a yea
 
 [![Aron Máni and Jói Afi in the family story](../docs/images/next/duo.png)](../media/saman.mp4)
 
-[Watch Saman · 1 min 36 s](../media/saman.mp4) · [Race in Á fullri ferð · 1 min 36 s](../media/a-fullri-ferd.mp4)
+[Watch Saman · 1 min 36 s](../media/saman.mp4) · [Race in Á fullri ferð · 1 min 27 s](../media/a-fullri-ferd.mp4)
 
 ## Look and references
 

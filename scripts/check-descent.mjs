@@ -156,6 +156,6 @@ await checkRenderer(assist?'assist-descent':'descent',async({page,screen,shot,cl
   await click('race')
   await screen('race')
   assert.equal(await page.locator('.hud-rival').count(),11)
-  assert.match(await page.locator('[data-position]').evaluate(el=>el.parentElement.textContent),/\/12$/)
+  assert.match(await page.locator('[data-position]').evaluate(el=>el.closest('.hud-place').textContent.trim()),/\/12$/)
   console.log('Trial completion, saved times, retry ghost and independent circuit passed')
 })

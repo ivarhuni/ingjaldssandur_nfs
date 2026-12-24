@@ -3,6 +3,11 @@ import type { BlastSurface, ItemBlasts } from './item-blasts'
 import type { ItemModel, ModelKind, MountFit } from './item-models'
 import { swapped } from './item-seam'
 import type { ItemEvent, ItemKind, ItemShot, ItemState } from './race-items'
+import type { Flames } from './flames'
+import type { FordSplash } from './ford-splash'
+import type { SmokeBalls } from './smoke-balls'
+import type { SmokeThreads } from './smoke-thread'
+import type { Sparks } from './sparks'
 
 // How a weapon looks: one entry per kind, one slot in the roster below.
 // Today's prizes keep their art in hud-item-art.ts and track-powers.ts. A
@@ -18,6 +23,15 @@ import type { ItemEvent, ItemKind, ItemShot, ItemState } from './race-items'
 export interface ShowLayer {
   readonly root:T.Object3D
   readonly blasts:ItemBlasts
+  // High only: smoke and fire with a volume, written anew every frame by every
+  // hook that draws some, and sparks that fly on by themselves once thrown.
+  readonly smoke?:SmokeBalls
+  // What something leaves behind on its way: laid once, it swells and drifts by itself.
+  readonly threads?:SmokeThreads
+  readonly flames?:Flames
+  readonly sparks?:Sparks
+  // The water a surfing car throws, where the deck has a wave.
+  readonly water?:FordSplash
   // This scene's own state for a show, made on first use. A Retry keeps
   // the scene, so reset what a new race must not inherit in frame().
   memory<M>(kind:ItemKind, create:()=>M):M
@@ -25,6 +39,8 @@ export interface ShowLayer {
 // What every hook sees about the view it draws. seat is the split-screen
 // view (0 alone); prime is the warm-up frame, which emits nothing.
 export interface FrameView {
+  // Seconds since this seat's last frame on High, for what is thrown; 0 while the race stands still.
+  readonly dt?:number
   readonly seat:number
   readonly prime:boolean
   readonly motion:boolean
@@ -61,6 +77,8 @@ export interface CarView extends FrameView {
   readonly root:T.Object3D
   readonly fit:MountFit
   readonly model?:ItemModel
+  // Metres a second.
+  readonly speed?:number
 }
 
 export interface ItemShow {
@@ -131,5 +149,7 @@ import { gatlingShow } from './item-gatling-show'; const gatlings:readonly ItemS
 import { rideShow } from './item-ride-show'; import { fireworkShow } from './item-firework-show'; const catchUps:readonly ItemShow[]=[rideShow,fireworkShow]
 // I9 Heyrúllubomba, Alda, Þotuhreyfill, Túrbó
 import { balebombShow } from './item-balebomb-show'; import { waveShow } from './item-wave-show'; import { jetShow } from './item-jet-show'; import { turboShow } from './item-turbo-show'; const specials:readonly ItemShow[]=[balebombShow,waveShow,jetShow,turboShow]
+// Ten jokes from the farm
+import { farmShows } from './item-farm-show'
 // ---- end of roster slots
-export const itemShows=new ItemShows([...rockets,...defences,...gatlings,...catchUps,...specials])
+export const itemShows=new ItemShows([...rockets,...defences,...gatlings,...catchUps,...specials,...farmShows])

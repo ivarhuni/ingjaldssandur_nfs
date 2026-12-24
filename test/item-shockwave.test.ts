@@ -82,7 +82,7 @@ test('Hvellur winds up for 0.25 s, then spins within 5 m, bounces to 9 m and wob
   assert.deepEqual([blast[0].item,blast[0].radius,blast[0].owner,blast[0].racer],['shockwave',9,0,0])
   const by=(racer:number)=>items.events.find(e=>e.kind==='hit' && e.racer===racer)?.reaction
   assert.deepEqual([0,1,2,3,4].map(by),[undefined,'spin','bounce','wobble',undefined])
-  assert.equal(items.states[1].reaction?.pose,'spin')
+  assert.equal(items.states[1].reaction?.pose,'blown')
   assert.equal(items.states[0].active,null)
 }))
 

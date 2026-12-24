@@ -1,13 +1,19 @@
 import { hasTallCab, isTractor } from './cars'
 import { isDescent } from './descent'
 import { DescentHud } from './descent-hud'
-import { driverPortrait } from './driver-art'
-import { enamel } from './plate-art'
-import { plateStyle } from './plates'
-import { PowerHud, type DriveHint } from './hud-powers'
+import { Dial, dial } from './hud-dial'
+import { Ladder } from './hud-ladder'
+import { RoundMap } from './hud-map'
+import { fieldOf, PlaceBoard, placeBoard } from './hud-place'
+import { PowerHud, setButton, type DriveHint } from './hud-powers'
+import { TrickHud } from './trick-hud'
+import { WaySign } from './hud-way'
+import { keepShots } from './item-shots'
+import { dashOf, parkedLight } from './machine-shots'
+import { keyCoach } from './key-coach'
 import { tr } from './i18n'
 import { makeJumpPose } from './race-jumps'
-import { longLayout, minimapGlyphs, pointerFrame, quietsHints } from './set-piece-director'
+import { pointerFrame, quietsHints } from './set-piece-director'
 import { NitroWait } from './nitro-wait'
 import type { Profile } from './profile'
 import { localGridSize, type Race } from './race'
@@ -18,9 +24,12 @@ import type { Camera } from 'three'
 import { lapNote, lapNotes } from './lap-note'
 import './hud.css'
 import './hud-item.css'
+import './hud-answer.css'
 import './hud-pockets.css'
 import './hud-heat.css'
 import './hud-drift.css'
+import './hud-race.css'
+import '@fontsource/barlow-condensed/latin-900-italic.css'
 
 function write(node: Element, value: string) {
   const text = node.firstChild
@@ -36,7 +45,7 @@ const deceleration = 12
 function survey(track: Track, grip: number, assisted: boolean) {
   // Match the steer / lateral demand ratio used by Race.control.
   const cornering = (assisted ? 22 / .64 : 30 / .89) * grip * .84
-  const { samples, step, map, path, start } = courseOutline(track)
+  const { samples, step } = courseOutline(track)
   const count = samples.length
 
   // Smooth short changes in radius. Stitch each sustained bend through the
@@ -72,7 +81,7 @@ function survey(track: Track, grip: number, assisted: boolean) {
     const shape = peak > 1 / 85 && angle > 1.85 ? 2 : peak > 1 / 118 && angle > .68 ? 1 : 0
     turns.push({ start: i * step, length: exit * step, shape, sign, plan })
   }
-  return { map, path, turns, step, start }
+  return { turns, step }
 }
 
 const directions = [
@@ -81,81 +90,25 @@ const directions = [
   'M9 42V19A13 13 0 0 1 35 19V34M26 25L35 34L44 25',
 ]
 
-const redline = 7200
-const degrees = (rpm: number) => -115 + 230 * rpm / redline
-
-function tachometer(assisted: boolean) {
-  const point = (rpm: number, radius: number) => {
-    const angle = degrees(rpm) * Math.PI / 180
-    return [(130 + radius * Math.sin(angle)).toFixed(2),
-      (125 - radius * Math.cos(angle)).toFixed(2)]
-  }
-  const sweep = (from: number, to: number) =>
-    'M' + point(from, 109) + 'A109 109 0 ' + Number(degrees(to) - degrees(from) > 180) + ' 1 ' + point(to, 109)
-  let scale = ''
-  for (let rpm = 0; rpm <= redline; rpm += 200) {
-    const major = rpm % 1000 === 0
-    const color = rpm >= 6400 ? 'var(--hud-hot)' : 'currentColor'
-    scale += `<path d="M${point(rpm, 117)}L${point(rpm, major ? 125 : 121)}"
-                  stroke="${color}" stroke-width="${major ? 2.5 : 1.2}"/>`
-    if (major) {
-      const [x, y] = point(rpm, 90)
-      scale += `<text x="${x}" y="${y}" fill="${color}" dy="5">${rpm / 1000}</text>`
-    }
-  }
-  return `<svg class="hud-dial" viewBox="0 0 260 215" text-anchor="middle" fill="currentColor">
-    <g class="hud-rpm">
-    <g aria-hidden="true">${scale}</g>
-    <g fill="none" stroke-width="9">
-      <path d="${sweep(0, redline)}" stroke="#b9d5ec" opacity=".27"/>
-      <path d="${sweep(6400, redline)}" stroke="var(--hud-hot)" opacity=".83"/>
-      <path data-revs d="${sweep(0, redline)}" pathLength="${redline}" stroke="currentColor"/>
-    </g>
-    <path data-needle d="M127 0H133L132 24L130 28L128 24Z" fill="var(--hud-hot)"/>
-    <text class="hud-small" x="130" y="65">${tr('RPM × 1000', 'SN/MÍN × 1000')}</text>
-    <path class="hud-plate" d="M59 92H92L83 132H50Z"/>
-    <text data-gear x="70" y="125"></text>
-    <text class="hud-small" data-mode x="64" y="147"></text>
-    </g>
-    <text data-speed x="146" y="139"></text>
-    <text class="hud-unit" x="${assisted ? 98 : 143}" y="${assisted ? 175 : 164}">KM/H</text>${assisted ? `
-    <g data-assist transform="translate(125 158)">
-      <path d="M6 0H78L72 24H0Z"/>
-      <path d="M8 19C8 11 17 13 17 5M15 19C15 11 24 13 24 5" fill="none" stroke="currentColor" stroke-width="2.5"/>
-      <text x="49" y="18" fill="currentColor">${tr('ASSIST', 'HJÁLP')}</text>
-    </g>` : ''}
-    <g transform="translate(35 190) skewX(-15)">
-      <path class="hud-bolt" d="M7 -4H15L10 3H16L4 17L7 8H1Z" fill="var(--hud-ice)"/>
-      <path class="hud-hold" d="M0 -4H6V16H0ZM10 -4H16V16H10Z" fill="#ffcd69"/>
-      <text class="hud-boost" data-boost x="45" y="12" textLength="49" lengthAdjust="spacingAndGlyphs">${tr('BOOST', 'NITRÓ')}</text>
-      <path d="M74 6H194" stroke="#a7dbea" stroke-opacity=".27" stroke-width="10"/>
-      <path data-bottle role="meter" aria-label="${tr('Nitrous','Nitró')}" aria-valuemin="0" aria-valuemax="100"
-        d="M74 6H194" stroke="var(--hud-ice)" stroke-width="10"/>
-      <path data-earned stroke="white" stroke-width="12"/>
-      <path d="${Array.from({ length: 9 }, (_, i) => 'M' + (86 + i * 12) + ' 1v10').join('')}"
-        stroke="var(--hud-ink)" stroke-width="2"/>
-    </g>
-  </svg>`
-}
+const sweepSteps = 40
 
 export class Hud {
   private readonly root = document.createElement('div')
   private readonly course?: ReturnType<typeof survey>
   private readonly descent?: DescentHud
   private readonly powers?: PowerHud
-  private readonly markers: {node: SVGGElement, distance: number, lateral: number, yaw: number, transform: string}[]
-  private readonly mapFrame = makeTrackFrame()
+  private readonly trick?: TrickHud
+  private readonly dial: Dial
+  private readonly place?: PlaceBoard
+  private readonly ladder?: Ladder
+  private readonly map?: RoundMap
+  private readonly way?: WaySign
   private readonly ringFrame = makeTrackFrame()
   private readonly jump = makeJumpPose()
   private readonly pointer:HTMLElement
-  private rivalMapTime = -1
   private readonly fields: Record<string, Element> = {}
   private readonly digits: Text[]
   private milliseconds = 0
-  private displayedRevs = -1
-  private needleAngle = ''
-  private charge = ''
-  private trail = ''
   private readonly launch: HTMLElement
   private readonly cue: HTMLElement
   private indicated?: ReturnType<typeof survey>['turns'][number]
@@ -167,17 +120,18 @@ export class Hud {
   private chargingUntil = 0
   private earnedFrom = 0
   private lapNotes?: ReturnType<typeof lapNotes>
-  private lastPlace: number
-  private movedAt = -1
   private approach = 0
+  private swept = -1
   private brakeAt = -1
   private assistLit = false
+  private readonly teach = keyCoach(0)
+  private taught?: boolean
+  private dash = ''
 
   constructor(container: HTMLElement, race: Race,
-    private profile?: Pick<Profile, 'camera' | 'tunes'> & Partial<Pick<Profile,'motion'>>,
+    private profile?: Pick<Profile, 'camera' | 'tunes'> & Partial<Pick<Profile,'motion'|'light'|'winter'>>,
     private view?: Camera, hint?:DriveHint, driver?:{name:string,id:string}) {
     const { track } = race
-    this.lastPlace = race.position
     this.previousNitro = race.nitro
     this.lastRaceTime = race.time
     const car = race.player.car
@@ -185,23 +139,28 @@ export class Hud {
     const grip = car.grip * race.spec.grip * (race.spec.wind ?? 1)
     if (!isDescent(track)) this.course = survey(track, grip, race.assisted)
     this.root.className = 'race-hud'
-    if(profile?.motion!==false)this.root.classList.add('hud-motion')
+    const motion = profile?.motion!==false
+    if(motion)this.root.classList.add('hud-motion')
+    // The instruments stand in the light of the valley they lie over.
+    const light = parkedLight() ?? {light:profile?.light ?? 'day', winter:!!profile?.winter}
+    this.root.dataset.light = light.light
+    if(light.winter)this.root.dataset.winter = ''
+    this.root.dataset.field = fieldOf(race)
     const simple = race.difficulty === 'rookie' && race.assisted
     const brake = tr('Brake','Bremsa')
     const timer = `<div role="timer">${Array.from('00:00.000', c => '<b>' + c + '</b>').join('')}</div>`
     const instruments = this.course ? `
       <div class="hud-standing">
-        <div><span class="hud-stat-name">${race.turn ? tr('Player', 'Leikmaður') : tr('Position', 'Sæti')}</span><div class="hud-stat"><b data-position></b><span>/</span>${race.turn?2:race.racers.length}</div></div>
-        <div><span class="hud-stat-name">${tr('Lap', 'Hringur')}</span><div class="hud-stat"><b data-lap></b><span>/</span>${track.laps}</div></div>
+        ${placeBoard(race)}
         <div class="hud-notices"></div>
       </div>
       ${lapNote(true)}
-      <div class="hud-time">${tr('Race time', 'Keppnistími')}${timer}</div>
+      <div class="hud-time"><span class="hud-assistive">${tr('Race time', 'Keppnistími')}</span>${timer}</div>
       <div class="hud-turn" hidden>
-        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="round">
-          <path data-arrow/>
+        <svg class="hud-bend" viewBox="-5 -3 58 54" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+          <g data-arrow><path/><path/><path pathLength="1"/></g>
         </svg>
-        <span data-distance></span>
+        <span class="hud-assistive" data-distance></span>
         <span data-brake hidden>
           <svg viewBox="0 0 58 44" class="${profile?.motion===false ? '' : 'hud-brake-pulse'}" role="img" aria-label="${brake}">
             <path d="M45 2H35L31 25H41Z" fill="#dce8ef" stroke="#182b3e" stroke-width="2"/>
@@ -209,30 +168,11 @@ export class Hud {
               fill="#dd2e0b" stroke="white" stroke-width="3"/>
             <path d="M26 23L25 34M33 23V34M40 23V34M47 23L48 34" stroke="white" stroke-width="3.4" stroke-linecap="round"/>
             <path d="M10 4V23M3 16L10 23L17 16" fill="none" stroke="#ffcf3e" stroke-width="4.5" stroke-linecap="round"/>
-          </svg>${simple ? '' : `<b aria-hidden="true">${brake}</b>`}
+          </svg>
         </span>
-        <i data-approach></i>
       </div>
-      <div class="hud-map">
-        <svg viewBox="0 0 236 198" fill="none" stroke-linejoin="round">
-          <path d="${this.course.path}" stroke="var(--hud-ink)" stroke-width="8" stroke-opacity=".75"/>
-          <path d="${this.course.path}" stroke="currentColor" stroke-width="4"/>
-          <path data-trail d="${this.course.path}" stroke="var(--hud-ice)" stroke-width="4" pathLength="1"/>
-          <g transform="translate(${this.course.start})">
-            <path d="M0 0V-16H12V-7H0" fill="white" stroke="#08111b" stroke-width="2"/>
-            <path d="M0 -16h4v4H0ZM8 -16h4v4H8ZM4 -12h4v4H4Z" fill="#08111b"/>
-          </g>
-          ${longLayout(track) ? minimapGlyphs(track, this.course.map) : ''}
-          ${race.racers.slice(1).map(() => race.racers.length === localGridSize
-            ? '<g class="hud-rival"><circle r="3.75" stroke="var(--hud-ink)" stroke-width="1.3" fill="var(--hud-hot)"/></g>'
-            : `<g class="hud-rival"><circle r="8.5" fill="var(--hud-hot)" opacity=".45"/><circle r="5.5" stroke="var(--hud-ink)"
-            stroke-width="2" fill="var(--hud-hot)"/></g>`).join('')}
-          <g data-player><path d="M0 -12L8 9L0 5L-8 9Z" stroke="var(--hud-ink)" stroke-width="4" fill="var(--hud-ice)"/>
-            <path d="M0 -12L8 9L0 5L-8 9Z" stroke="white" stroke-width="1.35" fill="var(--hud-ice)"/></g>
-        </svg>
-        <div data-farm></div>
-      </div>
-      ${tachometer(race.assisted)}
+      <div class="hud-map"><div data-farm></div></div>
+      ${dial(race.assisted)}
       ${['left', 'right', 'ahead'].map(side => `
         <svg class="hud-near" data-near="${side}" viewBox="0 0 28 32" aria-hidden="true" hidden>
           <path d="M3 2H14L25 16L14 30H3L14 16Z" stroke="#041020" stroke-width="4" stroke-linejoin="round"/>
@@ -240,7 +180,7 @@ export class Hud {
           <path d="M3 2H7L18 16L7 30H3L14 16Z" fill="white"/>
         </svg>`).join('')}` : `
       <div class="hud-time">${tr('Target', 'Marktími')} <strong data-target></strong>${timer}</div>
-      ${tachometer(race.assisted)}`
+      ${dial(race.assisted)}`
     this.root.innerHTML = `${instruments}
       <div class="hud-locator" aria-hidden="true" hidden>
         <svg viewBox="0 0 44 30" stroke-width="3" stroke-linejoin="round">
@@ -251,6 +191,8 @@ export class Hud {
       <div class="hud-count" role="status"><span data-count></span></div>`
     if (!this.course) this.descent = new DescentHud(this.root, race, grip)
     else {
+      // Five things for a beginner: place, laps, prize, map and speed (hud-race.css).
+      if(race.difficulty==='rookie')this.root.classList.add('hud-calm')
       if(!race.turn && race.time<.56)this.root.classList.add('hud-grid')
       if(race.difficulty==='pro' && race.proDrifterSlot===1 && race.countdown>0) {
         const car=race.racers[1].car
@@ -261,32 +203,26 @@ export class Hud {
         champion.lastChild!.textContent=(race.racers.length===localGridSize?'#02 · ':'')+(isTractor(car)?'MF':car.make)+' '+car.model
         this.root.querySelector('.hud-map')!.append(champion)
       }
-      if (driver) {
-        const portrait = document.createElement('div')
-        portrait.className = 'hud-driver'
-        portrait.innerHTML = driverPortrait(driver.id) + '<span></span>'
-        const style=plateStyle(race.player.car.id)
-        portrait.dataset.design=style
-        const name=portrait.querySelector('span')!
-        name.textContent=driver.name
-        if(style!=='classic') {
-          const {top,bottom,ink,rim}=enamel[style]
-          name.style.background='linear-gradient('+top+','+bottom+')'
-          name.style.color=ink
-          name.style.borderColor=rim
-        }
-        this.root.querySelector('.hud-standing')!.prepend(portrait)
-      }
-      this.powers = new PowerHud(this.root,profile?.motion!==false,hint,simple)
+      this.map = new RoundMap(track, race.racers, light)
+      this.root.querySelector('.hud-map')!.prepend(this.map.root)
+      this.ladder = new Ladder(race, driver, this.root.dataset.field !== 'race')
+      this.root.append(this.ladder.root)
+      this.way = new WaySign(hint, setButton)
+      this.root.append(this.way.root)
+      this.place = new PlaceBoard(this.root, motion)
+      if(race.items.competitive)keepShots(race.items.availableKinds)
+      this.powers = new PowerHud(this.root,motion,hint,simple)
+      if(race.tricks) this.trick = new TrickHud(this.root,()=>hint?.('handbrake') || tr('Space','Bil'),setButton)
     }
-    const standings = this.course ? ['position','lap','arrow','distance','farm','brake','approach'] : []
-    for (const name of [...standings,'trail','gear','speed','bottle','revs','needle','count','mode','boost','earned']) {
+    const standings = this.course ? ['arrow','distance','farm','brake'] : ['trail']
+    for (const name of [...standings,'gear','count','mode','boost']) {
       this.fields[name] = this.root.querySelector('[data-' + name + ']')!
     }
     if (this.course) {
       write(this.fields.farm, track.name)
       this.lapNotes = lapNotes(this.root, true)
     }
+    this.dial = new Dial(this.root)
     if (race.assisted) this.fields.assist = this.root.querySelector('[data-assist]')!
     // Store only the seven numeric columns, from milliseconds up to tens of minutes.
     const columns = this.root.querySelectorAll('.hud-time b')
@@ -295,9 +231,6 @@ export class Hud {
     this.launch = this.root.querySelector('.hud-count')!
     this.cue = this.root.querySelector('.hud-turn')!
     this.nearby = Array.from(this.root.querySelectorAll<SVGSVGElement>('.hud-near'))
-    this.markers = [this.root.querySelector<SVGGElement>('[data-player]')!,
-      ...Array.from(this.root.querySelectorAll<SVGGElement>('.hud-rival'))]
-      .map(node => ({node, distance: NaN, lateral: NaN, yaw: NaN, transform: ''}))
     container.append(this.root)
     this.update(race)
   }
@@ -321,9 +254,22 @@ export class Hud {
     const { player, track, gear, rpm, nitro, countdown, time } = race
     const f = this.fields
     this.showTime(time)
+    const dash = dashOf(0)
+    if (dash !== this.dash) this.root.dataset.dash = this.dash = dash
+    if (this.powers) {
+      const teach = this.teach(race)
+      if (teach !== this.taught) this.root.dataset.keys = (this.taught = teach) ? 'shown' : 'known'
+    }
     if (this.descent) this.descent.update(race)
-    else this.showStanding(race)
-    write(f.speed, String(Math.round(player.speed * 3.6)))
+    else {
+      this.place!.update(race)
+      this.ladder!.update(race)
+      this.map!.update(race)
+      this.way!.update(race)
+      if(this.trick && race.tricks) this.trick.update(race.tricks,!race.assisted && race.difficulty!=='rookie')
+      this.lapNotes!(race)
+    }
+    this.dial.speed(player.speed * 3.6)
     write(f.gear, String(gear))
     write(f.mode, race.manual ? 'M' : 'A')
     if (f.assist) {
@@ -335,22 +281,8 @@ export class Hud {
         f.assist.classList.toggle('is-braking', braking)
       }
     }
-    const revs = Math.round(rpm)
-    if (revs !== this.displayedRevs) {
-      this.displayedRevs = revs
-      f.revs.setAttribute('stroke-dasharray', revs + ' ' + redline)
-    }
-    const angle = degrees(rpm).toFixed(2)
-    if (angle !== this.needleAngle) {
-      this.needleAngle = angle
-      f.needle.setAttribute('transform', 'rotate(' + angle + ' 130 125)')
-    }
-    const charge = (120 * nitro).toFixed(1)
-    if (charge !== this.charge) {
-      this.charge = charge
-      f.bottle.setAttribute('stroke-dasharray', charge + ' 120')
-      f.bottle.setAttribute('aria-valuenow', String(Math.round(nitro * 100)))
-    }
+    this.dial.engine(rpm)
+    this.dial.nitro(nitro)
     this.root.classList.toggle('hud-redline', rpm >= 6550)
     this.root.classList.toggle('hud-boosting', player.boost)
     this.nitroWait.update(race,time-this.lastRaceTime)
@@ -361,7 +293,7 @@ export class Hud {
     if (race.drifting && nitro > this.previousNitro) {
       if (time >= this.chargingUntil) this.earnedFrom = this.previousNitro
       this.chargingUntil = time + .2
-      f.earned.setAttribute('d', 'M' + (74 + this.earnedFrom * 120) + ' 6H' + (74 + nitro * 120))
+      this.dial.gain(this.earnedFrom, nitro)
     }
     if (player.boost || nitro < this.previousNitro) this.chargingUntil = 0
     this.previousNitro = nitro
@@ -369,10 +301,9 @@ export class Hud {
     this.root.classList.toggle('hud-charging', charging)
     write(f.boost, pending ? tr('WAIT', 'BÍÐUR') : charging ? tr('DRIFT +', 'SKRIÐ +') : tr('BOOST', 'NITRÓ'))
 
-    const progress = Math.max(0, Math.min(1, player.distance / track.length - (race.lap - 1))).toFixed(5)
-    if (progress !== this.trail) {
-      this.trail = progress
-      f.trail.setAttribute('stroke-dasharray', progress + ' 1')
+    if (this.descent) {
+      const progress = Math.max(0, Math.min(1, player.distance / track.length)).toFixed(3)
+      if (f.trail.getAttribute('stroke-dasharray') !== progress + ' 1') f.trail.setAttribute('stroke-dasharray', progress + ' 1')
     }
     if (this.launch.hidden !== (time >= .56)) {
       this.launch.hidden = time >= .56
@@ -388,7 +319,7 @@ export class Hud {
       // moves. A tractor in the front row leaves a much narrower gap.
       const longGrid = race.racers.length === localGridSize
       const ahead = !longGrid && race.racers.find(r => r !== player && Math.abs(r.lateral - player.lateral) < 1)
-      if (count && (this.profile?.camera === 2 || longGrid)) {
+      if (count && ((this.profile?.camera ?? 0) >= 2 || longGrid)) {
         // The distant gate at the head of a long grid leaves no reliable
         // gap between the lights and the roofs. Stay above both.
         this.launch.style.setProperty('--line', '11vh')
@@ -405,7 +336,7 @@ export class Hud {
         this.launch.style.setProperty('--line', center.toFixed(2) + 'vh')
         this.launch.style.setProperty('--count-size', Math.max(6, bottom - top).toFixed(2) + 'vh')
       }
-      write(f.count, count ? String(count) : tr('GO!', 'ÁFRAM!'))
+      write(f.count, count ? String(count) : tr('GO!', 'Áfram!'))
       this.launch.classList.toggle('is-go', !count)
       this.launch.style.setProperty('--beat', String(Math.pow(1 - beat, 6)))
       this.launch.style.setProperty('--rise', String(1 - Math.pow(1 - Math.min(1, time / .25), 3)))
@@ -414,48 +345,7 @@ export class Hud {
     if (this.course) {
       this.showTurn(race, this.course)
       this.showNearby(race)
-      this.powers?.update(race,!!this.indicated && this.brakeAt<0,this.view,this.profile?.camera===2,this.indicated?.sign)
-    }
-  }
-
-  private showStanding(race: Race) {
-    const { player, track, time } = race
-    const f = this.fields
-    const course = this.course!
-    const place = race.position
-    if (place !== this.lastPlace) {
-      this.movedAt = place < this.lastPlace ? time : -1
-      this.lastPlace = place
-    }
-    write(f.position, String(race.turn || place))
-    f.position.classList.toggle('is-pass', time - this.movedAt > .22 && time - this.movedAt < .88)
-    write(f.lap, String(race.lap))
-    f.lap.classList.toggle('is-pass', this.lapNotes!(race))
-    // At this map scale a quick rival advances less than a pixel in 50 ms.
-    // Keep steering and the player's own marker at the display refresh rate.
-    const refresh = race.racers.length !== localGridSize || time < this.rivalMapTime || time - this.rivalMapTime >= .05
-    if (refresh) this.rivalMapTime = time
-    for (let i = 0; i < (refresh ? race.racers.length : 1); i++) {
-      const r = race.racers[i]
-      const marker = this.markers[i]
-      const gone = r !== player && r.finished !== null && time - r.finished > 3
-      marker.node.toggleAttribute('hidden', gone)
-      if (gone || (marker.distance === r.distance && marker.lateral === r.lateral &&
-        (i || marker.yaw === r.yaw))) continue
-      marker.distance = r.distance
-      marker.lateral = r.lateral
-      marker.yaw = r.yaw
-      const { position, forward, right } = track.at(r.distance, this.mapFrame)
-      const at = course.map(position.x + right.x * r.lateral, position.z + right.z * r.lateral)
-      let transform = 'translate(' + at + ')'
-      if (!i) {
-        const yaw = (Math.atan2(forward.x, -forward.z) + r.yaw) * 180 / Math.PI
-        transform += 'rotate(' + yaw.toFixed(2) + ')'
-      }
-      if (transform !== marker.transform) {
-        marker.transform = transform
-        marker.node.setAttribute('transform', transform)
-      }
+      this.powers?.update(race,!!this.indicated && this.brakeAt<0,this.view,(this.profile?.camera ?? 0)>=2,this.indicated?.sign)
     }
   }
 
@@ -509,7 +399,7 @@ export class Hud {
           if (roof.position.y > cab.position.y + .16) continue
           icon.style.left = (50 + 50 * roof.position.x).toFixed(2) + '%'
           icon.style.top = (46 - 50 * Math.max(cab.position.y, roof.position.y)).toFixed(2) + '%'
-        } else if (camera !== 2 && this.view) {
+        } else if (camera < 2 && this.view) {
           const door = track.at(player.distance + gap * .4)
           door.position.addScaledVector(door.right, player.lateral + Math.sign(offset) * (player.halfWidth + .56))
           door.position.y += tall ? 1.6 : 1.1
@@ -517,9 +407,9 @@ export class Hud {
           icon.style.left = Math.max(6, Math.min(94, 50 + 50 * door.position.x)).toFixed(2) + '%'
           icon.style.top = Math.max(52, Math.min(72, 50 - 50 * door.position.y)).toFixed(2) + '%'
         } else {
-          const x = ahead ? offset * 7 : (side ? 1 : -1) * (camera === 2 ? 40 : camera === 1 ? 15 : 22)
-          const y = ahead ? 42 : (camera === 2 ? 52 : 65) - gap * 2.2
-          icon.style.left = 'calc(50% + ' + x.toFixed(1) + (camera === 2 ? 'vw)' : 'vmin)')
+          const x = ahead ? offset * 7 : (side ? 1 : -1) * (camera >= 2 ? 40 : camera === 1 ? 15 : 22)
+          const y = ahead ? 42 : (camera >= 2 ? 52 : 65) - gap * 2.2
+          icon.style.left = 'calc(50% + ' + x.toFixed(1) + (camera >= 2 ? 'vw)' : 'vmin)')
           icon.style.top = y.toFixed(1) + '%'
         }
         closest[side] = distance
@@ -559,7 +449,8 @@ export class Hud {
       this.approach = lookahead
       this.cue.hidden = !turn
       if (!turn) return
-      this.fields.arrow.setAttribute('d', directions[turn.shape])
+      for (const path of this.fields.arrow.children) path.setAttribute('d', directions[turn.shape])
+      this.swept = -1
       this.fields.arrow.setAttribute('transform', turn.sign < 0 ? 'translate(48 0) scale(-1 1)' : '')
     }
     if (!turn) return
@@ -573,13 +464,16 @@ export class Hud {
     else if (this.brakeAt < 0) this.brakeAt = time
     this.fields.brake.toggleAttribute('hidden', this.brakeAt < 0 || time - this.brakeAt > 1.4)
     this.cue.classList.toggle('is-tight', excess > 0)
-    const approach = this.fields.approach as HTMLElement
-    if (approach.hidden !== (next <= 0)) approach.hidden = next <= 0
-    approach.style.transform = 'scaleX(' + (1 - Math.max(0, next) / this.approach).toFixed(3) + ')'
+    // The arrow fills up on the way to the bend: full means now.
+    const swept = Math.round(sweepSteps * (1 - Math.max(0, next) / this.approach)) / sweepSteps
+    if (swept !== this.swept)
+      this.fields.arrow.lastElementChild!.setAttribute('stroke-dasharray', (this.swept = swept) + ' 1')
     write(this.fields.distance, next > 2.5 ? Math.round(next / 5) * 5 + ' m' : '')
   }
 
   dispose(): void {
+    this.ladder?.dispose()
+    this.map?.dispose()
     this.root.remove()
   }
 }

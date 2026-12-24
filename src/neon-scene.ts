@@ -200,7 +200,7 @@ export class NeonScene implements FieldMode {
       case 'spark':
         this.sparks?.burst(this.contact,.8)
         ctx.neonCue?.('spark',place)
-        this.hud.say(this.play.seats===2?tr('Both together!','Bæði saman!'):tr('Keep holding!','Haltu áfram inni!'))
+        this.hud.say(this.play.seats===2?tr('Both together!','Bæði saman!'):tr('Keep holding!','Ekki sleppa!'))
         break
       case 'thunk':
         this.sparks?.burst(this.contact,1.5)

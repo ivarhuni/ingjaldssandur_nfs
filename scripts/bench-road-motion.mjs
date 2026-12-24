@@ -43,14 +43,14 @@ async function setup({s,base,width,height,hz,count}){
  const dt=1/hz,player=race.player,input={throttle:1,steer:0,brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false}
  // Update chase and particle history up to the first frame without
  // submitting thousands of off-camera frames to the GPU.
- const {render}=canvas,{draw}=stage.shutter
- canvas.render=stage.shutter.draw=()=>{}
+ const {render}=canvas
+ canvas.render=()=>{}
  while(player.distance<s.station){
   race.step(dt,input)
   if(player.finished||race.time>300)throw Error('Never reached '+s.station)
   if(player.distance<s.station)stage.drawRace(race,dt)
  }
- canvas.render=render;stage.shutter.draw=draw
+ canvas.render=render
  const {start,segments,span}=roadStations(track)
  const geometry=stage.scene.getObjectByName('Compacted gravel').geometry
  const pos=geometry.getAttribute('position'),uv=geometry.getAttribute('uv'),cols=pos.count/(segments+1)

@@ -20,6 +20,8 @@ export const v4: CourseCard = {
   pieces: [
     { id: 'brekka.jump-1', kind: 'air', profile: 'ramp', start: 417, span: 114 },
     { id: 'brekka.loop', kind: 'orbit', profile: 'loop', start: 996, span: 186 },
+    // From the old bridge through the great cod, over the ford (network version 9).
+    { id: 'brekka.cod', kind: 'air', profile: 'cod', start: 1290, span: 190 },
     { id: 'brekka.ford-1', kind: 'ford', profile: 'splash', start: 1372, span: 46 },
     { id: 'brekka.jump-2', kind: 'air', profile: 'ramp', start: 2420, span: 120 },
   ],

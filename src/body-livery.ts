@@ -16,7 +16,8 @@ export const topUV = (x: number, z: number) => atlas(1792 + x * 244, 5 + z * 101
 
 // Paint the wrap in metres normalized to the panels. Both sides have their
 // own lettering so the lettering stays legible when the artwork is mirrored.
-export function makeLivery(car: Car, tune: Tune, number: string): CanvasTexture | null {
+// A modelled body wears its names cut out, without the dark ribbon behind them.
+export function makeLivery(car: Car, tune: Tune, number: string, cut = false): CanvasTexture | null {
   if (typeof document === 'undefined') return null
   const { canvas, ctx: c } = vehicleCanvas(2048, 1024)
   if (!c) return null
@@ -48,13 +49,24 @@ export function makeLivery(car: Car, tune: Tune, number: string): CanvasTexture 
   }
   paintWord(c, 'INGJALDSSANDUR', 763, 797, 700, 83, ice)
   c.fillStyle = '#131d27'
-  c.fillRect(0, 918, 1525, 100)
+  // On silver the name of the model is dark, or nobody could read it.
+  const letters = car.id === 'cx3' ? '#141b26' : '#d5e8f4'
+  if (cut) {
+    c.clearRect(0, 902, 1525, 122)
+    // A breath of their own colour round the letters, or their edges blend towards black.
+    c.globalAlpha = .06
+    c.fillStyle = letters
+    c.fillRect(0, 902, 798, 122)
+    c.fillStyle = accent
+    c.fillRect(996, 902, 529, 122)
+    c.globalAlpha = 1
+  } else c.fillRect(0, 918, 1525, 100)
   const estate = car.id === 'volvo'
   const model = estate ? 'V O L V O' : car.model.toUpperCase()
   c.font = (estate ? '' : 'italic ') + '900 94px Arial, sans-serif'
   c.save()
   c.scale(706 / c.measureText(model).width, 1)
-  text(model, c.measureText(model).width / 2 * 1.1, 1001, 94, '#d5e8f4', 1000, !estate)
+  text(model, c.measureText(model).width / 2 * 1.1, 1001, 94, letters, 1000, !estate)
   c.restore()
   if (estate) {
     text('240', 1126, 1002, 94, ice, 197)
@@ -66,5 +78,5 @@ export function makeLivery(car: Car, tune: Tune, number: string): CanvasTexture 
   const tex = new CanvasTexture(canvas)
   tex.colorSpace = SRGBColorSpace
   tex.anisotropy = 4
-  return repaintable(tex, () => makeLivery(car, tune, number))
+  return repaintable(tex, () => makeLivery(car, tune, number, cut))
 }

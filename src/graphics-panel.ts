@@ -12,7 +12,7 @@ const tierLabel = (tier:Tier)=>({
 })[tier]
 
 export function graphicsSummary(p:Profile) {
-  if(isCustom(p)) return tr('Custom','Sérsniðið')
+  if(isCustom(p)) return tr('Custom','Eigin stilling')
   if(p.quality==='performance') return tr('Performance','Afköst')
   return tierLabel(preset(p))
 }
@@ -64,7 +64,7 @@ export function graphicsPanel(p:Profile, adjust:Adjust, limits:Limits|undefined,
     ${row('model',tr('Model/Texture Detail','Gæði líkana og áferðar'),
       tr('Sharpens plates and rounds wheel rims.','Skerpir númeraplötur og mýkir útlínur felga.'),tierLabel(g.model))}
     ${row('shader',tr('Shader Detail','Gæði skyggingar'),
-      tr('Adds glints to gravel and water.','Bætir glampa á möl og vatn.'),tierLabel(g.shader))}
+      tr('Adds glints to gravel and water.','Gefur möl og vatni glampa.'),tierLabel(g.shader))}
     ${row('particles',tr('Particle Detail','Gæði agna'),
       tr('Controls the amount of dust and spray.','Stýrir ryki og vatnsúða.'),tierLabel(g.particles))}
     ${row('filter',tr('Texture Filtering Mode','Áferðarsíun'),

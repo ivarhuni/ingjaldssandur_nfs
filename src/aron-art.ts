@@ -1,92 +1,91 @@
-import { cream, group, ink, line, oval, path, rim, shape } from './driver-ink'
+import { group, ink, joy, line, oval, part, path, rim, shape } from './driver-ink'
 
-// Aron Máni's card: the boy of the story, turned a little toward Jói afi.
-// A lean face with a jaw corner and a short flat chin, straight brows over lidded blue
-// eyes, a closed smile that climbs on his left, and afi's wave in wheat blond
-// with one lock that will not stay put. He wears the blue Brekka jacket with
-// its knitted yoke. Colours follow the 3D head in story-aron-head.ts.
+// Aron Máni's card. He is four years old and 117 cm tall: a big round head on
+// a thin neck, a high forehead with his eyes low under it, full cheeks that a
+// grin pushes up, a button of a nose, milk teeth with a gap, and shoulders no
+// wider than his ears. Wheat blond hair that will not lie down, and the blue
+// Brekka jacket with its knitted yoke, one size too big so he can grow into
+// it. His eyes are blue and of natural size: no wider than a sixth of his face.
 export const aronInk={
-  skin:'#f7c49e', skinMid:'#dd9774', skinLight:'#ffe0c4', blush:'#f3b18e', crease:'#a95f48', lip:'#b8605a',
-  hair:'#e0b656', hairShade:'#a87a34', hairLight:'#fff0c2', hairTip:'#f8e2a0', hairDeep:'#7d5a26', brow:'#a07030',
-  iris:'#3d8fd6', irisRim:'#154a86', irisLight:'#9fdcff',
+  skin:'#fbcca6', skinMid:'#eba684', skinLight:'#ffe6cd', blush:'#f59b83', crease:'#b56a50', lip:'#a8433f', mouth:'#5f1f2b', tongue:'#f0787a', tooth:'#fffaf0',
+  hair:'#edc562', hairShade:'#bb8737', hairLight:'#ffe9a8', hairTip:'#fff6d4', hairDeep:'#8a6128', brow:'#b58440',
+  iris:'#3d8fd6', irisRim:'#154a86', irisLight:'#a5e2ff',
 }
-const {skin,skinMid,skinLight,blush,crease,lip,hair,hairShade,hairLight,hairTip,hairDeep,brow,iris,irisRim,irisLight}=aronInk
-const blue='#0754ae', deepBlue='#053a80', sky='#23cbf2', gold='#ffd543', navy='#192239'
+const {skin,skinMid,skinLight,blush,crease,lip,mouth,tongue,tooth,hair,hairShade,hairLight,hairTip,hairDeep,brow,iris,irisRim,irisLight}=aronInk
+const blue='#0b62c4', deepBlue='#063f8a', sky='#23cbf2', gold='#ffd543', navy='#192239'
 
 function jacket() {
-  // The knitted band runs over both shoulders with a row of diamonds.
-  const diamond=(x:number,y:number,tilt:number)=>group('translate('+x+' '+y+') rotate('+tilt+')',path(gold,'M0 -7L6.4 0L0 7L-6.4 0Z'))
-  return shape(blue,'M14 248Q16 216 44 206L88 190H156L198 203Q225 213 228 248Z',4.2)+
-    path(deepBlue,'M160 194L199 206Q221 215 224 246H176Q182 218 160 194Z')+
-    path(sky,'M23 225Q31 213 47 208L86 195Q98 216 124 220Q150 215 161 195L197 207Q213 213 220 226L214 238Q206 228 192 223L166 214Q150 232 125 235Q96 232 82 214L51 224Q34 229 28 239Z')+
-    path('#16a3d0','M166 214L161 195L197 207Q213 213 220 226L214 238Q206 228 192 223Z')+
-    line(navy,'M27 240Q34 229 51 224L82 214Q96 232 125 235Q150 232 166 214L192 223Q206 228 215 239',2.6)+
-    diamond(41,220,-24)+diamond(62,212,-18)+diamond(81,205,-14)+diamond(169,206,16)+diamond(188,213,19)+diamond(207,224,36)+
-    line(rim,'M203 205Q222 213 225 240',3.6)
+  const diamond=(x:number,y:number,tilt:number)=>group('translate('+x+' '+y+') rotate('+tilt+')',path(gold,'M0 -5.6L5.2 0L0 5.6L-5.2 0Z'))
+  return shape(blue,'M40 250Q38 224 58 214L94 200H150L184 212Q204 222 204 250Z',4.2)+
+    path(deepBlue,'M156 203L184 212Q202 221 202 248H168Q174 222 156 203Z')+
+    // The knitted band lies round his small shoulders like a collar of its own.
+    path(sky,'M44 234Q50 220 66 213L92 204Q102 222 124 225Q146 222 157 206L182 213Q194 218 200 232L193 243Q186 232 176 228L162 223Q148 238 124 240Q100 238 88 222L70 229Q56 234 50 245Z')+
+    path('#16a3d0','M162 223L157 206L182 213Q194 218 200 232L193 243Q186 232 176 228Z')+
+    line(navy,'M49 246Q56 234 70 229L88 222Q100 238 124 240Q148 238 162 223L176 228Q186 232 194 244',2.4)+
+    diamond(58,227,-32)+diamond(76,217,-20)+diamond(169,217,18)+diamond(186,226,34)+
+    line(rim,'M186 215Q200 223 201.5 243',3.4)
 }
 
-function neckAndCollar() {
-  return path('#0a1426','M86 172Q126 190 168 168L170 190Q126 210 88 192Z')+
-    shape(skinMid,'M98 160H158L162 188Q146 206 124 210Q104 204 96 188Z',3.2)+
-    path('#c97f5e','M100 164L150 168Q128 190 102 184Z')+
-    path(skin,'M146 174L158 168L160 187Q150 198 134 204Q146 190 146 174Z')+
-    path('#0d3a76','M103 198Q124 212 148 197L126 226Z')+
-    shape(navy,'M88 170Q82 178 84 192L121 224L126 214Q106 200 98 178Z',3.4)+
-    shape(navy,'M167 164Q175 174 172 188L129 224L124 214Q150 200 158 174Z',3.4)+
-    path('#38486c','M89 178L92 190L114 209Q98 194 93 176ZM166 172L168 186L140 210Q160 192 163 172Z')+
-    line(gold,'M125 222V248',2.4)+line(navy,'M125 236V248',3)+oval(ink,125,230,5)+oval(gold,125,230,3.8)+oval(navy,125,230,1.7)
+function collar() {
+  return shape(skinMid,'M104 178H142L146 204Q134 218 122 220Q108 216 101 204Z',3.2)+
+    path('#d58d6c','M104 184L142 186Q124 200 104 196Z')+
+    // A collar that is too wide for the neck in it.
+    shape(navy,'M96 190Q88 197 88 209L119 233L124 223Q108 213 103 197Z',3.4)+
+    shape(navy,'M151 188Q160 195 160 207L128 233L122 223Q138 213 145 196Z',3.4)+
+    path('#3d5078','M97 196L96 206L113 219Q102 208 100 197ZM151 194L154 205L137 219Q148 206 148 195Z')+
+    line(gold,'M124 231V250',2.4)+oval(ink,124,234,4.8)+oval(gold,124,234,3.6)+oval(navy,124,234,1.5)
 }
 
-// An almond under a real lid: the lid covers the top of the iris, so no white
-// shows above it. He looks at the viewer.
+// Round and wide awake, with a soft fold above. The white never shows over the iris.
 function eye(x:number,y:number,k:number) {
-  return group('translate('+x+' '+y+') scale('+k+' 1)',
-    line(skinMid,'M-9.6 -7.4Q-5 -12.6 1.4 -12.6Q8 -12 11.4 -6',1.6)+
-    path('#fbfaf6','M-9.2 1.6Q-6.8 -7 .6 -7.2Q7.4 -6.8 9.6 .6Q6.8 6.2 0 6.6Q-6.8 6.2 -9.2 1.6Z')+
-    path('#cfd9ea','M-9 -.6Q-5 -7 .6 -7.2Q7.4 -6.8 9.6 -.4Q4 -4.6 0 -4.6Q-5 -4.4 -9 -.6Z')+
-    oval(irisRim,1.2,-.6,6.6)+oval(iris,1.2,-.6,5.5)+oval(irisLight,1.2,2.5,3.6,2.1)+oval('#08121f',1.2,-.7,3)+
-    oval('#ffffff',-1,-3.1,1.9)+oval('#ffffff',3.6,1.8,.8)+
-    path('#4a2c22','M-11.6 2.4Q-8.5 -9 .8 -9.4Q9.6 -9 12.2 .6L10 .6Q7.6 -6.4 .8 -6.6Q-6.4 -6.4 -9.6 2Z')+
-    line(crease,'M-6.6 6.9Q0 9 7.2 5.4',1.2))
+  return group('translate('+x+' '+y+') scale('+k+' .95)',part('eye',
+    path('#fdfcf8','M-11.4 1.6Q-8.4 -8.6 .6 -8.8Q9.4 -8.4 11.6 1Q8 8 0 8.4Q-8 8 -11.4 1.6Z')+
+    path('#cfdcee','M-11 -.2Q-7 -8.6 .6 -8.8Q8.8 -8.4 11.4 0Q6 -5.4 0 -5.4Q-6 -5.2 -11 -.2Z')+
+    part('iris',oval(irisRim,.8,-.3,7.7,8.1)+oval(iris,.8,-.2,6.4,6.8)+oval(irisLight,.8,3.2,4.3,2.7)+oval('#08121f',.8,-.6,3.5,3.7)+
+    oval('#ffffff',-1.9,-3.7,2.3,2.5)+oval('#ffffff',3.8,2.1,1))+
+    path('#5a3426','M-13.6 2.8Q-10.6 -10.4 .8 -11Q11.4 -10.6 14 .8L11.6 .8Q9 -7.6 .8 -8Q-8 -7.6 -11.4 2.2Z')+
+    line(skinMid,'M-10.8 -9.2Q-5.6 -14.6 1.4 -14.6Q8.4 -14 12.4 -8',1.6)+
+    line(skinMid,'M-5 10.2Q.6 11.6 6 9.8',1.1))+joy('#5a3426',12,3.8))
 }
 
 function head() {
-  const ear=shape(skin,'M171 112Q183 101 191 110Q195 123 187 139Q181 147 171 144',3.4)+
-    path(skinMid,'M176 116Q184 110 186 117Q187 127 181 135Q177 139 174 137Q180 127 176 116Z')
-  // Lean below the eyes: the cheek runs down to a corner at the height of the
-  // mouth, and the jaw from there to a short flat chin, as on the 3D head.
-  const face=shape(skin,'M66 78Q70 38 121 36Q172 38 177 82L176.6 122L171.4 146L167.6 161Q166.4 165.6 162.6 168.4L140 185.6Q136 188.6 130 188.6L108 188.6Q102.6 188.6 99 185L80.6 167.6Q77.6 164.6 76.4 160.6L71 143L67.4 127Q66 119 68 112.6Q64 102 64.6 91Z',4.4)+
-    // Shade on the far cheek, under the wave and along the jaw, then the lit planes.
-    path(skinMid,'M67 93L72 88Q71 103 73.6 114Q71 124 75 140L81.6 159L103 179Q108 183 116 186.4L108 186.4Q103.4 186.4 100.4 183.4L82.2 166Q79.6 163.4 78.4 159.8L73 142.4L69.6 127Q68 119 70 112.6Q66.4 102 67 93Z')+
-    path(skinMid,'M174.6 126L169.4 145.4L165.6 160Q164.6 164.2 161 166.8L138.8 183.6Q135 186.4 130 186.4L121 186.4Q136 180.6 147 169.6Q157 160 160.6 148Q165 134 174.6 126Z')+
-    path('#eaad87','M68 88Q86 74 120 72Q154 72 174 90L173 99Q157 83 124 80.6Q94 81 71.6 97Z')+
-    path(skinLight,'M96 91Q120 83 148 91Q128 94 105 98Z')+
-    path(skinLight,'M106 180.6Q114 177.4 124 180.6Q117 185 108 184.6Z')+
-    // Wind on the cheekbones: a faint band, not a patch.
-    path(blush,'M141 148.6Q154 142.6 168 143.6Q156 149.4 142.4 151.6ZM75.4 147.6L84 145L86.6 148.2L76.6 150.6Z')
-  const brows=path(brow,'M119 107.4Q128 102 139 101.6Q149 101.4 156 108Q146 104.6 138 105.4Q129 106 120.6 110.6Q117.6 110 119 107.4ZM100 107.6Q94 103 87 102.6Q79 102.4 74.6 108.4Q81 105.6 87.4 106.2Q93 106.8 98.6 110.8Q101.4 110 100 107.6Z',hairDeep,.5)
-  const nose=path(skinMid,'M105 144L101.4 150.6Q99 154.6 102.4 157L107.4 158L105.4 152.6Z')+
-    path(skinLight,'M105.6 142.6L109.4 143L111.8 151Q108.4 153.8 104.6 152.4Z')+
-    line(crease,'M102 156.4Q105 158.8 108 157.8M112.2 158.4Q116.6 158 116.4 153.8',1.8)
-  const mouth=line(lip,'M94 167.4Q108 175.8 128 165.4',3.2)+line(crease,'M128.6 163Q130.8 164.8 130 167.4',1.5)+
-    path(skinMid,'M104 177Q111 179.6 117.6 176.4Q111 181 104 177Z')
-  // Afi's wave, close to his head: parted on his right, and three uneven locks
-  // that start at the part and sweep across to his left, each over the next.
-  const wave=shape(hair,'M66 110Q56 92 58.6 72Q61 52 79 43L83 38Q95 18 124 13Q152 7 171 19Q180 25 182 35Q193 44 191.6 64Q194.6 88 187 108L181 118Q175.6 108 175.8 96Q175 84 166 77.6Q150 71 131 73.6Q110 67.6 89 71.6L82 75Q73 84 70.6 99Z',4.4)+
-    path(hairShade,'M67 104Q59.6 88 61.6 72L67 60Q66 77 71.4 89ZM88 70Q110 65.6 131 71.4Q150 68.8 167 75.4Q177.6 83 178 96L180.6 112L185 106Q191.6 88 189.4 70Q181 80 168 71Q140 56 112 60Q98 62 88 70Z')+
-    // The shadow each lock throws on the one under it.
-    path(hairShade,'M86 62Q112 30 150 27Q168 26 182 36Q168 32 150 35Q118 40 92 66ZM118 62Q146 44 170 50Q184 54 191 66Q180 60 168 59Q146 56 130 66Z')+
-    path(hairLight,'M100 36Q112 21 136 17Q122 25 110 37ZM118 49Q138 38 160 39Q144 44 128 55ZM160 57Q172 56 181 64Q171 62 163 62Z')+
-    path(hairTip,'M128 14.6Q152 9.6 169 20.6Q176 25 179 32Q164 22 148 20Q138 18.6 128 14.6ZM164 42Q180 42 187.6 55Q178 48 164 42Z')+
-    line(hairDeep,'M85 64Q112 29 150 26.4Q168 26 181 35M117 63Q146 43 170 49Q184 53 190.6 65',1.6)+
-    line(hairDeep,'M81 45Q81.6 58 86 70',2.4)+
-    path(hairLight,'M64.6 74Q66 60 75 53L70 68Z')+
-    line(rim,'M184.6 38Q192.6 48 191.4 66',2.8)+
-    // Óþekki lokkurinn springs out of the wave onto his forehead.
-    path(hair,'M102.6 57Q102.6 78 121 88.6Q125 89.6 124 86Q116.4 77 120.6 57Z')+
-    path(hairTip,'M108.4 75Q112 82.4 121 87Q123.4 87.4 122.4 85.4Q116.8 79 116.6 72Z')+
-    line(ink,'M104 70Q107 81 121 88.6Q125 89.6 124 86Q117.6 78.6 118.4 70',2.2)
-  return ear+face+eye(89,128,.9)+eye(137,128,1)+brows+nose+mouth+wave
+  const ear=(x:number,y:number,k:number)=>group('translate('+x+' '+y+') scale('+k+' 1)',
+    shape(skin,'M-6 -13Q4 -21 11.5 -14Q17 -4 11 9Q5 18 -5 14',3.4)+
+    path(skinMid,'M-1 -9Q6 -14 8.5 -8Q10 0 5.5 7Q2.5 11 -.5 9.5Q4.5 1 -1 -9Z'))
+  const face=shape(skin,'M57 104Q50 40 121 38Q190 40 185 108Q187.5 122 186.5 134Q184 162 162 178Q146 189.5 129 191.5Q117 193.5 106 190Q80 182 65 164Q53 148 56 130Q53.5 118 57 104Z',4.4)+
+    // One soft shade down the far cheek and one under the near one: a round face has no edges.
+    path(skinMid,'M59.5 104Q57.5 120 60 131Q58 148 69 162Q82 177 106 187Q88 176 78 162Q67 147 69 129Q64 118 66 104Z')+
+    path(skinMid,'M184.4 118Q185.5 128 184.2 136Q181 160 160.6 176Q145 187 129 189.2Q120 190.6 112 189.2Q140 184 156 168Q172 152 174 132Q176 122 184.4 118Z')+
+    path('#f2b592','M60 100Q82 76 122 76Q164 76 184 102L183 112Q160 88 122 87Q86 88 62 112Z')+
+    path(skinLight,'M88 104Q114 92 150 101Q122 103 96 112Z')+
+    path(skinLight,'M104 184.5Q114 181 126 184Q116 188.6 106 187.4Z')+
+    // Cheeks like two apples.
+    oval('#f9b99b',74.5,152,12,9.5)+oval('#f7a68d',73.5,153,9,6.8)+oval('#f9b99b',160.5,152.5,16.5,11.5)+oval('#f7a68d',161.5,153.5,12.5,8.2)+
+    path('#ffd0b6','M68 147.5Q74 143.5 81 145.5Q75 147.5 70 150.5ZM152 146.5Q160 142.5 168 145.5Q160 147.5 154 150Z')
+  const freckles=[[88,146],[93,150],[87.5,152.5],[139,147],[145,150.5],[138.5,152.5]].map(([x,y])=>oval('#d98a66',x,y,1.25)).join('')
+  const brows=part('brow',path(brow,'M127.5 102.5Q134 95.5 145 95.5Q155 96 160.5 104Q152 99.5 145 99.8Q136 100 129.5 105Q126 105.5 127.5 102.5ZM102 101.8Q96.5 95.5 87 95.8Q78 96.5 73.5 104Q81 99.8 87.5 100Q95 100.2 100.3 104.2Q103.5 104.5 102 101.8Z',hairDeep,.4))
+  const nose=path(skinMid,'M101 146.5Q98.5 152 104 154.5Q111 157 117.5 154Q121.5 150.5 117.5 146.5Q119 152 112 153.2Q104 153 101 146.5Z')+
+    oval(skinLight,107.5,146.8,5,3.8)+line(crease,'M103 154.2Q105.5 156 108 154.8M113 155.2Q116 155.4 118 153.2',1.7)
+  // The grin: small milk teeth, and the gap where the first one went.
+  const grin=part('mouth',group('translate(110.5 168) rotate(-3) scale(.88 .92) translate(-110.5 -168)',
+    shape(mouth,'M84 161.5Q110 168.5 138.5 160Q136 183 112 184.5Q89 183 84 161.5Z',3)+
+    path(tongue,'M95 177Q103 171 113 172.5Q124 171.5 129.5 174.5Q123 182.4 112 182.8Q101 182.4 95 177Z')+
+    path(tooth,'M87.4 163.6Q91 164.7 95 165.3L94.6 170.2Q90 170.2 88.6 167.2ZM96 165.5Q101 166.2 106.4 166.3L106.2 172.6Q101 173.6 96.2 171.6ZM113.6 166.2Q119 165.9 124 165L124.2 171.2Q119 173.4 113.9 172.4ZM125 164.8Q130 164 134.8 162.7Q134.4 167.6 131 169.4Q128 170.2 125.2 169.8Z')+
+    line(lip,'M80.5 159.5Q82.6 160 84 162.6M138.3 161Q139.6 158.4 142 157.5',2.6)))
+  // A mop that was combed this morning. Broad locks, each over the next, and two that stand up at the crown.
+  const mop=shape(hair,'M60 117Q47 104 47.5 82Q46 55 65 39Q69 31 80 27.5Q92 13.5 112 13.5Q120 10 130 12L134.5 1Q141 5 142 13L155 4.5Q158.5 13 155.5 20.5Q172 26 181.5 42Q194.5 57 194 83Q194.5 104 185 119Q182.5 104 176.5 94Q172 84.5 163 79Q160 85 153 90Q149 80 136 74.5Q134 82 126 87.5Q119 78 105 75Q104 82 97 88Q91 83 82 85Q78 91 74 94Q65 101 60 117Z',4.4)+
+    path(hairShade,'M61 109Q51 98 51 82Q51.5 66 59 53Q57 78 66 94Q72 82 82 80Q91 78.5 96.5 82.5Q101 77 101.5 70Q118 72.5 126.5 81.5Q131.5 76 131.5 69Q147 73 154 83.5Q159 79 160 73Q176 80 185 107Q191 96 190.5 78Q188 62 178.5 49Q186 66 178 76Q164 60 140 61Q118 53 98 61Q76 64 67 88Q58 96 61 109Z')+
+    path(hairLight,'M63 64Q69 45 90 32Q85 46 77 54Q69 60 63 64ZM94 46Q106 28 130 24Q118 36 112 46Q102 48 94 46ZM136 42Q149 32 163 36Q157 46 152 53Q145 45 136 42ZM170 56Q180 60 184.5 72Q176 68 170 56Z')+
+    path(hairTip,'M99 22.5Q111 17 125 18.5Q111 22.5 103 29.5ZM135.5 6.5Q139 9 139.5 13L135 15.5ZM153.5 8.5Q155.5 14 152.5 18L149 16Z')+
+    line(hairDeep,'M75 93Q72 66 96 43M97.5 87Q98 62 122 39M126 86.5Q128 62 148 46M153.5 89Q160 74 168 58M62 72Q68 54 84 42',1.7)+
+    line(rim,'M184 48Q192 61 191.5 81',2.8)
+  return ear(186,130,1)+ear(57,132,-.5)+face+freckles+eye(88,131,.86)+eye(143,131,.94)+brows+nose+grin+mop
 }
 
-export const aron=()=>jacket()+neckAndCollar()+group('translate(121 113) scale(.86) translate(-121 -118) rotate(-4 121 110)',head())
+// The head alone, for the boy who stands at full height in src/family-figures.ts.
+export const aronHead=()=>part('head',head())
+// He is 117 cm tall, so he holds on to an edge to look over it. For the screens where he does.
+const mitt=(x:number,k:number)=>`<g transform="translate(${x} 0) scale(${k} 1)"><path fill="${ink}" d="M-23 34V17Q-23 3 -12 2Q-5 1 -1 4Q3 0 10 2Q14 3 16 6Q25 6 25 18V34Z"/>
+  <path fill="${skin}" d="M-19 34V17Q-19 6 -12 6Q-5 6 -5 15V7Q-1 4 4 5Q9 6 9 15V9Q21 8 21 18V34Z"/><path fill="none" stroke="${crease}" stroke-width="2.4" stroke-linecap="round" d="M-5 13V22M9 13V22"/></g>`
+export const aronMitts=(name:string)=>'<svg class="'+name+'" viewBox="0 0 300 34" aria-hidden="true" focusable="false">'+mitt(26,1)+mitt(274,-1)+'</svg>'
+export const aron=()=>jacket()+collar()+group('translate(0 8) rotate(-3 121 118)',aronHead())

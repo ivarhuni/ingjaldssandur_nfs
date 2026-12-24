@@ -9,9 +9,9 @@ import { blastRadius, bucketFor, deckFor, drawItem, drawTables, drawWeight, elig
 const lanes:ItemLane[]=['help','mix','attack']
 const brekka=deckFor('brekka')
 
-test('every draw table row sums to 100 and lane bias never removes a prize',()=>{
+test('every draw table row deals, the jumper and the umbrella wait for new paint, and lane bias never removes a prize',()=>{
   for(const bucket of itemBuckets){
-    assert.equal(drawTables[bucket].reduce((a,b)=>a+b,0),100,bucket)
+    assert.ok(drawTables[bucket].reduce((a,b)=>a+b,0)>60,bucket)
     assert.equal(drawTables[bucket].length,sharedKinds.length+1)
   }
   for(const lane of lanes)for(const value of Object.values(laneBias[lane]))assert.ok(value!>=1)
@@ -28,15 +28,15 @@ test('every draw table row sums to 100 and lane bias never removes a prize',()=>
   }
 })
 
-test('each circuit deals the nine shared items plus its own special',()=>{
-  assert.equal(sharedKinds.length,9)
-  assert.deepEqual(deckFor('brekka').slice(9),['balebomb'])
-  assert.deepEqual(deckFor('saebol').slice(9),['wave'])
-  assert.deepEqual(deckFor('airport').slice(9),['jet'])
+test('each circuit deals the nineteen shared items plus its own special',()=>{
+  assert.equal(sharedKinds.length,19)
+  assert.deepEqual(deckFor('brekka').slice(19),['balebomb'])
+  assert.deepEqual(deckFor('saebol').slice(19),['wave'])
+  assert.deepEqual(deckFor('airport').slice(19),['jet'])
   assert.deepEqual(deckFor('training'),sharedKinds)
   // The special weighs nothing off its home circuit.
   assert.equal(drawWeight(deckFor('saebol'),'pack','mix','balebomb'),0)
-  assert.equal(drawWeight(brekka,'pack','mix','balebomb'),10)
+  assert.equal(drawWeight(brekka,'pack','mix','balebomb'),drawTables.pack[sharedKinds.length])
 })
 
 test('the bucket selector matches the circuits',()=>{
@@ -76,8 +76,8 @@ test('the previous prize is skipped while anything else can be drawn',()=>{
   assert.equal(drawItem(only,.5),'shield')
 })
 
-test('twelve kinds each have a name and a hint in both languages',()=>{
-  assert.equal(itemKinds.length,12)
+test('all twenty-two kinds each have a name and a hint in both languages',()=>{
+  assert.equal(itemKinds.length,22)
   for(const language of ['en','is'] as const){
     setLanguage(language)
     const names=new Set<string>()
@@ -85,7 +85,7 @@ test('twelve kinds each have a name and a hint in both languages',()=>{
       assert.ok(itemName(kind).length>1 && itemHint(kind).length>3,kind)
       names.add(itemName(kind))
     }
-    assert.equal(names.size,12)
+    assert.equal(names.size,22)
   }
   setLanguage('is')
   assert.equal(itemName('bazooka'),'Basúka')
@@ -94,9 +94,9 @@ test('twelve kinds each have a name and a hint in both languages',()=>{
   assert.equal(itemName('firework'),'New Year rocket')
 })
 
-test('tiers: rare homing and home specials, jackpot catch-up items',()=>{
+test('tiers: the rare ones and home specials, jackpot catch-up items',()=>{
   assert.deepEqual(itemKinds.filter(k=>tierOf(k)==='jackpot'),['ride','firework'])
-  assert.deepEqual(itemKinds.filter(k=>tierOf(k)==='rare'),['homing','balebomb','wave','jet'])
+  assert.deepEqual(itemKinds.filter(k=>tierOf(k)==='rare'),['homing','waffle','crane','ram','elf','geyser','balebomb','wave','jet'])
 })
 
 test('assisted reactions never carry a control lock',()=>{

@@ -4,6 +4,7 @@ import { handset, hostCall } from './handset'
 import { storyPortrait } from './story-portraits'
 import { storyCast, type StoryLine } from './story-book'
 import { christmasStops, readChristmas, type ChristmasDrive } from './christmas-drive'
+import { wayKey } from './trailride-hud'
 
 export const christmasTitle=()=>tr('Christmas Lights','Jólaljós')
 
@@ -11,12 +12,11 @@ const gold='#ffca48', cyan='#78eaff'
 const motionClass=(motion:boolean)=>motion?' christmas-motion':''
 const svg=(view:string,body:string)=>`<svg viewBox="${view}" aria-hidden="true" focusable="false" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`
 
-// Match the golden trail and the optional blue stars out in the snow.
-function starPaths(colour=gold) {
-  return `<path fill="${colour}" stroke="#142333" stroke-width="2" d="M22 1 28 14 43 17 32 27 35 42 22 35 9 42 12 27 1 17 16 14Z"/>
+function starPaths() {
+  return `<path fill="${gold}" stroke="#142333" stroke-width="2" d="M22 1 28 14 43 17 32 27 35 42 22 35 9 42 12 27 1 17 16 14Z"/>
     <path fill="white" d="M22 9 25 18 35 19 27 24 28 31 22 27 15 31 17 24 10 19 19 18Z"/>`
 }
-const star=(colour=gold)=>svg('0 0 44 44',starPaths(colour))
+const star=()=>svg('0 0 44 44',starPaths())
 const next=svg('0 0 22 20','<path fill="none" stroke="currentColor" stroke-width="3" d="m3 3 7 7-7 7m9-14 7 7-7 7"/>')
 
 function windows(n:number) {
@@ -46,16 +46,16 @@ function cabin() {
 }
 
 export function christmasEntry(motion:boolean) {
-  const {active,completed,best}=readChristmas()
+  const {active,completed}=readChristmas()
   const invitation=active?tr('Continue','Halda áfram')+' · '+christmasStops[active.leg].name:
-    completed?tr('Play again · Best ','Spila aftur · Met ')+best:tr('A winter adventure','Vetrarævintýri')
+    completed?tr('Play again','Spila aftur'):tr('A winter adventure','Vetrarævintýri')
   return `<button class="christmas-entry${motionClass(motion)}" data-act="christmas" aria-describedby="christmas-invitation">
     ${cabin()}<span>${christmasTitle()}</span>${next}
     </button>
     <div class="christmas-preview story-preview" id="christmas-invitation">
       <small>${invitation}</small>
       <strong>${christmasTitle()}</strong>
-      <span>${tr('Follow the stars and light up the valley','Fylgdu stjörnunum og kveiktu ljósin í dalnum')}</span>
+      <span>${tr('Light up the valley','Kveiktu ljósin í dalnum')}</span>
     </div>`
 }
 
@@ -103,16 +103,13 @@ function action(id:string,label:string,outline:string) {
   return `<button class="action" data-act="${id}">${svg('0 0 32 32','<path d="'+outline+'" fill="none" stroke="currentColor" stroke-width="2.5"/>')}<span>${label}</span><i>${next}</i></button>`
 }
 
-export function christmasResult(score=0,bonus=0,motion=true) {
-  const single=bonus%10===1 && bonus%100!==11
-  const extra=tr(bonus===1?'bonus star':'bonus stars',single?'aukastjarna':'aukastjörnur')
+export function christmasResult(score=0,motion=true) {
   return `<section class="overlay story-result christmas-result${motionClass(motion)}">
     <div class="christmas-globe">${globe()}</div>
     <p>${christmasTitle()} · ${tr('4 lights','4 ljós')}</p>
     <h2>${tr('The valley glows!','Dalurinn ljómar!')}</h2>
     <div class="christmas-score">
       ${star()}<b>${score}</b> ${tr('points','stig')}
-      ${bonus?star(cyan)+'<b>'+bonus+'</b> '+extra:''}
     </div>
     <nav class="menu">
       ${action('christmas-again',tr('Play again','Spila aftur'),'M5 6v8h8M5 14a11 11 0 1 1 2 9')}
@@ -139,121 +136,60 @@ function write(node:HTMLElement,text:string) {
   if(node.textContent!==text)node.textContent=text
 }
 
-export function christmasAdvance(phase:'intro'|'finale',lineIndex:number,lineCount:number) {
-  if(lineIndex+1<lineCount)return tr('Next','Áfram')
-  return phase==='intro'?tr('Let’s go!','Af stað!'):tr('See the lights','Sjá ljósin')
-}
-
+// The strip: a bulb for every farm and the name of the next one. A line shows
+// its speaker, never a button. The rest of the glass is the car's own.
 export class ChristmasHud {
   private readonly root=document.createElement('div')
   private readonly ui
+  private readonly key
   private lastLine?:StoryLine
   private lastLit=-1
-  private angle=Infinity
-  private charge=-1
 
-  constructor(private readonly ctx:FieldContext,advance:()=>void,private readonly confirm:()=>string) {
+  constructor(ctx:FieldContext) {
     const root=this.root
-    root.className='story-hud christmas-hud'+motionClass(ctx.motion!==false)
+    root.className='story-hud trail-ride christmas-hud'+motionClass(ctx.motion!==false)
     root.innerHTML=`
-      <div class="christmas-route">
-        <div data-lights role="img">${lights()}</div>
-        <div><small></small><strong></strong></div>
+      <div class="story-task">
+        <span data-lights role="img">${lights()}</span>
+        <div><b data-place></b></div>
       </div>
-      <div class="story-compass" role="img">
-        <span data-pointer>${svg('0 0 40 40','<path d="M20 3 36 33 20 26 4 33Z" fill="#fff" stroke="#081c30" stroke-width="3.4"/>')}</span>
-      </div>
-      <div class="christmas-stars" role="status" aria-atomic="true">${star(cyan)}<kbd></kbd><b></b><span></span><i></i></div>
-      <div class="christmas-cheer" role="status">${star()}<strong></strong></div>
       <div class="story-voice">
         <div data-face></div>
-        <div class="story-words" role="status" aria-atomic="true"><b data-name></b><span data-role></span><p data-words></p></div>
-        <button data-act="christmas-advance"><kbd></kbd><span></span>${next}</button>
+        <div class="story-words" role="status"><b data-name></b><p></p></div>
       </div>
-      <div class="story-instruments">
-        <div class="story-command"><kbd></kbd><b>${tr('Hold to drive','Haltu inni til að aka')}</b>${star()}</div>
-        <div class="story-speed"><span data-reset></span><strong></strong> km/h</div>
-      </div>`
+      <kbd class="trail-key" hidden></kbd>`
     const el=(selector:string)=>root.querySelector<HTMLElement>(selector)!
     this.ui={
-      lights:el('[data-lights]'),bulbs:[...root.querySelectorAll('.christmas-light')],
-      place:el('.christmas-route strong'), distance:el('.christmas-route small'),
-      compass:el('.story-compass'),pointer:el('[data-pointer]'), bonus:el('.christmas-stars b'),
-      collect:el('.christmas-stars kbd'),
-      boost:el('.christmas-stars i'),bonusLabel:el('.christmas-stars span'),cheer:el('.christmas-cheer strong'),
-      face:el('[data-face]'),name:el('[data-name]'),role:el('[data-role]'),words:el('[data-words]'),
-      confirm:el('button kbd'),next:el('button span'),throttle:el('.story-command kbd'),
-      speed:el('.story-speed strong'),reset:el('[data-reset]'),
+      lights:el('[data-lights]'),bulbs:[...root.querySelectorAll('.christmas-light')],place:el('[data-place]'),
+      face:el('[data-face]'),name:el('[data-name]'),words:el('.story-words p'),
     }
-    el('button').addEventListener('click',advance)
+    this.key=wayKey(ctx,el('.trail-key'))
     ctx.hud.appendChild(root)
   }
 
-  update(play:ChristmasDrive,speed:number) {
+  update(play:ChristmasDrive,speed:number,throttle=0,dt=0) {
     const {ui,root}=this
     const {phase,lit}=play
-    if(root.dataset.phase!==phase) {
-      root.dataset.phase=phase
-      this.lastLine=undefined
-      if(phase==='game'||phase==='done')ui.face.replaceChildren()
-    }
-    // Each stop takes over the full play area, including its own prompt.
-    if(phase==='game'||phase==='done')return
+    // A call is heard at the start of a leg, then the road has the picture.
+    const view=play.calling?'call':phase
+    if(root.dataset.phase!==view)root.dataset.phase=view
+    if(phase==='done')return
     if(lit!==this.lastLit) {
       this.lastLit=lit
       ui.bulbs.forEach((bulb,i)=>bulb.classList.toggle('lit',i<lit))
       ui.lights.setAttribute('aria-label',lit+' / 4 '+tr('lights on','ljós kveikt'))
     }
-    // Let the just-lit farm take the whole shot before introducing the
-    // helper at the next stop. The route resumes when steering does.
-    const arrival=phase==='drive' && play.arrival>0 && lit>0
-    if(root.hasAttribute('data-arrival')!==arrival)root.toggleAttribute('data-arrival',arrival)
-    if(arrival) {
-      write(ui.cheer,tr('Lights on!','Ljósin loga!'))
-      write(ui.distance,christmasTitle())
-      write(ui.place,christmasStops[lit-1].name)
-      return
-    }
-    const line=play.line
-    if(this.lastLine!==line) {
+    write(ui.place,phase==='intro'?'Brekka':play.arrival&&lit?christmasStops[lit-1].name:play.stop.name)
+    const {line}=play
+    if(view!=='drive'&&view!=='game'&&this.lastLine!==line) {
       this.lastLine=line
-      const who=storyCast[line.speaker]
-      ui.face.innerHTML=storyPortrait(line.speaker)+handset(hostCall('christmas',phase,play.lineIndex))
-      ui.name.textContent=who.name
-      ui.role.textContent=who.role
+      ui.face.innerHTML=storyPortrait(line.speaker)+handset(hostCall('christmas',phase,line.clip))
+      ui.name.textContent=storyCast[line.speaker].name
       ui.words.textContent=line.text
     }
-    if(phase!=='drive') {
-      write(ui.distance,christmasTitle())
-      write(ui.place,phase==='intro'?'Brekka':'Sæból')
-      write(ui.confirm,this.confirm())
-      write(ui.next,christmasAdvance(phase,play.lineIndex,play.lineCount))
-      return
-    }
-    if(root.hasAttribute('data-catch')!==play.canCollect)root.toggleAttribute('data-catch',play.canCollect)
-    write(ui.cheer,'')
-    write(ui.distance,Math.max(0,Math.round(play.distance))+' m')
-    write(ui.place,play.stop.name)
-    const degrees=Math.round(play.bearing*180/Math.PI)
-    if(this.angle!==degrees) {
-      this.angle=degrees
-      ui.pointer.style.transform='rotate('+degrees+'deg)'
-      ui.compass.setAttribute('aria-label',Math.abs(degrees)>155?tr('Turn around','Snúðu við'):
-        degrees>15?tr('Right','Til hægri'):degrees< -15?tr('Left','Til vinstri'):tr('Ahead','Beint áfram'))
-    }
-    write(ui.bonus,String(play.bonus))
-    if(play.canCollect)write(ui.collect,this.ctx.hint?.('item')??'V')
-    write(ui.bonusLabel,play.canCollect?tr('Catch!','Grípa!'):
-      play.boost>0?tr('Boost!','Nitró!'):tr('Bonus','Bónus'))
-    const charge=Math.round(play.boost*100)
-    if(this.charge!==charge) {
-      this.charge=charge
-      ui.boost.style.transform='scaleX('+charge/100+')'
-      root.toggleAttribute('data-boost',charge>0)
-    }
-    write(ui.throttle,this.ctx.hint?.('throttle')??'W')
-    write(ui.speed,(speed<-.05?'R ':'')+Math.round(Math.abs(speed)*3.6))
-    write(ui.reset,(this.ctx.hint?.('reset')??'R')+'  '+tr('Horn','Flauta'))
+    // At a house the held key lights the bulbs, on the road it drives.
+    const game=phase==='game'
+    this.key(dt,game?throttle>.5:Math.abs(speed)>1,play.arrival>0,phase==='drive'||game)
   }
 
   dispose(){this.root.remove()}

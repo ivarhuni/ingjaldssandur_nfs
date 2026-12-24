@@ -1,10 +1,14 @@
 import { makeTune } from './cars'
 import type { DriftExit } from './circuit-drift'
 import rules from '../desktop/lan-rules.json'
+import { readTrick, validTrick, wireTrick, type TrickWire } from './race-tricks'
 import type { Handicap } from './handicap'
-import { Race } from './race'
+import { Race, passes } from './race'
+import { makeWay } from './contact'
 import { RaceItems } from './race-items'
 import { readPowers, roundForWire, samplePowers, showPowers, validPowers, type PowerFrame } from './network-powers'
+import { readRough, readWild, showRough, validRough, validWild, type RoughFrame, type WildSeat } from './network-rough'
+import { RoughRun } from './rough-run'
 import type { Car, Drive, Track } from './types'
 
 // One transponder per human. The host runs the real one-lap driving model
@@ -59,6 +63,8 @@ export interface CircuitSeat {
   impactKind:Race['impactKind']
   finished:number|null
   left:boolean
+  wild?:WildSeat
+  trick?:TrickWire
 }
 
 export interface CircuitSnapshot {
@@ -67,13 +73,16 @@ export interface CircuitSnapshot {
   done:boolean
   seats:CircuitSeat[]
   powers:PowerFrame
+  rough?:RoughFrame
 }
 
 // Only round presentation values. The standings use the original distance
 // and fractional crossing time, even for a finish closer than one millisecond.
 function readSeat(r:Race, left:boolean):CircuitSeat {
-  const p = r.player
+  const p = r.player, wild = readWild(p)
   return {
+    ...(wild && {wild}),
+    ...(p.trick && {trick:wireTrick(p.trick)}),
     distance:p.distance, lateral:roundForWire(p.lateral), speed:roundForWire(p.speed), sideSpeed:roundForWire(p.sideSpeed),
     steer:roundForWire(p.steer), yaw:roundForWire(p.yaw), brake:p.brake, boost:p.boost, gear:r.gear,
     rpm:roundForWire(r.rpm), nitro:roundForWire(r.nitro), drifting:r.drifting, assist:roundForWire(r.assistBraking),
@@ -93,7 +102,7 @@ const validExit=(e?:DriftExit)=>e===undefined || e && (e.stage==='catch' || e.st
   tier(e.tier) && e.tier>0 && unit(e.fill) && e.fill>0
 function validSeat(s:CircuitSeat) {
   return s && Number.isFinite(s.distance) && Math.abs(s.distance)<100000 &&
-    Number.isFinite(s.lateral) && Math.abs(s.lateral)<50 &&
+    Number.isFinite(s.lateral) && Math.abs(s.lateral)<72 && validWild(s.wild) && validTrick(s.trick) &&
     Number.isFinite(s.speed) && s.speed>=0 && s.speed<200 &&
     Number.isFinite(s.sideSpeed) && Math.abs(s.sideSpeed)<100 &&
     Number.isFinite(s.steer) && Math.abs(s.steer)<=1 &&
@@ -118,7 +127,7 @@ export function validCircuitFrame(data:unknown, count:number, gates:RaceItems['g
   return validCount(count) && !!f && Number.isInteger(f.tick) && f.tick>=0 && f.tick<=capTicks &&
     Number.isInteger(f.deadline) && f.deadline>=f.tick && f.deadline<=capTicks &&
     typeof f.done==='boolean' && Array.isArray(f.seats) && f.seats.length===count &&
-    f.seats.every(validSeat) && validPowers(f.powers,count,gates,available)
+    f.seats.every(validSeat) && validRough(f.rough,count) && validPowers(f.powers,count,gates,available)
 }
 
 // Keep finish times after a disconnect. A car which left mid-lap cannot
@@ -142,46 +151,20 @@ export function lapPercent(distance:number, length:number) {
   return clamp(Math.floor((distance/length+Number.EPSILON)*100),0,99)
 }
 
-function contact(first:Race, second:Race) {
+// The same rules as in a race on one machine (bump.ts): both drivers are people here.
+function contact(first:Race, second:Race, dt:number) {
   const a = first.player, b = second.player
   const gap = a.distance - b.distance
   const overlap = a.halfLength + b.halfLength - Math.abs(gap)
   if(overlap<=0) return
-  const offset = a.lateral-b.lateral
-  const width = a.halfWidth + b.halfWidth + Math.min(.45,Math.abs(a.yaw-b.yaw)) - Math.abs(offset)
+  const width = a.halfWidth + b.halfWidth + Math.min(.45,Math.abs(a.yaw-b.yaw)) - Math.abs(a.lateral-b.lateral)
   if(width<=0) return
-  let hit:number
-  if(overlap<width) {
-    const front = gap>0 ? a:b, rear = gap>0 ? b:a
-    hit = Math.max(0,rear.speed-front.speed)
-    rear.speed -= hit*.68/rear.wind
-    front.speed += hit*.32/front.wind
-    rear.distance -= overlap
-  } else {
-    const dir = Math.sign(offset)||1
-    hit = Math.max(0,(b.sideSpeed-a.sideSpeed)*dir)
-    a.sideSpeed += dir*hit*.62/a.wind
-    b.sideSpeed -= dir*hit*.62/b.wind
-    a.speed = Math.max(0,a.speed-hit*(gap>0?.14:.46)/a.wind)
-    b.speed = Math.max(0,b.speed-hit*(gap>0?.46:.14)/b.wind)
-    // If one tyre is at the verge, give the other car the remaining shove.
-    const move = clamp(width*.5, Math.max(0,width-b.limit-dir*b.lateral), a.limit-dir*a.lateral)
-    a.lateral = clamp(a.lateral+dir*move,-a.limit,a.limit)
-    b.lateral = clamp(b.lateral-dir*(width-move),-b.limit,b.limit)
-  }
+  // Over the roof of the other one: nobody touches anybody.
+  if(passes(a,b)) return
+  if(a.parting || b.parting) makeWay(a,b,gap,width,dt)
+  else first.bumped(second,gap,width,overlap,dt)
   first.keepLane()
   second.keepLane()
-  const strength=Math.min(1,hit/8)
-  if(strength>first.impact) {
-    first.impact = strength
-    first.impactKind = 'car'
-    first.impactSide = -Math.sign(offset)
-  }
-  if(strength>second.impact) {
-    second.impact = strength
-    second.impactKind = 'car'
-    second.impactSide = Math.sign(offset)
-  }
 }
 
 function setGrid(driver:Race['player'],slot:number) {
@@ -192,6 +175,7 @@ function setGrid(driver:Race['player'],slot:number) {
 export class CircuitHost {
   readonly drivers:Race[]
   readonly items:RaceItems
+  readonly rough?:RoughRun
   private readonly left:boolean[]
   private readonly commands:(Drive & {active:boolean})[]
   private fraction=0
@@ -216,6 +200,7 @@ export class CircuitHost {
     this.items.hosted=true
     this.items.setSeed(seed)
     this.drivers.forEach((d,i)=>d.bindNetworkItems(this.items,i))
+    if(track.openSides) this.rough=new RoughRun(this.drivers[0].track,this.drivers.length)
   }
 
   advance(dt:number, commands:readonly (Drive|undefined)[], online:readonly boolean[]) {
@@ -264,11 +249,17 @@ export class CircuitHost {
       else running++
     }
     // All cars advance before contact so the host has no ordering advantage.
+    for(const driver of this.drivers) driver.player.land(1/tickRate)
     for(let i=0;i<this.drivers.length;i++) {
       if(this.left[i] || this.drivers[i].player.finished!==null) continue
       for(let j=i+1;j<this.drivers.length;j++) {
-        if(!this.left[j] && this.drivers[j].player.finished===null) contact(this.drivers[i],this.drivers[j])
+        if(!this.left[j] && this.drivers[j].player.finished===null) contact(this.drivers[i],this.drivers[j],1/tickRate)
       }
+    }
+    if(this.rough && this.tick>gridTicks) {
+      const time=(this.tick-gridTicks)/tickRate
+      this.drivers.forEach((d,i)=>{ if(!this.left[i]) d.playHosted(this.rough!,1/tickRate,time) })
+      this.rough.roll(1/tickRate,time,this.drivers.map(d=>d.player),this.drivers.length)
     }
     // Advance pickups once for the whole track. No seat, even the host's,
     // may simulate independently or consume the same press twice.
@@ -291,6 +282,7 @@ export class CircuitHost {
 
   snapshot():CircuitSnapshot {
     return {tick:this.tick,deadline:this.deadline,done:this.done,powers:readPowers(this.items),
+      ...(this.rough && {rough:readRough(this.rough)}),
       seats:this.drivers.map((driver,i)=>readSeat(driver,this.left[i]))}
   }
 }
@@ -302,6 +294,7 @@ export class CircuitPlayback extends Race {
   standings:number[]
   readonly bySlot:Race['player'][]
   readonly hops:number[]
+  private readonly seatOf:number[]
   private rank = 1
   private older?:CircuitSnapshot
   private newer?:CircuitSnapshot
@@ -352,6 +345,8 @@ export class CircuitPlayback extends Race {
     items.guest=local!==0
     items.hosted=true
     this.bindNetworkItems(items,0)
+    if(track.openSides) this.rough=new RoughRun(this.track,models.length)
+    this.seatOf=models.map((_,i)=>this.order.indexOf(i))
     this.rank=local+1
   }
 
@@ -385,9 +380,13 @@ export class CircuitPlayback extends Race {
       samplePowers(this.items,older.powers,newer.powers,(newer.tick-older.tick)/tickRate,mix)
     this.countdown=Math.max(0,(gridTicks-this.cursor)/tickRate)
     this.time=Math.max(0,(this.cursor-gridTicks)/tickRate)
+    if(this.rough) showRough(this.rough,older.rough,newer.rough,mix,this.seatOf,this.time)
     for(let i=0;i<this.bySlot.length;i++) {
       const p=this.bySlot[i], a=older.seats[i], b=newer.seats[i]
       this.hops[i]=blend(a.hop,b.hop)
+      const wa=a.wild, wb=b.wild, wild=(n:1|2|3|4|5)=>blend(wa?.[n]??0,wb?.[n]??0)
+      p.stand=wa?.[0]!=null && wb?.[0]!=null ? blend(wa[0],wb[0]) : wb?.[0]??undefined
+      p.air=wild(1); p.tilt=wild(2); p.climb=wild(3); p.heave=wild(4); p.heath=wild(5)
       p.distance=blend(a.distance,b.distance)
       p.lateral=Math.abs(b.lateral-a.lateral)>2?b.lateral:blend(a.lateral,b.lateral)
       p.speed=blend(a.speed,b.speed)
@@ -396,6 +395,7 @@ export class CircuitPlayback extends Race {
       p.steer=blend(a.steer,b.steer)
       p.boost=b.boost
       p.brake=b.brake
+      p.trick=readTrick(b.trick)
       p.finished=b.left?-10:b.finished
       p.rpm=blend(a.rpm,b.rpm)
       if(b.left) {
@@ -430,6 +430,7 @@ export class CircuitPlayback extends Race {
         this.grass=blend(a.grass,b.grass)
         this.assistBraking=b.finished===null?b.assist:0
         this.throttle=b.finished===null?b.throttle:0
+        this.tricks?.watch(dt,p)
       }
     }
   }

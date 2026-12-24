@@ -93,7 +93,7 @@ export function roadside(land: ReturnType<typeof terrainFor>,light: SkyLight, ma
   return drain(roadsideSteps(land,light,map))
 }
 
-export function* roadsideSteps(land: ReturnType<typeof terrainFor>,light: SkyLight, map = sedgeTexture()): Steps<T.Group> {
+export function* roadsideSteps(land: ReturnType<typeof terrainFor>,light: SkyLight, map = sedgeTexture(), sown = false): Steps<T.Group> {
   const {track} = land
   const field = openScenery(track)
   const fine = activeGraphics().shader === 'high', dense = activeGraphics().model === 'high'
@@ -232,6 +232,12 @@ export function* roadsideSteps(land: ReturnType<typeof terrainFor>,light: SkyLig
           h = -(runway ? .44 : .54 + .64*random())
           u = .55 + .83*random()
           v = runway ? .46 : .59 + .72*random()
+        }
+        if (plant && sown) {
+          // Standing grass grows here. The chips keep their places.
+          random()
+          random()
+          continue
         }
         box.expandByPoint(foot.set(x,y,z))
         if (plant && field?.occupied(x,z,.25)) h *= .23

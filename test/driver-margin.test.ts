@@ -122,15 +122,19 @@ if (process.env.SANDUR_RACE_SWEEP === '1') {
     assert.notEqual(b.player.finished, null)
     return { aron: a.player.finished!, partner: b.player.finished!, aronPos: a.position, partnerPos: b.position, padsA, padsB }
   }
-  for (const seed of [2, 3]) for (const id of cTier) {
-    test(`split race seed ${seed}: ${id} (C) beats Aron when he runs wide at the last strip, and loses when he drives clean`, () => onTodaysDeck(() => {
-      const wide = duel(id, true, seed)
-      assert.deepEqual([wide.partnerPos, wide.aronPos], [1, 2], JSON.stringify(wide))
-      assert.deepEqual([wide.padsB, wide.padsA], [18, 17], JSON.stringify(wide))
-      assert.ok(wide.partner < wide.aron)
-      const clean = duel(id, false, seed)
-      assert.deepEqual([clean.aronPos, clean.partnerPos], [1, 2], JSON.stringify(clean))
-      assert.deepEqual([clean.padsA, clean.padsB], [18, 18], JSON.stringify(clean))
+  // A blow is a flight now, so one race of one grid says little: the winner of a
+  // single pair hangs on who met whose bale. The one decision still shows in
+  // every pair, and over twenty-four of them it decides who wins.
+  test('split races: a C driver beats Aron when he runs wide at the last strip, and Aron holds his own when he drives clean', () => onTodaysDeck(() => {
+    const pairs = [2, 3, 4, 5, 6, 7].flatMap(seed => cTier.map(id => {
+      const wide = duel(id, true, seed), clean = duel(id, false, seed)
+      const cost = (wide.aron - wide.partner) - (clean.aron - clean.partner)
+      assert.ok(cost > .05, seed + ' ' + id + ': running wide cost ' + cost.toFixed(3) + ' s')
+      return { cost, lost: wide.partner < wide.aron, won: clean.aron < clean.partner }
     }))
-  }
+    const share = (f: (p: typeof pairs[number]) => boolean) => pairs.filter(f).length / pairs.length
+    assert.ok(pairs.reduce((sum, p) => sum + p.cost, 0) / pairs.length > .2)
+    assert.ok(share(p => p.lost) >= .6, 'he lost ' + share(p => p.lost) + ' of the races he ran wide in')
+    assert.ok(share(p => p.won) >= .4, 'he won ' + share(p => p.won) + ' of the races he drove clean')
+  }))
 }

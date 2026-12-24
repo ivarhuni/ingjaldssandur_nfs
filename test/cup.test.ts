@@ -3,7 +3,7 @@ import test from 'node:test'
 import { cars, isTractor, makeTune } from '../src/cars'
 import { Cup, cupLaps, cupName, cupPoints, cycleCup, defaultCup, raceOrder } from '../src/cup'
 import { Race } from '../src/race'
-import { placeName } from '../src/race-results'
+import { placeName } from '../src/place-name'
 import { racingTracks, tracks as extended } from '../src/tracks'
 
 const player = cars[0]
@@ -90,14 +90,13 @@ test('each custom route can be reached and every selector is reversible without 
   assert.throws(() => cycleCup(initial, 3, 1), RangeError)
 })
 
-test('a full field draws eleven distinct rivals with a Massey on the front row', () => {
+test('a full field draws eleven distinct rivals, tractors among them, and keeps them for the Cup', () => {
   for (const car of cars) {
     const cup = new Cup(car)
     const rivals = cup.rivals
     assert.equal(cup.size,12)
     assert.equal(rivals.length,11)
-    assert.equal(rivals.slice(0,3).filter(isTractor).length,1)
-    assert.equal(new Set(rivals.slice(0,3)).size,3)
+    assert.ok(rivals.filter(isTractor).length>=2)
     assert.equal(new Set(rivals).size,11)
     assert.ok(rivals.every(c=>c.id!==car.id))
     assert.deepEqual(new Cup({...car}).rivals, rivals)

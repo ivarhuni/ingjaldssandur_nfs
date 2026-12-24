@@ -1,12 +1,17 @@
 import * as T from 'three'
 import { amp, heatColors } from './item-core'
-import { build, enamel, type ItemModel } from './item-models'
+import { build, skin, type ItemModel } from './item-models'
 import type { BlastView, CarView, FrameView, ItemShow, ShotView, ShowLayer } from './item-show'
 import type { ItemEvent, ItemShot } from './race-items'
+import type { Flames } from './flames'
+import type { SmokeBalls } from './smoke-balls'
+import { GroundLight, closing } from './item-ground-light'
+import { threadEnd, type SmokeThreads, type ThreadEnd } from './smoke-thread'
+import type { Sparks } from './sparks'
 
 // How the Basúka and the Eltiflaug look (decision §2.7; Opus §6.3). Rocket
 // bodies are the item-models rocket and seeker on two instanced pools; their
-// flames, smoke trails and the homing lock bracket share one instanced puff
+// flames and smoke trails share one instanced puff
 // pool on the plain instanced colour program the track sparks and the blast
 // debris already use. The kit draws every detonation from the blast event;
 // this show adds the muzzle pop, the harmless end-of-life pop and the trails.
@@ -16,6 +21,12 @@ export const rocketShowCaps = {rockets:24, seekers:24, puffs:264, trail:192} as 
 // living 0.8 s (decision §2.7 fill-rate guards).
 export const trailSpacing = {high:2.5, lower:5} as const
 export const trailLife = .8
+// Where smoke has a volume (High) the puffs overlap into one plume and hang a
+// little longer; the lens guard thins them out instead of shrinking them.
+export const rocketHaze = {trail:320, spacing:1.5, life:1.25} as const
+// High lays one thread of smoke instead (smoke-thread.ts): metres a length, and
+// how long it hangs. The seeker's winds, so its lengths are shorter.
+export const rocketThread = {straight:.9, winding:.5, life:1.7} as const
 // Flight height of a rocket over the road, and the homing launch hop.
 const flight = 1.15, hop = 2.5
 // Show-drawn pops take blast ids below zero so they never meet an event id.
@@ -23,7 +34,7 @@ const popBase = -1_000_000
 // Seat colours for straight-rocket trails (split-hud.css ice and gold), and
 // vermilion for every other car; the homing trail is always red.
 export const trailTint = {own:[0x9feaff,0xffd45c], rival:0xff6a3d, homing:0xff2f45} as const
-const smoke = 0xf4efe6, bracketRed = 0xff2340, flameOuter = 0xff8a22, flameInner = 0xfff1a8
+const smoke = 0xf4efe6, lockRed = 0xff2a1c, flameOuter = 0xff8a22, flameInner = 0xfff1a8
 
 // SVG art in a 100 by 100 box, in the HUD's outlined style.
 const bazookaIcon = `<g transform="rotate(-24 50 50)">
@@ -54,7 +65,7 @@ interface Pose {x:number, y:number, z:number, px:number, py:number, pz:number, f
 // One rocket's trail state: its last puff point, the clock when a view last
 // drew it, and its tint, which every view resolves at draw time. wide is how
 // much larger a hot rocket's smoke is.
-interface Trail {x:number, y:number, z:number, seen:number, tint:number, wide:number}
+interface Trail {x:number, y:number, z:number, seen:number, tint:number, wide:number, end?:ThreadEnd}
 
 // Per scene: the pools, the trail puffs and each rocket's trail state.
 interface Scene {
@@ -68,11 +79,21 @@ interface Scene {
   shots:Int32Array          // the shot id of each trail puff
   trailCount:number
   trailNext:number
+  /** How many grains the motors have shed. It starts again with every race, so the same flight sheds the same ones. */
+  shed:number
   last:Map<number,Trail>
-  targets:Set<number>
+  // The seeker nearest to each car that is hunted, and the ring round that car.
+  targets:Map<number,T.Vector3>
+  cars:Map<number,T.Vector3>
+  locks:GroundLight
   // Each split-screen seat's clock; trails age on the later one, as the kit does.
   times:[number, number]
   spacing:number
+  // High: the trail and the flames have a volume, and they shed sparks.
+  haze?:SmokeBalls
+  threads?:SmokeThreads
+  flames?:Flames
+  sparks?:Sparks
   // Each seat's frame count and own car, and this view's lens line.
   frames:[number, number]
   poses:[Pose, Pose]
@@ -81,8 +102,9 @@ interface Scene {
 }
 
 const matrix = new T.Matrix4(), spot = new T.Vector3(), turn = new T.Quaternion(), roll = new T.Quaternion()
+const backward = new T.Vector3()
 const scale = new T.Vector3(), forward = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3()
-const color = new T.Color(), axisZ = new T.Vector3(0,0,1), axisY = new T.Vector3(0,1,0)
+const color = new T.Color(), axisZ = new T.Vector3(0,0,1), axisY = new T.Vector3(0,1,0), axisX = new T.Vector3(1,0,0)
 const geometryOf = (model:ItemModel) => {
   const geometry = model.parts[0].geometry
   return geometry
@@ -104,23 +126,25 @@ function pool(name:string, geometry:T.BufferGeometry, material:T.Material, count
 
 function makeScene(layer:ShowLayer):Scene {
   const rocket = build('rocket'), seeker = build('seeker')
-  const high = layer.blasts.budget.alpha >= 480
+  const high = layer.blasts.budget.alpha >= 480, haze = layer.smoke
+  const puffs = haze ? rocketHaze.trail : rocketShowCaps.trail
   const root = new T.Group()
   root.name = 'Rockets'
   root.visible = false
   const scene:Scene = {
     root,
-    rockets:pool('Basúka rockets', geometryOf(rocket), enamel, rocketShowCaps.rockets, false),
-    seekers:pool('Eltiflaug rockets', geometryOf(seeker), enamel, rocketShowCaps.seekers, false),
+    rockets:pool('Basúka rockets', geometryOf(rocket), skin(), rocketShowCaps.rockets, false),
+    seekers:pool('Eltiflaug rockets', geometryOf(seeker), skin(), rocketShowCaps.seekers, false),
     // The plain instanced colour program of the track sparks and debris.
-    puffs:pool('Rocket flames, trails and lock brackets', new T.IcosahedronGeometry(1, 1),
+    puffs:pool('Rocket flames and trails', new T.IcosahedronGeometry(1, 1),
       new T.MeshBasicMaterial({toneMapped:false}), rocketShowCaps.puffs, true),
-    trail:new Float32Array(rocketShowCaps.trail*4), shots:new Int32Array(rocketShowCaps.trail),
-    trailCount:0, trailNext:0, last:new Map(), targets:new Set(), times:[0, 0],
-    spacing:high ? trailSpacing.high : trailSpacing.lower,
+    trail:new Float32Array(puffs*4), shots:new Int32Array(puffs),
+    trailCount:0, trailNext:0, shed:0, last:new Map(), targets:new Map(), cars:new Map(), locks:new GroundLight('Lock rings on the road', 8), times:[0, 0],
+    spacing:haze ? rocketHaze.spacing : high ? trailSpacing.high : trailSpacing.lower,
+    haze, threads:layer.threads, flames:layer.flames, sparks:layer.sparks,
     frames:[0, 0], poses:[pose(), pose()], lens:new Float32Array(9), guarded:false,
   }
-  root.add(scene.rockets, scene.seekers, scene.puffs)
+  root.add(scene.rockets, scene.seekers, scene.puffs, scene.locks.mesh)
   layer.root.add(root)
   return scene
 }
@@ -194,13 +218,24 @@ function puff(scene:Scene, x:number, y:number, z:number, size:number, tint:numbe
 // Smoke fades from the owner's tint to warm white while it grows, then
 // shrinks away: an opaque cartoon puff, no alpha sorting.
 function drawTrail(scene:Scene, time:number) {
+  // A thread is laid as the rocket flies (projectile) and needs nobody after that.
+  if(scene.threads) return
   turn.identity()
+  const {haze} = scene, life = haze ? rocketHaze.life : trailLife
   for(let i = 0; i < scene.trailCount; i++) {
     const age = time - scene.trail[i*4+3]
-    if(age < 0 || age >= trailLife) continue
-    const u = age / trailLife
+    if(age < 0 || age >= life) continue
+    const u = age / life
     const x = scene.trail[i*4], y = scene.trail[i*4+1], z = scene.trail[i*4+2]
     const of = scene.last.get(scene.shots[i])
+    if(haze) {
+      // A ball of fire in the owner's colour that burns out within a few car
+      // lengths, then white smoke that swells, rises and comes apart.
+      const a = lot(i), b = lot(i + .37), c = lot(i + .71), drift = .9*u
+      haze.fire(x + (a - .5)*drift, y + .7*u*b, z + (c - .5)*drift, (.36 + (.8 + .5*b)*Math.sqrt(u))*(of?.wide ?? 1),
+        .22 + .78*Math.pow(u, .62), 6.283*a + (c - .5)*u, smoke, 1.2, of?.tint ?? trailTint.rival, .92*clearance(scene, x, y, z))
+      continue
+    }
     const size = (.22 + .5*u) * (1 - u*u*u) * clearance(scene, x, y, z) * (of?.wide ?? 1)
     if(!(size > .001)) continue
     color.set(of?.tint ?? trailTint.rival).lerp(spotColor.set(smoke), Math.min(1, u*2.2))
@@ -215,26 +250,39 @@ function drawTrail(scene:Scene, time:number) {
   }
 }
 const spotColor = new T.Color()
+const lot = (n:number) => {const x = Math.sin(n*12.9898 + 4.1)*43758.5453; return x - Math.floor(x)}
+
+// Burning grains of the motor: they leave backwards, slower than the rocket
+// flies, fall to the road and bounce there.
+function shed(scene:Scene, sparks:Sparks, x:number, y:number, z:number, now:number, speed:number, id:number, tint:number, wide:number) {
+  color.set(tint)
+  for(let i = 0; i < 3; i++) {
+    const n = scene.shed = (scene.shed + 1) % 4096, a = lot(n + id*.13), b = lot(n + .31), c = lot(n + .67)
+    const way = speed*(.25 + .5*a), aside = (b - .5)*9
+    sparks.add(x, y, z, now, forward.x*way + right.x*aside, forward.y*way + right.y*aside, forward.z*way + right.z*aside,
+      .3 + .6*c, (.004 + .006*c*c)*wide, (lot(n + .9) - .35)*4, flight, 6.283*a, color.r, color.g, color.b, .5 + .5*b)
+  }
+}
 
 function record(scene:Scene, x:number, y:number, z:number, born:number, id:number) {
   const i = scene.trailNext
   scene.trail[i*4] = x; scene.trail[i*4+1] = y; scene.trail[i*4+2] = z; scene.trail[i*4+3] = born
   scene.shots[i] = id
-  scene.trailNext = (i + 1) % rocketShowCaps.trail
-  scene.trailCount = Math.min(rocketShowCaps.trail, scene.trailCount + 1)
+  scene.trailNext = (i + 1) % scene.shots.length
+  scene.trailCount = Math.min(scene.shots.length, scene.trailCount + 1)
 }
 
 // Before this frame's shots: start the pools again and redraw the puffs
 // that outlive their rockets. A clock that goes back is a Retry.
 let expireAt = 0, expiring:Map<number,Trail>
 function expire(trail:Trail, id:number) {
-  if(expireAt - trail.seen > 1) expiring.delete(id)
+  if(expireAt - trail.seen > 1.5) expiring.delete(id)
 }
 function frame(view:FrameView) {
   const scene = sceneOf(view.layer)
   const seat = view.seat ? 1 : 0
   if(view.time < scene.times[seat] - .25) {
-    scene.trailCount = scene.trailNext = 0
+    scene.trailCount = scene.trailNext = scene.shed = 0
     scene.last.clear()
     scene.times[0] = scene.times[1] = view.time
     scene.poses[0].frame = scene.poses[1].frame = -1
@@ -249,6 +297,7 @@ function frame(view:FrameView) {
   scene.rockets.count = scene.seekers.count = scene.puffs.count = 0
   scene.rockets.visible = scene.seekers.visible = scene.puffs.visible = scene.root.visible = false
   scene.targets.clear()
+  scene.locks.reset()
   expireAt = now
   expiring = scene.last
   scene.last.forEach(expire)
@@ -288,9 +337,16 @@ function projectile(shot:ItemShot, view:ShotView, homing:boolean) {
   // The homing rocket rolls along a corkscrew; a straight rocket holds still.
   const spin = homing && view.motion ? shot.distance * .9 : 0
   if(homing) turn.multiply(roll.setFromAxisAngle(axisZ, spin))
-  if(homing && shot.target >= 0) scene.targets.add(shot.target)
+  // A thrown thing is never quite true: it nods and yaws a little, most as it leaves.
+  else if(view.motion) {
+    const loose = .022 + .05*Math.exp(-(life - shot.life)*3.2)
+    turn.multiply(roll.setFromAxisAngle(axisX, loose*Math.sin(shot.distance*.21 + (shot.id ?? 0))))
+      .multiply(roll.setFromAxisAngle(axisY, loose*Math.cos(shot.distance*.17)))
+      .multiply(roll.setFromAxisAngle(axisZ, shot.distance*.16))
+  }
   const x = view.origin.x + up.x*height, y = view.origin.y + up.y*height, z = view.origin.z + up.z*height
   view.at?.set(x, y, z)
+  if(homing && shot.target >= 0) hunt(scene, shot.target, x, y, z)
   const wide = amp(shot.heat)
   // The broad bazooka volley shares one collider and one smoke history.
   // Seekers already split into a shot per target in the simulation.
@@ -309,6 +365,11 @@ function projectile(shot:ItemShot, view:ShotView, homing:boolean) {
   for(let i=0;i<volley;i++){
     spot.set(fx,fy,fz).addScaledVector(right,(i-(volley-1)*.5)*1.65)
     const {x:cx,y:cy,z:cz}=spot
+    if(scene.flames) {
+      const keep = clearance(scene, cx, cy, cz), beat = view.motion ? 1 + .08*Math.sin(t*61 + i*1.9) : 1
+      scene.flames.burn(spot, backward.copy(forward).negate(), 2.7*wide*beat, .17*wide, shot.heat ? heatColors[shot.heat] : flameOuter, keep, {lot:(shot.id ?? 0)*3.7 + i})
+      continue
+    }
     puff(scene, cx - forward.x*.3, cy - forward.y*.3, cz - forward.z*.3, .24*flicker*wide, shot.heat ? heatColors[shot.heat] : flameOuter, .24*flicker*wide, .62*flicker*wide)
     puff(scene, cx - forward.x*.12, cy - forward.y*.12, cz - forward.z*.12, .14*wide, flameInner, .14*wide, .34*flicker*wide)
   }
@@ -326,6 +387,12 @@ function projectile(shot:ItemShot, view:ShotView, homing:boolean) {
   if(shot.heat) at.tint = heatColors[shot.heat]
   else if(!homing && view.own) at.tint = trailTint.own[view.seat] ?? trailTint.own[0]
   const tint = at.tint
+  // White smoke that leaves the nozzle on fire. The seeker's winds round its own path.
+  if(view.motion && scene.threads) {
+    const r = homing ? .38 : 0
+    scene.threads.to(at.end ??= threadEnd(), ax + (right.x*Math.cos(spin) + up.x*Math.sin(spin))*r, ay + (right.y*Math.cos(spin) + up.y*Math.sin(spin))*r,
+      az + (right.z*Math.cos(spin) + up.z*Math.sin(spin))*r, {width:.10*wide, grow:.52*wide, life:rocketThread.life, color:homing ? 0xd6d0cc : 0xe9e4da, heat:1, lot:id*.377}, homing ? rocketThread.winding : rocketThread.straight)
+  }
   if(view.motion) {
     // One puff per spacing of travel since the last, at the flame.
     if(!fresh) {
@@ -339,6 +406,7 @@ function projectile(shot:ItemShot, view:ShotView, homing:boolean) {
         const r = homing ? .38 : 0
         record(scene, at.x + (right.x*Math.cos(coil) + up.x*Math.sin(coil))*r, at.y + (right.y*Math.cos(coil) + up.y*Math.sin(coil))*r,
           at.z + (right.z*Math.cos(coil) + up.z*Math.sin(coil))*r, now - gap/speed, id)
+        if(scene.sparks) shed(scene, scene.sparks, at.x, at.y, at.z, scene.sparks.seconds.value - gap/speed, speed, id, tint, wide)
       }
     }
   } else {
@@ -355,30 +423,30 @@ function projectile(shot:ItemShot, view:ShotView, homing:boolean) {
 // The muzzle: a star pop at the roof, where the launcher sits.
 function muzzle(event:ItemEvent, view:BlastView) {
   const n = view.normal, o = view.origin
-  view.layer.blasts.blast(event.id, 'S', event.item ?? 'bazooka', o.x + n.x*1.7, o.y + n.y*1.7, o.z + n.z*1.7, 1.2, 'circuit',
+  view.layer.blasts.blast(event.id, 'S', 'muzzle', o.x + n.x*1.7, o.y + n.y*1.7, o.z + n.z*1.7, 1.2, 'circuit',
     view.quiet, event.age, view.surface, view.water, n)
 }
 
-// The bracket's six bars as x = a*w + b, y = c*h, width, and height = d*h + e
-// for the bracket's half width w and half height h.
-const bars = [
-  -1, 0, 0, .07, 1, 0,   1, 0, 0, .07, 1, 0,
-  -1, .16, 1, .2, 0, .07,   -1, .16, -1, .2, 0, .07,   1, -.16, 1, .2, 0, .07,   1, -.16, -1, .2, 0, .07,
-] as const
-// A red bracket at number-plate height on the homing rocket's car, its
-// beat quickening as the rocket closes; aim marks sit on bodywork only.
-function bracket(view:CarView) {
-  const scene = sceneOf(view.layer)
-  if(view.prime || view.hidden || !scene.targets.has(view.index)) return
-  const root = view.root
-  const beat = view.motion ? 1 + .14*Math.sin(view.time*18) : 1
-  const z = view.fit.tail[2] + .2, y = .62, w = 1.05*beat, h = .42*beat
-  turn.copy(root.quaternion)
-  for(let i = 0; i < bars.length; i += 6) {
-    spot.set(bars[i]*w + bars[i+1], y + bars[i+2]*h, z).multiply(root.scale).applyQuaternion(root.quaternion).add(root.position)
-    matrix.compose(spot, turn, scale.set(bars[i+3], bars[i+4]*h + bars[i+5], .07).multiply(root.scale))
-    add(scene.puffs, bracketRed)
-  }
+// Of several seekers after one car the ring keeps time with the nearest.
+function hunt(scene:Scene, target:number, x:number, y:number, z:number) {
+  const last = scene.targets.get(target), pose = scene.cars.get(target)
+  if(!last) scene.targets.set(target, new T.Vector3(x, y, z))
+  else if(pose && pose.distanceToSquared(spot.set(x, y, z)) < pose.distanceToSquared(last)) last.set(x, y, z)
+}
+// Light on the gravel round the car a homing rocket is after: it closes as the
+// rocket does and stands on the road, off the car's own lamps and plate.
+function lock(view:CarView) {
+  const scene = sceneOf(view.layer), {root} = view
+  const place = scene.cars.get(view.index) ?? new T.Vector3()
+  scene.cars.set(view.index, place.copy(root.position))
+  const from = scene.targets.get(view.index)
+  if(view.prime || view.hidden || !from) return
+  const {wide, pace} = closing(from.distanceTo(root.position)), time = view.motion ? view.time : 0
+  const beat = view.motion ? .82 + .18*Math.sin(time*(7 + pace*5)) : 1
+  spot.set(0, .07, view.fit.rider ? -.05 : .1).multiply(root.scale).applyQuaternion(root.quaternion).add(root.position)
+  matrix.compose(spot, root.quaternion, scale.set((view.fit.rider ? 1.35 : 1.75)*wide, 1, (view.fit.rider ? 1.9 : 3.0)*wide).multiply(root.scale))
+  scene.locks.add(matrix, lockRed, time*pace*.23, beat, 1.5)
+  scene.root.visible = true
 }
 
 // The homing mount shows its one rocket while held; the layer passes the
@@ -403,7 +471,7 @@ export const homingShow:ItemShow = {
   attach:layer => {sceneOf(layer)},
   projectile:(shot, view) => projectile(shot, view, true),
   use:muzzle,
-  car:(_state, view) => {watch(view); bracket(view)},
+  car:(_state, view) => {watch(view); lock(view)},
 }
 
 export const rocketShows:readonly ItemShow[] = [bazookaShow, homingShow]

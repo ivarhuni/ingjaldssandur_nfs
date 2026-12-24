@@ -15,13 +15,17 @@ await checkRenderer('garage', async ({ page, click, screen, shot, key:press, pro
     await shot(name)
   }
   const checkLayout = async () => {
+    // The last screen slides off beside this one for a moment.
+    await page.waitForFunction(()=>!document.querySelector('.ui-ghost') && !document.getAnimations().some(a=>a.effect?.target?.closest?.('#ui') && a.playState==='running' && a.effect.getTiming().iterations===1))
     const defects = await page.evaluate(() => {
       const problems = []
       for (const b of document.querySelectorAll('.side-panel button, .part-info, .part-strip button, .menu button, .go-back')) {
         const box = b.getBoundingClientRect()
         if(!box.height) continue
         if(box.left<0 || box.top<0 || box.bottom>innerHeight || box.right>innerWidth ||
-          (b.matches('.adjust,.selector,.garage-part,.part-info') && (b.scrollWidth > b.clientWidth+2 || b.scrollHeight > b.clientHeight+3)) ||
+          (b.matches('.adjust,.garage-part,.part-info') && (b.scrollWidth > b.clientWidth+2 || b.scrollHeight > b.clientHeight+3)) ||
+          // The arrows of the selector stand beside the vehicle, not in its name.
+          (b.matches('.selector') && b.querySelector('span').getBoundingClientRect().right > box.right) ||
           (b.matches('.action') && b.querySelector('span').getBoundingClientRect().height > box.height + 1) ||
           (b.matches('button') && !b.contains(document.elementFromPoint(box.x+box.width/2, box.y+box.height/2))))
           problems.push([b.dataset.act || b.className,b.scrollWidth,b.clientWidth,b.scrollHeight,b.clientHeight,box.y])

@@ -35,7 +35,8 @@ test('six roadwork rigs keep detailed glazed cabs, beacons and bounded moving as
     })
     // Two printed plates are added in desktop and browser builds. The
     // wheeled excavator's outrigger legs are one more instanced draw.
-    assert.ok(count<=17 && triangles<19500,kind+' '+count+' / '+triangles)
+    // Half of what a modelled car has close up; the bolts, hoses and hinges are welded into the moving assemblies.
+    assert.ok(count<=27 && triangles<145000,kind+' '+count+' / '+triangles)
     for(let i=0;i<=20;i++){
       m.update(.05,3,.29,i/20,1-i/20)
       m.root.updateMatrixWorld(true)

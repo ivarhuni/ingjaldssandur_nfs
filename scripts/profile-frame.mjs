@@ -248,7 +248,7 @@ function partOf(stack) {
       if (/^renderObjects?$|^renderScene$|renderBufferDirect/.test(f.name)) inner ||= 'draw'
       if (/WebGLRenderer\.render$|^render$/.test(f.name)) {
         const above = stack.slice(stack.indexOf(f) + 1)
-        if (above.some(g => /ContactShade|OpticalGlow|FullScreenQuad|Shutter/.test(g.name) || /optical-glow|depth-shade|Pass\.js|shutter/.test(g.file))) return 'draw: post passes'
+        if (above.some(g => /^Picture|FullScreenQuad/.test(g.name) || /src\/picture|Pass\.js/.test(g.file))) return 'draw: post passes'
         if (inner === 'matrices' || inner === 'cull and sort') return inner
         return inner === 'draw' ? 'draw: world pass' : 'draw: set-up and resolve'
       }

@@ -3,7 +3,6 @@ import { prologue } from './prologue'
 import type { BeatContext, SagaUnit } from './saga-beats'
 import type { Story } from './story'
 import { Parts, pivot } from './story-machinery-parts'
-import type { HeldCue } from './scene-sound'
 import { marksA1 as marks } from './cutscenes/marks-a1'
 
 const smooth=T.MathUtils.smoothstep
@@ -51,105 +50,53 @@ function finishArch(root:T.Group,story:Story['story'],ground:(x:number,z:number)
   }
 }
 
-// A short cut in the original field. Leave checkpoints, steering, the page
-// and the horn game in charge of the mission. Only advance the cut's clock
-// while it has the camera, and restore the exact instance before returning.
+// The gate closes behind the three ewes: four seconds in the original field.
+// Checkpoints, steering and the page stay in charge of the mission.
 export function sheepBeats({field,ctx}:BeatContext) {
   if(!field||!ctx||!('story' in field))return
   const {story}=field as Story
-  const flock=ctx.root.getObjectByName('Heim · flock')
-  if(!(flock instanceof T.InstancedMesh))return
   const {ground}=ctx,arch=finishArch(ctx.root,story,ground)
-  const saved=new T.Matrix4(),turned=new T.Matrix4(),ewe=new T.Vector3()
-  const stride=flock.geometry.getAttribute('stride')
-  const signs=['Heim · sign','Heim · destination'].map(name=>ctx.root.getObjectByName(name))
-  const visible:boolean[]=[]
+  const sign=ctx.root.getObjectByName('The way')
   const eye=new T.Vector3(),aim=new T.Vector3()
   const drive=field.update.bind(field),advance=field.advance.bind(field),dispose=field.dispose.bind(field)
-  let beat:'rim'|'pen'|undefined,stopped=false,closed=false,age=0,approach=0
-  let hidden=false,cue:HeldCue|undefined
-  let oldPace=0,oldLook=0
-  ctx.prepareCue?.('ghost')
-  ctx.prepareCue?.('bleat')
+  let closing=false,closed=false,age=0,hidden=false,shown=false
   arch(0)
   const release=()=>{
-    if(!beat)return
-    if(beat==='rim'){
-      flock.setMatrixAt(0,saved)
-      stride.setY(0,oldPace);stride.setZ(0,oldLook)
-      flock.instanceMatrix.needsUpdate=stride.needsUpdate=true
-    } else arch(4)
-    cue?.stop(.1)
-    cue=undefined
+    if(!closing)return
+    arch(4)
     field.sagaBusy=false
     ctx.hud.hidden=hidden
-    signs.forEach((object,i)=>{if(object)object.visible=visible[i]})
-    beat=undefined
+    if(sign)sign.visible=shown
+    closing=false
   }
-  field.advance=()=>beat?release():advance()
+  field.advance=()=>closing?release():advance()
   field.dispose=()=>{release();dispose()}
   field.update=(dt,input)=>{
-    if(!beat){
+    if(!closing){
       drive(dt,input)
-      if(story.step!==1||story.game)return
-      if(story.phase==='drive'&&!stopped){
-        // Let the black ewe crest the rim first, clear of her leap.
-        approach+=dt
-        if(approach<.86)return
-        stopped=true
-        beat='rim'
-        flock.getMatrixAt(0,saved)
-        ewe.setFromMatrixPosition(saved)
-        oldPace=stride.getY(0);oldLook=stride.getZ(0)
-        cue=ctx.sceneCue?.('ghost',{pan:-.65,gain:.1585})
-      } else if(story.phase==='outro'&&!closed){
-        closed=true
-        beat='pen'
-      } else return
+      if(closed||story.phase!=='outro')return
+      closed=closing=true
       age=0
       field.sagaBusy=true
       hidden=ctx.hud.hidden
       ctx.hud.hidden=true
-      signs.forEach((object,i)=>{if(object){visible[i]=object.visible;object.visible=false}})
+      if(sign){shown=sign.visible;sign.visible=false}
     }
     if(input.item){release();return}
     const before=age
     age+=dt
-    if(beat==='rim'){
-      const barn=marks['brekka.barn'],angle=Math.atan2(barn.x-ewe.x,barn.z-ewe.z)
-      const yaw=Math.atan2(saved.elements[8],saved.elements[10])
-      const d=angle-yaw,look=smooth(age,.15,.86)*(1-smooth(age,2.36,3))
-      turned.makeRotationY(yaw+look*Math.atan2(Math.sin(d),Math.cos(d))).setPosition(ewe)
-      const size=Math.hypot(saved.elements[0],saved.elements[2])
-      turned.scale(aim.setScalar(size))
-      flock.setMatrixAt(0,turned)
-      stride.setY(0,0);stride.setZ(0,look)
-      flock.instanceMatrix.needsUpdate=stride.needsUpdate=true
-      // Catch her eyes as she stops, then cut to what she heard.
-      if(age<1.67){
-        const boom=angle-1.03,distance=3.48
-        eye.set(ewe.x+distance*Math.sin(boom),ewe.y+1.04,ewe.z+distance*Math.cos(boom))
-        aim.set(ewe.x+.29*Math.sin(angle),ewe.y+.82,ewe.z+.29*Math.cos(angle))
-      } else {
-        const shoulder=angle+Math.PI-.68
-        eye.set(ewe.x+1.85*Math.sin(shoulder),ewe.y+1.48,ewe.z+1.85*Math.cos(shoulder))
-        aim.set(barn.x,ground(barn.x,barn.z)+2.5,barn.z)
-      }
-      if(before<2.4&&age>=2.4)ctx.sceneCue?.('bleat',{gain:.78,pan:.08})
-    } else {
-      arch(age)
-      const pen=story.route[1][0],house=marks['brekka.house']
-      const yaw=Math.atan2(pen.x-house.x,pen.z-house.z)
-      // Include the stopped Mazda, the flock and the unlit roof. Rise
-      // above the verge as the leaves meet so the lambs stay in sight.
-      const u=smooth(age,0,4),boom=18.75+u*1.74
-      eye.set(pen.x+boom*Math.sin(yaw),0,pen.z+boom*Math.cos(yaw))
-      eye.y=ground(eye.x,eye.z)+3.16+u*1.09
-      aim.set(pen.x-2.6*Math.cos(yaw),ground(pen.x,pen.z)+1.52,pen.z+2.6*Math.sin(yaw))
-      if(before<2.58&&age>=2.58)ctx.sceneCue?.('thunk',{gain:.57})
-    }
-    ctx.draw(eye,aim,beat==='pen'?43:age<1.67?34:21,dt)
-    if(age>=(beat==='rim'?3:4))release()
+    arch(age)
+    const pen=story.route[1][0],house=marks['brekka.house']
+    const yaw=Math.atan2(pen.x-house.x,pen.z-house.z)
+    // Include the stopped Mazda, the flock and the unlit roof. Rise
+    // above the verge as the leaves meet so the lambs stay in sight.
+    const u=smooth(age,0,4),boom=18.75+u*1.74
+    eye.set(pen.x+boom*Math.sin(yaw),0,pen.z+boom*Math.cos(yaw))
+    eye.y=ground(eye.x,eye.z)+3.16+u*1.09
+    aim.set(pen.x-2.6*Math.cos(yaw),ground(pen.x,pen.z)+1.52,pen.z+2.6*Math.sin(yaw))
+    if(before<2.58&&age>=2.58)ctx.sceneCue?.('thunk',{gain:.57})
+    ctx.draw(eye,aim,43,dt)
+    if(age>=4)release()
   }
 }
 

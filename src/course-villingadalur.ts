@@ -1,9 +1,8 @@
 import type { CourseCard } from './course-cards'
 import { tr } from './i18n'
 
-// The tern mobiles and the paper tern's race hang from these stations;
-// their quiet zones follow them.
-const mobiles = 250, ternStart = 1180, ternFinish = 1650
+// The tern mobiles hang from this station on; their quiet zones follow it.
+const mobiles = 250
 
 // Today's layout, frozen. Stations are lap metres on the base road.
 export const v4: CourseCard = {
@@ -26,9 +25,6 @@ export const v4: CourseCard = {
   rows: { first: 85, clear: 200, lines: ['cogs', 'centre', 'bank', 'cogs', 'split', 'left', 'centre', 'cogs', 'right', 'split', 'centre'] },
   anchors: {
     'terns.mobiles': mobiles,
-    'tern.start': ternStart,
-    'tern.launch': 1270,
-    'tern.finish': ternFinish,
   },
   badge: { piece: 'villingadalur.jump-1', motif: 'turf', offsets: [0, -1.6, 0] },
   silk: 'villingadalur.jump-2',
@@ -36,14 +32,12 @@ export const v4: CourseCard = {
     { name: 'Tern mobile', start: mobiles, end: mobiles, lateral: -27 },
     { name: 'Tern mobile', start: mobiles + 34, end: mobiles + 34, lateral: 25 },
     { name: 'Tern mobile', start: mobiles + 86, end: mobiles + 86, lateral: -27 },
-    { name: 'Paper tern', start: ternStart - 30, end: ternFinish + 70, lateral: -16 },
   ],
 }
 
 // The tern mobiles of the long layout hang over the rims of the gully
-// chute, and the paper tern races down the long meadow straight inside the
-// tern run (fable.md 6.3); their quiet zones follow them.
-const mobiles5 = 375, ternStart5 = 880, ternFinish5 = 1330
+// chute (fable.md 6.3); their quiet zones follow them.
+const mobiles5 = 375
 
 // The long layout (decision 5.9 in .studio/t3/tracks/decision.md): Fable's
 // polygon (fable.md appendix A, .studio/t3/tracks/fable/routes.json) in
@@ -142,13 +136,8 @@ export const v5: CourseCard & { readonly pending: readonly string[] } = {
     { start: 5267, end: 5411, fastSide: -1 },
     { start: 6937, end: 7081, fastSide: 1 },
   ],
-  // The tern race keeps today's shape: the bird launches 90 m after the
-  // player's start, and both finish at the end of the tern run.
   anchors: {
     'terns.mobiles': mobiles5,
-    'tern.start': ternStart5,
-    'tern.launch': ternStart5 + 90,
-    'tern.finish': ternFinish5,
   },
   badge: { piece: 'villingadalur.turf-house-jump', motif: 'turf', offsets: [0, -1.6, 0] },
   silk: 'villingadalur.homeward-jump',
@@ -156,7 +145,6 @@ export const v5: CourseCard & { readonly pending: readonly string[] } = {
     { name: 'Tern mobile', start: mobiles5, end: mobiles5, lateral: -27 },
     { name: 'Tern mobile', start: mobiles5 + 34, end: mobiles5 + 34, lateral: 25 },
     { name: 'Tern mobile', start: mobiles5 + 86, end: mobiles5 + 86, lateral: -27 },
-    { name: 'Paper tern', start: ternStart5 - 30, end: ternFinish5 + 70, lateral: -16 },
   ],
   notes: [
     'Áin is crossed at 2,338 m (the river-mouth ford), 3,739, 3,830 and 3,869 m (the skipping stones), 4,283 m (the rope bridge), 7,260 m (the homeward jump) and 7,367 m (the last ford), on temporary festival fords, jumps and bridges, and near 6,228 m on the real 624 bridge. The gully stream is crossed at 418 m (the gully chute), Merkislækur at 3,623 m (the skipping stones) and the side-valley stream at 5,559 m (a festival ford).',

@@ -1,6 +1,8 @@
 import type { Parts } from './parts'
+import type { TrickMark } from './race-tricks'
 import type { Color, Group, Vector3, Vector4 } from 'three'
 import type { ReactionMark } from './reaction-pose'
+import type { BodyLoad } from './sprung-body'
 
 export interface Car {
  id: 'cx30'|'volvo'|'massey'|'massey-rally'|'massey-rod'|'massey-super'|'massey-max'|'lancer'|'legacy01'|'legacy03'|'corolla'|'cx3'|'rover'|'motorbike'|'lundi'|'toggi'
@@ -38,13 +40,19 @@ export interface Vehicle {
   // Radiance for rendering only. x = brake charge, y = warm headlights,
   // z = blue combustion, w = amber afterfire.
   emission:Vector4
+  // The pattern and colour of the headlamps (vehicle-light.ts).
+  kind?:'led'|'halogen'|'work'|'bike'
+  // The strips below the sills, when the owner has fitted some.
+  sill?:number
  }
  resetMotion?:()=>void
  // Every moving part back as it was built, not just at rest as on Retry.
  renew?:()=>void
- update:(dt:number,speed:number,steer:number,brake:boolean,boost:boolean,motion?:boolean,twist?:number,gridRpm?:number)=>void
+ update:(dt:number,speed:number,steer:number,brake:boolean,boost:boolean,motion?:boolean,twist?:number,gridRpm?:number,load?:BodyLoad)=>void
 }
 export interface VehicleModel extends Vehicle {
+ /** Nothing of the field stays on it: no grass on its bonnet, no flowers. */
+ clean?:boolean
  // Metres at rest. Positive Z points towards the rear bumper.
  axles: {front:number, rear:number, radius:number, rearTyre?:{x:number, width:number}}
  makeGhost?:()=>Pick<Vehicle,'root'|'update'>
@@ -121,4 +129,15 @@ export interface Racer {
  readonly wind?:number
  // Engine speed, 900 to 7200, for a car that someone else drives on the network.
  rpm?:number
+ // Yaw the picture adds to its own, so that dust and tracks leave where the tyres are drawn.
+ attitude?:number
+ // Beside the road (src/rough-body.ts): metres the wheels hang over the ground, what the
+ // ground does to the springs in m/s², m/s upwards in flight, and 0 to 1 how far off the road.
+ stand?:number // world height of the car's feet, only while it is off the road
+ air?:number
+ // What it does in the air over one of the great places (src/race-tricks.ts).
+ trick?:TrickMark|null
+ heave?:number
+ climb?:number
+ heath?:number
 }

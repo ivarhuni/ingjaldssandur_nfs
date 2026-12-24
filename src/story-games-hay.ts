@@ -222,8 +222,8 @@ function mow():StoryGame {
   const stick=stickGesture(),earned=new Set<number>()
   const caught=new Set<number>()
   return {
-    get title(){return tr('Give the field a haircut','Klipptu túnið')},
-    get hint(){return tr('Hold to mow. Tap the flowers!','Haltu inni til að slá. Ýttu á blómin!')},
+    get title(){return tr('Mow the hayfield','Sláðu túnið')},
+    get hint(){return tr('Hold to mow','Haltu inni til að slá')},
     total:3,get score(){return row},
     update(dt,input){
       if(row>=3)return
@@ -234,7 +234,7 @@ function mow():StoryGame {
         const picked=target?flowerAt.findIndex(f=>f>p&&Math.hypot(
           target.x-bladeX(row,f),target.y-ground(row,bladeX(row,f))+53)<60):-1
         const hit=picked>=0?picked:flowerAt.findIndex((f,i)=>!caught.has(i)&&Math.abs(f-p)<flowerWindow)
-        if(hit>=0){boost=.41;caught.add(hit);this.note=2*hit+2}
+        if(hit>=0){boost=.41;caught.add(hit);this.note=2}
       }
       if(turn>0){turn=Math.max(0,turn-dt);return}
       drive=Math.max(0,drive-dt)
@@ -249,15 +249,13 @@ function mow():StoryGame {
       wing=Math.max(p,unit(moved?(touch-bladeX(row,0))*dir/630:wing+steer*dt))
       if(moved?finger!==undefined&&!input.tap:steer>0){
         for(const [i,f] of flowerAt.entries())if(f>from&&f<=wing&&!caught.has(i)){
-          caught.add(i);boost=.41;this.note=2*i+2
+          caught.add(i);boost=.41
         }
       }
       finger=touch
       if(caught.size>=2)earned.add(row)
       if(input.held||drive>0||steer>0){
-        const before=p
         p+=dt*(.39+.09*Math.max(0,steer)+(boost>0 ? .23 : 0))
-        for(const [i,f] of flowerAt.entries())if(before<f&&p>=f&&!caught.has(i))this.note=i+1
         wing=Math.max(wing,p)
         if(p>=1){row++;p=wing=0;finger=undefined;drive=boost=0;turn=.43;if(row<3)caught.clear()}
       }
@@ -363,7 +361,7 @@ function rake():StoryGame {
         if(pick.tap&&(!point||gripX!==undefined))taps++
         fast=!!queued
         queued=undefined
-        this.note=1+step+(loose[choice].x>480?2:0)
+        if(fast)this.note=2
       }
       if(choice<0)return
       // Follow the arrow or drag a tuft inwards. The tuft follows the sweep while
@@ -378,7 +376,7 @@ function rake():StoryGame {
       }
       const extra=p<.7?Math.max(0,dir*value*dt*1.4,Math.min(.32,pull/380)):0
       sweep+=extra
-      if((sweep>=.14||taps>=2)&&!earned.has(row)){earned.add(row);this.note=6}
+      if(sweep>=.14||taps>=2)earned.add(row)
       const next=Math.min(1,p+dt/(queued ? .26 : fast ? .51 : .75)+extra)
       turns+=next-p
       p=next
@@ -541,8 +539,9 @@ function bale():StoryGame {
         // during kick-out primes the next pickup instead of being lost.
         pump=.73
         if(!input.motion||Math.abs(beat-.5)<.25||input.pointer&&Math.hypot(input.pointer.x-568,input.pointer.y-368)<88){
-          punch=.5;this.note=5
-        }else this.note=1
+          punch=.5
+        }
+        this.note=2
       }
       const next=kick>0?undefined:grip(input,grabbed)
       const delta=next&&grabbed&&next.pickup===grabbed.pickup&&!input.tap?next.angle-grabbed.angle:0
@@ -722,7 +721,7 @@ function wrap():StoryGame {
   let grabX:number|undefined,pulling=false
   const carriage=()=>186+(turns+ease(p))*93
   return {
-    get title(){return tr('Wrap Kolla’s present','Pakkaðu inn fyrir Kollu')},
+    get title(){return tr('Wrap Kolla’s present','Pakkaðu inn handa Kollu')},
     get hint(){return tr('Pull right, tap or hold','Dragðu til hægri, ýttu eða haltu inni')},
     total:3,get score(){return packed},
     update(dt,input) {
@@ -764,8 +763,9 @@ function wrap():StoryGame {
         p=unit(p+dt/(flick ? .49 : .73)+pull)
         if(p===1){
           p=pop=0;turns++
+          // Only a course he asked for with a press of his own answers.
+          if(queued)this.note=2
           queued=Math.max(0,queued-1)
-          this.note=turns*2
           if(turns===3)send=.001
         }
       }

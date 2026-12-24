@@ -2,7 +2,6 @@ import { Vector3 } from 'three'
 import { makeTune } from '../../src/cars'
 import { road624 } from '../../src/road-624'
 import { storyBook } from '../../src/story-book'
-import { storySuccess } from '../../src/story-hud'
 import { Story } from '../../src/story'
 import { terrainFor } from '../../src/terrain-height'
 import type { Stage } from '../../src/stage'
@@ -22,7 +21,7 @@ export function farming(stage:Stage,id:string,mic:Mic[]):Shot {
   const mode=new Story({
     track:road624,car,light,winter,motion:true,root,ground,tune:makeTune,hud:document.createElement('div'),
     prepareVehicle:v=>stage.prepareVehicle(v),draw(){},end(){},
-  },chapter,false,()=>'Enter')
+  },chapter,false)
   const {story,run}=mode,model=mode['model'],input=controls()
   while(story.phase==='intro')mode.advance()
   const eye=new Vector3(),focus=new Vector3()
@@ -65,6 +64,6 @@ export function farming(stage:Stage,id:string,mic:Mic[]):Shot {
     }
     if(visible)stage.drawField(eye,focus,fov,dt,model,speed)
     mic.push({tick:frame*2,id:car.id,speed,d:eye.distanceTo(model.root.position),pan:0,events:[],boost:false,
-      rpm:950+speed*146,gear:1,throttle:speed>0?.42:.12,drift:0,release:0,progress:story.progress,cargo:story.cargo,streak:story.streak,success:storySuccess(story)})
+      rpm:950+speed*146,gear:1,throttle:speed>0?.42:.12,drift:0,release:0,progress:story.progress,cargo:story.cargo,streak:story.streak})
   }
 }

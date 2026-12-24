@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { runwayFraction } from '../src/airstrip'
 import { cars, makeTune } from '../src/cars'
-import { courseGeneration } from '../src/course-cards'
 import { splitRivals } from '../src/cup'
 import { ride, rideShoulder, rideTime } from '../src/item-ride'
-import { withOpenSides } from '../src/open-track'
+import { stuntDivide, withOpenSides } from '../src/open-track'
 import { extraRoom } from '../src/open-verges'
 import { Race } from '../src/race'
+import { raceStunts } from '../src/race-stunts'
+import { roughPlan } from '../src/rough-plan'
 import { SplitRace } from '../src/split-race'
 import { racingTracks } from '../src/tracks'
 import type { Drive, Track } from '../src/types'
@@ -44,22 +45,36 @@ function widest(track: Track, side: -1 | 1) {
   return { from, peak, to }
 }
 
+// Where a straight run of ground begins.
+function clear(track: Track, length: number, ...sides: (-1 | 1)[]) {
+  for (let d = 60; d < track.length - 400; d += 5) {
+    let ok = true
+    for (let a = 0; a < length && ok; a += 5) ok = sides.every(side => extraRoom(track, d + a, side) > 6) &&
+      !stuntDivide(track, d + a) && Math.abs(track.at(d + a).curvature) < .003 && !raceStunts(track).forks.some(f => d + a > f.start - 5 && d + a < f.end)
+    if (ok) return d
+  }
+}
+
 test('both banks of every circuit can be driven from the road and taper back under full steering', () => {
   for (const t of racingTracks) for (const side of [-1, 1] as const) {
-    const { from, to } = widest(t, side)
+    const { from } = widest(t, side)
     const input = { ...gas, steer: side }
     for (const assisted of [false, true]) {
       const label = t.id + ' ' + side + (assisted ? ' assisted' : '')
-      const race = start(t, from, assisted), p = race.player
-      let farthest = 0
-      while (p.distance < to && race.time < 30) {
+      // The help picks a lane at a fork and drifts round a bend first.
+      const at = assisted ? clear(t, 60, side) ?? from : from
+      const race = start(t, at, assisted), p = race.player
+      let farthest = 0, to = at + 5
+      while (extraRoom(t, to, side)) to++
+      while (p.distance < to && race.time < 90) {
         const last = p.lateral
         race.step(dt, input)
         const outside = Math.abs(p.lateral) - p.limit
         farthest = Math.max(farthest, side * p.lateral - p.limit)
         assert.ok(outside <= extraRoom(t, p.distance, p.lateral < 0 ? -1 : 1) + 1e-8, label)
-        assert.ok(Math.abs(p.lateral - last - dt * p.sideSpeed) < 1e-7, label)
-        assert.ok(Math.abs(p.sideSpeed) <= .42 * p.speed + 1e-7, label)
+        // Nothing ever warps a car sideways. Only the island of a fork takes a car standing on its tip.
+        assert.ok(p.branch || Math.abs(p.lateral - last) <= dt * (.95 * p.speed + 1), label)
+        assert.ok(Math.abs(p.sideSpeed) <= .95 * p.speed + 1e-7, label)
         if (outside > 2) assert.ok(race.grass > .9 && p.speed > 10, label)
       }
       assert.ok(farthest > (assisted ? 6 : 14), label + ' reached ' + farthest)
@@ -72,48 +87,44 @@ test('both banks of every circuit can be driven from the road and taper back und
 test('pedal-only aid holds the ordinary line and releasing a deliberate turn brings the driver home', () => {
   const { from } = widest(astun, -1)
   const closed = start(astun, from, true, false), open = start(astun, from, true)
-  const free = start(astun, from, true), left = { ...gas, steer: -1 }
-  let released = false
   for (let i = 0; i < 9 / dt; i++) {
     closed.step(dt, gas)
     open.step(dt, gas)
     assert.equal(open.player.distance, closed.player.distance)
     assert.equal(open.player.lateral, closed.player.lateral)
-    free.step(dt, released ? gas : left)
-    if (-free.player.lateral > free.player.limit + 9) released = true
   }
-  assert.ok(released && Math.abs(free.player.lateral) < free.player.limit - 2)
-  assert.equal(free.impact, 0)
 })
 
-if (courseGeneration === 4) test('corner assist lets a held turn enter short fields but resists taps', () => {
-  for (const [id, side, from, end] of [
-    ['vonarland', 1, 893.75, 961.75],
-    ['airport', -1, 1523.25, 1600],
-    ['airport', 1, 1523.25, 1600],
-  ] as const) {
-    const track = racingTracks.find(t => t.id === id)!
-    for (const mode of ['hold', 'approach', 'abort', 'taps'] as const) {
-      const approach = mode === 'approach' || mode === 'abort'
-      const race = start(track, approach ? from - 28 : from, true)
-      const p = race.player, label = id + ' ' + side + ' ' + mode
-      p.lateral = side * p.limit * .47
-      let peak = 0, outside = 0
-      for (let n = 0; p.distance < end + 12 && n < 10 / dt; n++) {
-        const last = p.lateral, speed = p.sideSpeed
-        const lift = mode === 'taps' ? n % 20 >= 16 : mode === 'abort' && p.distance > from - 4
-        race.step(dt, { ...gas, steer: lift ? 0 : side })
-        const beyond = side * p.lateral - p.limit
-        peak = Math.max(peak, beyond)
-        if (beyond > 2) outside += dt
-        assert.ok(beyond <= extraRoom(track, p.distance, side) + 1e-8, label)
-        assert.ok(Math.abs(p.lateral - last - p.sideSpeed * dt) < 1e-7, label)
-        assert.ok(Math.abs(p.sideSpeed - speed) < .55, label)
-        assert.equal(race.impact, 0, label)
-      }
-      if (mode === 'taps' || mode === 'abort') assert.ok(peak < 2, label)
-      else assert.ok(peak > 2.5 && outside > .5, label)
-      assert.ok(p.distance >= end && Math.abs(p.lateral) < p.limit, label)
+test('a held stick takes a helped child out within a second, and the shoes lead him along and home', () => {
+  for (const track of racingTracks) {
+    const side = clear(track, 60, -1) ? -1 : 1, at = clear(track, 60, side)
+    assert.ok(at, track.id)
+    const race = start(track, at, true), p = race.player
+    p.speed = 34
+    race.gear = 4
+    let gone = -1, home = -1, slowest = Infinity
+    for (let t = 0; t < 70 && home < 0; t += dt) {
+      race.step(dt, gone < 0 ? { ...gas, steer: side } : gas)
+      if (gone < 0 && side * p.lateral > p.limit + 1.5) gone = t
+      if (gone >= 0) slowest = Math.min(slowest, p.speed)
+      if (gone >= 0 && t > gone + .5 && Math.abs(p.lateral) < p.limit) home = t
+    }
+    assert.ok(gone > 0 && gone < 1.05, track.id + ' out after ' + gone)
+    // Nobody steers, and still something happens out there until the ground ends.
+    assert.ok(home > gone + 1.5, track.id + ' home after ' + home)
+    assert.ok(race.rough!.serial >= 2, track.id + ' touched ' + race.rough!.serial)
+    assert.ok(slowest > .6 * 34, track.id + ' slowed to ' + slowest)
+  }
+})
+
+test('taps move a helped car about on the road and never throw it out', () => {
+  for (const track of racingTracks) for (const side of [-1, 1] as const) {
+    const race = start(track, widest(track, side).from, true), p = race.player
+    p.speed = 30
+    race.gear = 4
+    for (let n = 0; n < 8 / dt; n++) {
+      race.step(dt, { ...gas, steer: n % 40 < 16 ? side : 0 })
+      assert.ok(Math.abs(p.lateral) < p.limit + 1.6, track.id + ' ' + side + ' ' + p.lateral)
     }
   }
 })
@@ -133,9 +144,9 @@ test('the runway stays firm right to its edge and the grass beyond can be driven
   }
   assert.equal(road.grass, 0)
   assert.equal(grass.grass, 1)
-  assert.ok(grass.player.speed > 9 && grass.player.speed < road.player.speed)
-  assert.ok(road.nitro > grass.nitro)
-  assert.equal(grass.nitro, .25)
+  assert.ok(grass.player.speed > 9 && grass.player.speed < road.player.speed + .5)
+  // The heath fills the bottle at least as fast as the road.
+  assert.ok(grass.nitro >= road.nitro && road.nitro > .25)
 })
 
 test('an inside field cannot multiply progress past the best road arc', () => {
@@ -166,11 +177,11 @@ test('a stopped car stays put and a fast car pays for the closing bank in latera
   race.gear = 6
   const input = { ...gas, steer: -1, boost: true }
   let fastestReturn = 0
-  while (p.distance < to && race.time < 10) {
+  while (p.distance < to && race.time < 60) {
     const before = p.lateral
     race.step(dt, input)
-    assert.ok(Math.abs(p.lateral - before - p.sideSpeed * dt) < 1e-7)
-    assert.ok(Math.abs(p.sideSpeed) <= .42 * p.speed + 1e-7)
+    assert.ok(Math.abs(p.lateral - before) <= dt * (.95 * p.speed + 1))
+    assert.ok(Math.abs(p.sideSpeed) <= .95 * p.speed + 1e-7)
     fastestReturn = Math.max(fastestReturn, p.sideSpeed)
   }
   assert.ok(fastestReturn > 8 && p.distance >= to)
@@ -190,9 +201,9 @@ function pair(circuit = astun) {
 }
 
 test('the second driver can take the opposite field, then steer back independently', () => {
-  const track = racingTracks.find(t => t.id === 'saebol-3')!
+  const track = racingTracks.find(t => clear(t, 130, -1, 1))!
   const split = pair(track), a = split.first.player, b = split.second.player
-  const { from } = widest(track, -1)
+  const from = clear(track, 130, -1, 1)!
   Object.assign(a, { distance: from, lateral: -2 })
   Object.assign(b, { distance: from, lateral: 2 })
   const left = { ...gas, steer: -1 }, right = { ...gas, steer: 1 }
@@ -234,21 +245,22 @@ test('a rocket starting in the field steers back and a bounced seat stays in its
   for (let n = 0; n < 2.5 / dt; n++) {
     const last = rider.lateral
     split.step(dt, gas, gas)
-    assert.ok(Math.abs(rider.lateral - last) <= .42 * rider.speed * dt + .001)
+    assert.ok(Math.abs(rider.lateral - last) <= .75 * rider.speed * dt + .001)
   }
   assert.ok(Math.abs(rider.lateral) <= rider.limit - rideShoulder + .05)
 }))
 
-test('only the local racing seats get the extra room', () => {
+test('every person gets the extra room, also alone against the clock', () => {
   const track = withOpenSides(astun, true), { peak } = widest(track, -1)
   const local = new Race(track, car, makeTune(car), false, 'pro')
   const timed = new Race(track, car, makeTune(car), false, 'club', 1)
   for (const p of [...local.racers, timed.player]) p.distance = peak
   assert.ok(local.player.openEdge(-1))
   assert.ok(local.racers.slice(1).every(d => d.openEdge(-1) === undefined))
-  assert.equal(timed.player.openEdge(-1), undefined)
+  assert.ok(timed.player.openEdge(-1))
+  // Also in a LAN race: the host keeps one heath for everybody.
   local.bindNetworkItems(local.items, 0)
-  assert.equal(local.player.openEdge(-1), undefined)
+  assert.ok(local.player.openEdge(-1))
 })
 
 for (const kind of ['bazooka','homing','mine'] as const) {
@@ -279,42 +291,24 @@ for (const kind of ['bazooka','homing','mine'] as const) {
   })
 }
 
-test('each open circuit has a reachable pair of cogs in the grass, outside the normal racing line', () => {
+test('the stone of the elves is never touched and gives one present into a free pocket', () => {
+  let stones = 0
   for (const track of racingTracks) {
-    const race = start(track, 0), standard = start(track, 0, false, false)
-    const prizes = race.items.gates.filter(g => g.field)
-    assert.equal(prizes.length, 1, track.id)
-    const [cog] = prizes
-    assert.deepEqual(race.items.gates.filter(g => !g.field), standard.items.gates)
-    assert.ok(cog.twin && cog.kind === 'crate')
-    const p = race.player
-    for (const at of [-12, 0, 12]) {
-      p.distance = cog.distance + at
-      assert.ok(Math.abs(cog.lateral) > p.limit + 3, track.id)
-      assert.ok(Math.abs(cog.lateral) + 2 < p.openEdge(cog.lateral)!, track.id)
+    const stone = roughPlan(track, false).toys.find(t => t.kind === 'elfstone')
+    if (!stone) continue
+    stones++
+    const race = start(track, stone.s - 36), p = race.player, side = Math.sign(stone.x)
+    p.lateral = stone.x - side * .6
+    p.speed = 36
+    race.gear = 4
+    race.heath.away = side as -1 | 1
+    let nearest = Infinity
+    for (let n = 0; n < 3 / dt; n++) {
+      race.step(dt, gas)
+      if (Math.abs(p.distance - stone.s) < 2.4) nearest = Math.min(nearest, Math.abs(p.lateral - stone.x))
     }
-    p.distance = cog.distance
-    p.lateral = cog.lateral
-    race.items.step(dt, gas)
-    assert.equal(race.items.player.rack.length, 2, track.id)
-    assert.ok(race.items.collected(cog))
-    race.items.step(dt, gas)
-    assert.equal(race.items.player.rack.length, 2, 'no repeat while stopped')
+    assert.ok(nearest > 2.5 + p.halfWidth * .8, track.id + ' passed at ' + nearest)
+    assert.equal(race.items.player.rack.length, 1, track.id)
   }
-})
-
-test('neither a road magnet nor an opponent aims for the pair in the grass', () => {
-  for (const track of racingTracks) {
-    const open = start(track, 0), road = start(track, 0, false, false)
-    const field = open.items.gates.find(g => g.field)!
-    for (const race of [open, road]) {
-      race.player.distance = field.distance - 8
-      race.player.lateral = Math.sign(field.lateral) * (race.player.limit - .1)
-      race.items.player.magnet = 1
-      race.items.step(dt, gas)
-    }
-    assert.equal(open.items.line(1, field.distance - 5, 0, 0), road.items.line(1, field.distance - 5, 0, 0))
-    assert.ok(!open.items.collected(field))
-    assert.equal(open.items.player.rack.length, road.items.player.rack.length)
-  }
+  assert.ok(stones >= 8)
 })

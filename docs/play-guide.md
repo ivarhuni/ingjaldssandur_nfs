@@ -20,14 +20,14 @@ Follow the [installation guide](install.md) for Apple Silicon, Windows x64 or of
 | Aim a bale, tyre or parcel behind you | Hold B and tap V |
 | Recover your car | R |
 | Pause or restart a race | Esc or P to pause, then choose **Restart** to try again |
-| Chase, wide chase or bumper camera | C during a race |
+| Chase, wide chase, bumper or driver’s seat camera | C during a race |
 | Shift down, shift up, clutch | Q, E, X with **Settings → Transmission → Manual** |
 
 Corner assist starts off and remembers your choice. Assisted circuit wins, best times, Road 624 splits and session ghosts are kept separately.
 
 ### Training Ground
 
-Open **Fleiri leikleiðir → Æfingasvæði / More modes → Training Ground** and choose your driver and plate. Hold the accelerator to follow two practice cars around Ástún. The driving helper stays on here. Take as many laps as you like. Each star stays lit until you restart or leave. Your Cup and race records stay as they were.
+Open **Fleiri leikir → Æfingasvæði / More modes → Training Ground** and choose your driver and plate. Hold the accelerator to follow two practice cars around Ástún. The driving helper stays on here. Take as many laps as you like. Each star stays lit until you restart or leave. Your Cup and race records stay as they were.
 
 | Follow the lambs | Try a hay bale |
 | --- | --- |
@@ -93,7 +93,7 @@ The game remembers the stars for each driver. The other cars never change to mat
 
 A race with a tailwind saves no record, stage best or ghost. The results show the gold badge beside the driver. Stamps and cup points count as usual. A win for the circuit trophies needs a race without one. Tailwind works in **Hraðkeppni / Quick race**, the Cup, **Brautarkort / Track map**, pass & play, split screen, **Tímataka 624 / Time trial 624** and multiplayer circuits. It does nothing in Saga, Karmageddon, Drift, Free Roam, the Training Ground or the Valley tour. Those modes don't use the driver card.
 
-**Unlock more designs.** Finish a new chapter, track or event to earn a stamp. Any finishing position counts. Everyone playing on the same profile shares the collection.
+**Unlock more designs.** Finish a new chapter, track or event to earn a stamp. Any finishing position counts. A new plate comes out of a present after the race. Between plates, a closed present shows how many of its five flowers have bloomed. Everyone playing on the same profile shares the collection.
 
 | Plate style | How to unlock |
 | --- | --- |
@@ -123,6 +123,24 @@ On PS4 and Switch Pro, the brake also serves as Back in menus. [Reassign it](con
 - **Two Joy-Cons** · Wake both halves. **Controller → Joy-Con → Auto** combines them for one driver using the Switch Pro layout.
 - **Wheel & pedals** · Start with the controls at rest, then assign each device in the desktop app. See the [controller and calibration guide](controls.md) and [desktop notes](desktop.md).
 
+### The driver’s seat
+
+Press **C** in a race until **Undir stýri / Driver’s seat** appears, or choose it under **Stillingar → Myndavél / Settings → Camera**. Every car, all five tractors and the motorcycle have a place of their own. In a vertical loop the camera steps outside and shows the car from the side, so the horizon stays level, and you are back in the seat below it.
+
+| CX-30 | Massey Ferguson 135 |
+| --- | --- |
+| ![Aron’s hands on the wheel of the CX-30 behind a tractor](images/cockpit/cx30.jpg) | ![Round dials and the exhaust stack from the tractor’s seat at sunset](images/cockpit/massey.jpg) |
+
+| Volvo 240 in the rain | Surtur 900 |
+| --- | --- |
+| ![Wipers clear the windscreen of the Volvo in the rain](images/cockpit/volvo-rain.jpg) | ![The bars, mirrors and dash of the motorcycle at the airfield](images/cockpit/motorbike.jpg) |
+
+- **The hands** follow the wheel, wear the driver’s own sleeves and reach for the lever when the gear goes up.
+- **The dials** show your speed, revs, gear and nitro. The screen in the cars shows the course, the other drivers and the song on the radio.
+- **The mirrors** show the road behind on High. On Low and Medium, and in split screen, they reflect the sky.
+- **In rain** the drops run with the wind until the wipers take them.
+- **The sheep** on the dash nods when you brake, bump and turn.
+
 ## Graphics
 
 New profiles start on **High**. If you already have a profile, the game keeps your saved preset, including Medium. To change it, open **Stillingar → Myndgæði** or **Settings → Graphics**.
@@ -135,7 +153,7 @@ If the graphics device disconnects, use **Aðalvalmynd / Main menu** to restart.
 | --- | ---: | ---: | ---: | ---: |
 | Low | 2.75 million | 4× | 4× | 1024 |
 | Medium | 5 million | 4× | 8× | 2048 |
-| High | 9 million | 8× | 16× | 4096 |
+| High | 9 million | 4× | 16× | 4096 |
 
 The hardware may provide fewer samples. For sharper road surfaces, increase **Texture Filtering Mode**. Reduce **Multisampling Anti-Aliasing Mode** first if the frame rate drops. Those two controls update live. **Model/Texture Detail**, **Shader Detail** and **Particle Detail** apply when you start the next event. Selecting a preset clears individual overrides.
 
@@ -152,9 +170,7 @@ Vorblóms Bikarinn, Quick race, Track map and Saga first ask how many people are
 | **Time trial 624** | Race downhill from Sandsheiði towards Sæból. The gravel road drops 504 m over 8.75 km. |
 | **Valley tour** | Visit Brekka, Þorsteinshornið, Áin and Sæbólsvík. Hold a view with the arrows, save a photo or choose **Race** to drive the linked circuit. |
 
-**Út fyrir braut / Drive off track** opens the fields beside the racing line. In Quick race, move down from the player cards to switch it on. You can also change it on the Track map or in split-screen setup. The game remembers the choice for each circuit. In split screen both drivers share the setting and can take opposite sides.
-
-Follow the cyan diamonds out and the amber ones back. Look for the double question mark in the grass. It gives you two prizes if you have two free pockets. With corner assist, steer out when you see an opening and release the wheel to head back. Keep holding the pedal. [Find a stretch to try on each circuit](tracks.md#drive-off-track). Open races leave records, win counts and stamps alone. Cup, Pass & play, time trial, Saga and network races use the usual boundaries.
+**Off the road.** The heath beside every circuit is open in every circuit race, with no switch. Steer out wherever you like and back in when you like. Horseshoes, jumps, hay bales and gates you can drive through stand there. With corner assist, steer out and release the wheel to head back. Keep holding the pedal. Records, wins and stamps count as usual. [Find a stretch to try on each circuit](tracks.md#drive-off-track).
 
 In **Vorblóms Bikarinn**, move between the eight pictures to see the three circuits in order. Select a picture, then start. To race in split screen, choose **2 leikmenn** when you open the Cup. The first cup, **Flugtak**, runs from Brekka to Sæból and Flugvöllur. Tighter bends make later cups more demanding. You can keep your usual opponents and corner assist throughout. Use the arrows on any course to make a custom cup. **Kort og stillingar** (Map & setup) opens the full map, weather and race settings.
 
@@ -176,7 +192,7 @@ On **Road 624**, choose **Start descent**. Look left for [Guðnabúð on Sandshe
 
 **Read the signs before the divider.** Cyan arrows mean speed. The question mark leads to two cogs. Corner assist follows your choice. Even Magnet can’t pull a prize across the divider. Each lap has two forks, two jumps and one or two splashes. Brekka, Hraun, Álfadalur and Flugvöllur also have a vertical loop. As the camera swings sideways, steer for the exit.
 
-**Pallahopp / Pad hop** is a separate trick. In a local race, tap the handbrake as you reach the gold flags on a cyan strip. Keep accelerating for a second kick. Two chimes tell you the nitro topped up.
+**Pallahopp / Pad hop** is a separate trick. In a local race, tap the handbrake as you reach a cyan strip with blue arrows. Keep accelerating for a second kick. Two chimes tell you the nitro topped up.
 
 **Turn in, then boost out.** Brake before the bend. At speed, steer into the turn and hold **Space** or the right shoulder to hop into a slide. Keep accelerating. Steer against the slide to widen your line. Each higher chime marks another charge level, up to three. Release the drift button as you straighten to fire **Smátúrbó / Mini-turbo**. With Corner assist on, steering into a bend under power can charge a boost on its own. Keep holding through an S-bend and steer into the next curve to carry the charge across. A short correction still widens your turn. If a strip or a Turbo item is already pushing you, keep accelerating. Your drift boost waits its turn. Nitrous is separate. If **BÍÐUR / WAIT** appears, keep holding nitro and accelerate out of the turn. You will hear the valve open when the boost kicks in.
 
@@ -213,10 +229,18 @@ On **Atvinnumaður / Pro**, look for **Skriðmeistari / Drift champion** above t
 | Túrbó / Turbo | Keep accelerating to use a 2.2-second burst. |
 | Rakettureið / Rocket ride | Catch up with the pack by riding a rocket for four seconds. |
 | Áramótaraketta / New Year rocket | Send fireworks over the leader. |
+| Traktorsegg / Tractor egg | Roll it ahead. It bowls a car over and hatches a tiny tractor that chases the next one. Drop it behind and it waits. |
+| Mykjudreifari / Muck spreader | Spray everybody behind you for two and a half seconds. Three puddles stay on the road. |
+| Vöfflujárn / Waffle iron | A giant iron comes down over the car ahead. It drives on flat, with cream and jam. |
+| Segulkrani / Magnet crane | A drone lifts the car ahead off the road while you drive through underneath. |
+| Vélhrútur / Mechanical ram | It gallops after the car ahead, butts it over and goes on to the next. |
+| Blöðrutraktor / Balloon tractor | It floats above you and takes the next hit with a bang. |
+| Álfasteinn / Elf stone | Your car shrinks to elf size. Slip under everybody and empty their pockets. |
+| Goshver / Hot spring | It shoots you up and over, and boils on for whoever comes behind. |
 
 Three home circuits add a special. Bowl a **Heyrúllubomba / Hay-bale bomb** down Brekka. Ride **Alda / Wave** at Sæból to splash rivals aside. At Flugvöllur, **Þotuhreyfill / Afterburner** leaves a powerful jet wash behind your car. Training Ground keeps its own six practice items and one pocket.
 
-**When you're hit** the car wobbles, bounces, spins or flips, then lands on its wheels. A spin or a flip takes the controls for under a second, except with Corner assist. **Hringur! / Spun!** or **Bylta! / Flipped!** names it, and **Hitti! / Direct hit!** tells the thrower.
+**When you're hit** you fly: over the shoulder, nose first, end over end or like a leaf, whichever way the blow came. You bounce, skid and land on your wheels facing on, and nobody can touch you for a moment afterwards. A spin or a flip takes the controls while you are in the air, except with Corner assist. **Hringur! / Spun!** or **Bylta! / Flipped!** names it, and **Hitti! / Direct hit!** tells the thrower.
 
 **Watch the warning.** Lime brackets show a target. A shield or hourglass means you should wait. You can raise Guard during a draw. With Rookie and Corner assist on, a ring counts down to automatic item use. In solo play a green sprout and **Þú slappst! / Rescued!** mean the assist turned away a threat after less than a second of warning.
 
@@ -228,11 +252,11 @@ Pass & play keeps the strips and mud, with an empty lane on the prize side. Road
 
 ## More modes
 
-Choose **Fleiri leikleiðir** in Icelandic or **More modes** in English.
+Choose **Fleiri leikir** in Icelandic or **More modes** in English.
 
 ### Free Roam
 
-Choose **Fleiri leikleiðir → Frjáls akstur → Leggja af stað** or **More modes → Free Roam → Explore**. Set the sky and season, then drive straight from Brekka for a star and your first treasure, the golden sheep bell.
+Choose **Fleiri leikir → Frjáls akstur → Leggja af stað** or **More modes → Free Roam → Explore**. Set the sky and season, then drive straight from Brekka for a star and your first treasure, the golden sheep bell.
 
 - **Borrow a ride.** Stop by the quad at Brekka or the six-wheeler at Hraun. Tap **V** or the item button for **Fá að láni / Borrow**. Stop anywhere and tap again for **Skila / Return**. Your garage vehicle comes back to you.
 - **Follow the stars.** Each adds a quarter tank of nitro. Get another within 20 seconds to keep the streak going. A bottle fills the tank.
@@ -319,7 +343,7 @@ Try **Track map → Sæból → Sunset** to watch the orange sun sink towards th
 
 - **Brekka** · Look for the green roof and the sheep beyond the fence. In Photo mode, go left twice from the car for **The flock**.
 - **Sæból** · Try **At the waterline**, then step to **Áin meets the sea**. [Compare the skyline](far-coast.md) or [explore the three farms](saebol.md).
-- **Flugvöllur** · Fit the red **135 Redline** with **Rally** and a **Club wing**. Use the wide camera and hold boost as the lights turn green. Press **C** to cycle through the three camera angles.
+- **Flugvöllur** · Fit the red **135 Redline** with **Rally** and a **Club wing**. Use the wide camera and hold boost as the lights turn green. Press **C** to cycle through the four camera angles.
 - **Samkomuhúsið** · Take the **1989 Volvo 240 Estate** into Rain. Look for the rear wiper and the reflected lamps under braking.
 
 Each coloured patch on the hayfield map shows the direction of the cut. To see the fields beside the old airstrip, race at **Ástún**, open **Photo mode** and press right twice. [See the aerial references](hayfields.md).
@@ -330,7 +354,7 @@ The land uses an offline crop of [ÍslandsDEM](elevation.md). Names and building
 
 ## Film
 
-[**Saman** · 1 min 36 s](../media/saman.mp4) follows Aron and Jói through a year at Brekka. [**Á fullri ferð** · 1 min 36 s](../media/a-fullri-ferd.mp4) joins the pack for slides, item throws and stunts.
+[**Saman** · 1 min 36 s](../media/saman.mp4) follows Aron and Jói through a year at Brekka. [**Á fullri ferð** · 1 min 27 s](../media/a-fullri-ferd.mp4) joins the pack for slides, item throws and stunts.
 
 ## Build and test
 
@@ -364,7 +388,7 @@ npm start
 | `node scripts/check-racing-audio.mjs` | Render the engine and item cues in Electron. Add `--portable` to test the offline Web Audio graph. |
 | `node scripts/check-world-sound.mjs` | Play Free Roam, drift, Karmageddon, the sheep story, the plane, the valley tour and a race through a tunnel, and check in each that the valley sounds, that the mountain answers the horn and that the sound code stays under 4 ms a frame. It drives the version 5 courses, which have the tunnel. |
 | `node scripts/check-languages.mjs` | Open a clean offline profile, check Icelandic at first launch and switch both ways at four screen sizes. |
-| `node scripts/check-rain.mjs --portable` | Check sky selection, all three cameras, Photo mode, drop counts, retry, settings and separate saved skies |
+| `node scripts/check-rain.mjs --portable` | Check sky selection, the chase, wide and bumper cameras, Photo mode, drop counts, retry, settings and separate saved skies |
 | `node scripts/check-duel.mjs --portable --rain` | Run two wet laps with a driver change, ghost and rematch |
 | `node scripts/check-redline.mjs --portable` | Test the chase, wide and bumper cameras at speed, then switch settings, resize, pause and retry |
 | `node scripts/check-descent.mjs --portable` | Finish Road 624 twice in offline Chrome, beat the ghost and reload the saved splits |

@@ -137,7 +137,9 @@ export function newPrograms() {
 }
 export const grandfathered: Readonly<Record<string, Partial<CourseLimits>>> = {
   // Forks open closer to a landing than 70 m, or nearer a building.
-  brekka: {forkAfter: 42},
+  // Network version 9 put a great place on three of the story's tracks: on
+  // Brekka's lap it is the fourth piece, and a fifth of the lap rides its own rails.
+  brekka: {forkAfter: 42, pieces: [2, 4], carryShare: .195},
   astun: {pacing: 1590, buildings: 84},
   saebol: {forkBuildings: 84, pacing: 2220},
   hraun: {forkBuildings: 46, bridge: 133},

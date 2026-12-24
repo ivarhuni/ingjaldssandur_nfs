@@ -5,15 +5,16 @@ import { makeForkArt } from '../src/race-fork-art'
 import { makeFords } from '../src/race-fords'
 import { makeJumpArt } from '../src/race-jump-art'
 import { makeRaceLoops } from '../src/race-loop-art'
-import { makeSilk } from '../src/race-silk'
 import { makeJumpPose, sampleJump } from '../src/race-jumps'
 import { aimRaceLoop, applyRaceLoop, inRaceLoop } from '../src/race-loops'
 import { raceStunts } from '../src/race-stunts'
+import { trickPlaces } from '../src/race-tricks'
 import { makePiecePose } from '../src/set-piece'
 import { coursePieces, directCamera, jumpPullback, liftOffRoad, longLayout, makeLens, makeRide, pointerFrame,
   quietsHints, rideAt } from '../src/set-piece-director'
 import { stuntCourse } from '../src/stunt-course'
 import { stuntFrame } from '../src/stunt-pose'
+import { terrainFor } from '../src/terrain-height'
 import { makeTrackFrame, racingTracks, tracks } from '../src/tracks'
 import type { SceneState } from '../src/replay'
 import type { Track, TrackFrame } from '../src/types'
@@ -38,9 +39,11 @@ const ends = (track: Track) => {
   const {jumps, loops, fords} = raceStunts(track)
   return [...jumps, ...loops, ...fords].map(s => s.end).sort((a, b) => a - b)
 }
+// The great places of network version 9 came after that code: test/great-places.test.ts.
+const earlier = (track: Track) => coursePieces(track).filter(p => !trickPlaces(track).some(({spec}) => spec.start === p.start))
 // Every station a piece covers, a little beyond each end, on two laps.
 function* stations(track: Track, step = .37) {
-  for (const spec of coursePieces(track)) for (const lap of [0, 1]) {
+  for (const spec of earlier(track)) for (const lap of [0, 1]) {
     for (let d = spec.start - 2; d < spec.start + spec.span + 2; d += step) yield lap * track.length + d
     yield lap * track.length + spec.start
     yield lap * track.length + spec.start + spec.span
@@ -165,29 +168,37 @@ function previousCourse(track: Track, prizes: 'none' | 'forks' | 'all') {
   const root = new Group()
   const water = makeFords(track, 'day', false)
   const loops = makeRaceLoops(track)
-  const jumps = makeJumpArt(track, prizes === 'all')
-  const silk = prizes === 'all' ? makeSilk(track, jumps.setSilk) : undefined
+  const jumps = makeJumpArt(track, prizes === 'all', undefined, {ground: (x, z) => terrainFor(track).height(x, z)})
   root.add(makeForkArt(track, prizes !== 'none'), jumps, loops, water.root)
-  if (silk) root.add(silk.root)
   return {root, update(dt: number, scene: SceneState, motion: boolean) {
-    silk?.update(scene, motion, false)
     water.update(dt, scene, motion)
     loops.update(scene, motion)
   }}
 }
 
-test('the course art the registry builds matches today\'s ramps, rings, fords, forks and silk', () => {
+// Where a great place stands its own art comes on top, and everything else is as it was.
+function matches(now: unknown[], old: unknown[], track: Track, message: string) {
+  if (!trickPlaces(track).length) return assert.deepEqual(now, old, message)
+  const rows = now.map(row => JSON.stringify(row))
+  let from = 0
+  for (const row of old) {
+    from = rows.indexOf(JSON.stringify(row), from) + 1
+    assert.ok(from, message + ' ' + String((row as unknown[])[0]))
+  }
+}
+
+test('the course art the registry builds matches today\'s ramps, rings, fords and forks', () => {
   for (const track of racingTracks) for (const prizes of ['none', 'all'] as const) {
     const before = previousCourse(track, prizes), after = stuntCourse(track, 'day', false, prizes)
-    assert.deepEqual(meshes(after.root), meshes(before.root), track.id + ' ' + prizes)
+    matches(meshes(after.root), meshes(before.root), track, track.id + ' ' + prizes)
     const scene = {player: {distance: 0, lateral: 0, speed: 30}, racers: [], track, time: 4, countdown: 0, impact: 0,
       drifting: false} as unknown as SceneState
-    for (const spec of coursePieces(track)) for (const u of [.3, .5, .8]) {
+    for (const spec of earlier(track)) for (const u of [.3, .5, .8]) {
       scene.player.distance = spec.start + u * spec.span
       before.update(1 / 60, scene, true)
       after.update(1 / 60, scene, true)
     }
-    assert.deepEqual(meshes(after.root), meshes(before.root), track.id + ' ' + prizes + ' after a lap')
+    matches(meshes(after.root), meshes(before.root), track, track.id + ' ' + prizes + ' after a lap')
   }
 })
 

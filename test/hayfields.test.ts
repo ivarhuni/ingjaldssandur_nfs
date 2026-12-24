@@ -30,9 +30,9 @@ test('menu slices can hand off to an immediate race without exposing a partial v
 
 // Independent point-in-polygon and segment projection. Check the final
 // print against the source rings, including their concave corners and gaps.
-test('all 46 hayfields fit the atlas and retain their heading, margin distance and cut',()=>{
+test('all hayfields fit the atlas and retain their heading, margin distance and cut',()=>{
   const {data,width,height}=hayTexture().image
-  assert.equal(new Set(plots.map(p=>p[0])).size,46)
+  assert.equal(new Set(plots.map(p=>p[0])).size,63)
   const seen=new Set<string>()
   for(const [name,axis,warmth,cut,points] of plots) {
     assert.ok(axis[0] || axis[1])

@@ -20,7 +20,6 @@ const { road624 } = await import('../src/road-624')
 const { applyDriverPlate, plateNames } = await import('../src/plates')
 const { stockRivals } = await import('../src/rival-store')
 const { activateGraphics, activeGraphics } = await import('../src/graphics')
-const { withOpenSides } = await import('../src/open-track')
 const { NextRaces, nextRace } = await import('../src/next-race')
 type Menu = import('../src/next-race').Menu
 type Valleys = import('../src/valley').Valleys
@@ -99,7 +98,8 @@ test('the results of a cup round prepare the next one while the finish replay ru
     gl.recording = false
     return gl.draws.splice(0).map(({hash})=>hash)
   }
-  replay()
+  // The map below the standing grass takes a frame for each of its last squares.
+  for(let i=0;i<20;i++) replay()
   // The ambient light reads the frame before it, so one draw never repeats.
   const last = new Set(replay()), still = replay().filter(hash=>last.has(hash))
   assert.ok(still.length>300)
@@ -205,15 +205,4 @@ test('an early Start finishes the draft in tasks and stops on cancellation or ev
   })
   await stage.loadGrid(plan,()=>prepare.mock.callCount()<2)
   assert.equal(prepare.mock.callCount(),1,'an evicted car would be drafted endlessly')
-})
-
-test('changing the terrain switch while choosing seats replaces the pending grid once',()=>{
-  const ahead=new NextRaces(), track=course('brekka')
-  const first=ahead.look(menu({screen:'players',track}))
-  const wide=withOpenSides(track,true)
-  const open=ahead.look(menu({screen:'players',track:wide}))
-  assert.equal(open.track,wide)
-  assert.notEqual(first,open)
-  assert.equal(ahead.look(menu({screen:'players',track:wide})),open)
-  assert.equal(ahead.look(menu({screen:'players',track})).track,track)
 })

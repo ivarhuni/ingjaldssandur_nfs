@@ -107,16 +107,16 @@ test('the tour hears the wind from aloft and pans the town as the camera turns',
   look(200, 1)
   assert.ok(farm > .5 && world.ambience.around.weight.farm < farm * .5)
   assert.ok(world.ambience.around.weight.heath > .8)
-  // One side of the town radio points at a window east of the camera.
-  world.setting('day', false, false, true)
+  // One side of the tube over the shop door points at a place east of the camera.
+  world.setting('aurora', false, false, true)
   world.ambience.window = {x: 40, z: 30}
   look(2, 1)
   await allBaked()
   look(2, 1)
-  const radio = ctx.nodes.find(n => n.pan.value > .87)
-  assert.ok(radio)
+  const tube = ctx.nodes.find(n => n.pan.value > .87)
+  assert.ok(tube)
   look(2, -1)
-  assert.ok(radio.pan.value < -.87)
+  assert.ok(tube.pan.value < -.87)
   world.mode('menu', true)
 })
 
@@ -158,6 +158,20 @@ test('a pause stops the rooms and the mountain, and going on opens them again', 
   assert.equal(back.gain.value, 1)
 })
 
+test('switching to a field vehicle never sounds the race start or ducks the music', () => {
+  const heard: string[] = []
+  const studio = {hits: {play() {}}, duck() {}, duckMusic() { heard.push('duck') }, burst() {}, note() {},
+    valley: {play(_out: AudioNode, _t: number, cue: string) { heard.push(cue) }}} as unknown as ConstructorParameters<typeof RaceFoley>[0]
+  const bed = {cancelScheduledValues() {}, setTargetAtTime() {}} as unknown as AudioParam
+  for (const onCourse of [false, true]) {
+    const one = race(true)
+    const foley = new RaceFoley(studio, {} as AudioNode, one, false, false, false, bed, engineSpec('cx30'), undefined, false, onCourse)
+    foley.update(0, 1 / 60)
+    foley.update(1 / 60, 1 / 60)
+    assert.deepEqual(heard, onCourse ? ['go', 'duck'] : [])
+  }
+})
+
 test('a room ducks before the first echo of an alert and stays steady for a gear', () => {
   const curve = () => {
     const to: number[] = [], lag: number[] = []
@@ -172,7 +186,7 @@ test('a room ducks before the first echo of an alert and stays steady for a gear
   bed.to.length = ring.to.length = bed.lag.length = ring.lag.length = 0
   foley.transmission(2)
   assert.ok(bed.to.length === 2 && !ring.to.length, 'a gear change must not pump the tunnel')
-  one.items.events.push({id: 1, racer: one.items.playerIndex, item: 'bale', kind: 'warning', distance: one.player.distance, lateral: one.player.lateral, age: 0} as ItemEvent)
+  one.items.events.push({id: 1, racer: one.items.playerIndex, item: 'bale', kind: 'hit', distance: one.player.distance, lateral: one.player.lateral, age: 0} as ItemEvent)
   foley.update(4, 1 / 60)
   assert.equal(ring.to.length, 2)
   // The 23 ms flutter must not mask the attack, even on a motorbike.
@@ -303,4 +317,24 @@ test('a car alongside on the high side of Ástún stays audible over the field',
     world.drive(lap, road, undefined)
     assert.equal(road.cover!(other), 'open')
   }
+})
+
+test('the last page of an adventure waits in silence, and the next drive has its valley back', async t => {
+  leaveWorld()
+  const {world} = mixer(t), {gain} = world.ambience.bus
+  world.setting('day', false, false, false)
+  world.prepare(brekka, false)
+  await allBaked()
+  world.mode('race', true)
+  assert.ok(gain.value > 0)
+  world.still(true)
+  assert.equal(gain.value, 0)
+  world.mode('finish', true)
+  assert.equal(gain.value, 0)
+  world.still(false)
+  assert.ok(gain.value > 0)
+  world.still(true)
+  world.mode('menu', true)
+  world.mode('race', true)
+  assert.ok(gain.value > 0)
 })

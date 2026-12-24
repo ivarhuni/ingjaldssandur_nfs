@@ -28,8 +28,9 @@ export function verge(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<n
   return drain(vergeSteps(land,time,light,grain))
 }
 
+/** sown: standing grass covers the valley, so the cards that stood for it and its flowers stay out. Stones are the same. */
 export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uniform<number>, light: SkyLight,
-                            grain?: THREE.Texture): Steps<THREE.Object3D[]> {
+                            grain?: THREE.Texture, sown = false): Steps<THREE.Object3D[]> {
   const { track } = land
   const farmLane = saebolVergeMask(track)
   // The ungraded bank has no level yard in the DEM. Keep grass cards out
@@ -70,6 +71,7 @@ export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uni
   const tufts = new Float32Array(capacity * 16), tints = new Float32Array(capacity * 3)
   let planted = 0
   function plant(matrix: THREE.Matrix4, color: THREE.Color) {
+    if (sown) return
     const e = matrix.elements, at = planted * 16
     for (let k = 0; k < 16; k++) tufts[at+k] = e[k]
     // Crop the tall fringe across the opening. Keep the same footprints,
@@ -343,7 +345,7 @@ export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uni
     return descent ? ranged(mesh,460) : mesh
   })
   yield
-  const objects: THREE.Object3D[]=[...patches, ...rocks, yield* roadsideSteps(land,light,map)]
-  if (dense) objects.push(yield* wildVergeSteps(land,time,light))
+  const objects: THREE.Object3D[]=[...patches, ...rocks, yield* roadsideSteps(land,light,map,sown)]
+  if (dense && !sown) objects.push(yield* wildVergeSteps(land,time,light))
   return objects
 }

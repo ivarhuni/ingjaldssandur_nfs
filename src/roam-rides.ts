@@ -1,6 +1,7 @@
 import type { FieldContext } from './field'
 import type { Car, Drive, Tune, VehicleModel } from './types'
 import { cars } from './cars'
+import { crash } from './crash-guard'
 import { plateNames, plateStyle, withPlate } from './plates'
 import { terrainFor } from './terrain-height'
 import { makeVehicle } from './vehicle'
@@ -9,6 +10,8 @@ import { makeTrailVehicle } from './trail-vehicles'
 import { RoamDrive } from './roam-drive'
 import { roamFinds } from './roam-discoveries'
 import { Shadows } from './shadows'
+import { SeaCraft } from './sea-craft'
+import { openStrand } from './sea-play'
 
 type Field=Pick<FieldContext,'root'|'track'|'ground'|'car'|'tune'|'prepareVehicle'|'driverHero'|'chime'>
 type Station={readonly id:'quad'|'six',readonly x:number,readonly z:number,readonly radius:number}
@@ -57,16 +60,21 @@ export class RoamRides {
   private readonly rigs
   private current:RoamRide='car'
   private driving:RoamDrive
+  private readonly crafts
   private pressed=true
 
   constructor(private readonly ctx:Field) {
-    this.land=terrainFor(ctx.track)
+    const land=terrainFor(ctx.track)
+    this.land={...openStrand(land),pace:{road:land.nearbyRoad,height:land.height}}
     const car=ctx.car,tune=ctx.tune(car)
     const loan=(id:Station['id'])=>borrow(ctx,rideStations.find(s=>s.id===id)!)
     this.rigs={car:{car,tune,model:makeVehicle(car,tune)},quad:loan('quad'),six:loan('six')}
     dressSagaCar(car,this.rigs.car.model)
     this.driving=new RoamDrive(this.land,car,tune)
+    // Each of them has a boat folded away in it, for the sea (src/sea-play.ts).
+    this.crafts={car:new SeaCraft(this.rigs.car.model,car),quad:new SeaCraft(this.rigs.quad.model,this.rigs.quad.car,'quad'),six:new SeaCraft(this.rigs.six.model,this.rigs.six.car,'six')}
     for(const {model} of Object.values(this.rigs)){
+      model.clean=true
       ctx.prepareVehicle?.(model)
       Shadows.prepare(model.root)
       ctx.root.add(model.root)
@@ -79,6 +87,7 @@ export class RoamRides {
   get model(){return this.rigs[this.current].model}
   get car(){return this.rigs[this.current].car}
   get tune(){return this.rigs[this.current].tune}
+  get craft(){return this.crafts[this.current]}
   get nearby(){return rideStations.find(site=>range(site,this.driving)<=site.radius**2)}
   get offer():RoamRide|undefined {
     if(Math.abs(this.driving.speed)>2)return
@@ -106,6 +115,7 @@ export class RoamRides {
     this.rigs.car.model.root.visible=next==='car'
     this.current=next
     model.resetMotion?.()
+    crash.guard?.retired?.(old)
     const run=this.driving=new RoamDrive(this.land,car,tune)
     run.x=old.x;run.z=old.z;run.yaw=old.yaw
     run.nitro=old.nitro;run.speed=old.speed;run.steer=old.steer

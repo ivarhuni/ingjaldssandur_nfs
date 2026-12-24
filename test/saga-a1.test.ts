@@ -278,7 +278,7 @@ class Panel extends EventTarget {
   appendChild(){}
 }
 
-test('the guided sheep drive clears the gate, passes both camera cuts and saves the ending',t=>{
+test('the guided sheep drive clears the gate, passes the closing gate and saves the ending',t=>{
   const path=Object.getOwnPropertyDescriptor(globalThis,'Path2D')
   t.after(()=>{if(path)Object.defineProperty(globalThis,'Path2D',path);else Reflect.deleteProperty(globalThis,'Path2D')})
   Object.defineProperty(globalThis,'Path2D',{configurable:true,value:function(){return canvas}})
@@ -294,7 +294,7 @@ test('the guided sheep drive clears the gate, passes both camera cuts and saves 
   ctx.hud=new Panel() as unknown as HTMLElement
   ctx.sceneCue=name=>{heard.push(name);return undefined}
   ctx.end=()=>{ends++}
-  const field:FamilyField&Story=new Story(ctx,chapter,false,()=>'Enter')
+  const field:FamilyField&Story=new Story(ctx,chapter,false)
   new SagaBeats().fire({mission:'sheep',moment:'intro',step:0,field,ctx,say(){}})
   // The very first assisted straight from roamStart to (52,8) runs
   // across the mouth of the pen. Project the built timber to the ground
@@ -324,8 +324,8 @@ test('the guided sheep drive clears the gate, passes both camera cuts and saves 
   for(let i=0;i<2400&&!ends;i++){
     if(field.sagaBusy){
       holds++
-      assert.equal(ctx.root.getObjectByName('Heim · sign')!.visible,false)
-      assert.equal(ctx.root.getObjectByName('Heim · destination')!.visible,false)
+      // Without a picture to stand in there is no way in this scene; in the game it is hidden with the hud.
+      assert.ok(!ctx.root.getObjectByName('The way')?.visible)
     }
     else if(field.story.phase!=='drive')field.advance()
     field.update(i<360?1/60:.05,pedal)
@@ -335,8 +335,8 @@ test('the guided sheep drive clears the gate, passes both camera cuts and saves 
   gate.traverse(o=>{
     if(o.name==='Hlið'||o.name==='Hlið · löm')assert.equal(Math.abs(o.rotation.y),0,'pen closed')
   })
-  assert.deepEqual(heard,['ghost','bleat','thunk'])
-  assert.ok(holds>=138&&holds<=142,holds+' held frames')
+  assert.deepEqual(heard,['thunk'])
+  assert.ok(holds>=79&&holds<=82,holds+' held frames')
   assert.equal(ends,1)
   field.dispose()
 })

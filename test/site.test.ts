@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { setLanguage } from '../src/i18n'
 import { itemKinds, itemName } from '../src/item-core'
+import { soundtrack } from '../src/soundtrack-list'
 
 const repo = fileURLToPath(new URL('..', import.meta.url))
 const site = join(repo, 'site')
@@ -21,32 +22,69 @@ function withTemp(run: (dir: string) => void) {
 }
 function build(dir: string, media: string, ...extra: string[]) {
   const out = join(dir, 'out', 'dist')
-  const result = spawnSync(process.execPath, [join(repo, 'scripts/build-site.mjs'), '--out', out, '--media', media, '--cache', join(dir, 'cache'), '--version', '1.5.1', ...extra], { encoding: 'utf8' })
+  const result = spawnSync(process.execPath, [join(repo, 'scripts/build-site.mjs'), '--out', out, '--media', media, '--cache', join(dir, 'cache'), '--version', '1.6.0', ...extra], { encoding: 'utf8' })
   return { out, result, html: result.status === 0 ? readFileSync(join(out, 'index.html'), 'utf8') : '' }
 }
 
-const premieres = ['hjolfor', 'heim-i-hlad']
-const archive = ['ljosin-i-dalnum', 'grjot-og-glod', 'heim-fyrir-jol', 'allt-i-botn', 'megatrailer', 'saman', 'a-fullri-ferd']
+const premieres = ['dyfan', 'leidarljos']
+const archive = ['hjolfor', 'heim-i-hlad', 'ljosin-i-dalnum', 'grjot-og-glod', 'heim-fyrir-jol', 'allt-i-botn', 'megatrailer', 'saman', 'a-fullri-ferd']
 const films = [...premieres, ...archive]
 
-test('1.5.1 opens with the two new films and keeps all seven earlier films after the gallery', () => {
+test('1.6.0 opens with the two new films and keeps all nine earlier films after the gallery', () => {
   const main = section(page, 'stiklur'), older = section(page, 'safn')
   assert.deepEqual(slots(main), premieres)
   assert.deepEqual(slots(older), archive)
-  assert.match(main, /data-title="Hjólför"/)
-  assert.match(main, /data-en="Racing · Tyre Tracks"/)
-  assert.match(main, /data-title="Heim í hlað"/)
-  assert.match(main, /data-en="Story · Back Home"/)
-  assert.match(older, /data-slot="grjot-og-glod"[^>]*data-poster-at="34\.8"/)
+  assert.match(main, /data-title="Dýfan"/)
+  assert.match(main, /data-en="Racing · The Plunge"/)
+  assert.match(main, /data-title="Leiðarljós"/)
+  assert.match(main, /data-en="Story · Guiding Light"/)
+  assert.match(older, /data-slot="hjolfor"[^>]*data-poster-at="21\.67"/)
+  assert.match(older, /data-slot="heim-i-hlad"[^>]*data-poster-at="66\.23"/)
+  assert.match(older, /data-slot="grjot-og-glod"[^>]*data-poster-at="24\.6"/)
   assert.ok(page.indexOf('id="safn"') > page.indexOf('id="myndir"'))
   assert.equal(all(main, /data-tier="(main)"/g).length, premieres.length)
   assert.equal(all(older, /data-tier="(archive)"/g).length, archive.length)
-  assert.deepEqual(all(section(page, 'leikleidir'), /data-play="([a-z0-9-]+)"/g), ['heim-i-hlad', 'hjolfor'])
+  assert.deepEqual(all(section(page, 'leikleidir'), /data-play="([a-z0-9-]+)"/g), ['leidarljos', 'dyfan'])
   const fields = section(page, 'nytt')
-  assert.match(fields, /data-en="Drive off track">Út fyrir braut</)
-  assert.match(fields, /No records are saved\."[^<]*Met eru ekki skráð\./)
-  assert.match(fields, /data-en="Out onto the grass">Út á tún</)
-  assert.match(fields, /data-en="Back to the road">Inn á braut</)
+  assert.match(fields, /data-en="The valley, new">Nýr dalur</)
+  assert.match(fields, /data-en="A workshop in the barn">Verkstæði í hlöðunni</)
+  assert.match(fields, /data-en="Behind the wheel">Undir stýri</)
+  // Since 1.6.0 the heath is open in every race, without a switch and without a lost record.
+  assert.match(fields, /data-en="Out into the heath">Út í móa</)
+  assert.match(fields, /Records still count\."[^<]*Metin vistast samt\./)
+  assert.doesNotMatch(fields, /Út fyrir braut|Met eru ekki skráð/)
+})
+
+// The song each film was cut to, by its id on the release playlist, and the credit its tile shows.
+const trailerSongs: Record<string, [id: string, credit: string]> = {
+  dyfan: ['mind-killer', 'Freeland · Mind Killer'],
+  leidarljos: ['switch-twitch', 'Fluke · Switch/Twitch'],
+  hjolfor: ['the-death-resurrection-show', 'Killing Joke · The Death & Resurrection Show'],
+  'heim-i-hlad': ['i-am-weightless', 'Septembre · I Am Weightless'],
+  'ljosin-i-dalnum': ['back-on-a-mission', 'Cirrus · Back on a Mission'],
+  'grjot-og-glod': ['scavenger', 'Killradio · Scavenger'],
+  'heim-fyrir-jol': ['nothing-but-you', 'Paul van Dyk · Nothing but You'],
+  'allt-i-botn': ['give-it-all', 'Rise Against · Give It All'],
+  megatrailer: ['rush-hour', 'Christopher Lawrence · Rush Hour'],
+  saman: ['riders-on-the-storm', 'Snoop Dogg feat. The Doors · Riders on the Storm'],
+  'a-fullri-ferd': ['black-betty', 'Spiderbait · Black Betty'],
+}
+
+test('every trailer credits its own song, and the game plays every one of them', () => {
+  const shipped = new Set<string>(soundtrack.map(song => song.id))
+  const credits = films.map(slot => {
+    const tile = page.match(new RegExp('<li class="trailer" data-slot="' + slot + '"[\\s\\S]*?</li>'))![0]
+    const [credit, ...more] = all(tile, /<span class="song">[\s\S]*?<span lang="en">([^<]+)<\/span>/g)
+    assert.ok(credit && !more.length, slot)
+    return credit.replaceAll('&amp;', '&')
+  })
+  assert.deepEqual([...films].sort(), Object.keys(trailerSongs).sort())
+  for (const [i, slot] of films.entries()) {
+    const [id, credit] = trailerSongs[slot]
+    assert.equal(credits[i], credit, slot)
+    assert.ok(shipped.has(id), id + ' is on the release playlist')
+  }
+  assert.equal(new Set(credits).size, films.length)
 })
 
 test('every picture exists, and every tile opens a gallery picture or a film that is always on the page', () => {
@@ -55,10 +93,11 @@ test('every picture exists, and every tile opens a gallery picture or a film tha
   }
   const shots = all(page, /data-shot="([a-z0-9-]+)"/g)
   assert.equal(new Set(shots).size, shots.length)
-  assert.equal(shots.length, 32)
+  assert.equal(shots.length, 39)
+  assert.ok(shots.includes('vadid') && shots.includes('massey-regn'))
   assert.ok(shots.includes('neon') && shots.includes('motordynur'))
   assert.deepEqual(all(page, /data-i="(\d+)"/g), shots.map((_, i) => String(i)))
-  assert.deepEqual(all(section(page, 'nytt'), /data-show="([a-z0-9-]+)"/g).slice(0, 5), ['vettlingur', 'aron', 'vasar', 'astun-tveir', 'drivers'])
+  assert.deepEqual(all(section(page, 'nytt'), /data-show="([a-z0-9-]+)"/g).slice(0, 5), ['nyr-dalur', 'verkstaedi', 'undir-styri', 'ut-i-moa', 'billjos'])
   assert.match(page, new RegExp('<b data-vc>01</b> / ' + shots.length + '</p>'))
   for (const name of all(page, /data-show="([a-z0-9-]+)"/g)) assert.ok(shots.includes(name), name)
   for (const name of all(page, /data-play="([a-z0-9-]+)"/g)) assert.ok(slots(page).includes(name), name)
@@ -73,14 +112,22 @@ test('the tabs and the scripted sections are the same list, and every inner link
 
 test('the race items carry the names the game gives them, in both languages', () => {
   const shown = [...section(page, 'nytt').matchAll(/<span class="name" data-en="([^"]+)">([^<]+)<\/span>/g)].map(([, en, is]) => is + ' / ' + en)
-  const names = (language: 'is' | 'en') => { setLanguage(language); return itemKinds.map(itemName) }
+  // Twelve have a picture of their own, the farm's eight stand in the line below them by the names the game gives them.
+  // Nobody is dealt the jumper or the umbrella any more (src/item-core.ts), so the site does not promise them.
+  const farm = ['egg', 'slurry', 'waffle', 'crane', 'ram', 'balloon', 'elf', 'geyser'], gone = ['jumper', 'umbrella']
+  const names = (language: 'is' | 'en') => { setLanguage(language); return itemKinds.filter(kind => !farm.includes(kind) && !gone.includes(kind)).map(itemName) }
   try {
     const is = names('is'), en = names('en')
     assert.deepEqual(shown, is.map((name, i) => name + ' / ' + en[i]))
+    const line = section(page, 'nytt').match(/<p class="note" data-en="([^"]+)">([^<]+)</)!
+    for (const [language, words] of [['en', line[1]], ['is', line[2]]] as const) {
+      setLanguage(language)
+      for (const kind of farm) assert.ok(words.toLowerCase().replace('’', "'").includes(itemName(kind as typeof itemKinds[number]).toLowerCase()), itemName(kind as typeof itemKinds[number]))
+    }
   } finally { setLanguage('en') }
 })
 
-test('without films all nine posters wait, and the six download buttons target the chosen tag', () => withTemp(dir => {
+test('without films all eleven posters wait, and the six download buttons target the chosen tag', () => withTemp(dir => {
   const media = join(dir, 'media')
   mkdirSync(media)
   const { result, html, out } = build(dir, media)
@@ -89,18 +136,18 @@ test('without films all nine posters wait, and the six download buttons target t
   assert.equal(all(html, /(data-state="pending")/g).length, films.length)
   assert.doesNotMatch(html, / href="media\/|data-optional/)
   assert.match(html, /<html lang="is" class="no-js" data-direct>/)
-  assert.match(html, /releases\/tag\/v1\.5\.1" data-release-link/)
+  assert.match(html, /releases\/tag\/v1\.6\.0" data-release-link/)
   assert.doesNotMatch(html, /releases\/latest/)
-  assert.match(html, /data-release-label data-en="Release v1\.5\.1 on GitHub">Útgáfa v1\.5\.1 á GitHub</)
+  assert.match(html, /data-release-label data-en="Release v1\.6\.0 on GitHub">Útgáfa v1\.6\.0 á GitHub</)
   for (const [os, file] of [['mac', 'darwin-arm64.dmg'], ['win', 'win32-x64-setup.exe']]) {
     const hrefs = all(html, new RegExp('href="([^"]+)" data-dl="' + os + '"', 'g'))
-    assert.deepEqual(hrefs, Array(3).fill('https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/need-for-sandur-1.5.1-' + file))
+    assert.deepEqual(hrefs, Array(3).fill('https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.6.0/need-for-sandur-1.6.0-' + file))
   }
   assert.ok(!existsSync(join(out, 'README.md')) && !existsSync(join(out, 'AGENTS.md')))
 }))
 
 const tools = ['ffmpeg', 'ffprobe', 'cwebp'].every(tool => spawnSync(tool, ['-version'], { stdio: 'ignore' }).error === undefined)
-test('nine films build at both sizes with posters, durations, local links and the Icelandic subtitle track', { skip: !tools && 'needs ffmpeg, ffprobe and cwebp' }, () => withTemp(dir => {
+test('eleven films build at both sizes with posters, durations, local links and the Icelandic subtitle track', { skip: !tools && 'needs ffmpeg, ffprobe and cwebp' }, () => withTemp(dir => {
   const media = join(dir, 'media')
   mkdirSync(media)
   const source = join(dir, 'film.mp4')
@@ -121,15 +168,15 @@ test('nine films build at both sizes with posters, durations, local links and th
   writeFileSync(subtitles, '1\n00:00:00,000 --> 00:00:02,000\nSaman á Brekku\n')
   make('-y', '-i', source, '-i', subtitles, '-c:v', 'copy', '-c:s', 'mov_text', join(media, 'saman.mp4'))
   const { result, html, out } = build(dir, media,
-    '--poster-at', 'hjolfor=1.5', '--poster-at', 'heim-i-hlad=1.75', '--poster-at', 'ljosin-i-dalnum=1.5')
+    '--poster-at', 'dyfan=1.5', '--poster-at', 'leidarljos=1.75', '--poster-at', 'ljosin-i-dalnum=1.5')
   assert.equal(result.status, 0, result.stderr)
   assert.deepEqual(slots(html), films)
-  assert.match(result.stdout, /hjolfor: .*poster from 1\.5 s/)
-  assert.match(result.stdout, /heim-i-hlad: .*poster from 1\.75 s/)
+  assert.match(result.stdout, /dyfan: .*poster from 1\.5 s/)
+  assert.match(result.stdout, /leidarljos: .*poster from 1\.75 s/)
   assert.match(html, /data-vtt="media\/saman\.is\.vtt"/)
   // Two tiers of the same original must give identical posters at the same instant.
   const posterAt = (slot: string) => readFileSync(join(out, 'img', 'poster-' + slot + '.webp'))
-  assert.ok(posterAt('hjolfor').equals(posterAt('ljosin-i-dalnum')), 'posters should use the original master')
+  assert.ok(posterAt('dyfan').equals(posterAt('ljosin-i-dalnum')), 'posters should use the original master')
   const dest = join(out, 'media')
   assert.match(readFileSync(join(dest, 'saman.is.vtt'), 'utf8'), /Saman á Brekku/)
   assert.ok(readdirSync(dest).reduce((n, f) => n + statSync(join(dest, f)).size, 0) <= 120e6)

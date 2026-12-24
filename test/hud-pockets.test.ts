@@ -8,6 +8,7 @@ import { pickupReel } from '../src/hud-powers'
 import { pocketFrame, powerIcon, prizeCard, revealStrip } from '../src/hud-item-art'
 import { revealTime } from '../src/item-reveal'
 import { Lanterns, lanternSpot, unknownGlow } from '../src/item-lanterns'
+import { Worn } from '../src/item-worn'
 import { mountFor } from '../src/item-mounts'
 import { makePocket, type Pocket } from '../src/item-rack'
 import { Race } from '../src/race'
@@ -198,7 +199,7 @@ test('a split panel shows the same two pockets, small and still',()=>{
 test('every car wears a lantern for each waiting pocket, dark about a reel',()=>{
   const lanterns=new Lanterns(4), root=new T.Object3D()
   root.position.set(10,2,-30)
-  const [balls,rings]=lanterns.root.children as T.InstancedMesh[]
+  const [balls,rings,cages]=lanterns.root.children as T.InstancedMesh[]
   const colour=(kind:ItemKind)=>kind==='turbo' ? 0xff00aa : 0x00aaff
   const paint=(i:number)=>{const c=new T.Color();balls.getColorAt(i,c);return c.getHex()}
   for(const car of cars) {
@@ -212,15 +213,16 @@ test('every car wears a lantern for each waiting pocket, dark about a reel',()=>
     lanterns.carry({root,fit},[hold('mine'),hold('turbo',{level:2}),hold('homing',{rolling:1})],colour,0)
     lanterns.end(false)
     assert.equal(balls.count,2)
+    assert.equal(cages.count,2,'each glass sits in its cage')
     assert.equal(rings.count,2,'a level II prize wears two rings')
     assert.deepEqual([paint(0),paint(1)],[0xff00aa,unknownGlow],'a turning reel keeps its secret')
     const at=new T.Vector3().setFromMatrixPosition(new T.Matrix4().fromArray(balls.instanceMatrix.array,0))
     const spot=lanternSpot(fit,-1).add(root.position)
     assert.ok(at.distanceTo(spot)<1e-4)
-    // One each side, outside every launcher, at the roof or a rider's hips.
+    // One each side, hung from the end of the rack just under the roof line, or at a rider's hips.
     const right=lanternSpot(fit,1), left=lanternSpot(fit,-1)
-    assert.ok(right.x===-left.x && right.x>(fit.rider ? .4 : fit.halfSpan+.3),car.id)
-    assert.ok(right.y>(fit.rider ? .6 : fit.height),car.id)
+    assert.ok(right.x===-left.x && right.x>(fit.rider ? .4 : fit.halfSpan+.14),car.id)
+    assert.ok(right.y>(fit.rider ? .6 : fit.height-.2) && right.y<fit.height+.4,car.id)
   }
   lanterns.begin()
   root.visible=false
@@ -229,6 +231,25 @@ test('every car wears a lantern for each waiting pocket, dark about a reel',()=>
   assert.equal(balls.count,0,'a hidden car hides its lanterns')
   lanterns.end(true)
   assert.ok(lanterns.root.visible,'the warm-up compiles them once')
+})
+
+test('a car that stands in the way of a lens takes its lanterns with it, and nobody else\'s',()=>{
+  const lanterns=new Lanterns(4), worn=new Worn(lanterns.meshes), near=new T.Object3D(), far=new T.Object3D(), fit=mountFor('cx30')
+  near.position.set(4,1,2); far.position.set(-3,1,-40)
+  const height=(i:number)=>lanterns.meshes[0].instanceMatrix.array[i*16+13]
+  const view=()=>{
+    lanterns.begin(); worn.begin()
+    for(const root of [near,far]){worn.open();lanterns.carry({root,fit},[hold('mine'),hold('turbo'),hold('homing')],()=>0xffffff,0);worn.close(root)}
+    lanterns.end(false)
+  }
+  view()
+  assert.equal(lanterns.meshes[0].count,4)
+  worn.leaveOut(near)
+  assert.deepEqual([0,1,2,3].map(i=>height(i)>0),[false,false,true,true])
+  for(const mesh of lanterns.meshes)if(mesh.count)assert.ok(mesh.instanceMatrix.array[13]<-9000,mesh.name)
+  // The other seat sees that car again.
+  view()
+  assert.ok([0,1,2,3].every(i=>height(i)>0))
 })
 
 test('the pockets stay half the window, in a row, and outline when empty',()=>{

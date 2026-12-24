@@ -75,7 +75,7 @@ export function signalMaterial<M extends T.MeshStandardMaterial>(material: M) {
       '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       // A4 lights the silhouette only: a wash over the face would bleach the
       // tape and its stripes on the very crates the driver is aiming at.
-      float signalRim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
+      float signalRim = pow(max(0., 1.0 - abs(dot(normalize(vViewPosition), normal))), 3.0);
       totalEmissiveRadiance += vSignal.x * vec3(1.0) + vSignal.y * signalRim * vec3(0.9);`).replace(
       '#include <opaque_fragment>', `#ifdef USE_EMISSIVEMAP
       // A2: tape texels keep their own hue at the lit brightness.

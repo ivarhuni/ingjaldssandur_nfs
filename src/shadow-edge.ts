@@ -1,5 +1,7 @@
 import { Material, ShaderChunk } from 'three'
 import { activeGraphics } from './graphics'
+// Replaces the spot lights in the chunk that is copied below.
+import './lamp-light'
 
 // Match the terrain's outer 9% band on each side of the orthographic map.
 // Attenuate only the shadow term. Direct light, reflection and headlight

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { amp, blastSizes } from './item-core'
-import { enamel, retain } from './item-models'
+import { retain, skin } from './item-models'
 import type { FrameView, ItemShow, ShowLayer } from './item-show'
 import { baleBomb, fuseLeft } from './item-balebomb'
 import { baleFlight, baleSize, homeModel, sparkReach } from './item-home-models'
@@ -20,7 +20,7 @@ const names:Record<keyof Flight,string>={roll:'Bale bombs in flight',spark:'Bale
 const newFlight=():Flight=>{
   const parts=baleFlight()
   const pool=(key:keyof Flight)=>{
-    const mesh=new T.InstancedMesh(parts[key],enamel,balesInFlight)
+    const mesh=new T.InstancedMesh(parts[key],skin(),balesInFlight)
     mesh.name=names[key]
     mesh.frustumCulled=false
     mesh.count=0
@@ -31,8 +31,8 @@ const newFlight=():Flight=>{
   return {roll:pool('roll'),spark:pool('spark'),shadow:pool('shadow'),straw:pool('straw')}
 }
 const flight=(layer:ShowLayer)=>layer.memory('balebomb',newFlight)
-// The pools keep the shared enamel alive whatever the mounts release.
-let leased=false
+// The pools keep each shared paint alive whatever the mounts release.
+const leased=new Set<unknown>()
 
 const matrix=new T.Matrix4(), at=new T.Vector3(), turn=new T.Quaternion(), roll=new T.Quaternion()
 const size=new T.Vector3(), across=new T.Vector3(1,0,0), up=new T.Vector3(0,1,0), hub=new T.Vector3()
@@ -72,9 +72,10 @@ export const balebombShow:ItemShow = {
   mount:()=>homeModel('balebomb'),
   launch:true,
   attach(layer){
-    if(!leased){
-      retain(enamel)
-      leased=true
+    const paint=skin()
+    if(!leased.has(paint)){
+      retain(paint)
+      leased.add(paint)
     }
     const pools=flight(layer)
     layer.root.add(pools.shadow,pools.straw,pools.roll,pools.spark)

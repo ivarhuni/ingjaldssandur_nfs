@@ -116,7 +116,7 @@ export function racePanel(ctx:FieldContext){
   let previous=''
   return {remove:()=>panel?.remove(),show(text:string,skip:number,items:readonly ItemKind[]=[]){
     if(!panel)return
-    if(skip>.1)text=tr('Hold brake to skip','Haltu bremsunni til að sleppa')+' · '+Math.floor(skip*100)+'%'
+    if(skip>.1)text=tr('Hold brake to skip','Haltu bremsunni inni til að sleppa')+' · '+Math.floor(skip*100)+'%'
     const key=text+items.join()
     if(previous===key)return
     previous=key
@@ -194,7 +194,7 @@ function grid(ctx:FieldContext,round:number) {
     const nearby=detail.follow(cars,view.eye)
     if(!after)spray.update(dt,race,motion,cars,nearby,race.impactKind)
     stunts.update(dt,race,motion,false,NaN,NaN,hidden)
-    fair.update(race.time,p.distance,race.formation,false,race.parade,motion,race.gulls)
+    fair.update(race.time,p.distance,race.formation,false,race.parade,motion)
     if(after)powers.root.visible=false
     else powers.update(race,race,motion)
     dress.frame(clock.age+Math.max(0,end))

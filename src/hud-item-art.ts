@@ -1,6 +1,7 @@
 import { crossFade, crossFadeIndex, reelLength, reelPosition, reelStrip, revealTime } from './item-reveal'
 import { showsWeapon } from './item-behaviours'
 import { itemShows } from './item-show'
+import { itemShot } from './item-shots'
 import { reelKinds, type ItemEvent, type ItemKind, type LegacyKind } from './race-items'
 
 export type Slot = ItemKind | 'cog' | 'rolling'
@@ -145,12 +146,20 @@ const marks:Record<LegacyKind|'cog',string>={
   </g>`,
 }
 
-// A registered weapon's show art on circuits, then today's marks. The
-// Training deck keeps today's art for the kinds it shares with a weapon.
-export function powerIcon(kind:Slot, legacyDeck=false):string {
+// The drawn mark: a registered weapon's show art on circuits, then today's
+// marks. The Training deck keeps today's art for the kinds it shares with a
+// weapon. It carries no file, so it can live inside a data address.
+export function drawnIcon(kind:Slot, legacyDeck=false):string {
   const slot=kind==='rolling' ? 'cog' : kind
   const show=showsWeapon(slot as ItemKind,legacyDeck) ? itemShows.get(slot)?.icon : undefined
   return icon(show ?? (marks as Partial<Record<string,string>>)[slot] ?? marks.cog)
+}
+
+// A race weapon is shown as a photograph of the very object on the roof. The
+// box is the drawn mark's, so both fit every window and badge.
+export function powerIcon(kind:Slot, legacyDeck=false):string {
+  const shot=showsWeapon(kind as ItemKind,legacyDeck) ? itemShot(kind) : undefined
+  return shot ? icon(`<image href="${shot}" width="100" height="100"/>`) : drawnIcon(kind,legacyDeck)
 }
 
 // A prize at its level (Stig): one picture, two or three like a hand of cards.
@@ -213,34 +222,28 @@ export const impactIcon=icon(`<path d="M42 4 54 28 82 8 75 36 96 50 72 60 82 88 
   fill="#ffbd1e" stroke="#fff7d1" stroke-width="5" stroke-linejoin="round"/>
   <path d="M45 28H61L55 59H45ZM43 65H55V76H43Z" fill="#5b170c"/>`)
 
-// A pressed-metal rally instrument. Its cut corners continue the race boards,
-// with a cool ridge and glints inside the glass. The outer seam doubles as
-// the automatic use clock. Both ends meet at the top, like the rev gauge.
-const rim='M60 6H93Q98 6 102 10L110 18Q114 22 114 28V92Q114 98 110 102L102 110Q98 114 92 114H28Q22 114 18 110L10 102Q6 98 6 92V28Q6 22 10 18L18 10Q22 6 28 6Z'
+// A window of coloured glass, lit from inside by its lane (src/hud-item.css).
+// The seam round it doubles as the automatic use clock. Both ends meet at the
+// top, like the ring of nitro.
+const rim='M60 5H86Q115 5 115 34V86Q115 115 86 115H34Q5 115 5 86V34Q5 5 34 5Z'
 // Hiti: three flames in a row, lit by data-heat on what holds them. They
 // wear the drift sparks' colours (src/hud-heat.css).
 export const heatFlames=`<span class="hud-flames" aria-hidden="true">${`<svg viewBox="0 0 28 36">
   <path d="M15 2C16 11 25 14 25 23.500A11 11 0 0 1 3 23.500C3 16 9 14 10 7C12.500 8 14 6 15 2Z" fill="currentColor" stroke="#041426" stroke-width="3" stroke-linejoin="round"/>
   <path d="M14.500 17C15 21 19 22 19 26.500A5 5 0 0 1 9 26.500C9 23 13 21.500 14.500 17Z" fill="#fffdf0"/>
 </svg>`.repeat(3)}</span>`
-export const prizeFrame=`<svg class="hud-prize-frame" viewBox="0 0 120 120" aria-hidden="true">
-  <path d="${rim}" fill="#061326" stroke="#031123" stroke-width="10"/>
-  <path d="${rim}" fill="#143254" stroke="currentColor" stroke-width="5"/>
-  <path d="M11 32V28Q11 24 14 21L21 14Q24 11 28 11H92Q96 11 99 14L106 21Q109 24 109 28V57Q56 34 11 60Z" fill="#26527b"/>
-  <path d="M11 68 24 58 31 61 44 48 56 62 70 51 85 62 98 47 109 54V92L92 109H28L11 92Z" fill="#0a233e"/>
-  <path d="M11 78 27 71 55 88 77 68 89 72 109 58V92L92 109H28L11 92Z" fill="#041426"/>
-  <path d="M10 26 26 10H61L53 15H29L16 28V39L10 43Z" fill="#aed7f4" opacity=".56"/>
-  <path d="M5 42V27L8 20 21 7 27 5H75L68 8H28L22 10 10 22 8 28Z" fill="#fffde2"/>
-  <path d="M105 17 113 25V38L109 29ZM112 76V95L96 112H41L48 108H92L108 92Z" fill="#031321" opacity=".5"/>
-  <path d="M22 31 25 21 28 31 36 34 28 36 25 45 22 36 15 34ZM89 82 91 75 93 82 99 84 93 86 91 93 89 86 83 84Z" fill="#fffde2"/>
-  <path class="hud-auto-track" d="${rim}" pathLength="100" stroke-width="6" fill="none"/>
-  <path class="hud-auto-time" d="${rim}" pathLength="100" stroke-width="6" fill="none"/>
+export const prizeFrame=`<i class="hud-prize-glass" aria-hidden="true"></i><svg class="hud-prize-frame" viewBox="0 0 120 120" aria-hidden="true" fill="none">
+  <path d="${rim}" stroke="#031123" stroke-width="9"/>
+  <path d="${rim}" stroke="currentColor" stroke-width="4.5"/>
+  <path d="M12 38Q12 12 38 12H72" stroke="#fff" stroke-opacity=".75" stroke-width="3" stroke-linecap="round"/>
+  <path class="hud-auto-track" d="${rim}" pathLength="100" stroke-width="7"/>
+  <path class="hud-auto-time" d="${rim}" pathLength="100" stroke-width="7"/>
 </svg>`
 
 // A pocket behind the front window: the same outline, plain at half size.
 export const pocketFrame=`<svg class="hud-pocket-frame" viewBox="0 0 120 120" aria-hidden="true">
   <path class="hud-pocket-glass" d="${rim}" fill="#0b2240" stroke="#031123" stroke-width="14"/>
-  <path class="hud-pocket-shine" d="M11 34V28Q11 24 14 21L21 14Q24 11 28 11H92Q96 11 99 14L106 21Q109 24 109 28V50Q56 34 11 56Z" fill="#26527b"/>
+  <path class="hud-pocket-shine" d="M12 44V36Q12 12 36 12H84Q108 12 108 36V42Q56 30 12 58Z" fill="#26527b"/>
   <path d="${rim}" fill="none" stroke="currentColor" stroke-width="8"/>
 </svg>`
 

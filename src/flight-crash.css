@@ -1,0 +1,36 @@
+/* The big red button at the right edge, over the dial. Held down it stays where
+   it is, and a ring fills round it. */
+.crash-ui {font:600 clamp(14px,min(1.26vw,2.2vh),34px)/1.2 var(--body)}
+.crash-button {
+  position:absolute;right:3vw;bottom:calc(var(--speedo,31vh) + 3vh);width:5.4em;display:grid;justify-items:center;gap:.38em;z-index:4;pointer-events:none;
+  transform-origin:100% 100%;transition:scale .3s,opacity .3s;
+}
+.crash-button[data-state=off] {opacity:0;scale:.6}
+.crash-press {position:relative;width:5em;height:5em}
+.crash-press b {
+  position:absolute;inset:.52em;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 36% 28%,#ff8a7d 0 9%,#ee2b2b 36%,#b80f1c 78%,#7c0612);
+  box-shadow:0 .34em 0 #6b0510,0 .55em .5em #0007;transition:translate .09s,box-shadow .09s;
+}
+.crash-press b svg {width:78%;height:78%;margin-top:.12em;overflow:visible}
+.crash-ring {position:absolute;inset:0;width:100%;height:100%;rotate:-90deg}
+.crash-ring circle {fill:none;stroke:#10202ed9;stroke-width:9}
+.crash-ring .go {stroke:#ffd22b;stroke-linecap:round;stroke-width:9}
+.crash-button kbd {
+  font:800 1.2em/1 var(--display);min-width:1.75em;padding:.3em .55em;text-align:center;border-radius:.3em;background:#fff;color:#14283a;box-shadow:0 .16em 0 #8297a8;
+}
+.crash-button[data-state=held] .crash-press b {translate:0 .26em;box-shadow:0 .08em 0 #6b0510,0 .2em .3em #0007}
+.crash-button[data-state=held] kbd {translate:0 .1em;box-shadow:0 .03em 0 #8297a8}
+
+/* While the film runs only its own bars are over the picture: the same bars as the kit's (mission-kit.css). */
+.crash-film~#ui .pause-icon {opacity:0}
+.crash-film>:not(.crash-ui) {opacity:0!important;visibility:hidden!important}
+.crash-bars {position:absolute;inset:0;pointer-events:none;z-index:3}
+.crash-bars::before,.crash-bars::after {content:'';position:absolute;left:0;right:0;height:9.2vh;background:#05080d;transition:translate .55s cubic-bezier(.2,.8,.2,1)}
+.crash-bars::before {top:0;translate:0 -101%}
+.crash-bars::after {bottom:0;translate:0 101%}
+.crash-bars[data-on]::before,.crash-bars[data-on]::after {translate:0 0}
+.crash-bars b {position:absolute;right:3vw;bottom:2.9vh;display:flex;gap:.5em;align-items:center;color:#dbe7ef;font:700 1.05em/1 var(--display);opacity:0;transition:opacity .3s;z-index:1}
+.crash-bars[data-skip] b {opacity:.85}
+.crash-bars kbd {font:800 1em/1 var(--display);background:#fff;color:#14283a;border-radius:.25em;padding:.2em .45em}
+.crash-bars svg {height:1em;width:1.4em;fill:currentColor}

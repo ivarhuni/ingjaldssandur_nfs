@@ -26,8 +26,11 @@ export function fordDepth(track: Track, distance: number, lateral = 0) {
   const station = d < 0 ? d + track.length : d
   const bank = track.width / 2 + 1.8 - Math.abs(lateral)
   if (bank <= 0) return 0
-  for (const {start, end} of raceStunts(track).fords) {
+  const {fords, jumps} = raceStunts(track)
+  for (const {start, end} of fords) {
     if (station < start - 3 || station > end + 3) continue
+    // Whoever leaps over a ford stays dry.
+    if (jumps.some(jump => jump.start < start && jump.end > end)) continue
     const at = station - fordShore(lateral)
     return rise(Math.min(at - start, end - at) / fordLip) * rise(bank / .74)
   }

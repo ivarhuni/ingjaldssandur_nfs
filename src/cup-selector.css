@@ -13,8 +13,8 @@
   font-size:clamp(12px,min(1.4vw,2.58vh),44px);line-height:1.14
 }
 .cup-board {
-  position:absolute;inset:16vh var(--pad) 14vh;display:grid;grid-template-columns:minmax(0,1.56fr) minmax(0,1fr);
-  gap:4vw;--gap:1.3vh;
+  position:absolute;inset:16vh var(--pad) 14vh;display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);
+  gap:3vw;--gap:1.3vh;
 }
 .cup-choices,.cup-lineup {min-width:0;min-height:0;display:flex;flex-direction:column;gap:var(--gap)}
 .cup-grid {
@@ -37,7 +37,7 @@
 }
 .cup-grid button>em svg {
   width:86%;height:100%;transform:skewX(4deg);padding:14% 0 2%;
-  filter:drop-shadow(0 .42vh 0 #0011287a);transition:transform .17s ease-out
+  filter:url(#cup-relief) drop-shadow(0 .55vh 0 #0011289e) drop-shadow(0 1.1vh .8vh #00112866);transition:transform .17s ease-out
 }
 .cup-grid button>span {display:block;width:100%;padding:.38em 0;background:#0c1e33f0}
 .cup-grid button>.cup-flag {
@@ -89,25 +89,40 @@
 .cup-meter .lit {background:#ffcc48}
 .cup-meter .lit:nth-child(n+5) {background:#ff903a}
 .cup-meter .lit:nth-child(n+7) {background:#ff4d28}
-.cup-legs {min-height:0;flex:1;display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:var(--gap)}
+/* Three photographs on each other (showLegs in src/cup-selector.ts). Every card is as tall as the open
+   one; the next lies over its lower part, so opening another only slides cards. */
+.cup-legs {position:relative;min-height:0;flex:1;overflow:clip;container-type:size;--edge:22cqh;--full:56cqh;clip-path:inset(0)}
 .cup-legs button {
-  min-width:0;display:grid;grid-template-columns:39% 8% minmax(0,1fr) 8%;align-items:center;
-  grid-template-rows:minmax(0,1fr);text-transform:uppercase;background:linear-gradient(104deg,#304e65,#10273e);
-  font:italic 800 min(2.12vw,3.85vh)/1 var(--display);box-shadow:inset 0 1px #5682a3
+  position:absolute;inset:0 0 auto;height:var(--full);display:block;overflow:hidden;text-align:left;text-transform:uppercase;
+  background:#0a1c2e;box-shadow:0 -.5vh 1.4vh #020a14b3;transform:translateY(calc(var(--at)*1cqh));transition:transform .32s cubic-bezier(.16,1,.3,1);
+  font:italic 800 min(2.6vw,4.7vh)/1 var(--display);
 }
-.cup-legs button strong {font-weight:800}
-.cup-legs button:focus {background:var(--focus);outline:2px solid white;outline-offset:1px}
-.cup-legs button:hover:not(:focus) {background:#355878}
-.cup-legs i {height:100%;color:var(--ice)}
-.cup-legs i:hover {background:var(--focus)}
-.cup-legs i svg {width:.9em;height:.9em}
-.cup-legs button:focus i,.cup-legs i:hover {color:white}
-.cup-land {position:relative;height:100%;clip-path:polygon(0 0,100% 0,90% 100%,0 100%);background:#12233a}
-.cup-land svg {width:100%;height:100%}
-.cup-land b {
-  position:absolute;top:0;left:0;width:1.38em;padding:.12em .25em .2em 0;
-  background:#051929eb;clip-path:polygon(0 0,100% 0,82% 100%,0 100%);font-size:.82em
+.cup-legs button+button {border-top:.35vh solid #dff1fb}
+.cup-legs button:nth-child(1) {--at:0}
+.cup-legs button:nth-child(2) {--at:56}
+.cup-legs button:nth-child(3) {--at:78}
+.cup-legs:is([data-open="1"],[data-open="2"]) button:nth-child(2) {--at:22}
+.cup-legs[data-open="2"] button:nth-child(3) {--at:44}
+.cup-legs .film {position:absolute;inset:0;background:#0a1c2e}
+/* Closed, the edge shows the course itself and not the sky above it. */
+.cup-legs .film>:is(img,video) {object-position:50% 62%;transition:transform .32s cubic-bezier(.16,1,.3,1),opacity .16s linear}
+.cup-legs .film>img {transform:translateY(-34%) scale(1.04)}
+.cup-legs[data-open="0"] button:nth-child(1) .film>img,.cup-legs[data-open="1"] button:nth-child(2) .film>img,
+.cup-legs[data-open="2"] button:nth-child(3) .film>img {transform:none}
+.cup-leg-name {
+  position:absolute;inset:0 0 auto;height:var(--edge);display:flex;align-items:center;gap:.4em;padding:0 .35em 0 0;
+  background:linear-gradient(90deg,#04101ff2 6%,#04101fb8 46%,#04101f38 78%,#04101f66);
 }
+.cup-leg-name b {align-self:stretch;display:grid;place-items:center;min-width:1.55em;background:#04101f;color:#fff;font-weight:800;clip-path:polygon(0 0,100% 0,84% 100%,0 100%)}
+.cup-leg-name strong {font-weight:800;margin-right:auto;text-shadow:0 .06em .2em #04101f}
+.cup-leg-name i {display:grid;place-items:center;width:1.35em;height:1.35em;color:var(--ice);filter:drop-shadow(0 .06em .1em #04101f)}
+.cup-leg-name i:hover {background:var(--focus);color:white}
+.cup-leg-name i svg {width:.8em;height:.8em}
+.cup-legs button:focus {outline:0}
+.cup-legs button:focus .cup-leg-name {background:linear-gradient(90deg,var(--focus) 46%,#ce3515b3 74%,#ce351566)}
+.cup-legs button:focus .cup-leg-name i {color:white}
+.cup-legs button:focus::after {content:"";position:absolute;inset:0;border:max(3px,.55vh) solid white;pointer-events:none}
+.cup-legs button:hover:not(:focus) .cup-leg-name b {background:#29567c}
 .cup-board .cup-saved {position:static;text-align:left;font-size:max(12px,min(1.21vw,2.2vh));line-height:1.15}
 .cup-lineup:has(.cup-saved) {gap:.86vh}
 .cup-board .cup-new:not(:focus)::before {background:#162b41;border:1px solid #758ba3}
@@ -118,7 +133,6 @@
   .cup-board {inset-block:14.7vh 13.3vh}
   .cup-grid button>span {font-size:max(12px,1.65vw)}
   .cup-board .action>i {display:none}
-  .cup-legs button {font-size:min(2.21vw,4vh)}
   .cup-board .cup-saved {font-size:12px}
   .cup-lineup .cup-new {height:9.1vh}
   .cup-tools .action {font-size:max(12px,1.63vw)}

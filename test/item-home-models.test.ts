@@ -3,6 +3,7 @@ import test from 'node:test'
 import * as T from 'three'
 import { fit, type ItemModel, type Part } from '../src/item-models'
 import { homeModel } from '../src/item-home-models'
+import { facets } from './facets'
 
 // The rule the shared rail mounts keep (test/item-models.test.ts): the roof
 // leaves the centre of the screen to the road ahead (DESIGN.md).
@@ -30,13 +31,13 @@ test('the home mounts leave the centre open and the rival ahead in sight, held a
       m.root.updateMatrixWorld()
       for (const p of roof(m)) {
         const a=p.geometry.attributes.position
-        for (let i=0;i<a.count;i+=3) {
-          tri.setFromAttributeAndIndices(a,i,i+1,i+2)
+        facets(p.geometry,(i,j,k)=>{
+          tri.setFromAttributeAndIndices(a,i,j,k)
           tri.a.applyMatrix4(p.matrixWorld)
           tri.b.applyMatrix4(p.matrixWorld)
           tri.c.applyMatrix4(p.matrixWorld)
           assert(!notch.intersectsTriangle(tri),kind+' fire '+fire+' '+p.name)
-        }
+        })
       }
     }
     fit(m,cx30)

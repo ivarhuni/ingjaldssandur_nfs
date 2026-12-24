@@ -1,0 +1,110 @@
+/** What the kitchen sounds like. Stations ask for a sound where something is touched; BakeryNoise makes it. */
+export interface BakerySound {
+  /** Dough on wood. */
+  slap(k:number,pan?:number):void
+  /** Enamel and copper: the lid of the pot, a mould that is picked up. */
+  clink(k:number):void
+  /** An egg on the rim of the basin. */
+  crack?():void
+  /** One breath of the bellows. */
+  puff?(k:number):void
+  /** Teeth through a crust: 0 soft, 1 a crust that is heard in the next valley. */
+  chomp?(k:number):void
+  /** Everything that goes on sounding, once a frame. */
+  frame?(dt:number,hum:Hum):void
+}
+/** What sounds for as long as it burns or runs: 0 to 1 each. */
+export interface Hum {fire:number,pour:number}
+export const hum=():Hum=>({fire:0,pour:0})
+
+const clamp=(x:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x))
+const layers=['fire','pour'] as const
+type Layer=typeof layers[number]
+
+export class BakeryNoise implements BakerySound {
+  private readonly out:GainNode
+  private readonly room:GainNode
+  private readonly noise:AudioBuffer
+  private readonly sources:AudioScheduledSourceNode[]=[]
+  private readonly level={} as Record<Layer,GainNode>
+  private disposed=false
+  private seed=.37
+  private crackle=0
+  constructor(private readonly ctx:BaseAudioContext,destination:AudioNode) {
+    this.out=ctx.createGain();this.out.gain.value=.62;this.out.connect(destination)
+    const n=ctx.sampleRate*2,buffer=this.noise=ctx.createBuffer(1,n,ctx.sampleRate),data=buffer.getChannelData(0)
+    let s=20261223
+    for(let i=0;i<n;i++){s=(Math.imul(s,1103515245)+12345)>>>0;data[i]=s/2147483648-1}
+    // A small wooden room: three short echoes off the panels.
+    this.room=ctx.createGain();this.room.gain.value=.24
+    for(const [seconds,gain,cut] of [[.019,.6,3200],[.031,.45,2400],[.047,.34,1700]] as const) {
+      const d=ctx.createDelay(.1),g=ctx.createGain(),f=ctx.createBiquadFilter()
+      d.delayTime.value=seconds;g.gain.value=gain;f.type='lowpass';f.frequency.value=cut
+      this.room.connect(d).connect(f).connect(g).connect(this.out)
+    }
+    for(const name of layers){const g=ctx.createGain();g.gain.value=0;g.connect(this.out);this.level[name]=g}
+    const run=(type:BiquadFilterType,frequency:number,q:number,into:AudioNode)=>{
+      const src=ctx.createBufferSource(),f=ctx.createBiquadFilter()
+      src.buffer=buffer;src.loop=true;f.type=type;f.frequency.value=frequency;f.Q.value=q
+      src.connect(f).connect(into);src.start(0,this.dice());this.sources.push(src)
+    }
+    const amp=(value:number,into:AudioNode)=>{const g=ctx.createGain();g.gain.value=value;g.connect(into);return g}
+    run('lowpass',260,.6,this.level.fire);run('bandpass',900,.5,amp(.18,this.level.fire))
+    run('bandpass',1250,1.6,this.level.pour);run('bandpass',480,2.2,this.level.pour)
+  }
+  private dice() { return this.seed=(this.seed*997.13+.317)%1 }
+  private get now() { return this.ctx.currentTime }
+  private end(pan=0,wet=.5) {
+    const {ctx}=this,p=ctx.createStereoPanner();p.pan.value=clamp(pan,-1,1);p.connect(this.out)
+    if(wet){const g=ctx.createGain();g.gain.value=wet;p.connect(g).connect(this.room)}
+    return p
+  }
+  /** A puff of noise through one filter, from one pitch to another. */
+  private hiss(at:number,seconds:number,from:number,to:number,gain:number,{type='bandpass' as BiquadFilterType,q=1,pan=0,attack=.003}:{type?:BiquadFilterType,q?:number,pan?:number,attack?:number}={}) {
+    const {ctx}=this,src=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),t=this.now+at
+    src.buffer=this.noise;src.loop=true;f.type=type;f.Q.value=q
+    f.frequency.setValueAtTime(from,t);f.frequency.exponentialRampToValueAtTime(Math.max(20,to),t+seconds)
+    g.gain.setValueAtTime(1e-4,t);g.gain.exponentialRampToValueAtTime(Math.max(2e-4,gain),t+attack);g.gain.exponentialRampToValueAtTime(1e-4,t+seconds)
+    src.connect(f).connect(g).connect(this.end(pan));src.start(t,this.dice()*1.5);src.stop(t+seconds+.02)
+  }
+  private tone(at:number,seconds:number,from:number,to:number,gain:number,pan=0) {
+    const {ctx}=this,o=ctx.createOscillator(),g=ctx.createGain(),t=this.now+at
+    o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(Math.max(10,to),t+seconds)
+    g.gain.setValueAtTime(1e-4,t);g.gain.exponentialRampToValueAtTime(Math.max(2e-4,gain),t+.003);g.gain.exponentialRampToValueAtTime(1e-4,t+seconds)
+    o.connect(g).connect(this.end(pan));o.start(t);o.stop(t+seconds+.02)
+  }
+  // ---------- touch ----------
+  slap(k:number,pan=0) {
+    k=clamp(k);if(k<.04)return
+    this.tone(0,.13+.16*k,130+50*k,42,.95*k,pan)
+    this.hiss(0,.07+.08*k,1500,240,.75*k,{type:'lowpass',pan});this.hiss(.012,.05,900+700*k,500,.34*k,{q:.8,pan})
+    if(k>.6){this.hiss(.055,.10,520,180,.30*k,{q:2.2,pan});this.tone(.05,.12,95,60,.3*k,pan)}
+  }
+  clink(k:number) {
+    k=clamp(k)
+    const many=2+Math.round(5*k)
+    for(let i=0;i<many;i++){const at=i*.021+this.dice()*.05,f=1900+3300*this.dice(),pan=this.dice()*1.6-.8;this.tone(at,.16+.2*this.dice(),f,f*.995,.085*k+.02,pan);this.tone(at,.07,f*2.76,f*2.74,.035*k,pan)}
+    if(k>.5)this.hiss(0,.10,2600,1400,.12*k,{q:3})
+  }
+  crack() { for(let i=0;i<5;i++)this.hiss(i*.018+this.dice()*.01,.02,2600+1900*this.dice(),1800,.34,{q:1.6});this.tone(.09,.10,240,120,.28);this.hiss(.10,.10,700,260,.24,{type:'lowpass'}) }
+  puff(k:number) { this.hiss(0,.34,240,620,.34+.2*k,{q:.7,attack:.12});this.hiss(.30,.16,900,300,.12,{q:.8,attack:.03}) }
+  chomp(k:number) {
+    for(let i=0;i<6+Math.round(5*k);i++)this.hiss(i*.014+this.dice()*.012,.026,1500+2100*this.dice(),900,(.20+.30*k)*(1-i*.05),{q:1.2})
+    this.tone(0,.09,170,80,.4);for(const at of [.38,.64,.85])this.hiss(at,.10,680,380,.12,{q:1.4,attack:.03})
+  }
+  // ---------- what goes on ----------
+  frame(dt:number,h:Hum) {
+    if(this.disposed)return
+    const t=this.now,to=(p:AudioParam,v:number,lag=.07)=>p.setTargetAtTime(v,t,lag)
+    to(this.level.fire.gain,.5*h.fire);to(this.level.pour.gain,.34*h.pour)
+    // Low, it only glows; the wood cracks when it burns.
+    this.crackle-=dt*(.5+5*h.fire)
+    if(h.fire>.12&&this.crackle<0){this.crackle=.3+1.4*this.dice();this.hiss(0,.014+.02*this.dice(),2300+2600*this.dice(),1400,.10+.24*this.dice()*h.fire,{q:1.8,pan:-.5})}
+  }
+  dispose() {
+    if(this.disposed)return
+    this.disposed=true
+    for(const s of this.sources){s.stop();s.disconnect()}
+    this.out.disconnect();this.room.disconnect()
+  }
+}

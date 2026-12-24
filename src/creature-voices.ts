@@ -4,7 +4,7 @@ import { Band, rng, type Rng, type Samples } from './sound-kernel'
 // from a pitch line, a source and a throat; nothing here is a recording, and
 // nothing is a person. Six takes of every kind, so no two in a row are alike.
 
-export type Creature = 'ewe' | 'lamb' | 'kolla' | 'bell' | 'snipe' | 'eider' | 'tern' | 'plover' | 'oystercatcher' | 'raven' | 'ptarmigan' | 'door'
+export type Creature = 'ewe' | 'lamb' | 'kolla' | 'bell' | 'snipe' | 'eider' | 'tern' | 'plover' | 'oystercatcher' | 'raven' | 'ptarmigan' | 'door' | 'dog'
 export const takesEach = 6
 export const creatureRate = 24000
 
@@ -219,6 +219,18 @@ const recipes: Readonly<Record<Creature, (rate: number, random: Rng, take: numbe
     for (const [late, hz, decay, gain] of [[0, 138, .05, .5], [0, 262, .04, .55], [0, 590, .02, .4], [latch, 1260, .012, .34], [latch, 2140, .008, .2]]) {
       const at = Math.round((swing + .1 + late) * rate), bent = hz * (.93 + .14 * random())
       for (let k = 0; at + k < out.length; k++) out[at + k] += gain * Math.sin(tau * bent * k / rate) * Math.exp(-k / rate / decay) * Math.min(1, k / 20)
+    }
+    return out
+  },
+
+  // The sheepdog: high, hard and quickly over, often two in a breath. Voff.
+  dog(rate, random, take) {
+    const twice = take % 3 !== 0, out = samples(twice ? .46 : .24, rate), base = 430 + 90 * random()
+    for (let i = 0; i < (twice ? 2 : 1); i++) {
+      const long = .13 + .04 * random(), up = base * (1 + .06 * i)
+      sing(out, rate, i * (.2 + .03 * random()), {seconds: long, attack: .008, release: .06, breath: .30, rough: .07,
+        pitch: line([[0, up * .8], [long * .28, up * 1.55], [long, up * .72]]), open: line([[0, .3], [long * .25, 1], [long, .35]]),
+        throat: [{hz: 880, q: 3.2, gain: 1}, {hz: 1650, q: 4.5, gain: .8}, {hz: 3100, q: 6, gain: .32}]}, random, i ? .85 : 1)
     }
     return out
   },

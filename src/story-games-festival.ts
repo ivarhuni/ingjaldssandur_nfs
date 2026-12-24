@@ -111,15 +111,7 @@ function beachBag(c:Pen,i:number,n:number,bump:number,lift:number) {
   c.restore()
 }
 
-function shore(c:Pen,t:number,motion:boolean) {
-  for(const [x,y,size] of [[65,58,.66],[843,98,.7],[897,73,.42]]) {
-    c.save()
-    c.translate(x+sin(t*.6+x)*26,y+sin(t+x)*5)
-    c.scale(size,size)
-    const flap=sin(2*t+x)*12-10
-    paint(c,curve(`M-44 ${flap} Q-18 ${flap-16} 0 -4 Q24 ${flap-16} 43 ${flap} Q19 ${flap-7} 0 9 Q-23 ${flap-7} -44 ${flap}Z`,motion),cream,ink,3)
-    c.restore()
-  }
+function shore(c:Pen) {
   for(const [x,y,r] of [[34,369,18],[923,374,24],[886,403,13],[88,435,8],[291,455,8]]) {
     oval(c,x,y,r*1.2,r*.55,'#ac745a75','')
     oval(c,x,y-r*.28,r,r*.65,'#758992',ink,2)
@@ -142,14 +134,14 @@ function shell(c:Pen,scale:number) {
 // A little audience gathers in the shallows, one seal for every find.
 // Leave the three landing lanes clear even when all six are here.
 const shallows=[[68,181],[892,178],[345,194],[614,177],[138,168],[822,180]]
-function beachSeal(c:Pen,i:number,t:number,rise:number,matched:boolean) {
+// Each seal comes up once and then lies still.
+function beachSeal(c:Pen,i:number,rise:number,matched:boolean) {
   const [x,y]=shallows[i]
-  const bob=sin(3*t+i)*3
   c.save();c.translate(x,y)
   oval(c,0,0,38,7,'#247f9c','#bffff8',3)
   c.scale(rise,rise)
-  c.translate(0,bob-20)
-  c.rotate((x<480?1:-1)*(.12+.1*sin(t*3)))
+  c.translate(0,-20)
+  c.rotate((x<480?1:-1)*.12)
   oval(c,0,-2,29,26,i%2?'#afc5d3':'#889eb8',ink,3)
   for(const side of [-1,1]){
     oval(c,side*13,-7,5,6,ink,'')
@@ -188,7 +180,6 @@ class Sorting implements StoryGame {
   private grip?:{x:number,y:number,released?:GameInput['pointer']}
   private still=0
   private matched=new Set<number>()
-  note?:number
 
   // A partner may already have thrown the item before the finger lifts.
   release(point:NonNullable<GameInput['pointer']>) {
@@ -244,9 +235,7 @@ class Sorting implements StoryGame {
     }
     // A mismatch bounces off the rim and into the right pocket. A child
     // who recognises the symbol immediately gets the satisfying short toss.
-    const before=this.drop
     this.drop+=dt/(this.pick===kind?1.08:1.53)+(input.tap&&this.drop>.01?.16:0)
-    if(before<.5&&this.drop>=.5&&this.matched.has(this.score))this.note=6
     if(this.drop>=1) {
       this.y=103
       this.score++
@@ -261,11 +250,10 @@ class Sorting implements StoryGame {
   draw(c:Pen,time:number,motion:boolean) {
     const t=motion?time:0, age=time-this.last
     const reveal=this.score===this.total?(motion?ease(clamp(age*2.2)):1):0
-    shore(c,t,motion)
+    shore(c)
     for(let i=0;i<this.score;i++){
       const rise=motion&&i===this.score-1?ease(clamp(age*4)):1
-      const cheer=motion&&i===this.score-1?.28*sin(PI*clamp((age-.14)*1.6)):0
-      beachSeal(c,i,t,rise+cheer,this.matched.has(i))
+      beachSeal(c,i,rise,this.matched.has(i))
     }
     for(let i=0;i<3;i++) {
       const count=litter.slice(0,this.score).filter(k=>k===i).length
@@ -526,10 +514,6 @@ class Guitar implements StoryGame {
   private chosen=false
   private queued=false
   private song:Chord[]=[]
-
-  get melody() {
-    if(this.score===this.total)return this.song.map(chord=>chord.key)
-  }
 
   update(dt:number,input:GameInput) {
     if(this.score>=this.total)return
@@ -827,7 +811,7 @@ class Rally implements StoryGame {
       this.bonuses[this.score]=!input.motion||beat(this.clock)>.7||!!input.pointer&&Math.abs(input.pointer.x-lamps[this.score])<93
     }
     this.last=this.clock
-    this.note=this.score*2
+    this.note=this.score<3?2:6
     this.score++
     if(this.score===3) {
       this.carried=Math.abs(input.steer)>=.18?Math.sign(input.steer):0

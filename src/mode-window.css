@@ -1,0 +1,22 @@
+/* The window beside the list of modes (src/mode-window.ts). */
+.mode-window {
+  position:absolute;right:var(--pad);top:18vh;width:min(47vw,104vh);height:min(63vh,40vw);
+  filter:drop-shadow(0 1.6vh 2.6vh #01060cb3);
+}
+.mode-window::before,.mode-pane>.film {clip-path:polygon(7% 0,100% 0,93% 100%,0 100%)}
+/* The pale edge of the pane. */
+.mode-window::before {content:"";position:absolute;inset:calc(-1*max(2px,.4vh));background:linear-gradient(160deg,#f2fbff,#8fc4dc 60%,#dff3fb)}
+.mode-pane {position:absolute;inset:0;opacity:0;transition:opacity .16s linear}
+.mode-pane.on {opacity:1;transition-duration:.22s}
+.mode-pane>.film {position:absolute;inset:0}
+.mode-pane>.film>:is(img,video) {transform:scale(1.07);transition:transform .32s cubic-bezier(.16,1,.3,1),opacity .16s linear}
+.mode-pane.on>.film>:is(img,video) {transform:none}
+.mode-pane>.menu-picture {
+  position:absolute;left:-2.4vh;bottom:-3.4vh;width:20vh;height:20vh;transform:scale(.7) rotate(-9deg);
+  filter:drop-shadow(0 .7vh 0 #04101dcc) drop-shadow(0 1.4vh 1.4vh #01060c99);
+}
+.mode-pane>.menu-picture svg {width:100%;height:100%;overflow:visible}
+.mode-pane.on>.menu-picture {transform:none;transition:transform .26s cubic-bezier(.3,1.6,.5,1)}
+/* On a phone held upright the list needs the whole page. */
+@media (orientation:portrait) {.mode-window {display:none}}
+@media (prefers-reduced-motion:reduce) {.mode-pane,.mode-pane *,.mode-pane.on>.menu-picture {transition:none}}

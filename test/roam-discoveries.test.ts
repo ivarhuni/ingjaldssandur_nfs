@@ -11,7 +11,7 @@ import type { Drive } from '../src/types'
 
 const land=terrainFor(road624)
 const treasures=roamFinds.filter(f=>f.kind==='treasure')
-const travel=(p:{x:number,z:number})=>({x:p.x,z:p.z,nitro:0,recovered:false})
+const travel=(p:{x:number,z:number})=>({x:p.x,z:p.z,recovered:false})
 function savedTrip() {
   const slots=new Map<string,string>()
   const open=()=>new RoamDiscoveries(()=>({
@@ -59,7 +59,7 @@ test('the meadow approaches to the treasures connect to the public road on dry g
   spur('saebol',8910,[-695,-2397],[-754,-2408],[-831,-2420])
 })
 
-test('just accelerating from Brekka reveals a ride, a star and the first treasure off the road',()=>{
+test('just accelerating from Brekka passes the quad and opens the first treasure off the road',()=>{
   const gas:Drive={throttle:1,steer:0,brake:0,clutch:0,handbrake:false,boost:false,
     shiftUp:false,shiftDown:false,reset:false}
   for(const car of cars) {
@@ -70,12 +70,12 @@ test('just accelerating from Brekka reveals a ride, a star and the first treasur
       const hit=game.update(1/30,run)
       if(hit)events.push(hit.kind)
     }
-    assert.deepEqual(events,['quad','star','treasure'],car.id)
+    assert.deepEqual(events,['quad','treasure'],car.id)
     assert.ok(game.unlocked('quad') && !game.unlocked('six') && land.roadEdge(run.x,run.z)>12)
   }
 })
 
-test('treasures and first ride discoveries persist independently of races, story and renewable rewards',()=>{
+test('treasures and first ride discoveries persist independently of races and story',()=>{
   const {open,slots}=savedTrip(), game=open()
   assert.equal(game.nearest(roamStart.x,roamStart.z)?.zone,'brekka')
   for(const f of roamFinds) {
@@ -88,35 +88,15 @@ test('treasures and first ride discoveries persist independently of races, story
   assert.equal(again.total,roamZones.length)
   assert.equal(again.nearest(0,0),undefined)
   assert.ok(again.unlocked('quad') && again.unlocked('six'))
-  assert.equal(again.streak,0)
   for(const f of roamFinds) {
     assert.equal(again.available(f),f.kind!=='treasure')
-    if(f.kind!=='nitro' && f.kind!=='star')assert.equal(again.update(.1,travel(f)),undefined)
+    assert.equal(again.update(.1,travel(f)),undefined)
   }
 })
 
-test('stars build a streak, nitro refills the bottle and neither can be collected repeatedly while parked',()=>{
-  const game=savedTrip().open(), star=roamFinds.find(f=>f.kind==='star')!
-  const tank=roamFinds.find(f=>f.kind==='nitro')!
-  const car=travel(star)
-  assert.equal(game.update(.1,car),star)
-  assert.equal(car.nitro,.25)
-  assert.equal(game.update(16,car),undefined)
-  assert.ok(!game.available(star))
-  Object.assign(car,{x:tank.x,z:tank.z})
-  assert.equal(game.update(.1,car),tank)
-  assert.equal(car.nitro,1)
-  assert.equal(game.update(.1,travel(star)),star)
-  assert.equal(game.streak,2)
-  game.update(21,travel(roamStart))
-  assert.equal(game.streak,0)
-  assert.ok(game.available(star) && game.available(tank))
-  assert.equal(game.count,0)
-})
-
-test('swept through a star at speed counts, recovery and paused frames do not',()=>{
-  const game=savedTrip().open(), star=roamFinds.find(f=>f.kind==='star')!
-  const car={...travel(star),x:star.x-10,z:star.z+star.radius-1}
+test('swept through at speed counts, recovery and paused frames do not',()=>{
+  const game=savedTrip().open(), chest=treasures[0]
+  const car={...travel(chest),x:chest.x-10,z:chest.z+chest.radius-1}
   assert.equal(game.update(.1,car),undefined)
   car.x+=20
   car.recovered=true
@@ -124,7 +104,7 @@ test('swept through a star at speed counts, recovery and paused frames do not',(
   car.recovered=false
   assert.equal(game.update(0,car),undefined)
   car.x-=20
-  assert.equal(game.update(.1,car),star)
+  assert.equal(game.update(.1,car),chest)
 })
 
 test('corrupt or blocked storage keeps discoveries playable and reward names follow the current language',()=>{

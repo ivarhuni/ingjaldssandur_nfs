@@ -5,6 +5,12 @@ type Phase = 'intro'|'drive'|'outro'|'done'
 type Store = Pick<Storage,'getItem'|'setItem'|'removeItem'>
 const clamp=(n:number,limit:number)=>Math.max(-limit,Math.min(limit,n))
 const positions=[-.87,.97,-.7]
+/** Outside the picture, wherever the lens may stand. */
+const edge=2.6
+/** Seconds in which a bird only walks, and nothing is asked. */
+const free=6
+/** Seconds without a hand on the keys before the camera follows by itself. */
+const patience=20
 export const wildlifeCount=positions.length
 
 function storage() {
@@ -12,8 +18,8 @@ function storage() {
 }
 
 // Move the float along the current or pan the camera. Holding the accelerator
-// follows the animal for a younger player. A steady match gives their partner
-// an unlimited turn, even after the driver lets go to reach the action button.
+// follows the animal for a younger player. A second after a steady match the
+// picture is taken by itself; the action button only takes it at once.
 export class WildlifePlay {
   phase:Phase='intro'
   index=0
@@ -23,12 +29,17 @@ export class WildlifePlay {
   time=0
   motion=true
   reward=0
-  tip=0
   look=0
+  /** The bird that was photographed walks out of the picture. */
+  leaving=false
+  /** 1 or -1: the way the bird walks. 0: it stands. */
+  way=0
+  private still=0
+  private idle=0
   private canPose=false
   private held=false
   private key:string
-  private started=false
+  private touched=false
   constructor(readonly kind:WildlifeKind,resume:boolean,private readonly store:Store|undefined=storage()) {
     this.key='sandur.wildlife.v1.'+kind
     try {
@@ -40,8 +51,28 @@ export class WildlifePlay {
       } else if(!resume)this.save(0)
     } catch { /* An unavailable save never prevents play. */ }
   }
-  get count() {return this.index+Number(this.reward>0 || this.phase==='outro' || this.phase==='done')}
-  get ready() {return this.phase==='drive' && this.focus>=1 && !this.reward}
+  get count() {return this.index+Number(this.reward>0 || this.leaving || this.phase==='outro' || this.phase==='done')}
+  get ready() {return this.phase==='drive' && this.focus>=1 && !this.reward && !this.leaving}
+  /** Seconds a bird needs from outside the picture to where it goes to and fro. */
+  private get arrival() {return this.kind==='birds' && this.index && this.motion?(edge-Math.abs(positions[this.index]))/this.pace:0}
+  private get direction() {return this.index%2===0?1:-1}
+  private get range() {return !this.motion?0:this.kind==='birds'?.5+this.index*.1:.24+this.index*.09}
+  private get pace() {return .79*(.5+this.index*.1)}
+  private get started() {return this.touched || this.idle>=patience}
+  /** The next one, from the side where it lives. */
+  private next() {
+    this.index++
+    this.leaving=false
+    this.focus=this.time=this.look=this.idle=this.still=0
+    this.touched=false
+    this.walk()
+  }
+  private walk() {
+    const {arrival,direction,range,time}=this, home=positions[this.index], birds=this.kind==='birds'
+    const t=time-arrival
+    this.target=t<0?home+direction*this.pace*t:home+direction*range*Math.sin(t*(birds?.79:1.17))
+    this.way=!birds||!this.motion?0:t<0?direction:direction*Math.sign(Math.cos(t*.79))
+  }
   // A checkpoint holds at most three tiny in-game prints. Keep them separate
   // so a full storage quota cannot prevent saving the next simple count.
   print(index:number,frame?:string) {
@@ -74,23 +105,26 @@ export class WildlifePlay {
     const pressed=input.item && !this.held
     this.held=!!input.item
     if(this.phase!=='drive' || dt<=0)return
+    if(this.leaving) {
+      const out=positions[this.index]<0?-1:1
+      this.way=out
+      this.target+=out*this.pace*dt
+      if(Math.abs(this.target)>=edge)this.next()
+      return
+    }
     if(this.reward) {
       this.reward=Math.min(1,this.reward+dt/1.85)
       if(this.reward<1)return
       this.reward=0
       this.look=0
-      if(this.index===wildlifeCount-1) {
-        this.phase='outro'
-        return
-      }
-      this.index++
-      this.target=positions[this.index]
-      this.focus=this.time=0
-      this.started=false
+      if(this.index===wildlifeCount-1)this.phase='outro'
+      else if(this.kind==='birds'&&this.motion)this.leaving=true
+      else this.next()
       return
     }
     if(this.ready) {
-      if(pressed) {
+      this.still+=dt
+      if(pressed || this.still>=1) {
         this.reward=.001
         this.save(this.count)
         return 'caught'
@@ -110,22 +144,27 @@ export class WildlifePlay {
     }
     if(input.reset)this.aim=0
     this.time+=dt
-    this.tip=pressed ? 1.35 : Math.max(0,this.tip-dt)
-    const steer=clamp(input.steer,1)
-    const track=input.throttle>.08
-    const direction=this.index%2===0?1:-1
-    // Keep the first sighting easy to find. Later subjects range farther.
-    const range=this.motion?.24+this.index*.09:0
-    this.target=positions[this.index]+direction*range*Math.sin(this.time*(this.kind==='birds'?.79:1.17))
+    const steer=clamp(input.steer,1), birds=this.kind==='birds'
+    const hand=input.throttle>.08 || Math.abs(steer)>.07
+    this.idle=hand?0:this.idle+dt
+    this.touched||=hand
+    const track=input.throttle>.08 || this.idle>=patience
+    this.walk()
+    const gap=this.target-this.aim, near=birds?.3:.24
     if(Math.abs(steer)>.07) this.aim=clamp(this.aim+steer*dt*1.37,1.43)
-    else if(track) this.aim+=clamp(this.target-this.aim,dt*1.06)
-    this.started ||= track || Math.abs(steer)>.07
-    const close=Math.abs(this.target-this.aim)<.24
-    const duration=(this.kind==='birds'?.78:1.28)+this.index*.23
+    // The lens does not run after a bird that is not in the picture yet.
+    else if(track && (!birds || Math.abs(gap)<1.4)) this.aim+=clamp(gap,dt*1.06)
+    // Nor does it lose one that is.
+    if(birds && this.time>=this.arrival) {
+      const lost=this.target-this.aim-clamp(this.target-this.aim,.62)
+      this.aim+=clamp(lost,dt*1.06)
+    }
+    const close=Math.abs(this.target-this.aim)<near && (!birds || this.time>=free)
+    const duration=birds?6:1.28+this.index*.23
     this.focus=close && this.started ? Math.min(1,this.focus+dt/duration) : Math.max(0,this.focus-dt*.35)
     if(this.ready) {
-      this.tip=0
-      this.canPose=this.kind==='birds' && Math.abs(steer)<.2
+      this.way=this.still=0
+      this.canPose=birds && Math.abs(steer)<.2
       return 'ready'
     }
   }

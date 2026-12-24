@@ -24,6 +24,7 @@ export function circuitDeck(id:string):readonly LegacyKind[] {
 export const standIns:Readonly<Record<WeaponKind,LegacyKind|null>> = {
   bazooka:'tyre', homing:'bale', gatling:null, mine:'oil', shockwave:'parcel', shield:'shield', turbo:'turbo',
   ride:null, firework:null, balebomb:'wool', wave:'wave', jet:'jet',
+  egg:null, slurry:null, waffle:null, crane:null, ram:null, jumper:null, umbrella:null, balloon:null, elf:null, geyser:null,
 }
 
 // The thrown prizes and what the wire accepts for each: a slick only at

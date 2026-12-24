@@ -1,4 +1,5 @@
 import { columns, type P } from './cast-kit'
+import { roundGlasses } from './cast-glasses'
 import { Body, ink, mixed, skins, type Build, type Jaw, type Skin } from './cast-body'
 import type { DriverId } from './drivers'
 
@@ -29,6 +30,8 @@ export interface Look {
   clothes:(b:Body)=>void
   /** The hair joint carries a visor instead of a ponytail. */
   visor?:boolean
+  /** The hair joint carries glasses that slide down the nose. */
+  slips?:boolean
   /** Bathing clothes, for somebody who wears more than trunks. */
   suit?:number
 }
@@ -54,7 +57,7 @@ function trousers(b:Body,tint:number,shade:number,stripe?:number) {
 export const looks:Record<CastId,Look>={
   // Langamma, the voice on the radio: a cloud of white hair, teal half-moon
   // glasses and a lavender shawl held by a gold brooch.
-  arelia:{name:'Árelía',build:{height:161,head:.97,shoulder:.86,girth:1.06,waist:1.02,hip:1.08,limb:.86},jaw:'round',skin:rose,habit:'clasped',beat:13,
+  arelia:{name:'Adda Langamma',build:{height:161,head:.97,shoulder:.86,girth:1.06,waist:1.02,hip:1.08,limb:.86},jaw:'round',skin:rose,habit:'clasped',beat:13,
     head(b) {
       b.head3(rose,{top:false})
       b.nose(rose,'fine')
@@ -189,14 +192,18 @@ export const looks:Record<CastId,Look>={
       b.shoes(0xf4f1ea,0xff7740,{cuff:teal,toe:0xffffff})
     }},
 
-  // Gummi í Ástúni: the red cap with the checkered patch, ginger stubble and
-  // blue overalls with a spanner in the pocket.
-  gummi:{name:'Gummi í Ástúni',build:{height:180,head:1,shoulder:1.02,girth:1.06,waist:1.06,limb:1.04},jaw:'round',skin:ruddy,habit:'hips',beat:15,
+  // Gummi í Ástúni: thin as a rake under the red cap, ginger stubble and blue
+  // overalls with a spanner in the pocket. He has thick round glasses that
+  // slide down his nose, a yellow pair up on the cap and a red one in the
+  // pocket, and never knows where his glasses are.
+  gummi:{name:'Gummi í Ástúni',build:{height:180,head:.97,shoulder:.9,girth:.72,waist:.8,hip:.86,limb:.8},jaw:'lean',skin:ruddy,habit:'hips',beat:15,slips:true,
     head(b) {
       b.head3(ruddy,{stubble:0xb96a48,top:false})
-      b.nose(ruddy,'round')
-      b.eyes({iris:0x428e98},ruddy)
-      b.brows(0x823e29,{tilt:.35,thick:1.5})
+      b.nose(ruddy,'long')
+      b.eyes({iris:0x428e98,big:1.32},ruddy)
+      b.brows(0x823e29,{tilt:.35,thick:1.5,rise:1.7})
+      b.swayAt=[0,b.headY+13*b.hs,13*b.hs]
+      roundGlasses(b,{y:12.7,z:14.2,rim:(_,row)=>row>8||row<2?0x3c5480:0x17233b,bind:'sway',glint:0xe6fbff,arms:true})
       b.mouth('smile',0x713331)
       b.ears(ruddy)
       b.moustache(0x8f4d34,{wide:5,deep:1.1,droop:.7,y:7})
@@ -207,6 +214,7 @@ export const looks:Record<CastId,Look>={
       const badge=(u:number,v:number):P=>{const q=b.skullAt(u,19,3.8);return [q[0],v+1.4,q[2]-.1*Math.max(0,v-25)]}
       b.plate(badge,[[-13,25],[13,25],[14,20.8],[-14,20.8]],cream,'head')
       for(const [u,v] of [[-9,24],[0,21.9],[9,24]] as const)b.plate(badge,[[u-4.4,v+1],[u+4.4,v+1],[u+4.4,v-1],[u-4.4,v-1]].map(([p,q])=>[p,q] as const),ink,'head')
+      roundGlasses(b,{y:26.4,z:15.6,r:4.3,thick:.8,apart:5,lean:.36,n:9,rim:0xffc531,bind:'head',lens:0x8fd3ea,glint:0xf2fdff})
     },
     clothes(b) {
       const blue=0x3f5f9e, dark=0x2b467c, light=0x6f97d0
@@ -218,7 +226,8 @@ export const looks:Record<CastId,Look>={
       b.plate(b.chest(1),[[5,118],[14.5,117],[14.2,107],[5.2,107.6]],dark,'chest')
       b.ribbon(b.chest(1.6),[[7.6,113],[7.6,121.6]],1.5,0xccdfe6,'chest')
       b.ribbon(b.chest(1.6),[[6.2,124.4],[6.9,121.8],[8.4,121.8],[9.1,124.4]],1.1,0xccdfe6,'chest')
-      b.ribbon(b.chest(1.6),[[11.6,114],[11.6,120.4]],1.9,0xeb5538,'chest')
+      b.ribbon(b.chest(1.8),Array.from({length:9},(_,i)=>[11.2+2.9*Math.cos(i*Math.PI/4),119.4+2.9*Math.sin(i*Math.PI/4)] as const),1.25,0xff5a4a,'chest')
+      b.ribbon(b.chest(2),[[13.2,121.4],[15.4,125.6],[14.8,127]],1.1,0xff5a4a,'chest')
       trousers(b,blue,dark)
       b.shoes(0x3a2c26,0x171c24,{top:22,cuff:0x5d4536})
     }},

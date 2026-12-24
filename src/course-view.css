@@ -1,0 +1,27 @@
+/* The course as a moving picture in the side panel (src/course-view.ts). */
+.course-view {
+  position:relative;display:flex;flex-direction:column;justify-content:flex-end;flex:1 1 0;min-height:15vh;max-height:28vh;
+  box-shadow:inset 0 0 0 1px #9ec5db59;isolation:isolate;
+}
+[data-screen="map"] .selector em {font-size:max(12px,.74rem);line-height:1;margin-bottom:.1em}
+.selector+.course-view {margin-top:calc(-1*var(--under,.95vh))}
+.course-view>.film {position:absolute;inset:0;z-index:-1}
+.course-view>.film::before {content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(transparent 38%,#04101fbf 72%,#04101ff2)}
+#ui .course-view .specs {margin:0;padding:.7vh .7em .9vh}
+.course-view .specs div {gap:.22em;color:#dbeaf4;letter-spacing:.06em;font-size:max(12px,.74em);text-shadow:0 .08em .25em #04101f}
+.course-view .specs b {font-size:1.9em}
+.course-view .specs div:nth-child(2) {align-items:center}
+.course-view .specs div:last-child {align-items:flex-end}
+.course-view .record {
+  position:absolute;top:0;right:0;width:auto;height:auto;min-height:0;padding:.32em .5em .34em .85em;gap:.4em;border:0;
+  background:#04101fd9;clip-path:polygon(.55em 0,100% 0,100% 100%,0 100%);font:700 max(13px,1em)/1.1 var(--display);color:#dbeaf4;
+}
+.course-view .record strong {margin:0;padding:0;font-size:1.1em;letter-spacing:.02em}
+/* The way to the garage: the car that waits there stands on its button. */
+.action.car-tool {gap:.3em;overflow:visible}
+.car-tool .car-shot {flex:none;width:min(9.5vw,17vh);height:auto;margin:-3.4vh 0 -.4vh -.4em;filter:drop-shadow(0 .4vh .4vh #01060cb3);transition:transform .2s cubic-bezier(.3,1.45,.55,1)}
+.car-tool:focus .car-shot {transform:translateY(-6%) scale(1.09)}
+.side-panel .action.secondary.car-tool {justify-content:flex-start}
+.side-panel .car-tool .car-shot {width:min(7.4vw,13vh);margin:-1.1vh .2em -.4vh -.2em}
+@media (orientation:portrait) {.course-view {flex:none;height:15vh;min-height:0}}
+@media (orientation:landscape) and (max-height:560px) {.course-view {min-height:13vh}}

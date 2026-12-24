@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DoubleSide, Mesh, Raycaster, Vector3 } from 'three'
 import { airstrip } from '../src/airstrip'
-import { makeRaceLoops } from '../src/race-loop-art'
+import { makeRaceLoops, steelRings } from '../src/race-loop-art'
 import { aimRaceLoop, applyRaceLoop, inRaceLoop, loopHalfWidth } from '../src/race-loops'
 import { raceStunts } from '../src/race-stunts'
 import { terrainFor } from '../src/terrain-height'
@@ -76,7 +76,8 @@ test('all three lines turn through vertical, invert, then descend without a disc
 
 test('the welded deck supports both shoulders and leaves a clear level-camera sightline',()=>{
   const ray=new Raycaster()
-  for (const {track,start,end} of loops) {
+  // The great places build their own decks: test/great-places.test.ts.
+  for (const {track,start,end} of loops) if (steelRings(track).some(ring=>ring.start===start)) {
     const group=makeRaceLoops(track)
     assert.equal(group.children.length,1)
     const mesh=group.children[0]

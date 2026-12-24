@@ -1,0 +1,57 @@
+import * as T from 'three'
+
+// The fine surface of everything a farm is made of, from one grey picture
+// (art/blender/farms/sheets.py): height, brightness and a mask for each
+// material. The slopes are worked out here, once, when the game starts.
+export const farmLayers = ['render', 'smooth', 'iron', 'paint', 'wood', 'metal', 'rubber', 'turf', 'stone', 'cloth', 'snow', 'earth', 'macro'] as const
+const side = 512
+
+/** Red and green lean along u and v, blue is brightness, alpha the mask. The last layer keeps its three pictures as they are. */
+export function slopes(grey: Uint8Array | Uint8ClampedArray, stride = 1) {
+  const layers = farmLayers.length, wide = 3 * side, out = new Uint8Array(layers * side * side * 4)
+  const at = (l: number, x: number, y: number, part: number) => grey[((l * side + (side - 1 - y)) * wide + part * side + x) * stride]
+  for (let l = 0, k = 0; l < layers; l++) for (let y = 0; y < side; y++) for (let x = 0; x < side; x++, k += 4) {
+    if (l === layers - 1) {
+      out[k] = at(l, x, y, 0)
+      out[k + 1] = at(l, x, y, 1)
+      out[k + 2] = at(l, x, y, 2)
+      out[k + 3] = 255
+      continue
+    }
+    // The pictures close on themselves.
+    const e = at(l, x + 1 & side - 1, y, 0) - at(l, x - 1 & side - 1, y, 0), n = at(l, x, y + 1 & side - 1, 0) - at(l, x, y - 1 & side - 1, 0)
+    out[k] = Math.max(0, Math.min(255, 128 - 3.5 * e))
+    out[k + 1] = Math.max(0, Math.min(255, 128 - 3.5 * n))
+    out[k + 2] = at(l, x, y, 1)
+    out[k + 3] = at(l, x, y, 2)
+  }
+  return out
+}
+
+function texture(data: Uint8Array<ArrayBuffer>, size: number) {
+  const map = new T.DataArrayTexture(data, size, size, farmLayers.length)
+  map.name = 'Farms · fine surface'
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.magFilter = T.LinearFilter
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.generateMipmaps = true
+  map.anisotropy = 8
+  map.needsUpdate = true
+  return map
+}
+
+export const farmSheets = {
+  /** Flat until the picture is here. */
+  map: new T.Uniform<T.DataArrayTexture>(texture(new Uint8Array(4 * farmLayers.length).fill(128), 1)),
+  async read(bytes: ArrayBuffer) {
+    const picture = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+    const canvas = document.createElement('canvas')
+    canvas.width = picture.width
+    canvas.height = picture.height
+    const brush = canvas.getContext('2d', { willReadFrequently: true })!
+    brush.drawImage(picture, 0, 0)
+    picture.close()
+    if (canvas.width !== 3 * side || canvas.height !== side * farmLayers.length) throw Error('Unexpected size of the farm sheets')
+    this.map.value = texture(slopes(brush.getImageData(0, 0, canvas.width, canvas.height).data, 4), side)
+  },
+}

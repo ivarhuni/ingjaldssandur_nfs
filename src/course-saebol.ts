@@ -9,7 +9,7 @@ export const v4: CourseCard = {
   id: 'saebol',
   width: 18, difficulty: 1,
   description: tr('Start by the church. Turn inland, then follow the pale sand of Sæbólsvík home.',
-    'Leggðu af stað við kirkjuna. Beygðu inn dalinn og fylgdu svo ljósum sandinum í Sæbólsvík heim.'),
+    'Leggðu af stað við kirkjuna. Beygðu inn dalinn og fylgdu svo ljósa sandinum í Sæbólsvík heim.'),
   plan: [
     [-37, -91], [117, -47], [238, 120], [436, 53], [558, 202],
     [731, 105], [814, 277], [656, 474], [485, 492], [436, 299],

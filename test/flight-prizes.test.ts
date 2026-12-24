@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PerspectiveCamera } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { FlightPrizeArt } from '../src/flight-prize-art'
 import { FlightChain, flightPrizes } from '../src/flight-prizes'
@@ -82,7 +81,7 @@ for (const recovery of [4,5]) {
     Object.assign(race.player,{distance:lip-1.5,lateral:-3,speed:50})
     const motion = new Motion(race)
     const displays = [30,60,120].flatMap(hz=>[0,.5].map(alpha=>({
-      interval:120/hz, alpha, art:new FlightPrizeArt(track,new PerspectiveCamera()), notes:[] as number[],
+      interval:120/hz, alpha, art:new FlightPrizeArt(track), notes:[] as number[],
     })))
     for (let tick=0;tick<=400;tick++) {
       if (tick) {
@@ -107,7 +106,7 @@ for (const recovery of [4,5]) {
 test('the pin chimes once when the interpolated car reaches it, even between ticks',()=>{
   const track = racingTracks.find(t=>t.id==='brekka')!, car = cars[0]
   const race = new Race(track,car,makeTune(car),false,'club')
-  const art = new FlightPrizeArt(track,new PerspectiveCamera())
+  const art = new FlightPrizeArt(track)
   const first = flightPrizes(track)[0]
   Object.assign(race.player,{distance:first.distance-10.25,lateral:first.lateral,speed:60})
   const motion = new Motion(race)

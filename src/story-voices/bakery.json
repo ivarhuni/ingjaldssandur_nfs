@@ -1,39 +1,9 @@
 {
-  "host-bakery-2": {
-    "speaker": "gummi",
-    "text": "Ég lagaði gamla ofninn! Prófum hann!",
-    "duration": 1.9716,
-    "file": "host-bakery-2.mp3"
-  },
   "host-bakery-pour-go": {
     "speaker": "gummi",
     "text": "Hveiti, mjólk og egg. Hellið!",
     "duration": 1.8675,
     "file": "host-bakery-pour-go.mp3"
-  },
-  "host-bakery-pour-yes": {
-    "speaker": "gummi",
-    "text": "Púff! Hveiti út um allt!",
-    "duration": 1.6875,
-    "file": "host-bakery-pour-yes.mp3"
-  },
-  "host-bakery-mix-go": {
-    "speaker": "gummi",
-    "text": "Hrærið! Hring eftir hring!",
-    "duration": 1.5076,
-    "file": "host-bakery-mix-go.mp3"
-  },
-  "host-bakery-mix-more": {
-    "speaker": "gummi",
-    "text": "Enn hraðar!",
-    "duration": 0.9583,
-    "file": "host-bakery-mix-more.mp3"
-  },
-  "host-bakery-mix-yes": {
-    "speaker": "gummi",
-    "text": "Vá! Beint á nefið á mér!",
-    "duration": 1.7443,
-    "file": "host-bakery-mix-yes.mp3"
   },
   "host-bakery-knead-go": {
     "speaker": "gummi",
@@ -41,83 +11,17 @@
     "duration": 2.0474,
     "file": "host-bakery-knead-go.mp3"
   },
-  "host-bakery-knead-yes": {
-    "speaker": "gummi",
-    "text": "Sjáið, deigið hlær!",
-    "duration": 1.4318,
-    "file": "host-bakery-knead-yes.mp3"
-  },
   "host-bakery-shape-go": {
     "speaker": "gummi",
     "text": "Ég flet út. Veljið stimpil og skellið!",
     "duration": 2.4925,
     "file": "host-bakery-shape-go.mp3"
   },
-  "host-bakery-stamp-car": {
-    "speaker": "gummi",
-    "text": "Bíll!",
-    "duration": 0.5322,
-    "file": "host-bakery-stamp-car.mp3"
-  },
-  "host-bakery-stamp-tractor": {
-    "speaker": "gummi",
-    "text": "Traktor!",
-    "duration": 0.6743,
-    "file": "host-bakery-stamp-tractor.mp3"
-  },
-  "host-bakery-stamp-sheep": {
-    "speaker": "gummi",
-    "text": "Kind!",
-    "duration": 0.6932,
-    "file": "host-bakery-stamp-sheep.mp3"
-  },
-  "host-bakery-stamp-star": {
-    "speaker": "gummi",
-    "text": "Stjarna!",
-    "duration": 0.7027,
-    "file": "host-bakery-stamp-star.mp3"
-  },
-  "host-bakery-stamp-heart": {
-    "speaker": "gummi",
-    "text": "Hjarta!",
-    "duration": 0.6553,
-    "file": "host-bakery-stamp-heart.mp3"
-  },
-  "host-bakery-shape-more": {
-    "speaker": "gummi",
-    "text": "Prófið annan stimpil!",
-    "duration": 1.4129,
-    "file": "host-bakery-shape-more.mp3"
-  },
-  "host-bakery-shape-yes": {
-    "speaker": "gummi",
-    "text": "Sex bollur, og ein pínulítil!",
-    "duration": 1.9716,
-    "file": "host-bakery-shape-yes.mp3"
-  },
   "host-bakery-rise-go": {
     "speaker": "gummi",
     "text": "Uss, deigið sefur. Haldið inni.",
     "duration": 2.2178,
     "file": "host-bakery-rise-go.mp3"
-  },
-  "host-bakery-rise-yes": {
-    "speaker": "gummi",
-    "text": "Vá, risabollur!",
-    "duration": 1.2235,
-    "file": "host-bakery-rise-yes.mp3"
-  },
-  "host-bakery-bake-go": {
-    "speaker": "gummi",
-    "text": "Ég sé um ofninn. Trekkið klukkuna!",
-    "duration": 2.5871,
-    "file": "host-bakery-bake-go.mp3"
-  },
-  "host-bakery-bell": {
-    "speaker": "gummi",
-    "text": "Bjallan glóir! Hringið núna!",
-    "duration": 2.0284,
-    "file": "host-bakery-bell.mp3"
   },
   "host-bakery-ding": {
     "speaker": "gummi",
@@ -130,41 +34,5 @@
     "text": "Hver er svangur? Ein bolla á mann!",
     "duration": 2.1042,
     "file": "host-bakery-share-go.mp3"
-  },
-  "host-bakery-kolla": {
-    "speaker": "gummi",
-    "text": "Nei sko, Kolla! Sú litla er handa þér.",
-    "duration": 2.3788,
-    "file": "host-bakery-kolla.mp3"
-  },
-  "host-bakery-outro": {
-    "speaker": "gummi",
-    "text": "Takk, bestu bakarar! Þrjár í körfuna handa nágrönnunum!",
-    "duration": 3.4867,
-    "file": "host-bakery-outro.mp3"
-  },
-  "host-bakery-hint-hold": {
-    "speaker": "gummi",
-    "text": "Haldið fast inni!",
-    "duration": 1.1288,
-    "file": "host-bakery-hint-hold.mp3"
-  },
-  "host-bakery-hint-steer": {
-    "speaker": "gummi",
-    "text": "Vinstri, hægri!",
-    "duration": 0.9394,
-    "file": "host-bakery-hint-steer.mp3"
-  },
-  "host-bakery-hint-press": {
-    "speaker": "gummi",
-    "text": "Ýtið, aftur og aftur!",
-    "duration": 1.536,
-    "file": "host-bakery-hint-press.mp3"
-  },
-  "host-bakery-svona": {
-    "speaker": "gummi",
-    "text": "Svona!",
-    "duration": 0.6175,
-    "file": "host-bakery-svona.mp3"
   }
 }

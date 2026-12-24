@@ -3,6 +3,8 @@ import { EngineCore } from './engine-core-worklet.js'
 import { ghosts } from './ghost-voice'
 import { blastGap, hornSignatures, type BedName, type HornWho, type SceneCueName, type SceneRoom, type Signature } from './scene-cues'
 import { renderSong, rooms, stings, type Recipe, type Shape, type Sounding } from './scene-score'
+import { parts } from './race-cast'
+import type { DriverId } from './driver-roster'
 import type { Car } from './types'
 import { brass, clamp, click, dice, Filter, fold, loud, midi, place, ring, rush, soft, Strip, stripRate, tailOf, tau, tone, type Modes } from './strip'
 
@@ -154,8 +156,8 @@ function honk(s:Strip, t:number, length:number, {horn, pitch = 1}:Pick<Signature
   // A trumpet of tin: it barks a little as it starts.
   rush(s, t, .03, {from:1900 * pitch, gain:.06, env:u => 1 - u})
 }
-function signature(who:HornWho) {
-  const sign = hornSignatures[who], s = new Strip(sign.blasts.reduce((sum, b) => sum + b + blastGap, .12))
+function signature(sign:Signature) {
+  const s = new Strip(sign.blasts.reduce((sum, b) => sum + b + blastGap, .12))
   let t = 0
   for (const length of sign.blasts) { honk(s, t, length, sign); t += length + blastGap }
   return s
@@ -296,7 +298,7 @@ export const foley = {
   }},
   keys:{lufs:-29, varied:true, make({take}) {
     const s = new Strip(.7), draw = dice(take + 11)
-    for (let i = 0; i < 10; i++) { const hz = 3100 + 2100 * (.5 + .5 * draw()); ring(s, .03 + .045 * i + .02 * draw(), [[hz, 1, .09], [hz * 1.47, .6, .06], [hz * 2.09, .3, .03]], .25 * (1 - i / 13)) }
+    for (let i = 0; i < 10; i++) { const hz = 1300 + 900 * (.5 + .5 * draw()); ring(s, .03 + .045 * i + .02 * draw(), [[hz, 1, .03], [hz * 1.47, .5, .02], [hz * 2.09, .2, .012]], .25 * (1 - i / 13)) }
     return s
   }},
   switch:{lufs:-31, make() { const s = new Strip(.14); click(s, 0, .7, 2300); click(s, .035, .5, 3000); ring(s, .035, board, .12); return s }},
@@ -310,7 +312,7 @@ export const foley = {
   }},
   spoon:{lufs:-30, make() { // It settles against the bowl.
     const s = new Strip(1.1)
-    for (const [i, t] of [0, .16, .28, .37, .435, .48].entries()) ring(s, t, [[2680, 1, .16], [4410, .55, .1], [6150, .25, .05]], .4 * .68 ** i)
+    for (const [i, t] of [0, .16, .28, .37, .435, .48].entries()) ring(s, t, [[1070, 1, .06], [1760, .45, .04]], .4 * .68 ** i)
     return s
   }},
   pour:{lufs:-30, make() { // Bubbles rise in pitch as the cup fills.
@@ -332,12 +334,21 @@ export const foley = {
     }
     return s
   }},
-  glint:{lufs:-33, make() { const s = new Strip(1.1); ring(s, 0, [[3520, 1, .7], [5274, .5, .5], [7040, .2, .3]], .4, .004); ring(s, .06, [[4699, .6, .6]], .3, .004); return s }},
+  shutter:{lufs:-25, make() { // A mirror goes up, two curtains run, the mirror comes down.
+    const s = new Strip(.34)
+    burst(s, 0, .012, 2100, .8)
+    ring(s, .002, [[620, .4, .5], [1480, .3, .4]], .035)
+    rush(s, .018, .05, {from:3200, to:5200, q:.9, gain:.34, env:u => Math.sin(Math.PI * u)})
+    burst(s, .082, .016, 1500, .7)
+    ring(s, .084, [[410, .4, .5], [1120, .25, .4]], .05)
+    return s
+  }},
+  glint:{lufs:-33, make() { const s = new Strip(1.1); ring(s, 0, [[587, 1, .3], [1174, .25, .2]], .4, .005); ring(s, .09, [[784, .8, .34]], .3, .005); return s }},
   file:{lufs:-31, make() { // Three strokes on an axle.
     const s = new Strip(1.5)
     for (const [i, t] of [0, .46, .94].entries()) {
       rush(s, t, .34, {from:2500, to:3700, q:1.1, gain:.5, seed:i, env:(u, age) => Math.sin(Math.PI * u) * (.55 + .45 * Math.sin(tau * 190 * age))})
-      ring(s, t + .05, [[1870, .3, .4], [2960, .2, .3]], .14)
+      ring(s, t + .05, [[620, .3, .12], [980, .2, .08]], .14)
     }
     return s
   }},
@@ -380,7 +391,7 @@ export const foley = {
   }},
   ratchet:{lufs:-28, varied:true, make({take}) {
     const s = new Strip(.42)
-    for (let i = 0; i < 4; i++) { click(s, i * .052, .42 + .12 * i, 2500 + 180 * (take % 3)); ring(s, i * .052, [[3400, .4, .05]], .2) }
+    for (let i = 0; i < 4; i++) { click(s, i * .052, .42 + .12 * i, 2500 + 180 * (take % 3)); ring(s, i * .052, [[1300, .4, .02]], .2) }
     return s
   }},
   thunk:{lufs:-21, peak:.95, make() { // Wood on wood with the post behind it, then nothing.
@@ -421,10 +432,12 @@ export const foley = {
     bump(s, 1.3, 70, .4, .2)
     return s
   }},
-  rotor:{lufs:-31, rise:.5, loop:2.4, make() { // Four small propellers that never quite agree.
+  rotor:{lufs:-31, rise:.5, loop:2.4, make() { // Four small propellers in the air.
     return air(2.4, (s, whole) => {
-      for (const [i, hz] of [184, 191, 203, 211].entries()) tone(s, 0, whole, {hz:t => hz * (1 + .02 * Math.sin(tau * (i + 2) * t / 2.4 + i)), gain:.13, voice:'reed', attack:.002, release:.002, open:.75, pair:0})
-      rush(s, 0, whole, {from:3100, q:.6, gain:.16, env:(_, t) => .7 + .3 * Math.sin(tau * 14 * t / 2.4 * 5)})
+      // Blades are heard as thumps of air. A propeller that sings is a siren.
+      const blade = (t:number) => .3 + .7 * (.5 + .5 * Math.sin(tau * 28 * t / 2.4)) ** 3
+      rush(s, 0, whole, {from:210, q:.6, gain:.6, env:(_, t) => blade(t)})
+      rush(s, 0, whole, {from:620, q:.5, gain:.14, seed:9, env:(_, t) => blade(t + .012)})
     })
   }},
   start:{lufs:-25, reach:9, ends:'whole', make:shape => starting(shape, 1)},
@@ -442,8 +455,7 @@ export const foley = {
   }},
   winddown:{lufs:-24, room:'valley', reach:60, make() { // The valley's motor runs down while the signs go out.
     const s = new Strip(3.6)
-    tone(s, 0, 3.2, {hz:t => 218 * Math.exp(-((t / 1.55) ** 1.5)) + 24, gain:.5, voice:'reed', attack:.02, release:.8, open:u => .7 * (1 - u), pair:16, env:u => (1 - u) ** .7})
-    tone(s, 0, 2.4, {hz:t => 1240 * Math.exp(-((t / 1.2) ** 1.5)) + 60, gain:.06, voice:'reed', attack:.02, release:.5, open:.2, pair:0, env:u => (1 - u) ** 1.2})
+    rush(s, 0, 2.6, {from:420, to:110, q:.6, gain:.9, env:u => Math.min(1, u * 20) * (1 - u) ** 1.2})
     // One relay for each sign, a third of a second apart.
     for (let i = 0; i < 8; i++) { click(s, i * .35, .3, 1500 - 70 * i); ring(s, i * .35, board, .12) }
     return s
@@ -453,14 +465,12 @@ export const foley = {
     const on = Float32Array.from({length:256}, (_, i) => { const t = (i + .5) / 256 * tubeSeconds; return tube.find(([at, last]) => t >= at && t < at + last)?.[2] ?? 0 })
     const burn = (u:number) => on[Math.min(255, (u * 256) | 0)]
     for (const [at] of tube) click(s, at / k, .16, 3100)
-    tone(s, 0, length, {hz:100, gain:.34, voice:'reed', attack:.004, release:.01, open:.95, pair:0, env:burn})
-    tone(s, 0, length, {hz:300, gain:.12, voice:'bow', attack:.004, release:.01, open:.9, pair:0, env:burn})
-    rush(s, 0, length, {from:4300, q:1, gain:.24, env:burn})
+    rush(s, 0, length, {from:1900, q:.6, gain:.24, env:burn})
     click(s, length, .5, 2900)
     return s
   }},
-  hum:{lufs:-37, rise:.06, loop:2, make:() => air(2, (s, whole) => tone(s, 0, whole, {hz:100, gain:.4, voice:'reed', attack:.001, release:.001, open:(_, t) => .5 + .1 * Math.sin(tau * t), pair:0}))},
-  tick:{lufs:-34, make() { const s = new Strip(.12); click(s, 0, .7, 3400); ring(s, 0, [[5200, .3, .06]], .3); return s }},
+  hum:{lufs:-37, rise:.06, loop:2, make:() => air(2, (s, whole) => rush(s, 0, whole, {from:120, q:1.2, gain:.4, env:(_, t) => .85 + .15 * Math.sin(tau * t)}))},
+  tick:{lufs:-34, make() { const s = new Strip(.12); click(s, 0, .7, 1500); ring(s, 0, [[900, .3, .03]], .3); return s }},
   thump:{lufs:-24, make() { // A bale takes a car, softly.
     const s = new Strip(1.3)
     bump(s, 0, 76, .5, .3, 620)
@@ -488,28 +498,18 @@ export const foley = {
     bite(0, 1, .19); bite(.5, .32, .14); bite(.86, .26, .13)
     return s
   }},
-  bell:{lufs:-27, reach:60, make() { // Kolla's: dull, two strokes, the pace of a walk.
-    const s = new Strip(1.3)
-    for (const [t, g] of [[0, 1], [.3, .62]] as const) { ring(s, t, [[1240, 1, .55], [2210, .5, .34], [3480, .22, .16], [618, .18, .3]], .4 * g, .001); click(s, t, .1 * g, 3100) }
+  bell:{lufs:-29, reach:60, make() { // Kolla's: wood in wool, two dull strokes at the pace of a walk.
+    // It rang on at 1240 Hz for more than a second, with every press in the round-up.
+    const s = new Strip(.6)
+    for (const [t, g] of [[0, 1], [.3, .62]] as const) { ring(s, t, [[523, 1, .13], [871, .4, .08]], .4 * g, .003); click(s, t, .08 * g, 1500) }
     return s
   }},
   bleat:{lufs:-24, reach:40, varied:true, make:bleat},
-  cheer:{lufs:-27, rise:.35, loop:4, reach:12, make() { // Forty people a little way off. No single voice in it.
+  cheer:{lufs:-27, rise:.35, loop:4, reach:12, make() { // Forty people a little way off clap their hands in mittens. Nobody shouts.
     return air(4, (s, whole) => {
       const draw = dice(404)
-      for (let i = 0; i < 44; i++) {
-        const length = .45 + .3 * (.5 + .5 * draw()), t = (.5 + .5 * draw()) * (whole - length), hz = (i % 3 ? 300 : 165) * (1 + .22 * draw()), lift = 1 + .22 * draw()
-        const mouth = [new Filter(i % 2 ? 720 : 520, 4), new Filter(i % 2 ? 1180 : 1900, 6)], g = .1 + .05 * draw()
-        let phase = 0
-        s.add(t, length, (age, u) => {
-          phase += hz * (1 + (lift - 1) * u) * (1 + .012 * Math.sin(age * 34 + i)) / s.rate
-          phase -= phase | 0
-          const x = 1 - 2 * phase
-          return g * Math.sin(Math.PI * u) ** .7 * (mouth[0].tick(x).band + .6 * mouth[1].tick(x).band)
-        })
-      }
-      rush(s, 0, whole, {from:950, q:.5, gain:.05, env:() => 1})
-      for (let i = 0; i < 46; i++) burst(s, (.5 + .5 * draw()) * (whole - .05), .016, 1250 + 350 * draw(), .3, i, .9)
+      rush(s, 0, whole, {from:420, q:.5, gain:.05, env:() => 1})
+      for (let i = 0; i < 210; i++) burst(s, (.5 + .5 * draw()) * (whole - .06), .022, 720 + 260 * draw(), .16 + .1 * draw(), i, .8)
     })
   }},
   wind:{lufs:-34, rise:.6, room:'none', loop:9, make:() => air(9, (s, whole) => {
@@ -579,10 +579,12 @@ function spark(s:Strip, t:number, step:number, gain:number) {
   ring(s, t + .004, [[midi(note), 1, .34], [midi(note) * 2.76, .3, .14]], gain * .5, .002)
 }
 const signatures = Object.fromEntries((Object.keys(hornSignatures) as HornWho[]).map(who =>
-  ['horn-' + who, {lufs:-22, reach:30, make:() => signature(who)}])) as unknown as Record<`horn-${HornWho}`, Recipe>
+  ['horn-' + who, {lufs:-22, reach:30, make:() => signature(hornSignatures[who])}])) as unknown as Record<`horn-${HornWho}`, Recipe>
+const calls = Object.fromEntries((Object.keys(parts) as DriverId[]).map(who =>
+  ['call-' + who, {lufs:-21, reach:26, make:() => signature(parts[who].horn)}])) as unknown as Record<`call-${DriverId}`, Recipe>
 
 /** Everything that makes a sound. hush makes none: the player quiets the rest. */
-export const recipes:Readonly<Record<Exclude<SceneCueName, 'hush'>, Recipe>> = {...stings, ...ghosts, ...foley, ...signatures}
+export const recipes:Readonly<Record<Exclude<SceneCueName, 'hush'>, Recipe>> = {...stings, ...ghosts, ...foley, ...signatures, ...calls}
 
 // With the faders of a new player (src/profile.ts) the effects leave this much
 // lower than they were made. The levels in the table are what is heard.

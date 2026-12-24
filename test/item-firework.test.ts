@@ -229,7 +229,8 @@ test('both catch-up gates: never the top half; the ride from 250 m back, the roc
   const ride=drawsFor(field(270),0)
   assert.ok(ride.includes('ride'),ride.join())
   assert.ok(!ride.includes('firework'),ride.join())
-  const both=drawsFor(field(340),0)
+  // Ten farm items share the box now, so the rare rocket takes more laps to come up.
+  const both=drawsFor(field(340),0,30)
   assert.ok(both.includes('ride') && both.includes('firework'),both.join())
   // On the run to the line the table deals both to every place but the
   // leader. 500 m behind the leader in sixth of twelve: neither; in eighth,
@@ -473,7 +474,8 @@ test('a held rocket stands in its cup on the car until it is fired',()=>scene((f
   frames(fx,r)
   assert.ok(holder.visible && shell().visible)
   Object.assign(r.items.states[1],{held:null})
-  frames(fx,r)
+  // The empty cup folds away first.
+  frames(fx,r,90)
   assert.ok(!holder.visible)
 }))
 

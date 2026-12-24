@@ -31,7 +31,7 @@
   },
   "s02-open-6": {
     "speaker": "arelia",
-    "text": "Sandur, Sandur, Brekka kallar! Vegurinn bíður!",
+    "text": "Sandur, Sandur, Brekka kallar. Vegurinn bíður!",
     "duration": 3.2659,
     "file": "s02-open-6.mp3"
   },
@@ -85,13 +85,13 @@
   },
   "s03-open-7": {
     "speaker": "mundi",
-    "text": "En í kvöld keppum við! Við Guðni erum númer sjö!",
+    "text": "En í kvöld keppum við. Við Guðni erum númer sjö!",
     "duration": 3.2875,
     "file": "s03-open-7.mp3"
   },
   "s03-open-8": {
     "speaker": "arelia",
-    "text": "Sandur, Sandur, Brekka kallar! Slátturinn er byrjaður!",
+    "text": "Sandur, Sandur, Brekka kallar. Slátturinn er byrjaður!",
     "duration": 3.412,
     "file": "s03-open-8.mp3"
   },
@@ -103,7 +103,7 @@
   },
   "s03-garage-1": {
     "speaker": "brodir",
-    "text": "Sjáðu, Aron! Bíllinn er að vakna!",
+    "text": "Sjáðu, Aron, bíllinn er að vakna!",
     "duration": 1.6921,
     "file": "s03-garage-1.mp3"
   },

@@ -14,9 +14,8 @@ import { runway } from '../src/flight-routes'
 import { ClueBook, clueRoad, clueStops, firstLight, searchLeg, stone } from '../src/ghost-clues'
 import { flightClues, ovalPoint, ovalReveal } from '../src/ghost-oval'
 import { road624 } from '../src/road-624'
-import { RoamDiscoveries, roamFinds } from '../src/roam-discoveries'
 import type { RoamDrive } from '../src/roam-drive'
-import { courtesyStar, makeRoamTreasures } from '../src/roam-treasures'
+import { courtesyStar } from '../src/roam-treasures'
 import { beatsA4 } from '../src/saga-beats-a4'
 import { markSeen, forgetSeen } from '../src/cutscene-seen'
 import { finishRung } from '../src/kappalisti'
@@ -213,24 +212,12 @@ test('a pedal alone reaches the five clues and the camera sees a closed oval aro
 })
 
 
-test('a greeting at the rock earns a Free Roam star on exactly the same clock as the next pickup',()=>{
-  const book=new RoamDiscoveries(()=>({getItem:()=>null,setItem(){}}))
+test('a greeting at the rock tops up the nitro',()=>{
   const car={...stone,recovered:false,nitro:.6} as RoamDrive
-  const items=makeRoamTreasures({ground,root:new Group(),light:'sunset'},roamFinds,book)
-  items.update(0,car)
   courtesyStar(car)
-  assert.equal(book.streak,1)
   assert.equal(car.nitro,.85)
-  const star=roamFinds.find(f=>f.kind==='star')!
-  car.x=star.x;car.z=star.z
-  assert.equal(book.update(19,car),star)
-  assert.equal(book.streak,2)
+  courtesyStar(car)
   assert.equal(car.nitro,1)
-  book.update(20,car)
-  assert.equal(book.streak,2)
-  book.update(.01,car)
-  assert.equal(book.streak,0)
-  assert.equal(book.count,0)
 })
 
 test('one small pedal from the helper finds every clue, returns to the flight and leaves both skip routes open',t=>{

@@ -36,7 +36,8 @@ test('only the road ribbon fades at the moving shadow boundary, without changing
   assert.match(patched, /directionalLightShadow\.shadowIntensity \* \(1\. - smoothstep/)
   assert.match(patched, /vDirectionalShadowCoord\[ i \]\.x/)
   assert.match(patched, /vDirectionalShadowCoord\[ i \]\.y/)
-  assert.match(patched, /spotLightShadow\.shadowIntensity,/)
+  // The headlamps are not Three's any more (lamp-light.ts).
+  assert.doesNotMatch(patched, /spotLightShadow\.shadowIntensity,/)
   settings.quality = 'performance'
   shadows.configure()
   assert.equal(renderer.shadowMap.enabled, false)
@@ -111,7 +112,7 @@ test('the shadow draw discards colour-only maps and protects alpha coverage and 
   }
 })
 
-test('only High filters sun shadows at the road and keeps the original spotlight filter', () => {
+test('only High filters sun shadows at the road, and no spotlight casts any', () => {
   const keys = new Set<string>()
   try {
     for (const quality of ['low', 'medium', 'high'] as const) {
@@ -124,7 +125,7 @@ test('only High filters sun shadows at the road and keeps the original spotlight
       const {fragmentShader} = compile(material)
       keys.add(key)
       assert.equal(material.customProgramCacheKey(), key)
-      assert.match(fragmentShader, /getShadow\( spotShadowMap/)
+      assert.doesNotMatch(fragmentShader, /getShadow\( spotShadowMap/)
       assert.equal(fragmentShader.includes('roadSun( directionalShadowMap'), quality === 'high')
       assert.equal(fragmentShader.includes('getShadow( directionalShadowMap'), quality !== 'high')
       assert.equal(fragmentShader.includes('texelFetch(mapDepth'), quality === 'high')

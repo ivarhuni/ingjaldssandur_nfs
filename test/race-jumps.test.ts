@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Mesh, Raycaster, ShaderLib, Vector3, type WebGLRenderer } from 'three'
 import { flightPrizes } from '../src/flight-prizes'
-import { makeJumpArt } from '../src/race-jump-art'
+import { makeJumpArt, rampDecks } from '../src/race-jump-art'
 import { isAirborne, jumpLip, makeJumpPose, sampleJump } from '../src/race-jumps'
 import { raceStunts } from '../src/race-stunts'
 import { road624 } from '../src/road-624'
@@ -11,7 +11,7 @@ import { racingTracks, tracks } from '../src/tracks'
 test('each launch has one continuous flight, a level touchdown and a short suspension settle', () => {
   const pose = makeJumpPose()
   for (const track of racingTracks) {
-    const {jumps} = raceStunts(track)
+    const jumps = rampDecks(track)
     assert.ok(jumps.length)
     for (const {start,end} of jumps) {
       const span = end-start
@@ -82,7 +82,7 @@ test('one solid lit mesh per ramp carries the full road width and ends at the la
   const pose = makeJumpPose()
   for (const track of racingTracks) {
     const art = makeJumpArt(track)
-    const {jumps} = raceStunts(track)
+    const jumps = rampDecks(track)
     assert.equal(art.children.length,jumps.length)
     for (const [i,{start,end}] of jumps.entries()) {
       const mesh = art.children[i]
@@ -126,7 +126,7 @@ test('only the flight ramp gilds the chevron arm and lip lenses on the five-pin 
     const [pin] = flightPrizes(track)
     assert.equal(lit.children.length,plain.children.length)
     let marked = 0
-    for (const [i,{start,end}] of raceStunts(track).jumps.entries()) {
+    for (const [i,{start,end}] of rampDecks(track).entries()) {
       const mesh = lit.children[i] as Mesh
       const base = (plain.children[i] as Mesh).geometry
       const {silk,position,uv} = mesh.geometry.attributes

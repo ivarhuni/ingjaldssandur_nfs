@@ -209,7 +209,7 @@ export function pitchShift(a: Float32Array, b: Float32Array, rate: number) {
   return {semitones: 12 * o, match}
 }
 // What a pass should do to the pitch, approach to retreat, in semitones.
-export const dopplerSemitones = (speed: number, exaggeration = 1.3) =>
+export const dopplerSemitones = (speed: number, exaggeration = .8) =>
   12 * Math.log2((1 + exaggeration * speed / 343) / (1 - exaggeration * speed / 343))
 
 // The strongest peak in a range, and how far it stands above its surroundings.

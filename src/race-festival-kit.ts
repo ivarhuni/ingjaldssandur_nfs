@@ -1,13 +1,12 @@
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
+import { activeGraphics } from './graphics'
 import { Parts, pivot, type Point } from './story-machinery-parts'
 import type { SkyLight } from './sky'
 import type { Track } from './types'
 import type { RunwayFormation } from './runway-formation'
 import { HallLanterns } from './hall-lanterns'
 import type { GardenPose } from './pinwheel-garden'
-import type { BellPose } from './brekka-bell'
-import type { FarmGulls } from './farm-gulls'
 import type { FarmParade } from './farm-parade'
 import { FordMitten } from './ford-mitten'
 import { WhaleBreach } from './whale-breach'
@@ -35,8 +34,15 @@ export class Craft extends Parts {
     return silk
   }
   puff(hex:number,at:Point,radii:Point,angle=0,sides=10) {
-    return this.add(hex,new T.SphereGeometry(1,sides,Math.ceil(sides*.6))
-      .scale(...radii).rotateZ(angle).translate(...at))
+    const n=activeGraphics().model==='low'?sides:Math.round(sides*1.6)
+    const g=new T.SphereGeometry(1,n,Math.ceil(n*.6)).scale(...radii).rotateZ(angle).translate(...at)
+    // What is large enough is sewn from gores and blown up: the cloth knows
+    // it by where its u starts.
+    if(Math.max(...radii)>1.15){
+      const uv=g.getAttribute('uv')
+      for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)+8)
+    }
+    return this.add(hex,g)
   }
   cut(hex:number,points:[number,number][],z:number,depth=.12,bevel=0) {
     const shape=new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)))
@@ -73,11 +79,14 @@ export class Craft extends Parts {
 // Keep the valley lights, shadows, fog and tone mapping. One shader handles
 // every moving assembly, with no texture fetches, local lights or new passes.
 function fabric(light:SkyLight,clock:T.Uniform<number>,pulse=new T.Uniform(1),sweep?:T.Vector2) {
-  const paint=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,emissive:0xffffff})
+  // Coated cloth under pressure has a sheen of sky, seams and puckers.
+  const full=activeGraphics().shader!=='low'
+  const paint=full ? new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,emissive:0xffffff,metalness:0})
+    : new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,emissive:0xffffff})
   paint.color.multiplyScalar(light==='day'?1.06:light==='aurora'?1.23:1.31)
   paint.emissiveIntensity=light==='aurora'?1:light==='day'?.21:light==='rain'?.57:.66
   paint.userData.castShadow=false
-  paint.customProgramCacheKey=()=>sweep?'harvest-festival-wing':'harvest-festival'
+  paint.customProgramCacheKey=()=>(sweep?'harvest-festival-wing':'harvest-festival')+(full?'-blown':'')
   paint.onBeforeCompile=shader=>{
     shader.uniforms.fairClock=clock
     shader.uniforms.fairPulse=pulse
@@ -87,9 +96,11 @@ function fabric(light:SkyLight,clock:T.Uniform<number>,pulse=new T.Uniform(1),sw
       ${sweep?'uniform vec2 wingSweep;':''}
       attribute vec4 silk;
       varying vec3 vLantern;
+      varying vec2 vGore;
     `+shader.vertexShader.replace('#include <begin_vertex>',/* glsl */`
       #include <begin_vertex>
       vLantern=silk.rgb*fairPulse;
+      vGore=uv;
       ${sweep?/* glsl */`
       if(wingSweep.x!=0.){
         float span=wingSweep.x*position.z;
@@ -104,14 +115,28 @@ function fabric(light:SkyLight,clock:T.Uniform<number>,pulse=new T.Uniform(1),sw
         transformed.y-=silk.w*(fairPulse+.065*sin(fairClock*14.));
       }
     `)
-    shader.fragmentShader='varying vec3 vLantern;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec3 vLantern; varying vec2 vGore;\n'+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>','float roughnessFactor=vGore.x>4. ? .34 : .74;')
+      .replace('#include <normal_fragment_maps>',full?/* glsl */`
+        if(vGore.x>4.){
+          // Eight gores. The seam sits in a groove and draws the cloth into short pleats.
+          float strip=vGore.x*8., wide=fwidth(strip), away=.5-abs(fract(strip)-.5), body=sin(3.1416*vGore.y);
+          float close=1.-smoothstep(.04,.22,wide);
+          float pleat=sin(vGore.y*88.)*exp(-away*9.)*smoothstep(.15,.6,body);
+          float height=close*(-.055*exp(-away*away*420.)+.014*pleat);
+          vec3 px=dFdx(-vViewPosition), py=dFdy(-vViewPosition), r1=cross(py,normal), r2=cross(normal,px);
+          float det=dot(px,r1);
+          normal=normalize(abs(det)*normal-sign(det)*(dFdx(height)*r1+dFdy(height)*r2)+1e-12);
+          diffuseColor.rgb*=1.-.38*close*exp(-away*away*2600.);
+        }
+      `:'#include <normal_fragment_maps>')
       .replace('#include <emissivemap_fragment>',/* glsl */`
         // Tangent rays pass through more dyed paper. Keep a cool highlight
         // along the rim, including on the shadow side of the sculpture.
         float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
         float edge=1.-facing;
         totalEmissiveRadiance*=vLantern*(.23+.77*facing);
-        totalEmissiveRadiance+=edge*edge*(vec3(.021,.034,.051)+.085*diffuseColor.rgb);
+        totalEmissiveRadiance+=edge*edge*(vec3(.021,.034,.051)+.085*diffuseColor.rgb)*${full?'.4':'1.'};
       `)
   }
   return paint
@@ -122,14 +147,12 @@ export class Festival {
   lanterns?:HallLanterns
   whales?:WhaleBreach
   mitten?:FordMitten
-  bells?:(pose:BellPose|undefined,station:number,seconds:number,motion:boolean)=>void
-  gulls?:(distance:number,flight:FarmGulls|undefined,motion:boolean)=>void
   puppets?:(act:FarmParade['act'],seconds?:number)=>void
   garden?:GardenPose
   gustLap=0
   private readonly poses:Array<(seconds:number,distance:number,formation?:RunwayFormation)=>void>=[]
   private readonly clock=new T.Uniform(0)
-  private readonly paint:T.MeshLambertMaterial
+  private readonly paint:T.Material
   constructor(readonly track:Track, readonly light:SkyLight, private ground:(x:number,z:number)=>number) {
     this.root.name='Harvest festival'
     this.paint=fabric(light,this.clock)
@@ -178,10 +201,8 @@ export class Festival {
     })
   }
   update(seconds:number,distance=0,response?:RunwayFormation|HallLanterns|WhaleBreach|FordMitten,pinwheelGust=false,
-    parade?:FarmParade,motion=true,gulls?:FarmGulls,bell?:BellPose,garden?:GardenPose) {
+    parade?:FarmParade,motion=true,garden?:GardenPose) {
     this.garden=garden
-    this.bells?.(bell,distance%this.track.length,seconds,motion)
-    this.gulls?.(distance%this.track.length,gulls,motion)
     this.puppets?.(parade?.act??0,motion?parade?.elapsed:undefined)
     this.clock.value=seconds
     this.lanterns=response instanceof HallLanterns ? response : undefined

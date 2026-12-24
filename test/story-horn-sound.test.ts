@@ -3,19 +3,21 @@ import test from 'node:test'
 import { Soundtrack } from '../src/audio'
 import { kWeighting } from '../src/loudness'
 import type { HornVoice } from '../src/story-horn'
+import { drawStrip, stripRate } from '../src/strip-bank'
+import { valleyStrips, type ValleyClip } from '../src/valley-strips'
 
-// Renders the chime on the cue bus and horns on the dry effects path with the
-// same envelopes Studio.note (a pluck) and Studio.hold (a held tone) apply,
-// then meters them: momentary loudness (BS.1770, 400 ms) and how long the
+// Renders the chime on the cue bus and horns on the dry effects path: tones with
+// the same envelopes Studio.note (a pluck) and Studio.hold (a held tone) apply,
+// horns from the strips themselves, then meters them: momentary loudness (BS.1770, 400 ms) and how long the
 // sound stays within 6 dB of its loudest 10 ms. The naive waves here carry
 // more upper harmonics than Web Audio's band-limited oscillators, so square
 // and sawtooth horns read up to about 2 LU louder than they render; the
 // horns rendered through the real mixer sit within 0.2 LU of the chime.
 const rate=48000
-type Part={held:boolean,at:number,voice:string,pitch:number,length:number,gain:number,attack:number,
+type Part={strip?:Float32Array,held:boolean,at:number,voice:string,pitch:number,length:number,gain:number,attack:number,
   release:number,endPitch?:number,glide?:number}
 function record(play:(audio:Soundtrack)=>void) {
-  const parts:Part[]=[],sfx={},cues={}
+  const parts:Part[]=[],sfx={},cues={},names=Object.keys(valleyStrips)
   const audio=new Soundtrack()
   audio.mode('race')
   Object.assign(audio,{master:1,sfx:1,studio:{ctx:{currentTime:0},sfx,cues,
@@ -29,7 +31,12 @@ function record(play:(audio:Soundtrack)=>void) {
       release=.06,endPitch?:number) {
       assert.equal(out,sfx)
       parts.push({held:true,at,voice,pitch,length,gain,attack,release,endPitch,glide:length})
-    }}})
+    },
+    valley:{play(out:unknown,at:number,name:ValleyClip,gain=1) {
+      assert.equal(out,sfx)
+      const {left,right}=drawStrip(valleyStrips[name],1+names.indexOf(name)*6007)
+      parts.push({strip:left.map((v,i)=>(v+right[i])/2),held:true,at,voice:name,pitch:0,length:left.length/stripRate,gain,attack:0,release:0})
+    }}}})
   play(audio)
   assert.ok(parts.length)
   return parts
@@ -44,6 +51,10 @@ function wave(voice:string,phase:number) {
 function render(parts:Part[]) {
   const x=new Float32Array(rate*1.5)
   for(const q of parts) {
+    if(q.strip) {
+      for(let i=Math.round(q.at*rate);i<Math.min(x.length,(q.at+q.length)*rate);i++) x[i]+=q.gain*q.strip[Math.floor((i/rate-q.at)*stripRate)]
+      continue
+    }
     let phase=0
     for(let i=Math.round(q.at*rate);i<Math.min(x.length,(q.at+q.length+q.release)*rate);i++) {
       const t=i/rate-q.at
@@ -82,12 +93,16 @@ function meter(x:Float32Array) {
   return {lufs:-.691+10*Math.log10(2*loudest),held:frames.filter(e=>e>=peak/4).length/100}
 }
 
-test('every Kvitta voice is about as loud as the chime, and a horn is held, not plucked',()=>{
+// The chime of a success was made 6 LU softer on 23 December 2026 (the owner heard a siren). A horn is his own
+// press and keeps the loudness the two shared before.
+const honk=-19
+test('every Kvitta voice is about as loud as the others, louder than the chime, and a horn is held, not plucked',()=>{
   const chime=meter(render(record(audio=>audio.chime(784))))
   const voices:HornVoice[]=['car','tractor','rover','bike','aircraft','radio','bleat']
   for(const voice of voices) {
     const {lufs,held}=meter(render(record(audio=>audio.horn(voice))))
-    assert.ok(Math.abs(lufs-chime.lufs)<=2.5,voice+' '+lufs.toFixed(1)+' LUFS against the chime '+chime.lufs.toFixed(1))
+    assert.ok(Math.abs(lufs-honk)<=2.5,voice+' '+lufs.toFixed(1)+' LUFS')
+    assert.ok(lufs>chime.lufs+2,voice+' '+lufs.toFixed(1)+' LUFS against the chime '+chime.lufs.toFixed(1))
     // A honk sounds for a quarter second or more, beeps included.
     if(voice!=='radio' && voice!=='bleat')assert.ok(held>=.25,voice+' held '+held+' s')
   }

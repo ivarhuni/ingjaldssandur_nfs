@@ -29,7 +29,7 @@ import { makeVehicle } from './vehicle'
 
 const smooth=T.MathUtils.smoothstep,clamp=T.MathUtils.clamp
 const follow:Line={t:.05,cue:'s10-mid-4',who:'arelia',via:'radio',is:'Eltu græna borðann, Aron. Hann sýnir þér veginn.',en:'Follow the green ribbon, Aron. It shows you the road.',hold:3.6}
-const light:Line={t:.05,cue:'s10-mid-5',who:'sigurvins',via:'radio',is:'Brúin logar! Tíunda ljósið!',en:'The bridge is lit! The tenth light!',hold:2}
+const light:Line={t:.05,cue:'s10-mid-5',who:'sigurvins',via:'radio',is:'Brúin lýsir! Tíunda ljósið!',en:'The bridge is lit! The tenth light!',hold:2}
 
 // Speeds are in metres per second. The pass is slowest at the switchbacks.
 // Record the steering, lateral placement and lift on each approach once.

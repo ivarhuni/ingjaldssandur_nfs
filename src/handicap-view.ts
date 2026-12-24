@@ -32,7 +32,7 @@ export function handicapBadge(step: Handicap = 0) {
 
 // Said once under a boosted result, so a missing record is no surprise.
 export const handicapNote = () => '<p class="wind-note">' + svg(Wind) + '<span>' +
-  tr('No records or ghosts are saved with a tailwind.', 'Með meðbyr vistast hvorki met né draugar.') + '</span></p>'
+  tr('No records or ghosts are saved with a tailwind.', 'Í meðbyr vistast hvorki met né draugar.') + '</span></p>'
 
 // Change a mounted control and the stat card beside it without rebuilding
 // them, so the new star pops and the bars grow from where they stood.

@@ -316,6 +316,7 @@ class Flock implements StoryGame {
   private pressed=0
   private flourish=false
   private flowerChime=false
+  private asked=false
   private previousSteer=0
   private hand=centres[0]
   private readonly needed:number
@@ -386,6 +387,7 @@ class Flock implements StoryGame {
       this.phase=0
       this.flourish=call?.flower??open
       this.flowerChime=!!call?.flower
+      this.asked=!!call
       if(call)this.pressed=1
     }
     const target=centres[this.active<0?this.selected:this.active]
@@ -394,13 +396,13 @@ class Flock implements StoryGame {
     if(this.feeding&&input.pointer&&abs(input.pointer.x-target)<106&&abs(input.pointer.y-213)<81)this.flourish=true
     const previous=this.phase
     this.phase+=dt*(1+this.pressed*.68+(this.flourish?.22:0))/(this.feeding?.78:1.11)
-    if(this.flowerChime&&previous<.38&&this.phase>=.38)this.note=2+2*this.active
+    if(this.flowerChime&&previous<.38&&this.phase>=.38)this.note=2
     if(this.phase>=1){
       const i=this.active
       this.landed[i]=this.elapsed
       if(!this.feeding&&this.flourish)this.flowers[i]|=1<<this.count[i]
       if(++this.count[i]===this.needed)this.score++
-      else this.note=this.score*2+this.count[i]-1
+      else if(this.feeding||this.asked&&!this.flowerChime)this.note=2
       this.selected=this.next(this.selected)
       if(feed){feed.line.shift();feed.selected=this.selected}
       this.active=-1
@@ -584,8 +586,8 @@ class SnowRide implements StoryGame {
     // still starts the next jump automatically after landing.
     if(input.tap||input.held)this.running=true
     if(!this.running)return
-    this.phase+=dt*(1+.82*this.kick+.2*this.lean)/1.58
-    if(before<.5&&this.phase>=.5)this.note=this.score
+    // A higher gate is a longer jump. The landing is the one sound of it.
+    this.phase+=dt*(1+.82*this.kick+.2*this.lean)*82/heights[this.score]
     if(caught){
       this.stars[this.score]=true
       this.caught={...target,phase:before}

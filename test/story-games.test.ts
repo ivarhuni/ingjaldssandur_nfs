@@ -204,7 +204,6 @@ test('every real chapter parks once, keeps the voice cue and saves the page befo
       assert.equal(make().game,undefined,'reloading after the cheer cannot repeat the page')
       assert.equal(storyVoiceId(story),id+'-drive-'+(step+1))
       assert.equal(story.spark,0)
-      assert.equal(story.haste,false,'an old gate cannot boost the next drive')
     }
     assert.equal(pages,1,id)
     assert.equal(story.phase,'outro',id)
@@ -221,5 +220,33 @@ test('old saves resume their drive and misplaced page markers are ignored',()=>{
     assert.equal(play.game,undefined)
     assert.equal(play.step,active.step)
     assert.equal(play.target,active.target)
+  }
+})
+
+test('a pedal held since the drive plays the page after one second, alone or carried by one seat of two',()=>{
+  const still={steer:0,throttle:0,brake:0,clutch:0,boost:false,handbrake:false,
+    item:false,shiftUp:false,shiftDown:false,reset:false}
+  for(const carried of [{releasePedal:true},{releasePedal:false,carriedPedal:[{seat:'driver',player:'P1'} as const]}]) {
+    const page=new StoryPage('sheep',true)
+    for(let i=0;i<58;i++)page.update(1/60,{...still,...carried})
+    assert.equal(page.active,false,'he sees the page first')
+    for(let i=0;i<60*8 && !page.play.score;i++)page.update(1/60,{...still,...carried})
+    assert.equal(page.play.score,1)
+  }
+})
+
+test('every point of a page sounds the same note, whatever the score',()=>{
+  const still={steer:0,throttle:1,brake:0,clutch:0,boost:false,handbrake:false,
+    item:false,shiftUp:false,shiftDown:false,reset:false}
+  for(const id of ['rubbish','feed','snowmobile','rally'] as const) {
+    const heard:number[]=[]
+    const page=new StoryPage(id,true,hz=>heard.push(hz))
+    for(let i=0;i<60*90 && !page.won;i++)page.update(1/60,still)
+    assert.ok(page.won,id)
+    // Three handfuls to each of three sheep; a landing at each of five gates.
+    assert.equal(heard.length,id==='feed'?9:page.play.total,id)
+    if(id==='rally')assert.ok(new Set(heard.slice(0,3)).size===1 && heard[3]>heard[0],heard.join())
+    else if(id==='feed')assert.equal(new Set(heard).size,2,'a handful, and a full rack: '+heard.join())
+    else assert.equal(new Set(heard).size,1,id+': '+heard.join())
   }
 })

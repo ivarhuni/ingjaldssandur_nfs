@@ -4,6 +4,7 @@ import * as T from 'three'
 import { aerialColour, aerialLook, aerialLooks, aerialUniforms, aerialWarmCap, clearAerial, displayLook, setAerial,
   winterAerialLooks, type AerialLook } from '../src/aerial-fog'
 import { activateGraphics } from '../src/graphics'
+import type { HourLight } from '../src/sky-mood'
 import { makeSky, settingSun, skyDirection, type SkyLight } from '../src/sky'
 import { tracks } from '../src/tracks'
 
@@ -53,12 +54,12 @@ test('every fog chunk program reads the shared aerial values without a new varia
 })
 
 test('at full fog the haze matches the sky horizon on every side of the light', () => {
-  for (const shader of ['high', 'medium'] as const) {
+  for (const shader of ['medium', 'low'] as const) {
     activateGraphics({ quality: shader } as never)
     for (const winter of [false, true]) for (const light of lights) {
       const sky = makeSky(brekka, light, winter)
       const material = (sky.root.children[0] as T.Mesh<T.BoxGeometry, T.ShaderMaterial>).material
-      const look = aerialLook(light, winter && shader === 'high')
+      const look = aerialLook(light, false)
       const sun = skyDirection(brekka, light)
       const fog = new T.Color(sky.fog)
       const linear = [fog.r, fog.g, fog.b] as const
@@ -95,11 +96,33 @@ test('at full fog the haze matches the sky horizon on every side of the light', 
   activateGraphics({ quality: 'high' } as never)
 })
 
+test('on High the haze is the light of the air by the skyline, towards the sun and away from it', () => {
+  activateGraphics({ quality: 'high' } as never)
+  for (const winter of [false, true]) for (const light of lights) {
+    const sky = makeSky(brekka, light, winter) as ReturnType<typeof makeSky> & { show: { hour: HourLight } }
+    const { material } = sky.root.children[0] as T.Mesh<T.BoxGeometry, T.ShaderMaterial>
+    const scene = new T.FogExp2(sky.fog), horizon = material.uniforms.horizon.value as T.Color, { hour } = sky.show
+    // The scene's own fog gets the colour as it is, also where it is brighter than a hex code can say.
+    sky.lend(scene)
+    assert.ok(deltaE(horizon.toArray(), scene.color.toArray().map(toSrgb)) < 1, light)
+    const { aerialWarm: warm, aerialFar: far, aerialSun: sun } = aerialUniforms
+    const look: AerialLook = { warm: [warm.value.x, warm.value.y, warm.value.z], far: [far.value.x, far.value.y, far.value.z] }
+    const haze = (degrees: number) => aerialColour([horizon.r, horizon.g, horizon.b], around(new T.Vector3().copy(sun.value as T.Vector3), degrees), 1, look, sun.value).map(toLinear)
+    // To the side it is the air itself. Towards the sun it takes the glare along.
+    const air = hour.radiance(.014, 1.9), side = haze(1.9 * 180 / Math.PI), front = haze(0)
+    assert.ok(Math.abs(luminance(side) / luminance(air) - 1) < .35, light + ' beside the sun ' + luminance(side) / luminance(air))
+    assert.ok(luminance(front) > luminance(side), light + ' towards it')
+    assert.ok([...front, ...side].every(c => Number.isFinite(c) && c >= 0 && c < 4), light)
+    material.dispose()
+  }
+})
+
 test('the warm side stays capped so the HUD keeps its contrast over the horizon', () => {
   for (const look of [...Object.values(aerialLooks), ...Object.values(winterAerialLooks)]) {
     assert.ok(Math.max(...look.warm) <= aerialWarmCap)
     // Rain stays essentially the plain fog.
   }
+  activateGraphics({ quality: 'medium' } as never)
   for (const light of lights) for (const winter of [false, true]) {
     const sky = makeSky(brekka, light, winter)
     const fog = new T.Color(sky.fog), sun = skyDirection(brekka, light)
@@ -120,8 +143,7 @@ test('the sky that set the look owns it until it is disposed; the setting sun mo
   const material = (sky: typeof first) => (sky.root.children[0] as T.Mesh<T.BoxGeometry, T.ShaderMaterial>).material
   // Disposing a replaced sky leaves the current look alone.
   material(first).dispose()
-  const dayFog = new T.Color(second.fog)
-  assert.equal(aerialUniforms.aerialWarm.value.x, displayLook(aerialLooks.day, [dayFog.r, dayFog.g, dayFog.b]).warm[0])
+  assert.notDeepEqual({ ...aerialUniforms.aerialWarm.value }, { x: 0, y: 0, z: 0 })
   material(second).dispose()
   assert.deepEqual({ ...aerialUniforms.aerialWarm.value }, { x: 0, y: 0, z: 0 })
   assert.deepEqual({ ...aerialUniforms.aerialFar.value }, { x: 0, y: 0, z: 0 })

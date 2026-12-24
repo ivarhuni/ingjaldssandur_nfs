@@ -77,6 +77,27 @@ const applyKey = /* glsl */`
     #endif
 `
 
+// The hooks valleys have put on materials, and what was there before. A paint
+// every scene shares, like the race weapons' coat, may still wear the last one.
+type Hook = T.Material['onBeforeCompile']
+type Key = T.Material['customProgramCacheKey']
+const hooks = new WeakMap<Hook, {owner: object, compile: Hook, naming: Key, key: string}>()
+// Undressed while the driver was still linking them: their old programs are in
+// the way of the next ones, but cannot go yet.
+const stale = new WeakSet<T.Material>()
+
+/** Take a valley's light off a paint that goes on without it. With polled, its program is still being linked and must stay. */
+export function undress(material: T.Material, polled = false, owner?: object) {
+  const worn = hooks.get(material.onBeforeCompile)
+  if (!worn || (owner && worn.owner !== owner)) return
+  material.onBeforeCompile = worn.compile
+  material.customProgramCacheKey = worn.naming
+  // A compiled program keeps the uniforms, and the maps, it was compiled with.
+  if (polled) stale.add(material)
+  else material.dispose()
+  material.needsUpdate = true
+}
+
 export function valleyLight(track: Track, light: SkyLight, clouds?: CloudDeck) {
   if (light !== 'day' && light !== 'sunset') return
   const sun = skyDirection(track,light)
@@ -94,11 +115,12 @@ export function valleyLight(track: Track, light: SkyLight, clouds?: CloudDeck) {
   const uniforms = {
     valleyCeiling: {value:map},
     valleyFrame: {value:new T.Vector4(u,v,.5 + x*u + z*v,.5 - x*v + z*u)},
-    ...(clouds && {mistOrigin:{value:new T.Vector2(x,z)}, ...cloudProjection(clouds, sun, track.at(0).position)}),
+    ...(clouds && {mistOrigin:{value:new T.Vector2(x,z)}, ...cloudProjection(clouds)}),
   }
   const installed = new WeakSet<T.Material>()
   function fit(material: T.Material) {
-    if (installed.has(material)) return
+    const worn = hooks.get(material.onBeforeCompile)
+    if (installed.has(material) && (!worn || worn.owner === uniforms)) return
     if (material instanceof T.ShaderMaterial && material.uniforms.valleyCeiling) {
       Object.assign(material.uniforms, uniforms)
       material.defines.VALLEY_LIGHT = 1
@@ -106,7 +128,9 @@ export function valleyLight(track: Track, light: SkyLight, clouds?: CloudDeck) {
     } else if (material instanceof T.MeshStandardMaterial || material instanceof T.MeshLambertMaterial) {
       // The road hook has already expanded the light chunk to feather the
       // near shadow edge. All other finishes retain Three's ordinary include.
-      const compile = material.onBeforeCompile, key = material.customProgramCacheKey()
+      const { compile, naming, key } = worn ?? { compile: material.onBeforeCompile, naming: material.customProgramCacheKey, key: material.customProgramCacheKey() }
+      // Its compiled program keeps the uniforms it was compiled with.
+      if (worn || stale.delete(material)) material.dispose()
       material.customProgramCacheKey = () => key + (clouds ? '-cloud-light-valley-sun' : '-valley-sun')
       material.onBeforeCompile = function(shader,renderer) {
         compile.call(this,shader,renderer)
@@ -116,13 +140,18 @@ export function valleyLight(track: Track, light: SkyLight, clouds?: CloudDeck) {
           .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin)
           .replace(directional,applyKey)
       }
+      hooks.set(material.onBeforeCompile, { owner: uniforms, compile, naming, key })
     } else return
     installed.add(material)
     material.needsUpdate = true
   }
-  // A car that comes back for another race has left its shader hooks behind.
-  function forget(materials: Iterable<T.Material>) {
-    for (const material of materials) installed.delete(material)
+  // What a race takes along when it leaves. A car that comes back for another
+  // has been put back as it was built; a paint all scenes share is put back here.
+  function forget(materials: Iterable<T.Material>, polled = false) {
+    for (const material of materials) {
+      installed.delete(material)
+      undress(material, polled, uniforms)
+    }
   }
   return { uniforms, fit, forget }
 }

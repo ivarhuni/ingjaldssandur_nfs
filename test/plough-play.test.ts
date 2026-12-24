@@ -237,7 +237,27 @@ test('snow skittles stand on the road after the small drift and topple when hit'
   assert.ok(play.toppled>=1,`toppled ${play.toppled}`)
 })
 
-test('the HUD shows drifts, lamps, Bettý and the pedal as pictures, never digits',t=>{
+test('W alone, from the first second, comes to the end by itself',()=>{
+  for(const hz of [30,60]) {
+    const play=new PloughPlay(massey,makeTune(massey),memory())
+    let f=0
+    for(;f<hz*170 && !play.finished;f++)play.update(1/hz,{...idle,throttle:1})
+    assert.ok(play.finished,'not over after 170 s')
+    assert.ok(play.arrival>=ploughOutro.end)
+    assert.equal(play.answered,true)
+  }
+})
+
+test('with no key at all the tractor sets off by itself after twenty seconds and the lights come on',()=>{
+  const play=new PloughPlay(massey,makeTune(massey),memory())
+  for(let f=0;f<30*19;f++)play.update(1/30,idle)
+  assert.equal(play.run.speed,0)
+  for(let f=0;f<30*300 && !play.finished;f++)play.update(1/30,idle)
+  assert.ok(play.finished)
+  assert.ok(play.drifts.every(d=>d.gone))
+})
+
+test('the HUD shows the drifts, Bettý and one key, and nothing else',t=>{
   const previous=isIcelandic()?'is':'en'
   t.after(()=>setLanguage(previous))
   for(const lang of ['is','en'] as const) {
@@ -245,37 +265,34 @@ test('the HUD shows drifts, lamps, Bettý and the pedal as pictures, never digit
     const body=miniDocument(t)
     const play=new PloughPlay(massey,makeTune(massey),memory())
     const ctx={hud:body,hint:(key:string)=>key==='boost'?'B':key==='reset'?'R':'W'} as unknown as FieldContext
-    const panel=ploughPanel(ctx,play,()=>'Enter',()=>play.advance())
+    const panel=ploughPanel(ctx,play)
     const seen=new Set<string>()
     let sawCall=false,sawOne=false
+    assert.ok(body.classList.contains('plough-calm'))
     for(let f=0;f<60*400 && play.phase!=='done';f++) {
-      const press=play.phase==='outro' && f%60===0
-      play.update(1/60,{...idle,...(play.phase==='drive'?afi(play):{}),item:press})
+      play.update(1/60,{...idle,...(play.phase==='drive'?afi(play):{})})
       if(f%6)continue
-      panel.update(.1)
+      panel.update()
       const shown=shownText(body)
       for(const text of shown)seen.add(text)
       if(play.line?.id==='b1')sawCall||=shown.includes(play.line.text)
-      // Kvitta's label says what a press does: answer the call, then the horn.
-      if(play.phase==='drive')assert.match(body.querySelector('.story-speed span')!.textContent!,
-        play.calling?/Answer|Svara/:/Horn|Flauta/)
-      // The pictured Kvitta button shows the handset, and rings, while she calls.
-      assert.equal(body.querySelector('.story-kvitta')!.hasAttribute('data-radio'),play.calling)
-      assert.equal(body.querySelector('.plough-run')!.hasAttribute('data-calling'),play.calling)
+      // One key, always the same, and none once the tractor finds its own way in.
+      if(play.phase==='drive')assert.equal(body.querySelector('.story-command kbd')!.textContent,play.arriving?'':'W')
       if(play.drifts.length-play.gone===1) {
         sawOne=true
         assert.equal(body.querySelector('[data-left]')!.textContent,lang==='is'?'1 skafl eftir':'1 drift left')
       }
-      assert.equal(body.querySelectorAll('[data-pins] i.got').length,play.toppled)
       assert.equal(body.querySelectorAll('[data-track] i').length,10)
-      assert.equal(body.querySelectorAll('[data-track] i.gold').length,play.gold)
-      assert.equal(body.querySelectorAll('[data-lamps] i.got').length,play.lit)
+      assert.equal(body.querySelectorAll('[data-track] i.past').length,play.gone)
+      assert.equal(body.querySelector('button'),null)
     }
+    assert.equal(play.phase,'done')
     assert.ok(sawCall,'Bettý’s call shows as a caption')
     assert.ok(sawOne,'the card reached its last drift')
     assert.ok(seen.size>8)
     assert.deepEqual(digitsIn([...seen]),[],lang)
     panel.dispose()
+    assert.ok(!body.classList.contains('plough-calm'))
   }
 })
 
@@ -369,7 +386,7 @@ test('the mission plays end to end: bursts thump, lamps chime, Bettý waits for 
   assert.ok(church.visible)
   assert.equal(cleared,roadRows*snowRow,'the whole road part is ploughed')
   assert.equal(sounds.filter(s=>s.startsWith('impact')).length,15+5,'every bite and burst thumps')
-  assert.ok(sounds.filter(s=>s.startsWith('chime')).length>=19+8)
+  assert.equal(sounds.filter(s=>s.startsWith('chime')).length,19+8,'one note for every lamp and eight for the yard, no other')
   assert.ok(sounds.includes('town topple'))
   field.dispose()
 })

@@ -1,39 +1,59 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cars, makeTune } from '../src/cars'
 import type { FieldContext } from '../src/field'
 import { setLanguage } from '../src/i18n'
+import { road624 } from '../src/road-624'
 import { shepherdPanel } from '../src/shepherd-panel'
-import { flockSize, ShepherdPlay } from '../src/shepherd-play'
+import { partCount, ShepherdPlay } from '../src/shepherd-play'
+import { terrainFor } from '../src/terrain-height'
 import type { Drive } from '../src/types'
 import { miniDocument, shownText } from './mini-dom'
 import { digitsIn } from './visible-text'
 
-const throttle:Drive={steer:0,throttle:1,brake:0,handbrake:false,reset:false,
-  clutch:0,boost:false,shiftUp:false,shiftDown:false}
+const gas: Drive = { steer: 0, throttle: 1, brake: 0, handbrake: false, reset: false, clutch: 0, boost: false, shiftUp: false, shiftDown: false }
 
-test('the drone round-up shows flocks, sheep home, distance, height and speed without a digit',t=>{
-  for(const lang of ['is','en'] as const) {
+test('the strip of the round-up shows the way home without a digit', t => {
+  for (const lang of ['is', 'en'] as const) {
     setLanguage(lang)
-    const body=miniDocument(t)
-    const ctx={hud:body,hint:(key:string)=>key==='item'?'V':'W'} as unknown as FieldContext
-    const play=new ShepherdPlay(false,{getItem:()=>null,setItem:()=>{}})
-    const panel=shepherdPanel(ctx,play,()=>{},()=>'Enter')
-    const seen=new Set<string>(),home=new Set<number>(),rungs=new Set<number>()
-    const look=()=>{
-      panel.update()
-      for(const text of shownText(body))seen.add(text)
-      home.add(body.querySelectorAll('[data-safe] i.got').length)
-      rungs.add(body.querySelectorAll('[data-high] i.got').length)
-    }
+    const body = miniDocument(t), ctx = { hud: body, hint: (key: string) => key === 'item' ? 'V' : 'W' } as unknown as FieldContext
+    const play = new ShepherdPlay(false, terrainFor(road624), cars[0], makeTune(cars[0]), { getItem: () => null, setItem: () => {} }), panel = shepherdPanel(ctx, play)
+    const seen = new Set<string>(), past = new Set<number>()
+    const look = () => { panel.update(.1); for (const text of shownText(body)) seen.add(text); past.add(body.querySelectorAll('.flock-way i.past').length) }
     look()
-    play.advance()
-    for(let i=0;i<1200 && play.phase==='drive';i++){look();play.update(.1,throttle)}
-    assert.equal(play.phase,'outro')
-    look()
-    assert.ok(home.has(flockSize),'all nine dots light')
-    assert.ok(rungs.size>=2,'the height rungs move')
-    assert.ok(seen.has(lang==='is'?'Hópur':'Flock'))
-    assert.deepEqual(digitsIn([...seen]),[],lang)
+    for (let part = 1; part <= partCount; part++) { play.skipTo(part); for (let i = 0; i < 160; i++) { play.update(.1, gas); if (i % 8 === 0) look() } }
+    assert.ok(past.has(partCount - 1), 'the marks light one after the other')
+    assert.ok(seen.has(lang === 'is' ? 'Finndu kindurnar' : 'Find the sheep'))
+    assert.ok(seen.has(lang === 'is' ? 'Heim í réttina' : 'Home to the fold'))
+    assert.deepEqual(digitsIn([...seen]), [], lang)
     panel.dispose()
   }
+})
+
+test('a film hides the strip at once, and the dog has its sign only when two play', t => {
+  const body = miniDocument(t), ctx = { hud: body } as unknown as FieldContext
+  const play = new ShepherdPlay(false, terrainFor(road624), cars[0], makeTune(cars[0]), { getItem: () => null, setItem: () => {} }), panel = shepherdPanel(ctx, play)
+  const board = body.querySelector('.shepherd-hud')!, sign = body.querySelector('.flock-second')!
+  panel.update(.1)
+  assert.equal(board.dataset.mood, 'film')
+  play.skipTo(2)
+  play.film = undefined
+  panel.update(.1)
+  assert.equal(board.dataset.mood, 'drive')
+  assert.equal(sign.hidden, true)
+  play.pair = true
+  panel.update(.1)
+  assert.equal(sign.hidden, false)
+  play.dog.mood = 'led'
+  panel.update(.1)
+  assert.equal(sign.hidden, true)
+  play.dog.mood = 'heel'
+  for (let i = 0; i < 50; i++) panel.update(.1)
+  assert.equal(sign.hidden, true)
+  for (let i = 0; i < 12; i++) panel.update(.1)
+  assert.equal(sign.hidden, false)
+  play.film = { name: 'bus', t: 0, long: 4.6 }
+  panel.update(.1)
+  assert.equal(board.dataset.mood, 'film')
+  panel.dispose()
 })

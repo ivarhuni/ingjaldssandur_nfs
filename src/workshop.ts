@@ -471,7 +471,7 @@ function trusses(w:Elevation) {
 
 function storedTractor(group:T.Group) {
   const kit=new FarmKit(()=>0,'day')
-  parkedTractor(kit.world.at(-3.45,0,-6.364,.716))
+  parkedTractor(kit.world.at(-3.45,0,-6.364,.716),true)
   const storage=kit.finish()
   storage.rotation.y=rotation
   storage.name='Hlaða · Massey Ferguson'

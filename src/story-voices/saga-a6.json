@@ -85,7 +85,7 @@
   },
   "s09-open-5": {
     "speaker": "gummi",
-    "text": "Brekka, Brekka, Kappalistinn kallar!",
+    "text": "Brekka, Brekka, Kappalistinn kallar.",
     "duration": 2.118,
     "file": "s09-open-5.mp3"
   },
@@ -97,7 +97,7 @@
   },
   "s09-open-7": {
     "speaker": "arelia",
-    "text": "Sandur, Sandur, Brekka kallar! Aron Máni ræður!",
+    "text": "Sandur, Sandur, Brekka kallar. Aron Máni ræður!",
     "duration": 3.1883,
     "file": "s09-open-7.mp3"
   },
@@ -133,7 +133,7 @@
   },
   "s09-end-1": {
     "speaker": "betty",
-    "text": "Nú sé ég ljós! Öll ljósin!",
+    "text": "Nú sé ég ljós. Öll ljósin!",
     "duration": 2.2307,
     "file": "s09-end-1.mp3"
   },

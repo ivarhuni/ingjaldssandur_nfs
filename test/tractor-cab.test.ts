@@ -143,7 +143,6 @@ test('the retro paint lives on the original red material beneath the rain, valle
     setRenderTarget(){},render(){}
   } as unknown as T.WebGLRenderer
   const probe = valleyReflections(renderer,new T.Group(),road624,'rain')
-  const grain = new T.Texture()
   for (const {id} of cabs) {
     const car = cars.find(c => c.id === id)!
     const model = makeTractor(car,makeTune(car))
@@ -153,17 +152,16 @@ test('the retro paint lives on the original red material beneath the rain, valle
     assert.equal(mesh.material.map?.name,id==='massey-super'?undefined:'Worn enamel')
     probe.apply(model.root)
     applyRainFinish(model.root)
-    fitRoadDust(model,road624,grain,true)
+    fitRoadDust(model,road624,true,false,'rain')
     const shader = {...T.ShaderLib.standard,uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0]
     mesh.material.onBeforeCompile(shader,renderer)
-    for (const key of ['paintedSky','ridgeAngles','packLamp','beadMap','dustGrain']) assert.ok(shader.uniforms[key],key)
+    for (const key of ['paintedSky','ridgeAngles','packLamp','beadMap','grimeTile']) assert.ok(shader.uniforms[key],key)
     if (id==='massey-super') assert.equal(shader.uniforms.wearProfile,undefined)
     else {
       assert.ok(shader.uniforms.wearProfile)
       assert.match(shader.fragmentShader,/float weathering=/)
-      assert.ok(shader.fragmentShader.indexOf('float weathering=') < shader.fragmentShader.indexOf('if (dustAmount > 0.)'))
+      assert.ok(shader.fragmentShader.indexOf('float weathering=') < shader.fragmentShader.indexOf('grimeColour * (sun + sky)'))
     }
   }
   probe.dispose()
-  grain.dispose()
 })

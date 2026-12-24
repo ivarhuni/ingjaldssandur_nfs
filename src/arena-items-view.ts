@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { ItemBlasts } from './item-blasts'
 import { ItemPalette, blastSizes, exposedSeat, itemName, type ItemKind } from './item-core'
-import { build, createItemBatch, enamel, type ItemModel, type ModelKind } from './item-models'
-import { powerIcon, showReel, type Slot } from './hud-item-art'
+import { build, coated, createItemBatch, enamel, type ItemModel, type ModelKind } from './item-models'
+import { drawnIcon, showReel, type Slot } from './hud-item-art'
 import { revealTime } from './item-reveal'
 import { poseAt } from './reaction-pose'
 import { deltaE, tapeYellow, type PropDeclaration } from './arena-signal'
@@ -61,7 +61,7 @@ const deckArt:Readonly<Partial<Record<ItemKind,string>>> = {
     <circle cx="50" cy="50" r="27" stroke="#ff4fb0"/></g>
     <circle cx="50" cy="50" r="14" fill="#50dfff" stroke="${ink}" stroke-width="5"/>`),
 }
-const icon = (kind:ItemKind) => arenaIcon(deckArt[kind] ?? powerIcon(kind as Slot))
+const icon = (kind:ItemKind) => arenaIcon(deckArt[kind] ?? drawnIcon(kind as Slot))
 // The slot with no prize while something homes on the player.
 const warnIcon = svg(`<circle cx="50" cy="50" r="40" fill="#ff4fb0" stroke="${ink}" stroke-width="6"/>
   <path d="M50 22v34" stroke="#fff" stroke-width="13" stroke-linecap="round"/><circle cx="50" cy="75" r="7.5" fill="#fff"/>`)
@@ -315,8 +315,6 @@ export class ArenaItemsView {
       this.drawn=e.id
       const size=blastSizes[e.kind]?.size ?? 'M'
       this.blasts.blast(e.id,size,e.kind,e.x,.6+this.deck(e.x,e.z),e.z,Math.max(1.5,e.radius),'arena',false,Math.max(0,this.round.time-e.at))
-      // The town's own comic word (K10) names every boom, in its caps.
-      this.blasts.hideWord(e.id,0)
     }
     this.blasts.update(time,undefined,motion)
     for(const seat of this.seats) if((this.items.deck.states[seat.seat]?.warning ?? 0)>0) seat.warnUntil=this.round.time+warningHold
@@ -512,7 +510,7 @@ export class ArenaItemsView {
       if(!(node instanceof T.Mesh)) return
       resources.add(node.geometry)
       for(const material of [node.material].flat() as T.Material[]) {
-        if(material===enamel) continue
+        if(material===enamel || material===coated) continue
         resources.add(material)
         Object.values(material).forEach(texture)
         if(material instanceof T.ShaderMaterial) Object.values(material.uniforms).forEach(u=>texture(u.value))

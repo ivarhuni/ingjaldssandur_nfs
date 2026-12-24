@@ -107,6 +107,8 @@ function place(where: 'shore' | 'river' | 'heath'): Scene {
 
 const scenes: Record<string, Scene> = {
   'road-cx30-brekka': road({}),
+  // The same ten seconds from the driver's seat.
+  'road-cx30-seat': {seconds: 10, play: async kit => { await drive(kit, {}, (race, t, game) => { game.inside = true; trip(race, t) }) }},
   'road-lancer-airport': road({car: 'lancer', course: 'airport'}),
   'road-legacy01-saebol-rain': road({car: 'legacy01', course: 'saebol', rain: true}),
   'road-massey-max-hraun': road({car: 'massey-max', course: 'hraun'}),
@@ -142,7 +144,7 @@ const scenes: Record<string, Scene> = {
   'ground-gravel': ground({course: 'brekka'}, false),
   'ground-wet-gravel': ground({course: 'brekka', rain: true}, false),
   'ground-snow': ground({course: 'brekka', winter: true}, false),
-  'ground-runway': ground({course: 'airport'}, true),
+  'ground-runway': ground({course: 'airport'}, false),
   // One rival passes 2.5 m to the side at 30 m/s more than the player.
   'pass-30': {seconds: 5, play: async kit => {
     await drive(kit, {stem: 'rivals'}, (race, t) => {

@@ -98,24 +98,22 @@ test('ewes lead the lambs aside on a direct approach, even in reverse, and regro
   }
 })
 
-test('the coastal flock banks and gains height as the car arrives, without a separate wing draw',()=>{
-  const {run,animals,sheep,birds}=sample()
+test('the gulls of the bay are five, far from every road and high over the water, whoever comes',()=>{
+  const {run,animals,birds}=sample()
   run.x=-866
-  run.z=-2400
-  animals.update(0,run)
-  assert.ok(!sheep.visible && birds.visible && birds.count>4)
-  const wing=birds.geometry.getAttribute('flight')
-  const high=birds.instanceMatrix.array[13],begin=wing.getY(0)
   run.z=-2476
+  animals.update(0,run)
+  assert.ok(birds.visible&&birds.count===5)
+  const wing=birds.geometry.getAttribute('flight'),begin=wing.getY(0)
   for(let frame=0;frame<180;frame++) {
     animals.update(1/60,run)
     for(let i=0;i<birds.count;i++) {
       const a=birds.instanceMatrix.array,j=i*16
-      assert.ok(a[j+13]>land.height(a[j+12],a[j+14])+5)
+      assert.ok(Math.hypot(a[j+12]-run.x,a[j+14]-run.z)>150&&land.shoreline(a[j+12])-a[j+14]>130)
+      assert.ok(a[j+13]>30)
       assert.ok(Math.abs(Math.hypot(wing.getX(i),wing.getY(i))-1)<1e-5)
     }
   }
-  assert.ok(birds.instanceMatrix.array[13]>high+3)
   assert.notEqual(wing.getY(0),begin)
   assert.equal(birds.children.length,0)
 })

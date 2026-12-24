@@ -1,5 +1,4 @@
 /* The game board from the hall, with a racing poster for the selected driver. */
-.story-picker:has(.story-bio) .story-ladder {right:6.4em}
 [data-screen=ladder] .cover {
   background:linear-gradient(90deg,#071e31ce,#08152888 54%,#061527f5),url('./brekka-cover.webp') center / cover;
 }
@@ -49,7 +48,6 @@
 .rival-track {display:flex;align-items:center;gap:.5em;font:700 min(2.35vw,4.2vh)/1.2 var(--display);color:#fff;margin-top:4vh}
 .rival-track svg {height:1.12em;color:var(--chalk)}
 @media (orientation:portrait) {
-  .story-picker:has(.story-bio) .story-ladder {left:33%;right:auto;bottom:-8vh;font-size:min(3vw,2vh)}
   .slate-room {flex-direction:column;gap:2vh}
   .slate {width:min(45vh,86vw)}
   .slate-spot {height:15vh;width:90vw}
@@ -88,19 +86,22 @@
 }
 
 /* The same race and landmarks. Children can read place and laps in pictures. */
-.rival-hud :is(.hud-time,.hud-standing>div:has(>.hud-stat),[data-distance],[data-remaining],[data-limit],
-  [data-split],[data-speed],.hud-unit,.hud-rpm text,.hud-plate),.rival-hud.hud-grid .hud-standing>div:has(>.hud-stat) {display:none}
+.rival-hud :is(.hud-time,.hud-place,.hud-laps,.hud-rung>b,[data-distance],[data-remaining],[data-limit],
+  [data-split],[data-speed],.hud-unit) {display:none}
 .rival-hud .hud-count:not(.is-go) [data-count],.rival-hud .is-go .start-lights {display:none}
+/* No figure in the dial: the bottle stands there instead, and lights when it
+   can be used. */
+.rival-hud:not(.hud-descent) .hud-fuel {left:27%;bottom:27%;width:46%;background:none;box-shadow:none}
+.rival-hud.hud-boosting:not(.hud-descent) .hud-fuel {background:none;color:#fff;scale:1.15}
 .start-lights {display:flex;gap:.06em;padding:.065em .09em;background:#081c2ff2;border-radius:.12em}
 .start-lights i {width:.38em;aspect-ratio:1;border-radius:50%;background:#401522;border:.02em solid #ff9c7d73}
 .start-lights .lit {background:#ff3d20;box-shadow:inset 0 .05em .05em #ffca89ab,0 0 .12em #ff4419}
 .chalk-race {display:grid;align-content:center;gap:.75em}
 .chalk-laps,.chalk-grid {display:flex;align-items:center;gap:.23em}
-.chalk-laps svg {height:2.05em;color:#7493a9}
+.chalk-laps svg {height:3.1em;color:#7493a9;filter:drop-shadow(0 0 .1em #041020)}
 .chalk-laps svg.up {color:#ffde68;filter:drop-shadow(0 0 .14em #ffe06596)}
-.chalk-grid i {width:.64em;height:.95em;background:#cbdfebba;transform:skewX(-14deg)}
+.chalk-grid i {width:.95em;height:1.4em;background:#cbdfebba;transform:skewX(-14deg);box-shadow:0 0 0 .1em #04102066}
 .chalk-grid .mine {background:#ffbd2c;border:.1em solid white;transform:skewX(-14deg) scale(1.4);box-shadow:0 0 .55em #ffcd5b}
 .rival-hud.hud-grid .chalk-race {gap:.32em}
 .rival-hud.hud-grid .chalk-laps svg {height:1.53em}
-.rival-hud:not(.hud-descent) .hud-dial [data-assist] {transform:translate(69px,92px) scale(1.4)}
 .rival-hud.hud-descent [data-farm] {display:none}

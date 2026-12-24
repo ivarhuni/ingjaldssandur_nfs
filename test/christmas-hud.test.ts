@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { christmasAdvance, christmasEntry, christmasResult } from '../src/christmas-hud'
+import { cars, makeTune } from '../src/cars'
+import { ChristmasDrive } from '../src/christmas-drive'
+import { ChristmasHud, christmasEntry, christmasResult } from '../src/christmas-hud'
+import type { FieldContext } from '../src/field'
 import { setLanguage } from '../src/i18n'
+import { road624 } from '../src/road-624'
+import { RoamDrive } from '../src/roam-drive'
+import { terrainFor } from '../src/terrain-height'
 import { storyPicker } from '../src/story-hud'
 import { storyBook } from '../src/story-book'
+import { miniDocument } from './mini-dom'
 
 test('the winter episode stays one step above chapter one at every level of progress',()=>{
   for(const lang of ['is','en'] as const) {
@@ -20,30 +27,43 @@ test('the winter episode stays one step above chapter one at every level of prog
   assert.match(christmasEntry(true),/christmas-motion/)
 })
 
-test('dialogue gives separate next, set-off and celebration labels for either language',()=>{
+test('the glass has a strip and one key, a speaker only for a few seconds, and never a button',t=>{
   setLanguage('is')
-  assert.equal(christmasAdvance('intro',0,3),'Áfram')
-  assert.equal(christmasAdvance('intro',2,3),'Af stað!')
-  assert.equal(christmasAdvance('finale',1,2),'Sjá ljósin')
+  const body=miniDocument(t)
+  const play=new ChristmasDrive(false,undefined,{getItem:()=>null,setItem(){}})
+  const mazda=cars.find(c=>c.id==='cx30')!
+  const run=new RoamDrive(terrainFor(road624),mazda,makeTune(mazda))
+  play.place(run)
+  const hud=new ChristmasHud({hud:body,hint:()=>'W'} as unknown as FieldContext)
+  const gas={throttle:1,steer:0,brake:0,handbrake:false,reset:false,clutch:0,boost:false,shiftUp:false,shiftDown:false}
+  const root=body.querySelector('.christmas-hud')! as unknown as HTMLElement
+  const key=body.querySelector('.trail-key')! as unknown as HTMLElement
+  const seconds:Record<string,number>={}
+  let shown=0
+  hud.update(play,0)
+  for(let i=0;i<9000 && play.phase!=='done';i++) {
+    assert.equal(body.querySelectorAll('button').length,0)
+    run.update(.05,play.controls(.05,run,gas))
+    if(play.phase==='game')run.speed=0
+    play.update(.05,run,gas)
+    hud.update(play,run.speed,1,.05)
+    const phase=root.dataset.phase!
+    seconds[phase]=(seconds[phase]??0)+.05
+    if(!key.hidden)shown+=.05
+  }
+  assert.equal(play.phase,'done')
+  assert.ok(Math.abs(seconds.call-12)<.5,'three calls of four seconds, not '+seconds.call)
+  assert.ok(shown>1.9&&shown<4,'the key for '+shown+' s')
+  hud.dispose()
   setLanguage('en')
-  assert.equal(christmasAdvance('intro',0,2),'Next')
-  assert.equal(christmasAdvance('intro',1,2),'Let’s go!')
-  assert.equal(christmasAdvance('finale',2,3),'See the lights')
 })
 
-test('the snow globe is awarded without optional stars and a replay always stays available',()=>{
+test('the snow globe is awarded for the four lights and a replay always stays available',()=>{
   setLanguage('is')
-  for(const [bonus,label] of [[0,''],[1,'aukastjarna'],[11,'aukastjörnur'],[21,'aukastjarna']] as const) {
-    const score=400+bonus*10
-    const html=christmasResult(score,bonus,false)
-    assert.ok(html.includes('christmas-globe'))
-    assert.ok(html.includes('<b>'+score+'</b> stig'))
-    if(bonus)assert.ok(html.includes('<b>'+bonus+'</b> '+label))
-    else assert.doesNotMatch(html,/aukastj/)
-    assert.doesNotMatch(html,/christmas-motion|undefined|NaN/)
-    assert.deepEqual(Array.from(html.matchAll(/data-act="([^"]+)"/g),m=>m[1]),['christmas-again','story-menu','home'])
-  }
+  const html=christmasResult(400,false)
+  assert.ok(html.includes('christmas-globe'))
+  assert.ok(html.includes('<b>400</b> stig'))
+  assert.doesNotMatch(html,/christmas-motion|undefined|NaN|aukastj/)
+  assert.deepEqual(Array.from(html.matchAll(/data-act="([^"]+)"/g),m=>m[1]),['christmas-again','story-menu','home'])
   setLanguage('en')
-  assert.match(christmasResult(410,1,true),/<b>1<\/b> bonus star\s/)
-  assert.match(christmasResult(420,2,true),/<b>2<\/b> bonus stars/)
 })

@@ -1,10 +1,14 @@
 import type { Race } from './race'
+import { Cabin } from './cabin'
 import { isDescent } from './descent'
 import { onGravel } from './road-kind'
+import { roadHeave } from './ground-feel'
 import { DescentTyres } from './descent-audio'
 import { Induction } from './induction'
 import { RaceFoley } from './racing-foley'
 import { StuntSound } from './stunt-sound'
+import { ToySound, toysOf } from './toy-sound'
+import { Passing } from './passing'
 import { EngineDriver } from './engine-driver'
 import { BackupMotor } from './engine-loops'
 import { RivalPack } from './engine-pack'
@@ -28,8 +32,12 @@ export function cruiseLevel(speed: number, boost: boolean, ground = false) {
   const high = clamp((Math.abs(speed) - 42) / 24)
   // Wind and tyres rise fastest. Let those give way first and keep the
   // player's cylinders and the passing field above the song at redline.
-  return 10 ** (-(ground ? 10 : boost ? 1 : 4) * high / 20)
+  return 10 ** (-(ground ? 8 : boost ? 0 : 3) * high / 20)
 }
+
+// Engines, tyres and the field under everything that happens: a blow, a burst or
+// a bell has this much room to be bigger than the road.
+const bedLevel = .88
 
 export class Road {
   // Set by WorldSound: the gust and the lee of a tunnel on the car's wind, and
@@ -39,6 +47,7 @@ export class Road {
   set room(gain: AudioParam) { this.cues.room = gain }
   readonly bus: GainNode
   readonly motors: GainNode
+  private readonly cabin: Cabin
   readonly prizes: GainNode
   readonly seat: number
   private readonly pitch: number
@@ -55,6 +64,14 @@ export class Road {
   private readonly cues: RaceFoley
   private readonly stunts?: StuntSound
   private playStunts = false
+  // The toys of the heath, and how long all four wheels have been off the ground.
+  private readonly toys?: ToySound
+  // Posts, rails, houses and other cars as they go by. What the others blow comes from src/rival-calls.ts, in time with their faces.
+  private readonly passing?: Passing
+  private hang = 0
+  // Engines step back while the car hangs in the air (MixDirector.lull).
+  private readonly thin: GainNode
+  private thinned = 0
   private readonly cruise: GainNode
   private cruising = 1
   private exterior = 1
@@ -71,8 +88,10 @@ export class Road {
   private readonly joints?: DescentTyres
   private load = 0
   private readonly listener = {x:0,z:0,heading:0}
+  private readonly heave = {lift:0,tip:0}
+  private readonly sides:[number,number] = [0,0]
 
-  constructor(private readonly studio: Studio, readonly race: Race, onCourse = true,
+  constructor(private readonly studio: Studio, readonly race: Race, private readonly onCourse = true,
               private wet = false, private winter = false, seat = 0, twin = false, fieldCount = 0) {
     const s = studio, {ctx} = s
     this.seat = seat
@@ -84,8 +103,10 @@ export class Road {
       return pan
     }
     this.bus = s.bus(channel(s.cues), 0)
-    this.motors = s.bus(channel(s.vehicles), 0)
+    this.cabin = new Cabin(s, channel(s.vehicles), race.player.car)
+    this.motors = s.bus(s.bus(this.cabin.input, bedLevel), 0)
     this.prizes = s.bus(s.prizes, 0)
+    if (onCourse && toysOf(race.track, winter).length) this.toys = new ToySound(s, channel(this.prizes), race, winter, seat > 0 ? 1 : 0, seat <= 0)
     this.booms = s.bus(s.booms, 0)
     const impact = (t:number, kind:ImpactKind, intensity:number, pan:number, material?:ImpactMaterial) =>
       s.impact(this.booms, t, kind, intensity, {pan, material: material ?? race.impactKind}, this.surface)
@@ -96,7 +117,7 @@ export class Road {
     this.voice = voiceOf(race.player.car)
     this.driver = new EngineDriver(race)
     this.outside = s.bus(bed)
-    this.cues=new RaceFoley(s,this.bus,race,onGravel(race.track),wet,winter,bed.gain,motors[race.player.car.id],impact,seat>0)
+    this.cues=new RaceFoley(s,this.bus,race,onGravel(race.track),wet,winter,bed.gain,motors[race.player.car.id],impact,seat>0,onCourse)
     this.cues.items = this.prizes
     if (onCourse) this.stunts = StuntSound.for(s,bed,race.track,{
       impact:(t,kind,intensity)=>s.impact(this.booms,t,kind,intensity,{},this.surface),
@@ -104,16 +125,19 @@ export class Road {
       setPiece:(t,kind,seconds,strength)=>s.setPiece(this.booms,t,kind,seconds,strength),
     })
     this.ground=new GroundSound(s,this.outside,race,{onCourse,wet,winter})
+    if (onCourse) this.passing = new Passing(s,bed,race.track,winter)
+    // Two people on one sofa hear a bell once.
     this.body=new BodySound(s,bed,race.player.car)
     if (onCourse) this.tings=new Tings(race.track)
     this.induction = Induction.for(race)
     // The diesel's first boost schedules a casing knock. Synthesize it
     // once during engine setup, before the driver opens the bottle.
     if(this.induction) s.hits.prepare('panel')
-    this.physical=s.bus(bed,0)
+    this.thin=s.bus(bed)
+    this.physical=s.bus(this.thin,0)
 
-    // A car at full load is 5 dB under the player's own at 8 m, 15 dB at 30 m.
-    this.rivalLevel = s.bus(bed, 1.19)
+    // A car at full load is 9 dB under the player's own beside it, 21 dB at 30 m.
+    this.rivalLevel = s.bus(this.thin, .56)
     this.pack=new RivalPack(s,this.rivalLevel,seat>0 ? 0 : fieldCount || race.racers.length - (seat ? 2 : 1))
     void studio.combustion.then(ready=>{
       if(!this.stopped) this.startEngine(ready)
@@ -135,8 +159,8 @@ export class Road {
   get surface(): ImpactSurface {
     const {left, right} = this.ground.surface, p = this.race.player
     const under = p.lateral < 0 ? left : right
-    return under === 'asphalt' ? 'runway' : under === 'deck' ? 'deck' : under === 'ford' ? 'water'
-      : under === 'grass' ? 'grass' : under === 'snow' || under === 'packed-snow' || under === 'ice' ? 'snow' : 'gravel'
+    return under === 'asphalt' ? 'runway' : under === 'deck' || under === 'steel' ? 'deck' : under === 'ford' || under === 'mud' ? 'water'
+      : under === 'grass' || under === 'meadow' ? 'grass' : under === 'snow' || under === 'packed-snow' || under === 'ice' ? 'snow' : 'gravel'
   }
 
   private startEngine(ready:boolean) {
@@ -157,7 +181,7 @@ export class Road {
         this.dsp=undefined
         this.startBackup()
       }
-      smooth(this.physical.gain,1,ctx.currentTime,.014)
+      smooth(this.physical.gain,.86,ctx.currentTime,.014)
     } catch {
       this.startBackup()
     }
@@ -192,6 +216,8 @@ export class Road {
     this.ground.stop(t)
     this.body.stop(t+.25)
     this.stunts?.stop(t)
+    this.toys?.stop(t)
+    this.breathe(0, t)
     this.backup?.stop(t+.25)
     if(this.dsp) {
       this.dsp.node.onprocessorerror=null
@@ -202,7 +228,11 @@ export class Road {
   mode(scene: Scene, audible: boolean) {
     this.driving=scene==='race'
     this.playStunts = this.driving && audible
-    if (!this.playStunts) this.stunts?.reset(this.studio.ctx.currentTime)
+    if (!this.playStunts) {
+      this.stunts?.reset(this.studio.ctx.currentTime)
+      this.toys?.quiet(this.studio.ctx.currentTime)
+      this.breathe(0, this.studio.ctx.currentTime)
+    }
     if(this.dsp){
       const t=this.studio.ctx.currentTime
       this.dsp.on.cancelScheduledValues(t).setValueAtTime(this.driving?1:0,t+(this.driving?0:.23))
@@ -231,56 +261,35 @@ export class Road {
       this.cues.transmission(t)
       const trim=masked && shift<0 ? 1.28 : 1
       s.hits.play(bus,t,'lever',.542*trim,-side,.71)
-      s.burst(bus, t, knock * 6.3, .86, .128, .39*trim, -side)
-      s.note(bus, t + .019, 'triangle', shift > 0 ? knock : knock * .6, .155,
-        (.237 + .10 * pressure)*trim, side, .003, shift > 0 ? knock * .42 : knock * 1.16)
+      s.drive.play(bus,t,shift>0?'shiftUp':'shiftDown',1.15*trim,-side,.74+knock/900)
       s.burst(bus,t+.029,3140,.97,.112,(shift>0?.312:.411)*(this.wet?1.13:1)*trim,side,.004)
-      s.note(bus,t+.042,'triangle',knock*9,.109,.184*trim,-side,.003,knock*5,.031)
     }
     if (kick) {
       // The admission valve opens on the bottle detent. Compressor
       // torque arrives afterwards as a lower, double casing knock.
-      const catchAt=t+.103+.24*voice.rise
-      s.burst(bus, t, whistle * 1.18, .78, .47, .28, side, .023)
-      s.note(bus,catchAt,'triangle',knock*2.27,.318,.501,-.5*side,.007,knock*.98,.107)
-      s.hits.play(bus,catchAt+.023,'panel',.39,side,1.21)
-      s.burst(bus,catchAt+.048,whistle*3.41,.88,.179,.42,side,.013)
+      s.drive.play(bus,t+.05,'spool',.8,side,whistle/860)
+      s.hits.play(bus,t+.16+.24*voice.rise,'panel',.39,side,1.21)
     }
     if (!vent) return
     if(vent>.4)this.cues.transmission(t,true)
     const relief=vent*(masked?1.50:this.wet?1.36:1)
-    // Let the release valve click through the road bed, then breathe out in
-    // short pulses. Pressure controls the whole burst, including the latch.
+    // The latch, then the pressure stutters out in shrinking pulses. The bigger
+    // the load that is thrown away, the louder.
     s.hits.play(bus,t,'lever',.31*vent,side,1.14)
-    s.note(bus,t+.008,'triangle',whistle*.91,.245,.382*relief,side,.009,knock*2.1,.102)
-    s.note(bus,t+.056,'sine',whistle*2.67,.281,.275*relief,-side,.021,whistle*1.19,.134)
-    // One noise voice, with irregularly spaced, diminishing pressure pulses
-    // and a falling resonant band. No repeating timers or feedback paths.
-    const ctx = s.ctx, interval = .044 + voice.rise * .10
-    const length = interval * (taps + 1)
-    const outlet = new StereoPannerNode(ctx, {pan: side})
-    const env = s.bus(outlet, 0)
-    const filter = new BiquadFilterNode(ctx, {type: 'bandpass', frequency: 1.2 * whistle, Q: .82})
-    const noise = new AudioBufferSourceNode(ctx, {buffer: s.noise})
-    noise.connect(filter).connect(env)
-    outlet.connect(bus)
-    filter.frequency.setValueAtTime(whistle * (2 + vent), t)
-    filter.frequency.exponentialRampToValueAtTime(whistle * .82, t + length)
-    outlet.pan.setValueAtTime(side, t)
-    outlet.pan.linearRampToValueAtTime(-side * 1.7, t + length)
-    env.gain.setValueAtTime(0, t)
-    let hit = t
-    for (let i = 0; i < taps; ++i) {
-      const level = relief * 1.36 * .67 ** i
-      env.gain.linearRampToValueAtTime(level, hit + .008)
-      env.gain.exponentialRampToValueAtTime(level * .18, hit + .91 * interval)
-      hit += interval * (1 + i * .12)
-    }
-    env.gain.linearRampToValueAtTime(0, t + length)
-    noise.start(t, .2 + .54 * vent)
-    noise.stop(t + length + .01)
+    s.drive.play(bus,t+.008,'dump',.62*relief*(.6+.4*vent)+.62,side,whistle/860*(1.06-.05*taps))
   }
 
+  /** 0 to 1: how far this seat hangs in the air, for the wind and the birds that are heard then. */
+  get quiet() { return this.thinned }
+
+  // quiet: 0 to 1. The motors give way by 6 dB in the air and over the top of a
+  // ring, and are back before the springs have come up again.
+  private breathe(quiet: number, t: number) {
+    if (quiet === this.thinned || Math.abs(quiet - this.thinned) < .02 && quiet) return
+    this.studio.mix.lull(t, quiet, this.seat > 0 ? 1 : 0, this.seat ? 2 : 1)
+    smooth(this.thin.gain, 10 ** (-6 * quiet / 20), t, quiet < this.thinned ? .025 : .07)
+    this.thinned = quiet
+  }
 
   // Each control once a frame, and only when it has moved.
   private tell(name: Control, value: number, t: number) {
@@ -289,17 +298,25 @@ export class Road {
     this.dsp[name].setValueAtTime(value, t)
   }
 
-  // view: 0 behind the car, 1 on the bumper.
-  update(dt: number, photo: boolean, view = 0, footing?: Footing, location?: import('./field-session').FieldPlace) {
+  // view: 0 behind the car, 1 on the bumper. inside: 1 behind the wheel.
+  update(dt: number, photo: boolean, view = 0, footing?: Footing, location?: import('./field-session').FieldPlace, inside = 0) {
     if (photo) return
     const {race, studio: s} = this
     const t = s.ctx.currentTime, p = race.player
     const stunt = this.playStunts ? this.stunts?.update(p,dt,t) : undefined
-    this.cues.update(t,dt,stunt?.airborne)
+    // Over a ramp of the course, or over a bump of the heath.
+    this.hang = this.onCourse && (p.air ?? 0) > .04 ? this.hang + dt : 0
+    const flying = !!stunt?.airborne || this.hang > .07
+    this.cues.update(t,dt,flying)
+    if (this.playStunts) {
+      this.toys?.update(t)
+      this.passing?.update(p,race.racers,dt,t,p.halfWidth)
+      this.breathe(Math.max(stunt?.quiet ?? 0, .8 * clamp((this.hang - .16) * 6)), t)
+    }
     this.load += (race.throttle - this.load) * (1 - Math.exp(-dt * 16))
     if (this.induction) this.diesel(t,dt,this.induction)
     const {driver} = this
-    driver.update(race, dt, this.induction?.cut ?? this.cues.cut, p.boost || this.cues.flowing)
+    driver.update(race, dt, this.induction?.cut ?? this.cues.cut, p.boost || this.cues.flowing, flying || !!footing?.airborne)
     driver.rpm *= this.pitch
     const level = cruiseLevel(p.speed, !!driver.boost)
     if (Math.abs(level - this.cruising) > .005 || level === 1 && this.cruising !== 1) {
@@ -307,7 +324,9 @@ export class Road {
       smooth(this.cruise.gain, level, t, .2)
     }
     for (const name of ['rpm', 'pedal', 'cut', 'boost', 'stall'] as const) this.tell(name, driver[name], t)
-    this.tell('view', view, t)
+    this.cabin.update(inside, t)
+    // From the seat the engine is ahead and the exhaust far behind.
+    this.tell('view', Math.max(view, .75 * inside), t)
     this.backup?.update(t, clamp((driver.rpm - 900) / 6300), this.load, driver.cut, driver.boost)
     // This path passes through cruise as well. Divide out that gain to
     // make the total exterior trim independent of boost and camera changes.
@@ -318,11 +337,17 @@ export class Road {
       this.exterior = exterior
     }
     // Stones and spray stop as the wheels clear the ground. Only the air is left.
-    const lift=footing?.airborne || stunt?.airborne ? 1 : Math.min(1, (race.hop||0)*3)
+    const lift=footing?.airborne || flying ? 1 : Math.min(1, (race.hop||0)*3)
     this.joints?.update(p, race.drifting, dt, t)
     if (this.tings?.update(p.distance,p.speed,dt)) ting(s,this.bus,t)
     this.ground.update(t,dt,{contact:1-lift,quiet:t<this.cues.softenTyresUntil,footing})
-    this.body.update(t,dt,p.speed,race.rpm,this.ground.surface,1-lift)
+    // The humps everybody knows after a lap knock at the same place every time.
+    if (this.onCourse) {
+      const {lift:up,tip} = roadHeave(race.track,p.distance,p.lateral,Math.abs(p.speed),this.heave)
+      const bump = .35 * (p.heave ?? 0) * (p.heath ?? 0)
+      this.sides[0] = up - tip + bump; this.sides[1] = up + tip + bump
+    }
+    this.body.update(t,dt,p.speed,race.rpm,this.ground.surface,1-lift,this.onCourse ? this.sides : undefined)
     if (location?.pack && location.heading !== undefined) {
       this.listener.x = location.x
       this.listener.z = location.z

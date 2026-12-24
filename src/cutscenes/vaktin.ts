@@ -44,7 +44,7 @@ export const vaktin:Cutscene={
         {who:'joi',at:here,t:7.0,dur:.8,do:'brows'},
         {who:'aron',at:here,t:7.3,dur:1.1,do:'sideEye',toward:'joi'},
       ],
-      lines:[{t:6.6,cue:'vaktin-una-2',who:'una',via:'radio',is:'Þrjár skálar! Geri aðrir betur!',en:'Three bowls! Beat that!',hold:2}],
+      lines:[{t:6.6,cue:'vaktin-una-2',who:'una',via:'radio',is:'Þrjár skálar! Geri aðrir betur.',en:'Three bowls! Beat that!',hold:2}],
       cues:[{at:5.97,cue:'spoon',gain:.7,room:'cabin'}]},
     // And where they went. Two pats, like a man with a good horse.
     {t0:8.35,dur:1.15,props:['cabin','belly'],
@@ -99,7 +99,7 @@ export const vaktin:Cutscene={
         {who:'joi',at:here,t:35,dur:2.6,do:'glance',toward:'kolla'},
         {who:'kolla',at:here,t:34.6,dur:3,do:'trot'},
       ],
-      lines:[{t:35.8,cue:'vaktin-mummi-2',who:'brodir',via:'radio',is:'ÞARNA ER HANN! Af stað, Jói!',en:'THERE IT IS! Go, Jói!',hold:1.9}],
+      lines:[{t:35.8,cue:'vaktin-mummi-2',who:'brodir',via:'radio',is:'Þarna er hann! Af stað, Jói.',en:'There it is! Go, Jói!',hold:1.9}],
       cues:[{at:32.8,cue:'ghost',pos:at(-60,25,6),gain:.58},{at:32.8,cue:'buzz',until:34.6,gain:.25},{at:34.8,cue:'bell',gain:.3,pos:at(-9,26)},{at:35.4,cue:'bell',gain:.3,pos:at(-4,26),take:2},
         {at:36,cue:'bell',gain:.3,pos:at(1,27),take:3},{at:36.6,cue:'bell',gain:.28,pos:at(7,27)},{at:35.3,cue:'beep',pos:lancer,gain:.75}]},
     // 10. The key, two suns in the fog, and gravel.
@@ -109,7 +109,7 @@ export const vaktin:Cutscene={
       cues:[{at:38.36,cue:'start',until:40.3}]},
     {t0:38.8,dur:1.3,
       cam:{kind:'low',on:'car',from:[2.15,.5,6.3],to:[2.05,.48,5.9],aim:[-.25,.86,0],fov:43,move:'push',ease:'linear'},
-      lines:[{t:39.2,cue:'s07-open-8',who:'arelia',via:'radio',is:'Brekka kallar! Á eftir honum!',en:'Brekka calling! After it!',hold:1.9}],
+      lines:[{t:39.2,cue:'s07-open-8',who:'arelia',via:'radio',is:'Brekka kallar. Á eftir honum!',en:'Brekka calling! After it!',hold:1.9}],
       cues:[{at:38.8,cue:'chase',until:44}]},
     {t0:40.1,dur:3.9,
       cam:{kind:'car',on:'car',from:[2.05,.62,-4.75],to:[1.5,1.75,-6.4],aim:[-.3,.86,.4],aimTo:[0,1.1,5],fov:43,fovTo:50,move:'push',ease:'inOut'},

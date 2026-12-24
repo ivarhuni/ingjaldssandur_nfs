@@ -13,9 +13,12 @@ export type SceneState = Pick<Race, 'track'|'countdown'|'time'|'impact'|'driftin
   // The seat's item boost (Túrbó, Alda, Þotuhreyfill) for the chase lens.
   // Only the live view carries it, never a replay sample.
   itemBoost?: boolean
+  // Who sits in which car (race-cast.ts).
+  crew?: Race['crew']
 }
 
-function snapshot(race:SceneState):SceneState {
+/** A copy that nothing else holds: the finished race itself never moves again. */
+export function snapshot(race:SceneState):SceneState {
   const racers = race.racers.map(r=>({...r,limit:r.limit}))
   return {racers,player:racers[0],track:race.track,time:race.time,countdown:0,impact:race.impact,drifting:race.drifting}
 }
@@ -68,7 +71,8 @@ export class FinishReplay {
     result.racers.forEach((r,i)=>{
       const from=a.racers[i], to=b.racers[i]
       Object.assign(r,nearest.racers[i])
-      for(const k of ['distance','lateral','yaw','steer','speed','sideSpeed'] as const) r[k]=from[k]+(to[k]-from[k])*factor
+      for(const k of ['distance','lateral','yaw','steer','speed','sideSpeed','air'] as const) r[k]=from[k]+(to[k]-from[k])*factor
+      if(from.stand!==undefined && to.stand!==undefined) r.stand=from.stand+(to.stand-from.stand)*factor
       // A clip saves only every fourth tick. Reconstruct the time of a
       // strike between samples, even if another spin was already playing.
       if(from.reaction || to.reaction) {
@@ -134,8 +138,11 @@ export class Motion {
       a.steer=b.steer
       a.speed=b.speed
       a.sideSpeed=b.sideSpeed
+      a.air=b.air
+      a.stand=b.stand
       a.reaction=b.reaction
       a.react=b.react
+      a.small=b.small
     }
   }
   view(alpha:number):SceneState {
@@ -167,10 +174,21 @@ export class Motion {
       r.boost=b.boost
       r.brake=b.brake
       r.finished=b.finished
+      if(b.wake!==undefined) r.wake=b.wake
+      if(b.scars) r.scars=b.scars
       if(b.open) {
         r.filmLeft=b.filmLeft
         r.filmRight=b.filmRight
       }
+      r.air=(a.air ?? 0)+((b.air ?? 0)-(a.air ?? 0))*t
+      r.stand=a.stand!==undefined && b.stand!==undefined ? a.stand+(b.stand-a.stand)*t : b.stand
+      r.tilt=b.tilt
+      r.climb=b.climb
+      r.heath=b.heath
+      r.heave=b.heave
+      r.trick=b.trick
+      // How large the elves let it be.
+      r.small=a.small+(b.small-a.small)*t
       // Each hit owns a distinct mark. Never rewind a new one into the
       // previous hit or carry a spin over a recovery or release.
       r.reaction=b.reaction

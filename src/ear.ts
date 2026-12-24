@@ -50,3 +50,24 @@ export function ring(name: keyof typeof bells, x: number, y: number, z: number, 
 let flock: readonly number[] = []
 export const sheepNearby = () => flock
 export function grazing(places: readonly number[]) { flock = places }
+
+// An animal in the picture opens its mouth: a sheep that skips aside, a dog at a
+// fence. Whoever moves it says so once, and the sound follows on the same frame.
+export interface Call { who: 'ewe' | 'lamb' | 'tern' | 'plover' | 'oystercatcher' | 'raven' | 'eider' | 'dog'; x: number; y: number; z: number; db: number }
+/** The voices that will be needed on this course, so that none is made while somebody drives. */
+let choir: readonly Call['who'][] = []
+export const singersHere = () => choir
+export function singing(who: readonly Call['who'][]) { choir = who }
+
+const calls: Call[] = []
+export function cryOut(who: Call['who'], x: number, y: number, z: number, db: number) {
+  // Nobody is listening in a silent game. Keep the latest few.
+  if (calls.length > 5) calls.shift()
+  calls.push({who, x, y, z, db})
+}
+export const nextCry = () => calls.shift()
+
+// The golden turnip has been pulled out of the ground (src/toy-turnip.ts).
+let plucked = false
+export function pluck() { plucked = true }
+export function nextPluck() { const was = plucked; plucked = false; return was }

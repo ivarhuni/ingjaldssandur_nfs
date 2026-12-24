@@ -4,7 +4,7 @@ Drift past Brekka in a red Massey or take to the skies with Aron Máni and Jói 
 
 [Install on Mac or Windows](docs/install.md) · [How to play](docs/play-guide.md) · [Controllers and wheels](docs/controls.md) · [Build from source](#build-and-test)
 
-| [▶ Saman · Story · 1m 36s](media/saman.mp4) | [▶ Á fullri ferð · Racing · 1m 36s](media/a-fullri-ferd.mp4) |
+| [▶ Saman · Story · 1m 36s](media/saman.mp4) | [▶ Á fullri ferð · Racing · 1m 27s](media/a-fullri-ferd.mp4) |
 | --- | --- |
 | [![Aron and Jói fly over the valley](docs/images/next/story.jpg)](media/saman.mp4) | [![Two cars airborne above the beach at sunset](docs/images/next/race.jpg)](media/a-fullri-ferd.mp4) |
 

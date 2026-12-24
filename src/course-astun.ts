@@ -18,6 +18,8 @@ export const v4: CourseCard = {
     { id: 'astun.ford-1', kind: 'ford', profile: 'splash', start: 1104, span: 46 },
     { id: 'astun.jump-2', kind: 'air', profile: 'ramp', start: 1600, span: 112 },
     { id: 'astun.ford-2', kind: 'ford', profile: 'splash', start: 2266, span: 62 },
+    // The double helix of silage pipe on the run home (network version 9).
+    { id: 'astun.helix', kind: 'orbit', profile: 'helix', start: 2428, span: 198 },
   ],
   rows: { first: 85, clear: 200, lines: ['cogs', 'centre', 'split', 'left', 'cogs', 'centre', 'bank', 'right', 'split', 'centre'] },
   anchors: {

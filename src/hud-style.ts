@@ -1,3 +1,4 @@
+import { SplatHud } from './hud-splat'
 import { tr } from './i18n'
 import { styleTag } from './item-style'
 import { warningTime } from './item-seam'
@@ -34,12 +35,12 @@ const button='<circle cx="49" cy="18" r="11" fill="#fff8d3"/><path d="M46 12H52V
 const pictogram=(lesson:Lesson,press:boolean)=>'<svg aria-hidden="true" viewBox="0 0 '+(press?62:36)+' 36" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">'+symbols[lesson]+(press?button:'')+'</svg>'
 
 function notice(e:ItemEvent):[Lesson,string,string] | undefined {
-  if(e.kind==='block' && e.tags===styleTag.block)return ['hitch',tr('BLOCKED!','VARIÐ!'),'mint']
+  if(e.kind==='block' && e.tags===styleTag.block)return ['hitch',tr('Blocked!','Varið!'),'mint']
   if(e.kind==='style' && !e.heat)switch(e.tags){
-    case styleTag.catch:return ['glove',tr('CAUGHT!','GRIPIÐ!'),'mint']
-    case styleTag.fumble:return ['glove',tr('OOPS!','ÚPS!'),'gold']
-    case styleTag.fuse:return e.level===3?['fuse',tr('TRIPLE!','ÞRENNA!'),'pink']:['fuse',tr('DOUBLE!','TVENNA!'),'gold']
-    case styleTag.draft:return ['draft',tr('DRAFT!','KJÖLSOG!'),'ice']
+    case styleTag.catch:return ['glove',tr('Caught!','Gripið!'),'mint']
+    case styleTag.fumble:return ['glove',tr('Oops!','Úps!'),'gold']
+    case styleTag.fuse:return e.level===3?['fuse',tr('Triple!','Þrenna!'),'pink']:['fuse',tr('Double!','Tvenna!'),'gold']
+    case styleTag.draft:return ['draft',tr('Draft!','Kjölsog!'),'ice']
     default:return ['hitch',tr('Hitch','Krókur'),'gold']
   }
   if(e.heat && (e.kind==='use' || e.kind==='style')){
@@ -63,12 +64,15 @@ export class StyleHud {
   private amount=-1
   private wake=-1
   private distance=-1
+  private readonly splat:SplatHud
 
-  constructor(parent:HTMLElement,private rack:HTMLElement) {
+  // screen: all that this driver sees.
+  constructor(parent:HTMLElement,private rack:HTMLElement,screen=parent) {
     this.node.className='hud-style'
     this.node.setAttribute('role','status')
     this.node.hidden=true
     parent.append(this.node)
+    this.splat=new SplatHud(screen)
   }
 
   update(items:RaceItems,time:number,active:boolean) {
@@ -76,6 +80,7 @@ export class StyleHud {
       this.last=items
       this.serial=this.until=this.hintUntil=0
     }
+    this.splat.update(items,active)
     const s=items.player
     const on=active && items.pockets>1
     const glove=on ? items.catchOf?.() : undefined
@@ -115,7 +120,7 @@ export class StyleHud {
       this.key=''
       return
     }
-    const label=glove?'':hitch?s.trail?tr('Release ↓','Slepptu ↓'):tr('Hold for hitch','Haltu fyrir krók'):call?this.label:''
+    const label=glove?'':hitch?s.trail?tr('Release ↓','Slepptu ↓'):tr('Hold for hitch','Haltu til að krækja'):call?this.label:''
     const ink=glove?glove.ready?'mint':'gold':hitch?'gold':call?this.ink:'ice'
     const press=glove?glove.ready:hitch?!s.trail:hint && icon!=='fuse' && icon!=='draft'
     const key=icon+ink+label+press

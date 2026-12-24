@@ -69,32 +69,34 @@ test('an arriving throttle or helper press cannot play a page, but either seat c
   crew.dispose()
 })
 
-test('the illustrated hand points to a ready key, then demonstrates release if both are stale',()=>{
+test('a key held from the drive plays the page by itself after a second, and a fresh one plays at once',()=>{
   const {input,key,frame}=fixture()
   const crew=new StoryControls(input,'aron',true)
   const game=new StoryPage('sheep',true)
   function page(){
     const {drive}=frame(crew,true,false,true)
     game.update(1/60,drive)
-    return [game.pointAtPedal,game.releasePedal,drive.item,drive.throttle]
+    return [drive.item,drive.throttle]
   }
   key('KeyW');key('Enter')
   frame(crew)
-  for(let i=0;i<120;i++)assert.deepEqual(page(),[true,true,false,0])
-  assert.equal(game.play.score,0)
+  for(let i=0;i<59;i++)assert.deepEqual(page(),[false,0])
+  assert.equal(game.active,false,'he sees the page first')
+  for(let i=0;i<120;i++)assert.deepEqual(page(),[false,0])
+  assert.ok(game.active,'the held pedal plays')
   key('Enter',false)
-  assert.deepEqual(page(),[false,false,false,0],'Enter is ready even while W is down')
+  assert.deepEqual(page(),[false,0],'Enter is ready even while W is down')
   key('Enter')
-  assert.deepEqual(page(),[false,false,true,1])
+  assert.deepEqual(page(),[true,1])
   key('ArrowUp');key('KeyV')
   crew.swap();crew.resume()
-  assert.deepEqual(page(),[true,true,false,0],'the new roles can each have carried a press')
+  assert.deepEqual(page(),[false,0],'the new roles can each have carried a press')
   key('ArrowUp',false);key('ArrowUp')
-  assert.deepEqual(page(),[true,false,true,1],'release and press again between two frames')
+  assert.deepEqual(page(),[true,1],'release and press again between two frames')
   key('ArrowUp',false)
-  assert.deepEqual(page(),[true,false,false,0],'the hand stays on the ready arrow until V comes up')
+  assert.deepEqual(page(),[false,0])
   key('KeyV',false)
-  assert.deepEqual(page(),[false,false,false,0])
+  assert.deepEqual(page(),[false,0])
   crew.dispose()
 })
 
@@ -126,7 +128,7 @@ test('a keyboard and a pad can each start while the other pictured control remai
   crew.dispose()
 })
 
-test('a second pad or touch can clear the release request without playing a stale hold',()=>{
+test('a second pad held from the drive plays once it is pressed afresh',()=>{
   const a=controller(0),b=controller(1)
   const {input,frame}=fixture(a,b)
   const crew=new StoryControls(input,'aron',true)
@@ -134,14 +136,11 @@ test('a second pad or touch can clear the release request without playing a stal
   const page=()=>{
     const {drive}=frame(crew,true,false,true)
     game.update(1/60,drive)
-    return [game.releasePedal,drive.item,drive.throttle]
+    return [drive.releasePedal,drive.item,drive.throttle]
   }
   a.buttons[7].value=b.buttons[4].value=1
   frame(crew)
   assert.deepEqual(page(),[true,false,0])
-  game.press();game.release()
-  assert.deepEqual(page(),[false,false,0])
-  for(let i=0;i<60;i++)assert.deepEqual(page(),[false,false,0])
   b.buttons[4].value=0
   assert.deepEqual(page(),[false,false,0])
   b.buttons[4].value=1
@@ -168,7 +167,7 @@ test('choosing a page replay cannot play it with the same press',()=>{
     crew.resume()
     input.clear(true)
     const next=()=>frame(crew,true,false,true).drive
-    for(let i=0;i<60;i++)story.game!.update(1/30,next())
+    for(let i=0;i<29;i++)story.game!.update(1/30,next())
     assert.equal(story.game!.play.score,0)
     key('KeyW',false)
     next()
@@ -178,7 +177,7 @@ test('choosing a page replay cannot play it with the same press',()=>{
   }
 })
 
-test('a solo arrival asks for a release only until the driver lets go or plays',()=>{
+test('a solo arrival is told as a carried pedal only until the driver lets go or plays',()=>{
   const {input,key,frame}=fixture()
   const crew=new StoryControls(input,'aron',false)
   key('KeyW')

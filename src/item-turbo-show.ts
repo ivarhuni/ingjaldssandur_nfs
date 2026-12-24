@@ -1,5 +1,9 @@
+import { Quaternion, Vector3 } from 'three'
+import { onCar } from './flames'
 import { running } from './item-seam'
 import type { ItemShow } from './item-show'
+
+const at=new Vector3(), way=new Vector3(), turn=new Quaternion()
 
 // How the Túrbó looks: the twin boost bottles on the roof while held, their
 // flame cones lit for the whole boost. Speed streaks and the lens pull come
@@ -16,6 +20,18 @@ export const turboShow:ItemShow = {
   color:0xffc147,
   mount:'turbo',
   car(state,view){
-    if(running(state,'turbo'))view.model?.animate(view.motion ? view.time : 0,1)
+    const {model}=view, {flames}=view.layer
+    if(!model || !running(state,'turbo'))return
+    const time=view.motion ? view.time : 0
+    model.animate(time,1)
+    // On High the gas burns out of the bottles instead of the painted cones.
+    if(!flames || view.prime || !model.anchors.flames)return
+    for(const [i,cone] of model.anchors.flames.entries()){
+      const jet=cone.parent!
+      cone.visible=false
+      if(view.hidden)continue
+      way.set(0,0,1).applyQuaternion(turn.copy(view.root.quaternion).multiply(jet.quaternion))
+      flames.burn(onCar(jet,model.root,view.root,at),way,2.1+.16*Math.sin(43*time+i*2),.23,0xff7a1e,.8,{lot:view.index*5+i})
+    }
   },
 }

@@ -1,4 +1,6 @@
 import { lundiBody } from './lundi'
+import { coachOf } from './coachwork'
+import { modelledBody } from './coachwork-body'
 import { toggiBody } from './toggi'
 import { vehicleDetail } from './vehicle-detail'
 import { cx30Hood, cx30Shoulder, fitCX30 } from './cx30'
@@ -9,6 +11,9 @@ import { drain, type Steps } from './steps'
 import { tractorSteps } from './tractor'
 import { motorbikeSteps } from './motorbike'
 import { makeWheel, setWheelSpeed } from './wheel'
+import { forgeSteps, forgeWheel } from './forged-wheel'
+import { SprungBody, springsFor, springsOf, type BodyLoad } from './sprung-body'
+import { Rearing } from './rearing'
 import { Suspension } from './suspension'
 import { addGround } from './body-ground'
 import type { Cabin } from './cabin-glass'
@@ -20,6 +25,7 @@ import { rearSignature } from './road-signatures'
 import { brakeDuct, valance } from './road-valance'
 import { fitBlade, fitSpoiler } from './road-spoilers'
 import { lampSteps, roadLamps, lens, lensUV } from './road-lamps'
+import { lampKind } from './vehicle-light'
 import { makeExhaust } from './exhaust'
 import { BodyMesh, clamp, mix, smooth, type P } from './body-mesh'
 import { atlas, brandUV, makeLivery, sideUV, topUV } from './body-livery'
@@ -43,13 +49,19 @@ export const makeVehicle = (car: Car, tune: Tune): VehicleModel => drain(vehicle
 
 /** The same build with a pause every few panels. */
 export function* vehicleSteps(car: Car, tune: Tune): Steps<VehicleModel> {
+  const vehicle = yield* bodySteps(car, tune)
+  vehicle.lamps.kind = lampKind(car.id)
+  return vehicle
+}
+function* bodySteps(car: Car, tune: Tune): Steps<VehicleModel> {
   if (!car.id.startsWith('massey')) yield* lampSteps()
   if (car.id === 'lundi') return yield* finishRoadCar(car,tune,yield* lundiBody(car,tune))
   if (car.id === 'toggi') return yield* finishRoadCar(car,tune,yield* toggiBody(car,tune))
   if (car.id === 'motorbike') return yield* motorbikeSteps(car, tune)
   if (car.id === 'rover') return yield* finishRoadCar(car, tune, yield* roverBody(car, tune))
   if (car.id.startsWith('massey')) return yield* tractorSteps(car, tune)
-  const id = car.id as keyof typeof bodies
+  const id = car.id as keyof typeof bodies, coach = coachOf(id)
+  if (coach) return yield* finishRoadCar(car, tune, yield* modelledBody(car, tune, coach, bodies[id][12]))
   const [length, width, height, belt, front, rear, r, cowl, roofF, roofR, deck, gutter, number] = bodies[id]
   const boxy = id === 'volvo'
   const mazda = id === 'cx30' || id === 'cx3'
@@ -246,8 +258,24 @@ export function* vehicleSteps(car: Car, tune: Tune): Steps<VehicleModel> {
     const bend = boxy ? .024 : mix(e > 0 ? .075 : .142, .094, v)
     return [x * w, y + (1 - x ** 4) * camber + out * .7, z + e * (f * bend + out)]
   }
+  const aft = boxy ? .958 : id === 'cx30' ? .869 : hatch ? .898 : .913
+  function windowAt(u: number, v: number, border: number): [number, number] {
+    const frontAngle = (1 - v) * (mazda ? .064 : .034) + (v ** 9) * .02
+    const rearAngle = (1 - v) * (mazda ? .038 : .009) + (v ** 7) * .032
+    const rise = (mazda ? .151 : .022) * smooth((u - .71) / .29)
+    return [mix(.024 + frontAngle + border, aft - rearAngle - border, u),
+      mix(.075 + rise + border * 4, .925 - border * 4, v)]
+  }
+  function paneAt(e: number, u: number, v: number, edge: number): [number, number] {
+    const post = e > 0 ? (boxy ? .084 : .162) : .069
+    return [(u * 2 - 1) * (1 - post - edge - v ** 10 * .034 - (1 - v) ** 8 * .032),
+      mix((e > 0 ? .097 : .053) + edge, .944 - edge, v)]
+  }
   const roofSteps = vehicleDetail(18, 24, 30)
   const pillar = boxy ? .064 : hatch ? .168 : .223
+  const pillarU = (base: number, top: number, t: number) =>
+    (mix(base, top, t) - mix(cowl, roofF, t)) / (mix(deck, roofR, t) - mix(cowl, roofF, t))
+  const pillars = [[pillar, pillar + .083, .094], [wagon ? 1.073 : .945, wagon ? 1.112 : .827, wagon ? .086 : .035]]
   // Reserve the second UV tile for full panes. The same material also
   // covers small unmapped parts like the lens cups and exhaust tips.
   const paneUV = (u: number, v: number): [number, number] => [1 + u, v]
@@ -255,21 +283,13 @@ export function* vehicleSteps(car: Car, tune: Tune): Steps<VehicleModel> {
   for (const s of sides) {
     yield
     g.grid(paint, 24, 9, (u, v) => cab(s, u, v))
-    const aft = boxy ? .958 : id === 'cx30' ? .869 : hatch ? .898 : .913
     const windowPoint = (u: number, v: number, out: number, border: number): P => {
-      const frontAngle = (1 - v) * (mazda ? .064 : .034) + (v ** 9) * .02
-      const rearAngle = (1 - v) * (mazda ? .038 : .009) + (v ** 7) * .032
-      const alongGlass = mix(.024 + frontAngle + border, aft - rearAngle - border, u)
-      const rise = (mazda ? .151 : .022) * smooth((u - .71) / .29)
-      const upGlass = mix(.075 + rise + border * 4, .925 - border * 4, v)
+      const [alongGlass, upGlass] = windowAt(u, v, border)
       return cab(s, alongGlass, upGlass, out)
     }
     g.grid(black, 24, 8, (u, v) => windowPoint(u, v, .007, 0))
     g.grid(glass, 24, 8, (u, v) => windowPoint(u, v, .012, .009), paneUV)
     g.tube(chrome, t => windowPoint(t, 0, .014, .001), 24, .0065, darkSide(s), 4)
-    const pillarU = (base: number, top: number, t: number) =>
-      (mix(base, top, t) - mix(cowl, roofF, t)) / (mix(deck, roofR, t) - mix(cowl, roofF, t))
-    const pillars = [[pillar, pillar + .083, .094], [wagon ? 1.073 : .945, wagon ? 1.112 : .827, wagon ? .086 : .035]]
     for (const [base, top, thickness] of pillars) {
       if (!hatch && base > .7) continue
       g.grid(carbon, 2, 9, (u, v) => {
@@ -323,10 +343,8 @@ export function* vehicleSteps(car: Car, tune: Tune): Steps<VehicleModel> {
   for (const e of sides) {
     yield
     const rearward = e > 0
-    const post = rearward ? (boxy ? .084 : .162) : .069
     const screenPane = (u: number, v: number, d: number, edge: number) => {
-      const x = (u * 2 - 1) * (1 - post - edge - v ** 10 * .034 - (1 - v) ** 8 * .032)
-      const t = mix((rearward ? .097 : .053) + edge, .944 - edge, v)
+      const [x, t] = paneAt(e, u, v, edge)
       return screen(e, x, t, d)
     }
     g.grid(paint, 20, 8, (u, v) => screen(e, 2 * u - 1, v))
@@ -752,7 +770,11 @@ export function* vehicleSteps(car: Car, tune: Tune): Steps<VehicleModel> {
   yield* g.finishSteps(shell)
   return yield* finishRoadCar(car, tune, {
     root, front, rear, r, width, length, tyreWidth: rally ? .232 : .257, lights, lamps, exhaust, rearWiper, wing,
-    cabin: { belt, height, gutter, cowl, deck, roofF, roofR, pillar, backlitHatch: id === 'cx30' }
+    cabin: { belt, height, gutter, cowl, deck, roofF, roofR, pillar, backlitHatch: id === 'cx30',
+      house: { side: cab, screen, roof, sill: shoulder,
+        window: (u, v) => windowAt(u, v, .009), pane: (e, u, v) => paneAt(e, u, v, .024),
+        posts: pillars.filter(([base]) => hatch || base <= .7)
+          .map(([base, top, wide]) => ({ wide, at: (d, v) => pillarU(base + d, top + d, v) })) } }
   })
 }
 
@@ -782,6 +804,7 @@ function* finishRoadCar(car: Car, tune: Tune, body: RoadShell): Steps<VehicleMod
   finishPanels(shell, body.wing, body.cabin)
   const wheels: THREE.Group[] = []
   const steered: THREE.Group[] = []
+  const forged: (() => void)[] = []
   const trackX = width / 2 - tyreWidth * .5 + .003
   const axles = addGround(root, width, length, tune,
     { x: trackX, z: front, width: tyreWidth, radius: r },
@@ -796,12 +819,17 @@ function* finishRoadCar(car: Car, tune: Tune, body: RoadShell): Steps<VehicleMod
       const wheel = makeWheel(r, tyreWidth, tune.accent, s, false, axle === front ? 'front' : 'rear', car.id, tune)
       hub.add(wheel)
       wheels.push(wheel)
+      yield* forgeSteps(wheel, s, tune)
+      const turn = forgeWheel(wheel, s, axle === front ? 'front' : 'rear', tune)
+      if (turn) forged.push(turn)
     }
   }
-  const pose = roadPose(shell, wheels, steered, r)
-  const update: Vehicle['update'] = (dt, speed, steer, brake, boosting, motion = true, twist = 0, gridRpm) => {
-    pose.update(dt, speed, steer, brake, boosting, motion, twist, gridRpm)
+  const pose = roadPose(shell, wheels, steered, r, car.id)
+  springsOf.set(root, pose.springs)
+  const update: Vehicle['update'] = (dt, speed, steer, brake, boosting, motion = true, twist = 0, gridRpm, load) => {
+    pose.update(dt, speed, steer, brake, boosting, motion, twist, gridRpm, load)
     for (const wheel of wheels) setWheelSpeed(wheel, speed, r, dt, brake, shell)
+    for (const turn of forged) turn()
     lamps.brake = brake
     lamps.boosting = boosting
     emission.x = lights.update(dt, brake, motion)
@@ -812,6 +840,7 @@ function* finishRoadCar(car: Car, tune: Tune, body: RoadShell): Steps<VehicleMod
   function resetMotion() {
     pose.reset()
     for (const wheel of wheels) setWheelSpeed(wheel, 0, r)
+    for (const turn of forged) turn()
     body.animate?.(0,0,0,false,false,false)
     rearWiper?.(0, false)
     lamps.brake = lamps.boosting = false
@@ -830,7 +859,7 @@ function* finishRoadCar(car: Car, tune: Tune, body: RoadShell): Steps<VehicleMod
         obj.geometry = obj.geometry.clone()
       }
     })
-    return { root: copy, update: roadPose(twin(shell), tyres, steered.map(twin), r).update }
+    return { root: copy, update: roadPose(twin(shell), tyres, steered.map(twin), r, car.id).update }
   }
   function renew() {
     pose.renew()
@@ -839,10 +868,29 @@ function* finishRoadCar(car: Car, tune: Tune, body: RoadShell): Steps<VehicleMod
   return { root, lamps, axles, update, resetMotion, renew, makeGhost }
 }
 
-function roadPose(shell: THREE.Group, wheels: THREE.Group[], steered: THREE.Group[], r: number) {
-  const suspension = new Suspension(false)
+function roadPose(shell: THREE.Group, wheels: THREE.Group[], steered: THREE.Group[], r: number, id: Car['id']) {
+  const suspension = new Suspension(false), springs = new SprungBody(springsFor(id)), rearing = new Rearing(id)
   let roll = 0
-  const update: Vehicle['update'] = (dt, speed, steer, brake, boosting, motion = true, twist = 0, gridRpm) => {
+  // On the road the body rides its springs over the ground under each tyre.
+  function ride(dt: number, speed: number, brake: boolean, boosting: boolean, load: BodyLoad) {
+    rearing.update(dt, boosting && speed > 2, load.air, springs)
+    springs.update(dt, load)
+    const { up, rear, reach } = rearing
+    roll = (roll - dt * speed / r) % tau
+    for (const wheel of wheels) {
+      const axle = wheel.parent!, i = (axle.position.z < 0 ? 0 : 2) + (axle.position.x > 0 ? 1 : 0)
+      axle.position.y = r + springs.hub[i] + (i < 2 ? up * reach : 0)
+      axle.rotation.z = springs.camber[i]
+      // Locked for an instant under hard braking, never for long enough to look broken.
+      wheel.rotation.x = roll
+    }
+    for (const axle of steered) axle.rotation.y = -load.lock
+    const { roll: lean, heave } = springs, pitch = springs.pitch + up
+    shell.rotation.set(pitch, 0, lean)
+    shell.position.set(r * Math.sin(lean), heave + up * rear, -r * Math.sin(pitch))
+  }
+  const update: Vehicle['update'] = (dt, speed, steer, brake, boosting, motion = true, twist = 0, gridRpm, load) => {
+    if (load && motion && gridRpm === undefined) return ride(dt, speed, brake, boosting, load)
     roll = (roll - dt * speed / r) % tau
     for (const wheel of wheels) {
       const axle = wheel.parent!.position
@@ -857,7 +905,7 @@ function roadPose(shell: THREE.Group, wheels: THREE.Group[], steered: THREE.Grou
     shell.position.set(r * Math.sin(lean), heave, -r * Math.sin(pitch))
   }
   // Retry leaves the wheels where they stopped. A renewed car has not rolled yet.
-  return { update, reset: () => suspension.update(0, 0, 0, false, false), renew() {
+  return { update, springs, reset: () => { suspension.update(0, 0, 0, false, false); springs.reset(); rearing.reset() }, renew() {
     roll = 0
     for (const wheel of wheels) wheel.rotation.x = 0
   } }

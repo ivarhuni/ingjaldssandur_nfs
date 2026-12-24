@@ -133,7 +133,7 @@ export function openingDrive(ctx:FieldContext) {
     skip.className='opening-skip'
     skip.hidden=true
     skip.style.cssText='position:absolute;bottom:17%;left:50%;transform:translateX(-50%);padding:.3em .75em;border-radius:1em;color:white;background:#172534db;font-weight:700'
-    skip.textContent=tr('Hold brake to skip','Haltu bremsunni til að sleppa')
+    skip.textContent=tr('Hold brake to skip','Haltu bremsunni inni til að sleppa')
     ctx.hud.append(panel,skip)
   }
   let shown='',bearing=0,first=true,finished=false,hold=0

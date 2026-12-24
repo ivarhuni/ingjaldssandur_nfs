@@ -1,69 +1,39 @@
+import { awardBoard, gridPlaces, placesBefore } from './award-show'
+import type { Dress } from './car-shots'
 import { raceOrder, type CupStanding } from './cup'
+import type { DriverId } from './driver-roster'
 import { tr } from './i18n'
 import { clock } from './profile'
-import type { Racer } from './types'
+import { markOf, namesOf } from './race-cast'
+import type { Car, Racer } from './types'
 
-type Adjust = (action:string, label:string, value:string) => string
-type Row = { seat:number, model:string, result:string, badge?:string }
-
-export function placeName(place:number) {
-  const ending = place >= 11 && place <= 13 ? 'th' : (['th','st','nd','rd'][place % 10] ?? 'th')
-  return tr(place+ending+' place', place+'. sæti')
+/** Who drives, and the paint and plate their machine wears on the board. */
+export interface Winner { name: string, dress?: Dress }
+const you = (): Winner => ({ name: tr('You','Þú') })
+// The others come as they left the works, whatever this profile has painted,
+// under their own names and with their own second colour.
+export function others(cars:readonly Car[], crew:readonly DriverId[]) {
+  const names = namesOf(cars.map(car=>({car})),crew)
+  return cars.map((car,seat)=>({ name:names[seat], model:names[seat] ? '' : car.model, dress:{ paint:car.paint } as Dress, mark:markOf(car).second }))
 }
 
-export function raceNumber(seat:number) {
-  return '#'+String(seat+1).padStart(2,'0')
+// The whole field at once. `mark` is the player's Tailwind badge, or nothing.
+export function quickStandings(racers:readonly Racer[], mark='', me=you(), crew:readonly DriverId[]=[]) {
+  const rest = others(racers.map(r=>r.car),crew)
+  const order = raceOrder(racers), from = gridPlaces(order.map(({seat})=>seat))
+  return awardBoard(order.map(({racer:{car,finished},seat},i)=>({
+    seat, car, model:car.model, from:from[i], ...seat ? rest[seat] : { ...me, player:0, badge:mark },
+    // Whoever is still on the way has a place and no time: the place says it all.
+    time:finished===null ? '' : clock(finished),
+  })), tr('Race results','Úrslit'))
 }
 
-// `mark` is the player's Tailwind badge, or nothing.
-export function quickStandings(racers:readonly Racer[], adjust:Adjust, mark='') {
-  const rows = raceOrder(racers).map(({racer,seat})=>({
-    seat, model:racer.car.model, badge:seat===0 ? mark : '',
-    result:`<strong>${racer.finished===null ? tr('Racing','Í keppni') : clock(racer.finished)}</strong>`,
-  }))
-  return board(rows, tr('Race results','Úrslit'), adjust)
-}
-
-export function cupStandings(order:readonly CupStanding[], championBadge:string, adjust:Adjust, mark='') {
-  const rows = order.map(({seat,car,earned,points})=>({
-    seat, model:car.model, badge:seat===1 ? championBadge : seat===0 ? mark : '',
-    result:`<small>+${earned}</small><strong>${points} ${tr('pts','stig')}</strong>`,
-  }))
-  return board(rows, tr('Cup standings','Staðan í bikarnum'), adjust)
-}
-
-// Lead with the winner and three positions around the player. The regular
-// menu arrows page through the entire field without moving focus or scrolling
-// the primary action off the screen. Four-seat checkpoints need no pager.
-function board(entries:Row[], title:string, adjust:Adjust) {
-  const total = entries.length
-  const mine = entries.findIndex(row=>row.seat===0)
-  const rows = entries.map(({seat,model,result,badge},i)=>{
-    const name = seat===0 ? tr('You','Þú') : raceNumber(seat)
-    return `<div class="${seat===0?'me':''}" data-seat="${seat}"><b>${i+1}</b>
-      <span><em>${name}</em> ${model}${badge??''}</span> ${result}</div>`
-  })
-  if (total<=4) return `<div class="standings">${rows.join('')}</div>`
-  const start = Math.max(1,Math.min(total-3,mine-1))
-  const nearby = rows[0]+rows.slice(start,start+3).join('')
-  const label = tr('You','Þú')+' · '+(mine+1)+'/'+total
-  const pages = [{label, html:nearby}]
-  for (let i=start===1 ? 4 : 0; i<total; i+=4) {
-    pages.push({ label:`${i+1}–${Math.min(i+4,total)} / ${total}`, html:rows.slice(i,i+4).join('') })
-  }
-  return `<section class="race-board" data-page="0">
-    ${adjust('standings-page',title,`<span aria-live="polite">${label}</span>`)}
-    <div class="standings">${nearby}</div>
-    ${pages.map(page=>`<template data-label="${page.label}">${page.html}</template>`).join('')}
-  </section>`
-}
-
-export function changeStandings(ui:HTMLElement, delta:number) {
-  const board = ui.querySelector<HTMLElement>('.race-board')
-  if (!board) return
-  const pages = board.querySelectorAll<HTMLTemplateElement>('template')
-  const index = (Number(board.dataset.page)+delta+pages.length)%pages.length
-  board.dataset.page = String(index)
-  board.querySelector('.standings')!.replaceChildren(pages[index].content.cloneNode(true))
-  board.querySelector('[aria-live]')!.textContent = pages[index].dataset.label!
+export function cupStandings(order:readonly CupStanding[], championBadge:string, mark='', me=you(), crew:readonly DriverId[]=[]) {
+  const rest = others([...order].sort((a,b)=>a.seat-b.seat).map(row=>row.car),crew)
+  const from = placesBefore(order)
+  return awardBoard(order.map(({seat,car,earned,points},i)=>({
+    seat, car, model:car.model, from:from[i], ...seat ? rest[seat] : { ...me, player:0 },
+    badge:seat===1 ? championBadge : seat===0 ? mark : '',
+    points:{ total:points, earned, unit:tr('pts','stig') },
+  })), tr('Cup standings','Staðan í bikarnum'))
 }

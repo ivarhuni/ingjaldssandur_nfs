@@ -1,277 +1,708 @@
 import { FixedClock, fixedStep } from './fixed-clock'
-import type { Drive } from './types'
+import { HerdDog, type Lead } from './herd-dog'
+import { Drone } from './herd-drone'
+import { foldWalls, middleSlots, Sorter } from './herd-fold'
+import { angle, Flock, type Sheep, type Threat } from './herd-mind'
+import { road624 } from './road-624'
+import { RoamDrive } from './roam-drive'
+import { ahead, bandsAt, beyondFord, beyondRoad, crossing, fieldFence, fold, ford, gapPosts, gapWall, gather, homeward, lookout, oldWall, quadAt, roadside, washing, type Spot } from './shepherd-land'
+import type { Car, Drive, Tune } from './types'
 
-// lift is the story seat's height axis (decision P12): up means up.
-type Controls=Drive & {lift?:number}
-// A hand on the height moves the drone at this many m/s between a floor
-// and a ceiling. Let go, she stays at that height (hands off means
-// hover); guidance takes the height back once the pedal flies her again.
-const liftRate=5,lowest=2.5,highest=24,handHold=1.5
+// The round-up, without pictures: find four bands on the hill, press them together
+// and down over the old walls, stand before a bus while they cross the road, wait for
+// the leader at Áin, and go home to the fold with the ram behind. Sorting them at the
+// gate (part 6) is written here too, but the visit ends when all of them are in. Everything the players do and
+// everything that answers them is here, so that a test can play it from end to end.
 
-// Temporary pens and grazing spots for this episode in the Brekka coordinate
-// frame. The opening faces +X. Keep all three approaches in the meadow.
-export const fold = {x:42, z:17}
-const groups = [
-  {x:77,z:23,count:2},
-  {x:89,z:104,count:3},
-  {x:181,z:7,count:4},
-]
-export const flockSize=groups.reduce((sum,g)=>sum+g.count,0)
-type Point={x:number,z:number}
-type Progress={groups:0|1|2,completed:boolean}
-type Store=Pick<Storage,'getItem'|'setItem'>
-const key='sandur.shepherd.v1'
-const pending=new WeakMap<Store,string>()
-let session:string|null=null
-const memory:Store={getItem:()=>session,setItem:(_,s)=>{session=s}}
-function storage() {
-  try {return window.localStorage} catch {return memory}
-}
-
-export function shepherdProgress(store:Store=storage()):Progress {
+export type Controls = Drive & { lift?: number }
+export const flockSize = 80
+export const partCount = 5
+type Progress = { groups: 0 | 1 | 2; completed: boolean }
+type Store = Pick<Storage, 'getItem' | 'setItem'>
+const key = 'sandur.shepherd.v1'
+const pending = new WeakMap<Store, string>()
+let session: string | null = null
+const memory: Store = { getItem: () => session, setItem: (_, s) => { session = s } }
+function storage() { try { return window.localStorage } catch { return memory } }
+export function shepherdProgress(store: Store = storage()): Progress {
   try {
-    const value=JSON.parse(pending.get(store)??store.getItem(key)??'null')
-    if(value && typeof value.completed==='boolean' &&
-      (value.groups===0||value.groups===1||value.groups===2))return value
-  } catch { /* No saved flight. */ }
-  return {groups:0,completed:false}
+    const value = JSON.parse(pending.get(store) ?? store.getItem(key) ?? 'null')
+    if (value && typeof value.completed === 'boolean' && (value.groups === 0 || value.groups === 1 || value.groups === 2)) return value
+  } catch { /* No saved round-up. */ }
+  return { groups: 0, completed: false }
 }
-function save(store:Store,progress:Progress) {
-  const text=JSON.stringify(progress)
-  try {store.setItem(key,text);pending.delete(store)}
-  catch {pending.set(store,text)}
+function save(store: Store, progress: Progress) {
+  const text = JSON.stringify(progress)
+  try { store.setItem(key, text); pending.delete(store) } catch { pending.set(store, text) }
 }
-const clamp=(x:number,min:number,max:number)=>Math.min(max,Math.max(min,x))
-const dist=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
-const heading=(a:Point,b:Point)=>Math.atan2(b.x-a.x,a.z-b.z)
-const angle=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n))
-function grazing(round:number) {
-  return groups.flatMap(({x,z,count},group)=>Array.from({length:count},(_,i)=>{
-    const slot=(i-(count-1)/2)*2.35
-    const home={x:fold.x-9+group*3,z:fold.z+slot}
-    const start={x:x+(i%2)*2.7,z:z+slot*(group===2?1.9:1.32)}
-    const safe=group<round
-    return {...(safe?home:start),group,home,start,safe,slot,vx:0,vz:0,
-      yaw:angle(i*2.4+group),cycle:i*2.1,black:i===0 && group!==0}
-  }))
-}
+/** The parts at which a save begins again. */
+const saved = [1, 3, 5] as const
+
+const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const dist = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z)
+const heading = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, a.z - b.z)
+/** Metres from the middle of the bus at its stop to the quad that stands before it. */
+const beforeBus = 9.6
+const none: Drive = { steer: 0, throttle: 0, brake: 0, clutch: 0, boost: false, handbrake: false, shiftUp: false, shiftDown: false, reset: false }
+
+export interface Land { height(x: number, z: number): number; wet(x: number, z: number): boolean; inYard(x: number, z: number): boolean }
+export type FilmName = 'dawn' | 'saddle' | 'bus' | 'aboard' | 'jump' | 'shake' | 'ram' | 'pants' | 'home' | 'gate' | 'song'
+/** Seconds of each film. All of them run on while the flock lives, and all can be skipped. */
+export const films: Readonly<Record<FilmName, number>> = { dawn: 13, saddle: 5.2, bus: 4.6, aboard: 3.2, jump: 9, shake: 5, ram: 4.4, pants: 4.6, home: 8.5, gate: 3, song: 10 }
+/** What just happened, for ears and hands. */
+export type Cue = 'pulse' | 'found' | 'over' | 'whistle' | 'honk' | 'leader' | 'stomp' | 'shake' | 'pants' | 'hop' | 'burst' | 'home' | 'right' | 'wrong' | 'swing' | 'three' | 'part' | 'done'
+
+// The way down the hill.
+const way = { x: .296, z: -.955 }
+const past = (s: Spot, line: Spot) => (s.x - line.x) * way.x + (s.z - line.z) * way.z
 
 export class ShepherdPlay {
-  phase:'intro'|'drive'|'outro'|'done'='intro'
-  round:number
-  readonly flock
-  private readonly journal
-  readonly drone={x:fold.x+1,z:fold.z,altitude:5,yaw:0,vx:0,vz:0}
-  readonly target={x:0,z:0}
-  private readonly center={x:0,z:0}
-  private readonly rear={x:0,z:0}
-  private manual=0
-  private held=false
-  private action=false
-  private turn=0
-  private callTime=0
-  private readonly clock=new FixedClock()
-  private handAlt?:number
-  private handIdle=0
-  private holding=false
-  free=false
-  found=false
-  guided=false
-  time=0
-  pulse=0
-  celebration=0
-  constructor(resume:boolean,private readonly store:Store=storage()) {
-    this.journal=shepherdProgress(store)
-    this.round=resume?this.journal.groups:0
-    this.flock=grazing(this.round)
-    if(!resume)this.saveProgress()
-    this.aim()
-    this.drone.yaw=heading(this.drone,this.target)
-  }
+  phase: 'intro' | 'drive' | 'outro' | 'done' = 'intro'
+  part = 1
+  film?: { name: FilmName; t: number; long: number }
+  readonly flock: Flock
+  readonly dog: HerdDog
+  readonly drone: Drone
+  readonly run: RoamDrive
+  sorter?: Sorter
+  readonly cues: Cue[] = []
+  /** What the ring in the world is round, and what it means. */
+  readonly target = { x: 0, z: 0, r: 4, kind: 'none' as 'none' | 'band' | 'post' | 'park' | 'wait' | 'run' }
+  /** 0 to 1 after somebody has whistled or rung. */
+  pulse = 0
+  /** Seconds since a hand last did anything, and seconds in this part. */
+  idle = 0
+  time = 0
+  clock = 0
+  /** Which of the bands on the hill have been found. */
+  readonly found = bandsAt.map(() => false)
+  readonly bus = { on: false, x: 0, z: 0, yaw: 0, d: 0, speed: 0, horn: 0, held: false, door: 0, going: false, honks: 0 }
+  /** What the ram wears since he ran through the washing. */
+  pants = false
+  /** Somebody in the second seat plays the dog. */
+  pair = false
+  /** Where he looks when he has something on his head: at whoever laughs. */
+  stare = 0
+  private hopRest = 0
+  /** How sure the leader is of the water, 0 to 1. */
+  nerve = 0
+  readonly ram = { mood: 'grazes' as 'grazes' | 'stomps' | 'runs' | 'home', gap: 99 }
+  /** One sheep a round-up runs off, and the dog brings it back. */
+  strays = 0
+  private away = 0
+  /** Metres the drone or quad has to give before the sheep mind. */
+  readonly machine: Threat
+  guided = false
+  private step = 0
+  private leg = 0
+  private hand = 0
+  private held = false
+  private readonly steps = new FixedClock()
+  private readonly journal: Progress
+  private readonly post = { x: 0, z: 0, id: -1 }
+  private readonly stop: number
+  private slots: Spot[] = []
+  private stuck = 0
+  private wait = 0
+  private readonly wake = { x: 0, z: 0 }
 
-  get safe(){return this.flock.reduce((n,a)=>n+Number(a.safe),0)}
-  get remaining(){return this.flock.reduce((n,a)=>n+Number(a.group===this.round&&!a.safe),0)}
-  get distance(){return dist(this.drone,this.target)}
-  get bearing(){return angle(heading(this.drone,this.target)-this.drone.yaw)}
-  get herding(){return this.found && dist(this.drone,this.rear)<6}
-  get calling(){return this.callTime>0}
-
-  private saveProgress() {
-    const done=this.round===groups.length
-    save(this.store,{groups:done?0:this.round as Progress['groups'],completed:done||this.journal.completed})
+  constructor(resume: boolean, readonly land: Land, car: Car, tune: Tune, private readonly store: Store = storage()) {
+    this.journal = shepherdProgress(store)
+    this.flock = new Flock(land, { count: flockSize, seed: 11, groups: bandsAt })
+    this.run = new RoamDrive({
+      // The quad may go through the shallow place, and nowhere else.
+      wet: (x, z) => land.wet(x, z) && !(Math.abs(x - ford.ax) < 7 && z > ford.bz - 6 && z < ford.az + 6), inYard: (x, z) => land.inYard(x, z),
+    }, { ...car, topSpeed: 13.5 * 3.6, acceleration: 10.5, grip: 1.42 }, tune)
+    this.drone = new Drone(lookout.x - 1.4, lookout.z - 1.2, .3)
+    this.dog = new HerdDog(this.flock, lookout.x + 2.4, lookout.z + .4, land)
+    this.machine = { x: this.drone.x, z: this.drone.z, vx: 0, vz: 0, reach: 12, force: .75 }
+    this.flock.threats.push(this.machine)
+    let stop = 6102
+    while (road624.at(stop).position.x > crossing.x + 14.5) stop += .5
+    this.stop = stop
+    this.build()
+    this.skipTo(resume ? saved[this.journal.groups] : 1)
+    this.phase = 'intro'
+    if (!resume) this.save()
   }
+  /** Walls stand from the beginning; they have stood for three hundred years. */
+  private build() {
+    const { walls } = this.flock, [a, b] = oldWall.ends, [c, d] = gapWall.ends, [p, q] = gapPosts
+    walls.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, low: oldWall.high })
+    walls.push({ ax: c.x, az: c.z, bx: p.x, bz: p.z }, { ax: q.x, az: q.z, bx: d.x, bz: d.z })
+    for (const [m, n] of fieldFence) walls.push({ ax: m.x, az: m.z, bx: n.x, bz: n.z })
+    walls.push(...foldWalls(fold))
+  }
+  get safe() { let n = 0; for (const s of this.flock.sheep) if (s.kept >= 0) n++; return n }
+  /** For the saga's trail: how far along they are. */
+  get round() { return this.part - 1 }
+  get calling() { return this.pulse > 0 }
+  get distance() { const at = this.part === 1 ? this.drone : this.run; return dist(at, this.target) }
+  get bearing() { const at = this.part === 1 ? this.drone : this.run; return angle(heading(at, this.target) - at.yaw) }
+  get filming() { return !!this.film }
+
+  private save() {
+    const done = this.phase === 'outro' || this.phase === 'done', groups = done ? 0 : Math.max(0, saved.filter(p => this.part >= p).length - 1) as Progress['groups']
+    this.journal.completed ||= done
+    save(this.store, { groups, completed: this.journal.completed })
+  }
+  /** Begins at the beginning of a part, as if the ones before were done. 0 is the opening. */
+  skipTo(part: number) {
+    const { flock, run, dog, bus } = this
+    this.part = clamp(Math.round(part), 1, partCount)
+    this.phase = part < 1 ? 'intro' : 'drive'
+    this.step = this.leg = this.time = this.nerve = this.hand = this.idle = 0
+    this.sorter = undefined
+    this.pants = this.part > 5
+    this.strays = this.away = 0
+    this.dog.mood = 'heel'
+    Object.assign(bus, { on: false, held: false, door: 0, going: false, honks: 0, horn: 0 })
+    Object.assign(this.ram, { mood: 'grazes', gap: 99 })
+    flock.goal = flock.ford = undefined
+    flock.onward = false
+    flock.restless = 0
+    this.found.fill(this.part > 1)
+    const put = (at: Spot, from: Spot & { yaw?: number }, yaw = heading(from, at)) => {
+      flock.scatter([{ x: at.x, z: at.z, count: flockSize }])
+      run.x = from.x; run.z = from.z; run.yaw = yaw; run.speed = run.steer = 0
+      dog.x = from.x + 2.5; dog.z = from.z; dog.yaw = Math.PI - yaw
+    }
+    if (this.part === 1) {
+      flock.scatter(bandsAt)
+      this.park(lookout)
+      Object.assign(this.drone, { x: lookout.x - 1.4, z: lookout.z - 1.2, altitude: 1, yaw: heading(lookout, bandsAt[0]), vx: 0, vz: 0 })
+      this.show('dawn')
+    }
+    if (this.part === 2) { put(gather, quadAt); this.show('saddle') }
+    if (this.part === 3) { put({ x: roadside.x - 5, z: roadside.z + 14 }, { x: roadside.x - 12, z: roadside.z + 34 }); this.beginRoad() }
+    if (this.part === 4) { put({ x: beyondRoad.x, z: beyondRoad.z - 40 }, { x: beyondRoad.x + 3, z: beyondRoad.z - 14 }); this.beginRiver() }
+    if (this.part === 5) { put(beyondFord, ahead, 0); this.beginRam() }
+    if (this.part === 6) { this.allIn(true); this.beginSort() }
+    this.aim(0)
+  }
+  /** The quad and the dog wait somewhere. */
+  private park(at: Spot & { yaw: number }) { Object.assign(this.run, { x: at.x, z: at.z, yaw: at.yaw, speed: 0, steer: 0 }); this.dog.x = at.x + 2.4; this.dog.z = at.z + .4 }
+
+  private show(name: FilmName) { this.film = { name, t: 0, long: films[name] } }
+  private tell(cue: Cue) { if (this.cues.length < 32) this.cues.push(cue) }
+  private to(part: number) { this.part = part; this.time = this.step = this.leg = this.idle = 0; this.tell('part'); this.save() }
+
+  /** Confirm: a film ends, the round-up goes on. */
   advance() {
-    if(this.phase==='intro')this.phase='drive'
-    else if(this.phase==='outro')this.phase='done'
+    if (this.phase === 'intro') { this.film = undefined; this.phase = 'drive'; this.drone.altitude = Math.max(3, this.drone.altitude) }
+    else if (this.phase === 'outro') { if (this.film && this.film.t < this.film.long) this.film.t = this.film.long; else this.phase = 'done' }
+    else if (this.film) this.film.t = Math.max(this.film.t, this.film.long - .9)
   }
 
-  // Swing around the side instead of flying directly over grazing sheep.
-  // Update the centre as they enter the pen so a straggler keeps the guide.
-  private aim() {
-    const {center,rear,target,drone}=this
-    center.x=center.z=0
-    let n=0
-    for(const a of this.flock)if(a.group===this.round&&!a.safe) {
-      center.x+=a.x; center.z+=a.z; n++
+  update(dt: number, input: Controls, second?: Drive & { up?: number }, view = 0) {
+    // Afterwards they stand about and chew.
+    if (this.phase === 'done') { this.flock.update(dt); return }
+    if (this.phase === 'intro' && this.film && (this.film.t >= this.film.long || this.film.t > 3 && input.throttle > .5)) this.advance()
+    const press = !!input.item && !this.held
+    this.held = !!input.item
+    if (this.phase === 'drive' && !this.film) {
+      if (press) this.whistle()
+      if (input.reset) this.recover()
+      const busy = input.throttle > .1 || Math.abs(input.steer) > .1 || press || input.brake > .1
+      this.idle = busy ? 0 : this.idle + Math.min(.1, dt)
     }
-    if(!n)return
-    center.x/=n; center.z/=n
-    const dx=Math.max(3,center.x-fold.x),dz=center.z-fold.z
-    const r=Math.hypot(dx,dz),ux=dx/r,uz=dz/r
-    rear.x=Math.max(fold.x+7,center.x+ux*10.5)
-    rear.z=center.z+uz*10.5
-    if(!this.found && dist(drone,center)<(this.calling?26:16))this.found=true
-    Object.assign(target,this.found?rear:center)
-    if(this.found && (drone.x-center.x)*ux+(drone.z-center.z)*uz<1) {
-      target.x=center.x+ux*3-uz*11
-      target.z=center.z+uz*3+ux*11
+    // The second seat is the dog: its stick points where the dog runs, as seen on the screen.
+    let lead: Lead | undefined
+    this.pair = !!second
+    if (second) {
+      const right = second.steer, up = second.throttle - second.brake, s = Math.sin(view), c = Math.cos(view)
+      lead = { x: s * up + c * right, z: -c * up + s * right, bark: !!second.item, down: !!second.handbrake }
+    }
+    this.steps.add(Math.min(.1, dt))
+    while (this.steps.step()) {
+      this.tick(fixedStep, input, lead)
+      if (lead) lead.bark = false
+      if ((this.phase as string) === 'done') break
+    }
+    this.steps.settle()
+  }
+  private recover() {
+    if (this.part === 1) this.drone.reset(this.target)
+    else if (this.part < 6) {
+      const { middle } = this.flock, g = this.flock.goal ?? this.target, d = dist(middle, g) + 1e-6, r = middle.r + 9
+      this.run.x = middle.x + (middle.x - g.x) / d * r
+      this.run.z = middle.z + (middle.z - g.z) / d * r
+      this.run.yaw = heading(this.run, middle)
+      this.run.speed = this.run.steer = 0
     }
   }
-
-  update(dt:number,input:Controls) {
-    if(this.phase!=='drive')return
-    if(input.handbrake&&!this.held)this.free=!this.free
-    this.held=input.handbrake
-    if(input.reset) {
-      this.free=false
-      this.manual=0
-      this.turn=0
-      this.drone.yaw=heading(this.drone,this.target)
-      this.drone.vx=this.drone.vz=0
-      this.handAlt=undefined
-    }
-    if(input.item&&!this.action) {
-      this.callTime=4
-      this.pulse=1
-    }
-    this.action=!!input.item
-    const lift=Number.isFinite(input.lift)?clamp(input.lift!,-1,1):0
-    this.holding=Math.abs(lift)>(this.holding?.06:.1)
-    // The flock and the drone step on the shared fixed 120 Hz clock.
-    this.clock.add(Math.min(.1,dt))
-    const step=fixedStep
-    while(this.phase==='drive' && this.clock.step()) {
-      this.time+=step
-      this.callTime=Math.max(0,this.callTime-step)
-      this.pulse=Math.max(0,this.pulse-step*.7)
-      this.celebration=Math.max(0,this.celebration-step)
-      this.aim()
-      this.fly(step,input,this.holding?lift:0)
-      this.gather(step)
-    }
-    this.clock.settle()
+  private whistle() {
+    const { flock, dog, run } = this
+    this.pulse = 1
+    if (this.part === 1) { this.tell('pulse'); return }
+    if (this.part === 6) { this.popcorn(); return }
+    this.tell('whistle')
+    flock.hark(run.x, run.z, 60)
+    if (this.part === 4 && this.step === 1) this.nerve = Math.min(1, this.nerve + (flock.unrest < .2 ? .16 : 0))
+    else dog.send()
   }
 
-  private fly(dt:number,input:Drive,lift=0) {
-    const d=this.drone
-    const steering=Math.abs(input.steer)>.08
-    this.manual=steering?.95:Math.max(0,this.manual-dt)
-    this.guided=!this.free && !this.manual && input.throttle>.01 && !input.brake
-    const throttle=input.throttle*(1-input.brake)
-    const cruise=(input.boost?23:14)*(this.guided?Math.max(.24,throttle):throttle)
-    let vx=0,vz=0
-    if(this.guided) {
-      // A quad can strafe while looking at the sheep. Near the rear position
-      // the camera looks over the flock all the way into the pen.
-      const range=this.distance
-      const speed=Math.min(cruise,range*2.35)
-      const motion=speed/Math.max(.01,range)
-      vx=(this.target.x-d.x)*motion; vz=(this.target.z-d.z)*motion
-      const watch=this.found&&dist(d,this.center)<24?this.center:this.target
-      const gap=angle(heading(d,watch)-d.yaw)
-      this.turn=clamp(gap*4,-2.55,2.55)
+  // ---- hands and wheels
+  /** The pedal, with a little of its own when nobody has touched anything for a quarter of a minute. */
+  private gas(input: Drive) { return Math.max(input.throttle, this.idle > 15 ? .6 : 0) }
+  /** Drives the quad: by hand when somebody steers, else to where a good shepherd would be. */
+  private ride(dt: number, input: Drive, to: Spot, fast: number, halt = 1.5, round = true) {
+    const { run, flock } = this, throttle = this.gas(input)
+    this.hand = Math.abs(input.steer) > .08 ? 1.1 : Math.max(0, this.hand - dt)
+    this.guided = this.hand <= 0 && throttle > .01 && input.brake < .05
+    let drive: Drive = { ...none, throttle, steer: input.steer, brake: input.brake, boost: input.boost, handbrake: input.handbrake }
+    // Slower the nearer they are in front of the wheels. It could not reach one if it tried.
+    let room = 99
+    const s = Math.sin(run.yaw), c = -Math.cos(run.yaw)
+    for (const a of flock.sheep) {
+      if (a.kept >= 0) continue
+      const dx = a.x - run.x, dz = a.z - run.z, along = dx * s + dz * c, wide = Math.abs(dx * -c + dz * s)
+      if (along > 0 && wide < 1.5 + along * .12) room = Math.min(room, along)
+    }
+    let cap = clamp((room - 2.6) * 1.5, 1.4, 99)
+    if (this.guided) {
+      let tx = to.x, tz = to.z
+      const m = flock.middle, wide = m.r + 7.5, cx = run.x - m.x, cz = run.z - m.z, far = Math.hypot(cx, cz), px = to.x - m.x, pz = to.z - m.z, pd = Math.hypot(px, pz) + 1e-6
+      // Round the outside, never through the middle of them.
+      if (round && far < wide + 7 && far > .1 && (cx * px + cz * pz) / (far * pd) < .72) {
+        const side = Math.sign(cx * pz - cz * px) || 1
+        tx = run.x + (-cz * side / far) * 7 + cx / far * (wide - far) * .9
+        tz = run.z + (cx * side / far) * 7 + cz / far * (wide - far) * .9
+      }
+      const gap = dist(run, to), err = angle(heading(run, { x: tx, z: tz }) - run.yaw)
+      cap = Math.min(cap, Math.max(gap < halt ? 0 : 1.6, Math.min(fast * clamp(throttle * 1.4, .4), Math.max(0, gap - halt) * 1.5 + .6)) * (Math.abs(err) > .8 ? .55 : 1))
+      drive = { ...none, throttle: run.speed < cap ? 1 : 0, brake: run.speed > cap + 1.5 ? .5 : 0, steer: clamp(err * 2.6, -1, 1), boost: input.boost && cap > 11 }
+      if (gap < halt) drive = { ...none, handbrake: true }
+      this.stuck = Math.abs(run.speed) < .4 && gap > halt + 1 ? this.stuck + dt : 0
+      if (this.stuck > 3.5) { this.stuck = 0; this.recover() }
+    } else if (run.speed > cap) drive.throttle = 0, drive.brake = Math.max(drive.brake, run.speed > cap + 1 ? .8 : .2)
+    run.update(dt, drive)
+    if (run.recovered) this.recover()
+  }
+  private mind(reach: number, force: number, half = .95) {
+    const { machine, run, drone } = this, air = this.part === 1
+    if (air) Object.assign(machine, { x: drone.x, z: drone.z, vx: drone.vx, vz: drone.vz, reach, force, half: undefined })
+    else Object.assign(machine, { x: run.x, z: run.z, vx: Math.sin(run.yaw) * run.speed, vz: -Math.cos(run.yaw) * run.speed, reach, force, half })
+  }
+
+  private tick(dt: number, input: Controls, lead?: Lead) {
+    this.clock += dt
+    if (!this.film) this.time += dt
+    this.pulse = Math.max(0, this.pulse - dt * .7)
+    const { film } = this
+    if (film) {
+      film.t += dt
+      if (film.t >= film.long && this.phase === 'drive') { this.film = undefined; this.after(film.name) }
+    }
+    const act = this.film || this.phase !== 'drive' ? none : input
+    if (this.part === 1) this.find(dt, act)
+    else if (this.part === 2) this.press(dt, act)
+    else if (this.part === 3) this.road(dt, act)
+    else if (this.part === 4) this.river(dt, act)
+    else if (this.part === 5) this.chase(dt, act)
+    else this.sort(dt, act)
+    this.drive(dt)
+    this.dog.update(dt, this.run, this.phase === 'drive' && this.part > 1 && this.part < 6 ? lead : undefined)
+    this.flock.update(dt)
+    this.aim(dt)
+  }
+  private after(name: FilmName) {
+    if (name === 'aboard') { this.bus.going = true; this.to(4); this.beginRiver() }
+    if (name === 'shake') { this.to(5); this.beginRam() }
+    if (name === 'home') {
+      this.allIn(false)
+      this.run.speed = this.run.steer = 0
+      this.phase = 'outro'
+      this.show('song')
+      this.tell('done')
+      this.save()
+    }
+    if (name === 'gate') this.sorter = new Sorter(this.flock, fold)
+  }
+
+  // ---- 1. the hill at dawn
+  private find(dt: number, input: Controls) {
+    const { drone, flock, found } = this, b = this.nearest(), at = b >= 0 ? flock.bands[b] : gather
+    // Low over them, from the far side.
+    const dx = at.x - gather.x, dz = at.z - gather.z, d = Math.hypot(dx, dz) + 1e-6
+    const behind = { x: at.x + dx / d * 7, z: at.z + dz / d * 7 }
+    const go = this.idle > 15 ? { ...input, throttle: .6 } : input
+    if (!this.film && this.phase === 'drive') drone.step(dt, go, b >= 0 ? behind : gather, at, dist(drone, at) < 26 ? 3.4 : 7)
+    else if (this.film?.name === 'dawn') { const t = this.film.t; drone.altitude += ((t > 9.6 ? 3.4 : .9) - drone.altitude) * Math.min(1, dt * 1.6) }
+    this.mind(13, .8)
+    if (this.film || this.phase !== 'drive') this.machine.reach = 2
+    flock.bands.forEach((band, i) => {
+      if (!band.n || i >= found.length) return
+      if (!found[i] && dist(drone, band) < band.r + (this.pulse > .5 ? 16 : 8) && !this.film && this.phase === 'drive') {
+        found[i] = true
+        flock.startle(drone.x, drone.z, 11, .6)
+        band.errand = { x: gather.x, z: gather.z, pace: clamp(dist(band, gather) / 21, 5, 7.6), near: 9 }
+        this.tell('found')
+        this.idle = 0
+      }
+    })
+    const main = flock.middle, all = found.every(Boolean)
+    this.wait = all && dist(drone, gather) < 22 ? this.wait + dt : 0
+    // The last ones may still be on their way: they come running while the engine starts.
+    if (all && (main.n >= flockSize - 3 && dist(main, gather) < 16 || this.wait > 4 && dist(main, gather) < 24 || this.wait > 12)) {
+      main.errand = undefined
+      this.wait = 0
+      this.to(2)
+      this.park(quadAt)
+      this.show('saddle')
+    }
+  }
+  /** The band that nobody has found yet and that is nearest to the drone. */
+  private nearest() {
+    let best = -1, far = Infinity
+    this.flock.bands.forEach((b, i) => { if (i < this.found.length && !this.found[i] && b.n) { const d = dist(b, this.drone) + (i ? 0 : -400); if (d < far) { far = d; best = i } } })
+    return best
+  }
+
+  // ---- 2. together, and over the walls
+  private press(dt: number, input: Drive) {
+    const { flock } = this
+    // Once, between the two walls, one of them has an idea of its own.
+    this.restless(this.leg === 1 && !this.strays ? 5 : 0)
+    const astray = flock.sheep.some(s => s.astray && s.kept < 0)
+    if (astray && !this.away) this.strays++
+    this.away = astray ? this.away + dt : 0
+    // Nobody has whistled: then the dog goes by itself.
+    if (this.away > 6 && this.dog.mood !== 'fetch' && this.dog.mood !== 'led' && this.dog.mood !== 'down') { this.dog.send(); this.tell('whistle') }
+    for (const b of flock.bands) if (b.n && b !== flock.middle) b.errand = { x: flock.middle.x, z: flock.middle.z, pace: 7.4, near: 4 }
+    const total = flockSize - 2
+    if (this.leg === 0) {
+      flock.goal = { x: oldWall.middle.x + way.x * 12, z: oldWall.middle.z + way.z * 12, pull: .55 }
+      const over = this.count(s => past(s, oldWall.middle) > 1.5)
+      if (over > 5 && !this.step) { this.step = 1; this.tell('over') }
+      // The wheels behind them are enough: they set off together.
+      const m = flock.middle
+      m.errand = !this.film && this.gas(input) > .1 && dist(this.run, this.post) < 6 ? { x: flock.goal.x, z: flock.goal.z, pace: 4, near: 5, gate: { ...oldWall.middle, dx: way.x, dz: way.z, half: 4 } } : undefined
+      if (over >= total) { this.leg = 1; m.errand = undefined }
+    } else if (this.leg === 1) {
+      flock.goal = { x: gapWall.middle.x + way.x * 18, z: gapWall.middle.z + way.z * 18, pull: .6, gate: { ...gapWall.middle, dx: way.x, dz: way.z } }
+      if (this.count(s => past(s, gapWall.middle) > 1.5) >= total) this.leg = 2
     } else {
-      this.turn+=(input.steer*2.36-this.turn)*Math.min(1,dt*12)
-      vx=Math.sin(d.yaw)*cruise; vz=-Math.cos(d.yaw)*cruise
+      flock.goal = { ...roadside, pull: .6 }
+      if (dist(flock.middle, roadside) < 17) { this.to(3); this.beginRoad(); return }
     }
-    d.yaw=angle(d.yaw+this.turn*dt)
-    const response=dt*(input.brake?10:5)
-    d.vx+=(vx-d.vx)*response; d.vz+=(vz-d.vz)*response
-    d.x=clamp(d.x+d.vx*dt,-390,395)
-    d.z=clamp(d.z+d.vz*dt,-445,465)
-    // Climb over Brekka, the barns and wires, and come low in the pasture.
-    const clearance=clamp((106-Math.hypot(d.x-12,d.z+31))/36,0,1)*
-      clamp((12-d.z)/18,0,1)
-    if(lift) {
-      this.handAlt=clamp((this.handAlt??d.altitude)+lift*liftRate*dt,lowest,highest)
-      this.handIdle=0
-    } else if(this.handAlt!==undefined) {
-      this.handIdle+=dt
-      if(this.guided && this.handIdle>handHold)this.handAlt=undefined
+    if (this.film) { this.mind(6, .3); this.dogStays(dt); return }
+    const g = flock.goal
+    if (this.leg) flock.post(g.gate && this.leg === 1 ? gapWall.middle.x + way.x * 5 : g.x, g.gate && this.leg === 1 ? gapWall.middle.z + way.z * 5 : g.z, this.post)
+    else {
+      // They go by themselves: it stays behind all of them, and turns back for nobody.
+      const m = flock.middle, dx = m.x - g.x, dz = m.z - g.z, d = Math.hypot(dx, dz) + 1e-6, room = Math.max(4.5, m.r) + 5.5
+      this.post.x = m.x + dx / d * room; this.post.z = m.z + dz / d * room; this.post.id = -1
     }
-    const preset=this.guided&&this.found&&this.distance<13?4.25:input.boost?14:input.brake?3.5:6
-    const height=this.handAlt??preset
-    d.altitude+=((Math.max(height,height+(19-height)*clearance))-d.altitude)*dt*2
+    this.ride(dt, input, this.post, 11.5)
+    this.mind(14, 1)
+  }
+  private dogStays(_: number) { this.run.speed *= .9 }
+  private restless(every: number) { this.flock.restless = this.film ? 0 : every }
+  private count(is: (s: Sheep) => boolean) { let n = 0; for (const s of this.flock.sheep) if (s.kept >= 0 || is(s)) n++; return n }
+
+  // ---- 3. the bus
+  private beginRoad() {
+    const { bus, flock } = this
+    Object.assign(bus, { on: true, d: this.stop - 78, speed: 15, held: false, door: 0, going: false, horn: 0, honks: 0 })
+    flock.goal = { ...roadside, pull: .5 }
+    this.drive(0)
+    this.show('bus')
+  }
+  private drive(dt: number) {
+    const { bus } = this
+    if (!bus.on) return
+    const left = this.stop - bus.d
+    if (bus.going) bus.speed = Math.min(13, bus.speed + 4.6 * dt)
+    else bus.speed = left > .05 ? Math.min(15, Math.sqrt(Math.max(0, left) * 7.6)) : 0
+    bus.d += bus.speed * dt
+    bus.horn = Math.max(0, bus.horn - dt)
+    const p = road624.at(bus.d)
+    bus.x = p.position.x; bus.z = p.position.z; bus.yaw = Math.atan2(p.forward.x, -p.forward.z)
+    if (bus.going && bus.d > this.stop + 230) bus.on = false
+  }
+  /** Where the bus stops, along the road. */
+  get halt() { return this.stop }
+  /** Before the bumper of the bus. */
+  get lane(): Spot { return this.along(beforeBus) }
+  private readonly from = { x: 0, z: 0, yaw: 0 }
+  private along(d: number): Spot { const p = road624.at(this.stop + d).position; return { x: p.x, z: p.z } }
+  private road(dt: number, input: Drive) {
+    const { flock, bus, run, dog } = this, { lane } = this
+    flock.restless = 0
+    if (this.film) {
+      this.mind(8, .5)
+      if (this.film.name === 'bus') { run.speed *= .95; if (this.film.t > 3.1 && !bus.honks) this.honk() }
+      if (this.film.name === 'aboard') { this.makeWay(); if (this.film.t > .4) bus.going = true }
+      return
+    }
+    const near = dist(run, lane) < 4.6
+    if (this.step === 0) {
+      flock.goal = { ...roadside, pull: .5 }
+      bus.held = near && Math.abs(run.speed) < 1.6
+      if (bus.held) { this.step = 1; this.leg = this.time; flock.goal = undefined }
+      this.ride(dt, input, lane, 10, 2.2, false)
+      this.mind(near ? 5 : 12, near ? .3 : .9)
+      return
+    }
+    // It stands before the bus, whatever anybody presses, until the last one is over.
+    run.update(dt, { ...none, handbrake: true })
+    run.x += (lane.x - run.x) * Math.min(1, 3 * dt); run.z += (lane.z - run.z) * Math.min(1, 3 * dt)
+    run.yaw += clamp(angle(bus.yaw + Math.PI - run.yaw), -1.6 * dt, 1.6 * dt)
+    run.speed = run.steer = 0
+    // Behind the quad is the lane they go through; on its other side lies the dog.
+    { const post = this.along(19.8); dog.guard(post.x, post.z) }
+    this.mind(2.6, .2)
+    // Nothing moves any more, so nobody has to fear anything: else they stand in a knot and none goes first.
+    for (const s of flock.sheep) s.fear = Math.min(s.fear, .6)
+    // The leader first, then all of them.
+    if (this.step === 1 && this.time > this.leg + 1.6) {
+      const gate = road624.at(this.stop + 15.2)
+      this.step = 2
+      flock.middle.errand = { x: beyondRoad.x, z: beyondRoad.z, pace: 4.8, near: 8, gate: { x: gate.position.x, z: gate.position.z, dx: gate.right.x, dz: gate.right.z, half: 1.9 } }
+    }
+    const over = this.count(s => s.z < crossing.z - 6), stood = this.time - this.leg
+    if (over >= flockSize || stood > 22 && over >= flockSize - 3 || stood > 45) {
+      dog.mood = 'heel'
+      for (const s of flock.sheep) if (s.kept < 0 && s.z > crossing.z - 6) { s.x = beyondRoad.x + 6 * (s.seed - .5); s.z = crossing.z - 9 }
+      Object.assign(this.from, { x: run.x, z: run.z, yaw: run.yaw })
+      this.show('aboard')
+      this.step = 3
+    }
+  }
+  /** Backwards round a quarter of a circle, off the road on the side they came from, until its nose looks over the road. */
+  private makeWay() {
+    const { run, from } = this, round = 6, u = clamp((this.film!.t - .1) / 2.5), a = Math.PI / 2 * u * u * (3 - 2 * u)
+    const bx = -Math.sin(from.yaw), bz = Math.cos(from.yaw), right = road624.at(this.stop + beforeBus).right, side = Math.sign(-bz * -right.x + bx * -right.z) || 1, sx = -bz * side, sz = bx * side
+    run.x = from.x + round * (Math.sin(a) * bx + (1 - Math.cos(a)) * sx)
+    run.z = from.z + round * (Math.sin(a) * bz + (1 - Math.cos(a)) * sz)
+    // The nose points against the way it goes.
+    run.yaw = Math.atan2(-(Math.cos(a) * bx + Math.sin(a) * sx), Math.cos(a) * bz + Math.sin(a) * sz)
+    run.speed = -round * Math.PI / 2 * 6 * u * (1 - u) / 2.5
+    run.steer = 0
+  }
+  private honk() {
+    this.bus.horn = 3.4
+    this.bus.honks++
+    this.tell('honk')
   }
 
-  private gather(dt:number) {
-    const {drone,round,center,flock}=this
-    const range=dist(drone,this.rear)
-    // The bell carries a little farther. Off the rear quarter the flock
-    // curves away from the drone and slows until the pilot swings back.
-    const pressure=this.found?clamp(((this.calling?23:15)-range)/9,0,1):0
-    let left=0
-    for(const a of flock) {
-      if(a.safe) {
-        a.yaw+=clamp(angle(Math.PI/2+.45*Math.sin(a.slot*3)-a.yaw),-dt*1.8,dt*1.8)
-        continue
-      }
-      if(a.group!==round)continue
-      let tx=a.start.x,tz=a.start.z
-      const near=a.x<fold.x+6
-      const inside=a.x<=fold.x
-      const walking=this.found&&(pressure>0||inside)
-      if(walking) {
-        // Line up with the open gate before crossing the fence line, even
-        // after a long sideways detour or a shallow approach from the south.
-        const aligned=Math.abs(a.z-a.home.z)<1.6
-        tx=inside||near&&aligned?a.home.x:fold.x+3
-        tz=a.home.z
-      } else if(this.found) {
-        tx=a.x;tz=a.z
-      } else {
-        tx+=1.1*Math.sin(this.time*.32+a.slot)
-        tz+=.8*Math.cos(this.time*.41+a.slot)
-      }
-      const dx=tx-a.x,dz=tz-a.z
-      const r=Math.hypot(dx,dz)
-      const pace=inside?2.9:(this.calling?5.5:4.15)*pressure
-      const speed=Math.min(walking?pace:.48,r*1.8)
-      const pull=speed/Math.max(.05,r)
-      let vx=dx*pull,vz=dz*pull
-      if(walking&&!near) {
-        const crowd=dist(a,center)
-        // Separation, cohesion and a small sideways response to the pilot
-        // preserve the flock without ever steering it back toward the sheds.
-        const drift=clamp((this.rear.z-drone.z)*.14,-.7,.7)
-        vz+=drift*pressure*clamp((a.x-fold.x-8)/15,0,1)
-        const join=clamp((crowd-4)*.06,0,.27)*pressure
-        vx+=(center.x-a.x)*join
-        vz+=(center.z+a.slot-a.z)*join
-        for(const b of flock)if(b!==a&&!b.safe&&b.group===round) {
-          const gap=dist(a,b)
-          if(gap>=2)continue
-          const spread=(2-gap)*2/Math.max(.05,gap)
-          vx+=(a.x-b.x)*spread;vz+=(a.z-b.z)*spread
-        }
-      }
-      a.vx+=(vx-a.vx)*dt*6
-      a.vz+=(vz-a.vz)*dt*6
-      const stride=Math.hypot(a.vx,a.vz)*dt
-      if(stride>.001)a.yaw+=clamp(angle(Math.atan2(a.vx,a.vz)-a.yaw),-dt*5,dt*5)
-      a.cycle+=stride*4.5
-      a.x+=a.vx*dt;a.z+=a.vz*dt
-      if(inside&&r<.18) {
-        a.safe=true
-        a.vx=a.vz=0
-      } else left++
+  // ---- 4. Áin
+  private beginRiver() {
+    const { flock } = this
+    flock.ford = { ...ford, every: .24, open: false }
+    flock.goal = { x: ford.ax, z: ford.az + 1.5, pull: .6 }
+    this.nerve = 0
+  }
+  private river(dt: number, input: Drive) {
+    const { flock, run } = this, f = flock.ford!, bank = { x: ford.ax, z: ford.az + 2 }
+    const m = flock.middle
+    if (this.step === 0) {
+      if (m.errand && this.time > .2) m.errand = undefined
+      flock.goal = { ...bank, pull: .6 }
+      flock.post(bank.x, bank.z, this.post)
+      this.ride(dt, input, this.post, 10.5)
+      this.mind(14, 1)
+      if (dist(m, bank) < 13 || this.count(s => dist(s, bank) < 14) > flockSize - 12) { this.step = 1; flock.restless = 0; m.errand = { ...bank, pace: 2.2, near: 9 } }
+      return
     }
-    if(left)return
-    this.round++
-    this.found=false
-    this.celebration=2
-    this.saveProgress()
-    if(this.round===groups.length)this.phase='outro'
-    else this.aim()
+    if (this.step === 1) {
+      // Now nothing helps but to wait. The closer the wheels, the less they dare.
+      const away = dist(run, m), back = Math.max(17, m.r + 11), rest = { x: bank.x + 4, z: bank.z + back }
+      this.ride(dt, input, rest, 7, 2.5)
+      this.mind(12, .9)
+      const calm = away > 13 && Math.abs(run.speed) < 3
+      this.nerve = clamp(this.nerve + (calm ? dt / 6.5 : away < 11 ? -dt / 3 : 0))
+      if (this.nerve >= 1) { this.step = 2; f.open = true; this.tell('leader'); this.show('jump') }
+      return
+    }
+    this.mind(9, .55)
+    if (this.film) { run.speed *= .94; if (this.film.name === 'shake') m.errand = undefined; return }
+    m.errand = { ...bank, pace: 2.6, near: 2.5 }
+    flock.goal = { ...bank, pull: .8 }
+    const over = flock.crossed
+    if (this.step === 2) {
+      // The last ones want a push: the nearer the wheels, the quicker they jump, and the crowd before them melts away.
+      const left = flockSize - over, close = this.post.x === this.post.x && dist(run, this.post) < 5
+      this.post.x = bank.x + 1.5; this.post.z = bank.z + 3.8 + 1.35 * Math.sqrt(left); this.post.id = -1
+      f.every = close ? .19 : .42
+      // It rolls after them all the way: with a wide halt it stood until twenty of them were gone.
+      this.ride(dt, input, this.post, 7.5, .5)
+      // Those on the other side go on up the slope.
+      for (const s of flock.sheep) if (s.over && s.act === 'go' && s.kept < 0 && dist(s, beyondFord) > 9) { s.homeX = beyondFord.x; s.homeZ = beyondFord.z }
+      if (over >= flockSize || this.time > 60) {
+        for (const s of flock.sheep) if (!s.over && s.kept < 0) { s.over = true; s.x = ford.bx + 4 * (s.seed - .5); s.z = ford.bz - 2; s.wet = 1; s.act = 'go' }
+        this.step = 3
+        flock.onward = true
+        m.errand = { ...beyondFord, pace: 4, near: 9 }
+        flock.goal = undefined
+      }
+      return
+    }
+    m.errand = { ...beyondFord, pace: 4, near: 9 }
+    // Through the water, round them all and to the front.
+    if (run.z > ford.bz - 3 && !this.leg) this.ride(dt, input, { x: ford.bx, z: ford.bz - 5 }, 6.5, 1, false)
+    else { this.leg = 1; this.ride(dt, input, ahead, 9.5, 2) }
+    // Everybody is over and as wet as can be. The leader begins, and it goes through all of them.
+    if (this.leg && dist(run, ahead) < 5) {
+      const l = flock.leader
+      m.errand = undefined
+      flock.hark(l.x, l.z, 60)
+      flock.quake(l.x, l.z, 1.2)
+      this.dog.shakeOff(2.1)
+      this.show('shake')
+      this.tell('shake')
+    }
+  }
+
+  // ---- 5. the ram
+  private beginRam() {
+    const { flock } = this
+    flock.ford = undefined
+    flock.goal = undefined
+    flock.restless = 0
+    flock.middle.errand = undefined
+    this.leg = 0
+    this.ram.mood = 'stomps'
+    this.show('ram')
+  }
+  /** The one with the temper. */
+  get tup() { return this.flock.sheep[1] }
+  private chase(dt: number, input: Drive) {
+    const { flock, run, ram, tup } = this, m = flock.middle
+    this.mind(5, .3)
+    if (this.film?.name === 'ram') {
+      run.speed *= .93
+      // He comes out of the flock, looks at the machine, and scrapes the ground.
+      const s = Math.sin(run.yaw), c = -Math.cos(run.yaw), at = { x: run.x - s * 9 + c * 2, z: run.z - c * 9 - s * 2 }
+      if (this.film.t < 1.2 && dist(tup, at) > 30) { tup.x = at.x + 6; tup.z = at.z }
+      tup.act = 'charge'; tup.until = this.flock.clock + .2
+      const far = dist(tup, at)
+      tup.boltYaw = far > 1 ? Math.atan2(at.x - tup.x, at.z - tup.z) : Math.atan2(run.x - tup.x, run.z - tup.z)
+      tup.paw = far < 1.4 ? Math.min(1, tup.paw + dt * 3) : 0
+      if (far < 1.4) { tup.act = 'stand'; tup.pace *= .8; const off = angle(Math.atan2(run.x - tup.x, run.z - tup.z) - tup.yaw); tup.yaw += clamp(off, -4 * dt, 4 * dt); if (this.film.t > 2.6 && this.step === 0) { this.step = 1; this.tell('stomp') } }
+      return
+    }
+    if (this.film?.name === 'home') { this.goIn(dt); return }
+    if (this.film?.name === 'pants') {
+      // He stops, shakes his head, and looks at us. It does not come off.
+      const { t } = this.film
+      run.speed *= .95
+      tup.act = 'charge'; tup.rush = 0; tup.pace *= .9; tup.until = flock.clock + .2; tup.fear = 0
+      if (t < .1) flock.hark(tup.x, tup.z, 40)
+      tup.yaw = angle(tup.yaw + clamp(angle(this.stare - tup.yaw), -4.5 * dt, 4.5 * dt)); tup.boltYaw = tup.yaw
+      if (t > .9 && t < 1 || t > 2.1 && t < 2.2) tup.shake = .8
+      m.errand = { x: tup.x, z: tup.z, pace: 4, near: 6 }
+      return
+    }
+    if (this.film) return
+    tup.paw = 0
+    // Away from him, home, and all the others after.
+    let to = homeward[Math.min(this.leg, homeward.length - 1)]
+    if (dist(run, to) < 9 && this.leg < homeward.length - 1) to = homeward[++this.leg]
+    else if (this.leg > 0 && this.leg < homeward.length - 1 && run.z < to.z) to = homeward[++this.leg]
+    const gap = ram.gap = dist(tup, run)
+    this.ride(dt, input, to, input.boost ? 9.6 : gap > 7 ? 5 : 6.1, .5, false)
+    // He trots behind and never comes near enough to touch it. When it stands, he stands.
+    const waits = gap < 4 || Math.abs(run.speed) < .5 && gap < 6
+    tup.act = 'charge'
+    if (waits) tup.pace *= Math.exp(-9 * dt)
+    tup.until = flock.clock + .2
+    tup.rush = waits ? 0 : gap > 8 ? 10.5 : gap > 5 ? 8.4 : Math.abs(run.speed)
+    tup.fear = 0
+    { const s = Math.sin(run.yaw), c = -Math.cos(run.yaw); this.dog.guard(run.x + s * 1.3 + c * 2.7, run.z + c * 1.3 - s * 2.7) }
+    tup.astray = false
+    ram.mood = 'runs'
+    tup.boltYaw = Math.atan2(run.x - tup.x, run.z - tup.z)
+    if (gap > 16) { tup.x += Math.sin(tup.boltYaw) * 3 * dt; tup.z += Math.cos(tup.boltYaw) * 3 * dt }
+    if (!this.pants && (tup.x - washing.x) * washing.dx + (tup.z - washing.z) * washing.dz > 0) { this.pants = true; this.stare = this.toLens(); this.show('pants'); this.tell('pants') }
+    // The whole flock runs where the fun is.
+    this.wake.x = tup.x; this.wake.z = tup.z
+    m.errand = { x: this.wake.x + (this.wake.x - run.x) * .4, z: this.wake.z + (this.wake.z - run.z) * .4, pace: 6.4, near: 4 }
+    if (this.leg >= homeward.length - 2 && run.z < homeward[homeward.length - 2].z - 4) { this.slots = middleSlots(fold, flockSize); this.show('home'); this.tell('home'); ram.mood = 'home' }
+  }
+  /** From him to where the lens of the chase is, and a little farther from the quad: there he looks when he stops. */
+  private toLens() {
+    const { run, tup } = this, s = Math.sin(run.yaw), c = -Math.cos(run.yaw)
+    const lens = Math.atan2(run.x + s * 3.3 - c * 3.5 - tup.x, run.z + c * 3.3 + s * 3.5 - tup.z), quad = Math.atan2(run.x - tup.x, run.z - tup.z)
+    return lens + .30 * (Math.sign(angle(lens - quad)) || 1)
+  }
+  /** Straight on into the fold, while the quad turns aside at the last moment. */
+  private goIn(dt: number) {
+    const { flock, run } = this, t = this.film!.t, aside = { x: fold.x + 27, z: fold.z + 29 }, gate = { x: fold.x, z: fold.z + 18 }
+    this.ride(dt, { ...none, throttle: dist(run, aside) > 3 ? 1 : 0 }, aside, 9, 2, false)
+    this.mind(3, .1)
+    flock.goal = undefined
+    // First to the mouth between the two arms, and then in.
+    const mouth = { x: fold.x - .5, z: fold.z + 32 }
+    for (const s of flock.sheep) {
+      if (s.kept >= 0) continue
+      const deep = s.z - fold.z
+      if (s.kind === 'ram') { s.act = 'charge'; s.until = flock.clock + .2; s.boltYaw = Math.atan2(mouth.x - s.x, mouth.z - s.z) }
+      if (deep < 34 && Math.abs(s.x - gate.x) < 2 + Math.max(0, deep - 18.6) * .5 || t > this.film!.long - 1.2) this.house(s, t > this.film!.long - .4)
+    }
+    flock.middle.errand = { x: mouth.x, z: mouth.z - 2, pace: 7.4, near: 1 }
+    if (t > this.film!.long - .2) this.allIn(false)
+  }
+  private house(s: Sheep, now = false) {
+    const at = this.slots.shift() ?? { x: fold.x, z: fold.z }
+    this.flock.keep(s.id, 9, at.x, at.z, fold.x + clamp((s.x - fold.x) * .3, -1.7, 1.7), fold.z + 15)
+    s.haste = 1.9
+    if (now) { s.x = at.x; s.z = at.z; s.viaX = NaN }
+  }
+  private allIn(now: boolean) {
+    if (!this.slots.length) this.slots = middleSlots(fold, flockSize)
+    for (const s of this.flock.sheep) if (s.kept < 0 || now && s.kept !== 8) this.house(s, now)
+  }
+
+  // ---- 6. the gate
+  /** A whistle at the fold, and all of them jump, those nearest to the gate first. For no reason at all. */
+  private popcorn() {
+    if (this.clock < this.hopRest) return
+    this.hopRest = this.clock + 1.7
+    for (const s of this.flock.sheep) if (s.kept >= 0 && s.act !== 'charge') s.pop = .04 + Math.hypot(s.x - fold.x, s.z - fold.z + 14) / 26
+    this.dog.bark(0)
+    this.tell('hop')
+  }
+  private beginSort() {
+    const { run } = this
+    this.flock.ford = this.flock.goal = undefined
+    if (dist(run, fold) > 48) { run.x = fold.x + 27; run.z = fold.z + 29; run.yaw = heading(run, fold) }
+    run.speed = 0
+    this.dog.x = fold.x + 9; this.dog.z = fold.z - 21.5
+    this.show('gate')
+  }
+  private sort(dt: number, input: Drive) {
+    const { sorter } = this
+    this.mind(2, 0)
+    this.dog.guard(fold.x + 4.5, fold.z - 19.2)
+    this.run.update(dt, { ...none, handbrake: true })
+    if (!sorter) return
+    // One tap swings it. The pedal alone leaves most of it to the wind.
+    const side = input.steer > .35 ? -1 : input.steer < -.35 ? 1 : 0
+    if (this.phase === 'drive' && !this.film) {
+      const was = sorter.gate
+      if (side) { sorter.gate = side; this.hand = 4 } else if (input.throttle > .5 && this.hand > 0 && sorter.done >= sorter.third) sorter.gate = 0
+      if (sorter.gate !== was) this.tell('swing')
+    }
+    this.hand = Math.max(0, this.hand - dt)
+    const before = sorter.done, hands = this.hand > 0
+    sorter.update(dt, hands ? sorter.done < 4 ? .8 : 0 : sorter.done < 3 ? 1 : .86)
+    if (before < sorter.third && sorter.done >= sorter.third) this.tell('three')
+    for (const n of sorter.news.splice(0)) { this.tell(n.right ? 'right' : 'wrong'); if (this.flock.sheep[n.id].kind === 'ram') this.tell('burst') }
+    if (sorter.settled && this.phase === 'drive') { this.phase = 'outro'; this.show('song'); this.tell('done'); this.save() }
+  }
+
+  /** Where the ring lies and what it asks for. */
+  private aim(_: number) {
+    const { target, flock } = this
+    const set = (at: Spot, r: number, kind: typeof target.kind) => { target.x = at.x; target.z = at.z; target.r = r; target.kind = kind }
+    if (this.film || this.phase !== 'drive') { target.kind = 'none'; return }
+    if (this.part === 1) { const b = this.nearest(); if (b >= 0) set(flock.bands[b], flock.bands[b].r + 3, 'band'); else set(gather, 9, 'wait') }
+    else if (this.part === 2) set(this.post, 2.4, 'post')
+    else if (this.part === 3) { if (this.step) target.kind = 'none'; else set(this.lane, 2.6, 'park') }
+    else if (this.part === 4) { if (this.step === 1) set({ x: ford.ax + 4, z: ford.az + 2 + Math.max(17, flock.middle.r + 11) }, 3, 'wait'); else if (this.step === 3) set(ahead, 3, 'post'); else set(this.post, 2.4, 'post') }
+    else if (this.part === 5) set(homeward[Math.min(this.leg, homeward.length - 1)], 3, 'run')
+    else target.kind = 'none'
   }
 }

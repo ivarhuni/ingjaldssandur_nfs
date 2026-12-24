@@ -13,6 +13,7 @@ const { chromiumSwitches } = require('./switches.cjs')
 const { fitWindow } = require('./window-size.cjs')
 const { createLan, addresses, inviteClipboard } = require('./lan.cjs')
 const { title, configureIdentity } = require('./brand.cjs')
+const { pictureKeeper } = require('./pictures.cjs')
 
 // Windows-only Electron APIs, on their own line so the shared require above stays unchanged.
 const { powerSaveBlocker, screen } = require('electron')
@@ -140,6 +141,14 @@ function startInput(win) {
   win.once('closed', () => ipcMain.off('sandur:rumble', rumble))
 }
 
+// Photographs from the game's own document only, into this account's pictures.
+function keepPictures(win) {
+  const contents = win.webContents, keep = pictureKeeper(() => app.getPath('pictures'))
+  ipcMain.handle('sandur:picture', (event, name, bytes) => event.sender === contents && event.senderFrame === contents.mainFrame &&
+    event.senderFrame.url === home && keep(name, bytes))
+  win.once('closed', () => ipcMain.removeHandler('sandur:picture'))
+}
+
 app.whenReady().then(async () => {
   app.setAboutPanelOptions(require('./brand.cjs').aboutOptions(app))
   const local = session.defaultSession
@@ -170,6 +179,7 @@ app.whenReady().then(async () => {
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   setupLan(win)
+  keepPictures(win)
   recoverFromLoss(win)
   if (windows) guardShortcuts(win)
   // Changing language reloads the document to rebuild every translated menu.

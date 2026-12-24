@@ -5,7 +5,7 @@ import { cars, isTractor, makeTune } from '../src/cars'
 import { activateGraphics, type Tier } from '../src/graphics'
 import { RoadLights } from '../src/road-reflections'
 import { makeVehicle } from '../src/vehicle'
-import { aimHeadlights } from '../src/vehicle-light'
+import { aimHeadlights, lampKind, lampLight } from '../src/vehicle-light'
 
 test('two dipped beams start at the real lenses even with the player hidden in bumper view', () => {
   const pair = [new SpotLight(), new SpotLight()] as const
@@ -24,7 +24,7 @@ test('two dipped beams start at the real lenses even with the player hidden in b
       assert.ok(p.distanceTo(frame.worldToLocal(beam.position.clone())) < 1e-9)
       const aim = frame.worldToLocal(beam.target.position.clone()).sub(p)
       assert.ok(aim.z < -13 && aim.y < -.5 && aim.y > -1 && aim.x*side > 0)
-      assert.equal(beam.color.getHex(),model.id === 'volvo' ? 0xffe2ab : 0xe1f4ff)
+      assert.equal(beam.color.getHex(),lampLight[lampKind(model.id)])
     }
   }
 })

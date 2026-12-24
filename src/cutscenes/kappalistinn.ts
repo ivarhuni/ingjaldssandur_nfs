@@ -116,7 +116,7 @@ export const kappalistinn:Cutscene={
         {who:'gummi',at:'hall.park',t:25.95,dur:.9,do:'wave',toward:'car'},
         {who:'car',at:'hall.park',t:26,do:'launch'},
       ],
-      lines:[{t:26.3,cue:'s02-open-6',who:'arelia',via:'radio',is:'Sandur, Sandur, Brekka kallar! Vegurinn bíður!',en:'Sandur, Sandur, Brekka calling! The road is waiting!',hold:3.4}],
+      lines:[{t:26.3,cue:'s02-open-6',who:'arelia',via:'radio',is:'Sandur, Sandur, Brekka kallar. Vegurinn bíður!',en:'Sandur, Sandur, Brekka calling! The road is waiting!',hold:3.4}],
       cues:[{at:25.62,cue:'call',gain:.75},{at:26.02,cue:'horn-tractor',pos:[-679,37,-765],gain:.75}]},
     {t0:27,dur:3,
       cam:{kind:'car',on:'car',from:[-2.3,1.1,-4.7],aim:[1.1,1,5],fov:43,move:'chase',ease:'inOut'},

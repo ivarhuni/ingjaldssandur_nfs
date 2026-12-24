@@ -1,5 +1,5 @@
 import { Vector3, Vector4 } from 'three'
-import { lensCentre, spread } from './vehicle-light'
+import { lensCentre } from './vehicle-light'
 import type { Vehicle } from './types'
 
 // One centre + signed half-span per pair, for each of the four grid slots.
@@ -64,67 +64,21 @@ export const roadLightUniforms = /* glsl */ `
   }
 `
 
-// The low beams have a wide fan below the cut-off. Use the real pair in
-// view space so suspension, steering and the hidden bumper camera agree.
-// Three still supplies the close-range core and specular highlights.
-export const dippedBeams = /* glsl */ `
-  #if NUM_SPOT_LIGHTS == 2
+// What the moon does with loose stone. The beams themselves are in lamp-light.ts.
+export const moonlitGravel = /* glsl */ `
+  #if defined(DIM_GRAVEL) && !defined(RAIN)
   {
-    #if defined(DIM_GRAVEL) && !defined(RAIN)
-      // Let moonlight graze the loose stone. Keep the wet wheel paths
-      // dark and taper to the undisturbed hillside at the shoulder.
-      float road = 1. - smoothstep(-.83,.64,edge);
-      float faces = fragment * (.78 * (bedrock.b - .477) + .47 * (shards.b - .477));
-      float facing = dot(chipNormal,gravelKey.xz) * (.48 - .32 * snowCover);
-      float value = 1. + gravelMask * (clamp(faces + facing,-.46,.61) - .12 * pack);
-      vec3 moon = mix(vec3(1.),vec3(.78,.77,.76) * value,road);
-      reflectedLight.directDiffuse *= moon;
-      reflectedLight.indirectDiffuse *= moon;
-      reflectedLight.directSpecular *= 1. - .56 * road;
-      reflectedLight.indirectSpecular *= 1. - .56 * road;
-    #endif
-    vec3 axis = -.5 * (spotLights[0].direction + spotLights[1].direction);
-    vec3 delta = geometryPosition - .5 * (spotLights[0].position + spotLights[1].position);
-    float run = dot(delta,axis);
-    float reach = spotLights[0].distance;
-    if (run > 1. && run < reach) {
-      vec3 baseline = spotLights[1].position - spotLights[0].position;
-      float span = length(baseline);
-      vec3 across = baseline / max(.001, span);
-      float height = dot(delta,cross(across,axis));
-      float lateral = dot(delta,across);
-      float offset = .5 * span + ${spread} * run;
-      vec2 cones = abs(lateral + vec2(-offset,offset)) / (.32 + run);
-      vec2 fan = 1. - smoothstep(.095,.51,cones);
-      vec2 core = 1. - smoothstep(.022,.165,cones);
-      float focus = dot(fan,vec2(.24)) + dot(core,vec2(.26));
-      #if defined(DIM_GRAVEL) && !defined(RAIN)
-        // Keep the pair distinct without whitening the gravel between
-        // them. A wide, softer fringe lights the outside of the turn.
-        float arc = .23 + .041 * run;
-        vec2 cores = 1. - smoothstep(.27, .94, abs(lateral + vec2(-1.,1.) * (offset + .047 * run)) / (arc * 2.4));
-        float fringe = 1. - smoothstep(.21,1.03,abs(lateral) / (.32 + run));
-        focus = .29 * focus + dot(cores,vec2(.31)) + .15 * fringe;
-      #endif
-      // Lift the cut-off slightly toward the right shoulder. Feather the
-      // last stones where the ribbon gives way to the unlit hillside.
-      float cutoff = 1. - smoothstep(.023 * run,.057 * run,height - clamp(.045 * lateral,-.15,.15));
-      float dip = smoothstep(-.31 * run,-.065 * run,height);
-      float range = 1. - smoothstep(.22 * reach,reach,run);
-      range *= 1. - smoothstep(-1.4,.81,edge);
-      float face = clamp(.79 - 3.55 * dot(normal,axis),.19,1.57);
-      // Neutralise some of the blue already baked into the snow. Wet
-      // gravel absorbs more of the beam, especially in the wheel paths.
-      vec3 balance = mix(vec3(1.02,1.,1.02),vec3(1.38,1.03,.81),snowCover);
-      vec3 light = spotLights[0].color * balance * (.052 * lampGlow);
-      #if defined(DIM_GRAVEL) && !defined(RAIN)
-        light *= 1.76 - 1.07 * snowCover;
-      #endif
-      #ifdef RAIN
-        light *= 1. + .68 * (1. - snowCover);
-      #endif
-      reflectedLight.directDiffuse += diffuseColor.rgb * light * focus * face * dip * cutoff * range;
-    }
+    // Let moonlight graze the loose stone. Keep the wet wheel paths
+    // dark and taper to the undisturbed hillside at the shoulder.
+    float road = 1. - smoothstep(-.83,.64,edge);
+    float faces = fragment * (.78 * (bedrock.b - .477) + .47 * (shards.b - .477));
+    float facing = dot(chipNormal,gravelKey.xz) * (.48 - .32 * snowCover);
+    float value = 1. + gravelMask * (clamp(faces + facing,-.46,.61) - .12 * pack);
+    vec3 moon = mix(vec3(1.),vec3(.78,.77,.76) * value,road);
+    reflectedLight.directDiffuse *= moon;
+    reflectedLight.indirectDiffuse *= moon;
+    reflectedLight.directSpecular *= 1. - .56 * road;
+    reflectedLight.indirectSpecular *= 1. - .56 * road;
   }
   #endif
 `

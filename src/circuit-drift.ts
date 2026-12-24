@@ -229,7 +229,7 @@ export class CircuitDrift {
     // preserves the charge so the driver can aim at a gap before releasing.
     if (input.throttle > .2) {
       const rate = chargeRate(input.steer * this.direction, bend * this.direction, speed)
-      race.driftCharge = Math.min(1, race.driftCharge + dt * rate)
+      race.driftCharge = Math.min(1, race.driftCharge + dt * rate * race.driftPay)
       race.driftTier = Math.floor(3 * race.driftCharge)
     }
   }

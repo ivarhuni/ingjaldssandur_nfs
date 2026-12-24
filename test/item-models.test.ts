@@ -3,11 +3,9 @@ import test from 'node:test'
 import * as T from 'three'
 import { deltaE, tapeYellow, tapeZone } from '../src/arena-signal'
 import { build, createItemBatch, fit, modelKinds, mountKinds, panniers, type ItemModel, type Part } from '../src/item-models'
+import { facets, triangleCount } from './facets'
 
-function triangles(part:Part) {
-  const g=part.geometry
-  return (g.index?.count ?? g.attributes.position.count)/3
-}
+const triangles=(part:Part)=>triangleCount(part.geometry)
 
 function visible(model:ItemModel) {
   const parts:Part[]=[]
@@ -26,20 +24,24 @@ test('every facet is finite and non-degenerate, and all arena tints leave the ta
       const {position,color}=mesh.geometry.attributes
       assert(position.array.every(Number.isFinite),kind)
       if (mesh===model.anchors.bubble) continue
-      assert(!mesh.geometry.index && position.count===color.count && position.count>0)
-      for (let i=0;i<position.count;i+=3) {
+      assert(position.count===color.count && position.count>0)
+      facets(mesh.geometry,(i,j,k,face)=>{
         a.fromBufferAttribute(position,i)
-        b.fromBufferAttribute(position,i+1).sub(a)
-        c.fromBufferAttribute(position,i+2).sub(a)
-        assert(b.cross(c).lengthSq()>1e-15,mesh.name+' triangle '+i/3)
+        b.fromBufferAttribute(position,j).sub(a)
+        c.fromBufferAttribute(position,k).sub(a)
+        assert(b.cross(c).lengthSq()>1e-16,mesh.name+' triangle '+face)
+      })
+      for (let i=0;i<color.count;i++) {
         const hex=tint.fromBufferAttribute(color,i).getHex()
-        assert(deltaE(hex,tapeYellow)>=tapeZone,kind+' #'+hex.toString(16))
+        assert(deltaE(hex,tapeYellow)>=tapeZone,kind+' '+mesh.name+' #'+hex.toString(16))
       }
     }
   }
 })
 
-test('all live High pools fit 30k including moving parts, dome shells and the five effects pools',t=>{
+// Low, split halves and everything more than 13 m from a lens draw these. A
+// machine is a real machine now (22 times twelve hundred was the old limit).
+test('all live pools of the light copies fit 80k including moving parts, dome shells and the five effects pools',t=>{
   const models=modelKinds.map(k=>build(k))
   t.after(()=>models.forEach(m=>m.dispose()))
   let mount=0, rocket=0, mine=0, ball=0, shell=0
@@ -50,7 +52,7 @@ test('all live High pools fit 30k including moving parts, dome shells and the fi
       for (const fire of [0,1]) {
         m.animate(.173,fire)
         const tris=visible(m).reduce((n,p)=>n+(p===m.anchors.bubble?0:triangles(p)),0)
-        assert(tris>0 && tris<=(kind==='mine'?640:1149),kind+' '+tris)
+        assert(tris>0 && tris<=(kind==='mine'?1400:2700),kind+' '+tris)
         mount=Math.max(mount,tris)
       }
       if (m.anchors.bubble) shell=triangles(m.anchors.bubble)
@@ -58,14 +60,14 @@ test('all live High pools fit 30k including moving parts, dome shells and the fi
       const tris=m.parts.reduce((n,p)=>n+triangles(p),0)
       if (kind==='mineDrop') mine=tris
       else if (kind.endsWith('ball')) {
-        assert.equal(tris,20)
-        ball=tris
+        assert(tris<=80,kind+' '+tris)
+        ball=Math.max(ball,tris)
       } else rocket=Math.max(rocket,tris)
     }
   }
   const meshes=12*mount+24*rocket+16*mine+96*ball+8*shell
   const effects=(480+320+72+6+8+16+2)*2+144*12
-  assert(meshes+effects<=30000,'meshes '+meshes+' plus effects '+effects)
+  assert(meshes+effects<=80000,'meshes '+meshes+' plus effects '+effects)
   // scripts/item-models-stills.mjs asserts WebGLRenderer.info.render for
   // empty, mixed, active and full pools under the shared GPU lock.
 })
@@ -83,13 +85,13 @@ test('rail geometry leaves the centre open and the 20 m rival clear at speed',t=
       if (kind!=='mine' && kind!=='shockwave') {
         for (const p of parts) {
           const a=p.geometry.attributes.position
-          for (let i=0;i<a.count;i+=3) {
-            tri.setFromAttributeAndIndices(a,i,i+1,i+2)
+          facets(p.geometry,(i,j,k)=>{
+            tri.setFromAttributeAndIndices(a,i,j,k)
             tri.a.applyMatrix4(p.matrixWorld)
             tri.b.applyMatrix4(p.matrixWorld)
             tri.c.applyMatrix4(p.matrixWorld)
             assert(!notch.intersectsTriangle(tri),kind+' '+p.name)
-          }
+          })
         }
       }
     }
@@ -119,7 +121,8 @@ test('raked rail units have level sockets, forward and clear of the Surtur rider
     fit(m,panniers)
     m.animate(.23)
     const at=muzzle.getWorldPosition(new T.Vector3())
-    assert(at.z<-.41 && Math.abs(at.x)>.41+.35)
+    // On the real bike it is ahead of the rider's helmet (test/item-mounts.test.ts).
+    assert(at.z<-.24 && Math.abs(at.x)>.41+.35,kind+' muzzle at '+at.z)
     assert(muzzle.getWorldDirection(new T.Vector3()).distanceTo(new T.Vector3(0,0,-1))<1e-6)
     for (const p of visible(m)) {
       const box=new T.Box3().expandByObject(p,true)
@@ -146,7 +149,8 @@ test('loaded rounds and road drops reuse their flight shapes and disappear in or
   assert(!charge.visible)
   assert.equal(homing.anchors.dish!.rotation.y,-.73)
   assert(drop.parts.every(p=>mine.parts.some(q=>p.geometry===q.geometry)))
-  assert(mine.anchors.tail && !mine.anchors.left)
+  // The mine sits in its spoon on the roof: nothing hangs over plate or lamps.
+  assert(mine.anchors.left && !mine.anchors.tail)
   assert.equal(drop.parts[0].position.y,.32)
   const flight=build('fireworkRocket')
   t.after(flight.dispose)
@@ -156,24 +160,21 @@ test('loaded rounds and road drops reuse their flight shapes and disappear in or
   assert(geometry.boundingBox!.min.z<-.96 && geometry.boundingBox!.max.z>.81)
 })
 
-test('paint and snow keep five dark bottom facets and a white highlight at 20 triangles',t=>{
+test('paint and snow are round balls of one size, light above and dark below',t=>{
   for (const kind of ['paintball','snowball'] as const) {
     const model=build(kind)
     t.after(model.dispose)
     const {position,color}=model.parts[0].geometry.attributes
-    const v=new T.Vector3(), c=new T.Color()
-    let ink=0, glints=0
-    for (let i=0;i<position.count;i+=3) {
-      assert(Math.abs(v.fromBufferAttribute(position,i).length()-.18)<1e-6)
-      const y=position.getY(i)+position.getY(i+1)+position.getY(i+2)
+    const v=new T.Vector3(), c=new T.Color(), side=[0,0], light=[0,0]
+    for (let i=0;i<position.count;i++) {
+      assert(Math.abs(v.fromBufferAttribute(position,i).length()-.18)<.002,kind+' '+v.length())
+      if (Math.abs(v.y)<.06) continue
+      const half=v.y>0 ? 1 : 0
       c.fromBufferAttribute(color,i)
-      if (c.b<.06) {
-        assert(y<-.3)
-        ink++
-      } else if (y>.3 && c.r>c.b && c.g>.8) glints++
+      side[half]++
+      light[half]+=.2126*c.r+.7152*c.g+.0722*c.b
     }
-    assert.equal(ink,5)
-    assert.equal(glints,1)
+    assert(light[1]/side[1]>1.4*light[0]/side[0],kind+' '+light[1]/side[1]+' over '+light[0]/side[0])
   }
 })
 

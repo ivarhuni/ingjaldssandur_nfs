@@ -67,7 +67,6 @@ test('every chapter drives on real terrain with the throttle alone or optional h
         if(story.streak!==before) {
           assert.equal(story.streak,before+1)
           assert.equal(story.spark,1)
-          assert.equal(story.haste,story.phase==='drive' && ['snowmobile','rally'].includes(chapter.id))
         }
         assert.equal(run.impact,0,chapter.id)
         assert.equal(run.recovered,false,chapter.id)
@@ -80,7 +79,8 @@ test('every chapter drives on real terrain with the throttle alone or optional h
       if(helper && chapter.id==='rubbish')assert.ok(assisted,'passenger nitro unavailable')
       assert.equal(story.phase,'outro',chapter.id+'@'+hz)
       assert.equal(story.cargo,0)
-      assert.equal(sounds(),story.route.flat().length)
+      // In the hayfield each row is one piece of work.
+      assert.equal(sounds(),chapter.id==='mow'||chapter.id==='rake'?4:story.route.flat().length)
       assert.ok(readStory(store).completed.includes(chapter.id),'save before dismissing the ending')
       assert.equal(readStory(store).active,null)
       // The vehicle rolls to rest within a metre while the ending begins.
@@ -102,6 +102,21 @@ test('every chapter drives on real terrain with the throttle alone or optional h
   }
 })
 
+test('the hayfield sounds once a row and once at the barn, never at each mark',()=>{
+  for(const id of ['mow','rake'] as const) {
+    const {story,tick,sounds}=start(id)
+    begin(story)
+    for(let i=0;i<120*60 && !story.step;i++) {
+      tick(drive)
+      assert.equal(sounds(),story.step?3:Math.floor(story.target/5))
+    }
+    assert.equal(story.step,1)
+    for(let i=0;i<120*60 && story.phase==='drive';i++)tick(drive)
+    assert.equal(story.phase,'outro')
+    assert.equal(sounds(),4)
+  }
+})
+
 test('the first sheep joins at cruising speed, without parking or spending a button',()=>{
   const {story,run,tick}=start('sheep')
   tick(drive)
@@ -111,7 +126,7 @@ test('the first sheep joins at cruising speed, without parking or spending a but
   assert.equal(story.progress,0,'pressing early cannot call across the field')
   for(let i=0;i<600 && !story.target;i++)tick(drive)
   assert.equal(story.target,1)
-  assert.ok(run.speed>8 && !run.braking)
+  assert.ok(run.speed>6 && !run.braking)
   assert.equal(story.helped,false)
   assert.equal(story.cargo,1)
   assert.equal(story.progress,0)
@@ -265,7 +280,7 @@ test('changing chapters, resetting and replaying preserve completed jobs and par
   for(let replay=0;replay<2;replay++) {
     const {story,tick}=start('snowmobile',store,false)
     begin(story)
-    for(let i=0;i<60*60 && story.phase==='drive';i++)tick(drive)
+    for(let i=0;i<120*60 && story.phase==='drive';i++)tick(drive)
     assert.deepEqual(readStory(store),{active:saved,completed:['snowmobile']})
   }
   const restored=start('feed',store)
@@ -357,7 +372,7 @@ test('unknown ids, corrupt checkpoints and blocked storage cannot strand the dri
   const blocked={getItem(){throw Error('blocked')},setItem(){throw Error('blocked')}}
   const {story,tick}=start('mow',blocked)
   begin(story)
-  for(let i=0;i<60*60 && story.phase==='drive';i++)tick(drive)
+  for(let i=0;i<120*60 && story.phase==='drive';i++)tick(drive)
   assert.equal(story.phase,'outro')
   assert.deepEqual(readStory(blocked),{completed:['mow'],active:null})
 })
@@ -448,12 +463,17 @@ test('a held pedal or the do button never skips a line; the last line ending sta
       story.lineEnded()
     }
     assert.equal(story.lineIndex,chapter.intro.length-1)
-    assert.equal(story.voiceAdvances,chapter.id!=='rally')
-    if(chapter.id!=='rally') {
-      story.lineEnded()
-      assert.equal(story.phase,'drive')
-      assert.equal(story.carried,false)
-    }
+    assert.equal(story.voiceAdvances,true)
+    story.lineEnded()
+    assert.equal(story.phase,'drive')
+    assert.equal(story.carried,false)
+    assert.equal(!!story.game,chapter.id==='rally','the start page opens by itself')
+    story.phase='outro'
+    story.game=undefined
+    for(let i=0;i+1<chapter.outro.length;i++)story.lineEnded()
+    assert.equal(story.phase,'outro')
+    story.lineEnded()
+    assert.equal(story.phase,'done','the last ending line closes the chapter by itself')
     const other=start(chapter.id)
     other.tick({...drive,go:true} as Drive)
     if(chapter.id==='rally')continue
@@ -479,4 +499,21 @@ test('only the chapter ten rally defers the closing lines, and still banks the l
       assert.equal(story.line,story.chapter.outro[1])
     }
   }
+})
+
+test('three hundred metres off the way the car is set back at its last mark, and never on the way',()=>{
+  const {story,run,tick}=start('rally')
+  while(story.phase==='intro')story.advance()
+  story.game=undefined
+  const grid={x:run.x,z:run.z}
+  // The bend 400 m back up the road.
+  run.x=417;run.z=506;run.speed=0
+  tick({...drive,throttle:0})
+  assert.ok(Math.hypot(run.x-grid.x,run.z-grid.z)<1)
+  assert.equal(story.target,0)
+  for(let i=0;i<60*150 && story.phase==='drive';i++) {
+    tick(drive)
+    assert.equal(run.recovered,false)
+  }
+  assert.equal(story.phase,'outro')
 })

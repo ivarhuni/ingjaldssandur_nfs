@@ -1,37 +1,82 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
+import { aerialUniforms } from '../src/aerial-fog'
+import type { Moving } from '../src/camera-motion'
 import { activateGraphics } from '../src/graphics'
-import { Multisample } from '../src/multisample'
-import { gradeUniforms } from '../src/grade'
-import { Shutter, type Expose } from '../src/shutter'
+import { gradeUniforms, setGrade } from '../src/grade'
+import { sceneToneMapping } from '../src/hdr'
+import { askDriver } from '../src/light-formats'
+import type { Focus } from '../src/focus'
+import { standingGrass } from '../src/meadow-size'
+import { Multisample, setRegion } from '../src/multisample'
 
-function display(colour=[8,4,2],depth=[8,4,2],maxSamples=8,camera:T.Camera=new T.Camera()) {
+const glow = [1,2,3,4,5,6].map(i=>'Scattered light '+i)
+const scatter = [...glow,...glow.slice(0,5).reverse()]
+const contact = ['Half-size distance','Near contact shading, raw','Near contact shading']
+// The first picture of a new drawing goes through every pass there is, needed
+// or not: it is drawn behind the loading screen, and there all of them link.
+const soft = ['Light at half size','Discs of light','Out of focus']
+const first = [...contact,'Travel during the exposure','Gathered while the shutter was open',...soft,...glow,'Light shafts 1','Light shafts 2',...glow.slice(0,5).reverse()]
+
+// A name in capitals is a macro here. One that nobody has defined stops the
+// driver from linking, and the picture is black: on every setting below High,
+// once. So look at each pass as its driver would, without the lines it skips.
+const read = new WeakSet<T.Material>()
+function defined({name,defines,vertexShader,fragmentShader}:T.ShaderMaterial) {
+  for(const source of [vertexShader,fragmentShader]) {
+    const known = new Set(Object.keys(defines ?? {})), open = [true], loose = new Set<string>()
+    for(const line of source.replace(/\/\*[^]*?\*\/|\/\/.*/g,'').split('\n')) {
+      const [,word,rest = ''] = /^\s*#\s*(\w+)\s*(.*)/.exec(line) ?? []
+      const live = open.every(Boolean)
+      if(word==='ifdef' || word==='ifndef') open.push(known.has(rest.trim())===(word==='ifdef'))
+      else if(word==='else') open.push(!open.pop())
+      else if(word==='endif') open.pop()
+      else if(!live) continue
+      else if(word==='define') known.add(/^\w+/.exec(rest)![0])
+      else assert.equal(word,undefined,name+': '+line)
+      if(!live || word) continue
+      if(/\bconst\b/.test(line)) for(const [,constant] of line.matchAll(/(\w+)\s*=/g)) known.add(constant)
+      for(const [n] of line.matchAll(/\b[A-Z][A-Z\d_]{2,}\b/g)) if(!known.has(n)) loose.add(n)
+    }
+    assert.deepEqual([open.length,[...loose]],[1,[]],name)
+  }
+}
+
+// A renderer that records which target every draw lands in: the world, the
+// passes that finish it and the last one, on the canvas.
+function display(colour=[8,4,2],depth=[8,4,2],maxSamples=8,camera:T.Camera=new T.Camera(),missing:string[]=[]) {
   const scene = new T.Scene()
   const size = new T.Vector2(1600,900)
   let target:T.WebGLRenderTarget|null = null
-  const attempts:number[] = [], disposed:number[] = []
-  const worlds:(T.WebGLRenderTarget|null)[] = [], copies:T.Mesh[] = []
-  const reads:T.FramebufferTexture[]=[], shutters:T.Mesh<T.BufferGeometry,T.ShaderMaterial>[]=[]
+  const attempts:string[] = [], disposed:string[] = []
+  const worlds:(T.WebGLRenderTarget|null)[] = [], copies:T.Mesh<T.BufferGeometry,T.ShaderMaterial>[] = []
   const post:T.WebGLRenderTarget[] = []
+  const name = (t:T.WebGLRenderTarget)=>(t.texture.type===T.HalfFloatType ? 'half ' : 'byte ')+t.samples+(t.depthTexture ? ' deep' : '')
   const driver = {
-    incomplete:new Set<number>(), actual:undefined as number|undefined, fail:'',
-    FRAMEBUFFER:1, FRAMEBUFFER_COMPLETE:2, RENDERBUFFER:3, RGBA8:4,
+    incomplete:new Set<string>(), actual:undefined as number|undefined, fail:'',
+    // Kinds of numbers this driver draws into no picture of its passes.
+    refused:new Set<T.TextureDataType>(),
+    FRAMEBUFFER:1, FRAMEBUFFER_COMPLETE:2, RENDERBUFFER:3, RGBA16F:4, RGBA8:8,
     DEPTH_COMPONENT24:5, SAMPLES:6, MAX_RENDERBUFFER_SIZE:7,
-    getInternalformatParameter(buffer:number,format:number,name:number) {
+    getInternalformatParameter(buffer:number,format:number,what:number) {
       assert.equal(buffer,this.RENDERBUFFER)
-      assert.equal(name,this.SAMPLES)
-      assert.ok(format===this.RGBA8 || format===this.DEPTH_COMPONENT24)
-      return new Int32Array(format===this.RGBA8 ? colour : depth)
+      assert.equal(what,this.SAMPLES)
+      // Asking after a format it does not have is an error in the driver's log.
+      const own = missing.includes('EXT_color_buffer_half_float') ? this.RGBA8 : this.RGBA16F
+      assert.ok(format===own || format===this.DEPTH_COMPONENT24)
+      return new Int32Array(format===own ? colour : depth)
     },
-    getParameter(name:number) {
-      if(name===this.MAX_RENDERBUFFER_SIZE) return 8192
-      assert.equal(name,this.SAMPLES)
+    getParameter(what:number) {
+      if(what===this.MAX_RENDERBUFFER_SIZE) return 8192
+      assert.equal(what,this.SAMPLES)
       return this.actual ?? target!.samples
     },
     checkFramebufferStatus(buffer:number) {
       assert.equal(buffer,this.FRAMEBUFFER)
-      const n = target!.samples
+      // The passes' own targets are no attempt at a world.
+      if(!('isXRRenderTarget' in target!)) return this.refused.has(target!.texture.type) ? 0 : this.FRAMEBUFFER_COMPLETE
+      const n = name(target!)
       attempts.push(n)
       target!.addEventListener('dispose',()=>disposed.push(n))
       if(this.fail==='allocation') throw Error('allocation interrupted')
@@ -41,184 +86,141 @@ function display(colour=[8,4,2],depth=[8,4,2],maxSamples=8,camera:T.Camera=new T
   }
   const renderer = {
     autoClear:true, info:{autoReset:true}, capabilities:{maxSamples,maxTextureSize:16384},
-    outputColorSpace:T.SRGBColorSpace, toneMapping:T.NeutralToneMapping,
-    getContext:()=>driver, getDrawingBufferSize:(v:T.Vector2)=>v.copy(size),
-    setRenderTarget(t:T.WebGLRenderTarget|null) { target = t },
-    copyFramebufferToTexture(texture:T.FramebufferTexture) {
-      assert.equal(target,null)
-      assert.ok(!this.autoClear && !this.info.autoReset)
-      reads.push(texture)
-    },
+    outputColorSpace:T.SRGBColorSpace, toneMapping:sceneToneMapping,
+    extensions:{has:(what:string)=>!missing.includes(what)},
+    getContext:()=>driver, getDrawingBufferSize:(v:T.Vector2)=>v.copy(size), getPixelRatio:()=>2,
+    getRenderTarget:()=>target, setRenderTarget(t:T.WebGLRenderTarget|null) { target = t },
     render(object:T.Object3D,view:T.Camera) {
       if(object===scene) {
         assert.equal(view,camera)
         view.updateMatrixWorld()
         worlds.push(target)
         if(driver.fail==='scene') throw Error('scene interrupted')
-      } else {
-        assert.equal(this.autoClear,false)
-        assert.equal(this.info.autoReset,false)
-        if(object instanceof T.Scene) {
-          assert.equal(target,null)
-          shutters.push(object.children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>)
-          return
-        }
-        assert.ok(object instanceof T.Mesh)
-        if(target) {
-          assert.ok(['Near contact shading','Sun and lens diffusion'].includes(target.texture.name))
-          post.push(target)
-          if(driver.fail==='post') throw Error('post interrupted')
-          return
-        }
-        copies.push(object)
-        if(driver.fail==='copy') throw Error('copy interrupted')
+        return
       }
+      assert.equal(this.info.autoReset,false)
+      const mesh = object as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+      if(!read.has(mesh.material)) { defined(mesh.material); read.add(mesh.material) }
+      if(target) {
+        assert.ok(!mesh.material.depthTest && !mesh.material.toneMapped)
+        post.push(target)
+        if(driver.fail==='post') throw Error('post interrupted')
+        return
+      }
+      copies.push(mesh)
+      if(driver.fail==='copy') throw Error('copy interrupted')
     },
   }
   const aa = new Multisample(renderer as unknown as T.WebGLRenderer)
-  const draw = (n:0|2|4|8,expose?:Expose)=>aa.draw(scene,camera,n,expose)
-  return {aa,draw,worlds,copies,post,reads,shutters,attempts,disposed,renderer,size,driver,current:()=>target}
+  const draw = (n:0|2|4|8,moving?:()=>Moving,focus?:Focus)=>aa.draw(scene,camera,n,moving,false,focus)
+  const names = ()=>post.map(t=>t.texture.name)
+  return {aa,draw,scene,worlds,copies,post,names,attempts,disposed,renderer,size,driver,current:()=>target}
 }
+const lens = ()=>new T.PerspectiveCamera(60,16/9,.32,2400)
 
-test('sample counts require support for colour, depth and the WebGL maximum',()=>{
+test('sample counts require support for half floats, depth and the WebGL maximum',()=>{
   const {aa,draw,worlds,copies,attempts} = display([16,8,4,2],[16,8,4],4)
   assert.deepEqual(aa.supported,[0,4])
   assert.equal(aa.maxSamples,4)
   draw(0)
-  assert.deepEqual(worlds,[null])
   assert.equal(aa.samples,0)
   draw(2)
   assert.equal(aa.samples,4)
   draw(8)
   assert.equal(aa.samples,4)
   assert.equal(worlds.length,3)
-  assert.equal(copies.length,2)
-  assert.deepEqual(attempts,[4])
-  const off = display([4],[2])
-  off.draw(8)
-  assert.deepEqual(off.aa.supported,[0])
-  assert.equal(off.aa.maxSamples,0)
-  assert.deepEqual(off.worlds,[null])
-  assert.deepEqual(off.attempts,[])
+  assert.equal(copies.length,3)
+  // Without antialiasing the light still goes through the same drawing.
+  // 2x and 8x both come out as 4x here, so nothing is rebuilt between them.
+  assert.deepEqual(attempts,['half 0','half 4'])
 })
 
-test('MSAA keeps the display shader path and copies a single resolved colour frame to the screen',()=>{
-  const {draw,aa,worlds,copies,attempts,renderer,driver,current} = display()
+test('the world keeps the display shader path in a half float and reaches the screen in one last pass',()=>{
+  const {draw,aa,worlds,copies,names,attempts,renderer,driver,current} = display()
   driver.actual = 4
   draw(2)
   draw(2)
   assert.equal(aa.samples,4)
-  assert.deepEqual(attempts,[2])
-  assert.equal(worlds.length,2)
+  assert.deepEqual(attempts,['half 2'])
   const t = worlds[0]!
   assert.equal(worlds[1],t)
   assert.deepEqual([t.width,t.height],[1600,900])
   assert.ok('isXRRenderTarget' in t && t.isXRRenderTarget)
   assert.equal(t.texture.colorSpace,renderer.outputColorSpace)
-  assert.equal(t.texture.internalFormat,'RGBA8')
+  assert.equal(t.texture.type,T.HalfFloatType)
   assert.ok(t.depthBuffer && !t.resolveDepthBuffer && !t.stencilBuffer)
+  assert.deepEqual(names(),[...scatter,...scatter])
   assert.equal(copies.length,2)
   assert.equal(copies[0],copies[1])
   assert.equal(copies[0].geometry.getAttribute('position').count,3)
-  const material = copies[0].material as T.ShaderMaterial
+  const {material} = copies[0]
   assert.equal(material.uniforms.colour.value,t.texture)
-  assert.ok(!material.depthTest && !material.depthWrite && !material.toneMapped)
-  // Medium and Low finish with the same shared grade as the High present pass.
-  assert.equal(material.uniforms.gradeMap,gradeUniforms.gradeMap)
-  assert.equal(material.uniforms.gradeMix,gradeUniforms.gradeMix)
-  assert.match(material.fragmentShader,/gradePixel\(/)
-  assert.equal(renderer.toneMapping,T.NeutralToneMapping)
+  // Every tier is developed and graded by the same pass.
+  for(const key of ['gradeMap','gradeMix','curve','bloom','vividness'] as const)
+    assert.equal(material.uniforms[key],gradeUniforms[key])
+  assert.match(material.fragmentShader,/gradePixel\(toDisplay\(toneCurve\(/)
   assert.ok(renderer.autoClear && renderer.info.autoReset)
   assert.equal(current(),null)
 })
 
-test('framebuffer failures fall back before rendering and retry only after a change',()=>{
+test('failed framebuffers fall back before rendering and are retried only after a change',()=>{
   const {aa,draw,attempts,driver,disposed,size,worlds,copies} = display()
-  driver.incomplete.add(8)
+  driver.incomplete.add('half 8')
   draw(8)
   draw(8)
-  assert.deepEqual(attempts,[8,4])
-  assert.deepEqual(disposed,[8])
+  assert.deepEqual(attempts,['half 8','half 4'])
+  assert.deepEqual(disposed,['half 8'])
   assert.equal(aa.samples,4)
-  driver.actual = 0
+  // No half floats at all: the same path in eight bits, highlights cut at white.
+  for(const n of [8,4,2,0]) driver.incomplete.add('half '+n)
   size.set(1920,1080)
   draw(8)
+  assert.equal(attempts.at(-1),'byte 8')
+  assert.equal(worlds.at(-1)?.texture.type,T.UnsignedByteType)
+  // Nothing works: straight to the canvas, and no new attempt every frame.
+  driver.fail = 'allocation'
+  size.set(1280,720)
+  const before = attempts.length, shown = copies.length
   draw(8)
-  assert.deepEqual(attempts,[8,4,8,4,2])
-  assert.deepEqual(disposed,[8,4,8,4,2])
-  assert.equal(aa.samples,0)
-  assert.deepEqual(worlds.slice(2),[null,null])
-  assert.equal(copies.length,2)
+  draw(8)
+  assert.equal(attempts.length,before+8)
+  assert.deepEqual(worlds.slice(-2),[null,null])
+  assert.equal(copies.length,shown)
   size.set(8193,512)
   draw(8)
-  assert.equal(attempts.length,5)
-  driver.actual = undefined
+  assert.equal(attempts.length,before+8)
+  driver.fail = ''
+  driver.incomplete.clear()
   size.set(800,450)
   draw(2)
   assert.equal(aa.samples,2)
   assert.equal(worlds.at(-1)?.width,800)
 })
 
-test('switching off releases the framebuffer, copy material and geometry, and allows reuse',()=>{
-  const {aa,draw,disposed,copies,worlds} = display()
+test('a resize frees the old drawing at once and its programs only after the new passes have linked',()=>{
+  const {aa,draw,disposed,copies,post,size} = display()
   draw(4)
-  let releases = 0
-  const material = copies[0].material as T.ShaderMaterial
-  material.addEventListener('dispose',()=>releases++)
-  copies[0].geometry.addEventListener('dispose',()=>releases++)
-  draw(0)
-  draw(0)
-  assert.equal(releases,2)
-  assert.deepEqual(disposed,[4])
-  assert.equal(aa.samples,0)
-  assert.equal(material.uniforms.colour.value,null)
-  assert.deepEqual(worlds.slice(1),[null,null])
+  const events:string[] = []
+  copies[0].material.addEventListener('dispose',()=>events.push('program after '+copies.length))
+  post[0].addEventListener('dispose',()=>events.push('light after '+copies.length))
+  size.set(1280,720)
   draw(4)
-  assert.notEqual(worlds[0],worlds[3])
+  assert.deepEqual(events,['light after 1','program after 2'])
+  assert.deepEqual(disposed,['half 4'])
+  let last = 0
+  copies[1].material.addEventListener('dispose',()=>last++)
   aa.dispose()
   aa.dispose()
-  assert.deepEqual(disposed,[4,4])
-  assert.equal(releases,4)
-})
-
-test('the shutter reads the canvas after both MSAA and a failed allocation',()=>{
-  const {aa,driver,draw,renderer,attempts,disposed,worlds,current,copies,size} = display()
-  const shutter = new Shutter(), camera = new T.PerspectiveCamera()
-  const frame = {position:new T.Vector3(),right:new T.Vector3(1,0,0),forward:new T.Vector3(0,0,-1),curvature:0}
-  let reads = 0, exposures = 0
-  const render = renderer.render.bind(renderer)
-  renderer.render = (object,view)=>{
-    if(view instanceof T.Camera && object instanceof T.Scene && object.children.length) {
-      assert.equal(current(),null)
-      assert.equal(renderer.autoClear,false)
-      exposures++
-    } else render(object,view)
-  }
-  const r = Object.assign(renderer,{
-    copyFramebufferToTexture(texture:T.FramebufferTexture) {
-      assert.equal(current(),null)
-      assert.equal(copies.length,1)
-      assert.deepEqual([texture.image.width,texture.image.height],size.toArray())
-      reads++
-    },
-  }) as unknown as T.WebGLRenderer
-  for(const fail of ['','allocation']) {
-    driver.fail = fail
-    draw(fail ? 4 : 8)
-    shutter.draw(r,camera,frame,frame.position,40,0,.01,true,false,false)
-  }
-  assert.deepEqual(attempts,[8,4,2])
-  assert.deepEqual(disposed,[8,4,2])
+  assert.equal(last,1)
   assert.equal(aa.samples,0)
-  assert.equal(worlds[1],null)
-  assert.deepEqual([reads,exposures],[2,2])
-  assert.ok(renderer.autoClear && renderer.info.autoReset)
-  shutter.dispose()
+  assert.deepEqual(disposed,['half 4','half 4'])
+  draw(4)
+  assert.equal(aa.samples,4)
 })
 
-for(const stage of ['scene','copy']) {
+for(const stage of ['scene','post','copy']) {
   test('an interrupted '+stage+' leaves the screen and counters ready for the next frame',()=>{
-    const {draw,driver,renderer,current,worlds} = display()
+    const {draw,driver,renderer,current,worlds,copies} = display()
     renderer.info.autoReset = false
     driver.fail = stage
     assert.throws(()=>draw(4),/interrupted/)
@@ -228,12 +230,13 @@ for(const stage of ['scene','copy']) {
     driver.fail = ''
     draw(4)
     assert.equal(worlds.length,2)
+    assert.equal(copies.length,stage==='copy' ? 2 : 1)
   })
 }
 
-test('only High perspective scenes resolve depth, retaining both reduced targets until a resize or tier change',()=>{
-  const camera = new T.PerspectiveCamera(60,16/9,.32,2400)
-  const {aa,draw,worlds,copies,post,attempts,disposed,size,renderer,current,driver}=display([4],[4],4,camera)
+test('only High perspective scenes resolve depth, and their passes last until a resize or tier change',()=>{
+  const camera = lens()
+  const {aa,draw,worlds,copies,post,names,attempts,disposed,size}=display([4],[4],4,camera)
   try {
     activateGraphics({quality:'high'})
     size.set(2241,1203)
@@ -241,188 +244,225 @@ test('only High perspective scenes resolve depth, retaining both reduced targets
     const main=worlds[0]!
     assert.ok(main.resolveDepthBuffer && main.depthTexture instanceof T.DepthTexture)
     assert.equal(main.depthTexture.type,T.UnsignedIntType)
-    const [shelter,glow]=post
-    assert.deepEqual(post.map(t=>[t.width,t.height,t.depthBuffer]),[[1121,602,false],[561,301,false]])
-    const uniforms=(copies[0].material as T.ShaderMaterial).uniforms
-    assert.equal(uniforms.shelter.value,shelter.texture)
+    assert.deepEqual(names(),first)
+    assert.deepEqual(post.slice(0,4).map(t=>[t.width,t.height,t.depthBuffer]),
+      [[1121,602,false],[1121,602,false],[1121,602,false],[1121,602,false]])
+    const {uniforms}=copies[0].material
     assert.equal(uniforms.relief.value,main.depthTexture)
-    assert.deepEqual(uniforms.lens.value.toArray(),[1/.32-1/2400,1/2400,1203*camera.projectionMatrix.elements[5]*.5])
+    assert.equal(uniforms.shelter.value,post[2].texture)
+    const [near]=uniforms.depths.value
+    assert.deepEqual(near.toArray(),[1/.32-1/2400,1/2400,1203*camera.projectionMatrix.elements[5]*.5])
     camera.zoom=2
     camera.updateProjectionMatrix()
     draw(4)
-    assert.equal(post[2],shelter)
-    assert.equal(post[3],glow)
-    assert.equal(uniforms.lens.value.z,1203*camera.projectionMatrix.elements[5]*.5)
-    assert.deepEqual(attempts,[4])
-    let freed=0
-    for(const t of [shelter,glow]) t.addEventListener('dispose',()=>freed++)
-    size.set(1600,900)
-    driver.fail='post'
-    assert.throws(()=>draw(4),/post interrupted/)
-    assert.ok(renderer.autoClear && renderer.info.autoReset)
-    assert.equal(current(),null)
-    assert.equal(freed,2)
-    driver.fail=''
-    draw(4)
-    assert.equal(post[4].width,800)
+    assert.equal(near.z,1203*camera.projectionMatrix.elements[5]*.5)
+    assert.deepEqual(names().slice(first.length),[...contact,...scatter])
+    assert.equal(post[first.length],post[0])
+    assert.deepEqual(attempts,['half 4 deep'])
     activateGraphics({quality:'medium'})
     draw(4)
-    assert.deepEqual(disposed,[4,4])
+    assert.deepEqual(disposed,['half 4 deep'])
     assert.ok(!worlds.at(-1)?.resolveDepthBuffer && !worlds.at(-1)?.depthTexture)
-    assert.equal(post.length,7)
-    draw(0)
-    assert.equal(worlds.at(-1),null)
+    assert.deepEqual(names().slice(-scatter.length),scatter)
   } finally { aa.dispose(); activateGraphics({quality:'low'}) }
 })
 
-test('failed depth resolve keeps colour coverage and glow without retrying every frame',()=>{
-  const {aa,draw,post,attempts,driver,worlds,disposed}=display([4,2],[4,2],4,new T.PerspectiveCamera())
+test('a failed depth resolve keeps colour coverage and glow without retrying every frame',()=>{
+  const {aa,draw,names,attempts,driver,worlds,disposed}=display([4,2],[4,2],4,lens())
   try {
     activateGraphics({quality:'high'})
     driver.fail='depth'
     draw(4)
     draw(4)
     assert.equal(aa.samples,4)
-    assert.deepEqual(attempts,[4,4])
-    assert.deepEqual(disposed,[4])
-    assert.ok(!worlds[0]?.depthTexture)
+    assert.deepEqual(attempts,['half 4 deep','half 4'])
+    assert.deepEqual(disposed,['half 4 deep'])
     assert.equal(worlds[0],worlds[1])
-    assert.deepEqual(post.map(t=>t.texture.name),['Sun and lens diffusion','Sun and lens diffusion'])
+    assert.deepEqual(names(),[...scatter,...scatter])
   } finally { aa.dispose(); activateGraphics({quality:'low'}) }
 })
 
-function drivingDisplay() {
-  const camera=new T.PerspectiveCamera(60,16/9,.32,2400)
-  camera.position.set(0,2.7,6.5)
-  camera.lookAt(0,0,-12)
-  const screen=display([4],[4],4,camera)
-  const renderer=screen.renderer as unknown as T.WebGLRenderer
-  const frame={position:new T.Vector3(),right:new T.Vector3(1,0,0),forward:new T.Vector3(0,0,-1),curvature:0}
-  const shutter=new Shutter()
-  const shot=(seconds=.009,prime=false):Expose=>target=>shutter.draw(renderer,camera,frame,
-    frame.position,45,3,seconds,false,false,prime,target)
-  const cleanup=()=>{ shutter.dispose(); screen.aa.dispose(); activateGraphics({quality:'low'}) }
-  return {...screen,camera,shot,cleanup}
-}
-
-test('High exposes the current camera in one presentation draw and clears it on photo, retry or zero exposure',()=>{
-  const {draw,camera,shot,worlds,post,copies,reads,shutters,cleanup}=drivingDisplay()
+test('what a driver cannot draw into costs one effect and never the picture',()=>{
+  const camera=lens(), floats='EXT_color_buffer_float', halves='EXT_color_buffer_half_float'
   try {
     activateGraphics({quality:'high'})
-    draw(4,shot(0,true))
-    const material=copies[0].material as T.ShaderMaterial
-    const version=material.version
-    const {horizon,subject,travel,colour}=material.uniforms
-    assert.equal(travel.value.length(),0)
-    assert.ok(material.defines.SMOOTH_EXPOSURE)
-    assert.ok(material.defines.ROAD_DEPTH)
-    assert.equal(material.uniforms.relief.value,worlds[0]!.depthTexture)
-    assert.equal(colour.value,worlds[0]!.texture)
-    assert.equal(colour.value.minFilter,T.LinearFilter)
-    assert.equal(colour.value.magFilter,T.LinearFilter)
-    camera.position.x+=.5
-    draw(4,shot())
-    const focus=new T.Vector3(0,.8,0).project(camera)
-    assert.deepEqual(subject.value.toArray(),[.5+.5*focus.x,.5+.5*focus.y,.235])
-    assert.ok(horizon.value.length()>0 && travel.value.z>0)
-    draw(4) // photo
-    assert.equal(horizon.value.length(),0)
-    draw(4,shot())
-    assert.ok(horizon.value.length()>0)
-    draw(4,shot(0))
-    assert.equal(horizon.value.length(),0)
-    draw(4,shot(0,true)) // retry warm-up
-    assert.equal(travel.value.length(),0)
-    draw(4)
-    assert.equal(horizon.value.length(),0)
-    assert.deepEqual([worlds.length,post.length,copies.length,reads.length,shutters.length],[7,14,7,0,0])
-    assert.ok(copies.every(mesh=>mesh.material===material))
-    assert.equal(material.version,version)
-  } finally { cleanup() }
+    // Half floats alone: no packed small floats, no 32-bit distances.
+    const some=display([4],[4],4,camera,[floats])
+    some.driver.refused.add(T.UnsignedInt101111Type).add(T.FloatType)
+    some.draw(4)
+    assert.deepEqual(some.attempts,['half 4 deep'])
+    assert.deepEqual(some.names(),first)
+    assert.ok(standingGrass())
+    // Bytes alone: the same light, cut at white.
+    const bytes=display([4],[4],4,camera,[floats,halves])
+    for(const type of [T.UnsignedInt101111Type,T.FloatType,T.HalfFloatType]) bytes.driver.refused.add(type)
+    bytes.draw(4)
+    assert.deepEqual(bytes.attempts,['byte 4'],'nothing is tried that it has not promised')
+    assert.deepEqual(bytes.names(),scatter)
+    assert.equal(bytes.copies.length,1)
+    assert.ok(!standingGrass(),'its map keeps heights in half floats')
+    // A driver that promises and then refuses: one kind of drawing after another.
+    const liar=display([4],[4],4,camera)
+    liar.driver.refused.add(T.FloatType)
+    liar.draw(4)
+    liar.draw(4)
+    assert.deepEqual(liar.attempts,['half 4 deep','half 4'])
+    assert.deepEqual(liar.disposed,['half 4 deep'])
+    assert.deepEqual(liar.names(),[...scatter,...scatter])
+    assert.equal(liar.current(),null)
+    for(const one of [some,bytes,liar]) one.aa.dispose()
+  } finally { askDriver(display().renderer as unknown as T.WebGLRenderer); activateGraphics({quality:'low'}) }
 })
 
-test('one live shutter follows the shader override, direct canvas and failed colour or depth allocations',()=>{
-  const {draw,shot,worlds,post,copies,reads,shutters,driver,size,cleanup}=drivingDisplay()
+test('every setting reaches the screen, with each of its passes spelled out',()=>{
+  const camera=lens()
   try {
-    activateGraphics({quality:'high',graphics:{shader:'medium'}})
-    draw(4,shot())
-    assert.equal(worlds[0]?.texture.minFilter,T.NearestFilter)
-    assert.ok(!shutters[0].material.defines.SMOOTH_EXPOSURE)
-    let disposed=0
-    reads[0].addEventListener('dispose',()=>disposed++)
-    activateGraphics({quality:'medium',graphics:{shader:'high'}})
-    driver.fail='depth'
-    draw(4,shot())
-    assert.equal(disposed,1)
-    assert.ok(!worlds[1]?.depthTexture)
-    assert.equal(worlds[1]?.texture.minFilter,T.LinearFilter)
-    assert.ok(!(copies[1].material as T.ShaderMaterial).defines.ROAD_DEPTH)
-    const fused=(copies[1].material as T.ShaderMaterial).uniforms
-    assert.ok(fused.travel.value.z>0)
-    assert.deepEqual([post.length,copies.length,reads.length,shutters.length],[1,2,1,1])
-    draw(0,shot())
-    assert.equal(worlds[2],null)
-    assert.ok(shutters[1].material.defines.SMOOTH_EXPOSURE)
-    const separate=shutters[1].material.uniforms
-    for(const key of ['horizon','travel','subject','scale'])assert.deepEqual(separate[key].value,fused[key].value)
-    driver.fail='allocation'
-    draw(4,shot())
-    assert.equal(worlds[3],null)
-    assert.equal(reads[1],reads[2])
-    assert.deepEqual([post.length,copies.length,reads.length,shutters.length],[1,2,3,3])
-    driver.fail=''
-    size.set(1280,720)
-    activateGraphics({quality:'low'})
-    draw(4,shot())
-    assert.ok(!shutters[3].material.defines.SMOOTH_EXPOSURE)
-    assert.deepEqual([post.length,copies.length,reads.length,shutters.length],[1,3,4,4])
-  } finally { cleanup() }
-})
-
-test('interrupted High projection or presentation preserves counters and cannot expose the next still',()=>{
-  const {draw,shot,copies,renderer,driver,current,reads,cleanup}=drivingDisplay()
-  try {
-    activateGraphics({quality:'high'})
-    renderer.info.autoReset=false
-    assert.throws(()=>draw(4,target=>{shot()(target); throw Error('projection')}),/projection/)
-    assert.ok(renderer.autoClear && !renderer.info.autoReset)
-    assert.equal(current(),null)
-    driver.fail='copy'
-    assert.throws(()=>draw(4,shot()),/copy interrupted/)
-    assert.ok(renderer.autoClear && !renderer.info.autoReset)
-    assert.equal(current(),null)
-    driver.fail=''
-    draw(4)
-    assert.equal((copies.at(-1)!.material as T.ShaderMaterial).uniforms.horizon.value.length(),0)
-    assert.equal(reads.length,0)
-  } finally { cleanup() }
-})
-
-test('the smooth exposure follows High shader detail without carrying history between presets',()=>{
-  const camera=new T.PerspectiveCamera()
-  const frame={position:new T.Vector3(),right:new T.Vector3(1,0,0),forward:new T.Vector3(0,0,-1),curvature:0}
-  try {
-    for(const quality of ['high','medium','high','low'] as const) {
+    for(const quality of ['low','medium','high','performance'] as const) for(const msaa of [0,4] as const) {
       activateGraphics({quality})
-      const shutter=new Shutter()
-      let copies=0,passes=0
-      const renderer={
-        autoClear:true,info:{autoReset:true},
-        getDrawingBufferSize:(size:T.Vector2)=>size.set(2376,1432),
-        copyFramebufferToTexture:()=>{copies++},
-        render:(scene:T.Scene)=>{
-          const quad=scene.children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
-          assert.equal(!!quad.material.defines.SMOOTH_EXPOSURE,quality==='high')
-          passes++
-        },
-      } as unknown as T.WebGLRenderer
-      shutter.draw(renderer,camera,frame,frame.position,36,0,0,false,false,false)
-      assert.equal(copies,0)
-      shutter.draw(renderer,camera,frame,frame.position,36,0,.01,false,false,false)
-      assert.equal(copies,1)
-      assert.equal(passes,1)
-      assert.ok(renderer.autoClear && renderer.info.autoReset)
-      shutter.dispose()
+      const {aa,draw,copies,worlds}=display([4],[4],4,camera)
+      draw(msaa,()=>({open:.4,past:new T.Matrix4(),own:new T.Vector4(),bodies:[]}))
+      assert.deepEqual([worlds.length,copies.length],[1,1],quality)
+      const {defines,fragmentShader}=copies[0].material
+      assert.equal('CRISP' in (defines ?? {}),quality==='high',quality+' at '+msaa)
+      assert.match(fragmentShader,/toDisplay\(toneCurve\(/)
+      aa.dispose()
     }
   } finally { activateGraphics({quality:'low'}) }
+})
+
+test('the open shutter adds one pass, and a photo or a pause none',()=>{
+  const camera=lens()
+  const {aa,draw,names,copies}=display([4],[4],4,camera)
+  const moving=(open:number):Moving=>({open,past:new T.Matrix4(),own:new T.Vector4(),bodies:[
+    {inside:new T.Matrix4().makeTranslation(1,2,3),gone:new T.Matrix4(),extent:new T.Vector4(1,1,2,.8)}]})
+  try {
+    activateGraphics({quality:'high'})
+    draw(4)
+    const {uniforms}=copies[0].material
+    // How often each half of it has run. The first picture links it, and shows none of it.
+    const runs=()=>[3,4].map(i=>names().filter(n=>n===first[i]).length)
+    assert.ok(!uniforms.moving.value)
+    assert.deepEqual(runs(),[1,1])
+    draw(4)
+    assert.deepEqual(runs(),[1,1])
+    draw(4,()=>moving(.4))
+    assert.ok(uniforms.moving.value)
+    assert.deepEqual(runs(),[2,2])
+    draw(4,()=>moving(0))
+    assert.ok(!uniforms.moving.value)
+    assert.deepEqual(runs(),[2,2])
+  } finally { aa.dispose(); activateGraphics({quality:'low'}) }
+})
+
+test('a lens is out of focus only for a picture that asks, and a race pays nothing for it',()=>{
+  const {aa,draw,names,copies}=display([4],[4],4,lens())
+  const ran=(focus?:Focus)=>{
+    const before=names().length
+    draw(4,undefined,focus)
+    return names().slice(before).filter(n=>soft.includes(n))
+  }
+  try {
+    activateGraphics({quality:'high'})
+    const shown=()=>copies.at(-1)!.material.uniforms.focused.value
+    assert.deepEqual(ran(),soft,'the first picture links them')
+    assert.ok(!shown())
+    assert.deepEqual(ran(),[])
+    assert.deepEqual(ran({at:6,deep:2,lens:.3}),soft)
+    assert.ok(shown())
+    assert.deepEqual(ran(),[])
+    assert.ok(!shown())
+  } finally { aa.dispose(); activateGraphics({quality:'low'}) }
+})
+
+test('light shafts run only while the sun is near the picture and the light has any, and link before that',()=>{
+  const camera=lens(), sun=aerialUniforms.aerialSun.value, before={...sun}
+  const {aa,draw,names,copies}=display([4],[4],4,camera)
+  let seen=0
+  const towards=(x:number,y:number,z:number)=>{
+    camera.lookAt(x,y,z)
+    draw(4)
+    const all=names().filter(n=>n.startsWith('Light shafts')).length, ran=all-seen
+    seen=all
+    return [ran,copies.at(-1)!.material.uniforms.shaft.value>0]
+  }
+  try {
+    activateGraphics({quality:'high'})
+    const {x,y,z}=new T.Vector3(0,.2,-1).normalize()
+    Object.assign(sun,{x,y,z})
+    setGrade('sunset')
+    assert.deepEqual(towards(0,-20,100),[2,false],'the first picture looks away, and links them all the same')
+    assert.deepEqual(towards(0,20,-100),[2,true])
+    assert.deepEqual(towards(100,0,0),[0,false])
+    setGrade()
+    assert.deepEqual(towards(0,20,-100),[0,false])
+  } finally { aa.dispose(); setGrade(); Object.assign(sun,before); activateGraphics({quality:'low'}) }
+})
+
+test('two lenses share one drawing: each keeps its rectangle through the shadow pass and both are finished once',()=>{
+  const camera=lens()
+  const {aa,scene,renderer,worlds,copies,names,current,attempts}=display([4],[4],4,camera)
+  const r=renderer as unknown as T.WebGLRenderer
+  try {
+    activateGraphics({quality:'high'})
+    assert.ok(aa.open(4,true,scene))
+    const target=current()!
+    assert.ok(target.stencilBuffer && target.depthTexture)
+    assert.equal(target.depthTexture.format,T.DepthStencilFormat)
+    const boxes=[[0,0,800,900],[800,0,800,900]] as const
+    for(const [x,y,w,h] of boxes) {
+      setRegion(r,x,y,w,h)
+      assert.deepEqual([...target.viewport.toArray(),target.scissorTest],[x,y,w,h,true])
+      assert.deepEqual(target.scissor.toArray(),[x,y,w,h])
+      renderer.render(scene,camera)
+    }
+    const eyes=boxes.map(([x,y,w,h])=>({camera,x,y,w,h}))
+    aa.close(eyes,{x:1,y:0,z:-800})
+    assert.equal(current(),null)
+    assert.deepEqual(target.viewport.toArray(),[0,0,1600,900])
+    assert.equal(target.scissorTest,false)
+    assert.deepEqual(worlds,[target,target])
+    assert.equal(copies.length,1)
+    assert.deepEqual(names(),first)
+    assert.deepEqual(copies[0].material.uniforms.seam.value.toArray(),[1,0,-800])
+    // A broken frame gives the target back without finishing it.
+    aa.open(4,true,scene)
+    aa.close([])
+    assert.equal(current(),null)
+    assert.equal(copies.length,1)
+    // One lens again has no line in it, and close without open does nothing.
+    aa.open(4,true,scene)
+    aa.close([{camera,x:0,y:0,w:1600,h:900}])
+    aa.close(eyes)
+    assert.equal(copies.length,2)
+    assert.deepEqual(copies[1].material.uniforms.seam.value.toArray(),[0,0,-1])
+    assert.deepEqual(attempts,['half 4 deep'])
+  } finally { aa.dispose(); activateGraphics({quality:'low'}) }
+})
+
+test('without a target a region sets the canvas in its own units',()=>{
+  const calls:unknown[]=[]
+  setRegion({getPixelRatio:()=>1.5,setScissorTest:(v:boolean)=>calls.push(v),
+    setViewport:(...v:number[])=>calls.push(v),setScissor:(...v:number[])=>calls.push(v)} as unknown as T.WebGLRenderer,300,0,600,450)
+  assert.deepEqual(calls,[true,[200,0,400,300],[200,0,400,300]])
+})
+
+test('a new picture keeps the full-screen triangle already bound by its first draw', () => {
+  const { aa, draw, size, copies } = display()
+  draw(4)
+  const { geometry, material } = copies[0]
+  let releases = 0, retired = 0
+  const count = () => releases++
+  geometry.addEventListener('dispose', count)
+  material.addEventListener('dispose', () => retired++)
+  try {
+    size.set(1720, 900)
+    draw(4)
+    assert.equal(copies[1].geometry, geometry)
+    assert.equal(retired, 1)
+    assert.equal(releases, 0)
+    aa.dispose()
+    assert.equal(releases, 1)
+  } finally {
+    geometry.removeEventListener('dispose', count)
+  }
 })

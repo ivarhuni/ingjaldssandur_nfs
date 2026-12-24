@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { airstrip } from '../src/airstrip'
 import { drivingSurface } from '../src/field-session'
-import { FlightPlay, flightIntro, flightKey, flightRouteVersion, readFlight } from '../src/flight-play'
+import { promptWait, FlightPlay, flightIntro, flightKey, flightRouteVersion, readFlight } from '../src/flight-play'
 import { flightRoute, flightStart, flightTitle, runway, runwayYaw, touchdown, type FlightId } from '../src/flight-routes'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import { Inputs, keyName } from '../src/input'
 import { FlightCamera } from '../src/flight-world-camera'
-import { ShepherdPlay } from '../src/shepherd-play'
+import { Drone } from '../src/herd-drone'
 import { StoryControls } from '../src/story-controls'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { road624 } from '../src/road-624'
@@ -141,56 +141,62 @@ test('held throttle and single helper taps complete all flights through real ter
   }
 })
 
-test('letting go holds the helicopter or circles a missed job and an early press survives the next pass',()=>{
-  for(const id of winged) {
-    const p=launch(id)
-    arrive(p,()=>p.interact && p.distance<160)
-    if(id!=='heli')assert.equal(p.canAct,false)
-    arrive(p,()=>p.inRange)
-    const first=p.target
-    for(let i=0;i<700;i++) {
-      p.update(.05,idle)
-      assert.equal(p.target,first)
-      assert.ok(p.canAct && p.distance<105)
-      assert.ok(p.height>=10)
-    }
-    if(id==='heli')assert.deepEqual([p.speed,p.distance,p.bank],[0,0,0])
-    else assert.ok(p.speed>15 && p.bank>0)
-    p.update(.05,{...idle,item:true})
-    assert.ok(p.progress>0 || p.queued)
-    arrive(p,()=>p.target>first,idle,18)
-    assert.equal(p.jobs,1)
-    assert.ok(!p.queued && !p.progress)
-    if(id==='heli')assert.equal(p.goal.action,'lift')
+test('over a job the helicopter waits for a hand, and not for long',()=>{
+  const p=launch('heli')
+  arrive(p,()=>p.canAct)
+  const first=p.target
+  let waited=0
+  while(p.canAct && waited<10) {
+    p.update(.05,idle)
+    waited+=.05
+    assert.equal(p.target,first)
+    assert.ok(p.height>=10)
   }
+  assert.ok(Math.abs(waited-promptWait)<.11,'it pressed after '+waited)
+  assert.equal(p.autos,1)
+  arrive(p,()=>p.target>first,idle,18)
+  assert.equal(p.jobs,1)
+  assert.equal(p.goal.action,'lift')
+  arrive(p,()=>p.canAct)
+  p.update(.05,{...idle,item:true})
+  assert.ok(p.progress>0 || p.queued)
+  assert.equal(p.autos,1,'a hand was quicker')
 })
 
-for(const id of ['plane','haywing'] as const) {
-  test(id+' accepts a single late tap after an off-centre pass',()=>{
+for(const [id,most] of [['plane',200],['haywing',230]] as const) {
+  test(id+' does every job in its ring and comes home with only the pedal',()=>{
     const p=launch(id)
-    for(let i=0;i<60*90 && (!p.interact || p.distance>30);i++)p.update(1/60,gas)
-    assert.ok(p.interact && p.distance<=30)
-    const target=p.target,score=p.score
-    for(let i=0;i<60;i++)p.update(1/60,{...gas,steer:1})
-    // Let a whole orbit go by without a tap, then ask on the far side.
-    for(let i=0;i<60*18;i++)p.update(1/60,idle)
-    assert.ok(p.canAct && !p.inRange)
-    assert.equal(p.target,target)
-    assert.equal(p.jobs,0)
-    p.update(1/60,{...idle,item:true})
+    let t=0,jobs=0
+    for(;t<most && p.phase==='drive';t+=.05) {
+      const {target,progress,x,z}=p,goal=p.goals[target]
+      p.update(.05,gas)
+      // A job begins in its own ring on the first pass, and nobody goes round.
+      if(!progress && p.progress){jobs++;assert.ok(Math.hypot(goal.x-x,goal.z-z)<=goal.radius+3)}
+    }
+    assert.equal(p.phase,'outro')
+    assert.equal(jobs,p.total)
+    assert.equal(p.jobs,p.total)
+    for(let i=0;i<20*9;i++)p.update(.05,gas)
+    assert.equal(p.phase,'done','the finish comes by itself')
+  })
+  test(id+' does nothing twice when the item key is pressed before the ring',()=>{
+    const p=launch(id)
+    arrive(p,()=>p.canAct)
+    const first=p.target
+    p.update(1/60,{...gas,item:true})
     assert.ok(p.queued)
-    arrive(p,()=>p.target>target,idle,18)
+    assert.equal(p.progress,0,'the ring is where it happens')
+    arrive(p,()=>p.target>first,gas,18)
     assert.equal(p.jobs,1)
-    assert.equal(p.score,score+100)
     assert.ok(!p.queued && !p.progress)
   })
 }
 
-test('the passenger can point, steering can earn a bullseye, and releasing the stick brings the pilot back',()=>{
+test('far from a job a tap does nothing, steering can earn a bullseye, and releasing the stick brings the pilot back',()=>{
   const p=launch('plane')
   arrive(p,()=>p.target===1)
   p.update(.05,{...gas,item:true})
-  assert.ok(p.signal>0)
+  assert.ok(!p.queued)
   assert.equal(p.score,0)
   arrive(p,()=>p.distance<30)
   arrive(p,()=>p.target===2,{...gas,steer:.21},2)
@@ -473,22 +479,20 @@ test('the horizon stays level in the camera through a hard bank and a hand dive'
 })
 
 test('the drone lifts by hand, holds that height when let go and gives it back to guidance',()=>{
-  const memory=()=>{let s:string|null=null;return {getItem:()=>s,setItem:(_:string,v:string)=>{s=v}}}
-  const drone=new ShepherdPlay(false,memory())
-  drone.advance()
-  const fly=(seconds:number,input:Drive & {lift?:number},hz=60)=>{for(let i=0;i<seconds*hz;i++)drone.update(1/hz,input)}
+  const drone=new Drone(0,0,0),there={x:300,z:-400}
+  const fly=(seconds:number,input:Drive & {lift?:number},hz=60)=>{for(let i=0;i<seconds*hz;i++)drone.step(1/hz,input,there,there,7)}
   fly(3,{...idle,steer:.5})
-  const start=drone.drone.altitude
+  const start=drone.altitude
   fly(4,{...idle,lift:1})
-  assert.ok(drone.drone.altitude>start+10,'up means up')
+  assert.ok(drone.altitude>start+10,'up means up')
   fly(30,{...idle,lift:1})
-  assert.ok(drone.drone.altitude<=24.01,'and stops at the ceiling')
+  assert.ok(drone.altitude<=24.01,'and stops at the ceiling')
   fly(3,idle)
-  const held=drone.drone.altitude
+  const held=drone.altitude
   fly(3,idle)
-  assert.ok(Math.abs(drone.drone.altitude-held)<.5,'hands off, she waits at that height')
+  assert.ok(Math.abs(drone.altitude-held)<.5,'hands off, she waits at that height')
   fly(8,gas)
-  assert.ok(drone.drone.altitude<12,'the pedal flies her again at guidance height')
+  assert.ok(drone.altitude<12,'the pedal flies her again at guidance height')
 })
 
 test('lift reaches the story seat from a stick or two keys per seat, and Drive never carries it',t=>{

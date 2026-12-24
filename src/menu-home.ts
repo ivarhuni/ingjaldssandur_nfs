@@ -1,8 +1,9 @@
+import { courseMoment, modeFilm, moving } from './course-films'
 import { tr } from './i18n'
 import { menuPicture } from './menu-pictures'
 
 // Home (decision 3.3, 3.4 and 8.1): Vorblóms Bikarinn and Saga as two picture
-// cards with a running window each, then five pictured rows. Every control
+// cards with a filmed window each, then five pictured rows. Every control
 // carries a data-home id; the focus ring of 8.1 works on those ids.
 export const homeTier = ['race', 'roam', 'garage', 'events', 'settings'] as const
 export type HomeRow = typeof homeTier[number]
@@ -25,43 +26,11 @@ export interface HomeFacts {
   chevron?: string
 }
 
-const ink = '#06192e'
 const attr = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 
-// The cup window: three little cars race to a chequered flag.
-const racer = (paint: string) => `<svg viewBox="0 0 66 30" stroke="${ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-  <path fill="${paint}" d="M3 21 5 13 19 11 27 3h17l10 9 8 2 1 7Z"/>
-  <path fill="#bff1f8" stroke-width="2" d="M29 6h7v6H23ZM40 6h3l6 6H40Z"/>
-  <path stroke="#fff" stroke-width="2.5" d="M57 16h4"/>
-  <g class="spin"><circle cx="16" cy="22" r="6.2" fill="${ink}"/><path stroke="#dbe9f1" stroke-width="2.4" d="M16 18.6v6.8"/></g>
-  <g class="spin"><circle cx="49" cy="22" r="6.2" fill="${ink}"/><path stroke="#dbe9f1" stroke-width="2.4" d="M49 18.6v6.8"/></g>
-</svg>`
-const flag = `<svg viewBox="0 0 30 40" stroke="${ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-  <path d="M5 38V4"/><g class="flutter"><path fill="#fff" d="M5 4h22l-3 16H5Z"/>
-  <path fill="${ink}" stroke="none" d="M6 5h7v5H6Zm14 0h6l-1 5h-5Zm-7 5h7v5h-7ZM6 15h7v4H6Zm14 0h4l-1 4h-3Z"/></g>
-</svg>`
-// The story window: the red Massey leads three sheep home to Brekka. Every
-// Massey keeps its steel uprights, cross rail and cab roof.
-const tractor = `<svg viewBox="0 0 74 52" stroke="${ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-  <path fill="#d73526" d="M5 33V22h27l4 9h30v10H10Z"/>
-  <path fill="#8fe3ea" d="M10 22V8h20l3 14Z"/><path fill="#ff4732" d="M6 4h29v5H6Z"/><path fill="none" d="M20 8v14"/>
-  <path d="M55 31V16" stroke-width="4"/>
-  <g class="spin"><circle cx="19" cy="37" r="12.5" fill="${ink}"/><circle cx="19" cy="37" r="5" fill="#f2c94b" stroke="none"/><path stroke="#f2c94b" stroke-width="2.4" d="M19 28v18"/></g>
-  <g class="spin"><circle cx="58" cy="42" r="7.5" fill="${ink}"/><circle cx="58" cy="42" r="3" fill="#f2c94b" stroke="none"/></g>
-</svg>`
-const sheep = `<svg viewBox="0 0 30 24" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-  <path d="M9 17v5M19 17v5"/><ellipse cx="13" cy="12" rx="10.5" ry="7.5" fill="#fffbdd"/><ellipse cx="23.5" cy="9.5" rx="4.5" ry="5.5" fill="#152f3d"/>
-</svg>`
-// Brekka: white walls, green hipped roof, no chimney.
-const brekka = `<svg viewBox="0 0 60 34" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round">
-  <path fill="#f6f7f1" d="M8 16h44v16H8Z"/><path fill="#2f9a57" d="M3 17 13 5h34l10 12Z"/>
-  <path fill="#ffd866" stroke-width="2" d="M14 21h6v6h-6ZM27 21h6v6h-6ZM40 21h6v6h-6Z"/>
-</svg>`
-const lane = (name: string, art: string) => `<span class="lane ${name}"><b>${art}</b></span>`
-const cupWindow = `<span class="hero-live" aria-hidden="true"><span class="hills"></span><span class="post">${flag}</span>
-  ${lane('third', racer('#ffc42e'))}${lane('second', racer('#42daf0'))}${lane('first', racer('#d3142c'))}</span>`
-const storyWindow = `<span class="hero-live" aria-hidden="true"><span class="hills"></span><span class="farm">${brekka}</span>
-  ${lane('flock a', sheep)}${lane('flock b', sheep)}${lane('flock c', sheep)}${lane('massey', tractor)}</span>`
+// Each card has a window into its mode: the great pieces of the courses one after another, and the farm road at sunset.
+const cupWindow = moving({...courseMoment('brekka')!, films: ['brekka', 'saebol', 'hraun', 'vonarland', 'alfadalur'].map(id => id + '-piece')}, 'hero-live')
+const storyWindow = moving(modeFilm('story'), 'hero-live')
 
 // Progress as things: a trophy for every circuit, a sticker for every chapter.
 const trophy = '<svg viewBox="0 0 12 12"><path d="M3 1h6v1h2q0 4-3 4.4L7.2 8v1.5H9V11H3V9.5h1.8V8L4 6.4Q1 6 1 2h2Z"/></svg>'
@@ -74,7 +43,7 @@ const rowLabel = (): Record<HomeRow, string> => ({
   race: tr('Quick race', 'Hraðkeppni'),
   roam: tr('Free Roam', 'Frjáls akstur'),
   garage: tr('Garage', 'Hlaða'),
-  events: tr('More modes', 'Fleiri leikleiðir'),
+  events: tr('More modes', 'Fleiri leikir'),
   settings: tr('Settings', 'Stillingar'),
 })
 
@@ -105,14 +74,6 @@ export function homeMenu(f: HomeFacts): string {
     ${card('story', tr('Story', 'Saga'), storyLabel(f), `<span class="hero-progress">${pips(f.stickers, f.chapters, sticker)}</span>`, storyLine, storyWindow)}
     ${rows.join('')}
   </nav>`
-}
-
-// The windows run at full speed on the focused card and at half speed otherwise.
-export function paceWindows(root: ParentNode, focused: Element | null) {
-  for (const live of root.querySelectorAll<HTMLElement>('.hero-live')) {
-    const rate = live.parentElement === focused ? 1 : .5
-    for (const anim of live.getAnimations({subtree: true})) if (anim.playbackRate !== rate) anim.updatePlaybackRate(rate)
-  }
 }
 
 // The focus ring of decision 8.1, on the data-home ids. Up and Down go round

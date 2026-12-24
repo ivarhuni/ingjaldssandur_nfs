@@ -1,0 +1,26 @@
+/* The second page of the valley: one row of pictures across the middle. He looks, picks one, and it begins. */
+.mission-shelves {
+  --card:min(15.6vw,46vh);
+  position:absolute;inset:25vh 0 20vh;display:flex;align-items:center;justify-content:center;gap:1.5vw;
+}
+.mission-shelves button {
+  position:relative;isolation:isolate;flex:none;width:var(--card);display:grid;align-content:start;justify-items:center;
+  padding:calc(var(--card)*.05) calc(var(--card)*.05) 0;height:calc(var(--card)*1.24);text-align:center;color:white;
+  font:italic 800 calc(var(--card)*.125)/1.02 var(--display);text-transform:uppercase;transition:transform .14s ease-out;
+}
+.mission-shelves button::before {
+  content:'';position:absolute;inset:0;z-index:-1;border-radius:calc(var(--card)*.05);background:#081a30ed;
+}
+.mission-shelves button>svg {width:calc(var(--card)*.9);height:calc(var(--card)*.9)}
+.mission-shelves b {display:grid;place-items:center;height:2.04em;font-weight:inherit;text-wrap:balance}
+.mission-shelves i {
+  position:absolute;right:calc(var(--card)*.04);top:calc(var(--card)*.04);display:grid;place-items:center;
+  width:calc(var(--card)*.2);height:calc(var(--card)*.2);border-radius:50%;background:#2f9e4f;border:.14em solid white;
+}
+.mission-shelves i svg {width:66%;height:66%;stroke-width:3.4}
+.mission-shelves button:hover::before {outline:.14em solid white}
+.mission-shelves button:focus {outline:none;transform:scale(1.08);z-index:1}
+.mission-shelves button:focus::before {background:var(--focus);outline:.14em solid white}
+@media (orientation:portrait) {
+  .mission-shelves {--card:min(29vw,24vh);inset:14vh 4vw 10vh;flex-wrap:wrap;align-content:center;gap:4vw}
+}

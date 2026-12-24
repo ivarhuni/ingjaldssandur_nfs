@@ -1,52 +1,50 @@
+import * as T from 'three'
+import type { Moving } from './camera-motion'
 import { activeGraphics, forceDrawingPixels } from './graphics'
 import { benchSession, GpuTimer } from './gpu-timer'
-import { gradeShader, gradeUniforms } from './grade'
-import { OpticalGlow } from './optical-glow'
-import type { Expose } from './shutter'
-import * as T from 'three'
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
+import './hdr'
+import { lateDrawing } from './late-light'
+import { askDriver, halves, worldTypes } from './light-formats'
+import type { Focus } from './focus'
+import { Picture, type Eye, type Seam } from './picture'
+
+export type { Eye, Seam } from './picture'
 
 // In Three r180 this flag selects the same tone mapping, output colour space,
 // background and fog uniforms as the canvas. Ordinary targets force linear
 // output and disable tone mapping, changing the sky and transparent layers.
-class DisplayTarget extends T.WebGLRenderTarget {
+export class DisplayTarget extends T.WebGLRenderTarget {
   readonly isXRRenderTarget = true
 }
 
+/**
+ * The drawing the world goes into and the way from there to the screen: a
+ * multisampled half-float target (hdr.ts), resolved once a frame and handed to
+ * the passes in picture.ts.
+ */
 export class Multisample {
   readonly supported:readonly number[]
   readonly maxSamples:number
   private readonly limit:number
   private readonly size = new T.Vector2()
-  private preferred = 0
-  private wantsDepth = false
+  private key = ''
   private target?:DisplayTarget
+  private picture?:Picture
+  // The passes of the last size, kept until their successors have linked.
+  private retired?:Picture
   private actual = 0
-  private readonly colour = new T.Uniform<T.Texture|null>(null)
-  private glow?:OpticalGlow
+  private opened = false
   // Bench mode only (sessionStorage sandur.bench=1): GPU spans and repeats.
   private timer?:GpuTimer
   private armed = false
   private repeats = 1
-  private readonly copy = new FullScreenQuad(new T.ShaderMaterial({
-    uniforms:{colour:this.colour,...gradeUniforms}, depthWrite:false, depthTest:false,
-    toneMapped:false, blending:T.NoBlending,
-    vertexShader:'void main() { gl_Position = vec4(position, 1.); }',
-    fragmentShader:`
-      uniform sampler2D colour;
-      ${gradeShader}
-      void main() {
-        vec4 c = texelFetch(colour, ivec2(gl_FragCoord.xy), 0);
-        gl_FragColor = vec4(gradePixel(c.rgb), c.a);
-      }
-    `,
-  }))
 
   constructor(private readonly renderer:T.WebGLRenderer) {
+    askDriver(renderer)
     const gl = renderer.getContext() as WebGL2RenderingContext
     const counts = (format:number):Int32Array =>
       gl.getInternalformatParameter(gl.RENDERBUFFER,format,gl.SAMPLES) ?? new Int32Array()
-    const colour = counts(gl.RGBA8), depth = counts(gl.DEPTH_COMPONENT24)
+    const colour = counts(halves ? gl.RGBA16F : gl.RGBA8), depth = counts(gl.DEPTH_COMPONENT24)
     const { maxSamples, maxTextureSize } = renderer.capabilities
     this.supported = [0,...[2,4,8].filter(n=>n<=maxSamples && colour.includes(n) && depth.includes(n))]
     this.maxSamples = this.supported[this.supported.length-1]
@@ -112,81 +110,88 @@ export class Multisample {
 
   get samples() { return this.actual }
 
-  private releaseTarget() {
-    this.glow?.dispose()
-    this.glow=undefined
+  private release() {
+    if(this.picture) {
+      this.retired?.dispose()
+      this.picture.free()
+      this.retired = this.picture
+      this.picture = undefined
+    }
     this.target?.dispose()
     this.target = undefined
-    this.colour.value = null
     this.actual = 0
   }
 
   // Validate a new framebuffer once, before drawing the world. Cache failures
   // too, so an unsupported size never causes another allocation every frame.
-  private bind(requested:number,depth:boolean) {
+  private bind(requested:number,relief:boolean,stencil:boolean) {
     const r = this.renderer
-    // Prefer the closest count at or below the request. Some drivers offer
-    // just 4x, including for a 2x request. Reuse the buffer in that case.
-    let i = this.supported.length-1
-    while(i>1 && this.supported[i]>requested) i--
-    const {x,y} = this.size
     const {x:w,y:h} = r.getDrawingBufferSize(this.size)
-    if(this.wantsDepth===depth && this.preferred===this.supported[i] && w===x && h===y) {
+    // Prefer the closest count at or below the request, then a plain target.
+    const counts = this.supported.filter(n=>n<=requested || (n===this.supported[1] && requested>0)).reverse()
+    const key = [w,h,counts[0],relief,stencil].join()
+    if(this.key===key) {
       if(this.target) r.setRenderTarget(this.target)
-      return
+      return !!this.target
     }
-    this.releaseTarget()
-    this.preferred = this.supported[i]
-    this.wantsDepth = depth
-    if(!w || !h || w>this.limit || h>this.limit) return
+    this.release()
+    this.key = key
+    if(!w || !h || w>this.limit || h>this.limit) return false
     const gl = r.getContext() as WebGL2RenderingContext
-    // Prefer full coverage without contact shade over dropping a sample
-    // count when the driver cannot resolve the colour/depth pair.
-    const options = depth ? [true,false] : [false]
-    // High perspective views use fractional shutter taps even if the
-    // depth attachment fails. Integer texelFetch reads remain exact.
-    const filter=depth ? T.LinearFilter : T.NearestFilter
-    for(; i>0; i--) {
-      for (const resolveDepthBuffer of options) {
-        const samples = this.supported[i]
-        // Both colour buffers store display-encoded bytes. An sRGB texture would
-        // apply a second transfer on write and decode them during the copy.
+    // Half floats hold light above display white. A driver without them still
+    // gets the whole path, with highlights cut at white.
+    for(const type of worldTypes()) for(const samples of counts) {
+      // The passes that read depth write floats themselves.
+      for(const deep of relief && type===T.HalfFloatType ? [true,false] : [false]) {
         const target = new DisplayTarget(w,h,{
-          samples, resolveDepthBuffer, internalFormat:'RGBA8',
-          depthTexture:resolveDepthBuffer ? new T.DepthTexture(w,h,T.UnsignedIntType) : null,
+          samples, type, format:T.RGBAFormat, internalFormat:type===T.HalfFloatType ? 'RGBA16F' : 'RGBA8',
+          stencilBuffer:stencil, resolveDepthBuffer:deep, resolveStencilBuffer:false,
+          depthTexture:deep ? stencil ? new T.DepthTexture(w,h,T.UnsignedInt248Type,undefined,undefined,undefined,undefined,undefined,undefined,T.DepthStencilFormat)
+            : new T.DepthTexture(w,h,T.UnsignedIntType) : null,
+          // The materials encode their light themselves (hdr.ts). An sRGB
+          // texture would apply a second transfer on write.
           colorSpace:r.outputColorSpace as T.ColorSpace,
-          minFilter:filter, magFilter:filter,
+          minFilter:T.LinearFilter, magFilter:T.LinearFilter,
         })
+        target.texture.name = 'The drawn light'
         try {
           r.setRenderTarget(target)
           if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE) {
-            this.actual = gl.getParameter(gl.SAMPLES)
+            const actual = samples ? gl.getParameter(gl.SAMPLES) : 0
+            // The passes after it draw into targets of their own.
+            this.picture = new Picture(target,this.timer)
+            if(this.picture.complete(r)) {
+              r.setRenderTarget(target)
+              this.actual = actual
+              this.target = target
+              return true
+            }
           }
         } catch {
           // Failed allocation. Release any partial attachments before retrying.
         }
-        if(this.actual>=2) {
-          this.target = target
-          this.colour.value = target.texture
-          return
-        }
-        this.actual = 0
+        this.picture?.dispose()
+        this.picture = undefined
         r.setRenderTarget(null)
         target.dispose()
       }
     }
+    return false
   }
 
-  draw(scene:T.Scene,camera:T.Camera,requested:0|2|4|8,expose?:Expose) {
+  /**
+   * Draw one lens over the whole frame and finish it. moving is asked for once
+   * the world's matrices are current. stencil keeps the drawing a split race
+   * shares with its warm-up, so its pipelines link behind the loading screen.
+   */
+  draw(scene:T.Scene,camera:T.Camera,requested:0|2|4|8,moving?:()=>Moving,stencil=false,focus?:Focus) {
     const r = this.renderer
-    const high=activeGraphics().shader==='high'
-    const lens=camera instanceof T.PerspectiveCamera ? camera : undefined
+    const lens = camera instanceof T.PerspectiveCamera ? camera : undefined
     this.timer?.frame()
-    if(requested && this.maxSamples) this.bind(requested,high && !!lens)
-    else this.dispose()
-    if(!this.target) {
+    const bound = this.bind(requested,activeGraphics().shader==='high' && !!lens,stencil)
+    lateDrawing(bound && this.picture!.late,scene)
+    if(!bound) {
       this.world(scene,camera)
-      expose?.()
       return
     }
     try {
@@ -194,33 +199,83 @@ export class Multisample {
     } finally {
       r.setRenderTarget(null)
     }
-    // High reuses the resolved colour for the shutter. Other tiers expose
-    // the finished canvas. Count every pass alongside the main draw.
-    const clear = r.autoClear, reset = r.info.autoReset
+    this.finish(lens ? [{camera:lens,x:0,y:0,w:this.size.x,h:this.size.y,moving:moving?.(),focus}] : [])
+  }
+
+  /**
+   * Start a frame made of several lenses on one world. Until close(), the target takes the
+   * place of the canvas: place each lens with region() before it renders.
+   */
+  open(requested:0|2|4|8,stencil:boolean,scene:T.Scene) {
+    this.timer?.frame()
+    this.opened = this.bind(requested,activeGraphics().shader==='high',stencil)
+    lateDrawing(this.opened && this.picture!.late,scene)
+    return this.opened
+  }
+  /** Finish the frame: its lenses and the line between them. */
+  close(eyes:readonly Eye[],seam?:Seam) {
+    if(!this.opened) return
+    this.opened = false
+    const {target} = this, r = this.renderer
+    if(target) {
+      target.viewport.set(0,0,target.width,target.height)
+      target.scissor.set(0,0,target.width,target.height)
+      target.scissorTest = false
+    }
+    r.setRenderTarget(null)
+    if(eyes.length) this.finish(eyes,seam)
+  }
+
+  /** The last finished picture once more, from what its passes still hold. False before the first one. */
+  again() {
+    const r = this.renderer, clear = r.autoClear
+    if(!this.picture) return false
+    r.setRenderTarget(null)
+    r.autoClear = false
+    try { return this.picture.again(r) } finally { r.autoClear = clear }
+  }
+
+  private finish(eyes:readonly Eye[],seam?:Seam) {
+    // Count every pass alongside the main draw.
+    const r = this.renderer, clear = r.autoClear, reset = r.info.autoReset
+    const testing = r.getScissorTest?.() ?? false
     r.autoClear = r.info.autoReset = false
     try {
-      if(high) {
-        this.glow??=new OpticalGlow(this.colour,this.target.depthTexture,this.timer)
-        for(let i = 0; i<this.repeats; i++)
-          this.glow.draw(r,this.target.width,this.target.height,lens,lens ? expose : undefined)
-      } else {
-        // Shader detail can change without resizing the multisample target.
-        this.glow?.dispose()
-        this.glow=undefined
-        for(let i = 0; i<this.repeats; i++) this.copy.render(r)
-      }
+      for(let i = 0; i<this.repeats; i++) this.picture!.draw(r,eyes,seam)
     } finally {
       r.autoClear = clear
       r.info.autoReset = reset
+      if(testing) r.setScissorTest(true)
     }
-    if(!high || !lens) expose?.()
+    this.retired?.dispose(true)
+    this.retired = undefined
   }
 
   dispose() {
-    if(!this.preferred) return
-    this.releaseTarget()
-    this.preferred = 0
-    this.copy.material.dispose()
-    this.copy.dispose()
+    if(!this.key) return
+    this.release()
+    this.retired?.dispose()
+    this.retired = undefined
+    this.key = ''
   }
+}
+
+/**
+ * Give a lens its rectangle, in drawing-buffer pixels, wherever the frame is
+ * being drawn. A target keeps its own viewport: Three goes back to it after
+ * the shadow pass, so setting only the renderer's would not last.
+ */
+export function setRegion(r:T.WebGLRenderer,x:number,y:number,w:number,h:number,test=true) {
+  const target = r.getRenderTarget?.()
+  if(target) {
+    target.viewport.set(x,y,w,h)
+    target.scissor.set(x,y,w,h)
+    target.scissorTest = test
+    r.setRenderTarget(target)
+    return
+  }
+  const scale = r.getPixelRatio()
+  r.setScissorTest(test)
+  r.setViewport(x/scale,y/scale,w/scale,h/scale)
+  r.setScissor(x/scale,y/scale,w/scale,h/scale)
 }

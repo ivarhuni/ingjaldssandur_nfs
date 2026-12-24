@@ -2,6 +2,7 @@ import '@fontsource/barlow/latin-600.css'
 import '@fontsource/barlow/latin-800.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import { Stage } from '../../src/stage'
+import { loadStores } from '../../src/stores'
 import { readProfile } from '../../src/profile'
 import { graphics, loadTitles } from './titles'
 import { setup, type Mic } from './director'
@@ -10,6 +11,7 @@ import cuts from './cuts.json'
 const profile=readProfile(null)
 profile.quality='high'
 profile.motion=true
+await loadStores('/public/')
 const stage = new Stage(document.querySelector('#scene')!,profile)
 const renderer=stage['canvas']
 const gl=renderer.getContext(), film=document.querySelector<HTMLCanvasElement>('#film')!

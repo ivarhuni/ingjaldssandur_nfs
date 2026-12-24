@@ -3,6 +3,7 @@ import * as T from 'three'
 import { loft } from './motorbike-loft'
 import { BodyMesh, mix, type P } from './body-mesh'
 import { bikeWheel, bikeRadius, frontZ, rearZ, wheelWidth } from './motorbike-wheel'
+import { turnBikeWheel } from './bike-spokes'
 import { bikeRider } from './motorbike-rider'
 import { vehicleCanvas, vehicleDetail } from './vehicle-detail'
 import { addGround } from './body-ground'
@@ -12,8 +13,13 @@ import { finishPanels } from './vehicle-finish'
 import { makeExhaust } from './exhaust'
 import { paintPlate } from './plates'
 import { repaintable } from './plate-repaint'
+import { SprungBody, springsFor, springsOf } from './sprung-body'
+import { Rearing } from './rearing'
 import type { Car, Tune, Vehicle, VehicleModel } from './types'
 import { drain, type Steps } from './steps'
+import { coachOf } from './coachwork'
+import { modelledSurtur, surturFittings, surturJoints, surturKit } from './surtur-coach'
+import { Surroundings } from './surroundings'
 
 const tau=Math.PI*2
 const tips=[-.163,.163] as const
@@ -50,17 +56,23 @@ function rig(root:T.Group) {
   const rear=root.getObjectByName('Rear wheel')!
   const fork=root.getObjectByName('Steering stem')!
   const helm=root.getObjectByName('Rider helmet')
+  const joints=surturJoints(frame,fork,rear)
   let pitch=0, heave=0, angle=0, turn=0
-  const pose:Vehicle['update']=(dt,speed,steer,brake,boost,motion=true,_,gridRpm)=>{
+  const rearing=new Rearing('motorbike')
+  const forks=new SprungBody(springsFor('motorbike'))
+  springsOf.set(root,forks)
+  const pose:Vehicle['update']=(dt,speed,steer,brake,boost,motion=true,_,gridRpm,load)=>{
     if(dt===0 && speed!==0)return
     // Two contact patches form the roll axis. Low speeds use the bars.
     // At road speed, the head follows the exit while the body banks.
     const run=T.MathUtils.smoothstep(Math.abs(speed),1.2,22)
     const blend=dt>0?-Math.expm1(-dt*9):1
-    const tilt=-steer*run*(motion?.62:.32)
+    // With the forces of the bend at hand it leans as far as they ask, 44 degrees at the most.
+    const sprung=load && motion && gridRpm===undefined ? load : undefined
+    const tilt=sprung ? -T.MathUtils.clamp(Math.atan(sprung.across/30)+steer*.12,-.77,.77)*run : -steer*run*(motion?.62:.32)
     bank.rotation.z+=(tilt-bank.rotation.z)*blend
     turn+=(-steer*(.38-.32*run)-turn)*blend
-    fork.rotation.y=turn
+    if(!joints)fork.rotation.y=turn
     if(helm) {
       helm.rotation.y=-steer*(motion?.36:.1)
       helm.rotation.z=-bank.rotation.z*.61
@@ -78,16 +90,32 @@ function rig(root:T.Group) {
     rear.position.y=bikeRadius+(r-f)*.5/cs
     angle=(angle-speed*dt/bikeRadius)%tau
     front.rotation.x=rear.rotation.x=angle
+    turnBikeWheel(front,speed,dt)
+    turnBikeWheel(rear,speed,dt)
     const squat=motion&&boost?1:0
     const brakeLoad=motion && brake?run:0
     const rev=motion && gridRpm!==undefined?T.MathUtils.clamp((gridRpm-850)/7100,0,1):0
     pitch+=((-.043*brakeLoad+.029*squat+.013*rev)-pitch)*blend
     heave+=((-.026*brakeLoad-.009*squat)-heave)*blend
+    if(sprung) {
+      rearing.update(dt,boost && speed>2,sprung.air,forks)
+      forks.update(dt,sprung)
+      pitch=forks.pitch
+      heave=forks.heave
+    }
+    // On its hind wheel, less of it the further it leans into a bend.
+    const up=sprung ? rearing.up*(1-.4*Math.min(1,Math.abs(lean)/.7)) : 0
+    bank.rotation.x=up
+    bank.position.y+=Math.sin(up)*rearZ
+    bank.position.z=(1-Math.cos(up))*rearZ
     frame.rotation.x=pitch
     frame.position.set(0,heave,-pitch*bikeRadius)
+    joints?.(turn)
   }
   function reset() {
     bank.rotation.z=angle=turn=pitch=heave=0
+    forks.reset()
+    rearing.reset()
     pose(0,0,0,false,false)
   }
   return {pose,reset}
@@ -104,7 +132,9 @@ export function* motorbikeSteps(car:Car,tune:Tune,actor?:T.Group):Steps<VehicleM
   frame.name='Sprung frame'
   root.add(bank)
   bank.add(frame)
-  const front=bikeWheel(true,tune),rear=bikeWheel(false,tune)
+  // With its file at hand she is the modelled machine. The rest of this page is for whoever has none.
+  const coach=coachOf('motorbike'), kit=coach && (yield* surturKit(coach,tune))
+  const front=kit?.wheels.front.group ?? bikeWheel(true,tune), rear=kit?.wheels.rear.group ?? bikeWheel(false,tune)
   const stem=new T.Group()
   stem.name='Steering stem'
   stem.position.set(0,bikeRadius,frontZ)
@@ -129,6 +159,8 @@ export function* motorbikeSteps(car:Car,tune:Tune,actor?:T.Group):Steps<VehicleM
   const lettering=new T.MeshBasicMaterial({name:'Lettering',map:graphics(car,tune),
     side:T.DoubleSide,toneMapped:false,alphaTest:.44})
   const glow=lampGlow(frame),lights=roadLamps(false,glow.taillights)
+  const brandUV = (u:number,v:number):[number,number]=>[(640+168*u)/1024,1-(118-110*v)/512]
+  function* handmade():Steps<void> {
   const sections=vehicleDetail(16,24,36)
   const rally=tune.kit==='rally'
   const arch=(n:number)=>n*(1.098-.098*n*n)
@@ -179,7 +211,6 @@ export function* motorbikeSteps(car:Car,tune:Tune,actor?:T.Group):Steps<VehicleM
     return [x*(.168-.035*v),.904+v*(rally?.316:.25)-.092*x*x,-.806+.25*v*v+.097*x*x]
   }
   g.grid(visor,18,8,windscreen)
-  const brandUV = (u:number,v:number):[number,number]=>[(640+168*u)/1024,1-(118-110*v)/512]
   g.grid(lettering,8,6,(u,v)=>{
     const p=windscreen(.81-.62*u,.19+.54*v)
     p[2]-=.005
@@ -356,7 +387,6 @@ export function* motorbikeSteps(car:Car,tune:Tune,actor?:T.Group):Steps<VehicleM
     g.oval(lights.amber,[s*.163,.872,.941],.036,.01,.015)
     g.beam(black,[s*.119,.914,.854],[s*.176,.869,.939],.018,.018)
     g.beam(black,[s*.065,.925,.878],[s*.075,plateY+.035,plateZ-.018],.014,.023)
-    glow.add([s*.087,.831,-.926],[s*.066,.95,.948])
     if(tune.wing){
       const length=tune.spoiler==='gt'?.184:tune.spoiler==='lip'?.069:.117
       const outer=s*(.21+length)
@@ -374,6 +404,10 @@ export function* motorbikeSteps(car:Car,tune:Tune,actor?:T.Group):Steps<VehicleM
   }
   g.box(black,[0,.892,.879],.133,.046,.086)
   g.box(lights.stop,[0,.922,.947],.142,.019,.01)
+  }
+  if(kit) surturFittings(g,lights,lettering,brandUV,tune.kit==='rally')
+  else yield* handmade()
+  for(const s of [-1,1])glow.add([s*.087,.831,-.926],[s*.066,.95,.948])
   g.box(iron,[0,plateY,plateZ-.004],plateWidth+.003,plateHeight+.003,.006)
   yield
   for(const s of [-1,1]) {
@@ -388,17 +422,24 @@ export function* motorbikeSteps(car:Car,tune:Tune,actor?:T.Group):Steps<VehicleM
   // In the close-up at the finish the rider can lift his visor and wave.
   if(actor)frame.add(actor)
   else bikeRider(g,frame,visor,steel,black)
-  g.finish(frame)
+  let move:((dt:number,speed:number,load:number)=>void)|undefined
+  if(kit) {
+    const made=new T.Group()
+    g.finish(made)
+    move=yield* modelledSurtur(kit,tune,frame,stem,made,lettering)
+    root.userData.lacquer=Surroundings.live
+  } else g.finish(frame)
   finishPanels(frame)
   const emission=new T.Vector4(0,0,0,0)
   const exhaust=makeExhaust(frame,tips,pipeY,pipeZ,.036,.66,emission)
   const lamps:Vehicle['lamps']={
     frame,front:[.087,.831,-.926],rear:[.066,.95,.948],exhaust:[tips[1],pipeY,pipeZ],
-    paint:paint.color,halfWidth:.273,emission,brake:false,boosting:false
+    paint:(kit?.paint ?? paint).color,halfWidth:.273,emission,brake:false,boosting:false
   }
   const {pose,reset}=rig(root)
-  const update:Vehicle['update']=(dt,speed,steer,brake,boost,motion=true,twist,gridRpm)=>{
-    pose(dt,speed,steer,brake,boost,motion,twist,gridRpm)
+  const update:Vehicle['update']=(dt,speed,steer,brake,boost,motion=true,twist,gridRpm,load)=>{
+    pose(dt,speed,steer,brake,boost,motion,twist,gridRpm,load)
+    move?.(dt,speed,boost ? 1 : gridRpm===undefined ? 0 : T.MathUtils.clamp((gridRpm-850)/7100,0,1))
     lamps.brake=brake
     lamps.boosting=boost
     emission.x=lights.update(dt,brake,motion)

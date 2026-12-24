@@ -29,13 +29,13 @@ export function sagaStrip(path:SagaPath) {
     `<i data-state="${path.states[i]}" style="--sign:${neonHex[id]}">${neonPicture(id,path.states[i]==='lit','-strip')}</i>`).join('')
   const steps=chapter?.missions.map(id=>
     `<i${path.done.has(id)?' data-done':id===path.next?' data-next':''} title="${stepTitle(id)}">${stepPicture(id)}</i>`).join('')??''
-  const spoken=[tr('Signs lit','Skilti sem loga')+' · '+(lit.map(neonSite).join(', ')||tr('none','engin')),
+  const spoken=[tr('Signs lit','Skilti sem lýsa')+' · '+(lit.map(neonSite).join(', ')||tr('none','engin')),
     chapter?[chapter.title,...chapter.missions.map(id=>stepTitle(id)+(path.done.has(id)?' · '+done:''))].join(', '):
-      tr('The whole valley is lit','Allur dalurinn logar')].join('. ')
+      tr('The whole valley is lit','Ljós um allan dalinn')].join('. ')
   return `<div class="saga-strip" role="img" aria-label="${spoken}"${chapter?` style="--sign:${neonHex[chapter.place]}"`:''}>
     <span class="saga-signs" aria-hidden="true">${signs}</span>
     <span class="saga-chapter" aria-hidden="true">${chapter?`<b>${chapter.title}</b><span class="saga-steps">${steps}<i class="saga-switch"${path.lever?' data-next':''}>${switchOf(chapter.place)}</i></span>`
-      :`<b>${tr('The whole valley is lit','Allur dalurinn logar')}</b>`}</span></div>`
+      :`<b>${tr('The whole valley is lit','Ljós um allan dalinn')}</b>`}</span></div>`
 }
 
 /** The button that goes on from a finish card: the next job on the trail, or

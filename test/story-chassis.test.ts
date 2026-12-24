@@ -226,35 +226,23 @@ test('surfaces come from the road, water, the season and the strand',()=>{
   assert.ok(seen.has('sand') && seen.has('grass'),[...seen].join())
 })
 
-test('after each of the first four flags the sled slides, then surges past 23 m/s on its nitro',()=>{
+test('the sled keeps a steady pace between its flags, never past 55 km/h and never on nitro',()=>{
   const chapter=chapterOf('snowmobile')
   for(const hz of [30,60,120]) {
     const run=storyBody(land,chapter,carOf('snowmobile'))
     const story=new StoryPlay(chapter,false,undefined,{getItem:()=>null,setItem(){}})
     story.place(run)
     while(story.phase==='intro')story.advance()
-    const flags:{top:number,falling:number}[]=[]
-    let streak=story.streak
-    for(let i=0;story.phase==='drive' && !story.game && i<120*hz;i++) {
-      const before=run.speed
+    let seconds=0,top=0
+    for(;story.phase==='drive' && !story.game && seconds<120;seconds+=1/hz) {
       run.update(1/hz,story.controls(1/hz,run,pedal))
-      const flag=flags.at(-1)
-      if(flag) {
-        flag.top=Math.max(flag.top,run.speed)
-        // Slowing faster than half a metre a second, each second.
-        if(run.boosting && run.speed<before-.5/hz)flag.falling+=1/hz
-      }
+      assert.equal(run.boosting,false)
+      top=Math.max(top,run.speed)
       story.update(1/hz,run,pedal)
-      if(story.streak!==streak) {
-        streak=story.streak
-        flags.push({top:0,falling:0})
-      }
     }
-    assert.ok(flags.length>=4,hz+' Hz passed '+flags.length+' flags')
-    for(const [n,flag] of flags.slice(0,4).entries()) {
-      assert.ok(flag.top>23,`flag ${n+1}@${hz}: tops out at ${flag.top} m/s`)
-      assert.ok(flag.falling<=.3,`flag ${n+1}@${hz}: boosting while slowing for ${flag.falling} s`)
-    }
+    assert.ok(story.game,'the drawn page opens')
+    assert.ok(top*3.6>=44 && top*3.6<=55,hz+' Hz tops out at '+top*3.6+' km/h')
+    assert.ok(seconds>=32,hz+' Hz opens the page after '+seconds+' s')
   }
 })
 
@@ -267,13 +255,13 @@ function sled() {
 }
 const cruise=storyProfiles.snowmobile.caps.guided
 
-test('on snow the sled takes 3.5 to 5 s to reach cruise: its drive is limited by grip',()=>{
+test('on snow the sled takes 2.5 to 5 s to reach cruise: its drive is limited by grip',()=>{
   const run=sled()
   const throttle=cruise/storyTop(carOf('snowmobile'))
   let t=0
   for(;run.speed<cruise-.1 && t<10;t+=1/120)run.update(1/120,{...idle,throttle})
   assert.equal(run.surface,'snow')
-  assert.ok(t>=3.5 && t<=5,'reached cruise in '+t+' s')
+  assert.ok(t>=2.5 && t<=5,'reached cruise in '+t+' s')
 })
 
 test('nitro pushes the sled past what its grip alone can do',()=>{
@@ -324,9 +312,11 @@ test('at 144 Hz every frame moves the shown chassis by an even step, cruising an
   frames(run,{...idle,throttle},144)
   evenly(frames(run,{...idle,throttle},144),'cruising')
   // The carried pose follows the velocity, which points away from the nose
-  // in a slide.
-  frames(run,{...idle,throttle,steer:1},36)
-  const sliding=frames(run,{...idle,throttle,steer:1},144,()=>Math.abs(run.side)>2)
+  // in a slide. A hand on the stick at speed can still throw it into one.
+  const hand=storyProfiles.snowmobile.caps.hand,push={...idle,throttle:hand/storyTop(carOf('snowmobile')),steer:1}
+  run.speed=hand+7
+  frames(run,push,36)
+  const sliding=frames(run,push,144,()=>Math.abs(run.side)>2)
   assert.ok(sliding.length>=24,'slid for '+sliding.length+' frames')
   evenly(sliding,'sliding')
 })

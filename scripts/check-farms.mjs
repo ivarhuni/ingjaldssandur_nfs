@@ -63,6 +63,8 @@ await checkRenderer('farm-photos/'+kind,async({page,out,screen,click,key,shot,pr
       await click('prev-view')
       await save('The flock',6,prefix+'-flock')
       await key('h')
+      // The flash of the last picture has to be gone.
+      await page.waitForTimeout(900)
       await shot(prefix+'-still')
       await page.waitForTimeout(180)
       await shot(prefix+'-hold')

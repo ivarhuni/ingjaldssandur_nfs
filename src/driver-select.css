@@ -85,29 +85,40 @@
   mask-image:linear-gradient(0deg,transparent 24%,#000 36%),linear-gradient(90deg,transparent,#000 8% 92%,transparent);
   mask-composite:intersect;
 }
-.driver-feature [data-face=aron] {--lift:8.5%;--zoom:.77}
+/* A small boy at a counter made for grown men: his chin is on it and his hands hold the edge. */
+.driver-feature [data-face=aron] {--lift:18%;--zoom:.7}
 .driver-feature .driver-bust svg {
   /* At narrow widths the stat card stops shrinking. Keep the face to its
      left and the smile above Tailwind, even with all five stars lit. */
   left:clamp(32%,60% - 100px,40%);width:calc(min(100cqw,94cqh)*var(--zoom,1));
   transform:translate(-50%,var(--lift,-4%));filter:drop-shadow(.35rem .65rem .45rem #04112555)
 }
+.driver-hands {
+  position:absolute;z-index:2;overflow:visible;left:clamp(32%,60% - 100px,40%);height:1.9em;transform:translateX(-50%);
+  font-size:clamp(12px,min(1.5vw,2.45vh),2.3rem);bottom:calc(20.2vh + 2.5em);
+}
+/* The machine rolls up beside its driver's name, its plate already changed. No face is ever behind it. */
+.driver-car {
+  position:absolute;z-index:1;right:0;bottom:.4vh;width:min(20.5vw,37vh);height:auto;transform-origin:50% 100%;
+  filter:drop-shadow(0 .7vh .7vh #01060cb3);animation:driver-car .42s cubic-bezier(.12,.86,.24,1) both;
+}
+@keyframes driver-car {from {transform:translateX(22vw);opacity:0}}
 .driver-bio {
   position:absolute;bottom:0;left:0;width:100%;height:20vh;display:flex;flex-direction:column;align-items:center;
-  padding:0 .6rem;isolation:isolate;
+  padding:0 min(20vw,36vh) 0 .6rem;isolation:isolate;
   text-shadow:0 .12em .3em #05101b,0 .02em .05em #05101b;
 }
 .driver-bio::before {
   content:'';position:absolute;inset:-20% 0 0;z-index:-1;background:linear-gradient(0deg,#071629eb 28%,transparent);
   mask-image:linear-gradient(90deg,transparent,#000 6% 96%,transparent);
 }
-.driver-bio h2 {font-size:min(5.35vw,8.6vh,6rem)}
+.driver-bio h2 {font-size:min(4.7vw,8.4vh,6rem);white-space:nowrap}
 .driver-bio strong {
   position:absolute;bottom:calc(var(--stage) - 6.8vh);right:6%;padding:.25em .75em;color:var(--navy);background:var(--ice);
   font:italic 800 clamp(12px,min(1.55vw,2.3vh),3rem)/1 var(--display);
   text-transform:uppercase;letter-spacing:.05em;transform:skew(-6deg);text-shadow:none;
 }
-.driver-bio h2.driver-long {font-size:min(4.62vw,8.2vh,5.5rem)}
+.driver-bio h2.driver-long {font-size:min(3.7vw,6.9vh,5.2rem)}
 .driver-bio p {
   font:700 clamp(12px,min(1.28vw,2.25vh),1.6rem)/1.15 var(--body);
   color:#a8ffff;letter-spacing:.08em;text-transform:uppercase;margin:.17em 0 .4em;
@@ -207,6 +218,10 @@
 .driver-pad .driver-choices {gap:var(--gutter);margin-top:calc(1.5*var(--gutter))}
 .driver-pad .driver-choices button {min-height:max(2em,var(--cell))}
 
+@media (orientation:portrait),(max-height:500px) {
+  .driver-feature [data-face=aron] {--lift:8.5%;--zoom:.77}
+  .driver-hands {display:none}
+}
 @media (orientation:landscape) and (max-height:500px) {
   /* In short windows the stars and their label take two rows. */
   .driver-feature .driver-bust svg {width:calc(min(100cqw,80cqh)*var(--zoom,1))}
@@ -238,7 +253,7 @@
   .driver-feature .driver-bust svg {left:50%;width:calc(min(122cqw,105cqh)*var(--zoom,1))}
   .driver-bio {top:0;bottom:0;left:auto;right:3%;width:46%;height:100%;padding:0;align-items:flex-start;justify-content:center;
     text-align:left}
-  .driver-bio::before {content:none}
+  .driver-bio::before,.driver-car {content:none;display:none}
   .driver-bio h2,.driver-bio h2.driver-long {font-size:min(7.8vw,5.35vh);line-height:.96;text-wrap:balance}
   .driver-bio strong {position:static;margin:0 0 .34em .1em}
   .driver-bio p {font-size:clamp(12px,min(3.5vw,1.9vh),1.4rem)}
@@ -277,10 +292,9 @@
   .driver-registration {gap:.4vw}
   .driver-write {padding:.32em}
 }
-@media (prefers-reduced-motion:no-preference) {
-  .driver-bust {animation:take-seat .24s cubic-bezier(.16,1,.3,1)}
-  @keyframes take-seat {from {transform:translateX(3%) scale(.98);opacity:.82} to {transform:none;opacity:1}}
-}
+/* The tile in focus nods once (src/portrait-life.ts does the rest of the acting). */
+.driver-row button:focus .pf-head {animation:face-nod .36s cubic-bezier(.3,1.45,.55,1)}
+@keyframes face-nod {0% {transform:translateY(9px) scale(1.03,.95)} 55% {transform:translateY(-8px)}}
 
 
 /* Compact samples keep both the full inscription and its unlock condition in view. */

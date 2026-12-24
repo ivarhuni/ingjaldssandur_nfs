@@ -180,7 +180,7 @@ async function setup({source,light,settings,masks}) {
       const eye=view.position.clone().set(0,land.height(0,-208)+2.12,-208)
       const focus=eye.clone().set(91,0,-386)
       if (!photo.shots.some(s=>s.name==='Sauðanes')) {
-        photo.shots.splice(7,0,{name:'Sauðanes',position:eye,target:focus,fov:31})
+        photo.shots.splice(6,0,{name:'Sauðanes',eye,aim:focus,lens:12/Math.tan(31*Math.PI/360),stop:16,shutter:0})
       }
       photo.select(7)
       if(panel.firstChild.textContent!=='Sauðanes') throw Error('Unexpected beach camera order')

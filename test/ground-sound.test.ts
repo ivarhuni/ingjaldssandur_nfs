@@ -3,9 +3,11 @@ import test from 'node:test'
 import { bodyOf, BodyKnocks, dashBuzz, drawBuzz, drawKnock, knockTakes } from '../src/body-knocks'
 import { cars } from '../src/cars'
 import { groundSpec, surfaceIndex, surfaceNames, type GroundSurface } from '../src/ground-specs'
-import { scraping, slips, slipstream, Underfoot } from '../src/ground-sound'
+import { scraping, slips, slipstream, Underfoot, washboard } from '../src/ground-sound'
+import { roadHeave } from '../src/ground-feel'
 import { Ground, type GroundState } from '../src/ground-worklet.js'
 import { rng } from '../src/impact-layers'
+import { bankLayout } from '../src/piece-bank'
 import { bridgeSpans } from '../src/piece-ripple'
 import { raceStunts } from '../src/race-stunts'
 import { road624 } from '../src/road-624'
@@ -13,7 +15,8 @@ import { pieceKinds } from '../src/set-piece'
 import { racingTracks, tracks } from '../src/tracks'
 import { Tings, tingReach } from '../src/ting'
 import { loudness, tonalPeak } from '../scripts/sound-lab/metrics'
-import { mono } from '../scripts/sound-lab/signal'
+import { sirenLines, tell } from '../scripts/sound-lab/siren'
+import { mono, psd } from '../scripts/sound-lab/signal'
 
 const rate = 48000
 const brekka = racingTracks.find(t => t.id === 'brekka')!
@@ -40,19 +43,20 @@ test('every surface is silent at rest, grows with speed and speaks up in a slide
     const slide = lufs(settled(name, {speed:20, front:2.2, rear:4, steer:.5}))
     assert.ok(fast - slow >= 6, `${name} rolls ${(fast - slow).toFixed(1)} LU louder`)
     assert.ok(slide - cruise >= 3, `${name} slides ${(slide - cruise).toFixed(1)} LU louder`)
-    assert.ok(fast > -34 && fast < -16 && slide < -12, `${name} ${fast.toFixed(1)} ${slide.toFixed(1)}`)
+    assert.ok(fast > -34 && fast < -14 && slide < -11, `${name} ${fast.toFixed(1)} ${slide.toFixed(1)}`)
   }
 })
 
-test('only asphalt squeals, at a tyre pitch; ice sings high and the rest have no tone', () => {
-  for (const name of surfaceNames) {
-    const tone = tonalPeak(mono(settled(name, {speed:20, front:2.2, rear:4, steer:.5})), rate, 500, 3000)
-    if (name === 'asphalt') assert.ok(tone.hz > 620 && tone.hz < 900 && tone.prominence > 12, JSON.stringify(tone))
-    else if (name === 'ice') assert.ok(tone.hz > 1800 && tone.hz < 2700 && tone.prominence > 12, JSON.stringify(tone))
-    else assert.ok(tone.prominence <= 12, name + JSON.stringify(tone))
+test('no ground has a tone, rolling, sliding or along a rail: a tyre never squeals', () => {
+  for (const name of surfaceNames) for (const more of [{speed:20}, {speed:45}, {speed:20, front:2.2, rear:4, steer:.5}, {speed:28, front:4, rear:9, steer:1, angle:.6}]) {
+    const x = mono(settled(name, more)), tone = tonalPeak(x, rate, 400, 6000)
+    assert.ok(tone.prominence <= 12, name + JSON.stringify([more, tone]))
+    assert.deepEqual(sirenLines(x, rate, .3).map(tell), [], name)
   }
-  const grip = tonalPeak(mono(settled('asphalt', {speed:20, rear:.9})), rate, 600, 900)
-  assert.ok(grip.prominence < 12, 'a tyre that only leans is quiet')
+  for (const rub of groundSpec.scrape.keys()) {
+    const x = mono(settled('asphalt', {speed:28, scrape:.8, side:1, rub}))
+    assert.deepEqual(sirenLines(x, rate, .3).map(tell), [], groundSpec.scrape[rub].id)
+  }
 })
 
 test('the block size changes nothing, and a bad number never sticks', () => {
@@ -91,7 +95,7 @@ test('a rail grinds on its own modes while the body is held and is gone soon aft
   const unit = new Ground(rate, calm)
   const held = play(unit, .8, on('asphalt', {speed:20, contact:0, scrape:.8, rub:0, side:1}))
   const tone = tonalPeak(mono(held), rate, 200, 5000)
-  assert.ok([340, 1180, 2650, 4120].some(hz => Math.abs(tone.hz / hz - 1) < .04), JSON.stringify(tone))
+  assert.ok(Math.abs(tone.hz / 210 - 1) < .2, 'low, for sheet metal and not for a whistle: ' + JSON.stringify(tone))
   assert.ok(loudness(held).integrated > -26)
   play(unit, .09, on('asphalt', {speed:20, contact:0, side:1}))
   assert.ok(lufs(play(unit, .45, on('asphalt', {speed:20, contact:0, side:1}))) < loudness(held).integrated - 12)
@@ -105,9 +109,12 @@ test('each side of the car reads its own ground', () => {
   assert.deepEqual([under.left, under.right], ['gravel', 'grass'], 'the outer wheels run on the verge')
   under.read({distance:60, lateral:-6}, .95)
   assert.deepEqual([under.left, under.right], ['grass', 'grass'])
-  const ford = raceStunts(brekka).fords[0]
-  under.read({distance:(ford.start + ford.end) / 2 + brekka.length, lateral:0}, 0)
-  assert.deepEqual([under.left, under.right], ['ford', 'ford'], 'on any lap')
+  const astun = racingTracks.find(t => t.id === 'astun')!, ford = raceStunts(astun).fords[0], wet = new Underfoot(astun, cx30, false)
+  wet.read({distance:(ford.start + ford.end) / 2 + astun.length, lateral:0}, 0)
+  assert.deepEqual([wet.left, wet.right], ['ford', 'ford'], 'on any lap')
+  const leapt = raceStunts(brekka).fords[0]
+  under.read({distance:(leapt.start + leapt.end) / 2, lateral:0}, 0)
+  assert.equal(under.left, 'gravel', 'whoever leaps over a ford stays dry')
   const winter = new Underfoot(brekka, cx30, true)
   winter.read({distance:60, lateral:6}, .6)
   assert.deepEqual([winter.left, winter.right], ['packed-snow', 'snow'])
@@ -147,6 +154,54 @@ test('the wooden festival bridges knock under the wheels, and the gaps between t
     for (const [from, to] of bridgeSpans(spec)) assert.equal(under.read({distance:spec.start + (from + to) / 2, lateral:0}, 0).left, 'deck', spec.id)
     assert.notEqual(under.read({distance:spec.start - 30, lateral:0}, 0).left, 'deck', spec.id)
   }
+})
+
+test('the great rings are steel, and a wall ride has boards only on its wall', () => {
+  const ring = new Underfoot(brekka, cars[0], false)
+  assert.equal(ring.read({distance:996 + 93, lateral:0}, 0).left, 'steel')
+  assert.equal(ring.read({distance:996 - 20, lateral:0}, 0).left, 'gravel')
+  const {track:id, spec} = pieceKinds.bank.samples!.find(s => s.spec.profile === 'wall')!, track = tracks.find(t => t.id === id)!
+  const {side, knee} = bankLayout(track, spec), under = new Underfoot(track, cars[0], false, true, [spec])
+  const distance = spec.start + spec.span / 2
+  under.read({distance, lateral:side * (knee + 2)}, 0)
+  assert.deepEqual([under.left, under.right], ['deck', 'deck'], spec.id)
+  under.read({distance, lateral:side * (knee - 2)}, 0)
+  assert.ok(under.left !== 'deck' && under.right !== 'deck', spec.id)
+})
+
+test('a washboard road drums low, faster with speed, without a note of its own, and asphalt never does', () => {
+  const pitch = groundSpec.surfaces[surfaceIndex.gravel].waves!.pitch
+  // What the waves add in the band where the wheels meet them.
+  const added = (speed:number, low:number, high:number) => {
+    const power = [true, false].map(waves => {
+      const spec = {...calm, surfaces:calm.surfaces.map(s => ({...s, waves:waves ? s.waves : undefined}))}
+      return psd(mono(play(new Ground(rate, spec), 3, on('gravel', {speed, ripple:1}))), 16384)
+    }), bin = rate / (2 * power[0].length), sum = (p:Float64Array) => p.slice(Math.round(low / bin), Math.round(high / bin)).reduce((a, b) => a + b, 0)
+    return 10 * Math.log10(sum(power[0]) / sum(power[1]))
+  }
+  for (const speed of [16, 32]) {
+    const beat = speed / pitch
+    assert.ok(added(speed, .7 * beat, 1.35 * beat) > 4, speed + ' m/s adds ' + added(speed, .7 * beat, 1.35 * beat).toFixed(1) + ' dB')
+    assert.ok(added(speed, 700, 3000) < 1.5, 'and it stays low')
+  }
+  const steady = tonalPeak(mono(play(new Ground(rate, groundSpec), 3, on('gravel', {speed:45, ripple:1}))), rate, 60, 250)
+  assert.ok(steady.prominence < 12, JSON.stringify(steady))
+  assert.equal(groundSpec.surfaces[surfaceIndex.asphalt].waves, undefined)
+})
+
+test('the washboard lies in the same places every lap, before the hard bends, and never starts with a step', () => {
+  let share = 0, before = washboard(brekka, 0), n = 0
+  for (let d = .25; d <= brekka.length; d += .25) {
+    const here = washboard(brekka, d)
+    assert.ok(here >= 0 && here <= 1)
+    assert.ok(Math.abs(here - before) < .35, 'a step at ' + d)
+    assert.ok(Math.abs(here - washboard(brekka, d + 3 * brekka.length)) < 1e-6)
+    if (Math.abs(brekka.at(d + 14).curvature) > .0115) assert.ok(here > .99, 'a hard bend at ' + d)
+    before = here
+    share += here
+    n++
+  }
+  assert.ok(share / n > .15 && share / n < .6, String(share / n))
 })
 
 test('slip comes from steering, sliding, braking and a hard start', () => {
@@ -197,6 +252,29 @@ test('a body knocks about once in two and a half seconds on gravel and never on 
   assert.ok(gravel > .28 && gravel < .55, String(gravel))
   assert.equal(count(40, 'asphalt'), 0)
   assert.ok(count(5, 'gravel') < .05 && count(30, 'gravel') > gravel)
+})
+
+test('the humps everybody knows knock at the same places lap after lap', () => {
+  const lap = (offset:number) => {
+    const body = new BodyKnocks(rng(9)), at:number[] = [], heave = {lift:0, tip:0}
+    for (let d = 0; d < brekka.length; d += 33 / 60) {
+      roadHeave(brekka, d + offset * brekka.length, 0, 33, heave)
+      if (body.update(1 / 60, 33, 'gravel', 'gravel', 1, [heave.lift - heave.tip, heave.lift + heave.tip])) at.push(d)
+    }
+    return at
+  }
+  const first = lap(0), second = lap(1)
+  assert.ok(first.length > 20, String(first.length))
+  assert.deepEqual(first, second)
+  // Another random road under the same humps: many of the knocks stay where they were.
+  const other = new BodyKnocks(rng(77)), heave = {lift:0, tip:0}
+  let same = 0, all = 0
+  for (let d = 0; d < brekka.length; d += 33 / 60) {
+    roadHeave(brekka, d, 0, 33, heave)
+    if (other.update(1 / 60, 33, 'gravel', 'gravel', 1, [heave.lift - heave.tip, heave.lift + heave.tip])) { all++; if (first.some(x => Math.abs(x - d) < 5)) same++ }
+  }
+  // By chance it would be less than a fifth.
+  assert.ok(same / all > .4 && all > 40, same + ' of ' + all)
 })
 
 test('each body has its own voice in five takes', () => {

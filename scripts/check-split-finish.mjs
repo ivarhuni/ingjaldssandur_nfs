@@ -42,27 +42,25 @@ async function resizeRepaint(page,size,label) {
   console.log(label,'repainted once at',size.width+'×'+size.height)
 }
 
-// The award sits in the menu column: on screen, clear of every standings row
-// and of the driver cards.
+// The present lies over the middle for a few seconds: on screen, never in the
+// way of a press, and nothing under it moves when it comes or goes.
 async function awardClear(page) {
   const layout=await page.evaluate(()=>{
     const box=el=>el.getBoundingClientRect()
-    const hit=(a,b)=>a.bottom>b.top && a.top<b.bottom && a.right>b.left && a.left<b.right
     const award=document.querySelector('.plate-award')
     if(!award) return {missing:true}
     const a=box(award)
     return {
-      inMenu:!!award.closest('.split-results .menu'),
+      lets:getComputedStyle(award).pointerEvents==='none',
       onScreen:a.top>=0 && a.left>=0 && a.bottom<=innerHeight && a.right<=innerWidth,
-      rows:[...document.querySelectorAll('.split-field tbody tr')].filter(r=>hit(a,box(r))).length,
-      cards:[...document.querySelectorAll('.split-result-player')].filter(c=>hit(a,box(c))).length,
+      rows:document.querySelectorAll('.award-board>div').length,
       buttons:[...document.querySelectorAll('.split-results .menu button')].filter(b=>{
         const r=box(b)
         return r.bottom>innerHeight || r.top<0
       }).length,
     }
   })
-  assert.deepEqual(layout,{inMenu:true,onScreen:true,rows:0,cards:0,buttons:0},
+  assert.deepEqual(layout,{lets:true,onScreen:true,rows:12,buttons:0},
     'Plate award at '+page.viewportSize().width+'px')
 }
 

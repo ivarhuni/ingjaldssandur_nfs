@@ -10,7 +10,7 @@ function frame(game:StoryGame,input:Partial<GameInput>={},hz=60) {
   return game.note
 }
 
-test('a continuous meadow sweep finds daisies on the outward and return strips',()=>{
+test('a continuous meadow sweep mows the outward and return strips without a sound of its own',()=>{
   for(const motion of [true,false]){
     const game=hayGame('mow')
     for(const row of [0,1,2]){
@@ -19,7 +19,7 @@ test('a continuous meadow sweep finds daisies on the outward and return strips',
       const swipe=(distance:number)=>frame(game,{motion,held:true,tap:distance===0,
         pointer:{x:row===1?795-distance:165+distance,y:200+91*row}})
       assert.equal(swipe(0),undefined)
-      assert.deepEqual([115,310,490].map(swipe),[2,4,6])
+      assert.deepEqual([115,310,490].map(swipe),[undefined,undefined,undefined])
       for(let i=0;i<180&&game.score===row;i++)frame(game,{motion,held:true})
       assert.equal(game.score,row+1)
     }
@@ -48,52 +48,26 @@ test('after release either player can steer through a strip while the other hold
       const n=frame(game,{steer:1,held:true,pointer},hz)
       if(n!==undefined)notes.push(n)
     }
-    assert.deepEqual(notes,[2,4,6])
+    assert.deepEqual(notes,[],'steering makes no sound')
     assert.equal(game.score,1)
   }
 })
 
-test('raking a tuft inward from either side earns a butterfly. Holding or pushing outward still works',()=>{
-  for(const dir of [1,-1])for(const motion of [true,false]){
-    const pick=(delta:number)=>{
-      const game=hayGame('rake'),x=dir===1?124:832
-      frame(game,{tap:true,held:true,pointer:{x,y:218},motion})
-      return frame(game,{held:true,pointer:{x:x+delta*dir,y:250},motion})
-    }
-    assert.equal(pick(80),6)
-    assert.equal(pick(-80),undefined)
-    assert.equal(pick(0),undefined)
-  }
-})
-
-test('one fresh stick push follows the ring, earns a perch and stops at the next tuft',()=>{
+test('one fresh stick push takes one tuft, sounds once and stops at the next',()=>{
   for(const hz of [30,60,120])for(const motion of [true,false]){
     const game=hayGame('rake')
     const push=()=>frame(game,{steer:1,motion},hz)
     for(let i=0;i<hz;i++)assert.equal(push(),undefined)
     frame(game)
-    assert.equal(push(),1)
+    assert.equal(push(),2)
     const notes:number[]=[]
     for(let i=0;i<hz*2;i++){
       const n=push()
       if(n!==undefined)notes.push(n)
     }
-    assert.deepEqual(notes,[6])
+    assert.deepEqual(notes,[])
     assert.equal(game.score,0)
     frame(game)
-    assert.equal(frame(game,{steer:-1,motion},hz),4)
-  }
-})
-
-test('button taps can earn each butterfly without steering, a single held button stays assisted',()=>{
-  for(const taps of [true,false]){
-    const game=hayGame('rake')
-    let rewards=0
-    for(let i=0;i<660&&game.score<3;i++){
-      if(frame(game,{held:!taps,tap:taps?i%36===0:i===0})===6)rewards++
-    }
-    // The last right-hand tuft also sounds note 6 on rows one and three.
-    assert.equal(rewards,taps?5:2)
-    assert.equal(game.score,3)
+    assert.equal(frame(game,{steer:-1,motion},hz),2)
   }
 })

@@ -1,3 +1,4 @@
+import { maydayFrom } from './rescue-call'
 import { tr } from './i18n'
 import type { Car, Drive, Tune } from './types'
 import { road624 } from './road-624'
@@ -29,12 +30,12 @@ const journeys:Record<TrailKind,Vertex[]>={
     [-54,-495],[-40,-300],[-68,-224,1],[8,-138],[99,-117],[111,-27],[63,22],[29,10,1],
   ],
   six:[
-    [-636,-1261],[-584,-1164],[-547,-942],[-593,-811],[-673,-738,1],
+    [-645,-1245],[-584,-1164],[-547,-942],[-593,-811],[-673,-738,1],
     [-732,-814],[-702,-1015],[-570,-1127],...road(7710,7880),[-743,-1389],[-837,-1607],
     [-947,-1821],[-954,-2076],[-1025,-2300],[-1038,-2486],[-1100,-2653,1],
     [-1022,-2719],[-780,-2705],[-662,-2601],[-583,-2428],[-505,-2293],
     [-509,-2087],[-602,-1964],[-642,-1860,1],[-573,-1699],[-504,-1592],
-    ...road(7730,7910).reverse(),[-631,-1262,1],
+    ...road(7730,7910).reverse(),[-645,-1240,1],
   ],
   sled:[
     [1786,4517],[1645,4435],[1593,4283,1],[1725,4106],[1848,4008,1],
@@ -51,7 +52,7 @@ const gap=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
 const heading=(a:Point,b:Point)=>Math.atan2(b.x-a.x,a.z-b.z)
 const wrap=(r:number)=>Math.atan2(Math.sin(r),Math.cos(r))
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
-const speed:Record<TrailKind,number>={quad:22,six:24,sled:37}
+const speed:Record<TrailKind,number>={quad:22,six:24,sled:33}
 function makeRoute(kind:TrailKind) {
   const vertices=journeys[kind]
   const path:Station[]=[]
@@ -76,11 +77,7 @@ function makeRoute(kind:TrailKind) {
     limits[i]=Math.min(cap,Math.sqrt(limits[i+1]**2+7*next))
     distances[i]=distances[i+1]+next
   }
-  const bolts:number[]=[]
-  for(let i=24;i<path.length;i+=24) {
-    if(!stops.some(s=>Math.abs(distances[s]-distances[i])<68))bolts.push(i)
-  }
-  return {path,stops,limits,distances,bolts}
+  return {path,stops,limits,distances}
 }
 export const trailRoutes={quad:makeRoute('quad'),six:makeRoute('six'),sled:makeRoute('sled')}
 export const trailTitle=(kind:TrailKind)=>kind==='quad'?tr('Quad · The lost bells','Fjórhjól · Týndu bjöllurnar'):
@@ -105,6 +102,16 @@ export function readTrail(kind:TrailKind,store:Store|undefined=storage()){
   return fresh
 }
 
+// Seconds: the opening leaves by itself, or for a held pedal a little earlier.
+// The welcome home stays for its line. A stop waits a moment with the machine
+// at rest, then the thing comes aboard by itself.
+const opening=4,opened=1,farewell={quad:8,six:3,sled:3},settled=1
+/** Seconds between two hops the player asks for. */
+const again=1
+/** With no key for this long the game drives on by itself, slowly. */
+export const idleHelp=20
+const hop=.92
+
 export class TrailDrive {
   readonly run:RoamDrive
   readonly route
@@ -113,17 +120,16 @@ export class TrailDrive {
   cursor=0
   score=0
   best=0
-  chain=0
-  pulse=0
-  spark=0
-  prize=0
   lift=0
   winch=0
-  charged=0
-  readonly caught=new Set<number>()
+  /** Seconds in this phase. */
+  time=0
+  /** Seconds since any key or pedal was used on the way. */
+  idle=0
   private lostTime=0
-  private trick=0
-  private popped=false
+  private rest=0
+  private wait=0
+  private before=Infinity
   private readonly top:number
 
   constructor(readonly kind:TrailKind,car:Car,tune:Tune,resume=true,private readonly store:Store|undefined=storage()) {
@@ -137,7 +143,8 @@ export class TrailDrive {
     this.best=saved.best
     if(resume && saved.target) {
       this.target=saved.target
-      this.score=saved.score
+      // Rides saved before every stop counted one may hold more.
+      this.score=Math.min(saved.score,saved.target)
       this.phase='drive'
     }
     this.place()
@@ -147,21 +154,7 @@ export class TrailDrive {
   get distance(){return gap(this.run,this.goal)}
   get home(){return this.target===this.route.stops.length-1}
   get stopped(){return this.distance<7 && (this.kind==='six'||this.home)}
-  get bolt(){
-    const start=this.target?this.route.stops[this.target-1]:0
-    for(const index of this.route.bolts) {
-      if(index>this.next)break
-      if(index>start && !this.caught.has(index) && Math.abs(index-this.cursor)<12 &&
-        gap(this.run,this.route.path[index])<32)return index
-    }
-    return -1
-  }
-  get ready(){return !this.home && (this.kind==='six'?this.stopped:this.distance<Math.max(12,Math.abs(this.run.speed)*1.2))}
-  // The jump counts for this star even if the sled lands before collection.
-  get jumpAccepted(){return this.kind==='sled' && this.popped}
-  get bearing(){return wrap(heading(this.run,this.route.path[this.cursor])-this.run.yaw)}
-  get remaining(){return gap(this.run,this.route.path[this.cursor])+this.route.distances[this.cursor]}
-  get altitude(){return 4.9*this.lift*(.92-this.lift)}
+  get altitude(){return 4.9*this.lift*(hop-this.lift)}
 
   private save(finish=false){
     if(finish)this.best=Math.max(this.best,this.score)
@@ -173,40 +166,40 @@ export class TrailDrive {
     const {run,route}=this
     const index=this.target?route.stops[this.target-1]:0
     this.cursor=index+1
-    this.lostTime=this.winch=this.lift=this.pulse=this.spark=this.trick=0
-    this.popped=false
-    this.charged=0
+    this.lostTime=this.winch=this.lift=this.rest=this.wait=0
+    this.before=Infinity
     run.update(0,{reset:true,throttle:0,steer:0,boost:false,brake:0,clutch:0,
       shiftUp:false,shiftDown:false,handbrake:false})
     const point=route.path[index]
     run.x=point.x
     run.z=point.z
     run.yaw=heading(point,route.path[this.cursor])
-    run.nitro=1
+    this.refill()
   }
+  // The quad has no nitro at all.
+  private refill(){this.run.nitro=this.kind==='quad'?0:1}
 
   advance(){
     if(this.phase==='intro') {this.phase='drive';this.save()}
     else if(this.phase==='outro')this.phase='done'
+    else return
+    this.time=0
   }
 
   private collect(){
-    const won=this.popped || this.kind==='six'&&this.winch>0
-    this.prize=this.home?3:won?3:1
-    this.chain=won?this.chain+1:0
-    this.score+=this.prize
-    this.spark=1
-    this.run.nitro=1
-    this.popped=false
+    this.score++
+    this.refill()
     if(this.home){
       this.phase='outro'
+      this.time=0
       this.run.speed=this.run.steer=0
       this.run.boosting=false
     }else {
       this.cursor=this.next+1
       this.target++
     }
-    this.winch=0
+    this.winch=this.rest=0
+    this.before=Infinity
     this.save(this.phase==='outro')
   }
 
@@ -227,37 +220,32 @@ export class TrailDrive {
   }
 
   update(dt:number,input:Drive) {
-    this.charged=Math.max(0,this.charged-dt)
-    this.pulse=Math.max(0,this.pulse-dt)
-    this.spark=Math.max(0,this.spark-dt*.85)
-    this.trick=Math.max(0,this.trick-dt)
+    this.time+=dt
+    this.wait=Math.max(0,this.wait-dt)
     this.lift=Math.max(0,this.lift-dt)
     if(this.phase!=='drive') {
-      if(input.item)this.advance()
+      if(input.item || (this.phase==='intro'?this.time>=opening || this.time>=opened&&input.throttle>.3:
+        this.phase==='outro'&&this.time>=farewell[this.kind]))this.advance()
       return
     }
     const {run,route}=this
-    if(input.reset){this.place();return}
+    if(input.reset){maydayFrom('call',run);this.idle=0;this.place();return}
+    const asleep=input.throttle<=.01&&Math.abs(input.steer)<.08&&!input.brake&&!input.item&&!input.boost&&!input.handbrake
+    this.idle=asleep?this.idle+dt:0
+    if(this.idle>idleHelp)input={...input,throttle:.4}
     const point=this.guide()
     const error=wrap(heading(run,point)-run.yaw)
     const auto=Math.abs(input.steer)<.08&&input.throttle>.01&&!input.brake
     const waiting=this.stopped
-    if(input.item&&!this.trick) {
-      this.trick=.5
-      this.pulse=.42
-      const bolt=this.bolt
-      if(bolt>=0){
-        this.caught.add(bolt)
-        run.nitro=1
-        this.charged=2.8
-      } else if(this.ready){
-        if(this.kind==='six') {
-          if(!this.winch)this.winch=.01
-        } else {
-          this.popped=true
-          if(this.kind==='sled'&&run.speed>4&&!this.lift)this.lift=.92
-        }
-      }
+    if(this.kind==='six') {
+      // The thing comes aboard by itself; the button only fetches it sooner.
+      this.rest=waiting&&!this.home&&Math.abs(run.speed)<.35?this.rest+dt:0
+      if(waiting&&!this.home&&!this.winch&&(input.item||this.rest>=settled))this.winch=.01
+    } else if(this.kind==='sled'&&run.speed>4&&!this.lift) {
+      // Up through the star by itself, and as often as he likes in between.
+      // From as far off that the top of the hop is where the star hangs.
+      const star=!this.home&&this.distance<Math.min(14,2.3+run.speed*.45)
+      if(star||input.item&&!this.wait){this.lift=hop;this.wait=again}
     }
     if(waiting && (!input.brake || this.winch || run.speed>.35)) {
       // Even a boosted manual approach that just clips the ring should park.
@@ -277,10 +265,18 @@ export class TrailDrive {
     const lost=auto && Math.abs(error)>.9 && gap(run,point)<30
     this.lostTime=lost?this.lostTime+dt:0
     const limit=lost?6:Math.max(5,route.limits[this.cursor])
-    const boost=(input.boost||this.charged>0) && (!auto || limit>=this.top*.92)
+    const boost=input.boost && this.kind!=='quad' && (!auto || limit>=this.top*.92)
     const throttle=auto?Math.min(input.throttle,limit/this.top):input.throttle
     run.update(dt,{...input,boost,throttle,steer:auto?clamp(error*2.9,-1,1):input.steer})
-    if(run.recovered||this.lostTime>4){this.place();return}
-    if(!this.home && this.kind!=='six' && this.distance<9)this.collect()
+    if(run.recovered||this.lostTime>4){
+      if(!run.recovered)maydayFrom('stuck',run)
+      this.place()
+      return
+    }
+    if(this.home || this.kind==='six')return
+    // The sled takes its star where it flies through it, not on the way there.
+    const {distance}=this
+    if(distance<9 && (this.kind==='quad' || distance<2.2 || distance>this.before))this.collect()
+    else this.before=distance
   }
 }

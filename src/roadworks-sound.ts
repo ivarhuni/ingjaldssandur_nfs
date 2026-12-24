@@ -1,8 +1,8 @@
 // The road crew's machine sounds, synthesised on the game's road bus:
-// track clatter, tyre crunch, hydraulic whine, stone roar, gravel hiss,
-// the reversing beeper and the roller's drum hum, plus a few one-shots.
+// track clatter, tyre crunch, the rush of hydraulic oil, stone roar, gravel
+// hiss and the roller's drum hum, plus a few one-shots. Nothing beeps.
 // Native Web Audio nodes only; a fixed graph of a few dozen nodes.
-export type WorksState={speed:number,tracked:boolean,whine:number,stone:number,gravel:number,beep:boolean,hum:number}
+export type WorksState={speed:number,tracked:boolean,whine:number,stone:number,gravel:number,hum:number}
 export type WorksHit='clank'|'snap'|'splash'|'suck'|'thunk'|'rattle'
 
 const clamp=(x:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x))
@@ -20,12 +20,9 @@ export class RoadworksSound {
   private readonly out:GainNode
   private readonly noise:AudioBuffer
   private readonly sources:AudioScheduledSourceNode[]=[]
-  private readonly layer:Record<'clatter'|'crunch'|'whine'|'stone'|'gravel'|'beep'|'hum',GainNode>
-  private readonly whineOsc:OscillatorNode
+  private readonly layer:Record<'clatter'|'crunch'|'whine'|'stone'|'gravel'|'hum',GainNode>
   private readonly clatterRate:OscillatorNode
-  private readonly beepOsc:OscillatorNode
   private disposed=false
-  private time=0
   constructor(private readonly ctx:BaseAudioContext,destination:AudioNode) {
     this.out=ctx.createGain()
     this.out.gain.value=.55
@@ -43,7 +40,7 @@ export class RoadworksSound {
       this.sources.push(src)
       return f
     }
-    this.layer={clatter:gain(),crunch:gain(),whine:gain(),stone:gain(),gravel:gain(),beep:gain(),hum:gain()}
+    this.layer={clatter:gain(),crunch:gain(),whine:gain(),stone:gain(),gravel:gain(),hum:gain()}
     // Track clatter: band noise chopped by a fast square, rate set by speed.
     const chop=ctx.createGain()
     chop.gain.value=0
@@ -58,20 +55,8 @@ export class RoadworksSound {
     loop('lowpass',420,.7,this.layer.crunch)
     loop('bandpass',520,.9,this.layer.stone)
     loop('highpass',3800,.6,this.layer.gravel)
-    // Hydraulic whine: a buzzy saw through a resonant band.
-    this.whineOsc=ctx.createOscillator()
-    this.whineOsc.type='sawtooth'
-    this.whineOsc.frequency.value=180
-    const band=ctx.createBiquadFilter();band.type='bandpass';band.frequency.value=900;band.Q.value=3
-    this.whineOsc.connect(band).connect(this.layer.whine)
-    this.whineOsc.start();this.sources.push(this.whineOsc)
-    // Two-tone reversing beeper.
-    this.beepOsc=ctx.createOscillator()
-    this.beepOsc.type='square'
-    this.beepOsc.frequency.value=1050
-    const soft=ctx.createBiquadFilter();soft.type='lowpass';soft.frequency.value=2600
-    this.beepOsc.connect(soft).connect(this.layer.beep)
-    this.beepOsc.start();this.sources.push(this.beepOsc)
+    // Oil under pressure: air and no pitch.
+    loop('bandpass',640,.7,this.layer.whine)
     // Drum: 28 Hz hum and a rattle at the same rate.
     const hum=ctx.createOscillator();hum.type='sine';hum.frequency.value=28
     hum.connect(this.layer.hum);hum.start();this.sources.push(hum)
@@ -84,22 +69,16 @@ export class RoadworksSound {
   }
   update(dt:number,s:WorksState) {
     if(this.disposed)return
-    this.time+=dt
     const t=this.ctx.currentTime, pace=clamp(s.speed/3.5)
     approach(this.layer.clatter.gain,s.tracked?.16*pace:0,t)
     approach(this.clatterRate.frequency,5+11*pace,t,.1)
     approach(this.layer.crunch.gain,s.tracked?.05*pace:.14*pace,t)
     approach(this.layer.whine.gain,.05*clamp(s.whine),t,.04)
-    approach(this.whineOsc.frequency,150+260*clamp(s.whine),t,.08)
     approach(this.layer.stone.gain,.32*clamp(s.stone),t,.05)
     approach(this.layer.gravel.gain,.12*clamp(s.gravel),t,.05)
-    // Beep, beep: on for 0.35 s of every 0.7 s, alternating tones.
-    const cycle=this.time%1.4, on=s.beep&&cycle%.7<.35
-    this.beepOsc.frequency.setValueAtTime(cycle<.7?1050:1260,t)
-    approach(this.layer.beep.gain,on?.045:0,t,.008)
     approach(this.layer.hum.gain,.3*clamp(s.hum),t,.05)
   }
-  silence(){this.update(0,{speed:0,tracked:false,whine:0,stone:0,gravel:0,beep:false,hum:0})}
+  silence(){this.update(0,{speed:0,tracked:false,whine:0,stone:0,gravel:0,hum:0})}
   hit(kind:WorksHit,level=1) {
     if(this.disposed)return
     const ctx=this.ctx,t=ctx.currentTime

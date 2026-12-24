@@ -1,5 +1,6 @@
 import { Ambience, callOf, type Listening } from './ambience'
 import { survey } from './ambience-places'
+import { CliffScan, returnsOf } from './cliffs'
 import { isDescent } from './descent'
 import { ear, leaveWorld, type Ear } from './ear'
 import { hidden, type Cover } from './hearing'
@@ -47,7 +48,7 @@ export class WorldSound {
   private readonly ownEar: Ear = {x: 0, y: 0, z: 0, rightX: 1, rightZ: 0, frame: 0}
   private heardFrame = -1
   private next = 0
-  private nextFell = 0
+  private readonly cliffs = new CliffScan()
   private nextCover = 0
   private last = NaN
   private arches?: Zone
@@ -79,6 +80,8 @@ export class WorldSound {
   // A scene that plays inside a building says so: room('barn'), and room() to
   // step out again.
   room(id?: RoomId) { this.forced = id }
+  // The last page of an adventure waits in silence. A new drive, or the menu, brings the valley back.
+  still(on: boolean) { this.ambience.silence(on, this.s.ctx.currentTime) }
   // 0 to 1, for whatever else the wind or the rain moves.
   get shelter() { return this.spot.shelter }
   get seed() { return this.track?.seed ?? 0 }
@@ -100,7 +103,6 @@ export class WorldSound {
     void this.space.prepare(need)
     this.ambience.prepare(track, start.x, start.z)
     callOf('kolla')
-    callOf('bell')
   }
 
   mode(scene: Scene, audible: boolean) {
@@ -117,7 +119,8 @@ export class WorldSound {
       this.pace = 0
       this.heardFrame = -1
       this.lastRace = -1
-      this.next = this.nextFell = this.nextCover = 0
+      this.next = this.nextCover = 0
+      this.cliffs.reset()
       this.covered = false
       if (scene === 'menu') leaveWorld()
     } else if (scene === 'pause') this.ambience.bus.gain.setTargetAtTime(0, t, .05)
@@ -138,6 +141,7 @@ export class WorldSound {
     spotAt(zones, track.length, player.distance, this.spot)
     this.hoops(this.spot.zone, player.distance, track.length, Math.abs(player.speed), t)
     this.gale(road, rain)
+    this.ambience.open(road?.quiet ?? 0, t)
     if (t < this.next) return
     this.next = t + .05
     this.place(track, player.distance, player.lateral)
@@ -228,6 +232,7 @@ export class WorldSound {
   boomed(level: number, t = this.s.ctx.currentTime) {
     if (!(level >= .7) || closed(this.spot.zone?.room) || closed(this.forced)) return
     const {gain} = this.boomsToFell
+    this.fell.sent(t, answerOpen + .5)
     gain.cancelScheduledValues(t)
     gain.setValueAtTime(gain.value, t)
     gain.linearRampToValueAtTime(boomAnswer, t + .004)
@@ -235,8 +240,21 @@ export class WorldSound {
     gain.linearRampToValueAtTime(0, t + answerOpen + .5)
   }
 
+  // Something large sounds for so many seconds, and the fell will have it.
+  answers(seconds: number) { this.fell.sent(this.s.ctx.currentTime, seconds) }
+
+  // The weather that goes over: rain that thins out, and lightning far away.
+  private lit = false
+  sky(shower: number, flash?: {readonly x: number, readonly z: number, readonly w: number}) {
+    this.ambience.shower(shower, !!flash)
+    const lit = (flash?.w ?? 0) > .1
+    if (lit && !this.lit) this.ambience.struck(this.s.ctx.currentTime, (flash!.x * this.ownEar.rightX + flash!.z * this.ownEar.rightZ) * .8)
+    this.lit = lit
+  }
+
   // Somebody honked. The valley holds its breath until the mountain has answered.
   honked() {
+    this.fell.sent(this.s.ctx.currentTime, .7)
     if (!closed(this.spot.zone?.room) && !closed(this.forced)) this.ambience.holdBreath(this.s.ctx.currentTime)
   }
 
@@ -303,23 +321,17 @@ export class WorldSound {
     const room = this.forced ?? zone?.room ?? (this.raining && covered ? 'cab' : this.ambience.around.walls >= 2 ? 'harbour' : 'valley')
     this.space.enter(room, t)
     const shut = closed(room) ? 1 : 0
+    this.s.impacts.shut = shut > 0
     this.toFell.gain.setTargetAtTime(1 - shut, t, .05)
     this.water(zone, t)
-    if (t > this.nextFell) {
-      this.nextFell = t + 2
-      this.mountain(track, t)
-    }
+    this.mountain(track, t)
   }
 
-  // The answer comes from the highest ground within earshot.
+  // Look round for walls, two ways at a time, and turn them with the head.
   private mountain(track: Track, t: number) {
-    const {x, z, rightX, rightZ} = this.ownEar, land = landAt(track)
-    let best = -Infinity, pan = 0
-    for (let i = 0; i < 12; i++) {
-      const a = i * Math.PI / 6, dx = Math.cos(a), dz = Math.sin(a), y = land.height(x + dx * 300, z + dz * 300)
-      if (y > best) { best = y; pan = dx * rightX + dz * rightZ }
-    }
-    this.fell.face(pan * .75, t)
+    const {x, y, z, rightX, rightZ} = this.ownEar
+    this.cliffs.look(landAt(track).height, x, y, z)
+    this.fell.walls(returnsOf(this.cliffs.faces, rightX, rightZ), t)
   }
 
   // Four metres of white water at each mouth of the falls, and the hiss of the

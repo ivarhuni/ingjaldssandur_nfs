@@ -95,6 +95,26 @@ function honk(room?: RoomId, stem?: 'space' | 'fell'): Scene {
   }}
 }
 
+// One blast 30 m off, and what the slopes make of it. From two places, so the
+// answers come from other walls.
+function echo(where: Where, stem?: 'fell'): Scene {
+  return {seconds: 8, play: async kit => {
+    leaveWorld()
+    const game = await kit.game({scene: 'race'}), {track, x, z} = stand(where), y = terrainFor(track).height(x, z) + 2
+    game.weather(false, false, 'aurora')
+    placeEar(x, y, z, 1, 0)
+    game.prepareWorld(track)
+    await allBaked()
+    if (stem) kit.solo(game, game.world[stem].out)
+    let done = false
+    kit.run(t => {
+      placeEar(x, y, z, 1, 0)
+      game.outdoors()
+      if (!done && t > 1) { done = true; game.playImpact('boom', 1, {distance: 30}) }
+    })
+  }}
+}
+
 async function parked(kit: Kit, car: string) {
   leaveWorld()
   await drive(kit, {car: car as Loose, course: 'brekka', rain: true, rivals: false, onCourse: false}, (race, t, game) => {
@@ -134,6 +154,7 @@ const scenes: Record<string, Scene> = {
     placeEar(x, land.height(x, z) + 2, z, Math.cos(turn), Math.sin(turn))
     ring('kolla', x, land.height(x, z - near), z - near, t > 13 ? 1.2 : .5)
   }),
+  'echo-farm': echo('farm'), 'echo-farm-fell': echo('farm', 'fell'), 'echo-heath': echo('heath'), 'echo-heath-fell': echo('heath', 'fell'),
   'honk-valley': honk(), 'honk-valley-fell': honk(undefined, 'fell'), 'honk-tunnel': honk('tunnel'), 'honk-barn': honk('barn'), 'honk-harbour': honk('harbour'),
   'pass-tunnel': tunnel('troll-tunnel'), 'pass-waterfall': tunnel('waterfall'), 'pass-wave': tunnel('wave-tunnel'), 'pass-barn': tunnel('hay-wagon'),
   'pass-hoops': tunnel('balloon-arches'), 'pass-tunnel-rain': tunnel('troll-tunnel', {speed: 30, rain: true}), 'pass-tunnel-room': tunnel('troll-tunnel', {wet: true}),

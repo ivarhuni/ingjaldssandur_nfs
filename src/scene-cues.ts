@@ -13,7 +13,7 @@ export type SceneCueName =
   'ghost'|'ghost-home'|'pipe-long'|'pipe-middle'|'pipe-short'|
   // Feet and hands
   'boots'|'boots-grass'|'boots-snow'|'boots-timber'|'jacket'|'paper'|'rope'|'cloth'|'sheet'|'chalk'|'keys'|
-  'switch'|'torch'|'spoon'|'pour'|'plip'|'glint'|'file'|
+  'switch'|'shutter'|'torch'|'spoon'|'pour'|'plip'|'glint'|'file'|
   // Doors and machines
   'door'|'tin-door'|'hatch'|'barn-door'|'seat'|'ratchet'|'thunk'|'creak'|'windows'|'chirp'|'slide'|'rotor'|
   'start'|'start-twice'|'launch'|'bark'|
@@ -27,6 +27,8 @@ export type SceneCueName =
   'hiss'|'key'|
   // People without a voice speak with the horn of their machine
   `horn-${HornWho}`|'horn-tractor'|'horn'|'beep'|
+  // The horn of everybody who races, as it sounds from his own machine
+  `call-${import('./driver-roster').DriverId}`|
   // Two in the whole film, both in chapter 7: take 1 in the car, take 2 outside
   'reed'
 

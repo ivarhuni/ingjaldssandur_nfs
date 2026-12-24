@@ -139,7 +139,7 @@ await checkRenderer(assist?'assist-duel':'duel',async({page, action, click, scre
   await screen('race')
   await checkMode()
   assert.equal(await page.locator('.hud-rival').count(),11)
-  assert.match(await page.locator('[data-position]').evaluate(el=>el.parentElement.textContent),/\/12$/)
+  assert.match(await page.locator('[data-position]').evaluate(el=>el.closest('.hud-place').textContent.trim()),/\/12$/)
   const saved=await profile()
   if(before===null) assert.equal(saved,null)
   else {

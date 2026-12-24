@@ -161,7 +161,7 @@ function gates(story:StoryPlay,kit:FarmKit,panels?:SnowPanel[]) {
   }
 }
 
-// Repeat the heart in Árelía's last drawing. Crimson stays legible against
+// Repeat the heart in Adda Langamma's last drawing. Crimson stays legible against
 // the finish checks behind Bettý, even before the camera comes in close.
 function welcomeFlag(crowd:T.Group) {
   const parts=new Parts()

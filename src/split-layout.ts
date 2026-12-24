@@ -234,6 +234,13 @@ export function maskPolygon(width:number, height:number, angle:number):Point[] {
   return clip(width,height,angle,1).map(([x,y])=>[2*x/width-1,2*y/height-1])
 }
 
+/** The line between the pictures: seat two owns the pixels where x px + y py + z > 0. */
+export function seam(choice:SplitChoice, width:number, height:number, angle=0) {
+  if(choice==='stack') return {x:0,y:-1,z:Math.floor(height/2)}
+  const x=Math.cos(angle*radians), y=Math.sin(angle*radians)
+  return {x,y,z:-(x*Math.ceil(width/2)+y*height/2)}
+}
+
 /**
  * The clip-space map from a region's design frame into its drawn box, for
  * art authored in clip space (the speed streaks): scale x, y, then offset.

@@ -8,20 +8,24 @@ import { Shadows } from '../src/shadows'
 import { makeWorld } from '../src/world'
 
 test('the ground and water prepared before planting are the surfaces drawn in the finished scene', () => {
-  const surfaces = new Map<T.Mesh,T.ShaderMaterial>()
+  const surfaces = new Map<T.Mesh,T.Material>()
   let calls = 0
   const world = makeWorld(road624, 'day', undefined, root => {
     ++calls
-    for (const mesh of root.children) {
-      assert.ok(mesh instanceof T.Mesh && mesh.material instanceof T.ShaderMaterial)
+    root.traverse(mesh => {
+      if (mesh instanceof T.Group) return
+      assert.ok(mesh instanceof T.Mesh && mesh.material instanceof T.Material)
       surfaces.set(mesh,mesh.material)
-    }
+    })
   })
   assert.equal(calls,1)
-  assert.equal(new Set(surfaces.values()).size,2)
+  // The ground, the rivers, the sea of the bay and the dark lid over its deep.
+  assert.equal(new Set(surfaces.values()).size,4)
   assert.ok(world.children.length > surfaces.size)
+  const drawn = new Set<T.Object3D>()
+  world.traverse(o => drawn.add(o))
   for (const [mesh, material] of surfaces) {
-    assert.equal(mesh.parent,world)
+    assert.ok(drawn.has(mesh))
     assert.equal(mesh.material,material)
   }
 })

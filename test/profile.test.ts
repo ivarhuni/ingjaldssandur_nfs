@@ -100,7 +100,7 @@ test('fastest time and best position persist independently for each course',()=>
 })
 test('Quick race stores 12th place independently, rejects out-of-field finishes and requires the current course',()=>{
   const p=readProfile(null)
-  assert.equal(p.courseVersion,4)
+  assert.equal(p.courseVersion,5)
   record(p,racingTracks[0],cars[0],12,130,false)
   record(p,racingTracks[0],cars[0],11,128,true)
   const resumed=readProfile(JSON.stringify(p))

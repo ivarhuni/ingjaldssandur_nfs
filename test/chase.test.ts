@@ -5,7 +5,6 @@ import { cars, makeTune } from '../src/cars'
 import { Race } from '../src/race'
 import { tracks } from '../src/tracks'
 import { Chase } from '../src/chase'
-import { Shutter } from '../src/shutter'
 import { makeTractor } from '../src/tractor'
 
 const airfield=tracks.find(t=>t.id==='airport')!
@@ -86,46 +85,4 @@ test('the Redline upper wing opens in braking, flattens under power and resets o
   vehicle.update(0,0,0,false,false)
   assert.equal(flap.rotation.x,rest)
   assert.equal(makeTractor(redline,{...makeTune(redline),wing:false}).root.getObjectByName(wing),undefined)
-})
-
-test('the shutter reuses one exposure texture, releases it on resize and preserves renderer settings',()=>{
-  const shutter=new Shutter()
-  const cam=new T.PerspectiveCamera(64,16/9,.11,6500)
-  cam.position.copy(frame.position).addScaledVector(frame.forward,-7)
-  cam.position.y+=3
-  cam.lookAt(ahead.position)
-  cam.updateMatrixWorld()
-  const observed:T.FramebufferTexture[]=[]
-  let disposed=0, width=1600,fail=false
-  const renderer={
-    getDrawingBufferSize:(out:T.Vector2)=>out.set(width,900),
-    autoClear:true,info:{autoReset:true},
-    copyFramebufferToTexture:(tex:T.FramebufferTexture)=>{
-      observed.push(tex)
-      if(fail) throw Error('expired frame')
-    },
-    render:()=>{
-      assert.equal(renderer.autoClear,false)
-      assert.equal(renderer.info.autoReset,false)
-    },
-  }
-  const show=(seconds=.008,prime=false)=>shutter.draw(renderer as unknown as T.WebGLRenderer,
-    cam,frame,frame.position,50,2,seconds,false,true,prime)
-  show(0)
-  assert.equal(observed.length,0)
-  show(0,true)
-  observed[0].addEventListener('dispose',()=>disposed++)
-  show()
-  assert.equal(observed[0],observed[1])
-  width=1280
-  show()
-  assert.equal(disposed,1)
-  assert.equal(observed[2].image.width,width)
-  observed[2].addEventListener('dispose',()=>disposed++)
-  fail=true
-  assert.throws(()=>show(),/expired frame/)
-  assert.equal(renderer.autoClear,true)
-  assert.equal(renderer.info.autoReset,true)
-  shutter.dispose()
-  assert.equal(disposed,2)
 })

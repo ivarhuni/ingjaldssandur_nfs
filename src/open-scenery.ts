@@ -3,7 +3,6 @@ import type { Track } from './types'
 
 type Side = -1 | 1
 type Row = { x:number, z:number, rx:number, rz:number, width:number }
-export type VergeMarker = { distance:number, side:Side, offset:number, kind:'out'|'guide'|'in' }
 
 // Keep hard edges away from a driver's corners as they cross the shoulder.
 // Each diagonal rail return runs a further four metres into its gap.
@@ -26,36 +25,16 @@ export function fixtureOffset(track:Track, d:number, side:Side, normal:number, m
 // Built only for open races, once per track and never in the driving loop.
 function build(track:Track) {
   const cells=new Map<number,Row[]>()
-  const markers:VergeMarker[]=[]
   const key=(x:number,z:number)=>x+z*65536
   const cell=(n:number)=>Math.floor(n/32)
   const count=Math.ceil(track.length/1.5),step=track.length/count
   const frame=track.at(0)
   for(const side of [-1,1] as const) {
-    let first=-1,peak=0
     // The start and its approach are always closed.
     for(let i=0;i<=count;i++) {
       const distance=i*step
       const width=extraRoom(track,distance,side)
-      if(width<=0 || i===count) {
-        if(first>=0) {
-          const last=(i-1)*step, span=last-first
-          // A short relief in a turn does not advertise another line.
-          if(span>=24 && peak>=2.7) {
-            const begin=first+3, end=last-Math.min(15,span*.28)
-            const parts=Math.max(1,Math.ceil((end-begin)/24))
-            for(let j=0;j<=parts;j++) {
-              const at=begin+(end-begin)*j/parts
-              markers.push({distance:at,side,offset:fixtureOffset(track,at,side,0,2.4),
-                kind:j===0?'out':j===parts?'in':'guide'})
-            }
-          }
-        }
-        first=-1;peak=0
-        continue
-      }
-      if(first<0)first=distance
-      peak=Math.max(peak,width)
+      if(width<=0 || i===count) continue
       const {position,right}=track.at(distance,frame)
       const rx=side*right.x,rz=side*right.z,inner=vergeEdge(track,distance,side)-width
       const x=position.x+rx*inner,z=position.z+rz*inner
@@ -82,7 +61,7 @@ function build(track:Track) {
     }
     return false
   }
-  return {markers,occupied}
+  return {occupied}
 }
 
 const layouts=new WeakMap<Track,ReturnType<typeof build>>()

@@ -19,9 +19,20 @@ const bowLight = /* glsl */`
 // Three cross-sections through a shower give it depth as we drive.
 // Explicit mip levels keep the filaments stable on a moving skyline.
 // Reuse the terrain and water's noise tile, light direction and clock.
+// The bow is an event, not a wallpaper: it comes when the gap in the clouds
+// opens, stands for a while and goes.
+export const bowTimes = { first: 34, stand: 26, round: 118 } as const
 export const rainFront = /* glsl */`
   #if defined(RAIN) || (defined(SQUALL) && defined(HIGH_WEATHER))
+  #ifndef AERIAL
+    // A print of the ground from above, without any air: it pours, and no sun is out.
+    const vec3 aerialVeil = vec3(0.,1.,0.);
+  #endif
   ${bowLight}
+  float bowTime(float age) {
+    float at = mod(age - ${bowTimes.first.toFixed(1)},${bowTimes.round.toFixed(1)})*step(${bowTimes.first.toFixed(1)},age);
+    return smoothstep(0.,7.,at)*(1. - smoothstep(${bowTimes.stand.toFixed(1)},${(bowTimes.stand + 9).toFixed(1)},at));
+  }
   vec2 wetColumn(vec3 p, float age) {
     // Trace a drop back up the prevailing crosswind.
     vec2 slant = p.xz - vec2(.384,.162)*p.y + vec2(4.8,2.03)*age;
@@ -45,6 +56,15 @@ export const rainFront = /* glsl */`
     return foot*vec2(core*(.76+.24*threads),edge*threads);
   }
 
+  // The sun is out again behind the shower. Its light comes in fields that
+  // move over the land, and most of it falls on the slopes that face it.
+  vec3 sunAgain(vec3 surface, vec3 at, vec3 face, vec3 key, float age) {
+    if (aerialVeil.z <= 0.) return surface;
+    float field = textureLod(noiseMap,(at.xz + vec2(15.,6.3)*age)*vec2(.00041,.00053),2.).r;
+    float lit = aerialVeil.z*mix(.18,1.,smoothstep(.41,.57,field))*smoothstep(-.02,.42,dot(normalize(face),key));
+    return surface*(1. + lit*vec3(1.34,.98,.46)) + lit*vec3(.020,.012,.0);
+  }
+
   // Rain scatters light in front of the fogged ground. This keeps
   // the bow at the depth of the shower as the distant ridge recedes.
   vec3 throughRain(vec3 surface, vec3 hit, vec3 key, float age) {
@@ -56,14 +76,14 @@ export const rainFront = /* glsl */`
     if (reach > 260.) layer += .58*wetColumn(cameraPosition+ray*518.,age)*smoothstep(260.,756.,reach);
     if (reach > 600.) layer += .71*wetColumn(cameraPosition+ray*932.,age)*smoothstep(600.,1390.,reach);
     // Let the upper ends dissolve into the low banks of cloud.
-    layer *= .87*(1.-smoothstep(.148,.29,ray.y));
+    layer *= .87*(1.-smoothstep(.148,.29,ray.y))*aerialVeil.y;
     float west = max(0.,dot(ray,key));
     float glow = west*west*west*west;
     vec3 cold = mix(vec3(.181,.271,.36),vec3(.336,.391,.439),glow);
     vec3 sun = mix(vec3(.617,.728,.79),vec3(.983,.807,.597),glow);
     vec3 light = mix(surface,linearToOutputTexel(sRGBTransferEOTF(vec4(cold,1.))).rgb,1.-exp(-layer.x));
     light = mix(light,linearToOutputTexel(sRGBTransferEOTF(vec4(sun,1.))).rgb,1.-exp(-layer.y));
-    return light + bowLight(ray,key)*smoothstep(196.,661.,reach)*(.78+.21*smoothstep(.07,.41,layer.y));
+    return light + bowLight(ray,key)*max(bowTime(age)*aerialVeil.y,min(1.,3.4*aerialVeil.y*aerialVeil.z))*smoothstep(196.,661.,reach)*(.78+.21*smoothstep(.07,.41,layer.y));
   }
   #endif
 `

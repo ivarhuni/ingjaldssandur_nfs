@@ -10,17 +10,15 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
   })))
   await page.addInitScript(()=>{
     const api=WebGL2RenderingContext.prototype
-    const copy=api.copyTexSubImage2D
     const locate=api.getUniformLocation, use=api.useProgram, draw=api.drawArrays
     const shutter=new WeakMap()
     let current
-    window.exposures=[]
     window.trails=0
     api.getUniformLocation=function(program,name) {
       const location=locate.call(this,program,name)
-      if(name==='travel' && location) shutter.set(program,{
-        travel:location,horizon:locate.call(this,program,'horizon'),
-      })
+      // The pass that measures how far each point moves while the shutter
+      // is open. It only draws when a lens moves.
+      if(name==='shutter' && location) shutter.set(program,location)
       return location
     }
     api.useProgram=function(program) {
@@ -28,41 +26,30 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
       return use.call(this,program)
     }
     api.drawArrays=function(...args) {
-      const optics=shutter.get(current)
-      if(optics && this.getUniform(current,optics.horizon).some(Boolean) &&
-          this.getUniform(current,optics.travel).some(Boolean)) ++window.trails
+      const open=shutter.get(current)
+      if(open && this.getUniform(current,open).some(Boolean)) ++window.trails
       return draw.apply(this,args)
-    }
-    api.copyTexSubImage2D=function(...args) {
-      if (args[6]===this.drawingBufferWidth && args[7]===this.drawingBufferHeight)
-        window.exposures.push([args[6],args[7]])
-      return copy.apply(this,args)
     }
   })
   await page.reload()
   await screen('home')
   await click('race')
   await screen('race')
-  const count=()=>page.evaluate(()=>({copies:window.exposures.length,trails:window.trails}))
+  const count=()=>page.evaluate(()=>window.trails)
   const sample=async(label,expected)=>{
     const from=await count()
     const result=await page.evaluate(async()=>{
       for(let i=0;i<8;i++)await new Promise(requestAnimationFrame)
       const gl=document.querySelector('#scene canvas').getContext('webgl2')
       return {speed:Number(document.querySelector('[data-speed]').textContent),
-        size:[gl.drawingBufferWidth,gl.drawingBufferHeight],error:gl.getError(),
-        last:window.exposures.at(-1),copies:window.exposures.length,trails:window.trails}
+        size:[gl.drawingBufferWidth,gl.drawingBufferHeight],error:gl.getError(),trails:window.trails}
     })
     assert.ok(result.speed>70, 'Expected racing speed at '+label)
     assert.equal(result.error,0)
-    const copies=result.copies-from.copies, trails=result.trails-from.trails
-    console.log(label,result.speed,result.size,{trails,copies})
+    const trails=result.trails-from
+    console.log(label,result.speed,result.size,{trails})
     if(expected) assert.ok(trails>=7,'Missing shutter at '+label)
     else assert.equal(trails,0,'Unexpected shutter at '+label)
-    if(expected==='copy') {
-      assert.ok(copies>=7,'Missing direct exposure at '+label)
-      assert.deepEqual(result.last,result.size)
-    } else assert.equal(copies,0,'Unexpected canvas copy at '+label)
     await shot(prefix+'-'+label)
   }
   const drive=async()=>{
@@ -91,12 +78,12 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
     await drive()
   }
   await drive()
-  await sample('launch','resolved')
+  await sample('launch',true)
   await key('c')
   await page.setViewportSize({width:936,height:546})
-  await sample('wide','resolved')
+  await sample('wide',true)
   await key('c')
-  await sample('bumper','resolved')
+  await sample('bumper',true)
   await key('c')
   await pause()
   await click('photo')
@@ -108,8 +95,8 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
   assert.equal((await profile()).motion,false)
   await sample('still',false)
   await pause()
-  // Older profiles can still disable the shutter via Performance. All
-  // three current presets support it, so restore that fixture on disk.
+  // Only High opens the shutter. Older profiles can still hold Performance,
+  // which draws straight to the canvas, so restore that fixture on disk.
   await page.evaluate(profile=>localStorage.setItem('need-for-sandur.v1',
     JSON.stringify({...profile,motion:true,quality:'performance'})),await profile())
   await page.reload()
@@ -125,7 +112,7 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
   // materials keep their shader tier until we load a fresh course.
   await set(['medium'])
   assert.equal((await profile()).quality,'medium')
-  await sample('fallback','copy')
+  await sample('medium',false)
   await pause()
   await set(['high'])
   await pause()
@@ -135,13 +122,13 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
   await screen('race')
   await drive()
   assert.equal((await profile()).quality,'high')
-  await sample('restored','resolved')
+  await sample('restored',true)
   await pause()
   await click('restart')
   await screen('race')
   await page.waitForFunction(()=>Number(document.querySelector('[data-speed]')?.textContent)===0)
   await drive()
-  await sample('retry','resolved')
+  await sample('retry',true)
   await pause()
   await click('home')
   await screen('home')

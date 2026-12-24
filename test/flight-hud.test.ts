@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { FieldContext } from '../src/field'
-import { flightCue, flightPanel, flightSymbol, horizonTransform, liftKeys } from '../src/flight-hud'
+import { flightCue, flightPanel, flightSymbol, horizonTransform } from '../src/flight-hud'
 import { keyName, readKeyboardLayout } from '../src/input'
 import { setLanguage } from '../src/i18n'
 import { miniDocument, shownText } from './mini-dom'
@@ -101,13 +101,6 @@ test('every flight shows jobs, distance, height and speed as rows, never digits'
   }
 })
 
-test('height keys read as keys: no slash separator to mistake for a key, and readable codes without a layout map',async ()=>{
-  await readKeyboardLayout({})
-  assert.equal(liftKeys('E','Q'),'E ↑  Q ↓')
-  assert.equal(liftKeys(keyName('Quote'),keyName('Slash')),"' ↑  / ↓")
-  assert.equal(liftKeys('Stick ↑','Stick ↓'),'Stick ↕')
-})
-
 // Þyrlubjörgun's pictures (spec heli 12): a press with the job's picture, the
 // real key and a tapping hand; the pedal held otherwise; three pips on the winch.
 test('the heli prompt pictures each job with the real key and a hand, and the helper\'s key for the tool in a pair',t=>{
@@ -184,7 +177,7 @@ test('the heli\'s three slots fill at jobs 3, 6 and 7, and the lamb\'s is a ques
   }
   look()
   assert.deepEqual(filled,[3,6,7])
-  assert.equal(called,3,'the lamb\'s slot turns from a question mark with Árelía\'s call')
+  assert.equal(called,3,'the lamb\'s slot turns from a question mark with Adda Langamma\'s call')
 })
 
 test('the heli radio card shows the speaker, the walkie-talkie and the line while it plays, then goes',t=>{

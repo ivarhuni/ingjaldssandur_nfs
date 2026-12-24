@@ -185,7 +185,7 @@ function benchRenderer() {
   const { gl } = timerContext()
   let target:T.WebGLRenderTarget|null = null
   const context = Object.assign(gl, {
-    FRAMEBUFFER:1, FRAMEBUFFER_COMPLETE:2, RENDERBUFFER:3, RGBA8:4, DEPTH_COMPONENT24:5, SAMPLES:6, MAX_RENDERBUFFER_SIZE:7,
+    FRAMEBUFFER:1, FRAMEBUFFER_COMPLETE:2, RENDERBUFFER:3, RGBA16F:4, DEPTH_COMPONENT24:5, SAMPLES:6, MAX_RENDERBUFFER_SIZE:7,
     getInternalformatParameter:() => new Int32Array([8,4,2]),
     getParameter(name:number) {
       if(name===7) return 8192
@@ -281,18 +281,27 @@ test('bench mode with the gpu key times the shadow, world and High resolve passe
     activateGraphics({ quality:'high' })
     const aa = new Multisample(renderer as unknown as T.WebGLRenderer)
     const scene = new T.Scene(), lens = new T.PerspectiveCamera()
+    // The first picture runs every pass there is, so that none has to link
+    // later: two more for contact shading, two for the light shafts and three
+    // for what a lens leaves out of focus.
+    aa.draw(scene,lens,8)
+    assert.deepEqual([bench().gpu().contact?.p50,bench().gpu().gather?.p50],[5,16])
+    bench().reset()
     for(let i=0;i<6;i++) aa.draw(scene,lens,8)
     // The resolve passes call the same renderer but never open a shadow span.
-    const one = { p50:1, p95:1, n:6 }
-    assert.deepEqual(bench().gpu(),{ shadow:one, main:one, contact:one, gather:one, present:one })
+    // Contact shading takes three passes, the scattered light eleven.
+    const spans = (k:number) => {
+      const of = (ms:number) => ({ p50:ms*k, p95:ms*k, n:6 })
+      return { shadow:of(1), main:of(1), contact:of(3), gather:of(11), present:of(1) }
+    }
+    assert.deepEqual(bench().gpu(),spans(1))
     assert.deepEqual(bench().info(),{ shader:'high', samples:8, width:1600, height:900, timer:true })
     assert.equal(bench().programs(),3)
 
     bench().reset()
     bench().repeat(2)
     for(let i=0;i<6;i++) aa.draw(scene,lens,8)
-    const two = { p50:2, p95:2, n:6 }
-    assert.deepEqual(bench().gpu(),{ shadow:two, main:two, contact:two, gather:two, present:two })
+    assert.deepEqual(bench().gpu(),spans(2))
 
     bench().freezeShadows(true)
     assert.equal(shadowMap.autoUpdate,false)

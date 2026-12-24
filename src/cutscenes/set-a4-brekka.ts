@@ -289,7 +289,7 @@ export const launchSet:SetBuilder=(ctx,scene,own)=>{
   const light=new T.Mesh(new T.ConeGeometry(1.5,8,28,1,true).rotateX(-Math.PI/2).translate(0,0,4),
     new T.ShaderMaterial({
       vertexShader:'varying float beam;void main(){beam=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader:'varying float beam;void main(){gl_FragColor=vec4(1.0,.94,.75,.19*pow(beam,1.45));}',
+      fragmentShader:'varying float beam;void main(){gl_FragColor=vec4(1.0,.94,.75,.19*pow(max(0.,beam),1.45));}',
       transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}))
   const dew=new Puffs(130,0xffe8be,'Brekka · suspended moisture')
   light.add(dew.mesh)

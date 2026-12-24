@@ -2,7 +2,7 @@
 
 Choose **Sæból** and go four steps right in Photo mode for **The three farms**. The rows beyond the white house run at a different angle from the ones across the lane. At **Ástún**, go right twice for the view back across the hayfields. At **Hraun**, the second view looks up Áin.
 
-The game uses 46 patches of different colour, direction and cut. The same ground stays in view whichever circuit you take. Individual passes finish with a few turns along the margin. The height of the grass changes from short stems on worked ground to rougher clumps against the fences. In the wind, light travels across the stems while the rows stay still.
+The game uses 63 patches of different colour, direction and cut. 17 of them, between Ástún and Vonarland, across Áin and round Brekka and Hraun, are made up for the game. The same ground stays in view whichever circuit you take. Individual passes finish with a few turns along the margin. The height of the grass changes from short stems on worked ground to rougher clumps against the fences. In the wind, light travels across the stems while the rows stay still.
 
 These are visual estimates from different years and seasons. The outlines, strength of the cut, paths of the machines and exact mowing dates are artistic choices. A dark band can be taller grass, a bank or a former ditch. It does not establish the presence of flowing water or an open drain. The patches have no effect on the handling model.
 

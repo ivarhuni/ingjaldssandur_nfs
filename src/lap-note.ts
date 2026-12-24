@@ -1,10 +1,10 @@
-import { tr } from './i18n'
 import { clock } from './profile'
 import type { Race } from './race'
 import './lap-note.css'
 
-// The short word at the line: a chequered flag for the last lap, so a child
-// who cannot read knows it too, and the time of the lap just driven. It has a
+// The note at the line: which lap begins, with a chequered flag for the last
+// one, and the time of the lap just driven. No word, no burst; on Rookie the lap
+// bar says it alone (src/hud-race.css). It has a
 // place of its own at the top centre of each driver's picture, where neither
 // the item reel, its pockets nor a warning can cover it (src/lap-note.css).
 
@@ -21,7 +21,7 @@ export const chequeredFlag=`<svg viewBox="0 0 56 48" aria-hidden="true"><path d=
 export const lapNote=(times:boolean)=>`<div class="lap-note" data-lap-note role="status" hidden>${chequeredFlag}<b data-lap-word></b>${times ? '<span data-lap-time></span>' : ''}</div>`
 
 /** Seconds on screen: the last lap stays longer. */
-export const lapNoteTime={last:2.6,lap:1.75} as const
+export const lapNoteTime={last:1.7,lap:1.5} as const
 
 /** Shows the note as its own driver crosses the line. Answers whether it is up. */
 export function lapNotes(root:{querySelector(selector:string):unknown},times:boolean) {
@@ -41,7 +41,7 @@ export function lapNotes(root:{querySelector(selector:string):unknown},times:boo
         until=race.time+(last ? lapNoteTime.last : lapNoteTime.lap)
         if(last)note.dataset.last=''
         else delete note.dataset.last
-        word.textContent=last ? tr('Final lap','Síðasti hringur') : tr('Lap '+laps,laps+'. hringur')
+        word.textContent=race.lap+'/'+race.track.laps
         if(time)time.textContent=clock(race.lapTimes[laps-1])
       }
     }

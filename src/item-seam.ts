@@ -1,4 +1,5 @@
 import type { Heat, ItemKind as WeaponKind, ReactionClass } from './item-core'
+import type { Flight, FlightPose } from './item-flight'
 import type { LegacyKind } from './item-legacy'
 import type { Running } from './item-rack'
 import type { ItemDriver, ItemEvent, ItemKind, ItemShot, ItemState } from './race-items'
@@ -114,6 +115,10 @@ export interface ItemHost {
   // An item boost: never shortens a longer one. Thrust follows the length.
   boost(index:number, seconds:number):void
   popTrail?(index:number,owner:number):void
+  // Up in the air without a blow (the hot spring); nothing is lost by it.
+  fly(index:number, pose:FlightPose, side?:-1|1, power?:number):Flight|undefined
+  // The front item of that seat goes into a free pocket of this one.
+  swipe(index:number, from:number):ItemKind|undefined
   // A guard bubble for this long, clearing mud and slip.
   guard(index:number, seconds:number):void
   // An assisted child just hit: bots hold their projectiles off them.

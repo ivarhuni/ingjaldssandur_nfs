@@ -1,12 +1,33 @@
 import { type Material, MathUtils, Vector4 } from 'three'
 import type { DriverId } from './driver-roster'
 
+type Point=[number,number,number]
+/**
+ * The surfaces a cabin is made of, in the shell's coordinates, so an interior
+ * can follow them exactly. Shares run 0..1, out is in metres.
+ */
+export interface Glasshouse {
+  /** A side: u from the windscreen to the tail, v from the belt to the gutter. */
+  side(s:number,u:number,v:number,out?:number):Point
+  /** The windscreen (e = -1) or the tail (e = 1): x across, -1..1, and v up. */
+  screen(e:number,x:number,v:number,out?:number):Point
+  roof(x:number,u:number):Point
+  /** Where the glass itself lies in those shares: a point (0..1, 0..1) of a pane. */
+  window(u:number,v:number):readonly [number,number]
+  pane(e:number,u:number,v:number):readonly [number,number]
+  /** The posts between the side windows: d metres aft of the middle, at height v. */
+  posts:readonly {wide:number, at(d:number,v:number):number}[]
+  /** Height of the lid the cabin stands on. */
+  sill(z:number):number
+}
+
 export interface Cabin {
   belt: number, height: number, gutter: number, cowl: number, deck: number,
   roofF: number, roofR: number, pillar: number, backlitHatch?: boolean,
   /** 1 while the driver is out of the seat: the painted helmet leaves the glass. */
   away?: { value: number }
   driver?: DriverId
+  house?: Glasshouse
 }
 
 // Four panes share an opaque draw with the lamp cups and exhaust trim.

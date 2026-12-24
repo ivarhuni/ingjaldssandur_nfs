@@ -1,6 +1,9 @@
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { standing, type Standing } from './gives-way'
 import { activeGraphics } from './graphics'
+import { nightShare } from './lamp-light'
 import { descentWidth, isDescent } from './descent'
 import type { SkyLight } from './sky'
 import { terrainFor } from './terrain-height'
@@ -38,8 +41,10 @@ function finishMaterial(stage:boolean, light:SkyLight) {
   const material = new T.MeshStandardMaterial({
     color:stage ? 0xffb514 : 0xffb30a, roughness:light==='rain' ? .34 : .53, metalness:.18,
   })
-  const spill = light === 'aurora' && activeGraphics().shader === 'high'
-  if (spill) material.customProgramCacheKey = () => 'marker-spill'
+  const share = nightShare[light]
+  // The film's own glow in the light of this sky, without a lamp on it.
+  const idle = share ? .16 : 1
+  material.customProgramCacheKey = () => 'marker-' + idle
   material.onBeforeCompile = shader => {
     shader.uniforms.collar = {value:new T.Color(stage ? 0x172329 : 0x161c22)}
     // Collar centre and half-height, then reflector centre and half-height.
@@ -96,25 +101,6 @@ function finishMaterial(stage:boolean, light:SkyLight) {
         float bolt = front*fine*(1.-smoothstep(.0043,.0057,r))*smoothstep(.001,.002,r);
         diffuseColor.rgb += vec3(.24,.27,.29)*(bolt*(.83-118.*screw.y)+lip*bevel);
       `)
-      .replace('#include <aomap_fragment>', !spill ? '#include <aomap_fragment>' : /* glsl */`
-        #include <aomap_fragment>
-        #if NUM_SPOT_LIGHTS == 2
-          // Follow the real dipped pair through a bend. Their wide fringe
-          // catches the folded yellow shell below the reflective collar.
-          vec3 axis = -.5 * (spotLights[0].direction + spotLights[1].direction);
-          vec3 delta = geometryPosition - .5 * (spotLights[0].position + spotLights[1].position);
-          float run = dot(delta,axis);
-          float reach = spotLights[0].distance;
-          if (run > 1. && run < reach) {
-            float spread = length(delta - axis * run) / (.32 + run);
-            float fringe = 1. - smoothstep(.21,1.03,spread);
-            float fade = 1. - smoothstep(.22 * reach,reach,run);
-            float face = max(0.,dot(normal,-axis));
-            reflectedLight.directDiffuse += diffuseColor.rgb * spotLights[0].color
-              * (.039 * face * fringe * fade);
-          }
-        #endif
-      `)
       .replace('#include <colorspace_fragment>', /* glsl */`
         // Retroreflective film keeps its route colour even in shadow.
         // Two triangular facets return light at slightly different angles.
@@ -133,11 +119,34 @@ function finishMaterial(stage:boolean, light:SkyLight) {
           film *= mix(1.,prism,facets)*mix(1.,bevelShade,fine);
           film += fine*vec3(.16,.13,.12)*exp(-550.*abs(rim+.003))*(.55-.45*clamp(p.y/sleeve.w,-1.,1.));
         }
+        #if NUM_SPOT_LIGHTS == 2
+          // The lamps come back to the driver: a spark from 150 metres that
+          // is wider than its few pixels, plain film beside the bonnet.
+          vec3 stands = cameraPosition - vViewPosition * mat3(viewMatrix);
+          float far = length(vViewPosition);
+          film *= ${idle.toFixed(2)} + .10 * dot(lampWash,vec3(.33)) + lampReturn(stands,cameraPosition) * (1.1 + 3.4 * smoothstep(45.,160.,far));
+        #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb,film,lens);
         #include <colorspace_fragment>
       `)
   }
   return material
+}
+
+// The same post once it flies: about its own middle, the sleeve and the film in
+// the colours of its corners. It turns too fast for the wear on its paint.
+function loosePost(stage:boolean, height:number) {
+  const width = stage ? .141 : .132, depth = stage ? .108 : .123, sleeve = stage ? .24 : .2
+  const box = (w:number, h:number, d:number, y:number, z:number, hex:number) => {
+    const part = new T.BoxGeometry(w,h,d).translate(0,height/2-y,z), color = new T.Color(hex)
+    part.deleteAttribute('uv')
+    return part.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:part.attributes.position.count},()=>[color.r,color.g,color.b]).flat(),3))
+  }
+  return mergeGeometries([
+    box(width,height,depth,height/2,0,stage ? 0xffb514 : 0xffb30a),
+    box(width*1.02,.33,depth*1.02,sleeve,0,0x161c22),
+    box(width*.76,.165,.004,sleeve,depth/2+.003,0xff7a3a),
+  ])!
 }
 
 // Station and side are supplied by the course. The reflective film, folds
@@ -185,5 +194,16 @@ export class RoadMarkers {
     const colour = new T.Color()
     this.colours.forEach((hex,i)=>mesh.setColorAt(i,colour.setHex(hex)))
     group.add(mesh)
+    // A car that runs into one takes it along (gives-way.ts).
+    const height = this.stage ? 1.1 : 1.2, none = new T.Matrix4().makeScale(0,0,0)
+    standing(mesh,{
+      kinds:{'marker post':{geometry:loosePost(this.stage,height),material:new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.12}),room:32}},
+      list:this.colours.map((_,i):Standing => {
+        const at = new T.Matrix4().fromArray(this.matrices,i*16), foot = new T.Vector3().setFromMatrixPosition(at)
+        const tall = at.elements[5], stood = new T.Matrix4().extractRotation(at).scale(new T.Vector3(1,tall/height,1)).setPosition(foot.x,foot.y+tall/2,foot.z)
+        return {x:foot.x,y:foot.y+.12,z:foot.z,reach:.10,part:'marker post',parts:[stood],cause:'fence',weight:.42,
+          stand:up => { mesh.setMatrixAt(i,up ? at : none); mesh.instanceMatrix.needsUpdate = true }}
+      }),
+    })
   }
 }

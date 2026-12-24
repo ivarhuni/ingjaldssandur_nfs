@@ -1,0 +1,592 @@
+import * as T from 'three'
+import { missionKit, type KitShot } from '../../mission-kit'
+import { makeHeroes } from '../../story-acting-rig'
+import type { FieldContext } from '../../field'
+import type { Drive } from '../../types'
+import type { MissionField } from '../mission'
+import { tr } from '../../i18n'
+import { DirtyHouse, panes, rest, roof, south, tidied, yard } from '../../coat-house'
+import { Pump, Scaffold } from '../../coat-props'
+import { Parlour } from '../../coat-room'
+import { Lift } from '../../coat-lift'
+import { Slabs } from '../../coat-slabs'
+import { Hose } from '../../coat-hose'
+import { Water } from '../../coat-water'
+import { Washer, face, type Face, type Target } from '../../coat-wash'
+import type { WashState } from '../../coat-sound'
+import { Aim, type Wish } from '../../hands-aim'
+import { Worker, Spring } from '../../hands-worker'
+import { words } from './words'
+
+// Stóri þvotturinn: Brekka is washed before the family comes. Everything happens in one
+// place that turns from grey to white while one looks at it, and stays so. Four steps,
+// one pedal: the wall to the road, the long wall, the windows, the roof.
+
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
+const clamp = (v: number, a = 0, b = 1) => v < a ? a : v > b ? b : v
+const soft = (u: number) => { const k = clamp(u); return k * k * (3 - 2 * k) }
+type Who = 0 | 1
+const both = [0, 1] as const
+interface Carry { o: T.Object3D, up: number, x: number, z: number }
+
+/** One piece of the work. It knows where people stand, what they do and what the lens sees. */
+interface Stage {
+  /** It begins. jumped: nobody walked here, so everybody is simply there. */
+  enter(jumped: boolean): void
+  /** True when it is done. */
+  update(dt: number, wish: Wish, help: number): boolean
+  /** Sets the lens and returns its angle. */
+  lens(eye: T.Vector3, aim: T.Vector3): number
+  /** What a part leaves behind when it was done in another visit. */
+  settle(): void
+  /** What is said once more to whoever waits. */
+  readonly line?: string
+  /** Seconds of joy at its end, what happens then, and every frame while it lasts, t seconds in. */
+  readonly joy?: number
+  finish?(): void
+  after?(t: number, dt: number): void
+}
+/** Seconds without a pedal until the key is shown again, the line is said again, and the work goes on by itself. */
+const signAgain = 6, lineAgain = 12, byItself = 20
+/** Seconds of a hop onto the scaffold, into the basket and down again. */
+const hop = .7
+
+class Wash implements MissionField {
+  phase: MissionField['phase'] = 'drive'
+  readonly parts = 4
+  score = 0
+  private readonly kit
+  private readonly house: DirtyHouse
+  private readonly parlour = new Parlour()
+  private readonly water: Water
+  private readonly pump = new Pump()
+  private readonly scaffold = new Scaffold()
+  private readonly lift = new Lift()
+  private readonly slabs: Slabs
+  /** Puts back what stood where the scaffold rolls. */
+  private readonly untidy: () => void
+  private readonly hose: Hose
+  private readonly hands: [Worker, Worker]
+  private readonly washers: [Washer, Washer]
+  private readonly aimer = new Aim()
+  private readonly still: Wish = { x: 0, y: 0, press: 0, own: false, item: false, boost: false, jump: false, back: false }
+  private readonly alone: Wish = { ...this.still, press: .6 }
+  /** What the other one wants: only water, his aim finds its own way. */
+  private readonly mate: Wish = { ...this.still }
+  /** Where each of them wants to stand, the way there, and what carries him. */
+  private readonly goal = [V(), V()]
+  private readonly at = [V(), V()]
+  private readonly pace = [V(), V()]
+  private readonly way: T.Vector3[][] = [[], []]
+  private readonly look = [V(), V()]
+  private readonly carry: (Carry | undefined)[] = [undefined, undefined]
+  /** A hop up or down: from where, and how far it has come. */
+  private readonly left = [V(), V()]
+  private readonly hopped = [1, 1]
+  private readonly giggle = [0, 0]
+  private readonly eye = V()
+  private readonly gaze = V()
+  private readonly eyeGoal = V()
+  private readonly gazeGoal = V()
+  private readonly fov = new Spring(43, 30, 11)
+  private readonly tap = V()
+  private readonly v = V()
+  private readonly w = V()
+  private fresh = true
+  private soft = 0
+  private t = 0
+  private idle = 0
+  private part = 0
+  private party = 0
+  private tractor = 0
+  private readonly stages: Stage[]
+  private readonly noise: WashState = { jet: 0, wall: 0, dirt: 0, foam: 0, tin: 0, squeak: 0, pump: 0 }
+  /** For pictures: a lens of one's own, in metres of the house. */
+  peek?: readonly [number, number, number, number, number, number, number]
+
+  /** The step he is in, for a later visit. 0 is the beginning. */
+  get reached() { return this.part ? Math.min(this.part + 1, this.parts) : 0 }
+  constructor(private readonly ctx: FieldContext, _resume: boolean) {
+    const { root, ground, light, winter } = ctx
+    this.kit = missionKit(ctx)
+    this.kit.words(words)
+    const house = this.house = new DirtyHouse(root, light, winter)
+    house.root.add(this.parlour.root)
+    this.untidy = tidied(root, 'Farms · Brekka yard', ['barrow', 'ball', 'bicycle'])
+    const water = this.water = new Water(ground, 2)
+    this.slabs = new Slabs((x, z, out) => {
+      const p = this.v.set(x, 0, z).applyMatrix4(house.coat.toRest), ax = Math.abs(p.x), az = Math.abs(p.z)
+      out.roof = false; out.sx = out.sz = 0
+      if (ax < 3.86 && az < 7.1) {
+        // The hipped roof: the nearer edge decides.
+        const long = 3.78 - ax, end = (7.03 - az) / 1.06, d = Math.min(long, end)
+        out.roof = true
+        out.y = this.w.set(p.x, 5.42 + 1.27 * clamp(d / 3.78), p.z).applyMatrix4(house.coat.toWorld).y
+        this.w.set(long < end ? Math.sign(p.x) : 0, 0, long < end ? 0 : Math.sign(p.z)).transformDirection(house.coat.toWorld)
+        out.sx = this.w.x; out.sz = this.w.z
+      } else out.y = ground(x, z)
+    }, (x, y, z, size) => {
+      for (let i = 0; i < 9; i++) { const a = i * .7; water.flake(x, y + .1, z, Math.cos(a) * (1 + Math.random()), 1 + 1.6 * Math.random(), Math.sin(a) * (1 + Math.random()), .02 + .03 * Math.random(), i % 2 ? 0x4c6420 : 0x35261a, 9) }
+      if (size > .3) this.sound?.hit('slap', .35 + .5 * size, .8 + .3 * Math.random())
+    })
+    this.hose = new Hose(22, ground)
+    root.add(water.root, this.pump.root, this.scaffold.root, this.hose.mesh, this.lift.root, this.lift.basket, this.slabs.mesh)
+    const pair = makeHeroes('bale'), first = ctx.driverHero?.() ?? 'aron', second = first === 'aron' ? 'joi' : 'aron'
+    this.hands = [new Worker(pair[first]), new Worker(pair[second])]
+    for (const h of this.hands) root.add(h.root)
+    this.washers = [new Washer(ctx, this.hands[0], water, 0), new Washer(ctx, this.hands[1], water, 1)]
+    for (const w of this.washers) w.onMoss = (at, area) => { if (this.part === 3) this.slabs.drop(at.x, at.y, at.z, .30 + Math.min(.55, area * 1.4)) }
+    // Every tool stands in the scene once, so nothing has to link later.
+    const shelf = new T.Group()
+    shelf.name = 'Shelf of tools'
+    for (const w of this.washers) shelf.add(...w.ready('lance', 'wiper'))
+    shelf.visible = false
+    root.add(shelf)
+    this.put(this.pump.root, 7.6, 11.6, 2.4)
+    this.put(this.scaffold.root, 5.7, 4, 0)
+    this.trail(4.5)
+    this.stages = [this.wallStage(), this.scaffoldStage(), this.paneStage(), this.roofStage(), this.endStage()]
+    this.kit.before({ eye: house.at(24, 15, 21), aim: house.at(3, 1.5, -1), fov: 42 })
+    this.start(0, true)
+    this.kit.film(this.opening(), { after: () => { this.show = false } })
+  }
+  private get sound() { return this.washers[0].sound }
+
+  // ---------- places ----------
+  /** A place of the house on the ground. */
+  private g(x: number, z: number, up = 0, out = V()) { this.house.at(x, 0, z, out); out.y = this.ctx.ground(out.x, out.z) + up; return out }
+  private put(o: T.Object3D, x: number, z: number, yaw: number) { this.g(x, z, 0, o.position); o.rotation.y = yaw + this.turn }
+  /** The way the house is turned. */
+  private get turn() { const m = this.house.root.matrixWorld.elements; return Math.atan2(m[8], m[10]) }
+  private park(z: number) { this.tractor = z; this.put(this.lift.root, 9.9, z, 0) }
+  /** The tractor at rest, with the basket low beside it. */
+  private trail(z: number) { this.park(z); this.g(12.7, z + 3.2, .45, this.lift.want) }
+
+  private opening(): KitShot[] {
+    const { house } = this, from = (x: number, y: number, z: number) => { const p = house.at(x, y, z); return () => p }
+    return [
+      { secs: 3.6, from: { eye: from(34, 17, 34), aim: from(2, 2, 0), fov: 40 }, to: { eye: from(17, 6.5, 20), aim: from(0, 2.6, 2), fov: 44 }, ease: 'soft', say: 'wb-1' },
+      { secs: 3.2, from: { eye: from(5.2, 1.0, 10.5), aim: from(1.4, 1.2, 6.8), fov: 38 }, to: { eye: from(3.0, 3.2, 11.0), aim: from(.4, 4.3, 6.8), fov: 38 }, join: 1.0 },
+      { secs: 2.6, from: { eye: from(5.0, .95, 9.3), aim: from(-.2, 1.1, 9.8), fov: 46 }, to: { eye: from(4.5, 1.1, 8.9), aim: from(-.2, 1.1, 9.8), fov: 43 }, join: .9, begin: () => { this.hands[0].mood = 'cheer'; this.hands[1].mood = 'cheer'; this.sound?.hit('whoosh', .8) }, act: t => { this.show = t > .5 && t < 2 } },
+    ]
+  }
+  /** In a film the lance is shown off: a burst straight up. */
+  private show = false
+  /** The film is over and the work has begun. */
+  private awake = false
+
+  // ---------- parts ----------
+  advance() {}
+  skipTo(part: number) {
+    this.kit.cuts.leave()
+    for (let k = 0; k < part - 1; k++) this.stages[k].settle()
+    this.start(clamp(part - 1, 0, this.stages.length - 1), true)
+  }
+  private start(k: number, jumped: boolean) {
+    this.part = Math.min(k, this.stages.length - 1)
+    this.t = 0; this.party = 0; this.soft = 0
+    // Whoever does nothing at all need not wait again at every step.
+    if (this.idle < byItself) this.idle = 0
+    for (const h of this.hands) h.mood = 'work'
+    for (const w of this.washers) { w.power = w.spread = 1; w.least = .06; w.lo = -1; w.hi = 1 }
+    this.kit.guide.clear()
+    this.knows = false
+    if (jumped) { this.carry[0] = this.carry[1] = undefined; this.hopped[0] = this.hopped[1] = 1 }
+    this.stages[this.part].enter(jumped)
+    if (jumped) {
+      for (const i of both) {
+        this.way[i].length = 0
+        const c = this.carry[i]
+        if (c) this.ride(c, this.at[i])
+        else this.at[i].copy(this.goal[i])
+        this.pace[i].set(0, 0, 0); this.hands[i].place(this.at[i].x, this.at[i].y, this.at[i].z, 0)
+      }
+      this.fresh = true
+    }
+  }
+  private finished() {
+    const stage = this.stages[this.part]
+    stage.finish?.()
+    this.sound?.hit('ding')
+    for (const h of this.hands) h.mood = 'cheer'
+    this.t = 0
+    this.party = stage.joy ?? 1.7
+    this.kit.guide.clear()
+  }
+
+  // ---------- people ----------
+  /** Sends somebody to a place of the house, by way of others. */
+  private go(i: Who, x: number, z: number, ...by: [number, number][]) { this.g(x, z, 0, this.goal[i]); this.way[i] = by.map(([a, b]) => this.g(a, b)) }
+  private ride(c: Carry, out: T.Vector3) {
+    c.o.updateWorldMatrix(true, false)
+    return out.set(c.x, c.up, c.z).applyMatrix4(c.o.matrixWorld)
+  }
+  /** Up onto something that carries him, in one hop. */
+  private board(i: Who, c: Carry) { this.carry[i] = c; this.way[i].length = 0; this.left[i].copy(this.at[i]); this.hopped[i] = 0; this.sound?.hit('click', .8) }
+  /** Down from it, to a place on the ground. */
+  private alight(i: Who, x: number, z: number) { this.carry[i] = undefined; this.go(i, x, z); this.left[i].copy(this.at[i]); this.hopped[i] = 0 }
+  private walk(i: Who, dt: number) {
+    const c = this.carry[i], at = this.at[i]
+    if (c) { this.ride(c, at); this.goal[i].copy(at) }
+    if (this.hopped[i] < 1) {
+      const u = this.hopped[i] = Math.min(1, this.hopped[i] + dt / hop), to = c ? at : this.goal[i]
+      const y = T.MathUtils.lerp(this.left[i].y, to.y, soft(u * 1.15)) + .42 * Math.sin(Math.PI * u)
+      at.lerpVectors(this.left[i], to, soft(u)); at.y = y
+      this.pace[i].set(0, 0, 0)
+      return
+    }
+    if (c) return
+    const next = this.way[i][0] ?? this.goal[i], v = this.pace[i], dx = next.x - at.x, dz = next.z - at.z, far = Math.hypot(dx, dz)
+    if (this.way[i].length && far < .8) this.way[i].shift()
+    const last = !this.way[i].length, top = 5.2, want = Math.min(top, last ? far * 5 : top), k = 1 - Math.exp(-dt * 9)
+    v.x += ((far > .01 ? dx / far * want : 0) - v.x) * k; v.z += ((far > .01 ? dz / far * want : 0) - v.z) * k
+    at.x += v.x * dt; at.z += v.z * dt
+    at.y = this.ctx.ground(at.x, at.z)
+  }
+  private near(i: Who, far = 1.1) { return !this.way[i].length && this.hopped[i] >= 1 && Math.hypot(this.at[i].x - this.goal[i].x, this.at[i].z - this.goal[i].z) < far }
+  /** He is up and stands. */
+  private aboard(i: Who) { return !!this.carry[i] && this.hopped[i] >= 1 }
+
+  // ---------- the hands ----------
+  private work(i: Who, dt: number, press: number, f: Face) {
+    const w = this.washers[i]
+    this.look[i].copy(w.target)
+    w.work(dt, press, this.coats, f)
+    w.hear(this.noise, this.part === 3 ? .5 : 0)
+    // Whoever stands in the water gets wet, and finds it wonderful.
+    const o = 1 - i as Who, p = this.v.copy(this.at[o])
+    p.y += .8
+    if (w.press > .4 && w.kind === 'lance' && !this.giggle[o]) {
+      p.sub(this.hands[i].tip)
+      const along = p.dot(this.hands[i].way)
+      if (along > .5 && along < Math.min(9, w.hit.far + .3) && p.addScaledVector(this.hands[i].way, -along).length() < .42) this.splash(o)
+    }
+  }
+  private splash(i: Who) {
+    this.giggle[i] = 2.1
+    this.hands[i].wet = 1
+    this.sound?.hit('slap', .8, 1.3)
+    const p = this.at[i]
+    for (let k = 0; k < 26; k++) { const a = Math.random() * 7; this.water.drop(p.x, p.y + .5 + Math.random() * .8, p.z, Math.cos(a) * 3 * Math.random(), 1 + 3 * Math.random(), Math.sin(a) * 3 * Math.random(), .9, .012) }
+  }
+  private readonly coats: DirtyHouse['coat'][] = []
+  /** What the pedal does now: shown until he has done it, and again when he has forgotten it for a while. */
+  private press(id: string) {
+    if (this.idle > 0 && (!this.knows || this.idle > signAgain)) this.kit.guide.step(id, { key: 'throttle', press: 'hold', at: () => this.washers[0].spot, after: [signAgain, 999] })
+    else if (this.idle <= 0) { this.kit.guide.clear(); this.knows = true }
+  }
+  private knows = false
+  /** The other one aims by himself. */
+  private assist(w: Washer, dt: number, help: number, f: Face, target: Target, speed: number) { this.mate.press = help; w.aim(dt, this.mate, f, target, speed) }
+
+  // ---------- step 1: the wall to the road ----------
+  private wallStage(): Stage {
+    const { house, washers, goal } = this, wall = face(house.at(0, 2.66, 6.84), house.way(0, 0, 1), 3.3, 2.42), mine: Target = { coat: house.coat, part: south, lead: V(.5, 0, 0) }, his: Target = { coat: house.coat, part: south, lead: V(-.8, 0, 0) }
+    const out = house.way(0, 0, 1), side = house.way(1, 0, 0)
+    let slow = .2, tall = 0, played = 0
+    // He stands a little beside what he washes, so the lens sees it over his shoulder; the other one always on his left.
+    const stand = () => { const x = .95 + slow * 1.2; this.g(x, 10.1, 0, goal[0]); this.g(x - 2.6, 9.5, 0, goal[1]) }
+    return {
+      line: 'wb-2',
+      enter: () => {
+        slow = .2; tall = played = 0
+        for (const w of washers) { w.use('lance'); w.nozzle = 2 }
+        washers[0].jump(.2, .1); washers[1].jump(-.45, -.1)
+        stand()
+      },
+      settle: () => house.coat.clean(south),
+      update: (dt, wish, help) => {
+        const [w, h] = washers
+        this.press('wash-1')
+        if (this.awake && played < 3 && (played += dt) >= 3) this.kit.say('wb-2')
+        w.power = h.power = 1.0; w.spread = h.spread = 1.35
+        w.aim(dt, wish, wall, mine, 1.25)
+        slow += (w.u - slow) * (1 - Math.exp(-dt * 1.6)); tall += (w.v - tall) * (1 - Math.exp(-dt * 1.2))
+        stand()
+        this.work(0, dt, wish.press, wall)
+        h.hi = Math.max(-.95, w.u - .22)
+        this.assist(h, dt, help, wall, his, .95)
+        this.work(1, dt, help, wall)
+        return house.coat.share(south) > .94
+      },
+      finish: () => house.coat.finish(south, this.rest(washers[0].spot)),
+      lens: (eye, aim) => {
+        eye.copy(this.at[0]).addScaledVector(out, 4.3).addScaledVector(side, .5)
+        eye.y = this.ctx.ground(eye.x, eye.z) + 1.25 + .15 * tall
+        aim.copy(house.at(slow * 1.2, 1.9 + .25 * tall, 6.8))
+        return 43
+      },
+    }
+  }
+  private rest(p: T.Vector3) { return p.clone().applyMatrix4(this.house.coat.toRest) }
+
+  // ---------- step 2: the long wall, from a scaffold that rolls ----------
+  private scaffoldStage(): Stage {
+    const { house, washers, scaffold } = this, wall = face(house.at(3.6, 2.66, 0), house.way(1, 0, 0), 6.3, 2.42), target: Target = { coat: house.coat, part: yard, lead: V(0, 0, 1.1) }
+    const decks: [Carry, Carry] = [{ o: scaffold.root, up: scaffold.deck, x: -.08, z: -.58 }, { o: scaffold.root, up: scaffold.deck, x: -.08, z: .56 }]
+    const p = V(), was = V(), first = 4.0, last = -5.1
+    let z = first, speed = 0, slow = -.8
+    const steps = () => { for (const s of [-2.4, -1.5, -.6]) house.coat.polish(rest, p.set(4.4, .1, s), 1.3) }
+    return {
+      enter: jumped => {
+        z = first; speed = 0; slow = -.8
+        for (const w of washers) { w.use('lance'); w.nozzle = 3 }
+        washers[0].jump(-.72, .3); washers[1].jump(-.95, -.2)
+        this.go(0, 6.7, first - .3, [6.0, 9.2]); this.go(1, 6.7, first + 1, [5.0, 9.4])
+        if (jumped) for (const i of both) this.carry[i] = decks[i]
+      },
+      settle: () => { house.coat.clean(yard); steps(); this.put(scaffold.root, 5.7, last, 0) },
+      update: (dt, wish, help) => {
+        const [w, h] = washers
+        for (const i of both) if (!this.carry[i] && this.near(i, .9)) this.board(i, decks[i])
+        const here = this.aboard(0)
+        this.press('wash-2')
+        for (const q of washers) { q.power = 1.8; q.spread = 1.75 }
+        w.aim(dt, here ? wish : this.still, wall, target, 2.2)
+        slow += (w.u - slow) * (1 - Math.exp(-dt * 1.2))
+        // It rolls along by itself, slowly, when the work has gone on ahead of it.
+        const ahead = clamp(-w.u * 6.3 + .3, last, first) - z, far = Math.max(0, Math.abs(ahead) - .8)
+        speed += (Math.sign(ahead) * Math.min(1.4, far * 1.6) - speed) * (1 - Math.exp(-dt * 3))
+        if (here && this.aboard(1)) z += speed * dt
+        was.copy(scaffold.root.position)
+        this.put(scaffold.root, 5.7, z, 0)
+        scaffold.update(dt, Math.sign(speed) * Math.hypot(was.x - scaffold.root.position.x, was.z - scaffold.root.position.z))
+        this.work(0, dt, here ? wish.press : 0, wall)
+        h.hi = Math.max(-.95, w.u - .06); h.lo = Math.max(-1, w.u - .42)
+        this.assist(h, dt, this.aboard(1) ? help : 0, wall, target, 1.9)
+        this.work(1, dt, this.aboard(1) ? help : 0, wall)
+        return house.coat.share(yard) > .925
+      },
+      finish: () => { house.coat.finish(yard, this.rest(washers[0].spot), 9); steps() },
+      lens: (eye, aim) => {
+        this.g(9.1, z + 2.9, 3.9, eye)
+        aim.copy(house.at(3.6, 2.7 + .2 * washers[0].v, z - 1.0 - slow * .5))
+        return 58
+      },
+    }
+  }
+
+  // ---------- step 3: the windows, and who is behind one of them ----------
+  private paneStage(): Stage {
+    const { house, washers, parlour } = this, wall = face(house.at(3.6, 1.48, -1.42), house.way(1, 0, 0), 3.75, .62), mine: Target = { coat: house.coat, part: panes, lead: V(0, 0, .6) }, his: Target = { coat: house.coat, part: panes, lead: V(0, 0, -.6) }
+    const seen = [false, false, false, false], spot = V(), someone = parlour.granny.root
+    const where = (w: Washer) => -1.42 - w.u * 3.75
+    // Slowly over the glass, quickly from one window to the next.
+    const speed = (z: number) => parlour.panes.some(p => Math.abs(p.z - z) < p.half + .12) ? 1 : 5
+    // Beside the pane, and round the steps before the door and the kennel.
+    const stand = (i: Who, z: number) => { const s = z + (z > -1.4 || z < -3.6 ? .55 : -.45); this.g(s > -2.65 && s < .05 ? 5.35 : 4.55, s, 0, this.goal[i]) }
+    let slow = -.8, said = false
+    return {
+      line: 'wb-pane',
+      enter: jumped => {
+        for (const w of washers) w.use('wiper')
+        washers[0].jump(-.95, .6); washers[1].jump(.95, .6)
+        slow = -.8; said = false
+        if (jumped) { this.go(0, 4.55, 2.6); this.go(1, 4.55, -4.2) }
+        else { this.alight(0, 7.3, -3.2); this.alight(1, 7.3, -2.2) }
+        this.walked[0] = this.walked[1] = jumped
+        seen.fill(false)
+        // Behind the grey nobody can be seen, and nobody stands there yet.
+        someone.visible = false
+        this.kit.say('wb-pane')
+      },
+      settle: () => { house.coat.clean(panes); someone.visible = true },
+      update: (dt, wish, help) => {
+        const [w, h] = washers
+        this.press('wipe')
+        w.spread = h.spread = .6; w.aim(dt, wish, wall, mine, .22 * speed(where(w)))
+        slow += (w.u - slow) * (1 - Math.exp(-dt * 2.2))
+        const z = where(w)
+        // First down from the scaffold and round it, then along the wall.
+        if (this.hopped[0] >= 1) { if (!this.walked[0]) { this.walked[0] = true; this.way[0] = [this.g(6.8, 1.2)] } stand(0, z) }
+        const here = this.near(0, 1.2)
+        this.work(0, dt, here ? wish.press : 0, wall)
+        h.lo = Math.min(.95, w.u + .24)
+        this.assist(h, dt, help, wall, his, .10 * speed(where(h)))
+        if (this.hopped[1] >= 1) { if (!this.walked[1]) { this.walked[1] = true; this.way[1] = [this.g(6.6, -2.8), this.g(4.7, -3.2)] } stand(1, where(h)) }
+        this.work(1, dt, this.near(1, 1.2) ? help : 0, wall)
+        parlour.panes.forEach((p, i) => {
+          if (seen[i]) return
+          spot.set(3.55, 1.48, p.z)
+          if (house.coat.around(panes, spot, .75) >= .05) return
+          seen[i] = true; house.coat.polish(panes, spot, .95); this.sound?.hit('pop')
+          const clean = seen.filter(Boolean).length
+          // Two are clean: she comes to the one that is wiped next, and is there when it clears.
+          if (clean === 2) { someone.visible = true; parlour.stand(z, k => !seen[k], true) }
+          else if (clean === 3 && !said) { said = true; parlour.stand(p.z, () => false); this.kit.say('wb-hello') }
+        })
+        return house.coat.share(panes) > .95 || seen.every(Boolean)
+      },
+      joy: 2.6,
+      finish: () => house.coat.finish(panes, this.rest(washers[0].spot), 6),
+      lens: (eye, aim) => {
+        const z = -1.42 - slow * 3.75
+        this.g(6.9, z + 1.6, 1.95, eye)
+        aim.copy(house.at(3.4, 1.08, z - .55))
+        return 52
+      },
+    }
+  }
+  /** On the way from the scaffold to the wall. */
+  private readonly walked = [false, false]
+
+  // ---------- step 4: the roof, from a basket at the end of a long arm ----------
+  private roofStage(): Stage {
+    const { house, washers, lift } = this, n = house.way(.318, .948, 0), up = house.way(-.948, .318, 0), wall = face(house.at(1.95, 6.02, 0), n, 6.3, 1.95, up), target: Target = { coat: house.coat, part: roof, lead: V(0, 0, .8) }
+    const floors: [Carry, Carry] = [{ o: lift.basket, up: .03, x: -.12, z: -.31 }, { o: lift.basket, up: .03, x: -.12, z: .31 }], side = house.way(1, 0, 0), top = 6.1
+    let slow = -.8, high = 0, along = 0, said = false, down = 0, swing = 0
+    const rested = V()
+    const basket = () => this.g(6.45, along = clamp(-slow * 6.3 + .4, -5.6, 5.6), .4 + high, lift.want)
+    const there = () => swing >= 1 && Math.hypot(lift.basket.position.x - lift.want.x, lift.basket.position.z - lift.want.z) < .35
+    return {
+      line: 'wb-roof',
+      enter: jumped => {
+        for (const w of washers) { w.use('lance'); w.nozzle = 1 }
+        washers[0].jump(-.72, -.4); washers[1].jump(-.95, -.2)
+        slow = -.8; high = 0; said = false; down = 0; swing = +jumped
+        rested.copy(lift.want)
+        this.go(0, 6.4, 3.9, [5.4, 1.5]); this.go(1, 7.2, 3.8, [5.6, -1.5])
+        if (jumped) { high = top; this.park(3.2); for (const i of both) this.carry[i] = floors[i]; basket(); lift.jump() }
+        this.kit.say('wb-roof')
+      },
+      settle: () => { house.coat.clean(roof); house.coat.clean(rest); this.trail(-3) },
+      update: (dt, wish, help) => {
+        const [w, h] = washers, was = this.tractor, up = this.carry[0] && this.carry[1]
+        // The arm swings the basket over to them, low, and takes both of them up.
+        this.park(up && high > 1 ? this.tractor + clamp(clamp(-slow * 6.3 - 1.4, -7, 4.2) - this.tractor, -1.6 * dt, 1.6 * dt) : Math.max(3.2, this.tractor - 4.6 * dt))
+        basket()
+        if (swing < 1) {
+          swing = Math.min(1, swing + dt / 2.4)
+          const q = soft(swing), over = Math.sin(Math.PI * q)
+          lift.want.lerpVectors(rested, this.v.copy(lift.want), q).addScaledVector(house.way(0, 0, 1, this.w), 2.4 * over).y += 3.2 * over
+        }
+        if (this.tractor <= 3.3 && there()) for (const i of both) if (!this.carry[i] && this.near(i, .9)) this.board(i, floors[i])
+        if (this.aboard(0) && this.aboard(1)) high = Math.min(top, high + dt * (1.1 + 1.6 * clamp(high, 0, 1.2)) * (high > 5.4 ? .55 : 1))
+        const here = high > 5.2
+        for (const q of washers) { q.power = 1.05; q.spread = 1.5 }
+        w.aim(dt, here ? wish : this.still, wall, target, 1.35)
+        slow += (w.u - slow) * (1 - Math.exp(-dt * 1.1))
+        this.press('roof')
+        this.work(0, dt, here ? wish.press : 0, wall)
+        h.hi = Math.max(-.85, w.u - .10); h.lo = Math.max(-.88, w.u - .42)
+        this.assist(h, dt, here ? help : 0, wall, target, 1.3)
+        this.work(1, dt, here ? help : 0, wall)
+        lift.update(dt, was - this.tractor, w.press * (w.burst > 0 ? 1.6 : .35), side.x, side.z)
+        if (w.burst > .85) this.soft = Math.min(this.soft, .6)
+        return house.coat.share(roof) > .90
+      },
+      joy: 6.8,
+      finish: () => { const at = this.rest(washers[0].spot); house.coat.finish(roof, at, 6); house.coat.finish(rest, at, 9) },
+      // What is left goes by itself, the basket sinks to the grass, and they hop out and run to the front.
+      after: (t, dt) => {
+        if (t > 1.6 && !said) { said = true; this.kit.say('wb-white') }
+        const u = down = clamp((t - .9) / 2.6)
+        this.g(6.45 + .9 * soft(u * 1.4), T.MathUtils.lerp(along, Math.max(along, -2.4), soft(u)), .4 + top * (1 - soft(u)), lift.want)
+        lift.update(dt, 0)
+        if (u >= 1 && there()) for (const i of both) {
+          if (this.aboard(i)) { this.hands[i].mood = 'work'; this.alight(i, 8.4 + i * .4, Math.max(along, -2.4) + 1.5 + i * .7) }
+          else if (!this.carry[i] && this.hopped[i] >= 1) this.g(12.5 + i, 8.6 - i * .5, 0, this.goal[i])
+        }
+      },
+      lens: (eye, aim) => {
+        const z = along, rise = soft(high / top), wide = soft(down)
+        // From the front while the arm goes up, then over their shoulders, and at last the whole house from the yard.
+        this.g(5.0 + 5.15 * rise, z + 6.4 - 3.3 * rise, 1.7 + 7.7 * rise, eye).lerp(this.g(17.5, 12.5, 3.7, this.v), wide)
+        aim.copy(house.at(5.9 - 3.9 * rise, 1.5 + 4.6 * rise, z - .9)).lerp(house.at(5, 1.7, 0, this.v), wide)
+        return 56
+      },
+    }
+  }
+
+  // ---------- the end ----------
+  private endStage(): Stage {
+    return {
+      enter: jumped => {
+        for (const w of this.washers) w.use(undefined)
+        if (jumped) { this.go(0, 12.2, 8.6); this.go(1, 13.6, 7.8) }
+        if (this.phase !== 'drive') return
+        this.phase = 'outro'
+        this.score = Math.round(this.washers[0].washed + this.washers[1].washed)
+        const p = this.g(13, 8.5), [a, b] = this.hands, stands = { [a.hero.who]: a.root.position, [b.hero.who]: b.root.position }
+        // The feast begins with them where they stand.
+        const win = { summary: tr('Brekka is white again!', 'Brekka er orðin hvít!'), score: this.score, stars: 3 as const, at: { x: p.x, z: p.z, yaw: 2.2 }, who: ['arelia', 'gudni', 'una'] as const, ...jumped ? {} : { from: stands as { aron: T.Vector3, joi: T.Vector3 } } }
+        this.kit.win(win)
+      },
+      settle: () => {},
+      update: () => false,
+      lens: (eye, aim) => { this.g(19, 17, 5, eye); aim.copy(this.house.at(4, 2.5, 2)); return 48 },
+    }
+  }
+
+  // ---------- every frame ----------
+  update(dt: number, input: Drive) {
+    const { ctx, house, water, hands, kit, noise, hose, washers } = this
+    // The feast has a pair of its own.
+    if (kit.beat > 0) for (const h of hands) h.root.visible = false
+    if (!this.coats.length) this.coats.push(house.coat)
+    this.t += dt; this.soft += dt
+    const playing = kit.playing && this.phase === 'drive', stage = this.stages[this.part]
+    let wish = playing ? this.aimer.read(dt, input) : this.still
+    const idle = this.idle
+    if (playing) this.idle = wish.press > .1 || wish.own ? 0 : this.idle + dt
+    if (playing && !this.awake) { this.awake = true; this.show = false; for (const h of hands) h.mood = 'work' }
+    if (stage.line && this.party <= 0 && idle < lineAgain && this.idle >= lineAgain) kit.say(stage.line)
+    // Nobody does anything for a long while: it goes on by itself, slowly.
+    if (this.idle > byItself) wish = this.alone
+    noise.jet = noise.wall = noise.dirt = noise.foam = noise.tin = noise.squeak = noise.pump = 0
+    const pedals = ctx.pedals?.(), pair = !!pedals && pedals.length > 1
+    // Alone, the other one works whenever he does.
+    const help = !playing ? 0 : pair ? +pedals[1] : wish.press > .1 ? .8 : 0
+    if (wish.boost && washers[0].blast()) this.soft = Math.min(this.soft, .5)
+    if (this.party > 0) {
+      this.party -= dt
+      for (const i of both) this.work(i, dt, 0, this.nothing)
+      stage.after?.(this.t, dt)
+      if (this.party <= 0) this.start(this.part + 1, false)
+    } else if (stage.update(dt, wish, help)) this.finished()
+    if (this.show) { this.look[0].copy(this.at[0]).add(house.way(-.35, 0, -.6, this.v)); this.look[0].y += 6; washers[0].target.copy(this.look[0]); washers[0].work(dt, 1, [], this.sky); washers[0].hear(noise) }
+    if (this.part !== 3) this.lift.update(dt, 0)
+    for (const i of both) {
+      this.walk(i, dt)
+      this.giggle[i] = Math.max(0, this.giggle[i] - dt)
+      const mood = hands[i].mood
+      if (this.giggle[i] > .3 && mood === 'work') hands[i].mood = 'laugh'
+      hands[i].step(dt, this.at[i], this.look[i], washers[i].press)
+      hands[i].mood = mood
+    }
+    this.parlour.update(dt)
+    this.slabs.update(dt)
+    this.pump.pressure = washers[0].press
+    this.pump.update(dt)
+    const holder = hands[0]
+    hose.step(dt, this.pump.spout(this.tap), holder.tool?.tail ? holder.tail : this.w.copy(holder.root.position).setY(holder.root.position.y + .04))
+    house.coat.help(this.part, this.part < 4 && this.idle > signAgain ? clamp((this.idle - signAgain) / 2) : 0)
+    house.coat.update(dt)
+    water.update(dt)
+    if (noise.jet > 0 || playing) this.sound?.update(noise); else this.sound?.silence()
+    // ---- the lens: it flies to where the work is and then stays close
+    const angle = this.stages[this.part].lens(this.eyeGoal, this.gazeGoal), k = this.fresh ? 1 : 1 - Math.exp(-dt * (1.4 + 2.8 * clamp(this.soft / 2.5)))
+    this.eye.lerp(this.eyeGoal, k); this.gaze.lerp(this.gazeGoal, k)
+    const low = ctx.ground(this.eye.x, this.eye.z) + .5
+    if (this.eye.y < low) this.eye.y = low
+    if (this.fresh) { this.fov.x = angle; this.fresh = false }
+    if (this.peek) { const p = this.peek; ctx.draw(house.at(p[0], p[1], p[2], this.v), house.at(p[3], p[4], p[5], this.w), p[6], dt); return }
+    ctx.draw(this.eye, this.gaze, this.fov.to(angle + 5 * +(washers[0].burst > 0), dt), dt)
+  }
+  private readonly nothing: Face = face(V(), V(0, 0, 1), 1, 1)
+  private readonly sky: Face = face(V(0, 90, 0), V(0, -1, 0), 50, 50, V(0, 0, 1))
+
+  dispose() {
+    this.aimer.dispose()
+    this.untidy()
+    this.house.dispose()
+    this.parlour.dispose()
+    this.water.dispose()
+    this.hose.dispose()
+    this.pump.dispose()
+    this.scaffold.dispose()
+    this.lift.dispose()
+    this.slabs.dispose()
+  }
+}
+export const begin = (ctx: FieldContext, resume: boolean) => new Wash(ctx, resume)

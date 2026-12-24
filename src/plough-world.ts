@@ -1,7 +1,8 @@
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
-import { Lights, berry, cream, gold, ice, leaf, night, starShape, type Point } from './christmas-world-lights'
-import { houses, lantern, treeLocation, type ChristmasSite } from './christmas-world-sites'
+import { Lights, berry, cream, gold, ice, leaf, night, type Point } from './christmas-world-lights'
+import { houses, lantern, parcel, treeLocation, type ChristmasSite } from './christmas-world-sites'
+import { Company, type Act } from './cutscene-cast'
 import { FarmKit, type Frame } from './farm-kit'
 import { parcels } from './farm-parcels'
 import { tapeInk, tapeYellow } from './arena-signal'
@@ -9,7 +10,7 @@ import { profile } from './pass-drifts'
 import { blade } from './plough-blade'
 import { ploughTracks } from './plough-tracks'
 import { PloughSpray } from './plough-spray'
-import { routeAt, type Drift, type PloughPlay, type PloughRoute } from './plough-play'
+import { ploughOutro, routeAt, type Drift, type PloughPlay, type PloughRoute } from './plough-play'
 import { road624 } from './road-624'
 
 // The world of Ljósin á Sæbóli: drifts across the last stretch of road
@@ -317,21 +318,18 @@ function dot() {
 }
 
 // Pooled snow: chunks that tumble and settle, powder that hangs in the
-// lamplight, and gold stars for a drift burst in one go.
+// lamplight.
 const chunkCount=360,dustCount=900
 class Snow {
   readonly chunks:T.InstancedMesh
   readonly powder:T.Points
-  readonly stars:T.InstancedMesh
   private readonly c={p:new Float32Array(chunkCount*3),v:new Float32Array(chunkCount*3),life:new Float32Array(chunkCount),size:new Float32Array(chunkCount),spin:new Float32Array(chunkCount)}
   private readonly d={v:new Float32Array(dustCount*3),life:new Float32Array(dustCount),span:new Float32Array(dustCount),weight:new Float32Array(dustCount)}
-  private readonly s={p:new Float32Array(36*3),v:new Float32Array(36*3),life:new Float32Array(36)}
   private readonly dust:T.BufferAttribute
   private readonly alpha:T.BufferAttribute
   private readonly grain:T.BufferAttribute
   private nextChunk=0
   private nextDust=0
-  private nextStar=0
   private seed=1
   private readonly pose=new T.Matrix4()
   private readonly turnQ=new T.Quaternion()
@@ -391,15 +389,11 @@ class Snow {
     this.powder.name='Ljósin · powder'
     this.powder.frustumCulled=false
     this.powder.renderOrder=4
-    this.stars=new T.InstancedMesh(starShape(),new T.MeshBasicMaterial({color:gold,vertexColors:true,side:T.DoubleSide,toneMapped:false}),36)
-    this.stars.name='Ljósin · gold stars'
-    this.stars.frustumCulled=false
-    for(let i=0;i<36;i++)this.stars.setMatrixAt(i,this.pose.makeScale(0,0,0))
   }
   private random(){this.seed=(this.seed*16807)%2147483647;return this.seed/2147483647}
 
   // A heave of snow from the blade at (x, y, z), thrown along the road.
-  burst(x:number,y:number,z:number,fx:number,fz:number,amount:number,gold:boolean) {
+  burst(x:number,y:number,z:number,fx:number,fz:number,amount:number) {
     const rx=-fz,rz=fx,R=()=>this.random()
     const lumps=Math.round(22+amount*64),puffs=Math.round(50+amount*190)
     for(let n=0;n<lumps;n++) {
@@ -419,12 +413,6 @@ class Snow {
       this.d.span[i]=this.d.life[i]=1.4+R()*1.6
       this.d.weight[i]=1
     }
-    if(gold)for(let n=0;n<18;n++) {
-      const i=this.nextStar=(this.nextStar+1)%36,k=i*3,a=n/18*turn
-      this.s.p[k]=x;this.s.p[k+1]=y+1.2;this.s.p[k+2]=z
-      this.s.v[k]=Math.cos(a)*(2+R()*2.5)+fx*2;this.s.v[k+1]=5+R()*3.5;this.s.v[k+2]=Math.sin(a)*(2+R()*2.5)+fz*2
-      this.s.life[i]=1.8+R()*.7
-    }
   }
   // Loose spray off the blade's ends while it rolls through snow.
   spray(x:number,y:number,z:number,fx:number,fz:number,side:number,speed:number) {
@@ -441,7 +429,7 @@ class Snow {
     this.d.weight[i]=(.28+.37*force)*(1-.3*roll)
   }
   update(dt:number) {
-    const {c,d,s,pose,scale,at}=this
+    const {c,d,pose,scale,at}=this
     let moved=false
     for(let i=0;i<chunkCount;i++) {
       if(c.life[i]<=0)continue
@@ -480,20 +468,6 @@ class Snow {
       this.alpha.setX(i,d.weight[i]*Math.max(0,Math.min(1,t*1.6))*Math.min(1,(1-t)*8+.2))
     }
     if(dusty){this.dust.needsUpdate=true;this.alpha.needsUpdate=true}
-    let shining=false
-    for(let i=0;i<36;i++) {
-      if(s.life[i]<=0)continue
-      shining=true
-      const k=i*3
-      s.life[i]-=dt
-      s.v[k+1]-=4.2*dt
-      s.p[k]+=s.v[k]*dt;s.p[k+1]+=s.v[k+1]*dt;s.p[k+2]+=s.v[k+2]*dt
-      const size=Math.max(0,.34*Math.min(1,s.life[i]/.6))
-      this.turnQ.setFromEuler(this.euler.set(0,s.life[i]*6+i,Math.sin(s.life[i]*9)*.4))
-      pose.compose(at.set(s.p[k],s.p[k+1],s.p[k+2]),this.turnQ,scale.setScalar(size))
-      this.stars.setMatrixAt(i,pose)
-    }
-    if(shining)this.stars.instanceMatrix.needsUpdate=true
   }
 }
 
@@ -532,36 +506,31 @@ function churchLights(site:Site,root:T.Group) {
   return {lights,mesh,at:p.origin.clone()}
 }
 
-// Bettý in her winter coat and red scarf. She comes out when the
-// tractor stops in her yard and waves to the family.
-function betty() {
+// Bettý herself, as everywhere else in the game, on the step of her own door
+// at Sæból (see saebol-house.ts), with the switch for the lights beside it.
+// Drawn from the second the tractor stands in the yard.
+function betty(site:Site) {
+  const kit=new FarmKit(site.ground,site.light)
+  const {p,w,d}=parcel(kit,site,'saebol')
+  const wall=p.at(-w/2,0,0,-Math.PI/2).at(-1.5*d/6,0,0)
   const group=new T.Group()
   group.name='Ljósin · Bettý'
-  const lambert=(color:number)=>new T.MeshLambertMaterial({color})
-  const part=(geometry:T.BufferGeometry,color:number,x:number,y:number,z:number)=>{
-    const mesh=new T.Mesh(geometry,lambert(color))
-    mesh.position.set(x,y,z)
-    group.add(mesh)
-    return mesh
-  }
-  part(new T.CylinderGeometry(.24,.36,1.05,10),0x28687a,0,.62,0)
-  part(new T.CylinderGeometry(.11,.11,.3,8),0x1d2a33,-.1,.15,0)
-  part(new T.CylinderGeometry(.11,.11,.3,8),0x1d2a33,.1,.15,0)
-  part(new T.TorusGeometry(.17,.07,6,12),0xde4145,0,1.18,0).rotation.x=Math.PI/2
-  part(new T.SphereGeometry(.19,12,10),0xf2c9a7,0,1.38,0)
-  part(new T.SphereGeometry(.2,12,8,0,turn,0,Math.PI*.55),0xc9ccd2,0,1.41,.01)
-  part(new T.SphereGeometry(.09,8,6),0xc9ccd2,0,1.5,.17)
-  part(new T.CylinderGeometry(.07,.07,.5,6),0x28687a,-.33,.85,0).rotation.z=-.25
-  const arm=new T.Group()
-  arm.position.set(.3,1.08,0)
-  const sleeve=new T.Mesh(new T.CylinderGeometry(.07,.07,.5,6),lambert(0x28687a))
-  sleeve.position.y=.22
-  const mitten=new T.Mesh(new T.SphereGeometry(.08,6,5),lambert(0xde4145))
-  mitten.position.y=.5
-  arm.add(sleeve,mitten)
-  group.add(arm)
+  wall.box(0xf7f6ed,.84,1.5,.13,.17,.25,.07)
+  wall.box(0xb3261a,.84,1.53,.18,.05,.1,.07)
+  const box=kit.finish()
+  box.name='Ljósin · switch'
+  const at=wall.point(.3,.235,.62),step=(x:number,z:number)=>Math.hypot(x-at.x,z-at.z)<1.1?at.y:site.ground(x,z)
+  const cast=new Company(['betty'],step),hand=wall.point(.84,1.5,.21)
+  const path=cast.path('betty',{x:at.x,z:at.z,yaw:wall.yaw})
+  group.add(box,cast.root)
   group.visible=false
-  return {group,arm}
+  return {group,at,eye:wall.point(2.1,1.75,4.5),aim:wall.point(.55,1.28,.2),
+    // t seconds after the tractor stopped: her hand stays on the switch until the lights are on.
+    play(t:number,cheer:number) {
+      const acts:Act[]=[{do:'hold',t:-1,dur:ploughOutro.lights+2,at:{L:[hand.x,hand.y,hand.z]}},{do:'wave',t:ploughOutro.lights+1.4,dur:2.4}]
+      if(cheer>=0)acts.push({do:'wave',t:cheer,dur:1.4})
+      cast.play('betty',t,acts,{blocking:path})
+    }}
 }
 
 // A windrow: a low bank of thrown snow, long along the road, rounded across
@@ -799,13 +768,10 @@ export class PloughWorld {
   private readonly cover
   private readonly edge
   private readonly spray=new PloughSpray()
-  private waveTime=0
+  private cheer=-1
   private time=0
   private churchPower=0
-  private bettyTime=0
   private readonly spin=new T.Quaternion()
-  private readonly home=new T.Vector3()
-  private readonly door=new T.Vector3()
 
   constructor(private readonly site:Site,private readonly play:PloughPlay) {
     site.root.add(this.root)
@@ -876,15 +842,9 @@ export class PloughWorld {
     this.church.mesh.visible=false
     this.farms=houses(site,this.root,3)
     this.snow=new Snow(site.ground)
-    this.root.add(this.snow.chunks,this.snow.powder,this.snow.stars)
-    this.bettyFigure=betty()
+    this.root.add(this.snow.chunks,this.snow.powder)
+    this.bettyFigure=betty(site)
     this.root.add(this.bettyFigure.group)
-    const end=routeAt(play.route,play.route.length)
-    const house=parcels.find(([id])=>id==='saebol')!
-    const hx=(house[2]-site.track.lon)*45400,hz=(site.track.lat-house[1])*111500
-    const dx=end.x-hx,dz=end.z-hz,l=Math.hypot(dx,dz)||1
-    this.door.set(hx+dx/l*11.5,0,hz+dz/l*11.5)
-    this.home.set(end.x-dx/l*5.5,0,end.z-dz/l*5.5)
   }
 
   bladeFor(front:number){return blade(front)}
@@ -895,14 +855,14 @@ export class PloughWorld {
     for(let k=0;k<meshes.length;k++)if(meshes[k].visible && !this.sinking.some(s=>s.mesh===meshes[k]))this.sinking.push({mesh:meshes[k],time:0})
     const amount=drift.size==='big'?(gold?1:.7):.45
     const {x,z}=routeAt(this.play.route,drift.s)
-    this.snow.burst(x,this.site.ground(x,z),z,fx,fz,amount,gold)
+    this.snow.burst(x,this.site.ground(x,z),z,fx,fz,amount)
     this.raise(drift.index)
   }
   bite(drift:Drift,slice:number,fx:number,fz:number) {
     const mesh=this.slices[drift.index][slice]
     this.sinking.push({mesh,time:0})
     const {x,z}=routeAt(this.play.route,drift.slices[slice].s)
-    this.snow.burst(x,this.site.ground(x,z),z,fx,fz,.28,false)
+    this.snow.burst(x,this.site.ground(x,z),z,fx,fz,.28)
   }
   private raise(index:number) {
     const big=this.play.drifts[index].size==='big'
@@ -912,10 +872,10 @@ export class PloughWorld {
   sink(drift:Drift) {
     for(const mesh of this.slices[drift.index])if(mesh.visible)this.sinking.push({mesh,time:-.4*Math.random()})
     const {x,z}=routeAt(this.play.route,drift.s)
-    this.snow.burst(x,this.site.ground(x,z),z,0,0,.2,false)
+    this.snow.burst(x,this.site.ground(x,z),z,0,0,.2)
   }
-  // A press in the yard before the finish: Bettý waves both arms' worth.
-  wave(){this.waveTime=1.4}
+  // A press in the yard before the finish: Bettý waves.
+  wave(){this.cheer=this.play.arrival}
   topple(index:number,fx:number,fz:number) {
     const mesh=this.skittles[index]
     this.falls.push({mesh,time:0,axis:new T.Vector3(-fz,0,fx).normalize(),base:mesh.quaternion.clone()})
@@ -983,25 +943,11 @@ export class PloughWorld {
         }
       })
     }
-    const b=this.bettyFigure
     if(play.bettyOut) {
-      if(!b.group.visible){b.group.visible=true;this.bettyTime=0}
-      this.bettyTime+=dt
-      const t=Math.min(1,this.bettyTime/3.2),e=t*t*(3-2*t)
-      const x=this.door.x+(this.home.x-this.door.x)*e,z=this.door.z+(this.home.z-this.door.z)*e
-      b.group.position.set(x,this.site.ground(x,z),z)
-      b.group.rotation.y=Math.atan2(this.home.x-this.door.x,this.home.z-this.door.z)
-      b.group.position.y+=t<1?Math.abs(Math.sin(this.bettyTime*7))*.05:0
-      this.waveTime=Math.max(0,this.waveTime-dt)
-      // She reaches up to the switch as the lights come on, then waves;
-      // a press in the yard gets a big quick wave and a little hop.
-      const reach=play.lightsOn?0:Math.min(1,Math.max(0,(play.arrival-4.9)/.4))
-      b.arm.rotation.z=this.waveTime>0?-2.7+.7*Math.sin(this.bettyTime*15):
-        t<1?.2:-2.4*(1-reach)-3.0*reach+.45*(1-reach)*Math.sin(this.bettyTime*6)
-      if(this.waveTime>0)b.group.position.y+=Math.abs(Math.sin(this.waveTime*9))*.08
+      this.bettyFigure.group.visible=true
+      this.bettyFigure.play(play.arrival,this.cheer)
     }
   }
-  get bettyAt(){return this.bettyFigure.group.position}
   // Worked out with the church lights: the outro camera reads it every frame.
   get churchAt(){return this.church.at}
   get tree(){return treeLocation}

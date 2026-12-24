@@ -13,24 +13,25 @@ import { landAt, sameCourse, terrainFor } from '../src/terrain-height'
 import { TrackPowers } from '../src/track-powers'
 import { racingTracks, tracks } from '../src/tracks'
 
-test('each race can change lines without changing its course, even after a rematch',()=>{
+test('every racing circuit is open by itself and keeps one closed copy',()=>{
   for(const track of racingTracks){
-    const wide=withOpenSides(track,true)
-    assert.notEqual(wide,track)
-    assert.equal(wide.openSides,true)
-    assert.equal(track.openSides,undefined)
-    assert.equal(withOpenSides(track,true),wide)
-    assert.equal(withOpenSides(wide,true),wide)
-    assert.equal(withOpenSides(wide,false),track)
-    assert.equal(wide.at,track.at)
-    assert.equal(sameCourse(wide,track),false)
-    assert.equal(sameCourse(wide,{...wide,laps:1}),true)
+    const closed=withOpenSides(track,false)
+    assert.equal(track.openSides,true)
+    assert.equal(withOpenSides(track,true),track)
+    assert.notEqual(closed,track)
+    assert.equal(closed.openSides,undefined)
+    assert.equal(withOpenSides(track,false),closed)
+    assert.equal(withOpenSides(closed,true),track)
+    assert.equal(withOpenSides(closed,false),closed)
+    assert.equal(closed.at,track.at)
+    assert.equal(sameCourse(closed,track),false)
+    assert.equal(sameCourse(track,{...track,laps:1}),true)
   }
   for(const field of [...tracks,road624])assert.equal(withOpenSides(field,true),field)
 })
 
 test('the room and the tyres use the right valley after changing the same map',()=>{
-  const track=racingTracks[0],wide=withOpenSides(track,true)
+  const wide=racingTracks[0],track=withOpenSides(wide,false)
   const ordinary=terrainFor(track),open=terrainFor(wide)
   assert.notEqual(ordinary,open)
   assert.equal(landAt(track)===ordinary,true)
@@ -66,7 +67,7 @@ test('a shield follows the field grade beyond the shoulder',()=>{
 
 test('the lap inset follows the field on the correct side and preserves mapped roads',()=>{
   for(const track of racingTracks){
-    const base=routeSamples(track), open=routeSamples(withOpenSides(track,true))
+    const base=routeSamples(withOpenSides(track,false)), open=routeSamples(track)
     assert.equal(base.length,open.length)
     assert.ok(base.every(p=>!p.verge))
     for(const [i,p] of open.entries()){
@@ -82,7 +83,7 @@ test('the lap inset follows the field on the correct side and preserves mapped r
   }
 })
 
-test('only the dry High wake replaces the old grass strips and item mud stays visible',t=>{
+test('the torn grass of a High field replaces the old strips, dry and wet, and item mud stays visible',t=>{
   t.after(()=>activateGraphics({quality:'low'}))
   const track=withOpenSides(racingTracks[0],true)
   const car=cars[0],race=new Race(track,car,makeTune(car),false,'club')
@@ -106,7 +107,8 @@ test('only the dry High wake replaces the old grass strips and item mud stays vi
   assert.equal(clean,0)
   assert.ok(dry(1)>clean)
   assert.ok(strips('day',true)(0)>clean)
-  assert.ok(strips('rain')(0)>clean)
+  // Grass that stands is torn by the wheels in rain as well (src/grass-clippings.ts); only winter and Low keep the strips.
+  assert.equal(strips('rain')(0),clean)
   activateGraphics({quality:'low'})
   assert.ok(strips('day')(0)>clean)
 })

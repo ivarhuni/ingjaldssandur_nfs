@@ -1,4 +1,4 @@
-import { DataTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, LinearFilter, LinearMipmapLinearFilter, MathUtils, Color } from 'three'
+import { DataTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, LinearFilter, LinearMipmapLinearFilter, MathUtils } from 'three'
 import { activeGraphics } from './graphics'
 import type { Tune } from './types'
 
@@ -9,8 +9,11 @@ interface Axle {
   radius: number
 }
 
+/** Where a vehicle meets the ground, in metres, and the colour of the strips below its sills. */
+export interface Stands { width: number, length: number, front: Axle, rear: Axle, sill?: Tune['accent'] }
+
 // The wide rear tyres on the Masseys sit far outside the narrow chassis.
-// Bake each axle into the existing sill light map, including with neon off.
+// Bake each axle into the shadow map under the body.
 function contact(x: number, z: number, axle: Axle) {
   const u = (x - axle.x) / (axle.width * 0.56 + 0.085)
   const v = (z - axle.z) / (0.119 + axle.radius * 0.37)
@@ -36,7 +39,6 @@ export function addGround(root: Group, width: number, length: number, tune: Tune
   const span = Math.max(width * 1.8, 2 * rear.x + rear.width + 0.86)
   const depth = length * 1.4
   const pixels = new Uint8Array(w * h * 4)
-  const tint = new Color(tune.accent).convertLinearToSRGB()
   for (let row = 0; row < h; row++) {
     // Both sides have the same wheel offsets. Bake only one half.
     for (let col = 0; col < w / 2; col++) {
@@ -49,23 +51,16 @@ export function addGround(root: Group, width: number, length: number, tune: Tune
       const edge = Math.pow(x ** 6 + (z / .95) ** 6, 1 / 6)
       // The normalized footprint stretches along the longer body axis.
       // Pull its soft edge in at both bumpers so it stays close to the car.
-      // Keep the LED spill strongest between the two axles.
       const shadow = high
         ? 1 - (1 - .95 / (1 + Math.exp((edge - .995) * 33))) *
           (1 - .73 / (1 + Math.exp((edge - 1.155 + .09 * z * z) * 11)))
         : .94 / (1 + Math.exp((edge - 1.02) * 16))
-      const light = !tune.neon ? 0 : high
-        ? Math.exp(-((x - 1.06) ** 2) * 7 - z ** 4 * 4) * .58
-        : Math.exp(-((edge - .9) ** 2) * 8) * (.38 + .47 * Math.exp(-((x - .89) ** 2) * 7 - z ** 2 * 2))
       const fade = high ? MathUtils.smoothstep(Math.min(span / 2 - lateral, depth / 2 - Math.abs(along)), .025, .23) : 1
       const i = (row * w + col) * 4
       const j = (row * w + w - col - 1) * 4
-      const alpha = 1 - (1 - light) * (1 - shadow) * (1 - tyres)
-      const brightness = light * (1 - tyres) * 255 / Math.max(.01, alpha)
-      pixels[i] = pixels[j] = tint.r * brightness
-      pixels[i + 1] = pixels[j + 1] = tint.g * brightness
-      pixels[i + 2] = pixels[j + 2] = tint.b * brightness
-      pixels[i + 3] = pixels[j + 3] = alpha * fade * 255
+      // Shadow only. The sill strips used to paint their colour here as well: an
+      // unlit patch that lay on sunlit grass and snow like a red smear.
+      pixels[i + 3] = pixels[j + 3] = (1 - (1 - shadow) * (1 - tyres)) * fade * 255
     }
   }
   const map = new DataTexture(pixels, w, h)
@@ -77,6 +72,8 @@ export function addGround(root: Group, width: number, length: number, tune: Tune
   const mat = new MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false })
   const shadow = new Mesh(new PlaneGeometry(span, depth), mat)
   shadow.name = 'Tyre shadows and sill light'
+  // A floor that mirrors draws these itself (barn-room.ts).
+  shadow.userData.stands = { width, length, front, rear, sill: tune.neon ? tune.accent : undefined } satisfies Stands
   shadow.position.y = .022
   shadow.rotation.x = -Math.PI / 2
   shadow.renderOrder = -2

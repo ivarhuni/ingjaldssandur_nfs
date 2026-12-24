@@ -91,10 +91,17 @@ export class Parts {
   finish(parent:T.Group,name:string,material:T.Material=new T.MeshStandardMaterial({
     vertexColors:true,metalness:.22,roughness:.43
   })) {
-    const mesh=new T.Mesh(mergeGeometries(this.shapes),material)
+    return this.weld(this.take(),parent,name,material)
+  }
+
+  // For machine-parts.ts, which finishes the same shapes its own way.
+  protected take() {
+    return this.shapes.splice(0)
+  }
+  protected weld(shapes:T.BufferGeometry[],parent:T.Group,name:string,material:T.Material) {
+    const mesh=new T.Mesh(mergeGeometries(shapes),material)
     mesh.name=name
     parent.add(mesh)
-    this.shapes=[]
     return mesh
   }
 }

@@ -1,0 +1,50 @@
+/* A present (src/present.ts) lies over the middle of the result, never in the way of a press or of another box. */
+.plate-award {
+  --box:27vh;
+  position:absolute;z-index:6;left:46.5vw;bottom:2vh;width:var(--box);height:var(--box);margin-left:calc(var(--box)*-.5);
+  pointer-events:none;color:white;text-align:center;font:600 max(14px,2.5vh)/1.2 var(--body);
+}
+/* In front of the big cup, and between the two drivers and the board. */
+.awards:is([data-final],.split-results)~.plate-award {left:49vw}
+.present-box,.present-plates {position:absolute;inset:0;display:block;font-style:normal}
+.present-box {transform-origin:50% 94%;filter:drop-shadow(0 1.4vh 1.4vh #01060c99)}
+.present-box>img {position:absolute;inset:0;width:100%;height:100%}
+.plate-award[data-open] .present-lid {opacity:0}
+.present-plates {inset:auto;left:50%;bottom:60%;width:44vh;margin-left:-22vh;display:flex;flex-direction:column;align-items:center;gap:1vh}
+.present-plates canvas {display:block;width:100%;height:auto;aspect-ratio:4;filter:drop-shadow(0 1.1vh 1.2vh #01060cb3)}
+.present-plates canvas:nth-child(odd):not(:only-child) {rotate:-1.6deg}
+.present-plates canvas:nth-child(even) {rotate:1.6deg}
+/* Several at once: smaller, so all of them stay in the picture. */
+.plate-award:has(canvas+canvas) .present-plates {width:34vh;margin-left:-17vh}
+.plate-award>strong {
+  position:absolute;left:50%;bottom:calc(100% + 1vh);width:max-content;transform:translateX(-50%);
+  font:italic 800 min(5vh,3.2vw)/1 var(--display);text-transform:uppercase;white-space:nowrap;text-shadow:0 .06em .26em #020a14,0 0 .5em #020a14b3;
+}
+.plate-award>.present-note {position:absolute;left:50%;top:100%;width:max-content;max-width:70vh;transform:translate(-50%,-2.6vh);padding:.2em .7em;background:#04101fe6}
+.plate-award[data-kind="plates"]>strong {bottom:calc(60% + 13vh)}
+.plate-award[data-kind="plates"]:has(canvas+canvas)>strong {bottom:calc(60% + 21vh)}
+.plate-award[data-kind="plates"]:has(canvas+canvas+canvas)>strong {bottom:calc(60% + 30.5vh)}
+.plate-award .present-spoken {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.present-flowers {position:absolute;left:50%;bottom:88%;display:flex;gap:.7vh;transform:translateX(-50%)}
+.plate-award[data-kind="stamp"]>strong {bottom:calc(88% + 8.4vh)}
+.present-flowers svg {display:block;width:6.6vh;height:6.6vh;overflow:visible;fill:#04101fb8;stroke:#ffffffa6;stroke-width:1.1;filter:drop-shadow(0 .4vh .5vh #01060c99)}
+.present-flowers .on svg {fill:#fff4e4;stroke:none}
+.present-flowers .on circle {fill:#ffb52e}
+.present-petal {position:absolute;left:50%;top:38%;width:4.4vh;height:4.4vh;margin:-2.2vh}
+.present-petal svg {display:block;width:100%;height:100%;overflow:visible;fill:var(--tone)}
+.present-petal circle {fill:#0a2338}
+/* Beside the souvenir of a chapter it keeps its own place. */
+.story-prize:has(.plate-award) {gap:1vh}
+.story-prize:has(.plate-award)>svg {width:min(9vw,16vh)}
+.story-prize .plate-award {--box:17vh;position:relative;left:auto;bottom:auto;margin:14vh auto 0;flex:none}
+.story-prize .plate-award .present-plates {width:30vh;margin-left:-15vh}
+.story-prize .plate-award>strong {margin:0;font:italic 800 min(3.4vh,2.2vw)/1 var(--display);letter-spacing:0;color:white}
+.story-prize .plate-award[data-kind="plates"]>strong {bottom:calc(60% + 9vh)}
+.story-prize .plate-award[data-kind="stamp"] {margin-top:10vh}
+.story-prize .present-flowers svg {width:4vh;height:4vh}
+.story-prize .plate-award[data-kind="stamp"]>strong {bottom:calc(88% + 5.4vh)}
+@media (orientation:portrait) {
+  .plate-award {--box:17vh;left:auto;right:6vw;margin:0}
+  .present-plates {width:26vh;margin-left:-13vh}
+  .plate-award[data-kind="plates"]>strong {bottom:calc(60% + 8vh)}
+}

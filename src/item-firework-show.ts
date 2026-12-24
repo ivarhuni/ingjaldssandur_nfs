@@ -1,8 +1,11 @@
 import * as T from 'three'
+import { grains, onCar } from './flames'
 import { build, type ItemModel } from './item-models'
 import { amp, heatColors } from './item-core'
 import { fireworkAge, fireworkApex, fireworkFlight, fireworkHeight, fireworkWindow } from './item-firework'
 import type { FrameView, ItemShow, ShowLayer } from './item-show'
+import { threadEnd, type ThreadEnd } from './smoke-thread'
+import { Sparks } from './sparks'
 
 // How the Áramótaraketta looks: a candy-striped rocket in a cup on the
 // roof while held. Fired, it lifts off the roof slowly enough to follow,
@@ -43,12 +46,22 @@ const trailCap = 72, trailEvery = 1/45, sparkLife = .55, smokeLife = 1.5
 const capacity = shells.length*starsPerShell*(tail+1)+trailCap*2+8
 const smokeColor = 0xf1ede4, sparkColors = [0xffd24a, 0xff8a1f]
 
+// On High a shell is a few hundred burning stars, each with a flight of its
+// own: a bright outer ball, a slower heart in the second colour and a glitter
+// that hangs behind (sparks.ts). They stand for the sprites of the other tiers.
+const heads = 120, hearts = 70, glitter = 90
+// So high over the road that no star bounces off the sky.
+const aloft = 90
+
 interface Burst {id:number; start:number; x:number; y:number; z:number; f:T.Vector3; r:T.Vector3; n:T.Vector3}
 // One rocket drawn this frame, for the owner's car hook to place.
 interface Flight {owner:number; age:number; speed:number; wide:number; origin:T.Vector3; normal:T.Vector3; forward:T.Vector3}
 interface Sky {
   rockets:ItemModel[]; flames:T.Mesh[]; rings:T.Mesh[]; flights:Flight[]; used:number; marked:number; heat:number
+  // Where each rocket's smoke has got to, and how old that rocket was then.
+  ends:{end:ThreadEnd, age:number}[]
   points:T.Points; position:T.BufferAttribute; tint:T.BufferAttribute; look:T.BufferAttribute; size:T.BufferAttribute; count:number
+  layer:ShowLayer; stars?:Sparks
   bursts:Burst[]; seen:number[]; trail:Float32Array; trailHead:number; trailLast:number; clock:number
 }
 const pitch=new T.Quaternion(), axis=new T.Vector3(1,0,0), nose=new T.Vector3(0,0,-1)
@@ -110,6 +123,7 @@ function sky(layer:ShowLayer) {
       rocket.root.visible=false
       const flame=new T.Mesh(flameGeometry,flameMaterial)
       flame.name='New Year rocket flame'
+      flame.visible=!layer.flames
       ;(rocket.anchors.exhaust ?? rocket.root).add(flame)
       const ring=new T.Mesh(ringGeometry,ringMaterial)
       ring.name='New Year rocket target'
@@ -142,7 +156,13 @@ function sky(layer:ShowLayer) {
       u.least.value=2.5*renderer.getPixelRatio()
     }
     layer.root.add(points)
-    return {rockets,flames,rings,flights,used:0,marked:0,heat:0,points,position,tint,look,size,count:0,
+    const stars=layer.flames && layer.sparks ? new Sparks(1792,'New Year stars','firework stars',layer.sparks.seconds) : undefined
+    if(stars){
+      // By day they burn against the sky itself.
+      stars.mesh.material.uniforms.power.value=26
+      layer.root.add(stars.mesh)
+    }
+    return {layer,stars,rockets,flames,rings,flights,ends:Array.from({length:slots},()=>({end:threadEnd(),age:Infinity})),used:0,marked:0,heat:0,points,position,tint,look,size,count:0,
       bursts:[],seen:[],trail:new Float32Array(trailCap*4).fill(-Infinity),trailHead:0,trailLast:-Infinity,clock:0}
   })
 }
@@ -169,7 +189,44 @@ const directions=Array.from({length:starsPerShell},(_,i)=>{
 })
 const jitter=(i:number,k:number)=>{const v=Math.sin(i*12.9898+k*78.233)*43758.5453;return v-Math.floor(v)}
 
+// The stars of one shell leave together and fly on by themselves.
+function throwShell(stars:Sparks, start:number, burst:Burst, shell:typeof shells[number]) {
+  const {x,y,z}=middle(burst,shell), R=shell.radius
+  // The air stops them after four fifths of a second, just short of R.
+  const throwOne=(i:number, n:number, speed:number, hex:number, life:number, size:number, white:number)=>{
+    const h=1-2*(i+.5)/n, r=Math.sqrt(1-h*h), a=i*2.39996323+shell.delay*40, own=speed*(.92+.12*jitter(i,shell.delay+n))
+    color.setHex(hex)
+    stars.add(x,y,z,start+.02*jitter(i,3),Math.cos(a)*r*own,h*own,Math.sin(a)*r*own,life*(.8+.35*jitter(i,7)),size,2.6,aloft,6.283*jitter(i,5),
+      color.r,color.g,color.b,white)
+  }
+  const [first,second,third]=shell.colors, fast=R*1.42
+  for(let i=0;i<heads;i++)throwOne(i,heads,fast,i%5 ? first : third,shellLife,.46,.25)
+  for(let i=0;i<hearts;i++)throwOne(i,hearts,fast*.52,second,shellLife*.9,.34,.2)
+  for(let i=0;i<glitter;i++)throwOne(i,glitter,fast*(.3+.75*jitter(i,11)),0xffd98a,shellLife*1.25,.14,.7)
+}
+const heart=new T.Vector3()
+const middle=({x,y,z,f,r,n}:Burst, {ahead,side,up}:typeof shells[number])=>heart.set(x,y,z).addScaledVector(f,ahead).addScaledVector(r,side).addScaledVector(n,up)
+
+// The powder burns out in a ball and leaves its smoke hanging.
+function drawPowder({smoke}:ShowLayer, burst:Burst, now:number) {
+  for(const [k,shell] of shells.entries()){
+    const t=now-burst.start-shell.delay, R=shell.radius
+    if(!smoke || t<0 || t>=2.6)continue
+    const {x,y,z}=middle(burst,shell)
+    if(t<.8)smoke.fire(x,y,z,R*(.20+.26*Math.sqrt(t)),.02+.98*t/.8,k*2.1,0xd9dde6,2.8,shell.colors[0],.9)
+    // Dyed powder, thrown out with the stars and left behind by them.
+    const u=t/2.6
+    for(let i=0;i<16;i++){
+      const h=1-2*(i+.5)/16, flat=Math.sqrt(1-h*h), a=i*2.39996+k, out=R*(.10+.62*(1-Math.exp(-3.4*t)))*(.72+.4*jitter(i,k))
+      smoke.puff(x+Math.cos(a)*flat*out+1.4*t,y+h*out-.6*t*t,z+Math.sin(a)*flat*out,R*(.13+.25*Math.sqrt(u)),i*5+k*3,a+.2*t,
+        .86*T.MathUtils.smoothstep(t,.02,.22)*(1-u)**1.5,color.setHex(shell.colors[i%3]).lerp(tone.setHex(0xf2f3f7),.18+.6*u).getHex())
+    }
+  }
+}
+const tone=new T.Color()
+
 function drawShells(s:Sky, burst:Burst, now:number) {
+  if(s.stars)return drawPowder(s.layer,burst,now)
   for(const shell of shells){
     const t0=now-burst.start-shell.delay
     if(t0<0 || t0>=shellLife)continue
@@ -193,6 +250,19 @@ function drawShells(s:Sky, burst:Burst, now:number) {
 }
 
 function drawTrail(s:Sky, now:number) {
+  const {smoke:haze}=s.layer
+  if(s.layer.threads)return
+  if(haze && s.stars){
+    // Fire in the rocket's own colour, then white smoke that hangs over the road.
+    for(let j=0;j<trailCap;j++){
+      const age=now-s.trail[j*4+3], u=age/smokeLife
+      if(!(age>=0) || u>=1)continue
+      const a=jitter(j,1), b=jitter(j,2)
+      haze.fire(s.trail[j*4]+(a-.5)*1.6*u,s.trail[j*4+1]+.8*age,s.trail[j*4+2]+(b-.5)*1.6*u,.42+(1.2+.7*b)*Math.sqrt(u),.26+.74*u**.6,6.283*a+u,
+        smokeColor,1.2,s.heat ? heatColors[s.heat] : gold,.85)
+    }
+    return
+  }
   // Smoke first so the sparks sit on top of it.
   for(let pass=0;pass<2;pass++){
     for(let j=0;j<trailCap;j++){
@@ -221,6 +291,16 @@ function sample(s:Sky, now:number) {
     scratch.set(0,0,.55).applyQuaternion(rocket.quaternion).multiplyScalar(rocket.scale.x).add(rocket.position)
     const j=s.trailHead
     s.trail[j*4]=scratch.x;s.trail[j*4+1]=scratch.y;s.trail[j*4+2]=scratch.z;s.trail[j*4+3]=now
+    if(s.layer.threads){
+      const {age}=s.flights[i]
+      if(!(age>=s.ends[i].age))s.ends[i].end.at=-Infinity
+      s.ends[i].age=age
+      s.layer.threads.to(s.ends[i].end,scratch.x,scratch.y,scratch.z,{width:.16,grow:.8,life:2.4,color:smokeColor,heat:1,lot:i*.31},.6)
+    }
+    if(s.stars && s.layer.sparks){
+      heading.set(0,0,1).applyQuaternion(rocket.quaternion)
+      grains(s.layer.sparks,trailEvery,420,scratch,heading,6,20,5,.8,s.heat ? heatColors[s.heat] : gold,Math.max(.5,fireworkHeight(s.flights[i].age)),1.7)
+    }
     s.trailHead=(j+1)%trailCap
     sampled=true
   }
@@ -237,6 +317,26 @@ function placeRocket(s:Sky, i:number, height:number, age:number, speed:number, b
   const angle=age>0 ? Math.atan2(rise,Math.max(6,Math.abs(speed))) : Math.PI/2
   rocket.root.quaternion.copy(basis).multiply(pitch.setFromAxisAngle(axis,angle))
   rocket.root.scale.setScalar((age>0 ? 1+(skyScale-1)*T.MathUtils.smoothstep(age,0,.6) : 1)*s.flights[i].wide)
+}
+
+// The two paper stars at the fuse of a mounted rocket.
+const lit=new WeakMap<ItemModel,T.Object3D[]>()
+function fuses(model:ItemModel) {
+  let found=lit.get(model)
+  if(!found){
+    lit.set(model,found=[])
+    model.root.traverse(node=>{if(node.name==='Sparkler')found!.push(node)})
+  }
+  return found
+}
+
+// Its flame on High: small while it waits, as long as the rocket once it flies.
+function burn(s:Sky, i:number) {
+  const {flames}=s.layer, {root}=s.rockets[i], flight=s.flights[i], size=root.scale.x
+  if(!flames)return
+  scratch.set(0,0,.5).applyQuaternion(root.quaternion).multiplyScalar(size).add(root.position)
+  heading.set(0,0,1).applyQuaternion(root.quaternion)
+  flames.burn(scratch,heading,(flight.age>0 ? 1.9 : .45)*size,.13*size,s.heat && flight.age>0 ? heatColors[s.heat] : flameColor,flight.age>0 ? 1 : .6,{lot:flight.owner*5.3})
 }
 
 export function targetRing(age:number) {
@@ -273,8 +373,17 @@ export const fireworkShow:ItemShow = {
   launch:true,
   attach(layer) {sky(layer)},
   car(state, view) {
-    // One rocket held: it stands in the cup until it is fired.
-    if(state.held==='firework')view.model?.animate(view.time,0,1)
+    // One rocket held: it stands in the cup until it is fired. On High its fuse
+    // throws real sparks where the other tiers turn two paper stars.
+    if(state.held==='firework' && view.model){
+      view.model.animate(view.time,0,1)
+      const {sparks}=view.layer, {model}=view
+      if(sparks && view.layer.flames)for(const star of fuses(model)){
+        star.visible=false
+        if(view.dt && !view.prime && !view.hidden && !view.seat)grains(sparks,view.dt,150,onCar(star,model.root,view.root,scratch),
+          heading.set(0,0,-1).applyQuaternion(view.root.quaternion),(view.speed ?? 0)*.82,(view.speed ?? 0)*1.02,2.6,.34,gold,1.8,1.25)
+      }
+    }
     const s=sky(view.layer)
     for(let i=0;i<s.used;i++){
       const flight=s.flights[i]
@@ -292,6 +401,7 @@ export const fireworkShow:ItemShow = {
       heading.normalize()
       lift.copy(flight.normal).lerp(heading,T.MathUtils.smoothstep(flight.age,0,.5)).normalize()
       rocket.quaternion.setFromUnitVectors(nose,lift)
+      burn(s,i)
     }
   },
   frame(view:FrameView) {
@@ -301,6 +411,7 @@ export const fireworkShow:ItemShow = {
     if(now<s.clock-.25){
       // Event ids start again from one in a new race.
       s.bursts.length=s.seen.length=0
+      s.stars?.reset()
       s.trail.fill(-Infinity)
       s.trailLast=-Infinity
     }
@@ -309,12 +420,13 @@ export const fireworkShow:ItemShow = {
     for(let i=0;i<slots;i++){s.rockets[i].root.visible=false;s.rings[i].visible=false;s.flights[i].owner=-1;s.flights[i].age=0}
     s.used=s.marked=0
     s.count=0
-    for(let b=s.bursts.length-1;b>=0;b--)if(now-s.bursts[b].start>shells[shells.length-1].delay+shellLife)s.bursts.splice(b,1)
+    for(let b=s.bursts.length-1;b>=0;b--)if(now-s.bursts[b].start>shells[shells.length-1].delay+(s.stars ? 2.6 : shellLife))s.bursts.splice(b,1)
     drawTrail(s,now)
     for(const burst of s.bursts)drawShells(s,burst,now)
     // Hidden when empty and on the warm-up frame, like the other item
     // batches: the stage's scene compile links the hidden program too.
     flush(s,!view.prime)
+    s.stars?.flush(view.prime)
   },
   projectile(shot, view) {
     const s=sky(view.layer)
@@ -333,6 +445,7 @@ export const fireworkShow:ItemShow = {
     // Waiting on its car, fuse lit: small, upright, over the roof.
     placeRocket(s,i,fireworkHeight(age),age,shot.speed,view.basis)
     rocket.root.visible=true
+    if(!(age>0 && age<climb))burn(s,i)
     const flicker=view.motion ? .8+.2*Math.sin(view.time*53+shot.owner) : 1
     flame.scale.set(1,1,age>0 ? flicker*(age<climb ? 1.8 : 1.4) : .4)
     // The tightening ring round the target over the last 1.5 s.
@@ -365,8 +478,10 @@ export const fireworkShow:ItemShow = {
     s.seen.push(event.id)
     if(s.seen.length>8)s.seen.shift()
     if(s.bursts.length>=4)s.bursts.shift()
-    s.bursts.push({id:event.id,start:view.time-event.age,x:o.x,y:o.y,z:o.z,
-      f:new T.Vector3(0,0,-1).applyQuaternion(view.basis),r:new T.Vector3(1,0,0).applyQuaternion(view.basis),n:view.normal.clone()})
+    const burst:Burst={id:event.id,start:view.time-event.age,x:o.x,y:o.y,z:o.z,
+      f:new T.Vector3(0,0,-1).applyQuaternion(view.basis),r:new T.Vector3(1,0,0).applyQuaternion(view.basis),n:view.normal.clone()}
+    s.bursts.push(burst)
+    if(s.stars && view.motion)for(const shell of shells)throwShell(s.stars,s.stars.seconds.value-event.age+shell.delay,burst,shell)
     return false
   },
 }

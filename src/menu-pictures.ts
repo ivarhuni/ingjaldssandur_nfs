@@ -1,13 +1,10 @@
+import { trophyShot } from './cup-shots'
 import { storyPortrait } from './story-portraits'
 
 const face=(id:'joi'|'aron',share=false)=>`<b${share?` data-share="face-${id}"`:''}>${storyPortrait(id)}</b>`
 const gamepad=(colour:string)=>`<path fill="${colour}" d="M9 17Q10 11 20 14H40Q48 11 50 18L56 39Q57 52 44 46L38 39H23L16 47Q4 53 5 39Z"/><path d="M14 26h12m-6-6v12"/><circle cx="39" cy="30" r="2.5" fill="#fff"/><circle cx="46" cy="23" r="2.5" fill="#fff"/>`
 const star='<path fill="#ffcc37" d="M30 4l7 17 18 1-14 13 5 18-16-9-17 9 5-18L4 22l19-1Z"/>'
 const artwork:Record<string,string>={
-  cup:`<path stroke="#ffb723" stroke-width="5" d="M16 14H4Q5 34 23 34m21-20h12q0 20-19 20" fill="none"/>
-    <path fill="#ff9c1a" d="M26 32h8v14l11 3v5H15v-5l11-3z"/>
-    <path fill="#ffce36" d="M12 8h36q-1 29-18 30Q14 37 12 8z"/>
-    <path fill="none" stroke="#fff7a9" d="M19 15q.5 10 5 13"/><path stroke="#fff" d="M10 7h40M48 3v9m-5-5h10"/>`,
   race:`<path d="M10 53L20 7" stroke-width="6"/><g class="wave"><path fill="white" d="M20 7h36l-6 28H14Z"/>
     <path stroke="none" fill="#0e283e" d="M21 8h11l-3 9H19Zm23 0h11l-2 9H41ZM29 17h12l-2 9H27ZM17 26h10l-2 8H15Zm22 0h12l-2 8H37Z"/></g><path stroke="#fc6735" d="M3 40h10M6 32h8"/>`,
   map:`<path fill="#ffe59e" d="M4 16l18-7 15 7 19-7v37l-19 7-15-8-18 8z"/>
@@ -43,7 +40,7 @@ const artwork:Record<string,string>={
 // A shared picture flies between screens (src/flow.ts): the trophy to the Cup
 // header, Jói and Aron to the "Who's driving?" portraits.
 export function menuPicture(action:string,share=false) {
-  const scene=action==='story'?face('joi',share)+face('aron',share):
+  const scene=action==='story'?face('joi',share)+face('aron',share):action==='cup'?`<img src="${trophyShot('gold')}" alt="" draggable="false">`:
     `<svg viewBox="0 0 60 60" stroke="#06192e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${artwork[action]}</svg>`
   return `<span aria-hidden="true" class="menu-picture"${share&&action!=='story'?` data-share="pic-${action}"`:''}>${scene}</span>`
 }

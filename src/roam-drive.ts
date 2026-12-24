@@ -1,6 +1,8 @@
 import { bridge } from './descent'
+import { crash, crashStep } from './crash-guard'
 import { FixedClock, fixedStep } from './fixed-clock'
 import { performance } from './performance'
+import { mayday, maydayFrom, type RescueWhy } from './rescue-call'
 import { road624 } from './road-624'
 import type { StepFeed, StoryStep } from './story-vehicle'
 import type { Car, Drive, Tune } from './types'
@@ -13,7 +15,14 @@ const approach = (a:number,b:number,step:number)=>a+Math.max(-step,Math.min(step
 export type Ground = {
   wet(x:number,z:number):boolean
   inYard(x:number,z:number):boolean
+  /** Free Roam: metres to the middle of the nearest road, and the lie of the land. */
+  pace?:{road(x:number,z:number):number,height(x:number,z:number):number}
 }
+
+/** The top of Free Roam on a road and beside it, m/s: 120 and 70 km/h. */
+export const roadPace=33, fieldPace=19.5
+/** What is left of the pace on a slope that rises by so much a metre: 15 km/h at 45 %, and beyond that nothing climbs. */
+export const climb=(grade:number)=>Math.min(1,Math.max(.2,1-(grade-.15)/.3))*Math.min(1,Math.max(0,(.85-grade)/.3))
 
 // The simulation steps on the shared fixed 120 Hz clock (src/fixed-clock.ts).
 export const roamStep = fixedStep
@@ -27,6 +36,14 @@ export function offLimits(land:Ground,x:number,z:number) {
   const dx=x-deck.position.x, dz=z-deck.position.z
   return Math.abs(dx*deck.right.x+dz*deck.right.z)>2.25 ||
     Math.abs(dx*deck.forward.x+dz*deck.forward.z)>12
+}
+
+// Where the houses answer for themselves, only the valley's edge and the water are left.
+const opened=new WeakMap<Ground,Ground>()
+export function openYards(land:Ground) {
+  let open=opened.get(land)
+  if(!open)opened.set(land,open={wet:(x,z)=>land.wet(x,z),inYard:()=>false})
+  return open
 }
 
 // The nearest dry point on 624, facing along the road. Only search on
@@ -64,9 +81,12 @@ export class RoamDrive {
   recovered = false
   private stopTime = 0
   private blockage = 0
+  private steep = 0
+  private soaked = 0
   private empty = false
   private readonly spec
   private ticks = 0
+  private readonly wish = crashStep()
   private readonly record:StoryStep = {tick:0,x:0,z:0,yaw:0,vx:0,vz:0,side:0,airborne:false}
   // Called after every fixed step (src/story-vehicle.ts StepFeed).
   onStep?:StepFeed
@@ -95,12 +115,16 @@ export class RoamDrive {
     return step
   }
 
-  private recover() {
+  // Back on the road at once. What the players see is TF-LÓA bringing the
+  // vehicle there from where it was (src/rescue-call.ts).
+  private recover(why?:RescueWhy) {
+    if(why)maydayFrom(why,{...this.now,speed:this.speed})
+    crash.guard?.moved?.(this)
     const {x,z,yaw}=roadRecovery(this.land,this.now)
     this.x=x
     this.z=z
     this.yaw=yaw
-    this.speed=this.steer=this.stopTime=this.blockage=0
+    this.speed=this.steer=this.stopTime=this.blockage=this.steep=this.soaked=0
     this.boosting=this.braking=false
     this.recovered=true
   }
@@ -108,7 +132,8 @@ export class RoamDrive {
   update(dt:number,input:Drive) {
     this.impact=0
     this.recovered=false
-    if(input.reset) {this.recover();return}
+    // No time at all is a mission that places its vehicle, not somebody who asks.
+    if(input.reset) {this.recover(dt?'call':undefined);return}
     this.clock.add(dt)
     while(!this.recovered && this.clock.step()) {
       const yaw=this.now.yaw
@@ -135,23 +160,53 @@ export class RoamDrive {
       if(!this.nitro)this.empty=true
     } else this.nitro=Math.min(1,this.nitro+dt*boost.refill)
 
-    const limit=this.car.topSpeed/3.6*top*(this.boosting?boost.top:1)
-    const target=this.braking ? (reverse && this.stopTime>.28 ? -7*input.brake : 0) : limit*input.throttle
+    const best=this.car.topSpeed/3.6*top*(this.boosting?boost.top:1)
+    let limit=best, hill=0
+    const {pace}=this.land
+    if(pace) {
+      const {x,z,yaw}=this.now, way=Math.sign(this.speed)||1
+      hill=(pace.height(x+4*way*Math.sin(yaw),z-4*way*Math.cos(yaw))-pace.height(x,z))/4
+      limit=Math.min(limit,(pace.road(x,z)<4?roadPace:fieldPace)*(this.boosting?1.25:1))*climb(hill)
+    }
+    const target=this.braking ? (reverse && this.stopTime>.28 ? -7*input.brake : 0) : Math.min(limit,best*input.throttle)
     const acceleration=this.car.acceleration*power+(this.boosting?boost.thrust:0)
-    const rate=input.handbrake ? 21 : this.braking ? 15 : target>this.speed ? acceleration : 4.8
+    const rate=input.handbrake ? 21 : this.braking ? 15 : target>this.speed ? acceleration : this.speed>limit ? 9 : 4.8
     this.speed=approach(this.speed,target,rate*dt)
     this.steer=approach(this.steer,input.steer,5*dt)
     const speed=Math.abs(this.speed)
     const turn=Math.min(speed*.24,1.85)/(1+speed*.029)
     const now=this.now
     now.yaw+=Math.sign(this.speed)*this.steer*turn*dt*grip*this.car.grip
+    // Too steep for wheels, or standing in the water: TF-LÓA comes.
+    this.steep=hill>.4 && speed<3 && input.throttle>.05?this.steep+dt:0
+    this.soaked=speed<1 && this.land.wet(now.x,now.z) && offLimits(openYards(this.land),now.x,now.z)?this.soaked+dt:0
+    if(this.steep>5 || this.soaked>1) {this.recover(this.soaked>1?'water':'stuck');return}
     const x=now.x+Math.sin(now.yaw)*this.speed*dt
     const z=now.z-Math.cos(now.yaw)*this.speed*dt
-    if(offLimits(this.land,x,z)) {
+    // The world answers (crash-world.ts): what stands there gives way or throws the car, and the yards are open.
+    const {guard}=crash,{wish}=this
+    if(guard) {
+      wish.x=x;wish.z=z;wish.yaw=now.yaw
+      wish.vx=Math.sin(now.yaw)*this.speed;wish.vz=-Math.cos(now.yaw)*this.speed
+      const thrown=guard.step(this,wish,dt), out=thrown && !wish.air && offLimits(openYards(this.land),wish.x,wish.z), swims=out && this.land.wet(wish.x,wish.z)
+      if(thrown && !out || swims) {
+        now.x=wish.x;now.z=wish.z;now.yaw=wish.yaw
+        this.speed=wish.vx*Math.sin(now.yaw)-wish.vz*Math.cos(now.yaw)
+        this.impact=Math.max(this.impact,wish.hit)
+        this.blockage=0
+        // A flight may cross the river. Whoever comes down in it is fetched from there.
+        if(swims) {mayday({why:'water',from:{x:wish.x,z:wish.z,yaw:wish.yaw,vx:wish.vx,vz:wish.vz}});this.recover()}
+        return
+      }
+    }
+    if(offLimits(guard?openYards(this.land):this.land,x,z)) {
+      const wet=this.land.wet(x,z)
+      // A vehicle that runs into the river goes in.
+      if(wet&&speed>3) {this.recover('water');return}
       this.impact=Math.max(this.impact,Math.min(1,speed/23))
       this.speed=0
       this.blockage+=dt
-      if(this.blockage>.45)this.recover()
+      if(this.blockage>.45)this.recover(wet?'water':this.land.inYard(x,z)?'stuck':'edge')
     } else {
       now.x=x
       now.z=z

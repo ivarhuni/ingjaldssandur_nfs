@@ -34,7 +34,8 @@ test('a child can collect every plate with story alone, once per distinct chapte
   assert.equal(first.plateCollection(),'3/7 styles')
   for(const invalid of [NaN,-1,.5,storyBook.length+1]) first.awardStory(invalid)
   for(const count of [1,1,0,2,3,3,4]) first.awardStory(count)
-  assert.deepEqual(first.notices.map(n=>n.styles),[['aurora'],['glacier'],['turbo'],[]])
+  assert.equal(first.notices.length,0,'no present lies over the buttons of a story page')
+  assert.deepEqual(first.styles(),[...free,'aurora','glacier','turbo'])
   assert.equal(first.writes,4)
   assert.match(first.plateReward('champion').hint,/4\/5/)
   const later=family(first.data)
@@ -45,7 +46,7 @@ test('a child can collect every plate with story alone, once per distinct chapte
   later.awardStory(5)
   later.awardStory(5)
   later.awardStory(storyBook.length)
-  assert.deepEqual(later.notices,[{styles:['champion'],stamps:5,saved:true}])
+  assert.equal(later.notices.length,0)
   assert.deepEqual(family(first.data).styles(),plateStyles)
 })
 
@@ -68,7 +69,7 @@ test('track, Cup retry, handoff and reload all share one stamp for the same loca
 })
 
 test('five last-place finishes on current or archived circuits earn the set without a Cup or story',()=>{
-  for(const [courseVersion,place] of [[2,24],[3,12],[4,12]]) {
+  for(const [courseVersion,place] of [[2,24],[3,12],[4,12],[5,12]]) {
     const results=Object.fromEntries(['brekka','saebol','astun','hals','airport'].map(id=>
       [id,{car:'cx30',place,time:185,wins:0}]))
     const session=family()
@@ -210,12 +211,13 @@ test('style names and hints switch languages without translating any saved ID',t
   assert.equal(book.data.get(progressKey),saved)
 })
 
-test('an outro interrupted before the award is recovered and announced only once',()=>{
+test('an outro interrupted before the award is recovered in silence',()=>{
   const session=family()
-  session.restoreProgress(readProfile(null),1,true)
-  assert.deepEqual(session.notices,[{styles:['aurora'],stamps:1,saved:true}])
+  session.restoreProgress(readProfile(null),1)
+  assert.deepEqual(session.styles(),[...free,'aurora'])
   const next=family(session.data)
-  next.restoreProgress(readProfile(null),1,true)
+  next.restoreProgress(readProfile(null),1)
   next.awardStory(1)
-  assert.equal(next.notices.length,0)
+  assert.equal(next.writes,0)
+  assert.equal(session.notices.length+next.notices.length,0)
 })

@@ -1,0 +1,19 @@
+.mx { position:absolute; inset:0; pointer-events:none; font-family:'Barlow Condensed','Arial Narrow',sans-serif; font-style:italic; font-weight:900; color:#f7fafc; --u:calc(100vh/1080); text-shadow:0 calc(3*var(--u)) 0 #061120 }
+.mx[data-quiet] > * { opacity:0 }
+.mx > * { transition:opacity .25s }
+.mx-laps { position:absolute; left:calc(62*var(--u)); top:calc(62*var(--u)); display:flex; gap:calc(8*var(--u)) }
+.mx-laps span { width:calc(86*var(--u)); height:calc(20*var(--u)); background:rgb(6 17 32/.72); transform:skewX(-18deg); overflow:hidden }
+.mx-laps span::after { content:''; display:block; height:100%; background:#ff4c25; transform-origin:0 0; transform:scaleX(var(--f,0)) }
+.mx-count { position:absolute; left:50%; top:27%; transform:translate(-50%,-50%); font-size:calc(320*var(--u)); line-height:.8; -webkit-text-stroke:calc(22*var(--u)) #061120; paint-order:stroke fill }
+/* One key, twelve hundredths above the edge. The driver's stands left of the middle when two play. */
+.mx-key { position:absolute; left:50%; bottom:calc(130*var(--u)); transform:translateX(-50%); opacity:0; transition:opacity .15s,bottom .2s }
+.mx-key[data-on] { opacity:1 }
+.mx[data-pair] .mx-key[data-on=hold] { left:40% }
+.mx[data-pair] .mx-key[data-on=tap] { left:60% }
+/* Whoever is speaking has the bottom of the picture. */
+:has(> .mission-kit > .kit-host:not([hidden])) > .mx > .mx-key { bottom:calc(248*var(--u)) }
+.mx-key kbd { display:grid; place-items:center; box-sizing:border-box; font:inherit; font-size:calc(50*var(--u)); line-height:1; min-width:calc(76*var(--u)); height:calc(72*var(--u)); padding:0 calc(16*var(--u)); text-shadow:none; color:#061120; background:#f7fafc; border-radius:calc(16*var(--u)); box-shadow:0 calc(12*var(--u)) 0 #9fb2c4, 0 calc(16*var(--u)) 0 #061120 }
+.mx-key[data-on=hold] kbd { transform:translateY(calc(10*var(--u))); box-shadow:0 calc(2*var(--u)) 0 #9fb2c4, 0 calc(6*var(--u)) 0 #061120; background:#ffc61a; animation:mx-hold .4s }
+.mx-key[data-on=tap] kbd { animation:mx-tap .34s 4 alternate }
+@keyframes mx-hold { 0% { transform:none; box-shadow:0 calc(12*var(--u)) 0 #9fb2c4, 0 calc(16*var(--u)) 0 #061120; background:#f7fafc } }
+@keyframes mx-tap { to { transform:translateY(calc(10*var(--u))); box-shadow:0 calc(2*var(--u)) 0 #9fb2c4, 0 calc(6*var(--u)) 0 #061120; background:#ffc61a } }

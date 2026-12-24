@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { enamel, retain, type ItemModel, type Part } from './index'
+import { retain, skin, type ItemModel, type Part } from './index'
 
 function visible(node:T.Object3D|null) {
   for (;node;node=node.parent) if (!node.visible) return false
@@ -14,7 +14,7 @@ export function createItemBatch(models:readonly ItemModel[]) {
   const root=new T.Group()
   const opaque:Part[]=[], glass:Part[]=[]
   const ids=new Map<T.BufferGeometry,number>()
-  let vertices=0
+  let vertices=0, corners=0
   for (const model of models) for (const part of model.parts) {
     if (part===model.anchors.bubble) glass.push(part)
     else {
@@ -22,12 +22,15 @@ export function createItemBatch(models:readonly ItemModel[]) {
       if (!ids.has(part.geometry)) {
         ids.set(part.geometry,-1)
         vertices+=part.geometry.attributes.position.count
+        corners+=part.geometry.index!.count
       }
     }
   }
   if (!opaque.length) throw Error('Item batch needs at least one model')
-  const releases=[retain(enamel)]
-  const batch=new T.BatchedMesh(opaque.length,vertices,0,enamel)
+  // One paint for the whole set: every model of a scene is built under the same graphics.
+  const paint=opaque[0].material
+  const releases=[retain(paint)]
+  const batch=new T.BatchedMesh(opaque.length,vertices,corners,paint)
   batch.sortObjects=false
   batch.frustumCulled=false
   for (const g of ids.keys()) {
@@ -88,4 +91,86 @@ export function createItemBatch(models:readonly ItemModel[]) {
     for (const release of releases) release()
     releases.length=0
   } }
+}
+
+/** Closer than this a mount shows its rivets. */
+const closeUp=13
+const lensAt=new T.Vector3(), at=new T.Vector3()
+
+/**
+ * Everything the cars of a race carry, in one draw. The parts stay in the
+ * scene as poses and draw nothing themselves. What shows is settled for each
+ * lens as it draws, so a stage that hides a car hides its mount too, and far
+ * from the lens or in the shadow the light copy stands in.
+ */
+export class MountBatch extends T.BatchedMesh {
+  private readonly slots:{part:Part, id:number, near:number, far:number, shown:boolean, using:number, last:Float32Array}[][]=[]
+  private readonly release:()=>void
+
+  constructor(private readonly models:readonly ItemModel[]) {
+    const shapes=new Set<T.BufferGeometry>(), coat=skin(), own=(m:ItemModel)=>m.parts.filter(p=>p.material===coat)
+    let count=0, vertices=0, corners=0
+    for(const model of models)for(const part of own(model)){
+      count++
+      shapes.add(part.geometry)
+      const light=part.geometry.userData.light as T.BufferGeometry|undefined
+      if(light)shapes.add(light)
+    }
+    for(const g of shapes){vertices+=g.attributes.position.count;corners+=g.index!.count}
+    super(count,vertices,corners,coat)
+    this.name='Everything on the racks'
+    this.release=retain(coat)
+    this.sortObjects=false
+    this.frustumCulled=false
+    const ids=new Map<T.BufferGeometry,number>()
+    for(const g of shapes){
+      g.computeBoundingSphere()
+      ids.set(g,this.addGeometry(g))
+    }
+    for(const model of models)this.slots.push(own(model).map(part=>{
+      const near=ids.get(part.geometry)!, light=part.geometry.userData.light as T.BufferGeometry|undefined
+      const id=this.addInstance(near)
+      this.setVisibleAt(id,false)
+      part.layers.mask=0
+      return {part,id,near,far:light ? ids.get(light)! : near,shown:false,using:near,last:new Float32Array(16)}
+    }))
+  }
+
+  private pose(camera:T.Camera, light:boolean) {
+    lensAt.setFromMatrixPosition(camera.matrixWorld)
+    this.models.forEach((model,i)=>{
+      const shows=visible(model.root)
+      const close=shows && !light && at.setFromMatrixPosition(model.root.matrixWorld).distanceToSquared(lensAt)<closeUp*closeUp
+      for(const slot of this.slots[i]){
+        const show=shows && within(slot.part,model.root)
+        if(show!==slot.shown)this.setVisibleAt(slot.id,slot.shown=show)
+        if(!show)continue
+        const want=close ? slot.near : slot.far
+        if(want!==slot.using)this.setGeometryIdAt(slot.id,slot.using=want)
+        const e=slot.part.matrixWorld.elements, {last}=slot
+        for(let j=0;j<16;j++)if(last[j]!==Math.fround(e[j])){
+          this.setMatrixAt(slot.id,slot.part.matrixWorld)
+          last.set(e)
+          break
+        }
+      }
+    })
+  }
+  override onBeforeRender(renderer:T.WebGLRenderer, scene:T.Scene, camera:T.Camera, geometry:T.BufferGeometry, material:T.Material, group:T.Group) {
+    this.pose(camera,false)
+    super.onBeforeRender(renderer,scene,camera,geometry,material,group)
+  }
+  override onBeforeShadow(renderer:T.WebGLRenderer, _object:T.Object3D, _camera:T.Camera, shadowCamera:T.Camera, geometry:T.BufferGeometry, depthMaterial:T.Material) {
+    this.pose(shadowCamera,true)
+    super.onBeforeRender(renderer,null as never,shadowCamera,geometry,depthMaterial,undefined as never)
+  }
+  leave() {
+    this.removeFromParent()
+    this.dispose()
+    this.release()
+  }
+}
+function within(node:T.Object3D, root:T.Object3D) {
+  for(let o:T.Object3D|null=node;o && o!==root;o=o.parent)if(!o.visible)return false
+  return true
 }

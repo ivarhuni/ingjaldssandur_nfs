@@ -1,22 +1,30 @@
 import * as T from 'three'
 import { clearAerial, holdAerial } from './aerial-fog'
+import { courseStory } from './course-story'
+import { FieldBales } from './field-bales'
 import { setGrade } from './grade'
 import { activateGraphics, graphics, holdGraphics } from './graphics'
 import { isIcelandic } from './i18n'
+import { lampField } from './lamp-field'
+import { lampsIn } from './lamp-places'
+import { dressForLamps } from './night-surfaces'
 import type { Profile } from './profile'
 import { resetRoad, roadSteps } from './road'
+import { roughArt } from './rough-art'
+import { heathSteps } from './toy-heath'
 import { RoadLights } from './road-reflections'
 import { assetsUnder, dispose, type Asset } from './scene-assets'
 import { scenerySteps } from './scenery'
 import { applySeason } from './season'
 import { Shadows } from './shadows'
-import { applySkyLighting, makeSky, type SkyLight } from './sky'
+import { applySkyLighting, skySteps, type SkyLight } from './sky'
 import { advance, drain, type Steps } from './steps'
 import { stuntSteps, type Prizes } from './stunt-course'
-import { sameCourse, terrainSteps } from './terrain-height'
+import { sameCourse, terrainFor, terrainSteps } from './terrain-height'
 import { filterSurfaces } from './texture-filter'
 import type { Track } from './types'
-import { skylineSteps, valleyReflections } from './valley-reflections'
+import { reflectionSteps, skylineSteps, type valleyReflections } from './valley-reflections'
+import { headlightsOff, setNight } from './vehicle-light'
 import { anchorLandscape, resetWorld, worldSteps } from './world'
 
 // Everything a race drives through: sky, light, road, land, farms and set
@@ -54,14 +62,15 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
     yield* terrainSteps(track)
     yield* skylineSteps(track)
     applySkyLighting(scene,track,light,winter)
-    const sky = makeSky(track,light,winter)
+    const sky = yield* skySteps(track,light,winter)
     roots.push(sky.root)
     const aerial = holdAerial()
-    scene.fog = new T.FogExp2(sky.fog,sky.density)
+    const fog = scene.fog = new T.FogExp2(sky.fog,sky.density)
+    sky.lend(fog)
     const lights = new RoadLights()
     yield
     // The sea and the bodywork use the same sky exposure.
-    reflected = valleyReflections(canvas,sky.root,track,plan.rivals ? light : undefined,scene.environmentIntensity)
+    reflected = yield* reflectionSteps(canvas,sky.root,track,plan.rivals ? light : undefined,scene.environmentIntensity)
     const {outdoor} = reflected
     // The outdoor sky was already convolved for vehicle paint. Let the
     // valley's standard materials share that light instead of the workshop.
@@ -70,11 +79,14 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
     yield
     // Set up the final light counts and shadow mode before linking. Heading
     // straight into a race adds the headlights to the program variants.
-    const lamps = [lamp(),lamp()]
+    // By day no program has a word about lamps in it.
+    const lamps = light==='day' ? [] : [lamp(),lamp()]
+    // The first carries the map of everybody else's lamps.
+    if(lamps[0]) lamps[0].map = lampField.texture
     for(const beam of lamps) scene.add(beam,beam.target)
     const shadows = new Shadows(canvas,scene,plan.profile,light,track,sky.clouds)
     yield
-    const road = yield* roadSteps(track,light,lights,reflected)
+    const road = yield* roadSteps(track,light,lights,reflected,winter)
     roots.push(road)
     // Start only the shared surface programs. While the driver links them,
     // the CPU can still place grass, stones, buildings and the starting grid.
@@ -82,6 +94,7 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
       roots.push(surfaces)
       for(const part of [surfaces,road.pavement]) {
         applySeason(part,light,winter)
+        dressForLamps(part,light)
         shadows.prepare(part)
       }
       for(const part of [surfaces,road.pavement,sky.root]) {
@@ -91,7 +104,7 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
       canvas.getContext().flush()
     },winter)
     yield
-    const farm = yield* scenerySteps(track,light)
+    const farm = yield* scenerySteps(track,light,winter)
     roots.push(farm)
     yield
     const stunts = prizes ? yield* stuntSteps(track,light,winter,prizes,reflected) : undefined
@@ -101,17 +114,40 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
       applySeason(part,light,winter)
       filterSurfaces(part,plan.filter)
     }
+    // What a car can play with beside the road.
+    yield
+    const toys = track.openSides ? yield* heathSteps(track,light,winter) : undefined
+    yield
+    const heath = track.openSides ? roughArt(track,light,winter,toys) : undefined
+    if(heath) {
+      roots.push(heath.root)
+      parts.push(heath.root)
+    }
+    // What happens on the road itself, lap by lap.
+    yield
+    const story = prizes ? courseStory(track,light,winter) : undefined
+    if(story) {
+      roots.push(story.root)
+      parts.push(story.root)
+    }
+    const bales = FieldBales.of(farm.userData.rolls ?? [],light,winter,terrainFor(track).height)
+    if(bales) {
+      roots.push(bales.root)
+      parts.push(bales.root)
+    }
     // The set pieces bring their own winter.
     if(stunts) {
       roots.push(stunts.root)
       parts.push(stunts.root)
     }
+    for(const part of parts) dressForLamps(part,light)
     for(const part of parts) {
       yield
       shadows.prepare(part)
     }
     yield* linkSteps(canvas,view,scene,parts)
     scene.add(...parts)
+    const burning = light==='day' ? [] : lampsIn(parts)
     anchorLandscape(scene,world,farm)
     const nodes = new Set(scene.children)
     // A level that was on the screen is left a little later than it is entered.
@@ -127,13 +163,16 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
     const reflections = reflected
     whole = true
     const valley = {
-      plan, key:keyOf(plan), scene, sky, reflected:reflections, lights, shadows, road, world, farm, stunts,
+      plan, key:keyOf(plan), scene, sky, reflected:reflections, lights, shadows, road, world, farm, stunts, heath, story, bales,
       /** A start drew all of it once behind the loading screen. */
       warm:false,
       /** Hand it to a race, at the moment a new one begins. */
       enter(beams:readonly T.SpotLight[]) {
         for(const beam of lamps) scene.remove(beam,beam.target)
-        for(const beam of beams) scene.add(beam,beam.target)
+        if(light!=='day') for(const beam of beams) scene.add(beam,beam.target)
+        headlightsOff()
+        setNight(light)
+        lampField.furnish(burning)
         aerial()
         setGrade(light,winter)
         shadows.configure()
@@ -141,6 +180,9 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
         resetRoad(road)
         resetWorld(world)
         stunts?.reset()
+        heath?.reset()
+        story?.reset()
+        bales?.reset()
         for(const [object,visible] of levels) object.visible = visible
         for(const deck of decks) deck.multiplyScalar(0)
         for(const part of parts) part.userData.warm = !this.warm
@@ -156,6 +198,8 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
       /** The race is over. Returns everything it brought along, taken out of the scene. */
       leave(beams:readonly T.SpotLight[]) {
         for(const beam of beams) scene.remove(beam,beam.target)
+        headlightsOff()
+        lampField.furnish([])
         const rest = new T.Group()
         for(const node of scene.children.slice()) if(!nodes.has(node)) rest.add(node)
         for(const beam of lamps) scene.add(beam,beam.target)

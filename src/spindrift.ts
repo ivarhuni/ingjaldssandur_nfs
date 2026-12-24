@@ -110,7 +110,8 @@ const fragment = /* glsl */ `
   }
 `
 
-export function makeSpindrift(track: Track, light: SkyLight, winter = false) {
+/** flakes: false where the air already snows on its own (snow-air.ts). */
+export function makeSpindrift(track: Track, light: SkyLight, winter = false, flakes = true) {
   const root = new T.Group()
   const downhill = isDescent(track)
   const loose = winter && onGravel(track) && light!=='rain'
@@ -134,8 +135,8 @@ export function makeSpindrift(track: Track, light: SkyLight, winter = false) {
   const pitch = downhill ? spacing : track.length/count
   const pad = downhill ? 0 : radius
   const cells = count + 2*pad
-  const flurries = loose && activeGraphics().particles === 'high'
-  const exposedPass = flurries && downhill
+  const flurries = loose && flakes && activeGraphics().particles === 'high'
+  const exposedPass = loose && activeGraphics().particles === 'high' && downhill
   const particles = loose ? 16 : 30, stride = particles*6
   const vertices = cells * particles * 4
   const index = vertices>=65535 ? new Uint32Array(cells * stride) : new Uint16Array(cells * stride)
@@ -210,13 +211,13 @@ export function makeSpindrift(track: Track, light: SkyLight, winter = false) {
   mesh.frustumCulled = false
   root.add(mesh)
 
-  const flakes = flurries ? snowFlurries(seconds,towardsSun,sunlight) : undefined
-  if (flakes) root.add(flakes.mesh)
+  const falling = flurries ? snowFlurries(seconds,towardsSun,sunlight) : undefined
+  if (falling) root.add(falling.mesh)
 
   function update(distance: number, dt: number, motion = true, speed = 0) {
-    if (flakes) {
-      flakes.mesh.visible = motion
-      flakes.pace.value = motion && Number.isFinite(speed) ? speed : 0
+    if (falling) {
+      falling.mesh.visible = motion
+      falling.pace.value = motion && Number.isFinite(speed) ? speed : 0
     }
     if (Number.isFinite(dt) && dt > 0) seconds.value += Math.min(dt, .1)
     const d = downhill ? distance : T.MathUtils.euclideanModulo(distance,track.length)

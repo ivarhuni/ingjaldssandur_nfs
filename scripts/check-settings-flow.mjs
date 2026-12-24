@@ -131,7 +131,7 @@ await checkRenderer('settings-flow', async({page, out, action, screen, key, prof
     },tier)).jsonValue()
     assert.equal(String(wipe).replace(/\b0\b/g,'0px'),from,press+' wipe')
   }
-  assert.equal(await page.locator('.graphics-preview figcaption').innerText(),'Best looking · smoothest edges, most glint and spray')
+  assert.equal(await page.locator('.graphics-preview figcaption').innerText(),'Best looking · deep shadows, speed blur, most glint and spray')
   await key('Escape')
   await screen('settings')
   assert.equal(await focused(),'quality')

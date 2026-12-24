@@ -3,7 +3,8 @@ import test from 'node:test'
 import * as T from 'three'
 import { deltaE, tapeYellow, tapeZone } from '../src/arena-signal'
 import { cars, makeTune } from '../src/cars'
-import { blade, bladeSteel } from '../src/plough-blade'
+import { toneColour, tones } from '../src/machine-finish'
+import { blade } from '../src/plough-blade'
 import { makeTractor } from '../src/tractor'
 
 test('the plough keeps its cutting width, ground clearance and front axle mounting points',()=>{
@@ -64,7 +65,7 @@ test('the toe and rolled lip lead the hollow of the mouldboard with continuous w
 })
 
 test('two lit batches carry the wide red markers without borrowing the breakable tape colour',()=>{
-  const root=blade(-1.43), markers=new Set<number>(), colours=new Set<number>(), c=new T.Color()
+  const root=blade(-1.43), markers=new Set<number>(), colours=new Set<number>(), used=new Set<string>(), c=new T.Color()
   let triangles=0, draws=0
   root.traverse(mesh=>{
     if(!(mesh instanceof T.Mesh))return
@@ -72,17 +73,21 @@ test('two lit batches carry the wide red markers without borrowing the breakable
     const g=mesh.geometry
     draws+=Math.max(1,g.groups.length)
     triangles+=g.index!.count/3
-    const {position:p,color}=g.attributes
+    const {position:p,color,uv}=g.attributes, plain=new T.Color(0xffffff)
     assert.equal(color.count,p.count)
     for(let i=0;i<p.count;i++) {
-      c.fromBufferAttribute(color,i)
+      // Painted sheet has its colour in the corner, steel and rubber in the tone that uv names (machine-finish.ts).
+      const tone=Math.floor(uv.getX(i))
+      used.add(tones[tone])
+      if(tones[tone]==='own')c.fromBufferAttribute(color,i)
+      else toneColour(tone,plain,plain,c)
       colours.add(c.getHex())
       if(p.getY(i)>1.45 && Math.abs(p.getX(i))>1.28 && c.r>.5 && c.g<.08 && c.b<.12)markers.add(Math.sign(p.getX(i)))
     }
   })
   assert.equal(draws,2)
-  assert.ok(triangles<5000)
+  assert.ok(triangles<17000)
   assert.deepEqual(markers,new Set([-1,1]))
-  assert.ok(colours.has(bladeSteel))
+  assert.ok(used.has('steel') && used.has('polished') && used.has('own'))
   for(const hex of colours)assert.ok(deltaE(hex,tapeYellow)>=tapeZone,'#'+hex.toString(16))
 })

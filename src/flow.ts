@@ -31,6 +31,7 @@ if (typeof document!=='undefined') document.documentElement.style.setProperty('-
 // instant swaps: a held throttle must never see a menu sliding about.
 const menus = new Set(['home','players','split','story-setup','story-atlas','story','films','driver','playlist','cup','events',
   'activity','language','lan','map','trial','garage','settings','graphics','controls','credits','tour','training-controls'])
+export const isMenu = (screen:string)=>menus.has(screen)
 export const flows = (from:string,to:string)=>from!==to && menus.has(from) && menus.has(to)
 
 let live:{ghost:HTMLElement,anims:Animation[]}|undefined

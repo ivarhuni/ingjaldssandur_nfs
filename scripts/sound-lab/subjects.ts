@@ -22,7 +22,8 @@ export interface EngineSubject extends Named {
   twoStroke?: true           // one cycle is 360 degrees
   diesel?: true
   // boxer: crank order 1 or 3 stands out. even four: both stay well under.
-  beat: 'boxer' | 'even-four' | 'other'
+  // vee: two cylinders and a gap, so the cycle itself is the deepest beat.
+  beat: 'boxer' | 'even-four' | 'vee' | 'other'
   // render() takes the simulation's rpm, 900 to 7200, like today's worklet.
   create(rate: number): EngineUnit
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, Mesh, PerspectiveCamera, Raycaster, SpotLight, Vector2, Vector3 } from 'three'
+import { Group, Mesh, PerspectiveCamera, Quaternion, Raycaster, SpotLight, Vector2, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { Chase } from '../src/chase'
 import { DescentCamera } from '../src/descent-camera'
@@ -21,7 +21,7 @@ function rig(race:Race) {
   const p={camera:2,motion:false,quality:'performance'}
   const vehicles=race.racers.map(({car})=>car===wagon ? makeVehicle(car,makeTune(car)) : ({
     root:new Group(), update(){},
-    lamps:{frame:new Group(),front:[0,.8,-1],emission:new Vector3()},
+    lamps:{frame:new Group(),front:[0,.8,-1],rear:[0,.8,1],halfWidth:.9,emission:new Vector3()},
   }))
   const idle={update(){}}
   const stage:Stage=Object.assign(Object.create(Stage.prototype),{
@@ -39,7 +39,7 @@ function rig(race:Race) {
     stage.drawRace(race,1/60)
     return stage.view.position.clone()
   }
-  return {draw,vehicles,view:stage.view}
+  return {draw,vehicles,view:stage.view,stage}
 }
 
 test('the motorcycle bumper stays behind the wagon at the Háls seed 61 contact',()=>{
@@ -104,4 +104,31 @@ test('ordinary bumpers and the 624 descent keep their original eye',()=>{
     position.y+=1.2
     assert.ok(position.distanceTo(draw(100))<1e-8,car.id)
   }
+})
+
+test('the driver sees a ring from its side with a level horizon, and has the seat back below it',()=>{
+  const race=new Race(brekka,cars[0],makeTune(cars[0]),false,'club',1)
+  const {draw,view,stage}=rig(race), eye=new Vector3(5,999,5)
+  let shown=false
+  const room={show(on:boolean){ shown=on },rise(){},update(){},shine(){},reflect(){},jolt(){},reset(){},
+    place(cam:PerspectiveCamera){ cam.position.copy(eye); cam.quaternion.copy(new Quaternion()) }}
+  Object.assign(stage,{cockpits:[room]})
+  const right=new Vector3()
+  let rings=0, changes=0
+  for(let distance=960;distance<1230;distance+=3) {
+    const before=shown
+    const seen=draw(distance,3).equals(eye)
+    assert.equal(seen,shown,'the cabin is drawn when somebody sits in it, at '+distance)
+    if(distance>960 && seen!==before) changes++
+    if(seen) continue
+    rings++
+    assert.ok(Math.abs(right.set(1,0,0).applyQuaternion(view.quaternion).y)<.02,'the horizon tilts at '+distance)
+  }
+  assert.equal(changes,2,'out once, and back in once')
+  assert.ok(rings>40 && rings<80,'the ring takes '+rings+' of 90 pictures')
+  // The very view the other cameras have there.
+  assert.deepEqual(draw(1089,3),draw(1089,0))
+  assert.ok(!shown)
+  assert.deepEqual(draw(400,3),eye)
+  assert.ok(shown)
 })

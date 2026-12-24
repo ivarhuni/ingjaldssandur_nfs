@@ -64,8 +64,8 @@ function shifter(manual:boolean) {
     </g>`
 }
 
-// Chase, wide chase and bumper: where the little camera stands beside the car.
-const shots=[{x:20,y:25},{x:3,y:9},{x:73,y:38}]
+// Chase, wide chase, bumper and the driver's seat: where the little camera stands.
+const shots=[{x:20,y:25},{x:3,y:9},{x:73,y:38},{x:47,y:30}]
 function camera(view:number) {
   const at=shots[view]??shots[0]
   return `<path fill="none" stroke="${dim}" stroke-width="3" d="M2 63h84"/>
@@ -220,7 +220,7 @@ export function settingAnswer(name:string,p:Profile):SettingAnswer|undefined {
     case 'assist': case 'motion': return {cue:'toggle',value:p[name]?1:0,answer:.6}
     case 'gearbox': return {cue:'toggle',value:p.manual?1:0,answer:.6}
     case 'level': return {cue:'tick',value:(rivals[p.level]-1)/2,answer:.45}
-    case 'camera': return {cue:'tick',value:p.camera/2,answer:.45}
+    case 'camera': return {cue:'tick',value:p.camera/3,answer:.45}
     case 'split-layout': return {cue:'tick',value:['side','stack','dynamic'].indexOf(p.split)/2,answer:.45}
     case 'title-season': return {cue:'tick',value:['auto','spring','summer','autumn','winter'].indexOf(p.titleSeason)/4,answer:.6}
   }

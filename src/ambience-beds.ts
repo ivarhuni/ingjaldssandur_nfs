@@ -1,7 +1,7 @@
 import { addAround, Band, rng, type Rng, type Samples, type Work } from './sound-kernel'
 
-// The long loops under the valley: surf, water, grass, wind, wires, tin, snow,
-// ice, a rope on a pole, flags, tubes, a tractor and a radio. 23, 29, 31 and
+// The long loops under the valley: surf, water, grass, wind, tin, snow,
+// ice, a rope on a pole, flags, tubes, and a tractor. 23, 29, 31 and
 // 37 s long, so the pattern of two together does not come round in a drive.
 // Every event that passes the end wraps into the start: there is no seam.
 
@@ -177,7 +177,7 @@ function stream(perSecond: number, ice: boolean): Fill {
 // Blades on blades. The gust is played on the level, live, so the loop is even.
 const grass: Fill = function* (loop, rate, random) {
   const blades = Array.from({length: 28}, () => {
-    const n = Math.round(rate * (.004 + .02 * random())), out = new Float32Array(n), f = new Band(rate, 2300 + 4600 * random(), .9)
+    const n = Math.round(rate * (.004 + .02 * random())), out = new Float32Array(n), f = new Band(rate, 1300 + 2300 * random(), .7)
     for (let i = 0; i < n; i++) { f.step(random() * 2 - 1); out[i] = f.band * Math.sin(Math.PI * i / n) ** 2 }
     return out
   })
@@ -208,34 +208,15 @@ const wind: Fill = function* (loop, rate, random) {
   }, 1.5)
 }
 
-// Fence wires sing: the air sheds a whirl to each side in turn, .2 times the
-// wind's speed over the wire's width each second. Three wires, three widths.
-const wires: Fill = function* (loop, rate, random) {
-  const seconds = loop.length / rate
-  const strings = [[318, 70, 1], [431, 90, .62], [652, 110, .4], [1270, 120, .1]].map(([hz, q, gain]) =>
-    ({hz, gain, a: new Band(rate, hz, q), b: new Band(rate, hz, q), bend: drift(random, seconds, [2, 5]), loud: drift(random, seconds, [3, 7, 10])}))
-  const air = new Band(rate, 420, .6)
-  yield* endless(loop, rate, () => i => {
-    const x = random() * 2 - 1
-    let y = 0
-    for (const s of strings) {
-      if (i % 64 === 0) { const hz = s.hz * (.965 + .07 * s.bend(i / rate)); s.a.tune(hz); s.b.tune(hz * 1.004) }
-      s.a.step(x)
-      s.b.step(s.a.band)
-      y += s.b.band * s.gain * s.loud(i / rate) ** 2 * 3.2
-    }
-    air.step(x)
-    return y + air.band * .03
-  }, 1.5)
-}
-
 // A tin roof and the gutter under it: drops that ring the sheet, a run that
 // falls into the barrel and a downpipe that swallows.
 const gutters: Fill = function* (loop, rate, random) {
   const seconds = loop.length / rate
-  const sheet = Array.from({length: 14}, () => {
-    const hz = 720 + 1500 * random()
-    return struck(rate, [[hz, .022 + .02 * random(), 1], [hz * 1.62, .016, .55], [hz * 2.71, .009, .35], [hz * .42, .02, .4]], .0004)
+  // Many patches of roof, each dead after a few milliseconds: few and ringing
+  // ones made one long note of the rain.
+  const sheet = Array.from({length: 48}, () => {
+    const hz = 480 + 1100 * random()
+    return struck(rate, [[hz, .005 + .004 * random(), 1], [hz * 1.62, .004, .5], [hz * 2.71, .003, .3], [hz * .42, .008, .5]], .0006)
   })
   for (let i = 0, k = 0; i < loop.length; i += 1 + Math.floor(random() * rate * .024), k++) {
     addAround(loop, i, sheet[Math.floor(random() * sheet.length)], .05 + .3 * random() ** 4)
@@ -269,12 +250,13 @@ const snow: Fill = function* (loop, rate, random) {
   })
 }
 
-// New ice in the wash: thin plates that tip against each other on each swell.
+// New ice in the wash: thin plates that knock against each other on each swell,
+// each too short to ring.
 const ice: Fill = function* (loop, rate, random) {
   const seconds = loop.length / rate
   for (const at of [2.5, 12.6, 22.9]) for (let k = 0; k < 92; k++) {
-    const late = at + (random() + random() - 1) * 3.4, hz = 1750 + 3600 * random() ** 1.4
-    addAround(loop, late * rate, struck(rate, [[hz, .05 + .07 * random(), 1], [hz * 1.58, .04, .5], [hz * 2.26, .025, .3]], .0005), .03 + .24 * random() ** 4)
+    const late = at + (random() + random() - 1) * 3.4, hz = 700 + 1500 * random() ** 1.4
+    addAround(loop, late * rate, struck(rate, [[hz, .005 + .006 * random(), 1], [hz * 1.58, .004, .5], [hz * 2.26, .003, .2]], .001), .03 + .24 * random() ** 4)
     if (k % 12 === 11) yield
   }
   const slosh = new Band(rate, 330, .8), slow = drift(random, seconds, [3])
@@ -284,10 +266,11 @@ const ice: Fill = function* (loop, rate, random) {
 // The rope of the windsock on its hollow pole: it hangs, it catches, it rattles.
 const mast: Fill = function* (loop, rate, random) {
   const seconds = loop.length / rate
-  const pole = (hard: number) => struck(rate, [[418, .34, .7], [1132, .22, .8 * hard], [2214, .12, .5 * hard], [3655, .06, .3 * hard], [182, .06, .5]], .0005)
+  // A dull knock of wood. A pole that rang on at 418 and 1132 Hz was a bell.
+  const pole = (hard: number) => struck(rate, [[182, .03, .8], [420, .014, .5 * hard], [980, .006, .3 * hard]], .002)
   const soft = pole(.45), full = pole(1)
-  for (let at = .6; at < seconds - .5; at += 1.4 + 3.6 * random()) {
-    const hits = 1 + Math.floor(5 * random() ** 1.5)
+  for (let at = .6; at < seconds - .5; at += 3 + 5 * random()) {
+    const hits = 1 + Math.floor(3 * random() ** 1.5)
     for (let k = 0, t = at; k < hits; k++) {
       addAround(loop, t * rate, k % 2 ? soft : full, (.16 + .3 * random()) * (1 - .1 * k))
       t += .13 + .14 * random()
@@ -320,7 +303,7 @@ const flags: Fill = function* (loop, rate, random) {
 }
 
 // Coloured bulbs on a string, and the tube over the shop: mains hum at 100 Hz,
-// a buzz on top of it and, for the tube, a start that does not quite take.
+// a crackle of noise on top of it and, for the tube, a start that does not quite take.
 function tubes(buzz: number, flicker: boolean): Fill {
   return function* (loop, rate, random) {
     const seconds = loop.length / rate
@@ -332,7 +315,7 @@ function tubes(buzz: number, flicker: boolean): Fill {
       const edge = Math.max(0, Math.abs(Math.sin(tau * 50 * t)) - .86) / .14
       const out = dips.some(([at, long]) => t > at && t < at + long) ? .12 : 1
       // Little of the 100 Hz itself: alone it sounds like a broken speaker.
-      loop[i] += out * (.022 * wave + .03 * Math.sin(tau * 200 * t + .6) + .026 * Math.sin(tau * 300 * t) + .018 * Math.sin(tau * 500 * t + 1.1) + buzz * edge * edge * (.11 * Math.sin(tau * 1900 * t) + .1 * (random() * 2 - 1)))
+      loop[i] += out * (.022 * wave + .03 * Math.sin(tau * 200 * t + .6) + buzz * edge * edge * .1 * (random() * 2 - 1))
       if (i % breath === breath - 1) yield
     }
     if (!flicker) return
@@ -346,58 +329,13 @@ function tubes(buzz: number, flicker: boolean): Fill {
 const tractor: Fill = function* (loop, rate, random) {
   const seconds = loop.length / rate
   // Little under 90 Hz: a hill away that is gone, and a small speaker never had it.
-  const lump = struck(rate, [[94, .02, .6], [171, .016, 1], [318, .009, .6], [560, .005, .22]], .003), far = drift(random, seconds, [1, 3])
+  const lump = struck(rate, [[94, .02, .6], [171, .016, 1], [318, .006, .35], [560, .005, .22]], .003), far = drift(random, seconds, [1, 3])
   // It pulls up the slope and eases off again, and meets itself at the end.
   const turns = Math.round(21 * seconds / 3) * 3
   for (let n = 0; n < turns; n++) {
     const u = n / turns, at = (u + .012 * Math.sin(tau * u) + .0035 * Math.sin(tau * 3 * u)) * seconds
     addAround(loop, at * rate, lump, [.42, .36, .47][n % 3] * (.55 + .45 * far(at)) * (.9 + .2 * random()))
     if (n % 48 === 47) yield
-  }
-}
-
-// A radio on a windowsill: an accordion waltz that was made up for this loop,
-// through a speaker the size of a saucer.
-const waltz = [
-  [67, 2], [71, 1], [74, 2], [71, 1], [72, 1], [71, 1], [69, 1], [67, 3],
-  [69, 2], [72, 1], [76, 2], [72, 1], [74, 1], [72, 1], [71, 1], [69, 3],
-  [71, 2], [74, 1], [79, 2], [76, 1], [74, 1], [72, 1], [71, 1], [72, 2], [64, 1],
-  [66, 1], [69, 1], [72, 1], [71, 2], [69, 1], [67, 3], [67, 2], [0, 1],
-] as const
-const chords = [[43, 59, 62], [43, 59, 62], [50, 60, 66], [43, 59, 62], [45, 60, 64], [45, 60, 64], [50, 60, 66], [50, 60, 66],
-  [43, 59, 62], [40, 59, 64], [43, 59, 62], [45, 60, 64], [50, 60, 66], [50, 60, 66], [43, 59, 62], [43, 59, 62]]
-const radio: Fill = function* (loop, rate, random) {
-  const hz = (n: number) => 440 * 2 ** ((n - 69) / 12)
-  const beat = loop.length / rate / (16 * 3 + 6) // sixteen bars and a breath
-  const turn = new Float32Array(1024).map((_, i) => { let x = 0; for (let k = 1; k < 8; k++) x += Math.sin(tau * k * i / 1024) / k ** 1.2; return x })
-  const reed = (n: number, length: number, gain: number) => {
-    const out = new Float32Array(Math.round(length * rate)), step = hz(n) * 1024 / rate
-    for (let i = 0; i < out.length; i++) {
-      const t = i / rate
-      // Two reeds a hair apart beat against each other.
-      out[i] = gain * (turn[i * step & 1023] + .8 * turn[i * step * 1.004 & 1023]) * ease(t / .035) * ease((length - t) / .06)
-    }
-    return out
-  }
-  let at = 1
-  for (const [n, beats] of waltz) {
-    if (n) addAround(loop, at * beat * rate, reed(n, beats * beat * .96, .12), 1)
-    at += beats
-    yield
-  }
-  for (const [bar, [bass, ...upper]] of chords.entries()) {
-    addAround(loop, (1 + bar * 3) * beat * rate, reed(bass, beat * .7, .15), 1)
-    for (const k of [1, 2]) for (const n of upper) addAround(loop, (1 + bar * 3 + k) * beat * rate, reed(n, beat * .4, .05), 1)
-    yield
-  }
-  const cone = [new Band(rate, 620, .8), new Band(rate, 2300, .8), new Band(rate, 1150, 1.6)]
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < loop.length; i++) {
-    const x = loop[i] + .006 * (random() * 2 - 1)
-    cone[0].step(x)
-    const y = cone[1].step(cone[0].high)
-    cone[2].step(y)
-    if (pass) loop[i] = Math.tanh(1.5 * (y + .8 * cone[2].band))
-    if (i % breath === breath - 1) yield
   }
 }
 
@@ -409,7 +347,6 @@ export const beds = {
   trickle: {seconds: 29, fill: stream(58, true)},
   grass: {seconds: 31, fill: grass},
   wind: {seconds: 37, rate: 12000, fill: wind},
-  wires: {seconds: 29, rate: 12000, fill: wires},
   gutters: {seconds: 29, fill: gutters},
   snow: {seconds: 23, fill: snow},
   ice: {seconds: 31, fill: ice},
@@ -418,7 +355,6 @@ export const beds = {
   bulbs: {seconds: 23, fill: tubes(.8, false)},
   neon: {seconds: 31, fill: tubes(1.4, true)},
   tractor: {seconds: 23, rate: 12000, fill: tractor},
-  radio: {seconds: 37, fill: radio},
 } satisfies Record<string, Bed>
 export type BedId = keyof typeof beds
 export const bedIds = Object.keys(beds) as BedId[]

@@ -326,7 +326,7 @@ test('the screen layer follows the timeline: bars, black, captions and cards',()
   assert.equal(screenAt(iFyrra,iFyrra.total).bars,0)
   const call=screenAt(iFyrra,5)
   setLanguage('is')
-  assert.equal(screenAt(iFyrra,5).caption?.text,'Útvarp Sandur! Þetta er Neonnóttin!')
+  assert.equal(screenAt(iFyrra,5).caption?.text,'Útvarp Sandur. Þetta er Neonnóttin!')
   setLanguage('en')
   assert.equal(screenAt(iFyrra,5).caption?.text,'Radio Sandur! This is the Neon Night!')
   assert.equal(call.radio?.line.who,'sigurvins')
@@ -336,7 +336,7 @@ test('the screen layer follows the timeline: bars, black, captions and cards',()
   assert.equal(screenAt(iFyrra,15.2).radio,undefined,'she stands in the yard')
   assert.equal(screenAt(yearTurns,1).title?.card.en,'The Neon Night')
   assert.equal(screenAt(yearTurns,4).title?.card.is,'Vorið eftir')
-  // The sign nobody lit: one letter tries, dies and stays dark, and Árelía's
+  // The sign nobody lit: one letter tries, dies and stays dark, and Adda Langamma's
   // line is captioned under it. A title that is read aloud has no caption.
   assert.equal(screenAt(yearTurns,1.5).caption?.text,'No lights. No Neon Night.')
   assert.equal(screenAt(yearTurns,4).caption,undefined)

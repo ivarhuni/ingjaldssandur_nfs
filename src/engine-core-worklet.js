@@ -20,6 +20,10 @@ const down = 12, box = 14, tail = 16, snorkel = 18, wall = 20, lines = 21
 // Slow things are worked out once in this many samples, counted by the engine
 // itself so that the size of the audio block never shows.
 const stride = 16
+// How much air rides on the beats, against the beats themselves.
+const breath = 10
+// The reflections that stand an engine in both ears reach back 30 ms.
+const echoes = [.0047, .0113, .0191]
 
 export class EngineCore {
   constructor(rate, spec) {
@@ -39,10 +43,15 @@ export class EngineCore {
     this.front = new Float64Array(cylinders)
     this.skin = new Float64Array(cylinders)
     this.valve = new Float64Array(cylinders)
+    this.open = new Float64Array(cylinders)
+    this.sip = new Float64Array(cylinders)
     this.charge = new Float64Array(cylinders)
     this.lit = new Float64Array(cylinders)
     // The block's ringing modes: two coefficients, a gain and two samples each.
     this.mode = new Float64Array(modes * 5)
+    let long = 4
+    while (long < rate * .03) long <<= 1
+    this.yard = new Float32Array(long)
     this.load(spec)
   }
 
@@ -54,6 +63,10 @@ export class EngineCore {
     for (const part of [this.last, this.blow, this.front, this.skin, this.valve, this.mode]) part.fill(0)
     this.charge.fill(1)
     this.lit.fill(1)
+    this.open.fill(s.evo)
+    this.sip.fill(1)
+    this.yard.fill(0)
+    this.yardHead = this.sideLow = this.sideBase = this.hot = this.crackle = 0
     const n = this.n = s.fire.length
     for (let c = 0; c < n; c++) {
       this.fire[c] = s.fire[c]
@@ -86,9 +99,10 @@ export class EngineCore {
     this.kView = lag(rate, .06)
     this.kSkin = pole(rate, s.wall); this.kTip = pole(rate, s.tip); this.kFlow = pole(rate, 900)
     this.kJet = pole(rate, 3200); this.kRumble = pole(rate, 420); this.kMouth = pole(rate, 2600); this.kBreath = pole(rate, 1500)
-    this.kDc = pole(rate, 14); this.kRoad = pole(rate, 2300)
+    this.kDc = pole(rate, 14); this.kRoad = pole(rate, 2300); this.kSide = pole(rate, 3600); this.kBase = pole(rate, 170)
+    this.kSwell = pole(rate, 60); this.kHushD = pole(rate, 220)
     this.knockFade = Math.exp(-1 / (rate * s.knockTime)); this.tapFade = Math.exp(-1 / (rate * .00022))
-    this.popFade = Math.exp(-1 / (rate * .0011)); this.dumpFade = Math.exp(-stride / (rate * (s.flutter ? .16 : .085)))
+    this.popFade = Math.exp(-1 / (rate * .0011)); this.dumpFade = Math.exp(-stride / (rate * (s.flutter ? .2 : .14)))
     this.step48 = rate / 48000
 
     this.seed = s.seed | 0 || 1
@@ -100,8 +114,9 @@ export class EngineCore {
     this.box = this.tip = this.flow = this.jet = this.rumble = this.mouth = this.breath = 0
     this.airX = this.airY = this.intakeWas = 0
     this.knock = this.tap = this.pop = this.popFront = 0
-    this.dump = this.dumpX = this.dumpY = this.dumpPhase = this.shaft = this.gear = 0
+    this.dump = this.dumpX = this.dumpY = this.dumpPhase = 0
     this.dc = this.roadL = this.roadR = 0
+    this.lowA = this.lowB = this.lowC = this.swell = this.hushA = this.hushB = this.hushC = this.hushD = 0
     this.limiter = this.window = this.popsLeft = this.popWait = this.worked = this.cutWas = 0
     this.popDue = false
     this.slow(0, 0)
@@ -143,27 +158,34 @@ export class EngineCore {
     this.rise = lag(rate, .0003 - .00018 * Math.min(1.2, this.push))
     // What is left leaks past the valves, even when nothing turns.
     this.fall = 1 - this.turn * s.fall - 40 / rate
-    this.hump = s.push * revs * (.35 + .65 * load)
+    this.hump = s.push * revs * (.35 + .65 * load) * (1 - .5 * this.cut)
     this.steep = s.steep * (.35 + .65 * Math.min(1.25, this.push)) * this.step48
-    // The wool is a low-pass. High flow blows through it.
-    this.kBox = pole(rate, s.wool * (1 + s.open * (Math.min(1.25, this.push) - .35)))
-    const view = this.camera
-    this.gExhaust = s.exhaust * 10 ** (-.47 * view) * s.level
-    this.gIntake = s.intake * 10 ** (.33 * view) * s.level
-    this.gBlock = s.engine * 10 ** (.38 * view) * s.level
-    this.drive = s.drive * this.push
+    // The wool is a low-pass. High flow blows through it, and flow is both pedal and revs.
+    this.kBox = pole(rate, s.wool * clamp(1 + s.open * (Math.min(1.25, this.push) - .35) + 1.1 * (revs - .7) * (.3 + .7 * load), .35, 3))
+    // Twice the revs move twice the gas: an engine shouts at the top and mutters at the bottom.
+    const view = this.camera, level = this.loudness = s.level * (1 + .2 * kick) * 10 ** (s.climb * (Math.max(.24, revs) - .72) / 20)
+    this.gExhaust = s.exhaust * 10 ** (-.47 * view) * level
+    this.gIntake = s.intake * 10 ** (.33 * view) * level
+    this.gBlock = s.engine * 10 ** (.38 * view) * level
+    this.torn = s.tear * (.55 + .75 * revs)
+    this.drive = s.drive * this.push * (.5 + .75 * revs)
+    // The open end radiates the fast part of the flow, and more of it is fast at the top.
+    this.edge = s.bright * (.62 + .62 * revs)
+    this.body = s.body * (1.25 - .45 * revs)
     this.hiss = s.jet * (1 + kick)
     // The computer shuts the plate too while the gears change.
     this.throttle = .06 + .94 * (this.gas * (1 - .8 * this.cut)) ** 2
     this.draw = (.4 + .6 * revs) * this.throttle
     this.sigh = s.hiss * .22 * revs * this.throttle
-    this.meshTurn = this.crank / 60 * s.mesh / rate
-    this.whine = s.whine * (.2 + .8 * load) * revs * s.level
+    // Bonnet, wool and floor stand between the pipes and the ear. What climbs with the
+    // revs stays low, and the pedal opens it: an engine breathes, it never sings.
+    this.kVoice = pole(rate, 215 + 180 * Math.min(1.25, this.push) * (.4 + .6 * revs))
+    this.kHushA = pole(rate, 620 + 380 * Math.min(1.25, this.push) * (.3 + .7 * revs))
+    // Full pedal is heard over an even cruise without a shout, and an idle is a purr.
+    this.make = 1.75 * 10 ** ((8 * Math.max(0, 1 - this.push) - 2 * kick + (revs < .55 ? -24 * (1 - revs / .55) ** 1.6 : 4 * (revs - .55) / .45)) / 20)
     // The compressor needs both gas and revs, and takes its time.
     const want = s.turbo ? Math.min(1, load * clamp((revs - .16) / .62, 0, 1) * (1 + .15 * kick)) : 0
     this.spool += (want - this.spool) * lag(rate / stride, want > this.spool ? .55 : .25)
-    this.shaftTurn = (s.shaft[0] + (s.shaft[1] - s.shaft[0]) * this.spool) / rate
-    this.whistle = s.turbo * s.whistle * this.spool * this.spool * s.level
 
     // A lift after hard work: the pipes are hot and fuel still reaches them.
     // The blip of a downshift neither ends this nor starts it again.
@@ -175,8 +197,8 @@ export class EngineCore {
       this.popWait = 0
       if (s.turbo && this.spool > .4) this.dump = 1
     }
+    this.popWait -= dt
     if (this.window > 0) {
-      this.popWait -= dt
       this.window -= dt
       if (this.window <= 0) this.popsLeft = -1
     } else if (load > .7) this.popsLeft = 0
@@ -186,6 +208,10 @@ export class EngineCore {
       if (s.turbo && this.dump < .3) this.dump = .4 * this.spool
     }
     this.cutWas = this.cut
+    // The bottle closes: what was sprayed in last burns in the pipes, in any car.
+    if (kick > .75) this.hot = 1
+    else if (this.hot && kick < .5) { this.hot = 0; this.crackle = 1 }
+    this.crackle = Math.max(0, this.crackle - dt / .75)
     this.dump = this.dump < .002 ? 0 : this.dump * this.dumpFade
     if (s.flutter) this.dumpPhase = (this.dumpPhase + (14 + 16 * this.dump) * dt) % 1
     this.puff = !this.dump ? 0 : (s.flutter ? Math.max(0, Math.sin(tau * this.dumpPhase)) : 1) * this.dump * .42 * s.turbo * s.level
@@ -203,19 +229,25 @@ export class EngineCore {
     if (this.stall > .05 && .5 + .5 * this.random() < this.stall * .55) lit *= .12
     this.lit[c] = lit
     this.charge[c] = 1 + this.random() * s.spread * (1 + 5 * (1 - revs) ** 3) + this.trim[c]
+    // The flame never travels at quite the same speed twice, least of all when idling.
+    this.open[c] = s.evo + this.random() * s.jitter * (1 + 3 * (1 - revs) ** 3)
+    this.sip[c] = 1 + this.random() * s.spread * 1.5 - 1.4 * this.trim[c]
     this.knock += lit * (1 - .9 * this.cut) * s.knock * (.15 + .2 * this.fuel + .65 * this.push) * (1 + .35 * this.random())
   }
 
   // The exhaust valve opens and the burnt charge leaves at once.
   release(c) {
     const s = this.spec
-    this.blow[c] += this.charge[c] * this.lit[c] * (1 - .85 * this.cut) *
+    this.blow[c] += this.charge[c] * this.lit[c] * (1 - .88 * this.cut) *
       (s.rest + (1 - s.rest) * this.push + s.turbo * .3 * this.spool * this.push)
     if (this.window > 0 && this.popsLeft > 0 && this.popWait <= 0 && .5 + .5 * this.random() < s.pops) {
       this.popsLeft--
       // Two or three in a row, then a breath: a crackle, not a burp.
       this.popWait = this.random() > .1 ? .016 : .07 + .13 * Math.abs(this.random())
       this.pop += s.bang * (.6 + .4 * Math.abs(this.random()))
+    } else if (this.crackle > 0 && this.popWait <= 0 && Math.abs(this.random()) < this.crackle) {
+      this.popWait = this.random() > -.2 ? .021 : .09
+      this.pop += (.7 + .9 * this.crackle) * Math.max(1.1, s.bang)
     } else if (this.popDue) {
       this.popDue = false
       this.pop += s.bang * .8
@@ -232,7 +264,9 @@ export class EngineCore {
     const target = this.speed(rpm)
     const plates = s.area, r = (1 - plates) / (1 + plates), damp = s.damp
     const runA = 1, downA = s.downArea, meet = 2 / (runA * n + downA)
-    const {evo, tear, shut, opened, collector} = s
+    const {evo, shut, opened, collector} = s, {open, sip, yard} = this
+    const yardMask = yard.length - 1, [one, two, three] = echoes, echoA = Math.round(one * this.rate), echoB = Math.round(two * this.rate), echoC = Math.round(three * this.rate)
+    const width = s.width, {kSide, kBase} = this
     const {kRevs, kGas, kCut, kUp, kDown, kBoost, kView, kSkin, kTip, kFlow, kJet, kRumble, kMouth, kBreath, kDc, kRoad} = this
     const tapped = .8, injector = s.injector, rate = this.rate
     const road = wall * size, roadLeft = Math.round(.0021 * rate), roadRight = Math.round(.0034 * rate)
@@ -261,7 +295,7 @@ export class EngineCore {
         const was = last[c]
         last[c] = p
         if (p < was) this.spark(c)
-        if (was < evo && p >= evo) this.release(c)
+        if (was < open[c] && p >= open[c]) this.release(c)
         if (was < tapped && p >= tapped) this.tap += s.taps * .7 * (.5 + .5 * this.revs)
         if (injector && was < .985 && p >= .985) this.tap += injector * (.12 + .88 * this.fuel)
         blow[c] *= fall
@@ -273,10 +307,10 @@ export class EngineCore {
           gas += h * h * hump
         }
         // The noise of a torn flow rides on the flow, never beside it.
-        gas += gas * white * tear
+        gas += gas * white * this.torn
         if (p > .486 && p < .806) {
           const x = (p - .486) / .32, h = 4 * x * (1 - x)
-          suck += h * h
+          suck += h * h * sip[c]
         }
         const out = 2 * c * size, back = out + size
         let k = head - whole[2 * c], a = ring[back + (k & mask)]
@@ -333,7 +367,7 @@ export class EngineCore {
       this.jet += kJet * (white - this.jet)
       this.rumble += kRumble * (this.jet - this.rumble)
       const torn = this.jet - this.rumble, {flow} = this
-      let exhaust = (z - .93 * this.tip) * s.bright + z * s.body + torn * flow * flow * this.hiss / (.4 + flow)
+      let exhaust = (z - .93 * this.tip) * this.edge + z * this.body + torn * flow * flow * this.hiss / (.4 + flow)
       exhaust *= s.loud
       const loud = Math.abs(exhaust)
       exhaust *= (1 + this.drive) / (1 + (.6 * this.drive + .12) * loud)
@@ -370,36 +404,45 @@ export class EngineCore {
         block += v
       }
 
+      // No compressor sings here and no gear: over the engine there is only air.
       let extra = 0
-      if (this.whistle > 1e-5) {
-        this.shaft += this.shaftTurn
-        if (this.shaft >= 1) this.shaft -= 1
-        extra = this.whistle * (.02 * Math.sin(tau * this.shaft) + .007 * torn)
-      }
       if (this.puff > 0) {
         const v = this.dumpA * this.dumpX + this.dumpB * this.dumpY + this.dumpGain * white
         this.dumpY = this.dumpX
         this.dumpX = v
         extra += v * this.puff
       }
-      if (this.whine > 1e-5) {
-        this.gear += this.meshTurn
-        if (this.gear >= 1) this.gear -= 1
-        const a = tau * this.gear
-        extra += this.whine * (Math.sin(a) + .42 * Math.sin(2 * a + .7) + .2 * Math.sin(3 * a + 1.9))
-      }
-
       const front2 = this.gIntake * intake
       let y = this.gExhaust * exhaust + front2 + this.gBlock * block + extra
       this.dc += kDc * (y - this.dc)
       y -= this.dc
+      this.lowA += this.kVoice * (y - this.lowA)
+      this.lowB += this.kVoice * (this.lowA - this.lowB)
+      this.lowC += this.kVoice * (this.lowB - this.lowC)
+      // The breath rides on every beat and hides what would stand alone above 400 Hz.
+      this.swell += this.kSwell * (Math.abs(this.lowC) - this.swell)
+      this.hushA += this.kHushA * (this.random() - this.hushA)
+      this.hushB += this.kHushA * (this.hushA - this.hushB)
+      this.hushC += this.kHushA * (this.hushB - this.hushC)
+      this.hushD += this.kHushD * (this.hushC - this.hushD)
+      y = this.make * (this.lowC + breath * this.swell * (this.hushC - this.hushD))
       if (right) {
         // The road sends the sound back a little later, on two sides.
         ring[road + head] = y
         this.roadL += kRoad * (ring[road + (head - roadLeft & mask)] - this.roadL)
         this.roadR += kRoad * (ring[road + (head - roadRight & mask)] - this.roadR)
-        left[i] = ceiling(y + .22 * this.roadL + .12 * front2)
-        right[i] = ceiling(y + .22 * this.roadR - .12 * front2)
+        // What the ground, the walls and the car's own flanks send back, in one ear
+        // with its sign turned: wide to two ears, gone when both become one. The
+        // lowest octaves stay in the middle, where they push hardest.
+        const at = this.yardHead
+        yard[at] = y
+        this.yardHead = at + 1 & yardMask
+        const back = yard[at - echoA & yardMask] - .7 * yard[at - echoB & yardMask] + .5 * yard[at - echoC & yardMask]
+        this.sideLow += kSide * (back - this.sideLow)
+        this.sideBase += kBase * (this.sideLow - this.sideBase)
+        const side = width * (this.sideLow - this.sideBase) + .12 * front2
+        left[i] = ceiling(y + .22 * this.roadL + side)
+        right[i] = ceiling(y + .22 * this.roadR - side)
       } else left[i] = ceiling(y)
       head = head + 1 & mask
     }
@@ -409,9 +452,9 @@ export class EngineCore {
 
 // Cars around the ear. Each sounds through a delay of its distance, and a delay
 // that changes is the Doppler shift: of the whole sound, its noise and pops too.
-// Stretched by 1.3, as films do.
-const stretch = 1.3 / 343, farthest = 150
-export const packVoices = 5
+// A little less than in the world, so that a pass never bends like a howl.
+const stretch = .8 / 343, farthest = 150
+export const packVoices = 3
 const packFields = ['car', 'rpm', 'pedal', 'gap', 'side', 'hidden']
 
 class PackVoice {
@@ -438,7 +481,7 @@ class PackVoice {
     this.side = this.sideNear = side
     this.back = gap < 0 ? 1 : 0
     this.level = this.low = this.dull = this.hide = 0
-    this.slap = this.slapTone = this.slapLow = this.slapLower = this.slapFront = 0
+    this.slap = this.slapTone = this.slapLow = this.slapLower = this.slapFront = this.thump = this.thumpAt = 0
     this.late = this.wait(Math.hypot(gap, side))
   }
 
@@ -489,12 +532,13 @@ class PackVoice {
       // A slap of air at the door as a car goes by.
       if (was * this.gap < 0 && away < 9) {
         const speed = Math.abs(this.gap - was) * rate / 32
-        if (speed > 6) { this.slap = Math.min(1.5, (speed / 30) ** 2); this.slapTone = 2400; this.slapFront = 0 }
+        if (speed > 6) { this.slap = Math.min(2.6, (speed / 22) ** 2); this.slapTone = 2900; this.slapFront = 0; this.thump = this.slap; this.thumpAt = 0 }
       }
       // In its wake the exhaust stands 3 dB closer.
       const wake = this.gap > 6 && this.gap < 24 && Math.abs(this.side) < 1.6 ? 1.41 : 1
       this.back += this.kHide * ((this.gap < 0 ? 1 : 0) - this.back)
       // 10 dB from 8 to 30 m: a little less than in the open, where nothing else is loud.
+      // Door to door it is no louder than at four metres: one's own engine leads.
       const near = (6 / Math.max(4, away)) ** .87, level = near * wake * 10 ** (-.35 * hide) * this.fade
       const bright = 10 ** (-Math.min(30, .1 * away + 4 * this.back) / 20)
       const open = hide < .01 ? 1 : pole(rate, 18000 * (1200 / 18000) ** hide)
@@ -521,7 +565,11 @@ class PackVoice {
           const k = tau * this.slapTone / rate
           this.slapLow += k * (engine.random() - this.slapLow)
           this.slapLower += k * (this.slapLow - this.slapLower)
-          y += this.slapLower * this.slap * this.slapFront * .9
+          y += this.slapLower * this.slap * this.slapFront * 1.15
+          // The bow wave itself: a shove of air under the hiss.
+          this.thumpAt += tau * (46 + 40 * this.thump / 2.6) / rate
+          this.thump *= 1 - 11 / rate
+          y += Math.sin(this.thumpAt) * this.thump * this.slapFront * .085
         }
         left[from + i] += y * toLeft
         right[from + i] += y * toRight

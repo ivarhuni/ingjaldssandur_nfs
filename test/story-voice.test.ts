@@ -21,6 +21,7 @@ import { StoryVoice, storyVoiceId } from '../src/story-voice'
 import { storyVoiceClips, voiceParts } from '../src/story-voices'
 import { wildlifeConversation } from '../src/wildlife-hud'
 import { radioItems } from '../src/radio-items'
+import { rescueLines } from '../src/rescue-lines'
 
 test('each line has one local Icelandic MP3 in either caption language', t => {
   const previous = isIcelandic() ? 'is' : 'en'
@@ -77,8 +78,8 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
     if (id === 'year') continue
     if (id === 'christmas') {
       const scene = new ChristmasDrive(false)
-      for (let i=1;scene.phase==='intro';i++) {
-        expectClip(`host-${id}-${i}`,scene.line.speaker,scene.line.text)
+      while (scene.phase==='intro') {
+        expectClip(`host-${id}-${scene.line.clip+1}`,scene.line.speaker,scene.line.text)
         scene.advance()
       }
     } else if (id === 'roadworks') {
@@ -126,8 +127,10 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
   }
   // Each unit checks its own words against the script. Check every new file
   // here too, including lines in play rather than a film.
-  for(let n=1;n<=7;n++)for(const [id,clip] of Object.entries(voiceParts['saga-a'+n]))
-    expectClip(id,clip.speaker,clip.text)
+  const plain=['saga-a1','saga-a2','saga-a3','saga-a4','saga-a5','saga-a6','saga-a7']
+  for(const name of plain)for(const [id,clip] of Object.entries(voiceParts[name]))expectClip(id,clip.speaker,clip.text)
+  // The rescue crew. A line without a recording is still a caption.
+  for(const line of rescueLines)if(clips[line.id])expectClip(line.id,line.who,line.is)
   assert.deepEqual(new Set(Object.keys(clips)),ids)
   assert.deepEqual(new Set(readdirSync(dir).filter(f=>f.endsWith('.mp3'))),new Set([...ids].map(id=>id+'.mp3')))
 })
@@ -280,8 +283,8 @@ test('hosts follow the introduction and fall silent if it is skipped',async()=>{
   reads[0].resolve(sample)
   await flush()
   sources[0].onended!()
-  voice.host('christmas',1,()=>ended.push('second'))
-  voice.host('christmas',1,()=>ended.push('second'))
+  voice.host('christmas',2,()=>ended.push('second'))
+  voice.host('christmas',2,()=>ended.push('second'))
   reads[1].resolve(sample)
   await flush()
   const skipped=sources[1].onended!
@@ -289,7 +292,7 @@ test('hosts follow the introduction and fall silent if it is skipped',async()=>{
   skipped()
   assert.equal(sources[1].stops,1)
   assert.deepEqual(ended,['first'])
-  assert.deepEqual(reads.map(r=>r.id),['host-christmas-1','host-christmas-2'])
+  assert.deepEqual(reads.map(r=>r.id),['host-christmas-1','host-christmas-3'])
 })
 
 test('Bettý speaks once per activity cue, even after switching captions or pausing',async t=>{

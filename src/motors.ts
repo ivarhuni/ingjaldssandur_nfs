@@ -11,7 +11,7 @@ export const motors: Record<Car['id'], Motor> = {
   // A light, fast rally triple and a low six with a long exhaust.
   lundi:    {pulses: [0,.338,.664], color: 1.32, rate: 1.19, idle: 1090, pipe: 1.21, rasp: 1.17, seed: 613},
   toggi:    {pulses: [0,.161,.331,.504,.669,.836], color: 1.06, rate: .61, idle: 692, pipe: .63, rasp: 1.12, seed: 757},
-  motorbike: {pulses: [0,.375,.625,.75], color: 1.63, rate: 1.64, idle: 1370, pipe: 1.39, rasp: 1.59, seed: 887},
+  motorbike: {pulses: [0,.375], color: 1.63, rate: 1.64, idle: 1370, pipe: 1.39, rasp: 1.59, seed: 887},
   cx30:     {pulses: [0,.25,.502,.748], color: .85, rate: 1, idle: 870, pipe: 0.95, rasp: 0.97, seed: 117},
   volvo:    {pulses: [0,.264,.503,.767], color: .89, rate: .92, idle: 820, pipe: 0.8, rasp: 0.83, seed: 729},
   massey:   {pulses: [0,.326,.679], color: 1.55, rate: .41, idle: 695, pipe: 0.68, rasp: 1.27, seed: 401},

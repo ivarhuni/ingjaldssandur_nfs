@@ -133,6 +133,10 @@ import { gatling } from './item-gatling'; const gatlings:readonly ItemBehaviour[
 import { ride } from './item-ride'; import { firework } from './item-firework'; const catchUps:readonly ItemBehaviour[]=[ride,firework]
 // I9 Heyrúllubomba, Alda, Þotuhreyfill, Túrbó
 import { balebomb } from './item-balebomb'; import { wave } from './item-wave'; import { jet } from './item-jet'; import { turbo } from './item-turbo'; const specials:readonly ItemBehaviour[]=[balebomb,wave,jet,turbo]
+// The farm's ten: five to throw, five to hide in
+import { egg } from './item-egg'; import { slurry } from './item-slurry'; import { waffle } from './item-waffle'; import { crane } from './item-crane'; import { ram } from './item-ram'
+import { jumper } from './item-jumper'; import { umbrella } from './item-umbrella'; import { balloon } from './item-balloon'; import { elf } from './item-elf'; import { geyser } from './item-geyser'
+const farm:readonly ItemBehaviour[]=[egg,slurry,waffle,crane,ram,jumper,umbrella,balloon,elf,geyser]
 // ---- end of roster slots
-export const itemBehaviours=new ItemBehaviours(legacyBehaviours,[...rockets,...defences,...gatlings,...catchUps,...specials])
+export const itemBehaviours=new ItemBehaviours(legacyBehaviours,[...rockets,...defences,...gatlings,...catchUps,...farm,...specials])
 export type { LegacyKind }

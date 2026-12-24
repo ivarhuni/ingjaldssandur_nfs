@@ -32,7 +32,7 @@ function parcel(track: Track, type: 'brekka'|'garage') {
   }
 }
 
-const yardName='Brekka | yard gravel and footings'
+export const yardName='Brekka | yard gravel and footings'
 
 function yardPalette(light:SkyLight) {
   const turf=light==='day'?[.467,.538,.282]:light==='sunset'?[.396,.329,.193]:
@@ -61,6 +61,17 @@ export function brekkaYardLight(world:T.Object3D|null) {
     if(bank instanceof T.InstancedMesh && bank.material instanceof T.MeshLambertMaterial)
       bank.material.color.setScalar(pastureLight(light))
   }
+}
+
+/** Drawn over a map of the grass, this takes as much of it away as the yard is worn. The colour stays. */
+export function yardWear(yard:T.Mesh<T.BufferGeometry,T.ShaderMaterial>) {
+  const {vertexShader,fragmentShader,uniforms,defines}=yard.material
+  const end=fragmentShader.indexOf('float pool =')
+  if(end<0) throw Error('The yard shader has changed')
+  return new T.ShaderMaterial({name:'Meadow · worn yard',uniforms,defines:{...defines},vertexShader,
+    fragmentShader:fragmentShader.slice(0,end)+'gl_FragColor = vec4(0.,0.,0.,smoothstep(.10,.62,worn) + shadow); }',
+    transparent:true,depthTest:false,depthWrite:false,toneMapped:false,blending:T.CustomBlending,
+    blendSrc:T.ZeroFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor})
 }
 
 /** The lawn ahead of the rest of the yard. */
@@ -206,7 +217,18 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
           float wheel = abs(abs(lane)-.88);
           float press = (1.-smoothstep(.10,.31,wheel)) *
                         smoothstep(-.15,.31,apronRun)*(1.-smoothstep(3.1,6.6,apronRun));
-          float print = abs(fract(apronRun*3.68+wheel*2.1)-.5);
+          // The daily round: along the barn to the tank and the silage, and a
+          // turn round the lamp. The middle of a pair of ruts stays loose.
+          float way = b.x+walls.z+5.1-1.1*sin(b.y*.11+.6)+.05*(grass.g-.43);
+          float rut = abs(abs(way)-.87);
+          float daily = (1.-smoothstep(.12,.36,rut+.12*rough))*smoothstep(-walls.w-1.,-walls.w+4.,b.y)*(1.-smoothstep(walls.w-1.,walls.w+5.,b.y));
+          float turnRound = length(b-vec2(-walls.z-12.6,9.4))-7.1;
+          float bend = abs(abs(turnRound)-.87);
+          daily = max(daily,.72*(1.-smoothstep(.10,.33,bend+.14*rough))*smoothstep(-walls.z-15.,-walls.z-9.,b.x));
+          float before = press;
+          press = max(press,.9*daily);
+          float along = before>daily ? apronRun*3.68+wheel*2.1 : b.y*3.68+rut*2.1;
+          float print = abs(fract(along)-.5);
           float lip = (1.-smoothstep(.074,.22,print))*(1.-smoothstep(.013,.061,fwidth(apronRun)));
           vec2 stones = mat2(.87,.493,-.493,.87)*h + (grass.rg-.5)*.147;
           vec4 rock = texture2D(chips,stones*.156);
@@ -215,12 +237,28 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
           float facets = 1.19*(rock.b-.477)+pitch+.59*(fines.b-.477);
           vec3 ash = mix(stone,vec3(dot(stone,vec3(.25,.65,.10))),.49*rock.a);
           ash *= dirt*(.96+.22*(stonework.g-.44)+.23*(grass.g-.43)+.30*(stonework.a-.5));
-          ash *= clamp(1.+facets*(1.-.69*press)-press*(.082+.154*lip),.46,1.58);
+          // Weeds stand between the ruts, where no wheel has been.
+          float weeds = (1.-smoothstep(.10,.46,abs(way)+.5*rough))*smoothstep(-walls.w-1.,-walls.w+4.,b.y)*(1.-smoothstep(walls.w-3.,walls.w+3.,b.y));
+          ash *= clamp(1.+facets*(1.-.69*press)-press*(.19+.20*lip),.46,1.58);
+          ash = mix(ash,turf*(.80+.5*(grass.g-.42)),.62*weeds*smoothstep(-.10,.22,stonework.g-.40));
           #ifdef WET_YARD
-            float damp = smoothstep(.40,.74,grass.r + .25*press+.18*(stonework.g-.44));
+            float damp = smoothstep(.40,.74,grass.r + .42*press+.18*(stonework.g-.44));
             ash = mix(ash*(1.-.27*damp),vec3(.41,.502,.573),damp*damp*(1.-.86*rock.a)*.48);
           #endif
-          col = mix(col,ash,(1.-smoothstep(34.,86.,range))*smoothstep(.09,.66,worn));
+          float shown = (1.-smoothstep(34.,86.,range))*smoothstep(.09,.66,worn);
+          #ifdef WINTER
+            // Snow driven hard, with stones coming through in the wheel tracks
+            // and a trodden path from the door. The season tints what follows.
+            float trod = 1.-smoothstep(.28,.62,abs(h.y-garden.z+.35*sin(h.x*.6))+.3*rough);
+            trod *= smoothstep(walls.x,walls.x+.5,h.x)*(1.-smoothstep(walls.x+17.,walls.x+19.,h.x));
+            float bare = smoothstep(.30,.95,press*(.95+.25*lip)+.55*(rock.b-.477)+.35*rough);
+            vec3 pack = stone*vec3(1.50,1.67,2.02)*(.97+.10*(stonework.g-.44)+.12*(grass.g-.43)+.07*pitch);
+            pack *= 1.-.10*press-.13*trod*(.6+.8*stonework.a);
+            pack = mix(pack,ash*vec3(.70,.70,.76),.82*bare);
+            ash = pack/(vec3(1.18,1.39,1.59)*(1.21-.29*worn));
+            col = ash;
+          #endif
+          col = mix(col,ash,shown);
         #endif
         float alpha=.87*worn;
         #ifndef WINTER

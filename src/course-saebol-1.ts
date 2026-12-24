@@ -21,7 +21,9 @@ export const v4: CourseCard = {
     { id: 'saebol-1.ford-1', kind: 'ford', profile: 'splash', start: 430, span: 64 },
     { id: 'saebol-1.jump-1', kind: 'air', profile: 'ramp', start: 1290, span: 132 },
     { id: 'saebol-1.ford-2', kind: 'ford', profile: 'splash', start: 1650, span: 55 },
-    { id: 'saebol-1.jump-2', kind: 'air', profile: 'ramp', start: 2130, span: 141 },
+    // Moved up the lap from 2,130 m to make room for the whale on the shore (network version 9).
+    { id: 'saebol-1.jump-2', kind: 'air', profile: 'ramp', start: 1797, span: 108 },
+    { id: 'saebol-1.whale', kind: 'orbit', profile: 'whale', start: 2090, span: 180 },
   ],
   rows: { first: 85, clear: 200, lines: ['cogs', 'centre', 'right', 'centre', 'cogs', 'split', 'centre', 'bank', 'split', 'left', 'cogs'] },
   anchors: {

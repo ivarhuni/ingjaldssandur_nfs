@@ -1,7 +1,13 @@
+import { Vector3 } from 'three'
 import { amp } from './item-core'
 import { running } from './item-seam'
 import type { ItemShow } from './item-show'
 import { homeModel } from './item-home-models'
+
+// Where a surfing car throws water on High: metres ahead of its middle and out
+// to either side, how deep it goes in there, and whether it is a bow.
+const throws = [[3.2,1.05,1.05,true],[.5,2.55,1.35,true],[-2.2,3.1,1,false]] as const
+const at=new Vector3(), ahead=new Vector3(), right=new Vector3()
 
 // How the Alda looks: a surfboard on the roof while held, and while it runs
 // a curling crest of water round the car. A car the crest shoves throws up
@@ -20,7 +26,23 @@ export const waveShow:ItemShow = {
   mount:()=>homeModel('wave'),
   car(state,view){
     const run=running(state,'wave')
-    if(run)view.model?.animate(view.motion ? view.time : 0,amp(run.heat),run.level)
+    const {water}=view.layer
+    if(!run){
+      if(water)for(let i=0;i<throws.length*2;i++)water.leave(view.index*8+i)
+      return
+    }
+    const reach=amp(run.heat), {position,quaternion}=view.root
+    view.model?.animate(view.motion ? view.time : 0,reach,run.level)
+    // One view throws for both halves of a split screen.
+    if(!water || view.seat || view.prime || !view.dt)return
+    ahead.set(0,0,-1).applyQuaternion(quaternion)
+    right.set(1,0,0).applyQuaternion(quaternion)
+    const wide=reach*(1+.5*(run.level-1)), speed=view.speed ?? 0
+    for(let side=-1;side<=1;side+=2)for(let i=0;i<throws.length;i++){
+      const [along,out,deep,bow]=throws[i]
+      at.copy(position).addScaledVector(ahead,along*reach).addScaledVector(right,side*out*wide)
+      water.wheel(view.index*8+i*2+(side>0 ? 1 : 0),at,ahead,right,side,speed,0,view.dt,deep*reach,bow,view.own ? .62 : .4)
+    }
   },
   blast(event,view){
     if(event.kind!=='blast')return false

@@ -1,4 +1,5 @@
 import type { MenuStudio } from './audio'
+import { garageCues, isGarageCue, playGarageCue, type GarageCue } from './garage-sound'
 
 // Every menu cue in one place (decision 5.6): the title car's arrival, the
 // screen steps, each door's own earcon and stinger, the car's voice and the
@@ -8,11 +9,13 @@ import type { MenuStudio } from './audio'
 export type MenuCue = 'engine' | 'brake' | 'slam' | 'deal' | 'plate' | 'forward' | 'backward' | 'land'
   | 'door-cup' | 'door-story' | 'door-race' | 'door-roam' | 'door-garage' | 'door-events' | 'door-settings'
   | 'go-cup' | 'go-story' | 'go' | 'rev' | 'honk' | 'launch' | 'return' | 'chips' | 'tick' | 'toggle'
+  | 'climb' | 'pop' | 'cheer' | 'slide' | 'visor' | 'toss' | 'catch' | GarageCue
 export type Cue = (name: MenuCue, value?: number, delaySeconds?: number) => void
 
 export const menuCues: readonly MenuCue[] = ['engine', 'brake', 'slam', 'deal', 'plate', 'forward', 'backward', 'land',
   'door-cup', 'door-story', 'door-race', 'door-roam', 'door-garage', 'door-events', 'door-settings',
-  'go-cup', 'go-story', 'go', 'rev', 'honk', 'launch', 'return', 'chips', 'tick', 'toggle']
+  'go-cup', 'go-story', 'go', 'rev', 'honk', 'launch', 'return', 'chips', 'tick', 'toggle',
+  'climb', 'pop', 'cheer', 'slide', 'visor', 'toss', 'catch', ...garageCues]
 
 // What the hook in src/audio.ts hands over: the studio's voices, the effects
 // fader and the CX-30's own exhaust table.
@@ -36,7 +39,8 @@ export function playMenuCue({studio: s, out, exhaust}: MenuVoices, t: number, na
   bus.connect(out)
   waiting = waiting.filter(cue => cue.at > ctx.currentTime)
   if (t > ctx.currentTime + .005) waiting.push({bus, at: t, ctx})
-  recipe(s, bus, exhaust, t, name, clamp(value))
+  if (isGarageCue(name)) playGarageCue(s, bus, exhaust, t, name, clamp(value))
+  else recipe(s, bus, exhaust, t, name, clamp(value))
 }
 
 function recipe(s: MenuStudio, out: AudioNode, exhaust: PeriodicWave, t: number, name: MenuCue, a: number) {
@@ -116,7 +120,57 @@ function recipe(s: MenuStudio, out: AudioNode, exhaust: PeriodicWave, t: number,
     osc.connect(formant).connect(env).connect(out)
     osc.start(t); lfo.start(t); osc.stop(t + .5); lfo.stop(t + .5)
   }
+  // A slide whistle: one tone that glides between heights.
+  const glide = (points: [number, number][], length: number, gain: number, at = 0) => {
+    const osc = new OscillatorNode(ctx, {type: 'sine', frequency: hz(points[0][1])})
+    const env = new GainNode(ctx, {gain: 0})
+    for (const [x, midi] of points) osc.frequency.exponentialRampToValueAtTime(hz(midi), t + at + Math.max(.001, x * length))
+    env.gain.setValueAtTime(0, t + at)
+    env.gain.linearRampToValueAtTime(gain, t + at + .02)
+    env.gain.setValueAtTime(gain, t + at + length * .8)
+    env.gain.linearRampToValueAtTime(0, t + at + length)
+    osc.connect(env).connect(out)
+    osc.start(t + at)
+    osc.stop(t + at + length + .02)
+  }
   switch (name) {
+    // Aron climbs up behind the counter: two hands, a stretch, and pop.
+    case 'climb':
+      s.hits.play(out, t, 'cog', .1 * a, -.15, 1.5)
+      s.hits.play(out, t + .07, 'cog', .1 * a, .1, 1.7)
+      glide([[0, 74], [.4, 77], [1, 88]], .34, .035 * a, .42)
+      break
+    case 'pop':
+      glide([[0, 72], [1, 96]], .07, .12 * a)
+      s.note(out, t + .05, s.glass, hz(91), .25, .05 * a, .1)
+      break
+    // A driver is picked: three steps up and a sparkle. Everybody has his own key.
+    case 'cheer':
+      for (const [i, n] of [0, 4, 7, 12].entries()) {
+        s.note(out, t + i * .075, s.reed, hz(64 + Math.round(a * 11) + n), i === 3 ? .42 : .14, .07, -.2 + i * .13, .01)
+        s.note(out, t + i * .075, s.glass, hz(76 + Math.round(a * 11) + n), .4, .045, .2 - i * .13)
+      }
+      break
+    // Gummi's glasses go down his nose, and up again.
+    case 'slide':
+      glide([[0, 91], [1, 70]], .75, .05 * a)
+      glide([[0, 70], [1, 96]], .16, .06 * a, 1.72)
+      break
+    case 'visor':
+      s.hits.play(out, t, 'lever', .2 * a, -.1, 1.7)
+      s.burst(out, t, 2600, 3, .06, .06 * a)
+      s.hits.play(out, t + 1.93, 'cog', .26 * a, .1, .9)
+      break
+    // The steering wheel flies, and lands in two hands.
+    case 'toss':
+      for (let i = 0; i < 4; i++) s.burst(out, t + i * .13, 700 + i * 160, 1.1, .12, .17 * a, -.4 + i * .26)
+      sweep(500, 1900, .56, .19 * a, -.5, .5)
+      break
+    case 'catch':
+      s.note(out, t, 'sine', hz(43), .2, .15 * a)
+      s.hits.play(out, t, 'lever', .14 * a, 0, 1.1)
+      for (const [i, n] of [76, 81, 88].entries()) s.note(out, t + .05 + i * .06, s.glass, hz(n), .4, .06 * a, -.2 + i * .2)
+      break
     // The arrival (decision 3.1), flow's recipes.
     case 'engine':
       engine(132, 150, 58, .55, 1.25, .13 * a)
@@ -191,10 +245,7 @@ function recipe(s: MenuStudio, out: AudioNode, exhaust: PeriodicWave, t: number,
     // The car's own voice.
     case 'rev': engine(62, 62 + 120 * a, 66, .12 + .1 * a, .45 + .35 * a, .05 + .1 * a); break
     case 'honk':
-      for (const at of [0, .2]) {
-        s.hold(out, t + at, 'square', hz(67), .13, .035, .006, .04)
-        s.hold(out, t + at, 'square', hz(71), .13, .03, .006, .04)
-      }
+      s.valley.play(out, t, 'aron', .55)
       break
     case 'launch':
       motor([[0, 60, .05], [.08, 90, .2], [.55, 250, .22], [.9, 200, 0]], 1000)
@@ -205,7 +256,7 @@ function recipe(s: MenuStudio, out: AudioNode, exhaust: PeriodicWave, t: number,
       // Home again: a short pull-up, a tyre chirp and two happy toots.
       motor([[0, 80, 0], [.12, 118, .15], [.62, 72, .11], [1.05, 46, 0]])
       s.burst(out, t + .78, 2300, 3, .12, .05, .15, .01)
-      for (const at of [1.12, 1.28]) s.hold(out, t + at, 'square', hz(72), .09, .025, .005, .03)
+      s.valley.play(out, t + 1.12, 'halli', .5)
       break
     case 'chips':
       s.note(out, t, 'sine', hz(74 + Math.round(a * 5)), .12, .07, 0, .003, hz(81 + Math.round(a * 5)))

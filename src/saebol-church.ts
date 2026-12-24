@@ -2,6 +2,7 @@ import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { farmGrain } from './farm-grain'
 import type { Frame } from './farm-kit'
+import { stand } from './farm-things'
 import type { SkyLight } from './sky'
 
 const lime = 0xf3f6fa, oxide = 0xb63429, claret = 0x7e2c2d, iron = 0x606365
@@ -257,4 +258,5 @@ export function saebolChurch(p: Frame) {
   p.box(0xc7c4b6,-1.38,7.296,-4.395,.624,.092,.631)
   p.box(lime,-1.38,7.37,-4.395,.725,.093,.718)
   shell.add(p)
+  if (p.kit.winter) stand('church snow', { p, id: 'church-snow', groups: ['snow'] })
 }

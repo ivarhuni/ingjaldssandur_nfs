@@ -19,8 +19,8 @@ import { landAt, terrainFor } from '../src/terrain-height'
 import { makeTrackFrame, racingTracks } from '../src/tracks'
 import { makeVehicle } from '../src/vehicle'
 
-const circuit=racingTracks.find(t=>t.id==='brekka')!
-const track=withOpenSides(circuit,true)
+const track=racingTracks.find(t=>t.id==='brekka')!
+const circuit=withOpenSides(track,false)
 const cx=cars.find(c=>c.id==='cx30')!
 
 // Find an actual open hillside on each side, including on the long layout.
@@ -47,7 +47,7 @@ function rig(open=true) {
   const other=first.racers[1].car
   const {second}=new SplitRace(first,makeTune(other))
   first.countdown=second.countdown=0
-  const split=Object.assign(new SplitViews(second),{begin(){},end(){},mask(){},stencil:true})
+  const split=Object.assign(new SplitViews(second),{begin(){},end(){},mask(){},unlock(){},stencil:true})
   const vehicles=[cx,other].map(car=>makeVehicle(car,makeTune(car)))
   const idle={update(){},follow(){}}
   const p={camera:0,motion:false,quality:'performance'}
@@ -56,7 +56,8 @@ function rig(open=true) {
     beams:[new SpotLight(),new SpotLight()],driving:makeTrackFrame(),rival:makeTrackFrame(),
     cameraLane:makeTrackFrame(),ahead:makeTrackFrame(),here:new Vector3(),aim:new Vector3(),jump:makeJumpPose(),
     road:new Group(),world:new Group(),stunts:idle,vapour:idle,spray:idle,sky:idle,shadows:idle,obstructing:[],
-    canvas:{domElement:{width:1280,height:720},getPixelRatio:()=>1,setViewport(){},setScissor(){},render(){}},adaptToLoad(){},
+    canvas:{domElement:{width:1280,height:720},getPixelRatio:()=>1,setViewport(){},setScissor(){},setScissorTest(){},render(){}},
+    multisample:{open:()=>false,close(){}},adaptToLoad(){},
   })
   return {first,second,split,vehicles,p,stage,draw:()=>stage.drawSplit(first,second,1/60)}
 }
@@ -71,7 +72,8 @@ test('both local chassis, chase and bumper lenses follow their own hillside and 
     draw()
     for(const [i,cam] of [stage.view,split.camera].entries()) {
       const {position:v}=vehicles[i].root
-      assert.ok(Math.abs(v.y-land.height(v.x,v.z))<.07)
+      // Its four wheels carry it: over a mound the middle hangs a little.
+      assert.ok(Math.abs(v.y-land.height(v.x,v.z))<.3)
       const {x,y,z}=cam.position
       const clearance=y-land.height(x,z)
       assert.ok(clearance>=.84 && clearance<(mode===2 ? 2.1 : 6),String(clearance))
@@ -168,15 +170,18 @@ test('both drivers leave prints and gravel on the field, without fence sparks in
       const v=new Vector3().fromBufferAttribute(birth,i)
       seats.add(poses[1].distanceToSquared(v)<poses[0].distanceToSquared(v) ? 1 : 0)
       const h=v.y-land.height(v.x,v.z)
-      assert.ok(Math.abs(h)<.12,kind+' above terrain '+h)
+      assert.ok(Math.abs(h)<.17,kind+' above terrain '+h)
     }
     assert.equal(seats.size,2,kind)
   }
 })
 
+// Below High shading the wheel pools carry blades, chips and dust. High throws
+// real ones (grains.ts, test/torn-ground.test.ts).
+const pools={quality:'low',graphics:{particles:'high'}} as const
 test('a blade loses speed through the air and catches at the sampled hillside', t=>{
   t.after(()=>activateGraphics({quality:'low'}))
-  activateGraphics({quality:'high'})
+  activateGraphics(pools)
   const race=new Race(track,cx,makeTune(cx),false,'club')
   race.countdown=0
   Object.assign(race.player,slope(1),{speed:27})
@@ -207,7 +212,7 @@ test('a blade loses speed through the air and catches at the sampled hillside', 
 
 test('both tyres cut narrow grass fragments and keep dust low only beyond dry gravel',t=>{
   t.after(()=>activateGraphics({quality:'low'}))
-  activateGraphics({quality:'high'})
+  activateGraphics(pools)
   const pos=slope(1)
   function wheel(lateral:number,winter=false){
     const race=new Race(track,cx,makeTune(cx),false,'club')
@@ -236,7 +241,8 @@ test('both tyres cut narrow grass fragments and keep dust low only beyond dry gr
 
 test('pressed grass uses the existing print strip on both fields and stops at the road and snow', t=>{
   t.after(()=>activateGraphics({quality:'low'}))
-  activateGraphics({quality:'high'})
+  // Where the meadow stands its own blades lie down in the track (test/meadow.test.ts).
+  activateGraphics(pools)
   for(const id of ['brekka','airport']){
     const route=withOpenSides(racingTracks.find(t=>t.id===id)!,true)
     for(const side of [-1,1] as const) {

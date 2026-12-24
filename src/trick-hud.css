@@ -1,0 +1,26 @@
+.trick-hud{position:absolute;inset:0;pointer-events:none;z-index:3;font-family:var(--hud-font,"Barlow Condensed","Arial Narrow",system-ui,sans-serif)}
+.trick-call{position:absolute;left:50%;top:21%;display:flex;align-items:center;gap:1.1vh;padding:1vh 1.7vh;border-radius:2.2vh;background:rgba(20,35,59,.86);box-shadow:0 0 0 .35vh #ffc61a,0 1vh 2.4vh rgba(4,16,32,.45);transform:translate(-50%,-14vh) scale(.7);opacity:0;transition:transform .28s cubic-bezier(.2,1.5,.4,1),opacity .16s}
+.trick-hud:is([data-phase=bars],[data-phase=now]) .trick-call{transform:translate(-50%,0);opacity:1}
+.trick-call i{width:2.6vh;height:2.6vh;border-radius:50%;background:#41506a;box-shadow:inset 0 0 0 .3vh #14233b}
+.trick-call i.lit{background:#ffb21a;box-shadow:0 0 1.4vh #ffb21a;transform:scale(1.18)}
+.trick-call kbd{display:grid;place-items:center;min-width:7.4vh;height:7.4vh;padding:0 1.4vh;border-radius:1.6vh;background:#fff;color:#14233b;font-family:inherit;font-weight:900;font-size:4.4vh;line-height:1;box-shadow:0 .8vh 0 #93a3b8;--hud-ink:#14233b}
+.trick-call kbd svg{width:5.6vh;height:5.6vh;color:#14233b;fill:#ff4c25}
+.trick-call>svg{width:5.6vh;height:4.6vh;display:none}
+.trick-hud.steers .trick-call>svg{display:block}
+.trick-hud.to-left .trick-call>svg{transform:scaleX(-1);order:-1}
+.trick-hud[data-phase=now] .trick-call kbd{background:#46ff8a;box-shadow:0 .2vh 0 #1d9b52,0 0 5vh #46ff8a;transform:translateY(.6vh) scale(1.42);animation:trick-now .16s infinite alternate}
+@keyframes trick-now{to{transform:translateY(0) scale(1.62)}}
+.trick-stamp{position:absolute;left:50%;top:27%;font-weight:900;font-style:italic;font-size:11vh;line-height:1;color:#fff;-webkit-text-stroke:.5vh #14233b;paint-order:stroke fill;text-shadow:0 .9vh 0 #14233b;opacity:0;white-space:nowrap;transform:translate(-50%,-50%)}
+.trick-hud[data-grade="1"] .trick-stamp{font-size:8.4vh;color:#dff4ff}
+.trick-hud[data-grade="2"] .trick-stamp{color:#ffd338}
+.trick-hud[data-grade="3"] .trick-stamp{font-size:14vh;color:#ff5a2b;-webkit-text-stroke-color:#fff6df;text-shadow:0 0 5vh #ffb21a,0 1vh 0 #14233b}
+.trick-stamp.pop{animation:trick-stamp 1.5s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes trick-stamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-16deg) scale(3)}14%{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1)}24%{transform:translate(-50%,-50%) rotate(-6deg) scale(1.1)}80%{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1.04)}100%{opacity:0;transform:translate(-50%,-90%) rotate(-6deg) scale(.9)}}
+.trick-more{position:absolute;right:15%;top:38%;display:grid;justify-items:center;gap:1.4vh}
+.trick-more kbd{display:grid;place-items:center;min-width:9vh;height:9vh;padding:0 1.6vh;border-radius:1.9vh;background:#fff;color:#14233b;font-family:inherit;font-weight:900;font-size:5vh;line-height:1;box-shadow:0 1vh 0 #93a3b8,0 0 3vh #5de8ee;opacity:0;transform:scale(.5);transition:opacity .12s,transform .12s;--hud-ink:#14233b}
+.trick-more kbd svg{width:6.6vh;height:6.6vh;color:#14233b;fill:#ff4c25}
+.trick-hud.more .trick-more kbd{opacity:1;transform:none;animation:trick-again .2s infinite alternate}
+@keyframes trick-again{from{transform:translateY(0) scale(1)}to{transform:translateY(1vh) scale(.9)}}
+.trick-more b{font-weight:900;font-style:italic;font-size:12vh;line-height:.9;color:#5de8ee;-webkit-text-stroke:.5vh #14233b;paint-order:stroke fill;text-shadow:0 .8vh 0 #14233b;opacity:0}
+.trick-more b.pop{animation:trick-times .9s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes trick-times{0%{opacity:0;transform:scale(2.6) rotate(12deg)}18%{opacity:1;transform:scale(1) rotate(-5deg)}75%{opacity:1;transform:scale(1.05) rotate(-5deg)}100%{opacity:0;transform:scale(.8) translateY(-3vh)}}

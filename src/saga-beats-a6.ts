@@ -2,24 +2,19 @@ import * as T from 'three'
 import { cars, makeTune } from './cars'
 import { guitar } from './cast-props'
 import type { Christmas } from './christmas'
-import { Company, leanOut, seats } from './cutscene-cast'
+import { Company, seats } from './cutscene-cast'
 import { HoldToSkip } from './cutscene-seen'
 import { settle } from './cutscene-set'
-import { hash } from './cutscenes/hall-day-set'
-import { Glows, Puffs } from './cutscenes/night-lights'
+import { Glows } from './cutscenes/night-lights'
 import type { FieldContext } from './field'
 import { helicopter } from './flight-heli'
 import { tr } from './i18n'
-import { routeAt } from './plough-play'
 import { storyCast, type StorySpeaker } from './story-book'
 import { storyVoiceClips } from './story-voices'
 import { Kolla, kollaAt, track } from './kolla-ghost'
-import type { Plough } from './plough'
 import type { BeatContext, SagaUnit } from './saga-beats'
-import { pursuit } from './sheep-pursuit'
-import { tracks } from './snow-tracks'
 import type { Story } from './story'
-import { Parts, dark, ivory, pivot, red, steel, yellow } from './story-machinery-parts'
+import { Parts, dark, ivory, pivot, steel, yellow } from './story-machinery-parts'
 import { makeSnowmobile } from './story-machinery-snowmobile'
 import type { Trailride } from './trailride'
 import type { ValleyDrive } from './valley-drive'
@@ -33,9 +28,7 @@ const car=(id:'rover'|'corolla'|'massey'|'massey-rod')=>{
 // On-road lines are queued by id. Give the room lines and sung answer
 // the same bilingual lower third while the normal mission HUD rests.
 const translations:Record<string,string>={
-  's08-mid-1':'At Hraun we drive even when it snows. Do you dare?',
   's08-mid-2':'The missing bulbs! Kolla had them the whole time.',
-  's09-mid-1':'Now Kolla may have my spare wheel.',
   's09-mid-2':'Fálki is taking the sled up to the pass. Hold on tight!',
   's09-mid-3':'I wrote three songs while I waited!',
   's09-mid-4':'Gauja and I will light your way down. Follow the torches!',
@@ -66,19 +59,17 @@ type Unit=Required<Pick<BeatContext,'field'|'ctx'|'say'>>
 
 // A beat borrows the mission's field. It neither replaces its camera after
 // the cut nor advances its physics while the cast have the floor.
-function interlude({ctx,field,say}:Unit,ready:()=>boolean,length:number,cue:string,make:(root:T.Group)=>Draw,delay=0,onEnter?:()=>()=>void) {
+function interlude({ctx,field,say}:Unit,ready:()=>boolean,length:number,cue:string,make:(root:T.Group)=>Draw,delay=0) {
   const root=pivot(ctx.root,cue),eye=new T.Vector3(),aim=new T.Vector3()
   root.visible=false
   const show=make(root),line=subtitle(ctx,cue)
   const update=field.update.bind(field),advance=field.advance.bind(field),dispose=field.dispose.bind(field)
   const aron=new HoldToSkip(false),joi=new HoldToSkip(false)
   let elapsed=0,done=false,hidden=false,started=false
-  let restore:(()=>void)|undefined
   const release=()=>{
     done=true
     line?.remove()
     if(!started||!root.visible)return
-    restore?.()
     field.sagaBusy=root.visible=false
     ctx.hud.hidden=hidden
   }
@@ -88,7 +79,6 @@ function interlude({ctx,field,say}:Unit,ready:()=>boolean,length:number,cue:stri
     if(done||!started&&!ready()){update(dt,input);return}
     if(!started){
       started=true
-      restore=onEnter?.()
       hidden=ctx.hud.hidden
       field.sagaBusy=root.visible=ctx.hud.hidden=true
     }
@@ -102,69 +92,6 @@ function interlude({ctx,field,say}:Unit,ready:()=>boolean,length:number,cue:stri
     const fov=show(elapsed,eye,aim)
     ctx.draw(eye,aim,fov,dt)
   }
-}
-
-function challenge(unit:Unit) {
-  const {ctx,field}=unit,{run,story}=field as Story
-  const {ground}=ctx
-  let waiting=0
-  const update=field.update.bind(field)
-  field.update=(dt,input)=>{
-    if(story.phase==='outro'&&story.lineIndex===story.chapter.outro.length-1)waiting+=dt
-    update(dt,input)
-  }
-  interlude(unit,()=>waiting>=2.3,5.2,'s08-mid-1',root=>{
-    const view=car('corolla'),cast=new Company(['halli'],ground)
-    const halli=leanOut(view.root,'halli',cast.material,{side:.86,sill:1.03,ahead:.17})
-    ctx.prepareVehicle?.(view)
-    root.add(view.root)
-    // The tangent at the end points straight at the arriving sled, even
-    // when a player has taken a different line through the last flag.
-    const r=4.7,span=2*Math.PI*r,powder=new Puffs(64,0xd7e8fa,'Kappi · lausamjöll')
-    root.add(powder.mesh)
-    const route=(s:number)=>{
-      const angle=s/r+run.yaw,dx=Math.sin(run.yaw),dz=-Math.cos(run.yaw)
-      return {x:run.x+dx*4.51+dz*r+Math.cos(angle)*r,z:run.z+dz*4.51-dx*r+Math.sin(angle)*r,yaw:angle+Math.PI}
-    }
-    const fraction=(t:number)=>{const u=Math.min(1,t/3.8);return u*(1.7-.7*u)}
-    let ring:ReturnType<typeof tracks>|undefined,last=0
-    return (t,eye,aim)=>{
-      if(!ring){
-        ring=tracks(ground,route,span)
-        root.add(ring.root)
-      }
-      const f=fraction(t),u=smooth(t,1.75,4.14),at=route(f*span)
-      settle(view,ground,at.x,at.z,at.yaw)
-      view.update(t-last,9*(1-smooth(t,3.36,3.8)),.56*(1-u),f>=1,false,true)
-      last=t
-      halli.play(t,[{do:'wave',t:3.7,dur:1.18}])
-      ring.draw(f)
-      let count=0
-      for(let i=0;i<powder.capacity;i++){
-        const age=(t+hash(i)*.68)%.68,born=t-age
-        if(born<0||born>3.78)continue
-        const a=route(fraction(born)*span),right=(i%2?1:-1)*.74-age*1.23,back=1.18+age*(.9+hash(i+6))
-        const x=a.x-back*Math.sin(a.yaw)+right*Math.cos(a.yaw),z=a.z+back*Math.cos(a.yaw)+right*Math.sin(a.yaw)
-        const h=.08+age*(1.2+2.1*hash(i+2))-3.2*age*age
-        if(h>0)powder.set(count++,x,ground(x,z)+h,z,.081+age*.46,.41*(1-age/.68))
-      }
-      powder.commit(count)
-      const dx=Math.sin(run.yaw),dz=-Math.cos(run.yaw),ahead=4.4-1.48*u,side=-r+5.2*u
-      const targetX=run.x+dx*ahead-dz*side,targetZ=run.z+dz*ahead+dx*side
-      aim.set(targetX,ground(targetX,targetZ)+.67+.28*u,targetZ)
-      eye.set(targetX-dx*(6.2-2.9*u)-dz*(10.7-4.6*u),aim.y+6.47-5.3*u,targetZ-dz*(6.2-2.9*u)+dx*(10.7-4.6*u))
-      return 54-11*u
-    }
-  },1.4,()=>{
-    // The preceding flag scene parked the family beside the sled. Sit
-    // them back on their own machine while Halli draws his challenge.
-    const body=ctx.root.getObjectByName('Snowmobile body')
-    const parked=ctx.root.getObjectByName('Heim · parked family')
-    const cast=[body?.parent,body?.getObjectByName('Aron Máni'),body?.getObjectByName('Jói'),parked]
-    const visible=cast.map(actor=>actor?.visible)
-    cast.forEach(actor=>{if(actor)actor.visible=actor!==parked})
-    return ()=>cast.forEach((actor,i)=>{if(actor)actor.visible=visible[i]!})
-  })
 }
 
 function missingBulbs(unit:Unit) {
@@ -259,77 +186,6 @@ function threeNotes(unit:Unit) {
   },verseAt)
 }
 
-function spare(unit:Unit) {
-  const {ctx,field,say}=unit,{play}=field as Plough
-  const {ground}=ctx
-  const last=play.drifts[play.drifts.length-1]
-  const crew=(['massey','massey-rod'] as const).map((id,i)=>{
-    const model=car(id),attachment=new Parts()
-    for(const side of [-1,1])attachment.bar(steel,.041,[side*.47,.6,-.46],[side*.82,.25,-2.13])
-    attachment.box(i?red:yellow,[3.24,.81,.18],[0,.43,-2.16],.069,-.21)
-    attachment.finish(model.root,'Tönn')
-    ctx.prepareVehicle?.(model)
-    ctx.root.add(model.root)
-    model.root.visible=false
-    return (dt:number)=>{
-      const range=last.s-play.s
-      model.root.visible=range<190&&range> -44&&play.phase==='drive'
-      if(!model.root.visible)return
-      const side=i?-1:1,at=routeAt(play.route,last.s+9*i+8*smooth(range,0,170))
-      const off=side*(6.48+smooth(range,0,150)*2)
-      settle(model,ground,at.x+Math.cos(at.yaw)*off,at.z+Math.sin(at.yaw)*off,at.yaw+Math.PI+.32*side)
-      model.update(dt,1.7,0,false,false)
-    }
-  })
-  let acknowledged=false
-  const drive=field.update.bind(field)
-  field.update=(dt,input)=>{
-    for(const clear of crew)clear(dt)
-    drive(dt,input)
-    if(!acknowledged&&play.time>=2){acknowledged=true;say('utkall-answer-gummi')}
-  }
-  interlude(unit,()=>play.ready,6,'s09-mid-1',root=>{
-    const rover=car('rover')
-    ctx.prepareVehicle?.(rover)
-    const cast=new Company(['betty'],ground),p=new Parts()
-    root.add(rover.root,cast.root)
-    const spare=pivot(root,'Varadekk')
-    p.add(dark,new T.TorusGeometry(.318,.107,10,28))
-    p.bar(steel,.231,[0,0,-.08],[0,0,.08],20)
-    p.bar(red,.099,[0,0,-.096],[0,0,.096],12)
-    p.finish(spare,'Kolla · fjórða hjól')
-    const cables=pivot(root,'Startkaplar')
-    for(const j of [-1,1]){
-      p.pipe(j<0?red:dark,.031,[[-1.6,1.34+j*.09,0],[-1.17,.14,j*.33],[1,.045,j*.29],[3,.074,j*.21],[4,.81,j*.21]])
-      p.box(yellow,[.16,.066,.12],[4,.81,j*.21])
-    }
-    p.box(0x39455b,[.44,1.04,.75],[4.25,.52,0],.04)
-    p.box(yellow,[.47,.11,.8],[4.25,1.09,0],.017)
-    for(const j of [-1,1])p.bar(steel,.053,[3.98,.81,j*.21],[4.09,.81,j*.21])
-    p.bar(0x60727b,.054,[4.25,1.11,0],[4.25,2.52,0])
-    p.oval(ivory,[.13,.17,.13],[4.25,2.54,0])
-    p.finish(cables,'Rafmagn')
-    const lamp=new Glows(1)
-    lamp.add(0xffefaf,1.54,0,4.25,2.53,.11,.76)
-    cables.add(lamp.mesh)
-    return (t,eye,aim)=>{
-      const existing=ctx.root.getObjectByName('Ljósin · Bettý')
-      const x=existing?.position.x??play.run.x,z=existing?.position.z??play.run.z,y=ground(x,z)
-      const u=smooth(t,.84,4.75)
-      settle(rover,ground,x-3.3,z-.73,Math.PI/2)
-      cables.position.set(x,y,z-.6)
-      spare.position.set(x+.52+u*2.16,y+.42,z+.46)
-      spare.rotation.z=-u*5.13
-      const path=cast.path('betty',{x:x+.34,z:z-.3,yaw:.42})
-      cast.play('betty',t,[{do:'push',t:.37,dur:1.29},{do:'wave',t:4.19,dur:1.3}],{blocking:path})
-      if(existing)existing.visible=false
-      eye.set(x+.99,y+1.24,z+8.58-.84*u)
-      aim.set(x-.63+u*.55,y+1.02,z)
-      return 47
-    }
-  },1.77)
-}
-
 function airlift({ctx,field,say}:BeatContext) {
   if(!ctx||!field||!('drive' in field))return
   const {drive:{run}}=field as ValleyDrive
@@ -361,7 +217,7 @@ function airlift({ctx,field,say}:BeatContext) {
   say('s09-mid-2')
   const update=field.update.bind(field)
   let t=0
-  const rotor=ctx.sceneCue?.('rotor',{gain:.36,pan:.21})
+  const rotor=ctx.sceneCue?.('rotor',{gain:.36,pan:.21,hold:true})
   const end=()=>{
     if(!root.visible)return
     root.visible=false
@@ -399,25 +255,35 @@ function shelter(unit:Unit) {
   const dir=Math.atan2(next.x-gate.x,gate.z-next.z),glow=new Glows(2)
   const company=new Company(['halli','gauja'],ground)
   fires.add(company.root,glow.mesh)
+  const greet:((t:number)=>void)[]=[]
   for(const side of [-1,1]){
     const id=side<0?'halli':'gauja'
     const x=gate.x+side*6.24*Math.cos(dir),z=gate.z+side*6.24*Math.sin(dir),y=ground(x,z)
-    company.play(id,0,[{do:'raise',t:-1,dur:12}],{blocking:company.path(id,{x,z,yaw:-dir})})
+    const blocking=company.path(id,{x,z,yaw:-dir})
+    greet.push(t=>company.play(id,t,[{do:'raise',t:0,dur:2.4}],{blocking}))
+    greet.at(-1)!(-1)
     box.bar(dark,.05,[x,y,z],[x,y+2.31,z])
     glow.add(0xffbb49,2.71,.024,x,y+2.39,z)
   }
   box.finish(fires,'Blys')
   const line=subtitle(ctx,'s09-mid-4',true),dispose=field.dispose.bind(field)
   field.dispose=()=>{line?.remove();dispose()}
-  let speech=0
+  let speech=0,met=-1
   const update=field.update.bind(field)
   field.update=(dt,input)=>{
     if(play.target===1)line?.frame(speech+=dt)
+    // They stand by their torches and raise an arm once, when the sled comes.
+    if((met>=0||Math.hypot(run.x-gate.x,run.z-gate.z)<60)&&met<4) {
+      met=met<0?0:met+dt
+      for(const wave of greet)wave(met)
+    }
     crate.position.set(run.x-1.12*Math.sin(run.yaw),ground(run.x,run.z)+.76+play.altitude,run.z+1.12*Math.cos(run.yaw))
     crate.rotation.y=-run.yaw
     update(dt,input)
   }
-  interlude(unit,()=>true,6,'s09-mid-3',root=>{
+  // After a film of their own only: the flight that brings them here has the
+  // lens, and it would show nothing but the floor of this room from below.
+  if(!ctx.kit?.house.arrive)interlude(unit,()=>true,6,'s09-mid-3',root=>{
     // Use a level cutaway high enough to clear the mountainside at
     // every corner. The host and radio then share the same floor.
     const x=run.x+8,z=run.z-5,y=ground(x,z)+14,play=host(root,()=>y,x,z)
@@ -459,14 +325,17 @@ function shelter(unit:Unit) {
 function loaded(build:(unit:Unit)=>void) {
   return ({ctx,field,say}:BeatContext)=>{if(ctx&&field)build({ctx,field,say})}
 }
+// The opening of the season has told Una's first line. The drive is on, and
+// her second one comes over the radio.
+function pickUp({field,ctx}:BeatContext) {
+  if(field && ctx?.sagaOpening==='s08-open' && 'story' in field)(field as Story).story.enter((field as Story).run,['feed-intro-2'])
+}
 export const beatsA6:SagaUnit={
   events:{'rung-3':'duel'},
   beats:[
-    {mission:'feed',moment:'intro',run:pursuit},
-    {mission:'snowmobile',moment:'intro',run:loaded(challenge)},
+    {mission:'feed',moment:'intro',run:pickUp},
     {mission:'christmas',moment:'intro',run:loaded(missingBulbs)},
     {mission:'bonfire',moment:'intro',run:loaded(threeNotes)},
-    {mission:'plough',moment:'intro',run:loaded(spare)},
     {mission:'sled',moment:'drive',step:18,run:airlift},
     {mission:'sled',moment:'intro',run:loaded(shelter)},
     {mission:'sled',moment:'step',step:1,cue:'s09-mid-4'},

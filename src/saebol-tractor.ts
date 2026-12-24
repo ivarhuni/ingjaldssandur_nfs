@@ -2,6 +2,7 @@ import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { ranged } from './descent-scenery'
 import { paintPlate, plateNames, plateStyle } from './plates'
+import { parkedMassey } from './parked-massey'
 import type { Frame } from './farm-kit'
 
 type V = [number, number, number]
@@ -81,7 +82,8 @@ function surfaces() {
   return map
 }
 
-export function parkedTractor(p: Frame) {
+/** near is the one in the garage, an arm's length from the car. */
+export function parkedTractor(p: Frame, near = false) {
   const height = (x: number, z: number) => {
     const q = p.point(x,0,z)
     return p.kit.height(q.x,q.z)
@@ -95,6 +97,18 @@ export function parkedTractor(p: Frame) {
   const vertical = new T.Vector3(-slopeX,1,-slopeZ).normalize()
   const along = new T.Vector3().crossVectors(across,vertical)
   const basis = new T.Matrix4().makeBasis(across,vertical,along)
+  // With her file at hand the family's own Massey stands here. She drives towards -z, this frame looks towards +z.
+  const massey = parkedMassey(near, (x, z) => height(-x,-z) - base - (-x*slopeX - z*slopeZ))
+  if (massey) {
+    for (const [x,z,w,d] of [[0,0,2.5,4.3],[.99,-1.18,.9,1.2],[-.99,-1.18,.9,1.2],[.84,1.43,.6,.8],[-.84,1.43,.6,.8]]) p.at(x,0,z).shade(w,d,x ? .8 : .54)
+    massey.matrixAutoUpdate = false
+    massey.matrix.makeRotationY(p.yaw).setPosition(p.origin.x,base,p.origin.z).multiply(basis).multiply(new T.Matrix4().makeRotationY(Math.PI))
+    const stand = new T.Group()
+    stand.name = 'Sæból · parked tractor'
+    stand.add(massey)
+    p.kit.add(near ? stand : ranged(stand,190))
+    return
+  }
   const positions: number[] = [], colors: number[] = [], uv: number[] = [], indices: number[] = []
   const tint = new T.Color(), local = new T.Vector3()
   const cos = Math.cos(p.yaw), sin = Math.sin(p.yaw)

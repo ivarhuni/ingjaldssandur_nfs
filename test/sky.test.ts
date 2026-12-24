@@ -33,6 +33,7 @@ test('each sky follows the camera, keeps a matching fog colour and releases its 
     const sky = makeSky(track, light)
     const camera = new T.PerspectiveCamera()
     camera.position.set(1800, 524, 3547)
+    // The northern lights are a part of the sky: nothing is drawn beside it.
     assert.equal(sky.root.children.length, 1)
     const mesh = sky.root.children[0] as T.Mesh<T.BoxGeometry, T.ShaderMaterial>
     const { horizon, lightDirection, time, tile } = mesh.material.uniforms

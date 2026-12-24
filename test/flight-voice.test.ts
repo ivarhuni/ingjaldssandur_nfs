@@ -66,7 +66,7 @@ test('every heli line is in both caption languages, from a known speaker, short 
   }
 })
 
-test('the rescue is told as it is flown: each prompt with its instruction, one voice at a time, never 12 s of silence',()=>{
+test('the rescue is told as it is flown: each prompt with its instruction, one voice at a time, and quiet stretches between',()=>{
   const {said,prompts,outro,play}=bot
   assert.equal(play.phase,'done')
   for(const {time,target} of prompts) {
@@ -80,72 +80,56 @@ test('the rescue is told as it is flown: each prompt with its instruction, one v
     if(heliCues[now.index].kind!=='count')
       assert.ok(now.at>=before.end-.4-1e-9,now.id+' at '+now.at.toFixed(2)+' cuts '+before.id)
     assert.notEqual(now.id,before.id,'twice in a row at '+now.at.toFixed(2))
-    if(now.at<outro)assert.ok(now.at-before.end<=12,'quiet from '+before.end.toFixed(2)+' to '+now.at.toFixed(2))
   }
-  const cheers=said.filter(s=>heliCues[s.index].kind==='cheer')
-  const rotation=heliCues.flatMap((c,i)=>c.when.on==='gate'?[c.id]:[])
-  assert.ok(cheers.length>=rotation.length)
-  cheers.forEach((s,i)=>{
-    assert.equal(s.id,rotation[i%rotation.length])
-    if(i)assert.ok(s.at-cheers[i-1].at>=8,'cheers at '+cheers[i-1].at.toFixed(2)+' and '+s.at.toFixed(2))
-  })
-  // Every must-tier line is heard on the way, and the finisher is in person.
-  const heard=new Set(said.map(s=>s.id))
-  for(const cue of heliCues)
-    if(cue.tier==='M' && !['intro','nudge'].includes(cue.kind) && !['press','auto'].includes(cue.when.on))
-      assert.ok(heard.has(cue.id),cue.id+' is heard')
+  // On every leg of rings somebody holds his tongue for a good while.
+  const pauses=said.slice(1).map((now,i)=>now.at-said[i].end)
+  assert.ok(pauses.filter(gap=>gap>=9).length>=3,'quiet stretches '+pauses.map(gap=>gap.toFixed(1)).join(' '))
+  // Every line is heard once and only once, and the finisher is in person.
+  for(const cue of heliCues)if(cue.kind!=='intro' && cue.kind!=='count')
+    assert.equal(said.filter(s=>s.id===cue.id).length,1,cue.id)
   assert.equal(said.at(-1)!.id,'host-heli-outro-1')
   assert.ok(Math.abs(said.at(-1)!.at-outro-2)<.05)
 })
 
-test('an unanswered prompt is told, nudged at 5 s, told again at 9 s and done together at 12 s',()=>{
+test('an unanswered prompt is told once and done for him after 4 s, without a word of nagging',()=>{
   const {said,prompts,play}=fly(false)
   assert.equal(play.phase,'done')
   assert.equal(prompts.length,7)
-  const at=(id:string,from:number,to:number)=>said.some(s=>s.id===id && s.at>=from-.02 && s.at<=to)
   for(const {time,target} of prompts) {
     const own=heliCues[promptRow(target)].id
-    assert.ok(at(own,time,time+1),own+' at '+time.toFixed(2))
-    assert.ok(at('heli-press-1',time+5,time+5.5),'nudge for '+own)
-    assert.ok(at(own,time+9,time+9.6),own+' again')
-    assert.ok(at('heli-auto',time+12,time+12.6),'together for '+own)
+    assert.equal(said.filter(s=>s.id===own).length,1,own)
+    assert.ok(said.some(s=>s.id===own && s.at>=time-.02 && s.at<=time+1),own+' at '+time.toFixed(2))
   }
-  // The first prompt is exact: the line before it has ended.
-  const first=prompts[0].time
-  const ladder=said.filter(s=>s.at>=first-.02 && s.at<first+12.5).map(s=>[s.id,Math.round(s.at-first)])
-  assert.deepEqual(ladder,[['heli-lamp',0],['heli-press-1',5],['heli-lamp',9],['heli-auto',12]])
+  assert.deepEqual(said.map(s=>s.id).filter((id,i,all)=>all.indexOf(id)!==i),['heli-one','heli-two','heli-three'],'only the counts are heard twice')
 })
 
-test('the winch counts his taps, and the press the director makes has its own line instead',()=>{
-  const counts=bot.said.filter(s=>heliCues[s.index].kind==='count' && s.id!=='heli-countdown').map(s=>s.id)
-  assert.deepEqual(counts,['heli-one','heli-two','heli-three','heli-one','heli-two','heli-three'])
-  const {said}=fly(false)
-  assert.deepEqual(said.filter(s=>heliCues[s.index].kind==='count').map(s=>s.id),
-    ['heli-two','heli-three','heli-two','heli-three'])
+test('nobody cheers, chats or nags: every line of a flight opens a leg, asks for a job, counts a pull or says thank you',()=>{
+  assert.deepEqual([...new Set(heliCues.map(c=>c.kind))].sort(),['beat','count','instruction','intro','outro','prompt'])
+  assert.deepEqual(heliCues.filter(c=>c.kind==='beat').map(c=>c.id),
+    ['heli-liftoff','heli-found-wheel','heli-tractor','heli-found-lamb','heli-reunion'])
 })
 
-test('a pedal let go between jobs brings a friendly reminder after 3 s, alternating, 10 s apart',()=>{
-  // Let go once the first gate is passed and hold off for 40 s.
-  let release=Infinity
+test('the winch counts every pull, his own and the ones the game makes for him',()=>{
+  const counts=['heli-one','heli-two','heli-three','heli-one','heli-two','heli-three']
+  for(const {said} of [bot,fly(false)])
+    assert.deepEqual(said.filter(s=>heliCues[s.index].kind==='count' && s.id!=='heli-countdown').map(s=>s.id),counts)
+})
+
+test('a pedal let go for 12 s brings the line of the leg once more, and never a third time',()=>{
+  // Let go in the first leg for 18 s, twice.
   const hz=60,play=new FlightPlay('heli',ground,false,undefined,memory())
   const voice=new FlightVoice(heliCues,seconds)
-  let time=0
-  for(let i=0;i<hz*120;i++) {
+  let time=0,release=Infinity
+  for(let i=0;i<hz*60;i++) {
     if(play.target>=2 && release===Infinity)release=time
-    const pedal=time>=release && time<release+40?0:1
+    const since=time-release,pedal=since>=0 && since<18 || since>=18.5 && since<36.5?0:1
     play.update(1/hz,{...gas,throttle:pedal,go:i===1})
     voice.step(1/hz,play,pedal)
     time+=1/hz
   }
-  const nudges=voice.said.filter(([,index])=>heliCues[index].kind==='nudge')
-  assert.ok(nudges.length>=3,'reminders: '+nudges.length)
-  assert.ok(nudges[0][0]>=release+3-.05,'first reminder at '+(nudges[0][0]-release).toFixed(2)+' s')
-  nudges.forEach(([at,index],i)=>{
-    assert.ok(at<release+40+.05)
-    if(!i)return
-    assert.notEqual(index,nudges[i-1][1])
-    assert.ok(at-nudges[i-1][0]>=10-1e-9)
-  })
+  const gate=voice.said.filter(([,index])=>index===row('heli-gate')).map(([at])=>at-release)
+  assert.equal(gate.length,2,'told '+gate.map(at=>at.toFixed(1)).join(', '))
+  assert.ok(Math.abs(gate[1]-12)<.1,'once more after '+gate[1].toFixed(2)+' s')
 })
 
 test('the pedal from intro line 1 carries the welcome on; a resume at each job opens with its instruction',()=>{

@@ -1,0 +1,1 @@
+.fs-way { position:absolute; left:calc(50*var(--u)); top:calc(40*var(--u)); width:calc(430*var(--u)); height:calc(150*var(--u)); overflow:visible; filter:drop-shadow(0 calc(3*var(--u)) 0 #061120) }

@@ -10,6 +10,9 @@ const leadIn = .84, halfStroke = .52, travel = 2 * halfStroke + .06, period = 3.
 // only needed for the rain finish of cars with a swept rear window.
 const install = new WeakMap<T.Material, (shader: T.WebGLProgramParametersWithUniforms) => string>()
 export const rearSweep = (mat: T.Material) => install.get(mat)
+const fans = new WeakMap<T.Material, { spindle: T.Vector4, blade: T.Vector4, arc: number }>()
+/** What the arm has swept of this glass, for the dirt it keeps off (src/grime.ts). */
+export const rearFan = (mat: T.Material) => fans.get(mat)
 
 const clearing = /* glsl */`
   vec3 delta = rainPosition - spindle.xyz;
@@ -43,9 +46,11 @@ export function makeRearWiper(shell: T.Group, g: BodyMesh, glass: T.Material, bl
   const tip = Math.min(reach * .987, .5), heel = tip * (estate ? .326 : .24)
   const middle = (heel + tip) / 2
   const time = { value: -leadIn }
+  const spindle = new T.Vector4(...origin, Math.hypot(tip, lift)), blade = new T.Vector4(y, z, Math.hypot(heel, lift), lift)
+  fans.set(glass, { spindle, blade, arc })
   install.set(glass, shader => {
-    shader.uniforms.spindle = { value: new T.Vector4(...origin, Math.hypot(tip, lift)) }
-    shader.uniforms.blade = { value: new T.Vector4(y, z, Math.hypot(heel, lift), lift) }
+    shader.uniforms.spindle = { value: spindle }
+    shader.uniforms.blade = { value: blade }
     shader.uniforms.sweepArc = { value: arc }
     shader.uniforms.wipeTime = time
     shader.fragmentShader = 'uniform vec4 spindle, blade; uniform float sweepArc, wipeTime;\n' +

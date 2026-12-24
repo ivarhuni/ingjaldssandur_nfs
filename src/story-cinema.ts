@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three'
 import type { FieldContext } from './field'
+import { filmFocus, focusNext } from './focus'
 import type { StoryId } from './story-book'
 import type { StoryPlay } from './story-play'
 import type { VehicleModel } from './types'
@@ -25,7 +26,7 @@ const lenses={
 const portrait={opening:.61,reaction:.97,range:3.27,aim:0}
 const snowFlag={opening:.81,reaction:.91,range:4.49,aim:0}
 const rallyFlag={opening:.69,reaction:1,range:3.55,aim:.23}
-// Árelía's second closing line at the rally is about the last page. That
+// Adda Langamma's second closing line at the rally is about the last page. That
 // insert opens on the caption cue, not on the shot clock, so a slow or
 // missing clip, voice off, a skip or a pause can't show it early or late.
 const lastPage:Partial<Record<StoryId,number>>={rally:1}
@@ -39,7 +40,7 @@ const marks:Record<StoryId,readonly [Mark,Mark]>={
   rubbish:[[-1035,-2588,-.97,'high'],[-895,-2559,-.41,'low']],
   feed:[[13,-4,-.38,'wide'],[54,12,-.71,'level']],
   bonfire:[[-628,-766,-.24,'low'],[-692.18,-707.28,.825,'near']],
-  snowmobile:[[60.5,708.5,-1.87,'high'],[60,706,-.16,'low']],
+  snowmobile:[[60.5,708.5,-1.87,'high'],[50,694,-.16,'low']],
   rally:[[108,251,.1,'level'],[-915.5,-2426,-.86,'wide']],
 }
 
@@ -219,6 +220,7 @@ export class StoryCinema {
       const h=ctx.ground(point.x,point.z)
       this.eye.set(view.x,Math.max(ctx.ground(view.x,view.z)+.48,h+height),view.z)
       this.aim.set(point.x,h+focus,point.z)
+      focusNext(filmFocus(this.eye,this.aim,fov))
       ctx.draw(this.eye,this.aim,fov,dt,model)
     } else {
       const close=t>=4.2
@@ -237,6 +239,7 @@ export class StoryCinema {
       const height=close?1.14+.21*(lift-1):lift+(1.18-lift)*u*.54
       this.eye.set(view.x,Math.max(ctx.ground(view.x,view.z)+.49,y+height),view.z)
       this.aim.set(look.x,y+(close?framing.reaction:framing.opening+.08*u),look.z)
+      focusNext(filmFocus(this.eye,this.aim,close?37:43))
       ctx.draw(this.eye,this.aim,close?37:43,dt,model)
     }
     return true

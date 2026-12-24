@@ -4,6 +4,7 @@ import { Soundtrack } from '../src/audio'
 import { Impacts, strikePCM } from '../src/material-audio'
 import type { Race } from '../src/race'
 import type { Car, Track } from '../src/types'
+import { racingTracks, tracks } from '../src/tracks'
 
 // A context that only counts the buffers baked into it.
 const baker=()=>{
@@ -16,11 +17,11 @@ const baker=()=>{
 }
 const settled=()=>new Promise(resolve=>setImmediate(resolve))
 
-test('grid preparation primes the surface, the crowd and item impacts without starting playback',async()=>{
+test('grid preparation primes the surface and item impacts without starting playback',async()=>{
   const audio=new Soundtrack()
   const race={
     racers:[{car:{id:'cx30'}},{car:{id:'massey'}}],
-    track:{id:'brekka'}, items:{enabled:true}
+    track:racingTracks.find(t=>t.id==='brekka'), items:{enabled:true}
   } as Race
   audio.prepareRace(race) // AudioContext still locked.
   const warmed=new Set<unknown>(), {ctx,baked}=baker()
@@ -28,26 +29,30 @@ test('grid preparation primes the surface, the crowd and item impacts without st
     gravelLoop:()=>warmed.add('gravel'),
     ctx,combustion:Promise.resolve(true),
     hits:{prepare:(kind:string)=>warmed.add(kind)},
-    items:{finish:()=>warmed.add('item strips')}
+    items:{finish:()=>warmed.add('item strips')},
+    drive:{finish:()=>warmed.add('machine strips')},
+    toys:{finish:(names:string[])=>{if(names.length)warmed.add('toys of the heath')}},
+    valley:{finish:()=>warmed.add('road strips')}
   }})
   audio.prepareRace(race)
-  for(const sample of ['gravel','cog','hay','tyre','rail','lever','item strips'])
-    assert.ok(warmed.has(sample))
+  for(const sample of ['gravel','cog','hay','tyre','rail','lever','item strips','machine strips','toys of the heath','road strips'])
+    assert.ok(warmed.has(sample),sample)
   await settled()
   assert.equal(baked.length,0,'the audio thread makes the engines of a small field')
   warmed.clear()
-  audio.prepareRace({...race,track:{id:'airport'},items:{enabled:false}} as Race)
-  assert.deepEqual(warmed,new Set())
+  audio.prepareRace({...race,track:tracks.find(t=>t.id==='airport'),items:{enabled:false}} as Race)
+  assert.deepEqual(warmed,new Set(['machine strips','road strips']))
   const full=Array.from({length:8},(_,i)=>({car:{id:i%2?'cx30':'massey'}}))
   audio.prepareRace({...race,racers:full} as Race)
   audio.prepareRace({...race,racers:full} as Race)
-  assert.deepEqual(baked,[2.5],'one loop for the cars without a voice, baked once')
+  await settled()
+  assert.deepEqual(baked,[],'the cars further off than the three nearest are not heard')
 })
 
 test('without an audio thread every engine of the grid is baked while the race loads',async()=>{
   const audio=new Soundtrack(), {ctx,baked}=baker()
-  Object.assign(audio,{studio:{ctx,combustion:Promise.resolve(false),gravelLoop(){},hits:{prepare(){}}}})
-  const race={racers:['cx30','volvo','volvo','lundi'].map(id=>({car:{id}})),track:{id:'airport'},items:{enabled:false}} as unknown as Race
+  Object.assign(audio,{studio:{ctx,combustion:Promise.resolve(false),gravelLoop(){},hits:{prepare(){}},drive:{finish(){}},toys:{finish(){}},valley:{finish(){}}}})
+  const race={racers:['cx30','volvo','volvo','lundi'].map(id=>({car:{id}})),track:tracks.find(t=>t.id==='airport'),items:{enabled:false}} as unknown as Race
   audio.prepareRace(race)
   await settled()
   // Five layers for the player, one loop for each kind of rival.
@@ -64,13 +69,14 @@ test('field preparation primes the surface and a diesel knock without starting p
     gravelLoop:()=>warmed.add('gravel'),
     combustion:Promise.resolve(true),
     hits:{prepare:(kind:string)=>warmed.add(kind)},
-    items:{finish:()=>warmed.add('item strips')}
+    items:{finish:()=>warmed.add('item strips')},
+    drive:{finish:()=>warmed.add('machine strips')}
   }})
   audio.prepareDrive({id:'brekka'} as Track,{id:'massey'} as Car)
-  assert.deepEqual(warmed,new Set(['gravel','panel']))
+  assert.deepEqual(warmed,new Set(['gravel','panel','machine strips']))
   warmed.clear()
   audio.prepareDrive({id:'airport'} as Track,{id:'cx30'} as Car,[{id:'massey'} as Car])
-  assert.deepEqual(warmed,new Set())
+  assert.deepEqual(warmed,new Set(['machine strips']))
 })
 
 test('preparing the first diesel boost caches one unchanged panel sound without playback',()=>{

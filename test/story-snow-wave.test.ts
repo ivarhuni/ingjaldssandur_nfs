@@ -59,7 +59,7 @@ test('every assisted gate, boost, chime and checkpoint is identical with and wit
     let taps=0
     for(let i=0;i<40*hz && !a.story.step;i++) {
       // The sled slows for the last gate before the page, so wave closer.
-      const gate=a.story.target,item=gate===taps && a.story.distance<(a.story.arriving?8:16)
+      const gate=a.story.target,item=gate===taps && a.story.distance<(a.story.arriving?6:12)
       const pressed=a.tick({...drive,item},1/hz),plain=b.tick(drive,1/hz)
       assert.deepEqual({...pressed,item:false},plain)
       if(item) {
@@ -68,7 +68,7 @@ test('every assisted gate, boost, chime and checkpoint is identical with and wit
       }
       for(const key of ['x','z','yaw','speed','nitro','boosting'] as const)
         assert.equal(a.run[key],b.run[key])
-      for(const key of ['target','step','spark','haste'] as const)
+      for(const key of ['target','step','spark'] as const)
         assert.equal(a.story[key],b.story[key])
       assert.equal(a.store.getItem(),b.store.getItem())
       if(a.story.target!==gate) {

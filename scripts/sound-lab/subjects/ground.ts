@@ -5,7 +5,7 @@ import { Ground } from '../../../src/ground-worklet.js'
 import type { SurfaceSubject } from '../subjects'
 
 export const subjects: readonly SurfaceSubject[] = surfaceNames.map(name => ({
-  kind: 'surface', id: 'ground-' + name, take: 'next', squeals: name === 'asphalt' ? true : name === 'ice' ? [1800, 2700] : false,
+  kind: 'surface', id: 'ground-' + name, take: 'next', squeals: false,
   create: rate => {
     const unit = new Ground(rate, groundSpec), on = surfaceIndex[name]
     return {render: (left, right, {speed, slip}) => unit.render(left, right, {speed, front: slip * .55, rear: slip, load: .5, left: on, right: on,

@@ -3,6 +3,7 @@ import { saebolHouse } from './saebol-house'
 import { saebolSouth } from './saebol-south'
 import { saebolWest } from './saebol-west'
 import { homestead } from './farm-houses'
+import { buildingModel, standBarn, standFarm } from './farm-stand'
 import { brekkaDetail, brekkaGreen } from './brekka-detail'
 import type { Frame } from './farm-kit'
 import { icelandicFlag } from './farm-flag'
@@ -229,7 +230,29 @@ function brekkaHouse(p: Frame, w: number, d: number) {
 
 export type Dwelling = 'brekka' | 'hraun' | 'astun' | 'saebol' | 'west' | 'south' | 'vonarland'
 
+// What a modelled house does to the ground: its shade, and at night the light
+// from its windows and porches (x, z, width, depth, strength).
+const pools: Partial<Record<Dwelling, readonly (readonly [number, number, number, number, number])[]>> = {
+  brekka: [[-5.2, 2.3, 5.4, 6.4, .2], [5.2, -1.5, 5.4, 6.4, .2], [1.8, 7.5, 3.4, 4.8, .13], [-1.8, 7.5, 3.4, 4.8, .13], [4.3, 2.1, 4, 5, .1], [-4.3, -4.6, 4, 5, .1]],
+  hraun: [[-7.6, -3.3, 5.4, 6.2, .2], [-1, 9.6, 4.6, 6, .14], [3.4, 9.6, 4.6, 6, .14], [8, 5.2, 4.6, 5, .12], [8, -1.3, 4.6, 5, .1]],
+  astun: [[-6.3, -1.9, 5.2, 6, .2], [-2, 7.8, 4, 5.4, .14], [1.9, 7.8, 4, 5.4, .12], [6.6, 3.7, 4.4, 5, .12], [6.6, -3.5, 4.4, 5, .12]],
+  saebol: [[-6.9, -5.1, 5.2, 6, .2], [10.9, -3.4, 5.6, 10, .2], [-7, 4.6, 4.6, 8, .1]],
+  south: [[-3, 9.3, 5, 6, .15], [3.3, 9.3, 5, 6, .15], [-8.2, .6, 5, 6, .12], [.9, -9, 5, 6, .18], [8, 0, 5, 11, .1]],
+  west: [[8.4, 2.8, 5.2, 6, .2], [8.4, -6.7, 4.4, 5, .1], [-8.4, -2.4, 5.2, 6, .2], [-2.9, 11, 4.4, 5, .12], [4.2, 11, 4.4, 5, .12]],
+  vonarland: [[0, 8.2, 4.6, 6, .2], [-4.6, -.2, 5, 11, .16], [4.6, 2.6, 4, 5, .1]],
+}
+
 export function dwelling(p: Frame, type: Dwelling, w: number, d: number) {
+  if (standFarm(p, type)) {
+    p.shade(w + 3, d + 3)
+    for (const [x, z, wide, deep, strength] of pools[type] ?? []) p.at(x, 0, z).pool(wide, deep, strength)
+    if (type === 'vonarland') {
+      const front = p.at(0, 0, d / 2)
+      hallLetters(front.at(0, 3.25, .105))
+      icelandicFlag(front.at(0, 3.35 + 2.08 + 3.23, .18, Math.PI))
+    }
+    return
+  }
   if (type === 'brekka') return brekkaHouse(p, w, d)
   if (type === 'astun' || type === 'hraun') return homestead(p, type, w, d)
   if (type === 'saebol') return saebolHouse(p,w,d)
@@ -321,6 +344,9 @@ function hallLetters(p: Frame) {
 
 export type Shed = 'oxide' | 'slate'
 export function shed(p: Frame, w: number, d: number, h: number, style: Shed) {
+  const pool = style === 'slate' ? [[.4, d / 2 + 1.4, 3.6, 4, .16]] as const : w < 6 ? [[.8, d / 2 + 1.6, 4.4, 4.6, .18]] as const
+    : w > 18 ? [[-w / 4, d / 2 + 2, 9, 6, .18], [w / 4, d / 2 + 2, 9, 6, .18]] as const : [[-2.4, d / 2 + 2, 7, 6, .2]] as const
+  if (standBarn(p, buildingModel(style, w, d), w, d, ...pool)) return
   const roof = {oxide: 0x984530, slate: 0x374955}[style]
   const wall = style === 'oxide' ? 0xe7d9c3 : 0xe1e1d8
   const rise = Math.min(2.5, w * .24)

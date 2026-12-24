@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { GameInput, StoryGame } from '../src/story-game-kit'
+import { flockGame } from '../src/story-games-flock'
 import { hayGame } from '../src/story-games-hay'
 
 const idle:GameInput={held:false,tap:false,steer:0,motion:true}
@@ -10,13 +11,32 @@ function frame(game:StoryGame,input:Partial<GameInput>={}) {
   return game.note
 }
 
+test('a held pedal plays each drawn page of the farm to its end without one sound of its own',()=>{
+  for(const id of ['sheep','mow','rake','bale','wrap'] as const){
+    const game=id==='sheep'?flockGame(id):hayGame(id)
+    for(let i=0;i<60*40&&game.score<game.total;i++)assert.equal(frame(game,{held:true}),undefined,id)
+    assert.equal(game.score,game.total,id)
+  }
+})
+
 test('a tap takes the ringed tuft unless pointing at a different wisp',()=>{
-  const start=(input:Partial<GameInput>)=>frame(hayGame('rake'),{tap:true,...input})
-  const left=start({steer:-1}),right=start({pointer:{x:840,y:318}})
-  assert.equal(start({steer:1}),left)
-  assert.notEqual(left,right)
-  assert.equal(start({pointer:{x:124,y:218},steer:1}),left)
-  assert.equal(start({pointer:{x:832,y:211},steer:-1}),right)
+  // The wisp that has left its place in the drawing is the one he took.
+  const wisps=[[124,218],[840,318],[129,325],[832,211]]
+  const start=(input:Partial<GameInput>)=>{
+    const game=hayGame('rake')
+    assert.equal(frame(game,{tap:true,...input}),2)
+    for(let i=0;i<9;i++)frame(game)
+    const drawn=new Set<string>()
+    const pen=new Proxy({translate(x:number,y:number){drawn.add(x+','+y)}},
+      {get:(obj,key)=>Reflect.get(obj,key)??(()=>({addColorStop(){}}))})
+    game.draw(pen as unknown as CanvasRenderingContext2D,.2,true)
+    return wisps.findIndex(at=>!drawn.has(at.join()))
+  }
+  assert.equal(start({steer:-1}),0)
+  assert.equal(start({pointer:{x:840,y:318}}),1)
+  assert.equal(start({steer:1}),0)
+  assert.equal(start({pointer:{x:124,y:218},steer:1}),0)
+  assert.equal(start({pointer:{x:832,y:211},steer:-1}),3)
 })
 
 test('a tap on the flowers or baler beat speeds up the first row or roll',()=>{
@@ -44,8 +64,7 @@ test('each isolated wrapper press feeds one course and only the third sends the 
     assert.equal(notes.length,press)
     assert.equal(game.score,Math.floor(press/3))
   }
-  assert.ok(notes[0]<notes[1]&&notes[1]<notes[2])
-  assert.deepEqual(notes.slice(0,3),notes.slice(6))
+  assert.ok(notes.every(n=>n===2),'always the same sound')
 })
 
 test('counting ahead while the first bale is spinning still gives nine turns',()=>{

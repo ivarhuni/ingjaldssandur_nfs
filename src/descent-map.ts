@@ -22,7 +22,7 @@ const span = Math.hypot(last.x - first.x, last.z - first.z)
 // See production/road-624.md for the 5 m samples and the bridge position.
 const waypoints = [
   { d: 1649, name: tr('Switchbacks', 'Beygjuröð'), color: ivory },
-  { d: 3867, name: tr('Hairpin', 'Hárnál'), color: ivory },
+  { d: 3867, name: tr('Hairpin', 'Hárnálarbeygja'), color: ivory },
   { d: bridge, name: tr('Bridge over Áin', 'Áin · brú'), color: cyan },
 ]
 const intervals = Math.ceil(length / 6)

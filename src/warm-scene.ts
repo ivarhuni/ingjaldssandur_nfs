@@ -1,4 +1,5 @@
 import { drawWhole } from './frame-list'
+import { warmLate } from './late-light'
 import * as T from 'three'
 
 // Some Metal drivers compile a pipeline on its first draw, not when Three
@@ -10,7 +11,7 @@ import * as T from 'three'
 // second seat of a split screen, see the state the game set.
 // Mark a node with userData.warm=false to leave its subtree out.
 export function warmScene(scene:T.Scene, draw:()=>void) {
-  return drawWhole(scene, () => warm(scene, draw))
+  return drawWhole(scene, () => warmLate(() => warm(scene, draw)))
 }
 
 function warm(scene:T.Scene, draw:()=>void) {

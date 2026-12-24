@@ -21,7 +21,6 @@ import { chaseView, framing } from '../src/story-chase'
 import { StoryControls } from '../src/story-controls'
 import { storyVoiceClips, voiceParts } from '../src/story-voices'
 import type { Drive } from '../src/types'
-import { WildlifePlay } from '../src/wildlife-play'
 
 const car=cars.find(c=>c.id==='cx30')!,ground=drivingSurface(road624)
 function context():FieldContext {
@@ -297,37 +296,6 @@ test('a brake tap does not skip the opening grid and a deliberate hold does',()=
   field.dispose()
 })
 
-test('the last photograph keeps its light in the saved album and gives way to the puffin',()=>{
-  const ctx=context(),heard:string[]=[],shown:number[]=[]
-  const saved=new Map<string,string>()
-  const play=new WildlifePlay('birds',false,{
-    getItem:key=>saved.get(key)??null,setItem:(key,s)=>saved.set(key,s),removeItem:key=>{saved.delete(key)},
-  })
-  const gradient={addColorStop(){}}
-  const paint=new Proxy({drawImage:(photo:{index:number})=>shown.push(photo.index),createRadialGradient:()=>gradient},
-    {get:(obj,k)=>Reflect.get(obj,k)??(()=>{})})
-  const canvas=(index:number)=>({index,width:240,height:180,style:{},getContext:()=>paint,remove(){},
-    toDataURL:()=>'data:image/jpeg;base64,em9vbQ=='})
-  ctx.hud={querySelectorAll:()=>[0,1,2].map(canvas),ownerDocument:{createElement:()=>canvas(-1)},append(){}} as unknown as HTMLElement
-  ctx.sceneCue=name=>{heard.push(name);return undefined}
-  const field={play,sagaBusy:false,advance(){play.advance()},dispose(){},update(dt:number,input:Drive){play.update(dt,input)}}
-  new SagaBeats().fire({mission:'birds',field,ctx,moment:'intro',step:0,say(){}})
-  field.advance()
-  for(let i=0;i<500&&play.phase==='drive';i++)field.update(.05,{...pedal,item:play.ready})
-  assert.equal(play.phase,'outro')
-  assert.equal(field.sagaBusy,false)
-  assert.equal(play.print(2),'data:image/jpeg;base64,em9vbQ==')
-  assert.deepEqual(heard,['clue'])
-  assert.deepEqual(shown,[2,0])
-})
-
-test('mail smoke follows the aircraft near the hall and clears on the next leg',()=>{
-  const ctx=context(),play={phase:'drive',target:9,x:-642,y:75,z:-776,yaw:Math.PI}
-  const field={play,advance(){},dispose(){},update(_dt:number,_input:Drive){}}
-  new SagaBeats().fire({mission:'plane',field,ctx,moment:'intro',step:0,say(){}})
-  field.update(.05,pedal)
-  assert.equal(ctx.root.children.filter(c=>c.visible&&c.name==='Flugpóstur').length,3)
-  play.target=11
-  for(let i=0;i<54;i++)field.update(.05,pedal)
-  assert.equal(ctx.root.children.filter(c=>c.visible).length,0)
+test('nothing of the story hangs smoke in the sky of the mail flight',()=>{
+  assert.ok(!beatsA3.beats?.some(beat=>beat.mission==='plane'))
 })

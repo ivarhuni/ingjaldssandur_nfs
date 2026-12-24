@@ -1,5 +1,6 @@
 import { activeGraphics } from './graphics'
-import { gridPlates, rivalSteps, seatStyle } from './grid-detail'
+import type { DriverId } from './driver-roster'
+import { gridPlates, rivalPlate, rivalSteps } from './grid-detail'
 import { plateFontReady } from './plates'
 import { stockRivals, type StockRival } from './rival-store'
 import { advance, type Steps } from './steps'
@@ -12,7 +13,7 @@ export class RivalDraft {
   private job?:{preset:string, steps:Steps<StockRival>}
 
   /** Cars in seat order, the drivers first. Call with the graphics of the race in force. True once all wait. */
-  prepare(cars:readonly Car[], mine:string, second:string|undefined, budgetMs:number) {
+  prepare(cars:readonly Car[], mine:string, second:string|undefined, budgetMs:number, crew?:readonly DriverId[]) {
     const preset=JSON.stringify(activeGraphics())
     // A half-built car of another preset is never drawn.
     if(this.job && this.job.preset!==preset) this.job=undefined
@@ -21,8 +22,8 @@ export class RivalDraft {
       const seat=cars.findIndex(({id},i)=>i>=players && !stockRivals.knows(id))
       if(seat<0) return true
       if(!plateFontReady()) return false
-      const plates=gridPlates(cars,mine,second)
-      this.job={preset,steps:rivalSteps(cars[seat],plates[seat],seatStyle(seat))}
+      const plates=gridPlates(cars,mine,second,crew)
+      this.job={preset,steps:rivalSteps(cars[seat],plates[seat],rivalPlate)}
     }
     const step=advance(this.job.steps,budgetMs)
     if(step.done) {

@@ -1,4 +1,5 @@
 import { airstripFrame } from './airstrip'
+import { parcels } from './farm-parcels'
 import { tr } from './i18n'
 import { road624 } from './road-624'
 
@@ -83,6 +84,15 @@ const festival=[
   mark(-142,514,68,'Hraun','streamer'),mark(-236,149,64,'Áin'),
   mark(-245,-228,75,'Brekka'),axis(-678,78),axis(-200,38,'approach'),axis(460,0,'land'),
 ]
+// The houses people live in, and the hall: the frame of the roads, metres.
+const homes=parcels.filter(([type])=>['brekka','astun','saebol','hraun','vonarland'].includes(type))
+  .map(([,lat,lon])=>({x:(lon-road624.lon)*45400,z:(road624.lat-lat)*111500}))
+/** The house a bag or a lamb goes to: the nearest one. */
+export function homeOf({x,z}:Site):Site {
+  const far=(h:Site)=>Math.hypot(h.x-x,h.z-z)
+  return homes.reduce((a,b)=>far(a)<far(b)?a:b)
+}
+
 const routes:Record<FlightId,readonly Mark[]>={heli:rescue,plane:post,haywing:festival}
 
 export function flightRoute(id:FlightId,ground:FlightGround):readonly FlightGoal[] {

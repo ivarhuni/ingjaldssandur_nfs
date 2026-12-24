@@ -12,7 +12,7 @@ export const iAr:Cutscene={
   cast:['car','grid','kolla','brodir','arelia','kristjan','sigurvins','gauja','betty','eyrun','logi','aron','joi'],
   shots:[
     {t0:0,dur:4,in:{black:.8,fade:.6},cam:mirror(0),
-      lines:[{t:1,cue:'s10-open-1',who:'sigurvins',via:'radio',is:'Útvarp Sandur! Þetta ER Neonnóttin!',en:'Radio Sandur! This IS the Neon Night!',hold:2.8}],
+      lines:[{t:1,cue:'s10-open-1',who:'sigurvins',via:'radio',is:'Útvarp Sandur. Þetta er Neonnóttin!',en:'Radio Sandur! This IS the Neon Night!',hold:2.8}],
       cues:[{at:.05,cue:'hiss',until:1.2,gain:.38},{at:.86,cue:'strum',notes:[50,57,62,66]},{at:1.24,cue:'ident',gain:.47}]},
     {t0:4,dur:4.5,cam:mirror(1),
       acts:[{who:'brodir',at:'hall.ladder',t:4,do:'lookUp'},{who:'brodir',at:'hall.ladder',t:5.14,do:'raise',dur:.36},
@@ -29,7 +29,7 @@ export const iAr:Cutscene={
       acts:[{who:'grid',t:15,at:'hall.yard',do:'ignite'},{who:'arelia',at:'hall.arelia',t:17.5,do:'gasp'},
         {who:'eyrun',at:'hall.mother',t:19.58,do:'shades',dur:.88},{who:'logi',at:'hall.grid.lancer',t:18.83,do:'point',dur:1.46},
         {who:'eyrun',at:'hall.mother',t:20.31,do:'wave',dur:1.16}],
-      lines:[{t:17.6,cue:'s10-open-4',who:'arelia',via:'room',is:'Eyrún?! Ætlar mamma ykkar að keppa líka?',en:'Eyrún?! Is your mum racing as well?',hold:2.9}],
+      lines:[{t:17.6,cue:'s10-open-4',who:'arelia',via:'room',is:'Eyrún? Ætlar mamma ykkar að keppa líka?',en:'Eyrún?! Is your mum racing as well?',hold:2.9}],
       cues:[{at:15.07,cue:'start-twice',car:'massey'},{at:15.88,cue:'start',car:'volvo'},{at:16.68,cue:'start',car:'lancer'},
         {at:17.97,cue:'start',car:'cx30'},...hornSignature('eyrun',18.7),{at:21.06,cue:'cloth'}]},
     {t0:21.5,dur:6,cam:{kind:'wide',on:'hall.bale',from:[-.12,1.36,5.24],aim:[.47,1.25,0],fov:50,move:'hold'},
@@ -47,7 +47,7 @@ export const iAr:Cutscene={
     {t0:37,dur:2.5,props:['cabin'],cam:{...mirror(3),on:'car'},
       acts:iFyrra.shots[3].acts!.map(a=>({...a,t:a.t+26})),cues:[{at:37,cue:'door'},{at:38.65,cue:'jacket',gain:.4}]},
     {t0:39.5,dur:4,cam:mirror(6),cues:[{at:39.5,cue:'launch',car:'cx30',until:43.5,gain:.68}],
-      lines:[{t:39.6,cue:'s10-open-7',who:'arelia',via:'radio',is:'Sandur, Sandur, Brekka kallar! Af stað!',en:'Sandur, Sandur, Brekka calling! Off we go!',hold:2.7}]},
+      lines:[{t:39.6,cue:'s10-open-7',who:'arelia',via:'radio',is:'Sandur, Sandur, Brekka kallar. Af stað!',en:'Sandur, Sandur, Brekka calling! Off we go!',hold:2.7}]},
   ]
 }
 export const iArBed:SceneBed={name:'neon',steps:[

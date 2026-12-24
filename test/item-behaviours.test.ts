@@ -6,7 +6,7 @@ import { activeFraction, ItemBehaviours, itemBehaviours, keepShot, spendShot, ty
 import { deckFor, exposedSeat, itemHint as weaponHint, itemName as weaponName, poseFor } from '../src/item-core'
 import { circuitDeck, legacyBehaviours, standIns } from '../src/item-legacy'
 import { mountFor } from '../src/item-mounts'
-import { powerIcon } from '../src/hud-item-art'
+import { drawnIcon as powerIcon } from '../src/hud-item-art'
 import { readPowers, samplePowers, showPowers, validPowers, type PowerFrame } from '../src/network-powers'
 import { itemHint, itemKinds, itemName, practiceItemKinds, rackTime, RaceItems, reelKinds, type ItemKind, type ItemShot } from '../src/race-items'
 import { racingTracks, tracks } from '../src/tracks'
@@ -319,7 +319,7 @@ test('a weapon strike takes its own pose, aggregates pelts and lets a guard soak
     const flip=new RaceItems(brekka,[driver(160),driver(190)])
     ;(flip.shots as ItemShot[]).push(shot('mine.mine',0,190))
     flip.step(dt,go)
-    assert.equal(flip.states[1].reaction?.pose,poseFor('mine','flip',exposedSeat('')))
+    assert.equal(flip.states[1].reaction?.pose,'endOver','on a circuit it is a flight')
     assert.notEqual(poseFor('mine','flip',false),poseFor('bazooka','flip',false))
     // Four pelts are one hit event, and the attacker earns no pass boost.
     const pelts=new RaceItems(brekka,[driver(160),driver(190)])

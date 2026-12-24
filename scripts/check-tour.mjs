@@ -161,7 +161,7 @@ await checkRenderer('tour', async ({ page, action, click, screen, shot, key, pro
   await selected(stops[3][1], true)
   assert.equal(await page.locator('[data-farm]').textContent(), stops[3][2])
   assert.equal(await page.locator('.hud-rival').count(), 11)
-  assert.match(await page.locator('[data-position]').evaluate(el => el.parentElement.textContent), /\/12$/)
+  assert.match(await page.locator('[data-position]').evaluate(el => el.closest('.hud-place').textContent.trim()), /\/12$/)
   await page.keyboard.down('w')
   await page.waitForFunction(() => Number(document.querySelector('[data-speed]')?.textContent) > 35)
   await page.keyboard.up('w')

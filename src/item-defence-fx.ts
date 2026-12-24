@@ -62,7 +62,8 @@ function groundMaterial() {
       varying vec3 vTint;
       void main(){
         // The wall thins upwards in puffs round the ring.
-        float a=vRise<0.?1.:pow(1.-vRise,.6)*(.75+.25*sin(vAngle*24.));
+        // An antialiased edge can carry vRise a little past the rim.
+        float a=vRise<0.?1.:pow(max(0.,1.-vRise),.6)*(.75+.25*sin(vAngle*24.));
         gl_FragColor=vec4(vTint,a*vFade);
         #include <colorspace_fragment>
       }`,
@@ -87,7 +88,7 @@ function shellMaterial() {
       varying vec3 vNormal, vEye, vTint;
       varying float vFill, vFade;
       void main(){
-        float rim=pow(1.-abs(dot(normalize(vNormal),normalize(vEye))),2.2);
+        float rim=pow(max(0.,1.-abs(dot(normalize(vNormal),normalize(vEye)))),2.2);
         gl_FragColor=vec4(vTint,mix(rim,1.,vFill)*vFade);
         #include <colorspace_fragment>
       }`,

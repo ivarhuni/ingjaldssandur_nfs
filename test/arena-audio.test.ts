@@ -178,7 +178,7 @@ test('no private bus, compressor or audio context in arena code', () => {
 test('comic words are in the profile language', () => {
   try {
     setLanguage('is')
-    assert.deepEqual(arenaSounds.map(comicWord), ['KRAKK!', 'BÚMM!', 'KABÚMM!', 'DONG!', 'BOING!', 'BAMM!'])
+    assert.deepEqual(arenaSounds.map(comicWord), ['Brak!', 'Búmm!', 'Kabúmm!', 'Dong!', 'Boing!', 'Bamm!'])
     setLanguage('en')
     assert.deepEqual(arenaSounds.map(comicWord), ['CRACK!', 'BOOM!', 'KABOOM!', 'DONG!', 'BOING!', 'BAM!'])
   } finally { setLanguage('en') }

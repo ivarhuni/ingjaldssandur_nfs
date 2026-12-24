@@ -56,7 +56,7 @@ test('row labels follow the language', () => {
   for (const word of ['Quick race', 'Free Roam', '>Garage<', 'More modes', 'Settings', '3 tracks · 3 laps', 'Aron and Jói Afi']) assert.ok(en.includes(word), word)
   setLanguage('is')
   const is = homeMenu(facts)
-  for (const word of ['Hraðkeppni', 'Frjáls akstur', '>Hlaða<', 'Fleiri leikleiðir', 'Stillingar', 'Aron og Jói Afi', 'Aðalvalmynd']) assert.ok(is.includes(word), word)
+  for (const word of ['Hraðkeppni', 'Frjáls akstur', '>Hlaða<', 'Fleiri leikir', 'Stillingar', 'Aron og Jói Afi', 'Aðalvalmynd']) assert.ok(is.includes(word), word)
 })
 
 test('every control on home is reached from the cup with the direction keys alone', () => {

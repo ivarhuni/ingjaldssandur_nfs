@@ -1,15 +1,16 @@
 import * as T from 'three'
 import { styleTag } from './item-style'
 import { amp, heatColors } from './item-core'
-import type { ItemBlasts } from './item-blasts'
 import type { MountFit } from './item-models'
 import type { ItemEvent, ItemShot } from './race-items'
+import type { SmokeBalls } from './smoke-balls'
 
 // What a hot shot wears, whichever item it is: a glow in the colour of its
 // flames, tongues of the same fire behind it, and at the launch two crescents
-// of tyre smoke that whip from the rear wheels into the muzzle, with the word
-// beside the car. Each item's own show draws its projectile that much larger.
-// Every piece is a pure function of the shot or of the event's age.
+// of tyre smoke that whip from the rear wheels into the muzzle. No words: the
+// fire says it. Each item's own show draws its projectile that much larger.
+// Every piece is a pure function of the shot or of the event's age. On High the
+// tongues are balls of real fire and the crescents real smoke (smoke-balls.ts).
 
 // Soft puffs: lit from above in two bands, gone at the rim, so a row of them
 // runs together into one ribbon.
@@ -42,19 +43,10 @@ const puffMaterial = () => new T.ShaderMaterial({
 const reach:Readonly<Record<string,number>> = {'mine.mine':.8, 'balebomb.bale':1.2}
 export const heatCaps = {glow:24, puffs:420, rings:8} as const
 // Seconds: the smoke reaches the muzzle, the launch is over, the mount has
-// swung back, and one seat may shout again.
-export const heatTime = {whip:.25, launch:.62, recoil:.25, word:1} as const
+// swung back.
+export const heatTime = {whip:.25, launch:.62, recoil:.25} as const
 // The mount swings this many metres against the slide.
 export const recoilReach = .08
-// Where the word rides: out to the side of the car, clear of the road ahead.
-// Half a screen is narrow: there it stands at the tail, under the panels, and
-// behind a tall cab that would hide it.
-export const wordSpot = {x:2.9, y:1.5, z:.5, size:4.4, roof:.5} as const
-export const splitSpot = {x:1.5, y:2.1, z:.8, size:4.4, roof:0} as const
-export const cabSpot = {x:.35, y:2.1, z:2.5, size:4.4, roof:0} as const
-const tallCab = 2
-// The kit's slot ids for words, away from event ids and the shows' own pops.
-const wordBase = -3_000_000
 const smoke = 0xf4efe6, tongues = 7, wisps = 12
 
 // A teardrop along z: a round head at the origin, its tail 3.6 heads back.
@@ -113,7 +105,7 @@ const glowMaterial = () => new T.ShaderMaterial({
 const hash = (n:number) => {const x = Math.sin(n*12.9898)*43758.5453; return x-Math.floor(x)}
 const smooth = (v:number, a:number, b:number) => {const t = Math.min(1,Math.max(0,(v-a)/(b-a))); return t*t*(3-2*t)}
 
-interface Launch {racer:number; age:number; heat:number; id:number; air:boolean; word:boolean; side:number}
+interface Launch {racer:number; age:number; heat:number; id:number; air:boolean; side:number}
 
 export class HeatFx {
   readonly root = new T.Group()
@@ -121,12 +113,8 @@ export class HeatFx {
   private readonly puffs:T.InstancedMesh
   private readonly rings:T.InstancedMesh
   private readonly launches:Launch[] = []
-  // Per host seat: the launch that last earned a word, and when.
-  private readonly words = new Map<number,{id:number, at:number}>()
   private readonly eye = new T.Vector3()
-  private clock = 0
   private time = 0
-  private split = false
   private readonly at = new T.Vector3()
   private readonly forward = new T.Vector3()
   private readonly right = new T.Vector3()
@@ -140,7 +128,7 @@ export class HeatFx {
   private readonly tint = new T.Color()
   private readonly other = new T.Color()
 
-  constructor() {
+  constructor(private readonly smoke?:SmokeBalls) {
     const pool = (name:string, geometry:T.BufferGeometry, material:T.Material, count:number) => {
       const mesh = new T.InstancedMesh(geometry,material,count)
       mesh.name = name
@@ -161,28 +149,21 @@ export class HeatFx {
       new T.MeshBasicMaterial({toneMapped:false,transparent:true,depthWrite:false,blending:T.AdditiveBlending}),heatCaps.rings)
   }
 
-  // Before this view's shots and cars. seatOf maps the view's racers to the
-  // host's, so both halves of a split screen agree on who may shout.
-  begin(events:readonly ItemEvent[], steer:(racer:number)=>number, seatOf:(racer:number)=>number, time:number, eye:T.Vector3, split = false) {
+  // Before this view's shots and cars. (The seats and the split were for the
+  // words; they leave this list once the effects lane's half of the call is in.)
+  begin(events:readonly ItemEvent[], steer:(racer:number)=>number, time:number, eye:T.Vector3) {
     this.glow.count = this.puffs.count = this.rings.count = this.launches.length = 0
     this.eye.copy(eye)
-    this.split = split
     this.time = time
-    if(time < this.clock-.25) this.words.clear()
-    this.clock = Math.max(time,time < this.clock-.25 ? 0 : this.clock)
     for(const e of events) {
       if((e.kind !== 'use' && e.kind !== 'style') || !e.heat) continue
-      const seat = seatOf(e.racer), began = time-e.age
-      let word = this.words.get(seat)
-      if(!word || (e.id > word.id && began-word.at >= heatTime.word)) this.words.set(seat,word = {id:e.id,at:began})
       // A release just after Fire promotes the same burst in place.
       if(e.kind === 'style') {
         const earlier=this.launches.findLast(launch=>launch.racer===e.racer && launch.age-e.age<=.081)
         if(earlier){earlier.heat=e.heat;continue}
       }
       const air=!!((e.tags ?? 0)&styleTag.air)
-      const say=air || !e.tags || !!(e.tags&(styleTag.slide|styleTag.release)) || e.heat>1
-      this.launches.push({racer:e.racer,age:e.age,heat:e.heat,id:e.id,air,word:say && word.id === e.id,side:Math.sign(steer(e.racer)) || 1})
+      this.launches.push({racer:e.racer,age:e.age,heat:e.heat,id:e.id,air,side:Math.sign(steer(e.racer)) || 1})
     }
   }
 
@@ -232,6 +213,10 @@ export class HeatFx {
       const e = from.elements
       this.at.set(e[12],e[13],e[14]).addScaledVector(this.forward,-back)
         .addScaledVector(this.right,Math.cos(a)*r).addScaledVector(this.up,Math.sin(a)*r)
+      if(this.smoke) {
+        this.smoke.fire(this.at.x,this.at.y,this.at.z,size*2.3,.14+.46*u,a,smoke,1.25,heatColors[heat],near)
+        continue
+      }
       this.tint.setHex(0xffffff).lerp(this.other.setHex(heatColors[heat]),Math.min(1,.25+u*2))
       this.put(this.puffs,this.at,this.level,size,size,size,this.tint)
     }
@@ -245,19 +230,13 @@ export class HeatFx {
     this.put(this.rings,this.at,this.turn,2.1,2.1,2.1,this.tint.setHex(0xffffff))
   }
 
-  // This car's launches: smoke from both rear wheels round into the muzzle, a
-  // ring as the shot leaves, and the word at its side.
-  car(racer:number, root:T.Object3D, fit:MountFit, blasts:ItemBlasts, hidden:boolean) {
+  // This car's launches: smoke from both rear wheels round into the muzzle and
+  // a ring as the shot leaves.
+  car(racer:number, root:T.Object3D, fit:MountFit, hidden:boolean) {
     for(const launch of this.launches) {
       const {age,heat,side} = launch
       if(launch.racer !== racer || age >= heatTime.launch) continue
       this.pose.compose(root.position,root.quaternion,root.scale)
-      if(launch.word) {
-        const spot = !this.split ? wordSpot : fit.height > tallCab ? cabSpot : splitSpot
-        const ahead = hidden ? -7 : spot.z
-        this.at.set(-side*spot.x,spot.y+fit.height*spot.roof,ahead).applyMatrix4(this.pose)
-        blasts.shout(wordBase-launch.id,launch.air ? 4 : heat,this.at.x,this.at.y,this.at.z,spot.size*amp(heat),age)
-      }
       if(hidden) continue
       const x1 = 0, y1 = fit.height+.5, z1 = fit.z-.9
       this.level.identity()
@@ -277,7 +256,11 @@ export class HeatFx {
         this.at.applyMatrix4(this.pose)
         const size = (.2+.42*u)*(1-u*u*u)*(1.1-.4*t)*(.7+.65*h)*amp(heat)*smooth(this.eye.distanceTo(this.at),1.5,3.5)
         if(size < .01) continue
-        this.tint.setHex(smoke).lerp(this.other.setHex(heatColors[heat]),smooth(t,.25,1))
+        this.tint.setHex(smoke).lerp(this.other.setHex(heatColors[heat]),smooth(t,.25,1)*(this.smoke ? .55 : 1))
+        if(this.smoke) {
+          this.smoke.puff(this.at.x,this.at.y,this.at.z,size*1.75,16*g,6.283*h+u,.72*smooth(u,0,.12)*(1-u)*Math.min(1,.4+2*t),this.tint.getHex())
+          continue
+        }
         this.put(this.puffs,this.at,this.level,size,size,size,this.tint)
       }
       // A fan of white feathers unfolds from each side of a jump shot.
@@ -289,8 +272,9 @@ export class HeatFx {
           this.put(this.puffs,this.at,this.turn,(1.22-.17*i)*wing,.105*wing,.16*wing,this.tint.setHex(0xffffff))
         }
       }
+      // Where smoke has a volume it leaves the muzzle by itself: no hoop in the air.
       const u = age/.3
-      if(u < 1) {
+      if(u < 1 && !this.smoke) {
         const r = (.35+1.15*Math.sqrt(u))*amp(heat)
         this.at.set(x1,y1,z1-.6-2.2*u).applyMatrix4(this.pose)
         this.tint.setHex(heatColors[heat]).multiplyScalar((1-u)*(1-u))
@@ -314,10 +298,5 @@ export class HeatFx {
       mesh.instanceColor!.needsUpdate = true
     }
     this.root.visible = shown
-  }
-
-  reset() {
-    this.words.clear()
-    this.clock = 0
   }
 }

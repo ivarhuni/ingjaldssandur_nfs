@@ -1,4 +1,5 @@
 import { kWeighting } from './loudness'
+import { drain, type Steps } from './steps'
 
 // A small sound workshop in plain arithmetic: no samples, no recordings and no
 // AudioContext. A sound is worked out once into a strip of numbers, so a test
@@ -305,12 +306,14 @@ export function place(dry:Strip, {low, high, size, early = [], wet, dark}:Place,
 
 /** Loudest 400 ms after ITU-R BS.1770, in LUFS. A sound shorter than that is
  *  measured with silence after it, as a listener gets it. */
-export function momentary(channels:readonly Float32Array[], rate = stripRate) {
+export const momentary = (channels:readonly Float32Array[], rate = stripRate) => drain(momentarySteps(channels, rate))
+function* momentarySteps(channels:readonly Float32Array[], rate:number):Steps<number> {
   const step = Math.round(rate / 10), length = channels[0].length, steps = Math.max(4, Math.ceil(length / step))
   const power = new Float64Array(steps), [s, h] = kWeighting(rate)
   for (const x of channels) {
     let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0
     for (let i = 0; i < length; i++) {
+      if (!(i % 8192)) yield
       const v = x[i], y = s[0] * v + s[1] * x1 + s[2] * x2 - s[3] * y1 - s[4] * y2
       x2 = x1; x1 = v
       const z = h[0] * y + h[1] * y1 + h[2] * y2 - h[3] * z1 - h[4] * z2
@@ -324,12 +327,13 @@ export function momentary(channels:readonly Float32Array[], rate = stripRate) {
 }
 
 /** Sets the loudness of a finished sound. Its highest peak stays under the cap. */
-export function loud(channels:readonly Float32Array[], lufs:number, cap = .9, rate = stripRate) {
+export const loud = (channels:readonly Float32Array[], lufs:number, cap = .9, rate = stripRate) => drain(loudSteps(channels, lufs, cap, rate))
+export function* loudSteps(channels:readonly Float32Array[], lufs:number, cap = .9, rate = stripRate):Steps<number> {
   let peak = 0
-  for (const x of channels) for (const v of x) peak = Math.max(peak, Math.abs(v))
+  for (const x of channels) { for (const v of x) peak = Math.max(peak, Math.abs(v)); yield }
   if (!peak) return 0
-  const gain = Math.min(amp(lufs - momentary(channels, rate)), cap / peak)
-  for (const x of channels) for (let i = 0; i < x.length; i++) x[i] *= gain
+  const gain = Math.min(amp(lufs - (yield* momentarySteps(channels, rate))), cap / peak)
+  for (const x of channels) { for (let i = 0; i < x.length; i++) x[i] *= gain; yield }
   return gain
 }
 

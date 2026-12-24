@@ -45,7 +45,7 @@ test('camera, gearbox, steering help, effects and opponent changes give a visual
   }
   for(const [i,level] of (['rookie','club','pro'] as const).entries())
     assert.ok(settingIndicator('level',{...p,level}).includes('data-count="'+(i+1)+'"'))
-  assert.equal(new Set([0,1,2].map(camera=>settingPicture('camera',{...p,camera}))).size,3)
+  assert.equal(new Set([0,1,2,3].map(camera=>settingPicture('camera',{...p,camera}))).size,4)
   assert.notEqual(settingPicture('gearbox',{...p,manual:false}),settingPicture('gearbox',{...p,manual:true}))
 })
 
@@ -56,7 +56,7 @@ test('every value of a changing row has its own still picture',()=>{
     ['level',[{level:'rookie'},{level:'club'},{level:'pro'}]],
     ['assist',[{assist:false},{assist:true}]],
     ['gearbox',[{manual:false},{manual:true}]],
-    ['camera',[{camera:0},{camera:1},{camera:2}]],
+    ['camera',[{camera:0},{camera:1},{camera:2},{camera:3}]],
     ['split-layout',[{split:'side'},{split:'stack'},{split:'dynamic'}]],
     ['motion',[{motion:false},{motion:true}]],
     ['quality',[{quality:'low'},{quality:'medium'},{quality:'high'}]],
@@ -120,7 +120,7 @@ test('illustrateSettings names the cue and how strongly the car answers, for eve
     ['level',{level:'club'},{cue:'tick',value:.5,answer:.45}],
     ['level',{level:'pro'},{cue:'tick',value:1,answer:.45}],
     ['camera',{camera:0},{cue:'tick',value:0,answer:.45}],
-    ['camera',{camera:2},{cue:'tick',value:1,answer:.45}],
+    ['camera',{camera:3},{cue:'tick',value:1,answer:.45}],
     ['split-layout',{split:'side'},{cue:'tick',value:0,answer:.45}],
     ['split-layout',{split:'stack'},{cue:'tick',value:.5,answer:.45}],
     ['split-layout',{split:'dynamic'},{cue:'tick',value:1,answer:.45}],

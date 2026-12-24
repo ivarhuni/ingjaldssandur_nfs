@@ -15,10 +15,17 @@ function memory() {
   }
 }
 
+/** Plays on until the next one is ready, and returns the seconds it took. */
+function until(play:WildlifePlay,input:Drive,done=()=>play.ready,dt=.05) {
+  let seconds=0
+  while(!done()) {play.update(dt,input);seconds+=dt;assert.ok(seconds<120)}
+  return seconds
+}
+
 for(const kind of ['fishing','birds'] as const) {
-  test(kind+' lets the driver follow or steer and the helper wait as long as needed',()=>{
+  test(kind+' lets the driver follow or steer; a press takes it at once, and never too early',()=>{
     for(const hz of [30,60,120])for(const manual of [false,true]) {
-      const play=new WildlifePlay(kind,false)
+      const play=new WildlifePlay(kind,false,memory())
       const tick=(input:Drive)=>play.update(1/hz,input)
       tick(follow)
       assert.equal(play.phase,'intro')
@@ -26,21 +33,18 @@ for(const kind of ['fishing','birds'] as const) {
       play.advance()
       assert.equal(play.phase,'drive')
       for(let i=0;i<wildlifeCount;i++) {
+        until(play,idle,()=>!play.leaving && play.index===i && play.time>0,1/hz)
         tick({...idle,item:true})
         assert.equal(play.count,i,'An early press never scores')
         play.advance()
         assert.equal(play.phase,'drive','Confirm cannot skip a task')
         let events=0
-        for(let n=0;n<hz*8 && !play.ready;n++) {
+        for(let n=0;n<hz*30 && !play.ready;n++) {
           const delta=play.target-play.aim
           const steer=Math.abs(delta)>.06?Math.sign(delta):0
           if(tick(manual?{...idle,steer}:follow)==='ready')events++
         }
         assert.equal(events,1)
-        const target=play.target
-        for(let n=0;n<hz*12;n++)tick(idle)
-        assert.equal(play.target,target)
-        assert.equal(play.ready,true)
         assert.equal(tick({...idle,item:true}),'caught')
         assert.equal(play.count,i+1)
         for(let n=0;n<hz*2;n++)tick({...follow,item:true})
@@ -52,17 +56,53 @@ for(const kind of ['fishing','birds'] as const) {
       assert.equal(play.phase,'done')
     }
   })
+
+  test(kind+' ends with W held alone, and with no key at all',()=>{
+    for(const input of [follow,idle]) {
+      const play=new WildlifePlay(kind,false,memory())
+      play.advance()
+      const seconds=until(play,input,()=>play.phase==='outro')
+      if(input===follow && kind==='birds')assert.ok(seconds>45 && seconds<62,seconds.toFixed(0)+' s')
+      assert.equal(play.count,wildlifeCount)
+    }
+  })
 }
 
-test('an item held before focus cannot snap a picture or reel in automatically',()=>{
-  for(const kind of ['birds','fishing'] as const) {
-    const play=new WildlifePlay(kind,false)
+test('a second after it stood still the picture is taken by itself, also with the shutter held from before',()=>{
+  for(const kind of ['birds','fishing'] as const)for(const item of [false,true]) {
+    const play=new WildlifePlay(kind,false,memory())
     play.advance()
-    for(let i=0;i<100;i++)play.update(.1,{...follow,item:true})
-    assert.equal(play.ready,true)
+    until(play,{...follow,item})
     assert.equal(play.count,0)
-    play.update(.1,idle)
-    assert.equal(play.update(.1,{...idle,item:true}),'caught')
+    const target=play.target
+    for(let i=0;i<19;i++)assert.equal(play.update(.05,{...idle,item}),undefined)
+    assert.equal(play.target,target)
+    let caught=false
+    for(let i=0;i<3;i++)caught||=play.update(.05,{...idle,item})==='caught'
+    assert.ok(caught)
+  }
+})
+
+test('a bird walks six seconds before anything is asked, and the next one comes in from outside the picture',()=>{
+  const play=new WildlifePlay('birds',false,memory())
+  play.advance()
+  for(let i=0;i<3;i++) {
+    const places=new Set<string>()
+    let last=play.target
+    for(let t=0;t<5.9;t+=.05) {
+      play.update(.05,follow)
+      assert.equal(play.focus,0)
+      assert.ok(Math.abs(play.target-last)<.05,'it never jumps')
+      last=play.target
+      places.add(play.target.toFixed(1))
+    }
+    assert.ok(places.size>=4)
+    if(i===2)break
+    until(play,follow,()=>play.leaving)
+    let out=0
+    while(play.index===i) {out=Math.abs(play.target);play.update(.05,follow)}
+    assert.ok(out>2.4)
+    assert.ok(Math.abs(play.target)>2.4)
   }
 })
 
@@ -72,12 +112,12 @@ test('an interrupted album and a fishing trip resume separately, including a fin
     const play=new WildlifePlay(kind,true,store)
     play.advance()
     for(let i=0;i<wildlifeCount;i++) {
-      for(let n=0;n<70&&!play.ready;n++)play.update(.1,follow)
+      until(play,follow)
       play.update(.1,{...idle,item:true})
       const resumed=new WildlifePlay(kind,true,store)
       assert.equal(resumed.count,i+1)
       assert.equal(resumed.phase,i===wildlifeCount-1?'outro':'drive')
-      for(let n=0;n<21;n++)play.update(.1,idle)
+      until(play,idle,()=>play.phase==='outro'||play.index===i+1)
     }
   }
   assert.equal(new WildlifePlay('birds',false,store).count,0)
@@ -93,8 +133,9 @@ test('missing and damaged wildlife saves cannot block a new trip',()=>{
     const play=new WildlifePlay('fishing',true,{getItem,setItem:denied,removeItem:denied})
     assert.equal(play.phase,'intro')
     play.advance()
-    for(let n=0;n<60;n++)play.update(.1,follow)
-    assert.equal(play.update(.1,{...idle,item:true}),'caught')
+    let caught=false
+    for(let n=0;n<80&&!caught;n++)caught=play.update(.1,follow)==='caught'
+    assert.ok(caught)
   }
 })
 
@@ -123,7 +164,7 @@ test('the first shutter edge always wins, including when the steering changes on
     const play=new WildlifePlay('birds',false,memory())
     play.motion=motion
     play.advance()
-    for(let n=0;n<hz*5&&!play.ready;n++)play.update(1/hz,follow)
+    for(let n=0;n<hz*20&&!play.ready;n++)play.update(1/hz,follow)
     assert.ok(play.ready)
     assert.equal(play.update(1/hz,{...idle,steer:1,item:true}),'caught')
     assert.equal(play.look,0)
@@ -137,28 +178,27 @@ test('only fresh steering after focus poses birds, with no steering or shutter h
   play.motion=false
   play.advance()
   const left={...idle,steer:-1},right={...idle,steer:1}
-  for(let i=0;i<300&&play.focus<.95;i++)play.update(1/60,follow)
+  for(let i=0;i<1200&&play.focus<.995;i++)play.update(1/60,follow)
   assert.equal(play.update(.05,left),'ready')
   play.update(.1,left)
   assert.equal(play.look,0)
-  play.update(.1,idle)
-  play.update(.1,{...idle,steer:.4})
+  play.update(.05,idle)
+  play.update(.05,{...idle,steer:.4})
   assert.equal(play.look,0)
-  play.update(.1,right,()=>true)
-  play.update(.1,right)
+  play.update(.05,right,()=>true)
+  play.update(.05,right)
   assert.equal(play.look,0)
-  play.update(.1,idle)
-  play.update(.1,left)
+  play.update(.05,idle)
+  play.update(.05,left)
   assert.equal(play.look,-1)
-  for(let i=0;i<600;i++)play.update(.1,idle)
+  for(let i=0;i<5;i++)play.update(.05,idle)
   assert.equal(play.look,-1)
-  play.update(.1,right)
+  play.update(.05,right)
   assert.equal(play.look,1)
   assert.equal(play.update(.01,{...left,item:true}),'caught')
   assert.equal(play.look,1)
   assert.equal(new WildlifePlay('birds',true,store).look,0)
-  for(let i=0;i<20;i++)play.update(.1,idle)
-  assert.equal(play.index,1)
+  until(play,idle,()=>play.index===1)
   assert.equal(play.look,0)
 })
 

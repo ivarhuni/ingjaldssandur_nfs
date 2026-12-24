@@ -7,7 +7,7 @@
   },
   "s10-open-1": {
     "speaker": "sigurvins",
-    "text": "Útvarp Sandur! Þetta ER Neonnóttin!",
+    "text": "Útvarp Sandur. Þetta er Neonnóttin!",
     "duration": 2.5128,
     "file": "s10-open-1.mp3"
   },
@@ -25,13 +25,13 @@
   },
   "s10-open-4": {
     "speaker": "arelia",
-    "text": "Eyrún?! Ætlar mamma ykkar að keppa líka?",
+    "text": "Eyrún? Ætlar mamma ykkar að keppa líka?",
     "duration": 2.6695,
     "file": "s10-open-4.mp3"
   },
   "s10-open-7": {
     "speaker": "arelia",
-    "text": "Sandur, Sandur, Brekka kallar! Af stað!",
+    "text": "Sandur, Sandur, Brekka kallar. Af stað!",
     "duration": 2.5053,
     "file": "s10-open-7.mp3"
   },
@@ -61,8 +61,8 @@
   },
   "s10-mid-5": {
     "speaker": "sigurvins",
-    "text": "Brúin logar! Tíunda ljósið!",
-    "duration": 1.8337,
+    "text": "Brúin lýsir! Tíunda ljósið!",
+    "duration": 1.832,
     "file": "s10-mid-5.mp3"
   },
   "s10-end-1": {

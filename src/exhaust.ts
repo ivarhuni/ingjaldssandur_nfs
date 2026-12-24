@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { NitroBurn } from './nitro-burn'
 
 // One envelope per engine. A short pressure peak travels down the pipe on
 // engagement. Residual fuel burns a warmer colour as the charge falls away.
@@ -132,14 +133,14 @@ const fragment = /* glsl */ `
         float strand = sin(t * 10. - age * 1.41 + shape.y * 8. + shape.x * 6.);
         float progress = t + t * (.088 * strand + .067 * sin(wave + shape.y * 6.));
         if (layer < .5) {
-          tint = mix(vec3(.035,.56,1.), vec3(.36,.08,1.), smoothstep(0.,.83,t));
+          tint = mix(vec3(.06,.50,1.), vec3(1.,.42,.08), smoothstep(.22,.72,t));
           alpha *= (.33 + .22 * bright) * edge * (1. - smoothstep(.14,1.,progress));
         } else {
           tint = mix(vec3(.81,.97,1.), vec3(.09,.73,1.), smoothstep(.08,.86,t));
           alpha *= (.39 + .31 * bright) * edge * (1. - smoothstep(.09,1.,progress));
         }
       } else {
-        tint = mix(vec3(.13,.67,1.),vec3(.71,.19,1.),t);
+        tint = mix(vec3(.30,.70,1.),vec3(1.,.50,.12),smoothstep(.10,.55,t));
         alpha *= (.34 + .17 * bright) * (1. - shape.x * shape.x) * (1. - smoothstep(.11,1.,t));
       }
     }
@@ -148,6 +149,19 @@ const fragment = /* glsl */ `
     gl_FragColor = vec4(tint, alpha);
   }
 `
+
+/** The pipes of one engine, for whoever draws better fire than these little cones. */
+export type Pipes = {
+  readonly mesh: T.Mesh, readonly outlets: readonly number[], readonly y: number, readonly z: number, readonly radius: number
+  /** Pressure, surge as it lights, afterfire. */ readonly flow: T.Vector4
+  /** Set above zero in every frame somebody else draws the fire. */ taken: number
+}
+const allPipes = new WeakMap<T.Object3D, Pipes>()
+export function pipesOf(root: T.Object3D) {
+  const found: Pipes[] = []
+  root.traverse(o => { const pipes = allPipes.get(o); if (pipes) found.push(pipes) })
+  return found
+}
 
 export function makeExhaust(parent: T.Group, outlets: readonly number[], y: number, z: number,
                              radius: number, length: number, emission: T.Vector4) {
@@ -175,7 +189,9 @@ export function makeExhaust(parent: T.Group, outlets: readonly number[], y: numb
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('jet', new T.Float32BufferAttribute(jets, 4))
   geometry.setIndex(indices)
-  geometry.boundingSphere = new T.Sphere(new T.Vector3(0, y, z + .72 * length), length + 1)
+  // It grows to a car's length in the same three steps as the big fire of a High race.
+  const longest = Math.max(1, 3.1 / length), burn = new NitroBurn()
+  geometry.boundingSphere = new T.Sphere(new T.Vector3(0, y, z + .72 * length * longest), length * longest + 1)
   const pulse = new ExhaustPulse()
   const drive = new T.Vector4(0, radius, length, 0)
   const material = new T.ShaderMaterial({
@@ -188,18 +204,28 @@ export function makeExhaust(parent: T.Group, outlets: readonly number[], y: numb
   mesh.name = 'Boost exhaust'
   mesh.visible = false
   parent.add(mesh)
+  const pipes: Pipes = { mesh, outlets, y, z, radius, flow: pulse.flow, taken: 0 }
+  allPipes.set(mesh, pipes)
   return (dt: number, speed: number, steer: number, boost: boolean, motion = true) => {
     pulse.update(dt, speed, boost, motion)
-    mesh.visible = pulse.flow.x > .01 || pulse.flow.z > .024
+    if (motion) burn.update(dt, boost)
+    if (dt <= 0 && speed === 0) burn.reset()
+    // A cold grid: what drew the fire of the last race is gone.
+    if (dt <= 0 && speed === 0) pipes.taken = 0
+    const burning = pulse.flow.x > .01 || pulse.flow.z > .024
+    mesh.visible = burning && !pipes.taken
+    if (pipes.taken) pipes.taken--
     // Use the actual nozzle envelope, including the brief warm flame on
     // lift. Never leave light on the road when the exhaust mesh is idle.
     const { x: pressure, y: surge, z: heat } = pulse.flow
-    const flux = mesh.visible ? pressure + .16 * surge + .22 * heat : 0
+    const flux = burning ? pressure + .16 * surge + .22 * heat : 0
     emission.z = flux * (1 - heat)
     emission.w = flux * heat
     if (!mesh.visible) return
     drive.x = pulse.phase
-    drive.z = length * (.71 + .29 * Math.min(Math.abs(speed) / 53, 1))
+    const grown = motion ? Math.min(1, .30 + .70 * burn.heat + .35 * burn.strike ** 2 + .22 * burn.rise ** 2) : 0
+    drive.y = radius * (1 + .85 * grown)
+    drive.z = length * (.71 + .29 * Math.min(Math.abs(speed) / 53, 1)) * (1 + (longest - 1) * grown)
     drive.w = motion ? -.076 * steer : 0
   }
 }

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Stage } from '../../src/stage'
+import { loadStores } from '../../src/stores'
 import { readProfile } from '../../src/profile'
 import { terrainFor } from '../../src/terrain-height'
 import { makeDriver } from './drive'
@@ -12,6 +13,7 @@ const profile=readProfile(null)
 profile.quality='high'
 profile.motion=true
 profile.level='club'
+await loadStores('/public/')
 const stage:any=new Stage(document.querySelector('#scene'),profile)
 const canvas=stage.canvas.domElement,gl=stage.canvas.getContext(),view=stage.view
 const gpu=gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')!.UNMASKED_RENDERER_WEBGL)

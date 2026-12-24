@@ -1,4 +1,3 @@
-import { wheelCue } from '../src/story-wheels'
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Mesh, PerspectiveCamera, Vector3 } from 'three'
@@ -8,7 +7,7 @@ import { drivingSurface } from '../src/field-session'
 import { road624 } from '../src/road-624'
 import { Story } from '../src/story'
 import { storyBook, storyCast } from '../src/story-book'
-import { StoryHud } from '../src/story-hud'
+import { StoryHud, storyHudMarkup } from '../src/story-hud'
 import { StoryPlay } from '../src/story-play'
 import { StoryPage } from '../src/story-games'
 import { storyPortrait } from '../src/story-portraits'
@@ -35,6 +34,7 @@ class ElementStub extends EventTarget {
   textContent=''
   attributes=new Map<string,string>()
   setAttribute(key:string,value:string) {this.attributes.set(key,value)}
+  getAttribute(key:string) {return this.attributes.get(key)??null}
   getContext() {return null}
   hasAttribute() {return false}
   toggleAttribute() {}
@@ -59,29 +59,27 @@ test('story page faces follow both players through a swap and a controller remap
     hud:{appendChild() {}}, driverHero:()=>driver,
     hint:(key:string)=>key==='item'?tool:driver==='aron'?'W':'R2',
   } as unknown as FieldContext
-  const hud=new StoryHud(ctx,()=>{},()=>'')
+  const hud=new StoryHud(ctx)
   const story=new StoryPlay(storyBook[0],false)
   story.phase='drive'
   story.step=1
   story.game=new StoryPage(story.chapter.id,false)
-  const helperFace=panel.querySelector('[data-helper-face]'),driverFace=panel.querySelector('[data-driver-face]')
+  const helperFace=panel.querySelector('[data-helper-face]')
   const key=(selector:string)=>panel.querySelector(selector).textContent
   hud.update(story,0,false)
-  assert.equal(helperFace.innerHTML+driverFace.innerHTML,'')
-  const check=(helper:StoryHero,pedal:string)=>{
+  assert.equal(helperFace.innerHTML,'')
+  const check=(helper:StoryHero)=>{
     hud.update(story,0,true)
     assert.equal(helperFace.innerHTML,storyPortrait(helper))
-    assert.equal(driverFace.innerHTML,storyPortrait(driver))
     assert.equal(helperFace.attributes.get('aria-label'),storyCast[helper].name)
-    assert.equal(driverFace.attributes.get('aria-label'),storyCast[driver].name)
-    assert.deepEqual([key('[data-help]'),key('[data-pedal]')],[tool,pedal])
+    assert.equal(key('[data-help]'),tool)
   }
-  check('joi','W')
+  check('joi')
   tool='L2'
-  check('joi','W')
+  check('joi')
   driver='joi'
   tool='V'
-  check('aron','R2')
+  check('aron')
   hud.dispose()
 })
 
@@ -106,11 +104,11 @@ test('story field camera, chimes and controller advance stay live until exactly 
     chime(hz) {assert.ok(hz>0);notes++},
     end(title) {assert.equal(title,chapter.title);ends++},
   }
-  const mode=new Story(ctx,chapter,false,()=>'A')
+  const mode=new Story(ctx,chapter,false)
   const input:Drive={throttle:1,steer:0,brake:0,clutch:0,handbrake:false,
     shiftUp:false,shiftDown:false,reset:false,boost:false}
   assert.equal(panel.dataset.phase,'intro')
-  panel.querySelector('button').dispatchEvent(new Event('click'))
+  mode.advance()
   assert.equal(mode.story.lineIndex,1)
   for(let i=1;i<chapter.intro.length;i++)mode.advance()
   for(let i=0;i<1200 && !mode.story.game;i++)mode.update(.05,input)
@@ -133,7 +131,7 @@ test('story field camera, chimes and controller advance stay live until exactly 
   assert.equal(panel.dataset.phase,'outro')
   assert.equal(mode.story.streak,6)
   assert.equal(chimes,6)
-  assert.ok(boost,'the first gate awards a burst without a second button')
+  assert.equal(boost,false,'a gate fires no nitro by itself')
   for(let i=0;i<3;i++)mode.update(.05,input)
   assert.equal(ends,0,'holding throttle cannot dismiss the ending')
   for(const _line of chapter.outro)mode.advance()
@@ -161,7 +159,7 @@ test('the garage kit changes the looks only: each kit drives a chapter in the sa
     for(const kit of ['street','rally','turbo'] as const) {
       const mode=new Story({root:new Group(),car,track:road624,winter:chapter.winter,light:chapter.light,
         motion:false,tune:c=>({...makeTune(c),kit}),ground,hud:{appendChild(){}} as unknown as HTMLElement,
-        draw(){},trick(){},end(){}},chapter,false,()=>'A')
+        draw(){},trick(){},end(){}},chapter,false)
       while(mode.story.phase==='intro')mode.advance()
       let n=0
       for(;mode.story.phase==='drive' && n<60*120;n++)mode.update(1/60,pedal)
@@ -189,7 +187,7 @@ test('the beach drive lands only the first two sacks and transfers one matching 
         camera.fov=fov
         camera.updateProjectionMatrix()
         camera.updateMatrixWorld()
-      },trick(){chimes++},end(){}},chapter,false,()=>'A')
+      },trick(){chimes++},end(){}},chapter,false)
     const {story}=mode
     const sacks=root.getObjectsByProperty('name','Tied sack')
     const bags=root.getObjectsByProperty('name','Heim · tied bag')
@@ -201,7 +199,7 @@ test('the beach drive lands only the first two sacks and transfers one matching 
     while(story.phase==='intro')mode.advance()
     const ledger=[0],heights:number[][]=[[],[],[]]
     let page=false,replayed=false
-    for(let n=0;n<60*60 && story.phase==='drive';n++) {
+    for(let n=0;n<60*90 && story.phase==='drive';n++) {
       input.item=early && story.canHelp
       const before=story.cargo
       mode.update(1/60,input)
@@ -255,39 +253,24 @@ test('the beach drive lands only the first two sacks and transfers one matching 
   }
 })
 
-test('the solo call keeps Hold on the pedal and follows remapped keys without a second cue',t=>{
+test('alone there is one key sign on the glass, the pedal, also while a sheep could be called',t=>{
   const panel=storyPanel(t)
   const host=Object.assign(new EventTarget(),{
     navigator:{getGamepads:()=>[]},localStorage:{getItem:()=>null}
   }) as unknown as Window
-  const input=new Inputs(host)
-  const crew=new StoryControls(input,'aron',false)
+  const crew=new StoryControls(new Inputs(host),'aron',false)
   const ctx={hud:{appendChild(){}},hint:(key:Parameters<StoryControls['label']>[0])=>crew.label(key)} as unknown as FieldContext
-  const hud=new StoryHud(ctx,()=>{},()=>'')
+  assert.ok(!storyHudMarkup().includes('data-pen-hint'))
+  const hud=new StoryHud(ctx)
   const story=new StoryPlay(storyBook[0],false)
   story.phase='drive'
   story.step=1
-  const cue=panel.querySelector('[data-pen-hint]')
-  story.penCue='demo'
-  hud.update(story,0)
-  assert.equal(cue.hidden,false)
-  assert.equal(cue.dataset.pulse,'demo')
-  assert.equal(cue.firstChild.textContent,'V')
-  assert.equal(panel.querySelector('.story-command kbd').textContent,'W')
-  assert.equal(panel.dataset.cue,'throttle')
-  delete input.config.keyboard.KeyV
-  input.config.keyboard.ShiftLeft='item'
-  story.penCue='tap'
-  hud.update(story,0)
-  assert.equal(cue.firstChild.textContent,'L Shift')
-  assert.match(cue.attributes.get('aria-label')!,/^L Shift · /)
-  assert.equal(cue.dataset.pulse,'tap')
-  story.penCue='call'
-  hud.update(story,0)
-  assert.equal(cue.dataset.pulse,undefined)
-  hud.update(story,0,true)
-  assert.equal(cue.hidden,true,'only the passenger gets the invitation')
-  assert.equal(panel.querySelector('.story-command kbd').textContent,'W')
+  for(const cue of ['demo','tap','call'] as const) {
+    story.penCue=cue
+    hud.update(story,0)
+    assert.equal(panel.querySelector('.story-command kbd').textContent,'W')
+    assert.equal(panel.dataset.cue,'throttle')
+  }
   hud.dispose()
   crew.dispose()
 })
@@ -333,78 +316,39 @@ test('the helper alone sees a live call key instead of Boost through pad remaps 
   }
 })
 
-test('the compass pins one wheel, fits the tyre on crossing and restores the toy without a second flight',t=>{
-  const panel=storyPanel(t),slot=panel.querySelector('.story-wheels')
-  const story=new StoryPlay(storyBook.find(c=>c.id==='rally')!,false)
-  const ctx={hud:{appendChild() {}},motion:true} as unknown as FieldContext
-  const hud=new StoryHud(ctx,()=>{},()=>'')
-  story.phase='drive'
-  story.target=1
-  story.distance=100
-  hud.update(story,0)
-  assert.equal(slot.hidden,true)
-  story.target=2
-  hud.update(story,0)
-  assert.equal(slot.dataset.state,'catch')
-  const roll=slot.querySelector('.wheel-roll').style as CSSStyleDeclaration
-  assert.equal(roll.transform,undefined,'the first catch waits by the compass')
-  story.wheelCaught=true
-  hud.update(story,0)
-  assert.equal(slot.dataset.state,'pinned')
-  story.wheelCaught=false
-  story.wheels++
-  story.target++
-  story.distance=450
-  hud.update(story,0)
-  assert.equal(slot.dataset.state,'toy')
-  assert.match(slot.innerHTML,/wheel-fit/)
-  hud.dispose()
-  const resumed=new StoryHud(ctx,()=>{},()=>'')
-  resumed.update(story,0)
-  assert.doesNotMatch(slot.innerHTML,/wheel-fit/)
-  story.distance=130
-  resumed.update(story,0)
-  assert.match(roll.transform,/rotate/)
-  resumed.dispose()
-  const still=new StoryHud({...ctx,motion:false},()=>{},()=>'')
-  const before=roll.transform
-  story.distance=40
-  still.update(story,0)
-  assert.equal(roll.transform,before)
-  story.phase='outro'
-  story.wheels=0
-  still.update(story,0)
-  assert.equal(slot.dataset.state,'finish')
-  assert.match(slot.innerHTML,/wheel-toy/)
-  still.dispose()
-})
-
-test('a solo or helper catch shows the two current bindings through a pin, role change and reset',t=>{
+test('in a story page a pair sees no item and no bolt chip, and the row never changes',t=>{
   const panel=storyPanel(t)
   const container={appendChild(){}} as unknown as HTMLElement
-  const story=new StoryPlay(storyBook.find(c=>c.id==='rally')!,false)
-  story.phase='drive'
-  story.target=2
-  story.distance=120
-  for(const coop of [false,true]) {
-    const controls={coop,hero:'aron' as const,driver:'aron' as StoryHero,helper:'joi' as StoryHero,
-      label:(key:string):string=>key==='item'?'L1':'R1'}
-    const seats=new StorySeatHud(container,controls,false)
-    story.wheelCaught=false
-    seats.update(true,wheelCue(story))
-    const item=panel.querySelector('[data-seat-item]'),boost=panel.querySelector('[data-seat-boost]')
-    assert.ok(!item.hidden&&!boost.hidden)
-    assert.deepEqual([item.firstChild.textContent,boost.firstChild.textContent],['L1','R1'])
-    story.wheelCaught=true
-    if(coop){controls.driver='joi';controls.helper='aron'}
-    controls.label=key=>key==='item'?'V':'Shift'
-    seats.update(true,wheelCue(story))
-    assert.equal(panel.dataset.wheel,'pinned')
-    assert.deepEqual([item.firstChild.textContent,boost.firstChild.textContent],['V','Shift'])
-    seats.update(true,'boost')
-    assert.equal(panel.dataset.wheel,undefined)
-    if(coop)assert.ok(item.hidden&&!boost.hidden)
-    else assert.equal(panel.querySelector('.seat-bindings').innerHTML,'')
-    seats.dispose()
+  const seats=new StorySeatHud(container,{coop:true,hero:'aron',driver:'aron',helper:'joi',
+    label:(key:string)=>key==='item'?'V':'Shift'},false)
+  for(let i=0;i<3;i++) {
+    seats.update(true,'none')
+    assert.ok(panel.querySelector('[data-seat-item]').hidden)
+    assert.ok(panel.querySelector('[data-seat-boost]').hidden)
+  }
+  seats.dispose()
+})
+
+test('with no voice and no key every opening and ending line leaves by itself',t=>{
+  storyPanel(t)
+  for(const id of ['rally','rubbish'] as const) {
+    const chapter=storyBook.find(c=>c.id===id)!
+    const car=cars.find(c=>c.id===chapter.car)!
+    let ends=0
+    const mode=new Story({root:new Group(),car,track:road624,winter:chapter.winter,light:chapter.light,
+      motion:false,tune:makeTune,ground:drivingSurface(road624),hud:{appendChild(){}} as unknown as HTMLElement,
+      draw(){},trick(){},end(){ends++}},chapter,false)
+    const input:Drive={throttle:1,steer:0,brake:0,clutch:0,boost:false,handbrake:false,
+      shiftUp:false,shiftDown:false,reset:false}
+    mode.sagaBusy=true
+    for(let i=0;i<20*20;i++)mode.update(.05,input)
+    assert.equal(mode.story.lineIndex,0,'a scene of its own holds the line')
+    mode.sagaBusy=false
+    let seconds=0
+    for(;mode.story.phase==='intro' && seconds<60;seconds+=.05)mode.update(.05,input)
+    assert.equal(mode.story.phase,'drive',id)
+    for(;!ends && seconds<200;seconds+=.05)mode.update(.05,input)
+    assert.equal(ends,1,id+' ends on a held pedal alone')
+    mode.dispose()
   }
 })

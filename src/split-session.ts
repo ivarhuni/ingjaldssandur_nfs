@@ -3,9 +3,11 @@ import type { DriverPair } from './finish-pair'
 import type { Handicap } from './handicap'
 import type { Race } from './race'
 import { Motion } from './replay'
+import type { RaceTape } from './show/tape'
 import type { SplitControls, SplitDrive } from './split-controls'
 import { SplitHud, type SeatHints } from './split-hud'
 import type { SplitChoice } from './split-layout'
+import { RivalCalls } from './rival-calls'
 import { SplitRace } from './split-race'
 import type { Stage } from './stage'
 import type { Drive, Tune } from './types'
@@ -62,11 +64,14 @@ export class SplitClock {
 }
 
 export class SplitSession {
+  /** What both seats press, tick by tick, for the replay. */
+  tape?:RaceTape
   private readonly timer=new SplitClock()
   private readonly grid:SplitRace
   private readonly top:Motion
   private readonly bottom:Motion
   private readonly hud:SplitHud
+  private readonly calls:readonly RivalCalls[]
   private hints:readonly [SeatHints,SeatHints]
 
   constructor(host:HTMLElement,readonly controls:SplitControls,first:Race,tune:Tune,drivers:DriverPair,handicap:Handicap=0,layout:SplitChoice='side') {
@@ -74,6 +79,7 @@ export class SplitSession {
     this.top=new Motion(first,true)
     this.bottom=new Motion(this.second,true)
     this.hud=new SplitHud(host,drivers,undefined,layout)
+    this.calls=first.difficulty==='rookie' ? [] : [new RivalCalls(host,0,true),new RivalCalls(host,1,true)]
     this.hints=this.bindings()
   }
 
@@ -101,6 +107,7 @@ export class SplitSession {
     this.top.beforeTick()
     this.bottom.beforeTick()
     this.grid.step(1/120,a,b)
+    this.tape?.record(a,b)
   }
 
   frame(dt:number,stage:Stage,audio:Soundtrack) {
@@ -108,17 +115,18 @@ export class SplitSession {
       this.timer.clear()
       return false
     }
-    const alpha=this.timer.advance(dt,this.controls.read(),this.tick)
     const {first,second}=this.grid
+    const alpha=this.timer.advance(dt,this.controls.read(),this.tick)
     stage.drawSplit(this.top.view(alpha),this.bottom.view(alpha),dt)
     const [top,bottom]=this.hints
     top.aiming=this.controls.aimingBack(0)
     bottom.aiming=this.controls.aimingBack(1)
     this.hud.update(first,second,top,bottom,stage.splitFrame)
+    for(const call of this.calls) call.update(first,stage.moving,stage.splitFrame?.choice)
     // Keep the two seats and their shared item cursor stable through both finishes.
     audio.update(dt,first,true,undefined,second)
     return this.grid.done
   }
 
-  dispose() {this.hud.dispose()}
+  dispose() {this.hud.dispose();for(const call of this.calls)call.dispose()}
 }

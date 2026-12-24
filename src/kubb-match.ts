@@ -9,17 +9,22 @@ export const kubbTeams = [
 
 // Family rules. Four kubbs leave an open lane either side of the king.
 // Fallen blocks stay down. Each team throws twice before changing ends.
+// The game chooses the block, the leftmost that stands, and nobody loses.
 export const lanes=[-2.16,-.84,.84,2.16]
 export const king=lanes.length
 export const throwsPerTurn=2
 export const baseline=3.65
 export const blockWidth=.36
 export const batonRadius=.085
+/** Where the hand that throws holds the stick, on our side. The neighbours' is the same place seen from theirs. */
+export const hand={x:-.6,y:.95,z:4.58} as const
+/** Seconds the fallen blocks take to stand up again before the next match. */
+export const rising=.6
 export const kubbKey='sandur.kubb.v1'
 type StoragePort=Pick<Storage,'getItem'|'setItem'>
 type KubbSave={round:number,score:number,best:number}
 type KubbPhase='intro'|'drive'|'outro'|'done'
-type Controls=Pick<Drive,'steer'|'throttle'|'item'>
+type Controls=Pick<Drive,'throttle'|'item'>&Partial<Pick<Drive,'steer'>>
 export type Throw = {
   home:boolean, lane:number, x:number, z:number, fromX:number, fromZ:number,
   time:number, age:number, hit:boolean
@@ -62,15 +67,15 @@ export class KubbMatch {
   readonly brekka:boolean[]=lanes.map(()=>true)
   readonly rivals:boolean[]=lanes.map(()=>true)
   shot?:Throw
-  result?:'win'|'loss'
+  result?:'win'
   elapsed=0
   private time=0
   private rivalThrows=0
   private misses=0
-  private attempts=0
-  private steer=0
+  private inRow=0
   private item=false
   private pedal=false
+  private pedals:readonly boolean[]=[]
 
   constructor(resume:boolean,private store=browserStore()) {
     const saved=readKubb(store)
@@ -83,17 +88,21 @@ export class KubbMatch {
   get team(){return kubbTeams[this.round]}
   get targets(){return this.home?this.rivals:this.brekka}
   get complete(){return this.result==='win' && this.round===kubbTeams.length-1}
-  get ready(){return this.phase==='drive' && this.home && !this.shot}
+  get ready(){return this.phase==='drive' && this.home && !this.shot && this.time>=0}
+  /** The blocks are up again and a stick is there to throw. */
+  get armed(){return this.time>=-.3}
   get targetX(){return lanes[this.lane]??0}
   get targetZ(){return this.lane===king?0:this.home?-baseline:baseline}
   get tolerance(){return blockWidth/2+batonRadius+(this.lane===king?.05:0)}
   get offset() {
     if(this.shot)return this.shot.x-this.targetX
-    // Progressively longer clear windows after a miss. Keep the opening
-    // shot of a turn square so a child can just tap along with the cue.
+    // After two misses in a row the arc stands still until the block falls.
+    if(this.inRow>=2)return 0
+    // Longer clear windows after a miss. The opening shot of a turn is
+    // square, so a child can just tap along.
     const drift=this.lane===king?.39:.4
-    const ease=Math.max(.45,1-this.misses*.14-this.attempts*.22)
-    return drift*ease*Math.sin(this.time*(1.65+this.round*.32))
+    const ease=Math.max(.45,1-this.misses*.14)
+    return drift*ease*Math.sin(Math.max(0,this.time)*(1.65+this.round*.32))
   }
   get onTarget(){return Math.abs(this.offset)<=this.tolerance}
   private save(round:number) {
@@ -120,32 +129,31 @@ export class KubbMatch {
       return
     }
     if(this.phase==='done')return
-    if(this.result==='win') {this.round++;this.attempts=0}
-    if(this.result==='loss')this.attempts++
+    const again=this.result==='win'
+    if(again)this.round++
     this.result=undefined
     this.phase='drive'
     this.brekka.fill(true)
     this.rivals.fill(true)
-    this.rivalThrows=this.misses=0
+    this.rivalThrows=this.misses=this.inRow=0
     this.home=true
     this.left=throwsPerTurn
     this.aim()
+    if(again)this.time=-rising
     this.save(this.round)
   }
   private throw(offset:number) {
     const {targetX,targetZ,lane,home}=this
-    this.shot={home,lane,x:targetX+offset,z:targetZ,fromX:targetX*.78,fromZ:home?4.13:-4.13,
+    this.shot={home,lane,x:targetX+offset,z:targetZ,fromX:home?hand.x:-hand.x,fromZ:home?hand.z:-hand.z,
       time:lane===king?.62:.82,age:0,hit:Math.abs(offset)<=this.tolerance}
   }
   private finishThrow(shot:Throw) {
     if(shot.hit && shot.lane===king) {
-      this.result=shot.home?'win':'loss'
+      this.result='win'
       this.phase='outro'
-      if(shot.home) {
-        this.score+=basePoints+Math.max(0,50-10*this.misses)
-        if(this.complete)this.best=Math.max(this.best,this.score)
-        this.save(this.complete?0:this.round+1)
-      }
+      this.score+=basePoints+Math.max(0,50-10*this.misses)
+      if(this.complete)this.best=Math.max(this.best,this.score)
+      this.save(this.complete?0:this.round+1)
       return
     }
     if(--this.left===0) {
@@ -154,39 +162,46 @@ export class KubbMatch {
     }
     this.aim()
   }
-  update(dt:number,input:Controls) {
+  /** A film has the lens. A key that goes down meanwhile is not a throw when it is over. */
+  rest() {
+    this.pedal=this.item=true
+    this.pedals=[true,true]
+  }
+  /** pedals: each seat's own, when two play. */
+  update(dt:number,input:Controls,pedals?:readonly boolean[]) {
     this.elapsed+=dt
     const pedal=input.throttle>.32, item=!!input.item
-    const press=(pedal&&!this.pedal)||(item&&!this.item)
+    const press=(pedal&&!this.pedal)||(item&&!this.item)||!!pedals?.some((down,i)=>down&&!this.pedals[i])
     this.item=item
     this.pedal=pedal
-    const steer=Math.abs(input.steer)>.52?Math.sign(input.steer):0
-    const move=steer!==this.steer?steer:0
-    this.steer=steer
+    if(pedals)this.pedals=[...pedals]
     if(this.phase!=='drive')return
     if(this.shot) {
       const shot=this.shot, age=shot.age
       shot.age+=dt
       if(age<shot.time && shot.age>=shot.time) {
         if(shot.hit && shot.lane!==king)this.targets[shot.lane]=false
-        if(shot.home && !shot.hit)this.misses++
+        if(shot.home) {
+          if(shot.hit)this.inRow=0
+          else {this.misses++;this.inRow++}
+        }
       }
       if(shot.age>=shot.time+.62)this.finishThrow(shot)
       return
     }
 
     if(this.home) {
-      if(move && this.lane!==king) {
-        do {this.lane=(this.lane+move+lanes.length)%lanes.length} while(!this.targets[this.lane])
-        this.time=0
+      if(this.ready) {
+        // A held pedal lets go when the arc is on the block, and so does
+        // the game when nobody has thrown for twenty seconds.
+        if(press || this.onTarget && (pedal ? this.time>=.8 : this.time>=20))this.throw(this.offset)
       }
-      if(press)this.throw(this.offset)
     } else if(this.time>.48) {
-      // Neighbours have distinct rhythms. Each can win if given enough
-      // turns, and each gives a new player a chance to catch up.
+      // Neighbours have distinct rhythms and knock blocks over, but the
+      // king never falls to them: nobody loses.
       const n=++this.rivalThrows
-      const miss=(this.round===0?n%2===1:this.round===1?n%3===2:n%5===3) ||
-        (this.attempts>0 && n%3===0)
+      const miss=this.lane===king ||
+        (this.round===0?n%2===1:this.round===1?n%3===2:n%5===3)
       this.throw((n%2?1:-1)*(miss?.47:.09))
     }
     this.time+=dt

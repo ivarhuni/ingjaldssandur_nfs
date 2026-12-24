@@ -1,9 +1,12 @@
+import { cars } from './cars'
 import { fastNormals } from './fast-normals'
+import { FordSplash } from './ford-splash'
 import * as T from 'three'
+import { activeGraphics } from './graphics'
 import type { ValleySky } from './galvanized'
 import { particleDetail } from './particle-detail'
 import { localGridSize } from './race'
-import { fordLip as lip, fordShore as shore, shoreReach, shoreShader } from './race-ford-depth'
+import { fordDepth, fordLip as lip, fordShore as shore, shoreReach, shoreShader } from './race-ford-depth'
 import { raceStunts } from './race-stunts'
 import type { SceneState } from './replay'
 import { skyDirection, type SkyLight } from './sky'
@@ -182,10 +185,20 @@ const currentFragment = /* glsl */ `
   }
 `
 
+// A drop peels off the rising sheet. Solve the return time once when
+// building the template, within the same horizon used to cull the wake.
+const gravity = 9.81, liftSpeed = .9, maxFlight = .61
+const maxHeight = maxFlight*(.5*gravity*maxFlight - liftSpeed)
+// Each split camera puts its own player first. Keep the spray attached
+// to the car across the seam, including a change to the shared camera.
+const phaseByCar = new Map(cars.map((car,i) => [car.id,i]))
+const gradeSpan = 12
+
 // One instanced draw for the field. The template contains paired front
 // and rear sheets, diverging foam trails and the seeds of individual drops.
 // No per-frame particle allocations and no trail history to bridge a reset.
-function wakeShape() {
+// High throws its drops one by one (ford-splash.ts) and leaves these out.
+function wakeShape(drops: boolean) {
   const g = new T.InstancedBufferGeometry()
   const p: number[] = [], seeds: number[] = [], indices: number[] = []
   const quad = (i: number, stride: number) => indices.push(i,i+1,i+stride,i+stride,i+1,i+stride+1)
@@ -202,12 +215,14 @@ function wakeShape() {
         seeds.push(-1,0,0,0)
       }
     }
-    for (let i = 0; i < 194*density; ++i) {
-      const phase = random(), speed = random(), lift = random(), size = random()
+    for (let i = 0; drops && i < 194*density; ++i) {
+      const phase = random(), size = random(), lift = random()
+      const height = .05 + (maxHeight-.05)*lift*lift
+      const flight = (liftSpeed+Math.sqrt(liftSpeed*liftSpeed+2*gravity*height))/gravity
       quad(p.length/3,2)
       for (let j = 0; j < 4; ++j) {
         p.push(j%2, j>>1, side*(i%2+1))
-        seeds.push(phase,speed,lift,size)
+        seeds.push(phase,size,height,flight)
       }
     }
   }
@@ -250,9 +265,13 @@ const sprayVertex = /* glsl */ `
     #ifdef BREAKERS
       float since = (wash.x + along - shore(wash.z+x))/speed;
     #endif
-    float time = seconds + origin.w + side*1.7;
+    // The nearest integer is the car's phase. The fraction is the
+    // road's departure in metres from its tangent behind the car.
+    float phase = floor(origin.w+.5);
+    float time = seconds + 1.734*phase + side*1.7;
     float run, rise, spread, age, opacity;
     float light = 1.;
+    vec2 velocity = vec2(0.);
     vec2 q = 2.*position.xy - 1.;
     if (reflection) {
       // A soft reflection beneath the chassis also seats each wheel in
@@ -271,52 +290,53 @@ const sprayVertex = /* glsl */ `
       opacity = smoothstep(0.,.12,v)*(1.-smoothstep(.5,1.,v));
       light = .71;
     } else if (bead) {
-      // A new bead starts on the tyre. Drag slows its horizontal travel
-      // and gravity folds the high, bright grains back over the water.
-      float f = fract(time*(1.63 + .57*droplet.y) + droplet.x);
-      age = f*(.29 + .32*droplet.y);
+      // Shed from the crest, then turn with the arc. Heavy beads stay
+      // close to the wheel while the finer spray fans out and falls behind.
+      float size = droplet.y, height = droplet.z, life = droplet.w;
+      float f = fract(time/life + droplet.x);
+      age = f*life;
+      float drag = 3.1 - 2.25*size;
+      float retained = exp(-drag*age);
+      float drift = (1.-retained)/drag;
+      float outward = 8.45 - 5.4*size;
+      float crest = smoothstep(.24,.6,life);
+      float fan = (front ? 1. : .84)*power;
       #ifdef BREAKERS
-        // A handful of the existing drops burst from the entry bank.
-        // Vary the launch depth; rejoin the steady spray only after fading.
-        bool breaker = front && motion>.5 && droplet.x<.32;
-        if (breaker && since<.32) {
-          age = max(0.,since-(.77+3.9*droplet.x)/speed);
-          f = age/.26;
-        }
+        // The drops launched on entry carry the bank strike all the
+        // way down, without a second clock or a mid-flight phase change.
+        float burst = front ? 1.-smoothstep(.045,.16,abs(since-age-.09)) : 0.;
+        outward *= 1.+.36*burst;
+        light += .55*burst;
       #endif
-      float drag = (1. - exp(-3.8*age))/3.8;
-      spread = power*(.16 + (6. + 10.*droplet.y)*drag);
-      run = speed*max(0.,age - (.57 + .41*droplet.y)*drag);
-      rise = (2.2 + 7.4*droplet.z)*power*age - 4.905*age*age;
-      opacity = motion*(1.-smoothstep(.52,1.,f))*smoothstep(.0,.13,rise);
-      #ifdef BREAKERS
-        if (breaker && since<.32) {
-          spread *= 1.25;
-          rise *= 1.24;
-          opacity *= 1.52*(1.-smoothstep(.23,.32,since));
-        } else if (breaker) {
-          opacity *= smoothstep(.32,.42,since);
-        }
-      #endif
-      light = .89 + 1.61*droplet.z;
+      run = .1 + 1.35*crest + speed*(age - (.67+.31*size)*drift);
+      spread = (.14 + 1.65*crest + outward*drift)*fan;
+      rise = fan*(height + age*(${liftSpeed} - ${.5*gravity}*age));
+      velocity = vec2(side*outward*retained,${liftSpeed} - ${gravity}*age);
+      opacity = motion*smoothstep(0.,.085,f)*(1.-smoothstep(.92,1.,f));
+      light += .73*crest + .46*smoothstep(.81,.94,f);
     } else if (trail) {
-      // Two foamy, low V arms recede from the rear contact patches.
-      run = v*(2.6 + 10.*power);
+      // The V widens and flattens. The eddies move with the stream
+      // rather than sliding over the surface at the speed of the car.
+      run = v*(2.6 + 11.4*power);
       age = run/max(3.,speed);
-      spread = (.17 + .16*run + q.x*(.48 + .083*run) + .075*sin(28.*v-11.*time))*power;
-      rise = .032 + .13*power*(1.-v)*(1.-q.x*q.x);
-      opacity = .91*(1.-smoothstep(.13,1.,v));
+      float roll = sin(2.05*(wash.x-run)-2.*time);
+      // Churn around the contact patch before the two trails diverge.
+      float fork = smoothstep(0.,2.9,run);
+      spread = (.15*run*fork + q.x*(.52 + .083*run) + .09*roll)*power;
+      rise = .018 + (.14 + .10*(1.-fork))*power*(1.-v)*(1.-q.x*q.x);
+      opacity = .94*(1.-smoothstep(.13,1.,v));
     } else {
       // The foot is tight to the tyre. A broader curling lip pulls away
       // behind it and breaks into individual strands at the crest.
       float t = .27*power + .73;
       float bow = sqrt(max(0.,v*(1.-v)));
-      float curl = sin(19.*v - 9.*time + u) + .44*sin(46.*v - 17.*time);
+      float wave = 11.*v - 6.*time + part*2.47;
+      float curl = sin(wave + u) + .34*sin(2.17*wave - u);
       float fan = (front ? 1. : .84)*power;
       run = (v*(front ? 4.45 : 5.8) - .95)*t;
       age = max(0.,run)/max(3.,speed);
-      spread = (.07 + 1.21*v + sqrt(u)*(2.83*bow + .13*curl))*fan;
-      rise = .021 + fan*bow*(.045 + u*(.62+.38*u)*(3.26 - .48*v + .61*curl));
+      spread = (.07 + 1.21*v + sqrt(u)*(3.32*bow + .08*curl) - .21*u*u*u*bow)*fan;
+      rise = .021 + fan*bow*(.045 + u*(.86+.14*u)*(4.02 - .57*v + .51*curl));
       opacity = (1. - smoothstep(.42,1.,v))*smoothstep(0.,.11,v);
       light = .6 + .56*u;
     }
@@ -326,8 +346,9 @@ const sprayVertex = /* glsl */ `
     float travel = age*speed;
     float lane = wash.z + x - wheel.w*travel;
     float launch = along - travel - shore(lane);
-    float wet = smoothstep(0.,${lip.toFixed(1)},min(wash.x+launch,wash.y-launch))
-              * smoothstep(0.,.74,bankWidth-abs(lane));
+    float bank = smoothstep(0.,.74,bankWidth-abs(lane));
+    float wet = smoothstep(0.,${lip.toFixed(1)},min(wash.x+launch,wash.y-launch))*bank;
+    float coverage = wet;
     #ifdef BREAKERS
       if (front && !bead) {
         // Time the rolling lip in seconds so even the fastest car gets
@@ -339,30 +360,46 @@ const sprayVertex = /* glsl */ `
         spread += .37*crest;
       }
     #endif
-    if (trail) opacity *= 1. - min(.72,1.7*abs(wheel.w))*v*v;
+    if (trail) {
+      // Leave two short, dark wet tracks across the dry exit gravel.
+      // Only the original water depth can support a raised foam ridge.
+      coverage = max(wet,bank*smoothstep(-4.5*power,.5,wash.y-launch)
+                       *smoothstep(0.,${lip.toFixed(1)},wash.x+launch));
+      opacity *= 1. - min(.72,1.7*abs(wheel.w))*v*v;
+    }
     along -= run;
-    x += side*spread*sqrt(wet) - wheel.w*run + .5*ahead.w*along*along;
+    x += side*spread*sqrt(coverage) - wheel.w*run;
+    float surface = wet*${depth.toFixed(2)};
+    if (bead) {
+      // A drop can clear the bank. Land on the receiving surface there.
+      float at = along-shore(wash.z+x);
+      surface = ${depth.toFixed(2)}*smoothstep(0.,${lip.toFixed(1)},min(wash.x+at,wash.y-at))
+              * smoothstep(0.,1.75,bankWidth-abs(wash.z+x));
+    }
+    x += .5*ahead.w*along*along;
     vec3 right = normalize(vec3(-ahead.z,0.,ahead.x));
     vec3 point = origin.xyz + ahead.xyz*along + right*x;
-    point.y += wet*(${depth.toFixed(2)} + rise);
+    float sag = (origin.w-phase)*along*along/${gradeSpan*gradeSpan}.;
+    point.y += sag + surface + wet*rise + (trail ? .018*(1.-wet) : 0.);
     vec4 camera = modelViewMatrix * vec4(point,1.);
     if (bead) {
-      float size = (.009 + .028*droplet.w*droplet.w)*grainScale;
-      vec2 axis = normalize(vec2(side*(1.+droplet.y),.69 + droplet.z - 4.*age));
-      camera.xy += size*(q.x*vec2(axis.y,-axis.x) + q.y*axis*(1.49 + 1.63*droplet.y));
+      float radius = (.009 + .027*droplet.y*droplet.y)*grainScale;
+      vec2 axis = normalize(velocity);
+      camera.xy += radius*(q.x*vec2(axis.y,-axis.x) + q.y*axis*(1. + .29*length(velocity)));
     }
     opacity *= smoothstep(.63,2.46,-camera.z) * (1.-smoothstep(69.,108.,-camera.z));
     if (!bead && part<2.5) opacity *= smoothstep(.11,.74,wet);
-    curtain = part < 2.5 ? 1. : 0.;
-    spray = vec4(q,opacity*wet*sqrt(power),reflection ? 0. : bead ? -light : light);
-    grainUV = vec2(.41*u - .24*time,.97*v - .83*time) + .27*part;
+    curtain = trail ? -1.-wet : part < 2.5 ? 1. : 0.;
+    spray = vec4(q,opacity*coverage*sqrt(power),reflection ? 0. : bead ? -light : light);
+    grainUV = trail ? vec2(.42*u+.37*phase,.145*(wash.x+along)-.09*time)
+                    : vec2(.41*u - .24*time,.97*v - .83*time) + .27*part;
     gl_Position = projectionMatrix * camera;
   }
 `
 
 const sprayFragment = /* glsl */ `
   uniform sampler2D grain;
-  uniform vec3 froth;
+  uniform vec3 froth, bed;
   varying vec4 spray;
   varying vec2 grainUV;
   varying float curtain;
@@ -380,7 +417,9 @@ const sprayFragment = /* glsl */ `
       alpha *= shadow + lamp*(.37+dirt.g);
       light = 1.;
     } else if (spray.w < 0.) {
-      alpha *= 1. - smoothstep(.02,.88,dot(spray.xy,spray.xy));
+      float r2 = dot(spray.xy,spray.xy);
+      colour = mix(froth,vec3(1.),.38*(1.-smoothstep(.07,.5,r2)));
+      alpha *= 1. - smoothstep(.04,.96,r2);
     } else {
       float eddy = texture2D(grain,grainUV).r - .5;
       vec4 bubbles = texture2D(grain,grainUV*vec2(2.9,2.1) + .13*eddy);
@@ -389,7 +428,28 @@ const sprayFragment = /* glsl */ `
       // wake can end on a ruler-straight edge whenever a crest passes it.
       float border = abs(spray.x);
       float contour = border + (1.-border)*(.58*(bubbles.r-.5) - 1.18*eddy);
-      if (curtain > .5 && spray.x < 0.) contour *= .46;
+      if (curtain > .5) {
+        // Dark translucent root, a rolling white lip and holes in the
+        // last thin membrane. Leave the centre of the chase view clear.
+        // Blend the inner foot into the water too. The sheet has a
+        // finite inside edge which otherwise outlines a dark trapezoid.
+        contour *= mix(.46,1.,smoothstep(-.33,.17,spray.x));
+        alpha *= smoothstep(-1.,-.65,spray.x);
+        float crest = spray.x-.72*eddy;
+        float lip = smoothstep(-.29,.39,crest);
+        float breaker = 1.-smoothstep(.06,.33,abs(.47-crest));
+        colour = mix(bed,froth,.28+.72*lip);
+        light += lip*(.42+.5*lace) + .39*breaker;
+        alpha *= (1.+.42*breaker)*(1.-.71*smoothstep(.25,.94,crest)
+          *(1.-smoothstep(.28,.63,bubbles.g+.5*eddy)));
+      } else if (curtain < -.5) {
+        float ridge = 1.-smoothstep(.07,.53,abs(spray.x-.06-.68*eddy));
+        float churn = 1.-smoothstep(-.94,-.61,spray.y);
+        float foam = (-curtain-1.)*mix(.26*lace+ridge*(.43+.31*lace),
+                                       .42+.32*lace+.26*ridge,churn);
+        colour = mix(.26*bed,froth,foam);
+        light += 1.07*foam;
+      }
       alpha *= (1. - smoothstep(.41,.94,contour))*(.48 + .55*lace + .30*eddy);
       light *= .60 + .46*lace + .46*eddy;
     }
@@ -425,7 +485,9 @@ export function makeFords(track: Track, light: SkyLight, winter = false, valley?
     lod.addLevel(new T.Object3D(),315)
     root.add(lod)
   }
-  const {g,origin,ahead,wheel,wash} = wakeShape()
+  const splash = activeGraphics().shader === 'high' ? new FordSplash(seconds,froth,light === 'day' ? 1 : light === 'sunset' ? .9 : light === 'rain' ? .6 : .22) : undefined
+  if (splash) root.add(splash.root)
+  const {g,origin,ahead,wheel,wash} = wakeShape(!splash)
   const half = track.width*.5+1.8
   // Conservative culling, including a yawed axle and either edge of the
   // meandering shore. Testing the centre here would cut off the first fan.
@@ -441,13 +503,38 @@ export function makeFords(track: Track, light: SkyLight, winter = false, valley?
   wake.renderOrder = 2
   wake.visible = false
   root.add(wake)
-  const frame = makeTrackFrame()
+  const frame = makeTrackFrame(), behind = makeTrackFrame(), spot = new T.Vector3()
   function reset() {
     g.instanceCount = seconds.value = 0
     wake.visible = false
+    splash?.reset()
+  }
+  // Every wheel that is in the water throws its own, whoever is watching.
+  function wet(dt: number, race: SceneState) {
+    for (const r of race.racers) {
+      if (race.countdown > 0 || (r.finished !== null && race.time-r.finished > 3)) continue
+      const d = r.distance % track.length
+      if (!fords.some(({start,end}) => d > start-margin && d < end+margin)) continue
+      const id = 4*(phaseByCar.get(r.car.id) ?? 0), bike = r.car.id === 'motorbike'
+      const across = bike ? .06 : r.halfWidth*.81, base = bike ? .735 : r.halfLength*.58
+      const cs = Math.cos(r.yaw), sn = Math.sin(r.yaw)
+      for (let i = 0; i < 4; ++i) {
+        const side = i%2 ? 1 : -1, front = i < 2, axle = front ? base : -base
+        const x = r.lateral + side*across*cs + axle*sn, along = d + axle*cs - side*across*sn
+        const {position,forward,right} = track.at(along,frame)
+        spot.copy(position).addScaledVector(right,x)
+        const deep = fordDepth(track,along,x)
+        spot.y += depth*deep
+        splash!.wheel(id+i,spot,forward,right,side,r.speed,r.sideSpeed,dt,deep,front,r === race.player ? 1 : .6)
+      }
+    }
+    splash!.flush()
   }
   function update(dt: number, race: SceneState, animate: boolean) {
-    if (animate && dt > 0) seconds.value += dt
+    if (animate && dt > 0) {
+      seconds.value += dt
+      if (splash) wet(dt,race)
+    }
     motion.value = +animate
     let count = 0
     for (let i = 0; i < race.racers.length && count < localGridSize; ++i) {
@@ -457,11 +544,15 @@ export function makeFords(track: Track, light: SkyLight, winter = false, valley?
       if (Math.abs(delta - Math.round(delta/track.length)*track.length) > 126) continue
       const d = r.distance % track.length
       for (const {start,end} of fords) {
-        const tail = Math.max(5,.61*r.speed)
-        if (d < start-margin || d > end+margin+tail || Math.abs(r.lateral) >= half+2+.61*Math.abs(r.sideSpeed)) continue
+        const tail = Math.max(5,maxFlight*r.speed)
+        if (d < start-margin || d > end+margin+tail || Math.abs(r.lateral) >= half+2+maxFlight*Math.abs(r.sideSpeed)) continue
         const {position,forward,right,curvature} = track.at(d,frame)
         position.addScaledVector(right,r.lateral)
-        origin.setXYZW(count,position.x,position.y,position.z,i*1.734)
+        // Fit the grade at the tail too. Store the small vertical
+        // correction in the unused fraction of the integer phase.
+        const sag = track.at(d-gradeSpan,behind).position.y - (position.y-gradeSpan*forward.y)
+        const phase = phaseByCar.get(r.car.id) ?? 0
+        origin.setXYZW(count,position.x,position.y,position.z,phase+T.MathUtils.clamp(sag,-.49,.49))
         ahead.setXYZW(count,forward.x,forward.y,forward.z,curvature)
         const bike = r.car.id === 'motorbike'
         wheel.setXYZW(count,bike ? 0 : r.halfWidth*.81,bike ? .735 : r.halfLength*.58,r.yaw,r.sideSpeed/Math.max(6,r.speed))

@@ -4,13 +4,18 @@ import { InstancedModel } from './item-mine-show'
 import { heatColors } from './item-core'
 import { styleTag } from './item-style'
 import { warningTime } from './item-seam'
-import type { MountFit } from './item-models'
+import { casting, fineItems } from './item-models/coat'
+import { arc, type Forge, type Point } from './item-models/forge'
+import { stock as s } from './item-models/paints'
+import { coated, skin, type MountFit } from './item-models'
 import type { ItemEvent, ItemKind, ItemState } from './race-items'
+import { activeGraphics } from './graphics'
+import { Slipstream } from './slipstream'
 
 const ice=0x5de8ee, mint=0x64ff99, butter=0xffce51, white=0xfff8dd
 const z=new T.Vector3(0,0,1)
 const body=new T.IcosahedronGeometry(1,1)
-// A baked sky key gives the little pads and streaks rounded shoulders
+// A baked sky key gives the little streaks rounded shoulders
 // without adding a light, texture or draw per racer.
 const normals=body.attributes.normal
 const shade=new T.BufferAttribute(new Float32Array(normals.count*3),3)
@@ -19,17 +24,51 @@ for(let i=0;i<normals.count;i++){
   shade.setXYZ(i,key,key,.16+.84*key)
 }
 body.setAttribute('color',shade)
-const hoop=new T.TorusGeometry(1,.076,6,32)
-const shiny=new T.MeshBasicMaterial({toneMapped:false})
+const lens=new T.SphereGeometry(1,8,6)
+// Light on the gravel: brightest along its middle, gone at both edges.
+const pool=new T.RingGeometry(.80,1.06,56,4).rotateX(-Math.PI/2)
+{
+  const {position}=pool.attributes, glow=new Float32Array(position.count*3)
+  for(let i=0;i<position.count;i++)glow.fill(Math.max(0,1-Math.abs(Math.hypot(position.getX(i),position.getZ(i))-.93)/.13),3*i,3*i+3)
+  pool.setAttribute('color',new T.BufferAttribute(glow,3))
+}
+/** One link of a tow chain, a metre long. */
+function link(f:Forge) {
+  const n=f.near ? 9 : 4, path:Point[]=[]
+  for(const e of [1,-1])for(let i=0;i<=n;i++){const a=Math.PI*i/n;path.push([.23*Math.cos(a)*e,0,(.27+.12*Math.sin(a)*1.0)*e])}
+  f.tube(path,.105,s.steel,{closed:true,sides:f.near ? 9 : 5})
+}
+/** The palm of a big work glove, its fingers up along Y: hide, a stitched pad and an enamelled cuff. */
+function palm(f:Forge) {
+  f.plate([[-.86,-.82],[.86,-.82],[1,.30],[.84,.86],[-.84,.86],[-1,.30]],.86,s.leather,{bevel:.24,fillet:.34})
+  for(const z of [-1,1])f.at([0,-.02,z*.42],()=>f.plate([[-.52,-.48],[.52,-.48],[.60,.36],[-.60,.36]],.07,s.straw,{bevel:.03,fillet:.20}))
+  if(f.near)for(const z of [-1,1])for(let i=0;i<14;i++){
+    const a=i*Math.PI/7
+    f.block([.50*Math.cos(a),-.05+.40*Math.sin(a),z*.462],[.075,.030,.02],s.cream,{bevel:.006})
+  }
+  f.at([0,-.92,0],()=>f.turn([[-.40,.40],[-.40,.78,s.guard],[-.30,.84,s.guard],[-.06,.76,s.guard],[-.06,.70,s.leather],[.16,.72,s.leather],[.16,.40,s.leather]]),[-Math.PI/2,0,0])
+}
+/** A finger, two long and round at both ends. */
+function finger(f:Forge) {
+  const r=.47, n=f.near ? 6 : 2
+  f.at([0,0,0],()=>f.turn([...arc(-1+r,0,r,Math.PI,Math.PI/2,n,s.leather),[-.02,r*.96,s.leather],[.06,r*1.03,s.leather],...arc(1-r,0,r,Math.PI/2,0,n,s.leather)]),[-Math.PI/2,0,0])
+  if(f.near)f.at([0,.18,0],()=>f.turn([[-.05,r*1.0],[-.02,r*1.05,s.straw],[.02,r*1.05,s.straw],[.05,r*1.0,s.straw]]),[-Math.PI/2,0,0])
+}
+const links=8
 const enamel=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})
 
 // Draw in the posed car's frame, including banking, stunt height and scale.
 // A split view rebuilds these same bounded pools for its own camera.
 export class StyleFx {
   readonly root=new T.Group()
-  private readonly loops:T.InstancedMesh
+  private readonly chain:T.InstancedMesh
+  private readonly lamps:T.InstancedMesh
+  private readonly ring:T.InstancedMesh
+  private readonly palms:T.InstancedMesh
+  private readonly fingers:T.InstancedMesh
   private readonly marks:T.InstancedMesh
   private readonly bales:T.InstancedMesh
+  readonly pools:readonly T.InstancedMesh[]
   private readonly mine:InstancedModel
   private readonly rocket:InstancedModel
   private readonly seeker:InstancedModel
@@ -41,19 +80,38 @@ export class StyleFx {
   private readonly angles=new T.Euler()
   private readonly turn=new T.Quaternion()
   private readonly tint=new T.Color()
+  private readonly air?:Slipstream
+  private time=0
 
   constructor(cars:number) {
+    if(activeGraphics().particles==='high'){
+      this.air=new Slipstream(cars)
+      this.root.add(this.air.mesh)
+    }
     this.root.name='Hitch, glove and slipstream'
     this.mine=new InstancedModel('mineDrop',cars,'Hitch mine',this.root)
     this.rocket=new InstancedModel('rocket',cars*2,'Hitch rocket',this.root)
     this.seeker=new InstancedModel('seeker',cars*2,'Hitch seeker',this.root)
-    this.loops=new T.InstancedMesh(hoop,shiny,cars*12)
-    this.marks=new T.InstancedMesh(body,enamel,cars*36)
-    this.bales=new T.InstancedMesh(baleFlight().roll,enamel,cars*2)
-    this.loops.name='Chain links and catch rings'
-    this.marks.name='Gloves and wake streaks'
+    const bright=new T.MeshBasicMaterial({name:'Rack lamps',toneMapped:false})
+    // High holds more light than white: there a lamp burns.
+    if(activeGraphics().shader==='high')bright.color.setScalar(2.6)
+    const onRoad=new T.MeshBasicMaterial({name:'Catch light',vertexColors:true,toneMapped:false,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+    this.chain=new T.InstancedMesh(casting(link),skin(),cars*(links+3))
+    this.lamps=new T.InstancedMesh(lens,bright,cars*6)
+    this.ring=new T.InstancedMesh(pool,onRoad,cars*2)
+    this.palms=new T.InstancedMesh(casting(palm),skin(),cars*2)
+    this.fingers=new T.InstancedMesh(casting(finger),skin(),cars*10)
+    this.marks=new T.InstancedMesh(body,enamel,cars*20)
+    this.bales=new T.InstancedMesh(baleFlight().roll,fineItems() ? coated : enamel,cars*2)
+    this.chain.name='Tow chain'
+    this.lamps.name='Level lamps on the rack'
+    this.ring.name='Catch ring on the gravel'
+    this.palms.name='Catching glove'
+    this.fingers.name='Catching glove fingers'
+    this.marks.name='Wake streaks'
     this.bales.name='Hitch bales'
-    for(const mesh of [this.loops,this.marks,this.bales]){
+    this.pools=[this.chain,this.lamps,this.ring,this.palms,this.fingers,this.marks,this.bales]
+    for(const mesh of this.pools){
       mesh.frustumCulled=false
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       mesh.setColorAt(0,this.tint)
@@ -65,7 +123,8 @@ export class StyleFx {
 
   begin() {
     this.rocket.reset(); this.mine.reset(); this.seeker.reset()
-    this.loops.count=this.marks.count=this.bales.count=0
+    for(const mesh of this.pools)mesh.count=0
+    this.air?.begin()
     this.root.visible=false
   }
 
@@ -92,17 +151,15 @@ export class StyleFx {
 
   car(root:T.Object3D,fit:MountFit,state:ItemState,leader:T.Object3D|undefined,glove:{ready:boolean,eta:number}|undefined,
     steer:number,events:readonly ItemEvent[],index:number,time:number) {
+    this.time=time
     if(!root.visible)return
     this.pose.compose(root.position,root.quaternion,root.scale)
     const [,h,tail]=fit.tail, front=state.rack[0]
-    if(front && !front.rolling && front.level>1){
-      // One bright collar per copy. The crest reads even behind a tall cab.
-      for(let n=0;n<front.level;n++){
-        const x=(n-(front.level-1)*.5)*.28
-        this.place(x,fit.height+.34,fit.z+.8,.13)
-        this.put(this.loops,heatColors[front.level])
-        this.place(x,fit.height+.34,fit.z+.81,.075)
-        this.put(this.marks,white)
+    if(front && !front.rolling && front.level>1 && !fit.rider){
+      // One small lamp per copy along the outer rail of the rack, on both sides.
+      for(let n=0;n<front.level;n++)for(const side of [-1,1]){
+        this.place(side*(fit.halfSpan+.139),fit.height-.014,fit.z+(n-(front.level-1)*.5)*.13,.0165)
+        this.put(this.lamps,heatColors[front.level])
       }
     }
     if(state.trail){
@@ -111,11 +168,13 @@ export class StyleFx {
       const sway=(.55+.64*steer+.13*Math.sin(6*time))*(rocket?.65:1)
       const bounce=Math.abs(Math.sin(10*time))
       const length=Math.max(.9,3.55-tail), high=(rocket?.9:.79)+.14*bounce
-      for(let i=0;i<3;i++){
-        const u=(i+.5)/3
-        this.place(sway*u,h+(high-h)*u-.09*Math.sin(u*Math.PI),tail+u*length,.115,length*.235,.175,
-          Math.PI*.5,i===1?1.18:0,-sway*.45)
-        this.put(this.loops,i===1?0xffbf38:0xcceaff)
+      // A real chain, every other link on edge, hanging a little between its ends.
+      const point=(u:number)=>this.at.set(sway*u,h+(high-h)*u-.11*Math.sin(u*Math.PI)+.012*Math.sin(u*19+time*31),tail+u*length)
+      for(let i=0;i<links;i++){
+        const {x:x0,y:y0,z:z0}=point(i/links), {x:x1,y:y1,z:z1}=point((i+1)/links)
+        const dx=x1-x0, dy=y1-y0, dz=z1-z0, span=Math.hypot(dx,dy,dz)
+        this.place((x0+x1)*.5,(y0+y1)*.5,(z0+z1)*.5,span*1.42,span*1.42,span*1.42,-Math.asin(dy/span),Math.atan2(dx,dz),(i%2)*Math.PI/2+.2)
+        this.put(this.chain,white)
       }
       // Cant the longer rocket up and out. Its nose stays above the
       // lower edge of both the wide and stacked chase lenses.
@@ -132,7 +191,10 @@ export class StyleFx {
       // front wings. Run in world space so they follow a corner.
       this.dir.subVectors(root.position,leader.position)
       const gap=this.dir.length()
-      if(gap>4 && gap<40){
+      if(gap>4 && gap<40 && this.air){
+        this.air.add(leader,root,Math.min(1,.35+.75*state.sog))
+        this.root.visible=true
+      }else if(gap>4 && gap<40){
         this.dir.divideScalar(gap)
         this.turn.setFromUnitVectors(z,this.dir)
         for(let i=0;i<6;i++){
@@ -151,42 +213,39 @@ export class StyleFx {
     }
     if(glove) {
       // Close with the incoming projectile, even when the driver pulls away.
-      const r=.59+.53*glove.eta/warningTime
-      this.place(0,h+.49,tail+.16,r)
-      this.put(this.loops,glove.ready?mint:butter)
+      // The light lies on the road behind the bumper, and turns green when it is time.
+      const r=1.05+1.35*glove.eta/warningTime
+      this.place(0,.05,tail+1.1,r,1,r)
+      this.put(this.ring,glove.ready?mint:butter)
     }
     for(const event of events){
       if(event.racer!==index || event.age>.4)continue
       const u=event.age/.4
       if(event.tags===styleTag.block){
         for(let i=-1;i<=1;i++){
-          this.place(i*(.2+2*u),h+4*u*(1-u)*(i?1.1:1.8),tail+.6+u,.13*(1-u),.23*(1-u),.16*(1-u),u*7,i*4*u,u*6)
-          this.put(this.loops,i?white:butter)
+          // The chain flies apart, link by link.
+          this.place(i*(.2+2*u),h+4*u*(1-u)*(i?1.1:1.8),tail+.6+u,.24*(1-u*u*u),.24*(1-u*u*u),.24*(1-u*u*u),u*17,i*9*u,u*13)
+          this.put(this.chain,white)
         }
       }
       if(event.tags!==styleTag.catch && event.tags!==styleTag.fumble)continue
-      const caught=event.tags===styleTag.catch, lift=Math.min(1,u*1.5), color=caught?mint:butter
+      const caught=event.tags===styleTag.catch, lift=Math.min(1,u*1.5)
       if(caught && u<.9)this.prize(event.item,Math.sin(u*Math.PI)*1.28,h+.36+Math.sin(u*2.2)*(fit.height+.35),tail+.7-3*u,u*6,1-u*.55)
       if(lift===1)continue
       const k=.79*Math.sin(Math.PI*Math.sqrt(lift)), y=h+.57
-      this.place(0,y,tail+.49,.46*k,.44*k,.21*k)
-      this.put(this.marks,color)
+      this.place(0,y,tail+.49,.46*k,.46*k,.40*k)
+      this.put(this.palms,white)
       for(let i=0;i<5;i++){
         const a=(i-2)*(.42+.25*lift), curl=caught?lift:.1
-        this.place(.56*k*Math.sin(a),y+.52*k*Math.cos(a),tail+.49+curl*.29,.155*k,.33*k,.19*k,curl*2,0,-a)
-        this.put(this.marks,i===0?white:color)
+        this.place(.56*k*Math.sin(a),y+.52*k*Math.cos(a),tail+.49+curl*.29,.33*k,.33*k,.36*k,curl*2,0,-a)
+        this.put(this.fingers,white)
       }
-      this.place(0,y-.37*k,tail+.49,.39*k,.14*k,.23*k)
-      this.put(this.marks,white)
-      this.place(0,y-.34*k,tail+.52,.4*k,.055*k,.24*k)
-      this.put(this.marks,0x14406b)
-      this.place(0,y-.06*k,tail+.49+.19*k,.17*k,.16*k,.06*k)
-      this.put(this.marks,white)
     }
   }
 
   end(prime:boolean) {
-    for(const mesh of [this.loops,this.marks,this.bales]){
+    this.air?.end(this.time,prime)
+    for(const mesh of this.pools){
       if(prime && !mesh.count){
         this.matrix.makeTranslation(0,-9999,0)
         this.put(mesh,white)

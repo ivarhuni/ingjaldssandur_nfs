@@ -2,13 +2,13 @@ import * as T from 'three'
 import { hasTallCab } from './cars'
 import { isRacingTrack, makeTrackFrame } from './tracks'
 import { hayRoll, rallyTyre, toolFinish, wrappedParcel } from './track-machinery'
-import { cogFinish, pickupCog } from './pickup-art'
-import { bladeCount, padFlow, TrackLanes } from './track-lanes'
+import { pickupModels, prizeFinish, prizeHeight, prizeRadius } from './prize-models'
+import { TrackLanes } from './track-lanes'
 import { particleDetail } from './particle-detail'
 import { activeGraphics } from './graphics'
 import { driftOnHold, turboSeconds } from './circuit-drift'
 import { rearFootprints, throwsClippings } from './spray'
-import { baleTime, itemTime, latestSave, oilFootprint, oilTime, parcelTime, type ItemGate, type ItemKind, type ItemShot, type LegacyKind } from './race-items'
+import { baleTime, itemTime, latestSave, oilFootprint, oilTime, parcelTime, type ItemEvent, type ItemGate, type ItemKind, type ItemShot, type LegacyKind } from './race-items'
 import { localGridSize, type Race } from './race'
 import { fordDepth } from './race-fords'
 import { forkAt } from './race-forks'
@@ -19,23 +19,41 @@ import type { SceneState } from './replay'
 import { skyDirection, type SkyLight } from './sky'
 import type { Track } from './types'
 import { BlastSurface, ItemBlasts } from './item-blasts'
-import { blastRadius, blastSizes, boomMoment, boomPunchReach, hotLaunch, impactEmits, localBoomReach, quieter, type ItemKind as WeaponKind } from './item-core'
+import { blastRadius, blastSizes, boomMoment, boomPunchReach, homeSpecials, hotLaunch, impactEmits, localBoomReach, quieter, type ItemKind as WeaponKind } from './item-core'
 import { running } from './item-seam'
 import { itemShows, type BlastView, type CarView, type FrameView, type ItemShow, type ShotView, type ShowLayer } from './item-show'
 import { shotItem, showsWeapon } from './item-behaviours'
-import { build, fit, type ItemModel, type MountFit } from './item-models'
+import { build, fit, MountBatch, stow, type ItemModel, type MountFit } from './item-models'
+import { landing, perform } from './item-models/stagecraft'
 import { banksWithRider, carrierPose, mountCarrier, mountFor } from './item-mounts'
 import type { Car } from './types'
 import { HeatFx } from './item-heat-show'
 import { StyleFx } from './item-style-show'
+import { SmokeBalls } from './smoke-balls'
+import { SmokeThreads } from './smoke-thread'
+import { Flames, rewindGrains } from './flames'
+import { GlowLights } from './glow-lights'
+import { aloft } from './aloft'
+import { TyreFire, type Tread } from './tyre-fire'
+import { BumpShow, type BumpNews } from './bump-show'
+import { NitroShow, type NitroState } from './nitro-show'
+import { perfectMoment } from './nitro-burn'
+import { FordSplash } from './ford-splash'
+import { Sparks } from './sparks'
 import { styleTag } from './item-style'
 import { Lanterns } from './item-lanterns'
+import { Worn } from './item-worn'
+import { GroundLight, saved } from './item-ground-light'
 import { QuietZones, quietPoints } from './item-quiet'
 import { boomDelay } from './item-sounds'
 import { inRaceLoop } from './race-loops'
 import { impacts } from './impact-events'
 import { poseLength } from './reaction-pose'
+import { isFlight } from './item-flight'
+import { FlightFx } from './item-flight-show'
 
+// Every race throws the same sparks for the same driving.
+const firstSeed=624
 const aqua=0x5de8ee, gold=0xffc147, rose=0xff69c1
 const alloy=0xd9edff
 const prizeColor=(lane:number)=>lane<0?0x1cbeff:lane>0?0xff4438:0xffac18
@@ -59,9 +77,9 @@ const baleAngle=new T.Quaternion().setFromAxisAngle(up,.985)
 const smooth=T.MathUtils.smoothstep
 const rimRadius=.943
 const enum Stamp {
-  Light,Pad,Blast,Slick,Streak,Magnet,Arrow,Warning,Post,Drop,SlickEdge,
-  Pickup,Guard,Straw,Tread,Spill,SlickHalo,Assist,LeftFlag,RightFlag,Gleam,Fin,Spark,Fountain,
-  Parcel,Fleece,Coil,Surf,Exhaust,
+  Light,Pad,Blast,Slick,Streak,Magnet,Drop=9,SlickEdge,
+  Pickup,Guard,Straw,Tread,Spill,SlickHalo,Assist,Gleam=20,Spark=22,
+  Parcel=24,Fleece,Coil,Surf,Exhaust,
 }
 
 function guard() {
@@ -111,7 +129,7 @@ function decals(fine:boolean,polished:boolean) {
         q=position.xy;
         // The long axis follows the spark's flight. Turn just its width
         // towards the eye, even when the lens looks straight down a skid.
-        if((detail.x>21.5 && detail.x<23.5) || detail.x>25.5){
+        if((detail.x>21.5 && detail.x<22.5) || detail.x>25.5){
           vec4 view=modelViewMatrix*instanceMatrix[3];
           vec3 ray=mat3(modelViewMatrix)*instanceMatrix[1].xyz;
           vec3 across=cross(view.xyz,ray);
@@ -122,7 +140,7 @@ function decals(fine:boolean,polished:boolean) {
           if(detail.x>25.5){
             stamp.y=abs(detail.y);
             if(detail.y<0.)q.x=-q.x;
-          }else if(detail.x>22.5 && view.x<0.)q.x=-q.x;
+          }
           return;
         }
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
@@ -139,20 +157,13 @@ function decals(fine:boolean,polished:boolean) {
         if(kind<.5){
           a=pow(max(0.,1.-d*d),3.);
         }else if(kind<1.5){
-          float aa=clamp(fwidth(d)*.4,.015,.12);
-          float band=1.-smoothstep(.06-aa,.06+aa,abs(d-.71));
-          float dots=smoothstep(-.28,.05,sin(atan(q.y,q.x)*8.));
-          float arc=dots*(1.-smoothstep(.047-aa,.047+aa,abs(d-.894)));
-          #ifdef POLISHED
-          float socket=1.-smoothstep(.084-aa,.102+aa,abs(d-.797));
-          a=.58*(1.-smoothstep(.13,.79,d))+.85*socket+band+arc;
-          c=mix(tint,vec3(.003,.012,.043),socket);
-          c=mix(c,mix(tint,vec3(1.),.68),band);
-          c=mix(c,tint,arc);
-          #else
-          a=.48*(1.-smoothstep(.29,.81,d))+band+arc;
-          c=mix(c,vec3(1.),band*.73);
-          #endif
+          // A steel ring let into the gravel, with a line of light round it.
+          float aa=clamp(fwidth(d)*.5,.012,.14);
+          float ring=1.-smoothstep(.095-aa,.095+aa,abs(d-.83));
+          float line=1.-smoothstep(.026-.5*aa,.03+aa,abs(d-.83));
+          float bolt=1.-smoothstep(.035,.035+aa,length(vec2(abs(fract(atan(q.y,q.x)*1.2732)-.5)*.66,d-.895)));
+          c=mix(vec3(.12,.135,.15)*(1.+.45*q.y)*(1.-.6*bolt),tint*2.2,line);
+          a=ring;
         }else if(kind<2.5){
           a=1.-smoothstep(.025,.11,abs(d-.76));
           a+=.26*(1.-smoothstep(.12,.83,d));
@@ -180,73 +191,6 @@ function decals(fine:boolean,polished:boolean) {
           c=mix(c,vec3(1.),.67*(1.-smoothstep(.02,.16,k)));
         }else if(kind<5.5){
           a=(1.-smoothstep(.008,.034,abs(d-.83)))*smoothstep(.15,.31,abs(q.x));
-        }else if(kind<6.5){
-          // The real lane is nearly edge-on when viewed from a bumper.
-          vec2 p=abs(q);
-          // Two folded blades with square-cut tails. Keep the navy keyline
-          // crisp to the ends and both white leading edges clear at speed.
-          float rise=q.y+p.x*.65-.263;
-          float blade=abs(rise)-.364;
-          float aa=clamp(.46*fwidth(rise),.008,.127);
-          float edge=max(abs(blade+.021)-.256,p.x-.871);
-          float face=max(abs(blade)-.168,p.x-.797);
-          float lift=sign(rise)*blade;
-          #ifdef POLISHED
-          // A folded reflector over a luminous enamel inset. Bend the
-          // reflection at the keel and pick up the sky on the facing wing.
-          vec3 sun=mat3(viewMatrix)*markerSun;
-          float side=smoothstep(-aa,aa,q.x)*2.-1.;
-          float key=clamp(.46+.39*side*sun.x+.19*sun.z,.08,1.);
-          float closeup=1.-smoothstep(.024,.062,aa);
-          float tip=smoothstep(.65-aa,.675+aa,p.x)*closeup;
-          float fold=1.-smoothstep(.012,.13+aa,p.x);
-          float streak=1.-smoothstep(.014,.112,abs(p.x+.4*lift-.43-.31*side*sun.x));
-          vec3 chrome=mix(vec3(.18,.39,.59),markerKey,key);
-          vec3 ice=mix(vec3(.0,.22,.59),vec3(.0,.9,1.),smoothstep(-.157-aa,-.034+aa,lift));
-          ice*=.8+.46*key;
-          ice+=vec3(.42,.74,.93)*(fold*.71+streak*.35*closeup);
-          float facet=1.-smoothstep(-.076-aa,-.058+aa,lift);
-          ice*=1.-.48*facet*closeup;
-          // An inset dark return grounds the small nickel wing tips.
-          float seam=1.-smoothstep(.007,.021+aa,abs(p.x-.66));
-          ice=mix(ice,chrome*(.61-.45*facet),tip);
-          ice*=1.-.85*seam*closeup;
-          ice=mix(ice,chrome+vec3(.29,.29,.26)+.67*streak,smoothstep(.035-aa,.066+aa,lift));
-          ice+=vec3(.32,.63,.71)*(1.-smoothstep(.008,.021+aa,abs(lift-.07)));
-          ice+=vec3(.13,.51,.68)*closeup*(1.-smoothstep(.005,.018+aa,abs(lift+.127)));
-          #else
-          float lip=(1.-smoothstep(-.157,-.056,lift))*(1.-smoothstep(.038,.092,aa));
-          vec3 ice=mix(vec3(.003,.85,1.),vec3(.0,.27,.62),lip);
-          ice=mix(ice,vec3(1.,.965,.813),smoothstep(.025-aa,.054+aa,lift));
-          ice*=.8+.2*smoothstep(-.024,.024,q.x);
-          ice+=vec3(.54,.62,.7)*(1.-smoothstep(.012,.16,p.x));
-          #endif
-          c=mix(vec3(.002,.007,.026),ice,1.-smoothstep(-aa,aa,face));
-          a=1.-smoothstep(-aa,aa,edge);
-        }else if(kind<7.5){
-          // A sliding car above two curved tracks. The amber diamond is
-          // distinct from the open chevrons even on a monochrome display.
-          float edge=abs(q.x)+abs(q.y);
-          float aa=clamp(.39*fwidth(edge),.014,.081);
-          // Keep two separate tracks and a broad windscreen at 32 px.
-          float small=smoothstep(.042,.067,fwidth(q.x));
-          vec2 p=vec2(abs(q.x+.21*(q.y-.19)),q.y-.19);
-          float body=max(p.x-.452,abs(p.y+.073)-.128);
-          float roof=max(p.x+.36*p.y-.382,abs(p.y-.145)-.147);
-          float glass=max(p.x+.36*p.y-.267,abs(p.y-.141)-.073-.013*small);
-          float car=max(min(body,roof),-glass);
-          float wheel=max(abs(p.x-.318)-.073,abs(p.y+.182)-.083);
-          float path=abs(abs(q.x-(.122-.054*small)*sin(10.*q.y))-.265-.18*q.y)-.058-.024*small;
-          float tracks=max(path,abs(q.y+.303)-.277);
-          float ink=min(min(car,wheel),tracks);
-          a=1.-smoothstep(1.-aa,1.+aa,edge);
-          vec3 board=mix(tint,vec3(1.,.63,.055),.48+.42*q.y);
-          c=mix(board,vec3(.012,.006,.003),max(smoothstep(.809-aa,.809+aa,edge),1.-smoothstep(-aa,aa,ink)));
-          c=mix(c,vec3(1.,.93,.72),smoothstep(.914-aa,.914+aa,edge));
-        }else if(kind<8.5){
-          float aa=clamp(fwidth(q.x),.05,.5);
-          a=(1.-smoothstep(.73,.84+aa,abs(q.x)))*smoothstep(-1.,-.18,q.y);
-          c=mix(tint,vec3(.003,.008,.017),smoothstep(.28,.43+aa*.5,abs(q.x)));
         }else if(kind<9.5){
           // A dark outer keyline against snow, a pale inner one against
           // gravel. Keep the droplet distinct from the octagonal cogs.
@@ -322,20 +266,6 @@ function decals(fine:boolean,polished:boolean) {
           float band=min(p.x-.128,loop);
           c=mix(tint,vec3(1.,.73,.08),1.-smoothstep(-aa,aa,band));
           c=mix(c,vec3(.01,.008,.024),smoothstep(-.022-aa,-.022+aa,shape));
-        }else if(kind>22.5){
-          // A fine line of light spanning the whole rail-to-star trajectory.
-          // A broad pool at its foot separates it from the pale gravel.
-          float u=.5+.5*q.y;
-          float w=abs(q.x-1.55*u*(1.-u));
-          float aa=clamp(.43*fwidth(q.x),.006,.135);
-          float root=1.-smoothstep(.0,.26,u);
-          float beam=1.-smoothstep(.065-aa,.065+aa,w);
-          float halo=1.-smoothstep(.01,.66+.32*root,w);
-          c=mix(tint*tint,vec3(.76,1.,1.),beam);
-          // A bright foot and tip, a translucent thread across the
-          // middle distance where rival vehicles and signs appear.
-          float endFade = smoothstep(.29,.48,abs(u-.46));
-          a=(.35+.35*endFade)*beam+(.13+.17*endFade)*halo*halo+.47*root*halo;
         }else if(kind>21.5){
           float u=.5+.5*q.y;
           #ifdef FINE_SPARK
@@ -360,29 +290,12 @@ function decals(fine:boolean,polished:boolean) {
           c=mix(tint*tint,tint,hot);
           c=mix(c,vec3(1.),core);
           #endif
-        }else if(kind>20.5){
-          // Tapered blades of light projecting from a pad's side rails.
-          float u=.5+.5*q.y;
-          float edge=abs(q.x)+.74*u;
-          a=(1.-smoothstep(.31,.94,edge))*(1.-smoothstep(.14,.99,u));
-          c=mix(vec3(1.),tint,smoothstep(.0,.52,edge));
         }else if(kind>19.5){
           vec2 p=abs(q);
           float edge=max(p.x,p.y)+2.8*min(p.x,p.y);
           float star=1.-smoothstep(.72,1.,edge);
           a=max(star,.54*(1.-smoothstep(.01,.81,d)));
           c=mix(tint,vec3(1.),star);
-        }else if(kind>17.5){
-          // Pennants point in over the sill. A dark border survives snow
-          // glare and the white stripe is readable without the gold hue.
-          float x=kind>18.5?-q.x:q.x;
-          float pole=max(abs(x+.74)-.074,abs(q.y+.016)-.956);
-          float cloth=max(-.72-x,abs(q.y-.54)+.235*x-.194);
-          float edge=min(cloth,pole);
-          float aa=clamp(.48*fwidth(edge),.012,.115);
-          a=1.-smoothstep(.054-aa,.054+aa,edge);
-          float stripe=1.-smoothstep(.042-aa,.042+aa,abs(x+.4));
-          c=mix(mix(tint,vec3(1.,1.,.87),stripe),vec3(.009,.012,.02),smoothstep(-.012-aa,-.012+aa,edge));
         }else if(kind>16.5){
           // Two leaves on a round mint seal for an assisted escape. Keep
           // the checked blue shield exclusive to a real guard or immunity.
@@ -490,11 +403,14 @@ export class TrackPowers {
   readonly root=new T.Group()
   private readonly racing:boolean
   private readonly polished=activeGraphics().shader==='high'
-  private readonly finish=cogFinish(this.polished)
+  private readonly finish
   private readonly lanes:TrackLanes
   private readonly fine=activeGraphics().particles==='high'
   private readonly marks=decals(this.fine,this.polished)
-  private readonly silhouettes=new T.InstancedBufferAttribute(new Float32Array(24*2),2).setUsage(T.DynamicDrawUsage)
+  // Which prize, its phase, how long ago it broke and how hard it was hit.
+  private readonly silhouettes=new T.InstancedBufferAttribute(new Float32Array(48*4),4).setUsage(T.DynamicDrawUsage)
+  // Where the sun puts the shadow of something a metre up, east and south of it.
+  private readonly cast=new T.Vector2()
   private readonly cogs
   private readonly bales
   private readonly tyres
@@ -517,9 +433,16 @@ export class TrackPowers {
   private readonly matrix=new T.Matrix4()
   private readonly tint=new T.Color()
   private readonly density=particleDetail()
+  // Sparks with a flight of their own. The lens decides how long each one streaks.
+  private readonly embers=this.fine ? new Sparks(6144,'Tyre sparks','tyre sparks') : undefined
+  private readonly owed=new Float32Array(2*localGridSize)
+  private readonly emberTime=[NaN,NaN]
+  private emberDt=0
+  private emberSeed=firstSeed
   private readonly tyreClippings:boolean
   private readonly size=new T.Vector3()
   private readonly luminosity:number
+  private readonly night:number
   // The effects kit draws every boom, pop and cog smash (decision §2.7).
   readonly blasts=new ItemBlasts()
   // Each event sounds and moves a camera once, however many views draw it.
@@ -541,7 +464,29 @@ export class TrackPowers {
   private readonly carShows=this.shows.filter(show=>show.mount!==undefined || !!show.car)
   private readonly showCache=[0,1,2,3].map(()=>new Map<string,ItemShow|null>())
   private readonly memories=new Map<string,unknown>()
-  private readonly layer:ShowLayer={root:this.root,blasts:this.blasts,
+  private readonly smoke=this.polished ? new SmokeBalls(720,'Item smoke and fire','item smoke') : undefined
+  private readonly flames=this.polished ? new Flames(96,'Item flames','flames') : undefined
+  private readonly threads=this.polished && this.embers ? new SmokeThreads(2048,'Item smoke threads','threads',this.embers.seconds) : undefined
+  // What burns lights the road, the cars and the dust (glow-lights.ts).
+  private readonly glow=this.polished ? new GlowLights() : undefined
+  private readonly fire=this.embers && this.flames && this.glow ? new TyreFire(this.embers,this.flames,this.glow,this.density.density) : undefined
+  private readonly tread:Tread={at:new T.Vector3(),back:new T.Vector3(),out:new T.Vector3()}
+  /** What the bottles do: jets, burning lines, pressed air (nitro-show.ts). */
+  readonly nitro=this.embers && this.flames && this.glow ? new NitroShow(this.flames,this.embers,this.glow,this.threads,localGridSize,this.density.density) : undefined
+  /** Car against car (bump-show.ts). */
+  readonly bumps:BumpShow | undefined
+  private readonly met:Race['racers'][number][]=[]
+  private metIn?:Race
+  private metSeat:0|1=0
+  private readonly metNews:BumpNews={
+    mended:c=>(this.metIn!.items.states[this.metSeat && c<2 ? 1-c : c]?.pad ?? 0)>0,
+    shoves:c=>this.metBy(c)?.shove.count ?? 0,
+    perfect:c=>!!this.metBy(c)?.shove.perfect,
+    played:c=>!!this.metBy(c),
+  }
+  private nitroTime=NaN
+  private readonly nitroState:Writable<NitroState>={boosting:false,speed:0}
+  private readonly layer:Writable<ShowLayer>={root:this.root,blasts:this.blasts,smoke:this.smoke,threads:this.threads,flames:this.flames,sparks:this.embers,
     memory:<M>(kind:ItemKind,create:()=>M)=>{
       if(!this.memories.has(kind))this.memories.set(kind,create())
       return this.memories.get(kind) as M
@@ -553,29 +498,41 @@ export class TrackPowers {
     quiet:false,surface:BlastSurface.Dust,water:false}
   private readonly carView:Writable<CarView>={...this.frameView,index:0,own:false,hidden:false,root:this.root,fit:{height:0,z:0,halfSpan:0,tail:[0,0,0]}}
   private cars:BoundCar[]=[]
+  private racks?:MountBatch
   private readonly styleFx=new StyleFx(localGridSize)
   private readonly lanterns=new Lanterns(localGridSize)
-  private readonly heat=new HeatFx()
+  /** With real light a guard answers on the gravel, not with a badge beside the car. */
+  private readonly saves=this.polished ? new GroundLight('Save rings on the road',8) : undefined
+  private readonly worn=new Worn([...this.lanterns.meshes,...this.styleFx.pools])
+  private readonly heat=new HeatFx(this.smoke)
+  private readonly flown=new FlightFx(this.layer,()=>this.origin.y)
   constructor(private readonly track:Track,light:SkyLight,private readonly winter=false) {
     this.racing=isRacingTrack(track)
     this.tyreClippings=throwsClippings(track,light,winter)
     this.root.name='Festival pickups and tools'
     this.luminosity=light==='aurora'?.74:light==='rain'?.86:1
     this.lanes=new TrackLanes(track,light,winter)
+    this.finish=prizeFinish(light,true)
+    this.night=light==='aurora'?1:light==='rain'?.35:light==='sunset'?.3:0
+    if(light==='day' || light==='sunset'){
+      const sun=skyDirection(track,light)
+      this.cast.set(sun.x,sun.z).multiplyScalar(-1/Math.max(.32,sun.y))
+    }
+    this.nitro?.against(light,winter)
+    if(this.glow)this.glow.night=light==='aurora'
     if(this.polished){
       // Share the environment across the route signs and inlays. The light colours
       // the metal while the cyan cores and question marks stay luminous.
       const key=light==='sunset'?0xffa25e:light==='day'?0xfff1cf:0xcbe6ff
       const markerSun={value:skyDirection(track,light)}
       const markerKey={value:new T.Color(key).multiplyScalar(this.luminosity)}
-      for(const mat of [this.finish,this.marks.mesh.material,this.lanes.mesh.material]){
-        Object.assign(mat.uniforms,{markerSun,markerKey})
-      }
+      Object.assign(this.marks.mesh.material.uniforms,{markerSun,markerKey})
     }
-    this.root.add(this.lanes.mesh)
+    this.root.add(this.lanes.root)
     const enamel=this.polished?toolFinish(track,light):new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})
-    const cog=pickupCog().setAttribute('silhouette',this.silhouettes)
-    this.cogs=this.group('Turned brass cogs',new T.InstancedMesh(cog,this.finish,this.silhouettes.count))
+    const cog=pickupModels().setAttribute('silhouette',this.silhouettes)
+    this.cogs=this.group('Shields, cogs and stars',new T.InstancedMesh(cog,this.finish,this.silhouettes.count))
+    this.cogs.receiveShadow=true
     this.cogs.setColorAt(0,this.tint)
     this.cogs.instanceColor!.setUsage(T.DynamicDrawUsage)
     this.bales=this.group('Rolling hay',new T.InstancedMesh(hayRoll(this.polished),enamel,32))
@@ -587,12 +544,29 @@ export class TrackPowers {
     this.sparks.setColorAt(0,this.tint)
     this.sparks.instanceColor!.setUsage(T.DynamicDrawUsage)
     this.group('Glints and ground effects',this.marks.mesh)
+    if(this.embers)this.root.add(this.embers.mesh)
+    if(this.smoke)this.root.add(this.smoke.mesh)
+    if(this.threads)this.root.add(this.threads.mesh)
+    if(this.flames)this.root.add(this.flames.mesh)
+    if(this.glow)this.root.add(this.glow.mesh)
+    if(this.nitro)this.root.add(this.nitro.root)
+    if(this.embers && this.glow){
+      this.bumps=new BumpShow(track,light,this.embers,this.glow,this.threads,this.density.density)
+      for(const mesh of this.bumps.parts.meshes)this.group(mesh.name,mesh)
+      this.root.add(this.bumps.root)
+    }
+    if(this.saves)this.root.add(this.saves.mesh)
     for(const mesh of this.pool){
       this.uploads.push(liveRange(mesh,mesh.instanceMatrix))
       if(mesh.instanceColor)this.uploads.push(liveRange(mesh,mesh.instanceColor))
     }
     this.uploads.push(liveRange(this.marks.mesh,this.marks.detail),liveRange(this.cogs,this.silhouettes))
     this.root.add(this.blasts.root,this.lanterns.root,this.heat.root,this.styleFx.root)
+    if(this.embers && this.polished && homeSpecials[track.id]==='wave'){
+      const lit=light==='sunset' ? {foam:0xffe6cf,shine:.9} : light==='rain' ? {foam:0xe4eef4,shine:.6} : light==='aurora' ? {foam:0xbfe0ee,shine:.22} : {foam:0xf6fdff,shine:1}
+      this.layer.water=new FordSplash(this.embers.seconds,new T.Color(lit.foam),lit.shine,'Wave')
+      this.root.add(this.layer.water.root)
+    }
     for(const show of this.shows)show.attach?.(this.layer)
   }
 
@@ -614,12 +588,16 @@ export class TrackPowers {
   // the line-up, in its own racer order. Mount models are built and fitted
   // here (not on the first equip) and live under this root, so the warm-up
   // compiles them and the finish replay hides them with the rest.
-  bindCars(cars:readonly {root:T.Object3D,id:Car['id']}[]) {
+  bindCars(cars:readonly {root:T.Object3D,id:Car['id'],paint?:T.Color,halfWidth?:number,halfLength?:number,body?:T.Object3D}[]) {
     for(const car of this.cars){
       for(const model of car.mounts)model?.dispose()
       car.holder?.removeFromParent()
     }
+    this.racks?.leave()
+    this.racks=undefined
     this.cars=[]
+    this.nitro?.bind(cars)
+    this.bumps?.bind(cars)
     if(!this.carShows.length)return
     this.cars=cars.map(({root,id})=>{
       const fitted=mountFor(id,root), carrier=mountCarrier(root,fitted)
@@ -649,6 +627,15 @@ export class TrackPowers {
       })
       return {root,fit:fitted,holder,mounts,carrier,banked}
     })
+    const carried=this.cars.flatMap(car=>car.mounts.filter(m=>m!==undefined))
+    if(carried.length)this.root.add(this.racks=new MountBatch(carried))
+  }
+
+  /** What a car carries, while it shows. A lens that hides the car hides this with it. */
+  carriedBy(root:T.Object3D) {
+    this.worn.leaveOut(root)
+    const holder=this.cars.find(car=>car.root===root)?.holder
+    return holder?.visible ? holder : undefined
   }
 
   // After the renderer posed its cars for this view. Car i of the bound
@@ -658,27 +645,37 @@ export class TrackPowers {
     const host=race.splitHost ?? race
     const states=host.items.states, legacy=host.items.legacyDeck
     const v=this.carView
-    v.seat=seat;v.prime=prime;v.motion=motion;v.time=time
+    v.seat=seat;v.prime=prime;v.motion=motion;v.time=time;v.dt=this.emberDt
     this.styleFx.begin()
     this.lanterns.begin()
+    this.worn.begin()
     for(let c=0;c<this.cars.length;c++){
       const car=this.cars[c], state=states[c]
       if(!state)continue
       const index=seat && c<2 ? 1-c : c
-      let mounted=false
+      let mounted=false, folding=car.mounts.findIndex((m,k)=>m?.root.visible && states[c].held!==this.carShows[k].kind)
       for(let k=0;k<this.carShows.length;k++){
         const show=this.carShows[k], model=car.mounts[k]
         const armed=showsWeapon(show.kind,legacy)
         if(model){
-          const shown=armed && ((state.held===show.kind && state.rolling<=0 && !state.trail) || !!running(state,show.kind))
+          let shot:number|undefined
+          for(const e of race.items.events)if(e.kind==='use' && e.racer===index && e.item===show.kind && !(shot!==undefined && shot<e.age))shot=e.age
+          // It folds away after the last shot, and what comes next waits for it.
+          const carried=state.held===show.kind && state.rolling<=0 && !state.trail, busy=!!running(state,show.kind)
+          const shown=armed && (model.act ? perform(model.act,{carried,running:busy,shot,wait:folding>=0 && folding!==k,rush:!!state.held && !carried,time}) : carried || busy)
           model.root.visible=shown
           if(shown){
             mounted=true
+            // Up out of the rack, and down into it again.
+            const size=model.act ? landing(model.act.arrive) : 1, at=model.anchors.emitter && car.fit.hoop || car.fit
+            model.root.scale.setScalar(size)
+            model.root.position.set(0,('y' in at ? at.y : at.height)*(1-size),at.z*(1-size))
+            stow(model,car.fit,index===race.items.playerIndex)
             model.animate(time,0,state.charges)
           }
         }
         if(!armed || !show.car)continue
-        v.index=index;v.own=index===race.items.playerIndex;v.hidden=!car.root.visible
+        v.index=index;v.own=index===race.items.playerIndex;v.hidden=!car.root.visible;v.speed=race.racers[index]?.speed
         v.root=car.root;v.fit=car.fit;v.model=model
         show.car(state,v)
       }
@@ -692,14 +689,36 @@ export class TrackPowers {
         if(kick)car.holder.position.add(this.pos.set(kick,0,Math.abs(kick)).applyQuaternion(car.root.quaternion))
         if(car.banked && car.holder.visible)carrierPose(car.root,car.carrier!,car.banked.matrix)
       }
+      this.worn.open()
       this.styleFx.car(car.root,car.fit,state,this.cars[state.wake]?.root,
         index===race.items.playerIndex ? race.items.catchOf() : undefined,
         race.racers[index]?.steer ?? 0,race.items.events,index,time)
       this.lanterns.carry(car,state.rack,kind=>tint(kind,legacy),time)
-      this.heat.car(index,car.root,car.fit,this.blasts,!car.root.visible)
+      this.worn.close(car.root)
+      this.heat.car(index,car.root,car.fit,!car.root.visible)
     }
     this.styleFx.end(prime)
     this.lanterns.end(prime)
+  }
+  // Cars in the air: what they trail, and each time they come down.
+  private thrown(race:Race,frame:SceneState,seat:number) {
+    const host=race.splitHost ?? race, split=race.splitHost!==undefined || !!seat, states=host.items.states
+    this.flown.begin()
+    for(let c=0;c<this.cars.length;c++){
+      const state=states[c], {root}=this.cars[c]
+      if(!state)continue
+      const r=host.racers[c]
+      if(state.reaction && r)this.locate(r.distance,r.lateral)
+      this.flown.car(root,state.reaction,state.react,r?.speed ?? 0,frame.time,seat ? 0 : this.emberDt)
+    }
+    for(const {root,blow,height} of this.flown.touched){
+      const c=this.cars.findIndex(car=>car.root===root), {x,y,z}=root.position
+      const own=c===0 ? 0 : c===1 && split ? 1 : -1
+      if(own>=0)impacts.emit({kind:'landing',intensity:Math.min(1,.62*blow),seat:own,cause:'landing',shake:Math.min(.6,.34*blow+.012*height),punch:2.4*blow,x,y,z})
+      // The road spray paints a landing of the world by itself, and nobody hears it.
+      else impacts.emit({kind:'landing',intensity:Math.min(.8,.5*blow),cause:'landing',audio:false,x,y,z})
+    }
+    this.flown.draw(frame.time,this.winter ? 0xf0f5fa : this.track.id==='airport' ? 0x9a958c : 0xab9a80)
   }
   private group(name:string,mesh:T.InstancedMesh) {
     mesh.name=name
@@ -756,56 +775,50 @@ export class TrackPowers {
     this.place(mesh,x,y,z,width,width,length)
   }
 
-  private cog(time:number,phase:number,gain:number,lane:number,lift:number,gap:number,twin=false) {
-    const t=time*2.4+phase
-    // Raise the row into view above traffic on approach. The bases stay
-    // pinned to the actual choice lanes, even with a pack between cars.
+  // Half a turn a second, a little longer over each face.
+  private turned(time:number,phase:number) {
+    const a=time?Math.PI*time+phase:0
+    return a-.3*Math.sin(2*a)
+  }
+
+  private cog(time:number,phase:number,gain:number,lane:number,dodge:number,gap:number,twin=false) {
     const range=smooth(gap,20,84)
-    let h=1.29+.078*Math.sin(t)+lift+.94*range
-    // Limit the face's apparent growth in the final car lengths so
-    // traffic stays visible. The full-size lane ring still marks the gate.
-    const approach=.7+.3*smooth(gap,4,20)
-    // Cogs stand 1.35 times their old size under a 6 m beam (§2.4).
-    const w=(1.127+.46*range)*gain*approach*1.35
-    // Raise the larger face so its lower edge keeps the old roof clearance.
-    h+=.175*(1.127+.46*range)
+    // Life-size where the car meets it, and a little larger far off. Every
+    // prize stays below the driver's eyes, clear of the road ahead.
+    const w=(prizeRadius+.32*range)*gain*(.88+.12*smooth(gap,4,20))*(twin?.86:1)
+    const h=prizeHeight+.075*Math.sin(time*2.1+phase)+dodge
     const color=prizeColor(lane)
-    this.mark(Stamp.Light,0x101322,.81*gain,0,.039,0,1.77,1.16)
-    this.mark(Stamp.Pad,twin?gold:color,.98*gain,0,.051,0,1.49,1.58,true,.61*time)
-    // A double cog: a second gear meshes with the first, both rimmed in gold.
-    if(twin)this.mark(Stamp.Pad,gold,.8*gain,0,.055,0,1.92,2.03,true,-.43*time)
-    this.mark(Stamp.Light,color,.58*gain,0,.63,0,1.27,1.18,false)
-    this.mark(Stamp.Light,color,.3*gain*this.luminosity,0,3,0,.42,3,false)
-    this.mark(Stamp.Light,color,(1-.51*this.luminosity)*gain,0,h,-.204,w*1.46,w*1.46,false)
-    // Turn the prize towards the approach around a bend so that even
-    // the far lane has a readable face. Keep the socket on the road.
+    // Its shadow, its colour on the gravel, and the lamp ring set in the road.
+    const {right}=this.sample,back=this.backward
+    const sx=h*(this.cast.x*right.x+this.cast.y*right.z),sz=h*(this.cast.x*back.x+this.cast.y*back.z)
+    this.mark(Stamp.Light,0x05070c,.74*gain,sx,.036,sz,1.25*w,1.1*w)
+    this.mark(Stamp.Light,color,(.30+.55*this.night)*gain,0,.043,0,1.9,1.75)
+    this.mark(Stamp.Pad,twin?gold:color,gain,0,.051,0,1.49,1.49,true)
+    // By night a column of light over it.
+    if(this.night)this.mark(Stamp.Light,color,.34*this.night*gain,0,3,0,.5,3,false)
     const sight=this.pos.copy(this.viewer.position).sub(this.origin)
-    const facing=Math.atan2(sight.dot(this.sample.right),sight.dot(this.backward))
-    const yaw=facing*smooth(gap,8,49)+(.44-.21*range)*Math.sin(t*.74)
+    const yaw=Math.atan2(sight.dot(right),sight.dot(back))+this.turned(time,phase)
+    for(let i=0;i<(twin?2:1);i++){
+      this.axis.copy(this.basis).multiply(this.tilt.setFromAxisAngle(up,i?-yaw:yaw))
+      // The phase belongs to the lane and the station. Removing a collected
+      // prize changes its neighbours' slots, never the way they turn.
+      this.silhouettes.setXYZW(this.cogs.count,2+Math.sign(lane),phase*1.618+.7*i,0,0)
+      this.cogs.setColorAt(this.cogs.count,this.tint.setHex(i?gold:color))
+      this.place(this.cogs,twin?(i?.94:-.94)*w:0,h,0,w)
+    }
+  }
+
+  // The same prize, moments after a car ran into it: its parts fly on ahead
+  // of the bumper, land on the gravel and are gone.
+  private broken(event:ItemEvent,time:number,speed:number) {
+    if(this.cogs.count>=this.silhouettes.count)return
+    const {length}=this.track,station=((event.distance%length)+length)%length
+    const phase=event.lateral*.29+station*.04
+    const yaw=this.turned(Math.max(0,time-event.age),phase)
     this.axis.copy(this.basis).multiply(this.tilt.setFromAxisAngle(up,yaw))
-    this.axis.multiply(this.tilt.setFromAxisAngle(back,.087*Math.sin(t*1.12)))
-    // Seed the reflection from the lane and station. Removing a collected
-    // cog changes its neighbours' instance slots, never their glint phase.
-    this.silhouettes.setXY(this.cogs.count,2+Math.sign(lane),phase*1.618)
-    this.cogs.setColorAt(this.cogs.count,this.tint.setHex(color))
-    this.place(this.cogs,twin?-.5*w:0,twin?h-.22*w:h,0,twin?w*.86:w)
-    if(twin){
-      // Teeth meet teeth: the second turns the other way, half a tooth on.
-      this.mark(Stamp.Light,gold,.8*gain,0,h,-.22,w*2.1,w*1.7,false)
-      this.axis.copy(this.basis).multiply(this.tilt.setFromAxisAngle(up,yaw))
-      this.axis.multiply(this.tilt.setFromAxisAngle(back,Math.PI/10-.087*Math.sin(t*1.12)))
-      this.silhouettes.setXY(this.cogs.count,2+Math.sign(lane),phase*1.618+.7)
-      this.cogs.setColorAt(this.cogs.count,this.tint.setHex(gold))
-      this.place(this.cogs,.52*w,h+.42*w,-.12,w*.86)
-    }
-    // Counterweighted glints never pass over the question mark.
-    for(let side=-1;side<=1;side+=2){
-      const pulse=.5+.5*Math.sin(t*1.13+side*1.7)
-      const r=w*(.14+.21*pulse)
-      const x=side*w*(.78+.17*Math.sin(t*.57))
-      const y=h+side*w*(.68+.19*Math.cos(t*.84))
-      this.mark(Stamp.Gleam,color,gain*(.57+.43*pulse),x,y,.39*w,r,1.2*r,false,.17*Math.sin(t))
-    }
+    this.silhouettes.setXYZW(this.cogs.count,2+Math.sign(event.lateral),yaw,Math.max(.001,event.age),Math.min(speed,75))
+    this.cogs.setColorAt(this.cogs.count,this.tint.setHex(prizeColor(event.lateral)))
+    this.place(this.cogs,0,prizeHeight,0,prizeRadius)
   }
 
   private burst(event:number,age:number,originY:number,color:number,scale:number,size:number,rim=0) {
@@ -935,21 +948,98 @@ export class TrackPowers {
     }else this.mark(Stamp.Light,color,.82*power,x,.26,rear+.24*span,.51*span,.41*span,false)
   }
 
-  private wake(s:number,time:number,color:number,power:number,motion:boolean) {
-    const rear=Math.abs(s)<.5?.89:1.54
-    if(this.fine && motion) {
-      this.mark(Stamp.Light,color,.59*power,s,.16,rear,.47,.34,false)
-      this.mark(Stamp.Light,color,.48*power,s,.045,rear+.54,.48,1.18)
-      // Budget the same three decals per wheel, even with a full grid.
-      // Detached embers stay in the solid grit batch.
-      this.spark(color,.92*power,s,.114,rear,0,.125,2.19,.26)
-      for(let i=0;i<8;i++){
-        const t=(time*4.9+i*.386+3+s)%1
-        const span=.31*Math.sin((i+1)*s*3.66)
-        const lift=.52+.25*Math.sin((i+1)*s*10)
-        this.chip(i%3?color:0xfff6d5,s+span*t,.14+t*(lift-t*.44),rear+2.22*t,
-          (.13+.19*Math.sin(2.6*t))*(1-t)*power,.021,span*.45,(.88*t-lift)*.45)
+  private doused(r:{distance:number, lateral:number}) { return !!this.embers && fordDepth(this.track,r.distance,r.lateral)>.2 }
+
+  private lot() { return (this.emberSeed=Math.imul(this.emberSeed,1664525)+1013904223>>>0)/4294967296 }
+
+  /**
+   * Sparks off a tyre, rate of them a second, from the place x and rear on the
+   * car that basis and origin describe. They keep a share of its speed.
+   */
+  private shed(slot:number,rate:number,x:number,rear:number,side:number,speed:number,slip:number,color:number,
+    {fan,lift,keep,life,white}:{fan:number,lift:number,keep:number,life:number,white:number}) {
+    const embers=this.embers!, now=embers.seconds.value, dt=this.emberDt
+    this.tint.setHex(color)
+    let owed=this.owed[slot]+rate*this.density.density*dt
+    for(;owed>=1;owed--){
+      // Between two pictures the tyre has moved on. Leave them along its way.
+      const early=dt*this.lot(), share=speed*(keep+.42*this.lot()), throwing=this.lot()
+      this.pos.set(x+.2*(this.lot()-.5),.03,rear+speed*early).applyQuaternion(this.basis).add(this.origin)
+      const way=(side || (this.lot()<.5?-1:1))*fan*(.12+1.5*throwing*throwing)
+      this.pull.set(way+slip*speed*.45,0,-share).applyQuaternion(this.basis)
+      const high=this.lot()
+      embers.add(this.pos.x,this.pos.y,this.pos.z,now-early,this.pull.x,this.pull.y,this.pull.z,life*(.4+.9*this.lot()),
+        .0034+.0046*this.lot()*this.lot(),lift*(.18+1.1*high*high),.04,6.28*this.lot(),this.tint.r,this.tint.g,this.tint.b,white*(.4+.6*this.lot()))
+    }
+    this.owed[slot]=owed
+  }
+
+  // The tyre at x and rear of the car that basis and origin describe.
+  private treadAt(x:number,rear:number,side:number) {
+    const {at,back,out}=this.tread
+    at.set(x,.03,rear).applyQuaternion(this.basis).add(this.origin)
+    back.set(0,0,1).applyQuaternion(this.basis)
+    out.set(side||1,0,0).applyQuaternion(this.basis)
+    return this.tread
+  }
+
+  /** Metres between a car and the road under it: over a ramp, or in a jump of the course. */
+  private above({distance,lateral}:{distance:number,lateral:number},y:number) {
+    const {position,right}=this.track.at(distance,this.under ??= makeTrackFrame())
+    return y-position.y-right.y*lateral
+  }
+  private under?:ReturnType<typeof makeTrackFrame>
+  // Every bottle that is open, in the colour of what pushes. Time passes for
+  // all of them with the first lens of a frame; each lens sees its own list.
+  private jets(race:Race,seat:0|1,time:number,prime:boolean) {
+    const nitro=this.nitro!, {items,racers}=race, indexOf=(c:number)=>seat && c<2 ? 1-c : c
+    const dt=time-this.nitroTime
+    if(!prime && dt!==0) {
+      const s=this.nitroState, host=race.splitHost ?? race
+      if(dt>0)for(let c=0;c<nitro.cars.length;c++){
+        const racer=racers[indexOf(c)], state=items.states[indexOf(c)]
+        if(!racer)continue
+        const person=c===0 ? host : c===1 && race.splitHost ? race.splitHost===race ? race.splitOther : race : undefined
+        s.boosting=racer.boost
+        s.speed=racer.finished===null ? racer.speed : 0
+        s.lifted=(racer.air ?? 0)>.12 || !!state?.reaction || inRaceLoop(this.track,racer.distance) || s.boosting && this.above(racer,nitro.cars[c].root.position.y)>.4
+        s.wet=fordDepth(this.track,racer.distance,racer.lateral)>.05
+        s.alone=!person
+        s.perfect=person ? person.perfect>0 : perfectMoment(race.time) && race.countdown<=0
+        const at=nitro.cars[c].root.position
+        nitro.step(c,Math.min(.05,dt),time,s,aloft.air?.near(at.x,at.z) ?? 1)
       }
+      if(dt>0 && this.bumps){
+        this.metIn=race
+        this.metSeat=seat
+        this.met.length=nitro.cars.length
+        for(let c=0;c<nitro.cars.length;c++)this.met[c]=racers[indexOf(c)]
+        this.bumps.step(Math.min(.05,dt),time,this.met,this.metNews)
+      }
+      this.nitroTime=time
+    }
+    nitro.draw(time,this.eyes[seat],c=>indexOf(c)===items.playerIndex,c=>{
+      const index=indexOf(c), state=items.states[index], tier=index===items.playerIndex && race.miniTurbo>0 ? race.miniTurboTier : 0
+      return tier ? tiers[tier] : state?.turbo ? gold : state?.pad ? aqua : undefined
+    })
+  }
+
+  /** The race of whoever drives this car on this machine. */
+  private metBy(c:number) {
+    const race=this.metIn!, host=race.splitHost
+    return c===0 ? host ?? race : c===1 && host ? host===race ? race.splitOther : race : undefined
+  }
+
+  private wake(s:number,time:number,color:number,power:number,motion:boolean,slot:number,speed:number) {
+    const rear=Math.abs(s)<.5?.89:1.54
+    if(this.fire && motion) {
+      if(slot>=0)this.fire.tyre(slot,this.treadAt(s,rear,Math.sign(s)),this.emberDt,time,{tier:1,power,kick:0,speed,slip:0,color,launch:true},true)
+      return
+    }
+    if(this.embers && motion) {
+      this.mark(Stamp.Light,color,.42*power,s,.16,rear,.47,.34,false)
+      this.mark(Stamp.Light,color,.40*power,s,.045,rear+.54,.48,1.18)
+      if(slot>=0)this.shed(slot,560*power,s,rear,Math.sign(s),speed,0,color,{fan:1.5,lift:2.6,keep:.42,life:.5,white:.75})
       return
     }
     this.mark(Stamp.Light,color,.94*power,s,.19,rear,.56,.487,false)
@@ -979,7 +1069,7 @@ export class TrackPowers {
     this.place(mesh,x+dx*.5,y+dy*.5,z+dz*.5,width,length*.5,1)
   }
 
-  private drift(race:Race,driver:SceneState['player'],time:number,motion:boolean,launch:boolean) {
+  private drift(race:Race,driver:SceneState['player'],time:number,motion:boolean,launch:boolean,seat:number) {
     const contact=rearFootprints[driver.car.id]
     const rear=contact[0],halfTrack=contact[1],tread=contact[2]
     const tier=launch?race.miniTurboTier:race.driftTier
@@ -991,6 +1081,14 @@ export class TrackPowers {
     // the car while the first sparks still point along the rolling tyre.
     const slip=Math.sin(driver.yaw)-driver.sideSpeed/Math.max(8,driver.speed)
     const kick=motion && launch?1-smooth(turboSeconds[tier]-race.miniTurbo,.04,.32):0
+    if(this.fire && motion){
+      if(this.doused(driver))return
+      for(let side=halfTrack?-1:0;side<=1;side+=2){
+        const at=this.treadAt(side*halfTrack,rear,side)
+        this.fire.tyre(2*(seat?1:0)+(side>0?1:0),at,this.emberDt,time,{tier,power,kick,speed:driver.speed,slip,color,launch},!side || side*slip>=0)
+      }
+      return
+    }
     const fine=this.fine && motion
     if(kick)this.mark(Stamp.Blast,color,(fine?.48:.84)*kick,0,.13,rear,.72+(1-kick)*(2.4+.35*tier))
     const seedTime=driver.distance*.09+time*1.94
@@ -1000,10 +1098,18 @@ export class TrackPowers {
       const glow=fine?.73*power:power
       this.mark(Stamp.Light,color,.8*glow,x,.04,rear+.39,radius+.23,launch?(fine?1.72:2.42):1.38)
       this.mark(Stamp.Light,color,.86*glow,x+side*tread*.51,y+.08,rear+.29,radius,radius*.76,false)
-      if(launch){
-        if(fine)this.mark(Stamp.Streak,color,.53*power,x,y,rear+1.01,.29+.029*tier,1.14)
-        else this.mark(Stamp.Streak,color,power,x,y,rear+1.65,.44+.05*tier+.15*kick,1.78)
+      if(fine){
+        // The colour and the size of the shower tell the level. A launch
+        // throws the whole charge out behind in one burst.
+        const rate=this.doused(driver) ? 0 : launch?200+1900*kick:(110+190*tier)*(.4+.6*power)
+        this.shed(2*(seat?1:0)+(side>0?1:0),rate*(side?1:1.6),x,rear,side,driver.speed,slip,color,launch
+          ? {fan:1.1+1.6*kick,lift:2.2+2.6*kick,keep:.28,life:.62,white:.8}
+          : {fan:1.6+.75*tier,lift:2.1+.7*tier,keep:.40,life:.34+.09*tier,white:.55})
+        const spot=(.16+.035*tier+.1*kick)*(side?1:.77)
+        this.mark(Stamp.Light,0xfff7e6,.8*power,x+side*(tread*.5+.11),y+.11,rear+.39,spot,spot,false,.29*side)
+        continue
       }
+      if(launch)this.mark(Stamp.Streak,color,power,x,y,rear+1.65,.44+.05*tier+.15*kick,1.78)
 
       // Each chime adds one long spoke at the contact patch. At release
       // the same colours pull into nearly parallel trails.
@@ -1021,14 +1127,11 @@ export class TrackPowers {
           continue
         }
         const dy=launch?.08+.11*Math.abs(spoke):.24+.12*pulse*(i+1)
-        if(fine){
-          const reach=launch?.59+.084*kick:1
-          this.spark(color,power*(launch?.77+.23*kick:1),x,y,rear,dx*.86,dy*.83,dz*reach,.165+.017*tier+.025*kick)
-        }else this.spark(color,power*(launch?.51+.49*kick:1),x,y,rear,dx,dy,dz,.16+.044*tier+.09*kick)
+        this.spark(color,power*(launch?.51+.49*kick:1),x,y,rear,dx,dy,dz,.16+.044*tier+.09*kick)
       }
       if(!motion)continue
-      const size=(.21+.04*tier+.1*kick)*(.8+.4*pulse)*(side?1:.77)*(fine?.41:1)
-      this.mark(fine?Stamp.Light:Stamp.Gleam,fine?0xfff7e6:color,power,
+      const size=(.21+.04*tier+.1*kick)*(.8+.4*pulse)*(side?1:.77)
+      this.mark(Stamp.Gleam,color,power,
         x+side*(tread*.5+.11),y+.11,rear+.39,size,size,false,.29*side)
 
       // Use distance as well as time so the hot grit sweeps backwards
@@ -1040,69 +1143,48 @@ export class TrackPowers {
         const phase=seedTime*(1+.15*Math.sin(seed*9))+i*.618+side*.27
         const t=phase-Math.floor(phase)
         const sign=side||(i%2?-1:1)
-        const reach=launch?(fine?2.54:3.6):1.98+.35*Math.cos(seed*4)
+        const reach=launch?3.6:1.98+.35*Math.cos(seed*4)
         const dx=sign*fan*(.88+.59*Math.sin(seed*4))+.95*slip
         const lift=(.88+.41*Math.cos(seed*11))*(launch?.72:power)
         const height=y+t*(lift-.74*t)
         if(height<.04)continue
-        const trail=Math.min(t,(fine?.17:.29)+.07*Math.cos(seed))
+        const trail=Math.min(t,.29+.07*Math.cos(seed))
         const start=t-trail
         this.spark(color,power*(1-t*t),x+start*dx,y+start*(lift-.74*start),rear+start*reach,
           dx*trail,trail*(lift-.74*(start+t)),reach*trail,(.088+.017*tier)*this.density.width)
-        if(i%3===0)this.chip(0xfff8eb,x+t*dx,height,rear+t*reach,(fine?.096:.21)*power*(1-t),
-          (fine?.022:.047)*this.density.width,Math.atan2(dx,reach),Math.atan2(1.48*t-lift,reach))
+        if(i%3===0)this.chip(0xfff8eb,x+t*dx,height,rear+t*reach,.21*power*(1-t),
+          .047*this.density.width,Math.atan2(dx,reach),Math.atan2(1.48*t-lift,reach))
       }
     }
   }
 
-  // Only the nearby strip needs upright lights. Sample each pair on the
-  // real curve, so the flares follow the rails over crests and down dips.
-  private runners(gate:ItemGate,gap:number,time:number,bumper:boolean) {
-    const levels=bladeCount(gate.length)
-    const start=gate.distance-gate.length*.5
-    for(let i=0;i<levels;i++) {
-      const t=(i+.5)/levels
-      const ahead=gap+(t-.5)*gate.length
-      const gain=smooth(ahead,bumper?2:-6,bumper?6:-2)*(1-smooth(ahead,32,65))
-      if(gain<=.001)continue
-      const wave=.5+.5*Math.cos(Math.PI*2*(t-padFlow(time)))
-      const height=.23+.34*wave*wave
-      this.locate(start+gate.length*t,gate.lateral)
-      for(let side=-1;side<=1;side+=2) {
-        const x=gate.width*.406*side
-        this.mark(Stamp.Light,0x139fc2,(.33+.28*wave)*gain,x,.19,0,.68,.59,false)
-        this.mark(Stamp.Fin,aqua,.95*gain,x,.14+height,0,.21,height,false)
-      }
-    }
-  }
-
-  // Two fountains follow the real runners over a crest. Sample ahead of
-  // the driver so a close pass naturally occludes the trails. Reel them
-  // in before the lane ends, even on a fast or very late entrance.
+  // Two stars jump out of the kerbs and ride along over the bonnet's shoulders.
+  // Down they go before the lane ends, even on a fast or very late entrance.
   private padReward(driver:SceneState['player'],gate:ItemGate,age:number,bumper:boolean,motion:boolean) {
     const remaining=this.gap(gate.distance,driver.distance)+gate.length*.5
     const ahead=Math.min(remaining-.48,bumper?10.5:7.5)
-    const alpha=(1-smooth(age,.31,.58))*smooth(ahead,bumper?5.9:3.9,bumper?9.5:6.8)
-    if(alpha<=.001)return
+    const gain=(1-smooth(age,.40,.62))*smooth(ahead,bumper?5.9:3.9,bumper?9.5:6.8)
+    if(gain<=.02)return
     this.locate(driver.distance+ahead,gate.lateral)
     const rise=motion?1-(1-Math.min(1,age/.265))**2:1
-    const pop=motion?smooth(age,.04,.15)*(1-smooth(age,.15,.29)):0
     const tall=hasTallCab(driver.car)||driver.car.id==='rover'
     const lift=.27+rise*(bumper?2.07:tall?4.86:4.19)
     const z=(ahead-(bumper?6.34:5.7))*rise
-    const size=(bumper?.182:tall?.47:.41)*(.39+.61*rise+.19*pop)
+    const size=(bumper?.2:tall?.50:.44)*(.39+.61*rise)*gain
     for(let side=-1;side<=1;side+=2) {
       const foot=side*gate.width*.406
       const target=driver.lateral-gate.lateral+side*(bumper?1.81:3.87)
-      const dx=(target-foot)*rise
-      const x=foot+dx,y=.17+lift
-      this.spark(aqua,(motion?.87:.52)*alpha,foot,.17,0,dx,lift,z,bumper?.134:.21,Stamp.Fountain)
-      if(this.fine&&motion){
-        const r=size*(.27+.18*pop)
-        this.mark(Stamp.Gleam,aqua,alpha,foot,.19,0,r*2,r*1.54,false,side*rise)
-      }
-      this.mark(Stamp.Pickup,aqua,alpha,x,y,z,size,size*1.14,false,-side*.24*rise)
+      this.star(aqua,foot+(target-foot)*rise,.17+lift,z,size,motion?side*(.5+age*9):side*.4)
     }
+  }
+
+  /** A solid star out of the same batch as the prizes. */
+  private star(color:number,x:number,y:number,z:number,size:number,yaw:number) {
+    if(this.cogs.count>=this.silhouettes.count)return
+    this.axis.copy(this.basis).multiply(this.tilt.setFromAxisAngle(up,yaw))
+    this.silhouettes.setXYZW(this.cogs.count,3,yaw,0,0)
+    this.cogs.setColorAt(this.cogs.count,this.tint.setHex(color))
+    this.place(this.cogs,x,y,z,size)
   }
 
   // Only the outside tyre reaches the hayfield. Peat kicks up at both
@@ -1132,63 +1214,6 @@ export class TrackPowers {
     }
   }
 
-  private sign(gate:ItemGate,gap:number,eye:T.Vector3,notice:number,speed:number,guided:boolean,pickupGap:number,paired:boolean,reveal:number) {
-    const {distance,lateral}=gate,pad=gate.kind==='pad'
-    const fast=smooth(speed,30,64)
-    // Hand off to the rails as the lane comes into view. At racing speed
-    // the face withdraws from 60 m, leaving the actual bend unobstructed.
-    // The overhead signs show both fork choices. On a bend a distant
-    // boost arrow can appear beneath the opposite sign until the split.
-    const fork=pad && this.racing && forkAt(raceStunts(this.track).forks,distance)
-    const fade=fork?smooth(gap,50,64):smooth(gap,notice,notice+42)
-    const gain=smooth(gap,9,19)*(1-fade)*reveal
-    const preview=smooth(gap,15+12*fast,40+20*fast)
-    if(preview<=.001 || gain<=.001)return gain
-    // Preserve ink contrast until the ground rails are clearly readable.
-    // Collapse towards the pointer first, then fade in the last few metres.
-    const alpha=smooth(gap,15+12*fast,23+16*fast)*gain
-    const far=T.MathUtils.lerp(smooth(gap,42,82),smooth(gap,19,72),fast)
-    // On quick approaches grow the symbol until about a second before the
-    // crossing. Its post stays rooted in the exact centre of the usable lane.
-    const normal=T.MathUtils.clamp((gap-42)*.025,0,3.45)
-    const help=guided?fast*smooth(gap,86,178):0
-    const scale=1+T.MathUtils.lerp(normal,3.45*smooth(gap,12,89),fast)+2.93*help
-    this.locate(distance,lateral)
-    this.matrix.lookAt(eye,this.origin,up)
-    this.basis.setFromRotationMatrix(this.matrix)
-    const right=this.sample.right
-    const projected=lateral*(right.x*this.matrix.elements[0]+right.z*this.matrix.elements[2])
-    // Paired surfaces start at the same station. Spread the previews
-    // across the two verges, keeping each pointer on its true lane.
-    const offset=paired?Math.max(13.5,2.36*scale):(1.72+.09*help)*scale
-    const spread=paired?smooth(gap,28,58):far
-    const x=spread*(Math.sign(lateral)*offset-projected)
-    // Keep the faces above the road horizon even when the turn ahead is
-    // projected behind one of them. Only a slim pointer reaches the lane.
-    // Separate the far strip from the intervening prize row.
-    const stack=smooth(pickupGap,-54,0)*(1-smooth(pickupGap,14,67))
-    const lift=(.042+.024*smooth(gap,108,156))*gap+(this.racing?0:21-help*10)*stack
-    const baseY=((pad?1.25:1.11)+.48*far)*scale+T.MathUtils.lerp(1.3,lift,fast)
-      +(this.racing?.086*gap*stack:0)
-    // The closed diamond occupies more of its rectangle than the open
-    // chevrons. Taper it sooner so a tight bend stays visible underneath.
-    const face=scale*(.38+.62*preview)*(pad?1:.87+.13*smooth(gap,62,83))
-    // Keep the skid pictogram legible at ordinary Rookie speeds. Lift
-    // the enlarged face by its extra height to preserve the road below.
-    const minimum=pad?0:.049*(gap+7)*smooth(gap,26,40)*(1-smooth(gap,58,84))
-    const w=Math.max(minimum,(pad?1.62:1.06+.56*far)*face)
-    const baseH=(pad?1.04+.64*far:1+.68*far)*face
-    const h=Math.max(minimum,baseH),y=baseY+h-baseH
-    const color=pad?aqua:0xff7223
-    if(spread>.01) {
-      const rise=y-h*.44
-      this.mark(Stamp.Post,color,alpha*spread*(.7-.16*stack),x*.5,rise*.5,0,
-        (.16+.055*stack)*face,Math.hypot(x,rise)*.5,false,-Math.atan2(x,rise))
-    }
-    this.mark(pad?Stamp.Arrow:Stamp.Warning,color,alpha,x,y,0,w,h,false)
-    return gain
-  }
-
   private gap(d:number,at:number) {
     return d-at-this.track.length*Math.round((d-at)/this.track.length)
   }
@@ -1208,9 +1233,6 @@ export class TrackPowers {
     const {items}=race
     const host=race.splitHost
     const seat=host && host!==race ? 1 : 0
-    // A new race (a Retry, or a clock that went back) starts with no memory
-    // of the last one: its event ids start again from one.
-    if((host ?? race)!==this.session || frame.time<this.clocks[seat]-.25)this.restart(host ?? race)
     this.clocks[seat]=frame.time
     this.eyes[seat].copy(eye)
     this.quiet??=new QuietZones(this.track,quietPoints(this.scene()))
@@ -1236,7 +1258,7 @@ export class TrackPowers {
         const ford=fordDepth(this.track,e.distance,e.lateral)>0
         const surface=ford?BlastSurface.Spray:this.winter?BlastSurface.Snow:BlastSurface.Dust
         const view=this.blastView
-        view.own=own;view.motion=motion;view.time=frame.time;view.seat=seat;view.prime=prime
+        view.own=own;view.motion=motion;view.time=frame.time;view.seat=seat;view.prime=prime;view.dt=seat ? 0 : this.emberDt
         view.quiet=quiet;view.surface=surface;view.water=ford
         if(used)show!.use?.(e,view)
         else {
@@ -1244,8 +1266,8 @@ export class TrackPowers {
           const weapon=e.item as WeaponKind
           if(!drawn)this.blasts.blast(e.id,burst?blastSizes[weapon]?.size ?? 'M':boom?'M':'S',e.item ?? '',o.x,o.y,o.z,
             burst?e.radius ?? blastRadius(weapon):boom?4:1.5,'circuit',quiet,e.age,surface,ford,this.normal)
-          if(own && e.tags!==styleTag.block)this.blasts.hideWord(e.id,seat)
           if(burst && e.heat)this.blasts.hot(e.id,e.heat)
+          if(boom && e.age<.25 && this.reaches(e,race))this.blasts.mine(e.id)
         }
       }
       if(prime)continue
@@ -1301,7 +1323,7 @@ export class TrackPowers {
     const state=items.states[items.playerIndex]
     const mark=state?.reaction
     const player=race.racers[items.playerIndex]
-    const air=mark?.kind==='flip' && motion && player && !inRaceLoop(this.track,player.distance) &&
+    const air=mark?.kind==='flip' && !isFlight(mark.pose) && motion && player && !inRaceLoop(this.track,player.distance) &&
       !(fordDepth(this.track,player.distance,player.lateral)>0) ? .6*poseLength(mark) : Infinity
     if(!prime && mark && this.landed[seat]<air && state.react>=air){
       const m=impactEmits.touchdown
@@ -1312,6 +1334,15 @@ export class TrackPowers {
     else this.blasts.update(Math.max(this.clocks[0],this.clocks[1]),undefined,motion,seat)
   }
 
+  /** Whether a blast goes off on a person's own car, or so close before it that he drives into it within the next moment. */
+  private reaches(e:Pick<ItemEvent,'distance'|'lateral'>, race:Race) {
+    for(const c of race.splitHost ? [0,1] : [race.items.playerIndex]) {
+      const r=race.racers[c], gap=this.gap(e.distance,r.distance)
+      if(gap>-7 && gap<13+.7*r.speed && Math.abs(e.lateral-r.lateral)<6)return true
+    }
+    return false
+  }
+
   private restart(session:object) {
     this.session=session
     this.heardWorld.fill(-1)
@@ -1319,8 +1350,19 @@ export class TrackPowers {
     this.heardCursor=[0,0]
     this.clocks.fill(-Infinity)
     this.landed.fill(0)
+    this.flown.reset()
+    this.owed.fill(0)
+    this.fire?.reset()
+    this.nitro?.reset()
+    this.bumps?.reset()
+    this.nitroTime=NaN
+    this.emberTime.fill(NaN)
+    this.emberSeed=firstSeed
+    rewindGrains()
+    this.embers?.reset()
+    this.threads?.reset()
+    this.layer.water?.reset()
     this.blasts.reset()
-    this.heat.reset()
   }
 
   // The topmost node this kit hangs under: the race scene once it is built.
@@ -1336,68 +1378,15 @@ export class TrackPowers {
     this.root.visible=items.enabled
     if(!items.enabled)return
     this.lanes.update(items.gates,time)
-    this.finish.uniforms.clock.value=time
     for(const mesh of this.pool)mesh.count=0
-    // Assisted Rookie has another second to interpret the distant symbols.
-    // Cap the preview to avoid stacking multiple rows on top of one another.
-    const guided=race.assisted&&race.difficulty==='rookie'
-    const notice=T.MathUtils.clamp(frame.player.speed*(guided?3.5:2.5),80,260)
     this.samplePath(at,frame.player.lateral,frame.player.speed,this.viewer)
     const eye=this.viewer.position.addScaledVector(this.viewer.right,frame.player.lateral)
 
-    let pickupGap=Infinity,signGap=Infinity,reveal=1
+    const laden=(items.states[items.playerIndex]?.rack?.length ?? 0)>=items.pockets
     const gates=items.gates
-    // Dense choices need only the next row of signs. Include the other
-    // lane at that same station and wrap the preview across the lap line.
-    if(this.racing)for(const g of gates)if(g.kind!=='crate'){
+    for(const g of gates){
       const gap=this.gap(g.distance,at)
-      if(gap>23 && gap<signGap)signGap=gap
-      if(gap>0 && gap<=23)reveal=1-smooth(gap,0,23)
-    }
-    for(let gateIndex=0;gateIndex<gates.length;gateIndex++){
-      const g=gates[gateIndex]
-      const gap=this.gap(g.distance,at)
-      if(g.kind!=='crate'){
-        if(this.racing && g.kind==='pad' && gap>-g.length*.5-6 && gap<65+g.length*.5) {
-          this.runners(g,gap,time,bumper)
-        }
-        if(g===race.padHop?.target && race.padHop.offered) {
-          const entry=gap-g.length*.5
-          const gain=smooth(entry,bumper?1:-3,bumper?5:1)*(1-smooth(entry,notice*.69,notice))
-          if(gain>.001) {
-            this.locate(g.distance-g.length*.5,g.lateral)
-            const ready=race.padHop.cue==='hop'
-            // Keep both flags below the line of sight to the next
-            // bend, including on the downhill approach at Háls.
-            const height=ready?1.04:.87
-            for(let side=-1;side<=1;side+=2) {
-              const x=side*(g.width*.5-.49)
-              this.mark(side<0?Stamp.LeftFlag:Stamp.RightFlag,gold,gain,x,height,0,.59,height,false)
-              if(ready)this.mark(Stamp.Light,gold,.68*gain,x,.26,0,.89,.86,false)
-            }
-          }
-        }
-        if(gap>9&&gap<notice+42 && (!this.racing || gap<=signGap)) {
-          const paired=gates[gateIndex-1]?.distance===g.distance||gates[gateIndex+1]?.distance===g.distance
-          const gain=this.sign(g,gap,eye,notice,frame.player.speed,guided,pickupGap,paired,gap>23?reveal:1)
-          const entry=gap-g.length*.49
-          if(entry>1) {
-            const light=gain*smooth(entry,1,12)
-            const pad=g.kind==='pad'
-            this.locate(g.distance-g.length*.49,g.lateral)
-            for(let side=-1;side<=1;side+=2) {
-              const x=g.width*.46*side
-              this.mark(Stamp.Light,pad?aqua:0xff7328,light*.84,x,.2,0,.53,.78,false)
-              this.mark(Stamp.Streak,pad?0xc9ffff:0xff8c31,light,x,.32,0,.27,.39,false,Math.PI)
-            }
-          }
-        }
-        continue
-      }
-      // Gates are in course order. Use the row even on cooldown so another
-      // car collecting a prize cannot make the lane guidance jump.
-      if(!g.field)pickupGap=gap
-      if(g.cooldown>0)continue
+      if(g.kind!=='crate' || g.cooldown>0)continue
       if(gap<=-4||gap>232)continue
       if(this.racing&&items.collected(g))continue
       // With a full slot no prize is claimed. Retract it before it could
@@ -1406,17 +1395,36 @@ export class TrackPowers {
       const gain=smooth(gap,near,bumper?7:near+2.5)*(1-smooth(gap,163,232))
       if(gain<.001)continue
       this.locate(g.distance,g.lateral)
-      // The collecting car's roof only reaches a gear in the final metres.
-      // Keep the row level during the decision, then clear the spoiler
-      // directly ahead without moving the socket or collision rectangle.
-      const lift=bumper?0:(hasTallCab(frame.player.car)?1.74:.96)
+      // A prize waits where the car runs into it. Only with every pocket
+      // full does it hop over the roof, as nothing will be taken.
+      const lift=bumper||!laden?0:(hasTallCab(frame.player.car)?1.74:.96)
         *(1-smooth(gap,7,19))*(1-smooth(Math.abs(g.lateral-frame.player.lateral),1.1,2.5))
       this.cog(time,g.lateral*.29+g.distance*.04,gain,g.lateral,lift,gap,g.twin && items.pockets>1)
     }
-    const seat=race.splitHost && race.splitHost!==race ? 1 : 0
+    const session=race.splitHost ?? race, seat=session!==race ? 1 : 0
     const legacy=items.legacyDeck
-    this.heat.begin(items.events,index=>race.racers[index]?.steer ?? 0,index=>seat && index<2 ? 1-index : index,
-      frame.time,this.blasts.lensOf(seat) ?? eye,!!race.splitHost)
+    // A new race (a Retry, or a clock that went back) starts with no memory of
+    // the last one, before anything is thrown: its event ids start from one.
+    if(session!==this.session || frame.time<this.clocks[seat]-.25)this.restart(session)
+    if(this.embers){
+      const since=frame.time-this.emberTime[seat]
+      // A short step back, too: a spark must not wait for its own birth.
+      if(since<0){this.embers.reset();this.threads?.reset();this.layer.water?.reset()}
+      this.emberDt=motion && !prime && since>0 ? Math.min(.05,since) : 0
+      this.emberTime[seat]=this.embers.seconds.value=frame.time
+    }
+    this.smoke?.begin(seat)
+    if(this.flames){
+      this.flames.begin(seat)
+      this.flames.seconds.value=frame.time
+    }
+    this.glow?.begin(seat)
+    this.saves?.reset()
+    if(this.glow)aloft.glow=this.glow
+    if(this.threads)aloft.threads=this.threads
+    if(this.nitro && motion)this.jets(race,seat,time,prime)
+    if(motion)this.bumps?.draw(time,prime)
+    this.heat.begin(items.events,index=>race.racers[index]?.steer ?? 0,frame.time,this.blasts.lensOf(seat) ?? eye)
     if(this.shows.length){
       const view=this.frameView
       view.seat=seat;view.prime=prime;view.motion=motion;view.time=time
@@ -1430,7 +1438,7 @@ export class TrackPowers {
       const show=this.showFor(shot.kind,legacy,true)
       if(show?.projectile){
         const view=this.shotView
-        view.gap=gap;view.own=shot.owner===items.playerIndex;view.motion=motion;view.time=time;view.seat=seat;view.prime=prime
+        view.gap=gap;view.own=shot.owner===items.playerIndex;view.motion=motion;view.time=time;view.seat=seat;view.prime=prime;view.dt=seat ? 0 : this.emberDt
         // A show that names the middle of its shot gets the fire of a hot one.
         view.at!.x=NaN
         show.projectile(shot,view)
@@ -1537,7 +1545,7 @@ export class TrackPowers {
             .56*t*glow,.083*glow,Math.PI*.5*sign,.08)
         }
       }
-      if(charge || mini)this.drift(race,r,time,motion,mini)
+      if(charge || mini)this.drift(race,r,time,motion,mini,seat)
       else if(s.turbo || s.pad) {
         const power=Math.min(1,Math.max(s.pad,s.turbo)*5)
         const duration=s.turbo?this.boostDuration(items,i):0
@@ -1545,7 +1553,9 @@ export class TrackPowers {
           duration===itemTime.wave || duration===itemTime.jet
         for(let side=-1;side<=1;side+=2){
           if(special)this.prizeWake(side,wheel,time,duration,Math.min(1,s.turbo*5),bumper&&onCamera,motion)
-          else this.wake(side*wheel,time,s.turbo?gold:aqua,power,motion)
+          else this.wake(side*wheel,time,s.turbo?gold:aqua,power,motion,
+            // In split screen each driver sheds their own sparks, once, and a tyre under water none.
+            (seat ? i===0 : !race.splitHost || i!==1) && !this.doused(r) ? 2*(seat && !i ? 1 : i)+(side>0?1:0) : -1,r.speed)
         }
       }
     }
@@ -1557,7 +1567,7 @@ export class TrackPowers {
       for(let side=-1;side<=1;side+=2) {
         const x=side*(bumper?1.16:2.12+rise*.64), y=bumper?.61:.71+rise*1.2
         const z=bumper?-3.82:1.37, size=bumper?.26:.66
-        this.mark(Stamp.Pickup,gold,Math.min(1,flash*2),x,y,z,size,size,false)
+        this.star(gold,x,y,z,size*Math.min(1,flash*2),motion?side*(1.2-flash)*7:side*.4)
       }
     }
     for(const e of items.events) {
@@ -1573,16 +1583,22 @@ export class TrackPowers {
       const collect=e.kind==='pickup',impact=e.kind==='hit'||e.kind==='block'
       const color=e.deflected?0x94ffaf:e.kind==='block'||e.kind==='pad'?aqua:e.kind==='mud'?0x9f632f:collect?gold:e.item?tint(e.item,legacy):gold
       const radius=motion?.63+Math.sqrt(e.age)*3.19:1.5
-      if(!collect&&!impact) {
+      // Where there is real air, light and stone, a pool of light says it and
+      // the item's own show throws the pieces.
+      const real=!!this.fire && !!aloft.air
+      if(real && motion)this.glow!.add(this.origin.x+this.normal.x*.7,this.origin.y+this.normal.y*.7,this.origin.z+this.normal.z*.7,collect?4.5:6,
+        collect?prizeColor(e.lateral):color,(collect?2.4:impact?3.4:1.8)*Math.max(0,1-e.age/.5)**2)
+      if(!collect&&!impact&&!real) {
         // Acknowledge our throw in gold. The armed parcel still warns in red.
         const ownParcel=e.kind==='use' && e.racer===items.playerIndex && e.item==='parcel'
         this.mark(Stamp.Blast,ownParcel?gold:color,(1-e.age/.69)*.84*(ownParcel?.62:1),0,.116,0,radius)
       }
+      if(motion&&collect)this.broken(e,time,frame.racers[e.racer]?.speed ?? 0)
       if(motion&&collect&&items.states[e.racer]?.magnet&&frame.racers[e.racer])this.attract(e.age,frame.racers[e.racer])
       // Shrink fragments before they reach the chase lens. The award
       // stays beside the car for the full confirmation interval.
       const size=smooth(gap,bumper?2:-5.6,bumper?4:-2)
-      if(motion && size>0) {
+      if(motion && size>0 && !real) {
         const shared=collect && e.racer!==items.playerIndex && this.racing
         this.burst(e.id,e.age,collect?1.21:impact?.93:.26,
           collect?prizeColor(e.lateral):color,impact?1.37:1,shared?.63*size:size,
@@ -1600,7 +1616,15 @@ export class TrackPowers {
           break
         }
       }
-      if((collect||impact)&&driver){
+      // The cog's shards and the thing that hit tell the rest themselves.
+      if(real && this.saves){
+        if(e.kind!=='block' || !driver)continue
+        this.locate(driver.distance,driver.lateral,0,driver.speed)
+        const {wide,strength}=motion ? saved(e.age) : {wide:2.6,strength:1-e.age/.69}
+        this.matrix.compose(this.pos.copy(this.origin).addScaledVector(this.normal,.07),this.basis,this.size.set(wide,1,wide))
+        this.saves.add(this.matrix,color,-1,strength,2)
+      // The parts of a prize say it all; the badge stands in for them with motion off.
+      }else if(((collect&&!motion)||impact)&&driver){
         const stamp=collect?Stamp.Pickup:e.deflected?Stamp.Assist:e.kind==='block'?Stamp.Guard:
           e.item==='tyre'?Stamp.Tread:e.item==='oil'?Stamp.Spill:e.item==='parcel'?Stamp.Parcel:Stamp.Straw
         const bonnet=bumper&&driver===frame.player
@@ -1615,9 +1639,18 @@ export class TrackPowers {
           bonnet?1.16:x,bonnet?.52:.8,bonnet?-3.83:1.13,size,size,false)
       }
     }
+    this.nitro?.end(prime)
+    this.embers?.flush(prime)
     this.updateCars(race,seat,motion,time,prime)
+    if(motion && !prime)this.thrown(race,frame,seat)
+    this.layer.water?.flush(prime)
     this.itemBlasts(race,frame,motion,prime,eye)
+    if(motion)this.nitro?.burnOut(time)
     this.heat.end(prime)
+    this.smoke?.end(this.blasts.lensOf(seat) ?? eye,prime)
+    this.threads?.flush(prime)
+    this.flames?.end(prime)
+    this.glow?.end(prime)
     for(const mesh of this.pool){
       // The hay primes the identical material and attribute layout used
       // by the parcels. No need to submit a second empty warm-up draw.

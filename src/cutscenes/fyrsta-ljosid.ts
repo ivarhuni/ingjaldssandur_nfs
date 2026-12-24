@@ -21,7 +21,7 @@ export const fyrstaLjosid:Cutscene={
       acts:[{who:'arelia',at:'brekka.porch',t:.4,do:'wave',dur:1.7},
         {who:'aron',at:'brekka.aron',t:0,do:'lookUp',face:'smile',dur:2.8},
         {who:'joi',at:'brekka.joi',t:0,do:'handOnShoulder',toward:'aron',dur:2.8}],
-      lines:[{t:.4,cue:'s01-end-1',who:'arelia',via:'room',is:'Komið eitt ljós! Sjáðu, Aron!',en:'That is one light! Look, Aron!',hold:2.1}],
+      lines:[{t:.4,cue:'s01-end-1',who:'arelia',via:'room',is:'Komið eitt ljós. Sjáðu, Aron!',en:'That is one light! Look, Aron!',hold:2.1}],
       cues:[{at:0,cue:'hum',gain:.42,until:5}]},
     {t0:3,dur:2,cam:{kind:'insert',on:'brekka.radio',from:[.42,1.72,1.49],to:[.28,1.68,1.3],aim:[0,1.51,0],fov:34,move:'push'},
       cues:[{at:3,cue:'jingle',notes:[62,66,69,74],gain:.58}],

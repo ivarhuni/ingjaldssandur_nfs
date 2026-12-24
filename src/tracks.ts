@@ -165,7 +165,7 @@ export const tracks: Track[] = [
     id: 'brekka', name: 'Brekka', lat: 66.0346, lon: -23.6845,
     title: tr('Green Roof', 'Græna þakið'),
     description: tr('Pass Brekka on your right. Cross Áin on 624 and chase the bends past Hraun to Háls.',
-      'Brekka er á hægri hönd og Áin fram undan. Taktu brúna á vegi 624 og þjóttu fram hjá Hrauni að Hálsi.'),
+      'Brekka er á hægri hönd og Áin fram undan. Aktu yfir brúna á vegi 624 og þjóttu fram hjá Hrauni að Hálsi.'),
     difficulty: 1, laps: 2, width: 15, seed: 624, theme: 'pass',
   }, [
     [98, 19], [12, 20], [-74, 2], [-127, -135], [-37, -315],
@@ -195,7 +195,7 @@ export const tracks: Track[] = [
     id: 'saebol', name: 'Sæból', lat: 66.0572, lon: -23.7049,
     title: tr('White Sand', 'Hvítur sandur'),
     description: tr('Sweep along the pale sand at Sæbólsvík. Loop around the airstrip and descend to the church.',
-      'Fylgdu ljósum sandinum í Sæbólsvík. Farðu kringum flugbrautina og niður að kirkjunni.'),
+      'Fylgdu ljósa sandinum í Sæbólsvík. Farðu kringum flugbrautina og niður að kirkjunni.'),
     difficulty: 1, laps: 2, width: 15, seed: 1929, theme: 'coast',
   }, [
     [-37, -91], [117, -47], [238, 120], [493.2, -6.8], [797.7, -177.5],
@@ -342,7 +342,7 @@ export const raceLaps: 2 | 3 = devLaps() ?? shippedLaps
 // Keep the full valley routes available to other activities and old events.
 export const racingTracks: Track[] = tracks.map(site => {
   const { plan, width, grade, difficulty, description } = familyCircuits[site.id]
-  return circuit({ ...outlines.get(site)!, laps: raceLaps, width, difficulty, description }, plan, grade)
+  return circuit({ ...outlines.get(site)!, openSides: true, laps: raceLaps, width, difficulty, description }, plan, grade)
 })
 
 // A timed lap or network round may override laps while sharing the geometry.

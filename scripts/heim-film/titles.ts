@@ -1,5 +1,5 @@
 import { driverPortrait } from '../../src/driver-art'
-import { powerIcon } from '../../src/hud-powers'
+import { drawnIcon } from '../../src/hud-item-art'
 import { itemKinds,itemName,type ItemKind } from '../../src/race-items'
 import { paintLogo } from '../../src/wordmark'
 import type { Mic } from './director'
@@ -20,7 +20,7 @@ const art:Record<string,HTMLImageElement>={}
 export async function loadTitles() {
   await Promise.all(['aron','joi','cog',...itemKinds].map(async key=>{
     const svg=key==='aron'||key==='joi'?driverPortrait(key):
-      powerIcon(key as ItemKind|'cog').replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ')
+      drawnIcon(key as ItemKind|'cog').replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ')
     const img=art[key]=new Image()
     img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replace('<svg ','<svg width="480" height="480" '))
     await img.decode()
@@ -88,16 +88,6 @@ function ending(g:Ink,caption:string,t:number){
 // Isolate just the item's mark from the in-game HUD. Nothing is awarded
 // by the edit. Prize, trade, charge and release follow the recorded frame.
 function telemetry(g:Ink,id:string,t:number,duration:number,m:Mic){
-  if(id==='snow'&&m.success){
-    g.fillStyle='#041326d8'
-    g.beginPath()
-    g.roundRect(113,796,420,102,21)
-    g.fill()
-    g.fillStyle=cyan
-    g.font='italic 800 44px "Barlow Condensed"'
-    g.fillText(m.success.toUpperCase(),142,865,350)
-    return
-  }
   const meter=id==='bend'||id==='release'
   const trade=id==='trade'
   // A lingering magnet can overlap the turbo earned in an item trade.

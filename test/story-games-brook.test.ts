@@ -20,11 +20,11 @@ test('touching a closed flower on either bank earns a chime without skipping the
   wait(60)
   frame({tap:true,pointer:{x:280,y:260}})
   wait(89)
-  assert.deepEqual(notes,[2,0])
+  assert.deepEqual(notes,[2])
   assert.equal(game.score,0)
   frame({tap:true,pointer:{x:90,y:372}})
   wait(120)
-  assert.deepEqual(notes,[2,0,2])
+  assert.deepEqual(notes,[2,2])
   assert.equal(game.score,1)
 })
 
@@ -35,8 +35,8 @@ test('a buffered call remembers the ear lift and which sheep the child chose',()
   wait(15)
   frame({tap:true,steer:1})
   wait(160)
-  // The third sheep and Kolla each play their flower chime then land.
-  assert.deepEqual(notes,[6,0,2,0])
+  // The third sheep and Kolla each answer once.
+  assert.deepEqual(notes,[2,2])
   assert.equal(game.score,0)
 })
 
@@ -47,13 +47,13 @@ test('a second player can call a different sheep without changing the first jump
   wait(10)
   frame({tap:true,pointer:{x:575,y:260}})
   wait(160)
-  assert.deepEqual(notes,[0,4,0])
+  assert.deepEqual(notes,[2,2])
   assert.equal(game.score,0)
   for(let i=0;i<360;i++)frame({held:true})
   assert.equal(game.score,3)
 })
 
-test('a hold waits for a bud to open and leaves the extra chime to a fresh call',()=>{
+test('a hold waits for a bud to open and crosses without a sound of its own',()=>{
   const {game,notes,frame,wait}=crossing()
   wait(60)
   for(let i=0;i<10;i++)frame({held:true})
@@ -61,7 +61,7 @@ test('a hold waits for a bud to open and leaves the extra chime to a fresh call'
   assert.deepEqual(notes,[],'releasing before the bloom does not leave a hop running')
   for(let i=0;i<600;i++)frame({held:true})
   assert.equal(game.score,3)
-  assert.deepEqual(notes,[0,2,4],'each stone still makes a sound')
+  assert.deepEqual(notes,[])
 })
 
 test('a double tap on one sheep earns the second bloom before its cue is even visible',()=>{
@@ -72,7 +72,7 @@ test('a double tap on one sheep earns the second bloom before its cue is even vi
   frame({tap:true})
   wait(150)
   assert.equal(game.score,1)
-  assert.deepEqual(notes,[0,2])
+  assert.deepEqual(notes,[2,2])
 })
 
 test('a third quick call reaches the next ewe and keeps the earned flower and chime',()=>{
@@ -89,7 +89,7 @@ test('a third quick call reaches the next ewe and keeps the earned flower and ch
       if(game.note!==undefined)notes.push(game.note)
     }
     assert.equal(game.score,1)
-    assert.deepEqual(notes,[0,2,4,2],hz+' Hz')
+    assert.deepEqual(notes,[2,2,2],hz+' Hz')
     // The middle ewe is already on her stone and now needs only one call.
     for(let i=0;i<hz*2;i++)game.update(1/hz,{...idle,tap:!i,pointer:{x:480,y:200}})
     assert.equal(game.score,2)
@@ -105,7 +105,7 @@ test('a helper tapping a closed bud twice is judged on the visible side both tim
     frame({tap:true,pointer:{x:575,y:260}})
   }
   wait(180)
-  assert.deepEqual(notes,[0,4,0,4])
+  assert.deepEqual(notes,[2,2,2])
 })
 
 test('a helper can reserve both jumps for a neighbour during one held jump',()=>{
@@ -118,7 +118,7 @@ test('a helper can reserve both jumps for a neighbour during one held jump',()=>
         pointer:i===4||i===8?{x:775,y:220}:undefined})
       if(game.note!==undefined)notes.push(game.note)
     }
-    assert.deepEqual(notes,[0,6,0,6])
+    assert.deepEqual(notes,[2,2])
     assert.equal(game.score,1)
     for(let i=0;i<440;i++)game.update(1/60,{...idle,motion,held:true})
     assert.equal(game.score,3)

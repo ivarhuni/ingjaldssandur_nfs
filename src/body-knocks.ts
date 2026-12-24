@@ -35,7 +35,7 @@ export function drawKnock(body:Body, take:number) {
 }
 
 // How rough each surface is to a wheel, gravel being 1.
-const roughness:Record<GroundSurface, number> = {asphalt:.22, gravel:1, 'wet-gravel':.96, grass:1.16, sand:.72, 'packed-snow':.84, snow:.72, ice:.3, ford:1.05, deck:.88}
+const roughness:Record<GroundSurface, number> = {asphalt:.22, gravel:1, 'wet-gravel':.96, grass:1.16, sand:.72, 'packed-snow':.84, snow:.72, ice:.3, ford:1.05, deck:.88, steel:.6, meadow:1.35, mud:1.1}
 
 export interface Knock { strength:number, side:-1|1 }
 
@@ -49,17 +49,19 @@ export class BodyKnocks {
   private rest = 0
   constructor(private readonly random:Random = Math.random) {}
 
-  update(dt:number, speed:number, left:GroundSurface, right:GroundSurface, contact = 1):Knock | undefined {
+  // heave: what the road's own humps do to each side of the car, m/s² (src/ground-feel.ts).
+  // With them half the knocks fall where the body is seen to hop, lap after lap.
+  update(dt:number, speed:number, left:GroundSurface, right:GroundSurface, contact = 1, heave?:readonly [left:number, right:number]):Knock | undefined {
     this.rest -= dt
     this.left = Math.min(.1, this.left + dt)
     let knock:Knock | undefined
     for (; this.left >= tick; this.left -= tick) for (const [i, w] of this.wheels.entries()) {
-      const rough = roughness[i ? right : left] * Math.min(1.1, (Math.abs(speed) / 20) ** .45) * contact
+      const rough = roughness[i ? right : left] * Math.min(1.1, (Math.abs(speed) / 20) ** .45) * contact * (heave ? .72 : 1)
       w.road += .16 * ((this.random() * 2 - 1) * 2.75 * rough - w.road)
       const wheel = (2 * Math.PI * 12) ** 2, body = (2 * Math.PI * 1.6) ** 2
       w.v += tick * (wheel * (w.road - w.x) - 2 * .2 * 2 * Math.PI * 12 * w.v)
       w.x += tick * w.v
-      w.w += tick * (body * (w.x - w.z) - 2 * .35 * 2 * Math.PI * 1.6 * w.w)
+      w.w += tick * (body * (w.x - w.z) - 2 * .35 * 2 * Math.PI * 1.6 * w.w + (heave ? 27 * contact * heave[i] : 0))
       w.z += tick * w.w
       const travel = Math.abs(w.x - w.z) / travelUnit, over = travel > limit
       if (over && !w.out && this.rest <= 0 && Math.abs(speed) > 2) {
@@ -120,9 +122,9 @@ export class BodySound {
     }
   }
 
-  update(t:number, dt:number, speed:number, rpm:number, under:{left:GroundSurface, right:GroundSurface}, contact:number) {
+  update(t:number, dt:number, speed:number, rpm:number, under:{left:GroundSurface, right:GroundSurface}, contact:number, heave?:readonly [left:number, right:number]) {
     this.buzz?.gain.setTargetAtTime(.035 * dashBuzz(this.body, rpm), t, .06)
-    const knock = this.sim.update(dt, speed, under.left, under.right, contact)
+    const knock = this.sim.update(dt, speed, under.left, under.right, contact, heave)
     if (!knock) return
     const {ctx} = this.s, list = clipOf(ctx, this.body)
     let take = Math.floor(Math.random() * list.length)

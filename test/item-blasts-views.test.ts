@@ -88,22 +88,13 @@ test('ground ring, light and scorch face the lens from a chase camera, on the le
   }
 })
 
-test('split-screen words: each view hides the word over its own car and measures reach from its own lens', ()=>{
-  const b=new ItemBlasts(blastBudgets.high)
-  b.blast(1,'M','bale',0,0,-20,4,'circuit',false,0)
-  b.hideWord(1,1)
-  const near=new T.PerspectiveCamera(62,16/9,.1,2000), far=near.clone()
-  near.position.set(0,3,0); far.position.set(0,3,300)
-  near.updateMatrixWorld(); far.updateMatrixWorld()
-  b.update(1,near,true,0)
-  b.update(1.1,near,true,0)
-  assert.equal(b.drawn.word,1)
-  // Seat 1's own car: no word in its view, even from the same place.
-  b.update(1.1,near,true,1)
-  assert.equal(b.drawn.word,0)
-  // Seat 0 from 320 m away: past the 60 m word reach.
-  b.update(1.1,far,true,0)
-  assert.equal(b.drawn.word,0)
-  b.update(1.12,near,true,0)
-  assert.equal(b.drawn.word,1)
+test('no blast writes a word into the world, whatever its size and place', ()=>{
+  const b=new ItemBlasts(blastBudgets.high), eye=new T.PerspectiveCamera(62,16/9,.1,2000)
+  eye.position.set(0,3,0)
+  eye.updateMatrixWorld()
+  for(const [i,size] of (['S','M','L'] as const).entries())for(const quiet of [false,true])b.blast(1+2*i+ +quiet,size,'bale',4*i,0,-20,4,'circuit',quiet,0)
+  b.update(1.1,eye,true,0)
+  // Not even a pool for them: what the kit draws is fire, smoke, sparks, pieces and scorch.
+  assert.ok(!('word' in b.drawn) && !('words' in b))
+  b.root.traverse(o=>assert.doesNotMatch(o.name,/word/i))
 })

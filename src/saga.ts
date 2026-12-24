@@ -15,6 +15,7 @@ import { Plough, ploughTitle } from './plough'
 import { Flight } from './flight'
 import { flightTitle } from './flight-routes'
 import './flight.css'
+import './flight-crash.css'
 import { Shepherd } from './shepherd'
 import { flockSize } from './shepherd-play'
 import { NeonScene } from './neon-scene'
@@ -24,8 +25,8 @@ import { ValleyDrive } from './valley-drive'
 import type { AtlasId } from './story-atlas'
 import type { ValleyJournal } from './story-journal'
 import './trailride.css'
+import './visit-glass.css'
 import './kubb.css'
-import './christmas-games.css'
 import './christmas.css'
 import './plough.css'
 
@@ -42,7 +43,7 @@ export function adventure(id:AtlasId,index:number) {
     case 'roadworks':return {car:'rover',light:'day',winter:false,title:tr('Road crew','Vegavinna')} as const
     case 'shepherd':return {car:'rover',light:'day',winter:false,title:tr('Drone shepherds','Smalað með dróna')} as const
     case 'quad':case 'six':case 'sled':
-      return {car:'motorbike',light:id==='sled'?'aurora':id==='six'?'sunset':'day',winter:id==='sled',title:id==='sled'?tr('Snowmobile','Snjósleði'):
+      return {car:'motorbike',light:id==='sled'?'aurora':'day',winter:id==='sled',title:id==='sled'?tr('Snowmobile','Snjósleði'):
         id==='six'?tr('Six-wheeler','Sexhjól'):tr('Quad bike','Fjórhjól')} as const
     case 'bakery':return {car:'cx30',light:'sunset',winter:false,title:tr('Bread at Ástún','Brauðbakstur í Ástúni')} as const
     default:return {car:'cx30',light:'day',winter:false,title:{
@@ -52,15 +53,16 @@ export function adventure(id:AtlasId,index:number) {
   }
 }
 // `calling`: a supporting character is calling over the radio, so Kvitta answers.
-export type FamilyField=FieldMode & {advance():void,sagaBusy?:boolean,readonly phase?:string,readonly calling?:boolean}
+// `skippable`: a film runs inside the drive, and Confirm ends it as it ends the opening.
+export type FamilyField=FieldMode & {advance():void,sagaBusy?:boolean,readonly skippable?:boolean,readonly phase?:string,readonly calling?:boolean}
 export function beginAdventure(id:AtlasId,index:number,ctx:FieldContext,resume:boolean,confirm:()=>string,films:PageFilms={}):FamilyField {
   switch(id) {
     case 'heli':case 'plane':case 'haywing':return new Flight(ctx,resume,confirm,id)
-    case 'year':return new Story(ctx,storyBook[index],resume,confirm,films.opening,films.ending)
-    case 'christmas':return new Christmas(ctx,resume,confirm)
+    case 'year':return new Story(ctx,storyBook[index],resume,films.opening,films.ending)
+    case 'christmas':return new Christmas(ctx,resume)
     case 'plough':return new Plough(ctx,resume,confirm)
     case 'roadworks':return new Roadworks(ctx,resume,confirm)
-    case 'shepherd':return new Shepherd(ctx,resume,confirm)
+    case 'shepherd':return new Shepherd(ctx,resume)
     case 'birds':case 'fishing':return new Wildlife(ctx,resume,confirm,id)
     case 'kubb':return new Kubb(ctx,resume,confirm)
     case 'bakery':return new Bakery(ctx,resume,confirm)
@@ -90,7 +92,7 @@ export const sagaTitle=()=>tr('Aron & Grandpa','Aron og afi')
 // until the family is ready to drive, even if audio has finished.
 export function hostIndex(field:FamilyField) {
   if(field instanceof Roadworks)return field.cueIndex
-  if(field instanceof Christmas)return field.drive.phase==='drive'?field.drive.lit:field.drive.lineIndex
+  if(field instanceof Christmas)return field.drive.phase==='drive'?field.drive.lit:field.drive.line.clip
   if(field instanceof Flight)return field.hostIndex??0
   if(field instanceof Kubb)return field.match.round
   if(field instanceof Bakery)return field.voice

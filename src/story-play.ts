@@ -1,3 +1,4 @@
+import { maydayFrom } from './rescue-call'
 import { road624 } from './road-624'
 import { roamStart } from './roam-drive'
 import type { StoryVehicle } from './story-vehicle'
@@ -25,7 +26,7 @@ export const storyBarn = {x:24,z:0}
 // The tool keeps working as the vehicle rolls through. Brief handoffs are
 // the only places where the crew parks, and they start on their own.
 const pickupSeconds:Partial<Record<StoryAction,number>>={
-  call:.16, bale:1, wrap:1.15, load:.65, feed:.4, collect:.25, wood:.25,
+  call:.16, bale:3, wrap:3, load:.65, feed:.4, collect:.25, wood:.25,
 }
 const handoffs=new Set<StoryAction>(['stack','sort','deliver'])
 // A hand on the stick takes over at once. Guidance returns only after the
@@ -39,10 +40,8 @@ const arrivalSpeed=4.5,arrivalBrake=13,arrivalSlide=19
 // Before a handoff the vehicle eases in as if braking at this rate (m/s²),
 // down to a crawl near the ring.
 const handoffEase=3.5
-// On the chassis a flag's nitro waits for the nose to find the next mark and
-// the climb back to cruise, then runs as long as a flag's boost window. It
-// gives up waiting after this many seconds.
-const surgeWait=6
+// Further than this from the way to the goal, the helicopter brings him back.
+const strayMetres=300
 function goal(action:StoryAction,x:number,z:number,radius=pickupSeconds[action]?9:7):StoryGoal {
   return {action,x,z,radius}
 }
@@ -245,19 +244,10 @@ export class StoryPlay {
   // Guidance steers while nobody holds the stick.
   get guided() {return !this.manual}
   spark=0
-  private surge=0
-  private surgeAge=0
-  // The speed cap the latest controls held the vehicle to, in m/s.
-  private cruise=Infinity
-  private readonly chassis:boolean
   get streak() {
     let count=this.target+Number(this.phase==='outro'||this.phase==='done')
     for(let i=0;i<this.step;i++)count+=this.route[i].length
     return count
-  }
-  get haste() {
-    return this.phase==='drive' && (this.spark>0 || this.chassis && this.surge>0) &&
-      (this.chapter.id==='snowmobile'||this.chapter.id==='rally')
   }
 
   constructor(readonly chapter:StoryChapter,resume=true,private readonly chime?:()=>void,
@@ -265,7 +255,6 @@ export class StoryPlay {
     private readonly effects:Pick<FieldContext,'motion'|'chime'|'holdRally'>={}) {
     this.route=storyRoute(chapter.id)
     this.caps=storyProfiles[chapter.id].caps
-    this.chassis=storyProfiles[chapter.id].chassis
     this.top=storyTop(cars.find(c=>c.id===chapter.car)!)
     const saved=resume && readStoryJournal(store).checkpoints[chapter.id]
     if(saved) {
@@ -328,10 +317,7 @@ export class StoryPlay {
   private get departs() {return pageStep(this.chapter.id)!==0}
   // Whether the natural end of the current line moves the conversation on.
   get voiceAdvances() {
-    if(this.carried)return true
-    if(this.phase==='intro')return this.lineIndex+1<this.chapter.intro.length || this.departs
-    if(this.phase==='outro')return this.lineIndex+1<this.chapter.outro.length
-    return false
+    return this.carried || this.phase==='intro' || this.phase==='outro'
   }
   lineEnded() {
     if(!this.carried) {
@@ -434,6 +420,16 @@ export class StoryPlay {
     this.bearing=angle(heading(run,this.goal)-run.yaw)
   }
 
+  // Where the way to this goal began.
+  private get mark():Point {
+    return this.goals[this.target-1] ?? this.route[this.step-1]?.at(-1) ?? starts[this.chapter.id]
+  }
+  private strayed(run:StoryVehicle) {
+    const near=(at:Point)=>gap(run,at)<=strayMetres
+    return !near(this.goal) && !near(this.mark) &&
+      !(this.chapter.id==='rally' && roadLegs[this.step][this.target].some(near))
+  }
+
   place(run:StoryVehicle) {
     this.baleReady=false
     this.wave=0
@@ -441,10 +437,10 @@ export class StoryPlay {
     this.wheelCaught=false
     this.penCall=this.penPressed=false
     this.penCue=undefined
-    const previous=this.goals[this.target-1] ?? this.route[this.step-1]?.at(-1) ?? starts[this.chapter.id]
-    run.x=previous.x
-    run.z=previous.z
-    this.bend=this.progress=this.turning=this.spark=this.calm=this.surge=this.surgeAge=0
+    const {mark}=this
+    run.x=mark.x
+    run.z=mark.z
+    this.bend=this.progress=this.turning=this.spark=this.calm=0
     this.helped=this.manual=this.rollOut=false
     this.guidance=1
     run.yaw=heading(run,this.guide(run))
@@ -459,8 +455,12 @@ export class StoryPlay {
     return this.step===0 && (this.target===0 || this.target===1 && this.bend<22)
   }
 
+  /** A place further on along the way that is shown, round what stands between. */
+  lead?:(run:StoryVehicle)=>{x:number,z:number}|undefined
   private guide(run:StoryVehicle) {
-    if(this.chapter.id!=='rally')return this.goal
+    const {action}=this.goal
+    if(this.chapter.id!=='rally')
+      return this.distance>this.goal.radius+16 && action!=='mow' && action!=='rake' && this.lead?.(run) || this.goal
     const points=roadLegs[this.step][this.target]
     const ahead=Math.max(this.crossing?9:15,run.speed*.7)
     while(this.bend<points.length && gap(run,points[this.bend])<ahead)this.bend++
@@ -539,8 +539,7 @@ export class StoryPlay {
     // A passenger can call for nitro, but the steering aid still needs room
     // to turn a trailer and to park for handoffs.
     const helper=input.helper && input.boost && this.distance>14 && Math.abs(error)<.4
-    this.cruise=speed
-    return {...input,steer,brake,handbrake,boost:this.haste || (rally && input.boost) || !!helper,
+    return {...input,steer,brake,handbrake,boost:rally && input.boost || !!helper,
       throttle:Math.min(input.throttle,speed/this.top)}
   }
 
@@ -556,14 +555,7 @@ export class StoryPlay {
         this.waveGate=-2
       }
     }
-    // A gate's boost window expires while the car is parked on a page.
     this.spark=Math.max(0,this.spark-dt/1.2)
-    // Slide, then whoosh.
-    if(this.surge>0) {
-      this.surgeAge+=Math.max(0,dt)
-      if(this.game || Math.abs(this.bearing)<.42 && run.speed>=this.cruise-.5 || this.surgeAge>surgeWait)
-        this.surge=Math.max(0,this.surge-dt)
-    }
     if(!this.spark && !this.progress)this.helped=false
     if(this.game) {
       const won=this.game.won
@@ -583,7 +575,11 @@ export class StoryPlay {
     if(input.kvitta)this.honk={x:run.x,z:run.z,at:this.clock}
     // The pause menu's reset recovers the vehicle, which lands it back on
     // the last mark here.
-    if(run.recovered || this.turning>3.5) {this.place(run);return}
+    if(run.recovered || this.turning>3.5 || this.strayed(run)) {
+      if(!run.recovered)maydayFrom('stuck',run)
+      this.place(run)
+      return
+    }
     this.measure(run)
     if(input.item && dt>0 && !this.wave && this.goal.action==='snow') {
       this.waveGate=this.target
@@ -624,8 +620,6 @@ export class StoryPlay {
     this.baleReady=false
     this.bend=this.progress=this.turning=0
     this.spark=1
-    this.surge=1.2
-    this.surgeAge=0
     run.nitro=1
     if(this.target+1<this.goals.length)this.target++
     else if(this.step+1<this.route.length) {
@@ -636,16 +630,18 @@ export class StoryPlay {
     } else {
       this.penCall=this.carried=false
       this.phase='outro'
-      // At the lookout, play Árelía's existing drive clip before the two
+      // At the lookout, play Adda Langamma's existing drive clip before the two
       // closing lines. One stop and the same completed chapter checkpoint.
       this.lineIndex=this.goal.action==='watch'?-1:0
       this.rollOut=true
     }
     this.measure(run)
     this.save(this.phase==='outro')
-    // Finish and bank the page normally. In the finale Árelía speaks these
+    // Finish and bank the page normally. In the finale Adda Langamma speaks these
     // two lines only at the bridge, after the Cup and the green car.
     if(this.phase==='outro'&&this.chapter.id==='rally'&&this.effects.holdRally)this.close()
-    this.chime?.()
+    // In the hayfield a whole row is one piece of work.
+    const row=(this.chapter.id==='mow'||this.chapter.id==='rake') && this.step===0
+    if(!row || this.target%5===0)this.chime?.()
   }
 }

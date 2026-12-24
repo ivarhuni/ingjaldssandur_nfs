@@ -1,12 +1,12 @@
 # Hringurinn okkar · Our Lap
 
-“Aron Máni, hvar eigum við að hafa markið?” Great-grandma Árelía asks four-year-old Aron Máni where to put the finish line. He points into the field. Three sheep want to race too.
+“Aron Máni, hvar eigum við að hafa markið?” Great-grandma Adda asks four-year-old Aron Máni where to put the finish line. He points into the field. Three sheep want to race too.
 
 [![Jói Afi and Aron Máni in the family story](../docs/images/next/duo.png)](../media/saman.mp4)
 
 [Watch Saman · 1 min 36 s](../media/saman.mp4) · [Play together](../docs/play-guide.md#aron-and-grandpa) · [Explore the map](#beyond-the-logbook)
 
-Aron and his grandfather Jói spend a year helping around Ingjaldssandur. Kolla the black ewe gets the first page in the driving log Árelía gives them. Each job adds a drawing. When the valley fills with snow, a bow in the book helps Aron find Kolla’s winter feed. At last he gives the signal for the race to Sæból. Bettý waves the flag where everyone is waiting. Árelía shows Jói what Aron drew on the last page. It’s the two of them.
+Aron and his grandfather Jói spend a year helping around Ingjaldssandur. Kolla the black ewe gets the first page in the driving log Adda Langamma gives them. Each job adds a drawing. When the valley fills with snow, a bow in the book helps Aron find Kolla’s winter feed. At last he gives the signal for the race to Sæból. Bettý waves the flag where everyone is waiting. Adda Langamma shows Jói what Aron drew on the last page. It’s the two of them.
 
 ## Playing together
 
@@ -27,7 +27,7 @@ The ten chapters contain 21 driving steps and 58 lines in each language. The boo
 | Chapter | What the player does | Drawing in the log |
 | --- | --- | --- |
 | 1 · Hvar er markið? | Call three sheep in the field at Brekka and guide them to the pen. | Kolla kind |
-| 2 · Túnið í klippingu | Cut three strips in the red Massey and park by the barn. | Grasstrá |
+| 2 · Sláttur á Brekku | Mow three strips in the red Massey and park by the barn. | Grasstrá |
 | 3 · Vegur úr heyi | Rake three long rows of hay and return to the barn. | Heyvisk |
 | 4 · Hjól handa Kollu | Bale the rows and head back for Una’s pancakes. Aron sees three wheels for Kolla’s car. | Upprúlluð pönnukaka |
 | 5 · Vetrarpakkar | Wrap three bales and stack them for winter. | Slaufa handa Kollu |
@@ -45,7 +45,7 @@ Jói Afi is 62 and clean-shaven, with a wave of brown hair and creases at the co
 
 ## Family and fiction
 
-The family supplied the relationships. Jói Afi is Jóhannes. He and his grandson are both from Brekka. Kristján and Árelía are Jói’s parents, Aron Máni’s langafi and langamma. The story gives Kristján no surname. The [racing roster](../docs/play-guide.md#choose-a-build) includes two drivers called Kristján, as well as Eyrún Mamma and Logi Bróðir. Guðmundur, Jói’s brother, is Mummi. Jói’s friend with the guitar is Mummi Sigurvins.
+The family supplied the relationships. Jói Afi is Jóhannes. He and his grandson are both from Brekka. Kristján and Adda Langamma are Jói’s parents, Aron Máni’s langafi and langamma. The story gives Kristján no surname. The [racing roster](../docs/play-guide.md#choose-a-build) includes two drivers called Kristján, as well as Eyrún Mamma and Logi Bróðir. Guðmundur, Jói’s brother, is Mummi. Jói’s friend with the guitar is Mummi Sigurvins.
 
 In the family’s story, Bettý at Sæból is the only person who stays in the valley year-round. She lends her Land Rover and hosts the finish. The brothers Guðni and Mundi are older farmers in their sixties or seventies. Una is their sister. Halli í Hrauni and his fair-haired sister Gauja host the snow course. Gummi í Ástúni helps with the machinery. The dialogue, Kolla, the drawings, the visits and the festival are invented for the game.
 
@@ -69,7 +69,7 @@ The [family car](../src/saga-dress.ts) earns a lamp on the first finish of each 
 
 The [old airstrip](../docs/airport.md) is the starting point for three flying adventures. The rescue site, air mail routes, landing aids and tractor-powered flying machine are inventions. During testing one player flew while the other searched for two loads, operated the winch, dropped mail and flew a ribbon through the gusts. All 19 jobs and all three landings completed. Players can swap roles in the pause menu. A pilot who releases the controls can wait for the next prompt safely.
 
-In **Þyrlubjörgun**, Gummi í Ástúni waits on the airstrip apron beside his three-wheeled red Massey after a rear wheel rolled down to the sand at Sæbólsvík. Aron Máni and Jói Afi fly the red rescue helicopter out through boost gates, sweep the beach with the light (startling a puffin first), winch the wheel up in three counted pulls and bring it back so the tractor starts. Árelía then calls over the radio because Kolla’s lamb is stuck on a gravel bar in Áin; they follow the river low, lift the lamb in a basket to Brekka’s home field and finish with a victory lap and a counted landing on the pad. The runaway wheel, the stranded lamb, Gummi’s Massey parked at the airstrip, the landing pad in Brekka’s home field and the storybook-size puffin are creative interpretations. Nobody and no animal is hurt or in danger.
+In **Þyrlubjörgun**, Gummi í Ástúni waits on the airstrip apron beside his three-wheeled red Massey after a rear wheel rolled down to the sand at Sæbólsvík. Aron Máni and Jói Afi fly the red rescue helicopter out through boost gates, sweep the beach with the light (startling a puffin first), winch the wheel up in three counted pulls and bring it back so the tractor starts. Adda Langamma then calls over the radio because Kolla’s lamb is stuck on a gravel bar in Áin; they follow the river low, lift the lamb in a basket to Brekka’s home field and finish with a victory lap and a counted landing on the pad. The runaway wheel, the stranded lamb, Gummi’s Massey parked at the airstrip, the landing pad in Brekka’s home field and the storybook-size puffin are creative interpretations. Nobody and no animal is hurt or in danger.
 
 The Christmas drive includes four stops and 32 musical rounds. The open trails have 28 goals across the quad, six-wheeler and snowmobile. The three farm teams in Kubb and the seven-stage bread recipe have their own saves. Fishing returns each catch to Áin. The bird hunt uses a camera. Jói and Aron leave the bonfire to the grown-ups and take the litter to a sorting skip.
 

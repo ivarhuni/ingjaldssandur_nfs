@@ -70,7 +70,12 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
     await page.goto(url)
     await screen('home')
     await page.evaluate(()=>document.fonts.ready)
-    await flow({page, out, action, click, screen, shot, key, profile, names})
+    // The picture of whatever stood on the screen when a check gave up.
+    await flow({page, out, action, click, screen, shot, key, profile, names}).catch(async e=>{
+      console.error('gave up on the screen',await page.evaluate(()=>document.body.dataset.screen).catch(()=>'?'),errors)
+      await shot('gave-up').catch(()=>{})
+      throw e
+    })
     assert.deepEqual(errors,[])
   } finally {
     await browser?.close()

@@ -42,6 +42,9 @@ function deposit(broad: boolean, powder: boolean, fresh: string) {
       float running = smoothstep(${broad ? '.747,.845' : '.894,.967'},vTreadSection.y);
       float recess = 1. - smoothstep(${broad ? '.008,.042' : '.004,.020'},diffuseColor.g);
       float layer = running * (${powder ? '.052 + .29*shoulder + .658*recess' : '.33 + .29*shoulder + .38*recess'});
+      ${broad ? '' : `// A road tyre rolls through what it throws up: the wall goes as grey as the road, most of all towards the shoulder.
+      float wall_ = smoothstep(.66,.98,vTreadSection.y) * (1. - running);
+      layer = ${powder ? 'layer + .10 * wall_' : '3.0 * layer + 2.1 * wall_ * (.72 + .28 * sin(vTreadSection.y * 71.))'};`}
       diffuseColor.rgb += treadPigment * min(treadDust,1.) * layer;
       ${fresh}
     }
@@ -52,7 +55,7 @@ export function applyTreadDust(root: T.Group, amount: T.Uniform<number>, wet: bo
   // The road scours snow off the raised rubber while the deep grooves hold it.
   const powder = snow && !wet
   const pigment = powder ? new T.Color(.235,.30,.38)
-    : wet ? new T.Color(.009,.006,.004) : new T.Color(.040,.030,.019)
+    : wet ? new T.Color(.009,.006,.004) : new T.Color(.040,.033,.024)
   const earth = verge && (powder ? new T.Vector4(.46,.565,.656,.94)
     : wet ? new T.Vector4(.079,.046,.026,.31) : new T.Vector4(.234,.15,.074,.9))
   root.traverse(node => {

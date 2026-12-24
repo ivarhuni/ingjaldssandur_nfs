@@ -3,7 +3,7 @@ import type { FieldContext, FieldMode } from './field'
 import type { Drive } from './types'
 import { FlightPlay } from './flight-play'
 import { flightTitle, type FlightId } from './flight-routes'
-import { flightPanel } from './flight-hud'
+import { flightCue, flightPanel } from './flight-hud'
 import { FlightCraft } from './flight-craft'
 import { makeFlightWorld } from './flight-world'
 import { FlightCamera } from './flight-world-camera'
@@ -12,6 +12,11 @@ import { Shadows } from './shadows'
 import { FlightVoice } from './flight-voice'
 import { heliCues, heliSummary } from './flight-heli-cues'
 import { storyVoiceClips } from './story-voices'
+import { flightCrash } from './flight-crash'
+import { rideGuide } from './way-ride'
+
+/** The one switch of crashing on purpose: false takes the button and all of it out of the flights. */
+const crashing=false
 
 export class Flight implements FieldMode {
   readonly play:FlightPlay
@@ -19,12 +24,17 @@ export class Flight implements FieldMode {
   private readonly camera=new FlightCamera()
   private readonly hud
   private readonly world
+  private readonly guide
   private time=0
   private ended=false
   private readonly follow
   // The heli's cue director (spec heli 9) and the wall clock of the last update.
   readonly voice?:FlightVoice
   private stepped=0
+  /** Seconds left of a bag's fall and the way back behind the plane: plain cuts, no curtain of the kit's over them. */
+  private dropping=0
+  /** Hold the big red button: five crashes, five ways out (src/flight-crash.ts). */
+  readonly crash
 
   constructor(private readonly ctx:FieldContext,resume:boolean,confirm:()=>string,readonly kind:FlightId){
     this.play=new FlightPlay(kind,ctx.ground,resume,ctx.chime)
@@ -38,9 +48,18 @@ export class Flight implements FieldMode {
     this.follow=ctx.prepareCraft?.(this.model.root)
     this.world=makeFlightWorld(ctx,this.play,this.model.root)
     this.hud=flightPanel(ctx,this.play,confirm,()=>this.advance(),this.voice)
+    // The dial alone: the rings show the way.
+    this.guide=rideGuide(ctx,kind==='heli'?'heli':'plane',false)
+    const {play,model}=this
+    this.crash=flightCrash(ctx,{craft:model.root,kind,get x(){return play.x},get y(){return play.y},get z(){return play.z},get yaw(){return play.yaw},
+      get pitch(){return play.pitch},get bank(){return play.bank},get speed(){return play.speed},get height(){return play.height}})
     this.draw(0)
   }
   get phase(){return this.play.phase}
+  /** The story borrows the flight for a scene of its own (ghost-clues.ts), and a crash is one as well. */
+  private lent=false
+  get sagaBusy(){return this.lent||this.crash.busy}
+  set sagaBusy(busy:boolean){this.lent=busy}
   get score(){return this.play.score}
   get hostIndex(){
     const {voice,play}=this
@@ -53,6 +72,8 @@ export class Flight implements FieldMode {
   private draw(dt:number){
     const {ctx,model,play,camera}=this
     this.time+=dt
+    this.dropping=play.goal.action==='mail'&&(play.canAct||play.queued||play.progress>0)?.6:Math.max(0,this.dropping-dt)
+    if(this.dropping)ctx.kit?.filming()
     model.root.position.set(play.x,play.y,play.z)
     model.root.rotation.set(play.pitch,-play.yaw,-play.bank,'YXZ')
     const cues=model.update(this.time,play.speed,MathUtils.smoothstep(play.height,0,2),ctx.driverHero?.()??'aron',play)
@@ -61,13 +82,16 @@ export class Flight implements FieldMode {
     this.world(this.time,dt)
     camera.update(play,ctx.ground,dt,ctx.motion!==false)
     this.hud.update()
-    ctx.draw(camera.eye,camera.aim,camera.fov,dt,undefined,play.speed)
+    this.guide.update(dt,{x:play.x,y:play.y,z:play.z,yaw:play.yaw,speed:play.speed,height:play.height,pitch:play.pitch,roll:play.bank,
+      boost:play.boost,boosting:play.boost>.08},undefined,play.phase==='drive')
+    ctx.draw(camera.eye,camera.aim,this.crash.lens(camera.eye,camera.aim,camera.fov),dt,undefined,play.speed)
   }
   private finish(){
     if(this.phase==='done'&&!this.ended){
       this.ended=true
       // UNLOCK: heli
-      this.ctx.end(this.kind==='heli'?heliSummary():flightTitle(this.kind),this.score)
+      // The finish says the name itself: a second line only where somebody has written one.
+      this.ctx.end(this.kind==='heli'?heliSummary():'',this.score)
     }
   }
   advance(){
@@ -78,7 +102,9 @@ export class Flight implements FieldMode {
   update(dt:number,input:Drive & {helper?:boolean}){
     if(this.ended)return
     const {play,ctx}=this
-    play.update(dt,input)
+    // Only high in the air, and never beside the key of a job: one thing at a time.
+    if(this.crash.update(dt,input,crashing&&play.phase==='drive'&&play.target>0&&play.height>6&&play.goal.action!=='land'&&flightCue(play)!=='press'))return
+    play.update(dt,{...input,handbrake:false})
     if(this.voice) {
       const now=performance.now()
       if(input.reset || this.stepped && now-this.stepped>20000)this.voice.repeat()
@@ -90,5 +116,5 @@ export class Flight implements FieldMode {
     this.draw(dt)
     ctx.motor?.(dt,play.speed,MathUtils.clamp(play.rotor,0,1),false,0,play.boost>.08)
   }
-  dispose(){this.ended=true;this.hud.dispose()}
+  dispose(){this.ended=true;this.crash.dispose();this.hud.dispose();this.guide.dispose()}
 }

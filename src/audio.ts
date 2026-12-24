@@ -1,6 +1,9 @@
 import { FlightSound } from './flight-sound'
+import { aurora } from './aurora'
 import { EngineMemory, merlin } from './spitfire-sound'
+import { RescueRotor } from './rescue-sound'
 import { RoadworksSound } from './roadworks-sound'
+import { BakeryNoise } from './bakery-sound'
 import { SceneSound, warmScene } from './scene-sound'
 import type { SceneBed, SceneCue, SceneRoom } from './scene-cues'
 import type { SceneAudio } from './cutscene-player'
@@ -11,7 +14,7 @@ import { Induction } from './induction'
 import { rainBuffers, RainSound, roofOf } from './rain-audio'
 import { MusicLibrary, type MusicTrack } from './music-library'
 import { GameMusic } from './game-music'
-import { MusicDirector } from './music-director'
+import { MusicDirector, songBeat } from './music-director'
 import { MusicPlayer, localStream } from './music-player'
 import type { StoryPlay } from './story-play'
 import type { AtlasId } from './story-atlas'
@@ -27,17 +30,20 @@ import type { Footing } from './ground-sound'
 import type { ImpactKind, ImpactMix, ImpactPosition } from './impact-kit'
 import { ItemVoices, type ItemCue } from './item-sounds'
 import { motors } from './motors'
-import { packVoices } from './engine-core-worklet.js'
 import { prepareLoops } from './engine-loops'
-import { prepareCrowd } from './engine-pack'
 import { voiceOf } from './engine-specs'
 import { Road } from './road-sound'
 import type { SceneCueName } from './scene-cues'
 import { playCue, warmCue, type CueAt, type HeldCue } from './scene-sound'
+import { isKidCue, playKid, warmKid, type KidCue } from './kid-voices'
 import { Score } from './score'
 import { clamp, hz, smooth, Studio, type Scene } from './sound-studio'
 import { WorldSound } from './world-sound'
 import type { SkyLight } from './sky'
+import { TrickSound } from './trick-sound'
+import { toysOf } from './toy-sound'
+import { roadStrips, showStrips } from './valley-strips'
+import { festive, type Festive } from './festive'
 
 export { engineSpec } from './motors'
 export type { MenuStudio, StuntStudio } from './sound-studio'
@@ -62,6 +68,8 @@ export class Soundtrack {
   private studio?: Studio
   private aircraft?: FlightSound
   private works?: RoadworksSound
+  private kitchen?: BakeryNoise
+  private rotor?: RescueRotor
   private voice?: StoryVoice
   private guide?: StoryVoice
   private radioVoice?: StoryVoice
@@ -76,11 +84,15 @@ export class Soundtrack {
   private itemVoices?: ItemVoices
   private openedFlowers = 0
   // The rooms, the fell, the valley and its animals (src/world-sound.ts).
+  private readonly trickBell = new TrickSound()
+  private readonly otherTrickBell = new TrickSound()
   private world?: WorldSound
   private raining = false
   private winter = false
   // The view sits on the bumper: closer to the engine, further from the exhaust.
   bumper = false
+  // Behind the wheel: glass and steel stand between you and the road (src/cabin.ts).
+  inside = false
   private light: SkyLight = 'day'
   private inTown = false
   private drops?: ReturnType<typeof rainBuffers>
@@ -113,6 +125,8 @@ export class Soundtrack {
     this.player?.refresh()
   }
   get nowPlaying() { return this.player?.nowPlaying }
+  /** Seconds until the song's next beat, for a picture that is cut to it. */
+  get nextBeat() { return songBeat(this.player?.playhead)?.next }
   nextSong() { this.player?.next() }
   refreshMusic() { this.player?.refresh() }
   onSongChange(listener: () => void) {
@@ -133,6 +147,9 @@ export class Soundtrack {
       this.radioVoice = speech()
       this.beatVoice = speech()
       s.items.warm()
+      s.drive.warm()
+      s.toys.warm()
+      s.valley.warm()
       this.director = new MusicDirector(s.ctx, s.music, () => this.player?.playhead)
       this.songLevel = s.bus(this.director.input, 0)
       this.player = new MusicPlayer(this.playlist, localStream(s.ctx, this.songLevel), () => this.mixScore())
@@ -192,10 +209,39 @@ export class Soundtrack {
     }}
   }
 
+  /** Where the noises of a crash in the valley go, while they can be heard (crash-sound.ts). */
+  crashBus() {
+    const s=this.studio
+    return s && this.scene==='race' && this.master && this.sfx ? {ctx:s.ctx,out:s.sfx} : undefined
+  }
+  /** The rotor of TF-LÓA, while it can sound. A pause ends it; the next frame of a rescue asks again. */
+  rescueRotor() {
+    const s=this.studio
+    if(!s || this.scene!=='race' || !this.master || !this.sfx)return
+    if(!this.rotor?.running)this.rotor=new RescueRotor(s.ctx,s.roadLevel)
+    return this.rotor
+  }
+
   worksKit() {
     const s=this.studio
     if(!s || this.scene!=='race' || !this.master || !this.sfx)return
     return this.works??=new RoadworksSound(s.ctx,s.roadLevel)
+  }
+
+  /** The bakehouse at Ástún (bakery-sound.ts). */
+  kitchenKit() {
+    const s=this.studio
+    if(!s || this.scene!=='race' || !this.master || !this.sfx)return
+    return this.kitchen??=new BakeryNoise(s.ctx,s.roadLevel)
+  }
+  /** A mission's own sounds on the road bus, made once and kept while the visit lasts. */
+  private readonly kits=new Map<string,{dispose():void}>()
+  soundKit<K extends {dispose():void}>(name:string,make:(ctx:BaseAudioContext,out:AudioNode)=>K):K|undefined {
+    const s=this.studio
+    if(!s || this.scene!=='race' || !this.master || !this.sfx)return
+    let kit=this.kits.get(name) as K|undefined
+    if(!kit)this.kits.set(name,kit=make(s.ctx,s.roadLevel))
+    return kit
   }
 
   storyLine(play?: StoryPlay, onEnd?: () => void) {
@@ -234,32 +280,37 @@ export class Soundtrack {
     if (!id || this.scene === 'menu') this.guide?.pin(id)
   }
 
-  // Meðbyr: one glass note per lit star, so a fuller row climbs higher.
+  // Meðbyr: one soft note for one star, and the answer a fourth above it for more.
   stars(count:number) {
     const s=this.studio
     if(!s || this.scene==='silent' || !this.master || !this.sfx) return
-    for(const [i,note] of [74,78,81,86,90].slice(0,count).entries())
-      s.note(s.sfx,s.ctx.currentTime+.04+i*.075,s.glass,hz(note),.5,.13,i%2?.2:-.2)
+    for(const [i,note] of [69,74].slice(0,count).entries())
+      s.note(s.sfx,s.ctx.currentTime+.04+i*.13,'sine',hz(note),.4,.16,i?.12:-.12,.006)
   }
 
   chime(frequency:number, voice:'bell'|'flute'='bell') {
     const s=this.studio
     if(!s || !this.master || !this.sfx || this.scene!=='race' || !Number.isFinite(frequency)) return
-    const t=s.ctx.currentTime, hz=Math.max(90,Math.min(1800,frequency))
+    const t=s.ctx.currentTime
+    // Many callers ring for the same success. What comes within half a second is one
+    // answer of three notes at most, and none is a whistle.
+    if (t-this.rang<.1) return
+    this.notes=t-this.rang<.5 ? this.notes+1 : 1
+    this.rang=t
+    if (this.notes>3) return
+    let hz=Math.max(60,frequency)
+    while (hz>1050) hz/=2
+    while (hz<390) hz*=2
     if (voice==='flute') {
-      if (!this.road) return
-      // A soft breath into the same three partials. The race fader
-      // takes the tail with it on pause, photo mode or a restart.
-      const out=this.road.bus
-      s.note(out,t,'sine',hz*.986,.39,.17,0,.023,hz,.031)
-      s.note(out,t,'sine',hz*2.005,.21,.031,0,.018,hz*2)
-      s.note(out,t,'sine',hz*3.01,.17,.044,0,.012,hz*3)
+      // A soft breath. The race fader takes the tail with it on pause, photo mode or a restart.
+      if (this.road) s.note(this.road.bus,t,'sine',hz,.32,.12,0,.023)
       return
     }
-    s.note(s.cues,t,'sine',hz,.54,.25,0,.008,hz)
-    s.note(s.cues,t,'sine',hz*2.005,.28,.08,.08,.004,hz*2)
-    s.note(s.cues,t,'sine',hz*3.01,.12,.045,-.08,.003,hz*3)
+    s.note(s.cues,t,'sine',hz,.36,.2,0,.006)
+    s.note(s.cues,t,'sine',hz*2.005,.14,.03,.08,.004)
   }
+  private rang=-Infinity
+  private notes=0
 
   // The Saga's Kvitta: each vehicle's horn, the radio's double-beep over a
   // call, and a ewe answering. Held notes on the effects bus, each about as
@@ -283,17 +334,11 @@ export class Soundtrack {
         s.hold(out,t+at,'triangle',520-i*28,.09,.14,.012,.025,470-i*30)
       return
     }
-    // Two tones a third apart, like a real horn. Bike and aircraft beep twice.
-    const [low,high,length,wave,gain,attack,release,beeps]=({
-      car:[392,494,.35,'square',.06,.015,.06,[0]], tractor:[196,247,.42,'sawtooth',.104,.03,.08,[0]],
-      rover:[311,392,.38,'square',.06,.015,.06,[0]], bike:[587,740,.16,'square',.06,.01,.04,[0,.23]],
-      aircraft:[659,880,.15,'triangle',.097,.01,.04,[0,.22]],
-    } as const)[voice]
-    for(const at of beeps) {
-      s.hold(out,t+at,wave,low,length,gain,attack,release)
-      s.hold(out,t+at,wave,high,length,gain*.85,attack,release)
-    }
+    s.valley.play(out,t,({car:'honkCar',tractor:'honkTractor',rover:'honkRover',bike:'honkBike',aircraft:'honkPlane'} as const)[voice])
   }
+
+  /** The lens is under water, or out of it again (src/sea-play.ts). */
+  submerge(on: boolean) { this.studio?.submerge(on) }
 
   // Reuse the effects bus and its mute, pause and master controls. A short
   // envelope per hit keeps the voices independent of render frame timing.
@@ -302,9 +347,9 @@ export class Soundtrack {
     if (!s || !this.master || !this.sfx || this.scene!=='race') return
     const t=s.ctx.currentTime, out=s.sfx
     if(kind===0) {
-      s.hits.play(out,t,'cog',level*.36,pan)
-      for(let i=0;i<3;i++) s.note(out,t+i*.052,'sine',245+i*67,.14,.13*level,pan,.007,925-i*95)
-      s.burst(out,t+.15,2700,.75,.24,.17*level,pan)
+      s.hits.play(out,t,'hay',level*.5,pan)
+      s.hits.play(out,t+.09,'lever',level*.2,pan,.7)
+      s.burst(out,t+.04,900,.6,.2,.17*level,pan)
     } else if(kind===1) {
       s.hits.play(out,t,'tyre',level*.58,pan)
       s.hits.play(out,t+.164,'tyre',level*.25,pan,.8)
@@ -377,6 +422,13 @@ export class Soundtrack {
     if (!isRaining) this.drops = undefined
   }
 
+  /** Every frame: how hard it rains, and lightning a long way off (w above 0), which thunders seconds later. */
+  sky(shower: number, flash?: {readonly x: number, readonly z: number, readonly w: number}) {
+    if (!this.raining) return
+    if (this.rain) this.rain.pour = shower
+    this.world?.sky(shower, flash)
+  }
+
   private mixRain() {
     const {studio: s, scene} = this
     if (s && this.raining && this.master && this.sfx &&
@@ -408,7 +460,15 @@ export class Soundtrack {
       this.aircraft=undefined
       this.works?.dispose()
       this.works=undefined
+      this.kitchen?.dispose()
+      this.kitchen=undefined
+      for(const kit of this.kits.values())kit.dispose()
+      this.kits.clear()
+      this.rotor?.stop()
+      this.rotor=undefined
     }
+    if (!driving || !audible) this.stopCues()
+    if (this.cueGate) smooth(this.cueGate.gain, this.scene === 'race' ? 1 : 0, t, .04)
     if (!driving && !silent) this.voice?.clear()
     if (this.scene !== 'menu') this.guide?.clear()
     this.voice?.enable(this.scene === 'race' && audible)
@@ -428,16 +488,19 @@ export class Soundtrack {
       this.world.setting(this.light, this.raining, this.winter, this.inTown)
     }
     this.world.mode(this.scene, audible)
-    if (!driving) {
-      this.road?.stop()
-      this.road = undefined
-      this.otherRoad?.stop()
-      this.otherRoad = undefined
-      this.fieldPlace = undefined
-    } else this.syncRoads()
+    if (!driving) this.parkMotor()
+    else this.syncRoads()
     this.player?.mode(this.musicChannel)
     this.director?.mode(this.scene)
     this.mixScore()
+  }
+
+  parkMotor() {
+    this.road?.stop()
+    this.road = undefined
+    this.otherRoad?.stop()
+    this.otherRoad = undefined
+    this.fieldPlace = undefined
   }
 
   private mixScore() {
@@ -463,7 +526,10 @@ export class Soundtrack {
     }
   }
 
+  /** The same step in the hand, sounding or not: the pad's short pulse. */
+  touched?: (event: UIEvent) => void
   ui(event: UIEvent) {
+    this.touched?.(event)
     const s = this.studio
     if (!s || this.scene === 'silent' || !this.sfx || !this.master) return
     const t = s.ctx.currentTime, out = s.sfx
@@ -533,12 +599,40 @@ export class Soundtrack {
   // One sound of the scene table while driving (src/scene-cues.ts): the ghost
   // in the wind, a pipe by the road, a sting. Make it ahead of its moment with
   // prepareCue. It dips under speech and stops with the returned handle.
-  sceneCue(name: SceneCueName, at: CueAt = {}): HeldCue | undefined {
+  sceneCue(name: SceneCueName | KidCue, at: CueAt = {}): HeldCue | undefined {
     const s = this.studio
     if (!s || !this.master || !this.sfx || this.scene !== 'race') return
-    return playCue(s.ctx, s.roadLevel, name, at)
+    if (this.again(name + (at.notes ?? ''), name)) return
+    const out = this.cueGate ??= s.bus(s.roadLevel)
+    const cue = isKidCue(name) ? playKid(s.ctx, out, name, at) : playCue(s.ctx, out, name, at)
+    if (!cue) return
+    const one = {name, cue}
+    this.sounding.add(one)
+    void cue.done.then(() => this.sounding.delete(one))
+    return cue
   }
-  prepareCue(name: SceneCueName, at: CueAt = {}) { if (this.studio) warmCue(this.studio.ctx, name, at) }
+  // What sceneCue has started and has not ended yet, and when each was last asked for.
+  private readonly sounding = new Set<{name: string, cue: HeldCue}>()
+  private readonly asked = new Map<string, number>()
+  private cueGate?: GainNode
+  // The same sound asked for again within .12 s is one sound. A call that comes
+  // every frame starts it once, not sixty times a second. Never more than three alike.
+  private again(key: string, name?: string) {
+    const now = this.studio!.ctx.currentTime, last = this.asked.get(key) ?? -Infinity
+    this.asked.set(key, now)
+    if (now - last < .12) return true
+    let alike = 0
+    if (name) for (const s of this.sounding) if (s.name === name) alike++
+    return alike >= 3
+  }
+  // Nothing of a race or a mission goes on in the results, the menu or the next race.
+  private stopCues() {
+    for (const {cue} of this.sounding) cue.stop(.15)
+    this.sounding.clear()
+  }
+  prepareCue(name: SceneCueName | KidCue, at: CueAt = {}) {
+    if (this.studio) isKidCue(name) ? warmKid(this.studio.ctx, name) : warmCue(this.studio.ctx, name, at)
+  }
 
   // A recorded family line on the menu (src/menu-voice.ts picks the clip).
   say(clip: string, delayMs = 300) {
@@ -560,6 +654,7 @@ export class Soundtrack {
     if (!this.road && !this.aircraft) this.rain?.still(this.home.seed)
   }
   private home?: Track
+  private primed = -Infinity
 
   // Build only cached samples here. Starting Road or its sources early
   // would advance the soundscape while the loading screen is visible.
@@ -568,6 +663,8 @@ export class Soundtrack {
     if(!s) return
     const [player,...rivals]=race.racers.map(r=>r.car)
     this.prepareDrive(race.track,player,rivals)
+    s.toys.finish(toysOf(race.track,this.winter))
+    s.valley.finish([...roadStrips,...showStrips])
     this.director?.expect(race)
     if(race.items.enabled) {
       for(const kind of ['cog','hay','tyre','rail','lever'] as const) s.hits.prepare(kind)
@@ -580,9 +677,9 @@ export class Soundtrack {
     const s=this.studio
     if(!s) return
     if(onGravel(track)) s.gravelLoop()
-    if(rivals.length>packVoices) prepareCrowd(s.ctx)
     void s.combustion.then(ready=>{ if(!ready) prepareLoops(s.ctx,voiceOf(driven),rivals.map(voiceOf)) })
     if(Induction.fits(driven)) s.hits.prepare('panel')
+    s.drive.finish()
     this.prepareWorld(track, driven)
   }
 
@@ -590,6 +687,22 @@ export class Soundtrack {
   prepareWorld(track: Track, driven?: Car) {
     this.home = track
     this.world?.prepare(track, !!driven && roofOf(driven.id) !== 'hood')
+  }
+
+  /** Fireworks, sparks and paper: src/festive.ts. at: where a shell opens in the world. */
+  festive(what: Festive, at?: {readonly x: number, readonly y: number, readonly z: number}, pan = 0) {
+    const s = this.studio, {world} = this
+    if (!s || !world || !this.master || !this.sfx || this.scene === 'silent' || this.scene === 'menu') return
+    world.answers(festive(s, world.calls, s.ctx.currentTime, what, at, pan))
+  }
+
+  /** An adventure has ended: no wind, no sheep, until the next one begins. */
+  still(on: boolean) { this.world?.still(on) }
+
+  /** The race is over and its show begins. The drive falls silent; the song, the valley and its horns stay. */
+  curtain() {
+    this.road?.mode('finish', false)
+    this.otherRoad?.mode('finish', false)
   }
 
   // New roads start silent. A restart can replace them without ever leaving
@@ -605,6 +718,8 @@ export class Soundtrack {
   primeRace(race: Race, other?: Race) {
     const s = this.studio
     if (!s) return
+    this.stopCues()
+    this.primed = s.ctx.currentTime
     this.road?.stop()
     this.otherRoad?.stop()
     this.openedFlowers = race.garden?.opened ?? 0
@@ -621,6 +736,7 @@ export class Soundtrack {
 
   primeField(race: Race, opponents = 0) {
     if (!this.studio) return
+    this.primed = this.studio.ctx.currentTime
     this.road?.stop()
     this.otherRoad?.stop()
     this.otherRoad = undefined
@@ -631,7 +747,9 @@ export class Soundtrack {
   update(dt: number, race: Race, onCourse = true, footing?: Footing, other?: Race, at?: import('./field-session').FieldPlace) {
     if (!this.studio || (this.scene !== 'race' && this.scene !== 'photo')) return
     this.fieldPlace = at
-    if (this.road?.race !== race || this.otherRoad?.race !== other) {
+    // A caller that makes a new race every frame would start a new engine and its
+    // horn every frame. That was the siren of 23 December. Never twice in half a second.
+    if (!this.road || (this.road.race !== race || this.otherRoad?.race !== other) && this.studio.ctx.currentTime - this.primed > .5) {
       if (onCourse) this.primeRace(race, other)
       else this.primeField(race, at?.pack?.length)
     }
@@ -647,12 +765,18 @@ export class Soundtrack {
       if (onCourse) this.world?.drive(race, this.road, this.rain)
       else this.world?.around(race.track, {speed: race.player.speed, covered: roofOf(race.player.car.id) !== 'hood', road: this.road, rain: this.rain, at})
     }
-    this.road.update(dt, this.scene === 'photo', Number(this.bumper), footing, at)
+    this.road.update(dt, this.scene === 'photo', Number(this.bumper), footing, at, Number(this.inside))
     if (this.otherRoad) {
       this.otherRoad.ground.shelter = this.road.ground.shelter
-      this.otherRoad.update(dt, this.scene === 'photo', Number(this.bumper))
+      this.otherRoad.update(dt, this.scene === 'photo', Number(this.bumper), undefined, undefined, Number(this.inside))
     }
-    if (onCourse) this.director?.update(dt, race, other)
+    if (onCourse) {
+      this.director?.update(dt, race, other)
+      const open = this.scene==='race' && dt>0
+      this.trickBell.step(race.tricks,this.studio,open)
+      this.otherTrickBell.step(other?.tricks,this.studio,open)
+    }
     this.rain?.update(race)
+    if (aurora.awake) aurora.song(this.nextBeat)
   }
 }

@@ -65,22 +65,37 @@ function driveBlock({ points, bounds, halfWidth }: ReturnType<typeof drive>) {
       }`
 }
 
-export const descentDrivesGLSL = /* glsl */`
-  #ifdef DESCENT
-    // Reuse this fragment's filtered tyre wear in the winter snow pass.
-    float driveWear = 0.;
+const nearerDrive = /* glsl */`
     vec2 nearerDrive(vec2 best, vec2 p, vec2 a, vec2 b) {
       vec2 delta = b-a;
       vec2 q = p-a;
       vec2 v = q - delta * clamp(dot(q,delta)/dot(delta,delta),0.,1.);
       return dot(v,v) < dot(best,best) ? v : best;
     }
+`
+const driveBlocks = [...descentDrives, brekkaLane].map(driveBlock).join(' else ')
+
+/** The farm drives along 624 for a shader: metres from the middle, and half the width. */
+export const driveAtGLSL = nearerDrive + /* glsl */`
+    vec2 driveAt(vec2 p) {
+      vec2 nearest = vec2(6.);
+      float width = 0.;
+      ${driveBlocks}
+      return vec2(length(nearest),width);
+    }
+`
+
+export const descentDrivesGLSL = /* glsl */`
+  #ifdef DESCENT
+    // Reuse this fragment's filtered tyre wear in the winter snow pass.
+    float driveWear = 0.;
+    ${nearerDrive}
     vec3 farmDrives(vec3 col, vec3 stone, vec4 mottle, vec4 turf, vec4 grit) {
       vec2 p = point.xz;
       vec2 dx = dFdx(p), dy = dFdy(p);
       vec2 nearest = vec2(6.);
       float width = 0.;
-      ${[...descentDrives, brekkaLane].map(driveBlock).join(' else ')} else return col;
+      ${driveBlocks} else return col;
       float d = length(nearest);
       if (d > 4.) return col;
 

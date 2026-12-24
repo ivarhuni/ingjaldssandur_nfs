@@ -1,10 +1,18 @@
+import { driverPortrait } from './driver-art'
 import { finishPair, type DriverPair } from './finish-pair'
-import { heatFlames, powerIcon, prizeCard, prizeReel, revealStrip, showReel, type Slot } from './hud-item-art'
+import { EASE_OUT } from './flow'
+import { heatFlames, powerIcon, prizeCard, prizeFrame, prizeReel, revealStrip, showReel, type Slot } from './hud-item-art'
+import { RoundMap } from './hud-map'
+import { crown, HeldPlace, ordinal, slamFrames, slamRest } from './hud-place'
+import { keepShots } from './item-shots'
+import { dashOf, parkedLight } from './machine-shots'
+import { keyCoach } from './key-coach'
 import { StyleHud } from './hud-style'
-import { pickupOf, splitPockets } from './hud-pockets'
-import { driftAction } from './hud-drift-art'
+import { laneOfPocket, pickupOf, splitPockets } from './hud-pockets'
+import { driftAction, driftSparks } from './hud-drift-art'
 import { dodgeSide, driftPercent, driftPrompt, driftRewardTier, driftStage, incomingFromFront,
   incomingLabel, incomingSide, incomingThreat, powerEffect, revealElapsed, revealTier, setButton } from './hud-powers'
+import { AnswerSign } from './hud-answer'
 import { tr } from './i18n'
 import { lapNote, lapNotes } from './lap-note'
 import { clock } from './profile'
@@ -13,11 +21,13 @@ import type { Pocket } from './item-rack'
 import { activeFraction, shotItem } from './item-behaviours'
 import { canAimBack, defensive, itemName, legacyTier, type ItemKind } from './race-items'
 import './hud-drift.css'
-import { courseOutline } from './course-map'
 import type { SplitChoice, SplitFrame } from './split-layout'
-import { localGridSize } from './race'
-import { makeTrackFrame } from './tracks'
+import './hud.css'
+import './hud-race.css'
+import './hud-item.css'
 import './split-hud.css'
+import { TrickHud } from './trick-hud'
+import './hud-answer.css'
 import './hud-heat.css'
 
 export interface SeatHints {
@@ -40,11 +50,9 @@ function hide(node:HTMLElement, hidden:boolean) {
   if (node.hidden!==hidden) node.hidden=hidden
 }
 
-function gauge(id:string, label:string) {
-  return `<div class="split-hud-gauge" data-${id} role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100">
-    <span>${label}</span><i><b></b></i>
-  </div>`
-}
+// A ring of light round the speed: nitro outside, the slide inside it.
+const ring=(id:string, label:string)=>
+  `<div class="split-hud-ring" data-${id} role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100"></div>`
 
 function level(node:HTMLElement, value:number) {
   const amount=String(value)
@@ -62,32 +70,28 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
   root.setAttribute('aria-label',tr('Player ','Leikmaður ')+number)
   root.innerHTML=`
     <div class="split-hud-standing">
-      <strong aria-hidden="true">P${number}</strong>
-      <div>${tr('Position','Sæti')}<div><b data-place></b><span>/</span><small data-grid></small></div></div>
-      <div>${tr('Lap','Hringur')}<div><b data-lap></b><span>/</span><small data-laps></small></div></div>
+      <span class="split-hud-face" aria-hidden="true">${driverPortrait(drivers[number-1].id)}</span>
+      <div class="split-hud-place"><span class="hud-numeral" data-numeral><b data-place></b></span><span class="hud-ordinal" data-ordinal></span><span class="hud-of">/<small data-grid></small></span>${crown}</div>
+      <div class="hud-assistive">${tr('Lap','Hringur')} <b data-lap></b><span>/</span><small data-laps></small></div>
       <i class="split-hud-pips" data-pips aria-hidden="true"></i>
     </div>
     <div class="split-hud-draw" data-draw>
-      <div><b data-prize></b><div data-ready role="group" hidden>
-        <span data-rear hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4H9a4 4 0 0 0-4 4v7m-4-4 4 5 5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg><kbd data-rear-key></kbd></span>
-        <span data-verb></span><kbd data-key></kbd>
-      </div></div>
-      <div class="split-hud-rack" data-rack><span data-icon></span>${heatFlames}
+      <div class="split-hud-rack" data-rack><span class="split-hud-window">${prizeFrame}<span data-icon></span></span>${heatFlames}
         <span class="split-hud-pockets" data-pockets hidden><i data-pocket-1></i><i data-pocket-2></i><kbd class="split-hud-switch" data-switch-key hidden></kbd></span></div>
+      <b class="hud-assistive" data-prize></b><div data-ready role="group" hidden>
+        <kbd data-key></kbd><span class="hud-assistive" data-verb></span>
+        <span data-rear hidden><kbd data-rear-key></kbd><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4H9a4 4 0 0 0-4 4v7m-4-4 4 5 5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg></span>
+      </div>
     </div>
     <div class="split-hud-warning" data-warning role="status" hidden>
       <span data-hazard></span>${heatFlames}
       <b aria-hidden="true">!</b>
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 27 25 7M9 7h16v16" fill="none" stroke="currentColor" stroke-width="6"/></svg>
-      <kbd data-guard-key hidden></kbd>
     </div>
     <div class="split-hud-instruments hud-drift-cues" data-instruments>
-      <div class="split-hud-gauges">
-        ${gauge('nitro',tr('Nitro','Nitró'))}${gauge('drift',tr('Drift','Skrið'))}
-        <kbd data-comet hidden></kbd>
-        <div data-pad role="group" hidden><span data-pad-label></span><kbd data-handbrake></kbd></div>
-      </div>
-      <div class="split-hud-speed"><b data-speed></b><span>${driftAction}km/h</span></div>
+      <div class="split-hud-cue">${driftAction}${driftSparks}</div>
+      <div data-pad role="group" hidden><span data-pad-label></span><kbd data-handbrake></kbd></div>
+      <div class="split-hud-dial">${ring('nitro',tr('Nitro','Nitró'))}${ring('drift',tr('Drift','Skrið'))}
+        <b data-speed></b><small aria-hidden="true">km/h</small><kbd data-comet hidden></kbd></div>
     </div>
     <div class="split-hud-start" data-start><b data-count></b><span data-device></span></div>
     ${lapNote(false)}
@@ -98,7 +102,9 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
     </div>`
   const find=(name:string)=>root.querySelector<HTMLElement>('[data-'+name+']')!
   const place=find('place'), grid=find('grid'), lap=find('lap'), laps=find('laps'), pips=find('pips')
-  let pipKey=''
+  const numeral=find('numeral'), suffix=find('ordinal')
+  const held=new HeldPlace()
+  let pipKey='', placed=0, slammed=-Infinity
   const speed=find('speed'), nitro=find('nitro'), drift=find('drift')
   const comet=find('comet'), nitroLabel=nitro.getAttribute('aria-label')!
   const instruments=find('instruments'), driftLabel=drift.getAttribute('aria-label')!
@@ -114,8 +120,10 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
     else delete node.dataset.heat
   }
   const styleHud=new StyleHud(root,rack)
+  let trick:TrickHud|undefined, trickButton=''
   const showPockets=splitPockets([find('pocket-1'),find('pocket-2')],motion)
-  const warning=find('warning'), hazard=find('hazard'), guardKey=find('guard-key')
+  const warning=find('warning'), hazard=find('hazard'), answer=new AnswerSign(motion,setButton)
+  warning.append(answer.root)
   const start=find('start'), count=find('count'), device=find('device')
   const arrival=find('arrival'), time=find('time'), wait=find('wait')
   const partner=find('face-'+(2-number))
@@ -127,8 +135,26 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
   let reel:HTMLElement|null=null, stampAt=-Infinity, lastDrawTier=''
   let lastStage:ReturnType<typeof driftStage>, lastTier=0
   let lastAim=false, lastRear=false, lastHazard:Slot|undefined
+  const teach=keyCoach(number===1 ? 0 : 1)
+  let taught:boolean|undefined, dash=''
   function update(race:Race, other:Race, {controller,use,brakeKey,rearKey,boostKey,switchKey,aiming}:SeatHints) {
-    write(place,String(race.position))
+    if(!placed)root.classList.toggle('hud-calm',race.difficulty==='rookie')
+    const now=held.read(race.position,race.time,race.time<.56 || race.player.finished!==null), need=teach(race), seen=dashOf(number-1)
+    if(need!==taught)draw.dataset.keys=(taught=need) ? 'shown' : 'known'
+    if(seen!==dash)root.dataset.dash=dash=seen
+    if(now!==placed) {
+      const gained=now<placed, lead=now===1
+      if(placed && motion && race.time>=.56 && (race.time-slammed>=slamRest || race.time<slammed)) {
+        slammed=race.time
+        const [frames,duration]=slamFrames(gained,gained && lead)
+        numeral.animate?.(frames,{duration,easing:EASE_OUT})
+      }
+      placed=now
+      write(place,String(now))
+      write(suffix,ordinal(now))
+      numeral.dataset.figure=String(now)
+      root.dataset.place=now<4 ? String(now) : ''
+    }
     write(grid,String(race.racers.length))
     write(lap,String(race.lap))
     write(laps,String(race.track.laps))
@@ -138,8 +164,15 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
       pipKey=lapKey
       pips.innerHTML=Array.from({length:Math.min(9,race.track.laps)},(_,i)=>
         i<race.lap-1 ? '<u data-done></u>' : i===race.lap-1 ? '<u data-now></u>' : '<u></u>').join('')
+      if(race.lap===race.track.laps)pips.dataset.final=''
+      else delete pips.dataset.final
     }
     note(race)
+    if(race.tricks) {
+      trickButton=brakeKey
+      trick??=new TrickHud(root,()=>trickButton,setButton)
+      trick.update(race.tricks,!race.assisted && race.difficulty!=='rookie')
+    }
     const finished=race.player.finished
     styleHud.update(race.items,race.time,finished===null && race.countdown<=0)
     hide(arrival,finished===null)
@@ -203,6 +236,7 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
       lastTier=tier
       if(stage) instruments.dataset.stage=stage
       else delete instruments.dataset.stage
+      instruments.dataset.tier=String(tier)
       hide(pad,!hop)
       if(hop) {
         const tap=hop==='hop'
@@ -224,6 +258,7 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
       shownPocket=front
       shownLevel=stig
       draw.dataset.level=String(stig)
+      draw.dataset.lane=front ? laneOfPocket(front) : ''
       // The same reel as the single-player slot, at this panel's icon size.
       if(shown==='rolling' && slot!=='cog' && slot!=='rolling') {
         stampAt=race.time
@@ -256,7 +291,7 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
       write(prize,lasting ? itemName(lasting,legacy) : tr('No item','Enginn hlutur'))
     }
     if(lasting)draw.style.setProperty('--remaining',String(activeFraction(lasting,state,legacy)))
-    const charges=slot!=='cog' && slot!=='rolling' && state.charges>1 ? '×'+state.charges : ''
+    const charges=slot!=='cog' && slot!=='rolling' && state.charges>1 ? '●'.repeat(state.charges) : ''
     if((icon.dataset.charges ?? '')!==charges) {
       if(charges)icon.dataset.charges=charges
       else delete icon.dataset.charges
@@ -293,7 +328,7 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
       write(verb,aimingBack?tr('Rear','Aftur'):tr('Use','Nota'))
       write(key,use)
       write(modifier,rearKey)
-      const aim=aimingBack?tr('Aiming behind','Miðað aftur'):tr('Hold to aim behind','Haltu inni til að miða aftur')
+      const aim=aimingBack?tr('Aiming behind','Miðað aftur fyrir'):tr('Hold to aim behind','Haltu inni til að miða aftur fyrir')
       ready.setAttribute('aria-label',(reversible ? aim+' · '+rearKey+' · ' : '')+tr('Use','Nota')+' · '+use)
     }
 
@@ -306,33 +341,31 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
     // The two drivers share a bell at every difficulty. Give the targeted
     // driver a visual response even if they disabled steering assistance.
     const evade=shot && !block ? dodgeSide(race,shot,race.dodgeBend) : 0
+    answer.show(block?'block':Math.sign(evade) as -1|0|1,use)
     const response=block?'block':evade<0?'left':evade>0?'right':'alert'
     if(warning.dataset.response!==response)warning.dataset.response=response
-    const glyph=block?'shield':shot ? shotItem(shot.kind) : undefined
+    const glyph=shot ? shotItem(shot.kind) : undefined
     if(lastHazard!==glyph) {
       lastHazard=glyph
       hazard.innerHTML=glyph ? powerIcon(glyph,legacy) : ''
     }
     hide(hazard,!glyph)
-    hide(guardKey,!block)
-    if(block)write(guardKey,use)
     const label=shot ? incomingLabel(shotItem(shot.kind),incomingSide(shot,player.lateral),block,evade,incomingFromFront(shot),legacy) :
-      block ? tr('Block now!','Verstu núna!') : tr('Watch out!','Passaðu þig!')
+      block ? tr('Block now!','Verðu þig!') : tr('Watch out!','Passaðu þig!')
     const alert=block ? label+' · '+use : label
     if(warning.getAttribute('aria-label')!==alert)warning.setAttribute('aria-label',alert)
   }
   return {root,update}
 }
 
-// One shared map on the seam, as Mario Kart's split screen: the outline, the
-// two seats as large arrows in their colours, rivals as small dots.
+// One shared map on the seam, as Mario Kart's split screen: both drivers'
+// machines large in their own ring of colour, the rivals small.
 function sharedMap() {
   const root=document.createElement('div')
   root.className='split-map'
   root.setAttribute('aria-hidden','true')
   return root
 }
-const arrow='<path d="M0-13L9 10L0 5.5L-9 10Z" stroke="#031223" stroke-width="4.5"/><path d="M0-13L9 10L0 5.5L-9 10Z" stroke="white" stroke-width="1.5"/>'
 
 export class SplitHud {
   private readonly first:ReturnType<typeof seat>
@@ -340,8 +373,7 @@ export class SplitHud {
   private readonly root=document.createElement('div')
   private map?:HTMLElement
   private divider?:HTMLElement
-  private mapped?:{map:(x:number,z:number)=>string, seats:[HTMLElement,HTMLElement], rivals:HTMLElement, last:string[], rivalTime:number}
-  private readonly mapFrame=makeTrackFrame()
+  private mapped?:RoundMap
   private written=new Map<string,number>()
   private merged=false
 
@@ -350,6 +382,9 @@ export class SplitHud {
     this.second=seat(2,drivers,motion)
     this.root.className='split-hud'
     this.root.classList.toggle('with-motion',motion)
+    const light=parkedLight()
+    if(light)this.root.dataset.light=light.light
+    keepShots()
     this.root.append(this.first.root,this.second.root)
     this.arrange()
     host.append(this.root)
@@ -367,6 +402,7 @@ export class SplitHud {
     this.root.dataset.layout=this.layout
     this.written.clear()
     if(!columns) {
+      this.mapped?.dispose()
       this.map?.remove()
       this.divider?.remove()
       this.map=this.divider=this.mapped=undefined
@@ -422,37 +458,13 @@ export class SplitHud {
   private drawMap(a:Race) {
     if(!this.map) return
     if(!this.mapped) {
-      const course=courseOutline(a.track,[150,82],[90,48])
-      this.map.innerHTML=`<svg viewBox="0 0 180 96" fill="none" stroke-linejoin="round" stroke-linecap="round">
-        <path d="${course.path}" stroke="#031223" stroke-width="9" stroke-opacity=".8"/>
-        <path d="${course.path}" stroke="#d9ecf7" stroke-width="4"/>
-        <path data-rivals stroke="#ff7044" stroke-width="7"/>
-        <g data-seat-2 fill="#ffca47">${arrow}</g><g data-seat-1 fill="#6bf8ff">${arrow}</g>
-      </svg>`
-      const find=(name:string)=>this.map!.querySelector<HTMLElement>('[data-'+name+']')!
-      this.mapped={map:course.map,seats:[find('seat-1'),find('seat-2')],rivals:find('rivals'),last:['',''],rivalTime:-1}
+      this.mapped=new RoundMap(a.track,a.racers,parkedLight() ?? {light:'day',winter:false},2)
+      this.map.append(this.mapped.root)
     }
-    const mapped=this.mapped
-    const {track,time}=a
-    a.racers.slice(0,2).forEach((r,i)=>{
-      const {position,forward,right}=track.at(r.distance,this.mapFrame)
-      const yaw=(Math.atan2(forward.x,-forward.z)+r.yaw)*180/Math.PI
-      const transform='translate('+mapped.map(position.x+right.x*r.lateral,position.z+right.z*r.lateral)+')rotate('+yaw.toFixed(1)+')'
-      if(transform!==mapped.last[i]) {
-        mapped.last[i]=transform
-        mapped.seats[i].setAttribute('transform',transform)
-      }
-    })
-    // Rivals as one path of round dots, twenty times a second.
-    if(time>=mapped.rivalTime && time-mapped.rivalTime<.05) return
-    mapped.rivalTime=time
-    let dots=''
-    for(const r of a.racers.slice(2,localGridSize)) {
-      if(r.finished!==null && time-r.finished>3) continue
-      const {position,right}=track.at(r.distance,this.mapFrame)
-      dots+='M'+mapped.map(position.x+right.x*r.lateral,position.z+right.z*r.lateral)+'h0'
-    }
-    mapped.rivals.setAttribute('d',dots)
+    this.mapped.update(a)
+    // Two cars with the course on their own dash need no third map.
+    const charted=dashOf(0)==='map' && dashOf(1)==='map'
+    if(this.map.hidden!==charted)this.map.hidden=charted
   }
 
   update(a:Race,b:Race,first:SeatHints,second:SeatHints,frame?:SplitFrame) {
@@ -463,5 +475,8 @@ export class SplitHud {
     this.drawMap(a)
   }
 
-  dispose() { this.root.remove() }
+  dispose() {
+    this.mapped?.dispose()
+    this.root.remove()
+  }
 }

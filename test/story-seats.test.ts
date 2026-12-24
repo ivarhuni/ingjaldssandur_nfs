@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DriverDraft, driverById, readDriver } from '../src/drivers'
 import { setLanguage } from '../src/i18n'
-import { storyPortrait } from '../src/story-portraits'
+import { familyFigure } from '../src/family-figures'
 import { StorySeatHud, StorySeatMemory, changeStorySeats, initialStorySeats, storySeatSave, storySetup } from '../src/story-seats'
 import { Inputs } from '../src/input'
 import { StoryControls } from '../src/story-controls'
@@ -19,8 +19,9 @@ test('only Jói and Aron take seats, with P1 driving and the other helping in co
     // The player count is its own step before this screen.
     assert.deepEqual(Array.from(solo.matchAll(/data-act="([^"]+)"/g),match=>match[1]),
       ['story-joi','story-aron','story-plate','story-continue'])
-    assert.ok(solo.includes(storyPortrait('joi')))
-    assert.ok(solo.includes(storyPortrait('aron')))
+    // Both stand there from top to toe, and the wheel is in the hands of the one who drives.
+    assert.ok(solo.includes(familyFigure('joi',true)))
+    assert.ok(solo.includes(familyFigure('aron',false)))
     assert.ok(solo.includes(lang==='is'?'Kort af Sandinum':'Valley map'))
     assert.doesNotMatch(solo,/P2|seats-motion|story-voice|data-words/)
     assert.match(solo,/Jói Afi · P1/)
@@ -28,6 +29,8 @@ test('only Jói and Aron take seats, with P1 driving and the other helping in co
     seats.players=2
     assert.equal(changeStorySeats(seats,'story-aron'),true)
     const pair=storySetup(seats,true)
+    assert.ok(pair.includes(familyFigure('aron',true)))
+    assert.ok(pair.includes(familyFigure('joi',false)))
     assert.match(pair,/seats-motion/)
     assert.ok(pair.includes(lang==='is'?'Aron Máni · P1 · Keyrir':'Aron Máni · P1 · Drives'))
     assert.ok(pair.includes(lang==='is'?'Jói Afi · P2 · Hjálpar':'Jói Afi · P2 · Helps'))

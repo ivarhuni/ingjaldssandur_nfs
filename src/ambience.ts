@@ -1,7 +1,7 @@
 import { bakeBed, bedLufs, beds, type BedId } from './ambience-beds'
 import { hourOf, moods, nowhere, places, survey, type Around, type Guest, type Hour, type Place } from './ambience-places'
 import { call, creatureRate, takesEach, type Creature } from './creature-voices'
-import { bells, sheepNearby, type Ear } from './ear'
+import { nextCry, singersHere, sheepNearby, type Ear } from './ear'
 import { gustAt } from './gusts'
 import { hear, hidden, Placed } from './hearing'
 import type { SkyLight } from './sky'
@@ -106,15 +106,15 @@ const stands: Readonly<Record<BedId, {spread: number; lag: number; gust?: readon
   surf: {spread: .62, lag: .42}, swell: {spread: .62, lag: .55},
   stream: {spread: .6, lag: 9.7}, trickle: {spread: .5, lag: 11.3},
   grass: {spread: .85, lag: 13.1, gust: [-6, 6]}, wind: {spread: .8, lag: 15.7, gust: [-4, 5]},
-  wires: {spread: .7, lag: 12.4, gust: [-11, 4]}, gutters: {spread: .6, lag: 8.9},
+  gutters: {spread: .6, lag: 8.9},
   snow: {spread: .85, lag: 10.2, gust: [-7, 4]}, ice: {spread: .7, lag: 14.6},
   mast: {spread: 0, lag: 0, gust: [-2, 4]}, flags: {spread: .65, lag: 7.3, gust: [-7, 3]},
-  bulbs: {spread: .5, lag: 3.005}, neon: {spread: 0, lag: 0}, tractor: {spread: 0, lag: 0}, radio: {spread: 0, lag: 0},
+  bulbs: {spread: .5, lag: 3.005}, neon: {spread: 0, lag: 0}, tractor: {spread: 0, lag: 0},
 }
 interface Loop { id: BedId; sources: AudioBufferSourceNode[]; sides: StereoPannerNode[]; level: GainNode; gone: number }
-interface Visitor { placed: Placed; source: AudioBufferSourceNode; until: number; hushed?: boolean; indoors: boolean; who: Creature }
+interface Visitor { placed: Placed; source: AudioBufferSourceNode; until: number; hushed?: boolean; indoors: boolean; who: Creature; startled?: boolean }
 
-const mostLoops = 4, mostVisitors = 3
+const mostLoops = 4
 export const quietMetres = 20
 export type Cars = readonly {readonly x: number; readonly z: number}[]
 
@@ -134,11 +134,9 @@ export class Ambience {
   private mode: Listening = 'race'
   private nextSurvey = 0
   private nextThunder = 0
-  private rollSource?: AudioBufferSourceNode
-  private bell?: Placed
-  private nextBell = 0
-  private nextCall = 0
-  private strike = 0
+  private rolls: AudioBufferSourceNode[] = []
+  // Until then no animal calls.
+  private peace = 0
   private readonly random = rng(Math.floor(Math.random() * 2 ** 31))
   private readonly recent = new Map<Creature, number>()
 
@@ -152,16 +150,37 @@ export class Ambience {
 
   setting(light: SkyLight, raining: boolean, winter: boolean, town: boolean) {
     this.hour = hourOf(light, raining, winter)
+    this.wet = this.hour === 'rain'
+    this.storm = false
     if (this.town !== town) this.next.clear()
     this.town = town
     this.nextSurvey = 0
   }
+
+  // wet: this is a day of showers. storm: the sky has lightning of its own.
+  private wet = false
+  private storm = false
+  // The shower has gone over: the gutters run on for a while, and then the birds
+  // are back, all at once, as they are after rain.
+  shower(level: number, storm: boolean) {
+    if (!this.wet) return
+    this.storm = storm
+    const hour = level < (this.hour === 'rain' ? .3 : .55) ? 'day' : 'rain'
+    if (hour === this.hour) return
+    this.hour = hour
+    this.next.clear()
+    this.nextSurvey = 0
+  }
+  // A cloud lit up. Its thunder walks for four to nine seconds.
+  struck(t: number, pan: number) { if (this.roll()) this.rumble(t + 4 + 5 * this.random(), pan) }
 
   // Bakes what the first minute at this spot will need. x, z: where it starts.
   prepare(track: Track, x: number, z: number) {
     const land = landAt(track), here = survey(land, x, z, 2, this.town)
     for (const id of this.wanted(here).keys()) bedBuffer(id)
     for (const place of places) if (here.weight[place] > .1) for (const g of moods[place][this.hour].guests) callOf(g.who)
+    if (sheepNearby().length) { callOf('ewe'); callOf('lamb') }
+    for (const who of singersHere()) callOf(who)
     if (this.hour === 'rain') void this.roll()
   }
 
@@ -189,12 +208,32 @@ export class Ambience {
 
   listen(mode: Listening, t: number, lag = .4) {
     this.mode = mode
-    this.bus.gain.setTargetAtTime(gainOf(mode), t, lag)
+    this.bus.gain.setTargetAtTime(this.silent ? 0 : gainOf(mode), t, lag)
+  }
+  // The end of an adventure is still: no wind, and whoever calls is let go.
+  private silent = false
+  silence(on: boolean, t: number) {
+    if (on === this.silent) return
+    this.silent = on
+    this.listen(this.mode, t, on ? .5 : .4)
+    if (on) for (const v of this.visitors) if (!v.hushed) { v.hushed = true; v.source.stop(t + .4); v.placed.hush(t); v.until = t + .6 }
+  }
+
+  // The other way round: while a car hangs over a jump the engines give way, and
+  // for that long one hears where one is. quiet 0 to 1, up to 10 dB.
+  private opened = 0
+  private held = 0
+  open(quiet: number, t: number) {
+    if (t < this.held || quiet === this.opened || Math.abs(quiet - this.opened) < .04 && quiet) return
+    this.breath.gain.setTargetAtTime(amp(10 * quiet), t, quiet > this.opened ? .07 : .3)
+    this.opened = quiet
   }
 
   // Wind and birds sink by 10 dB for three seconds, so that one can hear far.
   holdBreath(t: number) {
     const {gain} = this.breath
+    this.held = t + 5
+    this.opened = 0
     gain.cancelScheduledValues(t)
     gain.setTargetAtTime(.32, t + .3, .2)
     gain.setTargetAtTime(1, t + 3.4, .7)
@@ -215,11 +254,9 @@ export class Ambience {
     for (const loop of this.loops.values()) {
       const {gust: range} = stands[loop.id]
       if (range && !loop.gone) loop.level.gain.setTargetAtTime(this.target(loop.id, shelter) * amp(range[0] + (range[1] - range[0]) * gust), t, .22)
-      if (loop.id === 'wires') for (const s of loop.sources) s.playbackRate.setTargetAtTime(.93 + .16 * gust, t, .5)
     }
     this.visit(land, ear, t, shelter, speed, cars)
-    this.collar(land, ear, t)
-    if (this.hour === 'rain' && t > this.nextThunder) {
+    if (this.hour === 'rain' && !this.storm && t > this.nextThunder) {
       if (this.nextThunder && this.roll() && shelter < .5) this.rumble(t)
       this.nextThunder = t + 40 + 65 * this.random()
     }
@@ -255,13 +292,13 @@ export class Ambience {
     const {ear, around: {from, weight}} = this
     const at: Place | undefined = id === 'surf' || id === 'swell' || id === 'ice' ? 'shore' : id === 'stream' || id === 'trickle' ? 'river'
       : id === 'mast' ? 'strip' : id === 'gutters' || id === 'tractor' ? weight.town ? undefined : 'farm' : undefined
-    if (id === 'radio' || id === 'neon') return {pan: hear(ear, this.window.x, ear.y, this.window.z).pan, width: 1}
+    if (id === 'neon') return {pan: hear(ear, this.window.x, ear.y, this.window.z).pan, width: 1}
     if (!at) return {pan: 0, width: 1}
     const {x, z, metres} = from[at], near = clamp(1 - metres / 160)
     return {pan: hear(ear, x, ear.y, z).pan * clamp(metres / 14), width: .35 + .65 * near}
   }
   private ear: Ear = {x: 0, y: 0, z: 0, rightX: 1, rightZ: 0, frame: 0}
-  // The sill with the radio on it, and the shop with the tube over its door.
+  // The shop with the tube over its door.
   window = {x: 0, z: 0}
 
   private start(id: BedId, buffer: AudioBuffer, t: number) {
@@ -296,11 +333,20 @@ export class Ambience {
       // A car may stay by the bird. Stop the call once, without sliding its
       // retirement time forward on every frame or bringing it back on exit.
       if (v.hushed) continue
-      const scared = v.who !== 'door' && v.who !== 'kolla' && cars.some(c => Math.hypot(c.x - v.placed.x, c.z - v.placed.z) < quietMetres)
+      const scared = !v.startled && v.who !== 'door' && cars.some(c => Math.hypot(c.x - v.placed.x, c.z - v.placed.z) < quietMetres)
       if (scared) { v.hushed = true; v.source.stop(t + .12); v.placed.hush(t); v.until = t + .3; continue }
       v.placed.aim(ear, this.cover(land, ear, v.placed, v.indoors, shelter), t)
     }
-    for (const place of places) {
+    // One that skips aside for a car says so there and then, however loud the road is.
+    // One animal at a time, and then the valley has its peace: a flock that answers
+    // sheep by sheep is a siren. The birds of the picture never call.
+    for (let cry = nextCry(); cry; cry = nextCry()) {
+      if (this.silent || t < this.peace || shelter > .5 || cry.who !== 'ewe' && cry.who !== 'lamb' && cry.who !== 'dog') continue
+      if (!this.say(cry.who, cry.x, cry.y, cry.z, cry.db, t, ear, land)) continue
+      visitors[visitors.length - 1].startled = true
+      this.peace = t + 20
+    }
+    if (!this.silent) for (const place of places) {
       const weight = this.around.weight[place]
       if (weight < .12) continue
       moods[place][this.hour].guests.forEach((g, i) => {
@@ -311,10 +357,10 @@ export class Ambience {
         if (t < due) return
         this.next.set(key, t + wait / Math.min(1, .4 + weight))
         // Nothing lands next to a road that is being raced on.
-        if (visitors.length >= mostVisitors || speed > 24 || shelter > .5) return void this.next.set(key, t + 2 + 4 * this.random())
+        if (t < this.peace || speed > 3 || shelter > .5) return void this.next.set(key, t + 2 + 4 * this.random())
         const spot = this.spot(land, ear, g, place)
         if (!spot || cars.some(c => Math.hypot(c.x - spot.x, c.z - spot.z) < quietMetres)) return
-        this.say(g.who, spot.x, spot.y, spot.z, g.db, t, ear, land, !!g.indoors)
+        if (this.say(g.who, spot.x, spot.y, spot.z, g.db, t, ear, land, !!g.indoors)) this.peace = t + 20
       })
     }
   }
@@ -375,68 +421,36 @@ export class Ambience {
     return true
   }
 
-  // Kolla's bell. It is where she is, and it is loudest, brightest and in the
-  // middle when one looks at her: a child can find her with closed eyes.
-  private collar(land: ReturnType<typeof landAt>, ear: Ear, t: number) {
-    const {kolla} = bells
-    if (!kolla.frame || ear.frame - kolla.frame > 20) {
-      if (this.bell) { this.bell.leave(); this.bell = undefined }
-      return
+  // One roll at a time. It is as loud in a race as it is in a scene, for the low
+  // end of the valley is all that comes through between two gears.
+  private rumble(t: number, pan = .9 * this.random() - .45) {
+    if (!thunder || this.rolls.length) return
+    const {ctx} = this, loud = amp(levels.scene - levels[this.mode]), level = new GainNode(ctx, {gain: (.42 + .2 * this.random()) * loud})
+    level.connect(this.tone)
+    // The far end of the cloud is heard later, from the other side.
+    for (const [late, side, rate] of [[0, pan, .9 + .2 * this.random()], [.37, -.6 * pan + (pan < 0 ? .3 : -.3), .86 + .1 * this.random()]] as const) {
+      const source = new AudioBufferSourceNode(ctx, {buffer: thunder, playbackRate: rate})
+      source.connect(new GainNode(ctx, {gain: late ? .55 : .85})).connect(new StereoPannerNode(ctx, {pan: Math.max(-.9, Math.min(.9, side))})).connect(level)
+      source.start(t + late)
+      this.rolls.push(source)
+      source.onended = () => { this.rolls = this.rolls.filter(s => s !== source) }
     }
-    if (!this.bell) {
-      this.bell = new Placed(this.ctx, this.bus, kolla.x, kolla.y, kolla.z, amp(3), true)
-      this.nextBell = t + .2
-      this.nextCall = t + 3 + 5 * this.random()
-    }
-    const {bell} = this
-    bell.x = kolla.x
-    bell.y = kolla.y + .8
-    bell.z = kolla.z
-    const cover = this.cover(land, ear, bell, false, 0)
-    bell.aim(ear, cover, t)
-    const strikes = callOf('bell')
-    // Audio time runs on through pause and stalls. Never replay the missed
-    // swings in one frame when the field comes back.
-    if (strikes.length && this.nextBell < t + .06) {
-      this.nextBell = Math.max(t, this.nextBell)
-      const walking = clamp(kolla.pace / 1.4), source = new AudioBufferSourceNode(this.ctx, {
-        buffer: strikes[this.strike++ % strikes.length], playbackRate: .995 + .01 * this.random()})
-      // The clapper swings: a harder stroke and a softer one, at a walking pace.
-      const hit = new GainNode(this.ctx, {gain: (this.strike % 2 ? 1 : .55) * (.7 + .3 * this.random())})
-      source.connect(hit).connect(bell.input)
-      source.start(this.nextBell)
-      this.nextBell += walking > .1 ? (.62 - .16 * walking) * (.9 + .2 * this.random()) : this.strike % 3 ? .34 + .12 * this.random() : 1.3 + 1.6 * this.random()
-    }
-    if (t > this.nextCall) {
-      this.nextCall = t + 8 + 7 * this.random()
-      this.say('kolla', bell.x, bell.y, bell.z, 12, t, ear, land)
-    }
-  }
-
-  private rumble(t: number) {
-    if (!thunder) return
-    const source = new AudioBufferSourceNode(this.ctx, {buffer: thunder, playbackRate: .9 + .2 * this.random()})
-    this.rollSource = source
-    source.onended = () => { if (this.rollSource === source) this.rollSource = undefined }
-    source.connect(new GainNode(this.ctx, {gain: .42 + .2 * this.random()}))
-      .connect(new StereoPannerNode(this.ctx, {pan: .9 * this.random() - .45})).connect(this.tone)
-    source.start(t)
   }
 
   stop(t: number) {
+    this.silent = false
     this.bus.gain.setTargetAtTime(0, t, .05)
     for (const loop of this.loops.values()) for (const s of loop.sources) s.stop(t + .35)
     for (const v of this.visitors) v.source.stop(t + .35)
-    this.rollSource?.stop(t + .35)
-    this.rollSource = undefined
+    for (const s of this.rolls) s.stop(t + .35)
+    this.rolls = []
     this.nextThunder = 0
     this.loops.clear()
     this.visitors.length = 0
-    this.bell = undefined
   }
 
   // Live sources and nodes, for the budget check.
-  get size() { return {loops: this.loops.size, visitors: this.visitors.length, nodes: 3 + [...this.loops.values()].reduce((n, l) => n + 1 + 2 * l.sources.length, 0) + 5 * this.visitors.length + (this.bell ? 5 : 0)} }
+  get size() { return {loops: this.loops.size, visitors: this.visitors.length, nodes: 3 + [...this.loops.values()].reduce((n, l) => n + 1 + 2 * l.sources.length, 0) + 5 * this.visitors.length} }
   get playing() { return [...this.loops.keys()] }
   get listening() { return this.mode }
 }

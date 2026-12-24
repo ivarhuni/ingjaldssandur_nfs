@@ -257,7 +257,7 @@ export class DriveCard {
         s.transform=on?'scale(1.12)':'none'
       })
     }
-    const ringing=this.held>.4?`<b style="font:800 3.2vmin/1 var(--display,sans-serif);color:#fff;text-shadow:0 .3vmin 1vmin #000">${tr('Hold the brake to skip','Haltu bremsunni til að sleppa')}</b>`:hint
+    const ringing=this.held>.4?`<b style="font:800 3.2vmin/1 var(--display,sans-serif);color:#fff;text-shadow:0 .3vmin 1vmin #000">${tr('Hold the brake to skip','Haltu bremsunni inni til að sleppa')}</b>`:hint
     if(this.shown!==ringing)this.hint.innerHTML=this.shown=ringing
   }
   dispose() {
@@ -670,7 +670,7 @@ export class GhostChase implements FamilyField {
   private tune(dt:number) {
     const {play,ctx}=this, runs=play.stage==='run'&&!play.listening
     // The chase holds its breath at a fork, so an ear has the night to itself.
-    if(runs&&!this.music&&(this.spare+=dt)>.35)this.music=ctx.sceneCue?.('chase',{gain:.62})
+    if(runs&&!this.music&&(this.spare+=dt)>.35)this.music=ctx.sceneCue?.('chase',{gain:.62,hold:true})
     if(!runs) {
       this.music?.stop(.5)
       this.music=undefined

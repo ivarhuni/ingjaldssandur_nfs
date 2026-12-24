@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { keepShot, type ItemBehaviour, type ItemHost } from '../src/item-behaviours'
+import { isFlight } from '../src/item-flight'
 import { guard, guardTime, reflectShot, reflectTime } from '../src/item-guard'
 import { mine, mineShot, mineTime } from '../src/item-mine'
 import { shockwave } from '../src/item-shockwave'
@@ -102,7 +103,7 @@ test('a rocket in the first 0.3 s goes back as a homing rocket and flips the car
   const hit=items.events.find(e=>e.kind==='hit' && e.racer===1)!
   assert.equal(hit.reaction,'flip')
   assert.equal(hit.item,'shield')
-  assert.equal(items.states[1].reaction?.pose,'barrelRoll')
+  assert.ok(isFlight(items.states[1].reaction!.pose))
   const blast=items.events.find(e=>e.kind==='blast')!
   assert.deepEqual([blast.item,blast.radius,blast.owner],['bazooka',4,0])
   // It warned its target first.

@@ -1,0 +1,3 @@
+{ "gold": { "make": "cup" }, "silver": { "make": "cup" }, "bronze": { "make": "cup" },
+ "gold-turn": { "film": "trophy-gold", "make": "cup", "metal": "gold", "frames": 144, "final": 480 },
+ "present-back": { "make": "present" }, "present-front": { "make": "present" }, "present-lid": { "make": "present" } }

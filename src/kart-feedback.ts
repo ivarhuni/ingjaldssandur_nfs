@@ -8,6 +8,7 @@ import { NitroWait, type NitroWaitFrame } from './nitro-wait'
 // LAN frames, and the same item event can survive many consecutive frames.
 export interface FeedbackFrame extends NitroWaitFrame, Pick<Race,'throttle'|'driftTier'|'driftExit'|'miniTurboTier'|'impact'|'assistBraking'> {
   player:Pick<Race['player'],'finished'|'boost'|'speed'>
+  tricks?:{bars:number, count:number, grade?:number, thrown:number, power:number, extra:number}
   items:{playerIndex:number; player:Pick<ItemState,'pad'|'turbo'> & {sog?:number}; events:readonly Pick<ItemEvent,'id'|'kind'|'racer'|'auto'|'heat'|'tags'|'level'>[]}
 }
 
@@ -16,6 +17,15 @@ const tap=(duration:number,weakMagnitude:number,strongMagnitude:number)=>
 const charge=[undefined,tap(28,.24,.04),tap(34,.35,.07),tap(42,.46,.12)]
 const release=[undefined,tap(65,.18,.23),tap(78,.23,.32),tap(92,.28,.42)]
 const launch=tap(56,.17,.25), crash=tap(94,.28,.44)
+// The grid in the hands: a knock for every lamp, and three quick ones, each
+// harder than the last, while the lamps say now (nowWindow in show/start-line).
+const lamp=tap(70,.10,.30), ready=[tap(55,.24,.08),tap(60,.36,.18),tap(65,.5,.32)]
+function gridTap(before:number,now:number) {
+  if(before<=0 || now<=0) return
+  if(Math.ceil(now)<Math.ceil(before)) return lamp
+  const share=(left:number)=>left>.45 ? 0 : left>.3 ? 1 : left>.15 ? 2 : 3
+  return share(now)>share(before) ? ready[share(now)-1] : undefined
+}
 const withheld=tap(26,.15,0)
 const pedal=tap(30,.17,.025)
 const itemTaps:Partial<Record<ItemEvent['kind'],ReturnType<typeof tap>>>={
@@ -47,7 +57,18 @@ function itemPulse(event:FeedbackFrame['items']['events'][number]) {
   return itemTaps[event.kind]
 }
 
+// The great places count in the hands as well: one, two, three, each harder,
+// a jolt for what the press was worth, and the kick of the catapult.
+const bars=[undefined,tap(70,.16,.14),tap(80,.26,.24),tap(95,.40,.36)]
+const judged=[undefined,tap(90,.34,.30),tap(130,.46,.44),tap(200,.62,.66)]
+const turned=tap(60,.30,.22)
+const thrown=[undefined,tap(120,.24,.34),tap(170,.34,.50),tap(260,.50,.72)]
+
 export class KartFeedback {
+  private trickBars=0
+  private trickCount=0
+  private trickExtra=0
+  private trickThrown=Infinity
   private index=-1
   private id=''
   private event=0
@@ -100,8 +121,19 @@ export class KartFeedback {
       : fired ? release[r.miniTurboTier]
       : charged ? charge[r.driftTier]
       : catchGas && !this.catching ? pedal
-      : this.countdown>0 && !r.countdown && r.throttle>.1 ? launch : undefined
+      : this.countdown>0 && !r.countdown && r.throttle>.1 ? launch : gridTap(this.countdown,r.countdown)
     this.catching=catchGas
+    const {tricks}=r
+    if(tricks) {
+      if(tricks.count!==this.trickCount) cue=judged[tricks.grade ?? 0] ?? cue
+      else if(tricks.extra>this.trickExtra) cue=turned
+      else if(tricks.bars>this.trickBars) cue=bars[tricks.bars] ?? cue
+      else if(tricks.thrown<this.trickThrown && tricks.thrown<.2) cue=thrown[tricks.power] ?? cue
+      this.trickCount=tricks.count
+      this.trickExtra=tricks.extra
+      this.trickBars=tricks.bars
+      this.trickThrown=tricks.thrown
+    }
     const events=r.items.events
     for(let i=events.length-1;i>=0 && events[i].id>this.event;i--) {
       const event=events[i]

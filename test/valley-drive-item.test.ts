@@ -8,7 +8,7 @@ import { drivingSurface } from '../src/field-session'
 import { road624 } from '../src/road-624'
 import { RoamRides, rideStations } from '../src/roam-rides'
 import type { Drive } from '../src/types'
-import { ValleyRoute } from '../src/valley-sites'
+import type { AtlasId } from '../src/story-atlas'
 
 // The drive imports stylesheets through Vite. Load its input rule in Node.
 registerHooks({
@@ -23,14 +23,13 @@ const idle:Drive={throttle:0,brake:0,steer:0,handbrake:false,boost:false,clutch:
 const mazda=cars.find(c=>c.id==='cx30')!
 
 // The real drive with its scene and HUD swapped for the free-roam rides,
-// leaving out WebGL and the document. Hold the pedal for one second from
-// Brekka towards the shepherd and coast to a stop beside the quad station.
-function stopAtQuadStation() {
+// leaving out WebGL and the document.
+function begin(to:AtlasId,from?:AtlasId) {
   let rides:RoamRides|undefined
   const ctx={root:new Group(),track:road624,car:mazda,ground:drivingSurface(road624),
     tune:makeTune,driverHero:()=>'aron',prepareVehicle:()=>{},chime:()=>{}} as unknown as FieldContext
   const arrivals:string[]=[]
-  const drive=new ValleyDrive(ctx,'shepherd',undefined,[],id=>arrivals.push(id),()=>'Enter',{
+  const drive=new ValleyDrive(ctx,to,from,[],id=>arrivals.push(id),{
     roam:roamCtx=>{
       const own=rides=new RoamRides(roamCtx)
       return {run:own.run,update:(dt:number,input:Drive)=>own.update(dt,input),dispose(){}}
@@ -38,16 +37,20 @@ function stopAtQuadStation() {
     stops:()=>()=>{},
     panel:()=>({update(){},dispose(){}}),
   })
-  for(let i=0;i<60;i++)drive.update(1/60,{...idle,throttle:1})
-  for(let i=0;i<3000 && Math.abs(rides!.run.speed)>2;i++)drive.update(1/60,idle)
+  return {drive,arrivals,rides:rides!,run:()=>rides!.run}
+}
+// Where the shepherd's way begins stands the quad station: a car at rest beside it.
+function stopAtQuadStation() {
+  const {drive,arrivals,rides}=begin('shepherd')
   const station=rideStations[0]
-  assert.ok(Math.hypot(rides!.run.x-station.x,rides!.run.z-station.z)<=12)
+  rides!.run.x=station.x+5;rides!.run.z=station.z
+  drive.update(1/60,idle)
   assert.equal(rides!.offer,'quad')
   assert.equal(drive.route.nearby,undefined)
   return {rides:rides!,drive,arrivals}
 }
 
-test('Item on the drive to a destination never swaps the family car for the quad',()=>{
+test('Item on the drive to a destination never swaps the family car for the quad, and the goal stays',()=>{
   const {rides,drive,arrivals}=stopAtQuadStation()
   const first=drive.route.target
   for(let press=0;press<3;press++) {
@@ -55,8 +58,21 @@ test('Item on the drive to a destination never swaps the family car for the quad
     drive.update(1/60,idle)
     assert.equal(rides.ride,'car')
   }
-  assert.notEqual(drive.route.target,first)
+  assert.equal(drive.route.target,first)
   assert.deepEqual(arrivals,[])
+})
+
+test('whoever only holds the throttle is in the visit, once, without another key; whoever touches nothing gets there too',()=>{
+  for(const input of [{...idle,throttle:1},idle]) {
+    const {drive,arrivals,run}=begin('bakery',input===idle?'six':undefined)
+    let t=0
+    for(;t<200&&!arrivals.length;t+=1/30) {
+      drive.update(1/30,input)
+      assert.ok(run().speed<=(input===idle?12:33.5),String(run().speed))
+    }
+    for(let i=0;i<120;i++)drive.update(1/30,input)
+    assert.deepEqual(arrivals,['bakery'],'after '+t)
+  }
 })
 
 test('the destination filter only clears Item and keeps every other control',()=>{

@@ -1,3 +1,4 @@
+import { ledges, returns, returnsOf, type Return } from './cliffs'
 import { Band, bakeNext, finish, rng, type Rng, type Samples, type Work } from './sound-kernel'
 
 // Five places, made from numbers. A response is the reflections off the walls
@@ -248,20 +249,51 @@ export class Space {
   }
 }
 
-// The fell answers. Not reverb: one dull copy from a rock face 300 m away, and
-// only for what is loud enough to reach it. At the planned -24 dB it lay 18 dB
-// under the wind in the grass, where no child would ever find it.
-export const answer = {seconds: 1.75, hz: 1200, db: -12} as const
+// The fell answers (src/cliffs.ts finds the walls). Not reverb: one clear return
+// from the nearest great face, and the ones behind it rolling in after. db is how
+// far under the blow the first of them lies: near enough that a child hears that
+// the mountain spoke.
+export const answer = {db: -3, longest: 3.6} as const
+interface Tap { way: DelayNode; air: BiquadFilterNode; level: GainNode; side: StereoPannerNode }
 export class Fell {
   readonly input: GainNode
-  readonly out: StereoPannerNode
+  readonly out: GainNode
+  private readonly taps: Tap[]
+  // A return that is under way keeps its wall, or its pitch would slide.
+  private busy = -Infinity
+  private last: readonly Return[] = []
   constructor(ctx: BaseAudioContext, out: AudioNode, db: number = answer.db) {
     this.input = new GainNode(ctx)
-    const air = new BiquadFilterNode(ctx, {type: 'lowpass', frequency: answer.hz, Q: .5})
-    this.out = new StereoPannerNode(ctx)
-    this.input.connect(new DelayNode(ctx, {delayTime: answer.seconds, maxDelayTime: 2})).connect(air)
-      .connect(new GainNode(ctx, {gain: amp(db)})).connect(this.out).connect(out)
+    this.out = new GainNode(ctx, {gain: amp(db)})
+    // Nothing under 70 Hz makes the trip: a wall of rock is smaller than that wave.
+    const low = new BiquadFilterNode(ctx, {type: 'highpass', frequency: 70, Q: .6})
+    this.input.connect(low)
+    const spread = ledges(ctx.sampleRate), wide = ctx.createBuffer(2, spread[0].length, ctx.sampleRate)
+    wide.copyToChannel(spread[0], 0)
+    wide.copyToChannel(spread[1], 1)
+    const rock = new ConvolverNode(ctx, {buffer: wide, disableNormalization: true})
+    rock.connect(this.out).connect(out)
+    this.taps = Array.from({length: returns}, () => {
+      const way = new DelayNode(ctx, {maxDelayTime: answer.longest}), air = new BiquadFilterNode(ctx, {type: 'lowpass', Q: .5})
+      const level = new GainNode(ctx, {gain: 0}), side = new StereoPannerNode(ctx)
+      low.connect(way).connect(air).connect(level).connect(side).connect(rock)
+      return {way, air, level, side}
+    })
+    this.walls(returnsOf([], 1, 0), 0)
   }
-  // Which way the mountain is, -1 left to 1 right.
-  face(pan: number, t: number) { this.out.pan.setTargetAtTime(Math.max(-.8, Math.min(.8, pan)), t, .2) }
+  // Something loud goes out now, for so long.
+  sent(t: number, seconds = .8) { this.busy = Math.max(this.busy, t + seconds + (this.last.at(-1)?.seconds ?? 2)) }
+  // Where the walls are from here. Waits while an answer is still on its way.
+  walls(found: readonly Return[], t: number) {
+    if (t < this.busy) return
+    this.last = found
+    this.taps.forEach(({way, air, level, side}, i) => {
+      const r = found[i]
+      level.gain.setValueAtTime(r?.gain ?? 0, t)
+      if (!r) return
+      way.delayTime.setValueAtTime(Math.min(answer.longest, r.seconds), t)
+      air.frequency.setValueAtTime(r.hz, t)
+      side.pan.setValueAtTime(r.pan, t)
+    })
+  }
 }

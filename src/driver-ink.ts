@@ -8,6 +8,13 @@ export const line=(stroke:string,d:string,width=2)=>path('none',d,stroke,width)
 export const oval=(fill:string,x:number,y:number,rx:number,ry=rx)=>
   '<ellipse fill="'+fill+'" cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'"/>'
 export const group=(transform:string,body:string)=>'<g transform="'+transform+'">'+body+'</g>'
+// A part that src/portrait-life.ts can move: a head that nods, eyes that
+// blink and look about, a brow, a mouth, a cap, a pair of glasses. A part
+// has no transform of its own, so a face nobody animates is drawn as before.
+export type Part='head'|'eye'|'iris'|'joy'|'lens'|'brow'|'mouth'|'specs'|'squint'|'cap'|'visor'|'peek'|'tash'|'tail'|'bun'|'ring'
+export const part=(name:Part,body:string)=>'<g class="pf-'+name+'"'+(name==='joy'?' opacity="0"':'')+'>'+body+'</g>'
+// An eye closed with laughter lies hidden beside the open one.
+export const joy=(stroke:string,wide=11,width=3.4)=>part('joy',line(stroke,'M'+-wide+' 3Q0 '+-wide+' '+wide+' 2',width))
 
 type Skin={base:string,light:string,mid:string,deep:string,crease:string,blush:string}
 export const peach:Skin={base:'#f3b584',light:'#ffdab0',mid:'#d57e58',deep:'#9c4c41',crease:'#783e35',blush:'#e6926a'}
@@ -73,12 +80,12 @@ function eye(iris:string,near:boolean,mood:Look,lashes:boolean) {
   const wink=mood==='laugh'
   const lens=open?'M-12 1Q-3 -9 11 -3Q8 6 -1 6Q-8 6 -12 1Z':'M-12 1Q-7 -5 11 -2Q8 5 -3 4Z'
   const lid=open?'M-14 0Q-2 -11 12 -3L8 -2Q-4 -6 -10 2Z':'M-14 0Q-11 -6 12 -3L10 -1Q-6 -3 -10 2Z'
-  const sclera=path('#fff5de',lens)+oval(ink,1,0,open?5.7:5.2,open?5.9:4.6)+
-    oval(iris,1,.5,4.6,open?4.6:3.5)+oval(ink,1,-.6,2.9)+oval('#fff',2.7,-1.4,1.5)
+  const sclera=path('#fff5de',lens)+part('iris',oval(ink,1,0,open?5.7:5.2,open?5.9:4.6)+
+    oval(iris,1,.5,4.6,open?4.6:3.5)+oval(ink,1,-.6,2.9)+oval('#fff',2.7,-1.4,1.5))
   return group('translate('+(near?'108 105':'154 103')+') scale('+(near?1:-.82)+' 1)',
-    wink?line(ink,'M-10 2Q-2 -5 10 0',3.8):
-    sclera+path(ink,lid)+line(ink,'M-9 3Q-4 6 0 5',1.1)+
-    (lashes?path(ink,'M-7 -4L-17 -6L-13 -2L-17 -3L-10 2L-5 -2Z'):''))
+    wink?part('eye',line(ink,'M-10 2Q-2 -5 10 0',3.8)):
+    part('eye',sclera+path(ink,lid)+line(ink,'M-9 3Q-4 6 0 5',1.1)+
+    (lashes?path(ink,'M-7 -4L-17 -6L-13 -2L-17 -3L-10 2L-5 -2Z'):''))+joy(ink))
 }
 
 function eyes({skin:s,iris,brow,mood,lashes=false}:Face) {
@@ -89,7 +96,7 @@ function eyes({skin:s,iris,brow,mood,lashes=false}:Face) {
     'M89 91L100 85L120 89L123 95L102 91L91 94ZM143 91L158 85L167 88L167 91L158 90L144 96Z'
   return path(s.mid,'M88 92L110 90L126 96L126 108L117 105L106 99L92 106ZM139 94L163 88L166 100L151 99L142 107Z')+
     path(s.deep,'M95 96L107 95L121 100L105 99L95 102ZM145 100L159 94L165 98L153 98Z')+
-    shape(brow,browLine,1.1)+eye(iris,true,mood,lashes)+eye(iris,false,mood,lashes)
+    part('brow',shape(brow,browLine,1.1))+eye(iris,true,mood,lashes)+eye(iris,false,mood,lashes)
 }
 function nose(s:Skin,form:Nose) {
   if(form==='fine')return path(s.mid,'M137 99L139 112L146 122L142 127L133 130L124 125L131 118Z')+
@@ -104,7 +111,8 @@ function nose(s:Skin,form:Nose) {
     path(s.deep,long?'M124 126L132 129L149 125L146 132L134 134Z':'M123 124L133 127L147 123L138 131Z')+
     line(s.crease,long?'M140 109L151 126L146 131M122 129L126 127L131 129':'M140 111L148 123L142 127M123 126L127 125L131 127',2)
 }
-function smile(s:Skin,e:Expression) {
+const smile=(s:Skin,e:Expression)=>part('mouth',lips(s,e))
+function lips(s:Skin,e:Expression) {
   if(e==='grin'||e==='laugh')return group(e==='grin'?'rotate(-5 129 144)':'translate(-2 -1)',
     path(s.mid,'M114 148Q130 160 146 151L135 158L123 157Z')+
     shape('#642b33',e==='grin'?'M107 138Q124 143 151 138Q129 163 107 138Z':

@@ -14,25 +14,13 @@ import { terrainFor } from '../src/terrain-height'
 import { verge } from '../src/terrain-verge'
 import { racingTracks } from '../src/tracks'
 
-test('each racing circuit marks the usable openings on both sides and keeps furniture outside them',()=>{
-  for(const standard of racingTracks) {
-    const track=withOpenSides(standard,true)
+test('every opening is kept clear of furniture, and a closed road keeps its own',()=>{
+  for(const track of racingTracks) {
+    const standard=withOpenSides(track,false)
     assert.equal(openScenery(standard),undefined)
     const plan=openScenery(track)!
     assert.equal(openScenery(track),plan)
-    assert.equal(openScenery(withOpenSides(track,false)),undefined)
     for(const side of [-1,1] as const) {
-      const posts=plan.markers.filter(x=>x.side===side)
-      const turns=posts.filter(x=>x.kind!=='guide')
-      assert.ok(turns.length>=2 && turns.length%2===0,track.id)
-      for(const [i,m] of turns.entries()) assert.equal(m.kind,i%2?'in':'out')
-      for(const m of posts) {
-        const {position,right}=track.at(m.distance)
-        const p=position.addScaledVector(right,m.offset*side)
-        assert.ok(!plan.occupied(p.x,p.z,.72),track.id+' post at '+m.distance)
-        for(let j=-4;j<=4;j++)
-          assert.ok(m.offset>=vergeEdge(track,m.distance+j,side)+2.39)
-      }
       for(let d=.725;d<track.length;d+=3.75) {
         const base=track.width/2+1.73
         assert.equal(fixtureOffset(standard,d,side,base,2.25),base)
@@ -82,7 +70,7 @@ test('runway housings and pylons move as complete assemblies, outside both driva
   assert.ok(flare>24)
 })
 
-test('an actual open road has paired signs and no rail or pasture fence through the gaps',t=>{
+test('an open road has no sign, rail or pasture fence through the gaps',t=>{
   const context=new Proxy({createRadialGradient:()=>({addColorStop(){}})},
     {get:(target,key)=>Reflect.get(target,key)??(()=>{})})
   Object.assign(globalThis,{document:{createElement:()=>({getContext:()=>context})},Path2D:class{}})
@@ -92,16 +80,9 @@ test('an actual open road has paired signs and no rail or pasture fence through 
   })
   const track=withOpenSides(racingTracks[0],true),field=openScenery(track)!
   const road=makeRoad(track,'day'),farm=makeScenery(track,'day')
-  const colour=new Color(),pose=new Matrix4()
-  let out=0,back=0,fence=0,rail=0
+  const pose=new Matrix4()
+  let fence=0,rail=0
   road.traverse(mesh=>{
-    if(mesh.name==='lenses' && mesh instanceof InstancedMesh) {
-      for(let i=0;i<mesh.count;i++) {
-        mesh.getColorAt(i,colour)
-        if(colour.getHex()===0x41f5ff)out++
-        if(colour.getHex()===0xffac24)back++
-      }
-    }
     if(mesh.name!=='Corrugated barrier'||!(mesh instanceof Mesh))return
     const p=mesh.geometry.getAttribute('position')
     for(let i=0;i<p.count;i+=4) {
@@ -117,9 +98,6 @@ test('an actual open road has paired signs and no rail or pasture fence through 
       fence++
     }
   })
-  const gates=field.markers.filter(x=>x.kind==='in').length
-  assert.equal(back,gates*4)
-  assert.equal(out,field.markers.length*2)
   assert.ok(rail>0&&fence>0)
 })
 

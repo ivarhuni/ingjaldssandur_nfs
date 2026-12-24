@@ -11,7 +11,9 @@ import type { Track } from '../src/types'
 // that clause's own message, so a clause cannot be dropped silently.
 
 const v4Cards = Object.values(courseGenerations).map(file => file.v4)
-const brekka = courseGenerations.brekka.v4
+const raced = courseGenerations.brekka.v4
+// The fixtures bend the lap as it is without its great place.
+const brekka: CourseCard = {...raced, pieces: raced.pieces.filter(p => p.id !== 'brekka.cod')}
 const rows = brekka.rows as EvenRows
 const v4 = (card: CourseCard, options: CheckOptions = {}) => checkCourse(card, {generation: 4, ...options})
 const errors = (card: CourseCard, rule: RuleId, options: CheckOptions = {}) =>
@@ -90,10 +92,10 @@ test('a circuit racing its v4 card checks the raced track and exports its quiet 
 })
 
 test('rule 13 exports the approach marker of every carry piece', () => {
-  const report = v4(brekka, {allowPending: true})
-  assert.deepEqual(report.markers.map(m => m.piece), ['brekka.jump-1', 'brekka.loop', 'brekka.jump-2'])
+  const report = v4(raced, {allowPending: true})
+  assert.deepEqual(report.markers.map(m => m.piece), ['brekka.jump-1', 'brekka.loop', 'brekka.cod', 'brekka.jump-2'])
   for (const {piece, station} of report.markers) {
-    const p = brekka.pieces.find(q => q.id === piece)!
+    const p = raced.pieces.find(q => q.id === piece)!
     assert.ok(p.start - station >= 90 && p.start - station <= 150, piece)
   }
 })
@@ -207,7 +209,7 @@ test('9 forks: count, sides, radius, room after pieces and fords, and buildings'
 test('10 counts: pieces, jumps, families and engine kinds', () => {
   const extra = (n: number, kind: KindId, profile: string) =>
     [...Array(n).keys()].map(i => spec(profile + i, kind, profile, 1450 + 250 * i, 40))
-  fails(10, adding(...extra(1, 'bank', 'wall')), /^4 pieces, want 2-3/)
+  fails(10, adding(...extra(2, 'bank', 'wall')), /^5 pieces, want 2-4/)
   fails(10, adding(...extra(2, 'air', 'big')), /^4 ramp or big jumps, want at most 3/)
   fails(10, adding(...extra(3, 'bank', 'wall')), /^3 wall pieces, want at most 2/)
   fails(10, brekka, /^2 engine kinds, want 3/, limits({kinds: 3}))
@@ -231,8 +233,8 @@ test('13 readable: no room for a marker, or a fork sign after a piece end, fails
 
 test('14 hold the accelerator: every pose engages on the assist line, and every pop line is taped', () => {
   // Poses are read on the card the game races.
-  const raced = courseCard(racingTracks[0])!
-  const options: CheckOptions = {generation: raced === brekka ? 4 : 5}
+  assert.equal(courseCard(racingTracks[0]), raced)
+  const options: CheckOptions = {generation: 4}
   const raced14 = (message: RegExp, kind: Partial<PieceKind>) => withKind('air', {...pieceKinds.air, ...kind}, () => {
     const found = checkCourse(raced, options).rules.find(r => r.rule === 14)!.errors
     assert.ok(found.some(e => message.test(e)), message + ' ' + JSON.stringify(found))

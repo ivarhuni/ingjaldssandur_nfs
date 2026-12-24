@@ -10,6 +10,7 @@ import { KubbMatch } from '../src/kubb-match'
 import { road624 } from '../src/road-624'
 import type { FamilyField } from '../src/saga'
 import { flockSize, ShepherdPlay } from '../src/shepherd-play'
+import { terrainFor } from '../src/terrain-height'
 import { atlasIds, type AtlasId } from '../src/story-atlas'
 import { ValleyJournal } from '../src/story-journal'
 import { Trailride } from '../src/trailride'
@@ -72,15 +73,16 @@ test('returning home stamps all three trail rides and the completed flock',()=>{
     const field=Object.assign(Object.create(Trailride.prototype),{kind,play})
     play.advance()
     check(field)
-    for(let i=0;i<3600 && play.phase==='drive';i++)play.update(.1,{...gas,item:play.ready})
+    for(let i=0;i<3600 && play.phase==='drive';i++)play.update(.1,gas)
     check(field,play.score)
   }
   const {store,check}=trip('shepherd')
-  const play=new ShepherdPlay(false,store)
+  const bikes=makeTune(bike),land=terrainFor(road624)
+  const play=new ShepherdPlay(false,land,bike,bikes,store)
   const field=Object.assign(Object.create(Shepherd.prototype),{play})
   play.advance()
   check(field)
-  for(let i=0;i<1200 && play.phase==='drive';i++)play.update(.1,gas)
+  for(let i=0;i<9000 && play.phase==='drive';i++)play.update(.1,gas)
   check(field,flockSize)
 })
 
@@ -88,15 +90,10 @@ test('only a winning Kubb final stamps the valley before dismissing the result',
   const {store,check}=trip('kubb')
   const match=new KubbMatch(false,store)
   const field=Object.assign(Object.create(Kubb.prototype),{match})
-  for(const result of ['win','win','loss','win']) {
+  for(let round=0;round<3;round++) {
     match.advance()
-    let misses=result==='loss'?2:0
-    for(let i=0;i<3000 && match.phase==='drive';i++) {
-      const item=match.ready && match.onTarget===(misses<=0)
-      if(item)misses--
-      match.update(1/60,{steer:0,throttle:0,item})
-    }
-    assert.equal(match.result,result)
+    for(let i=0;i<3000 && match.phase==='drive';i++)match.update(1/60,{throttle:1})
+    assert.equal(match.result,'win')
     check(field,match.complete?match.score:undefined)
   }
   assert(match.complete)

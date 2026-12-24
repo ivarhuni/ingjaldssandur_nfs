@@ -47,6 +47,8 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   await click('light')
   await click('garage')
   assert.match(await names(),/CX-30/)
+  // One picture a row: only the row in focus says its name.
+  await action('paint').focus()
   assert.match(await action('paint').innerText(),/soul red crystal/i)
   await click('kit')
   await click('paint')
@@ -67,8 +69,9 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   await shot('motorbike')
   for(let i=0;i<5;i++) {
     await action('car').locator('[data-delta="-1"]').click()
+    // Every Massey stays red: it has no row for paint.
+    assert.match((await profile()).car,/^massey/)
     assert.equal(await action('paint').count(),0)
-    assert.match(await page.locator('.locked').innerText(),/factory red/i)
   }
   await click('back')
   await click('map')
@@ -140,7 +143,8 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   await page.keyboard.up('w')
   await click('photo')
   await screen('photo')
-  await key('ArrowRight')
+  // Q goes to the next place; the arrows choose a tool and turn it.
+  await key('q')
   await page.waitForFunction(()=>document.querySelector('[data-view]')?.textContent?.includes('Brekka'))
   await key('ArrowUp')
   const download=page.waitForEvent('download')
@@ -176,7 +180,8 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   const meanKmh=brekkaKm*3600/result.time
   assert.ok(meanKmh>36 && meanKmh<300,'Unexpected unassisted mean speed: '+meanKmh)
   assert.equal(result.car,'cx30')
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),result.place===1?'next':'restart')
+  // Whoever holds the pedal goes on to the next circuit, whatever the place was.
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'next')
   await page.setViewportSize({width:1440,height:900})
   await page.waitForTimeout(300)
   await shot('finish')

@@ -44,6 +44,8 @@ export interface Pose {
   sway:number
   /** A motorcyclist's visor, 0 shut to 1 up. */
   visor:number
+  /** Glasses that slide: 0 on the bridge of the nose to 1 at its tip. */
+  slide:number
   feet:readonly [Foot,Foot]
   arms:Record<Side,Arm>
   /** Sitting: the height of the seat in metres, and the feet stay where the machine has room for them. */
@@ -53,7 +55,7 @@ export interface Pose {
 const arm=():Arm=>({hand:new T.Vector3(.17,-.96,.07),elbow:new T.Vector3(.25,-.1,-1),curl:.35,index:.3,wrist:[0,0,0]})
 const foot=():Foot=>({x:0,z:0,yaw:0,lift:0,pitch:0})
 export const neutral=():Pose=>({x:0,z:0,yaw:0,rise:0,drop:0,shift:0,lean:0,tilt:0,twist:0,shrug:0,look:{yaw:0,pitch:0,roll:0},
-  gaze:{x:0,y:0},blink:0,brow:{rise:0,tilt:0},mouth:'rest',voice:0,sway:0,visor:0,feet:[foot(),foot()],arms:{L:arm(),R:arm()}})
+  gaze:{x:0,y:0},blink:0,brow:{rise:0,tilt:0},mouth:'rest',voice:0,sway:0,visor:0,slide:0,feet:[foot(),foot()],arms:{L:arm(),R:arm()}})
 
 const {clamp}=T.MathUtils
 const euler=new T.Euler(), hidden=new T.Vector3(1e-4,1e-4,1e-4), shown=new T.Vector3(1,1,1), size=new T.Vector3()
@@ -83,8 +85,9 @@ export class CastFigure {
   private readonly turns={pelvis:new T.Quaternion(),waist:new T.Quaternion(),chest:new T.Quaternion(),neck:new T.Quaternion(),head:new T.Quaternion()}
   private readonly spots={pelvis:new T.Vector3(),waist:new T.Vector3(),chest:new T.Vector3(),neck:new T.Vector3(),head:new T.Vector3()}
 
-  constructor(readonly id:CastId,material:T.Material,private readonly options:{legs?:boolean,dress?:Dress,hat?:number}={}) {
-    const look=this.look=looks[id], work=options.dress==='work', body=this.body()
+  /** Somebody of the valley by name, or somebody new with a look of their own (src/rescue-crew.ts). */
+  constructor(readonly id:CastId|Look,material:T.Material,private readonly options:{legs?:boolean,dress?:Dress,hat?:number}={}) {
+    const look=this.look=typeof id==='string'?looks[id]:id, work=options.dress==='work', body=this.body()
     body.neck(look.skin,(look.build.limb??1)>1.15?1.4:1)
     if(options.dress==='bath')bathing(body,look)
     else look.clothes(body)
@@ -192,6 +195,10 @@ export class CastFigure {
     const drop=p.mouth==='open'?p.voice:p.mouth==='smile'?.25:0
     rig.set('jaw',on('jaw',0,-.007*drop,0),head)
     // The ponytail hangs: it follows the head late and swings against it.
+    if(this.look.slips) {
+      rig.set('sway',on('sway',.002*p.slide,-.019*p.slide,.007*p.slide),turned(q,.1*p.slide,0,.05*p.slide).premultiply(head))
+      return
+    }
     if(this.look.visor)turned(q,-1.12*p.visor,0,0).premultiply(head)
     else turned(q,-p.look.pitch*.5-p.lean*.4,-p.look.yaw*.35,p.sway).premultiply(head)
     rig.set('sway',on('sway'),q)

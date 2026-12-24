@@ -340,3 +340,19 @@ test('Grip L and R use item and drift together with A, without duplicate SDL and
   native.pop();i.poll()
   assert.equal(i.drive().item,false)
 })
+
+test('half a Joy-Con chooses with its stick on the board after a race, where a whole pad has its arrows', () => {
+  const {inputs:i, web} = fixture()
+  const p = pad('Joy-Con (R)')
+  web.push(p)
+  i.flying = true
+  p.axes = [0,1]
+  i.poll()
+  assert.deepEqual(i.actions(false),['down'])
+  i.flying = 'camera'
+  p.axes = [0,0]
+  i.poll()
+  p.axes = [0,1]
+  i.poll()
+  assert.deepEqual(i.actions(false),[])
+})

@@ -2,6 +2,7 @@ import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import type { Frame } from './farm-kit'
 import { drain, type Steps } from './steps'
+import { wired } from './farm-netting'
 
 // Split timber, cut slightly across the grain. The lower course darkens
 // towards the ground. The buried end does not need a closing face.
@@ -129,6 +130,7 @@ function sheepGate(p: Frame, prev: Frame) {
 }
 
 export function fence(p: Frame, prev: Frame | null, gate: boolean): void {
+  if (wired(p, prev, gate)) return
   // Fixed world-space variation. A slight lean stays well inside the post
   // radius so tension wire always enters the wood at both ends.
   const wear = weather(p)

@@ -165,7 +165,7 @@ test('a chapter whose opening is a film drives on from its last frame at its spe
   page(t)
   const chapter=storyBook.find(c=>c.id==='sheep')!
   const {ctx,frames}=place(chapter)
-  const mode=new Story(ctx,chapter,false,()=>'A',opening('sheep',['sheep-intro-1','sheep-intro-2']))
+  const mode=new Story(ctx,chapter,false,opening('sheep',['sheep-intro-1','sheep-intro-2']))
   assert.ok(mode.filming)
   mode.advance()
   mode.lineEnded()
@@ -207,7 +207,7 @@ test('the blackout hands its final chase frame to a moving sheep drive with both
     assert.equal(handoff.speed,6)
     reel.dispose()
     const {ctx,frames}=place(chapter)
-    const mode=new Story({...ctx,sagaOpening:film.scene.id,sagaHandoff:handoff},chapter,true,()=>'A')
+    const mode=new Story({...ctx,sagaOpening:film.scene.id,sagaHandoff:handoff},chapter,true)
     const first=frames[0]
     assert.equal(mode.story.phase,'drive')
     assert.equal(first.speed,last.speed)
@@ -232,7 +232,7 @@ test('lines a skipped opening did not reach come over the radio on the road',t=>
   const chapter=storyBook.find(c=>c.id==='sheep')!
   const pedals={aron:0,joi:0}
   const {ctx}=context(chapter.car,chapter.light,chapter.winter,{heroPedals:()=>pedals})
-  const mode=new Story(ctx,chapter,false,()=>'A',opening('sheep',['sheep-intro-1','sheep-intro-2']))
+  const mode=new Story(ctx,chapter,false,opening('sheep',['sheep-intro-1','sheep-intro-2']))
   // Past the first line and the three seconds, not yet at the second line.
   for(let i=0;i<60*3.1 && mode.filming;i++)mode.update(1/60,idle)
   pedals.aron=1
@@ -249,7 +249,7 @@ test('lines a skipped opening did not reach come over the radio on the road',t=>
   const late=opening('late',['sheep-intro-1'])
   const [shot]=late.scene.shots
   Object.assign(shot,{lines:[...shot.lines!,{t:7,cue:'sheep-intro-2',who:'kristjan',via:'room',is:'Jæja',en:'Well',hold:1}]})
-  const again=new Story(ctx,chapter,false,()=>'A',late)
+  const again=new Story(ctx,chapter,false,late)
   for(let i=0;i<60*3.1;i++)again.update(1/60,idle)
   pedals.aron=1
   while(again.filming)again.update(1/60,idle)
@@ -266,17 +266,17 @@ test('a chapter resumed on the road opens without its film, and one that starts 
   const store=Object.getOwnPropertyDescriptor(globalThis,'window')
   Object.defineProperty(globalThis,'window',{configurable:true,value:{localStorage:{getItem:(k:string)=>k==='sandur.story.year.v1'?saved:null,setItem(){}}}})
   t.after(()=>{if(store)Object.defineProperty(globalThis,'window',store);else Reflect.deleteProperty(globalThis,'window')})
-  const mode=new Story(place(chapter).ctx,chapter,true,()=>'A',opening('sheep',[]))
+  const mode=new Story(place(chapter).ctx,chapter,true,opening('sheep',[]))
   assert.equal(mode.filming,false)
   assert.equal(mode.story.phase,'drive')
   mode.dispose()
   const ctx={...place(chapter).ctx,sagaOpening:'s01-myrkrid',sagaHandoff:{x:8,z:2,yaw:1,speed:6}}
-  const resume=new Story(ctx,chapter,true,()=>'A')
+  const resume=new Story(ctx,chapter,true)
   assert.equal(resume.story.target,1)
   assert.equal(resume.story.carried,false)
   assert.equal(resume.run.speed,0)
   resume.dispose()
-  const retry=new Story(place(chapter).ctx,chapter,false,()=>'A')
+  const retry=new Story(place(chapter).ctx,chapter,false)
   assert.equal(retry.story.phase,'intro')
   assert.equal(retry.run.speed,0)
   retry.dispose()
@@ -288,7 +288,7 @@ test('a film can tell a chapter’s ending, and the chapter finishes once',t=>{
   let ends=0
   const {ctx}=context(chapter.car,chapter.light,chapter.winter,{end(){ends++}})
   const ending=opening('ending',[])
-  const mode=new Story(ctx,chapter,false,()=>'A',undefined,ending)
+  const mode=new Story(ctx,chapter,false,undefined,ending)
   while(mode.story.phase==='intro')mode.advance()
   mode.story.phase='outro'
   mode.run.speed=0
@@ -372,7 +372,7 @@ test('the screen layer draws what the timeline says and clears up after itself',
   ui.open(iFyrra)
   ui.show(screenAt(iFyrra,5),{ring:0,meter:.5,seen:false})
   const [name,words]=[part('caption').children[0],part('caption').children[1]]
-  assert.deepEqual([name.textContent,words.textContent],['Mummi Sigurvins','Útvarp Sandur! Þetta er Neonnóttin!'])
+  assert.deepEqual([name.textContent,words.textContent],['Mummi Sigurvins','Útvarp Sandur. Þetta er Neonnóttin!'])
   assert.equal(part('radio').hidden,false)
   assert.equal(root.values.get('--bars'),'1')
   assert.equal(part('skip').values.get('opacity'),'0','no ring until a pedal is held, the first time')
@@ -384,7 +384,7 @@ test('the screen layer draws what the timeline says and clears up after itself',
   assert.match(part('title').innerHTML,/aria-label="Neonnóttin".*class="spark"/s)
   assert.doesNotMatch(part('title').innerHTML,/624|cutscene-stamp/,'a dark sign stands alone')
   assert.ok(Number(part('title').values.get('--tube'))===0)
-  assert.deepEqual([part('caption').children[0].textContent,part('caption').children[1].textContent],['Árelía','Engin ljós. Engin Neonnótt.'])
+  assert.deepEqual([part('caption').children[0].textContent,part('caption').children[1].textContent],['Adda Langamma','Engin ljós. Engin Neonnótt.'])
   ui.show(screenAt(yearTurns,1.7),{ring:0,meter:0,seen:true})
   assert.ok(Number(part('title').values.get('--tube'))>.8)
   // The words go with the fade; the black behind them never thins.

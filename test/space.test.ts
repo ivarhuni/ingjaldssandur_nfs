@@ -5,7 +5,7 @@ import { Biquad } from '../scripts/sound-lab/signal'
 import { courseGenerations } from '../src/family-circuits'
 import { tunnelCostumes } from '../src/piece-dress-art'
 import type { PieceSpec } from '../src/set-piece'
-import { answer, response, roomIds, rooms, Space } from '../src/space'
+import { answer, Fell, response, roomIds, rooms, Space } from '../src/space'
 import { curtain, lee, spotAt, zoneCostumes, zoneOf } from '../src/space-zones'
 import { asNode, fakeAudio } from './fake-audio'
 
@@ -114,7 +114,17 @@ test('never more than two rooms run at once, and standing still costs nothing', 
   assert.equal(space.live, 0)
 })
 
-test('the fell is 300 m away', () => {
-  assert.ok(Math.abs(answer.seconds * 343 / 2 - 300) < 1)
-  assert.ok(answer.hz <= 1200)
+test('an answer on its way keeps its wall, and the next one gets the new walls', t => {
+  const {ctx, audio, node} = fakeAudio(t), fell = new Fell(audio, asNode(node()))
+  const ways = ctx.nodes.filter(n => n.delayTime.events), first = () => ways[0].delayTime.value
+  const wall = (seconds: number) => [{seconds, hz: 900, gain: .7, pan: .3}]
+  fell.walls(wall(1.4), 1)
+  assert.equal(first(), 1.4)
+  fell.sent(2, .5)
+  fell.walls(wall(2.2), 2.1)
+  assert.equal(first(), 1.4, 'the pitch would slide')
+  fell.walls(wall(2.2), 6)
+  assert.equal(first(), 2.2)
+  fell.walls(wall(9), 7)
+  assert.ok(first() <= answer.longest)
 })

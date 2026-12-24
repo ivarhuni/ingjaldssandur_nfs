@@ -262,12 +262,12 @@ export function arenaFx(root:T.Group, game:ArenaRound) {
 /** Comic word per event, in the profile language. */
 export function comicWord(event:ArenaSound) {
   switch (event) {
-    case 'break': return tr('CRACK!','KRAKK!')
-    case 'topple': return tr('BOOM!','BÚMM!')
-    case 'blast': return tr('KABOOM!','KABÚMM!')
-    case 'solid': return 'DONG!'
-    case 'tyre': return 'BOING!'
-    case 'bump': return tr('BAM!','BAMM!')
+    case 'break': return tr('CRACK!','Brak!')
+    case 'topple': return tr('BOOM!','Búmm!')
+    case 'blast': return tr('KABOOM!','Kabúmm!')
+    case 'solid': return tr('DONG!','Dong!')
+    case 'tyre': return tr('BOING!','Boing!')
+    case 'bump': return tr('BAM!','Bamm!')
   }
 }
 const wordInk = 0x0b1a2b

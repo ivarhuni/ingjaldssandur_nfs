@@ -20,6 +20,7 @@ const { cars, makeTune } = await import('../src/cars')
 const { Chase } = await import('../src/chase')
 const { courseCard } = await import('../src/course-cards')
 const { DescentCamera } = await import('../src/descent-camera')
+const { HitLens } = await import('../src/item-hit-lens')
 const { ContactOnset, impacts, LandingOnset } = await import('../src/impact-events')
 const { Race } = await import('../src/race')
 const { makeJumpPose } = await import('../src/race-jumps')
@@ -48,7 +49,7 @@ function rig(track: Track, motion = true, extra: object = {}) {
   const car = cars[0]
   const race = new Race(track, car, makeTune(car), false, 'club', 1)
   race.countdown = 0
-  const vehicles = race.racers.map(() => ({root: new Group(), update() {}, lamps: {frame: new Group(), front: [0, .8, -1], emission: new Vector3()}}))
+  const vehicles = race.racers.map(() => ({root: new Group(), update() {}, lamps: {frame: new Group(), front: [0, .8, -1], rear: [0, .8, 1], halfWidth: .9, emission: new Vector3()}}))
   const idle = {update() {}}
   const stage = Object.assign(Object.create(Stage.prototype), {
     p: {camera: 0, motion, quality: 'performance'}, vehicles, view: new PerspectiveCamera(68, 16 / 9, .11, 6500), chase: new Chase(),
@@ -71,7 +72,7 @@ function lanRig(track: Track, motion = true) {
     ctx: {hud: {classList: {toggle() {}}}, motion, draw() {}}, link: {slot: 0}, view, following: 0,
     models: view.racers.map(() => ({root: new Group(), update() {}})), pools: [], wakes: [], markers: [],
     chase: new Chase(), trauma: new CameraTrauma(1), contact: new ContactOnset(), landing: new LandingOnset(),
-    thumps: new PieceThumps(), shift: new Vector3(), camera: new PerspectiveCamera(59, 1, .11, 6500),
+    thumps: new PieceThumps(), hitLens: new HitLens(), shift: new Vector3(), camera: new PerspectiveCamera(59, 1, .11, 6500),
     stunts: idle, powers: idle, hud: idle, timing() {}, jump: makeJumpPose(), ride: makeRide(), lens: makeLens(),
     local: makeTrackFrame(), rival: makeTrackFrame(), ahead: makeTrackFrame(), up: new Vector3(), facing: new Vector3(),
     eye: new Vector3(), target: new Vector3(), basis: new Matrix4(),

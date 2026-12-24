@@ -1,5 +1,4 @@
-import { WheelHud } from './story-wheels'
-import { callBadge, sheepPath, showCall } from './story-call'
+import { sheepPath } from './story-call'
 import { handset, storyCall } from './handset'
 import { storyPortrait } from './story-portraits'
 import { christmasEntry } from './christmas-hud'
@@ -9,7 +8,7 @@ import { storyBook, storyCast, type StoryId, type StoryLine } from './story-book
 import type { StoryAction, StoryPlay } from './story-play'
 import type { StoryPage } from './story-games'
 import type { StoryHero } from './story-controls'
-import { assistive, lightRow, nearPips, pacePips, thingRow } from './hud-things'
+import { assistive, lightRow, nearPips, thingRow } from './hud-things'
 import { answersRadio } from './story-horn'
 
 // The chapter list and driving prompt use matching pictures. The awards in
@@ -47,7 +46,7 @@ const icon=(id:keyof typeof drawings)=>`<svg aria-hidden="true" focusable="false
 export { icon as storyIcon }
 const chapterLabel=()=>tr('Chapter','Kafli')
 
-export function storyPicker(selected:number, completed:readonly string[], checkpoints?:Partial<Record<StoryId,{step:number}>>|null,motion=true,films='') {
+export function storyPicker(selected:number, completed:readonly string[], checkpoints?:Partial<Record<StoryId,{step:number}>>|null,motion=true,extras='') {
   const total=storyBook.filter(c=>completed.includes(c.id)).length
   const chapters=storyBook.map((chapter,i)=>{
     const done=completed.includes(chapter.id), resume=checkpoints?.[chapter.id]
@@ -77,7 +76,8 @@ export function storyPicker(selected:number, completed:readonly string[], checkp
     <nav class="menu story-menu" aria-label="${tr('Chapters','Kaflar')}">
       ${christmasEntry(motion)}
       ${chapters}
-      <button class="story-garage" data-act="garage">${icon('barn')} ${tr('Barn at Brekka','Hlaða á Brekku')}</button>${films}
+      <button class="story-garage" data-act="garage">${icon('barn')} ${tr('Barn at Brekka','Hlaða á Brekku')}</button>
+      <div class="story-extras">${extras}</div>
     </nav>
   </section>`
 }
@@ -164,14 +164,14 @@ export function storyResult(index:number) {
 function interaction(action:StoryAction) {
   switch(action) {
     case 'call':return tr('Call her over!','Kallaðu á kindina!')
-    case 'bale':return tr('Roll it up!','Rúllaðu upp!')
+    case 'bale':return tr('Roll it up!','Rúllaðu!')
     case 'wrap':return tr('Wrap it up!','Pakkaðu inn!')
     case 'stack':return tr('Help stack the bales!','Stöflum saman!')
-    case 'load':return tr('Grab the hay!','Gríptu heyið!')
+    case 'load':return tr('Grab the hay!','Taktu heyið!')
     case 'feed':return tr('Drop some hay!','Gefðu hey!')
-    case 'collect':return tr('Grab the bag!','Gríptu pokann!')
+    case 'collect':return tr('Grab the bag!','Taktu pokann!')
     case 'sort':return tr('Help sort the rubbish!','Flokkum saman!')
-    case 'wood':return tr('Grab the bundle!','Gríptu búntið!')
+    case 'wood':return tr('Grab the bundle!','Taktu búntið!')
     case 'deliver':return tr('Help unload the wood!','Réttum þeim timbrið!')
     default:return tr('Help out','Hjálpa til')
   }
@@ -184,45 +184,19 @@ export function storyDirection(bearing:number) {
   return {degrees,direction}
 }
 
-export function storyPrompt(story:Pick<StoryPlay,'interact'|'progress'|'inRange'|'goal'>) {
-  if(story.interact && (story.inRange || story.progress>0)) {
-    const label=story.goal.action==='stack'?tr('The bales are stacking up!','Rúllurnar fara í stafla!'):
-      story.goal.action==='sort'?tr('The bags are going in the bin!','Pokarnir fara í gáminn!'):
-      tr('The grown-ups take it from here!','Fullorðna fólkið tekur við!')
-    return {key:null,label}
-  }
-  return {key:'throttle' as const,label:story.progress>0?tr('That’s it!','Svona já!'):
-    tr('Hold to follow the arrow','Haltu inni og fylgdu örinni')}
+// The one key the driver holds. While the crew unloads there is none.
+export function storyPrompt(story:Pick<StoryPlay,'interact'|'progress'|'inRange'>) {
+  return story.interact && (story.inRange || story.progress>0) ? null : 'throttle'
 }
 
-// Announce each success once. A reset never costs progress, and no countdown
-// or flicker competes with the next marker on the road. The marks on the
-// task's track show how many; the number is only for assistive technology.
-export function storySuccess(story:Pick<StoryPlay,'spark'|'haste'|'helped'>,coop=false) {
-  if(!story.spark)return ''
-  return tr('Got it!','Komið!')+
-    (coop && story.helped?tr(' · Teamwork!',' · Samvinna!'):story.haste?tr(' · Boost!',' · Nitró!'):'')
-}
-
-export function storySuccessLabel(story:Pick<StoryPlay,'spark'|'streak'>) {
-  return story.spark?tr('Goal','Markmið')+' '+story.streak:''
-}
-
-// How near the next stop is, as pips under the arrow, and how fast the
-// car rolls, as chevrons. The numbers stay for assistive technology.
+// How near the next stop is, as pips under the arrow. The number stays for
+// assistive technology.
 export function storyDistance(metres:number) {
   return {pips:nearPips(metres),label:Math.max(0,Math.round(metres))+' m'}
 }
 
-// The guided top speed of each chapter in m/s, as StoryPlay.controls caps
-// the pedal (src/story-play.ts): full pedal fills the chevrons.
-const guidedTop:Partial<Record<StoryId,number>>={rally:46,snowmobile:20,mow:7,rake:7,sheep:10}
-
-export function storySpeed(metresPerSecond:number,chapter?:StoryId) {
-  const top=chapter?guidedTop[chapter]??15:25
-  return {pips:pacePips(metresPerSecond,top),reverse:metresPerSecond<-.05,
-    label:(metresPerSecond<-.05?'R ':'')+Math.round(Math.abs(metresPerSecond)*3.6)}
-}
+export const storySpeed=(metresPerSecond:number)=>
+  (metresPerSecond<-.05?'R ':'')+Math.round(Math.abs(metresPerSecond)*3.6)
 
 // The drive HUD's fixed markup. Numbers go only into its assistive nodes:
 // the distance, the speed, the page tally and the goal count.
@@ -236,8 +210,6 @@ export const storyHudMarkup=()=>`
         <span data-near aria-hidden="true">${'<i></i>'.repeat(5)}</span>
         <b data-distance class="${assistive}"></b>
       </div>
-      <div class="story-wheels" hidden></div>
-      <div class="story-spark" role="status">${icon('check')}${icon('bolt')}<span></span><small class="${assistive}"></small></div>
       <div class="story-page">
         <div class="story-page-header">
           <span data-bookmark></span>
@@ -251,71 +223,46 @@ export const storyHudMarkup=()=>`
           <div class="story-words" role="status" aria-atomic="true">
             <b data-name></b><span data-role></span><p data-words></p>
           </div>
-          <span class="story-kvitta" role="img"><kbd></kbd>${icon('horn')}${icon('radio')}</span>
-          <button data-act="story-advance"><kbd></kbd><span></span>${icon('next')}</button>
         </div>
         <button class="story-page-play">
           <span class="story-page-keys">
             <span class="story-page-face" data-helper-face role="img"></span><kbd data-help></kbd>
-            <span>${tr('or','eða')}</span>
-            <span class="story-page-face" data-driver-face role="img"></span><kbd data-pedal></kbd>
             <svg aria-hidden="true" viewBox="0 0 56 64" fill="#fffcea" stroke="#10283c" stroke-width="4" stroke-linejoin="round">
               <path d="M15 55 5 39c-4-8 4-13 9-7l4 5V10c0-8 10-8 10 0v12c3-5 8-4 9 1 4-3 8-1 8 4 4-2 8 1 7 7l-2 11-6 11v5H18Z"/>
               <path d="M18 51h29v9H18Z" fill="#40cddb"/>
             </svg>
           </span>
-          <span data-instruction></span>
         </button>
       </div>
       <div class="story-instruments">
-        ${callBadge}
-        <div class="story-assist" hidden>${icon('assist')}<kbd></kbd><b></b></div>
-        <div class="story-command" role="status" aria-atomic="true"><kbd></kbd><b></b><i></i></div>
-        <div class="story-speed"><span data-reset></span>
-          <em data-pace aria-hidden="true">${'<i></i>'.repeat(5)}</em><small class="${assistive}"><strong></strong> km/h</small></div>
+        <div class="story-assist" role="img" hidden>${icon('assist')}<kbd></kbd></div>
+        <div class="story-command"><kbd></kbd></div>
+        <small class="story-speed ${assistive}"><strong></strong> km/h</small>
       </div>`
 
 function write(node:HTMLElement,value:string) {
   if(node.textContent!==value)node.textContent=value
 }
 
-type StoryHint='item'|'throttle'|'reset'
+type StoryHint='item'|'throttle'
 
 // Every word the drive HUD and its pages show for one state of the story.
 // The HUD writes exactly these into visible text, so a test over every
 // state of every chapter sees what the child sees.
-export function storyHudWords(story:StoryPlay,coop:boolean,hint:(action:StoryHint)=>string|undefined,confirm:()=>string) {
+export function storyHudWords(story:StoryPlay,hint:(action:StoryHint)=>string|undefined) {
   const {phase,chapter}=story
   const line=story.quietLeg?undefined:story.line
   const who=line&&storyCast[line.speaker]
   const item=hint('item')??'V'
   const words={
-    item,heading:chapter.title,spark:storySuccess(story,coop),helperTask:interaction(story.goal.action),
+    item,heading:chapter.title,helperTask:interaction(story.goal.action),
     name:who?.name??'',role:who?.role??'',line:line?.text??'',
-    confirm:'',next:'',task:'',key:'',command:'',reset:'',kvitta:'',
-    caption:chapter.title,title:'',pedal:'',instruction:'',
+    task:'',key:'',caption:chapter.title,title:'',
   }
-  const game=story.game
-  if(game) {
-    const pedal=hint('throttle')??'W'
-    words.title=game.play.title
-    words.pedal=pedal
-    words.instruction=game.won?tr('Well done!','Vel gert!'):game.releasePedal?
-      tr('Release '+pedal+' and press again','Slepptu '+pedal+' og ýttu aftur'):game.play.hint
-  } else if(phase==='intro'||phase==='outro') {
-    const last=story.lineIndex===chapter[phase].length-1
-    words.confirm=confirm()
-    words.next=!last?tr('Next','Áfram'):phase==='intro'?tr('Let’s go!','Af stað!'):tr('Finish','Ljúka')
-  } else if(phase==='drive') {
-    const prompt=storyPrompt(story)
+  if(story.game)words.title=story.game.play.title
+  else if(phase==='drive') {
     words.task=chapter.steps[story.step].label
-    words.key=prompt.key?hint(prompt.key)??'W':'✓'
-    words.command=prompt.label
-    // Kvitta. In a pair the seat HUD shows each seat's key by its badge,
-    // so the strip's button is the picture alone.
-    const key=hint('reset')??'R'
-    words.kvitta=coop?'':key
-    words.reset=key+'  '+tr('Horn','Flauta')
+    words.key=storyPrompt(story)?hint('throttle')??'W':''
   }
   return words
 }
@@ -326,19 +273,14 @@ export class StoryHud {
   private lastLine?:StoryLine
   private lastGoal?:StoryPlay['goal']
   private chapter?:StoryId
-  private wheels?:WheelHud
   private angle=Infinity
-  private progress=-1
   private near=-1
-  private pace=-1
   private game?:StoryPage
   private pageDriver?:StoryHero
-  // What a Kvitta press sounds like now, and what the button last showed.
+  // What a Kvitta press sounds like now.
   private radio?:boolean
-  private shownRadio?:boolean
-  private shownKey?:string
 
-  constructor(private readonly ctx:FieldContext, advance:()=>void, private readonly confirm:()=>string) {
+  constructor(private readonly ctx:FieldContext) {
     const root=this.root
     root.className='story-hud'
     root.innerHTML=storyHudMarkup()
@@ -346,19 +288,15 @@ export class StoryHud {
     this.ui={
       picture:el('[data-picture]'), chapter:el('[data-chapter]'), task:el('[data-task]'), track:el('[data-track]'),
       compass:el('.story-compass'), pointer:el('[data-pointer]'), distance:el('[data-distance]'), near:el('[data-near]'),
-      spark:el('.story-spark span'), streak:el('.story-spark small'), voice:el('.story-voice'),
-      call:el('[data-pen-hint]'), assist:el('.story-assist'), helperKey:el('.story-assist kbd'), helperTask:el('.story-assist b'),
+      voice:el('.story-voice'),
+      assist:el('.story-assist'), helperKey:el('.story-assist kbd'),
       face:el('[data-face]'), name:el('[data-name]'), role:el('[data-role]'), words:el('[data-words]'),
-      confirm:el('button kbd'), next:el('button span'), key:el('.story-command kbd'),
-      kvitta:el('.story-kvitta'), kvittaKey:el('.story-kvitta kbd'),
-      command:el('.story-command b'), progress:el('.story-command i'), speed:el('.story-speed strong'), pace:el('[data-pace]'), reset:el('[data-reset]'),
+      command:el('.story-command'), key:el('.story-command kbd'), speed:el('.story-speed strong'),
       page:el('.story-page'), canvas:el('canvas') as HTMLCanvasElement, play:el('.story-page-play'),
       bookmark:el('[data-bookmark]'), caption:el('[data-page-chapter]'), title:el('[data-page-title]'),
-      pips:el('[data-pips]'), tally:el('[data-tally]'), instruction:el('[data-instruction]'),
-      pedal:el('[data-pedal]'), help:el('[data-help]'),
-      helperFace:el('[data-helper-face]'), driverFace:el('[data-driver-face]'),
+      pips:el('[data-pips]'), tally:el('[data-tally]'),
+      help:el('[data-help]'), helperFace:el('[data-helper-face]'),
     }
-    el('button').addEventListener('click',advance)
     const {canvas,play}=this.ui
     const point=(e:PointerEvent)=>{
       const bounds=canvas.getBoundingClientRect()
@@ -420,19 +358,17 @@ export class StoryHud {
     ctx.hud.appendChild(root)
   }
 
-  // A swap changes the people beside the keys. The live bindings below
-  // can change separately when a controller rejoins on resume.
+  // A swap changes who stands beside the key. The live binding below can
+  // change separately when a controller rejoins on resume.
   private pagePlayers(driver?:StoryHero) {
     if(driver===this.pageDriver)return
     this.pageDriver=driver
-    const {play,helperFace,driverFace}=this.ui
+    const {play,helperFace}=this.ui
     play.toggleAttribute('data-pair',!!driver)
     if(!driver)return
     const helper=driver==='aron'?'joi':'aron'
     helperFace.innerHTML=storyPortrait(helper)
     helperFace.setAttribute('aria-label',storyCast[helper].name)
-    driverFace.innerHTML=storyPortrait(driver)
-    driverFace.setAttribute('aria-label',storyCast[driver].name)
   }
 
   private page(game:StoryPage,coop:boolean,words:ReturnType<typeof storyHudWords>) {
@@ -449,6 +385,7 @@ export class StoryHud {
       ui.caption.textContent=words.caption
       ui.title.textContent=words.title
       ui.canvas.setAttribute('aria-label',play.title+' · '+play.hint)
+      ui.play.setAttribute('aria-label',play.hint)
     }
     if(ui.page.dataset.score!==String(play.score)) {
       ui.page.dataset.score=String(play.score)
@@ -458,12 +395,6 @@ export class StoryHud {
     }
     this.pagePlayers(coop?this.ctx.driverHero?.():undefined)
     write(ui.help,words.item)
-    write(ui.pedal,words.pedal)
-    if(ui.play.hasAttribute('data-point-at-pedal')!==game.pointAtPedal)
-      ui.play.toggleAttribute('data-point-at-pedal',game.pointAtPedal)
-    if(ui.play.hasAttribute('data-release')!==game.releasePedal)
-      ui.play.toggleAttribute('data-release',game.releasePedal)
-    write(ui.instruction,words.instruction)
     if(ui.play.hasAttribute('data-pressed')!==game.active)ui.play.toggleAttribute('data-pressed',game.active)
     game.draw(ui.canvas)
   }
@@ -472,9 +403,7 @@ export class StoryHud {
     const {ui,root}=this
     const {phase,chapter,quietLeg,canHelp}=story
     const hint=(action:StoryHint)=>this.ctx.hint?.(action)
-    const words=storyHudWords(story,coop,hint,()=>this.confirm())
-    const call=coop?undefined:story.penHint
-    showCall(ui.call,call,call?words.item:'')
+    const words=storyHudWords(story,hint)
     const helped=coop && phase==='drive' && !story.game && story.helped
     const offer=coop && story.baleCue ? story.baleCue==='bale' : canHelp
     if(root.hasAttribute('data-can-help')!==offer)root.toggleAttribute('data-can-help',offer)
@@ -485,7 +414,7 @@ export class StoryHud {
     if(ui.assist.hidden===assist)ui.assist.hidden=!assist
     if(assist) {
       write(ui.helperKey,words.item)
-      write(ui.helperTask,words.helperTask)
+      if(ui.assist.getAttribute('aria-label')!==words.helperTask)ui.assist.setAttribute('aria-label',words.helperTask)
     }
     if(phase==='done')return
     // The field loop's rule: a carried line, or the radio transmitting,
@@ -496,10 +425,6 @@ export class StoryHud {
       this.radio=radio
       hud.toggleAttribute?.('data-kvitta-radio',radio)
     }
-    if(chapter.id==='rally') {
-      this.wheels??=new WheelHud(root.querySelector('.story-wheels')!,this.ctx.motion!==false)
-      this.wheels.update(story)
-    }
     const line=quietLeg?undefined:story.line
     if(this.chapter!==chapter.id) {
       this.chapter=chapter.id
@@ -507,9 +432,6 @@ export class StoryHud {
       ui.chapter.textContent=words.heading
     }
     if(root.dataset.phase!==phase)root.dataset.phase=phase
-    write(ui.spark,words.spark)
-    write(ui.streak,storySuccessLabel(story))
-    if(root.hasAttribute('data-boost')!==story.haste)root.toggleAttribute('data-boost',story.haste)
     if(ui.voice.hidden!==quietLeg)ui.voice.hidden=quietLeg
     if(this.lastLine!==line) {
       this.lastLine=line
@@ -531,11 +453,7 @@ export class StoryHud {
       // Release both backing stores while the 3D drive resumes.
       ui.canvas.width=0
     }
-    if(phase!=='drive') {
-      write(ui.confirm,words.confirm)
-      write(ui.next,words.next)
-      return
-    }
+    if(phase!=='drive')return
     const {goal,goals,target}=story
     if(this.lastGoal!==goal) {
       this.lastGoal=goal
@@ -556,34 +474,11 @@ export class StoryHud {
       ui.compass.setAttribute('aria-label',direction+' · '+distance.label)
     }
     this.near=lightRow(ui.near,distance.pips,this.near)
-    const prompt=storyPrompt(story)
-    const mode=prompt.key??'busy'
+    const mode=storyPrompt(story)??'busy'
     if(root.dataset.cue!==mode)root.dataset.cue=mode
+    if(ui.command.hidden===!!words.key)ui.command.hidden=!words.key
     write(ui.key,words.key)
-    write(ui.command,words.command)
-    const percent=Math.round(story.progress*100)
-    if(this.progress!==percent) {
-      this.progress=percent
-      ui.progress.style.transform='scaleX('+percent/100+')'
-    }
-    const pace=storySpeed(speed,chapter.id)
-    write(ui.speed,pace.label)
-    this.pace=lightRow(ui.pace,pace.pips,this.pace)
-    if(ui.pace.hasAttribute('data-reverse')!==pace.reverse)ui.pace.toggleAttribute('data-reverse',pace.reverse)
-    write(ui.reset,words.reset)
-    this.kvittaButton(words.kvitta)
-  }
-
-  // The radio strip's pictured Kvitta button: the bound key with the
-  // handset while a press answers the radio, with the horn otherwise.
-  private kvittaButton(key:string) {
-    const {kvitta,kvittaKey}=this.ui
-    if(this.shownKey===key && this.shownRadio===this.radio)return
-    this.shownKey=key
-    this.shownRadio=this.radio
-    kvitta.toggleAttribute('data-radio',!!this.radio)
-    kvittaKey.textContent=key
-    kvitta.setAttribute('aria-label',(key?key+' · ':'')+(this.radio?tr('Answer the radio','Svara í talstöðina'):tr('Horn','Flauta')))
+    write(ui.speed,storySpeed(speed))
   }
 
   dispose() {

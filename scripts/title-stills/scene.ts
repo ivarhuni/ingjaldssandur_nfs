@@ -1,6 +1,7 @@
 import '@fontsource/barlow-condensed/latin-800.css'
 import * as T from 'three'
 import { Stage } from '../../src/stage'
+import { loadStores } from '../../src/stores'
 import { readProfile } from '../../src/profile'
 import { cars, makeTune } from '../../src/cars'
 import { road624 } from '../../src/road-624'
@@ -41,6 +42,7 @@ export type Request = { season: Season, frame: Frame, width: number, height: num
 const profile = readProfile(null)
 profile.quality = 'high'
 profile.motion = true
+await loadStores('/public/')
 const stage = new Stage(document.querySelector<HTMLElement>('#scene')!, profile)
 // An offline still holds its resolution whatever a frame costs.
 stage['adaptive'] = undefined

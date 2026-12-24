@@ -57,7 +57,6 @@ test('twelve L booms at once stay inside every pool, and smoke gives way before 
       assert.ok(b.additive.geometry.instanceCount<=budget.additive)
       assert.ok(b.debris.count<=budget.debrisPool)
       assert.ok(b.domes.count<=blastCap.domes)
-      assert.ok(b.words.geometry.instanceCount<=2)
       // Every fire puff that is alive is drawn.
       if(clock<5.3) assert.equal(b.drawn.fire,12*Math.round(budget.fire*1.5),`${tier} at ${clock}`)
       if(clock>5.4 && clock<5.5 && tier==='low') {

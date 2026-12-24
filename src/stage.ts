@@ -4,81 +4,131 @@ import { PieceThumps } from './set-piece-cues'
 import type { Prizes, stuntCourse } from './stunt-course'
 import { activateGraphics, activeGraphics, drawingScale, graphics, holdGraphics } from './graphics'
 import { AdaptiveResolution, menuRefresh } from './adaptive-resolution'
-import { Multisample } from './multisample'
+import { Multisample, setRegion, type Eye } from './multisample'
+import { CameraMotion } from './camera-motion'
+import { sceneToneMapping } from './hdr'
 import { setGrade } from './grade'
 import { filterSurfaces } from './texture-filter'
 import { fieldHorizon } from './field-horizon'
+import { takeFocus, type Focus } from './focus'
+import { takeShade } from './close-shade'
 import { FieldLights } from './field-lights'
 import { FrameList, shareFrameLists } from './frame-list'
 import { CarCasters } from './car-casters'
 import { drawLast, solidOrder } from './draw-order'
+import { FieldBales } from './field-bales'
+import { Meadow } from './meadow'
+import type { RoadMemory } from './ground/memory'
+import { standingGrass } from './meadow-size'
+import { Wildlife } from './creatures/wildlife'
 import { warmScene } from './warm-scene'
 import * as T from 'three'
 import { applySeason } from './season'
+import { terrainFor } from './terrain-height'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { hasTallCab, isTractor, makeTune } from './cars'
+import { cars, hasTallCab, isTractor, makeTune } from './cars'
 import { gridVapour } from './grid-vapour'
 import { GridDetail, blocksDriver } from './grid-detail'
 import { prepareItemAtlas } from './item-blasts'
-import { KeptPrograms, logFailedLinksOnly } from './kept-programs'
+import { finishBeforeDelete, KeptPrograms, logFailedLinksOnly } from './kept-programs'
+import { flatFromFirstCorner } from './first-corner'
 import type { NextRace } from './next-race'
 import { RivalDraft } from './rival-draft'
 import { stockRivals } from './rival-store'
 import { dispose } from './scene-assets'
 import { Valleys, type Valley, type ValleyPlan } from './valley'
+import type { Director } from './show/director'
+import { ShowArt } from './show/show-art'
+import { packRpm } from './show/pack-revs'
 import { cabinFor } from './vehicle-finish'
-import { aimHeadlights } from './vehicle-light'
-import { makeVehicle } from './vehicle'
+import { runGpuJobs } from './gpu-jobs'
+import { lampField } from './lamp-field'
+import { auroraRace } from './aurora-race'
+import { festoon } from './festoon'
+import { raceGlows } from './race-glows'
+import { dressForLamps } from './night-surfaces'
+import { aimHeadlights, headlightsOff, lampPower, MainBeam, setNight } from './vehicle-light'
+import { buildOf, GarageAhead, link, order, ring } from './garage-ready'
+import { makeVehicle, vehicleSteps } from './vehicle'
+import { Cockpit, type CockpitFrame } from './cockpit'
+import type { Song } from './cockpit/instruments'
+import { quietReading } from './cockpit/signals'
+import { deckFor } from './item-core'
 import { dressSagaCar } from './saga-dress'
 import { fitRoadContact } from './road-contact'
 import { clearOpenEye, fitOpenContact, followOpenGround } from './open-contact'
-import { applyReaction } from './reaction-pose'
+import { roundTheStunt } from './open-track'
+import type { CourseStory } from './course-story'
+import type { RoughArt } from './rough-art'
+import { RivalSigns } from './rival-signs'
+import { HeathLens, HeathStand, spits } from './rough-stand'
+import { applyReaction, pressCar } from './reaction-pose'
+import { HitLens } from './item-hit-lens'
+import { QuickReturn } from './rescue-race'
 import { isRacingTrack, makeTrackFrame } from './tracks'
 import { isDescent } from './descent'
 import { DescentCamera } from './descent-camera'
+import { Attitude } from './attitude'
 import { Chase } from './chase'
+import { ChaseRig } from './chase-rig'
+import { particleDetail } from './particle-detail'
+import { FieldNitro } from './field-nitro'
 import { CameraTrauma } from './camera-trauma'
 import { ContactOnset, LandingOnset, impacts, type Impact } from './impact-events'
 import { SpeedStreaks } from './speed-streaks'
+import { WetAir } from './wet-air'
+import { SnowAir } from './snow-air'
+import { lightVolumes, volumes } from './volume-atlas'
+import { hangMaterials } from './material-library'
 import { SplitStencil, SplitViews } from './split-views'
-import { halves, splitTune, type SplitChoice } from './split-layout'
+import { halves, seam, splitTune, type SplitChoice } from './split-layout'
 import { fieldLens } from './story-impacts'
 import { earAt, grazing } from './ear'
 import { flockPlaces } from './flock-places'
 import { plateFontReady, withPlate } from './plates'
-import { Shutter, type Expose } from './shutter'
 import { makeGhostCar } from './ghost-car'
 import type { LapGhost } from './lap-ghost'
 import { Shadows } from './shadows'
 import { makeWorkshop } from './workshop'
+import { barnRoom, type BarnRoom } from './barn-room'
+import { changeOf, GarageShow, homeAngle } from './garage-show'
+import type { GarageCue } from './garage-sound'
 import { GarageInspection, type InspectionPart } from './garage-inspection'
 import { rainLight } from './rain-light'
 import { makeRain } from './rain'
 import { applyRainFinish } from './rain-paint'
-import { onGravel } from './road-kind'
-import { fitRoadDust, dustLoad } from './road-dust'
+import { Surroundings } from './surroundings'
+import { coachOf } from './coachwork'
+import { fitRoadDust, type RoadDust } from './road-dust'
 import { makeSpray } from './spray'
+import { aloft } from './aloft'
+import { stepSea } from './sea-water'
 import { TrainingArt } from './training-art'
 import { FlightPrizeArt } from './flight-prize-art'
 import { TrackPowers } from './track-powers'
 import { makeSpindrift } from './spindrift'
+import { windOverGround } from './ground-drift'
+import { valleyFog } from './valley-fog'
 import { anchorLandscape, makeWorld, rewindSun, updateWorld } from './world'
 import { runwayFeathers } from './runway-feathers'
+import { TrickSigns } from './trick-signs'
+import { trickPlaces } from './race-tricks'
+import { trickRise } from './trick-pose'
 import { StarLiftArt } from './star-lift-art'
 import { DriftKiteArt } from './drift-kite-art'
-import { TernRaceArt } from './tern-race-art'
 import { makeScenery } from './scenery'
 import * as street from './road'
-import { runwayBlend } from './road-surface'
 import { RoadLights } from './road-reflections'
 import { captureSky, valleyReflections } from './valley-reflections'
 import { makeSky, applySkyLighting, type SkyLight } from './sky'
-import type { Car, Track, Tune, Vehicle, VehicleModel } from './types'
+import { clearPark, parkMachines } from './machine-shots'
+import type { Car, Track, Tune, Vehicle, VehicleModel, TrackFrame } from './types'
 import { localGridSize, type Race } from './race'
 import type { SceneState } from './replay'
 import type { Profile } from './profile'
 
 const forward = new T.Vector3()
+const standing = new T.Vector3()
 // A seat's own chase distance and height (before the chase spring's offsets).
 function chaseRig(car:Car,wide:boolean) {
   const tractor=hasTallCab(car), rover=car.id==='rover' || car.id==='toggi'
@@ -124,6 +174,16 @@ export class Stage {
   private environment:T.WebGLRenderTarget
   private garage?:VehicleModel
   private garageKey = ''
+  // The workshop at Brekka, while the garage is open and its file is here.
+  private barn?:BarnRoom
+  private roomShow?:GarageShow
+  /** What the workshop lets the player hear. */
+  heard?:(cue:GarageCue,value?:number)=>void
+  private garageBuild?:{id:string,tune:Tune}
+  // Whoever is still being linked (garage-ready.ts), the room itself on the way in, and those that may come next.
+  private garageNext?:{car:Car,tune:Tune,key:string,model:VehicleModel,ready?:()=>boolean}
+  private roomReady?:()=>boolean
+  private garageAhead?:GarageAhead
   private inspection=new GarageInspection()
   private zoom = 1
   private aimZ = 0
@@ -132,11 +192,19 @@ export class Stage {
   private dragging = false
   private touchX = 0
   private spinDelay = 0
-  private vehicles: (VehicleModel & {dust?:ReturnType<typeof fitRoadDust>, pool?:T.Object3D})[] = []
+  private vehicles: (VehicleModel & {dust?:RoadDust, pool?:T.Object3D})[] = []
   private grid?:GridDetail
+  /** Whoever holds the lens instead of the race camera (src/show). */
+  director?:Director
+  /** Lights, dust and fireworks of the arrival, the start and the finish. */
+  show?:ShowArt
   private roadLights?: RoadLights
   private tourSky?: T.WebGLCubeRenderTarget
   private reflected?: ReturnType<typeof valleyReflections>
+  // What the lacquer in each driver's picture mirrors, and whose it is.
+  private surroundings?:[Surroundings?,Surroundings?]
+  private mirrored?:[T.Object3D?,T.Object3D?]
+  private revealing = false
   private sky?:ReturnType<typeof makeSky>
   private shadows?:Shadows
   private world?:T.Group
@@ -148,6 +216,10 @@ export class Stage {
   private vapour?:ReturnType<typeof gridVapour>
   private spray?:ReturnType<typeof makeSpray>
   private stunts?:ReturnType<typeof stuntCourse>
+  private heathArt?:RoughArt
+  private story?:CourseStory
+  private fieldBales?:FieldBales
+  private signs?:RivalSigns
   private jump = makeJumpPose()
   // Created on first draw, as the trauma below is.
   private ride?:Ride
@@ -157,17 +229,35 @@ export class Stage {
   private powers?:TrackPowers
   private flight?:FlightPrizeArt
   private feathers?:ReturnType<typeof runwayFeathers>
+  private trickSigns?:TrickSigns
   private starLift?:StarLiftArt
   private driftKite?:DriftKiteArt
-  private tern?:TernRaceArt
+  // The way back to the road in the middle of a race.
+  private quick?:QuickReturn
+  private readonly quickSeen=[0,0]
+  private readonly strayed=new T.Vector3()
   private liveRace?:Race
   private spindrift?:ReturnType<typeof makeSpindrift>
+  private drift?:ReturnType<typeof windOverGround>
+  private lying?:ReturnType<typeof valleyFog>
   private road?:ReturnType<typeof street.makeRoad>
   private readonly beams = [
     new T.SpotLight(0xe1f4ff,1,52,.47,.82,1.42),
     new T.SpotLight(0xe1f4ff,1,52,.47,.82,1.42),
   ] as const
+  private readonly mainBeams = [new MainBeam(),new MainBeam()] as const
   private ghost?:ReturnType<typeof makeGhostCar>
+  // The cabins of the cars that people drive here, one per seat.
+  private cockpits:(Cockpit|undefined)[]=[]
+  private meadow?:Meadow
+  /** The animals of this valley. */
+  life?:Wildlife
+  private cabinNight=0
+  private cabinCold=false
+  private cabinAhead?:TrackFrame
+  private cabinFrame?:CockpitFrame & {dots:{distance:number,lateral:number,self:boolean,gone:boolean,paint?:string}[]}
+  /** The song on the radio, for the screen in the dash. */
+  playing?:()=>Song|undefined
   reference?:LapGhost
   // Rivals consume a single scratch frame in turn. The driver and
   // lookahead remain live through the camera and headlight updates.
@@ -184,15 +274,29 @@ export class Stage {
   private descentCamera = new DescentCamera()
   private replaySide = 0
   private chase = new Chase()
+  // How each car stands on the road, and the crane of each lens. Created on first draw, as the trauma below is.
+  private attitudes?:Attitude[]
+  private rigs?:[ChaseRig,ChaseRig]
+  /** The fire of a bottle in the valley and in the story (field-nitro.ts). */
+  private fieldNitro?:FieldNitro
+  private farther?:TrackFrame
+  private shot?:{fov:number,roll:number}
   // Created on first draw: camera tests assemble a Stage without its initialisers.
   private trauma?:CameraTrauma
   // Per-seat contact and landing detectors, and the bus subscription that
   // turns every impact event into the response of the lens that sees it.
   private feel?:{contact:ContactOnset, landing:LandingOnset, thumps:PieceThumps}[]
   private hearing?:()=>void
-  private streaks?:SpeedStreaks
+  private streaks?:SpeedStreaks|WetAir|SnowAir
   private split?:SplitViews
-  private shutter?:Shutter
+  private showStencil=false
+  // What moved since the last frame, for the blur of the open shutter. Created
+  // on first draw, as the trauma above is.
+  private lensMotion?:CameraMotion
+  private eyes?:Eye[]
+  private fieldEyes?:T.PerspectiveCamera[]
+  /** What the lens leaves soft, in the garage and in photographs. A film asks for its own (focus.ts), a race never does. */
+  focus?:Focus
   private get shutterLimited() { return this.adaptive?.shutterLimited ?? false }
   private ratio = 1
   private desiredRatio = 1
@@ -212,8 +316,9 @@ export class Stage {
   private fieldStencil?:SplitStencil
   private paintedRevision = -1
   get stale() {return this.still!=='none' && this.paintedRevision!==this.resizeCount}
-  repaint() {
-    if(!this.stale) return
+  /** again: somebody else has drawn over it. */
+  repaint(again=false) {
+    if(!this.stale && !(again && this.still!=='none')) return
     if(this.still==='split') this.drawSplit(this.stillFirst!,this.stillSecond!,0)
     else if(this.still==='race') this.drawRace(this.stillFirst!,0)
     else if(this.still==='field-pair') this.drawFieldPair(...this.stillPair!,0,undefined,this.stillFieldFrame)
@@ -227,7 +332,9 @@ export class Stage {
   constructor(private host:HTMLElement, private p:Profile) {
     const r = this.canvas
     logFailedLinksOnly(r.getContext())
-    r.toneMapping = T.NeutralToneMapping
+    finishBeforeDelete(r.getContext())
+    flatFromFirstCorner(r)
+    r.toneMapping = sceneToneMapping
     shareFrameLists(r)
     r.setOpaqueSort(solidOrder(r.properties))
     r.domElement.setAttribute('aria-hidden','true')
@@ -261,6 +368,7 @@ export class Stage {
     r.domElement.addEventListener('pointermove',e=>{
       if(!this.dragging) return
       this.angle += (e.clientX-this.touchX)*.011
+      this.roomShow?.push(0)
       this.spinDelay = 5
       this.touchX = e.clientX
     })
@@ -304,6 +412,7 @@ export class Stage {
     if(this.mode==='garage') this.drawGarage(0)
   }
   stop(nextStop=false) {
+    this.focus=undefined
     if(!nextStop) {
       for(const material of this.tourPrograms) material.dispose()
       this.tourPrograms.clear()
@@ -315,28 +424,38 @@ export class Stage {
     const {valley} = this
     const guests = this.guests()
     const held = this.mode==='race' || this.mode==='field' ? this.programs?.hold(guests) : undefined
-    valley?.shadows.release(guests)
+    valley?.shadows.release(guests,!!this.linking)
     this.mode = 'off'
+    this.roomShow?.close()
+    this.barn?.leave()
+    if(this.garageNext) dispose(this.garageNext.model.root)
+    this.garageAhead?.close()
+    this.barn = this.roomShow = this.garageBuild = this.garageNext = this.roomReady = this.garageAhead = undefined
     this.frameList?.detach()
     this.frameList=undefined
+    // The mirrors' picture and the panels a cabin has cut open hang on no mesh here.
+    for(const room of this.cockpits ?? []) room?.dispose(this.linking ?? held as Set<T.Material>|undefined)
+    this.fieldStencil?.dispose()
     if(this.split) {
+      this.split.dispose()
       this.split=undefined
       const size=this.canvas.getSize(new T.Vector2())
       this.view.aspect=size.x/Math.max(1,size.y)
       this.view.updateProjectionMatrix()
     }
     this.ghost=this.reference=undefined
+    this.fieldNitro=undefined
     this.shadows=undefined
     this.canvas.shadowMap.enabled=false
     this.host.hidden = true
     if(!this.linking) {
+      // Each car's own rack goes with the car.
+      this.powers?.bindCars([])
       this.starLift?.dispose()
       this.driftKite?.dispose()
-      this.tern?.dispose()
     }
     this.starLift=undefined
     this.driftKite=undefined
-    this.tern=undefined
     if(this.linking) this.grid?.abandon()
     else for(const left of this.grid?.release() ?? []) this.scene.add(left)
     if(nextStop && this.tourTrack && !this.visited.has(this.tourTrack)) {
@@ -361,11 +480,23 @@ export class Stage {
     this.inspection.lamp.removeFromParent()
     this.world = this.road = this.sky = this.spray = this.streaks = undefined
     this.stunts = undefined
+    this.heathArt = this.signs = this.story = undefined
+    this.fieldBales = undefined
     this.flight = undefined
     this.feathers = undefined
+    this.trickSigns = undefined
+    this.quick = undefined
     this.trainingArt = this.powers = this.liveRace = undefined
+    this.show?.reset()
+    this.show = this.director = undefined
     this.vehicles = []
+    this.cockpits = []
+    this.meadow?.dispose()
+    this.meadow = undefined
+    this.life?.dispose()
+    this.life = undefined
     this.grid = undefined
+    clearPark()
     this.fieldView = this.fieldSky = undefined
     this.pendingField = undefined
     if(!valley) this.reflected?.dispose()
@@ -373,10 +504,11 @@ export class Stage {
     this.tourSky?.dispose()
     this.tourSky = undefined
     this.roadLights = undefined
-    this.spindrift = this.rain = this.vapour = undefined
-    this.shutter?.dispose()
-    this.shutter=undefined
+    this.spindrift = this.drift = this.lying = this.rain = this.vapour = undefined
+    this.lensMotion = undefined
     this.multisample.dispose()
+    for(const around of this.surroundings ?? []) around?.close()
+    this.mirrored = undefined
     this.canvas.renderLists.dispose()
     this.dragging = false
   }
@@ -388,21 +520,34 @@ export class Stage {
     this.scene.environmentIntensity = .87
     this.scene.add(key,edge,new T.HemisphereLight(0xcae7ff,0x536886,1.65))
   }
-  showroom(car:Car,tune:Tune) {
+  /** arriving: somebody has just come in, and the lamps are still going on. */
+  showroom(car:Car,tune:Tune,arriving=false) {
     if(this.mode!=='garage') {
       this.stop()
       activateGraphics(this.p)
+      void hangMaterials(this.canvas)
       this.applyGraphics()
       this.mode = 'garage'
       this.host.hidden = false
-      this.workshopLights()
       this.view.clearViewOffset()
-      this.scene.background = new T.Color(0x0b1827)
-      this.scene.fog = new T.FogExp2(0x0f2538,.016)
       setGrade()
       this.inspection = new GarageInspection()
-      this.scene.add(makeWorkshop(this.inspection.lamp))
-      this.angle = -.78
+      this.barn = barnRoom()
+      if(this.barn) {
+        this.barn.enter(this.scene,this.p.light==='sunset' ? 'sunset' : 'aurora')
+        this.roomShow = new GarageShow(this.barn,this.inspection,(cue,value)=>this.heard?.(cue,value))
+        // Dark and hidden until the room can be drawn without a stop: then the lamps go on.
+        if(arriving) {
+          this.roomReady = link(this.canvas,this.scene,this.view,this.scene)
+          this.host.hidden = true
+        }
+      } else {
+        this.workshopLights()
+        this.scene.background = new T.Color(0x0b1827)
+        this.scene.fog = new T.FogExp2(0x0f2538,.016)
+        this.scene.add(makeWorkshop(this.inspection.lamp))
+      }
+      this.angle = homeAngle
       this.spinDelay = 1
       this.zoom = 1
       this.aimZ = this.aimY = 0
@@ -410,31 +555,142 @@ export class Stage {
     // Changing panels or bottle calibration doesn't replace any meshes.
     const key = [car.id,tune.kit,tune.paint,tune.accent,tune.wing,tune.neon,
       tune.spoiler,tune.rim,tune.finish,tune.tyres,tune.cab].join('/')
+    if(this.garageNext) {
+      if(key===this.garageNext.key) return
+      // Somebody flips on: this one never comes in.
+      dispose(this.garageNext.model.root)
+      this.garageNext = undefined
+    }
     if(this.garage && key===this.garageKey) return
-    this.garageKey = key
-    if(this.garage) dispose(this.garage.root)
-    this.garage = makeVehicle(car,tune)
-    dressSagaCar(car,this.garage)
-    this.garage.root.userData.tractor = isTractor(car)
-    this.garage.root.userData.tallCab = hasTallCab(car)
-    this.garage.root.userData.bike = car.id === 'motorbike'
-    this.garage.root.userData.lowDeck = !tune.wing || tune.spoiler==='lip'
-    this.scene.add(this.garage.root)
-    filterSurfaces(this.scene,this.filtering)
+    if(this.garage && !this.roomShow) dispose(this.garage.root)
+    const model = makeVehicle(car,tune), data = model.root.userData
+    dressSagaCar(car,model)
+    data.tractor = isTractor(car)
+    data.tallCab = hasTallCab(car)
+    data.bike = car.id === 'motorbike'
+    data.lowDeck = !tune.wing || tune.spoiler==='lip'
+    this.garageNext = {car,tune:{...tune},key,model}
+    // Whoever takes a picture of the garage gets it at once. A player never waits for the driver.
+    if(!arriving || !this.roomShow) this.rollIn()
+    else if(!this.ready()) return
     this.drawGarage(0)
   }
+  /** The next vehicle comes in once everything it needs has linked. False while it has to wait. */
+  private ready() {
+    const next = this.garageNext
+    if(!next) return true
+    if(this.roomReady && !this.roomReady()) return false
+    if(!next.ready) next.ready = this.linkCar(next.model.root)
+    if(!next.ready()) return false
+    this.rollIn()
+    return true
+  }
+  /** Its paint gets the light of the room first: that is part of the program. */
+  private linkCar(root:T.Object3D) {
+    if(Surroundings.live && this.barn) {
+      const around=(this.surroundings ??= [])[0] ??= new Surroundings(this.canvas)
+      around.stand(this.scene,root,this.barn.room)
+    }
+    return link(this.canvas,root,this.view,this.scene)
+  }
+  private rollIn() {
+    const {car,tune,key,model} = this.garageNext!, {garageBuild:was} = this
+    this.garageNext = undefined
+    this.garage = model
+    this.garageKey = key
+    if(this.roomShow) {
+      if(this.roomReady) {
+        this.roomReady = undefined
+        this.host.hidden = false
+        if(this.p.motion) this.roomShow.strike()
+        this.garageAhead = new GarageAhead(this.canvas,order(ring(cars,cars.indexOf(car)),buildOf,buildOf(car)),
+          other=>vehicleSteps(other,this.p.tunes?.[other.id] ?? makeTune(other)),root=>this.linkCar(root))
+      }
+      this.roomShow.angle = this.angle
+      this.roomShow.put(model,was?.id===car.id ? changeOf(was.tune,tune) : 'car',!!was && this.p.motion)
+      this.angle = this.roomShow.angle
+      this.garageBuild = {id:car.id,tune}
+    } else this.scene.add(model.root)
+    filterSurfaces(this.scene,this.filtering)
+  }
   inspectPart(part:InspectionPart, burst=0) {
+    if(this.roomShow) return this.roomShow.select(part,burst)
     this.inspection.select(part,burst)
     if(part) this.spinDelay = 2
   }
+  // High warms the moving divider even for a fixed layout. Keep its packed
+  // depth/stencil target through the reveal, the warm-up and both seats.
+  // Changing that attachment rebuilds the MSAA world and the whole HDR chain.
+  private get useSplitStencil() {
+    if(this.showStencil || this.split?.choice==='dynamic') return true
+    return !!this.split?.stencil && activeGraphics().shader==='high'
+  }
   // The film director also places the active stage camera directly.
   // Give those takes the same resolve and colour path as a playable race.
-  renderView(expose?:Expose) {
+  // seconds is how long the shutter stays open: 0 for a still.
+  renderView(dt=0,seconds=0,prime=false) {
+    if(!prime) this.lookAround(0,this.view)
+    this.barn?.prepare(this.canvas,this.scene,this.view,dt)
     this.grid?.glow?.update(this.view)
-    this.multisample.draw(this.scene,this.view,this.aa,expose)
+    this.meadow?.prepare(this.canvas,this.view)
+    this.lightRoad(this.view,0)
+    aloft.air?.step(this.canvas,this.view)
+    stepSea(this.canvas,this.view,this.world)
+    runGpuJobs(this.canvas)
+    const motion=this.lensMotion ??= new CameraMotion()
+    const pan=prime ? undefined : this.director?.pan
+    this.multisample.draw(this.scene,this.view,this.aa,()=>prime ? motion.still(0,this.view,this.vehicles)
+      : pan ? motion.expose(0,this.view,pan,this.vehicles)
+      : motion.measure(0,this.view,dt,seconds,this.vehicles),this.useSplitStencil,takeFocus() ?? this.focus)
+    motion.settle()
+  }
+  // Everybody else's lamps, seen from above, for the picture that comes next.
+  private lightRoad(lens:T.Camera,seat:0|1) {
+    if((this.valley || this.fieldView) && this.beams[0].parent) lampField.prepare(this.canvas,lens,this.vehicles,this.vehicles[seat],this.beams[0].intensity)
+  }
+  // Real lacquer mirrors what stands round its car (lacquer.ts). The one
+  // nearest the lens has the say, until another is clearly nearer.
+  private lookAround(seat:0|1,lens:T.Camera) {
+    // A warm-up shows everything at once that a race has yet to hide.
+    if(this.revealing || !Surroundings.live) return
+    const indoors=this.mode==='garage', held=this.mirrored ??= []
+    // Whoever sits inside sees the valley pass over his own dash.
+    const seated=!indoors && this.cockpits?.[seat]?.visible
+    let own=indoors ? this.garage?.root : seated ? this.vehicles[seat].root : undefined, least=seated ? 0 : Infinity
+    if(!indoors && !seated) for(const {root} of this.fieldView?.nearby ?? this.vehicles) {
+      if(!root.visible || !root.userData.lacquer) continue
+      const away=root.position.distanceToSquared(lens.position)*(root===held[seat] ? .4 : 1)
+      if(away<least) [own,least]=[root,away]
+    }
+    held[seat]=own
+    if(!own || !(seated || own.userData.lacquer || this.barn)) return
+    const around=(this.surroundings ??= [])[seat] ??= new Surroundings(this.canvas), car=own
+    if(indoors) {
+      if(this.barn?.stale) around.again()
+      if(this.barn) this.barn.stale = false
+      return around.stand(this.scene,car,this.barn?.room)
+    }
+    const at=car.getWorldPosition(standing)
+    const paint=()=>around.follow(this.scene,at,[car],least<3600)
+    // Keep lamp reflections intact on a full-size or merging view.
+    // Only two separate panes borrow the distant bodies for the paint.
+    const draw=()=>this.grid && this.split?.w===1 ? this.grid.reflect(at,paint) : paint()
+    if(this.meadow) this.meadow.without(draw)
+    else draw()
   }
   drawGarage(dt:number,orbit=0) {
+    this.ready()
     if(!this.garage) return
+    const w=window.innerWidth, h=window.innerHeight
+    const small = h>=w
+    if(this.roomShow) {
+      this.roomShow.angle = this.angle
+      this.roomShow.frame(dt,this.view,orbit,this.dragging,small,this.p.motion)
+      this.angle = this.roomShow.angle
+      this.view.setViewOffset(w,h,small?-w*.05:-w*.045,small?h*.05:h*.058,w,h)
+      this.focus = this.roomShow.focus
+      return this.renderView(dt)
+    }
     this.spinDelay -= dt
     if(Math.abs(orbit)>.14) {
       this.inspection.select('')
@@ -451,8 +707,6 @@ export class Stage {
     this.aimY += ((view?.y ?? 0)-this.aimY)*mix
     this.aimZ += ((view?.z ?? 0)-this.aimZ)*mix
     const tractor = this.garage.root.userData.tallCab
-    const w=window.innerWidth, h=window.innerHeight
-    const small = h>=w
     const distance = this.zoom * (this.garage.root.userData.bike ? .59 : 1) * (small
       ? Math.max(tractor?13.2:10.7,9 / this.view.aspect)
       : Math.max(tractor?8.65:7.55, (tractor?14.75:13.9) / this.view.aspect))
@@ -462,6 +716,8 @@ export class Stage {
     this.view.position.set(Math.sin(this.angle)*distance,eyeY,this.aimZ-Math.cos(this.angle)*distance)
     this.view.lookAt(0,(tractor?1.2:.77)+this.aimY,this.aimZ)
     this.view.setViewOffset(w,h,small?0:-w*.045,small?h*(view?.25:.205):h*.04,w,h)
+    // The car is sharp from end to end, and the workshop behind it is not.
+    this.focus={at:distance,deep:tractor?3.1:2.55,lens:.3}
     this.renderView()
   }
   /** What a race has put in its valley. Everything, when the scene is not one. */
@@ -469,14 +725,18 @@ export class Stage {
   private enterValley(plan:ValleyPlan) {
     this.stop()
     activateGraphics(this.p)
+    void hangMaterials(this.canvas)
     this.applyGraphics()
     const valley = this.valley = this.valleys!.open(plan), {light} = plan
     this.mode = 'race'
     this.host.hidden = false
     this.view.clearViewOffset()
     this.scene = valley.scene
-    for(const beam of this.beams) beam.intensity = light==='day' ? 4 : light==='sunset' ? 17 : light==='rain' ? 23 : 28
+    for(const beam of this.beams) beam.intensity = lampPower[light]
+    this.beams[0].map = light==='day' ? null : lampField.texture
+    for(const beam of this.mainBeams) beam.reset()
     valley.enter(this.beams)
+    this.lightSmoke(light)
     this.sky = valley.sky
     this.roadLights = valley.lights
     this.reflected = valley.reflected
@@ -484,24 +744,45 @@ export class Stage {
     this.road = valley.road
     this.world = valley.world
     this.stunts = valley.stunts
+    this.heathArt = valley.heath
+    this.story = valley.story
+    this.fieldBales = valley.bales
     grazing(flockPlaces(valley.farm))
     this.frameList=new FrameList(this.scene,[valley.world,valley.farm])
     if (this.scene.fog instanceof T.FogExp2) this.scene.fog.density=valley.sky.density
     if(valley.reflected.outdoor) this.view.near=.32
     this.view.updateProjectionMatrix()
+    const bare=valley.heath?.real?.water.bare   // no grass in the mud
+    this.sow(plan,[valley.road,valley.world,valley.farm,...(valley.stunts ? [valley.stunts.root] : []),...(bare ? [bare] : [])])
+  }
+  // Fire and dust are lit by the sun and sky of the valley they are in.
+  private lightSmoke(light:SkyLight) {
+    // The sea takes its sun from the same place on every setting.
+    lightVolumes(this.scene,light==='aurora')
+    if(activeGraphics().shader==='high') volumes.bake(this.canvas)
+  }
+  // Standing grass round the lens, on High and outside the winter.
+  private sow({track,light,winter}:Pick<ValleyPlan,'track'|'light'|'winter'>, still:readonly T.Object3D[]) {
+    this.meadow=winter || !standingGrass() ? undefined : new Meadow({track,light,world:this.world!,still,scene:this.scene})
+    if(this.meadow) { this.meadow.tracks=this.heathArt?.tracks; this.scene.add(this.meadow.root) }
+    this.life=new Wildlife({track,light,winter,still,farm:still.find(o=>o.name==='Ingjaldssandur · farmsteads') ?? new T.Group(),mode:this.mode==='race' || this.mode==='tour' ? this.mode : 'field'})
+    this.scene.add(this.life.root)
+    if(this.life.places.length) grazing(this.life.places)
   }
   private landscape(track:Track, light:SkyLight, mode:'race'|'tour'|'field', rivals=false, winter=this.p.winter, prizes?:Prizes) {
     if(mode==='race') return this.enterValley(this.planValley(track,light,rivals,prizes,winter))
     this.stop(this.mode==='tour' && mode==='tour')
     activateGraphics(this.p)
+    void hangMaterials(this.canvas)
     this.applyGraphics()
     this.mode = mode
     this.host.hidden = false
     this.view.clearViewOffset()
     this.scene.background = null
     applySkyLighting(this.scene,track,light,winter)
+    this.lightSmoke(light)
     const sky = this.sky = makeSky(track,light,winter)
-    this.scene.fog = new T.FogExp2(sky.fog,sky.density)
+    sky.lend(this.scene.fog = new T.FogExp2(sky.fog,sky.density))
     setGrade(light,winter)
     // The sea and the bodywork use the same sky exposure. Only the
     // coastal tour stop needs a probe of its own.
@@ -514,9 +795,18 @@ export class Stage {
       this.scene.environment=this.reflected.outdoor
       this.view.updateProjectionMatrix()
     }
+    // Lamps for a mission that asked for them: they are part of every program here.
+    headlightsOff()
+    if(mode==='field' && lampField.wanted && light!=='day') {
+      for(const beam of this.beams) beam.intensity=lampPower[light]
+      this.beams[0].map=lampField.texture
+      for(const beam of this.beams) this.scene.add(beam,beam.target)
+      setNight(light)
+    }
+    lampField.wanted=false
     // Set up the final light counts and shadow mode before linking.
     this.shadows=new Shadows(this.canvas,this.scene,this.p,light,track,sky.clouds)
-    const road = this.road = street.makeRoad(track,light)
+    const road = this.road = street.makeRoad(track,light,undefined,undefined,winter)
     // Start only the shared surface programs. While the driver links them,
     // the CPU can still place grass, stones, buildings and the starting grid.
     const warm = this.visited.has(track) ? undefined : (surfaces:T.Group) => {
@@ -530,7 +820,7 @@ export class Stage {
       this.canvas.getContext().flush()
     }
     this.world = makeWorld(track,light,this.reflected?.sky ?? this.tourSky?.texture,warm,winter)
-    const farm=makeScenery(track,light)
+    const farm=makeScenery(track,light,winter)
     this.scene.add(sky.root,this.world,road,farm)
     grazing(flockPlaces(farm))
     anchorLandscape(this.scene,this.world,farm)
@@ -539,18 +829,27 @@ export class Stage {
       if(ground instanceof T.Mesh) drawLast(ground.material)
     applySeason(this.scene,light,winter)
     filterSurfaces(this.scene,this.filtering)
+    // The bales of all the farms, in one draw. They bring their own winter.
+    this.fieldBales=FieldBales.of(farm.userData.rolls ?? [],light,!!winter,terrainFor(track).height)
+    if(this.fieldBales) this.scene.add(this.fieldBales.root)
+    this.sow({track,light,winter},[road,this.world,farm])
   }
   private planValley(track:Track, light:SkyLight, rivals:boolean, prizes?:Prizes, winter=this.p.winter):ValleyPlan {
     return {track,light,winter,rivals,prizes,filter:Math.min(graphics(this.p).filter,this.textureLimit),profile:this.p}
   }
+  /** Idle work in the workshop: the vehicles that may roll in next stand in front of the race in the driver's queue. True when they are ready, or nobody is there. */
+  prepareGarage(budgetMs:number) {
+    return this.mode!=='garage' || !this.roomShow || !!this.garage && !this.garageNext && !this.roomShow.rolling && (this.garageAhead?.step(budgetMs) ?? true)
+  }
   /** Idle work on the race a menu would start next. True once its valley, its rivals and the item art wait. */
-  prepareRace({track,light,cars,competitive,mine,second}:NextRace, budgetMs:number) {
+  prepareRace({track,light,cars,competitive,mine,second,crew}:NextRace, budgetMs:number) {
     const prizes=isRacingTrack(track) ? competitive ? 'all' : 'none' : undefined
     if(!this.valleys!.prepare(this.planValley(track,light,cars.length>1,prizes),budgetMs)) return false
     const held=holdGraphics()
     activateGraphics(this.p)
+    void hangMaterials(this.canvas)
     try {
-      return (cars.length!==localGridSize || this.rivals.prepare(cars,mine,second,budgetMs)) && prepareItemAtlas(budgetMs)
+      return (cars.length!==localGridSize || this.rivals.prepare(cars,mine,second,budgetMs,crew)) && prepareItemAtlas(budgetMs)
     } finally { held() }
   }
   /** The player pressed Start before the menu was done. Keep the loading
@@ -584,9 +883,23 @@ export class Stage {
     this.canvas.getContext().flush()
     const root = this.pendingField = new T.Group()
     this.scene.add(root)
+    this.fieldNitro = undefined
+    if(activeGraphics().shader==='high') {
+      this.fieldNitro = new FieldNitro(light,!!winter,particleDetail().density,this.vehicles)
+      this.scene.add(this.fieldNitro.root)
+    }
     street.setStartLights(this.road!,0)
     return root
   }
+  private get turning() { return this.sky?.root?.userData.sky as {turnTo(shower:number,seconds?:number):void, beginWith(shower:number):void, readonly shower:number, readonly sunshine:number, readonly flash:{readonly value:T.Vector4}}|undefined }
+  /** Lets the shower pass (0) or come (1) while people drive. Only the light 'rain' on High has weather that turns. */
+  turnWeather(shower:number,seconds?:number) { this.turning?.turnTo(shower,seconds) }
+  /** The weather a race begins with. Call it behind the loading screen. */
+  beginWeather(shower:number) { this.turning?.beginWith(shower) }
+  /** How hard it rains now, 0 to 1: 1 outside a turning shower. */
+  get shower() { return this.turning?.shower ?? 1 }
+  /** Lightning far away, for the thunder that comes after it. Nothing where the sky has none of its own. */
+  get flash() { return this.rain ? this.turning?.flash?.value : undefined }
   private startRain() {
     this.rain=makeRain()
     this.scene.add(this.rain.root,rainLight(this.rain.beams))
@@ -595,14 +908,35 @@ export class Stage {
     this.reflected?.apply(car.root)
     if(this.rain) applyRainFinish(car.root)
     filterSurfaces(car.root,this.filtering)
+    dressForLamps(car.root,light)
     const pool=car.root.getObjectByName('Tyre shadows and sill light')
-    if(pool instanceof T.Mesh && light!=='aurora' && !this.rain) pool.material.color.multiplyScalar(light==='day'?.32:.67)
+    if(pool instanceof T.Mesh) {
+      // By night the strips below the sills are lamps like any other (lamp-field.ts), and their paint on the road steps back.
+      pool.material.color.multiplyScalar(lampField.texture ? {day:.32,sunset:.34,rain:.34,aurora:.1}[light] : light==='day' ? .32 : light==='sunset' ? .67 : 1)
+      car.lamps.sill=(pool.userData.stands as {sill?:number}|undefined)?.sill
+    }
+  }
+  /** The last picture once more on the canvas, for a change of scene that must not jump (src/mission-kit.ts). */
+  again() { return this.still!=='none' && this.multisample.again() }
+  /** Something before the lens, over the finished picture. */
+  over(draw:(r:T.WebGLRenderer,view:T.PerspectiveCamera,scene:T.Scene)=>void) { draw(this.canvas,this.view,this.scene) }
+  /** No grass on ground that a mission has trodden bare. */
+  bare(earth:T.Mesh) { this.meadow?.bare(earth) }
+  /** Fog in the low ground for a mission in the early morning, as a race has it. Behind the loading screen. */
+  mist(track:Track,light:SkyLight,winter:boolean) {
+    if(!this.fieldView || this.lying) return
+    this.lying=valleyFog(track,light,winter,this.sky?.root?.userData.sky)
+    if(this.lying) this.scene.add(this.lying.root)
   }
   prepareVehicle(car:VehicleModel) {
     if(!this.fieldView || !this.fieldSky || this.vehicles.includes(car)) return
     this.finishVehicle(car,this.fieldSky)
     this.vehicles.push(car)
   }
+  /** Things a mission has put on the meadow: no grass grows through them. */
+  stand(things:readonly T.Object3D[]) {this.meadow?.stand(things)}
+  /** What a mission drives over it. Bales in its way burst or roll. */
+  tread(things:Parameters<Meadow['part']>[0],dt:number) {this.meadow?.part(things,dt);this.fieldBales?.update(dt,things as readonly {root:T.Group}[],this.view.position)}
   // An aircraft gets the valley's reflections and filtering without joining
   // the car list; the returned function keeps its reflection field nearby.
   prepareCraft(root:T.Group) {
@@ -612,7 +946,14 @@ export class Stage {
     filterSurfaces(root,this.filtering)
     return (x:number,z:number)=>this.reflected?.updateField(x,z)
   }
+  /** Grass gives way below and beside every machine of a field too, or they would stand in it up to the doors. */
+  private partGrass(dt:number) {
+    if(!this.meadow) return
+    for(const {root} of this.vehicles) if(root.parent) root.updateMatrixWorld()
+    this.meadow.part(this.vehicles,dt)
+  }
   drawField(eye:T.Vector3,target:T.Vector3,fov:number,dt:number,driver?:VehicleModel,speed=0) {
+    this.adaptToLoad(dt)
     if(this.pendingField) this.linkField(this.pendingField)
     const fleet=this.fieldView!
     if(driver) {
@@ -623,6 +964,12 @@ export class Stage {
     this.rainTime+=dt
     street.updateRoad(this.road!,dt,this.p.motion)
     updateWorld(this.world!,dt)
+    this.lying?.update(dt)
+    this.life?.update(dt,this.vehicles,[eye])
+    this.partGrass(dt)
+    this.fieldBales?.update(dt,this.vehicles,eye)
+    this.fieldNitro?.step(dt)
+    this.fieldNitro?.draw(eye)
     this.landscapeView(eye,target,fov,dt,speed,true)
     this.still='field'
     this.stillEye??=new T.Vector3()
@@ -632,16 +979,15 @@ export class Stage {
     this.stillFov=fov
     this.stillSpeed=speed
     this.paintedRevision=this.resizeCount
-    this.adaptToLoad(dt)
   }
   // Two people on one field in a split view (Karmageddon K13): the same
   // scene through two lenses, in the rectangles of the profile's layout
-  // (t3/split-layout). As in a split race, each half renders straight to its
-  // own pixels, so neither the resolve nor the shutter reads or clears its
-  // neighbour; only the first pass advances the shared clocks. Dynamic draws
-  // two full-screen lenses cut by the shared stencil path, or one pass while
-  // the pair still fits one lens (frame.w 0).
+  // (t3/split-layout). As in a split race, both halves share one drawing and
+  // are finished together; only the first pass advances the shared clocks.
+  // Dynamic draws two full-screen lenses cut by the shared stencil path, or
+  // one pass while the pair still fits one lens (frame.w 0).
   drawFieldPair(top:FieldLens,bottom:FieldLens,dt:number,driver?:VehicleModel,frame?:FieldFrame) {
+    this.adaptToLoad(dt)
     if(this.pendingField) this.linkField(this.pendingField)
     if(driver) {
       const fleet=this.fieldView!
@@ -652,26 +998,32 @@ export class Stage {
     this.rainTime+=dt
     street.updateRoad(this.road!,dt,this.p.motion)
     updateWorld(this.world!,dt)
+    this.life?.update(dt,this.vehicles,[top.eye,bottom.eye])
+    this.partGrass(dt)
+    this.fieldBales?.update(dt,this.vehicles,top.eye,bottom.eye)
+    this.fieldNitro?.step(dt)
     const canvas=this.canvas, view=this.view, aspect=view.aspect
     const viewport=canvas.getViewport(new T.Vector4()), scissor=canvas.getScissor(new T.Vector4())
     const testing=canvas.getScissorTest(), autoClear=canvas.autoClear
-    const {width,height}=canvas.domElement, scale=canvas.getPixelRatio()
+    const {width,height}=canvas.domElement
     const choice=frame?.choice ?? 'stack', live=choice==='dynamic', cut=live && frame!.w>0
+    const shots=this.fieldEyes ??= [new T.PerspectiveCamera(),new T.PerspectiveCamera()], eyes:Eye[]=[]
+    let whole=false
     const stencil=this.fieldStencil ??= new SplitStencil()
     const bench=this.benchSplit
     if(bench) {
       canvas.info.autoReset=false
       canvas.info.reset()
     }
-    canvas.setScissorTest(true)
+    this.lookAround(0,view)
+    this.multisample.open(this.aa,live,this.scene)
     try {
       if(cut) stencil.mask(canvas,frame!.angle)
       for(const seat of live && !cut ? [0] as const : [0,1] as const) {
         const lens=seat ? bottom : top
         const [x,y,cols,rows]=live ? [0,0,width,height] : halves(choice,width,height,seat)
         view.aspect=cols/Math.max(1,rows)
-        canvas.setViewport(x/scale,y/scale,cols/scale,rows/scale)
-        canvas.setScissor(x/scale,y/scale,cols/scale,rows/scale)
+        setRegion(canvas,x,y,cols,rows)
         if(cut) stencil.lock(canvas,seat)
         const elapsed=seat ? 0 : dt
         view.fov=T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(lens.fov/2))*Math.max(1,1.23/view.aspect)))
@@ -685,11 +1037,17 @@ export class Stage {
         this.rain?.update(view,this.fieldView?.nearby??this.vehicles,this.rainTime,0,this.p.motion,
           this.p.quality==='performance',this.fieldView?.origin)
         this.grid?.glow?.update(view)
+        this.meadow?.prepare(canvas,view,seat,rows)
+        stepSea(canvas,view,this.world,seat)
+        this.fieldNitro?.draw(lens.eye,seat)
         canvas.render(this.scene,view)
+        eyes.push({camera:shots[seat].copy(view,false),x,y,w:cols,h:rows,seat})
       }
+      whole=true
     } finally {
       stencil.unlock(canvas)
       canvas.autoClear=autoClear
+      this.multisample.close(whole ? eyes : [],seam(choice,width,height,cut ? frame!.angle : 0))
       canvas.setViewport(viewport)
       canvas.setScissor(scissor)
       canvas.setScissorTest(testing)
@@ -705,7 +1063,6 @@ export class Stage {
     this.stillPair=[top,bottom]
     this.stillFieldFrame=frame
     this.paintedRevision=this.resizeCount
-    this.adaptToLoad(dt)
   }
   /** Karmageddon's layout for a split view: dynamic needs the stencil buffer, else it draws side by side. */
   fieldLayout(choice:SplitChoice):SplitChoice {
@@ -729,12 +1086,17 @@ export class Stage {
   prepareField(root:T.Group) {
     fieldLens.reset()
     if(this.pendingField) this.linkField(this.pendingField)
+    if(this.fieldNitro) {
+      this.fieldNitro.step(0)
+      this.fieldNitro.draw(this.view.position,0,true)
+    }
     const box=this.canvas.getScissor(new T.Vector4())
     const testing=this.canvas.getScissorTest()
     try {
       this.canvas.setScissorTest(true)
       this.canvas.setScissor(0,0,1,1)
       const draw=()=>this.renderView()
+      this.revealing=true
       try {
         warmScene(this.scene,draw)
       } catch(error) {
@@ -744,6 +1106,7 @@ export class Stage {
         draw()
       }
     } finally {
+      this.revealing=false
       this.canvas.setScissor(box)
       this.canvas.setScissorTest(testing)
     }
@@ -753,6 +1116,8 @@ export class Stage {
   drawTour(eye:T.Vector3,target:T.Vector3,fov:number,dt:number) {
     street.updateRoad(this.road!,dt,this.p.motion)
     updateWorld(this.world!,dt)
+    this.life?.update(dt,this.vehicles,[eye])
+    this.fieldBales?.update(dt,this.vehicles,eye)
     this.landscapeView(eye,target,fov,dt)
   }
   start(race:Race,tune:Tune,reference?:LapGhost,light=this.p.light,parallel=false,winter=this.p.winter,fog?:number) {
@@ -777,25 +1142,34 @@ export class Stage {
       this.startRain()
     } else if(isDescent(race.track) || winter) {
       const winterGusts=winter && graphics(this.p).particles==='high'
-      this.spindrift=makeSpindrift(race.track,light,winterGusts)
+      this.spindrift=makeSpindrift(race.track,light,winterGusts,activeGraphics().shader!=='high')
       this.scene.add(this.spindrift.root)
     }
+    this.drift = windOverGround(race.track,light,winter)
+    if(this.drift) this.scene.add(this.drift.root)
+    this.lying = valleyFog(race.track,light,winter,this.sky?.root?.userData.sky)
+    if(this.lying) this.scene.add(this.lying.root)
     this.spray = makeSpray(race.track,light,this.p.motion,this.road!.pavement.stationHeights,winter)
+    // What stands beside the road and gives way (gives-way.ts), whole again.
+    this.spray.gives?.take(this.road!)
     this.vapour = gridVapour(light)
     this.scene.add(this.spray.root,this.vapour.root)
-    this.streaks = new SpeedStreaks()
-    this.scene.add(this.streaks.mesh)
+    // High shows speed with the world itself: dust, stones and grass that a car
+    // tears along, rain and snow that come towards the lens. The other tiers draw
+    // lines in the air.
+    this.streaks = activeGraphics().shader!=='high' ? new SpeedStreaks()
+      : this.rain ? new WetAir(this.rain) : winter ? new SnowAir(light) : undefined
+    if(this.streaks) this.scene.add(this.streaks.mesh)
     if(isRacingTrack(race.track)) {
       if (race.items.competitive) {
-        this.flight = new FlightPrizeArt(race.track,this.view)
+        this.flight = new FlightPrizeArt(race.track,light)
         this.scene.add(this.flight.root)
         if(this.split) {
-          this.split.flight=new FlightPrizeArt(race.track,this.split.camera)
+          this.split.flight=new FlightPrizeArt(race.track,light)
           this.scene.add(this.split.flight.root)
         }
         if(race.starLift)this.starLift=new StarLiftArt(this.scene,race.track)
         if(race.driftKite)this.driftKite=new DriftKiteArt(this.scene,race.track)
-        if(race.tern)this.tern=new TernRaceArt(this.scene,race.track)
         if(race.formation) {
           this.feathers=runwayFeathers(race.track,light)
           this.scene.add(this.feathers.mesh)
@@ -809,6 +1183,18 @@ export class Stage {
     if(race.items?.enabled) {
       this.powers=new TrackPowers(race.track,light,winter)
       this.scene.add(this.powers.root)
+    }
+    if(isRacingTrack(race.track)) {
+      this.show=new ShowArt(race.track,light,winter)
+      this.scene.add(this.show.root)
+      const strings=festoon(race.track,light)
+      if(strings){
+        this.scene.add(strings.mesh)
+        lampField.hang(strings.glows)
+      }
+    }
+    if(!isDescent(race.track)) {
+      this.quick=new QuickReturn(2)
     }
     // Link what the race adds to the valley while the CPU builds the cars.
     const guests = this.guests()
@@ -826,7 +1212,7 @@ export class Stage {
       const cabin = cabinFor.get(car.lamps.frame)
       if(cabin) cabin.driver = i===0 ? race.driverId : i===1 && pair ? pair.second.driverId : undefined
       this.finishVehicle(car,light)
-      const dust = fitRoadDust(car,race.track,this.road!.pavement.material.map!,!!this.rain,winter)
+      const dust = fitRoadDust(car,race.track,!!this.rain,winter,light,{boot:coachOf(driver.car.id)?.measure.plates?.[1],own:driver===race.player || (!!pair && i===1)})
       this.shadows!.prepare(car.root)
       if((driver===race.player || (pair && i===1)) && race.racers.length>1) {
         this.canvas.compile(car.root,this.view,this.scene)
@@ -836,14 +1222,35 @@ export class Stage {
       this.vehicles.push(Object.assign(car,{dust,pool}))
       this.scene.add(car.root)
     }
-    if(this.grid?.glow) this.scene.add(this.grid.glow.mesh)
-    this.powers?.bindCars(this.vehicles.map(({root},i)=>({root,id:race.racers[i].car.id})))
+    if(this.grid?.glow) {
+      this.grid.glow.night=lampPower[light]
+      this.scene.add(this.grid.glow.mesh)
+    }
+    if(isRacingTrack(race.track) && trickPlaces(race.track).length) {
+      this.trickSigns=new TrickSigns(race.track,light,winter,this.vehicles.slice(0,pair ? 2 : 1).map(({root},i)=>({root,tall:hasTallCab(race.racers[i].car)})))
+      this.reflected?.apply(this.trickSigns.root)
+      this.scene.add(this.trickSigns.root)
+    }
+    if(race.minds) this.scene.add((this.signs=new RivalSigns()).root)
+    this.powers?.bindCars(this.vehicles.map(({root,lamps},i)=>({root,id:race.racers[i].car.id,paint:lamps.paint,body:lamps.frame,halfWidth:race.racers[i].halfWidth,halfLength:race.racers[i].halfLength})))
     if(!pair && (race.turn || isDescent(race.track))) {
       this.ghost=makeGhostCar(race.player.car,tune,race.track,this.vehicles[0])
       this.scene.add(this.ghost.root)
     }
     // Last, so that nothing copies a car whose parts no longer cast alone.
     if(this.canvas.shadowMap?.enabled) this.frameList?.cast(new CarCasters(this.vehicles.map(car=>car.root)))
+    this.cabinNight=light==='aurora' ? 1 : light==='sunset' ? .35 : 0
+    this.cabinCold=!!winter
+    parkMachines({renderer:this.canvas,scene:this.scene,roots:this.vehicles.map(car=>car.root),cars:race.racers.map(({car})=>car.id),
+      light,winter,
+      // From the seat a car stands without its roof and glass: take its picture from outside.
+      near:()=>{this.grid?.follow(this.vehicles,undefined,true); for(const room of this.cockpits) room?.show(false)},
+      dash:seat=>{const room=this.p.camera===3 ? this.cockpits[seat] : undefined; return !room ? '' : room.charted ? 'map' : 'dials'}})
+    this.cockpits=[0,1].map(seat=>!seat || pair ? Cockpit.for(race.racers[seat].car,this.vehicles[seat],!pair,seat ? pair!.second.driverId : race.driverId) : undefined)
+    for(const cabin of this.cockpits) if(cabin) {
+      cabin.prepare(this.canvas,deckFor(race.track.id))
+      this.shadows!.prepare(cabin.root)
+    }
     return this.lineUp(race,true,parallel)
   }
   restart(race:Race) {
@@ -852,26 +1259,43 @@ export class Stage {
     for (const car of this.vehicles) car.resetMotion?.()
     this.vapour?.reset()
     this.spindrift?.reset()
+    this.drift?.reset()
+    this.lying?.reset()
     this.stunts?.reset()
+    this.trickSigns?.reset()
+    this.heathArt?.reset()
+    this.story?.reset()
+    this.fieldBales?.reset()
+    this.signs?.reset()
     this.flight?.reset()
     this.split?.flight?.reset()
     this.spray!.reset()
+    this.meadow?.reset()
+    this.show?.reset()
     this.streaks?.reset()
+    this.life?.reset()
+    this.quick?.reset()
     // Start the setting sun and its water glints from the same elevation.
     this.sky!.rewindSun()
     rewindSun(this.world!)
     this.resize()
     this.lineUp(race)
   }
+  private boxes?:Pick<Race['player'],'distance'|'lateral'>[]
   private lineUp(race:Race,first:unknown=false,parallel=false) {
     // The render clock interpolates the moving chassis. Keep the live
     // inventory separate so the last frame of a replay can't restore it.
     this.liveRace=race
-    this.road!.pavement.markGrid(race.racers)
+    // Its boxes are where the cars stood, also when another light is lit in the middle of a race.
+    if(race.countdown>0) this.boxes=race.racers.map(({distance,lateral})=>({distance,lateral}))
+    this.road!.pavement.markGrid(this.boxes ?? race.racers)
     this.replaySide=0
     this.chase.reset()
     this.split?.chase.reset()
+    for(const a of this.attitudes ?? []) a.reset()
+    for(const rig of this.rigs ?? []) rig.reset()
     this.split?.reset()
+    for(const cabin of this.cockpits ?? []) cabin?.reset()
     // Film and geometry tools need a synchronous first frame. The game links
     // in parallel, which lets the loading screen paint during the link wait
     // only: the scene build before it and the prime draw after it still
@@ -902,6 +1326,7 @@ export class Stage {
     // the scene by now. Draw all of it once behind the loading screen, so
     // nothing new links or compiles after the countdown starts. A retry
     // keeps the same scene, already drawn, so it primes one plain frame.
+    if(first && this.meadow && isRacingTrack(race.track)) this.meadow.race(this.vehicles)
     const box=this.canvas.getScissor(new T.Vector4())
     const testing=this.canvas.getScissorTest()
     try {
@@ -910,7 +1335,14 @@ export class Stage {
       const draw=()=>this.drawRace(race,0,undefined,true)
       if(!first) draw()
       else try {
-        warmScene(this.scene,draw)
+        warmScene(this.scene,()=>{
+          draw()
+          // One face warms the single-sample paint pipelines for both seats.
+          if(Surroundings.live && this.vehicles.some(car=>car.root.userData.lacquer)) {
+            const around=(this.surroundings ??= [])[0] ??= new Surroundings(this.canvas)
+            around.prime(this.scene,this.view.position)
+          }
+        })
       } catch(error) {
         // The warm-up only saves stalls. A node that cannot be drawn
         // revealed must never hold the race back: prime as a retry does.
@@ -925,7 +1357,8 @@ export class Stage {
       // Every split race draws one forced two-pass frame through the stencil
       // here, whatever its layout, so the mask's program links behind the
       // loading screen and a layout changed mid-race compiles nothing.
-      if(this.split.stencil) this.drawSplit(race,this.split.second,0,true)
+      // Retry keeps the linked fan and can go straight to the chosen layout.
+      if(first && this.split.stencil) this.drawSplit(race,this.split.second,0,true)
       this.split.reset()
       this.drawSplit(race,this.split.second,0)
     }
@@ -938,9 +1371,8 @@ export class Stage {
   }
   drawPhoto(eye:T.Vector3,target:T.Vector3,fov:number) {
     this.view.clearViewOffset()
-    // A live driver's tally has no place in a free-camera photo.
-    if(this.flight?.showingTally) this.flight.root.visible=false
     this.streaks?.hide()
+    for(const room of this.cockpits ?? []) room?.show(false)
     this.vehicles[0].root.visible = true
     // Keep a rival from filling the frame when the lens passes through
     // the starting pack. The other drivers stay in their real positions.
@@ -969,28 +1401,33 @@ export class Stage {
     if(field) fieldLens.frame(this.view,dt,this.p.motion)
     earAt(this.view)
     this.view.updateProjectionMatrix()
-    this.shadows!.follow(target,Math.min(112,Math.max(26,eye.distanceTo(target)*.7)))
+    const close=takeShade()
+    this.shadows!.follow(target,close ?? Math.min(112,Math.max(26,eye.distanceTo(target)*.7)),close && .002+close*.0006)
     this.sky!.update(dt,this.view,this.p.motion)
+    if(dt>0) this.reflected?.follow()
     // A stationary lens sees the drops at the paused instant, without the
     // forward streak from the moving chase camera.
     this.rain?.update(this.view,this.fieldView?.nearby??this.grid?.nearby??this.vehicles,this.rainTime,speed,
-      this.p.motion,this.p.quality==='performance',this.fieldView?.origin)
+      this.p.motion,this.p.quality==='performance',this.fieldView?.origin,this.shower)
     this.renderView()
   }
-  savePhoto(name:string) {
-    this.canvas.domElement.toBlob(blob=>{
-      if(!blob) return
-      const link = document.createElement('a')
-      link.download = name
-      link.href = URL.createObjectURL(blob)
-      link.click()
-      window.setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-    },'image/jpeg',.97)
+  /** Onto the disk: through the desktop game into the pictures of whoever plays, or as a download. True when it is there. */
+  async savePhoto(name:string,picture=this.canvas.domElement) {
+    const blob=await new Promise<Blob|null>(done=>picture.toBlob(done,'image/jpeg',.95))
+    if(!blob) return false
+    if(window.sandur?.picture) return window.sandur.picture(name,new Uint8Array(await blob.arrayBuffer())).catch(()=>false)
+    const link = document.createElement('a')
+    link.download = name
+    link.href = URL.createObjectURL(blob)
+    link.click()
+    window.setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    return true
   }
   // The split check's probe (scripts/check-split-layouts.mjs), in bench mode only.
   private benchSplit?:{calls:number,passes:number}
   /** The split view this frame drew, for the HUD's divider and anchors. */
   get splitFrame() { return this.split?.frameState }
+  get moving() { return this.p.motion }
   /** A split layout chosen from the pause menu. The paused still repaints in it. */
   setSplitLayout(choice:SplitChoice) {
     if(!this.split || this.split.choice===choice) return
@@ -999,12 +1436,14 @@ export class Stage {
   }
   drawSplit(first:SceneState,second:SceneState,dt:number,warm=false) {
     const split=this.split!
+    // A merged frame is cheap; let the scale settle for the split ones.
+    if(!warm && !split.merged) this.adaptToLoad(dt)
     // A finisher keeps their own arrival clock. The shared grid still
     // ages out completed opponents while the other driver finishes.
     split.time=Math.max(first.time,second.time)
     // Together and apart draws as side by side where a lens cannot be
-    // shared: no stencil buffer, a descent's own camera or the bumper view.
-    split.live=warm || (split.choice==='dynamic' && split.stencil && !split.fixed && this.p.camera!==2)
+    // shared: no stencil buffer, a descent's own camera, the bumper view or a seat.
+    split.live=warm || (split.choice==='dynamic' && split.stencil && !split.fixed && !(this.p.camera>=2))
     if(split.live) this.planSplit(first,second,dt,warm)
     // Dynamic drawn as side by side tells the HUD so: a still, upright seam.
     else if(split.choice==='dynamic') split.frameState={choice:'dynamic',state:'split',w:1,angle:0,anchors:[{x:25,y:50},{x:75,y:50}]}
@@ -1016,6 +1455,15 @@ export class Stage {
       this.canvas.info.reset()
     }
     split.begin(this.canvas)
+    // Both pictures go into one drawing, which is resolved and finished once.
+    const motion=this.lensMotion ??= new CameraMotion(), eyes=this.eyes ??= []
+    eyes.length=0
+    let whole=false
+    if(!warm) {
+      if(!merged) this.lookAround(0,this.view)
+      this.lookAround(1,split.camera)
+    }
+    this.multisample.open(this.aa,warm || this.useSplitStencil,this.scene)
     try {
       if(merged) {
         // One picture: seat one's pass runs all of its set-up without a
@@ -1031,7 +1479,14 @@ export class Stage {
         split.frame(this.canvas,split.camera,1)
         this.drawDriver(second,dt,1)
       }
+      // Behind the loading screen the blur runs too, over a picture at rest.
+      if(warm) eyes.forEach((eye,i)=>{ eye.moving=motion.still(i as 0|1,eye.camera,this.vehicles) })
+      whole=true
     } finally {
+      split.unlock(this.canvas)
+      this.multisample.close(whole ? eyes : [],split.seam(this.canvas))
+      motion.settle()
+      split.release()
       split.end(this.canvas)
       if(bench) {
         bench.calls=this.canvas.info.render.calls
@@ -1044,8 +1499,6 @@ export class Stage {
     this.stillFirst=first
     this.stillSecond=second
     this.paintedRevision=this.resizeCount
-    // A merged frame is cheap; let the scale settle for the split ones.
-    if(!merged) this.adaptToLoad(dt)
   }
   // The planner's inputs and the shared camera, once a frame before either pass.
   private planSplit(first:SceneState,second:SceneState,dt:number,warm:boolean) {
@@ -1093,14 +1546,54 @@ export class Stage {
     }
     return note
   }
+  /** One whole picture through the director's lens, also while two people share the screen. */
+  drawShow(race:SceneState,dt:number) {
+    const {split,showStencil}=this, {aspect}=this.view
+    // The countdown film borrows the whole screen. Only hide the two lenses,
+    // keeping their drawing right through the cut back to the drivers.
+    this.showStencil=this.useSplitStencil && activeGraphics().shader==='high'
+    this.split=undefined
+    try {
+      this.view.aspect=window.innerWidth/Math.max(1,window.innerHeight)
+      this.drawDriver(race,dt,0)
+    } finally {
+      this.split=split
+      this.showStencil=showStencil
+      this.view.aspect=aspect
+      this.view.updateProjectionMatrix()
+    }
+  }
+  /** This moment once more on a canvas of its own, that many pixels wide if the machine can. */
+  develop(race:SceneState,wide:number) {
+    const gl=this.canvas.getContext(), most=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number,this.canvas.capabilities.maxTextureSize)
+    const long=Math.max(window.innerWidth,window.innerHeight), ratio=Math.max(this.ratio,Math.min(wide,most)/long)
+    const picture=document.createElement('canvas'), source=this.canvas.domElement
+    try {
+      if(ratio!==this.ratio) this.canvas.setPixelRatio(ratio)
+      this.drawShow(race,0)
+      picture.width=source.width
+      picture.height=source.height
+      picture.getContext('2d')!.drawImage(source,0,0)
+    } finally {
+      if(ratio!==this.ratio) this.canvas.setPixelRatio(this.ratio)
+      this.drawShow(race,0)
+    }
+    return picture
+  }
   // mode: 'own' draws this seat's picture; in a merged dynamic frame 'quiet'
   // runs seat one's set-up without a render and 'pair' draws the one picture.
+  // Machines and lenses out in the heath beside the road.
+  private heathStands?:HeathStand[]
+  private heathLenses?:HeathLens[]
+  private hitLenses?:HitLens[]
   private drawDriver(race:SceneState,dt:number,seat:0|1,replay?:number,prime=false,mode:'own'|'quiet'|'pair'='own') {
     const {player,track} = race
     const split=this.split
+    if(!split && replay===undefined) this.adaptToLoad(dt)
     const pair=mode==='pair'
+    const director=seat || split || prime || replay!==undefined ? undefined : this.director
     // A merged picture is framed round the rear car: sample the scenery there.
-    const sceneDistance=pair ? split!.rearDistance : player.distance
+    const sceneDistance=director ? director.station : pair ? split!.rearDistance : player.distance
     // 1 split, 0 merged; the blend towards the shared camera runs below 1.
     const blend=split?.live ? split.w : 1
     const cam = seat ? split!.camera : this.view
@@ -1110,11 +1603,19 @@ export class Stage {
     const time=split?.time ?? race.time
     const tractor = hasTallCab(player.car)
     this.reflected?.update(sceneDistance)
+    if(!seat) lampField.clear()
     const driver = track.at(player.distance,this.driving)
     // The piece under the driver directs the lens; a ring takes the side view.
-    const ride = rideAt(this.stunts ? track : undefined,player.distance,this.ride ??= makeRide())
+    const ride = rideAt(this.stunts && !roundTheStunt(track,player) ? track : undefined,player.distance,this.ride ??= makeRide())
     const loop = ride.side
-    const bumper = replay===undefined && this.p.camera===2 && !ride.chase
+    // The horizon stays level: a ring is seen from its side, and the driver
+    // takes the seat again below it. A car without a cabin of its own keeps the
+    // low view instead.
+    const cabin = replay===undefined && !director && this.p.camera===3 && mode==='own' && !loop && !(split?.live && blend<1) ? this.cockpits?.[seat] : undefined
+    // The other driver of a split screen stays in his seat while this one's picture is drawn.
+    this.cockpits?.forEach((room,i)=>room?.show(!!cabin && i===seat,i!==seat))
+    const bumper = replay===undefined && !director && !cabin && this.p.camera>=2 && !ride.chase
+    const inside = bumper || !!cabin
     let lift=seat ? split!.lift : 0, pitch=seat ? split!.pitch : 0
     const live=seat ? split!.second : replay===undefined ? this.liveRace : undefined
     // World transforms always use the authoritative P1 order. The local
@@ -1122,23 +1623,23 @@ export class Stage {
     if(!seat)for(let i=0;i<this.vehicles.length;i++) {
       const car = this.vehicles[i]
       const r = race.racers[i]
-      car.root.visible = i===0 ? !bumper : (split && i===1) || r.finished===null || time-r.finished<=3
+      car.root.visible = i===0 ? !bumper : (split && i===1) || r.finished===null || time-r.finished<=3 || !!director?.everyone
       // Photo mode can reveal the player immediately from bumper view.
       // Keep the hidden chassis in step with its tyres and reflected lights.
       if(i && !car.root.visible) continue
-      if(car.dust) {
-        car.dust.value = onGravel(track) ? dustLoad(r.distance) : 0
-        car.dust.verge.set(r.filmLeft ?? 0, r.filmRight ?? 0)
-      }
+      // Both drivers of a shared grid have a log of their own.
+      car.dust?.follow(r,split && i===1 ? 0 : i,time-race.countdown)
       const frame = i ? track.at(r.distance,this.rival) : track.at(r.distance,this.cameraLane)
-      const elevated = !!this.stunts && stuntFrame(track,r.distance,r.lateral,r.speed,frame,this.jump)
-      if (!i && elevated) {
-        lift=this.jump.lift
-        pitch=this.jump.pitch
+      const elevated = !!this.stunts && !roundTheStunt(track,r) && stuntFrame(track,r.distance,r.lateral,r.speed,frame,this.jump)
+      // Metres in the air: over a stunt, or over a bump of the heath.
+      const hop = elevated ? this.jump.lift : r.air ?? 0
+      if (!i) {
+        lift=hop
+        if(elevated) pitch=this.jump.pitch
       }
-      if(split && !i) split.lifts[0]=elevated ? this.jump.lift : 0
+      if(split && !i) split.lifts[0]=hop
       if(split && i===1) {
-        split.lift=split.lifts[1]=elevated ? this.jump.lift : 0
+        split.lift=split.lifts[1]=hop
         split.pitch=elevated ? this.jump.pitch : 0
       }
       car.root.position.copy(frame.position).addScaledVector(frame.right,r.lateral)
@@ -1146,25 +1647,61 @@ export class Stage {
       car.root.position.addScaledVector(up,.013)
       forward.copy(frame.forward).negate()
       car.root.quaternion.setFromRotationMatrix(rotation.makeBasis(frame.right,up,forward))
-      car.root.rotateY(-r.yaw)
+      const stand=(this.attitudes ??= [])[i] ??= new Attitude(), springy=this.p.motion && replay===undefined
+      if(springy) {
+        // Never swing a tail into a rail or a neighbour.
+        let room=Math.max((r.limit ?? 9)-Math.abs(r.lateral)+.4,3.5*(r.heath ?? 0))
+        for(const o of race.racers) if(o!==r && Math.abs(o.distance-r.distance)<5.5) room=Math.min(room,Math.abs(o.lateral-r.lateral)-2)
+        stand.update(dt,r,track,frame,room,hop,elevated ? this.jump.airborne : hop>.04,car.axles?.rearTyre?.x ?? .77,-(car.axles?.front ?? -1.3),car.axles?.rear ?? 1.33)
+      } else stand.reset()
+      r.attitude=stand.yaw
+      car.root.rotateY(-r.yaw-stand.yaw)
       // Keep reactions on the hillside. A stunt still owns its entire pose.
       const field=track.openSides && !elevated && (!i || (i===1 && split))
-      let twist=field ? fitOpenContact(car,track,frame,r) : 0
+      const out=!elevated && ((this.heathStands ??= [])[i] ??= new HeathStand()).pose(dt,car,track,frame,r,springy ? stand.load : undefined,inside && i===seat || !this.p.motion)
+      let twist=field && !out ? fitOpenContact(car,track,frame,r) : 0
       const reacting=applyReaction(car.root,r.reaction,r.react,r,track,i,this.p.motion,elevated)
-      if(!field && !reacting && !elevated) twist=fitRoadContact(car.root,track,frame,r)
-      if (car.pool) car.pool.visible=!elevated || !this.jump.airborne
-      if (this.stunts) car.root.scale.y=1-(this.p.motion?.046*this.jump.compression:0)
+      if(!field && !out && !reacting && !elevated) twist=fitRoadContact(car.root,track,frame,r)
+      if (car.pool) car.pool.visible=elevated ? !this.jump.airborne : hop<.5
+      pressCar(car.root,r.reaction,r.react,this.p.motion,1-(this.stunts && this.p.motion && !springy?.046*this.jump.compression:0),r.small)
+      if(springy) for(let k=0;k<4;k++) stand.load.wheels[k]+=k===1 || k===2 ? -twist : twist
       if(live && this.p.motion) {
         const hop=i===0 ? live.hop : i===1 && split ? split.second.hop : i===live.proDrifterSlot ? live.proDrift?.hop
           : i===2 ? live.cupDrift?.hop : 0
         if(hop)car.root.position.y+=hop*.16
       }
+      // Put back on the road: the picture takes the car there.
+      const quick=i<2 && live && !prime && !director && this.p.motion ? this.quick : undefined
+      if(quick) {
+        const count=(i ? split?.second : live)?.rescued ?? 0
+        if(count>this.quickSeen[i]) quick.start(i)
+        this.quickSeen[i]=count
+        const high=quick.carry(i,car.root,dt)
+        if(high && !i) lift+=high
+        else if(high && split) { split.lift+=high; split.lifts[1]=split.lift }
+        if(high>.5 && car.pool) car.pool.visible=false
+      }
       const gridRpm = race.countdown > 0 && this.p.motion
-        ? i===0 ? race.rpm : i===1 ? split?.second.rpm : undefined
+        ? director?.rpm?.(i) ?? (i===0 ? race.rpm : i===1 && split ? split.second.rpm : packRpm(race.countdown,race.time,i))
         : undefined
-      car.update(dt,r.speed,r.steer,r.brake,prime||r.boost,this.p.motion,twist,gridRpm)
+      car.update(dt,r.speed,r.steer,r.brake,prime||r.boost||this.p.motion&&spits(live?.rough?.seats[i]?.leap ?? 0,race.time),this.p.motion,twist,gridRpm,springy ? stand.load : undefined)
     }
+    director?.pose?.(this.vehicles,dt)
     this.ghost?.update(replay===undefined?this.reference:undefined,race.time,dt,player.distance,player.lateral)
+    if(!seat) {
+      for(const {root} of this.vehicles) root.updateMatrixWorld()
+      this.signs?.update(dt,this.director ? undefined : live,this.vehicles,this.p.motion)
+      this.meadow?.part(this.vehicles,dt)
+      this.fieldBales?.update(dt,this.vehicles,this.view.position,split?.camera.position)
+      this.life?.update(dt,this.vehicles,split ? [this.view.position,split.camera.position,split.shared.eye] : [this.view.position],live?.rough?.balls)
+    }
+    if(!seat) {
+      const memory:RoadMemory|undefined = this.road?.pavement?.material?.userData?.memory
+      if(prime) memory?.reset()
+      memory?.mark(this.canvas,race.racers,dt)
+      if(prime) this.heathArt?.tracks.reset()
+      this.heathArt?.tracks.mark(race.racers,this.vehicles)
+    }
     if(split) {
       const finished=race.racers[1].finished
       this.vehicles[seat].root.visible=!bumper
@@ -1185,6 +1722,8 @@ export class Stage {
       const launch=this.grid?.vapour(race)
       this.vapour!.update(dt,launch??race,this.grid?.outlets??this.vehicles,this.p.motion)
       const emitters=split ? split.emitters(nearby,this.vehicles[1]) : nearby
+      // A film cut to another place leaves the dust where it was.
+      if(director?.moved) this.spray!.reset()
       // The interpolated view carries no surface; the live races name it.
       this.spray!.update(dt,race,this.p.motion,this.vehicles,emitters,live?.impactKind,
         live ? split?.second.impactKind : undefined,split?.second.drifting)
@@ -1194,22 +1733,32 @@ export class Stage {
     // the first two racers against the vehicles).
     let hidden=0
     for(let i=0;i<race.racers.length&&i<31;i++) if(!this.vehicles[seat&&i<2?1-i:i]?.root.visible) hidden|=1<<i
-    this.stunts?.update(elapsed,race,this.p.motion,bumper,this.ghost?.distance,this.ghost?.lateral,hidden)
+    if(!seat) this.heathArt?.update(live?.rough,race.time,elapsed,race,this.vehicles,split ? 2 : 1)
+    if(!seat) this.story?.update(elapsed,race,this.vehicles,split ? 2 : 1)
+    this.stunts?.update(elapsed,race,this.p.motion,inside,this.ghost?.distance,this.ghost?.lateral,hidden)
+    if(!seat) this.trickSigns?.update(elapsed,race,split?.second,this.p.motion)
     this.spindrift?.update(sceneDistance,elapsed,this.p.motion,player.speed)
+    this.drift?.update(elapsed)
+    this.lying?.update(elapsed)
     if(live) this.trainingArt?.update(live,this.p.motion)
     if(this.powers) {
-      // One picture, two audiences: a comic word shows unless both seats mute it.
-      this.powers.blasts.merged=pair
-      if(live)this.powers.update(live,race,this.p.motion,prime,bumper)
+      if(live && !director?.bare){
+        this.powers.update(live,race,this.p.motion,prime,inside)
+        if(!seat && this.valley && this.beams[0].parent)raceGlows(live,this.vehicles)
+      }
       else this.powers.root.visible=false
     }
     const {forward:f,right,position} = driver
     const here = this.here.copy(position).addScaledVector(right,player.lateral)
+    // Half way to a car that is still on its way back.
+    if(this.quick && !director && !prime && replay===undefined) here.addScaledVector(this.quick.astray(seat,this.strayed),.55)
     // Follow the car's height through the vault, without pitching the chase
     // lens into the sky. On the ring the horizon stays fixed to the valley.
     if (loop) here.copy(this.vehicles[seat].root.position)
-    else here.y+=lift
-    const field=track.openSides && !ride.spec && followOpenGround(track,player,here,f)
+    else if(ride.spec) here.y+=lift
+    const heath=(this.heathLenses ??= [new HeathLens(),new HeathLens()])[seat]
+    const field=track.openSides && !ride.spec && (heath.follow(dt,track,player,here,f) || followOpenGround(track,player,here,f))
+    if(!loop && !ride.spec) here.y+=lift
     const look = track.at(player.distance+14,this.ahead)
     // The ghost overlaps the player at the start, so the normal proximity
     // fade hides it. Warm its buffers in the scissored frame before the retry.
@@ -1218,14 +1767,14 @@ export class Stage {
       this.ghost.root.quaternion.copy(this.vehicles[0].root.quaternion)
       this.ghost.root.visible=true
     }
-    aimHeadlights(this.beams,this.vehicles[seat])
+    aimHeadlights(this.beams,this.vehicles[seat],this.mainBeams?.[seat].update(dt,track,player,race.racers),nearby,this.mainBeams?.[seat].road)
     const motion = this.p.motion?1:0
     const wide = this.p.camera===1
     const chase=seat ? split!.chase : this.chase
-    chase.update(race,driver,look,dt,!!motion,tractor,wide,bumper)
+    chase.update(race,driver,look,dt,!!motion,tractor,wide,inside)
     const rig = chaseRig(player.car,wide)
     const follow = rig.follow
-    const intro = bumper ? 0 : motion*T.MathUtils.smootherstep(race.introCountdown ?? race.countdown,.4,3)
+    const intro = inside ? 0 : motion*T.MathUtils.smootherstep(race.introCountdown ?? race.countdown,.4,3)
     // Keep the lens half a metre behind the nose at contact. The normal
     // car mount would put it inside the vehicle ahead of the motorcycle.
     const circuitBumper = bumper && !isDescent(track)
@@ -1237,7 +1786,11 @@ export class Stage {
     // contact the wagon stays in the lower frame with the road above it.
     const height = bumper ? (rider ? 1.70 : 1.2) : rig.height+chase.height
     cam.fov = (bumper?68:59) + chase.zoom + Math.max(0,1.27-cam.aspect)*19
-    if(isDescent(track)) {
+    if(cabin) {
+      cabin.update(dt,this.cabinNote(race,live,driver,!!motion,this.attitudes?.[seat]))
+      cabin.place(cam,!!motion)
+      cam.fov+=chase.zoom*.6
+    } else if(isDescent(track)) {
       this.descentCamera.follow(cam,track,player,driver,look,here,back,height,0,intro,chase.side)
     } else {
       cam.position.copy(here).addScaledVector(f,-back).addScaledVector(right,bumper?0:chase.side-.52*player.yaw)
@@ -1250,18 +1803,34 @@ export class Stage {
       target.addScaledVector(right,T.MathUtils.clamp(bend*.42,-2.2,2.2)+player.yaw*(bumper?5:2))
       // The set-piece director places eye and target; trauma moves the lens after.
       // Refilled in place: no allocation per frame or per seat.
-      const lens=this.lens ??= makeLens()
+      const lens=this.lens ??= {...makeLens(),tilts:true}
+      const craned=!inside && !loop && replay===undefined && motion>0
+      if(craned) {
+        const rig=(this.rigs ??= [new ChaseRig(),new ChaseRig()])[seat]
+        const spot=standing.copy(here).setY(here.y-lift)
+        const farther=track.at(player.distance+ChaseRig.reach(player.speed),this.farther ??= makeTrackFrame())
+        rig.place(dt,{r:player,track,here:driver,far:farther,attitude:this.attitudes![seat],boost:player.boost||!!race.itemBoost,perfect:(live?.perfect ?? 0)>0,lift,
+          impact:race.impact,impactSide:live?.impactSide ?? 0,aspect:cam.aspect,wide,running:race.countdown<=0,
+          carry:live?.items?.player?.held ? 1 : 0,heath:heath.share},spot,cam.position,target,this.shot ??= {fov:59,roll:0})
+        cam.position.addScaledVector(f,.75*intro).addScaledVector(right,-1.36*intro)
+        cam.position.y-=.3*intro
+        cam.fov=this.shot.fov
+      }
       lens.here=here; lens.eye=cam.position; lens.target=target; lens.forward=f; lens.right=right
-      lens.lift=lift; lens.pitch=pitch; lens.raise=0; lens.bumper=bumper; lens.rider=rider; lens.reach=reach
-      lens.split=!!split; lens.motion=!!motion
+      lens.lift=craned ? 0 : lift; lens.pitch=pitch; lens.raise=0; lens.bumper=bumper; lens.rider=rider; lens.reach=reach
+      lens.split=!!split; lens.motion=!!motion; lens.lateral=player.lateral; lens.rise=trickRise(player.trick,player.distance)
       cam.fov+=directCamera(track,player.distance,ride,lens)
+      if(replay===undefined && motion) cam.fov+=(this.hitLenses ??= [new HitLens(),new HitLens()])[seat].place(prime ? 9 : dt,prime ? undefined : player.reaction,player.react ?? 0,
+        this.vehicles[seat].root,here.y,cam.position,target,f,right,inside,player.small)
       if(field) clearOpenEye(track,cam.position)
+      cam.up.copy(lens.above)
       cam.lookAt(target)
+      cam.up.set(0,1,0)
       // Together and apart: ease towards the shared camera before the roll,
       // and roll only as much as the view is this seat's own.
       if(blend<1 && replay===undefined) split!.blend(cam,target)
     }
-    cam.rotateZ(chase.bank*blend)
+    if(!cabin) cam.rotateZ((!inside && !loop && replay===undefined && motion>0 && !isDescent(track) ? this.shot?.roll ?? 0 : chase.bank)*blend)
     if(replay!==undefined && !loop) {
       // Track from the inside of the straight to avoid intersecting the fence.
       const amount = T.MathUtils.smootherstep(replay,0,1)
@@ -1304,26 +1873,38 @@ export class Stage {
       if(contact) impacts.emit({kind:'crash',intensity:contact,cause:live?.impactKind ?? 'car',seat,audio:false,
         x:at.x,y:at.y,z:at.z})
       // A surface piece's lift is no airtime: it thumps on its cues instead.
-      const landing=Math.max(feel.landing.step(loop ? 0 : landingLift(ride.spec,lift),dt),
+      // The heath says itself when a car comes down, and how much of a leap ends there.
+      const wild=heath.landing(live?.rough?.seats[seat])
+      const landing=Math.max(wild,feel.landing.step(loop ? 0 : landingLift(ride.spec,lift),dt),
         this.stunts ? feel.thumps.step(track,player.distance,player.speed,dt,race.time) : 0)
-      if(landing) impacts.emit({kind:'landing',intensity:landing,cause:'landing',seat,audio:false,
-        x:at.x,y:at.y,z:at.z})
+      if(landing) { cabin?.jolt(landing); this.rigs?.[seat].land(landing) }
+      if(landing) impacts.emit({kind:'landing',intensity:landing,cause:'landing',seat,audio:!!wild,
+        punch:wild ? 3*live!.rough!.seats[seat].burst : 0,x:at.x,y:at.y,z:at.z})
     }
-    const shaking=!!motion && !prime && replay===undefined
+    const shaking=!!motion && !prime && replay===undefined && !director
     seatTrauma.rumble=lift>.05 ? 0 : T.MathUtils.smoothstep(player.speed,12,45)*(track.id==='airport' ? .25 : 1)
     seatTrauma.update(dt,shaking)
     // A merged picture shakes with the harder-hit seat, gently: neither is thrown about by the other's hit.
     const trauma=pair && own.trauma>seatTrauma.trauma ? own : seatTrauma
     cam.fov+=trauma.fov
     // Rings and glides keep a level horizon. The bumper lens sits close to the nose.
-    trauma.apply(cam,ride.level ? 0 : 1,(loop ? .5 : bumper ? .4 : 1)*(split?.live ? splitTune.shake+(1-splitTune.shake)*blend : 1))
+    trauma.apply(cam,ride.level ? 0 : 1,(cabin ? .32 : loop ? .5 : bumper ? .4 : 1)*(split?.live ? splitTune.shake+(1-splitTune.shake)*blend : 1))
+    if(director) {
+      director.aim(cam,dt)
+      // The cars nearest this lens are the ones drawn in full.
+      const close=this.grid?.follow(this.vehicles,cam.position) ?? this.vehicles
+      this.roadLights?.update(close)
+      this.reflected?.updatePack(close)
+    }
     cam.updateProjectionMatrix()
+    if(!seat && mode!=='pair') this.show?.update(elapsed,cam,race,this.vehicles,this.canvas.domElement.height,this.p.motion)
     // Streaks follow speed and the settled boost, never in a replay or a
     // shader warm-up. Each lens advances its own phase at its driver's level.
-    let streak=replay===undefined && !prime ? Math.max(chase.boost,T.MathUtils.smoothstep(player.speed,40,60)) : 0
+    let streak=replay===undefined && !prime && !cabin && !director ? Math.max(chase.boost,T.MathUtils.smoothstep(player.speed,40,60)) : 0
     if(split) split.streaks[seat]=streak
     // One picture shows the streaks once, a little softer than the faster seat's.
     if(pair) streak=splitTune.streaks*Math.max(split!.streaks[0],streak)
+    if(this.streaks instanceof WetAir) this.streaks.behindGlass=!!cabin
     this.streaks?.update(cam,streak,dt,!!motion,prime,seat,split?.clipFrame(seat))
     if(!seat) {
       const {x,y,z,w}=cam.quaternion
@@ -1332,29 +1913,29 @@ export class Stage {
     }
     this.starLift?.update(cam,player.distance,prime ? undefined : live?.starLift,this.p.motion)
     this.driftKite?.update(cam,player.distance,prime ? undefined : live?.driftKite,this.p.motion)
-    this.tern?.update(player.distance,race.time,prime ? undefined : live?.tern,this.p.motion)
     // Place the collected pins once the chase lens has settled for this
     // frame. Never consume pins in a shader warm-up or a replay.
     let flightNote=0
     const flight=seat ? split!.flight : this.flight
     const otherFlight=seat ? this.flight : split?.flight
-    // A merged picture keeps both tallies, each to its own side.
     if(otherFlight && !pair)otherFlight.root.visible=false
-    if(flight) flight.shift=pair || mode==='quiet' ? (seat ? 1 : -1) : 0
     if(flight) {
       if(!live || prime) flight.root.visible=false
-      else if(flight.update(race,this.p.motion,bumper) && dt>0) flightNote=flight.chain.count
+      else if(flight.update(race,this.p.motion,inside) && dt>0) flightNote=flight.chain.count
     }
     const shadowWindow=Shadows.raceWindow(activeGraphics().shader)
     // A merged picture centres the window on the pair, so both cars keep their shadows.
     const centre=pair ? (this.pairCentre ??= new T.Vector3()).copy(this.vehicles[0].root.position).add(this.vehicles[1].root.position).multiplyScalar(.5) : here
-    this.shadows!.follow(centre.addScaledVector(f,shadowWindow.ahead),shadowWindow.radius,shadowWindow.normalBias)
+    if(director) this.shadows!.follow(director.focus,Math.max(26,director.reach),shadowWindow.normalBias)
+    else this.shadows!.follow(centre.addScaledVector(f,shadowWindow.ahead),shadowWindow.radius,shadowWindow.normalBias)
+    if(!seat && dt>0 && replay===undefined && !prime) auroraRace([this.liveRace,split?.second],split ? split.lifts : [lift],dt)
     this.sky!.update(elapsed,cam,this.p.motion)
+    if(!seat) this.reflected?.follow()
     if(this.rain) {
       this.rainTime=time-race.countdown
       this.rain.update(cam,nearby,this.rainTime,player.speed,this.p.motion,this.p.quality==='performance')
     }
-    if(!prime && !bumper && replay===undefined && mode!=='quiet') {
+    if(!prime && !inside && !director && replay===undefined && mode!=='quiet') {
       const focus=this.vehicles[seat].root.position, partner=pair ? this.vehicles[1-seat].root.position : undefined
       for(let i=0;i<this.vehicles.length;i++){
         // Never hide a player's car while the two views share or blend.
@@ -1363,46 +1944,105 @@ export class Stage {
         const model=race.racers[seat && i===0 ? 1 : i].car
         const tall=hasTallCab(model)||model.id==='rover'
         if(root.visible && (blocksDriver(cam.position,focus,root.position,tall) || (partner && blocksDriver(cam.position,partner,root.position,tall)))) {
-          root.visible=false
-          this.obstructing.push(root)
+          for(const part of [root,this.powers?.carriedBy?.(root)]) if(part) {
+            part.visible=false
+            this.obstructing.push(part)
+          }
         }
       }
     }
-    let expose:Expose|undefined
-    if(!split && replay===undefined && motion && this.p.quality!=='performance' &&
-        (!this.shutterLimited || this.p.quality==='high') && (prime || chase.exposure>0)) {
-      const shutter=this.shutter ??= new Shutter()
-      // The 24 m strip continues well into the lens's peripheral blur.
-      // Shorten the exposure there and ease it back over the apron.
-      const runway=track.id==='airport' && activeGraphics().shader==='high' && !this.rain && !this.p.winter
-        ?runwayBlend(track,player.distance%track.length):0
-      expose=target=>shutter.draw(this.canvas,cam,driver,this.vehicles[0].root.position,player.speed,
-        player.sideSpeed,chase.exposure*(1-.68*runway),bumper,tractor,prime,target)
-    }
+    // The owner's word, 24 December 2026: no smear. Driving, replays and the end
+    // of a race are sharp in every frame. Only the photo mode opens its shutter.
+    const seconds=0
     try {
+      cabin?.shine(this.canvas,this.scene)
       if(mode==='quiet') {
         // Seat one's set-up ran; the merged picture is seat two's to draw.
         // The blast kit sorts seat one's next split frame from this lens.
         cam.updateMatrixWorld()
         this.powers?.blasts.lens(0,cam)
-      } else if(split) {
-        // The normal resolve and shutter own the full drawing buffer.
-        // Render directly so neither pass reads or clears its neighbour.
+      } else if(split && !prime) {
+        // drawSplit finishes both pictures together, once the second is drawn.
         this.grid?.glow?.update(cam)
         split.aim(cam,seat)
-        try {
-          this.canvas.render(this.scene,cam)
-        } finally {
-          split.release(cam)
+        const [x,y,w,h]=split.boxes[seat]
+        this.meadow?.prepare(this.canvas,cam,seat,h)
+        this.lightRoad(cam,seat)
+        this.spray?.air?.step(this.canvas,cam,seat)
+        stepSea(this.canvas,cam,this.world,seat)
+        this.surroundings?.[seat]?.show()
+        this.canvas.render(this.scene,cam)
+        this.eyes!.push({camera:cam,x,y,w,h,seat,moving:this.lensMotion!.measure(seat,cam,dt,seconds,this.vehicles)})
+      } else {
+        if(!prime && cabin) {
+          const mirror=()=>cabin.reflect(this.canvas,this.scene,this.vehicles[seat].root)
+          if(this.meadow) this.meadow.without(mirror)
+          else mirror()
         }
-      } else this.renderView(expose)
+        this.renderView(dt,seconds,prime)
+      }
     } finally {
       // Restore photo mode, replays and the starting grid even on GPU loss.
       for(const root of this.obstructing)root.visible=true
       this.obstructing.length=0
+      cabin?.rise()
     }
-    if(!split && replay===undefined) this.adaptToLoad(dt)
     return flightNote
+  }
+
+  // What the cabin shows and feels this frame. Refilled in place.
+  private cabinNote(race:SceneState,live:Race|undefined,driver:TrackFrame,motion:boolean,stand?:Attitude) {
+    const {player,track}=race
+    const ahead=track.at(player.distance+T.MathUtils.clamp(player.speed*1.05,9,52),this.cabinAhead ??= makeTrackFrame())
+    const note=this.cabinFrame ??= {player,track,bend:0,motion,slide:0,slip:0,wet:0,time:0,dots:[],
+      reading:quietReading()}
+    note.player=player
+    note.track=track
+    note.motion=motion
+    note.bend=Math.asin(T.MathUtils.clamp(driver.forward.z*ahead.forward.x-driver.forward.x*ahead.forward.z,-1,1))*-1
+    note.load=stand?.load
+    note.slide=stand?.slide ?? 0
+    note.slip=player.yaw+(stand?.yaw ?? 0)
+    note.song=this.playing?.()
+    note.wet=this.rain ? this.shower : 0
+    note.time=race.time
+    const r=note.reading
+    r.speed=player.speed
+    r.gear=race.countdown>0 ? 0 : live?.gear ?? 1
+    r.rpm=live?.rpm ?? player.rpm ?? 900
+    r.nitro=live?.nitro ?? 1
+    r.boost=player.boost
+    r.brake=player.brake
+    r.time=race.time
+    r.night=this.cabinNight
+    r.place=1
+    r.field=race.racers.length
+    r.drift=live?.driftCharge ?? 0
+    r.tier=live?.miniTurbo ? live.miniTurboTier : live?.driftTier ?? 0
+    r.push=live?.miniTurbo ? Math.min(1,live.miniTurbo/1.2) : 0
+    r.sliding=r.drift>0
+    r.lap=live?.lap ?? 1
+    r.laps=track.laps
+    r.bend=note.bend
+    r.wet=!!this.rain
+    r.cold=this.cabinCold
+    const own=live?.items.player
+    r.danger=!!own && own.warning>0
+    r.safe=!!own && own.shield>0
+    r.pockets.rolling=own?.rolling ?? 0
+    r.pockets.kinds.length=0
+    if(own) for(const pocket of own.rack) r.pockets.kinds.push(pocket.kind)
+    race.racers.forEach((racer,i)=>{
+      const dot=note.dots[i] ??= {distance:0,lateral:0,self:false,gone:false}
+      dot.paint=racer.car.paint
+      dot.distance=racer.distance
+      dot.lateral=racer.lateral
+      dot.self=racer===player
+      dot.gone=racer.finished!==null && racer!==player
+      if(racer!==player && racer.distance>player.distance) r.place++
+    })
+    note.dots.length=race.racers.length
+    return note
   }
 
   private hear(e:Readonly<Impact>) {
@@ -1412,6 +2052,8 @@ export class Stage {
     this.split?.trauma.hear(e,1,this.split.camera.position)
   }
 
+  // Before a frame is drawn, never after: a new size empties the canvas, and
+  // the player would see one frame of nothing (Low and Medium).
   private adaptToLoad(dt:number) {
     if(!this.adaptive?.sample(dt,menuRefresh.hz)) return
     this.ratio = this.desiredRatio*this.adaptive.scale

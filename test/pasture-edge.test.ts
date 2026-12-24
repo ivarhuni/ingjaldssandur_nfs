@@ -6,10 +6,12 @@ import { activateGraphics } from '../src/graphics'
 import { makeScenery } from '../src/scenery'
 import { applySeason } from '../src/season'
 import { terrainFor } from '../src/terrain-height'
+import { withOpenSides } from '../src/open-track'
 import { racingTracks } from '../src/tracks'
 
 const banks = 'Pasture · field banks'
-const course = (id: string) => racingTracks.find(track => track.id === id)!
+// The closed road: where the heath is open its own mounds stand instead of the folds.
+const course = (id: string) => withOpenSides(racingTracks.find(track => track.id === id)!, false)
 
 test('field banks follow model detail and share one opaque winter treatment', t => {
   t.after(() => activateGraphics({quality:'low'}))

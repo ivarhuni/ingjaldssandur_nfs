@@ -78,7 +78,7 @@ export function paintStrip(slot:'paint'|'accent', colors:readonly string[], curr
   return colors.map((color,i)=>`<button type="button" tabindex="-1" data-fit="${slot}"
     data-delta="${i-colors.indexOf(current)}" aria-pressed="${color===current}"
     aria-label="${paintName(color)}" title="${paintName(color)}">
-    <i style="--paint:${color}"></i></button>`).join('')
+    ${drop(color)}</button>`).join('')
 }
 
 export function isSlot(name:string): name is Slot {
@@ -153,75 +153,92 @@ export function partDetail(car:Car, t:Tune, slot:Slot) {
   const data = slot==='nitrous'? decimal((1/boost.drain).toFixed(1))+' s · '+
     (boost.thrust>10?tr('Strong','Öflugt'):boost.thrust<8?tr('Gentle','Milt'):tr('Balanced','Jafnt')) :
     slot==='tyres'? (t.tyres==='gravel'?tr('Loose shoulders','Lausar vegaxlir'):t.tyres==='slick'?tr('On the road','Á vegi'):tr('All-round','Alhliða')):
-    slot==='spoiler'?tr('Aero','Loftflæði'):tr('Style only','Útlit eingöngu')
+    slot==='spoiler'?tr('Aero','Loftflæði'):tr('Style only','Aðeins útlit')
   return '<div><b>'+partLabel(car,slot,id)+'</b><strong>'+data+'</strong></div><p>'+description+'</p>'
 }
 
-// Side elevations and wheel faces stay legible even at the minimum desktop size.
-function diagram(car:Car, t:Tune, slot:Slot, id:string) {
-  const svg=(drawing:string)=>'<svg aria-hidden="true" viewBox="0 0 64 40" fill="currentColor">'+drawing+'</svg>'
-  if(slot==='cab') {
-    const frame='M12 29L18 9h29l3 20H12Z'
-    return svg('<path d="M10 4h42l3 5H9zM11 30h41v6H11z"/>'+
-      '<path d="'+frame+'M33 9v20" fill="none" stroke="currentColor" stroke-width="3"/>'+
-      (id==='glazed'?'<path d="'+frame+'" opacity=".35"/><path d="M18 23l9-10h3L19 26zm18 1 8-10v4l-7 9z"/>':''))
-  }
-  if(slot==='spoiler') {
-    const shapes: Record<string,string> = {
-      off:'M18 6l3-3 25 22-3 3z',
-      lip:'M34 29l17-7 4 1-4 6z',
-      blade:'M12 13L55 7l3 6-22 2-3 13h-4l2-12-19 1z',
-      gt:'M6 7L54 1l4 4-27 5-3 3 29-4 2 4-27 4 6 11h-6l-9-14 3-4-19 1z'
-    }
-    return svg('<path opacity=".6" d="M4 33l19-7h28l5 7H4Z"/><path d="'+shapes[id]+'"/>')
-  }
-  if(slot==='nitrous') {
-    const tank=(x:number,w:number)=>'<g transform="translate('+x+' 0)"><path d="M-4 3h8v3H2v3h-4V6h-2Z"/>'+
-      '<rect x="'+(-w/2)+'" width="'+w+'" y="8" height="29" rx="5"/><path fill="#0a182a" d="M1 13l-6 10h4l-1 8 7-11H1Z"/></g>'
-    return svg(id==='twin'?tank(22,15)+tank(42,15):tank(32,id==='shot'?23:17)+
-      (id==='drift'?'<path d="M48 16l6 5-6 5v-3l2-2-2-2zm6 0 6 5-6 5v-3l2-2-2-2z"/>':''))
-  }
-  if(slot==='tyres') {
-    const rows=Array.from({length:5},(_,i)=>'<path transform="translate(0 '+i*6+')" d="M21 4l11 4 11-4" stroke="#0a182a" stroke-width="2" fill="none"/>').join('')
-    return svg('<rect x="20" y="3" width="24" height="34" rx="6"/>'+(id==='gravel'||(id==='standard'&&isTractor(car))?rows:
-      id==='slick'?'':'<path stroke="#0a182a" stroke-width="2" d="M26 3v34m6-34v34m6-34v34"/>'))
-  }
-  const rim=roadRim(car.id,slot==='rim'?id as Tune['rim']:t.rim,slot==='finish'?id as Tune['finish']:t.finish)
-  const count=rim?.count ?? (id==='mesh'?10:id==='rally'?8:4)
-  const shape=rim?.style==='fork'?'M-2 0v-9l-4-7h3l3 5 3-5h3l-4 7v9Z':
-    rim?.style==='turbine'?'M-1 -2Q-7 -12 5 -16L12 -11Q-1 -12 2 -2Z':
-    rim?.style==='pair'?'M-4 0v-16h2V0H2v-16h2V0Z':
-    rim?.style==='blade'||rim?.style==='sweep'?'M-2 0Q-4-10 3-16h4Q0-9 2 0Z':
-    count>9?'M-1 0l-1-16h2L1 0Z':'M-3 0l-1-16h8L3 0Z'
-  const spokes=Array.from({length:count},(_,i)=>'<path transform="rotate('+360*i/count+')" d="'+shape+'"/>').join('')
-  const face=rim?.face ?? (id==='bronze'?0xc58042:id==='graphite'?0x303845:0xe7eff5)
-  const colour='#'+face.toString(16).padStart(6,'0')
-  if(slot==='finish') return svg('<circle cx="29" cy="21" r="16" stroke="currentColor" stroke-width="2" fill="'+colour+'"/>'+
-    '<path d="M14 20L28 6a15 15 0 0 1 9 2L16 29a15 15 0 0 1-2-9M20 33l21-21 2 3-20 20z" fill="#fff" opacity=".46"/>'+
-    '<path d="M46 0l3 9 10 3-10 3-3 9-3-9-10-3 10-3z" fill="white" stroke="#0a182a" stroke-width="1.5"/>')
-  return svg('<g transform="translate(32 20)"><circle r="17" stroke="currentColor" stroke-width="2" fill="#0a182a"/>'+
-    '<g fill="'+colour+'" stroke="currentColor" stroke-width=".42">'+spokes+'</g><circle r="4"/><circle r="2" fill="#0a182a"/></g>')
+// Every shelf shows the thing itself, photographed from the game's own models
+// (scripts/garage-parts). Nobody has to read to know what a tile does.
+const shelf=(name:string)=>new URL(`./art/garage/${name}.webp`,import.meta.url).href
+const photo=(name:string)=>'<img src="'+shelf(name)+'" alt="" draggable="false" decoding="sync">'
+
+// The bottles sit behind the seats, so they are drawn instead.
+function bottles(id:string) {
+  const bottle=(x:number,w:number)=>'<g transform="translate('+x+' 0)"><rect x="-3.5" y="7" width="7" height="6" rx="1.5" fill="#d9dee3"/>'+
+    '<path d="M-7 5h14" stroke="#e9eef2" stroke-width="3" stroke-linecap="round"/>'+
+    '<rect x="'+(-w/2)+'" y="12" width="'+w+'" height="42" rx="'+Math.min(8,w/2)+'" fill="url(#nitro)" stroke="#071320" stroke-width="1.6"/>'+
+    '<rect x="'+(-w/2)+'" y="25" width="'+w+'" height="17" fill="#f3f6f8"/><path d="M1.6 26-5 35.4h4.3L-1.6 41 5 31.8H.8L3 26Z" fill="#e4431f"/>'+
+    '<rect x="'+(-w/2+2)+'" y="16" width="2.4" height="33" rx="1.2" fill="#fff" opacity=".5"/></g>'
+  const drawn=id==='twin'?bottle(22,17)+bottle(43,17):id==='shot'?bottle(32,28):
+    id==='drift'?bottle(23,18)+'<path d="M40 46c12 0 15-9 11-20" fill="none" stroke="#5de8ee" stroke-width="4.4" stroke-linecap="round"/><path d="M44 28l5-10 8 8z" fill="#5de8ee"/>':bottle(32,19)
+  return '<svg aria-hidden="true" viewBox="0 0 64 60"><defs><linearGradient id="nitro"><stop stop-color="#1b5c9c"/><stop offset=".35" stop-color="#3f97de"/><stop offset="1" stop-color="#0f3a68"/></linearGradient></defs>'+drawn+'</svg>'
 }
+const kind=(car:Car)=>isTractor(car)?'tractor':car.id==='motorbike'?'bike':'road'
+/** The picture of one choice for this vehicle. */
+export function picture(car:Car, slot:Slot, id:string) {
+  if(slot==='nitrous') return bottles(id)
+  // Every road car was born with another wheel.
+  const own=slot==='rim' && id==='stock' && kind(car)==='road' ? roadRim(car.id)?.style ?? id : id
+  return photo(kind(car)+'-'+slot+'-'+own)
+}
+const kits=['street','rally','turbo'] as const
+const kitNames:Record<Tune['kit'],Phrase>={street:['Street','Gata'],rally:['Rally','Rall'],turbo:['Turbo','Túrbó']}
+const setups:Record<Tune['kit'],Phrase>={street:['Balanced','Jafnvægi'],rally:['Extra grip','Meira grip'],turbo:['More power','Meira afl']}
+const drop=(color:string)=>'<i class="drop" style="--paint:'+color+'"></i>'
+
+const choice=(slot:string,delta:number,name:string,pressed:boolean,art:string,look='')=>'<button type="button" tabindex="-1" class="'+look+'" data-fit="'+slot+'" data-delta="'+delta+
+  '" aria-label="'+name+'" aria-pressed="'+pressed+'">'+art+'<span>'+name+'</span></button>'
+
+const laid=new WeakMap<Element,string>()
+/** Lays the choices of a row along the bottom. The same ones stay as they lie: somebody may have a finger on one. */
+export function layStrip(strip:Element, html:string) {
+  if(laid.get(strip)===html) return
+  laid.set(strip,html)
+  strip.innerHTML=html
+}
+/** A press on a picture wears it. Either way its row stays lit, also for the one that is worn already. False when it was no picture. */
+export function pressPicture(target:Element, wear:(slot:string,delta:number)=>void, light:(slot:string)=>void) {
+  const {fit,delta}=target.closest<HTMLElement>('[data-fit]')?.dataset ?? {}
+  if(!fit) return false
+  if(Number(delta)) wear(fit,Number(delta))
+  else light(fit)
+  return true
+}
+
+/** The seven vehicles round the one on the table. */
+export function carStrip(cars:readonly Car[], car:Car, tunes:Partial<Record<Car['id'],Tune>>) {
+  const at=cars.indexOf(car), n=cars.length
+  return [-3,-2,-1,0,1,2,3].map(d=>{
+    const other=cars[(at+d+n)%n]
+    return choice('car',d,other.model,!d,photo('car-'+other.id+'-'+(tunes[other.id]?.kit??'street')),'wide far-'+Math.abs(d))
+  }).join('')
+}
+export const kitStrip=(car:Car, t:Tune)=>kits.map((kit,i)=>choice('kit',i-kits.indexOf(t.kit),label(kitNames[kit]),kit===t.kit,photo('car-'+car.id+'-'+kit),'wide')).join('')
+export const neonStrip=(t:Tune)=>[false,true].map(on=>choice('neon',Number(on!==!!t.neon),on?tr('On','Á'):tr('Off','Af'),on===!!t.neon,photo('neon-'+on),'wide')).join('')
 
 export function partStrip(car:Car, t:Tune, slot:Slot) {
-  const current=partId(t,slot)
-  const choices=options(car,slot)
-  return choices.map((id,i)=>{
-    const name=partLabel(car,slot,id)
-    return '<button type="button" tabindex="-1" data-fit="'+slot+'" data-delta="'+(i-choices.indexOf(current))+
-      '" aria-label="'+name+'" aria-pressed="'+(current===id)+'">'+diagram(car,t,slot,id)+'<span>'+name+'</span></button>'
-  }).join('')
+  const current=partId(t,slot), choices=options(car,slot)
+  return choices.map((id,i)=>choice(slot,i-choices.indexOf(current),partLabel(car,slot,id),current===id,picture(car,slot,id))).join('')
 }
 
-// The right bank is always mounted. The drawing shows the actual part, so
-// changing tyres or the cab is visible even before a child can read the label.
-export function partRail(car:Car, t:Tune, previous:string, next:string) {
-  return slots.filter(slot=>slot!=='cab'||isTractor(car)).map(slot=>{
-    const id=partId(t,slot), name=partLabel(car,slot,id)
-    return `<button type="button" class="garage-part" data-act="${slot}" data-cycle="true"
-      aria-label="${slotNames[slot]} · ${name}">
-      <i data-delta="-1">${previous}</i>${diagram(car,t,slot,id)}
-      <span><small>${slotNames[slot]}</small> <strong>${name}</strong></span>
-      <i data-delta="1">${next}</i></button>`
-  }).join('')
+// One picture a row, down the left side: what the vehicle wears now. The row
+// in focus opens and says its name, and its choices lie along the bottom.
+const tile=(act:string,name:string,value:string,art:string,look:string)=>`<button type="button" class="garage-tile ${look}" data-act="${act}" data-cycle="true"
+  aria-label="${name} · ${value}"><b class="tile-art">${art}</b><span><small>${name}</small> <strong>${value}</strong></span></button>`
+
+export function bodyRail(car:Car, t:Tune) {
+  return tile('kit',tr('Setup','Stilling'),label(kitNames[t.kit]),photo('car-'+car.id+'-'+t.kit),'setup')+
+    // Every Massey is red.
+    (isTractor(car)?'':tile('paint',tr('Paint','Litur'),paintName(t.paint),drop(t.paint),'dye'))+
+    tile('accent',tr('Livery','Skreyting'),paintName(t.accent),drop(t.accent)+drop(t.paint),'dye two')+
+    tile('neon',tr('Underglow','Undirlýsing'),t.neon?tr('On','Á'):tr('Off','Af'),photo('neon-'+!!t.neon),'glow')
+}
+export function partRail(car:Car, t:Tune) {
+  return slots.filter(slot=>slot!=='cab'||isTractor(car)).map(slot=>
+    tile(slot,slotNames[slot],partLabel(car,slot,partId(t,slot)),picture(car,slot,partId(t,slot)),'garage-part')).join('')
+}
+
+/** One line for whoever reads: what the chosen row does. */
+export function rowDetail(car:Car, t:Tune, name:string) {
+  return isSlot(name)?partDetail(car,t,name):name==='kit'?'<div><strong>'+label(setups[t.kit])+'</strong></div>':''
 }

@@ -19,9 +19,9 @@ The racing lines, widths, surfaces, bank crossings and temporary festival equipm
 
 ### Drive off track
 
-Turn on **Út fyrir braut / Drive off track** in a local solo or split-screen race. Try Ástún first. After 2.43 km, steer left across the grass. You can sweep more than 40 m past the usual edge, then tuck back in by the amber diamonds. On Háls the opening lasts longer but stays much narrower. The track map’s lap inset shows the open stretches in cyan with amber tips.
+The heath is open in every circuit race, with no switch, and records count as usual. Try Ástún first. After 2.43 km, steer left across the grass. You can sweep more than 40 m past the usual edge, then tuck back in further on.
 
-Look for the cyan diamonds before each stretch. Once a lap there is a pair of question marks in the grass. Reach it with two empty pockets for two prizes. Distances start at the timing line on each lap. The examples below give at least 8 m of extra room on the indicated side. The last two columns give the widest opening anywhere on the lap, measured from the usual driving limit and rounded to the nearest metre.
+Distances start at the timing line on each lap. The examples below give at least 8 m of extra room on the indicated side. The last two columns give the widest stretch of mown field anywhere on the lap, measured from the usual driving limit and rounded to the nearest metre.
 
 | Circuit | Stretch to try | Side | Twin pickup | Extra room left | Extra room right |
 | --- | ---: | --- | --- | ---: | ---: |
@@ -44,6 +44,8 @@ Every lap has [two forks](../src/race-stunts.ts). Steer before the divider. The 
 On **Brekka**, take the ramp at 417 m. Keep right for the first fork’s boost at 656 m or go left for a prize. The loop begins at 996 m. Drive through the shallow water at 1,372 m and cross Áin on the 624 bridge at 1,657 m. After the second ramp, the boost is on the left at 2,655 m. Look for the green roof on the way back to the line.
 
 Every course has two ramps and one or two shallow water sections. The ramps launch the car automatically. Drive through a vertical loop at **Flugvöllur** (416 m), **Brekka** (996 m), **Álfadalur** (1,264 m) or **Hraun** (1,542 m). Keep steering for the exit as the camera moves to the side. The water sections are temporary festival features, separate from the crossings of Áin.
+
+At the striped posts, take the ford at a slight angle. Listen for the first tyre to hit the water, then watch for two trails of foam behind the car. To see the droplets clear the far bank, pause a solo race as the front wheels reach the gravel and choose **Photo mode**. Both drivers can make a splash in split screen, even if one is a lap ahead.
 
 ### Flight badges
 

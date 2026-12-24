@@ -1,16 +1,17 @@
-// The other cars. The nearest five each have an engine of their own, placed and
-// bent by the pack processor in engine-core-worklet.js. All the others together
-// are one loop, so a full grid is never five cars and silence.
+// The other cars. The nearest three each have an engine of their own, placed and
+// bent by the pack processor in engine-core-worklet.js. The rest are not heard:
+// one's own engine leads, and nothing drones under it.
 import { isDescent } from './descent'
-import { EngineCore, packVoices } from './engine-core-worklet.js'
+import { packVoices } from './engine-core-worklet.js'
 import { engineSpecs, engineVoices, voiceOf, type EngineSpec, type EngineVoice } from './engine-specs'
 import { LoopVoice, nearness } from './engine-loops'
 import { gears, redline, type Race } from './race'
+import { packRpm, waitingRpm } from './show/pack-revs'
 import { clamp, smooth, type Studio } from './sound-studio'
 import type { Cover } from './hearing'
 import type { Car, Racer } from './types'
 
-const earshot = 140, crowdEarshot = 220
+const earshot = 140
 // A voice stays with its car until another is this much nearer.
 const loyalty = 12
 // Each voice hears from the game this often. The processor smooths the rest.
@@ -33,14 +34,16 @@ class Rival {
   gap = 0; side = 0; away = 0; hidden = 0
   speed = 0; pull = 0; gear = 1; cutUntil = 0; known = false
   rpm = 900; pedal = 0; boost = false
+  // Its revs while it waits for the lamps.
+  revs = 900
   // Another person drives it, and its revs come over the network.
   live = false
-  blipAt = 0; blip = 0
   seen = 0; score = 0; chosen = false
   slot?: Slot
   readonly voice: EngineVoice
   readonly top: number
-  constructor(car: PackSource['car']) {
+  // place: which car of the race it is. Its lot on the grid hangs on that.
+  constructor(car: PackSource['car'], readonly place = 0) {
     this.voice = voiceOf(car)
     this.top = car.topSpeed / 3.6
   }
@@ -51,36 +54,6 @@ class Slot {
   params?: Record<Field, AudioParam>
   loop?: LoopVoice
   constructor(readonly index: number) {}
-}
-
-const crowds = new WeakMap<BaseAudioContext, AudioBuffer>()
-/** Six cars working hard, far away. Baked once, while a race loads. */
-export function prepareCrowd(ctx: BaseAudioContext) {
-  const known = crowds.get(ctx)
-  if (known) return known
-  const rate = 16000, seconds = 2.5, size = rate * seconds, blend = 3200, warmup = 3200, part = 800
-  const buffer = ctx.createBuffer(2, size, rate), mono = new Float32Array(warmup + size + blend)
-  const dull = 1 - Math.exp(-2 * Math.PI * 1500 / rate)
-  for (const [i, voice] of (['volvo', 'legacy01', 'corolla', 'massey', 'lundi', 'cx30'] as const).entries()) {
-    const engine = new EngineCore(rate, engineSpecs[voice])
-    // Every engine rises and falls in its own time, and all meet at the join.
-    for (let at = 0; at < mono.length; at += part) {
-      const turn = 2 * Math.PI * (at - warmup) / size
-      engine.render(mono.subarray(at, at + part), undefined, 4500 + 900 * Math.sin(turn + i * 1.05) + 300 * Math.sin(2 * turn + i * 2.1), .9, 0, 0)
-    }
-    const pan = (.15 + .7 * i / 5) * Math.PI / 2
-    ;[Math.cos(pan), Math.sin(pan)].forEach((gain, c) => {
-      const out = buffer.getChannelData(c)
-      let low = 0
-      for (let k = -warmup; k < size; k++) {
-        const fresh = mono[k + warmup], mix = k >= 0 && k < blend ? k / blend : 1
-        low += dull * ((mix < 1 ? fresh * mix + mono[k + size + warmup] * (1 - mix) : fresh) - low)
-        if (k >= 0) out[k] += .4 * gain * low
-      }
-    })
-  }
-  crowds.set(ctx, buffer)
-  return buffer
 }
 
 export class RivalPack {
@@ -98,21 +71,12 @@ export class RivalPack {
   // All voices go through this. A cluster of cars is not five times as loud as one.
   private readonly level?: GainNode
   private nextLevel = 0
-  private crowd?: {source: AudioBufferSourceNode, gain: GainNode, pan: StereoPannerNode, level: number}
 
   // count: how many other cars there can be.
   constructor(private readonly s: Pick<Studio, 'ctx' | 'bus' | 'combustion'>, out: AudioNode, count: number) {
     if (count < 1) return
     this.level = s.bus(out)
     for (let i = 0; i < Math.min(count, packVoices); i++) this.slots.push(new Slot(i))
-    if (count > packVoices) {
-      const source = new AudioBufferSourceNode(s.ctx, {buffer: prepareCrowd(s.ctx), loop: true})
-      const pan = new StereoPannerNode(s.ctx), gain = s.bus(pan, 0)
-      pan.connect(out)
-      source.connect(gain)
-      source.start()
-      this.crowd = {source, gain, pan, level: 0}
-    }
     void s.combustion.then(ready => {
       if (this.stopped) return
       if (ready) this.startNode()
@@ -147,7 +111,7 @@ export class RivalPack {
       slot.fresh = true
     }
   }
-  /** The five voices in mono, for the sound of a room. Nothing without the audio thread. */
+  /** The voices in mono, for the sound of a room. Nothing without the audio thread. */
   connectSend(to: AudioNode) { this.node?.connect(to, 1) }
 
   // Along a track: metres of road, and metres across it.
@@ -167,9 +131,10 @@ export class RivalPack {
         if (Math.hypot(otherGap, otherSide) < Math.hypot(gap, side)) {gap = otherGap; side = otherSide}
       }
       const hidden = cover?.(other)
+      if (!this.known.has(other)) this.known.set(other, new Rival(other.car, race.racers.indexOf(other)))
       this.hear(other, other.car, gap, side, other.speed, other.rpm, other.brake, other.boost, hidden === 'room' ? 1 : hidden === 'hill' ? .9 : 0, t)
     }
-    if (race.countdown > 0) this.grid(3 - race.countdown, race.countdown, t)
+    if (race.countdown > 0) this.grid(race.countdown, t)
     this.place(t)
   }
 
@@ -221,26 +186,19 @@ export class RivalPack {
     this.heard[this.count++] = r
   }
 
-  // The grid wakes from the back to the front, idles, and cannot wait.
-  private grid(since: number, left: number, t: number) {
+  // The field on the grid is awake and cannot wait. src/show/pack-revs.ts says
+  // when each driver stabs at the pedal, for the exhaust one sees shake and spit
+  // and for the engine one hears: a stab for every lamp, then all of them at once.
+  private grid(left: number, t: number) {
     const {heard, count} = this
     for (let i = 0; i < count; i++) {
       const r = heard[i]
       if (r.live) continue
-      let behind = 0
-      for (let k = 0; k < count; k++) if (heard[k].gap < r.gap) behind++
-      const awake = since - 1.6 * behind / Math.max(1, count - 1)
+      const revs = left < 3 ? packRpm(left, t, r.place) : waitingRpm(t, r.place), push = clamp((revs - 900) / 5450)
       r.cutUntil = 0
-      if (awake < 0) { r.rpm = 0; r.pedal = 0; continue }
-      // The starter turns it, it catches and flares.
-      if (awake < .42) { r.rpm = 230 + 60 * Math.sin(awake * 46); r.cutUntil = Infinity; continue }
-      if (awake < .75) { r.rpm = 2500; r.pedal = .6; r.blipAt = t + .4 + Math.random(); continue }
-      if (left < .7) { r.pedal = .75; r.blip = 3600 + 400 * (behind % 5) }
-      else if (t > r.blipAt + .24) { r.blipAt = t + .3 + 1.6 * Math.random(); r.blip = 2600 + 2600 * Math.random() }
-      const on = left < .7 || t > r.blipAt
-      if (left >= .7) r.pedal = on ? .8 : 0
-      // hear() has already pulled the revs towards idle in this frame.
-      r.rpm += ((on ? r.blip : 900) - r.rpm) * (1 - Math.exp(-this.dt * 22))
+      r.pedal = push > .06 ? .3 + .7 * push : 0
+      // On its own scale: hear() pulls r.rpm towards idle in every frame.
+      r.rpm = r.revs += (revs - r.revs) * (1 - Math.exp(-this.dt * 34))
     }
   }
 
@@ -260,7 +218,7 @@ export class RivalPack {
       const r = slot.rival
       if (r && (r.seen !== this.frame || !r.chosen)) { r.slot = undefined; slot.rival = undefined; slot.fresh = true }
     }
-    let wake = 0, close = 0, power = 0, lean = 0, pace = 0, crowd = 0
+    let wake = 0, close = 0
     for (let i = 0; i < count; i++) {
       const r = heard[i]
       if (r.chosen && !r.slot) {
@@ -270,28 +228,12 @@ export class RivalPack {
       }
       if (r.gap > 6 && r.gap < 24 && Math.abs(r.side) < 1.6) wake = Math.max(wake, clamp((r.gap - 6) / 2) * clamp((24 - r.gap) / 6))
       if (r.chosen) close += nearness(r.away) ** 2
-      if (r.chosen || r.away > crowdEarshot || r.rpm < 900) continue
-      const near = (6 / Math.max(12, r.away)) ** 2
-      power += near
-      lean += near * r.side / (r.away + 1)
-      pace += r.speed / r.top
-      crowd++
     }
     this.wake += (wake - this.wake) * (1 - Math.exp(-this.dt / .2))
     for (const slot of slots) if (slot.fresh || t >= slot.next) this.write(slot, t)
     if (t < this.nextLevel) return
     this.nextLevel = t + .1
     smooth(this.level!.gain, Math.min(1, 1.35 / Math.sqrt(close || 1)), t, .12)
-    const c = this.crowd
-    if (c) {
-      const level = Math.sqrt(power)
-      if (level || c.level) smooth(c.gain.gain, level, t, .2)
-      if (level) {
-        smooth(c.pan.pan, Math.max(-.7, Math.min(.7, lean / power * 3)), t, .2)
-        smooth(c.source.playbackRate, .72 + .45 * Math.min(1, pace / crowd), t, .3)
-      }
-      c.level = level
-    }
   }
 
   private write(slot: Slot, t: number) {
@@ -339,6 +281,5 @@ export class RivalPack {
       this.node.parameters.get('on')!.cancelScheduledValues(0).setValueAtTime(-1, at)
     }
     for (const slot of this.slots) slot.loop?.stop(at)
-    this.crowd?.source.stop(at)
   }
 }

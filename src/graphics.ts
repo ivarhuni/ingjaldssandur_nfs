@@ -13,7 +13,7 @@ type Settings = Pick<Profile, 'quality' | 'graphics'>
 const defaults: Record<Tier, Graphics> = {
   low:    { msaa: 4, model: 'low',    shader: 'low',    particles: 'low',    filter: 4 },
   medium: { msaa: 4, model: 'medium', shader: 'medium', particles: 'medium', filter: 8 },
-  high:   { msaa: 8, model: 'high',   shader: 'high',   particles: 'high',   filter: 16 },
+  high:   { msaa: 4, model: 'high',   shader: 'high',   particles: 'high',   filter: 16 },
 }
 // The panel no longer offers Performance, but saved profiles keep it. It drew
 // straight to the screen with trilinear filtering, so retain that cost.

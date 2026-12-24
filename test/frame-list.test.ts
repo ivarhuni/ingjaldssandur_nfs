@@ -348,3 +348,35 @@ test('a reused valley has no remaining listeners from a previous race', () => {
   list.detach()
   assert.deepEqual(listeners(still), [0, 0])
 })
+
+test('a reflection reuses the shadow map without rebuilding car batches or changing the next lens', () => {
+  const scene = new T.Scene()
+  const light = sunOver(scene)
+  const camera = new T.PerspectiveCamera(60, 1, .1, 500)
+  const list = new FrameList(scene, [])
+  const original = scene.children
+  let followed = 0, draws = 0
+  list.cast({ batches: [], follow: () => { followed++ }, dispose() {} })
+  const map = { enabled: true, autoUpdate: false, needsUpdate: false,
+    render(_lights: T.Light[], _scene: T.Scene, _camera: T.Camera) { draws++ } }
+  const renderer = { shadowMap: map } as unknown as T.WebGLRenderer
+  shareFrameLists(renderer)
+  const render = () => {
+    scene.updateMatrixWorld()
+    ;(scene.onBeforeRender as unknown as Hook)(renderer, scene, camera)
+    map.render([light], scene, camera)
+    ;(scene.onAfterRender as unknown as Hook)(renderer, scene, camera)
+    assert.equal(scene.children, original)
+    return followed
+  }
+  assert.equal(render(), 0)
+  map.needsUpdate = true
+  assert.equal(render(), 1)
+  map.needsUpdate = false
+  map.autoUpdate = true
+  assert.equal(render(), 2)
+  map.enabled = false
+  assert.equal(render(), 2)
+  assert.equal(draws, 4)
+  list.detach()
+})

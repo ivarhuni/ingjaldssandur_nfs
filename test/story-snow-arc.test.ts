@@ -48,7 +48,8 @@ test('each snow jump can light the sky once by button, fresh lean or a swipe cro
 test('carried steering, a resting finger and unrelated swipes preserve every assisted flake',()=>{
   for(const hz of rates)for(const motion of [false,true]){
     const hold=ride(hz,motion,'hold')
-    assert.deepEqual(hold,[392,440,440,493.88,493.88,587.33,523.25,659.26,587.33,783.99])
+    // One and the same soft note a jump, at its landing.
+    assert.deepEqual(hold,Array(5).fill(587.33))
     for(const play of ['carried','still','away'] as const)assert.deepEqual(ride(hz,motion,play),hold)
   }
 })
@@ -59,12 +60,13 @@ test('midair bonus taps after the crest score once and never launch the next jum
     const page=new StoryPage('snowmobile',motion,n=>notes.push(n))
     const tick=(item=false)=>page.update(1/hz,{...idle,item})
     tick(true)
-    while(!notes.length)tick()
-    assert.deepEqual(notes,[392])
+    // Past the crest, and before the star is out of reach at .72 of the jump.
+    for(let i=0;i<.5*hz;i++)tick()
+    assert.deepEqual(notes,[])
     tick(true)
-    assert.deepEqual(notes,[392,gold])
+    assert.deepEqual(notes,[gold])
     for(let i=0;i<4*hz;i++)tick(i<.14*hz)
-    assert.deepEqual(notes,[392,gold,440])
+    assert.deepEqual(notes,[gold,587.33])
     assert.equal(page.play.score,1)
     tick(true)
     for(let i=0;i<2*hz;i++)tick()

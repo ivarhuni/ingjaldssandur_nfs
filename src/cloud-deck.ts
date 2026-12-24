@@ -1,70 +1,51 @@
-import { Vector3, Vector4, type DataTexture, type IUniform } from 'three'
+import { Vector2, Vector3, Vector4, type IUniform, type Texture } from 'three'
+import type { Cloudscape } from './cloudscape'
+import { span } from './cloudscape-field'
+import type { SkyLight } from './sky'
+import type { SkyMood } from './sky-mood'
+
+// The shadows of the clouds on the ground, on the ridges and on the cars. The
+// same field that draws the clouds is looked through along the sun once, and
+// laid out over the height of their feet (cloudscape.ts). The wind moves it.
 
 export type CloudDeck = {
-  tile: DataTexture
+  /** How much sun comes through, over one round of the weather. */
+  shade: IUniform<Texture>
+  /** Where the clouds have drifted to, in metres. */
+  drift: IUniform<Vector3>
   time: IUniform<number>
-  coverBias: IUniform<number>
-  sunset: boolean
+  /** Their feet in metres above the sea, the steps of the sun to the side per metre up, and how deep a shadow is. */
+  frame: IUniform<Vector4>
 }
 
-// The sky and the light reaching the ground share one drifting bank. The
-// small turbulent edges visible against the sky dissolve in its penumbra.
-export const bankCoordinates = /* glsl */`
-  uniform float coverBias;
-  vec2 bankWind(float age) {
-    return vec2(.00174,.00018)*age;
-  }
-  vec2 bankPosition(sampler2D field,float az,float h,vec2 wind) {
-    vec2 current=vec2(az,h*.22)+wind*.56;
-    #ifdef CLOUD_LIGHT
-      // Adjacent receivers must see exactly the same flow, even where
-      // the wall faces the eye and the ground is seen at a grazing angle.
-      vec4 flow=textureLod(field,current,2.);
-    #else
-      vec4 flow=texture2D(field,current);
-    #endif
-    return vec2(az*2.,h*.53)+wind+vec2(.064,.43)+.067*(flow.ga-.5);
-  }
-`
+const depths: Partial<Record<SkyLight, number>> = { day: .80, sunset: .62 }
 
-// The visible bank lives on a cylinder centred on the viewer. Lay its
-// tangent plane 2 km up the key ray from the starting grid (an art choice).
-// Both rows are perpendicular to the light. A gap therefore lights the
-// same patch up a wall or down on the road, regardless of the camera.
-export function cloudProjection(deck: CloudDeck, sun: Vector3, start: Vector3) {
-  const distance = 2000
-  const across = new Vector3(-sun.z, 0, sun.x)
-  const up = new Vector3(0, 1, 0).addScaledVector(sun, -sun.y)
-  const row = (axis: Vector3, centre: number) =>
-    ({ value: new Vector4(axis.x, axis.y, axis.z, centre - start.dot(axis)) })
-  const azimuth = Math.atan2(sun.x, -sun.z) / (2 * Math.PI)
-  across.multiplyScalar(1 / (2 * Math.PI * distance * across.lengthSq()))
-  up.multiplyScalar(1 / distance)
-  return {
-    cloudTile: { value: deck.tile },
-    cloudTime: deck.time,
-    cloudAzimuth: row(across, azimuth),
-    cloudHeight: row(up, sun.y),
-    coverBias: deck.coverBias,
-    cloudStrength: { value: deck.sunset ? .49 : .70 },
-  }
+export function cloudDeck(clouds: Cloudscape, mood: SkyMood, key: Vector3, time: IUniform<number>, light: SkyLight): CloudDeck | undefined {
+  const depth = depths[light]
+  if (depth === undefined) return
+  return { ...clouds.cast, time, frame: { value: new Vector4(mood.clouds.base, key.x / key.y, key.z / key.y, depth) } }
+}
+
+export function cloudProjection(deck: CloudDeck) {
+  return { cloudTile: deck.shade, cloudDrift: deck.drift, cloudFrame: deck.frame, cloudTime: deck.time }
+}
+
+/** The place in the shadow map of a point of the world. As the shader has it, for tests. */
+export function shadowPlace({ frame, drift }: CloudDeck, at: Vector3, out = new Vector2()) {
+  const f = frame.value, up = f.x - at.y
+  return out.set(at.x + f.y * up + drift.value.x, at.z + f.z * up + drift.value.z).divideScalar(span)
 }
 
 export const cloudLightGLSL = /* glsl */`
   #ifdef CLOUD_LIGHT
-    ${bankCoordinates}
     uniform sampler2D cloudTile;
-    uniform float cloudTime, cloudStrength;
-    uniform vec4 cloudAzimuth, cloudHeight;
+    uniform vec3 cloudDrift;
+    uniform vec4 cloudFrame;
+    uniform float cloudTime;
     float cloudSun(vec3 position) {
-      vec4 p = vec4(position,1.);
-      vec2 uv = bankPosition(cloudTile, dot(p,cloudAzimuth), dot(p,cloudHeight), bankWind(cloudTime));
-      // A fixed footprint integrates the finer crowns over tens of metres.
-      // Keep this independent of pixel size so both sides of a seam agree.
-      vec3 bank = textureLod(cloudTile,uv,2.).rga;
-      float mass = dot(bank,vec3(.30,.54,.16));
-      float cover = smoothstep(.476,.636,mass + coverBias);
-      return 1. - cloudStrength * cover;
+      vec2 at = position.xz + cloudFrame.yz * (cloudFrame.x - position.y) + cloudDrift.xz;
+      // One read at a fixed sharpness: both sides of a seam agree, and nothing sparkles far off.
+      return mix(1., textureLod(cloudTile, at / ${span.toFixed(1)}, 0.).r, cloudFrame.w);
     }
   #endif
 `

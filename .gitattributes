@@ -17,6 +17,7 @@
 *.ogg binary
 *.wav binary
 *.mp4 binary
+*.webm binary
 *.glb binary
 *.blend binary
 *.woff binary

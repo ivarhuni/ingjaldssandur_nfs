@@ -24,7 +24,7 @@ export const storiRofinn:Cutscene={
       cues:[{at:9.92,cue:'rope'},...[10.29,11.23,12.17].map(at=>({at,cue:'boots-snow' as const,gain:.74})),{at:12.78,cue:'hush',until:13}]},
     {t0:13,dur:4,cam:high,light:'lit',cues:[{at:13,cue:'thunk'},{at:13.3,cue:'jingle',notes:[81,62,69,62]},{at:15.9,cue:'glint'}],
       lines:[{t:13.6,cue:'s09-end-1',who:'betty',via:'radio',hold:2.4,
-        is:'Nú sé ég ljós! Öll ljósin!',en:"Now I can see light! All the lights!"},{t:16.6,cue:'s09-end-2',who:'sigurvins',via:'radio',hold:4.2,
+        is:'Nú sé ég ljós. Öll ljósin!',en:"Now I can see light! All the lights!"},{t:16.6,cue:'s09-end-2',who:'sigurvins',via:'radio',hold:4.2,
         is:'Útvarp Sandur er aftur í loftinu. Og Neonnóttin ... er í kvöld!',en:"Radio Sandur is back on the air. And the Neon Night ... is tonight!"}]},
     {t0:17,dur:4,cam:{kind:'wide',on:'hall.ice',from:[5.85,.93,-3.94],to:[6.4,1.08,-3.42],aim:[.1,.73,-3.18],fov:55,move:'pull'},
       acts:[{who:'aron',at:'hall.rope.aron',t:17,dur:4,do:'sit',face:'grin'},

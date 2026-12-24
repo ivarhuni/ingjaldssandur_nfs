@@ -18,18 +18,18 @@ function sky(light:SkyLight) {
   assert.equal(time.value,clock+12)
   assert.equal(sunAge.value,0)
   assert.equal(tile.value,map)
+  // The northern lights are a part of the sky: nothing is drawn beside it.
   assert.equal(sky.root.children.length,1)
   mesh.geometry.dispose()
   material.dispose()
-  return material.defines.CLOUD_DEPTH
+  return material.defines.GRAND
 }
 
-test('cloud depth follows the individual shader choice and leaves rain and aurora alone',()=>{
+test('the marched sky follows the individual shader choice in every light',()=>{
   try {
     for(const quality of ['low','medium','high'] as const) {
       activateGraphics({quality})
-      for(const light of ['day','sunset'] as const)assert.equal(sky(light),quality==='high'?1:undefined)
-      for(const light of ['rain','aurora'] as const)assert.equal(sky(light),undefined)
+      for(const light of ['day','sunset','rain','aurora'] as const)assert.equal(sky(light),quality==='high'?1:undefined)
     }
     activateGraphics({quality:'high',graphics:{shader:'medium'}})
     assert.equal(sky('day'),undefined)

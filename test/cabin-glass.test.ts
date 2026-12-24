@@ -80,7 +80,7 @@ test('opaque panes retain weather, blade and wiper on High, with the same geomet
   assert.doesNotMatch(medium.paint.fragmentShader, /ROAD_LACQUER/)
   assert.match(high.paint.fragmentShader, /ROAD_LACQUER/)
   const { uniforms, fragmentShader } = high.glass
-  assert.ok(uniforms.cabinBox && uniforms.wing && uniforms.beadMap && uniforms.wipeTime)
+  assert.ok(uniforms.cabinBox && uniforms.wing && uniforms.rainRun && uniforms.wipeTime)
   assert.equal(fragmentShader.match(/#include <opaque_fragment>/g)?.length, 1)
   assert.equal(fragmentShader.match(/#include <tonemapping_fragment>/g)?.length, 1)
 })

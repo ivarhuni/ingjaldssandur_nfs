@@ -10,6 +10,7 @@ import { films, pageFilms, type Reel } from '../src/cutscenes'
 import { NeonBook, neonPlaces } from '../src/neon-save'
 import { readyCall, SagaBeats, SagaBook, sagaDrives, sagaUnits, sceneProgress, type BeatContext } from '../src/saga-beats'
 import { eventTitle, installSagaSteps, isMission, sagaEvents, sagaMissions, sagaPath } from '../src/saga-chapters'
+import { crewNames } from '../src/rescue-crew'
 import { storyCast } from '../src/story-book'
 import { storyVoiceClips, voiceParts } from '../src/story-voices'
 import { tappedActs } from '../src/story-acting'
@@ -58,7 +59,9 @@ test('an in-world opening plays only on its first live trail visit',()=>{
 test('the eleven established voices cover every installed line and captions have a visible speaker',()=>{
   const allowed=Object.keys(storyCast).filter(id=>id!=='aron'&&id!=='joi')
   assert.equal(allowed.length,11)
-  for(const [id,clip] of Object.entries(storyVoiceClips))assert.ok(allowed.includes(clip.speaker),id+' '+clip.speaker)
+  // The crew of TF-LÓA speaks too, but only the lines of a rescue.
+  for(const [id,clip] of Object.entries(storyVoiceClips))
+    assert.ok(id.startsWith('rescue-')?Object.hasOwn(crewNames,clip.speaker):allowed.includes(clip.speaker),id+' '+clip.speaker)
   for(const scene of scenes) {
     const clip=(cue:string)=>storyVoiceClips[cue]?.duration
     assert.deepEqual(sceneFaults(scene,{opening:scene.id==='i-fyrra'||scene.id.endsWith('-open'),clip}),[])

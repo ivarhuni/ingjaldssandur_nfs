@@ -5,6 +5,9 @@ import { groundSpec, surfaceIndex, type GroundSurface } from './ground-specs'
 import { isTractor } from './cars'
 import { fordDepth } from './race-ford-depth'
 import { onGravel } from './road-kind'
+import { bankLayout } from './piece-bank'
+import { orbitUnits } from './piece-orbit'
+import { roughPlan, type Toy } from './rough-plan'
 import { bridgeSpans } from './piece-ripple'
 import { coursePieces } from './set-piece-director'
 import { makeTrackFrame } from './tracks'
@@ -20,6 +23,10 @@ const clamp = (x:number, low = 0, high = 1) => Math.max(low, Math.min(high, x))
 export interface Footing { surface:Surface, airborne?:boolean }
 const fieldSurface:Record<Surface, GroundSurface> = {gravel:'gravel', grass:'grass', snow:'snow', packed:'packed-snow', sand:'sand', water:'ford'}
 
+const pools:Partial<Record<Toy['kind'], GroundSurface>> = {mud:'mud', puddle:'ford', pond:'ice'}
+
+interface Deck { from:number, to:number, steel?:boolean, side?:number, knee?:number }
+
 // What is under the wheels of one side. All of it is display state that the
 // game already has: nothing here reaches the simulation.
 export class Underfoot {
@@ -27,24 +34,46 @@ export class Underfoot {
   private readonly verge:GroundSurface
   private readonly half:number
   private readonly frame = makeTrackFrame()
-  // Stretches of planks, in metres along the lap.
-  private readonly decks:readonly (readonly [from:number, to:number])[]
+  // Stretches of planks or steel plates, in metres along the lap. A wall ride
+  // has boards only from its knee outwards.
+  private readonly decks:readonly Deck[]
+  // Mud, water and ice between the tussocks of the heath.
+  private readonly pools:readonly Toy[]
   left:GroundSurface
   right:GroundSurface
 
   constructor(private readonly track:Track, car:Car, winter:boolean, private readonly onCourse = true, pieces = coursePieces(track)) {
-    this.decks = [...pieces.filter(p => p.kind === 'ripple' && p.profile === 'deck')
-      .flatMap(p => bridgeSpans(p).map(([a, b]) => [p.start + a, p.start + b] as const)),
-      ...(isDescent(track) ? [[bridge - 4, bridge + 4] as const] : [])]
+    this.decks = [...pieces.flatMap((p):Deck[] => {
+      if (p.kind === 'ripple' && p.profile === 'deck') return bridgeSpans(p).map(([a, b]) => ({from:p.start + a, to:p.start + b}))
+      // The four plain rings are steel; the ones in costume are festival timber.
+      if (p.kind === 'orbit') return p.profile !== 'loop' ? [] : orbitUnits(p, 0).map(({start, end}) => ({from:start + 3, to:end - 3, steel:!p.costume}))
+      if (p.kind !== 'bank' || p.profile === 'berm') return []
+      const {knee, side} = bankLayout(track, p)
+      return [{from:p.start + 6, to:p.start + p.span - 6, ...(p.profile === 'wall' ? {side, knee} : {})}]
+    }), ...(isDescent(track) ? [{from:bridge - 4, to:bridge + 4}] : [])]
     this.road = this.left = this.right = winter ? 'packed-snow' : onGravel(track) ? 'gravel' : 'asphalt'
     this.verge = winter ? 'snow' : 'grass'
+    this.pools = onCourse ? roughPlan(track, winter).toys.filter(t => pools[t.kind]) : []
     this.half = car.id === 'motorbike' ? .1 : isTractor(car) ? 1.05 : .78
+  }
+
+  // Out in the heath, four wheels from the road: grass to the sills, or what lies in it.
+  private wild(distance:number, lateral:number):GroundSurface {
+    const {length} = this.track
+    for (const t of this.pools) {
+      const d = distance - t.s, ds = d - length * Math.round(d / length)
+      if (Math.abs(ds) > t.length) continue
+      const dx = lateral - t.x, c = Math.cos(t.yaw), n = Math.sin(t.yaw)
+      if (Math.abs(ds * c + dx * n) < t.length / 2 && Math.abs(dx * c - ds * n) < t.width / 2) return pools[t.kind]!
+    }
+    return this.verge === 'snow' ? 'snow' : 'meadow'
   }
 
   private at(distance:number, lateral:number, grassy:boolean, frozenBend?:number):GroundSurface {
     const {track} = this, station = ((distance % track.length) + track.length) % track.length
     // Planks before water: every deck stands over something wet.
-    for (const [from, to] of this.decks) if (station >= from && station <= to) return 'deck'
+    for (const {from, to, steel, side, knee = 0} of this.decks)
+      if (station >= from && station <= to && !(side && side * lateral < knee)) return steel ? 'steel' : 'deck'
     if (fordDepth(track, distance, lateral) > .22) return 'ford'
     if (grassy) return this.verge
     // Follow the glint of compressed ice in the winter wheel tracks. Use
@@ -65,9 +94,14 @@ export class Underfoot {
   }
 
   // grass: how far the outer wheels are out on the verge, 0 to 1.
-  read({distance, lateral}:Pick<Racer, 'distance'|'lateral'>, grass:number, footing?:Footing, wet = false) {
+  // heath: how far the whole car is off the road, 0 to 1.
+  read({distance, lateral, heath = 0}:Pick<Racer, 'distance'|'lateral'> & {heath?:number}, grass:number, footing?:Footing, wet = false) {
     if (footing) this.left = this.right = fieldSurface[footing.surface]
     else if (!this.onCourse) this.left = this.right = this.road
+    else if (heath > .35) {
+      this.left = this.wild(distance, lateral - this.half)
+      this.right = this.wild(distance, lateral + this.half)
+    }
     else {
       const bend = this.road === 'packed-snow' && !wet && onGravel(this.track)
         ? clamp(this.track.at(distance, this.frame).curvature * 65, -1, 1) : undefined
@@ -90,6 +124,20 @@ export function slips(race:Pick<Race, 'drifting'|'driftCharge'|'throttle'>, p:Pi
   if (race.throttle > .85 && speed > .4 && speed < 9) rear = Math.max(rear, 2.8 * (1 - speed / 9))
   return {front, rear}
 }
+
+/** How deep the washboard is at a station, 0 to 1: a stretch here and there that
+ *  is the same every lap, and always over the last 25 m before a hard bend, where
+ *  everybody brakes. */
+export function washboard(track:Track, distance:number, frame = rippleFrame) {
+  const station = ((distance % track.length) + track.length) % track.length
+  const bend = clamp((Math.abs(track.at(station + 14, frame).curvature) - .007) * 260)
+  const cell = Math.floor(station / 23), h = Math.sin((cell + 1) * 127.1 + track.seed * 3.7) * 43758.5453
+  const here = clamp((h - Math.floor(h) - .42) * 1.5)
+  // In and out over a few metres, so no stretch starts with a step.
+  const u = station / 23 - cell
+  return Math.max(bend, here * clamp(4 * u) * clamp(4 * (1 - u)))
+}
+const rippleFrame = makeTrackFrame()
 
 // How hard the body is held against the wall it just touched. The simulation
 // bounces the car off in small steps, so this fills the gaps between them.
@@ -115,10 +163,10 @@ export function slipstream(racers:readonly Pick<Racer, 'distance'|'lateral'>[], 
   return .75 * best * clamp((me.speed - 12) / 10)
 }
 
-// Gravel at 30 m/s lands at -27 LUFS with a new player's faders.
-const loud = .72
+// Gravel at 30 m/s lands at -25 LUFS with a new player's faders.
+const loud = .88
 const rubs = {steel:0, fence:1, car:2} as const
-const inputs = ['speed', 'front', 'rear', 'load', 'left', 'right', 'wet', 'shelter', 'gust', 'lean', 'contact', 'steer', 'scrape', 'side', 'rub'] as const
+const inputs = ['speed', 'front', 'rear', 'load', 'left', 'right', 'wet', 'shelter', 'gust', 'lean', 'contact', 'steer', 'scrape', 'side', 'rub', 'ripple', 'angle'] as const
 type Input = typeof inputs[number]
 
 // The tyres, the wind and a body on a rail, in one worklet. Older hosts without
@@ -212,6 +260,7 @@ export class GroundSound {
       this.put('shelter', clamp(this.shelter + (o.onCourse ? slipstream(race.racers, p, isDescent(race.track) ? 0 : race.track.length) : 0)), t)
       this.put('lean', this.lean, t)
       this.put('gust', 2 * gustAt(t, race.track.seed) - 1, t)
+      if (o.onCourse) this.put('ripple', washboard(race.track, p.distance), t)
     }
     const speed = Math.abs(p.speed), scrape = scraping(race, p)
     this.put('speed', speed, t)
@@ -220,6 +269,7 @@ export class GroundSound {
     // The weight goes to the outside of the bend.
     this.put('load', .5 + .3 * clamp(p.steer * speed / 40, -1, 1), t)
     this.put('steer', p.steer, t)
+    this.put('angle', race.drifting ? Math.abs((p.yaw || 0) + (p.attitude || 0)) : 0, t)
     this.put('contact', contact, t)
     this.put('wet', Number(o.wet), t)
     if (scrape) { this.put('rub', rubs[race.impactKind], t); this.put('side', .8 * race.impactSide, t) }

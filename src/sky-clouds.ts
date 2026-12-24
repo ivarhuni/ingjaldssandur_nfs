@@ -1,10 +1,9 @@
 import * as T from 'three'
-import { cloudCrowns, cumulusSky } from './sky-cumulus'
 
 // The red channel stays white noise for the moon and aurora. Pre-filter
 // cloud mass, ridges and a broad flow field once per sky. They repeat
 // seamlessly so wind can advect them for the duration of a long stage.
-export function skyTile(seed: number, daylight: boolean, depth = false) {
+export function skyTile(seed: number, daylight: boolean) {
   const bytes = new Uint8Array(256 * 256)
   let state = (seed | 0) || 1
   for (let i = 0; i < bytes.length; ++i) {
@@ -14,7 +13,6 @@ export function skyTile(seed: number, daylight: boolean, depth = false) {
     bytes[i] = state >>> 24
   }
   const data = daylight ? cloudTile(bytes) : bytes
-  if (depth && daylight) cloudCrowns(data, bytes)
   const tile = new T.DataTexture(data, 256, 256, daylight ? T.RGBAFormat : T.RedFormat)
   tile.wrapS = tile.wrapT = T.RepeatWrapping
   tile.generateMipmaps = true
@@ -88,7 +86,7 @@ function cloudTile(noise: Uint8Array) {
 export const settingSun = /* glsl */`
 vec3 settingSun(vec3 key, float age) {
   vec2 bearing = normalize(key.xz);
-  float elevation = mix(.074, .003, smoothstep(0., 160., age));
+  float elevation = mix(.052, .004, smoothstep(0., 170., age)) - .020 * smoothstep(150., 290., age);
   return normalize(vec3(bearing.x, elevation, bearing.y));
 }
 `
@@ -100,9 +98,6 @@ uniform float sunAge;
 ${settingSun}
 #endif
 
-#ifdef CLOUD_DEPTH
-${cumulusSky}
-#else
 // A lower bank rolls up into rounded billows with ragged edges.
 // Sample the same mass towards the light to estimate self-shadowing.
 float bank(vec2 p) {
@@ -205,5 +200,4 @@ vec3 summer(vec3 ray) {
     return mix(sky, vec3(1.,1.,.96), through * disc);
   #endif
 }
-#endif
 `

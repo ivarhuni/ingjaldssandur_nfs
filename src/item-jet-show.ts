@@ -1,7 +1,13 @@
+import { Vector3 } from 'three'
+import { onCar } from './flames'
 import { amp } from './item-core'
 import { running } from './item-seam'
 import type { ItemShow } from './item-show'
 import { homeModel } from './item-home-models'
+
+const at=new Vector3(), way=new Vector3()
+/** The mouth of a pod in its rail's own axes (item-home-models.ts). */
+const mouth=new Vector3(0,.5,.55)
 
 // How the Þotuhreyfill looks: a turbine on the roof while held, and while
 // it burns an afterburner with shock diamonds and the jet wash streaming
@@ -23,7 +29,18 @@ export const jetShow:ItemShow = {
   mount:()=>homeModel('jet'),
   car(state,view){
     const run=running(state,'jet')
-    if(run)view.model?.animate(view.motion ? view.time : 0,amp(run.heat),run.level)
+    const {model}=view, {flames}=view.layer
+    if(!run || !model)return
+    const time=view.motion ? view.time : 0, fire=amp(run.heat)
+    model.animate(time,fire,run.level)
+    if(!flames || view.prime || !model.anchors.flames)return
+    // On High: an afterburner with standing shock diamonds.
+    way.set(0,0,1).applyQuaternion(view.root.quaternion)
+    for(const [i,cone] of model.anchors.flames.entries()){
+      cone.visible=false
+      if(!view.hidden)flames.burn(onCar(cone.parent!,model.root,view.root,at,mouth),way,2.7*fire*(1+.07*Math.sin(47*time+2*i)),.15,0xff7426,1,
+        {lot:view.index*5+i,diamonds:1,ragged:.55,white:.95})
+    }
   },
   blast(event,view){
     if(event.kind!=='blast')return false

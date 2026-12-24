@@ -1,0 +1,441 @@
+/* The race picture's instruments (hud-place, hud-ladder, hud-map, hud-dial):
+   the place and the laps top left, the running order top right, two round
+   glasses at the foot. The road in the middle stays clear. Only transform
+   and opacity move. */
+:is(.race-hud,.split-hud) {
+  --hud-hot:#ff4c25;
+  --hud-ice:#5de8ee;
+  --hud-ink:#041020;
+  --hud-white:#fff;
+  --hud-soft:#cfe5f2;
+  --hud-dial:clamp(146px,min(21vw,31vh),430px);
+  --hud-place:clamp(82px,min(13vw,20.5vh),250px);
+  --hud-margin:clamp(12px,2.5vw,72px);
+  --hud-top:clamp(10px,3.2vh,56px);
+  --hud-foot:clamp(8px,2.6vh,46px);
+  /* What the valley's light leaves on the glass and the pictures. */
+  --hud-glass:radial-gradient(circle at 50% 118%,#5de8ee30,transparent 46%),radial-gradient(circle at 38% 12%,#4d7ea058,transparent 55%),linear-gradient(#0a1c2edb,#040d18ee);
+  --hud-plate:linear-gradient(100deg,#04101d00,#04101dc9 20%,#0a1f33b8);
+  --hud-figure:linear-gradient(178deg,#fff 26%,#d9edf8 52%,#9fc4da 78%);
+  --hud-flare:#eaffff;
+  --hud-lit:1;
+}
+:is(.race-hud,.split-hud)[data-light="sunset"] {
+  --hud-white:#fff6e9;
+  --hud-soft:#efd9cb;
+  --hud-glass:radial-gradient(circle at 50% 118%,#ff9a5a38,transparent 46%),radial-gradient(circle at 14% 22%,#c9785a5c,transparent 52%),linear-gradient(#1c1c30db,#080d1aee);
+  --hud-plate:linear-gradient(100deg,#0a0f1d00,#0a0f1dc9 20%,#261f33b8);
+  --hud-figure:linear-gradient(178deg,#fffaf0 26%,#ffe2c4 52%,#e2a583 78%);
+  --hud-lit:.96;
+}
+:is(.race-hud,.split-hud)[data-light="rain"] {
+  --hud-white:#eef5f8;
+  --hud-soft:#bfd2dc;
+  --hud-glass:radial-gradient(circle at 50% 118%,#5de8ee22,transparent 46%),radial-gradient(circle at 38% 12%,#50708450,transparent 55%),linear-gradient(#0c1a26e0,#050c14f0);
+  --hud-lit:.9;
+}
+/* After dark the glass is lit from inside and the white steps back, so the
+   headlights stay the brightest thing in the picture. */
+:is(.race-hud,.split-hud)[data-light="aurora"] {
+  --hud-white:#a9bdc8;
+  --hud-soft:#7d99a9;
+  --hud-hot:#c8431f;
+  --hud-ice:#36a2ac;
+  --hud-flare:#8fd5dc;
+  --hud-glass:radial-gradient(circle at 50% 112%,#36d8c93d,transparent 52%),radial-gradient(circle at 60% 4%,#2a6f7a40,transparent 48%),linear-gradient(#04111dde,#020912f2);
+  --hud-plate:linear-gradient(100deg,#020a1400,#020a14cf 20%,#06182abf);
+  --hud-figure:linear-gradient(178deg,#b4c7d0 26%,#8fb0c0 52%,#55839a 78%);
+  --hud-lit:.72;
+}
+
+/* The place. */
+.hud-standing {position:absolute;left:var(--hud-margin);top:var(--hud-top);isolation:isolate}
+.hud-place {
+  --figure:var(--hud-figure);
+  position:relative;
+  display:flex;
+  align-items:baseline;
+  width:max-content;
+  height:calc(var(--hud-place)*.78);
+  font:italic 900 var(--hud-place)/calc(var(--hud-place)*.74) var(--display);
+  letter-spacing:-.035em;
+  text-transform:none;
+}
+.hud-place[data-medal="1"] {--figure:linear-gradient(176deg,#fff7c9 22%,#ffd342 46%,#f09a0c 63%,#ffd668 80%)}
+.hud-place[data-medal="2"] {--figure:linear-gradient(176deg,#fff 22%,#dfe9f1 45%,#8fa6b9 63%,#e6eff6 80%)}
+.hud-place[data-medal="3"] {--figure:linear-gradient(176deg,#ffe9d2 22%,#f3a766 45%,#ad5422 64%,#f7b683 80%)}
+.hud-place[data-driver="1"] {--figure:linear-gradient(178deg,#e9ffff 26%,var(--hud-ice) 60%,#25a3b4 80%)}
+.hud-place[data-driver="2"] {--figure:linear-gradient(178deg,#fff8dd 26%,#ffca47 60%,#d98a0c 80%)}
+.hud-numeral,.hud-place-was {position:relative;display:block;transform-origin:0 0;will-change:transform}
+.hud-numeral {z-index:1}
+.hud-place-was {position:absolute;left:0;top:0;opacity:0;font-style:italic;color:var(--hud-soft)}
+/* The dark edge that holds the figure on snow, sky and grass alike. */
+.hud-numeral::before,.hud-place-was::before {
+  content:attr(data-figure);
+  position:absolute;
+  left:0;
+  top:0;
+  color:var(--hud-ink);
+  -webkit-text-stroke:.075em var(--hud-ink);
+  text-shadow:0 .035em .05em #0410208f;
+}
+.hud-place-was::before {position:static;-webkit-text-stroke:0;color:inherit}
+.hud-numeral b {
+  position:relative;
+  display:block;
+  font:inherit;
+  margin-right:-.14em;
+  padding-right:.14em;
+  background:var(--figure);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+}
+.hud-ordinal,.hud-of {
+  position:relative;
+  font-size:.34em;
+  line-height:1;
+  letter-spacing:-.01em;
+  color:var(--hud-white);
+  text-shadow:0 0 .12em var(--hud-ink),0 .05em .1em var(--hud-ink),0 0 .3em #04102099;
+}
+.hud-ordinal {margin-left:.06em}
+.hud-of {margin-left:.16em;font-size:.25em;font-weight:800;color:var(--hud-soft)}
+.hud-shift {position:absolute;left:calc(100% - .02em);bottom:-.02em;width:.4em;height:.62em;opacity:0;color:#7dffb0;filter:drop-shadow(0 .02em .02em #041020)}
+.hud-shift[data-way="down"] {color:#ff6a48}
+.hud-shift[data-way="down"] path {transform:scaleY(-1);transform-origin:50% 50%}
+.hud-crown {position:absolute;left:.04em;top:-.2em;width:.4em;height:.28em;opacity:0;transform-origin:50% 100%}
+.hud-place[data-medal="1"] .hud-crown {opacity:1;rotate:-13deg;left:-.12em;top:-.16em}
+.hud-burst {
+  position:absolute;
+  left:-.45em;
+  top:-.55em;
+  width:1.8em;
+  height:1.8em;
+  opacity:0;
+  z-index:-1;
+  background:repeating-conic-gradient(#ffd34ad9 0 9deg,#ffd34a00 9deg 24deg);
+  -webkit-mask:radial-gradient(circle,#000 12%,transparent 68%);
+  mask:radial-gradient(circle,#000 12%,transparent 68%);
+}
+.race-hud[data-field="solo"] .hud-place {display:none}
+
+/* The laps: a flag to fill for each, the last one chequered. */
+.hud-laps {display:flex;gap:.34em;margin:.55em 0 0 .3em;transform:skewX(-17deg);width:max-content}
+.hud-laps i {
+  position:relative;
+  display:block;
+  width:clamp(26px,3vw,60px);
+  height:max(7px,.72em);
+  overflow:hidden;
+  background:#04101da8;
+  box-shadow:0 0 0 max(1px,.09em) #ffffff52,0 .15em .4em #04102070;
+}
+.hud-laps i[data-now] {box-shadow:0 0 0 max(1.5px,.13em) var(--hud-white),0 .15em .4em #04102070}
+.hud-laps u {display:block;height:100%;transform:scaleX(0);transform-origin:left;background:var(--hud-white)}
+.hud-laps i:last-child:not(:only-child)::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:repeating-conic-gradient(#fff 0 25%,#0b1522 0 50%) 0 0/max(7px,.72em) max(7px,.72em);
+  opacity:.5;
+}
+.hud-laps[data-final] i:last-child {box-shadow:0 0 0 max(2px,.17em) #ffd34a,0 0 1em #ffb92e}
+.hud-laps[data-final] i:last-child::after {opacity:1}
+.hud-laps[data-final] i:last-child u {position:relative;z-index:1;background:linear-gradient(#ffe57f,#ffb21c);mix-blend-mode:hard-light}
+
+/* The clock keeps out of the way: one line in the corner. */
+.hud-time {position:absolute;right:var(--hud-margin);top:var(--hud-top);text-align:right;font-size:max(12px,1em);
+  text-shadow:0 0 .14em var(--hud-ink),0 .06em .16em var(--hud-ink),0 0 .5em #04102080}
+.hud-time div {font:italic 800 2.05em/1 var(--display);letter-spacing:0;color:var(--hud-white)}
+/* Barlow Condensed italic has proportional numerals, so reserve the columns. */
+.hud-time b {display:inline-block;width:.47em;text-align:center;font:inherit}
+.hud-time b:first-child {min-width:.47em;width:auto}
+.hud-time b:nth-child(3),.hud-time b:nth-child(6) {width:.24em}
+/* Among rivals a tenth is as fine as a glance can read, and the last two
+   columns would repaint every frame. */
+.race-hud[data-field="race"] .hud-time b:is(:first-child,:nth-child(n+8)) {display:none}
+.race-hud:is([data-field="solo"],[data-field="turn"]) .hud-time div {font-size:3.4em}
+.hud-assisted-rookie[data-field="race"] .hud-time {visibility:hidden}
+
+/* The running order. */
+.hud-ladder {position:absolute;right:var(--hud-margin);top:calc(var(--hud-top) + 2.9em);width:15em;height:12.6em;font-size:max(11px,1em)}
+.hud-rung {
+  position:absolute;
+  inset:0 0 auto;
+  height:calc(100%/3);
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  transition:transform .42s cubic-bezier(.3,1.35,.5,1),opacity .2s linear;
+}
+.hud-rung::before {
+  content:"";
+  position:absolute;
+  inset:16% 0 12% 24%;
+  transform:skewX(-14deg);
+  background:var(--hud-plate);
+  box-shadow:inset 0 max(1px,.08em) #ffffff24;
+}
+.hud-rung:not(.is-me)::before {box-shadow:inset 0 max(1px,.08em) #ffffff24,inset calc(-1*max(3px,.3em)) 0 var(--mark,#fff0)}
+.hud-rung>em {position:absolute;right:1.1em;bottom:.02em;padding:.1em .4em .14em;font:700 max(10px,.8em)/1 var(--display);white-space:nowrap;color:#071d38;background:#fcfcf5;border-radius:.2em;box-shadow:0 0 0 1px #a4b8c8}
+.hud-rung.is-out {opacity:0}
+.hud-rung>b {position:relative;width:1.5em;text-align:center;font:italic 900 2.3em/1 var(--display);letter-spacing:-.02em;color:var(--hud-soft)}
+.hud-rung canvas {position:relative;width:7em;height:4.375em;margin:-.5em -.1em 0 -.35em;filter:brightness(var(--hud-lit))}
+.hud-rung.is-me {z-index:1}
+.hud-rung.is-me::before {
+  inset:6% 0 4% 12%;
+  background:linear-gradient(100deg,#04101d00,#0b2a40e6 16%,#0f4a5fd9 62%,#1b8a9ccc);
+  box-shadow:inset 0 max(1.5px,.12em) #8ff5f8b0,inset 0 calc(-1*max(1px,.08em)) #5de8ee50,inset calc(-1*max(3px,.3em)) 0 var(--hud-ice);
+}
+.hud-rung.is-me>b {font-size:2.7em;width:1.35em;color:var(--hud-white)}
+.hud-rung.is-me canvas {width:7.8em;height:4.875em}
+.hud-driver {position:absolute;left:-1.6em;top:50%;width:4.3em;height:4.3em;margin-top:-2.35em;display:grid;justify-items:center;letter-spacing:0;text-transform:none}
+.hud-driver svg {width:100%;height:100%;filter:brightness(var(--hud-lit))}
+.hud-driver span {
+  position:absolute;
+  bottom:-.42em;
+  padding:.14em .42em .18em;
+  font:700 max(11px,.94em)/1 var(--display);
+  white-space:nowrap;
+  color:#071d38;
+  background:#fcfcf5;
+  border:1px solid #a4b8c8;
+  border-radius:.24em;
+}
+.hud-ladder[data-alone] {height:4.6em;top:calc(var(--hud-top) + 4.3em)}
+.hud-ladder[data-alone] .hud-rung {height:100%}
+.hud-ladder[data-alone] .hud-rung>b {visibility:hidden}
+/* On the grid the whole field stands in front of the driver: the order can
+   wait for the start. */
+.hud-grid .hud-ladder,.hud-grid .hud-time {opacity:0;translate:2em 0}
+.hud-grid .hud-map,.hud-grid .hud-dial {opacity:0;translate:0 1.5em}
+.hud-grid .hud-standing {opacity:0;translate:-2em 0}
+.hud-running :is(.hud-ladder,.hud-time,.hud-map,.hud-dial,.hud-standing) {transition:opacity .25s linear,translate .5s cubic-bezier(.16,1,.3,1)}
+
+/* Pause and the LAN gap stand clear of the order. */
+:is([data-screen="field"],[data-screen="race"]) #telemetry:has(>.race-hud:not(.hud-descent)) + #ui .pause-icon:not(.split-pause) {top:auto;bottom:2.6vh;right:calc(50% - 1.3em);opacity:.6;background:#04101d99}
+:is([data-screen="field"],[data-screen="race"]) #telemetry:has(>.race-hud:not(.hud-descent)) + #ui .pause-icon:not(.split-pause):is(:hover,:focus-visible) {opacity:1;background:var(--hot)}
+
+/* The next bend: an arrow over the horizon that fills up on the way there. */
+.hud-turn {top:calc(var(--hud-top)*.8);gap:.5em;transform:translateX(-50%);letter-spacing:0}
+.hud-bend {display:block;width:clamp(62px,min(9.4vw,14vh),176px)}
+.hud-bend path:first-child {stroke:#04101dc4;stroke-width:14.5}
+.hud-bend path:nth-child(2) {stroke:#b9d8e8;stroke-width:8.4}
+.hud-bend path:last-child {stroke:var(--hud-ice);stroke-width:8.4}
+.hud-turn.is-tight .hud-bend path:nth-child(2) {stroke:#ffd9cc}
+.hud-turn.is-tight .hud-bend path:last-child {stroke:var(--hud-hot)}
+.hud-turn [data-brake]:not([hidden]) {display:block}
+.hud-turn [data-brake] svg {display:block;width:clamp(58px,min(8vw,12vh),150px);filter:drop-shadow(0 .1em .1em #04101d99)}
+
+/* The two round glasses. */
+.hud-map-glass,.hud-dial {
+  position:relative;
+  width:var(--hud-dial);
+  height:var(--hud-dial);
+  border-radius:50%;
+}
+.hud-map,.hud-dial {position:absolute;bottom:var(--hud-foot)}
+.hud-map {left:var(--hud-margin)}
+.hud-map-glass {container-type:size;box-shadow:0 .4em 1.6em #0410207a}
+.hud-map-land {position:absolute;inset:0;border-radius:50%;overflow:hidden;contain:strict}
+.hud-map-land canvas,.hud-map-land svg {position:absolute;inset:0;width:100%;height:100%}
+.hud-map-land::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  background:radial-gradient(circle at 34% 8%,#ffffff40,transparent 34%),radial-gradient(circle,transparent 58%,#020a14a6 73%);
+  box-shadow:inset 0 0 0 max(2px,.2em) #04101dcc,inset 0 0 0 max(3px,.32em) #d9eef94d;
+}
+.hud-map-road {stroke:var(--hud-white)}
+.hud-map-land [data-trail] {stroke:var(--hud-ice)}
+.hud-map-glass>div:not(.hud-map-land) {position:absolute;left:50%;top:50%;width:0;height:0;will-change:transform}
+.hud-map-glass canvas {display:block}
+.hud-map-glass>:is(.hud-rival,.hud-map-seat)>canvas {position:absolute;width:17cqw;height:17cqw;left:-8.500cqw;top:-8.500cqw}
+.hud-map-glass>.hud-map-seat>canvas {width:19.500cqw;height:19.500cqw;left:-9.750cqw;top:-9.750cqw}
+/* A lit field in front of the driver's own nose. */
+.hud-map-seat i {
+  --mine:var(--hud-ice);
+  position:absolute;
+  width:21cqw;
+  height:21cqw;
+  left:-10.500cqw;
+  top:-10.500cqw;
+  border-radius:50%;
+  background:color-mix(in srgb,var(--mine) 42%,transparent);
+  box-shadow:0 0 0 1.1cqw var(--mine),0 0 0 2cqw #04101dcc,0 0 5cqw 1cqw var(--mine);
+}
+.hud-map-seat i::before {
+  content:"";
+  position:absolute;
+  left:50%;
+  bottom:101%;
+  width:10cqw;
+  height:6.500cqw;
+  margin-left:-5cqw;
+  background:var(--mine);
+  clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%);
+}
+.hud-map-seat[data-seat="2"] i {--mine:#ffca47}
+.hud-map [data-farm] {position:absolute;left:0;right:0;bottom:calc(100% + .3em);text-align:center;opacity:0;font:italic 800 max(17px,1.35em)/1 var(--display);letter-spacing:.04em}
+
+.hud-dial {right:var(--hud-margin);background:var(--hud-glass);box-shadow:0 .4em 1.6em #0410207a,inset 0 0 0 max(1.5px,.14em) #d9eef930;contain:layout style}
+.hud-rings {position:absolute;inset:0;width:100%;height:100%}
+.hud-rings [data-bottle] {stroke:var(--hud-ice)}
+.hud-rings [data-revs] {stroke:var(--hud-white)}
+.hud-redline .hud-rings [data-revs] {stroke:var(--hud-hot)}
+.hud-dial-light {
+  position:absolute;
+  inset:-7%;
+  border-radius:50%;
+  opacity:0;
+  background:radial-gradient(circle,transparent 52%,#5de8ee00 55%,#7ef4f8d9 61%,#5de8ee00 70%);
+  transition:opacity .18s linear;
+}
+.hud-boosting .hud-dial-light {opacity:1}
+.hud-boosting .hud-rings [data-bottle] {stroke:var(--hud-flare)}
+.hud-speed {
+  position:absolute;
+  inset:0;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  padding-bottom:4%;
+  font:italic 900 calc(var(--hud-dial)*.415)/1 var(--display);
+  letter-spacing:0;
+  color:var(--hud-white);
+  will-change:transform;
+  transition:scale .22s cubic-bezier(.3,1.45,.55,1);
+}
+.hud-speed b {font:inherit;min-width:.455em;text-align:center}
+.hud-speed b:empty {min-width:0}
+.hud-boosting .hud-speed {scale:1.08;color:var(--hud-flare)}
+.hud-unit {position:absolute;left:0;right:0;top:67.5%;text-align:center;font:700 max(11px,calc(var(--hud-dial)*.062))/1 var(--body);letter-spacing:.04em;text-transform:none;color:var(--hud-soft)}
+.hud-gear {
+  position:absolute;
+  left:50%;
+  bottom:-1%;
+  display:flex;
+  align-items:baseline;
+  justify-content:center;
+  gap:.12em;
+  min-width:calc(var(--hud-dial)*.2);
+  padding:.12em .36em .16em;
+  transform:translateX(-50%) skewX(-12deg);
+  font:italic 900 calc(var(--hud-dial)*.135)/1 var(--display);
+  letter-spacing:0;
+  color:#fff;
+  background:var(--hud-hot);
+}
+.hud-gear small {font:700 .52em/1 var(--display);opacity:.85}
+.hud-redline .hud-gear {background:#fff;color:#c32406}
+/* The bolt stands where the ring of nitro begins. */
+.hud-fuel {position:absolute;left:3.5%;bottom:1.5%;width:17%;aspect-ratio:1;border-radius:50%;background:#04101de0;color:var(--hud-ice);box-shadow:0 0 0 max(1px,.1em) #5de8ee6e;transition:scale .2s cubic-bezier(.3,1.45,.55,1)}
+.hud-fuel svg {display:block;width:78%;height:78%;margin:11%}
+.hud-boosting .hud-fuel {scale:1.25;background:var(--hud-ice);color:var(--hud-ink)}
+.hud-hold,.hud-boost-pending .hud-bolt {display:none}
+.hud-boost-pending .hud-hold {display:block}
+.hud-boost-pending .hud-fuel {color:#ffcd69;box-shadow:0 0 0 max(1.5px,.14em) #ffcd69}
+.hud-boost-pending .hud-rings [data-bottle] {stroke:#ffcd69}
+.hud-boost {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.hud-pedal {position:absolute;right:3.5%;bottom:1.5%;width:17%;aspect-ratio:1;border-radius:50%;background:#04101de0;color:#7fa3b8;box-shadow:0 0 0 max(1px,.1em) #d9eef936;transition:color .18s,background-color .18s,scale .2s cubic-bezier(.3,1.45,.55,1)}
+.hud-pedal svg {display:block;width:66%;height:66%;margin:17%}
+.hud-pedal.is-braking {color:#2a1200;background:#ffbb38;box-shadow:0 0 .8em #ffb02e;scale:1.2;transition-duration:.06s}
+.hud-rings [data-earned] {display:none}
+.hud-charging .hud-rings [data-earned] {display:block}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-motion.hud-charging .hud-rings [data-earned] {animation:hud-earned .52s ease-out infinite alternate}
+  .hud-motion.hud-boost-pending .hud-fuel {animation:hud-wait .65s ease-in-out 3}
+}
+@keyframes hud-earned {from {opacity:1} to {opacity:.28}}
+@keyframes hud-wait {45% {scale:1.35}}
+
+/* The road sign for a driver who is stuck. */
+.hud-way {position:absolute;left:50%;top:24%;width:clamp(120px,30vh,380px);transform:translateX(-50%);filter:drop-shadow(0 .5em .8em #0410208c)}
+.hud-way svg {display:block;width:100%}
+.hud-way kbd {position:absolute;left:72%;top:74%;display:grid;place-items:center;min-width:1.7em;min-height:1.7em;padding:.1em .3em .2em;border-radius:.42em;border:.1em solid #061327;
+  background:linear-gradient(#fffffa 34%,#bdeeff);color:#031527;box-shadow:inset 0 -.15em .04em #6296b1,0 .09em .16em #031221a1;font:800 max(22px,2.4em)/1 var(--display);letter-spacing:0;text-transform:none}
+.hud-way kbd.is-face {width:2.6em}
+.hud-way kbd svg {fill:currentColor}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-motion .hud-way svg:first-child {animation:hud-way .55s cubic-bezier(.3,0,.4,1) infinite alternate}
+  .hud-motion .hud-way[data-sign="gas"] svg:first-child {animation-name:hud-way-go}
+}
+@keyframes hud-way {from {transform:rotate(-7deg)} to {transform:rotate(7deg) scale(1.05)}}
+@keyframes hud-way-go {from {transform:translateY(4%)} to {transform:translateY(-4%) scale(1.04)}}
+
+/* Road 624: a timed descent, with a map window that turns with the car. */
+.hud-descent .hud-standing {min-width:11em;text-shadow:0 0 .2em var(--hud-ink),0 .08em .2em var(--hud-ink);font-size:max(12px,1em)}
+.hud-descent [data-remaining] {display:block;white-space:nowrap;font:italic 900 4.6em/1.02 var(--display);letter-spacing:-.02em}
+.hud-progress {height:max(6px,.55em);margin-top:.3em;transform:skewX(-17deg);background:#04101da8;box-shadow:0 0 0 max(1px,.09em) #ffffff52}
+.hud-progress i {display:block;height:100%;transform-origin:left;background:var(--hud-ice)}
+.hud-descent .hud-time div {font-size:3.4em}
+.hud-descent [data-target] {display:inline-block;padding:.1em .42em .14em;margin-left:.22em;font:italic 800 1.5em/1 var(--display);letter-spacing:.02em;color:var(--hud-ink);background:var(--hud-ice);text-shadow:none}
+.hud-descent [data-target].is-late {background:#ff9169}
+.hud-descent .hud-map {width:var(--hud-dial);height:var(--hud-dial);border-radius:50%;overflow:hidden;background:var(--hud-glass);box-shadow:0 .4em 1.6em #0410207a,inset 0 0 0 max(1.5px,.14em) #d9eef930}
+.hud-descent .hud-map svg {width:119%;margin:0 -9.500%;display:block;position:absolute;top:50%;transform:translateY(-50%)}
+.hud-descent .hud-turn {
+  padding:.45em 1.1em .5em .7em;
+  gap:.6em;
+  font:italic 800 1.9em/1 var(--display);
+  white-space:nowrap;
+  text-transform:none;
+}
+.hud-descent .hud-turn::before {content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-12deg);background:linear-gradient(#0a1c2ee6,#040d18e6);box-shadow:inset 0 max(1px,.05em) #ffffff30}
+.hud-descent .hud-turn svg {width:2.3em;color:var(--hud-ice)}
+.hud-descent .hud-turn.is-tight svg {color:var(--hud-hot)}
+.hud-descent .hud-turn div:not([hidden]) {display:flex;flex-direction:column;gap:.1em;min-width:2.72em}
+.hud-descent .hud-turn small {color:var(--hud-soft);font:700 max(12px,.5em)/1.12 var(--body);letter-spacing:.02em}
+.hud-descent .hud-turn strong {font:inherit}
+.hud-descent .hud-advice {width:max-content;padding:.12em .42em}
+/* Reserve “CENTER CAR” even while the shorter brake cue is showing. */
+.hud-descent .hud-turn [data-action] {min-width:6.5em}
+.hud-descent .hud-turn.is-tight .hud-advice {background:#c33416}
+.hud-descent .hud-turn.is-tight [data-action] {color:white}
+.hud-descent .hud-count {--line:36vh}
+
+@media (max-width:950px),(max-height:560px) {
+  .hud-ladder {width:12.6em;height:10.5em}
+  .hud-rung canvas {width:5.6em;height:3.5em}
+  .hud-rung.is-me canvas {width:6.2em;height:3.875em}
+  .hud-driver {width:3.4em;height:3.4em;margin-top:-1.9em;left:-.9em}
+}
+@media (max-width:500px) {
+  .hud-turn {top:calc(var(--hud-top) + 6em)}
+  .hud-ladder {display:none}
+}
+@media (prefers-reduced-motion:reduce) {
+  .hud-rung,.hud-speed,.hud-fuel,.hud-pedal,.hud-dial-light {transition:none}
+}
+
+/* In the driver's seat the car's own dash has the speed, the gear and the
+   bottle, and in a modern one the course. The glass leaves them to it. */
+.race-hud[data-dash="dials"] .hud-dial,.race-hud[data-dash="map"] :is(.hud-dial,.hud-map) {visibility:hidden}
+.race-hud:is([data-dash="dials"],[data-dash="map"]) .hud-power-controls {bottom:var(--hud-foot)}
+.split-hud-seat:is([data-dash="dials"],[data-dash="map"]) .split-hud-dial {display:none}
+/* The clock is for the pause, the finish and a drive against it, not for a race. */
+.race-hud[data-field="race"] .hud-time {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.race-hud[data-field="race"] .hud-ladder {top:var(--hud-top)}
+/* A button that has been learnt leaves the window alone (src/key-coach.ts). */
+.race-hud .hud-power-input kbd,.race-hud .hud-power-rear,.race-hud .hud-switch-key,.split-hud-draw :is([data-ready],.split-hud-switch) {transition:opacity .4s linear}
+.race-hud[data-keys="known"] :is(.hud-power-input kbd,.hud-power-rear,.hud-switch-key):not(.can-block *),
+.split-hud-draw[data-keys="known"] :is([data-ready],.split-hud-switch) {opacity:0}
+:is(.race-hud,.split-hud)[data-light="aurora"] kbd {filter:brightness(.74)}
+
+/* Rookie: the place, the laps, the prize with its one key, the map and the
+   speed. One sign may pass: the trick's key, or the cyan answer to a shot. */
+.race-hud.hud-calm:not(.rival-hud) :is(.hud-ladder,.hud-pockets,.hud-style,.hud-near,.hud-target,.hud-threat,.trick-stamp,.trick-more,
+  .hud-power-rear,.hud-switch-key,.hud-power-label,.hud-hit-confirm,.hud-effects,.hud-drift,.hud-power-slot[data-item="cog"],
+  .hud-power-input small,.hud-fuel,.hud-pedal,.hud-dial-light,.hud-of,.hud-ordinal,.hud-crown,.hud-dizzy,.hud-reveal-glow),
+.race-hud.hud-calm:not(.rival-hud) .hud-notices>:not(.hud-power-rack),
+:is(.race-hud,.split-hud-seat).hud-calm .lap-note,
+.race-hud.hud-calm.hud-assisted-rookie:not(.rival-hud) .hud-turn {display:none}
+.race-hud.hud-calm:not(.rival-hud) .hud-power-slot::before {opacity:0}
+/* The prize is its own picture: no second frame round it. */
+.race-hud.hud-calm:not(.rival-hud) .hud-prize-frame {display:none}
+/* The pause mark comes when the pointer looks for it. A finger always finds it. */
+@media (hover:hover) {
+  [data-screen="race"] #telemetry:has(>.race-hud.hud-calm:not(.rival-hud)) + #ui .pause-icon:not(.split-pause,:hover,:focus-visible) {opacity:0}
+}
+.split-hud-seat.hud-calm :is(.split-hud-pockets,[data-rear],.trick-stamp,.trick-more,.hud-style,.hud-of) {display:none}

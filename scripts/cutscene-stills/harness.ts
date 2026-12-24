@@ -17,6 +17,7 @@ import { applyDriverPlate, grandpaName } from '/src/plates'
 import { readProfile } from '/src/profile'
 import { road624 } from '/src/road-624'
 import { Stage } from '/src/stage'
+import { loadStores } from '/src/stores'
 import { framing } from '/src/story-chase'
 
 // Every card of the screen layer over one quiet shot, for looking at them only.
@@ -45,6 +46,7 @@ const films:Record<string,Film>={...reel,cards:{...reel['i-fyrra'],scene:cards}}
 
 const profile=readProfile(null)
 profile.motion=true
+await loadStores()
 const stage=new Stage(document.querySelector<HTMLElement>('#scene')!,profile)
 const hud=document.querySelector<HTMLElement>('#telemetry')!
 const ground=drivingSurface(road624)

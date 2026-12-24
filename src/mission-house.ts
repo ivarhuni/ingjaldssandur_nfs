@@ -1,0 +1,75 @@
+import type { Soundtrack } from './audio'
+import type { KitHouse } from './mission-kit'
+import type { Wipe } from './mission-wipes'
+import type { MissionCard, MissionGroup } from './missions/mission'
+import type { Stage } from './stage'
+import { atlasPicture, type AtlasId } from './story-atlas'
+import { storyIcon } from './story-hud'
+import type { StoryId } from './story-book'
+
+// What every mission of the game brings to its frame: which kind it is, its
+// picture for the medal, and the sounds. The old visits and the pages of the
+// story book do not know of the kit, so their kind stands here.
+
+const kinds:Readonly<Record<Exclude<AtlasId,'year'>|StoryId,MissionGroup>>={
+  heli:'sky',plane:'sky',haywing:'sky',shepherd:'sky',roadworks:'road',fishing:'sea',rubbish:'sea',birds:'farm',kubb:'build',bakery:'farm',
+  quad:'race',six:'race',rally:'race',sled:'winter',snowmobile:'winter',plough:'winter',christmas:'winter',feed:'winter',bonfire:'surprise',
+  sheep:'farm',mow:'farm',rake:'farm',bale:'farm',wrap:'farm',
+}
+/** Once, as the ending of a page begins. Every other change of place on these pages is a short dissolve. */
+export const pageWipes:Partial<Readonly<Record<StoryId,Wipe>>>={sheep:'dust',mow:'dust',rake:'dust',bale:'bale',wrap:'bale'}
+/** They tell their own arrival, or play on a page that has no landscape. */
+const own:readonly string[]=['bakery','heli','plane','haywing','shepherd','roadworks','plough','quad','sled']
+
+export interface HouseOptions {
+  card?:MissionCard
+  id:AtlasId
+  page?:StoryId
+  travelling:boolean
+  ride:boolean
+  winter:boolean
+  title:string
+  pair:boolean
+  /** A film has just brought them here, or opens the mission. */
+  filmed:boolean
+  stage:Pick<Stage,'over'|'again'>
+  audio:Soundtrack
+  won:NonNullable<KitHouse['won']>
+  /** The celebration has reached its card. */
+  finished:NonNullable<KitHouse['card']>
+}
+/** What is drawn on the medal: the card's own picture, that of the page, or the pin of the map. */
+export const housePicture=(card:MissionCard|undefined,id:AtlasId,page?:StoryId)=>card?card.picture?.():page?storyIcon(page):id==='year'?undefined:atlasPicture(id)
+
+export function kitHouse({card,id,page,travelling,ride,winter,title,pair,filmed,stage,audio,won,finished}:HouseOptions):KitHouse {
+  const old=page??(id==='year'?undefined:id), group=card?.group??(old&&!travelling&&!ride?kinds[old]:winter?'winter':'race')
+  return {
+    id:card?.id??old??'drive',title,group,pair,won,card:finished,
+    picture:housePicture(card,id,page),
+    flavour:page&&pageWipes[page]?{wipes:[pageWipes[page]!,'fade'],dissolve:true}:undefined,
+    // A drive to a place ends at the place: nobody celebrates on the way.
+    feast:!travelling,
+    arrive:!card&&!travelling&&!ride&&!filmed&&!!old&&!own.includes(old),
+    idles:!!card,
+    over:draw=>stage.over(draw),
+    again:()=>stage.again(),
+    sound:{
+      cheer:()=>{audio.sceneCue('cheer',{gain:1.1})},
+      cue:(name,gain=1,pan=0)=>{audio.sceneCue(name,{gain,pan})},
+      note:hz=>audio.chime(hz),
+      still:on=>audio.still(on),
+      swish:(kind,seconds)=>{
+        const at=(name:Parameters<Soundtrack['sceneCue']>[0],gain:number,after=0)=>{if(after)setTimeout(()=>audio.sceneCue(name,{gain}),after*1000);else audio.sceneCue(name,{gain})}
+        switch(kind) {
+          case 'fade':break
+          case 'door':at('creak',.6);at('barn-door',1,seconds*.30);break
+          case 'page':at('paper',1);break
+          case 'flag':case 'paint':at('cloth',1);break
+          case 'wave':case 'bubbles':at('surf',.8);break
+          case 'bale':at('crunch',.9);at('cloth',.6,seconds*.3);break
+          default:at('gust',.9)
+        }
+      },
+    },
+  }
+}

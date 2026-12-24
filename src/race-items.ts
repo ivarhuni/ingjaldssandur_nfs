@@ -2,6 +2,7 @@ import { catchWindow, glove, hitch, trailable, rearBlock } from './item-hitch'
 import { promote, shotStyle, sparkTime, styleTag, wakeLeader, wakeTime, type Launch } from './item-style'
 import { airstrip, runwayFraction } from './airstrip'
 import { isDescent } from './descent'
+import { chooseFlight, flightLift, flightOf, flightPace, hitCost, mercy, type FlightPose } from './item-flight'
 import { extraRoom, vergeEdge } from './open-verges'
 import { tr } from './i18n'
 import { itemBehaviours, keepShot, shotItem, showsWeapon, spendShot, type ItemBehaviour, type ItemHost, type StrikeOptions } from './item-behaviours'
@@ -10,12 +11,15 @@ import { amp, botSlideShare, bucketFor, deckFor, drawItem, drawWeight, exposedSe
 import { carHalf, flames, maxPelts, running, shotHeight, stopRunning, warningTime } from './item-seam'
 import { circuitDeck, itemKinds, practiceItemKinds, type LegacyKind } from './item-legacy'
 import { makePocket, SeatItems, type Pocket, type Running } from './item-rack'
+import { elfSize } from './item-elf'
 import { revealTime, slam } from './item-reveal'
 import { courseCard } from './course-cards'
 import { firstRaceRow, nearestRow, raceRows, rowAfter, type RaceRow } from './race-rows'
 import { isAirborne, jumpLip, rampArcs } from './race-jumps'
+import { inRaceLoop } from './race-loops'
 import { raceStunts } from './race-stunts'
 import { poseLength, type ReactionMark } from './reaction-pose'
+import { scorch } from './scars'
 import { pieceKinds } from './set-piece'
 import { isRacingTrack } from './tracks'
 import type { Drive, Racer, Track, TrackFrame } from './types'
@@ -55,7 +59,7 @@ const botPockets={rookie:1,club:2,pro:3} as const
 // switch; and how much later a twin cog's second reel starts.
 export const rackTime={gap:.5,pick:.5,manual:3,twin:.35} as const
 const roomToBoost=120
-const thirdCopyChance=.05
+const thirdCopyChance=.17
 // v² times curvature in m/s² from which a rival counts as in a bend, the
 // metres a child gets between them and a rival's hot shot, and the seconds
 // the one-button child sees a new prize before the game fires it in a slide.
@@ -68,7 +72,7 @@ const assistHold=.25
 
 const labels:Record<LegacyKind,readonly [string,string,string,string]> = {
   bale: ['Hay bale','Heyrúlla','Chase the next car','Eltu næsta bíl'],
-  tyre: ['Spare tyre','Varadekk','Bounce off edges','Skoppaðu milli kanta'],
+  tyre: ['Spare tyre','Varadekk','Bounce off edges','Skoppar milli kanta'],
   oil: ['Oil slick','Olía','Drop behind you','Skildu eftir hálku'],
   turbo: ['Turbo','Túrbó','Surge ahead','Þjóttu fram úr'],
   shield: ['Guard','Vörn','Block one hit','Verstu einu höggi'],
@@ -93,9 +97,8 @@ export interface ItemGate {
   width:number
   length:number
   cooldown:number
-  // Twin cogs at forks and in fields give two prizes when both fit.
+  // Twin cogs at forks give two prizes when both fit.
   twin?:true
-  field?:true
 }
 export interface PracticeRow {
   distance:number
@@ -215,7 +218,11 @@ export function latestSave(events:readonly ItemEvent[],index:number) {
 }
 
 export type ItemDriver = Pick<Racer,'distance'|'lateral'|'speed'|'finished'> &
-  Partial<Pick<Racer,'steer'|'brake'|'reaction'|'react'|'car'|'slide'|'wind'>> & {readonly boostTop?:number; readonly sideSpeed?:number; openEdge?(lateral:number):number|undefined}
+  Partial<Pick<Racer,'steer'|'brake'|'reaction'|'react'|'car'|'slide'|'wind'>> & {
+  // Metres its last hit has it in the air now: whoever is under it passes.
+  toss?:number;
+  // Belongs to the hidden people: nobody touches it, and it is their size.
+  ghost?:boolean; small?:number;readonly boostTop?:number; readonly sideSpeed?:number; openEdge?(lateral:number):number|undefined}
 type Commands = Partial<Pick<Drive,'item'|'itemBack'|'itemNext'|'itemHold'|'itemAuto'|'throttle'|'brake'|'handbrake'>> & {active?:boolean}
 type Level = 'rookie'|'club'|'pro'
 interface Row {distance:number; start:number; end:number; fastSide?: -1 | 1}
@@ -279,6 +286,11 @@ class Choice {
   // Metres of sideways shove still to apply, and its direction.
   shove=0
   shoveSide=0
+  // Metres a second of it: a flight spreads its throw over the time in the air.
+  shoveRate:number=shoveRate
+  // When it comes down, the speed the landing leaves; and until then the most it may have.
+  fall?:{at:number, speed:number, pace:number}
+  flown?:string
   down=false
   pad?:ItemGate
   padEnd=0
@@ -570,30 +582,8 @@ export class RaceItems {
 
   // One extra pair per lap. Use an existing row so crossing back onto
   // the road cannot pay out twice. Prefer room to turn in and out.
-  private fieldPrize(track:Track, rows:readonly RaceRow[]) {
-    const {forks}=raceStunts(track)
-    let best=0, prize:ItemGate|undefined
-    for(const {distance} of rows){
-      if(distance<180 || forks.some(f=>distance>=f.start && distance<=f.end))continue
-      for(const side of [-1,1] as const){
-        const room=(offset:number)=>extraRoom(track,distance+offset,side)
-        const clear=Math.min(room(-12),room(0),room(12))
-        if(clear<8)continue
-        const score=clear+.2*(room(-40)+room(32))
-        if(score<=best)continue
-        best=score
-        const edge=vergeEdge(track,distance,side)-room(0)
-        // A late opening leaves less time to steer across with assist on.
-        const lateral=side*(edge+Math.min(9,clear*.4,4+.15*room(-60)))
-        prize={kind:'crate',distance,lateral,width:5,length:3,cooldown:0,field:true,twin:true}
-      }
-    }
-    return prize
-  }
-
   private raceLayout(track:Track,rows:readonly RaceRow[],sample?:TrackFrame) {
     const {forks}=raceStunts(track)
-    const prize=track.openSides && this.competitive ? this.fieldPrize(track,rows) : undefined
     for(const {distance,line:lane} of rows){
       const fork=forks.find(f=>distance>=f.start && distance<=f.end)
       const start=this.gates.length
@@ -629,7 +619,6 @@ export class RaceItems {
       } else {
         pad(0,8.2)
       }
-      if(prize?.distance===distance)this.gates.push(prize)
       this.rows.push({distance,start,end:this.gates.length,fastSide:fork?.fastSide})
     }
   }
@@ -712,7 +701,6 @@ export class RaceItems {
     let best=Infinity, aim=line
     for(let i=row.start;i<row.end;i++){
       const gate=this.gates[i]
-      if(gate.field)continue
       const x=gate.lateral
       if(gate.kind==='mud'){
         if(best===Infinity && Math.abs(line-x)<gate.width*.5+.7) aim=0
@@ -797,6 +785,8 @@ export class RaceItems {
         if(s.turbo<seconds)this.choices[index].turboDuration=s.turbo=seconds
       },
       popTrail:(index,owner)=>this.popTrail(index,owner),
+      fly:(index,pose,side,power)=>this.fly(index,pose,side,power),
+      swipe:(index,from)=>this.swipe(index,from),
       guard:(index,seconds)=>{
         const s=this.states[index]
         this.guardTail[index]=undefined
@@ -839,6 +829,9 @@ export class RaceItems {
         // tick would end its pose, and it stays drawn after the line.
         if(state.reaction){state.reaction=null;state.react=0}
         if(driver.reaction){driver.reaction=null;driver.react=0}
+        driver.toss=0
+        driver.ghost=false
+        driver.small=1
         continue
       }
       const input=network?network[i]:i===0?local:i===1?secondDrive:undefined
@@ -859,11 +852,21 @@ export class RaceItems {
       if(choice.baleRest>0)choice.baleRest=Math.max(0,choice.baleRest-dt)
       if(state.reaction){
         state.react+=dt
+        const fall=choice.fall
+        if(fall){
+          if(state.react>=fall.at){driver.speed=Math.min(driver.speed,fall.speed);choice.fall=undefined}
+          else if(driver.speed>fall.pace)driver.speed=fall.pace
+        }
         if(state.react>=poseLength(state.reaction)){state.reaction=null;state.react=0}
-      }
+      }else choice.fall=undefined
       // The racer carries the pose so the stage and the finish replay see it.
       driver.reaction=state.reaction
       driver.react=state.react
+      driver.toss=state.reaction ? flightLift(state.reaction,state.react) : 0
+      const elves=running(state,'elf')
+      // Too small to touch, or as flat as a waffle until he stands on his wheels again: others go over him.
+      driver.ghost=!!elves || state.reaction?.pose==='waffle' && state.react<(flightOf(state.reaction)?.air ?? 0)
+      driver.small=elfSize(elves)
       if(state.slip>0)state.slip=Math.max(0,state.slip-dt)
       if(state.warning>0)state.warning=Math.max(0,state.warning-dt)
       if(state.magnet>0)state.magnet=Math.max(0,state.magnet-dt)
@@ -1133,14 +1136,11 @@ export class RaceItems {
     // A magnet should not spend the whole row on a side cog while the
     // driver is lined up for the strip between or beside the prizes.
     const last=this.gates[row.end-1]
-    const strip=last?.field ? this.gates[row.end-2] : last
-    const aligned=strip?.kind==='pad' && Math.abs(strip.lateral-driver.lateral)<strip.width*.5+.22+margin
+    const aligned=last?.kind==='pad' && Math.abs(last.lateral-driver.lateral)<last.width*.5+.22+margin
     const pockets=this.pocketsOf(index), full=s.rack.length>=pockets
     let nearest=Infinity,pickup:ItemGate|undefined,left:ItemGate|undefined
     for(let j=row.start;j<row.end;j++){
       const g=this.gates[j]
-      // Drive out to the pair. A magnet on the road cannot collect it.
-      if(g.field && Math.abs(g.lateral-driver.lateral)>=g.width*.5+.35+margin)continue
       // Even a magnet cannot reach through the median from the quick lane.
       if(row.fastSide && g.kind==='crate' && row.fastSide*driver.lateral>=0)continue
       const pull=g.kind==='crate' && s.magnet>0 && g.distance>=at && !aligned
@@ -1191,6 +1191,19 @@ export class RaceItems {
       pickup.cooldown=(this.largeGrid?.16:.6)+(s.magnet?Math.max(0,pickup.distance-at)/Math.max(driver.speed,30):0)
       this.respawn.push(pickup)
     }
+    this.open(index,pickup,lap,full,n)
+  }
+
+  /** The present of the elf stone out on the heath: one item into a free pocket. */
+  gift(index=this.playerIndex) {
+    const s=this.states[index],d=this.racers[index]
+    if(!s || !this.enabled || !this.competitive || s.rack.length>=this.pocketsOf(index))return
+    const lap=Math.floor(d.distance/this.length)
+    this.open(index,{kind:'crate',distance:d.distance-lap*this.length,lateral:d.lateral,width:3,length:3,cooldown:0},lap,false)
+  }
+
+  private open(index:number,pickup:ItemGate,lap:number,full:boolean,n=-1) {
+    const driver=this.racers[index],s=this.states[index],choice=this.choices[index],pockets=this.pocketsOf(index)
     let rank=1, count=1
     for(let j=0;j<this.racers.length;j++){
       if(j===index || !this.live(j))continue
@@ -1198,7 +1211,7 @@ export class RaceItems {
       if(this.racers[j].distance>driver.distance)rank++
     }
     const traded=full ? s.rack.shift()?.kind : undefined
-    const prize=this.practice?.[n].prize
+    const prize=this.practice?.[n]?.prize
     const separatedLast=rank===count && this.separated(index)
     const bucket=prize && prize!=='pad' ? undefined
       : bucketFor(rank,count,this.finish-driver.distance<410,separatedLast)
@@ -1249,8 +1262,9 @@ export class RaceItems {
     const p=this.racers[index],s=this.states[index],c=this.choices[index]
     if(c.shove>0){
       // A bounce or a spin carries the car sideways over about 0.3 s.
-      const step=Math.min(c.shove,shoveRate*dt), lane=p.lateral+c.shoveSide*step
-      const edge=p.openEdge?.(lane) ?? this.edgeAt(p.distance)
+      const step=Math.min(c.shove,c.shoveRate*dt), lane=p.lateral+c.shoveSide*step
+      // Over the shoulder and out into the heath, but nobody who drives with help.
+      const road=this.edgeAt(p.distance), edge=this.helps(index) ? Math.max(road,Math.abs(p.lateral)) : p.openEdge?.(lane) ?? road
       c.shove-=step
       p.lateral=clamp(lane,-edge,edge)
     }
@@ -1405,8 +1419,12 @@ export class RaceItems {
   // Today's prizes keep their own discipline. Every weapon passes the shared
   // gates first: the post-pickup delay, guard timing, pack spacing on a large
   // grid and the assisted child's cool-off; then its own bot hook decides.
+  // Some rivals save a prize for the last bend, and only one at a time aims
+  // at a person (rival-minds.ts).
+  minds?:{holds(index:number):boolean}
   private botReady(index:number) {
     const s=this.states[index], c=this.choices[index]
+    if(index>=this.localCount && !s.warning && this.minds?.holds(index))return false
     const entry=this.behaviour(s.held!)
     if(itemBehaviours.isLegacy(entry))return entry.bot(this.host,index)
     if(s.rack[0].wait>0)return false
@@ -1478,7 +1496,8 @@ export class RaceItems {
     return seat
   }
   private botReaction() {return this.difficulty==='rookie'?.44:this.difficulty==='club'?.31:.22}
-  private restBots() {this.botRest=this.difficulty==='rookie'?1.25:this.difficulty==='club'?.9:.7}
+  // On Rookie a rival attacks now and then, not all the time.
+  private restBots() {this.botRest=this.difficulty==='rookie'?6:this.difficulty==='club'?.9:.7}
 
   // The racer's distance behind the live leader, zero when leading.
   private behindLeader(index:number) {
@@ -1750,7 +1769,7 @@ export class RaceItems {
     }
     const d=this.racers[index]
     if(index>=this.localCount && this.largeGrid && !this.network){
-      this.botRest=this.difficulty==='rookie'?1.25:this.difficulty==='club'?.9:.7
+      this.restBots()
     }
     // A rear bale rolls straight down this lane. It can never turn around
     // to pursue the car in front, or home in on a driver who dodges.
@@ -1986,7 +2005,7 @@ export class RaceItems {
   private contact(shot:ItemShot,width:number,only=-1) {
     const first=only>=0?only:0, end=only>=0?only+1:this.racers.length
     for(let j=first;j<end;j++){
-      if(shot.owner===j || !this.live(j))continue
+      if(shot.owner===j || !this.live(j) || running(this.states[j],'elf'))continue
       const d=this.racers[j]
       if(Math.abs(d.lateral-shot.lateral)>width)continue
       const separation=d.distance-shot.distance
@@ -1995,6 +2014,51 @@ export class RaceItems {
       return j
     }
     return -1
+  }
+
+  // Which way a blow throws this car: from where it came, what the car was
+  // doing, and who is close in front.
+  private flightFor(index:number,shot:ItemShot,kind:ReactionClass,item:string,exposed:boolean,soft:boolean):ReactionMark {
+    const d=this.racers[index], delta=shot.distance-d.distance, ahead=this.next(index,17), choice=this.choices[index]
+    const edge=(side:-1|1)=>(soft ? undefined : d.openEdge?.(side*(this.edge+1))) ?? this.edgeAt(d.distance)
+    return chooseFlight({kind,item,ahead:delta-Math.round(delta/this.length)*this.length,right:shot.lateral-d.lateral,
+      sliding:d.slide?.on ? Math.sign(d.steer ?? 0) : 0,
+      close:ahead>=0 && Math.abs(this.racers[ahead].lateral-d.lateral)<2 ? this.racers[ahead].distance-d.distance : Infinity,
+      room:[edge(-1)+d.lateral,edge(1)-d.lateral],exposed,soft,confined:this.confined(index),
+      seed:hash(this.seed^Math.imul(this.serial+1,0x3c6ef372)),heat:shot.heat,last:choice.flown}) as ReactionMark
+  }
+  // The hidden people's fingers: the front item of one car, if it is not in use, into a free pocket of the other.
+  private swipe(index:number,from:number) {
+    const s=this.states[index], other=this.states[from], front=other.rack[0]
+    if(!front || front.rolling || other.trail || s.rack.length>=this.pocketsOf(index))return
+    other.rack.shift()
+    const c=this.choices[from]
+    c.hold=c.pelts=c.autoTimer=0
+    c.press=undefined
+    c.queue=c.aimBack=false
+    const pocket=makePocket(front.kind), event=this.event('style',index,front.kind,undefined,undefined,from)
+    event.tags=styleTag.catch
+    pocket.level=front.level
+    pocket.charges=front.charges
+    pocket.event=event.id
+    pocket.drawnAt=this.racers[index].distance
+    if(index>=this.localCount)pocket.wait=.6
+    s.rack.push(pocket)
+    return front.kind
+  }
+  private confined(index:number) {return inRaceLoop(this.track,this.racers[index].distance)}
+
+  /** Thrown up by an item without a blow: the hot spring. Nothing is lost, and nobody is touched meanwhile. */
+  private fly(index:number,pose:FlightPose,side:-1|1=1,power=1) {
+    const s=this.states[index], d=this.racers[index]
+    // Under a roof or inside a loop only a hop.
+    const mark:ReactionMark={kind:'bounce',pose:this.confined(index) ? 'toss' : pose,soft:this.helps(index),side,power,seed:hash(this.seed^Math.imul(this.serial+1,0x3c6ef372))&255}
+    s.reaction=d.reaction=mark
+    s.react=d.react=0
+    this.choices[index].fall=undefined
+    const flight=flightOf(mark)
+    if(flight)s.immune=Math.max(s.immune,flight.length)
+    return flight
   }
 
   // In local assisted Rookie the same uninterrupted one-second minimum
@@ -2052,22 +2116,42 @@ export class RaceItems {
       if(gap<first){second=first;first=gap}
       else if(gap<second)second=gap
     }
-    const severity=clamp(second*.38/Math.max(1,driver.speed*.27),.5,1)*
+    const launcher=this.shotOwner(shot), old=itemBehaviours.isLegacy(launcher)
+    // On a circuit a weapon's hit is a flight; a pelt and the old prizes stay on the road.
+    const flies=!this.legacyDeck && !old && reaction!=='wobble', cost=hitCost[reaction]
+    const severity=clamp(second*.38/Math.max(1,driver.speed*.27),flies ? .62 : .5,1)*
       (this.helps(index)?.55:1)
-    const wind=driver.wind??1
-    driver.speed*=1-(1-spec.speed)*severity/wind
+    const wind=driver.wind??1, before=driver.speed, choice=this.choices[index]
+    driver.speed*=1-(1-(flies ? cost.blow : spec.speed))*severity/wind
     s.hit=itemTime.hit
-    const soft=this.helps(index)
+    const soft=this.helps(index), exposed=exposedSeat(driver.car?.id ?? '')
     // Legacy hits keep their flat pose; a weapon's pose follows its kind.
-    const launcher=this.shotOwner(shot)
-    const posed=itemBehaviours.isLegacy(launcher)?'bazooka':launcher.kind as WeaponKind
-    s.reaction={kind:reaction,pose:poseFor(posed,reaction,exposedSeat(driver.car?.id ?? '')),soft}
+    const posed=old?'bazooka':launcher.kind as WeaponKind
+    s.reaction=flies ? this.flightFor(index,shot,reaction,posed,exposed,soft) : {kind:reaction,pose:poseFor(posed,reaction,exposed),soft}
     s.react=0
+    const flight=flightOf(s.reaction)
+    choice.fall=undefined
+    if(flight){
+      const pace=flightPace(s.reaction)
+      choice.flown=s.reaction.pose
+      choice.fall={at:flight.air,speed:before*(1-(1-cost.blow*cost.landing)*severity/wind),pace:pace<1 ? before*pace : Infinity}
+      // Over the roof of the one in front, however slow that leaves the rest of the lap.
+      if(s.reaction.pose==='vault'){
+        const j=this.next(index,17), clear=j<0 ? 0 : this.racers[j].speed+(this.racers[j].distance-driver.distance+7)/flight.air
+        driver.speed=clamp(clear,driver.speed,before*1.04)
+      }
+    }
     driver.reaction=s.reaction
     driver.react=0
+    scorch(driver,posed,reaction,shot)
     const [least,most]=spec.shove
-    if(most>0){
-      const choice=this.choices[index]
+    choice.shoveRate=shoveRate
+    if(flight){
+      const thin=s.reaction.pose==='toss' && this.confined(index) ? .3 : 1
+      choice.shove=flight.across*thin/wind
+      choice.shoveRate=flight.across/flight.air
+      choice.shoveSide=flight.side
+    }else if(most>0){
       choice.shove=(least+(most-least)*severity)/wind
       // Away from the shot, or to the side with more road.
       choice.shoveSide=Math.sign(driver.lateral-shot.lateral) || (driver.lateral>0 ? -1 : 1)
@@ -2077,7 +2161,7 @@ export class RaceItems {
     }
     // The legacy oil slick keeps its slide and the protection that stops a
     // second slick trapping a slow driver, though its class is the wobble.
-    s.immune=item==='oil' ? itemTime.immune : spec.immunity
+    s.immune=item==='oil' ? itemTime.immune : flight ? Math.max(mercy,spec.immunity,flight.length+cost.shelter) : spec.immunity
     if(item==='oil')s.slip=itemTime.slip*severity
     const event=this.event('hit',index,item,driver.distance,driver.lateral,shot.owner)
     event.reaction=reaction

@@ -14,6 +14,7 @@ import { CueDirector } from './roadworks-voice'
 import { bettyFigure, CabCrew, foreman, type Foreman } from './roadworks-crew'
 import type { HornVoice } from './story-horn'
 import './roadworks.css'
+import { rideGuide } from './way-ride'
 
 export { readRoadworks, roadworksTitle } from './roadworks-play'
 export { roadMachineIcon, roadworksResult } from './roadworks-board'
@@ -35,6 +36,7 @@ export class Roadworks implements FieldMode {
   private readonly machines
   private readonly site
   private readonly board
+  private readonly dial
   private readonly glyph=new WorldGlyph()
   private readonly crew
   private readonly crewMates:Foreman[]
@@ -99,12 +101,13 @@ export class Roadworks implements FieldMode {
     ctx.root.add(this.rover.root)
     ctx.root.add(this.glyph.sprite)
     this.board=new WorkBoard(ctx)
+    this.dial=rideGuide(ctx,'digger',false)
     if(play.mode==='open')this.voice.open()
     else this.voice.hush()
     this.draw(0,true)
   }
   get phase(){return this.play.phase}
-  // The main loop offers this cue to the mixer; Árelía's are on the radio.
+  // The main loop offers this cue to the mixer; Adda Langamma's are on the radio.
   get cueIndex(){return this.voice.index}
   get calling(){return this.voice.calling}
   advance(){if(!this.ended)this.play.advance()}
@@ -178,7 +181,7 @@ export class Roadworks implements FieldMode {
   update(dt:number,input:Drive){
     if(this.ended)return
     const {play,board}=this
-    // While Árelía is on the radio, Kvitta answers her instead of honking.
+    // While Adda Langamma is on the radio, Kvitta answers her instead of honking.
     const kvitta=!!(input as Drive&{kvitta?:boolean}).kvitta&&!this.voice.calling
     const controls=board.controls(input)
     // Remember where each machine stood, for the drive to the done-row.
@@ -264,6 +267,9 @@ export class Roadworks implements FieldMode {
     const at=wants==='tool'||wants==='hold'?site.point(play.tool,play.lateral,this.tmp,play.kind==='hauler'||play.kind==='truck'?2.6:4.2):undefined
     this.glyph.update(dt,ctx.hint?.('item')||'V',at,wants==='hold')
     this.board.update(play,this.voice,dt)
+    const here=this.current()
+    this.dial.update(real,{x:here.station,z:here.lateral,yaw:here.heading,speed:play.finale?play.finale.speed:play.speed,steer:play.steer,
+      impact:this.kick*8},undefined,play.phase==='drive'&&play.mode!=='open'&&play.mode!=='hero')
     this.sound(real,throttle)
     this.camera(real,first)
   }
@@ -335,7 +341,7 @@ export class Roadworks implements FieldMode {
       whine:working?.4+.6*Math.max(play.work,play.charge,play.tilt):0,
       stone:play.kind==='hauler'&&play.pouring>=0&&play.pouring<1?1:0,
       gravel:play.kind==='truck'&&play.mode==='pass'?clamp(speed/3):0,
-      beep:play.kind==='hauler'&&speed>.05,hum:play.kind==='roller'&&play.vibro?1:0})
+      hum:play.kind==='roller'&&play.vibro?1:0})
   }
 
   // Cameras: the opening crane, the drive camera on the left of the road,
@@ -434,6 +440,7 @@ export class Roadworks implements FieldMode {
     this.ended=true
     this.ctx.works?.()?.silence()
     this.board.dispose()
+    this.dial.dispose()
     this.site.dispose()
     // Stage.stop retires every rig and its shared materials with the field.
     for(const model of this.machines)model.root.visible=false

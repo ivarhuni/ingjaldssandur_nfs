@@ -8,6 +8,7 @@ import { raceStunts } from '../src/race-stunts'
 import { racingTracks, tracks } from '../src/tracks'
 import { WhaleBreach } from '../src/whale-breach'
 import { makeWorld, rewindSun, updateWorld } from '../src/world'
+import { clearRoad } from './clear-road'
 
 const track=racingTracks.find(t=>t.id==='saebol')!
 const fork=raceStunts(track).forks[0]
@@ -61,7 +62,7 @@ test('two real lines produce opposite orders without using boost, hop or item co
   const fair=raceFestival(track,'day',()=>0)!
   const bodies=fair.root.getObjectsByProperty('name','Baleen, flukes and fountain') as Mesh[]
   for(const side of [-1,1]){
-    const race=new Race(track,car,tune,false,'rookie',0,true)
+    const race=clearRoad(new Race(track,car,tune,false,'rookie',0,true))
     race.seedGrid(0)
     race.items.setSeed(0)
     let steer=0,branch=0,exit=0,pad=false

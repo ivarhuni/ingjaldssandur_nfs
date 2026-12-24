@@ -34,10 +34,9 @@ test('an incomplete card loads every module and races without the features it ca
   assert.ok(Number.isNaN(cards.featureAnchor('hals.kite', 'kite.end')))
   assert.equal(cards.featureLink('brekka.bell', 'bell.ramp'), undefined)
 
-  const bell = new Race(at('brekka'), car, tune, false, 'rookie')
-  assert.equal(bell.bell, undefined)
+  const race = new Race(at('brekka'), car, tune, false, 'rookie')
   assert.equal(new Race(at('hals'), car, tune, false, 'rookie').driftKite, undefined)
-  assert.ok(new Race(at('villingadalur'), car, tune, false, 'rookie').tern)
+  assert.ok(new Race(at('alfadalur'), car, tune, false, 'rookie').starLift)
   const fair = names(raceFestival(at('brekka'), 'day', () => 0)!.root)
   assert.ok(fair.includes('Brekka · sheep kite'))
   assert.ok(!fair.includes('Brekka · bell relay'))
@@ -45,8 +44,8 @@ test('an incomplete card loads every module and races without the features it ca
   // No badge string over a ramp the card no longer names; the silk ramp stays.
   assert.deepEqual(flightPrizes(at('brekka')), [])
   assert.ok(silkJump(at('brekka')))
-  // Through the renamed ramp and past the bell's gate.
+  // Through the renamed ramp and past where the bell hung.
   const gas = {steer: 0, throttle: 1, brake: 0, clutch: 0, reset: false, boost: true, handbrake: false, shiftDown: false, shiftUp: false}
-  while (bell.racers[0].distance < 700 && bell.time < 90) bell.step(1 / 120, gas)
-  assert.ok(bell.racers[0].distance >= 700)
+  while (race.racers[0].distance < 700 && race.time < 90) race.step(1 / 120, gas)
+  assert.ok(race.racers[0].distance >= 700)
 })

@@ -6,16 +6,31 @@ import { splitChoices, splitName } from './split-layout'
 import { splitRivals } from './cup'
 import { cupRouteIndex, cupRouteName, cupRoutes } from './cup-routes'
 import { readCupSave, writeCupSave } from './cup-saves'
-import { actionIndex, cupAction, cupGrid, cupHeading, cupMove, cupRounds } from './cup-selector'
+import { actionIndex, cupAction, cupGrid, cupHeading, cupMove, cupRounds, showLegs } from './cup-selector'
 import './split-play.css'
+import './show/photo.css'
 import { musicRoom } from './music-room'
-import { Waypoints, Tractor, Truck, Motorbike, Wifi, ListMusic } from 'lucide'
-import { cupStandings, quickStandings, changeStandings, placeName, raceNumber } from './race-results'
+import { Clapperboard, Waypoints, Tractor, Truck, Motorbike, Wifi, ListMusic } from 'lucide'
+import { castDone, nameOf } from './race-cast'
+import { RivalCalls } from './rival-calls'
+import './rival-calls.css'
+import { cupStandings, quickStandings } from './race-results'
+import { placeName } from './place-name'
+import { awardLegs, nextCard, placeCup, playShow, runAwards } from './award-show'
 import { Cup, cupName, cupLaps, defaultCup, cycleCup, restoreRounds, roundsKey } from './cup'
 import type { Drive } from './types'
+import { RaceTape, type Twin } from './show/tape'
+import { SplitRace } from './split-race'
 import type { FieldMode, FieldContext, FieldSeatResult } from './field'
 import { seatColours } from './arena-seats'
+import { closeCrash, openCrash } from './crash-world'
 import { fieldMotor, drivingSurface, circuitChanges } from './field-session'
+import { MissionKit } from './mission-kit'
+import { housePicture, kitHouse } from './mission-house'
+import { medalDrawing } from './mission-medal'
+import { winCard } from './mission-card'
+import './mission-kit.css'
+import './mission-card.css'
 import { Drift, driftVenues, driftBest } from './drift'
 import { Arena, arenaTrack } from './arena'
 import { arenaLayoutCopy, arenaLayoutName } from './arena-guidance'
@@ -45,11 +60,12 @@ import { restingCard } from './cutscene-ui'
 import './cutscene-ui.css'
 import { pageFilms, reelFor, reels, reelWorld, type Reel } from './cutscenes'
 import { restoreProgress, awardFinish, awardStory } from './progression'
+import { presentVoice } from './present'
 import './story.css'
-import { wheelCue } from './story-wheels'
-import './story-wheels.css'
 import './handset.css'
-import { StorySeatMemory, changeStorySeats, storySetup, navigateStorySeats, StorySeatHud } from './story-seats'
+import './portrait-life.css'
+import { livePortraits } from './portrait-life'
+import { StorySeatMemory, changeStorySeats, passWheel, storySetup, navigateStorySeats, StorySeatHud } from './story-seats'
 import { StoryControls, type StoryInput } from './story-controls'
 import { hornAnswer, hornVoice, type HornVoice } from './story-horn'
 import './story-seats.css'
@@ -57,13 +73,14 @@ import { choosesPlayers, partyAction, playerAction, playerCount, playerCountOf, 
 import './player-count.css'
 import { menuPicture } from './menu-pictures'
 import './menu-pictures.css'
-import { homeMenu, homeMove, paceWindows } from './menu-home'
+import { homeMenu, homeMove } from './menu-home'
 import './menu-home.css'
 import { menuVoice } from './menu-voice'
 import { hush } from './menu-sound'
 import { storyAtlas, atlasPicture, atlasIds, leverChosen, mountStoryAtlas, navigateStoryAtlas, selectedAtlasId, type AtlasId } from './story-atlas'
 import './story-atlas.css'
 import './story-atlas-night.css'
+import './missions/page.css'
 import { onward } from './saga-trail'
 import { sagaCar } from './saga-car'
 import './saga-trail.css'
@@ -74,19 +91,24 @@ import { neon, neonSite, type NeonPlace } from './neon-save'
 import { leverWorld, NeonScene } from './neon-scene'
 import './neon-lever.css'
 import { Christmas } from './christmas'
-import { christmasPages } from './christmas-games'
 import { readChristmas } from './christmas-drive'
 import { christmasResult } from './christmas-hud'
 import { Roadworks, roadworksResult } from './roadworks'
+import { MissionBook, missionById, missionCards, type MissionCard, type MissionField } from './missions'
+import { missionPage, missionPicture, missionsEntry, missionsTitle } from './missions/page'
+import { rowMove } from './missions/row'
 import { adventure, beginAdventure, chapterPhase, MissionBeats, hostIndex, lineEnded, advanceHost, recoversToRoad, stampOutro, sagaTitle, type FamilyField } from './saga'
 import { ValleyDrive } from './valley-drive'
 import './valley-drive.css'
 import { ValleyRadio } from './valley-radio'
 import { RadioCard } from './radio-ui'
 import './radio-ui.css'
+import './key-sign.css'
 import { ValleyJournal } from './story-journal'
-import './progression.css'
+import './present.css'
 import { FreeRoam } from './roam'
+import { standBy, type Watch } from './rescue-show'
+import './rescue.css'
 import { decimal, isIcelandic, setLanguage, tr } from './i18n'
 import { arenaHeading, arenaMenuName, arenaName, arenaStart } from './arena-name'
 import type { Track, Tune } from "./types"
@@ -106,14 +128,12 @@ import { preset as graphicsPreset } from './graphics'
 import './tour.css'
 import './time-trial.css'
 import { prepareHay } from './hayfields'
-import { Check, Lightbulb, Paintbrush, Palette, Timer, Undo2, Zap } from 'lucide'
-import { changePart, isSlot, paintSample, paintStrip, partDetail, partRail, partStrip, slotNames, stats } from './garage'
+import { Check, Timer, Undo2, Zap } from 'lucide'
+import { bodyRail, carStrip, changePart, isSlot, kitStrip, layStrip, neonStrip, paintStrip, partRail, partStrip, pressPicture, rowDetail, slotNames, stats } from './garage'
 import { brandBadge } from './brand-badge'
 import { performance as buildSpec } from './performance'
 import './garage.css'
 import './events.css'
-import { OpenTrackSettings, noOpenRecords, openSidesControl, openSidesLabel, openTrackLegend, roadPicture } from './open-track-settings'
-import './open-track-settings.css'
 import './cup-selector.css'
 import { illustrateSettings, settingPicture, type SettingName } from './settings-art'
 import { titleSeasonName, titleSeasons } from './title-season'
@@ -123,10 +143,16 @@ import { road624 } from './road-624'
 import { drawDescent, prepareMaps, cancelMapPrep } from './descent-map'
 import { StageClock, checkpoints, timeGap } from './descent-timing'
 import { TerrainDraft } from './terrain-height'
-import { NextRaces } from './next-race'
+import { NextRaces, type NextRace } from './next-race'
+import { courseAir, courseReel, followFilms, modeFilm } from './course-films'
+import { courseView } from './course-view'
+import { followModes, modeWindow } from './mode-window'
+import { carPicture, paintedBy } from './car-shots'
+import { leaveShow, loadingShow, openShow, showSeen, warmShow } from './loading-show'
 import { tourStops, ValleyTour } from './tour'
 import { MountainSnow, Users, Camera, Download, CarFront, Settings, Map as MapIcon, Flag, Trophy, Volume2, VolumeX, ChevronLeft, ChevronRight, ChevronsRight, ArrowLeft, Wrench, Gauge, Route, RotateCcw, Gamepad2, Home, Play, Pause, Medal, createElement, type IconNode } from 'lucide'
 import { cars, makeTune, isTractor } from './cars'
+import { loadStores } from './stores'
 import { racingTracks as tracks } from './tracks'
 import { logo, flag } from './wordmark'
 import { applyDriverPlate, installTitlePlate } from './plates'
@@ -134,18 +160,20 @@ import { handicapOf, keepsRecords, nextHandicap, readHandicaps, withHandicap, wr
 import { handicapBadge, handicapNote, paintHandicap } from './handicap-view'
 import { DriverDraft, driverById, driverKey, drivers, readDriver, type DriverCard } from './drivers'
 import { driverPortrait } from './driver-art'
-import { driverScreen, editDriverPlate, editPlateStyle, handleDriverEdit, mountDriverScreen, navigateDriver } from './driver-select'
+import { celebrateDriver, driverScreen, editDriverPlate, editPlateStyle, handleDriverEdit, mountDriverScreen, navigateDriver } from './driver-select'
 import { Inputs, actionLabel, dpadName, type Action, type Nav } from './input'
 import { navigateBindings, showBindings } from './bindings'
 import { Soundtrack } from './audio'
 import { isDoor, mountWorld, worldView, type Door } from './menu-world'
-import { captureFlow, dealIn, EASE_OUT, finishFlow, flows, mountSlabs, moveSlab, playFlow, readValues, settleSlab, tweenValue, type FlowDir } from './flow'
+import { captureFlow, dealIn, EASE_OUT, finishFlow, flows, isMenu, mountSlabs, moveSlab, playFlow, readValues, settleSlab, tweenValue, type FlowDir } from './flow'
 import './flow.css'
+import { RaceShow } from './show/race-show'
 import { playImpactsThrough } from './impact-sound'
 import { Race, localGridSize, descentTarget } from './race'
 import { LapGhost } from './lap-ghost'
-import { FinishReplay, Motion } from './replay'
-import { Photo } from './photo'
+import { FinishReplay, Motion, type SceneState } from './replay'
+import type { SkyLight } from './sky'
+import { Photo, type PhotoHost } from './photo'
 import { Stage } from './stage'
 import { menuRefresh } from './adaptive-resolution'
 import { Hud } from './hud'
@@ -157,11 +185,15 @@ import { showTrainingControls } from './training-controls'
 import './training-hud.css'
 import './training-controls.css'
 import './handicap.css'
+import './speedo.css'
+import './way.css'
 import { drawAtlas } from './atlas'
 import { activationEvents, startMenuMusic } from './menu-music-start'
 import { bindItemHints } from './hud-style'
 import { archivedRecord, circuitRecords, circuitWon, clock, ghostKey, key, palette, liveryColors, readProfile, record, skies, stageRecords } from './profile'
 
+// The first car on the screen already wears its modelled body, and stands on real ground.
+await loadStores()
 const ui = document.querySelector<HTMLElement>('#ui')!
 const scene = document.querySelector<HTMLElement>('#scene')!
 const telemetry = document.querySelector<HTMLElement>('#telemetry')!
@@ -180,6 +212,7 @@ const raceHint:DriveHint = action=>action==='aimingBack'
   : input.driveLabel(action)
 const p = readProfile((()=>{ try {return localStorage.getItem(key)} catch {return null} })())
 bindItemHints(p,persist)
+paintedBy(id=>p.tunes[id]?.paint)
 // Carry mute over a menu rebuild without changing the next session's volume.
 const reloadMute='sandur.reload.muted'
 let muted = history.state?.[reloadMute]===true
@@ -193,17 +226,17 @@ let car = cars.find(c=>c.id===p.car)!
 // shortcut, must select the timed layout before loading its terrain or records.
 const raceAt = (id:string) => tracks.find(t=>t.id===id) ?? tracks[0]
 let track = raceAt(p.track)
-const openTracks = new OpenTrackSettings(()=>localStorage)
 let photo: Photo | undefined
 let tour: ValleyTour | undefined
 let course: TerrainDraft | undefined
 // The race this screen would start, built a little in every idle frame.
 const ahead = new NextRaces()
 ahead.watch(window)
-let preloading = true
+let preloading = true, filmed:NextRace|undefined
 let race: Race | undefined
 let stage: Stage | undefined
 let hud: Pick<Hud,'update'|'dispose'> | TrainingHud | undefined
+let calls: RivalCalls | undefined
 let cleanup: (()=>void) | undefined
 let replay = new FinishReplay()
 let playback = 0
@@ -220,8 +253,6 @@ let splitSource:'home'|'map'='home'
 let pair:SplitPlan|undefined
 // Set by the player-count step of a mode. Leaving for the main menu forgets it.
 let party:{mode:PlayerMode,players:PlayerCount}|undefined
-// Map navigation and saves always refer to the original selectable circuit.
-const localTrack=()=>openTracks.route(track,!!cup || pair?.source==='cup' || passMode || !!challenge)
 const twoIn=(mode:PlayerMode)=>!passMode && playsTwo(party,mode)
 let localControls:SplitControls|undefined
 // K13: two people in Karmageddon hold the circuits' two seats; the view is
@@ -230,6 +261,9 @@ let arenaPair:SplitControls|undefined
 let arenaSplit=false
 const arenaTwo=()=>!link && playsTwo(party,'arena')
 let localRace:SplitSession|undefined
+let tape:RaceTape|undefined
+/** The light of the race that is being driven. */
+let raceSky:SkyLight='day'
 function clearPair() {
   localControls?.dispose()
   localControls=undefined
@@ -243,14 +277,14 @@ let showGhost = true
 let gapLabel:HTMLElement|null=null
 let gapUpdated=-1
 let previous: 'pause'|'home' = 'home'
-type Screen = 'ladder'|'films'|'players'|'split'|'training-controls'|'story-setup'|'story-atlas'|'story'|'driver'|'playlist'|'cup'|'events'|'activity'|'language'|'field'|'field-pause'|'field-finish'|'lan'|'home'|'tour'|'map'|'trial'|'garage'|'settings'|'graphics'|'controls'|'credits'|'loading'|'recovery'|'race'|'pause'|'photo'|'finish'
+type Screen = 'ladder'|'films'|'missions'|'players'|'split'|'training-controls'|'story-setup'|'story-atlas'|'story'|'driver'|'playlist'|'cup'|'events'|'activity'|'language'|'field'|'field-pause'|'field-finish'|'lan'|'home'|'tour'|'map'|'trial'|'garage'|'settings'|'graphics'|'controls'|'credits'|'loading'|'recovery'|'race'|'pause'|'photo'|'finish'
 let screen:Screen = 'home'
 const raceUi = ()=>localRace?`<button class="pause-icon split-pause" data-split="${p.split}" aria-label="${tr('Pause','Hlé')}" data-act="pause">${icon(Pause)}</button>`:`${attempt?'<div class="pace" data-pace aria-live="polite"></div>':''}${
   ghostRun?'<div class="duel-target">'+tr('Ghost','Draugur')+' <span data-gap></span></div>':''}${race?.turn===2?'<div class="duel-target">P1 &nbsp; '+clock(duel?.first)+' <span data-gap></span></div>':''}<button class="pause-icon" aria-label="${tr('Pause','Hlé')}" data-act="pause">${icon(Pause)}</button>${race instanceof Training?'':'<div class="hints driving"></div>'}`
 const levelName=(level:typeof p.level)=>tr(level,{rookie:'Byrjandi',club:'Vanur',pro:'Atvinnumaður'}[level])
 const cupLevel=(series:Cup)=>series.champion?tr('Pro+','Atvinnumaður+'):levelName(series.level)
 const checkpointName=(name:string)=>name==='Finish'?tr(name,'Endamark'):name==='Switchbacks'?tr(name,'Krókaleið'):name
-const cameras = [tr('Chase','Elta'),tr('Wide chase','Víð sýn'),tr('Bumper','Stuðari')]
+const cameras = [tr('Chase','Elta'),tr('Wide chase','Víð sýn'),tr('Bumper','Stuðari'),tr('Driver’s seat','Undir stýri')]
 const icon = (name:IconNode) => createElement(name, {'aria-hidden':'true'}).outerHTML
 const pad = (v:number)=>String(v).padStart(2,'0')
 const current = ()=>p.tunes[car.id]
@@ -259,6 +293,10 @@ const raceLaps = (t:Track)=>passMode?1:cup?cupLaps:t.laps
 const distance = (t:Track)=> decimal(t.length*raceLaps(t)/1000,2)+' km'
 const volume = ()=>audio.settings(muted?0:p.master,p.music,p.sfx)
 volume()
+presentVoice.cue=(name,value)=>audio.cue(name,value)
+presentVoice.thump=strong=>input.tap(strong,140)
+presentVoice.moving=()=>menuMotion&&p.motion
+audio.touched=event=>input.tap(event==='move'?.2:event==='success'?.7:.42,event==='move'?18:34)
 function notify(text:string) {
   flash.textContent = text
   window.clearTimeout(notifyTimer)
@@ -315,8 +353,6 @@ function refreshHints() {
       return label?hint(label.split(' / ')[0],actionLabel[action]):''
     }).join('')
   }
-  const lens = ui.querySelector('.lens-hints')
-  if(lens) lens.innerHTML = profile==='controller'&&!input.singleJoyCon?tr('D-pad to change view and zoom · Right stick to orbit','Stefnuhnappar til að velja sýn og þysja · Hægri pinni til að snúa'):tr('Drag or Q / E to orbit · R / F to tilt · Scroll to zoom · H to hide','Dragðu eða ýttu á Q / E til að snúa · R / F hallar · Skrunaðu til að þysja · H felur valmynd')
   const orbit = ui.querySelector('.orbit')
   if(orbit) orbit.textContent = profile==='controller'&&!input.singleJoyCon?tr('Right stick to rotate','Snúðu með hægri pinna'):tr('Q / E · Drag to rotate','Q / E · Dragðu til að snúa')
   const target = ui.querySelector('.hints:not(.driving)')
@@ -328,7 +364,7 @@ function refreshHints() {
   }
   const onBoard=screen==='cup' && !editingCup && !document.activeElement?.matches('[data-cycle]')
   const arrows=onBoard?pair('up','down')+' '+pair('left','right').replace(dpad,''):
-    screen==='players'?pair('left','right')+(party?.mode==='race'?' '+pair('up','down').replace(dpad,''):''):pair('up','down')
+    screen==='missions'?pair('left','right'):screen==='players'?pair('left','right')+(party?.mode==='race'?' '+pair('up','down').replace(dpad,''):''):pair('up','down')
   target.innerHTML = hint(arrows,tr('Navigate','Fletta'))+
     (!onBoard&&['split','settings','graphics','map','trial','garage','cup','activity','playlist','driver','story-setup','story-atlas'].includes(screen)?hint(pair('left','right'),tr('Change','Breyta')):'')+
     hint(input.navLabel('confirm'),tr('Select','Velja'))+
@@ -353,9 +389,15 @@ const motionQuery=new URLSearchParams(location.search)
 const menuMotion=motionQuery.get('motion')!=='0'
 let flowDir:FlowDir='fwd'
 let slabDelay=0
+// The drawn faces on a menu blink and look about while it is open.
+let stopFaces:(()=>void)|undefined
+/** Where a driver may still have his hands on the wheel: the driving keys and the stick choose nothing there. */
+const boards:ReadonlySet<Screen>=new Set(['finish','field-finish'])
 function render(next:Screen,html:string,active='') {
   leaveRoom=undefined
   cleanup?.()
+  stopFaces?.()
+  stopFaces=undefined
   settle(undefined)
   if(next==='tour' || next==='loading') cancelMapPrep()
   cleanup = undefined
@@ -365,14 +407,18 @@ function render(next:Screen,html:string,active='') {
     padResultReady=performance.now()+(localRace?1000:700)
   }
   const ghost=menuMotion && flows(screen,next) && !document.hidden ? captureFlow(ui,screen) : (finishFlow(),undefined)
-  const dir=flowDir
+  const dir=flowDir, leaving=screen
   flowDir='fwd'
+  // Whoever still holds the gas after a finish moves nothing on the result page:
+  // the arrows, the direction pad, Enter and the pad's own button choose there.
+  if(boards.has(next)||boards.has(screen))input.flying=boards.has(next)
   screen = next
   document.body.dataset.screen = next
   world.show(worldView(next,{mode:party?.mode,racing:!!race}),{back:dir==='back',still:!!race||!menuMotion})
   // The race is built next: nothing the menu scheduled may still be waiting
   // (decision 9, "The race after the menu"). Checks read the world's work here.
   if(next==='loading') {hush();document.body.dataset.worldWork=String(world.activeWork())}
+  if(leaving==='loading' && (next==='race'||next==='field')) leaveShow(ui,menuMotion)
   ui.innerHTML = html
   mountSlabs(ui)
   if(ghost) {
@@ -390,18 +436,21 @@ function render(next:Screen,html:string,active='') {
   refreshHints()
   // Leave Pause in the Tab order without taking focus on launch or resume.
   if(next!=='race'||active) focus(active)
+  if(menuMotion&&(isMenu(next)||next==='finish')) stopFaces=livePortraits(ui)
 }
 function leaveRace(closeRoom=true,matchCut=false) {
+  show.stop()
   if(challenge)applyDriverPlate(car.id,driver.plate,driver.style)
   challenge=undefined
   opening++
-  if(field instanceof Story) restoreProgress(p,readStory().completed.length,true)
+  if(field instanceof Story) restoreProgress(p,readStory().completed.length)
   audio.storyLine(undefined)
   audio.storyHost(undefined)
   valleyRadio.stop()
   audio.clearSagaCues()
   missionBeats=undefined
   excursion=undefined
+  mission=undefined
   for(const cue of fieldCues)cue.stop(.08)
   fieldCues.clear()
   localRace?.dispose()
@@ -415,8 +464,13 @@ function leaveRace(closeRoom=true,matchCut=false) {
     crew=undefined
   }
   familyField=undefined
+  coastGuard?.dispose()
+  coastGuard=undefined
   field?.dispose()
   field=undefined
+  closeCrash()
+  kit?.dispose()
+  kit=undefined
   if(closeRoom) { link?.close();link=undefined }
   ghostRun=undefined
   departure=undefined
@@ -425,13 +479,16 @@ function leaveRace(closeRoom=true,matchCut=false) {
   attempt=undefined
   stage?.stop()
   hud?.dispose()
+  calls?.dispose()
   telemetry.removeAttribute('data-transmitting')
   telemetry.removeAttribute('data-horn')
   telemetry.replaceChildren()
-  race = hud = motion = undefined
+  // The next race is another one: whoever stayed at home comes along.
+  if(race?.minds)castDone(race.crew)
+  race = hud = calls = motion = undefined
   if(!matchCut)audio.mode('menu')
 }
-restoreProgress(p,readStory().completed.length,true)
+restoreProgress(p,readStory().completed.length)
 const readyKey='sandur.driver-ready'
 let driver=readDriver((()=>{try{return localStorage.getItem(driverKey)}catch{return null}})())
 let handicaps=readHandicaps(()=>localStorage)
@@ -458,6 +515,7 @@ function displayDriver(active:string) {
   if(!selection)return
   const {draft,vehicle,action,locked}=selection
   const {id,plate,style}=draft.card
+  const arriving=screen!=='driver'
   render('driver',driverScreen(id,plate,vehicle,!!action,locked,draft.options,action==='handoff',style,selection.handicaps),active)
   mountDriverScreen(ui,vehicle,plate=>{
     if(!selection?.draft.write(plate))return
@@ -465,7 +523,7 @@ function displayDriver(active:string) {
   },design=>{
     draft.card.style=design
     displayDriver('driver-style')
-  },()=>selection?.handicaps??{})
+  },()=>selection?.handicaps??{},{lively:menuMotion,arriving,cue:(name,value,delay)=>audio.cue(name,value,delay)})
 }
 function closeDriver(accepted:boolean) {
   if(!selection)return
@@ -537,6 +595,7 @@ function pickDriver(name:string,delta:number) {
     if(!selection.locked && next.id!==draft.card.id)selection.vehicle=cars.find(c=>c.id===next.car)!
     draft.pick(next)
     displayDriver('driver-plate')
+    if(menuMotion)celebrateDriver(ui,next.id,(name,value,delay)=>audio.cue(name,value,delay))
   }
 }
 const vehicleIcon=()=>car.id==='toggi'?Truck:car.id==='motorbike'?Motorbike:isTractor(car)?Tractor:CarFront
@@ -614,7 +673,6 @@ function home(active='cup') {
   try { saved=readCupSave(localStorage,false,p.level) } catch { saved=undefined }
   // The trophies live on the Cup card now (decision 3.3): the header keeps
   // the place name, the language and the sound.
-  const open=openTracks.enabled(track)
   const menu=homeMenu({cupName,wins:tracks.filter(t=>circuitWon(p,t.id)).length,circuits:tracks.length,laps:cupLaps,
     saved:saved&&{round:saved.round,track:saved.track.name},stickers:Math.min(storyBook.length,readStory().completed.length),
     chapters:storyBook.length,assist:p.assist,chevron:icon(ChevronsRight)})
@@ -631,9 +689,9 @@ function home(active='cup') {
       ${menu}
     </section>
     <footer>${footer}<div class="loadout"><button class="pilot" data-act="driver" data-home="driver" aria-label="${tr('Driver and number plate','Ökumaður og númeraplata')} · ${driverById(driver.id).name}">
-      ${driverPortrait(driver.id)}<span>${driverById(driver.id).name}</span>${handicapBadge(handicapOf(handicaps,driver.id))}</button><button data-act="track-change" data-home="track" aria-label="${tr('Change track','Skipta um braut')} · ${track.name}${open?' · '+openSidesLabel():''}">${open?roadPicture(true):icon(Route)} ${track.name}</button>
+      ${driverPortrait(driver.id)}<span>${driverById(driver.id).name}</span>${handicapBadge(handicapOf(handicaps,driver.id))}</button><button data-act="track-change" data-home="track" aria-label="${tr('Change track','Skipta um braut')} · ${track.name}">${icon(Route)} ${track.name}</button>
     <button data-act="garage" data-home="vehicle" aria-label="${tr('Change vehicle','Skipta um farartæki')}">${icon(vehicleIcon())} ${car.make} ${car.model}</button></div></footer>`,active)
-  paceWindows(ui,document.activeElement)
+  cleanup=menuMotion?followFilms(ui,target=>target?.closest<HTMLElement>('.hero')?.querySelector<HTMLElement>('.film')):undefined
   if(arrivalPending) {arrivalPending=false;arrive()}
 }
 const modeName=(mode:PlayerMode)=>mode==='cup'?cupName:mode==='race'?tr('Quick race','Hraðkeppni'):
@@ -649,8 +707,8 @@ function showPlayers(mode:PlayerMode,active?:string) {
     try { const saved=readCupSave(localStorage,split,p.level); return saved&&{round:saved.round,track:saved.track.name} } catch { return }
   }
   render('players',`${mode==='story'?cover:''}${head(tr('How many players?','Hve margir spila?'),'<span data-share="label-'+mode+'">'+modeName(mode)+'</span>',menuPicture(mode,true))}${playerCount(mode,{1:savedCup(false),2:savedCup(true)},true,p.split)}
-    ${mode==='race'?openSidesControl(openTracks.enabled(track),track.name):''}
     <footer>${footer}</footer>`,active??playerAction(party.players))
+  if(menuMotion)cleanup=followFilms(ui)
 }
 function beginMode(players:PlayerCount) {
   if(!party)return
@@ -670,9 +728,18 @@ function backTo(mode:PlayerMode) {
   else if(mode==='map')events('map')
   else home(mode)
 }
+// The dash of the car shows the song on the radio.
+function openStage() {
+  if(!stage) {
+    stage=new Stage(scene,p)
+    stage.playing=()=>audio.nowPlaying
+    stage.heard=(cue,value)=>audio.cue(cue,value)
+  }
+  return stage
+}
 function openTour() {
   try {
-    stage ??= new Stage(scene,p)
+    stage = openStage()
     render('tour',`
       <div class="tour-veil"></div>
       <section class="tour-frame">
@@ -736,6 +803,8 @@ let arenaChoice:ArenaLayout='town'
 // K9: "Bumps only" removes the item pickups from the crate town.
 let arenaPickups=true
 let field:FieldMode|undefined
+/** The frame round the running mission (src/mission-kit.ts). */
+let kit:MissionKit|undefined
 let link:LanRace|undefined
 let lobby:ReturnType<typeof openLobby>|undefined
 let cup:Cup|undefined
@@ -752,6 +821,12 @@ let departure:string|undefined
 let leaveRoom:{panel:HTMLElement,target:'field-exit'|'home'}|undefined
 let waitingForRelease=false
 let padResultReady=0
+// The browser checks in scripts/ time and steer the race itself, so a scripted
+// browser gets the shows only when it asks (scripts/check-shows.mjs does).
+const drivenByScript=navigator.webdriver && sessionStorage.getItem('sandur.shows')!=='1'
+// The arrival, the finish and the replay hold the picture while they run.
+const show=new RaceShow({stage:()=>stage,audio,input,window,returned:()=>focus('replay'),still:()=>!p.motion || drivenByScript,
+  photographer:(r,state,mount,more)=>photographer(r,localRace?.second,mount,{state,...more}),failed:e=>{show.stop();fail(e)}},document.body)
 let paceUntil=0
 let ghostRun:LapGhost|undefined
 let opening=0
@@ -813,11 +888,11 @@ function cupSummary(saved:Cup) {
     <span>${saved.route.map(t=>t===saved.track?'<b>'+t.name+'</b>':t.name).join(' → ')}</span>
   </section>`
 }
-function startCupButton(saved:Cup|undefined,two:boolean) {
+function startCupButton(saved:Cup|undefined,two:boolean,brief=false) {
   const total=cupKm(rounds.reduce((sum,t)=>sum+t.length*cupLaps,0))
   const startLabel=saved?tr('New cup','Ný keppni'):tr('Start cup','Hefja keppni')
   const warning=saved?'<small>'+tr('First finish replaces your saved cup','Fyrri keppni glatast eftir 1. umferð')+'</small>':''
-  return control('cup-start',startLabel+' · '+total+warning,two?Users:Trophy,saved?'primary cup-new':'primary')
+  return control('cup-start',startLabel+(brief?'':' · '+total)+warning,two?Users:Trophy,saved?'primary cup-new':'primary')
 }
 
 function beginPair(source:SplitPlan['source'],saved?:Cup) {
@@ -834,13 +909,12 @@ function beginPair(source:SplitPlan['source'],saved?:Cup) {
 function showPair(active='split-go') {
   if(!pair)return
   const inCup=pair.source==='cup'
-  const open=!inCup && openTracks.enabled(track)
   const saved=inCup?restoreCup(true):undefined
   const resume=saved?control('split-resume',resumeLabel(saved)+' · '+saved.round+'/3 · '+saved.track.name,Play,'split-resume'):''
-  render('split',`${head(tr('Split screen','Skiptur skjár'),inCup?cupRouteName(rounds):track.name+(open?' · '+noOpenRecords():''))}${resume}
+  render('split',`${head(tr('Split screen','Skiptur skjár'),inCup?cupRouteName(rounds):track.name)}${resume}
     ${splitSetup(driver,car,pair.card,pair.car,p.split,adjust('split-layout',tr('Split screen','Skiptur skjár'),splitName(p.split)),
-      [handicapOf(handicaps,driver.id),handicapOf(handicaps,pair.card.id)],inCup?'':openSidesControl(open))}
-    <footer>${footer}${saved?'<span class="split-warning">'+tr('Finishing round 1 replaces this save.','Fyrsta umferð kemur í stað vistunar.')+'</span>':''}</footer>`,active)
+      [handicapOf(handicaps,driver.id),handicapOf(handicaps,pair.card.id)])}
+    <footer>${footer}${saved?'<span class="split-warning">'+tr('Finishing round 1 replaces this save.','Þessi vistun hverfur eftir fyrstu umferð.')+'</span>':''}</footer>`,active)
 }
 
 function pairAction(name:string,d:number) {
@@ -866,7 +940,7 @@ function pairAction(name:string,d:number) {
   } else if(name==='split-car2') {
     pair.car=cycle(cars.filter(c=>c!==car),pair.car,d)
   } else if(name==='split-go') {
-    cup=pair.source==='cup'?new Cup(car,rounds,p.level,false,pair.car,pair.card.id):undefined
+    cup=pair.source==='cup'?new Cup(car,rounds,p.level,false,pair.car,pair.card.id,driver.id):undefined
     if(cup)track=cup.track
     p.car=car.id
     persist()
@@ -883,13 +957,15 @@ function sameRounds(saved:Cup) {
   return saved.route.every((t,i)=>rounds[i].id===t.id)
 }
 function resumeLabel(saved:Cup) {
-  return sameRounds(saved)?tr('Resume','Halda áfram'):tr('View saved cup','Sjá vistaðan bikar')
+  return sameRounds(saved)?tr('Resume','Halda áfram'):tr('View saved cup','Sjá vistaða keppni')
 }
 function chooseCup(index:number,confirmed:boolean) {
   rounds=[...cupRoutes[index].tracks]
   cupMenu(confirmed?(restoreCup(twoIn('cup'))?'cup-resume':'cup-start'):cupAction(index))
 }
 
+// The way to the garage shows the very car that waits there.
+const carTool=(cls='')=>`<button data-act="garage" class="action car-tool ${cls}">${carPicture(car,driver)}<span>${car.make} ${car.model}</span></button>`
 function cupMenu(active?:string) {
   clearPair()
   // One Start and one Resume serve both counts. The step chooses the save.
@@ -910,7 +986,7 @@ function cupMenu(active?:string) {
     const target=active??(saved||index<0?start:cupAction(index))
     const lineup=`
       ${cupHeading(rounds)}
-      ${cupRounds(rounds,icon(ChevronLeft),icon(ChevronRight))}
+      ${cupRounds(rounds,icon(ChevronLeft),icon(ChevronRight),p.light,p.winter)}
       ${saved?cupSummary(saved)+resume:''}
       ${two?partyNote():''}
       ${startCupButton(saved,two)}`
@@ -918,9 +994,11 @@ function cupMenu(active?:string) {
     const current=ui.querySelector<HTMLElement>('.cup-lineup')
     if(current && custom===!!ui.querySelector('[data-act=cup-custom]')) {
       ui.querySelectorAll('.cup-grid button').forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)))
+      cleanup?.()
       current.innerHTML=lineup
       savedCup()
       focus(target)
+      cleanup=showLegs(ui,menuMotion)
       return
     }
     render('cup',`
@@ -933,7 +1011,7 @@ function cupMenu(active?:string) {
           <div class="cup-tools">
             ${control('cup-edit',tr('Map & setup','Kort og stillingar'),MapIcon)}
             ${custom?control('cup-custom',tr('Custom cup','Eigin bikar'),Route):''}
-            ${control('garage',car.make+' '+car.model,vehicleIcon())}
+            ${carTool()}
           </div>
         </div>
         <div class="cup-lineup">${lineup}</div>
@@ -943,6 +1021,7 @@ function cupMenu(active?:string) {
     const hints=()=>{lastInput='';refreshHints()}
     ui.querySelector('.cup-board')!.addEventListener('focusin',hints)
     hints()
+    cleanup=showLegs(ui,menuMotion)
     return
   }
   active??=saved?'cup-resume':'round-1'
@@ -959,7 +1038,7 @@ function cupMenu(active?:string) {
       ${conditions(p.light)}
       ${two?partyNote():''}
       ${startCupButton(saved,two)}
-      ${control('garage',car.make+' '+car.model,vehicleIcon(),'secondary')}
+      ${carTool('secondary')}
       ${control('preset',tr('Reset tracks','Upphaflegar brautir'),RotateCcw,'secondary')}
     </section>
     <footer>${footer}</footer>`,active)
@@ -988,9 +1067,17 @@ function cupMenu(active?:string) {
   })
 }
 
-function cupResults(r:Race, series:Cup) {
+// The result as a show (src/award-show.ts): the field climbs to its places, the
+// metal lands, and the next race waits as a picture of itself.
+const winner=()=>({name:driverById(driver.id).name,dress:driver})
+const raceCard=(action:string,label:string,t:Track,shot=courseReel(t.id,p.light,p.winter))=>nextCard(action,label,t.name,shot,icon(ChevronsRight))
+const bestMark=(assisted:boolean)=>'<b>'+icon(Medal)+(assisted?tr('Assisted best','Met með aðstoð'):tr('Personal best','Persónulegt met'))+'</b>'
+function award(returning=false) {
+  cleanup=runAwards(ui,{cue:(name,value,delay)=>audio.cue(name,value,delay),step:()=>audio.ui('move'),thump:strong=>input.tap(strong,120)},menuMotion&&p.motion&&!returning)
+}
+function cupResults(r:Race, series:Cup, returning=false) {
   const order=series.record(r)
-  const finish=order.find(row=>row.player)!.finishes.at(-1)
+  const mine=order.find(row=>row.player)!, finish=mine.finishes.at(-1)!
   storeCup()
   const done=series.complete
   const win=series.winner===car
@@ -1004,22 +1091,27 @@ function cupResults(r:Race, series:Cup) {
   const badge=`<i class="cup-ace" role="img" aria-label="${championName}">${icon(Gauge)}</i>`
   const tip=challenge==='champion'?championName+' · '+tr(
     'Hold the handbrake in turns to drift. Release it for a boost.',
-    'Náðu skriði með handbremsunni í beygjum. Slepptu henni til að fá aukaafl.'):''
+    'Skrensaðu með handbremsunni í beygjum. Slepptu henni til að fá aukaafl.'):''
   const winText=series.champion?tr('You beat the drift champion!','Þú vannst skriðmeistarann!'):
-    tr('You won the '+cupName+'!','Þú vannst Vorblómsbikarinn!')
+    tr('You won the '+cupName+'!','Þú vannst Vorblóms Bikarinn!')
   const headline=done?(win?tr('Cup winner','Bikarmeistari'):tr('Cup complete','Keppni lokið')):tr('Round ','Umferð ')+series.round+tr(' of 3',' af 3')
-  render('finish',`<section class="overlay cup-results">
-    <div class="overline">${cupName} · ${cupRouteName(series.route)} · ${track.name}${assistLabel(r)}</div>
-    <h2>${headline}</h2>
-    <p>${done?(win?winText:raceNumber(order[0].seat)+' '+order[0].car.model+tr(' takes the cup',' vinnur bikarinn')):tr('Up next · ','Næst · ')+series.route[series.round].name}</p>
-    ${cupStandings(order,series.level==='pro'?badge:'',adjust,handicapBadge(r.handicap))}
-    <div class="retries">${tr('Finish','Í mark')} ${finish}/${series.size} · ${cupLevel(series)} · ${cupTime(series)} · ${tr('Retries','Endurtekningar')} ${series.retries}</div>
-    ${tip?`<div id="cup-drift-tip">${icon(Gauge)}${tip}</div>`:''}
-    <nav class="menu">
-      ${done?control('cup-again',replay,Trophy):control('cup-next',tr('Next round','Næsta umferð'),Flag)}
-      ${harder?control('cup-harder',harder,Gauge):''}
-      ${control('restart',tr('Retry round','Endurtaka umferð'),RotateCcw)}${control('home',tr('Main menu','Aðalvalmynd'),Home)}
-    </nav></section>`,done?(series.champion?'cup-harder':'cup-again'):'cup-next')
+  render('finish',`<section class="overlay awards cup-results"${done?' data-final':''} aria-label="${cupName} · ${cupRouteName(series.route)} · ${track.name}${assistLabel(r)}">
+    <div class="award-lead">
+      <header class="award-title">${placeCup(done?mine.place:finish)}<h2>${headline}</h2>
+        ${done?`<p class="award-line">${win?winText:nameOf(r.crew[order[0].seat])+tr(' takes the cup',' vinnur bikarinn')}</p>`:''}
+      </header>
+      ${awardLegs(series.route.map((t,i)=>({name:t.name,still:courseAir(t.id,p.light,p.winter)?.still,place:mine.finishes[i]})))}
+      <div class="retries">${tr('Finish','Í mark')} ${finish}/${series.size} · ${cupLevel(series)} · ${cupTime(series)} · ${tr('Retries','Endurtekningar')} ${series.retries}</div>
+      ${tip?`<div id="cup-drift-tip">${icon(Gauge)}${tip}</div>`:''}
+      <nav class="menu">
+        ${done?control('cup-again',replay,Trophy):raceCard('cup-next',tr('Next round','Næsta umferð'),series.route[series.round])}${rewatch()}
+        ${harder?control('cup-harder',harder,Gauge):''}
+        ${control('restart',tr('Retry round','Endurtaka umferð'),RotateCcw)}${control('home',tr('Main menu','Aðalvalmynd'),Home)}
+      </nav>
+    </div>
+    ${cupStandings(order,series.level==='pro'?badge:'',handicapBadge(r.handicap),winner(),r.crew)}
+  </section>`,done?(series.champion?'cup-harder':'cup-again'):'cup-next')
+  award(returning)
   if(tip)ui.querySelector('[data-act=cup-harder]')?.setAttribute('aria-describedby','cup-drift-tip')
 }
 
@@ -1032,8 +1124,8 @@ function pictured(name:string,label:string,note:string) {
 function events(active='arena') {
   leaveRace()
   track=raceAt(p.track)
-  render('events',`${head(tr('More modes','Fleiri leikleiðir'),'',menuPicture('events',true))}
-    <nav class="menu event-menu more-modes" data-slab aria-label="${tr('More modes','Fleiri leikleiðir')}">
+  render('events',`${head(tr('More modes','Fleiri leikir'),'',menuPicture('events',true))}
+    <nav class="menu event-menu more-modes" data-slab aria-label="${tr('More modes','Fleiri leikir')}">
       ${pictured('arena',arenaMenuName(),tr('Battle against bots','Á móti tölvunni'))}
       ${pictured('drift','Drift',tr('Airstrip or beach','Flugbrautin eða fjaran'))}
       ${pictured('training',tr('Training Ground','Æfingasvæði'),tr('Try every control · Ástún','Prófaðu stýringarnar · Ástún'))}
@@ -1043,7 +1135,8 @@ function events(active='arena') {
       ${pictured('pass',tr('Pass &amp; play','Skiptast á'),tr('One lap each','Einn hringur hvor'))}
       ${pictured('trial',tr('Time trial 624','Tímataka 624'),tr('Down the hill','Niður brekkuna'))}
       ${pictured('lan',tr('Multiplayer','Fjölspilun'),tr('LAN · 2–12 drivers','Heimanet · 2–12 ökumenn'))}
-    </nav><footer>${footer}</footer>`,active)
+    </nav>${modeWindow(active)}<footer>${footer}</footer>`,active)
+  cleanup=followModes(ui,menuMotion)
 }
 function activityTrack() {
   return activity==='drift'?driftVenues[venue].track:activity==='roam'?road624:
@@ -1079,15 +1172,15 @@ function chooseActivity(active='play-field') {
       ${activity==='arena'?adjust('arena-layout',tr('Mode','Leikur'),arenaLayoutName(arenaChoice)):''}
       ${activity==='arena'&&arenaChoice==='town'?adjust('arena-items',tr('Items','Hlutir'),arenaPickups?tr('On','Á'):tr('Bumps only','Bara árekstrar')):''}
       ${activity==='arena'&&arenaTwo()?`<p class="party-note">${icon(Users)}<span>${tr('2 players','2 leikmenn')}</span></p>`+adjust('arena-view',tr('View','Sýn'),arenaSplit?tr('Split screen','Skiptur skjár'):tr('One screen','Sami skjár')):''}
-      <p class="event-copy">${activity==='arena'?arenaLayoutCopy(arenaChoice):activityCopy[activity]}</p>
-      ${activity==='drift'?'<div class="record">'+tr('Target','Markmið')+' '+scoreText(driftVenues[venue].target)+'<strong>'+tr('Best','Met')+' '+(high?scoreText(high):'—')+'</strong></div>':''}
+      ${courseView(activity==='circuit'?courseReel(target.id,p.light,p.winter):modeFilm(activity),activity==='arena'?arenaLayoutCopy(arenaChoice):activityCopy[activity],
+        activity==='drift'?[[tr('Target','Markmið'),scoreText(driftVenues[venue].target)],[tr('Best','Met'),high?scoreText(high):'—']]:[])}
       ${conditions(activity==='roam'?p.roamLight:p.light)}
       ${startActivityButton()}
-      ${control('garage',car.make+' '+car.model,vehicleIcon(),'secondary')}
+      ${carTool('secondary')}
     </section><footer>${footer}</footer>`,active)
   const canvas=ui.querySelector('canvas')!
-  cleanup=activity==='circuit'?drawAtlas(canvas,tracks,target,()=>{}):
-    drawEventAtlas(canvas,activity,venue,i=>{venue=i;chooseActivity('venue')},arenaChoice)
+  cleanup=withFilm(activity==='circuit'?drawAtlas(canvas,tracks,target,()=>{}):
+    drawEventAtlas(canvas,activity,venue,i=>{venue=i;chooseActivity('venue')},arenaChoice))
 }
 function online() {
   applyDriverPlate(car.id,driver.plate,driver.style)
@@ -1113,12 +1206,17 @@ const driven=()=>[...eventsBook.completed,...completedRungs()]
 const fieldCues=new Set<import('./scene-sound').HeldCue>()
 let missionBeats:MissionBeats|undefined
 let excursion:Excursion|undefined
+// The second page's missions, each in a folder of its own (src/missions).
+let mission:MissionCard|undefined
+const missionBook=new MissionBook()
 const journey=new ValleyJournal(atlasIds,undefined,id=>sagaCar.light(id))
 sagaCar.restore(trail().done)
 let seats=seatMemory.read(driver)
 let crew:StoryControls|undefined
 let seatHud:StorySeatHud|undefined
 let familyField:FamilyField|undefined
+/** TF-LÓA and her crew, in every field where somebody drives (src/rescue-show.ts). */
+let coastGuard:Watch|undefined
 // Kvitta sounds this vehicle's horn. "Back on the road" sends one reset.
 let sagaHorn:HornVoice='car'
 let roadReset=false
@@ -1197,7 +1295,18 @@ function offerOnward() {
 function spokenLineEnded() {
   if(screen==='field' && familyField)lineEnded(familyField)
 }
+function missions(active?:string) {
+  leaveRace()
+  const selected=missionCards.find(c=>c.id===missionBook.last)??missionCards[0]
+  render('missions',cover+head(missionsTitle())+missionPage(missionBook)+`<footer>${footer}</footer>`,active??(selected?'mission-'+selected.id:''))
+}
+function runMission(id:string,resume=true) {
+  const card=missionById(id)
+  if(card)runActivity('year',resume,{mission:card})
+  else missions()
+}
 function retryEpisode() {
+  if(mission) {runMission(mission.id,false);return}
   if(excursion) {playDrive(excursion);return}
   if(field instanceof ValleyDrive) {driveTo(journey.last);return}
   if(field instanceof NeonScene) {pullLever(field.place);return}
@@ -1205,6 +1314,7 @@ function retryEpisode() {
   else special(journey.last,false)
 }
 function storyMenu() {
+  if(mission) {missions('mission-'+mission.id);return}
   if(field instanceof ValleyDrive) valley(journey.last)
   else if(field instanceof NeonScene || excursion) valley()
   else if(journey.last==='year' || screen==='garage')chapters(storyIndex)
@@ -1216,7 +1326,7 @@ function chapters(index?:number) {
   const step=trail().next,page=step?storyIndexOf(step):-1
   const next=!active&&page>=0?page:storyBook.findIndex(c=>active?active.id===c.id:!completed.includes(c.id))
   storyIndex=index??Math.max(0,next)
-  render('story',cover+head(storyTitle())+storyPicker(storyIndex,completed,checkpoints,true,ladderEntry()+bioEntry(readSeen()))+`<footer>${footer}</footer>`,'story-'+storyIndex)
+  render('story',cover+head(storyTitle())+storyPicker(storyIndex,completed,checkpoints,true,missionsEntry()+ladderEntry()+bioEntry(readSeen()))+`<footer>${footer}</footer>`,'story-'+storyIndex)
 }
 // The board and the chapter trail share this launcher. Keep the chosen car,
 // the family's Cup and the ordinary time-trial records out of story duels.
@@ -1243,10 +1353,11 @@ function raceRival(run:RivalRun) {
   crew=new StoryControls(input,seats.first,seats.players===2)
   if(swapped && crew.coop)crew.swap()
   unfocusedWhileLoading=false
-  render('loading',`<div class="loading"><span>${rivalName(run.rung)}</span><h2>${run.track.title}</h2></div>`)
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  render('loading',loadingShow({title:run.track.title,course:run.track.id,light:run.sky.light,winter:run.sky.winter,laps:run.track.laps,
+    seats:[{driver:crew.driver,name:driverById(crew.driver).name,car:run.car,paint:run.car.paint,plate:seats.plate}],spoken:rivalName(run.rung)+' · '+run.track.title}))
+  void openShow(ui,menuMotion).then(()=>{
     if(screen==='loading' && challenge===run)grid(false,0)
-  }))
+  })
 }
 function awardRival(run:RivalRun,won:boolean) {
   // Save at the line, before a skip, quit or interruption in the reply.
@@ -1347,9 +1458,10 @@ function runChapter(index:number,resume=true) {
     }}})
   } else beforeStep(id,sagaOpening=>runActivity('year',resume,{sagaOpening}),resume&&!readStoryJournal().checkpoints[id])
 }
-type ActivityOptions={travelling?:boolean,film?:Showing,curtain?:string,run?:RivalRun,lever?:NeonPlace,ride?:Excursion,sagaOpening?:string}
+type ActivityOptions={travelling?:boolean,film?:Showing,curtain?:string,run?:RivalRun,lever?:NeonPlace,ride?:Excursion,sagaOpening?:string,mission?:MissionCard}
 function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
-  const {travelling=false,film,curtain,run,lever,ride,sagaOpening}=options
+  const {travelling=false,film,curtain,run,lever,ride,sagaOpening,mission:card}=options
+  unfocusedWhileLoading=false
   // Three cuts in one continuous play. Keep the same seat assignments,
   // pedals and race mix. Replace the set and draw before the next paint.
   const previous=field instanceof SceneField?field:undefined
@@ -1359,7 +1471,8 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
   leaveRace(false,matchCut)
   challenge=run
   excursion=ride
-  const visit=ride?{car:ride.drive.car,title:ride.drive.title(),...worldLight({light:ride.drive.light,winter:!!ride.drive.winter})}:lever?{...leverWorld(lever),title:neonSite(lever)}:travelling?{car:'cx30',winter:false,light:'day',title:tr('Drive through the valley','Ekið um Sandinn')} as const:
+  mission=card
+  const visit=card?{car:card.car,light:card.light,winter:card.winter,title:card.title()}:ride?{car:ride.drive.car,title:ride.drive.title(),...worldLight({light:ride.drive.light,winter:!!ride.drive.winter})}:lever?{...leverWorld(lever),title:neonSite(lever)}:travelling?{car:'cx30',winter:false,light:'day',title:tr('Drive through the valley','Ekið um Sandinn')} as const:
     film?{car:film.reel.films[0].scene.handoff.vehicle,title:reelTitle(film.reel),...reelWorld(film.reel)}:
     run?{car:run.car.id,winter:false,light:'sunset' as const,title:fjaran.name}:
     episode?adventure(episode,storyIndex):undefined
@@ -1367,13 +1480,18 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
   const vehicle=visit?cars.find(c=>c.id===visit.car)!:car
   const winter=visit?.winter??p.winter
   applyDriverPlate(vehicle.id,episode?seats.plate:driver.plate,driver.style)
-  const t=ride?.drive.track??(run?run.track:episode?road624:activityTrack()), token=++opening
+  const t=card?.track??ride?.drive.track??(run?run.track:episode?road624:activityTrack()), token=++opening
   const light=visit?.light??(link?'day':activity==='roam'?p.roamLight:p.light)
-  if(!matchCut)render('loading',curtain??(film?restingCard():undefined)??`<div class="loading"><span>${visit?sagaTitle():activities[activity]}</span><h2>${visit?.title??(activity==='roam'?'Brekka':t.name)}</h2></div>`)
+  if(!matchCut)render('loading',curtain??(film?restingCard():undefined)??loadingShow({title:visit?.title??(activity==='roam'?'Brekka':t.name),course:!visit&&activity==='circuit'?t.id:undefined,light,winter,
+    // Nobody drives to a flight: the car would roll out of the card over the first picture of the machine.
+    seats:flying?[]:[{driver:episode?seats.first:driver.id,car:vehicle,paint:episode?vehicle.paint:undefined,
+      plate:episode?seats.plate:driver.plate,style:driver.style}],
+    spoken:(visit?sagaTitle():activities[activity])+' · '+(visit?.title??t.name)}))
+  if(!matchCut)void openShow(ui,menuMotion)
   const start=async()=>{
     if(screen!==(matchCut?'field':'loading')||token!==opening) return
     try {
-      const page=episode==='year'&&!travelling&&!film&&!run&&!lever&&!ride?storyBook[storyIndex].id:undefined
+      const page=episode==='year'&&!travelling&&!film&&!run&&!lever&&!ride&&!card?storyBook[storyIndex].id:undefined
       const selected=page?pageFilms(page,{enabled:withFilms,resume,checkpoint:!!readStoryJournal().checkpoints[page],
         next:trail().next,seen:readSeen()}):{}
       // Warm the second strip with the first, or when restarting the lap.
@@ -1391,7 +1509,10 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
         await startDebrisPhysics()
         if(screen!=='loading'||token!==opening)return
       }
-      stage ??= new Stage(scene,p)
+      const job=await card?.load()
+      if(episode&&!matchCut&&!film&&!travelling)await medalDrawing(housePicture(card,episode,page))
+      if(screen!==(matchCut?'field':'loading')||token!==opening)return
+      stage = openStage()
       course=undefined
       render('field',fieldControls())
       telemetry.hidden=false
@@ -1410,6 +1531,12 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
         tune:c=>run?makeTune(c):p.tunes[c.id],ground:drivingSurface(t),
         driverHero:()=>crew?.driver??seats.first,
         heroPedals:()=>crew?.heroPedals??{aron:0,joi:0},
+        second:()=>crew?.second,
+        weather:(shower,seconds)=>{
+          if(seconds)stage!.turnWeather(shower,seconds)
+          else stage!.beginWeather(shower)
+          audio.weather(shower>.3,winter,shower>.3?'rain':'day')
+        },
         holdRally:page==='rally'&&trail().current===9&&!!sagaDrives['neon-cup'],
         prepareCue:(name,at)=>audio.prepareCue(name,at),
         sceneCue:(name,at)=>{
@@ -1425,19 +1552,50 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
         prepareVehicle:model=>stage!.prepareVehicle(model),
         prepareCraft:root=>stage!.prepareCraft(root),
         flightCue:name=>audio.flightCue(name),
+        soundKit:(name,make)=>audio.soundKit(name,make),
+        say,
         trick:(kind,level,pan)=>audio.trick(kind,level,pan),
+        submerge:on=>audio.submerge(on),
         townSound:(kind,level,pan)=>audio.town(kind,level,pan),
         impact:(kind,intensity,position,mix)=>{audio.playImpact(kind,intensity,position,mix)},
         itemCue:cue=>audio.itemCue(cue),
-        grid:n=>stage!.fieldLights(n),draw:(...args)=>stage!.drawField(...args),
+        grid:n=>stage!.fieldLights(n),draw:(...args)=>stage!.drawField(...args),lens:()=>stage!.view,
         engine:(dt,r)=>{audio.update(dt,r);if(screen==='field')input.feedback(r,p.motion)},motor:flying?audio.flightMotor(flying):motor,
-        works:()=>audio.worksKit(),
-        pedals:()=>crew?.pedals,neonCue:(cue,place)=>audio.neonCue(cue,place),
-        end:(summary,score,seats)=>{ if(token===opening) finishField(summary,score,seats) }
+        parkMotor:()=>audio.parkMotor(),
+        works:()=>audio.worksKit(),rescueRotor:()=>audio.rescueRotor(),
+        kitchen:()=>audio.kitchenKit(),
+        stand:things=>stage!.stand(things),
+        tread:(things,dt)=>stage!.tread(things,dt),
+        pedals:()=>crew?.pedals,seats:()=>crew?.hands,mist:()=>stage!.mist(t,light,winter),bare:earth=>stage!.bare(earth),neonCue:(cue,place)=>audio.neonCue(cue,place),
+        end:(summary,score,seats)=>{
+          if(token!==opening)return
+          // An excursion is a step on the trail and goes on to its next film by itself.
+          if(ctx.kit&&!excursion&&screen==='field')ctx.kit.finish(summary,score)
+          else finishField(summary,score,seats)
+        }
       }
+      if(episode && !film && !lever && !run && (!ride || ride.id!=='prologue')) {
+        const mine=token
+        kit=ctx.kit=new MissionKit(ctx,kitHouse({card,id:episode,page:episode==='year'&&!travelling&&!ride?storyBook[storyIndex].id:undefined,travelling,ride:!!ride,winter,
+          title:visit?.title??'',pair:seats.players===2,filmed:!!selected.opening||!!sagaHandoff||!!sagaOpening,stage,audio,
+          won:score=>{if(token===mine)saveWin(score)},
+          finished:(summary,score)=>{if(token===mine)finishField(summary,score)}}))
+        ctx.draw=kit.draw
+      }
+      // Before openCrash, and so nearer to the stage: what a crash does to the car is done before the helicopter has her.
+      coastGuard=standBy(ctx)
+      // Whatever stands in the valley answers a car that runs into it.
+      if(!flying&&!film&&!lever)openCrash(ctx,()=>audio.crashBus(),!travelling&&!episode&&activity==='roam')
       if(episode) {
         const confirm=()=>input.navLabel('confirm')
-        if(ride) {
+        if(card&&job) {
+          missionBook.visit(card.id)
+          circuitChanges(ctx,stage,audio,()=>opening===token&&mission===card)
+          const begun=job.begin(ctx,resume,confirm), part=resume?missionBook.part(card.id):0
+          if(part)begun.skipTo?.(part)
+          else missionBook.reach(card.id,0)
+          familyField=begun
+        } else if(ride) {
           circuitChanges(ctx,stage,audio,()=>opening===token&&excursion===ride)
           familyField=ride.drive.build(ctx)
         } else if(travelling) {
@@ -1447,8 +1605,7 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
             special(id)
           })
           porchBoard(ctx)
-          familyField=new ValleyDrive(ctx,episode,previousSite,journey.stamps(readStory().completed.length),arrive,
-            ()=>input.pedalNavigation('confirm') ? ctx.hint?.('item') || 'Enter' : confirm())
+          familyField=new ValleyDrive(ctx,episode,previousSite,journey.stamps(readStory().completed.length),arrive)
           journey.visit(episode)
         } else if(film) {
           familyField=new SceneField(ctx,film.reel.films,film.reel.chapter,()=>queueMicrotask(()=>{if(token===opening)film.after()}),
@@ -1468,6 +1625,7 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
           previousSite=episode
         }
         field=familyField
+        kit?.begins(chapterPhase(familyField))
       } else {
         const two=activity==='arena' && arenaTwo()
         if(two) arenaPair=new SplitControls(input)
@@ -1480,8 +1638,11 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
       // A story Cup may already have changed course in its constructor.
       // In that case nextCircuit owns the first draw and the new motor.
       const changed=ride && ctx.motor!==motor
+      if(!flying && !ride && !run && (field instanceof FreeRoam || familyField && (mission?(familyField as MissionField).recovers:field instanceof Story||recoversToRoad(familyField))))coastGuard.arm()
+      else if(ride)coastGuard.quick()
       if(!changed) {
         stage.prepareField(ctx.root)
+        kit?.prepare()
         audio.weather(ctx.light==='rain',ctx.winter,ctx.light,!episode&&activity==='arena')
       }
       if(flying) audio.prepareWorld(t)
@@ -1494,7 +1655,13 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
       }
       lastTime=performance.now()
       audio.mode('race')
-      if(episode&&familyField&&!film&&!run&&!lever) {
+      // The window was left while this was loading: nothing begins behind another one.
+      if(unfocusedWhileLoading) {
+        unfocusedWhileLoading=false
+        if(!link)pauseField()
+        if(document.hidden)audio.mode('silent')
+      }
+      if(episode&&familyField&&!film&&!run&&!lever&&!card) {
         const id=ride?ride.id:episode==='year'?storyBook[storyIndex].id:episode
         if(id!=='prologue'&&id!=='follow')missionBeats=new MissionBeats(id,familyField,ctx,say)
       }
@@ -1526,9 +1693,9 @@ function pauseField() {
     <nav class="menu">${control('field-resume',tr('Resume','Halda áfram'),Play)}
     ${crew?.coop&&!(field instanceof NeonScene)?control('story-swap',tr('Swap roles','Skipta um hlutverk'),Users):''}
     ${excursion?.id==='prologue'?control('story-skip-lap',tr('Skip the lap','Sleppa hringnum'),SkipForward):''}
-    ${familyField&&recoversToRoad(familyField)?control('story-road',tr('Back on the road','Aftur á veginn'),Route):''}
+    ${familyField&&(mission?(familyField as MissionField).recovers:recoversToRoad(familyField))?control('story-road',tr('Back on the road','Aftur á veginn'),Route):''}
     ${replay?storyPageReplay(story?.game,replay):retry}
-    ${challenge?control('ladder',boardTitle(),Flag):familyField?control('story-menu',field instanceof Story||field instanceof SceneField?tr('Chapters','Kaflar'):tr('Valley map','Kort af Sandinum'),BookOpen):control('field-exit',link?tr('Leave room','Fara úr herbergi'):tr('Event menu','Velja leik'),ArrowLeft)}
+    ${challenge?control('ladder',boardTitle(),Flag):familyField?control('story-menu',mission?missionsTitle():field instanceof Story||field instanceof SceneField?tr('Chapters','Kaflar'):tr('Valley map','Kort af Sandinum'),BookOpen):control('field-exit',link?tr('Leave room','Fara úr herbergi'):tr('Event menu','Velja leik'),ArrowLeft)}
     ${replay?retry:''}
     ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav>${arenaPair?'<div class="split-guide"><div></div><div></div></div>':''}</section>`,'field-resume')
   if(story?.game)pausedPage(ui,telemetry,story.game)
@@ -1543,8 +1710,25 @@ function confirmStoryReset(page:boolean) {
   if(!page)pausedChapter(ui,storyIndex)
   else if(field instanceof Story && field.story.game)pausedPage(ui,telemetry,field.story.game)
 }
+// The save belongs to the moment it is won, not to the end of the celebration.
+function saveWin(score?:number) {
+  missionBeats?.finish()
+  if(mission)missionBook.finish(mission.id,score)
+  else if(!(field instanceof Story))journey.finish(journey.last,score)
+}
 function finishField(summary:string,score?:number,seats?:readonly FieldSeatResult[]) {
   if(screen!=='field' && screen!=='field-pause') return
+  if(kit?.winning) {
+    // The world goes on dancing behind it.
+    audio.storyHost(undefined)
+    const path=trail(), next=mission?undefined:onward(path)
+    render('field-finish',winCard({mission,title:mission?.title()??(field instanceof Story?storyBook[storyIndex].title:adventure(journey.last,storyIndex).title),
+      book:missionBook,next:next&&{act:next.act,step:path.next,lever:path.lever}}),'')
+    announceReady()
+    focus(ui.querySelector<HTMLElement>('.win-next')?.dataset.act??'story-menu')
+    if(field instanceof Story)awardStory(readStory().completed.length)
+    return
+  }
   missionBeats?.finish()
   if(excursion) {
     const ride=excursion
@@ -1559,6 +1743,17 @@ function finishField(summary:string,score?:number,seats?:readonly FieldSeatResul
   }
   telemetry.hidden=true
   audio.mode('finish')
+  if(mission) {
+    missionBook.finish(mission.id,score)
+    render('field-finish',`<section class="overlay family-reward"><div class="family-cup">${missionPicture(mission)}${icon(Trophy)}</div>
+      <h2>${mission.title()}</h2><p class="field-summary"></p><nav class="menu">
+      ${control('story-menu',missionsTitle(),MapIcon)}
+      ${control('story-retry',tr('Play again','Spila aftur'),RotateCcw)}
+      ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav></section>`,'story-menu')
+    ui.querySelector('.field-summary')!.textContent=summary
+    audio.ui('success')
+    return
+  }
   if(field instanceof Story) {
     render('field-finish',storyResult(storyIndex),storyIndex+1<storyBook.length?'story-next':'story-menu')
     offerOnward()
@@ -1569,7 +1764,7 @@ function finishField(summary:string,score?:number,seats?:readonly FieldSeatResul
     audio.storyHost(undefined)
     journey.finish(journey.last,score)
     if(field instanceof Christmas) {
-      render('field-finish',christmasResult(field.drive.score,field.drive.bonus,p.motion),'story-menu')
+      render('field-finish',christmasResult(field.drive.score,p.motion),'story-menu')
     } else if(field instanceof Roadworks) {
       render('field-finish',roadworksResult(field.play.gold),'story-menu')
     } else {
@@ -1586,12 +1781,22 @@ function finishField(summary:string,score?:number,seats?:readonly FieldSeatResul
     return
   }
   if(activity!=='roam') awardFinish(activity)
+  if(!link) {
+    // Played here: the picture of the game, what it gave, and the same game again one press away.
+    render('field-finish',playShow(seats?'':menuPicture(activity),activities[activity],score===undefined||seats?'':scoreText(score)+tr(' pts',' stig'),!!seats,
+      nextCard('play-field',tr('Play again','Spila aftur'),activities[activity],modeFilm(activity==='circuit'?'arena':activity),icon(ChevronsRight))+
+      control('field-exit',tr('Event menu','Velja leik'),ArrowLeft)+control('home',tr('Main menu','Aðalvalmynd'),Home)),'play-field')
+    ui.querySelector('.field-summary')!.textContent=summary
+    if(seats) seatResults(ui.querySelector('.arena-results')!,seats)
+    award()
+    return
+  }
   render('field-finish',`<section class="overlay"><h2>${activities[activity]}</h2>
     ${seats?'<ol class="arena-results"></ol>':`<div class="time">${score!==undefined?scoreText(score)+tr(' pts',' stig'):''}</div>`}
     <p class="field-summary"${seats?' hidden':''}></p>${standingsMarkup(link)}<nav class="menu">
-    ${link?(link.host?control('lobby',tr('Back to room','Aftur í herbergi'),Users):`<p class="room-wait" data-act="room-wait" tabindex="0" role="status">${tr('Waiting for host','Bíð eftir gestgjafa')}</p>`):control('play-field',tr('Retry','Reyna aftur'),RotateCcw)}
-    ${control('field-exit',link?tr('Leave room','Fara úr herbergi'):tr('Event menu','Velja leik'),ArrowLeft)}
-    ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav></section>`,link?(link.host?'lobby':'room-wait'):'play-field')
+    ${link.host?control('lobby',tr('Back to room','Aftur í herbergið'),Users):`<p class="room-wait" data-act="room-wait" tabindex="0" role="status">${tr('Waiting for host','Bíð eftir gestgjafa')}</p>`}
+    ${control('field-exit',tr('Leave room','Fara úr herbergi'),ArrowLeft)}
+    ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav></section>`,link.host?'lobby':'room-wait')
   ui.querySelector('.field-summary')!.textContent=summary
   if(seats) seatResults(ui.querySelector('.arena-results')!,seats)
 }
@@ -1644,6 +1849,11 @@ function stayInRoom() {
   focus(screen==='field-pause'?'field-resume':link?.host?'lobby':'room-wait')
 }
 
+// A map and the film of its course beside it.
+const withFilm=(end:()=>void)=>{
+  const stop=menuMotion?followFilms(ui):undefined
+  return ()=>{stop?.();end()}
+}
 function trackMap(active='track') {
   clearPair()
   leaveRace()
@@ -1651,7 +1861,6 @@ function trackMap(active='track') {
   const two=twoIn('map')
   const begin=two?'split-quick':'race'
   if(active==='race'||active==='split-quick')active=begin
-  const open=!passMode && openTracks.enabled(track)
   const best = circuitRecords(p)[track.id]
   const earlier = archivedRecord(p,track.id)
   render('map',`
@@ -1659,27 +1868,24 @@ function trackMap(active='track') {
     <div class="map-space"><canvas aria-label="${tr('Ingjaldssandur topographic map','Landakort af Ingjaldssandi')}"></canvas></div>
     <section class="side-panel">
       ${variant('track',track.name,track.title)}
-      <p class="description">${track.description}</p>
-      <div class="specs">
-        <div>${tr('Distance','Vegalengd')}<b>${distance(track)}</b></div><div>${tr('Laps','Hringir')}<b>${passMode?1:track.laps}</b></div><div>${tr('Difficulty','Erfiðleiki')}<b>${[tr('Easy','Létt'),tr('Medium','Miðlungs'),tr('Hard','Erfið')][track.difficulty-1]}</b></div>
-      </div>
+      ${courseView(courseReel(track.id,p.light,p.winter),track.description,[[tr('Distance','Vegalengd'),distance(track)],[tr('Laps','Hringir'),passMode?1:track.laps],
+        [tr('Difficulty','Þyngdarstig'),[tr('Easy','Létt'),tr('Medium','Miðlungs'),tr('Hard','Erfið')][track.difficulty-1]]],
+        passMode?'':`<div class="record">${icon(circuitWon(p,track.id)?Trophy:Gauge)} ${!best&&earlier?tr('Old layout','Eldri braut'):p.assist?tr('Assisted best','Met með aðstoð'):tr('Personal best','Persónulegt met')} <strong>${clock(best?.time??earlier?.time)}</strong></div>`)}
       ${passMode?`<div class="duel-info">${icon(Users)}<div>${tr('Same vehicle and assists for both. Player 2 chases Player 1’s ghost. Fastest lap wins.','Sama farartæki og sama aðstoð. Seinni keppandi eltir draug þess fyrri. Besti tími vinnur.')}</div></div>`:`
-      ${open?`<div class="record open-legend">${openTrackLegend()}</div>`:`<div class="record">${icon(circuitWon(p,track.id)?Trophy:Gauge)} ${!best&&earlier?tr('Old layout','Eldri braut'):p.assist?tr('Assisted best','Met með aðstoð'):tr('Personal best','Persónulegt met')} <strong>${clock(best?.time??earlier?.time)}</strong></div>`}
-      ${openSidesControl(open)}
       ${adjust('level',tr('Opponents','Mótherjar'),levelName(p.level))}`}
       ${assistControl()}
       ${conditions(p.light)}
       ${two?partyNote():''}
       ${control(begin,passMode?tr('Start player 1','Fyrri keppandi'):tr('Start race','Hefja keppni'),two?Users:Flag,'primary')}
-      ${control('garage',car.make+' '+car.model,vehicleIcon(),'secondary')}
+      ${carTool('secondary')}
     </section>
     <footer>${footer}</footer>`,active)
-  cleanup = drawAtlas(ui.querySelector('canvas')!,tracks,openTracks.route(track,passMode),t=>{
+  cleanup = withFilm(drawAtlas(ui.querySelector('canvas')!,tracks,track,t=>{
     track = t
     save()
     audio.ui('move')
     trackMap('race')
-  })
+  }))
 }
 function timeTrial(active='race') {
   leaveRace()
@@ -1694,43 +1900,48 @@ function timeTrial(active='race') {
     <div class="map-space"><canvas aria-label="${tr('Road 624 from Sandsheiði toward Sæból, with elevation profile','Vegur 624 af Sandsheiði að Sæbóli ásamt hæðarsniði')}"></canvas></div>
     <section class="side-panel">
       <div class="trial-title"><span class="overline">${tr('Road 624 &nbsp; / &nbsp; Solo','Vegur 624 &nbsp; / &nbsp; Einn keppandi')}</span><h2>Sandsheiði</h2></div>
-      <p class="description">${track.description}</p>
-      <div class="specs">
-        <div>${tr('Distance','Vegalengd')}<b>${distance(track)}</b></div><div>${tr('Drop','Lækkun')}<b>504 m</b></div><div>${tr('Surface','Undirlag')}<b>${tr('Gravel','Möl')}</b></div>
-      </div>
-      <div class="record">${icon(Timer)} ${p.assist?tr('Assisted best','Met með aðstoð'):tr(car.model+' best','Met · '+car.model)} <strong>${clock(best ? best.splits[2]/1000 : undefined)}</strong></div>
+      ${courseView({...courseAir(track.id,p.trialLight)!,films:['mode-trial',...courseAir(track.id,p.trialLight)!.films]},track.description,
+        [[tr('Distance','Vegalengd'),distance(track)],[tr('Drop','Lækkun'),'504 m'],[tr('Surface','Undirlag'),tr('Gravel','Möl')]],
+        `<div class="record">${icon(Timer)} ${p.assist?tr('Assisted best','Met með aðstoð'):tr(car.model+' best','Met · '+car.model)} <strong>${clock(best ? best.splits[2]/1000 : undefined)}</strong></div>`)}
       ${adjust('goal',tr('Target','Markmið'),levelName(p.trialLevel)+' · '+target)}
       ${assistControl()}
       ${conditions(p.trialLight)}
       ${shadow?adjust('shadow',tr('Session ghost','Draugur'),showGhost?clock(shadow.time):tr('Off','Af')):''}
       ${control('race',tr('Start descent','Hefja tímatöku'),Flag,'primary')}
-      ${control('garage',car.make+' '+car.model,vehicleIcon(),'secondary')}
+      ${carTool('secondary')}
     </section>
     <footer>${footer}</footer>`,active)
-  cleanup = drawDescent(ui.querySelector('canvas')!)
+  cleanup = withFilm(drawDescent(ui.querySelector('canvas')!))
 }
 const restored = new Map<string,Tune>()
 
-function showPart(name:string,burst=false) {
+/** Lays out the choices of a row. */
+function layShelf(name:string) {
   const info = ui.querySelector('.part-info')!
   const strip = ui.querySelector('.part-strip')!
   const t = current()
-  info.innerHTML = isSlot(name) ? partDetail(car,t,name) : ''
+  info.innerHTML = rowDetail(car,t,name)
   const paint=name==='paint'||name==='accent'
   strip.classList.toggle('paint-strip',paint)
   if(isSlot(name)) {
-    strip.innerHTML = partStrip(car,t,name)
+    layStrip(strip,partStrip(car,t,name))
     strip.setAttribute('aria-label',slotNames[name])
   } else if(paint) {
     const colors=name==='accent'?liveryColors(car):[...new Set([car.paint,...palette])]
-    strip.innerHTML=paintStrip(name,colors,t[name])
+    layStrip(strip,paintStrip(name,colors,t[name]))
     strip.setAttribute('aria-label',name==='accent'?tr('Livery','Skreyting'):tr('Paint','Litur'))
+  } else if(name==='car'||name==='kit'||name==='neon') {
+    layStrip(strip,name==='car'?carStrip(cars,car,p.tunes):name==='kit'?kitStrip(car,t):neonStrip(t))
+    strip.setAttribute('aria-label',name==='car'?tr('Vehicles','Farartæki'):name==='kit'?tr('Setup','Stilling'):tr('Underglow','Undirlýsing'))
   } else {
-    strip.replaceChildren()
+    layStrip(strip,'')
     strip.removeAttribute('aria-label')
   }
-  const part=isSlot(name)||paint||name==='kit'||name==='neon'?name:''
-  stage?.inspectPart(part,burst ? .18 / buildSpec(t).boost.drain : 0)
+}
+function showPart(name:string,burst=false) {
+  layShelf(name)
+  const part=isSlot(name)||name==='paint'||name==='accent'||name==='kit'||name==='neon'?name:''
+  stage?.inspectPart(part,burst ? .18 / buildSpec(current()).boost.drain : 0)
 }
 
 let garageToken=0, garageReady=false
@@ -1741,11 +1952,12 @@ function garage(active='car',previewBoost=false,launched=false) {
   // A driver gate cancelled from a two-player start returns to the same button.
   if(active==='split-cup')active='cup-start'
   else if(active==='split-quick')active='race'
+  // The workshop stands already: only what is in it changes.
+  const standing = screen==='garage' && !!stage && !launched
   applyDriverPlate(car.id,driver.plate,driver.style)
   if(race) leaveRace()
   const t = current()
   const number = pad(cars.indexOf(car)+1)+' / '+pad(cars.length)
-  const setup = {street:tr('Balanced','Jafnvægi'),rally:tr('Extra grip','Meira grip'),turbo:tr('More power','Meira afl')}[t.kit]
   const body = `
     ${head(tr('Garage','Hlaða'),number,menuPicture('garage',true))}
     <section class="side-panel garage-bench">
@@ -1755,42 +1967,41 @@ function garage(active='car',previewBoost=false,launched=false) {
         <i data-delta="1">${icon(ChevronRight)}</i>
       </button>
       ${stats(car,t)}
-      <div class="tuning">
-        ${adjust('kit',icon(Gauge)+tr('Setup','Stilling')+'<small>'+setup+'</small>',tr(t.kit,{street:'Gata',rally:'Rall',turbo:'Túrbó'}[t.kit]),'setup')}
-        ${isTractor(car)?'<div class="locked">'+icon(Paintbrush)+tr('Factory red','Verksmiðjurauður')+' <span class="paint" style="--paint:'+car.paint+'"></span></div>':adjust('paint',icon(Paintbrush)+tr('Paint','Litur'),paintSample(t.paint))}
-        ${adjust('accent',icon(Palette)+tr('Livery','Skreyting'),paintSample(t.accent))}
-        ${adjust('neon',icon(Lightbulb)+tr('Underglow','Undirlýsing'),t.neon?tr('On','Á'):tr('Off','Af'))}
-      </div>
       <section class="garage-parts" aria-labelledby="garage-parts-heading">
         <h2 id="garage-parts-heading">${icon(Wrench)}${tuneLabel()}</h2>
-        ${partRail(car,t,icon(ChevronLeft),icon(ChevronRight))}
-        <div class="part-info" aria-live="polite"></div>
+        ${bodyRail(car,t)}${partRail(car,t)}
       </section>
       ${fromGarage==='story'?control('story-menu',tr('Back to story','Aftur í söguna'),ArrowLeft,'primary'):
-        fromGarage==='cup'?(twoIn('cup')?partyNote():'')+startCupButton(restoreCup(twoIn('cup')),twoIn('cup')):
+        fromGarage==='cup'?(twoIn('cup')?partyNote():'')+startCupButton(restoreCup(twoIn('cup')),twoIn('cup'),true):
         fromGarage==='activity'?startActivityButton():
         (fromGarage==='map'&&twoIn('map')?partyNote():'')+control('race',passMode?tr('Start player 1','Fyrri keppandi'):isDescent(track)?tr('Start descent','Hefja tímatöku'):tr('Race ','Keppa · ')+track.name,fromGarage==='map'&&twoIn('map')?Users:Flag,'primary')}
       ${restored.has(car.id)?control('undo',tr('Undo restore','Hætta við'),Undo2,'secondary'):control('stock',tr('Restore build','Grunnstillingar'),RotateCcw,'secondary')}
     </section>
-    <div class="part-strip" role="group"></div>`
+    <div class="part-info" aria-live="polite"></div><div class="part-strip" role="group"></div>`
   render('garage',body+`<div class="orbit"></div><footer>${footer}</footer>`,active)
   const token=++garageToken
-  garageReady=false
+    garageReady=false
+  layShelf(active)
+  // The strip is outside this listener. Focusing an illustrated choice with
+  // the pointer must leave that same button alive until its click arrives.
+  ui.querySelector('.garage-bench')!.addEventListener('focusin',e=>{
+    const act=(e.target as HTMLElement).dataset.act ?? ''
+    if(garageReady) showPart(act)
+    else layShelf(act)
+  })
   const build=()=>{
     if(screen!=='garage' || token!==garageToken) return
     try {
-      stage ??= new Stage(scene,p)
-      stage.showroom(car,t)
+      stage = openStage()
+      stage.showroom(car,t,true)
       garageReady=true
-      showPart(active,previewBoost)
-      // The strip is outside this listener. Focusing an illustrated choice with
-      // the pointer must leave that same button alive until its click arrives.
-      ui.querySelector('.garage-bench')!.addEventListener('focusin',e=>{
-        showPart((e.target as HTMLElement).dataset.act ?? '')
-      })
+      showPart((document.activeElement as HTMLElement|null)?.dataset.act ?? active,previewBoost)
     } catch(e) { fail(e) }
   }
   if(launched) requestAnimationFrame(build)
+  // The picture under the thumb answers first, the workshop a frame later. Whoever
+  // flips on through the cars meets only the one that stays.
+  else if(standing) requestAnimationFrame(()=>setTimeout(build))
   else build()
 }
 let valueDelta=1
@@ -1852,7 +2063,7 @@ function credits() {
     <h2>Ingjaldssandur</h2>
     <p>${tr('Based on Icelandic survey data, local history and farm photography. The race routes include purpose-built links, widened surfaces and temporary race equipment.','Byggt á íslenskum landmælingum, staðháttum og ljósmyndum af bæjunum. Brautirnar eru breikkaðar og tengdar saman fyrir leikinn.')}</p>
     <h3>${tr('Terrain and map','Landslag og kort')}</h3>
-    <p>ÍslandsDEM v1.0 and IS 50V © Náttúrufræðistofnun, CC BY 4.0. ${tr('Cropped, projected and resampled. Roads from Vegagerðin. Address points from HMS Staðfangaskrá.','Gögn skorin til, vörpuð og endursýnd. Vegagerðin lagði til vegagögn. Heimilisföng úr staðfangaskrá HMS.')}</p>
+    <p>ÍslandsDEM v1.0 and IS 50V © Náttúrufræðistofnun, CC BY 4.0. ${tr('Cropped, projected and resampled. Roads from Vegagerðin. Address points from HMS Staðfangaskrá.','Gögn skorin til, vörpuð og endurreiknuð. Vegagerðin lagði til vegagögn. Heimilisföng úr staðfangaskrá HMS.')}</p>
     <p>natt.is · creativecommons.org/licenses/by/4.0/</p>
     <h3>${tr('Buildings and approaches','Hús og heimreiðar')}</h3>
     <p>© OpenStreetMap contributors · ODbL 1.0<br>openstreetmap.org/copyright</p>
@@ -1896,9 +2107,10 @@ function fail(e:unknown) {
 }
 async function grid(restart:boolean,turn:0|1|2=0) {
   const token=opening,run=challenge
+  show.stop()
   try {
-    stage ??= new Stage(scene,p)
-    const route=restart && race?race.track:cup?.raceTrack??localTrack()
+    stage = openStage()
+    const route=restart && race?race.track:cup?.raceTrack??track
     if(course?.track===(cup?track:route) && !run) course.activate()
     course=undefined
     const solo = !run && isDescent(track)
@@ -1908,31 +2120,47 @@ async function grid(restart:boolean,turn:0|1|2=0) {
     const changeSeat=race && race.turn!==turn
     applyDriverPlate(run?.car.id??car.id,run?seats.plate:seat.plate,seat.style)
     const practice = !run && track===trainingTrack
-    const gridCars=cup?.rivals??(pair?splitRivals(car,pair.car,route):undefined)
-    race = run ? run.race(crew!.driver) : practice ? new Training(car,current(),p.manual) : new Race(route,car,current(),pair?false:p.manual,
-      solo?p.trialLevel:cup?.level??p.level,turn,assisted,gridCars,undefined,cup?.champion,localGridSize,seat.id,handicapOf(handicaps,seat.id))
+    const gridCars=cup?.rivals??(pair?splitRivals(car,pair.car,route,p.level,driver.id,pair.card.id):undefined)
+    const manual=pair?false:p.manual, level=solo?p.trialLevel:cup?.level??p.level, champion=cup?.champion, wind=handicapOf(handicaps,seat.id)
+    const line=(tune:Tune)=>Object.assign(new Race(route,car,tune,manual,level,turn,assisted,gridCars,undefined,champion,localGridSize,seat.id,wind),{before:cup?.before})
+    race = run ? run.race(crew!.driver) : practice ? new Training(car,current(),p.manual) : line(current())
     if(!restart && turn!==2) sessionSeed=window.crypto.getRandomValues(new Uint32Array(1))[0] || 624
     if(!practice) {
       race.items.setSeed(sessionSeed)
       if(!solo && !turn) race.seedGrid(sessionSeed)
     }
+    // An ordinary race goes on tape. Its replay is this grid once more, driven by the same buttons.
+    tape=undefined
+    if(!run && !practice && !solo && !turn && !drivenByScript) {
+      const seed=sessionSeed, tune={...current()}, two=pair && {tune:{...p.tunes[pair.car.id]},driver:driverById(pair.card.id).id,wind:handicapOf(handicaps,pair.card.id)}
+      tape=new RaceTape(race,():Twin=>{
+        const first=line(tune)
+        first.items.setSeed(seed)
+        first.seedGrid(seed)
+        if(!two) return {first,step:a=>first.step(1/120,a)}
+        const both=new SplitRace(first,two.tune,two.driver,two.wind)
+        return {first,second:both.second,step:(a,b)=>both.step(1/120,a,b!)}
+      })
+    }
     if(turn===1) duel={ghost:new LapGhost(race.track)}
     attempt = solo ? {clock:new StageClock(),ghost:new LapGhost(track)} : undefined
-    const sky = run?run.sky.light:solo?p.trialLight:p.light
+    const sky = raceSky = run?run.sky.light:solo?p.trialLight:p.light
     const reference = run?.rung===1?chalkGhost():solo && showGhost ? shadows.get(ghostKey(car,assisted))?.ghost : turn===2 ? duel?.ghost : undefined
     ghostRun=solo?reference:undefined
     paceUntil=0
     if(!restart && preloading && race.racers.length===localGridSize) {
       await stage.loadGrid({track:race.track,light:sky,cars:race.racers.map(r=>r.car),
-        competitive:race.items.competitive,mine:seat.plate,second:pair?.card.plate},()=>token===opening)
+        competitive:race.items.competitive,mine:seat.plate,second:pair?.card.plate,crew:race.crew},()=>token===opening)
       if(token!==opening) return
     }
     localRace?.dispose()
     hud?.dispose()
+    calls?.dispose()
     if(pair) {
       localControls??=new SplitControls(input)
       const tune=p.tunes[pair.car.id]
       localRace=new SplitSession(telemetry,localControls,race,tune,[driverById(driver.id),driverById(pair.card.id)],handicapOf(handicaps,pair.card.id),p.split)
+      localRace.tape=tape
       await stage.startSplit(race,localRace.second,current(),tune,pair.card.plate,sky,true)
       if(token!==opening) return
     } else {
@@ -1948,7 +2176,12 @@ async function grid(restart:boolean,turn:0|1|2=0) {
       hud = race instanceof Training ? new TrainingHud(telemetry,race,p,input)
         : new Hud(telemetry,race,p,stage.view,hint,driverById(run?crew!.driver:seat.id))
       if(run)hud=rivalHud(telemetry,race,hud,crew!)
+      calls=race.minds && race.difficulty!=='rookie'?new RivalCalls(telemetry):undefined
       motion = new Motion(race)
+    }
+    if(screen==='loading') {
+      await showSeen()
+      if(token!==opening) return
     }
     audio.weather(sky==='rain',run?.sky.winter??p.winter,sky)
     audio.prepareRace(race)
@@ -1962,6 +2195,8 @@ async function grid(restart:boolean,turn:0|1|2=0) {
     step = 0
     lastTime = performance.now()
     audio.mode('race')
+    // Fly into a new race. A retry and a turn against a ghost start at once.
+    if(!restart && !run && !practice && !solo && !turn && !unfocusedWhileLoading) show.arrive(race,localRace?.second,sky)
     if(unfocusedWhileLoading) {
       unfocusedWhileLoading=false
       pause()
@@ -1983,13 +2218,21 @@ function start(turn:0|1|2=passMode?race?.turn||1:0) {
   // the scene, retaining the same retry seed.
   if(restarting)telemetry.hidden=true
   else leaveRace()
-  render('loading',`<div class="loading"><span>${track===trainingTrack?'Ástún':isDescent(track)?tr('Road 624','Vegur 624'):tr('Starting grid','Rásmark')}</span><h2>${track.name}</h2><p>${track===trainingTrack?tr('No time limit','Án tímamarka'):isDescent(track)?tr('Time trial','Tímataka'):raceLaps(track)===1?tr('One lap','Einn hringur'):raceLaps(track)+tr(' laps',' hringir')} · ${distance(track)} · ${car.make} ${car.model}${localTrack().openSides?' · '+noOpenRecords():''}</p></div>`)
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  const at=turn===2 && guest?guest:driver, descent=isDescent(track)
+  const seat=(card:DriverCard,machine:typeof car)=>({driver:card.id,name:driverById(card.id).name,car:machine,plate:card.plate,style:card.style})
+  render('loading',loadingShow({title:track.name,course:track.id,light:descent?p.trialLight:p.light,winter:p.winter,again:restarting,
+    laps:track===trainingTrack||descent?undefined:raceLaps(track),seats:[seat(at,car),...pair?[seat(pair.card,pair.car)]:[]],
+    key:pair?undefined:tip=>raceHint(tip==='slide'?'handbrake':'item'),
+    spoken:track.name+' · '+(descent?tr('Time trial','Tímataka'):distance(track))}))
+  void openShow(ui,menuMotion).then(()=>{
     if(screen==='loading') grid(restarting,turn)
-  }))
+  })
 }
 function pause(active='resume') {
   if(!race) return
+  // The race is won already: nothing to pause, so the results come at once.
+  if(show.finishing) return show.settle()
+  show.stop()
   audio.mode('pause')
   telemetry.hidden = true
   if(challenge) {
@@ -2007,7 +2250,7 @@ function pause(active='resume') {
   <nav class="menu">
   ${control('resume',tr('Resume','Halda áfram'),Play)}
   ${race instanceof Training?control('training-controls',tr('Button guide','Skoða takkana'),Gamepad2):''}
-  ${localRace?'':control('photo',tr('Photo mode','Myndataka'),Camera)}
+  ${control('photo',tr('Photo mode','Myndataka'),Camera)}
   ${control('restart',race.turn?tr('Retry lap','Endurtaka hring'):tr('Restart','Byrja aftur'),RotateCcw)}
   ${isDescent(track)?control('trial',tr('Time trial','Tímataka'),Timer):''}
   ${control('settings',tr('Settings','Stillingar'),Settings)}
@@ -2027,25 +2270,34 @@ function seatGuide(controls:SplitControls,colours?:readonly string[]) {
     row.append(label,controls.hint(i===0?0:1))
   })
 }
+// The same moment in another light. It is built anew behind the closed shutter.
+async function relight(r:Race,second:Race|undefined,light:SkyLight) {
+  const run=challenge
+  if(!stage) return
+  if(second && pair) await stage.startSplit(r,second,current(),p.tunes[pair.car.id],pair.card.plate,light,true)
+  else await stage.start(r,run?.tune??current(),stage.reference,light,true,run?.sky.winter,run?.rung===4?125:undefined)
+}
+function photographer(r:Race,second:Race|undefined,mount:HTMLElement,moment:Partial<Omit<PhotoHost,'keys'>>&{relit?():void}={}) {
+  const pad=input.device!=='Keyboard'
+  input.flying='camera'
+  return new Photo(stage!,r,mount,{...moment,light:raceSky,failed:fail,relight:light=>relight(r,second,light).then(moment.relit),
+    sound:cue=>cue==='shutter'?void audio.sceneCue('shutter',{gain:1}):audio.ui('move'),
+    keys:pad?{fly:input.placeLabel(10),look:input.placeLabel(11),place:input.placeLabel(4),car:input.placeLabel(5),shoot:input.navLabel('confirm').slice(0,3)}
+      :{fly:'WASD',look:tr('Mouse','Mús'),place:'Q',car:'E',shoot:'␣'}})
+}
 function photoMode() {
   if(!race || !stage) return
   audio.mode('photo')
   render('photo',`
-    <header class="inner-head">${back}<h1>${tr('Photo mode','Myndataka')}</h1></header>
-    <section class="viewfinder">
-      <div class="lens-hints"></div>
-      <div class="lenses">
-        <button aria-label="${tr('Previous view','Fyrri sýn')}" data-act="prev-view">${icon(ChevronLeft)}</button>
-        <span><small data-shot></small><b data-view></b></span>
-        <button aria-label="${tr('Next view','Næsta sýn')}" data-act="next-view">${icon(ChevronRight)}</button>
-        <button aria-label="${tr('Save photo','Vista mynd')}" data-act="save-photo">${icon(Download)} ${tr('Save photo','Vista mynd')}</button>
-      </div>
-    </section>`, 'save-photo')
-  photo = new Photo(stage,race,ui)
+    <header class="inner-head photo-head">${back}</header>`)
+  photo = photographer(race,localRace?.second,ui)
+  focus('save-photo')
   cleanup=()=>{
+    input.flying=false
     photo?.dispose()
     photo=undefined
-    if(race) stage?.drawRace(race,0)
+    if(localRace) stage?.repaint(true)
+    else if(race) stage?.drawRace(race,0)
   }
 }
 function resume() {
@@ -2064,6 +2316,13 @@ function resume() {
   audio.mode('race')
   lastTime=performance.now()
 }
+// The race again, filmed like television. Offered while its podium stands.
+const rewatch=()=>show.taped?control('replay',tr('Watch replay','Horfa aftur'),Clapperboard):''
+// Over the line: the show of the finish, and the results over its podium.
+function crossed(r:Race) {
+  const plain=challenge || attempt || r.turn || r instanceof Training
+  if(plain || !show.finish(r,localRace?.second,p.light,()=>results(r),tape)) results(r)
+}
 function results(r:Race,returning=false) {
   if(challenge) {
     const run=challenge, result=run.crossed(r)
@@ -2076,26 +2335,27 @@ function results(r:Race,returning=false) {
   if(localRace && pair) {
     audio.ui('success')
     // Everyone playing on this profile shares one stamp collection.
-    if(!returning && !r.track.openSides) awardFinish(r.track.id,cup?.round===3)
+    if(!returning) awardFinish(r.track.id,cup?.round===3)
     telemetry.hidden=true
     const rows=cup?.record(r)
     if(cup)storeCup()
     const next=cup&&!cup.complete?'cup-next':cup?'split-again':'restart'
     const label=next==='cup-next'?tr('Next round','Næsta umferð'):cup?tr('New cup','Ný keppni'):tr('Race again','Keppa aftur')
-    render('finish',`<section class="overlay split-results">
-      ${splitResults(r,cup,rows,[driverById(driver.id),driverById(pair.card.id)],p.motion&&!returning,[r.handicap,localRace.second.handicap])}
-      <nav class="menu">${control(next,label,Flag)}
+    render('finish',`<section class="overlay awards split-results">
+      ${splitResults(r,cup,rows,[driverById(driver.id),driverById(pair.card.id)],p.motion&&!returning,[r.handicap,localRace.second.handicap],[driver,pair.card])}
+      <nav class="menu">${next==='split-again'?control(next,label,Flag):raceCard(next,label,cup&&next==='cup-next'?cup.route[cup.round]:track)}${rewatch()}
         ${cup?control('restart',tr('Retry round','Endurtaka umferð'),RotateCcw):control('map',tr('Track map','Brautarkort'),Route)}
         ${control('home',tr('Main menu','Aðalvalmynd'),Home)}
       </nav></section>`,next)
+    award(returning)
     return
   }
   if(!returning) {
     audio.ui('success')
-    if(!r.track.openSides) awardFinish(r.track.id,cup?.round===3)
+    awardFinish(r.track.id,cup?.round===3)
   }
   telemetry.hidden = true
-  if(cup){cupResults(r,cup);return}
+  if(cup){cupResults(r,cup,returning);return}
   if(attempt) {
     const records = stageRecords(p,r.assisted)
     const slot = ghostKey(car,r.assisted)
@@ -2112,18 +2372,21 @@ function results(r:Race,returning=false) {
       return `<div><span>${checkpointName(name)}</span><strong>${clock(splits[i]/1000)}</strong>${
         gap===undefined ? '' : '<b class="'+(gap>0?'behind':'ahead')+'">'+timeGap(gap)+'</b>'}</div>`
     }).join('')
-    render('finish',`<section class="overlay trial-results">
-      <div class="overline">${tr('Road 624','Vegur 624')} &nbsp; / &nbsp; ${levelName(r.difficulty)}${assistLabel(r)}</div>
-      <h2>${margin<=0?tr('Target met','Markmiði náð'):tr('Stage complete','Leið lokið')}</h2>
-      <div class="time">${clock(time)}${pb?'<b>'+(r.assisted?tr('Assisted best','Met með aðstoð'):tr('Personal best','Persónulegt met'))+'</b>':''}${handicapBadge(r.handicap)}</div>
-      <p>${timeGap(margin)} &nbsp; / &nbsp; ${tr('Target','Markmið')} ${clock(target)}</p>
-      <div class="standings">
-        <div class="trial-heading">${tr('Split','Millitími')}<strong>${tr('Time','Tími')}</strong>${best?'<b>'+tr('vs best','frá meti')+'</b>':''}</div>${rows}
-      </div>${counts?'':handicapNote()}
-      <nav class="menu">
-        ${control('restart',showGhost&&shadows.has(slot)?tr('Chase ghost','Elta draug'):tr('Retry','Reyna aftur'),RotateCcw)}
-        ${control('trial',tr('Time trial','Tímataka'),Timer)}${control('home',tr('Main menu','Aðalvalmynd'),Home)}
-      </nav></section>${p.motion?'<div class="replay">'+tr('Finish replay','Endursýning')+'</div>':''}`,'restart')
+    render('finish',`<section class="overlay awards trial-results" aria-label="${tr('Road 624','Vegur 624')} · ${levelName(r.difficulty)}${assistLabel(r)}">
+      <div class="award-lead">
+        <header class="award-title">${margin<=0?'<span class="award-cup award-sticker" aria-hidden="true">'+menuPicture('trial')+'</span>':''}<h2>${margin<=0?tr('Target met','Markmiði náð'):tr('Stage complete','Leið lokið')}</h2>
+          <div class="time">${clock(time)}${pb?bestMark(r.assisted):''}${handicapBadge(r.handicap)}</div>
+          <p class="award-line">${timeGap(margin)} · ${tr('Target','Markmið')} ${clock(target)}</p>
+        </header>
+        <div class="standings">
+          <div class="trial-heading">${tr('Split','Millitími')}<strong>${tr('Time','Tími')}</strong>${best?'<b>'+tr('vs best','frá meti')+'</b>':''}</div>${rows}
+        </div>${counts?'':handicapNote()}
+        <nav class="menu">
+          ${raceCard('restart',showGhost&&shadows.has(slot)?tr('Chase ghost','Elta draug'):tr('Retry','Reyna aftur'),track,modeFilm('trial'))}
+          ${control('trial',tr('Time trial','Tímataka'),Timer)}${control('home',tr('Main menu','Aðalvalmynd'),Home)}
+        </nav>
+      </div></section>${p.motion?'<div class="replay">'+tr('Finish replay','Endursýning')+'</div>':''}`,'restart')
+    award(returning)
     return
   }
   if(duel && r.turn) {
@@ -2137,30 +2400,36 @@ function results(r:Race,returning=false) {
     const winner=difference<0?2:1
     const title=first?tr('Player 2','Seinni keppandi'):difference===0?tr('Draw','Jafntefli'):(tr('Player ','Keppandi ')+winner+tr(' wins',' vinnur'))
     const summary=first
-      ?'<p>'+tr('Pass the controls. Pick a driver and beat the ghost.','Réttu næsta keppanda fjarstýringuna. Veldu ökumann og sláðu tímann.')+'</p>'
+      ?'<p>'+tr('Pass the controls. Pick a driver and beat the ghost.','Réttu næsta keppanda fjarstýringuna. Veldu ökumann og bættu tímann.')+'</p>'
       :'<p>'+(difference===0?tr('Tied to the millisecond.','Jafnt upp á millisekúndu.'):tr('Winning margin ','Munur ')+(Math.abs(difference)/1000).toFixed(3)+tr(' seconds',' sekúndur'))+'</p>'
-    render('finish',`<section class="overlay duel-results">
-      <div class="overline">${track.name} &nbsp; / &nbsp; ${tr('Pass &amp; play','Skiptast á')}${assistLabel(r)}</div>
-      <h2>${title}</h2>${summary}
-      <div class="standings">
-        <div class="${first||winner===1?'me':''}">${icon(Flag)} ${tr('Player 1','Keppandi 1')}${handicapBadge(duel.wind)} <strong>${clock(duel.first)}</strong></div>
-        ${first?'':'<div class="'+(winner===2?'me':'')+'">'+icon(Flag)+' '+tr('Player 2','Keppandi 2')+handicapBadge(r.handicap)+' <strong>'+clock(time)+'</strong></div>'}
-      </div>
-      <nav class="menu">
-        ${first?control('handoff',tr('Start player 2','Seinni keppandi'),Play):control('rematch',tr('Rematch','Keppa aftur'),RotateCcw)}
-        ${control('map',tr('Track map','Brautarkort'),MapIcon)}${control('home',tr('Main menu','Aðalvalmynd'),Home)}
-      </nav></section>${p.motion?'<div class="replay">'+tr('Finish replay','Endursýning')+'</div>':''}`,first?'handoff':'rematch')
+    render('finish',`<section class="overlay awards duel-results" aria-label="${track.name} · ${tr('Pass &amp; play','Skiptast á')}${assistLabel(r)}">
+      <div class="award-lead">
+        <header class="award-title">${first?'':placeCup(1)}<h2>${title}</h2>${summary}</header>
+        <div class="standings">
+          <div class="${first||winner===1?'me':''}">${icon(Flag)} ${tr('Player 1','Keppandi 1')}${handicapBadge(duel.wind)} <strong>${clock(duel.first)}</strong></div>
+          ${first?'':'<div class="'+(winner===2?'me':'')+'">'+icon(Flag)+' '+tr('Player 2','Keppandi 2')+handicapBadge(r.handicap)+' <strong>'+clock(time)+'</strong></div>'}
+        </div>
+        <nav class="menu">
+          ${raceCard(first?'handoff':'rematch',first?tr('Start player 2','Seinni keppandi'):tr('Rematch','Keppa aftur'),track)}
+          ${control('map',tr('Track map','Brautarkort'),MapIcon)}${control('home',tr('Main menu','Aðalvalmynd'),Home)}
+        </nav>
+      </div></section>${p.motion?'<div class="replay">'+tr('Finish replay','Endursýning')+'</div>':''}`,first?'handoff':'rematch')
+    award(returning)
     return
   }
   const pb = keepsRecords(r) && record(p,r.track,car,r.position,time,r.assisted)
   save()
-  render('finish',`<section class="overlay">
-    <div class="overline">${track.name} &nbsp; / &nbsp; ${levelName(r.difficulty)}${assistLabel(r)}</div>
-    <h2>${r.position===1?tr('Victory','Sigur'): placeName(r.position)}</h2>
-    <div class="time">${clock(time)}${pb?'<b>'+(r.assisted?tr('Assisted best','Met með aðstoð'):tr('Personal best','Persónulegt met'))+'</b>':''}</div>
-    ${quickStandings(r.racers,adjust,handicapBadge(r.handicap))}${r.track.openSides?`<p class="wind-note">${openSidesLabel()} · ${noOpenRecords()}</p>`:keepsRecords(r)?'':handicapNote()}
-    <nav class="menu">${control('next',tr('Next circuit','Næsta braut'),Flag)}${control('restart',tr('Retry','Reyna aftur'),RotateCcw)}${control('map',tr('Track map','Brautarkort'),Medal)}${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav>
-    </section>${p.motion?'<div class="replay">'+tr('Finish replay','Endursýning')+'</div>':''}`,r.position===1?'next':'restart')
+  render('finish',`<section class="overlay awards" aria-label="${track.name} · ${levelName(r.difficulty)}${assistLabel(r)}">
+    <div class="award-lead">
+      <header class="award-title">${placeCup(r.position)}<h2>${r.position===1?tr('Victory','Sigur'): placeName(r.position)}</h2>
+        <div class="time">${clock(time)}${pb?bestMark(r.assisted):''}</div>
+      </header>
+      ${keepsRecords(r)?'':handicapNote()}
+      <nav class="menu">${raceCard('next',tr('Next circuit','Næsta braut'),cycle(tracks,track,1))}${rewatch()}${control('restart',tr('Retry','Reyna aftur'),RotateCcw)}${control('map',tr('Track map','Brautarkort'),MapIcon)}${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav>
+    </div>
+    ${quickStandings(r.racers,handicapBadge(r.handicap),winner(),r.crew)}
+  </section>${p.motion&&!show.active?'<div class="replay">'+tr('Finish replay','Endursýning')+'</div>':''}`,'next')
+  award(returning)
 }
 // Preserve the first lap while a controller changes hands. A fresh press
 // is required even if a boost or handbrake binding doubles as a menu key.
@@ -2222,6 +2491,7 @@ function goBack() {
     case 'story-atlas':setupStory();break
     case 'story':valley('year');break
     case 'ladder':case 'films':chapters(storyIndex);break
+    case 'missions':valley();break
     case 'split':
       if(pair?.source==='cup')cupMenu('cup-start')
       else if(pair?.source==='map')trackMap('split-quick')
@@ -2245,7 +2515,11 @@ function goBack() {
     case 'playlist': settings('playlist');break
     case 'credits': settings('credits');break
     case 'training-controls':pause('training-controls');break
-    case 'photo':pause('photo');break
+    case 'photo':
+      // The race goes on in its own light.
+      if(photo?.strange) photo.restore().then(()=>{if(screen==='photo')pause('photo')}).catch(fail)
+      else pause('photo')
+      break
     case 'pause':resume();break
     case 'settings':if(previous==='pause') pause('settings');else home('settings');break
     case 'map':if(passMode)events('pass');else if(mapFrom==='home')home('track');else backTo('map');break
@@ -2301,7 +2575,11 @@ function act(name:string,d=1) {
       seatMemory.confirm(seats)
       swapped=false
       valley()
-    } else if(changeStorySeats(seats,name,d))setupStory(name)
+    } else {
+      const before=seats.first
+      if(changeStorySeats(seats,name,d))setupStory(name)
+      if(menuMotion&&seats.first!==before)passWheel(ui,seats.first,(name,value,delay)=>audio.cue(name,value,delay))
+    }
     return
   }
   const lever=placeOf(name)
@@ -2317,6 +2595,11 @@ function act(name:string,d=1) {
     if(name==='atlas-drive'){audio.ui('confirm');driveTo(selectedAtlasId(ui));return}
     const id=atlasIds.find(id=>name==='atlas-'+id)
     if(id){audio.ui('confirm');special(id)}
+    return
+  }
+  if((screen==='missions'||screen==='field-finish'&&mission) && name.startsWith('mission-')) {
+    audio.ui('confirm')
+    runMission(name.slice(8))
     return
   }
   if(screen==='story' && /^story-[0-9]+$/.test(name)) {
@@ -2392,6 +2675,7 @@ function act(name:string,d=1) {
     case 'story':enterStory();return
     case 'ladder':audio.ui('confirm');showLadder(challenge?.rung);return
     case 'films':audio.ui('confirm');filmHouse();return
+    case 'missions':audio.ui('confirm');missions();return
     case 'story-skip-lap':
       if(screen==='field-pause' && excursion?.id==='prologue') {
         act('field-resume')
@@ -2441,7 +2725,7 @@ function act(name:string,d=1) {
     }
     case 'split-again':
       if(pair) {
-        cup=new Cup(car,rounds,p.level,false,pair.car,pair.card.id)
+        cup=new Cup(car,rounds,p.level,false,pair.car,pair.card.id,driver.id)
         track=cup.track
         start(0)
       }
@@ -2466,11 +2750,10 @@ function act(name:string,d=1) {
       return
     }
     case 'cup-start':case 'cup-again':
-      cup=new Cup(car,rounds,p.level)
+      cup=new Cup(car,rounds,p.level,false,undefined,undefined,driver.id)
       track=cup.track
       start()
       return
-    case 'standings-page':changeStandings(ui,d);return
     case 'cup-next':if(cup?.next()){track=cup.track;start()}return
     case 'preset':rounds=defaultCup();cupMenu('preset');return
     case 'round-1':case 'round-2':case 'round-3':
@@ -2517,12 +2800,6 @@ function act(name:string,d=1) {
     case 'field-exit':if(familyField)storyMenu();else if(link)events('lan');else chooseActivity();return
     case 'lobby':link?.rematch();return
     case 'car': car=cycle(cars,car,d);break
-    case 'open-sides':
-      if(!openTracks.toggle(track))notify(tr('Storage unavailable. This session only.','Ekki tókst að vista. Þú getur haldið áfram að spila.'))
-      if(screen==='players') showPlayers('race',name)
-      else if(screen==='split') showPair(name)
-      else trackMap(name)
-      return
     case 'track': track=cycle(tracks,track,d);break
     case 'kit': t.kit=cycle(['street','rally','turbo'] as const,t.kit,d); break
     case 'paint': if(!isTractor(car)) t.paint=cycle([...new Set([car.paint,...palette])],t.paint,d);break
@@ -2553,8 +2830,8 @@ function act(name:string,d=1) {
     case 'trial':timeTrial();return
     case 'goal':p.trialLevel=cycle(['rookie','club','pro'] as const,p.trialLevel,d);break
     case 'shadow':showGhost=!showGhost;break
-    case 'gearbox': p.manual=!p.manual;race?.setManual(p.manual);break
-    case 'camera': p.camera=(p.camera+d+3)%3;break
+    case 'gearbox': p.manual=!p.manual;if(race){race.setManual(p.manual);tape=undefined};break
+    case 'camera': p.camera=(p.camera+d+cameras.length)%cameras.length;break
     case 'split-layout':
       // t3/split-layout: a change mid-race reaches the renderer and the HUD at once.
       p.split=cycle(splitChoices,p.split,d)
@@ -2577,6 +2854,7 @@ function act(name:string,d=1) {
       if(tour) { track=raceAt(tour.track.id); save(); start() }
       return
     case 'restart':restartRace();return
+    case 'replay':show.replay();return
     case 'training':
       cup=undefined
       duel=undefined
@@ -2593,9 +2871,6 @@ function act(name:string,d=1) {
     case 'race':start();return
     case 'pause':pause();return
     case 'photo':photoMode();return
-    case 'prev-view':photo?.select(-1);return
-    case 'next-view':photo?.select(1);return
-    case 'save-photo':photo?.save();return
     case 'resume':resume();return
     case 'home':home();return
     case 'pass':passMode=true;mapFrom='events';trackMap();return
@@ -2603,7 +2878,8 @@ function act(name:string,d=1) {
     case 'rematch':start(1);return
     case 'map':mapFrom='events';trackMap();return
     case 'track-change':mapFrom='home';trackMap();return
-    case 'next':track=cycle(tracks,track,1);save();trackMap('race');return
+    // One press from the result to the next grid.
+    case 'next':track=cycle(tracks,track,1);save();start();return
     case 'garage':
       if(screen==='home')garageFrom=homePress==='vehicle'?'vehicle':'garage'
       fromGarage=screen
@@ -2642,8 +2918,8 @@ function nav(a:Nav) {
     else if(familyField) {
       // Switch A can mean both throttle and Confirm. Starting to move on
       // a chapter approach must not also jump past its reveal.
-      if(a==='confirm' && (field instanceof ValleyDrive||familyField.sagaBusy) && input.pedalNavigation(a))return
-      if(a==='confirm' && !confirmed) {confirmed=true;familyField.advance()}
+      if(a==='confirm' && (field instanceof ValleyDrive||familyField.sagaBusy||familyField.skippable) && input.pedalNavigation(a))return
+      if(a==='confirm' && !confirmed) {confirmed=true;if(!kit?.arriving)familyField.advance()}
     } else if(a==='restart'&&!link&&!arenaPair) runActivity()
     return
   }
@@ -2652,7 +2928,7 @@ function nav(a:Nav) {
     if(localRace)return
     if(a==='restart')act('restart')
     if(a==='camera') {
-      p.camera=(p.camera+1)%3
+      p.camera=(p.camera+1)%cameras.length
       if(race instanceof Training) race.cameraChanged()
       save()
       if(!(race instanceof Training)) notify(cameras[p.camera])
@@ -2667,10 +2943,7 @@ function nav(a:Nav) {
   }
   if(photo) {
     if(a==='pause'||a==='back') goBack()
-    if(a==='left'||a==='right') act(a==='left'?'prev-view':'next-view')
-    if(a==='up'||a==='down') photo.zoom(a==='up'?-4:4)
-    if(a==='confirm') act('save-photo')
-    if(a==='camera') ui.classList.toggle('clean')
+    else photo.nav(a)
     return
   }
   if(screen==='controls' && a!=='camera' && a!=='restart' && a!=='confirm'
@@ -2678,18 +2951,13 @@ function nav(a:Nav) {
   // Home has nowhere to go back to: Back, Esc and the camera button honk.
   if(screen==='home' && (a==='back'||a==='pause'||a==='camera')) {honk();return}
   if(a==='back'||a==='pause'){goBack();return}
+  if(screen==='finish' && a==='camera' && show.portrait()) return
   if(a==='camera'||a==='restart')return
   if(screen==='players' && a!=='confirm') {
     const from=document.activeElement as HTMLElement|null
     const action=from?.dataset.act??''
     const seat=playerCountOf(action)
-    if(party?.mode==='race' && seat && a==='down') {
-      party.players=seat
-      focus('open-sides')
-    } else if(action==='open-sides') {
-      if(a==='left'||a==='right') {act(action,a==='left'?-1:1);return}
-      focus(playerAction(party?.players??1))
-    } else focus(playerMove(action,a))
+    focus(playerMove(action,a))
     if(document.activeElement!==from)audio.ui('move')
     return
   }
@@ -2705,6 +2973,11 @@ function nav(a:Nav) {
       audio.ui('move')
       return
     }
+  }
+  if(screen==='missions' && a!=='confirm') {
+    const from=el?.dataset.act??'', to=rowMove(missionCards.map(c=>'mission-'+c.id),from,a)
+    if(to!==from) {focus(to);audio.ui('move')}
+    return
   }
   if(a==='confirm') {
     if(el?.classList.contains('selector')) {focus(ui.querySelector<HTMLElement>('.action.primary')?.dataset.act ?? 'race');audio.ui('move');return}
@@ -2766,7 +3039,8 @@ ui.addEventListener('pointerdown',e=>{
   if(screen==='tour' && ui.classList.contains('clean')) ui.classList.remove('clean')
   // A click on empty space must not leave Back as the implicit confirm action.
   if(screen==='map' || screen==='trial' || screen==='garage') {
-    if(!(e.target as Element).closest('button,input,select,label,a'))e.preventDefault()
+    // Nor does a press on a picture take the focus from the row it belongs to.
+    if(!(e.target as Element).closest('button:not([data-fit]),input,select,label,a'))e.preventDefault()
     return
   }
   if(!(e.target as Element).closest('button,input,article,canvas,select,label,a,.side-panel')) e.preventDefault()
@@ -2775,15 +3049,14 @@ ui.addEventListener('click',e=>{
   if(swallowClick) {swallowClick=false;return}
   const target = e.target as HTMLElement
   if(skipArrival() && !target.closest('.car-honk'))return
-  const choice = target.closest<HTMLButtonElement>('[data-fit]')
-  if(choice && screen==='garage') { act(choice.dataset.fit!,Number(choice.dataset.delta));return }
+  if(screen==='garage' && pressPicture(target,act,focus))return
   const button = target.closest<HTMLButtonElement>('button[data-act]')
   if(!button) return
   homePress=screen==='home'?button.dataset.home ?? '':''
   act(button.dataset.act!,Number(target.closest<HTMLElement>('[data-delta]')?.dataset.delta ?? 1))
 })
 ui.addEventListener('pointermove',e=>{
-  const target = (e.target as HTMLElement).closest<HTMLButtonElement>('.menu button, .garage-part, .player-choice, .settings-book > button')
+  const target = (e.target as HTMLElement).closest<HTMLButtonElement>('.menu button, .garage-tile, .player-choice, .settings-book > button')
   if(target && target!==document.activeElement) {
     target.focus({preventScroll:true})
     audio.ui('move')
@@ -2813,9 +3086,10 @@ function frame(now:number) {
   const before = screen
   const originalDialog=departure, originalRoomPrompt=leaveRoom
   confirmed=false
-  const dialogue=screen==='field' && familyField && (chapterPhase(familyField)!=='drive' || (field instanceof ValleyDrive && field.nearby))
+  const dialogue=screen==='field' && familyField && (chapterPhase(familyField)!=='drive' || familyField.skippable)
   for(const a of input.actions(dialogue?undefined:screen==='race'||screen==='field')) {
-    if(waitingForRelease) continue
+    if(show.rerunning) {show.steer(a);continue}
+    if(waitingForRelease || show.busy) continue
     // A press during the arrival lands it. A direction then moves and the
     // camera button honks; a confirm or Back does nothing more (decision 3.1).
     if(skipArrival() && a!=='up' && a!=='down' && a!=='left' && a!=='right' && a!=='camera') continue
@@ -2827,6 +3101,8 @@ function frame(now:number) {
   }
   refreshHints()
   audio.bumper=screen==='race' && p.camera===2
+  audio.inside=screen==='race' && p.camera===3
+  audio.sky(stage?.shower ?? 1,stage?.flash)
   if(screen==='garage' && garageReady) {
     const stick = input.devices.find(d=>d.standard && d.label===input.device)?.axes[2] ?? 0
     stage?.drawGarage(dt, Number(orbitKeys.has('KeyE'))-Number(orbitKeys.has('KeyQ')) || stick)
@@ -2846,23 +3122,33 @@ function frame(now:number) {
       // two seats exactly once, just as a duel does on the circuit.
       const racing=driving&&excursion?.drive.racing?crew:undefined
       const merged=pairDrives?pairDrives[0]:screen==='field'?racing?.raceDrive()??input.drive():neutral
-      const playing=field instanceof Story && !!field.story.game || field instanceof Christmas && christmasPages(field.open,crew)
-      // Kvitta answers the line that was showing, even when that press ends
+      const playing=field instanceof Story && !!field.story.game      // Kvitta answers the line that was showing, even when that press ends
       // the introduction and the drive starts in this same update.
       const answering=familyField?chapterPhase(familyField):undefined
-      let controls:StoryInput=crew&&!racing?crew.frame(merged,driving,confirmed,playing).drive:merged
+      let controls:StoryInput=crew&&!racing?crew.frame(merged,driving||field instanceof Christmas,confirmed,playing).drive:merged
       if(roadReset && screen==='field') {
         controls={...controls,reset:true}
         roadReset=false
       }
+      if(coastGuard)controls=coastGuard.hands(controls)
       if(field instanceof Arena && arenaPair) field.update(Math.min(.1,dt),controls,pairDrives?.[1] ?? neutral)
-      else field.update(Math.min(.1,dt),controls)
+      else if(kit) {
+        const own=kit.frame(Math.min(.1,dt),{...controls,confirm:confirmed})
+        // A mission that has ended by itself stands still in its celebration.
+        if(kit && !kit.still)field.update(own,kit.pedals(controls))
+      } else field.update(Math.min(.1,dt),controls)
       audio.outdoors()
       if(screen==='field' && field instanceof Story)input.storyFeedback(field,controls,p.motion,crew)
       if(driving && familyField)stampOutro(familyField,journey)
-      missionBeats?.frame()
+      if(mission&&kit&&!kit.winning) {
+        const {reached}=familyField as MissionField
+        if(reached!==undefined&&reached!==missionBook.part(mission.id))missionBook.reach(mission.id,reached)
+      }
+      // The flight down has the lens: nobody speaks and nothing of the mission runs on behind it.
+      const arriving=!!kit?.arriving
+      if(!arriving)missionBeats?.frame()
       // A film speaks for itself.
-      if(familyField?.sagaBusy || excursion || field instanceof SceneField || field instanceof Story && field.filming) {}
+      if(arriving || familyField?.sagaBusy || excursion || mission || field instanceof SceneField || field instanceof Story && field.filming) {}
       else if(field instanceof Story)audio.storyLine(field.story.quietLeg?undefined:field.story,spokenLineEnded)
       else if(challenge || field instanceof ValleyDrive || field instanceof NeonScene)audio.storyHost(undefined)
       else if(familyField) {
@@ -2870,11 +3156,11 @@ function frame(now:number) {
         if(phase==='intro')audio.storyHost(journey.last,index,()=>{
           if(screen==='field' && familyField===host)advanceHost(host,index)
         })
-        else if(phase && !(field instanceof Christmas && field.drive.arrival>0))
+        else if(phase && !(field instanceof Christmas && phase==='drive' && !field.drive.calling))
           audio.storyActivity(journey.last,phase,index)
         else audio.storyHost(undefined)
       }
-      if(familyField && controls.kvitta) {
+      if(familyField && controls.kvitta && !arriving) {
         const calling=audio.transmitting || (field instanceof Story && field.story.carried) || !!familyField.calling
         const voice=hornAnswer(chapterPhase(familyField),sagaHorn,calling)
         const heard=hornAnswer(answering,voice)
@@ -2883,28 +3169,42 @@ function frame(now:number) {
       }
       if(familyField && telemetry.hasAttribute('data-transmitting')!==audio.transmitting)
         telemetry.toggleAttribute('data-transmitting',audio.transmitting)
-      seatHud?.update(driving && !(field instanceof NeonScene),playing?'item':field instanceof Story?
-        wheelCue(field.story)??(crew?.coop?field.story.baleCue:undefined)??(field.story.canHelp?'item':'boost'):
-        !(field instanceof ValleyDrive) && ['birds','fishing','roadworks','kubb','bakery'].includes(journey.last)?'item':'both',
+      seatHud?.update(driving && !(field instanceof NeonScene) && !mission,
+        field instanceof Story && crew?.coop&&field.story.baleCue||'none',
         field instanceof Story?field.story.penHint:undefined)
     }
     catch(e){ fail(e) }
   }
-  audio.sagaFrame()
-  valleyRadio.frame(dt,field instanceof ValleyDrive||field instanceof FreeRoam?field:undefined,
-    field instanceof ValleyDrive?'drive':'roam',telemetry,screen!=='field')
-  if(screen==='race' && race && stage && localRace) {
+  // The celebration goes on dancing behind its card.
+  if(field && kit?.winning && screen==='field-finish' && !document.hidden) {
     try {
-      if(localRace.frame(before==='race'?dt:0,stage,audio))results(race)
+      const own=kit.frame(Math.min(.1,dt),neutral)
+      if(!kit.still)field.update(own,neutral)
+    } catch(e) {fail(e)}
+  }
+  audio.sagaFrame()
+  // No voice and no card on the way to a visit or in Free Roam: engine, ground and wind (wave 4).
+  valleyRadio.frame(dt,undefined,undefined,telemetry,screen!=='field')
+  if(screen==='race' && show.active) {
+    try {
+      // The first tick of the race comes with the next frame.
+      show.frame(before==='race'?dt:0)
+      if(!show.active) localRace?.resume()
+    } catch(e) {show.stop();fail(e)}
+  } else if(screen==='race' && race && stage && localRace) {
+    try {
+      if(localRace.frame(before==='race'?dt:0,stage,audio))crossed(race)
     } catch(e) {fail(e)}
   } else if(screen==='race'&&race&&hud&&stage&&motion) {
     // The interval that opened the race belonged to the menu. A or Circle
     // selects Retry and would otherwise accelerate in the first lesson.
+    // Time always runs as fast as the clock while somebody steers.
     if (before==='race') step += dt
     while(step>=1/120 && race.player.finished===null) {
       motion.beforeTick()
       const drive=challenge && crew?crew.raceDrive():race.padHop?input.circuitDrive():input.drive()
       race.step(1/120,drive)
+      tape?.record(drive)
       if(attempt) {
         attempt.ghost.record(race)
         const point = attempt.clock.sample(race)
@@ -2947,16 +3247,19 @@ function frame(now:number) {
     const badge=stage.drawRace(motion.view(step*120),dt)
     if(badge) audio.chime(flightNotes[badge-1])
     hud.update(race)
+    calls?.update(race,p.motion)
     audio.update(dt,race)
-    if(race.player.finished!==null) results(race)
+    if(race.player.finished!==null) crossed(race)
   }
   if(screen==='photo' && race && photo) {
-    photo.draw(dt,input.devices.find(d=>d.standard && d.label===input.device)?.axes)
+    try { photo.draw(dt,input.devices.find(d=>d.standard && d.label===input.device)) } catch(e) { fail(e) }
     audio.update(dt,race)
   }
   // Resizing the window or moving between monitors clears the drawing
   // buffer. Repaint the still once without starting the replay.
-  if(screen==='finish' && race && stage && replay.duration &&
+  if(screen==='finish' && show.active) {
+    try { show.frame(dt) } catch(e) {show.stop();fail(e)}
+  } else if(screen==='finish' && race && stage && replay.duration &&
     (p.motion || playback===0 || finishViewport!==stage.viewportRevision)) {
     const end=replay.duration
     const t=p.motion?Math.min(end,playback):end
@@ -2967,17 +3270,18 @@ function frame(now:number) {
   }
   // A paused race or field, a split-screen result and a field result draw
   // nothing, so repaint their still after a resize.
-  if((screen==='pause'||screen==='field-pause'||screen==='field-finish'||(screen==='finish'&&localRace)) && stage?.stale) {
+  if((screen==='pause'||screen==='field-pause'||screen==='field-finish'||(screen==='finish'&&localRace&&!show.active)) && stage?.stale) {
     try { stage.repaint() } catch(e) { fail(e) }
   }
   // Stay out of the race, controller calibration and photo frame budgets.
   if(preloading && !document.hidden && !world.arriving && NextRaces.idle(screen)) {
     try {
       const next=ahead.look({screen,from:fromGarage,focus:screen==='home'?(document.activeElement as HTMLElement|null)?.dataset.act:undefined,
-        track:localTrack(),car,plate:driver.plate,p,rounds,cup,pair,passMode,saved:restoreCup})
+        track,car,plate:driver.plate,driver:driver.id,p,rounds,cup,pair,passMode,saved:restoreCup})
+      if(next!==filmed && ahead.quiet()) {filmed=next;warmShow(next.track.id,next.light,p.winter)}
       if(course?.track!==next.track) course=new TerrainDraft(next.track)
       const budget = screen==='home' && !prepareMaps(1) ? 1 : 2
-      if(prepareHay(budget) && course.prepare(budget)) {
+      if((stage?.prepareGarage(budget) ?? true) && prepareHay(budget) && course.prepare(budget)) {
         course.activate()
         if(stage) stage.prepareRace(next,budget)
         else if(ahead.quiet()) {
@@ -3003,7 +3307,6 @@ ui.addEventListener('focusin',e=>{
   moveSlab(ui,e.target as Element,slabDelay)
   slabDelay=0
   if(screen!=='home') return
-  paceWindows(ui,e.target as Element)
   settle(focusedDoor())
 })
 window.addEventListener('resize',()=>settleSlab(ui))
@@ -3011,6 +3314,8 @@ window.addEventListener('resize',()=>settleSlab(ui))
 // so the drive-in is heard there.
 if(location.protocol==='sandur:' && !muted && p.master>0 && p.sfx>0) audio.unlock()
 home()
+// ?mission=<id> opens one at once, for whoever is building it.
+if(missionById(motionQuery.get('mission')))runMission(motionQuery.get('mission')!,false)
 // The desktop app reloads to this menu after its renderer was lost.
 window.sandur?.onRecovered?.(()=>notify(tr('The game restarted after a problem.','Leikurinn var endurræstur eftir villu.')))
 // The packaged game opens the menu song without waiting for a key. A window

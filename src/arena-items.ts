@@ -35,6 +35,16 @@ export const arenaItemEffects:Readonly<Record<ItemKind,ArenaItemEffect>> = {
   balebomb: {deal:false, exclusion:'Brekka home special: bowls down a lane of a track'},
   wave: {deal:false, exclusion:'Sæból home special: surfs along a track'},
   jet: {deal:false, exclusion:'Flugvöllur home special: a boost tuned to a straight'},
+  egg: {deal:false, exclusion:'Rolls down a lane of a track and hatches for the next car on it'},
+  slurry: {deal:false, exclusion:'Spreads over the lane behind; the deck has no lane'},
+  waffle: {deal:false, exclusion:'Comes down over the next car on a track'},
+  crane: {deal:false, exclusion:'Lifts the next car on a track so that others drive under it'},
+  ram: {deal:false, exclusion:'Runs along a track from one car to the next'},
+  jumper: {deal:false, exclusion:'The deck guards with its bubble'},
+  umbrella: {deal:false, exclusion:'Guards the tail of a car on a track; the deck has every side'},
+  balloon: {deal:false, exclusion:'The deck guards with its bubble'},
+  elf: {deal:false, exclusion:'Drives through the others on a track'},
+  geyser: {deal:false, exclusion:'Throws the car along a track'},
 }
 export const arenaItemDeck:readonly ItemKind[] = itemKinds.filter(kind=>arenaItemEffects[kind].deal)
 

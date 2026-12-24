@@ -26,7 +26,7 @@ export const actionLabel: Record<Action,string> = {
   get handbrake() { return tr('Handbrake','Handbremsa') },
   get boost() { return tr('Boost','Nitró') },
   get item() { return tr('Use item','Nota hlut') },
-  get itemBack() { return tr('Aim behind (hold)','Miða aftur (halda)') },
+  get itemBack() { return tr('Aim behind (hold)','Miða aftur fyrir (halda)') },
   get itemNext() { return tr('Switch item','Skipta um hlut') },
   get shiftUp() { return tr('Shift up','Gíra upp') },
   get shiftDown() { return tr('Shift down','Gíra niður') },
@@ -83,7 +83,9 @@ interface NativeRumble { low:number, high:number, ms:number, left?:number, right
 declare global {
   interface Window {
     sandur?: {getJoysticks(): Joystick[], onRecovered?(listener: () => void): void,
-      rumble?(index: number, effect: NativeRumble): void}
+      rumble?(index: number, effect: NativeRumble): void,
+      /** Keeps a JPEG in the pictures of whoever plays. True when it is on the disk. */
+      picture?(name: string, bytes: Uint8Array): Promise<boolean>}
   }
 }
 
@@ -147,6 +149,9 @@ const keyNav: Record<string, Nav> = {
   KeyW:'up', KeyS:'down', KeyA:'left', KeyD:'right',
   Enter:'confirm', NumpadEnter:'confirm', Backspace:'back', Escape:'pause',
 }
+// The keys of a photographer (src/photo.ts). They fly, choose and shoot, and do
+// nothing else while the camera is out, whatever a race uses them for.
+const flightKeys: ReadonlySet<string> = new Set(['KeyW','KeyA','KeyS','KeyD','KeyR','KeyF','KeyQ','KeyE','KeyH','Space'])
 const commands: Action[] = ['steer','throttle','brake','clutch','handbrake','boost','item','itemBack','itemNext','shiftUp',
   'shiftDown','reset','camera','pause','restart','up','down','left','right','confirm','back']
 const directions: Nav[] = ['up','down','left','right']
@@ -464,6 +469,8 @@ function stickDirection(d:Device) {
 }
 
 export class Inputs {
+  /** The left stick and WASD fly a camera, or still hold a car at its finish. The arrows and the direction pad choose. */
+  flying: boolean | 'camera' = false
   // Identical controllers can have identical display names. Remember which
   // physical endpoint entered the adventure until a keyboard or pointer choice.
   confirmedPad?: Pick<Device,'slot'|'key'>
@@ -618,6 +625,15 @@ export class Inputs {
     }
   }
 
+  /** One short pulse in the pad that was just used: a step in a menu, a cup that lands. */
+  tap(strong: number, duration = 26) {
+    if (!this.feedbackAllowed(true) || this.device === 'Keyboard') return
+    const pad = this.devices.find(d => d.standard && d.label === this.device), motor = pad && this.motor(pad)?.vibrationActuator
+    try {
+      void motor?.playEffect?.('dual-rumble', { duration, strongMagnitude: strong * .8, weakMagnitude: strong }).catch(() => {})
+    } catch { /* a pad without a motor stays still */ }
+  }
+
   // Whether a connected controller can vibrate. 'none' with no controller.
   get rumbleSupport(): 'none' | 'yes' | 'no' {
     const pads = this.devices.filter(d => d.standard)
@@ -719,6 +735,13 @@ export class Inputs {
     if (m.alternate!==undefined && !compact)
       return buttonName(gamepadNames[family][m.index])+' / '+buttonName(gamepadNames[family][m.alternate])
     return buttonName(gamepadNames[family][m.index] ?? hat(m.index - 12) ?? fallback)
+  }
+
+  /** What is printed on the button a standard pad has in this place. */
+  placeLabel(index: number) {
+    const {controller: pad} = this
+    const family = pad?.label.startsWith('Dual') ? 'sony' : pad?.joy || pad?.label.startsWith('Switch') ? 'switch' : 'other'
+    return gamepadNames[family][index] ?? ''
   }
 
   get driveProfile(): Profile {
@@ -867,10 +890,11 @@ export class Inputs {
     if (e.metaKey || e.altKey || key === 'Tab' || !key || e.isComposing) return
     if (!e.shiftKey && !e.ctrlKey && character(e.key)) typed.set(key, e.key)
     const action = this.config.keyboard[key]
-    const nav = keyNav[key]
+    const camera = this.flying === 'camera' && flightKeys.has(key)
+    const nav = this.flying && flightKeys.has(key) ? undefined : keyNav[key]
     const reserved = this.localKeys?.reserved(key)
     // Prevent a native button click on Space even after unbinding handbrake.
-    if (!action && !nav && !this.capture && key !== 'Space' && !reserved) return
+    if (!action && !nav && !camera && !this.capture && key !== 'Space' && !reserved) return
     e.preventDefault()
     if (this.capture) {
       if (e.repeat) return
@@ -888,10 +912,14 @@ export class Inputs {
       }
       return
     }
+    if (camera) {
+      this.device = 'Keyboard'
+      return
+    }
     if (nav === 'confirm' && !e.repeat) this.keyboardChoice()
     const shared = nav && (direct(action) || edge(action))
     if (e.repeat || this.pressed.has(key)) {
-      if (this.repeatable.has(key) && directions.includes(nav)) this.pending.push(shared ? {menu:nav} : nav)
+      if (nav && this.repeatable.has(key) && directions.includes(nav)) this.pending.push(shared ? {menu:nav} : nav)
       return
     }
     this.device = 'Keyboard'
@@ -1110,7 +1138,8 @@ export class Inputs {
           this.driving.add(d.key)
         }
       }
-      const direction=stickDirection(d)
+      // Half a Joy-Con has nothing but its stick to choose with.
+      const direction=this.flying==='camera' || this.flying && !(d.joy && d.joy!=='pair') ? undefined : stickDirection(d)
       if (direction && !blocked?.has(direction)) merge(direction,1,d.label)
     }
     // Polling continues while a chapter loads. A held button must not reclaim
@@ -1266,13 +1295,13 @@ export class Inputs {
       return profile === 'controller'
         ? tr('Connect a gamepad and press a button to wake it.', 'Tengdu fjarstýringu og ýttu á takka til að virkja hana.')
         : tr('Connect your wheel, pedals or shifter. Keep all controls at rest.',
-          'Tengdu stýri, pedala eða gírstöng. Láttu búnaðinn vera í hvíld.')
+          'Tengdu stýri, pedala eða gírstöng. Ekki snerta búnaðinn á meðan.')
     if (action === 'steer') return tr('Start centered. Turn fully right, then fully left and back to center.',
-      'Byrjaðu í miðju. Farðu alveg til hægri, svo alveg til vinstri og aftur í miðju.')
+      'Byrjaðu í miðju. Beygðu alveg til hægri, svo alveg til vinstri og aftur í miðju.')
     if(action==='itemBack') return tr('Press a button or move a stick, then release.',
       'Ýttu á takka eða hreyfðu pinna og slepptu svo.')
     return continuous(action)
-      ? tr('Start at rest. Press all the way down, then release.', 'Byrjaðu í hvíld. Ýttu alveg niður og slepptu svo.')
+      ? tr('Start at rest. Press all the way down, then release.', 'Slepptu fyrst. Ýttu alveg niður og slepptu svo.')
       : tr('Press a button.', 'Ýttu á takka.')
   }
 
@@ -1327,7 +1356,7 @@ export class Inputs {
     if ((n - m.full) * sign > 0) m.full = n
     if ((n - m.left) * sign < 0) m.left = n
     const needsLeft = steer && Math.abs(m.left - m.rest) < .18
-    this.hint = needsLeft ? tr('Finish turning right, then turn fully left.', 'Farðu alveg til hægri og síðan alveg til vinstri.') :
+    this.hint = needsLeft ? tr('Finish turning right, then turn fully left.', 'Beygðu alveg til hægri og síðan alveg til vinstri.') :
       steer ? tr('Return the wheel to center.', c.profile === 'controller' ? 'Færðu pinnann aftur í miðju.' : 'Réttu stýrið af.')
         : tr('Press fully, then release.', 'Ýttu alveg niður og slepptu svo.')
     if (continuous(c.action) || c.action==='itemBack' && m.axis) {

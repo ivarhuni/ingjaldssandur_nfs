@@ -4,11 +4,14 @@ import { makeVehicle } from './vehicle'
 import { dressSagaCar } from './saga-dress'
 import { Shadows } from './shadows'
 import { driftBest, driftVenues, DriftRun, saveDrift } from './drift-run'
+import { QuickReturn } from './rescue-race'
 import { driftLine } from './drift-line'
 import { driftCourse, driftWake } from './drift-course'
 import type { FieldContext, FieldMode } from './field'
 import type { Drive } from './types'
 import { tr, isIcelandic } from './i18n'
+import { dialOf } from './speedo'
+import { rideGuide } from './way-ride'
 import './drift.css'
 
 export { driftBest, driftVenues } from './drift-run'
@@ -35,7 +38,7 @@ function instructions(ctx:FieldContext,run:DriftRun) {
     return tr('Missed · Aim between the blue flags','Framhjá · Miðaðu milli bláu fánanna')
   }
   if(!run.hits && run.next>0 && run.next<run.gates.length)
-    return tr('Pass a gate for full slide points','Farðu um hlið fyrir full stig')
+    return tr('Pass a gate for full slide points','Hliðin gefa full stig')
   if(run.elapsed<2) return tr('Aim between the blue flags','Miðaðu milli bláu fánanna')
   if(!run.sliding && run.elapsed>4 && run.elapsed<8) {
     const key=ctx.hint?.('handbrake')
@@ -67,7 +70,7 @@ function instruments(ctx:FieldContext,run:DriftRun,best:number) {
     <div class="drift-gauge">
       <div><span data-angle>0°</span> ${tr('slide','skrið')}</div>
       <div class="drift-arc"><i></i></div>
-      <b data-speed>0</b> km/h
+      <span class="drift-pace"><b data-speed>0</b> km/h</span>
       <div class="drift-boost">${tr('Boost','Nitró')} <div><i></i></div></div>
     </div>
     <div class="drift-instruction" role="status"></div>`
@@ -128,6 +131,9 @@ export class Drift implements FieldMode {
   private readonly cluster
   private readonly refresh
   private readonly wake
+  private readonly quick=new QuickReturn()
+  private readonly stray=new Vector3()
+  private asked=false
   private readonly tall
   private readonly best
   private readonly eye=new Vector3()
@@ -136,6 +142,7 @@ export class Drift implements FieldMode {
   private readonly back=new Vector3()
   private readonly left=new Vector3()
   private readonly right=new Vector3()
+  private readonly dial
   private side=0
   private ended=false
 
@@ -155,6 +162,7 @@ export class Drift implements FieldMode {
     ctx.root.add(this.car.root)
     this.wake=driftWake(ctx,this.line,this.car,isTractor(ctx.car))
     this.cluster=story?story(ctx,this.run):instruments(ctx,this.run,this.best)
+    this.dial=rideGuide(ctx,dialOf(ctx.car),false)
     this.draw(0,false)
   }
 
@@ -173,6 +181,12 @@ export class Drift implements FieldMode {
     const pitch=Math.atan2(this.front.y-this.back.y,front+back)
     const roll=Math.atan2(this.right.y-this.left.y,2)
     car.root.rotation.set(pitch,-line.heading(s)-run.yaw,roll,'YXZ')
+    // The reset key: the car goes back to the middle.
+    if(ctx.motion!==false) {
+      if(reset && !this.asked) this.quick.start(0)
+      this.quick.carry(0,car.root,dt)
+    }
+    this.asked=reset
     const counter=Math.max(-1,Math.min(1,run.steer*.48-run.slip*1.6))
     car.update(dt,run.speed,counter,brake,run.boost,ctx.motion!==false)
     this.refresh()
@@ -183,9 +197,22 @@ export class Drift implements FieldMode {
     this.eye.y+=tall?4.35:3.13
     line.at(s+7,x*.67,this.target)
     this.target.y+=tall?1.16:.95
+    // The lens flies along with a car on its way back to the middle.
+    if(motion) {this.quick.astray(0,this.stray).multiplyScalar(.9);this.eye.add(this.stray);this.target.add(this.stray)}
     ctx.draw(this.eye,this.target,59+(motion?Math.min(6,run.speed*.18):0),dt,car,run.speed)
     this.cluster.update()
+    const {pace}=this
+    pace.x=x
+    pace.z=s
+    pace.speed=run.speed
+    // It leans with the slide, not with the wheel.
+    pace.steer=-run.slip
+    pace.boosting=run.boost
+    pace.nitro=run.nitrous
+    pace.recovered=reset
+    this.dial.update(dt,pace)
   }
+  private readonly pace={x:0,z:0,yaw:0,speed:0,steer:0,boosting:false,nitro:1,recovered:false}
 
   update(dt:number,drive:Drive) {
     if(this.ended) return
@@ -206,6 +233,7 @@ export class Drift implements FieldMode {
   dispose() {
     this.ended=true
     this.cluster.remove()
+    this.dial.dispose()
     // Stage owns and retires ctx.root and all attached GPU resources together.
   }
 }

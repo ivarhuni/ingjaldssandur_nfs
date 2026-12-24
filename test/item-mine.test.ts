@@ -99,14 +99,14 @@ test('a mine arms 0.6 s after landing and a car within 2.6 m sets it off',()=>de
   assert.equal(hits(wide).length,0)
 }))
 
-test('the blast front-flips the core, bounces to 5 m and spares its owner and everyone farther',()=>defences(()=>{
+test('the blast throws the core end over end, bounces to 5 m and spares its owner and everyone farther',()=>defences(()=>{
   const racers=[driver(298),driver(300),driver(300,4),driver(306),driver(300,-6)]
   const items=new RaceItems(brekka,racers)
   ;(items.shots as ItemShot[]).push(laid(0,300,1))
   items.step(dt,go)
   const by=(racer:number)=>hits(items).find(e=>e.racer===racer)?.reaction
   assert.equal(by(1),'flip')
-  assert.equal(items.states[1].reaction?.pose,'frontFlip')
+  assert.equal(items.states[1].reaction?.pose,'endOver')
   assert.equal(by(2),'bounce')
   assert.equal(by(3),'bounce')
   assert.equal(by(4),undefined)

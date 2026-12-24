@@ -37,9 +37,7 @@
 }
 
 /* Each split panel. */
-.split-hud-draw [data-icon] {position:relative}
-.split-hud-rack {position:relative}
-.split-hud-rack > .hud-flames {--flame:1.9em;width:3.45em;top:1.95em;z-index:1;filter:drop-shadow(0 0 .3em currentColor) drop-shadow(0 .08em .06em #021122)}
+.split-hud-rack > .hud-flames {--flame:calc(var(--window)*.38);width:var(--window);top:calc(var(--window)*.64);z-index:1;filter:drop-shadow(0 0 .3em currentColor) drop-shadow(0 .08em .06em #021122)}
 .split-hud-rack[data-heat] [data-icon] {filter:drop-shadow(0 0 .3em #5de8ee)}
 .split-hud-rack[data-heat="2"] [data-icon] {filter:drop-shadow(0 0 .35em #ffc147)}
 .split-hud-rack[data-heat="3"] [data-icon] {filter:drop-shadow(0 0 .4em #ff83c8)}
@@ -72,6 +70,13 @@
   pointer-events:none;
 }
 .hud-style[hidden] {display:none}
+/* What an item leaves on his own glass. It lies under every figure he reads. */
+.hud-splat {position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:strict}
+.hud-splat[hidden] {display:none}
+.hud-splat i {position:absolute;width:calc(var(--size)*100vmin);will-change:transform,opacity;filter:drop-shadow(0 .5vmin .5vmin #0007)}
+.hud-splat svg {display:block;width:100%;overflow:visible}
+.split-hud .hud-splat i {width:calc(var(--size)*62vmin)}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .hud-splat {inset:0 auto 0 calc(var(--cx) - 25%);width:50%}
 .hud-style[data-ink="mint"] {--ink:#65ffa5}
 .hud-style[data-ink="gold"] {--ink:#ffc147}
 .hud-style[data-ink="pink"] {--ink:#ff83c8}
@@ -89,17 +94,17 @@
 }
 .hud-power-rack .hud-style.is-fusion b {font-size:clamp(22px,4.1vmin,60px)}
 .hud-power-rack .hud-style.is-fusion svg {height:clamp(32px,5.5vmin,86px)}
-.split-hud-seat > .hud-style {position:absolute;right:var(--edge);top:5.3em;margin:0}
-.split-hud-seat:has(.split-hud-warning:not([hidden])) > .hud-style {top:8.4em}
+.split-hud-seat > .hud-style {position:absolute;left:var(--edge);top:calc(var(--hud-place)*.76 + 3.300em);margin:0}
 /* The two columns share one viewport. Anchor each call to its own item
    panel below both the lap pips and any warning. */
 .split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat > .hud-style {
-  top:18em;
+  top:var(--under);
   max-width:var(--column);
   box-sizing:border-box;
 }
 .split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="1"] > .hud-style {left:var(--edge);right:auto}
-.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat:has(.split-hud-warning:not([hidden])) > .hud-style {top:21.3em}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) [data-seat="2"] > .hud-style {left:auto;right:var(--edge)}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat:has(.split-hud-warning:not([hidden])) > .hud-style {top:calc(var(--under) + 5em)}
 .split-hud-seat > .hud-style svg {height:2.2em}
 .split-hud-seat > .hud-style b {font-size:1.4em}
 .is-hitched .hud-power-emblem,.split-hud-rack.is-hitched [data-icon] {rotate:12deg}

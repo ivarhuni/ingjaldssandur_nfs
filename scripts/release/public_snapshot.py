@@ -191,8 +191,8 @@ def container_kind(data):
     return None
 
 
-def asar_members(data):
-    """The files packed inside an Electron app.asar: (path, bytes). Unpacked files sit beside it and are scanned there."""
+def asar_spans(data):
+    """The files packed inside an Electron app.asar: (path, first byte, size). Unpacked files sit beside it and are scanned there."""
     _, header_size = struct.unpack_from('<II', data, 0)
     _, json_size = struct.unpack_from('<II', data, 8)
     header = json.loads(data[16:16 + json_size])
@@ -202,9 +202,12 @@ def asar_members(data):
             path = prefix + name
             if 'files' in item: yield from walk(item, path + '/')
             elif 'offset' in item and not item.get('unpacked'):
-                start = base + int(item['offset'])
-                yield path, data[start:start + int(item['size'])]
+                yield path, base + int(item['offset']), int(item['size'])
     return list(walk(header, ''))
+
+
+def asar_members(data):
+    return [(path, data[start:start + size]) for path, start, size in asar_spans(data)]
 
 
 def decompress(kind, data):
@@ -409,17 +412,81 @@ class Checks:
         return [f'{p}\t{m.decode()}' for p, ms in self.allow.items() for m in ms if (p, m) not in self.used]
 
 
+# The files are independent of each other, so several processes share them. Each one builds the same Checks and
+# hands back what it found; the report lists the files in their usual order.
+worker = None
+
+
+def start_worker(allow, repo, emails):
+    global worker
+    worker = Checks(allow, repo, emails)
+
+
+def check_one(job):
+    how, name, path, extra = job
+    worker.findings, worker.used, worker.expanded = [], set(), 0
+    if how == 'tree':
+        worker.file(name, Path(path).read_bytes(), path=Path(path), site=extra)
+    elif how == 'loose':
+        worker.content(name, Path(path).read_bytes())
+    elif how == 'build':
+        worker.build_file(name, Path(path).read_bytes())
+    elif how == 'asar':
+        # The packed files are jobs of their own.
+        worker.content(name, Path(path).read_bytes(), text=False, emails=False)
+    else:
+        with open(path, 'rb') as f:
+            for member, start, size in extra:
+                f.seek(start)
+                worker.build_file(f'{name}!{member}', f.read(size))
+    return worker.findings, worker.used, worker.expanded
+
+
+def check_all(checks, jobs, allow, repo, emails):
+    def weight(job): return sum(size for _, _, size in job[3]) if job[0] == 'members' else os.path.getsize(job[2])
+    order = sorted(range(len(jobs)), key=lambda i: -weight(jobs[i]))
+    if not jobs: return
+    with concurrent.futures.ProcessPoolExecutor(min(8, os.cpu_count() or 1, len(jobs)), initializer=start_worker,
+                                                initargs=(allow, repo, emails)) as pool:
+        results = dict(zip(order, pool.map(check_one, [jobs[i] for i in order])))
+    if len(results) != len(jobs): fail('not every file was checked')
+    for i in range(len(jobs)):
+        findings, used, expanded = results[i]
+        checks.findings += findings
+        checks.used |= used
+        checks.expanded += expanded
+    if checks.expanded > MAX_EXPANDED: checks.findings.append('archives too large to check')
+
+
+# An app.asar holds the whole game: its packed files go out in handfuls of about 16 MB.
+def build_jobs(name, path):
+    if not name.endswith('.asar'): return [('build', name, str(path), None)]
+    try: spans = asar_spans(path.read_bytes())
+    except (struct.error, ValueError, KeyError): return [('build', name, str(path), None)]
+    jobs, hand, weight = [('asar', name, str(path), None)], [], 0
+    for span in spans:
+        hand.append(span)
+        weight += span[2]
+        if weight > 16 << 20:
+            jobs.append(('members', name, str(path), hand))
+            hand, weight = [], 0
+    if hand: jobs.append(('members', name, str(path), hand))
+    return jobs
+
+
 def cmd_audit(a):
     tree = Path(a.tree).resolve()
     checks = Checks(a.allow, a.repo)
     names = list(files(tree))
+    jobs = []
     for name in names:
         path = tree / name
         mode = path.lstat().st_mode
         if not stat.S_ISREG(mode):
             checks.flag(name, 'not a regular file')
             continue
-        checks.file(name, path.read_bytes(), path=path, site=a.site)
+        jobs.append(('tree', name, str(path), a.site))
+    check_all(checks, jobs, a.allow, a.repo, 'text')
     if a.site and '.nojekyll' not in names and any(p.startswith('_') for n in names for p in n.split('/')):
         checks.findings.append('.nojekyll: missing, so Pages would drop the folders and files that start with _')
     unused = checks.unused()
@@ -435,7 +502,8 @@ def cmd_audit(a):
 
 # Loose files, or every file under a folder. Names are relative to --root when given, so allow lines can name them.
 def cmd_scan(a):
-    checks = Checks(a.allow, a.repo, emails='none' if a.binary else 'text')
+    emails = 'none' if a.binary else 'text'
+    checks, jobs = Checks(a.allow, a.repo, emails), []
     # Absolute but not resolved, so a link given as an argument is read as a link.
     roots = [Path(os.path.abspath(r)) for r in a.root or []]
     count = 0
@@ -451,9 +519,8 @@ def cmd_scan(a):
                 continue
             if not path.is_file():
                 continue
-            data = path.read_bytes()
-            if a.binary: checks.build_file(name, data)
-            else: checks.content(name, data)
+            jobs += build_jobs(name, path) if a.binary else [('loose', name, str(path), None)]
+    check_all(checks, jobs, a.allow, a.repo, emails)
     for f in checks.findings: print('FINDING', f)
     for u in checks.unused(): print('UNUSED ALLOW', u)
     if checks.findings: fail(f'{len(checks.findings)} privacy findings')

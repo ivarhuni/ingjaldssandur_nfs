@@ -4,7 +4,7 @@ import { festivalGame } from './story-games-festival'
 import { FeedHand } from './story-feed-hand'
 import { flockGame } from './story-games-flock'
 import { hayGame } from './story-games-hay'
-import type { StoryInput } from './story-controls'
+import type { CarriedPedal, StoryInput } from './story-controls'
 import { notes } from './story-song'
 
 export function storyGame(id:StoryId):StoryGame {
@@ -17,15 +17,18 @@ export function storyGame(id:StoryId):StoryGame {
 
 const ribbon=['#f45638','#ffdd4f','#6feece','#fffae6']
 const cheer=1.4
+// The pedal he arrives with plays nothing for this long.
+const look=1
+// The note of every point.
+const point=4
 
 // No extra clock, timer or document listener. Pause freezes both the toy
 // and its final flourish. Retry constructs a fresh page with the chapter.
 export class StoryPage {
   readonly play:StoryGame
   time=0
-  releasePedal=false
-  pointAtPedal=false
-  private releaseDismissed=false
+  // Seconds a pedal has been held in from before the page.
+  private carried=0
   private celebration=0
   private lastTap=-1
   private tapped=false
@@ -60,34 +63,28 @@ export class StoryPage {
     this.pressed=false
   }
 
-  update(dt:number,input:StoryInput) {
+  update(dt:number,input:StoryInput & {carriedPedal?:readonly CarriedPedal[]}) {
     this.time+=dt
     if(this.won) {
       this.celebration+=dt
       return this.celebration>=cheer
     }
     const tap=this.tapped || !!input.item
-    const held=(this.mitten&&this.point?this.mitten.repeat(dt):this.pressed) || input.throttle>.1
+    // A pedal still down from the drive plays too, once he has seen the page.
+    this.carried=input.releasePedal || input.carriedPedal?.length ? this.carried+dt : 0
+    const held=(this.mitten&&this.point?this.mitten.repeat(dt):this.pressed) || input.throttle>.1 || this.carried>look
     const pointer=this.pressed || this.tapped ? this.point : undefined
     if(tap || held) {
       this.lastTap=this.time
       this.ripple=pointer
     }
-    // A touch or the other player's spare button also solves a blocked
-    // prompt. Only show it again for a new hold, e.g. after swapping seats.
-    if(!input.releasePedal)this.releaseDismissed=false
-    else if(tap || held)this.releaseDismissed=true
-    this.releasePedal=!!input.releasePedal && !this.releaseDismissed
-    this.pointAtPedal=this.releasePedal || !!input.pointAtPedal
     this.tapped=false
 
     const {play}=this, before=play.score
     play.note=undefined
     play.update(dt,{tap,held,steer:input.steer,pointer,motion:this.motion})
-    if(play.note!==undefined || before!==play.score) {
-      const pitch=play.note??Math.round(6*play.score/play.total)
-      this.chime?.(notes[pitch]??notes[6])
-    }
+    // One success, one sound. Only the guitar has notes of its own.
+    if(play.note!==undefined || before!==play.score)this.chime?.(notes[play.note??point])
     return false
   }
 

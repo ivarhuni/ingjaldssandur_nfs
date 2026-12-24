@@ -7,6 +7,7 @@ import { checkRenderer } from './check-renderer.mjs'
 
 const places=['brekka','astun','bales','saebol','hall','airstrip','alfadalur','hraun','gudnabud','bridge']
 const pages=['sheep','mow','rake','bale','wrap','rubbish','feed','bonfire','snowmobile','rally']
+const events=['cup-1','cup-2','show','cup-3','chase','trap-a','trap-b','neon-cup','road-624']
 const visits=['christmas','roadworks','shepherd','fishing','birds','kubb','bakery','quad','six','sled','heli','plane','haywing','plough']
 await checkRenderer('neon',async({page,action,click,key,screen,shot})=>{
   const focused=()=>page.evaluate(()=>document.activeElement?.dataset.act)
@@ -15,13 +16,15 @@ await checkRenderer('neon',async({page,action,click,key,screen,shot})=>{
   const state=name=>page.waitForSelector('.neon-lever[data-state="'+name+'"]')
   const frames=n=>page.evaluate(async count=>{for(let i=0;i<count;i++)await new Promise(requestAnimationFrame)},n)
   const glError=()=>page.evaluate(()=>document.querySelector('#scene canvas').getContext('webgl2').getError())
-  const seed=(language,completed,stamps,signs=[])=>page.evaluate(([language,completed,stamps,signs])=>{
+  const seed=(language,completed,stamps,signs=[],driven=[],duels={})=>page.evaluate(([language,completed,stamps,signs,driven,duels])=>{
     localStorage.removeItem('sandur.saga.lamps.v1')
     localStorage.setItem('sandur.language',language)
     localStorage.setItem('sandur.story.year.v1',JSON.stringify({completed,active:null,checkpoints:{}}))
     localStorage.setItem('sandur.story.valley.v1',JSON.stringify({last:'year',records:Object.fromEntries(stamps.map(id=>[id,1]))}))
     localStorage.setItem('sandur.neon.v1',JSON.stringify({lit:signs}))
-  },[language,completed,stamps,signs])
+    localStorage.setItem('sandur.story.events.v1',JSON.stringify(driven))
+    localStorage.setItem('sandur.kappalisti.v1',JSON.stringify(duels))
+  },[language,completed,stamps,signs,driven,duels])
   const open=async players=>{
     await page.reload()
     await screen('home')
@@ -79,7 +82,7 @@ await checkRenderer('neon',async({page,action,click,key,screen,shot})=>{
   assert.deepEqual(await lit(),['brekka'],'the sign was not saved')
 
   // Two players, every place: one pedal alone is never enough.
-  await seed('en',pages,visits)
+  await seed('en',pages,visits,[],events,Object.fromEntries([1,2,3,4,5,6,7,8].map(n=>[n,'gold'])))
   await open(2)
   const earned=await lamps()
   assert.deepEqual([...earned].sort(),[...pages,...visits].sort())

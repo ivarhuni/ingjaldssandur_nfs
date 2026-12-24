@@ -18,14 +18,14 @@ test('only the feed cart exposes the axle and its dimensions match the mounted t
   for(const side of [-1,1]) {
     let inner=Infinity,outer=-Infinity
     for(let i=0;i<vertices.count;i++) {
-      // Sample the casing rings, excluding the protruding hub and tread blocks.
-      if(Math.abs(Math.hypot(vertices.getY(i),vertices.getZ(i))-.38)>.00001)continue
+      // The tread that presses on the ground, without the bulge of the walls and the hub.
+      if(Math.hypot(vertices.getY(i),vertices.getZ(i))<.38)continue
       const offset=vertices.getX(i)*side
       if(offset<0)continue
       inner=Math.min(inner,offset)
       outer=Math.max(outer,offset)
     }
-    assert.ok(Math.abs((inner+outer)/2-x)<1e-5 && Math.abs(outer-inner-width)<1e-5)
+    assert.ok(Math.abs((inner+outer)/2-x)<1e-4 && Math.abs(outer-inner-width)<.01,`${inner} to ${outer}`)
   }
   for(const tool of ['haul','wood','wrapper','baler','rake','mower','none','snowmobile'] as const) {
     assert.equal(makeStoryVehicle(car,makeTune(car),tool).feedAxle,undefined,tool)

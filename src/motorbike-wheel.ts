@@ -3,6 +3,8 @@ import type { Tune } from './types'
 import { BodyMesh, mix, type P } from './body-mesh'
 import { vehicleDetail } from './vehicle-detail'
 import { roadRim } from './road-rims'
+import { sweepBikeWheel, type Arm } from './bike-spokes'
+import { dirtyMetal } from './forged-wheel'
 
 const tau=2*Math.PI
 export const bikeRadius=.318
@@ -69,12 +71,36 @@ export function bikeWheel(front:boolean, tune:Tune) {
     roughness:.35,side:T.DoubleSide})
   const alloy=new T.MeshStandardMaterial({name:'Wheel and hub',color:rim.face,metalness:.76,
     roughness:.26,side:T.DoubleSide})
+  // What stands out of the turned parts smears at speed and so has a finish of its own (bike-spokes.ts).
+  const web=alloy.clone(),spider=silver.clone(),arms:Arm[]=[],spiders:Arm[]=[]
+  const arm=([r,a]:[number,number],[R,A]:[number,number],width:number,broad:number,taper=1)=>{
+    g.beam(web,polar(0,r,a),polar(0,R,A),width,broad,taper)
+    arms.push([r,a,R,A,broad,taper])
+  }
   const stripe=new T.MeshStandardMaterial({name:'Rim stripe',color:tune.paint,roughness:.38,
     metalness:.26,side:T.DoubleSide})
   const sides=vehicleDetail(32,40,52)
-  const lip=width*.375
+  const lip=width*.375, planes:[number,number][]=[]
   const cylinder=(mat:T.Material,r:number,x:number,z:number)=>{
     g.grid(mat,sides,1,(u,v)=>polar(mix(x,z,v),r,tau*u))
+  }
+  // A motorcycle casting has one web between both lips rather than two
+  // mirrored car wheel faces. Keep the workshop's spoke count and sweep.
+  for(let i=0;i<rim.count;i++){
+    const a=i*tau/rim.count, b=a+rim.profile.w
+    const fork=rim.style==='fork'||rim.style==='mesh'||rim.style==='clover'
+    const split=rim.style==='pair'
+    const thick=rim.style==='blade'||rim.style==='turbine'
+    const w=thick?.041:split||rim.style==='mesh'?.012:.021
+    if(fork){
+      const joint:[number,number]=[.129,a+rim.profile.w*.35]
+      arm([.035,a],joint,w,.039,.8)
+      for(const sign of [-1,1])arm(joint,[.213,b+sign*.14],w*.74,.029,.81)
+    }else if(split){
+      for(const sign of [-1,1])arm([.038,a+sign*.22],[.214,b+sign*.083],w,.034)
+    }else{
+      arm([.038,a],[.215,b],w,.045,thick?1.54:.85)
+    }
   }
   cylinder(alloy,.219,-lip,lip)
   cylinder(alloy,.204,-lip,lip)
@@ -95,30 +121,21 @@ export function bikeWheel(front:boolean, tune:Tune) {
     const mat=rotor?silver:alloy
     ring(mat,x,radius-.022,.022)
     cylinder(mat,radius,s*x,s*(x-.006))
+    planes.push([s*(x+.0085),radius-.021])
+    if(s<0)spiders.push([.032,0,radius-.021,.24,.008,1.32])
     for(let i=0;i<8;i++){
       const a=i*tau/8
-      g.beam(mat,polar(s*x,.032,a),polar(s*x,radius-.021,a+.24),.016,.008,1.32)
-      g.oval(alloy,polar(s*(x+.001),radius-.014,a),.003,.005,.005,5)
-    }
-  }
-  // A motorcycle casting has one web between both lips rather than two
-  // mirrored car wheel faces. Keep the workshop's spoke count and sweep.
-  for(let i=0;i<rim.count;i++){
-    const a=i*tau/rim.count, b=a+rim.profile.w
-    const fork=rim.style==='fork'||rim.style==='mesh'||rim.style==='clover'
-    const split=rim.style==='pair'
-    const thick=rim.style==='blade'||rim.style==='turbine'
-    const w=thick?.041:split||rim.style==='mesh'?.012:.021
-    if(fork){
-      const joint=polar(0,.129,a+rim.profile.w*.35)
-      g.beam(alloy,polar(0,.035,a),joint,w,.039,.8)
-      for(const sign of [-1,1])g.beam(alloy,joint,polar(0,.213,b+sign*.14),w*.74,.029,.81)
-    }else if(split){
-      for(const sign of [-1,1])g.beam(alloy,polar(0,.038,a+sign*.22),polar(0,.214,b+sign*.083),w,.034)
-    }else{
-      g.beam(alloy,polar(0,.038,a),polar(0,.215,b),w,.045,thick?1.54:.85)
+      g.beam(spider,polar(s*x,.032,a),polar(s*x,radius-.021,a+.24),.016,.008,1.32)
+      g.oval(spider,polar(s*(x+.001),radius-.014,a),.003,.005,.005,5)
     }
   }
   g.finish(wheel)
+  const far=Math.max(...planes.map(([,r])=>r)), proud=rim.style==='blade'||rim.style==='turbine'?.0322:.0112
+  sweepBikeWheel(wheel,bikeRadius,[
+    // The arms of one repeat are enough: they are laid round the wheel again.
+    {count:rim.count,arms:arms.slice(0,arms.length/rim.count),from:.05,to:.2045,deep:.030,planes:[[proud,.2045],[-proud,.2045]],metal:web},
+    {count:8,arms:spiders,from:.034,to:far,deep:.012,planes,metal:spider},
+  ])
+  for(const metal of [alloy,silver,stripe])dirtyMetal(metal,'.8')
   return wheel
 }

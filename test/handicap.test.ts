@@ -128,7 +128,7 @@ test('a car bump and a rocket ride scale with the boosted car alone', () => {
 interface Internals {
   readonly safeSpeed: Float32Array
   readonly turnSpeed: Float32Array
-  readonly opponents: readonly { readonly top: number, readonly power: number, readonly speeds: Float32Array, readonly nearby?: Float32Array }[]
+  readonly opponents: readonly { readonly top: number, readonly power: number, readonly speeds: Float32Array }[]
 }
 const inside = (race: Race) => race as unknown as Internals
 
@@ -137,8 +137,8 @@ test('corner assist plans for the faster car and the rivals never adapt', () => 
     const plain = inside(raced(0, { level }))
     for (const step of boosted) {
       const fast = inside(raced(step, { level }))
-      assert.deepEqual(fast.opponents.map(o => [o.top, o.power, o.speeds, o.nearby]),
-        plain.opponents.map(o => [o.top, o.power, o.speeds, o.nearby]), level + ' +' + step)
+      assert.deepEqual(fast.opponents.map(o => [o.top, o.power, o.speeds]),
+        plain.opponents.map(o => [o.top, o.power, o.speeds]), level + ' +' + step)
       const m = handicapFactor(step)
       for (const plan of ['safeSpeed', 'turnSpeed'] as const) for (const [i, v] of fast[plan].entries()) {
         assert.ok(v >= plain[plan][i] - 1e-3 && v <= plain[plan][i] * m + 1e-3, plan + ' at ' + i)
@@ -225,7 +225,7 @@ test('steps are saved per driver in their own key, and junk drives the plain car
 })
 
 test('the LAN rules carry the same steps and the new version', () => {
-  assert.equal(rules.version, 8)
+  assert.equal(rules.version, 9)
   assert.deepEqual(rules.handicap, [...handicapSteps])
 })
 

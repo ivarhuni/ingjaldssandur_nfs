@@ -46,7 +46,7 @@ function setup(motion=true,saved?:string) {
   }
   function settled(i:number) {
     const point=field(i),goal=story.route[0][i]
-    assert.equal(point.z,goal.z)
+    assert.ok(Math.abs(point.z-goal.z)<.6,'on its own row')
     assert.ok(Math.abs(point.x-goal.x)<=10)
     assert.ok(Math.abs(point.y-ground(point.x,point.z)-.61)<.0001)
     const p=frame.worldToLocal(root.localToWorld(point.clone()))
@@ -141,7 +141,7 @@ test('the assisted press winds one bale, tips the first two out behind it and cu
         assert.equal(gate.rotation.x,angle)
       } else {
         landed.push(settled(i))
-        if(i<2&&motion)assert.equal(p.x,story.route[0][i].x)
+        if(i<2&&motion)assert.ok(Math.abs(p.x-story.route[0][i].x)<4,label+' where the back opened '+p.x)
       }
     }
     assert.equal(story.phase,'outro')

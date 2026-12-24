@@ -1,0 +1,384 @@
+{
+ "asphalt": {
+  "size": 3.6,
+  "depth": 0.0145,
+  "pixels": 1024,
+  "colour": [
+   0.0561,
+   0.0578,
+   0.0648
+  ],
+  "rough": 0.78,
+  "spin": 1,
+  "slide": 1,
+  "note": "worn asphalt with cracks, tar seams"
+ },
+ "bark": {
+  "size": 0.8,
+  "depth": 0.01166,
+  "pixels": 1024,
+  "colour": [
+   0.5583,
+   0.4787,
+   0.3921
+  ],
+  "rough": 0.618,
+  "spin": 0,
+  "slide": 1,
+  "note": "birch bark, peeling; v runs up the trunk"
+ },
+ "chequer": {
+  "size": 0.96,
+  "depth": 0.00253,
+  "pixels": 1024,
+  "colour": [
+   0.1969,
+   0.2109,
+   0.2192
+  ],
+  "rough": 0.566,
+  "spin": 0,
+  "slide": 1,
+  "note": "steel chequer plate, 30 mm pitch, worn bright on top"
+ },
+ "chipped": {
+  "size": 1.5,
+  "depth": 0.00121,
+  "pixels": 1024,
+  "colour": [
+   0.8461,
+   0.8152,
+   0.7678
+  ],
+  "rough": 0.254,
+  "spin": 1,
+  "slide": 1,
+  "paint": true,
+  "note": "enamel on steel (paint = its colour), chips through red primer, scratches"
+ },
+ "cliff": {
+  "size": 8.0,
+  "depth": 0.77551,
+  "pixels": 2048,
+  "colour": [
+   0.1168,
+   0.0978,
+   0.0822
+  ],
+  "rough": 0.807,
+  "spin": 0,
+  "slide": 0,
+  "note": "basalt flows with joints, a red bed, ledges with moss; v is up"
+ },
+ "concrete": {
+  "size": 3.0,
+  "depth": 0.00703,
+  "pixels": 1024,
+  "colour": [
+   0.3916,
+   0.3713,
+   0.3325
+  ],
+  "rough": 0.859,
+  "spin": 0,
+  "slide": 1,
+  "note": "board-marked concrete with tie holes and runs; v is up"
+ },
+ "corrugated": {
+  "size": 1.824,
+  "depth": 0.02782,
+  "pixels": 1024,
+  "colour": [
+   0.7153,
+   0.6768,
+   0.6202
+  ],
+  "rough": 0.531,
+  "spin": 0,
+  "slide": 1,
+  "paint": true,
+  "note": "painted corrugated iron (paint = its colour), rust at laps and screws; v is up"
+ },
+ "driftwood": {
+  "size": 2.4,
+  "depth": 0.03287,
+  "pixels": 1024,
+  "colour": [
+   0.2664,
+   0.2542,
+   0.2271
+  ],
+  "rough": 0.88,
+  "spin": 0,
+  "slide": 1,
+  "note": "grey weathered driftwood boards, 150 mm wide, along u"
+ },
+ "galvanised": {
+  "size": 1.2,
+  "depth": 0.004,
+  "pixels": 1024,
+  "colour": [
+   0.3231,
+   0.3664,
+   0.3917
+  ],
+  "rough": 0.434,
+  "spin": 1,
+  "slide": 1,
+  "note": "galvanised sheet with zinc flowers and white bloom"
+ },
+ "gravel-hard": {
+  "size": 2.4,
+  "depth": 0.01205,
+  "pixels": 2048,
+  "colour": [
+   0.4396,
+   0.3712,
+   0.2742
+  ],
+  "rough": 0.856,
+  "spin": 1,
+  "slide": 1,
+  "note": "gravel road driven hard, stones held in fines"
+ },
+ "gravel-loose": {
+  "size": 2.0,
+  "depth": 0.04224,
+  "pixels": 2048,
+  "colour": [
+   0.2346,
+   0.2014,
+   0.162
+  ],
+  "rough": 0.813,
+  "spin": 1,
+  "slide": 1,
+  "note": "loose road gravel, 5 to 40 mm"
+ },
+ "hay": {
+  "size": 1.4,
+  "depth": 0.05549,
+  "pixels": 1024,
+  "colour": [
+   0.462,
+   0.3712,
+   0.1384
+  ],
+  "rough": 0.764,
+  "spin": 1,
+  "slide": 1,
+  "note": "hay pressed into a bale"
+ },
+ "heath": {
+  "size": 2.4,
+  "depth": 0.13472,
+  "pixels": 1024,
+  "colour": [
+   0.2384,
+   0.2159,
+   0.0685
+  ],
+  "rough": 0.782,
+  "spin": 1,
+  "slide": 1,
+  "note": "dwarf shrub heath: crowberry, dwarf birch, dry grass, moss and lichen"
+ },
+ "moss": {
+  "size": 2.4,
+  "depth": 0.09113,
+  "pixels": 1024,
+  "colour": [
+   0.2582,
+   0.2918,
+   0.1195
+  ],
+  "rough": 0.928,
+  "spin": 1,
+  "slide": 1,
+  "note": "woolly fringe-moss with crowberry and stones"
+ },
+ "mud": {
+  "size": 4.0,
+  "depth": 0.06633,
+  "pixels": 1024,
+  "colour": [
+   0.0953,
+   0.0666,
+   0.0423
+  ],
+  "rough": 0.302,
+  "spin": 0,
+  "slide": 1,
+  "note": "farm mud with tractor and car prints"
+ },
+ "planks": {
+  "size": 2.4,
+  "depth": 0.03292,
+  "pixels": 1024,
+  "colour": [
+   0.4341,
+   0.2664,
+   0.1023
+  ],
+  "rough": 0.82,
+  "spin": 0,
+  "slide": 1,
+  "note": "sawn boards with gaps, knots and nails, 150 mm wide, along u"
+ },
+ "render": {
+  "size": 3.0,
+  "depth": 0.00426,
+  "pixels": 1024,
+  "colour": [
+   0.8307,
+   0.794,
+   0.7091
+  ],
+  "rough": 0.624,
+  "spin": 0,
+  "slide": 1,
+  "paint": true,
+  "note": "plastered wall, painted (paint = its colour), hair cracks, runs; v is up"
+ },
+ "sand": {
+  "size": 2.5,
+  "depth": 0.01821,
+  "pixels": 1024,
+  "colour": [
+   0.7454,
+   0.6241,
+   0.3967
+  ],
+  "rough": 0.914,
+  "spin": 0.12,
+  "slide": 1,
+  "note": "pale shell sand with wind ripples along x"
+ },
+ "scree": {
+  "size": 5.0,
+  "depth": 0.40448,
+  "pixels": 1024,
+  "colour": [
+   0.2918,
+   0.2502,
+   0.1981
+  ],
+  "rough": 0.811,
+  "spin": 1,
+  "slide": 1,
+  "note": "sharp basalt blocks up to half a metre, lichen and moss"
+ },
+ "shingle": {
+  "size": 2.0,
+  "depth": 0.07882,
+  "pixels": 1024,
+  "colour": [
+   0.2542,
+   0.2542,
+   0.2384
+  ],
+  "rough": 0.661,
+  "spin": 1,
+  "slide": 1,
+  "note": "river shingle, rolled stones of 10 to 120 mm"
+ },
+ "snow": {
+  "size": 8.0,
+  "depth": 0.08832,
+  "pixels": 1024,
+  "colour": [
+   0.862,
+   0.8548,
+   0.7927
+  ],
+  "rough": 0.724,
+  "spin": 0.06,
+  "slide": 1,
+  "note": "wind crust with sastrugi, the wind blows along x"
+ },
+ "stubble": {
+  "size": 2.0,
+  "depth": 0.06034,
+  "pixels": 1024,
+  "colour": [
+   0.3916,
+   0.3916,
+   0.1022
+  ],
+  "rough": 0.768,
+  "spin": 1,
+  "slide": 1,
+  "note": "cut hayfield: stubble with pale ends, new grass, loose hay"
+ },
+ "tarred": {
+  "size": 2.4,
+  "depth": 0.03318,
+  "pixels": 1024,
+  "colour": [
+   0.0685,
+   0.0437,
+   0.0296
+  ],
+  "rough": 0.573,
+  "spin": 0,
+  "slide": 1,
+  "note": "boards black with tar, 150 mm wide, along u"
+ },
+ "turf": {
+  "size": 2.0,
+  "depth": 0.06514,
+  "pixels": 2048,
+  "colour": [
+   0.2231,
+   0.3185,
+   0.0685
+  ],
+  "rough": 0.746,
+  "spin": 1,
+  "slide": 1,
+  "note": "turf grazed short, with clover, moss and dead straw"
+ },
+ "tyres": {
+  "size": 1.6,
+  "depth": 0.0855,
+  "pixels": 1024,
+  "colour": [
+   0.0343,
+   0.0296,
+   0.0262
+  ],
+  "rough": 0.667,
+  "spin": 0,
+  "slide": 1,
+  "note": "tyre wall, eight stacked tyres of 200 mm, u goes round; v is up"
+ },
+ "workshop": {
+  "size": 4.0,
+  "depth": 0.00691,
+  "pixels": 1024,
+  "colour": [
+   0.144,
+   0.15,
+   0.1559
+  ],
+  "rough": 0.315,
+  "spin": 0,
+  "slide": 1,
+  "note": "polished workshop floor, joints every 2 m, oil and rubber"
+ },
+ "wrap": {
+  "size": 2.0,
+  "depth": 0.01477,
+  "pixels": 1024,
+  "colour": [
+   0.8143,
+   0.8382,
+   0.7926
+  ],
+  "rough": 0.303,
+  "spin": 0,
+  "slide": 1,
+  "paint": true,
+  "note": "bale wrap, white film with folds (paint = its colour), wound along u"
+ }
+}

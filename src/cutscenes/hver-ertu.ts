@@ -107,7 +107,7 @@ export const hverErtu:Cutscene={
       cam:{kind:'close',on:'hall.engi',from:[-.2,1.25,1.9],to:[.5,1.28,2.5],aim:[2.5,1.05,8.6],aimTo:[.5,1.05,8.4],fov:40,move:'pan',ease:'out'},
       acts:[{who:'kristjan',at:'hall.engi',t:29.7,dur:2.2,do:'beckon'},{who:'kolla',at:'hall.engi',t:29.3,do:'trot'},
         {who:'car',at:'hall.engi',t:30.9,do:'launch'}],
-      lines:[{t:28.8,cue:'s07-hver-ertu-4',who:'kristjan',via:'room',is:'Sagði ég ykkur ekki! Kindurnar vilja keppa líka!',en:'Did I not tell you! The sheep want to race too!',hold:3.6}],
+      lines:[{t:28.8,cue:'s07-hver-ertu-4',who:'kristjan',via:'room',is:'Sagði ég ykkur ekki? Kindurnar vilja keppa líka.',en:'Did I not tell you! The sheep want to race too!',hold:3.6}],
       cues:[{at:28.6,cue:'bark',pitch:1.5,gain:.3},{at:30.2,cue:'bell',gain:.3},{at:30.9,cue:'bell',gain:.3,take:2}]},
     // And everybody after him.
     {t0:31.2,dur:1.3,

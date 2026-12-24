@@ -8,6 +8,10 @@ import { trailMarkings } from './trail-vehicles-graphics'
 import { groundTrail } from './ground-trail'
 import { loft } from './motorbike-loft'
 import { gold, sky } from './story-figure'
+import { bakedLight } from './coachwork-body'
+import { bend, bolts, louvres, rail, strip } from './machine-details'
+import { cabGlass } from './machine-finish'
+import { Machined, settle } from './machine-parts'
 import { Parts, pivot, type Point, dark, ivory, red, rubber, steel, tau, yellow } from './story-machinery-parts'
 import type { Tune, VehicleModel } from './types'
 
@@ -15,27 +19,42 @@ const sides=[-1,1]
 const cyan=0x45e4ef, ink=0x0b1829, blue=0x0e668a
 
 function runningGear(root:T.Group) {
-  const g=new Parts()
+  const g=new Machined()
   const skis=sides.map(s=>{
-    const shoe=new Parts()
+    const shoe=new Machined()
     const x=s*.565
     // Spring steel loop, upturned ski tip and a narrow wear runner.
-    shoe.profile(rubber,.17,0,[[-.837,.269],[-.668,.104],[-.448,.042],[.385,.042],[.479,.088],
-      [.47,.038],[.374,.008],[-.463,.008],[-.714,.076],[-.858,.225]],.006)
-    shoe.pipe(red,.031,[[0,.209,-.826],[0,.295,-.738],[0,.237,-.57],[0,.079,-.42],[0,.047,-.318]])
-    shoe.box(steel,[.044,.03,.708],[0,.024,.013])
-    shoe.box(red,[.125,.064,.404],[0,.072,0],.029)
-    shoe.bar(dark,.054,[0,.069,.04],[0,.324,-.042])
-    shoe.bar(steel,.047,[-.089,.131,.028],[.089,.131,.028])
-    g.bar(steel,.034,[x,.195,-.899],[s*.206,.351,-.501])
-    g.bar(steel,.034,[x,.195,-.899],[s*.23,.397,-1.226])
-    g.bar(dark,.048,[x,.18,-.899],[s*.252,.696,-.927])
+    // A moulded ski with a turned-up nose, two keels, a carbide runner and a loop to lift it by.
+    const sole=bend([[-.862,.262],[-.760,.150],[-.640,.060],[-.450,.020],[0,.014],[.360,.016],[.470,.040]],22)
+    shoe.profile(red,.160,0,[...sole,...sole.map(([z,y]):[number,number]=>[z+.004,y+.022]).reverse()],.004)
+    for(const d of sides)strip(shoe,red,.018,d*.070,sole.slice(1),.050,1)
+    strip(shoe,dark,.060,0,sole.slice(4,21),.040,1)
+    shoe.bar(steel,.008,[0,.006,-.36],[0,.006,.34],8)
+    shoe.pipe(red,.013,[[-.055,.262,-.838],[-.055,.330,-.760],[-.040,.300,-.56],[-.030,.10,-.40]],14)
+    shoe.pipe(red,.013,[[.055,.262,-.838],[.055,.330,-.760],[.040,.300,-.56],[.030,.10,-.40]],14)
+    shoe.bar(red,.013,[-.055,.318,-.790],[.055,.318,-.790],10)
+    // The saddle that holds the spindle, with its bolt and rubber block.
+    for(const d of sides)shoe.profile(steel,.010,d*.040,[[-.13,.05],[-.05,.155],[.05,.155],[.15,.05]],.002)
+    shoe.box(rubber,[.055,.050,.17],[0,.075,.01],.010)
+    shoe.bar(steel,.015,[-.062,.128,0],[.062,.128,0],12)
+    shoe.bar(dark,.030,[0,.10,.02],[0,.340,-.042],16)
+    g.bar(dark,.040,[x,.250,-.915],[x,.420,-.950],16)
+    // Upper and lower wishbones of bent tube, each on two mounts, and the steering rod.
+    for(const [z,y] of [[-.60,.385],[-1.12,.400]] as const)g.pipe(steel,.0145,[[x-s*.02,.300,-.915],[s*.40,y-.055,(z-.915)/2],[s*.20,y,z]],10)
+    for(const [z,y] of [[-.66,.520],[-1.06,.530]] as const)g.pipe(steel,.012,[[x-s*.02,.400,-.945],[s*.38,y-.055,(z-.945)/2],[s*.20,y,z]],10)
+    g.bar(steel,.009,[x-s*.03,.355,-.860],[s*.16,.450,-.780],10)
+    g.oval(rubber,[.022,.022,.022],[x-s*.03,.355,-.860])
     const coils:Point[]=[]
-    for(let turn=0;turn<=60;turn++){
-      const t=turn/60,angle=t*tau*7
-      coils.push([s*(.529-.213*t)+.055*Math.cos(angle),.242+.38*t+s*.032*Math.cos(angle),-.91+.059*Math.sin(angle)])
+    for(let turn=0;turn<=90;turn++){
+      const t=turn/90,angle=t*tau*8
+      coils.push([s*(.505-.205*t)+.040*Math.cos(angle),.300+.33*t+s*.024*Math.cos(angle),-.91+.044*Math.sin(angle)])
     }
-    g.pipe(yellow,.013,coils,72)
+    g.pipe(yellow,.0082,coils,150)
+    // The damper inside its spring, with a remote reservoir.
+    g.bar(steel,.024,[s*.505,.300,-.91],[s*.390,.485,-.91],18)
+    g.bar(0xdce8ef,.013,[s*.400,.470,-.91],[s*.300,.632,-.91],14)
+    g.bar(dark,.040,[s*.310,.612,-.91],[s*.298,.632,-.91],20)
+    g.bar(yellow,.021,[s*.560,.345,-.955],[s*.480,.470,-.955],16)
     return shoe.finish(pivot(root,'Ski spindle',x,0,-.897),'Loop ski')
   })
 
@@ -43,20 +62,39 @@ function runningGear(root:T.Group) {
   // arc-length parameter. A cleat touching the snow is stationary in world space.
   const r=.177, y=.202, length=1.256, loop=length*2+tau*r, count=36
   g.profile(rubber,.44,0,[[-.307,.202],[-.284,.292],[-.183,.367],[-.123,.377],[1.133,.377],
-    [1.246,.335],[1.312,.202],[1.267,.08],[1.133,.027],[-.123,.027],[-.247,.07]])
+    [1.246,.335],[1.312,.202],[1.267,.08],[1.133,.027],[-.123,.027],[-.247,.07]],0)
   for(const s of sides) {
+    // Rails with a hyfax shoe, five rollers with rubber rims, and the arms that let the track give.
+    g.profile(steel,.022,s*.236,bend([[-.20,.13],[-.05,.075],[.55,.070],[1.12,.075],[1.16,.115],[.55,.115],[-.02,.122],[-.17,.165]],20),.003)
     for(let i=0;i<=4;i++) {
       const z=-.112+i*.306,x=s*.22
-      g.bar(dark,.158,[x,.204,z],[s*.246,.204,z],16)
-      g.bar(steel,.095,[s*.246,.204,z],[s*.259,.204,z],14)
-      g.bar(red,.048,[s*.259,.204,z],[s*.27,.204,z])
+      g.bar(rubber,.156,[x,.204,z],[s*.252,.204,z],32)
+      g.bar(dark,.126,[s*.250,.204,z],[s*.257,.204,z],30)
+      g.bar(red,.092,[s*.255,.204,z],[s*.264,.204,z],28,.080)
+      g.bar(steel,.034,[s*.262,.204,z],[s*.280,.204,z],16)
+      for(let k=0;k<5;k++) {
+        const a=tau*k/5
+        g.add(0x141c26,new T.CircleGeometry(.018,12).rotateY(s*Math.PI/2).translate(s*.2648,.204+.060*Math.cos(a),z+.060*Math.sin(a)))
+      }
     }
-    g.bar(steel,.028,[s*.25,.22,-.093],[s*.237,.474,.348])
-    g.bar(steel,.028,[s*.25,.22,1.104],[s*.237,.474,.648])
+    g.bar(steel,.016,[s*.25,.22,-.093],[s*.237,.474,.348],14)
+    g.bar(steel,.016,[s*.25,.22,1.104],[s*.237,.474,.648],14)
+    g.bar(dark,.026,[s*.232,.40,.22],[s*.232,.25,.60],18)
+    g.bar(0xdce8ef,.014,[s*.232,.25,.60],[s*.232,.19,.75],14)
   }
   g.finish(root,'Track and front suspension')
-  const cleats=new T.InstancedMesh(new T.BoxGeometry(.473,.051,.052),
-    new T.MeshStandardMaterial({color:0x303646,roughness:.87}),count)
+  // One pitch of the belt: a rod in the rubber, clips for the rollers and three staggered paddles.
+  const pitch=new Machined(.4), holder=new T.Group()
+  pitch.box(rubber,[.452,.012,.064],[0,.016,0],.004)
+  pitch.box(rubber,[.440,.016,.022],[0,.004,0],.005)
+  for(const [x,z] of [[-.150,-.010],[0,.012],[.150,-.010]] as const) {
+    pitch.box(rubber,[.128,.034,.012],[x,-.010,z],.004)
+    for(const d of [-.050,0,.050])pitch.box(rubber,[.010,.028,.030],[x+d,-.006,z],.003)
+  }
+  for(const s of sides)pitch.box(steel,[.030,.010,.040],[s*.105,.024,0],.003)
+  const pad=pitch.finish(holder,'Pitch').geometry
+  for(const [name,value] of [['bake',.8],['above',.9]] as const)(pad.attributes[name] as T.BufferAttribute).array.fill(value)
+  const cleats=new T.InstancedMesh(pad,pitch.coat(root),count)
   cleats.name='Snow track cleats'
   cleats.instanceMatrix.setUsage(T.DynamicDrawUsage)
   cleats.boundingSphere=new T.Sphere(new T.Vector3(0,.21,.5),1)
@@ -218,7 +256,7 @@ export type DriverHero=()=> 'joi'|'aron'
 export function tandem(frame:T.Group,driverHero?:DriverHero) {
   const adult=rider(frame,false),junior=rider(frame,true)
   const joi=adult.parent!,aron=junior.parent!
-  const passenger=new Parts()
+  const passenger=new Machined()
   passenger.box(ink,[.345,.198,.337],[0,.867,.089],.046)
   for(const s of sides) {
     passenger.box(steel,[.176,.044,.245],[s*.316,.59,-.125],.017)
@@ -243,31 +281,48 @@ export function tandem(frame:T.Group,driverHero?:DriverHero) {
 }
 
 function bodywork(frame:T.Group) {
-  const g=new Parts(),shell=new Parts(),lights=new Parts(),stop=new Parts()
-  g.box(dark,[.563,.171,1.958],[0,.499,.404],.079)
-  g.profile(ink,.61,0,[[-1.316,.511],[-.861,.301],[-.37,.282],[.016,.412],[-.078,.79],[-1.327,.678]],.03)
-  g.box(red,[.625,.15,1.458],[0,.561,.658],.056)
-  g.box(rubber,[.436,.225,1.368],[0,.695,.342],.105)
-  g.box(ink,[.453,.217,.672],[0,.815,.809],.083)
-  g.box(ink,[.472,.429,.149],[0,.973,1.111],.067,.096)
-  g.box(red,[.425,.252,.138],[0,.982,1.153],.059,.096)
-  g.box(ivory,[.343,.043,.029],[0,1.023,1.222],.012)
-  g.box(dark,[.565,.482,.049],[0,.351,1.397],.02,.153)
-  g.box(red,[.488,.038,.05],[0,.208,1.442],.018,.153)
+  const g=new Machined(),shell=new Machined(.2),lights=new Parts(),stop=new Parts()
+  // A folded alloy tunnel with louvred running boards, a tank under the knees and a stitched seat for two.
+  g.box(0x627482,[.500,.150,1.960],[0,.480,.404],.020)
+  g.box(dark,[.505,.020,1.900],[0,.560,.420],.006)
+  g.profile(dark,.580,0,[[-1.316,.511],[-.861,.301],[-.37,.282],[.016,.412],[-.078,.79],[-1.327,.678]],.02)
+  g.box(red,[.560,.085,1.420],[0,.585,.665],.030)
+  for(const s of sides)bolts(g,[s*.286,.590,.05],[s*.286,.590,1.28],7,[s,0,0],.009)
+  g.box(red,[.440,.200,.500],[0,.690,-.120],.070)
+  g.bar(dark,.045,[0,.785,-.200],[0,.815,-.200],24)
+  g.box(rubber,[.400,.170,1.180],[0,.725,.440],.060)
+  g.box(dark,[.415,.185,.640],[0,.825,.820],.065)
+  g.box(red,[.418,.020,.620],[0,.770,.820],.006)
+  for(let i=0;i<5;i++)g.box(rubber,[.340,.014,.030],[0,.9195,.62+i*.095],.005)
+  for(let i=0;i<5;i++)g.box(dark,[.330,.012,.030],[0,.812,-.02+i*.10],.005)
+  g.box(dark,[.440,.400,.110],[0,.973,1.111],.050,.096)
+  g.box(red,[.380,.230,.110],[0,.982,1.148],.045,.096)
+  g.box(ivory,[.300,.030,.014],[0,1.023,1.206],.004)
+  g.box(rubber,[.500,.440,.022],[0,.340,1.402],.008,.153)
+  g.box(red,[.440,.030,.030],[0,.208,1.430],.008,.153)
   for(const s of sides) {
-    // Raised grab rails and rubber-ribbed footboards for both seats.
-    g.box(steel,[.234,.055,1.427],[s*.323,.29,.257],.025)
-    for(let i=0;i<10;i++)g.box(rubber,[.215,.028,.032],[s*.323,.33,.125*i-.34])
-    g.box(ink,[.181,.064,.292],[s*.323,.503,.543],.018)
-    g.pipe(dark,.025,[[s*.274,.56,.451],[s*.264,1.113,.45],[s*.264,1.099,.691],[s*.264,.7,.836]])
-    g.pipe(red,.025,[[s*.316,.431,.964],[s*.351,.706,1.013],[s*.337,.714,1.273],[s*.27,.582,1.416]])
-    g.bar(steel,.024,[0,.884,-.462],[s*.196,1.08,-.458])
-    g.bar(dark,.029,[s*.189,1.081,-.463],[s*.425,1.099,-.417])
-    g.box(red,[.223,.112,.076],[s*.347,1.11,-.536],.037,-.26)
-    g.box(steel,[.222,.052,.083],[s*.177,.602,1.392],.02)
-    stop.box(0xff3214,[.195,.057,.049],[s*.177,.603,1.423],.02)
+    // Raised grab rails and toothed footboards for both seats.
+    g.box(steel,[.220,.014,1.427],[s*.330,.300,.257],.004)
+    g.pipe(dark,.015,[[s*.436,.305,.95],[s*.444,.315,.40],[s*.444,.315,-.20],[s*.400,.345,-.44],[s*.300,.400,-.50]],20)
+    for(let i=0;i<13;i++) {
+      g.box(steel,[.170,.010,.016],[s*.330,.313,.104*i-.37],.003)
+      for(const d of sides)g.box(steel,[.010,.014,.010],[s*.330+d*.060,.322,.104*i-.37],.002)
+    }
+    rail(g,dark,[[s*.274,.56,.451],[s*.264,1.113,.45],[s*.264,1.099,.691],[s*.264,.7,.836]],.015)
+    rail(g,red,[[s*.316,.431,.964],[s*.351,.706,1.013],[s*.337,.714,1.273],[s*.27,.582,1.416]],.015)
+    // Bars on a riser, a grip with a lever, a guard for the hand.
+    g.bar(dark,.017,[0,.884,-.462],[s*.120,1.045,-.462],14)
+    g.pipe(dark,.013,[[s*.10,1.040,-.462],[s*.200,1.085,-.460],[s*.300,1.092,-.440],[s*.425,1.099,-.417]],12)
+    g.bar(rubber,.019,[s*.300,1.092,-.440],[s*.425,1.099,-.417],16)
+    g.pipe(0xdce8ef,.006,[[s*.265,1.088,-.475],[s*.330,1.094,-.500],[s*.415,1.100,-.480]],10)
+    g.profile(red,.150,s*.350,[[-.500,1.050],[-.550,1.110],[-.535,1.170],[-.500,1.185],[-.520,1.110],[-.480,1.055]],.006)
+    // A bracket, a lamp bowl and the lens.
+    g.box(dark,[.222,.052,.060],[s*.177,.602,1.392],.014)
+    stop.box(0xff3214,[.180,.036,.014],[s*.177,.603,1.424],.006)
   }
-  g.bar(steel,.038,[-.333,.542,1.414],[.333,.542,1.414])
+  g.box(dark,[.150,.075,.090],[0,1.020,-.500],.020)
+  g.box(0x141c26,[.110,.055,.006],[0,1.040,-.452],.002)
+  g.bar(steel,.017,[-.333,.542,1.414],[.333,.542,1.414],16)
   g.box(dark,[.466,.197,.052],[0,.336,1.436],.019)
   g.finish(frame,'Touring saddle and tunnel')
   trailMarkings(frame,cars.find(c=>c.id==='motorbike')!,-1.419,1.467,.336,true)
@@ -284,7 +339,7 @@ function bodywork(frame:T.Group) {
       const [z,y,w,h]=sample(from+(to-from)*v)
       const angle=b+(a-b)*u+twist*v
       p.set((w+lift)*Math.sin(angle),y+(h+lift)*Math.cos(angle),z)
-    },Math.max(4,Math.ceil((b-a)*5)),Math.ceil((to-from)*5)))
+    },Math.max(6,Math.ceil((b-a)*11)),Math.ceil((to-from)*9)))
   }
   panel(red,0,7,-Math.PI,Math.PI,0)
   shell.oval(dark,[.185,.058,.059],[0,.57,-1.408])
@@ -297,12 +352,26 @@ function bodywork(frame:T.Group) {
     lights.oval(0xfff8e4,[.117,.062,.093],[s*.177,.779,-1.213],.285)
     lights.oval(cyan,[.123,.016,.083],[s*.177,.744,-1.233],.292)
   }
-  // A swept laminated windscreen and faceted lower nose share the dark trim.
-  g.profile(0x214764,.501,0,[[-.97,.917],[-.654,1.297],[-.61,1.294],[-.756,.917]],.024)
-  g.box(steel,[.546,.026,.061],[0,1.313,-.632],.011)
-  g.pipe(dark,.039,[[-.332,.48,-1.13],[-.332,.568,-1.416],[0,.589,-1.517],[.332,.568,-1.416],[.332,.48,-1.13]])
+  // A swept windscreen of smoked plastic with a rubber edge, and a brush bar on two stays.
+  const pane=new Parts(), swept=bend([[-.985,.905],[-.880,1.060],[-.760,1.190],[-.640,1.300]],14)
+  const screen=new ParametricGeometry((u,v,p)=>{
+    const k=v*13.999,i=Math.floor(k),[z0,y0]=swept[i],[z1,y1]=swept[i+1],x=2*u-1,f=k-i
+    p.set(x*(.275-.060*v),y0+(y1-y0)*f-.030*x*x,z0+(z1-z0)*f+.150*x*x)
+  },20,14)
+  pane.add(0xffffff,screen)
+  pane.finish(frame,'Windscreen',cabGlass()).renderOrder=2
+  const edge=(v:number,x:number):Point=>{const k=Math.min(13.999,v*14),i=Math.floor(k),[z0,y0]=swept[i],[z1,y1]=swept[i+1]
+    return [x*(.275-.060*v),y0+(y1-y0)*(k-i)-.030*x*x,z0+(z1-z0)*(k-i)+.150*x*x]}
+  g.pipe(rubber,.0075,[...[0,.25,.5,.75,1].map(v=>edge(v,-1)),...[-.6,-.2,.2,.6].map(x=>edge(1,x)),...[1,.75,.5,.25,0].map(v=>edge(v,1))],60)
+  g.pipe(dark,.017,[[-.332,.48,-1.13],[-.332,.568,-1.416],[0,.589,-1.517],[.332,.568,-1.416],[.332,.48,-1.13]],30)
+  for(const s of sides) {
+    g.bar(dark,.012,[s*.18,.582,-1.475],[s*.16,.48,-1.25],10)
+    louvres(g,[s*.262,.520,-1.085],.22,.10,3,'x',s,dark)
+  }
   g.finish(frame,'Windscreen and brush bar')
-  shell.finish(frame,'Snowmobile cowl',new T.MeshStandardMaterial({vertexColors:true,metalness:.33,roughness:.215}))
+  // Lacquer over colour, as on any machine that was somebody's Christmas present.
+  const cowl=shell.finish(frame,'Snowmobile cowl',bakedLight(new T.MeshPhysicalMaterial({name:'Coach enamel',vertexColors:true,metalness:0,roughness:.42,clearcoat:1,clearcoatRoughness:.05})))
+  cowl.geometry.setAttribute('bake',new T.BufferAttribute(new Float32Array(cowl.geometry.attributes.position.count).fill(1),1))
   lights.finish(frame,'Snowmobile lamps',new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}))
   const tail=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})
   stop.finish(frame,'Snowmobile brake lights',tail)
@@ -460,6 +529,7 @@ export function makeSnowmobile(tune:Tune,ground?:(x:number,z:number)=>number,dri
     track(0,0)
   }
   resetMotion()
+  settle(root)
   return {
     root,axles,lamps,resetMotion,
     update(dt,speed,steer,brake,boost,motion=true) {

@@ -2,6 +2,7 @@ import { brekkaSurface } from './brekka-glass'
 import { farmFinish } from './farm-finish'
 import type { FarmKit, Frame } from './farm-kit'
 import { activeGraphics } from './graphics'
+import { standFarm } from './farm-stand'
 
 type Part = 'garage' | 'sheepFront' | 'sheepBack'
 type Skin = ReturnType<typeof farmFinish>
@@ -218,6 +219,11 @@ export function finishBrekkaBarn(kit: FarmKit) {
 }
 
 export function brekkaBarn(p: Frame, part: Part, w: number, d: number) {
+  if (standFarm(p, 'brekka-' + part)) {
+    p.shade(w + 3, d + 3, .7)
+    if (part === 'garage') barnLights(p.at(0, 0, d / 2 + .06), w, 3.87, 1.22)
+    return
+  }
   const detailed = activeGraphics().shader === 'high'
   const skin = finishes.get(p.kit) ?? farmFinish(p, detailed ? brekkaSurface(p.kit) : undefined)
   finishes.set(p.kit, skin)

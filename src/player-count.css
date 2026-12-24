@@ -3,26 +3,50 @@
     url('./brekka-cover.webp') 60% center/cover no-repeat;
 }
 .player-count {
-  position:absolute;left:var(--pad);right:var(--pad);top:19vh;bottom:15vh;
+  position:absolute;left:var(--pad);right:var(--pad);top:17vh;bottom:13vh;
   display:flex;align-items:stretch;justify-content:center;gap:min(4.4vw,7vh);
   font:italic 800 clamp(17px,min(1.85vw,3.35vh),48px)/1 var(--display);text-transform:uppercase;
 }
 .player-choice {
-  position:relative;isolation:isolate;flex:0 1 min(33vw,57vh);min-width:0;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.6vh;
-  padding:2vh 1em;color:white;text-transform:inherit;outline:0;background:none;border:0;
+  position:relative;isolation:isolate;flex:0 1 min(38vw,66vh);min-width:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:1.3vh;
+  padding:2vh 1em 2.6vh;color:white;text-transform:inherit;outline:0;background:none;border:0;
 }
 .player-choice:focus-visible {outline:0}
 .player-choice::before {
   content:'';position:absolute;inset:0;z-index:-1;transform:skewX(-6deg);
   background:#081a30ed;border:.07em solid #c8e4f752;box-shadow:0 .12em .5em #0713235e;
 }
-.player-pads {display:flex;height:min(15vh,8.5vw)}
+/* The race as it will stand on the television, one picture or two. The pads lie in front of it. */
+.player-screen {
+  position:relative;display:grid;flex:1 1 0;align-self:stretch;min-height:0;margin:-2vh -1em 0;
+  transform:skewX(-6deg);overflow:hidden;background:#04101f;
+}
+.player-screen .film {position:relative;min-width:0;min-height:0}
+.player-screen .film>:is(img,video) {transform:skewX(6deg) scale(1.14)}
+.player-screen[data-layout] {gap:.5vh}
+.player-screen:is([data-layout=side],[data-layout=dynamic]) {grid-template-columns:1fr 1fr}
+.player-screen[data-layout=stack] {grid-template-rows:1fr 1fr}
+.player-screen[data-layout] .film::before {content:"";position:absolute;z-index:1;inset:0;border:.55vh solid #5de8ee}
+.player-screen[data-layout] .film+.film::before {border-color:#ffca47}
+/* Moving together is the point of the dynamic one: the seam leans. */
+.player-screen[data-layout=dynamic] {transform:skewX(-11deg)}
+.player-screen .player-who {
+  position:absolute;right:1.5%;bottom:-1.6vh;height:96%;aspect-ratio:240/420;transform:skewX(6deg);transform-origin:50% 100%;
+  filter:drop-shadow(.3vh .5vh .5vh #02080fb0);
+}
+.player-who svg {position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
+.player-who[data-star=joi] {right:auto;left:0}
+.player-choice:not(:focus) .player-who {filter:drop-shadow(.3vh .5vh .5vh #02080fb0) saturate(.85) brightness(.88)}
+.player-choice:focus .player-who .fig-body {animation:who-hop .5s cubic-bezier(.3,1.45,.55,1)}
+.player-choice:focus .player-who[data-star=joi] .fig-body {animation-delay:.09s}
+@keyframes who-hop {0% {transform:scale(1.05,.93)} 45% {transform:translateY(-16px) scale(.98,1.04)} 78% {transform:scale(1.03,.97)}}
+.player-choice:not(:focus) .film {filter:saturate(.8) brightness(.78)}
+.player-pads {display:flex;height:min(15vh,8.5vw);margin-top:-8.4vh;z-index:1;filter:drop-shadow(0 .6vh .8vh #02080f99)}
 .player-pads svg {height:100%;width:auto;transform:rotate(-9deg)}
 .player-pads svg+svg {margin-left:-.7em;transform:rotate(9deg)}
 .player-choice strong {font-size:2.3em;line-height:.95;letter-spacing:.01em}
 .player-view {display:flex;align-items:center;gap:.55em}
-.player-view svg {height:2.4em;width:auto}
 .player-view small {font:700 max(.86em,14px)/1.15 var(--body);text-transform:none;color:#d8ecf8}
 .player-devices {font:600 max(.7em,12px)/1.3 var(--body);text-transform:none;color:#bcd6e8;text-align:center;max-width:22em}
 /* Pointer movement moves focus (main.ts), so focus alone lights one card. */

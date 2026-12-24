@@ -17,10 +17,12 @@ export class FakeNode {
   readonly buffer?: FakeBuffer
   readonly loop: boolean
   running = false
+  startedAt?: number
   readonly gain: FakeParam
   readonly pan: FakeParam
   readonly frequency: FakeParam
   readonly playbackRate: FakeParam
+  readonly delayTime = new FakeParam(0)
   constructor(readonly ctx: FakeContext, options: {gain?: number; pan?: number; frequency?: number; playbackRate?: number; buffer?: FakeBuffer; loop?: boolean} = {}) {
     this.gain = new FakeParam(options.gain ?? 1)
     this.pan = new FakeParam(options.pan ?? 0)
@@ -35,6 +37,7 @@ export class FakeNode {
   // A sound that does not loop ends by itself.
   start(at = 0) {
     this.running = true
+    this.startedAt = at
     if (this.buffer && !this.loop) this.ctx.stops.push({at: Math.max(at, this.ctx.currentTime) + this.buffer.duration / this.playbackRate.value, node: this})
   }
   stop(at = 0) { if (at <= this.ctx.currentTime) this.running = false; else this.ctx.stops.push({at, node: this}) }

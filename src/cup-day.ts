@@ -176,7 +176,7 @@ function round(ctx:FieldContext,leg:Leg) {
           if(caption){
             caption.style.display='flex'
             caption.textContent=leg?tr('Logi · You are not half bad, Aron!','Logi · Þú ert ekkert slor, Aron!'):
-              tr('Gauja · Kubb in the break! Aron Máni throws first!','Gauja · Kubbur í hléinu! Aron Máni kastar fyrstur!')
+              tr('Gauja · Kubb in the break! Aron Máni throws first!','Gauja · Kubb í hléinu! Aron Máni kastar fyrstur.')
           }
         }
         after+=dt

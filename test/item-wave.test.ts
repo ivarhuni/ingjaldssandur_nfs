@@ -127,5 +127,8 @@ test('the board rides the roof while held, and the crest shows only while Alda r
   assert.ok(mount.visible && shown().every(on=>on),String(shown()))
   Object.assign(race.items.states[0],{active:null,activeLeft:0})
   frames()
+  assert.ok(shown().every(on=>!on),'the crest falls at once')
+  // The rack folds away within a second.
+  for(let i=0;i<30;i++)frames()
   assert.ok(!holder.visible)
 }))

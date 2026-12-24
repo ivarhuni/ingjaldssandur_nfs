@@ -2,9 +2,10 @@ import * as T from 'three'
 import { CameraTrauma } from './camera-trauma'
 import { Chase } from './chase'
 import type { FlightPrizeArt } from './flight-prize-art'
+import { setRegion } from './multisample'
 import type { Race } from './race'
 import type { VehicleModel } from './types'
-import { SharedRig, SplitPlanner, anchorPercent, clipFrame, halves, maskPolygon, region, type Region, type SeatSample, type SplitChoice, type SplitFrame } from './split-layout'
+import { SharedRig, SplitPlanner, anchorPercent, clipFrame, halves, maskPolygon, region, seam, type Box, type Region, type SeatSample, type SplitChoice, type SplitFrame } from './split-layout'
 import { makeRide } from './set-piece-director'
 
 // Seat two's region written into the stencil: a fan of at most five
@@ -38,10 +39,9 @@ export class SplitStencil {
    * test, and a fragment that fails the test writes no depth either.
    */
   mask(renderer:T.WebGLRenderer, angle:number) {
-    const {width,height}=renderer.domElement, scale=renderer.getPixelRatio()
+    const {width,height}=renderer.domElement
     renderer.autoClear=false
-    renderer.setScissorTest(false)
-    renderer.setViewport(0,0,width/scale,height/scale)
+    setRegion(renderer,0,0,width,height,false)
     renderer.clear(true,true,true)
     const fan=this.fan ??= makeFan()
     const points=maskPolygon(width,height,angle)
@@ -52,7 +52,6 @@ export class SplitStencil {
     }
     position.needsUpdate=true
     renderer.render(fan.scene,fan.camera)
-    renderer.setScissorTest(true)
   }
 
   /**
@@ -77,6 +76,12 @@ export class SplitStencil {
     stencil.setTest(false)
     this.locked=false
   }
+
+  dispose() {
+    this.fan?.geometry.dispose()
+    this.fan?.mesh.material.dispose()
+    this.fan=undefined
+  }
 }
 
 // The two chase lenses share a scene and a drawing buffer. Keep the second
@@ -98,7 +103,9 @@ export class SplitViews {
   private readonly scissor=new T.Vector4()
   private testing=false
   private autoClear=true
-  private aimed?:T.PerspectiveCamera
+  private readonly aimed:T.PerspectiveCamera[]=[]
+  /** The rectangle each seat drew into last, in drawing-buffer pixels. */
+  readonly boxes:[Box,Box]=[[0,0,1,1],[0,0,1,1]]
   private readonly stencilPath=new SplitStencil()
   private readonly blendTarget=new T.Vector3()
   /** The context has a stencil buffer: without one, dynamic draws as side by side. */
@@ -168,7 +175,6 @@ export class SplitViews {
     renderer.getScissor(this.scissor)
     this.testing=renderer.getScissorTest()
     this.autoClear=renderer.autoClear
-    renderer.setScissorTest(true)
   }
 
   /** The frame's one clear and seat two's region in the stencil (SplitStencil.mask). */
@@ -179,14 +185,18 @@ export class SplitViews {
   frame(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,seat:0|1) {
     // Every layout splits after rounding to device pixels (split-layout.ts).
     const {width,height}=renderer.domElement
-    const scale=renderer.getPixelRatio()
     const r=this.live ? this.regions[seat] : undefined
-    const [x,y,cols,rows]=r ? r.box : halves(this.choice,width,height,seat)
+    const [x,y,cols,rows]=this.boxes[seat]=r ? r.box : halves(this.choice,width,height,seat)
     camera.aspect=r ? r.aspect : cols/Math.max(1,rows)
-    renderer.setViewport(x/scale,y/scale,cols/scale,rows/scale)
-    renderer.setScissor(x/scale,y/scale,cols/scale,rows/scale)
+    setRegion(renderer,x,y,cols,rows)
     if(!r || this.merged) return
     this.stencilPath.lock(renderer,seat)
+  }
+
+  /** The line between the two pictures this frame, for the passes that finish it. */
+  seam(renderer:T.WebGLRenderer) {
+    const {width,height}=renderer.domElement
+    return seam(this.choice,width,height,this.live ? this.frameState?.angle : 0)
   }
 
   /** Ease one seat's own pose towards the shared camera by 1 - w. Before the bank roll. */
@@ -198,23 +208,29 @@ export class SplitViews {
     camera.lookAt(this.blendTarget)
   }
 
-  /** The region's off-axis frustum, on only for the render it frames. */
+  /** The region's off-axis frustum, until the frame is finished. */
   aim(camera:T.PerspectiveCamera,seat:0|1) {
     const o=this.live ? this.regions[seat].offset : undefined
     if(!o) return
     camera.setViewOffset(o.fullWidth,o.fullHeight,o.x,o.y,o.width,o.height)
-    this.aimed=camera
+    this.aimed.push(camera)
   }
 
-  release(camera:T.PerspectiveCamera) {
-    if(this.aimed!==camera) return
-    this.aimed=undefined
-    camera.clearViewOffset()
+  release() {
+    for(const camera of this.aimed.splice(0)) camera.clearViewOffset()
+  }
+
+  /** The race is over. */
+  dispose() { this.stencilPath.dispose() }
+
+  /** Every pass after the second picture covers the whole frame again. */
+  unlock(renderer:T.WebGLRenderer) {
+    this.stencilPath.unlock(renderer)
+    renderer.autoClear=this.autoClear
   }
 
   end(renderer:T.WebGLRenderer) {
-    this.stencilPath.unlock(renderer)
-    renderer.autoClear=this.autoClear
+    this.unlock(renderer)
     renderer.setViewport(this.viewport)
     renderer.setScissor(this.scissor)
     renderer.setScissorTest(this.testing)

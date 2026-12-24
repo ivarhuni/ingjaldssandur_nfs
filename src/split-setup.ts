@@ -1,4 +1,4 @@
-import { brandBadge } from './brand-badge'
+import { carPicture } from './car-shots'
 import { driverPortrait } from './driver-art'
 import { driverById, type DriverCard } from './drivers'
 import type { Handicap } from './handicap'
@@ -44,7 +44,7 @@ function seat(n:1|2,card:DriverCard,car:Car,step:Handicap,layout:SplitChoice) {
     <button data-act="split-car${n}" class="adjust split-car" data-cycle="true"
       aria-label="${player} · ${vehicle} · ${car.make} ${car.model} · ${car.year}">
       ${arrow(-1)}
-      <span>${brandBadge(car)}<span><small>${car.make} · ${car.year}</small>${car.model}</span></span>
+      <span>${carPicture(car,{plate:card.plate,style:card.style})}<span><small>${car.make} · ${car.year}</small>${car.model}</span></span>
       ${arrow(1)}
     </button>
   </section>`
@@ -53,7 +53,7 @@ function seat(n:1|2,card:DriverCard,car:Car,step:Handicap,layout:SplitChoice) {
 // The layout row (row, the menu's own adjust control) sits under the seats,
 // so a parent sees how the screen will split before every race.
 export function splitSetup(first:DriverCard,car:Car,second:DriverCard,other:Car,
-  layout:SplitChoice='side',row='',handicaps:readonly [Handicap,Handicap]=[0,0],road=''):string {
+  layout:SplitChoice='side',row='',handicaps:readonly [Handicap,Handicap]=[0,0]):string {
   const layoutRow=row ? `<div class="split-layout-row">${splitLayoutPicture(layout)}${row}</div>` : ''
   return `<section class="split-setup" aria-label="${tr('Drivers and vehicles','Ökumenn og farartæki')}">
     ${seat(1,first,car,handicaps[0],layout)}
@@ -64,7 +64,7 @@ export function splitSetup(first:DriverCard,car:Car,second:DriverCard,other:Car,
         <p>${tr('Two controllers or one and a keyboard. P1 confirms.','Tvær fjarstýringar eða ein og lyklaborð. P1 staðfestir.')}</p>
         <p>${tr('Shared keyboard','Sameiginlegt lyklaborð')} <b>P1</b> <kbd>WASD</kbd> <b>P2</b> <kbd aria-label="${tr('Arrow keys','Örvatakkar')}">← ↑ ↓ →</kbd></p>
       </div>
-      ${road?`<div class="split-options">${layoutRow}${road}</div>`:layoutRow}
+      ${layoutRow}
       <button class="action primary" data-act="split-go">${menuPicture('race')}
         <span>${tr('Start race','Hefja keppni')}</span>${arrow()}
       </button>

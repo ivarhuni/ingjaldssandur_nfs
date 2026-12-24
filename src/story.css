@@ -58,8 +58,32 @@
   font:italic 800 clamp(15px,min(1.64vw,2.9vh),44px)/1 var(--display);text-transform:uppercase;
 }
 .story-garage::before {background:#081a30ed}
+/* These actions share one row even when the first film becomes available. */
+.story-extras {
+  position:absolute;right:0;bottom:calc(100% + 1.3vh);display:flex;gap:.7em;
+  font:italic 800 min(1.72vw,2.85vh,44px)/1 var(--display);
+}
+.story-extras button {
+  position:relative;isolation:isolate;display:flex;align-items:center;gap:.44em;
+  height:2.32em;padding:0 .85em;text-transform:uppercase;white-space:nowrap;
+}
+.story-extras button::before {
+  content:'';position:absolute;inset:0;transform:skewX(-10deg);z-index:-1;background:#081a30ed;
+}
+.story-extras svg {width:1.18em;height:1.18em;color:var(--ice)}
+.story-extras .story-missions {color:var(--navy);padding-left:.38em}
+.story-extras .story-missions::before {background:var(--ice)}
+.story-missions svg:first-child {width:2.6em;height:2.6em}
+.story-missions svg:last-child {color:inherit;width:1em}
+.story-extras button:hover::before {outline:.12em solid white}
+.story-extras button:focus {color:white;outline:none}
+.story-extras button:focus::before {
+  background:var(--focus);outline:.12em solid white;
+}
+.story-extras button:focus svg {color:white}
+
 .story-family,.story-preview {position:absolute;width:49vw;right:0;text-align:center;pointer-events:none}
-.story-family {top:12vh;bottom:35vh}
+.story-family {top:18vh;bottom:35vh}
 .story-family>div {position:absolute;inset:0;mask-image:linear-gradient(#000 79%,transparent)}
 .story-family svg {
   position:absolute;width:66%;height:98%;left:4%;bottom:0;filter:drop-shadow(.15rem .45rem .36rem #02101c66);
@@ -117,16 +141,6 @@
 .story-compass [data-near] i {width:.62em;height:.62em;border-radius:50%;background:#3a5266}
 .story-compass [data-near] i.got {background:var(--ice)}
 .story-compass [data-near][data-lit="0"] i {background:#ffcf50}
-.story-spark {
-  position:absolute;right:var(--edge);top:var(--inset);display:flex;align-items:center;gap:.46em;
-  font:italic 800 1.34em/1 var(--display);text-transform:uppercase;letter-spacing:.025em;
-  background:var(--ink);padding:.42em .95em;clip-path:polygon(.3em 0,100% 0,calc(100% - .3em) 100%,0 100%);
-}
-.story-spark svg {width:1em;height:1em;stroke-width:3.1;color:var(--ice)}
-.story-spark:has(span:empty),.story-hud[data-boost] .story-spark svg:first-child,
-.story-hud:not([data-boost]) .story-spark svg:nth-child(2) {display:none}
-.story-hud[data-boost] .story-spark {background:var(--ice);color:var(--navy)}
-.story-hud[data-boost] .story-spark svg {fill:var(--navy);color:var(--navy)}
 .story-voice {
   display:flex;align-items:center;left:var(--edge);right:var(--edge);bottom:var(--inset);
   padding:1.1em 1.5em;gap:1.35em;background:var(--ink);border-left:.36em solid var(--ice);
@@ -149,6 +163,7 @@
 }
 .story-instruments {right:var(--edge);bottom:var(--inset);max-width:36vw}
 .story-command {position:relative;font-size:1.08em;line-height:1.1}
+.story-command[hidden] {display:none}
 .story-hud[data-phase=drive] .story-page .story-voice[hidden] {display:none}
 .story-assist:not([hidden]) {
   position:absolute;right:0;bottom:calc(100% + .34em);display:flex;align-items:center;
@@ -156,12 +171,7 @@
   color:var(--navy);background:#ffcf50;line-height:1.08;
   clip-path:polygon(.34em 0,100% 0,100% 100%,0 100%);
 }
-/* The voluntary call sits apart from Hold. In a pair the helper's
-   existing badge row takes its place. Colour feedback needs no motion. */
-.story-instruments [data-pen-hint] {
-  position:absolute;right:0;bottom:calc(100% + .58em);padding:.34em .64em;
-  background:var(--ink);border-radius:.48em;
-}
+/* The call of the helper. Colour feedback needs no motion. */
 [data-pen-hint]:not([hidden]) {
   display:flex;align-items:center;gap:.48em;color:#ffda6a;white-space:nowrap;
 }
@@ -175,8 +185,6 @@
 [data-pen-hint][data-pulse=tap] kbd {background:#73ffe4;box-shadow:0 0 0 .13em white}
 .story-assist svg {flex:none;width:1.55em;height:1.55em;fill:#fff1af;stroke-width:2.65}
 .story-assist kbd {font-size:1em}
-.story-hud[data-helped] .story-spark {color:#ffdb70}
-.story-hud[data-helped] .story-spark svg {color:inherit}
 .story-command i {
   height:.25em;background:var(--hot);position:absolute;inset:auto 0 0;transform-origin:left;
 }
@@ -201,9 +209,8 @@
 .story-hud[data-phase=drive] .story-voice {right:auto;max-width:48vw;padding:.75em 1.16em .75em .75em;gap:.82em}
 .story-hud[data-phase=drive] [data-face] {width:4.7em;height:4.1em}
 /* The radio strip. On the move a line is a compact caption by the left
-   edge, clear of the vehicle in the middle of the picture, with the
-   pictured Kvitta button on its corner. The window's height sets the
-   vehicle's width on screen, so the strip stops short of it in narrower
+   edge, clear of the vehicle in the middle of the picture. The window's
+   height sets the vehicle's width on screen, so the strip stops short of it in narrower
    windows too. Parked lines keep the wide panel, pages their own. */
 .story-hud[data-phase=drive]:not([data-game]) .story-voice {
   width:min(36vw - var(--edge),50vw - 27vh);max-width:none;padding:.6em .9em .6em .6em;gap:.7em;align-items:flex-start;
@@ -221,8 +228,7 @@
 .story-kvitta svg:nth-of-type(1) {fill:currentColor}
 .story-kvitta[data-radio] svg:nth-of-type(1),.story-kvitta:not([data-radio]) svg:nth-of-type(2) {display:none}
 #telemetry[data-transmitting] .story-kvitta {background:#69ff94}
-/* The strip's button carries the key; the speed panel names it only
-   while no line is showing. */
+/* The speed panel names the horn key only while no line is showing. */
 .story-hud[data-phase=drive]:not([data-game]):has(.story-voice:not([hidden])) .story-speed [data-reset] {visibility:hidden}
 .story-hud[data-phase=drive] .story-words b {font-size:1.21em}
 .story-hud[data-phase=drive] .story-words p {margin-top:.25em;font-size:1.03em}
@@ -271,12 +277,18 @@
   .story-row {gap:.54em}
   .story-result .action {min-height:0;font-size:clamp(15px,3.5vh,24px)}
 }
+@media (max-width:800px) and (orientation:landscape) {
+  [data-screen=story] .inner-head h1 {font-size:3.5vw}
+  .story-picker .story-garage {font-size:1.75vw}
+}
 @media (orientation:portrait) {
   .story-picker {--width:100%}
   .story-family,.story-preview,.story-choice:focus .story-preview,
   .story-menu:not(:has(.story-choice:focus)) .selected .story-preview {display:none}
   .story-picker .story-garage {top:auto;bottom:-8vh;right:.7em}
-  .story-picker .story-menu {bottom:15vh}
+  .story-picker .story-menu {bottom:17vh}
+  .story-extras {bottom:-14vh;right:0;left:0;justify-content:center;font-size:min(3vw,2vh)}
+  .story-extras button {height:5vh}
   .story-voice {flex-wrap:wrap}
   .story-voice [data-face] {width:4em;height:4em}
   .story-voice button {margin-left:auto}
@@ -431,7 +443,6 @@
   box-shadow:0 .23em #b36028;border-radius:.5em;color:var(--navy);
 }
 .story-page-play:is(:hover,:focus-visible) {background:#ffeb8e;outline:2px solid white}
-.story-page-play [data-instruction] {font:700 1.25em/1.06 var(--display);text-wrap:balance}
 .story-page-keys {display:flex;align-items:center;position:relative;gap:.35em}
 .story-page-keys kbd {font-size:1.02em;background:var(--binding);min-width:2em;box-shadow:0 .15em #006482}
 .story-page-face {display:none}
@@ -444,27 +455,18 @@
 }
 .story-page-face svg {width:100%;height:100%}
 .story-page-keys>svg {position:absolute;left:calc(.4em + var(--face,0px));top:calc(50% + .49em);width:1.98em;height:2.19em;transform:rotate(-19deg)}
-.story-page-play[data-release] [data-pedal] {background:var(--paper);color:var(--binding);outline:.14em solid var(--binding)}
-.story-page-play[data-point-at-pedal] .story-page-keys>svg {left:auto;right:-.2em}
+.story-page[data-won] .story-page-play {visibility:hidden}
 .story-page-play[data-pressed] {background:#fff6b9;box-shadow:0 .06em #a46727;top:.17em}
-.story-page[data-won] .story-page-keys {display:none}
-.story-page[data-won] [data-instruction] {font-size:1.85em}
-.story-page[data-won] .story-page-play {background:#99f4de;box-shadow:0 .22em #0e997c}
 @media (prefers-reduced-motion:no-preference) {
   .story-page[data-motion] .story-page-play:not([data-pressed]) .story-page-keys>svg {
     animation:story-tap 1.35s ease-in-out infinite;
-  }
-  .story-page[data-motion] .story-page-play[data-release] .story-page-keys>svg {
-    animation:story-lift 1.6s ease-in-out infinite;
-  }
-  .story-page[data-motion] .story-page-play[data-release] [data-pedal] {
-    animation:story-key-up 1.6s ease-in-out infinite;
   }
   .story-page[data-motion] .inked:not(:has(+.inked)) {animation:story-stamp .29s ease-out}
 }
 @keyframes story-tap {
   0%,62%,100% {translate:0 .28em} 22%,34% {translate:0 -.2em}
 }
+/* Both belong to the release cue of the Christmas games. */
 @keyframes story-lift {
   0%,72%,100% {translate:0 -.1em} 22%,48% {translate:.3em .49em;rotate:11deg}
 }

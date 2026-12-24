@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('sandur', {
   },
   // Fire and forget. The main process checks the request and the focus.
   rumble: (index, effect) => ipcRenderer.send('sandur:rumble', index, effect),
+  // A photograph for the pictures folder. The main process decides where and checks what it is.
+  picture: (name, bytes) => ipcRenderer.invoke('sandur:picture', name, bytes),
 })
 contextBridge.exposeInMainWorld('sandurLan', {
   addresses: () => ipcRenderer.invoke('sandur:lan-addresses'),

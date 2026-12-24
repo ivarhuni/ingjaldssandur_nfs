@@ -10,7 +10,7 @@
 }
 .split-seat {
   --team:var(--ice);--wash:#03839b;
-  display:grid;grid-template-rows:minmax(0,1fr) 9vh 11vh;
+  display:grid;grid-template-rows:minmax(0,1fr) 7.6vh 14.6vh;
   background:#071828;box-shadow:0 .7em 1.6em #02091755;
 }
 .split-seat[data-player="2"] {--team:var(--gold);--wash:#b66816}
@@ -18,7 +18,7 @@
   display:grid;position:relative;height:auto;min-height:0;gap:0;padding:0;border:none;
   align-items:stretch;justify-content:stretch;text-align:center;color:white;
 }
-.split-seat .split-driver {grid-template-rows:minmax(0,1fr) 10vh}
+.split-seat .split-driver {grid-template-rows:minmax(0,1fr) 8.6vh}
 .split-portrait {
   position:relative;overflow:hidden;isolation:isolate;
   background:linear-gradient(100deg,#06152ac4,transparent 75%),url('./brekka-cover.webp') left 13%/202% auto;
@@ -75,7 +75,9 @@
   display:block;margin-bottom:.15em;font:700 max(12px,min(1.36vw,2.3vh))/1.1 var(--body);
   text-transform:uppercase;letter-spacing:.075em;color:#bfd6e4;
 }
-.split-seat .brand-badge {width:min(5.3vw,9vh);height:auto}
+/* The machine itself stands on the row. */
+.split-seat .car-shot {width:min(14.4vw,24.6vh);height:auto;filter:drop-shadow(0 .5vh .5vh #01060cb3)}
+.split-seat .split-car>span {position:relative;z-index:1;pointer-events:none}
 .split-driver:is(:focus,:hover) .split-name,.split-seat .split-car:is(:focus,:hover) {
   background:var(--focus);box-shadow:inset .38rem 0 white;
 }

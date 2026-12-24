@@ -445,3 +445,23 @@ test('a pose left alone stands up straight',()=>{
   const pose=neutral()
   assert.deepEqual([pose.lean,pose.tilt,pose.drop,pose.mouth],[0,0,0,'rest'])
 })
+
+test('Gummi is the thinnest man in the valley, and his glasses slide down his nose until he tosses his head',()=>{
+  const wide=(id:CastId)=>looks[id].build.girth??1
+  for(const id of ['siggi','mundi','brodir','halli'] as const)assert.ok(wide('gummi')<wide(id)*.85,id)
+  const man=new CastFigure('gummi',material), pose=neutral()
+  man.pose(pose)
+  const up=at(man,'sway'), head=at(man,'head')
+  pose.slide=1
+  man.pose(pose)
+  const down=at(man,'sway')
+  assert.ok(up.y-down.y>.015&&up.y-down.y<.025,'they slide '+(up.y-down.y))
+  assert.ok(down.y>head.y,'and stay on his face')
+  const slides:number[]=[]
+  for(let t=0;t<16;t+=.1)slides.push(perform(man,[],t).slide)
+  assert.ok(Math.max(...slides)>.95&&Math.min(...slides)<.05)
+  // They creep down and are back up in no time.
+  const falls=slides.slice(1).filter((v,i)=>v>slides[i]+1e-6).length, tosses=slides.slice(1).filter((v,i)=>v<slides[i]-1e-6).length
+  assert.ok(falls>tosses*8,falls+' down, '+tosses+' up')
+  assert.equal(perform(new CastFigure('siggi',material),[],6).slide,0)
+})

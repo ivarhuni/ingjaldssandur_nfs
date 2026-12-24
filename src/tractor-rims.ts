@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { plainWheel } from './forged-wheel'
 import { tractorRoll } from './wheel'
 
 // The two sides share a rolling radius but the front and rear axles do
@@ -10,7 +11,7 @@ export function tractorMotion(root:T.Group) {
   const tractorFront=tractorRoll(front), tractorRear=tractorRoll(rear)
   if(!tractorFront || !tractorRear) return
   const hubs=new T.Vector4(front.scale.y,front.parent!.position.z,rear.scale.y,rear.parent!.position.z)
-  const tyre=rear.getObjectByName('Tire')
+  const tyre=(plainWheel(rear) ?? rear).getObjectByName('Tire')
   const sidewall={value:tyre instanceof T.Mesh ? tyre.material.map : null}
   const tractorSteering={value:front.parent!.matrix}
   return {sidewall,tractorFront,tractorRear,tractorSteering,tractorHubs:{value:hubs},tractorSplit:{value:front.name==='Split five-spoke wheel'?1:0}}

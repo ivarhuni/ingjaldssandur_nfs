@@ -294,3 +294,15 @@ export function makeSheep(flock: readonly {p:Frame, black:boolean}[], light: Sky
   mesh.boundingSphere!.radius += .43
   return mesh
 }
+
+/** Where the sheep of the farms belong, one instance each, with nothing to draw. */
+export function sheepPosts(flock: readonly {p:Frame, black:boolean}[]) {
+  const mesh = new T.InstancedMesh(new T.BufferGeometry(), new T.MeshBasicMaterial(), flock.length), pose = new T.Matrix4()
+  mesh.geometry.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(9),3))
+  mesh.name = 'Farms · sheep'
+  mesh.visible = false
+  mesh.userData.warm = false
+  flock.forEach(({p}, i) => mesh.setMatrixAt(i, pose.makeRotationY(p.yaw).setPosition(p.origin)))
+  mesh.computeBoundingSphere()
+  return mesh
+}

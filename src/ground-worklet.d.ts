@@ -17,6 +17,8 @@ export interface GroundState {
   scrape: number     // 0 to 1, how hard the body is held against a wall
   side: number       // -1 to 1, which side that wall is on
   rub: number        // index into GroundSpec.scrape
+  ripple?: number    // 0 to 1, how deep the washboard is here. Left out, the road makes it up
+  angle?: number     // radians between the nose and the way the car goes, in a slide
 }
 export class Ground {
   constructor(rate: number, spec: GroundSpec)

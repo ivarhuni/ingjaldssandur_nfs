@@ -231,17 +231,21 @@ const glowShader=shared+/* glsl */`
 const glassShader=shared+/* glsl */`
   void main() {
     vec2 own=nearest();
-    float r=mix(size.x,size.y,own.y),x=own.x/max(1e-6,r),soft=min(1.,pixel/max(1e-6,r));
+    // Unlit it is a thin clear pipe; by day hardly more than its edges and a line of sky.
+    float r=mix(size.x,size.y,own.y)*mix(1.,.74,daylight),x=own.x/max(1e-6,r),soft=min(1.,pixel/max(1e-6,r));
     float cover=1.-smoothstep(1.-soft*.5,1.+soft,x),lit=mix(gas.x,levelB,own.y);
     vec3 gasHue=mix(hue,hueB,own.y);
     float round2=sqrt(max(0.,1.-min(1.,x*x)));
     // Cold glass: a grey tube with one window of sky along it.
     vec3 cold=mix(vec3(.10,.125,.16),vec3(.47,.53,.58),daylight)*(.55+.6*round2);
-    cold=mix(cold,cold*.72+gasHue*.2,.5);
-    cold+=mix(.12,.34,daylight)*smoothstep(.34,.0,abs(x-.38));
+    cold=mix(cold,cold*.72+gasHue*.2,.5*(1.-daylight));
+    float window=smoothstep(.34,.0,abs(x-.38));
+    cold+=mix(.12,.34,daylight)*window;
+    float seen=mix(.92,.10+.42*(1.-round2)+.50*window,daylight);
     // Hot gas: white in the middle, pure colour against the glass.
     float core=smoothstep(.98,.12,x);
     vec3 hot=mix(gasHue*1.02,vec3(1.),.86*core*core*min(1.15,lit));
     hot=mix(hot,gasHue*.96+.12*core,smoothstep(.8,.3,night));
-    gl_FragColor=vec4(mix(cold,hot,clamp(lit,0.,1.)),cover*mix(1.,gas.w,step(gas.w,.44)*.5));
+    float on=clamp(lit,0.,1.);
+    gl_FragColor=vec4(mix(cold,hot,on),mix(seen,1.,on)*cover*mix(1.,gas.w,step(gas.w,.44)*.5));
   }`

@@ -13,7 +13,6 @@ const { Cup, cupLaps } = await import('../src/cup')
 const { Race } = await import('../src/race')
 const { cars, makeTune } = await import('../src/cars')
 const { FlightChain, silkJump } = await import('../src/flight-prizes')
-const { makeSilk } = await import('../src/race-silk')
 
 const gas = {steer: 0, throttle: 1, brake: 0, clutch: 0, boost: false, handbrake: false,
   shiftUp: false, shiftDown: false, reset: false}
@@ -37,8 +36,6 @@ test('an assisted Rookie race on a v4 card ends after two laps with the full-rac
   const track = racingTracks.find(t => t.id === 'brekka')!
   const race = new Race(track, cars[0], makeTune(cars[0]), false, 'rookie', 0, true)
   assert.equal(race.racers.length, 12)
-  assert.ok(race.bell, 'the bell relay is built for a full race')
-  assert.equal(new Race(track, cars[0], makeTune(cars[0]), false, 'rookie', 1, true).bell, undefined)
   const limit = (race.countdown + 2 * 110) * 120
   for (let tick = 0; tick < limit && race.player.finished === null; tick++) {
     race.step(1 / 120, gas)
@@ -49,17 +46,18 @@ test('an assisted Rookie race on a v4 card ends after two laps with the full-rac
   assert.equal(race.player.distance, 2 * track.length)
 })
 
-// Every gate a full race opens, one feature a circuit, in a quick assisted
-// Rookie race. A timed lap builds none but the runway formation.
+// What a full race adds, one feature a circuit, in a quick assisted Rookie
+// race; Sæból 1, Brekka and Villingadalur have none. A timed lap builds none
+// but the runway formation.
 const features = {
-  brekka: 'bell', astun: 'garden', saebol: 'whales', hraun: 'mitten', vonarland: 'lanterns', 'saebol-1': 'gulls',
-  alfadalur: 'starLift', 'saebol-3': 'parade', villingadalur: 'tern', hals: 'driftKite', airport: 'formation',
+  astun: 'garden', saebol: 'whales', hraun: 'mitten', vonarland: 'lanterns',
+  alfadalur: 'starLift', 'saebol-3': 'parade', hals: 'driftKite', airport: 'formation',
 } as const
 
-test('a two-lap race builds the festival feature of every circuit', () => {
-  assert.deepEqual(Object.keys(features).sort(), racingTracks.map(t => t.id).sort())
+test('a two-lap race builds the festival feature of its circuit', () => {
   for (const track of racingTracks) {
-    const field = features[track.id as keyof typeof features]
+    const field = (features as Partial<Record<string, typeof features[keyof typeof features]>>)[track.id]
+    if (!field) continue
     const race = new Race(track, cars[0], makeTune(cars[0]), false, 'rookie', 0, true)
     assert.ok(race[field], track.id + ' ' + field)
     if (track.id === 'astun') assert.ok(race.pinwheelGust)
@@ -82,7 +80,6 @@ test('the silk game splits the deck in two and two laps win both colours', () =>
     const silk = silkJump(track)!
     assert.equal(silk.split, 0, track.id)
     assert.equal(silk.full, 5, track.id)
-    assert.ok(makeSilk(track, () => {}), track.id)
     const chain = new FlightChain(track)
     for (const [lap, side] of [-1, 1].entries()) {
       const station = lap * track.length + silk.lip

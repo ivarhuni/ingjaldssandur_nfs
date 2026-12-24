@@ -1,0 +1,54 @@
+/* The camera in your hands. A tool is a picture of what it does. */
+.photo-desk {position:fixed;inset:0;font-family:var(--display);color:#fff;pointer-events:none;overflow:hidden;--ink:#061120;--sun:#ffc61a;--hot:#ff4c25;--sea:#5de8ee}
+.photo-desk button {pointer-events:auto;cursor:pointer;background:none;border:0;color:inherit;font:inherit;padding:0}
+.photo-desk button:focus-visible {outline:.4vh solid #fff;outline-offset:.4vh}
+.photo-desk svg {fill:#fff;overflow:visible;display:block}
+.photo-desk .line {fill:none;stroke:#fff;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round}
+.photo-desk kbd {font:800 2vh/1 var(--display);min-width:3.4vh;height:3.4vh;padding:0 .9vh;border-radius:1.7vh;background:#fff;color:var(--ink);display:grid;place-items:center;box-shadow:none;border:0;white-space:nowrap}
+.photo-desk kbd:empty {display:none}
+.photo-paper {position:absolute;inset:0;width:100%;height:100%}
+.photo-thirds {position:absolute;opacity:0;transition:opacity .5s;background:linear-gradient(#fff,#fff) 33.33% 0/1px 100%,linear-gradient(#fff,#fff) 66.67% 0/1px 100%,linear-gradient(#fff,#fff) 0 33.33%/100% 1px,linear-gradient(#fff,#fff) 0 66.67%/100% 1px;background-repeat:no-repeat}
+.photo-desk.flying .photo-thirds {opacity:.38;transition-duration:.15s}
+.photo-marks {position:absolute;inset:0;width:100%;height:100%}
+.photo-marks path {fill:none;stroke:var(--sea);stroke-width:.34vh;stroke-linecap:round;filter:drop-shadow(0 0 .4vh #0008)}
+.photo-marks path.sharp {stroke:#fff;opacity:.85}
+.photo-place {position:absolute;top:4.4vh;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2vh;filter:drop-shadow(0 .2vh 1.2vh #000b)}
+.photo-place button svg {width:4.2vh;height:4.2vh}
+.photo-place span {display:flex;flex-direction:column;align-items:center;min-width:30vh}
+.photo-place b {font:italic 800 4.4vh/1 var(--display);text-transform:uppercase;letter-spacing:-.01em;white-space:nowrap}
+.photo-place small {font:700 1.9vh/1 var(--display);margin-top:.6vh;opacity:.75}
+.photo-keys {position:absolute;right:var(--pad,4vh);top:4.4vh;display:grid;grid-template-columns:auto;gap:1.3vh;justify-items:end;filter:drop-shadow(0 .2vh .9vh #000b)}
+.photo-keys > * {display:flex;align-items:center;gap:1.1vh}
+.photo-keys svg {width:4.4vh;height:4.4vh}
+.photo-tools {position:absolute;left:50%;bottom:6.2vh;transform:translateX(-50%);display:flex;align-items:center;gap:1.1vh}
+.photo-tools button {position:relative;width:8.6vh;height:8.6vh;padding:1.7vh;border-radius:2.2vh;background:#061120c9;transform:skewX(-7deg);transition:transform .22s cubic-bezier(.2,1.5,.4,1),background .15s}
+.photo-tools i {display:block;transform:skewX(7deg)}
+.photo-tools svg {width:100%;height:100%}
+.photo-tools em {position:absolute;left:0;right:0;bottom:.7vh;text-align:center;font:italic 800 1.9vh/1 var(--display);transform:skewX(7deg);text-shadow:0 0 .6vh #061120,0 0 .3vh #061120}
+.photo-tools em:empty {display:none}
+.photo-tools .on {transform:skewX(-7deg) scale(1.36);margin:0 1.6vh;background:#061120f2;box-shadow:inset 0 0 0 .42vh var(--sun);z-index:1}
+.photo-tools .on::before,.photo-tools .on::after {content:"";position:absolute;left:50%;width:2.2vh;height:1.1vh;margin-left:-1.1vh;background:var(--sun)}
+.photo-tools .on::before {top:-1.7vh;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.photo-tools .on::after {bottom:-1.7vh;clip-path:polygon(0 0,100% 0,50% 100%)}
+.photo-label {position:absolute;left:0;right:0;bottom:1.5vh;margin:0;text-align:center;font:700 2vh/1 var(--display);letter-spacing:.04em;opacity:.85;text-shadow:0 0 .8vh #000}
+.photo-release {position:absolute;right:var(--pad,4vh);bottom:5vh;width:13vh;height:13vh;border-radius:50%;background:radial-gradient(circle at 38% 30%,#ff9a7a,#ff4c25 46%,#c42a0c)!important;box-shadow:0 0 0 .8vh #fff,0 0 0 1.3vh #06112099,0 1.2vh 3vh #000a;transition:transform .12s}
+.photo-release:active,.photo-release.down {transform:scale(.88)}
+.photo-release svg {width:7.2vh;height:7.2vh;margin:-.6vh auto 0}
+.photo-release kbd {position:absolute;right:-1.6vh;top:-.4vh;font-size:2.4vh;height:4.4vh;min-width:4.4vh;border-radius:2.2vh;box-shadow:0 .3vh 1vh #0008}
+.photo-prints {position:absolute;left:var(--pad,4vh);bottom:4.6vh;height:26vh}
+.photo-prints figure {position:absolute;left:0;bottom:0;margin:0;padding:.7vh;background:#fffdf6;box-shadow:0 1vh 3vh #000a;transform:rotate(var(--lean));animation:photo-print .85s cubic-bezier(.2,.9,.25,1) both}
+.photo-prints canvas {display:block;height:22vh;width:auto;max-width:38vh}
+.photo-prints figure::after {content:"";position:absolute;right:-1.8vh;top:-1.8vh;width:5vh;height:5vh;border-radius:50%;background:#2fc55e center/62% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13l5 5L20 6'/%3E%3C/svg%3E");transform:scale(0);transition:transform .35s cubic-bezier(.2,1.7,.4,1)}
+.photo-prints .kept::after {transform:none}
+.photo-prints .lost::after {transform:none;background:#ff4c25 center/58% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E")}
+@keyframes photo-print {0% {transform:translate(calc(50vw - 24vh),-30vh) scale(2.6) rotate(0);opacity:0} 30% {opacity:1;transform:translate(calc(50vw - 24vh),-28vh) scale(2.4) rotate(0)} 100% {transform:rotate(var(--lean))}}
+.photo-flash {position:absolute;inset:0;background:#fff;opacity:0}
+.photo-flash.go {animation:photo-flash .5s linear}
+@keyframes photo-flash {0%,14% {opacity:1} 100% {opacity:0}}
+.photo-iris {position:absolute;inset:0;background:#02060d;opacity:0;display:grid;place-items:center;transition:opacity .16s}
+.photo-iris.shut {opacity:1}
+.photo-iris svg {width:22vh;height:22vh;animation:photo-turn 1.6s ease-in-out infinite alternate}
+@keyframes photo-turn {from {transform:scale(.94) rotate(-6deg)} to {transform:scale(1.06) rotate(6deg)}}
+.photo-desk :is(.photo-tools,.photo-label,.photo-keys,.photo-place) {transition:opacity .35s}
+.photo-desk.flying :is(.photo-tools,.photo-label,.photo-keys) {opacity:.3}
+.clean .photo-desk > :not(.photo-flash,.photo-paper,.photo-iris) {visibility:hidden}

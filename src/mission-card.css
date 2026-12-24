@@ -1,0 +1,23 @@
+/* The doors that open when the medal hangs. The celebration goes on behind them. */
+:is([data-screen="field-finish"]):has(.win-card) #ui {background:linear-gradient(0deg,#030d1ad9,#030d1a66 24%,#030d1a00 46%);backdrop-filter:none}
+#ui .win-card {--u:min(1vw,1.78vh);position:absolute;inset:0;margin:0;padding:0;max-width:none;width:auto;height:auto;background:none;border:0;box-shadow:none;transform:none;display:block;overflow:hidden}
+#ui .win-card::before,#ui .win-card::after {content:none}
+.win-card header {position:absolute;left:36vw;top:calc(3*var(--u));max-width:60vw;transform-origin:0 0;animation:win-title .5s cubic-bezier(.2,1.5,.4,1) both}
+#ui .win-card h2 {margin:0;font:italic 900 calc(5.4*var(--u))/.95 var(--display);color:#fff;text-shadow:0 .05em 0 #0b1c30,0 .12em .4em #000b;text-transform:uppercase;text-wrap:balance}
+#ui .win-card .menu {position:absolute;right:calc(3.4*var(--u));bottom:calc(3.4*var(--u));left:auto;top:auto;display:flex;flex-direction:row;align-items:stretch;gap:calc(1.1*var(--u));width:auto;margin:0;padding:0;background:none}
+#ui .win-card .menu .action {margin:0;min-height:0;transition:scale .18s cubic-bezier(.2,1.6,.4,1),background .15s;animation:win-door .46s cubic-bezier(.2,1.45,.4,1) backwards}
+#ui .win-card .win-next {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:calc(1.5*var(--u));height:calc(11*var(--u));min-width:calc(30*var(--u));max-width:calc(44*var(--u));padding:0 calc(2.2*var(--u)) 0 calc(1.2*var(--u));background:linear-gradient(100deg,#ffd23c,#ff9d1c);color:#0b1c30;border:0;border-radius:calc(1*var(--u));box-shadow:0 calc(.7*var(--u)) 0 #a8570a,0 calc(1.4*var(--u)) calc(3*var(--u)) #0009;text-align:left}
+#ui .win-card .win-next b {display:grid;gap:.12em;font:italic 900 calc(2.8*var(--u))/1 var(--display);text-wrap:balance}
+#ui .win-card .win-next small {font:700 calc(1.45*var(--u))/1 var(--body);font-style:normal;letter-spacing:.02em;opacity:.82}
+#ui .win-card .win-art {width:calc(8.8*var(--u));height:calc(8.8*var(--u));display:grid;place-items:center;border-radius:calc(.8*var(--u));background:radial-gradient(circle at 50% 38%,#fff,#bfe6f5 70%);overflow:hidden;animation:win-sway 2.2s ease-in-out infinite alternate}
+#ui .win-card .win-art svg {width:88%;height:88%}
+#ui .win-card .win-next i svg {width:calc(4.4*var(--u));height:calc(4.4*var(--u));stroke-width:3.4;animation:win-go .55s cubic-bezier(.4,0,.4,1) infinite alternate}
+#ui .win-card .win-small {display:grid;place-items:center;width:calc(8.4*var(--u));height:calc(8.4*var(--u));align-self:flex-end;padding:0;color:#fff;background:#0b2742e8;border:0;border-radius:calc(1*var(--u));box-shadow:0 calc(.5*var(--u)) 0 #04101f}
+#ui .win-card .win-small svg {width:calc(3.8*var(--u));height:calc(3.8*var(--u));stroke-width:2.6}
+#ui .win-card .action:is(:focus,:hover) {scale:1.06;outline:calc(.42*var(--u)) solid #fff;outline-offset:calc(.3*var(--u))}
+#ui .win-card .win-small:is(:focus,:hover) {background:#ffd23c;color:#0b1c30}
+#ui .win-card .action:nth-child(2) {animation-delay:.07s} #ui .win-card .action:nth-child(3) {animation-delay:.13s} #ui .win-card .action:nth-child(4) {animation-delay:.19s}
+@keyframes win-title{from{opacity:0;scale:1.7;rotate:-4deg}}
+@keyframes win-door{from{opacity:0;translate:0 14vh}}
+@keyframes win-sway{from{rotate:-3deg;scale:1}to{rotate:3deg;scale:1.05}}
+@keyframes win-go{to{translate:.6vw 0}}

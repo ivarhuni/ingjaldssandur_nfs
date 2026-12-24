@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Group, InstancedBufferGeometry, Mesh, PerspectiveCamera, ShaderMaterial } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { fieldSpray } from '../src/field-spray'
-import { activateGraphics, tiers } from '../src/graphics'
+import { activateGraphics, tiers, type Tier } from '../src/graphics'
 import { Race } from '../src/race'
 import { makeRain } from '../src/rain'
 import { makeSpray } from '../src/spray'
@@ -34,6 +34,10 @@ test('rain retains one draw and the same reduced-motion shower at every particle
   }
 })
 
+// A race keeps its wheel pools below High shading, where dust is air and every
+// stone is a real one (air-field.ts, grains.ts). The particle setting is its own.
+const detail = (particles: Tier, field: boolean) =>
+  activateGraphics(field ? { quality: particles } : { quality: 'low', graphics: { particles } })
 function drive(light: 'day' | 'rain', field: boolean, motion = true) {
   const race = new Race(track, car, makeTune(car), false, 'club', 1)
   race.countdown = 0
@@ -73,8 +77,8 @@ function drive(light: 'day' | 'rain', field: boolean, motion = true) {
 for (const light of ['day', 'rain'] as const) {
   for (const field of [false, true]) {
     test(`${field ? 'field' : 'race'} · ${light} adds finer particles in one fixed pool with unchanged haze`, () => {
-      const results = tiers.map(quality => {
-        activateGraphics({ quality })
+      const results = tiers.map(particles => {
+        detail(particles, field)
         return drive(light, field)
       })
       const base = results[0]
@@ -90,7 +94,7 @@ for (const light of ['day', 'rain'] as const) {
   }
   test(`reduced-motion ${light} race holds the original rate on High`, () => {
     const low = drive(light, false, false)
-    activateGraphics({ quality: 'high' })
+    detail('high', false)
     const high = drive(light, false, false)
     assert.equal(high.count, low.count)
     assert.equal(high.width, low.width)

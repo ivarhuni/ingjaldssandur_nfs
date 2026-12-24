@@ -10,28 +10,26 @@ import { racingTracks, tracks } from '../src/tracks'
 
 function scene(track=racingTracks[0],car=cars[0]){
   const race=new Race(track,car,makeTune(car),false,'rookie',1,true)
-  const camera=new T.PerspectiveCamera(59,16/9,.11,6500)
-  const art=new FlightPrizeArt(track,camera)
-  const [pins,trails]=art.root.children
-  assert.ok(pins instanceof T.InstancedMesh && trails instanceof T.Mesh)
+  const art=new FlightPrizeArt(track)
+  const [pins]=art.root.children
+  assert.ok(pins instanceof T.InstancedMesh)
   const marks=flightPrizes(track)
   race.player.speed=32
   race.player.lateral=0
   race.player.distance=marks[0].distance-40
-  return {race,art,pins,trails,marks,camera}
+  return {race,art,pins,marks}
 }
 
 test('eleven distinct three-dimensional pins sit on the actual flight arc, clear of the road',()=>{
   const designs=new Set<string>()
   for(const track of racingTracks){
-    const {race,art,pins,trails,marks}=scene(track)
+    const {race,art,pins,marks}=scene(track)
     assert.equal(art.update(race,false),0)
     assert.ok(art.root.visible)
     assert.equal(pins.count,5)
-    assert.equal(trails.visible,false)
-    const {position,color}=pins.geometry.attributes
-    assert.ok(position.count<1200 && position.count===color.count)
-    assert.ok(position.array.every(Number.isFinite) && color.array.every(Number.isFinite))
+    const {position,paint}=pins.geometry.attributes
+    assert.ok(position.count<15000 && position.count===paint.count)
+    assert.ok(position.array.every(Number.isFinite) && paint.array.every(Number.isFinite))
     pins.geometry.computeBoundingBox()
     const box=pins.geometry.boundingBox!
     assert.ok(box.max.z-box.min.z>.3)
@@ -55,10 +53,9 @@ test('eleven distinct three-dimensional pins sit on the actual flight arc, clear
     assert.deepEqual(pins.instanceMatrix.array,before)
     art.update(race,true)
     assert.notDeepEqual(pins.instanceMatrix.array,before)
-    assert.ok(trails.visible)
   }
   assert.equal(designs.size,11)
-  assert.equal(new FlightPrizeArt(tracks[0],new T.PerspectiveCamera()).root.children.length,0)
+  assert.equal(new FlightPrizeArt(tracks[0]).root.children.length,0)
 })
 
 test('only a qualifying takeoff pulls an outside pin towards the car, without popping at the lip',()=>{
@@ -102,110 +99,25 @@ test('a collected pin meets an offset car with or without idle animation',()=>{
   }
 })
 
-test('a three-pin fan and a larger five-pin finale follow the car, freeze on pause and vanish on retry',()=>{
-  for(const centre of [true,false]){
-    const {race,art,pins,trails,marks}=scene()
-    const {player}=race
+test('a pin that is taken is gone, and nothing glitters round the car or stays in front of the lens',()=>{
+  for(const centre of [true,false])for(const motion of [true,false]){
+    const {race,art,pins,marks}=scene(), {player}=race
     player.lateral=centre?0:marks[0].lateral
-    const sizes:number[]=[]
+    let taken=0
     for(;player.distance<=marks[4].distance+1;player.distance++,race.time+=1/player.speed){
-      if(!art.update(race,true))continue
-      assert.ok(trails.visible)
-      const {position}=trails.geometry.attributes
-      const n=trails.geometry.drawRange.count
-      assert.ok(n<=position.count)
-      const frozen=position.array.slice(0,n*3)
-      assert.ok(frozen.every(Number.isFinite))
-      assert.equal(art.update(race,true),0)
-      assert.deepEqual(position.array.slice(0,n*3),frozen)
-      sizes.push(n)
+      taken+=art.update(race,motion)
+      const at=player.distance
+      assert.ok(pins.count<=marks.filter((mark,i)=>mark.distance>at && !(art.chain.mask & 1<<i)).length)
     }
-    assert.equal(sizes.length,centre?3:5)
-    assert.ok(sizes[2]>sizes[0])
-    if(!centre)assert.ok(sizes[4]>sizes[2])
-    assert.equal(pins.count,centre?3:5)
-    assert.equal(art.showingTally,true)
-    race.time+=1
-    art.update(race,true)
-    assert.equal(trails.visible,false)
+    assert.equal(taken,centre?3:5)
+    assert.ok(!pins.visible)
+    assert.equal(art.root.children.length,1)
     art.reset()
     assert.equal(art.chain.count,0)
     assert.equal(art.root.visible,false)
-    const version=pins.instanceMatrix.version
-    player.distance=0
-    art.update(race,true)
-    assert.equal(pins.instanceMatrix.version,version)
     player.distance=marks[0].distance-40
-    art.update(race,false)
+    art.update(race,motion)
     assert.equal(pins.count,5)
-    assert.equal(trails.visible,false)
   }
 })
 
-test('reduced motion keeps a still award in chase and bumper views, with no idle animation',()=>{
-  for(const bumper of [false,true]){
-    const {race,art,pins,trails,marks}=scene(racingTracks[0],cars.find(c=>c.id==='massey')!)
-    race.player.lateral=marks[0].lateral
-    for(;race.player.distance<=marks[4].distance+1;race.player.distance++,race.time+=1/32){
-      art.update(race,false,bumper)
-      assert.ok(pins.count<=pins.instanceMatrix.count)
-    }
-    art.update(race,false,bumper)
-    assert.equal(art.chain.count,5)
-    assert.equal(pins.count,5)
-    assert.ok(trails.visible)
-    const before=pins.instanceMatrix.array.slice(),stars=trails.geometry.attributes.position.array.slice()
-    race.time+=.2
-    art.update(race,false,bumper)
-    assert.deepEqual(pins.instanceMatrix.array,before)
-    assert.deepEqual(trails.geometry.attributes.position.array,stars)
-    race.time+=1
-    art.update(race,false,bumper)
-    assert.ok(!pins.visible && !trails.visible)
-  }
-})
-
-test('the last station counts only earned pins in a short arc clear of the turn cue',()=>{
-  const matrix=new T.Matrix4(),point=new T.Vector3()
-  for(const track of racingTracks)for(const expected of [0,3,5]){
-    const {race,art,pins,camera,marks}=scene(track)
-    const player=race.player
-    player.lateral=expected===5?marks[0].lateral:expected===3?0:track.width
-    const last=marks[4].distance
-    for(;player.distance<last;player.distance+=2,race.time+=2/32){
-      art.update(race,true)
-      assert.equal(art.showingTally,false)
-    }
-    art.update(race,true)
-    race.time+=.25
-    for(const aspect of [1.6,16/9,21/9]){
-      camera.aspect=aspect
-      camera.fov=aspect===1.6?59:68
-      camera.position.set(-300,48,-1240)
-      camera.rotation.set(-.3,.84,.11)
-      camera.updateProjectionMatrix()
-      camera.updateMatrixWorld()
-      assert.equal(art.update(race,true),0)
-      assert.equal(art.showingTally,expected>0)
-      assert.equal(pins.count,expected)
-      let previous=-1
-      for(let i=0;i<pins.count;i++){
-        pins.getMatrixAt(i,matrix)
-        point.setFromMatrixPosition(matrix).project(camera)
-        assert.ok(point.y>.54 && point.y<.69 && Math.abs(point.x)<.14)
-        assert.ok(point.x>previous && Math.abs(point.z)<1)
-        previous=point.x
-      }
-    }
-    race.time+=.7
-    art.update(race,true)
-    assert.ok(!art.showingTally && !pins.visible)
-    player.distance=last-1
-    art.update(race,true)
-    player.distance=last+1
-    assert.equal(art.update(race,true),0)
-    assert.equal(art.showingTally,false)
-    art.reset()
-    assert.equal(art.showingTally,false)
-  }
-})

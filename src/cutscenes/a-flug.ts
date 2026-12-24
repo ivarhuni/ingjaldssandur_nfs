@@ -35,7 +35,7 @@ export const aFlug:Cutscene={
     {t0:15.3,dur:2.4,cam:{...yard,from:[-1.12,1.95,7.4],aim:[1.82,1.33,-2]},
       badges:[{t:15.3,who:'gummi',tool:'heli'},{t:16.1,who:'logi',tool:'torch'},{t:16.9,who:'aron',tool:'drone'}],
       acts:[{who:'arelia',at:'brekka.radio',do:'speak',t:15.34,dur:4.12},{who:'aron',at:'brekka.aron',do:'point',t:16.9,dur:1.3}],
-      lines:[{t:15.6,cue:'s06-open-4',who:'arelia',via:'radio',hold:3.9,is:'Sandur, Sandur, Brekka kallar! Við leitum að sporum!',en:'Sandur, Sandur, Brekka calling! We are looking for tracks!'}],
+      lines:[{t:15.6,cue:'s06-open-4',who:'arelia',via:'radio',hold:3.9,is:'Sandur, Sandur, Brekka kallar. Við leitum að sporum!',en:'Sandur, Sandur, Brekka calling! We are looking for tracks!'}],
       cues:[{at:15.38,cue:'key',gain:.41}]},
     {t0:17.7,dur:1.8,cam:{kind:'two',on:'brekka.radio',from:[1.08,2.42,4.72],aim:[-.22,1.83,.22],fov:24,move:'hold'}},
     {t0:19.5,dur:1.5,cam:{kind:'insert',on:'brekka.hooks',from:[-.12,1.55,1.48],aim:[0,1.5,0],fov:30,move:'hold'},

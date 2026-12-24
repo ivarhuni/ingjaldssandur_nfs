@@ -1,153 +1,109 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Mesh, MeshLambertMaterial, MultiplyBlending, ShaderMaterial, Vector3 } from 'three'
+import { Mesh, Vector3, type BufferGeometry, type Object3D, type TypedArray } from 'three'
 import { makeForkArt } from '../src/race-fork-art'
 import { forkApproach, forkMedian } from '../src/race-forks'
-import { raceStunts } from '../src/race-stunts'
+import { raceStunts, type ForkSection } from '../src/race-stunts'
 import { road624 } from '../src/road-624'
 import { racingTracks, tracks } from '../src/tracks'
+import type { Track } from '../src/types'
+import { buildIsland } from '../src/yard-fork'
+import { ledLayer } from '../src/yard-kit'
 
-test('both fork signs and reflectors clear the driving lines through all graded curves',()=>{
+const meshes=(root:Object3D)=>{
+  const list:Mesh<BufferGeometry>[]=[]
+  root.traverse(o=>{if(o instanceof Mesh)list.push(o)})
+  return list
+}
+// The boards of lights in a mesh: where each corner is, its colour and its picture.
+function boards({attributes:{position,skin,tint}}:BufferGeometry) {
+  const list:{at:Vector3,warm:boolean,cool:boolean,kind:number}[]=[]
+  for(let i=0;i<position.count;i++)if(skin.getX(i)===ledLayer){
+    const [r,,b]=[tint.getX(i),tint.getY(i),tint.getZ(i)]
+    list.push({at:new Vector3(position.getX(i),position.getY(i),position.getZ(i)),warm:r>b+.3,cool:b>r+.3,kind:skin.getW(i)})
+  }
+  return list
+}
+const finite=(g:BufferGeometry)=>Object.values(g.attributes).every(a=>(a.array as TypedArray).every(Number.isFinite))
+
+function insideTheWall(track:Track,fork:ForkSection,geometry:BufferGeometry) {
+  // Nearest road section in plan. Invert one metre of arc with its own
+  // tangent to test the taper without averaging a bend.
+  const from=fork.start+forkApproach,to=fork.end-forkApproach,point=new Vector3(),{position:pos}=geometry.attributes
+  const samples=Array.from({length:Math.ceil(to-from)+1},(_,i)=>track.at(from+i))
+  let k=0
+  for(let i=0;i<pos.count;i++){
+    point.set(pos.getX(i),pos.getY(i),pos.getZ(i))
+    const away=(j:number)=>samples[j]?(samples[j].position.x-point.x)**2+(samples[j].position.z-point.z)**2:Infinity
+    while(away(k+1)<away(k))k++
+    while(away(k-1)<away(k))k--
+    const {position:v,forward:f,right:r}=samples[k]
+    point.sub(v)
+    const d=from+k+(point.x*f.x+point.z*f.z)/(1-f.y*f.y)
+    assert(Math.abs(point.dot(r))<=forkMedian(fork,d)+.02,track.id+' '+(d-from).toFixed(1)+' '+point.dot(r))
+    assert(point.y<1.35,track.id)
+  }
+}
+
+test('the gantry, the boards on the verge and the wall all clear the driving lines through every graded curve',()=>{
   for(const track of racingTracks){
-    const {forks}=raceStunts(track)
-    const root=makeForkArt(track)
-    assert.equal(root.children.length,forks.length*2,track.id)
-    const textures=new Set()
+    const {forks,...others}=raceStunts(track),solids=meshes(makeForkArt(track))
+    assert.equal(solids.length,forks.length*2,track.id)
+    const pitch=track.length/Math.ceil(track.length/4),period=track.id==='airport'?5:10
     for(const [j,fork] of forks.entries()){
-      const solid=root.children[2*j],surface=root.children[2*j+1]
-      assert(solid instanceof Mesh && solid.material instanceof MeshLambertMaterial)
-      assert(surface instanceof Mesh && surface.material instanceof ShaderMaterial)
-      assert(solid.geometry.index.count/3<9500)
-      assert.equal(surface.material.depthWrite,false)
-      assert.equal(surface.material.blending,MultiplyBlending)
-      assert.equal(surface.material.premultipliedAlpha,true)
-      assert(surface.renderOrder < -1,'wheel paths must be under the boost pads')
-      assert.equal(surface.material.uniforms.gravel.value,+(track.id!=='airport'))
-      textures.add(surface.material.uniforms.aggregate.value)
-      const {position:pos,silk}=solid.geometry.attributes
-      assert(pos.array.every(Number.isFinite))
-      assert(silk.array.every(Number.isFinite))
-      const gate=track.at(fork.start+3)
-      const point=new Vector3()
-      let speed=false,prize=false,earlySpeed=false,earlyPrize=false
-      const pitch=track.length/Math.ceil(track.length/4)
-      const approach=Array.from({length:Math.ceil(30/pitch)},(_,i)=>{
+      const [{geometry:gantry},{geometry:wall}]=solids.slice(2*j,2*j+2)
+      assert(finite(gantry) && finite(wall))
+      const {position:pos}=gantry.attributes,gate=track.at(fork.start+3),point=new Vector3()
+      const last=Math.max(...[...others.jumps,...others.fords,...others.loops].map(s=>s.end<=fork.start?s.end:s.end-track.length))
+      const sites=Array.from({length:Math.ceil(30/pitch)},(_,i)=>{
         const post=Math.ceil((fork.start-30)/pitch)+i,d=(post+.5)*pitch
         return {...track.at(d),d,post}
       })
-      const posts=new Set<number>(), glints=new Set<string>()
-      const stunts=raceStunts(track)
-      const prior=[...stunts.jumps,...stunts.fords,...stunts.loops]
-        .map(s=>s.end<=fork.start?s.end:s.end-track.length)
-      const last=Math.max(...prior)
-      const lights=[32,24,16,8].map(offset=>track.at(fork.start-offset))
-      const from=fork.start+forkApproach,to=fork.end-forkApproach
-      const samples=Array.from({length:Math.ceil(to-from)+1},(_,i)=>track.at(from+i))
+      const studs=[32,24,16,8].map(offset=>track.at(fork.start-offset)),glints=new Set<string>(),posts=new Set<number>()
       for(let i=0;i<pos.count;i++){
-        point.fromBufferAttribute(pos,i).sub(gate.position)
-        if(Math.abs(point.dot(gate.forward))<4) {
-          const x=point.dot(gate.right)
-          if(Math.abs(x)<track.width/2+1.2)assert(point.y>6,track.id)
-          if(point.y>7 && Math.abs(x)<7 && Math.abs(x)>2){
-            if(silk.getX(i)>.46 && silk.getZ(i)<.16) {
-              assert(x*fork.fastSide<0,track.id)
-              prize=true
-            }
-            if(silk.getX(i)<.22 && silk.getZ(i)>.5) {
-              assert(x*fork.fastSide>0,track.id)
-              speed=true
-            }
-          }
+        const p=new Vector3(pos.getX(i),pos.getY(i),pos.getZ(i)),along=point.copy(p).sub(gate.position).dot(gate.forward)
+        if(Math.abs(along)<5){
+          if(Math.abs(point.dot(gate.right))<track.width/2+1.2)assert(point.y>6,track.id+' '+point.y)
           continue
         }
-        if(point.dot(gate.forward)<-4){
-          // All parts of both repeaters must be off the shoulder, even
-          // at the inside of a bend. Compare with the closest post site.
-          point.fromBufferAttribute(pos,i)
-          const lamp=lights.findIndex(site=>point.distanceToSquared(site.position)<5.5**2)
-          if(lamp>=0){
-            const site=lights[lamp]
-            point.sub(site.position)
-            const x=point.dot(site.right)
-            assert(Math.abs(Math.abs(x)-4.8)<.48 && Math.abs(point.dot(site.forward))<.15,track.id)
-            assert(Math.abs(point.y)<.105,track.id)
-            assert(x*fork.fastSide>0?silk.getZ(i)>.85:silk.getX(i)>.85,track.id)
-            glints.add(lamp+'/'+Math.sign(x))
-            continue
-          }
-          let nearest=approach[0]
-          for(const site of approach)if(point.distanceToSquared(site.position)<
-            point.distanceToSquared(nearest.position))nearest=site
-          point.sub(nearest.position)
-          const x=point.dot(nearest.right)
-          assert(Math.abs(x)>track.width/2+1.2 && point.y<3.4,track.id)
-          assert(Math.abs(point.dot(nearest.forward))<.85,track.id)
-          assert(nearest.d>=last+8 && nearest.d>=fork.start-30 && nearest.d<=fork.start-11,track.id)
-          const period=track.id==='airport'?5:10
-          assert(nearest.post%period!==0 && (nearest.post+1)%period!==0,track.id)
-          posts.add(nearest.post)
-          if(silk.getX(i)>.46 && silk.getZ(i)<.16){
-            assert(x*fork.fastSide<0,track.id)
-            earlyPrize=true
-          }
-          if(silk.getX(i)<.22 && silk.getZ(i)>.5){
-            assert(x*fork.fastSide>0,track.id)
-            earlySpeed=true
-          }
+        assert(along<-5)
+        const stud=studs.findIndex(s=>point.copy(p).sub(s.position).lengthSq()<5.5**2)
+        if(stud>=0){
+          const x=point.dot(studs[stud].right)
+          assert(Math.abs(Math.abs(x)-4.8)<.48 && Math.abs(point.dot(studs[stud].forward))<.15 && Math.abs(point.y)<.105,track.id)
+          glints.add(stud+'/'+Math.sign(x))
           continue
         }
-        // Nearest road section in plan. Invert one metre of arc with
-        // its own tangent to test the taper without averaging a bend.
-        point.fromBufferAttribute(pos,i)
-        let best=Infinity,at=0
-        for(let k=0;k<samples.length;k++){
-          const {position:v}=samples[k]
-          const distance=(v.x-point.x)**2+(v.z-point.z)**2
-          if(distance<best){best=distance;at=k}
-        }
-        const {position:v,forward:f,right:r}=samples[at]
-        point.sub(v)
-        const d=from+at+(point.x*f.x+point.z*f.z)/(1-f.y*f.y)
-        assert(Math.abs(point.dot(r))<=forkMedian(fork,d)+.012,track.id)
-        assert(point.y<1.35,track.id)
+        const site=sites.reduce((a,b)=>p.distanceToSquared(b.position)<p.distanceToSquared(a.position)?b:a),x=point.copy(p).sub(site.position).dot(site.right)
+        assert(Math.abs(x)>track.width/2+1.2 && point.y<3.4,track.id)
+        assert(Math.abs(point.dot(site.forward))<.85,track.id)
+        assert(site.d>=last+8 && site.d>=fork.start-30 && site.d<=fork.start-11,track.id)
+        assert(site.post%period!==0 && (site.post+1)%period!==0,track.id)
+        posts.add(site.post)
       }
-      assert(speed && prize,track.id)
-      assert(earlySpeed && earlyPrize,track.id+' needs both early signals')
-      assert.equal(posts.size,1,track.id)
       assert.equal(glints.size,8,track.id)
-      const {position:road,lane}=surface.geometry.attributes
-      const lead=surface.material.uniforms.lead.value
-      assert(lead>=30 && lane.getY(0)<=-lead)
-      assert(last<=fork.start-lead,track.id)
-      let fullWidth=false
-      for(let i=0;i<road.count;i++){
-        const d=fork.start+lane.getY(i)
-        const {position:v,right:r}=track.at(d)
-        point.fromBufferAttribute(road,i).sub(v)
-        assert(Math.abs(point.y-.013)<.0002,track.id)
-        assert(Math.abs(point.dot(r)*fork.fastSide-lane.getX(i))<.0002,track.id)
-        assert(Math.abs(lane.getZ(i)-forkMedian(fork,d))<.0002,track.id)
-        if(lane.getZ(i)>.84)fullWidth=true
+      assert.equal(posts.size,1,track.id)
+      // Arrows of light over the fast way and on its verge, a star over the prizes.
+      const lit=boards(gantry)
+      assert.equal(lit.length,16)
+      for(const {at,warm,cool,kind} of lit){
+        const fast=at.sub(gate.position).dot(gate.right)*fork.fastSide>0
+        assert.deepEqual([warm,cool,kind],fast?[false,true,1]:[true,false,4],track.id)
       }
-      assert(fullWidth)
+      insideTheWall(track,fork,wall)
     }
-    assert.equal(textures.size,1,'share the disposable aggregate print across the race')
   }
+  const [track]=racingTracks,[fork]=raceStunts(track).forks,close=buildIsland(track,fork,true,61)
+  insideTheWall(track,fork,close.geometry())
+  assert(close.triangles.near<60000 && close.triangles.far<4000,JSON.stringify(close.triangles))
 })
 
-test('timed laps replace the cog with an open line and tourist roads stay undivided',()=>{
+test('timed laps show an arrow straight on instead of the star, and tourist roads stay undivided',()=>{
   for(const track of [...tracks,road624])assert.equal(makeForkArt(track).children.length,0)
-  const track={...racingTracks[0],laps:1}
-  const race=makeForkArt(track),turn=makeForkArt(track,false)
-  assert(turn.children.length>0)
-  assert.equal(turn.children.length,race.children.length)
-  for(let i=0;i<race.children.length;i+=2) {
-    const a=race.children[i] as Mesh,b=turn.children[i] as Mesh
-    assert(b.geometry.index!.count<a.geometry.index!.count,'the toothed sign is only used for random prizes')
-    const c=race.children[i+1] as Mesh,d=turn.children[i+1] as Mesh
-    assert(c.material instanceof ShaderMaterial && d.material instanceof ShaderMaterial)
-    const warm=c.material.uniforms.prize.value,free=d.material.uniforms.prize.value
-    assert(warm.x>warm.z && free.z>free.x,'no amber prize lane on timed laps')
-    assert.deepEqual(c.geometry.attributes.position.array,d.geometry.attributes.position.array)
+  const turn=meshes(makeForkArt({...racingTracks[0],laps:1},false))
+  assert(turn.length>0)
+  for(const {geometry} of turn)for(const {warm,kind} of boards(geometry)){
+    assert(!warm,'no amber prize lane on timed laps')
+    assert([1,5,6].includes(kind))
   }
 })

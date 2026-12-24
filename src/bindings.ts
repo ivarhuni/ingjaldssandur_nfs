@@ -2,6 +2,9 @@ import './bindings.css'
 import { deviceName, keyboardAction, actionLabel as label } from './input'
 import { tr } from './i18n'
 import { EASE_OUT } from './flow'
+import { aronMitts } from './aron-art'
+import { driverPortrait } from './driver-art'
+import { gaze, perform } from './portrait-life'
 import type { Action, Inputs, Profile } from './input'
 
 const analog: Action[] = ['steer','throttle','brake','clutch']
@@ -55,6 +58,7 @@ export function navigateBindings(host: HTMLElement, direction: 'up'|'down'|'left
 
 const telemetry = () => `
   <aside class="io-telemetry" aria-label="${tr('Current driving inputs','Inntak við akstur')}">
+    <span class="io-boy" aria-hidden="true">${driverPortrait('aron')}</span>${aronMitts('io-mitts')}
     <div class="io-mark">${tr('Live input','Prófun')}<span data-source></span></div>
     <div class="io-gauge">
       <svg viewBox="0 0 240 214" aria-hidden="true">
@@ -108,6 +112,9 @@ export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => voi
   const source = screen.querySelector<HTMLElement>('[data-source]')!
   const save = screen.querySelector<HTMLElement>('[data-save]')!
   const wheel = screen.querySelector<SVGGElement>('[data-wheel]')!
+  // Aron tries it with you: he leans as the wheel turns, hops at the throttle and ducks at the brake.
+  const boy = screen.querySelector<HTMLElement>('.io-boy')!, face = boy.querySelector('svg')!
+  let leaning = 0, ducking = 0, onGas = false
   const meters = (['steer','throttle','brake','clutch'] as const).map(action => ({
     action,
     value:screen.querySelector<HTMLElement>('[data-value=' + action + ']')!,
@@ -135,8 +142,8 @@ export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => voi
         <div class="io-mark">${profiles[profile]}</div>
         <h2>${tr('Restore defaults?', 'Endurstilla?')}</h2>
         <p>${tr('This will replace all ' + profiles[profile].toLowerCase() + ' assignments and calibration.',
-          profile === 'keyboard' ? 'Allar lyklabindingar fara aftur í upphafsstillingu.'
-            : 'Öllum tökkum og ásum verður breytt í upphafsstillingu. Kvörðun glatast.')}</p>
+          profile === 'keyboard' ? 'Allar takkastillingar fara aftur í upphafsstillingu.'
+            : 'Allir takkar og ásar fara aftur í upphafsstillingu. Kvörðun glatast.')}</p>
         <div class="io-tools">${button('cancel',tr('Keep settings','Halda stillingum'))}${button('restore',tr('Restore','Endurstilla'))}</div>
       </div>`
     } else if (edit) {
@@ -186,7 +193,7 @@ export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => voi
         : tr('Press a button to connect. Use the left stick or D-pad to navigate.',
           'Ýttu á takka til að tengjast. Notaðu vinstri pinna eða örvatakka í valmyndum.')
       : tr('Assign each wheel, pedal or shifter separately. Start with all controls at rest.',
-        'Stilltu stýrið, hvern pedala og gírstöngina fyrir sig. Byrjaðu með allt í hvíld.')
+        'Stilltu stýrið, hvern pedala og gírstöngina fyrir sig. Slepptu öllu í byrjun.')
     if (shell) {
       // One slab glides under the focused binding (src/flow.ts listens for focus on #ui).
       const grid = panel.querySelector<HTMLElement>('.io-grid')
@@ -305,6 +312,18 @@ export function showBindings(el: HTMLElement, inputs: Inputs, onClose: () => voi
       if (value.textContent !== amount) value.textContent = amount
       if (bar) bar.style.transform = 'scaleX(' + live[action] + ')'
     }
+    if (Math.abs(live.steer - leaning) > .004) {
+      leaning = live.steer
+      boy.style.setProperty('--lean', leaning.toFixed(3))
+      gaze(face, leaning, 0)
+    }
+    if (Math.abs(live.brake - ducking) > .004) {
+      ducking = live.brake
+      boy.style.setProperty('--duck', ducking.toFixed(3))
+    }
+    const gas = live.throttle > .6 && live.brake < .3
+    if (gas && !onGas) perform(face,'aron')
+    onGas = gas
     frame = requestAnimationFrame(update)
   }
 

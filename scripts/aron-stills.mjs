@@ -45,6 +45,7 @@ import {readProfile} from './profile'
 import {road624} from './road-624'
 import {openingSeconds,firstHeroSeconds} from './roadworks-play'
 import {setGrade} from './grade'
+import {sceneToneMapping} from './hdr'
 import {Stage} from './stage'
 import {Story} from './story'
 import {storyBook} from './story-book'
@@ -63,7 +64,7 @@ function studio() {
   const {T,activateGraphics,makeSky,applySkyLighting,makeStoryActors,Multisample,setGrade,tracks}=window.game
   activateGraphics({quality:'high'})
   const renderer=new T.WebGLRenderer({alpha:false,preserveDrawingBuffer:true})
-  renderer.toneMapping=T.NeutralToneMapping
+  renderer.toneMapping=sceneToneMapping
   const resolve=new Multisample(renderer), scene=new T.Scene(), camera=new T.PerspectiveCamera(20,1,.04,6500)
   const place=tracks.find(t=>t.id==='airport'), sky=makeSky(place,'day',false)
   scene.add(sky.root)
@@ -189,7 +190,7 @@ function field() {
   window.chapter=(id,outro)=>{
     const index=storyBook.findIndex(c=>c.id===id)
     start(adventure('year',index),ctx=>{
-      const story=new Story(ctx,storyBook[index],false,()=>'Enter')
+      const story=new Story(ctx,storyBook[index],false)
       if(outro) {
         const goal=story.story.route.at(-1).at(-1)
         story.run.x=goal.x

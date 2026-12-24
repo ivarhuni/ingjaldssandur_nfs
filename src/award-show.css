@@ -1,0 +1,114 @@
+/* The end of a race (src/award-show.ts): what it gave on the left, the whole field on the right, the replay between them. */
+.overlay.awards {left:0;top:0;width:100%;height:100%;transform:none;pointer-events:none}
+.awards :is(button,.menu) {pointer-events:auto}
+:is([data-screen="finish"],[data-screen="field-finish"]):has(.awards) #ui {background:linear-gradient(90deg,#020d1bf2,#041327c7 26%,#030e1c1f 47%,#030e1c1f 55%,#041327a6)}
+.award-lead {
+  position:absolute;left:var(--pad);top:7vh;bottom:7vh;width:min(35vw,70vh);display:flex;flex-direction:column;justify-content:center;gap:1.6vh;
+}
+.award-title {position:relative;display:flex;flex-direction:column;justify-content:center;min-height:25vh}
+.award-title:has(.award-cup) {padding-left:25vh}
+.award-title .award-cup {position:absolute;left:-3.5vh;top:50%;width:30vh;height:30vh;margin-top:-15.6vh}
+.awards h2 {font-size:min(9vh,5.4vw);white-space:nowrap;text-shadow:0 .06em .24em #020a14cc}
+.awards .time {margin:.8vh 0 0;gap:.5em;font-size:min(5vh,3vw);font-variant-numeric:tabular-nums;flex-wrap:wrap;row-gap:0}
+.awards .time b {display:inline-flex;white-space:nowrap;align-items:center;gap:.3em;font-size:max(13px,min(2.5vh,1.5vw));letter-spacing:.03em;color:#ffca47}
+.awards .wind-note {font-size:max(12px,2vh);margin:0}
+.awards .time b svg {flex:none;width:1.15em;height:1.15em}
+.play-results .time {font-size:min(8vh,4.8vw)}
+.play-results .arena-results {margin:1vh 0 0;font-size:max(15px,2.7vh)}
+.award-lead .standings {font-size:max(14px,2.5vh);margin-top:0}
+/* The metal itself. */
+.award-cup {display:block;filter:drop-shadow(0 1.4vh 1.6vh #01060ca6)}
+.award-cup .film {position:absolute;inset:0;background:none;overflow:visible}
+.award-cup .film>video {transition-duration:.05s}
+.award-cup .film:has(video.on)>img {opacity:0}
+/* At the end of a cup it stands free, as tall as the picture allows. */
+.awards[data-final] .award-title:has(.award-cup) {padding-left:0;min-height:0}
+.awards[data-final] .award-cup {position:fixed;left:49vw;top:auto;bottom:3vh;width:66vh;height:66vh;margin:0 0 0 -33vh}
+.awards[data-final]:has(.award-cup)::before {
+  content:"";position:absolute;left:49vw;bottom:-14vh;width:120vh;height:120vh;margin-left:-60vh;
+  background:radial-gradient(closest-side,#ffd98a73,#ffb84a2e 42%,transparent);
+}
+/* For a parent who asks, and for a screen reader; the board says it to everyone else. */
+.awards .retries {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.awards .award-line,.awards.duel-results p {margin:0;font:600 max(14px,min(2.7vh,1.7vw))/1.2 var(--body);color:#e4f0f8}
+
+/* The way through the cup: three courses, and what each gave. */
+.award-legs {display:grid;grid-template-columns:repeat(3,1fr);gap:.7vh;height:10.5vh;list-style:none;margin:0;padding:0 1vh}
+.award-legs li {position:relative;overflow:hidden;transform:skewX(-7deg);background:#0c2439;box-shadow:inset 0 0 0 2px #ffffff2e}
+.award-legs img {position:absolute;inset:-4%;width:108%;height:108%;object-fit:cover;transform:skewX(7deg);z-index:-1;opacity:.5}
+.award-legs li.done img,.award-legs li.now img {opacity:.9}
+.award-legs li.now {box-shadow:inset 0 0 0 max(3px,.5vh) white}
+.award-legs b {
+  position:absolute;right:0;bottom:0;min-width:1.5em;padding:.08em .3em .12em .36em;text-align:center;
+  font:italic 800 min(5vh,3vw)/1 var(--display);background:#04101fe6;color:white
+}
+
+/* The next race, as a picture of itself. */
+.awards .menu {width:100%;min-width:0;margin:0;display:flex;flex-direction:column;gap:.7vh}
+.awards .menu .action {height:6.3vh;min-height:0;font-size:min(3.4vh,2.05vw)}
+.awards .menu .next-card {position:relative;height:17vh;align-items:flex-end;padding:0 1em 1.4vh;font-size:min(4.6vh,2.7vw);overflow:visible}
+.next-card>.film {position:absolute;inset:0;z-index:0;clip-path:polygon(2.6vh 0,100% 0,calc(100% - 2.6vh) 100%,0 100%)}
+.next-card>.film::after {content:"";position:absolute;inset:0;background:linear-gradient(8deg,#04101ff2 12%,#04101f99 40%,transparent 66%)}
+.next-card>span,.next-card>i {position:relative;z-index:1}
+.next-card>span {text-shadow:0 .06em .24em #04101f;line-height:.95}
+.next-card small {display:block;margin-top:.22em;font:600 max(13px,.56em)/1.1 var(--body);text-transform:none;letter-spacing:0;color:#e4f0f8}
+.next-card:focus>.film::before {content:"";position:absolute;inset:0;z-index:2;background:linear-gradient(8deg,var(--focus) 14%,#ce3515b3 34%,transparent 60%)}
+.next-card:focus::after {
+  content:"";position:absolute;inset:0;z-index:1;background:white;pointer-events:none;
+  clip-path:polygon(evenodd,2.6vh 0,100% 0,calc(100% - 2.6vh) 100%,0 100%,2.6vh 0,calc(2.6vh + .5vh) .5vh,.7vh calc(100% - .5vh),calc(100% - 3.1vh) calc(100% - .5vh),calc(100% - .7vh) .5vh,calc(2.6vh + .5vh) .5vh);
+}
+
+/* The board. A row is a slab with its machine on it; the people carry the colour of their pad. */
+.overlay .standings.award-board {
+  --row:min(6.5vh,80vh/var(--rows,12));
+  position:absolute;right:var(--pad);top:50%;width:min(38vw,72vh);margin:0;transform:translateY(-50%);background:none;
+}
+.standings.award-board>div {
+  position:relative;isolation:isolate;height:var(--row);border:0;gap:.5em;padding:0 1.1em 0 0;
+  font:600 max(12px,min(2.7vh,1.62vw))/1 var(--display);color:#eef6fb;letter-spacing:.005em;
+}
+.standings.award-board>div::before {
+  content:"";position:absolute;z-index:-1;inset:.28vh 0;transform:skewX(-9deg);
+  background:linear-gradient(90deg,#04101ff0,#0a2135e6 60%,#0a2135c7);
+}
+/* Everybody else carries the second colour of his machine. */
+.standings.award-board>div[style*="--mark"]::before {border-left:max(4px,.55vh) solid var(--mark)}
+#ui .award-board>div[style*="--mark"] em {color:inherit}
+.standings.award-board>div>b {width:2em;text-align:center;font:italic 800 1.42em/1 var(--display);color:#cfe0ec;font-variant-numeric:tabular-nums}
+.standings.award-board>div:nth-child(1)>b {color:#ffd257}
+.standings.award-board>div:nth-child(2)>b {color:#e3ecf3}
+.standings.award-board>div:nth-child(3)>b {color:#eda46c}
+.standings.award-board .car-shot {flex:none;width:calc(var(--row)*1.72);height:auto;margin:calc(var(--row)*-.16) -.1em 0 -.3em;filter:drop-shadow(0 .3vh .3vh #01060cb3)}
+.standings.award-board>div>span {flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3;text-transform:uppercase}
+.award-board .cup-ace,.award-board .wind-badge {vertical-align:middle}
+#ui .award-board em {display:inline;font:inherit;color:#a9c3d6;margin-right:.3em}
+.standings.award-board strong {margin:0;font:700 1.14em/1 var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.standings.award-board small {font:700 1em/1 var(--display);color:#8fe9b6;font-variant-numeric:tabular-nums}
+.standings.award-board .me {z-index:2;color:white;font-weight:700}
+#ui .award-board .me :is(em,small) {color:inherit}
+#ui .award-board .me em {font-weight:800;font-style:italic}
+.standings.award-board .me::before {background:var(--focus);box-shadow:0 .8vh 2vh #020a14b3,inset 0 0 0 max(2px,.28vh) #ffffffd9}
+.standings.award-board .me[data-player="0"]:has(~.me),.standings.award-board .me~.me[data-player="0"],
+.standings.award-board .me[data-player="1"] {color:var(--navy)}
+.award-board:has([data-player="1"]) .me[data-player="0"]::before {background:var(--ice)}
+.award-board:has([data-player="1"]) .me[data-player="1"]::before {background:#ffca47}
+.standings.award-board .me>b {color:inherit!important}
+.award-board[data-climbing]>div {will-change:transform}
+.award-board[data-climbing] .me {z-index:3}
+
+@media (max-height:480px) {
+  .awards~.replay {display:none}
+}
+@media (orientation:portrait) {
+  .award-lead {left:5vw;right:5vw;width:auto;top:4vh;bottom:auto;gap:1vh}
+  .award-title {min-height:13vh}
+  .award-title:has(.award-cup) {padding-left:15vh}
+  .award-title .award-cup {width:16vh;height:16vh;margin-top:-8vh}
+  .awards[data-final] .award-cup {left:auto;right:2vw;top:2vh;bottom:auto;width:24vh;height:24vh}
+  .awards[data-final]:has(.award-cup)::before {display:none}
+  .awards .menu .next-card {height:10vh;font-size:3vh}
+  .awards .menu .action {height:4.6vh;font-size:2.4vh}
+  .award-legs {height:7vh}
+  .overlay .standings.award-board {--row:min(3.7vh,46vh/var(--rows,12));top:auto;bottom:3vh;right:5vw;width:90vw;transform:none}
+  .standings.award-board>div {font-size:max(12px,2vh)}
+}

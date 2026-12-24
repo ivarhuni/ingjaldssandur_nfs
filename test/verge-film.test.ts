@@ -50,7 +50,8 @@ test('the outside tyre picks up soil first, using metres and the yawed contact p
 
 test('water washes the film faster than road travel, and airborne sections hold the load', () => {
   for (const kind of ['fords','jumps','loops'] as const) {
-    const t = racingTracks.find(t=>raceStunts(t)[kind].length)!
+    // Brekka's ford lies under a leap, so it washes nobody.
+    const t = racingTracks.find(t=>raceStunts(t)[kind].length && (kind!=='fords' || t.id!=='brekka'))!
     const p = raceStunts(t)[kind][0]
     const probe = { car, distance: (p.start+p.end)/2, lateral: 0, yaw: 0, speed: 36,
       sideSpeed: 0, filmLeft: 1, filmRight: .5 }
@@ -80,7 +81,7 @@ test('an open field paints the live view and a finish recording while a new grid
     p.filmLeft=0
     assert.equal(clip.sample(0)!.player.filmLeft,load)
     assert.equal(rig(open(t)).player.filmLeft,0)
-    assert.ok(!('filmLeft' in rig(t).player))
+    assert.ok(!('filmLeft' in rig(withOpenSides(t,false)).player))
   }
 })
 

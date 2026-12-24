@@ -137,7 +137,6 @@ export const courseFeatures = {
   'alfadalur.lift': {track: 'alfadalur', anchors: ['star.pickup', 'star.deliver']},
   'saebol-3.parade': {track: 'saebol-3', anchors: ['parade.meadow', 'parade.view', 'parade.wagon'], links: ['parade.ford']},
   'villingadalur.mobiles': {track: 'villingadalur', anchors: ['terns.mobiles']},
-  'villingadalur.tern': {track: 'villingadalur', anchors: ['tern.start', 'tern.launch', 'tern.finish']},
   'hals.balloons': {track: 'hals', anchors: ['balloons']},
   'hals.kite': {track: 'hals', anchors: ['kite.start', 'kite.end']},
   'airport.formation': {track: 'airport', anchors: ['formation.feathers', 'formation.start', 'formation.end']},

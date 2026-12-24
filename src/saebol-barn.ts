@@ -2,6 +2,7 @@ import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { farmGrain } from './farm-grain'
 import type { FarmKit, Frame } from './farm-kit'
+import { buildingModel, standBarn } from './farm-stand'
 
 const signs = [-1,1]
 const reveal = 0x3e4445
@@ -225,6 +226,7 @@ function range(p: Frame, skin: Sheets, w: number, d: number, h: number, rise: nu
 }
 
 export function saebolBarn(p: Frame, w: number, d: number, h: number) {
+  if (standBarn(p, buildingModel('zinc', w, d), w, d, ...d > w ? [[1, -d / 2 - 2.2, 7, 6.5, .2], [0, d / 2 + 2, 8, 5, .1]] as const : [[-.6, d / 2 + 2.2, 7.5, 6.5, .22]] as const)) return
   let skin = batches.get(p.kit)
   if (!skin) batches.set(p.kit,skin = new Sheets(p))
   p.shade(w+4,d+4)

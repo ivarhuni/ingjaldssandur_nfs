@@ -4,6 +4,25 @@
 
 [Meet the fifteen drivers](racing.md) or choose **Hraðkeppni / Quick race** for a first game on the longer circuits. For two drivers sharing a controller, **Skiptast á / Pass & play** keeps the same setup and gives each player a plate. Use **Stillingar → Tónlistin mín** to turn off individual songs in your own library. The installers stay in `release/` outside Git.
 
+## Public release 1.5.1
+
+[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.5.1) · published 21 December 2026 from private commit `96135d97c2c207be8792195ff48da73bcfcaff89`, public commit `c7dec0c53579257af6d9c5aa9381e886e4650719`.
+
+The Apple silicon build comes as a DMG or ZIP and the Windows x64 build as a setup program or ZIP. The HTML file runs offline. The [website](https://ivarhuni.github.io/ingjaldssandur_nfs/) at `98611c6bc220431224c5fe3be4a032c59932883f` features **Hjólför** and **Heim í hlað** alongside seven earlier films.
+
+| File | SHA-256 |
+| --- | --- |
+| `need-for-sandur-1.5.1-darwin-arm64.dmg` | `66da0cb2dd4f1c236fe08a51538493aab9cf1d802d56d425bf1e12016f3887d9` |
+| `need-for-sandur-1.5.1-darwin-arm64.zip` | `87ee7076c2e4b2aa9796718e1eaaf82720dc63925c49650ba5fe1509c3a4f6df` |
+| `need-for-sandur-1.5.1-win32-x64-setup.exe` | `b9fca762b2986490312a9e7eb3aaee58e7467037fe9afdc0175310d0eb7098c3` |
+| `need-for-sandur-1.5.1-win32-x64.zip` | `818902622e712c63b9834a4df232c26cb59605016869cbe12660b2dbe6d0016b` |
+| `need-for-sandur-1.5.1.html` | `8fd92e7219c47aa120599a84e6719ff104c4659da55f745d8678ed7117b9e389` |
+| `heim-i-hlad.mp4` | `3b334ac35c9192db5d004e35f14ccb8aa76566a5c0bd3ef5677f0d0970d861a9` |
+| `hjolfor.mp4` | `bab68b3e78a93e5867fa72af44d893323c9b667f382f4fe1ba3961eb6845c9e9` |
+| `SHA256SUMS` | `a06cd160732f918e2e3adeb7228a7080fd2835bb8445325e4331debd4115537e` |
+
+The publisher downloaded all eight files anonymously and matched their sizes and hashes. The Mac ran the packaged game and the offline HTML checks. Windows verification covered the installers and archives on macOS. Play on a Windows PC and physical controller testing remain open.
+
 ## Public release 1.5.0
 
 [Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.5.0) · published 21 December 2026 from private commit `4b156d6edb82d9a1f9071cbe5bc383f9a2c835ff`, public commit `5cc5dc855132363a27d0d872b7eb6b570293e990`.

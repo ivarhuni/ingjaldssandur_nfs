@@ -26,7 +26,7 @@ test('a fresh flick in either direction starts the race once, even without anima
     game.update(dt,{...idle,steer})
     assert.equal(game.won,true)
     for(let i=0;i<60;i++)game.update(dt,tap)
-    assert.deepEqual(notes,[392,493.88,587.33,783.99])
+    assert.deepEqual(notes,[493.88,493.88,493.88,783.99])
   }
 })
 
@@ -103,12 +103,12 @@ test('two players can light the lamps and wave with the arrow key despite a carr
   key('KeyW')
   key('ArrowLeft')
   frame(false)
-  for(let i=0;i<180;i++)frame()
-  assert.equal(game.play.score,0)
+  for(let i=0;i*dt<.9;i++)frame()
+  assert.equal(game.play.score,0,'a carried pedal waits a second')
   for(let i=0;i<3;i++) {
     key('KeyV');frame();key('KeyV',false);frame()
   }
-  for(let i=0;i<180;i++)frame()
+  for(let i=0;i*dt<.3;i++)frame()
   assert.equal(game.play.score,3)
   key('ArrowLeft',false)
   key('ArrowRight')

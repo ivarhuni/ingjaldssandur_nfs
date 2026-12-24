@@ -3,9 +3,10 @@ import { activeGraphics } from './graphics'
 import type { ValleySky } from './galvanized'
 import { trimCourseDraw } from './course-culling'
 import { gridHeader, gridReflections, gridUniforms } from './grid-reflections'
-import { dippedBeams, gravelLightSpill, roadLightUniforms, roadLightReflections, type RoadLights } from './road-reflections'
+import { moonlitGravel, gravelLightSpill, roadLightUniforms, roadLightReflections, type RoadLights } from './road-reflections'
+import { nightShare } from './lamp-light'
 import type { Racer, Track } from './types'
-import { localGridSize } from './race'
+import { localGridSize } from './grid-size'
 import { gravelSteps, gravelTexture, packedStone, siltPrint } from './road-gravel'
 import { drain, type Steps } from './steps'
 import { aggregateDetail, gravelSunlight } from './road-aggregate'
@@ -18,6 +19,8 @@ import { skyDirection, type SkyLight } from './sky'
 
 import { onGravel } from './road-kind'
 export { onGravel } from './road-kind'
+import { gravelRoad } from './ground/road'
+import { hasMaterial } from './material-library'
 
 // The ribbon, tyre imprints and airborne grit share these height samples.
 export function roadStations(track: Track) {
@@ -612,6 +615,10 @@ const raindrops = /* glsl */ `
     float crest = ring * (1. - smoothstep(.03,1.48,abs(ring)));
     crest *= smoothstep(0.,.12,life) * (1. - smoothstep(.26,.97,life));
     float wind = sin(dot(wetPoint, vec2(21.7,9.21)) + 4.2 * rainTime + 3.8 * chip.a);
+    #ifdef USE_FOG
+      // No drops, no rings: the shower may have passed (aerial-fog.ts).
+      crest *= aerialVeil.y;
+    #endif
     slosh = rainDetail * shine * (.115 * wind + 1.89 * crest * spot / max(.013,r));
     ripple += slosh;
   }
@@ -655,6 +662,12 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
                       rain?: THREE.Uniform<number>, lampAge?: THREE.Uniform<number>, sky?: ValleySky) {
   const gravel = onGravel(track)
   const detail = gravel ? activeGraphics().shader : 'low'
+  if (gravel && detail === 'high' && hasMaterial('gravel-loose') && hasMaterial('gravel-hard') && !isDescent(track)) {
+    // PROTOTYPE of the ground lane: one bed of stones, with the chalk of the old shader on top.
+    return gravelRoad(track, light, { gridSlots, countdown, lights, rain, lampAge, lampGlow: lampStrength[light],
+      gateSpan: gateHalfSpan(track), aggregate: aggregate(true), sky,
+      chalk: pavement.slice(pavement.indexOf('  #ifndef UNSEALED\n    float border')) })
+  }
   const material = new THREE.MeshStandardMaterial({ map: aggregate(detail === 'high'), roughness: 0.56 })
   const finish = detail === 'low' ? '' : minerals + (detail === 'high' ? stoneRelief + aggregateDetail : '')
   const sun = detail === 'high' && !rain && (light === 'day' || light === 'sunset') ? light : undefined
@@ -665,12 +678,12 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
   const chips = gravel ? gravelTexture(material.map!.anisotropy) : undefined
   // The tour releases maps even when it retains compiled programs.
   if (chips) material.map!.addEventListener('dispose', () => chips.dispose())
-  const runway = track.id === 'airport'
+  const runway = track.id === 'airport', share = nightShare[light]
   const strip = runway && activeGraphics().shader === 'high'
   const descent = isDescent(track)
   const surface = descent ? 'descent-gravel' : runway ? 'runway-pavement' : 'valley-gravel'
   material.customProgramCacheKey = () => surface + (strip ? '-strip' : '') + (lights ? '-lights' : '') + (rain ? '-rain' : '')
-    + (detail === 'low' ? '' : '-' + detail) + (mirror ? '-sky' : '') + (sun ? '-' + sun : '')
+    + (detail === 'low' ? '' : '-' + detail) + (mirror ? '-sky' : '') + (sun ? '-' + sun : '') + (share ? '-night' : '')
   material.onBeforeCompile = (shader) => {
     if (detail === 'high') shader.uniforms.gravelKey = { value: skyDirection(track,light) }
     if (strip && !rain) shader.uniforms.runwaySunset = { value: light === 'sunset' }
@@ -747,6 +760,11 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
           // terrain. The lip follows the scatter, never the tyre paths.
           if (edge > .69) {
             float rim = smoothstep(1.02,1.61,edge + .46 * (grit.a - .5) + .29 * (shards.a - .34));
+            // Its colour has the light of this sky in it already.
+            vec3 lipLight = vec3(${share ? ((share[0] + share[1]) / 2).toFixed(3) : '1.'});
+            #if NUM_SPOT_LIGHTS == 2
+              lipLight += lampWash * 1.27;
+            #endif
             vec3 tint = packedStone * mix(vec3(.79,.724,.701), vec3(.88,.84,.732), turfZone);
             float gritLight = .84 + .94 * (grain - .5) + .38 * (grit.r - .5)
               + 1.24 * (shards.b - .477) + .34 * (crumbs.b - .477);
@@ -764,9 +782,9 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
                 // display-space shoulder is converted into linear colour.
                 shelf *= 1. - vec3(.376,.33,.226) * ploughShade;
               #endif
-              gl_FragColor.rgb = mix(gl_FragColor.rgb,sRGBTransferEOTF(vec4(shelf,1.)).rgb,slush);
+              gl_FragColor.rgb = mix(gl_FragColor.rgb,sRGBTransferEOTF(vec4(shelf,1.)).rgb * lipLight,slush);
             #else
-              gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferEOTF(vec4(lip,1.)).rgb, rim * .83);
+              gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferEOTF(vec4(lip,1.)).rgb * lipLight, rim * .83);
             #endif
           }
         #endif
@@ -832,13 +850,18 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
           #ifdef RAIN
             vec3 diffuseGain = vec3(1.11,.82,.49);
           #else
-            vec3 diffuseGain = vec3(2.19,2.01,2.09);
+            vec3 diffuseGain = vec3(.55,.51,.52);
           #endif
           reflectedLight.indirectDiffuse *= 1. + diffuseGain * exposedBed;
           reflectedLight.directDiffuse *= 1. + .68 * diffuseGain * exposedBed;
         #endif
-        ${lights && detail === 'high' && light !== 'day' ? dippedBeams : ''}
-        ${lights ? gravel && !rain ? gravelLightSpill : roadLightReflections : ''}
+        #if defined(AIRSTRIP) && NUM_SPOT_LIGHTS == 2
+          // Bitumen is nearly black, but the stones in it send a lamp's light
+          // back to the car it came from.
+          reflectedLight.directDiffuse += lampWash * (.022 + .034 * grain) * (1. - paint);
+        #endif
+        ${detail === 'high' && light !== 'day' ? moonlitGravel : ''}
+        ${lights ? gravel && !rain ? detail === 'low' ? gravelLightSpill : '' : roadLightReflections : ''}
       `)
   }
   return material
@@ -956,7 +979,7 @@ export function roadSurface(track: Track, countdown: THREE.Uniform<number>, ligh
   geometry.setAttribute('normal', ribbonNormals(positions, indices))
   geometry.normalizeNormals()
   const gridSlots = new Float32Array(localGridSize*2)
-  function markGrid(racers:readonly Racer[]) {
+  function markGrid(racers:readonly Pick<Racer,'distance'|'lateral'>[]) {
     // The player's permanent seat is zero, but the car starts in the last box.
     if(racers.length!==localGridSize) {
       gridSlots.fill(0)

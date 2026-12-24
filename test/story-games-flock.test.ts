@@ -33,20 +33,21 @@ test('the red mitten can share the hay in any order, three bites per sheep',()=>
   }
 })
 
-function firstChime(game:StoryGame,wait:number,pointer?:GameInput['pointer']){
+// A hop and a bite chime. A jump over the snow has one sound, its landing, and that is the point.
+function firstAnswer(game:StoryGame,wait:number,pointer?:GameInput['pointer']){
   for(let frame=0;frame<wait;frame++)game.update(dt,idle)
   for(let frame=0;frame<150;frame++){
     game.update(dt,{...idle,tap:frame===0,pointer:frame===0?pointer:undefined})
-    if(game.note!==undefined)return frame
+    if(game.note!==undefined||game.score)return frame
   }
-  assert.fail('first hop, bite or flake should make a sound before the first point')
+  assert.fail('the first hop, bite or jump should be answered within two and a half seconds')
 }
 
 test('timing the ear lift, reaching the muzzle and aiming high each bring the response forward',()=>{
-  assert.ok(firstChime(flockGame('sheep'),0)<firstChime(flockGame('sheep'),60))
+  assert.ok(firstAnswer(flockGame('sheep'),0)<firstAnswer(flockGame('sheep'),60))
   for(const id of ['feed','snowmobile'] as const){
     const x=id==='feed'?185:680
-    assert.ok(firstChime(flockGame(id),0,{x,y:188})<firstChime(flockGame(id),0,{x,y:440}))
+    assert.ok(firstAnswer(flockGame(id),0,{x,y:188})<firstAnswer(flockGame(id),0,{x,y:440}))
   }
 })
 

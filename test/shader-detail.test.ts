@@ -34,7 +34,10 @@ test('only the dry High airstrip takes the sunset fill, even after switching pre
     return flag?.value
   })
   assert.deepEqual(flags,[true,false,false,undefined,undefined])
-  assert.equal(new Set(roads.slice(0,3).map(r => r.material.customProgramCacheKey())).size,1)
+  // Sunset and day are one program. The night has its own, for its lamps.
+  const keys = roads.slice(0,3).map(r => r.material.customProgramCacheKey())
+  assert.equal(keys[0],keys[1])
+  assert.notEqual(keys[2],keys[0])
 })
 
 test('deferred road programs preserve all gravel tiers and reserve the runway finish for High', () => {

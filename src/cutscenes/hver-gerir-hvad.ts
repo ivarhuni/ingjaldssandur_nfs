@@ -30,7 +30,7 @@ export const hverGerirHvad:Cutscene={
     // 1. Over the hay that nobody has cut, towards a small green roof.
     {t0:0,dur:4.5,in:{black:.1,fade:.5},
       cam:{kind:'drone',on:'brekka.tun',from:[0,1.02,0],via:[[-1.2,1.3,18],[.8,1.65,37]],to:[0,2.3,54],aim:[0,3.6,176],fov:50,move:'track',ease:'linear'},
-      lines:[{t:.6,cue:'mow-intro-1',who:'arelia',via:'over',is:'Aron Máni, sjáðu hvað túnið er orðið síðhært!',en:'Aron Máni, look how long the field’s hair has grown!',hold:3.25}],
+      lines:[{t:.6,cue:'mow-intro-1',who:'arelia',via:'over',is:'Aron Máni, sjáðu hvað túnið er orðið loðið!',en:'Aron Máni, look how tall the grass has grown!',hold:3.25}],
       cues:[{at:0,cue:'meadow',until:29.4,gain:.8},{at:.1,cue:'gust',until:4.4,gain:.35}]},
     // 2. Over the rise and through the gate, three abreast. And one more.
     {t0:4.5,dur:5,
@@ -41,7 +41,7 @@ export const hverGerirHvad:Cutscene={
         {who:'gudni',at:gate,t:7.2,dur:1.2,do:'wave'},
         {who:'kolla',at:gate,t:5.8,do:'trot'},
       ],
-      lines:[{t:5,cue:'mow-intro-2',who:'kristjan',via:'room',is:'Sjáið þið rauða Masseyinn? Nú klippum við túnið!',en:'See the red Massey? Let’s give the field a haircut!',hold:3.85}],
+      lines:[{t:5,cue:'mow-intro-2',who:'kristjan',via:'room',is:'Sjáið þið rauða Masseyinn? Nú sláum við túnið!',en:'See the red Massey? Let’s mow the hayfield!',hold:3.85}],
       cues:[
         {at:4.55,cue:'bark',car:'massey',pos:[0,41,8],gain:.3},
         ...stops.map((at,i)=>({at:at-.05,cue:'horn-tractor' as const,pitch:[.84,1,1.2][i],pos:[[0,42,13],[4,42,14],[6,42,10]][i] as [number,number,number],gain:.42})),
@@ -98,7 +98,7 @@ export const hverGerirHvad:Cutscene={
         {who:'gudni',at:gate,t:22.5,dur:1.3,do:'laugh'},
       ],
       rivals:[{...kappakort('gudni',20.9,'right')}],
-      lines:[{t:19.8,cue:'s03-open-7',who:'mundi',via:'room',is:'En í kvöld keppum við! Við Guðni erum númer sjö!',en:'But tonight we race! Guðni and I are number seven!',hold:3.6}],
+      lines:[{t:19.8,cue:'s03-open-7',who:'mundi',via:'room',is:'En í kvöld keppum við. Við Guðni erum númer sjö!',en:'But tonight we race! Guðni and I are number seven!',hold:3.6}],
       cues:[{at:19.55,cue:'bark',car:'massey',pos:[0,41,13],gain:.5},{at:23.35,cue:'bark',car:'massey-rod',pos:[4,41,14],gain:.55}]},
     // 6. Sandur calls, the mower is off its hook, and the old engine thinks about it.
     {t0:call,dur:1.2,
@@ -106,7 +106,7 @@ export const hverGerirHvad:Cutscene={
       cues:[{at:call,cue:'call'},{at:call+.42,cue:'switch',gain:.8}]},
     {t0:25.2,dur:2.2,
       cam:{kind:'low',on:'brekka.slattur',from:[-1.72,.3,2.75],aim:[-.42,.72,.9],fov:40,move:'hold'},
-      lines:[{t:25.3,cue:'s03-open-8',who:'arelia',via:'radio',is:'Sandur, Sandur, Brekka kallar! Slátturinn er byrjaður!',en:'Sandur, Sandur, Brekka calling! The mowing has begun!',hold:3.5}],
+      lines:[{t:25.3,cue:'s03-open-8',who:'arelia',via:'radio',is:'Sandur, Sandur, Brekka kallar. Slátturinn er byrjaður!',en:'Sandur, Sandur, Brekka calling! The mowing has begun!',hold:3.5}],
       cues:[{at:25.22,cue:'start-twice',car:'massey',gain:.9},{at:away,cue:'launch',car:'massey',gain:.7}]},
     {t0:27.4,dur:2.6,
       cam:{kind:'car',on:'car',from:[-2.6,.8,-.6],to:[-1.6,2.1,-4.6],aim:[0,1.5,2],fov:45,move:'chase',ease:'inOut'},

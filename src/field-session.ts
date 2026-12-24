@@ -3,6 +3,7 @@ import { terrainFor } from './terrain-height'
 import { bridge, descentWidth, isDescent } from './descent'
 import type { Footing } from './ground-sound'
 import { surfaceAt } from './story-surface'
+import { heaped } from './ground-map'
 import type { Soundtrack } from './audio'
 import type { FieldContext } from './field'
 import type { Stage } from './stage'
@@ -26,7 +27,7 @@ export function drivingSurface(track:Track) {
       grid.get(k)!.push(i)
     }
   }
-  return (x:number,z:number)=>{
+  const plain=(x:number,z:number)=>{
     const ground=land.height(x,z)
     const nearby=grid.get(key(x,z))
     if(!nearby) return ground
@@ -39,9 +40,17 @@ export function drivingSurface(track:Track) {
     }
     const edge=Math.sqrt(best)-(open?descentWidth(at):track.width)*.5
     const blend=open && Math.abs(at-bridge)<8?.2:1.2
-    const w=Math.max(0,Math.min(1,1-edge/blend))
-    return ground+(y+.016-ground)*w*w*(3-2*w)
+    const w=Math.max(0,Math.min(1,1-edge/blend)),low=ground+(y+.016-ground)*w*w*(3-2*w)
+    if(!open || edge<=0 || edge>=2.4)return low
+    // The gravel has shoulders of two metres that lie higher than the heath beside them (road-surface.ts):
+    // a wheel runs on what one sees. At its foot it comes down over forty centimetres.
+    const deck=1-Math.min(1,Math.max(0,(Math.abs(at-bridge)-4)/8)),wide=2-1.8*deck
+    const drop=(edge<.45*wide?-.06*edge/(.45*wide):-.06-.22*(edge-.45*wide)/(.55*wide))*(1-deck)
+    const out=Math.max(0,1-Math.max(0,edge-wide)/.4)
+    return edge<wide?Math.max(low,y+drop):low+Math.max(0,y-.28*(1-deck)-low)*out
   }
+  // Earth that a mission has heaped over the land carries everybody, too.
+  return (x:number,z:number)=>heaped.over ? heaped.over(x,z,plain) : plain(x,z)
 }
 
 type FieldAudio=Pick<Soundtrack,'update'|'prepareDrive'|'primeField'>
@@ -100,11 +109,15 @@ export function fieldMotor(audio:FieldAudio,track:Track,car:Car,tune:Tune,winter
     return {engine,driveLimit,setup}
   }
   let active=voice(car,tune)
+  // A machine is the same machine by what it is, whoever holds the object: a mission
+  // that hands over a new copy every frame must not get a new engine every frame.
+  const same=(a:Car&{voice?:string},b:Car&{voice?:string})=>a===b || a.id===b.id && a.voice===b.voice && a.topSpeed===b.topSpeed
+  const alike=(a:Tune,b:Tune)=>a===b || JSON.stringify(a)===JSON.stringify(b)
   function motor(dt:number,speed:number,throttle:number,sliding:boolean,impact:number,boost:boolean,
           ride=car,setup=tune,at?:FieldPlace) {
     // Soundtrack changes its engine graph when the Race changes. The two
     // trail rigs share a motorbike ID but have different speed ranges.
-    if(active.engine.player.car!==ride || active.setup!==setup) active=voice(ride,setup)
+    if(!same(active.engine.player.car,ride) || !alike(active.setup,setup)) active=voice(ride,setup)
     const {engine,driveLimit}=active
     const v=Math.abs(speed)
     engine.time+=dt

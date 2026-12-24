@@ -72,7 +72,7 @@ test('invalid assisted or standard entries do not erase valid records in either 
     const results = {brekka:result,airport:{...result,wins:-1},'bad key':result}
     const stages = {cx30:best,missing:best,volvo:{...best,splits:[1,1,2]}}
     const p = readProfile(JSON.stringify({
-      courseVersion:4,assist:assisted,results:assisted?[result]:results,assistedResults:assisted?results:null,
+      courseVersion:5,assist:assisted,results:assisted?[result]:results,assistedResults:assisted?results:null,
       stageBests:assisted?null:stages,assistedStageBests:assisted?stages:'invalid',
     }))
     assert.deepEqual(circuitRecords(p),{brekka:result})

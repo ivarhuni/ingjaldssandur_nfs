@@ -8,7 +8,7 @@ Use **↑ / ↓** to move, **← / →** to change a setting, **Enter** to selec
 
 ## Try a controller
 
-Open **Fleiri leikleiðir → Æfingasvæði / More modes → Training Ground**. Press **Options** on PlayStation, **+** on Switch Pro or the grip, or **− / +** on a single left or right Joy-Con. Choose **Skoða takkana / Button guide**. Test the throttle, brake and steering. The picture follows the last device you used. A keyboard symbol marks a keyboard fallback.
+Open **Fleiri leikir → Æfingasvæði / More modes → Training Ground**. Press **Options** on PlayStation, **+** on Switch Pro or the grip, or **− / +** on a single left or right Joy-Con. Choose **Skoða takkana / Button guide**. Test the throttle, brake and steering. The picture follows the last device you used. A keyboard symbol marks a keyboard fallback.
 
 **To leave the guide**, press **Options** on PS4 or **+** on Switch Pro or the grip. On a single Joy-Con, press **−** on the left half or **+** on the right. The throttle and brake buttons stay available for testing, even when they double as Select and Back.
 
@@ -34,7 +34,7 @@ If the active pad disconnects during a solo drive, the game pauses. Reconnect it
 | Boost · Nitró | Z or either Shift | Triangle | X | Cross | A |
 | Drift / handbrake · Handbremsa | Space | R1 or R2 | R or ZR | R1 or Circle | RB or B |
 | Use item · Nota hlut | V | L1 or L2 | L or ZL | L1 | LB |
-| Aim behind (hold) · Miða aftur (halda) | B | Left stick ↓ | Left stick ↓ | Left stick ↓ | Left stick ↓ |
+| Aim behind (hold) · Miða aftur fyrir (halda) | B | Left stick ↓ | Left stick ↓ | Left stick ↓ | Left stick ↓ |
 | Switch item · Skipta um hlut | F | D-pad → or right stick ← / → | D-pad → or right stick ← / → | D-pad → or right stick ← / → | D-pad → or right stick ← / → |
 | Recover · Aftur á braut | R | D-pad ← | D-pad ← | Triangle | Y |
 | Clutch · Kúpling | X | R3 | Press right stick | Square | X |
@@ -61,7 +61,7 @@ Keyboard, controller and wheel can work together. The highest reading wins for e
 
 **Grip / Catch.** Leave a pocket empty and tap Use item when the incoming ring turns green. A caught rocket or bale fills the pocket with one hot charge. The green window lasts 0.35 seconds, 0.45 for a LAN guest or 0.6 with Corner assist. An early tap still uses the front item and costs half a second of catching time unless assistance is on. Guard at the front always raises first.
 
-**Miða aftur / Aim behind.** In Quick race, the Cup or a multiplayer circuit, hold **B** on the keyboard and tap **V**. On a controller, pull the **left stick down** and tap **L1 or L2** on PS4, **L or ZL** on Switch Pro, **L1** on PS5 or **LB** on Xbox. D-pad down shifts gears. The first tap sets the direction, even during the draw. Centre the stick or release the key to aim forward next time.
+**Miða aftur fyrir / Aim behind.** In Quick race, the Cup or a multiplayer circuit, hold **B** on the keyboard and tap **V**. On a controller, pull the **left stick down** and tap **L1 or L2** on PS4, **L or ZL** on Switch Pro, **L1** on PS5 or **LB** on Xbox. D-pad down shifts gears. The first tap sets the direction, even during the draw. Centre the stick or release the key to aim forward next time.
 
 | Prize | Tap Use item | Hold Aim behind and tap Use item |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ The other circuit prizes always work the same way. In the Training Ground, pract
 
 **Corner boost.** As you turn at speed, hold **Space** or the right shoulder to drift. Release the drift button and keep accelerating to use the boost you charged. Cyan, gold and pink sparks mark the three levels. Hold through an S-bend and steer into the second turn to link the slides. An hourglass means the drift boost is waiting for an item or a boost strip to finish. Keep accelerating to get the remaining burst. Nitrous works separately. If you see **BÍÐUR / WAIT**, keep holding it and accelerate out of the bend.
 
-**Pallahopp / Pad hop.** Look for two gold flags on a cyan strip in a local circuit race. Keep accelerating and tap **Space** or the right shoulder just as you reach the flags. Gold stars and two chimes mean you topped up your nitro. Stay on the gas for an extra kick as the strip boost ends. Miss the hop and the strip still works.
+**Pallahopp / Pad hop.** Look for a cyan strip with blue arrows in a local circuit race. Keep accelerating and tap **Space** or the right shoulder just as you reach the strip. Gold stars and two chimes mean you topped up your nitro. Stay on the gas for an extra kick as the strip boost ends. Miss the hop and the strip still works.
 
 **Controller vibration.** Toggle **Fjarstýring → Titringur / Controller → Vibration** in Controls. Supported gamepads give a short pulse at launch, when picking up and using an item, on impact and while charging or releasing a drift. A light tap tells you when Corner assist is delaying nitro. Turning off camera effects or enabling reduced motion on your computer silences these pulses. The desktop app drives the motors through SDL on controllers that have them, the DualSense included. Elsewhere the game uses the browser's vibration output. When no connected controller can vibrate, Controls shows **Titringur: Ekki í boði / Vibration: Unavailable**. Wheels stay quiet. Over Bluetooth, the first pulse switches a PlayStation controller to its enhanced report until the controller is turned off and on again. Until then, apps that do not use SDL may not read it.
 
@@ -122,7 +122,7 @@ In solo races, Corner assist starts off. Set it before starting a cup, circuit, 
 
 In a multiplayer circuit, Corner assist starts on for each driver. Change your own setting in the lobby. Assisted drivers get more room to collect cogs, gentler impacts and automatic item use. Tap the item button to use a prize before the countdown expires. A guard can block an incoming hit right away.
 
-## Fleiri leikleiðir / More modes
+## Fleiri leikir / More modes
 
 **Drift** — Choose **Flugstöðin Ingjaldssandi** or **Fjaran** under **Braut / Course**. Hold **W** and steer through the flags. Tap **Space** for a wider slide. Link left and right slides to build the multiplier. A missed gate breaks your chain. Steer through the next gate to start linking again. Your first clean gate unlocks full slide points. Aim for 5,000 points. **R** recovers the car and resets the multiplier.
 
@@ -160,12 +160,12 @@ In the garage, drag the vehicle, use **Q / E** or move the right stick to rotate
 1. Connect the wheel, pedals and shifter. The desktop app reads raw devices through SDL. The browser sees devices exposed by its Gamepad API. If a gamepad only appears as a raw joystick, assign it here too.
 2. Rest the pedals and centre the wheel. Open **Stýri og pedalar / Wheel & pedals → Stýri / Steering**. Turn fully right, fully left, then return to centre. The game records both limits independently. Choose **Lokið / Done**.
 3. Assign **Gjöf / Throttle**, **Bremsa / Brake** and **Kúpling / Clutch** separately. Press each pedal fully and release it. A shared axis can use opposite sides of the same resting point. Separate USB pedals and shifters keep their own assignments.
-4. Choose **Gíra upp / Shift up** and press the upshift paddle. Repeat for **Gíra niður / Shift down**. Assign **Nota hlut / Use item** and **Miða aftur (halda) / Aim behind (hold)** to two buttons you can press together. You can also hold **B** on the keyboard and tap the wheel’s item button. Shifting is sequential. Direct gear slots and force feedback are unavailable.
+4. Choose **Gíra upp / Shift up** and press the upshift paddle. Repeat for **Gíra niður / Shift down**. Assign **Nota hlut / Use item** and **Miða aftur fyrir (halda) / Aim behind (hold)** to two buttons you can press together. You can also hold **B** on the keyboard and tap the wheel’s item button. Shifting is sequential. Direct gear slots and force feedback are unavailable.
 5. Check **Prófun / Live input**. Resting pedals should read 0% and fully pressed pedals 100%. Steering should run from −100% through 0% to 100%. Use **Kvarða aftur / Recalibrate**, **Snúa við / Invert** or **Dauðasvæði / Dead zone** to correct the range, direction or drift. Recalibrating replaces previous adjustments.
 
 ## Change or recover a binding
 
-Existing remaps take priority. If a custom layout uses a default item control for something else, check **Nota hlut / Use item** and **Miða aftur (halda) / Aim behind (hold)** for the current bindings. If every button on one Joy-Con already has a custom assignment, choose which one to reuse.
+Existing remaps take priority. If a custom layout uses a default item control for something else, check **Nota hlut / Use item** and **Miða aftur fyrir (halda) / Aim behind (hold)** for the current bindings. If every button on one Joy-Con already has a custom assignment, choose which one to reuse.
 
 - Choose the **Lyklaborð / Keyboard**, **Fjarstýring / Controller** or **Stýri og pedalar / Wheel & pedals** tab. Use left and right across the grid, up and down between rows. Select a row, then **Tengja / Assign** or **Recalibrate**. Reusing a driving button moves its assignment. Menu and driving actions can share buttons.
 - **PS4 and Switch Pro** let you keep **Til baka / Go back** on the brake. Choose **Bremsa / Brake → Tengja / Assign**, press **Cross** on PS4 or **B** on Switch Pro, then release. To cancel that assignment, press **Options** or **+** instead.

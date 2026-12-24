@@ -41,6 +41,8 @@ span[data-share],b[data-share] {display:inline-block}
 .head-pic {display:inline-flex;align-items:center;height:1em;font-size:1.7em;margin-left:-.1em}
 .head-pic .menu-picture {display:flex;align-items:center;filter:drop-shadow(0 .06em .06em #010e20)}
 .head-pic svg {width:1.45em;height:1.45em;overflow:visible}
+/* The cup is a photograph and stands a little prouder than a drawing. */
+.head-pic img {width:2.1em;height:2.1em;margin:-.35em -.25em -.35em -.3em}
 .head-pic .menu-picture>b {display:block;position:relative}
 .head-pic .menu-picture>b+b {margin-left:-.35em}
 .head-pic .menu-picture>b svg {width:1.2em;height:1.3em}

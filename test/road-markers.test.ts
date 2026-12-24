@@ -63,7 +63,7 @@ test('circuit posts share one opaque folded shell, even in a batch of 512',()=>{
   }
 })
 
-test('only High aurora posts catch the beam fringe and their reflector retains the route colour', t => {
+test('every post sends the headlamps back to the driver and its reflector retains the route colour', t => {
   t.after(() => activateGraphics({quality:'low'}))
   for (const quality of ['medium','high'] as const) {
     activateGraphics({quality})
@@ -74,16 +74,16 @@ test('only High aurora posts catch the beam fringe and their reflector retains t
       const [mesh] = group.children
       assert.ok(mesh instanceof InstancedMesh && mesh.material instanceof MeshStandardMaterial)
       const material = mesh.material
-      const active = quality==='high' && light==='aurora'
       const shader = {...ShaderLib.standard,uniforms:{}} as Parameters<MeshStandardMaterial['onBeforeCompile']>[0]
       material.onBeforeCompile(shader,{} as WebGLRenderer)
       const code = shader.fragmentShader
       const lamp = code.indexOf('#if NUM_SPOT_LIGHTS == 2')
-      assert.equal(lamp >= 0,active)
-      if (active) {
-        assert.ok(lamp < code.indexOf('mix(gl_FragColor.rgb,film,lens)'))
-        assert.doesNotMatch(code.slice(lamp,code.indexOf('#endif',lamp)),/\b(?:uniform|texture\w*|texelFetch\w*)\b/)
-      }
+      // A race by day has no lamps in it, and no program with a word about them.
+      assert.ok(lamp >= 0 && lamp < code.indexOf('mix(gl_FragColor.rgb,film,lens)'))
+      const film = code.slice(lamp,code.indexOf('#endif',lamp))
+      assert.match(film,/lampReturn\(stands,cameraPosition\)/)
+      assert.match(film,light==='aurora' ? /film \*= 0\.16/ : /film \*= 1\.00/)
+      assert.doesNotMatch(film,/\b(?:uniform|texture\w*|texelFetch\w*)\b/)
       mesh.geometry.dispose()
       material.dispose()
     }

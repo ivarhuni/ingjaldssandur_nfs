@@ -20,7 +20,6 @@ import { Inputs } from '../src/input'
 import { StoryControls } from '../src/story-controls'
 import { Trailride } from '../src/trailride'
 import type { FamilyField } from '../src/saga'
-import { joined, sheepCount } from '../src/sheep-pursuit'
 import { tracks, trackLength } from '../src/snow-tracks'
 import { convoy, relayTime } from '../src/storm-night'
 import { chaseView, framing } from '../src/story-chase'
@@ -187,10 +186,7 @@ test('the eight replies, four jobs and ninth light are on their marks',()=>{
   assert.equal(switchPull(13),1)
 })
 
-test('the twelve heads fill through the live pursuit, and both mystery beats get a warm answer',()=>{
-  assert.equal(sheepCount,12)
-  const positions=Array.from({length:101},(_,i)=>joined(i*.05))
-  assert.deepEqual([...new Set(positions)],Array.from({length:12},(_,i)=>i+1))
+test('both mystery beats get a warm answer',()=>{
   assert.equal(beatsA6.events?.['rung-3'],'duel')
   for(const {at,relief} of beatsA6.relief!)assert.ok(relief>=at&&relief-at<=4)
   const calls:string[]=[],beats=new SagaBeats(beatsA6.beats)
@@ -203,7 +199,7 @@ test('the twelve heads fill through the live pursuit, and both mystery beats get
 
 test('sled and transmitter reach home from a fresh start with keyboard, shared keyboard and one pad',t=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'document')
-  const panel={dataset:{},querySelector:()=>({style:{}}),hasAttribute:()=>false,toggleAttribute(){},remove(){}}
+  const panel={dataset:{},querySelector:()=>({style:{},dataset:{},children:[{style:{}}]}),hasAttribute:()=>false,toggleAttribute(){},remove(){}}
   Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>panel}})
   t.after(()=>{if(old)Object.defineProperty(globalThis,'document',old);else Reflect.deleteProperty(globalThis,'document')})
   for(const controls of ['keyboard','pair','pad']){

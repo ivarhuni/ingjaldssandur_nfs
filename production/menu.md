@@ -27,13 +27,13 @@ CX-30 that drives in). This file records what has shipped.
 ## Lane A: shell and home
 
 - Home is the Cup card and the Saga card, then five rows: Hraðkeppni, Frjáls
-  akstur, Hlaða, Fleiri leikleiðir, Stillingar (`src/menu-home.ts`,
+  akstur, Hlaða, Fleiri leikir, Stillingar (`src/menu-home.ts`,
   `src/menu-home.css`). The Cup card carries the trophy pips (no header trophy
   counter), the Aðstoð tag when corner assist is on and a Continue chip for a
   saved cup; the Saga card carries a sticker per chapter. Both carry their
   progress in their accessible names.
 - Free Roam is on home. Track map, Pass and play, Valley tour, Time trial,
-  Karmageddon, Drift, Training and LAN sit under Fleiri leikleiðir, each
+  Karmageddon, Drift, Training and LAN sit under Fleiri leikir, each
   pictured. Back from each returns to its row there.
 - Every home control has a `data-home` id; `homeMove` is the ring of decision
   8.1 and `test/menu-home.test.ts` walks it. Left and Right on a card or a row

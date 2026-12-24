@@ -17,6 +17,24 @@ for (const track of tracks) {
   assert(statSync(join(soundtrack, track)).size > 0, 'Empty track: ' + track)
 }
 
+// What the game reads from public/ travels inside the page as blocks of text. A new kind of file is one row:
+// its folder, its ending, and the name under which its loader (src/stores.ts) asks for the block.
+const stores = [
+  ['cars', '.car', id => 'car-' + id],
+  ['animals', '.beast', id => 'beast-' + id],
+  ['farms', '.farm', id => 'farm-' + id + '.farm'],
+  ['farms', '.webp', id => 'farm-' + id + '.webp'],
+  ['land', '.webp', id => 'land-' + id],
+  ['materials', '.webp', id => 'material-' + id],
+  ['toys', '.toys', id => 'toy-' + id + '.toys'],
+  ['toys', '.webp', id => 'toy-' + id + '.webp'],
+  ['trackside', '.skins', id => id + '-skins'],
+].flatMap(([folder, ending, block]) => {
+  const files = readdirSync(join(root, 'public', folder)).filter(file => file.endsWith(ending)).sort()
+  assert(files.length > 0, 'Expected files in public/' + folder)
+  return files.map(file => [block(file.slice(0, -ending.length)), join(root, 'public', folder, file)])
+})
+
 // Ignore the desktop build's manual chunks. file:// must never import sibling
 // modules, and this build must leave the normal dist directory untouched.
 const { output } = await build({
@@ -37,8 +55,9 @@ assert(!entry.imports.length && !entry.dynamicImports.length, 'External module i
 // Drop the preload so the cover art is embedded only once.
 const css = styles.source.replace('../art/blue-hour.png', data('public/art/blue-hour.png', 'image/png'))
 // Inline SVGs with spaces (including the queued-item tick) keep their
-// quotes after minification. Both forms must still be self-contained.
-assert.doesNotMatch(css, /url\((?!\s*["']?data:)/i, 'External stylesheet resource')
+// quotes after minification. Both forms must still be self-contained. A
+// filter of the page itself is named by its hash.
+assert.doesNotMatch(css, /url\((?!\s*["']?(?:data:|#))/i, 'External stylesheet resource')
 const shell = page.source
   .replace(/<link rel="preload"[^>]*>/, '')
   .replace('./sandur.svg', data('public/sandur.svg', 'image/svg+xml'))
@@ -68,6 +87,11 @@ async function* documentParts() {
   for (const track of tracks) {
     yield `<script type="application/octet-stream" id="song-${track.slice(0, -4)}">`
     yield* createReadStream(join(soundtrack, track), { encoding: 'base64' })
+    yield '</script>\n'
+  }
+  for (const [id, path] of stores) {
+    yield `<script type="application/octet-stream" id="${id}">`
+    yield* createReadStream(path, { encoding: 'base64' })
     yield '</script>\n'
   }
   yield html.slice(end)

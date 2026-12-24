@@ -5,6 +5,7 @@ import { EngineDriver } from '../src/engine-driver'
 import { RivalPack, type PackSource } from '../src/engine-pack'
 import { engineVoices } from '../src/engine-specs'
 import { tracks } from '../src/tracks'
+import { packRpm } from '../src/show/pack-revs'
 import type { Race } from '../src/race'
 import type { Car, Racer } from '../src/types'
 
@@ -24,7 +25,7 @@ class Node {
   onprocessorerror:(()=>void)|null=null
   constructor(_?:unknown, name?:unknown) {
     made.push(this)
-    if (name==='sandur-engine-pack') for (let i=0;i<5;i++) for (const f of ['car','rpm','pedal','gap','side','hidden']) this.parameters.set(f+i,new Param())
+    if (name==='sandur-engine-pack') for (let i=0;i<3;i++) for (const f of ['car','rpm','pedal','gap','side','hidden']) this.parameters.set(f+i,new Param())
     this.parameters.set('on',new Param())
   }
   connect(to:Node) { return to }
@@ -52,7 +53,7 @@ function rig(t:TestContext, rivals:number, worklet=true) {
   const node=()=>made.find(n=>n.parameters.has('car0'))!
   const at=(field:string,slot:number)=>node().parameters.get(field+slot)!
   // Voices by the machine they play.
-  const playing=()=>[0,1,2,3,4].map(i=>at('car',i).last ?? -1).map(v=>v<0?'':engineVoices[v%32])
+  const playing=()=>[0,1,2].map(i=>at('car',i).last ?? -1).map(v=>v<0?'':engineVoices[v%32])
   return {pack,node,at,playing}
 }
 const car=(id:Car['id'])=>cars.find(c=>c.id===id)!
@@ -63,29 +64,29 @@ const run=(pack:RivalPack,r:Race,from:number,seconds:number,each?:(t:number)=>vo
   for (let i=0;i<seconds*60;i++) { const t=from+i/60; each?.(t); pack.update(r,t) }
 }
 
-test('the nearest five have voices, and a voice stays with its car until another is clearly nearer', async t => {
+test('the nearest three have voices, and a voice stays with its car until another is clearly nearer', async t => {
   const {pack,at,playing}=rig(t,7)
   await null
   const ids=['volvo','lancer','legacy01','corolla','rover','lundi','toggi'] as const
   const field=[racer('cx30',500), ...ids.map((id,i)=>racer(id,520+20*i))]
   const r=race(field)
   run(pack,r,1,.2)
-  assert.deepEqual(playing().sort(),['corolla','lancer','legacy01','rover','volvo'])
+  assert.deepEqual(playing().sort(),['lancer','legacy01','volvo'])
   const before=playing()
-  // The sixth comes 6 m nearer than the fifth: not enough.
-  field[6].distance=594
+  // The sixth comes 6 m nearer than the third: not enough.
+  field[6].distance=554
   run(pack,r,1.2,.2)
   assert.deepEqual(playing(),before)
-  field[6].distance=570
+  field[6].distance=530
   run(pack,r,1.4,.2)
-  assert.ok(playing().includes('lundi') && !playing().includes('rover'))
-  assert.equal(playing().filter((v,i)=>v!==before[i]).length,1,'the other four kept their voices')
+  assert.ok(playing().includes('lundi') && !playing().includes('legacy01'))
+  assert.equal(playing().filter((v,i)=>v!==before[i]).length,1,'the other two kept their voices')
   // A changed voice is told everything at once, with no ramp from the old car.
   const slot=playing().indexOf('lundi'), change=at('car',slot).events.at(-1)![2]
   for (const f of ['rpm','pedal','gap','side']) assert.ok(at(f,slot).events.some(e=>e[0]==='set' && e[2]===change),f)
   field.forEach((c,i)=>{ if (i) c.distance=900 })
   run(pack,r,1.6,.2)
-  assert.deepEqual(playing(),['','','','',''])
+  assert.deepEqual(playing(),['','',''])
   pack.stop(3)
 })
 
@@ -126,17 +127,28 @@ test('revs climb through six gears with a cut at each change, and braking closes
   assert.ok(Math.abs(at('rpm',0).last!-3100)<1)
 })
 
-test('the grid wakes from the back to the front within two seconds', async t => {
+test('every engine on the grid answers the lamps when its exhaust does, and all are up at the green', async t => {
   const {pack,at,playing}=rig(t,5)
   await null
   const field=[racer('cx30',-50,0,0), ...(['volvo','lancer','rover','lundi','toggi'] as const).map((id,i)=>racer(id,-10-8*i,2,0))]
-  const r=race(field,3), awake=new Map<string,number>()
-  run(pack,r,0,3,time=>{
+  const r=race(field,3), first=new Map<string,number>(), last=new Map<string,number>()
+  run(pack,r,0,2.98,time=>{
     r.countdown=Math.max(1e-6,3-time)
-    playing().forEach((v,i)=>{ if (v && !awake.has(v) && (at('rpm',i).last ?? 0)>1500) awake.set(v,time) })
+    playing().forEach((v,i)=>{
+      if (!v) return
+      const rpm=at('rpm',i).last ?? 0
+      // A thirtieth of a second behind the exhaust at most: the pack is told that often.
+      const seen=[0,.02,.04,.07].map(late=>packRpm(Math.min(3,r.countdown+late),0,field.findIndex(q=>q.car.id===v)))
+      if (time>.1) assert.ok(rpm>Math.min(...seen)-1600 && rpm<Math.max(...seen)+1100,v+' '+time+' '+rpm+' '+seen)
+      if (rpm>2200 && !first.has(v)) first.set(v,time)
+      last.set(v,rpm)
+    })
   })
-  assert.deepEqual([...awake.keys()],['toggi','lundi','rover','lancer','volvo'])
-  assert.ok(awake.get('volvo')!>1.6 && awake.get('volvo')!<2.6)
+  assert.equal(first.size,3)
+  const starts=[...first.values()]
+  assert.ok(Math.max(...starts)<.6,'the first lamp has an answer from everybody')
+  assert.equal(new Set([1,2,3,4,5].map(k=>packRpm(2.7,0,k))).size,5,'nobody is quite together')
+  for (const [v,rpm] of last) assert.ok(rpm>5200,v+' '+rpm)
 })
 
 test('a full race writes fewer than 900 events a second for the pack, whatever the frame rate', async t => {
@@ -182,13 +194,13 @@ test('updateAt places cars of any mode around the way the ear looks', async t =>
   assert.deepEqual(where('rover').map(v=>v+0),[8,0])
 })
 
-test('without an audio thread five loops take over, and all of them stop', async t => {
+test('without an audio thread three loops take over, and all of them stop', async t => {
   const {pack}=rig(t,7,false)
   await null
   const field=[racer('cx30',500), ...(['volvo','lancer','legacy01'] as const).map((id,i)=>racer(id,510+9*i))]
   run(pack,race(field),1,.3)
   const loops=made.filter(n=>n.started)
-  assert.equal(loops.length,4,'three cars and the rest of the field')
+  assert.equal(loops.length,3,'three cars, and no hum for the rest of the field')
   pack.stop(2)
   assert.ok(loops.every(n=>n.stopped.length===1))
 })

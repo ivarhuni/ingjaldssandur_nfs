@@ -467,7 +467,6 @@ export function* roverBody(car:Car, tune:Tune) {
     }
   }
   g.finish(shell)
-  const cabin=high ? {belt:1.165,height:1.794,gutter:.744,cowl:cab,deck:1.752,
-    roofF:-.435,roofR:1.726,pillar:.358} : undefined
-  return {root,front,rear,r,width,length,tyreWidth:.281,lights,lamps,exhaust,cabin}
+  return {root,front,rear,r,width,length,tyreWidth:.281,lights,lamps,exhaust,
+    cabin:{belt:1.165,height:1.794,gutter:.744,cowl:cab,deck:1.752,roofF:-.435,roofR:1.726,pillar:.358}}
 }

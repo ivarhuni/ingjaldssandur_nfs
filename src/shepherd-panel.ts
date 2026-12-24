@@ -1,126 +1,49 @@
 import type { FieldContext } from './field'
 import { tr } from './i18n'
-import { storyPortrait } from './story-portraits'
-import { storyCast } from './story-book'
-import { flockSize, fold, type ShepherdPlay } from './shepherd-play'
-import { assistive, heightPips, lightRow, nearPips, pacePips, thingRow } from './hud-things'
+import type { ShepherdPlay } from './shepherd-play'
 
-const lamb=`<svg aria-hidden="true" viewBox="0 0 48 44">
-  <g stroke="#061529" stroke-width="2" stroke-linejoin="round">
-    <path fill="#f9c591" d="M14 17Q3 13 2 18q2 11 13 7m19-8q11-4 12 1-2 11-13 7"/>
-    <path fill="#ffe5bc" d="M11 15Q8 40 24 41q16-1 13-26"/>
-    <path fill="white" d="M8 17C2 12 8 4 14 6Q18 0 24 4Q31 0 35 7C45 6 44 20 35 18Q30 23 24 18Q18 23 13 18Z"/>
-    <path d="M21 32l3 2 3-2" fill="none" stroke-linecap="round"/>
-  </g><g fill="#12213a"><ellipse cx="17" cy="25" rx="2" ry="2.8"/><ellipse cx="31" cy="25" rx="2" ry="2.8"/></g>
-</svg>`
-const bell=`<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M13 7a3 3 0 1 1 6 0M7 16a9 9 0 0 1 18 0l3 7H4ZM13 26q3 5 6 0M3 6 1 12m28-6 2 6"/>
-</svg>`
-function write(el:HTMLElement,text:string) {
-  if(el.textContent!==text)el.textContent=text
-}
+// The strip of the round-up: the way home as five pictures, and what is to be done now.
 
-export function shepherdPanel(ctx:FieldContext,play:ShepherdPlay,advance:()=>void,confirm:()=>string) {
-  const root=document.createElement('div')
-  const hint=(key:Parameters<NonNullable<FieldContext['hint']>>[0],fallback:string)=>ctx.hint?.(key)??fallback
-  root.className='story-hud shepherd-hud'
-  root.innerHTML=`<div class="story-task" role="status">
-      <span data-picture>${lamb}</span>
-      <div><small></small><em data-rounds aria-hidden="true"></em><span class="${assistive}" data-round></span><b data-task></b><span data-track>${'<i></i>'.repeat(flockSize)}</span></div>
-    </div>
-    <div class="story-compass" role="img">
-      <span data-pointer><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 36 33 20 26 4 33Z" fill="#fff" stroke="#081c30" stroke-width="3.4" stroke-linejoin="round"/></svg></span>
-      <span data-near aria-hidden="true">${thingRow(0,5,'')}</span>
-      <b class="${assistive}"></b>
-    </div>
-    <div class="shepherd-total">${lamb}<span data-safe aria-hidden="true">${thingRow(0,flockSize,'')}</span><b class="${assistive}"></b></div>
-    <div class="shepherd-controls">
-      <span><kbd></kbd><b></b></span>
-      <span>${bell}<kbd></kbd><b></b><i></i></span>
-      <span><kbd></kbd><b></b></span>
-      <span><kbd></kbd><b></b></span>
-      <span><kbd></kbd><b></b></span>
-    </div>
-    <div class="shepherd-alt"><b>${tr('Height','Hæð')}</b><em data-high aria-hidden="true">${thingRow(0,5,'')}</em>
-      <small class="${assistive}" data-altitude></small><span><em data-pace aria-hidden="true">${thingRow(0,5,'')}</em><small class="${assistive}" data-speed></small></span></div>
-    <div class="story-voice">
-      <div data-face>${storyPortrait('kristjan')}</div>
-      <div class="story-words" role="status" aria-atomic="true"><b>${storyCast.kristjan.name}</b><p></p></div>
-      <button data-act="story-advance"><kbd></kbd><span></span> ›</button>
-    </div>`
+const icon = (inside: string) => '<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">' + inside + '</svg>'
+const pictures = [
+  // A bell on the hill, a fallen wall, the bus, the river, the fold.
+  icon('<path d="M13 7a3 3 0 1 1 6 0M8 21a8 8 0 0 1 16 0l2 3H6ZM14 27q2 2 4 0"/>'),
+  icon('<path d="M3 25h26M5 25v-6h7v6M12 25V15h8v10M20 25v-5h7v5M8 12q8-9 15-1M23 11l1-4M23 11l-4-1"/>'),
+  icon('<path d="M4 9q0-3 3-3h18q3 0 3 3v13H4ZM4 15h24M12 6v9M20 6v9"/><circle cx="10" cy="24" r="2.6"/><circle cx="22" cy="24" r="2.6"/>'),
+  icon('<path d="M2 20q4-4 7 0t7 0 7 0 7 0M2 26q4-4 7 0t7 0 7 0 7 0M9 13q0-6 7-6t7 5l4-1"/>'),
+  icon('<path d="M5 28V8M27 28V8M5 12l13 6M5 18l13 6M5 24l13-6M18 16v9"/>'),
+]
+const tasks = [
+  () => tr('Find the sheep', 'Finndu kindurnar'), () => tr('Drive them home', 'Rektu þær heim'), () => tr('Stop the bus', 'Stöðvaðu rútuna'),
+  () => tr('Over Áin', 'Yfir Ána'), () => tr('Home to the fold', 'Heim í réttina'),
+]
+
+const dog = icon('<path d="M6 10 4 4l6 4h7l6-4-1 7 4 3-3 4h-6l-2 8H9L7 16ZM19 13h.1"/>')
+
+export function shepherdPanel(ctx: FieldContext, play: ShepherdPlay) {
+  const root = document.createElement('div')
+  root.className = 'story-hud shepherd-hud'
+  root.innerHTML = '<div class="flock-board" role="status"><div class="flock-way" aria-hidden="true">' + pictures.map(p => '<i>' + p + '</i>').join('') + '</div><b class="flock-task"></b></div>'
+    + '<div class="flock-second" aria-hidden="true" hidden>' + dog + '<kbd>← ↑ →</kbd></div>'
   ctx.hud.appendChild(root)
-  const el=(s:string)=>root.querySelector<HTMLElement>(s)!
-  const task=el('[data-task]'),title=el('small'),total=el('.shepherd-total b')
-  const compass=el('.story-compass'),pointer=el('[data-pointer]'),distance=el('.story-compass b')
-  const controls=Array.from(root.querySelectorAll<HTMLElement>('.shepherd-controls span'),
-    span=>({key:span.querySelector('kbd')!,label:span.querySelector('b')!}))
-  const call=el('.shepherd-controls i')
-  const altitude=el('[data-altitude]'),speed=el('[data-speed]')
-  const rounds=el('[data-rounds]'),roundText=el('[data-round]'),near=el('.story-compass [data-near]'),flock=el('[data-safe]')
-  const high=el('[data-high]'),pace=el('.shepherd-alt [data-pace]')
-  let lit={near:-1,high:-1,pace:-1,safe:-1,round:''}
-  const voice=el('p'),confirmKey=el('button kbd'),next=el('button span')
-  const marks=Array.from(root.querySelectorAll<HTMLElement>('[data-track] i'))
-  el('button').addEventListener('click',advance)
-  function update() {
-    const {phase,round,drone:d,free,found,herding,safe}=play
-    if(phase==='done')return
-    if(root.dataset.phase!==phase)root.dataset.phase=phase
-    write(total,safe+' / '+flockSize)
-    lit.safe=lightRow(flock,safe,lit.safe,flockSize)
-    if(phase!=='drive') {
-      const intro=phase==='intro'
-      write(title,intro?tr('Drone shepherds','Smalað með dróna'):tr('Everyone’s home!','Allt féð er komið heim!'))
-      write(voice,intro?tr('Jói, Aron Máni! Can you find the sheep? Fly the drone behind them and guide them gently into the pen.',
-        'Jói og Aron Máni! Finnið þið kindurnar? Fljúgið drónanum á bak við þær og rekið þær rólega inn í réttina.'):
-        tr('All nine are safe. Look at that little black one, already nibbling the grass!',
-        'Allar níu komnar í réttina. Sjáið þið litlu svörtu kindina? Hún er strax farin að bíta gras!'))
-      write(confirmKey,confirm())
-      write(next,intro?tr('Take off','Á loft!'):tr('Finish','Ljúka'))
-      return
+  const el = (s: string) => root.querySelector<HTMLElement>(s)!
+  const marks = Array.from(root.querySelectorAll<HTMLElement>('.flock-way i')), task = el('.flock-task'), second = el('.flock-second')
+  const text = (node: HTMLElement, s: string) => { if (node.textContent !== s) node.textContent = s }
+  let shown = '', still = 6
+  function update(dt = 0) {
+    const { phase, part, film, dog: { mood: does } } = play
+    if (phase === 'done') return
+    const mood = film || phase !== 'drive' ? 'film' : 'drive'
+    if (root.dataset.mood !== mood) root.dataset.mood = mood
+    if (shown !== phase + part) {
+      shown = phase + part
+      text(task, tasks[part - 1]())
+      marks.forEach((m, i) => { m.className = phase === 'outro' || i < part - 1 ? 'past' : i === part - 1 ? 'now' : '' })
     }
-    const celebrating=play.celebration>0
-    root.toggleAttribute('data-free',free)
-    // Three flocks as three marks: brought home, now, still out.
-    const flockNow=celebrating?round:round+1
-    write(title,free?tr('Free flight','Frjálst flug'):tr('Flock','Hópur'))
-    write(roundText,free?'':tr('Flock ','Hópur ')+flockNow+' / 3')
-    const marks3=free?'':Array.from({length:3},(_,i)=>'<i class="'+(i<flockNow-1||celebrating&&i<flockNow?'past':i===flockNow-1?'now':'')+'"></i>').join('')
-    if(lit.round!==marks3){lit.round=marks3;rounds.innerHTML=marks3}
-    write(task,free?tr('Explore Brekka','Skoðaðu Brekku'):
-      celebrating?tr('Safe in the pen!','Komnar í réttina!'):
-      herding?tr('Guide them home','Rektu þær heim'):
-      found?tr('Fly behind them','Fljúgðu á bak við þær'):tr('Find the sheep','Finndu kindurnar'))
-    const remaining=play.remaining
-    marks.forEach((mark,i)=>{
-      const style=i<safe?'past':i<safe+remaining?'now':''
-      if(mark.className!==style)mark.className=style
-    })
-    const home=herding&&!free
-    const range=home?Math.hypot(fold.x-d.x,fold.z-d.z):play.distance
-    const dir=home?Math.atan2(fold.x-d.x,d.z-fold.z)-d.yaw:play.bearing
-    pointer.style.transform='rotate('+dir+'rad)'
-    const metres=Math.round(range)+' m'
-    write(distance,metres)
-    lit.near=lightRow(near,nearPips(range),lit.near)
-    compass.setAttribute('aria-label',(home?tr('Pen','Rétt'):tr('Target','Markmið'))+' · '+metres)
-    write(altitude,tr('Height','Hæð')+' '+Math.round(d.altitude)+' m')
-    write(speed,Math.round(Math.hypot(d.vx,d.vz)*3.6)+' km/h')
-    lit.high=lightRow(high,heightPips(d.altitude),lit.high)
-    lit.pace=lightRow(pace,pacePips(Math.hypot(d.vx,d.vz),15),lit.pace)
-    write(controls[0].key,hint('throttle','↑'))
-    write(controls[0].label,free?tr('Fly','Fljúga'):tr('Hold to follow','Haltu inni til að fylgja'))
-    write(controls[1].key,hint('item','X'))
-    write(controls[1].label,tr('Bell','Bjalla'))
-    if(free) {
-      write(controls[2].key,hint('boost','Shift'))
-      write(controls[2].label,tr('Climb','Hækka'))
-      write(controls[3].key,hint('brake','↓'))
-      write(controls[3].label,tr('Hover','Svif'))
-    }
-    write(controls[4].key,free?hint('reset','R'):hint('handbrake','␣'))
-    write(controls[4].label,free?tr('Guide me','Vísa mér veginn'):tr('Free flight','Frjálst flug'))
-    call.style.transform='scaleX('+play.pulse+')'
+    // The second seat is the dog: its key stands there until it runs, and comes back when nobody has led it for a while.
+    still = does === 'led' ? 0 : still + dt
+    const show = play.pair && mood === 'drive' && still >= 6
+    if (second.hidden === show) second.hidden = !show
   }
-  return {update,dispose:()=>root.remove()}
+  return { root, update, dispose: () => root.remove() }
 }

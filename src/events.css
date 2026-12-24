@@ -16,7 +16,7 @@
 .more-modes .action {height:7.3vh;min-height:2.2em;font-size:clamp(17px,min(1.95vw,3.3vh),56px);gap:.62em}
 .more-modes .action>span {white-space:nowrap;line-height:.98}
 .more-modes .action>.menu-picture {flex-basis:1.7em}
-.more-modes .menu-picture>svg {width:1.6em;height:1.6em}
+.more-modes .menu-picture>:is(svg,img) {width:1.6em;height:1.6em}
 .more-modes .more-rule {border:0;height:2px;width:86%;margin:.8vh 0 .8vh 1.2em;background:linear-gradient(90deg,#c8e4f7a0,#c8e4f700)}
 .event-copy,.field-summary {line-height:1.35;color:#d2e4ed;margin-bottom:1vh;text-wrap:pretty}
 .field-summary {white-space:pre-line;max-width:min(32em,85vw);font-size:1.2em}
@@ -38,7 +38,6 @@
 .cup-saved span b {color:var(--ice)}
 .side-panel .action.cup-new {height:max(7.6vh,2.35em);gap:.5em;padding-inline:.7em}
 .cup-new small {display:block;font:600 max(12px,.74em)/1.13 var(--display);text-transform:none;letter-spacing:0}
-.cup-results .retries {font-variant-numeric:tabular-nums;text-transform:uppercase;font:600 1.05em var(--display)}
 .cup-leave p {max-width:min(32em,86vw);font-size:1.15em;line-height:1.4;text-wrap:pretty}
 .cup-leave .menu {width:max(15rem,26vw)}
 .cup-leave h2 {font-size:min(8.8vw,10vh,142px)}
@@ -48,33 +47,10 @@
 }
 .rounds .adjust {height:6.5vh}
 .rounds strong {letter-spacing:.01em;font-size:1.35em}
-.race-board {width:min(31em,84vw);margin-top:1.7vh}
-.race-board .adjust {height:4.4vh;min-height:1.8em;color:var(--ice);border:0;background:#0c273ee8}
-.race-board .adjust strong {letter-spacing:.015em;font-variant-numeric:tabular-nums;gap:.25em}
-.race-board .adjust:focus {background:var(--focus);color:white;box-shadow:inset 4px 0 white;outline:none}
-.overlay .race-board .standings {width:100%;margin-top:0;background:linear-gradient(90deg,#0611203d,#061120c4)}
-.race-board .standings div {gap:.7em;padding-right:.55em;font-variant-numeric:tabular-nums}
-.race-board .standings b {width:1.5em;text-align:right}
-.standings [data-seat] em {display:inline-block;width:2.6em;font:700 1em var(--display);color:#bfd5e7}
-.standings [data-seat].me em {color:inherit}
-.cup-results .standings small {margin-left:auto;color:#c6d8e0}
-.cup-results .standings strong {margin-left:0;min-width:3.4em;text-align:right}
-.cup-results p {margin-top:.6em}
-.retries {margin-top:1em;color:#beccde}
-.cup-results .menu {margin-top:2vh}
 .cup-ace svg,#cup-drift-tip svg {width:1.15em;height:1.15em;vertical-align:-.2em;color:var(--ice)}
 .cup-ace svg {margin-left:.3em}
 #cup-drift-tip {font:600 max(13px,.95em)/1.18 var(--body);margin-top:.45em;color:#dcf8ff;max-width:85vw}
 #cup-drift-tip svg {margin-right:.4em}
-.cup-results #cup-drift-tip+.menu {margin-top:1vh}
-.cup-results .menu:has([data-act="cup-harder"]) {
-  width:min(82vw,max(17em,31vw))
-}
-.cup-results .menu:has([data-act="cup-harder"]) .action {
-  height:5.65vh;min-height:1.55em;font-size:clamp(15px,min(2vw,3.25vh),54px)
-}
-.cup-results .menu:has([data-act="cup-harder"]) .action::before,
-.cup-results .menu:has([data-act="cup-harder"]) .action>i {transition:none}
 .cup-results [data-act="cup-harder"]:not(:focus) {color:var(--ice)}
 .conditions {display:grid;grid-template-columns:1fr 1fr;gap:.6em}
 .conditions .adjust {display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:0;height:7.5vh;min-height:2.85em;padding:0}
@@ -94,8 +70,6 @@
   .side-panel .action {font-size:1.25rem}
   .side-panel .action.secondary {font-size:1.04em}
   .event-menu {width:max(32vw,242px)}
-  .cup-results .menu {width:250px}
-  .cup-results .standings {width:min(26em,75vw)}
   [data-screen="settings"] .adjust {height:5.04vh}
 }
 @media (orientation:portrait) {
@@ -144,11 +118,6 @@
   [data-screen="trial"] .trial-title .overline {letter-spacing:.06em;font-size:.85em}
 }
 @media (orientation:landscape) and (max-height:465px) {
-  .race-board {margin-top:1vh;width:26em}
-  .race-board .standings div {height:5.45vh;font-size:1em}
-  .overlay:has(.race-board) .menu {margin-top:1.8vh}
-  .overlay:has(.race-board) .action {font-size:17px;min-height:1.78em}
-  .cup-results:has(.race-board) .retries {margin-top:.48em}
   :is([data-screen="map"],[data-screen="trial"]) .description {display:none}
   :is([data-screen="map"],[data-screen="trial"]) .side-panel {gap:.5vh}
   [data-screen="trial"] .trial-title .overline {display:none}

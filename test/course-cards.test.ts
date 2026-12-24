@@ -20,18 +20,19 @@ import type { Track } from '../src/types'
 type Beat = [start: number, span: number]
 const today: Record<string, {
   length: number, at: string, lines: string[], jumps: Beat[], fords: Beat[], loop?: Beat,
+  /** The great place that network version 9 put on the lap. */ leap?: Beat, ring?: Beat,
   badge: number, anchors: Record<string, number>,
 }> = {
   brekka: {
     length: 3140.343831947, at: '67a359a0d8355204d70dfe704ea15494619625f149b7e36984203eac166b265c',
     lines: ['cogs', 'centre', 'right', 'split', 'cogs', 'bank', 'centre', 'split', 'cogs', 'left', 'centre'],
-    jumps: [[417,114],[2420,120]], fords: [[1372,46]], loop: [996,186],
+    jumps: [[417,114],[2420,120]], fords: [[1372,46]], loop: [996,186], leap: [1290,190],
     badge: 0, anchors: { 'bell.call': 290, 'sheep.kites': 295, 'bell.gate': 630 },
   },
   astun: {
     length: 2851.382228979914, at: '47b18f90b59422b5976c23786723281769a0f9c80d2effd5d1de287b2b4c9276',
     lines: ['cogs', 'centre', 'split', 'left', 'cogs', 'centre', 'bank', 'right', 'split', 'centre'],
-    jumps: [[449,132],[1600,112]], fords: [[1104,46],[2266,62]],
+    jumps: [[449,132],[1600,112]], fords: [[1104,46],[2266,62]], ring: [2428,198],
     badge: 1, anchors: { 'garden.open': 185, 'garden.choose': 270, 'garden.peak': 286, 'garden.close': 449 },
   },
   saebol: {
@@ -55,7 +56,7 @@ const today: Record<string, {
   'saebol-1': {
     length: 3097.0950444119617, at: '7c0c35bfe07a279627878593fd806007ed3a8f3d97b977e69c0e2c146a6b2a33',
     lines: ['cogs', 'centre', 'right', 'centre', 'cogs', 'split', 'centre', 'bank', 'split', 'left', 'cogs'],
-    jumps: [[1290,132],[2130,141]], fords: [[430,64],[1650,55]],
+    jumps: [[1290,132],[1797,108]], fords: [[430,64],[1650,55]], ring: [2090,180],
     badge: 0, anchors: { 'gulls.line': 960, windsocks: 1190 },
   },
   alfadalur: {
@@ -74,7 +75,7 @@ const today: Record<string, {
     length: 3149.814900899848, at: 'e3baa910176b5a6e543a6a36fee8ecd4dc5b715dda4b835dcc002d47133f9d61',
     lines: ['cogs', 'centre', 'bank', 'cogs', 'split', 'left', 'centre', 'cogs', 'right', 'split', 'centre'],
     jumps: [[750,133],[1854,123]], fords: [[455,46],[2514,62]],
-    badge: 0, anchors: { 'terns.mobiles': 250, 'tern.start': 1180, 'tern.launch': 1270, 'tern.finish': 1650 },
+    badge: 0, anchors: { 'terns.mobiles': 250 },
   },
   hals: {
     length: 3122.3378058377357, at: '29e2190dd7ccd59e1b07eaadd29df233c4e4219d7b2b04d8198aadfe703809a4',
@@ -121,7 +122,8 @@ test('rows, forks, jumps, fords and loops sit at the same stations', () => {
     const forks = rows.filter(r => r.line === 'left' || r.line === 'right')
       .map(({distance, line}) => ({start: distance - 72, end: distance + 72, fastSide: line === 'left' ? -1 : 1}))
     assert.deepEqual(raceStunts(track), {
-      forks, jumps: was.jumps.map(section), fords: was.fords.map(section), loops: was.loop ? [section(was.loop)] : [],
+      forks, jumps: [...was.jumps, ...was.leap ? [was.leap] : []].sort((a, b) => a[0] - b[0]).map(section), fords: was.fords.map(section),
+      loops: [was.loop, was.ring].filter(beat => !!beat).map(section),
     }, track.id)
     const card = courseCard(track)!
     assert.ok('first' in card.rows && card.rows.first === firstRaceRow, track.id)
@@ -258,13 +260,7 @@ test('quiet zones follow the festival props they come from', () => {
       assert.ok(zone, track.id + ' ' + prop.name + ' at ' + prop.station + ' m, ' + prop.offset + ' m has no quiet zone')
       matched.add(zone)
     }
-    for (const zone of zones.filter(z => !matched.has(z) && z.name !== 'Paper tern'))
+    for (const zone of zones.filter(z => !matched.has(z)))
       assert.fail(track.id + ' quiet zone ' + zone.name + ' at ' + zone.start + ' m marks no prop')
   }
-  // The paper tern flies the race window, from its perch to past the line.
-  const tern = racingTracks.find(t => t.id === 'villingadalur')!
-  assert.deepEqual(courseQuietZones(tern).find(z => z.name === 'Paper tern'), {
-    name: 'Paper tern', start: courseAnchor('villingadalur', 'tern.start') - 30,
-    end: courseAnchor('villingadalur', 'tern.finish') + 70, lateral: -16,
-  })
 })

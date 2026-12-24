@@ -282,12 +282,16 @@ export interface CueAt extends CueShape {
   /** Metres. Without one it is as near as it was made. */
   distance?:number
   gain?:number
+  /** Says that the caller keeps the handle and stops it. Without it a sound that goes round and round is over after two seconds. */
+  hold?:true
 }
+/** Seconds a looping cue lasts when nobody holds it, and the fade it ends with. */
+export const strayCue = {seconds:2, fade:.15} as const
 export interface HeldCue { move(at:CueAt):void, stop(fade?:number):void, readonly done:Promise<void> }
 /** Makes a cue ahead of its moment. The longer ones take a frame or more. */
 export const warmCue = (ctx:BaseAudioContext, name:SceneCueName, shape:CueShape = {}) => { shelfOf(ctx).cue(name, shape) }
 /** One cue outside a scene: the ghost in the wind, a pipe, a sting, a chase that holds until it is stopped. */
-export function playCue(ctx:AudioContext, out:AudioNode, name:SceneCueName, {pan = 0, distance, gain = 1, ...shape}:CueAt = {}):HeldCue {
+export function playCue(ctx:AudioContext, out:AudioNode, name:SceneCueName, {pan = 0, distance, gain = 1, hold, ...shape}:CueAt = {}):HeldCue {
   const recipe:Recipe|undefined = recipes[name as keyof typeof recipes], made = shelfOf(ctx).cue(name, shape)
   const source = ctx.createBufferSource(), env = ctx.createGain(), side = ctx.createStereoPanner(), now = ctx.currentTime
   const top = name in ghosts ? 1 : 4
@@ -300,6 +304,13 @@ export function playCue(ctx:AudioContext, out:AudioNode, name:SceneCueName, {pan
   source.connect(env).connect(side).connect(out)
   const done = new Promise<void>(end => { source.onended = () => { side.disconnect(); end() } })
   source.start(now)
+  // A crowd whose handle was dropped went on for ever, through the results, the
+  // menu and the next race. On the audio clock, so nothing has to remember it.
+  if (made.loop && !hold) {
+    env.gain.setValueAtTime(level(distance), now + strayCue.seconds - strayCue.fade)
+    env.gain.linearRampToValueAtTime(0, now + strayCue.seconds)
+    source.stop(now + strayCue.seconds)
+  }
   return {
     done,
     move({pan:to = pan, distance:d = distance, gain:g = gain}) {

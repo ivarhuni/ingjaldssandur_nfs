@@ -7,9 +7,11 @@ function beach(hz:number,motion:boolean) {
   const game=festivalGame('rubbish')
   const notes:number[]=[]
   function frame(input:Partial<GameInput>={}) {
-    game.note=undefined
+    const before=game.score
     game.update(1/hz,{held:false,tap:false,steer:0,motion,...input})
-    if(game.note!==undefined)notes.push(game.note)
+    // The page sounds each new point once; the game itself adds no note.
+    assert.equal(game.note,undefined)
+    if(game.score!==before)notes.push(game.score)
   }
   function wait(seconds:number,input:Partial<GameInput>={}) {
     for(let i=0;i<Math.ceil(hz*seconds);i++)frame(input)
@@ -33,7 +35,7 @@ test('each find follows the finger until release and a match earns one star chim
       assert.equal(game.score,n+1)
       assert.equal(notes.length,n+1)
     }
-    assert.deepEqual(notes,[6,6,6,6,6,6])
+    assert.deepEqual(notes,[1,2,3,4,5,6])
     wait(2,{held:true,tap:true})
     assert.equal(notes.length,6)
   }
@@ -65,11 +67,11 @@ test('the other player can drop a held find, an unpaired toss still lands, and a
     assert.equal(game.score,0)
     wait(.45)
     assert.equal(game.score,1)
-    assert.deepEqual(notes,[])
+    assert.equal(notes.length,1)
     const pointer={x:752,y:105}
     carry(pointer.x,pointer.y,true)
     wait(8,{held:true,pointer})
     assert.equal(game.score,game.total)
-    assert.deepEqual(notes,[6])
+    assert.equal(notes.length,game.total)
   }
 })

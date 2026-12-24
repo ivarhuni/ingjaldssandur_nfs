@@ -116,7 +116,7 @@ test('the pods ride the roof while held, and the afterburners and wash show only
   const roots=race.racers.map(r=>makeVehicle(r.car,makeTune(r.car)).root)
   fx.bindCars(roots.map((root,i)=>({root,id:race.racers[i].car.id})))
   fx.update(race,race,true,true)
-  const frames=()=>{for(let i=0;i<2;i++){race.time+=1/60;fx.update(race,race,true)}}
+  const frames=(n=2)=>{for(let i=0;i<n;i++){race.time+=1/60;fx.update(race,race,true)}}
   const holder=fx.root.children.find(node=>node.name.startsWith('Weapon mounts'))!
   const mount=holder.children.find(node=>node.name==='jet mount')!
   const shown=()=>{
@@ -132,6 +132,7 @@ test('the pods ride the roof while held, and the afterburners and wash show only
   frames()
   assert.ok(mount.visible && shown().every(on=>on),String(shown()))
   Object.assign(race.items.states[0],{active:null,activeLeft:0})
-  frames()
+  // It folds itself away first.
+  frames(90)
   assert.ok(!holder.visible)
 }))

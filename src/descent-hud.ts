@@ -23,7 +23,7 @@ const arrows = {
   finish: 'M9 45V6H41V29H9M20 6V29M31 6V29M9 17H41',
 }
 const icelandicNotes = {
-  bend: 'Beygja', turn: 'Kröpp beygja', hairpin: 'Hárnál', bridge: 'Áin · brú', finish: 'Mark',
+  bend: 'Beygja', turn: 'Kröpp beygja', hairpin: 'Hárnálarbeygja', bridge: 'Áin · brú', finish: 'Mark',
 } satisfies Record<keyof typeof arrows, string>
 type Note = {
   kind: keyof typeof arrows
@@ -243,7 +243,7 @@ export class DescentHud {
     const align = note.kind === 'bridge' && Math.abs(player.lateral) > descentWidth(bridge) / 2 - player.halfWidth - .16
     // Keep the cue steady across small throttle corrections near the limit.
     this.braking = this.road.needsBrake(d, player.speed + (this.braking ? 1 : 0))
-    label(this.advice, this.braking ? tr('Brake', 'Bremsa') : align ? tr('Center car', 'Á miðju')
+    label(this.advice, this.braking ? tr('Brake', 'Bremsa') : align ? tr('Center car', 'Á miðjan veg')
       : note.kind === 'bridge' ? tr('Cross at', 'Yfir brú') : tr('Apex', 'Í beygju'))
     this.cue.classList.toggle('is-tight', this.braking || align)
   }

@@ -1,6 +1,11 @@
 .circuit-wait .hud-count { visibility:hidden }
-.circuit-watching :is(.hud-dial,[data-player],.hud-power-controls,.hud-power-slot) { display:none }
-.circuit-watching .circuit-focus circle { fill:var(--ice) }
+.circuit-watching :is(.hud-dial,.hud-map-seat,.hud-power-controls,.hud-power-slot,.hud-ladder,.hud-near,.hud-turn) { display:none }
+/* The one whose race is on the screen wears the ring on the map. */
+.circuit-watching .circuit-focus { z-index:1 }
+.circuit-watching .circuit-focus::before {
+  content:""; position:absolute; z-index:-1; width:21cqw; height:21cqw; left:-10.500cqw; top:-10.500cqw;
+  border-radius:50%; background:#5de8ee55; box-shadow:0 0 0 1.100cqw var(--ice),0 0 0 2cqw #04101dcc;
+}
 .circuit-watching .circuit-message { top:8%; max-width:42vw; text-align:center; overflow-wrap:anywhere }
 .circuit-link,.circuit-message {
   position:absolute;pointer-events:none;
@@ -12,18 +17,19 @@
   clip-path:polygon(.3em 0,100% 0,calc(100% - .3em) 100%,0 100%);
 }
 .circuit-link {
-  /* Stay alongside the field pause control, including its keyboard focus ring. */
-  top:calc(17vh + .25rem);right:calc(2.8vw + 3.3rem);text-align:right;
-  max-width:36vw;overflow-wrap:anywhere;text-wrap:balance;
+  /* At the foot, beside the pause control and its focus ring, clear of the
+     road and of every instrument. */
+  bottom:2.6vh;right:calc(50% + 2.4rem);text-align:right;
+  max-width:24vw;overflow-wrap:anywhere;text-wrap:balance;
 }
 .circuit-message {top:26%;left:50%;transform:translateX(-50%);color:white;font-size:clamp(18px,3.2vh,52px)}
 .circuit-message:empty {display:none}
 @media (max-width:720px),(max-height:530px) {
-  .circuit-link {top:max(72px,17vh + .25rem);max-width:37vw;font-size:13px}
+  .circuit-link {font-size:13px}
   .circuit-message {top:30%}
   .circuit-watching .circuit-message {top:30%;max-width:56vw;white-space:normal}
 }
 @media (max-width:500px) {
-  .circuit-link {max-width:47vw;font-size:12px}
+  .circuit-link {font-size:12px}
   .circuit-message {top:33%;white-space:nowrap}
 }

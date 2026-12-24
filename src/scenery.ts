@@ -2,6 +2,8 @@ import { Group } from 'three'
 import { activeGraphics } from './graphics'
 import { openScenery } from './open-scenery'
 import { pastureEdgeSteps } from './pasture-edge'
+import { fieldFences } from './ground/field-fences'
+import { landReady } from './ground/land'
 import type { Track } from './types'
 import type { SkyLight } from './sky'
 import { drain, type Steps } from './steps'
@@ -29,17 +31,23 @@ import { parkedTractor } from './saebol-tractor'
 import { barn } from './farm-barn'
 import { fence } from './farm-fence'
 import { cellar } from './farm-cellar'
+import { balePile, baleRow, fieldBales, filmOf } from './hay-store'
+import { brekkaThings } from './farm-brekka'
+import { boatHouse, fallenWalls, farmLife, homeField, roadPost } from './farm-life'
+import { cairns, valleyLine } from './farm-line'
+import { buildingModel, farmsModelled } from './farm-stand'
 import { bale, flagpole, powerPole, remains, sheep, spruce, yardLamp } from './farm-props'
 import { farmWires } from './farm-wires'
 import { NeonSigns } from './neon-signs'
+import { roamFinds } from './roam-discoveries'
 
-export function makeScenery(track: Track, light: SkyLight = 'aurora'): Group {
-  return drain(scenerySteps(track,light))
+export function makeScenery(track: Track, light: SkyLight = 'aurora', winter = false): Group {
+  return drain(scenerySteps(track,light,winter))
 }
 
-export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
+export function* scenerySteps(track: Track, light: SkyLight, winter = false): Steps<Group> {
   const terrain = terrainFor(track)
-  const kit = new FarmKit(terrain.height, light, terrain.time)
+  const kit = new FarmKit(terrain.height, light, terrain.time, winter)
   const descent = isDescent(track)
   const sectors = new Map<number,FarmKit>()
   const signs = new NeonSigns(light, terrain.time)
@@ -49,25 +57,30 @@ export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
     // silhouette LOD so we don't draw every fence post across the valley.
     if (!descent && !cell) return kit.world
     let sector = sectors.get(cell)
-    if (!sector) sectors.set(cell, sector = new FarmKit(terrain.height, light, terrain.time))
+    if (!sector) sectors.set(cell, sector = new FarmKit(terrain.height, light, terrain.time, winter))
     return sector.world
   }
   function* finish(root: Group) {
     for (const sector of sectors.values()) {
       const full = yield* sector.finishSteps()
+      // The modelled houses carry their own copies for a distance.
+      for (const house of full.children.filter(o => o.userData.farmstead)) root.add(house)
       if (full.children.length) root.add(farmSector(full))
     }
-    if (activeGraphics().model === 'high') {
+    if (activeGraphics().model === 'high' && !landReady()) {
       const edges = yield* pastureEdgeSteps(terrain, kit.world, clear)
       if (edges) root.add(edges)
     }
+    // The bales of all the farms are one thing (field-bales.ts).
+    root.userData.rolls = [kit, ...sectors.values()].flatMap(k => k.bales)
     const neon = signs.finish()
     if (neon) root.add(neon)
     return root
   }
   const field = openScenery(track)
   const verge = track.width / 2 + 2.2
-  const occupied: { x: number, z: number, radius: number }[] = []
+  // Nobody piles bales up in front of a treasure chest.
+  const occupied: { x: number, z: number, radius: number }[] = track.id === 'road-624' ? roamFinds.map(({ x, z }) => ({ x, z, radius: 13 })) : []
   function foundation(p: Frame, radius: number) {
     const { x, y, z } = p.origin
     // All prop clearances fit inside the 40 m minimum road search radius.
@@ -102,6 +115,7 @@ export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
   // Short runs at the edges of working farms. These offsets in the house's
   // local frame are art placements, so the same field is used on every route.
   const services: [Frame,number,number][] = []
+  const homes: [type: string, p: Frame, w: number, d: number][] = []
   for (const [type, lat, lon, bearing, w, d, h = 0, dx = 0, dz = 0] of parcels) {
     const x = (lon - track.lon) * 45400, z = (track.lat - lat) * 111500
     if ((descent && Math.abs(z) > 3400) || terrain.distance(x, z) > 990) continue
@@ -142,10 +156,11 @@ export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
       case 'oxide': shed(p, w, d, h, type); break
       case 'cellar': cellar(p, terrain); break
       case 'walls':
-      case 'footing': remains(p, w, d, type === 'walls' ? 1.42 : .66); break
+      case 'footing': if (!fallenWalls(p, w, d, type === 'walls' ? 1.42 : .66)) remains(p, w, d, type === 'walls' ? 1.42 : .66); break
       default: dwelling(p, type, w, d)
     }
     signs.building(type, p, w, d, h)
+    homes.push([type, p, w, d])
     if ((type === 'astun' || type === 'hraun') && track.id === type) farmApron(p,type,w,d)
     if (type==='church' || type==='saebol' || type==='west' || type==='south' || type==='brekka') gardenGrass(p,type)
     if (type === 'saebol') {
@@ -163,6 +178,7 @@ export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
       // Brekka's detailed yard follows the graded ground under the lamp.
       if (clear(lamp, 2)) { yardLamp(lamp, track.id !== 'brekka' && !descent); add(lamp, 1.4) }
       if (clear(pole, .5)) { flagpole(pole); add(pole, .4) }
+      brekkaThings(p, dry)
     }
   }
 
@@ -221,6 +237,7 @@ export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
       prev = q
     }
     if (track.id === 'hals' || track.id === 'villingadalur') continue
+    const taken = occupied.length, sites: Frame[] = []
     for (let j = 0; j < 7; ++j) {
       const d = distance + 4 + random() * 69
       if (descent && (d < 5400 || !openMeadow(d))) continue
@@ -237,11 +254,24 @@ export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
           Math.abs(terrain.height(x-2,z)-y), Math.abs(terrain.height(x+2,z)-y),
           Math.abs(terrain.height(x,z-2)-y), Math.abs(terrain.height(x,z+2)-y),
         ) > .36) continue
-        bale(prop)
+        sites.push(q)
       }
       add(q, 1.3)
     }
+    // Bales lie together: a row along the fence, or a pile with its ends to the road.
+    if (sites.length) {
+      occupied.length = taken
+      const room = (p: Frame) => clear(p, .72), rules = { clear: room, film: filmOf(i + track.seed) }
+      for (const site of sites) {
+        const store = i % 3 ? balePile(site, 4 + i % 3, 2, rules) : baleRow(site, 5 + i % 4, rules)
+        for (const p of store) add(p, .8)
+        if (store.length) break
+      }
+    }
   }
+
+  // Dry bales on the rows that the baler followed.
+  if (!descent) for (const p of fieldBales(track, (x,z,yaw) => worldAt(x,z).ground(x,z,yaw), p => clear(p,.72))) add(p,.8)
 
   // Keep a whole run in its farm's culling sector. Skip both spans if the
   // course cuts the field, so there are no isolated posts or loose ends.
@@ -262,15 +292,36 @@ export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
   const lanes=saebolLanes(track,light)
   if (lanes) {
     if (!descent) kit.add(lanes)
-    // The flight shows scattered wrapped bales in the fields between
-    // the two houses. Reuse the existing rolls and check each approach.
+    // The flight shows wrapped bales in the fields between the two houses.
     const east=(-23.7049-track.lon)*45400, south=(track.lat-66.0572)*111500
-    for (const [u,v] of [[-79,-9],[-103,-6],[-105,15],[-61,30],[60,32],[47,55],[64,52],[-116,10],[31,-23]]) {
-      const x=east+u, z=south+v
-      const q=worldAt(x,z).ground(x,z,u*.26)
-      if (clear(q,1.4)) { bale(q); add(q,1.4) }
+    for (const [u,v,yaw,count,tiers] of [[-103,-6,.62,7,1],[-79,-9,2.2,5,2],[47,55,.14,6,1],[64,46,.14,5,2],[31,-23,1.3,4,1]]) {
+      const x=east+u, z=south+v, q=worldAt(x,z).ground(x,z,yaw), rules={clear:(p:Frame)=>clear(p,.72),film:'white' as const}
+      for (const p of tiers>1 ? balePile(q,count,tiers,rules) : baleRow(q,count,rules)) add(p,.8)
     }
   }
+  // Signs of life round every house, old field walls, the line with the
+  // electricity and cairns. They come last, so nothing else has moved for them.
+  if (farmsModelled()) {
+    yield
+    for (const [type,p,w,d] of homes) {
+      farmLife(p, buildingModel(type,w,d), w, d, dry)
+      homeField(p, type, clear)
+      const at = ({ hraun: [-10.8,-8.4], astunBarn: [7.2,9.4], saebol: [-9.4,-9], west: [11,.6] } as const)[type as 'hraun']
+      const light = at && p.ground(...at)
+      if (light && clear(light,1)) { yardLamp(light); add(light,1.4) }
+      if (['hraun','astun','saebol','vonarland'].includes(type)) roadPost(track, p, roadside, verge, clear, add, type !== 'vonarland')
+    }
+    boatHouse(track, (x,z,yaw) => worldAt(x,z).ground(x,z,yaw), p => terrain.distance(p.origin.x,p.origin.z) < 900 && clear(p,8))
+    valleyLine(track, {
+      at: (x,z,yaw) => worldAt(x,z).ground(x,z,yaw),
+      pole: p => terrain.distance(p.origin.x,p.origin.z) < 460 && clear(p,2.2),
+      wire: p => dry(p,8) && !atAirfield(p.origin.x,p.origin.z),
+      taken: p => add(p,.6),
+    })
+    cairns(track.length, descent || track.id === 'hals' ? 170 : 340, roadside, clear)
+  }
+  // Netting round the hayfields. On the painted ground pasture-edge.ts lays banks and wire instead.
+  if (landReady()) yield* fieldFences(terrain, (x,z,yaw) => worldAt(x,z).ground(x,z,yaw), p => clear(p,1))
   // The signs of Neonnóttin that stand by themselves take only free ground,
   // so no prop, fence or racing line moves for them.
   const neonAt = (x: number, z: number, yaw: number) => worldAt(x,z).ground(x,z,yaw)
@@ -307,10 +358,10 @@ export function* scenerySteps(track: Track, light: SkyLight): Steps<Group> {
       previous = q
     }
   }
-  for (const [s,x] of [[89,-49],[91,-49],[95,-50],[175,39],[173,42],[492,-54],[497,-51],[516,59]]) {
-    const p = terrain.runway.at(s,x)
-    const q = worldAt(p.x,p.z).ground(p.x,p.z,s*.57)
-    if (clear(q,1.4)) bale(q)
+  for (const [i,[s,x]] of [[91,-49],[174,41],[495,-53],[516,59]].entries()) {
+    const p = terrain.runway.at(s,x), n = terrain.runway.at(s+1,x)
+    const q = worldAt(p.x,p.z).ground(p.x,p.z,Math.atan2(n.x-p.x,n.z-p.z)), rules = {clear:(r:Frame)=>clear(r,.72)}
+    for (const r of i%2 ? baleRow(q,6,rules) : balePile(q,5,2,rules)) add(r,.8)
   }
 
   // A pale wrapped bale beside the flared southern apron, followed by the

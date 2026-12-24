@@ -5,13 +5,13 @@ import { Cup, cupKey, roundLapMetres, splitCupKey } from '../src/cup'
 import { laterCupSuffix, readCupSave, writeCupSave } from '../src/cup-saves'
 import { LapGhost } from '../src/lap-ghost'
 import { plateStyles } from '../src/plates'
-import { archivedRecord, circuitBoards, circuitWon, ghostKey, readProfile, record, type Profile } from '../src/profile'
+import { archivedRecord, circuitBoards, circuitWon, ghostKey, readProfile, record, type CourseVersion, type Profile } from '../src/profile'
 import { createProgression } from '../src/progression'
 import { circuit, racingTracks, tracks } from '../src/tracks'
 import type { Track } from '../src/types'
 
-// Synthetic saves only. Version 5 is the set-piece generation; this build
-// still races version 4, so each reader is asked to read as version 5 would.
+// Synthetic saves only. This build races version 5, the set-piece generation.
+// A version 4 build is asked for by its number, and version 6 stands for the next.
 const ids = racingTracks.map(t => t.id)
 const board = (shift:number, count = ids.length) => Object.fromEntries(ids.slice(0, count).map((id, i) =>
   [id, { place:1 + (i + shift) % 12, car:cars[(i + shift) % cars.length].id, time:150 + i + shift / 10, wins:(i + shift) % 3 }]))
@@ -25,14 +25,18 @@ const v4 = JSON.stringify({
   familyCircuits:family, stageBests, assistedStageBests:stageBests,
 })
 
+// A Cup as the version 4 build wrote it, and the generation after this one.
+const asV4 = (save:string|undefined) => save!.replace('"courseVersions":[5]', '"courseVersions":[4]')
+const six = 6 as CourseVersion
+
 test('version 4 boards move to the stunt archive at version 5 and stay dormant until then', () => {
-  const today = readProfile(v4)
+  const today = readProfile(v4, 4)
   assert.equal(today.courseVersion, 4)
   assert.deepEqual(today.results, results)
   assert.equal(today.stuntCircuits, undefined)
-  assert.deepEqual(readProfile(JSON.stringify({ ...JSON.parse(v4), stuntCircuits:{ results } })), today)
+  assert.deepEqual(readProfile(JSON.stringify({ ...JSON.parse(v4), stuntCircuits:{ results } }), 4), today)
 
-  const next = readProfile(v4, 5)
+  const next = readProfile(v4)
   assert.equal(next.courseVersion, 5)
   assert.deepEqual([next.results, next.assistedResults], [{}, {}])
   assert.deepEqual(next.stuntCircuits, {
@@ -68,14 +72,14 @@ test('a version 4 build carries a version 5 save through its own saves without l
   const newer = JSON.stringify({ ...next, futureField:{ lights:2 } })
 
   // Back on this build, the version 4 boards are current again.
-  const back = readProfile(newer)
+  const back = readProfile(newer, 4)
   assert.equal(back.courseVersion, 4)
   assert.deepEqual([back.results, back.assistedResults], [results, assistedResults])
-  for (const id of ids) assert.equal(circuitWon(back, id), circuitWon(readProfile(v4), id), id)
+  for (const id of ids) assert.equal(circuitWon(back, id), circuitWon(readProfile(v4, 4), id), id)
   const astun = racingTracks.find(t => t.id === 'astun')!
   assert.ok(record(back, astun, cars[0], 1, results.astun.time - 1, false))
   // Two saves and reads later, the newer board and field are still there.
-  const twice = JSON.stringify(readProfile(JSON.stringify(back)))
+  const twice = JSON.stringify(readProfile(JSON.stringify(back), 4))
   assert.deepEqual(JSON.parse(twice).later.futureField, { lights:2 })
   assert.deepEqual(JSON.parse(twice).later.results, next.results)
 
@@ -89,13 +93,13 @@ test('a version 4 build carries a version 5 save through its own saves without l
   assert.deepEqual(again.familyCircuits, next.familyCircuits)
 })
 
-test('a version 4 build sets aside a Cup save it cannot read instead of replacing it', () => {
+test('a build sets aside a Cup save it cannot read instead of replacing it', () => {
   const entries = new Map<string, string>()
   const store = { getItem:(key:string) => entries.get(key) ?? null,
     setItem:(key:string, value:string) => { entries.set(key, value) }, removeItem:(key:string) => { entries.delete(key) } }
   const old = new Cup(cars[0])
   old.record(finish(old))
-  const moved = Cup.restore(old.serialize()!, 'rookie', false, 5)!
+  const moved = Cup.restore(asV4(old.serialize()), 'rookie', false, six)!
   moved.record(finish(moved))
   const newer = moved.serialize()!
   entries.set(cupKey, newer)
@@ -105,7 +109,7 @@ test('a version 4 build sets aside a Cup save it cannot read instead of replacin
   writeCupSave(store, fresh, fresh.checkpoint()!)
   assert.equal(entries.get(cupKey + laterCupSuffix), newer)
   assert.equal(readCupSave(store, false, 'rookie')?.player, cars[1])
-  assert.equal(Cup.restore(entries.get(cupKey + laterCupSuffix)!, 'rookie', false, 5)?.round, 3)
+  assert.equal(Cup.restore(entries.get(cupKey + laterCupSuffix)!, 'rookie', false, six)?.round, 3)
   // A readable save is replaced as before, and the waiting one is untouched.
   const another = new Cup(cars[2])
   another.record(finish(another))
@@ -134,7 +138,7 @@ test('Cups saved on version 4 resume at version 5 and score the rest there', () 
   for (const second of [undefined, cars[1]]) {
     const cup = new Cup(cars[0], undefined, 'rookie', false, second)
     cup.record(finish(cup))
-    const saved = JSON.parse(cup.serialize()!)
+    const saved = JSON.parse(asV4(cup.serialize()))
     assert.deepEqual(saved.courseVersions, [4])
     const resumed = Cup.restore(JSON.stringify(saved), 'rookie', !!second, 5)!
     assert.equal(resumed.round, 2)
@@ -144,8 +148,8 @@ test('Cups saved on version 4 resume at version 5 and score the rest there', () 
     const next = JSON.parse(resumed.checkpoint()!)
     assert.deepEqual(next.courseVersions, [4, 5])
     assert.equal(Cup.restore(JSON.stringify(next), 'rookie', !!second, 5)?.round, 3)
-    // Today's build cannot read a later layout, and no round goes back.
-    assert.equal(Cup.restore(JSON.stringify(next), 'rookie', !!second), undefined)
+    // A version 4 build cannot read a later layout, and no round goes back.
+    assert.equal(Cup.restore(JSON.stringify(next), 'rookie', !!second, 4), undefined)
     for (const courseVersions of [[5, 4], [4, 6], [6, 6], [4, '5']]) {
       assert.equal(Cup.restore(JSON.stringify({ ...next, courseVersions }), 'rookie', !!second, 5), undefined)
     }
@@ -158,7 +162,7 @@ test('a Club win on version 4 keeps its own lap metres and three laps at version
     const site = tracks.find(t => t.id === id)!
     const built:Track = circuit({ ...site, laps:3, width:card.width, difficulty:card.difficulty, description:card.description }, card.plan, card.grade)
     assert.equal(roundLapMetres({ id, length:1 }, 4, 5), built.length, id)
-    assert.equal(roundLapMetres({ id, length:1 }, 4), 1)
+    assert.equal(roundLapMetres({ id, length:1 }, 5), 1)
   }
   const brekka = roundLapMetres({ id:'brekka', length:0 }, 4, 5)!
   const field = cars.slice(0, 12).map(c => c.id)
@@ -181,16 +185,16 @@ test('plate stamps from version 4 boards and Cups survive the move to version 5'
   const split = new Cup(cars[0], undefined, 'rookie', false, cars[1])
   for (const cup of [solo, split]) cup.record(finish(cup))
   // The solo Cup played its second round after the move.
-  const moved = Cup.restore(solo.serialize()!, 'rookie', false, 5)!
+  const moved = Cup.restore(asV4(solo.serialize()), 'rookie', false, 5)!
   moved.record(finish(moved))
   const profile = JSON.stringify({ courseVersion:4,
     assistedResults:Object.fromEntries(['saebol', 'alfadalur'].map(id => [id, results[id]])) })
   for (const current of [4, 5] as const) {
-    const data = new Map([[cupKey, moved.serialize()!], [splitCupKey, split.serialize()!]])
+    const data = new Map([[cupKey, moved.serialize()!], [splitCupKey, asV4(split.serialize())]])
     const storage = { getItem:(key:string) => data.get(key) ?? null, setItem:(key:string, value:string) => { data.set(key, value) } }
     const book = createProgression(() => storage, () => assert.fail('a restore is silent'), current)
     book.restoreProgress(readProfile(profile, current) as Profile)
-    // Today's build cannot read a round scored on version 5, so it lacks one stamp.
+    // A version 4 build cannot read a round scored on version 5, so it lacks one stamp.
     assert.equal(book.plateReward('champion').unlocked, current === 5, 'version ' + current)
     assert.equal(plateStyles.filter(id => book.plateReward(id).unlocked).length, plateStyles.length - +(current === 4))
   }

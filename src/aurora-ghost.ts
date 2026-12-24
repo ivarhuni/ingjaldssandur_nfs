@@ -32,7 +32,7 @@ export function silk(steps=48) {
     vertexShader:'varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`varying vec2 v; uniform float time, power;
       void main(){
-        float core=abs(v.x*2.-1.);
+        float core=min(1.,abs(v.x*2.-1.));
         float ribs=.64+.36*sin(64.*v.y+3.*time+5.*v.x);
         vec3 light=mix(vec3(.12,1.,.58),vec3(.24,.57,1.),v.y*v.y);
         gl_FragColor=vec4(light+vec3(.45*pow(1.-core,10.)),power*(1.-v.y)*(1.-core*core)*ribs);

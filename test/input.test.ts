@@ -54,6 +54,27 @@ test('keyboard holds, aliases, repeat, pause, independent nav drain and one-tick
   assert.equal(i.drive().shiftDown,false)
 })
 
+test('on the board after a race the driving keys and the stick choose nothing, held or pressed; the arrows and the direction pad do',()=>{
+  const {inputs:i,key,web}=fixture()
+  const pad={...joystick('Xbox Wireless Controller (STANDARD GAMEPAD)',0,[0,0,0,0])}
+  web.push(pad)
+  key('KeyW');key('ArrowDown');pad.axes[1]=-1
+  i.poll();i.actions(true)
+  i.clear();i.flying=true
+  for(let n=0;n<30;n++){key('KeyW',true,true);key('ArrowDown',true,true);i.poll();assert.deepEqual(i.actions(false),[])}
+  for(const code of ['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','KeyV']){
+    key(code,false);key(code);key(code,false);i.poll()
+    assert.deepEqual(i.actions(false),[],code)
+  }
+  pad.axes[1]=0;i.poll();pad.axes[1]=1;i.poll()
+  assert.deepEqual(i.actions(false),[])
+  key('ArrowDown',false);key('ArrowDown');i.poll()
+  assert.deepEqual(i.actions(false),['down'])
+  key('Enter');i.poll()
+  assert.deepEqual(i.actions(false),['confirm'])
+  i.dispose()
+})
+
 test('solo circuits remember a released handbrake once, without changing the live or field controls',()=>{
   const {inputs:i,key,host}=fixture()
   i.beginCircuit()
@@ -2024,4 +2045,25 @@ test('older saves gain the switch button once and keep every custom control',()=
   delete shared.keyboard.KeyF
   delete shared.controller.itemNext
   assert.deepEqual(load(shared).config,i.config)
+})
+
+test('the keys that fly the camera do nothing else, whatever a race uses them for',()=>{
+  const {inputs:i,key}=fixture()
+  i.begin('keyboard','pause')
+  key('KeyW');key('KeyW',false)
+  assert.equal(i.config.keyboard.KeyW,'pause')
+  i.begin('keyboard','camera')
+  key('KeyQ');key('KeyQ',false)
+  i.poll();i.actions(false)
+  i.flying='camera'
+  i.device='Switch Pro'
+  for(const code of ['KeyW','KeyQ','Space','KeyH','KeyA']) {key(code);key(code,true,true);key(code,false)}
+  i.poll()
+  assert.deepEqual(i.actions(false),[])
+  assert.equal(i.device,'Keyboard','whoever flies by keyboard has the keyboard in hand')
+  key('ArrowUp');key('Escape');key('Enter')
+  assert.deepEqual(i.actions(false),['up','pause','confirm'])
+  i.flying=false
+  key('KeyW')
+  assert.deepEqual(i.actions(false),['up'],'a menu reads it as before')
 })

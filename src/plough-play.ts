@@ -18,16 +18,18 @@ import type { Car, Drive, Tune } from './types'
 export const ploughTuning={
   guidedCap:8.2, manualCap:11.5, burstSpeed:9.6,
   boostAdd:5.5, boostTime:2.2, bite:2.2, slice:1.7,
-  lampEvery:45, lampLead:12, callWait:23, length:900,
+  lampEvery:45, lampLead:12, callWait:9, length:900,
   // The first lamp's station. Every lamp then stands 45 m on, which keeps
   // each one at least 5 m clear of every drift and 10 m clear of a big one.
   lampStart:55,
+  idleWait:20, idlePedal:.8,
 } as const
 
 // Seconds after the tractor parks. The camera looks back up the lit road,
 // Bettý switches on Sæból, and only once the church strings have run round
-// the roof is the finish offered: a press before that hurries nothing.
-export const ploughOutro={lookBack:4.6, lights:5.4, line:7.2, ready:9.4} as const
+// the roof does a press finish: a press before that hurries nothing. Without
+// a press it ends by itself.
+export const ploughOutro={lookBack:3.8, lights:6.6, tree:7.6, line:8, ready:10.2, end:13} as const
 // The surveyed road ends here; the plough takes it to its end, as the
 // Christmas drive does, then turns up Sæból's farm track.
 export const roadEnd=descentLength+runout
@@ -120,14 +122,11 @@ export type PloughLine=StoryLine & {readonly id:string}
 export const ploughLines={
   b1:say('b1','betty','Brekka, Brekka, Sæból kallar. Allt er á kafi í snjó hjá mér.',
     'Brekka, Brekka, Sæból calling. Everything is buried in snow here.'),
-  b2:say('b2','betty','Ég ætla að kveikja á jólaljósunum, en enginn kemst til mín. Getið þið rutt veginn? Skipti.',
-    'I want to switch on the Christmas lights, but nobody can reach me. Can you clear the road? Over.'),
+  b2:say('b2','betty','Enginn kemst til mín! Getið þið rutt veginn? Skipti.',
+    'Nobody can reach me! Can you clear the road? Over.'),
   ok:say('ok','betty','Takk, elskurnar. Ég bíð inni með kakóið.',
     'Thank you, dears. I’ll wait inside with the cocoa.'),
-  k1:say('k1','kristjan','Litlu skaflarnir springa strax. Ýtið þrisvar á stóru skaflana!',
-    'The little drifts burst right away. Push the big ones three times!'),
   c1:say('c1','kristjan','Í gegn! Áfram með ykkur.','Through! Keep going.'),
-  gold:say('gold','kristjan','Í einu höggi!','In one go!'),
   g1:say('g1','gauja','Krakkarnir bjuggu til snjókeilur handa ykkur. Keyrið bara í gegn!',
     'The kids built snow skittles for you. Just drive through!'),
   w1:say('w1','betty','Þið komust! Nú kveiki ég.','You made it! Now I’ll switch them on.'),
@@ -159,6 +158,8 @@ export class PloughPlay {
   readonly skittles:Skittle[]
   readonly events:PloughEvent[]=[]
   phase:PloughPhase='drive'
+  // Seconds nobody has touched anything on the road.
+  idle=0
   // The arrival takes the wheel gently and parks in the yard.
   arriving=false
   parked=false
@@ -349,9 +350,13 @@ export class PloughPlay {
       if(this.arrival>ploughOutro.line)this.say('w2')
       run.update(dt,this.steering(0,0,1,true))
       if(input.item || input.kvitta)this.advance()
+      if(this.arrival>=ploughOutro.end)this.finish()
       return
     }
     let throttle=clamp(input.throttle,0,1),steer=clamp(input.steer,-1,1),brake=input.brake
+    // Nobody drives for a while: the tractor goes on slowly by itself until somebody does.
+    this.idle=throttle>.01 || brake>.01 || Math.abs(steer)>.08 || input.boost || input.handbrake || input.item || input.kvitta?0:this.idle+dt
+    if(this.idle>ploughTuning.idleWait)throttle=ploughTuning.idlePedal
     const auto=this.arriving
     if(auto){steer=0;brake=this.s>=this.route.length-3?1:0;throttle=brake?0:.6}
     const manual=Math.abs(steer)>.08 && !auto
@@ -392,7 +397,6 @@ export class PloughPlay {
       this.lit++
       this.events.push({type:'lamp',lamp:lamp.index})
     }
-    if(this.far>150)this.say('k1')
     if(this.far>570)this.say('g1')
     // The arrival starts once the last big drift is gone or the tractor is
     // nearly in the yard, whatever is still standing behind it.
@@ -438,7 +442,7 @@ export class PloughPlay {
         this.gold++
         run.speed*=.8
         this.events.push({type:'burst',drift:d.index,gold:true,size:'big',speed})
-        this.clearedBig(true)
+        this.clearedBig()
       } else {
         d.touched=true
         d.slices[slice].alive=false
@@ -451,7 +455,7 @@ export class PloughPlay {
           d.gone=true
           this.gone++
           this.events.push({type:'burst',drift:d.index,gold:false,size:'big',speed})
-          this.clearedBig(false)
+          this.clearedBig()
         } else this.events.push({type:'bite',drift:d.index,slice,speed})
       }
       break
@@ -467,9 +471,8 @@ export class PloughPlay {
     }
   }
 
-  private clearedBig(gold:boolean) {
+  private clearedBig() {
     this.cleared++
-    if(gold && this.gold===1)this.say('gold')
-    else if(this.cleared===1)this.say('c1')
+    this.say('c1')
   }
 }

@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { activity } from '../src/bakery-art'
-import { BakePlay } from '../src/bakery-play'
 import { driverPortrait } from '../src/driver-art'
 import { logbook } from '../src/story-cinema-props'
 import { flockGame } from '../src/story-games-flock'
@@ -85,17 +83,9 @@ test('Aron’s blue eyes are drawn at a natural size on the sled and in the trac
   assert.deepEqual(irises,[[2.4,2.3],[2.4,2.3]])
 })
 
-test('the rally and Ástún share Afi’s current driver portrait',async t=>{
+test('the rally shows Afi’s current driver portrait',async t=>{
   const {c,images}=drawingTools(t)
   const {festivalGame}=await import('../src/story-games-festival')
   festivalGame('rally').draw(c,0,true)
   assert.deepEqual(images,['data:image/svg+xml;charset=utf-8,'+encodeURIComponent(driverPortrait('joi'))])
-
-  const play=new BakePlay(false)
-  play.page.step='share'
-  const table=activity(play)
-  for(const id of ['joi','aron','gummi']) {
-    const svg=driverPortrait(id)
-    assert.ok(table.includes(svg.slice(svg.indexOf('>'))),id)
-  }
 })

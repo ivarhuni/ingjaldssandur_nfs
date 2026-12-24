@@ -7,7 +7,7 @@
   },
   "sheep-intro-2": {
     "speaker": "kristjan",
-    "text": "Jói, sjáðu hvert hann bendir! Kindurnar vilja keppa líka!",
+    "text": "Jói, sjáðu hvert hann bendir! Kindurnar vilja keppa líka.",
     "duration": 4.226,
     "file": "sheep-intro-2.mp3"
   },
@@ -37,26 +37,26 @@
   },
   "mow-intro-1": {
     "speaker": "arelia",
-    "text": "Aron Máni, sjáðu hvað túnið er orðið síðhært!",
-    "duration": 3.2532,
+    "text": "Aron Máni, sjáðu hvað túnið er orðið loðið!",
+    "duration": 2.7,
     "file": "mow-intro-1.mp3"
   },
   "mow-intro-2": {
     "speaker": "kristjan",
-    "text": "Sjáið þið rauða Masseyinn? Nú klippum við túnið!",
-    "duration": 3.851,
+    "text": "Sjáið þið rauða Masseyinn? Nú sláum við túnið!",
+    "duration": 3.392,
     "file": "mow-intro-2.mp3"
   },
   "mow-drive-1": {
     "speaker": "kristjan",
-    "text": "Hvar byrjum við, Aron? Takið eina rönd í einu.",
-    "duration": 3.4162,
+    "text": "Hvar byrjum við, Aron? Einn skára í einu.",
+    "duration": 3.29,
     "file": "mow-drive-1.mp3"
   },
   "mow-drive-2": {
     "speaker": "arelia",
-    "text": "Leggið við hlöðuna. Mig langar að sjá rendurnar ykkar.",
-    "duration": 3.866,
+    "text": "Leggið við hlöðuna. Mig langar að sjá skárana ykkar.",
+    "duration": 3.211,
     "file": "mow-drive-2.mp3"
   },
   "mow-outro-1": {
@@ -85,7 +85,7 @@
   },
   "rake-drive-1": {
     "speaker": "gudni",
-    "text": "Sjáðu, Aron! Þið eruð að leggja veg úr heyi!",
+    "text": "Sjáðu, Aron, þið eruð að leggja veg úr heyi.",
     "duration": 3.7768,
     "file": "rake-drive-1.mp3"
   },
@@ -121,7 +121,7 @@
   },
   "bale-outro-1": {
     "speaker": "mundi",
-    "text": "Þrjú hjól handa Kollu, Aron! Eitt í viðbót og þá á hún bíl!",
+    "text": "Þrjú hjól handa Kollu, Aron! Eitt í viðbót og þá á hún bíl.",
     "duration": 3.5664,
     "file": "bale-outro-1.mp3"
   },
@@ -265,7 +265,7 @@
   },
   "bonfire-outro-1": {
     "speaker": "sigurvins",
-    "text": "Lagið hennar Kollu? Það kann ég! Me-e-e!",
+    "text": "Lagið hennar Kollu? Það kann ég. Me-e-e!",
     "duration": 3.6688,
     "file": "bonfire-outro-1.mp3"
   },
@@ -419,12 +419,6 @@
     "duration": 3.4385,
     "file": "host-christmas-1.mp3"
   },
-  "host-christmas-2": {
-    "speaker": "kristjan",
-    "text": "Sjáið þið stjörnurnar í snjónum? Þær vísa ykkur veginn.",
-    "duration": 3.8613,
-    "file": "host-christmas-2.mp3"
-  },
   "host-christmas-3": {
     "speaker": "gauja",
     "text": "Komið fyrst til mín í Hraun. Ég finn ekki allar perurnar!",
@@ -451,8 +445,8 @@
   },
   "host-birds-1": {
     "speaker": "betty",
-    "text": "Aron Máni og Jói, getið þið búið til litla myndabók handa mér? Fylgið fuglinum og takið mynd þegar hann er tilbúinn.",
-    "duration": 7.318,
+    "text": "Aron Máni og Jói, takið þið þrjár fuglamyndir handa mér?",
+    "duration": 3.354,
     "file": "host-birds-1.mp3"
   },
   "host-kubb-1": {

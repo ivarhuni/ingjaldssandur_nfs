@@ -13,13 +13,13 @@
   },
   "s04-open-3": {
     "speaker": "betty",
-    "text": "Halla spyr: Kanntu að renna þér á hlið í sandinum, Aron?",
-    "duration": 3.7352,
+    "text": "Halla spyr: Kanntu að skrensa í sandinum, Aron?",
+    "duration": 2.703,
     "file": "s04-open-3.mp3"
   },
   "s04-open-6": {
     "speaker": "arelia",
-    "text": "Sandur, Sandur, Brekka kallar! Þeir eru lagðir af stað!",
+    "text": "Sandur, Sandur, Brekka kallar. Þeir eru lagðir af stað!",
     "duration": 3.7682,
     "file": "s04-open-6.mp3"
   },
@@ -49,8 +49,8 @@
   },
   "s05-open-5": {
     "speaker": "gauja",
-    "text": "Fyrsta braut núna! Svo kubbur og bollur í hléinu.",
-    "duration": 3.2699,
+    "text": "Fyrsta braut núna! Svo kubb og bollur í hléinu.",
+    "duration": 3.14,
     "file": "s05-open-5.mp3"
   },
   "s05-open-6": {
@@ -61,14 +61,14 @@
   },
   "s05-open-7": {
     "speaker": "gauja",
-    "text": "NÚ!",
+    "text": "Nú!",
     "duration": 0.48,
     "file": "s05-open-7.mp3"
   },
   "s05-mid-1": {
     "speaker": "gauja",
-    "text": "Kubbur í hléinu! Aron Máni kastar fyrstur!",
-    "duration": 2.9186,
+    "text": "Kubb í hléinu! Aron Máni kastar fyrstur.",
+    "duration": 2.649,
     "file": "s05-mid-1.mp3"
   },
   "s05-mid-2": {

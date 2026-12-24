@@ -111,14 +111,14 @@ function lamp(root:T.Group) {
 }
 
 function pillar(root:T.Group) {
-  const g=new T.CylinderGeometry(1.7,2.3,60,24,6,true).translate(0,30,0)
+  const g=new T.CylinderGeometry(.85,1.15,60,24,6,true).translate(0,30,0)
   const a=g.getAttribute('position'),colors=new T.BufferAttribute(new Float32Array(a.count*4),4)
   for(let i=0;i<a.count;i++) {
     const h=a.getY(i)/60
     colors.setXYZW(i,1,1,1,(1-h)**1.6*(.35+.65*T.MathUtils.smoothstep(h,0,.05)))
   }
   g.setAttribute('color',colors)
-  const material=glowing(gold,.55)
+  const material=glowing(gold,.22)
   material.vertexColors=true
   const mesh=new T.Mesh(g,material)
   mesh.name='Flight · light pillar'
@@ -237,8 +237,7 @@ export function heliCargo(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
       if(glinting) {
         glint.position.set(pick.x,ground(pick.x,pick.z)+1.1,pick.z)
         glint.lookAt(eye)
-        glint.rotation.z=time*1.7
-        glint.scale.setScalar(.8+.5*Math.abs(Math.sin(time*5)))
+        glint.scale.setScalar(1)
       }
       // The lamb's basket goes down, comes up with the lamb and is left in
       // Brekka's home field after the drop.
@@ -291,17 +290,17 @@ export function heliCargo(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
       model?.rotor(p.rotor)
       model?.lamp(lampOn)
       model?.hoist(attached)
-      // Gold pillars: on cargo once found, on the drop site while carrying.
+      // A thin gold column: on cargo once found, on the drop site while carrying.
       const showing=(search&&progress>=.85)?goals[target+1]:lift&&progress===0?goal:
         (p.cargo||drop&&progress===0)&&goals.slice(target).find(g=>g.action==='deliver')||undefined
       if(showing && found!==goals.indexOf(showing)) {found=goals.indexOf(showing);column.scale.y=.02}
-      column.visible=foot.visible=!!showing
+      foot.visible=!!showing
+      // Seen from afar; gone before it could hide the job or the helicopter.
+      column.visible=!!showing && Math.hypot(showing.x-p.x,showing.z-p.z)>30
       if(showing) {
         column.position.set(showing.x,ground(showing.x,showing.z),showing.z)
         column.scale.y=Math.min(1,column.scale.y+dt*1.7)
-        column.scale.x=column.scale.z=1+.06*Math.sin(time*2.2)
-        drapeRing(foot,ground,showing.x,showing.z,3.4*column.scale.x,.12)
-        ;(column.material as T.MeshBasicMaterial).opacity=.42+.12*Math.sin(time*2.2)
+        drapeRing(foot,ground,showing.x,showing.z,3.4,.12)
       } else found=-1
       return raised
     },

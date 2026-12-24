@@ -22,6 +22,7 @@ test('the same shower crosses the bay, Áin and the mountains with a continuous 
     const sky = makeSky(road624,'rain')
     const dome = sky.root.children[0] as T.Mesh<T.BoxGeometry,T.ShaderMaterial>
     assert.equal(!!dome.material.defines.HIGH_WEATHER,shader==='high')
+    assert.equal(!!dome.material.defines.GRAND,shader==='high')
     assert.equal(dome.material.defines.SQUALL,1)
     assert.ok(dome.material.uniforms.lightDirection.value.equals(key))
     const {noiseMap,showerAge} = dome.material.uniforms

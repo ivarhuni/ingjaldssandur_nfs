@@ -7,6 +7,7 @@ import { airBudgets, trestleStations } from '../src/piece-air-art'
 import { makeJumpArt } from '../src/race-jump-art'
 import { minJumpSpeed } from '../src/race-jumps'
 import { makePiecePose, validatePiece, type ArtContext, type PieceArt, type PiecePose, type PieceSpec } from '../src/set-piece'
+import { terrainFor } from '../src/terrain-height'
 import { makeTrackFrame, racingTracks } from '../src/tracks'
 import type { Track, TrackFrame } from '../src/types'
 
@@ -38,10 +39,13 @@ const program = (m: T.Material) => [m.type, m.vertexColors, m.customProgramCache
 
 test('today\'s ramps build the same decks through the air kind', () => {
   for (const track of racingTracks) for (const prizes of ['all', 'none'] as const) {
-    const ramps = courseCard(track)!.pieces.filter(p => p.kind === 'air')
+    // The great leap has tests of its own: test/great-places.test.ts.
+    const ramps = courseCard(track)!.pieces.filter(p => p.kind === 'air' && p.profile !== 'cod')
     assert.ok(ramps.length && ramps.every(p => p.profile === 'ramp'), track.id)
     const built = meshes(airKind.build(track, ramps, {...day, prizes}).root)
-    const today = meshes(makeJumpArt(track, prizes === 'all'))
+    // The air kind also stands the masts and stone walls on the meadow.
+    const ground = (x: number, z: number) => terrainFor(track).height(x, z)
+    const today = meshes(makeJumpArt(track, prizes === 'all', undefined, {ground}))
     assert.equal(built.length, today.length, track.id)
     built.forEach((mesh, i) => {
       assert.deepEqual(mesh.geometry.attributes.position.array, today[i].geometry.attributes.position.array, track.id)
@@ -299,7 +303,7 @@ test('each new profile\'s art is tagged for the director, and today\'s ramp deck
 
 test('every air node and material is attached before the line-up and the same at the finish', () => {
   const byTrack = new Map<Track, PieceSpec[]>()
-  for (const {track, spec} of samples) byTrack.set(track, [...(byTrack.get(track) ?? courseCard(track)!.pieces.filter(p => p.kind === 'air')), spec])
+  for (const {track, spec} of samples) byTrack.set(track, [...(byTrack.get(track) ?? courseCard(track)!.pieces.filter(p => p.kind === 'air' && p.profile !== 'cod')), spec])
   for (const [track, specs] of byTrack) {
     const art = airKind.build(track, specs, day)
     const ledger = () => {

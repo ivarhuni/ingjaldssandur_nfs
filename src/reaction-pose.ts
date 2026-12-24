@@ -1,13 +1,18 @@
-import type { Object3D } from 'three'
-import { exposedSeat, lockFor, type ReactionClass, type ReactionPose } from './item-core'
+import { Quaternion, Vector3, type Object3D } from 'three'
+import { exposedSeat, heavyLock, lockFor, type ReactionClass, type ReactionPose } from './item-core'
+import { flightCentre, flightFrame, flightOf, flightStill, type FlightPose } from './item-flight'
 import { fordDepth } from './race-ford-depth'
 import { inRaceLoop } from './race-loops'
+import { applyTrick } from './trick-pose'
+import type { TrickMark } from './race-tricks'
 import type { Track } from './types'
 
 // What the simulation remembers about a hit: the class sets the cost and
 // the lock, the pose is chosen once from the item and the vehicle, and soft
 // marks an assisted driver, whose flips are shorter and lower.
-export interface ReactionMark {kind:ReactionClass; pose:ReactionPose; soft:boolean}
+// On a circuit the pose is a flight (item-flight.ts), with its side, its
+// strength and its lot.
+export interface ReactionMark {kind:ReactionClass; pose:ReactionPose|FlightPose; soft:boolean; side?:-1|1; power?:number; seed?:number}
 
 // Pose lengths and peak heights (decision §2.5). An assisted flip lasts
 // 0.8 s and rises 1.6 m; the hop-spin keeps an exposed driver upright.
@@ -15,15 +20,17 @@ const lengths:Readonly<Record<ReactionPose,number>> = {shake:.25, hop:.45, spin:
 const lifts:Readonly<Record<ReactionPose,number>> = {shake:0, hop:.6, spin:.4, barrelRoll:2.2, frontFlip:2.2, hopSpin:1.2}
 export const softFlip = {length:.8, lift:1.6} as const
 const flipping = (mark:ReactionMark) => mark.kind==='flip' && mark.soft
-export const poseLength = (mark:ReactionMark) => flipping(mark) ? softFlip.length : lengths[mark.pose]
-export const poseLift = (mark:ReactionMark) =>
-  flipping(mark) ? Math.min(softFlip.lift, lifts[mark.pose]) : lifts[mark.pose]
+export const poseLength = (mark:ReactionMark) => flightOf(mark)?.length ?? (flipping(mark) ? softFlip.length : lengths[mark.pose as ReactionPose])
+export const poseLift = (mark:ReactionMark) => flightOf(mark)?.height ??
+  (flipping(mark) ? Math.min(softFlip.lift, lifts[mark.pose as ReactionPose]) : lifts[mark.pose as ReactionPose])
 
 // The driver's input is ignored for the class's lock. Never when assisted;
 // shorter for a heavy vehicle.
 export function controlLocked(state:{reaction:ReactionMark|null, react:number}, heavy=false) {
   const mark=state.reaction
-  return !!mark && state.react<lockFor(mark.kind,mark.soft,heavy)
+  if(!mark)return false
+  const flight=flightOf(mark)
+  return state.react<(flight ? flight.lock*(heavy ? heavyLock : 1) : lockFor(mark.kind,mark.soft,heavy))
 }
 
 // Motion off: a 0.2 s hop and a static tilt, with the stars in the HUD.
@@ -95,13 +102,45 @@ export function poseAt(mark:ReactionMark, elapsed:number, seed:number, motion:bo
 
 // Height of the car's centre above the road contact. Rolls and flips turn
 // about it rather than about the tyres.
-const centre=.72
+const centre=flightCentre
+
+const flown=flightStill(), axis=new Vector3(), turn=new Quaternion()
+// A driver in the open stays the right way up: he spins, and never tips past 12 degrees.
+function fly(root:Object3D, mark:ReactionMark, react:number, exposed:boolean, motion:boolean) {
+  const f=flightFrame(mark,react,flown)
+  if(!f.lift && !f.angle && !f.yaw) return false
+  if(!motion){
+    root.translateY(Math.min(stillPose.lift,f.lift))
+    return true
+  }
+  let {angle}=f
+  axis.set(f.x,f.y,f.z)
+  if(exposed && mark.pose!=='whirl') {
+    if(mark.pose==='soar') axis.set(0,1,0)
+    else angle=Math.max(-exposedTilt,Math.min(exposedTilt,angle))
+  }
+  root.translateY(f.lift+flightCentre)
+  if(f.yaw) root.rotateY(f.yaw)
+  if(angle) root.quaternion.multiply(turn.setFromAxisAngle(axis,angle))
+  root.translateY(-flightCentre)
+  return true
+}
+
+/** How the car's body gives: down on its springs where it lands, flat as a waffle, long as it pops up. after comes on top, and small is the size the elves lend it (item-elf.ts). */
+export function pressCar(root:Object3D, mark:ReactionMark|null|undefined, react:number|undefined, motion:boolean, after=1, small=1) {
+  const squash=mark && motion && flightOf(mark) ? flightFrame(mark,react ?? 0,flown).squash : 0
+  const wide=1+(mark?.pose==='waffle' ? .16 : .32)*squash
+  root.scale.set(wide*small,(1-squash)*after*small,wide*small)
+}
 
 // Apply a racer's reaction pose to its model, after the road heading. True
 // while a pose is drawn; the caller then skips the road-contact fit.
 export function applyReaction(root:Object3D, mark:ReactionMark|null|undefined, react:number|undefined,
-  racer:{distance:number, lateral:number, car:{id:string}}, track:Track, seat:number, motion:boolean, elevated:boolean) {
+  racer:{distance:number, lateral:number, car:{id:string}, trick?:TrickMark|null}, track:Track, seat:number, motion:boolean, elevated:boolean) {
+  // A trick over one of the great places comes before any wobble.
+  if(racer.trick && applyTrick(root,racer.trick,racer.distance,racer.car.id.startsWith('massey'))) return true
   if(!mark) return false
+  if(flightOf(mark)) return fly(root,mark,react ?? 0,exposedSeat(racer.car.id),motion)
   const suppressed=elevated || inRaceLoop(track,racer.distance) || fordDepth(track,racer.distance,racer.lateral)>0
   const frame=poseAt(mark,react ?? 0,seat,motion,suppressed,exposedSeat(racer.car.id))
   if(!frame.lift && !frame.yaw && !frame.roll && !frame.pitch) return false

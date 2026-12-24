@@ -10,104 +10,21 @@ export type StorySite = Pick<FieldContext,'root'|'ground'|'motion'|'light'|'wint
 export type StoryDriver = {x:number,z:number,yaw:number,speed:number,recovered?:boolean}
 export type StoryScene = (driver:StoryDriver,dt:number,time:number)=>void
 
-// Visitors can come at the sign from either side. The two-tone lip stays
-// legible against a snowfield and the dark shoulders of the farm tracks.
-const ink=0x081c30, ice=0x5de8ee, white=0xf8fffa
+const ice=0x5de8ee, white=0xf8fffa
 
-function beacon() {
-  const positions:number[]=[], colors:number[]=[]
-  const color=new T.Color()
-  function triangle(hex:number,z:number,...points:number[]) {
-    color.setHex(hex)
-    for(let i=0;i<points.length;i+=2) {
-      positions.push(points[i],points[i+1],z)
-      colors.push(color.r,color.g,color.b)
-    }
-  }
-  function arrow(hex:number,z:number,w:number,h:number,base:number) {
-    for(const s of [-w,w]) {
-      triangle(hex,z,0,base,s,base+.44,s,base+.44+h)
-      triangle(hex,z,0,base,s,base+.44+h,0,base+h)
-    }
-  }
-  arrow(ink,0,.84,.65,-.57)
-  arrow(ice,.01,.755,.46,-.465)
-  arrow(white,.02,.745,.3,-.33)
-  const shape=new T.BufferGeometry()
-  shape.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  shape.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  const mesh=new T.Mesh(shape,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false}))
-  mesh.name='Heim · sign'
-  return mesh
-}
-
-function waypoint({root,ground,motion}:StorySite,story:StoryPlay):StoryScene {
-  const mark=beacon()
-  const segments=96
-  const shape=new T.BufferGeometry(), indices:number[]=[]
-  const pos=new T.BufferAttribute(new Float32Array(segments*12),3)
-  const rgb=new T.BufferAttribute(new Float32Array(segments*12),3)
-  const color=new T.Color()
-  for(let i=0;i<segments;i++) {
-    const n=i*4, next=(i+1)%segments*4
-    for(let j=0;j<3;j++) {
-      indices.push(n+j,next+j,n+j+1,n+j+1,next+j,next+j+1)
-    }
-  }
-  shape.setAttribute('position',pos)
-  shape.setAttribute('color',rgb)
-  shape.setIndex(indices)
-  const ring=new T.Mesh(shape,new T.MeshBasicMaterial({
-    vertexColors:true,side:T.DoubleSide,toneMapped:false,depthWrite:false,
-    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
-  }))
-  ring.name='Heim · destination'
-  // The ring deliberately leaves depth alone. Draw it after the valley
-  // floor (9000), so the ground cannot paint over the route marker.
-  ring.renderOrder=9001
-  root.add(mark,ring)
-  const cheer=motion===false?undefined:celebration(root)
-  let previous:StoryGoal|undefined, lit=-1, height=0
-  return (run,_,time)=>{
+// The way to a stop, its light and its ring belong to way.ts. What is left
+// here is the cheer at a gate or a finish. At a pickup the load landing on
+// the trailer is the answer.
+function cheers({root,ground}:StorySite,story:StoryPlay):StoryScene {
+  const cheer=celebration(root)
+  let previous:StoryGoal|undefined, height=0
+  const flagged=(goal:StoryGoal)=>goal.action==='snow'||goal.action==='gate'||goal.action==='finish'
+  return ()=>{
     const goal=story.goal
-    if(previous)cheer?.(story.spark,previous,height)
-    mark.visible=ring.visible=story.phase==='drive' && !!goal
-    if(!mark.visible)return
-    const {x,z,radius}=goal
-    if(previous!==goal) {
-      height=ground(x,z)
-      // Follow the same triangles as the tyres, even across the lip of a drive.
-      const band=Math.min(.47,radius*.13)
-      for(let i=0;i<segments;i++) for(let j=0;j<4;j++) {
-        const angle=i*Math.PI*2/segments
-        const r=radius+band*[-.68,-.47,.34,.55][j]
-        const u=x+r*Math.sin(angle),v=z-r*Math.cos(angle)
-        pos.setXYZ(i*4+j,u,ground(u,v)+.095,v)
-      }
-      pos.needsUpdate=true
-      shape.computeBoundingSphere()
-      previous=goal
-      lit=-1
-    }
-    // Before the grass reaches the pickup, dashed gold twine acknowledges
-    // the helper. Only the real winding motion fills the solid progress arc.
-    const level=story.baleReady ? -2 : Math.round(story.progress*segments)
-    if(level!==lit) {
-      for(let i=0;i<segments;i++) for(let j=0;j<4;j++) {
-        const gold=story.baleReady ? i%12<8 : i<level
-        color.setHex(j===0||j===3?ink:gold?0xffb343:i%12<2?white:ice)
-        rgb.setXYZ(i*4+j,color.r,color.g,color.b)
-      }
-      rgb.needsUpdate=true
-      lit=level
-    }
-    const dx=run.x-x, dz=run.z-z
-    const distance=Math.hypot(dx,dz)
-    const scale=Math.min(22,.89+distance*.028)
-    mark.visible=distance>Math.min(radius*.58,4.6)
-    mark.scale.setScalar(scale)
-    mark.position.set(x,height+2.27+scale*(.7+(motion===false?0:.11*Math.sin(time*3.5))),z)
-    mark.rotation.y=Math.atan2(dx,dz)
+    if(previous && flagged(previous))cheer(story.spark,previous,height)
+    if(story.phase!=='drive' || !goal || previous===goal)return
+    height=ground(goal.x,goal.z)
+    previous=goal
   }
 }
 
@@ -154,7 +71,7 @@ export class StoryWorld {
     this.animated=ctx.motion!==false
     this.root.name='Heim · chapter '+story.chapter.id
     ctx.root.add(this.root)
-    this.scenes.push(waypoint(site,story))
+    if(ctx.motion!==false)this.scenes.push(cheers(site,story))
     switch(story.chapter.id) {
       case 'sheep':this.scenes.push(flock(site,story));break
       case 'mow': case 'rake': case 'bale': case 'wrap':

@@ -34,7 +34,6 @@
 }
 .christmas-score svg {width:1.6em;height:1.6em}
 .christmas-score svg+ b {font:italic 800 1.55em/1 var(--display)}
-.christmas-score svg:not(:first-child) {margin-left:.9em}
 @media (max-aspect-ratio: 7/5) {
   .story-picker .christmas-entry {font-size:1.85vw;bottom:calc(100% + 10vh);height:6.5vh}
   .story-picker .story-garage {font-size:1.68vw}
@@ -68,79 +67,14 @@
   100% {transform:translate(-12px,38px);opacity:0}
 }
 
-/* Gold belongs to the route. Blue belongs to the optional side stars.
-   A filled bulb and its white filament stay visible after a stop. */
-.christmas-hud:is([data-phase=game],[data-phase=done]) {display:none}
-.christmas-route,.christmas-stars,.christmas-cheer {
-  position:absolute;top:var(--inset);background:var(--ink);padding:.66em 1.1em;
-  display:flex;align-items:center;gap:.9em;
-  clip-path:polygon(.4em 0,100% 0,calc(100% - .4em) 100%,0 100%);
-}
-.christmas-route {left:var(--edge)}
-.christmas-route small {display:block;font-size:max(12px,.93em);color:#ffda81}
-.christmas-route strong {display:block;font:italic 800 1.58em/1 var(--display);margin-top:.08em}
-.christmas-route [data-lights] svg {display:block;width:8.6em;height:auto;overflow:visible}
+/* The strip and the host's plate are the trail rides' own. The strip holds the
+   four bulbs and the name of the farm. A lit bulb keeps its colour. */
+.trail-ride.christmas-hud .story-task {gap:calc(10*var(--px));padding:0 calc(18*var(--px)) 0 calc(14*var(--px))}
+.trail-ride.christmas-hud .story-task b {font-size:calc(26*var(--px));margin:0;color:#ffda81}
+.christmas-hud [data-lights] svg {display:block;width:calc(118*var(--px));height:auto;overflow:visible}
 .christmas-light {fill:#163554;color:#7898ae}
 .christmas-light.lit {fill:var(--glass);color:var(--glass);filter:drop-shadow(0 0 5px var(--glass))}
 .christmas-light:not(.lit) .christmas-filament {display:none}
-.christmas-hud .story-compass [data-pointer] {background:#ffca48}
 .christmas-hud .story-voice {border-color:#ffca48}
 .christmas-hud .story-words b {color:#ffda81}
-.christmas-hud .story-voice button:not(:hover,:focus) {background:#ffda81}
-.christmas-hud .story-command {background:#ffda81}
-.christmas-hud .story-command svg {width:1.82em;height:1.82em}
-.christmas-stars {right:var(--edge);gap:.44em}
-.christmas-stars b {font:italic 800 1.45em/1 var(--display)}
-.christmas-stars svg,.christmas-cheer svg {width:1.78em;height:1.78em}
-.christmas-stars i {
-  position:absolute;inset:auto 0 0;height:.19em;transform-origin:left;background:#78eaff;
-}
-.christmas-hud[data-boost] .christmas-stars {color:#78eaff}
-.christmas-hud[data-catch] .christmas-stars {background:#78eaff;color:var(--navy);font-weight:700}
-.christmas-hud:not([data-catch]) .christmas-stars kbd,.christmas-hud[data-catch] .christmas-stars b {display:none}
-.christmas-cheer {
-  left:50%;transform:translateX(-50%);gap:.45em;padding:.48em 1em;
-  font:italic 800 1.29em/1.1 var(--display);text-transform:uppercase;white-space:nowrap;
-}
-.christmas-hud:not([data-phase=drive]) :is(.christmas-stars,.christmas-cheer),
-.christmas-hud:not([data-arrival]) .christmas-cheer,
-.christmas-hud[data-arrival] :is(.story-compass,.story-instruments,.story-voice,.christmas-stars) {display:none}
-@media (prefers-reduced-motion:no-preference) {
-  .christmas-motion .christmas-light.lit {
-    transform-box:fill-box;transform-origin:50% 0%;animation:christmas-swing .74s ease-out;
-  }
-  .christmas-motion[data-boost] .christmas-stars svg,.christmas-motion[data-arrival] .christmas-cheer svg {
-    animation:christmas-pop .55s ease-out;
-  }
-  .christmas-motion [data-face] svg {
-    transform-origin:50% 100%;animation:christmas-hello .36s ease-out;
-  }
-}
-@keyframes christmas-swing {
-  0% {transform:rotate(-22deg)}
-  30% {transform:rotate(14deg)}
-  62% {transform:rotate(-7deg)}
-  85% {transform:rotate(3deg)}
-}
-@keyframes christmas-pop {
-  from {transform:scale(.65) rotate(-35deg)}
-  48% {transform:scale(1.32) rotate(12deg)}
-}
-@keyframes christmas-hello {
-  from {transform:translateY(.56em) rotate(-6deg)}
-  64% {transform:translateY(-.18em) rotate(2deg)}
-}
-@media (max-width:1000px),(max-height:570px) {
-  .christmas-route,.christmas-stars {padding:.58em .86em;gap:.5em}
-  .christmas-route [data-lights] svg {width:6.55em}
-  .christmas-route strong {font-size:1.3em}
-  .christmas-cheer {font-size:1.1em}
-}
-@media (max-aspect-ratio:7/5) {
-  .christmas-route [data-lights] svg {width:6em}
-  .christmas-cheer {top:19vh}
-}
-@media (orientation:portrait) {
-  .christmas-stars {top:10vh}
-  .christmas-route {flex-direction:column;align-items:start}
-}
+.christmas-hud:is([data-phase=game],[data-phase=done]) .story-voice {display:none}

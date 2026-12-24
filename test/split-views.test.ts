@@ -3,12 +3,17 @@ import test from 'node:test'
 import * as T from 'three'
 import { cars, makeTune } from '../src/cars'
 import { Chase } from '../src/chase'
+import { rigFor } from '../src/chase-rig'
+import { activateGraphics, holdGraphics } from '../src/graphics'
 import { GridDetail } from '../src/grid-detail'
 import { applyDriverPlate, plateNames, plateStyle, setPlateSeed } from '../src/plates'
 import { Race } from '../src/race'
+import { raceStunts } from '../src/race-stunts'
+import { Motion } from '../src/replay'
 import { SplitRace } from '../src/split-race'
+import { stuntCourse } from '../src/stunt-course'
 import { Stage } from '../src/stage'
-import { SplitViews } from '../src/split-views'
+import { SplitStencil, SplitViews } from '../src/split-views'
 import type { SplitChoice } from '../src/split-layout'
 import { makeJumpPose } from '../src/stunt-pose'
 import { makeTrackFrame, racingTracks } from '../src/tracks'
@@ -19,6 +24,15 @@ const track=racingTracks.find(t=>t.id==='hals')!
 const car=cars[0]
 const tune=makeTune(car)
 const race=()=>new Race(track,car,tune,false,'rookie',0,true)
+// No target to share: every picture goes straight to the canvas, as on a driver without one.
+const straight=(canvas:{render(world:T.Scene,cam:T.PerspectiveCamera):void},targets?:boolean[])=>({
+  open(_aa:number,stencil:boolean){targets?.push(stencil);return false},
+  close(){},dispose(){},
+  draw(world:T.Scene,cam:T.PerspectiveCamera,_aa:number,_motion:unknown,stencil:boolean){
+    targets?.push(stencil)
+    canvas.render(world,cam)
+  },
+})
 
 test('both split seats reserve their plate before the other ten are dealt', t=>{
   t.after(()=>setPlateSeed(0))
@@ -71,13 +85,14 @@ test('one scene draws two independent live seats without stepping the pack twice
   const p={camera:0,motion:true,quality:'performance',winter:false,split:'stack'}
   const rig=Object.assign(Object.create(Stage.prototype),{
     scene,canvas,p,view,vehicles,chase:new Chase(),obstructing:[],filtering:1,
+    quickSeen:[0,0],strayed:new T.Vector3(),
     beams:[new T.SpotLight(),new T.SpotLight()],
     driving:makeTrackFrame(),rival:makeTrackFrame(),cameraLane:makeTrackFrame(),ahead:makeTrackFrame(),
     jump:makeJumpPose(),here:new T.Vector3(),aim:new T.Vector3(),world:new T.Group(),
     road:Object.assign(new T.Group(),{pavement:{markGrid(){},material:{map:new T.Texture()}}}),
     landscape:()=>new T.Group(),shadows:{prepare(){},follow(){}},sky:{update(dt:number){skySteps.push(dt)}},
     tourPrograms:new Set(),visited:new Set(),host:{hidden:false},mode:'race',
-    environment:{texture:null},inspection:{lamp:new T.Group()},multisample:{dispose(){}},
+    environment:{texture:null},inspection:{lamp:new T.Group()},multisample:straight(canvas),
   })
   const stage:Stage=rig
   stage.startSplit(first,second,tune,secondTune,'Elín','day')
@@ -149,6 +164,7 @@ export function splitRig(split:SplitChoice,{width=1201,height=721,ratio=1.5,sten
   const css=[width/ratio,height/ratio]
   const viewport=new T.Vector4(0,0,css[0],css[1]),clip=new T.Vector4(0,0,css[0],css[1])
   const shots:Shot[]=[], log:string[]=[]
+  const targets:boolean[]=[]
   const test={on:false,func:'',op:'',locked:false}
   let clipped=false
   const buffer={
@@ -187,13 +203,14 @@ export function splitRig(split:SplitChoice,{width=1201,height=721,ratio=1.5,sten
   const p={camera:0,motion:true,quality:'performance',winter:false,split}
   const rig=Object.assign(Object.create(Stage.prototype),{
     scene,canvas,p,view,vehicles,chase:new Chase(),obstructing:[],filtering:1,
+    quickSeen:[0,0],strayed:new T.Vector3(),
     beams:[new T.SpotLight(),new T.SpotLight()],
     driving:makeTrackFrame(),rival:makeTrackFrame(),cameraLane:makeTrackFrame(),ahead:makeTrackFrame(),
     jump:makeJumpPose(),here:new T.Vector3(),aim:new T.Vector3(),world:new T.Group(),
     road:Object.assign(new T.Group(),{pavement:{markGrid(){},material:{map:new T.Texture()}}}),
     landscape:()=>new T.Group(),shadows:{prepare(){},follow(){}},sky:{update(){}},
     tourPrograms:new Set(),visited:new Set(),host:{hidden:false},mode:'race',
-    environment:{texture:null},inspection:{lamp:new T.Group()},multisample:{dispose(){}},
+    environment:{texture:null},inspection:{lamp:new T.Group()},multisample:straight(canvas,targets),
   })
   const stage:Stage=rig
   stage.startSplit(first,second,tune,secondTune,'Elín','day')
@@ -202,8 +219,49 @@ export function splitRig(split:SplitChoice,{width=1201,height=721,ratio=1.5,sten
   const primed=[...log]
   shots.length=log.length=0
   first.countdown=second.countdown=0
-  return {stage,rig,first,second,pair,shots,log,canvas,test,css,p,primed}
+  return {stage,rig,first,second,pair,shots,log,canvas,test,css,p,primed,targets}
 }
+
+test('each split camera sees its own ford and shares one spray clock and pattern',t=>{
+  t.after(()=>setPlateSeed(0))
+  const {stage,rig,first,second,canvas}=splitRig('side')
+  const course=stuntCourse(track,'day',false,'none')
+  rig.stunts=course
+  rig.scene.add(course.root)
+  t.after(()=>stage.stop())
+  const wake=course.root.getObjectByName('Ford | bow waves and spray') as T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
+  const frames:{time:number,phases:number[]}[]=[]
+  // Inspect the shared buffer at each render, before the next camera rewrites it.
+  const render=canvas.render
+  canvas.render=(world,cam)=>{
+    render(world,cam)
+    if(world!==rig.scene)return
+    const {instanceCount,attributes}=wake.geometry
+    assert.equal(wake.visible,instanceCount>0)
+    frames.push({time:wake.material.uniforms.seconds.value,
+      phases:Array.from({length:instanceCount},(_,i)=>Math.floor(attributes.origin.getW(i)+.5))})
+  }
+  const a=new Motion(first,true),b=new Motion(second,true)
+  const {start}=raceStunts(track).fords[0]
+  const draw=(one:number,two:number)=>{
+    Object.assign(first.player,{distance:start+one,lateral:-2,speed:42})
+    Object.assign(second.player,{distance:start+two,lateral:2,speed:42})
+    stage.drawSplit(a.view(1),b.view(1),1/60)
+  }
+  draw(-220,15)
+  draw(15,-220)
+  draw(18,15)
+  assert.deepEqual(frames.map(f=>f.phases.length),[0,1,1,0,2,2])
+  assert.deepEqual(frames.map(f=>f.time),[1,1,2,2,3,3].map(n=>n/60))
+  const p1=frames[2].phases[0],p2=frames[1].phases[0]
+  assert.notEqual(p1,p2)
+  assert.deepEqual(frames[4].phases,[p1,p2])
+  assert.deepEqual(frames[5].phases,[p2,p1],'the second view swaps drivers, keeping their own spray')
+  stage.setSplitLayout('dynamic')
+  draw(18,15)
+  assert.equal(rig.split.planner.state,'merged')
+  assert.deepEqual(frames.slice(6),[{time:4/60,phases:[p2,p1]}])
+})
 
 test('9: side by side draws two columns at their own aspect',t=>{
   t.after(()=>setPlateSeed(0))
@@ -213,9 +271,13 @@ test('9: side by side draws two columns at their own aspect',t=>{
   stage.drawSplit(first,second,1/60)
   assert.deepEqual(shots.map(s=>s.viewport),[[0,0,601,721],[601,0,600,721]])
   assert.deepEqual(shots.map(s=>s.aspect),[601/721,600/721])
-  // The lens rule widens the narrow half by (1.27 - 0.83) * 19 = 8.3 degrees.
-  assert.ok(shots[0].cam.fov>59+(1.27-601/721)*19-1,String(shots[0].cam.fov))
+  // The narrow half opens the lens two degrees at most and stands a fifth further back, so the car keeps its shape.
   assert.deepEqual(shots.map(s=>s.offset),[false,false])
+  // It has swung there within a second of the warm-up, which draws one wide picture.
+  for(let i=0;i<60;i++) stage.drawSplit(first,second,1/60)
+  const {position:eye,fov}=shots[0].cam, own=track.at(300,makeTrackFrame()).position, away=Math.hypot(eye.x-own.x,eye.z-own.z)
+  assert.ok(fov>54 && fov<62,String(fov))
+  assert.ok(away>1.12*rigFor(car.id).arm && away<1.35*rigFor(car.id).arm,String(away))
 })
 
 test('13: side and stack never plan, mask, blend or draw the merged pair',t=>{
@@ -345,4 +407,86 @@ test('21: one seeded race steps identically under side, stack and dynamic',t=>{
     const differs=runs.side.findIndex((line,i)=>line!==runs[layout][i])
     assert.equal(differs,-1,layout+' differs at tick '+differs)
   }
+})
+
+test('the divider leaves with the race, and the next race draws one of its own',()=>{
+  const masks:T.Mesh<T.BufferGeometry,T.Material>[]=[]
+  const canvas={domElement:{width:1200,height:720},getPixelRatio:()=>1,autoClear:true,clear(){},
+    setScissorTest(){},setViewport(){},setScissor(){},
+    render(world:T.Scene){ masks.push(world.children[0] as T.Mesh<T.BufferGeometry,T.Material>) }} as unknown as T.WebGLRenderer
+  const path=new SplitStencil()
+  path.dispose()
+  path.mask(canvas,.3)
+  path.mask(canvas,.4)
+  assert.equal(masks[0],masks[1])
+  const gone:string[]=[]
+  masks[0].geometry.addEventListener('dispose',()=>gone.push('shape'))
+  masks[0].material.addEventListener('dispose',()=>gone.push('paint'))
+  path.dispose()
+  path.dispose()
+  assert.deepEqual(gone,['shape','paint'])
+  path.mask(canvas,.3)
+  assert.notEqual(masks[2],masks[0])
+  path.dispose()
+})
+
+test('two players on the track in Karmageddon each see the grass around themselves',()=>{
+  const log:string[]=[]
+  const box=new T.Vector4()
+  const canvas={domElement:{width:1200,height:720},getPixelRatio:()=>1,autoClear:true,
+    getViewport:(v:T.Vector4)=>v.copy(box),getScissor:(v:T.Vector4)=>v.copy(box),getScissorTest:()=>false,
+    setViewport(){},setScissor(){},setScissorTest(){},
+    render(_world:T.Scene,cam:T.PerspectiveCamera){ log.push('picture '+cam.position.x) }}
+  const stage:Stage=Object.assign(Object.create(Stage.prototype),{
+    canvas,view:new T.PerspectiveCamera(60,1.6,.32,6500),scene:new T.Scene(),road:new T.Group(),world:new T.Group(),
+    p:{motion:true,quality:'high'},rainTime:0,resizeCount:0,vehicles:[],
+    shadows:{follow(){}},sky:{update(){}},multisample:straight(canvas),adaptToLoad(){},
+    meadow:{part(){log.push('part')},prepare(_:unknown,cam:T.PerspectiveCamera,seat:number,rows:number){ log.push('grass '+[cam.position.x,seat,rows]) }},
+  })
+  const lens=(x:number)=>({eye:new T.Vector3(x,9,0),target:new T.Vector3(x,0,-20),fov:58})
+  for(const [choice,rows] of [['stack',360],['side',720]] as const) {
+    log.length=0
+    stage.drawFieldPair(lens(10),lens(400),1/60,undefined,{choice,w:0,angle:0} as never)
+    assert.deepEqual(log,['part','grass 10,0,'+rows,'picture 10','grass 400,1,'+rows,'picture 400'],choice)
+  }
+})
+
+test('High split keeps one drawing through grid reveal, divider warm-up, both seats and layout changes',t=>{
+  t.after(holdGraphics())
+  t.after(()=>setPlateSeed(0))
+  // Keep the simulated air field off this fake renderer. Only the shader
+  // tier controls the drawing's depth attachment.
+  const {stage,rig,first,second,targets,log}=splitRig('side')
+  targets.length=0
+  activateGraphics({quality:'low',graphics:{shader:'high'}})
+  rig.primeGrid(first,true)
+  assert.equal(log.filter(l=>l.startsWith('mask')).length,1)
+  assert.deepEqual(targets,[true,true,true])
+  const original=Object.getOwnPropertyDescriptor(globalThis,'window')
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{innerWidth:1201,innerHeight:721}})
+  try { stage.drawShow(first,0) }
+  finally {
+    if(original) Object.defineProperty(globalThis,'window',original)
+    else Reflect.deleteProperty(globalThis,'window')
+  }
+  stage.drawSplit(first,second,0)
+  rig.split.setChoice('dynamic')
+  stage.drawSplit(first,second,0)
+  rig.split.setChoice('stack')
+  stage.drawSplit(first,second,0)
+  assert.deepEqual(targets,[true,true,true,true,true,true,true])
+  targets.length=0
+  rig.split.stencil=false
+  rig.primeGrid(first,true)
+  assert.deepEqual(targets,[false,false])
+})
+
+test('Retry keeps both side-by-side views without warming the stencil fan again', t => {
+  t.after(() => setPlateSeed(0))
+  const { rig, first, shots, log, primed } = splitRig('side')
+  assert.equal(primed.filter(l => l.startsWith('mask')).length, 1)
+  rig.primeGrid(first, false)
+  assert.equal(log.filter(l => l.startsWith('mask')).length, 0)
+  assert.equal(shots.length, 2)
+  assert.ok(shots.every(s => s.stencil === 'off'))
 })

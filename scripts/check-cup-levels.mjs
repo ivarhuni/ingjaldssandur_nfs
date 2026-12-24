@@ -67,44 +67,26 @@ try{
    const bad=await page.evaluate(()=>[...document.querySelectorAll('.overlay h2,.standings div,.overlay button')].filter(b=>{
      const r=b.getBoundingClientRect()
      return r.y<0||r.bottom>innerHeight||r.right>innerWidth||
-       (!b.matches('h2') && b.scrollHeight>b.clientHeight+1)||
-       (b.matches('.standings div') && b.scrollWidth>b.clientWidth+1)||
+       (!b.matches('h2,.standings div') && b.scrollHeight>b.clientHeight+1)||
+       (b.matches('.standings div') && [...b.querySelectorAll('b,strong')].some(c=>c.scrollWidth>c.clientWidth+1))||
        !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
    }).map(b=>b.dataset.act||b.textContent.trim()))
    assert.deepEqual(bad,[])
  }
- for(const [series,place,visible] of [[false,10,[1,9,10,11]],[true,12,[1,10,11,12]]]){
+ for(const [series,place] of [[false,10],[true,12]]){
    await page.setViewportSize({width:720,height:390})
    await page.evaluate(([place,series])=>window.fieldFixture(place,series),[place,series])
    await page.evaluate(()=>document.fonts.ready)
    await fit()
    if(!series)assert.equal(await page.locator('.overlay h2').textContent(),lang==='is'?'10. sæti':'10th place')
    const places=async()=> (await page.locator('.standings b').allTextContents()).map(Number)
-   assert.deepEqual(await places(),visible)
+   await page.waitForFunction(()=>!document.querySelector('.award-board').hasAttribute('data-climbing'))
+   assert.deepEqual(await places(),Array.from({length:12},(_,i)=>i+1))
    assert.equal(await page.locator('.standings .me b').textContent(),String(place))
    await page.screenshot({path:out+'/field-'+place+'-'+lang+'.jpg',quality:94})
-   const pager=page.locator('[data-act=standings-page]')
-   await pager.focus()
-   await page.keyboard.press('ArrowRight')
-   await page.waitForFunction(()=>document.querySelector('.race-board').dataset.page==='1')
-   const seats=[]
-   let champions=0
-   for(let start=1;start<=12;start+=4){
-     await page.waitForFunction(first=>Number(document.querySelector('.standings b').textContent)===first,start)
-     assert.deepEqual(await places(),[start,start+1,start+2,start+3])
-     await fit()
-     for(const seat of await page.locator('.standings div').evaluateAll(rows=>rows.map(row=>Number(row.dataset.seat)))) seats.push(seat)
-     champions+=await page.locator('.cup-ace').count()
-     await page.keyboard.press('ArrowRight')
-   }
-   await page.waitForFunction(()=>document.querySelector('.race-board').dataset.page==='0')
-   assert.deepEqual(await places(),visible)
+   const seats=await page.locator('.standings>div').evaluateAll(rows=>rows.map(row=>Number(row.dataset.seat)))
    assert.equal(new Set(seats).size,12)
-   assert.equal(champions,Number(series))
-   await pager.locator('[data-delta="-1"]').click()
-   assert.deepEqual(await places(),[9,10,11,12])
-   await page.keyboard.press('ArrowDown')
-   await page.waitForFunction(()=>document.activeElement.closest('.menu'))
+   assert.equal(await page.locator('.cup-ace').count(),Number(series))
  }
  for(const [level,lead,offer] of [['pro',1000,true],['rookie',10,true],['club',[1,-1,-1],false],['club',[1,-1,1],true]]){
    await page.evaluate(([l,g])=>window.cupFixture(l,g),[level,lead])

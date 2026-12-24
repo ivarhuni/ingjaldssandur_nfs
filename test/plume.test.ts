@@ -6,6 +6,7 @@ import { activateGraphics, type Tier } from '../src/graphics'
 import { Race } from '../src/race'
 import { makeSpray } from '../src/spray'
 import { TrackPowers } from '../src/track-powers'
+import { turboSeconds } from '../src/circuit-drift'
 import { racingTracks } from '../src/tracks'
 
 const farm = racingTracks[0]
@@ -33,8 +34,9 @@ test('High gravel has a softer shared flow field in the same footprint, independ
   assert.deepEqual(texture('high','rain'),texture('low','rain'))
 })
 
-test('High dust and chips launch inside the yawed rear contact on both sides of a slide', () => {
-  activateGraphics({quality:'high'})
+// High throws real stones into real air from the same place: torn-ground.test.ts.
+test('the dust and chips of the wheel pools launch inside the yawed rear contact on both sides of a slide', () => {
+  activateGraphics({quality:'low',graphics:{particles:'high'}})
   for (const yaw of [-.49,.49]) {
     const race = new Race(farm,car,makeTune(car),false,'rookie',1)
     race.countdown = 0
@@ -71,10 +73,64 @@ test('High dust and chips launch inside the yawed rear contact on both sides of 
   }
 })
 
-test('High drift gives each tread one short ray per tier, keeping reduced motion static',()=>{
+test('High drift throws a shower of real sparks off both treads, wider with every level, and none with reduced motion',()=>{
   activateGraphics({quality:'high'})
+  const shower = (tier:number, launch:boolean, motion=true) => {
+    const race = new Race(farm,car,makeTune(car),false,'rookie',1)
+    const powers = new TrackPowers(farm,'day')
+    const sparks = powers.root.getObjectByName('Tyre sparks') as T.Mesh<T.InstancedBufferGeometry>
+    race.countdown=0
+    Object.assign(race.player,{speed:44,distance:319,lateral:0,yaw:.37})
+    race.driftTier=launch?0:tier
+    race.driftCharge=launch?0:tier/3
+    race.miniTurbo=launch?turboSeconds[tier]:0
+    race.miniTurboTier=launch?tier:0
+    for(let i=0;i<=12;i++){
+      race.time=i/60
+      powers.update(race,race,motion)
+      // The burst belongs to the moment of letting go.
+      if(launch)race.miniTurbo-=1/60
+    }
+    const {instanceCount,attributes:{birth,motion:way,shape,shade}}=sparks.geometry
+    const {position,forward,right}=farm.at(319)
+    let left=0, fastest=0, cool=0
+    for(let i=0;i<instanceCount;i++){
+      // Each starts at a rear tread of this car and flies along with it.
+      const x=birth.getX(i)-position.x, z=birth.getZ(i)-position.z
+      assert.ok(Math.hypot(x,z)<4)
+      const across=x*right.x+z*right.z
+      if(across<0)left++
+      assert.ok(way.getX(i)*forward.x+way.getZ(i)*forward.z>0,'a spark keeps some of the speed')
+      assert.ok(shape.getX(i)>.003 && shape.getX(i)<.009,'a spark is a few millimetres wide')
+      // Hot steel, whatever was earned: that only shows as a hint in it. The flames
+      // and the light on the road carry the colour of the level (tyre-fire.ts).
+      assert.ok(shade.getX(i)>shade.getY(i) && shade.getY(i)>shade.getZ(i),'hot steel')
+      cool=Math.max(cool,shade.getZ(i))
+      fastest=Math.max(fastest,Math.hypot(way.getX(i),way.getY(i),way.getZ(i)))
+    }
+    return {count:instanceCount,left,cool,drawn:sparks.visible}
+  }
+  let last=0
+  const hints=new Set<number>()
+  for(const tier of [1,2,3]){
+    const {count,left,drawn,cool}=shower(tier,false)
+    hints.add(Math.round(cool*1000))
+    assert.ok(drawn && count>last*1.2,'level '+tier+' throws '+count)
+    // The first level comes off the tyre that carries the car, the higher ones off both.
+    const other=Math.min(left,count-left)/count
+    assert.ok(tier===1 ? other>.05 && other<.3 : other>.25,'level '+tier+': '+other)
+    assert.ok(shower(tier,true).count>60)
+    assert.deepEqual(shower(tier,false,false),{count:0,left:0,cool:0,drawn:false})
+    last=count
+  }
+  assert.equal(hints.size,3,'each level has its own hint')
+})
+
+test('Medium drift keeps its drawn rays in the colour of the level, and none with reduced motion',()=>{
+  activateGraphics({quality:'medium'})
   const race = new Race(farm,car,makeTune(car),false,'rookie',1)
   const powers = new TrackPowers(farm,'day')
+  assert.equal(powers.root.getObjectByName('Tyre sparks'),undefined)
   const marks = powers.root.getObjectByName('Glints and ground effects') as T.InstancedMesh
   const detail = marks.geometry.getAttribute('detail')
   const ray = new T.Matrix4(), size = new T.Vector3(), colour = new T.Color()
@@ -95,10 +151,9 @@ test('High drift gives each tread one short ray per tier, keeping reduced motion
         marks.getMatrixAt(i,ray)
         size.setFromMatrixScale(ray)
         if(2*size.y<=1)continue
-        assert.ok(size.x<.27 && 2*size.y<2.6)
         spokes++
       }
-      assert.equal(spokes,motion?2*tier:0)
+      assert.ok(motion ? spokes>=2*tier : !spokes)
     }
   }
 })

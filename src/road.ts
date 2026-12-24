@@ -14,6 +14,7 @@ import { finishRibbons } from './finish-ribbons'
 import { isRacingTrack } from './tracks'
 import { raceFlags } from './race-flags'
 import { gateLift, gridSignals, signalGlow, type SignalPose } from './grid-signals'
+import { gateCloth, gateMesh, lacedCloth } from './yard-gate'
 import { brakingFaces, chevronFace, fadeTurnBoards, gantryFace, glare, localityFace } from './road-signs'
 import { terrainFor } from './terrain-height'
 import { rivers, thvera } from './terrain-hydrography'
@@ -24,6 +25,7 @@ import { plateSteps, type ValleySky } from './galvanized'
 import { fixtureOffset, openScenery, openShoulder } from './open-scenery'
 import { Guardrails } from './guardrail'
 import { bridgeSection, bridgeFinish, stageBridge } from './bridge-parapet'
+import { looseStones } from './ground/stones'
 
 type Triple = [number, number, number]
 export type Frame = ReturnType<typeof frame>
@@ -126,6 +128,13 @@ function printed(map: THREE.Texture, geometry = new THREE.PlaneGeometry()) {
   return face
 }
 
+// Cloth in the arch: it takes the light of the day like everything else.
+function laced(map: THREE.Texture, light: SkyLight) {
+  const { geometry, material } = lacedCloth(map, light), cloth = new Batch(geometry, material)
+  cloth.renderOrder = 1 // As for print: the cloth wins a depth tie with the truss behind it.
+  return cloth
+}
+
 function fixtures(time: THREE.Uniform<number>, glow: number, light: SkyLight, track: Track, grit: THREE.Texture) {
   const flag = raceFlags(time, light, track)
   const lenses = new Batch(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ toneMapped: false }))
@@ -141,13 +150,13 @@ function fixtures(time: THREE.Uniform<number>, glow: number, light: SkyLight, tr
       opacity: 0.73 * glow, toneMapped: false,
     })),
     banner: new Batch(flag.geometry,flag.material,flag.depth),
-    nameplate: printed(gantryFace()),
+    nameplate: laced(gantryFace(), light),
     direction: printed(chevronFace(isDescent(track))),
   }
 }
 type Kit = ReturnType<typeof fixtures>
 
-function gate(track: Track, { steel, lenses, halos, nameplate, banner }: Kit, finish = false) {
+function gate(track: Track, root: THREE.Group, { steel, lenses, halos, nameplate, banner }: Kit, light: SkyLight, winter: boolean, finish = false) {
   const stage = isDescent(track)
   const station = finish ? track.length : stage ? 2.5 : 0
   const f = frame(track, station)
@@ -156,42 +165,9 @@ function gate(track: Track, { steel, lenses, halos, nameplate, banner }: Kit, fi
   const airfield = track.id === 'airport'
   const flagStations = stage ? [-27, -13, 12, 26] : airfield ? [-23, -11, 14] : [-33, -21, -11, 10, 22, 36]
   const silver = 0x7e90a4
-  // Double-sided lit panel on an open steel truss.
-  steel.add(f, [0, 5.94 + lift, 0], [2 * span + 0.44, 1.77, 0.81], graphite)
+  root.add(gateMesh(track,station,span,light,winter,!finish))
   for (const side of [-1, 1]) {
-    const x = side * span, back = side === -1 ? Math.PI : 0
-    nameplate.add(f, [0, 5.94 + lift, side * 0.423], [2 * span + 0.31, 1.66, 1], 0xffffff, back)
-    for (const y of [5.04 + lift, 6.84 + lift]) {
-      steel.add(f, [0, y, side * 0.41], [2 * span + 0.64, 0.097, 0.16], silver)
-      lenses.add(f, [0, y, side * 0.504], [2 * span + 0.58, 0.05, 0.02], orange)
-    }
-    steel.add(f, [x, 0.43, 0], [0.78, 1.5, 1.43], graphite)
-    steel.add(f, [x, 0.19, 0], [0.81, 0.22, 1.45], 0x596c7a)
-    steel.add(f, [x, 4.85 + lift, 0], [0.75, 0.32, 1.15], graphite)
-    for (const z of [-0.43, 0.43]) {
-      for (const dx of [-0.23, 0.23]) {
-        steel.add(f, [x + dx, 3.89 + lift / 2, z], [0.1, 5.86 + lift, 0.12], silver)
-        lenses.add(f, [x + dx, 2.97 + lift / 2, z * 1.18], [0.07, 3.56 + lift, 0.052], orange)
-      }
-      for (let n = 0; n < 7; n++) {
-        const y = 1.06 + 0.62 * n, offset = n % 2 ? -0.221 : 0.221
-        steel.beam(f.point(x - offset, y, z), f.point(x + offset, y + 0.62, z), 0.063, 0.063, silver)
-        steel.beam(f.point(x + z * 0.51, y, offset * 1.94),
-          f.point(x + z * 0.51, y + 0.62, -offset * 1.94), 0.065, 0.065, silver)
-      }
-    }
-    for (let i = 0; i < 3; i++) {
-      lenses.add(f, [x, 0.52 + i * 0.203, 0.726], [0.633, 0.109, 0.025], orange)
-      lenses.add(f, [side * (span - 1.6 - i * 0.44), 4.947 + lift, 0.3], [0.36, 0.075, 0.38], white)
-    }
-    for (const y of [0.8, 2.3, 4]) {
-      halos.add(f, [x, y, 0.78], [2.66, 4.2, 1], 0xff400f)
-    }
-    steel.add(f, [x, 6.97 + lift, 0], [0.36, 0.21, 0.32], graphite)
-    lenses.add(f, [x, 7.13 + lift, 0], [0.23, 0.21, 0.24], orange)
-    halos.add(f, [x, 7.13 + lift, 0.17], [3.7, 2.2, 1], orange)
-    halos.add(f, [side * (span - 2), 4.947 + lift, 0.55], [3.3, 0.98, 1], white)
-
+    nameplate.add(f, [0, gateCloth.middle, side * gateCloth.out], [2 * span - 1, gateCloth.high, 1], 0xffffff, side === -1 ? Math.PI : 0)
     for (const d of flagStations) {
       // Leave gaps for the windsock, farmhouses and community hall.
       if (airfield && side === 1 && d === 14) continue
@@ -221,11 +197,7 @@ function gate(track: Track, { steel, lenses, halos, nameplate, banner }: Kit, fi
 
   const y = 4.92 + lift
   steel.add(f, [0,y,.31], [3.23,.61,.556], graphite)
-  for (let i=-2;i<=2;i++) {
-    const x = i*.635
-    steel.add(f, [x,y+.29,.64], [.584,.041,.24], graphite)
-    lens(f,x,y,.595,.416)
-  }
+  for (let i=-2;i<=2;i++) lens(f,i*.635,y,.595,.416)
   function repeater(at: Frame, x: number) {
     steel.add(at,[x,2.65,.505],[.80,2.54,.428],graphite)
     for (const edge of [-1,1]) {
@@ -234,7 +206,7 @@ function gate(track: Track, { steel, lenses, halos, nameplate, banner }: Kit, fi
     }
     for (let j=0;j<3;j++) {
       const h = 1.82 + .83*j
-      steel.add(at,[x,h+.378,.745],[.76,.048,.257],graphite)
+      if (at !== f) steel.add(at,[x,h+.378,.745],[.76,.048,.257],graphite)
       lens(at,x,h,.728,.548)
     }
   }
@@ -333,7 +305,7 @@ function brakingBoards(track: Track, group: THREE.Group, steel: Batch) {
 
 // Both sides of the finish truss carry the chequered panel. The separate
 // start truss retains the countdown lights and the game wordmark.
-function finishFace() {
+function finishFace(light: SkyLight) {
   const canvas = document.createElement('canvas')
   canvas.width = 1536
   canvas.height = 224
@@ -358,7 +330,7 @@ function finishFace() {
   ink.fillText(tr('FINISH', 'MARK'), 768, 183, 736)
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
-  return printed(map)
+  return laced(map, light)
 }
 
 // Batch all eight names into one draw. The canvas is indexed in route order
@@ -387,11 +359,11 @@ function approachSigns(track: Track, group: THREE.Group, steel: Batch) {
   boards.finish(group, 'Road 624 · approaches')
 }
 
-function descentRoadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMarkers) {
+function descentRoadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMarkers, light: SkyLight, winter: boolean) {
   const { steel, lenses, direction } = kit
   const terrain = terrainFor(track)
-  const finish = finishFace()
-  gate(track, { ...kit, nameplate: finish }, true)
+  const finish = finishFace(light)
+  gate(track, group, { ...kit, nameplate: finish }, light, winter, true)
   finish.finish(group, 'Road 624 · finish')
   approachSigns(track, group, steel)
   brakingBoards(track, group, steel)
@@ -412,27 +384,6 @@ function descentRoadside(track: Track, group: THREE.Group, kit: Kit, markers: Ro
       direction.add(row, [x + .064 * Math.sin(angle), 1.24, .064 * Math.cos(angle)],
         [.82, .82, 1], 0xffffff, angle, side > 0 ? Math.PI : 0)
     }
-  }
-}
-
-// Temporary field posts join the gate's opaque and reflective batches.
-// Seen from a child’s chase camera the arrow changes direction and colour
-// on the way back. Paired bands trace the outer edge between the two.
-function fieldPosts(track:Track, {steel,lenses}:Kit) {
-  const field=openScenery(track)
-  if(!field)return
-  const terrain=terrainFor(track)
-  for(const {distance,side,offset,kind} of field.markers) {
-    const f=frame(track,distance), x=side*offset, p=f.point(x,0)
-    const y=terrain.height(p.x,p.z)-p.y
-    const guide=kind==='guide', tint=kind==='in'?0xffac24:0x41f5ff
-    steel.add(f,[x,y+(guide?.39:.65),0],[.158,guide?1.46:1.98,.17],graphite)
-    for(const dy of [.63,.90])lenses.add(f,[x,y+dy,0],[.18,.14,.19],tint)
-    if(guide)continue
-    const turn=kind==='out'?side:-side
-    steel.add(f,[x,y+1.57,0],[1.05,1.05,.12],graphite,0,Math.PI/4)
-    const tip=f.point(x+turn*.25,y+1.57,.088)
-    for(const v of [-1,1])lenses.beam(f.point(x-turn*.19,y+1.57+v*.355,.088),tip,.168,.168,tint)
   }
 }
 
@@ -486,7 +437,6 @@ function* roadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMark
   if (riverBoard) boards.push(riverBoard)
   for (const board of boards) placeBoard(track, group, steel, board)
   if (track.id === 'airport') brakingBoards(track, group, steel)
-  fieldPosts(track,kit)
 
   for (const side of [-1, 1] as const) {
     yield
@@ -593,11 +543,11 @@ export function setStartLights(group: THREE.Group, secondsRemaining: number) {
 
 type Road = THREE.Group & { pavement: ReturnType<typeof roadSurface> }
 
-export function makeRoad(track: Track, light: SkyLight = 'aurora', lights?: RoadLights, sky?: ValleySky): Road {
-  return drain(roadSteps(track,light,lights,sky))
+export function makeRoad(track: Track, light: SkyLight = 'aurora', lights?: RoadLights, sky?: ValleySky, winter = false): Road {
+  return drain(roadSteps(track,light,lights,sky,winter))
 }
 
-export function* roadSteps(track: Track, light: SkyLight, lights?: RoadLights, sky?: ValleySky): Steps<Road> {
+export function* roadSteps(track: Track, light: SkyLight, lights?: RoadLights, sky?: ValleySky, winter = false): Steps<Road> {
   const root = new THREE.Group()
   root.name = 'Route • ' + track.name
   const countdown = new THREE.Uniform(3)
@@ -610,17 +560,19 @@ export function* roadSteps(track: Track, light: SkyLight, lights?: RoadLights, s
   if (spill) pavement.geometry.setAttribute('festivalLight', spill)
   root.add(pavement)
   yield
-  yield* scree(track, root)
+  const bed = pavement.material.name === 'Gravel bed'
+  if (bed) root.add(looseStones(track))
+  else yield* scree(track, root)
   const kit = fixtures(cloth, lampStrength[light], light, track, pavement.material.map!)
   yield
-  const {first,poses} = gate(track, kit)
+  const {first,poses} = gate(track, root, kit, light, winter)
   const lamps = gridSignals(poses,countdown,lampAge)
   lamps.renderOrder = 2 // Keep the active signal over the housing on a depth tie.
   root.add(lamps)
   signalGlow(kit.halos.material,first,poses.length,countdown,lampAge)
   const markers = new RoadMarkers(track, light)
   yield
-  if (isDescent(track)) descentRoadside(track, root, kit, markers)
+  if (isDescent(track)) descentRoadside(track, root, kit, markers, light, winter)
   else yield* roadside(track, root, kit, markers, light, lights, sky)
   yield
   markers.finish(root)

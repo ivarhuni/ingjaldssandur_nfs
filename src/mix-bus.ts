@@ -16,7 +16,22 @@ export const limiterShape:CompressorShape = {threshold:-2.5, knee:0, ratio:20, a
 export const glueShape:CompressorShape = {threshold:-18, knee:6, ratio:2.5, attack:.008, release:.2}
 // Level of the impact bus over the other effects, after the glue makeup is
 // returned. A large boom lands well above a loudness-normalised song.
-export const impactReferenceDb = 9.5
+export const impactReferenceDb = 11.5
+// The blow is pressed thick here, on its own bus, where it can only colour
+// itself. The peaks used to reach the master limiter instead, and the engine
+// and the song were pulled down with them. Straight up to -8 dB, then round.
+export const pressKneeDb = -8, pressTopDb = -1.6
+// The shaper reads -1 to 1. Blows arrive far above that, so they come in 12 dB
+// lower and the curve takes the rest.
+const pressRange = 4
+export function pressCurve(size = 4097) {
+  const curve = new Float32Array(size), knee = db(pressKneeDb), top = db(pressTopDb)
+  for (let i = 0; i < size; i++) {
+    const x = (i / (size - 1) * 2 - 1) * pressRange, a = Math.abs(x)
+    curve[i] = Math.sign(x) * (a < knee ? a : knee + (top - knee) * Math.tanh((a - knee) / (top - knee)))
+  }
+  return curve
+}
 // An incoming-item warning outranks every impact, one already sounding
 // included. The impact bus dips by depthDb with the duck's short attack
 // (8 ms time constant), holds while the bell's two strokes ring (the second
@@ -142,9 +157,10 @@ export class MusicDuck {
 export function impactBus(ctx:BaseAudioContext, out:AudioNode) {
   const input = new GainNode(ctx)
   const glue = new DynamicsCompressorNode(ctx, glueShape)
-  const level = new GainNode(ctx, {gain:db(impactReferenceDb - compressorMakeupDb(glueShape))})
+  const level = new GainNode(ctx, {gain:db(impactReferenceDb - compressorMakeupDb(glueShape)) / pressRange})
+  const press = new WaveShaperNode(ctx, {curve:pressCurve(), oversample:'2x'})
   const warning = new GainNode(ctx)
-  input.connect(glue).connect(level).connect(warning).connect(out)
+  input.connect(glue).connect(level).connect(press).connect(warning).connect(out)
   return {input, warning}
 }
 

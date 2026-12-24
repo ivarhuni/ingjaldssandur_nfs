@@ -1,5 +1,5 @@
 import { driverPortrait } from './driver-art'
-import { cream, face, group, ink, line, oval, path, peach, rim, rose, ruddy, shape, torso } from './driver-ink'
+import { cream, face, group, ink, line, oval, part, path, peach, rim, rose, ruddy, shape, torso } from './driver-ink'
 import type { StoryPerson } from './story-book'
 
 // Four original story cameos share the driver's 240-unit canvas. Keep
@@ -20,9 +20,9 @@ function kristjan() {
     path(cream,'M122 51L136 27L155 51H146L136 39L130 51Z')
   const moustache=shape('#afb8bf','M133 131Q115 122 96 147L119 142L132 137L151 144L159 143Q151 127 133 131Z',2.5)+
     path('#fff6e7','M104 142Q116 130 130 132L113 137L115 134ZM136 133Q148 129 155 141Z')
-  return flannel+group('rotate(-3 120 115)',
+  return flannel+group('rotate(-3 120 115)',part('head',
     face({skin:ruddy,jaw:'square',brow:'#69687a',iris:'#7eaba0',mood:'gentle',expression:'smile',nose:'round',age:3})+
-    cap+moustache)
+    part('cap',cap)+part('tash',moustache)))
 }
 
 function arelia() {
@@ -37,9 +37,9 @@ function arelia() {
     line('#8188a1','M54 73Q63 57 81 57M99 49Q111 34 132 42M146 35Q161 32 170 44',2.5)
   const glasses=line('#1b4253','M71 104L89 103Q109 98 126 103C126 130 87 123 89 103M126 107L140 106Q152 99 173 102C172 124 140 125 140 106',4)+
     line(rim,'M93 105L101 103M148 106L154 104',2.6)+oval(ink,68,132,6)+oval('#ffd574',68,132,4)
-  return shawl+group('rotate(4 122 100)',
+  return shawl+group('rotate(4 122 100)',part('head',
     face({skin:rose,jaw:'round',brow:'#5d6574',iris:'#457982',mood:'gentle',expression:'woman',nose:'fine',age:3,lashes:true})+
-    hair+glasses)
+    hair+part('specs',glasses)))
 }
 
 function una() {
@@ -53,9 +53,9 @@ function una() {
     path('#e59759','M47 73Q67 20 120 26L106 31L144 25L132 36Q74 40 47 73ZM59 85Q80 52 124 48L96 65L105 55ZM146 36Q175 41 178 67L164 48Z')+
     line('#ffcc86','M70 44Q87 32 100 32',3)
   const earring=oval(ink,67,141,9,13)+oval('#ffc664',67,141,6.5,10.5)+oval('#683543',67,141,3,6)
-  return wool+group('rotate(-5 118 108)',bob+
+  return wool+group('rotate(-5 118 108)',part('head',bob+
     face({skin:peach,jaw:'heart',brow:'#713328',iris:'#487974',mood:'bright',expression:'laugh',nose:'round',age:2,lashes:true,freckles:true})+
-    fringe+earring)
+    fringe+part('ring',earring)))
 }
 
 function gauja() {
@@ -72,9 +72,9 @@ function gauja() {
     shape('#135787','M80 47L122 33L170 32L182 39L179 60L167 65L143 51L131 62L98 73Z',3)+
     path('#47ccd9','M93 46L117 37L107 63ZM113 63L122 37L145 35L137 53ZM159 35L173 37L162 55L153 49Z')+
     line('#f0fcfa','M91 47L123 37L162 35',3)
-  return jacket+group('rotate(4 120 111)',pony+
+  return jacket+group('rotate(4 120 111)',part('head',part('tail',pony)+
     face({skin:rose,jaw:'lean',brow:'#996037',iris:'#5397bc',mood:'bright',expression:'grin',nose:'fine',age:1,lashes:true,freckles:true})+
-    fringe+goggles)
+    fringe+part('specs',goggles)))
 }
 
 const cameos={kristjan,arelia,una,gauja}

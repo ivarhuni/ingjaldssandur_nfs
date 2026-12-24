@@ -1,7 +1,9 @@
 import { makeTune } from './cars'
+import { crash, crashStep } from './crash-guard'
 import { FixedClock, fixedStep } from './fixed-clock'
 import { performance } from './performance'
-import { offLimits, roadRecovery, roamStart } from './roam-drive'
+import { mayday, type RescueWhy } from './rescue-call'
+import { offLimits, openYards, roadRecovery, roamStart } from './roam-drive'
 import type { Handling, Kicker } from './story-profiles'
 import { surfaceAt, type Surface, type SurfaceLand } from './story-surface'
 import type { StepFeed, StoryStep, StoryVehicle } from './story-vehicle'
@@ -62,6 +64,7 @@ export class StoryChassis implements StoryVehicle {
   private readonly probe={x:NaN,z:NaN}
   private readonly spec
   private ticks=0
+  private readonly wish=crashStep()
   private readonly record:StoryStep={tick:0,x:0,z:0,yaw:0,vx:0,vz:0,side:0,airborne:false}
   // Called after every fixed step (src/story-vehicle.ts StepFeed).
   onStep?:StepFeed
@@ -118,7 +121,11 @@ export class StoryChassis implements StoryVehicle {
     this.grounded=false
   }
 
-  private recover() {
+  // On the road at once; TF-LÓA shows how (src/rescue-call.ts).
+  private recover(why?:RescueWhy) {
+    const {now}=this
+    if(why)mayday({why,from:{x:now.x,z:now.z,yaw:now.yaw,vx:this.vx,vz:this.vz}})
+    crash.guard?.moved?.(this)
     const {x,z,yaw}=roadRecovery(this.land,this.now)
     this.x=x
     this.z=z
@@ -140,7 +147,7 @@ export class StoryChassis implements StoryVehicle {
     }
     this.impact=0
     this.recovered=false
-    if(input.reset) {this.recover();return}
+    if(input.reset) {this.recover(dt?'call':undefined);return}
     this.clock.add(dt)
     while(!this.recovered && this.clock.step()) {
       const yaw=this.now.yaw
@@ -250,20 +257,38 @@ export class StoryChassis implements StoryVehicle {
     this.vx=vf||vs?nx*vf-nz*vs:0
     this.vz=vf||vs?nz*vf+nx*vs:0
     let x=now.x+this.vx*h, z=now.z+this.vz*h
-    if(offLimits(land,x,z)) {
+    // The world answers (crash-world.ts): what stands there gives way or throws the car, and the yards are open.
+    const {guard}=crash,{wish}=this,edge=guard?openYards(land):land
+    if(guard) {
+      wish.x=x;wish.z=z;wish.yaw=now.yaw;wish.vx=this.vx;wish.vz=this.vz
+      const thrown=guard.step(this,wish,h), out=thrown && !wish.air && offLimits(edge,wish.x,wish.z), swims=out && land.wet(wish.x,wish.z)
+      if(thrown && !out || swims) {
+        now.x=wish.x;now.z=wish.z;now.yaw=wish.yaw
+        this.vx=wish.vx;this.vz=wish.vz
+        this.impact=Math.max(this.impact,wish.hit)
+        this.y=land.height(now.x,now.z);this.vy=0;this.airborne=false
+        this.blockage=this.wall=0;this.touching=false
+        // A flight may cross the river. Whoever comes down in it is fetched from there.
+        if(swims)this.recover('water')
+        return
+      }
+    }
+    if(offLimits(edge,x,z)) {
       // Find the open side from four probes. A glancing touch turns the nose
       // along the wall and slides on; a square hit stops against it. Only
       // the first touch scrubs speed.
       let ox=0,oz=0
       for(let i=0;i<4;i++) {
         const ax=i<2?1-2*i:0,az=i<2?0:5-2*i
-        if(!offLimits(land,now.x+ax*1.5,now.z+az*1.5)) {ox+=ax;oz+=az}
+        if(!offLimits(edge,now.x+ax*1.5,now.z+az*1.5)) {ox+=ax;oz+=az}
       }
       let n=Math.hypot(ox,oz)
       if(!n) {ox=-this.vx;oz=-this.vz;n=Math.hypot(ox,oz)||1}
       ox/=n
       oz/=n
       const into=this.vx*ox+this.vz*oz
+      // Along the bank she slides, but whoever drives at the river goes in.
+      if(into<-3.5&&land.wet(x,z)) {this.recover('water');return}
       const scrub=this.touching?1:.8
       // The way along the wall that the nose points.
       const way=nx*-oz+nz*ox>=0?1:-1
@@ -286,12 +311,12 @@ export class StoryChassis implements StoryVehicle {
       this.impact=Math.max(this.impact,Math.min(1,Math.abs(into)/23))
       x=now.x+this.vx*h
       z=now.z+this.vz*h
-      if(offLimits(land,x,z)) {x=now.x;z=now.z}
+      if(offLimits(edge,x,z)) {x=now.x;z=now.z}
       // Pinned against it, crawling slower than half a metre a second, the
       // vehicle is put back on the road after 0.45 s, as RoamDrive is.
       if(Math.hypot(x-now.x,z-now.z)<.5*h) {
         this.blockage+=h
-        if(this.blockage>.45) {this.recover();return}
+        if(this.blockage>.45) {this.recover(land.wet(x,z)?'water':land.inYard(x,z)?'stuck':'edge');return}
       } else this.blockage=Math.max(0,this.blockage-h)
     } else {
       this.touching=false

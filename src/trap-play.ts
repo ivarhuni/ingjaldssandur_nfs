@@ -216,7 +216,7 @@ export class FunnelField extends TrapField {
   }
   private sounds() {
     const {play,ctx}=this, show=play.since(play.called)??-1, thrown=play.since(play.thrown)??-1
-    if(!this.music&&show<0)this.music=ctx.sceneCue?.('plan',{gain:.5})
+    if(!this.music&&show<0)this.music=ctx.sceneCue?.('plan',{gain:.5,hold:true})
     // Gauja's verse has the yard to itself.
     if(show>.4) {this.music?.stop(.8);this.music=undefined}
     play.rolled.forEach((at,i)=>{

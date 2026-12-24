@@ -1,6 +1,6 @@
 # Karmageddon
 
-Choose **Fleiri leikleiðir / More modes → Karmageddon**. You have **90 seconds** to score the most points on a fictional 148 m ring at Flugvöllur. Bump a rival over the edge for 350 points. Score again within 4.5 seconds to build a multiplier up to ×4. If you go over, you’re back in about 1.4 seconds.
+Choose **Fleiri leikir / More modes → Karmageddon**. You have **90 seconds** to score the most points on a fictional 148 m ring at Flugvöllur. Bump a rival over the edge for 350 points. Score again within 4.5 seconds to build a multiplier up to ×4. If you go over, you’re back in about 1.4 seconds.
 
 ![Karmageddon on the airstrip at Ingjaldssandur](../docs/images/brekka-prime/karmageddon.jpg)
 

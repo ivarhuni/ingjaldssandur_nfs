@@ -19,6 +19,7 @@ const { cars, makeTune } = await import('../src/cars')
 const { Chase } = await import('../src/chase')
 const { courseCard } = await import('../src/course-cards')
 const { DescentCamera } = await import('../src/descent-camera')
+const { HitLens } = await import('../src/item-hit-lens')
 const { ContactOnset, LandingOnset } = await import('../src/impact-events')
 const { Race } = await import('../src/race')
 const { makeJumpPose } = await import('../src/race-jumps')
@@ -49,7 +50,7 @@ function rig(track: Track, extra: object = {}) {
   const car = cars[0]
   const race = new Race(track, car, makeTune(car), false, 'club', 0)
   race.countdown = 0
-  const vehicles = race.racers.map(() => ({root: new Group(), update() {}, lamps: {frame: new Group(), front: [0, .8, -1], emission: new Vector3()}}))
+  const vehicles = race.racers.map(() => ({root: new Group(), update() {}, lamps: {frame: new Group(), front: [0, .8, -1], rear: [0, .8, 1], halfWidth: .9, emission: new Vector3()}}))
   const idle = {update() {}}
   const stage = Object.assign(Object.create(Stage.prototype), {
     p: {camera: 0, motion: true, quality: 'performance'}, vehicles, view: new PerspectiveCamera(68, 16 / 9, .11, 6500), chase: new Chase(),
@@ -129,7 +130,7 @@ test('on the LAN lens each raced glide and swing carries every car where the cli
       ctx: {hud: {classList: {toggle() {}}}, motion: true, draw() {}}, link: {slot: 0}, view, following: 0,
       models, pools: [], wakes: [], markers: [],
       chase: new Chase(), trauma: new CameraTrauma(1), contact: new ContactOnset(), landing: new LandingOnset(),
-      thumps: new PieceThumps(), shift: new Vector3(), camera: new PerspectiveCamera(59, 1, .11, 6500),
+      thumps: new PieceThumps(), hitLens: new HitLens(), shift: new Vector3(), camera: new PerspectiveCamera(59, 1, .11, 6500),
       stunts: course, powers: idle, hud: idle, timing() {}, jump: makeJumpPose(), ride: makeRide(), lens: makeLens(),
       local: makeTrackFrame(), rival: makeTrackFrame(), ahead: makeTrackFrame(), up: new Vector3(), facing: new Vector3(),
       eye: new Vector3(), target: new Vector3(), basis: new Matrix4(),
@@ -152,9 +153,9 @@ test('on the LAN lens each raced glide and swing carries every car where the cli
 // Once the silk game rides a glide (E2's resolver), the race's own course
 // paints that glide's plate in the lanes' dyes; a glide it does not ride
 // keeps its plain bands.
-test('the glide the silk game rides, and only that one, wears the lanes\' dyes on its plate', () => {
+test('no glide wears the colours of a game nobody explains', () => {
   for (const {track, spec} of carried.filter(c => c.spec.profile === 'glide')) {
-    const course = stuntCourse(track, 'day', false, 'all'), silk = silkJump(track)
+    const course = stuntCourse(track, 'day', false, 'all')
     const plate = course.root.getObjectByName('Air piece · ' + spec.id)!.getObjectByName('glide · timber and canvas') as Mesh
     const colour = plate.geometry.attributes.color, red = new Color(laneDyes[0])
     let dyed = 0
@@ -163,19 +164,18 @@ test('the glide the silk game rides, and only that one, wears the lanes\' dyes o
       const r = colour.getX(i), g = colour.getY(i), b = colour.getZ(i)
       if (Math.abs(g / r - red.g / red.r) < .01 && Math.abs(b / r - red.b / red.r) < .01) dyed++
     }
-    const rides = !!silk && Math.abs(silk.start - spec.start) < 1e-6
-    assert.equal(dyed > 100, rides, spec.id + (rides ? ' rides the silk game' : ' does not') + ': ' + dyed + ' red vertices')
+    assert.ok(dyed < 100, spec.id + ': ' + dyed + ' red vertices')
   }
 })
 
 // Codex integration review ask 3: every ramp deck without the badge wore
 // the silk apron, so Villingadalur's headland jump was painted for the
 // homeward jump's award.
-test('on every v5 card only the deck that awards the silk colours wears the silk apron', () => {
+test('on every v5 card the deck that awards still counts, and no deck wears an apron of three colours', () => {
   let decks = 0
   for (const track of racingTracks) for (const deck of silkDecks(track)) {
     decks++
-    assert.equal(deck.apron > 0, deck.silk, track.id + ' deck at ' + deck.start + ' m: ' + deck.apron + ' apron vertices')
+    assert.equal(deck.apron, 0, track.id + ' deck at ' + deck.start + ' m')
     assert.equal(deck.awards, deck.silk, track.id + ' deck at ' + deck.start + ' m awards a colour')
   }
   assert.ok(decks > 22, decks + ' decks')
@@ -306,7 +306,7 @@ test('the player in bumper view and a LAN peer hidden behind the lens carry noth
       ctx: {hud: {classList: {toggle() {}}}, motion: true, draw() {}}, link: {slot: 0}, view: lan, following: 0,
       models, pools: [], wakes: [], markers: [],
       chase: new Chase(), trauma: new CameraTrauma(1), contact: new ContactOnset(), landing: new LandingOnset(),
-      thumps: new PieceThumps(), shift: new Vector3(), camera: new PerspectiveCamera(59, 1, .11, 6500),
+      thumps: new PieceThumps(), hitLens: new HitLens(), shift: new Vector3(), camera: new PerspectiveCamera(59, 1, .11, 6500),
       stunts: course, powers: idle, hud: idle, timing() {}, jump: makeJumpPose(), ride: makeRide(), lens: makeLens(),
       local: makeTrackFrame(), rival: makeTrackFrame(), ahead: makeTrackFrame(), up: new Vector3(), facing: new Vector3(),
       eye: new Vector3(), target: new Vector3(), basis: new Matrix4(),

@@ -3,6 +3,10 @@ import { VoicePool } from './voice-pool'
 import { gravelStrip } from './descent-audio'
 import { ImpactKit, impactVoice, setPieceVoice, type ImpactKind, type ImpactMix, type ImpactPosition, type ImpactSurface,
   type SetPieceKind } from './impact-kit'
+import { DriveBank } from './drive-bank'
+import { StripBank } from './strip-bank'
+import { toyStrips, type ToyClip } from './toy-strips'
+import { valleyStrips, type ValleyClip } from './valley-strips'
 import { ItemBank } from './item-sound-bank'
 import { Impacts } from './material-audio'
 import { impactBus, masterOutput, MusicDuck, warningDuck } from './mix-bus'
@@ -15,6 +19,11 @@ export const clamp = (x: number) => Math.max(0, Math.min(1, x))
 export const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 export const smooth = (param: AudioParam, target: number, t: number, lag = .03) =>
   param.setTargetAtTime(target, t, lag)
+
+/** Seconds of quiet between a big blast that is seen close by and its sound. */
+export const breathBefore = .06
+// Seconds from the flash to the bang. The first few metres count as here.
+export const arrival = (distance = 0) => Math.min(.9, Math.max(0, distance - 12) / 343)
 
 // Short-lived voices use absolute audio time, including envelopes and source stops.
 // This keeps the beat independent of render frame duration.
@@ -40,6 +49,12 @@ export class Studio {
   readonly hits: Impacts
   // The item game's strips (item-sounds.ts plays them).
   readonly items: ItemBank
+  // The machine's own strips (racing-foley.ts plays them).
+  readonly drive: DriveBank
+  // What stands on the heath (toy-sound.ts plays it).
+  readonly toys: StripBank<ToyClip>
+  // What goes by, the start, the laps and the horns.
+  readonly valley: StripBank<ValleyClip>
   readonly noise: AudioBuffer
   readonly combustion: Promise<boolean>
   // Whether src/ground-worklet.js is loaded: tyres, wind and scrapes.
@@ -57,6 +72,9 @@ export class Studio {
   constructor(readonly ctx: AudioContext) {
     this.hits=new Impacts(ctx,this.voices)
     this.items=new ItemBank(ctx)
+    this.drive=new DriveBank(ctx,this.voices)
+    this.toys=new StripBank(ctx,toyStrips,this.voices)
+    this.valley=new StripBank(ctx,valleyStrips,this.voices)
     // Unity gain below the limiter threshold. Overlapping start, contact and
     // shift transients meet the limiter and the -1 dBTP ceiling, not a squeeze.
     const output = masterOutput(ctx, ctx.destination)
@@ -67,7 +85,9 @@ export class Studio {
     // Impacts duck the music on their own node. The warning dip and the
     // user's fader each keep their own gain, so neither can undo the other.
     const hush = this.bus(this.backing)
-    const impactLevel = this.bus(hush)
+    // The breath before a landing: the song thins out while the wheels hang.
+    const breath = this.bus(hush)
+    const impactLevel = this.bus(breath)
     this.impactDuck = new MusicDuck(impactLevel.gain)
     this.music = this.bus(impactLevel, 0)
     this.sfx = this.bus(this.master, 0)
@@ -78,7 +98,7 @@ export class Studio {
     this.vehicles = this.bus(world)
     this.ambience = this.bus(world)
     this.prizes = this.bus(world)
-    this.mix = new MixDirector(this.vehicles.gain, this.ambience.gain, world.gain, hush.gain)
+    this.mix = new MixDirector(this.vehicles.gain, this.ambience.gain, world.gain, hush.gain, breath.gain)
     // Crashes, booms and landings: glued, above the other effects, under the
     // story-voice dip and the user's effects fader.
     const impacts = impactBus(ctx, world)
@@ -129,15 +149,22 @@ export class Studio {
   impact(out:AudioNode, t:number, kind:ImpactKind, intensity:number, position:ImpactPosition = {},
          surface:ImpactSurface = 'gravel', mix?:ImpactMix) {
     if (!(intensity > 0)) return false
-    t += mix?.delay ?? 0
+    // Sound is slow: a blast half a kilometre round the bend is seen first.
+    let late = (mix?.delay ?? 0) + arrival(position.distance)
     const v = impactVoice(kind, intensity, position, surface)
-    if (!this.impacts.play(out, t, v.bake, v.gain, v.pan, v.cutoff, 1, v.level)) return false
+    // A big one close by has the air to itself before it has the weight.
+    const alone = kind === 'boom' && intensity >= .5 && (position.distance ?? 0) <= 45 && mix?.duck !== false
+    if (alone) late = Math.max(late, breathBefore)
+    if (!this.impacts.play(out, t + late, v.bake, v.gain, v.pan, v.cutoff, 1, v.level)) return false
+    if (alone) this.mix.gap(t, late - .004)
+    t += late
     if (kind === 'boom') this.answer?.(intensity / (1 + (position.distance ?? 0) / 90), t)
     if (mix?.duck === false) return true
-    if (kind === 'boom' && intensity >= .5 && (position.distance ?? 0) <= 25) {
-      this.mix.boom(t)
-      this.voices.boom(this.ctx.currentTime, intensity)
-    }
+    const near = 1 / (1 + (position.distance ?? 0) / 60)
+    if (kind === 'boom' && intensity >= .5 && (position.distance ?? 0) <= 90) {
+      this.mix.boom(t, Math.min(1, intensity * near * 1.15))
+      if ((position.distance ?? 0) <= 25) this.voices.boom(this.ctx.currentTime, intensity)
+    } else if (kind !== 'boom') this.mix.blow(t, intensity * near)
     this.duckMusic(t, v.duckDb, v.hold, Math.min(v.release, mix?.releaseMax ?? Infinity), mix?.ceilingDb)
     return true
   }
@@ -177,6 +204,20 @@ export class Studio {
 
   wave(partials: number[]) {
     return this.ctx.createPeriodicWave(new Float32Array(partials.length), new Float32Array(partials))
+  }
+
+  /** The ear goes under water: engine, weather and every sound of a scene come through a wall of it. The filter is there from the first dive on. */
+  private drowned?: BiquadFilterNode
+  submerge(on: boolean) {
+    if (!this.drowned) {
+      if (!on) return
+      this.drowned = new BiquadFilterNode(this.ctx, {type: 'lowpass', frequency: 20000, Q: .5})
+      this.roadLevel.disconnect()
+      this.roadLevel.connect(this.drowned).connect(this.sfx)
+    }
+    const t = this.ctx.currentTime, hz = this.drowned.frequency
+    hz.cancelScheduledValues(t)
+    hz.setTargetAtTime(on ? 380 : 20000, t, on ? .05 : .12)
   }
 
   bus(out: AudioNode, gain = 1) {
@@ -253,4 +294,4 @@ export class Studio {
 }
 
 export type StuntStudio = Pick<Studio,'ctx'|'noise'|'bus'|'hits'|'note'|'burst'|'duckMusic'>
-export type MenuStudio = Pick<Studio,'ctx'|'noise'|'hits'|'note'|'hold'|'burst'|'glass'|'reed'|'osc'>
+export type MenuStudio = Pick<Studio,'ctx'|'noise'|'hits'|'note'|'hold'|'burst'|'glass'|'reed'|'osc'|'valley'>

@@ -6,7 +6,7 @@ import { drivingSurface } from '../src/field-session'
 import { FlightPlay } from '../src/flight-play'
 import { FlightCamera } from '../src/flight-world-camera'
 import { makeFlightWorld } from '../src/flight-world'
-import { flightStart } from '../src/flight-routes'
+import { flightStart, homeOf } from '../src/flight-routes'
 import { road624 } from '../src/road-624'
 
 const ground=drivingSurface(road624)
@@ -45,6 +45,12 @@ test('chase and delivery shots keep the pilot, searchlight and mailbag in view',
           const {x,z}=p.goal
           const t=p.progress
           visible(x,p.y+(ground(x,z)-p.y)*t*t*(2-t)+2,z)
+          // Its circle lies above the action bar and clear of the dial.
+          visible(x,ground(x,z),z)
+          assert.ok(pt.y>-.7&&pt.x<.55,p.goal.place+' circle is behind the glass '+pt.toArray())
+          // Once the lens stands beside it, the house the bag is for is in the picture too.
+          const home=homeOf(p.goal)
+          visible(home.x,ground(home.x,home.z)+4,home.z)
         }
       }
     }

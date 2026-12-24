@@ -1,54 +1,41 @@
 [data-screen=field] #telemetry:has(.trail-ride)+#ui {pointer-events:none}
 [data-screen=field] #telemetry:has(.trail-ride)+#ui .pause-icon {pointer-events:auto}
-.trail-ride[data-phase=drive] .story-voice,
-.trail-ride:not([data-phase=drive]) :is(.trail-award,.trail-fuel) {display:none}
-.trail-ride .story-compass {top:4vh}
-.trail-ride .story-compass b {font-variant-numeric:tabular-nums}
-.trail-ride .story-task [data-picture] {color:#ffe176}
-.trail-ride .story-task b {font-size:1.28em}
-.trail-ride .story-instruments {min-width:min(19em,34vw)}
-.trail-award,.trail-fuel {
-  display:flex;align-items:center;position:absolute;gap:.56em;background:var(--ink);
-  padding:.42em .8em .48em;font:italic 800 1.48em/1 var(--display);
-  clip-path:polygon(.28em 0,100% 0,calc(100% - .28em) 100%,0 100%);
+/* Four things on the glass: the strip, the seats with the pause, the dial and,
+   while it is needed, one key. Sizes are given for 1080 lines. */
+.trail-ride {--px:.0926vh}
+.trail-ride .story-task {
+  height:calc(72*var(--px));max-width:calc(320*var(--px));box-sizing:border-box;
+  padding:0 calc(26*var(--px)) 0 calc(14*var(--px));gap:calc(12*var(--px));
 }
-.trail-award {top:var(--inset);right:var(--edge)}
-.trail-award svg,.trail-fuel svg {width:1.18em;height:1.18em;fill:currentColor;color:#ffe176}
-.trail-award > svg {fill:none}
-.trail-award i {color:#ffe176}
-.trail-award > i:empty {display:none}
-.trail-fuel {bottom:var(--inset);left:var(--edge);font-size:1.24em}
-.trail-fuel svg {color:var(--ice)}
-.trail-fuel i {background:var(--ice);height:.4em;width:5.2em;transform-origin:left}
-/* The jar: one slot per stop in at most two rows, a big gold star for a
-   three-point stop and a small one for a one-point stop. The road left to
-   ride is five pips that go out one by one. */
-.trail-award [data-stars] {display:grid;grid-template-columns:repeat(var(--cols),.6em);gap:.1em .08em}
-.trail-award [data-stars] i {
-  display:block;width:.6em;height:.6em;background:#43586b;
-  clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);
+.trail-ride .story-task [data-picture] {color:#ffe176;width:calc(42*var(--px))}
+.trail-ride .story-task b {font-size:calc(27*var(--px));margin:0 0 calc(6*var(--px));white-space:nowrap}
+.trail-ride .trail-pips {display:flex;gap:calc(9*var(--px))}
+.trail-ride .trail-pips i {
+  flex:none;width:calc(26*var(--px));height:calc(26*var(--px));max-width:none;transform:none;background:none;color:#7f95a8;
 }
-.trail-award [data-stars] i.got {background:#ffe176;transform:scale(.68)}
-.trail-award [data-stars] i.gold {background:#ffc22e}
-.trail-award [data-stars] i.new {background:white}
-.trail-fuel [data-left] {display:flex;gap:.2em}
-.trail-fuel [data-left] i {width:.5em;height:.5em;border-radius:50%;background:#3a5266}
-.trail-fuel [data-left] i.got {background:#ffe176}
-.trail-ride[data-ready] .story-command {background:#ffe176}
-.trail-ride[data-ready] .story-command kbd {color:#ffe176;transform:scale(1.12)}
-.trail-ride[data-ready] .story-compass [data-pointer] {background:#ffe176}
-.trail-ride .story-command kbd {transition:transform .12s}
-/* The empty key keeps the panel at driving height throughout the jump. */
-.trail-ride .story-command kbd:empty {visibility:hidden}
-.trail-ride .story-command svg {display:none;position:absolute;inset:0;margin:auto;height:82%;max-width:94%}
-.trail-ride .story-command b:empty + svg {display:block}
-.trail-ride .story-command i {background:#14606c}
-.trail-ride .story-speed {padding:.44em .7em}
-@media (max-height:520px) {
-  .trail-ride .story-task {max-width:41vw}
-  .trail-ride .story-task b {font-size:1.1em}
-  .trail-ride .story-instruments {min-width:32vw;max-width:42vw}
-  .trail-ride .story-speed span {font-size:12px}
-  .trail-ride .story-command {padding:.45em .6em}
-  .trail-fuel i {width:3.2em}
+.trail-ride .trail-pips i svg {display:block;width:100%;height:100%}
+.trail-ride .trail-pips i.got {color:#ffc22e}
+.trail-ride .trail-bar {display:block;width:calc(160*var(--px));height:calc(12*var(--px));background:#52677a;overflow:hidden}
+.trail-ride .trail-bar i {
+  display:block;width:100%;max-width:none;height:100%;background:#ffc22e;
+  transform:scaleX(0);transform-origin:left;transition:transform .4s ease-out;
 }
+/* The host: at most a third of the picture, and never a button. */
+.trail-ride[data-phase=drive] .story-voice {display:none}
+.trail-ride .story-voice {
+  right:auto;width:max-content;max-width:30vw;box-sizing:border-box;flex-wrap:nowrap;
+  padding:calc(14*var(--px)) calc(20*var(--px));gap:calc(16*var(--px));
+}
+.trail-ride .story-voice [data-face] {display:grid;width:calc(84*var(--px));height:calc(72*var(--px))}
+.trail-ride .story-words b {font-size:calc(24*var(--px))}
+.trail-ride .story-words p {font-size:max(13px,calc(26*var(--px)));margin-top:calc(4*var(--px))}
+.trail-key[hidden] {display:none!important}
+.story-hud .trail-key {
+  position:absolute;left:50%;bottom:12%;translate:-50% 0;box-sizing:border-box;
+  min-width:calc(72*var(--px));height:calc(72*var(--px));padding:0 calc(16*var(--px));
+  font-size:calc(38*var(--px));border:calc(3*var(--px)) solid #fff;border-radius:calc(14*var(--px));
+  animation:trail-key-a .4s ease-in-out;
+}
+.story-hud .trail-key[data-nudge='1'] {animation-name:trail-key-b}
+@keyframes trail-key-a {30% {rotate:-7deg} 70% {rotate:6deg}}
+@keyframes trail-key-b {30% {rotate:-7deg} 70% {rotate:6deg}}

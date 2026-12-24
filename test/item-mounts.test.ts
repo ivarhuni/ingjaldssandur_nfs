@@ -4,7 +4,7 @@ import * as T from 'three'
 import { cars, makeTune } from '../src/cars'
 import { Chase } from '../src/chase'
 import { build, fit, mountKinds, type ItemModel, type MountFit } from '../src/item-models'
-import { mountFor } from '../src/item-mounts'
+import { barRoom, mountFor } from '../src/item-mounts'
 import type { SceneState } from '../src/replay'
 import type { Car, TrackFrame, Tune } from '../src/types'
 import { makeVehicle } from '../src/vehicle'
@@ -14,6 +14,7 @@ import type { ItemShow } from '../src/item-show'
 import { Race } from '../src/race'
 import { TrackPowers } from '../src/track-powers'
 import { racingTracks } from '../src/tracks'
+import { Cloud, Sight, skin, spread, standing, triangles } from './hull'
 import { onRoster } from './item-roster'
 
 // Hand-set mounts (I10) checked against the vehicles they sit on. All
@@ -37,17 +38,17 @@ class Relief {
   }
   x(c:number) {return this.x0+(c%this.nx+.5)*cell}
   z(c:number) {return this.z0+(Math.floor(c/this.nx)+.5)*cell}
-  point(p:T.Vector3) {
-    const c=this.at(p.x,p.z)
+  point(x:number, y:number, z:number) {
+    const c=this.at(x,z)
     if(c<0)return
-    this.top[c]=Math.max(this.top[c],p.y)
-    this.bottom[c]=Math.min(this.bottom[c],p.y)
+    if(y>this.top[c])this.top[c]=y
+    if(y<this.bottom[c])this.bottom[c]=y
   }
   // Each frame is the root's own, so a part's pose counts as it is now.
   add(root:T.Object3D, keep:(mesh:T.Mesh)=>boolean, frame=root) {
     frame.updateWorldMatrix(true,true)
     root.updateWorldMatrix(true,true)
-    eachPoint(root,frame,keep,p=>this.point(p))
+    eachPoint(root,frame,keep,(x,y,z)=>this.point(x,y,z))
     return this
   }
   peak(x:number, z:number, rx:number, rz:number) {
@@ -61,24 +62,10 @@ class Relief {
 }
 
 // Points on every visible triangle, no further apart than 0.7 of a cell.
-function eachPoint(root:T.Object3D, frame:T.Object3D, keep:(mesh:T.Mesh)=>boolean, visit:(p:T.Vector3, mesh:T.Mesh)=>void, step=cell*.7) {
-  const inverse=new T.Matrix4().copy(frame.matrixWorld).invert(), m=new T.Matrix4()
-  const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3(), p=new T.Vector3(), u=new T.Vector3(), v=new T.Vector3()
+function eachPoint(root:T.Object3D, frame:T.Object3D, keep:(mesh:T.Mesh)=>boolean, visit:(x:number, y:number, z:number)=>void, step=cell*.7) {
   root.traverseVisible(node=>{
     const mesh=node as T.Mesh
-    if(!mesh.isMesh || !keep(mesh))return
-    const position=mesh.geometry.attributes.position, index=mesh.geometry.index
-    m.multiplyMatrices(inverse,mesh.matrixWorld)
-    const count=index ? index.count : position.count
-    for(let t=0;t+2<count;t+=3){
-      a.fromBufferAttribute(position,index ? index.getX(t) : t).applyMatrix4(m)
-      b.fromBufferAttribute(position,index ? index.getX(t+1) : t+1).applyMatrix4(m)
-      c.fromBufferAttribute(position,index ? index.getX(t+2) : t+2).applyMatrix4(m)
-      const n=Math.max(1,Math.ceil(Math.max(a.distanceTo(b),b.distanceTo(c),c.distanceTo(a))/step))
-      u.subVectors(b,a).divideScalar(n)
-      v.subVectors(c,a).divideScalar(n)
-      for(let i=0;i<=n;i++)for(let j=0;j<=n-i;j++)visit(p.copy(a).addScaledVector(u,i).addScaledVector(v,j),mesh)
-    }
+    if(mesh.isMesh && keep(mesh))spread(triangles(mesh,standing(mesh,frame)),step,visit)
   })
 }
 
@@ -90,34 +77,36 @@ function solid(mesh:T.Mesh) {
   return box.max.y-box.min.y>.05
 }
 
-// Every kit, wing and cab a player can fit, and every pose of the moving
-// bodywork: Toggi's boom over its whole lift, the air brakes fully raised.
+// Every kit, wing and cab a player can fit (a kit and a wing at a time: the
+// two never meet), and every pose of the moving bodywork: Toggi's boom over
+// its whole lift, the air brakes fully raised.
 function tunes(car:Car):Tune[] {
   const base=makeTune(car)
-  const list:Tune[]=[base,{...base,spoiler:'gt'},{...base,spoiler:'lip'},{...base,kit:'rally'},{...base,kit:'turbo'}]
+  const list:Tune[]=[base,{...base,spoiler:'gt',kit:'rally'},{...base,spoiler:'lip',kit:'turbo'}]
   if(!car.id.startsWith('massey'))return list
   return [...list,...list.map(t=>({...t,cab:t.cab==='retro' ? 'glazed' as const : 'retro' as const}))]
 }
 const swept:[RegExp,number[]][]=[[/lifting boom$/,[-.15,-.3]],[/air brake$/,[-1.073,-.585,.134]]]
-const bodies=new Map<string,Relief>()
-function body(car:Car) {
-  let relief=bodies.get(car.id)
-  if(relief)return relief
-  relief=new Relief()
-  for(const tune of tunes(car)){
-    const {root}=makeVehicle(car,tune)
-    relief.add(root,solid)
+interface Worn { name:string, relief:Relief, fit:MountFit }
+const bodies=new Map<string,Worn[]>()
+// Each of those bodies with the place the game measures on it (item-mounts.ts).
+function worn(car:Car):Worn[] {
+  let list=bodies.get(car.id)
+  if(!list)bodies.set(car.id,list=tunes(car).map(tune=>{
+    const {root}=makeVehicle(car,tune), place=mountFor(car.id,root), relief=new Relief().add(root,solid)
     for(const [name,angles] of swept)root.traverse(node=>{
       if(!name.test(node.name))return
       for(const angle of angles){
         node.rotation.x=angle
-        relief!.add(node,solid,root)
+        relief.add(node,solid,root)
       }
     })
-  }
-  bodies.set(car.id,relief)
-  return relief
+    return {name:[car.id,tune.kit,tune.spoiler,tune.cab].join(' '),relief,fit:place}
+  }))
+  return list
 }
+/** The place on the car as the shop sells it. */
+const place=(car:Car)=>worn(car)[0].fit
 
 const models=Object.fromEntries(mountKinds.map(kind=>[kind,build(kind)])) as Record<typeof mountKinds[number],ItemModel>
 const under=(node:T.Object3D|null, parent:T.Object3D|undefined)=>{
@@ -140,18 +129,36 @@ function poses(f:MountFit, visit:(model:ItemModel, kind:string, fired:boolean)=>
     }
   }
 }
+// The surface of each part as it stands, as points of the model's frame.
+interface Part { mesh:T.Mesh, points:Float32Array, x:number, y:number, z:number }
+function parts(model:ItemModel, keep:(mesh:T.Mesh)=>boolean, frame:T.Object3D=model.root) {
+  const list:Part[]=[]
+  model.root.traverseVisible(node=>{
+    const mesh=node as T.Mesh
+    if(!mesh.isMesh || !keep(mesh))return
+    const m=standing(mesh,frame), e=m.elements
+    list.push({mesh,points:skin(mesh,m),x:e[12],y:e[13],z:e[14]})
+  })
+  return list
+}
+function eachOf(list:Part[], visit:(x:number, y:number, z:number, part:string)=>void) {
+  for(const {mesh,points,x,y,z} of list)for(let i=0;i<points.length;i+=3)visit(points[i]+x,points[i+1]+y,points[i+2]+z,mesh.name)
+}
+// What is made to measure for the body (item-models/rack.ts).
+const rack=/^(Roof rack|Hoses|Supply hose)$/
 const hardware=(model:ItemModel)=>(mesh:T.Mesh)=>mesh!==model.anchors.bubble && mesh.name!=='Boost flame'
 // What rides behind the tail instead of on the roof: the hitch, and the
 // Hvellur's hoop where the fit stands it on the tow bar.
 const offRoof=(model:ItemModel, f:MountFit)=>(mesh:T.Object3D)=>
   under(mesh,model.anchors.tail) || (!!f.hoop && !!model.anchors.emitter && under(mesh,model.anchors.bridge))
 
-test('every vehicle has a hand-set fit that carries every mount',()=>{
+test('every vehicle has a hand-set fit, the measured one agrees with it, and both carry every mount',()=>{
   const p=new T.Vector3()
-  for(const car of cars){
-    // An empty model has no box to measure: only a hand-set fit survives.
-    const f=mountFor(car.id,new T.Group())
-    assert.equal(mountFor(car.id,makeVehicle(car,{...makeTune(car),kit:'rally'}).root),f,car.id)
+  for(const car of cars)for(const measured of [false,true]){
+    // An empty model has no roof to measure: only a hand-set fit survives.
+    const table=mountFor(car.id,new T.Group()), f=measured ? place(car) : table
+    assert.equal(mountFor(car.id),table,car.id)
+    for(const {name,fit} of worn(car))assert.ok(Math.abs(fit.height-table.height)<.06,name+' measures '+fit.height.toFixed(3)+' against '+table.height)
     for(const value of [f.height,f.z,f.halfSpan,...f.tail])assert.ok(Number.isFinite(value),car.id)
     for(const kind of mountKinds){
       const model=models[kind]
@@ -174,46 +181,94 @@ test('every vehicle has a hand-set fit that carries every mount',()=>{
   }
 })
 
-test('roof mounts stand on the roof and touch no bodywork in any kit, wing or cab',()=>{
-  for(const car of cars.filter(c=>!mountFor(c.id).rider)){
-    const relief=body(car), f=mountFor(car.id)
-    // The feet rest on the highest point under them, not in the air.
-    let feet=-Infinity
-    for(const side of [-1,1])feet=Math.max(feet,relief.peak(side*f.halfSpan,f.z,.26,.26))
-    assert.ok(feet<=f.height+tol && feet>=f.height-.03,car.id+' feet on '+feet.toFixed(3)+' under '+f.height)
-    poses(f,(model,kind,fired)=>{
-      const behind=offRoof(model,f)
-      eachPoint(model.root,model.root,mesh=>hardware(model)(mesh) && !behind(mesh),p=>{
-        const c=relief.at(p.x,p.z)
-        if(c>=0 && p.y<relief.top[c]-tol)assert.fail(`${car.id} ${kind}${fired?' fired':''} at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)} is under bodywork at ${relief.top[c].toFixed(2)}`)
-      })
+// Held against one body, is any machine in its roof or its wing?
+function buried(car:Car, body:Worn, f=body.fit) {
+  const {name,relief}=body
+  let found=''
+  poses(f,(model,kind,fired)=>{
+    if(found)return
+    const behind=offRoof(model,f)
+    eachOf(parts(model,mesh=>hardware(model)(mesh) && !behind(mesh)),(x,y,z,part)=>{
+      const c=relief.at(x,z)
+      // A hose may press into what it lies on, and at its end it goes in through a grommet.
+      if(!found && c>=0 && y<relief.top[c]-(/hose/i.test(part) ? .035 : tol))
+        found=`${name} ${kind}${fired?' fired':''} ${part} at ${x.toFixed(2)}, ${y.toFixed(3)}, ${z.toFixed(2)} is under bodywork at ${relief.top[c].toFixed(3)}`
     })
+  })
+  return found
+}
+test('roof mounts stand on the roof and touch no bodywork in any kit, wing or cab',()=>{
+  const found:string[]=[]
+  for(const car of cars.filter(c=>!mountFor(c.id).rider))for(const body of worn(car)){
+    const {name,relief,fit:f}=body
+    // The shoes stand a bar's height over the highest point under them, not in
+    // the air, or just high enough for the machine to clear a lamp or a beacon beside them.
+    let feet=-Infinity, belly=-Infinity
+    for(const side of [-1,1]){
+      feet=Math.max(feet,relief.peak(side*f.halfSpan,f.z,.26,.26))
+      belly=Math.max(belly,relief.peak(side*f.halfSpan,f.z-.12,.19,.68))
+    }
+    if(!(feet<=f.height+tol && Math.max(feet+barRoom,belly)>=f.height-.012))
+      found.push(name+' feet on '+feet.toFixed(3)+' and belly over '+belly.toFixed(3)+' under '+f.height.toFixed(3))
+    found.push(buried(car,body))
+  }
+  assert.deepEqual(found.filter(Boolean),[])
+  // And the test itself sees a rack that has sunk by two fingers.
+  const body=worn(cars[0])[0]
+  assert.match(buried(cars[0],body,{...body.fit,height:body.fit.height-.04}),/is under bodywork/)
+})
+
+// The one number of the art direction: folded, a machine is no higher than 35 % of the car above its roof line.
+// And beside you, as near as any lens comes to one (2.25 m), no machine fills a quarter of the picture, folded or open.
+test('carried, a machine lies low on the roof; beside a lens it is a small part of the picture',()=>{
+  const frame=(d:number)=>{const h=2*d*Math.tan(62*Math.PI/360);return h*h*16/9}
+  const tooHigh=(f:MountFit,roof:number)=>{
+    const found:string[]=[]
+    poses(f,(model,kind,fired)=>{
+      const behind=offRoof(model,f), box=new T.Box3()
+      eachOf(parts(model,mesh=>hardware(model)(mesh) && !behind(mesh)),(x,y,z)=>{box.expandByPoint(at.set(x,y,z))})
+      if(box.isEmpty())return
+      if(!fired && box.max.y>roof*1.35)found.push(`${kind} stands ${(box.max.y-roof).toFixed(2)} m over a roof of ${roof.toFixed(2)} m`)
+      // One side of it: the rails stand apart, so a rival shows one unit whole and the other behind it.
+      const share=(box.max.z-box.min.z)*(box.max.y-Math.max(box.min.y,f.height-.05))/frame(2.25)
+      if(share>.25)found.push(`${kind}${fired ? ' fired' : ''} fills ${(share*100).toFixed(0)} % of the picture`)
+    })
+    return found
+  }
+  const at=new T.Vector3()
+  for(const car of cars.filter(c=>!mountFor(c.id).rider)){
+    const {relief,fit:f}=worn(car)[0], roof=relief.peak(0,f.z,.3,.3)
+    assert.deepEqual(tooHigh(f,roof),[],car.id)
+    // The test itself sees a machine on stilts.
+    if(car===cars[0])assert.match(tooHigh({...f,height:f.height+.6},roof).join(),/ m over a roof of /)
   }
 })
 
-test('the hitch reaches the tail, and the mine and the hoop behind it clear the body',()=>{
-  for(const car of cars){
-    const relief=body(car), f=mountFor(car.id)
-    let front=Infinity, low=Infinity, high=-Infinity
-    poses(f,(model,kind,fired)=>{
-      const behind=offRoof(model,f)
-      eachPoint(model.root,model.root,mesh=>hardware(model)(mesh) && behind(mesh),(p,mesh)=>{
-        const c=relief.at(p.x,p.z)
-        if(c>=0 && Math.min(p.y,relief.top[c])-Math.max(p.y,relief.bottom[c])>=-tol && p.y>relief.bottom[c]+tol && p.y<relief.top[c]-tol)
-          assert.fail(`${car.id} ${kind}${fired?' fired':''} ${mesh.name} at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)} is inside the body`)
-        if(mesh.name==='Hitch fork' && Math.abs(p.x)<.36){
-          front=Math.min(front,p.z)
-          low=Math.min(low,p.y)
-          high=Math.max(high,p.y)
+test('the rammer hangs close behind the tail, clear of body and road and under the rear window',()=>{
+  const model=models.shockwave
+  for(const car of cars)for(const {name,relief,fit:f} of worn(car)){
+    let gap=Infinity, high=-Infinity
+    for(const fired of [false,true])for(const seconds of [.146,.75]){
+      const m=model
+      fit(m,f)
+      m.animate(seconds,+fired,3)
+      m.root.updateMatrixWorld(true)
+      // The two arms go into the chassis, as a tow bar does.
+      eachOf(parts(m,mesh=>offRoof(m,f)(mesh) && mesh.name!=='Rammer arms'),(x,y,z,part)=>{
+        const c=relief.at(x,z)
+        if(c>=0 && y>relief.bottom[c]+tol && y<relief.top[c]-tol)
+          assert.fail(`${name}${fired?' fired':''} ${part} at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)} is inside the body`)
+        if(y<.1)assert.fail(`${name}${fired?' fired':''} ${part} is ${y.toFixed(3)} m above the road`)
+        high=Math.max(high,y)
+        // Ahead of it stands the tail.
+        for(let d=0;d<Math.min(gap,1);d+=cell){
+          const q=relief.at(x,z-d)
+          if(q>=0 && relief.bottom[q]<=y+.3 && relief.top[q]>=y-.1){gap=d;break}
         }
       })
-    })
-    // Something on the body sits at the fork's height just ahead of it.
-    let rear=-Infinity
-    for(let c=0;c<relief.top.length;c++){
-      if(Math.abs(relief.x(c))<.36 && relief.bottom[c]<=high && relief.top[c]>=low)rear=Math.max(rear,relief.z(c))
     }
-    assert.ok(front-rear<=.08,car.id+' hitch '+(front-rear).toFixed(3)+' m behind the body')
+    assert.ok(gap<=(f.rider ? .13 : .1),name+' rammer '+gap.toFixed(3)+' m behind the body')
+    assert.ok(high<f.height-.55 && high<.8,name+' rammer reaches up to '+high.toFixed(2))
   }
 })
 
@@ -298,115 +353,120 @@ function nearEyes(id:string) {
 // readable shape down to 2.25 m from the lens (models review, I10 review).
 const nearVolume=2.25
 
-test("no mount comes within 2.25 m of any race lens",()=>{
-  for(const car of cars){
-    const f=mountFor(car.id), lenses=nearEyes(car.id)
-    // Mount surfaces as 2 cm voxels: the idle phases mostly coincide.
-    const seen=new Set<number>(), points:number[]=[], names:string[]=[]
-    poses(f,(model,kind,fired)=>{
-      eachPoint(model.root,model.root,mesh=>mesh!==model.anchors.bubble,(p,mesh)=>{
-        const key=(Math.round(p.x*50)+512)*1048576+(Math.round(p.y*50)+512)*1024+Math.round(p.z*50)+512
-        if(seen.has(key))return
-        seen.add(key)
-        points.push(p.x,p.y,p.z)
-        names.push(kind+(fired ? ' fired ' : ' ')+mesh.name)
-      },.03)
-    })
-    // Only points that could beat the first lens's nearest need a look:
-    // a point's gap to the box round every lens is a floor on its distance.
-    const box=new T.Box3().setFromPoints(lenses.map(([,eye])=>eye)), p=new T.Vector3()
-    let ceiling=Infinity
-    const first=lenses[0][1]
-    for(let i=0;i<points.length;i+=3)ceiling=Math.min(ceiling,Math.hypot(points[i]-first.x,points[i+1]-first.y,points[i+2]-first.z))
-    const close:number[]=[]
-    for(let i=0;i<points.length;i+=3)if(box.distanceToPoint(p.set(points[i],points[i+1],points[i+2]))<=ceiling)close.push(i)
-    let nearest=Infinity, what=''
-    for(const [name,eye] of lenses)for(const i of close){
-      const d=Math.hypot(points[i]-eye.x,points[i+1]-eye.y,points[i+2]-eye.z)
-      if(d<nearest){
-        nearest=d
-        what=names[i/3]+' from the '+name+' lens'
-      }
-    }
-    assert.ok(nearest>=nearVolume,car.id+' '+what+' at '+nearest.toFixed(2)+' m')
+function tooClose(car:Car, f=place(car)) {
+  const lenses=nearEyes(car.id)
+  // Mount surfaces as 2 cm voxels: the idle phases mostly coincide.
+  const seen=new Set<number>(), points:number[]=[], names:string[]=[]
+  poses(f,(model,kind,fired)=>eachOf(parts(model,mesh=>mesh!==model.anchors.bubble),(x,y,z,part)=>{
+    const key=((Math.round(x*50)+512)*1024+Math.round(y*50)+512)*1024+Math.round(z*50)+512
+    if(seen.has(key))return
+    seen.add(key)
+    points.push(x,y,z)
+    names.push(kind+(fired ? ' fired ' : ' ')+part)
+  }))
+  // A point's gap to the box round every lens is a floor on its distance.
+  const box=new T.Box3().setFromPoints(lenses.map(([,eye])=>eye)), p=new T.Vector3()
+  let nearest=nearVolume, what=''
+  const close:number[]=[]
+  for(let i=0;i<points.length;i+=3)if(box.distanceToPoint(p.set(points[i],points[i+1],points[i+2]))<nearVolume)close.push(i)
+  for(const [name,eye] of lenses)for(const i of close){
+    const d=Math.hypot(points[i]-eye.x,points[i+1]-eye.y,points[i+2]-eye.z)
+    if(d>=nearest)continue
+    nearest=d
+    what=car.id+' '+names[i/3]+' at '+d.toFixed(2)+' m from the '+name+' lens'
   }
+  return what
+}
+test("no mount comes within 2.25 m of any race lens",()=>{
+  assert.deepEqual(cars.map(car=>tooClose(car)).filter(Boolean),[])
+  // And the test itself sees a rack that stands too far back.
+  const f=place(cars[0])
+  assert.match(tooClose(cars[0],{...f,z:f.z+3}),/ m from the /)
 })
 
 // Sight lines from every lens to a rival 20, 35 and 60 m ahead and to the
 // road from 30 to 250 m. Lines the player's own body already blocks don't
-// count; of the rest, a mount held or fired may cut at most a tenth.
-test('every lens keeps the car ahead and the road in sight past every mount',()=>{
-  const ray=new T.Raycaster()
-  const targets:[string,T.Vector3[]][]=[]
-  for(const distance of [20,35,60]){
-    const rival:T.Vector3[]=[]
-    for(let x=-.96;x<=.97;x+=.24)for(let y=.115;y<1.51;y+=.2)rival.push(new T.Vector3(x,y,-distance))
-    targets.push(['a rival '+distance+' m ahead',rival])
+// count; of the rest, a mount held or fired may cut at most a tenth. Where a
+// lens looks so low over a cab that hardly any are left, it may cut one in
+// twenty-five of all.
+const outlook:[string,T.Vector3[]][]=[20,35,60].map(distance=>{
+  const rival:T.Vector3[]=[]
+  for(let x=-.96;x<=.97;x+=.24)for(let y=.115;y<1.51;y+=.2)rival.push(new T.Vector3(x,y,-distance))
+  return ['a rival '+distance+' m ahead',rival]
+})
+const road:T.Vector3[]=[]
+for(let distance=30;distance<=250;distance+=20)for(let x=-3;x<=3;x+=1.5)road.push(new T.Vector3(x,0,-distance))
+outlook.push(['the road 30-250 m ahead',road])
+function blinded(car:Car, f=place(car)) {
+  const sight=new Sight(), views:{name:string, from:number, to:number, free:number, all:number}[]=[]
+  for(const [lensName,eye] of eyes(car.id))for(const [what,points] of outlook){
+    const from=sight.count
+    sight.add(eye,points)
+    views.push({name:lensName+' to '+what,from,to:sight.count,free:0,all:points.length})
   }
-  const road:T.Vector3[]=[]
-  for(let distance=30;distance<=250;distance+=20)for(let x=-3;x<=3;x+=1.5)road.push(new T.Vector3(x,0,-distance))
-  targets.push(['the road 30-250 m ahead',road])
-  for(const car of cars){
-    const {root}=makeVehicle(car,makeTune(car))
-    root.updateMatrixWorld(true)
-    const shell:T.Object3D[]=[]
-    root.traverseVisible(node=>{if((node as T.Mesh).isMesh && solid(node as T.Mesh))shell.push(node)})
-    const groups:{name:string, lines:[T.Vector3,T.Vector3,number][]}[]=[]
-    for(const [lensName,eye] of eyes(car.id))for(const [what,points] of targets){
-      const lines:[T.Vector3,T.Vector3,number][]=[]
-      for(const p of points){
-        const to=p.clone().sub(eye), far=to.length()
-        ray.set(eye,to.normalize())
-        ray.far=far
-        if(!ray.intersectObjects(shell,false).length)lines.push([eye,to,far])
-      }
-      groups.push({name:lensName+' to '+what, lines})
-    }
-    poses(mountFor(car.id),(model,kind,fired)=>{
-      const parts:T.Object3D[]=[]
-      model.root.traverseVisible(node=>{if((node as T.Mesh).isMesh && node!==model.anchors.bubble)parts.push(node)})
-      for(const {name,lines} of groups){
-        let hidden=0
-        for(const [eye,to,far] of lines){
-          ray.set(eye,to)
-          ray.far=far
-          if(ray.intersectObjects(parts,false).length)hidden++
-        }
-        assert.ok(hidden<=lines.length/10,`${car.id} ${kind}${fired?' fired':''} hides ${hidden} of ${lines.length} lines from the ${name}`)
-      }
+  const {root}=makeVehicle(car,makeTune(car)), body=new Uint8Array(sight.count)
+  root.updateMatrixWorld(true)
+  root.traverseVisible(node=>{
+    const mesh=node as T.Mesh
+    if(mesh.isMesh && solid(mesh))sight.cut(triangles(mesh,standing(mesh,root)),body)
+  })
+  for(const view of views)for(let i=view.from;i<view.to;i++)if(!body[i])view.free++
+  // A part that stands still through the poses is looked at once.
+  const done=new Map<string,Uint8Array>()
+  let found=''
+  poses(f,(model,kind,fired)=>{
+    const cuts:[string,Uint8Array][]=[]
+    model.root.traverseVisible(node=>{
+      const mesh=node as T.Mesh
+      if(!mesh.isMesh || mesh===model.anchors.bubble)return
+      const m=standing(mesh,model.root), key=mesh.geometry.uuid+m.elements.map(e=>+e.toFixed(5)).join()
+      let marks=done.get(key)
+      if(!marks)done.set(key,marks=sight.cut(triangles(mesh,m)))
+      cuts.push([mesh.name,marks])
     })
-  }
+    for(const {name,from,to,free,all} of views){
+      let hidden=0
+      const guilty=new Set<string>()
+      for(let i=from;i<to;i++){
+        const by=body[i] ? undefined : cuts.find(([,marks])=>marks[i])
+        if(!by)continue
+        hidden++
+        guilty.add(by[0])
+      }
+      if(!found && hidden>Math.max(free/10,all/25))found=`${car.id} ${kind}${fired?' fired':''} hides ${hidden} of ${free} lines from the ${name} with ${[...guilty].join(', ')}`
+    }
+  })
+  return found
+}
+test('every lens keeps the car ahead and the road in sight past every mount',()=>{
+  assert.deepEqual(cars.map(car=>blinded(car)).filter(Boolean),[])
+  // And the test itself sees a rack that stands too tall.
+  const f=place(cars[0])
+  assert.match(blinded(cars[0],{...f,height:f.height+.3}),/hides \d+ of/)
 })
 
 test('Massey mounts sit above the cab roof and leave roof and uprights untouched',()=>{
-  const p=new T.Vector3()
   for(const car of cars.filter(c=>c.id.startsWith('massey'))){
-    const f=mountFor(car.id)
-    {
+    for(const {relief:cab,fit:f} of worn(car)){
       // The cab: roof, steel uprights and cross rails between the post and
       // the rear rail (src/tractor-cab.ts), across the cab's width, in
       // either cab style. The roof panel is the commonest top height over
       // the cab; the beacon and roof rails stand above it.
-      const cab=body(car), count=new Map<number,number>()
+      const count=new Map<number,number>()
       for(let c=0;c<cab.top.length;c++)if(Math.abs(cab.x(c))<=.5 && cab.z(c)>=.079 && cab.z(c)<=1.414 && cab.top[c]>2){
         const level=Math.round(cab.top[c]*100)
         count.set(level,(count.get(level) ?? 0)+1)
       }
       assert.ok(count.size,car.id+' found no cab roof')
       const roof=[...count].reduce((a,b)=>b[1]>a[1] ? b : a)[0]/100+.005
-      // The rails stand on that panel, over the cab, not on a mast above it.
-      assert.ok(Math.abs(f.height-roof)<=.03 && f.z>=.079 && f.z<=1.414,`${car.id} rails at ${f.height.toFixed(3)}, z ${f.z} over a roof at ${roof.toFixed(3)}`)
+      // The rack stands on that panel or on the rails over it (the bodywork test
+      // holds how close), over the cab, not on a mast above it.
+      assert.ok(f.height>=roof-.01 && f.height-roof<=barRoom+.17 && f.z>=.079 && f.z<=1.414,`${car.id} rails at ${f.height.toFixed(3)}, z ${f.z} over a roof at ${roof.toFixed(3)}`)
       poses(f,(model,kind)=>{
         const tail=model.anchors.tail
-        model.root.traverseVisible(node=>{
-          const mesh=node as T.Mesh
-          if(!mesh.isMesh || mesh===model.anchors.bubble || under(mesh,tail))return
-          const position=mesh.geometry.attributes.position
-          for(let i=0;i<position.count;i++){
-            p.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld)
-            // Over the cab; anything beside it answers to the bodywork test.
-            if(Math.abs(p.x)<=.6 && p.z>=.079 && p.z<=1.414 && p.y<roof-tol)assert.fail(`${car.id} ${kind} ${mesh.name} dips to ${p.y.toFixed(3)} below the roof at ${roof.toFixed(3)}`)
-          }
+        eachOf(parts(model,mesh=>mesh!==model.anchors.bubble && !under(mesh,tail) && !rack.test(mesh.name)),(x,y,z,part)=>{
+          // Over the cab; anything beside it answers to the bodywork test.
+          if(Math.abs(x)<=.6 && z>=.079 && z<=1.414 && y<roof-tol)assert.fail(`${car.id} ${kind} ${part} dips to ${y.toFixed(3)} below the roof at ${roof.toFixed(3)}`)
         })
       })
     }
@@ -414,7 +474,7 @@ test('Massey mounts sit above the cab roof and leave roof and uprights untouched
 })
 
 test("Toggi's boom stays clear of every mount through its whole lift",()=>{
-  const car=cars.find(c=>c.id==='toggi')!, f=mountFor(car.id)
+  const car=cars.find(c=>c.id==='toggi')!, f=place(car)
   const {root}=makeVehicle(car,makeTune(car))
   const boom=root.getObjectByName('Toggi · lifting boom')!
   assert.ok(boom)
@@ -424,11 +484,11 @@ test("Toggi's boom stays clear of every mount through its whole lift",()=>{
     root.updateMatrixWorld(true)
     boom.traverseVisible(node=>{if((node as T.Mesh).isMesh)boxes.push(new T.Box3().setFromObject(node,true).expandByScalar(.15))})
   }
-  poses(f,(model,kind,fired)=>{
-    eachPoint(model.root,model.root,mesh=>mesh!==model.anchors.bubble,p=>{
-      if(boxes.some(box=>box.containsPoint(p)))assert.fail(`toggi ${kind}${fired?' fired':''} reaches the boom at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}`)
-    })
-  })
+  const p=new T.Vector3()
+  poses(f,(model,kind,fired)=>eachOf(parts(model,mesh=>mesh!==model.anchors.bubble),(x,y,z)=>{
+    p.set(x,y,z)
+    if(boxes.some(box=>box.containsPoint(p)))assert.fail(`toggi ${kind}${fired?' fired':''} reaches the boom at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`)
+  }))
 })
 
 // The rider's figure and the driver's: helmet, suit, gloves and pads.
@@ -463,35 +523,23 @@ test('the Surtur 900 carries its weapons on the tail rack, clear of the rider an
   const rider=figure(root,car.id)
   const helmet=root.getObjectByName('Rider helmet')!.getWorldPosition(new T.Vector3())
   const riderRear=Math.max(...rider.map(p=>p.z))
-  // The rider's points binned by 0.12 m, so a part looks only next door.
-  const bin=(x:number)=>Math.floor(x/.12), bins=new Map<string,T.Vector3[]>()
-  for(const q of rider){
-    const k=bin(q.x)+','+bin(q.y)+','+bin(q.z)
-    bins.set(k,[...bins.get(k) ?? [],q])
-  }
-  const near=(p:T.Vector3)=>{
-    const found:T.Vector3[]=[]
-    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)found.push(...bins.get((bin(p.x)+i)+','+(bin(p.y)+j)+','+(bin(p.z)+k)) ?? [])
-    return found
-  }
+  const body=new Cloud(.12)
+  for(const q of rider)body.add(q.x,q.y,q.z)
   // The bike as 1.5 cm voxels: no mount part may share one.
-  const size=.015, key=(p:T.Vector3)=>Math.floor(p.x/size)+','+Math.floor(p.y/size)+','+Math.floor(p.z/size)
-  const bike=new Set<string>()
+  const size=.015, key=(x:number, y:number, z:number)=>((Math.floor(x/size)+1024)*2048+Math.floor(y/size)+1024)*2048+Math.floor(z/size)+1024
+  const bike=new Set<number>()
   root.updateMatrixWorld(true)
-  eachPoint(root,root,mesh=>solid(mesh),p=>{bike.add(key(p))})
+  eachPoint(root,root,mesh=>solid(mesh),(x,y,z)=>{bike.add(key(x,y,z))})
   let rack=0
-  poses(f,(model,kind,fired)=>{
-    eachPoint(model.root,model.root,hardware(model),(p,mesh)=>{
-      if(bike.has(key(p)))assert.fail(`${kind}${fired?' fired':''} ${mesh.name} touches the bike at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}`)
-      for(const q of near(p))if(p.distanceTo(q)<.12)
-        assert.fail(`${kind} ${mesh.name} passes within 0.12 m of the rider`)
-      // The frame carrying both cases crosses the tail behind the rider.
-      if(mesh.name==='Pannier frame' && Math.abs(p.x)<.2){
-        rack++
-        assert.ok(p.z>riderRear,kind+' rack at '+p.z.toFixed(2)+' beside the rider')
-      }
-    })
-  })
+  poses(f,(model,kind,fired)=>eachOf(parts(model,hardware(model)),(x,y,z,part)=>{
+    if(bike.has(key(x,y,z)))assert.fail(`${kind}${fired?' fired':''} ${part} touches the bike at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`)
+    if(body.near(x,y,z))assert.fail(`${kind} ${part} passes within 0.12 m of the rider`)
+    // The frame carrying both cases crosses the tail behind the rider.
+    if(part==='Pannier frame' && Math.abs(x)<.2){
+      rack++
+      assert.ok(z>riderRear,kind+' rack at '+z.toFixed(2)+' beside the rider')
+    }
+  }))
   assert.ok(rack>0,'no rack crosses the tail')
   // Barrels point past the rider: axis gap at least 0.35 m, muzzle ahead of the helmet.
   for(const kind of ['bazooka','homing','gatling'] as const){
@@ -529,64 +577,73 @@ test('through a corner the Surtur 900 banks its side cases with the rider, and t
     root.position.set(12,.4,-30)
     root.rotation.set(0,.7,0)
     fx.bindCars([{root:new T.Group(),id:race.racers[0].car.id},{root,id:car.id}])
-    // Points binned by 5 cm: a probe looks only next door, and stops at the first hit.
-    const size=.05, slot=(i:number,j:number,k:number)=>(i+512)*1048576+(j+512)*1024+k+512
-    const binned=(points:T.Vector3[])=>{
-      const bins=new Map<number,T.Vector3[]>()
-      for(const q of points){
-        const k=slot(Math.floor(q.x/size),Math.floor(q.y/size),Math.floor(q.z/size)), bin=bins.get(k)
-        if(bin)bin.push(q)
-        else bins.set(k,[q])
-      }
-      return (p:T.Vector3, reach:number)=>{
-        const x=Math.floor(p.x/size), y=Math.floor(p.y/size), z=Math.floor(p.z/size)
-        for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)
-          for(const q of bins.get(slot(x+i,y+j,z+k)) ?? [])if(p.distanceToSquared(q)<reach*reach)return true
-        return false
-      }
-    }
-    let leaned=0
     // Full lean with Motion on (0.62 rad), Motion off (0.32), and hard braking at full lean.
-    for(const [steer,motion,brake] of [[1,true,false],[-1,true,false],[1,false,false],[-1,false,false],[1,true,true],[-1,true,true]] as const){
+    const leans=[[1,true,false],[-1,true,false],[1,false,false],[-1,false,false],[1,true,true],[-1,true,true]] as const
+    const lay=([steer,motion,brake]:typeof leans[number])=>{
       for(let i=0;i<40;i++)bike.update(.1,30,steer,brake,false,motion)
       const lean=root.getObjectByName('Lean pivot')!.rotation.z
       assert.ok(Math.abs(Math.abs(lean)-(motion ? .62 : .32))<.01,'lean '+lean.toFixed(3))
-      leaned++
       root.updateMatrixWorld(true)
-      const rider:T.Vector3[]=[], frame:T.Vector3[]=[]
-      eachPoint(root,root,mesh=>riderMesh(mesh),p=>{rider.push(p.clone())})
-      eachPoint(root,root,mesh=>solid(mesh) && !riderMesh(mesh),p=>{frame.push(p.clone())},.02)
-      const nearRider=binned(rider), nearBike=binned(frame)
-      for(const kind of mountKinds)for(const fired of [false,true]){
-        if(fired && kind==='ride')continue
-        const state=race.items.states[1]
-        Object.assign(state,{held:kind,charges:3,rolling:0,active:null})
-        race.time+=1/60
-        fx.update(race,race,true)
-        const model=held.get(kind)
-        assert.ok(model && model.root.visible,kind+' is not shown on the bike')
-        const behind=offRoof(model,f)
-        for(const seconds of [.146,.75]){
-          model.animate(seconds,+fired,3)
-          fx.root.updateMatrixWorld(true)
-          eachPoint(model.root,root,hardware(model),(p,mesh)=>{
-            const where=()=>`${kind}${fired?' fired':''} ${mesh.name} at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}, lean ${lean.toFixed(2)}`
-            if(p.y<.1)assert.fail(where()+' is under 0.10 m above the road')
-            if(nearRider(p,.05))assert.fail(where()+' is within 0.05 m of the rider')
-            // The fork and the hoop's foot meet the tail by design.
-            const foot=behind(mesh) && (mesh.name==='Hitch fork' || (!!f.hoop && p.y<f.hoop.y+.12))
-            if(!foot && nearBike(p,.05))assert.fail(where()+' is within 0.05 m of the bike')
-          },cell*1.5)
+      return lean
+    }
+    const bodies=leans.map(how=>{
+      lay(how)
+      const rider=new Cloud(.05), frame=new Cloud(.05)
+      eachPoint(root,root,mesh=>riderMesh(mesh),(x,y,z)=>rider.add(x,y,z))
+      eachPoint(root,root,mesh=>solid(mesh) && !riderMesh(mesh),(x,y,z)=>frame.add(x,y,z),.02)
+      return {rider,frame}
+    })
+    let looks=0
+    for(const kind of mountKinds){
+      Object.assign(race.items.states[1],{held:kind,charges:3,rolling:0,active:null})
+      // What was carried before folds away first, then this one comes up.
+      const frames=(n:number)=>{
+        for(let i=0;i<n;i++){
+          race.time+=1/60
+          fx.update(race,race,true)
         }
       }
+      for(let n=0;n<90 && (!n || !held.get(kind)?.root.visible);n++)frames(1)
+      frames(30)
+      const model=held.get(kind)!
+      assert.ok(model?.root.visible,kind+' is not shown on the bike')
+      const behind=offRoof(model,f)
+      leans.forEach((how,n)=>{
+        const lean=lay(how), {rider,frame}=bodies[n]
+        frames(1)
+        for(const fired of [false,true])for(const seconds of [.146,.75]){
+          if(fired && kind==='ride')continue
+          model.animate(seconds,+fired,3)
+          fx.root.updateMatrixWorld(true)
+          looks++
+          for(const part of parts(model,hardware(model),root)){
+            const {name}=part.mesh, tail=behind(part.mesh)
+            eachOf([part],(x,y,z)=>{
+              const where=()=>`${kind}${fired?' fired':''} ${name} at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}, lean ${lean.toFixed(2)}`
+              if(y<.1)assert.fail(where()+' is under 0.10 m above the road')
+              if(rider.near(x,y,z))assert.fail(where()+' is within 0.05 m of the rider')
+              // The fork and the hoop's foot meet the tail by design.
+              const foot=tail && (name==='Hitch fork' || (!!f.hoop && y<f.hoop.y+.12))
+              if(!foot && frame.near(x,y,z))assert.fail(where()+' is within 0.05 m of the bike')
+            })
+          }
+        }
+      })
     }
-    assert.equal(leaned,6)
+    assert.equal(looks,leans.length*2*(mountKinds.length*2-1))
+    // Whatever hides the bike hides what it carries with it (stage.ts, a lens that is blocked).
+    const holder=fx.carriedBy(root)
+    assert.equal(holder?.name,'Weapon mounts '+car.id)
+    assert.equal(fx.carriedBy(new T.Group()),undefined)
+    root.visible=false
+    fx.update(race,race,true)
+    assert.equal(fx.carriedBy(root),undefined)
   })
 })
 
 test('barrels on a Massey pass well clear of the driver',()=>{
   for(const car of cars.filter(c=>c.id.startsWith('massey'))){
-    const {root}=makeVehicle(car,makeTune(car)), driver=figure(root,car.id), f=mountFor(car.id)
+    const {root}=makeVehicle(car,makeTune(car)), driver=figure(root,car.id), f=mountFor(car.id,root)
     // The closed Fjall and Redline cabs build no visible driver.
     if(!driver.length)continue
     for(const kind of ['bazooka','homing','gatling'] as const){

@@ -1,4 +1,5 @@
 import { amp, reactionFor, reactionSpec, type ReactionClass } from './item-core'
+import { hitCost } from './item-flight'
 import { flames, keepShot, running, spendShot, type ItemBehaviour, type ItemHost, type StrikeOptions } from './item-seam'
 import type { ItemDriver, ItemShot } from './race-items'
 
@@ -125,7 +126,7 @@ function strike(host:ItemHost, shot:ItemShot, burst:Burst, victim:number) {
   // strike costs one pelt (or the spin) at the hit's severity; the other
   // pelts in the batch cost a wobble each at the same severity.
   if(struck && count>1 && before>0){
-    const severity=(1-driver.speed/before)/(1-reactionSpec[reaction].speed)
+    const severity=(1-driver.speed/before)/(1-(spin ? hitCost.spin.blow : reactionSpec.wobble.speed))
     driver.speed*=(1-(1-reactionSpec.wobble.speed)*severity)**(count-1)
   }
 }

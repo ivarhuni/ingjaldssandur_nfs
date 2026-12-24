@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type { FieldContext } from './field'
 import type { FlightPlay } from './flight-play'
-import { parcels } from './farm-parcels'
+import { homeOf } from './flight-routes'
 import { pivot, tau } from './story-machinery-parts'
 
 const aqua=0x55ffed, gold=0xffd22b, pink=0xff68ac
@@ -107,50 +107,35 @@ function streamers(root:T.Group,p:FlightPlay,craft:T.Group) {
   }
 }
 
-function flash(root:T.Group,p:FlightPlay) {
+// The updraft under the hay wing, seen: pale streaks that climb on either side
+// of the pilot, out of the path between the camera and the aircraft.
+function updraft(root:T.Group,p:FlightPlay) {
   const count=42
-  const dust=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({toneMapped:false}),count)
-  dust.name='Flight · helper signal and celebration'
-  dust.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  dust.frustumCulled=false
-  root.add(dust)
-  const pt=new T.Vector3(),matrix=new T.Matrix4(),size=new T.Vector3(),tint=new T.Color()
-  for(let i=0;i<count;i++)dust.setColorAt(i,tint.setHex([aqua,gold,0xffffe6,pink][i%4]))
+  const air=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({toneMapped:false}),count)
+  air.name='Flight · updraft'
+  air.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  air.frustumCulled=false
+  root.add(air)
+  const pt=new T.Vector3(),matrix=new T.Matrix4(),size=new T.Vector3(.072,1.21,.072),tint=new T.Color()
+  for(let i=0;i<count;i++)air.setColorAt(i,tint.setHex([aqua,gold,0xffffe6,pink][i%4]))
   return (time:number)=>{
-    const signal=p.signal>0
-    const gust=p.goal.action==='gust'&&p.progress>0
-    dust.visible=p.phase==='drive'&&(signal||gust||p.spark>0)
-    if(!dust.visible)return
-    const power=signal?p.signal:gust?1:p.spark
+    air.visible=p.phase==='drive'&&p.goal.action==='gust'&&p.progress>0
+    if(!air.visible)return
     for(let i=0;i<count;i++){
-      const d=i/count,theta=i*2.4+time*2
-      if(signal){
-        const w=T.MathUtils.clamp(1.2*(1-power)-.19*d,0,1)
-        pt.set(T.MathUtils.lerp(p.x,p.goal.x,w),T.MathUtils.lerp(p.y+2,p.goal.y,w)+Math.sin(w*Math.PI)*8,
-          T.MathUtils.lerp(p.z,p.goal.z,w))
-        size.setScalar((.54+.04*i)*(1-.83*d))
-      } else {
-        const r=gust?5.8+d*4:3.8+8*(1-power)
-        const y=gust?(d*19+time*12)%19-10:Math.sin(d*tau*7+time)*r
-        // Keep the updraft either side of the pilot, out of the path
-        // between the camera and the aircraft.
-        const side=(i%2?1:-1)*(5+d*3.7)
-        const along=d*22-3
-        if(gust)pt.set(p.x+side*Math.cos(p.yaw)+along*Math.sin(p.yaw),p.y+y,
-          p.z+side*Math.sin(p.yaw)-along*Math.cos(p.yaw))
-        else pt.set(p.x+r*Math.cos(theta),p.y+y,p.z+r*Math.sin(theta))
-        size.set(.135,.36,.14).multiplyScalar(power*(p.precise?1.52:1))
-        if(gust)size.set(.072,1.21,.072)
-      }
-      matrix.makeRotationZ(gust?.18:theta).scale(size).setPosition(pt)
-      dust.setMatrixAt(i,matrix)
+      const d=i/count,y=(d*19+time*12)%19-10
+      const side=(i%2?1:-1)*(5+d*3.7),along=d*22-3
+      pt.set(p.x+side*Math.cos(p.yaw)+along*Math.sin(p.yaw),p.y+y,
+        p.z+side*Math.sin(p.yaw)-along*Math.cos(p.yaw))
+      matrix.makeRotationZ(.18).scale(size).setPosition(pt)
+      air.setMatrixAt(i,matrix)
     }
-    dust.instanceMatrix.needsUpdate=true
+    air.instanceMatrix.needsUpdate=true
   }
 }
 
-// A warm heart rises from each farm which has received its post or crate.
-// Use the existing house footprints instead of the open drop fields.
+// One red heart rises once from the farm that has just got its post, or its
+// lamb, and it is gone again. The nearest house, not the field of the drop.
+const riseFor=3.2
 function homecoming(ctx:FieldContext,p:FlightPlay) {
   const shape=new T.Shape()
   shape.moveTo(0,-1)
@@ -158,40 +143,36 @@ function homecoming(ctx:FieldContext,p:FlightPlay) {
   shape.bezierCurveTo(-1.12,1.1,-.29,1.23,0,.63)
   shape.bezierCurveTo(.29,1.23,1.12,1.1,1.12,.39)
   shape.bezierCurveTo(1.12,-.28,.21,-.72,0,-1)
-  const homes=parcels.filter(([type])=>['brekka','astun','saebol','hraun','vonarland'].includes(type))
-    .map(([,lat,lon])=>({x:(lon-ctx.track.lon)*45400,z:(ctx.track.lat-lat)*111500}))
+  // The helicopter's wheel goes to a tractor on the airstrip: only the lamb comes home to a house.
   const placements=p.goals.flatMap((g,index)=>{
-    if(g.action!=='mail'&&g.action!=='deliver')return []
-    const d=(h:typeof homes[number])=>Math.hypot(h.x-g.x,h.z-g.z)
-    const {x,z}=homes.reduce((a,b)=>d(a)<d(b)?a:b)
-    return [{x,z,y:ctx.ground(x,z)+12,index}]
+    if(g.action!=='mail'&&!(g.action==='deliver'&&g.place==='Brekka'))return []
+    const {x,z}=homeOf(g)
+    // The bag is nearly down when the heart comes; the lamb is in Kolla's arms.
+    return [{x,z,y:ctx.ground(x,z)+9,index,from:g.action==='mail'?.4:1}]
   })
   if(!placements.length)return
-  const hearts=new T.InstancedMesh(new T.ShapeGeometry(shape),new T.MeshBasicMaterial({
-    color:0xff4e5d,side:T.DoubleSide,toneMapped:false}),placements.length*2)
-  hearts.name='Flight · thank you from home'
-  hearts.frustumCulled=false
-  hearts.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  ctx.root.add(hearts)
-  const pose=new T.Object3D(),tint=new T.Color()
-  for(let i=0;i<placements.length;i++){
-    hearts.setColorAt(i*2,tint.setHex(0xffbebe))
-    hearts.setColorAt(i*2+1,tint.setHex(0xffffff))
-  }
-  return (time:number)=>{
-    let n=0
-    for(const {x,y,z,index} of placements) {
-      if(index>=p.target)continue
-      pose.rotation.y=Math.atan2(p.x-x,p.z-z)
-      for(let i=0;i<2;i++){
-        pose.position.set(x,y+1.25*Math.sin(time*1.96+index)+i*4.8,z)
-        pose.scale.setScalar((i?1.25:3.48)+.24*Math.sin(time*4))
-        pose.updateMatrix()
-        hearts.setMatrixAt(n++,pose.matrix)
-      }
+  const material=new T.MeshBasicMaterial({color:0xe8283c,side:T.DoubleSide,toneMapped:false,transparent:true,depthWrite:false})
+  const heart=new T.Mesh(new T.ShapeGeometry(shape),material)
+  heart.name='Flight · thank you from home'
+  heart.visible=false
+  ctx.root.add(heart)
+  const thanked=new Set(placements.filter(({index})=>index<p.target))
+  let from:typeof placements[number]|undefined,t=0
+  return (dt:number)=>{
+    for(const it of placements)if(!thanked.has(it) && (p.target>it.index || p.target===it.index && p.progress>=it.from)) {
+      thanked.add(it)
+      from=it
+      t=0
     }
-    hearts.count=n
-    hearts.instanceMatrix.needsUpdate=true
+    heart.visible=!!from
+    if(!from)return
+    t+=dt
+    const k=t/riseFor
+    if(k>=1) {from=undefined;heart.visible=false;return}
+    heart.position.set(from.x,from.y+13*(1-(1-k)**2),from.z)
+    heart.rotation.y=Math.atan2(p.x-from.x,p.z-from.z)
+    heart.scale.setScalar(3.5*T.MathUtils.smoothstep(k,0,.12))
+    material.opacity=1-T.MathUtils.smoothstep(k,.72,1)
   }
 }
 
@@ -199,12 +180,12 @@ export function flightEffects(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
   const root=pivot(ctx.root,'Flight · air show')
   const shade=shadow(ctx,p)
   const silk=p.id==='heli'?undefined:streamers(root,p,craft)
-  const sparkle=flash(root,p)
+  const wind=p.id==='haywing'?updraft(root,p):undefined
   const thanks=homecoming(ctx,p)
   return (time:number,dt:number)=>{
     shade()
     silk?.(time,dt)
-    sparkle(time)
-    thanks?.(time)
+    wind?.(time)
+    thanks?.(dt)
   }
 }

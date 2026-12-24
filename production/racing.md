@@ -1,6 +1,6 @@
 # Racing in Ingjaldssandur
 
-[Play guide](../docs/play-guide.md) · [Circuits and survey overlap](../docs/tracks.md) · [Packages](packages.md) · [Á fullri ferð · 1 min 36 s](../media/a-fullri-ferd.mp4)
+[Play guide](../docs/play-guide.md) · [Circuits and survey overlap](../docs/tracks.md) · [Packages](packages.md) · [Á fullri ferð · 1 min 27 s](../media/a-fullri-ferd.mp4)
 
 [![Jói Afi and Aron Máni in the driver picker](../docs/images/next/portraits.png)](../docs/play-guide.md#driver-and-number-plate)
 
@@ -150,6 +150,14 @@ A held nitro request can wait for corner assist to release the brakes. After 190
 The earlier release tested the foreground cues in desktop Electron and offline Chrome with and without the sound in the same scene. The main matrix uses three vehicles, dry and wet conditions, two engine paths and three seeds. Each runtime checks 576 item cues, 288 drift cues, 504 countdown, hop, landing and lap cues and 72 nitro starts. These require a peak of at least 5 dB above background in one band and four audible time and frequency windows. Another 336 checks per runtime measure shifts, engine power dips and diesel pressure with separate thresholds. All 3,552 core checks passed. A separate wet-runway check passed 396 measurements across the 14 vehicles available at the time. After the final wait-click adjustment we repeated the 144 nitro checks and both assisted Mazda drives. The fallback engine still has less pronounced shifts.
 
 The new assist chime passed 432 comparisons across Chrome and Electron. Its smallest measured contrast was 5.49 dB and every sample cleared at least five time and frequency windows. We measured the rendered mix. Perceived clarity on speakers remains open.
+
+### Reproducing the ford crossing
+
+Use the stock CX-30 in Quick race at Brekka. Hold the pedal with steering assistance on. The shallow crossing begins at 1,372 m, after the loop. Take a second pass at an angle with stereo sound. The leading tyre should start the splash on its side, a skim should sound lighter than the deep channel and the rear wheels should leave a short wash. Pause midstream, enter Photo mode, resume, then restart. Listen for a single entry splash per visit. Repeat in split screen and let the drivers separate.
+
+The [spray](../src/race-fords.ts) and [sound](../src/stunt-sound.ts) use the same [bank profile](../src/race-ford-depth.ts) and rotated wheel offsets. The shader estimates a droplet’s launch point from the current speed and lateral motion. It corrects for the road grade behind the car. Abrupt changes of direction can move that estimate. The game keeps a fixed pool of spray geometry and uses no water forces in the steering or lap simulation.
+
+Run `node --import tsx --test test/race-fords.test.ts test/split-views.test.ts test/stunt-sound.test.ts` for bank alignment, flight and exit coverage, separate camera views and the order of the stereo cues. The automated cases check timing and state. Use the drive above to judge the sound against the engine and the view through the spray.
 
 ## Playing together
 

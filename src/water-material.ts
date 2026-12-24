@@ -474,7 +474,7 @@ export function waterMaterial(texture: THREE.Texture, moon: THREE.Vector3, time:
         #if defined(BAY) && defined(USE_FOG) && defined(FOG_EXP2)
           // Leave a darker waterline below the far cliff. Keep the full
           // atmospheric fade towards the open, seaward horizon.
-          float fog = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+          float fog = aerialAmount(fogDensity,vFogDepth,vAerialRay);
           if (sea) {
             vec2 dir = normalize(ray.xz);
             fog *= 1.-.38*smoothstep(.20,.46,dir.x)*(1.-smoothstep(-.17,.24,dir.y));

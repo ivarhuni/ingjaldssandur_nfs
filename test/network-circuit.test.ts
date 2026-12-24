@@ -738,7 +738,7 @@ test('every view of a pickup builds the host\'s reel, and the reveal crosses the
   Object.assign(car,{distance:gate.distance,lateral:gate.lateral})
   host.advance(1/tickRate,pedals,online)
   const frame=JSON.parse(JSON.stringify(host.snapshot()))
-  assert.ok(validCircuitFrame(frame,3,host.items.gates))
+  assert.ok(validCircuitFrame(frame,3,host.items.gates,host.items.availableKinds))
   assert.ok(guest.accept(frame))
   guest.sample(0)
   const hostEvent=host.items.events.find(e=>e.kind==='pickup' && e.racer===2)!
@@ -751,7 +751,7 @@ test('every view of a pickup builds the host\'s reel, and the reveal crosses the
   assert.equal(hostStrip.at(-1),held)
   for(let i=0;i<14;i++) host.advance(.125,pedals,online)
   const revealed=JSON.parse(JSON.stringify(host.snapshot()))
-  assert.ok(validCircuitFrame(revealed,3,host.items.gates))
+  assert.ok(validCircuitFrame(revealed,3,host.items.gates,host.items.availableKinds))
   assert.ok(guest.accept(revealed))
   guest.sample(0)
   const reveal=guest.items.events.filter(e=>e.kind==='reveal' && e.racer===0)

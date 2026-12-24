@@ -1,0 +1,47 @@
+/* The frame round every mission: the host, the key sign and the bars of a film. */
+.mission-kit{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6;--u:min(1vw,1.78vh)}
+.mission-kit::before,.mission-kit::after{content:'';position:absolute;left:0;right:0;height:9.2vh;background:#05080d;transition:transform .55s cubic-bezier(.2,.8,.2,1);z-index:-1}
+.mission-kit::before{top:0;transform:translateY(-101%)}
+.mission-kit::after{bottom:0;transform:translateY(101%)}
+[data-kit=film]>.mission-kit::before,[data-kit=film]>.mission-kit::after{transform:none}
+/* What belongs to play leaves while the lens is somebody else's. */
+#telemetry>*{transition:opacity .28s}
+#telemetry[data-kit=film]>:not(.mission-kit),#telemetry[data-kit=win]>:not(.mission-kit){opacity:0!important;visibility:hidden!important}
+#telemetry[data-kit=cut]>:not(.mission-kit){opacity:0!important}
+[data-kit=win]~#ui .pause-icon,[data-kit=film]~#ui .pause-icon{opacity:.0}
+/* Whoever speaks stands bottom left with a face and two lines, only while the line is heard. */
+.kit-host{z-index:1;position:absolute;left:calc(2.6*var(--u));bottom:calc(2.6*var(--u));display:flex;align-items:center;gap:1.1vh;max-width:30vw;box-sizing:border-box;padding:1.1vh 2vh 1.1vh 8.6vh;min-height:7.6vh;
+  background:linear-gradient(100deg,#07182af2,#0b2742eb);color:#fff;border-radius:calc(.5*var(--u));border-left:calc(.38*var(--u)) solid var(--who,#5fefff);transform:skewX(-7deg);box-shadow:0 calc(.5*var(--u)) calc(1.8*var(--u)) #0007;animation:kit-host .36s cubic-bezier(.2,1.5,.4,1) both}
+.kit-host[hidden]{display:none}
+/* Above the bars, never half under them. */
+[data-kit=film] .kit-host{bottom:calc(9.2vh + 1.5*var(--u))}
+.kit-host[data-gone]{animation:kit-host-out .22s ease-in both!important}
+.kit-host p{margin:0;transform:skewX(7deg);font:600 2.45vh/1.24 var(--body);text-wrap:balance}
+.kit-host b{display:none}
+.kit-face{position:absolute;left:.7vh;bottom:.3vh;width:7.2vh;height:7.2vh;transform:skewX(7deg);transform-origin:50% 100%;animation:kit-talk .42s ease-in-out infinite alternate}
+.kit-host[data-gone] .kit-face{animation:none}
+.kit-face svg{width:100%;height:100%;filter:drop-shadow(0 .3vh .5vh #0009)}
+.kit-wave{display:none;gap:calc(.28*var(--u));align-items:center;height:2.4vh;transform:skewX(7deg);margin-left:auto}
+.kit-host[data-radio] .kit-wave{display:flex}
+.kit-wave u{width:calc(.34*var(--u));height:100%;background:var(--who,#5fefff);border-radius:9px;transform:scaleY(.3);animation:kit-wave .3s ease-in-out infinite alternate}
+.kit-wave u:nth-child(2){animation-duration:.23s}.kit-wave u:nth-child(3){animation-duration:.37s}.kit-wave u:nth-child(4){animation-duration:.27s}
+@keyframes kit-host{from{opacity:0;translate:0 5vh;scale:.92}}
+@keyframes kit-host-out{to{opacity:0;translate:0 3vh}}
+@keyframes kit-talk{from{rotate:-1.6deg;scale:1 .985}to{rotate:1.6deg;scale:1 1.02}}
+@keyframes kit-wave{to{transform:scaleY(1)}}
+/* One key cap, low in the middle, and a hand that shows once what to do with it: when it comes, and again after every six seconds. */
+.kit-sign{position:absolute;left:50%;bottom:12vh;display:grid;translate:-50% 0}
+.kit-sign[data-seat=driver]{left:42%}.kit-sign[data-seat=helper]{left:58%}
+.kit-sign[hidden]{display:none}
+.kit-sign kbd{grid-area:1/1;display:grid;place-items:center;box-sizing:border-box;min-width:6.7vh;height:6.7vh;padding:0 .4em;font:800 3.6vh/1 var(--body);color:#0a1a2c;background:linear-gradient(#fff,#dfe9f2);border-radius:1.2vh;box-shadow:0 .8vh 0 #8fa5b8,0 1.3vh 2vh #0008;animation:kit-tap 6s ease-in-out infinite}
+.kit-sign kbd[data-wide]{font-size:2.6vh;padding:0 .7em}
+.kit-sign svg{grid-area:1/1;justify-self:end;align-self:end;width:4.4vh;translate:2.6vh 3vh;fill:#fff;stroke:#0a1a2c;stroke-width:3.4;stroke-linejoin:round;animation:kit-hand 6s ease-in-out infinite}
+.kit-sign[data-press=hold] kbd{animation-name:kit-hold}
+.kit-sign[data-press=hold] svg{animation-name:kit-hand-hold}
+@keyframes kit-tap{0%,6.7%,100%{translate:0 0}3.3%{translate:0 .65vh;box-shadow:0 .15vh 0 #8fa5b8}}
+@keyframes kit-hand{0%,6.7%,100%{transform:translate(18%,20%)}3.3%{transform:none}}
+@keyframes kit-hold{0%,28%,100%{translate:0 0}3.3%,24%{translate:0 .65vh;box-shadow:0 .15vh 0 #8fa5b8}}
+@keyframes kit-hand-hold{0%,28%,100%{transform:translate(18%,20%)}3.3%,24%{transform:none}}
+/* The dial of an adventure: 240 of 1080 lines. */
+#telemetry:has(.mission-kit):has(.speedo:not([hidden])){--speedo:clamp(120px,min(22.2vh,17vw),400px)}
+#telemetry:has(.mission-kit) .speedo:not([data-seat]){--size:clamp(120px,min(22.2vh,17vw),400px)}

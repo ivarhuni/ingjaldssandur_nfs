@@ -452,7 +452,7 @@ const exposures = new WeakMap<THREE.Group, Exposure>()
 export function roadWheelMotion(wheel: THREE.Group) {
   const state = exposures.get(wheel)
   if (!state?.road || !state.phase || !state.brake) return
-  return { spin: state.spin, phase: state.phase, frame: state.brake.frame, rim: state.road.rim }
+  return { spin: state.spin, phase: state.phase, frame: state.brake.frame, load: state.road.load, rim: state.road.rim }
 }
 
 export function tractorRoll(wheel: THREE.Group) {

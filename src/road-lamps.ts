@@ -83,7 +83,8 @@ export function setRunningLight(material:T.Material, dusk:number) {
   exposure.get(material)?.(dusk)
 }
 
-export function roadLamps(classic:boolean,glow:T.SpriteMaterial) {
+/** power lifts the red lamps above the white of the picture, for the thin light guides of a modelled body. */
+export function roadLamps(classic:boolean,glow:T.SpriteMaterial,power=1) {
   const size=lampSize()
   if(pixels?.length!==size*size*8*4) pixels=drain(lampData(size))
   const map=new T.DataTexture(pixels,size*4,size*2)
@@ -99,9 +100,12 @@ export function roadLamps(classic:boolean,glow:T.SpriteMaterial) {
   const stop=lit('Stop lamps',classic ? 0xe51514 : size>128 ? 0x682632 : 0x232d38)
   const amber=lit('Turn signals',0xff9119)
   const headlight=lit('Projectors',classic ? 0xfffcd1 : 0xe2faff)
+  tail.color.multiplyScalar(power)
   const running=tail.color.clone(),off=stop.color.clone()
   const rim=new T.Color(classic ? 0xff764b : size>128 ? 0xff997e : 0xff6456)
   const hot=new T.Color(classic ? 0xff8458 : 0xff7257)
+  rim.multiplyScalar(power)
+  hot.multiplyScalar(power)
   let charge=0, dusk=0
   function update(dt:number,brake:boolean,motion:boolean) {
     // Exact exponential integration keeps the first 50 ms identical at
@@ -114,7 +118,7 @@ export function roadLamps(classic:boolean,glow:T.SpriteMaterial) {
     if(dusk) {
       // Red light guide, hot filament and reflected light inside the bowl
       // stay separate. The stop signal always has the warmest centre.
-      tail.color.r *= 1 + dusk * (classic ? 8.4 : 2.05)
+      tail.color.r *= 1 + dusk * (classic ? 8.4 : 2.05) / power
       tail.color.g += dusk * (.055 + .124*charge)
       tail.color.b += dusk * (.013 + .026*charge)
       stop.color.r += dusk * ((classic ? .17 : .29) + charge * 1.04)

@@ -55,6 +55,7 @@ async function launch(platform: string, argv: string[] = []) {
     './switches.cjs': { chromiumSwitches: () => [] },
     './window-size.cjs': { fitWindow: () => ({}) },
     './joysticks.cjs': { openJoysticks() {} },
+    './pictures.cjs': { pictureKeeper: () => async () => false },
     './lan.cjs': { createLan: () => ({ command() {}, close() {} }), addresses: () => [], inviteClipboard() {} },
     './brand.cjs': { title: 'Need For Sandur', configureIdentity() {}, aboutOptions: () => ({}) },
   }

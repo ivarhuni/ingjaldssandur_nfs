@@ -129,7 +129,7 @@ export class WorkBoard {
       this.marks=marks
       const done=play.spot+Number(play.success)
       ui.marks.innerHTML=pass?'<i class="rw-bar"><i></i></i>':[0,1,2].map(i=>'<i'+(i<done?' class="done">'+tick:'>'+pennant)+'</i>').join('')
-      ui.marks.setAttribute('aria-label',pass?tr('Job in progress','Verk í gangi'):tr('Spots repaired','Loknir verkþættir')+' '+done+' / 3')
+      ui.marks.setAttribute('aria-label',pass?tr('Job in progress','Verk í gangi'):tr('Spots repaired','Lagaðir staðir')+' '+done+' / 3')
     }
     if(pass){const bar=ui.marks.querySelector<HTMLElement>('.rw-bar i');if(bar)bar.style.transform='scaleX('+play.progress.toFixed(3)+')'}
     // The caption toast for the current line.

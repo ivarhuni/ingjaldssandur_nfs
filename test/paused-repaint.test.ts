@@ -12,7 +12,8 @@ function rig() {
     p:{motion:true}, road:new Group(), world:new Group(), rainTime:0,
     resizeCount:0, still:'none', paintedRevision:-1,
     tourPrograms:new Set(), visited:new Set(), mode:'off',
-    split:{begin(){},frame(){},end(){},mask(){calls.push('mask')},choice:'stack',stencil:true,merged:false,
+    multisample:{open:()=>false,close(){},dispose(){}},
+    split:{begin(){},frame(){},end(){},unlock(){},release(){},seam(){},mask(){calls.push('mask')},choice:'stack',stencil:true,merged:false,
       setChoice(choice:string){this.choice=choice}},
     planSplit(_a:SceneState,_b:SceneState,dt:number) { calls.push('plan:'+dt) },
     drawDriver(state:SceneState,dt:number,seat:number,replay?:number) {
@@ -27,6 +28,16 @@ function rig() {
   return {stage,calls,views,resize}
 }
 const state=(name:string)=>({name}) as unknown as SceneState
+
+test('a new drawing size comes before the picture, never after: it empties the canvas',()=>{
+  const {stage}=rig(), order:string[]=[]
+  Object.assign(stage,{adaptToLoad(){order.push('size')},landscapeView(){order.push('picture')},drawDriver(){order.push('picture')}})
+  stage.drawField(new Vector3(),new Vector3(0,0,1),58,1/60)
+  assert.deepEqual(order,['size','picture'])
+  order.length=0
+  stage.drawSplit(state('top'),state('bottom'),1/60)
+  assert.deepEqual(order,['size','picture','picture'])
+})
 
 test('a field paused before a resize is painted again from the same camera, once',()=>{
   const {stage,views,resize}=rig()

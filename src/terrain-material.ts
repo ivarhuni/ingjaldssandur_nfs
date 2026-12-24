@@ -18,6 +18,9 @@ import { brekkaBank, brekkaHills, brekkaRelief, brekkaSteps } from './brekka-hil
 import { airfieldGLSL, fieldSteps, fieldTexture, type FieldFrame } from './airfield-fields'
 import { noiseSteps, terrainNoise, repeatTile } from './surface-noise'
 import { drain, type Steps } from './steps'
+import { swardGLSL } from './meadow-colour'
+import { across } from './meadow-size'
+import { lampMap, lampUniforms, nightShare, paintedGLSL } from './lamp-light'
 // Installs the direction-aware fog chunks that stormFog also calls.
 import './aerial-fog'
 export { surfaceTexture } from './surface-noise'
@@ -122,11 +125,12 @@ const vertexShader = /* glsl */`
 
 // Open a view through the haze between the separate squalls. Keep
 // the near ground and the far clip plane at their usual fog depths.
-const stormFog = /* glsl */`
+export const stormFog = /* glsl */`
   #if defined(RAIN) && defined(USE_FOG) && defined(FOG_EXP2)
+    gl_FragColor.rgb = sunAgain(gl_FragColor.rgb,point,slope,moon,time);
     float opening = smoothstep(62.,246.,point.y)*(1.-smoothstep(3350.,5900.,range));
     float depthInFog = vFogDepth*(1.-opening*(.57-.19*rag));
-    float fogFactor = 1.-exp(-fogDensity*fogDensity*depthInFog*depthInFog);
+    float fogFactor = aerialAmount(fogDensity,depthInFog,vAerialRay);
     gl_FragColor.rgb = mix(gl_FragColor.rgb,aerialColour(fogColor,vAerialRay,fogFactor),fogFactor);
   #else
     #include <fog_fragment>
@@ -134,9 +138,20 @@ const stormFog = /* glsl */`
   ${showerLight}
 `
 
+// Below standing grass (meadow.ts) the soil lies in the shade of the blades.
+const meadowShade = /* glsl */`
+    #if defined(HIGH_PASTURE) && !defined(WINTER)
+      if (meadowDepth > 0. && range < 92.) {
+        float sward = textureLod(meadowPlan,vec2(point.x,-point.z) * ${(1 / across).toFixed(8)},0.).a;
+        col *= 1. - meadowDepth * vec3(1.,.86,1.1) * mix(.30,.09,smoothstep(5.,30.,range)) * smoothstep(.04,.34,sward) * (1. - smoothstep(58.,92.,range));
+      }
+    #endif
+    `
+
 const terrainFragment = (detailed: boolean) => /* glsl */`
   uniform sampler2D noiseMap;
   uniform sampler2D outcrop;
+  ${detailed ? 'uniform sampler2D meadowPlan;\n  uniform float meadowDepth;' : ''}
   uniform sampler2D brekkaRelief;
   uniform sampler2D flakes;
   uniform vec3 packedStone;
@@ -152,6 +167,10 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
   #include <packing>
   #include <shadowmap_pars_fragment>
   #include <fog_pars_fragment>
+  #ifdef LAMPS
+    uniform vec2 nightShare;
+    ${paintedGLSL}
+  #endif
   #ifdef VALLEY_LIGHT
     ${valleyLightGLSL}
   #endif
@@ -159,7 +178,7 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
   ${surfGLSL}
   ${airfieldGLSL}
   ${hayGLSL}
-  ${turfGLSL}${detailed ? rockGLSL + mountainGLSL : ''}
+  ${turfGLSL}${detailed ? rockGLSL + mountainGLSL + swardGLSL : ''}
   // A second pass over the scene would cost most on the open coast. A
   // rough reflection of the sky and key light only needs the viewing ray.
   vec3 strand(vec3 base, vec3 shale, vec3 horizon, vec4 mottle, vec4 turf,
@@ -566,7 +585,10 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
       }
     }
     #endif
-    vec3 col = mix(meadow, basalt, rock);
+    ${detailed ? `#ifndef WINTER
+      meadow = sward(meadow);
+    #endif
+    ` : ''}vec3 col = mix(meadow, basalt, rock);
     ${brekkaHills(detailed)}${detailed ? escarpment + rockShading + snowBasins : ''}
     ${detailed ? /* glsl */`#ifdef CLOUD_LIGHT
     float shadow = 0.;
@@ -722,14 +744,14 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     }
 
     ${detailed ? winterBasin : ''}float mist = exp(-abs(p.y - 48. - broad.r * 105.) * .024)
-               * smoothstep(240., 970., range) * (.17 + .25 * mottle.r);
+               * smoothstep(240., 970., range) * (.17 + .25 * mottle.r);${detailed ? meadowShade : ''}
     #ifdef RAIN
       // The same wind field as the moving cloud shadows. Let the mist
       // collect between ridges and break around the nearer hilltops.
       float rag = smoothstep(.25,.64,cloud + .37 * (mottle.r - .5));
       float height = 245. + 146. * broad.r + 94. * (cloud - .5);
       float veil = 1. - smoothstep(0.,132.,abs(p.y - height));
-      mist += veil * rag * smoothstep(194.,854.,range) * ${detailed ? '.43' : '.52'};
+      mist += veil * rag * smoothstep(194.,854.,range) * ${detailed ? '.43*(1. - .8*aerialVeil.z)' : '.52'};
       col *= (1.06 - .14 * rag);
     #endif
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -755,6 +777,10 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     ` : ''}${detailed ? distanceLight : ''}col = mix(col, haze, mist);
     ${detailed ? 'lowCloud(col,viewRay,range,altitude,smoothstep(4.,13.,coverage.y));' : ''}
     gl_FragColor = sRGBTransferEOTF(vec4(col, 1.));
+    #ifdef LAMPS
+      vec3 painted = gl_FragColor.rgb;
+      gl_FragColor.rgb = underLamps(painted,point,n,mix(nightShare.x,nightShare.y,smoothstep(.0,.75,sun)),3.6);
+    #endif
     #include <colorspace_fragment>
     ${detailed ? stormFog : '#include <fog_fragment>'}
   }
@@ -767,7 +793,7 @@ export function terrainMaterial(texture: THREE.Texture, moon: THREE.Vector3, ori
                                 time: THREE.Uniform<number>, runway: FieldFrame, light: SkyLight) {
   const detailed = activeGraphics().shader === 'high'
   const material = new THREE.ShaderMaterial({
-    defines: { [light.toUpperCase()]: 1, DESCENT: !!runway.continuation, HIGH_PASTURE: detailed },
+    defines: { [light.toUpperCase()]: 1, DESCENT: !!runway.continuation, HIGH_PASTURE: detailed, ...(light !== 'day' && { LAMPS: 1 }) },
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
@@ -779,6 +805,7 @@ export function terrainMaterial(texture: THREE.Texture, moon: THREE.Vector3, ori
         erosion: { value: erosionTexture(terrainNoise()) },
         brokenRock: { value: rockTexture() },
         mountainRelief: { value: mountainRelief() },
+        meadowPlan: { value: null }, meadowDepth: { value: 0 },
       }),
       brekkaRelief: { value: brekkaRelief() },
       flakes: { value: gravelTexture() },
@@ -790,6 +817,7 @@ export function terrainMaterial(texture: THREE.Texture, moon: THREE.Vector3, ori
       origin: { value: origin }, time,
       strip: { value: new THREE.Vector4(runway.south.x,runway.south.z,runway.right.x,runway.right.z) },
       dimensions: { value: new THREE.Vector2(airstrip.length,airstrip.width) },
+      nightShare: { value: new THREE.Vector2(...nightShare[light] ?? [1,1]) }, lampMap, ...lampUniforms,
     },
     vertexShader, fragmentShader: detailed ? detailedTerrain : standardTerrain,
     lights: true, fog: true, toneMapped: false,

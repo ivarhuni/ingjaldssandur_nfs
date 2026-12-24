@@ -1,5 +1,6 @@
 import { farmFinish } from './farm-finish'
 import type { Frame } from './farm-kit'
+import { standBarn } from './farm-stand'
 
 const sides = [-1,1]
 const roofPaint = [0x9f6b57,0x936150,0x89594a,0xa16a52]
@@ -13,6 +14,7 @@ const steel = 0x64655e
 // https://www.youtube.com/watch?v=WA1I7DGZRIk&t=52s
 // https://www.flickr.com/photos/petroarktos/7755019346/
 export function saebolWestBarn(p: Frame, w: number, d: number) {
+  if (standBarn(p, 'barn-west', w, d, [-1.9, d / 2 + 1.6, 9, 4.6, .1])) return
   const { quad, glass, finish } = farmFinish(p)
   const pitch = w/4, back = d*.284, depth = d-back, eave = 2.59, rise = 1.14
   const block = p.at(0,0,back/2)

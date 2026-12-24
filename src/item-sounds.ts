@@ -1,12 +1,15 @@
 import { priority as rank, voiceCap, type VoicePool } from './voice-pool'
 export { voiceCap } from './voice-pool'
 import { ItemBank, clipLoudness, clipSeconds, loops, type ClipName } from './item-sound-bank'
-import { itemKinds, tierOf, type ItemKind } from './item-core'
+import { heatKinds, itemKinds, tierOf, type ItemKind } from './item-core'
 import { gatlingTime, streamShot } from './item-gatling'
 import { reflectShot, reflectTime } from './item-guard'
 import { rocketShots, rocketTime } from './item-rocket'
 import { fireworkAge, fireworkFlight, fireworkShot, fireworkWindow } from './item-firework'
 import { baleShot } from './item-balebomb'
+import { chickShot, eggShot } from './item-egg'
+import { ramShot } from './item-ram'
+import { backShot, umbrellaTime } from './item-umbrella'
 import { armed, mineShot } from './item-mine'
 import { rideIgnition, rideTime } from './item-ride'
 import { showsWeapon } from './item-behaviours'
@@ -15,7 +18,7 @@ import type { Race } from './race'
 import type { ItemEvent, ItemKind as PrizeKind, ItemShot, ItemState } from './race-items'
 
 // The sound of the item game: what each of the twelve weapons says when it is
-// ready, fired, flying and landing, the warning, the pockets, and the family
+// ready, fired, flying and landing, the pockets, and the family
 // for heat, twins, draft, tail and catch. The strips come from
 // item-sound-bank.ts; this file decides which, when, where and how loud.
 //
@@ -76,15 +79,15 @@ export const weaponCues: Readonly<Record<ItemKind, {
 }>> = {
   bazooka: {
     ready: [layer('bazookaReady', -23)],
-    fire: [layer('latch', -29), layer('bazookaCrack', -18, hole, bright), layer('punch', -15, hole, low),
-      layer('backblast', -23, hole + .015, {part: 'tail', pan: -.45})],
-    hit: [layer('shrapnel', -21, .03, tail)],
+    fire: [layer('latch', -28), layer('bazookaCrack', -16, hole, bright), layer('punch', -14, hole, low),
+      layer('tube', -15, hole + .02, bright), layer('backblast', -22, hole + .015, tail), layer('rollAway', -21, hole + .12, tail)],
+    hit: [layer('shrapnel', -18, .03, tail)],
   },
   homing: {
     ready: [layer('homingReady', -22)],
-    fire: [layer('latch', -31), layer('homingPop', -21, hole, bright), layer('punch', -21, hole, low),
-      layer('ignite', -18, rocketTime.homingLaunch, bright)],
-    hit: [layer('shrapnel', -24, .03, {part: 'tail', rate: 1.16})],
+    fire: [layer('latch', -30), layer('homingPop', -19, hole, bright), layer('punch', -18, hole, low),
+      layer('ignite', -15.5, rocketTime.homingLaunch, bright), layer('rollAway', -23, rocketTime.homingLaunch + .1, {part: 'tail', rate: 1.25})],
+    hit: [layer('cork', -20, .02, {part: 'bright', rate: .7}), layer('shrapnel', -21, .06, {part: 'tail', rate: 1.16})],
   },
   gatling: {
     ready: [layer('spinUp', -23)],
@@ -95,60 +98,121 @@ export const weaponCues: Readonly<Record<ItemKind, {
   },
   mine: {
     ready: [layer('mineReady', -22)],
-    fire: [layer('latch', -31), layer('boink', -18, .03, bright), layer('boinkLow', -20, .03, low)],
-    hit: [layer('trigger', -22, 0, bright), layer('shrapnel', -23, .11, tail)],
+    fire: [layer('latch', -30), layer('boink', -16.5, .03, bright), layer('boinkLow', -17, .03, low)],
+    hit: [layer('trigger', -20, 0, bright), layer('boink', -20, .09, {part: 'bright', rate: .75}), layer('shrapnel', -19, .11, tail)],
     hush: .03,
   },
   shockwave: {
     ready: [layer('inhale', -26, 0, {rate: .9})],
     fire: [layer('inhale', -17, 0, bright)],
-    hit: [layer('shockLow', -12, 0, low), layer('shockRingA', -19, .004, {part: 'bright', to: -1}),
-      layer('shockRingB', -19, .004, {part: 'bright', to: 1})],
+    hit: [layer('shockLow', -11, 0, low), layer('shockRingA', -16.5, .004, {part: 'bright', to: -1}),
+      layer('shockRingB', -16.5, .004, {part: 'bright', to: 1}), layer('rollAway', -18, .2, tail)],
     hush: .25,
   },
   shield: {
     ready: [layer('shieldReady', -22)],
-    fire: [layer('dome', -18)],
+    fire: [layer('dome', -17), layer('domeLow', -15, 0, low)],
     hit: [],
-    end: [layer('domeDown', -25)],
+    end: [layer('domeDown', -22)],
     hush: 0,
   },
   turbo: {
     ready: [layer('turboReady', -23)],
-    fire: [layer('dump', -18, 0, bright), layer('kick', -17, hole, low)],
+    fire: [layer('dump', -20, 0, bright), layer('kick', -13, hole, low)],
     hit: [],
-    end: [layer('sigh', -26)],
+    end: [layer('sigh', -23)],
   },
   ride: {
-    ready: [layer('match', -26)],
-    fire: [layer('fuse', -15.5, 0, bright), layer('roar', -16, rideIgnition, bright), layer('roarLow', -15, rideIgnition, low)],
-    hit: [layer('snap', -25)],
-    end: [layer('coughs', -20)],
+    ready: [layer('clunk', -22), layer('match', -26, .16, {rate: .7})],
+    fire: [layer('fuse', -15.5, 0, bright), layer('roar', -14.5, rideIgnition, bright), layer('roarLow', -12.5, rideIgnition, low),
+      layer('rollAway', -20, rideIgnition + .15, tail)],
+    hit: [layer('snap', -22)],
+    end: [layer('coughs', -18)],
     hush: 0,
   },
   firework: {
-    ready: [layer('match', -22)],
-    fire: [layer('latch', -30), layer('homingPop', -22, hole, {part: 'bright', rate: .8}), layer('punch', -19, hole, low)],
-    hit: [layer('crackles', -20, .1, {part: 'tail', pan: -.5}), layer('crackles', -20, .13, {part: 'tail', pan: .5, rate: .93})],
+    ready: [layer('match', -22), layer('crackles', -28, .2, {rate: 1.35})],
+    fire: [layer('latch', -29), layer('mortar', -14, hole, bright), layer('kick', -19, hole, low)],
+    hit: [layer('crackles', -17, .1, {part: 'tail', pan: -.4}), layer('crackles', -17, .5, {part: 'tail', pan: .4, rate: .93}), layer('crackles', -21, 1.1, {part: 'tail', rate: 1.1})],
+  },
+  egg: {
+    ready: [layer('cluck', -25)],
+    fire: [layer('cluck', -17, 0, {part: 'bright', rate: 1.1}), layer('plop', -14, .3, low)],
+    hit: [layer('shell', -15, 0, bright), layer('toot', -20, .34, tail)],
+    hush: 0,
+  },
+  slurry: {
+    ready: [layer('glug', -24)],
+    fire: [layer('spread', -15, 0, bright), layer('glug', -20, 0, low)],
+    hit: [layer('splat', -16)],
+    hush: 0,
+  },
+  waffle: {
+    ready: [layer('sizzle', -26)],
+    fire: [layer('latch', -27), layer('rotor', -19, .04, {part: 'bright', rate: .8}), layer('heave', -22, 0, tail)],
+    hit: [layer('clang', -12, 0, low), layer('sizzle', -17, .08, tail), layer('poing', -19, 2.12, {part: 'tail', rate: 1.1})],
+    hush: .03,
+  },
+  crane: {
+    ready: [layer('magnet', -27)],
+    fire: [layer('rotor', -16, 0, bright), layer('clunk', -20, .03, low)],
+    hit: [layer('magnet', -14, 0, low)],
+    hush: 0,
+  },
+  ram: {
+    ready: [layer('bleat', -25)],
+    fire: [layer('bleat', -17, 0, bright), layer('gallop', -17, .18, low)],
+    hit: [layer('boing', -11.5, 0, low), layer('bleat', -23, .42, {part: 'tail', rate: 1.2})],
+    hush: 0,
+  },
+  jumper: {
+    ready: [layer('needles', -25)],
+    fire: [layer('needles', -20, 0, bright), layer('woolly', -15, .1, low)],
+    hit: [layer('woolly', -13, 0, {rate: 1.15})],
+    hush: 0,
+  },
+  umbrella: {
+    ready: [layer('fwop', -26, 0, {rate: 1.2})],
+    fire: [layer('fwop', -14)],
+    hit: [layer('drum', -16), layer('fwop', -19, .10, {part: 'bright', rate: 1.7}), layer('fwop', -22, .24, {part: 'tail', rate: 1.35})],
+    hush: 0,
+  },
+  balloon: {
+    ready: [layer('inflate', -26)],
+    fire: [layer('inflate', -17)],
+    hit: [layer('bang', -10), layer('party', -18, .16, {part: 'tail', pan: .3})],
+    hush: 0,
+  },
+  elf: {
+    ready: [layer('hidden', -28)],
+    fire: [layer('hidden', -18), layer('airDive', -24, 0, tail)],
+    hit: [layer('giggle', -19)],
+    hush: 0,
+  },
+  geyser: {
+    ready: [layer('bubbles', -24)],
+    fire: [layer('bubbles', -18, 0, {rate: 1.2}), layer('gush', -13, .05, low)],
+    hit: [layer('gush', -15, 0, low)],
+    hush: 0,
   },
   balebomb: {
     ready: [layer('twine', -24)],
-    fire: [layer('grunt', -19, .03, bright), layer('gruntLow', -16, .03, low)],
-    hit: [layer('straw', -19, .02, tail)],
+    fire: [layer('grunt', -17, .03, bright), layer('gruntLow', -13.5, .03, low), layer('straw', -22, .1, tail)],
+    hit: [layer('straw', -15.5, .02, tail)],
     hush: .03,
   },
   wave: {
-    ready: [layer('gull', -27)],
-    fire: [layer('heave', -17, 0, bright)],
-    hit: [layer('foam', -23, 0, {part: 'tail', rate: 1.35})],
-    end: [layer('foam', -21)],
+    ready: [layer('foam', -27, 0, {rate: 1.35})],
+    fire: [layer('heave', -17, 0, bright), layer('surge', -13.5, 0, low)],
+    hit: [layer('surge', -19, 0, {part: 'low', rate: 1.3}), layer('foam', -20, 0, {part: 'tail', rate: 1.35})],
+    end: [layer('foam', -18)],
     hush: 0,
   },
   jet: {
     ready: [layer('jetReady', -24)],
-    fire: [layer('latch', -31), layer('jetLight', -17, hole, bright), layer('kick', -16, hole, low)],
-    hit: [layer('past', -24)],
-    end: [layer('jetDown', -23)],
+    fire: [layer('latch', -30), layer('jetLight', -16, hole, bright), layer('jetLow', -13, hole, low), layer('jetScream', -16, hole + .03, bright)],
+    hit: [layer('past', -21)],
+    end: [layer('jetDown', -21)],
   },
 }
 
@@ -169,13 +233,13 @@ const flames: readonly (readonly Layer[])[] = [[], [layer('heat1', -22)], [layer
   [layer('heat3', -18), layer('embers', -23, .14, tail)]]
 
 const family: Readonly<Partial<Record<ItemPhase, readonly Layer[]>>> = {
-  struck: [layer('rattle', -17)],
-  block: [layer('guardBreak', -18)],
+  struck: [layer('rattle', -15), layer('kick', -16, 0, low)],
+  block: [layer('guardBreak', -16), layer('kick', -18, 0, low)],
   // Iron, and then the same rocket leaves again.
   perfect: [layer('anvil', -15), layer('kick', -21, 0, low), layer('homingPop', -22, .14), layer('ignite', -21, .2)],
   landed: [layer('landed', -20)],
   refused: [layer('refused', -22)],
-  pickup: [layer('smash', -19.5)],
+  pickup: [layer('smash', -18)],
   stamp: [layer('stamp', -20)],
   full: [layer('tok', -23)],
   tail: [layer('ratchet', -21)],
@@ -321,7 +385,9 @@ export class ItemVoices {
   }
 
   // One ball of the gatling: three takes in turn, each a hair higher.
+  // Every other one kicks the car as well.
   ball(out: AudioNode, t: number, k: number, level: number, place: {rate?: number; pan?: number; cutoff?: number; rank?: number}) {
+    this.strike(out, t, 'recoil', gainFor('recoil', k % 2 ? -21 : -17.5) * level, {...place, pan: 0, rate: .96 + .04 * (k % 3), rank: rank.debris})
     return this.strike(out, t, (['tonk1', 'tonk2', 'tonk3'] as const)[k % 3], gainFor('tonk1', -21) * level, {...place, rate: (place.rate ?? 1) * 1.015 ** (k % 12)})
   }
 
@@ -426,6 +492,9 @@ const flights: Readonly<Record<string, {clip: ClipName; lufs: number; rate: numb
   [rocketShots.homing]: {clip: 'rocketLoop', lufs: -20, rate: fifth, life: rocketTime.homingLife, from: rocketTime.homingLaunch},
   [reflectShot]: {clip: 'rocketLoop', lufs: -20, rate: fifth, life: reflectTime.life, from: .05},
   [baleShot]: {clip: 'rollLoop', lufs: -18, rate: 1, life: Infinity, from: 0},
+  [eggShot]: {clip: 'rollLoop', lufs: -22, rate: 1.45, life: Infinity, from: 0},
+  [ramShot]: {clip: 'rollLoop', lufs: -21, rate: 2, life: Infinity, from: 0},
+  [backShot]: {clip: 'rocketLoop', lufs: -20, rate: fifth, life: umbrellaTime.back, from: .05},
 }
 const running = ['shield', 'turbo', 'ride', 'jet', 'wave'] as const
 const runs: Readonly<Record<typeof running[number], {clip: ClipName; lufs: number; reach: number}>> = {
@@ -437,12 +506,12 @@ const runs: Readonly<Record<typeof running[number], {clip: ClipName; lufs: numbe
 }
 const isWeapon = (kind: string): kind is ItemKind => (itemKinds as readonly string[]).includes(kind)
 // Every kind that attacks takes flames.
-const heatable = (kind: string | null) => !!kind && isWeapon(kind) && kind !== 'shield' && kind !== 'turbo' && kind !== 'ride'
+const heatable = (kind: string | null) => !!kind && isWeapon(kind) && heatKinds.includes(kind)
 
 interface Track {
-  seen: number; gap: number; closing: number; life: number
-  // The next tick, peep or bell stroke on the audio clock, and how many so far.
-  next: number; count: number; hushed: boolean; mark: boolean
+  seen: number; gap: number; life: number
+  // How many balls so far, and whether it has said the one thing it says.
+  count: number; mark: boolean
 }
 
 // The HUD's equip ends 350 ms after the stamp. The latch comes inside that.
@@ -457,7 +526,8 @@ export class ItemSounds {
   private readonly spoken = new Float64Array(10).fill(-1)
   private at = -1
   private turn = 0
-  private reels: {voice?: Voice; start: number; event: number}[] = []
+  // When the last cog was struck: the second one of a pair joins it.
+  private picked = -1
   // Cues begun in the last half second, so a pile-up stays readable.
   private readonly recent = [-1, -1, -1]
   private lastHeat = 0
@@ -529,7 +599,6 @@ export class ItemSounds {
         return true
       case 'pickup': return mine && this.pickup(t, e, out)
       case 'reveal': return mine && this.reveal(t, e, weapon, out)
-      case 'warning': return mine && !race.splitHost && this.warning(t, e, out)
       case 'use': {
         if (!weapon) return false
         const cue = weaponCues[weapon], quiet = cue.hush ?? hole
@@ -614,65 +683,31 @@ export class ItemSounds {
   }
 
   private pickup(t: number, e: Styled, out: AudioNode) {
-    const {voices} = this, last = this.reels[this.reels.length - 1]
+    const {voices} = this
     // Wet road and a slide both hiss where the smash rings.
     const trim = (this.race.drifting ? 1.5 : 0) + (this.race.player.speed > 35 ? 1 : 0)
-    if (last && t - last.start < .05) {
+    if (t - this.picked < .05) {
       // The second cog of a pair lands on the same strike.
       voices.strike(out, t + .09, 'clink', gainFor('clink', -22 + trim), {rate: 1.68, pan: .2})
-      this.reels.push({start: t, event: e.id})
       return true
     }
+    // One strike. The window rolls in silence.
+    this.picked = t
     this.note(t)
-    this.stage.dip(t, .48, revealTime)
-    this.studio.duckMusic(t, 3, revealTime - .2, .35)
+    this.stage.dip(t, .48, .33)
     voices.strike(out, t, 'smash', gainFor('smash', -19.5 + trim))
-    for (const reel of this.reels) if (reel.voice) voices.cut(reel.voice, t)
-    this.reels = [{start: t, event: e.id, voice: voices.strike(out, t, 'reel', gainFor('reel', -27 + trim))}]
     return true
   }
 
   private reveal(t: number, e: Styled, weapon: ItemKind | undefined, out: AudioNode) {
     const seat = this.race.items.states[e.racer] as Seat, rack = seat?.rack
     const trim = (this.race.drifting ? 1.5 : 0) + (this.race.player.speed > 35 ? 1 : 0)
-    if (!rack?.some(p => p.rolling > 0)) this.endReels(t)
     this.note(t)
     this.stage.dip(t, .43, .5)
     // Every pocket taken rings the whole rack, as does a driver's only one.
     const held = rack?.filter(p => !(p.rolling > 0)).length ?? 1, pockets = (this.race.items as Field).pockets ?? 1
     this.voices.play(out, t, {phase: 'stamp', kind: weapon, pocket: held >= pockets ? -1 : held - 1, own: true, trim})
     if (weapon) this.voices.play(out, t + readyAfter, {phase: 'ready', kind: weapon, own: true, trim})
-    return true
-  }
-
-  private endReels(t: number) {
-    for (const reel of this.reels) if (reel.voice && reel.voice.end > t) this.voices.cut(reel.voice, t)
-    this.reels.length = 0
-  }
-
-  // A slam moves the reel ahead of its sound: what is left of it goes.
-  private followReels(t: number) {
-    const first = this.reels[0]
-    if (!first) return
-    const seat = this.race.items.player as Seat, heard = t - first.start
-    const pocket = seat.rack?.find(p => p.event === first.event) ?? seat.rack?.[0] ?? seat
-    if (heard >= revealTime + .2 || pocket.rolling > 0 && revealTime - pocket.rolling - heard > .05) this.endReels(t)
-  }
-
-  // The first two strokes. follow() goes on from there, closer and closer.
-  private warning(t: number, e: Styled, out: AudioNode) {
-    const {race, voices} = this, me = race.racers[e.racer]
-    let pan = this.pan, behind = this.gap < 0
-    for (const shot of race.items.shots) if (shot.target === e.racer) {
-      pan = .8 * clamp((shot.lateral - me.lateral) / 2.3, -1, 1)
-      this.from(shot.distance, shot.lateral)
-      behind = this.gap < 0
-      break
-    }
-    this.note(t)
-    this.stage.dip(t, .26, .4)
-    this.studio.duck(t)
-    for (const i of [0, 1]) voices.bell(out, t + .184 * i, i, pan, behind)
     return true
   }
 
@@ -713,14 +748,12 @@ export class ItemSounds {
   follow(t: number, out: AudioNode) {
     const {race, voices} = this, items = race.items
     if (!items?.enabled || !voices.ready || t < this.at + .013) return
-    const dt = this.at < 0 ? 0 : Math.min(.1, t - this.at)
     this.at = t
     this.turn++
     voices.begin()
-    this.followReels(t)
     this.pockets(t, out)
     for (let i = 0; i < items.states.length && i < this.was.length; i++) this.car(t, i, out)
-    for (const shot of items.shots) this.shot(t, dt, shot, out)
+    for (const shot of items.shots) this.shot(t, shot, out)
     if (this.tracks.size > items.shots.length) for (const [key, track] of this.tracks) if (track.seen !== this.turn) this.tracks.delete(key)
     voices.sweep(t)
   }
@@ -730,12 +763,8 @@ export class ItemSounds {
   // Flames on the front pocket, the draft's pull and the chain on the hitch.
   private pockets(t: number, out: AudioNode) {
     const {race, voices} = this, seat = race.items.player as Seat
-    const heat = seat.held && !(seat.rolling > 0) && heatable(seat.held) ? (race.items as Field).heatOf?.(race.items.playerIndex) ?? 0 : 0
-    if (heat > 0) voices.hold(out, t, -1, 'purr', -30)
-    if (heat > 1) voices.hold(out, t, -2, 'purr', -34, fifth)
-    if (heat > 2) voices.hold(out, t, -3, 'purr', -35, 2)
-    const sog = clamp(seat.sog ?? 0, 0, 1), full = (seat.sogReady ?? 0) > 0
-    if (sog > .05 && !full) voices.hold(out, t, -4, 'hollow', -38 + 14 * sog, 1 + sog * (420 / 180 - 1))
+    // The flames on a pocket and the filling draft are seen, not heard: a held note under a whole lap is a siren.
+    const full = (seat.sogReady ?? 0) > 0
     if (full && !this.sogReady) {
       this.spoken[9] = t
       voices.play(out, t, {phase: 'sog', own: true})
@@ -785,14 +814,13 @@ export class ItemSounds {
     this.was[index] = now
   }
 
-  private shot(t: number, dt: number, shot: ItemShot, out: AudioNode) {
+  private shot(t: number, shot: ItemShot, out: AudioNode) {
     const {voices} = this, key = shot.id ?? shot.owner * 64 + shot.kind.length
     const own = this.mine(shot.owner), kind = shot.kind
     this.from(shot.distance, shot.lateral)
     const {gap, distance, pan} = this, behind = gap < -1.5
     let track = this.tracks.get(key)
-    if (!track) this.tracks.set(key, track = {seen: 0, gap, closing: 0, life: shot.life, next: -1, count: 0, hushed: false, mark: false})
-    if (dt) track.closing += ((Math.abs(track.gap) - Math.abs(gap)) / dt - track.closing) * .3
+    if (!track) this.tracks.set(key, track = {seen: 0, gap, life: shot.life, count: 0, mark: false})
     const flight = flights[kind], heat = (shot as {heat?: number}).heat ?? 0
     if (flight && distance < 260) {
       const rate = flight.rate * (1 + .05 * heat) * (kind === baleShot ? clamp(Math.abs(shot.speed) / 34, .75, 1.25) : 1)
@@ -804,8 +832,6 @@ export class ItemSounds {
     if (kind === streamShot) this.stream(t, track, shot, own, out)
     else if (kind === mineShot) this.lying(t, track, shot, own, out)
     else if (kind === fireworkShot) this.sky(t, key, shot, own, out)
-    else if (kind === rocketShots.homing && own) this.seek(t, track, shot, out)
-    if (this.mine(shot.target)) this.alarm(t, track, shot, pan, behind, out)
     track.gap = gap
     track.seen = this.turn
   }
@@ -831,18 +857,12 @@ export class ItemSounds {
     }
   }
 
-  // Two ticks when it is live, then a soft pulse for whoever comes near.
+  // Two ticks when it is live, and then it lies still.
   private lying(t: number, track: Track, shot: ItemShot, own: boolean, out: AudioNode) {
-    if (!armed(shot) || this.distance > 25 && !(own && !track.mark)) return
-    const place = {pan: this.pan, cutoff: openness(this.distance, this.gap < -1.5), rank: rank.other}
-    if (!track.mark) {
-      track.mark = true
-      track.next = t + .6
-      this.voices.strike(out, t, 'armed', gainFor('armed', -23) * near(Math.min(20, this.distance)), place)
-    } else if (t >= track.next) {
-      track.next = t + 1.2
-      this.voices.strike(out, t, 'minePulse', gainFor('minePulse', -24) * near(this.distance), place)
-    }
+    if (track.mark || !armed(shot) || this.distance > 25 && !own) return
+    track.mark = true
+    this.voices.strike(out, t, 'armed', gainFor('armed', -23) * near(Math.min(20, this.distance)),
+      {pan: this.pan, cutoff: openness(this.distance, this.gap < -1.5), rank: rank.other})
   }
 
   // The New Year rocket: up, a breath of nothing at the top, then down on
@@ -855,41 +875,5 @@ export class ItemSounds {
     if (distance > 300) return
     if (age < top - .12) this.voices.hold(out, t, key, 'rocketRise', -18, 1, distance, this.pan, false, age)
     else if (age >= top && age < fireworkFlight) this.voices.hold(out, t, key + .5, 'rocketFall', target ? -17 : -19, 1, distance, this.pan, false, age - top)
-  }
-
-  // My seeker peeps faster the nearer it is to its car.
-  private seek(t: number, track: Track, shot: ItemShot, out: AudioNode) {
-    const car = this.race.racers[shot.target]
-    if (!car || rocketTime.homingLife - shot.life < .6 || t < track.next) return
-    let gap = Math.abs(car.distance - shot.distance)
-    if (this.length < Infinity) gap = Math.abs(gap - Math.round(gap / this.length) * this.length)
-    track.next = t + clamp(gap / 120, .09, .6)
-    this.voices.strike(out, t, 'peep', gainFor('peep', -28), {rank: rank.other, pan: this.pan * .5})
-  }
-
-  // The bell after its first two strokes: the gap closes with the threat, and
-  // the last .12 s before it lands everything holds its breath.
-  private alarm(t: number, track: Track, shot: ItemShot, pan: number, behind: boolean, out: AudioNode) {
-    const state = this.race.items.states[shot.target], firework = shot.kind === fireworkShot
-    const left = firework ? fireworkFlight - fireworkAge(shot) : track.closing > 1 ? Math.max(0, Math.abs(this.gap) - 2.25) / track.closing : Infinity
-    if (!(state.warning > 0) && !track.mark) return
-    if (!track.mark) {
-      track.mark = true
-      track.next = t + .42
-      return
-    }
-    if (state.shield > 0 || state.immune > 0 || left > 1.6) return
-    if (left <= .12) {
-      if (!track.hushed) {
-        track.hushed = true
-        this.stage.hush(t, Math.max(.05, left))
-      }
-      return
-    }
-    if (t < track.next) return
-    const split = this.seats.length > 1
-    this.voices.bell(out, t, track.count++, split ? shot.target ? .35 : -.35 : clamp(pan, -.8, .8), behind, -19,
-      split && shot.target === 1 ? 2 ** (-5 / 12) : 1)
-    track.next = t + clamp(left * .34, .1, .45)
   }
 }

@@ -40,7 +40,9 @@ class Panel {
     }
     return this.nodes.get(key)!
   }
-  append() {}
+  querySelectorAll():Panel[] { return [] }
+  children:Panel[]=[]
+  append(...kids:Panel[]) { this.children.push(...kids) }
 }
 
 function instruments(t:TestContext, track=racingTracks[0]) {
@@ -88,11 +90,11 @@ test('each driver sees the last-lap flag at their own line',t=>{
   assert.deepEqual(up(),[false,false],'only the last lap')
   a.lapTimes.push(30)
   assert.deepEqual(up(),[true,false])
-  assert.equal(seats[0].querySelector('[data-lap-word]').textContent,'Síðasti hringur')
+  assert.equal(seats[0].querySelector('[data-lap-word]').textContent,'3/3')
   a.time=b.time=91
   while(b.lapTimes.length<b.track.laps-1)b.lapTimes.push(30)
   assert.deepEqual(up(),[true,true])
-  a.time=b.time=93
+  a.time=b.time=92
   assert.deepEqual(up(),[false,true])
 })
 
@@ -252,7 +254,7 @@ test('split item chords use the live aim and refreshed labels of only that seat'
   assert.equal(read(0,'rear-key').textContent,'B')
   assert.equal(read(1,'rear-key').textContent,'N')
   assert.deepEqual([0,1].map(i=>read(i,'draw').flags.has('is-aiming')),[false,true])
-  assert.match(read(1,'ready').getAttribute('aria-label')!,/Miðað aftur · N · Nota · Enter/)
+  assert.match(read(1,'ready').getAttribute('aria-label')!,/Miðað aftur fyrir · N · Nota · Enter/)
   bottom.use='L1'
   bottom.rearKey='LS↓'
   bottom.aiming=false
@@ -291,14 +293,16 @@ test('split threats recommend a ready defence in the correct seat and hide while
   a.countdown=b.countdown=0
   const left=seats[0].querySelector('[data-warning]')
   const right=seats[1].querySelector('[data-warning]')
-  const guard=seats[1].querySelector('[data-guard-key]')
+  // The one cyan answer (src/hud-answer.ts): a shield with the button on it.
+  const sign=(i:number)=>seats[i].querySelector('[data-warning]').children.at(-1)!, guard=sign(1)
   b.items.player.warning=1.25
   b.items.player.held='spring'
   draw()
   assert.ok(left.hidden && !right.hidden)
   assert.equal(right.dataset.response,'block')
   assert.ok(!guard.hidden)
-  assert.equal(guard.textContent,'Enter')
+  assert.equal(guard.dataset.way,'block')
+  assert.equal(guard.querySelector('kbd').textContent,'Enter')
   b.items.player.held='wool'
   bottom.use='L'
   a.items.player.warning=.95
@@ -306,8 +310,8 @@ test('split threats recommend a ready defence in the correct seat and hide while
   top.use='L1'
   draw()
   assert.ok(!left.hidden && !right.hidden)
-  assert.equal(seats[0].querySelector('[data-guard-key]').textContent,'L1')
-  assert.equal(guard.textContent,'L')
+  assert.equal(sign(0).querySelector('kbd').textContent,'L1')
+  assert.equal(guard.querySelector('kbd').textContent,'L')
   b.items.player.rolling=.1
   draw()
   assert.ok(guard.hidden)

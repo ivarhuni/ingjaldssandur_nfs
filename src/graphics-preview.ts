@@ -7,7 +7,7 @@ import { graphics, tiers, type Graphics, type Tier } from './graphics'
 // src/graphics.ts: how round the rims are and how sharp the plate is (model
 // detail), glints on the wet road (shader detail), the amount of spray
 // (particle detail), how sharp the far road stays (texture filtering) and,
-// between High and the other two, edge smoothing (MSAA). A change wipes
+// where someone switched it down by hand, edge smoothing (MSAA). A change wipes
 // across in the direction of the arrow that was pressed. It is a drawing of
 // the presets, not a render from the engine, so it needs no WebGL and no
 // image, and works the same in the single-file build. Its stylesheet comes in
@@ -22,7 +22,7 @@ export function lensOf(g:Graphics):Lens {
     glints:[2,5,9][step[g.shader]],
     spray:[3,7,12][step[g.particles]],
     farBlur:g.filter>=16?0:g.filter>=8?.9:g.filter>=4?1.7:2.6,
-    smoothEdges:g.msaa>=8,
+    smoothEdges:g.msaa>=4,
   }
 }
 export const presetLens = (tier:Tier)=>lensOf(graphics({quality:tier}))
@@ -30,7 +30,7 @@ export const presetLens = (tier:Tier)=>lensOf(graphics({quality:tier}))
 export const lensCaption = (tier:Tier)=>({
   low:tr('Fastest · less glint and spray','Hraðast · minni glampi og úði'),
   medium:tr('Balanced · more glint and spray','Jafnvægi · meiri glampi og úði'),
-  high:tr('Best looking · smoothest edges, most glint and spray','Fallegast · mýkstu útlínur, mestur glampi og úði'),
+  high:tr('Best looking · deep shadows, speed blur, most glint and spray','Fallegast · djúpir skuggar, hraðaþoka, mestur glampi og úði'),
 })[tier]
 
 // The wipe travels the way the arrow points: Right reveals from the left edge.

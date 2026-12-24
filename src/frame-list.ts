@@ -337,8 +337,14 @@ export function shareFrameLists(renderer: T.WebGLRenderer) {
   if (sharing.has(renderer) || typeof map?.render !== 'function') return
   const render = map.render
   map.render = (lights, scene, camera) => {
-    const draw = () => render.call(map, lights, scene, camera)
+    // Mirrors and paint reuse the last map. Match Three's early return before
+    // gathering the sun's cells or rewriting every car's batch matrices.
     const list = lists.get(scene)
+    if (map.enabled === false || (map.autoUpdate === false && map.needsUpdate === false)) {
+      list?.release()
+      return render.call(map, lights, scene, camera)
+    }
+    const draw = () => render.call(map, lights, scene, camera)
     if (list) list.shadows(lights, draw)
     else draw()
   }

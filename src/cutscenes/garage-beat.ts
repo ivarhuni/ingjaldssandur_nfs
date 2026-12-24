@@ -303,6 +303,6 @@ export const bilinnVaknar=garageBeat({
   lit:['brekka','astun'],
   marks:marksA2,
   at:{door:'brekka.garage.door',inside:'brekka.garage.car',car:'brekka.garage.out',away:'brekka.garage.away',mummi:'brekka.garage.leaf',rolled:'brekka.garage.rolled'},
-  line:{cue:'s03-garage-1',is:'Sjáðu, Aron! Bíllinn er að vakna!',en:'Look, Aron! The car is waking up!',hold:2},
+  line:{cue:'s03-garage-1',is:'Sjáðu, Aron, bíllinn er að vakna!',en:'Look, Aron! The car is waking up!',hold:2},
   inserts:['sill','stripe','wheel'],
 })

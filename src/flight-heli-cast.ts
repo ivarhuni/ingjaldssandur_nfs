@@ -3,6 +3,7 @@ import * as T from 'three'
 import { cars, makeTune } from './cars'
 import { FarmKit } from './farm-kit'
 import { makeSheep } from './farm-sheep'
+import { standIns } from './creatures/standin'
 import { ring } from './ear'
 import type { FieldContext } from './field'
 import type { FlightPlay } from './flight-play'
@@ -10,14 +11,13 @@ import { runway } from './flight-routes'
 import { Parts, dark, pivot, yellow } from './story-machinery-parts'
 import { terrainFor } from './terrain-height'
 import { makeVehicle } from './vehicle'
-import { visitors } from './wildlife-models'
 import { castMaterial } from './cast-kit'
 import { blocking, CastFigure, perform, type Act } from './cutscene-cast'
 
 // Þyrlubjörgun's cast (spec heli 3 and 11.2): Gummi í Ástúni beside his red
-// Massey with one rear wheel gone and a rut leading north, a storybook puffin
-// on a driftwood log by the wheel, the lamb on a gravel bar in Áin and black
-// Kolla in Brekka's home field. Every state follows play.target, progress
+// Massey with one rear wheel gone and a rut leading north, a driftwood log by
+// the wheel, the lamb on a gravel bar in Áin and black Kolla in Brekka's home
+// field. Every state follows play.target, progress
 // and since, so a resumed flight shows the same scene without replaying it.
 // Nobody and no animal comes within 10 m of a turning rotor.
 
@@ -119,13 +119,8 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
   const gummiAt=new T.Vector3(pad.x,0,pad.z).addScaledVector(toward.clone().applyAxisAngle(new T.Vector3(0,1,0),.62),-12)
   const gummiBrekka=new T.Vector3(parked.x+2.2,0,parked.z+2.4)
 
-  // The puffin, storybook size, on a log 14 m from the wheel.
+  // Driftwood 14 m from the wheel.
   const wheelSpot=goals[lifts[0]]
-  const birds=visitors(true)
-  const bird=birds[0]
-  bird.root.name='Flight · Puffin'
-  bird.root.scale.setScalar(.012*2.2)
-  root.add(bird.root)
   const logAt=new T.Vector3(wheelSpot.x+11,0,wheelSpot.z+8.6)
   logAt.y=ctx.ground(logAt.x,logAt.z)
   const logParts=new Parts()
@@ -151,6 +146,11 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
   }
   const lamb=sheep('Flight · Lamb',false,lambAt.x,lambAt.z,0)
   const kolla=sheep('Flight · Kolla',true,kollaAt.x,kollaAt.z,0)
+  // In the basket the lamb lies down and looks about.
+  let riding=false,before=0
+  const night=ctx.light==='aurora'
+  const casts=[standIns(lamb,ctx.ground,{coats:['white'],night,mind(_,body){if(riding){body.lie=1;body.tuck=body.graze=0;body.look=0}}}),
+    standIns(kolla,ctx.ground,{coats:['black'],bell:0,night})]
   const pose=new T.Matrix4(),q=new T.Quaternion(),scale=new T.Vector3(),at=new T.Vector3(),drop=new T.Vector3()
   const place=(mesh:T.InstancedMesh,position:T.Vector3,yaw:number,size:number)=>{
     q.setFromAxisAngle(new T.Vector3(0,1,0),yaw)
@@ -162,7 +162,7 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
   const first=p.target
   let honks=0,bleated=-1,reunited=false
   return {
-    root,hub,massey,gummi:man.rig,lamb,kolla,puffin:bird.root,
+    root,hub,massey,gummi:man.rig,lamb,kolla,
     // basket: the basket's world position from the cargo while the lamb rides.
     update(time:number,basket?:T.Object3D) {
       clock.value=time
@@ -222,28 +222,9 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
       man.act(acts,time)
       man.rig.visible=atBrekka||Math.hypot(p.x-stand.x,p.z-stand.z)<1200
 
-      // The puffin: idle on its log, startled by the lamp, then off past
-      // the camera in an arc. Gone once the wheel is found.
-      const search=goals[target]?.action==='search'&&target<lifts[0]
-      const startle=search?progress-.35:target<lifts[0]?-1:9
-      bird.root.visible=startle<.6&&target<=lifts[0]&&!(target===lifts[0]&&first===target)
-      if(bird.root.visible) {
-        const flight=Math.max(0,startle)/.6
-        at.copy(logAt)
-        at.y+=.62
-        if(flight>0) {
-          at.x+=(p.x-logAt.x)*.5*flight+Math.sin(flight*3)*6
-          at.z+=(p.z-logAt.z)*.5*flight
-          at.y+=flight*flight*22+Math.sin(flight*Math.PI)*6
-        }
-        bird.root.position.copy(at)
-        bird.root.rotation.set(0,Math.atan2(p.x-logAt.x,p.z-logAt.z)-Math.PI/2,flight*.5)
-        bird.pose(time,startle>0?1:0,startle>0?1:0)
-      }
-
       // The lamb: bleating on the bar, riding in the basket, hopping to
       // Kolla after the drop, and beside her at the finisher.
-      const riding=basket?.visible&&target>=lifts[1]&&target<=drops[1]&&!(target===lifts[1]&&progress===0)
+      riding=!!basket?.visible&&target>=lifts[1]&&target<=drops[1]&&!(target===lifts[1]&&progress===0)
       const home=target>drops[1]||outro
       let lambYaw=0,lambSize=.55
       if(riding&&basket) {
@@ -274,6 +255,9 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
       kollaPos.y=ctx.ground(kollaPos.x,kollaPos.z)+(outro?Math.abs(Math.sin(p.outroTime*6.4+1))*.25*(1-smooth(p.outroTime,4,6)):0)
       ring('kolla',kollaPos.x,kollaPos.y,kollaPos.z)
       place(kolla,kollaPos,Math.atan2(at.x-kollaPos.x,at.z-kollaPos.z),1)
+      const dt=Math.min(.1,Math.max(0,time-before))
+      before=time
+      for(const cast of casts)cast?.follow(dt,p.x,p.z)
     },
   }
 }

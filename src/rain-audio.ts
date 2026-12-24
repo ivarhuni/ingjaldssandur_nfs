@@ -219,11 +219,20 @@ export class RainSound {
     this.levels(t, Math.min(1, speed / 60), this.force(t, seed), 0, aloft)
   }
 
+  // How hard it pours, 1 to 0, as the shower goes over (src/sky-show.ts).
+  private falling = 1
+  set pour(shower: number) {
+    if (Math.abs(shower - this.falling) < .01 && (shower || !this.falling)) return
+    this.falling = shower
+    if (this.outside) this.levels(this.ctx.currentTime, 0, .83, 0)
+  }
+
   private force(t: number, seed: number) { return .74 + .34 * gustAt(t, seed) }
 
   private levels(t: number, pace: number, intensity: number, side: number, aloft = false) {
-    const dry = 1 - this.shelter, open = this.roof === 'hood' && !this.outside
-    intensity *= dry
+    const dry = 1 - this.shelter, open = this.roof === 'hood' && !this.outside, {falling} = this
+    // The last drops are few before they are soft, and the wipers stop on a dry screen.
+    intensity *= dry * falling ** 1.4
     // On the open builds the exposed visor and mudguards catch fewer drops, and
     // the wet breeze is more apparent than the patter.
     const loud = {car: this.outside ? .125 : .31, tin: .56, hood: .78}
@@ -232,9 +241,9 @@ export class RainSound {
     for (const kind of ['car', 'tin', 'hood'] as const)
       smooth(this.roofs[kind].gain, kind === (this.outside ? 'car' : this.roof) ? intensity * loud[kind] : 0, t)
     smooth(this.pools.gain, aloft ? 0 : intensity * (this.outside ? .3 : .16 * (1 - .7 * pace)), t)
-    smooth(this.blades.gain, this.wiping && !this.outside ? .13 * (.35 + .65 * dry) : 0, t)
+    smooth(this.blades.gain, this.wiping && !this.outside && falling > .12 ? .13 * (.35 + .65 * dry) : 0, t)
     smooth(this.glass.gain, intensity * (.14 + .38 * pace) * screen, t)
-    smooth(this.screen.playbackRate, .86 + .33 * pace + .09 * intensity, t)
+    smooth(this.screen.playbackRate, .74 + .12 * falling + .33 * pace + .09 * intensity, t)
     smooth(this.air.frequency, 790 + 1190 * pace, t)
     smooth(this.wind.gain, intensity * (.069 + .10 * pace) * (open ? 1.25 : 1), t)
     smooth(this.side.pan, side, t)

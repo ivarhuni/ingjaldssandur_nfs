@@ -32,8 +32,8 @@ test('the original constructor and explicit off produce identical races', () => 
   }
   // RaceItems also has a WeakSet of sound warnings, whose identity is local.
   // Compare every public pickup, event and driver state across the two runs.
-  const visible = ({ items, ...simulation }: Race) => ({
-    ...simulation, gates:items.gates, states:items.states, shots:items.shots, events:items.events
+  const visible = ({ items, minds, ...simulation }: Race) => ({
+    ...simulation, minds:minds!.minds, gates:items.gates, states:items.states, shots:items.shots, events:items.events
   })
   assert.deepEqual(visible(a),visible(b))
 })
@@ -139,22 +139,23 @@ test('a small analogue turn at Brekka carries speed without reaching the verge',
 })
 
 test('a constant stick bias does not keep the faster steering pace', () => {
-  for (const steer of [-.2,.2,-.5,.5]) {
-    const r = new Race(tracks[0],car,makeTune(car),false,'rookie',0,true)
-    const input = { ...gas, steer }
-    while (!r.player.finished && r.time<r.track.length*r.track.laps/20+30) r.step(dt,input)
-    assert.ok(r.player.finished && r.position>1)
+  const lap = (steer: number) => {
+    const r = new Race(tracks[0],car,makeTune(car),false,'rookie',1,true)
+    while (!r.player.finished && r.time<r.track.length/20+30) r.step(dt,{ ...gas, steer })
+    return r.player.finished ?? Infinity
   }
+  const pedal = lap(0)
+  for (const steer of [-.2,.2,-.5,.5]) assert.ok(lap(steer) > pedal*.97, String(steer))
 })
 
-test('the assisted Rookie starter can reach a podium on most courses without steering to victory', () => {
+test('the assisted Rookie starter reaches a podium on most courses with the pedal alone', () => {
   let podiums = 0
   for (const track of tracks) {
     const race = new Race(track, car, makeTune(car), false, 'rookie', 0, true)
     while (race.player.finished === null && race.time < track.length * track.laps / 15 + 30) {
       race.step(dt, gas)
     }
-    assert.ok(race.player.finished && race.position > 1, track.id)
+    assert.ok(race.player.finished && race.position <= 4, track.id)
     if (race.position <= 3) podiums++
   }
   assert.ok(podiums > tracks.length / 2, String(podiums))
@@ -192,13 +193,13 @@ test('an assisted novice making uneven steering taps keeps up and beats throttle
 
 if (process.env.SANDUR_RACE_SWEEP) {
   for (const kit of Object.keys(kits) as Tune['kit'][]) {
-    test('corner help brings every '+kit+' car home without winning at neutral or full steering lock', () => {
+    test('corner help brings every '+kit+' car home at neutral or full steering lock', () => {
       for (const track of sweepTracks(tracks)) for (const model of cars) {
         for (const steer of [-1,0,1]) for (const boost of [false,true]) {
           const r = new Race(track,model,{...makeTune(model),kit},false,'rookie',0,true)
           const input = { ...gas, boost, steer }
           while (!r.player.finished && r.time<track.length*track.laps/15+30) r.step(dt,input)
-          assert.ok(r.player.finished && r.position>1,track.id+' '+model.id+' '+steer+' '+boost)
+          assert.ok(r.player.finished,track.id+' '+model.id+' '+steer+' '+boost)
         }
       }
     })

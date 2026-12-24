@@ -85,7 +85,7 @@ export function tallGrass(ground:(x:number,z:number)=>number,from:readonly [numb
         #include <colorspace_fragment>
       }`})
   const mesh=new T.Mesh(g,material)
-  mesh.name='Túnið · síðhært'
+  mesh.name='Túnið · loðið'
   mesh.frustumCulled=false
   return {mesh,frame(t,eye) {material.uniforms.time.value=t;(material.uniforms.eye.value as T.Vector3).copy(eye)}}
 }

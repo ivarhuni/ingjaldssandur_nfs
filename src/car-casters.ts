@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { plainCopies } from './coachwork'
 import { plainDepth } from './shadows'
 
 // A near car casts its shadow from two dozen separate meshes: every wheel,
@@ -74,7 +75,8 @@ export class CarCasters {
       // Rivals of one model share their geometry, and so do their shadows.
       const shapes = new Map<string, T.BufferGeometry>()
       const key = (o: typeof meshes[number]) => o.mesh.geometry.uuid + o.mirrored
-      for (const o of meshes) if (!shapes.has(key(o))) shapes.set(key(o), shell(o.mesh.geometry, o.mirrored))
+      // A modelled body has a plain copy, a tenth of its size, with the same outline.
+      for (const o of meshes) if (!shapes.has(key(o))) shapes.set(key(o), shell(plainCopies.get(o.mesh.geometry)?.shade ?? o.mesh.geometry, o.mirrored))
       let vertices = 0, indices = 0
       for (const shape of shapes.values()) {
         vertices += shape.getAttribute('position').count

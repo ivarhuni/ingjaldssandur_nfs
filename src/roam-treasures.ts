@@ -92,30 +92,6 @@ function hoopedLid() {
   return p
 }
 
-// A small spun-metal nitro flask. The enamel lightning bolt can be read
-// at speed without relying on writing, a colour key or a screen overlay.
-function flask() {
-  const p=new Parts()
-  const band=(y:number,r:number,top:number,end:number,color:number)=>
-    p.bar(color,r,[0,y,0],[0,top,0],12,end)
-  band(-.96,.43,-.84,.589,ink)
-  band(-.84,.589,-.71,.589,ice)
-  band(-.71,.565,.52,.565,0x006ece)
-  band(.52,.59,.63,.59,ice)
-  band(.63,.562,.825,.283,0x0b9bef)
-  band(.825,.283,.96,.245,ink)
-  band(.96,.31,1.11,.31,gold)
-  for(const s of [-1,1]){
-    p.bar(ink,.072,[s*.47,.26,0],[s*.665,.805,0],6)
-    p.bar(ice,.074,[s*.665,.805,0],[s*.185,.88,0],6)
-  }
-  const shape=new T.Shape([[-.046,.48],[.317,.48],[.074,.066],[.361,.066],
-    [-.23,-.622],[-.064,-.121],[-.333,-.121]].map(([x,y])=>new T.Vector2(x,y)))
-  for(const [size,z,color] of [[1.256,.487,ink],[1,.608,0xf5fff4]])
-    p.add(color,new T.ExtrudeGeometry(shape,{depth:.122,bevelEnabled:false}).scale(size,size,1).translate(0,0,z))
-  return p
-}
-
 // Five folded points. The deep rim and warm shadow on the lower facets
 // keep the silhouette intact against both snow and the setting sun.
 function star() {
@@ -225,27 +201,25 @@ function keepsake(zone:string|undefined,root:T.Group,paint:T.Material) {
   return item
 }
 
-type Site=Pick<FieldContext,'root'|'ground'|'motion'|'light'>
+type Site=Pick<FieldContext,'root'|'ground'|'motion'|'light'>&Partial<Pick<FieldContext,'lens'>>
 type Find={x:number,z:number,kind:string,zone?:string}
 type Traveller=Pick<RoamDrive,'x'|'z'|'yaw'|'recovered'>
-// A courtesy star belongs to this outing's streak and boost, just like a
-// star on the lane. There is no extra treasure and no story save in Roam.
-const courtesy=new WeakMap<Traveller,(run:RoamDrive)=>void>()
-export function courtesyStar(run:RoamDrive) {courtesy.get(run)?.(run)}
+/** A greeting on the way is worth a quarter of a bottle. */
+export function courtesyStar(run:Pick<RoamDrive,'nitro'>) {run.nitro=Math.min(1,run.nitro+.25)}
 
 const smooth=T.MathUtils.smoothstep
 
 // Discoveries owns rewards, cooldowns and persistence. Only react to a
 // change in availability. A resumed game must not replay old celebrations.
-export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],discoveries:{available(find:F):boolean,star?(run:RoamDrive):void},
-  reward?:(find:F)=>T.Object3D|undefined) {
+// slot: where in the picture, -1 to 1, the keepsake goes when it is out of its chest.
+export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],discoveries:{available(find:F):boolean},
+  reward?:(find:F)=>T.Object3D|undefined,slot?:(find:F)=>{x:number,y:number}|undefined) {
   const animated=ctx.motion!==false
   const root=new T.Group()
   root.name='Free Roam · finds'
   ctx.root.add(root)
 
-  // The whole valley shares six batches. Fill only the visible prefix,
-  // including the stars shed by a chest on the way past.
+  // The whole valley shares five batches. Fill only the visible prefix.
   const paint=new T.MeshLambertMaterial({vertexColors:true,emissive:0xffffff,
     emissiveIntensity:ctx.light==='aurora'?.65:.19})
   paint.userData.castShadow=false
@@ -253,15 +227,15 @@ export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],di
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n totalEmissiveRadiance*=diffuseColor.rgb;')
   }
-  const props=finds.filter(f=>f.kind==='treasure'||f.kind==='nitro'||f.kind==='star')
+  const props=finds.filter(f=>f.kind==='treasure')
     .map(find=>{
-      const {x,z}=find, chest=find.kind==='treasure'
-      const prize=chest?reward?.(find):undefined
+      const {x,z}=find
+      const prize=reward?.(find)
       if(prize){prize.visible=false;root.add(prize)}
       return {find,y:ctx.ground(x,z),angle:NaN,age:discoveries.available(find)?-1:Infinity,remaining:1,
-        slopeX:chest?(ctx.ground(x+1,z)-ctx.ground(x-1,z))*.5:0,
-        slopeZ:chest?(ctx.ground(x,z+1)-ctx.ground(x,z-1))*.5:0,
-        gift:prize??(chest?keepsake(find.zone,root,paint):undefined)}
+        slopeX:(ctx.ground(x+1,z)-ctx.ground(x-1,z))*.5,
+        slopeZ:(ctx.ground(x,z+1)-ctx.ground(x,z-1))*.5,
+        gift:prize??keepsake(find.zone,root,paint)}
     })
   const batches:T.InstancedMesh[]=[]
   function batch(name:string,geometry:T.BufferGeometry,material:T.Material,capacity=props.length){
@@ -276,14 +250,13 @@ export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],di
   const shell=(parts:Parts)=>parts.finish(new T.Group(),'Casting',paint).geometry
   const base=batch('Painted coffer',shell(coffer()),paint)
   const lid=batch('Hooped lid',shell(hoopedLid()),paint)
-  const nitro=batch('Nitro flask',shell(flask()),paint)
   const stars=batch('Folded stars',star(),new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),11*props.length)
   const falloff=bloom()
   const shade=batch('Coffer shade',falloff,new T.MeshBasicMaterial({vertexColors:true,
     transparent:true,color:0x120c22,depthWrite:false,toneMapped:false}))
   const halo=batch('Lantern glow',falloff,new T.MeshBasicMaterial({vertexColors:true,transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}),3*props.length)
-  halo.setColorAt(0,new T.Color(ice))
+  halo.setColorAt(0,new T.Color(gold))
   // The prefix is rewritten every draw, including after a hidden frame.
   // Reuse its ranges rather than uploading every possible burst at once.
   const uploads=batches.flatMap(mesh=>{
@@ -296,7 +269,7 @@ export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],di
     })
   })
   const matrix=new T.Matrix4(), scale=new T.Vector3(), angles=new T.Euler(0,0,0,'YXZ')
-  const warm=new T.Color(0xffac15), cool=new T.Color(ice)
+  const warm=new T.Color(0xffac15), eye=new T.Vector3(), away=new T.Vector3()
   function put(mesh:T.InstancedMesh,x:number,y:number,z:number,yaw:number,r:number,pitch=0,roll=0) {
     matrix.makeRotationFromEuler(angles.set(pitch,yaw,roll))
     matrix.scale(scale.setScalar(r))
@@ -304,31 +277,31 @@ export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],di
   }
   let time=0
   return {update(dt:number,run:Traveller){
-    if(discoveries.star&&!courtesy.has(run))courtesy.set(run,discoveries.star.bind(discoveries))
     if(animated)time+=dt
+    const camera=ctx.lens?.()
+    if(camera)eye.setFromMatrixPosition(camera.matrixWorld)
     for(const mesh of batches)mesh.count=0
     for(let i=0;i<props.length;i++){
-      const prop=props[i],{find,y}=prop,{x,z,kind}=find
-      const chest=kind==='treasure', fuel=kind==='nitro'
+      const prop=props[i],{find,y,gift}=prop,{x,z}=find
       const dx=run.x-x,dz=run.z-z,d2=dx*dx+dz*dz
       const available=discoveries.available(find)
-      if(prop.gift)prop.gift.visible=false
+      if(gift)gift.visible=false
       if(available){prop.age=-1;prop.remaining=1}
       else if(!animated||run.recovered||d2>120*120)prop.age=Infinity
       else prop.age=Math.max(0,prop.age)+dt
-      const age=prop.age
-      if(d2>(chest?265*265:115*115) || age>=(chest?1.65:.56))continue
+      const age=prop.age, last=reward?1.65:1.5
+      if(d2>265*265 || age>=last)continue
       const d=Math.sqrt(d2)
       const facing=Math.atan2(dx,dz)
-      const wave=animated?Math.sin(time*2.3+i*1.618):0
-      const reach=chest?1-smooth(d,215,265):1-smooth(d,85,115)
-      if(chest && d<145){
+      if(d<145){
         // Let the child approach from either side. The coffer settles
         // facing them before they arrive and stays put while it opens.
         if(Number.isNaN(prop.angle) || (available && d>18))prop.angle=facing
         const a=prop.angle
         if(!available)prop.remaining=Math.min(prop.remaining,smooth(d,.85,3.6))
-        const r=prop.remaining*(1-smooth(age,.85,1.38))*(1-smooth(d,116,145))
+        // An open chest never fills the picture: it goes before the lens comes to it.
+        const clear=available||!camera?1:smooth(Math.hypot(eye.x-x,eye.z-z),6.5,11)
+        const r=prop.remaining*clear*(1-smooth(age,.85,1.38))*(1-smooth(d,116,145))
         // Custom story prizes are already staged on the fence, bridge or
         // in the cabinet. Keep the same reward burst and discovery clock.
         if(r>0&&!reward){
@@ -346,37 +319,54 @@ export function makeRoamTreasures<F extends Find>(ctx:Site,finds:readonly F[],di
           }
         }
       }
-      const radius=(chest?.85+.014*d:fuel?.75+.008*d:.68+.009*d)*reach*(1-smooth(age,0,.47))
-      if(radius>0){
-        const h=y+(chest?3.83+.043*d:1.57+.016*d)+.15*wave+Math.max(0,age)*2
-        put(fuel?nitro:stars,x,h,z,facing+.24*wave,radius,0,.13*wave)
-        halo.setColorAt(halo.count,fuel?cool:warm)
-        put(halo,x,h,z,facing,2.41*radius)
+      if(reward){
+        const wave=animated?Math.sin(time*2.3+i*1.618):0
+        const radius=(.85+.014*d)*(1-smooth(d,215,265))*(1-smooth(age,0,.47))
+        if(radius>0){
+          const h=y+3.83+.043*d+.15*wave+Math.max(0,age)*2
+          put(stars,x,h,z,facing+.24*wave,radius,0,.13*wave)
+          halo.setColorAt(halo.count,warm)
+          put(halo,x,h,z,facing,2.41*radius)
+        }
       }
       if(age>0){
-        // Scatter to either side of the bonnet so the celebration remains
-        // in view at speed, leaving the centre of the lane easy to see.
-        const t=age/(chest?1.65:.56), drift=smooth(t,0,.53)
+        // Keep in front of the bonnet, so that it is seen at any speed.
+        const t=age/last, drift=smooth(t,0,.53)
         const sx=Math.sin(run.yaw),cz=Math.cos(run.yaw)
         const lead=Math.max(0,2+dx*sx-dz*cz)*(1-drift)
         const fx=x+(run.x+3*sx-x)*drift+sx*lead,fz=z+(run.z-3*cz-z)*drift-cz*lead
         const fy=y+(ctx.ground(run.x,run.z)-y)*drift
-        if(prop.gift && age>.13){
-          const gift=prop.gift, rise=smooth(age,.13,.62)
-          const r=rise*(1-smooth(t,.77,1))
+        if(gift && age>.13){
           const tilt=find.zone==='airport'?-.56:find.zone==='astun'||find.zone==='alfadalur'?.46:0
           gift.visible=true
-          gift.position.set(fx,fy+1.34+rise*(2.7+.174*Math.sin(age*4)),fz)
-          gift.rotation.set(-.12,-run.yaw+.49*Math.sin(t*tau),tilt,'YXZ')
-          gift.scale.setScalar(1.31*r)
+          if(reward){
+            const rise=smooth(age,.13,.62)
+            gift.position.set(fx,fy+1.34+rise*(2.7+.174*Math.sin(age*4)),fz)
+            gift.rotation.set(-.12,-run.yaw+.49*Math.sin(t*tau),tilt,'YXZ')
+            gift.scale.setScalar(1.31*rise*(1-smooth(t,.77,1)))
+          }else{
+            // Out of the chest, 1.2 m up, once round, and into its slot in the corner.
+            const rise=smooth(age,.13,.5), home=smooth(age,.85,last)
+            let size=1.31*rise
+            gift.position.set(fx,fy+1.34+1.2*rise,fz)
+            gift.rotation.set(-.12,-run.yaw+tau*smooth(age,.2,1),tilt,'YXZ')
+            const corner=home>0?slot?.(find):undefined
+            if(camera&&corner){
+              away.set(corner.x,corner.y,.5).unproject(camera).sub(eye).normalize().multiplyScalar(5).add(eye)
+              gift.position.lerp(away,home)
+              size+=(.2-size)*home
+            } else size*=1-home
+            gift.scale.setScalar(size)
+          }
           halo.setColorAt(halo.count,warm)
-          put(halo,fx,gift.position.y,fz,-run.yaw,2.52*r)
+          put(halo,gift.position.x,gift.position.y,gift.position.z,-run.yaw,1.92*gift.scale.x)
         }
-        for(let j=0;j<(chest?10:4);j++){
-          const side=j%2?-1:1, arc=.32+Math.floor(j/2)*(chest?.316:.68)
+        if(reward)for(let j=0;j<10;j++){
+          // Scatter to either side of the bonnet, leaving the centre of the lane easy to see.
+          const side=j%2?-1:1, arc=.32+Math.floor(j/2)*.316
           const offset=side*4.08*Math.sin(arc)*smooth(t,0,.37)
-          const h=fy+1.94+4*t*(1-t)*(.84+(chest?3:1.23)*Math.cos(arc))
-          const r=(chest?.35:.23)*smooth(t,0,.19)*(1-smooth(t,.56,1))
+          const h=fy+1.94+4*t*(1-t)*(.84+3*Math.cos(arc))
+          const r=.35*smooth(t,0,.19)*(1-smooth(t,.56,1))
           put(stars,fx+cz*offset,h,fz+sx*offset,-run.yaw,r,0,side*(j+t*tau))
         }
       }

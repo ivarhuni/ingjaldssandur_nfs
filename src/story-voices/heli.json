@@ -19,39 +19,9 @@
   },
   "heli-gate": {
     "speaker": "gummi",
-    "text": "Í gegnum hringina! Þeir gefa hraða!",
-    "duration": 2.1727,
+    "text": "Í gegnum hringina!",
+    "duration": 1.29,
     "file": "heli-gate.mp3"
-  },
-  "heli-yay-1": {
-    "speaker": "gummi",
-    "text": "Jibbí!",
-    "duration": 0.7872,
-    "file": "heli-yay-1.mp3"
-  },
-  "heli-yay-2": {
-    "speaker": "gummi",
-    "text": "Beint í gegn!",
-    "duration": 1.1788,
-    "file": "heli-yay-2.mp3"
-  },
-  "heli-yay-3": {
-    "speaker": "gummi",
-    "text": "Vel flogið!",
-    "duration": 0.9837,
-    "file": "heli-yay-3.mp3"
-  },
-  "heli-pedal-1": {
-    "speaker": "gummi",
-    "text": "Haldið inni til að fljúga!",
-    "duration": 1.6918,
-    "file": "heli-pedal-1.mp3"
-  },
-  "heli-pedal-2": {
-    "speaker": "gummi",
-    "text": "Áfram! Haldið inni!",
-    "duration": 1.8421,
-    "file": "heli-pedal-2.mp3"
   },
   "heli-beach": {
     "speaker": "gummi",
@@ -64,24 +34,6 @@
     "text": "Kveikið á ljósinu! Ýtið á stóra takkann!",
     "duration": 2.4815,
     "file": "heli-lamp.mp3"
-  },
-  "heli-press-1": {
-    "speaker": "gummi",
-    "text": "Stóri takkinn, einu sinni!",
-    "duration": 1.7135,
-    "file": "heli-press-1.mp3"
-  },
-  "heli-auto": {
-    "speaker": "gummi",
-    "text": "Við gerum þetta saman! Og … núna!",
-    "duration": 2.2469,
-    "file": "heli-auto.mp3"
-  },
-  "heli-puffin": {
-    "speaker": "gummi",
-    "text": "Nei, þetta er ekki hjól! Þetta er lundi!",
-    "duration": 2.4788,
-    "file": "heli-puffin.mp3"
   },
   "heli-found-wheel": {
     "speaker": "gummi",
@@ -119,29 +71,11 @@
     "duration": 2.4373,
     "file": "heli-carry-wheel.mp3"
   },
-  "heli-swing": {
-    "speaker": "gummi",
-    "text": "Sjáið hvað það sveiflast!",
-    "duration": 1.7881,
-    "file": "heli-swing.mp3"
-  },
-  "heli-wave": {
-    "speaker": "gummi",
-    "text": "Ég sé ykkur! Ég er við gullna ljósið!",
-    "duration": 2.282,
-    "file": "heli-wave.mp3"
-  },
   "heli-lower-wheel": {
     "speaker": "gummi",
     "text": "Varlega niður! Ýtið á takkann!",
     "duration": 2.0559,
     "file": "heli-lower-wheel.mp3"
-  },
-  "heli-wheel-down": {
-    "speaker": "gummi",
-    "text": "Komið! Horfið nú á!",
-    "duration": 1.8992,
-    "file": "heli-wheel-down.mp3"
   },
   "heli-tractor": {
     "speaker": "gummi",
@@ -154,18 +88,6 @@
     "text": "Lambið hennar Kollu er fast úti í Ánni! Getið þið sótt það?",
     "duration": 4.0388,
     "file": "heli-lamb-call.mp3"
-  },
-  "heli-river": {
-    "speaker": "gummi",
-    "text": "Fylgið Ánni og fljúgið lágt!",
-    "duration": 2.0366,
-    "file": "heli-river.mp3"
-  },
-  "heli-spray": {
-    "speaker": "gummi",
-    "text": "Sjáið vatnið þyrlast!",
-    "duration": 1.816,
-    "file": "heli-spray.mp3"
   },
   "heli-lamp-lamb": {
     "speaker": "arelia",
@@ -205,8 +127,8 @@
   },
   "heli-lap": {
     "speaker": "gummi",
-    "text": "Sigurhringur! Í gegnum gullhringina!",
-    "duration": 2.3098,
+    "text": "Sigurhringur!",
+    "duration": 1.185,
     "file": "heli-lap.mp3"
   },
   "heli-land": {

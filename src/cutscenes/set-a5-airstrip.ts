@@ -2,6 +2,7 @@ import { fastNormals } from '../fast-normals'
 import * as T from 'three'
 import { airstrip, airstripFrame } from '../airstrip'
 import { cars, makeTune } from '../cars'
+import { coachOf } from '../coachwork'
 import { sceneActs, type Act, type ActorId, type MarkId, type Shot } from '../cutscene'
 import { heroPose, makeHeroes, tappedActs, type HeroId, type HeroPose } from '../cutscene-actors'
 import { emptySeat } from '../cutscene-cast'
@@ -33,15 +34,42 @@ const window=(t:number,at:number,until:number,a=.2,b=.2)=>smooth(t,at,at+a)-smoo
 
 // ---------- the tailgate ----------
 // The road model is one painted shell. The tailgate is cut out of it along its
-// own seam and hung on the roof, so what opens is the car's own paint, glass and
-// lamps, and shut it is the car that was there before.
-const hinge={y:1.425,z:1.385}, sill=.628
-const planes:readonly ((x:number,y:number,z:number)=>number)[]=[
-  x=>.682-x, x=>.682+x, (x,y)=>.682-(y-.93)*.2-x, (x,y)=>.682-(y-.93)*.2+x,
-  (_,y)=>y-sill, (_,y,z)=>z-hinge.z-(hinge.y+.04-y)*.32,
-]
+// own seam (r_gate and hem_rear in art/blender/fleet/cx30.py) and hung on the
+// roof, so what opens is the car's own paint, glass, lamps and plate, and shut
+// it is the car that was there before.
+// Without its file (coachwork.ts) the car is the old one, with a higher sill.
+type Plane=(x:number,y:number,z:number)=>number
+/** Points on one side of the car, from its middle out. */
+type Row=readonly (readonly [x:number,y:number,z:number])[]
+type Seam={y:number,z:number,sill:number,planes:readonly Plane[],
+  /** How far ahead of the old car's the boot lies: the new tail is shorter. */
+  ahead:number,
+  /** What hides the back of the paint: a felt sheet on the lid and its two stays, the rubber round the hole, the steel along its sill. */
+  felt:readonly Row[], stay:Row, seal:Row, lip:readonly Row[]}
+/** Where the boot's own frame has the sill: what lies in it is placed against this. */
+const floor=.628
+const across=(y:number,xs:readonly number[],zs:readonly number[]):Row=>xs.map((x,i)=>[x,y,zs[i]])
+const seams={
+  modelled:{y:1.415,z:1.6,sill:.547,ahead:.075,
+    felt:([[.575,2.134,2.114,2.089,2.055,2.034],[.64,2.096,2.076,2.071,2.038,2.017],[.79,2.078,2.058,2.033,1.999,1.979],[.93,2.048,2.028,2.003,1.969,1.948]] as const).map(([y,...z])=>across(y,[0,.3,.46,.58,.63],z)),
+    stay:[[.6,.93,1.941],[.525,1.37,1.56]], seal:[[.612,.552,2.077],[.684,.592,2.032],[.708,.8,1.964],[.695,.94,1.943],[.65,1.12,1.798],[.575,1.385,1.577]],
+    lip:[across(.54,[0,.3,.46,.58,.655],[2.178,2.158,2.133,2.1,2.067]),across(.54,[0,.3,.46,.58,.655],[2.09,2.07,2.045,2.012,1.979])], planes:[
+    ...[-1,1].flatMap((s):Plane[]=>[
+      x=>.718-s*x, (x,y)=>.718-(y-.86)*.26-s*x, (x,y)=>.718-(.78-y)*.119-s*x,
+      // Its lower corners are round.
+      (x,y)=>.625-s*x+(y-.547)*1.9,
+    ]),
+    (_,y)=>y-.547, (_,_y,z)=>z-1.6,
+  ] as readonly Plane[]},
+  plain:{y:1.425,z:1.385,sill:floor,ahead:0,
+    felt:[across(.64,[0,.6],[2.15,2.15]),across(.69,[0,.6],[2.13,2.13]),across(.93,[0,.6],[2.115,2.115])],
+    stay:[[.6,.92,2.06],[.52,1.38,1.46]], seal:[[.676,floor,2.17],[.676,.92,2.1],[.6,1.38,1.5]], lip:[across(.616,[0,.65],[2.18,2.18]),across(.616,[0,.65],[2.11,2.11])], planes:[
+    x=>.682-x, x=>.682+x, (x,y)=>.682-(y-.93)*.2-x, (x,y)=>.682-(y-.93)*.2+x,
+    (_,y)=>y-floor, (_,y,z)=>z-1.385-(1.465-y)*.32,
+  ] as readonly Plane[]},
+} satisfies Record<string,Seam>
 type Corner=number[]
-function cutAt(poly:Corner[],plane:typeof planes[number]):[inside:Corner[],outside:Corner[]] {
+function cutAt(poly:Corner[],plane:Plane):[inside:Corner[],outside:Corner[]] {
   const inside:Corner[]=[], outside:Corner[]=[]
   poly.forEach((a,i)=>{
     const b=poly[(i+1)%poly.length], da=plane(a[0],a[1],a[2]), db=plane(b[0],b[1],b[2])
@@ -53,7 +81,7 @@ function cutAt(poly:Corner[],plane:typeof planes[number]):[inside:Corner[],outsi
   })
   return [inside,outside]
 }
-function halve(source:T.BufferGeometry) {
+function halve(source:T.BufferGeometry,planes:readonly Plane[]) {
   const names=Object.keys(source.attributes), sizes=names.map(n=>source.attributes[n].itemSize)
   const index=source.index!.array, count=source.attributes.position.count
   const corner=(i:number)=>names.flatMap((n,k)=>Array.from({length:sizes[k]},(_,j)=>source.attributes[n].array[sizes[k]*i+j] as number))
@@ -100,6 +128,15 @@ function halve(source:T.BufferGeometry) {
   return lid.length?{body:build(source,extra,kept),lid:build(undefined,lid,lidIndex)}:undefined
 }
 
+/** A thin sheet through rows of points, the other side of the car mirrored. */
+function sheet(rows:readonly Row[]) {
+  const all=rows.map(row=>[...row.filter(([x])=>x).map(([x,y,z])=>[-x,y,z]).reverse(),...row]), wide=all[0].length, g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(all.flat(2),3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(all.length*wide*2),2))
+  g.setIndex(all.slice(1).flatMap((_,r)=>Array.from({length:wide-1},(_,c)=>{const a=r*wide+c, b=a+wide;return [a,a+1,b,a+1,b+1,b]}).flat()))
+  return fastNormals(g)
+}
+
 export interface Tailgate {
   /** Radians the lid stands open. 0 is shut. */
   open(angle:number):void
@@ -108,17 +145,19 @@ export interface Tailgate {
 }
 /** Cuts and hangs the tailgate of a CX-30. Call it once, before the car is prepared. */
 export function tailgate(model:VehicleModel):Tailgate {
+  const seam:Seam=coachOf('cx30')?seams.modelled:seams.plain
   const shell=model.lamps.frame as T.Group, swing=new T.Group(), lid=new T.Group(), boot=new T.Group()
   swing.name='CX-30 · tailgate'
   boot.name='CX-30 · boot'
-  swing.position.set(0,hinge.y,hinge.z)
-  lid.position.set(0,-hinge.y,-hinge.z)
+  swing.position.set(0,seam.y,seam.z)
+  lid.position.set(0,-seam.y,-seam.z)
+  boot.position.set(0,seam.sill-floor,-seam.ahead)
   swing.add(lid)
   for(const part of [...shell.children]) {
     if(!(part instanceof T.Mesh))continue
     if(part.name==='Rear wiper'){lid.add(part);continue}
     if(!part.geometry.index || part.name==='Boost exhaust')continue
-    const halves=halve(part.geometry)
+    const halves=halve(part.geometry,seam.planes)
     if(!halves)continue
     part.geometry=halves.body
     const own=new T.Mesh(halves.lid,part.material)
@@ -130,20 +169,21 @@ export function tailgate(model:VehicleModel):Tailgate {
   // Behind the paint: a dark lining on the lid, a rubber seal round the hole and
   // the boot itself, which the open lid would otherwise show the road through.
   const lining=new Parts(), rubber=0x0b0f15, felt=0x161d27
-  lining.box(felt,[1.2,.26,.03],[0,.8,2.115],.01)
-  lining.box(felt,[1.16,.05,.03],[0,.665,2.14],.01)
-  for(const s of [-1,1])lining.bar(felt,.028,[s*.6,.92,2.06],[s*.52,1.38,1.46],6)
+  // The boot stands lower and further ahead than the shell it is measured on.
+  const inBoot=([x,y,z]:Row[number]):[number,number,number]=>[x,y-boot.position.y,z-boot.position.z]
+  const bars=(p:Parts,hex:number,r:number,row:Row)=>{
+    for(const s of [-1,1])row.slice(1).forEach(([x,y,z],i)=>p.bar(hex,r,[s*row[i][0],row[i][1],row[i][2]],[s*x,y,z],6))
+  }
+  lining.add(felt,sheet(seam.felt))
+  bars(lining,felt,.028,seam.stay)
   const solid=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   lining.finish(lid,'CX-30 · lid lining',solid)
   const well=new Parts()
   well.box(felt,[1.26,.04,.86],[0,.6,1.71],.01)
   well.box(felt,[1.26,.46,.05],[0,.8,1.3],.02)
-  for(const s of [-1,1]) {
-    well.box(felt,[.04,.34,.84],[s*.645,.76,1.71],.01)
-    well.bar(rubber,.013,[s*.676,sill,2.17],[s*.676,.92,2.1],6)
-    well.bar(rubber,.013,[s*.676,.92,2.1],[s*.6,1.38,1.5],6)
-  }
-  well.box(0x59646f,[1.3,.022,.07],[0,sill-.012,2.145],.008)
+  for(const s of [-1,1])well.box(felt,[.04,.34,.84],[s*.645,.76,1.71],.01)
+  bars(well,rubber,.013,seam.seal.map(inBoot))
+  well.add(0x59646f,sheet(seam.lip.map(row=>row.map(inBoot))))
   well.finish(boot,'CX-30 · boot lining',solid)
   shell.add(swing,boot)
   return {boot,open(angle) {

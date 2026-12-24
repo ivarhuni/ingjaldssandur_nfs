@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { rainFlow, rainHeader, rainRun, rainShine, rainSoak, rainUniforms } from './car-rain'
 import { activeGraphics } from './graphics'
 import { rearSweep } from './rear-wiper'
 import { reflective } from './valley-reflections'
@@ -47,28 +48,16 @@ function beads() {
   return shared=tile
 }
 
-const film = (clearing: string, detailed: boolean) => /* glsl */`
+// For Low and Medium: beads from the sheet that stay where they are.
+const film = (clearing: string) => /* glsl */`
   vec3 axis = abs(rainNormal);
   // Object-space projection keeps beads attached to the moving panels.
   vec2 panel = axis.y > max(axis.x,axis.z) ? vec2(rainPosition.x,-rainPosition.z) :
                axis.x > axis.z ? vec2(rainPosition.z-.28*rainPosition.y,rainPosition.y) : rainPosition.xy;
   panel.y += .077*panel.x;
-  // On High, resolve fewer, larger beads and let the mip chain merge
-  // distant pinpricks into the underlying film. One sample either way.
-  vec4 water = texture2D(beadMap,panel*${detailed ? '1.08,.58' : '1.69,.35'});
+  vec4 water = texture2D(beadMap,panel*1.69,.35);
   float wet = .49 + .51*axis.y;
-  #ifdef ROAD_FILM
-    wet *= 1. - .78 * roadFilm;
-  #endif
   ${clearing}
-  ${detailed ? `
-  // A droplet magnifies the lower rim and catches a thin sky reflection
-  // at the top. Unresolved highlights dim smoothly on distant panels.
-  float resolved = smoothstep(.03,.52,water.r);
-  water.g *= .18 + .69 * resolved;
-  water.a *= .21 + .55 * resolved;
-  water.b *= .68;
-  ` : ''}
   outgoingLight *= 1. - wet * (.56*water.r + .15*water.b);
   outgoingLight += wet * (rainTint * (.73*water.g + .044*water.b) + vec3(.092,.145,.186)*water.a);
 `
@@ -80,49 +69,57 @@ const lacquer = /* glsl */`
   // Keep the broad wet reflections pigmented. Only the thin grazing
   // highlights and the reflection in the glass approach the sky colour.
   vec3 tint = mix(.46 + .54*diffuseColor.rgb,vec3(1.),max(edge,coatGlass));
-  #ifdef ROAD_FILM
-    tint *= 1. - .69 * roadFilm;
-  #endif
   outgoingLight *= .97 + .03*opening + .10*diffuseColor.rgb;
   outgoingLight += tint * (sceneTint * (.082 + .29*grazing + .028*coatGlass)
       + cloud * line * (.12+.27*edge) + vec3(.025,.061,.086)*(grazing+.25*road));
 `
 
+// Lacquer mirrors its real surroundings already (lacquer.ts). Water only
+// makes it deeper and leaves its beads.
+const wetLacquer = /* glsl */`
+  vec3 rainTint = vec3(.30,.40,.50) + cloud * .57;
+  outgoingLight *= .98;
+`
+
 // Installed after the valley probe, on the original opaque passes only.
 export function applyRainFinish(root:T.Group) {
-  const detailed = activeGraphics().shader === 'high'
+  const detailed = activeGraphics().shader === 'high', run = rainRun(root)
   root.traverse(node=>{
     if(!(node instanceof T.Mesh)) return
     const mat=node.material
-    if(!(mat instanceof T.MeshStandardMaterial) || !reflective.has(mat.name) || 'rainDrops' in mat) return
-    const drops=beads()
+    if(!(mat instanceof T.MeshStandardMaterial) || !(reflective.has(mat.name) || detailed && mat.name==='Lower trim') || 'rainDrops' in mat) return
+    const drops=detailed ? undefined : beads()
     // Stage gathers direct texture fields into its disposal set across the pack.
     Object.assign(mat,{rainDrops:drops})
-    mat.roughness*=.71
-    if(mat instanceof T.MeshPhysicalMaterial) {
+    const mirrors=mat.userData.lacquer===true
+    if(!mirrors) mat.roughness*=.71
+    if(mat instanceof T.MeshPhysicalMaterial && !mirrors) {
       mat.clearcoat=1
       mat.clearcoatRoughness=.103
     }
     const compile=mat.onBeforeCompile, key=mat.customProgramCacheKey()
     const sweep=rearSweep(mat)
-    mat.customProgramCacheKey=()=>key+(detailed?'-rain-film':'-rain-1')+(sweep?'-rear':'')
+    mat.customProgramCacheKey=()=>key+(detailed?'-rain-run':'-rain-1')+(sweep?'-rear':'')+(mirrors?'-deep':'')
     mat.onBeforeCompile=(shader,renderer)=>{
       compile.call(mat,shader,renderer)
-      shader.uniforms.beadMap={value:drops}
+      if(detailed) Object.assign(shader.uniforms,rainUniforms(run))
+      else shader.uniforms.beadMap={value:drops}
       const vars='varying vec3 rainPosition, rainNormal;\n'
       shader.vertexShader=vars+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         rainPosition=position;
         rainNormal=normal;
       `)
-      const sheen=shader.uniforms.paintedSky ? lacquer : 'vec3 rainTint = vec3(.59,.79,1.);\n'
+      const sheen=shader.uniforms.paintedSky ? mirrors ? wetLacquer : lacquer : 'vec3 rainTint = vec3(.59,.79,1.);\n'
       const clearing=sweep?.(shader) ?? ''
       // The rain layer consumes the valley reflection above it. Keep its
       // local highlights and drop coordinates out of the shared main scope.
-      shader.fragmentShader=vars+'uniform sampler2D beadMap;\n'+shader.fragmentShader
+      shader.fragmentShader=vars+(detailed ? shader.fragmentShader
+        .replace('#include <common>','#include <common>\n'+(shader.fragmentShader.includes('varying float openSky;') ? '#define RAIN_SEAMS\n' : '')+rainHeader)
+        .replace('#include <clearcoat_normal_fragment_maps>',rainFlow(clearing)).replace('#include <emissivemap_fragment>',rainSoak) : 'uniform sampler2D beadMap;\n'+shader.fragmentShader)
         .replace('#include <opaque_fragment>',`{
           ${sheen}
-          ${film(clearing,detailed)}
+          ${detailed ? rainShine : film(clearing)}
         }
         #include <opaque_fragment>`)
     }

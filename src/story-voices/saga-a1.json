@@ -7,7 +7,7 @@
   },
   "i-fyrra-sigurvins-1": {
     "speaker": "sigurvins",
-    "text": "Útvarp Sandur! Þetta er Neonnóttin!",
+    "text": "Útvarp Sandur. Þetta er Neonnóttin!",
     "duration": 2.5008,
     "file": "i-fyrra-sigurvins-1.mp3"
   },
@@ -19,7 +19,7 @@
   },
   "i-fyrra-betty-2": {
     "speaker": "betty",
-    "text": "NÚ!",
+    "text": "Nú!",
     "duration": 0.4958,
     "file": "i-fyrra-betty-2.mp3"
   },
@@ -43,7 +43,7 @@
   },
   "s01-end-1": {
     "speaker": "arelia",
-    "text": "Komið eitt ljós! Sjáðu, Aron!",
+    "text": "Komið eitt ljós. Sjáðu, Aron!",
     "duration": 1.6842,
     "file": "s01-end-1.mp3"
   },

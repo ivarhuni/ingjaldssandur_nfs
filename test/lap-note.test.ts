@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
-import { isIcelandic, setLanguage } from '../src/i18n'
 import type { Race } from '../src/race'
 
 registerHooks({
@@ -20,21 +19,18 @@ function note(times:boolean) {
   return {state,update,node:(name:string)=>root.querySelector('[data-lap-'+name+']')}
 }
 
-test('the note names the last lap with its flag and time, then leaves',t=>{
-  const language=isIcelandic()?'is':'en'
-  t.after(()=>setLanguage(language))
-  setLanguage('is')
+test('the note names the last lap with its flag and time, then leaves',()=>{
   const {state,update,node}=note(true)
   assert.equal(node('note').hidden,true)
   Object.assign(state,{time:60,lap:2});state.lapTimes.push(60)
   assert.equal(update(),true)
-  assert.deepEqual([node('word').textContent,node('time').textContent,node('note').dataset.last],['1. hringur','1:00.000',undefined])
+  assert.deepEqual([node('word').textContent,node('time').textContent,node('note').dataset.last],['2/3','1:00.000',undefined])
   state.time=60+lapNoteTime.lap
   assert.equal(update(),false)
   assert.equal(node('note').hidden,true)
   Object.assign(state,{time:121.5,lap:3});state.lapTimes.push(61.5)
   update()
-  assert.deepEqual([node('word').textContent,node('time').textContent,node('note').dataset.last],['Síðasti hringur','1:01.500',''])
+  assert.deepEqual([node('word').textContent,node('time').textContent,node('note').dataset.last],['3/3','1:01.500',''])
   state.time+=lapNoteTime.last-.01
   assert.equal(update(),true)
   // The line at the finish is the result's, not the note's.
@@ -43,16 +39,13 @@ test('the note names the last lap with its flag and time, then leaves',t=>{
   assert.equal(node('note').hidden,true)
 })
 
-test('two drivers hear only of the last lap, and a retry starts clean',t=>{
-  const language=isIcelandic()?'is':'en'
-  t.after(()=>setLanguage(language))
-  setLanguage('en')
+test('two drivers hear only of the last lap, and a retry starts clean',()=>{
   const {state,update,node}=note(false)
   Object.assign(state,{time:60,lap:2});state.lapTimes.push(60)
   assert.equal(update(),false)
   Object.assign(state,{time:120,lap:3});state.lapTimes.push(60)
   assert.equal(update(),true)
-  assert.equal(node('word').textContent,'Final lap')
+  assert.equal(node('word').textContent,'3/3')
   Object.assign(state,{time:0,lap:1,lapTimes:[]})
   assert.equal(update(),false)
   assert.equal(node('note').hidden,true)

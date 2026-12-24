@@ -2,10 +2,11 @@ import * as T from 'three'
 import { amp, heatCap, heatColors, impactEmits, peltEmitsPerSecond, peltShakeCap, popIntensity, quieter } from './item-core'
 import { BlastSurface } from './item-blasts'
 import { burstTicks, gatlingReach, gatlingTime, streamLife, streamShot } from './item-gatling'
-import { build, enamel, type ItemModel, type MountFit } from './item-models'
+import { build, enamel, skin, type ItemModel, type MountFit } from './item-models'
 import { impacts } from './impact-events'
 import type { BlastView, CarView, FrameView, ItemShow, ShotView, ShowLayer } from './item-show'
 import type { ItemEvent, ItemShot, ItemState } from './race-items'
+import type { SmokeBalls } from './smoke-balls'
 
 // How the Boltabyssa looks: inked balls with tracers from the drum, a small
 // muzzle star, a pop where balls land, and splat stickers that ride the
@@ -21,8 +22,9 @@ export const stickerCap = {car:6, all:72} as const
 export const stickerTop = .55
 // Instances in the ball pool: balls, tracers and muzzle stars.
 export const ballPool = 96
-// The muzzle star: two crossed ellipsoids, metres.
-export const muzzleStar = {length:.7, thickness:.09} as const
+// The muzzle star: two crossed ellipsoids, metres. Where there is real air it
+// is a breath of paint out of the cups instead.
+export const muzzleStar = {length:.42, thickness:.07} as const
 // In bumper view the own balls and tracers first show this far from the
 // muzzle, past the lens, so none flies across the screen up close.
 export const bumperClear = 4
@@ -181,24 +183,32 @@ export function stickerMap(root:T.Object3D):StickerMap {
   const rear={depth:new Float32Array(cols*rows).fill(-Infinity),kind:new Uint8Array(cols*rows)}
   const front={depth:new Float32Array(cols*rows).fill(Infinity),kind:new Uint8Array(cols*rows)}
   const inverse=new T.Matrix4().copy(root.matrixWorld).invert(), local=new T.Matrix4()
-  const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3()
+  const corner=new T.Vector3()
+  // Every corner of a mesh once, in the car's own frame: a modelled body has
+  // two hundred thousand triangles, and most of them lie between the cells.
+  let spots=new Float64Array(3*4096)
   // side: the material's culling; flip: a mirrored mesh. A culled face is
   // not drawn from that side, so the view along z sees through it.
-  const triangle=(kind:Surface, side:T.Side, flip:boolean)=>{
-    const area=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)
+  const triangle=(kind:Surface, side:T.Side, flip:boolean, p:number, q:number, r:number)=>{
+    const ax=spots[3*p], bx=spots[3*q], cx=spots[3*r]
+    const i0=Math.max(0,Math.ceil((Math.min(ax,bx,cx)-x0)/cell-.5)), i1=Math.min(cols-1,Math.floor((Math.max(ax,bx,cx)-x0)/cell-.5))
+    if(i0>i1)return
+    const ay=spots[3*p+1], by=spots[3*q+1], cy=spots[3*r+1]
+    const j0=Math.max(0,Math.ceil((Math.min(ay,by,cy)-y0)/cell-.5)), j1=Math.min(rows-1,Math.floor((Math.max(ay,by,cy)-y0)/cell-.5))
+    if(j0>j1)return
+    const area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
     if(Math.abs(area)<1e-9)return
     const facesRear=(area>0)!==flip
     const rearSees=side===T.DoubleSide || (side===T.FrontSide)===facesRear
     const frontSees=side===T.DoubleSide || (side===T.FrontSide)!==facesRear
-    const i0=Math.max(0,Math.ceil((Math.min(a.x,b.x,c.x)-x0)/cell-.5)), i1=Math.min(cols-1,Math.floor((Math.max(a.x,b.x,c.x)-x0)/cell-.5))
-    const j0=Math.max(0,Math.ceil((Math.min(a.y,b.y,c.y)-y0)/cell-.5)), j1=Math.min(rows-1,Math.floor((Math.max(a.y,b.y,c.y)-y0)/cell-.5))
+    const az=spots[3*p+2], bz=spots[3*q+2], cz=spots[3*r+2]
     for(let j=j0;j<=j1;j++){
       const y=y0+(j+.5)*cell
       for(let i=i0;i<=i1;i++){
         const x=x0+(i+.5)*cell
-        const u=((b.x-x)*(c.y-y)-(b.y-y)*(c.x-x))/area, v=((c.x-x)*(a.y-y)-(c.y-y)*(a.x-x))/area, w=1-u-v
+        const u=((bx-x)*(cy-y)-(by-y)*(cx-x))/area, v=((cx-x)*(ay-y)-(cy-y)*(ax-x))/area, w=1-u-v
         if(u<-1e-6 || v<-1e-6 || w<-1e-6)continue
-        const z=u*a.z+v*b.z+w*c.z, k=j*cols+i
+        const z=u*az+v*bz+w*cz, k=j*cols+i
         if(rearSees && z>rear.depth[k]){rear.depth[k]=z;rear.kind[k]=kind}
         if(frontSees && z<front.depth[k]){front.depth[k]=z;front.kind[k]=kind}
       }
@@ -214,16 +224,20 @@ export function stickerMap(root:T.Object3D):StickerMap {
     const length=index ? index.count : position.count
     const materials=Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     const groups=Array.isArray(mesh.material) && geometry.groups.length ? geometry.groups : [{start:0,count:length,materialIndex:0}]
+    let placed=false
     for(const group of groups){
       const material=materials[group.materialIndex ?? 0]
       const kind=material && surfaceOf(mesh,material,root)
       if(kind===undefined)continue
-      const end=Math.min(length,group.start+group.count)
+      if(!placed){
+        placed=true
+        if(spots.length<3*position.count)spots=new Float64Array(3*position.count)
+        for(let i=0;i<position.count;i++)corner.fromBufferAttribute(position,i).applyMatrix4(local).toArray(spots,3*i)
+      }
+      const end=Math.min(length,group.start+group.count), order=index?.array
       for(let i=group.start;i+2<end;i+=3){
-        a.fromBufferAttribute(position,index ? index.getX(i) : i).applyMatrix4(local)
-        b.fromBufferAttribute(position,index ? index.getX(i+1) : i+1).applyMatrix4(local)
-        c.fromBufferAttribute(position,index ? index.getX(i+2) : i+2).applyMatrix4(local)
-        triangle(kind,material.side,flip)
+        if(order)triangle(kind,material.side,flip,order[i],order[i+1],order[i+2])
+        else triangle(kind,material.side,flip,i,i+1,i+2)
       }
     }
   })
@@ -299,12 +313,13 @@ export class GatlingShow implements ItemShow {
   private readonly aim = new T.Vector3()
   private readonly size = new T.Vector3()
   private readonly tint = new T.Color()
+  private readonly white = new T.Color(0xffffff)
   private readonly z = new T.Vector3(0,0,1)
   private readonly meshes:T.InstancedMesh[] = []
 
   attach(layer:ShowLayer) {
     const ball=build('snowball')
-    this.balls=new T.InstancedMesh(ball.parts[0].geometry,enamel,ballPool)
+    this.balls=new T.InstancedMesh(ball.parts[0].geometry,skin(),ballPool)
     this.balls.name='Gatling balls, tracers and stars'
     this.splats=new T.InstancedMesh(splatGeometry(),enamel,stickerCap.all)
     this.splats.name='Gatling splat stickers'
@@ -445,9 +460,12 @@ export class GatlingShow implements ItemShow {
     this.aim.set(0,0,back ? 1 : -1).applyQuaternion(view.root.quaternion).normalize()
     if(firing){
       view.model?.animate(view.time,1)
-      if(!view.hidden)this.star(elapsed,view.motion,stream.heat)
     }
     const colour=s.winter ? snowColour : splatColours[stream.owner%splatColours.length]
+    if(firing && !view.hidden){
+      if(view.layer.smoke && view.motion)this.mist(view.layer.smoke,elapsed,stream.heat,colour)
+      else this.star(elapsed,view.motion,stream.heat)
+    }
     const clear=view.hidden ? bumperClear : 0
     const fired=Math.min(ticks,Math.floor(elapsed/gatlingTime.tick+1e-6)+1)
     for(let k=0;k<fired;k++){
@@ -515,6 +533,20 @@ export class GatlingShow implements ItemShow {
     this.size.set(thick/(2*ballRadius),thick/(2*ballRadius),tracerLength*amp(heat)/(2*ballRadius))
     this.at.addScaledVector(this.aim,-tracerLength*.5)
     this.instance(this.balls,this.matrix.compose(this.at,this.turn,this.size),heat ? heatColors[heat] : 0xffffff)
+  }
+
+  // Every shot leaves a small cloud of what it threw; it hangs and thins as the car runs into it.
+  private mist(smoke:SmokeBalls, elapsed:number, heat:number, colour:number) {
+    const beat=elapsed/gatlingTime.tick
+    this.tint.setHex(colour).lerp(this.white,.35)
+    const tint=this.tint.getHex()
+    for(let i=0;i<3;i++){
+      const shot=Math.floor(beat)-i, u=(beat-shot)/3
+      if(shot<0)continue
+      const spread=.10+.16*u, a=shot*2.4
+      this.at.copy(this.muzzle).addScaledVector(this.aim,.12+.55*Math.sqrt(u))
+      smoke.puff(this.at.x+spread*Math.cos(a)*.6,this.at.y+spread*Math.sin(a)*.6,this.at.z,(.16+.46*u)*amp(heat),shot*5,a,.62*(1-u)**1.5,tint)
+    }
   }
 
   // Twenty flashes a second over three frames; a steady glint with Motion off.

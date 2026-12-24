@@ -4,9 +4,11 @@ import { airstrip, airstripFrame } from '../src/airstrip'
 import { cars, makeTune } from '../src/cars'
 import { elevation } from '../src/elevation'
 import { parcels } from '../src/farm-parcels'
+import { extraRoom } from '../src/open-verges'
 import { Race } from '../src/race'
 import { followsRoad, isRacingTrack, racingTracks, tracks } from '../src/tracks'
 import type { Drive, Track } from '../src/types'
+import { clearRoad } from './clear-road'
 
 // Previous family layouts. Times are for the entire three-lap Rookie race
 // below, excluding the countdown. Compare each course with its own result.
@@ -157,13 +159,15 @@ for (const track of racingTracks) {
   })
 
   test(track.name + ' adds 30–90 seconds over three assisted Rookie laps in a stock CX-30', () => {
-    const race = new Race(track, cars[0], makeTune(cars[0]), false, 'rookie', 0, true)
+    const race = clearRoad(new Race(track, cars[0], makeTune(cars[0]), false, 'rookie', 0, true))
     assert.equal(race.racers.length, 12)
     const baseline = priorCircuits[track.id].seconds
     const limit = (race.countdown + baseline + 90) * 120
     for (let tick = 0; tick < limit && race.player.finished === null; tick++) {
       race.step(1 / 120, gas)
-      assert.ok(Math.abs(race.player.lateral) < race.player.limit)
+      // Without a wall beside him he may put two wheels on the grass, but the road holds a child who never steers.
+      const { lateral, limit: edge, distance } = race.player
+      assert.ok(Math.abs(lateral) < edge + (extraRoom(track, distance, lateral < 0 ? -1 : 1) > 0 ? 3 : 0))
     }
     assert.equal(race.lapTimes.length, 3)
     assert.ok(race.player.finished !== null)

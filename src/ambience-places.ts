@@ -27,51 +27,52 @@ export interface Mood { beds: Readonly<Partial<Record<BedId, number>>>; guests: 
 
 const guest = (who: Creature, db: number, every: readonly [number, number], from: readonly [number, number], up: readonly [number, number] = [0, 1], indoors?: true): Guest =>
   ({who, db, every, from, up, ...(indoors && {indoors})})
-const terns = guest('tern', 11, [8, 19], [18, 70], [6, 24]), eiders = guest('eider', 10, [11, 26], [22, 70])
-const ewes = guest('ewe', 12, [9, 24], [20, 90], [.8, .9]), lambs = guest('lamb', 10, [12, 34], [18, 80], [.5, .6])
-const plover = guest('plover', 9, [9, 24], [20, 75]), snipe = guest('snipe', 13, [12, 30], [25, 80], [28, 60])
+// One far sheep now and then, and nothing else calls. The bell of the lead sheep went
+// too: four strikes of 1240 Hz a second for a whole mission are one held note, and that
+// was the siren that stayed when all others were out.
+const ewe = guest('ewe', 8, [24, 60], [30, 90], [.8, .9])
 
 export const moods: Readonly<Record<Place, Readonly<Record<Hour, Mood>>>> = {
   shore: {
-    day: {beds: {surf: 0, grass: -15}, guests: [terns, eiders]},
-    sunset: {beds: {swell: -1}, guests: [guest('oystercatcher', 10, [14, 34], [25, 80])]},
+    day: {beds: {surf: 0, grass: -15}, guests: []},
+    sunset: {beds: {swell: -1}, guests: []},
     aurora: {beds: {surf: 1}, guests: []},
     rain: {beds: {surf: 0, snow: -9}, guests: []},
-    winter: {beds: {swell: -2, ice: -5}, guests: [guest('eider', 7, [18, 40], [30, 80])]},
+    winter: {beds: {swell: -2, ice: -5}, guests: []},
   },
   river: {
-    day: {beds: {stream: 0, grass: -9}, guests: [plover]},
-    sunset: {beds: {stream: -1}, guests: [snipe]},
+    day: {beds: {stream: 0, grass: -9}, guests: []},
+    sunset: {beds: {stream: -1}, guests: []},
     aurora: {beds: {trickle: 0}, guests: []},
     rain: {beds: {stream: 4}, guests: []},
     winter: {beds: {trickle: -3}, guests: []},
   },
   farm: {
-    day: {beds: {grass: 0, tractor: -11}, guests: [ewes, lambs, guest('plover', 4, [16, 40], [50, 110])]},
-    sunset: {beds: {grass: -3, wind: -13}, guests: [guest('ewe', 9, [16, 38], [25, 90], [.5, .6]), guest('door', 8, [30, 70], [30, 80]), guest('snipe', 8, [22, 50], [50, 120], [30, 60])]},
-    aurora: {beds: {wires: -3, wind: -9}, guests: [guest('ewe', 6, [28, 60], [35, 90])]},
+    day: {beds: {grass: 0, tractor: -11}, guests: [ewe]},
+    sunset: {beds: {grass: -3, wind: -13}, guests: [ewe]},
+    aurora: {beds: {wind: -9}, guests: [ewe]},
     rain: {beds: {gutters: 0, grass: -7}, guests: []},
-    winter: {beds: {wind: 0, snow: -11}, guests: [guest('ewe', 8, [14, 34], [15, 60], [1, 1.5], true)]},
+    winter: {beds: {wind: 0, snow: -11}, guests: [guest('ewe', 8, [24, 60], [15, 60], [1, 1.5], true)]},
   },
   heath: {
-    day: {beds: {wind: 0, grass: -10}, guests: [guest('raven', 12, [14, 36], [40, 110], [10, 40])]},
-    sunset: {beds: {wind: -6}, guests: [guest('snipe', 11, [16, 40], [40, 110], [30, 70]), guest('plover', 6, [16, 40], [40, 100])]},
-    aurora: {beds: {wires: -9, wind: -15}, guests: []},
+    day: {beds: {wind: 0, grass: -10}, guests: []},
+    sunset: {beds: {wind: -6}, guests: []},
+    aurora: {beds: {wind: -15}, guests: []},
     rain: {beds: {wind: 0, snow: -8}, guests: []},
-    winter: {beds: {snow: -2, wind: -3}, guests: [guest('ptarmigan', 10, [16, 38], [18, 60])]},
+    winter: {beds: {snow: -2, wind: -3}, guests: []},
   },
   strip: {
-    day: {beds: {mast: -1, grass: -5}, guests: [plover]},
-    sunset: {beds: {mast: -4, grass: -11}, guests: [snipe]},
-    aurora: {beds: {wires: -2}, guests: []},
+    day: {beds: {mast: -1, grass: -5}, guests: []},
+    sunset: {beds: {mast: -4, grass: -11}, guests: []},
+    aurora: {beds: {wind: -11}, guests: []},
     rain: {beds: {gutters: -4, mast: -8}, guests: []},
     winter: {beds: {snow: 0, mast: -9}, guests: []},
   },
   town: {
-    day: {beds: {flags: 0, radio: -3}, guests: [guest('tern', 7, [14, 34], [40, 90], [16, 34])]},
-    sunset: {beds: {bulbs: -5, radio: -6, flags: -11}, guests: []},
+    day: {beds: {flags: 0}, guests: []},
+    sunset: {beds: {bulbs: -5, flags: -11}, guests: []},
     aurora: {beds: {neon: -3, flags: -14}, guests: []},
-    rain: {beds: {gutters: 0, radio: -9}, guests: []},
+    rain: {beds: {gutters: 0}, guests: []},
     winter: {beds: {wind: -5, bulbs: -11, snow: -14}, guests: []},
   },
 }

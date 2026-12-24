@@ -23,7 +23,7 @@ function rig() {
   race.countdown=0
   race.player.distance=300
   race.player.speed=30
-  const vehicles=race.racers.map(()=>({root:new Group(),update(){},lamps:{frame:new Group(),front:[0,.8,-1],emission:new Vector3()}}))
+  const vehicles=race.racers.map(()=>({root:new Group(),update(){},lamps:{frame:new Group(),front:[0,.8,-1],rear:[0,.8,1],halfWidth:.9,emission:new Vector3()}}))
   const idle={update(){}}
   const causes:unknown[]=[], bursts:Impact[]=[]
   const spray={update(...args:unknown[]){causes.push(args[5])},burst(e:Readonly<Impact>){bursts.push({...e})}}

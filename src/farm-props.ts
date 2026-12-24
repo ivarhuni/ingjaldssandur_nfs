@@ -1,9 +1,18 @@
 import type { Frame } from './farm-kit'
+import { insects } from './farm-insects'
+import { lampShare } from './farm-surface'
+import { yardLight } from './farm-stand'
+import { stand } from './farm-things'
+import { icelandicFlag } from './farm-flag'
+
+/** Things that belong to no yard are gathered with their neighbours. */
+const nearby = (p: Frame) => `${Math.round(p.origin.x / 80)} ${Math.round(p.origin.z / 80)}`
 
 const pale = 0xc3c4af, timber = 0x766552, wire = 0x565555, iron = 0xb7c5c7
 const signs = [-1, 1]
 
 export function powerPole(p: Frame) {
+  if (stand('poles ' + nearby(p), { p, id: 'pole' })) return
   p.shape('drum', timber, 0, 3.81, 0, .18, 8.36, .18)
   p.box(0x696352, 0, 7.47, 0, 2.34, .14, .13)
   for (const s of signs) {
@@ -54,6 +63,14 @@ export function remains(p: Frame, w: number, d: number, height: number) {
 }
 
 export function yardLamp(p: Frame, flatPool = true) {
+  if (stand('lamp ' + nearby(p), { p, id: 'yardlamp' })) {
+    const { light, winter } = p.kit, glow = lampShare(light)
+    p.shade(1.3, 1.3, .5, 'oval')
+    if (flatPool) p.at(1.4, 0, 0).pool(12, 12, .39)
+    if (glow) yardLight(p.at(1.4, 5.75, 0), 16 * glow)
+    if (glow && !winter && light !== 'rain') insects(p.at(1.4, 5.8, 0), glow)
+    return
+  }
   p.shade(1.5, 1.4)
   p.shape('drum', iron, 0, 2.65, 0, .128, 5.9, .128)
   p.shape('drum', wire, 0, .32, 0, .205, .88, .205)
@@ -68,6 +85,11 @@ export function yardLamp(p: Frame, flatPool = true) {
 }
 
 export function flagpole(p: Frame) {
+  if (stand('flagpole ' + nearby(p), { p, id: 'flagpole' })) {
+    p.shade(1.1, 1.1, .5, 'oval')
+    icelandicFlag(p.at(.05, 7.62, 0))
+    return
+  }
   p.shape('drum', 0xf4f5eb, 0, 3.72, 0, .102, 8.17, .102)
   p.shape('rock', 0xdab671, 0, 7.86, 0, .17, .17, .17)
   p.box(pale, .099, 3.92, 0, .022, 7.41, .022)

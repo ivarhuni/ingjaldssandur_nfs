@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { plots } from './hay-plots'
+import { rowsGLSL } from './hay-rows'
 
 // Two metres per texel. Shearing the atlas along the valley keeps it
 // narrow even though the upper plots lie well east of the lower ones.
@@ -84,6 +85,16 @@ export function prepareHay(budgetMs:number) {
   return false
 }
 
+/** Metres inside the edge of the nearest hay plot (-5 far from any), x and z from the valley's own origin. */
+export function hayAt(x:number, z:number) {
+  prepareHay(Infinity)
+  const px=x+676.46, pz=z+1917.8
+  const col=Math.floor((px-shear*pz-west)/2), row=Math.floor((pz-north)/2)
+  if(col<0 || row<0 || col>=width || row>=height)return -5
+  const value=pixels![4*(row*width+col)]
+  return value ? value/10-5 : -5
+}
+
 export function hayTexture() {
   // Each scene owns its sampler. Only the immutable field print is shared.
   prepareHay(Infinity)
@@ -101,6 +112,7 @@ export function hayTexture() {
 // on the stems without sliding the rows or the ground beneath them.
 export const hayGLSL=/* glsl */`
   uniform sampler2D hay;
+  ${rowsGLSL}
   vec3 hayfields(vec3 original, vec2 base, float area, float gust, float range,
                  vec4 broad, vec4 mottle, vec4 turf, float gritLight) {
     vec2 p = base + vec2(676.46,1917.8);
@@ -222,6 +234,13 @@ export const hayGLSL=/* glsl */`
       vista = .48 + .52*vista;
     #endif
     crop *= 1. + vista * (age-.44) * vec3(.86,.5,-.21);
+    #if defined(HIGH_PASTURE) && !defined(WINTER)
+      // Where the hay lies in rows the meadow piles it up (meadow.ts). From afar and from the air it is this.
+      if (edge > 5. && footprint < 5.) {
+        float lying = hayRow(p,textureLod(hay,uv,0.).ga,edge,broad,mottle) * (1. - smoothstep(1.4,5.,footprint));
+        crop = mix(crop,vec3(2.25,1.62,2.0) * (.86 + .5*(turf.r-.5)),.85*lying);
+      }
+    #endif
     float headland = smoothstep(-3.4,.1,margin) * (1. - smoothstep(.2,4.4,margin));
     float amount = area * (1. - smoothstep(1240.,2700.,range));
     return original * (1.+amount*(strength*interior*(crop-1.) + (.32+.42*strength)*rim*(fringe-1.)

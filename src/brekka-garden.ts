@@ -1,4 +1,5 @@
 import type { Frame } from './farm-kit'
+import { wired } from './farm-netting'
 
 // In Brekka's frame the valley road is +Z and the parking apron is +X.
 // The family remembers dark posts and green wire. The depth of cut grass,
@@ -11,6 +12,24 @@ export const gardenEast = 7
 export const wireEast = 7.25
 export const grassEast = 8.2
 export const gardenDoor = -1.5
+
+/** Netting on dark round posts, open at the wicket and towards the sea. */
+function netted(home: Frame) {
+  const left = -4.35, sea = -6.8, hinge = gardenDoor + .69, latch = gardenDoor - .69
+  const lines = [
+    [...Array.from({ length: 6 }, (_, i) => [left + (wireEast - left) * i / 5, gardenEnd]), ...Array.from({ length: 4 }, (_, i) => [wireEast, gardenEnd + (hinge - gardenEnd) * (i + 1) / 4])],
+    Array.from({ length: 3 }, (_, i) => [wireEast, latch + (sea - latch) * i / 2]),
+  ]
+  for (const line of lines) {
+    let last: Frame | null = null
+    for (const [x, z] of line) {
+      const p = home.ground(x, z)
+      if (!wired(p, last, false, 'garden')) return false
+      last = p
+    }
+  }
+  return true
+}
 
 export function brekkaGarden(home: Frame) {
   const timber = [0x423e33,0x35352c,0x454235,0x3a3a30], wire = 0x46694a
@@ -37,10 +56,12 @@ export function brekkaGarden(home: Frame) {
   // Open on the sea and Ástún sides. The wire turns at Brekkufjall.
   const left = -4.35, sea = -6.8
   const hinge = gardenDoor + .69, latch = gardenDoor - .69
-  for (let i=0;i<=5;i++) upright(left+(wireEast-left)*i/5,gardenEnd,i===5)
-  for (let i=1;i<=4;i++) upright(wireEast,gardenEnd+(hinge-gardenEnd)*i/4,i===4)
-  last = undefined
-  for (let i=0;i<=2;i++) upright(wireEast,latch+(sea-latch)*i/2,i===0)
+  if (!netted(home)) {
+    for (let i=0;i<=5;i++) upright(left+(wireEast-left)*i/5,gardenEnd,i===5)
+    for (let i=1;i<=4;i++) upright(wireEast,gardenEnd+(hinge-gardenEnd)*i/4,i===4)
+    last = undefined
+    for (let i=0;i<=2;i++) upright(wireEast,latch+(sea-latch)*i/2,i===0)
+  }
 
   // Slim, dull galvanised frame swung out from the left jamb, opposite
   // the blue-grey door. The path stays open from the steps to the cars.

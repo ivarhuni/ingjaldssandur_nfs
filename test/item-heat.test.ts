@@ -56,7 +56,7 @@ test('each flame adds a fifth, three at most, and only style lights one',()=>{
   assert.equal(heatFor({sliding:true,releaseTier:2}),2)
   assert.equal(heatFor({sliding:true,airborne:true,sog:true,caught:true}),heatCap)
   assert.equal(heatColors.length,heatCap+1)
-  assert.deepEqual(weaponKinds.filter(kind=>!heatKinds.includes(kind)),['shield','turbo','ride'])
+  assert.deepEqual(weaponKinds.filter(kind=>!heatKinds.includes(kind)),['shield','turbo','ride','jumper','umbrella','balloon','elf','geyser'])
   for(const kind of weaponKinds)assert.ok(blastRadius(kind,amp(3)*3)<=maxBlastRadius)
 })
 
@@ -329,7 +329,7 @@ test('a hot shot wears a glow and fire, a plain one nothing, and the lens stays 
   const fx=new HeatFx(), at=new Vector3(0,1,0), level=new Quaternion()
   const shot=(heat?:1|2|3):ItemShot=>({kind:'bazooka.rocket',owner:0,target:-1,distance:0,lateral:0,speed:120,sideSpeed:0,life:2,id:4,...heat ? {heat} : {}})
   const draw=(heat:1|2|3|undefined,eye=far)=>{
-    fx.begin([],()=>0,i=>i,1,eye)
+    fx.begin([],()=>0,1,eye)
     fx.shot(shot(heat),at,level)
     fx.end(false)
     const fire=fx.root.getObjectByName('Hot shot fire and tyre smoke')!
@@ -345,49 +345,22 @@ test('a hot shot wears a glow and fire, a plain one nothing, and the lens stays 
   assert.ok(count(fx,'Hot shot glow')<=heatCaps.glow)
 })
 
-test('the launch whips smoke into the muzzle, kicks the mount out and back, and shouts once a second',()=>{
-  const fx=new HeatFx(), car=new Group(), blasts=kit(), fit={height:1.4,z:0,halfSpan:.6,tail:[0,.6,2] as [number,number,number]}
+test('the launch whips smoke into the muzzle, and kicks the mount out and back',()=>{
+  const fx=new HeatFx(), car=new Group(), fit={height:1.4,z:0,halfSpan:.6,tail:[0,.6,2] as [number,number,number]}
   const frame=(time:number,events:ItemEvent[],steer=1)=>{
-    fx.begin(events,()=>steer,i=>i,time,far)
-    fx.car(0,car,fit,blasts,false)
+    fx.begin(events,()=>steer,time,far)
+    fx.car(0,car,fit,false)
     fx.end(false)
-    blasts.update(time,undefined,true)
-    return {smoke:count(fx,'Hot shot fire and tyre smoke'),kick:fx.recoil(0),words:blasts.drawn.word}
+    return {smoke:count(fx,'Hot shot fire and tyre smoke'),kick:fx.recoil(0)}
   }
-  assert.deepEqual(frame(4,[use(1,0,.05)]),{smoke:0,kick:-0+0,words:0})
+  assert.deepEqual(frame(4,[use(1,0,.05)]),{smoke:0,kick:-0+0})
   const first=frame(5,[use(2,0,.1,1)])
   assert.ok(first.smoke>6 && first.smoke<=24)
-  assert.equal(first.words,1)
   assert.ok(first.kick<0 && first.kick>=-recoilReach*amp(1),String(first.kick))
   assert.ok(frame(5.02,[use(2,0,.12,1)],-1).kick>0,'out against the slide, whichever way it goes')
-  // The second rocket of the burst draws its smoke but no second word.
-  const second=frame(5.3,[use(2,0,.4,1),use(3,0,.1,1)])
-  assert.ok(second.smoke>6)
-  assert.equal(second.words,1)
-  const quiet=frame(5.8,[use(2,0,.9,1),use(3,0,.6,1)])
-  assert.deepEqual([quiet.smoke,quiet.kick,quiet.words],[0,0,0])
-  assert.equal(frame(6.1,[use(4,0,.1,1)]).words,1,'a second later it may shout again')
-  assert.ok(heatTime.launch<heatTime.word)
-  // A restart forgets the last word.
-  fx.reset()
-  blasts.reset()
-  assert.equal(frame(.5,[use(1,0,.1,1)]).words,1)
-})
-
-test('both halves of the screen shout for the same launch',()=>{
-  const fx=new HeatFx(), car=new Group(), fit={height:1.4,z:0,halfSpan:.6,tail:[0,.6,2] as [number,number,number]}
-  const words=(events:ItemEvent[],racer:number,seatOf:(i:number)=>number)=>{
-    const blasts=kit()
-    fx.begin(events,()=>1,seatOf,5,far)
-    fx.car(racer,car,fit,blasts,false)
-    fx.end(false)
-    blasts.update(5,undefined,true)
-    return blasts.drawn.word
-  }
-  // The second view holds its own driver at zero.
-  assert.equal(words([use(7,0,.1,1)],0,i=>i),1)
-  assert.equal(words([use(7,1,.1,1)],1,i=>1-i),1)
-  assert.equal(words([use(8,0,.05,1)],0,i=>i),0)
+  // The second rocket of the burst draws its own smoke.
+  assert.ok(frame(5.3,[use(2,0,.4,1),use(3,0,.1,1)]).smoke>6)
+  assert.deepEqual(frame(5.8,[use(2,0,.9,1),use(3,0,.6,1)]),{smoke:0,kick:0})
 })
 
 test('a hot launch shakes its own seat harder',()=>{

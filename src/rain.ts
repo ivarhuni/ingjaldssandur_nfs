@@ -154,7 +154,7 @@ export function makeRain() {
   root.add(mesh)
 
   function update(camera: T.PerspectiveCamera, vehicles: Vehicle[], seconds: number,
-                  speed: number, motion: boolean, performance: boolean, origin?:T.Vector3) {
+                  speed: number, motion: boolean, performance: boolean, origin?:T.Vector3, share = 1) {
     // A chase camera travels sideways in a bend. Measure that motion between
     // samples. Reuse it for a freeze and fall back to the current car heading
     // across camera cuts, replay seeks and grid resets.
@@ -176,7 +176,8 @@ export function makeRain() {
     uniforms.seconds.value = seconds
     uniforms.motion.value = +motion
     uniforms.dropWidth.value = motion ? detail.width : 1
-    geometry.instanceCount = (motion ? drops : 1280) / (performance ? 2 : 1)
+    // A shower that comes begins with a few drops.
+    geometry.instanceCount = Math.floor((motion ? drops : 1280) / (performance ? 2 : 1) * share)
     for (let i = 0; i < slots; ++i) {
       const car = vehicles[i]
       if (!car || (i > 0 && !car.root.visible)) {

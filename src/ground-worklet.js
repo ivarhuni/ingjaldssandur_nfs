@@ -32,29 +32,6 @@ class Band {
     return y
   }
 }
-
-// A narrow band that can slide, with the same height wherever it stands and no
-// lag at its centre, so it can be fed its own output.
-class Tone {
-  constructor(rate, hz, bw, gain) {
-    this.w = tau * hz / rate
-    this.r = Math.exp(-Math.PI * bw / rate)
-    this.c = -this.r * this.r
-    this.b = gain * (1 - this.r * this.r) / 2
-    this.x = this.y = this.u = this.v = 0
-    this.tune(1)
-  }
-  tune(ratio) { this.a = 2 * this.r * Math.cos(Math.min(2.8, this.w * ratio)) }
-  tick(u) {
-    const y = this.b * (u - this.v) + this.a * this.x + this.c * this.y
-    this.v = this.u
-    this.u = u
-    this.y = this.x
-    this.x = y
-    return y
-  }
-}
-
 // A resonance that can slide. bw is its width in Hz.
 class Mode {
   constructor(rate, hz, bw, gain) {
@@ -155,50 +132,6 @@ class Bubbles {
   }
 }
 
-// Rubber sliding on asphalt. Friction that grows with the tread's own movement
-// feeds three tread modes until it lets go: a tone that starts itself, chatters
-// and never repeats. Load stiffens the tread and lifts the pitch.
-class Squeal {
-  constructor(rate, axle, db, side) {
-    this.full = db
-    // No two tyres are worn alike.
-    const worn = 1 + .06 * axle + .011 * side
-    this.modes = [[690, 38, 1], [1385, 80, .9], [2110, 130, .75]].map(([hz, bw, g]) => new Tone(rate, hz * worn, bw, g))
-    this.k = 48000 / rate
-    this.low = smoothing(rate, 1 / (tau * 300))
-    this.v = this.wander = this.catch = this.grit = this.dull = this.floor = this.floor2 = this.level = 0
-    this.bite = this.gain = 0
-    this.fade = smoothing(rate, .02)
-  }
-  control(slip, load, dry) {
-    // Sounding from 1.2 m/s, all there by 3.4, sliding free after 9. The bite
-    // opens early and the level carries the rise, so it swells and never barks.
-    this.bite = bound((slip - 1.05) / .7) * bound(1.6 - slip / 15) * (.55 + .45 * dry) * (.8 + .2 * load)
-    this.gain = slip > 1.1 ? amp(this.full - 13 * bound((3.7 - slip) / 2.3)) * bound(1 - (slip - 9) / 14, .4) * Math.sqrt(load) * dry : 0
-    this.pitch = .9 + .1 * load + .05 * Math.min(1, slip / 6)
-    for (const m of this.modes) m.tune(this.pitch * (1 + 3.4 * this.wander))
-  }
-  tick(w) {
-    this.wander += .0016 * this.k * (w - this.wander)
-    this.catch += .012 * this.k * (w - this.catch)
-    this.level += this.fade * (this.gain - this.level)
-    if (this.level < 1e-5 && !this.bite) { this.v = 0; return 0 }
-    this.grit += .42 * (w - this.grit)
-    this.dull += .07 * this.k * (this.grit - this.dull)
-    // Rubber grips harder one way than the other, which is where the octave comes
-    // from. How hard it grips flutters, so the tone breaks and catches again.
-    const grip = this.bite * Math.max(0, 1 + 9 * this.catch), v = this.v
-    const feed = Math.tanh(grip * (2.3 * v + 1.1 * v * v)) + (this.grit - this.dull) * .35
-    const low = this.modes[0].tick(feed), high = this.modes[1].tick(feed) + this.modes[2].tick(feed)
-    this.v = low + .7 * high
-    const y = .45 * low + 1.1 * high + (this.grit - this.dull) * .07
-    // Rubber has no bass: take away what the limit cycle leaks under 300 Hz.
-    this.floor += this.low * (y - this.floor)
-    this.floor2 += this.low * (y - this.floor - this.floor2)
-    return (y - this.floor - this.floor2) * this.level
-  }
-}
-
 // One surface under one side of the car.
 class Bed {
   constructor(rate, row, random, side) {
@@ -213,10 +146,7 @@ class Bed {
     this.spray = row.spray ? band(row.spray) : undefined
     this.grains = (row.grains || []).map(g => ({...g, level: amp(g.db), due: -Math.log(1 - .5 * (1 + random())), hits: 0, strength: 0}))
     this.planks = row.planks ? {...row.planks, level: amp(row.planks.db), phase: [.2, .7]} : undefined
-    this.tread = row.tread ? {...row.tread, level: amp(row.tread.db), phase: 0, g: 0} : undefined
-    this.squeal = row.squeal ? [0, 1].map(axle => new Squeal(rate, axle, row.squeal.db, side)) : undefined
-    this.sing = row.sing ? {level: amp(row.sing.db), g: 0, to: 0, drift: 0,
-      modes: [new Tone(rate, 2250 * (1 + .004 * side), 14, 1), new Tone(rate, 2250 * 1.51, 34, .3)]} : undefined
+    this.waves = row.waves ? {...row.waves, level: amp(row.waves.db), phase: [.1, .61], force: [1, 1], long: [1, 1], left: 0, patch: .4, goal: .6, step: 0, g: 0, to: 0} : undefined
     this.dark = row.dark ? [new Band(rate, row.dark, .62, 1), new Band(rate, row.dark, 1.1, 1)] : undefined
     this.ease = smoothing(rate, .014)
     this.rough = 1
@@ -228,7 +158,8 @@ class Bed {
   }
 
   // pace: m/s. front, rear: slip in m/s. load: 1 is an even share of the car.
-  control(pace, front, rear, load, wet, steer, seconds) {
+  // ripple: how deep the washboard is here, or under 0 when nobody knows.
+  control(pace, front, rear, load, wet, seconds, ripple) {
     const {row, random} = this
     const roll = pace > .04 ? (pace / 30) ** ((pace > 30 ? row.slope * .72 : row.slope) / 20) : 0
     const push = Math.sqrt(load), slip = Math.sqrt(front * front + rear * rear)
@@ -239,7 +170,6 @@ class Bed {
     this.rough = Math.max(.25, 1 + row.rough * (1.5 * this.slow + .5 * this.fast))
     for (const b of this.roll) b.to = b.level * roll * push * this.rough
     if (this.spray) this.spray.to = this.spray.level * wet * Math.min(1.4, pace / 30) ** 2 * push
-    if (this.tread) this.tread.to = this.tread.level * roll * push
     if (row.slide) {
       const {full, shake, depth, surge = 0} = row.slide
       const on = rise((slip - .5) / (full - .5)) * (.82 + .18 * Math.min(2, slip / full))
@@ -259,17 +189,15 @@ class Bed {
       this.planks.step = pace / this.planks.pitch / this.rate
       this.planks.strength = this.planks.level * push * Math.min(1.3, (pace / 20) ** .55)
     }
-    if (this.squeal) {
-      const dry = 1 - .72 * wet
-      this.squeal[0].control(front, load, dry)
-      this.squeal[1].control(rear, load, dry)
-    }
-    if (this.sing) {
-      const s = this.sing
-      s.to = s.level * rise((slip - .8) / 4) * push
-      s.drift += .02 * (random() - s.drift)
-      const pitch = .93 + .13 * Math.min(1, Math.abs(steer)) + .012 * Math.min(8, slip) + .05 * s.drift
-      for (const m of s.modes) m.tune(pitch)
+    if (this.waves) {
+      // Traffic presses a loose road into even waves, a stretch here and there.
+      // The wheels drum over them: the shake a gravel road puts in your chest.
+      const v = this.waves, moved = pace * seconds
+      if (ripple >= 0) v.goal = ripple
+      else if ((v.left -= moved) <= 0) { v.left = 9 + 11 * (1 + random()); v.goal = bound(.5 + .75 * random()) }
+      v.patch += bound(moved / 5) * (v.goal - v.patch)
+      v.step = pace / v.pitch / this.rate
+      v.to = v.level * v.patch * push * bound((pace - 4) / 12) * Math.min(1.25, Math.sqrt(pace / 25))
     }
   }
 
@@ -301,28 +229,25 @@ class Bed {
       if (g.due <= 0) g.due = 1
       this.strike(g)
     }
-    const t = this.tread
-    if (t) {
-      t.g += ease * (t.to - t.g)
-      t.phase += this.treadStep
-      if (t.phase >= 1) t.phase -= 1
-      y += Math.sin(tau * t.phase) * t.g * (.7 + .5 * this.fast)
-    }
     const p = this.planks
     if (p && p.step) for (let axle = 0; axle < 2; axle++) if ((p.phase[axle] += p.step) >= 1) {
       // No two boards are cut alike, and none lies at exactly the same gap.
       const r = this.random()
       p.phase[axle] = .22 * r
       const r2 = this.random(), hard = p.strength * (.7 + .5 * r2 * r2)
-      this.chips.strike(310 * (1 + .16 * r), 1.68 + .2 * r2, 17, hard)
-      this.chips.strike(140 * (1 + .14 * r2), 2.02, 22, hard)
-      this.chips.strike(1650 * (1 + .3 * r), 1.6, 4, hard * .3)
+      const {hz, ms} = p
+      this.chips.strike(hz[0] * (1 + .16 * r), 1.68 + .2 * r2, ms[0], hard)
+      this.chips.strike(hz[1] * (1 + .14 * r2), 2.02, ms[1], hard)
+      this.chips.strike(hz[2] * (1 + .3 * r), 1.6, ms[2], hard * .3)
     }
-    if (this.squeal) y += this.squeal[0].tick(this.random()) + this.squeal[1].tick(this.random())
-    const s = this.sing
-    if (s) {
-      s.g += ease * .3 * (s.to - s.g)
-      if (s.g > 1e-6) y += (s.modes[0].tick(w) + s.modes[1].tick(w)) * s.g
+    const v = this.waves
+    if (v && (v.g += ease * (v.to - v.g)) > 1e-5) for (let axle = 0; axle < 2; axle++) {
+      if ((v.phase[axle] += v.step * v.long[axle]) >= 1) {
+        // No two waves are alike, or a steady speed would play a note.
+        v.phase[axle] -= 1; v.force[axle] = .55 + .9 * this.random(); v.long[axle] = .74 + .52 * this.random()
+      }
+      const x = v.phase[axle] / .42
+      y += ((x < 1 ? (4 * x * (1 - x)) ** 2 : 0) - .224) * v.force[axle] * v.g
     }
     if (this.chips.used) y += this.chips.tick()
     if (this.bubbles.used) y += this.bubbles.tick()
@@ -433,7 +358,7 @@ export class Ground {
     this.wind = new Wind(rate, wind, open, this.random)
     this.scrape = new Scrape(rate, scrape, this.random)
     this.clock = 0
-    this.speed = this.front = this.rear = this.steer = 0
+    this.speed = this.front = this.rear = this.steer = this.angle = 0
     this.load = .5
     this.touch = 1
     this.contact = 1
@@ -452,6 +377,7 @@ export class Ground {
     this.rear += glide * (Math.abs(c.rear) - this.rear)
     this.load += glide * (bound(c.load) - this.load)
     this.steer += glide * (c.steer - this.steer)
+    this.angle += glide * (Math.abs(c.angle ?? 0) - this.angle)
     this.contact = bound(c.contact)
     const wet = bound(c.wet)
     // Weights change only here. Include both sides and every fading surface,
@@ -475,8 +401,7 @@ export class Ground {
         if (i < this.first) this.first = i
         if (i >= this.end) this.end = i + 1
         const bed = s.beds[i] ??= new Bed(this.rate, this.rows[i], this.random, s.side)
-        if (bed.tread) bed.treadStep = Math.min(.45, this.speed / bed.tread.pitch / this.rate)
-        bed.control(this.speed, this.front, this.rear, load, wet, this.steer, step)
+        bed.control(this.speed, this.front, this.rear, load, wet, step, c.ripple ?? -1)
       }
     }
     this.wind.control(this.speed, bound(c.shelter), bound(c.gust, -1, 1), bound(c.lean, -1, 1), step)
@@ -506,7 +431,7 @@ export class Ground {
 if (typeof AudioWorkletProcessor !== 'undefined') {
   const inputs = [['speed', 0, 0, 200], ['front', 0, -100, 100], ['rear', 0, -100, 100], ['load', .5, 0, 1], ['left', 0, 0, 32],
     ['right', 0, 0, 32], ['wet', 0, 0, 1], ['shelter', 0, 0, 1], ['gust', 0, -1, 1], ['lean', 0, -1, 1], ['contact', 1, 0, 1],
-    ['steer', 0, -1, 1], ['scrape', 0, 0, 1], ['side', 0, -1, 1], ['rub', 0, 0, 8], ['on', 1, -1, 1]]
+    ['steer', 0, -1, 1], ['scrape', 0, 0, 1], ['side', 0, -1, 1], ['rub', 0, 0, 8], ['ripple', -1, -1, 1], ['angle', 0, 0, 2], ['on', 1, -1, 1]]
   class GroundProcessor extends AudioWorkletProcessor {
     static get parameterDescriptors() {
       return inputs.map(([name, defaultValue, minValue, maxValue]) => ({name, defaultValue, minValue, maxValue, automationRate: 'k-rate'}))

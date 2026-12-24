@@ -28,6 +28,7 @@ const { output } = await build({
       import { setPlateSeed } from './plates'
       import { build, modelKinds, mountKinds, fit, panniers, createItemBatch } from './item-models'
       import { setGrade } from './grade'
+      import { sceneToneMapping } from './hdr'
       import { Multisample } from './multisample'
       import { tracks } from './tracks'
       import { makeSky, applySkyLighting } from './sky'
@@ -45,7 +46,7 @@ function studio() {
   activateGraphics({quality:'high'})
   const renderer=new T.WebGLRenderer({alpha:true,preserveDrawingBuffer:true})
   renderer.setSize(1280,720)
-  renderer.toneMapping=T.NeutralToneMapping
+  renderer.toneMapping=sceneToneMapping
   const resolve=new Multisample(renderer)
   const camera=new T.PerspectiveCamera(59,16/9,.04,6500)
   const scene=new T.Scene()

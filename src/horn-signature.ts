@@ -6,7 +6,7 @@ import { hornVoice } from './story-horn'
 // Kristján's bike: its ordinary Kvitta double beep would mean "Logi".
 export const blastGap=.12
 export interface Signature {horn:'car'|'bike'|'tractor',blasts:readonly number[],pitch?:number}
-function pattern(machine:string,...blasts:number[]):Signature {
+export function pattern(machine:string,...blasts:number[]):Signature {
   const voice=hornVoice(machine)
   const horn=voice==='bike'||voice==='tractor'?voice:'car'
   return {horn,blasts}

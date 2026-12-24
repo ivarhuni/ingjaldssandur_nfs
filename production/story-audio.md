@@ -1,19 +1,20 @@
 # Icelandic voices for Aron og afi
 
-Aron Máni and afi Jói have no spoken lines. Eleven supporting characters address them. The same Icelandic performances play with Icelandic or English captions. Directions work with either player driving, even when the players swap seats mid-chapter. Aron still gives the signal for the final race.
+Aron Máni and afi Jói have no spoken lines. Fourteen supporting characters address them. The same Icelandic performances play with Icelandic or English captions. Directions work with either player driving, even when the players swap seats mid-chapter. Aron still gives the signal for the final race.
 
 Each mission keeps its voice cues in its own JSON file in [src/story-voices](../src/story-voices/), and [index.ts](../src/story-voices/index.ts) merges them. Every entry lists the speaker, Icelandic words, decoded duration in seconds and MP3 file for one cue. [manifest.json](../src/story-voices/manifest.json) holds 94 of the 97 cues recorded before the split; Þyrlubjörgun's two greetings moved to `heli.json` when they were recorded again, and `host-roadworks-2` was retired. `heli.json`, `roadworks.json` and `bakery.json` hold the new cues for those missions. A cue ID may appear in only one file. The game refuses to load a duplicate, and the [manifest test](../test/story-voice-manifest.test.ts) fails on one.
 
 | Where | Clips | When they play |
 | --- | ---: | --- |
 | [Hringurinn okkar](story.md) | 58 | The opening, driving instructions and ending of each of the ten chapters. A new target within the same task leaves the voice alone. |
-| [Valley map](../src/story-atlas.ts) | 14 | Árelía announces each activity and place after focus rests on its marker for 280 ms. |
-| [Flights](../src/flight-routes.ts) | 43 | Gummi í Ástúni introduces Þyrlubjörgun, guides the flight over the radio and closes the rescue at Brekka, while Árelía calls over the radio for Kolla’s lamb and guides its rescue home. Bettý introduces Flugpóstur and speaks after the last mail delivery, and Mummi introduces Heyflug. |
-| [Vegavinna](../src/roadworks-voice.ts) | 50 | Gummi í Ástúni runs the road crew: he names each machine and its job, asks for the button, counts the boulder slams and praises the work. Mummi brings the six machines and starts the horn party. Árelía calls twice on the radio from Brekka. A cue director in the mission plays one line at a time. |
+| [Valley map](../src/story-atlas.ts) | 14 | Adda Langamma announces each activity and place after focus rests on its marker for 280 ms. |
+| [Flights](../src/flight-routes.ts) | 43 | Gummi í Ástúni introduces Þyrlubjörgun, guides the flight over the radio and closes the rescue at Brekka, while Adda Langamma calls over the radio for Kolla’s lamb and guides its rescue home. Bettý introduces Flugpóstur and speaks after the last mail delivery, and Mummi introduces Heyflug. |
+| [Vegavinna](../src/roadworks-voice.ts) | 50 | Gummi í Ástúni runs the road crew: he names each machine and its job, asks for the button, counts the boulder slams and praises the work. Mummi brings the six machines and starts the horn party. Adda Langamma calls twice on the radio from Brekka. A cue director in the mission plays one line at a time. |
 | [Brauðbakstur í Ástúni](../src/bakery-voice.ts) | 28 | After his greeting, Gummi í Ástúni speaks at every station of the kitchen, names each stamp, calls for the bell, greets Kolla and closes the feast. |
 | [Útvarp Sandur](../src/radio-items.ts) | 37 | Mummi Sigurvins hosts the valley radio on drives between missions and in Free Roam: three idents, a farm advert for each lit place, racing news, ghost news and weather. He opens a drive or speaks between two songs, never over a song's first ten seconds, and stops at once for any other voice. |
 | [Other adventures](../src/saga.ts) | 17 | Fourteen opening greetings for ten activities. A saved Kubb match uses the current opposing captain. Bettý also speaks when the bird album is complete, on the last drive to Sæból and when the Christmas star lights up. |
 | [Kappalistinn](../src/story-voices/kappalisti.json) | 26 | Rivals speak before and after their challenges on the ladder. |
+| [Rescue crew](../src/rescue-lines.ts) | 51 | Blær, Garpur and Talía talk on the way in, while they lift, in the air, when they set the car down and, in half a second, over the finishing races. One line (`rescue-race-2`) is a caption only. |
 | [Neonnóttin](../src/saga-beats.ts) | 141 | The seven story units supply the voices for the films, radio calls inside the missions and the return to Road 624. |
 
 ## Cast and source
@@ -24,7 +25,7 @@ For the other ten speakers, later lines use the same character’s first synthet
 
 | Character | First selected cue | Model instruction | Seed |
 | --- | --- | --- | ---: |
-| Árelía | sheep-outro-2 | female, elderly | 3853 |
+| Adda Langamma | sheep-outro-2 | female, elderly | 3853 |
 | Kristján | mow-outro-2 | male, elderly, low pitch | 3055 |
 | Guðni | rake-intro-2 | male, elderly | 6153 |
 | Una | bale-outro-2 | female, middle-aged | 1955 |
@@ -35,15 +36,43 @@ For the other ten speakers, later lines use the same character’s first synthet
 | Gummi í Ástúni | snowmobile-intro-2 | male, young adult | 5780 |
 | Gauja | snowmobile-outro-1 | female, young adult | 2820 |
 
-Vegavinna's 50 cues (18 December 2026) use audition takes of the same three characters as references: `gummi-6` for Gummi í Ástúni, `brodir-3` for Mummi and `arelia-3` for Árelía, with their transcripts. Each clip was mixed to between −18.3 and −17.1 LUFS integrated with a true peak at or below −2.8 dBTP, in line with the existing clips of each speaker, and stays within its length limit in the mission's text table. `host-roadworks-2` was retired; `host-roadworks-1` is unchanged.
+The rescue crew's voices were designed the same way on 23 December 2026, from a sentence of their own: Blær (captain, about 60) *male, elderly, low pitch*, Garpur (winch man, about 35) *male, young adult*, Talía (winch operator, about 30) *female, young adult*. Several designs were spoken, the one with the right pitch, liveliness and the cleanest words was kept, and Blær and Garpur were made 16% larger by resampling. The recipe is one entry per character in the lab's `cast.json`; no recording of a person was used.
+
+Vegavinna's 50 cues (18 December 2026) use audition takes of the same three characters as references: `gummi-6` for Gummi í Ástúni, `brodir-3` for Mummi and `arelia-3` for Adda Langamma, with their transcripts. Each clip was mixed to between −18.3 and −17.1 LUFS integrated with a true peak at or below −2.8 dBTP, in line with the existing clips of each speaker, and stays within its length limit in the mission's text table. `host-roadworks-2` was retired; `host-roadworks-1` is unchanged.
 
 Útvarp Sandur's 37 cues (21 December 2026) are all Mummi Sigurvins, from his audition take `sigurvins-4` (the reference behind `bonfire-intro-1`) with the same model, settings, speed (1.043) and mix. Up to four takes were made per item, and the closest transcript (whisper large, Icelandic fine-tune) under the item's length limit was kept: the worst chosen take differs from its text by 3.7% of the letters. Each clip measures between −18.0 and −17.1 LUFS integrated with a true peak at or below −2.8 dBTP. Nobody has listened to them yet. The files hold the clean voice; the game adds the radio band while they play.
 
 Voice design and synthesis used [OmniVoice by Han Zhu and collaborators](https://github.com/k2-fsa/OmniVoice#voice-design), version 0.2.1, with [model revision c5fdb5c](https://huggingface.co/k2-fsa/OmniVoice/tree/c5fdb5ccb189668d56333f77ba2629f4cd7535f4). The authors list the [model weights under CC BY-NC](https://huggingface.co/k2-fsa/OmniVoice#license). The family game is noncommercial. The model ran locally on macOS using float32, language `is` and 24 sampling steps. The game ships the finished audio and needs no model, account or network connection.
 
+## Double consonants
+
+Icelandic keeps *bakaði* and *bakkaði*, *Hali* and *Halli* apart by length and by what happens before the consonant. The voice model learned that badly: against a native Icelandic reading voice saying the same 414 lines, its double consonants lasted about 70% as long, *ekki* often lost its breath and *veggur* its silence. The rules, in the words a listener would use:
+
+| Written | Sound | Example | What must be heard |
+| --- | --- | --- | --- |
+| pp tt kk | breath, then a closed stop | ekki [ɛhcɪ], upp, rétt | the vowel is cut short, a puff of breath, a silence |
+| bb dd gg | long stop without breath | veggur [vɛkːʏr], Adda, labba | the vowel is cut short, a long silence, no breath |
+| ll | t and l in one | fjall [fjatl], alla, Kolla, bolla, fallegt | a short stop that opens at the side of the tongue |
+| ll in pet names and loans | long l | Halli, Halló, Corolla, rúlla | no stop at all |
+| nn after á é í ó ú ý æ au ei ey | t and n in one | einn [eitn], steinn, Sveinn | a stop that opens through the nose; the article stays plain (*brúnni*) |
+| nn mm ss rr ff | the same sound held | amma, finna, hress, kyrr | a short vowel, a long consonant |
+| the unstressed article and endings | plain | vagninn, sinni, bænum | length is free |
+| llt nnt mmt kkt before t | short and voiceless | allt, vannst | one sound |
+| two words that meet | two sounds | Neonnóttin | nothing |
+
+Sources: Eiríkur Rögnvaldsson, [Icelandic Phonetic Transcription](https://eirikur.hi.is/ipv.pdf); Flego and Berkson, [A Phonetic Illustration of the Sound System of Icelandic](https://scholarworks.iu.edu/journals/index.php/iulcwp/article/download/30216/35407/75263), whose table 4 has *krapa* with 187 ms of vowel and 149 ms of consonant against *krabba* with 89 and 213; the 2025 NoDaLiDa study of [length in Icelandic speech](https://aclanthology.org/2025.nodalida-1.56.pdf), where the share of the vowel tells *-ala* from *-alla* in 98% of cases.
+
+The caption always keeps the right spelling. Only the text given to the voice model changes: *ekkki* brings back the breath, *Hal-li* and *Mum-mi* hold the sound, *kadlar* closes the ll. bb, dd and gg stay as they are, since kk would add a breath that is wrong.
+
+[test/voice-doubles.json](../test/voice-doubles.json) holds the measured vowel, breath, closure and length of every double consonant in every recording, tied to the bytes of its MP3. The [test](../test/voice-doubles.test.ts) fails when a recording is replaced without being measured, when a critical word goes wrong, or when more lines are faulty than before.
+
+## The children
+
+Eight children laugh, giggle, squeal, shout *Jibbí!* and say *Vá!*: Vala, Vésteinn, Sóley, Gísli, Dísa and Bjössi of the soap-box race, Viðar (4) and Ragnar Flóki (2). Their 40 clips lie in [src/kid-voices](../src/kid-voices/) and are ordinary scene sounds: `ctx.prepareCue?.('kid-disa-laugh')` while the place is made, then `ctx.sceneCue?.('kid-disa-laugh',{pan,distance})`. The voices are designed; no child was recorded. A child never says more than one word.
+
 ## Mix and playback
 
-The 414 mono MP3 files total 12,627,840 bytes and play for about 20 minutes 28 seconds. They use 24 kHz, 80 kb/s constant bitrate. Bettý’s original 15 encoded cues measured between −17.5 and −17.2 LUFS integrated, with a maximum true peak of −3.2 dBTP. Þyrlubjörgun's 38 cues (Gummi from `snowmobile-intro-2`, Árelía from `sheep-outro-2`) measured between −18.4 and −17.3 LUFS integrated, with a maximum true peak of −3.9 dBTP, and each fits the time its moment in the flight allows.
+The 414 mono MP3 files total 12,627,840 bytes and play for about 20 minutes 28 seconds. They use 24 kHz, 80 kb/s constant bitrate. Bettý’s original 15 encoded cues measured between −17.5 and −17.2 LUFS integrated, with a maximum true peak of −3.2 dBTP. Þyrlubjörgun's 38 cues (Gummi from `snowmobile-intro-2`, Adda Langamma from `sheep-outro-2`) measured between −18.4 and −17.3 LUFS integrated, with a maximum true peak of −3.9 dBTP, and each fits the time its moment in the flight allows.
 
 In the original set of 15 cues, Bettý calls over the [handset](../src/handset.ts) for both beach driving cues, both of her rally lines and the last leg of the Christmas drive. The other ten play in person. Leave room for the radio to open and close. Keep the effects out of the source files. The four activity lines after the introductions never advance the scene or stop the vehicle.
 

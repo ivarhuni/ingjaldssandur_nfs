@@ -5,6 +5,7 @@ import { bridge, descentWidth } from './descent'
 import { brekkaLane } from './descent-drives'
 import { ranged } from './descent-scenery'
 import { wrappedRoll } from './farm-bales'
+import { farmsModelled } from './farm-stand'
 import type { Frame } from './farm-kit'
 import { bridgeColors, neon, neonColor, neonPlaces, type NeonBook, type NeonPlace, type NeonState } from './neon-save'
 import { channels, neonPower, NeonTubes, type Glass } from './neon-tubes'
@@ -178,9 +179,11 @@ export class NeonSigns {
 
   // The green hipped roof in two strokes: the eaves, then the hips and ridge.
   private brekka(p:Frame,w:number,d:number) {
-    const a=(w+.46)/2+.2,b=(d+.46)/2+.2,eave=5.55,ridge=6.86,run=(d+.46)/2*.43
+    // On the modelled house a thinner tube lies in clips right on the iron.
+    const close=farmsModelled(),out=close?.05:.2,eave=close?5.44:5.55,ridge=close?6.75:6.86
+    const a=(w+.46)/2+out,b=(d+.46)/2+out,run=(d+.46)/2*.43
     const at=(x:number,y:number,z:number)=>p.point(x,y,z)
-    const style={radius:.08,halo:2}
+    const style={radius:close?.04:.08,halo:2}
     this.tubes.stroke([at(-a,eave,b),at(a,eave,b),at(a,eave,-b),at(-a,eave,-b)],this.glass('brekka',0,style),true)
     for(const s of [-1,1])this.tubes.stroke([at(-a,eave+.02,s*b),at(0,ridge,s*run),at(a,eave+.02,s*b)],this.glass('brekka',1,style))
     this.tubes.stroke([at(0,ridge,-run),at(0,ridge,run)],this.glass('brekka',1,style))

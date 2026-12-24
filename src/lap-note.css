@@ -12,11 +12,10 @@
   column-gap:.6em;
   width:max-content;
   box-sizing:border-box;
-  padding:.4em 1.25em .45em .95em;
+  padding:.4em 1.5em .45em 1.2em;
   transform:translateX(-50%);
-  background:#041020ed;
+  isolation:isolate;
   color:white;
-  clip-path:polygon(.7em 0,100% 0,calc(100% - .7em) 100%,0 100%);
   text-align:left;
   text-transform:uppercase;
   text-shadow:none;
@@ -24,21 +23,21 @@
   animation:lap-note .38s cubic-bezier(.2,1.5,.4,1);
 }
 .lap-note[hidden] {display:none}
-.lap-note b {grid-column:2;font:italic 800 1.9em/1 var(--display);white-space:nowrap}
+.lap-note::after {content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-14deg);background:linear-gradient(#0a1c2ee6,#040d18e6);box-shadow:inset 0 max(1px,.08em) #ffffff30}
+.lap-note b {grid-column:2;font:italic 900 1.9em/1 var(--display);white-space:nowrap}
 .lap-note span {grid-column:2;margin-top:.12em;font:700 1.3em/1 var(--display);letter-spacing:.04em;color:var(--ice)}
 .lap-note svg {display:none;width:auto;height:3.5em;grid-row:1/span 2;transform-origin:14% 90%}
-.lap-note[data-last] {background:var(--seat,#5de8ee);color:#041020}
-.lap-note[data-last] svg {display:block;animation:lap-flag .34s ease-in-out infinite alternate}
+/* The last lap: the number on gold beside its flag, and nothing flies. */
+.lap-note[data-last] {padding:.55em 2.4em .6em 1.7em;color:#041020}
+.lap-note[data-last]::after {inset:-.25em 0;background:linear-gradient(var(--seat,#ffd84f),var(--seat-low,#ffad14));box-shadow:0 0 0 max(3px,.28em) #041020}
+.lap-note[data-last] b {font-size:3.1em;letter-spacing:-.01em}
+.lap-note[data-last] svg {display:block;height:5.2em;margin:-1em 0 -.5em}
 .lap-note[data-last] span {color:#0b3346}
 @keyframes lap-note {from {transform:translateX(-50%) scale(.4)}}
-@keyframes lap-flag {from {transform:rotate(-9deg)} to {transform:rotate(7deg)}}
 
-/* One driver: the turn cue ends 4.4em below the top. */
-.race-hud {--lap-top:calc(var(--hud-top) + 4.5em)}
+/* One driver: under the arrow for the next bend. */
+.race-hud {--lap-top:calc(var(--hud-top)*.8 + min(10vw,16vh))}
 .race-hud .lap-note {top:var(--lap-top)}
-/* A child on assisted Rookie gets the flag and the words, no numbers. */
-.hud-assisted-rookie .lap-note:not([data-last]),.hud-assisted-rookie .lap-note span {display:none}
-.hud-assisted-rookie .lap-note b {grid-row:1/span 2;font-size:2.2em}
 /* On a narrow window the turn cue (16px type) moves down past the item and
    its pockets, to at most 11em + 42px below the top with the three pockets
    (hud-item.css and hud-pockets.css). The note stands below
@@ -57,6 +56,8 @@
 
 /* Two drivers: two short lines in the driver's own colour beside a big flag. */
 .split-hud .lap-note {top:1.2em}
+.split-hud [data-seat="1"] .lap-note {--seat-low:#19b6c4}
+.split-hud [data-seat="2"] .lap-note {--seat-low:#f39a10}
 /* Pause sits on the seam between stacked pictures and reaches 12px into the lower one. */
 .split-hud[data-layout="stack"] [data-seat="2"] .lap-note {top:max(1.2em,18px)}
 .split-hud .lap-note b {width:min-content;font-size:2.1em;line-height:.94;white-space:normal}

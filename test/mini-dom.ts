@@ -151,10 +151,28 @@ export class MiniElement extends EventTarget {
     this.parent.childNodes.splice(this.parent.childNodes.indexOf(this),1)
     this.parent=undefined
   }
+  matches(selector:string) {return selector.split(',').some(s=>matches(this,parseCompound(s.trim())))}
+  closest(selector:string):MiniElement|null {return this.matches(selector)?this:this.parent?.closest(selector)??null}
+  contains(node:unknown):boolean {return node===this || [...this.descendants()].some(el=>el===node)}
+  get isConnected():boolean {return typeof document!=='undefined' && ((document.body as unknown)===this || !!this.parent?.isConnected)}
+  get childElementCount() {return this.children.length}
+  get lastElementChild() {return this.children.at(-1)??null}
+  readonly offsetWidth=0
+  /** A press, or anything else that rises through the page to its listeners. */
+  send(type:string,more:object={}) {
+    const event=Object.assign(new Event(type,{cancelable:true}),more)
+    let on=true
+    Object.defineProperty(event,'target',{value:this})
+    event.stopPropagation=()=>{on=false}
+    for(let el:MiniElement|undefined=this;el && on;el=el.parent)EventTarget.prototype.dispatchEvent.call(el,event)
+    return event
+  }
+  click() {this.send('click',{detail:0})}
   setPointerCapture() {}
   getContext() {return null}
   getBoundingClientRect() {return {left:0,top:0,width:0,height:0}}
-  focus() {}
+  // Nothing hidden or taken away can hold the focus: see activeElement in miniDocument.
+  focus() {if(typeof document!=='undefined')(document as unknown as {held?:MiniElement}).held=this}
   toDataURL() {return 'data:,'}
 }
 
@@ -224,6 +242,8 @@ export function miniDocument(t:TestContext) {
   const body=new MiniElement('body')
   Object.defineProperty(globalThis,'document',{configurable:true,value:{
     createElement:(tag:string)=>new MiniElement(tag.toLowerCase()),body,documentElement:new MiniElement('html'),
+    held:undefined as MiniElement|undefined,
+    get activeElement() {return this.held?.isConnected ? this.held : body},
   }})
   if(!('window' in globalThis))Object.defineProperty(globalThis,'window',{configurable:true,value:new EventTarget()})
   return body

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { SkyLight } from './sky'
+import { pictureLook } from './tone-curve'
 
 // The finishing grade, applied to display-referred sRGB as the very last
 // step of the frame. Every look is restrained: it cools or warms the
@@ -18,7 +19,7 @@ const looks: Record<SkyLight, GradeLook> = {
   // Crisp, with slightly cool shadows.
   day: { contrast: .09, shadow: [-.008, -.001, .016], highlight: [.004, .003, -.006], saturation: 1.04 },
   // Cool violet shadows under amber highlights.
-  sunset: { contrast: .06, shadow: [.004, -.01, .019], highlight: [.022, .008, -.024], saturation: 1.02 },
+  sunset: { contrast: .06, shadow: [-.004, -.005, .020], highlight: [.018, .008, -.020], saturation: 1.02 },
   // Deep navy shadows. No highlight tint: at night the highlight band is
   // moonlit wall and LED headlight, which stay cold. Lamps keep their own warmth.
   aurora: { contrast: .08, shadow: [-.01, -.004, .02], highlight: [0, 0, 0], saturation: 1 },
@@ -147,10 +148,27 @@ function gradeTexture(light: SkyLight, winter: boolean) {
 export const gradeUniforms = {
   gradeMap: new T.Uniform<T.Data3DTexture | null>(null),
   gradeMix: new T.Uniform(0),
+  // The development of the light before the grade (tone-curve.ts).
+  curve: new T.Uniform(new T.Vector4()),
+  bloom: new T.Uniform(0),
+  vividness: new T.Uniform(1),
+  shaftPower: new T.Uniform(0),
+  /** How hard the key light is: 0 under cloud or indoors, where nothing casts a crisp contact shadow. */
+  sunPower: new T.Uniform(0),
 }
+function develop(light?: SkyLight, winter = false) {
+  const look = pictureLook(light, winter), u = gradeUniforms
+  u.curve.value.set(look.exposure, look.toe, look.shoulder, look.white)
+  u.bloom.value = look.bloom
+  u.vividness.value = look.vividness
+  u.shaftPower.value = look.shafts
+  u.sunPower.value = light === 'day' || light === 'sunset' ? 1 : light === 'aurora' ? .6 : 0
+}
+develop()
 
 // No light means no grade (the Hlaða workshop).
 export function setGrade(light?: SkyLight, winter = false) {
+  develop(light, winter)
   if (!light) {
     gradeUniforms.gradeMix.value = 0
     return

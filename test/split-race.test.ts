@@ -70,7 +70,8 @@ test('two local pedals and slides stay independent through countdown, interpolat
   Object.assign(second.player, { distance: 106, lateral: 0, speed: 20 })
   split.step(dt, idle, idle)
   assert.ok(first.impact > 0 && second.impact === first.impact)
-  assert.ok(first.player.speed > 2 && second.player.speed < 10)
+  // A touch hands speed over, and never takes more than 5.2 m/s from anybody (src/contact.ts).
+  assert.ok(first.player.speed > 6 && second.player.speed < 15.5 && second.player.speed > 14.5)
   assert.equal(second.impactKind, 'car')
 })
 
@@ -109,6 +110,8 @@ test('local inventories share each pickup once and remap shots, targets, queues 
 test('the same tick honors both item presses, rear aim and autonomous AI use exactly once', () => onTodaysDeck(() => {
   const split = start(false, 'club')
   const { first, second } = split
+  // Without the breath between two prizes that the field grants a person.
+  first.items.minds = undefined
   first.countdown = second.countdown = 0
   Object.assign(first.player, { distance: 80, speed: 20 })
   Object.assign(second.player, { distance: 140, speed: 20 })

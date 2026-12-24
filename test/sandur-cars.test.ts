@@ -4,6 +4,7 @@ import { engineSpec } from '../src/audio'
 import { brandBadge } from '../src/brand-badge'
 import { cars, hasTallCab, isTractor, makeTune } from '../src/cars'
 import { options, paintSample } from '../src/garage'
+import type { DriverId } from '../src/driver-roster'
 import { CircuitHost } from '../src/network-circuit-sim'
 import { plateNames } from '../src/plates'
 import { readProfile } from '../src/profile'
@@ -49,11 +50,11 @@ test('both Sandur vehicles can share a LAN grid and throw gravel from the actual
   }
 })
 
-test('assisted Brekka starts retain their seeded opponents and the new builds can start a full grid',()=>{
+test('assisted Brekka starts with the people who own the machines, and the new builds can start a full grid',()=>{
   const race=(car:typeof lundi)=>new Race(racingTracks[0],car,makeTune(car),false,'rookie',0,true)
   assert.deepEqual(race(cars[0]).racers.map(r=>r.car.id),[
-    'cx30','massey-rally','volvo','cx3','rover','massey-max','lancer',
-    'massey-super','legacy03','legacy01','massey','corolla',
+    'cx30','legacy01','volvo','corolla','legacy03','massey','rover',
+    'massey-rally','massey-super','lancer','motorbike','massey-rod',
   ])
   for(const car of [lundi,toggi]) {
     const start=race(car)
@@ -62,16 +63,20 @@ test('assisted Brekka starts retain their seeded opponents and the new builds ca
   }
 })
 
-test('scenic grids keep their original rivals while Sandur drivers and full grids can draw the new cars',()=>{
-  const grid=(routes:typeof tracks,site:string,id:string)=>{
+test('scenic grids keep their original rivals, and on full grids the new cars are lent to whoever finds his own taken',()=>{
+  const start=(routes:typeof tracks,site:string,id:string,driver?:DriverId)=>{
     const track=routes.find(t=>t.id===site)!,car=cars.find(c=>c.id===id)!
-    return new Race(track,car,makeTune(car),false,'pro').racers.map(r=>r.car.id)
+    return new Race(track,car,makeTune(car),false,'pro',0,false,undefined,undefined,false,undefined,driver)
   }
+  const grid=(...at:Parameters<typeof start>)=>start(...at).racers.map(r=>r.car.id)
   assert.deepEqual(grid(tracks,'saebol','massey-rally'),['massey-rally','massey-super','legacy01','corolla'])
   assert.deepEqual(grid(tracks,'saebol-3','cx3'),['cx3','massey-max','motorbike','cx30'])
   assert.ok(grid(tracks,'saebol','lundi').includes('toggi'))
   assert.ok(grid(tracks,'saebol','toggi').includes('lundi'))
-  const full=grid(racingTracks,'saebol','cx3')
-  assert.equal(full.length,12)
-  assert.ok(full.includes('lundi') && full.includes('toggi'))
+  // Aron took the CX-3, so Halla comes in the yellow truck. She took his CX-30, so he comes in the puffin.
+  for(const [car,driver,who,lent] of [['cx3','aron','halla','toggi'],['cx30','halla','aron','lundi']] as const) {
+    const race=start(racingTracks,'saebol',car,driver),seat=race.crew.indexOf(who)
+    assert.equal(race.racers.length,12)
+    assert.equal(race.racers[seat]?.car.id,lent)
+  }
 })

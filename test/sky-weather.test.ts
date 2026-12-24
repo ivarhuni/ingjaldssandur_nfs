@@ -39,8 +39,9 @@ test('snow reflects light back into the cars and sky only at High shader detail'
         const sky = makeSky(road624, light, winter)
         const { material, geometry } = sky.root.children[0] as T.Mesh<T.BoxGeometry, T.ShaderMaterial>
         const { horizon, tile, winter: snow } = material.uniforms
-        assert.equal(snow.value, Number(winter && shader === 'high'))
-        assert.ok(horizon.value.equals(new T.Color(sky.fog).convertLinearToSRGB()))
+        assert.equal(snow?.value, shader === 'high' ? undefined : 0)
+        const said = new T.Color(sky.fog).convertLinearToSRGB().toArray(), meant = horizon.value.toArray() as number[]
+        assert.ok(said.every((c, i) => Math.abs(c - Math.min(1, meant[i])) < .004))
         const data = tile.value.image.data
         material.dispose()
         geometry.dispose()

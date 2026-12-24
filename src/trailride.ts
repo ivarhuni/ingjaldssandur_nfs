@@ -6,10 +6,13 @@ import { fieldSpray } from './field-spray'
 import { dippedBeams } from './roam-lights'
 import { Shadows } from './shadows'
 import { terrainFor } from './terrain-height'
+import { road624 } from './road-624'
 import { makeTrailVehicle } from './trail-vehicles'
 import { TrailDrive, trailTitle, type TrailKind } from './trailride-drive'
 import { makeTrailWorld } from './trailride-world'
 import { trailPanel } from './trailride-hud'
+import type { WayGoal } from './way'
+import { rideGuide } from './way-ride'
 
 export {readTrail,trailTitle,type TrailKind} from './trailride-drive'
 
@@ -50,6 +53,8 @@ export class Trailride implements FieldMode {
   private readonly grass
   private readonly spray
   private readonly lights
+  private readonly guide
+  private goal?:WayGoal
   private readonly world
   private readonly eye=new Vector3()
   private readonly aim=new Vector3()
@@ -57,6 +62,9 @@ export class Trailride implements FieldMode {
   private orbit=0
   private time=0
   private ended=false
+  private landed=false
+  // The second of two notes, or what is left of three bells: seconds to go.
+  private due:number[]=[]
   private readonly tune
   // Surtur's place in the garage, with the engine of this machine.
   private readonly ride
@@ -76,7 +84,8 @@ export class Trailride implements FieldMode {
     this.spray=fieldSpray(ctx,land)
     this.lights=dippedBeams(ctx)
     this.world=makeTrailWorld(ctx,this.play)
-    this.hud=trailPanel(ctx,this.play,confirm,()=>this.advance())
+    this.hud=trailPanel(ctx,this.play)
+    this.guide=rideGuide(ctx,kind==='sled'?'sled':'quad')
     this.draw(0)
   }
   get phase(){return this.play.phase}
@@ -98,13 +107,23 @@ export class Trailride implements FieldMode {
     model.root.rotation.set(Math.atan2(f-r,a+b)+pitch,-yaw,Math.atan2(bank,2),'YXZ')
     this.shadow?.(air,pitch)
     if(recovered)model.resetMotion?.()
-    if(kind==='six')model.setLoad(this.phase==='outro'?0:play.target)
+    if(kind==='six')model.setLoad(play.phase==='outro'?3:play.target)
     model.update(dt,speed,run.steer,run.braking,run.boosting,motion)
+    // The springs give once under what has just come aboard.
+    if(this.landed) {
+      this.landed=false
+      const springs=model.root.getObjectByName('Trail suspension')
+      if(springs)springs.position.y-=.075
+    }
     this.grass?.(dt,model,speed,recovered)
     this.spray?.(dt,model,speed,recovered)
     this.lights(run)
     this.world(dt)
-    this.hud.update()
+    this.hud.update(dt)
+    const {goal}=play
+    if(this.goal?.x!==goal.x||this.goal.z!==goal.z)this.goal={x:goal.x,z:goal.z,radius:play.home?6:4,along:play.route.path}
+    this.guide.update(dt,{x,z,yaw,speed,nitro:kind==='quad'?undefined:run.nitro,boosting:run.boosting,steer:run.steer,impact:run.impact,recovered,
+      airborne:air>.25,height:air},this.goal,play.phase==='drive')
     // Ease out of the opening side view into a low chase without pausing
     // for a cut. A loading stop frames the raised cargo and the rear rack.
     const side=play.phase==='intro'?1.41+.23*Math.cos(this.time*.52):
@@ -119,6 +138,13 @@ export class Trailride implements FieldMode {
     const aimY=h+.83+.36*air+MathUtils.clamp((ctx.ground(ax,az)-h)*.75,-1.9,1.65)
     this.eye.set(ex,Math.max(ctx.ground(ex,ez)+1.85,h+boom*.409+.24*air),ez)
     this.aim.set(ax,aimY,az)
+    if(kind==='sled'&&play.phase==='intro') {
+      // From the snow beside the sled, with the whole start gate above it.
+      const gate=road624.at(2.5).position,dx=x-gate.x,dz=z-gate.z,far=Math.hypot(dx,dz)
+      const ex=x+dx/far*8.4,ez=z+dz/far*8.4
+      this.eye.set(ex,ctx.ground(ex,ez)+1.8,ez)
+      this.aim.set(x,h+1.9,z)
+    }
     ctx.draw(this.eye,this.aim,55+(motion?Math.min(9,Math.abs(speed)*.26):0),dt,model,speed)
   }
   private finish(){
@@ -127,26 +153,46 @@ export class Trailride implements FieldMode {
       this.ctx.end(trailTitle(this.kind),this.score)
     }
   }
+  private get awake(){return !this.ctx.kit||this.ctx.kit.playing}
   advance(){
-    if(this.ended)return
+    // While the film brings them here, a press only leaves the film.
+    if(this.ended||!this.awake)return
     this.play.advance()
     this.finish()
+  }
+  // One soft answer for what has just been reached, and nothing in between.
+  // Two notes for a thing aboard and for coming home, one for a star, and a
+  // stroke of its own bell for the quad.
+  private sound(dt:number,reached:boolean,pressed:boolean){
+    const {ctx,play,kind}=this,home=play.phase==='outro'
+    this.due=this.due.map(s=>s-dt).filter(s=>{
+      if(s>0)return true
+      if(kind==='quad')ctx.sceneCue?.('bell',{pan:0,distance:4,gain:1})
+      else ctx.chime?.(523.25)
+      return false
+    })
+    if(kind==='quad') {
+      if(reached&&home)this.due=[.5,1.1,1.7]
+      else if(reached)ctx.sceneCue?.('bell',{pan:0,distance:4,gain:1})
+      else if(pressed&&play.phase==='drive')ctx.sceneCue?.('bell',{pan:0,distance:4,gain:.5})
+    }else if(reached&&(home||kind==='six')){
+      this.landed=kind==='six'&&!home
+      ctx.chime?.(392)
+      this.due=[.25]
+    }else if(reached)ctx.chime?.(784)
   }
   update(dt:number,input:Drive) {
     if(this.ended)return
     const {play,run,ctx}=this
-    const last=play.score,charged=play.charged,pulse=play.pulse
-    play.update(dt,input)
-    if(play.score!==last) {
-      ctx.chime?.([392,440,523,587,659,698,784,880][(play.target+7)%8])
-      ctx.trick?.(0,.64,0)
-    }else if(play.charged>charged)ctx.chime?.(880)
-    else if(play.pulse>pulse)ctx.chime?.(play.ready?659:330)
+    const last=play.score
+    // The first word of the opening waits until the film has set them down.
+    play.update(play.phase==='intro'&&!this.awake?0:dt,input)
+    this.sound(dt,play.score!==last,!!input.item)
     this.finish()
     if(this.ended)return
     this.draw(dt)
     ctx.motor?.(dt,Math.abs(run.speed),run.braking?0:input.throttle,
       input.handbrake&&Math.abs(run.speed)>6,run.impact,run.boosting,this.ride,this.tune,run)
   }
-  dispose() {this.ended=true;this.hud.dispose()}
+  dispose() {this.ended=true;this.hud.dispose();this.guide.dispose()}
 }

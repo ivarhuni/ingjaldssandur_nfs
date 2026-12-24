@@ -1,6 +1,6 @@
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
-import type { Frame } from './farm-kit'
+import type { Roll } from './hay-store'
 import type { SkyLight } from './sky'
 
 // Six rings share vertices from the compressed centre of one end to the
@@ -98,7 +98,7 @@ const clingFilm = /* glsl */`
   reflectedLight.indirectDiffuse += (.069+.24*sky*grazing*grazing)*diffuseColor.rgb;
 `
 
-export function makeBales(frames:readonly Frame[], light:SkyLight): T.Object3D {
+export function makeBales(frames:readonly (Pick<Roll,'origin'|'yaw'> & Partial<Roll>)[], light:SkyLight): T.Object3D {
   if(!frames.length) return new T.Group()
   const material = new T.MeshPhongMaterial({
     name:'Silage film', vertexColors:true,
@@ -117,15 +117,17 @@ export function makeBales(frames:readonly Frame[], light:SkyLight): T.Object3D {
   }
   const bales = new T.InstancedMesh(wrappedRoll(),material,frames.length)
   bales.name='Farms · bales'
+  // They answer a car that runs into them (crash-stands.ts).
+  bales.userData.rolls=frames
   const matrix=new T.Matrix4(), color=new T.Color(), scale=new T.Vector3()
-  frames.forEach(({origin,yaw},i)=>{
+  frames.forEach(({origin,yaw,straw},i)=>{
     // A softer roll settles wider under its own weight. Scale about the
     // ground, preserving the baler's fixed width along the local Z axis.
     const compression=Math.sin(origin.x*13.7+origin.z*5.8)
     scale.set(1+.054*compression,.988-.068*compression,1)
     bales.setMatrixAt(i,matrix.makeRotationY(yaw).scale(scale).setPosition(origin))
     const age=.5+.5*Math.sin(origin.x*23.1+origin.z*14.7)
-    bales.setColorAt(i,color.setRGB(.82-.121*age,.835-.141*age,.817-.213*age))
+    bales.setColorAt(i,straw ? color.setRGB(.62-.09*age,.48-.08*age,.22-.05*age) : color.setRGB(.82-.121*age,.835-.141*age,.817-.213*age))
   })
   return bales
 }

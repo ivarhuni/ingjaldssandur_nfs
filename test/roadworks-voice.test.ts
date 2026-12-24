@@ -61,7 +61,7 @@ test('T8: one line at a time, no repeated praise, few hints, no nagging, never 1
   }
 })
 
-test('T9: captions in both languages, speakers who are not the heroes, lengths, radio only for Árelía',()=>{
+test('T9: captions in both languages, speakers who are not the heroes, lengths, radio only for Adda Langamma',()=>{
   const ids=new Set<string>()
   roadworksCues.forEach((c,i)=>{
     assert.ok(!ids.has(c.id));ids.add(c.id)

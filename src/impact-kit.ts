@@ -212,16 +212,18 @@ const loopSeconds = 3.6
 const jumpSeconds = 1.1
 
 // Air roaring round the car through the loop: left-front, overhead,
-// right-behind. A body-wind whistle, G-force swells at entry and exit and a
+// right-behind. It is air only: a triangle that whistled along from 480 to 900 Hz
+// and back was a siren in every loop, as the one of 420 to 820 Hz was in every
+// jump. G-force swells at entry and exit and a
 // reversed cymbal into the crown. The track's own loop bells stay on top.
 function loopWhoosh(g:Layers) {
   const t = .005, dur = loopSeconds, fx = g.gain(.9)
   fx.connect(g.dry)
   const roar = g.gain()
   roar.connect(g.mover(fx, t, [[0, -3, 0, -2], [dur * .5, 0, 4, 0], [dur, 3, 0, 2]]))
-  const bp = g.filter('bandpass', 220, 1.3)
+  const bp = g.filter('bandpass', 220, .7)
   bp.frequency.setValueAtTime(220, t)
-  bp.frequency.exponentialRampToValueAtTime(1600, t + dur * .55)
+  bp.frequency.exponentialRampToValueAtTime(900, t + dur * .55)
   bp.frequency.exponentialRampToValueAtTime(320, t + dur)
   roar.gain.setValueAtTime(0, t)
   roar.gain.linearRampToValueAtTime(.95, t + dur * .55)
@@ -232,14 +234,6 @@ function loopWhoosh(g:Layers) {
   air.gain.linearRampToValueAtTime(.25, t + dur * .55)
   air.gain.linearRampToValueAtTime(0, t + dur)
   g.source('white', t, dur + .4).connect(g.filter('highpass', 5000)).connect(air).connect(roar)
-  const whistle = g.osc('triangle', 480, t, dur + .2), level = g.gain()
-  whistle.frequency.setValueAtTime(480, t)
-  whistle.frequency.exponentialRampToValueAtTime(900, t + dur * .5)
-  whistle.frequency.exponentialRampToValueAtTime(400, t + dur)
-  level.gain.setValueAtTime(0, t)
-  level.gain.linearRampToValueAtTime(.045, t + dur * .5)
-  level.gain.linearRampToValueAtTime(0, t + dur)
-  whistle.connect(level).connect(roar)
   g.thump(g.dry, t, {f0:60, f1:42, drop:.4, peak:.55, decay:.7, attack:.12})
   g.thump(g.dry, t + dur * .92, {f0:70, f1:40, drop:.3, peak:.45, decay:.5, attack:.05})
   const crown = g.gain()
@@ -254,15 +248,8 @@ function jumpWhoosh(g:Layers) {
   const t = .005, fx = g.gain(.9)
   fx.connect(g.dry)
   fx.connect(g.gain(.35)).connect(g.send)
-  g.hiss(fx, t, {color:'pink', f:300, f1:2200, sweep:.45, Q:1.2, peak:.75, attack:.06, decay:.7, hold:.1})
+  g.hiss(fx, t, {color:'pink', f:300, f1:1100, sweep:.45, Q:.7, peak:.75, attack:.06, decay:.7, hold:.1})
   g.hiss(fx, t + .05, {type:'highpass', f:4200, peak:.18, attack:.25, decay:.5})
-  const whistle = g.osc('triangle', 420, t, jumpSeconds), level = g.gain()
-  whistle.frequency.setValueAtTime(420, t)
-  whistle.frequency.exponentialRampToValueAtTime(820, t + .5)
-  level.gain.setValueAtTime(0, t)
-  level.gain.linearRampToValueAtTime(.05, t + .3)
-  level.gain.linearRampToValueAtTime(0, t + jumpSeconds - .1)
-  whistle.connect(level).connect(g.pan(.15)).connect(fx)
   g.thump(g.dry, t, {f0:72, f1:46, drop:.3, peak:.4, decay:.5, attack:.06})
 }
 
@@ -332,6 +319,8 @@ export class ImpactKit {
   // A live room for every impact. With one set, the valley tail that is drawn
   // into the hits stays out of them.
   room?:AudioNode
+  // Under a roof: a blast in a tunnel does not roll over the slopes.
+  shut = false
 
   constructor(private readonly ctx:BaseAudioContext, seed = 0x5a17d, private readonly voices = 8, private readonly pool?: VoicePool) {
     this.ready = typeof OfflineAudioContext === 'undefined' ? Promise.resolve(false)
@@ -342,7 +331,7 @@ export class ImpactKit {
   }
 
   private parts(name:BakeName, level:number):readonly (Omit<Part,'layer'> & {layer:Clip})[] {
-    return name in whooshes ? [{layer:name as WhooshName, db:0}] : partsOf(name as RecipeName, level, !!this.room)
+    return name in whooshes ? [{layer:name as WhooshName, db:0}] : partsOf(name as RecipeName, level, !!this.room, this.shut)
   }
 
   has(name:BakeName) { return this.parts(name, 1).every(p => !!this.buffers.get(p.layer)?.length) }

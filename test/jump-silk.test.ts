@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Mesh, ShaderLib, Vector3, type Vector2, type WebGLRenderer } from 'three'
 import { silkJump } from '../src/flight-prizes'
-import { makeJumpArt } from '../src/race-jump-art'
-import { raceStunts } from '../src/race-stunts'
+import { makeJumpArt, rampDecks } from '../src/race-jump-art'
 import { racingTracks } from '../src/tracks'
 
 function program(mesh:Mesh) {
@@ -17,7 +16,7 @@ function program(mesh:Mesh) {
 test('only the plain deck carries the three knots and both painted splits follow the actual lip',()=>{
   for (const track of racingTracks) {
     const art = makeJumpArt(track,true)
-    const {jumps} = raceStunts(track)
+    const jumps = rampDecks(track)
     const target = silkJump(track)!
     const lip = track.at(target.lip)
     assert.equal(art.children.length,jumps.length)

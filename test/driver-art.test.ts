@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { aronInk } from '../src/aron-art'
 import { driverPortrait } from '../src/driver-art'
+import { gummiInk } from '../src/gummi-art'
 import { drivers } from '../src/drivers'
 
 test('every driver has distinct local artwork that can repeat on the same screen',()=>{
@@ -20,67 +22,54 @@ const extent=(d:string)=>{
 }
 const shapes=(svg:string,fill:string)=>[...svg.matchAll(new RegExp('fill="'+fill+'" d="(M[^"]+)"','g'))].map(m=>m[1])
 
-test('Aron is drawn bare-headed with afi’s wave in blond, blue eyes and a closed smile',()=>{
+const strokes=(svg:string)=>[...svg.matchAll(/<path fill="([^"]+)" d="(M[^"]+)"/g)].map(m=>({fill:m[1],d:m[2]}))
+const box=(d:string)=>{
+  // Points on the outline, not the controls of its curves.
+  const p=[...d.matchAll(/[MLQ]([^MLQZ]+)/g)].map(m=>numbers(m[1]).slice(-2)), xs=p.map(([x])=>x), ys=p.map(([,y])=>y)
+  return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),low:Math.max(...ys)}
+}
+
+test('Aron is four years old on his card: a round head, his eyes low in it, and narrow shoulders under it',()=>{
+  const svg=driverPortrait('aron'), all=strokes(svg)
+  const face=box(shapes(svg,aronInk.skin).sort((a,b)=>extent(b).w-extent(a).w)[0]), hair=box(shapes(svg,aronInk.hair)[0])
+  const wide=face.right-face.left, high=face.low-hair.top
+  assert.ok(wide/high>.62&&wide/high<.8,'head '+wide+' x '+high)
+  // Round and full at the cheeks, with a small soft chin.
+  const points=[...shapes(svg,aronInk.skin).sort((a,b)=>extent(b).w-extent(a).w)[0].matchAll(/[MLQ]([^MLQZ]+)/g)].map(m=>numbers(m[1]).slice(-2))
+  const across=(from:number,to:number)=>{const at=points.filter(([,y])=>y>=from&&y<=to).map(([x])=>x);return Math.max(...at)-Math.min(...at)}
+  assert.ok(across(158,180)>wide*.6,'cheeks')
+  const eyes=[...svg.matchAll(/translate\(([\d.]+) (\d+)\) scale\(([\d.]+) [\d.]+\)/g)].map(m=>[Number(m[1]),Number(m[2]),Number(m[3])]).filter(([,y])=>y===131)
+  assert.equal(eyes.length,2)
+  assert.ok((131-hair.top)/high>.6,'his eyes sit '+((131-hair.top)/high).toFixed(2)+' of the way down his head')
+  // Big eyes have been sent back twice: never wider than a sixth of the face.
+  const white=extent(shapes(svg,'#fdfcf8')[0])
+  for(const [,,k] of eyes)assert.ok(white.w*k<=wide/6,'eye '+white.w*k+' on a face '+wide+' wide')
+  const coat=box(all.find(s=>s.fill==='#0b62c4')!.d), grown=extent(strokes(driverPortrait('joi')).find(s=>s.fill==='#e23a32')!.d)
+  assert.ok(coat.right-coat.left<wide*1.3,'shoulders')
+  assert.ok(coat.right-coat.left<grown.w*.75,'and narrower than Jói’s')
+})
+
+test('Aron is blond and blue-eyed, bare-headed, and grins with a gap in his milk teeth',()=>{
   const svg=driverPortrait('aron')
-  assert.match(svg,/fill="#3d8fd6"/,'blue iris')
-  // The wave climbs to his left, the right side of the card. Read the points on the outline, not the curve controls.
-  const wave=shapes(svg,'#e0b656').sort((a,b)=>b.length-a.length)[0]
-  const outline=[...wave.matchAll(/[MLQ]([^MLQZ]+)/g)].map(m=>numbers(m[1]).slice(-2))
-  const top=(from:number,to:number)=>Math.min(...outline.filter(([x])=>x>=from&&x<=to).map(([,y])=>y))
-  assert.ok(top(60,90)-top(130,190)>=18,'the hair leans to his left by '+(top(60,90)-top(130,190)))
-  // One closed line, higher on his left. No teeth, tongue or dark mouth.
-  const lips=[...svg.matchAll(/d="(M[^"]+)" stroke="#b8605a"/g)]
-  assert.equal(lips.length,1)
-  const [,right,,,,left]=numbers(lips[0][1])
-  assert.ok(left<right,'his left corner at '+left+', his right at '+right)
-  assert.doesNotMatch(svg,/#fffbf3|#ff7f8a|#6b1d31/)
-  // No helmet shell, visor, star earpiece or cape.
+  assert.match(svg,new RegExp('fill="'+aronInk.iris+'"'))
+  const teeth=[...shapes(svg,aronInk.tooth)[0].matchAll(/M[^MZ]+Z/g)].map(m=>box(m[0])).sort((a,b)=>a.left-b.left)
+  const gaps=teeth.slice(1).map((tooth,i)=>tooth.left-teeth[i].right)
+  assert.ok(Math.max(...gaps)>5,'the gap')
+  assert.equal(gaps.filter(gap=>gap>5).length,1)
   assert.doesNotMatch(svg,/#0e3456|#127ca4|#b61f41|#142850/)
 })
 
-test('Aron’s card is a three-quarter view with almond eyes no wider than a sixth of his face',()=>{
-  const svg=driverPortrait('aron')
-  // The face is the widest skin-coloured shape; each eye white is drawn about its own centre.
-  const outline=shapes(svg,'#f7c49e').sort((a,b)=>extent(b).w-extent(a).w)[0], face=extent(outline)
-  const whites=shapes(svg,'#fbfaf6').map(extent)
-  assert.equal(whites.length,2)
-  for(const eye of whites) {
-    assert.ok(eye.h<eye.w*.75,'eye '+eye.w+' x '+eye.h)
-    assert.ok(eye.w<=face.w/6,'eye width '+eye.w+' on a face '+face.w+' wide')
-  }
-  // A longer face than wide.
-  assert.ok(face.h>face.w*1.1,'face '+face.w+' x '+face.h)
-  // Lean below the eyes, with a corner at the height of the mouth and a short flat chin.
-  const points=[...outline.matchAll(/[MLQ]([^MLQZ]+)/g)].map(m=>numbers(m[1]).slice(-2))
-  const across=(from:number,to:number)=>{const at=points.filter(([,y])=>y>=from&&y<=to).map(([x])=>x);return Math.max(...at)-Math.min(...at)}
-  const jaw=across(158,164)/across(120,130), chin=across(188,189)/across(120,130)
-  assert.ok(jaw>.78&&jaw<.86,'jaw '+jaw.toFixed(2)+' of the width at the eyes')
-  assert.ok(chin>.15&&chin<.4,'chin '+chin.toFixed(2))
-  // He turns toward afi: the far eye is narrower and both sit off the middle of the face.
-  const eyes=[...svg.matchAll(/translate\((\d+) 128\) scale\(([\d.]+) 1\)/g)].map(m=>[Number(m[1]),Number(m[2])])
-  assert.equal(eyes.length,2)
-  assert.ok(eyes[0][1]<eyes[1][1])
-  const xs=numbers(outline).filter((_,i)=>i%2===0)
-  assert.ok((eyes[0][0]+eyes[1][0])/2<(Math.min(...xs)+Math.max(...xs))/2-5)
+test('Gummi has a thin face and three pairs of glasses: on his nose, on his cap and in his pocket',()=>{
+  const svg=driverPortrait('gummi'), rounds=(fill:string)=>[...svg.matchAll(new RegExp('<ellipse fill="'+fill+'"','g'))].length
+  assert.equal([...svg.matchAll(/<circle [^>]*stroke="#17233b"/g)].length,2,'the thick pair')
+  assert.equal(rounds(gummiInk.spare),2,'the yellow pair')
+  assert.equal(rounds(gummiInk.pocket),1,'one lens of the red pair looks out of the pocket')
+  const face=box(shapes(svg,'#f0b185').sort((a,b)=>extent(b).h-extent(a).h)[0])
+  assert.ok((face.right-face.left)/(face.low-face.top)<.78)
 })
 
 test('unknown saved driver names cannot become markup or address prototype members',()=>{
   for (const invalid of ['','toString','__proto__','"><image href="x">']) {
     assert.equal(driverPortrait(invalid),driverPortrait(drivers[0].id))
-  }
-})
-
-test('Aron’s card nose starts below his lower lids',()=>{
-  const svg=driverPortrait('aron')
-  // Both eyes are drawn about their own centres at the same height.
-  const eyeY=[...svg.matchAll(/translate\((?:89|137) (\d+\.?\d*)\)/g)].map(m=>Number(m[1]))
-  assert.equal(eyeY.length,2)
-  const lid=svg.match(/d="(M-6[^"]+)" stroke="#a95f48"/)!
-  const lidBottom=eyeY[0]+Math.max(...numbers(lid[1]).filter((_,i)=>i%2===1))
-  const nose=shapes(svg,'#dd9774').concat(shapes(svg,'#ffe0c4')).filter(d=>/^M105/.test(d))
-  assert.equal(nose.length,2)
-  for(const d of nose) {
-    const top=Math.min(...numbers(d).filter((_,i)=>i%2===1))
-    assert.ok(top>=lidBottom,'nose top '+top+' above the lower lid '+lidBottom)
   }
 })

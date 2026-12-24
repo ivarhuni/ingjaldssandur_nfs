@@ -1,11 +1,13 @@
 import * as T from 'three'
 import { FarmKit } from './farm-kit'
 import { makeSheep } from './farm-sheep'
+import { standIns } from './creatures/standin'
 import type { StoryPlay } from './story-play'
 import { penRun } from './story-pen'
 import { heard, inEarshot, type Honk } from './story-horn'
 import { ring } from './ear'
 import { feedRack } from './story-racks'
+import { flockCrowd } from './story-flock-crowd'
 import type { StoryScene, StorySite } from './story-world'
 
 // The farm's grazing skin has individual ears, eyes and jaw animation.
@@ -118,6 +120,17 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
   shade.frustumCulled=false
   shade.name='Heim · hoof shadows'
   const pose=new T.Matrix4(),scale=new T.Vector3()
+  // The modelled sheep of the valley walk in their places, Kolla with her bell.
+  const kolla=animals.findIndex(a=>a.black)
+  const cast=standIns(sheep,ground,{coats:animals.map((a,i)=>a.black?'black':i%2?'clean':'white'),night:light==='aurora',bell:kolla<0?undefined:kolla,
+    collars:feeding?undefined:animals.map((_,i)=>[0xff5b42,0x229c98,0x6c64c1][Math.min(i,2)]),mind(i,body) {
+      const calls=stride.getZ(i)
+      if(feeding) { body.graze=.62*calls; body.chew=1; if(calls>.4)body.look=0 }
+      else if(calls>.2) { body.perk=Math.max(body.perk,calls); body.graze=0 }
+      if(animals[i].black && attention.value>.15) { body.graze=0; body.look=body.perk=1 }
+    }})
+  if(cast)shade.material.visible=false
+  const crowd=feeding?undefined:flockCrowd(site,groups,pen,gateYaw)
   root.add(scene,sheep,shade)
   // Start at the saved goal. The illustrated page suspends world updates,
   // so the third ewe gets her turn on the first drive frame after the page.
@@ -218,5 +231,7 @@ export function flock(site:StorySite,story:StoryPlay):StoryScene {
     }
     sheep.visible=shade.visible=visible
     sheep.instanceMatrix.needsUpdate=shade.instanceMatrix.needsUpdate=stride.needsUpdate=true
+    cast?.follow(dt,run.x,run.z)
+    crowd?.(run,dt,complete?groups.length:groups.filter(g=>stops.indexOf(g)<active).length,complete)
   }
 }

@@ -96,8 +96,8 @@ test('pipes that stay put are told from a sample that is played faster', () => {
 })
 
 test('a pass is measured in semitones, with the plan\'s own examples', () => {
-  close(dopplerSemitones(10), 1.3, .05)
-  close(dopplerSemitones(30), 4, .1)
+  close(dopplerSemitones(10), .81, .05)
+  close(dopplerSemitones(30), 2.43, .1)
   const x = engine(3, () => 150, .2)
   close(pitchShift(x, faster(x, 2 ** (2 / 12)), rate).semitones, 2, .06)
   close(pitchShift(x, faster(x, 2 ** (-1.31 / 12)), rate).semitones, -1.31, .04)

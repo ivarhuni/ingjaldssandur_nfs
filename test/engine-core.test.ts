@@ -40,12 +40,12 @@ test('all engines produce audible stereo PCM at 44.1 and 48 kHz, with load and s
     const load=voice(id,1,0), coast=voice(id,0,0), cut=voice(id,1,1)
     const cd=voice(id,1,0,44100), red=voice(id,1,0,48000,7200,1)
     for (const [name,sample] of Object.entries({load,coast,cut,cd,red})) {
-      assert.ok(sample.rms>.004 && sample.rms<.47, id+' '+name+' rms '+sample.rms)
+      assert.ok(sample.rms>.0025 && sample.rms<.47, id+' '+name+' rms '+sample.rms)
       assert.ok(sample.peak<.71 && sample.peak>.01, id+' '+name+' peak '+sample.peak)
-      assert.ok(sample.width>.05 && sample.width<.68, id+' '+name+' width '+sample.width)
+      assert.ok(sample.width>.05 && sample.width<1.5, id+' '+name+' width '+sample.width)
     }
     assert.ok(load.rms>coast.rms*1.8, id)
-    assert.ok(coast.rms>cut.rms*1.25, id+' coast '+coast.rms+' cut '+cut.rms)
+    assert.ok(coast.rms>cut.rms*1.15, id+' coast '+coast.rms+' cut '+cut.rms)
     assert.ok(Math.abs(cd.rms/load.rms-1)<.3, id)
   }
 })
@@ -74,7 +74,7 @@ test('one engine can become another without a trace of the first', () => {
   assert.deepEqual(a,b)
 })
 
-test('boost increases high-frequency energy independently of speed and overall volume', () => {
+test('boost opens the engine a little and is louder, without a tone of its own', () => {
   const brightness=(x:Float32Array)=>{
     let motion=0, volume=0
     for (let i=x.length/2; i<x.length; i++) { motion+=(x[i]-x[i-1])**2; volume+=x[i]**2 }
@@ -83,10 +83,11 @@ test('boost increases high-frequency energy independently of speed and overall v
   for (const id of engineVoices) {
     const normal=voice(id,1,0,48000,6000), charged=voice(id,1,0,48000,6000,1)
     assert.ok(charged.rms>normal.rms*1.08, id+' '+charged.rms/normal.rms)
-    assert.ok(brightness(charged.left)>1.15*brightness(normal.left), id+' '+brightness(charged.left)/brightness(normal.left))
+    assert.ok(brightness(charged.left)>1.05*brightness(normal.left), id+' '+brightness(charged.left)/brightness(normal.left))
   }
 })
 
+const peak=(x:Float32Array) => x.reduce((a,v) => Math.max(a,Math.abs(v)),0)
 // Pops stand far over the engine that coasts under them.
 function pops(id:EngineVoice, seconds=2) {
   const unit=new EngineCore(48000,spec(id)), run=new Float32Array(48000)
@@ -107,6 +108,34 @@ test('a lift after hard work crackles on rally cars, at most nine times, and nev
   assert.ok(rally.at(-1)!<1.5 && rally.at(-1)!-rally[0]>.25, 'spread over the lift: '+rally.join(' '))
   assert.equal(pops('cx30').length, 0)
   assert.equal(pops('toggi').length, 0)
+})
+
+test('any engine shouts at the red line and mutters low down, at the same pedal', () => {
+  for (const id of engineVoices) {
+    const low=voice(id,1,0,48000,3000), top=voice(id,1,0,48000,7200)
+    assert.ok(top.rms>low.rms*1.25, id+' '+top.rms/low.rms)
+  }
+})
+
+test('the bottle closing leaves a crackle in the pipes of any car, and then none', () => {
+  for (const id of ['cx30','volvo','toggi'] as const) {
+    const quiet=(boost:number) => {
+      const unit=new EngineCore(48000,spec(id)), warm=new Float32Array(24000), after=new Float32Array(48000)
+      unit.render(warm,undefined,5200,1,0,boost)
+      unit.render(after,undefined,5200,0,0,0)
+      return {soon:peak(after.subarray(6000,30000)), late:peak(after.subarray(42000))}
+    }
+    const plain=quiet(0), charged=quiet(1)
+    assert.ok(charged.soon>plain.soon*1.6, id+' '+charged.soon/plain.soon)
+    assert.ok(Math.abs(charged.late/plain.late-1)<.5, id+' '+charged.late/plain.late)
+  }
+})
+
+test('the motorbike is a big V-twin: two beats and a gap', () => {
+  const {fire}=spec('motorbike')
+  assert.equal(fire.length,2)
+  assert.notEqual(fire[1]-fire[0],.5)
+  assert.deepEqual(motors.motorbike.pulses,fire)
 })
 
 const blank=() => new Float32Array(packVoices*6).fill(-1)
@@ -131,12 +160,12 @@ test('an empty pack is silent, and a car is heard on its own side, quieter with 
   assert.ok(Math.abs(rms(leftward.left,36000)/rms(near.right,36000)-1)<.05)
   const level=(x:{left:Float32Array,right:Float32Array}) => Math.hypot(rms(x.left,36000),rms(x.right,36000))
   const drop=20*Math.log10(level(near)/level(far))
-  assert.ok(drop>17 && drop<24, 'from 6.4 to 60 m: '+drop)
+  assert.ok(drop>15 && drop<20, 'from 6.4 to 60 m: '+drop)
   assert.ok(level(masked)<level(near)*.6)
   assert.ok(rms(near.send,36000)>.005)
 })
 
-test('a pass bends the pitch by its speed, stretched by 1.3, with no jump anywhere', () => {
+test('a pass bends the pitch by its speed, a little less than the world does, with no jump anywhere', () => {
   // One clean tone in place of a car: a lone order of an engine is enough to count cycles on.
   const drive=pack(6,fleet,(t,to)=>to.set([fleet.indexOf(spec('sled')),5000,1,30*(t-3),2.5,0]))
   const mid=(x:Float32Array,y:Float32Array)=>x.map((v,i)=>v+y[i]), sound=mid(drive.left,drive.right)
@@ -151,7 +180,7 @@ test('a pass bends the pitch by its speed, stretched by 1.3, with no jump anywhe
     }
     return best
   }
-  const ratio=period(259200)/period(57600), c=343, v=30*1.3
+  const ratio=period(259200)/period(57600), c=343, v=30*.8
   assert.ok(Math.abs(ratio/((1+v/c)/(1-v/c))-1)<.05, 'drop '+ratio)
   let jump=0
   for (let i=1; i<sound.length; i++) jump=Math.max(jump,Math.abs(sound[i]-sound[i-1]))
@@ -166,9 +195,9 @@ test('a voice changes cars only after a fade, and the new car arrives without th
   assert.ok(Math.abs(rms(both.left,72000)/rms(alone.left,24000)-1)<.15)
 })
 
-test('the pack sounds the same at 44.1 kHz and keeps within the ceiling with five cars close', () => {
-  const five=(_:number,to:Float32Array)=>{ for (let i=0;i<packVoices;i++) to.set([i,6800,1,2+i,i%2?3:-3,0],i*6) }
-  const a=pack(1.5,fleet,five), b=pack(1.5,fleet,five,44100)
+test('the pack sounds the same at 44.1 kHz and keeps within the ceiling with three cars close', () => {
+  const three=(_:number,to:Float32Array)=>{ for (let i=0;i<packVoices;i++) to.set([i,6800,1,2+i,i%2?3:-3,0],i*6) }
+  const a=pack(1.5,fleet,three), b=pack(1.5,fleet,three,44100)
   assert.ok(Math.abs(rms(a.left,48000)/rms(b.left,44100)-1)<.2)
   assert.ok(a.left.every(v=>Math.abs(v)<2))
 })

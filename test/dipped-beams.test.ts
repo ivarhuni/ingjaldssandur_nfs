@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { activateGraphics, type Tier } from '../src/graphics'
-import { dippedBeams, RoadLights } from '../src/road-reflections'
+import { moonlitGravel, RoadLights } from '../src/road-reflections'
 import { lampStrength, roadSurface } from '../src/road-surface'
 import { applySeason } from '../src/season'
 import { featherRoadShadow } from '../src/shadow-edge'
 import { applySkyLighting, type SkyLight } from '../src/sky'
 import { tracks } from '../src/tracks'
 
-test('High gravel keeps the dipped beams through winter and road shadow hooks', t => {
+test('High gravel keeps its moonlit stone through winter and road shadow hooks, and leaves the beams to every material alike', t => {
   t.after(() => activateGraphics({ quality:'low' }))
   const lights = new RoadLights()
   const clock = new T.Uniform(0)
@@ -29,25 +29,26 @@ test('High gravel keeps the dipped beams through winter and road shadow hooks', 
   }
   for (const light of ['aurora','rain','sunset'] as const) {
     const fragment = compile(light)
-    const spots = fragment.indexOf('getSpotLightInfo(')
-    assert.ok(spots >= 0 && spots < fragment.indexOf(dippedBeams))
+    const lamps = fragment.indexOf('#include <lights_fragment_end>')
+    assert.ok(lamps >= 0 && lamps < fragment.indexOf(moonlitGravel))
+    assert.doesNotMatch(fragment,/spotLights\[/)
     assert.match(fragment,/snowCover = clamp/)
     // Both beam falloff and the chip return depend on this combination.
     // Sunset and rain still use their own, unmodified light response.
     const moonlit = fragment.includes('#define DIM_GRAVEL') && !fragment.includes('#define RAIN')
     assert.equal(moonlit, light === 'aurora')
     if (moonlit) {
-      assert.ok(fragment.slice(0,spots).includes('float gravelMask ='))
-      assert.ok(fragment.slice(0,spots).includes('vec4 bedrock ='))
-      assert.ok(fragment.slice(0,spots).includes('chipNormal -='))
+      assert.ok(fragment.slice(0,lamps).includes('float gravelMask ='))
+      assert.ok(fragment.slice(0,lamps).includes('vec4 bedrock ='))
+      assert.ok(fragment.slice(0,lamps).includes('chipNormal -='))
     }
   }
   for (const fragment of [compile('day'),compile('aurora','medium'),compile('rain','low'),
-    compile('aurora','high','airport'),compile('aurora','high','hals',false)]) {
-    assert.ok(!fragment.includes(dippedBeams))
+]) {
+    assert.ok(!fragment.includes(moonlitGravel))
   }
-  assert.match(dippedBeams, /#if defined\(DIM_GRAVEL\) && !defined\(RAIN\)/)
-  assert.doesNotMatch(dippedBeams,/\b(?:uniform|texture\w*|texelFetch\w*)\b/)
+  assert.match(moonlitGravel, /#if defined\(DIM_GRAVEL\) && !defined\(RAIN\)/)
+  assert.doesNotMatch(moonlitGravel,/\b(?:uniform|texture\w*|texelFetch\w*)\b/)
 })
 
 test('High reserves the darkest fill for the aurora while the sunset beam stays broad', t => {

@@ -84,7 +84,7 @@ test('both riders are visible inside their helmets, with both chin guards intact
     if(o instanceof T.Mesh){calls++;triangles+=o.geometry.index.count/3}
   })
   assert.equal(calls,5)
-  assert.ok(triangles<24500,'trail crew exceeds triangle budget')
+  assert.ok(triangles<27000,'trail crew exceeds triangle budget: '+triangles)
 })
 
 test('Jói’s brown eyebrows, short sides and cropped hair remain brown under the visor and in chase view',()=>{

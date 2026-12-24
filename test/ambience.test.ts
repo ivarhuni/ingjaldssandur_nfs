@@ -3,10 +3,11 @@ import test, { type TestContext } from 'node:test'
 import { momentarySeries } from '../scripts/sound-lab/metrics'
 import { airstrip } from '../src/airstrip'
 import { Ambience, ambienceMegabytes, bakeThunder, callOf, levels, quietMetres } from '../src/ambience'
+import { sirenLines, tell } from '../scripts/sound-lab/siren'
 import { bakeBed, bedIds, bedLufs, bubbleHz } from '../src/ambience-beds'
 import { hourOf, moods, places, survey, type Hour } from '../src/ambience-places'
 import { call, creatureRate, creatures, takesEach } from '../src/creature-voices'
-import { grazing, leaveWorld, placeEar, ear, ring, type Ear } from '../src/ear'
+import { cryOut, grazing, leaveWorld, placeEar, ear, ring, type Ear } from '../src/ear'
 import { hear } from '../src/hearing'
 import { road624 } from '../src/road-624'
 import { allBaked, baking, finish } from '../src/sound-kernel'
@@ -28,27 +29,30 @@ test('every place has its own sound in every light and weather', () => {
       seen.add(JSON.stringify(moods[place][hour]))
       for (const g of guests) {
         assert.ok(creatures.includes(g.who))
-        assert.ok(g.every[0] >= 8 && g.every[1] > g.every[0], g.who + ' calls too often')
+        assert.ok(g.every[0] >= 20 && g.every[1] > g.every[0], g.who + ' calls too often')
         assert.ok(g.from[1] > g.from[0] && g.up[1] >= g.up[0])
       }
     }
     assert.equal(seen.size, hours.length, place)
   }
-  // No bed and no creature was made for nothing.
+  // No bed was made for nothing.
   const used = new Set(places.flatMap(p => hours.flatMap(h => Object.keys(moods[p][h].beds))))
   assert.deepEqual([...used].sort(), [...bedIds].sort())
   const heard = new Set<string>(places.flatMap(p => hours.flatMap(h => moods[p][h].guests.map(g => g.who))))
-  assert.deepEqual(creatures.filter(c => !heard.has(c)).sort(), ['bell', 'kolla'])
+  assert.deepEqual([...heard], ['ewe'], 'one far sheep, and never a bird')
 })
 
-test('winter has no rain and no summer birds', () => {
+test('winter has no rain', () => {
   assert.equal(hourOf('rain', true, true), 'winter')
   assert.equal(hourOf('day', true, false), 'rain')
   assert.equal(hourOf('aurora', false, false), 'aurora')
-  for (const place of places) for (const g of moods[place].winter.guests) assert.ok(!['tern', 'snipe', 'plover', 'oystercatcher'].includes(g.who))
 })
 
 const baked = new Map(bedIds.map(id => [id, finish(bakeBed(id))]))
+
+test('no bed holds a note: weather and water have no pitch', () => {
+  for (const [id, {samples, rate}] of baked) assert.deepEqual(sirenLines(Float32Array.from(samples, v => v / (samples instanceof Int16Array ? 32768 : 1)), rate).map(tell), [], id)
+})
 test('each loop comes round without a seam', () => {
   const lengths = new Set<number>()
   for (const [id, {samples, rate}] of baked) {
@@ -158,6 +162,29 @@ test('preparing several places before the first loop is ready still bounds the c
   assert.ok(ambienceMegabytes() < 26, ambienceMegabytes() + ' MB')
 })
 
+test('thunder walks after its lightning, and when the shower has gone over the birds are back', async t => {
+  const {ctx, it, at} = await world(t, 'rain', 24, 30), tick = (time: number) => { ctx.currentTime = time; it.update(brekka, at, time) }
+  const rolls = () => ctx.nodes.filter(n => n.buffer && !n.loop && n.buffer.duration > 8)
+  it.shower(1, true)
+  for (let i = 1; i < 130; i++) tick(i)
+  assert.equal(rolls().length, 0, 'a sky with lightning of its own needs no dice')
+  it.struck(130, .6)
+  it.struck(131, .6)
+  const [near, far] = rolls()
+  assert.equal(rolls().length, 2, 'one roll at a time, out of two ends of the cloud')
+  assert.ok(near.startedAt! >= 134 && near.startedAt! <= 139 && far.startedAt! > near.startedAt!)
+  const wet = it.playing
+  assert.ok(wet.includes('gutters') || wet.includes('stream') || wet.length > 0)
+  it.shower(.5, true)
+  tick(150)
+  assert.deepEqual(it.playing.sort(), wet.sort(), 'half a shower is still a shower')
+  it.shower(0, true)
+  await allBaked()
+  for (let i = 0; i < 12; i++) { tick(151 + i); await allBaked() }
+  assert.deepEqual([...it.playing].sort(), [...(await (async () => { const dry = await world(t, 'day', 24, 30); for (let i = 1; i < 12; i++) { dry.ctx.currentTime = i; dry.it.update(brekka, dry.at, i); await allBaked() } const p = [...dry.it.playing].sort(); dry.it.stop(12); return p })())])
+  it.stop(170)
+})
+
 test('leaving a storm stops even a roll of thunder that has just begun', async t => {
   const {ctx, it, at} = await world(t, 'rain', 24, 30)
   const tick = (time: number) => {
@@ -236,47 +263,25 @@ test('a honk makes the valley hold its breath, and it breathes again', async t =
   it.stop(1)
 })
 
-test('the bell rings where the ewe is drawn and stops when she is not', async t => {
+test('a flock that skips aside is one voice in twenty seconds, and the birds of the picture none', async t => {
   leaveWorld()
   const {ctx, it, land} = await world(t, 'aurora', 24, 30)
-  placeEar(24, land.height(24, 30) + 2, 30, 1, 0)
-  it.update(brekka, ear, .1)
-  const quiet = it.size.nodes
-  for (let i = 0; i < 40; i++) {
-    ctx.currentTime += .05
-    placeEar(24, land.height(24, 30) + 2, 30, 1, 0)
-    ring('kolla', 24, land.height(24, 5), 5, 1)
-    it.update(brekka, ear, ctx.currentTime)
-    if (!i) await allBaked()
-  }
-  assert.equal(it.size.nodes, quiet + 5 + 5 * it.size.visitors)
-  assert.ok(running(ctx.nodes).length > 2, 'no strike')
-  for (let i = 0; i < 30; i++) { ctx.currentTime += .05; placeEar(24, 2, 30, 1, 0); it.update(brekka, ear, ctx.currentTime) }
-  assert.equal(it.size.nodes, quiet + 5 * it.size.visitors)
-  it.stop(ctx.currentTime)
-  leaveWorld()
-})
-
-test('resuming after a long pause plays only the current swing of Kolla’s bell', async t => {
-  leaveWorld()
-  const {ctx, it, at} = await world(t, 'aurora', 24, 30)
-  callOf('bell')
+  callOf('ewe'); callOf('plover')
   await allBaked()
-  const move = (time: number) => {
-    ctx.currentTime = time
-    placeEar(at.x, at.y, at.z, 1, 0)
-    ring('kolla', at.x, at.y, at.z - 6, 1.4)
-    it.update(brekka, ear, time)
+  const y = land.height(24, 30) + 2, heard: number[] = []
+  let known = 0
+  for (let i = 0; i < 60 * 20; i++) {
+    ctx.currentTime += .05
+    placeEar(24, y, 30, 1, 0)
+    ring('kolla', 24, y, 26, 1)
+    cryOut('plover', 24, y, 20, 9)
+    cryOut('ewe', 24, y, 22, 9)
+    it.update(brekka, ear, ctx.currentTime, {speed: 12})
+    const calls = ctx.nodes.filter(n => n.buffer && !n.loop && n.startedAt !== undefined)
+    if (calls.length > known) heard.push(ctx.currentTime)
+    known = calls.length
   }
-  move(0)
-  move(.2)
-  const strikes = () => running(ctx.nodes).filter(n => callOf('bell').includes(n.buffer as unknown as AudioBuffer))
-  assert.equal(strikes().length, 1)
-  move(300)
-  assert.equal(strikes().length, 1)
-  const count = ctx.nodes.length
-  move(300.05)
-  assert.equal(ctx.nodes.length, count)
+  assert.ok(heard.length >= 2 && heard.length <= 3 && known === heard.length, 'called at ' + heard)
   it.stop(ctx.currentTime)
   leaveWorld()
 })

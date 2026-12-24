@@ -17,9 +17,16 @@ import { bankTravel, bladeTravel, gravelTravel, lugPrint, stoneLight, stoneShape
 import { rainEmitter, rainFragment, rainVertex } from './rain-spray'
 import { particleDetail } from './particle-detail'
 import { activeGraphics } from './graphics'
+import { dustHeaps, dustVolumes } from './dust-cloud'
+import { Sparks } from './sparks'
+import { AirField } from './air-field'
+import { aloft } from './aloft'
+import { Grain } from './grains'
+import { GivesWay, type MovingCar } from './gives-way'
 import { skyDirection, type SkyLight } from './sky'
 import type { SceneState } from './replay'
 import { rearFootprints } from './rear-footprints'
+import { standingGrass } from './meadow-size'
 export { rearFootprints } from './rear-footprints'
 import type { Track, TrackFrame, Vehicle } from './types'
 
@@ -163,6 +170,11 @@ const illumination = /* glsl */ `
         float back = max(0., d.z);
         vec2 cone = d.xy / (vec2(.75,1.32) + vec2(.35,.16) * back);
         float pool = smoothstep(-.98,.27,d.z) * (1. - smoothstep(1.,5.8,back));
+        #ifdef GRAVEL
+          // Tail lamps are weak. Dust takes their red in the first metre and
+          // then has only the sky and whoever drives behind.
+          pool *= .17 * exp2(-2.1 * back);
+        #endif
         tail = max(tail, pool * exp2(-dot(cone,cone)) * (.12 + .88 * power.x));
         if (power.z + power.w > .001) {
           vec3 gas = p - sprayJet[i];
@@ -666,9 +678,12 @@ function layer(root: T.Group, kind: Effect, capacity: number, order: number,
   root.add(mesh)
   let cursor = 0, dirty = 0, expiry = 0
   return {
-    material,
+    mesh, material,
+    // How many times longer than it was thrown for it stays in the air.
+    linger: 1,
     add(x: number, y: number, z: number, start: number, vx: number, vy: number, vz: number, life: number,
       a: number, b: number, c: number, d: number, r: number, g: number, blue: number, alpha: number) {
+      life *= this.linger
       let i = cursor * stride
       data[i++] = x; data[i++] = y; data[i++] = z; data[i++] = start
       data[i++] = vx; data[i++] = vy; data[i++] = vz; data[i++] = life
@@ -802,6 +817,8 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
   dust: T.Color, random: () => number, height: (x: number, z: number, slot: number) => number,
   descent: boolean, powder = false) {
   const ricochet = !!gravel.material.defines.FACETED && !powder
+  // Where the meadow stands its own blades are torn out (grass-clippings.ts), and few stones lie in it.
+  const sward = !powder && standingGrass()
   return function emit(mist: boolean, px: number, py: number, pz: number, start: number,
     vx: number, vy: number, vz: number, f: T.Vector3, fast: number, slip: number,
     intensity: number, heavy: boolean, i: number, width: number, load = 0, brake = false,
@@ -811,6 +828,8 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
     // new particles or clearing those still airborne from the approach.
     if (mist) {
       const rolling = random() < .48
+      // Out of standing grass comes a little dry soil, no green smoke.
+      if (sward) { intensity *= 1 - .93 * turf; turf *= .3 }
       const size = (.52 + random() * .43) * (1 + .21 * slip)
       const lift = (rolling ? 1.22 : 2.7) + random() * (rolling ? 1.55 : 4.3)
       const alpha = intensity * (!local ? .225 : heavy ? .33 : .385) * (.46 + .67 * fast + .32 * slip + .22 * load)
@@ -843,7 +862,7 @@ function gravelEmitter(haze: ReturnType<typeof layer>, gravel: ReturnType<typeof
       const albedo = coarse ? .12 + 1.45 * random() ** 2 : .19 + .88 * random() ** 1.58
       let life = Math.min(.46, up * 1.34 / 4.905 + .058 + .081 * random())
       const spin = random()
-      if (!intensity) return
+      if (!intensity || (sward && spin < turf * .85)) return
       // Turf shears at the roots. Damp crumbs travel a shorter distance.
       // Use the same random draw for the torn tips, without advancing the
       // gravel sequence differently when a tyre crosses the grass line.
@@ -913,16 +932,26 @@ export function fieldLayers(root:T.Group, light:SkyLight, track:Track,
     return {...layers,seconds,random,rain,dust:undefined,marks,plume}
   }
   const wake=tyreWake(track,light,true,makeTrackFrame())
-  const layers=airborne(root,track,light,seconds,noise,96,160,wake)
+  const filmed=plume && activeGraphics().shader==='high'
+  const layers=airborne(root,track,light,seconds,noise,filmed ? 420 : 96,160,wake)
   if (plume) layers.haze.material.defines.PLUME=1
+  if (filmed) {
+    dustVolumes(layers.haze,illumination,seconds,roadDust)
+    wake.dust.setRGB(1,1,1)
+  }
   const dust=gravelEmitter(layers.haze,layers.gravel,wake.dust,random,ground,isDescent(track))
   const marks=prints ? layer(root,'PRINT',capacity,-1,seconds,noise,wake) : undefined
   if (marks && plume) marks.material.defines.SOFT_PRINT=1
   return {...layers,seconds,random,dust,rain:undefined,marks,plume}
 }
 
+/** What the roads here are made of, dry, and what lies on them in winter. */
+const roadDust = 0xb39f82, powderSnow = 0xf2f7ff
+/** The finest of it, which is what hangs in the air: paler and greyer than the road it comes from. */
+const fineDust = 0xbcae98
+
 export function throwsClippings(track: Track, light: SkyLight, winter: boolean) {
-  return !!track.openSides && !winter && light !== 'rain' && onGravel(track) && activeGraphics().particles === 'high'
+  return !!track.openSides && !winter && (standingGrass() || light !== 'rain' && onGravel(track) && activeGraphics().particles === 'high')
 }
 
 export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = true, heights?: Float32Array,
@@ -960,12 +989,13 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
   // Saturated gravel throws muddy water in the same two pools as asphalt.
   // Keep lug imprints but skip the dry billows and stone geometry entirely.
   const rain = light === 'rain' ? { value: +motion } : undefined
-  const {haze,gravel,lamps,trackingVelocity,detail}=airborne(root,track,light,seconds,noise,448,608,wake,rain)
+  const filmed = plume && activeGraphics().shader === 'high'
+  const {haze,gravel,lamps,trackingVelocity,detail}=airborne(root,track,light,seconds,noise,filmed ? dustHeaps : 448,608,wake,rain)
   const powder = winter && plume
   if (plume) {
     haze.material.defines.PLUME = 1
     gravel.material.defines.FACETED = 1
-    if (throwsClippings(track, light, winter)) gravel.material.defines.CUT_GRASS = 1
+    if (throwsClippings(track, light, winter) && !standingGrass()) gravel.material.defines.CUT_GRASS = 1
     marks.material.defines.SOFT_PRINT = 1
     if (!powder && light === 'sunset') wake?.dust.setHex(0xe19b64)
   }
@@ -976,8 +1006,53 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     wake.dust.setHex(light === 'sunset' ? 0xffe9d7 : light === 'aurora' ? 0xb5d2f8 : 0xe8f4ff)
     wake.uniforms.rockColour.value.lerp(wake.dust,.69)
   }
+  if (filmed && wake) {
+    dustVolumes(haze, illumination, seconds, powder ? powderSnow : roadDust)
+    // The volume is lit by the sky itself: only the tone of a throw is left.
+    wake.dust.setRGB(1, 1, 1)
+  }
+  // On High the dust itself is air that the cars go through. In rain it carries
+  // the mist off the tyres, and on asphalt nothing until something burns there.
+  // The other cars of a network race throw theirs into the air of the first four.
+  const real = activeGraphics().shader === 'high' && activeGraphics().particles === 'high'
+  const own = !real || !playerPack ? undefined : filmed && wake ? new AirField(track, powder ? 'snow' : 'dust', powder ? powderSnow : fineDust)
+    : new AirField(track, 'mist', rain ? 0xaeb8c0 : 0xb5b1aa)
+  if (own) root.add(own.root)
+  const air = own ?? (real ? aloft.air : undefined), dusty = filmed && !!wake && !!air
+  const grains = air?.grains
+  // Broken basalt, a few of them rusty; earth with its roots; hay and grass; packed snow.
+  const stones = [0x8d867c, 0xa79b8a, 0xb5a791, 0x776f66, 0x9c7f66, 0x5e5954], earth = [0x5a4836, 0x6b5740, 0x4a3d2f], leaves = [0x54702a, 0x6b843a, 0x8d8a4c, 0x455f24], lumps = [0xf1f4f9, 0xe4ecf6]
+  const some = (list: readonly number[]) => list[Math.floor(random() * list.length)]
+  const field: (MovingCar & { away: number })[] = []
+  // What stands beside the road and breaks. Its pieces fly by the clock of the spray.
+  const gives = playerPack ? new GivesWay(seconds, air, root) : undefined
+  /** One grain off the ground at a place: how it is flung, and what lies there. wild is how much of it is loose earth. */
+  function fling(x: number, y: number, z: number, start: number, vx: number, up: number, vz: number, turf: number, wild: number, big = 1) {
+    if (!grains) return
+    const lot = random(), green = random() < turf, stay = 3.2 + 4.6 * random()
+    if (green && random() < .62) grains.add(Grain.Blade, x, y + .03, z, start, vx * 1.25, up * 1.5, vz * 1.25, .016 + .034 * random(), stay, some(leaves), lot, y)
+    else if (powder && random() < .86) grains.add(Grain.Snow, x, y + .02, z, start, vx, up, vz, (.010 + .040 * random() ** 4) * big, stay, some(lumps), lot, y)
+    else if (green || random() < wild) grains.add(Grain.Clod, x, y + .02, z, start, vx * .9, up, vz * .9, (.009 + .026 * random() ** 3) * big, stay, some(earth), lot, y)
+    else {
+      // Most are chips, few are stones. What nobody could see lying there goes first.
+      const chip = random() ** 4
+      grains.add(Grain.Pebble, x, y + .02, z, start, vx, up, vz, (.0045 + .0145 * chip) * big, 1.5 + 1.2 * random() + 5 * chip, some(stones), lot, y)
+    }
+  }
   const splash = rain && rainEmitter(haze, gravel, random, detail)
   const sparks = layer(root, 'SPARK', 160, 3, seconds, noise)
+  const steel = activeGraphics().shader === 'high' ? new Sparks(3072, 'Crash sparks', 'crash sparks', seconds) : undefined
+  if (steel) root.add(steel.mesh)
+  // Steel on steel throws a shower. High has room for all of it.
+  function spark(x: number, y: number, z: number, start: number, vx: number, vy: number, vz: number, life: number,
+    size: number, up: number, height: number, lot: number, r: number, g: number, blue: number, alpha: number) {
+    if (!steel) return sparks.add(x, y, z, start, vx, vy, vz, life, size, up, height, lot, r, g, blue, alpha)
+    for (let k = 0; k < 7; k++) {
+      const push = .35 + 1.25 * random(), wild = 3.4
+      steel.add(x, y, z, start, vx * push + wild * (random() - .5), vy * push, vz * push + wild * (random() - .5), life * (.8 + 2.2 * random() ** 2),
+        .0028 + .0062 * random() ** 3, up * (.5 + random()) + 1.1 * random(), height, lot + k, 1, .40 + .16 * random(), .09, .6 + .4 * random())
+    }
+  }
   const slots = Array.from({ length: 4 }, driverState)
   const jump = isRacingTrack(track) ? makeJumpPose() : undefined
   // Height above a jump's road for the car offSurface last sampled.
@@ -1069,7 +1144,9 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     amount: number, mist: boolean) {
     if (rain) return
     const start = seconds.value - .02 * random()
-    if (scatterGravel) {
+    if (air && mist) air.puff(x, z, .5 + .25 * random(), vx * .6, vz * .6, 1.2 + 2 * amount, .5, .16 * amount, .3 + .4 * amount)
+    else if (grains) for (let k = 0; k < 4; k++) fling(x, y, z, start, vx * (.5 + random()) + 3 * (random() - .5), 1 + 3.4 * random() * (.5 + amount), vz * (.5 + random()) + 3 * (random() - .5), 0, .3, 1.3)
+    else if (scatterGravel) {
       scatterGravel(mist, x, y, z, start, vx, 0, vz, slots[driver].ahead, .6, 1, amount, false, driver, 1)
     } else if (mist) {
       haze.add(x, y, z, start, vx, 0, vz, .5 + .35 * random(), .7 + .45 * random(), .55 + .2 * random(),
@@ -1112,7 +1189,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       const side = (random() - .5) * 9.1
       const x = p.x + r.x * across + f.x * l, z = p.z + r.z * across + f.z * l
       const y = state.field ? chipHeight(x, z, driver) : p.y + f.y * l
-      sparks.add(x, y + height, z,
+      spark(x, y + height, z,
         seconds.value - .042 * random(), v * f.x + side * r.x, v * f.y, v * f.z + side * r.z,
         .16 + random() * .354, .008 + random() * .012, random() * (2.3 + magnitude * 1.7) - .95,
         height, random() * 6.28, 1, .124 + random() * .23, .014, .82 + random() * .18)
@@ -1168,6 +1245,8 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     const frame = track.at(car.distance, landing)
     const { forward: f, right: r } = frame
     const p = frame.position.addScaledVector(r, car.lateral)
+    // Out in the heath it tears the turf open: blades and clods, more of them and larger than the stones of the road.
+    const wild = car.heath ?? 0, turf = winter || rain ? 0 : .8 * wild, bits = Math.round(7 + 6 * wild), big = 1.35 + .75 * wild
     const puffs = 10 + Math.floor(10 * weight)
     for (let j = 0; j < puffs; j++) {
       const angle = 2 * Math.PI * (j + .4 * random()) / puffs
@@ -1175,14 +1254,17 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       const across = c * (car.halfWidth + .2), along = s * (car.halfLength + .1)
       const out = 1.6 + 2.6 * weight * random(), carry = car.speed * .35
       const x = p.x + r.x * across + f.x * along, z = p.z + r.z * across + f.z * along
-      const y = slots[driver].field ? chipHeight(x, z, driver) : p.y + f.y * along
+      const y = slots[driver].field ? chipHeight(x, z, driver) : wild && car.stand !== undefined ? car.stand : p.y + f.y * along
       const kick = out * (local ? 2.7 : 1.6), travel = s * out + carry
       const vx = r.x * c * kick + f.x * travel, vy = f.y * travel, vz = r.z * c * kick + f.z * travel
       const amount = .6 + .4 * weight
       if (plume && scatterGravel) {
-        scatterGravel(true, x, y, z, seconds.value, vx, vy, vz, f, .65, 1, amount,
+        // It is pressed out from under the car on all sides and rolls over itself.
+        if (air) air.puff(x, z, .6, vx * .62 + f.x * carry, vz * .62 + f.z * carry, 1.1 + 2.2 * weight, .9, .13 * amount, .3 + .25 * weight)
+        else scatterGravel(true, x, y, z, seconds.value, vx, vy, vz, f, .65, 1, amount,
           false, driver, 1, Math.abs(c), car.brake, weight, local)
-        scatterGravel(false, x, y, z, seconds.value, vx, 0, vz, f, .65, 1, amount,
+        if (grains) for (let k = 0; k < bits; k++) fling(x, y, z, seconds.value, vx * (.4 + .9 * random()), (1 + 3.2 * weight) * (.4 + random()), vz * (.4 + .9 * random()), turf, .3 + .5 * wild, big)
+        else scatterGravel(false, x, y, z, seconds.value, vx, 0, vz, f, .65, 1, amount,
           false, driver, detail.width, 0, false, weight, local)
       } else if (rain && haze.material.defines.WATER_WAKE) {
         const side = c < 0 ? -1 : 1
@@ -1193,6 +1275,8 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
           gravel.add(x, y + .024, z, seconds.value, vx + 4 * random() - 2, vy, vz + 4 * random() - 2,
             .16 + .039 * random(), .009 + .006 * random(), 2 + 4 * random(), random(), random(), 0, 0, mud, .68 * amount)
         }
+        // Wet earth comes off in lumps.
+        if (grains && wild) for (let k = 0; k < 6; k++) fling(x, y, z, seconds.value, vx * (.4 + .9 * random()), (1 + 3.2 * weight) * (.4 + random()), vz * (.4 + .9 * random()), 0, .92 * wild, big)
       } else dust(driver, x, y, z, vx, vz, amount, true)
     }
   }
@@ -1220,6 +1304,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     const split = secondDrifting !== undefined
     if (!split) lamps.update(nearby ?? vehicles)
     seconds.value += dt
+    own?.begin(seconds.value)
     const drivers = race.racers
     if (slots.length < drivers.length) {
       while (slots.length < drivers.length) slots.push(driverState())
@@ -1230,11 +1315,14 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       // Seat history must not follow a lamp slot when an overtake changes
       // the nearest three. Re-enter with a fresh contact, never a long skid.
       const off = offSurface(car)
+      // The heath throws a car as well (rough-body.ts). Nothing leaves a tyre that hangs in the air.
+      const flies = !off && (car.air ?? 0) > .05
+      if (flies) lifted = car.air!
       const unlit = !!(i && nearby && vehicles && !nearby.includes(vehicles[i]))
       // Wait for actual tread contact. The sound detector's five-centimetre
       // threshold can fire several frames before a shallow approach ends.
       state.landed = off && lifted > 0 && lifted <= .05 ? 0 : state.landing.step(lifted, dt)
-      state.suspended = unlit || off
+      state.suspended = unlit || off || flies
       if (state.suspended) {
         state.landed = 0
         state.ready = false
@@ -1261,7 +1349,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     for (let i = 0; i < drivers.length; i++) {
       const driver = drivers[i], state = slots[i]
       if (state.suspended) continue
-      const { speed, yaw, lateral, distance, sideSpeed, brake } = driver
+      const { speed, lateral, distance, sideSpeed, brake } = driver, yaw = driver.yaw + (driver.attitude ?? 0)
       const local = i === 0 || (split && i === 1)
       // Split the extra camera-car detail equally, so the two local
       // plumes share the same rings and lifetime budget as before.
@@ -1336,7 +1424,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
         // On open ground, press blades beside the tyre. Use the same ring
         // and spacing. Road and snow prints retain their usual pressure.
         const press = fieldPrint && state.field && verge > (2 - 1.25 * runway)
-        const mark = active ? intensity * (press ? -(.53 + .22 * slip) : clamp((heavy ? .68 : .89) * slip + scuff)) : 0
+        const mark = active ? intensity * (press ? standingGrass() ? 0 : -(.53 + .22 * slip) : clamp((heavy ? .68 : .89) * slip + scuff)) : 0
         // Stamp by distance, not by frame, so a drift stays readable behind
         // the car. Dry High road tyres use the spare lug step for duration.
         if (active) {
@@ -1348,6 +1436,9 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
         if (travel > .016 && splash) {
           splash(wheel, dx, dy, dz, travel, f, r, side, tread, speed, slip, gripLoss, loose, rx, rz,
             brake ? .61 : .087, backlight(race, i, x, z), local, animate, seconds.value, dt, split)
+          // The finest of the water stays up as a mist that the next car tears open.
+          if (air && animate) air.puff(x - f.x * .5, z - f.z * .5, .5 + .15 * +heavy, f.x * speed * .34 + r.x * side * (.8 + 2.2 * fast), f.z * speed * .34 + r.z * side * (.8 + 2.2 * fast),
+            (local ? .5 : .9) + (local ? 1 : 2) * fast, .75, travel * intensity * (.05 + .17 * fast * fast + .12 * slip) * (heavy ? 1.4 : 1), .30 + .22 * fast)
         } else if (travel > .016) {
           // Emit by distance and interpolate birth times within the frame. The
           // particle spacing stays even at racing speeds and low frame rates.
@@ -1395,8 +1486,31 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
             : wake ? side * (1.4 + 3.7 * fast + 1.75 * slip + .6 * load) + gripLoss * .52
             : side * (1.26 + 1.8 * fast + 1.61 * slip) - gripLoss * .286
           const tint = brake ? .058 : 0
+          if (air && dusty) {
+            // The tyre tears a sheet off the road and throws it back and out. It
+            // carries on the way it was thrown until the air has stopped it.
+            const n = Math.max(1, Math.ceil(travel / .38)), work = intensity * (.30 + .52 * fast + .85 * slip + .22 * load) * (heavy ? 1.35 : 1) * (1 - .45 * packed) * (1 - .8 * turf) * (powder ? 1.15 : 1)
+            const away = side * (.5 + 2.1 * fast + 1.2 * slip) + gripLoss * .34, along = speed * (.20 + .10 * slip)
+            const vx = f.x * along + r.x * away, vz = f.z * along + r.z * away
+            for (let k = 0; k < n; k++) {
+              const t = (k + .5) / n
+              air.puff(wheel.x + dx * t, wheel.z + dz * t, .44 + .12 * slip + .1 * +heavy, vx, vz, (local ? .45 : .8) + (local ? .9 : 1.7) * fast + 1.1 * slip, .8,
+                work * travel / n * (.44 + .2 * +heavy), .20 + .10 * fast + .14 * slip + .1 * +heavy)
+            }
+            // The larger stones leave the tread one by one.
+            const seen = local ? 1 : air.near(x, z)
+            const torn = travel * (local ? 6.6 : 4.2) * seen * intensity * (.42 + .8 * fast + 3.1 * slip + 1.3 * load + .9 * shoulder) * (1 - .55 * packed) + wheel.stones, some_ = Math.floor(torn)
+            wheel.stones = torn - some_
+            for (let j = 0; j < some_; j++) {
+              const t = random(), u = random() - .5, lazy = random(), high = random()
+              const fore = speed * (.08 + .44 * lazy), aside = side * (.3 + 3.2 * fast + 2.4 * slip) * random() + (random() - .5) * (1.4 + 1.8 * fast) + gripLoss * (.25 + .4 * random())
+              fling(wheel.x + dx * t + u * rx * 1.6, wheel.y + dy * t, wheel.z + dz * t + u * rz * 1.6, seconds.value - dt * (1 - t), f.x * fore + r.x * aside,
+                .7 + high * high * (1.6 + 3.6 * fast + 2.4 * slip), f.z * fore + r.z * aside, turf, .10 + .4 * shoulder, heavy ? 1.45 : 1)
+            }
+          }
           for (let pass = 0; pass < 2; pass++) {
             const mist = pass === 0
+            if (dusty) break
             const throwSpeed = mist ? fanSpeed : chipSpeed
             const alongAxle = tractorTread || (!mist && throwStrength > 0)
             const rate = mist ? cloudRate : chipRate * (animate ? detail.density : 1)
@@ -1469,14 +1583,34 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
         wheel.x = x; wheel.y = y; wheel.z = z; wheel.rx = rx; wheel.rz = rz
         wheel.opacity = mark
       }
+      if (gives && speed > 1.5) {
+        const forward = Math.sqrt(Math.max(0, speed * speed - sideSpeed * sideSpeed)), from = (j: number) => { const o = slots[j].position; return (p.x - o.x) ** 2 + (p.z - o.z) ** 2 }
+        field.push({ x: p.x, y: p.y, z: p.z, fx: f.x, fz: f.z, vx: f.x * forward + r.x * sideSpeed, vz: f.z * forward + r.z * sideSpeed,
+          halfWidth: driver.halfWidth, halfLength: driver.halfLength, height: heavy ? 2.6 : 1.5, away: Math.min(from(0), split ? from(1) : Infinity) })
+      }
+      if (air && speed > 1.5) {
+        const forward = Math.sqrt(Math.max(0, speed * speed - sideSpeed * sideSpeed))
+        air.car(p.x, p.z, driver.halfWidth, driver.halfLength, f.x * forward + r.x * sideSpeed, f.z * forward + r.z * sideSpeed)
+        // The wake rolls it up: behind the lens for whoever drives, in full sight for the next.
+        const rolls = driver.halfLength + (local ? 9.5 : 4.5)
+        air.puff(p.x - f.x * rolls, p.z - f.z * rolls, 1.5, f.x * forward * .14, f.z * forward * .14, 1 + (heavy ? 4.2 : 3.2) * clamp(forward / 43), .4 * clamp(forward / 30), 0, 0)
+        if (own && (i === 0 || split && i === 1)) own.ahead[i].copy(track.at(distance + 45 + forward * .9, sample).position)
+      }
       state.speed = speed
       state.sideSpeed = sideSpeed
       state.ready = true
     }
+    if (animate) gives?.step(field)
+    if (grains) {
+      if (own) grains.among(field.sort((a, b) => a.away - b.away))
+      grains.flush()
+    }
+    field.length = 0
     marks.flush()
     haze.flush()
     gravel.flush()
     sparks.flush()
+    steel?.flush()
   }
   // Retry stays on the same road and in the same weather. Keep its four
   // buffers, flow map and sampled grade, then restart the emission sequence.
@@ -1491,10 +1625,13 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     if (wake) wake.uniforms.wakeMotion.value = +motion
     if (rain) rain.value = +motion
     lamps.reset()
+    own?.reset()
+    gives?.reset()
     marks.reset()
     haze.reset()
     gravel.reset()
     sparks.reset()
+    steel?.reset()
   }
   // A world event from the impact bus (an item blast, a break) at its own
   // position, from the same pools: steel sparks, wood and straw dust and
@@ -1507,7 +1644,7 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
     if (e.cause !== 'fence' && e.cause !== 'bale' && e.cause !== 'landing' && e.cause !== 'water' && e.cause !== 'snow') {
       for (let j = 8 + Math.floor(28 * m); j > 0; j--) {
         const a = random() * 6.283, v = 3 + 9 * m * random()
-        sparks.add(e.x + (random() - .5) * .3, e.y + .2 + .4 * random(), e.z + (random() - .5) * .3,
+        spark(e.x + (random() - .5) * .3, e.y + .2 + .4 * random(), e.z + (random() - .5) * .3,
           start - .03 * random(), Math.cos(a) * v, 0, Math.sin(a) * v,
           .2 + random() * .4, .008 + random() * .012, random() * (2.3 + m * 1.7) - .5,
           .4, random() * 6.28, 1, .124 + random() * .23, .014, .82 + random() * .18)
@@ -1518,5 +1655,5 @@ export function makeSpray(track: Track, light: SkyLight = 'aurora', motion = tru
       dust(0, e.x, e.y, e.z, Math.cos(a) * v, Math.sin(a) * v, m, j % 3 !== 0)
     }
   }
-  return { root, update, reset, burst, follow, light }
+  return { root, update, reset, burst, follow, light, air: own, gives }
 }

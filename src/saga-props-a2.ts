@@ -321,32 +321,6 @@ export function trail(from:readonly [number,number],to:readonly [number,number],
     return {x:from[0]+dx*u+off*Math.cos(yaw),z:from[1]+dz*u-off*Math.sin(yaw),yaw}
   })
 }
-/** The last post of the bell trail: a hook that is still swinging and nothing on it. */
-export function emptyHook() {
-  const root=new T.Group(), p=new Parts()
-  root.name='Tómur krókur'
-  p.bar(0x8d6440,.062,[0,-.4,0],[0,1.62,0],9,.055)
-  p.bar(0xa67a4f,.056,[0,1.6,0],[0,1.66,0],9,.02)
-  p.box(0x8d6440,[.07,.075,.52],[0,1.42,.2],.012)
-  p.bar(0x8d6440,.026,[0,1.12,.04],[0,1.39,.33],6)
-  // The coral ribbon the bells of the trail are tied with, loose at one end.
-  p.box(0xff5b43,[.085,.04,.07],[0,1.44,.41],.008)
-  p.finish(root,'Tómur krókur · staur',new T.MeshLambertMaterial({vertexColors:true}))
-  const swing=pivot(root,'Krókur',0,1.385,.41), q=new Parts()
-  q.bar(0xd8dfe3,.0085,[0,0,0],[0,-.13,0],6)
-  const bend=Array.from({length:9},(_,i)=>{const a=-Math.PI/2+i*Math.PI*1.25/8;return [0,-.185+.055*Math.sin(-a),.055*Math.cos(a)] as [number,number,number]})
-  q.pipe(0xd8dfe3,.0095,[[0,-.12,0],...bend],22)
-  q.finish(swing,'Krókur · stál',new T.MeshStandardMaterial({vertexColors:true,metalness:.6,roughness:.32}))
-  const ribbon=new Parts()
-  ribbon.box(0xff5b43,[.032,.2,.004],[.03,-.1,.012],.001)
-  ribbon.box(0xe8472f,[.03,.13,.004],[-.034,-.07,.01],.001)
-  ribbon.finish(swing,'Krókur · borði',new T.MeshLambertMaterial({vertexColors:true}))
-  return {root,frame(age:number) {
-    const a=.62*Math.exp(-age*.22)
-    swing.rotation.x=a*Math.sin(age*4.6)
-    swing.rotation.z=.4*a*Math.sin(age*3.7+1)
-  }}
-}
 
 // ---------- Una's patch ----------
 const bites=[...([[.104,.062,.052,.062],[.112,-.004,.078,.05]] as const),
@@ -394,35 +368,6 @@ export function turnip(k=1,bitten=false) {
   p.finish(root,'Rófa · kál',new T.MeshLambertMaterial({vertexColors:true}))
   return root
 }
-/** A row of six in dark soil along x, their shoulders showing. Number three has been tasted. */
-export function turnipRow(ground:(x:number,z:number)=>number,at:{x:number,z:number,yaw:number},count=6) {
-  const root=new T.Group(), g=new T.BufferGeometry(), v:number[]=[], colour:number[]=[], index:number[]=[]
-  root.name='Rófugarðurinn hennar Unu'
-  const c=Math.cos(at.yaw), s=Math.sin(at.yaw), point=(x:number,z:number)=>({x:at.x+c*x+s*z,z:at.z-s*x+c*z})
-  const long=count*.42+.5, nx=36, nz=8, dark=new T.Color(0x3a2618), light=new T.Color(0x6a4a30), mix=new T.Color()
-  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++) {
-    const x=(i/nx-.5)*long, z=(j/nz-.5)*.86, w=point(x,z), edge=smooth(Math.abs(x),long/2-.12,long/2), side=Math.abs(z)/.43
-    v.push(w.x,ground(w.x,w.z)+.02+.13*Math.cos(side*Math.PI/2)*(1-edge)+.016*wobble(i*7+j),w.z)
-    mix.lerpColors(dark,light,.25+.6*wobble(i*3+j*11))
-    colour.push(mix.r,mix.g,mix.b)
-    if(i&&j) {const k=j*(nx+1)+i;index.push(k-nx-2,k-1,k,k,k-nx-1,k-nx-2)}
-  }
-  g.setAttribute('position',new T.Float32BufferAttribute(v,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(colour,3))
-  g.setIndex(index)
-  fastNormals(g)
-  const soil=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}))
-  soil.name='Moldarbeð'
-  root.add(soil)
-  for(let i=0;i<count;i++) {
-    const one=turnip(.95+.2*wobble(i),i===2), w=point((i-(count-1)/2)*.42,.02)
-    one.position.set(w.x,ground(w.x,w.z)+(i===2?.2:.15),w.z)
-    one.rotation.set(i===2?.25:.06*wobble(i+3),at.yaw+(i===2?-.5:i*1.7),i===2?-.4:0)
-    root.add(one)
-  }
-  return root
-}
-
 // ---------- Mummi's workshop ----------
 /**
  * Mummi's green Legacy with a workshop where the luggage goes: spanners in a

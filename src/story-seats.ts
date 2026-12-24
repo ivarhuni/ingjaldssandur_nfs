@@ -2,10 +2,12 @@ import { DriverDraft, type DriverCard } from './drivers'
 import { tr } from './i18n'
 import { familyPlate, paintPlateFace, validPlate, type PlateStyle } from './plates'
 import { callBadge, showCall } from './story-call'
-import { wheelBadge } from './story-wheels'
 import type { PenHint } from './story-play'
 import { storyCast } from './story-book'
 import type { StoryControls, StoryHero } from './story-controls'
+import { familyFigure, heightRule, tossWheel } from './family-figures'
+import type { MenuCue } from './menu-sound'
+import { follow } from './portrait-life'
 import { storyPortrait } from './story-portraits'
 
 export type StorySeats = {
@@ -104,7 +106,7 @@ function hero(seats:StorySeats,id:StoryHero) {
   const seat=first?'P1' as const:'P2' as const, assigned=first||seats.players===2
   return `<button class="seat-hero" data-act="story-${id}" aria-pressed="${first}"
       aria-label="${name} · ${assigned?seat+' · '+role:tr('Choose driver','Velja ökumann')}">
-    <span class="seat-bust" data-share="face-${id}">${storyPortrait(id)}</span>
+    <span class="seat-figure" data-star="${id}">${familyFigure(id,first)}</span>
     <b>${name}</b>
     ${assigned?`<span class="seat-role">${first?wheel:heart}<strong>${seatPips(seat)}</strong>${role}</span>`:''}
   </button>`
@@ -126,13 +128,25 @@ function numberPlate(plate:string,style:PlateStyle) {
 export function storySetup(seats:StorySeats,motion:boolean,style:PlateStyle='classic') {
   return `<section class="story-seats${motion?' seats-motion':''}">
     <div class="seat-heroes" role="group" aria-label="${tr('Choose the driver','Veldu ökumann')}">
-      ${hero(seats,'joi')}${hero(seats,'aron')}
+      ${hero(seats,'joi')}<span class="seat-rule" aria-hidden="true">${heightRule()}</span>${hero(seats,'aron')}
     </div>
     <div class="seat-actions">
       ${numberPlate(seats.plate,style)}
       <button class="seat-next" data-act="story-continue">${book}${tr('Valley map','Kort af Sandinum')}${arrow}</button>
     </div>
   </section>`
+}
+
+// The other one drives: the wheel is thrown across, and both follow it with their eyes.
+export function passWheel(ui:HTMLElement,driver:StoryHero,cue:(name:MenuCue,value?:number,delay?:number)=>void) {
+  const figure=(id:StoryHero)=>ui.querySelector('.seat-figure[data-star='+id+']')
+  const to=figure(driver), from=figure(driver==='aron'?'joi':'aron')
+  if(!to||!from)return
+  const land=tossWheel(to,from)
+  if(!land)return
+  follow(ui,to.querySelector('.fig-wheel')!,land+500)
+  cue('toss')
+  cue('catch',1,land/1000)
 }
 
 // Vertical navigation visits each decision once. Return to the selected
@@ -157,7 +171,7 @@ export function navigateStorySeats(ui:HTMLElement,action:string) {
 }
 
 type SeatControls=Pick<StoryControls,'hero'|'coop'|'driver'|'helper'|'label'>
-type Cue='item'|'boost'|'both'|'none'|'catch'|'pinned'|'bale'|'tied'
+type Cue='item'|'boost'|'both'|'none'|'bale'|'tied'
 
 function baleBadge(ready:boolean) {
   const label=ready?tr('Baler ready','Rúlluvélin er tilbúin'):tr('Get the baler ready','Gerðu rúlluvélina klára')
@@ -205,9 +219,8 @@ export class StorySeatHud {
     const {controls,root}=this
     if(root.hidden===active)root.hidden=!active
     if(!active)return
-    const wheel=cue==='catch'||cue==='pinned'?cue:undefined
     const bale=cue==='bale'||cue==='tied'?cue:undefined
-    if(this.driver!==controls.driver || root.dataset.wheel!==wheel || root.dataset.bale!==bale) {
+    if(this.driver!==controls.driver || root.dataset.bale!==bale) {
       // Changing the key picture must not restart the portrait arrivals.
       if(this.driver!==controls.driver) {
         this.driver=controls.driver
@@ -220,22 +233,19 @@ export class StorySeatHud {
         this.radio=undefined
         this.tick=0
       }
-      if(wheel)root.dataset.wheel=wheel
-      else delete root.dataset.wheel
       if(bale)root.dataset.bale=bale
       else delete root.dataset.bale
-      const item=wheel?wheelBadge(wheel==='pinned'):bale?baleBadge(bale==='tied'):tr('Help','Hjálpa')
+      const item=bale?baleBadge(bale==='tied'):tr('Help','Hjálpa')
       const boost=tr('Boost','Nitró')
       const key=bale==='tied'?'':'<kbd></kbd>'
-      root.querySelector<HTMLElement>('.seat-bindings')!.innerHTML=controls.coop||wheel?`<span data-seat-item>${key}${item}</span>
+      root.querySelector<HTMLElement>('.seat-bindings')!.innerHTML=controls.coop?`<span data-seat-item>${key}${item}</span>
          ${callBadge}<span data-seat-boost><kbd></kbd>${bolt}<span>${boost}</span></span>`:''
       this.call=root.querySelector<HTMLElement>('[data-pen-hint]')??undefined
       this.item=root.querySelector<HTMLElement>('[data-seat-item]')??undefined
       this.boost=root.querySelector<HTMLElement>('[data-seat-boost]')??undefined
     }
     if(this.kvitta.length)this.kvittaKeys()
-    if(wheel)cue='both'
-    else if(!controls.coop)return
+    if(!controls.coop)return
     showCall(this.call!,call,call?controls.label('item'):'')
     if(call)cue='none'
     if(bale!=='tied')this.hint(this.item!,'item',bale?'item':cue)

@@ -205,9 +205,9 @@ test('the same drift tray teaches pad hops in both languages',()=>{
   const labels=()=>(['flags','hop','landed'] as const).map(stage=>driftPrompt(stage,0))
   try {
     setLanguage('is')
-    assert.deepEqual(labels(),['Gullfánar','Hoppaðu!','Pallahopp!'])
+    assert.deepEqual(labels(),['Bláar örvar','Hoppaðu!','Pallahopp!'])
     setLanguage('en')
-    assert.deepEqual(labels(),['Gold flags','Tap to hop!','Pad hop!'])
+    assert.deepEqual(labels(),['Blue arrows','Tap to hop!','Pad hop!'])
   } finally {setLanguage(previous)}
 })
 
@@ -223,7 +223,7 @@ test('alerts distinguish a slick ahead and attacks behind on either side',()=>{
     assert.equal(incomingLabel('oil',1,false),'Olía fram undan hægra megin!')
     assert.equal(incomingLabel('parcel',0,false),'Pakki fram undan!')
     assert.equal(incomingLabel('bale',1,false,0,true),'Heyrúlla fram undan hægra megin!')
-    assert.equal(incomingLabel('bale',-1,true),'Heyrúlla fyrir aftan vinstra megin. Verstu núna!')
+    assert.equal(incomingLabel('bale',-1,true),'Heyrúlla fyrir aftan vinstra megin. Verðu þig!')
     assert.equal(incomingLabel('tyre',1,false,-1),'Varadekk fyrir aftan hægra megin. Beygðu til vinstri!')
   } finally {setLanguage(previous)}
 })
@@ -479,10 +479,12 @@ test('the HUD names a spin or a flip for the whole pose, and shows "Hitti!" to t
   // A tractor or the Surtur 900 hops and spins upright, so a flip reads as a spin.
   state.reaction={kind:'flip',pose:'hopSpin',soft:false}
   assert.equal(reactionNotice(state),'spin')
+  state.reaction={kind:'flip',pose:'whirl',soft:false}
+  assert.equal(reactionNotice(state),'spin')
   const original=isIcelandic()?'is':'en'
   try {
     setLanguage('is')
-    assert.deepEqual([hitNotices.direct(),hitNotices.flip(),hitNotices.spin()],['Hitti!','Bylta!','Hringur!'])
+    assert.deepEqual([hitNotices.direct(),hitNotices.flip(),hitNotices.spin()],['Hitti!','Bylta!','Snerist!'])
     setLanguage('en')
     assert.deepEqual([hitNotices.direct(),hitNotices.flip(),hitNotices.spin()],['Direct hit!','Flipped!','Spun!'])
   } finally {setLanguage(original)}

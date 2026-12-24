@@ -4,8 +4,10 @@ import { cars, makeTune } from '../src/cars'
 import { DriftKite } from '../src/drift-kite'
 import { Race } from '../src/race'
 import { makePocket } from '../src/item-rack'
+import { withOpenSides } from '../src/open-track'
 import { racingTracks, tracks } from '../src/tracks'
 import { onTodaysDeck } from './item-roster'
+import { clearRoad } from './clear-road'
 
 const track=racingTracks.find(t=>t.id==='hals')!
 const car=cars.find(c=>c.id==='cx30')!,tune=makeTune(car)
@@ -97,7 +99,8 @@ test('assisted pack nudges lift the sail, three holds bank it and a real item de
     [0,0,624],[.25,0,624],[1,1,624],[1.2,2,624],[2,3,624],
     [1,1,87],[1,1,87,2034], // Pause the earned burst while Turbo still has the road.
   ]){
-    const race=new Race(track,car,tune,false,'rookie',0,true)
+    // The others are out of the way, on the road and on the heath: they change the draw of the pack.
+    const race=clearRoad(new Race(withOpenSides(track,false),car,tune,false,'rookie',0,true))
     race.seedGrid(seed)
     race.items.setSeed(seed)
     const kite=race.driftKite!
@@ -106,9 +109,9 @@ test('assisted pack nudges lift the sail, three holds bank it and a real item de
       const at=race.player.distance
       const steer=at>=1970 && ticks++<seconds*120 ? 1 : 0
       const handbrake=!!tap && at>=tap && at<tap+2
-      // Three pockets changed the draw at this bend. Fire a real Turbo
-      // during the slide so both cases exercise the delayed kite release.
-      const item=seed===87 && !pressed && at>=1995
+      // Fire a real Turbo as the slide begins, so that both cases exercise
+      // the delayed kite release while the course still has room for it.
+      const item=seed===87 && !pressed && at>=1971
       if(item){
         pressed=true
         race.items.player.rack[0]=makePocket('turbo')
@@ -154,14 +157,18 @@ test('a successful recovery clears the kite together with the stored drift',()=>
 })
 
 test('stopping with the handbrake held clears an item-delayed burst before the driver releases',()=>onTodaysDeck(()=>{
-  const race=new Race(track,car,tune,false,'rookie',0,true)
+  // One seeded race on the marked road: rivals out in the heath would change who carries what.
+  const race=clearRoad(new Race(withOpenSides(track,false),car,tune,false,'rookie',0,true))
   race.seedGrid(34)
   race.items.setSeed(34)
   const kite=race.driftKite!
   let ticks=0
   for(let i=0;i<14000 && race.player.distance<2011;i++){
-    const steer=race.player.distance>=1970 && ticks++<120 ? 1 : 0
-    race.step(dt,{...gas,steer})
+    const at=race.player.distance, steer=at>=1970 && ticks++<120 ? 1 : 0
+    // A real Turbo during the slide holds the earned burst back.
+    const item=!race.items.player.turbo && at>=1985
+    if(item)race.items.player.rack[0]=makePocket('turbo')
+    race.step(dt,{...gas,steer,item})
   }
   assert.ok(kite.waiting && race.miniTurbo>0 && race.items.player.turbo>0)
   const stop={...gas,throttle:0,brake:1,handbrake:true}

@@ -40,7 +40,7 @@ export function hoodGlass() {
     opacity: 1, depthWrite: false, side: T.DoubleSide})
   m.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
+      float facing = min(1., abs(dot(normalize(normal), normalize(vViewPosition))));
       diffuseColor.a = mix(.08, .72, pow(1. - facing, 3.));
       #include <opaque_fragment>`)
   }

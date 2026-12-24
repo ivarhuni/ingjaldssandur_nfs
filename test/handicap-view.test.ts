@@ -9,7 +9,6 @@ import { handicapBadge, handicapControl, handicapNote } from '../src/handicap-vi
 import { setLanguage } from '../src/i18n'
 import { standingsMarkup } from '../src/network-standings'
 import { CircuitHost } from '../src/network-circuit-sim'
-import { cupStandings, quickStandings } from '../src/race-results'
 import { statCard } from '../src/stat-card'
 import { racingTracks } from '../src/tracks'
 
@@ -19,8 +18,8 @@ registerHooks({
   load: (url, context, next) => url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context),
 })
 const { splitSetup } = await import('../src/split-setup')
+const { cupStandings, quickStandings } = await import('../src/race-results')
 const count = (html: string, part: RegExp) => (html.match(part) ?? []).length
-const adjust = (action: string, label: string, value: string) => action + label + value
 
 test('the control fills one star per step, cycles both ways and speaks in both languages', () => {
   for (const [language, word] of [['is', 'Meðbyr'], ['en', 'Tailwind']] as const) {
@@ -60,11 +59,11 @@ test('a boosted driver wears the badge in every result and a plain one wears not
     const mark = handicapBadge(20)
     assert.match(mark, new RegExp('role="img" aria-label="' + word + ' \\+20%"'))
     const racers = [player, rival] as never
-    assert.equal(count(quickStandings(racers, adjust, mark), /wind-badge/g), 1)
-    assert.match(quickStandings(racers, adjust, mark), /data-seat="0">[^]*?wind-badge[^]*data-seat="1"/)
-    assert.equal(quickStandings(racers, adjust, ''), quickStandings(racers, adjust))
+    assert.equal(count(quickStandings(racers, mark), /wind-badge/g), 1)
+    assert.match(quickStandings(racers, mark), /data-seat="0"[^]*?wind-badge[^]*data-seat="1"/)
+    assert.equal(quickStandings(racers, ''), quickStandings(racers))
     const order = [{ seat: 1, car: cars[1], earned: 10, points: 10 }, { seat: 0, car: cars[0], earned: 8, points: 8 }] as never
-    assert.match(cupStandings(order, '<i>ace</i>', adjust, mark), /ace[^]*data-seat="0">[^]*wind-badge/)
+    assert.match(cupStandings(order, '<i>ace</i>', mark), /ace[^]*data-seat="0"[^]*wind-badge/)
     assert.match(handicapNote(), language === 'is' ? /hvorki met né draugar/ : /No records or ghosts/)
   }
 })

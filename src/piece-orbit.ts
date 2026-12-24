@@ -1,8 +1,9 @@
 import { MathUtils, Vector3, type BufferGeometry, type Material, type Mesh } from 'three'
-import { makeRaceLoops } from './race-loop-art'
+import { loopsAhead, makeRaceLoops, steelRings } from './race-loop-art'
 import { loopCarry, loopHalfWidth, loopStations } from './race-loops'
-import { raceStunts } from './race-stunts'
 import { makeOrbitArt, type OrbitGeometry } from './piece-orbit-art'
+import { makeTrickArt, tricksAhead } from './trick-art'
+import { poseHelix, rideDeck } from './trick-deck'
 import type { PieceKind, PiecePose, PieceSpec } from './set-piece'
 import type { Track, TrackFrame } from './types'
 
@@ -94,7 +95,8 @@ function ringAt(spec: PieceSpec, d: number, lap: number): Loop {
 
 const view = {position: new Vector3(), right: new Vector3(), forward: new Vector3(), curvature: 0}
 
-function poseLoop(track: Track, spec: PieceSpec, d: number, lap: number, frame: TrackFrame, lane: number) {
+/** The display frame on a ring at a station, for a car in this lane. */
+export function poseLoop(track: Track, spec: PieceSpec, d: number, lap: number, frame: TrackFrame, lane: number) {
   const loop = ringAt(spec, d, lap)
   if (d <= loop.start+1e-9 || d >= loop.end-1e-9) return
   deck(track, loop, d, frame)
@@ -240,16 +242,30 @@ function aimRoll(track: Track, spec: PieceSpec, d: number, lap: number, eye: Vec
 // and target. The caller looks with world up. False, and nothing moved,
 // outside the span.
 export function aimOrbit(track: Track, spec: PieceSpec, station: number, lap: number,
-                         here: Vector3, eye: Vector3, target: Vector3): boolean {
+                         here: Vector3, eye: Vector3, target: Vector3, above?: Vector3, lateral = 0, rise = 0): boolean {
   if (!(station >= spec.start - 1e-9 && station <= spec.start + spec.span + 1e-9)) return false
+  if (isPlace(spec)) {
+    rideDeck(track, spec, station, lateral, (d, lane, frame) => posePlace(track, spec, d, lane, frame), eye, target, above ?? tilted, rise)
+    return true
+  }
   if (spec.profile === 'roll') aimRoll(track, spec, station, lap, eye, target)
   else aimRing(track, ringAt(spec, station, lap), station, here, eye, target)
   return true
 }
 
+// The great places (src/race-tricks.ts): the double helix, and the whale whose
+// spine is a ring. The lens rides both roads with the car.
+const tilted = new Vector3()
+const isPlace = (spec: PieceSpec) => spec.profile === 'helix' || spec.profile === 'whale'
+export function posePlace(track: Track, spec: PieceSpec, d: number, lane: number, frame: TrackFrame) {
+  if (spec.profile === 'helix') poseHelix(track, spec, d, lane, frame)
+  else poseLoop(track, spec, d, 0, frame, lane)
+}
+
 // Each ring of a loop piece and each roll must leave room to pose.
 function checkSettings(spec: PieceSpec): string[] {
   const errors: string[] = []
+  if (isPlace(spec)) return spec.span >= 170 && spec.span <= 230 ? errors : [`${spec.id}: a great place needs 170-230 m, not ${spec.span} m`]
   const allowed = spec.profile === 'loop' ? 'count' : 'turns'
   for (const [where, values] of [['params', spec.params], ['lap2', spec.lap2]] as const) {
     for (const [key, value] of Object.entries(values ?? {})) {
@@ -277,6 +293,7 @@ function checkSettings(spec: PieceSpec): string[] {
 // never to the ground between two.
 export function orbitUnits(spec: PieceSpec, lap: number): readonly Loop[] {
   if (spec.profile === 'roll') return rollUnits(spec, lap).units
+  if (isPlace(spec)) return [{start: spec.start, end: spec.start + spec.span}]
   const n = loopCount(spec, lap)
   return Array.from({length: n}, (_, i) => ringAt(spec, spec.start + (i + .5) * spec.span / n, lap))
 }
@@ -289,6 +306,7 @@ export function orbitCues(spec: PieceSpec, lap: number): readonly { readonly nam
   const at = (station: number) => (station - spec.start) / spec.span
   return orbitUnits(spec, lap).flatMap(unit => {
     if (spec.profile === 'loop') return [{name: 'rush', at: at(unit.start)}, ...loopStations(unit).map(s => ({name: 'key', at: at(s)}))]
+    if (isPlace(spec)) return [{name: 'rush', at: at(unit.start)}]
     const ramp = rollUnits(spec, lap).ramp
     return [{name: 'launch', at: at(unit.start + ramp)}, {name: 'landing', at: at(unit.end - ramp)}]
   })
@@ -314,7 +332,7 @@ const plainRing = (spec: PieceSpec) => spec.profile === 'loop' && loopCount(spec
 
 export const orbitKind: PieceKind = {
   id: 'orbit',
-  profiles: ['loop', 'roll'],
+  profiles: ['loop', 'roll', 'helix', 'whale'],
   // The profiles no raced card uses yet, each on a free straight of a
   // raced circuit, clear of the 624 bridge: Brekka's corkscrew with its double roll on lap two, the
   // two-turn screw on the widest deck, and the double loop.
@@ -329,7 +347,8 @@ export const orbitKind: PieceKind = {
     if (!(station >= spec.start - 1e-9 && station <= spec.start + spec.span + 1e-9)) return false
     out.lift = out.pitch = out.compression = 0
     out.airborne = false
-    if (spec.profile === 'roll') poseRoll(track, spec, station, lap, frame, out, lateral)
+    if (isPlace(spec)) posePlace(track, spec, station, lateral, frame)
+    else if (spec.profile === 'roll') poseRoll(track, spec, station, lap, frame, out, lateral)
     else poseLoop(track, spec, station, lap, frame, lateral)
     return true
   },
@@ -351,13 +370,18 @@ export const orbitKind: PieceKind = {
   // One ring's cues, as span fractions. A piece's own are orbitCues.
   cues: [{name: 'rush', at: 0}, ...loopStations({start: 0, end: 1}).map(at => ({name: 'key', at}))],
   flags: {pointer: true, quietHints: true, bumper: 'chase', offSurface: true, reaction: 'wobble'},
+  *ahead(track, specs) {
+    if (specs.some(plainRing)) yield* loopsAhead(track)
+    yield* tricksAhead(track, specs.filter(isPlace))
+  },
   // Plain rings that today's steel art already draws keep it; every other
   // piece gets the timber and canvas base mesh.
   build(track, specs, ctx) {
-    const steel = specs.some(plainRing) ? makeRaceLoops(track) : undefined
-    const drawn = new Set<PieceSpec>()
+    const places = specs.filter(isPlace)
+    const steel = specs.some(plainRing) ? makeRaceLoops(track, ctx) : undefined
+    const drawn = new Set<PieceSpec>(places)
     if (steel) {
-      const rings = raceStunts(track).loops
+      const rings = steelRings(track)
       const meshes = [...steel.children]
       if (meshes.length !== rings.length) throw new Error(`${track.id}: ${meshes.length} steel rings for ${rings.length} loops`)
       rings.forEach((ring, i) => {
@@ -374,10 +398,12 @@ export const orbitKind: PieceKind = {
     }
     const root = makeOrbitArt(track, specs.filter(s => !drawn.has(s)), ctx, geometry)
     if (steel) root.add(steel)
+    const great = places.length ? makeTrickArt(track, places, ctx) : undefined
+    if (great) root.add(great.root)
     return {
       root,
-      update: (_dt, scene, motion) => steel?.update(scene, motion),
-      reset: () => steel?.reset(),
+      update: (dt, scene, motion) => { steel?.update(scene, motion); great?.update(dt, scene, motion) },
+      reset: () => { steel?.reset(); great?.reset() },
     }
   },
   // Per piece, the larger of today's steel ring and the timber base mesh;

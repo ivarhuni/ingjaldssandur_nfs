@@ -6,7 +6,7 @@ export const v4: CourseCard = {
   id: 'hals',
   width: 16.5, difficulty: 3,
   description: tr('Climb above Þverá. Brake for the right at the top and swing down through the valley.',
-    'Klifraðu upp fyrir Þverá. Hemlaðu fyrir hægribeygjuna efst og þjóttu niður dalinn.'),
+    'Keyrðu upp fyrir Þverá. Hemlaðu fyrir hægribeygjuna efst og þjóttu niður dalinn.'),
   plan: [
     [44, -81], [43, 51], [99, 204], [-15, 327], [42, 560],
     [-117, 543], [-210, 412], [-103, 248], [-244, 93], [-150, -74],

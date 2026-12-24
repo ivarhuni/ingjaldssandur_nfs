@@ -1,11 +1,9 @@
 import { MathUtils, Vector3 } from 'three'
 import { ChristmasDrive } from './christmas-drive'
-import { ChristmasGame, christmasAction, christmasActivity, christmasInput } from './christmas-games'
 import { ChristmasHud, christmasTitle } from './christmas-hud'
 import { ChristmasWorld } from './christmas-world'
 import { treeLocation } from './christmas-world-sites'
 import type { FieldContext, FieldMode } from './field'
-import type { CarriedPedal } from './story-controls'
 import { RoamDrive } from './roam-drive'
 import { dippedBeams } from './roam-lights'
 import { Shadows } from './shadows'
@@ -13,6 +11,10 @@ import { terrainFor } from './terrain-height'
 import type { Drive } from './types'
 import { makeVehicle } from './vehicle'
 import { dressSagaCar } from './saga-dress'
+import { dialOf } from './speedo'
+import { storyIcon } from './story-hud'
+import type { WayGoal } from './way'
+import { rideGuide } from './way-ride'
 
 const houses=[{x:44,z:704},{x:-710,z:-755},{x:-664,z:-1271.5},treeLocation]
 
@@ -23,14 +25,14 @@ export class Christmas implements FieldMode {
   private readonly scene
   private readonly hud
   private readonly headlights
+  private readonly guide
+  private goal?:WayGoal
   private readonly eye=new Vector3()
   private readonly aim=new Vector3()
   private bearing=0
-  private press=false
   private ended=false
-  private game?:ChristmasGame
 
-  constructor(private readonly ctx:FieldContext,resume:boolean,private readonly confirm:()=>string) {
+  constructor(private readonly ctx:FieldContext,resume:boolean) {
     const tune=ctx.tune(ctx.car)
     this.drive=new ChristmasDrive(resume,ctx.chime)
     this.run=new RoamDrive(terrainFor(ctx.track),ctx.car,tune)
@@ -42,23 +44,12 @@ export class Christmas implements FieldMode {
     ctx.root.add(this.model.root)
     this.scene=new ChristmasWorld(ctx,this.drive)
     this.headlights=dippedBeams(ctx)
-    this.hud=new ChristmasHud(ctx,()=>this.advance(),confirm)
+    this.hud=new ChristmasHud(ctx)
+    this.guide=rideGuide(ctx,dialOf(ctx.car))
     this.draw(0)
-    if(this.drive.phase==='game')this.startGame()
   }
 
-  private startGame() {
-    const {drive,ctx}=this
-    // The cue names the button the job is played with: the horn at the choir.
-    const action=christmasAction(christmasActivity(drive.leg).job)
-    this.game=new ChristmasGame(ctx.hud,drive.leg,()=>drive.light(this.run),
-      ()=>ctx.hint?.(action) || this.confirm(),drive.seed,drive.earned,ctx.motion,ctx.chime,seat=>ctx.hint?.('throttle',seat) ?? '')
-  }
-
-  /** A stop's picture is open: two seats play it as a page (christmasPages). */
-  get open() {return !!this.game}
-
-  private draw(dt:number) {
+  private draw(dt:number,throttle=0) {
     const {run,model,ctx,drive,eye,aim}=this
     const {x,z,yaw,speed,recovered}=run
     const motion=ctx.motion!==false
@@ -73,7 +64,9 @@ export class Christmas implements FieldMode {
     model.update(dt,speed,run.steer,run.braking,run.boosting,motion)
     this.headlights(run)
     this.scene.update(dt,run)
-    this.hud.update(drive,speed)
+    this.hud.update(drive,speed,throttle,dt)
+    if(this.goal?.along!==drive.path)this.goal={x:drive.stop.x,z:drive.stop.z,radius:5,picture:storyIcon('assist'),along:drive.path}
+    this.guide.update(dt,run,this.goal,drive.phase==='drive'&&!drive.arrival)
 
     // Separate shots let the whole family see the lights turn on. Returning
     // to chase view is a cut, so no one has to watch a 180° camera swing.
@@ -82,10 +75,11 @@ export class Christmas implements FieldMode {
       eye.set(21,ctx.ground(21,15)+3.85,15)
       aim.set(8,ctx.ground(8,0)+1.2,0)
       this.bearing=yaw
-    } else if(drive.arrival>0 || drive.phase==='finale') {
-      const focus=houses[drive.lit-1]
+    } else if(drive.arrival>0 || drive.phase!=='drive') {
+      // The same view while the lights come on and while they are looked at.
+      const at=drive.phase==='game'?drive.leg:drive.lit-1,focus=houses[at]
       eye.set(x,h+3.5,z)
-      aim.set(focus.x,ctx.ground(focus.x,focus.z)+(drive.lit===4?3.45:3),focus.z)
+      aim.set(focus.x,ctx.ground(focus.x,focus.z)+(at===3?3.45:3),focus.z)
       this.bearing=yaw
     } else {
       const gap=yaw-this.bearing
@@ -95,7 +89,7 @@ export class Christmas implements FieldMode {
       const ex=x-8.3*sx,ez=z-8.3*sz,ax=x+6*sx,az=z+6*sz
       eye.set(ex,Math.max(ctx.ground(ex,ez)+2.25,h+3.6),ez)
       aim.set(ax,h+.86+MathUtils.clamp((ctx.ground(ax,az)-h)*.8,-1.4,.45),az)
-      fov=58+(motion?Math.min(6,Math.abs(speed)*.15)+drive.boost*3:0)
+      fov=58+(motion?Math.min(6,Math.abs(speed)*.15):0)
     }
     ctx.draw(eye,aim,fov,dt,model,speed)
   }
@@ -106,42 +100,27 @@ export class Christmas implements FieldMode {
     this.ctx.end(christmasTitle(),this.drive.score)
   }
 
+  private get playing() {return this.ctx.kit?.playing!==false}
+
   advance() {
-    if(this.ended)return
-    if(this.game)this.press=true
-    else {
-      this.drive.advance()
-      this.finish()
-    }
+    if(this.ended||!this.playing)return
+    this.drive.advance()
+    this.finish()
   }
 
-  update(dt:number,input:Drive & {kvitta?:boolean,carriedPedal?:readonly CarriedPedal[]}) {
+  update(dt:number,input:Drive & {kvitta?:boolean}) {
     if(this.ended)return
-    const {drive,run,game}=this
-    if(game) {
-      // Held go plays every stop by itself (the floor): hold only finishes.
-      // Two seats take a fresh press first; a pedal carried in from the
-      // road shows the release cue until it is let go.
-      const seat=christmasInput(game.job,input)
-      game.update(dt,this.press || seat.press,seat.held,seat.release)
-      this.press=false
-      // The activity fills the entire display. Keep the motor at idle and
-      // spare the renderer a second, invisible scene beneath the drawing.
-      this.ctx.motor?.(dt,0,0,false,0,false)
-      if(!game.done) {
-        drive.milestone(game.earned)
-        return
-      }
-      game.dispose()
-      this.game=undefined
-      this.draw(dt)
-      return
-    }
+    const {drive,run}=this
+    // While the camera arrives from the air no clock of the evening runs.
+    if(!this.playing) {this.draw(dt);return}
+    const parked=drive.phase==='game'
     const controls=drive.controls(dt,run,input)
-    run.update(dt,controls)
+    if(!parked)run.update(dt,controls)
     drive.update(dt,run,input)
-    this.draw(dt)
-    if(drive.phase==='game')this.startGame()
+    this.draw(dt,input.throttle)
+    // The yellow line goes out at once at a house: a film may begin here.
+    if(!parked && drive.phase==='game')this.guide.way?.update(1,run)
+    run.recovered&&=!parked
     this.ctx.motor?.(dt,Math.abs(run.speed),run.braking?0:controls.throttle,
       controls.handbrake && Math.abs(run.speed)>6,run.impact,run.boosting,undefined,undefined,run)
     this.finish()
@@ -149,8 +128,8 @@ export class Christmas implements FieldMode {
 
   dispose() {
     this.ended=true
-    this.game?.dispose()
     this.hud.dispose()
+    this.guide.dispose()
     this.scene.dispose()
     // The field host retires its Three.js scene with the stage.
   }

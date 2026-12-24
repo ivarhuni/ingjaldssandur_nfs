@@ -102,7 +102,7 @@ test('the bale bomb bowls down its lane at max(v+25, 60) m/s and keeps its offse
   assert.ok(back.distance<160)
 }))
 
-test('it bursts on the first car: a front flip in the 2.2 m core, a bounce to the 6 m edge, nothing beyond',()=>on(()=>{
+test('it bursts on the first car: over the nose from the 2.2 m core, a bounce to the 6 m edge, nothing beyond',()=>on(()=>{
   const racers=[driver(160,0,36),driver(220,0,20),driver(220,4,20),driver(220,8,20)]
   const items=new RaceItems(brekka,racers)
   items.states[0].held='balebomb'
@@ -118,7 +118,7 @@ test('it bursts on the first car: a front flip in the 2.2 m core, a bounce to th
   assert.equal(blast.owner,0)
   assert.equal(bowled(items),undefined)
   assert.equal(items.states[1].reaction?.kind,'flip')
-  assert.equal(items.states[1].reaction?.pose,'frontFlip')
+  assert.equal(items.states[1].reaction?.pose,'endOver')
   assert.equal(items.states[2].reaction?.kind,'bounce')
   assert.equal(items.states[3].reaction,null)
   assert.equal(items.states[0].reaction,null)
@@ -126,7 +126,7 @@ test('it bursts on the first car: a front flip in the 2.2 m core, a bounce to th
   assert.deepEqual(items.events.filter(e=>e.kind==='hit').map(e=>e.racer).sort(),[1,2])
 }))
 
-test('a tractor or the Surtur 900 in the core hop-spins and stays upright',()=>on(()=>{
+test('a tractor or the Surtur 900 in the core flies round and round and stays upright',()=>on(()=>{
   const tractor=cars.find(c=>c.id.startsWith('massey'))!
   const racers=[driver(160,0,36),{...driver(220,0,20),car:tractor}]
   const items=new RaceItems(brekka,racers)
@@ -134,7 +134,7 @@ test('a tractor or the Surtur 900 in the core hop-spins and stays upright',()=>o
   drive(items,racers,dt,press)
   for(let tick=0;tick<400 && !items.states[1].reaction;tick++)drive(items,racers,dt)
   assert.equal(items.states[1].reaction?.kind,'flip')
-  assert.equal(items.states[1].reaction?.pose,'hopSpin')
+  assert.equal(items.states[1].reaction?.pose,'whirl')
 }))
 
 test('with nothing to hit, the fuse bursts it after six seconds and harms nobody',()=>on(()=>{

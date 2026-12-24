@@ -11,7 +11,8 @@ export const skies = ['aurora','sunset','day','rain'] as const
 // The circuit layout generation that records and Cup rounds are earned on.
 // Each earlier generation keeps its boards in its own archive below.
 export type CourseVersion = 4 | 5
-export const courseVersion: CourseVersion = 4
+// Version 5 has the great places and their tricks (src/race-tricks.ts).
+export const courseVersion: CourseVersion = 5
 
 export interface Result { place:number, time:number, car:string, wins:number }
 type CircuitBoard = 'results' | 'assistedResults'
@@ -41,7 +42,7 @@ export interface Profile {
   master:number
   music:number
   sfx:number
-  quality:Tier | 'auto' | 'performance'
+  quality:Tier | 'performance'
   graphics?: Partial<Graphics>
   motion:boolean
   // The title scene's season at Brekka; 'auto' follows the date in Iceland (src/title-season.ts).
@@ -106,9 +107,10 @@ export function readProfile(raw: string|null, current: CourseVersion = courseVer
   if (typeof data.track === 'string') p.track = data.track
   if (['rookie','club','pro'].includes(data.level)) p.level = data.level
   if (skies.includes(data.light)) p.light = data.light
-  if (['low','medium','high','performance','auto'].includes(data.quality)) p.quality = data.quality
+  // 'auto' was what the first builds wrote for somebody who had never chosen, and it drew Low. He gets High, like everybody new.
+  if (['low','medium','high','performance'].includes(data.quality)) p.quality = data.quality
   if (data.graphics && typeof data.graphics === 'object') setGraphics(p, data.graphics)
-  if ([0,1,2].includes(data.camera)) p.camera = data.camera
+  if ([0,1,2,3].includes(data.camera)) p.camera = data.camera
   if (isSplitChoice(data.split)) p.split = data.split
   if(typeof data.itemHints==='number' && Number.isInteger(data.itemHints) && data.itemHints>=0 && data.itemHints<16384)p.itemHints=data.itemHints
   for (const k of ['manual','motion','assist','winter'] as const) if(typeof data[k] === 'boolean') p[k] = data[k]
@@ -180,7 +182,7 @@ export function readProfile(raw: string|null, current: CourseVersion = courseVer
   }
   const family=fixedGrid(data.courseVersion===3 ? data : data.familyCircuits,12)
   if(family) p.familyCircuits=family
-  // The set-piece circuits retire the version 4 boards. Dormant until then.
+  // The set-piece circuits retire the version 4 boards.
   if(current>4) {
     const stunt=fixedGrid(data.courseVersion===4 ? data : data.stuntCircuits,12)
     if(stunt) p.stuntCircuits=stunt
@@ -229,8 +231,7 @@ export function ghostKey(car: Car, assisted: boolean) {
 }
 
 export function record(p: Profile, track: Track, car:Car, place:number, time:number, assisted=p.assist) {
-  // Wider lines share their circuit's ID and geometry, but never its board.
-  if(track.openSides || !racingTracks.some(t=>t.id===track.id && t.at===track.at && t.length===track.length && t.laps===track.laps)) return false
+  if(!racingTracks.some(t=>t.id===track.id && t.at===track.at && t.length===track.length && t.laps===track.laps)) return false
   if(!Number.isInteger(place) || place<1 || place>localGridSize || !Number.isFinite(time) || time<=0) return false
   const results = circuitRecords(p, assisted)
   const best = results[track.id]

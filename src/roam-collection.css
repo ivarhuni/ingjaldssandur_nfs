@@ -53,10 +53,8 @@
 }
 .roam-collection .roam-glint {fill:none}
 .roam-collection [data-found] .roam-glint {fill:#fff6b7}
-.roam-collection .just-found {animation:roam-keepsake .48s ease-out}
+.roam-collection .just-found {animation:roam-keepsake .26s cubic-bezier(.34,1.56,.64,1)}
 @keyframes roam-keepsake {
-  0% {transform:scale(.8) rotate(-9deg)}
-  41% {transform:translateY(-8%) scale(1.23) rotate(5deg)}
-  72% {transform:scale(.95) rotate(-2deg)}
+  0% {transform:scale(.6)}
   100% {transform:none}
 }

@@ -2,6 +2,7 @@ import { makePocket, type Pocket, type Running } from './item-rack'
 import type { Heat } from './item-core'
 import { itemBehaviours } from './item-behaviours'
 import { itemBuckets, reactionClasses, reactionPoses } from './item-core'
+import { isFlight } from './item-flight'
 import { maxBlastRadius, maxPelts } from './item-seam'
 import { itemKinds, itemTime, type ItemEvent, type ItemShot, type ItemState, type RaceItems } from './race-items'
 
@@ -41,8 +42,12 @@ const effectNames=['pickup','reveal','use','hit','block','pad','mud','warning','
 // block; a blast without a radius takes its item's own size in the scene.
 const struck=(e:ItemEvent)=>e.kind==='hit' || e.kind==='block'
 const timers=['rolling','shield','magnet','turbo','pad','slow','slip','hit','immune','warning'] as const
+// A flight carries its side, its strength and its lot, and nothing else ever travels with a mark.
+const markKeys=['kind','pose','soft','side','power','seed']
 const mark=(m:ItemState['reaction'])=>m===null || (!!m && typeof m==='object' &&
-  reactionClasses.includes(m.kind) && reactionPoses.includes(m.pose) && typeof m.soft==='boolean' && Object.keys(m).length===3)
+  reactionClasses.includes(m.kind) && typeof m.soft==='boolean' && Object.keys(m).every(k=>markKeys.includes(k)) &&
+  (isFlight(m.pose) ? (m.side===-1 || m.side===1) && finite(m.power!,1.6) && m.power!>=.4 && slot(m.seed!,256)
+    : reactionPoses.includes(m.pose) && Object.keys(m).length===3))
 
 export function validPowers(f:PowerFrame,count:number,gates:RaceItems['gates'],
   available:RaceItems['availableKinds']=itemKinds) {

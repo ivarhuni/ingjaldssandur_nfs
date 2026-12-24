@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "capacity": { "circuit": 12, "arena": 8 },
   "handicap": [0, 10, 20, 30, 40, 50]
 }

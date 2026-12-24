@@ -121,9 +121,9 @@ export const stings = {
   // Something is out there: a bowed string, and a heart that forgets every fourth beat.
   lurk:{lufs:-30, room:'stage', rise:1.2, loop:8 * 60 / 54, make() {
     const beat = 60 / 54, whole = 8 * beat, s = new Strip(whole + 1.4)
-    tone(s, 0, whole + 1.2, {hz:midi(50), gain:.14, voice:'bow', attack:1.2, release:1.2, pair:7, vibrato:4,
+    tone(s, 0, whole + 1.2, {hz:midi(38), gain:.14, voice:'flute', attack:1.2, release:1.2, pair:7, vibrato:4,
       open:(_, age) => .16 + .14 * Math.sin(tau * age / whole - 1)})
-    tone(s, whole * .45, whole * .4, {hz:midi(57), gain:.05, voice:'bow', attack:1.1, release:1.3, pair:5, open:.1})
+    tone(s, whole * .45, whole * .4, {hz:midi(45), gain:.05, voice:'flute', attack:1.1, release:1.3, pair:5, open:.1})
     for (let i = 0; i < 8; i++) if (i % 4 !== 3) {
       drum(s, i * beat, .5, {from:92, to:64, length:.34, snap:.06})
       drum(s, i * beat + .24, .28, {from:84, to:62, length:.3, snap:.03})

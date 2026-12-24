@@ -47,6 +47,26 @@ The story trailer starts *Nothing But You* at 177.48 s and plays it to 280.98 s 
 
 No mission in the game starts a song partway. The player always starts a song from its first sample or resumes it where it stopped.
 
+## Trailers recut to the playlist · v1.5.2
+
+Every trailer on the website now runs on a song from the [game playlist](../docs/music.md#playlist-reference), and each tile credits it. On 22 December 2026 seven films were cut again from their finished pictures. Six had carried composed scores. The seventh, Á fullri ferð, had *Black Betty* slowed to 96.8 per cent to fit a 120 BPM edit. Do not score a trailer with composed music, and never change a song's speed or pitch.
+
+The cuts sit on the beats of the song, tracked in the recording. Passages join a whole number of beats apart, on a bar line where the song allows it, and never inside a sung word. Each film ends on its song's own ending. Engines, tyres, water, impacts and voices come from the earlier masters. The music drops by up to 8.5 dB while somebody speaks, and by up to 11 dB in Leiðarljós. The four other films already used their songs at the recorded speed.
+
+These are recuts of finished pictures, so their lengths follow those pictures. The rule of 90 to 120 seconds applies to new trailers.
+
+| Film | Song | Seconds used from the song | Length | Where picture and song meet |
+| --- | --- | --- | --- | --- |
+| Dýfan | Freeland · Mind Killer | 18.9–108.4, 200.4–202.9 | 92.0 s | The drop at 42.9 is the front tyre meeting the ford. The last sung line closes under the title |
+| Leiðarljós | Fluke · Switch/Twitch | 167.0–183.7, 196.2–217.1, 233.8–250.5, 557.2–570.4 | 67.5 s | The trail chimes from the game stay in the mix. The song rings out over the last picture |
+| Hjólför | Killing Joke · The Death & Resurrection Show | 23.2–64.9, 387.7–412.2 | 66.3 s | The band enters as the bazooka fires |
+| Heim í hlað | Septembre · I Am Weightless | 0.1–14.7, 18.5–57.5, 118.2–146.7 | 82.3 s | The final refrain carries the ride home |
+| Ljósin í dalnum | Cirrus · Back on a Mission | 0.3–16.3, 73.4–82.3, 89.4–116.8, 27.7–34.6, 9.4–11.7, 18.6–27.7, 192.3–214.8 | 93.4 s | The breakdown is the blackout and the drop starts the pursuit. The instrumental moment at 81.7–82.0 fills the step from 82.3 to 89.4 |
+| Grjót og glóð | Killradio · Scavenger | 0.2–51.0, 132.4–157.2 | 75.7 s | The film and the song open on the same beat |
+| Á fullri ferð | Spiderbait · Black Betty | 4.3–87.0, 201.3–205.2 | 86.7 s | The guitar break is the loop and the last chord rings out under the title. One sung line, 34.5–36.4, is replaced by the refrain at 40.3 |
+
+The masters read −14.0 to −14.3 LUFS with true peaks of −1.6 dBTP or lower. A machine transcription found no strong language in the passages used. *I Am Weightless* and *Back on a Mission* have some elsewhere, so those passages stay out. The levels, frame counts and cut points were measured. Nobody has listened to the seven films yet.
+
 ## Rebuild
 
 The original [film sources](../scripts/trailer) can recreate the edit from the historical game revision.

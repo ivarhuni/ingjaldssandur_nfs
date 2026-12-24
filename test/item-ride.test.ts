@@ -17,6 +17,7 @@ import { setLanguage } from '../src/i18n'
 import { readPowers, validPowers } from '../src/network-powers'
 import { Race } from '../src/race'
 import { RaceItems, type ItemKind, type ItemShot } from '../src/race-items'
+import { withOpenSides } from '../src/open-track'
 import { racingTracks } from '../src/tracks'
 import type { Drive } from '../src/types'
 import { onRoster } from './item-roster'
@@ -114,7 +115,9 @@ test('cars the rocket touches bounce aside once a ride, without spinning or rewa
   ticks(items,1.2)
   assert.ok(racers[1].lateral>1.2+1.4,String(racers[1].lateral))
   racers[1].lateral=0
-  ticks(items,.2)
+  // Being hit is a flight now: a little longer until it stands again.
+  ticks(items,.6)
+  assert.ok(items.states[0].active==='ride','the ride is still on')
   assert.equal(items.events.filter(e=>e.kind==='hit').length,0)
   assert.equal(items.states[1].reaction,null)
 }))
@@ -207,7 +210,8 @@ test('1,000 seeded rides never leave the road, whatever the steering',()=>catchU
   const step=1/60
   let rides=0, worst=-Infinity
   for(let seed=0;rides<1000;seed++){
-    const track=racingTracks[seed%racingTracks.length]
+    // The marked road alone: out in the heath a rival rides where he likes.
+    const track=withOpenSides(racingTracks[seed%racingTracks.length],false)
     const r=race(track,cars[seed%cars.length])
     const random=stream(624+seed)
     for(let i=0;i<Math.round(2/step);i++)r.step(step,go)
@@ -216,16 +220,19 @@ test('1,000 seeded rides never leave the road, whatever the steering',()=>catchU
       r.player.lateral=(random()*2-1)*roadEdge(r)
       ignite(r)
       const rival=1+Math.floor(random()*(r.racers.length-1))
+      // One who is out on the heath already rides there.
+      const seats=r.racers[rival].open ? [0] : [0,rival]
       if(r.racers[rival].finished===null)ignite(r,rival)
       let steer=0
       for(let i=0;i<Math.round(rideTime/step);i++){
         if(i%15===0)steer=random()<.4 ? 0 : random()<.5 ? -1 : 1
         r.step(step,{...go,steer,brake:random()<.05 ? 1 : 0})
-        for(const index of [0,rival]){
+        for(const index of seats){
           if(r.racers[index].finished!==null)continue
           const over=Math.abs(r.racers[index].lateral)-roadEdge(r,index)
           worst=Math.max(worst,over)
-          assert.ok(over<=1e-9,`${track.id} seed ${seed} ride ${rides} seat ${index} is ${over.toFixed(3)} m off the road`)
+          // Without a wall beside the road a push may put a wheel on the shoulder, never beyond it.
+          assert.ok(over<=.5,`${track.id} seed ${seed} ride ${rides} seat ${index} is ${over.toFixed(3)} m off the road`)
         }
       }
       rides++
@@ -233,7 +240,7 @@ test('1,000 seeded rides never leave the road, whatever the steering',()=>catchU
     }
   }
   assert.equal(rides,1000)
-  assert.ok(worst<=0,String(worst))
+  assert.ok(worst<=.5 && rideShoulder>.5,String(worst))
 }))
 
 // ---- The show --------------------------------------------------------------
@@ -285,7 +292,7 @@ test('the rider sits on the rocket with a flame, and the car settles when it end
   assert.ok(!holder.visible)
 }))
 
-test('the held rocket rests on the roof over the car, and swings under it as the car rises',()=>{
+test('the held rocket lies in its cradle on the left rail, off the road ahead, and swings under the car as it rises',()=>{
   for(const id of ['cx30','massey','motorbike'] as const){
     const car=cars.find(c=>c.id===id)!
     onRoster([ride,firework],[rideShow,fireworkShow],()=>{
@@ -313,13 +320,13 @@ test('the held rocket rests on the roof over the car, and swings under it as the
         assert.ok(held.max.x<body.min.x+.05 || held.min.x>body.max.x-.05,id+' clear of the rider '+held.min.x.toFixed(2)+'..'+held.max.x.toFixed(2))
         assert.ok(held.min.y>.2,id)
       } else {
-        // Lying on the roof along the centre line, low enough to see over.
-        const gap=held.min.y-body.max.y, top=held.max.y-body.max.y
-        assert.ok(gap>-.05 && gap<.15,id+' rests on the roof '+gap.toFixed(2))
-        assert.ok(top<.75,id+' height over the roof '+top.toFixed(2))
-        assert.ok(Math.abs(centre.x)<.1,id+' centred '+centre.x.toFixed(2))
+        // In its cradle beside the crown of the roof, where the lens looks past it.
+        const {height,halfSpan}=mountFor(id,roots[0]), gap=held.min.y-height, top=held.max.y-height
+        assert.ok(gap>0 && gap<.12,id+' lies in its cradle '+gap.toFixed(2))
+        assert.ok(top<.42,id+' height over the rack '+top.toFixed(2))
+        assert.ok(Math.abs(centre.x+halfSpan)<.03 && held.max.x<-.3,id+' on the left rail '+centre.x.toFixed(2))
         assert.ok(held.min.z>body.min.z && held.max.z<body.max.z,id+' inside the car length')
-        assert.ok(!shown(cradle),id+' no empty rail cradle')
+        assert.ok(shown(cradle),id+' its cradle carries it')
       }
       // Ignition: halfway up the rocket is on its way down beside the car.
       Object.assign(r.items.states[0],{held:null,active:'ride',activeLeft:rideTime-rideRise/2})

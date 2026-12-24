@@ -316,21 +316,20 @@ class Plane implements Craft {
 
 // A gentle two-blade helicopter. The rotor stays near 9 to 13 blade passes a
 // second: a soft low whup, an airy swish and a light slap that grows with
-// collective and forward speed, plus a quiet tail rotor and gearbox. The
-// rotor image turns slightly across the stereo field once per revolution.
+// collective and forward speed, plus a quiet tail rotor. No gearbox: one note
+// of 630 Hz through the whole flight is a siren. The rotor image turns
+// slightly across the stereo field once per revolution.
 class Heli implements Craft {
   private static readonly idle = 9.2
   private pass = Heli.idle
   private readonly blades: OscillatorNode
   private readonly turn: OscillatorNode
   private readonly tailRotor: OscillatorNode
-  private readonly gear: OscillatorNode
   private readonly body: GainNode
   private readonly swish: GainNode
   private readonly swishBand: BiquadFilterNode
   private readonly slap: GainNode
   private readonly tail: GainNode
-  private readonly whine: GainNode
 
   constructor(r: Rig) {
     const {a, b, out} = r
@@ -363,10 +362,6 @@ class Heli implements Craft {
     const buzz = r.gain(this.tail, .5)
     r.band(b, 'bandpass', 1900, 1.6).connect(buzz)
     r.drive(this.tailRotor, buzz.gain, .45)
-
-    this.gear = r.osc('triangle', idle * 54)
-    this.whine = r.gain(out)
-    r.band(this.gear, 'lowpass', 1100, .7).connect(this.whine)
   }
 
   update(f: Frame) {
@@ -379,14 +374,12 @@ class Heli implements Craft {
     to(this.blades.frequency, this.pass, f, .05)
     to(this.turn.frequency, this.pass / 2, f, .05)
     to(this.tailRotor.frequency, this.pass * 5.3, f, .05)
-    to(this.gear.frequency, this.pass * 54 * (1 + .004 * f.wander), f, .08)
     to(this.body.gain, (.75 + .35 * load) * f.settle, f, .08)
     to(this.swishBand.frequency, 540 + 260 * n + 150 * pace, f, .1)
     to(this.swish.gain, (.32 + .11 * load + .09 * Math.min(pace, 1)) * (1 + .04 * f.wander), f, .08)
     // The advancing blade loads up with speed and boost. Kept light.
     to(this.slap.gain, .2 * (.12 + .5 * load + .4 * boost + .25 * Math.min(pace, 1)), f, .08)
     to(this.tail.gain, (.05 + .03 * load) * f.settle, f, .08)
-    to(this.whine.gain, (.009 + .006 * load) * f.settle, f, .1)
   }
 }
 

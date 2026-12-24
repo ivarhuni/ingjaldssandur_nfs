@@ -18,14 +18,12 @@ export class Merlin implements Craft {
   private readonly queue: [string, number][] = []
   private readonly core: OscillatorNode
   private readonly half: OscillatorNode
-  private readonly whine: OscillatorNode
   private readonly blade: OscillatorNode
   private readonly flutter: GainNode
   private readonly tone: BiquadFilterNode
   private readonly engine: GainNode
   private readonly sub: GainNode
   private readonly stacks: GainNode
-  private readonly charger: GainNode
   private readonly prop: GainNode
   private readonly propBand: BiquadFilterNode
   private readonly pop: {gain: AudioParam, pan: AudioParam}
@@ -51,10 +49,6 @@ export class Merlin implements Craft {
       r.band(source, 'bandpass', frequency, .9).connect(gate)
       r.drive(this.core, gate.gain, .6)
     }
-    // The supercharger whine, well under the engine.
-    this.whine = r.osc('sine', 600)
-    this.charger = r.gain(out)
-    this.whine.connect(this.charger)
     // Four blades chop a band of air.
     this.blade = r.osc('blade', 18)
     this.prop = r.gain(out)
@@ -110,13 +104,12 @@ export class Merlin implements Craft {
     to(this.core.frequency, rpm / 10 * drift, f, .03)
     to(this.half.frequency, rpm / 20 * drift, f, .03)
     to(this.blade.frequency, rpm * .028 * drift, f, .03)
-    to(this.whine.frequency, rpm / 10 * 3.2, f, .05)
     to(this.flutter.gain, 700 - 500 * n, f, .2)
-    to(this.tone.frequency, 200 + 900 * n + 300 * f.boost, f, .05)
+    // Low enough that no overtone of a steady engine sings by itself above it.
+    to(this.tone.frequency, 200 + 70 * n + 90 * f.boost, f, .05)
     to(this.engine.gain, on * (.06 + .075 * n + .025 * f.boost) * f.settle, f, .06)
     to(this.sub.gain, on * (.05 + .03 * n) * f.settle, f, .08)
     to(this.stacks.gain, on * (.04 + .08 * f.load) * f.settle, f, .06)
-    to(this.charger.gain, on * .012 * clamp((f.load - .6) / .4), f, .2)
     to(this.propBand.frequency, 380 + 520 * n + 120 * f.pace, f, .06)
     to(this.prop.gain, on * (.1 + .08 * n + .04 * f.boost) * f.settle, f, .06)
     // Overrun crackle: three to six pops when power falls quickly above 1,800 rpm.

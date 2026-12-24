@@ -19,11 +19,15 @@ function localFrustum(camera: Camera, mesh: Mesh) {
   return planes
 }
 
+/** How a trimmed mesh is divided, for whoever needs a smaller piece of it than a lens does. */
+export const courseBoxes = new WeakMap<Mesh, { boxes: readonly Box3[], indicesPerBox: number }>()
+
 // Crop a static indexed draw at its ends only. Keep everything between
 // visible boxes, including a second road leg across a switchback. Both
 // the bounds and the draw range are in the geometry's local space.
 export function trimCourseDraw(mesh: Mesh, boxes: readonly Box3[], indicesPerBox: number) {
   const count = mesh.geometry.index!.count
+  courseBoxes.set(mesh, { boxes, indicesPerBox })
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     const frustum = localFrustum(camera, mesh)
     let first = 0, end = boxes.length

@@ -159,7 +159,7 @@ async function run({page,screen,click,action}) {
   await protectedResult('cup','finish','cup-next')
   await checkFinishMenu(page)
   assert.equal(await page.locator('.cup-results h2').textContent(),'Round 1 of 3')
-  assert.equal(await page.locator('.cup-results .standings strong').count(),4)
+  assert.equal(await page.locator('.cup-results .standings strong').count(),12)
   const progress = await page.evaluate(()=>JSON.parse(localStorage.getItem('need-for-sandur.cup.v1')))
   assert.equal(progress.results.length,1)
   assert.equal(progress.retries,0)
@@ -244,7 +244,7 @@ async function run({page,screen,click,action}) {
     } finally {
       await page.keyboard.up('w')
     }
-    assert.equal(await action('next').textContent(),lang==='is'?'Næsta braut':'Next circuit')
+    assert.ok((await action('next').textContent()).startsWith(lang==='is'?'Næsta braut':'Next circuit'))
     assert.equal(await action('restart').textContent(),lang==='is'?'Reyna aftur':'Retry')
     for(const [width,height] of [[720,390],[640,360]]) {
       if(width!==page.viewportSize().width) await checkFinishResize(page,{width,height})

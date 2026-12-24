@@ -199,6 +199,8 @@ export class StoryControls extends LocalSeats {
   get pedals():readonly boolean[]|undefined {
     return this.coop?[this.driving,1-this.driving].map(i=>this.previous[i].throttle>=.45):undefined
   }
+  /** The helper's stick or arrows this frame, for a job that is theirs alone. */
+  get second():Drive|undefined { return this.coop?this.previous[1-this.driving]:undefined }
   get driver() { return this.driving===0 ? this.hero : other(this.hero) }
   get helper() { return other(this.driver) }
   // The seats whose page pedal was held in from before the page; seat 0
@@ -332,6 +334,10 @@ export class StoryControls extends LocalSeats {
     return Object.keys(table).some(code=>table[code]==='itemBack' && this.keys.down(code))
   }
 
+  /** What each of the two did in this frame, before their hands are put together. */
+  get hands() {return this.coop&&!this.disconnected?this.own:undefined}
+  private own?:{readonly driver:Drive, readonly helper:Drive}
+
   frame(merged:Drive, driving:boolean, confirmed=false,playing=false):StoryFrame {
     const {drive,helper}=this.seatFrame(merged,driving,confirmed,playing)
     this.alone=merged.throttle
@@ -359,6 +365,7 @@ export class StoryControls extends LocalSeats {
     const driver=this.page(this.driving,this.player(this.driving,confirmed),playing)
     const helper=this.page(1-this.driving,this.player(1-this.driving,confirmed),playing)
     this.keys.taps.clear()
+    this.own={driver,helper}
     if(playing) {
       const steer=Math.abs(driver.steer)>=Math.abs(helper.steer)?driver.steer:helper.steer
       // The two pictured controls are the helper's tool and the driver's

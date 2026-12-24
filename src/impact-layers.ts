@@ -347,6 +347,77 @@ const layerSpecs = {
     }
   }},
 
+  // ---- what is left when the blow is over
+  // A blast rolls away over the slopes: one lobe after another, each lower,
+  // longer and from further off, over ground that hums along.
+  roll: {seconds:6, rate:low, draw(g) {
+    let at = g.range(.1, .2), size = 1
+    for (let i = 0; i < 9 && at < 5; i++) {
+      g.hiss(at, g.near(520 * Math.exp(-.42 * at) + 70, .2), 0, g.range(.7, 1.1) + .35 * at, size, {attack:.03 + .07 * at, to:80, flutter:.5, flutterHz:7})
+      g.hiss(at + g.range(0, .06), g.near(120, .2), 1.1, g.range(.8, 1.4), size * 1.5, {attack:.05 + .05 * at, to:52, flutter:.6, flutterHz:5})
+      at += g.range(.16, .5) * (1 + .4 * at)
+      size *= g.range(.66, .9)
+    }
+  }},
+  // Earth and turf thrown up come down again, big lumps first.
+  clods: {seconds:2.6, draw(g) {
+    for (let i = 0; i < 34; i++) {
+      const at = .3 + 2.1 * g.random() ** 1.25, size = g.range(.25, 1) * (1 - .3 * at), hz = g.range(110, 300)
+      g.fall(at, hz * 1.7, hz, .008, g.range(.05, .11), size)
+      g.hiss(at, g.range(500, 1500), .7, g.range(.02, .06), size * 1.1)
+    }
+    for (let i = 0; i < 60; i++) g.hiss(.45 + 2 * g.random() ** 1.2, g.range(2200, 6500), 1.8, g.range(.005, .016), g.range(.08, .4))
+    g.hiss(.3, 1900, .5, 1.7, .1, {attack:.35, to:900, flutter:.4})
+  }},
+  // A hubcap runs off on its own, falls over and spins to rest, faster and
+  // faster and flatter and flatter. It always gets the last word.
+  hubcap: {seconds:2.5, draw(g) {
+    const hz = g.near(690, .09)
+    const clank = (at:number, size:number, short:number) => {
+      for (const [k, m] of [1, 2.32, 3.87, 5.6].entries()) g.ring(at, g.near(hz * m, .006), short / (1 + .4 * k), size * g.range(.5, 1) / (1 + .5 * k))
+      g.hiss(at, g.near(3600, .2), 1, .008, size * .9, {attack:.0002})
+    }
+    clank(0, 1, .3)
+    clank(g.range(.17, .24), .75, .28)
+    let at = g.range(.44, .56), gap = g.range(.13, .16), size = .7
+    while (gap > .013 && at < 2.3) {
+      clank(at, size * g.range(.8, 1.1), .05 + gap)
+      at += gap
+      gap *= .905
+      size *= .955
+    }
+  }},
+  // Trim, a lamp and a number plate slide away over the road behind the car.
+  skitter: {seconds:1.7, draw(g) {
+    for (let i = 0; i < 3; i++) {
+      const at = .05 + .16 * i + g.range(0, .08), length = g.range(.5, 1.1)
+      g.hiss(at, g.range(1500, 3200), 1.1, length, g.range(.3, .6), {attack:.02, to:g.range(700, 1300), flutter:.85, flutterHz:g.range(24, 41)})
+      for (let k = 0; k < 9; k++) {
+        const when = at + length * g.random() ** 1.3, size = g.range(.3, 1) * (1 - .6 * (when - at) / length)
+        g.ring(when, g.range(900, 3400), g.range(.012, .04), size * .7)
+        g.hiss(when, g.range(2200, 5000), 1.2, .008, size)
+      }
+    }
+  }},
+  // The body goes on ringing and settles on its springs after the blow.
+  settle: {seconds:1.3, draw(g) {
+    for (const at of [g.range(.16, .22), g.range(.36, .46), g.range(.62, .78)]) {
+      const size = 1.1 - at
+      g.fall(at, 150, g.near(88, .1), .012, .16, size)
+      for (const hz of [240, 530, 1180]) g.ring(at + .004, g.near(hz, .08), .1, size * .3)
+      g.hiss(at, g.near(1500, .2), .8, .03, size * .5)
+    }
+    // A door creaks on its hinge.
+    const {d, rate} = g, from = g.range(.3, .5), length = .5, hz = g.near(310, .15)
+    let phase = 0
+    for (let i = 0, n = Math.round(length * rate); i < n; i++) {
+      const u = i / n
+      phase += hz * (1 + .5 * u + .12 * Math.sin(tau * 5 * u)) / rate
+      if (phase >= 1) { phase -= 1; g.ring(from + i / rate, g.near(1450, .05), .012, .2 * Math.sin(Math.PI * u)) }
+    }
+    d[0] = 0
+  }},
+
   // ---- the valley's own answer, for a kit without a live room
   slopes: {seconds:2.6, rate:24000, draw(g) {
     // Slaps off the slopes, each later and darker, over a tail the air eats.
@@ -372,48 +443,57 @@ export function drawLayer(name:LayerName, take:number, seed = 0x5a17d) {
 
 // db: the layer's own level. at: seconds, or a span to pick from. rate: pitch.
 // from: the least intensity that brings it. bright: grows with the intensity on
-// top of the voice, so a harder hit is sharper and not only louder.
-export type Part = Readonly<{layer:LayerName, db:number, at?:number|readonly [number, number], pan?:number, rate?:number, from?:number, bright?:1, tail?:1}>
+// top of the voice, so a harder hit is sharper and not only louder. tail: the
+// valley as drawn, for a kit without a live room. open: only under open sky.
+export type Part = Readonly<{layer:LayerName, db:number, at?:number|readonly [number, number], pan?:number, rate?:number, from?:number, bright?:1, tail?:1, open?:1}>
 
-const tail = (db:number):Part[] => [{layer:'slopes', db, at:.004, pan:-.75, tail:1}, {layer:'slopes', db, at:.009, pan:.75, tail:1}]
+const tail = (db:number):Part[] => [{layer:'slopes', db, at:.004, pan:-.9, tail:1}, {layer:'slopes', db, at:.009, pan:.9, tail:1}]
+// Two halves of the same thing, one for each ear.
+const both = (layer:LayerName, db:number, pan:number, more:Partial<Part> = {}):Part[] =>
+  [{layer, db, ...more, pan:-pan}, {layer, db:db - 1, ...more, pan, rate:(more.rate ?? 1) * .94}]
 const weight = (hz:number, db:number, at = .002):Part => ({layer:'thump', db, at, rate:hz / 75})
 // Rear wheels, front wheels, and the springs throwing the car up again.
 const wheels = (db:number, body = db - 4):Part[] => [
-  {layer:'axle', db:db + 2, at:0, pan:-.12}, {layer:'axle', db:db + 1, at:[.05, .11], pan:.12, rate:1.08},
-  weight(66, db - 1), {layer:'thump', db:db - 6, at:[.04, .11], rate:1.02}, {layer:'deep', db:body, from:.35},
-  {layer:'spring', db:db - 22, at:[.24, .28], from:.25},
+  {layer:'axle', db:db + 2, at:0, pan:-.4}, {layer:'axle', db:db + 1, at:[.05, .11], pan:.4, rate:1.08},
+  // No two landings are the same: the weight arrives anywhere in the first
+  // fiftieth of a second, and the other end of the car up to an axle later.
+  {layer:'thump', db:db - 1, at:[.001, .021], rate:66 / 75}, {layer:'thump', db:db - 4.5, at:[.045, .135], rate:1.02}, {layer:'deep', db:body + 1, from:.25},
+  {layer:'spring', db:db - 20, at:[.24, .28], from:.25},
+  ...both('settle', db - 11, .55, {from:.4}),
 ]
 
 export const recipes = {
-  // The two rolling tails carry the blast above loud music even on
-  // quiet takes. Leave the sharp attack and the small impacts alone.
-  'boom-large': [{layer:'tick-crack', db:-3, bright:1}, {layer:'punch', db:2}, {layer:'sub', db:-1}, {layer:'fireball', db:9, pan:-.45},
-    {layer:'fireball', db:9, pan:.45, rate:.94}, {layer:'rain', db:-16, pan:-.6}, {layer:'rain', db:-16, pan:.6, rate:.92}, ...tail(0)],
-  'boom-small': [{layer:'tick-crack', db:-5, bright:1}, {layer:'punch', db:0, rate:1.15}, {layer:'sub', db:-5, rate:1.2}, {layer:'fireball', db:1, pan:-.3, rate:1.3},
-    {layer:'fireball', db:1, pan:.3, rate:1.4}, {layer:'rain', db:-18, pan:.3}, ...tail(-5)],
-  'crash-heavy': [{layer:'tick-metal', db:-4, bright:1}, {layer:'panel', db:4, pan:-.35}, {layer:'panel', db:7.5, at:[.05, .08], pan:.35, rate:.9}, {layer:'bumper', db:4.5, at:[.11, .15]}, weight(85, 1),
-    {layer:'deep', db:-1}, {layer:'plastic', db:-7, at:.03, pan:-.5}, {layer:'plastic', db:-9, at:.07, pan:.55, rate:1.15}, ...tail(-3)],
-  'crash-light': [{layer:'tick-metal', db:-8, bright:1}, {layer:'bumper', db:2}, {layer:'panel', db:-3, at:[.03, .06], pan:.2, from:.25}, weight(85, -3),
-    {layer:'plastic', db:-15, at:.04, pan:.3, from:.3}, ...tail(-13)],
-  'crash-fence': [{layer:'tick-wood', db:-5, bright:1}, {layer:'timber', db:3, pan:-.15}, {layer:'timber', db:-2, at:[.02, .05], pan:.3, rate:.86, from:.5},
-    weight(95, 0), {layer:'deep', db:-5, from:.5}, {layer:'splinters', db:-8, pan:-.35, from:.25}, {layer:'splinters', db:-11, pan:.5, rate:1.2, from:.6}, ...tail(-14)],
-  'crash-steel': [{layer:'tick-steel', db:-8, bright:1}, {layer:'rail', db:-1, pan:-.2}, {layer:'rail', db:-8, at:[.02, .06], pan:.4, rate:.93, from:.4}, {layer:'bumper', db:1},
-    weight(70, 0), {layer:'deep', db:-5, from:.5}, ...tail(-14)],
-  'crash-hay': [{layer:'straw', db:4}, weight(60, -2), {layer:'deep', db:-9, from:.5}, {layer:'stalks', db:-9, pan:-.5}, {layer:'stalks', db:-10, pan:.5, rate:.9}, ...tail(-19)],
-  'crash-tyre': [{layer:'rubber', db:4}, {layer:'rubber', db:-3, at:[.03, .07], pan:.4, rate:.88, from:.4}, weight(75, -4), {layer:'deep', db:-11, from:.6}, ...tail(-18)],
-  'crash-snow': [{layer:'snow', db:5}, weight(50, -1), {layer:'deep', db:-7, from:.4}, {layer:'powder', db:-12, pan:-.5}, {layer:'powder', db:-13, pan:.5, rate:.93}],
-  'crash-water': [{layer:'tick-slap', db:-5, bright:1}, {layer:'cavity', db:-11}, weight(55, -3), {layer:'deep', db:-9, from:.4}, {layer:'sheet', db:-3, at:.006, pan:-.55},
-    {layer:'sheet', db:-4, at:.02, pan:.55, rate:.92}, {layer:'droplets', db:-7, at:.05, pan:-.3}, {layer:'droplets', db:-9, at:.11, pan:.5, rate:1.1}, ...tail(-19)],
+  // The fire and the roll stand in both ears. Leave the sharp attack in the
+  // middle, where it hits.
+  'boom-large': [{layer:'tick-crack', db:-3, bright:1}, {layer:'punch', db:2}, {layer:'sub', db:0}, ...both('fireball', 9, .85),
+    ...both('roll', 4, .95, {open:1}), ...both('clods', -7, .8, {from:.6}), ...both('rain', -12, .9), ...tail(0)],
+  'boom-small': [{layer:'tick-crack', db:-5, bright:1}, {layer:'punch', db:0, rate:1.15}, {layer:'sub', db:-5, rate:1.2}, ...both('fireball', 2, .7, {rate:1.35}),
+    ...both('roll', -5, .9, {open:1, rate:1.2}), ...both('rain', -16, .7), ...tail(-5)],
+  'crash-heavy': [{layer:'tick-metal', db:-4, bright:1}, {layer:'panel', db:4, pan:-.6}, {layer:'panel', db:7.5, at:[.05, .08], pan:.6, rate:.9}, {layer:'bumper', db:4.5, at:[.11, .15]}, weight(85, 1),
+    {layer:'deep', db:0}, ...both('plastic', -5, .8, {at:.04}), ...both('skitter', -7, .9, {at:[.1, .16]}), ...both('settle', -8, .5),
+    {layer:'hubcap', db:-11, at:[.3, .42], pan:.7, from:.72}, ...both('roll', -9, .9, {open:1, rate:1.15, from:.7}), ...tail(-3)],
+  'crash-light': [{layer:'tick-metal', db:-8, bright:1}, {layer:'bumper', db:2}, ...both('panel', -3, .5, {at:[.02, .05], from:.2}), weight(85, -3),
+    ...both('plastic', -12, .7, {at:.04, from:.25}), ...both('skitter', -15, .8, {at:.08, from:.35}), ...tail(-13)],
+  'crash-fence': [{layer:'tick-wood', db:-5, bright:1}, {layer:'timber', db:3, pan:-.35}, {layer:'timber', db:0, at:[.02, .05], pan:.5, rate:.86, from:.4},
+    weight(95, 0), {layer:'deep', db:-3, from:.4}, ...both('splinters', -6, .75, {from:.2}), {layer:'timber', db:-9, at:[.32, .5], pan:.8, rate:.78, from:.5},
+    {layer:'timber', db:-13, at:[.6, .85], pan:-.7, rate:1.2, from:.7}, ...both('settle', -12, .5, {from:.6}), ...tail(-14)],
+  'crash-steel': [{layer:'tick-steel', db:-8, bright:1}, {layer:'rail', db:-1, pan:-.5}, {layer:'rail', db:-4, at:[.02, .06], pan:.6, rate:.93, from:.25}, {layer:'bumper', db:1},
+    weight(70, 0), {layer:'deep', db:-4, from:.4}, ...both('skitter', -14, .8, {at:.08, from:.5}), ...both('settle', -11, .5, {from:.5}), ...tail(-14)],
+  'crash-hay': [...both('straw', 2.5, .45), weight(60, -1), {layer:'deep', db:-7, from:.4}, ...both('stalks', -6, .9), ...both('stalks', -13, .5, {at:[.35, .5], rate:.8, from:.5}), ...tail(-19)],
+  'crash-tyre': [{layer:'rubber', db:4, pan:-.2}, {layer:'rubber', db:0, at:[.03, .07], pan:.6, rate:.88, from:.3}, {layer:'rubber', db:-6, at:[.4, .55], pan:-.7, rate:1.1, from:.5}, weight(75, -3), {layer:'deep', db:-9, from:.5}, ...tail(-18)],
+  'crash-snow': [...both('snow', 3.5, .4), weight(50, 0), {layer:'deep', db:-5, from:.3}, ...both('powder', -8, .9), ...both('powder', -14, .6, {at:.4, rate:.8, from:.5})],
+  'crash-water': [{layer:'tick-slap', db:-5, bright:1}, {layer:'cavity', db:-11}, weight(55, -2), {layer:'deep', db:-7, from:.3}, {layer:'sheet', db:-3, at:.006, pan:-.85},
+    {layer:'sheet', db:-4, at:.02, pan:.85, rate:.92}, ...both('droplets', -7, .8, {at:.06}), ...both('droplets', -12, .5, {at:[.5, .7], rate:.85, from:.5}), ...tail(-19)],
   // A hard gravel landing compresses the suspension a second time.
   // Give the rebound its own body without sharpening the tyre hits.
-  'landing-gravel': [...wheels(2, 3), {layer:'stones', db:0, pan:-.4}, {layer:'stones', db:-1, at:[.04, .11], pan:.45},
-    {layer:'axle', db:9, at:[.16, .205], rate:.86, from:.65}, ...tail(-7)],
-  'landing-runway': [...wheels(2), {layer:'chirp', db:-13, at:.004, pan:-.2}, {layer:'chirp', db:-15, at:[.05, .11], pan:.25, rate:1.07}, ...tail(-15)],
-  'landing-snow': [...wheels(-4), {layer:'snow', db:3}, {layer:'powder', db:-13, pan:-.5}, {layer:'powder', db:-14, at:.05, pan:.5}],
-  'landing-grass': [...wheels(-1), {layer:'straw', db:0}, {layer:'stalks', db:-15, pan:.2}, ...tail(-19)],
-  'landing-water': [...wheels(-5), {layer:'tick-slap', db:-5}, {layer:'cavity', db:-10}, {layer:'sheet', db:-2, pan:-.5}, {layer:'sheet', db:-3, at:.03, pan:.5, rate:.94},
-    {layer:'droplets', db:-9, at:.06}, ...tail(-19)],
-  'landing-deck': [...wheels(-1), {layer:'timber', db:-3, at:.002, rate:.72}, {layer:'timber', db:-5, at:[.05, .11], rate:.8}, {layer:'splinters', db:-21, from:.6}, ...tail(-16)],
+  'landing-gravel': [...wheels(2, 3), ...both('stones', 0, .8), ...both('stones', -7, .95, {at:[.2, .3], rate:.8, from:.5}),
+    {layer:'axle', db:9, at:[.16, .205], rate:.86, from:.65}, ...both('roll', -13, .8, {open:1, rate:1.4, from:.75}), ...tail(-7)],
+  'landing-runway': [...wheels(2), {layer:'chirp', db:-13, at:.004, pan:-.5}, {layer:'chirp', db:-15, at:[.05, .11], pan:.5, rate:1.07}, ...tail(-15)],
+  'landing-snow': [...wheels(-4), ...both('snow', 2, .5), ...both('powder', -9, .9), ...tail(-22)],
+  'landing-grass': [...wheels(-1), ...both('straw', -1, .5), ...both('stalks', -12, .8), ...both('clods', -17, .8, {from:.5}), ...tail(-19)],
+  'landing-water': [...wheels(-5), {layer:'tick-slap', db:-5}, {layer:'cavity', db:-10}, {layer:'sheet', db:-2, pan:-.85}, {layer:'sheet', db:-3, at:.03, pan:.85, rate:.94},
+    ...both('droplets', -8, .8, {at:.06}), ...tail(-19)],
+  'landing-deck': [...wheels(-1), {layer:'timber', db:-3, at:.002, rate:.72, pan:-.5}, {layer:'timber', db:-5, at:[.05, .11], rate:.8, pan:.5}, ...both('splinters', -18, .7, {from:.5}), ...tail(-16)],
 } as const satisfies Record<string, readonly Part[]>
 export type RecipeName = keyof typeof recipes
 export const recipeNames = Object.keys(recipes) as RecipeName[]
@@ -440,8 +520,9 @@ export class Deal {
     }
   }
 }
-export const partsOf = (name:RecipeName, level:number, room = false):readonly Part[] =>
-  (recipes[name] as readonly Part[]).filter(p => level >= (p.from ?? 0) && !(room && p.tail))
+// room: a live room plays the valley instead. shut: a roof overhead, nothing rolls.
+export const partsOf = (name:RecipeName, level:number, room = false, shut = false):readonly Part[] =>
+  (recipes[name] as readonly Part[]).filter(p => level >= (p.from ?? 0) && !(room && p.tail) && !(shut && p.open))
 
 // One whole hit mixed in plain code, the way the kit plays it. For the tests,
 // the sound lab and offline films.

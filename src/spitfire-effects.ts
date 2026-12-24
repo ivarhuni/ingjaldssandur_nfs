@@ -154,7 +154,7 @@ export class SpitfireEffects {
       this.puff.instanceMatrix.needsUpdate = true
       ;(this.puff.material as T.MeshBasicMaterial).opacity = .55 * (1 - this.puffAge / 1.2)
     }
-    if (rig.fired.includes('finish')) this.burstAge = 0
+    // The paper at the end is the celebration's own, so none flies from the wings.
     this.burstAge += dt
     this.burst.visible = this.burstAge < B.life_s
     if (this.burst.visible) {

@@ -8,7 +8,8 @@ import {Trailride} from '../src/trailride'
 
 test('the sled keeps one contact patch on the snow through takeoff, flight, landing and rejoin',t=>{
   const original=Object.getOwnPropertyDescriptor(globalThis,'document')
-  const panel={dataset:{},querySelector:()=>({style:{}}),hasAttribute:()=>false,toggleAttribute(){},remove(){}}
+  const node=():object=>({style:{},dataset:{},classList:{toggle(){}},children:[{style:{}}]})
+  const panel={dataset:{},querySelector:node,hasAttribute:()=>false,toggleAttribute(){},remove(){}}
   Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>panel}})
   t.after(()=>{
     if(original)Object.defineProperty(globalThis,'document',original)
@@ -27,9 +28,7 @@ test('the sled keeps one contact patch on the snow through takeoff, flight, land
     assert.ok(shadow instanceof Mesh&&!extra.length&&!shadow.castShadow)
     root.updateMatrixWorld(true)
     const atRest=shadow.matrix.clone(),opacity=shadow.material.opacity
-    for(let i=0;i<1800&&!play.ready;i++)ride.update(1/60,gas)
-    assert.ok(play.ready)
-    ride.update(1/60,{...gas,item:true})
+    for(let i=0;i<1800&&!play.lift;i++)ride.update(1/60,gas)
     assert.ok(play.lift>0&&play.altitude===0,'takeoff has pitch before it has height')
     let peak=0
     for(let i=0;i<60&&play.lift;i++){

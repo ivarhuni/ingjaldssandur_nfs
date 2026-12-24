@@ -3,7 +3,7 @@ import * as T from 'three'
 import type { CloudDeck } from './cloud-deck'
 import { materialsOf } from './pristine'
 import { featherRoadShadow } from './shadow-edge'
-import { valleyLight } from './valley-light'
+import { undress, valleyLight } from './valley-light'
 import type { Profile } from './profile'
 import type { Track } from './types'
 
@@ -52,9 +52,12 @@ export class Shadows {
   }
   prepare(root:T.Object3D) {
     Shadows.prepare(root,this.valley)
+    // Rain and the northern lights have no sun to screen. A paint every scene
+    // shares must not go on wearing the last valley's.
+    if(!this.valley) for(const material of materialsOf(root)) undress(material)
   }
-  /** The race is over and takes these along. They may return for the next one. */
-  release(root:T.Object3D) { this.valley?.forget(materialsOf(root)) }
+  /** The race is over and takes these along. They may return for the next one. With polled, the driver is still linking them. */
+  release(root:T.Object3D, polled=false) { this.valley?.forget(materialsOf(root),polled) }
   // A scene can arrive in stages. Configure a receiving surface before
   // its first compile, then pick up remaining casters once assembled.
   static prepare(root:T.Object3D, valley?:ReturnType<typeof valleyLight>) {

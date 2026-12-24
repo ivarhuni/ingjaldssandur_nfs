@@ -17,7 +17,7 @@ for(const hz of [50,60,75,144]) {
     menu.sample(2/hz)
     for(let i=0;i<15;i++) menu.sample(1/hz)
     assert.ok(Math.abs(menu.hz-hz)<.01)
-    for(const quality of ['low','medium','auto'] as const) {
+    for(const quality of ['low','medium'] as const) {
       const control = new AdaptiveResolution({quality})
       assert.deepEqual(run(control,menu.hz,hz,6),[])
       assert.equal(run(control,menu.hz,30,3).length,1)

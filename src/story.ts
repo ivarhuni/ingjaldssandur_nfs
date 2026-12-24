@@ -11,8 +11,9 @@ import { feedTracks, woodTracks } from './story-feed-tracks'
 import { fieldSpray } from './field-spray'
 import { Shadows } from './shadows'
 import { StoryPlay } from './story-play'
-import { StorySong } from './story-song'
 import { StoryHud } from './story-hud'
+import { pageWipes } from './mission-house'
+import { lineSeconds, storyVoiceId } from './story-voice'
 import { StoryWorld } from './story-world'
 import { makePasture } from './story-pasture'
 import { StoryCinema } from './story-cinema'
@@ -26,12 +27,14 @@ import type { CutscenePlayer } from './cutscene-player'
 import { CutsceneUi } from './cutscene-ui'
 import type { Film } from './cutscenes'
 import { chaseView, framing } from './story-chase'
+import { dialOf } from './speedo'
+import { rideGuide } from './way-ride'
+import { storyWay } from './way-story'
 
 export class Story implements FieldMode {
   readonly story:StoryPlay
   readonly run:StoryVehicle
   private readonly model
-  private readonly song?:StorySong
   private readonly scene
   private readonly hud
   private readonly grass
@@ -39,6 +42,8 @@ export class Story implements FieldMode {
   private readonly pasture
   private readonly spray
   private readonly headlights
+  private readonly guide
+  private readonly goal=storyWay()
   private readonly camera
   private readonly cinema
   private readonly view=makeView()
@@ -48,16 +53,20 @@ export class Story implements FieldMode {
   private bearing=0
   private dialogue=0
   private ended=false
+  // The beats of the season hold this drive while they show their own scene.
+  sagaBusy?:boolean
+  private standing?:string
+  private stood=0
 
   private readonly ride?:[Car,Tune]
 
-  constructor(private readonly ctx:FieldContext,chapter:StoryChapter,resume:boolean,confirm:()=>string,
+  constructor(private readonly ctx:FieldContext,chapter:StoryChapter,resume:boolean,
               opening?:Film,private readonly ending?:Film) {
     const land=terrainFor(ctx.track)
     const tool=storyTool(chapter.id)
     const tune=ctx.tune(ctx.car)
     if(chapter.id==='snowmobile')this.ride=[{...ctx.car,voice:'sled'},tune]
-    this.story=new StoryPlay(chapter,resume,()=>ctx.trick?.(0,Math.min(.95,.6+.07*this.story.streak),0),
+    this.story=new StoryPlay(chapter,resume,()=>ctx.trick?.(0,.6,0),
       undefined,ctx)
     this.run=storyBody(land,chapter,ctx.car)
     this.story.place(this.run)
@@ -65,7 +74,6 @@ export class Story implements FieldMode {
     this.model=makeStoryVehicle(ctx.car,tool==='none'?tune:{...tune,wing:false,neon:false},tool,ctx.ground,ctx.driverHero)
     if(tool!=='snowmobile')dressSagaCar(ctx.car,this.model,chapter.id)
     ctx.prepareVehicle?.(this.model)
-    if(this.model.song)this.song=new StorySong(ctx,this.model.song)
     Shadows.prepare(this.model.root)
     ctx.root.add(this.model.root)
     this.scene=new StoryWorld(ctx,this.story,this.model.wrappingTable,this.model.baler)
@@ -76,12 +84,25 @@ export class Story implements FieldMode {
     if(chapter.id==='bonfire')this.snow=woodTracks(ctx,land,this.model)
     this.spray=fieldSpray(ctx,land)
     this.headlights=dippedBeams(ctx)
-    this.hud=new StoryHud(ctx,()=>this.advance(),confirm)
+    this.hud=new StoryHud(ctx)
+    const dial=dialOf(this.ride?.[0]??ctx.car)
+    this.guide=rideGuide(ctx,dial==='car'&&chapter.id!=='rally'?'runabout':dial)
+    const {way}=this.guide
+    if(way)this.story.lead=run=>way.ready&&way.remaining>20?way.ahead(Math.max(9,run.speed*.8)):undefined
     // The blackout ends on the chase camera in spring. Its night set has
     // retired, but the car is still rolling and neither welcome has played.
     if(!opening && chapter.id==='sheep' && this.story.phase==='intro' && ctx.sagaHandoff && ctx.sagaOpening==='s01-myrkrid') {
       Object.assign(this.run,ctx.sagaHandoff)
       this.story.enter(this.run,chapter.intro.map((_,i)=>'sheep-intro-'+(i+1)))
+    }
+    const pass=pageWipes[chapter.id]
+    if(pass&&ctx.kit) {
+      let ending=false
+      ctx.kit.pick=()=>{
+        if(ending||this.story.phase!=='outro')return 'fade'
+        ending=true
+        return pass
+      }
     }
     this.draw(0)
     if(opening && this.story.phase==='intro')this.show(opening)
@@ -92,6 +113,7 @@ export class Story implements FieldMode {
 
   private draw(dt:number,coop=false,picked=-1) {
     const {run,model,ctx,story}=this
+    this.guide.update(dt,run,this.goal(story),story.phase==='drive'&&!story.game)
     // Draw the final transfer once under the page, just like a resumed page.
     // A vehicle rolling out under a new page keeps moving until it rests.
     if(story.game && dt>0 && picked<0 && run.speed===0 && !model.wrappingTable?.visible && !model.baler?.roll.visible) {
@@ -145,6 +167,7 @@ export class Story implements FieldMode {
   get filming() {return !!this.film}
   private show(film:Film) {
     this.cinema?.hide()
+    this.guide.show(false)
     this.screen??=new CutsceneUi(this.ctx.hud)
     this.film=threadFilm(this.ctx,film,this.story.chapter.id,this.screen,undefined,this.model)
     this.film.frame(0)
@@ -172,6 +195,7 @@ export class Story implements FieldMode {
   private finish() {
     if(!this.ended && this.story.phase==='done') {
       this.ended=true
+      this.ctx.parkMotor?.()
       this.ctx.end(this.story.chapter.title)
     }
   }
@@ -189,6 +213,16 @@ export class Story implements FieldMode {
     this.settle()
   }
 
+  // No line waits for a key: when neither voice nor caption moved it on, it
+  // leaves by itself in the game's own time.
+  private overstayed(dt:number) {
+    const {phase}=this.story
+    const id=phase==='intro'||phase==='outro'?storyVoiceId(this.story):undefined
+    this.stood=id===this.standing?this.stood+dt:0
+    this.standing=id
+    return !!id && !this.sagaBusy && this.stood>=lineSeconds(id)
+  }
+
   private settle() {
     if(this.story.phase==='drive'||this.story.phase==='done')this.cinema?.hide()
     this.finish()
@@ -202,17 +236,16 @@ export class Story implements FieldMode {
     if(this.ended)return
     if(this.film) {this.reel(this.film,dt,input);return}
     const {story,run}=this
-    const page=story.game
     const collecting=this.model.haul && story.phase==='drive' && !story.step && !story.game?story.target:-1
     const controls=story.controls(dt,run,input)
     run.update(dt,controls)
     const playing=story.phase!=='outro'
     story.update(dt,run,input)
     if(playing && (story.phase==='outro'||story.phase==='done'))sagaCar.light(story.chapter.id)
+    if(this.overstayed(dt))this.advance()
     if(story.phase==='done') {this.finish();return}
     // After the story's turn, so a vehicle it re-placed reads as recovered.
     this.impacts.step(dt,run,this.ctx.ground(run.x,run.z))
-    this.song?.update(dt,story,run,page)
     // Only a pickup completed this tick can start a landing. Draw the
     // third one once so the trailer is full beneath the illustrated page.
     const picked=collecting>=0 && story.spark===1 && story.cargo===collecting+1?collecting:-1
@@ -230,6 +263,7 @@ export class Story implements FieldMode {
     this.impacts.dispose()
     this.cinema?.hide()
     this.hud.dispose()
+    this.guide.dispose()
     this.scene.dispose()
     // Stage retires the complete field, including this chapter’s textures.
   }

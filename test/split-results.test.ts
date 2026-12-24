@@ -7,12 +7,13 @@ import { Cup, defaultCup, splitRivals } from '../src/cup'
 import { setLanguage } from '../src/i18n'
 import { clock } from '../src/profile'
 import { Race } from '../src/race'
-import { placeName } from '../src/race-results'
 
 registerHooks({
+  resolve:(specifier,context,next)=>specifier.endsWith('.css') ? {url:new URL(specifier,context.parentURL).href,shortCircuit:true} : next(specifier,context),
   load:(url,context,next)=>url.endsWith('.css') ? {format:'module',source:'',shortCircuit:true} : next(url,context),
 })
 const { splitResults } = await import('../src/split-results')
+const { placeName } = await import('../src/place-name')
 const [first,second] = cars
 const pair = [{id:'aron',name:'Aron Máni'},{id:'joi',name:'Jói Afi'}] as const
 
@@ -29,7 +30,7 @@ function race(cup?:Cup) {
 
 function board(html:string) {
   const players = [...html.matchAll(/<article [^>]*data-seat="(\d+)">([\s\S]*?)<\/article>/g)]
-  const field = [...html.matchAll(/<tr data-seat="(\d+)">([\s\S]*?)<\/tr>/g)]
+  const field = [...html.matchAll(/<div class="(?:me)?" data-seat="(\d+)"[^>]*>([\s\S]*?)<\/div>/g)]
   assert.deepEqual(players.map(p=>Number(p[1])),[0,1])
   assert.equal(field.length,12)
   assert.equal(new Set(field.map(row=>row[1])).size,12)

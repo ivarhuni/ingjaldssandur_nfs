@@ -1,4 +1,4 @@
-import { cream, group, ink, line, oval, path, rim, shape } from './driver-ink'
+import { cream, group, ink, joy, line, oval, part, path, rim, shape } from './driver-ink'
 
 const ivory='#f9efda', teal='#079495', navy='#15344a'
 const skin='#f6b68f', shade='#d77e62', light='#ffdbb2', crease='#914539'
@@ -35,12 +35,12 @@ function suit() {
 function eye(x:number,y:number,scale:number) {
   return group('translate('+x+' '+y+') scale('+scale+' .96)',
     path(shade,'M-16 -7Q-6 -14 12 -11L18 -6L11 -7Q1 -11 -16 -3Z')+
-    path('#745039','M-15 -11Q-6 -16 6 -14Q13 -13 17 -9L7 -11Q-5 -12 -13 -7Z','#533334',1.2)+
-    path('#fff5e5','M-12 2Q-3 -8 13 -1Q3 8 -12 2Z')+
-    oval('#273341',0,.2,5.45,5.15)+oval('#7db9c2',0,.35,4.4,4.15)+
-    oval(ink,0,-.45,3.05,3.25)+oval('#fff',scale>0?-1.85:1.85,-1.75,1.68)+
+    part('brow',path('#745039','M-15 -11Q-6 -16 6 -14Q13 -13 17 -9L7 -11Q-5 -12 -13 -7Z','#533334',1.2))+
+    part('eye',path('#fff5e5','M-12 2Q-3 -8 13 -1Q3 8 -12 2Z')+
+    part('iris',oval('#273341',0,.2,5.45,5.15)+oval('#7db9c2',0,.35,4.4,4.15)+
+    oval(ink,0,-.45,3.05,3.25)+oval('#fff',scale>0?-1.85:1.85,-1.75,1.68))+
     path(ink,'M-13 3C-7 -5 4 -8 15 -1L10 -.5Q-1 -5 -13 3Z')+
-    line('#814137','M-7 4Q1 7 10 2',1.1))
+    line('#814137','M-7 4Q1 7 10 2',1.1))+joy(ink))
 }
 
 function head() {
@@ -63,7 +63,7 @@ function head() {
     line('#422333','M88 139Q95 141 104 141Q125 140 133 136.5',2.65)+
     line(crease,'M132 134.5Q135 134.5 136 138.5M87 140Q87 138 89 137',1.6)+
     line('#ffd0a4','M105 145L113 145',1.9))
-  return farEar+jaw+ear+eye(86,101,-.88)+eye(133,100,1)+nose+smile
+  return farEar+jaw+ear+eye(86,101,-.88)+eye(133,100,1)+nose+part('mouth',smile)
 }
 
 function hair() {
@@ -86,5 +86,5 @@ function hair() {
 }
 
 export function logi():string {
-  return suit()+group('translate(13 -2) scale(.89 .938) rotate(-9 119 99)',head()+hair())
+  return suit()+group('translate(13 -2) scale(.89 .938) rotate(-9 119 99)',part('head',head()+hair()))
 }

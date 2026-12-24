@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
-import { Box3, Group, Mesh, Raycaster, Vector3 } from 'three'
+import { Group, Mesh, Raycaster, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { sceneActs, sceneCues, sceneFaults, sceneLines, worldLight, type MarkId } from '../src/cutscene'
 import { makeView } from '../src/cutscene-camera'
@@ -246,7 +246,7 @@ test('one garage beat of four seconds serves the barn, the beach and the snow',(
   for(const plan of plans) {
     const film=garageBeat({id:'test-garage',title:{is:'Prófun',en:'Test'},stamp:'sun',site:'brekka',lit:['brekka','astun'],marks:own,
       at:{car:at('test.car'),away:at('test.away'),mummi:at('test.mummi'),legacy:at('test.legacy')},
-      line:{cue:'s03-garage-1',is:'Sjáðu, Aron! Bíllinn er að vakna!',en:'Look, Aron! The car is waking up!',hold:2},inserts:['flank','pod','wheel'],...plan})
+      line:{cue:'s03-garage-1',is:'Sjáðu, Aron, bíllinn er að vakna!',en:'Look, Aron! The car is waking up!',hold:2},inserts:['flank','pod','wheel'],...plan})
     assert.equal(film.scene.total,4)
     assert.deepEqual(sceneFaults(film.scene,{opening:false,clip:cue=>storyVoiceClips[cue]?.duration}),[])
     const look=worldLight(film.scene.world!), ctx=context(film.scene.handoff.vehicle,look)
@@ -271,79 +271,10 @@ function job(extra:object) {
   const ctx=context('massey',{hud,draw:(eye,aim)=>{drawn.push(eye.distanceTo(aim))}})
   let updates=0, advanced=0
   const field={phase:'drive',sagaBusy:false,update(){updates++},advance(){advanced++},dispose(){},...extra}
-  const fire=(mission:'quad'|'bale'|'mow'|'roadworks')=>new SagaBeats(beatsA2.beats).fire({mission,moment:'intro',step:0,field:field as never,ctx,say:cue=>said.push(cue)})
+  const fire=(mission:'bale'|'mow'|'roadworks')=>new SagaBeats(beatsA2.beats).fire({mission,moment:'intro',step:0,field:field as never,ctx,say:cue=>said.push(cue)})
   return {ctx,field,said,drawn,fire,get updates(){return updates},get advanced(){return advanced}}
 }
 const pedal={steer:0,throttle:1,brake:0,clutch:0,boost:false,handbrake:false,reset:false,shiftUp:false,shiftDown:false,item:false} as StoryInput
-
-test('the missing bell holds the quad for six seconds and lets go on a press',async()=>{
-  const {trailRoutes}=await import('../src/trailride-drive')
-  const route=trailRoutes.quad, last=route.path[route.stops.at(-2)!]
-  for(const press of [false,true]) {
-    const run={x:last.x,z:last.z}, play={phase:'drive',home:true,route}
-    const j=job({kind:'quad',play,run})
-    j.fire('quad')
-    const {field}=j
-    ;(field.update as (dt:number,input:StoryInput)=>void)(1/30,pedal)
-    assert.equal(field.sagaBusy,false,'not before the quad is there')
-    const post=j.ctx.root.getObjectByName('Tómur krókur')!.position
-    run.x=post.x-6;run.z=post.z-6
-    ;(field.update as (dt:number,input:StoryInput)=>void)(1/30,pedal)
-    assert.equal(field.sagaBusy,true)
-    assert.equal(j.ctx.hud.hidden,true)
-    const held=j.updates
-    let t=0
-    while(field.sagaBusy&&t<9) {
-      t+=1/30
-      ;(field.update as (dt:number,input:StoryInput)=>void)(1/30,{...pedal,item:press&&t>1.5})
-    }
-    assert.equal(j.updates,held,'the quad waits')
-    assert.ok(press?t<1.6:Math.abs(t-6)<.1,t+' s')
-    assert.equal(j.ctx.hud.hidden,false)
-    assert.deepEqual(j.said,['s02-mid-2'])
-    ;(field.update as (dt:number,input:StoryInput)=>void)(1/30,pedal)
-    assert.equal(field.sagaBusy,false,'once a ride')
-  }
-})
-
-test('the tasted turnip waits for the way to the third row, and Confirm ends it',()=>{
-  const story={phase:'drive',step:0,target:1,game:undefined,progress:0}, j=job({story})
-  j.fire('bale')
-  const go=(n:number)=>{for(let i=0;i<n;i++)(j.field.update as (dt:number,input:StoryInput)=>void)(1/30,pedal)}
-  go(60)
-  assert.equal(j.field.sagaBusy,false)
-  story.target=2
-  go(30)
-  assert.equal(j.field.sagaBusy,true)
-  go(45)
-  assert.deepEqual(j.said,['s03-mid-3'])
-  j.field.advance()
-  assert.equal(j.field.sagaBusy,false)
-  assert.equal(j.advanced,0,'the press belonged to the cut')
-  assert.equal(j.ctx.root.getObjectByName('Rófurnar hennar Unu')!.children.length,2)
-  const bed=j.ctx.root.getObjectByName('Rófugarðurinn hennar Unu')!, middle=new Box3().setFromObject(bed).getCenter(new Vector3())
-  assert.ok(Math.hypot(middle.x+7.4,middle.z+18.4)>7.8&&Math.hypot(middle.x+7.4,middle.z+18.4)<9.5,'between the house and its garden fence')
-})
-
-test('the real baling reaches the turnip, and a thumb still busy with the second bale neither ends it nor eats its line',()=>{
-  const chapter=storyBook.find(c=>c.id==='bale')!
-  for(const mash of [false,true]) {
-    const story=new StoryPlay(chapter,false,undefined,null as never), run=storyBody(terrainFor(road624),chapter,cars.find(c=>c.id===chapter.car)!)
-    story.place(run)
-    story.advance()
-    const j=job({story,run,advance(){story.advance()},update(dt:number,input:StoryInput){run.update(dt,story.controls(dt,run,input));story.update(dt,run,input)}})
-    j.fire('bale')
-    let cut=0
-    for(let t=0;t<60&&!story.game;t+=1/30) {
-      const input={...pedal,steer:Math.max(-1,Math.min(1,story.bearing*2)),item:mash&&Math.round(t*30)%9===0}
-      ;(j.field.update as (dt:number,input:StoryInput)=>void)(1/30,input)
-      if(j.field.sagaBusy)cut+=1/30
-    }
-    assert.ok(story.game,'the page comes after the third row')
-    assert.deepEqual(j.said,['s03-mid-3'])
-    assert.ok(mash?cut>=.8&&cut<1.4:Math.abs(cut-5)<.1,cut+' s')
-  }
-})
 
 test('a job answers the call two seconds in, and not when it is picked up again halfway',()=>{
   for(const target of [0,3]) {

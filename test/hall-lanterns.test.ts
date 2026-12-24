@@ -5,6 +5,7 @@ import { CircuitDrift, turboSeconds } from '../src/circuit-drift'
 import { HallLanterns } from '../src/hall-lanterns'
 import { Race } from '../src/race'
 import { racingTracks, tracks } from '../src/tracks'
+import { clearRoad } from './clear-road'
 
 const track=racingTracks.find(t=>t.id==='vonarland')!
 const car=cars[0],tune=makeTune(car)
@@ -70,11 +71,13 @@ test('even a last-moment single spark can reach the windows before the pad, once
 test('both steering alone with help and a manual slide light the hall on a real mini-turbo award',()=>{
   for(const mode of ['steady','steer','slide']) {
     const manual=mode==='slide'
-    const race=new Race(track,car,tune,false,manual?'club':'rookie',0,!manual)
+    const race=clearRoad(new Race(track,car,tune,false,manual?'club':'rookie',0,!manual))
     const run=race.lanterns!
     let steer=0,peak=0
     for(let i=0;i<6000 && race.player.distance<345;i++) {
       const at=race.player.distance
+      // Nobody corrects a manual line on the way there: start the slide from the middle.
+      if(manual && at<195) race.player.lateral=race.player.sideSpeed=0
       if(i%18===0) steer=at>=195 && at<275 ? manual?.6:mode==='steer'?.38:0 : 0
       const before=run.release
       race.step(1/120,{steer,throttle:1,brake:0,clutch:0,boost:false,handbrake:manual && !!steer,

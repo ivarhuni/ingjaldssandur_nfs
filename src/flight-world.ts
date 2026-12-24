@@ -104,9 +104,9 @@ function course(ctx:FieldContext,p:FlightPlay) {
   const badges=new Map<FlightAction,T.Mesh>()
   for(const {action} of p.goals)if(action!=='ring'&&!badges.has(action))badges.set(action,badge(active,action))
   const preview=new T.Mesh(new T.TorusGeometry(1,.024,5,64),
-    new T.MeshBasicMaterial({color:aqua,toneMapped:false,transparent:true,depthWrite:false,opacity:.5}))
+    new T.MeshBasicMaterial({color:aqua,toneMapped:false,transparent:true,depthWrite:false,opacity:.3}))
   ctx.root.add(preview)
-  return (time:number)=>{
+  return ()=>{
     const {goal,target,goals,phase}=p
     const action=goal.action,landing=action==='land'
     const work=action==='lift'||action==='deliver'||action==='search'
@@ -126,12 +126,12 @@ function course(ctx:FieldContext,p:FlightPlay) {
     active.position.set(goal.x,goal.y+(landing?14:0),goal.z)
     active.rotation.y=distance<28?-goal.yaw:-Math.atan2(goal.x-p.x,p.z-goal.z)
     const radius=Math.max(11,goal.radius,distance*.037)
-    active.scale.setScalar(radius*(1+.046*p.signal*Math.sin(time*10)))
+    active.scale.setScalar(radius)
     for(const [id,mesh] of badges){
       mesh.visible=id===action
       if(!mesh.visible)continue
       const size=T.MathUtils.clamp(distance*.047/radius,.22,.51)
-      mesh.position.set(0,1+.26*size+.03*Math.sin(time*2.3),.06)
+      mesh.position.set(0,1+.26*size,.06)
       mesh.scale.setScalar(size)
     }
   }
@@ -141,11 +141,11 @@ export function makeFlightWorld(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
   airfield(ctx,p)
   const gates=course(ctx,p)
   const cargo=p.id==='plane'?flightCargo(ctx,p,craft):undefined
-  // Þyrlubjörgun: Gummi's Massey, the wheel, the puffin, the lamb and Kolla.
+  // Þyrlubjörgun: Gummi's Massey, the wheel, the lamb and Kolla.
   const rescue=p.id==='heli'?{cast:heliCast(ctx,p),load:heliCargo(ctx,p,craft),fx:heliEffects(ctx,p)}:undefined
   const effects=flightEffects(ctx,p,craft)
   return (time:number,dt:number)=>{
-    gates(time)
+    gates()
     cargo?.(time)
     if(rescue) {
       rescue.load.update(time,dt,rescue.cast.hub)

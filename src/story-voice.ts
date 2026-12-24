@@ -11,6 +11,11 @@ import { bakeryVoiceId } from './bakery-voice'
 function clipSeconds(id: string) {
   return clips[id]?.duration ?? 3
 }
+/** The longest an opening or ending line stands before the story moves on by itself. */
+export function lineSeconds(id: string|undefined) {
+  const clip = id && clips[id]
+  return clip ? clip.duration + 1.5 : 6
+}
 
 // Vite supplies local asset URLs on desktop and data URLs in the standalone
 // build. Node can exercise the transport with an injected decoder.
@@ -99,6 +104,8 @@ export class StoryVoice {
 
   activity(id: AtlasId, phase: string, index: number, radio: boolean) {
     const key = activityVoiceId(id, phase, index)
+    // These two begin by themselves while the host still speaks. The sentence is finished.
+    if (!key && phase === 'drive' && (id === 'kubb' || id === 'birds') && this.pending && this.cue?.id === `host-${id}-${index + 1}`) return
     // A driving call must never advance the trip or dismiss the last caption.
     if (key) this.select(key, undefined, undefined, 0, radio)
     else if (radio) this.signal(id, phase, index)
