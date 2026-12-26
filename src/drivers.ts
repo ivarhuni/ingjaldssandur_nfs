@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { familyPlate, plateOptions, validPlate, validPlateStyle, type PlateStyle } from './plates'
 import { plateReward } from './progression'
 import { drivers, type Driver, type DriverId } from './driver-roster'
@@ -9,6 +10,8 @@ export function driverById(id:string):Driver {
 }
 export type DriverCard = {id:DriverId, plate:string, style?:PlateStyle, custom?:true}
 export const driverKey = 'sandur.driver.v1'
+/** Throws where there is no room even without the photographs. */
+export const keepDriver=(card:DriverCard,store:Pick<Storage,'getItem'|'setItem'|'removeItem'>=localStorage)=>write(store,driverKey,JSON.stringify(card))
 export function readDriver(raw:string|null,available:(style:PlateStyle)=>boolean=style=>plateReward(style).unlocked):DriverCard {
   let saved
   try { saved=JSON.parse(raw??'null') } catch { saved=null }

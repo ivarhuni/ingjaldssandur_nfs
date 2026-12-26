@@ -50,7 +50,7 @@
   "mow-drive-1": {
     "speaker": "kristjan",
     "text": "Hvar byrjum við, Aron? Einn skára í einu.",
-    "duration": 3.16,
+    "duration": 3.322,
     "file": "mow-drive-1.mp3"
   },
   "mow-drive-2": {
@@ -211,8 +211,8 @@
   },
   "feed-drive-1": {
     "speaker": "mundi",
-    "text": "Heyið er við hlöðuna. Ég tek plastið af og fer með það í endurvinnslu.",
-    "duration": 4.9109,
+    "text": "Heyið hennar Kollu er við hlöðuna!",
+    "duration": 2.197,
     "file": "feed-drive-1.mp3"
   },
   "feed-drive-2": {
@@ -326,7 +326,7 @@
   "rally-drive-2": {
     "speaker": "betty",
     "text": "Sjáið þið fánann minn? Hér bíðum við öll eftir ykkur!",
-    "duration": 3.298,
+    "duration": 3.395,
     "file": "rally-drive-2.mp3"
   },
   "rally-outro-1": {
@@ -385,8 +385,8 @@
   },
   "pin-bakery": {
     "speaker": "arelia",
-    "text": "Bökum brauð í Ástúni!",
-    "duration": 1.7322,
+    "text": "Bökum lummur í Ástúni!",
+    "duration": 1.673,
     "file": "pin-bakery.mp3"
   },
   "pin-quad": {
@@ -416,19 +416,19 @@
   "host-christmas-3": {
     "speaker": "gauja",
     "text": "Komið fyrst til mín í Hraun. Ég finn ekki allar perurnar!",
-    "duration": 3.49,
+    "duration": 3.665,
     "file": "host-christmas-3.mp3"
   },
   "host-roadworks-1": {
     "speaker": "gummi",
-    "text": "Aron Máni og Jói! Regnið skolaði burt mölinni á leiðinni að Brekku.",
-    "duration": 4.4344,
+    "text": "Regnið skolaði mölinni af veginum að Brekku.",
+    "duration": 2.422,
     "file": "host-roadworks-1.mp3"
   },
   "host-shepherd-1": {
     "speaker": "kristjan",
-    "text": "Jói og Aron Máni, finnið þið kindurnar og rekið þær heim?",
-    "duration": 4.004,
+    "text": "Finnið þið kindurnar og rekið þær heim?",
+    "duration": 2.951,
     "file": "host-shepherd-1.mp3"
   },
   "host-fishing-1": {
@@ -461,28 +461,22 @@
     "duration": 4.7425,
     "file": "host-kubb-3.mp3"
   },
-  "host-bakery-1": {
-    "speaker": "gummi",
-    "text": "Aron Máni, Jói! Komið inn í hlöðuna. Eigum við að baka bollur?",
-    "duration": 5.1718,
-    "file": "host-bakery-1.mp3"
-  },
   "host-quad-1": {
     "speaker": "arelia",
-    "text": "Bjöllurnar mínar fuku um hlíðina! Hringið þeim á leiðinni heim að Brekku.",
-    "duration": 4.6995,
+    "text": "Bjöllurnar mínar fuku um hlíðina! Sækið þær allar.",
+    "duration": 2.859,
     "file": "host-quad-1.mp3"
   },
   "host-six-1": {
     "speaker": "gummi",
-    "text": "Aron og Jói, sækið varadekkið, reipið og verkfærakassann minn fyrir mig.",
-    "duration": 4.039,
+    "text": "Strákar, sækið tjakkinn, reipið og verkfærakassann minn.",
+    "duration": 2.917,
     "file": "host-six-1.mp3"
   },
   "host-sled-1": {
     "speaker": "kristjan",
-    "text": "Grípið stjörnurnar á leiðinni niður af Sandsheiði. Hoppið svo þær skíni!",
-    "duration": 5.0207,
+    "text": "Grípið stjörnurnar á leiðinni niður!",
+    "duration": 2.32,
     "file": "host-sled-1.mp3"
   },
   "pin-heli": {
@@ -511,8 +505,8 @@
   },
   "host-plane-2": {
     "speaker": "betty",
-    "text": "Sleppið einum poka við hvern fána. Fallhlífin sér um rest!",
-    "duration": 3.968,
+    "text": "Sleppið poka við hvern fána. Fallhlífin hjálpar til!",
+    "duration": 3.057,
     "file": "host-plane-2.mp3"
   },
   "host-haywing-1": {
@@ -523,14 +517,14 @@
   },
   "host-birds-outro-1": {
     "speaker": "betty",
-    "text": "Sjáið lundann! Aron Máni, geymdu pláss fyrir þessar þrjár myndir í eldhúsglugganum mínum.",
-    "duration": 6.398,
+    "text": "Fínar myndir! Ég hengi þær upp í eldhúsinu.",
+    "duration": 2.727,
     "file": "host-birds-outro-1.mp3"
   },
   "host-plane-outro-1": {
     "speaker": "betty",
-    "text": "Fimm pokar á réttum stað! Og sjáið, hér er bréf til ykkar.",
-    "duration": 3.658,
+    "text": "Fimm pokar á réttum stað!",
+    "duration": 1.62,
     "file": "host-plane-outro-1.mp3"
   },
   "host-christmas-drive-4": {

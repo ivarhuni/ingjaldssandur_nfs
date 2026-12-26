@@ -1,6 +1,7 @@
 import { MathUtils as M, Vector3 } from 'three'
 import type { FlightPlay } from './flight-play'
 import { homeOf } from './flight-routes'
+import { hangBeside } from './flight-winch-eye'
 
 // The chase arm turns with the pilot. The horizon never rolls with the
 // wings, even during a hard bank. Ease wide and low for the sling work.
@@ -8,6 +9,8 @@ export class FlightCamera {
   readonly eye=new Vector3()
   readonly aim=new Vector3()
   fov=53
+  /** The field of view that is drawn: the chase lens, or on its way to the winch eye. */
+  lens=53
   private yaw=0
   private side=0
   private back=0
@@ -33,18 +36,23 @@ export class FlightCamera {
     const slinging=transfer?1-M.smoothstep(distance,10,64):0
     const searching=action==='search'?1-M.smoothstep(distance,20,88):0
     const show=action==='streamer'?Math.sin(progress*Math.PI):0
+    // Level with the ribbons before the first of them flies: from higher up they would run down under the dial.
+    const beside=action!=='streamer'?0:progress>0?1:1-M.smoothstep(distance,20,90)
     const air=M.smoothstep(p.height,0,12)
     const cruise=M.smoothstep(speed,4,44)
     const body=p.id==='heli'?1:p.id==='plane'?1.21:.96
     const side=parked?1.86+.54*Math.cos(this.time*.32):
-      .09*(1-cruise)+.78*slinging+.41*searching+show*1.76+(p.id==='heli'?.3*(1-slinging):0)
+      // Behind the left shoulder, but for a lift behind the right one: that is the side of the winch eye.
+      .09*(1-cruise)+(action==='lift'?-.78:.78)*slinging+.41*searching*(1-M.smoothstep(progress,.35,.8))+show*1.76+(p.id==='heli'?.3*(1-slinging):0)
     const loaded=p.cargo?1-slinging:0
+    // Whoever hangs low sees the ground under him, and what the wind of the rotor does to it.
+    const low=p.id==='heli'&&!parked&&action!=='takeoff'&&action!=='touchdown'&&action!=='search'?(1-M.smoothstep(p.height,9,20))*(1-cruise)*(1-slinging):0
     // Boost eases the plane's boom back 6 percent; the horizon stays level.
     if(p.id==='plane')this.pull+=(M.smoothstep(p.boost,.15,.8)-this.pull)*(jump||!motion?1:-Math.expm1(-dt/.4))
-    const boom=body*(1+.06*this.pull)*(parked?11.3:12.3+cruise*2.5+4.25*slinging+7*searching+show*6+loaded)
+    const boom=body*(1+.06*this.pull)*(parked?11.3:12.3+cruise*2.5+4.25*slinging+3*low+7*searching+show*6+loaded)
     const aim=parked?.06:7.4+cruise*4-7.1*slinging+7*searching-13*show
-    const height=parked?3.24+.57*Math.sin(this.time*.48):3.3+air*2.22+3.4*searching
-    const level=parked?1.15:1.73+air*(.23+M.clamp(p.pitch*7,-2,2))-6.65*slinging-4*searching-1.4*loaded
+    const height=parked?3.24+.57*Math.sin(this.time*.48):3.3+air*2.22+3.4*searching-3.2*beside
+    const level=parked?1.15:1.73+air*(.23+M.clamp(p.pitch*7,-2,2))-6.65*slinging-6*low-4*searching-1.4*loaded
     const ease=jump||!motion?1:-Math.expm1(-dt*3.3)
     const gap=p.yaw-this.yaw
     this.yaw+=Math.atan2(Math.sin(gap),Math.cos(gap))*(jump||!motion?1:-Math.expm1(-dt*6.55))
@@ -64,11 +72,22 @@ export class FlightCamera {
       const point=p.goals[p.target+1]
       const dx=point.x-x,dz=point.z-z
       const a=Math.atan2(dx,-dz)+.39
-      const blend=1-M.smoothstep(distance,2,38)
+      // It drifts on while the lamp searches, and the lens is back behind it when the hook's turn comes.
+      const blend=(1-M.smoothstep(distance,2,38))*(1-M.smoothstep(progress,.35,.85))
       const bx=x-20*Math.sin(a),bz=z+20*Math.cos(a)
       this.eye.set(M.lerp(this.eye.x,bx,blend),M.lerp(this.eye.y,Math.max(y+9,ground(bx,bz)+3),blend),
         M.lerp(this.eye.z,bz,blend))
       this.aim.set(M.lerp(this.aim.x,x+dx*.18,blend),M.lerp(this.aim.y,y-4,blend),M.lerp(this.aim.z,z+dz*.18,blend))
+    }
+    // An aeroplane's landing: the lens waits where it is going to stand, and it comes
+    // out of the sky toward it. Its angle opens as it comes, so it is never a dot,
+    // and the slow way round it after that begins from here.
+    if(action==='land' && phase==='drive') {
+      this.yaw=p.yaw;this.side=2.2;this.back=body*11.3;this.rise=2.4;this.forward=0;this.drop=1.15
+      const a=this.yaw+this.side,lx=goal.x-this.back*Math.sin(a),lz=goal.z+this.back*Math.cos(a),near=Math.hypot(this.back,this.rise-this.drop)
+      this.eye.set(lx,Math.max(ground(lx,lz)+2,goal.y+this.rise),lz)
+      this.aim.set(x,y+this.drop,z)
+      this.fov=2*M.radToDeg(Math.atan(Math.tan(M.degToRad(23.5))*(near/this.eye.distanceTo(this.aim))**.48))
     }
     // The rescue lands on the H seen from a low front three-quarter, then the
     // finisher orbits slowly, 16 m out and 4 m up (spec heli 8 and 10). The eye
@@ -112,5 +131,6 @@ export class FlightCamera {
       const down=low-Math.atan(.58*Math.tan(M.degToRad(this.fov/2)))
       this.aim.set(ox,this.eye.y-distance*Math.tan(down),oz)
     } else this.mailing=false
+    this.lens=motion?hangBeside(p,this.eye,this.aim,this.fov):this.fov
   }
 }

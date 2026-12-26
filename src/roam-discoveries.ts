@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { tr } from './i18n'
 import type { RoamDrive } from './roam-drive'
 
@@ -105,7 +106,7 @@ export class RoamDiscoveries {
       const t=length2>0 && length2<=20**2?Math.max(0,Math.min(1,-(u*dx+v*dz)/length2)):0
       if((u+dx*t)**2+(v+dz*t)**2>f.radius**2)continue
       this.found.add(f.id)
-      try {this.store().setItem(key,JSON.stringify([...this.found]))}
+      try {write(this.store(),key,JSON.stringify([...this.found]))}
       catch { /* Keep finds for this outing even if storage is disabled. */ }
       return f
     }

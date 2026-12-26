@@ -11,6 +11,8 @@ test('two seats take turns with their own lanes without building a strip again',
   const lanes = new TrackLanes(racingTracks[0], 'day', false)
   const first = [mud(120), mud(400, 2)], second = [mud(120), mud(400, 2)]
   let retired = 0
+  let bare = 0
+  lanes.mesh.geometry.addEventListener('dispose', () => bare++)
   const strips = [first, second].map(gates => {
     lanes.update(gates, 0)
     const { geometry } = lanes.mesh
@@ -24,6 +26,7 @@ test('two seats take turns with their own lanes without building a strip again',
     assert.ok(lanes.mesh.visible)
   }
   assert.equal(retired, 0)
+  assert.equal(bare, 1, 'the empty strip it began with')
   // A seat whose lanes change gets a new strip, and only its old one retires.
   first.push(mud(700))
   lanes.update(first, 7)

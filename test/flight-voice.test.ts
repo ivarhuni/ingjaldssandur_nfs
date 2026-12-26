@@ -3,7 +3,7 @@ import test from 'node:test'
 import { drivingSurface } from '../src/field-session'
 import { FlightPlay, flightKey, flightRouteVersion } from '../src/flight-play'
 import { flightCue } from '../src/flight-hud'
-import { flightRoute } from '../src/flight-routes'
+import { flightRoute, liftAt, liftSeconds } from '../src/flight-routes'
 import { heliCues, type HeliCue } from '../src/flight-heli-cues'
 import { FlightVoice } from '../src/flight-voice'
 import { road624 } from '../src/road-624'
@@ -20,6 +20,8 @@ const seconds=(id:string)=>storyVoiceClips[id]?.duration
 const length=(row:number)=>seconds(heliCues[row].id)??heliCues[row].max
 const row=(id:string)=>heliCues.findIndex(c=>c.id===id)
 const promptRow=(target:number)=>heliCues.findIndex(c=>c.when.on==='prompt' && c.when.at===target)
+/** What is said when the hook is on the wheel, and when the basket stands by the lamb. */
+const hookRow:Record<number,number>={6:row('heli-winch-wheel'),20:row('heli-winch-lamb')}
 function memory() {
   const data=new Map<string,string>()
   return {getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>{data.set(key,value)}}
@@ -74,7 +76,7 @@ test('the rescue is told as it is flown: each prompt with its instruction, one v
     assert.ok(own>=0,'job '+target+' has a line')
     assert.ok(said.some(s=>s.index===own && s.at>=time-.02 && s.at<=time+.3),'instruction for job '+target+' at '+time.toFixed(2))
   }
-  assert.equal(prompts.length,5)
+  assert.equal(prompts.length,3)
   for(let i=1;i<said.length;i++) {
     const before=said[i-1],now=said[i]
     if(heliCues[now.index].kind!=='count')
@@ -94,25 +96,32 @@ test('the rescue is told as it is flown: each prompt with its instruction, one v
 test('an unanswered prompt is told once and done for him after 4 s, without a word of nagging',()=>{
   const {said,prompts,play}=fly(false)
   assert.equal(play.phase,'done')
-  assert.equal(prompts.length,5)
+  assert.equal(prompts.length,3)
   for(const {time,target} of prompts) {
     const own=heliCues[promptRow(target)].id
     assert.equal(said.filter(s=>s.id===own).length,1,own)
     assert.ok(said.some(s=>s.id===own && s.at>=time-.02 && s.at<=time+1),own+' at '+time.toFixed(2))
   }
-  assert.deepEqual(said.map(s=>s.id).filter((id,i,all)=>all.indexOf(id)!==i),['heli-one','heli-two','heli-three'],'only the counts are heard twice')
+  assert.deepEqual(said.map(s=>s.id).filter((id,i,all)=>all.indexOf(id)!==i),[],'nothing is heard twice')
 })
 
-test('nobody cheers, chats or nags: every line of a flight opens a leg, asks for a job, counts a pull or says thank you',()=>{
+test('nobody cheers, chats or nags: every line of a flight opens a leg, asks for a job, says what has just happened or says thank you',()=>{
   assert.deepEqual([...new Set(heliCues.map(c=>c.kind))].sort(),['beat','count','instruction','intro','outro','prompt'])
   assert.deepEqual(heliCues.filter(c=>c.kind==='beat').map(c=>c.id),
-    ['heli-liftoff','heli-found-wheel','heli-tractor','heli-found-lamb','heli-reunion'])
+    ['heli-liftoff','heli-found-wheel','heli-winch-wheel','heli-tractor','heli-found-lamb','heli-winch-lamb','heli-reunion'])
 })
 
-test('the winch counts every pull, his own and the ones the game makes for him',()=>{
-  const counts=['heli-one','heli-two','heli-three','heli-one','heli-two','heli-three']
-  for(const {said} of [bot,fly(false)])
-    assert.deepEqual(said.filter(s=>heliCues[s.index].kind==='count' && s.id!=='heli-countdown').map(s=>s.id),counts)
+test('they are told that the hook is on when it is on, and not while it is still on its way',()=>{
+  for(const target of [6,20]) {
+    const play=resumeAt(target),voice=new FlightVoice(heliCues,seconds)
+    for(let i=0;i<60*60 && play.target===target;i++) {
+      play.update(1/60,gas)
+      voice.step(1/60,play,1)
+      if(play.progress*liftSeconds<liftAt.hook)assert.notEqual(voice.index,hookRow[target],'at '+(play.progress*liftSeconds).toFixed(1)+' s')
+      else if(play.progress*liftSeconds>liftAt.hook+.1)assert.equal(voice.index,hookRow[target])
+    }
+    assert.equal(play.target,target+1)
+  }
 })
 
 test('a pedal let go for 12 s brings the line of the leg once more, and never a third time',()=>{
@@ -167,7 +176,7 @@ test('the pedal from intro line 1 carries the welcome on; a resume at each job o
     if(!near)far.push(target)
     assert.equal(voice.said[0]?.[1],near?promptRow(target):row(legs[target]),'resume at '+target)
     for(let i=0;i<60*60 && resumed.target===target && resumed.phase==='drive';i++) {resumed.update(1/60,gas);voice.step(1/60,resumed,1)}
-    assert.equal(voice.said.filter(([,index])=>index===promptRow(target)).length,1,'the job itself at '+target)
+    assert.equal(voice.said.filter(([,index])=>index===(hookRow[target]??promptRow(target))).length,1,'the job itself at '+target)
   }
   assert.ok(far.includes(12),'the way to the pad is long: '+far.join(', '))
 })

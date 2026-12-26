@@ -49,7 +49,6 @@ test('the light over a goal comes and goes slowly, stands still in between, and 
   beacon.hide()
   beacon.update(dt,{...on,on:false},eye)
   assert.ok(!beacon.root.visible)
-  beacon.dispose()
 })
 
 test('whoever has arrived sees neither light nor picture, and the ring only while there is work in it',()=>{

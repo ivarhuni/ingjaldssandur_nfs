@@ -143,6 +143,19 @@ test('a film leaves from play and lands in play, and a new held press ends it ea
     assert.ok(last.distanceTo(play().eye)<.05)
   }
 })
+test('where a wall stands between the film and play, whoever leaves gets a wipe and is there at once',()=>{
+  const wiped:string[]=[],theatre={begin:(kind:string)=>{wiped.push(kind)},running:false} as unknown as LensTheatre
+  const cut=new MissionCut(flat,{...quiet(),theatre,keep:()=>true}),play=()=>at(0,0)
+  watch(cut,.5,play)
+  let over=0
+  cut.film([{secs:4,apart:'fade',from:{eye:[30,6,0],aim:[0,1,0]}},{secs:2,from:{eye:[0,20,30],aim:[0,1,0]}}],{after:()=>{over++}})
+  watch(cut,1,play)
+  assert.deepEqual([over,wiped.length],[0,0])
+  const seen:number[]=[]
+  for(let i=0;i<50&&!over;i++){cut.frame(1/60,true);const view=cut.view(play().eye,play().aim,50,1/60,car);seen.push(view.eye.distanceTo(play().eye));cut.shown(view)}
+  assert.deepEqual(wiped,['fade']);assert.equal(over,1);assert.equal(cut.holding,false)
+  assert.ok(seen.at(-1)!<1e-6&&seen.at(-2)!>8,'it flew: '+seen.slice(-3).map(d=>d.toFixed(1)))
+})
 test('a flight rises over a house that stands in its way, and only then',()=>{
   const [,lat,lon]=parcels.find(([kind])=>kind==='brekka')!, gap=houseGap({lat,lon})
   assert.equal(gap(0,0),0)
@@ -176,6 +189,17 @@ test('whoever stands beside them speaks without a handset; a call, and a line of
   for(let i=0;i<3;i++)sound.sagaFrame()
   assert.deepEqual(played,[['here',false],['s01-mid-1',true],['s01-mid-2',true]])
 })
+test('a count is said at once or not at all, and never holds back the line after it',()=>{
+  const played:string[]=[], tape={pending:true,enable(){},clear(){},play:(id:string)=>{played.push(id)}}, sound=new Soundtrack()
+  Object.assign(sound,{beatVoice:tape,scene:'race',master:1,sfx:1})
+  sound.sagaCue('one',false,-.3);sound.sagaCue('a line',false)
+  for(let i=0;i<30;i++)sound.sagaFrame(1/60)
+  tape.pending=false
+  sound.sagaFrame(1/60)
+  assert.deepEqual(played,['a line'],'somebody spoke when it was due')
+  sound.sagaCue('two',false,-.3);sound.sagaFrame(1/60)
+  assert.deepEqual(played,['a line','two'])
+})
 test('help grows while nothing happens, and begins anew when something did',()=>{
   const {ctx}=bare(), guide=new MissionGuide(undefined,ctx)
   let helped=0
@@ -202,4 +226,8 @@ test('the only mission on the shelf opens the next door of the story, never the 
   const mission={id:'alone',group:'farm',title:()=>'Ein'} as unknown as MissionCard, book={done:()=>true} as never
   assert.equal(bigDoor({mission,book,next:{act:'lever-brekka',lever:'brekka'}})?.act,'lever-brekka')
   assert.equal(bigDoor({mission,book}),undefined)
+})
+test('after a quiet mission nothing calls to the next adventure',()=>{
+  const mission={id:'jol',group:'winter',quiet:true,title:()=>'Heim'} as unknown as MissionCard, book={done:()=>false} as never
+  assert.equal(bigDoor({mission,book,next:{act:'lever-brekka',lever:'brekka'}}),undefined)
 })

@@ -1,6 +1,10 @@
 import * as T from 'three'
 import type { SkyLight } from './sky'
 import { settingSun } from './sky-clouds'
+import { activeGraphics } from './graphics'
+import { blownLand, pressUniforms, stalks, trenchGLSL, trodden } from './snow-skin'
+import { laidSnow } from './snow-edge'
+import { lampsOver } from './vehicle-light'
 
 // Use the same metre-space textures as the underlying valley. This keeps
 // the snow in register across tiles without another sampler or draw pass.
@@ -13,6 +17,9 @@ const snowfield = /* glsl */`
       float flecks = nearby * (.39 * (turf.r - .5) + .16 * (grit.g - .43));
       float cover = n.y + hollow + .58 * (mottle.r - .5) + flecks;
       cover += .19 * smoothstep(54.,373.,altitude) + .12 * (broad.g - .43);
+      // From afar snow is broad and quiet: small patches and ripples of light and dark made a sea of the fields, most of all under the moon.
+      float away = smoothstep(14.,40.,range);
+      cover += (.14 + .06 * away) * smoothstep(.93,.985,n.y);
       float blanket = smoothstep(.69,.917,cover);
       float wetEdge = min(smoothstep(.31,2.7,altitude + .73 * flecks),
                           smoothstep(.25,2.83,coverage.z + 1.61 * flecks));
@@ -22,19 +29,39 @@ const snowfield = /* glsl */`
       float cleared = max(max(-along,along-dimensions.x),abs(lateral)-dimensions.y*.5);
       blanket *= .43 + .57 * smoothstep(-.62,.72,cleared + flecks);
       #ifdef DESCENT
-        // The unploughed farm drives keep a snowy crown between the ruts.
-        blanket *= 1. - driveWear;
+        // A plough keeps the farm drives open: snow packed hard over their gravel, greyer where the wheels go, never bare earth.
+        col = mix(col,dot(col,vec3(.2126,.7152,.0722)) * vec3(1.02,1.04,1.10),.7 * min(1.,1.6 * driveWear));
+        blanket *= 1. - .72 * driveWear;
       #endif
       // Small wind ridges dissolve before their wavelength falls below
       // one pixel. Crests pick up light and hollows reflect the blue sky.
-      float sheet = dot(base,vec2(4.2,-1.78)) + 6.7 * turf.r + 8.5 * mottle.g + 12.2 * rubble.g;
-      float crest = sin(sheet) * nearby * (1. - smoothstep(.34,2.3, fwidth(sheet)));
-      float relief = .034 * crest + .104 * gritLight + .24 * flecks + .096 * veins;
+      // Half a metre apart, across the wind. The turf print bends them, and each has ends of its own, less than three metres apart.
+      const vec2 wind = vec2(.921,.389);
+      float bent = dot(base,wind) * 1.82 + 1.7 * (turf.r - .5) + 1. * (mottle.r - .5);
+      float ends = fract(dot(base,vec2(-wind.y,wind.x)) * .37 + fract(sin(floor(bent + .5) * 12.9898) * 43758.5453));
+      float stands = smoothstep(.0,.13,turf.g - .423 + .7 * (mottle.r - .5)) * smoothstep(0.,.3,ends) * (1. - smoothstep(.7,1.,ends))
+        * nearby * (1. - smoothstep(.13,.42,length(vec2(dot(wind,dFdx(base)),dot(wind,dFdy(base)))) * 1.82));
+      float wave = 6.28318 * bent + .5 * sin(6.28318 * bent), towards = clamp(1.6 * dot(wind,moon.xz),-1.,1.);
+      #ifdef AURORA
+        // The moon stands low: one side of a ridge is bright and the other lies in its shade.
+        float relief = .30 * sin(wave) * stands * towards + .104 * gritLight + .10 * flecks + .096 * veins;
+      #else
+        float relief = -.20 * (.5 + .5 * cos(wave)) * stands * towards + .104 * gritLight + .10 * flecks + .096 * veins;
+      #endif
+      relief *= 1. - .85 * away;
       vec3 pack = mix(ice,vec3(.788,.858,.922),.79 - .4 * steep);
       pack *= (1. + relief) * light * shade * (1.04 - .185 * shadow) * contact;
+      #ifdef PRESSED_SNOW
+        Rut rut = rutAt(point.xz,dFdx(base),dFdy(base),(point - cameraPosition) / max(range,.01),moon,range);
+        pack *= mix(vec3(1.),${trodden.near},rut.down) * mix(vec3(1.),${trodden.far},rut.far);
+        // The sun is painted into this ground, so a wall is painted light or dark by the side it shows to it.
+        float faced = clamp(1. - .5 * dot(rut.slope,moon.xz),.74,1.2) * mix(.80,1.,rut.lit);
+        pack *= faced * mix(vec3(.80,1.,1.28),vec3(1.),min(1.,faced));
+        n = normalize(n - vec3(rut.slope.x,0.,rut.slope.y) * blanket);
+      #endif
       #ifdef AURORA
-        // Under the northern lights the field is as white as the road through it.
-        pack *= vec3(.95,1.17,1.48);
+        // Snow under a moon is pale, whatever colour the night has.
+        pack = dot(pack,vec3(.2126,.7152,.0722)) * vec3(1.08,1.25,1.47);
       #endif
       // Let a little of the cropland, wet gravel and land contours read
       // through the thinner snow, especially in the lee of the verges.
@@ -148,6 +175,9 @@ const winterRoad = /* glsl */`
     float layer = clamp(mix(slush,.968,shoulder),.04,.98);
     vec3 powder = vec3(.616,.748,.891) * (.86 + .27 * crust + .31 * (grain - .5));
     diffuseColor.rgb = mix(diffuseColor.rgb, powder, layer);
+    #ifdef MEDIUM_GRAVEL
+      snowCover = layer;
+    #endif
     shine *= 1. - .79 * layer;
     #endif
   }
@@ -162,7 +192,7 @@ const sunTrack = /* glsl */`
 
 const vegetation = new Set([
   'Wild verge · leaves and flowers', 'Wild verge · roots',
-  'Sedge and meadow grasses', 'Fescue on cut banks', 'Brekka | short pasture',
+  'Fescue on cut banks', 'Brekka | short pasture',
   'Flugvöllur | edge grasses and loose stone', 'Áin | sedge', 'Álfadalur | bent grass',
   'Farms · Hraun shelterbelt', 'Sæból | garden hedge', 'Pasture · field banks',
 ])
@@ -180,6 +210,7 @@ function treatment(name: string, winter: boolean, light: SkyLight): string | und
     case 'Rain-polished bitumen': case 'Compacted gravel': return 'road'
     case 'Loose stones round the lens': return 'bed'
     case 'Roadside | seed heads and gravel': return 'shoulder'
+    case 'Sedge and meadow grasses': return 'sedge'
     case 'Flugvöllur | tumbled gravel shoulder': return 'runway'
     case 'Shingle and talus': return 'stone'
     case 'Brekka · white cladding, green hip and glazing':
@@ -191,7 +222,7 @@ function treatment(name: string, winter: boolean, light: SkyLight): string | und
   if (vegetation.has(name) || name.startsWith('Garden grass · ')) return 'grass'
 }
 
-function seasonalFragment(source: string, kind: string) {
+function seasonalFragment(source: string, kind: string, pressed: boolean) {
   const before = (anchor: string, fragment: string) => source.replace(anchor,fragment + '\n' + anchor)
   switch (kind) {
     case 'sun':
@@ -199,10 +230,11 @@ function seasonalFragment(source: string, kind: string) {
         .replace('dot(bounce,moon)', 'dot(bounce,settingSun(moon,time))')
         .replace('return colour;', sunTrack + 'return colour;')
     case 'valley':
-      if (source.includes('float snowBasin')) return source
-      return before('float mist = exp(-abs(p.y',snowfield)
+      if (source.includes('float snowBasin')) return blownLand(source,pressed)
+      return before('float mist = exp(-abs(p.y',snowfield).replace('void main() {',() => (pressed ? trenchGLSL : '') + 'void main() {')
     case 'road':
       return before('float paint = 0.0;',winterRoad)
+        .replace('#ifndef UNSEALED\n    float border',() => laidSnow + '  #ifndef UNSEALED\n    float border')
         .replace('rim * .83);','rim * .14);')
     case 'far':
       return before('float lit = max(.0,dot(face,sun));',/* glsl */`
@@ -228,28 +260,36 @@ function seasonalFragment(source: string, kind: string) {
     case 'saebol':
       return before('float pool = wet*', 'gravel *= mix(vec3(1.51,1.74,1.98),vec3(1.06),rut);')
     case 'drive':
-      return before('float shadow = .51 *', 'colour *= mix(vec3(1.51,1.74,1.98),vec3(1.06),tread);')
+      // White lies over the gravel. The wheels have packed it down to the ground, and beside them the tops of the stones come through.
+      return before('float shadow = .51 *', /* glsl */`
+        vec3 white = stone * vec3(1.63,1.77,2.14) * soil * (.95 + .35*(chips - .95) + .10*(grass.g - .43)) * shade;
+        colour = mix(white,1.06*colour,clamp(tread + .4*wear*smoothstep(1.12,1.6,pebbles.g),0.,1.));
+      `)
     default: return source
   }
 }
 
 const installed = new WeakSet<T.Material>()
-function applyToMaterial(material: T.Material, kind: string) {
+function applyToMaterial(material: T.Material, kind: string, tracks = false) {
   if (installed.has(material)) return
   installed.add(material)
   const compile = material.onBeforeCompile
   const key = material.customProgramCacheKey
+  // Low has the ridges of Medium, and no picture of tracks.
+  const pressed = kind==='valley' && tracks && activeGraphics().shader!=='low'
   material.customProgramCacheKey = function () {
     // Three's default key is the source of onBeforeCompile. Retain the
     // original identity even when a later hook wraps this one.
     const base = key === T.Material.prototype.customProgramCacheKey ? compile.toString() : key.call(this)
-    return base + '-season-' + kind
+    return base + '-season-' + kind + (pressed ? '-pressed' : '')
   }
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer)
-    if (kind==='road' || kind==='bed' || kind==='grass' || kind==='brekka' || kind==='shoulder' || kind==='valley' || kind==='streams')
-      shader.defines = {...shader.defines, WINTER:1}
-    shader.fragmentShader = seasonalFragment(shader.fragmentShader,kind)
+    if (kind==='road' || kind==='bed' || kind==='grass' || kind==='sedge' || kind==='brekka' || kind==='shoulder' || kind==='valley' || kind==='streams')
+      shader.defines = {...shader.defines, WINTER:1, ...(pressed && {PRESSED_SNOW:1})}
+    if (pressed) Object.assign(shader.uniforms,pressUniforms)
+    shader.fragmentShader = seasonalFragment(shader.fragmentShader,kind,pressed)
+    if (kind==='grass') for (const [, from, to] of stalks) shader.vertexShader = shader.vertexShader.replace(from,to)
   }
   material.needsUpdate = true
 }
@@ -259,8 +299,11 @@ function landscapeMaterials(root:T.Object3D, light:SkyLight, winter:boolean, vis
     if (!(node instanceof T.Mesh)) return
     const kind = treatment(node.name,winter,light)
     if (!kind) return
-    if (node.name==='Sedge and meadow grasses' && node.customDepthMaterial)
-      visit(node.customDepthMaterial,kind)
+    if (kind==='sedge') {
+      if (node.customDepthMaterial) visit(node.customDepthMaterial,kind)
+      // Straw on a white field: the moon leaves it as much as the stalks by the road, and it answers the lamps.
+      node.userData.lamps ??= {gain:4.6}
+    }
     if (Array.isArray(node.material)) {
       for (const material of node.material) visit(material,kind)
     } else visit(node.material,kind)
@@ -269,21 +312,27 @@ function landscapeMaterials(root:T.Object3D, light:SkyLight, winter:boolean, vis
 
 // Called as each stage is assembled, before prewarming its programs. The
 // stage is rebuilt on season changes. Only named landscape surfaces opt in.
-export function applySeason(root: T.Object3D, light: SkyLight, winter: boolean) {
-  if (winter || light === 'sunset') landscapeMaterials(root,light,winter,applyToMaterial)
+/** pressed: this snow keeps the tracks of whatever drives over it (snow-press.ts). */
+export function applySeason(root: T.Object3D, light: SkyLight, winter: boolean, pressed = false) {
+  if (winter || light === 'sunset') landscapeMaterials(root,light,winter,(material,kind) => applyToMaterial(material,kind,pressed && winter))
 }
 
 /** A winter flashback on a spring stage. Preserve the terrain, vegetation
  * uniforms, depth passes and existing material hooks. Only the two cuts
- * change programs. Calling the returned function with false releases it. */
+ * change programs, and with them how bright the lamps are over that ground.
+ * Calling the returned function with false releases it. */
 export function winterFlashback(root:T.Object3D, light:SkyLight) {
   const changes=new Map<T.Material,string>()
   landscapeMaterials(root,light,true,(material,kind)=>{
     if(!installed.has(material))changes.set(material,kind)
   })
   const restore:(()=>void)[]=[]
+  let lamps:(()=>void)|undefined
   return (winter:boolean)=>{
+    if(winter)lamps??=lampsOver(true)
     if(!winter) {
+      lamps?.()
+      lamps=undefined
       for(const undo of restore)undo()
       restore.length=0
     } else if(!restore.length)for(const [material,kind] of changes) {

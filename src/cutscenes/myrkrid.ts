@@ -7,7 +7,8 @@ import { settle, type SetBuilder } from '../cutscene-set'
 import type { SceneBed } from '../scene-cues'
 import { stageDress } from '../saga-dress'
 import { lampSets } from '../saga-lamps'
-import { allNeon,neon as book } from '../neon-save'
+import { showHomes } from '../lit-homes'
+import { allNeon,neon as book,type NeonPlace } from '../neon-save'
 import { dippedBeams } from '../roam-lights'
 import { brekkaYardLight } from '../brekka-yard'
 import { winterFlashback } from '../season'
@@ -153,32 +154,37 @@ function blackout(ctx:Parameters<SetBuilder>[0],root:T.Group) {
   night.add(lights.mesh,building.root)
   root.add(night)
   const signals=[
-    [pictures.wave,neon.saebol,-757,-883,2.63],
-    [pictures.chevrons,neon.strip,-632,-895,2.98],
-    [pictures.wrench,neon.astun,-730,-846,3.33],
-    [pictures.flake,neon.hraun,-637,-828,4.73],
-    [pictures.roof,neon.brekka,-709,-800,5.08],
+    [pictures.wave,neon.saebol,-757,-883,2.63,'saebol'],
+    [pictures.chevrons,neon.strip,-632,-895,2.98,'airstrip'],
+    [pictures.wrench,neon.astun,-730,-846,3.33,'astun'],
+    [pictures.flake,neon.hraun,-637,-828,4.73,'hraun'],
+    [pictures.roof,neon.brekka,-709,-800,5.08,'brekka'],
   ] as const
-  const lamps=signals.map(([shape,colour,x,z,when])=>{
+  const lamps=signals.map(([shape,colour,x,z,when,id])=>{
     const sign=neonSign(shape,colour,.038)
     sign.root.scale.setScalar(5)
     sign.root.position.set(x,ctx.ground(x,z)+10,z)
     sign.root.rotation.x=-.35
     night.add(sign.root)
     const glow=lights.add(colour,20,.06,x,sign.root.position.y,z,.62,0)
-    return {sign,glow,when}
+    return {sign,glow,when,id}
   })
+  // Every house goes dark with the sign over it.
+  const homes:Partial<Record<NeonPlace,boolean>>={}
   // The photographed signs carry their own relay timings. During a
   // replay, later chapters' saved tubes must not relight the valley.
   book.show(allNeon('off'),false)
-  return {dispose(){building.dispose();book.show()},frame(t:number){
+  return {dispose(){building.dispose();book.show();showHomes()},frame(t:number){
     night.visible=t<5.5
     const letters=8-Math.floor(8*smooth(t,3.36,4.62))
     building.frame(t,smooth(letters,0,3),true,letters)
-    for(const {sign,glow,when} of lamps){
+    homes.hall=letters>0
+    for(const {sign,glow,when,id} of lamps){
       sign.level=1-smooth(t,when,when+.11)
       lights.dim(glow,sign.level*.88)
+      homes[id]=t<when
     }
+    showHomes(homes)
   }}
 }
 
@@ -233,9 +239,7 @@ export const myrkridSet:SetBuilder=(ctx,scene)=>{
   const dawn=new T.DirectionalLight(0xffd58b,0)
   dawn.position.set(10,9,4)
   root.add(crossing.mesh,cold,dawn,sun)
-  const headlamps=new T.Group()
-  root.add(headlamps)
-  const beam=dippedBeams({...ctx,root:headlamps})
+  const beam=dippedBeams(ctx,driver)
   const world=ctx.root.parent as T.Scene|null
   const setYardLight=brekkaYardLight(world)
   const snow=world&&winterFlashback(world,'aurora')
@@ -350,8 +354,8 @@ export const myrkridSet:SetBuilder=(ctx,scene)=>{
       emptySeat(driver.root,t>=12.5?1:0)
       driver.update(dt,this.speed(t),0,t>=8.6&&t<10,false,true)
       story.frame(time,1,scatter(t)??(t<10?24:0))
-      headlamps.visible=t<10
-      if(headlamps.visible)beam(car)
+      if(t<10)beam(car)
+      else beam.off()
       crossing.mesh.visible=t>=6.4&&t<=8.2
       if(crossing.mesh.visible){
         const u=(t-6.4)/1.8

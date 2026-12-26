@@ -15,8 +15,16 @@ export const arenaHumans = (seats:ArenaSeats):number[]=>seats===2 ? [0,1] : [0]
 export const arenaPartner = (first:Car['id']):Car['id']=>arenaRoster([first])[1].id
 
 // Seat one is the circuits' own cyan. Seat two is lime: far from the cyan,
-// the bots' orange and the tape's yellow (rule A5), on every sky.
-export const seatColours = ['#6bf8ff','#9dff4a'] as const
+// the bots' orange and the tape's yellow (rule A5), on every sky. Pink and
+// violet are the third and fourth on the sofa.
+export const seatColours = ['#6bf8ff','#9dff4a','#ff7ad9','#b28cff'] as const
+
+/**
+ * Which car a seat on the sofa drives. The first two are the pair's own; then
+ * the gates go away from the lens, left and right, so the next to sit down
+ * always gets the nearest car that is still dark.
+ */
+export const sofaSlots = [0,1,5,2] as const
 
 // The seat marker over each person's car on the shared screen keeps one
 // size on screen at every zoom (a sprite without size attenuation): this

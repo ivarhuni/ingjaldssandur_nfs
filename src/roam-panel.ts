@@ -6,7 +6,7 @@ import type { RoamDrive } from './roam-drive'
 import type { RoamRides } from './roam-rides'
 import { roamFindName, type RoamDiscoveries, type RoamFind } from './roam-discoveries'
 import { prizePicture, roamCollection } from './roam-collection'
-import { GoSign, KeySign } from './key-sign'
+import { GlassKey, GlassStrip, GoSign } from './glass'
 import './roam.css'
 
 const places=tracks.map(t=>({
@@ -51,32 +51,30 @@ export function roamPanel(ctx:FieldContext,riding:RoamRides,discoveries:RoamDisc
   hud.className='roam-hud'
   hud.innerHTML=`
     <section class="roam-north">
-      <div class="roam-place">${farm}<div><small>${tr('Free Roam','Frjáls akstur')}</small><b data-place></b></div></div>
       <div class="roam-prize" role="status" hidden><i></i><b></b></div>
     </section>`
   const motion=ctx.motion!==false
   const collection=roamCollection(hud,discoveries,motion)
   ctx.hud.appendChild(hud)
   const el=(s:string)=>hud.querySelector<HTMLElement>(s)!
-  const place=el('[data-place]')
   const prize=el('.roam-prize'),icon=el('.roam-prize i'),title=el('.roam-prize b')
-  const sign=new KeySign(ctx),go=new GoSign()
+  const strip=new GlassStrip(hud,{picture:farm}),sign=new GlassKey(ctx.hud),go=new GoSign()
   let remaining=0,flying=0,lastX=Infinity,lastZ=Infinity
   return {
     /** Where the slot of a treasure lies in the picture, for the keepsake on its way there. */
     slot:(find:Pick<RoamFind,'zone'>)=>collection.slot(find.zone),
-    update(dt:number,run:RoamDrive,find?:RoamFind,afloat=false) {
+    /** hand: somebody touches a key himself. */
+    update(dt:number,run:RoamDrive,find?:RoamFind,afloat=false,hand=false) {
       if(Math.abs(run.x-lastX)+Math.abs(run.z-lastZ)>12) {
         lastX=run.x
         lastZ=run.z
-        const here=location(run.x,run.z)
-        if(place.textContent!==here)place.textContent=here
+        strip.title(location(run.x,run.z))
       }
       // A ride beside him while he stands, or else the key that makes it go.
       const next=!afloat&&riding.nearby?riding.offer:undefined
-      const gas=go.update(dt,run.speed,afloat)
-      if(next)sign.update(dt,ctx.hint?.('item')??'V',rides[next] as `<svg${string}`)
-      else sign.update(dt,gas?ctx.hint?.('throttle')??'W':undefined)
+      const gas=go.frame(dt,!afloat,hand,Math.abs(run.speed)>1)
+      if(next)sign.show(ctx.hint?.('item')??'V',{press:'tap',over:rides[next]})
+      else sign.show(gas?ctx.hint?.('throttle')??'W':undefined,{hand:go.late})
 
       if(find?.kind==='treasure') {
         remaining=plate

@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { terrainFor } from '../src/terrain-height'
 import { road624 } from '../src/road-624'
-import { Group, HemisphereLight, Scene, Vector3, type Bone, type Object3D } from 'three'
+import { Group, HemisphereLight, Scene, Vector3, type Bone, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
 import type { FieldContext } from '../src/field'
 import { activateGraphics } from '../src/graphics'
 import type { Drive } from '../src/types'
@@ -18,6 +18,7 @@ registerHooks({
 })
 const { OverTheMountain } = await import('../src/missions/fjallaskutl/mission')
 const { Party } = await import('../src/missions/fjallaskutl/party')
+const { Soil } = await import('../src/missions/fjallaskutl/soil')
 
 const trail = new Trail(terrainFor(road624))
 /** The whole mission without a picture, with somebody who writes down what is heard. */
@@ -42,10 +43,10 @@ function mission(play: (t: number, r: Trials) => Partial<Drive>, parts_: readonl
     if (field.beat === 'ride' && field.frame.playing) small = Math.min(small, 2 / (2 * eye.distanceTo(field.world.bike) * Math.tan(fov * Math.PI / 360)))
   }
   for (let i = 0; i < 90; i++) field.update(1 / 60, {} as Drive)
-  const { cake, dabs, phase } = field
+  const { cake, dabs, phase } = field, shore = field.world.hill.shore
   assert.equal(field.reached, field.parts)
   field.dispose()
-  return { heard, lines, said, ends, at, t, small, cake, dabs, phase }
+  return { heard, lines, said, ends, at, t, small, cake, dabs, phase, shore }
 }
 const held = mission(() => ({ throttle: 1 }))
 
@@ -67,6 +68,12 @@ test('whoever only holds the gas brings the cake to the table within four minute
   assert(last > 5 && last < 12, 'the last stretch took ' + last)
   assert(held.t < 215 && held.t - held.at['end at night'] < 12, 'it took ' + held.t)
   assert.equal(held.cake.lit, 10, 'on the table they all burn')
+})
+
+test('there is a party on the beach at the end, and the tide does not run in under it', () => {
+  const table = spotAt(length - 5.4, 3.4), wet = spotAt(length - 5.4, held.shore)
+  assert(Math.hypot(table.x - wet.x, table.z - wet.z) > 30, 'the sea ends ' + held.shore + ' m beside the way')
+  assert(trail.ground(wet.x, wet.z) < .5, 'and it ends where the sand is as low as the sea')
 })
 
 test('nothing on the way sings, claps or hisses, and the host says no more than eight things', () => {
@@ -168,4 +175,19 @@ test('the evening on the mountain has twice the light of the sky, and whoever le
   assert.deepEqual([dome.intensity, scene.environmentIntensity], [2.8, 1.2])
   field.dispose()
   assert.deepEqual([dome.intensity, scene.environmentIntensity], [1.4, .6])
+})
+
+test('the beach at the end of the way is sand by night too, not snow, on the qualities that write straight to the screen', t => {
+  t.after(() => activateGraphics({ quality: 'low' }))
+  const colour = (quality: 'high' | 'medium' | 'low', night: boolean) => {
+    activateGraphics({ quality })
+    const sand = parts.find(p => p.id === 'sand')!
+    return ((new Soil(trail, sand.from, sand.to, night).root.children[0] as Mesh).material as MeshStandardMaterial).color
+  }
+  for (const quality of ['medium', 'low'] as const) {
+    const sand = colour(quality, true), day = colour(quality, false)
+    assert.ok(sand.g < .45 * day.g, quality + ' is white by night')
+    assert.ok(sand.r / day.r > sand.g / day.g && sand.g / day.g > sand.b / day.b, quality + ' is not yellow')
+  }
+  assert.ok(colour('high', true).equals(colour('high', false)))
 })

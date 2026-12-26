@@ -72,6 +72,22 @@ test('Massey trims stay red or neutral on reload, with independent Free Roam lig
   }
 })
 
+test('a race starts outside the car, and two players have a camera of their own',()=>{
+  const fresh=readProfile(null)
+  assert.deepEqual([fresh.camera,fresh.pairCamera],[0,0])
+  // A save from before kept whatever the camera button was left on.
+  const old=readProfile(JSON.stringify({camera:3}))
+  assert.deepEqual([old.camera,old.pairCamera],[0,0])
+  // A driver's seat chosen since then stays, and does not follow into a two-player race.
+  old.camera=3
+  const alone=readProfile(JSON.stringify(old))
+  assert.deepEqual([alone.camera,alone.pairCamera],[3,0])
+  alone.pairCamera=1
+  const both=readProfile(JSON.stringify(alone))
+  assert.deepEqual([both.camera,both.pairCamera],[3,1])
+  assert.equal(readProfile(JSON.stringify({pairCamera:9})).pairCamera,0)
+})
+
 test('invalid values fall back independently',()=>{
   const p=readProfile(JSON.stringify({camera:8,light:'flash',music:-1,master:1.2,car:'abc',manual:'yes',
     results:{foo:{place:1,car:'other',time:-1,wins:10}},tunes:{cx30:{neon:false,kit:'xxx',paint:'invalid'}}}))

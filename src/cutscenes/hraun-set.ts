@@ -4,6 +4,7 @@ import { cars, makeTune } from '../cars'
 import { kollaProps } from '../cast-props'
 import type { SetBuilder } from '../cutscene-set'
 import { Kolla, kollaAt } from '../kolla-ghost'
+import { showHomes } from '../lit-homes'
 import { allNeon, neon, neonColor } from '../neon-save'
 import { threeWheels, tracks } from '../snow-tracks'
 import { spindrift } from '../storm-night'
@@ -97,6 +98,7 @@ export const hraunSet:SetBuilder=(ctx,scene)=>{
       const test=t>=2.6&&t<7.8,road=t>=7.8&&t<10.4,button=t>=10.4
       gate.visible=t<2.6
       neon.show(gate.visible?gateLights:lights)
+      showHomes({hraun:true})
       cast.frame(t,dt,taps,{only:t<2.6?['gauja','car']:test?['kristjan']:road?['rival']:['logi']})
       racer.visible=plank.visible=bank.visible=test
       prints.root.visible=road
@@ -127,5 +129,5 @@ export const hraunSet:SetBuilder=(ctx,scene)=>{
       }
       billow.commit(n)
       flurries(eye,t,.6)
-    },dispose:()=>neon.show()}
+    },dispose:()=>{neon.show();showHomes()}}
 }

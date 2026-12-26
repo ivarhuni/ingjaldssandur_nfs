@@ -1,16 +1,15 @@
 import type { Speaker } from './mission-host'
 
-// The lines that are said while the bread is made: one for the film and one for
-// every part, and one when the breads come out.
+// The lines that are said while the lummur are made: one for the film and one
+// for every new thing the hands do.
 const gummi=(is:string,en:string):Speaker=>({who:'gummi',is,en})
-export const breadWords={
-  'bread-open':gummi('Allir eru svangir eftir keppnina. Bökum bollur fyrir hléið!','Everybody is hungry after the race. Let us bake buns for the break!'),
-  'host-bakery-pour-go':gummi('Hveiti, mjólk og egg. Hellið!','Flour, milk and eggs. Pour!'),
-  'host-bakery-knead-go':gummi('Hnoðið deigið! Kless, kless!','Knead it! Squish, squish!'),
-  'host-bakery-rise-go':gummi('Uss, deigið sefur. Haldið inni.','Shh, the dough’s asleep. Hold down.'),
-  'bread-mould':gummi('Veljið mót og skellið!','Pick a mould and slam!'),
-  'bread-blow':gummi('Blásið í eldinn!','Blow on the fire!'),
-  'host-bakery-ding':gummi('Ding! Bollurnar eru tilbúnar!','Ding! The rolls are ready!'),
-  'bread-give':gummi('Heitt brauð handa þér, Adda Langamma!','Warm bread for you, Adda Langamma!'),
+export const lummurWords={
+  'lummur-open':gummi('Adda Langamma er svöng. Bökum lummur handa henni!','Adda Langamma is hungry. Let us fry lummur for her!'),
+  'lummur-pour':gummi('Mjólk og egg út í grautinn!','Milk and eggs into the porridge!'),
+  'lummur-butter':gummi('Smjör á pönnuna!','Butter in the pan!'),
+  'lummur-turn':gummi('Nú koma bólur. Nú má snúa!','Here come bubbles. Now they can be turned!'),
+  'lummur-toss':gummi('Allar í einu, hátt upp!','All at once, way up high!'),
+  'lummur-top':gummi('Sykur, sulta eða ber?','Sugar, jam or berries?'),
+  'lummur-give':gummi('Heitar lummur handa þér, Adda Langamma!','Warm lummur for you, Adda Langamma!'),
 } as const satisfies Record<string,Speaker>
-export type BreadWord=keyof typeof breadWords
+export type LummurWord=keyof typeof lummurWords

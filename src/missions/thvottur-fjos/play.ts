@@ -23,6 +23,7 @@ import { makeTrailVehicle } from '../../trail-vehicles'
 import { clearGround } from '../../meadow-clear'
 import { coatRow, sheepCoats } from '../../creatures/coats'
 import { sheepWay, type Beast } from '../../creatures/rig'
+import { gusts } from '../../meadow-gusts'
 import { words } from './words'
 
 // Baðdagur: bath day at Sæból. On a slab of concrete by the sea stands a car
@@ -57,8 +58,14 @@ interface Stage {
 }
 interface Thing { root: T.Group, coat: SoftCoat, suds: Suds }
 
+/** Who is to be washed in each part. */
+const jobs = [
+  () => tr('Wash the red tractor', 'Þvoið rauða traktorinn'), () => tr('Wash the trailer', 'Þvoið kerruna'),
+  () => tr('Wash the calves and the ram', 'Þvoið kálfana og hrútinn'), () => tr('Wash grandpa', 'Þvoið afa'),
+]
 class BathDay implements MissionField {
   phase: MissionField['phase'] = 'drive'
+  get errand() { return jobs[Math.min(this.part, jobs.length - 1)]() }
   readonly parts = 4
   score = 0
   private readonly kit
@@ -154,7 +161,7 @@ class BathDay implements MissionField {
     root.add(slab, this.yard.mesh, this.puddle.mesh, this.machine.root, this.laundry.root, tractor, this.tow, crew.root)
     this.stages = [this.masseyStage(), this.trailerStage(), this.showerStage(), this.grandpaStage(), this.endStage()]
     this.home()
-    this.kit.before({ eye: this.L(13, 9, 17), aim: this.L(0, .5, -1), fov: 42 })
+    // No picture from before is kept: the last thing anybody sees is the clean ones.
     this.start(0, true)
     this.kit.film(this.opening())
   }
@@ -200,7 +207,9 @@ class BathDay implements MissionField {
     const from = (x: number, y: number, z: number) => { const p = this.L(x, y, z); return () => p }
     return [
       { secs: 4.4, from: { eye: from(30, 13, 26), aim: from(0, 1, 0), fov: 40 }, to: { eye: from(9, 3.4, 11.5), aim: from(-3, .9, -1), fov: 46 }, ease: 'soft', say: 'vf-1' },
-      { secs: 4.2, from: { eye: from(-6.2, 1.15, 3.9), aim: from(-12.4, .9, 1.4), fov: 40 }, to: { eye: from(-7.6, 1.35, 1.4), aim: from(-14.2, 1.15, -4.4), fov: 46 }, join: .8, begin: () => { for (const b of this.calves?.beasts ?? []) { b.look = 1; this.L(-8.8, 1.2, 3.4, this.v); b.lookX = this.v.x; b.lookY = this.v.y; b.lookZ = this.v.z } } },
+      { secs: 3.2, from: { eye: from(-6.2, 1.15, 3.9), aim: from(-12.4, .9, 1.4), fov: 40 }, to: { eye: from(-7.4, 1.30, 2.0), aim: from(-13.8, 1.10, -3.0), fov: 45 }, join: .8, begin: () => { for (const b of this.calves?.beasts ?? []) { b.look = 1; this.L(-8.8, 1.2, 3.4, this.v); b.lookX = this.v.x; b.lookY = this.v.y; b.lookZ = this.v.z } } },
+      // The last second is the picture play begins in.
+      { secs: 1.2, from: { eye: from(5.7, 2.35, 5.5), aim: from(0, 1.30, site.line), fov: 52 }, to: { eye: from(5.7, 2.35, 5.5), aim: from(0, 1.30, site.line), fov: 52 } },
     ]
   }
 
@@ -239,7 +248,7 @@ class BathDay implements MissionField {
   }
   private press(id: string, at: () => T.Vector3) {
     const { idle } = this.crew
-    if (idle > 0 && (idle > 6 || !this.knows)) this.kit.guide.step(id, { key: 'throttle', press: 'hold', at, after: [6, 999] })
+    if (idle > 0 && (idle > 6 || !this.knows)) this.kit.guide.step(id, { key: 'throttle', press: 'hold', at, waited: idle > 6, after: [6, 999] })
     else if (idle <= 0) { this.kit.guide.clear(); this.knows = true }
   }
   private readonly spot = V()
@@ -385,7 +394,7 @@ class BathDay implements MissionField {
         this.press('trailer', this.there)
         // Whoever has nobody beside him washes broader and quicker.
         const lone = crew.pair && crew.help < .1
-        for (const q of crew.washers) { q.power = lone ? 1.1 : .78; q.spread = lone ? 1.2 : 1; q.least = .018 }
+        for (const q of crew.washers) { q.power = lone ? 1.1 : .92; q.spread = lone ? 1.2 : 1; q.least = .018 }
         w.aim(dt, wish, wall, target, lone ? 1 : .8)
         slow += (w.u - slow) * (1 - Math.exp(-dt * 1.5))
         // When the ram looks out nobody stands before him.
@@ -406,9 +415,9 @@ class BathDay implements MissionField {
           for (let n = 0; n < 14; n++) crew.water.flake(p.x - .1, p.y + (Math.random() - .5) * .4, p.z + (Math.random() - .5) * .7, -1 - 1.6 * Math.random(), 1.5 * Math.random(), (Math.random() - .5) * 3, .03 + .07 * Math.random() ** 2, n % 2 ? 0x3a2b1d : 0x57432e, 14)
           this.yard.pour(p.x - .5, p.z, .5, 1.2, 1, 0)
         }
-        // Whoever washes alone need not find every corner: after three quarters of a minute less and less is enough.
+        // Whoever washes alone need not find every corner: after a while less and less is enough.
         worked += dt * +(wish.press > .1)
-        const share = trailer.coat.share(), enough = .90 - clamp((worked - 45) * .012, 0, .3)
+        const share = trailer.coat.share(), enough = .90 - clamp((worked - 36) * .012, 0, .3)
         // Somebody lives in there.
         if (ram && share > enough - .24) {
           const b = ram.beasts[0]
@@ -522,7 +531,8 @@ class BathDay implements MissionField {
       },
       joy: 1.8,
       // So far off that the two who come next are whole in the picture.
-      lens: (eye, aim) => { this.L(-.9, 1.30, 7.2, eye); this.L(-1.05, .85, 2.4, aim); return 50 },
+      // And so far to the right that no house stands behind anybody's face.
+      lens: (eye, aim) => { this.L(-.25, 1.30, 7.2, eye); this.L(-1.05, .85, 2.4, aim); return 50 },
     }
   }
 
@@ -649,7 +659,7 @@ class BathDay implements MissionField {
           this.phase = 'outro'
           this.score = Math.round(this.washed)
           const p = this.L(1.8, 0, 3.7), stands = Object.fromEntries(crew.hands.map(h => [h.hero.who, h.root.position])) as { aron: T.Vector3, joi: T.Vector3 }
-          const win = { summary: tr('Everybody is clean!', 'Allir eru tandurhreinir!'), score: this.score, stars: 3 as const, at: { x: p.x, z: p.z, yaw: Math.PI }, machine: this.massey.root, who: ['gudni', 'una', 'mundi'] as const, from: stands }
+          const win = { summary: tr('Everybody is clean!', 'Allir eru tandurhreinir!'), score: this.score, at: { x: p.x, z: p.z, yaw: Math.PI }, machine: this.massey.root, who: ['gudni', 'una', 'mundi'] as const, from: stands }
           this.kit.win(win)
         }
         return false
@@ -661,9 +671,12 @@ class BathDay implements MissionField {
   // ---------- every frame ----------
   update(dt: number, input: Drive) {
     const { ctx, crew, kit, machine } = this
+    // The lens stands still here: the grass keeps one tone while the great gust goes through it.
+    gusts.uniforms.silvering.value = 0
     this.clock += dt; this.t += dt; this.soft += dt
     const playing = kit.playing && this.phase === 'drive', waited = crew.idle
     if (playing && !this.awake) { this.awake = true; for (const h of crew.hands) h.mood = 'work' }
+    if (playing) kit.steps(this.part, this.parts)
     crew.read(dt, input, playing)
     const stage = this.stages[this.part]
     if (stage.line && this.party <= 0 && waited < lineAgain && crew.idle >= lineAgain) kit.say(stage.line)
@@ -702,11 +715,11 @@ class BathDay implements MissionField {
   }
 
   dispose() {
+    gusts.uniforms.silvering.value = 1
     this.crew.dispose(); this.machine.dispose(); this.yard.dispose(); this.laundry.dispose(); this.puddle.dispose()
     for (const b of [this.calves, this.ram]) b?.dispose()
-    for (const t of [this.massey, this.trailer]) { t.suds.dispose(); t.coat.sheet.dispose(); t.root.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose() }); t.root.removeFromParent() }
-    this.place.traverse(o => { if (o instanceof T.Mesh) { o.geometry.dispose(); (o.material as T.Material).dispose() } })
-    this.place.removeFromParent(); this.tow.removeFromParent()
+    for (const t of [this.massey, this.trailer]) { t.suds.dispose(); t.coat.sheet.dispose() }
+    // The tractor, the trailer and the washing place stay in the scene: the stage gives them back.
     this.undo()
   }
 }

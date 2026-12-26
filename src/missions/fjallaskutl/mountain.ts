@@ -4,6 +4,7 @@ import type { FieldContext } from '../../field'
 import { activeGraphics } from '../../graphics'
 import { heaped } from '../../ground-map'
 import { lampField } from '../../lamp-field'
+import { aimLamp } from '../../vehicle-light'
 import { Bikes, prints, stance, type Team } from '../motokross/bikes'
 import { lampAt, trayAt, type BikeStance } from '../motokross/bike-model'
 import { EveningLight } from '../motokross/evening-light'
@@ -57,6 +58,9 @@ export class Mountain {
   private readonly evening = new EveningLight(this.root)
   private readonly doing = doing()
   private readonly lampGlass: T.Mesh
+  private readonly from = new T.Vector3()
+  private readonly beam = new T.Vector3()
+  private readonly way = new T.Vector3()
   private readonly drops: Bits
   private readonly flakes: Bits
   private readonly over: NonNullable<typeof heaped.over>
@@ -66,7 +70,7 @@ export class Mountain {
 
   constructor(ctx: FieldContext, readonly trail: Trail, from: number, to: number, readonly night: boolean) {
     this.root.name = 'Over the mountain'
-    this.soil = new Soil(trail, from, to)
+    this.soil = new Soil(trail, from, to, night)
     this.hill = new Hill(trail, from, to, night, this.soil.stone)
     const texture = prints(teams)
     this.bikes = new Bikes(teams.slice(0, 1), texture, 'trail')
@@ -131,7 +135,13 @@ export class Mountain {
     const cover = 1 - .8 * cake.shelter
     this.light = this.cake.update(dt, cake, on ? { x: r.wind * 5 * cover, z: Math.min(4.5, r.vs * .35) * cover } : { x: .3 * Math.sin(t), z: .2 }, this.night ? 1 : .25, this.night ? on ? .10 : .34 : 0)
     if (this.light > .01) lampField.add(this.at.x, this.at.y + .35, this.at.z, 5.5 + 7 * this.light, 0xffb67c, (this.night ? 1.5 : .25) * this.light)
-    if (this.night) for (const [ahead, reach, power] of [[2.6, 6, 3.0], [6, 8, 4.2], [11, 11, 4.8], [18, 15, 4.8], [28, 20, 4.2]] as const) { spotAt(r.s + ahead, r.lat * .8, spot); lampField.add(spot.x, Math.max(this.trail.floor(r.s + ahead) + this.trail.rise(r.s + ahead), this.trail.height(r.s + ahead, r.lat * .8)) + 1.25, spot.z, reach, 0xffefd0, power) }
+    // Its lamp throws the one cone of the game (vehicle-light.ts) along the trail before the wheel.
+    if (this.night) {
+      spotAt(r.s + 12, r.lat * .8, spot)
+      this.beam.set(spot.x, Math.max(this.trail.floor(r.s + 12) + this.trail.rise(r.s + 12), this.trail.height(r.s + 12, r.lat * .8)), spot.z)
+      this.from.setFromMatrixPosition(this.lampGlass.matrix)
+      aimLamp(this.from, this.way.copy(this.beam).sub(this.from), 0xffefd0, 1)
+    }
     hill.update(dt, eye)
     this.departure?.update(dt, r.s)
     this.party.update(dt, hill.glow, this.waiting || this.night)

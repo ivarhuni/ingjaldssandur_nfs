@@ -134,7 +134,7 @@ test('cancel and pause stop pointer repeats, retaining already offered bites onl
     const {page,wait,notes}=dinner()
     page.press(nose(185))
     wait(.1)
-    if(pause)pausedPage({} as HTMLElement,{querySelector:()=>null} as unknown as HTMLElement,page)
+    if(pause)pausedPage({querySelector:()=>null} as unknown as HTMLElement,{querySelector:()=>null} as unknown as HTMLElement,page)
     else page.release(undefined,true)
     page.release(nose(775))
     wait(8)
@@ -166,8 +166,10 @@ test('taps and a held pedal share one clock: every sheep starts hungry and chews
 function handControls(t:TestContext,id:'feed'|'rubbish'){
   class Node extends EventTarget {
     nodes=new Map<string,Node>()
+    readonly children:Node[]=[]
+    get firstElementChild(){return this.querySelector('*')}
     dataset={}
-    style={}
+    style={setProperty(){}}
     clientWidth=960
     hidden=false
     querySelector(selector:string):Node{
@@ -194,7 +196,8 @@ function handControls(t:TestContext,id:'feed'|'rubbish'){
     else Reflect.deleteProperty(globalThis,'document')
   })
   const root=new Node(),hud=new Node()
-  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>root}})
+  let made=0
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>made++?new Node():root}})
   const panel=new StoryHud({hud} as unknown as FieldContext)
   const story=new StoryPlay(storyBook.find(c=>c.id===id)!,false)
   story.phase='drive'

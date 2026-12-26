@@ -6,7 +6,7 @@ import { cars, makeTune } from './cars'
 import { tr } from './i18n'
 import { missionKit } from './mission-kit'
 import { OneKey } from './one-key'
-import { StepStrip } from './roadworks-card'
+import { roadMachineIcon } from './roadworks-card'
 import { CabCrew, foreman, SoloCrew } from './roadworks-crew'
 import { Haul } from './roadworks-haul'
 import { DigStep } from './roadworks-job-dig'
@@ -38,7 +38,12 @@ const lies: readonly Stage[] = [0, 0, 2, 3, 5]
 /** Metres a second of the car that opens the road, where it comes from and where it stops. */
 const strolls = 5.2, comes = 66, goes = 15
 
+const jobs = [
+  () => tr('Dig the slide off the road', 'Mokið skriðunni af veginum'), () => tr('Tip the load off the lorry', 'Sturtið af vörubílnum'),
+  () => tr('Lay the pipe under the road', 'Leggið rörið undir veginn'), () => tr('Spread gravel on the road', 'Dreifið möl á veginn'), () => tr('Roll the road smooth', 'Valtið veginn'),
+]
 export class Roadworks implements FieldMode {
+  get errand() { return this.over >= 0 ? tr('Drive over the new road', 'Keyrið yfir nýja veginn') : jobs[Math.min(this.play.step, jobs.length - 1)]() }
   phase: 'drive' | 'done' = 'drive'
   /** What the story asks of a visit. */
   readonly play: { step: number, mode: 'open' | 'drive' | 'finale', phase: string } = { step: 0, mode: 'open', phase: 'drive' }
@@ -57,13 +62,16 @@ export class Roadworks implements FieldMode {
   private readonly smoke = new Smoke()
   private readonly crew: CabCrew; private readonly driver: SoloCrew; private readonly mate: SoloCrew
   private readonly foremen
-  private readonly strip: StepStrip
   private readonly way?: WayFinder
   /** How fast the machine goes. While an arm works there is none. */
   private readonly dial
   private readonly ride = { x: 0, z: 0, yaw: 0, speed: 0 }
+  /** The second of two has the machine now. */
+  private helped = false
   /** The lens has come to the machine. */
   private saw = true
+  /** The step whose key was shown already: a step of the lens to the side is no new one. */
+  private signed = 0
   private readonly car
   private readonly end: Sight
   /** Seconds since the last machine was done, and where the car is, metres along the site. */
@@ -79,6 +87,8 @@ export class Roadworks implements FieldMode {
   constructor(private readonly ctx: FieldContext, resume: boolean, _confirm: () => string) {
     const kit = this.kit = missionKit(ctx), hero = () => ctx.driverHero?.() ?? 'aron', saved = readRoadworks()
     kit.words(roadworksWords)
+    // Begun anew is begun anew, also for whoever leaves before the first machine is done.
+    if (!resume && saved.active) saveRoadworks({ completed: saved.completed, active: false, step: 0 })
     this.key = new OneKey(ctx)
     const works = this.works = new Works(ctx, kit)
     works.lay(0)
@@ -86,7 +96,7 @@ export class Roadworks implements FieldMode {
     this.dig = new DigStep(works, this.haul)
     this.tip = new TipStep(works, this.haul)
     this.pipe = new PipeStep(works, this.dig.dig.digger)
-    this.gravel = new GravelStep(works)
+    this.gravel = new GravelStep(works, this.pipe.back)
     this.roll = new RollStep(works)
     this.steps = [this.dig, this.tip, this.pipe, this.gravel, this.roll]
     bystanders(works)
@@ -102,12 +112,11 @@ export class Roadworks implements FieldMode {
     Shadows.prepare(this.car.root)
     ctx.root.add(this.car.root)
     works.above(this.car.root)
-    this.strip = new StepStrip(ctx)
     if (typeof document !== 'undefined') { this.way = wayFinder(ctx); this.way.show(false) }
     this.dial = rideGuide(ctx, 'tractor', false)
     this.dial.show(false)
     const y = works.at(24, roadAcross, this.at).y
-    this.end = { eye: works.at(-6.5, 8.6, undefined, 0), aim: works.at(25, 14.2, undefined, 0).setY(y - .2), fov: 44 }
+    this.end = { eye: works.at(-6.5, 8.6, undefined, 0), aim: works.at(25, 14.2, undefined, 0).setY(y - .2), fov: 44, travel: 4, round: works.at(1, -6, undefined, 5) }
     this.end.eye.y = Math.max(y + 3, works.site.height(this.end.eye.x, this.end.eye.z) + 2)
     this.lens = new CalmLens(this.dig.sight, (x, z) => works.site.height(x, z))
     const begun = resume && saved.active ? saved.step : 0
@@ -119,7 +128,7 @@ export class Roadworks implements FieldMode {
   /** One slow look at the slide, and into the view of play. No word is said in it. */
   private film() {
     const { works, kit } = this
-    kit.film([{ secs: 4.4, from: { eye: () => works.at(-13, 9.5, new T.Vector3(), 5.2), aim: () => works.at(22, 14, new T.Vector3(), 1), fov: 46 }, to: { eye: () => works.at(-5, 4.5, new T.Vector3(), 6.4), aim: () => works.at(18, 14, new T.Vector3(), .6), fov: 46 } }],
+    kit.film([{ secs: 4.4, from: { eye: () => works.at(41, 0, new T.Vector3(), 8), aim: () => works.at(17, 14, new T.Vector3(), .6), fov: 46 }, to: { eye: () => works.at(31, 2, new T.Vector3(), 5.2), aim: () => works.at(13, 12.5, new T.Vector3(), 1), fov: 44 } }],
       { land: 2.2, after: () => { this.play.mode = 'drive'; this.key.begin(); kit.say('host-roadworks-1') } })
     if (!kit.theatre) this.play.mode = 'drive'
   }
@@ -129,6 +138,7 @@ export class Roadworks implements FieldMode {
     const { works, play, dig, pipe, roll, haul, gravel, lens } = this, now = this.steps[step]
     play.step = step
     if (anew) {
+      this.signed = step
       this.over = -1; this.phase = 'drive'; play.phase = 'drive'; this.u = comes; this.pace = 0
       play.mode = step ? 'drive' : 'open'
       works.lay(lies[step])
@@ -179,14 +189,17 @@ export class Roadworks implements FieldMode {
     if (busy) this.time += dt
     // What the second one does: beside the first, or instead of them.
     const helps = key.pair && step.helps, theirs = helps && !step.together
+    // Their turn has come: their key is shown.
+    if (theirs && !this.helped) key.begin()
+    this.helped = theirs
     key.update(dt, input.throttle > .3, busy && step.wanted && !theirs, busy && helps)
     // No sign over a place that only goes by, and no dial before the machine is seen.
     const seen = this.lens.there > .85
-    if (seen && !this.saw) key.begin()
+    if (seen && !this.saw && this.signed !== play.step) { this.signed = play.step; key.begin() }
     this.saw = seen
     if (!playing || !seen) key.hide()
     const pace = theirs ? key.mate : key.pace
-    if (this.over < 0) step.update(playing ? dt : 0, { pace, mate: key.mate, steer: playing ? input.steer : 0, pair: key.pair })
+    if (this.over < 0) step.update(playing ? dt : 0, { pace, mate: key.mate, steer: playing ? input.steer : 0, pair: key.pair, there: this.lens.sight === step.sight && this.lens.there === 1 })
     if (play.step === 1) this.dig.fold(playing ? dt : 0)
     if (play.step < 2) haul.update(dt, !playing ? 0 : play.step ? pace : key.pair ? key.mate : 1)
     if (play.step === 1 && this.way) {
@@ -204,14 +217,14 @@ export class Roadworks implements FieldMode {
     if (busy && step.done) this.next()
     if (this.over >= 0) this.open(dt)
     // Not before the roller is out of the picture.
-    if (this.over > 2.6) this.lens.go(this.end, 2.5)
-    else if (this.over < 0) this.lens.go(steps[play.step].sight, [2.2, 2.2, 2.5, 3, 2.2][play.step], play.step === 3 ? this.pipe.back : this.lens.sight === this.pipe.over ? this.pipe.round : undefined)
+    if (this.over > 2.6) this.lens.go(this.end)
+    else if (this.over < 0) this.lens.go(steps[play.step].sight)
     this.lens.update(dt)
     // The empty lorry goes when nobody sees it any more.
     if (play.step === 2 && this.lens.there > .7) haul.lorry.root.visible = false
     this.alive(dt)
     this.noise(dt, pace)
-    this.strip.update(this.over >= 0 ? 5 : play.step, playing)
+    if (playing) this.kit.steps(this.over >= 0 ? roadSteps.length : play.step, roadSteps.length, { picture: roadMachineIcon(roadSteps[play.step] ?? 'roller') })
     this.draw(dt)
   }
   private next() {
@@ -239,7 +252,7 @@ export class Roadworks implements FieldMode {
     // They stand on the old road, and between them one sees the car and the whole of the new one. Gummi and Mummi stand there already.
     const at = this.works.at(1.2, roadAcross - 1.2, new T.Vector3()), party = this.ctx.root.getObjectByName('Celebration')
     if (party) this.works.above(party)
-    this.kit.win({ summary: tr('The road is open.', 'Vegurinn er opinn.'), stars: 3, last: false, at: { x: at.x, z: at.z, yaw: this.works.along + Math.PI - .12 }, who: ['betty'] })
+    this.kit.win({ summary: tr('The road is open.', 'Vegurinn er opinn.'), at: { x: at.x, z: at.z, yaw: this.works.along + Math.PI - .12 }, who: ['betty'] })
   }
   private alive(dt: number) {
     const { play, haul, dig, pipe, gravel, smoke, works, kit, car } = this, step = this.steps[play.step], hard = clamp(step.power)
@@ -279,7 +292,6 @@ export class Roadworks implements FieldMode {
     this.key.dispose()
     this.way?.dispose()
     this.dial.dispose()
-    this.strip.dispose()
     this.works.rocks.dispose()
   }
 }

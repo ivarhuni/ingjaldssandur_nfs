@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import * as T from 'three'
 import { arenaFloor } from './arena-floor'
 import { ArenaDriver, arenaRate, TownField, towerPoints, unitPoints } from './arena-sim'
@@ -45,10 +46,12 @@ const titles=[
   ()=>tr('South field','Suðurtún'),
 ]
 type Store=Pick<Storage,'getItem'|'setItem'>
-let fallback:string|null=null
-const journal:Store={
-  getItem(key){try{return localStorage.getItem(key)}catch{return fallback}},
-  setItem(key,value){fallback=value;try{localStorage.setItem(key,value)}catch{/* This visit still has its points. */}},
+let points:string|null=null
+/** The points of the last race are not in the storage: what is there is older, or nothing. */
+let unsaved=false
+export const journal:Store={
+  getItem(key){if(unsaved)return points;try{return localStorage.getItem(key)}catch{return points}},
+  setItem(key,value){points=value;unsaved=true;try{write(localStorage,key,value);unsaved=false}catch{/* This visit still has its points. */}},
 }
 
 // A replay can start at any race. Without a matching checkpoint the race is
@@ -147,12 +150,11 @@ function round(ctx:FieldContext,leg:Leg) {
   const hand=leg===1?leanOut(models[logi].root,'logi',castMaterial(),{side:models[logi].lamps.halfWidth,sill:1.02,ahead:.12}):undefined
   if(hand)hand.root.visible=false
   const dress=stageDress(models[0],2)
-  const beam=dippedBeams(ctx)
+  const beam=dippedBeams(ctx,models[0])
   ctx.root.add(spray.root,stunts.root,powers.root)
   powers.bindCars(models.map(({root},i)=>({root,id:race.racers[i].car.id})))
   const normal=new T.Vector3(),back=new T.Vector3(),basis=new T.Matrix4(),jump=makeJumpPose()
-  const panel=strip(ctx),caption=strip(ctx,true),skip=skipPrompt(ctx)
-  if(caption)caption.style.display='none'
+  const panel=strip(ctx),skip=skipPrompt(ctx)
   let key='',bearing=0,first=true,ended=false,after=0,coast=0,velocity=0
   const finish=()=>{
     if(ended)return
@@ -173,11 +175,6 @@ function round(ctx:FieldContext,leg:Leg) {
           velocity=p.speed
           field.say(leg?'s05-mid-2':'s05-mid-1')
           if(leg)ctx.sceneCue?.('horn-logi')
-          if(caption){
-            caption.style.display='flex'
-            caption.textContent=leg?tr('Logi · You are not half bad, Aron!','Logi · Þú ert ekkert slor, Aron!'):
-              tr('Gauja · Kubb in the break! Aron Máni throws first!','Gauja · Kubb í hléinu! Aron Máni kastar fyrstur.')
-          }
         }
         after+=dt
         velocity=T.MathUtils.damp(velocity,4+9*input.throttle-4*input.brake,3,dt)
@@ -207,7 +204,6 @@ function round(ctx:FieldContext,leg:Leg) {
           const {x,y,z}=body.position,delta=yaw-bearing
           bearing=first?yaw:bearing+Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*8))
           chaseView({x,z,h:y,bearing,speed:r.speed,motion},camera,ctx.ground,view)
-          beam({x,z,yaw})
           first=false
           if(leg===1&&after){
             view.eye.addScaledVector(at.right,-2*enter).addScaledVector(at.forward,4*enter)
@@ -218,6 +214,8 @@ function round(ctx:FieldContext,leg:Leg) {
           if(!body.visible)hidden|=1<<i
         }
         model.update(dt,r.speed,r.steer,r.brake,r.boost,motion,twist)
+        // The lamps as they are now, brake and all.
+        if(!i)beam({x:body.position.x,z:body.position.z,yaw})
       }
       if(hand&&after)hand.play(after,[{t:.63,do:'thumb',arm:'L',dur:3.7}],enter)
       const near=detail.follow(models,view.eye)
@@ -243,12 +241,13 @@ function round(ctx:FieldContext,leg:Leg) {
       ctx.draw(view.eye,view.aim,view.fov,dt,models[0],p.speed)
     },
     advance(){if(lap.done)finish()},
-    dispose(){ended=true;panel?.remove();caption?.remove();skip.dispose()},
+    // The rivals go with the scene they are in, or the book of stock cars would hold them for good.
+    dispose(){ended=true;panel?.remove();skip.dispose();detail.abandon()},
   }
   return field
 }
 export const cupRace=(leg:Leg):SagaDrive=>({
-  title:titles[leg],car:'cx30',light:ladder[2].light[leg],track:route[leg],racing:true,build:ctx=>round(ctx,leg),
+  title:titles[leg],errand:()=>tr('Race to the finish','Keppið í mark'),car:'cx30',light:ladder[2].light[leg],track:route[leg],racing:true,build:ctx=>round(ctx,leg),
 })
 
 // Give the show the harbour's own seven stacks and two steel posts. The
@@ -300,7 +299,7 @@ export class Harbour {
 
 const showName=()=>tr('Harbour show','Sýningarlota í Höfninni')
 export const harbourShow:SagaDrive={
-  title:showName,car:'cx30',track:tracks.find(t=>t.id==='airport')!,light:'sunset',
+  title:showName,errand:()=>tr('Break the yellow things','Brjótið gulu hlutina'),car:'cx30',track:tracks.find(t=>t.id==='airport')!,light:'sunset',
   build(ctx){
     const show=new Harbour(),{driver,town}=show
     const deck=arenaFloor(ctx,1,'town'),car=makeSoapbox(ctx.car),boats=wharf(deck)

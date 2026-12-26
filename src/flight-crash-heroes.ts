@@ -138,14 +138,6 @@ export function reunion(who:HeroId,t:number,apart:number,watch:(who:HeroId)=>{ya
   const alive=1-T.MathUtils.smoothstep(t,.72,.98), again=T.MathUtils.smoothstep(t,4.9,5.15)
   for(const i of [0,1])free(i,.42+.08*Math.sin(t*15+i),.86+.08*Math.sin(t*17+i),.12,Math.max(alive,again))
   pose.pitch-=.22*alive
-  // Then the hay has to come out of the hair of the small one. He helps, the way a dog does.
-  const brush=T.MathUtils.smoothstep(t,.95,1.15)*(1-T.MathUtils.smoothstep(t,1.85,2.05)), shake=T.MathUtils.smoothstep(t,1.42,1.5)*(1-T.MathUtils.smoothstep(t,1.9,2.02))
-  if(child){pose.yaw+=.62*shake*Math.sin(t*40);pose.roll+=.22*shake*Math.sin(t*40+1);pose.twist+=.18*shake*Math.sin(t*40+.6);pose.pitch+=.12*brush}
-  else if(brush>0) {
-    const stroke=Math.sin(t*17)
-    pose.hands[0].layers.push({w:brush,shape:{of:'floor',at:[-(apart-9)+7*stroke,123+4*Math.abs(stroke),7],by:'palm',fingers:[-1,.1,.2],palm:[0,-1,0],elbow:[-.3,-.3,-1],curl:loose}})
-    pose.sway-=.20*brush;pose.yaw-=.55*brush;pose.pitch+=.38*brush;pose.drop+=6*brush
-  }
   // The high five: down, up and clap, with a hop from the small one.
   const five=T.MathUtils.smoothstep(t,2.1,2.42)*(1-T.MathUtils.smoothstep(t,2.72,3.0)), hit=Math.exp(-(((t-2.5)/.07)**2))
   if(five>0) {

@@ -20,6 +20,10 @@ The 3 minute 44 second film visits all eleven circuits and the Road 624 time tri
 | 2:56 | Flugvöllur | Red 135 Redline | Aurora |
 | 3:12 | Road 624 | 2025 Mazda CX-30 | Sunset |
 
+## Music for every trailer
+
+A trailer carries only hip hop or other fun, uplifting tunes from the owner's own [game playlist](../docs/music.md#playlist-reference), never music composed by agents (owner, 22, 24 and 25 December 2026). The song keeps its own speed and pitch.
+
 ## Picture
 
 The film opens at Brekka, passes the hall at Vorblóm and climbs past Þorsteinshornið. After Sæbólsvík, watch the red Massey Ferguson 135 Redline boost on the old runway. It reaches 317.4 km/h at 3:05.6 with the Turbo setup. The CX-30 returns at Sandsheiði and crosses Áin at 3:32.7. The last camera glides back over the beach at Sæból.
@@ -49,7 +53,7 @@ No mission in the game starts a song partway. The player always starts a song fr
 
 ## Trailers recut to the playlist · v1.5.2
 
-Every trailer on the website now runs on a song from the [game playlist](../docs/music.md#playlist-reference), and each tile credits it. On 22 December 2026 seven films were cut again from their finished pictures. Six had carried composed scores. The seventh, Á fullri ferð, had *Black Betty* slowed to 96.8 per cent to fit a 120 BPM edit. Do not score a trailer with composed music, and never change a song's speed or pitch.
+Every trailer on the website now runs on a song from the [game playlist](../docs/music.md#playlist-reference), and each tile credits it. On 22 December 2026 seven films were cut again from their finished pictures. Six had carried composed scores. The seventh, Á fullri ferð, had *Black Betty* slowed to 96.8 per cent to fit a 120 BPM edit.
 
 The cuts sit on the beats of the song, tracked in the recording. Passages join a whole number of beats apart, on a bar line where the song allows it, and never inside a sung word. Each film ends on its song's own ending. Engines, tyres, water, impacts and voices come from the earlier masters. The music drops by up to 8.5 dB while somebody speaks, and by up to 11 dB in Leiðarljós. The four other films already used their songs at the recorded speed.
 
@@ -66,6 +70,18 @@ These are recuts of finished pictures, so their lengths follow those pictures. T
 | Á fullri ferð | Spiderbait · Black Betty | 4.3–87.0, 201.3–205.2 | 86.7 s | The guitar break is the loop and the last chord rings out under the title. One sung line, 34.5–36.4, is replaced by the refrain at 40.3 |
 
 The masters read −14.0 to −14.3 LUFS with true peaks of −1.6 dBTP or lower. A machine transcription found no strong language in the passages used. *I Am Weightless* and *Back on a Mission* have some elsewhere, so those passages stay out. The levels, frame counts and cut points were measured. Nobody has listened to the seven films yet.
+
+## New trailers · December 2026
+
+On 24 December 2026 the owner asked for the trailers to be made again, only on hip-hop or upbeat songs. Each new film is filmed from the game of the day on High at 1920 × 1080 and 30 frames a second, without the HUD, and not one picture comes from an older film. It runs on its song at the recorded speed and pitch, with one gain for the whole song. Every cut falls on a beat tracked in the recording, and passages join on bar lines with a 12 ms crossfade. Under the song lies the game's own engine, road, water and weather sound, about 9 dB lower. Nobody speaks. The only words on the pictures are the film's name and the game's.
+
+| Film | Song | Seconds used from the song | Length | Where picture and song meet |
+| --- | --- | --- | --- | --- |
+| Dalurinn | Snoop Dogg feat. The Doors · Riders on the Storm | 1.26–10.71, 245.95–295.35, 333.00–361.15 | 87.0 s | Rain in the song is rain in the picture, first and last. The sun is out on the first drum, and the drum falls away as the headlamps go out |
+| Allt í botn! | Christopher Lawrence · Rush Hour | 282.68–339.21, 424.03–441.93 | 74.4 s | The lights turn green on the last beat before the build. The full beat enters with the double helix at Ástún, and the song steps down as the car crosses the line |
+| Heim í hlað | Paul van Dyk · Nothing but You | 192.49–264.56, 368.05–388.40 | 92.4 s | The beat returns as the tractor comes over the crest. The bass leaves as it stops in the yard |
+| Hjólför | Cirrus · Back on a Mission | 0.26–34.55, 189.98–212.81 | 57.1 s | The wheels leave the gravel as the groove enters. The bass drops out as the car stops at the river and comes back with the bow wave |
+| Ljósin í dalnum | Fluke · Switch/Twitch | 166.94–200.38, 217.08–250.46, 556.82–571.57 | 81.6 s | The headlamps come on with a bar of the breakdown, the full beat enters with the green lights at Samkomuhúsið, and the lamps go out on the last chord |
 
 ## Rebuild
 

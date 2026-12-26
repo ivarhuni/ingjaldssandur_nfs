@@ -9,6 +9,7 @@ import { road624 } from '../src/road-624'
 import { RoamRides, rideStations } from '../src/roam-rides'
 import type { Drive } from '../src/types'
 import type { AtlasId } from '../src/story-atlas'
+import { miniDocument } from './mini-dom'
 
 // The drive imports stylesheets through Vite. Load its input rule in Node.
 registerHooks({
@@ -17,6 +18,7 @@ registerHooks({
   load:(url,context,next)=>url.endsWith('.css') ? {format:'module',source:'',shortCircuit:true} : next(url,context),
 })
 const {ValleyDrive,destinationInput}=await import('../src/valley-drive')
+const {valleyPanel}=await import('../src/valley-panel')
 
 const idle:Drive={throttle:0,brake:0,steer:0,handbrake:false,boost:false,clutch:0,
   shiftUp:false,shiftDown:false,reset:false,item:false}
@@ -24,10 +26,10 @@ const mazda=cars.find(c=>c.id==='cx30')!
 
 // The real drive with its scene and HUD swapped for the free-roam rides,
 // leaving out WebGL and the document.
-function begin(to:AtlasId,from?:AtlasId,chime=(_hz:number)=>{}) {
+function begin(to:AtlasId,from?:AtlasId,chime=(_hz:number)=>{},panel?:typeof valleyPanel,more:object={}) {
   let rides:RoamRides|undefined
   const ctx={root:new Group(),track:road624,car:mazda,ground:drivingSurface(road624),
-    tune:makeTune,driverHero:()=>'aron',prepareVehicle:()=>{},chime} as unknown as FieldContext
+    tune:makeTune,driverHero:()=>'aron',prepareVehicle:()=>{},chime,...more} as unknown as FieldContext
   const arrivals:string[]=[]
   const drive=new ValleyDrive(ctx,to,from,[],id=>arrivals.push(id),{
     roam:roamCtx=>{
@@ -35,7 +37,7 @@ function begin(to:AtlasId,from?:AtlasId,chime=(_hz:number)=>{}) {
       return {run:own.run,update:(dt:number,input:Drive)=>own.update(dt,input),dispose(){}}
     },
     stops:()=>()=>{},
-    panel:()=>({update(){},dispose(){}}),
+    panel:panel??(()=>({update(){},dispose(){}})),
   })
   return {drive,arrivals,rides:rides!,run:()=>rides!.run}
 }
@@ -73,6 +75,22 @@ test('whoever only holds the throttle is in the visit, once, without another key
     for(let i=0;i<120;i++)drive.update(1/30,input)
     assert.deepEqual(arrivals,['bakery'],'after '+t)
   }
+})
+
+test('the car that rolls to the visit by itself leaves the key and the hand; his own press takes them away',t=>{
+  const body=miniDocument(t)
+  const {drive,run}=begin('bakery','six',undefined,valleyPanel,{hud:body,hint:()=>'W'}),key=body.querySelector('.glass-key')!
+  let fast=0
+  drive.route.start(run(),'heli')
+  for(let i=0;i<30*30&&!drive.route.nearby;i++) {
+    drive.update(1/30,idle)
+    if(!drive.route.nearby)assert.ok(!key.hidden,'at '+i/30)
+    fast=Math.max(fast,run().speed)
+  }
+  assert.ok(fast>2,'it rolled '+fast)
+  assert.equal(key.dataset.hand,'')
+  drive.update(1/30,{...idle,throttle:1})
+  assert.ok(key.hidden)
 })
 
 test('an arrival sounds once, however often he lets go of the throttle and rolls on',t=>{

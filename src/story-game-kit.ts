@@ -137,7 +137,7 @@ function shore(c:Pen) {
 // painted once per chapter so ripples, wool and machinery can move freely.
 export function backdrop(c:Pen,id:StoryId) {
   const night=id==='bonfire',dusk=id==='bale'||id==='wrap'||id==='rally'
-  const winter=night||id==='feed'||id==='snowmobile',beach=id==='rubbish'
+  const winter=night||id==='feed'||id==='snowmobile'||id==='rally',beach=id==='rubbish'
   wash(c,0,225,night?'#15264f':dusk?'#db8273':'#55c8df',night?'#4f98a8':dusk?'#ffebaf':'#fff7cf')
   if(night) {
     for(let i=0;i<58;i++)oval(c,(i*283)%959,(i*119)%159,1+i%2,1+i%2,'#effaf7','')
@@ -164,11 +164,11 @@ export function backdrop(c:Pen,id:StoryId) {
   poly(c,[0,32,88,60,153,55,182,71,140,65,98,70,62,63,79,62,0,41],winter?'#f3fbff':'#ffeece9e','')
   if(beach) { shore(c);return }
   poly(c,[0,138,152,151,382,152,532,167,652,161,817,124,960,128,960,204,0,206],
-    night?'#739dbf':winter?'#bfdfed':dusk?'#b09565':'#74aa78','')
-  wash(c,181,480,night?'#a6cce1':winter?'#f9fcf8':dusk?'#f1c259':'#b3d965',
-    night?'#5278a1':winter?'#a2d1ed':dusk?'#d9934a':'#6db567')
-  if(!winter && id!=='rally')brekka(c,dusk)
+    night?'#739dbf':winter?dusk?'#dcc6d8':'#bfdfed':dusk?'#b09565':'#74aa78','')
+  wash(c,181,480,night?'#a6cce1':winter?dusk?'#fff0e2':'#f9fcf8':dusk?'#f1c259':'#b3d965',
+    night?'#5278a1':winter?dusk?'#b4aedb':'#a2d1ed':dusk?'#d9934a':'#6db567')
   if(winter)return
+  brekka(c,dusk)
   for(let i=0;i<83;i++) {
     const x=(i*163)%960,y=196+(i*71)%278
     line(c,[x-5,y-4,x,y,x+4,y-8],dusk?'#cd763560':'#43825660',2.4)

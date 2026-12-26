@@ -10,7 +10,7 @@ import { ladder, readLadder, rivalDriver, rungs, type Ladder, type Rung } from '
 // and under the player's fingers. Coordinates are in a 700 × 840 slate.
 export const chalk=['','#e1ffff','#ffcb4e','#a9bbff','#add9f7','#dfadff','#82eabb','#fff395','#ffaf6d']
 export const boardTitle=()=>tr("Racers’ List",'Kappalistinn')
-export const rivalName=(n:Rung)=>n===1?tr('The Ghost','Draugurinn'):
+export const rivalName=(n:Rung)=>n===1?'Brekkuskotta':
   ladder[n].drivers.map(id=>rivalDriver(id).name).join(tr(' and ',' og '))
 const cream='#fffbe4'
 const stroke=(d:string,colour=cream,width=4,extra='')=>

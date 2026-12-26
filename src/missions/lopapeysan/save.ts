@@ -1,3 +1,5 @@
+import { write } from '../../party/album'
+
 // The sweater that was made, and which yoke it has; and the yoke that was chosen
 // for one that is not finished, for whoever leaves in the middle and comes back.
 const key = 'sandur.lopapeysa.v1'
@@ -12,4 +14,4 @@ export function readSweater(store: Slot | undefined = slot()): Kept {
     return kept?.v === 1 ? { yoke: yoke(kept.yoke), chosen: yoke(kept.chosen) } : {}
   } catch { return {} }
 }
-export function keepSweater(more: Kept, store: Slot | undefined = slot()) { try { store?.setItem(key, JSON.stringify({ v: 1, ...readSweater(store), ...more })) } catch { /* Play goes on without a store. */ } }
+export function keepSweater(more: Kept, store: Slot | undefined = slot()) { try { if (store) write(store, key, JSON.stringify({ v: 1, ...readSweater(store), ...more })) } catch { /* Play goes on without a store. */ } }

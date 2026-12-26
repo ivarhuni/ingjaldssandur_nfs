@@ -68,6 +68,20 @@ export class EarthFall {
     this.lying.frustumCulled = false
     this.lying.castShadow = this.lying.receiveShadow = true
   }
+  /** One that rolled there long ago and lies. It carries nothing, as all that lie do. */
+  strew(x: number, z: number, radius: number, stone: boolean, mix: ArrayLike<number>, wet: number) {
+    if (this.lie >= this.rests.length / stride || !this.field.inside(x, z, .3)) return
+    const n = this.count_, d = this.data, r = this.rests, o = this.lie * stride
+    if (n >= this.room) return
+    this.one(x, 0, z, 0, 0, 0, radius, 0, mix, wet, stone ? 1 : 0)
+    this.count_ = n
+    for (let k = 0; k < stride; k++) r[o + k] = d[n * stride + k]
+    const k = this.field.index(x, z)
+    r[o + 1] = this.field.height(x, z) + r[o + 6] * r[o + 21] * .4; r[o + 7] = k < 0 ? 0 : this.field.state[4 * k]
+    if (r[o + 21] < .5) { const a = this.toss() * 6.28; r[o + 10] = Math.cos(a); r[o + 11] = 0; r[o + 12] = Math.sin(a); r[o + 14] = (this.toss() - .5) * .5 }
+    this.lie++
+    this.moved = true
+  }
   /** Nothing falls and nothing lies about any more: the place is laid out anew. */
   calm() { this.owed.volume = 0; this.count_ = this.lie = this.mesh.count = this.lying.count = 0 }
   /** A blade or a wheel comes this way: what lies before it hops on ahead. */

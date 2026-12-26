@@ -194,9 +194,35 @@ export class MissionMedal {
     return mesh
   }
 
+  /** The same medal out in the valley: it shares everything with this one. shine: with the light behind it, as it hangs in the sky. */
+  twin(shine=false) {
+    const root=new T.Group()
+    root.name='Medal'
+    for(const part of this.root.children) {
+      if(part===this.sparks||part===this.halo)continue
+      root.add(part.clone())
+    }
+    if(shine) {
+      const own=(this.halo.material as T.ShaderMaterial).clone()
+      own.uniforms.power.value=.55
+      this.kept.push(own)
+      const light=new T.Mesh(this.halo.geometry,own)
+      light.position.z=-.4
+      light.renderOrder=3
+      root.add(light)
+    }
+    return root
+  }
+  /** It lies where it belongs at once, without its fall. */
   drop() {
     this.age=0
     this.root.visible=true
+  }
+  /** Away with it, and it says nothing more until it is let fall again. */
+  hide() {
+    this.age=-1
+    this.landed.length=0
+    this.root.visible=false
   }
   update(dt:number,way:1|-1=1) {
     this.landed.length=0

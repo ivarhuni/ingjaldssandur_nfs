@@ -2,12 +2,12 @@
   position:absolute;inset:0;overflow:hidden;pointer-events:none;
   --edge:max(14px,3.3vw);--inset:3vh;
   --glass:linear-gradient(165deg,#17354bf5,#041323f0 80%);
-  color:#f7fbff;letter-spacing:.065em;text-transform:uppercase;
-  font:700 clamp(12px,min(1.06vw,1.9vh),27px)/1.18 var(--body);
+  color:#f7fbff;font:700 clamp(12px,min(1.06vw,1.9vh),27px)/1.18 var(--body);
 }
 .roam-hud [hidden] {display:none}
+/* Under the strip of glass.css. */
 .roam-north {
-  position:absolute;left:var(--edge);top:var(--inset);display:flex;flex-direction:column;
+  position:absolute;left:calc(3vw + env(safe-area-inset-left));top:calc(var(--glass-top) + max(44px,72*var(--gp)) + 1.6vh);display:flex;flex-direction:column;
   align-items:flex-start;gap:1.25vh;max-width:43vw;
 }
 .roam-north>div {
@@ -16,21 +16,16 @@
   box-shadow:inset 0 1px #aadfff7a,inset 0 -2px #031023ab;
   max-width:100%;overflow-wrap:anywhere;
 }
-.roam-place {border-left:.6em solid var(--hot)}
 .roam-hud .roam-north svg {display:block;width:4.1em;flex:none}
-.roam-hud small {color:var(--ice);font-size:.94em}
-.roam-hud b {display:block;font:italic 800 2em/1 var(--display);letter-spacing:.005em;text-transform:none}
-.roam-place b {margin-top:.09em}
-.roam-prize b {font-size:1.62em}
+.roam-prize b {display:block;font:italic 800 1.62em/1 var(--display)}
 .roam-prize i {display:block;flex:none}
 @media(max-width:1120px),(max-height:560px) {
   .roam-hud {--edge:2.5vw}
   .roam-north>div {padding:.51em .94em .51em .85em;gap:.45em}
   .roam-hud .roam-north svg {width:3.33em}
-  .roam-place b {font-size:1.8em}
   .roam-prize b {font-size:1.42em}
 }
 @media(max-aspect-ratio:1/1) {
   .roam-north {max-width:52vw}
-  .roam-place b,.roam-prize b {font-size:1.35em}
+  .roam-prize b {font-size:1.35em}
 }

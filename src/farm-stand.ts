@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { farmShape, hasFarmModel, type Level } from './farm-models'
-import { farmSurface } from './farm-surface'
+import { farmSurface, farmSurfaces } from './farm-surface'
 import { activeGraphics } from './graphics'
+import { homeShape, homeStands } from './lit-homes'
 import type { FarmKit, Frame } from './farm-kit'
 
 // Puts the modelled buildings (src/farm-models.ts) where the old ones stood,
@@ -24,6 +25,8 @@ export function yardLight(p: Frame, power: number) {
 /** Low keeps the plain farms. */
 export const farmsModelled = () => activeGraphics().model !== 'low'
 
+const [glass, lamp] = ['glass', 'lamp'].map(name => farmSurfaces.indexOf(name))
+
 /** Metres beyond the building's own reach where the plainer copies take over. */
 const ranges = { high: [58, 210], medium: [26, 120], low: [0, 60] } as const
 
@@ -38,10 +41,12 @@ export function standFarm(p: Frame, id: string, name = 'Farms · ' + id) {
   for (const [level, from] of [[0, 0], [1, reach + middle], [2, reach + far]] as const) {
     const shape = farmShape(id, level as Level)
     if (!shape) continue
+    homeShape(id, shape, glass, lamp)
     const copy = new T.Mesh(shape, paint)
     copy.name = name + (level ? ' · copy ' + level : '')
     const snow = p.kit.winter && farmShape(id, level as Level, 'snow')
     if (snow) {
+      homeShape(id, snow, glass, lamp)
       const cover = new T.Mesh(snow, paint)
       cover.name = name + ' · snow'
       copy.add(cover)
@@ -51,6 +56,7 @@ export function standFarm(p: Frame, id: string, name = 'Farms · ' + id) {
   // The valley keeps its silhouette after the yard round it has gone (scenery.ts).
   lod.userData.farmstead = true
   lod.userData.model = id
+  homeStands(p.kit, p.kit.valley, id, p.origin, lod)
   p.kit.add(lod)
   return true
 }
@@ -72,7 +78,9 @@ export function buildingModel(type: string, w: number, d: number) {
 /** A working house with its shade, and at night the light from its door lamps (x, z, width, depth, strength). */
 export function standBarn(p: Frame, id: string, w: number, d: number, ...pools: (readonly [number, number, number, number, number])[]) {
   if (!standFarm(p, id)) return false
-  p.shade(w + 3, d + 3)
-  for (const [x, z, wide, deep, strength] of pools) p.at(x, 0, z).pool(wide, deep, strength)
+  p.kit.foot(p, id, () => {
+    p.shade(w + 3, d + 3)
+    for (const [x, z, wide, deep, strength] of pools) p.at(x, 0, z).pool(wide, deep, strength)
+  })
   return true
 }

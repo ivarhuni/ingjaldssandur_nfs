@@ -43,7 +43,7 @@ const critical:readonly [line:string,word:string][]=[
   ['rescue-come-4','skeggið'],['rescue-come-5','bílaþvottur'],['rescue-come-6','Þrettán'],['rescue-come-6','einn'],
   ['rescue-come-6','fínn'],['rescue-come-6','bíll'],['rescue-come-7','Úthafssigling'],['rescue-come-8','Dekkin'],
   ['rescue-come-8','yfirleitt'],['rescue-come-9','Pikkfastur'],
-  ['rubbish-intro-1','ykkur'],['vaktin-betty-2','þetta'],['rally-drive-1','ekki'],['bale-intro-1','ekki'],['s06-mid-10','Bíddu'],
+  ['rubbish-intro-1','ykkur'],['vaktin-betty-2','Brekkuskotta'],['s02-open-3','Brekkuskotta'],['s06-open-1','Brekkuskotta'],['s07-hver-ertu-1','Brekkuskotta'],['s07-hver-ertu-2','Brekku'],['rally-drive-1','ekki'],['bale-intro-1','ekki'],['s06-mid-10','Bíddu'],
   ['kappakort-mundi-boast','rúllar'],['host-heli-1','rúllaði'],['radio-ad-8','Halli'],['s09-mid-1','Kolla'],['gongur-10','Allar'],
 ]
 test('the critical words are said right',()=>{
@@ -56,5 +56,5 @@ test('the critical words are said right',()=>{
 
 test('the lines that are still too short only become fewer',()=>{
   const faulty=Object.entries(measured).filter(([,line])=>line.words.some(w=>w[7]>.15)).map(([id])=>id)
-  assert(faulty.length<=54,faulty.length+' lines: '+faulty.join(' '))
+  assert(faulty.length<=48,faulty.length+' lines: '+faulty.join(' '))
 })

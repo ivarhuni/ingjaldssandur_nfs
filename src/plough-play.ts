@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { tr } from './i18n'
 import { performance } from './performance'
 import { descentLength, runout } from './descent'
@@ -128,16 +129,19 @@ export const ploughLines={
   ok:say('ok','betty','Takk, elskurnar. Ég bíð inni með kakóið.',
     'Thank you, dears. I’ll wait inside with the cocoa.'),
   c1:say('c1','kristjan','Í gegn! Áfram með ykkur.','Through! Keep going.'),
-  g1:say('g1','gauja','Krakkarnir bjuggu til snjókeilur handa ykkur. Keyrið bara í gegn!',
-    'The kids built snow skittles for you. Just drive through!'),
+  g1:say('g1','gauja','Snjókeilur frá krökkunum. Keyrið beint í gegn!',
+    'Snow skittles from the kids. Drive straight through!'),
   w1:say('w1','betty','Þið komust! Nú kveiki ég.','You made it! Now I’ll switch them on.'),
+  // In the story the power is out in the whole valley until the great switch: Sæból has a machine of its own.
+  own:say('own','betty','Þið komust! Ég set ljósavélina í gang.','You made it! I’ll start the generator.'),
   w2:say('w2','betty','Sjáið þið ljósin? Nú rata allir heim.','Can you see the lights? Now everyone can find their way home.'),
   // In the story the road was cleared for this: Kolla's fourth wheel.
   wheel:say('wheel','betty','Nú má Kolla fá varadekkið mitt.','Now Kolla can have my spare wheel.'),
 } satisfies Record<string,PloughLine>
 type LineId=keyof typeof ploughLines
-/** The recording of a line: her words about the spare wheel belong to the story. */
-export const ploughClip=({id}:PloughLine)=>id==='wheel'?'s09-mid-1':'plough-'+id
+const ofTheStory:Readonly<Record<string,string>>={wheel:'s09-mid-1',own:'s09-mid-6'}
+/** The recording of a line: her words about the generator and the spare wheel belong to the story. */
+export const ploughClip=({id}:PloughLine)=>ofTheStory[id]??'plough-'+id
 
 // A finished run is recorded: the road stays ploughed and later missions
 // drive on it.
@@ -156,7 +160,7 @@ export function readPlough(store:Store|undefined=storage()):PloughRecord {
 // A road left half way is taken up again where the last lamp was lit, with the
 // lamps burning and the drifts gone. Kept apart from the finished run.
 export const ploughAtKey='sandur.story.plough.at.v1'
-function readAt(store:Store|undefined) {
+export function readAt(store:Store|undefined=storage()) {
   try{
     const at=Number(store?.getItem(ploughAtKey)||0)
     return at>0 && at<ploughTuning.length?at:0
@@ -175,6 +179,8 @@ export class PloughPlay {
   phase:PloughPhase='drive'
   // Seconds nobody has touched anything on the road.
   idle=0
+  /** Somebody has a key down in this frame: the tractor that goes by itself is no hand. */
+  touched=false
   // The arrival takes the wheel gently and parks in the yard.
   arriving=false
   parked=false
@@ -215,8 +221,9 @@ export class PloughPlay {
   private readonly limit:number
   private readonly power:number
 
-  /** wheel: in chapter nine of the story she hands over her spare wheel at the end. */
-  constructor(car:Car,tune:Tune,private readonly store:Store|undefined=storage(),resume=false,readonly wheel=false) {
+  /** wheel: in chapter nine of the story she hands over her spare wheel at the end.
+   *  called: the film before it has just told her first call. */
+  constructor(car:Car,tune:Tune,private readonly store:Store|undefined=storage(),resume=false,readonly wheel=false,private readonly called=false) {
     const spec=performance(tune)
     this.power=spec.power
     // Throttle maps straight to the target speed: full pedal is 18 m/s.
@@ -245,6 +252,7 @@ export class PloughPlay {
     this.run.x=start.x
     this.run.z=start.z
     this.run.yaw=start.yaw
+    if(called)this.said.add('b1')
     if(at)this.takeUp(at)
   }
 
@@ -266,7 +274,7 @@ export class PloughPlay {
     if(at>570)this.said.add('g1')
   }
   private keep(at:number) {
-    try{this.store?.setItem(ploughAtKey,String(Math.round(at)))}
+    try{if(this.store)write(this.store,ploughAtKey,String(Math.round(at)))}
     catch{ /* The next visit starts at the first metre. */ }
   }
 
@@ -336,7 +344,7 @@ export class PloughPlay {
   private record() {
     this.keep(0)
     const best=Math.max(readPlough(this.store).best,this.gold)
-    try{this.store?.setItem(ploughKey,JSON.stringify({ploughed:true,best}))}
+    try{if(this.store)write(this.store,ploughKey,JSON.stringify({ploughed:true,best}))}
     catch{ /* The road is still ploughed for this sitting. */ }
   }
 
@@ -369,12 +377,14 @@ export class PloughPlay {
     const {run}=this
     // The call never blocks the road. Kvitta answers; silence is fine too.
     if(this.time>.3)this.say('b1')
-    if(this.time>4.6)this.say('b2')
-    if(!this.answered && ((input.kvitta && this.time>.3) || this.time>ploughTuning.callWait)) {
+    if(this.time>(this.called?.9:4.6))this.say('b2')
+    // She thanks whoever answered her; without an answer her call is simply over.
+    if(!this.answered && input.kvitta && this.time>.3) {
       this.answered=true
       this.say('ok')
-      if(input.kvitta)this.events.push({type:'answer'})
+      this.events.push({type:'answer'})
     }
+    if(this.time>ploughTuning.callWait)this.answered=true
     if(this.phase==='outro') {
       this.arrival+=dt
       if(this.arrival>ploughOutro.lights && !this.lightsOn) {
@@ -397,7 +407,8 @@ export class PloughPlay {
     }
     let throttle=clamp(input.throttle,0,1),steer=clamp(input.steer,-1,1),brake=input.brake
     // Nobody drives for a while: the tractor goes on slowly by itself until somebody does.
-    this.idle=throttle>.01 || brake>.01 || Math.abs(steer)>.08 || input.boost || input.handbrake || input.item || input.kvitta?0:this.idle+dt
+    this.touched=throttle>.01 || brake>.01 || Math.abs(steer)>.08 || !!(input.boost || input.handbrake || input.item || input.kvitta)
+    this.idle=this.touched?0:this.idle+dt
     if(this.idle>ploughTuning.idleWait)throttle=ploughTuning.idlePedal
     const auto=this.arriving
     if(auto){steer=0;brake=this.s>=this.route.length-3?1:0;throttle=brake?0:.6}
@@ -445,7 +456,7 @@ export class PloughPlay {
     // nearly in the yard, whatever is still standing behind it.
     if(!this.arriving && ((this.lastBig.gone && this.far>this.lastBig.s) || this.far>this.route.length-12)) {
       this.arriving=true
-      this.say('w1')
+      this.say(this.wheel?'own':'w1')
     }
     if(this.arriving && this.s>=this.route.length-6 && Math.abs(run.speed)<.25) {
       this.parked=this.bettyOut=true
@@ -506,7 +517,10 @@ export class PloughPlay {
     for(let i=0;i<this.skittles.length;i++) {
       const k=this.skittles[i]
       if(!k.alive)continue
-      if(Math.abs(bs-k.s)<1.1 && Math.abs(lateral-k.off)<2.3) {
+      // What the blade misses goes down when the snow it throws aside gets there:
+      // 6.5 m aside of it, and by then the blade is 10.5 m farther on.
+      const aside=Math.abs(lateral-k.off),past=bs-k.s
+      if(aside<6.5 && past<12 && past>Math.max(-1.1,(aside-2.3)*2.5)) {
         k.alive=false
         this.toppled++
         this.events.push({type:'skittle',skittle:k.index,speed})

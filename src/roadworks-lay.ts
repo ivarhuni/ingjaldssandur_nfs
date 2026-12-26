@@ -26,18 +26,22 @@ export const trenchFloor = (v: number) => -trench.deep + .02 * (v - roadAcross)
 /** Below the road the brook has its old bed down to the meadow, winding a little: where its middle is, so far across. */
 export const brookAt = (v: number) => trench.u + .95 * sin((8.8 - v) * .55) * ramp(8.8 - v, .6, 4)
 const brookEnds = .7
+/** A bar of stones across that bed holds a pool below the pipe: so high. */
+const sill = .5
 /** The pond above the road, and the bank that still holds it. */
 export const pond = { u: slideMiddle, v: 22.4, long: 4.3, wide: 2.9, deep: .78, bank: 19.3 } as const
 /** How thick the new gravel is when it is rolled. */
 export const layer = .12
 export const roadHump = (u: number, v: number) => .12 * ramp(u, 17.5, 23.4) * (1 - ramp(u, 24.6, 32)) * (1 - ramp(abs(v - roadAcross), 3.0, 5.2))
 /** How much of its thickness the new gravel has at a place: it meets the old road without a step, and its shoulders run down to the verge. */
-export const crown = (u: number, v: number) => ramp(u, stretch.from - .3, stretch.from + 2.4) * (1 - ramp(u, stretch.to - 2.4, stretch.to + .3)) * (1 - ramp(abs(v - roadAcross), rolled, halfRoad + .5))
+export const crown = (u: number, v: number) => ramp(u - tongue(v, 1), stretch.from - .3, stretch.from + 4.4) * (1 - ramp(u + tongue(v, 8), stretch.to - 4.4, stretch.to + .3)) * (1 - ramp(abs(v - roadAcross), rolled, halfRoad + .5))
+/** Its ends run out in tongues, so many metres short of the straight line. */
+const tongue = (v: number, end: number) => 1.5 * noise(v * .62, end) + .5 * noise(v * 2.1, end + 3)
 /** Heaps of gravel for the dozer: where, how wide, how high. */
 export const heaps = [[15.6, 12.2, 1.9, .95], [18.2, 16.0, 2.0, 1.0], [21.4, 13.2, 2.1, 1.05], [24.2, 16.2, 1.9, .90], [26.6, 12.4, 2.0, 1.0], [29.6, 15.2, 2.1, 1.0], [32.2, 12.6, 1.7, .80]] as const
 
 export type Stage = 0 | 1 | 2 | 3 | 4 | 5 | 6
-/** 0 the slide; 1 cleared, with a trench and a pond; 2 the pipe lies and the brook runs; 3 stone over it; 4 heaps of gravel; 5 spread; 6 rolled. */
+/** 0 the slide; 1 cleared, with a trench and a pond; 2 the same, for the pipe; 3 stone over it; 4 heaps of gravel; 5 spread; 6 rolled. */
 export function layRoad(field: EarthField, stage: Stage) {
   field.reset()
   if (!stage) { laySlide(field); return }
@@ -48,23 +52,23 @@ export function layRoad(field: EarthField, stage: Stage) {
     // What the machines pushed aside lies along both edges.
     const rest = slideDepth(u, v), left = rest * .42 * (1 - ramp(v, 8.6, 10.2)) * ramp(v, 3, 6.5), right = rest * .55 * ramp(v, 18.4, 20.8)
     loose = max(left, right) * (.7 + .6 * n)
-    const inRoad = across < halfRoad + 1.1 && u > stretch.from - 1.5 && u < stretch.to + 1.5, torn = stage < 4 ? 2.6 * (noise(v * .55, 3 + (u > slideMiddle ? 9 : 0)) - .5) + 1.1 * (noise(v * 1.7, u * .9) - .5) : .5 * (noise(v * 1.3, u * .7) - .5), edge = ramp(u + torn, stretch.from - 1.5, stretch.from + (stage < 4 ? 2.0 : .9)) * (1 - ramp(u + torn, stretch.to - (stage < 4 ? 2.0 : .9), stretch.to + 1.5)) * (1 - ramp(across + .5 * (n - .5), halfRoad + .1, halfRoad + 1.1))
+    const inRoad = across < halfRoad + 1.1 && u > stretch.from - 1.5 && u < stretch.to + 1.5, torn = stage < 4 ? 1.8 * (noise(v * .55, 3 + (u > slideMiddle ? 9 : 0)) - .5) + .8 * (noise(v * 1.7, u * .9) - .5) : .5 * (noise(v * 1.3, u * .7) - .5), fresh = stage < 4 ? 2.6 : 0, edge = ramp(u + torn, stretch.from - 1.5 + fresh, stretch.from + .9 + 1.3 * fresh) * (1 - ramp(u + torn, stretch.to - .9 - 1.3 * fresh, stretch.to + 1.5 - fresh)) * (1 - ramp(across + .5 * (n - .5), halfRoad - .5, halfRoad + .4))
     // The slide has scoured the old road, deep in the middle and in streaks towards both ends.
-    if (inRoad) { const deep = clamp01(edge * 1.5 - .55 * noise(u * .5, v * 2.1)); gone = max(gone, (.05 + .09 * n) * deep); loose = max(loose, .045 * deep * max(0, n - .32)); gravel = .55 * (1 - ramp(edge, .2, .9)) }
+    if (inRoad) { const deep = clamp01(edge * 1.5 - .55 * noise(u * .5, v * 2.1)); gone = max(gone, (.05 + .09 * n) * deep); loose = max(loose, .045 * deep * max(0, n - .32)); gravel = .55 * (1 - ramp(edge, .2, .9)) * (1 - ramp(across + .8 * (n - .5) + .5 * (noise(u * .8, 7) - .5), halfRoad - .2, halfRoad + .8)) }
     // The pond, dug into the foot of the hill by the brook itself.
     const p = hypot((u - pond.u) / (pond.long + .7 * (n - .5)), (v - pond.v) / (pond.wide + .5 * (n - .5)))
     if (p < 1.18) { const bowl = road - pond.deep + (max(0, p - .55) / .63) ** 2 * 1.35; if (own - gone + loose > bowl) { gone = max(gone, own - bowl); loose = .03; clay = .5; wet = .9 } }
     // The bank between the pond and the road.
-    const b = ramp(v, 17.9, 19.0) * (1 - ramp(v, 19.4, 20.5)) * (1 - ramp(abs(u - pond.u), 3.6, 5.4)), top = road + .30 + .10 * n
-    if (b > .02 && stage === 1) { const y = own - gone + loose, want = y + (top - y) * b; if (want > y) loose += want - y }
+    const b = ramp(v, 17.9, 19.0) * (1 - ramp(v, 19.4, 20.5)) * (1 - ramp(max(pond.u - u, u - pond.u - 5), 3.6, 5.4)), top = road + .30 + .10 * n
+    if (b > .02 && (stage === 1 || stage === 2)) { const y = own - gone + loose, want = y + (top - y) * b; if (want > y) loose += want - y }
     // The trench.
-    const du = abs(u - trench.u) + .10 * (n - .5), high = stage > 1 ? 20.4 : trench.high
+    const du = abs(u - trench.u) + .10 * (n - .5), high = stage > 2 ? 20.4 : trench.high
     if (v > trench.low - 1.5 && v < high && du < 1.55) {
       const wall = ramp(du, trench.half, 1.5), floor = road + trenchFloor(v), y = own - gone + loose, cut = floor + (y - floor) * wall
       if (y > cut && (stage < 3 || v > 18.0 || v < 9.4)) { if (cut > own) { gone = 0; loose = cut - own } else { gone = own - cut + .15; loose = .15 } wet = .7; clay = wall < .5 ? .35 : .1 }
     }
     if (v < 9.7 && v > brookEnds) {
-      const wide = ramp(9.7 - v, 0, 6), side = abs(u - brookAt(v)) + .35 * (n - .5), wall = ramp(side, .55 + .25 * wide, 1.5 + 1.0 * wide), floor = road + trenchFloor(v) - .03 * (9 - v) + .10 * (n - .5), y = own - gone + loose, want = y + (floor + (y - floor) * wall - y) * ramp(v, brookEnds, 2.6)
+      const wide = ramp(9.7 - v, 0, 6), side = abs(u - brookAt(v)) + .35 * (n - .5), wall = ramp(side, .55 + .25 * wide, 1.5 + 1.0 * wide), floor = road + trenchFloor(v) - .03 * (9 - v) + .10 * (n - .5) + sill * Math.exp(-(((v - 4.7) / .6) ** 2)), y = own - gone + loose, want = y + (floor + (y - floor) * wall - y) * ramp(v, brookEnds, 2.6)
       if (y > want + .004) { if (want > own) { gone = 0; loose = want - own } else { gone = own - want + .15; loose = .15 } wet = max(wet, .8 * (1 - wall)); stone = max(stone, .75 * (1 - wall)); clay = 0 }
     }
     if (stage >= 3 && v > 9.2 && v < 18.4 && du < 1.7) { const over = .12 * (1 - ramp(du, .7, 1.7)); gone = max(gone, .5); loose = gone + over * (.7 + .6 * n); stone = .92; wet = .25; clay = 0 }

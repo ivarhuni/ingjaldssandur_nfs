@@ -18,7 +18,7 @@ test('every mission voice file is imported once, in alphabetical order', () => {
   const imports = [...source.matchAll(/^import (\w+) from '\.\/([\w-]+)\.json'$/gm)].map(m => m[2])
   assert.deepEqual(imports, files)
   assert.deepEqual(Object.keys(voiceParts), files)
-  for (const name of ['bakery', 'heli', 'kappalisti', 'radio', 'roadworks']) assert(files.includes(name), name + '.json')
+  for (const name of ['heli', 'kappalisti', 'lummur', 'radio', 'roadworks']) assert(files.includes(name), name + '.json')
 })
 
 test('the combined voice count equals the sum of the parts and every cue owns a separate MP3', () => {

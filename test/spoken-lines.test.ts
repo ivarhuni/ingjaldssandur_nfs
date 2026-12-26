@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
-import { breadWords } from '../src/bakery-words'
+import { lummurWords } from '../src/bakery-words'
 import { ChristmasDrive } from '../src/christmas-drive'
 import { sceneLines } from '../src/cutscene'
 import { films } from '../src/cutscenes'
@@ -39,9 +39,7 @@ type Row={id:string|undefined,is:string,where:string}
 
 // Lines that nobody says yet. This list only gets shorter: a line that has got
 // its voice is taken off, and a new line comes with its voice.
-const silent=new Set<string>([
-  'fjall-4','fjall-8',
-])
+const silent=new Set<string>()
 
 // Tasks on the strip that the line of the same step already says in other words.
 const saidBy:Readonly<Record<string,string>>={
@@ -76,12 +74,7 @@ async function everyLine() {
   for(const part of parts)add('Kassabíll, the bench','kassabill-part-'+part.id,part.name())
   for(const [id,{is}] of Object.entries(shepherdWords))add('Smalað',id==='gongur-1'?'host-shepherd-1':id,is)
   roundUpTasks.forEach((task,i)=>add('Smalað, the strip','gongur-task-'+(i+1),task()))
-  // Two lines wait until their recording is there, and then take the place of an older one. The film is silent without its own.
-  const instead:Readonly<Record<string,string>>={'bread-mould':'host-bakery-shape-go','bread-give':'host-bakery-share-go'}
-  for(const [id,{is}] of Object.entries(breadWords)) {
-    const newer=Object.keys(instead).find(key=>instead[key]===id)
-    if(!(newer&&clips[newer])&&(clips[id]||!instead[id]&&id!=='bread-open'))add('Brauðbakstur',id,is)
-  }
+  for(const [id,{is}] of Object.entries(lummurWords))add('Lummur',id,is)
   for(const line of Object.values(ploughLines))add('Ljósin á Sæbóli',ploughClip(line),line.text)
   for(const cue of roadworksCues)add('Vegavinna',cue.id,cue.is)
 
@@ -105,7 +98,8 @@ async function everyLine() {
     if(id!=='heli') {
       const seen=new Set<string>()
       play.phase='drive'
-      for(play.target=0;play.target<play.goals.length;play.target++)if(!seen.has(play.goal.action)) {
+      // The landing is a film: no task stands on the screen.
+      for(play.target=0;play.target<play.goals.length;play.target++)if(play.goal.action!=='land'&&!seen.has(play.goal.action)) {
         seen.add(play.goal.action)
         add(`Flight ${id}, the task`,id+'-'+play.goal.action,play.label)
       }
@@ -122,6 +116,7 @@ async function everyLine() {
     if(kind==='sled')add('Trail sled in the story','host-sled-2',trailWords(play,true))
     play.phase='outro'
     add('Trail '+kind,activityVoiceId(kind,'outro',0),trailWords(play))
+    if(kind==='quad')add('Trail quad in the story',activityVoiceId(kind,'outro',1),trailWords(play,true))
   }
 
   const kubb=new KubbMatch(false)

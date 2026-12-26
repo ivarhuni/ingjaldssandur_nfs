@@ -6,7 +6,7 @@ import { Shadows } from './shadows'
 import { terrainFor } from './terrain-height'
 import { WildlifePlay } from './wildlife-play'
 import { visitors } from './wildlife-models'
-import { WildlifeHud } from './wildlife-hud'
+import { caption, WildlifeHud } from './wildlife-hud'
 import { SoftAnswer, VisitClock } from './visit-clock'
 import { CameraClick, Photographer } from './wildlife-film'
 import './wildlife.css'
@@ -54,6 +54,8 @@ export class Wildlife implements FieldMode {
     this.draw(0)
   }
   get phase(){return this.play.phase}
+  /** The bird that is wanted now, in words for the pause page. */
+  get errand(){return tr('Photograph: ','Takið mynd: ')+caption(this.play.index)}
   get cue(){return this.play.ready?'item' as const:'none' as const}
   advance() {
     if(this.stopped||this.ctx.kit?.playing===false)return

@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { guardSeconds, firstHold, laterHold } from './cutscene'
 
 // Which films this family has seen. A seen film can be skipped quickly, and
@@ -22,7 +23,7 @@ export function markSeen(id:string,store=local()) {
   if(list.includes(id) && memory.has(id))return
   memory.add(id)
   if(!list.includes(id))list.push(id)
-  try { store?.setItem(seenKey,JSON.stringify(list)) } catch {}
+  try { if(store)write(store,seenKey,JSON.stringify(list)) } catch {}
 }
 export const forgetSeen=()=>memory.clear()
 

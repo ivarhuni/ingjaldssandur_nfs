@@ -2,8 +2,9 @@ import { makeTune } from './cars'
 import { FarmKit } from './farm-kit'
 import type { FieldContext, FieldMode } from './field'
 import { success } from './field-success'
+import { tr } from './i18n'
 import { FreeRoam } from './roam'
-import { atlasPicture, type AtlasId } from './story-atlas'
+import { atlasPicture, stripName, type AtlasId } from './story-atlas'
 import type { Drive } from './types'
 import { valleyPanel } from './valley-panel'
 import { ringRadius, ValleyRoute, valleySites } from './valley-sites'
@@ -74,6 +75,7 @@ const sceneParts:ValleyParts={roam:ctx=>new FreeRoam(ctx,true),stops:dressStops,
 
 export class ValleyDrive implements FieldMode {
   readonly phase='drive'
+  get errand() {return tr('Follow the road','Keyrið eftir veginum')+': '+stripName(this.route.target)}
   readonly drive
   readonly route
   private readonly signs
@@ -117,7 +119,7 @@ export class ValleyDrive implements FieldMode {
     // A reset places the car back on the road without driving there.
     if(!controls.reset)this.travelled+=Math.hypot(run.x-x,run.z-z)
     route.observe(run)
-    this.hud.update(dt,run)
+    this.hud.update(dt,run,touched)
     // The visit starts by itself: nothing waits for a key.
     if(route.nearby===route.goal && Math.abs(run.speed)<1) {
       // Once a drive, however often he lets go and rolls on.

@@ -2,9 +2,11 @@ import * as T from 'three'
 import type { Sight } from './calm-lens'
 import type { RockPiece } from './rock-body'
 import { DigControl } from './roadworks-dig'
-import { bigDigger } from './roadworks-digger'
+import { bigDigger, reachLeast, reachMost } from './roadworks-digger'
 import type { Haul } from './roadworks-haul'
+import { bedRoom } from './roadworks-lorry'
 import { DigShift, type Bed } from './roadworks-shift'
+import { FrontRow } from './roadworks-sights'
 import type { Step, Work, Works } from './roadworks-works'
 
 // The first step: the big digger takes the slide off the road, four buckets on
@@ -12,14 +14,18 @@ import type { Step, Work, Works } from './roadworks-works'
 
 /** Where it stands, and the boulders: metres along the site and across it. */
 export const digAt = { u: 10.6, v: 11.0 } as const
-const bouldersAt = [{ u: 17.6, v: 13.2, wide: .95, deep: .82, tall: .8, seed: 23 }, { u: 16.9, v: 9.5, wide: .9, deep: .8, tall: .78, seed: 31 }] as const
+const bouldersAt = [{ u: 17.6, v: 13.2, wide: .95, deep: .82, tall: .8, column: .7, seed: 7 }, { u: 16.9, v: 9.5, wide: .9, deep: .8, tall: .78, column: .7, seed: 25 }] as const
 /** It is a heavy machine and takes its time. */
 const calm = .53
+/** How far to both sides it digs, and how much further it reaches for a piece of rock; round to the lorry it swings over the right. */
+const arc = [-.40, .52] as const, spare = .7, round = 1.95
 
 export class DigStep implements Step {
   readonly dig: DigControl
   readonly shift: DigShift
-  readonly sight: Sight
+  /** At the edge of the pit, on the side away from the lorry. */
+  private readonly row: FrontRow
+  get sight(): Sight { return this.row.sight }
   private boulders: RockPiece[]
   private readonly middle = new T.Vector3()
   private readonly box: Bed = { x: 0, z: 0, rim: 0, radius: .8 }
@@ -29,6 +35,7 @@ export class DigStep implements Step {
     this.dig = new DigControl(site, f.worldX(digAt.u, digAt.v), f.worldZ(digAt.u, digAt.v), along)
     this.dig.rocks = works.rocks
     works.rocks.shy = this.dig.digger.root.position
+    works.rocks.room = reachLeast * bigDigger + .5
     works.rocks.bed(this.dig.digger.root, this.dig.digger.shell)
     this.dig.most = .92
     this.dig.over = haul.over
@@ -37,7 +44,7 @@ export class DigStep implements Step {
     this.shift = new DigShift(this.dig, {
       // The road itself stays.
       floor: (x, z) => Math.min(base, f.old(x, z)) + .02,
-      arc: [-.40, .52],
+      arc,
       rest: along + 1,
       bed: () => {
         if (!haul.waits || haul.full) return undefined
@@ -46,17 +53,19 @@ export class DigStep implements Step {
         return this.box
       },
       // After the first bucket the one lies bare, after the third the other.
-      boulder: () => {
-        const mine = haul.buckets < 1 ? undefined : this.boulders[haul.buckets < 3 ? 0 : 1]
-        return mine && (works.rocks.pieces.includes(mine) ? mine : works.rocks.pieces.find(p => p.rock === mine.rock && p.tough))
-      },
+      boulder: () => this.stone(haul.buckets),
     })
     this.dig.limit = this.shift.plan.floor
     this.dig.tipped = () => { haul.buckets++ }
     this.dig.struck = () => { works.hit('thunk', 1.2); works.ctx.impact?.('landing', .5, { pan: 0, distance: 9 }) }
     works.ctx.root.add(this.dig.digger.root)
     works.above(this.dig.digger.root)
-    this.sight = { eye: works.at(24.5, 25.8, undefined, 0).setY(base + 7.6), aim: works.at(12.6, 12.6, undefined, 0).setY(base + .5), fov: 46 }
+    const { x, z } = this.dig.digger.root.position
+    this.row = new FrontRow(this.shift, (x, z) => site.height(x, z), { x, z, far: reachMost * bigDigger, from: along + arc[0] - spare, to: along + round }, this.dig.digger.root.position, -1, { ...works.at(17.6, 11), look: along })
+  }
+  private stone(buckets: number) {
+    const mine = buckets < 1 ? undefined : this.boulders[buckets < 3 ? 0 : 1], { rocks } = this.works
+    return mine && (rocks.pieces.includes(mine) ? mine : rocks.pieces.find(p => p.rock === mine.rock && p.tough))
   }
   get root() { return this.dig.digger.root }
   get cab() { return this.dig.digger.cab }
@@ -82,10 +91,12 @@ export class DigStep implements Step {
     haul.listen()
     this.off = 3
     this.shift.again()
+    this.row.begin()
   }
   update(dt: number, { pace, steer }: Work) {
     const over = this.haul.full && this.dig.mode === 'free'
     if (over) this.fold(dt); else this.shift.update(dt * pace * calm, steer)
+    this.row.update(this.haul.lorry.load + this.dig.full > bedRoom * .95, () => this.stone(this.haul.buckets + 1))
     this.full = over ? this.full + dt : 0
   }
   private off = 3

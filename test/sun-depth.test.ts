@@ -12,6 +12,7 @@ function fixture(complete = true) {
   const events: unknown[] = []
   const gl = {
     FRAMEBUFFER: 1, DEPTH_ATTACHMENT: 2, TEXTURE_2D: 3, NONE: 0, FRAMEBUFFER_COMPLETE: 4,
+    getParameter: () => 32,
     createFramebuffer: () => framebuffer,
     deleteFramebuffer: (f: unknown) => events.push(['delete', f]),
     framebufferTexture2D: (...args: unknown[]) => events.push(args),
@@ -37,17 +38,17 @@ function fixture(complete = true) {
   return { renderer, light, previous, events, handle, framebuffer }
 }
 
-test('the sun publishes one nearest, non-comparing depth attachment and restores the previous face', () => {
+test('the sun publishes one filtered comparison depth attachment and restores the previous face', () => {
   const { renderer, light, previous, events, handle, framebuffer } = fixture()
   sunDepth(renderer, light)
   const target = light.shadow.map!
   const depth = target.texture
   assert.ok(depth instanceof T.DepthTexture)
   assert.deepEqual([depth.image.width, depth.image.height], [4096, 4096])
-  assert.equal(depth.compareFunction, null)
+  assert.equal(depth.compareFunction, T.LessEqualCompare)
   assert.equal(depth.type, T.UnsignedIntType)
-  assert.equal(depth.minFilter, T.NearestFilter)
-  assert.equal(depth.magFilter, T.NearestFilter)
+  assert.equal(depth.minFilter, T.LinearFilter)
+  assert.equal(depth.magFilter, T.LinearFilter)
   assert.equal(depth.generateMipmaps, false)
   assert.deepEqual(events, [[target], [1, 2, 3, handle, 0], ['draw', [0]], ['read', 0], [previous, 2, 1]])
   light.shadow.dispose()
@@ -61,11 +62,12 @@ test('an incomplete sun target is released before returning to the previous face
   assert.deepEqual(events.slice(-4), [['delete', framebuffer], 'forgotten', 'disposed', [previous, 2, 1]])
 })
 
-test('the soft filter keeps sixteen comparisons and depth materials retain coverage hooks', () => {
+test('four bilinear taps cover sixteen comparisons and depth materials retain coverage hooks', () => {
   const source = T.ShaderChunk.shadowmap_pars_fragment
   assert.match(source, /float depth = texture2D\( depths, uv \)\.r;/)
   const soft = source.split('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )')[1].split('#elif')[0]
-  assert.equal(soft.match(/texture2DCompare\(/g)?.length, 16)
+  assert.equal(soft.match(/texture\(shadowMap,/g)?.length, 4)
+  assert.match(source, /uniform highp sampler2DShadow directionalShadowMap/)
   assert.doesNotMatch(T.ShaderLib.depth.fragmentShader, /packDepthToRGBA/)
   assert.match(T.ShaderLib.depth.fragmentShader, /#include <alphatest_fragment>/)
 })
@@ -103,8 +105,12 @@ test('a reused map skips setup and each landscape cutout follows the opaque batc
     renderer.shadowMap.render([light], scene, camera)
     assert.equal(scene.children, own)
   }
+  shadowMap.enabled = false
   draw()
   assert.equal(setups, 0)
+  shadowMap.enabled = true
+  draw() // The paint can take a reflection before the first sun draw.
+  assert.equal(setups, 1)
   shadowMap.autoUpdate = true
   draw()
   draw()

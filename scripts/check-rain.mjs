@@ -1,5 +1,7 @@
-// Use only UI controls and the WebGL public API. The drop quad is an
-// instanced draw whose population changes with the two comfort settings.
+// Use only UI controls and the WebGL public API. On High the rain falls in
+// shells of air (wet-air.ts), and its instanced draw is the drops that burst
+// where they land. The other tiers draw every drop as a quad, and how many
+// changes with the settings. No picture may hold both rains.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 
@@ -10,14 +12,16 @@ await checkRenderer('rain',async({page,click,screen,action,key,shot,profile})=>{
     const proto=WebGL2RenderingContext.prototype
     const draw=proto.drawElementsInstanced
     window.drops=[]
+    const rains=[4848,7168,5376,3584,1792,1280,640]
     proto.drawElementsInstanced=function(...args) {
-      if(args[1]===6 && [7168,5376,3584,1792,1280,640].includes(args[4])) window.drops.push(args[4])
+      if(args[1]===6 && rains.includes(args[4])) window.drops.push(args[4])
       return draw.apply(this,args)
     }
   })
+  const high=4848
   const check=async(label,n,photoAction)=>{
-    // Photo mode draws only when the view changes. A click can finish
-    // after that single frame, so arm the counter while the scene is still.
+    // Photo mode draws only while the lens moves. Arm the counter while the
+    // scene is still, and wait until the lens has come to rest again.
     if(photoAction) {
       await page.evaluate(()=>{window.drops=[]})
       await click(photoAction)
@@ -25,13 +29,18 @@ await checkRenderer('rain',async({page,click,screen,action,key,shot,profile})=>{
     }
     const result=await page.evaluate(async still=>{
       if(!still)window.drops=[]
-      for(let i=0;i<5;i++)await new Promise(requestAnimationFrame)
+      let quiet=0
+      for(let i=0,seen=0;i<(still?240:5) && quiet<8;i++) {
+        await new Promise(requestAnimationFrame)
+        quiet=still && seen && window.drops.length===seen ? quiet+1 : 0
+        seen=window.drops.length
+      }
       const gl=document.querySelector('#scene canvas').getContext('webgl2')
-      return {error:gl.getError(),drops:window.drops.slice(),speed:document.querySelector('[data-speed]')?.textContent}
+      return {quiet,error:gl.getError(),drops:window.drops.slice(),speed:document.querySelector('[data-speed]')?.textContent}
     },Boolean(photoAction))
     assert.equal(result.error,0)
     assert.deepEqual([...new Set(result.drops)],n?[n]:[],label)
-    if(photoAction)assert.equal(result.drops.length,1,'Unexpected redraw at '+label)
+    if(photoAction)assert.equal(result.quiet,8,'A photo that stands still is drawn again at '+label)
     console.log(label,n,result.speed)
     await photo(label)
   }
@@ -73,20 +82,20 @@ await checkRenderer('rain',async({page,click,screen,action,key,shot,profile})=>{
   assert.match(await sky.innerText(),/rain/i)
   await photo('map')
   await start()
-  await check('grid',7168)
+  await check('grid',high)
   await drive()
-  await check('race',7168)
+  await check('race',high)
   await key('c')
-  await check('wide',7168)
+  await check('wide',high)
   await key('c')
-  await check('bumper',7168)
+  await check('bumper',high)
   await key('c')
   await pause()
-  await check('photo',7168,'photo')
-  await check('farm',7168,'next-view')
+  await check('photo',high,'photo')
+  await check('farm',high,'next-view')
   await key('Escape')
   await screen('pause')
-  for(const [setting,n] of [['motion',1280],['legacy',640],['motion',1792],['medium',3584]]) {
+  for(const [setting,n] of [['motion',high],['legacy',640],['motion',1792],['medium',3584]]) {
     if(setting==='legacy') {
       // Restore a saved Performance profile. The new Low preset retains
       // all the drops of the previous Auto setting.
@@ -99,7 +108,7 @@ await checkRenderer('rain',async({page,click,screen,action,key,shot,profile})=>{
       await click('settings')
       if(setting==='medium') {
         await click('quality')
-        await page.locator('[data-tier="medium"]').click()
+        await page.locator('.graphics-preset [data-tier="medium"]').click()
         await click('back')
       } else await click(setting)
       await click('back')

@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { setGraphics, type Graphics, type Tier } from './graphics'
 import { readParts } from './parts'
 import { validBest, type StageBest } from './descent-timing'
@@ -36,6 +37,10 @@ export interface Profile {
   winter:boolean
   light: typeof skies[number]
   camera:number
+  // The camera two players share. It starts outside the car, whatever one driver chose alone.
+  pairCamera:number
+  // Saves from before 1 kept whatever the camera button was left on: they start outside once.
+  cameraVersion:1
   // Two players' split screen (.studio/t3/split/design.md section 6): side by
   // side by default, as Mario Kart; top and bottom; or together and apart.
   split:SplitChoice
@@ -69,6 +74,8 @@ function laterSave(value: unknown, current: number): LaterSave|undefined {
 }
 
 export const key = 'need-for-sandur.v1'
+/** Records, stars and settings. Throws where there is no room even without the photographs. */
+export const keepProfile = (p: Profile, store: Pick<Storage,'getItem'|'setItem'|'removeItem'> = localStorage) => write(store, key, JSON.stringify(p))
 export const palette = ['#f7f8f9','#ff471e','#dc122b','#f7cc39','#127459','#33e2ed','#475cdf','#af53ed','#1a2027']
 
 export function liveryColors(car:Car) {
@@ -78,7 +85,7 @@ export function liveryColors(car:Car) {
 // `current` is the layout generation this build races. Only tests pass a
 // later one, to read today's saves as the next generation will.
 export function readProfile(raw: string|null, current: CourseVersion = courseVersion): Profile {
-  const p: Profile = {paintVersion:1,courseVersion:current,car:cars[0].id,track:'brekka',level:'rookie',manual:false,winter:false,assist:false,camera:0,split:'side',light:'aurora',
+  const p: Profile = {paintVersion:1,courseVersion:current,car:cars[0].id,track:'brekka',level:'rookie',manual:false,winter:false,assist:false,camera:0,pairCamera:0,cameraVersion:1,split:'side',light:'aurora',
     master:.7,music:.4,sfx:.85,quality:'high',motion:true,tunes:{},results:{},assistedResults:{},
     placementGrids:{results:{},assistedResults:{}},
     roamLight:'day',trialLevel:'rookie',trialLight:'sunset',stageBests:{},assistedStageBests:{},titleSeason:'auto'}
@@ -110,7 +117,8 @@ export function readProfile(raw: string|null, current: CourseVersion = courseVer
   // 'auto' was what the first builds wrote for somebody who had never chosen, and it drew Low. He gets High, like everybody new.
   if (['low','medium','high','performance'].includes(data.quality)) p.quality = data.quality
   if (data.graphics && typeof data.graphics === 'object') setGraphics(p, data.graphics)
-  if ([0,1,2,3].includes(data.camera)) p.camera = data.camera
+  if (data.cameraVersion === 1 && [0,1,2,3].includes(data.camera)) p.camera = data.camera
+  if ([0,1,2,3].includes(data.pairCamera)) p.pairCamera = data.pairCamera
   if (isSplitChoice(data.split)) p.split = data.split
   if(typeof data.itemHints==='number' && Number.isInteger(data.itemHints) && data.itemHints>=0 && data.itemHints<16384)p.itemHints=data.itemHints
   for (const k of ['manual','motion','assist','winter'] as const) if(typeof data[k] === 'boolean') p[k] = data[k]
@@ -250,4 +258,10 @@ export function clock(seconds?: number) {
   if (seconds === undefined) return '—'
   const ms = Math.round(seconds*1000)
   return Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0')
+}
+
+/** The next view. Two players on one screen turn a camera of their own, and both see it. */
+export function turnCamera(p:Pick<Profile,'camera'|'pairCamera'>,pair:boolean,d=1) {
+  const which=pair?'pairCamera':'camera'
+  return p[which]=(p[which]+d+4)%4
 }

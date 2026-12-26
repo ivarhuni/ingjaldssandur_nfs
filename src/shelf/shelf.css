@@ -1,0 +1,182 @@
+/* Every adventure as one picture, all of them in sight at once. The shelves and
+   the map are two sides of one screen: the top bar, the counter and the panel
+   at the foot are the same on both. */
+.story-shelf {
+  --w:min(8.6vw,14.3vh);--h:min(calc(var(--w) * 1.1),13vh);--gap:.9vw;
+  --sa-unit:min(1vw,1.78vh);--sa-edge:max(16px,3.8vw);
+  position:absolute;inset:0;isolation:isolate;overflow:hidden;color:#fff;
+  font:600 clamp(12px,calc(1.19 * var(--sa-unit)),30px)/1.18 var(--body);
+}
+.story-shelf [hidden] {display:none}
+
+/* The top bar. The counter and the button that turns the screen over are on the map too. */
+.sh-mast {position:absolute;top:2.5vh;height:8vh;left:var(--sa-edge);right:var(--sa-edge);display:flex;align-items:center;gap:calc(1.4 * var(--sa-unit))}
+.sh-mast h1 {font:italic 800 max(22px,calc(3.45 * var(--sa-unit)))/1 var(--display);text-transform:uppercase;text-shadow:0 .1em .2em #0009}
+.sa-mast .sh-count,.sh-count {
+  display:flex;align-items:center;gap:.22em;margin:0;color:#fff;white-space:pre;
+  font:italic 800 min(4.8vh,4.4vw)/1 var(--display);font-variant-numeric:tabular-nums;text-shadow:0 .1em .2em #0009;
+}
+.sh-count svg {width:1em;height:1em;flex:none;transform:rotate(-12deg)}
+.sh-count b {display:inline-block;font-weight:inherit}
+.sh-doors {display:flex;align-items:center;gap:calc(1.1 * var(--sa-unit));margin-left:auto}
+.sh-flip {
+  position:relative;isolation:isolate;display:flex;align-items:center;gap:.45em;height:min(6vh,7vw);padding:0 .8em;white-space:nowrap;
+  font:italic 800 max(16px,calc(1.92 * var(--sa-unit)))/1 var(--display);text-transform:uppercase;color:#f7fffe;
+}
+.sh-flip::before {content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-10deg);background:#174055;border:.09em solid #71cdd2}
+.sh-flip svg {width:1.9em;height:1.5em;overflow:visible}
+.sh-flip kbd {font:700 max(12px,.68em)/1.12 var(--body);text-transform:none;color:#c4ffff;border:1px solid #8dd7dc;border-radius:.26em;padding:.2em .33em}
+.sh-flip kbd:is(:empty,[hidden]) {display:none}
+/* A lever, a duel or a cup waits on the trail. */
+.sh-flip[data-glow]::before {border-color:var(--sign);box-shadow:0 0 .7em var(--sign)}
+.sh-flip:is(:hover,:focus) {outline:0}
+.sh-flip:is(:hover,:focus)::before {background:var(--focus);border-color:#fff}
+.sh-flip:focus::before {box-shadow:-.13em 0 0 white}
+.sh-door {display:grid;place-items:center;width:min(6vh,7vw);height:min(6vh,7vw);border-radius:50%;background:#0a243ebf;border:2px solid #e8ffff8c}
+.sh-door svg {width:62%;height:62%}
+.sh-door:is(:hover,:focus) {background:var(--focus);border-color:#fff;outline:0}
+.sh-door:focus {box-shadow:0 0 0 3px var(--navy)}
+
+/* Four shelves, one under the other, all on the same ten columns. */
+.sh-rows {position:absolute;top:12.5vh;left:50%;width:calc(10 * var(--w) + 9 * var(--gap));margin-left:calc(-5 * var(--w) - 4.5 * var(--gap))}
+.sh-shelf {height:17.8vh}
+.sh-shelf h2 {display:flex;align-items:center;gap:.6em;height:3vh;font:italic 800 max(12px,2vh)/1 var(--display);text-shadow:0 .1em .2em #000}
+.sh-shelf small {font:inherit;color:#b5cad6;font-variant-numeric:tabular-nums}
+.sh-row {position:relative;display:flex;gap:var(--gap);height:var(--h)}
+.sh-row::after {content:"";position:absolute;z-index:-1;top:100%;left:0;right:0;height:.6vh;background:var(--ice);opacity:.35}
+
+.sh-card {
+  --t:calc(var(--w) * .01);
+  position:relative;flex:none;width:var(--w);height:var(--h);font-size:calc(var(--w) * .1);color:#fff;border-radius:calc(var(--w) * .06);
+}
+.sh-card::before {
+  content:"";position:absolute;inset:0;border-radius:inherit;
+  /* A little light in the middle, or the dark of a drawing is lost in it. */
+  background:radial-gradient(#1f4668ed,#081a30ed 74%);
+}
+.sh-card.sh-done::before {background:linear-gradient(160deg,#1c8a55,#0d5140)}
+.sh-card.sh-shut::before {background:#050f1df2}
+.sh-face {position:absolute;inset:0;display:grid;place-items:center}
+.sh-face>svg {position:relative;width:auto;height:calc(var(--h) * .84);max-width:96%;aspect-ratio:1}
+/* The size of its shake, when somebody presses it. */
+.sh-shut .sh-face {font-size:calc(var(--w) * .25)}
+.sh-name {display:none}
+.sh-number {
+  position:absolute;left:4%;top:3%;min-width:1.5em;padding:.2em .1em .42em;font:italic 800 calc(var(--w) * .17)/1 var(--display);text-align:center;
+  background:var(--navy);clip-path:polygon(0 0,100% 0,100% 70%,50% 100%,0 70%);
+}
+.sh-shut .sh-number {color:#8298aa}
+.sh-tick {
+  position:absolute;right:4%;top:4%;display:grid;place-items:center;width:calc(var(--w) * .32);height:calc(var(--w) * .32);
+  border-radius:50%;background:#2f9e4f;border:calc(var(--w) * .022) solid #fff;box-shadow:0 .1em .25em #02101c88;
+}
+.sh-tick svg {width:68%;height:68%;stroke-width:4}
+/* While the photograph is there: one that cannot be shown is taken away, and the card is its drawing again.
+   His own photograph on paper, and the drawing stuck on its corner: that is what he looks for. */
+.sh-pictured .album-print {
+  position:absolute;inset:2%;width:96%;height:96%;box-sizing:border-box;object-fit:cover;
+  border:calc(var(--w) * .035) solid #fbf6ea;border-bottom-width:calc(var(--w) * .075);transform:rotate(-2.5deg);box-shadow:0 .15em .5em #02101c88;
+}
+.sh-pictured:has(.album-print) .sh-face>svg {
+  position:absolute;left:-4%;bottom:-3%;width:60%;height:auto;max-width:none;box-sizing:border-box;
+  background:#081a30;border:calc(var(--w) * .03) solid #fbf6ea;border-radius:18%;
+}
+.sh-pictured:has(.album-print) .sh-number {display:none}
+
+/* The one in focus. */
+.story-shelf button:focus,.story-shelf button:focus-visible {outline:none}
+.sh-card[aria-current=true] {z-index:5;scale:1.28}
+.sh-card[aria-current=true]::before {background:var(--focus);outline:.18em solid #fff;box-shadow:0 .5em 1.6em .2em #010a16c9}
+.sh-card[aria-current=true]::after {content:"";position:absolute;left:-.62em;top:9%;bottom:9%;width:.26em;border-radius:.1em;background:#fff}
+/* While he is in the top bar no card asks for him. */
+.story-shelf:has(.sh-mast :focus) .sh-card[aria-current=true] {scale:1}
+.story-shelf:has(.sh-mast :focus) .sh-card[aria-current=true]::before {background:#1c3b57;outline-color:#ffffff8c;box-shadow:none}
+.story-shelf:has(.sh-mast :focus) .sh-card[aria-current=true]::after {display:none}
+.sh-card:hover:not([aria-current=true])::before {outline:.12em solid #fff}
+
+/* The one that is offered: the ring and the chevron of the map. */
+.sh-card[data-next] {z-index:2}
+.sh-card[data-next][aria-current=true] {z-index:5}
+.sh-card[data-next]:not([aria-current=true])::before {outline:.3vw solid var(--sign);box-shadow:0 0 1.4em .35em var(--sign)}
+.sh-card[data-next][aria-current=true]::before {box-shadow:0 0 0 calc(.18em + .3vw) var(--sign),0 0 1.6em .6em var(--sign)}
+.sh-chevron {
+  position:absolute;left:50%;top:calc(var(--w) * -.19);width:calc(var(--w) * .34);height:calc(var(--w) * .17);margin-left:calc(var(--w) * -.17);
+  background:#fff;clip-path:polygon(0 0,50% 37%,100% 0,100% 57%,50% 100%,0 57%);
+}
+/* Grown, the card comes up to the top bar: there it points from its own edge. */
+[aria-current=true]>.sh-chevron {top:calc(var(--w) * -.1)}
+/* A card in one of the first two columns grows over the names of its shelf and the next one: they step aside. */
+@media (orientation:landscape) {
+  .story-shelf:not(:has(.sh-mast :focus)) .sh-shelf:has(.sh-card:nth-child(-n+2)[aria-current=true]) h2,
+  .story-shelf:not(:has(.sh-mast :focus)) .sh-shelf:has(.sh-card:nth-child(-n+2)[aria-current=true])+.sh-shelf h2 {translate:calc(2.29 * var(--w) + var(--gap)) 0}
+}
+
+/* The panel. The same as under the map, with the step of the trail that is no adventure. */
+.story-shelf .sa-launch {top:84.5vh;bottom:3vh}
+.story-shelf .sa-summary {min-width:0;flex:1}
+.story-shelf .sa-summary h2 {font-size:min(4.6vh,4vw);text-wrap:balance}
+.story-shelf .sa-detail {display:block}
+.story-shelf .sa-go {white-space:nowrap}
+.story-shelf:has(.sa-drive:focus) .sa-go::before {background:#253e50;box-shadow:none}
+.sh-step {
+  position:relative;isolation:isolate;flex:none;display:flex;align-items:center;gap:.5em;height:min(10vh,12vw);padding:0 .7em;color:#fff;
+  font:italic 800 max(20px,calc(2.75 * var(--sa-unit)))/1 var(--display);text-transform:uppercase;white-space:nowrap;
+}
+.sh-step::before {content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-10deg);background:#0c2036;border:.1em solid var(--sign);box-shadow:0 0 .7em var(--sign)}
+.sh-step>svg,.sh-switch,.sh-switch svg {display:block;height:min(7vh,8.4vw);width:min(7vh,8.4vw)}
+.sh-switch svg {stroke-width:2.8}
+/* Beside a card it is only its sign. It grows to the left, so nothing moves away from under a finger. */
+.sh-step:not([aria-current=true]) :is(b,.sh-switch) {display:none}
+.sh-step[aria-current=true]::before {background:var(--focus);border-color:#fff;box-shadow:0 0 0 .1em var(--sign),0 0 1em .2em var(--sign)}
+.story-shelf:has(.sh-mast :focus) .sh-step[aria-current=true]::before {background:#0c2036;border-color:var(--sign)}
+
+/* The map wears the same counter and the same button. */
+.sa-mast .sh-flip {margin-left:auto}
+.sa-mast>:is(.sa-back,.sh-flip,.sh-count) {flex:none}
+
+@media (prefers-reduced-motion:no-preference) {
+  .sh-living .sh-card {transition:scale .14s cubic-bezier(.16,1,.3,1)}
+  .sh-living .sh-card[aria-current=true] {transition:scale .36s var(--spring,ease-out)}
+  .sh-living .sh-shelf h2 {transition:translate .14s cubic-bezier(.16,1,.3,1)}
+  .sh-living .sh-chevron {animation:sh-bob .8s ease-in-out infinite alternate}
+  .sh-arriving .sh-card {animation:sh-rise .22s cubic-bezier(.16,1,.3,1) calc(var(--c) * 14ms) backwards}
+}
+@keyframes sh-bob {to {translate:0 -.6vh}}
+@keyframes sh-rise {from {translate:0 1.2vh;opacity:0}}
+
+/* Held upright: three beside each other with their names, and the shelves run under the bar and over the panel. */
+@media (orientation:portrait) {
+  .story-shelf {--w:29vw;--h:29vw;--gap:3.5vw;--sa-edge:3vw;--sa-unit:min(2vw,1.2vh);--bar:15vh;--foot:14vh}
+  .sh-mast {top:0;height:var(--bar);padding-top:1.2vh;box-sizing:border-box;flex-wrap:wrap;align-content:space-evenly;gap:0 3vw}
+  .sh-mast .sa-back,.sh-door {width:max(40px,6vh);height:max(40px,6vh)}
+  .sh-mast h1 {font-size:min(6.4vw,4.4vh)}
+  .sh-mast .sh-count {margin-left:auto;font-size:min(6.8vw,4.6vh)}
+  .sh-doors {width:100%;margin:0;justify-content:space-between}
+  .sh-flip {height:max(40px,5.6vh);font-size:min(5vw,3vh)}
+  .sh-flip kbd,.story-shelf .sa-drive kbd {display:none}
+  .sh-rows {top:var(--bar);bottom:var(--foot);left:0;right:0;width:auto;margin:0;padding:0 3vw 4vh;overflow:hidden auto;overscroll-behavior:contain}
+  .sh-shelf,.sh-row {height:auto}
+  .sh-shelf h2 {height:auto;padding:2.4vh 0 1.4vh;font-size:max(17px,2.4vh)}
+  .sh-row {flex-wrap:wrap;row-gap:1.6vh}
+  .sh-row::after {display:none}
+  .sh-card {height:calc(var(--h) + 34px);scroll-margin:5vh 0 3vh}
+  .sh-card::before,.sh-face {bottom:34px}
+  .sh-name {position:absolute;inset:auto -1.4vw 0;height:30px;display:grid;place-items:start center;text-align:center;font:600 13px/15px var(--body);text-wrap:balance;overflow:hidden}
+  .sh-card[aria-current=true] {scale:1.06}
+  .sh-card[aria-current=true]::after {left:.35em;top:32%;bottom:calc(34px + 9%)}
+  .story-shelf .sa-launch {top:auto;bottom:0;height:var(--foot);left:0;right:0;padding:0 3vw;box-sizing:border-box;gap:2vw;background:#061120f2}
+  .story-shelf .sa-summary h2 {font-size:min(6.4vw,3.4vh)}
+  .story-shelf .sa-detail {font-size:13px}
+  .story-shelf .sa-drive {display:none}
+  /* The step says its own name: it has the panel to itself. */
+  .story-shelf .sa-launch:has(.sh-step[aria-current=true]) .sa-summary {display:none}
+  .sh-step[aria-current=true] {width:100%;justify-content:center;font-size:min(5vw,2.6vh)}
+  .sa-mast {flex-wrap:wrap;gap:1vh 2vw}
+  .sa-mast .saga-strip {order:9;width:100%;margin:0}
+  /* Under the map: what it is, and below that both buttons beside each other. */
+  .story-atlas .sa-launch {flex-wrap:wrap;gap:1.4vh 3vw}
+  .story-atlas .sa-summary {width:100%}
+  .story-atlas .sa-drive kbd {display:none}
+  .story-atlas .sa-go {margin-left:auto}
+  .story-shelf .sa-go {font-size:min(6vw,3.4vh)}
+}

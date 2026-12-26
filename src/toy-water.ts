@@ -7,6 +7,7 @@ import type { SkyLight } from './sky'
 import type { HeathToys } from './toy-heath'
 import { Fleck, roll, spread } from './toy-flecks'
 import { toyLayers, toySkins } from './toy-skins'
+import { moonlight, moonlit, snowTone } from './toy-surface'
 import type { Track } from './types'
 
 // What lies in the heath and gets a car wet: sheets of mud with old ruts in
@@ -22,7 +23,9 @@ const rings = 8, macro = toyLayers.length - 1
 
 const head = /* glsl */`
   uniform highp sampler2DArray toySkins;
-  uniform float poolTime, poolRain;
+  uniform float poolTime, poolRain, poolNight;
+  uniform vec4 moonShade;
+  uniform vec3 poolSnow, moonFace;
   uniform vec4 poolRings[${rings}];
   varying vec4 vPool; // how far in from the rim, 0 to 1; kind; lot; half its width
   varying vec2 vOwn;  // metres right and ahead of the middle
@@ -37,7 +40,7 @@ const head = /* glsl */`
   }
   vec2 poolLean = vec2(0.);
   float poolShine = 1.;
-  float poolRough = .8;
+  float poolRough = .8, poolFlat = 0.;
 `
 const body = /* glsl */`
   {
@@ -47,6 +50,16 @@ const body = /* glsl */`
     float edge = vPool.x + (a.r - .5)*.62 + (b.b - .5)*.30 - .14;
     float soft = max(fwidth(edge),1e-3);
     diffuseColor.a = clamp(.5 + edge/soft,0.,1.);
+    // A frozen pond has no rim of its own. The wind has laid snow over it in long tongues, and where that is
+    // thick the sheet is gone and the snow of the land is seen, in the land's own light.
+    float drifted = 0.;
+    vec2 ownX = dFdx(own), ownY = dFdy(own);
+    if (kind == ${Pool.Ice}) {
+      const vec2 wind = vec2(.921,.389);
+      float tongue = poolMacro(vec2(dot(p,wind)*.055,dot(p,vec2(-wind.y,wind.x))*.23) + vPool.z).r;
+      drifted = 1.15 - 1.82*vPool.x + 1.5*(tongue - .5) + .17*(b.b - .5);
+      diffuseColor.a = 1. - smoothstep(.45,.95,drifted);
+    }
     if (diffuseColor.a < .02) discard;
     float inside = smoothstep(.06,.34,edge);
     // Rings from the wheels, and from the rain.
@@ -82,15 +95,33 @@ const body = /* glsl */`
       col = mix(col,vec3(.046,.030,.018),wet*.85);
       poolLean = mix(lean*(.4 + .6*inside),wave,wet);
     } else if (kind == ${Pool.Ice}) {
-      // A hand's breadth of clear ice over dark water, scratched, dusted with snow.
-      float vein = abs(a.g - .5 + .25*(b.g - .5)), crack = 1. - smoothstep(.0,.018 + fwidth(vein),vein), vein2 = abs(b.r - .52 + .3*(a.b - .5)), fine = 1. - smoothstep(.0,.014 + fwidth(vein2),vein2);
-      float scratch = smoothstep(.72,.9,poolMacro(vec2(dot(p,vec2(.8,.6))*.22,dot(p,vec2(-.6,.8))*2.6)).b);
-      col = mix(vec3(.10,.235,.30),vec3(.26,.46,.53),a.b);
-      col = mix(col,vec3(.72,.84,.90),clamp(.75*crack + .38*fine + .28*scratch,0.,1.));
-      float dust = smoothstep(.50,.72,b.b*.6 + a.r*.4 + .45*(1. - inside));
-      col = mix(col,vec3(.80,.86,.93),dust);
-      poolRough = mix(.10 + .22*scratch + .3*crack,.8,dust);
-      poolLean = (vec2(b.r,b.g) - .5)*.05;
+      // A hand's breadth of clear ice over dark water. What is pale in it lies deep and slides under the eye.
+      vec3 eye = normalize(cameraPosition - vSpot);
+      float deep = poolMacro((p - eye.xz/max(eye.y,.25)*.22)*.13 + vPool.z*3.).r;
+      col = mix(vec3(.012,.046,.062),vec3(.050,.150,.178),smoothstep(.35,.85,deep));
+      // A few long cracks from shore to shore: a white line, and beside it the wall of the crack that leans down into the ice.
+      // Each is as wide as it is, never less than its share of a point of the picture, so none of them crawls.
+      float crack = 0., wall = 0.;
+      for (int i=0;i<5;i++) {
+        float k = fract(vPool.z*7.31 + float(i)*.618), turn = 6.28318*(vPool.z + float(i)*.2764), side = k > .5 ? 1. : -1., big = i < 2 ? 1. : 0.;
+        vec2 n = vec2(cos(turn),sin(turn));
+        float s = dot(own,vec2(-n.y,n.x)), d = dot(own,n) - (k - .5)*1.2*vPool.w - .30*sin(s*.52 + k*40.) - .07*sin(s*1.9 + k*90.) - .02*sin(s*5.3 + k*17.);
+        float px = abs(dot(n,ownX)) + abs(dot(n,ownY)) + 1e-4, w = mix(.009,.030,big)*(.8 + .45*sin(s*.8 + k*30.));
+        // The small ones begin at a point of their own and run one way.
+        float runs = max(big,smoothstep(-.3,.9,s*side + 1.5*k));
+        crack = max(crack,runs*clamp((w - abs(d))/px + .5,0.,1.)*min(1.,2.*w/px));
+        wall = max(wall,runs*mix(.35,.8,big)*smoothstep(-px,px,d*side)*exp(-max(d*side,0.)*mix(17.,7.,big))*(1. - smoothstep(.1,.5,px)));
+      }
+      float scour = poolMacro(vec2(dot(p,vec2(-.389,.921))*.42,dot(p,vec2(.921,.389))*.035)).g;
+      col += vec3(.030,.052,.056)*smoothstep(.55,.9,scour);
+      col = mix(col,vec3(.22,.40,.44),.55*wall);
+      col = mix(col,vec3(.66,.80,.85),.85*crack);
+      // Thin snow on it, before it is thick enough to hide it.
+      float dust = .82*smoothstep(-.12,.62,drifted);
+      col = mix(col,vec3(.88,.93,.98)*poolSnow,dust);
+      poolRough = mix(.13 + .10*scour + .3*crack,.85,smoothstep(0.,.5,dust));
+      poolShine = 1. - .7*dust;
+      poolFlat = .85;
     } else {
       float peat = kind == ${Pool.Ditch} ? 1. : 0.;
       float water = smoothstep(.10,.20,edge);
@@ -160,7 +191,9 @@ export class HeathWater {
       for (const [j, k] of hoops.entries()) for (let i = 0; i < around; i++) {
         const a = i / around * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a), e = kind === Pool.Mud ? 3 : 2.3
         const q = k * (Math.abs(ca) ** e + Math.abs(sa) ** e) ** (-1 / e) * (1 + .06 * Math.sin(2 * a + lot * 9) + .05 * Math.sin(5 * a + lot * 31) + .03 * Math.sin(9 * a + lot * 57)) * 1.06
-        const deep = Math.min(1, (1 - k) * Math.min(along, across) / 1.15), Y = put(ca * q * along, sa * q * across, deep, .055)
+        const deep = Math.min(1, (1 - k) * Math.min(along, across) / 1.15)
+        // The snow over the rim of a pond has no step: the ice comes up from the ground there.
+        const Y = put(ca * q * along, sa * q * across, deep, kind === Pool.Ice ? .055 * deep : .055)
         lid.push(x + (P[P.length - 3] - x) * .93, Y + 1.05, z + (P[P.length - 1] - z) * .93)
         if (j) {
           const b = first + j * around + i, b1 = first + j * around + (i + 1) % around, t = b - around, t1 = b1 - around
@@ -181,7 +214,7 @@ export class HeathWater {
     g.setIndex(index)
     fastNormals(g)
     const paint = new T.MeshStandardMaterial({ name: 'Heath · water and mud', alphaToCoverage: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 })
-    const uniforms = { toySkins: toySkins.map, poolTime: clock, poolRain: { value: light === 'rain' ? 1 : 0 }, poolRings: { value: this.ringData } }
+    const uniforms = { toySkins: toySkins.map, poolTime: clock, poolRain: { value: light === 'rain' ? 1 : 0 }, poolNight: { value: light === 'aurora' && winter ? 1 : 0 }, poolRings: { value: this.ringData }, poolSnow: { value: new T.Color(...snowTone(light)) }, ...moonlight() }
     paint.customProgramCacheKey = () => 'heath-water'
     paint.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, uniforms)
@@ -191,8 +224,8 @@ export class HeathWater {
       let s = head + shader.fragmentShader
       s = swap(s, '#include <map_fragment>', body)
       s = swap(s, '#include <roughnessmap_fragment>', 'float roughnessFactor = poolRough;')
-      s = swap(s, '#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= poolShine;')
-      s = swap(s, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal - mat3(viewMatrix)*vec3(poolLean.x,0.,poolLean.y));')
+      s = swap(s, '#include <aomap_fragment>', `reflectedLight.indirectSpecular *= poolShine;\n${moonlit('poolNight')}`)
+      s = swap(s, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal,viewMatrix[1].xyz,poolFlat) - mat3(viewMatrix)*vec3(poolLean.x,0.,poolLean.y));')
       shader.fragmentShader = s
     }
     const mesh = this.mesh = new T.Mesh(g, paint)

@@ -101,11 +101,11 @@ export function saebolWest(p: Frame, w: number, d: number) {
   // The two openings below the southeast loft light are wider and lower.
   const se = house.at(0,0,d/2)
   sash(se.at(-3.56,1.68,0),1.68,1.24,lit)
-  sash(se.at(3.52,1.68,0),1.68,1.24,0)
+  sash(se.at(3.52,1.68,0),1.68,1.24,honey)
   sash(se.at(0,4.43,0),1.55,1.19,0)
   const yard = p.at(w/2,0,0,Math.PI/2)
   sash(yard.at(-7.15,1.77,0),1.57,1.26,honey)
-  sash(yard.at(-4.57,1.77,0),.89,1.26,0,false)
+  sash(yard.at(-4.57,1.77,0),.89,1.26,honey,false)
   entrance(yard.at(-2.76,0,0))
   sash(yard.at(-.24,1.77,0),1.66,1.26,lit)
   sash(yard.at(3.58,1.77,0),.91,1.26,0,false)
@@ -129,7 +129,7 @@ export function saebolWest(p: Frame, w: number, d: number) {
   quad(sw,ivory,[4,1.65-low,.94,.73],[-half,plinth,.014,-half-.66,plinth-low],[half,plinth,.014,half-.66,plinth-low],
     [half,low,.014,half-.66,0],[-half,low,.014,-half-.66,0])
   sash(sw.at(-2.46,3.34,0),.43,3.12,lit,false)
-  sash(sw.at(-.66,4.32,0),.55,1.25,0,false)
+  sash(sw.at(-.66,4.32,0),.55,1.25,honey,false)
   sash(sw.at(1.63,4.32,0),1.55,1.21,honey)
   sash(sw.at(.66,1.65,0),1.46,1.16,0)
   entrance(sw.at(-1.24,0,0))
@@ -137,7 +137,7 @@ export function saebolWest(p: Frame, w: number, d: number) {
   // The hillside view shows the northwest loft opening. Keep the previous
   // three ground-floor bays below it, hidden behind the shed roofs.
   const nw = house.at(0,0,-d/2,Math.PI)
-  for (const i of [-1,0,1]) sash(nw.at(i*main/3,1.77,0),1.45,1.16,i === 0 ? lit : 0)
+  for (const i of [-1,0,1]) sash(nw.at(i*main/3,1.77,0),1.45,1.16,i === 0 ? lit : honey)
   sash(nw.at(0,4.43,0),1.13,1.21,0)
 
   // A square-cheeked cross gable runs back into the main pitch. Its sides
@@ -155,7 +155,7 @@ export function saebolWest(p: Frame, w: number, d: number) {
   }
   clad(dormer,cheek/2,h,eave,paint,false,eave+lift)
   clad(dormer,cheek/2,eave,eave+lift,paint,true)
-  sash(dormer.at(0,4.45,0),1.66,1.26,lit)
+  sash(dormer.at(0,4.45,0),1.66,1.26,0)
   dormer.box(zinc,0,h+.34,.061,cheek+.11,.124,.144)
   finish('Sæból 1 · yard dormer and silver gables')
 }

@@ -6,6 +6,7 @@ import { mkdtemp,mkdir,realpath,rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import brand from '../desktop/brand.cjs'
 import { playTown } from './town-debris.mjs'
+import { homeShown, watchHome } from './home-first.mjs'
 
 const scratch=await mkdtemp(join(tmpdir(),'sandur-test-'))
 const executablePath=resolve('release/need-for-sandur-darwin-arm64/need-for-sandur.app/Contents/MacOS/need-for-sandur')
@@ -15,6 +16,7 @@ try {
   await mkdir('.studio/mac',{recursive:true})
   const page=await app.firstWindow({timeout:18000})
   page.setDefaultTimeout(20000)
+  await watchHome(page)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error') errors.push(m.text().slice(0,360))})
   const click=async(a,players=1)=>{
@@ -52,7 +54,7 @@ try {
   await screen('settings')
   await switchLanguage('is','Stillingar')
   await switchLanguage('en','Settings')
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'cup')
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),(await homeShown(page)).firstCard)
   assert.equal(await page.title(),brand.title)
   const identity=await app.evaluate(({app,BrowserWindow})=>({
     title:BrowserWindow.getAllWindows()[0].getTitle(),name:app.getName(),
@@ -87,8 +89,12 @@ try {
   await screen('driver')
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'driver-confirm')
   await page.screenshot({path:'.studio/mac/driver.jpg',quality:93})
+  // On a Mac that has never drawn this game the first race compiles every Metal
+  // pipeline, which took 34 s on 2026-12-24. The time is printed, so that it is seen.
+  const asked=Date.now()
   await click('driver-confirm')
-  await screen('race')
+  await page.waitForSelector('body[data-screen="race"]',{timeout:90000})
+  console.log('First race ready after',((Date.now()-asked)/1000).toFixed(1),'s')
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('need-for-sandur.v1')).car),'massey-max')
   await page.keyboard.down('w')
   await page.waitForFunction(()=>Number(document.querySelector('[data-speed]')?.textContent)>40)

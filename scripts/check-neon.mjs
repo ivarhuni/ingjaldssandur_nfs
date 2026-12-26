@@ -7,7 +7,7 @@ import { checkRenderer } from './check-renderer.mjs'
 
 const places=['brekka','astun','bales','saebol','hall','airstrip','alfadalur','hraun','gudnabud','bridge']
 const pages=['sheep','mow','rake','bale','wrap','rubbish','feed','bonfire','snowmobile','rally']
-const events=['cup-1','cup-2','show','cup-3','chase','trap-a','trap-b','neon-cup','road-624']
+const events=['cup-1','cup-2','cup-3','chase','trap-a','trap-b','neon-cup','road-624']
 const visits=['christmas','roadworks','shepherd','fishing','birds','kubb','bakery','quad','six','sled','heli','plane','haywing','plough']
 await checkRenderer('neon',async({page,action,click,key,screen,shot})=>{
   const focused=()=>page.evaluate(()=>document.activeElement?.dataset.act)
@@ -31,6 +31,9 @@ await checkRenderer('neon',async({page,action,click,key,screen,shot})=>{
     await click('story',players)
     await screen('story-setup')
     await click('story-continue')
+    // What comes next stands on both sides of the screen: here it is followed on the map.
+    await screen('shelf')
+    await key('m')
     await screen('story-atlas')
   }
 
@@ -98,7 +101,9 @@ await checkRenderer('neon',async({page,action,click,key,screen,shot})=>{
       assert.equal(await page.locator('.neon-lever').getAttribute('data-state'),'hold',place+' moved for one player')
     }
     await page.keyboard.down('ArrowUp')
-    await state('lit')
+    // The great switch is thrown by the rope team of its film, which saves the sign.
+    if(place==='gudnabud')await page.waitForFunction(()=>document.querySelector('#telemetry .cutscene:not([hidden])')?.dataset.scene==='s09-end',null,{timeout:90000})
+    else await state('lit')
     await page.keyboard.up('KeyW')
     await page.keyboard.up('ArrowUp')
     await frames(place==='gudnabud'?44:16)

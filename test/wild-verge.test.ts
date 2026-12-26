@@ -37,7 +37,9 @@ test('only High model detail adds flowering plants, with the shared wind clock a
     applySeason(plants,'day',true)
     const winter=shader()
     assert.equal(winter.defines?.WINTER,1)
-    assert.match(winter.vertexShader,/root.w<0.\?0.:.62/)
+    // Under the snow the leaves and flowers are gone: what stands out of it is the dead grass of verge-sedge.ts (snow-skin.ts).
+    assert.doesNotMatch(winter.vertexShader,/root.w<0.\?0.:.62/)
+    assert.match(winter.vertexShader,/\bfade=0\.;/)
   }
 })
 

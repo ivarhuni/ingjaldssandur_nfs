@@ -62,17 +62,17 @@ export function circuitChanges(ctx:FieldContext,stage:Pick<Stage,'field'|'prepar
     audio:FieldAudio & Pick<Soundtrack,'weather'>,active:()=>boolean) {
   const draw=ctx.draw
   let prepare=false
-  ctx.nextCircuit=(track,light)=>{
+  ctx.nextCircuit=(track,light,winter=false)=>{
     if(!active())return
-    ctx.root=stage.field(track,light,false,false)
+    ctx.root=stage.field(track,light,false,winter,undefined)
     ctx.track=track
     ctx.light=light
-    ctx.winter=false
+    ctx.winter=winter
     ctx.sagaOpening=undefined
     ctx.ground=drivingSurface(track)
-    const motor=fieldMotor(audio,track,ctx.car,ctx.tune(ctx.car))
+    const motor=fieldMotor(audio,track,ctx.car,ctx.tune(ctx.car),winter)
     ctx.motor=motor
-    audio.weather(light==='rain',false,light)
+    audio.weather(light==='rain',winter,light)
     motor.prepare()
     prepare=true
   }

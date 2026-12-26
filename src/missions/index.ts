@@ -13,12 +13,9 @@ const built:readonly MissionCard[]=Object.values(found).map(m=>m.card)
 // played it whole and found none. What a player has saved in it is kept, and
 // the address ?mission=<id> still opens it for the one who repairs it.
 export const waiting:readonly string[]=[
-  'thvottur-brekka',
-  'thvottur-hlada',
   'dilkar',
   'duflin',
   'togarinn',
-  'kastalinn',
 ]
 export const missionCards:readonly MissionCard[]=built.filter(c=>!waiting.includes(c.id))
 export const missionById=(id:string|null|undefined)=>built.find(c=>c.id===id)

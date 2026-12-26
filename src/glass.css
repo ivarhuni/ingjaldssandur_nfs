@@ -1,0 +1,94 @@
+/* The glass of every mission. One lasting size: --gp is one pixel of a picture 1080 high. */
+:root {--gp:min(.0926vh,.0521vw);--glass-edge:calc(3vw + env(safe-area-inset-right));--glass-top:calc(4vh + env(safe-area-inset-top));--glass-ink:#061529f2;--glass-seat:max(28px,calc(40*var(--gp)))}
+.glass-strip,.glass-plate,.glass-key {position:absolute;box-sizing:border-box;color:white;pointer-events:none}
+:is(.glass-strip,.glass-plate,.glass-key)[hidden],.glass-strip [hidden],.glass-plate [hidden] {display:none}
+
+/* Top left: what we do, and how far we are. */
+.glass-strip {
+  left:calc(3vw + env(safe-area-inset-left));top:var(--glass-top);display:flex;align-items:center;gap:calc(14*var(--gp));
+  height:max(44px,calc(72*var(--gp)));max-width:max(196px,calc(320*var(--gp)));padding:0 calc(28*var(--gp)) 0 calc(12*var(--gp));
+  background:var(--glass-ink);clip-path:polygon(0 0,100% 0,calc(100% - 14*var(--gp)) 100%,0 100%);
+}
+.glass-picture {display:block;flex:none;width:max(32px,calc(52*var(--gp)));height:max(32px,calc(52*var(--gp)));color:var(--ice)}
+.glass-picture>svg {display:block;width:100%;height:100%;border-radius:calc(8*var(--gp))}
+/* The pictures of the map are drawn in dark ink, for paper. */
+.glass-picture>.atlas-picture {background:#fff9df}
+.glass-strip>div {display:grid;gap:calc(8*var(--gp))}
+.glass-strip b {font:italic 800 max(16px,calc(28*var(--gp)))/1 var(--display);white-space:nowrap}
+.glass-pips {display:flex;align-items:center;gap:calc(6*var(--gp))}
+.glass-pips>i {position:relative;display:block;overflow:hidden;width:calc(34*var(--gp));height:max(4px,calc(9*var(--gp)));border-radius:99px;background:#ffffff47}
+.glass-pips>i[data-now] {background:#ffffffb8}
+.glass-pips>i[data-done] {background:var(--ice)}
+.glass-pips>i::after {content:'';position:absolute;inset:0;background:var(--ice);transform:scaleX(var(--part,0));transform-origin:0 50%;transition:transform .4s ease-out}
+.glass-pips>.glass-bar {width:max(100px,calc(176*var(--gp)))}
+.glass-pips>.glass-mark {width:max(20px,calc(32*var(--gp)));height:max(20px,calc(32*var(--gp)));border-radius:0;overflow:visible;background:none!important;color:#8ba2b5;filter:grayscale(1);opacity:.5}
+.glass-pips>.glass-mark::after {content:none}
+.glass-pips>.glass-mark[data-now] {opacity:.85}
+.glass-pips>.glass-mark[data-done] {color:#ffd25c;filter:none;opacity:1}
+.glass-mark svg {display:block;width:100%;height:100%}
+/* The name of the mission goes first, then its strip comes. */
+[data-titled] .glass-strip {visibility:hidden}
+
+/* Bottom left: whoever speaks, as long as the voice lasts. */
+.glass-plate {
+  left:calc(3vw + env(safe-area-inset-left));bottom:calc(4vh + env(safe-area-inset-bottom));z-index:1;display:flex;align-items:center;gap:calc(16*var(--gp));
+  max-width:30vw;min-height:calc(88*var(--gp));padding:0 calc(34*var(--gp)) 0 calc(12*var(--gp));
+  background:var(--glass-ink);border-left:calc(6*var(--gp)) solid var(--who,var(--ice));clip-path:polygon(0 0,100% 0,calc(100% - 14*var(--gp)) 100%,0 100%);
+  animation:glass-plate .26s ease-out;
+}
+.glass-plate [data-face] {position:relative;display:block;flex:none;width:max(44px,calc(76*var(--gp)));height:max(44px,calc(76*var(--gp)));align-self:flex-end}
+.glass-plate [data-face]>span:first-child {display:block;width:100%;height:100%;overflow:hidden}
+.glass-plate [data-face]>span:first-child>svg {display:block;width:100%;height:auto}
+.glass-plate:has(.handset) [data-face] {margin-left:calc(30*var(--gp))}
+.glass-plate .handset {left:-42%;bottom:2%;height:86%}
+/* One row, or two alike: --row is how many letters go on one, and the plate is as wide as its words. */
+.glass-plate p {min-width:0;max-width:calc(var(--row,34)*.47em);margin:0;font:600 max(14px,calc(26*var(--gp)))/1.2 var(--body);text-wrap:balance}
+.glass-plate b {display:block;margin-bottom:.1em;color:var(--who);font:italic 800 .86em/1 var(--display)}
+@keyframes glass-plate {from {opacity:0;translate:0 calc(20*var(--gp))}}
+/* Above the bars of a film, never half under them. */
+[data-kit=film] .glass-plate {bottom:calc(9.2vh + 24*var(--gp))}
+
+/* Low in the middle: the one key, and what is done with it. */
+.glass-key {left:50%;bottom:5.5vh;display:grid;justify-items:center;translate:-50% 0}
+/* Two drivers on one picture: the same key, smaller, at the same share of each one's own. */
+.split-hud-seat {--gp:min(.07vh,.0394vw)}
+.split-hud-seat .glass-key {bottom:12%}
+.glass-key[data-seat] {scale:.88}
+.glass-key[data-seat=helper] {left:61%}
+/* What only the driver has to do stands in the middle, as for one: off it he would have it on his own wheel. */
+.glass-key[data-seat=driver]:has(~.glass-key[data-seat=helper]),.glass-key[data-seat=helper]~.glass-key[data-seat=driver] {left:43%}
+/* Beside the cap, not over it: no higher than the cap, so it stays under the wheels too. */
+.glass-key>i {grid-row:2;grid-column:1;display:block;width:max(44px,calc(72*var(--gp)));margin-right:calc(8*var(--gp));padding:calc(8*var(--gp));box-sizing:border-box;background:var(--glass-ink);border-radius:calc(13*var(--gp))}
+.glass-key>i:empty {display:none}
+.glass-key>i svg {display:block;width:100%;height:auto}
+.glass-key>kbd {
+  grid-row:2;grid-column:2;display:grid;place-items:center;box-sizing:border-box;min-width:max(44px,calc(72*var(--gp)));height:max(44px,calc(72*var(--gp)));padding:0 .35em;
+  font:800 max(23px,calc(38*var(--gp)))/1 var(--body);white-space:nowrap;color:#0a1a2c;background:linear-gradient(#fff,#dfe9f2);border:0;
+  border-radius:calc(13*var(--gp));box-shadow:0 calc(8*var(--gp)) 0 #8fa5b8,0 calc(13*var(--gp)) calc(20*var(--gp)) #0006;animation:glass-hold 6s ease-in-out infinite;
+}
+.glass-key>kbd[data-wide] {padding:0 .7em;font-size:max(18px,calc(28*var(--gp)))}
+.glass-key>kbd svg {width:1.5em;height:auto;fill:currentColor}
+.glass-key[data-press=tap]>kbd {animation-name:glass-tap}
+.glass-key>svg {
+  display:none;grid-row:2;grid-column:2;justify-self:end;align-self:end;width:calc(48*var(--gp));translate:calc(28*var(--gp)) calc(32*var(--gp));
+  fill:#fff;stroke:#0a1a2c;stroke-width:3.4;stroke-linejoin:round;animation:glass-hand 6s ease-in-out infinite;
+}
+.glass-key[data-hand]>svg {display:block}
+@keyframes glass-hold {0%,28%,100% {translate:0 0} 3.3%,24% {translate:0 calc(6.500*var(--gp));box-shadow:0 calc(1.500*var(--gp)) 0 #8fa5b8}}
+@keyframes glass-tap {0%,6.7%,100% {translate:0 0} 3.3% {translate:0 calc(6.500*var(--gp));box-shadow:0 calc(1.500*var(--gp)) 0 #8fa5b8}}
+@keyframes glass-hand {0%,28%,100% {transform:translate(18%,20%)} 3.3%,24% {transform:none}}
+
+/* Top right: who sits where and the pause mark, one unit in the corner, over sky and never over the land. */
+[data-screen=field] #telemetry:has(>:is(.mission-kit,.roam-hud))+#ui {pointer-events:none}
+[data-screen=field] #telemetry:has(>:is(.mission-kit,.roam-hud))+#ui .pause-icon {
+  top:var(--glass-top);right:var(--glass-edge);width:var(--glass-seat);height:var(--glass-seat);background:var(--glass-ink);font-size:calc(var(--glass-seat)*.38);pointer-events:auto;
+}
+/* The faces and the mark are one unit: what lights the mark up stays inside it. */
+[data-screen=field] #telemetry:has(>:is(.mission-kit,.roam-hud))+#ui .pause-icon:focus-visible {outline-offset:-2px}
+/* The end of a drive is a film: who speaks, and nothing else on the glass. */
+[data-screen=field] #telemetry:has(>:is(.trail-ride,.plough-run)[data-phase=outro])+#ui .pause-icon {opacity:0}
+.story-seat-hud {
+  position:absolute;top:var(--glass-top);right:calc(var(--glass-edge) + var(--glass-seat));box-sizing:border-box;height:var(--glass-seat);
+  display:flex;align-items:center;gap:.5em;padding:0 .5em;overflow:hidden;
+  background:var(--glass-ink);color:white;pointer-events:none;font:700 max(12px,calc(17*var(--gp)))/1 var(--body);
+}

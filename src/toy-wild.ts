@@ -3,6 +3,7 @@ import { Shape } from './toy-bodies'
 import type { HeathToys, Stand, ToyAct } from './toy-heath'
 import { Fleck, roll, spread } from './toy-flecks'
 import type { Toy } from './rough-plan'
+import { snowTone } from './toy-surface'
 
 // What grows and what marks the way: beds of lupins, buttercups and cotton
 // grass, rows of mown hay, reeds on both banks of a ditch, the old boards
@@ -48,16 +49,19 @@ interface Field { tiles: Tile[], x: Float32Array, z: Float32Array, press: Float3
 const fields = new WeakMap<Stand, Field>()
 
 function sow(h: HeathToys, s: Stand, tiles: Tile[], name: string) {
-  const k = tiles.length, make = () => new Float32Array(k)
+  const k = tiles.length, make = () => new Float32Array(k), tone = snowTone(h.light)
   fields.set(s, { tiles, x: make(), z: make(), press: make(), floor: make(), dx: make(), dz: make(), level: new Int8Array(k).fill(-1), still: false })
   tiles.forEach((_, i) => {
     const slot = h.soft!.take(name), g = .82 + .3 * lot(i, s.toy.id)
     s.cloth.push(slot)
-    h.soft!.own(slot, g * (1 + .1 * (lot(i, 7) - .5)), g, g * (1 + .16 * (lot(i, 13) - .5)))
+    // Plants differ from clump to clump, snow is one white.
+    if (name === 'powder') h.soft!.own(slot, .95 * tone[0], .95 * tone[1], .95 * tone[2])
+    else h.soft!.own(slot, g * (1 + .1 * (lot(i, 7) - .5)), g, g * (1 + .16 * (lot(i, 13) - .5)))
   })
 }
 function settle(h: HeathToys, s: Stand) {
-  const f = fields.get(s)!
+  // Deep snow lies in one quilt: each heap is broad and low and runs into the next.
+  const f = fields.get(s)!, deep = s.toy.kind === 'flowers' && s.toy.size === 4, broad = deep ? 1.4 : 1, tall = deep ? .62 : 1
   f.tiles.forEach(([u, v, turn, size], i) => {
     const x = f.x[i] = s.x + s.fx * u - s.fz * v, z = f.z[i] = s.z + s.fz * u + s.fx * v
     const face = Math.atan2(-s.fx, -s.fz) + turn, sx = (h.ground(x + .5, z) - h.ground(x - .5, z)), sz = (h.ground(x, z + .5) - h.ground(x, z - .5))
@@ -65,7 +69,7 @@ function settle(h: HeathToys, s: Stand) {
     m.makeRotationY(face)
     const e = m.elements
     e[1] = e[0] * sx + e[2] * sz; e[9] = e[8] * sx + e[10] * sz
-    m.multiply(n.makeScale(size, size, size)).setPosition(x, h.ground(x, z) - .03, z)
+    m.multiply(n.makeScale(size * broad, size * tall, size * broad)).setPosition(x, h.ground(x, z) - .03, z)
     h.soft!.set(s.cloth[i], m)
     f.press[i] = f.floor[i] = 0
     f.dx[i] = h.wind.x; f.dz[i] = h.wind.z

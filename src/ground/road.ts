@@ -29,7 +29,7 @@ export function gravelRoad(track: Track, light: SkyLight, parts: RoadParts) {
   material.name = 'Gravel bed'
   material.userData.memory = memory
   material.addEventListener('dispose', () => memory.dispose())
-  material.customProgramCacheKey = () => 'gravel-bed-3-' + light + (rain ? '-rain' : '') + (lights ? '-lights' : '') + (mirror ? '-sky' : '')
+  material.customProgramCacheKey = () => 'gravel-bed-8-' + light + (rain ? '-rain' : '') + (lights ? '-lights' : '') + (mirror ? '-sky' : '')
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, groundUniforms, gridUniforms(track, parts.lampAge), {
       slowNoise: {value: slowNoise()}, roadMemory: {value: memory.target.texture},
@@ -38,7 +38,7 @@ export function gravelRoad(track: Track, light: SkyLight, parts: RoadParts) {
       gridSlots: {value: parts.gridSlots}, signalCount: parts.countdown, lampGlow: {value: parts.lampGlow},
       gateSpan: {value: parts.gateSpan}, rainTime: rain ?? {value: 0},
     })
-    if (mirror) Object.assign(shader.uniforms, {paintedSky: {value: mirror.sky}, ridgeAngles: {value: mirror.ridge}, roadStation: mirror.station})
+    if (mirror) Object.assign(shader.uniforms, {paintedSky: {value: mirror.sky}, ridgeAngles: {value: mirror.ridge}, roadStation: mirror.station, lapRow: {value: mirror.lapRow ?? new THREE.Vector2()}})
     if (lights) Object.assign(shader.uniforms, {carFront: {value: lights.front}, carRear: {value: lights.rear}, carJet: {value: lights.jet}, carBody: {value: lights.body}, carEmission: {value: lights.emission}, carGlare: lights.glare})
     shader.vertexShader = `attribute vec4 road;
       varying vec4 vRoad;
@@ -52,9 +52,10 @@ export function gravelRoad(track: Track, light: SkyLight, parts: RoadParts) {
         `)
     shader.fragmentShader = /* glsl */ `
       #define UNSEALED
+      #define STONE_BED
       #define ${light.toUpperCase()}
       ${rain ? '#define RAIN' : ''}
-      ${mirror ? '#define MIRROR_SKY\nuniform samplerCube paintedSky; uniform sampler2D ridgeAngles; uniform float roadStation;' : ''}
+      ${mirror ? '#define MIRROR_SKY\nuniform samplerCube paintedSky; uniform sampler2D ridgeAngles; uniform float roadStation; uniform vec2 lapRow;' : ''}
       ${lights ? roadLightUniforms : ''}
       varying vec4 vRoad;
       varying vec3 vGround;

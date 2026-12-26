@@ -50,7 +50,7 @@ function rig(open=true) {
   const split=Object.assign(new SplitViews(second),{begin(){},end(){},mask(){},unlock(){},stencil:true})
   const vehicles=[cx,other].map(car=>makeVehicle(car,makeTune(car)))
   const idle={update(){},follow(){}}
-  const p={camera:0,motion:false,quality:'performance'}
+  const p={camera:3,pairCamera:0,motion:false,quality:'performance'}
   const stage:Stage=Object.assign(Object.create(Stage.prototype),{
     p,vehicles,view:new PerspectiveCamera(60,16/9,.11,6500),chase:new Chase(),split,
     beams:[new SpotLight(),new SpotLight()],driving:makeTrackFrame(),rival:makeTrackFrame(),
@@ -68,7 +68,7 @@ test('both local chassis, chase and bumper lenses follow their own hillside and 
   Object.assign(first.player,slope(-1))
   Object.assign(second.player,slope(1))
   for(const mode of [0,1,2]) {
-    p.camera=mode
+    p.pairCamera=mode
     draw()
     for(const [i,cam] of [stage.view,split.camera].entries()) {
       const {position:v}=vehicles[i].root

@@ -4,6 +4,7 @@ import { ChristmasHud, christmasTitle } from './christmas-hud'
 import { ChristmasWorld } from './christmas-world'
 import { treeLocation } from './christmas-world-sites'
 import type { FieldContext, FieldMode } from './field'
+import { tr } from './i18n'
 import { RoamDrive } from './roam-drive'
 import { dippedBeams } from './roam-lights'
 import { Shadows } from './shadows'
@@ -29,7 +30,10 @@ export const yard=(()=>{
   return {floor:{...spot(6.5,4.6),yaw:Math.atan2(-dx,dz)},lens:spot(20,1.5)}
 })()
 
+/** The drive to each house, in the order of the stops. */
+const roads=[()=>tr('Drive to Hraun','Keyrið í Hraun'),()=>tr('Drive to the hall','Keyrið að Samkomuhúsinu'),()=>tr('Drive to Ástún','Keyrið í Ástún'),()=>tr('Drive to Sæból','Keyrið á Sæból')]
 export class Christmas implements FieldMode {
+  get errand() {const {phase,leg}=this.drive;return phase==='drive'||phase==='intro'?roads[Math.min(leg,roads.length-1)]():tr('Light the Christmas lights','Kveikið á jólaljósunum')}
   readonly drive:ChristmasDrive
   readonly run:RoamDrive
   private readonly model
@@ -59,16 +63,13 @@ export class Christmas implements FieldMode {
     Shadows.prepare(this.model.root)
     ctx.root.add(this.model.root)
     this.scene=new ChristmasWorld(ctx,this.drive)
-    this.headlights=dippedBeams(ctx)
+    this.headlights=dippedBeams(ctx,this.model)
     this.hud=new ChristmasHud(ctx)
     this.guide=rideGuide(ctx,dialOf(ctx.car))
     this.restore=clearFinish(ctx.root,ctx.track)
     let valley:Object3D=ctx.root
     while(valley.parent)valley=valley.parent
     valley.traverse(({userData:{neon}})=>{this.unhang??=(neon as NeonSigns|undefined)?.cover('hraun')})
-    const {lens}=yard
-    ctx.kit?.before({eye:new Vector3(lens.x,ctx.ground(lens.x,lens.z)+5.2,lens.z),
-      aim:new Vector3(treeLocation.x,ctx.ground(treeLocation.x,treeLocation.z)+2.4,treeLocation.z),fov:42})
     this.draw(0)
     // The yard is far from the start: it stands ready for the picture that is kept of it.
     this.scene.update(0,treeLocation)

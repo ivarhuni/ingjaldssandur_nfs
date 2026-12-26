@@ -24,10 +24,12 @@ export const landRoads = /* glsl */`
       if (abs(lateral) < 30. && along > -10. && along < dimensions.x + 10.) {
         float flare = 6. * (1. - smoothstep(lateral < 0. ? 30. : 20.,36.,along));
         float edge = max(max(-along,along - dimensions.x),abs(lateral) - dimensions.y * .5 - flare);
-        float grown = smoothstep(190.,490.,along) * (1. - smoothstep(565.,678.,along)) * smoothstep(3.,9.,abs(lateral) + 7. * (growth - .5));
-        float bare = (1. - smoothstep(-.6,.5,edge + 2.4 * frayed)) * (1. - .7 * grown * smoothstep(.35,.6,growth));
-        float wheels = exp(-1.4 * pow(abs(abs(lateral) - 1.9), 2.)) * .8;
-        road = mix(road, vec3(bare, wheels, 0.), step(road.x, bare));
+        float off = abs(lateral + .8 * sin(along * .011) + .5 * frayed), far = smoothstep(190.,490.,along) * (1. - smoothstep(565.,678.,along));
+        // Everything that lands and rolls keeps to the middle: two pale wheel tracks in a worn band, and grass coming in where nobody drives.
+        float grown = smoothstep(4.,11.,off + 9. * (growth - .5)) * mix(.45,.85,far);
+        float bare = 1. - smoothstep(-.7,.7,edge + 1.7 * frayed);
+        float wheels = max(exp(-3.2 * (off - 1.25) * (off - 1.25)), .42 * (1. - smoothstep(2.2,6.,off + 2.4 * frayed))) * (1. - smoothstep(1.2,3.,pixel) * .5);
+        road = mix(road, vec3(bare, wheels, max(grown, .30 * growth * (1. - smoothstep(.1,.55,off))) * bare), step(road.x, bare));
       }
     }
     #ifdef DESCENT

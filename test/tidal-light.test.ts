@@ -24,14 +24,12 @@ test('only High allocates the river survey, shingle and deck lighting',()=>{
   assert.equal(high.uniforms.tidalFloor.value.generateMipmaps,true)
   assert.equal(high.uniforms.coastSky.value,sky)
   assert.equal(high.uniforms.time,land.time)
-  assert.equal(high.uniforms.valleyCeiling.value,null)
-  assert.match(high.fragmentShader,/if \(!sea\) lowCloud\(col,ray,length\(sightline\),point.y,1.\);/)
-  assert.match(high.fragmentShader,/valleyTransmission\(sampleAir,/)
+  // No map of the mountains' shadow is spent on the water, nor cloud drawn before it.
+  assert.equal(high.uniforms.valleyCeiling,undefined)
+  assert.doesNotMatch(high.fragmentShader,/lowCloud|valleyTransmission/)
   for(const tier of ['low','medium'] as const) {
     const m=build(tier)
     assert.equal(m.vertexShader,high.vertexShader)
-    assert.equal(m.uniforms.valleyCeiling,undefined)
-    assert.doesNotMatch(m.fragmentShader,/lowCloud/)
     assert.doesNotMatch(m.fragmentShader,/riverProfile|tidalFloor|tidalWaves|refractedBed|deckCentre|currentSlope/)
     for(const name of ['tidalFloor','tidalWaves','riverProfile','deckCentre','deckAcross'])assert.equal(m.uniforms[name].value,null)
     assert.equal(m.onBeforeRender,T.Material.prototype.onBeforeRender)

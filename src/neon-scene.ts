@@ -2,12 +2,14 @@ import { MathUtils, Vector3, type Group, type Object3D } from 'three'
 import { bridge, deckHalfLength } from './descent'
 import type { FieldContext, FieldMode } from './field'
 import { neonSign } from './neon-art'
-import { leverModel, leverPlay, LeverPlay, LeverSparks, type LeverEvent, type LeverKind } from './neon-lever'
+import { leverModel, leverPlay, LeverSparks, silence, type LeverEvent, type LeverKind, type LeverPlay } from './neon-lever'
 import { allNeon, hallWave, neon, neonHex, neonSite, neonWave, stormBlackout, waveLength, waveStep, type NeonPlace } from './neon-save'
 import { strikeLength, type NeonSigns } from './neon-signs'
 import { makeStoryActors } from './story-actors'
 import type { StoryInput } from './story-controls'
 import { gripHeight } from './story-grip'
+import type { HeldCue } from './scene-sound'
+import { keepLight } from './valley-photo'
 import { tr } from './i18n'
 import { makeVehicle } from './vehicle'
 import { dressSagaCar } from './saga-dress'
@@ -19,20 +21,23 @@ const smooth=MathUtils.smoothstep,mix=MathUtils.lerp
 
 // Where the pair stands in front of each sign, in the sign's own frame:
 // metres out from its face, metres across, and a turn of the pair. Then the
-// lens for the pull and the one that opens on the lit sign.
-interface Lens {readonly out:number,readonly across:number,readonly high:number,readonly aim:number,readonly fov:number}
-interface Stage {readonly at:NeonPlace,readonly out:number,readonly across:number,readonly turn?:number,readonly pull:Lens,readonly lit:Lens}
+// lens for the pull, the one that opens on the lit sign, and the one high over
+// the lane that shows what this light did to the valley.
+interface Lens {readonly out:number,readonly across:number,readonly high:number,readonly aim:number,readonly fov:number,
+  /** Looks past the sign: metres out from it and across. */
+  readonly past?:readonly [out:number,across:number]}
+interface Stage {readonly at:NeonPlace,readonly out:number,readonly across:number,readonly turn?:number,readonly pull:Lens,readonly lit:Lens,readonly far?:Lens}
 // Leave room below their boots for the lit caption throughout the dolly.
 // The long sight line down the row of bales needs a deeper tilt.
 const stages:Readonly<Record<NeonPlace,Stage>>={
-  brekka:{at:'brekka',out:15,across:-1.5,pull:{out:20.2,across:.3,high:.62,aim:-3.2,fov:46},lit:{out:24,across:4,high:2.4,aim:-3.1,fov:44}},
-  astun:{at:'astun',out:7.5,across:-1.5,pull:{out:12.6,across:.4,high:.6,aim:-3.1,fov:52},lit:{out:16,across:-4,high:1.6,aim:-3.65,fov:46}},
-  bales:{at:'bales',out:.2,across:-46,turn:-1.5708,pull:{out:1.2,across:-51.2,high:1.05,aim:.2,fov:44},lit:{out:3.5,across:-55,high:4.2,aim:-6.2,fov:42}},
-  saebol:{at:'saebol',out:6.4,across:-1.8,pull:{out:11,across:.2,high:.6,aim:-2.7,fov:60},lit:{out:17,across:6,high:2,aim:-.4,fov:44}},
-  hall:{at:'hall',out:7.5,across:-1.4,pull:{out:12.7,across:.2,high:.55,aim:-2.6,fov:54},lit:{out:17,across:3.4,high:1.4,aim:-2.25,fov:46}},
-  airstrip:{at:'airstrip',out:.6,across:-18,turn:-1.5708,pull:{out:1.2,across:-23.2,high:1.35,aim:.5,fov:44},lit:{out:0,across:-30,high:5.5,aim:-.4,fov:48}},
-  alfadalur:{at:'alfadalur',out:4.2,across:1.9,pull:{out:9.2,across:2.35,high:.9,aim:-1.5,fov:46},lit:{out:8.4,across:3.6,high:1.5,aim:-2.2,fov:50}},
-  hraun:{at:'hraun',out:13,across:-1.4,pull:{out:18.2,across:.5,high:.55,aim:-4.4,fov:52},lit:{out:21,across:3.1,high:2,aim:-4.25,fov:44}},
+  brekka:{at:'brekka',out:15,across:-1.5,pull:{out:20.2,across:.3,high:.62,aim:-3.2,fov:46},lit:{out:24,across:-9,high:2.4,aim:-3.1,fov:44},far:{out:78,across:-32,high:38,aim:13,past:[-6,-39],fov:44}},
+  astun:{at:'astun',out:7.5,across:-1.5,pull:{out:12.6,across:.4,high:.6,aim:-3.1,fov:52},lit:{out:16,across:-4,high:1.6,aim:-3.65,fov:46},far:{out:56,across:63,high:38,aim:13,past:[37,-19],fov:46}},
+  bales:{at:'bales',out:.2,across:-46,turn:-1.5708,pull:{out:1.2,across:-51.2,high:1.05,aim:.2,fov:44},lit:{out:3.5,across:-55,high:4.2,aim:-6.2,fov:42},far:{out:3.5,across:-115,high:38,aim:20,fov:50}},
+  saebol:{at:'saebol',out:6.4,across:-1.8,pull:{out:11,across:.2,high:.6,aim:-2.7,fov:60},lit:{out:17,across:6,high:2,aim:-.4,fov:44},far:{out:46,across:68,high:38,aim:10,past:[25,-8],fov:50}},
+  hall:{at:'hall',out:7.5,across:-1.4,pull:{out:12.7,across:.2,high:.55,aim:-2.6,fov:54},lit:{out:17,across:3.4,high:1.4,aim:-2.25,fov:46},far:{out:60,across:-59,high:38,aim:13,past:[18.4,14.5],fov:46}},
+  airstrip:{at:'airstrip',out:.6,across:-18,turn:-1.5708,pull:{out:1.2,across:-23.2,high:1.35,aim:.5,fov:44},lit:{out:0,across:-30,high:5.5,aim:-.4,fov:48},far:{out:0,across:-90,high:38,aim:13,fov:48}},
+  alfadalur:{at:'alfadalur',out:4.2,across:1.9,pull:{out:9.2,across:2.35,high:.9,aim:-1.5,fov:46},lit:{out:8.4,across:3.6,high:1.5,aim:-2.2,fov:50},far:{out:50,across:-48,high:38,aim:13,past:[14,23],fov:44}},
+  hraun:{at:'hraun',out:13,across:-1.4,pull:{out:18.2,across:.5,high:.55,aim:-4.4,fov:52},lit:{out:21,across:3.1,high:2,aim:-4.25,fov:44},far:{out:82,across:-20,high:38,aim:13,past:[-1,-32],fov:44}},
   gudnabud:{at:'hall',out:3.1,across:2.2,pull:{out:8.8,across:3.4,high:1.1,aim:-3.8,fov:54},lit:{out:8.8,across:3.4,high:1.1,aim:-3.8,fov:54}},
   bridge:{at:'bridge',out:0,across:0,pull:{out:0,across:0,high:0,aim:0,fov:44},lit:{out:0,across:0,high:0,aim:0,fov:44}},
 }
@@ -48,6 +53,10 @@ const kinds:Partial<Record<NeonPlace,LeverKind>>={alfadalur:'cord',gudnabud:'gre
 // The storm takes the valley first, seen from above the hall.
 const opening=stormBlackout.length*waveStep+.7
 const runIn=5.8
+/** Seconds from the thunk: the lens rises over the farm and is there, the two
+    at the breaker turn to look at the house, and the picture is taken. */
+export const leverRise={from:2.5,to:8,turn:6,ends:10.5} as const
+const rising=(t:number)=>MathUtils.smootherstep(t,leverRise.from,leverRise.to)
 /** From the middle of the pair to the switch, so Aron's own arm reaches the
     handle from the top to the jaws. Only two of his suits have a hand that
     closes round things. */
@@ -58,9 +67,14 @@ export const leverSuit=(winter=false)=>winter?'snowmobile':'rally'
 export const leverWorld=(place:NeonPlace)=>
   ({car:'cx30',light:'aurora',winter:place==='hraun'||place==='gudnabud'}) as const
 
+/** What the hands are to do there, on its card and in the pause. */
+const neonJob=(place:NeonPlace,crossing:boolean)=>crossing?tr('Drive over the bridge','Aktu yfir brúna'):place==='alfadalur'?tr('Pull the cord','Togaðu í snúruna'):
+  place==='gudnabud'?tr('Pull the big switch','Taktu í stóra rofann'):tr('Pull the lever','Taktu í rofann')
+
 export class NeonScene implements FieldMode {
   readonly phase='drive' as const
   readonly calling=false
+  get errand() {return neonJob(this.place,this.crossing)}
   readonly play:LeverPlay
   private readonly great:boolean
   private readonly crossing:boolean
@@ -85,6 +99,10 @@ export class NeonScene implements FieldMode {
   private reach=0
   private finished=false
   private asked=false
+  private wind?:HeldCue
+  private told=false
+  /** The arm that comes to rest on Aron's shoulder. */
+  private readonly embrace:Object3D[]=[]
 
   // When s09-end is installed, the hold cues the film and its rope team
   // throws the switch. Standalone play still performs the whole wave.
@@ -101,7 +119,7 @@ export class NeonScene implements FieldMode {
     this.kept=neon.lit.filter(id=>id!==place)
     const seats=ctx.pedals?.()?.length===2?2:1
     const seconds=this.great?waveLength(this.kept.length+1)+1.2:strikeLength(place)
-    this.play=this.crossing?new LeverPlay(seats,strikeLength(place),3.4):leverPlay(place,seats,seconds)
+    this.play=leverPlay(place,seats,seconds,stage.far?leverRise.ends:this.crossing?silence+seconds+3.4:undefined)
     neon.show(this.great && startGreatSwitch?allNeon('off'):{[place]:'off'})
     if(this.crossing) {
       this.car=makeVehicle(ctx.car,{...ctx.tune(ctx.car),wing:false,neon:false})
@@ -116,6 +134,7 @@ export class NeonScene implements FieldMode {
       actors.root.rotation.y=yaw
       actors.root.visible=true
       actors.ground(ctx.ground)
+      actors.joi.traverse(node=>{if(node.name==='Shoulder'&&node.position.x<0)this.embrace.push(node,...node.children.filter(c=>c.name==='Elbow'))})
       const kind=kinds[place]??'lever',lever=this.lever=leverModel(kind)
       const c=Math.cos(yaw),s=Math.sin(yaw),lx=standOff[kind]
       lever.root.position.set(at.x+c*lx,ctx.ground(at.x+c*lx,at.z-s*lx),at.z-s*lx)
@@ -165,6 +184,15 @@ export class NeonScene implements FieldMode {
     const holding=this.play.hands.every(Boolean) && !this.play.thrown
     this.shake=holding?Math.min(1,this.shake+dt*2.4):Math.max(0,this.shake-dt*5)
     for(const event of events)this.hear(event)
+    if(stages[this.place].far && this.play.since>=3.2) {
+      this.wind??=this.ctx.sceneCue?.('wind',{gain:.4,hold:true})
+      // From here on he counts in the picture. Nothing stands before it.
+      this.hud.fade(smooth(this.play.since,3.2,3.8))
+    }
+    if(this.place==='brekka' && !this.told && this.play.since>=leverRise.to) {
+      this.told=true
+      this.ctx.say?.('s01-end-1',true)
+    }
     if(this.great && this.play.since>=.25) {
       // Nine colours, outward from the hall, one every 0.35 s.
       const among=[...this.kept,this.place],t=this.play.since-.25
@@ -180,6 +208,21 @@ export class NeonScene implements FieldMode {
     } else this.lift=Math.max(0,this.lift-dt*7)
     this.hud.update(this.play,false,this.crossing?pedals:this.play.hands,stuck,this.lift)
     this.draw(dt)
+    if(this.finished)this.leave()
+  }
+
+  private leave() {
+    const {ctx,place}=this,canvas=ctx.hud.ownerDocument.querySelector<HTMLCanvasElement>('#scene canvas')
+    const {far}=stages[place]
+    if(far && canvas) {
+      // Where the light stands in the last picture.
+      const ahead=this.aim.clone().sub(this.eye).normalize(),side=new Vector3(-ahead.z,0,ahead.x).normalize(),over=new Vector3().crossVectors(side,ahead)
+      const to=this.site.clone().sub(this.eye),d=2*to.dot(ahead)*Math.tan(MathUtils.degToRad(far.fov/2))
+      void keepLight(canvas,place,.5+to.dot(side)/d*canvas.height/canvas.width,.5-to.dot(over)/d)
+    }
+    neon.light(place)
+    neon.show()
+    ctx.end(neonSite(place))
   }
 
   // Over the bridge the pedal drives the car, and the wheels do the rest.
@@ -217,24 +260,19 @@ export class NeonScene implements FieldMode {
         ctx.neonCue?.('gas',place)
         break
       case 'hold':
-        this.hud.flash(ctx.motion!==false)
+        if(!stages[place].far)this.hud.flash(ctx.motion!==false)
         this.hud.say(tr(neonSite(place)+' is lit','Ljósin loga: '+neonSite(place)))
         break
       case 'answer':if(!this.crossing)ctx.neonCue?.('answer',place);break
-      case 'jingle':ctx.neonCue?.('jingle',place);break
-      case 'done':
-        this.finished=true
-        neon.light(place)
-        neon.show()
-        ctx.end(neonSite(place))
-        break
+      case 'done':this.finished=true;break
     }
   }
 
   private lens(lens:Lens,drift=0) {
     const at=this.point(lens.out+drift,lens.across)
     const y=this.ctx.ground(at.x,at.z)
-    return {eye:new Vector3(at.x,y+lens.high,at.z),aim:new Vector3(this.site.x,this.site.y+lens.aim,this.site.z),fov:lens.fov}
+    const to=this.point(...lens.past??[0,0])
+    return {eye:new Vector3(at.x,y+lens.high,at.z),aim:new Vector3(to.x,this.site.y+lens.aim,to.z),fov:lens.fov}
   }
 
   private draw(dt:number) {
@@ -261,6 +299,7 @@ export class NeonScene implements FieldMode {
     })
     const stage=stages[this.place]
     if(this.great) {this.drawGreat(dt,stage);return}
+    if(play.since>leverRise.turn)this.lookHome(smooth(play.since,leverRise.turn,leverRise.turn+1.1))
     const a=this.lens(stage.pull),b=this.lens(stage.lit)
     const u=motion?smooth(lit,.55,3.2):Number(lit>.55)
     // A small push in while the hand is down, and a jolt with the thunk.
@@ -269,7 +308,32 @@ export class NeonScene implements FieldMode {
     this.eye.lerp(actors.root.position,push*.1)
     this.eye.y+=jolt
     this.aim.lerpVectors(a.aim,b.aim,u)
-    ctx.draw(this.eye,this.aim,mix(a.fov,b.fov,u),dt)
+    let fov=mix(a.fov,b.fov,u)
+    const v=stage.far?motion?rising(play.since):Number(play.since>3.2):0
+    if(v) {
+      // One move: it starts while the first one is still ending.
+      const c=this.lens(stage.far!)
+      this.eye.lerp(c.eye,v)
+      this.aim.lerp(c.aim,v)
+      this.eye.y=Math.max(this.eye.y,ctx.ground(this.eye.x,this.eye.z)+1.4)
+      fov=mix(fov,c.fov,v)
+    }
+    if(this.signs)this.signs.across=mix(1,3.4,v)
+    ctx.draw(this.eye,this.aim,fov,dt)
+  }
+
+  // The two at the breaker turn round to the house, towards each other, and
+  // Grandpa's hand comes to rest on Aron's shoulder.
+  private lookHome(k:number) {
+    const {joi,aron}=this.actors!,[shoulder,elbow]=this.embrace
+    joi.rotation.y=Math.PI*k
+    aron.rotation.y=-Math.PI*k
+    joi.position.x=mix(-.48,-.4,k)
+    aron.position.x=mix(.48,.26,k)
+    if(shoulder)shoulder.rotation.set(mix(shoulder.rotation.x,0,k),mix(shoulder.rotation.y,0,k),mix(shoulder.rotation.z,-.7,k))
+    if(elbow)elbow.rotation.set(mix(elbow.rotation.x,0,k),0,mix(elbow.rotation.z,0,k))
+    this.actors!.root.updateMatrixWorld(true)
+    this.actors!.ground(this.ctx.ground)
   }
 
   private drawGreat(dt:number,stage:Stage) {
@@ -318,11 +382,13 @@ export class NeonScene implements FieldMode {
 
   dispose() {
     this.finished=true
+    this.wind?.stop(.8)
     if(this.signs)this.signs.across=1
     neon.show()
     this.hud.dispose()
-    for(const prop of this.props)prop.removeFromParent()
-    this.car?.root.removeFromParent()
+    // Nobody sees them any more. They stay in the scene: the stage gives them back.
+    for(const prop of this.props)prop.visible=false
+    if(this.car)this.car.root.visible=false
   }
 }
 
@@ -347,8 +413,7 @@ class LeverHud {
     root.className='neon-lever'
     // Use the side opposite the family, keeping the two pedals together.
     if(stages[place].across>0)root.dataset.left=''
-    const label=crossing?tr('Drive over the bridge','Aktu yfir brúna'):place==='alfadalur'?tr('Pull the cord','Togaðu í snúruna'):
-      place==='gudnabud'?tr('Pull the big switch','Taktu í stóra rofann'):tr('Pull the lever','Taktu í rofann')
+    const label=neonJob(place,crossing)
     const key=(i:number)=>ctx.hint?.('throttle',seats===2?(i?'helper':'driver'):undefined)??'W'
     root.style.setProperty('--sign',neonHex[place])
     this.instruction=seats===1?tr('Hold the pedal','Haltu fetlinum inni'):crossing?tr('Either player can drive','Hvort ykkar sem er getur keyrt'):
@@ -392,6 +457,7 @@ class LeverHud {
     for(const ring of this.rings)ring.setAttribute('stroke-dashoffset',String(+(1-play.held).toFixed(3)))
   }
   say(text:string) { this.live.textContent=text }
+  fade(k:number) { this.root.style.opacity=String(1-k) }
   flash(motion:boolean) { if(motion)this.shade.dataset.on='' }
   dispose() { this.root.remove() }
 }

@@ -89,7 +89,7 @@ const vertexShader = /* glsl */`
     n.xz = mat2(c,s,-s,c) * n.xz;
     float up = max(0.,at.y), t = up / max(.01,habit.x * size);
     vec2 lean = vec2(0.);
-    Touch hit = Touch(vec2(0.),0.,9.);
+    Touch hit = Touch(vec2(0.),0.,9.,0.);
     #ifndef BARE
       vec3 wind = windAt(root,own);
       #ifndef FAR

@@ -1,6 +1,11 @@
 import * as T from 'three'
+import { above } from './farm-footing'
 import type { Frame } from './farm-kit'
+import { corners, laySquare, sunOnSheet } from './ground-sheet'
+import type { Turf } from './meadow-plan'
+import { herbOut } from './meadow-size'
 import { surfaceTexture } from './terrain-material'
+import { hasYardGravel, yardGravelGLSL, yardGravelUniforms } from './yard-gravel'
 
 type Site = 'astun' | 'hraun' | 'barn'
 
@@ -9,7 +14,8 @@ type Site = 'astun' | 'hraun' | 'barn'
 // shelterbelt. The worn lines within each yard are artistic estimates.
 const drives = {
   barn: [[-10.75,9.8],[-10.75,15.4],[-8.2,18.6],[.7,19.5],[10,19.1],[16.8,14.4],[17.55,6],[17.6,-6.1],[20.2,-10.7],[27.7,-11.3]],
-  astun: [[-8.4,1.35],[-8.1,-3.1],[-7.3,-8.2],[-5.5,-12],[-1,-15.4],[5.6,-18.1],[13.7,-23.5]],
+  // It begins at the lowest step of the porch (art/blender/farms/houses.py).
+  astun: [[-7.25,-.9],[-7.75,-3.6],[-7.3,-8.2],[-5.5,-12],[-1,-15.4],[5.6,-18.1],[13.7,-23.5]],
   hraun: [[-10.8,-6.3],[-11,-1.9],[-10.7,4.4],[-8,8.2],[-3.2,9.1],[1,8.58],[5.3,9.15],[13.7,9.4]],
 }
 
@@ -33,41 +39,51 @@ function lane(site: Site) {
   }
 }
 
+/** No grass stands in the wheel tracks and before the doors. Between the tracks it stays, a little lower. */
+const turf = ({ vertexShader, fragmentShader, uniforms, defines }: T.ShaderMaterial): Turf => () => {
+  const end = fragmentShader.indexOf('float soil =')
+  if (end < 0) throw Error('The shader of the farm drives has changed')
+  return { cover: new T.ShaderMaterial({ name: 'Meadow · farm drive', uniforms, defines: { ...defines, RAIN: false }, vertexShader,
+    fragmentShader: herbOut + fragmentShader.slice(0, end) + 'gl_FragColor = vec4(0.,0.,0.,smoothstep(.16,.62,wear)); herb = gl_FragColor; }',
+    transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: T.CustomBlending,
+    blendSrc: T.ZeroFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor }) }
+}
+
 export function farmApron(p: Frame, site: Site, w: number, d: number) {
   const astun = site === 'astun', barn = site === 'barn'
   const light = p.kit.light
   const sample = lane(site)
   const c = Math.cos(p.yaw), s = Math.sin(p.yaw)
   const positions: number[] = [], coords: number[] = [], indices: number[] = []
-  // The grid and diagonal match the terrain triangles exactly. Stay inside
-  // the race shoulder, which passes south of Ástún and east of Hraun.
+  // On the terrain's own triangles (ground-sheet.ts). Stay inside the race
+  // shoulder, which passes south of Ástún and east of Hraun.
   const x0 = Math.round(p.origin.x / 2)*2, z0 = Math.round(p.origin.z / 2)*2
   const left = x0 - (barn ? 22 : 18), right = x0 + (barn ? 34 : astun ? 20 : 14)
   const top = z0 - (barn ? 20 : astun ? 28 : 14), bottom = z0 + (barn ? 28 : astun ? 14 : 18)
-  const stride = 1 + (right-left)/2
-  for (let z = top; z <= bottom; z += 2) {
-    for (let x = left; x <= right; x += 2) {
-      const i = positions.length / 3
-      const u = c * (x - p.origin.x) - s * (z - p.origin.z)
-      const v = s * (x - p.origin.x) + c * (z - p.origin.z)
-      positions.push(x,p.kit.height(x,z),z)
-      coords.push(u,v,...sample(u,v))
-      if (x !== left && z !== top) indices.push(i-stride-1,i-1,i-stride, i-1,i,i-stride)
-    }
-  }
+  const corner = corners((x, z) => {
+    const u = c * (x - p.origin.x) - s * (z - p.origin.z)
+    const v = s * (x - p.origin.x) + c * (z - p.origin.z)
+    positions.push(x,p.kit.height(x,z),z)
+    coords.push(u,v,...sample(u,v))
+  })
+  for (let z = top; z < bottom; z += 2) for (let x = left; x < right; x += 2) laySquare(p.kit.height,x,z,corner,indices)
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geometry.setAttribute('yard',new T.Float32BufferAttribute(coords,4))
   geometry.setIndex(indices)
   const stone = light === 'day' ? [.62,.576,.492] : light === 'sunset' ? [.54,.427,.361]
     : light === 'rain' ? [.338,.364,.388] : [.316,.329,.351]
+  const stones = hasYardGravel()
   const material = new T.ShaderMaterial({
-    defines: { ASTUN: astun, BARN: barn, RAIN: light === 'rain' },
+    defines: { ASTUN: astun, BARN: barn, RAIN: light === 'rain' }, lights: true,
     uniforms: {
-      ...T.UniformsUtils.clone(T.UniformsLib.fog),
+      ...T.UniformsUtils.clone(T.UniformsLib.fog), ...sunOnSheet.uniforms(),
       grain: { value: surfaceTexture() },
       stone: { value: new T.Vector3(...stone) },
+      // 1 where the building brings its own shade, fitted to its walls (farm-footing.ts).
+      fitted: p.kit.fitted(barn ? 'barn-hraun' : site),
       home: { value: new T.Vector4(w/2,d/2,astun ? 1.75 : 3.05,astun ? -1.9 : -3.27) },
+      ...(stones && yardGravelUniforms(light)),
     },
     transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1,
     polygonOffsetUnits:-1, fog:true, toneMapped:false,
@@ -75,11 +91,16 @@ export function farmApron(p: Frame, site: Site, w: number, d: number) {
       attribute vec4 yard;
       varying vec4 local;
       varying float range;
+      ${stones ? 'varying vec2 spot;' : ''}
+      ${sunOnSheet.vertexHead}
       #include <fog_pars_vertex>
       void main(){
+        ${sunOnSheet.vertex}
+        ${stones ? 'spot = position.xz;' : ''}
         local = yard;
         vec4 mvPosition = modelViewMatrix * vec4(position,1.);
         range = length(mvPosition.xyz);
+        ${above}
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }
@@ -90,6 +111,9 @@ export function farmApron(p: Frame, site: Site, w: number, d: number) {
       uniform sampler2D grain;
       uniform vec3 stone;
       uniform vec4 home;
+      uniform float fitted;
+      ${sunOnSheet.fragmentHead}
+      ${stones ? yardGravelGLSL : ''}
       #include <fog_pars_fragment>
       float boxDistance(vec2 p, vec2 size) {
         return length(max(abs(p) - size, vec2(0.)));
@@ -132,17 +156,32 @@ export function farmApron(p: Frame, site: Site, w: number, d: number) {
         float shoulder = lane * (1.-smoothstep(.7,1.85,offset + .5*rough));
         float traffic = max(max(.91*tread,.44*shoulder),max(.81*apron,.88*foot));
         float wear = max(traffic,max(.53*trail,.69*rim));
+        #ifdef ASTUN
+          // Feet have rubbed the ground bare and pale before the lowest step.
+          float sill = 1. - smoothstep(.45,1.1,length((h+vec2(home.x+home.z+.38,-home.w))/vec2(.8,1.05)) + .35*rough);
+          wear = max(wear,.96*sill);
+        #endif
         float soil = .69 + .27*smoothstep(.08,.73,wear) + .06*tread;
         // Resolve flecks of pale aggregate and darker basalt at 6–8 cm.
         // Mip-filtering the grain also softens the flecks as the car recedes.
         float chips = .95 + .37*(sand.r-.5) + .47*(grit.g-.43) + .38*(sand.a-.5)
                     + .46*(grass.b-.5) + .29*(grit.b-.5);
+        vec3 shade = underSun(), pebbles = vec3(1.);
+        ${stones ? /* glsl */`
+        float high;
+        pebbles = yardGravel(tread,shade.r,high);
+        chips = mix(chips,.95,.7);
+        wear = yardEdge(wear,high,range);` : ''}
         vec3 colour = stone * soil * chips;
+        #ifdef ASTUN
+          colour = mix(colour,stone*(1.02+.16*(chips-.95)),.75*sill);
+        #endif
+        colour *= pebbles * shade;
         #ifdef RAIN
           float pools = smoothstep(.42,.68,grass.r + .11*tread + .11*(sand.g-.43));
           colour = mix(colour,vec3(.46,.516,.556)*(.91+.19*grit.r),pools*traffic*.61);
         #endif
-        float shadow = .51 * (1. - smoothstep(.0,.49,min(base,margin)));
+        float shadow = .51 * (1. - fitted) * (1. - smoothstep(.0,.49,min(base,margin)));
         float opacity = wear + (1.-wear)*shadow;
         colour *= wear*(1.-shadow)/max(.001,opacity);
         gl_FragColor=sRGBTransferEOTF(vec4(colour,opacity*(1.-smoothstep(90.,200.,range))));
@@ -154,6 +193,7 @@ export function farmApron(p: Frame, site: Site, w: number, d: number) {
   const patch = new T.Mesh(geometry,material)
   patch.name = barn ? 'Hraun | barn track' : astun ? 'Ástún | farm drive' : 'Hraun | farm drive'
   patch.renderOrder = -2
+  patch.userData.turf = turf(material)
   // Cull the pass only once its furthest visible edge is fully faded.
   geometry.computeBoundingSphere()
   const bounds = geometry.boundingSphere!

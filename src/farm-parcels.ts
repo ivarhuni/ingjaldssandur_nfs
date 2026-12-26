@@ -7,6 +7,8 @@ import type { Dwelling, Shed } from './farm-buildings'
 type Model = Dwelling | Shed | 'zinc' | 'westBarn' | 'astunBarn' | 'hraunBarn' | 'church' | 'cellar' | 'walls' | 'footing' | 'garage' | 'sheepFront' | 'sheepBack'
 type Parcel = [model: Model, lat: number, lon: number, bearing: number, width: number, length: number,
   height?: number, offsetX?: number, offsetZ?: number]
+/** The house of a farm that a visit brings along itself, with an inside. On the drive there the farm's own one stands. */
+export const brings = (visit: string | undefined, travelling: boolean) => visit === 'bakery' && !travelling ? 'astunBarn' : undefined
 export const parcels: Parcel[] = [
   ['brekka', 66.0347646, -23.6846637, 172.6, 7.1, 13.6],
   // Working-era L, from the family views and OSM way 279195940. The

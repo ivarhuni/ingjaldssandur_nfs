@@ -1,6 +1,6 @@
 import type { FieldContext } from './field'
 import type { FlightPlay } from './flight-play'
-import { flightTitle, type FlightGoal } from './flight-routes'
+import { flightTitle, liftAt, liftSeconds, type FlightGoal } from './flight-routes'
 import { tr } from './i18n'
 import { atlasPicture } from './story-atlas'
 import { storyCast, type StoryLine } from './story-book'
@@ -99,8 +99,8 @@ const pedal=art(`<rect x="14" y="10" width="36" height="46" rx="8" fill="#55ffed
 type CueState=Pick<FlightPlay,'canAct'|'progress'|'queued'> & {goal:Pick<FlightGoal,'action'>,awaiting?:boolean}
 export function flightCue(play:CueState) {
   if(play.goal.action==='land')return 'land'
-  // The winch waits for its next counted pull.
-  if(play.awaiting)return 'press'
+  // The hook is on: he holds the pedal and the load comes up.
+  if(play.awaiting || play.goal.action==='lift' && play.progress>=liftAt.taut/liftSeconds && play.progress<liftAt.clear/liftSeconds)return 'winch'
   if(play.progress>0)return 'busy'
   if(play.queued)return 'armed'
   return play.canAct?'press':'fly'
@@ -144,7 +144,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,voice?:{readonly li
       <div class="story-command" role="status" aria-atomic="true"><kbd></kbd><b></b></div>
     </div>
     <div class="flight-prompt" aria-hidden="true">
-      <span data-picture></span><kbd></kbd><span class="flight-hand">${tap}</span>${heli?'<span data-pips><i></i><i></i><i></i></span>':''}
+      <span data-picture></span><kbd></kbd><span class="flight-hand">${tap}</span>
     </div>`+(heli?`
     <div class="flight-slots" aria-hidden="true">
       <span data-slot="wheel">${tyre}<i>${star}</i></span>
@@ -168,8 +168,8 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,voice?:{readonly li
   let slots='',prompted='',flown=false
   // One sign at the bottom centre in all three aircraft: the picture of the job, the
   // player's own key (the helper's in two-player) and a hand.
-  const prompt=(job:string,picture:string,pulling=false)=>{
-    const state=job==='fly'?'hold':pulling?'pull':job?'press':'none'
+  const prompt=(job:string,picture:string,hold=false)=>{
+    const state=hold?'hold':job?'press':'none'
     if(root.dataset.prompt!==state)root.dataset.prompt=state
     if(job===prompted)return
     prompted=job
@@ -190,14 +190,10 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,voice?:{readonly li
     // The pedal is shown held before the flight, and again only for someone who has
     // let go of it for a while; the job's picture while a tap is wanted.
     const cue=play.phase==='intro'?'fly':flightCue(play)
-    // While the winch turns the sign stays with its dots, and only the hand is gone.
-    const pulling=cue==='busy' && play.goal.action==='lift'
-    const job=cue==='press' || pulling?play.goal.action:(cue==='fly'||cue==='armed') && (!flown || play.idle>=6)?'fly':''
-    prompt(job,job==='fly'?pedal:job?flightSymbol(play.goal.action):'',pulling)
-    write(pick('.flight-prompt kbd'),job==='fly'?ctx.hint?.('throttle')??'W':ctx.hint?.('item')??'V')
-    if(!heli)return
-    const pips=play.goal.action==='lift'?play.progress>0||play.awaiting?play.pull:0:-1
-    if(root.dataset.pips!==String(pips))root.dataset.pips=String(pips)
+    const job=cue==='press' || cue==='winch'?play.goal.action:(cue==='fly'||cue==='armed') && (!flown || play.idle>=6)?'fly':''
+    const hold=job==='fly' || cue==='winch'
+    prompt(job,job==='fly'?pedal:job?flightSymbol(play.goal.action):'',hold)
+    write(pick('.flight-prompt kbd'),hold?ctx.hint?.('throttle')??'W':ctx.hint?.('item')??'V')
   }
   return {
     update() {
@@ -257,8 +253,7 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,voice?:{readonly li
       const cue=flightCue(play)
       if(root.dataset.command!==cue)root.dataset.command=cue
       // He flies: nobody has to be told so. It comes back for a hand that has let go.
-      // And the landing that flies itself says so once, for three seconds.
-      const quiet=cue==='fly' && flown && play.idle<6 || cue==='land' && play.since>3
+      const quiet=cue==='fly' && flown && play.idle<6
       if(root.hasAttribute('data-quiet')!==quiet)root.toggleAttribute('data-quiet',quiet)
       const hover=play.inRange && play.interact
       if(root.hasAttribute('data-hover')!==hover)root.toggleAttribute('data-hover',hover)
@@ -271,10 +266,9 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,voice?:{readonly li
       // A hand on the height: the pilot's own, not guidance's (P12).
       const hand=play.hand>0
       if(root.hasAttribute('data-hand')!==hand)root.toggleAttribute('data-hand',hand)
-      write(ui.key,cue==='busy'||cue==='land'?'✓':cue==='press'?ctx.hint?.('item')??'V':ctx.hint?.('throttle')??'W')
-      write(ui.action,cue==='land'?tr('Landing automatically','Sjálfvirk lending'):
-        cue==='busy'?tr('Got it!','Komið!'):cue==='press'?tr('Tap once','Ýttu einu sinni'):
-        cue==='armed'?tr('Ready! Hold to fly','Tilbúið! Haltu inni'):tr('Hold to fly','Haltu inni til að fljúga'))
+      write(ui.key,cue==='busy'?'✓':cue==='press'?ctx.hint?.('item')??'V':ctx.hint?.('throttle')??'W')
+      write(ui.action,cue==='busy'?tr('Got it!','Komið!'):cue==='press'?tr('Tap once','Ýttu einu sinni'):
+        cue==='armed' || cue==='winch'?tr('Ready! Hold to fly','Tilbúið! Haltu inni'):tr('Hold to fly','Haltu inni til að fljúga'))
     },
     dispose() {root.remove()},
   }

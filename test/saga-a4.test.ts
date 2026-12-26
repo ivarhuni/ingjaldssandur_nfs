@@ -11,12 +11,15 @@ import { marksA4 } from '../src/cutscenes/marks-a4'
 import type { FieldContext } from '../src/field'
 import { drivingSurface } from '../src/field-session'
 import { runway } from '../src/flight-routes'
-import { ClueBook, clueRoad, clueStops, firstLight, searchLeg, stone } from '../src/ghost-clues'
+import { ClueBook, clueRoad, clueStops, searchLeg, stone } from '../src/ghost-clues'
 import { flightClues, ovalPoint, ovalReveal } from '../src/ghost-oval'
 import { road624 } from '../src/road-624'
 import type { RoamDrive } from '../src/roam-drive'
 import { courtesyStar } from '../src/roam-treasures'
 import { beatsA4 } from '../src/saga-beats-a4'
+import { SagaBeats } from '../src/saga-beats'
+import { sagaChapters } from '../src/saga-chapters'
+import { plateWords } from '../src/saga-plate'
 import { markSeen, forgetSeen } from '../src/cutscene-seen'
 import { finishRung } from '../src/kappalisti'
 import type { FamilyField } from '../src/saga'
@@ -280,35 +283,14 @@ test('one small pedal from the helper finds every clue, returns to the flight an
 })
 
 
-test('the live drone inherits the last lens from the tablet, clears the fog and returns the camera on exit',t=>{
-  markSeen('s06-open');t.after(forgetSeen)
-  const world=new Scene(),root=new Group(),fog=new FogExp2(0xeeffff,.0013)
-  world.fog=fog;world.add(root)
-  const view=makeView(),goal=makeView()
-  const draw:FieldContext['draw']=(eye,aim,fov)=>{view.eye.copy(eye);view.aim.copy(aim);view.fov=fov}
-  const ctx={root,ground,draw,track:road624,motion:true,car:cars.find(c=>c.id==='cx30')!,tune:makeTune,
-    hud:{} as HTMLElement,...worldLight(filmsA4[0].scene.world!),end(){}} as FieldContext
-  const [{scene,set,chapter}]=filmsA4
-  const player=new CutscenePlayer(ctx,scene,set,{framing:framing(chapter!)})
-  player.viewAt(scene.total,goal);player.dispose()
-  const testEye=new Vector3(47,17,18),testAim=new Vector3(20,10,6)
-  const field:FamilyField={advance(){},update(dt){ctx.draw(testEye,testAim,51,dt)},dispose(){}}
-  const spoken:string[]=[]
-  const start=()=>firstLight({ctx,field,say:id=>spoken.push(id),mission:'shepherd',moment:'intro',step:0})
-  const input={throttle:0,steer:0,brake:0,handbrake:false,boost:false,reset:false,clutch:0,shiftUp:false,shiftDown:false}
-  start()
-  field.update(.016,input)
-  assert.ok(goal.eye.distanceTo(view.eye)<.05&&goal.aim.distanceTo(view.aim)<.05)
-  assert.equal(view.fov,goal.fov)
-  assert.ok(fog.density>.02)
-  for(let i=0;i<101;i++)field.update(.1,input)
-  assert.deepEqual(spoken,['utkall-answer-gummi'])
-  assert.equal(ctx.draw,draw);assert.equal(fog.density,.0013)
-  assert.deepEqual(view.eye,testEye);assert.deepEqual(view.aim,testAim)
-  start();field.update(.03,input);field.dispose()
-  assert.equal(ctx.draw,draw);assert.equal(fog.density,.0013)
+test('the search goes from the light on Háls to the helicopter, and ends on the round-up and its question',()=>{
+  assert.deepEqual(sagaChapters[5].missions,['rung-4','haywing','heli','shepherd'])
+  const said:string[]=[]
+  for(let i=0;i<2;i++)for(const mission of ['rung-4','shepherd'] as const)for(const moment of ['intro','outro'] as const)
+    new SagaBeats(beatsA4.beats).fire({mission,moment,step:0,say:cue=>said.push(cue)})
+  assert.deepEqual(said,['s06-mid-6','s06-mid-6'])
+  assert.ok(plateWords['s06-mid-6'])
 })
-
 
 test('the helicopter stays clear of the notebook and the camera fits every hoofprint before it cuts',()=>{
   const lens=new PerspectiveCamera(54,4/3,.01,3000)

@@ -376,8 +376,13 @@ export function* reflectionSteps(renderer:T.WebGLRenderer, sky:T.Group, track:Tr
   ridge.magFilter=ridge.minFilter=T.LinearFilter
   ridge.needsUpdate=true
   const station={value:.5/height}
+  // A pool on the lap finds the row of its own place: fract(way) times x, plus y. A field has rows of its own and only the station of the player.
+  const lapRow = new T.Vector2((height-1)/height,.5/height)
+  if(field) lapRow.set(0,0)
   const open = isDescent(track)
   const attached = new Set<T.MeshStandardMaterial>()
+  /** What a machine of a mission had before the sky's fill came to it. */
+  const filled = new Map<T.MeshStandardMaterial, Pick<T.MeshStandardMaterial, 'envMap'|'envMapIntensity'>>()
   const pack = light ? new PackLights(light,high) : undefined
   const opaque = '#include <opaque_fragment>'
   const finish = pack ? coat.replace(opaque,(high ? passingLight : '')+packLight+opaque) : coat
@@ -431,6 +436,25 @@ export function* reflectionSteps(renderer:T.WebGLRenderer, sky:T.Group, track:Tr
       }
     })
   }
+  /**
+   * The machine a child drives stands between the lens and the sun, and the side he sees has only the sky.
+   * Three gives it the sky's light as it gives it to the hills; an eye that looks at it opens. gain is how much
+   * more of that light all its parts take, lacquer less, for its reflections would bleach the red. No program changes.
+   */
+  function fill(root:T.Object3D,gain:number) {
+    if(!high || !environment) return
+    const sky=environment.texture
+    root.traverse(node=>{
+      if(!(node instanceof T.Mesh)) return
+      for(const mat of [node.material].flat()) {
+        if(!(mat instanceof T.MeshStandardMaterial) || mat.transparent || filled.has(mat)) continue
+        filled.set(mat,{envMap:mat.envMap,envMapIntensity:mat.envMapIntensity})
+        const own=mat.envMap ? 1 : exposure ?? 1
+        mat.envMap??=sky
+        mat.envMapIntensity*=own*(attached.has(mat) ? 1+(gain-1)*.55 : gain)
+      }
+    })
+  }
   function update(distance:number) {
     const f=distance/track.length
     const s=open ? Math.max(0,Math.min(1,f)) : f-Math.floor(f)
@@ -445,10 +469,12 @@ export function* reflectionSteps(renderer:T.WebGLRenderer, sky:T.Group, track:Tr
   function updatePack(cars:readonly Vehicle[],origin?:T.Vector3) { pack?.update(cars,origin) }
   // The next grid brings its own cars. Their materials no longer come here.
   function release() {
+    for(const [mat,was] of filled) Object.assign(mat,was)
+    filled.clear()
     attached.clear()
     pack?.clear()
   }
-  return {apply, release, update, updateField, updatePack, follow, sky:cube.texture, outdoor:high?environment?.texture:undefined, ridge, station, dispose(){
+  return {apply, fill, release, update, updateField, updatePack, follow, sky:cube.texture, outdoor:high?environment?.texture:undefined, ridge, station, lapRow, dispose(){
     environment?.dispose()
     cube.dispose()
     ridge.dispose()

@@ -4,7 +4,9 @@ import { test } from 'node:test'
 import { Group, Mesh, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { storyCupKey } from '../src/cup'
-import { CupLeg, Harbour } from '../src/cup-day'
+import { CupLeg, Harbour, journal } from '../src/cup-day'
+import { keptNow } from './kept-now'
+import { lampsNow } from './lamps-now'
 import { sceneActs, sceneCues, sceneFaults, sceneLines, worldLight } from '../src/cutscene'
 import { makeView } from '../src/cutscene-camera'
 import { CutscenePlayer } from '../src/cutscene-player'
@@ -30,7 +32,7 @@ function context():FieldContext {
 const pedal:Drive={steer:0,throttle:1,brake:0,clutch:0,boost:false,handbrake:false,reset:false,shiftUp:false,shiftDown:false}
 test('five films, two silent heroes, one salute and an answer to both scares',()=>{
   assert.deepEqual(filmsA3.map(({scene})=>[scene.id,scene.total]),[
-    ['s04-open',32],['s04-garage',4],['s04-end',15.4],['s05-open',36],['s05-end',26]])
+    ['s04-open',32],['s04-garage',4],['s04-end',12],['s05-open',36],['s05-end',29]])
   for(const {scene} of filmsA3){
     assert.deepEqual(sceneFaults(scene,{opening:scene.id.endsWith('-open')}),[])
     assert.ok(!sceneCues(scene).some(c=>c.cue==='reed'))
@@ -43,14 +45,14 @@ test('five films, two silent heroes, one salute and an answer to both scares',()
   }
 })
 
-test('eighteen new recordings and seven reprises in the shore and Cup films fit the cuts',()=>{
+test('twenty new recordings and five reprises in the shore and Cup films fit the cuts',()=>{
   const part=voiceParts['saga-a3']
-  assert.equal(Object.keys(part).length,18)
+  assert.equal(Object.keys(part).length,20)
   const lines=filmsA3.flatMap(({scene})=>{
     assert.deepEqual(sceneFaults(scene,{opening:scene.id.endsWith('-open'),clip:k=>storyVoiceClips[k]?.duration}),[])
     return sceneLines(scene)
   })
-  assert.equal(lines.filter(l=>!(l.cue in part)).length,7)
+  assert.equal(lines.filter(l=>!(l.cue in part)).length,5)
   assert.deepEqual([...lines.filter(l=>l.cue in part).map(l=>l.cue),'s05-mid-1','s05-mid-2','s05-mid-3'].sort(),Object.keys(part).sort())
   for(const line of lines){
     const clip=storyVoiceClips[line.cue]
@@ -153,7 +155,7 @@ test('both drawings clear the cuffs and the letterbox while Aron holds up his bo
 
 test('the two shore duels and the Cup visits are interleaved in story order',()=>{
   assert.deepEqual(sagaChapters[3].missions,['rubbish','rung-6','birds','fishing','plane','rung-5'])
-  assert.deepEqual(sagaChapters[4].missions,['cup-1','kubb','bakery','cup-2','show','cup-3'])
+  assert.deepEqual(sagaChapters[4].missions,['cup-1','kubb','bakery','cup-2','cup-3'])
   assert.equal(sagaDrives['rung-6'],'duel')
   assert.equal(sagaDrives['rung-5'],'duel')
 })
@@ -197,6 +199,31 @@ test('a single pedal finishes each rolling start, with standings saved once betw
     assert.equal(writes.length,Math.min(2,leg+1))
   }
   assert.deepEqual(new CupLeg(1,context(),store).cup?.standings.find(row=>row.player)?.finishes,places.slice(0,1))
+})
+
+test('the standing of the Cup goes on from race to race where the storage takes nothing',t=>{
+  const before=Object.getOwnPropertyDescriptor(globalThis,'localStorage'), kept=new Map<string,string>()
+  t.after(()=>{if(before)Object.defineProperty(globalThis,'localStorage',before);else Reflect.deleteProperty(globalThis,'localStorage')})
+  let refuses=true
+  // An old standing lies there and can be read all the while.
+  kept.set(storyCupKey,'{"version":3}')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>kept.get(k)??null,removeItem(){},
+    setItem(k:string,v:string){if(refuses)throw new DOMException('full','QuotaExceededError');kept.set(k,v)}}})
+  for(const leg of [0,1,2] as const) {
+    const lap=new CupLeg(leg,context())
+    assert.ok(lap.cup,'race '+(leg+1)+' knows the races before it')
+    assert.equal(lap.cup.standings.find(row=>row.player)?.finishes.length,leg)
+    // First, first, second: gold with the standing, a tick without it.
+    lap.race.racers.forEach((r,i)=>{r.finished=100+(leg===2&&i<2?1-i:i);r.distance=lap.race.track.length*lap.race.track.laps})
+    lap.step(.05,pedal)
+    assert.equal(lap.won,leg===2)
+  }
+  // From the first write that is taken the storage is asked again.
+  refuses=false
+  journal.setItem(storyCupKey,'one')
+  assert.equal(kept.get(storyCupKey),'one')
+  kept.set(storyCupKey,'two')
+  assert.equal(journal.getItem(storyCupKey),'two')
 })
 
 test('an aimed shot and a pocket change each reach one physics tick',()=>{
@@ -260,13 +287,14 @@ test('the second race coasts for five seconds on the pedal with one two-note gre
   const ride=sagaDrives['cup-2']
   assert.ok(ride&&ride!=='duel')
   let ends=0,draws=0
-  const heard:string[]=[],track=ride.track!,ctx={...context(),track,ground:drivingSurface(track),light:'sunset' as const,
-    end(){ends++},draw(){draws++},sceneCue(name:string){heard.push(name);return undefined}}
+  const heard:string[]=[],reds=new Set<number>(),track=ride.track!,ctx:FieldContext={...context(),track,ground:drivingSurface(track),light:'sunset' as const,
+    end(){ends++},draw(_eye,_aim,_fov,_dt,model){draws++;reds.add(lampsNow(model!,'sunset'))},sceneCue(name:string){heard.push(name);return undefined}}
   const field=ride.build(ctx)
   assert.ok('lap' in field&&field.lap instanceof CupLeg)
   new SagaBeats().fire({mission:'cup-2',field,ctx,moment:'intro',step:0,say(c){heard.push(c)}})
-  for(let i=0;i<10;i++)field.update(.05,pedal)
+  for(let i=0;i<10;i++)field.update(.05,i===4||i===5?{...pedal,throttle:0,brake:1}:pedal)
   assert.equal(draws,10)
+  assert.ok(reds.size>1,'the brake reached the ground')
   const lap=field.lap
   for(let i=0;i<6500&&!lap.done;i++)lap.step(.05,pedal)
   assert.ok(lap.done)
@@ -279,7 +307,9 @@ test('the second race coasts for five seconds on the pedal with one two-note gre
   field.advance()
   field.update(.1,pedal)
   assert.equal(ends,1)
+  assert.ok(keptNow(ctx.root)>50)
   field.dispose()
+  assert.equal(keptNow(ctx.root),0,'the rivals go with their scene')
 })
 
 test('a brake tap does not skip the opening grid and a deliberate hold does',()=>{

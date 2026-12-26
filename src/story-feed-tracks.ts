@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { descentDrives } from './descent-drives'
+import { brekkaLane, descentDrives } from './descent-drives'
 import type { FieldContext } from './field'
 import { groundTrail } from './ground-trail'
 import type { makeStoryVehicle } from './story-machinery'
@@ -10,9 +10,9 @@ type Land=Pick<ReturnType<typeof terrainFor>,'wet'|'roadEdge'|'inYard'|'stripOff
 const spacing=.36, reach=20, woodReach=8
 const contacts=()=>Array.from({length:4},()=>new T.Vector3())
 
-// Match the two gravel drives painted separately from 624 on the terrain.
+// Match the gravel drives painted separately from 624 on the terrain.
 function onDrive(x:number,z:number) {
-  for(const {bounds,points,halfWidth} of descentDrives) {
+  for(const {bounds,points,halfWidth} of [...descentDrives,brekkaLane]) {
     if(x<bounds[0][0] || x>bounds[0][1] || z<bounds[1][0] || z>bounds[1][1])continue
     for(let i=1;i<points.length;i++) {
       const [ax,az]=points[i-1], [bx,bz]=points[i], dx=bx-ax,dz=bz-az

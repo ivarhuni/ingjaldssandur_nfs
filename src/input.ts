@@ -6,11 +6,11 @@ import type { StoryInput } from './story-controls'
 import { gripExtras, joyButtons, joyKind, joyName, selectJoy, webJoy } from './joycon'
 import type { Joy, JoyFrame, JoyMode } from './joycon'
 
-export type Nav = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'camera' | 'restart'
-export type Action = DriveControl | Nav
+export type Nav = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'camera' | 'restart' | 'flip'
+export type Action = DriveControl | Exclude<Nav,'flip'>
 export type DrivingAction = DriveControl | 'camera' | 'pause' | 'restart'
 export type Profile = 'keyboard' | 'controller' | 'wheel'
-type MenuAction = Exclude<Nav,'pause'|'restart'|'camera'>
+type MenuAction = Exclude<Nav,'pause'|'restart'|'camera'|'flip'>
 type Pending = Nav | {menu: Nav, race?: Nav}
 export const actionLabel: Record<Action,string> = {
   get left() { return tr('Menu left','Til vinstri') },
@@ -149,6 +149,9 @@ const keyNav: Record<string, Nav> = {
   KeyW:'up', KeyS:'down', KeyA:'left', KeyD:'right',
   Enter:'confirm', NumpadEnter:'confirm', Backspace:'back', Escape:'pause',
 }
+// Turns a screen with two sides over, in menus only: this key, and either shoulder of any pad.
+const flipKey = 'KeyM'
+export const flipButtons = [4,5] as const
 // The keys of a photographer (src/photo.ts). They fly, choose and shoot, and do
 // nothing else while the camera is out, whatever a race uses them for.
 const flightKeys: ReadonlySet<string> = new Set(['KeyW','KeyA','KeyS','KeyD','KeyR','KeyF','KeyQ','KeyE','KeyH','Space'])
@@ -491,6 +494,7 @@ export class Inputs {
   private throttleKey = ''
   private localKeys?: LocalKeys
   private repeatable = new Set<string>()
+  private shoulders = new Set<string>()
   private driving = new Set<string>()
   private inDrive = false
   // Menu transitions call clear() even while a lost pad is absent. Only a
@@ -909,6 +913,10 @@ export class Inputs {
     const camera = this.flying === 'camera' && flightKeys.has(key)
     const nav = this.flying && flightKeys.has(key) ? undefined : keyNav[key]
     const reserved = this.localKeys?.reserved(key)
+    if (key === flipKey && !e.repeat && !this.capture && !reserved && this.flipKeyFree) {
+      this.device = 'Keyboard'
+      this.pending.push({menu:'flip'})
+    }
     // Prevent a native button click on Space even after unbinding handbrake.
     if (!action && !nav && !camera && !this.capture && key !== 'Space' && !reserved) return
     e.preventDefault()
@@ -1155,6 +1163,7 @@ export class Inputs {
           this.driving.add(d.key)
         }
       }
+      this.shoulder(d,table)
       // Half a Joy-Con has nothing but its stick to choose with.
       const direction=this.flying==='camera' || this.flying && !(d.joy && d.joy!=='pair') ? undefined : stickDirection(d)
       if (direction && !blocked?.has(direction)) merge(direction,1,d.label)
@@ -1205,6 +1214,33 @@ export class Inputs {
     else if (this.capture) this.learn(this.capture, now)
   }
 
+  // Whoever has given the key or the shoulder to something that also works in a menu gets that, and nothing turns over.
+  private get flipKeyFree() {
+    const own = this.config.keyboard[flipKey]
+    return !own || !menu(own) && !direct(own)
+  }
+  private flips(index: number, table: MapSet) {
+    return !commands.some(a => (menu(a) || direct(a)) && table[a] && !table[a].axis && (table[a].index === index || table[a].alternate === index))
+  }
+  /** What turns the screen over on what is in his hands, or nothing when every way is taken. */
+  flipLabel(profile: Profile) {
+    if (profile === 'keyboard') return this.flipKeyFree ? keyName(flipKey) : ''
+    if (profile === 'wheel') return ''
+    const table = this.assignments(profile), index = flipButtons.find(i => this.flips(i,table))
+    return index === undefined ? '' : this.placeLabel(index)
+  }
+
+  // A shoulder that is down when a menu opens turns nothing over: only a fresh press does.
+  private shoulder(d: Device, table: MapSet) {
+    if (!d.standard) return
+    for (const index of flipButtons) {
+      const code = d.key + '#' + index, down = button(d.buttons[index] ?? 0) >= (this.shoulders.has(code) ? .35 : .55)
+      if (down && !this.shoulders.has(code) && this.flips(index,table) && !this.ignoreEdges && !this.capture) this.pending.push({menu:'flip'})
+      if (down) this.shoulders.add(code)
+      else this.shoulders.delete(code)
+    }
+  }
+
   actions(racing?: boolean): Nav[] {
     // Resolve dual-use keys at drain time, before dispatch changes screens.
     // A menu key must never leave an unconsumed driving action in the car.
@@ -1212,7 +1248,7 @@ export class Inputs {
     const result: Nav[] = []
     for (const event of this.pending) {
       const nav = typeof event === 'string' ? event : racing === false ? event.menu : event.race
-      if (nav && (!racing || !menu(nav))) result.push(nav)
+      if (nav && (!racing || nav!=='flip' && !menu(nav))) result.push(nav)
     }
     this.pending.length = 0
     return result

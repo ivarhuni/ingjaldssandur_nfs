@@ -111,15 +111,19 @@ await checkRenderer('tour', async ({ page, action, click, screen, shot, key, pro
   await at(0)
   await click('prev-stop')
   await at(3)
+  // The tour and the track map are doors of More modes.
   await key('Escape')
-  await screen('home')
+  await screen('events')
   await selected(initial.track, false)
   assert.ok(await page.locator('#scene canvas').isHidden())
   await click('map')
   await screen('map')
   assert.match(await action('track').textContent(), /Flugvöllur/)
+  // The map asked for the number of players first.
   await click('back')
-  await screen('home')
+  await screen('players')
+  await click('back')
+  await screen('events')
   console.log('Reduced motion, four stops, minimum layout, wrapping and original course passed')
 
   // Windows can reserve part of the 900 × 560 outer window for its frame.
@@ -143,7 +147,7 @@ await checkRenderer('tour', async ({ page, action, click, screen, shot, key, pro
   await click('tour-play')
   await hold(0)
   await click('back')
-  await screen('home')
+  await screen('events')
   await selected(initial.track, true)
   assert.ok(await page.locator('#scene canvas').isHidden())
   console.log('Manual hold, automatic loop, pause and return passed')

@@ -22,10 +22,14 @@ export interface ShiftPlan {
   rest: number
   /** The boulder that is to be broken now, if any. */
   boulder?(): RockPiece | undefined
+  /** So much further round it reaches for a piece of rock. Given, it takes all of them one after another, before any earth. */
+  around?: number
   /** It rests with an empty bucket. */
   rests?(): boolean
 }
 export type ShiftState = 'looks' | 'digs' | 'carries' | 'tips' | 'breaks' | 'waits' | 'idle'
+/** What the bucket missed it takes from a little further out, and then from a little nearer. */
+const again = [0, .35, -.35, .6]
 const clamp = T.MathUtils.clamp, turnBy = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 export class DigShift {
@@ -54,6 +58,19 @@ export class DigShift {
   }
   /** It chooses anew. */
   again() { this.chosen = this.bare = this.rocky = false; this.piece = undefined; this.tried.clear() }
+
+  /** The lorry is empty again: what it could not take before it tries once more. */
+  fresh() { this.tried.clear() }
+
+  /** Where the next bite will be, or the boulder that is broken before it: for a lens that wants to stand there first. */
+  next(stone = this.plan.boulder?.()) {
+    const { root, heading } = this.dig.digger, { chosen, bare, piece, look, r } = this
+    if (stone?.tough) return { x: stone.at.x, z: stone.at.z, look: Math.atan2(stone.at.x - root.position.x, root.position.z - stone.at.z) }
+    this.choose()
+    const way = heading + this.look, at = this.bare ? undefined : { x: root.position.x + Math.sin(way) * this.r, z: root.position.z - Math.cos(way) * this.r, look: way }
+    this.chosen = chosen; this.bare = bare; this.piece = piece; this.look = look; this.r = r
+    return at
+  }
 
   /** dt: the machine's own time, which stands still when the key is let go. */
   update(dt: number, steer = 0) {
@@ -136,22 +153,33 @@ export class DigShift {
     return sum / 6
   }
   private readonly v = new T.Vector3()
+  /** A piece of rock still lies there that it can take. */
+  get stony() { return !!this.nearest(0) }
+  /** The loose piece of rock it takes next, seen from where the arm points. */
+  private nearest(now: number) {
+    const { dig, plan: { arc, around = .7 } } = this, { digger, rocks } = dig, { root, size } = digger
+    let near = 1e9, best: RockPiece | undefined
+    if (rocks) for (const p of rocks.pieces) {
+      const tries = this.tried.get(p) ?? 0
+      if (p.state !== 'loose' || p.tough || p.v.length() > .5 || tries > 3) continue
+      const dx = p.at.x - root.position.x, dz = p.at.z - root.position.z, far = Math.hypot(dx, dz), a = turnBy(Math.atan2(dx, -dz) - digger.heading)
+      // One that lies close to the tracks it tries twice, when there is no other.
+      const close = far < reachLeast * size - .1, way = Math.abs(a - now) + far * .05 + (close ? 9 : 0)
+      if (far < reachLeast * size - .8 || close && tries > 1 || far > reachMost * size - .4 || a < arc[0] - around || a > arc[1] + around) continue
+      if (way < near) { near = way; best = p }
+    }
+    return best
+  }
   private choose() {
-    const { dig, plan } = this, { digger, rocks } = dig, { root, size } = digger, least = reachLeast * size + 2.35 * size - .5, most = reachMost * size - .1
+    const { dig, plan } = this, { digger } = dig, { root, size } = digger, least = reachLeast * size + 2.35 * size - .5, most = reachMost * size - .1
     this.chosen = true
     this.bare = false
     this.piece = undefined
     const now = turnBy(digger.look - digger.heading), steered = this.free < 2
     // Pieces of rock that lie loose go in between the bites.
-    if (rocks && !steered && !this.rocky) {
-      let near = 1e9
-      for (const p of rocks.pieces) {
-        if (p.state !== 'loose' || p.tough || p.v.length() > .5 || (this.tried.get(p) ?? 0) > 1) continue
-        const dx = p.at.x - root.position.x, dz = p.at.z - root.position.z, far = Math.hypot(dx, dz), a = turnBy(Math.atan2(dx, -dz) - digger.heading)
-        if (far < reachLeast * size - .1 || far > most - .3 || a < plan.arc[0] - .7 || a > plan.arc[1] + .7) continue
-        if (Math.abs(a - now) + far * .05 < near) { near = Math.abs(a - now) + far * .05; this.piece = p; this.look = a; this.r = clamp(far + 1.1, least, most) }
-      }
-      if (this.piece) return
+    if (!steered && !(this.rocky && plan.around === undefined)) {
+      const p = this.piece = this.nearest(now)
+      if (p) { this.look = turnBy(Math.atan2(p.at.x - root.position.x, root.position.z - p.at.z) - digger.heading); this.r = clamp(Math.hypot(p.at.x - root.position.x, p.at.z - root.position.z) + 1.1 + again[this.tried.get(p) ?? 0], least, most); return }
     }
     let best = -1
     this.bare = true

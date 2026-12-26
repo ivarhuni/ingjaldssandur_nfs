@@ -23,7 +23,7 @@ export const cars: Car[] = [
   spec('lundi', 'Sandur', 'Lundi', 2026, '#19bbe5', '#ff6823', 235, 10.5, 1.09),
   spec('toggi', 'Sandur', 'Toggi', 1977, '#ffb720', '#00616b', 211, 11, 1.04),
 ]
-export function isTractor(car: Car) { return car.id.startsWith('massey') }
+export function isTractor(car: Pick<Car,'id'>) { return car.id.startsWith('massey') }
 // Tall roof clearance is visual. The recovery truck uses road-car parts and handling.
 export function hasTallCab(car: Car) { return car.id==='toggi' || isTractor(car) }
 export function makeTune(car: Car): Tune {

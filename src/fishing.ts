@@ -1,5 +1,7 @@
+import { write } from './party/album'
 import * as T from 'three'
 import type { FieldContext, FieldMode } from './field'
+import { tr } from './i18n'
 import type { Drive } from './types'
 import { Shadows } from './shadows'
 import { skyDirection } from './sky'
@@ -10,7 +12,6 @@ import { Crew } from './fishing-crew'
 import { Deep, Inside, Matter, rooted, type Bed } from './fishing-deep'
 import { Fight, nearest, type Foe } from './fishing-fight'
 import { Shoal, type Species } from './fishing-fish'
-import { FishingHud } from './fishing-hud'
 import { Lens, round, type About, type View } from './fishing-lens'
 import { Line, stone } from './fishing-line'
 import { Swimmer } from './fishing-mind'
@@ -49,6 +50,10 @@ export type FishingScene='film'|'ready'|'load'|'cast'|'wait'|'under'|'take'|'tug
 type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>
 const storage=():Store|undefined=>{try{return window.localStorage}catch{return undefined}}
 export const saveKey='sandur.wildlife.v1.fishing'
+/** How many of the places are behind them. */
+export function fishingAt(store:Pick<Storage,'getItem'>|undefined=storage()) {
+  try {const n=Number(store?.getItem(saveKey));return Number.isInteger(n)&&n>0&&n<places?n:0} catch {return 0}
+}
 const ease=(u:number)=>{const k=Math.max(0,Math.min(1,u));return k*k*(3-2*k)}
 const clamp=T.MathUtils.clamp
 /** Seconds of river and nothing else, once the worm is in the water. */
@@ -71,6 +76,16 @@ export class Fishing implements FieldMode {
   readonly play={index:0}
   readonly parts=fishingParts
   scene:FishingScene='film'
+  get errand() {
+    switch(this.scene) {
+      case 'wait':case 'under':case 'take':return tr('Wait for a fish to bite','Bíðið eftir að fiskur bíti á')
+      case 'tug':case 'fight':return tr('Reel the fish in','Dragið fiskinn inn')
+      case 'net':case 'pail':return tr('Lift the fish out with the net','Lyftið fiskinum upp með háfnum')
+      case 'free':return tr('Let the salmon go','Sleppið laxinum')
+      case 'fire':return tr('Fry the trout','Steikið silunginn')
+      default:return tr('Cast the line','Kastið út línunni')
+    }
+  }
   age=0
   private readonly site=new T.Group()
   private readonly live=new T.Group()
@@ -122,7 +137,8 @@ export class Fishing implements FieldMode {
   private stopped=false
   private seen=0
   private readonly hidden:T.Object3D[]=[]
-  private readonly hud:FishingHud
+  /** So many steps are done, for the strip. */
+  private steps=0
   private readonly kit:MissionKit
   private readonly store=storage()
   /** What has happened in this scene already. */
@@ -184,8 +200,7 @@ export class Fishing implements FieldMode {
     ctx.root.add(this.site)
     ctx.stand?.([this.fire.root])
     ctx.bare?.(this.fire.earth)
-    this.hud=new FishingHud(ctx,day.length)
-    const kept=resume?Number(this.store?.getItem(saveKey)):0, saved=Number.isInteger(kept)&&kept>0&&kept<places?kept:0
+    const saved=resume?fishingAt(this.store):0
     if(!resume)this.save(0)
     if(saved)this.reach(saved)
     else {
@@ -203,13 +218,13 @@ export class Fishing implements FieldMode {
   get cue() { return this.phase==='drive'?'both' as const:'none' as const }
   private save(n:number) {
     try {
-      if(n)this.store?.setItem(saveKey,String(n))
+      if(n){if(this.store)write(this.store,saveKey,String(n))}
       else this.store?.removeItem(saveKey)
     } catch { /* An unavailable save never prevents play. */ }
   }
   private step(n:number) {
     this.play.index=Math.min(fishingParts-1,n)
-    this.hud.done(this.kept.length)
+    this.steps=this.kept.length
     this.save(n)
   }
   /** The first look round has a line of its own. */
@@ -297,9 +312,11 @@ export class Fishing implements FieldMode {
       case 'free':lens.go(1.4);break
       case 'travel':this.leave();break
       case 'fire':
+        // The win is written before the place is cleared: they may leave while the trout are in the pan.
+        this.kit.won()
         this.save(0)
         this.play.index=fishingParts
-        this.hud.done(day.length)
+        this.steps=day.length
         this.sit()
         this.show()
         lens.place(this.want,false,1.2)
@@ -391,7 +408,7 @@ export class Fishing implements FieldMode {
     const own=playing&&input.throttle>.4, mate=playing&&!!pair?.[1], reel=own||mate, press=reel&&!this.held
     // A key that was down before they were there is no wish to begin.
     this.held=reel||!playing
-    this.hud.show(playing&&this.phase==='drive'&&scene!=='travel'&&scene!=='fire')
+    if(this.phase==='drive'&&scene!=='travel'&&scene!=='fire')kit.steps(this.steps,day.length)
     if(kit.playing||this.phase==='done')this.act(dt,{reel,both:own&&mate,press,side:playing?-input.steer:0,steer:playing?input.steer:0})
     this.show()
     if(this.scene==='travel')this.lens.set(this.want)
@@ -797,7 +814,7 @@ export class Fishing implements FieldMode {
         this.once=2
         this.raise=this.age
         this.kept.push(f)
-        this.hud.done(this.kept.length)
+        this.steps=this.kept.length
         this.hooked=undefined
         this.fishes.splice(this.fishes.indexOf(f),1)
         spray.splash(at.x,at.z,.16,0,0,at.y+pail.full)
@@ -874,7 +891,7 @@ export class Fishing implements FieldMode {
     } else {
       if(this.once===3&&f.age>.95) {
         this.once=4
-        this.hud.done(day.length)
+        this.steps=day.length
         spray.puff(f.at.x,f.at.y,f.at.z,16,.8,.8)
       }
       f.update(dt,undefined,place.current,time)
@@ -1162,7 +1179,6 @@ export class Fishing implements FieldMode {
     this.kit.guide.clear()
     this.stones?.()
     this.lawn()
-    this.hud.dispose()
     this.fire.dispose()
     // The stage owns the field's geometry, materials and textures; the visit owns the sounds.
   }

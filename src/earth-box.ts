@@ -262,7 +262,7 @@ export function clodMaterial() {
     // damp also says what sort of stone it is: 2 more is red, 4 more is pale.
     code: `vec4 k = vKinds/max(dot(vKinds,vec4(1.)),.01); float sort = floor(vDamp*.5 + .01);
       g = earthSurface(k,.55,0.,vDamp - 2.*sort,at*1.6,up,dx*1.6,dy*1.6,up); g.colour *= .86 + .34*earthToss(floor(at.xz*.5));
-      if (sort > .5) { float v = earthGrey(g.colour); g.colour = sort < 1.5 ? v*vec3(2.15,.98,.70) : v*vec3(1.95,1.82,1.58); }` })
+      if (sort > .5) { float v = earthGrey(g.colour); g.colour = sort < 1.5 ? v*vec3(1.34,.92,.74) : v*vec3(1.55,1.47,1.32); }` })
   m.addEventListener('dispose', () => { if (clods === m) clods = undefined })
   return m
 }

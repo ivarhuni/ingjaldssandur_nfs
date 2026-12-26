@@ -37,6 +37,8 @@ import type { Drive } from './types'
 import { makeVehicle } from './vehicle'
 
 export const cupRounds=['alfadalur','villingadalur','airport'].map(id=>racingTracks.find(track=>track.id===id)!)
+// In the story a round has two laps: the last race of the tale is no longer than any other. Elsewhere it has its three.
+const storyRounds=cupRounds.map(track=>({...track,laps:2}))
 export const guests=()=>cupRoster.map(id=>({...rivalCar(id),storyPlate:rivalDriver(id).name}))
 const card=cardBeat('eyrun',4.52)
 const opening:Line[]=[
@@ -46,6 +48,15 @@ const opening:Line[]=[
 const hand:Line={t:.04,cue:'s10-mid-3',via:'radio',who:'sigurvins',is:'Logi réttir út höndina: Flott keyrt, litli bróðir!',
   en:'Logi holds out his hand: well driven, little brother!',hold:3.7,shown:{who:'logi',is:'Flott keyrt, litli bróðir!',en:'Well driven, little brother!'}}
 const grace={...rivalLines('eyrun').grace,t:3.86}
+/** First of all Sigurvins says how it went, by the place they really have after three rounds. */
+const result=(won:boolean):Line=>won?
+  {t:.04,cue:'s10-mid-6',via:'radio',who:'sigurvins',is:'Þið unnuð bikarinn! Vel gert hjá ykkur.',en:'You won the cup! Well done, you two.'}:
+  {t:.04,cue:'s10-mid-7',via:'radio',who:'sigurvins',is:'Við erum samt svo stolt af ykkur!',en:'We are still so proud of you!'}
+/** The words after the last round, how long all of them take, and when Logi reaches out his hand. */
+export function farewell(won:boolean) {
+  const first=result(won),reach=(storyVoiceClips[first.cue]?.duration??2.6)+.4
+  return {reach,total:reach+7.46,lines:[{...first,hold:reach-.2},...[hand,grace].map(line=>({...line,t:line.t+reach}))]}
+}
 
 /** The regular portrait, subtitle and sound shelf, but the lens and both
  * pedals stay with the road. Each transmission owns its own short clock. */
@@ -128,16 +139,16 @@ export function racePanel(ctx:FieldContext){
 
 /** One physics grid per round. Stage.field already supplies the ordinary
  * scenery. Carry only our neon strings and the running order across it. */
-export function cupRace(ctx:Pick<FieldContext,'car'|'tune'|'driverHero'>,round:number){
-  return rollingStart(new Race(cupRounds[round],ctx.car,ctx.tune(ctx.car),false,'rookie',0,true,guests(),
+export function cupRace(ctx:Pick<FieldContext,'car'|'tune'|'driverHero'|'onTrail'>,round:number){
+  return rollingStart(new Race((ctx.onTrail?storyRounds:cupRounds)[round],ctx.car,ctx.tune(ctx.car),false,'rookie',0,true,guests(),
     undefined,false,localGridSize,ctx.driverHero?.()),8)
 }
 function grid(ctx:FieldContext,round:number) {
   const race=cupRace(ctx,round),clock=new RaceClock(race),track=race.track
   const fair=new Festival(track,ctx.light,ctx.ground),detail=new GridDetail(race)
   neonDress(fair,ctx.ground)
-  const spray=makeSpray(track,ctx.light,ctx.motion),stunts=stuntCourse(track,ctx.light,false,'all')
-  const powers=new TrackPowers(track,ctx.light,false),beam=dippedBeams(ctx)
+  const spray=makeSpray(track,ctx.light,ctx.motion,undefined,ctx.winter),stunts=stuntCourse(track,ctx.light,ctx.winter,'all')
+  const powers=new TrackPowers(track,ctx.light,ctx.winter),beam=dippedBeams(ctx,()=>cars[0])
   const cars=race.racers.map(({car},i)=>{
     const model=i?detail.rival(car,i):makeVehicle(car,ctx.tune(car))
     if(i===1)goldPlate(model)
@@ -153,8 +164,9 @@ function grid(ctx:FieldContext,round:number) {
   const jump=makeJumpPose(),up=new T.Vector3(),back=new T.Vector3(),basis=new T.Matrix4()
   const view=makeView(),camera=framing('rally'),p=race.player
   let bearing=NaN,meters=0
-  function frame(dt:number,end:number,input:Drive){
-    const motion=ctx.motion!==false,after=end>=0
+  /** end: seconds since the last round, or -1. reach: when Logi reaches out his hand. */
+  function frame(dt:number,end:number,input:Drive,reach=0){
+    const motion=ctx.motion!==false,after=end>=0,shown=end-reach
     if(after)meters+=dt*(4+input.throttle*6)
     let hidden=0
     for(const [i,model] of cars.entries()){
@@ -176,21 +188,22 @@ function grid(ctx:FieldContext,round:number) {
         bearing=!Number.isFinite(bearing)?yaw:bearing+Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*8))
         chaseView({x,z,h:y,bearing,speed:p.speed,motion},camera,ctx.ground,view)
         if(after){
-          const side=end<3.78?-1:1
+          const side=shown<3.78?-1:1
           view.eye.copy(body.position).addScaledVector(at.forward,4.8).addScaledVector(at.right,side*1.3)
           view.aim.copy(body.position).addScaledVector(at.right,side*2.65)
           view.eye.y+=1.63;view.aim.y+=1.17;view.fov=38
         }
-        beam({x,z,yaw})
       }else{
         body.visible=after||!blocksDriver(view.eye,cars[0].root.position,body.position,hasTallCab(r.car))
         if(!body.visible)hidden|=1<<i
         trim[i-1].time.value=clock.age
       }
       model.update(dt,after?6:r.speed,r.steer,r.brake,r.boost,motion,twist)
+      // The lamps as they are now, brake and all.
+      if(!i)beam({x:body.position.x,z:body.position.z,yaw})
     }
-    pair[0].play(end,[{t:0,do:'palm',dur:3.7}],after?1:0)
-    pair[1].play(end,[{t:3.7,do:'wave',dur:3.42}],after?1:0)
+    pair[0].play(shown,[{t:0,do:'palm',dur:3.7}],after?1:0)
+    pair[1].play(shown,[{t:3.7,do:'wave',dur:3.42}],after?1:0)
     const nearby=detail.follow(cars,view.eye)
     if(!after)spray.update(dt,race,motion,cars,nearby,race.impactKind)
     stunts.update(dt,race,motion,false,NaN,NaN,hidden)
@@ -201,13 +214,15 @@ function grid(ctx:FieldContext,round:number) {
     ctx.engine?.(dt,race)
     ctx.draw(view.eye,view.aim,view.fov,dt,cars[0],p.speed)
   }
-  return {race,clock,view,frame,dispose(){powers.bindCars([])}}
+  return {race,clock,view,frame,
+    // The rivals go with the circuit they are on, or the book of stock cars would hold them for good.
+    dispose(){powers.bindCars([]);detail.abandon()}}
 }
 
 export function cupDrive(ctx:FieldContext){
   const orders:number[][]=[],panel=racePanel(ctx)
   let live=grid(ctx,0),done=false,age=0,after=-1
-  let radio=transmission(ctx,opening,10.63,card.rivals,card.cues)
+  let radio=transmission(ctx,opening,10.63,card.rivals,card.cues),words=farewell(false)
   function finish(){
     if(done)return
     done=true
@@ -229,19 +244,21 @@ export function cupDrive(ctx:FieldContext){
           orders.push(raceOrder(race.racers).map(r=>r.seat))
           if(orders.length<3){
             live.dispose()
-            ctx.nextCircuit?.(cupRounds[orders.length],'aurora')
+            ctx.nextCircuit?.(cupRounds[orders.length],'aurora',ctx.winter)
             live=grid(ctx,orders.length)
           }else{
-            finishRung(2,rank([ctx.car,...guests()],orders)[0].player)
+            const won=rank([ctx.car,...guests()],orders)[0].player
+            finishRung(2,won)
             panel.remove();radio.stop();after=0
-            radio=transmission(ctx,[hand,grace],7.46)
+            words=farewell(won)
+            radio=transmission(ctx,words.lines,words.total)
           }
         }
-      }else if((after+=dt)>=7.46){finish();return}
-      live.frame(dt,after,input)
+      }else if((after+=dt)>=words.total){finish();return}
+      live.frame(dt,after,input,words.reach)
       radio.at(after>=0?after:age,live.view.eye)
     },
     advance(){if(after>=0)finish()},
     dispose(){done=true;radio.stop();panel.remove();live.dispose()}}
 }
-export const neonCup:SagaDrive={car:'cx30',light:'sunset',track:cupRounds[0],title:()=>tr('The Cup Final','Bikarúrslitin'),racing:true,build:cupDrive}
+export const neonCup:SagaDrive={car:'cx30',light:'sunset',winter:true,track:cupRounds[0],title:()=>tr('The Cup Final','Bikarúrslitin'),errand:()=>tr('Race to the finish','Keppið í mark'),racing:true,build:cupDrive}

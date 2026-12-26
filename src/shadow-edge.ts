@@ -2,12 +2,17 @@ import { Material, ShaderChunk } from 'three'
 import { activeGraphics } from './graphics'
 // Replaces the spot lights in the chunk that is copied below.
 import './lamp-light'
+import { rawRoadSun } from './sun-filter'
 
 // Match the terrain's outer 9% band on each side of the orthographic map.
 // Attenuate only the shadow term. Direct light, reflection and headlight
 // intensities must stay intact as the shadow camera crosses the road.
 const intensity = 'directionalLightShadow.shadowIntensity'
-const lighting = ShaderChunk.lights_fragment_begin.replace(intensity, /* glsl */`
+const reaches = 'directLight.color *= ( directLight.visible && receiveShadow )'
+if (!ShaderChunk.lights_fragment_begin.includes(reaches + ' ? getShadow( directionalShadowMap')) throw Error('Unexpected Three chunk: lights_fragment_begin')
+// ROAD_SUN = hands the answer of the shadow map on to whoever paints by it (snow-edge.ts).
+const lighting = '#ifndef ROAD_SUN\n#define ROAD_SUN\n#endif\n' + ShaderChunk.lights_fragment_begin.replace(reaches + ' ? getShadow( directionalShadowMap',
+  'directLight.color *= ROAD_SUN ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap').replace(intensity, /* glsl */`
   ${intensity} * (1. - smoothstep(.41, .5, max(
     abs(vDirectionalShadowCoord[ i ].x - .5),
     abs(vDirectionalShadowCoord[ i ].y - .5)
@@ -64,6 +69,7 @@ export function featherRoadShadow(material: Material) {
   if (installed.has(material)) return
   installed.add(material)
   const high = activeGraphics().shader === 'high'
+  if (high) rawRoadSun.add(material)
   const compile = material.onBeforeCompile
   const key = material.customProgramCacheKey
   // Three's default key reads this.onBeforeCompile. Keep the original
@@ -75,7 +81,7 @@ export function featherRoadShadow(material: Material) {
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer)
     if (high) shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>' + penumbra)
+      '#include <shadowmap_pars_fragment>', '#define ROAD_SUN_DEPTH\n#include <shadowmap_pars_fragment>' + penumbra)
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', high ? sunlight : lighting)
   }
   material.needsUpdate = true

@@ -4,8 +4,9 @@ import './hdr'
 
 // Every lamp in the valley, as the materials see them.
 //
-// The car that is driven has two real headlamps: a pattern with a flat cut-off,
-// a hot spot each and a wide low spill, worked out for every pixel. All other
+// The machine that is driven has real headlamps, whatever it is: one cone from
+// each glass that lies on the ground (coneShape), worked out for every pixel, and
+// two tail lamps that redden what is just behind them. All other
 // lamps (eleven rivals, tail lamps, flames, festival bulbs, windows) are drawn
 // from above into one small map round the lens (lamp-field.ts): how much light
 // arrives at a place, from which side and up to what height. A material reads
@@ -20,13 +21,16 @@ import './hdr'
 export const lampBlockers = 4
 /** Light of the aurora (aurora-light.ts): for each colour the side it comes from and what all sides get, then the waves it runs in. */
 export const auroraSlot = 8 + 2 * lampBlockers
-const slots = auroraSlot + 4
+/** Which way the tail lamps look, half the distance between them. A trailer has its own (vehicle-light.ts). */
+export const tailSlot = auroraSlot + 4
+const slots = tailSlot + 1
 /**
  * 0 middle of the pair, half the distance between them
- * 1 to the right, kind of lamp  2 up, strength of the dipped beam  3 ahead, strength of the main beam
+ * 1 to the right, kind of lamp  2 up, strength of the dipped beam: 1 is the cone alone, 2 in a race with its skirt  3 ahead, strength of the main beam
  * 4 the map: its corner east and south, 1 over its size, 1 when it is there
- * 5 height that the map counts from, how much colour the night takes, -, how much reflective film gives back
+ * 5 height that the map counts from, how much colour the night takes, metres the cone is long, how much reflective film gives back
  * 6 colour of the lamps, their power
+ * 7 the tail lamps: middle of the pair, strength. tailSlot, the last one, has the rest of them
  * 8.. vehicles in the way, in the lamps' own axes: middle and half width; half length, top, bottom, 1 when there is one
  */
 const data = new Float32Array(4 * slots)
@@ -43,44 +47,61 @@ export function setLamp(slot: number, x: number, y: number, z: number, w: number
 }
 export const lampNumber = (slot: number, at: number) => data[4 * slot + at]
 
-/** Kinds of lamp: a car's LED or xenon, old halogen, the round lamps of a tractor, a motorcycle's single one. */
-export const lampKinds = { led: 0, halogen: 1, work: 2, bike: 3 } as const
-export type LampKind = keyof typeof lampKinds
+/** Kinds of lamp: a car's LED or xenon, old halogen, the round lamps of a tractor, a motorcycle's single one. They differ in colour alone. The search lamp under a helicopter looks down and has a pattern of its own. */
+export const lampKinds = { led: 0, halogen: 1, work: 2, bike: 3, search: 4 } as const
+export type LampKind = Exclude<keyof typeof lampKinds, 'search'>
 
-// The pattern a lamp throws on a wall, by the slope to the right and up. ECE
-// dipped beams: flat on the side of oncoming cars, up at the verge, sharp at
-// the top. Shared by the pixels of the world, the map and the tests.
+/**
+ * The one cone of the whole game. It is the light that arrives, not the light that
+ * leaves: an eye at night levels what is near against what is far, so nothing here
+ * falls with the square. It begins small at the glass, is best a few metres on and
+ * ends softly. What stands up in it, a post, a sheep, a bank of snow, is lit too.
+ */
+export const coneShape = {
+  /** Slope of its side: 15 degrees, where half the light is left. */
+  side: .282, glass: .12,
+  /** Slopes above the lamp between which it ends. */
+  over: [.03, .17],
+  /** Share of the light at the glass, and metres to where it has all of it. */
+  near: .32, best: 5.5,
+  /** Metres to where it begins to fade, and how long it is. Towards its sides it ends sooner, so its end is round. */
+  fades: 11, long: 25, round: .16,
+} as const
+const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+/** The same cone for a test or a rule: metres to the right of one lamp, above it and ahead of it. */
+export function coneLight(x: number, y: number, z: number, long: number = coneShape.long) {
+  const { side, glass, over, near, best, fades, round } = coneShape
+  if (z < .02) return 0
+  const q = (x / (glass + side * z)) ** 2
+  return 2 ** -(q * q) * (1 - step(over[0], over[1], y / (z + .5))) * (near + (1 - near) * step(0, best, z)) * (1 - step(fades, 1.2 * long, z * (1 + round * q)))
+}
+const f = (n: number) => n.toFixed(4)
+
+// Shared by the pixels of the world and the map.
 export const beamGLSL = /* glsl */`
-  float lampPattern(vec2 a, float kind, float dipped, float mainBeam) {
-    float x2 = a.x * a.x;
-    float light;
-    if (kind < 1.5) {
-      // The step at the middle: a short ramp for LEDs, a long one of 15 degrees for halogen.
-      float cut = kind < .5 ? mix(-.0095,.013,smoothstep(-.012,.040,a.x)) : -.0095 + clamp(a.x * .20,0.,.075);
-      float below = cut - a.y, soft = kind < .5 ? .0075 : .014;
-      float under = smoothstep(-soft,soft,below);
-      float b = max(0.,below);
-      float hot = exp(-(a.x - .015) * (a.x - .015) * (kind < .5 ? 36. : 62.) - b * b * 420.);
-      float spill = exp(-x2 * 1.5 - b * 9.) + .30 * exp(-x2 * .45 - b * 3.4);
-      light = under * (1.05 * hot + .34 * spill)
-        // What the glass scatters above the edge finds signs, wires and mist.
-        + .0125 * exp(-x2 * 2.2) * (1. - smoothstep(.10,.55,a.y));
-    } else {
-      // Round lamps without a cut-off: a bright heart that points at the
-      // ground some way off, in a wide soft disc. A motorcycle has only one.
-      bool one = kind > 2.5;
-      float y = a.y + (one ? .020 : .040);
-      light = (one ? 2.1 : .95) * exp(-x2 * (one ? 20. : 9.) - y * y * (one ? 300. : 120.))
-            + (one ? .62 : .46) * exp(-x2 * (one ? 1.9 : 1.2) - max(0.,-y) * 6.);
-      light *= 1. - smoothstep(one ? .01 : .03,one ? .12 : .30,a.y);
-    }
+  // v: metres to the right of one lamp, above it and ahead of it.
+  float lampCone(vec3 v, float reach) {
+    float q = v.x / (${f(coneShape.glass)} + ${f(coneShape.side)} * v.z);
+    q *= q;
+    if (v.z < .02 || q > 5.) return 0.;
+    return exp2(-q * q) * (1. - smoothstep(${f(coneShape.over[0])},${f(coneShape.over[1])},v.y / (v.z + .5)))
+      * mix(${f(coneShape.near)},1.,smoothstep(0.,${f(coneShape.best)},v.z)) * (1. - smoothstep(${f(coneShape.fades)},1.2 * reach,v.z * (1. + ${f(coneShape.round)} * q)));
+  }
+`
+
+// The helicopter's round lamp, and the main beam of a race.
+const farGLSL = /* glsl */`
+  float lampPattern(vec2 a, float dipped, float mainBeam) {
+    float x2 = a.x * a.x, y = a.y + .040;
+    // A bright heart in a wide soft disc.
+    float light = .95 * exp(-x2 * 9. - y * y * 120.) + .46 * exp(-x2 * 1.2 - max(0.,-y) * 6.);
+    light *= 1. - smoothstep(.03,.30,a.y);
     float high = 1.15 * exp(-x2 * 95. - a.y * a.y * 240.) + .20 * exp(-x2 * 9. - a.y * a.y * 60.);
     return light * dipped + high * mainBeam;
   }
-  // v: metres to the right of one lamp, above it and ahead of it.
-  float lampThrow(vec3 v, float kind, float dipped, float mainBeam) {
+  float lampThrow(vec3 v, float dipped, float mainBeam) {
     if (v.z < .12) return 0.;
-    float light = lampPattern(v.xy / v.z,kind,dipped,mainBeam);
+    float light = lampPattern(v.xy / v.z,dipped,mainBeam);
     // A real lamp fades with the square. The eye of a night driver evens that out a little.
     return light * smoothstep(.12,.9,v.z) / (pow(dot(v,v),.70) + 2.);
   }
@@ -89,12 +110,14 @@ export const beamGLSL = /* glsl */`
 export const lampGLSL = /* glsl */`
   uniform vec4 lampData[${slots}];
   ${beamGLSL}
+  ${farGLSL}
   vec3 lampFrame(vec3 place) {
     vec3 d = place - lampData[0].xyz;
     return vec3(dot(d,lampData[1].xyz),dot(d,lampData[2].xyz),dot(d,lampData[3].xyz));
   }
   // How much of a lamp at x = side the vehicles ahead leave for a place.
   float lampShade(vec3 v, float side) {
+    if (lampData[9].w <= 0.) return 1.;
     float open = 1.;
     for (int i=0;i<${lampBlockers};i++) {
       vec4 body = lampData[${8} + 2*i], size = lampData[${9} + 2*i];
@@ -108,19 +131,46 @@ export const lampGLSL = /* glsl */`
     }
     return open;
   }
-  /** Light of the player's own pair on a surface that faces it, white = 1. */
-  float ownLamps(vec3 place) {
-    if (lampData[2].w + lampData[3].w <= 0.) return 0.;
-    vec3 v = lampFrame(place);
-    if (v.z < .12 || v.z > 260.) return 0.;
-    float h = lampData[0].w, kind = lampData[1].w;
-    float left = lampThrow(vec3(v.x + h,v.yz),kind,lampData[2].w,lampData[3].w);
-    float right = lampThrow(vec3(v.x - h,v.yz),kind,lampData[2].w,lampData[3].w);
-    if (left + right < 1e-5) return 0.;
-    float power = lampData[6].w * (left * lampShade(v,-h) + right * lampShade(v,h));
-    // Paint a few metres ahead gets a hundred times the light of the road
-    // out there. The eye behind the wheel levels that, and so does this.
-    return power / (1. + power * .05);
+  /** Light of the player's own pair on a surface that faces it, white = 1. v: where that is, from the middle of the pair. */
+  float ownAhead(vec3 v) {
+    if (v.z < .02 || lampData[2].w + lampData[3].w <= 0.) return 0.;
+    float h = lampData[0].w, reach = lampData[5].z;
+    vec3 a = vec3(v.x + h,v.yz), b = vec3(v.x - h,v.yz);
+    if (lampData[1].w > 3.5) {
+      float power = lampData[6].w * (lampThrow(a,lampData[2].w,lampData[3].w) + lampThrow(b,lampData[2].w,lampData[3].w));
+      return power / (1. + power * .05);
+    }
+    float left = 0., right = 0., skirt = 0., burns = min(1.,lampData[2].w);
+    if (v.z < 1.2 * reach) {
+      left = burns * lampCone(a,reach); right = burns * lampCone(b,reach);
+      // In a race eleven others stand in the cone. A low soft skirt beside it shows the road and who drives there.
+      if (lampData[2].w > 1.) skirt = (lampData[2].w - 1.) * .30 * lampCone(vec3(v.x * .36,v.yz),reach);
+    }
+    if (lampData[3].w > 0. && v.z < 260.) {
+      // Far down a straight road, in a race. Paint a few metres ahead gets a hundred
+      // times the light of the road out there: the eye levels that.
+      vec2 most = 170. * vec2(lampThrow(a,0.,lampData[3].w),lampThrow(b,0.,lampData[3].w));
+      left += most.x / (1. + .3 * most.x); right += most.y / (1. + .3 * most.y);
+    }
+    if (left + right + skirt < 1e-4) return 0.;
+    return lampData[6].w * (left * lampShade(v,-h) + right * lampShade(v,h) + skirt);
+  }
+  float ownLamps(vec3 place) { return ownAhead(lampFrame(place)); }
+  /** Red on what is just behind the tail lamps, gone within a car's length. */
+  float ownBehind(vec3 place) {
+    if (lampData[7].w <= 0.) return 0.;
+    vec3 d = place - lampData[7].xyz, way = lampData[${tailSlot}].xyz, high = lampData[2].xyz;
+    float back = dot(d,way);
+    if (back < -.3 || back > 4.5) return 0.;
+    float side = max(0.,abs(dot(d,cross(high,way))) - lampData[${tailSlot}].w), up = dot(d,high) - back * dot(way,high);
+    return lampData[7].w * smoothstep(-.3,.6,back) * (1. - smoothstep(.6,4.5,back)) * exp(-side * side / (.25 + .22 * max(0.,back))) * (1. - smoothstep(-.1,.7,up));
+  }
+  /** The driver's own lamps, white = 1: the cone before the machine, the red behind it. v is lampFrame(place), from is where the light comes from. */
+  vec3 ownLight(vec3 place, vec3 v, out vec3 from) {
+    from = lampData[0].xyz;
+    if (v.z >= 0.) return lampData[6].rgb * ownAhead(v);
+    from = lampData[7].xyz;
+    return vec3(1.,.030,.018) * ownBehind(place);
   }
   /** Light of all other lamps. toward points at them, in metres. */
   vec3 otherLamps(sampler2D map, vec3 place, out vec3 toward) {
@@ -148,8 +198,12 @@ export const lampGLSL = /* glsl */`
   /** Prism film, cat's eyes and number plates send light back to where it came from. eye is the lens. */
   float lampReturn(vec3 place, vec3 eye) {
     vec3 a = normalize(lampData[0].xyz - place), b = normalize(eye - place);
-    // Glass beads return a cone of a few degrees: nothing from close by, a spark from far off.
-    float back = ownLamps(place) * lampData[5].w * exp((dot(a,b) - 1.) * 420.);
+    // Glass beads return a cone of a few degrees: nothing from close by, a spark from far off,
+    // and from further than the cone lights the ground.
+    vec3 v = lampFrame(place);
+    float back = 0., q = v.x / (.4 + .45 * v.z);
+    if (v.z > .5 && v.z < 260. && lampData[2].w > 0.) back = 160. * lampData[6].w * exp2(-q * q * q * q) * (1. - smoothstep(.12,.45,v.y / v.z)) / (pow(dot(v,v),.70) + 2.);
+    back *= lampData[5].w * exp((dot(a,b) - 1.) * 420.);
     return back / (1. + back);
   }
 `
@@ -169,7 +223,8 @@ const lit = /* glsl */`
   #endif
   // What the lamps alone gave: a surface may shade the moon and them each in its own way.
   // lampWhole is all direct light as it stood then, for whoever divides a colour out of it again (grime.ts).
-  vec3 lampWash = vec3( 0. ), lampDiffuse = vec3( 0. ), lampSpecular = vec3( 0. ), lampWhole = vec3( 0. );
+  // lampFrom points where most of it comes from, in the axes of the valley.
+  vec3 lampWash = vec3( 0. ), lampDiffuse = vec3( 0. ), lampSpecular = vec3( 0. ), lampWhole = vec3( 0. ), lampFrom = vec3( 0. );
   {
     if ( lampData[ 5 ].y > 0. ) {
       const vec3 rods = vec3( .16, .60, .24 );
@@ -182,12 +237,14 @@ const lit = /* glsl */`
     lampDiffuse = reflectedLight.directDiffuse;
     lampSpecular = reflectedLight.directSpecular;
     vec3 lampPlace = cameraPosition + geometryPosition * mat3( viewMatrix );
-    float lampPower = ownLamps( lampPlace ) * LAMP_OPEN;
-    if ( lampPower > 1e-4 ) {
-      directLight.color = lampData[ 6 ].rgb * lampPower;
-      directLight.direction = normalize( normalize( ( viewMatrix * vec4( lampData[ 0 ].xyz, 1. ) ).xyz - geometryPosition ) + geometryNormal * .34 );
+    vec3 lampV = lampFrame( lampPlace ), lampAt;
+    vec3 lampOwn = ownLight( lampPlace, lampV, lampAt ) * LAMP_OPEN;
+    if ( lampOwn.r > 1e-4 ) {
+      directLight.color = lampOwn;
+      directLight.direction = normalize( normalize( ( viewMatrix * vec4( lampAt, 1. ) ).xyz - geometryPosition ) + geometryNormal * .34 );
       directLight.visible = true;
       lampWash = directLight.color * max( 0., dot( geometryNormal, directLight.direction ) );
+      lampFrom = lampOwn.r * normalize( lampAt - lampPlace );
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     }
     #if NUM_SPOT_LIGHT_MAPS > 0
@@ -197,6 +254,7 @@ const lit = /* glsl */`
         directLight.direction = normalize( mat3( viewMatrix ) * normalize( lampSide ) + geometryNormal * .34 );
         directLight.visible = true;
         lampWash += lampTone * max( 0., dot( geometryNormal, directLight.direction ) );
+        lampFrom += dot( lampTone, vec3( .33 ) ) * normalize( lampSide );
         RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
       }
     #endif
@@ -249,9 +307,8 @@ export const paintedGLSL = /* glsl */`
   // own is the colour as it was painted for this sky, share what the night leaves
   // of it, gain how much more than that it gives back in full light.
   vec3 underLamps(vec3 own, vec3 place, vec3 normal, float share, float gain) {
-    float power = ownLamps(place);
-    vec3 light = vec3(0.), toward;
-    if (power > 0.) light = lampData[6].rgb * (power * lampFacing(lampData[0].xyz - place,normal));
+    vec3 from, toward, light = ownLight(place,lampFrame(place),from);
+    if (light.r > 1e-4) light *= lampFacing(from - place,normal);
     vec3 tone = otherLamps(lampMap,place,toward);
     light += tone * lampFacing(toward,normal);
     // Snow has light to spare, and its folds would be lost in it.

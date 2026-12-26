@@ -19,9 +19,15 @@ import { dialOf } from './speedo'
 import { rideGuide } from './way-ride'
 import { wayFinder, type WayGoal } from './way'
 import { prizePicture } from './roam-collection'
+import { RoamLookout } from './roam-lookout'
+import './roam-lookout.css'
+import { pass, valleyWeather } from './valley-weather'
+import { steaming, WetSteam } from './wet-steam'
 
 // After a chest the plate stands for three seconds, and three more are his alone before the line comes back.
 const pause=6
+
+const pressed=(d:Drive)=>d.throttle>.05||d.brake>.05||Math.abs(d.steer)>.09||d.boost||d.handbrake||!!d.item||d.reset
 
 export class FreeRoam implements FieldMode {
   private readonly rides
@@ -39,6 +45,11 @@ export class FreeRoam implements FieldMode {
   private readonly dial
   private readonly way
   private readonly rest=new HandRest()
+  private readonly lookout
+  private readonly weather
+  private readonly steam
+  /** Some key is down, on whichever of the two seats. */
+  private hands=false
   private quiet=0
   private readonly eye=new Vector3()
   private readonly target=new Vector3()
@@ -81,13 +92,16 @@ export class FreeRoam implements FieldMode {
       this.hud=roamPanel(ctx,this.rides,this.discoveries)
       this.treasures=makeRoamTreasures(ctx,roamFinds,this.discoveries,undefined,this.hud.slot)
       this.seven=new SevenFound(ctx)
+      this.weather=valleyWeather(ctx)
+      if(this.weather)this.steam=new WetSteam(ctx.root,ctx.track,ctx.ground)
       // A drive that is only calculated, in a test, has no picture to put the line in.
       if(typeof HTMLCanvasElement!=='undefined')this.way=wayFinder(ctx,{calm:true})
     }
     this.animals=makeRoamAnimals(ctx,roamZones)
+    this.lookout=new RoamLookout({ground:ctx.ground,shut:land.inYard})
     this.grass=grassTracks(ctx,land)
     this.spray=fieldSpray(ctx,land)
-    this.headlights=dippedBeams(ctx)
+    this.headlights=dippedBeams(ctx,()=>this.rides.model)
     this.sea=new SeaPlay(led?{...ctx,hint:undefined}:ctx,()=>this.rides)
     this.dial=rideGuide(ctx,dialOf(ctx.car),false)
     this.draw(0)
@@ -121,12 +135,13 @@ export class FreeRoam implements FieldMode {
       this.grass?.(dt,model,speed,recovered)
       this.spray?.(dt,model,speed,recovered)
     }
-    this.headlights(run)
-    this.hud?.update(dt,run,find,this.sea.afloat)
+    this.headlights(run,1,this.sea.afloat)
+    this.hud?.update(dt,run,find,this.sea.afloat,this.hands)
     this.dial.turn(this.sea.open>.5?'boat':dialOf(rides.car))
     this.dial.update(dt,run)
     this.way?.to(this.sea.afloat?undefined:this.treasure())
     this.way?.show(!this.quiet&&!!this.quest)
+    if(this.way)this.way.hush=this.lookout.open
     this.way?.update(dt,run)
 
     const boom=rides.ride==='quad'?6.2:rides.ride==='six'?6.95:this.tallCab?9.5:8.2
@@ -139,7 +154,20 @@ export class FreeRoam implements FieldMode {
     this.target.set(ax,h+.84+MathUtils.clamp((ctx.ground(ax,az)-h)*.8,-1.6,1.6),az)
     const fov=this.sea.view(this.eye,this.target,dt)
     this.seven?.update(dt)
-    ctx.draw(this.eye,this.target,fov??58+(motion?Math.min(6,Math.abs(speed)*.15):0),dt,model,speed)
+    this.weather?.update(dt)
+    // The sun is on the wet road again.
+    this.steam?.update(dt,steaming(this.weather!.second-pass-24),x,z)
+    const angle=this.look(dt,h,fov??58+(motion?Math.min(6,Math.abs(speed)*.15):0))
+    ctx.draw(this.eye,this.target,angle,dt,model,speed)
+  }
+
+  // Let go of every key, and the lens rises and turns to what is worth seeing (roam-lookout.ts).
+  private look(dt:number,h:number,fov:number) {
+    const {lookout,run,ctx}=this,{x,z,yaw,speed,recovered}=run
+    if(recovered||this.sea.afloat)lookout.reset()
+    else fov=lookout.update(dt,this.hands||this.quiet>0,speed,{x,z,yaw,h},this.weather?.subject,this.eye,this.target,fov,this.weather?.wide)
+    if(ctx.hud?.hasAttribute?.('data-lookout')!==lookout.open)ctx.hud?.toggleAttribute?.('data-lookout',lookout.open)
+    return fov
   }
 
   // Whoever only presses the throttle is taken along the yellow line, from chest to chest.
@@ -158,6 +186,8 @@ export class FreeRoam implements FieldMode {
 
   update(dt:number,input:Drive) {
     dt=this.sea.pace(dt)
+    const pair=this.ctx.seats?.()
+    this.hands=pressed(input)||!!pair&&(pressed(pair.driver)||pressed(pair.helper))
     if(!this.sea.update(dt,input))this.rides.update(dt,this.hand(dt,input))
     this.draw(dt)
     const {speed,braking,impact,boosting}=this.run
@@ -166,6 +196,8 @@ export class FreeRoam implements FieldMode {
   }
 
   dispose() {
+    this.ctx.hud?.removeAttribute?.('data-lookout')
+    this.weather?.dispose()
     this.sea.dispose()
     this.hud?.dispose()
     this.way?.dispose()

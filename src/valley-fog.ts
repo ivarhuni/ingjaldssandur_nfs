@@ -8,17 +8,17 @@ import type { SkyLight } from './sky'
 import type { grandSky } from './sky-show'
 import { surfaceTexture } from './surface-noise'
 import type { Track } from './types'
-import { valleyLightGLSL } from './valley-light'
 
 // Fog that lies where the land lets it. It creeps along the low ground by the
 // river, hangs in the mouth of the valley over the sea and hugs the edges of
 // the mountains, where it pours down the slope. The way from the lens to
 // whatever it sees is walked once a pixel at half size, over a small map of the
-// land. The sun and the shadow of the mountains fall on it as on everything.
+// land. A clear day and a clear evening have none: there it lay as smoke before the
+// mountains and as a violet stripe by the river.
 
 /** Each kind of fog, per metre: by the river, in the mouth of the valley, along the edges. */
-const amounts: Readonly<Record<SkyLight, readonly [ground: number, mouth: number, edge: number]>> = {
-  day: [0, .0008, .0034], sunset: [.0062, .0005, .0040], aurora: [.0060, .0007, .0020], rain: [.0012, .0004, .0080],
+const amounts: Readonly<Partial<Record<SkyLight, readonly [ground: number, mouth: number, edge: number]>>> = {
+  aurora: [.0060, .0007, .0020], rain: [.0012, .0004, .0080],
 }
 const winterShare = [.6, .8, .55] as const
 
@@ -77,9 +77,6 @@ const fragmentShader = /* glsl */`
   uniform vec2 wind;
   uniform float seconds;
   ${smokeGLSL}
-  #ifdef VALLEY_LIGHT
-    ${valleyLightGLSL}
-  #endif
   vec4 landAt(vec2 p) { return textureLod(land,(p - vec2(${corner[0].toFixed(1)},${corner[1].toFixed(1)}))/${reach.toFixed(1)},0.); }
   float mottled(vec2 p, float lod) { return textureLod(noiseMap,p,lod).r; }
   // What there is of each at a place, per metre.
@@ -124,11 +121,8 @@ const fragmentShader = /* glsl */`
       vec2 thick = lying(p);
       float sum = (thick.x + thick.y)*smoothstep(25.,190.,t);
       if (sum > 1e-6) {
-        float pass = exp(-sum*len), sun = 1.;
-        #ifdef VALLEY_LIGHT
-          sun = valleyTransmission(p,40.);
-        #endif
-        light += left*(1. - pass)*(dome + sunlight*toward*sun);
+        float pass = exp(-sum*len);
+        light += left*(1. - pass)*(dome + sunlight*toward);
         left *= pass;
       }
       t += len;
@@ -142,11 +136,8 @@ const fragmentShader = /* glsl */`
       vec2 thick = lying(p);
       float sum = (thick.x + thick.y + pouring(p))*smoothstep(25.,190.,at);
       if (sum <= 1e-6) continue;
-      float pass = exp(-sum*len), sun = 1.;
-      #ifdef VALLEY_LIGHT
-        sun = valleyTransmission(p,30.);
-      #endif
-      light += left*(1. - pass)*(dome + sunlight*toward*sun);
+      float pass = exp(-sum*len);
+      light += left*(1. - pass)*(dome + sunlight*toward);
       left *= pass;
     }
     float cover = 1. - left;
@@ -157,18 +148,17 @@ const fragmentShader = /* glsl */`
 `
 
 export function valleyFog(track: Track, light: SkyLight, winter: boolean, sky: ReturnType<typeof grandSky> | undefined) {
-  if (!sky || activeGraphics().shader !== 'high') return
+  const much = amounts[light]
+  if (!much || !sky || activeGraphics().shader !== 'high') return
   const map = new T.DataTexture(lowLand(track), size, size, T.RGBAFormat, T.HalfFloatType)
   map.name = 'Where fog can lie'
   map.minFilter = map.magFilter = T.LinearFilter
   map.needsUpdate = true
-  const noise = surfaceTexture(), { cloud } = sky.hour, plain = amounts[light].map((a, i) => a * (winter ? winterShare[i] : 1))
+  const noise = surfaceTexture(), { cloud } = sky.hour, plain = much.map((a, i) => a * (winter ? winterShare[i] : 1))
   const amount = new T.Vector3(...plain), uniforms = {
     ...lateUniforms, pane: { value: new T.Vector4() }, land: { value: map }, noiseMap: { value: noise }, amount: { value: amount },
     sunlight: { value: cloud.sunlight }, dome: { value: new T.Color() }, sunAt: { value: sky.material.uniforms.sunAt.value as T.Vector3 },
     wind: { value: new T.Vector2(sky.mood.wind[0], sky.mood.wind[1]).multiplyScalar(.19) }, seconds: { value: 0 },
-    // The light of the valley fits itself in here (valley-light.ts).
-    ...((light === 'day' || light === 'sunset') && { valleyCeiling: { value: null } }),
   }
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))

@@ -4,8 +4,10 @@
 // No test APIs, no seeded saves.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { watchSpeech } from './what-is-said.mjs'
 
 await checkRenderer('films', async ({page,action,click,key,screen,shot})=>{
+  await watchSpeech(page)
   const version=process.argv.includes('--portable')?'portable':'web'
   const snap=name=>shot(version+'-'+name)
   const film=page.locator('.cutscene')
@@ -39,8 +41,8 @@ await checkRenderer('films', async ({page,action,click,key,screen,shot})=>{
         const text=title?.ariaLabel||title?.textContent
         if(text&&record.cards.at(-1)!==text)record.cards.push(text)
         const hud=document.querySelector('.story-hud')
-        if(hud&&!record.first)record.first={phase:hud.dataset.phase,speed:Number(hud.querySelector('.story-speed strong').textContent),
-          words:hud.querySelector('[data-words]').textContent}
+        if(hud&&!record.first)record.first={phase:hud.dataset.phase,speed:Number([...document.querySelectorAll('#telemetry .speedo .speedo-digits b')].map(b=>b.textContent).join('')),
+          words:window.said()?.line??''}
       })
       observer.observe(document.body,{attributes:true,attributeFilter:['data-screen'],attributeOldValue:true})
       observer.observe(document.querySelector('#telemetry'),{childList:true,subtree:true})
@@ -91,21 +93,19 @@ await checkRenderer('films', async ({page,action,click,key,screen,shot})=>{
     assert.equal(first.speed,22,'6 m/s at the cut into sheep')
     // The call comes when the lens has landed. The first record may be from before it or from its first line.
     assert.ok(!first.words || first.words.includes('Aron Máni'),first.words)
-    await page.waitForFunction(()=>document.querySelector('.story-hud [data-words]')?.textContent.includes('Aron Máni'))
-    assert.equal(await page.locator('.story-hud [data-face] .handset').count(),1)
+    const call=await (await page.waitForFunction(()=>window.said()?.line.includes('Aron Máni')&&window.said())).jsonValue()
+    assert.ok(call.remote,'she calls without her handset')
     return true
   }
   const chapters=async players=>{
     await click('story',players)
     await screen('story-setup')
     await click('story-continue')
-    await screen('story-atlas')
-    await click('atlas-year')
-    await screen('story')
+    await screen('shelf')
   }
 
   await chapters(1)
-  assert.equal(await page.locator('.story-bio').count(),0,'no film house before the first film')
+  assert.equal(await action('films').count(),0,'no film house before the first film')
   await click('story-0')
   await showing('i-fyrra')
   assert.deepEqual(await seen(),[])
@@ -147,7 +147,7 @@ await checkRenderer('films', async ({page,action,click,key,screen,shot})=>{
   await key('Escape')
   await screen('field-pause')
   await click('story-menu')
-  await screen('story')
+  await screen('shelf')
   await snap('logbook')
   await click('films')
   await screen('films')
@@ -186,9 +186,7 @@ await checkRenderer('films', async ({page,action,click,key,screen,shot})=>{
   await click('film-skip')
   await screen('films')
   await key('Escape')
-  await screen('story')
-  await key('Escape')
-  await screen('story-atlas')
+  await screen('shelf')
   await key('Escape')
   await screen('story-setup')
   await key('Escape')

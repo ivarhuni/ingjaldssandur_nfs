@@ -24,7 +24,7 @@ test('the motion tokens are the decision\'s (7.1)', () => {
 
 test('screens flow into each other only inside the front end', () => {
   const front = ['home', 'players', 'cup', 'events', 'settings', 'graphics', 'controls', 'playlist', 'credits', 'language',
-    'lan', 'garage', 'map', 'trial', 'activity', 'story-setup', 'story-atlas', 'story', 'driver', 'split', 'tour']
+    'lan', 'garage', 'map', 'trial', 'activity', 'story-setup', 'story-atlas', 'shelf', 'driver', 'split', 'tour']
   for (const from of front) for (const to of front) assert.equal(flows(from, to), from !== to, from + ' to ' + to)
   // Race start, pause, resume and results stay instant.
   for (const instant of ['loading', 'race', 'pause', 'finish', 'field', 'field-pause', 'field-finish', 'photo', 'recovery']) {

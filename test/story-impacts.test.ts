@@ -208,10 +208,12 @@ test('a break produces sound, shake and a pulse from one call',()=>{
 // the chapter, its vehicle, the baler, the lens and the bus are real.
 class ElementStub extends EventTarget {
   dataset:Record<string,string>={}
-  style={}
+  style={setProperty() {}}
   hidden=true
-  firstChild={textContent:''}
-  firstElementChild=this.firstChild
+  readonly children:ElementStub[]=[]
+  private first?:ElementStub
+  get firstChild():ElementStub {return this.first??=new ElementStub()}
+  get firstElementChild():ElementStub {return this.firstChild}
   nodes=new Map<string,ElementStub>()
   innerHTML=''
   textContent=''

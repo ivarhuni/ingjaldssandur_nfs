@@ -21,19 +21,21 @@ const scenes=Object.values(films).map(f=>f.scene)
 test('all seven units contribute once, and no story step is installed before it is playable',()=>{
   assert.equal(sagaUnits.length,7)
   for(let i=1;i<=7;i++)assert.ok(voiceParts['saga-a'+i])
-  assert.deepEqual(sagaMissions.filter(id=>(sagaEvents as readonly string[]).includes(id)),sagaEvents.filter(id=>sagaDrives[id]))
+  assert.deepEqual(sagaMissions.filter(id=>(sagaEvents as readonly string[]).includes(id)),sagaEvents.filter(id=>sagaDrives[id]&&id!=='show'))
+  // The show in the harbour is a drive of its own and no step of the story.
+  assert.ok(sagaDrives.show&&!sagaMissions.includes('show'))
   assert.equal(new Set(sagaMissions).size,sagaMissions.length)
   const expected=sagaUnits.flatMap(unit=>Object.keys(unit.events??{}))
   assert.deepEqual(Object.keys(sagaDrives),expected)
 })
 
-test('loading drives adds all fifteen events without changing the missions of the trail',t=>{
+test('loading drives adds all fourteen events of the trail without changing the missions of the trail',t=>{
   t.after(()=>installSagaSteps(sagaDrives))
   const lamps=sagaMissions.filter(isMission)
   installSagaSteps({})
   assert.deepEqual(sagaMissions,lamps)
   installSagaSteps(Object.fromEntries(sagaEvents.map(id=>[id,id.startsWith('rung-')?'duel':{title:()=>'Drive '+id}])))
-  assert.equal(sagaMissions.length,38)
+  assert.equal(sagaMissions.length,37)
   assert.deepEqual(sagaMissions.filter(isMission),lamps)
   assert.equal(sagaPath(lamps,lamps,['brekka']).next,'rung-8')
   assert.equal(sagaPath(lamps,lamps,['brekka'],['rung-8']).lever,'astun')
@@ -134,7 +136,8 @@ test('a call of its own takes the place of the cheer at that one lever',()=>{
   assert.deepEqual(calls.splice(0),['utkall-done'])
   for(const place of neonPlaces.filter(id=>id!=='gudnabud')) {
     readyCall(place,say,[storm])
-    assert.deepEqual(calls.splice(0),['utkall-done'],place)
+    // The round-up ends on a question, so there nobody cheers.
+    assert.deepEqual(calls.splice(0),place==='airstrip'?[]:['utkall-done'],place)
   }
   readyCall('brekka',say,[storm,{mission:'brekka',moment:'ready',cue:'s01-mid-2'}])
   assert.deepEqual(calls.splice(0),['s01-mid-2'])
@@ -222,9 +225,9 @@ test('a three-round excursion replaces the course and warms each new grid once, 
     prepareDrive:(track:typeof first)=>draws.push('drive '+track.id),update(){}}
   let active=true
   circuitChanges(ctx,{
-    field(track,light,rivals,winter){
+    field(track,light,rivals?:boolean,winter?:boolean){
       draws.push('field '+track.id+' '+light)
-      assert.deepEqual([rivals,winter],[false,false])
+      assert.deepEqual([rivals,winter],[false,track===third])
       return new Group()
     },
     prepareField(root){
@@ -235,13 +238,14 @@ test('a three-round excursion replaces the course and warms each new grid once, 
   },audio,()=>active)
   assert.equal(ctx.sagaOpening,'s05-open')
   ctx.draw(eye,aim,42,.1)
-  for(const [track,light] of [[second,'rain'],[third,'aurora']] as const) {
+  // A round is dry ground unless it says that it is snow.
+  for(const [track,light,winter] of [[second,'rain',undefined],[third,'aurora',true]] as const) {
     const old=ctx.root
-    ctx.nextCircuit!(track,light)
+    ctx.nextCircuit!(track,light,winter)
     assert.notEqual(ctx.root,old)
     assert.equal(ctx.track,track)
     assert.equal(ctx.light,light)
-    assert.equal(ctx.winter,false)
+    assert.equal(ctx.winter,!!winter)
     assert.equal(ctx.sagaOpening,undefined)
     assert.equal(ctx.heroPedals,seats)
     const {x,y,z}=track.at(0).position
@@ -255,5 +259,5 @@ test('a three-round excursion replaces the course and warms each new grid once, 
   ctx.draw(eye,aim,42,.1)
   assert.equal(ctx.track,third)
   assert.deepEqual(draws,['draw','field '+second.id+' rain','weather true false rain','drive '+second.id,'prime','warm','draw','draw',
-    'field '+third.id+' aurora','weather false false aurora','drive '+third.id,'prime','warm','draw','draw'])
+    'field '+third.id+' aurora','weather false true aurora','drive '+third.id,'prime','warm','draw','draw'])
 })

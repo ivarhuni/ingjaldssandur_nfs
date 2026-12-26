@@ -7,7 +7,9 @@ import { fetched } from '../material-library'
 // Without them, and below High, the valley stays as it was surveyed.
 const columns = 2561, rows = 3121, west = -6356, north = -7805, dx = 12712 / (columns - 1), dz = 15610 / (rows - 1)
 const planColumns = 1281, planRows = 1561, step = .15
-let shape: Uint8Array | undefined, lift: Uint8Array | undefined, plan: Uint8Array | undefined
+// How much sky a place sees, every fourth sample.
+const openColumns = 641, openRows = 781, least = .45
+let shape: Uint8Array | undefined, lift: Uint8Array | undefined, plan: Uint8Array | undefined, sky: Uint8Array | undefined
 
 async function pixels(from: string, name: string, width: number, height: number) {
   const picture = await createImageBitmap(await fetched(from, name, 'land-'), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'})
@@ -22,14 +24,16 @@ export async function loadLand(from: string) {
   if (lift) return
   try {
     const [hills, levels, floor] = await Promise.all([pixels(from, 'hills', columns, rows), pixels(from, 'lift', columns, rows), pixels(from, 'plan', planColumns, 2 * planRows)])
-    const relief = new Uint8Array(columns * rows * 4), up = new Uint8Array(columns * rows), cover = new Uint8Array(planColumns * planRows * 4)
+    const relief = new Uint8Array(columns * rows * 4), up = new Uint8Array(columns * rows), cover = new Uint8Array(planColumns * planRows * 4), open = new Uint8Array(openColumns * openRows)
     for (let i = 0, k = 0; i < up.length; i++, k += 4) {
       relief[k] = hills[k]; relief[k + 1] = hills[k + 1]; relief[k + 2] = hills[k + 2]; relief[k + 3] = levels[k + 1]
       up[i] = levels[k]
     }
     // The springs lie below the other three.
     for (let k = 0; k < cover.length; k += 4) { cover[k] = floor[k]; cover[k + 1] = floor[k + 1]; cover[k + 2] = floor[k + 2]; cover[k + 3] = floor[k + cover.length] }
-    shape = relief; plan = cover; lift = up
+    // It lies in the corner of the blue. Pictures from before it was worked out have nothing there: open sky.
+    for (let j = 0, i = 0; j < openRows; j++) for (let k = 4 * j * columns + 2; i < (j + 1) * openColumns; i++, k += 4) open[i] = levels[k] || 255
+    shape = relief; plan = cover; lift = up; sky = open
   } catch (reason) { console.warn('The hills stay as surveyed', reason) }
 }
 /** Whether a land built now gets the carved hills. */
@@ -56,6 +60,23 @@ let hills: THREE.DataTexture | undefined, cover: THREE.DataTexture | undefined
 export const carvedMap = () => hills ??= picture(shape, columns, rows, [128, 128, 0, 128], 8)
 /** What lies where, 10 m a texel: r bog, g river gravel, b tended ground against heath, a springs. */
 export const coverMap = () => cover ??= picture(plan, planColumns, planRows, [0, 0, 128, 0], 4)
+let open: THREE.DataTexture | undefined
+/** The share of the sky each place sees over the hills round it, 20 m a texel. One reading a corner of the land is enough. */
+export function openMap() {
+  if (open) return open
+  open = new THREE.DataTexture(sky ?? new Uint8Array([255]), sky ? openColumns : 1, sky ? openRows : 1, THREE.RedFormat)
+  open.name = 'Ingjaldssandur · open sky'
+  open.magFilter = open.minFilter = THREE.LinearFilter
+  open.needsUpdate = true
+  return open
+}
+export const openGLSL = /* glsl */ `
+  uniform sampler2D valleyOpen;
+  float openAt(vec2 base) {
+    float seen = textureLod(valleyOpen, ((base - vec2(${west}., ${north}.)) / vec2(${(dx * 4).toFixed(6)}, ${(dz * 4).toFixed(6)}) + .5) / vec2(${openColumns}., ${openRows}.), 0.).r;
+    return ${least} + ${(1 - least).toFixed(2)} * max(0., (seen * 255. - 1.) / 254.);
+  }
+`
 /** The same plan for the processor, at a place from the valley's own origin. */
 export function coverOf(x: number, z: number): [bog: number, gravel: number, tended: number, springs: number] {
   if (!plan) return [0, 0, .5, 0]

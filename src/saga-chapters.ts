@@ -8,8 +8,11 @@ import type { AtlasId } from './story-atlas'
 // map. A chapter only gathers them round one dark place. Every mission can be
 // played at any time. Only a lever waits, for its chapter and the one before.
 // The tenth page of the book stands beside the trail: the last drive goes the
-// same way to Sæból, and finishes the page for whoever hasn't played it.
+// same way to Sæból and finishes the page. From then on the book has it too.
 export const tenthPage='rally' as const satisfies StoryId
+/** It gives the answer the whole story asks for, so the book keeps it shut until the bridge glows. Whoever has
+    finished it keeps it open. */
+export const pageOpen=(id:StoryId,completed:readonly string[],lit:readonly NeonPlace[])=>id!==tenthPage||completed.includes(id)||lit.includes('bridge')
 export type SagaMission=StoryId|Exclude<AtlasId,'year'>
 /** Steps that are not missions: the duels of the Racers' List, the Cup and
     the ghost hunt. A chapter lists one as soon as it can be played. */
@@ -47,11 +50,13 @@ const chapters=():readonly SagaChapter[]=>[
   chapter('astun','The Road Opens','Vegurinn opnast',['roadworks','quad','six','rung-8']),
   chapter('bales','Haymaking','Heyskapur',['mow','rake','rung-7','bale','wrap']),
   chapter('saebol','The Shore','Sæbólsvík',['rubbish','rung-6','birds','fishing','plane','rung-5']),
-  chapter('hall','The Cup','Bikarinn',['cup-1','kubb','bakery','cup-2','show','cup-3']),
-  chapter('airstrip','The Ghost, part one: The Tracks','Draugurinn I: Sporin',['shepherd','rung-4','haywing','heli']),
+  chapter('hall','The Cup','Bikarinn',['cup-1','kubb','bakery','cup-2','cup-3']),
+  // Kolla is at home when the helicopter brings her lamb. The round-up comes last: then everybody is
+  // home but her, and that is the question the chapter ends on.
+  chapter('airstrip','Brekkuskotta, part one: The Tracks','Brekkuskotta I: Sporin',['rung-4','haywing','heli','shepherd']),
   // The ghost hunt itself arrives with its own missions. Until then the
   // elf's cord hangs ready as soon as the airstrip is lit.
-  chapter('alfadalur','The Ghost, part two: The Trap','Draugurinn II: Gildran',['chase','trap-a','trap-b'],'cord'),
+  chapter('alfadalur','Brekkuskotta, part two: The Watch','Brekkuskotta II: Vaktin',['chase','trap-a','trap-b'],'cord'),
   chapter('hraun','Even When It Snows','Líka þegar snjóar',['feed','snowmobile','rung-3','christmas','bonfire']),
   chapter('gudnabud','The Storm','Óveðrið',['plough','sled'],'great'),
   chapter('bridge','The Neon Night','Neonnóttin',['neon-cup','road-624'],'bridge'),
@@ -66,6 +71,15 @@ export function installSagaSteps(drives:DriveTitles) {
 }
 export const chapterOf=(id:SagaStep)=>sagaChapters.findIndex(c=>c.missions.includes(id))
 export const storyIndexOf=(id:SagaStep)=>storyBook.findIndex(c=>c.id===id)
+/** The page the book opens on: the one they left in the middle, then the trail's own, then the first that is not
+    finished, and with nothing left to do the last one they came to. Only an open page counts, so a last drive that
+    waits for the bridge does not hide what comes next. */
+export function bookPage(completed:readonly string[],active:StoryId|undefined,next:SagaStep|undefined,lit:readonly NeonPlace[]) {
+  const open=(id?:string)=>storyBook.findIndex(c=>c.id===id&&pageOpen(c.id,completed,lit))
+  for(const page of [open(active),open(next)])if(page>=0)return page
+  const undone=storyBook.findIndex(c=>!completed.includes(c.id)&&pageOpen(c.id,completed,lit))
+  return undone>=0?undone:Math.max(0,storyBook.findLastIndex(c=>pageOpen(c.id,completed,lit)))
+}
 /** The pin a mission starts from: the story book's pages share Brekka's. */
 export const missionPin=(id:SagaMission):AtlasId=>storyIndexOf(id)<0?id as AtlasId:'year'
 export const isMission=(id:SagaStep):id is SagaMission=>!(sagaEvents as readonly string[]).includes(id)

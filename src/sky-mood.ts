@@ -76,6 +76,10 @@ export function mixMood(a: SkyMood, b: SkyMood, t: number): SkyMood {
 /** A sunset sinks for some five minutes and then goes out. A mission that takes longer holds it where its evening is best: seconds of the way down, and Infinity again when it leaves. */
 export const evening = { latest: Infinity }
 
+/** A calm shower. How much of the rain falls here while its light is already there; lightning far away; drops on the lens. A mode turns them down and gives them back when it leaves. */
+export const showers = { falling: 1, lightning: 1, lens: 1 }
+export const calmShowers = (falling = 1, lightning = falling, lens = falling) => { Object.assign(showers, { falling, lightning, lens }) }
+
 const airs = new Map<string, Air>()
 const airOf = (mass: AirMass) => {
   const key = JSON.stringify(mass)

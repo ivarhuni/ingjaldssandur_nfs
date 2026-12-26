@@ -25,13 +25,14 @@ export const fieldGLSL = /* glsl */`
   uniform highp sampler2D trodden;
   uniform vec2 owners[${trodParts * trodParts}];
   uniform float now;
+  uniform float rolled;    // the same for the tracks of wheels, which count metres too
   uniform float silvering; // how far the great gust turns the field to silver (meadow-gusts.ts)
   uniform vec4 rotor;      // the wind of a helicopter: x, z, how hard, how far (rescue-wash.ts)
   uniform vec3 sightFrom;  // the lens of a race
   uniform vec4 sight;      // and its own car: x, z, how high its sills are, half its breadth. No breadth, no car
   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
-    uniform sampler2D directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
+    uniform highp sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
   #endif
 
   // Four lots from a place in the valley. Integers, so they never blur.
@@ -83,19 +84,27 @@ export const fieldGLSL = /* glsl */`
     return max(.09,mix(sightFrom.y,sight.z,clamp(way,0.,1.)) - ground) + 1.3*max(0.,aside - sight.w*(.35 + .65*max(0.,way)));
   }
 
-  struct Touch { vec2 push; float pressed, most; };
+  // laid: how much of it lies at its length under the feet of a flock.
+  struct Touch { vec2 push; float pressed, most, laid; };
   // Cars flatten what is below them, brush what is beside them and drag the air behind them. Their tracks stay for a while.
   // company has a bit for every car that may reach this square of the field. For most squares none can.
   Touch touched(vec2 root, float ground, float phase, float company) {
-    Touch hit = Touch(vec2(0.),0.,9.);
+    Touch hit = Touch(vec2(0.),0.,9.,0.);
     if (trod > 0.) {
     vec2 cell = floor(root * ${f(trodParts / trodAcross)}), slot = cell - ${f(trodParts)} * floor(cell / ${f(trodParts)});
     if (owners[int(slot.x + slot.y * ${f(trodParts)})] == cell) {
       vec4 track = texelFetch(trodden,ivec2(floor(root * ${f(trodTexels / trodAcross)})) & ${trodTexels - 1},0);
-      // What only the belly brushed over is up again in five seconds, the wheel tracks stay.
-      float down = track.a * (track.a > .75 ? 1. - smoothstep(9.,40.,now - track.r) : 1. - smoothstep(1.2,5.,now - track.r));
-      hit.push = track.gb * 1.7 * down;
-      hit.pressed = .84 * down;
+      if (track.a > .6 && track.a < .75) {
+        // Where a flock went every blade lies at its length along its way, the more of them have gone the flatter, and is up again within two minutes.
+        hit.laid = (.4 + .6*clamp((track.a - .62)*16.7,0.,1.)) * (1. - smoothstep(5.,124.,now - track.r));
+        hit.push = track.gb * 5.2 * hit.laid;
+        hit.pressed = .45 * hit.laid;
+      } else {
+        // What only the belly brushed over is up again in five seconds, the wheel tracks stay.
+        float down = track.a * (track.a > .75 ? 1. - smoothstep(9.,40.,rolled - track.r) : 1. - smoothstep(1.2,5.,rolled - track.r));
+        hit.push = track.gb * 1.7 * down;
+        hit.pressed = .84 * down;
+      }
     }
     }
     if (stirred.x + stirred.y > 0.) hit.pressed = max(hit.pressed,stir(root,phase,hit.push));
@@ -135,7 +144,10 @@ export const fieldGLSL = /* glsl */`
       thrown.xyz /= thrown.w;
       vec2 rim = abs(thrown.xy-.5);
       if (max(rim.x,rim.y) < .5) {
-        lit = step(thrown.z - .0006,textureLod(directionalShadowMap[0],thrown.xy,0.).r);
+        // A blade takes its light from one texel, even with linear PCF.
+        vec2 texels = vec2(textureSize(directionalShadowMap[0],0));
+        vec2 centre = (floor(thrown.xy * texels) + .5) / texels;
+        lit = textureLod(directionalShadowMap[0],vec3(centre, thrown.z - .0006),0.);
         lit = mix(1.,lit,1. - smoothstep(.41,.5,max(rim.x,rim.y)));
       }
     #endif

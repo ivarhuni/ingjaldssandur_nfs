@@ -1,8 +1,9 @@
 import * as T from 'three'
 import type { Sight } from './calm-lens'
 import { bedRoom, Lorry } from './roadworks-lorry'
-import { halfRoad, roadTarget, stretch } from './roadworks-lay'
+import { crown, halfRoad, roadTarget, rolled, stretch } from './roadworks-lay'
 import { makeRoadMachine } from './roadworks-machines'
+import { drumSight, tailSight } from './roadworks-sights'
 import { roadAcross } from './roadworks-slide'
 import { clamp, type Step, type Work, type Works } from './roadworks-works'
 
@@ -55,21 +56,26 @@ const tail = 4.1
 const parked = { u: 66, v: roadAcross + 5 } as const
 /** Cubic metres on its bed at first. */
 const heaped = bedRoom * 1.15
+/** 0 to 1 along the road, never twice the same. */
+const ragged = (u: number) => .5 + .22 * Math.sin(u * 1.7) + .17 * Math.sin(u * 4.3 + 1) + .11 * Math.sin(u * 9.1 + 2)
 const lumps = (u: number, v: number) => { const s = Math.sin(Math.round(u * 5) * 12.9898 + Math.round(v * 5) * 78.233) * 43758.5453; return s - Math.floor(s) }
 
 /** The lorry again, full of gravel: it drives slowly over the stretch with its bed raised, and lays it behind it in one even band. */
 export class GravelStep implements Step {
   readonly lorry = new Lorry()
-  readonly sight: Sight = { eye: new T.Vector3(), aim: new T.Vector3(), fov: 48 }
+  /** Beside it, at the height of its tailgate. */
+  readonly sight: Sight
   private u = 0; private after = 0; private runs = 0
   private readonly from = stretch.from; private readonly to = stretch.to + tail + 1.2
   private readonly spot = { x: 0, z: 0, heading: 0 }
   private readonly v = new T.Vector3()
-  constructor(private readonly works: Works) { works.ctx.root.add(this.lorry.root); works.above(this.lorry.root); this.wait() }
+  /** over: the lens comes high over that place. */
+  constructor(private readonly works: Works, over?: T.Vector3) { this.sight = { eye: new T.Vector3(), aim: new T.Vector3(), fov: 46, travel: 3.6, round: over }; works.ctx.root.add(this.lorry.root); works.above(this.lorry.root); this.wait() }
   get root() { return this.lorry.root }
   get cab() { return this.lorry.cab }
   get wanted() { return !this.after }
-  get helps() { return false }
+  /** From the middle of the stretch on the second of two drives. */
+  get helps() { return !this.after && this.u - tail > (stretch.from + stretch.to) / 2 }
   get done() { return this.after > 1.2 }
   get power() { return clamp(.25 + this.lorry.speed * .35) }
   get speed() { return this.lorry.speed }
@@ -91,10 +97,9 @@ export class GravelStep implements Step {
     lorry.place(dt, works.site)
   }
   private see() {
-    // From behind it and a little to the side, where the lens was at the brook: the band grows towards the eye.
-    const { x, y, z } = this.lorry.root.position, h = this.works.along, s = Math.sin(h), c = Math.cos(h), { eye, aim } = this.sight
-    eye.set(x - s * 13.5 - c * 6.4, 0, z + c * 13.5 - s * 6.4); eye.y = Math.max(y + 4.9, this.works.site.height(eye.x, eye.z) + 2)
-    aim.set(x - s * 3.6, y + .7, z + c * 3.6)
+    // On the side of the brook, where the lens was before: the gravel comes down at arm's length.
+    const { position } = this.lorry.root
+    tailSight(this.sight, position, this.works.along, position.y)
   }
   update(dt: number, { pace }: Work) {
     const { lorry, works, v } = this, { site } = works, left = this.to - this.u, on = left > .05
@@ -128,11 +133,16 @@ export class GravelStep implements Step {
     for (let d = 0; d < 4.4; d += step) {
       const u = Math.round((end - d) / step) * step
       if (u < stretch.from - .4 || u > stretch.to + .4) continue
-      const half = 1.2 + (halfRoad + .3 - 1.2) * soft((d - .3) / 2.7)
+      // Its edge is as ragged as gravel leaves it.
+      const half = 1.2 + (halfRoad + .3 - .9 * ragged(u + 40) - 1.2) * soft((d - .3) / 2.7)
       for (let t = -half; t <= half; t += step) {
         const v = roadAcross + Math.round(t / step) * step, x = field.worldX(u, v), z = field.worldZ(u, v), k = field.index(x, z)
         if (k < 0) continue
         const low = roadTarget(field, u, v) + .015 + .035 * lumps(u, v) - field.h[k]
+        // At its ends it fills the hollows of the old road and leaves the rest of it as it is.
+        if (low < .06 && crown(u, v) < .06) continue
+        // What lies under it is not seen through it.
+        if (low < .03 && (low > -.04 || Math.abs(t) < rolled) && field.loose[k] > .05 && field.kind[4 * k] < 235) field.cover(k, gravel)
         if (low > .012) field.drop(x, z, Math.min(low, dt * .55) * step * step * 1.15, gravel, .22, .24)
       }
     }
@@ -168,19 +178,17 @@ const lane = 1.4
 /** Out along one half of the road and back along the other. */
 export class RollStep implements Step {
   private readonly rig: Rig
-  private readonly along: Sight
+  /** Before its drum and beside it. */
+  readonly sight: Sight = { eye: new T.Vector3(), aim: new T.Vector3(), fov: 44, travel: 3.4 }
   private s = 0; private after = 0
   private readonly a = new T.Vector3()
   private readonly from = stretch.from - 3.5; private readonly long = stretch.to - stretch.from + 4
   constructor(private readonly works: Works) {
     this.rig = new Rig('roller', works, 1.4, 1.2)
-    const y = works.site.height(works.at(24, roadAcross).x, works.at(24, roadAcross).z)
-    this.along = { eye: works.at(1, 25.5, undefined, 0).setY(y + 8.2), aim: works.at(25, 12.8, undefined, 0).setY(y - .6), fov: 50 }
-    this.along.eye.y = Math.max(this.along.eye.y, works.site.height(this.along.eye.x, this.along.eye.z) + 2)
   }
   get root() { return this.rig.root }
   get cab() { return this.rig.machine.cab }
-  get sight() { return this.along }
+  private see() { const { rig, a } = this; drumSight(this.sight, rig.ahead(1.43 * rig.scale, 0, a), this.works.along, rig.root.position.y) }
   private get back() { return this.s > this.long }
   private get over() { return this.s >= this.long * 2 - .02 }
   get wanted() { return !this.over }
@@ -201,7 +209,7 @@ export class RollStep implements Step {
     this.pose(dt)
     this.rig.machine.update(dt, this.rig.speed, 0, 0, 1, { shake: 0, active: true })
   }
-  begin() { this.s = this.after = 0; this.rig.speed = 0; this.pose(0) }
+  begin() { this.s = this.after = 0; this.rig.speed = 0; this.pose(0); this.see() }
   private pose(dt: number) {
     // It does not turn round: it comes back as it went, and changes over on its way.
     const { s, long } = this, home = s > long ? 2 * long - s : s, k = s > long ? soft((s - long) / 9) : 0, turn = s > long ? -.33 * Math.sin(Math.PI * clamp((s - long) / 9)) : 0
@@ -215,14 +223,20 @@ export class RollStep implements Step {
     this.s = Math.min(this.s + speed * dt, 2 * long)
     rig.speed = this.over ? 0 : back ? -speed : speed
     this.pose(dt)
+    this.see()
     const s = Math.sin(rig.heading), c = Math.cos(rig.heading), wide = 2.14 * rig.scale
     if (speed > .04 && !this.over) {
       rig.ahead(1.43 * rig.scale, 0, a)
       for (let i = 0; i < 2; i++) field.press(a.x, a.z, s, -c, .7, wide, .75)
-      site.ground.drum({ x: a.x, z: a.z, dx: s, dz: -c, long: speed * dt + .10, width: wide })
-      // Its water lies dark on the gravel behind the drum.
-      for (let t = -wide / 2 + .05; t <= wide / 2; t += .1) { const k = field.index(a.x + c * t, a.z + s * t); if (k >= 0) field.wet[k] = Math.min(.72, field.wet[k] + dt * 2.6) }
-      for (let i = 0; i < 4; i++) { const t = (Math.random() - .5) * wide; drops.throw(a.x + c * t + s * .95, a.y + 1.05, a.z + s * t - c * .95, s * (.7 + Math.random() * .5), .2 + Math.random() * .3, -c * (.7 + Math.random() * .5), .014 + .012 * Math.random()) }
+      site.ground.drum({ x: a.x, z: a.z, dx: s, dz: -c, long: speed * dt + .10, width: wide, edge: 0 })
+      // Its water lies dark on the gravel behind the drum. At the side of the road the gravel gives way under it: there it stays loose, more here and less there.
+      const loose = wide / 2 - .5 * ragged(field.along(a.x, a.z) + (back ? 17 : 0)), out = back ? 1 : -1
+      for (let t = -wide / 2 + .05; t <= wide / 2; t += .1) {
+        const k = field.index(a.x + c * t, a.z + s * t)
+        if (k < 0) continue
+        if (t * out > loose) field.state[4 * k] = Math.min(70, field.state[4 * k]); else field.wet[k] = Math.min(.72, field.wet[k] + dt * 2.6)
+      }
+      for (let i = 0; i < 4; i++) { const t = (Math.random() - .5) * wide; drops.throw(a.x + c * t + s * .95, a.y + 1.05, a.z + s * t - c * .95, s * (.7 + Math.random() * .5), .2 + Math.random() * .3, -c * (.7 + Math.random() * .5), .004 + .005 * Math.random()) }
     }
     rig.machine.update(dt, rig.speed, rig.steer, 0, 1, { shake: 0, active: true })
     if (this.over) this.after += dt

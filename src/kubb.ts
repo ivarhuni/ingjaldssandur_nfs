@@ -1,11 +1,12 @@
 import type { FieldContext, FieldMode } from './field'
+import { GlassPlate, GlassStrip, PairKey } from './glass'
 import { tr } from './i18n'
 import { KubbMatch, kubbTeams } from './kubb-match'
 import { KubbWorld } from './kubb-world'
 import { gusts } from './meadow-gusts'
+import { atlasPicture } from './story-atlas'
 import type { Drive } from './types'
 import { VisitClock } from './visit-clock'
-import { VisitKey, VisitPlate } from './visit-glass'
 
 export { readKubb } from './kubb-match'
 export const kubbTitle=()=>tr('Kubb Cup','Kubbmótið')
@@ -18,32 +19,28 @@ export function line(m:KubbMatch) {
   if(m.phase==='intro')return tr('Jói and Aron, knock down our four blocks. Then it’s the king’s turn!',
     'Jói og Aron, fellið kubbana okkar fjóra. Svo er það kóngurinn!')
   if(m.phase!=='outro')return ''
-  if(m.complete)return tr('You did it, Aron Máni! Can you fit that crown on Grandpa’s head?',
-    'Þið unnuð, Aron Máni! Ætli kórónan passi á afa?')
+  if(m.complete)return tr('You won! Does the crown fit Grandpa?',
+    'Þið unnuð! Passar kórónan á afa?')
   return m.round===0?
-    tr('You got us! Gummi’s been practising all summer.', 'Þið unnuð okkur! Gummi hefur æft sig í allt sumar.'):
-    tr('Off to the final, you two! Guðni is waiting.', 'Þið eruð komnir í úrslit! Guðni bíður eftir ykkur.')
+    tr('You beat us! Gummi is up next.', 'Þið unnuð okkur! Nú er það Gummi.'):
+    tr('You’re in the final! Guðni is waiting.', 'Þið eruð í úrslitum! Guðni bíður.')
 }
 
 // The glass: which game it is, three crowns to win, the captain while she
 // speaks, and the one key.
 export class Scoreboard {
   private readonly root=document.createElement('section')
-  private readonly heading
-  private readonly matches
+  private readonly strip
   private readonly plate
   private readonly key
   private thrown?:KubbMatch['shot']
-  private previous=''
 
   constructor(ctx:FieldContext) {
     const root=this.root
     root.className='kubb-hud'
-    root.innerHTML=`<header class="visit-strip">${crown}<b data-title></b><span data-matches role="img"></span></header>`
-    this.heading=root.querySelector<HTMLElement>('[data-title]')!
-    this.matches=root.querySelector<HTMLElement>('[data-matches]')!
-    this.plate=new VisitPlate(root)
-    this.key=new VisitKey(root,ctx)
+    this.strip=new GlassStrip(root,{picture:atlasPicture('kubb'),title:kubbTitle(),marks:kubbTeams.map(()=>crown)})
+    this.plate=new GlassPlate(root)
+    this.key=new PairKey(root,ctx)
     ctx.hud.appendChild(root)
   }
   /** mine: the players threw this one themselves. silent: the film still flies. */
@@ -51,15 +48,13 @@ export class Scoreboard {
     const act=!!m.shot?.home && m.shot!==this.thrown && mine
     this.thrown=m.shot
     this.key.frame(m.ready?dt:0,m.phase==='drive' && m.home,act,act)
-    const won=m.round+Number(m.result==='win'), words=silent?'':line(m), token=[won,words].join('|')
-    if(token===this.previous)return
-    this.previous=token
-    this.root.dataset.phase=m.phase
-    this.heading.textContent=kubbTitle()
-    this.matches.innerHTML=kubbTeams.map((_,i)=>'<i class="'+(i<won?'won':'')+'">'+crown+'</i>').join('')
-    this.matches.setAttribute('aria-label',won+' / '+kubbTeams.length)
-    if(words)this.plate.show(m.team.captain,words)
-    else this.plate.hide()
+    if(this.root.dataset.phase!==m.phase)this.root.dataset.phase=m.phase
+    this.strip.steps(m.round+Number(m.result==='win'))
+    // Her welcome is heard to its end when they begin to throw.
+    this.plate.frame(dt)
+    const words=silent?'':line(m)
+    if(words)this.plate.tell(m.team.captain,words,{clip:'host-kubb-'+(m.phase==='outro'?'outro-':'')+(m.round+1)})
+    else this.plate.quiet()
   }
   dispose(){this.root.remove()}
 }
@@ -116,6 +111,7 @@ export class Kubb implements FieldMode {
     this.ended=true
     gusts.uniforms.silvering.value=1
     this.hud.dispose()
+    this.world.dispose()
     // Stage disposes the entire field, including the family and all pieces.
   }
 }

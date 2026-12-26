@@ -16,6 +16,12 @@ const grows: readonly { part: PartId, kind: Kind, many: number, near: number, fa
   { part: 'rim', kind: 'tuft', many: 150, near: 4.5, far: 13 },
   { part: 'sand', kind: 'dune', many: 330, near: 8.5, far: 16 },
 ]
+let white: T.DataTexture | undefined
+/** The picture of whatever has no number painted on it: one white point, for all of them and for every visit. */
+export function plainMap() {
+  if (!white) { white = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true }
+  return white
+}
 const m = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), e = new T.Euler(), k = new T.Vector3()
 
 export function growth(trail: Trail, from: number, to: number) {
@@ -37,8 +43,7 @@ export function growth(trail: Trail, from: number, to: number) {
       }
     }
   }
-  const map = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), material = solidMaterial(map, 'What grows beside the way', false, { team: { first: 0xffffff, second: 0xffffff, number: '', name: '' }, state: new T.Vector4() })
-  map.needsUpdate = true
+  const material = solidMaterial(plainMap(), 'What grows beside the way', false, { team: { first: 0xffffff, second: 0xffffff, number: '', name: '' }, state: new T.Vector4() })
   for (const [key, list] of lists) {
     const mesh = new T.InstancedMesh(shapes[key.split(' ')[0] as Kind], material, list.length)
     list.forEach((one, i) => mesh.setMatrixAt(i, one))

@@ -81,8 +81,13 @@
 /* In a small window the sentence reaches the dial: the nitro key stands one row higher. */
 @media (max-width:900px) {.arena-hud:has(.speedo) .arena-charge {bottom:calc(var(--gutter) + 2.8em)}}
 #telemetry:has(.speedo) .drift-gauge {right:calc(var(--speedo,0px) + 3vw)}
+/* A window held upright has no room beside the dial: the sentence and the angle stand over it. */
+@media (max-width:620px) {
+  #telemetry:has(.speedo) .drift-instruction {bottom:calc(var(--pad-y) + var(--speedo,0px) + .5em)}
+  #telemetry:has(.speedo) .drift-gauge {right:var(--edge);bottom:calc(var(--pad-y) + var(--speedo,0px) + 5.6em)}
+}
 
 /* It speaks for itself: what used to say the speed, and what stood in its corner, makes room. */
-#telemetry:has(.speedo) :is(.story-speed [data-pace],.flight-dials) {display:none}
+#telemetry:has(.speedo) .flight-dials {display:none}
 #telemetry:has(.speedo) .story-hud .story-instruments {right:calc(var(--speedo,0px) + 2.6vw)}
 #telemetry:has(.speedo[data-look=sky]) .story-hud .story-instruments {right:calc(var(--speedo,0px)*1.52 + 2.2vw)}

@@ -12,7 +12,7 @@ import { gummiAtHome } from '../src/trailride-gummi'
 const bike = cars.find(c => c.id === 'motorbike')!, ground = drivingSurface(road624)
 const gas = { throttle: 1, brake: 0, steer: 0, boost: false, clutch: 0, shiftDown: false, shiftUp: false, handbrake: false, reset: false, item: false }
 
-test('Gummi waves the six-wheeler off, stands clear of its way and lifts the wheel off the rack when it is home', () => {
+test('Gummi waves the six-wheeler off, stands clear of its way and lifts the jack off the rack when it is home', () => {
   const root = new Group(), play = new TrailDrive('six', bike, makeTune(bike), false, { getItem: () => null, setItem() {} })
   const six = makeTrailVehicle('six', bike, makeTune(bike), ground)
   root.add(six.root)
@@ -32,11 +32,11 @@ test('Gummi waves the six-wheeler off, stands clear of its way and lifts the whe
   play.advance()
   for (let i = 0; i < 420 * 30 && play.phase === 'drive'; i++) { play.update(1 / 30, gas); place(); gummi(1 / 30) }
   assert.equal(play.phase, 'outro')
-  const wheel = six.root.getObjectByName('Spare tyre')!, on = wheel.position.clone()
+  const jack = six.root.getObjectByName('Jack')!, on = jack.position.clone()
   assert.ok(crowd.visible)
   for (let i = 0; i < 4 * 30; i++) { play.update(1 / 30, gas); place(); gummi(1 / 30) }
   assert.equal(play.phase, 'outro')
-  assert.ok(wheel.position.y > on.y + .15 && wheel.position.z > on.z + .4, 'the wheel is off the rack')
-  const a = man.getWorldPosition(new Vector3()), b = wheel.getWorldPosition(new Vector3())
-  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1.1, 'he stands ' + Math.hypot(a.x - b.x, a.z - b.z).toFixed(2) + ' m from the wheel he holds')
+  assert.ok(jack.position.y > on.y + .15 && jack.position.z > on.z + .4, 'the jack is off the rack')
+  const a = man.getWorldPosition(new Vector3()), b = jack.getWorldPosition(new Vector3())
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1.1, 'he stands ' + Math.hypot(a.x - b.x, a.z - b.z).toFixed(2) + ' m from the jack he holds')
 })

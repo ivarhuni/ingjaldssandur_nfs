@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Box3, Mesh, type InstancedMesh, ShaderMaterial, Vector3, type Object3D } from 'three'
+import { Box3, InstancedMesh, Matrix4, Mesh, ShaderMaterial, Vector3, type Object3D } from 'three'
 import { neon, neonPlaces, NeonBook, type NeonPlace } from '../src/neon-save'
 import { neonLevel, NeonSigns, neonSlots, strike, strikeLength, stutter, wrenchTurn } from '../src/neon-signs'
 import { channels, neonPower, NeonTubes } from '../src/neon-tubes'
@@ -129,6 +129,34 @@ test('the home tracks of the signs show them, and the brightness follows the sky
     assert.equal(draws(named(makeScenery(track('brekka'),light),'Neonnóttin')!).length,4,light)
 })
 
+test('a film that brings its own VONALAND takes the painted letters of the hall away as well',()=>{
+  const world=makeScenery(track('vonarland'),'aurora'),signs=signsOf(world),{site}=signs.mounted.get('hall')!
+  // Everything of the size of a letter's stroke on the ridge of the hall.
+  const strokes=()=>{
+    let n=0
+    const pose=new Matrix4(),at=new Vector3(),size=new Vector3()
+    world.traverse(node=>{
+      if(!(node instanceof InstancedMesh)||!/Farms · box$/.test(node.name))return
+      for(let i=0;i<node.count;i++) {
+        node.getMatrixAt(i,pose)
+        size.setFromMatrixScale(pose)
+        if(at.setFromMatrixPosition(pose).distanceTo(site)<6&&Math.abs(size.x-.24)<1e-3&&Math.abs(size.z-.14)<1e-3)n++
+      }
+    })
+    return n
+  }
+  const all=strokes()
+  assert.ok(all>40,'the letters are painted: '+all)
+  const first=signs.cover('hall'),second=signs.cover('hall')
+  assert.equal(strokes(),0)
+  first();first()
+  assert.equal(strokes(),0,'the other film still has its own')
+  second()
+  assert.equal(strokes(),all)
+  signs.cover('brekka')()
+  assert.equal(strokes(),all)
+})
+
 test('signs follow the saved book, light with a stutter and can show another valley',()=>{
   const book=new NeonBook(()=>{throw Error('denied')})
   book.light('brekka')
@@ -155,7 +183,15 @@ test('signs follow the saved book, light with a stutter and can show another val
   signs.update(18,8)
   assert.ok(level('brekka')>.9)
   assert.ok(Math.abs(signs.tubes.angle[1]+8*Math.PI/2)<1e-5,'the beacon sweeps once in four seconds')
-  signs.across=3.4
+  // The lazy N of the hall is dark a tenth of the time, but never from high over the valley, where the photograph is taken.
+  book.light('hall')
+  signs.update(20,10)
+  const word=(across:number)=>{
+    signs.across=across
+    return Math.min(...Array.from({length:70},(_,i)=>{signs.update(40+i/10,14+i/10);return signs.tubes.levels[neonSlots.hall[0]+6]}))
+  }
+  assert.ok(word(1)<.3)
+  assert.ok(word(3.4)>.9)
   assert.equal(signs.tubes.across.value,3.4)
 })
 

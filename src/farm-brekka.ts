@@ -1,5 +1,6 @@
 import { stand } from './farm-things'
 import { bale } from './farm-props'
+import { keptHut } from './kept-hut'
 import type { Frame } from './farm-kit'
 
 // What the family at Brekka leaves about. House frame: the valley road is
@@ -14,6 +15,8 @@ export function brekkaThings(home: Frame, free: (p: Frame, radius: number) => bo
     const p = at.ground(x, z, yaw * degree)
     return free(p, .4) && stand('Brekka yard', { p, id, lean: true, ...more })
   }
+  // The old silo east of the barns, and on it the hut from the mission once it is built.
+  keptHut(home, free)
   // The hay barn stands at an angle to the house.
   const barn = home.at(26.17, 0, -6.06, 5.8 * degree)
   if (!put(barn, 'tank', -4.32, -6.6, 90, { lean: false })) return false

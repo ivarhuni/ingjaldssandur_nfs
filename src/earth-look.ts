@@ -28,6 +28,19 @@ export const earthGLSL = groundMeans + /* glsl */`
     g.slope = vec2(0.);
     return g;
   }
+  // Crumbs of two to three centimetres, for whoever stands near: which way each leans, how high it is, and its lot.
+  vec4 earthCrumbs(vec2 p, float many) {
+    vec2 base = floor(p - .5); vec4 best = vec4(0.);
+    for (int k = 0; k < 4; k++) {
+      vec2 c = base + vec2(float(k%2),float(k/2));
+      float a = earthToss(c), b = earthToss(c + 57.3), lot = fract(a*13.7 + b*5.1);
+      if (lot > many) continue;
+      vec2 d = (p - c - vec2(.25 + .5*a,.25 + .5*b))/(.26 + .30*fract(a*3.1 + b*9.7));
+      float q = dot(d,d);
+      if (q < 1. && 1. - q > best.z) best = vec4(d,1. - q,fract(lot*31.));
+    }
+    return best;
+  }
   float earthGrey(vec3 c) { return dot(c,vec3(.3,.59,.11)); }
   // firm 1 is a face the bucket has just cut, 0 is a loose heap. hard 1 has been rolled.
   Ground earthSurface(vec4 kinds, float firm, float hard, float damp, vec3 at, vec3 n, vec3 dx, vec3 dy, out vec3 bent) {
@@ -47,9 +60,9 @@ export const earthGLSL = groundMeans + /* glsl */`
     }
     if (kinds.z > .01) {
       Ground c = earthRead(GROUND_SAND,2.6,at,n,dx,dy,t);
-      vec3 clay = mix(vec3(.128,.150,.164),vec3(.196,.214,.218),cloud);
+      vec3 clay = mix(vec3(.078,.090,.094),vec3(.122,.133,.132),cloud);
       c.colour = clay*(.9 + .2*clamp(earthGrey(c.colour)/.4,.4,1.6));
-      c.rough = mix(.72,.42,max(firm,damp)); c.height = .010; c.open = mix(c.open,1.,.6);
+      c.rough = mix(.80,.58,max(firm,damp)); c.height = .010; c.open = mix(c.open,1.,.6);
       t *= .55*(1. - .6*hard);
       float share = kinds.z/(sum + kinds.z);
       share = smoothstep(.5 - .42*(1. - abs(share*2. - 1.)) - .02,.5 + .42*(1. - abs(share*2. - 1.)) + .02,share + .35*(cloud - .5)*(1. - abs(share*2. - 1.)));
@@ -74,11 +87,25 @@ export const earthGLSL = groundMeans + /* glsl */`
     if (kinds.w > .01) {
       Ground c = earthRead(GROUND_SCREE,2.3,at,n,dx,dy,t);
       // Fresh basalt has no moss on it yet.
-      c.colour = mix(vec3(earthGrey(c.colour)),c.colour,.35)*vec3(1.02,1.,.96);
+      c.colour = mix(vec3(earthGrey(c.colour)),c.colour,.35)*vec3(1.12,1.,.83);
       c.height /= 2.3;
       float share = kinds.w/(sum + kinds.w);
+      // Single stones in the soil are as dark as it is.
+      c.colour *= mix(.42,1.,smoothstep(.25,.75,share));
       if (sum > 0.) g = groundMix(g,c,share,.016); else g = c;
       tilt = mix(tilt,t,share);
+    }
+    // Near by, soil is crumbs and clay is a few of them pressed into a smooth face.
+    float px = max(length(dx),length(dy)), near = (1. - smoothstep(.004,.011,px))*(1. - hard), fine = near*(kinds.y + kinds.z);
+    if (fine > .02) {
+      bool top = n.y > .70; bool east = abs(n.x) > abs(n.z);
+      vec4 c = earthCrumbs((top ? at.xz : east ? at.zy : at.xy)*34.,mix(.85,.42,firm)*kinds.y + .20*kinds.z);
+      float on = smoothstep(0.,.35,c.z);
+      vec3 lean = top ? vec3(c.x,0.,c.y) : east ? vec3(0.,c.y,c.x) : vec3(c.x,c.y,0.);
+      tilt = mix(tilt,-.75*lean,.7*fine*on);
+      g.colour *= mix(1.,mix(.80,1.04 + .34*(c.w - .5),on),fine);
+      g.open *= mix(1.,mix(.72,1.,on),fine);
+      g.height += .012*c.z*fine;
     }
     g = groundWet(g,damp,0.);
     bent = normalize(n - (tilt - n*dot(n,tilt)));
@@ -102,7 +129,7 @@ export const earthGLSL = groundMeans + /* glsl */`
     float side = at.x + at.z, wave = (earthNoise(at.xz*.7 + 3.) - .5)*.20 + (earthNoise(at.xz*2.9) - .5)*.045, d = depth + wave*smoothstep(.05,.4,depth);
     float grit = earthNoise(vec2(side*33.,at.y*39.)), show = firm*mix(.30,1.,steep);
     float roots = (1. - road)*firm*(1. - smoothstep(.11,.19,d + .07*(earthNoise(vec2(side*15.,2.)) - .5)));
-    vec3 felt = mix(vec3(.034,.026,.015),vec3(.120,.094,.042),smoothstep(.50,.82,earthNoise(vec2(side*52.,at.y*6.5))));
+    vec3 felt = mix(vec3(.034,.026,.015),vec3(.082,.062,.034),smoothstep(.45,.85,.6*earthNoise(vec2(side*88.,at.y*11.)) + .4*earthNoise(vec2(side*31. + at.y*9.,at.y*23.))));
     felt = mix(felt,vec3(.060,.085,.022),1. - smoothstep(.0,.045,d));
     g.colour = mix(g.colour,felt*(.65 + .7*grit),roots*.88); g.rough = mix(g.rough,1.,roots);
     float torn = smoothstep(.22,.42,earthNoise(at.xz*1.1 + 9.)), black = abs(d - .44 + .012*(grit - .5)), pale = abs(d - .60 + .010*(grit - .5));

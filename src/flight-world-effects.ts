@@ -2,37 +2,62 @@ import * as T from 'three'
 import type { FieldContext } from './field'
 import type { FlightPlay } from './flight-play'
 import { homeOf } from './flight-routes'
+import { winchEye } from './flight-winch-eye'
 import { pivot } from './story-machinery-parts'
 
 const aqua=0x55ffed, gold=0xffd22b, pink=0xff68ac
 
-// A big round shadow straight below every aircraft is the aiming aid for
-// drops, hooks and landings (decision P13), and a height cue even when the
-// directional shadow is outside the chase view. A full disc with a firm
-// rim reads as "it lands here" without words; it widens a little with
-// height so it stays visible from a high pass.
+// A shadow straight below every aircraft is the aiming aid for drops, hooks and
+// landings (decision P13), and a height cue even when the directional shadow is
+// outside the chase view. The winged ones have a full disc with a firm rim, the
+// helicopter its own shape. It widens a little with height so it stays visible
+// from a high pass, and it only darkens the ground: it has no colour of its own.
 export const shadowRadius=(height:number)=>4.6+T.MathUtils.smoothstep(height,0,47)*2.2
+const heliHalf=7
+/** The helicopter from above: body, boom, fin, and the disc of the rotor as a breath. */
+function heliShape(size=112) {
+  const rgba=new Uint8Array(size*size*4),near=(x:number,z:number,ax:number,az:number,bx:number,bz:number)=>{
+    const t=T.MathUtils.clamp(((x-ax)*(bx-ax)+(z-az)*(bz-az))/((bx-ax)**2+(bz-az)**2),0,1)
+    return Math.hypot(x-ax-t*(bx-ax),z-az-t*(bz-az))
+  }
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++) {
+    const x=(2*i/(size-1)-1)*heliHalf,z=(1-2*j/(size-1))*heliHalf
+    const body=(Math.hypot(x/1.12,(z+.2)/2.7)-1)*1.12,boom=near(x,z,0,1.6,0,6)-T.MathUtils.lerp(.4,.16,T.MathUtils.clamp((z-1.6)/4.4,0,1))
+    const fin=near(x,z,-1.15,5.3,1.15,5.3)-.17,skid=Math.abs(near(Math.abs(x),z,1.06,-1.9,1.06,1.4))-.07
+    const solid=1-T.MathUtils.smoothstep(Math.min(body,boom,fin,skid),-.16,.16),disc=.2*(1-T.MathUtils.smoothstep(Math.hypot(x,z),3.9,4.5))
+    rgba.set([255,255,255,255*Math.max(solid,disc)],4*(j*size+i))
+  }
+  const map=new T.DataTexture(rgba,size,size)
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.generateMipmaps=map.needsUpdate=true
+  return map
+}
 function shadow(ctx:FieldContext,p:FlightPlay){
-  const geometry=new T.PlaneGeometry(2,2,10,10).rotateX(-Math.PI/2)
+  const heli=p.id==='heli',steps=heli?16:10
+  const geometry=new T.PlaneGeometry(2,2,steps,steps).rotateX(-Math.PI/2)
   const pos=geometry.getAttribute('position')
   const color=new T.BufferAttribute(new Float32Array(pos.count*4),4)
-  for(let i=0;i<pos.count;i++){
-    const r=Math.hypot(pos.getX(i),pos.getZ(i))
-    color.setXYZW(i,0,0,.018,1-T.MathUtils.smoothstep(r,.78,1))
-  }
+  for(let i=0;i<pos.count;i++)color.setXYZW(i,0,0,0,heli?1:1-T.MathUtils.smoothstep(Math.hypot(pos.getX(i),pos.getZ(i)),.78,1))
   geometry.setAttribute('color',color)
-  const mat=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,opacity:.55})
+  const mat=new T.MeshBasicMaterial({map:heli?heliShape():null,vertexColors:true,transparent:true,depthWrite:false,opacity:.5})
   const patch=new T.Mesh(geometry,mat)
   patch.name='Flight · shadow'
   ctx.root.add(patch)
   patch.frustumCulled=false
   if(pos instanceof T.BufferAttribute)pos.setUsage(T.DynamicDrawUsage)
   return ()=>{
-    const radius=shadowRadius(p.height)
+    const radius=heli?heliHalf*shadowRadius(p.height)/4.6:shadowRadius(p.height)
+    // Beside the cable the low sun's own shadows are the true ones.
+    mat.opacity=.5*(1-winchEye(p))
+    patch.visible=mat.opacity>0
+    if(!patch.visible)return
     patch.position.set(p.x,0,p.z)
     patch.scale.set(radius,1,radius)
+    const turn=heli?-p.yaw:0,c=Math.cos(turn)*radius,s=Math.sin(turn)*radius
+    patch.rotation.y=turn
     for(let i=0;i<pos.count;i++){
-      const x=p.x+pos.getX(i)*radius,z=p.z+pos.getZ(i)*radius
+      const lx=pos.getX(i),lz=pos.getZ(i),x=p.x+lx*c+lz*s,z=p.z+lz*c-lx*s
       pos.setY(i,Math.max(0,ctx.ground(x,z))+.12)
     }
     pos.needsUpdate=true
@@ -68,10 +93,10 @@ function streamers(root:T.Group,p:FlightPlay,craft:T.Group) {
   root.add(ribbon)
   let tail=0
   return (time:number,dt:number)=>{
-    const active=p.goal.action==='streamer'&&p.progress>0
-    const show=active&&p.height>2
+    // They open when the lens has come round beside him and are in again before it goes back: from behind they would fly at it.
+    const show=p.goal.action==='streamer'&&p.progress>.17&&p.progress<.84&&p.height>2
     const reset=!tail||Math.abs(path[0][0].x-p.x)+Math.abs(path[0][0].z-p.z)>60
-    tail=show?1:Math.max(0,tail-dt*2.2)
+    tail=T.MathUtils.clamp(tail+(show?dt:-dt)*2.2,0,1)
     ribbon.visible=tail>0
     if(!ribbon.visible)return
     // Sample the actual wingtip transform, including bank and pitch. Each
@@ -87,10 +112,12 @@ function streamers(root:T.Group,p:FlightPlay,craft:T.Group) {
       }
       for(let j=0;j<=steps;j++){
         const v=chain[j],t=j/steps
+        // What has not run out yet lies in the wing tip and is not drawn as a heap.
+        const open=tail*T.MathUtils.smoothstep(v.distanceTo(chain[steps]),0,5)
         const pulse=Math.sin(j*.41-time*9+side)
-        const width=.54*tail*(1-t*.58)
-        const x=v.x+s*t*(1.22+Math.cos(time*6-j*.24))
-        const y=v.y+t*(pulse*1.19-1)
+        const width=.54*open*(1-t*.58)
+        const x=v.x+s*t*open*(1.22+Math.cos(time*6-j*.24))
+        const y=v.y+t*open*(pulse*1.19-1)
         const i=(side*(steps+1)+j)*4
         points.setXYZ(i,x+width*pulse,y-width,v.z)
         points.setXYZ(i+1,x,y,v.z)

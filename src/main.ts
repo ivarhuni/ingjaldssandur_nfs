@@ -1,6 +1,7 @@
 import { splitSetup } from './split-setup'
 import { splitResults } from './split-results'
 import { SplitControls } from './split-controls'
+import { SeatsMany } from './seats-many'
 import { SplitSession } from './split-session'
 import { splitChoices, splitName } from './split-layout'
 import { splitRivals } from './cup'
@@ -27,9 +28,11 @@ import { seatColours } from './arena-seats'
 import { closeCrash, openCrash } from './crash-world'
 import { fieldMotor, drivingSurface, circuitChanges } from './field-session'
 import { MissionKit } from './mission-kit'
-import { housePicture, kitHouse } from './mission-house'
+import { housePicture, kitHouse, pauseErrand } from './mission-house'
+import { Album } from './party/album'
+import { brings } from './farm-parcels'
 import { medalDrawing } from './mission-medal'
-import { winCard } from './mission-card'
+import { winCard, winTitle } from './mission-card'
 import './mission-kit.css'
 import './mission-card.css'
 import { Drift, driftVenues, driftBest } from './drift'
@@ -38,13 +41,14 @@ import { arenaLayoutCopy, arenaLayoutName } from './arena-guidance'
 import { arenaLayout, type ArenaLayout } from './arena-sim'
 import { fetchDebrisModule, startDebrisPhysics } from './arena-debris'
 import { NetworkCircuit } from './network-circuit'
+import { lampField } from './lamp-field'
 import { openLobby, standingsMarkup, type LanRace } from './lan'
 import { drawEventAtlas } from './event-atlas'
-import { BookOpen, SkipBack, SkipForward } from 'lucide'
+import { LayoutGrid, SkipBack, SkipForward } from 'lucide'
 import { Story } from './story'
-import { storyBook, storyTitle } from './story-book'
+import { storyBook, storyMode } from './story-book'
 import { finishPage, readStory, readStoryJournal } from './story-play'
-import { pausedChapter, pausedPage, storyPageReplay, storyPicker, storyResult } from './story-hud'
+import { pausedChapter, pausedPage, pressShut, storyPageReplay, storyResult } from './story-hud'
 import { SceneField } from './cutscene-field'
 import { sceneCues, worldLight } from './cutscene'
 import { bioEntry, bioPage, bioTitle, reelTitle } from './cutscene-page'
@@ -70,24 +74,25 @@ import { StorySeatMemory, changeStorySeats, passWheel, storySetup, navigateStory
 import { StoryControls, type StoryInput } from './story-controls'
 import { hornAnswer, hornVoice, type HornVoice } from './story-horn'
 import './story-seats.css'
-import { choosesPlayers, partyAction, playerAction, playerCount, playerCountOf, playerMove, playsTwo, type PlayerCount, type PlayerMode } from './player-count'
+import { choosesPlayers, oneScreenPlayers, partyAction, playerAction, playerCount, playerCountOf, playerMove, playsTwo, type PlayerCount, type PlayerMode } from './player-count'
 import './player-count.css'
 import { menuPicture } from './menu-pictures'
 import './menu-pictures.css'
-import { homeMenu, homeMove } from './menu-home'
+import { homeMenu, homeMove, homeStart } from './menu-home'
 import './menu-home.css'
 import { menuVoice } from './menu-voice'
 import { hush } from './menu-sound'
 import { storyAtlas, atlasPicture, atlasIds, leverChosen, mountStoryAtlas, navigateStoryAtlas, selectedAtlasId, type AtlasId } from './story-atlas'
 import './story-atlas.css'
 import './story-atlas-night.css'
-import './missions/page.css'
+import './shelf/shelf.css'
 import { onward } from './saga-trail'
 import { sagaCar } from './saga-car'
 import './saga-trail.css'
-import { bridgeReady, chapterOf, isMission, missionPin, placeOf, sagaChapters, sagaPath, storyIndexOf, tenthPage, type SagaEvent, type SagaStep } from './saga-chapters'
+import { bridgeReady, chapterOf, isMission, missionPin, pageOpen, placeOf, bookPage, sagaChapters, sagaPath, storyIndexOf, tenthPage, type SagaEvent, type SagaStep } from './saga-chapters'
 import { follow, prologue, readyCall, SagaBeats, SagaBook, sagaDrives, sceneProgress, type SagaDrive } from './saga-beats'
 import { storyVoiceClips } from './story-voices'
+import { plateWords, SagaPlate } from './saga-plate'
 import { neon, neonSite, type NeonPlace } from './neon-save'
 import { leverWorld, NeonScene } from './neon-scene'
 import './neon-lever.css'
@@ -96,16 +101,18 @@ import { readChristmas } from './christmas-drive'
 import { christmasResult } from './christmas-hud'
 import { Roadworks, roadworksResult } from './roadworks'
 import { rockPhysics } from './rock-body'
-import { MissionBook, missionById, missionCards, type MissionCard, type MissionField } from './missions'
-import { missionPage, missionPicture, missionsEntry, missionsTitle } from './missions/page'
-import { rowMove } from './missions/row'
+import { MissionBook, missionById, missionCards, waiting, type MissionCard, type MissionField } from './missions'
+import { christmasStop, halfway } from './shelf/halfway'
+import { offered, shelfCards, tallyOf, type ShelfState } from './shelf/cards'
+import { backTitle } from './shelf/mast'
+import { mountShelf, type ShelfStage } from './shelf/mount'
+import { shelfPage } from './shelf/page'
+import { missionPicture } from './shelf/chapter-pictures'
 import { adventure, beginAdventure, chapterPhase, MissionBeats, hostIndex, lineEnded, advanceHost, recoversToRoad, stampOutro, sagaTitle, type FamilyField } from './saga'
 import { ValleyDrive } from './valley-drive'
-import './valley-drive.css'
 import { ValleyRadio } from './valley-radio'
 import { RadioCard } from './radio-ui'
 import './radio-ui.css'
-import './key-sign.css'
 import { ValleyJournal } from './story-journal'
 import './present.css'
 import { FreeRoam } from './roam'
@@ -126,7 +133,7 @@ import './style.css'
 import './menu-world.css'
 import { changeGraphics, graphicsPanel, graphicsSummary, graphicsTitle, updateGraphicsSize } from './graphics-panel'
 import { mountGraphicsPreview } from './graphics-preview'
-import { preset as graphicsPreset } from './graphics'
+import { graphics as graphicsOf, preset as graphicsPreset } from './graphics'
 import './tour.css'
 import './time-trial.css'
 import './roadworks.css'
@@ -161,14 +168,14 @@ import { logo, flag } from './wordmark'
 import { applyDriverPlate, installTitlePlate } from './plates'
 import { handicapOf, keepsRecords, nextHandicap, readHandicaps, withHandicap, writeHandicaps, type Handicap, type Handicaps } from './handicap'
 import { handicapBadge, handicapNote, paintHandicap } from './handicap-view'
-import { DriverDraft, driverById, driverKey, drivers, readDriver, type DriverCard } from './drivers'
+import { DriverDraft, driverById, driverKey, drivers, keepDriver, readDriver, type DriverCard } from './drivers'
 import { driverPortrait } from './driver-art'
 import { celebrateDriver, driverScreen, editDriverPlate, editPlateStyle, handleDriverEdit, mountDriverScreen, navigateDriver } from './driver-select'
 import { Inputs, actionLabel, dpadName, type Action, type Nav } from './input'
 import { navigateBindings, showBindings } from './bindings'
 import { Soundtrack } from './audio'
 import { isDoor, mountWorld, worldView, type Door } from './menu-world'
-import { captureFlow, dealIn, EASE_OUT, finishFlow, flows, isMenu, mountSlabs, moveSlab, playFlow, readValues, settleSlab, tweenValue, type FlowDir } from './flow'
+import { captureFlow, dealIn, EASE_OUT, finishFlow, flows, isMenu, mountSlabs, moveSlab, flipFlow, playFlow, readValues, settleSlab, tweenValue, type FlowDir } from './flow'
 import './flow.css'
 import { RaceShow } from './show/race-show'
 import { playImpactsThrough } from './impact-sound'
@@ -191,11 +198,11 @@ import './training-controls.css'
 import './handicap.css'
 import './speedo.css'
 import './way.css'
-import './fishing.css'
+import './glass.css'
 import { drawAtlas } from './atlas'
 import { activationEvents, startMenuMusic } from './menu-music-start'
 import { bindItemHints } from './hud-style'
-import { archivedRecord, circuitRecords, circuitWon, clock, ghostKey, key, palette, liveryColors, readProfile, record, skies, stageRecords } from './profile'
+import { archivedRecord, circuitRecords, circuitWon, clock, ghostKey, keepProfile, key, palette, liveryColors, readProfile, turnCamera, record, skies, stageRecords } from './profile'
 
 // The first car on the screen already wears its modelled body, and stands on real ground.
 await loadStores()
@@ -204,6 +211,11 @@ const scene = document.querySelector<HTMLElement>('#scene')!
 const telemetry = document.querySelector<HTMLElement>('#telemetry')!
 const flash = document.querySelector<HTMLElement>('#flash')!
 const audio = new Soundtrack()
+// Whoever speaks in the story stands on the glass, over the field, the race and the map.
+const sagaPlates = document.createElement('div')
+sagaPlates.className='saga-plate'
+document.body.append(sagaPlates)
+const sagaPlate=new SagaPlate(()=>sagaPlates)
 // Útvarp Sandur, FM 62,4, on the drives between missions and in Free Roam.
 const valleyRadio=new ValleyRadio(()=>audio.radioDeck(),()=>({lit:neon.lit,events:driven(),stamps:journey.stamps(readStory().completed.length),seen:readSeen()}),hud=>new RadioCard(hud))
 playImpactsThrough(audio)
@@ -260,8 +272,9 @@ let party:{mode:PlayerMode,players:PlayerCount}|undefined
 const twoIn=(mode:PlayerMode)=>!passMode && playsTwo(party,mode)
 let localControls:SplitControls|undefined
 // K13: two people in Karmageddon hold the circuits' two seats; the view is
-// one shared lens or a split screen.
-let arenaPair:SplitControls|undefined
+// one shared lens or a split screen. On one screen up to four people sit
+// down in the world instead.
+let arenaPair:SplitControls|SeatsMany|undefined
 let arenaSplit=false
 const arenaTwo=()=>!link && playsTwo(party,'arena')
 let localRace:SplitSession|undefined
@@ -285,7 +298,7 @@ let showGhost = true
 let gapLabel:HTMLElement|null=null
 let gapUpdated=-1
 let previous: 'pause'|'home' = 'home'
-type Screen = 'ladder'|'films'|'missions'|'players'|'split'|'training-controls'|'story-setup'|'story-atlas'|'story'|'driver'|'playlist'|'cup'|'events'|'activity'|'language'|'field'|'field-pause'|'field-finish'|'lan'|'home'|'tour'|'map'|'trial'|'garage'|'settings'|'graphics'|'controls'|'credits'|'loading'|'recovery'|'race'|'pause'|'photo'|'finish'
+type Screen = 'ladder'|'films'|'shelf'|'players'|'split'|'training-controls'|'story-setup'|'story-atlas'|'driver'|'playlist'|'cup'|'events'|'activity'|'language'|'field'|'field-pause'|'field-finish'|'lan'|'home'|'tour'|'map'|'trial'|'garage'|'settings'|'graphics'|'controls'|'credits'|'loading'|'recovery'|'race'|'pause'|'photo'|'finish'
 let screen:Screen = 'home'
 const raceUi = ()=>localRace?`<button class="pause-icon split-pause" data-split="${p.split}" aria-label="${tr('Pause','Hlé')}" data-act="pause">${icon(Pause)}</button>`:`${attempt?'<div class="pace" data-pace aria-live="polite"></div>':''}${
   ghostRun?'<div class="duel-target">'+tr('Ghost','Draugur')+' <span data-gap></span></div>':''}${race?.turn===2?'<div class="duel-target">P1 &nbsp; '+clock(duel?.first)+' <span data-gap></span></div>':''}<button class="pause-icon" aria-label="${tr('Pause','Hlé')}" data-act="pause">${icon(Pause)}</button>`
@@ -293,6 +306,8 @@ const levelName=(level:typeof p.level)=>tr(level,{rookie:'Byrjandi',club:'Vanur'
 const cupLevel=(series:Cup)=>series.champion?tr('Pro+','Atvinnumaður+'):levelName(series.level)
 const checkpointName=(name:string)=>name==='Finish'?tr(name,'Endamark'):name==='Switchbacks'?tr(name,'Krókaleið'):name
 const cameras = [tr('Chase','Elta'),tr('Wide chase','Víð sýn'),tr('Bumper','Stuðari'),tr('Driver’s seat','Undir stýri')]
+// Two players share a camera of their own.
+const cameraChoice=()=>localRace?p.pairCamera:p.camera
 const icon = (name:IconNode) => createElement(name, {'aria-hidden':'true'}).outerHTML
 const pad = (v:number)=>String(v).padStart(2,'0')
 const current = ()=>p.tunes[car.id]
@@ -316,7 +331,7 @@ function save() {
   persist()
 }
 function persist() {
-  try { localStorage.setItem(key,JSON.stringify(p)) } catch { notify(tr('Storage unavailable. This session only.','Ekki tókst að vista. Þú getur haldið áfram að spila.')) }
+  try { keepProfile(p) } catch { notify(tr('Storage unavailable. This session only.','Ekki tókst að vista. Þú getur haldið áfram að spila.')) }
 }
 function unlock() { audio.unlock() }
 for(const type of activationEvents) window.addEventListener(type,unlock)
@@ -346,6 +361,11 @@ function refreshHints() {
     shortcut.textContent=key
     shortcut.hidden=!key
   }
+  const flip=ui.querySelector<HTMLElement>('[data-flip-shortcut]')
+  if(flip) {
+    flip.textContent=input.flipLabel(profile)
+    flip.hidden=!flip.textContent
+  }
   const driving = ui.querySelector('.driving')
   if(driving) {
     const actions: Action[] = ['throttle','brake','boost']
@@ -370,7 +390,7 @@ function refreshHints() {
   }
   const onBoard=screen==='cup' && !editingCup && !document.activeElement?.matches('[data-cycle]')
   const arrows=onBoard?pair('up','down')+' '+pair('left','right').replace(dpad,''):
-    screen==='missions'?pair('left','right'):screen==='players'?pair('left','right')+(party?.mode==='race'?' '+pair('up','down').replace(dpad,''):''):pair('up','down')
+    screen==='players'?pair('left','right')+(party?.mode==='race'?' '+pair('up','down').replace(dpad,''):''):pair('up','down')
   target.innerHTML = hint(arrows,tr('Navigate','Fletta'))+
     (!onBoard&&['split','settings','graphics','map','trial','garage','cup','activity','playlist','driver','story-setup','story-atlas'].includes(screen)?hint(pair('left','right'),tr('Change','Breyta')):'')+
     hint(input.navLabel('confirm'),tr('Select','Velja'))+
@@ -394,6 +414,8 @@ function focus(name:string) {
 const motionQuery=new URLSearchParams(location.search)
 const menuMotion=motionQuery.get('motion')!=='0'
 let flowDir:FlowDir='fwd'
+/** The shelf and the map are two sides of one screen. */
+let turning=false
 let slabDelay=0
 // The drawn faces on a menu blink and look about while it is open.
 let stopFaces:(()=>void)|undefined
@@ -413,8 +435,9 @@ function render(next:Screen,html:string,active='') {
     padResultReady=performance.now()+(localRace?1000:700)
   }
   const ghost=menuMotion && flows(screen,next) && !document.hidden ? captureFlow(ui,screen) : (finishFlow(),undefined)
-  const dir=flowDir, leaving=screen
+  const dir=flowDir, leaving=screen, over=turning
   flowDir='fwd'
+  turning=false
   // Whoever still holds the gas after a finish moves nothing on the result page:
   // the arrows, the direction pad, Enter and the pad's own button choose there.
   if(boards.has(next)||boards.has(screen))input.flying=boards.has(next)
@@ -432,7 +455,8 @@ function render(next:Screen,html:string,active='') {
     audio.cue(dir==='fwd'?'forward':'backward')
     // After the caller has finished building the screen, before it paints.
     queueMicrotask(()=>{
-      if(playFlow(ui,ghost,dir))audio.cue('land',.8,.34)
+      if(over)flipFlow(ui,ghost)
+      else if(playFlow(ui,ghost,dir))audio.cue('land',.8,.34)
     })
   }
   gapLabel = next==='race'?ui.querySelector('[data-gap]'):null
@@ -453,9 +477,12 @@ function leaveRace(closeRoom=true,matchCut=false) {
   audio.storyHost(undefined)
   valleyRadio.stop()
   audio.clearSagaCues()
+  sagaPlate.clear()
   missionBeats=undefined
   excursion=undefined
   mission=undefined
+  // Whoever leaves for a quiet mission hears no song on the way there either.
+  queueMicrotask(()=>audio.quiet(!!mission?.quiet))
   for(const cue of fieldCues)cue.stop(.08)
   fieldCues.clear()
   localRace?.dispose()
@@ -546,7 +573,7 @@ function closeDriver(accepted:boolean) {
     car=vehicle
     applyDriverPlate(car.id,card.plate,card.style)
     try {
-      localStorage.setItem(driverKey,JSON.stringify(driver))
+      keepDriver(driver)
       sessionStorage.setItem(readyKey,'1')
     } catch {notify(tr('Driver saved for this session only','Ökumaður valinn fyrir þessa lotu'))}
     void installTitlePlate(document.documentElement,driver.plate,driver.style)
@@ -666,7 +693,7 @@ function skipArrival() {
   for(const slab of ui.querySelectorAll('.slab')) for(const anim of slab.getAnimations()) anim.finish()
   return true
 }
-function home(active='cup') {
+function home(active?:string) {
   clearPair()
   party=undefined
   leaveRace()
@@ -674,6 +701,9 @@ function home(active='cup') {
   track = raceAt(p.track)
   passMode=false
   duel=undefined
+  // Two players are chosen anew each time. What starts from here without asking is for one.
+  seats=seatMemory.read(driver)
+  swapped=false
   let saved
   try { saved=readCupSave(localStorage,false,p.level) } catch { saved=undefined }
   // The trophies live on the Cup card now (decision 3.3): the header keeps
@@ -695,12 +725,12 @@ function home(active='cup') {
     </section>
     <footer>${footer}<div class="loadout"><button class="pilot" data-act="driver" data-home="driver" aria-label="${tr('Driver and number plate','Ökumaður og númeraplata')} · ${driverById(driver.id).name}">
       ${driverPortrait(driver.id)}<span>${driverById(driver.id).name}</span>${handicapBadge(handicapOf(handicaps,driver.id))}</button><button data-act="track-change" data-home="track" aria-label="${tr('Change track','Skipta um braut')} · ${track.name}">${icon(Route)} ${track.name}</button>
-    <button data-act="garage" data-home="vehicle" aria-label="${tr('Change vehicle','Skipta um farartæki')}">${icon(vehicleIcon())} ${car.make} ${car.model}</button></div></footer>`,active)
+    <button data-act="garage" data-home="vehicle" aria-label="${tr('Change vehicle','Skipta um farartæki')}">${icon(vehicleIcon())} ${car.make} ${car.model}</button></div></footer>`,active??homeStart())
   cleanup=menuMotion?followFilms(ui,target=>target?.closest<HTMLElement>('.hero')?.querySelector<HTMLElement>('.film')):undefined
   if(arrivalPending) {arrivalPending=false;arrive()}
 }
 const modeName=(mode:PlayerMode)=>mode==='cup'?cupName:mode==='race'?tr('Quick race','Hraðkeppni'):
-  mode==='map'?tr('Track map','Brautarkort'):mode==='arena'?arenaName():tr('Story','Saga')
+  mode==='map'?tr('Track map','Brautarkort'):mode==='arena'?arenaName():storyMode().replace('&','&amp;')
 const partyNote=()=>`<p class="party-note">${icon(Users)}<span>${tr('2 players','2 leikmenn')} · ${tr('Split screen','Skiptur skjár')}</span></p>`
 function showPlayers(mode:PlayerMode,active?:string) {
   clearPair()
@@ -785,8 +815,10 @@ function assistControl() {
   return adjust('assist',tr('Corner assist<small>Steering &amp; braking</small>','Beygjuaðstoð<small>Stýri og hemlar</small>'),p.assist?tr('On','Á'):tr('Off','Af'),p.assist?'assist enabled':'assist')
 }
 const assistLabel = (r?:Race)=>r?.assisted?tr(' &nbsp; / &nbsp; Assisted',' &nbsp; / &nbsp; Með aðstoð'):''
-function skyControl(light:typeof p.light) {
-  return adjust('light',tr('Sky','Birta'),light==='day'?tr('Daylight','Dagur'):light==='aurora'?tr('Night','Nótt'):light==='rain'?tr('Rain','Rigning'):tr('Sunset','Sólsetur'),'sky sky-'+light)
+// In free roam on High the rainy sky is showers that come and go (valley-weather.ts).
+function skyControl(light:typeof p.light,roam=false) {
+  const wet=roam&&graphicsOf(p).shader==='high'?tr('Showers','Skúrir'):tr('Rain','Rigning')
+  return adjust('light',tr('Sky','Birta'),light==='day'?tr('Daylight','Dagur'):light==='aurora'?tr('Night','Nótt'):light==='rain'?wet:tr('Sunset','Sólsetur'),'sky sky-'+light)
 }
 function variant(what:string,thing:string,sub:string) {
   return `<button data-act="${what}" data-cycle="true" class="selector">
@@ -839,7 +871,7 @@ let opening=0
 // arrive on the loading screen. grid() pauses as soon as the race appears.
 let unfocusedWhileLoading=false
 const neutral:Drive={steer:0,throttle:0,brake:0,handbrake:false,clutch:0,boost:false,shiftUp:false,shiftDown:false,reset:false}
-const conditions=(light:typeof p.light)=>'<div class="conditions">'+skyControl(light)+
+const conditions=(light:typeof p.light,roam=false)=>'<div class="conditions">'+skyControl(light,roam)+
   adjust('season',tr('Season','Árstíð'),p.winter?tr('Winter','Vetur'):tr('Summer','Sumar'))+'</div>'
 
 function restoreCup(split=false,route:readonly Track[]=rounds) {
@@ -1176,10 +1208,10 @@ function chooseActivity(active='play-field') {
         '<h2>'+(activity==='roam'?'Brekka':'Flugvöllur')+'</h2>'}
       ${activity==='arena'?adjust('arena-layout',tr('Mode','Leikur'),arenaLayoutName(arenaChoice)):''}
       ${activity==='arena'&&arenaChoice==='town'?adjust('arena-items',tr('Items','Hlutir'),arenaPickups?tr('On','Á'):tr('Bumps only','Bara árekstrar')):''}
-      ${activity==='arena'&&arenaTwo()?`<p class="party-note">${icon(Users)}<span>${tr('2 players','2 leikmenn')}</span></p>`+adjust('arena-view',tr('View','Sýn'),arenaSplit?tr('Split screen','Skiptur skjár'):tr('One screen','Sami skjár')):''}
+      ${activity==='arena'&&arenaTwo()?`<p class="party-note">${icon(Users)}<span>${arenaSplit?tr('2 players','2 leikmenn'):oneScreenPlayers()}</span></p>`+adjust('arena-view',tr('View','Sýn'),arenaSplit?tr('Split screen','Skiptur skjár'):tr('One screen','Sami skjár')):''}
       ${courseView(activity==='circuit'?courseReel(target.id,p.light,p.winter):modeFilm(activity),activity==='arena'?arenaLayoutCopy(arenaChoice):activityCopy[activity],
         activity==='drift'?[[tr('Target','Markmið'),scoreText(driftVenues[venue].target)],[tr('Best','Met'),high?scoreText(high):'—']]:[])}
-      ${conditions(activity==='roam'?p.roamLight:p.light)}
+      ${conditions(activity==='roam'?p.roamLight:p.light,activity==='roam')}
       ${startActivityButton()}
       ${carTool('secondary')}
     </section><footer>${footer}</footer>`,active)
@@ -1211,9 +1243,12 @@ const driven=()=>[...eventsBook.completed,...completedRungs()]
 const fieldCues=new Set<import('./scene-sound').HeldCue>()
 let missionBeats:MissionBeats|undefined
 let excursion:Excursion|undefined
-// The second page's missions, each in a folder of its own (src/missions).
+// The missions, each in a folder of its own (src/missions).
 let mission:MissionCard|undefined
 const missionBook=new MissionBook()
+const album=new Album()
+// A photograph that cannot be drawn is no photograph: the card keeps its own picture.
+document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement&&e.target.className==='album-print')e.target.remove()},true)
 const journey=new ValleyJournal(atlasIds,undefined,id=>sagaCar.light(id))
 sagaCar.restore(trail().done)
 let seats=seatMemory.read(driver)
@@ -1249,17 +1284,91 @@ function trail() {
   const {completed}=readStory()
   return sagaPath(completed,journey.stamps(completed.length),neon.lit,driven())
 }
+// The shelf and the map are two sides of one screen. What has been played ends
+// on the side it was begun from, on the card or the pin of it.
+let storyView:'shelf'|'map'='shelf'
+let shelfAt:string|undefined
+let shelfStage:ShelfStage|undefined
+/** What they have just finished. Its photograph falls into place the next time the shelf is seen. */
+let landed:string|undefined
+/** The card he turned over from, and the pin he came to. */
+let turned:{card:string,pin?:string}|undefined
+const sideTitle=()=>storyView==='map'?tr('Valley map','Kort af Sandinum'):backTitle()
+const sideIcon=()=>storyView==='map'?MapIcon:LayoutGrid
+function shelfState():ShelfState {
+  const lights=readChristmas(), {completed,checkpoints}=readStoryJournal()
+  if(lights.completed)journey.finish('christmas',lights.best)
+  return {completed,checkpoints,stamps:journey.stamps(completed.length),halfway:halfway(),stop:christmasStop(),
+    book:missionBook,lit:neon.lit,path:trail(),album}
+}
+/** Every adventure in one place. at: the card they come from. door: one of the buttons of the top bar. */
+function shelf(at?:string,door?:string) {
+  leaveRace()
+  storyView='shelf'
+  const state=shelfState(), cards=shelfCards(state), {card,step,sign}=offered(cards,state.path)
+  const there=(act?:string)=>cards.some(c=>c.act===act)?act:undefined
+  const known=there(at), stepping=!!step&&!known&&!door
+  const current=known??card??there(shelfAt)??there(journey.card)??there(journey.last==='year'?'mission-'+missionBook.last:'atlas-'+journey.last)??'story-'+bookPage(state.completed,undefined,undefined,neon.lit)
+  shelfAt=current
+  const flipped=turning
+  render('shelf',cover+shelfPage({cards,current,stepping,step,sign,next:card,landed,doors:ladderEntry()+bioEntry(readSeen())}),door??(stepping?step.act:current))
+  landed=undefined
+  const stage=shelfStage=mountShelf(ui,menuMotion,!flipped)
+  cleanup=()=>{
+    shelfAt=stage.current
+    stage.dispose()
+    if(shelfStage===stage)shelfStage=undefined
+  }
+}
+/** The card of what is being played, or was. A drive, a lever and a duel have none. */
+const playedCard=()=>mission?'mission-'+mission.id:field instanceof ValleyDrive||field instanceof NeonScene||excursion||challenge?undefined:
+  journey.last==='year'?'story-'+storyIndex:'atlas-'+journey.last
+function sagaSide(card?:string) {
+  if(storyView==='map')valley(card?.startsWith('story-')?'year':atlasIds.find(id=>card==='atlas-'+id))
+  else shelf(card)
+}
+const inFocus=()=>ui.querySelector<SVGElement>('.sh-card[aria-current=true] .sh-face>svg,.sh-step[aria-current=true] .sh-switch>svg,.sa-pin[aria-current=true] .sa-seal>svg,.sa-lever[aria-current=true] svg')
+function nameDrawing() {
+  const picture=inFocus(), on=picture?.closest<HTMLElement>('button')?.dataset
+  if(picture&&on)picture.dataset.share='adv-'+(on.card??on.marker??on.act)
+}
+/** The page of the book where the story goes on. */
+function bookCard() {
+  const {completed,active}=readStoryJournal()
+  return 'story-'+bookPage(completed,active?.id,trail().next,neon.lit)
+}
+/** Who opens the book gets the page of today. Who drove to Brekka from the shelf gets the chapter he chose there. */
+function openBook() {
+  if(screen!=='story-atlas') {shelf(storyView==='shelf'?shelfAt:bookCard());return}
+  nameDrawing()
+  turning=true
+  shelf(bookCard())
+  nameDrawing()
+}
+function turnOver() {
+  nameDrawing()
+  turning=true
+  if(screen==='shelf') {
+    const step=ui.querySelector<HTMLElement>('.sh-step[aria-current=true]'), card=shelfStage?.current??''
+    valley(step?undefined:card.startsWith('story-')?'year':atlasIds.find(id=>card==='atlas-'+id))
+    turned={card:step?'':card,pin:(document.activeElement as HTMLElement|null)?.dataset.act}
+  } else {
+    const pin=leverChosen(ui)?ui.querySelector<HTMLElement>('.sa-lever')?.dataset.act:'atlas-'+selectedAtlasId(ui)
+    shelf(turned&&turned.pin===pin?turned.card:pin==='atlas-year'?bookCard():pin)
+  }
+  nameDrawing()
+}
 // The map opens on the trail's next step, so one press always goes on.
 function valley(active?:AtlasId,fresh?:NeonPlace) {
   leaveRace()
-  const count=readStory().completed.length
-  const lights=readChristmas()
-  if(lights.completed)journey.finish("christmas",lights.best)
-  const path=trail(),{next,lever}=path
+  storyView='map'
+  turned=undefined
+  const state=shelfState(), cards=shelfCards(state), count=state.completed.length
+  const {path}=state,{next,lever}=path
   const pin=active??(next&&isMission(next)?missionPin(next):journey.last)
   const event=next&&!isMission(next)
   const pulls=!active&&(!!lever||!!event)
-  render('story-atlas',storyAtlas(pulls?'lever':pin,journey.stamps(count),count,path,fresh),pulls?(event?'saga-next':'lever-'+lever):'atlas-'+pin)
+  render('story-atlas',storyAtlas(pulls?'lever':pin,state.stamps,count,path,fresh,tallyOf(cards),cards),pulls?(event?'saga-next':'lever-'+lever):'atlas-'+pin)
   const detach=mountStoryAtlas(ui,true)
   const guide=()=>{
     const marker=(document.activeElement as HTMLElement|null)?.dataset.marker
@@ -1275,14 +1384,14 @@ function valley(active?:AtlasId,fresh?:NeonPlace) {
 }
 function special(id:AtlasId,resume=true) {
   journey.visit(id)
-  if(id==='year') chapters()
+  if(id==='year') openBook()
   else beforeStep(id,sagaOpening=>runActivity(id,resume,{sagaOpening}),resume)
 }
 const pullLever=(place:NeonPlace)=>runActivity('year',false,{lever:place})
 // On along the trail, from a finish card or the map.
 function continueSaga() {
   const {next}=trail()
-  if(!next){valley();return}
+  if(!next){sagaSide();return}
   if(!isMission(next)) {beforeStep(next,sagaOpening=>startEvent(next,sagaOpening));return}
   const page=storyIndexOf(next)
   if(page>=0)runChapter(page)
@@ -1300,15 +1409,12 @@ function offerOnward() {
 function spokenLineEnded() {
   if(screen==='field' && familyField)lineEnded(familyField)
 }
-function missions(active?:string) {
-  leaveRace()
-  const selected=missionCards.find(c=>c.id===missionBook.last)??missionCards[0]
-  render('missions',cover+head(missionsTitle())+missionPage(missionBook)+`<footer>${footer}</footer>`,active??(selected?'mission-'+selected.id:''))
-}
 function runMission(id:string,resume=true) {
   const card=missionById(id)
+  // It stands on the shelf alone, wherever it was begun.
+  storyView='shelf'
   if(card)runActivity('year',resume,{mission:card})
-  else missions()
+  else shelf()
 }
 function retryEpisode() {
   if(mission) {runMission(mission.id,false);return}
@@ -1319,19 +1425,10 @@ function retryEpisode() {
   else special(journey.last,false)
 }
 function storyMenu() {
-  if(mission) {missions('mission-'+mission.id);return}
-  if(field instanceof ValleyDrive) valley(journey.last)
-  else if(field instanceof NeonScene || excursion) valley()
-  else if(journey.last==='year' || screen==='garage')chapters(storyIndex)
-  else valley()
-}
-function chapters(index?:number) {
-  leaveRace()
-  const {completed,active,checkpoints}=readStoryJournal()
-  const step=trail().next,page=step?storyIndexOf(step):-1
-  const next=!active&&page>=0?page:storyBook.findIndex(c=>active?active.id===c.id:!completed.includes(c.id))
-  storyIndex=index??Math.max(0,next)
-  render('story',cover+head(storyTitle())+storyPicker(storyIndex,completed,checkpoints,true,missionsEntry()+ladderEntry()+bioEntry(readSeen()))+`<footer>${footer}</footer>`,'story-'+storyIndex)
+  if(screen==='garage')shelf(shelfAt,'garage')
+  else if(field instanceof ValleyDrive&&(storyView==='map'||journey.last!=='year'))sagaSide('atlas-'+journey.last)
+  else if(field instanceof ValleyDrive)shelf(shelfAt)
+  else sagaSide(playedCard())
 }
 // The board and the chapter trail share this launcher. Keep the chosen car,
 // the family's Cup and the ordinary time-trial records out of story duels.
@@ -1371,14 +1468,14 @@ function awardRival(run:RivalRun,won:boolean) {
   audio.ui('success')
   const after=()=>{
     if(!trailDuels.has(run)) {showLadder(n,n);return}
-    valley()
+    sagaSide()
     new SagaBeats().fire({mission:ladder[n].step,moment:'outro',step:0,say})
     announceReady()
   }
   if(!rival) {after();return}
   runActivity('year',true,{run,film:{reel:rivalReel(rival,true),after}})
 }
-// Bíó: the films this family has seen, from the chapter list.
+// Bíó: the films this family has seen, from the shelf.
 function filmHouse(active='') {
   leaveRace()
   const seen=readSeen()
@@ -1389,7 +1486,9 @@ type Showing={reel:Reel,after():void,story?:boolean}
 type Excursion={id:SagaEvent|'prologue'|'follow',drive:SagaDrive,after():void}
 // For a check that is about the drive: its chapters open without their films.
 const withFilms=motionQuery.get('films')!=='0'
-const say=(cue:string,radio?:boolean,wait?:number)=>{if(storyVoiceClips[cue])audio.sagaCue(cue,radio,wait)}
+const say=(cue:string,radio?:boolean,wait?:number)=>{
+  if(storyVoiceClips[cue])audio.sagaCue(cue,radio,wait,plateWords[cue]?()=>sagaPlate.open(cue,radio):undefined)
+}
 const chapterId=(n:number)=>'s'+String(n+1).padStart(2,'0')
 function showSaga(id:string,after:(played?:string)=>void) {
   const reel=withFilms&&reels.find(r=>r.id===id&&r.at==='standalone')
@@ -1437,10 +1536,10 @@ function startEvent(id:SagaEvent,sagaOpening?:string) {
     const n=rungs.find(r=>ladder[r].step===id)
     if(n) {launchRival(n,true);return}
   }
-  if(!drive||drive==='duel') {valley();return}
+  if(!drive||drive==='duel') {sagaSide();return}
   playDrive({id,drive,after(){
     eventsBook.finish(id)
-    const done=()=>{valley();announceReady()}
+    const done=()=>{sagaSide();announceReady()}
     if(id==='trap-a')showSaga('s07-plan-a',done)
     else if(id==='trap-b')showSaga('s07-hver-ertu',()=>{
       const cellar=()=>showSaga('s07-kjallarinn',()=>pullLever('alfadalur'))
@@ -1483,7 +1582,7 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
   challenge=run
   excursion=ride
   mission=card
-  const visit=card?{car:card.car,light:card.light,winter:card.winter,title:card.title()}:ride?{car:ride.drive.car,title:ride.drive.title(),...worldLight({light:ride.drive.light,winter:!!ride.drive.winter})}:lever?{...leverWorld(lever),title:neonSite(lever)}:travelling?{car:'cx30',winter:false,light:'day',title:tr('Drive through the valley','Ekið um Sandinn')} as const:
+  const visit=card?{car:card.car,light:card.light,winter:card.winter,title:card.title()}:ride?{car:ride.drive.car,title:ride.drive.title(),...worldLight({light:ride.drive.light,winter:!!ride.drive.winter})}:lever?{...leverWorld(lever),title:neonSite(lever)}:travelling?{...adventure(episode!,storyIndex),car:'cx30',title:tr('Drive through the valley','Ekið um Sandinn')}:
     film?{car:film.reel.films[0].scene.handoff.vehicle,title:reelTitle(film.reel),...reelWorld(film.reel)}:
     run?{car:run.car.id,winter:false,light:'sunset' as const,title:fjaran.name}:
     episode?adventure(episode,storyIndex):undefined
@@ -1542,10 +1641,15 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
         sagaHorn=episode==='roadworks'?'tractor':hornVoice(vehicle.id,!!flying)
       }
       roadReset=false
-      const world=stage.field(t,light,!episode&&(activity==='arena'||activity==='circuit'),winter)
+      // The lamp under the helicopter is a real one: its light falls on the land.
+      if(flying==='heli')lampField.wanted=true
+      const brought=brings(episode,travelling)
+      // All of a round share one lens, and each car lights its own way.
+      lampField.everybody=!episode&&activity==='arena'
+      const world=stage.field(t,light,!episode&&(activity==='arena'||activity==='circuit'),winter,brought)
       const motor=flying || (!episode && activity==='circuit') ? undefined : fieldMotor(audio,t,vehicle,p.tunes[vehicle.id],winter)
-      const ctx:FieldContext={
-        root:world,hud:telemetry,track:t,light,winter,sagaHandoff,sagaOpening:selected.opening?.scene.id??sagaOpening,car:vehicle,lan:link,motion:p.motion,portrait:driver.id,
+      const ctx:FieldContext&{brings:string|undefined}={
+        root:world,hud:telemetry,track:t,light,winter,brings:brought,sagaHandoff,sagaOpening:selected.opening?.scene.id??sagaOpening,car:vehicle,lan:link,motion:p.motion,portrait:driver.id,
         tune:c=>run?makeTune(c):p.tunes[c.id],ground:drivingSurface(t),
         driverHero:()=>crew?.driver??seats.first,
         heroPedals:()=>crew?.heroPedals??{aron:0,joi:0},
@@ -1585,6 +1689,7 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
         kitchen:()=>audio.kitchenKit(),
         stand:things=>stage!.stand(things),
         tread:(things,dt)=>stage!.tread(things,dt),
+        press:(...foot)=>stage!.press(...foot),
         pedals:()=>crew?.pedals,seats:()=>crew?.hands,mist:()=>stage!.mist(t,light,winter),bare:earth=>stage!.bare(earth),neonCue:(cue,place)=>audio.neonCue(cue,place),
         end:(summary,score,seats)=>{
           if(token!==opening)return
@@ -1595,8 +1700,8 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
       }
       if(episode && !film && !lever && !run && (!ride || ride.id!=='prologue')) {
         const mine=token
-        kit=ctx.kit=new MissionKit(ctx,kitHouse({card,id:episode,page:episode==='year'&&!travelling&&!ride?storyBook[storyIndex].id:undefined,travelling,ride:!!ride,winter,
-          title:visit?.title??'',pair:seats.players===2,filmed:!!selected.opening||!!sagaHandoff||!!sagaOpening,stage,audio,
+        kit=ctx.kit=new MissionKit(ctx,kitHouse({card,id:episode,page,travelling,ride:!!ride,winter,
+          title:visit?.title??'',errand:ride?.drive.errand(),pair:seats.players===2,filmed:!!selected.opening||!!sagaHandoff||!!sagaOpening,stage,audio,album,
           won:score=>{if(token===mine)saveWin(score)},
           finished:(summary,score)=>{if(token===mine)finishField(summary,score)}}))
         ctx.draw=kit.draw
@@ -1610,7 +1715,7 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
         if(card&&job) {
           missionBook.visit(card.id)
           circuitChanges(ctx,stage,audio,()=>opening===token&&mission===card)
-          const begun=job.begin(ctx,resume,confirm), part=resume?missionBook.part(card.id):0
+          const begun=job.begin(ctx,resume,confirm), part=resume?missionBook.part(card.id,begun.parts):0
           if(part)begun.skipTo?.(part)
           else missionBook.reach(card.id,0)
           familyField=begun
@@ -1638,17 +1743,21 @@ function runActivity(episode?:AtlasId,resume=true,options:ActivityOptions={}) {
           const end=(_text:string,score=0)=>queueMicrotask(()=>{
             if(token===opening && challenge===run)awardRival(run,score>=fjaran.target)
           })
-          familyField=Object.assign(new Drift({...ctx,end},shellHud),{phase:'drive',advance(){}})
+          familyField=Object.assign(new Drift({...ctx,end},shellHud),{phase:'drive',advance(){},errand:tr('Drift through the gates','Driftið í gegnum hliðin')})
         } else {
           familyField=beginAdventure(episode,storyIndex,ctx,resume,confirm,selected)
           previousSite=episode
         }
         field=familyField
+        const stood=film?undefined:playedCard()
+        // From Home too: the shelf opens on it the next time, without a new start.
+        if(stood){journey.played(stood);shelfAt=stood}
         kit?.begins(chapterPhase(familyField))
       } else {
         const two=activity==='arena' && arenaTwo()
-        if(two) arenaPair=new SplitControls(input)
-        field=activity==='arena'?new Arena(ctx,arenaLayout(arenaChoice,!!link),{pickups:arenaPickups,seats:two?2:1,
+        const sofa=two && !arenaSplit ? new SeatsMany(input) : undefined
+        if(two) arenaPair=sofa ?? new SplitControls(input)
+        field=activity==='arena'?new Arena(ctx,arenaLayout(arenaChoice,!!link),{pickups:arenaPickups,seats:two?2:1,sofa,
           view:arenaSplit?'split':'shared',layout:stage.fieldLayout(p.split),seatHint:(seat,action)=>arenaPair?.binding(seat,action) ?? '—',
           drawPair:(top,bottom,dt,driver,frame)=>stage!.drawFieldPair(top,bottom,dt,driver,frame)}):activity==='roam'?new FreeRoam(ctx):
           activity==='circuit'?new NetworkCircuit(ctx,raceHint):new Drift(ctx)
@@ -1713,10 +1822,19 @@ function pauseField() {
     ${crew?.coop&&!(field instanceof NeonScene)?control('story-swap',tr('Swap roles','Skipta um hlutverk'),Users):''}
     ${excursion?.id==='prologue'?control('story-skip-lap',tr('Skip the lap','Sleppa hringnum'),SkipForward):''}
     ${familyField&&(mission?(familyField as MissionField).recovers:recoversToRoad(familyField))?control('story-road',tr('Back on the road','Aftur á veginn'),Route):''}
+    ${kit?.party?.skippable?control('party-skip',tr('Skip to the end','Sleppa þessu'),SkipForward):''}
     ${replay?storyPageReplay(story?.game,replay):retry}
-    ${challenge?control('ladder',boardTitle(),Flag):familyField?control('story-menu',mission?missionsTitle():field instanceof Story||field instanceof SceneField?tr('Chapters','Kaflar'):tr('Valley map','Kort af Sandinum'),BookOpen):control('field-exit',link?tr('Leave room','Fara úr herbergi'):tr('Event menu','Velja leik'),ArrowLeft)}
+    ${challenge?control('ladder',boardTitle(),Flag):familyField?control('story-menu',sideTitle(),sideIcon()):control('field-exit',link?tr('Leave room','Fara úr herbergi'):tr('Event menu','Velja leik'),ArrowLeft)}
     ${replay?retry:''}
-    ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav>${arenaPair?'<div class="split-guide"><div></div><div></div></div>':''}</section>`,'field-resume')
+    ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav>${arenaPair?'<div class="split-guide">'+'<div></div>'.repeat(arenaPair.devices.length)+'</div>':''}</section>`,'field-resume')
+  // What there is to do, in words for whoever reads: on the glass it is pictures and a voice.
+  const errand=familyField&&!story?.game?pauseErrand(familyField,kit?.house):''
+  if(errand) {
+    const words=document.createElement('p')
+    words.className='field-errand'
+    words.textContent=errand
+    ui.querySelector('.overlay h2')?.after(words)
+  }
   if(story?.game)pausedPage(ui,telemetry,story.game)
   if(arenaPair) seatGuide(arenaPair,seatColours)
 }
@@ -1737,15 +1855,16 @@ function saveWin(score?:number) {
 }
 function finishField(summary:string,score?:number,seats?:readonly FieldSeatResult[]) {
   if(screen!=='field' && screen!=='field-pause') return
+  landed=familyField?playedCard():undefined
   if(kit?.winning) {
-    // The world goes on dancing behind it.
+    // The world lives on behind it.
     audio.storyHost(undefined)
-    // A mission with no other beside it on its shelf leads back to the trail of the story.
+    // A mission with no other beside it leads back to the trail of the story.
     const path=trail(), next=onward(path)
-    render('field-finish',winCard({mission,title:mission?.title()??(field instanceof Story?storyBook[storyIndex].title:adventure(journey.last,storyIndex).title),
-      book:missionBook,next:next&&{act:next.act,step:path.next,lever:path.lever}}),'')
-    announceReady()
-    focus(ui.querySelector<HTMLElement>('.win-next')?.dataset.act??'story-menu')
+    render('field-finish',winCard({mission,toMap:storyView==='map',title:winTitle(mission,summary,familyField?.heading,field instanceof Story?storyBook[storyIndex].title:adventure(journey.last,storyIndex).title),
+      book:missionBook,again:kit.party?.throws,next:next&&{act:next.act,step:path.next,lever:path.lever}}),'')
+    if(!mission?.quiet)announceReady()
+    focus(mission?.quiet?'home':kit.party?.thrownAgain?'party-again':ui.querySelector<HTMLElement>('.win-next')?.dataset.act??'story-menu')
     if(field instanceof Story)awardStory(readStory().completed.length)
     return
   }
@@ -1767,7 +1886,7 @@ function finishField(summary:string,score?:number,seats?:readonly FieldSeatResul
     missionBook.finish(mission.id,score)
     render('field-finish',`<section class="overlay family-reward"><div class="family-cup">${missionPicture(mission)}${icon(Trophy)}</div>
       <h2>${mission.title()}</h2><p class="field-summary"></p><nav class="menu">
-      ${control('story-menu',missionsTitle(),MapIcon)}
+      ${control('story-menu',sideTitle(),sideIcon())}
       ${control('story-retry',tr('Play again','Spila aftur'),RotateCcw)}
       ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav></section>`,'story-menu')
     ui.querySelector('.field-summary')!.textContent=summary
@@ -1775,7 +1894,8 @@ function finishField(summary:string,score?:number,seats?:readonly FieldSeatResul
     return
   }
   if(field instanceof Story) {
-    render('field-finish',storyResult(storyIndex),storyIndex+1<storyBook.length?'story-next':'story-menu')
+    const page=storyBook[storyIndex+1],next=!!page&&pageOpen(page.id,readStory().completed,neon.lit)
+    render('field-finish',storyResult(storyIndex,next,sideTitle()),next?'story-next':'story-menu')
     offerOnward()
     awardStory(readStory().completed.length)
     return
@@ -1784,14 +1904,14 @@ function finishField(summary:string,score?:number,seats?:readonly FieldSeatResul
     audio.storyHost(undefined)
     journey.finish(journey.last,score)
     if(field instanceof Christmas) {
-      render('field-finish',christmasResult(field.drive.score,p.motion),'story-menu')
+      render('field-finish',christmasResult(field.drive.score,p.motion,sideTitle()),'story-menu')
     } else if(field instanceof Roadworks) {
-      render('field-finish',roadworksResult(),'story-menu')
+      render('field-finish',roadworksResult(sideTitle()),'story-menu')
     } else {
       render('field-finish',`<section class="overlay family-reward"><div class="family-cup">${atlasPicture(journey.last)}${icon(Trophy)}</div>
-        <h2>${adventure(journey.last,storyIndex).title}</h2>
+        <h2>${winTitle(undefined,summary,familyField.heading,adventure(journey.last,storyIndex).title)}</h2>
         <p class="field-summary"></p><nav class="menu">
-        ${control('story-menu',tr('Valley map','Kort af Sandinum'),MapIcon)}
+        ${control('story-menu',sideTitle(),sideIcon())}
         ${control('story-retry',tr('Play again','Spila aftur'),RotateCcw)}
         ${control('home',tr('Main menu','Aðalvalmynd'),Home)}</nav></section>`,'story-menu')
       ui.querySelector('.field-summary')!.textContent=summary
@@ -1808,6 +1928,7 @@ function finishField(summary:string,score?:number,seats?:readonly FieldSeatResul
       control('field-exit',tr('Event menu','Velja leik'),ArrowLeft)+control('home',tr('Main menu','Aðalvalmynd'),Home)),'play-field')
     ui.querySelector('.field-summary')!.textContent=summary
     if(seats) seatResults(ui.querySelector('.arena-results')!,seats)
+    ui.querySelector('.play-results')!.classList.toggle('arena-board',activity==='arena')
     award()
     return
   }
@@ -1991,7 +2112,7 @@ function garage(active='car',previewBoost=false,launched=false) {
         <h2 id="garage-parts-heading">${icon(Wrench)}${tuneLabel()}</h2>
         ${bodyRail(car,t)}${partRail(car,t)}
       </section>
-      ${fromGarage==='story'?control('story-menu',tr('Back to story','Aftur í söguna'),ArrowLeft,'primary'):
+      ${fromGarage==='shelf'?control('story-menu',tr('Back to story','Aftur í söguna'),ArrowLeft,'primary'):
         fromGarage==='cup'?(twoIn('cup')?partyNote():'')+startCupButton(restoreCup(twoIn('cup')),twoIn('cup'),true):
         fromGarage==='activity'?startActivityButton():
         (fromGarage==='map'&&twoIn('map')?partyNote():'')+control('race',passMode?tr('Start player 1','Fyrri keppandi'):isDescent(track)?tr('Start descent','Hefja tímatöku'):tr('Race ','Keppa · ')+track.name,fromGarage==='map'&&twoIn('map')?Users:Flag,'primary')}
@@ -2038,9 +2159,9 @@ function settings(active='controls') {
     ${row('controls',control('controls',tr('Controls & calibration','Stýringar og kvörðun'),Gamepad2,'secondary'))}
     ${row('level',race instanceof Training?'<div class="locked">'+trainingTrack.name+' <b>Ástún</b></div>':race?.turn?'<div class="locked">'+tr('Pass &amp; play','Skiptast á')+' <b>'+tr('Player ','Keppandi ')+race.turn+'</b></div>':race && isDescent(track)?'<div class="locked">'+tr('Time trial','Tímataka')+' <b>'+clock(descentTarget(race.difficulty))+'</b></div>':race?'<div class="locked">'+tr('Opponents','Mótherjar')+' <b>'+(cup?cupLevel(cup):levelName(race.difficulty)).toUpperCase()+' · '+tr('In race','Í keppni')+'</b></div>':adjust('level',tr('Opponents','Mótherjar'),levelName(p.level)))}
     ${row('assist',assistControl())}
-    ${localRace?row('camera',`<div class="locked">${tr('Split screen','Skiptur skjár')} <b>${tr('Automatic','Sjálfskipt')+' · '+cameras[p.camera]}</b></div>`):
-      row('gearbox',adjust('gearbox',tr('Transmission','Gírskipting'),p.manual?tr('Manual','Beinskipt'):tr('Automatic','Sjálfskipt')))+
-      row('camera',adjust('camera',tr('Camera','Myndavél'), cameras[p.camera]))}
+    ${localRace?row('gearbox',`<div class="locked">${tr('Transmission','Gírskipting')} <b>${tr('Automatic','Sjálfskipt')}</b></div>`):
+      row('gearbox',adjust('gearbox',tr('Transmission','Gírskipting'),p.manual?tr('Manual','Beinskipt'):tr('Automatic','Sjálfskipt')))}
+    ${row('camera',adjust('camera',tr('Camera','Myndavél'),cameras[cameraChoice()]))}
     ${/* t3/split-layout (shared hunk for the settings lanes): the two players' split
       screen, adjustable in a split race's pause menu too (.studio/t3/split/design.md section 6). */
       row('split-layout',adjust('split-layout',tr('Split screen','Skiptur skjár'),splitName(p.split)))}
@@ -2057,7 +2178,7 @@ function settings(active='controls') {
     </section>
     <footer>${footer}</footer>`, active)
   // The changed row says which cue to play and how strongly the car answers.
-  const answer=illustrateSettings(ui,p,changed,valueDelta<0?-1:1)
+  const answer=illustrateSettings(ui,{...p,camera:cameraChoice()},changed,valueDelta<0?-1:1)
   if(before && changed) {
     tweenValue(ui,before,changed,valueDelta)
     moveSlab(ui,document.activeElement,0)
@@ -2224,7 +2345,7 @@ async function grid(restart:boolean,turn:0|1|2=0,kept?:KeptRace) {
         stage.reference=reference
         stage.restart(race)
       } else {
-        await stage.start(race,run?.tune??current(),reference,sky,true,run?.sky.winter,run?.rung===4?125:undefined)
+        await stage.start(race,run?.tune??current(),reference,sky,true,run?.sky.winter,run?.fog)
         if(token!==opening) return
       }
       const hint:DriveHint=action=>crew?.coop && action!=='aimingBack' && action!=='itemBack'
@@ -2317,12 +2438,12 @@ function pause(active='resume') {
 }
 // Each seat's device and keys, on the pause screen of a two-player mode.
 // colours: each seat's own (the arena's lime seat two); the stylesheet's otherwise.
-function seatGuide(controls:SplitControls,colours?:readonly string[]) {
+function seatGuide(controls:{readonly devices:readonly string[],hint(player:number):string},colours?:readonly string[]) {
   ui.querySelectorAll('.split-guide div').forEach((row,i)=>{
     const label=document.createElement('b')
     if(colours?.[i]) label.style.color=colours[i]
     label.textContent='P'+(i+1)+' · '+controls.devices[i]
-    row.append(label,controls.hint(i===0?0:1))
+    row.append(label,controls.hint(i))
   })
 }
 // The same moment in another light. It is built anew behind the closed shutter.
@@ -2330,7 +2451,7 @@ async function relight(r:Race,second:Race|undefined,light:SkyLight) {
   const run=challenge
   if(!stage) return
   if(second && pair) await stage.startSplit(r,second,current(),p.tunes[pair.car.id],pair.card.plate,light,true)
-  else await stage.start(r,run?.tune??current(),stage.reference,light,true,run?.sky.winter,run?.rung===4?125:undefined)
+  else await stage.start(r,run?.tune??current(),stage.reference,light,true,run?.sky.winter,run?.fog)
 }
 function photographer(r:Race,second:Race|undefined,mount:HTMLElement,moment:Partial<Omit<PhotoHost,'keys'>>&{relit?():void}={}) {
   // The names follow whatever is in hand, also when a pad is unplugged on the way.
@@ -2548,17 +2669,12 @@ function goBack() {
   flowDir='back'
   switch(screen) {
     case 'driver':closeDriver(false);break
-    case 'players':if(party?.mode==='arena'||party?.mode==='map')events(party.mode);else home(party?.mode??'cup');break
+    case 'players':if(party?.mode==='arena'||party?.mode==='map')events(party.mode);else home(party?.mode);break
     case 'story-setup':backTo('story');break
-    case 'story-atlas':setupStory();break
-    case 'story':valley('year');break
-    // The three doors at the foot of the chapters: back at the one that was opened.
-    case 'ladder':case 'films':case 'missions': {
-      const door=screen
-      chapters(storyIndex)
-      focus(door)
-      break
-    }
+    case 'shelf':setupStory();break
+    case 'story-atlas':turnOver();break
+    // The doors of the top bar: back at the one that was opened.
+    case 'ladder':case 'films':shelf(shelfAt,screen);break
     case 'split':
       if(pair?.source==='cup')cupMenu('cup-start')
       else if(pair?.source==='map')trackMap('split-quick')
@@ -2592,7 +2708,7 @@ function goBack() {
     case 'map':if(passMode)events('pass');else if(mapFrom==='home')home('track');else backTo('map');break
     case 'trial':events('trial');break
     case 'garage':
-      if(fromGarage==='story') chapters(storyIndex)
+      if(fromGarage==='shelf') shelf(shelfAt,'garage')
       else if(fromGarage==='cup') cupMenu('garage')
       else if(fromGarage==='activity') chooseActivity('garage')
       else if(fromGarage==='trial') timeTrial('garage')
@@ -2641,7 +2757,7 @@ function act(name:string,d=1) {
     if(name==='story-continue') {
       seatMemory.confirm(seats)
       swapped=false
-      valley()
+      shelf()
     } else {
       const before=seats.first
       if(changeStorySeats(seats,name,d))setupStory(name)
@@ -2651,10 +2767,19 @@ function act(name:string,d=1) {
   }
   const lever=placeOf(name)
   if(lever || name==='saga-next') {
-    if(screen!=='story-atlas' && screen!=='field-finish')return
+    if(screen!=='shelf' && screen!=='story-atlas' && screen!=='field-finish')return
     audio.ui('confirm')
     if(!lever)continueSaga()
     else if(trail().lever===lever)pullLever(lever)
+    return
+  }
+  if(name==='story-flip') {
+    if(screen==='shelf'||screen==='story-atlas') {audio.ui('confirm');turnOver()}
+    return
+  }
+  if(screen==='shelf' && name==='atlas-drive') {
+    const to=ui.querySelector<HTMLElement>('.sh-card[aria-current=true]')?.dataset.drive, id=atlasIds.find(id=>id===to)
+    if(id){audio.ui('confirm');driveTo(id)}
     return
   }
   if(screen==='story-atlas') {
@@ -2664,12 +2789,17 @@ function act(name:string,d=1) {
     if(id){audio.ui('confirm');special(id)}
     return
   }
-  if((screen==='missions'||screen==='field-finish'&&mission) && name.startsWith('mission-')) {
+  if(screen==='shelf' && name.startsWith('atlas-')) {
+    const id=atlasIds.find(id=>name==='atlas-'+id)
+    if(id){audio.ui('confirm');special(id)}
+    return
+  }
+  if((screen==='shelf'||screen==='home'||screen==='field-finish'&&mission) && name.startsWith('mission-')) {
     audio.ui('confirm')
     runMission(name.slice(8))
     return
   }
-  if(screen==='story' && /^story-[0-9]+$/.test(name)) {
+  if(screen==='shelf' && /^story-[0-9]+$/.test(name)) {
     audio.ui('confirm')
     runChapter(Number(name.slice(6)))
     return
@@ -2742,12 +2872,23 @@ function act(name:string,d=1) {
     case 'story':enterStory();return
     case 'ladder':audio.ui('confirm');showLadder(challenge?.rung);return
     case 'films':audio.ui('confirm');filmHouse();return
-    case 'missions':audio.ui('confirm');missions();return
     case 'story-skip-lap':
       if(screen==='field-pause' && excursion?.id==='prologue') {
         act('field-resume')
         familyField?.advance()
       }
+      return
+    case 'party-again':
+      // Up with them once more, as often as anybody likes. The save has been written long ago.
+      if(screen==='field-finish' && kit?.party?.again()) {
+        audio.ui('confirm')
+        render('field',fieldControls())
+        audio.mode('race')
+      }
+      return
+    case 'party-skip':
+      act('field-resume')
+      kit?.party?.skip()
       return
     case 'film-skip':
       act('field-resume')
@@ -2761,7 +2902,6 @@ function act(name:string,d=1) {
     case 'story-confirm-chapter':
       if(screen==='field-pause' && field instanceof Story && field.story.replayId)retryEpisode()
       return
-    case 'christmas':special('christmas');return
     case 'christmas-again':special('christmas',false);return
     case 'story-swap':
       if(crew?.coop) {
@@ -2853,11 +2993,12 @@ function act(name:string,d=1) {
         if(!field.story.replayPage())return
       }
       crew?.resume()
+      familyField?.resumed?.()
       if(arenaPair) {
-        const before=arenaPair.devices
+        const before:readonly string[]=arenaPair.devices
         arenaPair.resume()
-        const after=arenaPair.devices
-        if(before[0]!==after[0]||before[1]!==after[1])notify('P1 · '+after[0]+'    /    P2 · '+after[1])
+        const after:readonly string[]=arenaPair.devices
+        if(after.some((device,i)=>device!==before[i]))notify(after.map((device,i)=>'P'+(i+1)+' · '+device).join('    /    '))
       }
       render('field',fieldControls())
       telemetry.hidden=false
@@ -2898,7 +3039,7 @@ function act(name:string,d=1) {
     case 'goal':p.trialLevel=cycle(['rookie','club','pro'] as const,p.trialLevel,d);break
     case 'shadow':showGhost=!showGhost;break
     case 'gearbox': p.manual=!p.manual;if(race){race.setManual(p.manual);tape=undefined};break
-    case 'camera': p.camera=(p.camera+d+cameras.length)%cameras.length;break
+    case 'camera': turnCamera(p,!!localRace,d);break
     case 'split-layout':
       // t3/split-layout: a change mid-race reaches the renderer and the HUD at once.
       p.split=cycle(splitChoices,p.split,d)
@@ -2974,6 +3115,9 @@ function act(name:string,d=1) {
 function nav(a:Nav) {
   // The race being built keeps its place: a key there must not drop it.
   if(screen==='loading')return
+  if(a==='flip') {act('story-flip');return}
+  if(screen==='shelf' && a==='camera'){act('atlas-drive');return}
+  if(screen==='shelf' && (a==='up'||a==='down'||a==='left'||a==='right')) {if(shelfStage?.nav(a))audio.ui('move');return}
   if(screen==='training-controls' && (a==='confirm'||a==='back') && input.pedalNavigation(a))return
   if(screen==='story-atlas' && a==='camera'){act('atlas-drive');return}
   if(screen==='story-atlas' && navigateStoryAtlas(ui,a)) {audio.ui('move');return}
@@ -2992,13 +3136,12 @@ function nav(a:Nav) {
   }
   if(screen==='race') {
     if(a==='pause')pause()
-    if(localRace)return
-    if(a==='restart')act('restart')
+    if(a==='restart'&&!localRace)act('restart')
     if(a==='camera') {
-      p.camera=(p.camera+1)%cameras.length
+      turnCamera(p,!!localRace)
       if(race instanceof Training) race.cameraChanged()
       save()
-      if(!(race instanceof Training)) notify(cameras[p.camera])
+      if(!(race instanceof Training)) notify(cameras[cameraChoice()])
     }
     return
   }
@@ -3041,11 +3184,6 @@ function nav(a:Nav) {
       audio.ui('move')
       return
     }
-  }
-  if(screen==='missions' && a!=='confirm') {
-    const from=el?.dataset.act??'', to=rowMove(missionCards.map(c=>'mission-'+c.id),from,a)
-    if(to!==from) {focus(to);audio.ui('move')}
-    return
   }
   if(a==='confirm') {
     if(el?.classList.contains('selector')) {focus(ui.querySelector<HTMLElement>('.action.primary')?.dataset.act ?? 'race');audio.ui('move');return}
@@ -3118,6 +3256,7 @@ ui.addEventListener('click',e=>{
   const target = e.target as HTMLElement
   if(skipArrival() && !target.closest('.car-honk'))return
   if(screen==='garage' && pressPicture(target,act,focus))return
+  if(screen==='shelf' && pressShut(target,(name,value)=>audio.cue(name,value),menuMotion))return
   const button = target.closest<HTMLButtonElement>('button[data-act]')
   if(!button) return
   homePress=screen==='home'?button.dataset.home ?? '':''
@@ -3156,6 +3295,7 @@ function frame(now:number) {
   confirmed=false
   const dialogue=screen==='field' && familyField && (chapterPhase(familyField)!=='drive' || familyField.skippable)
   for(const a of input.actions(dialogue?undefined:screen==='race'||screen==='field')) {
+    if(a==='flip' && screen!=='shelf' && screen!=='story-atlas') continue
     if(show.rerunning) {show.steer(a);continue}
     if(waitingForRelease || show.busy) continue
     // A press during the arrival lands it. A direction then moves and the
@@ -3168,8 +3308,8 @@ function frame(now:number) {
     if(before!==screen||originalDialog!==departure||originalRoomPrompt!==leaveRoom) break
   }
   refreshHints()
-  audio.bumper=screen==='race' && p.camera===2
-  audio.inside=screen==='race' && p.camera===3
+  audio.bumper=screen==='race' && cameraChoice()===2
+  audio.inside=screen==='race' && cameraChoice()===3
   audio.sky(stage?.shower ?? 1,stage?.flash)
   if(screen==='garage' && garageReady) {
     const stick = input.devices.find(d=>d.standard && d.label===input.device)?.axes[2] ?? 0
@@ -3189,7 +3329,7 @@ function frame(now:number) {
       // The item edge is consumed on read. A racing excursion must read its
       // two seats exactly once, just as a duel does on the circuit.
       const racing=driving&&excursion?.drive.racing?crew:undefined
-      const merged=pairDrives?pairDrives[0]:screen==='field'?racing?.raceDrive()??input.drive():neutral
+      const merged=pairDrives?.[0]??(screen==='field'?racing?.raceDrive()??input.drive():neutral)
       const playing=field instanceof Story && !!field.story.game      // Kvitta answers the line that was showing, even when that press ends
       // the introduction and the drive starts in this same update.
       const answering=familyField?chapterPhase(familyField):undefined
@@ -3238,20 +3378,20 @@ function frame(now:number) {
       }
       if(familyField && telemetry.hasAttribute('data-transmitting')!==audio.transmitting)
         telemetry.toggleAttribute('data-transmitting',audio.transmitting)
-      seatHud?.update(driving && !(field instanceof NeonScene) && !mission,
-        field instanceof Story && crew?.coop&&field.story.baleCue||'none',
-        field instanceof Story?field.story.penHint:undefined)
+      seatHud?.update(driving && !(field instanceof NeonScene) && !mission)
     }
     catch(e){ fail(e) }
   }
-  // The celebration goes on dancing behind its card.
+  // The celebration lives on behind its card.
   if(field && kit?.winning && screen==='field-finish' && !document.hidden) {
     try {
       const own=kit.frame(Math.min(.1,dt),neutral)
       if(!kit.still)field.update(own,neutral)
     } catch(e) {fail(e)}
   }
-  audio.sagaFrame(dt)
+  // Such a line waits for the loading screen to go: nobody speaks into a mission before it is on the glass.
+  audio.sagaFrame(dt,!kit?.host.busy&&screen!=='loading')
+  sagaPlate.frame(dt,screen==='pause'||screen==='field-pause')
   // No voice and no card on the way to a visit or in Free Roam: engine, ground and wind (wave 4).
   valleyRadio.frame(dt,undefined,undefined,telemetry,screen!=='field')
   // The film over the course ends, and then the clock of the race begins.
@@ -3395,5 +3535,48 @@ window.sandur?.onRecovered?.(()=>notify(tr('The game restarted after a problem.'
 // that is still hidden stays silent and starts the song when it is shown.
 void audio.library.ready.then(()=>{
   startMenuMusic(audio,{protocol:location.protocol,muted,master:p.master,music:p.music,screen,hidden:document.hidden})
+})
+// scripts/check-missions.mjs opens all there is, one after the other, through
+// the same functions as the menus. Only a page that asked before it loaded has
+// these doors.
+let swept=false
+try {swept=sessionStorage.getItem('sandur.sweep')==='1'} catch { /* No session, no sweep. */ }
+if(swept)void import('./openings').then(({openings,partsOf,lastStop})=>{
+  const open=({kind,name,light,winter,car:wheels}:import('./openings').Opening,two:boolean,resume:boolean)=>{
+    seats.players=two?2:1
+    p.light=light??'day'
+    p.winter=!!winter
+    const play=(what:Activity)=>{activity=what;runActivity()}
+    const race=(t:Track|undefined)=>{
+      track=t??track
+      car=cars.find(c=>c.id===wheels)??car
+      if(two)beginPair('home')
+      start(0)
+    }
+    switch(kind) {
+      case 'mission':runMission(name,resume);break
+      case 'visit':special(name as AtlasId,resume);break
+      case 'page':runChapter(storyBook.findIndex(c=>c.id===name),resume);break
+      case 'valley':driveTo('fishing');break
+      case 'lever':pullLever(name as NeonPlace);break
+      case 'drive': {
+        const drive=name==='prologue'?prologue:name==='follow'?follow:sagaDrives[name as SagaEvent]
+        if(!drive||drive==='duel')throw new Error('No such drive: '+name)
+        playDrive({id:name as Excursion['id'],drive,after:()=>home()})
+        break
+      }
+      case 'rival':raceRival(new RivalRun(Number(name) as Rung));break
+      case 'drift':venue=driftVenues.findIndex(v=>v.track.id===name);play('drift');break
+      case 'arena':arenaChoice=name as ArenaLayout;arenaSplit=two;party={mode:'arena',players:two?2:1};play('arena');break
+      case 'race':race(tracks.find(t=>t.id===name));break
+      case 'trial':race(road624);break
+      case 'training':race(trainingTrack);break
+      case 'roam':play('roam');break
+    }
+  }
+  Object.assign(globalThis,{sandurDoors:{list:openings(missionCards),waiting,open,parts:()=>partsOf(field),lastStop,
+    // Out the way a player goes: Pause, then the main menu.
+    leave() {if(screen==='race')pause();else if(screen==='field')pauseField();home()},
+    get screen(){return screen},get stage(){return stage},get field(){return field}}})
 })
 requestAnimationFrame(frame)

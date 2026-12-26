@@ -30,7 +30,7 @@ for(const language of ['is','en']) await checkRenderer('aurora/practice',async({
   await page.evaluate(lang=>{
     localStorage.setItem('sandur.language',lang)
     localStorage.setItem('need-for-sandur.v1',JSON.stringify({
-      courseVersion:4,track:'hraun',level:'club',motion:lang==='is',assist:lang==='en',
+      courseVersion:5,track:'hraun',level:'club',motion:lang==='is',assist:lang==='en',
       light:lang==='is'?'sunset':'rain',winter:lang==='en',
       results:{hraun:{car:'volvo',place:1,wins:2,time:161.12}},
       assistedResults:{astun:{car:'cx30',place:2,wins:0,time:144.32}},
@@ -42,8 +42,11 @@ for(const language of ['is','en']) await checkRenderer('aurora/practice',async({
   assert.equal(await page.locator('html').getAttribute('lang'),language)
   await click('map')
   await click('light')
-  await key('Escape')
-  await screen('home')
+  // Back over the number of players and More modes.
+  for(const before of ['players','events','home']) {
+    await key('Escape')
+    await screen(before)
+  }
   const saved=await profile()
   assert.equal(saved.track,'hraun')
   assert.equal(saved.light,is?'day':'aurora')

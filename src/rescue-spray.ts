@@ -5,8 +5,8 @@ import { activeGraphics } from './graphics'
 
 // Everything loose that a rescue stirs up: the wave when she goes in, the ring
 // of spray under the rotor, water that pours out of her doors, dust where she
-// lands, the lamp's beam and the pool it makes. High throws the river's own
-// water (src/ford-splash.ts); the other tiers throw soft balls of it.
+// lands. High throws the river's own water (src/ford-splash.ts); the other
+// tiers throw soft balls of it.
 
 const tau=2*Math.PI, clamp=T.MathUtils.clamp
 interface Thrower {
@@ -98,18 +98,6 @@ const washFragment=`uniform float seconds,strength; uniform vec3 foam; varying v
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`
-const beamVertex=`varying float along; varying vec3 n,v; void main(){along=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-p.xyz;gl_Position=projectionMatrix*p;}`
-const beamFragment=`uniform float level; uniform vec3 tint; varying float along; varying vec3 n,v;
-  void main(){
-    float face=abs(dot(normalize(n),normalize(v)));
-    float o=pow(face,2.2)*(.10+.90*along*along)*level*smoothstep(1.5,6.,length(v));
-    gl_FragColor=vec4(tint*o,1.);
-    #include <colorspace_fragment>
-  }`
-const poolFragment=`uniform float level; uniform vec3 tint; varying vec2 at;
-  void main(){float r=length(at); if(r>1.)discard; float o=(1.-smoothstep(.55,1.,r))*(.72+.28*smoothstep(.2,.7,r))*level; gl_FragColor=vec4(tint*o,1.);
-  #include <colorspace_fragment>
-  }`
 
 export class RescueSpray {
   readonly root=new T.Group()
@@ -117,12 +105,7 @@ export class RescueSpray {
   readonly water:Thrower
   readonly dust:Thrower
   private readonly wash:T.Mesh<T.BufferGeometry,T.ShaderMaterial>
-  private readonly beam:T.Mesh<T.BufferGeometry,T.ShaderMaterial>
-  private readonly pool:T.Mesh<T.BufferGeometry,T.ShaderMaterial>
-  private readonly normal=new T.Vector3()
-  private readonly way=new T.Vector3()
   private readonly rich:boolean
-  private readonly glow:number
   private seed=7
   private owed=0
   private poured=0
@@ -146,16 +129,9 @@ export class RescueSpray {
     this.wash=new T.Mesh(new T.CircleGeometry(1,48).rotateX(-Math.PI/2),new T.ShaderMaterial({name:'Rescue wash',vertexShader:washVertex,fragmentShader:washFragment,transparent:true,depthWrite:false,
       uniforms:{seconds:clock,strength:{value:0},foam:{value:clear.clone().multiplyScalar(.72*shine)}}}))
     this.wash.name='Rescue | rings on the water'
-    const added={transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide} as const
-    // By day the lamp is a hint; at night it is the whole picture.
-    this.glow=light==='aurora'?1:light==='rain'?.6:light==='sunset'?.45:.22
-    const tint={value:new T.Color(1,.95,.82)}
-    this.beam=new T.Mesh(new T.CylinderGeometry(.028,1,1,40,1,true).translate(0,-.5,0),new T.ShaderMaterial({name:'Rescue beam',vertexShader:beamVertex,fragmentShader:beamFragment,...added,uniforms:{level:{value:0},tint}}))
-    this.beam.name='Rescue | beam of the lamp'
-    this.pool=new T.Mesh(new T.CircleGeometry(1,40).rotateX(-Math.PI/2),new T.ShaderMaterial({name:'Rescue pool of light',vertexShader:washVertex,fragmentShader:poolFragment,...added,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,uniforms:{level:{value:0},tint}}))
-    this.pool.name='Rescue | pool of light'
-    for(const m of [this.wash,this.beam,this.pool]) {m.frustumCulled=false;m.renderOrder=2;m.visible=false}
-    root.add(this.water.root,this.dust.root,this.wash,this.beam,this.pool)
+    this.wash.frustumCulled=this.wash.visible=false
+    this.wash.renderOrder=2
+    root.add(this.water.root,this.dust.root,this.wash)
   }
   private r() {return ((this.seed=Math.imul(this.seed,1664525)+1013904223|0)>>>0)/4294967296}
 
@@ -212,29 +188,6 @@ export class RescueSpray {
     }
     for(let i=0;i<90*n;i++) {const a=tau*this.r(), fast=(1+5*this.r())*power;this.dust.drop(x+Math.cos(a),y+.05,z+Math.sin(a)*1.5,Math.cos(a)*fast,1.4+3.4*this.r()*power,Math.sin(a)*fast,.005+.008*this.r()*this.r())}
   }
-  /** The lamp shines from one place at another. level 0 to 1. */
-  shine(from:T.Vector3,to:T.Vector3,level:number) {
-    const {beam,pool,way,normal,surface}=this, on=level*this.glow
-    beam.visible=pool.visible=on>.004
-    if(!beam.visible)return
-    const long=way.copy(to).sub(from).length(), wide=Math.min(5.5,1.2+long*.11)
-    beam.position.copy(from)
-    beam.quaternion.setFromUnitVectors(down,way.multiplyScalar(1/Math.max(.01,long)))
-    beam.scale.set(wide,long,wide)
-    beam.material.uniforms.level.value=on*.42
-    const y=surface(to.x,to.z)
-    // Water lies flat, a bank beside it does not count.
-    if(this.blow>0)normal.set(0,1,0)
-    else normal.set(surface(to.x-1,to.z)-surface(to.x+1,to.z),2,surface(to.x,to.z-1)-surface(to.x,to.z+1)).normalize()
-    pool.position.set(to.x,y+.07,to.z)
-    pool.quaternion.setFromUnitVectors(upward,normal)
-    pool.scale.setScalar(wide*1.15)
-    // From far away it is only a star in the hill.
-    const near=clamp(1.35-long/70,0,1)
-    pool.visible=near>0
-    beam.material.uniforms.level.value*=near
-    pool.material.uniforms.level.value=on*.55*near
-  }
   /** After everything has been thrown for this picture. */
   update(dt:number,warm=false) {
     this.clock.value+=dt
@@ -248,7 +201,6 @@ export class RescueSpray {
   reset() {
     this.water.reset();this.dust.reset()
     this.wash.material.uniforms.strength.value=this.owed=this.poured=this.blow=0
-    this.wash.visible=this.beam.visible=this.pool.visible=false
+    this.wash.visible=false
   }
 }
-const down=new T.Vector3(0,-1,0), upward=new T.Vector3(0,1,0)

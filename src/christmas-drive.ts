@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { maydayFrom } from './rescue-call'
 import { crash } from './crash-guard'
 import { bridge } from './descent'
@@ -190,6 +191,8 @@ export class ChristmasDrive {
   talk=0
   /** Seconds since any key or pedal was used. */
   idle=0
+  /** Somebody has a key down in this frame: the car that goes by itself is no hand. */
+  touched=false
   private nearest=0
   private lost=0
   private second=0
@@ -225,7 +228,7 @@ export class ChristmasDrive {
     else return
     const text=JSON.stringify({...data,format:3})
     try {
-      this.store.setItem(christmasKey,text)
+      write(this.store,christmasKey,text)
       pending.delete(this.store)
     } catch {pending.set(this.store,text)}
   }
@@ -325,6 +328,7 @@ export class ChristmasDrive {
     // At a house only the pedal and the press light anything, so nothing else counts as awake.
     const asleep=input.throttle<=held && !input.item &&
       (this.phase==='game' || Math.abs(input.steer)<.08 && !input.brake && !input.handbrake && !input.reset)
+    this.touched=!asleep
     this.idle=asleep?this.idle+dt:0
     if(this.phase==='intro' || this.phase==='finale') {
       if(this.phase==='intro' && this.time>=opened && input.throttle>held)this.setOff()

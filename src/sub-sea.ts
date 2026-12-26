@@ -5,6 +5,7 @@ import { repeatTile, terrainNoise } from './surface-noise'
 import { home } from './sub-place'
 import { clamp, dice, mix } from './sub-make'
 import { beamRoom, soak, subGLSL, subLight } from './sub-light'
+import { drain, type Steps } from './steps'
 
 // The world under the surface: a floor of rippled sand, stones and pink
 // coral weed, a forest of kelp that bows out of the way, light in shafts, motes
@@ -21,6 +22,8 @@ export interface SeaPlan {
   kelp?(x:number,z:number):number
   stones?(x:number,z:number):number
   readonly roof:'waves'|'ice'
+  /** The way to the sun over the water, a metre long. */
+  readonly sun?:readonly [x:number,y:number,z:number]
   /** The underside of the ice, below 0. */
   ice?(x:number,z:number):number
   readonly holes?:readonly Hole[]
@@ -187,15 +190,20 @@ const domeFragment=/* glsl */`
 const wavesVertex='varying vec3 at; void main() { vec4 w = modelMatrix*vec4(position,1.); at = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }'
 const wavesFragment=/* glsl */`
   ${subGLSL}
-  uniform vec4 rays;
+  uniform vec4 rays, rings[3]; // a ring on the water: where, seconds old, how high
   uniform vec3 above, zenith;
   uniform sampler2D bedTile;
   varying vec3 at;
   vec2 slope(vec2 p, float t) {
     vec2 g = vec2(0.);
     g += vec2(.9,.4)*cos(dot(p,vec2(.9,.4))*.55 + t*1.1)*.16; g += vec2(-.5,.85)*cos(dot(p,vec2(-.5,.85))*.95 + t*1.5)*.15;
-    g += vec2(.2,-1.)*cos(dot(p,vec2(.2,-1.))*1.9 + t*2.1)*.13; g += vec2(-1.,-.3)*cos(dot(p,vec2(-1.,-.3))*3.1 + t*2.9)*.10;
-    g += (texture2D(bedTile,p*.09 + t*.013).rg - .47)*.55 + (texture2D(bedTile,p*.31 - t*.021).gr - .47)*.40;
+    // Water has round edges: smaller waves ride on bent fronts, and only a breath of grain is left.
+    vec2 q = p + vec2(sin(p.y*.83 + t*.6),cos(p.x*.71 - t*.5))*.9;
+    g += vec2(.2,-1.)*cos(dot(q,vec2(.2,-1.))*1.9 + t*2.1)*.13; g += vec2(-1.,-.3)*cos(dot(q,vec2(-1.,-.3))*3.1 + t*2.9)*.10;
+    q += vec2(sin(q.y*1.9 - t*.9),cos(q.x*1.7 + t*1.1))*.35;
+    g += vec2(.6,.8)*cos(dot(q,vec2(.6,.8))*4.7 + t*3.3)*.075; g += vec2(.75,-.66)*cos(dot(q,vec2(.75,-.66))*6.3 - t*3.8)*.055;
+    g += (texture2D(bedTile,p*.05 + t*.008).rg - .47)*.20 + (texture2D(bedTile,p*.21 - t*.017).gr - .47)*.07;
+    for (int i = 0; i < 3; i++) { vec2 o = p - rings[i].xy; float r = length(o), out_ = r - rings[i].z*1.25; g += o/max(r,.05)*sin(out_*5.2)*exp(-out_*out_*mix(1.6,.25,min(1.,rings[i].z*.2)))*rings[i].w/(1. + r*.35); }
     return g;
   }
   void main() {
@@ -239,9 +247,9 @@ const shaftVertex=/* glsl */`
     gl_Position = projectionMatrix*view;
   }`
 const shaftFragment=/* glsl */`
-  uniform vec3 subTop; uniform vec4 rays; varying vec2 at; varying float much;
+  uniform vec3 subTop; uniform vec4 rays; uniform float soft; varying vec2 at; varying float much;
   void main() {
-    float x = max(0.,1. - at.x*at.x), a = max(0.,much)*x*x*pow(max(0.,1. - at.y),1.6)*smoothstep(0.,.05,at.y);
+    float x = max(0.,1. - at.x*at.x), a = max(0.,much)*x*x*pow(max(0.,1. - at.y),1.6)*smoothstep(0.,soft,at.y);
     gl_FragColor = vec4(subTop*a*rays.w*.080,1.);
     ${output}
     gl_FragColor.a = 0.;
@@ -278,15 +286,23 @@ const moteFragment=/* glsl */`
 export class SubSea {
   readonly root=new T.Group()
   readonly rays=new T.Vector4(-.28,1,.16,1)
+  /** The same way as it goes on in the water: flatter light comes down steeper. */
+  private bent=this.rays
+  /** Rings on the water: x, z, seconds old, how high. */
+  readonly rings=Array.from({length:3},()=>new T.Vector4(0,0,0,0))
   readonly clock=subLight.subSea.value
   private readonly size={value:900}
   private readonly gaps={value:0}
   private readonly holes={value:Array.from({length:4},()=>new T.Vector4())}
-  readonly roof?:T.Mesh
-  constructor(readonly plan:SeaPlan) {
-    this.root.name='Sea floor and all'
+  roof?:T.Mesh
+  /** Built at once, or a piece at a time by whoever asks for that. */
+  static *build(plan:SeaPlan):Steps<SubSea> {const sea=new SubSea(plan);yield* sea.made();return sea}
+  static now(plan:SeaPlan) {return drain(SubSea.build(plan))}
+  private constructor(readonly plan:SeaPlan) {}
+  private *made():Steps<void> {
+    const {plan}=this;this.root.name='Sea floor and all'
     const rich=activeGraphics().model==='high', low=activeGraphics().shader==='low', roll=dice(plan.seed??11), {root}=this, [x0,x1,z0,z1]=plan.area
-    this.floor(plan.cell??1.6)
+    yield* this.floor(plan.cell??1.6)
     // The forest.
     if(plan.kelp) {
       const spots:number[][]=[], tries=(x1-x0)*(z1-z0)*(rich?.62:.28)
@@ -296,7 +312,9 @@ export class SubSea {
         const y=plan.bed(x,z), tall=Math.min(-y*.72,(2.2+3.6*roll())*(.55+.6*k))
         if(tall>.8)spots.push([x,y-.1,z,tall,roll()*6.3,1.5+tall*.42])
       }
+      yield
       this.herd('Kelp',kelpShape(rich),kelpSkin(),spots)
+      yield
     }
     if(plan.stones) {
       const some:number[][][]=[[],[],[]]
@@ -307,11 +325,15 @@ export class SubSea {
         some[i%3].push([x,plan.bed(x,z)+r*.18,z,r*(.8+.5*roll()),roll()*6.3,r*(.9+.7*roll())])
       }
       const skin=stoneSkinWet()
-      some.forEach((list,k)=>this.herd('Stones '+k,stoneForm(31+k*7),skin,list))
+      for(const [k,list] of some.entries()) {yield;this.herd('Stones '+k,stoneForm(31+k*7),skin,list)}
+      yield
     }
+    if(plan.sun)this.rays.set(...plan.sun,1)
     if(plan.roof==='ice')this.rays.w=.38
-    this.dome()
+    else {const {x,y,z}=this.rays, long=Math.hypot(x,y,z)*1.333;this.bent=new T.Vector4(x/long,Math.sqrt(1-(x*x+z*z)/long**2),z/long,1)}
+    this.dome();yield
     this.roof=plan.roof==='ice'?this.ice():this.waves()
+    yield
     // Shafts of light.
     const quad=new T.InstancedBufferGeometry()
     quad.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,1,0,0,-1,1,0,1,1,0],3)).setIndex([0,1,2,1,3,2])
@@ -319,7 +341,7 @@ export class SubSea {
     const holes=plan.holes??[]
     if(plan.roof==='ice') {this.gaps.value=Math.min(4,holes.length);holes.slice(0,4).forEach((h,i)=>this.holes.value[i].set(h.x+home.x,-.6,h.z+home.z,h.r));if(!holes.length)quad.instanceCount=0}
     this.loose('Shafts',new T.Mesh(quad,new T.ShaderMaterial({name:'Shafts under water',vertexShader:shaftVertex,fragmentShader:shaftFragment,side:T.DoubleSide,...over,
-      uniforms:{...subLight,rays:{value:this.rays},reach:{value:new T.Vector4(8.5,plan.roof==='ice'?26:24,1.5,30)},holes:this.holes,gaps:this.gaps}})))
+      uniforms:{...subLight,rays:{value:this.bent},reach:{value:new T.Vector4(8.5,plan.roof==='ice'?26:24,1.5,30)},holes:this.holes,gaps:this.gaps,soft:{value:plan.roof==='ice'?.05:.30}}})))
     // Motes.
     const n=low?500:rich?2200:1200, motes=new T.BufferGeometry()
     motes.setAttribute('lot',new T.Float32BufferAttribute(Float32Array.from({length:n*3},roll),3)).setAttribute('position',new T.Float32BufferAttribute(new Float32Array(n*3),3))
@@ -340,7 +362,7 @@ export class SubSea {
       this.root.add(mesh)
     }
   }
-  private floor(cell:number) {
+  private *floor(cell:number):Steps<void> {
     const {plan}=this, [x0,x1,z0,z1]=plan.area, skin=floorSkin(), blocks=32
     const nx=Math.ceil((x1-x0)/cell/blocks), nz=Math.ceil((z1-z0)/cell/blocks)
     for(let bz=0;bz<nz;bz++)for(let bx=0;bx<nx;bx++) {
@@ -359,17 +381,18 @@ export class SubSea {
       const mesh=new T.Mesh(g,skin)
       mesh.name='Floor'
       this.root.add(mesh)
+      yield
     }
   }
   private dome() {
     const g=new T.IcosahedronGeometry(1,3)
-    const mesh=this.loose('Far water',new T.Mesh(g,new T.ShaderMaterial({name:'Far water',vertexShader:domeVertex,fragmentShader:domeFragment,uniforms:{...subLight,rays:{value:this.rays}},side:T.BackSide})))
+    const mesh=this.loose('Far water',new T.Mesh(g,new T.ShaderMaterial({name:'Far water',vertexShader:domeVertex,fragmentShader:domeFragment,uniforms:{...subLight,rays:{value:this.bent}},side:T.BackSide})))
     mesh.renderOrder=-5
   }
   private waves() {
     const [x0,x1,z0,z1]=this.plan.area, wide=Math.max(x1-x0,z1-z0)+500
     const mesh=this.loose('Surface from below',new T.Mesh(new T.PlaneGeometry(wide,wide).rotateX(Math.PI/2).translate((x0+x1)/2,0,(z0+z1)/2),new T.ShaderMaterial({name:'Surface from below',vertexShader:wavesVertex,fragmentShader:wavesFragment,side:T.DoubleSide,
-      uniforms:{...subLight,rays:{value:this.rays},above:{value:new T.Color(.62,.86,1.0)},zenith:{value:new T.Color(.16,.40,.82)},bedTile:{value:seaTile()}}})))
+      uniforms:{...subLight,rays:{value:this.rays},rings:{value:this.rings},above:{value:new T.Color(.62,.86,1.0)},zenith:{value:new T.Color(.16,.40,.82)},bedTile:{value:seaTile()}}})))
     mesh.renderOrder=-4
     return mesh
   }

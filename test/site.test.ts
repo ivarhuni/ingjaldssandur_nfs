@@ -30,27 +30,36 @@ function build(dir: string, media: string, ...extra: string[]) {
   return { out, result, html: result.status === 0 ? readFileSync(join(out, 'index.html'), 'utf8') : '' }
 }
 
-const premieres = ['dyfan', 'leidarljos']
-const archive = ['hjolfor', 'heim-i-hlad', 'ljosin-i-dalnum', 'grjot-og-glod', 'heim-fyrir-jol', 'allt-i-botn', 'megatrailer', 'saman', 'a-fullri-ferd']
-const films = [...premieres, ...archive]
+const films = ['dalurinn', 'allt-i-botn', 'heim-i-hlad', 'hjolfor', 'ljosin-i-dalnum']
 
-test('the page opens with the two new films and keeps all nine earlier films after the gallery', () => {
-  const main = section(page, 'stiklur'), older = section(page, 'safn')
-  assert.deepEqual(slots(main), premieres)
-  assert.deepEqual(slots(older), archive)
-  assert.match(main, /data-title="Dýfan"/)
-  assert.match(main, /data-en="Racing · The Plunge"/)
-  assert.match(main, /data-title="Leiðarljós"/)
-  assert.match(main, /data-en="Story · Guiding Light"/)
-  assert.match(older, /data-slot="hjolfor"[^>]*data-poster-at="21\.67"/)
-  assert.match(older, /data-slot="heim-i-hlad"[^>]*data-poster-at="66\.23"/)
-  assert.match(older, /data-slot="grjot-og-glod"[^>]*data-poster-at="24\.6"/)
-  assert.ok(page.indexOf('id="safn"') > page.indexOf('id="myndir"'))
-  assert.equal(all(main, /data-tier="(main)"/g).length, premieres.length)
-  assert.equal(all(older, /data-tier="(archive)"/g).length, archive.length)
-  assert.deepEqual(all(section(page, 'leikleidir'), /data-play="([a-z0-9-]+)"/g), ['leidarljos', 'dyfan'])
+test('the page shows the five films made on 24 December 2026 and no earlier one', () => {
+  const main = section(page, 'stiklur')
+  assert.deepEqual(slots(main), films)
+  assert.deepEqual(slots(page), films)
+  assert.doesNotMatch(page, /safn|Eldri stiklur|Earlier trailers/)
+  assert.match(main, /data-slot="dalurinn"[^>]*data-poster-at="14\.13"/)
+  assert.match(main, /data-title="Dalurinn"/)
+  assert.match(main, /data-en="The whole game · The Valley">Leikurinn allur</)
+  assert.match(main, /data-slot="allt-i-botn"[^>]*data-poster-at="3\.5"/)
+  assert.match(main, /data-title="Allt í botn!"/)
+  assert.match(main, /data-en="Racing · Flat Out!">Kappakstur</)
+  assert.match(main, /data-slot="heim-i-hlad"[^>]*data-poster-at="41"/)
+  assert.match(main, /data-title="Heim í hlað"/)
+  assert.match(main, /data-en="The farm · Back Home">Sveitin</)
+  assert.match(main, /data-slot="hjolfor"[^>]*data-poster-at="35\.5"/)
+  assert.match(main, /data-title="Hjólför"/)
+  assert.match(main, /data-en="Into the heath · Tyre Tracks">Út í móa</)
+  assert.match(main, /data-slot="ljosin-i-dalnum"[^>]*data-poster-at="49\.5"/)
+  assert.match(main, /data-title="Ljósin í dalnum"/)
+  assert.match(main, /data-en="Night · Lights in the Valley">Nóttin</)
+  assert.equal(all(main, /data-tier="(main)"/g).length, films.length)
+  assert.deepEqual(all(section(page, 'leikleidir'), /data-play="([a-z0-9-]+)"/g), ['dalurinn', 'allt-i-botn'])
+  // From 1.7.0 Christmas opens the page: the hero is the yard at Brekka on Christmas Eve, and its two adventures are the first cards.
+  assert.match(page, /<img src="img\/hero-1672\.webp"[^>]*alt="Brekka á aðfangadagskvöld/)
   const fields = section(page, 'nytt')
-  assert.match(fields, /data-en="The valley, new">Nýr dalur</)
+  assert.match(fields, /data-en="Home for Christmas">Heim fyrir jól</)
+  assert.match(fields, /data-en="The Christmas submarine">Jólakafbáturinn</)
+  assert.match(fields, /data-en="New in the valley">Nýtt í dalnum</)
   assert.match(fields, /data-en="A workshop in the barn">Verkstæði í hlöðunni</)
   assert.match(fields, /data-en="Behind the wheel">Undir stýri</)
   // Since 1.6.0 the heath is open in every race, without a switch and without a lost record.
@@ -61,23 +70,14 @@ test('the page opens with the two new films and keeps all nine earlier films aft
 
 // The song each film was cut to, by its id on the release playlist, and the credit its tile shows.
 const trailerSongs: Record<string, [id: string, credit: string]> = {
-  dyfan: ['mind-killer', 'Freeland · Mind Killer'],
-  leidarljos: ['switch-twitch', 'Fluke · Switch/Twitch'],
-  hjolfor: ['the-death-resurrection-show', 'Killing Joke · The Death & Resurrection Show'],
-  'heim-i-hlad': ['i-am-weightless', 'Septembre · I Am Weightless'],
-  'ljosin-i-dalnum': ['back-on-a-mission', 'Cirrus · Back on a Mission'],
-  'grjot-og-glod': ['scavenger', 'Killradio · Scavenger'],
-  'heim-fyrir-jol': ['nothing-but-you', 'Paul van Dyk · Nothing but You'],
-  'allt-i-botn': ['give-it-all', 'Rise Against · Give It All'],
-  megatrailer: ['rush-hour', 'Christopher Lawrence · Rush Hour'],
-  saman: ['riders-on-the-storm', 'Snoop Dogg feat. The Doors · Riders on the Storm'],
-  'a-fullri-ferd': ['black-betty', 'Spiderbait · Black Betty'],
+  dalurinn: ['riders-on-the-storm', 'Snoop Dogg feat. The Doors · Riders on the Storm'],
+  hjolfor: ['back-on-a-mission', 'Cirrus · Back on a Mission'],
+  'ljosin-i-dalnum': ['switch-twitch', 'Fluke · Switch/Twitch'],
+  'heim-i-hlad': ['nothing-but-you', 'Paul van Dyk · Nothing but You'],
+  'allt-i-botn': ['rush-hour', 'Christopher Lawrence · Rush Hour'],
 }
 
-// Old films whose song left the game on 24 December 2026. A film leaves this list when it has been made again.
-const waitingForASong = ['hjolfor', 'heim-i-hlad', 'grjot-og-glod', 'allt-i-botn']
-
-test('every trailer credits its own song, and the game plays every one of them but those of films waiting to be made again', () => {
+test('every trailer credits its own song, and the game plays every one of them', () => {
   const shipped = new Set<string>(soundtrack.map(song => song.id))
   const credits = films.map(slot => {
     const tile = page.match(new RegExp('<li class="trailer" data-slot="' + slot + '"[\\s\\S]*?</li>'))![0]
@@ -89,7 +89,7 @@ test('every trailer credits its own song, and the game plays every one of them b
   for (const [i, slot] of films.entries()) {
     const [id, credit] = trailerSongs[slot]
     assert.equal(credits[i], credit, slot)
-    assert.equal(shipped.has(id), !waitingForASong.includes(slot), slot + ': ' + id + (shipped.has(id) ? ' ships, so take the film off the waiting list' : ' is not on the release playlist'))
+    assert.ok(shipped.has(id), slot + ': ' + id + ' is not on the release playlist')
   }
   assert.equal(new Set(credits).size, films.length)
 })
@@ -100,11 +100,11 @@ test('every picture exists, and every tile opens a gallery picture or a film tha
   }
   const shots = all(page, /data-shot="([a-z0-9-]+)"/g)
   assert.equal(new Set(shots).size, shots.length)
-  assert.equal(shots.length, 39)
+  assert.equal(shots.length, 41)
   assert.ok(shots.includes('vadid') && shots.includes('massey-regn'))
   assert.ok(shots.includes('neon') && shots.includes('motordynur'))
   assert.deepEqual(all(page, /data-i="(\d+)"/g), shots.map((_, i) => String(i)))
-  assert.deepEqual(all(section(page, 'nytt'), /data-show="([a-z0-9-]+)"/g).slice(0, 5), ['nyr-dalur', 'verkstaedi', 'undir-styri', 'ut-i-moa', 'billjos'])
+  assert.deepEqual(all(section(page, 'nytt'), /data-show="([a-z0-9-]+)"/g).slice(0, 7), ['heim-fyrir-jol', 'jolakafbaturinn', 'nyr-dalur', 'verkstaedi', 'undir-styri', 'ut-i-moa', 'billjos'])
   assert.match(page, new RegExp('<b data-vc>01</b> / ' + shots.length + '</p>'))
   for (const name of all(page, /data-show="([a-z0-9-]+)"/g)) assert.ok(shots.includes(name), name)
   for (const name of all(page, /data-play="([a-z0-9-]+)"/g)) assert.ok(slots(page).includes(name), name)
@@ -134,7 +134,7 @@ test('the race items carry the names the game gives them, in both languages', ()
   } finally { setLanguage('en') }
 })
 
-test('without films all eleven posters wait, and the six download buttons target the chosen tag', () => withTemp(dir => {
+test('without films all five posters wait, and the six download buttons target the chosen tag', () => withTemp(dir => {
   const media = join(dir, 'media')
   mkdirSync(media)
   const { result, html, out } = build(dir, media)
@@ -154,7 +154,7 @@ test('without films all eleven posters wait, and the six download buttons target
 }))
 
 const tools = ['ffmpeg', 'ffprobe', 'cwebp'].every(tool => spawnSync(tool, ['-version'], { stdio: 'ignore' }).error === undefined)
-test('eleven films build at both sizes with posters, durations, local links and the Icelandic subtitle track', { skip: !tools && 'needs ffmpeg, ffprobe and cwebp' }, () => withTemp(dir => {
+test('five films build in 720p with posters, durations, local links and the Icelandic subtitle track', { skip: !tools && 'needs ffmpeg, ffprobe and cwebp' }, () => withTemp(dir => {
   const media = join(dir, 'media')
   mkdirSync(media)
   const source = join(dir, 'film.mp4')
@@ -163,29 +163,28 @@ test('eleven films build at both sizes with posters, durations, local links and 
     assert.equal(made.status, 0, made.stderr)
   }
   make('-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=8:duration=3', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', source)
-  for (const slot of archive) copyFileSync(source, join(media, slot + '.mp4'))
+  copyFileSync(source, join(media, 'hjolfor.mp4'))
   const preview = build(dir, media, '--no-encode', '--keep-posters')
   assert.equal(preview.result.status, 0, preview.result.stderr)
-  assert.equal(all(preview.html, /(data-state="ready")/g).length, archive.length)
-  assert.equal(all(preview.html, /(data-state="pending")/g).length, premieres.length)
-  assert.doesNotMatch(section(preview.html, 'stiklur'), / href="media\//)
-  for (const slot of archive) assert.ok(preview.html.includes('href="media/' + slot + '.mp4"'))
-  for (const slot of premieres) copyFileSync(source, join(media, slot + '.mp4'))
-  const subtitles = join(dir, 'saman.srt')
-  writeFileSync(subtitles, '1\n00:00:00,000 --> 00:00:02,000\nSaman á Brekku\n')
-  make('-y', '-i', source, '-i', subtitles, '-c:v', 'copy', '-c:s', 'mov_text', join(media, 'saman.mp4'))
+  assert.equal(all(preview.html, /(data-state="ready")/g).length, 1)
+  assert.equal(all(preview.html, /(data-state="pending")/g).length, films.length - 1)
+  assert.deepEqual(all(section(preview.html, 'stiklur'), / href="media\/([a-z-]+)\.mp4"/g), ['hjolfor'])
+  for (const slot of films) copyFileSync(source, join(media, slot + '.mp4'))
+  const subtitles = join(dir, 'hjolfor.srt')
+  writeFileSync(subtitles, '1\n00:00:00,000 --> 00:00:02,000\nHjólför í móanum\n')
+  make('-y', '-i', source, '-i', subtitles, '-c:v', 'copy', '-c:s', 'mov_text', join(media, 'hjolfor.mp4'))
   const { result, html, out } = build(dir, media,
-    '--poster-at', 'dyfan=1.5', '--poster-at', 'leidarljos=1.75', '--poster-at', 'ljosin-i-dalnum=1.5')
+    '--poster-at', 'dalurinn=1.5', '--poster-at', 'heim-i-hlad=1.75', '--poster-at', 'allt-i-botn=1.5')
   assert.equal(result.status, 0, result.stderr)
   assert.deepEqual(slots(html), films)
-  assert.match(result.stdout, /dyfan: .*poster from 1\.5 s/)
-  assert.match(result.stdout, /leidarljos: .*poster from 1\.75 s/)
-  assert.match(html, /data-vtt="media\/saman\.is\.vtt"/)
-  // Two tiers of the same original must give identical posters at the same instant.
+  assert.match(result.stdout, /dalurinn: .*poster from 1\.5 s/)
+  assert.match(result.stdout, /heim-i-hlad: .*poster from 1\.75 s/)
+  assert.match(html, /data-vtt="media\/hjolfor\.is\.vtt"/)
+  // The same original gives the same poster at the same instant.
   const posterAt = (slot: string) => readFileSync(join(out, 'img', 'poster-' + slot + '.webp'))
-  assert.ok(posterAt('dyfan').equals(posterAt('ljosin-i-dalnum')), 'posters should use the original master')
+  assert.ok(posterAt('dalurinn').equals(posterAt('allt-i-botn')), 'posters should use the original master')
   const dest = join(out, 'media')
-  assert.match(readFileSync(join(dest, 'saman.is.vtt'), 'utf8'), /Saman á Brekku/)
+  assert.match(readFileSync(join(dest, 'hjolfor.is.vtt'), 'utf8'), /Hjólför í móanum/)
   assert.ok(readdirSync(dest).reduce((n, f) => n + statSync(join(dest, f)).size, 0) <= 120e6)
   for (const slot of films) {
     const tile = html.match(new RegExp('<li class="trailer" data-slot="' + slot + '"[\\s\\S]*?</li>'))![0]
@@ -196,6 +195,6 @@ test('eleven films build at both sizes with posters, durations, local links and 
     const poster = statSync(join(out, 'img/poster-' + slot + '.webp')).size
     assert.ok(poster > 1000 && poster <= 90_000, slot)
     const dimensions = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', join(dest, slot + '.mp4')], { encoding: 'utf8' })
-    assert.equal(dimensions.stdout.trim(), premieres.includes(slot) ? '1280,720' : '1024,576', slot)
+    assert.equal(dimensions.stdout.trim(), '1280,720', slot)
   }
 }))

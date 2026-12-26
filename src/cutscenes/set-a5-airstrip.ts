@@ -442,9 +442,8 @@ export const vaktinSet:SetBuilder=(ctx:FieldContext,scene,given):SceneSet=>{
     return {model,gate}
   }
   const {model:saga,gate}=prepare(ctx.car,ctx.tune(ctx.car),given)
-  const sagaLamps=lampSwitch(saga), cones=fogLamps(saga), beams=dippedBeams(ctx)
+  const sagaLamps=lampSwitch(saga), cones=fogLamps(saga), beams=dippedBeams(ctx,saga)
   saga.root.add(cones.root)
-  const pool=ctx.root.getObjectByName('Free Roam · dipped beams')
   const lancer=withPlate('lancer','Logi',()=>prepare(cars.find(c=>c.id==='lancer')!).model)
   const lancerLamps=lampSwitch(lancer)
   const home=settle(saga,ground,start.x,start.z,start.yaw)
@@ -618,8 +617,8 @@ export const vaktinSet:SetBuilder=(ctx:FieldContext,scene,given):SceneSet=>{
       const catching=running?lit*(1-.55*window(t,wake+.52,wake+.56,.03,.07)):0
       sagaLamps(catching*Number(!inside),.5*lit*Number(!inside))
       cones.frame(catching*Number(!inside),t)
-      if(pool)pool.visible=lit>0&&!inside
-      if(lit>0)beams(pose)
+      if(catching>0)beams(pose,catching)
+      else beams.off()
       emptySeat(saga.root,heads?1:0)
       const open=lidAt(t)
       gate?.open(open)

@@ -13,7 +13,7 @@ const pebbles=`
 // Two rows of chevrons pressed into the cleared strip. Store the lateral
 // offset at each metre as the rear axle passes it, not the current steering
 // angle on the whole road. Reversing cannot slide a print along the lane.
-export function ploughTracks(g:T.BufferGeometry,material:T.MeshLambertMaterial,across:readonly number[]) {
+export function ploughTracks(g:T.BufferGeometry,material:T.MeshLambertMaterial|T.MeshStandardMaterial,across:readonly number[]) {
   const n=across.length,rows=g.getAttribute('position').count/n
   const uv=new T.BufferAttribute(new Float32Array(rows*n*2),2).setUsage(T.DynamicDrawUsage)
   for(let s=0;s<rows;s++)for(let j=0;j<n;j++)uv.setXY(s*n+j,across[j],s)

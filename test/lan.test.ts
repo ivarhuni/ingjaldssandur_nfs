@@ -23,7 +23,8 @@ function client(index:number, loadTimeout?:number) {
   const info = { address:'127.0.0.1', name:'Guest '+index, car:cars[index % cars.length].id,
     cars:cars.map(c=>c.id), trackId:tracks[0].id, tracks:tracks.map(t=>t.id), course:courseFingerprint() }
   async function next(type:string, ok=(p:Packet)=>!!p) {
-    const deadline = Date.now()+4000
+    // Only a reply that never comes runs into this: on a Mac that films at the same time twelve drivers took 15 s.
+    const deadline = Date.now()+20000
     while(Date.now()<deadline) {
       const i = queue.findIndex(p=>p.type===type && ok(p))
       if(i>=0) return queue.splice(i,1)[0]

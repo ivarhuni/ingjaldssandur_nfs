@@ -41,8 +41,6 @@ function oneMissing({ctx,say}:BeatContext) {if(ctx?.onTrail)say('s02-mid-2',unde
 const beats:readonly SagaBeat[]=[
   {mission:'mow',moment:'intro',run:mowingAlready},
   {mission:'mow',moment:'intro',run:answered('utkall-answer-gudni')},
-  // The reason for the race, over the radio once Guðni has had his say at the barn.
-  {mission:'rake',moment:'outro',cue:'s03-mid-2'},
   {mission:'quad',moment:'outro',run:oneMissing},
   // Somebody has been at the turnips long before one rolls out from behind the bales.
   {mission:'wrap',moment:'outro',cue:'s03-mid-3'},

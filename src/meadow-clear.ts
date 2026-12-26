@@ -23,6 +23,7 @@ export function clearGround(...places: Clearing[]) {
   return () => { let any = false; for (const p of places) any = list.delete(p) || any; if (any) clearings.turn++ }
 }
 
+const linked = new WeakSet<T.WebGLRenderer>()
 let sheet: { scene: T.Scene, mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>, turn: number } | undefined
 function make() {
   const material = new T.ShaderMaterial({ name: 'Cleared ground', depthTest: false, depthWrite: false, toneMapped: false, side: T.DoubleSide, transparent: true,
@@ -44,9 +45,12 @@ function make() {
 }
 /** Into a map of the ground seen from above, over what is drawn there. */
 export function printClearings(renderer: T.WebGLRenderer, camera: T.Camera) {
-  if (!list.size) return
+  if (!list.size && linked.has(renderer)) return
   sheet ??= make()
   const { scene, mesh } = sheet
+  // The first map of a valley is printed behind the loading screen. Whoever clears a place while people play finds the program there.
+  if (!linked.has(renderer)) { linked.add(renderer); renderer.compile(scene, camera) }
+  if (!list.size) return
   if (sheet.turn !== clearings.turn) {
     sheet.turn = clearings.turn
     const at: number[] = [], spot: number[] = [], half: number[] = [], lot: number[] = [], index: number[] = []

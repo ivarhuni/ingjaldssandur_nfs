@@ -5,7 +5,7 @@ import { missionKit } from './mission-kit'
 import type { SceneCueName } from './scene-cues'
 import { ShepherdCamera } from './shepherd-camera'
 import { fold } from './shepherd-land'
-import { shepherdPanel } from './shepherd-panel'
+import { shepherdPanel, tasks } from './shepherd-panel'
 import { flockSize, partCount, ShepherdPlay, type Controls, type Cue } from './shepherd-play'
 import { shepherdWords, type ShepherdLine } from './shepherd-words'
 import { shepherdWorld } from './shepherd-world'
@@ -14,7 +14,6 @@ import { storyVoiceClips } from './story-voices'
 import { terrainFor } from './terrain-height'
 import type { Car, Tune } from './types'
 import { wayFinder, type Place, type WayFinder, type WayGoal } from './way'
-import './shepherd.css'
 
 // Göngur og réttir: the round-up from the hill to the fold,
 // with everything one sees, hears and holds. The game itself is in shepherd-play.ts.
@@ -39,9 +38,12 @@ export class Shepherd implements FieldMode {
   private readonly spot = new T.Vector3()
   private readonly eye = new T.Vector3()
   private readonly aim = new T.Vector3()
+  /** Seconds until the next one that falls into the river may be heard. */
+  private wet = 0
   private ended = false
   private gone = false
   get phase() { return this.play.phase }
+  get errand() { return tasks[this.play.part - 1]() }
   /** Every film of the round-up ends at Confirm, as the opening does. */
   get skippable() { return !!this.play.film }
 
@@ -52,13 +54,15 @@ export class Shepherd implements FieldMode {
     ctx.mist?.()
     this.play = new ShepherdPlay(resume, { height: ctx.ground, wet: (x, z) => ground.wet(x, z), inYard: (x, z) => ground.inYard(x, z) }, ctx.car, tune)
     this.world = shepherdWorld(ctx, this.play, tune, (news, s) => {
-      if (news.what === 'splash') ctx.townSound?.('break', .12 + .1 * s.size, this.at(s.x, s.z).pan)
+      // Three fall in within a second, and one is heard.
+      if (news.what === 'splash' && this.wet <= 0) { this.wet = .18 + .32 * Math.random(); ctx.townSound?.('break', .12 + .1 * s.size, this.at(s.x, s.z).pan) }
     })
     this.lens = new ShepherdCamera(this.play, ctx.ground, this.world.seen)
     this.hud = shepherdPanel(ctx, this.play)
     if (typeof Image !== 'undefined' && typeof HTMLCanvasElement !== 'undefined') {
       this.dial = speedo(ctx, 'drone')
-      this.air = wayFinder(ctx, { space: 'air' })
+      // From the drone the beam and the ring are enough: a line in the air lies over the sheep one looks for.
+      this.air = wayFinder(ctx, { space: 'air', line: false })
       this.land = wayFinder(ctx, { open: true })
     }
     kit.words(shepherdWords)
@@ -76,8 +80,8 @@ export class Shepherd implements FieldMode {
     if (this.ended || this.phase !== 'done') return
     this.ended = true
     this.kit.win({
-      summary: tr('80 sheep are home.', '80 kindur komnar heim.'), score: flockSize, stars: 3,
-      count: { value: this.play.safe, unit: tr('sheep', 'kindur') }, at: { x: fold.x + 28.3 * Math.sin(2.26), z: fold.z - 28.3 * Math.cos(2.26), yaw: 1.93 }, machine: this.world.quad.root, who: ['logi', 'gudni', 'eyrun'], last: false,
+      summary: tr('80 sheep are home.', '80 kindur komnar heim.'), score: flockSize,
+      at: { x: fold.x + 28.3 * Math.sin(2.26), z: fold.z - 28.3 * Math.cos(2.26), yaw: 1.93 }, machine: this.world.quad.root, who: ['logi', 'gudni', 'eyrun'],
     })
   }
 
@@ -88,6 +92,7 @@ export class Shepherd implements FieldMode {
     const hands: Controls = pair ? { ...pair.driver, reset: input.reset, kvitta: false } as Controls : input
     play.update(dt, hands, pair?.helper, lens.view)
     for (const cue of play.cues.splice(0)) this.answer(cue)
+    this.wet -= dt
     this.open()
     this.tell()
     // Whoever is already holding the pedal need not be told to.
@@ -159,9 +164,9 @@ export class Shepherd implements FieldMode {
     const { play, kit, ctx, spot } = this, { guide } = kit, { part, flock, target } = play
     if (play.film || play.phase !== 'drive') { guide.clear(); return }
     const over = (x: number, z: number, h: number) => () => spot.set(x, ctx.ground(x, z) + h, z), seat = play.pair ? 'driver' as const : undefined
-    // Once the dog is on its way there is nothing left to press.
-    const astray = part === 2 && play.dog.mood !== 'fetch' ? flock.sheep.find(s => s.astray && s.kept < 0) : undefined
-    if (part === 1 && !play.found.some(Boolean) && play.distance < 32 && target.kind === 'band') guide.step('bell', { key: 'item', press: 'tap', at: over(target.x, target.z, 2.6) })
+    // The dog goes by itself. Only where two play is somebody asked to send it, until it is on its way.
+    const astray = play.pair && part === 2 && play.dog.mood !== 'fetch' ? flock.sheep.find(s => s.astray && s.kept < 0) : undefined
+    if (part === 1 && !play.found.some(Boolean) && play.distance < 32 && target.kind === 'band') guide.step('bell', { key: 'item', press: 'tap', seat: ctx.pedals?.() ? 'helper' : undefined, at: over(target.x, target.z, 2.6) })
     else if (astray) {
       // Over the one that ran off as long as it is in the picture, and nowhere else: the dog goes by itself.
       this.inSight = this.sees(astray, this.inSight ? .62 : .5)
@@ -220,7 +225,8 @@ export class Shepherd implements FieldMode {
         break
       }
       case 'pants': this.hear('rope', tup.x, tup.z, .9); this.after(1.25, () => this.hear('bleat', tup.x, tup.z, 1)); this.after(1.8, () => this.say('gongur-19', true)); break
-      case 'home': this.say('gongur-13'); this.after(3.4, () => { world.pen.cheer(); this.hear('cheer', fold.x, fold.z, .8) }); break
+      case 'open': this.say('gongur-13'); break
+      case 'home': this.after(3.4, () => { world.pen.cheer(); this.hear('cheer', fold.x, fold.z, .8) }); break
       case 'done': this.after(.8, () => this.say(ctx.onTrail ? 'gongur-kolla' : 'gongur-18')); this.after(1.2, () => ctx.sceneCue?.('strum', { gain: .6, seconds: 6.6 })); break // once: three at a time were a din
     }
   }

@@ -3,6 +3,7 @@ import { aerialUniforms } from './aerial-fog'
 import { AirShells, dice, lampGLSL, overWorld, placeGLSL, shutter } from './air-shells'
 import { addedLight, drawnLate, laidSmoke, lateUniforms } from './late-light'
 import type { makeRain } from './rain'
+import { showers } from './sky-mood'
 
 // A shower on High. The drops fall in shells of air (air-shells.ts) and light up
 // in the beams. Where they land they burst: on the road, and on the roof and
@@ -209,7 +210,7 @@ export class WetAir {
       bead.seat.value = eye?.seat ?? 0
       bead.speed.value = Math.min(1, pace / 45)
       // In the driver's seat the windscreen keeps the lens dry, and has drops of its own.
-      bead.much.value = lateUniforms.blurred.value && eye?.level && !this.behindGlass ? (.38 + .30 * Math.min(1, pace / 50)) * eye.level : -1
+      bead.much.value = lateUniforms.blurred.value && eye?.level && !this.behindGlass ? (.38 + .30 * Math.min(1, pace / 50)) * eye.level * showers.lens : -1
       beads.material.uniformsNeedUpdate = true
     }
   }

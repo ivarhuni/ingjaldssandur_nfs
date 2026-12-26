@@ -51,12 +51,16 @@ export class AuroraMood {
   private lifted = 0
   private wish = 0
   private tapped = 0
+  /** Seconds the programme has waited, and the brightness it waits at. */
+  private slept = 0
+  private held?: number
   constructor(public seed: number) { this.reset() }
 
   reset() {
-    this.age = this.boil = this.flash = this.lifted = this.wish = this.tapped = 0
+    this.age = this.boil = this.flash = this.lifted = this.wish = this.tapped = this.slept = 0
     this.ring = 99
     Object.assign(this.now, looks[actAt(this.seed, 0).act])
+    if (this.held !== undefined) this.rest(this.held)
     this.waves.forEach((w, i) => {
       // Two long bends, folds, and curls: each about 1.4 times as short as the one before.
       const k = .42 * 1.27 ** i, turn = -.34 + (i % 2 ? 1 : -1) * (.12 + 1.15 * lot(this.seed + i * 1.9)) + (i % 3 ? 0 : Math.PI)
@@ -75,6 +79,13 @@ export class AuroraMood {
   }
   /** As long as somebody asks (nitro, a chase), it stands higher and runs faster: 0 to 1. */
   lift(much: number) { this.wish = T.MathUtils.clamp(much, 0, 1) }
+  /** The programme waits at this brightness, 0 dark to .86 dancing, until nothing is asked for: an evening that opens its sky itself. */
+  hold(level?: number) { this.held = level; if (level !== undefined) this.rest(level) }
+  private rest(level: number) {
+    const { pale, dance } = looks, k = T.MathUtils.clamp((level - .1) / (dance.level - .1), 0, 1)
+    for (const key of keys) this.now[key] = pale[key] + (dance[key] - pale[key]) * k
+    this.now.level = level
+  }
   /** A stroke of the drum. */
   beat(much: number) { this.tapped = Math.max(this.tapped, T.MathUtils.clamp(much, 0, 1)) }
 
@@ -91,8 +102,11 @@ export class AuroraMood {
 
   step(dt: number) {
     this.age += dt
-    const { act } = actAt(this.seed, this.age), to = looks[act], near = 1 - Math.exp(-dt / lasts[act][2])
-    for (const key of keys) this.now[key] += (to[key] - this.now[key]) * near
+    if (this.held !== undefined) { this.slept += dt; this.rest(this.held) }
+    else {
+      const { act } = actAt(this.seed, this.age - this.slept), to = looks[act], near = 1 - Math.exp(-dt / lasts[act][2])
+      for (const key of keys) this.now[key] += (to[key] - this.now[key]) * near
+    }
     this.flash *= Math.exp(-dt / 1.7)
     if (this.flash < .004) this.flash = 0
     this.ring = Math.min(99, this.ring + dt * 2.1)

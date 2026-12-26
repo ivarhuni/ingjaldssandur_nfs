@@ -111,6 +111,9 @@ export interface HandShape {
 export interface HandLayer { readonly shape:HandShape, readonly w:number, readonly arc?:V3 }
 export interface HandPose { layers:HandLayer[], curl:Curl }
 
+/** One leg in radians: the thigh forwards, the knee folded, the leg out to its side, the toe down. */
+export interface LegBend {readonly swing:number,readonly knee:number,readonly out:number,readonly toe?:number}
+
 export interface HeroPose {
   /** The head, on top of the chest. */
   yaw:number, pitch:number, roll:number
@@ -129,6 +132,9 @@ export interface HeroPose {
   seat:number|'car'|undefined
   /** 1 seated, easing back to 0 as he stands. */
   seatWeight:number
+  /** In the air his legs are where the pose puts them: right and left, by so much (0 to 1) instead of the way he stands. */
+  legs?:readonly [LegBend,LegBend]
+  legsWeight?:number
   boots:[number,number]
   hands:[HandPose,HandPose]
   face:MouthKind

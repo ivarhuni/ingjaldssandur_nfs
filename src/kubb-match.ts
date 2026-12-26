@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import type { Drive } from './types'
 import type { StorySpeaker } from './story-book'
 
@@ -40,7 +41,7 @@ const pending=new WeakMap<StoragePort,KubbSave>()
 function browserStore():StoragePort|undefined {
   try {return window.localStorage} catch {return undefined}
 }
-const basePoints=100*king+300
+export const basePoints=100*king+300
 const maxPoints=basePoints+50
 function validScore(value:unknown,wins:number):value is number {
   return typeof value==='number' && Number.isInteger(value) && value%10===0 &&
@@ -116,7 +117,7 @@ export class KubbMatch {
     if(!this.store)return
     const save={round,score:round?this.score:0,best:this.best}
     try {
-      this.store.setItem(kubbKey,JSON.stringify(save))
+      write(this.store,kubbKey,JSON.stringify(save))
       pending.delete(this.store)
     } catch {pending.set(this.store,save)}
   }

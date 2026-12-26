@@ -1,23 +1,21 @@
 import { MathUtils, Vector3 } from 'three'
 import type { FieldContext, FieldMode } from './field'
-import { handset } from './handset'
-import { assistive } from './hud-things'
+import { GlassPlate, GlassStrip, GoKey, MateKey } from './glass'
 import { tr } from './i18n'
-import { ploughClip, PloughPlay, ploughOutro, routeInto, type PloughEvent, type PloughInput, type RoutePoint } from './plough-play'
+import { ploughClip, PloughPlay, ploughOutro, ploughTuning, routeInto, type PloughEvent, type PloughInput, type RoutePoint } from './plough-play'
 import { clearFinish } from './plough-road'
 import { PloughWorld, roadTop } from './plough-world'
 import { roofHorn } from './plough-horn'
 import { dippedBeams } from './roam-lights'
 import { Shadows } from './shadows'
-import { storyCast } from './story-book'
-import { storyPortrait } from './story-portraits'
+import { stormFilm } from './storm-night'
 import { storyVoiceClips } from './story-voices'
 import type { Drive } from './types'
 import { makeVehicle } from './vehicle'
 import { dialOf } from './speedo'
 import type { WayGoal } from './way'
 import { rideGuide } from './way-ride'
-import { mateKey } from './trailride-hud'
+import { hornPicture } from './trailride-hud'
 
 export { readPlough } from './plough-play'
 export const ploughTitle=()=>tr('Lights at Sæból','Ljósin á Sæbóli')
@@ -25,96 +23,48 @@ export const ploughTitle=()=>tr('Lights at Sæból','Ljósin á Sæbóli')
 const paths={
   plough:'M3 25h4l2-9h9l3 5h4v4M9 16l2-7h6l1 7M25 14l4 2v10l-4 2M11 25a3 3 0 1 0 .01 0m11 0a2 2 0 1 0 .01 0',
   lamp:'M13 3h6l2 6H11ZM16 9v20m-5 0h10M11 9l-2 4m14-4 2 4',
-  next:'M8 6l10 10L8 26M17 6l10 10-10 10',
 }
 function icon(id:keyof typeof paths){
   return `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"
     stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[id]}"/></svg>`
 }
-// Remembers what each element shows, so a frame with nothing new reads no
-// text back from the page.
-function writer() {
-  const shown=new Map<object,string>()
-  return (el:{textContent:string|null},s:string)=>{if(shown.get(el)!==s){shown.set(el,s);el.textContent=s}}
-}
-// The task card with ten drifts as pips (small and big), Bettý's captions and
-// the key of the pedal: nothing else (the owner, 23 December 2026: "too noisy").
-// The dial is the way-finder's. The child sees only pictures; the counts live
-// in assistive text. Text and rows are rebuilt only when the numbers behind
-// them change.
+/** What there is to do now. In the story the power is out in the whole valley: Bettý has a machine of her own. */
+export const ploughErrand=({phase,wheel}:Pick<PloughPlay,'phase'|'wheel'>)=>
+  phase!=='outro'?tr('Clear the road to Sæból','Ryðjið veginn að Sæbóli'):
+    wheel?tr('Bettý starts the generator','Bettý setur ljósavélina í gang'):tr('Bettý switches on the lights','Bettý kveikir ljósin')
+
+// The strip with a bar for the ten drifts, whoever calls, the key of the pedal
+// and the horn of the second seat: nothing else (the owner, 23 December 2026:
+// "too noisy"). The dial is the way-finder's.
 export function ploughPanel(ctx:FieldContext,play:PloughPlay) {
   const root=document.createElement('div')
-  root.className='story-hud plough-run'
-  root.innerHTML=`
-    <div class="story-task">
-      <span data-picture>${icon('plough')}</span>
-      <div><b>${ploughTitle()}</b><span data-track aria-hidden="true"></span><b data-task class="${assistive}"></b><b data-left class="${assistive}"></b></div>
-    </div>
-    <div class="story-voice">
-      <div data-face></div>
-      <div class="story-words" role="status"><b></b><span></span><p></p></div>
-    </div>
-    <div class="story-instruments">
-      <div class="story-command" role="status"><kbd></kbd><b class="${assistive}"></b></div>
-    </div>
-    <kbd class="trail-key" data-seat="helper" hidden></kbd>`
-  const pick=(selector:string)=>root.querySelector<HTMLElement>(selector)!
-  const el={task:pick('[data-task]'),track:pick('[data-track]'),left:pick('[data-left]'),face:pick('[data-face]'),
-    name:pick('.story-words b'),role:pick('.story-words span'),words:pick('.story-words p'),
-    key:pick('.story-command kbd'),action:pick('.story-command b')}
-  const write=writer(),mate=mateKey(ctx,pick('.trail-key'),'horn')
-  // What stands behind the text on screen: rebuild only when it changes.
-  let line:unknown,spoken:unknown,radio=false,shownPhase='',track=-1,left=-1,task=''
+  root.className='plough-run'
+  const strip=new GlassStrip(root,{picture:icon('plough'),title:ploughTitle(),steps:play.drifts.length})
+  const plate=new GlassPlate(root),go=new GoKey(root,ctx),mate=new MateKey(root,ctx,hornPicture())
+  let spoken:unknown
   // No sign of what one runs into, and no count of it, while the road is ploughed.
   ctx.hud.classList.add('plough-calm')
   ctx.hud.append(root)
-  const flag=(name:string,on:boolean)=>{if(root.hasAttribute(name)!==on)root.toggleAttribute(name,on)}
   return {
     update(dt=0,honked=false){
       const {phase}=play
       if(phase==='done')return
-      mate(dt,phase==='drive',honked)
-      if(phase!==shownPhase){shownPhase=phase;root.dataset.phase=phase}
-      flag('data-idle',phase==='drive' && play.idle>6)
+      if(root.dataset.phase!==phase)root.dataset.phase=phase
       // Whoever cannot read hears it: a line without a recording stays off the glass.
       const now=play.line&&storyVoiceClips[ploughClip(play.line)]?play.line:undefined
-      if(now!==line || radio!==play.overRadio) {
-        line=now
-        radio=play.overRadio
-        flag('data-line',!!now)
-        if(now && now!==spoken) {
-          spoken=now
-          ctx.say?.(ploughClip(now),radio)
-        }
-        if(now) {
-          el.face.innerHTML=storyPortrait(now.speaker)+handset(radio)
-          write(el.name,storyCast[now.speaker].name)
-          write(el.role,storyCast[now.speaker].role)
-          write(el.words,now.text)
-        }
+      if(now&&now!==spoken) {
+        spoken=now
+        ctx.say?.(ploughClip(now),play.overRadio)
       }
-      const stage=phase==='outro'?'outro':play.arriving?'arriving':'drive'
-      if(stage!==task) {
-        task=stage
-        write(el.task,stage==='outro'?tr('Bettý switches on the lights','Bettý kveikir ljósin'):
-          stage==='arriving'?tr('Into the yard at Sæból','Inn á hlaðið á Sæbóli'):tr('Clear the road to Sæból','Ryðjið veginn að Sæbóli'))
-        // One key on the road, none once the tractor finds its own way in.
-        write(el.key,stage==='drive'?ctx.hint?.('throttle')??'W':'')
-        write(el.action,stage==='drive'?tr('Plough on','Áfram'):tr('Bettý is waiting','Bettý bíður'))
-      }
-      // One number holds every pip's state. The next drift follows from it.
-      let key=0
-      for(const d of play.drifts)key=key*2+(d.gone?1:0)
-      if(key!==track) {
-        track=key
-        const next=play.nextDrift
-        el.track.innerHTML=play.drifts.map(d=>'<i class="'+d.size+(d.gone?' past':d===next?' now':'')+'"></i>').join('')
-      }
-      const standing=play.drifts.length-play.gone
-      if(standing!==left) {
-        left=standing
-        write(el.left,standing===1?tr('1 drift left','1 skafl eftir'):tr(`${standing} drifts left`,`${standing} skaflar eftir`))
-      }
+      plate.frame(dt)
+      if(now)plate.tell(now.speaker,now.text,{clip:ploughClip(now),radio:play.overRadio})
+      else plate.quiet()
+      // The end is a film: Bettý and her line, nothing else on the glass.
+      strip.show(phase!=='outro')
+      strip.steps(play.gone,play.drifts.length)
+      // One key on the road, none once the tractor finds its own way in.
+      go.frame(dt,phase!=='outro'&&!play.arriving,phase==='drive'&&play.touched,Math.abs(play.run.speed)>1)
+      mate.frame(dt,phase==='drive',honked)
     },
     dispose(){root.remove()},
   }
@@ -156,17 +106,20 @@ export class Plough implements FieldMode {
 
   constructor(private readonly ctx:FieldContext,resume:boolean,_confirm:()=>string) {
     const tune=ctx.tune(ctx.car)
-    this.play=new PloughPlay(ctx.car,tune,undefined,resume,!!ctx.onTrail)
+    this.play=new PloughPlay(ctx.car,tune,undefined,resume,!!ctx.onTrail,
+      ctx.sagaOpening==='s09-open'&&stormFilm.watched>=stormFilm.calledAt)
     this.run=this.play.run
     this.model=makeVehicle(ctx.car,tune)
     ctx.prepareVehicle?.(this.model)
     Shadows.prepare(this.model.root)
+    // Its wheels stand on the bare lane, so the land's snow takes no tracks of it (snow-press.ts).
+    this.model.root.userData.clearsSnow=true
     ctx.root.add(this.model.root)
     this.world=new PloughWorld(ctx,this.play)
     this.restore=clearFinish(ctx.root,ctx.track)
     this.horn=roofHorn(this.model.root)
     this.model.root.add(this.world.bladeFor(this.model.axles.front))
-    this.headlights=dippedBeams({...ctx,ground:(x,z)=>this.world.top(x,z)})
+    this.headlights=dippedBeams({light:ctx.light,ground:(x,z)=>this.world.top(x,z)},this.model)
     this.hud=ploughPanel(ctx,this.play)
     const {route}=this.play,along=Array.from(route.xs,(x,i)=>({x,z:route.zs[i]})),end=along[along.length-1]
     this.goal={...end,radius:6,picture:icon('lamp'),along}
@@ -176,6 +129,10 @@ export class Plough implements FieldMode {
   }
   get phase(){return this.play.phase}
   get score(){return this.play.score}
+  /** The task in words, for the pause page. */
+  get errand(){return ploughErrand(this.play)}
+  /** On the trail the lights of Sæból are still to come, so the card tells of the road. */
+  get heading(){return this.play.wheel?tr('The road to Sæból is open','Vegurinn að Sæbóli er opinn'):undefined}
   // Bettý's call is on the radio: Kvitta answers it, including on the frame
   // the press itself answers the call.
   get calling(){return this.ringing || this.play.calling}
@@ -199,7 +156,10 @@ export class Plough implements FieldMode {
   private finish() {
     if(this.ended || this.play.phase!=='done')return
     this.ended=true
-    this.ctx.end(tr('The road is open and the lights are on at Sæból.','Vegurinn er opinn og ljósin loga á Sæbóli.'),this.play.score)
+    // In the story the great switch comes next: until then only her own machine gives light.
+    const {heading}=this
+    this.ctx.end(heading?heading+'.':
+      tr('The road is open and the lights are on at Sæból.','Vegurinn er opinn og ljósin loga á Sæbóli.'),this.play.score)
   }
 
   // Each event is a sound and a picture: a thump and a spray for a bite, a

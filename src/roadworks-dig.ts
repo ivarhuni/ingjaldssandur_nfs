@@ -310,7 +310,7 @@ export class DigControl {
     const k = ease(t, 0, open), shake = t > open * .7 && digger.earth > .008 ? .07 * Math.sin(t * 41) * ease(t, open * .7, open) : 0
     this.lv = 0
     const lie = lies.carry + (lies.shed - lies.carry) * k + shake
-    if (t > open * .62) this.rocks?.release(digger.scoop, 0, -.6, 0)
+    if (t > open * .62) this.rocks?.release(digger.scoop, 0, -.6, 0, this.bed)
     this.hang(lie, k)
     digger.shove(shake * dt * 6, 0)
     if (t > open && (digger.earth < .02 || t > 2.6)) {

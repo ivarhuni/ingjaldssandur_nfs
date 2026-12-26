@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { Cup, cupKey, laterCupSave, splitCupKey } from './cup'
 import { cupRouteIndex, cupRoutes } from './cup-routes'
 import type { Profile } from './profile'
@@ -56,9 +57,9 @@ export function writeCupSave(storage: CupStorage, cup: Cup, data: string | null)
 
   // Archive the displaced Cup first. If either write fails, the old latest
   // is still authoritative and the incoming Cup's earlier save is untouched.
-  if (previous && previous !== current && raw) storage.setItem(key + '.' + previous, raw)
-  if (!latest && laterCupSave(raw)) storage.setItem(key + laterCupSuffix, raw!)
-  storage.setItem(key, data)
+  if (previous && previous !== current && raw) write(storage, key + '.' + previous, raw)
+  if (!latest && laterCupSave(raw)) write(storage, key + laterCupSuffix, raw!)
+  write(storage, key, data)
   // A resumed Cup from the waiting key now lives in the latest save.
   if (kept && sameRoute(kept, cup)) storage.removeItem(key + laterCupSuffix)
   unsaved.delete(cup)

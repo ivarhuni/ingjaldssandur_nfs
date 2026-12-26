@@ -1,6 +1,6 @@
-import type { FieldContext } from './field'
 import { assistive } from './hud-things'
 import { tr } from './i18n'
+import { backTitle } from './shelf/mast'
 import { roadMachines, roadSteps, type MachineKind } from './roadworks-play'
 
 // The machines as pictures: the one at work in the corner, and those that did
@@ -22,37 +22,8 @@ export function roadMachineIcon(kind:MachineKind) {
   return '<svg aria-hidden="true" viewBox="0 0 68 46" fill="#ffba35" stroke="#08192d" stroke-width="2" stroke-linejoin="round">'+body+'</svg>'
 }
 
-/** The machine at work, and one pip for every step. No words, no numbers. */
-export class StepStrip {
-  private readonly root?: HTMLElement
-  private readonly pictures: HTMLElement[] = []
-  private readonly pips: HTMLElement[] = []
-  private shown = -1; private on = false
-  constructor(ctx: Pick<FieldContext, 'hud'>) {
-    if (typeof document === 'undefined' || !ctx.hud?.append) return
-    const root = this.root = document.createElement('div')
-    root.className = 'roadworks'
-    root.setAttribute('aria-hidden', 'true')
-    root.hidden = true
-    root.innerHTML = '<div class="rw-board"><div>' + roadSteps.map(kind => '<i hidden>' + roadMachineIcon(kind) + '</i>').join('') + '</div><p>' + roadSteps.map(() => '<b></b>').join('') + '</p></div>'
-    this.pictures = [...root.querySelectorAll<HTMLElement>('i')]
-    this.pips = [...root.querySelectorAll<HTMLElement>('b')]
-    ctx.hud.append(root)
-  }
-  update(step: number, on: boolean) {
-    const { root } = this
-    if (!root) return
-    if (this.on !== on) { this.on = on; root.hidden = !on }
-    if (step === this.shown) return
-    this.shown = step
-    this.pictures.forEach((picture, i) => { picture.hidden = i !== step })
-    this.pips.forEach((pip, i) => { pip.className = i < step ? 'done' : i === step ? 'now' : '' })
-  }
-  dispose() { this.root?.remove() }
-}
-
 // The finish card: bright, the machines that did it, the heading and the three buttons.
-export function roadworksResult() {
+export function roadworksResult(menu=backTitle()) {
   const picture=(m:typeof roadMachines[number])=>'<li>'+roadMachineIcon(m.kind)+'<span class="'+assistive+'">'+m.name+'</span></li>'
   const go=(id:string,label:string,outline:string)=>'<button class="action" data-act="'+id+'"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="'+outline+
     '" fill="none" stroke="currentColor" stroke-width="2.5"/></svg><span>'+label+'</span></button>'
@@ -61,7 +32,7 @@ export function roadworksResult() {
     <h2>${tr('Road 624 is open again!','Vegur 624 er opinn á ný!')}</h2>
     <ol class="rw-card-stickers">${roadMachines.filter(m=>roadSteps.includes(m.kind)).map(picture).join('')}</ol>
     <nav class="menu">
-      ${go('story-menu',tr('Valley map','Kort af Sandinum'),'M4 7l8-3 8 3 8-3v21l-8 3-8-3-8 3ZM12 4v21M20 7v21')}
+      ${go('story-menu',menu,'M4 7l8-3 8 3 8-3v21l-8 3-8-3-8 3ZM12 4v21M20 7v21')}
       ${go('story-retry',tr('Play again','Spila aftur'),'M5 6v8h8M5 14a11 11 0 1 1 2 9')}
       ${go('home',tr('Main menu','Aðalvalmynd'),'M3 15 16 4l13 11M6 13v15h7v-9h6v9h7V13')}
     </nav>

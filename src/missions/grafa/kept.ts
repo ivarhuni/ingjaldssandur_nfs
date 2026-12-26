@@ -1,3 +1,5 @@
+import { write } from '../../party/album'
+
 /** What stays of the big digger: how many loads are on the heap, and whether it was ever finished. */
 export interface Kept { loads: number, done: boolean }
 const key = 'sandur.grafa.v1'
@@ -9,4 +11,4 @@ export function readKept(store = slot()): Kept {
     return { loads: row?.loads === 1 || row?.loads === 2 ? row.loads : 0, done: row?.done === true }
   } catch { return { loads: 0, done: false } }
 }
-export function writeKept(kept: Kept, store = slot()) { try { store?.setItem(key, JSON.stringify(kept)) } catch { /* It stays for this visit. */ } }
+export function writeKept(kept: Kept, store = slot()) { try { if (store) write(store, key, JSON.stringify(kept)) } catch { /* It stays for this visit. */ } }

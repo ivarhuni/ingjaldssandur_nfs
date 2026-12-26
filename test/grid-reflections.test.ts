@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Matrix3, MeshStandardMaterial, ShaderLib, Uniform, Vector3, type WebGLRenderer } from 'three'
+import { Matrix3, MeshStandardMaterial, Object3D, ShaderLib, Uniform, Vector3, type WebGLRenderer } from 'three'
 import { gridHeader, gridReflections, gridUniforms } from '../src/grid-reflections'
 import { gateLift } from '../src/grid-signals'
+import { clearFinish } from '../src/plough-road'
 import { road624 } from '../src/road-624'
 import { gateHalfSpan, roadSurface } from '../src/road-surface'
 import { tracks } from '../src/tracks'
@@ -46,6 +47,15 @@ test('gate reflections follow the plumb frame at the lap seam and both distinct 
   const origin=pilot.position.addScaledVector(pilot.right,road624.width/2 + 1.81)
   const centre=new Vector3().setFromMatrix3Column(stage.pilotFrame.value,2)
   assert.ok(centre.distanceTo(origin)<1e-8)
+})
+
+test('when the finish arch is away nothing of it lies on the road, and it comes back with the arch',()=>{
+  const {value}=gridUniforms(road624).finishFrame!, {position}=road624.at(road624.length)
+  const far=()=>new Vector3().setFromMatrix3Column(value,2).distanceTo(position)
+  const restore=clearFinish(new Object3D(),road624)
+  assert.ok(far()>1e4)
+  restore()
+  checkFrame(road624,road624.length,value)
 })
 
 test('dry and wet gate reflections reuse the countdown clock and existing aggregate samples',()=>{

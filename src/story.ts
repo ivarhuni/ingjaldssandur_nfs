@@ -1,6 +1,7 @@
 import type { FieldContext, FieldMode } from './field'
 import type { Car, Tune } from './types'
 import type { StoryInput } from './story-controls'
+import { touched } from './mission-hands'
 import type { StoryChapter } from './story-book'
 import { terrainFor } from './terrain-height'
 import type { StoryVehicle } from './story-vehicle'
@@ -49,6 +50,8 @@ export class Story implements FieldMode {
   private readonly camera
   private readonly cinema
   private readonly view=makeView()
+  /** Somebody touches a key himself: the pedal the kit holds down for nobody is not a hand. */
+  private hand=false
   // A film in this world holds the lens and the vehicle until it hands over.
   private film?:CutscenePlayer
   private screen?:CutsceneUi
@@ -89,7 +92,7 @@ export class Story implements FieldMode {
     if(chapter.id==='feed')this.snow=feedTracks(ctx,land,this.model)
     if(chapter.id==='bonfire')this.snow=woodTracks(ctx,land,this.model)
     this.spray=fieldSpray(ctx,land)
-    this.headlights=dippedBeams(ctx)
+    this.headlights=dippedBeams(ctx,this.model)
     this.hud=new StoryHud(ctx)
     const dial=dialOf(this.ride?.[0]??ctx.car)
     this.guide=rideGuide(ctx,dial==='car'&&chapter.id!=='rally'?'runabout':dial)
@@ -117,13 +120,16 @@ export class Story implements FieldMode {
     this.impacts=new StoryImpacts()
   }
 
+  /** The words of the step at hand, for the pause page. */
+  get errand() {const {phase,chapter,step}=this.story;return phase==='drive'?chapter.steps[step]?.label:chapter.title}
+
   private draw(dt:number,coop=false,picked=-1) {
     const {run,model,ctx,story}=this
     this.guide.update(dt,run,this.goal(story),story.phase==='drive'&&!story.game)
     // Draw the final transfer once under the page, just like a resumed page.
     // A vehicle rolling out under a new page keeps moving until it rests.
     if(story.game && dt>0 && picked<0 && run.speed===0 && !model.wrappingTable?.visible && !model.baler?.roll.visible) {
-      this.hud.update(story,0,coop)
+      this.hud.update(story,0,coop,dt,this.hand)
       return
     }
     const {x,z,yaw,speed,recovered}=run
@@ -147,7 +153,7 @@ export class Story implements FieldMode {
     this.spray?.(dt,model,speed,recovered)
     this.headlights(run)
     this.scene.update(dt,run)
-    this.hud.update(story,speed,coop)
+    this.hud.update(story,speed,coop,dt,this.hand)
     if(this.cinema?.draw(dt,speed)) {
       this.bearing=yaw
       return
@@ -253,6 +259,7 @@ export class Story implements FieldMode {
   update(dt:number,input:StoryInput) {
     if(this.ended)return
     if(this.film) {this.reel(this.film,dt,input);return}
+    this.hand=touched(input) && !this.ctx.kit?.alone
     const {story,run}=this
     const collecting=this.model.haul && story.phase==='drive' && !story.step && !story.game?story.target:-1
     const controls=story.controls(dt,run,input)

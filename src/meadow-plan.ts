@@ -5,7 +5,7 @@ import { freshlyCut } from './hay-rows'
 import { clearings, printClearings } from './meadow-clear'
 import { Daylight, landPlan } from './meadow-ground'
 import { hayKind, herbGLSL, mostKinds } from './meadow-herbs'
-import { nearPlan, reachOf, type PlanSize } from './meadow-size'
+import { herbOut, nearPlan, reachOf, type PlanSize } from './meadow-size'
 import { tidy, tidyGLSL } from './meadow-tidy'
 import type { HeathTracks } from './rough-tracks'
 
@@ -56,8 +56,6 @@ const stripped = 'col = farmland(col, packedStone, along, lateral, broad, mottle
 const lipped = 'gravel *= 1. - verge;'
 const plots = 'float gravel = max(bank,'
 
-const second = 'layout(location = 1) out highp vec4 herb;\n'
-
 /** Turn the terrain's fragment shader into the one that draws the map. */
 export function planFragment(source: string, { range } = nearPlan) {
   const swap = (from: string, to: string) => {
@@ -71,10 +69,10 @@ export function planFragment(source: string, { range } = nearPlan) {
   swap(plots, 'float lipSoil = 0.;\n    ' + plots)
   swap(lipped, lipped + '\n      lipSoil = verge * bare;')
   swap(stripped, 'vec3 unmade = col;\n    ' + stripped)
-  swap('void main() {', herbGLSL() + tidyGLSL + '\n  void main() {')
+  swap('void main() {', herbGLSL() + (source.includes(tidyGLSL) ? '' : tidyGLSL) + '\n  void main() {')
   const end = source.indexOf(misty)
   if (end < 0) throw Error('The terrain shader has changed: ' + misty)
-  return second + source.slice(0, end) + /* glsl */`{
+  return herbOut + source.slice(0, end) + /* glsl */`{
     float laid = distance(col,unmade) / max(.05,dot(unmade,vec3(.3333)));
     float sod = smoothstep(3.4,6.2,altitude) * smoothstep(2.7,6.,coverage.z) * (1. - smoothstep(.04,.4,coverage.x))
               * smoothstep(.58,.79,n.y) * (1. - smoothstep(.12,.5,rock)) * (1. - smoothstep(168.,262.,altitude));
@@ -161,9 +159,11 @@ const blockVertex = /* glsl */`
 `
 
 // The second map has to be written by whatever is drawn into the first.
-const gateFragment = second + 'void main() { gl_FragColor = vec4(0.); herb = vec4(0.); }'
+const gateFragment = herbOut + 'void main() { gl_FragColor = vec4(0.); herb = vec4(0.); }'
 
 type Square = { i: number, j: number, drawn: boolean }
+/** A sheet on the ground that wears the grass down, or shades it, brings the material for it along as userData.turf (farm-apron.ts, farm-footing.ts). */
+export type Turf = () => { cover: T.ShaderMaterial, /** It takes light from the soil: every new light on the soil needs it again. */ shade?: boolean }
 type Section = { index: ArrayLike<number>, boxes: readonly T.Box3[], size: number }
 const box = new T.Box3()
 let quads = new Uint32Array(6 * 4096)
@@ -186,7 +186,7 @@ export class MeadowPlan {
   private readonly sections: Section[]
   /** The terrain below each square, and only that. */
   private readonly beds: T.Mesh[]
-  private readonly blocks: { mesh: T.Mesh, reach: T.Box3 }[] = []
+  private readonly blocks: { mesh: T.Mesh, reach: T.Box3, shade?: boolean }[] = []
   private readonly corners: Readonly<Record<string, T.BufferAttribute | T.InterleavedBufferAttribute>>
   private turn = 0
   /** A new light on a square that is already there. */
@@ -257,7 +257,7 @@ export class MeadowPlan {
     for (const root of still) {
       root.updateWorldMatrix(true, true)
       root.traverse(node => {
-        const yard = node.name === yardName
+        const own = (node.userData.turf as Turf | undefined)?.(), yard = node.name === yardName || !!own, shade = own?.shade
         if (!(node instanceof T.Mesh) || Array.isArray(node.material) || node.material.transparent && !yard) return
         if (growing.test(node.name) || !node.geometry.attributes.position) return
         // Of a building that is simplified far away, the near one stands here.
@@ -274,9 +274,10 @@ export class MeadowPlan {
         } else if (node instanceof T.BatchedMesh || node.geometry instanceof T.InstancedBufferGeometry) return
         else {
           let cover = gate
-          if (yard) {
+          if (own) this.owned.push(cover = own.cover)
+          else if (yard) {
             this.owned.push(cover = yardWear(node))
-            cover.fragmentShader = second + cover.fragmentShader.replace(/\}\s*$/, 'herb = gl_FragColor; }')
+            cover.fragmentShader = herbOut + cover.fragmentShader.replace(/\}\s*$/, 'herb = gl_FragColor; }')
           }
           mesh = new T.Mesh(node.geometry, cover)
           if (!node.geometry.boundingBox) node.geometry.computeBoundingBox()
@@ -291,13 +292,14 @@ export class MeadowPlan {
         mesh.onBeforeRender = (...draw) => {
           trim?.onBeforeRender(...draw)
           if (!yard) draw[0].getContext().colorMask(false, false, false, true)
+          else if (this.relit) draw[0].getContext().colorMask(true, true, true, false)
         }
         mesh.onAfterRender = (...draw) => {
           trim?.onAfterRender(...draw)
-          if (!yard) draw[0].getContext().colorMask(true, true, true, true)
+          if (!yard || this.relit) draw[0].getContext().colorMask(true, true, true, true)
         }
         this.scene.add(mesh)
-        this.blocks.push({ mesh, reach: reach.applyMatrix4(node.matrixWorld) })
+        this.blocks.push({ mesh, reach: reach.applyMatrix4(node.matrixWorld), shade })
       })
     }
   }
@@ -324,7 +326,7 @@ export class MeadowPlan {
     const cover = new T.ShaderMaterial({ name: 'Meadow · trodden bare', toneMapped: false, side: T.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending,
       blendSrc: T.ZeroFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
       vertexShader: 'attribute vec4 color; varying float worn; void main() { worn = color.a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: second + 'varying float worn; void main() { gl_FragColor = vec4(0., 0., 0., smoothstep(.05, .75, worn)); herb = gl_FragColor; }' })
+      fragmentShader: herbOut + 'varying float worn; void main() { gl_FragColor = vec4(0., 0., 0., smoothstep(.05, .75, worn)); herb = gl_FragColor; }' })
     this.owned.push(cover)
     earth.updateWorldMatrix(true, false)
     if (!earth.geometry.boundingBox) earth.geometry.computeBoundingBox()
@@ -450,7 +452,7 @@ export class MeadowPlan {
         box.max.set((i + 1) * span, Infinity, -j * span)
         // The very first square asks for all of them, behind the loading screen: a whale in the
         // third bend has a shape of its own, and its program must not be linked on the road.
-        for (const { mesh, reach } of this.blocks) mesh.visible = !this.relit && (!this.count || reach.intersectsBox(box))
+        for (const { mesh, reach, shade } of this.blocks) mesh.visible = (shade || !this.relit) && (!this.count || reach.intersectsBox(box))
         target.viewport.set(x, y, part, part)
         target.scissor.set(x, y, part, part)
         camera.position.set((i + .5) * span, roof, -(j + .5) * span)
@@ -485,5 +487,7 @@ export class MeadowPlan {
     this.target.dispose()
     for (const { geometry } of this.beds) this.strip(geometry)
     for (const one of this.owned) one.dispose()
+    // Three keeps the places of an instanced mesh for the mesh that is drawn: here that is the copy, never the one that was dug.
+    for (const { mesh } of this.dug.values()) (mesh as T.InstancedMesh).dispose()
   }
 }

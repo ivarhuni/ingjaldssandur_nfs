@@ -122,9 +122,11 @@ export class TrackLanes {
   // Two seats hold two lists of the same lanes and take turns every frame.
   private strips:{gates:readonly ItemGate[],count:number,geometry:T.BufferGeometry,key:string}[]=[]
   private readonly sets=new Map<string,T.Group>()
+  /** What the mesh shows until the first lanes are laid. */
+  private readonly bare=new T.BufferGeometry()
   constructor(private readonly track:Track,light:SkyLight,winter:boolean) {
     this.root.name='Boost lanes and ruts'
-    this.mesh=new T.Mesh(new T.BufferGeometry(),new T.ShaderMaterial({
+    this.mesh=new T.Mesh(this.bare,new T.ShaderMaterial({
       transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
       uniforms:{sunlight:{value:light==='aurora'?.3:light==='rain'?.6:1},frost:{value:Number(winter)}},
       vertexShader,fragmentShader
@@ -183,6 +185,7 @@ export class TrackLanes {
       old?.geometry.dispose()
       this.strips=[...this.strips.filter(s=>s!==old),strip]
     }
+    if(this.mesh.geometry===this.bare)this.bare.dispose()
     this.mesh.geometry=strip.geometry
     this.mesh.visible=!!strip.geometry.index?.count
     this.plates(strip.key,gates)

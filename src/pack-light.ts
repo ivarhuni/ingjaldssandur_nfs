@@ -99,7 +99,7 @@ export class PackLights {
           * (1-smoothstep(range2,169,529))
         // The real pair already lights the player's lane. For the
         // player source add only the small image of the twin lenses.
-        const power = weight * (i ? 1 : .31)
+        const power = weight * (i ? 1 : .31) * (other.lamps.white ?? 1) ** 2
         const score = power / (10+range2)
         if (score <= 0) continue
         // Pack active slots first. Ordering affects only the fast path,

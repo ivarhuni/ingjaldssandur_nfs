@@ -1,6 +1,6 @@
 import type { Parts } from './parts'
 import type { TrickMark } from './race-tricks'
-import type { Color, Group, Vector3, Vector4 } from 'three'
+import type { Color, Group, Object3D, Vector3, Vector4 } from 'three'
 import type { ReactionMark } from './reaction-pose'
 import type { BodyLoad } from './sprung-body'
 
@@ -32,6 +32,8 @@ export interface Vehicle {
   frame:Group
   front:LensPair
   rear:LensPair
+  // What it tows has tail lamps of its own, on a frame of its own.
+  tow?:{frame:Object3D,rear:LensPair}
   exhaust:LensPair
   paint:Color
   halfWidth:number
@@ -42,6 +44,8 @@ export interface Vehicle {
   emission:Vector4
   // The pattern and colour of the headlamps (vehicle-light.ts).
   kind?:'led'|'halogen'|'work'|'bike'
+  // What is left of the white lamps when somebody else's is the one to follow (ridge-fog.ts). 1 where nothing is said.
+  white?:number
   // The strips below the sills, when the owner has fitted some.
   sill?:number
  }

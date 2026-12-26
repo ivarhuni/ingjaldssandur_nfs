@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
-import { Group, Matrix4, Mesh, PerspectiveCamera, Raycaster, SpotLight, Vector3 } from 'three'
+import { Group, Matrix4, Mesh, PerspectiveCamera, Raycaster, SpotLight, Vector3, Vector4 } from 'three'
 process.env.SANDUR_COURSES = '5'
 // Vite bundles the LAN client's stylesheets. Node only needs its draw.
 registerHooks({
@@ -28,6 +28,8 @@ const { Motion } = await import('../src/replay')
 const { cuesOf, PieceThumps } = await import('../src/set-piece-cues')
 const { landingLift, levelPose, makeLens, makeRide } = await import('../src/set-piece-director')
 const { NetworkCircuit } = await import('../src/network-circuit')
+const { lampNumber } = await import('../src/lamp-light')
+const { headlightsOff } = await import('../src/vehicle-light')
 const { CircuitPlayback } = await import('../src/network-circuit-sim')
 const { makePiecePose } = await import('../src/set-piece')
 const { Stage } = await import('../src/stage')
@@ -64,12 +66,11 @@ function rig(track: Track, motion = true, extra: object = {}) {
 
 // The LAN client's own draw without a DOM or a link, which its constructor
 // needs: the guest's lens over the same v5 card.
-function lanRig(track: Track, motion = true) {
-  const view = new CircuitPlayback(track, [cars[0], cars[1]], 0)
+function lanRig(track: Track, motion = true, view = new CircuitPlayback(track, [cars[0], cars[1]], 0), slot = 0) {
   view.countdown = 0
   const idle = {update() {}}
   const circuit = Object.assign(Object.create(NetworkCircuit.prototype), {
-    ctx: {hud: {classList: {toggle() {}}}, motion, draw() {}}, link: {slot: 0}, view, following: 0,
+    ctx: {hud: {classList: {toggle() {}}}, motion, draw() {}}, link: {slot}, view, following: slot,
     models: view.racers.map(() => ({root: new Group(), update() {}})), pools: [], wakes: [], markers: [],
     chase: new Chase(), trauma: new CameraTrauma(1), contact: new ContactOnset(), landing: new LandingOnset(),
     thumps: new PieceThumps(), hitLens: new HitLens(), shift: new Vector3(), camera: new PerspectiveCamera(59, 1, .11, 6500),
@@ -77,8 +78,25 @@ function lanRig(track: Track, motion = true) {
     local: makeTrackFrame(), rival: makeTrackFrame(), ahead: makeTrackFrame(), up: new Vector3(), facing: new Vector3(),
     eye: new Vector3(), target: new Vector3(), basis: new Matrix4(),
   }) as { camera: InstanceType<typeof PerspectiveCamera>, hearing?: () => void, render(dt: number, ready: boolean): void }
-  return {race: view, lens: circuit.camera, draw: (dt: number) => circuit.render(dt, true), stop: () => circuit.hearing?.()}
+  return {race: view, circuit, lens: circuit.camera, draw: (dt: number) => circuit.render(dt, true), stop: () => circuit.hearing?.()}
 }
+
+// The lobby drives by day, and there are no lamps then. The code under it is one for all skies.
+test('both sides of a race over the network light the road before the car on their own screen, with the skirt of a race', () => {
+  const track = racingTracks[0]
+  for (const slot of [0, 1]) {
+    const view = new CircuitPlayback(track, [cars[0], cars[1]], slot), { draw, circuit } = lanRig(track, true, view, slot)
+    const models = view.racers.map(() => ({root: new Group(), update() {}, lamps: {frame: new Group(), front: [.6, .8, -1], rear: [.6, .8, 1], halfWidth: .9, emission: new Vector4()}}))
+    Object.assign(circuit, {models, lamps: 1})
+    view.countdown = 0
+    view.racers.forEach((r, i) => { r.distance = 40 + 30 * i })
+    draw(1 / 60)
+    const {position} = models[view.order.indexOf(view.watching)].root
+    assert.ok(Math.hypot(lampNumber(0, 0) - position.x, lampNumber(0, 2) - position.z) < 1.5, 'slot ' + slot)
+    assert.equal(lampNumber(2, 3), 2)
+    headlightsOff()
+  }
+})
 
 function stageRig(track: Track, motion = true) {
   const {race, stage, view} = rig(track, motion)

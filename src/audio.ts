@@ -20,6 +20,7 @@ import type { StoryPlay } from './story-play'
 import type { AtlasId } from './story-atlas'
 import { hostCall, storyCall } from './handset'
 import { StoryVoice } from './story-voice'
+import { storyVoiceClips } from './story-voices'
 import { RadioSounds, radioSoundSeconds } from './radio-sound'
 import type { RadioDeck } from './valley-radio'
 import { playMenuCue, type MenuCue } from './menu-sound'
@@ -75,7 +76,10 @@ export class Soundtrack {
   private guide?: StoryVoice
   private radioVoice?: StoryVoice
   private beatVoice?: StoryVoice
-  private readonly beatQueue:{id:string,radio:boolean,wait:number}[]=[]
+  private readonly beatQueue:{id:string,radio:boolean,wait:number,late?:number,began?:()=>void}[]=[]
+  /** With the sound off: seconds until the line on the glass has been read, and until another voice is over. */
+  private beatRead=0
+  private beatHeld=0
   private radioSounds?: RadioSounds
   private radioPanel?: RadioDeck
   private talk = (_on: boolean) => {}
@@ -108,8 +112,17 @@ export class Soundtrack {
     return this.scene === 'race' || this.scene === 'pause' || this.scene === 'photo'
   }
   private get musicChannel() {
-    if (this.scene === 'silent' || !this.master || !this.music) return
+    if (this.scene === 'silent' || !this.master || !this.music || this.hushed) return
     return this.driving ? 'race' : 'menu'
+  }
+  private hushed = false
+  /** No song and no score, for a mission whose quiet is its music. The song that plays fades away. */
+  quiet(on: boolean) {
+    if (this.hushed === on) return
+    this.hushed = on
+    this.mixScore()
+    if (on) setTimeout(() => { if (this.hushed) this.player?.mode(this.musicChannel) }, 1600)
+    else this.player?.mode(this.musicChannel)
   }
   get canSkipSong() {
     const channel = this.musicChannel
@@ -229,7 +242,7 @@ export class Soundtrack {
     return this.works??=new RoadworksSound(s.ctx,s.roadLevel)
   }
 
-  /** The bakehouse at Ástún (bakery-sound.ts). */
+  /** The kitchen in the barn at Ástún (bakery-sound.ts). */
   kitchenKit() {
     const s=this.studio
     if(!s || this.scene!=='race' || !this.master || !this.sfx)return
@@ -263,23 +276,37 @@ export class Soundtrack {
   // Short lines between mission calls. A call owns the radio even while its
   // recording loads. Waiting voices pause with the field and leave with it.
   /** radio: a call over the handset, as every call of the saga is; false for whoever stands there and speaks. */
-  /** wait: seconds of quiet before it, counted only while nobody else speaks. */
-  sagaCue(id:string,radio=true,wait=0) {this.beatQueue.push({id,radio,wait})}
-  sagaFrame(dt=0) {
+  /** wait: seconds of quiet before it, counted only while nobody else speaks. Below 0: so many seconds late at the most, else it is never said. */
+  /** began: the line starts now. It is told with the sound off too, so that its words stand on the glass. */
+  sagaCue(id:string,radio=true,wait=0,began?:()=>void) {this.beatQueue.push({id,radio,wait:Math.max(0,wait),late:wait<0?-wait:undefined,began})}
+  /** free: nobody else's words stand where the words of such a line go. */
+  sagaFrame(dt=0,free=true) {
     const voice=this.beatVoice
-    if(!voice)return
-    const play=(this.scene==='race'||this.scene==='finish'||this.scene==='menu')&&!!this.master&&!!this.sfx
-      &&!this.film&&!this.voice?.pending&&!this.guide?.pending
-    voice.enable(play)
-    if(play&&!voice.pending&&this.beatQueue.length) {
-      if((this.beatQueue[0].wait-=dt)>0)return
-      const {id,radio}=this.beatQueue.shift()!
-      voice.clear()
-      voice.play(id,undefined,radio)
+    const here=(this.scene==='race'||this.scene==='finish'||this.scene==='menu')&&!this.film
+    const talk=!!this.voice?.pending||!!this.guide?.pending
+    const heard=!!voice&&!!this.master&&!!this.sfx
+    voice?.enable(here&&heard&&!talk)
+    if(!here)return
+    this.beatRead=Math.max(0,this.beatRead-dt)
+    for(let i=this.beatQueue.length-1;i>=0;i--) {
+      const line=this.beatQueue[i]
+      if(line.late!==undefined&&(line.late-=dt)<0)this.beatQueue.splice(i,1)
     }
+    // A silent recording never ends: with the sound off another line has its five seconds.
+    this.beatHeld=talk&&!heard?this.beatHeld+dt:0
+    if(heard?talk||voice.pending:talk&&this.beatHeld<5||this.beatRead>0)return
+    const next=this.beatQueue.findIndex(line=>free||!line.began)
+    if(next<0||(this.beatQueue[next].wait-=dt)>0)return
+    const [{id,radio,began,late}]=this.beatQueue.splice(next,1)
+    if(heard) {
+      voice.clear()
+      voice.play(id,undefined,radio,late)
+    } else if(began)this.beatRead=(storyVoiceClips[id]?.duration??0)+.6
+    began?.()
   }
   clearSagaCues() {
     this.beatQueue.length=0
+    this.beatRead=0
     this.beatVoice?.clear()
   }
   get transmitting() { return !!(this.voice?.transmitting||this.beatVoice?.transmitting) }
@@ -518,9 +545,9 @@ export class Soundtrack {
     const s = this.studio
     if (!s) return
     const driving = this.driving
-    const level = this.master && this.music && !this.film ? scoreLevel[this.scene] : 0
+    const level = this.master && this.music && !this.film && !this.hushed ? scoreLevel[this.scene] : 0
     const track = this.nowPlaying
-    if (this.songLevel) smooth(this.songLevel.gain, track ? level : 0, s.ctx.currentTime, .09)
+    if (this.songLevel) smooth(this.songLevel.gain, track ? level : 0, s.ctx.currentTime, this.hushed ? .45 : .09)
     if (this.score && (!level || track || this.score.driving !== driving)) {
       this.score.stop(!!track)
       this.score = undefined

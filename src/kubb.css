@@ -1,8 +1,0 @@
-[data-screen="field"] #telemetry:has(.kubb-hud) + #ui {pointer-events:none}
-[data-screen="field"] #telemetry:has(.kubb-hud) + #ui .pause-icon {top:3.2vh;right:2.6vw;pointer-events:auto}
-.kubb-hud {position:absolute;inset:0;--edge:2.6vw;--inset:3.2vh}
-.kubb-hud .visit-strip>svg {color:var(--ice)}
-.kubb-hud [data-matches] {display:flex;gap:calc(5*var(--px))}
-.kubb-hud [data-matches] i {display:block;width:calc(32*var(--px));color:#4c6378}
-.kubb-hud [data-matches] i.won {color:#ffd462}
-.kubb-hud [data-matches] svg {display:block;width:100%}

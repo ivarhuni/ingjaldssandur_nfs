@@ -41,13 +41,14 @@ import { farmWires } from './farm-wires'
 import { NeonSigns } from './neon-signs'
 import { roamFinds } from './roam-discoveries'
 
-export function makeScenery(track: Track, light: SkyLight = 'aurora', winter = false): Group {
-  return drain(scenerySteps(track,light,winter))
+export function makeScenery(track: Track, light: SkyLight = 'aurora', winter = false, without?: string): Group {
+  return drain(scenerySteps(track,light,winter,without))
 }
 
-export function* scenerySteps(track: Track, light: SkyLight, winter = false): Steps<Group> {
+/** without: the kind of building whose place stays empty, for a mission that brings its own. */
+export function* scenerySteps(track: Track, light: SkyLight, winter = false, without?: string): Steps<Group> {
   const terrain = terrainFor(track)
-  const kit = new FarmKit(terrain.height, light, terrain.time, winter)
+  const valley = {}, kit = new FarmKit(terrain.height, light, terrain.time, winter, valley)
   const descent = isDescent(track)
   const sectors = new Map<number,FarmKit>()
   const signs = new NeonSigns(light, terrain.time)
@@ -57,7 +58,7 @@ export function* scenerySteps(track: Track, light: SkyLight, winter = false): St
     // silhouette LOD so we don't draw every fence post across the valley.
     if (!descent && !cell) return kit.world
     let sector = sectors.get(cell)
-    if (!sector) sectors.set(cell, sector = new FarmKit(terrain.height, light, terrain.time, winter))
+    if (!sector) sectors.set(cell, sector = new FarmKit(terrain.height, light, terrain.time, winter, valley))
     return sector.world
   }
   function* finish(root: Group) {
@@ -137,7 +138,8 @@ export function* scenerySteps(track: Track, light: SkyLight, winter = false): St
     if (type === 'hraun') services.push([p,-66,110])
     if (type === 'astun') services.push([p,-45,1])
     if (type === 'saebol') services.push([p,-21,-66])
-    switch (type) {
+    if (type === without) p.shade(w+3,d+3)
+    else switch (type) {
       case 'church': saebolChurch(p); churchyard(p); break
       case 'garage':
       case 'sheepFront':

@@ -20,7 +20,7 @@ export class Things {
   constructor(private readonly ground:Ground,private readonly at:readonly Pose[]) {
     this.root.name='Vindkarlinn · plates and fans'
     const paint=(name:string,color:number,roughness:number,metalness=0)=>{const m=new T.MeshStandardMaterial({name:'Vindkarlinn · '+name,color,roughness,metalness});this.made.push(m);return m}
-    const red=paint('plate',0xc4170f,.42),rim=paint('rim',0xe9e4d8,.6),steel=paint('fan box',0xb4b7b3,.5,.25),rubber=paint('apron',0x23262a,.92),dark=paint('fan',0x14171a,.8)
+    const red=paint('plate',0xc4170f,.42),rim=paint('rim',0xe9e4d8,.6),steel=paint('fan box',0x9b9e9a,.5,.25),rubber=paint('apron',0x23262a,.92),dark=paint('fan',0x14171a,.8)
     const disc=this.keep(new T.CylinderGeometry(1.42,1.5,thick,56)),edge=this.keep(new T.CylinderGeometry(1.66,1.8,thick*.7,56))
     this.plates=at.map(p=>{
       const g=new T.Group(),top=new T.Mesh(disc,red),foot=new T.Mesh(edge,rim)

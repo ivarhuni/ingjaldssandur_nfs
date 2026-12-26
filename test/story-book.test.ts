@@ -11,7 +11,7 @@ const lines=(c:StoryChapter)=>[...c.intro,...c.steps.map(s=>s.line),...c.outro]
 test('the log follows one year from calling Kolla to the family finish',()=>{
   assert.deepEqual(storyBook.map(c=>c.id),
     ['sheep','mow','rake','bale','wrap','rubbish','feed','bonfire','snowmobile','rally'])
-  assert.deepEqual(storyBook.filter(c=>c.winter).map(c=>c.id),['feed','bonfire','snowmobile'])
+  assert.deepEqual(storyBook.filter(c=>c.winter).map(c=>c.id),['feed','bonfire','snowmobile','rally'])
   assert.equal(chapter('bonfire').light,'aurora')
   for(const c of storyBook) {
     const car=cars.find(v=>v.id===c.car)

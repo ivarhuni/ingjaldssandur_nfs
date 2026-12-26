@@ -1,6 +1,7 @@
 // Plays the real game and listens to the valley in every mode: that the ear is
-// the camera, that each place has its beds, that the fell, the rooms and Kolla's
-// bell are where they should be, and that the menu is silent afterwards.
+// the camera, that each place has its beds, that the fell and the rooms are
+// where they should be, that Kolla's bell stays out (it was a siren over a whole
+// mission), and that the menu is silent afterwards.
 // Runs the development server with the long courses, since only they have
 // tunnels. Nothing reaches a speaker. Writes .studio/world-sound/result.json.
 import assert from 'node:assert/strict'
@@ -83,7 +84,23 @@ try {
     }
   })
   await watch()
-  const note = async (name, seconds = 4) => {
+  // The sound is made in real time. On a Mac that does other work the pictures come a few in a second, and
+  // then the car has hardly moved and the echo is not there yet: wait for a quieter moment, or say so.
+  const brisk = async () => {
+    let rate = 0
+    for (let i = 0; i < 120; i++) {
+      rate = await page.evaluate(() => new Promise(done => {
+        const from = performance.now()
+        let n = 0
+        const tick = () => { n++; performance.now() - from < 1000 ? requestAnimationFrame(tick) : done(1000 * n / (performance.now() - from)) }
+        requestAnimationFrame(tick)
+      }))
+      if (rate >= 30) return
+    }
+    throw new Error('too slow to listen: ' + rate.toFixed(1) + ' frames a second. Run it again when the machine is free')
+  }
+  const note = async (name, seconds = 4, wait = true) => {
+    if (wait) await brisk()
     const r = result[name] = await page.evaluate(s => window.probe.read(s), seconds)
     console.log(name, JSON.stringify(r))
     await page.screenshot({path: out + '/' + name + '.jpg', quality: 80})
@@ -129,7 +146,7 @@ try {
   assert.equal(roam.listening, 'field')
   assert.ok(roam.flock > 0, 'no sheep are known')
   await page.keyboard.down('w')
-  const driven = await note('roam-driving', 6)
+  const driven = await note('roam-driving', 6, false)
   await page.keyboard.up('w')
   audible(driven, 'roam-driving')
   assert.ok(Math.hypot(driven.ear[0] - roam.ear[0], driven.ear[2] - roam.ear[2]) > 20, 'the ear stayed behind')
@@ -151,23 +168,22 @@ try {
     await home()
   }
 
-  // 3. The Saga: the sheep round-up, with the bell, and a honk.
-  const atlas = async id => {
+  // 3. The Saga: the sheep round-up, without the bell, and a honk.
+  const shelf = async act => {
     await click('story')
     await page.waitForFunction(() => document.body.dataset.screen !== 'home')
     await pastPlayers()
     await screen('story-setup')
     await click('story-continue')
-    await screen('story-atlas')
-    await click('atlas-' + id)
+    await screen('shelf')
+    await click(act)
   }
-  await atlas('year')
-  await screen('story')
-  await click('story-0')
+  await shelf('story-0')
   await screen('field')
   const sheep = await note('story-sheep', 8)
   audible(sheep, 'story-sheep')
-  assert.ok(sheep.bell !== undefined, 'Kolla has no bell')
+  assert.equal(sheep.bell, undefined, 'Kolla rings again')
+  await brisk()
   result.honk = await page.evaluate(async () => {
     const {game} = window.probe
     const quiet = await window.probe.read(1.2)
@@ -180,7 +196,7 @@ try {
   await home()
 
   // 4. In the air.
-  await atlas('plane')
+  await shelf('atlas-plane')
   await screen('field')
   audible(await note('plane', 6), 'plane')
   await home()
@@ -190,6 +206,10 @@ try {
   await screen('events')
   await click('tour')
   await screen('tour')
+  // The first picture builds the whole landscape in one go, behind a dark veil. Listen when the camera flies.
+  const opened = Date.now()
+  await page.waitForFunction(() => window.probe.ears.ear.frame > 20)
+  console.log('tour flies after', Date.now() - opened, 'ms')
   const tour = await note('tour', 6)
   audible(tour, 'tour', false)
   assert.equal(tour.listening, 'scene')
@@ -215,15 +235,15 @@ try {
   assert.ok(zone, 'this course has no tunnel')
   const put = d => page.evaluate(to => { const {player} = window.probe.race; player.distance = to; player.speed = 20 }, d)
   await put(zone.start - 160)
-  const outside = await note('race-before', 1.5)
+  const outside = await note('race-before', 1.5, false)
   assert.equal(outside.room, 'valley')
   await put(zone.start + 30)
-  const inside = await note('race-inside', 2)
+  const inside = await note('race-inside', 2, false)
   assert.equal(inside.room, zone.room)
   assert.equal(inside.shelter, 1)
   assert.ok(inside.level.room > outside.level.room + 6, 'the room is not louder inside: ' + outside.level.room + ' to ' + inside.level.room)
   await put(zone.end + 60)
-  assert.equal((await note('race-after', 2)).room, 'valley')
+  assert.equal((await note('race-after', 2, false)).room, 'valley')
   await home()
   assert.deepEqual(errors, [])
   result.ok = true

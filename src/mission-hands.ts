@@ -39,15 +39,20 @@ export class ArrivalHands {
   }
 }
 
+/** Somebody has a key or a stick in his own hand. */
+export const touched=(input:Hands)=>input.throttle>.25||input.brake>.25||Math.abs(input.steer)>.25||!!(input.boost||input.handbrake||input.item||input.itemHold||input.reset||input.go||input.kvitta)
+
 /** Seconds without a key before the game drives by itself. */
 export const idleSeconds=20
 
 /** Whoever presses nothing is taken along: the pedal goes down by itself and stays down until he touches a key. */
 export class IdleHands {
   private still=0
+  /** The pedal is down by itself: nobody has touched a key for so long. */
+  get alone() {return this.still>=idleSeconds}
   /** Only while he has the pedals. A film in between neither counts nor lets go. */
   press<D extends Hands>(input:D,dt:number):D {
-    if(input.throttle>.25||input.brake>.25||Math.abs(input.steer)>.25||input.boost||input.handbrake||input.item||input.itemHold||input.reset||input.go||input.kvitta) {this.still=0;return input}
+    if(touched(input)) {this.still=0;return input}
     const before=this.still
     this.still+=dt
     if(this.still<idleSeconds)return input

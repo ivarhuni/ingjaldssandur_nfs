@@ -15,6 +15,9 @@ class Deep {
   private readonly motorGain:GainNode
   private readonly washGain:GainNode
   private readonly washTone:BiquadFilterNode
+  private readonly air:BiquadFilterNode
+  private readonly airGain:GainNode
+  private lump=77
   constructor(private readonly c:BaseAudioContext,out:AudioNode) {
     const n=c.sampleRate*4, noise=c.createBuffer(1,n,c.sampleRate), d=noise.getChannelData(0)
     let k=0, seed=9
@@ -31,20 +34,26 @@ class Deep {
     this.washTone=c.createBiquadFilter();this.washTone.type='lowpass';this.washTone.frequency.value=300
     this.washGain=c.createGain();this.washGain.gain.value=0
     this.wash.connect(this.washTone);this.washTone.connect(this.washGain);this.washGain.connect(out)
+    // Air on its way up: the same water, a little higher and in soft lumps. No pitch in it.
+    this.air=c.createBiquadFilter();this.air.type='bandpass';this.air.frequency.value=520;this.air.Q.value=.6
+    this.airGain=c.createGain();this.airGain.gain.value=0
+    this.wash.connect(this.air);this.air.connect(this.airGain);this.airGain.connect(out)
     this.motor.start();this.motor2.start();this.wash.start()
   }
-  run(speed:number,motor:number,water:number) {
+  run(speed:number,motor:number,water:number,air=0) {
+    this.lump=(this.lump*16807)%2147483647
+    this.airGain.gain.setTargetAtTime(air*(.10+.16*(this.lump/2147483647)),this.c.currentTime,.07)
     const t=this.c.currentTime, v=clamp(Math.abs(speed)/8)
     this.motor.frequency.setTargetAtTime(50+v*8,t,.6);this.motor2.frequency.setTargetAtTime(75+v*12,t,.6)
     this.motorGain.gain.setTargetAtTime(motor*(.06+.08*v),t,.35)
     this.washGain.gain.setTargetAtTime(water*(.05+.10*v),t,.4);this.washTone.frequency.setTargetAtTime(230+v*260,t,.5)
   }
-  dispose() {for(const o of [this.motor,this.motor2,this.wash]) {try {o.stop()} catch {/* It never started. */}}this.motorGain.disconnect();this.washGain.disconnect()}
+  dispose() {for(const o of [this.motor,this.motor2,this.wash]) {try {o.stop()} catch {/* It never started. */}}this.motorGain.disconnect();this.washGain.disconnect();this.airGain.disconnect()}
 }
 
 export class SubSound {
   constructor(private readonly ctx:FieldContext,cues:readonly SceneCueName[]=[]) {for(const c of cues)ctx.prepareCue?.(c)}
-  /** Every frame. motor and water: 0 silent, 1 as loud as they get. */
-  run(speed:number,motor:number,water:number) {this.ctx.soundKit?.('submarine',(c,out)=>new Deep(c,out))?.run(speed,motor,water)}
+  /** Every frame. motor, water and air on its way up: 0 silent, 1 as loud as they get. */
+  run(speed:number,motor:number,water:number,air=0) {this.ctx.soundKit?.('submarine',(c,out)=>new Deep(c,out))?.run(speed,motor,water,air)}
   cue(name:SceneCueName,gain=1,{pan=0,pitch}:{pan?:number,pitch?:number}={}) {this.ctx.sceneCue?.(name,{gain,pan,pitch})}
 }

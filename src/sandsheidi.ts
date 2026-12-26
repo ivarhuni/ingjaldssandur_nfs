@@ -4,6 +4,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ranged } from './descent-scenery'
 import { FarmKit } from './farm-kit'
+import { activeGraphics } from './graphics'
 import type { SkyLight } from './sky'
 import type { terrainFor } from './terrain-height'
 import type { Track } from './types'
@@ -32,7 +33,23 @@ function paint() {
   return map
 }
 
-function cabin() {
+/** Low has no map of the lamps (lamp-field.ts): there the wall itself is told of the one light that may stand in the hut's window,
+    and gives it back in its own colour. xyz is where it stands, w how strongly it burns. */
+export const candleOn = (scene: T.Object3D | null | undefined) =>
+  ((scene?.getObjectByName('Guðnabúð') as T.Mesh | undefined)?.material as T.Material | undefined)?.userData.candle as { value: T.Vector4 } | undefined
+function byCandle(material: T.Material) {
+  const candle = material.userData.candle = { value: new T.Vector4(0,0,0,0) }
+  material.customProgramCacheKey = () => 'hut-candle'
+  material.onBeforeCompile = shader => {
+    shader.uniforms.candle = candle
+    shader.fragmentShader = 'uniform vec4 candle;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+      vec3 candleWay = candle.xyz - cameraPosition + vViewPosition * mat3(viewMatrix);
+      float candleFacing = dot(normalize(candleWay),normal * mat3(viewMatrix));
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.,.54,.20) * candle.w * (.2 + .8 * max(0.,candleFacing)) / (1. + 1.7 * dot(candleWay,candleWay));`)
+  }
+}
+
+function cabin(afterDark: boolean) {
   const parts: T.BufferGeometry[] = []
   const tint = new T.Color()
   function add(part: T.BufferGeometry, color: number, face?: 'wall' | 'sign') {
@@ -100,6 +117,7 @@ function cabin() {
   add(new T.SphereGeometry(.235,16,10).scale(1,1.12,1).translate(-1.16,3.13,1.46),0xff9d32)
   const mesh = new T.Mesh(mergeGeometries(parts),new T.MeshLambertMaterial({vertexColors:true,map:paint()}))
   mesh.name = 'Guðnabúð'
+  if (afterDark && activeGraphics().shader === 'low') byCandle(mesh.material)
   return mesh
 }
 
@@ -112,7 +130,7 @@ export function sandsheidiShelter(land: ReturnType<typeof terrainFor>, light: Sk
   const {x, z, yaw} = shelterSite(land.track)
   const kit = new FarmKit(land.height,light,land.time)
   const site = kit.world.ground(x,z,yaw)
-  const hut = cabin()
+  const hut = cabin(light !== 'day')
   hut.position.copy(site.origin)
   hut.rotation.y = site.yaw
   site.shade(4.1,4.76,.72)

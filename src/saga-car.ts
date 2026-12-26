@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { isMission, sagaMissions, tenthPage, type SagaMission, type SagaStep } from './saga-chapters'
 
 export const lampKey='sandur.saga.lamps.v1'
@@ -39,7 +40,7 @@ export class LampBook {
   }
 
   private save() {
-    try { this.store().setItem(lampKey,JSON.stringify(this.earned)) }
+    try { write(this.store(),lampKey,JSON.stringify(this.earned)) }
     catch { /* Keep this sitting's order in memory. */ }
   }
 }

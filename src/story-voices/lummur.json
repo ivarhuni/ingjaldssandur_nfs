@@ -1,0 +1,44 @@
+{
+  "lummur-butter": {
+    "speaker": "gummi",
+    "text": "Smjör á pönnuna!",
+    "duration": 0.91,
+    "file": "lummur-butter.mp3"
+  },
+  "lummur-give": {
+    "speaker": "gummi",
+    "text": "Heitar lummur handa þér, Adda Langamma!",
+    "duration": 1.894,
+    "file": "lummur-give.mp3"
+  },
+  "lummur-open": {
+    "speaker": "gummi",
+    "text": "Adda Langamma er svöng. Bökum lummur handa henni!",
+    "duration": 2.652,
+    "file": "lummur-open.mp3"
+  },
+  "lummur-pour": {
+    "speaker": "gummi",
+    "text": "Mjólk og egg út í grautinn!",
+    "duration": 1.449,
+    "file": "lummur-pour.mp3"
+  },
+  "lummur-top": {
+    "speaker": "gummi",
+    "text": "Sykur, sulta eða ber?",
+    "duration": 1.435,
+    "file": "lummur-top.mp3"
+  },
+  "lummur-toss": {
+    "speaker": "gummi",
+    "text": "Allar í einu, hátt upp!",
+    "duration": 1.255,
+    "file": "lummur-toss.mp3"
+  },
+  "lummur-turn": {
+    "speaker": "gummi",
+    "text": "Nú koma bólur. Nú má snúa!",
+    "duration": 1.809,
+    "file": "lummur-turn.mp3"
+  }
+}

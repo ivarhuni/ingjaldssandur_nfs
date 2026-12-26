@@ -1,11 +1,11 @@
 import type { Stand } from './mission-cut'
 import type { StoryId } from './story-book'
 
-// Where the two of them dance when a page is done. The celebration finds its own
+// Where the blanket is when a page is done. The celebration finds its own
 // place before the machine. Two endings have something tall standing there, and one has a fire to stand by.
 
 type Car={readonly x:number,readonly z:number,readonly yaw:number}
-/** What the celebration needs before the dancers, beside them and behind them, for the people and for the lens. */
+/** What the celebration needs before the two of them, beside them and behind them, for the people and for the lens. */
 const room={side:6.4,ahead:7,back:1.6}
 /** The skip at Sæból: metres past the ring's centre, and round it. */
 export const skip={ahead:4.3,round:2.7}
@@ -14,7 +14,7 @@ const inland=2.96
 
 /** At the lookout, well back from the fire: it burns behind them, between two of them on the last picture, and no pole
  *  stands behind a head. The second place is for whoever stopped on the first. */
-const lookouts:readonly Stand[]=[{x:-692,z:-700.4,yaw:2.58,near:true},{x:-677.6,z:-705.2,yaw:2.22,near:true}]
+const lookouts:readonly Stand[]=[{x:-692,z:-700.4,yaw:2.58},{x:-677.6,z:-705.2,yaw:2.22}]
 /** Half the car, and how far behind it its trailer is. */
 const long=2.4, trailer=4.2
 
@@ -25,7 +25,7 @@ export function roomTo({x,z,yaw}:Stand,at:{readonly x:number,readonly z:number},
 }
 
 export function storyFloor(id:StoryId,car:Car,goal:{readonly x:number,readonly z:number}):Stand|undefined {
-  // The car stops under the arch. They dance further on, and the title stands in the sky above the chequers.
+  // The car stops under the arch. The blanket is further on, and the title stands in the sky above the chequers.
   if(id==='rally')return {x:car.x+14*Math.sin(car.yaw),z:car.z-14*Math.cos(car.yaw),yaw:car.yaw}
   if(id==='bonfire') {
     const behind={x:car.x-trailer*Math.sin(car.yaw),z:car.z+trailer*Math.cos(car.yaw)}

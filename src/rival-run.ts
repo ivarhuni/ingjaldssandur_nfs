@@ -30,6 +30,8 @@ export class RivalRun {
     const t=circuit(this.rung,this.round)
     return this.rung===8?{...t,laps:2}:t
   }
+  /** Metres one sees in the fog of the pass. Kristján's lamp is seen before he is. */
+  get fog() {return this.rung===4?165:undefined}
   get sky() {return worldLight({light:ladder[this.rung].light[this.round],winter:this.rung===3})}
 
   race(hero:StoryHero) {

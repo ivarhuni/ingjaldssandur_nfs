@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core'
 import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
+import {homeShown,watchHome} from './home-first.mjs'
 
 const out='.studio/languages'
 // One finished round of a one-player Flugtak cup, as smoke.mjs seeds it.
@@ -19,7 +20,7 @@ try {
   page.on('console',m=>{if(m.type()==='error') failures.push(m.text().slice(0,200))})
   // Name the file a failed load wanted: the console line alone does not.
   page.on('requestfailed',r=>{if(!r.url().startsWith('blob:')) failures.push('request failed: '+r.url().slice(0,160))})
-  page.setDefaultTimeout(12000)
+  page.setDefaultTimeout(60000) // the first click on Bændahringur builds its cards: three seconds alone, twelve on a full Mac
   // The title car's drive-in has been seen: a first click acts at once.
   await page.addInitScript(()=>sessionStorage.setItem('sandur.arrived','1'))
   const act=name=>page.locator('[data-act="'+name+'"]').first()
@@ -36,13 +37,14 @@ try {
     await page.waitForFunction(()=>document.body.dataset.screen!=='players' || document.activeElement?.dataset.act?.startsWith('players-'),null,{timeout:2000}).catch(()=>{})
     if(await page.evaluate(()=>document.body.dataset.screen==='players')){await page.keyboard.press('Escape');await page.waitForTimeout(100)}
   }
+  await watchHome(page)
   await page.goto(url)
   await screen('home')
   for(const locale of ['is','en']) {
     const is=locale==='is'
     await page.waitForSelector('html[lang="'+locale+'"] body[data-screen="home"]')
     await page.evaluate(()=>document.fonts.ready)
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'cup')
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),(await homeShown(page)).firstCard)
     assert.equal(await act('settings').textContent(),is?'Stillingar':'Settings')
     const examine=async name=>{
       await page.evaluate(async()=>{await document.fonts.ready;await Promise.allSettled(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished))})

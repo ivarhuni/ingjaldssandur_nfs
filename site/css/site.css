@@ -484,7 +484,7 @@ html{scroll-padding-bottom:72px}
 @media (max-width:900px){
   .hero{grid-template-rows:auto auto auto;min-height:0}
   .hero-art{bottom:auto;height:min(64svh,560px)}
-  .hero-art img{object-position:70% 50%}
+  .hero-art img{object-position:42% 50%}
   .hero-art::after{background:linear-gradient(0deg,#030a14 0%,#030a14cc 18%,#030a1400 44%),linear-gradient(180deg,#020a15b3 0%,transparent 22%),linear-gradient(90deg,#020a15a6 0%,transparent 55%)}
   .mast{padding-top:14px;font-size:12px;letter-spacing:.14em}
   .location{gap:.7em}

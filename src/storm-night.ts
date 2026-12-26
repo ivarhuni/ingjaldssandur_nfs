@@ -11,6 +11,10 @@ import { makeVehicle } from './vehicle'
 
 // The front steals the light. Leave enough cold skylight to read the wood
 // of the barn, then let the first torch and the hot lamps do the rest.
+/** How far into the film of the storm somebody watched, in seconds: Bettý's first call is in it, and the
+ * plough does not call it once more. A skip jumps to the last frame without any time passing. */
+export const stormFilm={watched:0,calledAt:11.6}
+
 export function stormExposure(ctx:FieldContext) {
   const lights:{light:T.Light,hue:T.Color,initial:number}[]=[]
   // The farm kit batches the lit panes apart from the dark building.

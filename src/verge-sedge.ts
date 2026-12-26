@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { activeGraphics } from './graphics'
+import { stands } from './snow-skin'
 import { drain, type Steps } from './steps'
 import { skyDirection, type SkyLight } from './sky'
 import type { Track } from './types'
@@ -90,6 +91,35 @@ export function sedgeTexture() {
   return map
 }
 
+// Dead grass in the snow: a few thin stalks from one foot, no two of a length, and
+// all of them lie over with the wind. Smooth snow covers them.
+export const deadGrass = {
+  stands,
+  /** Where a corner of the fan stands, from its foot: side -1 to 1 at the top, 0 at the foot. */
+  vertex: /* glsl */`
+    vec3 deadStalk(float side, float up, float tall, float turn) {
+      vec2 lee = vec2(-.92,-.39), across = mat2(cos(turn),sin(turn),-sin(turn),cos(turn)) * vec2(-lee.y,lee.x);
+      vec2 top = lee * (.62 + .22*(1.-side*side)) + across * side * .46;
+      return vec3(top.x,1.,top.y) * tall * up;
+    }
+  `,
+  // The number of a tuft stands before the point in its across coordinate: 2 n + 0 to 1.
+  // Each pixel meets one stalk, and a stalk is never thinner than a pixel, only fainter.
+  fragment: (thick: number, faint: boolean) => /* glsl */`
+    float tuftNo = floor(vMapUv.x*.5), fan = vMapUv.x - 2.*tuftNo - .5, up = vMapUv.y;
+    // The whole tuft hangs a little to one side.
+    float hang = .22*fract(tuftNo*.381) - .11, side = fan - hang*up*up;
+    float stalkNo = floor(clamp(1.25*side/max(up,.001) + .5,0.,.999)*7.);
+    vec3 lot = fract(sin(vec3(stalkNo,stalkNo+7.3,stalkNo+17.9)*12.99 + tuftNo*78.23)*vec3(437.5,281.3,353.7));
+    float aim = .8*((stalkNo + .5 + .5*(lot.x-.5))/7. - .5) + .05*(lot.y-.5)*up, runs = aim + 2.*hang*up;
+    float tallest = .42 + .58*lot.z, along = up/tallest;
+    float ear = step(.45,lot.y) * smoothstep(.72,.80,along) * (1.-smoothstep(.92,1.,along));
+    float thick = ${thick.toFixed(4)} * (1. - .7*along + 1.1*ear);
+    float pixel = max(1e-5,length(vec2(uvX.x - runs*uvX.y,uvY.x - runs*uvY.y)));
+    float stalk = clamp((max(thick,.5*pixel) - abs(side - aim*up))/pixel + .5,0.,1.) * step(along,1.)${faint ? ' * min(1.,2.*thick/pixel)' : ''};
+  `,
+}
+
 const fanUV = /* glsl */`
           // Pin every stalk to the common root, including the outer ones.
           float centre = .25 + .5 * step(.5,coords.x);
@@ -104,6 +134,10 @@ export function shadeSedge(shader: THREE.WebGLProgramParametersWithUniforms, tra
     light === 'rain' ? new THREE.Color(.28,.33,.38) : new THREE.Color(.13,.18,.26)
   shader.uniforms.sun = {value:skyDirection(track,light)}
   shader.uniforms.skyTint = {value:sky}
+  // Straw in the snow, as bright as the snow that it stands in lets it be.
+  shader.uniforms.strawLight = {value: light === 'day' ? (fine ? new THREE.Color(.66,.52,.36) : new THREE.Color(1,.93,.82)) :
+    light === 'sunset' ? new THREE.Color(1,.60,.34) : light === 'rain' ? new THREE.Color(.5,.50,.48) :
+    fine ? new THREE.Color(3.2,2,.8) : new THREE.Color(1.8,1.65,1.4)}
   if (fine) {
     shader.defines = {...shader.defines, SUNLIT_SEDGE:1}
     shader.uniforms.directSun = {value:light === 'day' || light === 'sunset' ? 1 : 0}
@@ -111,6 +145,9 @@ export function shadeSedge(shader: THREE.WebGLProgramParametersWithUniforms, tra
   shader.vertexShader = /* glsl */`
     uniform vec3 sun, skyTint;
     varying vec3 vStraw;
+    #ifdef WINTER
+      uniform vec3 strawLight;
+    #endif
     #ifdef SUNLIT_SEDGE
       uniform float directSun;
       // Backlighting is strongest in the upper, thin part of each blade.
@@ -136,6 +173,31 @@ export function shadeSedge(shader: THREE.WebGLProgramParametersWithUniforms, tra
   ` + shader.vertexShader
   shader.fragmentShader = 'varying vec3 vStraw;\n' + shader.fragmentShader
     .replace('#include <map_fragment>', /* glsl */`
+      #ifdef WINTER
+      vec2 uvX = dFdx(vMapUv), uvY = dFdy(vMapUv);
+      if (vMapUv.x > 1.6) {
+        ${deadGrass.fragment(.014,fine)}
+        #ifdef ALPHA_TO_COVERAGE
+          if (stalk < .05) discard;
+          diffuseColor.a = stalk;
+        #else
+          if (stalk < .35) discard;
+        #endif
+        vec3 dry = mix(vec3(.48,.35,.17),vec3(.70,.56,.29),lot.y) * (.5 + .5*min(1.,1.6*along)) + ear*vec3(.10,.08,.04);
+        diffuseColor.rgb = dry * vColor.rgb;
+      } else if (vMapUv.x >= 0.) {
+        // The snow has sunk round the foot and lies in its own blue shade there.
+        #ifndef ALPHA_TO_COVERAGE
+          discard;
+        #endif
+        float deep = .5*(1. - smoothstep(.25,1.,2.*length(vMapUv - vec2(1.,.5))));
+        if (deep < .05) discard;
+        diffuseColor.a = deep;
+        diffuseColor.rgb = vec3(.20,.29,.46) * vColor.rgb;
+      } else {
+        diffuseColor.rgb *= vColor.rgb;
+      }
+      #else
       if (vMapUv.x >= 0.) {
         vec2 coords = vMapUv;
         #ifdef SEDGE_FAN
@@ -160,6 +222,7 @@ export function shadeSedge(shader: THREE.WebGLProgramParametersWithUniforms, tra
       } else {
         diffuseColor.rgb *= vColor.rgb;
       }
+      #endif
     `)
     .replace('#include <color_fragment>', '')
     .replace('#include <alphatest_fragment>', '')
@@ -180,12 +243,6 @@ const fanProjection = /* glsl */`
       vec2 spread = tuft.xz - root.xz;
       #ifdef SUNLIT_SEDGE
         flare += .20;
-        #ifdef WINTER
-          float exposed = smoothstep(-.36,.76,sin(root.x*.74 + root.z*.43));
-          flare *= .47 + .26*exposed;
-          tuft.y = root.y + (tuft.y-root.y) * (.13+.44*exposed);
-          bend *= .36;
-        #endif
       #endif
       tuft.xz = root.xz + spread * flare
         + instanceMatrix[2].xz * (.18 * uv.y * (1.-abs(uv.x*2.-1.)));
@@ -193,12 +250,21 @@ const fanProjection = /* glsl */`
       float h = max(0.,tuft.y - root.y);
       tuft.xz -= vec2(.92,.39) * h * bend;
       tuft.y -= h * bend * bend * .5;
+      #ifdef WINTER
+        float exposed = ${deadGrass.stands('root')}, own = fract(root.x*.37 + root.z*.51);
+        float tall = exposed * clamp(.8*instanceMatrix[1].y + .13,.26,.66) * (1. + .22*bend);
+        tuft.xyz = root + deadStalk(2.*uv.x-1.,uv.y,tall,2.2*fract(root.x*1.7 + root.z*2.3) - 1.1);
+        tuft.xz -= vec2(.92,.39) * .5 * bend * tall * uv.y;
+      #endif
       tuft.xyz = mix(tuft.xyz, root, smoothstep(54., 124., range));
       vec4 mvPosition = modelViewMatrix * tuft;
       gl_Position = projectionMatrix * mvPosition;
 
       float tile = step(.5, fract(root.x*.31 + root.z*.24));
       vMapUv.x = .5 * (tile + (instanceMatrix[0].x < 0. ? uv.x : 1.-uv.x));
+      #ifdef WINTER
+        vMapUv = vec2(uv.x + 2. + 2.*floor(own*61.),uv.y);
+      #endif
 `
 
 // Match the folded silhouette, wind phase, texture choice and distance
@@ -213,12 +279,19 @@ export function sedgeShadows(material: THREE.MeshBasicMaterial, time: THREE.Unif
     if (fine) shader.defines = {...shader.defines,SUNLIT_SEDGE:1}
     shader.uniforms.windTime = time
     shader.uniforms.sedgeEye = eye
-    shader.vertexShader = 'uniform vec3 sedgeEye;\nuniform float windTime;\n' +
+    shader.vertexShader = 'uniform vec3 sedgeEye;\nuniform float windTime;\n' + deadGrass.vertex +
       shader.vertexShader.replace('#include <project_vertex>',fanProjection)
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
-      vec2 coords = vMapUv;
-      ${fanUV}
-      diffuseColor.a *= texture2D(map, coords).a;
+      #ifdef WINTER
+        // Thicker than the stalks: their shadows run together at the foot.
+        vec2 uvX = dFdx(vMapUv), uvY = dFdy(vMapUv);
+        ${deadGrass.fragment(.026,false)}
+        diffuseColor.a *= stalk;
+      #else
+        vec2 coords = vMapUv;
+        ${fanUV}
+        diffuseColor.a *= texture2D(map, coords).a;
+      #endif
     `)
   }
   material.addEventListener('dispose',()=>depth.dispose())
@@ -241,13 +314,16 @@ export function sedgeMaterial(track: Track, time: THREE.Uniform<number>, light: 
     shader.defines = {...shader.defines, SEDGE_FAN:1}
     shader.uniforms.windTime = time
     shadeSedge(shader,track,light,fine)
-    shader.vertexShader = 'uniform float windTime;\n' + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`
+    shader.vertexShader = 'uniform float windTime;\n' + deadGrass.vertex + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`
       vec3 sedgeEye = cameraPosition;
       ${fanProjection}
       vStraw = straw(view, uv.y) * (.68 + vColor.g);
       vColor.rgb *= vec3(.97,1.06,.79) * (.87 + .54*uv.y);
       #ifdef SUNLIT_SEDGE
         vColor.rgb = sunlitBlade(vColor.rgb,view,uv.y);
+      #endif
+      #ifdef WINTER
+        vColor.rgb = strawLight * (.82 + .36*fract(7.3*own));
       #endif
     `)
   }

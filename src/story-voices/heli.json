@@ -1,8 +1,8 @@
 {
   "host-heli-1": {
     "speaker": "gummi",
-    "text": "Aron Máni og Jói! Hjólið datt af Masseynum og rúllaði niður í fjöru!",
-    "duration": 4.342,
+    "text": "Hjólið datt af Masseynum og rúllaði í fjöruna!",
+    "duration": 2.432,
     "file": "host-heli-1.mp3"
   },
   "host-heli-2": {
@@ -37,27 +37,9 @@
   },
   "heli-winch-wheel": {
     "speaker": "gummi",
-    "text": "Krókurinn er á! Ýtið þrisvar og hífið!",
-    "duration": 2.522,
+    "text": "Krókurinn er á!",
+    "duration": 1.08,
     "file": "heli-winch-wheel.mp3"
-  },
-  "heli-one": {
-    "speaker": "gummi",
-    "text": "Einn!",
-    "duration": 0.5034,
-    "file": "heli-one.mp3"
-  },
-  "heli-two": {
-    "speaker": "gummi",
-    "text": "Tveir!",
-    "duration": 0.6102,
-    "file": "heli-two.mp3"
-  },
-  "heli-three": {
-    "speaker": "gummi",
-    "text": "Þrír! Og upp!",
-    "duration": 1.4112,
-    "file": "heli-three.mp3"
   },
   "heli-carry-wheel": {
     "speaker": "gummi",
@@ -91,8 +73,8 @@
   },
   "heli-winch-lamb": {
     "speaker": "arelia",
-    "text": "Karfan er komin. Ýtið þrisvar, varlega!",
-    "duration": 2.7414,
+    "text": "Karfan er komin.",
+    "duration": 1.2,
     "file": "heli-winch-lamb.mp3"
   },
   "heli-carry-lamb": {
@@ -109,8 +91,8 @@
   },
   "heli-reunion": {
     "speaker": "arelia",
-    "text": "Kolla fékk lambið sitt! Takk, elsku Aron Máni og Jói!",
-    "duration": 3.982,
+    "text": "Takk, elsku Aron Máni og Jói!",
+    "duration": 2.002,
     "file": "heli-reunion.mp3"
   },
   "heli-lap": {
@@ -133,8 +115,8 @@
   },
   "host-heli-outro-1": {
     "speaker": "gummi",
-    "text": "Þið björguðuð hjólinu og lambinu hennar Kollu! Besta björgunarsveitin í dalnum!",
-    "duration": 4.9264,
+    "text": "Þið björguðuð hjólinu og lambinu hennar Kollu!",
+    "duration": 2.74,
     "file": "host-heli-outro-1.mp3"
   }
 }

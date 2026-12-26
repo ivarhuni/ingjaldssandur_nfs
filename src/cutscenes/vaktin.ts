@@ -3,7 +3,7 @@ import type { SceneBed } from '../scene-cues'
 import { beside } from './marks-a5'
 export { vaktinSet } from './set-a5-airstrip'
 
-// "Vaktin": the stake-out that opens The Ghost, part two. One car, two people,
+// "Vaktin": the stake-out that opens Brekkuskotta, part two. One car, two people,
 // fog, and a radio nobody has remembered to hang up. The first of the two jokes
 // of its kind in the game: a silence, a sound, two fingers.
 const at=(right:number,ahead:number,high=1):readonly [number,number,number]=>{
@@ -26,9 +26,9 @@ export const vaktin:Cutscene={
     {t0:0,dur:.6,in:{black:.6,fade:0},
       cam:{kind:'wide',on:here,from:[2.9,1.15,-9],aim:[1.15,1.3,3],fov:43,move:'hold'},
       cues:[{at:0,cue:'wind',until:17.1,gain:.62},{at:0,cue:'surf',until:17.1,gain:.4},{at:.1,cue:'lurk',until:16.6,gain:.68}]},
-    {t0:.6,dur:2.6,card:{stamp:'net',is:'Draugurinn: Gildran',en:'The Ghost: The Trap',say:{cue:'s07-open-1',who:'arelia'},shield:true},
+    {t0:.6,dur:2.6,card:{stamp:'net',is:'Brekkuskotta: Vaktin',en:'Brekkuskotta: The Watch',say:{cue:'s07-open-1',who:'arelia'},shield:true},
       cam:{kind:'card',on:here,from:[2.9,1.15,-9],aim:[1.15,1.3,3],fov:43,move:'hold'},
-      lines:[{t:.75,cue:'s07-open-1',who:'arelia',via:'over',is:'Draugurinn, annar hluti: Gildran.',en:'The Ghost, part two: The Trap.',hold:2.4}]},
+      lines:[{t:.75,cue:'s07-open-1',who:'arelia',via:'over',is:'Brekkuskotta, annar hluti.',en:'Brekkuskotta, part two.',hold:2.4}]},
     // 1. A red car hidden under a handful of hay, and out of it, small, a voice.
     {t0:3.2,dur:2.7,
       cam:{kind:'wide',on:here,from:[2.9,1.15,-9],to:[2.6,1.12,-8.3],aim:[1.15,1.3,3],fov:43,move:'push',ease:'linear'},
@@ -88,7 +88,7 @@ export const vaktin:Cutscene={
         {who:'aron',at:here,t:30.7,dur:.65,do:'glance',toward:'joi',face:'oh'},
       ],
       lines:[{t:27.7,cue:'vaktin-betty-1',who:'betty',via:'radio',is:'Halló, Brekka? Sæból hér.',en:'Hello, Brekka? Sæból here.',hold:1.7},
-        {t:29.6,cue:'vaktin-betty-2',who:'betty',via:'radio',is:'Var þetta draugurinn að ýlfra?',en:'Was that the ghost howling?',hold:2}],
+        {t:29.6,cue:'vaktin-betty-2',who:'betty',via:'radio',is:'Var Brekkuskotta að ýlfra?',en:'Was that Brekkuskotta howling?',hold:2}],
       cues:[{at:25.5,cue:'windows',gain:.9},{at:27,cue:'creak',gain:.3,pos:boot},{at:28.66,cue:'plip',gain:.12,pos:boot},{at:29.1,cue:'bell',gain:.06,pos:boot},{at:31.6,cue:'button',gain:.5}]},
     // 9. Three notes, and then what they were waiting for, between the wheel and the wing mirror.
     {t0:32.5,dur:5.5,props:['cabin'],
@@ -99,7 +99,7 @@ export const vaktin:Cutscene={
         {who:'joi',at:here,t:35,dur:2.6,do:'glance',toward:'kolla'},
         {who:'kolla',at:here,t:34.6,dur:3,do:'trot'},
       ],
-      lines:[{t:35.8,cue:'vaktin-mummi-2',who:'brodir',via:'radio',is:'Þarna er hann! Af stað, Jói.',en:'There it is! Go, Jói!',hold:1.9}],
+      lines:[{t:35.8,cue:'vaktin-mummi-2',who:'brodir',via:'radio',is:'Þarna er hún! Af stað, Jói.',en:'There she is! Go, Jói!',hold:1.9}],
       cues:[{at:32.8,cue:'ghost',pos:at(-60,25,6),gain:.58},{at:32.8,cue:'buzz',until:34.6,gain:.25},{at:34.8,cue:'bell',gain:.3,pos:at(-9,26)},{at:35.4,cue:'bell',gain:.3,pos:at(-4,26),take:2},
         {at:36,cue:'bell',gain:.3,pos:at(1,27),take:3},{at:36.6,cue:'bell',gain:.28,pos:at(7,27)},{at:35.3,cue:'beep',pos:lancer,gain:.75}]},
     // 10. The key, two suns in the fog, and gravel.
@@ -109,7 +109,7 @@ export const vaktin:Cutscene={
       cues:[{at:38.36,cue:'start',until:40.3}]},
     {t0:38.8,dur:1.3,
       cam:{kind:'low',on:'car',from:[2.15,.5,6.3],to:[2.05,.48,5.9],aim:[-.25,.86,0],fov:43,move:'push',ease:'linear'},
-      lines:[{t:39.2,cue:'s07-open-8',who:'arelia',via:'radio',is:'Brekka kallar. Á eftir honum!',en:'Brekka calling! After it!',hold:1.9}],
+      lines:[{t:39.2,cue:'s07-open-8',who:'arelia',via:'radio',is:'Brekka kallar. Á eftir henni!',en:'Brekka calling! After her!',hold:1.9}],
       cues:[{at:38.8,cue:'chase',until:44}]},
     {t0:40.1,dur:3.9,
       cam:{kind:'car',on:'car',from:[2.05,.62,-4.75],to:[1.5,1.75,-6.4],aim:[-.3,.86,.4],aimTo:[0,1.1,5],fov:43,fovTo:50,move:'push',ease:'inOut'},

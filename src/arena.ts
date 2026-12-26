@@ -8,7 +8,7 @@ import { Shadows } from './shadows'
 import type { FieldContext, FieldMode } from './field'
 import type { Car, Drive, VehicleModel } from './types'
 import { arenaFloor, arenaSkids } from './arena-floor'
-import { arenaAwardLabel, arenaEdgeTip, arenaPowerTip, townSummary, townTip, townTowerGoal, townTowerShapes } from './arena-guidance'
+import { arenaAwardLabel, arenaEdgeTip, arenaPowerTip, townSummary } from './arena-guidance'
 import { ArenaDriver, ArenaRound, arenaDuration, arenaLayout, arenaRadius, reentry, trickCooldown, wrapHeading,
   type ArenaLayout } from './arena-sim'
 import { TownSet } from './arena-town'
@@ -23,12 +23,16 @@ import { ArenaItemSounds, itemMix } from './arena-item-sounds'
 import type { ItemCue } from './item-sounds'
 import type { ImpactKind } from './impact-kit'
 import { ArenaItemsView } from './arena-items-view'
-import { ArenaSeatInput, SharedLens, arenaHumans, arenaPartner, lensCap, pairSplit, seatColours, seatMark, seatMarkScale, seatRanking, type ArenaSeats, type ArenaView } from './arena-seats'
+import { ArenaSeatInput, SharedLens, arenaHumans, arenaPartner, lensCap, pairSplit, seatColours, seatMark, seatMarkScale, seatRanking, sofaSlots, type ArenaSeats, type ArenaView } from './arena-seats'
+import { ArenaGroup, deckLamps, type DeckLamps } from './arena-group'
+import type { SeatsMany } from './seats-many'
 import type { SplitChoice } from './split-layout'
 import { dialOf, speedo, type Speedo } from './speedo'
 import './hud-item.css'
 import './arena-items.css'
 import './arena.css'
+import './arena-group.css'
+import { lampField } from './lamp-field'
 
 export const arenaTrack=tracks.find(t=>t.id==='airport')!
 const english=new Intl.NumberFormat('en')
@@ -164,14 +168,14 @@ type Entry = {car:ArenaBody,model?:VehicleModel,toy?:Soapbox,tag?:T.Sprite,name:
   seat:number,ring?:T.Mesh}
 
 // With two people on one screen each of their cars carries its seat's
-// marker and ring, so each can find their own; one player has no tag.
+// marker and ring, so each can find their own. Names float only over the
+// cars of a LAN room.
 function entry(ctx:FieldContext, arena:T.Group, d:ArenaDriver, mine:boolean, car:ArenaBody, height:number, pair:boolean):Entry {
   Shadows.prepare(car.root)
   arena.add(car.root)
   const seat=pair && mine ? d.slot : -1
-  const name=ctx.lan?.players[d.slot]?.name ?? (seat>=0 ? (seat+1)+' · '+d.car.model : d.car.model)
-  const stripe=seat>=0 ? seatColours[seat] : ctx.lan?.players[d.slot] ? seatColours[0] : '#ff592b'
-  const tag=mine && !pair ? undefined : seat>=0 ? seatMarker(seat) : rivalTag(name,stripe)
+  const name=ctx.lan?.players[d.slot]?.name ?? d.car.model
+  const tag=seat>=0 ? seatMarker(seat) : ctx.lan && !mine ? rivalTag(name,ctx.lan.players[d.slot] ? seatColours[0] : '#ff592b') : undefined
   const ring=seat>=0 ? seatRing(seat) : undefined
   if(tag) arena.add(tag)
   if(ring) arena.add(ring)
@@ -197,27 +201,12 @@ function toyEntry(ctx:FieldContext, arena:T.Group, d:ArenaDriver, mine:boolean, 
   return {...entry(ctx,arena,d,mine,car,toy.theme.cab?3.35:2.75,pair),toy}
 }
 
-// A7: the start card's two answers, as pictures a pre-reader can follow.
-const startCard=()=>`
-  <figure><svg viewBox="0 0 120 64" aria-hidden="true">
-    <rect x="6" y="17" width="32" height="32" rx="2" fill="#ffc61a" stroke="#3a2a00" stroke-width="2"/>
-    <path d="M6 28h32M6 38h32" stroke="#3a2a00" stroke-width="1.5" opacity=".55"/>
-    <path d="M24 17l-5 10 6 5-6 9" fill="none" stroke="#3a2a00" stroke-width="2.2"/>
-    <path d="M46 33h15m-6-6 6 6-6 6" fill="none" stroke="#fff" stroke-width="3.2"/>
-    <g fill="#ffc61a" stroke="#3a2a00" stroke-width="1.5">
-      <path d="M72 18l11 3-5 9z"/><path d="M92 11l10 6-9 5z"/><path d="M86 35l13-2-4 11z"/>
-      <path d="M106 26l9 7-10 3z"/><path d="M70 43l10 1-6 8z"/></g>
-  </svg><figcaption>${tr('Breaks','Brotnar')}</figcaption></figure>
-  <figure><svg viewBox="0 0 120 64" aria-hidden="true">
-    <rect x="94" y="6" width="20" height="52" fill="#d7263d"/>
-    <path d="M94 19h20M94 32h20M94 45h20" stroke="#f2f4f6" stroke-width="5"/>
-    <rect x="8" y="24" width="32" height="17" rx="6" fill="#6bf8ff" stroke="#fff" stroke-width="1.5"/>
-    <circle cx="16" cy="44" r="5" fill="#141d29"/><circle cx="32" cy="44" r="5" fill="#141d29"/>
-    <path d="M46 36h40" fill="none" stroke="#fff" stroke-width="3.2"/>
-    <path d="M86 26Q70 8 50 18m5-7-5 7 8 3" fill="none" stroke="#fff" stroke-width="3.2"/>
-  </svg><figcaption>${tr('Bounces','Skoppar')}</figcaption></figure>`
-
-const tower='<svg viewBox="0 0 20 28"><path d="M4 26.5V10H2V2.5h4v3h2.5v-3h3v3H14v-3h4V10h-2v16.5z"/></svg>'
+// The ring's three powers as one picture each: foam, a bale and a tedder.
+const powerArt=`<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true">
+          <g><circle cx="12" cy="20" r="9"/><circle cx="22" cy="8" r="5"/><circle cx="26" cy="21" r="3"/><path d="M7 20q0-5 5-5"/></g>
+          <g><path d="M4 12L15 5Q27 1 29 15L28 20L16 28M12 8Q22 5 24 22"/><ellipse cx="11" cy="20" rx="8" ry="9"/><path d="M9 18q4-4 6 2t-7 4"/></g>
+          <g><circle cx="16" cy="16" r="5"/><path d="M16 11V3H9m7 18v8h7m-2-13h8V9m-18 7H3v7"/></g>
+        </svg>`
 
 function ringRadar(game:ArenaRound, lan:FieldContext['lan'], pair:boolean) {
   return `<circle r="33" fill="#051422e8" stroke="#fd5f39" stroke-width="1.25"/>
@@ -265,6 +254,8 @@ export type ArenaOptions = {
   partner?:Car['id']
   seatHint?(seat:0|1, action:'item'|'boost'|'brake'|'shiftUp'|'shiftDown'|'itemBack'):string
   drawPair?(top:ArenaLens, bottom:ArenaLens, dt:number, driver?:VehicleModel, frame?:ArenaFrame):void
+  /** Up to four people, who sit down in the ring itself before the round begins. */
+  sofa?:SeatsMany
 }
 
 // Everything one seat's HUD reads and writes. One player has one; two
@@ -276,13 +267,13 @@ type SeatHud = {
   markers:SVGCircleElement[]
   arrow:SVGPathElement
   stick:SVGCircleElement
-  shown:{units:number,towers:number,score:number,until:number,text:string}
   selected:number
   nearEdge:boolean
   dial?:Speedo
   // Key names follow the active device and bindings.
   keys:{boost:string,use:string,swap:string,brake:string,item:string}
 }
+const nobody:readonly SeatHud[]=[]
 
 export class Arena implements FieldMode {
   readonly game: ArenaRound
@@ -293,12 +284,13 @@ export class Arena implements FieldMode {
   readonly view:ArenaView
   /** How a split view cuts the screen; dynamic is one capped shared lens that splits when the pair is far apart. */
   layout:SplitChoice
-  private readonly local:number
+  /** The car this screen listens from: a LAN driver's own, or the first seat's. */
+  private local:number
   private readonly root:T.Group
   private readonly eye=new T.Vector3()
   private readonly target=new T.Vector3()
   private readonly drivers: Entry[]
-  private readonly engines:ArenaMotors
+  private engines:ArenaMotors
   private readonly impact:ReturnType<typeof flakes>
   private readonly powers:ReturnType<typeof arenaFx>|undefined
   private readonly scale:number
@@ -325,10 +317,10 @@ export class Arena implements FieldMode {
   private lastSound=0
   private readonly skids:ReturnType<typeof arenaSkids>
   private readonly controls:(Drive|undefined)[]=[]
-  private readonly huds:SeatHud[]
+  private huds:SeatHud[]
   // Two seats: their drives' router, the shared lens, and the second
   // seat's chase lens in a split view.
-  private readonly seatInput:ArenaSeatInput|undefined
+  private seatInput:ArenaSeatInput|undefined
   private lens:SharedLens|undefined
   private readonly drawPair:ArenaOptions['drawPair']
   private readonly seatHint:ArenaOptions['seatHint']
@@ -347,6 +339,14 @@ export class Arena implements FieldMode {
   // Key names are looked up four times a second on the frame clock, so
   // they also refresh while the round waits.
   private keyAge=Infinity
+  // Four on one sofa: the way in, and the whole round for three or four.
+  private readonly group:ArenaGroup|undefined
+  /** The cars that have lamps; a soapbox car has none. */
+  private readonly beams:DeckLamps=[]
+  private readonly floor=new T.Vector3()
+  private cleared=false
+  /** The glass of a round for two waits, laid out and unseen, until its lens stands. */
+  private veiled=false
   constructor(private ctx:FieldContext, layout:ArenaLayout='ring', options:ArenaOptions={}) {
     const lan=ctx.lan
     // A LAN room keeps one person per screen.
@@ -366,13 +366,16 @@ export class Arena implements FieldMode {
       this.set=new TownSet(town.breakables,{motion:ctx.motion!==false,plan:town.plan})
       this.root.add(this.set.root)
     }
-    this.drivers=this.game.field.map(d=>(town?toyEntry:vehicleEntry)(ctx,this.root,d,humans.includes(d.slot),pair))
+    const {sofa}=options
+    this.drivers=this.game.field.map(d=>(town?toyEntry:vehicleEntry)(ctx,this.root,d,humans.includes(d.slot),pair && !sofa))
     for(const p of this.drivers) this.heldPoses.push({position:p.car.root.position.clone(),quaternion:p.car.root.quaternion.clone()})
     this.impact=flakes(this.root,!!town)
     this.skids=arenaSkids(this.root)
     this.powers=town ? undefined : arenaFx(this.root,this.game)
     if(town) {
       this.words=townFx(this.root)
+      // The puffs stay; no word stands in the world.
+      for(const word of this.root.children.filter(o=>o.name==='Comic word')) word.removeFromParent()
       this.audio=new ArenaAudio(ctx.impact,ctx.townSound)
     }
     this.azimuth=this.drivers[this.local].yaw
@@ -389,27 +392,72 @@ export class Arena implements FieldMode {
       this.seatHint=options.seatHint
     }
     if(town && !lan) {
-      this.items=new ArenaItems(this.game,{humans,pickups:options.pickups!==false})
-      this.itemView=new ArenaItemsView(this.items,this.game,humans,this.huds.map(h=>h.panel),ctx.winter)
+      // On the sofa anybody may still sit down; `begin` takes away what nobody needs.
+      const hands=sofa ? sofaSlots : humans
+      this.items=new ArenaItems(this.game,{humans:hands,pickups:options.pickups!==false})
+      this.itemView=new ArenaItemsView(this.items,this.game,hands,this.huds.map(h=>h.panel),ctx.winter)
       this.root.add(this.itemView.root)
-      for(const seat of humans) this.itemSounds.push(new ArenaItemSounds(this.items,this.game,seat,{chime:hz=>ctx.chime?.(hz),
+      for(const seat of hands) this.itemSounds.push(new ArenaItemSounds(this.items,this.game,seat,{chime:hz=>ctx.chime?.(hz),
         impact:(kind,intensity,x,z)=>this.itemImpact(kind,intensity,x,z),
         cue:(cue,x,z)=>this.itemCue(cue,x,z)}))
     }
+    if(sofa && this.lens) {
+      this.group=new ArenaGroup(ctx,this.game,this.root,this.drivers,sofa,{marker:seatMarker,ring:seatRing,points})
+      this.veiled=true
+      for(const hud of this.huds) hud.panel.style.visibility='hidden'
+    }
   }
 
-  // One seat's HUD panel: the standing, the clock, the goal or the ring's
-  // power, the radar and the boost. With two seats each panel carries its
-  // seat's number and colour; the layout CSS places the pair.
+  // Everybody has sat down. Three or four play under the group's lens and glass; two under the round's own.
+  private begin({kind,lead,slots}:ArenaGroup) {
+    // Anybody may have taken any car, and the first seat may be empty.
+    this.local=kind==='many' ? sofaSlots[lead] : 0
+    this.engines=new ArenaMotors(this.game.field,this.local,this.ctx.winter)
+    this.azimuth=this.drivers[0].yaw=this.game.field[0].yaw
+    if(this.lens) this.lens.azimuth=this.azimuth
+    this.seatItems(slots)
+    if(kind==='two') return
+    for(const hud of this.huds) {hud.dial?.dispose();hud.panel.remove()}
+    this.huds=[]
+    this.lens=undefined
+  }
+  // The lens of a round for two stands: its glass comes on, and the count with it.
+  private unveil() {
+    this.veiled=false
+    for(const {panel} of this.huds) {
+      panel.style.visibility=''
+      panel.animate?.([{opacity:0},{opacity:1}],{duration:260,easing:'ease-out'})
+    }
+  }
+
+  // The town's prizes were laid out for a full sofa: an empty seat is a car
+  // like the others, with no mark on the ground and no sound of its own.
+  private seatItems(slots:readonly number[]) {
+    const {items,itemView,itemSounds}=this
+    if(!items || !itemView) return
+    for(const [slot,car] of items['cars'].entries()) car.assisted=!(car.bot=!slots.includes(slot))
+    itemView.root.children.filter(o=>o.name==='Arena item reticle')
+      .forEach((mark,i)=>{if(!slots.includes(sofaSlots[i])) mark.removeFromParent()})
+    const seats=itemView['seats']
+    seats.splice(0,seats.length,...seats.filter(s=>slots.includes(s.seat)))
+    itemSounds.splice(0,itemSounds.length,...itemSounds.filter(s=>slots.includes(s.seat)))
+  }
+  // The round is over and the cars roll to their row: nothing flies on.
+  private clearItems() {
+    const deck=this.items?.deck
+    if(!deck) return
+    deck.shots.length=0
+    for(const s of deck.states) {s.held=null;s.rolling=s.warning=s.firing=s.windup=s.shield=s.turbo=0}
+  }
+
+  // One seat's glass: its number and its count, the clock, the dial, and in the
+  // ring the power it holds as a picture. No words. A LAN room, where everybody
+  // looks at a screen of their own, keeps its names, places and tips.
   private seatHud(seat:number, pair:boolean):SeatHud {
     const town=this.game.town, lan=this.ctx.lan
     const panel=document.createElement('div')
-    panel.className=(town ? 'arena-hud town' : 'arena-hud')+(pair ? ' pair '+this.panels+' seat-'+(seat+1) : '')
+    panel.className=(town ? 'arena-hud town' : 'arena-hud')+(lan ? '' : ' quiet')+(pair ? ' pair '+this.panels+' seat-'+(seat+1) : '')
     if(pair) panel.style.setProperty('--seat',seatColours[seat])
-    const badge=pair ? `<b class="arena-seat" aria-label="${tr('Player','Leikmaður')} ${seat+1}">${seat+1}</b>` : ''
-    const standing=`
-      <div class="arena-standing">${badge}<span>${tr('Place','Sæti')} <strong data-ring="place"></strong></span><span>${tr('Points','Stig')} <strong data-ring="score"></strong></span></div>
-      <div class="arena-clock" data-ring="clock"></div>`
     const radar=`
       <div class="arena-map">
         <svg viewBox="-37 -37 74 74" aria-label="${tr('Arena radar','Ratsjá á keppnisvellinum')}">
@@ -418,35 +466,32 @@ export class Arena implements FieldMode {
           <path d="M0-4L3.5 3.4L0 2.2L-3.5 3.4Z" fill="${pair ? seatColours[seat] : '#71f7ff'}" stroke="#fff" stroke-width=".5"/>
         </svg>
       </div>`
-    const charge=`
+    const power=(words:string)=>`
+      <div class="arena-power" data-ring="power">
+        ${powerArt}
+        <span>${words}</span>
+      </div>`
+    const load='<span class="arena-reload"><i data-ring="load"></i></span>'
+    panel.innerHTML=lan ? `
+      <div class="arena-standing"><span>${tr('Place','Sæti')} <strong data-ring="place"></strong></span><span>${tr('Points','Stig')} <strong data-ring="score"></strong></span></div>
+      <div class="arena-clock" data-ring="clock"></div>
+      <div class="arena-top"><span data-ring="rival"></span><strong data-ring="leader"></strong></div>
+      <div class="arena-call" data-ring="cue" role="status"></div>
+      <div class="arena-combo" data-ring="combo"></div>`+radar+power(`<strong data-ring="tool"></strong>${load}
+        <b data-ring="use"></b> <span data-ring="state"></span> <b data-ring="swap"></b> ${tr('Switch','Skipta')}`)+`
       <div class="arena-charge"><span class="arena-pace"><strong data-ring="speed"></strong> km/h</span>
         <div><span data-ring="tank"></span></div>
         <b data-ring="key"></b> ${tr('Boost','Nitró')}</div>
-      <div class="arena-tip" data-ring="tip"></div>`
-    panel.innerHTML=town ? standing+`
-      <div class="arena-top arena-goal" data-ring="goal" role="img"><span>${tower.repeat(townTowerGoal)}</span>
-        <strong><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" fill="#ffc61a" stroke="#3a2a00" stroke-width="1.6"/><path d="M6 2l-1 7 4 3-2 6" fill="none" stroke="#3a2a00" stroke-width="1.6"/></svg><i data-ring="units"></i></strong></div>
-      <div class="arena-call" data-ring="cue" role="status"></div>
-      <div class="arena-combo" data-ring="combo"></div>
-      <div class="arena-card" data-ring="card">${startCard()}</div>`+radar+charge : standing+`
-      <div class="arena-top"><span data-ring="rival"></span><strong data-ring="leader"></strong></div>
-      <div class="arena-call" data-ring="cue" role="status"></div>
-      <div class="arena-combo" data-ring="combo"></div>`+radar+`
-      <div class="arena-power" data-ring="power">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true">
-          <g><circle cx="12" cy="20" r="9"/><circle cx="22" cy="8" r="5"/><circle cx="26" cy="21" r="3"/><path d="M7 20q0-5 5-5"/></g>
-          <g><path d="M4 12L15 5Q27 1 29 15L28 20L16 28M12 8Q22 5 24 22"/><ellipse cx="11" cy="20" rx="8" ry="9"/><path d="M9 18q4-4 6 2t-7 4"/></g>
-          <g><circle cx="16" cy="16" r="5"/><path d="M16 11V3H9m7 18v8h7m-2-13h8V9m-18 7H3v7"/></g>
-        </svg>
-        <span><strong data-ring="tool"></strong><span class="arena-reload"><i data-ring="load"></i></span>
-        <b data-ring="use"></b> <span data-ring="state"></span> <b data-ring="swap"></b> ${tr('Switch','Skipta')}</span>
-      </div>`+charge
+      <div class="arena-tip" data-ring="tip"></div>` : `
+      <div class="arena-tile"${pair ? ' data-seat="'+(seat+1)+'"' : ''}>${pair ? '<b aria-label="'+tr('Player','Leikmaður')+' '+(seat+1)+'">'+(seat+1)+'</b>' : ''}<strong data-ring="score">0</strong></div>
+      <div class="arena-clock" data-ring="clock"></div>
+      <div class="arena-call" data-ring="cue" role="status"></div>`+radar+(town ? '' : power(load+'<b data-ring="use"></b>'))
     const fields:Record<string,HTMLElement>={}
     for(const el of panel.querySelectorAll<HTMLElement>('[data-ring]')) fields[el.dataset.ring!]=el
     const dial=typeof HTMLCanvasElement==='undefined'?undefined:speedo(this.ctx,town?'kart':seat?'runabout':dialOf(this.ctx.car),{host:panel})
     return {seat,panel,fields,dial,markers:Array.from(panel.querySelectorAll<SVGCircleElement>('.arena-map circle.mark')),
       stick:panel.querySelector('.arena-map circle.stick')!,arrow:panel.querySelector('.arena-map path')!,
-      shown:{units:0,towers:0,score:0,until:-Infinity,text:''},selected:-1,nearEdge:false,
+      selected:-1,nearEdge:false,
       keys:{boost:'Shift',use:'E',swap:'Q',brake:'S',item:'V'}}
   }
 
@@ -463,8 +508,10 @@ export class Arena implements FieldMode {
       return true
     }
     this.controls[0]=drive
+    if(this.group?.waiting) return true
     if(this.seatInput) {
       const live=this.game.time>=0 && !this.game.done
+      if(this.group?.wide) {this.game.advance(dt,this.group.drives(live,this.items));return true}
       this.game.advance(dt,this.seatInput.route([drive,second],live,this.items))
       return true
     }
@@ -556,6 +603,7 @@ export class Arena implements FieldMode {
 
   // The heading a seat's radar turns with: its own chase lens, or the shared one.
   private facing(seat:number) {
+    if(this.group?.wide) return this.group.lens.azimuth
     return this.lens ? this.lens.azimuth : seat===1 && this.seatInput ? this.partnerAzimuth : this.azimuth
   }
 
@@ -563,15 +611,15 @@ export class Arena implements FieldMode {
   private readout(hud:SeatHud,ready:boolean,stalled:boolean) {
     const {field,time}=this.game
     const me=field[hud.seat], h=hud.fields, keys=hud.keys
-    const left=Math.ceil(arenaDuration-time)
-    const rank=this.game.place(hud.seat)
-    label(h.place,rank+' / '+field.length)
+    const left=Math.ceil(arenaDuration-time), lan=!!this.ctx.lan
     label(h.score,points(me.score))
     label(h.clock,time<0?'1:30':Math.floor(left/60)+':'+String(left%60).padStart(2,'0'))
-    h.clock.classList.toggle('urgent',time>arenaDuration-10)
-    label(h.speed,String(Math.round(Math.hypot(me.vx,me.vz)*3.6)))
-    label(h.key,keys.boost)
-    h.tank.style.transform='scaleX('+me.charge.toFixed(3)+')'
+    if(lan) {
+      h.clock.classList.toggle('urgent',time>arenaDuration-10)
+      label(h.speed,String(Math.round(Math.hypot(me.vx,me.vz)*3.6)))
+      label(h.key,keys.boost)
+      h.tank.style.transform='scaleX('+me.charge.toFixed(3)+')'
+    }
     const scale=this.scale
     for(const d of field) {
       const mark=hud.markers[d.slot], p=this.drivers[d.slot]
@@ -583,35 +631,36 @@ export class Arena implements FieldMode {
     }
     // Radar rotates with the lens so a dot on the left always means steer left.
     hud.arrow.ownerSVGElement!.style.transform='rotate('+(-this.facing(hud.seat))+'rad)'
-    // On one shared screen the count and Go show once, in the first seat's panel.
-    const count=!(this.lens && hud.seat===1)
-    const cue=!ready?tr('Waiting for drivers','Beðið eftir ökumönnum'):
+    // On one shared screen the count shows once, in the first seat's panel.
+    const count=time<0 && !(this.lens && hud.seat===1) ? String(Math.ceil(-time)) : ''
+    const cue=!lan ? count : !ready?tr('Waiting for drivers','Beðið eftir ökumönnum'):
       stalled?tr('Waiting for host','Beðið eftir gestgjafa'):
-      time<0?(count?String(Math.ceil(-time)):''):time<.66?(count?tr('Go','Af stað'):''):
-      me.outUntil?tr('Ring out','Út fyrir hringinn'):''
+      count || (time<0?'':time<.66?tr('Go','Af stað'):me.outUntil?tr('Ring out','Út fyrir hringinn'):'')
     label(h.cue,cue)
-    h.cue.classList.toggle('long',cue.length>7)
-    if(this.game.town) this.townReadout(hud,me,time,cue,ready && !stalled)
-    else this.ringReadout(hud,me,time,rank,cue,ready,stalled)
+    if(!h.power) return
+    if(hud.selected!==me.trick) {
+      hud.selected=me.trick
+      h.power.dataset.kind=String(me.trick)
+    }
+    const wait=Math.max(0,me.readyAt-Math.max(time,0))
+    label(h.use,keys.use)
+    h.load.style.transform='scaleX('+Math.max(0,1-wait/trickCooldown).toFixed(3)+')'
+    h.power.classList.toggle('charging',wait>0)
+    if(lan) this.lanReadout(hud,me,time,wait,cue,ready,stalled)
   }
 
-  private ringReadout(hud:SeatHud,me:ArenaDriver,time:number,rank:number,cue:string,ready:boolean,stalled:boolean) {
-    const {field}=this.game, h=hud.fields, keys=hud.keys
+  // A LAN room's words: the place, the leader, the power by name, and tips.
+  private lanReadout(hud:SeatHud,me:ArenaDriver,time:number,wait:number,cue:string,ready:boolean,stalled:boolean) {
+    const {field}=this.game, h=hud.fields, keys=hud.keys, rank=this.game.place(hud.seat)
+    label(h.place,rank+' / '+field.length)
+    h.cue.classList.toggle('long',cue.length>7)
     let leader=field[0]
     for(const d of field) if(d.score>leader.score) leader=d
     label(h.rival,rank===1?tr('Ring outs','Ýtt út'):tr('Leader · ','Í forystu · ')+this.drivers[leader.slot].name)
     label(h.leader,rank===1 ? String(me.shoves) : points(leader.score))
-    if(hud.selected!==me.trick) {
-      hud.selected=me.trick
-      h.power.dataset.kind=String(me.trick)
-      label(h.tool,[tr('Foam blaster','Froðubyssa'),tr('Hay bale','Heyrúlla'),tr('Hay tedder','Heyþyrla')][me.trick])
-    }
-    const wait=Math.max(0,me.readyAt-Math.max(time,0))
-    label(h.use,keys.use)
+    label(h.tool,[tr('Foam blaster','Froðubyssa'),tr('Hay bale','Heyrúlla'),tr('Hay tedder','Heyþyrla')][me.trick])
     label(h.swap,keys.swap)
     label(h.state,wait>0 ? Math.ceil(wait)+' s' : tr('Use','Nota'))
-    h.load.style.transform='scaleX('+Math.max(0,1-wait/trickCooldown).toFixed(3)+')'
-    h.power.classList.toggle('charging',wait>0)
     const edge=ready && !stalled && time>=0 ? arenaEdgeTip(me,keys.brake,hud.nearEdge) : ''
     const danger=!!edge
     if(danger!==hud.nearEdge) {
@@ -627,35 +676,6 @@ export class Arena implements FieldMode {
       me.charge===0?tr('Release boost to recharge','Slepptu nitróinu til að hlaða'):
       me.chain===1?tr('Chain hits within 4.5 s','Hittu aftur innan 4,5 s'):arenaPowerTip(me.trick)
     label(h.tip,tip)
-  }
-
-  // G4: hollow towers fill as this driver's towers fall, beside the crate
-  // count. Each new score shows briefly: a tower, crates or a bump.
-  private townReadout(hud:SeatHud,me:ArenaDriver,time:number,cue:string,live:boolean) {
-    const h=hud.fields, shown=hud.shown
-    const filled=townTowerShapes(me.towers)
-    if(h.goal.dataset.filled!==String(filled)) {
-      h.goal.dataset.filled=String(filled)
-      h.goal.classList.toggle('done',filled===townTowerGoal)
-      h.goal.querySelectorAll('span svg').forEach((s,i)=>s.classList.toggle('full',i<filled))
-      h.goal.setAttribute('aria-label',tr(filled+' of '+townTowerGoal+' towers','Turnar '+filled+' af '+townTowerGoal))
-    }
-    label(h.units,String(me.units))
-    if(me.score!==shown.score) {
-      const gained=me.score-shown.score
-      shown.text=me.towers>shown.towers?tr('Tower','Turn')+' +'+points(gained):
-        me.units>shown.units?'+'+points(gained):arenaAwardLabel(me.chain?me.award/me.chain:me.award)+' +'+points(gained)
-      if(gained>0) shown.until=time+1.4
-      shown.score=me.score
-      shown.units=me.units
-      shown.towers=me.towers
-    }
-    const popped=!cue && time<shown.until
-    label(h.combo,popped ? shown.text : '')
-    if(popped) h.combo.style.setProperty('--remaining',Math.min(1,(shown.until-time)/1.4).toFixed(3))
-    const card=!live || time>=.66
-    if(h.card.hidden!==card) h.card.hidden=card
-    label(h.tip,live ? townTip(me,time) : '')
   }
 
   private cue(kind:ArenaDriver['trick']|'out',x:number,z:number) {
@@ -745,12 +765,20 @@ export class Arena implements FieldMode {
    * Hold every seat's buttons until they are released: call on pause, so a
    * press on the pause menu never fires in play once it resumes.
    */
-  hold() { this.seatInput?.hold() }
+  hold() { this.seatInput?.hold();this.group?.hold() }
 
   // second: the second person's drive when two share this screen.
   update(dt:number,drive:Drive,second?:Drive) {
     if(this.ended) return
-    const ctx=this.ctx
+    const ctx=this.ctx, group=this.group
+    if(group?.before(dt)) this.begin(group)
+    if(this.veiled && group && !group.waiting) this.unveil()
+    // The cars roll to their row: only the two notes are heard.
+    const ending=!!group?.ending
+    if(ending && !this.cleared) {
+      this.cleared=true
+      this.clearItems()
+    }
     const ready=this.seatInput ? this.simulate(dt,drive,second) : this.simulate(dt,this.items?.drive(this.local,drive) ?? drive)
     this.items?.step(dt)
     const {time,field}=this.game, motion=ctx.motion!==false
@@ -760,7 +788,8 @@ export class Arena implements FieldMode {
     const lerp=guest ? -Math.expm1(-30*dt) : 1
     // Hit-stop freezes the whole drawn frame (cars, camera, effects), never
     // the round: the simulation above has already advanced.
-    const holding=this.juice.update(dt,motion,this.kick)
+    // With three or four in one picture it neither shakes nor stands still for one of them.
+    const holding=this.juice.update(dt,motion && !group?.wide,this.kick)
     const shown=holding ? 0 : dt
     for(const d of field) {
       const p=this.drivers[d.slot]
@@ -823,7 +852,7 @@ export class Arena implements FieldMode {
     this.powers?.(dt,motion)
     const set=this.set, town=this.game.town
     if(set && town) {
-      const audible=ready && !stalled && time>=0
+      const audible=ready && !stalled && time>=0 && !ending
       for(const hit of town.hits) if(hit.id>this.lastHit) {
         this.lastHit=hit.id
         set.hit(hit.solid)
@@ -858,7 +887,7 @@ export class Arena implements FieldMode {
     this.words?.rider(rider.x,rider.y,rider.z,rider.air)
     this.words?.update(shown,motion)
     this.itemView?.update(shown,motion,this.huds.map(h=>h.keys.item))
-    this.itemEvents(ready && !stalled && time>=0,motion)
+    this.itemEvents(ready && !stalled && time>=0 && !ending,motion)
     for(const burst of this.game.bursts) if(burst.id>this.lastSound) {
       this.lastSound=burst.id
       if(ready && !stalled && time-burst.at<.25) this.cue(burst.kind,burst.x,burst.z)
@@ -867,7 +896,9 @@ export class Arena implements FieldMode {
     const me=field[this.local], player=this.drivers[this.local]
     const pace=Math.abs(me.speed)
     const [first,other]=this.lenses
-    if(this.lens) {
+    group?.dim()
+    if(group?.wide) group.frame(dt,innerWidth/Math.max(1,innerHeight),this.eye,this.target)
+    else if(this.lens) {
       // One screen, two cars: the shared lens frames both, from above.
       const q=this.drivers[1], aspect=innerWidth/Math.max(1,innerHeight)
       this.lens.frame({x:player.x,y:me.y,z:player.z,yaw:player.yaw,top:player.height+markLift},
@@ -878,6 +909,9 @@ export class Arena implements FieldMode {
       this.azimuth=this.chase(0,this.azimuth,dt,motion,first)
       if(this.seatInput && this.view==='split') this.partnerAzimuth=this.chase(1,this.partnerAzimuth,dt,motion,other)
     }
+    group?.settle(this.eye,this.target)
+    // The deck under each car's lamps, for every lens alike.
+    lampField.seats(deckLamps(this.beams,this.drivers,group),this.root.localToWorld(this.floor.set(0,0,0)))
     const facing=this.facing(this.local), fx=Math.sin(facing), fz=-Math.cos(facing)
     this.words?.view(this.eye.x,this.eye.y,this.eye.z,fx,fz)
     for(const p of this.drivers) if(p.tag && !holding) {
@@ -929,8 +963,8 @@ export class Arena implements FieldMode {
         heldTarget.copy(lens.target)
       }
     }
-    this.keyNames(dt)
-    for(const hud of this.huds) {
+    if(!group?.waiting) this.keyNames(dt)
+    for(const hud of group?.waiting ? nobody : this.huds) {
       this.readout(hud,ready,stalled)
       const driver=this.game.field[hud.seat],{pace}=this
       pace.speed=driver.speed
@@ -942,21 +976,22 @@ export class Arena implements FieldMode {
       pace.recovered=!!driver.outUntil
       hud.dial?.update(dt,pace)
     }
-    if(ready && !stalled) {
+    if(ready && !stalled && !(group?.waiting && group.lead<0)) {
       ctx.grid?.(Math.max(0,-time))
-      ctx.motor?.(dt,pace,drive.throttle,drive.handbrake,me.impact,me.boosting,undefined,undefined,
+      const hands=group?.wide ? group.hands ?? coast : drive
+      ctx.motor?.(dt,pace,hands.throttle,hands.handbrake,me.impact,me.boosting,undefined,undefined,
         this.engines.frame(this.root.position,this.facing(this.local)))
     }
     if(split) this.seam()
     if(split && this.drawPair) this.drawPair(first,other,dt,player.model,this.frame)
     else ctx.draw(this.eye,this.target,first.fov,dt,player.model,me.speed)
-    if(this.game.done) {
+    if(this.game.done && (!group?.wide || group.over)) {
       this.ended=true
       // A pair: one row per seat, the better placed first with the trophy;
       // the joined line stays the screen reader's summary.
-      const rows=this.seatInput ? seatRanking(this.seatInput.controls.map((_,seat)=>({seat,place:this.game.place(seat)})))
+      const rows=group?.wide ? group.rows(slot=>this.result(slot)) : this.seatInput ? seatRanking(this.seatInput.controls.map((_,seat)=>({seat,place:this.game.place(seat)})))
         .map(({seat,trophy})=>({seat,colour:seatColours[seat],trophy,...this.result(seat)})) : undefined
-      ctx.end(rows ? rows.map(r=>(r.seat+1)+' · '+r.finish+' · '+r.did+' · '+r.points).join('  ·  ') :
+      ctx.end(rows ? rows.map(r=>[r.seat+1,r.finish,r.did,r.points].filter(Boolean).join(' · ')).join('  ·  ') :
         this.summary(this.local),this.seatInput ? undefined : me.score,rows)
     }
   }
@@ -1034,8 +1069,11 @@ export class Arena implements FieldMode {
   // The stage frees the shared scene on stop. A town round also frees its
   // own set and toys here, so leaving through any path holds nothing back.
   dispose() {
+    lampField.seats([],this.floor)
+    lampField.everybody=false
     for(const hud of this.huds) {hud.dial?.dispose();hud.panel.remove()}
     this.divider?.remove()
+    this.group?.dispose()
     this.set?.dispose()
     this.words?.dispose()
     this.itemView?.dispose()

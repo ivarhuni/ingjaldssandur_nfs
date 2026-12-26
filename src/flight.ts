@@ -2,7 +2,7 @@ import { MathUtils } from 'three'
 import type { FieldContext, FieldMode } from './field'
 import type { Drive } from './types'
 import { FlightPlay } from './flight-play'
-import { type FlightId } from './flight-routes'
+import { landing, runway, type FlightId } from './flight-routes'
 import { flightCue, flightPanel } from './flight-hud'
 import { FlightCraft } from './flight-craft'
 import { makeFlightWorld } from './flight-world'
@@ -10,14 +10,15 @@ import { FlightCamera } from './flight-world-camera'
 import { plateNames } from './plates'
 import { Shadows } from './shadows'
 import { FlightVoice } from './flight-voice'
-import { heliCues, heliSummary } from './flight-heli-cues'
+import { flightSummary, heliCues } from './flight-heli-cues'
 import { storyVoiceClips } from './story-voices'
 import { flightCrash } from './flight-crash'
 import { tidy } from './meadow-tidy'
+import { headlightsOff } from './vehicle-light'
 import { rideGuide } from './way-ride'
 
 /** The one switch of crashing on purpose: false takes the button and all of it out of the flights. */
-const crashing=false
+const crashing=true
 
 export class Flight implements FieldMode {
   readonly play:FlightPlay
@@ -32,10 +33,10 @@ export class Flight implements FieldMode {
   // The heli's cue director (spec heli 9) and the wall clock of the last update.
   readonly voice?:FlightVoice
   private stepped=0
-  /** Seconds left of a bag's fall and the way back behind the plane: plain cuts, no curtain of the kit's over them. */
+  /** Seconds left of a bag's fall and the way back behind the plane, or of a landing: plain cuts, no curtain of the kit's over them. */
   private dropping=0
-  /** The helicopter comes home to short grass: no tussock and no bush stands between the lens and the family at the end. */
-  private readonly lawn?:()=>void
+  /** The helicopter comes home to short grass, the others to a bare strip: no tussock and no bush stands between the lens and the family at the end. */
+  private readonly lawn:readonly (()=>void)[]
   /** Hold the button above the dial: five crashes, four ways out (src/flight-crash.ts). */
   readonly crash
 
@@ -48,7 +49,7 @@ export class Flight implements FieldMode {
     this.model=new FlightCraft(kind,ctx.driverHero?.()??'aron',plateNames[ctx.car.id])
     ctx.root.add(this.model.root)
     const home=this.play.goals.at(-1)!
-    if(kind==='heli')this.lawn=tidy.keep(home.x,home.z,34)
+    this.lawn=kind==='heli'?[tidy.keep(home.x,home.z,34)]:[0,1,2,3,4,5,6,7].map(i=>{const {x,z}=runway.at(landing.touch+i*12);return tidy.keep(x,z,11,0)})
     Shadows.prepare(this.model.root)
     this.follow=ctx.prepareCraft?.(this.model.root)
     this.world=makeFlightWorld(ctx,this.play,this.model.root)
@@ -77,7 +78,8 @@ export class Flight implements FieldMode {
   private draw(dt:number){
     const {ctx,model,play,camera}=this
     this.time+=dt
-    this.dropping=play.goal.action==='mail'&&(play.canAct||play.queued||play.progress>0)?.6:Math.max(0,this.dropping-dt)
+    const {action}=play.goal
+    this.dropping=action==='approach'||action==='land'||action==='mail'&&(play.canAct||play.queued||play.progress>0)?.6:Math.max(0,this.dropping-dt)
     if(this.dropping)ctx.kit?.filming()
     model.root.position.set(play.x,play.y,play.z)
     model.root.rotation.set(play.pitch,-play.yaw,-play.bank,'YXZ')
@@ -88,8 +90,8 @@ export class Flight implements FieldMode {
     camera.update(play,ctx.ground,dt,ctx.motion!==false)
     this.hud.update()
     this.guide.update(dt,{x:play.x,y:play.y,z:play.z,yaw:play.yaw,speed:play.speed,height:play.height,pitch:play.pitch,roll:play.bank,
-      boost:play.boost,boosting:play.boost>.08},undefined,play.phase==='drive')
-    ctx.draw(camera.eye,camera.aim,this.crash.lens(camera.eye,camera.aim,camera.fov),dt,undefined,play.speed)
+      boost:play.boost,boosting:play.boost>.08},undefined,play.phase==='drive'&&action!=='land')
+    ctx.draw(camera.eye,camera.aim,this.crash.lens(camera.eye,camera.aim,camera.lens),dt,undefined,play.speed)
   }
   private finish(){
     if(this.phase==='done'&&!this.ended){
@@ -97,8 +99,7 @@ export class Flight implements FieldMode {
       // They dance outside now.
       this.model.leave()
       // UNLOCK: heli
-      // The finish says the name itself: a second line only where somebody has written one.
-      this.ctx.end(this.kind==='heli'?heliSummary():'',this.score)
+      this.ctx.end(flightSummary(this.kind),this.score)
     }
   }
   advance(){
@@ -110,7 +111,7 @@ export class Flight implements FieldMode {
     if(this.ended)return
     const {play,ctx}=this
     // Only high in the air, and never beside the key of a job: one thing at a time.
-    if(this.crash.update(dt,input,crashing&&play.phase==='drive'&&play.target>0&&play.height>6&&play.goal.action!=='land'&&flightCue(play)!=='press'))return
+    if(this.crash.update(dt,input,crashing&&play.phase==='drive'&&play.target>0&&play.height>6&&play.goal.action!=='land'&&!play.progress&&flightCue(play)!=='press'))return
     play.update(dt,{...input,handbrake:false})
     if(this.voice) {
       const now=performance.now()
@@ -123,5 +124,5 @@ export class Flight implements FieldMode {
     this.draw(dt)
     ctx.motor?.(dt,play.speed,MathUtils.clamp(play.rotor,0,1),false,0,play.boost>.08)
   }
-  dispose(){this.ended=true;this.lawn?.();this.crash.dispose();this.hud.dispose();this.guide.dispose()}
+  dispose(){this.ended=true;if(this.kind==='heli')headlightsOff();for(const back of this.lawn)back();this.crash.dispose();this.hud.dispose();this.guide.dispose()}
 }

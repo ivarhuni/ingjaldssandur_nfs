@@ -7,7 +7,7 @@ import { iFyrra } from './i-fyrra'
 // Same lenses, same order. This time nobody pulls out the orange plug.
 const mirror=(i:number)=>iFyrra.shots[i].cam
 export const iAr:Cutscene={
-  id:'s10-open',title:{is:'Í ár',en:'This year'},stamp:'neon',site:'hall',total:43.5,world:{light:'sunset',winter:false},
+  id:'s10-open',title:{is:'Í ár',en:'This year'},stamp:'neon',site:'hall',total:43.5,world:{light:'sunset',winter:true},
   handoff:{vehicle:'cx30',mark:'hall.a7.away',speed:8,liveAt:42.7},
   cast:['car','grid','kolla','brodir','arelia','kristjan','sigurvins','gauja','betty','eyrun','logi','aron','joi'],
   shots:[

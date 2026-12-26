@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type { Dough } from './bakery-dough'
 
-// The skin of the dough. Every point spreads a soft weight on a fine grid, and
+// The skin of the batter. Every point spreads a soft weight on a fine grid, and
 // the skin lies where the sum passes a level: one corner in every cell it runs
 // through, joined to its neighbours (surface nets). The same net turns any
 // shape that is written as a distance into a mesh, once, while loading.
@@ -20,20 +20,17 @@ export class Skin {
   readonly geometry=new T.BufferGeometry()
   readonly position:T.BufferAttribute
   readonly normal:T.BufferAttribute
-  /** Where on the dough: the pattern's own place. */
+  /** Where on the batter: the pattern's own place. */
   readonly home:T.BufferAttribute
-  /** Flour, brown, wet, and how thin the dough is here. */
+  /** Flour, how brown, how wet, and jam. */
   readonly state:T.BufferAttribute
   readonly index:T.BufferAttribute
-  corners=0
   /** The sum on the grid, and which point is strongest there. */
   private readonly field:Float32Array
   private readonly who:Uint16Array
   private readonly net:Net
   private readonly active:Uint8Array
   x0=0;y0=0;z0=0;cell=.01
-  /** The pot it lies in, while it does: the skin never shows outside its side or below its floor. */
-  wall?:{readonly x:number,readonly z:number,readonly r:number,readonly low:number,readonly rim:number}
   constructor(readonly most=16000,room=900000) {
     const attribute=(size:number)=>{const a=new T.BufferAttribute(new Float32Array(most*size),size);a.setUsage(T.DynamicDrawUsage);return a}
     this.position=attribute(3);this.normal=attribute(3);this.home=attribute(3);this.state=attribute(4)
@@ -48,17 +45,15 @@ export class Skin {
 
   /** fine is the size of a cell in spacings. */
   wrap(d:Dough,fine=.55) {
-    const {field,who,net,active}=this,{x,n,gone}=d
-    let ax=1e9,ay=1e9,az=1e9,bx=-1e9,by=-1e9,bz=-1e9,alive=0
+    const {field,who,net,active}=this,{x,n}=d
+    let ax=1e9,ay=1e9,az=1e9,bx=-1e9,by=-1e9,bz=-1e9
     for(let i=0;i<n;i++) {
-      if(gone[i])continue
       const k=3*i
-      alive++
       if(x[k]<ax)ax=x[k];if(x[k]>bx)bx=x[k]
       if(x[k+1]<ay)ay=x[k+1];if(x[k+1]>by)by=x[k+1]
       if(x[k+2]<az)az=x[k+2];if(x[k+2]>bz)bz=x[k+2]
     }
-    if(!alive) {this.geometry.setDrawRange(0,0);this.corners=0;return}
+    if(!n) {this.geometry.setDrawRange(0,0);return}
     const R=reach*d.d
     let c=fine*d.d, nx=0,ny=0,nz=0
     for(;;c*=1.15) {
@@ -75,7 +70,6 @@ export class Skin {
     if(flags)active.fill(0,0,mx*my*mz)
     const inv=1/c,over=1/(R*R)
     for(let i=0;i<n;i++) {
-      if(gone[i])continue
       const k=3*i,px=(x[k]-x0)*inv,py=(x[k+1]-y0)*inv,pz=(x[k+2]-z0)*inv,r=R*inv
       const i0=Math.max(0,Math.ceil(px-r)),i1=Math.min(nx-1,Math.floor(px+r)),j0=Math.max(0,Math.ceil(py-r)),j1=Math.min(ny-1,Math.floor(py+r))
       const k0=Math.max(0,Math.ceil(pz-r)),k1=Math.min(nz-1,Math.floor(pz+r)),s=c*c*over
@@ -99,7 +93,7 @@ export class Skin {
     }
     net.nx=nx;net.ny=ny;net.nz=nz
     const P=this.position.array as Float32Array,N=this.normal.array as Float32Array,H=this.home.array as Float32Array,S=this.state.array as Float32Array
-    const I=this.index.array as Uint32Array,{corner}=net,{wall}=this
+    const I=this.index.array as Uint32Array,{corner}=net
     let count=0,faces=0
     const box=8
     const cube=(u:number,v:number,w:number)=>{
@@ -126,11 +120,6 @@ export class Skin {
       qx/=m;qy/=m;qz/=m
       const k=3*count
       P[k]=x0+(u+qx)*c;P[k+1]=y0+(v+qy)*c;P[k+2]=z0+(w+qz)*c
-      if(wall&&P[k+1]<wall.rim+.12) {
-        const dx=P[k]-wall.x,dz=P[k+2]-wall.z,l=Math.hypot(dx,dz),most=wall.r+Math.max(0,P[k+1]-wall.rim)*.5
-        if(l>most){P[k]=wall.x+dx/l*most;P[k+2]=wall.z+dz/l*most}
-        if(P[k+1]<wall.low)P[k+1]=wall.low
-      }
       // The way out is down the slope of the sum: the slope at the nearest knots, blended.
       let gx=0,gy=0,gz=0
       for(let e=0;e<8;e++) {
@@ -142,7 +131,7 @@ export class Skin {
       N[k]=gx*l;N[k+1]=gy*l;N[k+2]=gz*l
       // What it is made of: the points round about, by their nearness.
       const near=who[at+(qx>.5?1:0)+(qy>.5?sy:0)+(qz>.5?sz:0)]
-      let hx=0,hy=0,hz=0,sf=0,sb=0,sw=0,sc=0,sum=0,wide=0
+      let hx=0,hy=0,hz=0,sf=0,sb=0,sw=0,sum=0,wide=0
       const many=near<n?d.nears[near]:0
       for(let e=-1;e<many;e++) {
         const i=e<0?near:d.nearOf[32*near+e]
@@ -151,9 +140,9 @@ export class Skin {
         if(q<=0)continue
         const g=q*q*q
         // How far it has been carried from its home, not where that is: so the pattern has no steps between two grains.
-        sum+=g;wide+=q;hx+=g*(d.home[b]-x[b]);hy+=g*(d.home[b+1]-x[b+1]);hz+=g*(d.home[b+2]-x[b+2]);sf+=q*d.flour[i];sb+=g*d.brown[i];sw+=q*d.wet[i];sc+=q*d.coat[i]
+        sum+=g;wide+=q;hx+=g*(d.home[b]-x[b]);hy+=g*(d.home[b+1]-x[b+1]);hz+=g*(d.home[b+2]-x[b+2]);sf+=q*d.flour[i];sb+=g*d.brown[i];sw+=q*d.wet[i]
       }
-      if(sum>1e-6) {const g=1/sum,w=1/wide;H[k]=P[k]+hx*g;H[k+1]=P[k+1]+hy*g;H[k+2]=P[k+2]+hz*g;S[4*count]=sf*w;S[4*count+1]=sb*g;S[4*count+2]=sw*w;S[4*count+3]=sc*w}
+      if(sum>1e-6) {const g=1/sum,w=1/wide;H[k]=P[k]+hx*g;H[k+1]=P[k+1]+hy*g;H[k+2]=P[k+2]+hz*g;S[4*count]=sf*w;S[4*count+1]=sb*g;S[4*count+2]=sw*w;S[4*count+3]=0}
       else {H[k]=P[k];H[k+1]=P[k+1];H[k+2]=P[k+2];S[4*count]=S[4*count+1]=S[4*count+2]=S[4*count+3]=0}
       corner[at]=count++
       const flat=faces
@@ -180,7 +169,6 @@ export class Skin {
         }
       }
     }
-    this.corners=count
     this.geometry.setDrawRange(0,faces)
     for(const [a,size] of [[this.position,3],[this.normal,3],[this.home,3],[this.state,4]] as const) {
       a.clearUpdateRanges();a.addUpdateRange(0,count*size);a.needsUpdate=true
@@ -190,16 +178,6 @@ export class Skin {
     s.center.set((ax+bx)*half,(ay+by)*half,(az+bz)*half)
     s.radius=Math.hypot(bx-ax,by-ay,bz-az)*half+R
     this.geometry.boundingBox!.min.set(ax-R,ay-R,az-R);this.geometry.boundingBox!.max.set(bx+R,by+R,bz+R)
-  }
-
-  /** A still copy: the bread as it was made. */
-  still() {
-    const g=new T.BufferGeometry(),{corners}=this,faces=this.geometry.drawRange.count
-    for(const [name,a,size] of [['position',this.position,3],['normal',this.normal,3],['home',this.home,3],['state',this.state,4]] as const)
-      g.setAttribute(name,new T.BufferAttribute((a.array as Float32Array).slice(0,corners*size),size))
-    g.setIndex(new T.BufferAttribute((this.index.array as Uint32Array).slice(0,faces),1))
-    g.computeBoundingSphere();g.computeBoundingBox()
-    return g
   }
 }
 

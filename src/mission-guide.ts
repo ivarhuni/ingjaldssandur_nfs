@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { FieldContext } from './field'
-import { hand } from './kit-sign'
+import { patience, SeatKeys } from './glass'
 
 // Help without words. A mission says what is to be done now: which key, and
 // with what. At once the key stands low in the middle. After six seconds the
@@ -12,7 +12,10 @@ export interface GuideStep {
   /** The key that does it, and how: held down, or tapped. */
   readonly key?:Key|'left'|'right'|'steer'
   readonly press?:'hold'|'tap'
+  /** Whose work it is, when it is not the same for both. */
   readonly seat?:'driver'|'helper'
+  /** It comes back because nobody has pressed for a while: the hand comes with it at once. */
+  readonly waited?:boolean
   /** Where in the valley it is to be done. The sign itself always stands low in the middle. */
   readonly at?:()=>T.Vector3
   /** What glows. */
@@ -53,15 +56,16 @@ export class MissionGuide {
   private readonly root=new T.Group()
   private readonly glowing=light('Guide: glow',0xffc13a,.16)
   private readonly ghostly=light('Guide: ghost',0x5fefff,.30)
-  private readonly sign?:HTMLElement
-  private readonly cap?:HTMLElement
+  private readonly sign?:SeatKeys
   private shells:T.Mesh[]=[]
   private ghost?:T.Object3D
   private step_?:GuideStep
+  /** The pedal a mission asked for last. It is back while the game holds it down by itself. */
+  private pedal?:GuideStep
+  private alone=false
   private id=''
   private idle=0
   private clock=0
-  private shownKey=''
 
   private readonly seed=new T.BoxGeometry(.01,.01,.01)
 
@@ -75,13 +79,7 @@ export class MissionGuide {
       seed.visible=false
       this.root.add(seed)
     }
-    this.sign=document.createElement('div')
-    this.sign.className='kit-sign'
-    this.sign.hidden=true
-    this.sign.setAttribute('aria-hidden','true')
-    this.sign.innerHTML='<kbd></kbd>'+hand
-    this.cap=this.sign.querySelector('kbd')!
-    layer.append(this.sign)
+    this.sign=new SeatKeys(layer,ctx)
   }
 
   /** 0 nothing to do, 1 the key, 2 the glow and the ghost, 3 the game helps. */
@@ -94,6 +92,8 @@ export class MissionGuide {
   step(id:string,step:GuideStep) {
     if(this.id===id)return
     this.clear()
+    // What the second of two does beside it leaves the pedal as it was.
+    if(step.seat!=='helper')this.pedal=step.key==='throttle'?step:undefined
     this.id=id
     this.step_=step
     for(const thing of [step.glow??[]].flat())this.wrap(thing)
@@ -117,7 +117,7 @@ export class MissionGuide {
     this.step_=undefined
     this.id=''
     this.idle=0
-    if(this.sign)this.sign.hidden=true
+    if(!this.alone||!this.pedal)this.sign?.show(false)
   }
   private wrap(thing:T.Object3D) {
     const meshes:T.Mesh[]=[]
@@ -132,9 +132,14 @@ export class MissionGuide {
     }
   }
 
-  frame(dt:number,playing:boolean) {
-    const {step_:step,sign,cap}=this
-    if(!step)return
+  /** alone: the kit holds the pedal down, for nobody has touched a key. The mission thinks somebody pressed; the sign stays until somebody does. */
+  frame(dt:number,playing:boolean,alone=false) {
+    const {step_:step,pedal}=this
+    this.alone=alone
+    if(!step) {
+      if(pedal)this.sign?.show(playing&&alone,{press:pedal.press,hand:true},pedal.seat,seat=>this.label(seat,'throttle'))
+      return
+    }
     this.clock+=dt
     if(playing)this.idle+=dt
     const {level}=this, on=playing&&level>1, up=clamp((this.idle-(step.after??[6,15])[0])/.6)
@@ -148,23 +153,14 @@ export class MissionGuide {
       if(on)step.move?.(clamp(u),this.ghost)
     }
     if(playing&&level>2)step.auto?.(dt)
-    if(!sign||!cap)return
-    const text=step.key?this.label(step.key,step.seat):''
-    sign.hidden=!text||!playing
-    if(text!==this.shownKey) {
-      this.shownKey=text
-      cap.textContent=text
-      cap.toggleAttribute('data-wide',text.length>2)
-    }
-    sign.dataset.press=step.press??'hold'
-    if(step.seat&&this.ctx.seats?.())sign.dataset.seat=step.seat
-    else delete sign.dataset.seat
+    this.sign?.show(playing&&!!step.key,{press:step.press,hand:alone||step.waited||this.idle>=patience},step.seat,this.label)
   }
-  private label(key:NonNullable<GuideStep['key']>,seat?:'driver'|'helper') {
-    if(key==='left')return '\u25C0'
-    if(key==='right')return '\u25B6'
-    if(key==='steer')return '\u25C0 \u25B6'
-    return this.ctx.hint?.(key,seat)??''
+  private readonly label=(seat?:'driver'|'helper',key=this.step_?.key)=>{
+    if(!key)return ''
+    if(key!=='left'&&key!=='right'&&key!=='steer')return this.ctx.hint?.(key,seat)??''
+    // Alone every way of steering counts. Two at one keyboard have a hand of it each: A and D, or the arrows.
+    const own=seat&&this.ctx.hint?.('steer',seat).split(' / '), [left,right]=own&&own.length===2?own:['\u25C0','\u25B6']
+    return key==='left'?left:key==='right'?right:left+' '+right
   }
   sleep() {this.root.children.forEach(o=>{if(o!==this.ghost)o.visible=false})}
   dispose() {
@@ -173,6 +169,6 @@ export class MissionGuide {
     this.seed.dispose()
     this.glowing.dispose()
     this.ghostly.dispose()
-    this.sign?.remove()
+    this.sign?.dispose()
   }
 }

@@ -23,6 +23,7 @@ class Gusts {
   }
   private readonly list: Blast[] = []
   private readonly below: { x: number, z: number, reach: number, power: number }[] = []
+  private turn = 0
 
   blast(x: number, z: number, reach: number, age = 0) {
     if (age > over) return
@@ -35,8 +36,9 @@ class Gusts {
     if (power > .01 && this.below.length < mostWashes) this.below.push({ x, z, reach, power: Math.min(1.4, power) })
   }
 
-  /** The meadow takes them in, once a picture. torn is called for each blast that is new and, a little, for each rotor. */
-  settle(now: number, dt: number, torn: (x: number, z: number, reach: number, much: number) => void) {
+  /** The meadow takes them in, once a picture. torn is called for each blast that is new and, a little, for each rotor.
+   *  press gets twelve strokes a picture from a rotor that hangs low, outwards on a ring that turns: that grass stays down for a while when it has gone. */
+  settle(now: number, dt: number, torn: (x: number, z: number, reach: number, much: number) => void, press?: (x: number, z: number, nx: number, nz: number) => void) {
     const { list, below, uniforms: { blasts, washes, stirred } } = this
     for (const b of list) {
       if (Number.isNaN(b.since)) b.since = now - b.age
@@ -45,6 +47,10 @@ class Gusts {
     for (let i = list.length - 1; i >= 0; i--) if (now - list[i].since > over) list.splice(i, 1)
     list.forEach((b, i) => blasts.value[i].set(b.x, b.z, b.reach, b.since))
     below.forEach((w, i) => { washes.value[i].set(w.x, w.z, w.reach, w.power); if (dt > 0) torn(w.x, w.z, w.reach, dt * w.power) })
+    if (dt > 0 && press) for (const w of below) for (let i = 0; i < 12 && w.power > .45; i++) {
+      const a = this.turn += 2.399963, r = .3 + 6.4 * Math.sqrt(a * .618034 % 1), nx = Math.cos(a), nz = Math.sin(a)
+      press(w.x + nx * r, w.z + nz * r, nx, nz)
+    }
     stirred.value.set(list.length, below.length)
     // A picture without a step of time keeps the rotor over its grass.
     if (dt > 0) below.length = 0

@@ -73,28 +73,47 @@ const fragmentShader = /* glsl */`
     if (t1 <= t0) discard;
     float pace = (t1 - t0)/14.;
     vec3 light = vec3(0.);
+    // Along a single line of sight the noise coordinate is affine in t.
+    // The wind, flame shape and clock are constant for the whole jet.
+    float radial = mix(.95,1.35,vLook.y), drift = mix(.26,.62,vLook.y);
+    vec3 curlAt = o*(radial/R) + axis*(oz/R*drift - seconds*mix(17.,31.,vLook.y)) + vLook.x*17.;
+    vec3 curlStep = q*(radial/R) + axis*(dz/R*drift);
+    vec3 hot = vTone.rgb*vTone.rgb;
     for (int i=0;i<14;i++) {
       float t = t0 + (float(i) + .5)*pace, z = oz + dz*t, u = clamp(z/L,0.,1.);
       vec3 p = (o + q*t)/R;
       float r = length(p);
-      // The gas runs down the jet and curls more the further it is out.
-      vec3 s = p*mix(.95,1.35,vLook.y) + axis*(z/R*mix(.26,.62,vLook.y) - seconds*mix(17.,31.,vLook.y)) + vLook.x*17.;
-      float curls = whirl(s)*.55 + whirl(s*2.1 + 3.)*.28 + whirl(s*4.3 + 7.)*.15;
       float edge = (.86 + .70*smoothstep(0.,.20,u))*pow(1. - u,.60) + .03;
       // Gas that leaves faster than sound swells and pinches again and again.
       // Where it pinches it burns white: a row of diamonds that fades down the jet.
-      float beat = cos(z/R*1.55), pinch = pow(.5 + .5*beat,7.)*exp(-1.7*u);
-      edge = mix(edge,(.80 - .24*beat*(1. - u))*pow(1. - u,.45) + .02,vLook.y);
-      float f = r/edge + curls*vLook.z*(.08 + .95*u);
+      // Ordinary tyre and exhaust flames have no shock diamonds.
+      // The flag is the same over the entire flame.
+      float beat = 0.;
+      if (vLook.y != 0.) {
+        beat = cos(z/R*1.55);
+        edge = mix(edge,(.80 - .24*beat*(1. - u))*pow(1. - u,.45) + .02,vLook.y);
+      }
+      // Each whirl is the dot product of three sines and cosines, at
+      // most 3 in magnitude. Even the largest possible curl cannot
+      // reach a sample outside this envelope. Keep all fourteen steps.
+      float ratio = r/edge, twist = vLook.z*(.08 + .95*u);
+      if (ratio > 1.051 + 2.941*abs(twist)) continue;
+      vec3 s = curlAt + curlStep*t;
+      float curls = whirl(s)*.55 + whirl(s*2.1 + 3.)*.28 + whirl(s*4.3 + 7.)*.15;
+      float f = ratio + curls*twist;
       float body = smoothstep(1.05,.20,f), core = smoothstep(.70,.0,f + u*1.15);
-      vec3 own = mix(vTone.rgb,vTone.rgb*vTone.rgb,.85*u), white = mix(own,vec3(1.,.90,.74),vLook.w);
+      vec3 own = mix(vTone.rgb,hot,.85*u), white = mix(own,vec3(1.,.90,.74),vLook.w);
       // Nothing burns in the lens itself, but a long flame may reach for it.
       float fades = 1. - u, clear = smoothstep(.45,1.9,t)*smoothstep(0.,.12,wall - t);
       vec3 lick = own*body*body*(2.9 - 1.2*u) + white*core*core*mix(1.6,7.6,vLook.w);
       // A jet is clean and blue as long as it is fast, and burns yellow where it meets the air.
-      vec3 mantle = mix(vTone.rgb,vec3(1.,.33,.05),smoothstep(.42,.95,u)*.9);
-      vec3 jet = mantle*body*(.85 + 1.5*fades) + white*(core*core*3.2*fades + pinch*smoothstep(.70,.0,r/edge)*8.5);
-      light += (mix(lick,jet,vLook.y) + vec3(.10,.26,1.)*body*.6*smoothstep(.13,.0,u))*(pace/R*clear);
+      if (vLook.y != 0.) {
+        float pinch = pow(.5 + .5*beat,7.)*exp(-1.7*u);
+        vec3 mantle = mix(vTone.rgb,vec3(1.,.33,.05),smoothstep(.42,.95,u)*.9);
+        vec3 jet = mantle*body*(.85 + 1.5*fades) + white*(core*core*3.2*fades + pinch*smoothstep(.70,.0,ratio)*8.5);
+        lick = mix(lick,jet,vLook.y);
+      }
+      light += (lick + vec3(.10,.26,1.)*body*.6*smoothstep(.13,.0,u))*(pace/R*clear);
     }
     // Looking down its whole length it is bright, but not without end.
     light /= 1. + .10*max(light.r,max(light.g,light.b));

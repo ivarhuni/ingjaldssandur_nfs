@@ -68,13 +68,13 @@
   "plough-b1": {
     "speaker": "betty",
     "text": "Brekka, Brekka, Sæból kallar. Allt er á kafi í snjó hjá mér.",
-    "duration": 4.1698,
+    "duration": 4.06,
     "file": "plough-b1.mp3"
   },
   "s09-open-3": {
     "speaker": "arelia",
-    "text": "Rafmagnið er farið. Og Mummi Sigurvins er fastur uppi á heiði!",
-    "duration": 4.1387,
+    "text": "Rafmagnið er farið. Og Útvarps-Mummi er fastur uppi á heiði!",
+    "duration": 3.997,
     "file": "s09-open-3.mp3"
   },
   "s09-open-4": {
@@ -86,7 +86,7 @@
   "s09-open-5": {
     "speaker": "gummi",
     "text": "Brekka, Brekka, Kappalistinn kallar.",
-    "duration": 1.92,
+    "duration": 2.103,
     "file": "s09-open-5.mp3"
   },
   "s09-open-6": {
@@ -115,9 +115,15 @@
   },
   "s09-mid-3": {
     "speaker": "sigurvins",
+    "text": "Takið útvarpið með! Ég kem á skíðum.",
+    "duration": 2.395,
+    "file": "s09-mid-3.mp3"
+  },
+  "s09-map-3": {
+    "speaker": "sigurvins",
     "text": "Ég samdi þrjú lög á meðan ég beið!",
     "duration": 1.9561,
-    "file": "s09-mid-3.mp3"
+    "file": "s09-map-3.mp3"
   },
   "s09-mid-4": {
     "speaker": "halli",
@@ -130,6 +136,12 @@
     "text": "Allir að Samkomuhúsinu! Stóri rofinn bíður.",
     "duration": 2.98,
     "file": "s09-mid-5.mp3"
+  },
+  "s09-mid-6": {
+    "speaker": "betty",
+    "text": "Þið komust! Ég set ljósavélina í gang.",
+    "duration": 2.53,
+    "file": "s09-mid-6.mp3"
   },
   "s09-end-1": {
     "speaker": "betty",

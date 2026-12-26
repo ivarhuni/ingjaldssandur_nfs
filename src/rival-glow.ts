@@ -1,12 +1,16 @@
 import * as T from 'three'
 import { localGridSize } from './race'
+import type { SkyLight } from './sky'
 import type { VehicleModel } from './types'
-import { lensCentre } from './vehicle-light'
+import { lampPower, lensCentre } from './vehicle-light'
 
 const bank = (size:number) => new T.InstancedBufferAttribute(
   new Float32Array(4 * (localGridSize-1) * size),size).setUsage(T.DynamicDrawUsage)
 
 const turn=new T.Quaternion()
+
+/** By day no halo hangs over a bonnet: from behind it shone past the corners of the roof. One rule for every car. */
+export const bonnetHalos=(light:SkyLight)=>light!=='day'
 
 // A single camera-facing pass for the four original lens sprites of each
 // High road rival. The hidden originals still own the map and live opacity.
@@ -21,6 +25,8 @@ export class RivalGlow {
   readonly mesh
   /** How dark it is, 0 by day. A lamp that looks into the lens dazzles then, and one far off stays a point. */
   night=0
+  /** Whether the lamps on the bonnets shine as well as those behind (bonnetHalos). */
+  fronts=true
   private readonly eye=new T.Vector3()
   private readonly look=new T.Vector3()
 
@@ -49,6 +55,13 @@ export class RivalGlow {
     this.mesh.frustumCulled=false
   }
 
+  /** The batch as it hangs in the light of a race. Stage takes the mesh from here, so no race has it without its light. */
+  under(light:SkyLight) {
+    this.night=lampPower[light]
+    this.fronts=bonnetHalos(light)
+    return this.mesh
+  }
+
   add(car:VehicleModel) {
     for(const sprite of car.lamps.frame.children) {
       if(!(sprite instanceof T.Sprite) || (sprite.name!=='Headlight glow' && sprite.name!=='Taillight glow')) continue
@@ -71,7 +84,7 @@ export class RivalGlow {
     for(let i=0;i<this.lamps.length;i++) {
       const {car,sprite}=this.lamps[i]
       const {root,lamps}=car
-      if(!root.visible) continue
+      if(!root.visible || !this.fronts && sprite.name==='Headlight glow') continue
       lensCentre(p,car,sprite.name==='Headlight glow'?lamps.front:lamps.rear,Math.sign(sprite.position.x))
       let {x,y}=sprite.scale,power=1
       if(night>0) {

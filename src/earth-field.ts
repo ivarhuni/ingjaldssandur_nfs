@@ -29,6 +29,8 @@ export interface EarthPlan {
   deep?: number
   /** Where its layers begin, when they are not the valley's own (strata). */
   layers?: Layers
+  /** What was laid out here has lain for long: so much steeper its cut stands, as a rise per metre. */
+  stands?: number
 }
 
 const clamp = (v: number, lo = 0, hi = 1) => v < lo ? lo : v > hi ? hi : v
@@ -42,6 +44,8 @@ export class EarthField {
   readonly natural: Float32Array
   /** The surface now. */
   readonly h: Float32Array
+  /** The surface as it was laid out, before the first bucket: the walls of a pit are read from there. turn counts how often. */
+  readonly laid: Float32Array; laidTurn = 0
   /** How much of it is loose, in metres. Below that it is firm. */
   readonly loose: Float32Array
   readonly wet: Float32Array
@@ -72,6 +76,7 @@ export class EarthField {
     this.layers = plan.layers ?? strata
     this.natural = new Float32Array(n)
     this.h = new Float32Array(n)
+    this.laid = new Float32Array(n)
     this.loose = new Float32Array(n)
     this.wet = new Float32Array(n)
     this.kind = new Uint8Array(n * 4)
@@ -89,6 +94,7 @@ export class EarthField {
       this.kind[4 * k + (road > .5 ? 0 : 1)] = 255
       this.wet[k] = .2
     }
+    this.laid.set(this.natural)
     const b = this.bounds
     b.minX = b.minZ = Infinity
     b.maxX = b.maxZ = -Infinity
@@ -168,6 +174,9 @@ export class EarthField {
     const top = Math.min(loose[k], metres)
     if (top > 0) {
       for (let c = 0; c < 4; c++) slab[c] = kind[4 * k + c] / 255
+      // Deep in what was laid out the matter is that of its layer, as the walls show it.
+      const under = this.laid[k] - h[k]
+      if (under > this.layers.clay && natural[k] < h[k]) { const t = .6 * clamp((under - this.layers.clay) / .2); for (let c = 0; c < 4; c++) slab[c] += ((c === 2 ? 1 : 0) - slab[c]) * t }
       this.gather(into, top * area, k)
       loose[k] -= top
       h[k] -= top
@@ -204,6 +213,8 @@ export class EarthField {
       laid = now
     }
   }
+  /** The top of a cell is all of one matter now. */
+  cover(k: number, mix: ArrayLike<number>) { this.dye(k, mix, 255, .3); this.touch(k % this.nx, k / this.nx | 0, false) }
   /** Lays metres of matter on a cell. */
   private lay(k: number, metres: number, mix: ArrayLike<number>, wet: number, scale = 1) {
     const { state } = this, share = metres / (metres + Math.min(this.loose[k], .06) + .004)
@@ -352,8 +363,8 @@ export class EarthField {
 
   /** How steep the top of a cell may stand, as a rise per metre. */
   private hold(k: number) {
-    const wet = this.wet[k], pack = this.state[4 * k] / 255
-    return .70 + .9 * pack + (wet > .2 && wet < .7 ? .16 : 0) - (wet > .86 ? .48 * Math.min(1, (wet - .86) * 9) : 0)
+    const wet = this.wet[k], pack = this.state[4 * k] / 255, { stands = 0 } = this.plan
+    return (stands && this.laid[k] > this.natural[k] + .3 && this.h[k] <= this.laid[k] + .03 ? stands : 0) + .70 + .9 * pack + (wet > .2 && wet < .7 ? .16 : 0) - (wet > .86 ? .48 * Math.min(1, (wet - .86) * 9) : 0)
   }
 
   /** Let what is too steep run. Returns how many squares are still moving. */
@@ -443,7 +454,7 @@ export class EarthField {
   /** As if nobody had ever dug here: the turf is whole again, and the picture of what was touched is made anew. */
   reset() {
     const { nx, nz, h, natural, loose, wet, state, dirty } = this
-    h.set(natural); loose.fill(0); wet.fill(.2)
+    h.set(natural); this.laid.set(natural); this.laidTurn++; loose.fill(0); wet.fill(.2)
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const s = 4 * (j * nx + i)
       if (!state[s + 1]) continue
@@ -453,19 +464,21 @@ export class EarthField {
     this.active.fill(0)
   }
   /** Lays the whole field out anew: metres of loose matter over the firm, and how far the firm itself is cut away. */
-  shape(form: (u: number, v: number, k: number, out: { gone: number, loose: number, mix: Float32Array, wet: number }) => boolean) {
-    const out = { gone: 0, loose: 0, mix: new Float32Array(4), wet: .3 }, { nx, nz, cell } = this
+  shape(form: (u: number, v: number, k: number, out: { gone: number, loose: number, mix: Float32Array, wet: number, /** Metres that stood on it before and are dug away already. */ was: number }) => boolean) {
+    const out = { gone: 0, loose: 0, mix: new Float32Array(4), wet: .3, was: 0 }, { nx, nz, cell } = this
     for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
       const k = j * nx + i
       if (!form(i * cell, j * cell, k, out)) continue
       const { gone, loose, mix, wet } = out
       this.loose[k] = loose
       this.h[k] = this.natural[k] - gone + loose
+      this.laid[k] = this.h[k] + out.was
       this.wet[k] = wet
       this.dye(k, mix, 255, 1)
       this.state[4 * k + 2] = 200
       this.touch(i, j)
     }
+    this.laidTurn++
   }
 }
 const natural = (f: EarthField, k: number) => f.natural[k]

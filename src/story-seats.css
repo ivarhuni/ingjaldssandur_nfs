@@ -74,18 +74,10 @@
 .seat-plate:is(:focus,:hover) i {color:white}
 .seat-plate i:hover {background:#071c38a8}
 
-/* Match the height of the pause control and leave the top line free for
-   the task, compass or streak. */
-.story-seat-hud {
-  position:absolute;top:17vh;right:calc(2.8vw + 3rem);
-  display:flex;align-items:center;gap:.65em;min-height:2.31rem;padding:.18em .72em .18em .48em;
-  background:#061529f5;color:white;pointer-events:none;
-  font:700 max(12px,.94rem)/1 var(--body);
-}
-.story-seat-hud .seat-bindings {display:contents}
+/* Where the chip of the two seats stands, and how big it is, is in glass.css. */
 .story-seat-hud span {display:flex;align-items:center;gap:.32em}
-/* Two faces and the wheel say who drives. A key is shown where it is needed,
-   by the task itself, one at a time; the horn needs no sign. */
+/* Two faces and the wheel say who drives. What the second one presses is the
+   key low in the middle (glass.ts); the horn needs no sign. */
 .story-seat-hud [hidden],.story-seat-hud[hidden],.story-seat-hud [data-seat-kvitta] {display:none}
 .story-seat-hud .seat-badge {gap:.18em;font:italic 800 1.25em/1 var(--display);color:var(--ice)}
 .seat-badge[data-seat=P2] {color:#ffcf53}
@@ -105,9 +97,6 @@ span.seat-pips i {width:.36em;height:.36em;border-radius:50%;background:currentC
   background:#f6fbff;color:var(--navy);font:700 1em/1 var(--body);white-space:nowrap;
   padding:.26em .34em;text-align:center;min-width:1.5em;border-radius:.22em;
 }
-.story-seat-hud [data-seat-boost] svg {width:1.25em;height:1.25em}
-.story-seat-hud[data-bale] [data-seat-item] svg {width:2.45em;height:2.04em}
-.story-seat-hud[data-bale] [data-seat-item] kbd {background:#ffda61}
 
 .fig-body {transform-origin:120px 404px}
 .fig-wheel {transform-box:view-box;transform-origin:0 0}
@@ -137,7 +126,6 @@ span.seat-pips i {width:.36em;height:.36em;border-radius:50%;background:currentC
   .seat-plate img {width:19vw;max-width:30vh}
   .seat-role {padding-block:.23em}
   .seat-role svg {height:1.9em;width:1.9em}
-  .story-seat-hud {gap:.44em;top:max(17vh,3vh + 5.65rem)}
 }
 @media (orientation:portrait) {
   [data-screen=story-setup] .inner-head h1 {font-size:7vw}
@@ -147,5 +135,4 @@ span.seat-pips i {width:.36em;height:.36em;border-radius:50%;background:currentC
   .seat-actions {top:62vh;flex-direction:column;gap:2vh}
   .seat-actions button {width:66vw;height:9vh}
   .seat-plate img {width:min(39vw,28vh)}
-  .story-seat-hud {top:25vh;right:3vw}
 }

@@ -49,8 +49,8 @@
   },
   "s10-pipur-1": {
     "speaker": "arelia",
-    "text": "Nú er bara einn eftir á listanum. Kallaðu á hann, Aron.",
-    "duration": 3.4216,
+    "text": "Nú er bara ein eftir á listanum. Kallaðu á hana, Aron.",
+    "duration": 3.297,
     "file": "s10-pipur-1.mp3"
   },
   "s10-mid-4": {
@@ -79,14 +79,14 @@
   },
   "s10-end-3": {
     "speaker": "sigurvins",
-    "text": "Logi hlær: Á næsta ári tek ég hann aftur, litli bróðir!",
-    "duration": 3.1738,
+    "text": "Logi hlær: Þið kveiktuð ljósin. Bikarinn er ykkar!",
+    "duration": 3.124,
     "file": "s10-end-3.mp3"
   },
   "s10-end-4": {
     "speaker": "sigurvins",
-    "text": "Og mamma blikkar: Eða ég!",
-    "duration": 1.419,
+    "text": "Og mamma blikkar: Næst vinn ég!",
+    "duration": 1.742,
     "file": "s10-end-4.mp3"
   },
   "s10-end-7": {
@@ -94,5 +94,17 @@
     "text": "Öll ljósin loga. Góða nótt, Sandur.",
     "duration": 2.317,
     "file": "s10-end-7.mp3"
+  },
+  "s10-mid-6": {
+    "speaker": "sigurvins",
+    "text": "Þið unnuð bikarinn! Vel gert hjá ykkur.",
+    "duration": 2.407,
+    "file": "s10-mid-6.mp3"
+  },
+  "s10-mid-7": {
+    "speaker": "sigurvins",
+    "text": "Við erum samt svo stolt af ykkur!",
+    "duration": 1.704,
+    "file": "s10-mid-7.mp3"
   }
 }

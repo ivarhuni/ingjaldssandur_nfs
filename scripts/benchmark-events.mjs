@@ -5,6 +5,7 @@ import { resolve,join } from 'node:path'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { dialReads } from './dial.mjs'
 
 const folder=await mkdtemp(join(tmpdir(),'sandur-events-'))
 const file=resolve(process.platform==='darwin'
@@ -61,7 +62,7 @@ try {
     await screen('field')
     const menuMs=Math.round(performance.now()-start)
     if(mode==='roam')
-      assert.equal(await page.locator('.roam-hud [data-rig]').textContent(),car==='massey'?'135 Heritage':'CX-30')
+      assert.equal((await page.evaluate(dialReads))?.kind,car==='massey'?'tractor':'car')
     await page.keyboard.down('w')
     await page.keyboard.down('Shift')
     const leadMs=2000
@@ -70,7 +71,6 @@ try {
       const gl=document.querySelector('#scene canvas').getContext('webgl2')
       const debug=gl.getExtension('WEBGL_debug_renderer_info')
       const renderer=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'Unknown'
-      const speed=document.querySelector('[data-speed],[data-ring="speed"]')
       const sizes=new Set(),intervals=[]
       let first, last, maxSpeed=0, sweep=-1
       await new Promise((resolve,reject)=>{
@@ -80,7 +80,9 @@ try {
           if(last!==undefined)intervals.push(t-last)
           last=t
           if(intervals.length%12===0) {
-            maxSpeed=Math.max(maxSpeed,Number(speed.textContent))
+            // The dial is built anew when the machine changes, so look it up each time.
+            const figures=[...document.querySelectorAll('#telemetry .speedo .speedo-digits b')].map(b=>b.textContent).join('')
+            maxSpeed=Math.max(maxSpeed,Number(figures))
             sizes.add(gl.drawingBufferWidth+'×'+gl.drawingBufferHeight)
           }
           const elapsed=t-first

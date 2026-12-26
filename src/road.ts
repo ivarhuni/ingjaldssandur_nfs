@@ -25,6 +25,7 @@ import { plateSteps, type ValleySky } from './galvanized'
 import { fixtureOffset, openScenery, openShoulder } from './open-scenery'
 import { Guardrails } from './guardrail'
 import { bridgeSection, bridgeFinish, stageBridge } from './bridge-parapet'
+import { roadSpine } from './ground/spine'
 import { looseStones } from './ground/stones'
 
 type Triple = [number, number, number]
@@ -561,7 +562,12 @@ export function* roadSteps(track: Track, light: SkyLight, lights?: RoadLights, s
   root.add(pavement)
   yield
   const bed = pavement.material.name === 'Gravel bed'
-  if (bed) root.add(looseStones(track))
+  if (bed) {
+    const spine = roadSpine(track), stones = looseStones(track, light === 'rain', spine)
+    // Only the shader knows the picture of the centreline, so it goes with the paint.
+    stones.material.addEventListener('dispose', () => spine.map.dispose())
+    root.add(stones)
+  }
   else yield* scree(track, root)
   const kit = fixtures(cloth, lampStrength[light], light, track, pavement.material.map!)
   yield

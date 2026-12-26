@@ -1,6 +1,6 @@
 # Ingjaldssandur · Jói Afi and Aron Máni
 
-21 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Hjólför](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/hjolfor.mp4) · [Heim í hlað](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/heim-i-hlad.mp4)
+24 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Hjólför](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/hjolfor.mp4) · [Heim í hlað](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/heim-i-hlad.mp4)
 
 [![Family map](../../docs/images/saga/valley.png)](../story.md)
 
@@ -8,17 +8,33 @@ A fresh racing profile starts with Aron Máni in the CX-30. The first row of the
 
 Every circuit now has a line of pins to collect over a jump. Test a central launch and an inside approach, pause and retry, and make sure the chime follows collection. The High preset uses smoother gravel. Earlier package timings below predate these changes.
 
-Start at **Saga → Hve margir spila? → Hver keyrir?**. Pick one or two players, then Jói Afi or Aron Máni and a plate. Each of the ten chapters in the Brekka book includes an illustrated game. Both players can tap or hold the pictured control. A fresh press of the accelerator also works. The map has 14 activities, including the three flights from the old airstrip. **Keyra þangað / Drive there** starts the drive with a guide. **Spila / Play** goes straight to the activity.
+Start at **Ævintýri Arons & Afa → Hve margir spila? → Hver keyrir?**. Pick one or two players, then Jói Afi or Aron Máni and a plate. Each of the ten chapters in the Brekka book includes an illustrated game. Both players can tap or hold the pictured control. A fresh press of the accelerator also works. The map has 14 activities, including the three flights from the old airstrip. **Keyra þangað / Drive there** starts the drive with a guide. **Spila / Play** goes straight to the activity.
 
 The two leads stay silent. Relatives have Icelandic voice cues and both languages have captions. Keep the user’s songs in their own library. The old family preset migrates to Jói Afi. His driver ID and earned finishes stay the same.
 
-## Release 1.6.1 · not published yet
+## Release 1.7.0 · not published yet
 
-[Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.6.1) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-161) · [Release notes](../../scripts/release/notes/v1.6.1.md)
+[Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.7.0) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-170) · [Release notes](../../scripts/release/notes/v1.7.0.md)
 
 Private source, public game and website: not published yet. Play on Windows hardware, physical controllers and a listening session with the family remain open.
 
-In **Saga** try **Fjórhjól** and hold the accelerator: five lost bells ride home to Brekka in a little over two minutes. Then leave **Ljósin á Sæbóli** half way and open it again. The lamps that were lit still burn. In **Myndataka** reach every tool with half a pair of Joy-Cons.
+This is the Christmas release. Open **Ævintýri Arons & Afa**, choose **Heim fyrir jól** and hold the accelerator all the way to the door at Brekka. From 1 to 26 December it also has a card on the home page, below the adventures. The adventures are first on every day. In the same place build **Kofinn á turninum**, then drive through the yard and look up at it. On the map choose **Baka lummur í Ástúni**, which replaced the bread. Chapter 6 of the story begins with the duel with Kristján Guðmunds in the fog, and the last page of the book opens when the bridge glows. With two players on a split screen each car is seen from outside at first. The **C** key changes the view of both, and so does **Hlé → Stillingar → Myndavél**. For three or four people, open **Fleiri leikir → Kassabíla Karmageddon → 2 til 4 leikmenn**: everybody takes a car by pressing the accelerator.
+
+## Release 1.6.1 · 24 December 2026
+
+[Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.6.1) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-161) · [Release notes](../../scripts/release/notes/v1.6.1.md)
+
+Private source `de31bbc4739f35eb315a6bf29640013991b06a47`, public game `b4bfb49a6d9c761e26ebd05934cbf36337be4a7a`, website `86137e07ad61b13c380982059fe31531a9c9c608`. The packaged Mac game passed the launches, refocusing and the restart of the native input host. The publisher verified all downloads and the live site. Play on Windows hardware, physical controllers and a listening session with the family remain open.
+
+In **Ævintýri Arons & Afa** try **Fjórhjól** and hold the accelerator: five lost bells ride home to Brekka in a little over two minutes. Then leave **Ljósin á Sæbóli** half way and open it again. The lamps that were lit still burn. In **Myndataka** reach every tool with half a pair of Joy-Cons.
+
+## Release 1.6.0 · 24 December 2026
+
+[Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.6.0) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-160) · [Release notes](../../scripts/release/notes/v1.6.0.md) · [Dýfan](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.6.0/dyfan.mp4) · [Leiðarljós](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.6.0/leidarljos.mp4)
+
+Private source `01242590e6012841d1debfe949f8bb9185336473`, public game `b1cf804695d721d3c32abf09ed70f3a06240165c`, website `9058c7e66bd428eeed018ffae37eb51fdbc5022f`. The packaged Mac game passed the launches, refocusing and the restart of the native input host. The publisher verified all downloads and the live site. Play on Windows hardware, physical controllers and a listening session with the family remain open.
+
+Try one calm lap at **Brekka** on High, then turn off into the heath. It is open in every race and records count. Press **C** for the driver's seat. Look at a car in **Hlaða**. In **Ævintýri Arons & Afa** every adventure stands on one shelf, and **M** turns it over to the map.
 
 ## Release 1.5.1 · 21 December 2026
 
@@ -140,7 +156,7 @@ A simulation at 120 Hz across all eleven tracks, two grid orientations, three ve
 
 Pro races have a front-row drift specialist. A second specialist joins the fixed grid for three-lap Pro Cup rounds. Winning that Cup offers an optional **Atvinnumaður+ / Pro+** rematch. The champion holds a faster drift line and matches a quarter of the Turbo upgrade for road vehicles at the start. Every Massey keeps its full tuning advantage. The assisted Rookie HUD gives priority to the next two actions. In solo Rookie races with Corner assist, the game deflects a tyre, spill or bale if its warning has been active for less than one second. A green sprout and a rising chime confirm the save. In a local network race each seat has independent help with steering and items. The [review table](../racing.md#design-reviews) records which areas cleared the family’s target. Physical controller feel, driving with a child and native Windows play still need hands-on checks.
 
-**Frjáls akstur / Free Roam** starts at Brekka in your garage vehicle. Pick the light and season and drive anywhere. Press **R** to get back on the road. Saga has its own progress. Press **Esc** to pause and choose Retry. An accidental **F** no longer restarts a race.
+**Frjáls akstur / Free Roam** starts at Brekka in your garage vehicle. Pick the light and season and drive anywhere. Press **R** to get back on the road. The adventures have their own progress. Press **Esc** to pause and choose Retry. An accidental **F** no longer restarts a race.
 
 The [1995 Lancer](../../docs/images/garage/lancer.jpg) uses **Ferskjulitur / Peach beige** (`#efc8b2`), an interpretation of the family's description. Old saves wrote the yellow factory paint even for untouched cars. They cannot distinguish a deliberate choice of that same yellow. The first load updates that colour alone. Yellow selected again in the garage persists.
 

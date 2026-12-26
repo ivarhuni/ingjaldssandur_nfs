@@ -2,6 +2,7 @@ import * as T from 'three'
 import { farmLayers, farmSheets } from './farm-sheets'
 import { span } from './farm-models'
 import { roomGLSL } from './farm-rooms'
+import { homesGLSL, homesLit } from './lit-homes'
 import type { SkyLight } from './sky'
 
 // One paint for everything that stands on a farm. Each corner says what it is
@@ -45,6 +46,8 @@ const head = /* glsl */`
   varying vec3 farmMarks;
   varying vec3 farmUp;
   varying vec3 farmPlace;
+  // How far this lamp, or this window, is on in its home, and the lamp of the yard.
+  flat varying vec2 farmPower;
   ${list('int', 'farmLayer', r => String(farmLayers.indexOf(r[0])))}
   ${list('vec2', 'farmTile', r => `vec2(${f(1 / r[1])}, ${f(1 / r[2])})`)}
   ${list('vec4', 'farmLook', r => `vec4(${r.slice(3).map(x => f(x as number)).join(', ')})`)}
@@ -172,17 +175,17 @@ const relief = /* glsl */`
 const glow = /* glsl */`
   if (farmMake == ${surface('lamp')}) {
     // Unlit glass by day, a small hot light by night.
-    totalEmissiveRadiance += diffuseColor.rgb * 5.5 * farmNight;
-    diffuseColor.rgb = mix(vec3(.62,.60,.54), diffuseColor.rgb * .6, farmNight);
+    totalEmissiveRadiance += diffuseColor.rgb * 5.5 * farmNight * farmPower.x;
+    diffuseColor.rgb = mix(vec3(.62,.60,.54), diffuseColor.rgb * .6, farmNight * farmPower.x);
   } else if (farmMake == ${surface('glass')}) {
     vec3 inward = normalize(-farmUp), lens = normalize(farmPlace - cameraPosition);
     vec3 across = normalize(vec3(-inward.z,0.,inward.x) + vec3(1e-5,0.,0.));
     vec3 ray = vec3(dot(lens,across), dot(lens,cross(inward,across)) * -1., max(.05,dot(lens,inward)));
     float sheen = pow(1. - clamp(ray.z,0.,1.), 5.);
-    totalEmissiveRadiance += farmRoom(farmAt, farmTint.rg * 2., farmTint.b, ray, farmMarks.x, farmMarks.z) * (1. - .08 - .9 * sheen);
+    totalEmissiveRadiance += farmRoom(farmAt, farmTint.rg * 2., farmTint.b, ray, farmMarks.x * farmPower.x, farmMarks.z) * (1. - .08 - .9 * sheen);
     diffuseColor.rgb = vec3(0.);
     farmOpen = max(farmOpen, .75);
-  } else totalEmissiveRadiance += diffuseColor.rgb * farmMarks.y * farmMarks.y * farmNight * vec3(1.9,1.12,.50);
+  } else totalEmissiveRadiance += diffuseColor.rgb * farmMarks.y * farmMarks.y * farmNight * farmPower.x * vec3(1.9,1.12,.50);
 `
 
 const shade = /* glsl */`
@@ -197,7 +200,7 @@ const shade = /* glsl */`
       // The lamp over the yard reaches the walls round it.
       vec3 to = farmLamp.xyz - farmPlace;
       float far2 = dot(to,to), face = dot(normalize((vec4(normal,0.) * viewMatrix).xyz), to * inversesqrt(far2));
-      reflectedLight.directDiffuse += tone * vec3(1.,.72,.40) * farmLamp.w * clamp(.12 + .88 * face,0.,1.) * (.4 + .6 * farmOpen) / (1. + .16 * far2) * smoothstep(900.,200.,far2);
+      reflectedLight.directDiffuse += tone * vec3(1.,.72,.40) * farmLamp.w * farmPower.y * clamp(.12 + .88 * face,0.,1.) * (.4 + .6 * farmOpen) / (1. + .16 * far2) * smoothstep(900.,200.,far2);
     }
     reflectedLight.indirectSpecular *= clamp(pow(clamp(dot(normal,normalize(vViewPosition)),0.,1.) + farmOpen, exp2(-16. * material.roughness - 1.)) - 1. + farmOpen, 0., 1.);
     float sunny = smoothstep(.03,.30,farmOpen);
@@ -230,6 +233,7 @@ export function farmSurface(light: SkyLight, winter = false, clock: T.IUniform<n
     farmLamp: { value: new T.Vector4() },
     farmRain: { value: light === 'rain' ? 1 : 0 },
     farmSnow: { value: winter ? 1 : 0 },
+    farmHomes: homesLit,
     farmSkyLight: { value: new T.Color(...({ day: [.62, .74, .92], sunset: [.62, .44, .40], rain: [.30, .35, .40], aurora: [.035, .055, .085] } as const)[light]) },
   }
   material.userData.farm = uniforms
@@ -238,11 +242,14 @@ export function farmSurface(light: SkyLight, winter = false, clock: T.IUniform<n
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = /* glsl */`
       attribute vec4 tint, make;
+      attribute vec4 homeTurn;
       uniform float farmClock;
       flat varying int farmMake;
+      flat varying vec2 farmPower;
       varying vec2 farmAt;
       varying vec4 farmTint;
       varying vec3 farmMarks, farmUp, farmPlace;
+      ${homesGLSL}
     ` + replace(shader.vertexShader, '#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
       if (int(make.x * 255. + .5) == ${surface('cloth')} && make.w > 0.) {
@@ -252,6 +259,15 @@ export function farmSurface(light: SkyLight, winter = false, clock: T.IUniform<n
         float out_ = make.w * gust * (.34 + .17 * slow + .07 * quick);
         transformed += vec3(${wind[0]},0.,${wind[1]}) * out_;
         transformed.y += out_ * out_ * .62;
+      }
+      vec3 home = vec3(0.,0.,1.);
+      float homeCandle = 0.;
+      if (homeTurn.y > 0.) {
+        home = farmWay((modelMatrix * vec4(transformed,1.)).xz);
+        homeCandle = farmCandle(homeTurn, normalize((mat3(modelMatrix) * normal).xz), home.xy);
+        // A kilometre away the pane would be lost between two pixels. While its house is dark it keeps a size one can see.
+        float away = distance(cameraPosition.xz, home.xy), grown = mix(clamp(away * .0006 / tint.r, 1., 4.), 1., home.z) - 1.;
+        transformed += grown * vec3(normal.z * uv.x, uv.y, -normal.x * uv.x) * ${f(span)} + normal * min(1.,grown) * (.4 + .0015 * away);
       }
     `).replace('#include <project_vertex>', () => /* glsl */`
       #include <project_vertex>
@@ -267,6 +283,9 @@ export function farmSurface(light: SkyLight, winter = false, clock: T.IUniform<n
         farmUp = normalize(mat3(modelMatrix) * normal);
         farmPlace = (modelMatrix * vec4(transformed,1.)).xyz;
       #endif
+      if (homeTurn.y <= 0.) home = farmWay(farmPlace.xz);
+      float homeYard = farmOn(0., home.z);
+      farmPower = vec2(homeTurn.x > 0. && homeTurn.x < 1. ? max(farmOn(homeTurn.x, home.z), homeCandle) : homeYard, homeYard);
     `)
     let s = head + shader.fragmentShader
     s = replace(s, '#include <map_fragment>', base)

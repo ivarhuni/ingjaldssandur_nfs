@@ -7,7 +7,7 @@ import { rivalCourse } from './rival-run'
 const flag=`<svg aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3">
   <path d="M5 34V5q6-4 13-1t13-1v18q-6 4-13 1t-13 1"/>
   <path fill="currentColor" stroke="none" d="M6 5l8-1v9l8 1V5h8v8l-8 1v9l-8-1v-9H6Z"/></svg>`
-export const ladderEntry=()=>`<button class="story-ladder" data-act="ladder">${flag} ${boardTitle()}</button>`
+export const ladderEntry=()=>`<button class="sh-door" data-act="ladder" aria-label="${boardTitle()}">${flag}</button>`
 const banner=(n:Rung)=>{
   const colour=chalk[n]
   const faces=ladder[n].drivers.map(id=>driverPortrait(id)).join('')

@@ -26,6 +26,17 @@ export function lampGlow(shell: Group) {
   // visible through the halo, even with a fully energised filament.
   const focused = activeGraphics().shader === 'high'
   if (focused) taillights.color.setRGB(.69, .007, .016)
+  // The glow is in the eye of whoever looks into the lamp. From behind and from
+  // beside there is none: it would shine through the body and stand in the air.
+  for (const [mat, way] of [[headlights, '-1.'], [taillights, '1.']] as const) {
+    mat.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader.replace('gl_Position = projectionMatrix * mvPosition;', `
+        vec3 lampWay = ${way} * normalize( modelViewMatrix[ 2 ].xyz ), lampEye = normalize( - modelViewMatrix[ 3 ].xyz );
+        mvPosition.xy = mix( modelViewMatrix[ 3 ].xy, mvPosition.xy, smoothstep( .02, .3, dot( lampWay, lampEye ) ) );
+        gl_Position = projectionMatrix * mvPosition;`)
+    }
+    mat.customProgramCacheKey = () => 'lamp-glow' + way
+  }
   function add(front: P, rear: P) {
     for (const [i, mat] of [headlights, taillights].entries()) {
       const sprite = new Sprite(mat)

@@ -13,7 +13,7 @@ Drift past Brekka in a red Massey or take to the skies with Aron Máni and Jói 
 The game opens in Icelandic. Choose **English** at the top right.
 
 - **[Æfingasvæði · Training Ground](docs/play-guide.md#training-ground)** teaches drifting and items with 15 stars to collect.
-- **[Saga · Story](docs/play-guide.md#aron-and-grandpa)** starts at Brekka. Answer **Hve margir spila?** (one or two players), pick who drives at **Hver keyrir?** and open the map.
+- **[Ævintýri Arons & Afa · Aron & Afi’s Adventures](docs/play-guide.md#aron-and-grandpa)** comes first in the menu and starts at Brekka. Answer **Hve margir spila?** (one or two players), pick who drives at **Hver keyrir?** and choose an adventure from the shelf or the map.
 - **[Vorblóms Bikarinn · Cup](docs/play-guide.md#circuit-racing)** puts 12 drivers on the grid. Pick three of the [11 circuits](docs/tracks.md) and race three laps on each.
 
 | [Choose a driver and plate](docs/play-guide.md#driver-and-number-plate) | [Collect flight badges over a jump](docs/play-guide.md#circuit-racing) |

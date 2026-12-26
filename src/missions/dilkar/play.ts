@@ -40,8 +40,6 @@ class Sorting implements MissionField {
     // They are heard once each, at the gate.
     this.body.voice = 0
     root.add(this.pen.root, this.body.root)
-    const y = ground(fold.x, fold.z)
-    kit.before({ eye: new T.Vector3(fold.x + 34, y + 19, fold.z + 26), aim: new T.Vector3(fold.x, y, fold.z), fov: 46 })
     this.frame(0)
     kit.film([
       // From the side of play, so that the lens never turns away from them on its way there.
@@ -69,6 +67,7 @@ class Sorting implements MissionField {
     gate.update(dt, hand, on && input.throttle > .3)
     if (gate.side !== was) this.hear('thunk', fold.x, fold.z - foldPlan.inner - foldPlan.race, .45)
     if (gate.went) this.hear('bleat', gate.went.x, gate.went.z, .9)
+    if (on) kit.steps(gate.through, file.length)
     if (on && gate.waits) kit.guide.step('gate-' + gate.through, { key: gate.wants > 0 ? 'left' : 'right', press: 'tap' })
     else kit.guide.clear()
     if (this.phase === 'drive' && gate.settled) { this.phase = 'outro'; kit.say('gongur-17'); this.pen.cheer(); this.hear('cheer', fold.x, fold.z, .6) }

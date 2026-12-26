@@ -184,7 +184,7 @@ test('every local launch uses the authored course and light, with a full grid on
     const run=new RivalRun(n,{})
     assert.equal(run.track.id,ladder[n].tracks[0])
     assert.equal(run.sky.winter,n===3)
-    assert.equal(run.sky.light,n===1?'aurora':n===2||n===4||n===6?'day':'sunset')
+    assert.equal(run.sky.light,n===1?'aurora':n===2||n===6?'day':'sunset') // Kristján's duel is driven at dusk, in fog.
     if(n===5) {
       const drift=new DriftRun(fjaran,run.car,run.tune)
       assert.equal(drift.gates.length,10)

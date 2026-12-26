@@ -1,8 +1,9 @@
 import { InstancedMesh, Matrix4, Vector3, type Object3D } from 'three'
+import { lightFinish } from './grid-reflections'
 import type { Track } from './types'
 
 // The race down road 624 ends 450 m before Sæból under an arch with flags. Nobody
-// races in this mission, so the arch and its flags are away while it lasts. The
+// races in this mission, so the arch, its flags and its red light are away while it lasts. The
 // valley is kept from mission to mission: the answer puts everything back.
 const flags=[-27,-13,12,26]
 export function clearFinish(root:Object3D,track:Track) {
@@ -26,7 +27,9 @@ export function clearFinish(root:Object3D,track:Track) {
     }
   })
   for(const {mesh,index} of posts){mesh.setMatrixAt(index,none);mesh.instanceMatrix.needsUpdate=true}
+  lightFinish(track,false)
   return ()=>{
+    lightFinish(track,true)
     for(const o of away)o.visible=true
     for(const {mesh,index,matrix} of posts){mesh.setMatrixAt(index,matrix);mesh.instanceMatrix.needsUpdate=true}
   }

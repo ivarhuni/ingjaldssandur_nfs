@@ -300,9 +300,11 @@ export class Wreck {
     part.group.visible=false
     for(const [of,mesh] of this.torn)if(of===name)mesh.visible=mesh.parent!==part.group
   }
+  /** The lever has stopped the rotor: nobody leaps out under blades that turn. */
+  braked=false
   /** Propeller or rotor, turns a second. The four blades of the rotor only so fast that the eye follows them. */
   spin(dt:number,rate:number) {
-    this.spinning+=(this.kind==='heli'?Math.min(2.3,rate):rate)*dt*Math.PI*2
+    this.spinning+=(this.kind==='heli'?this.braked?0:Math.min(2.3,rate):rate)*dt*Math.PI*2
     const part=this.parts.get('spin')
     if(!part||part.body)return
     if(this.kind==='heli')part.group.rotation.set(0,this.spinning,0)

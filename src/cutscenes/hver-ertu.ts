@@ -36,7 +36,7 @@ export const hverErtu:Cutscene={
     {t0:4,dur:2.6,
       cam:{kind:'close',on:ring,from:[1.75,1.35,.35],to:[1.55,1.34,.2],aim:[-2.35,1.18,-1.95],fov:33,move:'push',ease:'linear'},
       acts:[{who:'arelia',at:'hall.kerra.arelia',t:4.05,dur:2.5,do:'hips'},{who:'arelia',at:'hall.kerra.arelia',t:5.3,dur:.8,do:'nod'}],
-      lines:[{t:4.4,cue:'s07-hver-ertu-1',who:'arelia',via:'room',is:'Jæja, draugur. Hver ertu?',en:'Well then, ghost. Who are you?',hold:2.2}]},
+      lines:[{t:4.4,cue:'s07-hver-ertu-1',who:'arelia',via:'room',is:'Jæja, Brekkuskotta. Hver ertu?',en:'Well then, Brekkuskotta. Who are you?',hold:2.2}]},
     // One hand, one corner. He never gets there: a silence, and then a sound.
     {t0:6.6,dur:4.5,still:[8,11.1],
       cam:{kind:'low',on:ring,from:[2.95,.68,.3],to:[2.75,.66,.4],aim:[-.3,.98,.92],fov:43,move:'push',ease:'linear'},
@@ -76,10 +76,11 @@ export const hverErtu:Cutscene={
       cam:{kind:'insert',on:'hall.skott',from:[.5,1.02,-4.2],to:[.42,1,-3.95],aim:[.02,.86,-2],fov:28,move:'push',ease:'linear'},
       acts:[{who:'kolla',at:'hall.skott',t:20,do:'headUp'}],
       cues:[{at:20.3,cue:'bell',gain:.2},{at:20.98,cue:'creak',gain:.6},{at:21.1,cue:'cloth',gain:.3}]},
-    // And last winter: one foot, one string of lights, and the plug of a whole valley.
+    // And last winter: one foot, one string of lights, and the plug of a whole valley. Said aloud, for this is what the story asks from its first film on.
     {t0:22,dur:2,out:'iris',props:['winter'],
       cam:{kind:'wide',on:'hall.veggur',from:[-.35,1.5,7.2],aim:[-.45,1.3,0],fov:32,move:'hold'},
       acts:[{who:'kolla',at:'hall.veggur',t:22,do:'trot'}],
+      lines:[{t:22.2,cue:'s07-hver-ertu-5',who:'arelia',via:'over',is:'Hún slökkti ljósin í fyrra!',en:'She put the lights out last year!',hold:1.56}],
       cues:[{at:22,cue:'snowfall',until:24,gain:.4},{at:22.35,cue:'boots-snow',gain:.35},{at:22.7,cue:'boots-snow',gain:.35},{at:23.02,cue:'pop',gain:.6},{at:23.06,cue:'winddown',gain:.35}]},
     // Him. No, him. No: her.
     {t0:24,dur:4.6,
@@ -98,7 +99,7 @@ export const hverErtu:Cutscene={
         {who:'kolla',at:'hall.kerra.kolla',t:24,do:'chew'},
       ],
       lines:[
-        {t:24.2,cue:'s07-hver-ertu-2',who:'betty',via:'room',is:'Það var þá bara hún sem var að ýlfra!',en:'So it was only her howling!',hold:2.3},
+        {t:24.2,cue:'s07-hver-ertu-2',who:'betty',via:'room',is:'Bara Kolla á Brekku að ýlfra.',en:'Just Kolla from Brekka howling.',hold:2.3},
         {t:26.6,cue:'s07-hver-ertu-3',who:'una',via:'room',is:'Og hún sem át rófurnar mínar!',en:'And she ate my turnips!',hold:1.9},
       ],
       cues:[{at:24,cue:'wind',until:32.5,gain:.4},{at:24.75,cue:'jacket',gain:.3},{at:25,cue:'jacket',gain:.3},{at:26.4,cue:'jacket',gain:.35},{at:25.6,cue:'crunch',gain:.35,pos:her},{at:28.3,cue:'bell',gain:.3,pos:her}]},

@@ -8,6 +8,7 @@ import { isIcelandic, setLanguage } from '../src/i18n'
 import { Kubb, kubbReward, kubbTitle } from '../src/kubb'
 import { baseline, hand, king, KubbMatch, kubbKey, kubbTeams, lanes, readKubb } from '../src/kubb-match'
 import { flight, kubbSite } from '../src/kubb-world'
+import { tidy } from '../src/meadow-tidy'
 import { road624 } from '../src/road-624'
 import type { Drive } from '../src/types'
 import { VisitClock } from '../src/visit-clock'
@@ -197,7 +198,7 @@ test('the real field tips the timber, says each line once and pays out once, wit
   for(const lang of ['is','en'] as const) {
     setLanguage(lang)
     const hud=miniDocument(t)
-    let end=0,draws=0,rattles=0,early=false
+    let end=0,draws=0,rattles=0,early=false,playing=0
     const notes:number[]=[],words=new Set<string>()
     const ctx:FieldContext={
       root:new Group(),car:cars[0],track:road624,winter:false,light:'day',motion:false,tune:makeTune,ground:drivingSurface(road624),
@@ -221,13 +222,16 @@ test('the real field tips the timber, says each line once and pays out once, wit
     for(let i=0;i<4000 && !end;i++) {
       game.update(.05,{...idle,throttle:1})
       if(end)break
-      const texts=shown(),plate=texts.length>2?texts.at(-1)!:''
+      const texts=shown(),plate=texts.find(s=>s!==kubbTitle()&&s!=='R2')
       if(plate)words.add(plate)
       if(game.phase==='drive') {
         early||=texts.includes('R2')
-        assert.ok(texts.every(s=>s===kubbTitle()||s==='R2'),texts.join('|'))
+        // The welcome is heard to its end, five seconds at the most, and then nobody speaks while they throw.
+        playing+=.05
+        if(playing>5.5)assert.ok(texts.every(s=>s===kubbTitle()||s==='R2'),texts.join('|'))
         if(game.match.shot && !game.match.shot.home)assert.ok(Math.abs(ctx.root.getObjectByName('Kóngur')!.rotation.x)<1e-9)
       }
+      else playing=0
       if(game.phase==='outro')assert.equal(ctx.root.getObjectByName('Trékórónan')!.visible,game.match.round===2)
     }
     assert.equal(end,1)
@@ -241,7 +245,9 @@ test('the real field tips the timber, says each line once and pays out once, wit
     game.advance()
     assert.equal(draws,before)
     assert.equal(end,1)
+    assert.equal(tidy.lawns.length,1)
     game.dispose()
+    assert.deepEqual(tidy.lawns,[],'the grass grows back')
     assert.equal(hud.children.length,0)
   }
 })

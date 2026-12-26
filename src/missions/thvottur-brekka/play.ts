@@ -4,23 +4,27 @@ import { makeHeroes } from '../../story-acting-rig'
 import type { FieldContext } from '../../field'
 import type { Drive } from '../../types'
 import type { MissionField } from '../mission'
+import type { Washable } from '../../coat'
 import { tr } from '../../i18n'
-import { DirtyHouse, panes, rest, roof, south, tidied, yard } from '../../coat-house'
+import { Borrowed, DirtyHouse, panes, rest, roof, south, tidied, yard } from '../../coat-house'
 import { Pump, Scaffold } from '../../coat-props'
 import { Parlour } from '../../coat-room'
 import { Lift } from '../../coat-lift'
 import { Slabs } from '../../coat-slabs'
 import { Hose } from '../../coat-hose'
+import { Mural, muralHigh } from '../../coat-mural'
 import { Water } from '../../coat-water'
 import { Washer, face, type Face, type Target } from '../../coat-wash'
 import type { WashState } from '../../coat-sound'
 import { Aim, type Wish } from '../../hands-aim'
 import { Worker, Spring } from '../../hands-worker'
+import { gusts } from '../../meadow-gusts'
 import { words } from './words'
 
 // Stóri þvotturinn: Brekka is washed before the family comes. Everything happens in one
-// place that turns from grey to white while one looks at it, and stays so. Four steps,
-// one pedal: the wall to the road, the long wall, the windows, the roof.
+// place that turns from grey to white while one looks at it, and stays so. Five steps,
+// one pedal: the wall to the road, the long wall, the windows, the roof, and in the end the
+// wall of the barn: under its moss is a picture that grandfather painted when he was seven.
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 const clamp = (v: number, a = 0, b = 1) => v < a ? a : v > b ? b : v
@@ -50,10 +54,18 @@ interface Stage {
 const signAgain = 6, lineAgain = 12, byItself = 20
 /** Seconds of a hop onto the scaffold, into the basket and down again. */
 const hop = .7
+/** The way of the lens to each part: how far out from the house and how high it swings. */
+const arcs = [[0, 0], [3.5, 1.2], [1.4, 1.4], [0, 3.6], [0, 0], [0, 0]] as const
 
+/** What there is to wash in each part. */
+const jobs = [
+  () => tr('Wash the wall of the house', 'Þvoið húsvegginn'), () => tr('Wash the long wall from the platform', 'Þvoið langa vegginn af pallinum'),
+  () => tr('Wash the windows', 'Þvoið gluggana'), () => tr('Wash the roof', 'Þvoið þakið'), () => tr('Rinse the wall of the barn', 'Skolið hlöðuvegginn'),
+]
 class Wash implements MissionField {
   phase: MissionField['phase'] = 'drive'
-  readonly parts = 4
+  get errand() { return jobs[Math.min(this.part, jobs.length - 1)]() }
+  readonly parts = 5
   score = 0
   private readonly kit
   private readonly house: DirtyHouse
@@ -63,6 +75,8 @@ class Wash implements MissionField {
   private readonly scaffold = new Scaffold()
   private readonly lift = new Lift()
   private readonly slabs: Slabs
+  /** The picture on the barn. */
+  private readonly mural: Mural
   /** Puts back what stood where the scaffold rolls. */
   private readonly untidy: () => void
   private readonly hose: Hose
@@ -129,13 +143,27 @@ class Wash implements MissionField {
       for (let i = 0; i < 9; i++) { const a = i * .7; water.flake(x, y + .1, z, Math.cos(a) * (1 + Math.random()), 1 + 1.6 * Math.random(), Math.sin(a) * (1 + Math.random()), .02 + .03 * Math.random(), i % 2 ? 0x4c6420 : 0x35261a, 9) }
       if (heard) this.sound?.hit('slap', .35 + .5 * size, 1)
     })
+    // The barn stays where it is: the picture is a skin on its wall to the yard.
+    const barn = new Borrowed(root, 'Farms · brekka-garage')
+    barn.back()
+    const at = V(-3.66, 1.0, 10.6).applyMatrix4(barn.place), beside = V(-3.7, 0, 6).applyMatrix4(barn.place)
+    at.y = Math.max(ground(at.x, at.z), ground(beside.x, beside.z)) + .22
+    const mural = this.mural = new Mural(at, Math.atan2(barn.place.elements[8], barn.place.elements[10]) - Math.PI / 2)
+    root.add(mural.root)
+    mural.root.updateWorldMatrix(true, true)
+    this.barn = [mural.coat]
+    const off = V(0, 0, 1).transformDirection(mural.root.matrixWorld)
     this.hose = new Hose(22, ground)
     root.add(water.root, this.pump.root, this.scaffold.root, this.hose.mesh, this.lift.root, this.lift.basket, this.slabs.mesh)
     const pair = makeHeroes('bale'), first = ctx.driverHero?.() ?? 'aron', second = first === 'aron' ? 'joi' : 'aron'
     this.hands = [new Worker(pair[first]), new Worker(pair[second])]
     for (const h of this.hands) root.add(h.root)
     this.washers = [new Washer(ctx, this.hands[0], water, 0), new Washer(ctx, this.hands[1], water, 1)]
-    for (const w of this.washers) w.onMoss = (at, area) => { if (this.part === 3) this.slabs.drop(at.x, at.y, at.z, .30 + Math.min(.55, area * 1.4)) }
+    for (const w of this.washers) w.onMoss = (at, area) => {
+      const size = .30 + Math.min(.55, area * 1.4), k = .5 + .7 * Math.random()
+      if (this.part === 3) this.slabs.drop(at.x, at.y, at.z, size)
+      else if (this.part === 4) this.slabs.drop(at.x + off.x * .14, at.y, at.z + off.z * .14, size, off.x * k, .3, off.z * k)
+    }
     // Every tool stands in the scene once, so nothing has to link later.
     const shelf = new T.Group()
     shelf.name = 'Shelf of tools'
@@ -145,7 +173,7 @@ class Wash implements MissionField {
     this.put(this.pump.root, 7.6, 11.6, 2.4)
     this.put(this.scaffold.root, 5.7, 4, 0)
     this.trail(4.5)
-    this.stages = [this.wallStage(), this.scaffoldStage(), this.paneStage(), this.roofStage(), this.endStage()]
+    this.stages = [this.wallStage(), this.scaffoldStage(), this.paneStage(), this.roofStage(), this.barnStage(), this.endStage()]
     // No picture from before is kept: once the house is white, the last thing anybody sees is a white house.
     this.start(0, true)
     this.kit.film(this.opening())
@@ -167,7 +195,7 @@ class Wash implements MissionField {
     const { house } = this, from = (x: number, y: number, z: number) => { const p = house.at(x, y, z); return () => p }
     return [
       { secs: 4.6, from: { eye: from(22, 12, 28.5), aim: from(1.5, 2, 0), fov: 40 }, to: { eye: from(13, 5.5, 20), aim: from(0, 2.6, 3), fov: 44 }, ease: 'soft', say: 'wb-1' },
-      { secs: 4.2, from: { eye: from(5.4, 1.1, 10.2), aim: from(-.2, 1.15, 9.8), fov: 44 }, to: { eye: from(2.4, 1.3, 14.6), aim: from(.2, 1.8, 7.0), fov: 43 }, join: .9, begin: () => { this.hands[0].mood = 'cheer'; this.hands[1].mood = 'cheer' } },
+      { secs: 4.2, from: { eye: from(4.3, 1.1, 13.2), aim: from(-.4, 1.2, 9.0), fov: 44 }, to: { eye: from(2.4, 1.3, 14.6), aim: from(.2, 1.8, 7.0), fov: 43 }, join: .9, begin: () => { this.hands[0].mood = 'cheer'; this.hands[1].mood = 'cheer' } },
     ]
   }
   /** The film is over and the work has begun. */
@@ -184,6 +212,7 @@ class Wash implements MissionField {
   private start(k: number, jumped: boolean) {
     this.part = Math.min(k, this.stages.length - 1)
     this.t = 0; this.party = 0; this.soft = 0; this.trip = jumped ? 1 : 0
+    this.leave.eye.copy(this.eye); this.leave.gaze.copy(this.gaze)
     // Whoever does nothing at all need not wait again at every step.
     if (this.idle < byItself) this.idle = 0
     for (const h of this.hands) h.mood = 'work'
@@ -192,16 +221,19 @@ class Wash implements MissionField {
     this.knows = false
     if (jumped) { this.carry[0] = this.carry[1] = undefined; this.hopped[0] = this.hopped[1] = 1 }
     this.stages[this.part].enter(jumped)
-    if (jumped) {
-      for (const i of both) {
-        this.way[i].length = 0
-        const c = this.carry[i]
-        if (c) this.ride(c, this.at[i])
-        else this.at[i].copy(this.goal[i])
-        this.pace[i].set(0, 0, 0); this.hands[i].place(this.at[i].x, this.at[i].y, this.at[i].z, 0)
-      }
-      this.fresh = true
+    if (jumped) this.there()
+  }
+  /** Nobody walked here: they are simply where they want to be, and the lens is with them. */
+  private there(yaw = 0) {
+    for (const i of both) {
+      this.way[i].length = 0
+      const c = this.carry[i]
+      if (c) this.ride(c, this.at[i])
+      else this.at[i].copy(this.goal[i])
+      this.pace[i].set(0, 0, 0); this.hands[i].place(this.at[i].x, this.at[i].y, this.at[i].z, yaw)
     }
+    this.trip = 1
+    this.fresh = true
   }
   private finished() {
     const stage = this.stages[this.part]
@@ -250,7 +282,7 @@ class Wash implements MissionField {
   private work(i: Who, dt: number, press: number, f: Face) {
     const w = this.washers[i]
     this.look[i].copy(w.target)
-    w.work(dt, press, this.coats, f)
+    w.work(dt, press, this.part === 4 ? this.barn : this.coats, f)
     w.hear(this.noise, this.part === 3 ? .5 : 0)
     // Whoever stands in the water gets wet, and finds it wonderful.
     const o = 1 - i as Who, p = this.v.copy(this.at[o])
@@ -269,12 +301,15 @@ class Wash implements MissionField {
     for (let k = 0; k < 26; k++) { const a = Math.random() * 7; this.water.drop(p.x, p.y + .5 + Math.random() * .8, p.z, Math.cos(a) * 3 * Math.random(), 1 + 3 * Math.random(), Math.sin(a) * 3 * Math.random(), .9, .012) }
   }
   private readonly coats: DirtyHouse['coat'][] = []
+  private readonly barn: readonly Washable[]
   /** What the pedal does now: shown until he has done it, and again when he has forgotten it for a while. */
   private press(id: string) {
-    if (this.idle > 0 && (!this.knows || this.idle > signAgain)) this.kit.guide.step(id, { key: 'throttle', press: 'hold', at: () => this.washers[0].spot, after: [signAgain, 999] })
+    if (this.idle > 0 && (!this.knows || this.idle > signAgain)) this.kit.guide.step(id, { key: 'throttle', press: 'hold', at: () => this.washers[0].spot, waited: this.idle > signAgain, after: [signAgain, 999] })
     else if (this.idle <= 0) { this.kit.guide.clear(); this.knows = true }
   }
   private knows = false
+  /** The second seat is taken and sleeps. */
+  private lone(help: number) { const pedals = this.ctx.pedals?.(); return !!pedals && pedals.length > 1 && help < .1 }
   /** The other one aims by himself. */
   private assist(w: Washer, dt: number, help: number, f: Face, target: Target, speed: number) { this.mate.press = help; w.aim(dt, this.mate, f, target, speed) }
 
@@ -282,13 +317,15 @@ class Wash implements MissionField {
   private wallStage(): Stage {
     const { house, washers, goal } = this, wall = face(house.at(0, 2.66, 6.84), house.way(0, 0, 1), 3.3, 2.42), mine: Target = { coat: house.coat, part: south, lead: V(.5, 0, 0) }, his: Target = { coat: house.coat, part: south, lead: V(-.8, 0, 0) }
     const out = house.way(0, 0, 1), side = house.way(1, 0, 0)
-    let slow = .2, tall = 0, played = 0
+    // The middle of the wall goes first, and then each his own half: nothing dark is left standing between them.
+    const middle = [V(.4, .6, 6.84), V(-.6, .8, 6.84), V(0, 1.5, 6.84), V(-.7, 1.9, 6.84), V(0, 2.6, 6.84)]
+    let slow = .2, tall = 0, played = 0, open = false, fade = 0
     // He stands a little beside what he washes, so the lens sees it over his shoulder; the other one always on his left.
     const stand = () => { const x = .95 + slow * 1.2; this.g(x, 10.1, 0, goal[0]); this.g(x - 2.6, 9.5, 0, goal[1]) }
     return {
       line: 'wb-2',
       enter: () => {
-        slow = .2; tall = played = 0
+        slow = .2; tall = played = fade = 0; open = false
         for (const w of washers) { w.use('lance'); w.nozzle = 2 }
         washers[0].jump(.2, .1); washers[1].jump(-.45, -.1)
         stand()
@@ -298,15 +335,23 @@ class Wash implements MissionField {
         const [w, h] = washers
         this.press('wash-1')
         if (this.awake && played < 3 && (played += dt) >= 3) this.kit.say('wb-2')
-        w.power = h.power = 1.0; w.spread = h.spread = 1.35
-        w.aim(dt, wish, wall, mine, 1.25)
+        // Whoever has nobody beside him washes broader and quicker.
+        const lone = this.lone(help)
+        w.power = h.power = lone ? 2 : 1.4; w.spread = h.spread = lone ? 2.1 : 1.65
+        if (!open && middle.every(p => house.coat.around(south, p, .7) < .2)) { open = true; fade = .9 }
+        // The last dark bits of it go by themselves: nothing is left standing between the two.
+        if (fade > 0) { fade -= dt; for (const p of middle) house.coat.polish(south, p, .8, dt * 1.3) }
+        const x = this.rest(w.spot).x
+        // His half is the right one: he looks there first, so they do not both go to the left.
+        mine.lead!.x = open ? Math.max(.5, 1.7 - x) : .4 - x; his.lead!.x = open ? -.8 : -.5 - this.rest(h.spot).x
+        w.aim(dt, wish, wall, mine, lone ? 1.9 : 1.3)
         slow += (w.u - slow) * (1 - Math.exp(-dt * 1.6)); tall += (w.v - tall) * (1 - Math.exp(-dt * 1.2))
         stand()
         this.work(0, dt, wish.press, wall)
         h.hi = Math.max(-.95, w.u - .22)
-        this.assist(h, dt, help, wall, his, .95)
+        this.assist(h, dt, help, wall, his, 1.05)
         this.work(1, dt, help, wall)
-        return house.coat.share(south) > .94
+        return house.coat.share(south) > .93
       },
       finish: () => house.coat.finish(south, this.rest(washers[0].spot)),
       lens: (eye, aim) => {
@@ -381,7 +426,10 @@ class Wash implements MissionField {
       at[1] = after > 0 ? after : k > 0 && before >= 0 ? before : k
     }
     // Slowly over grey glass, at a run from one window to the next.
-    const pace = (w: Washer, slowly: number) => { const z = where(w); return parlour.panes.some((p, i) => !seen[i] && Math.abs(p.z - z) < p.half + .12) ? slowly : 2.6 }
+    const grey = (w: Washer) => { const z = where(w); return parlour.panes.some((p, i) => !seen[i] && Math.abs(p.z - z) < p.half + .12) }
+    const pace = (w: Washer, slowly: number) => grey(w) ? slowly : 2.6
+    /** Seconds in which the last of the dirt goes from a pane by itself. */
+    const fades = [0, 0, 0, 0]
     // The first one to the left of his window and the other one to the right of it, so both and the glass are seen.
     // They go round the steps before the door and round the kennel.
     const stand = (i: Who) => {
@@ -405,7 +453,7 @@ class Wash implements MissionField {
       enter: jumped => {
         for (const w of washers) w.use('wiper')
         washers[0].jump(-.95, .6); washers[1].jump(-.3, .6)
-        seen.fill(false); choose(2, false)
+        seen.fill(false); fades.fill(0); choose(2, false)
         slow = parlour.panes[at[0]].z; next = parlour.panes[at[1]].z; her = -1; said = false; close = +jumped; hello = -1; rolls = 0; there = jumped ? beyond : this.rest(this.scaffold.root.position).z
         if (jumped) { stand(0); stand(1); this.way[0].length = this.way[1].length = 0; this.put(this.scaffold.root, 5.7, beyond, 0) }
         else { this.alight(0, 7.3, -3.2); this.alight(1, 7.3, -2.2) }
@@ -416,37 +464,42 @@ class Wash implements MissionField {
       },
       settle: () => { house.coat.clean(panes); someone.visible = true; this.put(this.scaffold.root, 5.7, beyond, 0) },
       update: (dt, wish, help) => {
-        const [w, h] = washers
+        const [w, h] = washers, shared = at[0] === at[1], last = parlour.panes[at[0]]
         away(dt)
         if (close || this.walked[0] && this.walked[1] && this.near(0, 1.2) && this.near(1, 1.2)) close = Math.min(1, close + dt / 1.6)
         this.press('wipe')
-        w.spread = h.spread = .6; w.aim(dt, wish, wall, mine, pace(w, .12))
+        // At the last pane he takes the left of it and the other one the right.
+        mine.lead!.z = shared ? last.z + last.half * .7 - this.rest(w.spot).z : .6
+        w.spread = h.spread = .55; w.aim(dt, wish, wall, mine, pace(w, .14))
         const z = where(w)
         choose(z, wish.own)
         slow += (parlour.panes[at[0]].z - slow) * (1 - Math.exp(-dt * 1.6)); next += (parlour.panes[at[1]].z - next) * (1 - Math.exp(-dt * 1.6))
         // First down from the scaffold and round it, then along the wall.
         if (this.hopped[0] >= 1) { if (!this.walked[0]) { this.walked[0] = true; this.way[0] = [this.g(6.8, 1.2)] } stand(0) }
         const here = this.near(0, 1.2)
-        this.work(0, dt, here ? wish.press : 0, wall)
+        // Nobody wipes on the way, over a pane that is clean.
+        this.work(0, dt, here && grey(w) ? wish.press : 0, wall)
         // The other one keeps to his own window until he has the next.
         const own = parlour.panes[at[1]]
         h.lo = Math.max(-1, along(own.z + own.half)); h.hi = Math.min(1, along(own.z - own.half))
-        his.lead!.z = clamp(where(h), own.z - own.half, own.z + own.half) - this.rest(h.spot).z
+        his.lead!.z = (shared ? own.z - own.half * .7 : clamp(where(h), own.z - own.half, own.z + own.half)) - this.rest(h.spot).z
         this.assist(h, dt, help, wall, his, pace(h, .062))
         if (this.hopped[1] >= 1) { if (!this.walked[1]) { this.walked[1] = true; this.way[1] = [this.g(7.0, .6)] } stand(1) }
-        this.work(1, dt, this.near(1, 1.2) ? help : 0, wall)
+        this.work(1, dt, this.near(1, 1.2) && grey(h) ? help : 0, wall)
         parlour.panes.forEach((p, i) => {
+          if (fades[i] > 0) { fades[i] -= dt; house.coat.polish(panes, spot.set(3.55, 1.48, p.z), .95, dt * 1.3) }
           if (seen[i]) return
           spot.set(3.55, 1.48, p.z)
           // What is left may be too little to look for: then the pane is clean.
           const left = house.coat.around(panes, spot, .75)
-          if (left >= .16 || left >= .05 && house.coat.toDo(panes, spot, this.v, 0) && Math.abs(this.v.z - p.z) < .75) return
-          seen[i] = true; house.coat.polish(panes, spot, .95); this.sound?.hit('pop')
+          // The other one stops when his looks clean: nobody wipes a clear pane.
+          if (left >= (i === at[0] ? .16 : .3) || i === at[0] && left >= .05 && house.coat.toDo(panes, spot, this.v, 0) && Math.abs(this.v.z - p.z) < .75) return
+          seen[i] = true; fades[i] = .9; this.sound?.hit('pop')
           const clean = seen.filter(Boolean).length
-          // Two are clean: she comes to the one that will be clear first, and is there when it is.
+          // Two are clean: she comes to the one that will be clear first, and is there when it is. Never to the first one: the lens has gone on from there.
           if (clean === 2) {
-            const grey = parlour.panes.map((q, k) => seen[k] ? 9 : house.coat.around(panes, spot.set(3.55, 1.48, q.z), .75))
-            her = grey.indexOf(Math.min(...grey))
+            const dirt = parlour.panes.map((q, k) => seen[k] ? 9 : house.coat.around(panes, spot.set(3.55, 1.48, q.z), .75) + (k ? 0 : 5))
+            her = dirt.indexOf(Math.min(...dirt))
             someone.visible = true; parlour.stand(parlour.panes[her].z, () => false, true)
           }
         })
@@ -459,7 +512,7 @@ class Wash implements MissionField {
         return house.coat.share(panes) > .95 || seen.every(Boolean)
       },
       joy: 4.4,
-      finish: () => { house.coat.finish(panes, this.rest(washers[0].spot), 6); if (hello >= 0 || !said) { said = true; hello = -1; this.kit.say('wb-hello'); this.quiet = 0 } },
+      finish: () => { house.coat.finish(panes, this.rest(washers[0].spot), 1.6); if (hello >= 0 || !said) { said = true; hello = -1; this.kit.say('wb-hello'); this.quiet = 0 } },
       after: (_t, dt) => away(dt),
       lens: (eye, aim) => {
         // Both of them whole, and both windows. While they still run over from the scaffold it stays further off.
@@ -476,6 +529,7 @@ class Wash implements MissionField {
   private quiet = 99
   /** The way of the lens to the next place: 0 when it leaves, 1 when it is there. */
   private trip = 1
+  private readonly leave = { eye: V(), gaze: V() }
 
   // ---------- step 4: the roof, from a basket at the end of a long arm ----------
   private roofStage(): Stage {
@@ -527,22 +581,87 @@ class Wash implements MissionField {
       finish: () => { const at = this.rest(washers[0].spot); house.coat.finish(roof, at, 6); house.coat.finish(rest, at, 9) },
       // What is left goes by itself, the basket sinks to the grass, and they hop out and run to the front.
       after: (t, dt) => {
-        if (t > 1.6 && !said) { said = true; this.kit.say('wb-white') }
+        if (t > 1.6 && !said) { said = true; this.quiet = 0; this.kit.say('wb-white') }
         const u = down = clamp((t - .9) / 2.6)
         this.g(6.45 + .9 * soft(u * 1.4), T.MathUtils.lerp(along, Math.max(along, -2.4), soft(u)), .4 + top * (1 - soft(u)), lift.want)
         lift.update(dt, 0)
         if (u >= 1 && there()) for (const i of both) {
           if (this.aboard(i)) { this.hands[i].mood = 'work'; this.alight(i, 8.4 + i * .4, Math.max(along, -2.4) + 1.5 + i * .7) }
-          else if (!this.carry[i] && this.hopped[i] >= 1) this.g(12.5 + i, 8.6 - i * .5, 0, this.goal[i])
+          else if (!this.carry[i] && this.hopped[i] >= 1) this.g(9.6 + i * .9, 6.2 - i * .7, 0, this.goal[i])
         }
       },
       lens: (eye, aim) => {
         const z = along, rise = soft(high / top), wide = soft(down)
         // From the front while the arm goes up, then over their shoulders, and at last the whole house from the yard.
-        this.g(5.0 + 5.15 * rise, z + 6.4 - 3.3 * rise, 1.7 + 7.7 * rise, eye).lerp(this.g(17.5, 12.5, 3.7, this.v), wide)
-        aim.copy(house.at(5.9 - 3.9 * rise, 1.5 + 4.6 * rise, z - .9)).lerp(house.at(5, 1.7, 0, this.v), wide)
-        return 56
+        this.g(5.0 + 5.15 * rise, z + 6.4 - 3.3 * rise, 1.7 + 7.7 * rise, eye).lerp(this.g(14.2, 12.8, 3.4, this.v), wide)
+        aim.copy(house.at(5.9 - 3.9 * rise, 1.5 + 4.6 * rise, z - .9)).lerp(house.at(1.4, 2.3, 3.2, this.v), wide)
+        return 56 - 2 * wide
       },
+    }
+  }
+
+  // ---------- step 5: the wall of the barn, and what is under its moss ----------
+  /** On the wall of the barn: along it from its middle, up from its foot, and out into the yard. */
+  private on(x: number, y: number, z: number, out = V()) { return out.set(x, y, z).applyMatrix4(this.mural.root.matrixWorld) }
+  /** On the ground before it. */
+  private before(x: number, z: number, up = 0, out = V()) { this.on(x, 0, z, out); out.y = this.ctx.ground(out.x, out.z) + up; return out }
+  /** One on each side of the picture, so that nobody stands before it. */
+  private sides() { this.way[0].length = this.way[1].length = 0; this.before(4.45, 2.3, 0, this.goal[0]); this.before(-4.45, 2.3, 0, this.goal[1]) }
+  /** The whole picture in one shot, metres before it. */
+  private whole(far: number, eye: T.Vector3, aim: T.Vector3) { this.before(0, far, 1.75, eye); this.on(0, 1.4, 0, aim); return 43 }
+  private barnStage(): Stage {
+    const { washers, goal } = this, { coat } = this.mural, out = this.on(0, 0, 1).sub(this.on(0, 0, 0)), half = 5.2, wall = face(this.on(0, muralHigh / 2, 0), out, half, muralHigh / 2 - .1)
+    // Each has his own half, he the right one, and both begin in the middle. Whoever is done first helps the other.
+    const mine: Target = { coat, part: 1, lead: V(.5, 0, 0) }, his: Target = { coat, part: 0, lead: V(-.5, 0, 0) }, clean = [false, false]
+    let right = .5, left = -.5, asked = false, what = false, boy = false, near = 0
+    // Both stay near the middle and wash outwards, so that nobody stands before his own water.
+    const stand = () => { this.before(Math.max(.8, right * .63 - .9), 4.0, 0, goal[0]); this.before(Math.min(-.8, left * .63 + .9), 3.7, 0, goal[1]) }
+    return {
+      line: 'wb-barn',
+      enter: jumped => {
+        for (const w of washers) { w.use('lance'); w.nozzle = 1 }
+        washers[0].jump(.1, .1); washers[1].jump(-.1, -.1)
+        clean.fill(false); mine.part = 1; his.part = 0
+        right = .5; left = -.5; asked = what = boy = false; near = 0
+        this.way[0].length = this.way[1].length = 0
+        stand()
+        if (jumped) return
+        // Something rolls past, and they stand before the barn.
+        this.carry[0] = this.carry[1] = undefined; this.hopped[0] = this.hopped[1] = 1
+        this.there(Math.atan2(-out.x, -out.z))
+        const from = (p: T.Vector3) => () => p
+        this.kit.film([{ secs: 3.4, wipe: 'bale', from: { eye: from(this.before(9, 12.5, 3.6)), aim: from(this.on(1, 1.5, 0)), fov: 42 }, to: { eye: from(this.before(4, 11, 2.2)), aim: from(this.on(0, 1.4, 0)), fov: 43 }, ease: 'soft' }])
+      },
+      settle: () => { coat.clean(0); coat.clean(1) },
+      update: (dt, wish, help) => {
+        const [w, h] = washers, lone = this.lone(help), k = 1 - Math.exp(-dt * 1.5)
+        // A line needs eight seconds of its own.
+        if (!asked && this.quiet >= 8) { asked = true; this.quiet = 0; this.kit.say('wb-barn') }
+        if (!what && asked && this.quiet >= 8 && coat.share(0) + coat.share(1) > .9) { what = true; this.quiet = 0; this.kit.say('wb-what') }
+        this.press('barn')
+        for (const q of washers) { q.power = lone ? 1.8 : 1.3; q.spread = lone ? 2.2 : 1.7 }
+        for (const i of both) if (!clean[i] && coat.share(i) > .9) { clean[i] = true; coat.finish(i, this.v.copy(washers[1 - i].spot).applyMatrix4(coat.toRest).clone(), 5) }
+        if (clean[1]) mine.part = 0
+        if (clean[0]) his.part = 1
+        w.aim(dt, wish, wall, mine, lone ? 1.9 : 1.5)
+        right += (w.u * half - right) * k
+        h.hi = Math.max(-.95, w.u - .15)
+        this.assist(h, dt, help, wall, his, 1.5)
+        left += (h.u * half - left) * k
+        stand()
+        this.work(0, dt, this.near(0, 1.6) ? wish.press : 0, wall)
+        this.work(1, dt, this.near(1, 1.6) ? help : 0, wall)
+        return clean[0] && clean[1]
+      },
+      joy: 7,
+      finish: () => this.sides(),
+      // They step aside and look at it.
+      after: (t, dt) => {
+        near = Math.min(1, near + dt / 2.5)
+        for (const i of both) this.on(0, 1.5, 0, this.look[i])
+        if (!boy && t > 1.2 && (this.quiet >= 8 || t > 3)) { boy = true; this.quiet = 0; this.kit.say('wb-boy') }
+      },
+      lens: (eye, aim) => this.whole(10 - .4 * soft(near), eye, aim),
     }
   }
 
@@ -551,29 +670,33 @@ class Wash implements MissionField {
     return {
       enter: jumped => {
         for (const w of this.washers) w.use(undefined)
-        if (jumped) { this.go(0, 12.2, 8.6); this.go(1, 13.6, 7.8) }
+        this.trip = 1
+        if (jumped) this.sides()
         if (this.phase !== 'drive') return
         this.phase = 'outro'
         this.score = Math.round(this.washers[0].washed + this.washers[1].washed)
-        const p = this.g(13, 8.5), [a, b] = this.hands, stands = { [a.hero.who]: a.root.position, [b.hero.who]: b.root.position }
-        // The feast begins with them where they stand.
-        const win = { summary: tr('Brekka is white again!', 'Brekka er orðin hvít!'), score: this.score, stars: 3 as const, at: { x: p.x, z: p.z, yaw: 2.2 }, who: ['arelia', 'gudni'] as const, ...jumped ? {} : { from: stands as { aron: T.Vector3, joi: T.Vector3 } } }
+        const p = this.before(0, 3.2), out = this.on(0, 0, 1).sub(this.on(0, 0, 0)), [a, b] = this.hands, stands = { [a.hero.who]: a.root.position, [b.hero.who]: b.root.position }
+        // The feast is before the picture, and begins with them where they stand.
+        const win = { summary: tr('The picture is clean!', 'Myndin er orðin hrein!'), score: this.score, at: { x: p.x, z: p.z, yaw: Math.atan2(out.x, -out.z) }, who: ['arelia', 'gudni'] as const, ...jumped ? {} : { from: stands as { aron: T.Vector3, joi: T.Vector3 } } }
         this.kit.win(win)
       },
       settle: () => {},
       update: () => false,
-      lens: (eye, aim) => { this.g(19, 17, 5, eye); aim.copy(this.house.at(4, 2.5, 2)); return 48 },
+      lens: (eye, aim) => this.whole(9.6, eye, aim),
     }
   }
 
   // ---------- every frame ----------
   update(dt: number, input: Drive) {
     const { ctx, house, water, hands, kit, noise, hose, washers } = this
+    // The lens stands still here: the grass keeps one tone while the great gust goes through it.
+    gusts.uniforms.silvering.value = 0
     // The feast has a pair of its own.
     if (kit.beat > 0) for (const h of hands) h.root.visible = false
     if (!this.coats.length) this.coats.push(house.coat)
     this.t += dt; this.soft += dt; this.quiet += dt
     const playing = kit.playing && this.phase === 'drive', stage = this.stages[this.part]
+    if (playing) kit.steps(this.part, this.parts)
     let wish = playing ? this.aimer.read(dt, input) : this.still
     const idle = this.idle
     if (playing) this.idle = wish.press > .1 || wish.own ? 0 : this.idle + dt
@@ -608,13 +731,21 @@ class Wash implements MissionField {
     const holder = hands[0]
     hose.step(dt, this.pump.spout(this.tap), holder.tool?.tail ? holder.tail : this.w.copy(holder.root.position).setY(holder.root.position.y + .04))
     house.coat.update(dt)
+    this.mural.update(dt)
     water.update(dt)
     if (noise.jet > 0 || playing) this.sound?.update(noise); else this.sound?.silence()
     // ---- the lens: it flies to where the work is, over everybody's heads, and then stays close
     this.trip = Math.min(1, this.trip + dt / 2.4)
     const angle = this.stages[this.part].lens(this.eyeGoal, this.gazeGoal), k = this.fresh ? 1 : 1 - Math.exp(-dt * (1.4 + 2.8 * clamp(this.soft / 2.5)))
-    if (this.phase === 'drive') this.eyeGoal.y += 3.4 * Math.sin(Math.PI * this.trip)
-    this.eye.lerp(this.eyeGoal, k); this.gaze.lerp(this.gazeGoal, k)
+    if (this.phase === 'drive' && this.trip < 1) {
+      // It leaves and arrives softly, in an arc away from the house, and looks after the two of them on the way: nobody is cut by the edge of the picture.
+      const { leave } = this, s = soft(this.trip), [out, up] = arcs[this.part], arc = Math.sin(Math.PI * s)
+      const them = this.v.addVectors(this.at[0], this.at[1]).multiplyScalar(.5), look = .8 * soft(this.trip * 3) * (1 - soft((this.trip - .6) / .4))
+      them.y += 1
+      this.gaze.lerpVectors(leave.gaze, this.gazeGoal, s).lerp(them, look)
+      const away = this.w.addVectors(leave.eye, this.eyeGoal).multiplyScalar(.5).sub(house.at(0, 0, 0, this.v)).setY(0).normalize()
+      this.eye.lerpVectors(leave.eye, this.eyeGoal, s).addScaledVector(away, out * arc).y += up * arc
+    } else { this.eye.lerp(this.eyeGoal, k); this.gaze.lerp(this.gazeGoal, k) }
     const low = ctx.ground(this.eye.x, this.eye.z) + .5
     if (this.eye.y < low) this.eye.y = low
     if (this.fresh) { this.fov.x = angle; this.fresh = false }
@@ -624,9 +755,11 @@ class Wash implements MissionField {
   private readonly nothing: Face = face(V(), V(0, 0, 1), 1, 1)
 
   dispose() {
+    gusts.uniforms.silvering.value = 1
     this.aimer.dispose()
     this.untidy()
     this.house.dispose()
+    this.mural.dispose()
     this.parlour.dispose()
     this.water.dispose()
     this.hose.dispose()

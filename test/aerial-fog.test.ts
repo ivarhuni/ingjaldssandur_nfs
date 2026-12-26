@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { aerialColour, aerialLook, aerialLooks, aerialUniforms, aerialWarmCap, clearAerial, displayLook, setAerial,
+import { aerialColour, aerialLook, aerialLooks, aerialUniforms, aerialWarmCap, clearAerial, displayLook, setAerial, setFront, setShower,
   winterAerialLooks, type AerialLook } from '../src/aerial-fog'
 import { activateGraphics } from '../src/graphics'
 import type { HourLight } from '../src/sky-mood'
@@ -162,4 +162,22 @@ test('the sky that set the look owns it until it is disposed; the setting sun mo
   setAerial(aerialLooks.day, { x: 0, y: 1, z: 0 }, camera)
   clearAerial()
   assert.deepEqual({ ...aerialUniforms.aerialWarm.value }, { x: 0, y: 0, z: 0 })
+})
+
+test('in a race the rain stands everywhere, as hard as it falls here; a shower that travels has its own place',()=>{
+  const sky={},front=()=>{const {x,y,z,w}=aerialUniforms.aerialFront.value;return [x,y,z,w]}
+  clearAerial()
+  setAerial(aerialLooks.day,{x:0,y:1,z:0},sky)
+  assert.deepEqual(front(),[0,0,0,0])
+  setShower(.7,0,sky)
+  assert.deepEqual(front(),[1e5,-1e5,.7,0])
+  setFront(-1000,-6000,1,1)
+  setShower(.2,.5,sky)
+  assert.deepEqual(front(),[-1000,-6000,1,1])
+  setFront()
+  assert.deepEqual(front(),[1e5,-1e5,.2,0])
+  // The next sky knows nothing of that rain.
+  setAerial(aerialLooks.day,{x:0,y:1,z:0},{})
+  assert.deepEqual(front(),[0,0,0,0])
+  clearAerial()
 })

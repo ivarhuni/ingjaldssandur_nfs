@@ -10,7 +10,7 @@ import { terrainFor } from './terrain-height'
 import { makeTrackFrame } from './tracks'
 import type { Track } from './types'
 
-// Keep the underside open. The dark foot and lighter broken edge share
+// Keep the underside open. The shaded foot, never black, and the lighter broken edge share
 // the existing shadow draw. On High gravel a broad fracture and a chipped
 // heel keep the bank legible when viewed almost edge-on from the car.
 export function shale(track?: Track) {
@@ -21,7 +21,7 @@ export function shale(track?: Track) {
       -.54,.32,.04,    .16,.54,.34,    .53,.39,-.31,
     ], 3))
     shape.setAttribute('color', new THREE.Float32BufferAttribute([
-      .05,.05,.06,   .11,.1,.09,   .07,.06,.06,   .06,.06,.07,
+      .24,.24,.26,   .29,.27,.25,   .26,.24,.24,   .24,.24,.26,
       .73,.77,.84,   1.34,1.27,1.12,   .98,.95,.93,
     ], 3))
     shape.setIndex([0,1,4, 1,5,4, 1,2,5, 2,6,5, 2,3,6, 3,4,6, 3,0,4, 4,5,6])
@@ -34,7 +34,7 @@ export function shale(track?: Track) {
     -.52,.17,-.15,   .46,.24,-.06,
   ], 3))
   shape.setAttribute('color', new THREE.Float32BufferAttribute([
-    .07,.06,.06,  .13,.12,.11,  .05,.05,.06,
+    .26,.24,.24,  .29,.27,.25,  .24,.24,.26,
     .74,.76,.81,  1.21,1.17,1.09,
   ], 3))
   shape.setIndex([0,1,3,  1,4,3,  1,2,4,  2,3,4,  2,0,3])

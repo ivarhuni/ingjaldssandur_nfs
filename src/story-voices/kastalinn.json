@@ -1,0 +1,20 @@
+{
+  "kofi-1": {
+    "speaker": "kristjan",
+    "text": "Nú smíðum við lítinn kofa þarna uppi.",
+    "duration": 2.502,
+    "file": "kofi-1.mp3"
+  },
+  "kofi-2": {
+    "speaker": "kristjan",
+    "text": "Eigum við að halda áfram?",
+    "duration": 1.302,
+    "file": "kofi-2.mp3"
+  },
+  "kofi-3": {
+    "speaker": "arelia",
+    "text": "Nú eigið þið kofa. Hann stendur vel þarna.",
+    "duration": 2.662,
+    "file": "kofi-3.mp3"
+  }
+}

@@ -1,8 +1,8 @@
 {
   "fjall-1": {
     "speaker": "gauja",
-    "text": "Adda Langamma á afmæli! Hún er níutíu og eitthvað.",
-    "duration": 3.175,
+    "text": "Adda Langamma á afmæli í dag!",
+    "duration": 2.022,
     "file": "fjall-1.mp3"
   },
   "fjall-11": {
@@ -46,5 +46,17 @@
     "text": "Upp fossinn!",
     "duration": 0.736,
     "file": "fjall-6.mp3"
+  },
+  "fjall-4": {
+    "speaker": "gummi",
+    "text": "Luktirnar kveikja aftur á kertunum!",
+    "duration": 2.032,
+    "file": "fjall-4.mp3"
+  },
+  "fjall-8": {
+    "speaker": "gummi",
+    "text": "Úps. Þar fór brúin!",
+    "duration": 1.115,
+    "file": "fjall-8.mp3"
   }
 }

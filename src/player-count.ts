@@ -17,6 +17,8 @@ export function playerCountOf(action:string):PlayerCount|undefined {
 }
 
 export type Party = {readonly mode:PlayerMode,readonly players:PlayerCount}
+/** On one screen a third and a fourth can sit down too (seats-many.ts). */
+export const oneScreenPlayers = ()=>tr('2 to 4 players','2 til 4 leikmenn')
 export const playsTwo = (party:Party|undefined,mode:PlayerMode)=>party?.mode===mode && party.players===2
 
 // The count belongs to the mode, so it follows the mode into Hlaða. A start
@@ -64,7 +66,7 @@ function screenShot(count:PlayerCount,mode:PlayerMode,layout:SplitChoice) {
 
 function choice(count:PlayerCount,mode:PlayerMode,saved?:SavedCup,layout:SplitChoice='side') {
   const together=mode==='story'
-  const label=count===1?tr('1 player','1 leikmaður'):tr('2 players','2 leikmenn')
+  const label=count===1?tr('1 player','1 leikmaður'):mode==='arena'?oneScreenPlayers():tr('2 players','2 leikmenn')
   const note=count===1
     ?(together?tr('You drive and help','Þú keyrir og hjálpar'):tr('Full screen','Allur skjárinn'))
     :(together?tr('One drives, one helps','Annar keyrir, hinn hjálpar'):mode==='arena'?tr('One screen','Sami skjár'):tr('Split screen','Skiptur skjár'))

@@ -37,6 +37,9 @@ export const roadBed = /* glsl */ `
     float driven = 1. - smoothstep(-.5,.8,outside);
     float between = smoothstep(.12,.92,d + .62 * (mid.b - .5) + .3 * (slow.b - .5));
     float loose = mix(.74 + .7 * (mid.b - .5), max(between * .72, max(crown,berm)), driven);
+    // Whoever overtakes or lets another by drives out here too. The stones lie thinner there in long soft places, never in two lines.
+    float passed = smoothstep(.42,.60, .55 * slow.r + .45 * mid.a) * (1. - smoothstep(.6,1.9, abs(ax - 6. - 1.6 * (slow.g - .5)))) * (1. - driven);
+    loose *= 1. - .68 * passed;
     float fines = clamp(.97 - 1.05 * loose - .25 * (mid.r - .5), .0, .96);
     float height = .016 * (1. - rut) + .014 * max(crown,berm) + .012 * (slow.g - .5) + .008 * (mid.r - .5);
     // Washboard where the cars brake and pull, only under the wheels.
@@ -56,7 +59,7 @@ export const roadBed = /* glsl */ `
     height -= .042 * hole;
     fines = mix(fines, .93, hole);
     float weeds = smoothstep(-2.6,1.5, edge + 4.2 * (mid.g - .5) + 3.4 * (slow.r - .5)) * (1. - driven * .85);
-    float coarse = smoothstep(-.1,1.3, outside + 1.6 * (mid.b - .5)) * (1. - driven);
+    float coarse = smoothstep(-.1,1.3, outside + 1.6 * (mid.b - .5)) * (1. - driven) * (1. - .8 * passed);
     float turned = 0.;
     #ifdef GROUND_LIBRARY
       // The last minute of tyres. Soft ground takes a deep print, a rolled lane hardly any.
@@ -108,6 +111,14 @@ export const roadLook = {
       plan = roadPlan(vMapUv + toRoad * slide, bend, edge);
     }
     vec2 spot = vGround.xz + slide;
+    vec4 tint = texture(slowNoise, spot * .083);
+    vec4 far = texture(slowNoise, spot * .0123 + .19);
+    // The grader and the rain spread fresh gravel over yesterday's paths, five to fifteen metres at a time: more of it outside a bend, where the tyres throw it, less inside, where they press it.
+    float regraded = smoothstep(.46,.58, .7 * far.r + .3 * tint.a - .06 * clamp(x * bend / width, -1., 1.));
+    #ifndef WINTER
+      // There the path is gone: its stones stand out of the fines like those beside it.
+      plan.fines = mix(plan.fines, min(plan.fines,.36), .9 * regraded);
+    #endif
 
     // Two sizes of the same stone: road gravel, and the coarse stuff that rolled to the verge.
     float tile = 1. / groundSize[GROUND_GRAVEL_LOOSE], coarser = .52;
@@ -135,8 +146,16 @@ export const roadLook = {
         level -= drop; at += stride;
         cap = bedHeight(at, gx, gy);
       }
+      vec2 before = at - stride;
+      // Close to the lens the last step is halved twice, or the side of a big stone falls into level lines.
+      if (range < 8.) for (int i = 0; i < 2; i++) {
+        vec2 middle = .5 * (before + at);
+        float between = .5 * (last + level), here = bedHeight(middle, gx, gy);
+        if (max(here,fines) < between) { before = middle; last = between; lastCap = here; }
+        else { at = middle; level = between; cap = here; }
+      }
       float over = max(cap,fines) - level, under = last - max(lastCap,fines);
-      at -= stride * clamp(over / max(1e-4, over + under), 0., 1.);
+      at = mix(at, before, clamp(over / max(1e-4, over + under), 0., 1.));
       uvBed = at;
       bed = bedHeight(uvBed, gx, gy);
       // Then towards the sun.
@@ -157,15 +176,22 @@ export const roadLook = {
     // Fines bank up against each stone, never a straight waterline.
     float proud = bed - fines + 6. * (silt.height - .006);
     float bare = smoothstep(-.05,.07,proud);
-    vec4 tint = texture(slowNoise, spot * .083);
-    vec4 far = texture(slowNoise, spot * .0123 + .19);
-    float rolled = smoothstep(.35,.9,plan.fines);
-    // Rolled fines are pale with dust; between loose stones they stay dark and coarse.
-    vec3 earth = silt.colour / groundMean[GROUND_GRAVEL_HARD] * mix(vec3(.160,.137,.112), vec3(.305,.262,.210), rolled) * (.86 + .28 * tint.r) * mix(vec3(1.04,1.,.95), vec3(.95,.99,1.04), far.b);
+    float rolled = mix(smoothstep(.35,.9,plan.fines), .50, .75 * regraded);
+    // Rolled fines are pale with dust; between loose stones they stay dark and coarse. What tells them apart is mostly how smooth they are.
+    vec3 earth = silt.colour / groundMean[GROUND_GRAVEL_HARD] * mix(vec3(.197,.169,.138), vec3(.258,.221,.178), rolled) * (.86 + .28 * tint.r) * mix(vec3(1.04,1.,.95), vec3(.95,.99,1.04), far.b);
     earth *= 1. - .30 * plan.turned;
-    vec3 stones = stone.colour / groundMean[GROUND_GRAVEL_LOOSE] * vec3(.187,.166,.148) * (.9 + .3 * tint.g);
-    // A film of dust on everything that has not been turned lately.
-    stones = mix(stones, vec3(.260,.224,.180), .22 * (1. - plan.turned));
+    // Near the lens the fines are grit, 2 to 5 mm: the same gravel at a quarter of its size.
+    float gritty = (1. - smoothstep(2.5,6.5,range)) * (1. - bare);
+    if (gritty > .01) {
+      float k = 4. / groundSize[GROUND_GRAVEL_LOOSE], top;
+      Ground crumb = groundRead(GROUND_GRAVEL_LOOSE, turned * spot * k, turned * wx * k, turned * wy * k, top);
+      earth *= mix(1., .37 + .67 * dot(crumb.colour, vec3(1.)) / dot(groundMean[GROUND_GRAVEL_LOOSE], vec3(1.)), gritty);
+      silt.slope += .6 * gritty * (crumb.slope * turned);
+      silt.open *= mix(1., .75 + .3 * crumb.open, gritty);
+    }
+    vec3 stones = stone.colour / groundMean[GROUND_GRAVEL_LOOSE] * vec3(.194,.172,.1535) * (.9 + .3 * tint.g);
+    // A film of dust on everything that has not been turned lately, thinner where the gravel is fresh.
+    stones = mix(stones, vec3(.260,.224,.180), mix(.30,.14,regraded) * (1. - plan.turned));
     diffuseColor.rgb = mix(earth, stones, bare);
 
     vec2 slope = mix(silt.slope, stone.slope * (verge ? .8 : 1.), bare);
@@ -187,8 +213,18 @@ export const roadLook = {
       groundRough = mix(groundRough, .9, grown);
       hollow = mix(hollow, sward.open, grown);
     }
+    // The bed does not end at a line. Over the outer shoulder it thins out in tongues into the paler gravel of the land, which lies under it from there on (land-glsl.ts).
+    float brink = edge / mix(2.,.75,vRoad.w), spent = smoothstep(.46,.80, brink + .50 * (tint.a - .5) + .34 * (tint.b - .5));
+    if (spent > 0.) {
+      vec3 grit = stone.colour / groundMean[GROUND_GRAVEL_LOOSE];
+      grit = clamp(mix(vec3(dot(grit,vec3(.3,.6,.1))), grit, .5), .15, 2.);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.290,.252,.206) * grit, spent * (1. - .6 * smoothstep(.3,.8,plan.weeds)));
+      // The last row of the ribbon leans over its own buried wall. The land it joins does not.
+      upRoad = normalize(mix(upRoad, vec3(0.,1.,0.), smoothstep(.62,.88,brink)));
+    }
     float surface = plan.height + max(0., bed - fines) * relief;   // metres above the driven plane
-    float snowCover = 0., pool = 0., film = 0.;
+    float snowCover = 0., pool = 0., film = 0., ice = 0.;
+    vec2 brokenSlope = vec2(0.);
     #ifdef WINTER
       // The third level: snow lies in the bed. The plough leaves two or three centimetres, tyres press it to ice and wear it through.
       float swept = 1. - smoothstep(-1.1,.5, edge + 1.8 * (tint.r - .5));
@@ -198,7 +234,7 @@ export const roadLook = {
       float caps = (bed - fines) * relief + .003 * (silt.height - .006) / .006;
       snowCover = smoothstep(-.003,.004, deep - caps);
       Ground crust = groundPlain(GROUND_SNOW, spot * .8, wx * .8, wy * .8);
-      float ice = smoothstep(.35,.85,path) * swept;
+      ice = smoothstep(.35,.85,path) * swept;
       vec3 white = mix(vec3(.80,.83,.86), vec3(.60,.585,.56), swept * (.30 + .5 * tint.a));   // road snow is never clean
       white = mix(white, vec3(.40,.44,.47), ice);
       diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.,.62,swept), white, snowCover);
@@ -216,6 +252,8 @@ export const roadLook = {
       diffuseColor.rgb *= mix(vec3(.60,.59,.58), vec3(.34,.33,.32), film);
       groundRough = mix(mix(groundRough,.46,.75), .20, film);
       groundRough = mix(groundRough, .035, pool);
+      // What breaks the picture of a lamp or a sill between the pools: the sides of the stones and of the silt.
+      brokenSlope = clamp(mix(silt.slope, stone.slope, bare), -.8, .8) * (1. - pool);
       slope *= 1. - pool;
       hollow = mix(hollow, 1., pool);
     #endif
@@ -246,18 +284,22 @@ export const roadLook = {
   `,
   mirror: /* glsl */ `
     float sheen = 1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.);
+    vec3 skyReturn = vec3(0.);     // what comes off the water, what the bed under it loses for it, and how much of the surface is water
+    float skyShare = 0., mirrored = 0.;
     #ifdef MIRROR_SKY
       {
         vec3 bounce = reflect(-toEye, bentUp);
-        float skyline = texture(ridgeAngles, vec2(atan(bounce.z,bounce.x) * .15915494, roadStation)).r;
+        // The ridge as it stands over this pool, not over the car.
+        float skyline = texture(ridgeAngles, vec2(atan(bounce.z,bounce.x) * .15915494, lapRow.x > 0. ? fract(y / lap) * lapRow.x + lapRow.y : roadStation)).r;
         float soft = mix(.10,.012,pool);
         float open = smoothstep(skyline - soft, skyline + soft, bounce.y);
         vec3 clouds = textureLod(paintedSky, bounce, mix(4.,.4,pool)).rgb;
-        vec3 image = mix(vec3(.040,.052,.055) + clouds * .10, clouds, open);
+        // Rain hangs in front of the hills, so what stands in the water is grey hillside, never black.
+        vec3 image = mix(mix(vec3(.040,.055,.055), clouds, .36), clouds, open);
         float glance = .02 + .98 * pow(1. - clamp(dot(toEye,bentUp),0.,1.), 5.);
-        float gain = mix(.30 * film, 1., pool) * mix(.35 * glance + .02, glance, pool);
-        diffuseColor.rgb *= 1. - .85 * glance * pool;
-        totalEmissiveRadiance += image * gain * mix(.6,1.,pool);
+        mirrored = mix(.45 * film, 1., pool);
+        skyShare = mirrored * mix(.55 * glance + .02, glance, pool);
+        skyReturn = image * skyShare * mix(.6,1.,pool);
       }
     #endif
   `,
@@ -265,14 +307,21 @@ export const roadLook = {
     #if NUM_SPOT_LIGHTS == 2
       // Lamps graze the bed: the caps of the stones are bright and what lies between them is black. The shade above is the sun's or the moon's.
       vec3 lampSpecularAll = lampSpecular;
-      float capped = mix(mix(.30, 1.22, smoothstep(-.03,.34,proud)), .92, max(snowCover, 1. - close));
+      // A stone is bright on the side that looks at the lamp and black behind, stands in the shadow of the one before it, and no two are equally pale. Rolled fines have nothing before them.
+      vec2 from = lampFrom.xz / max(1e-5, length(lampFrom.xz)), look = from * tile * .022;
+      float hidden = 0., own = dot(stone.colour, vec3(1.)) / dot(groundMean[GROUND_GRAVEL_LOOSE], vec3(1.));
+      if (close > 0.) for (float i = 1.; i <= 2.; i++) hidden = max(hidden, bedHeight(uvBed + look * i, gx, gy) - max(bed, fines) - .07 * i);
+      float lit = .72 * clamp(.66 + 1.1 * dot(bentUp.xz, from), .14, .95) * (1. - .7 * smoothstep(.0,.15,hidden)) * clamp(mix(1., own, .6), .55, 1.25);
+      float capped = mix(mix(mix(.32, .74, smoothstep(.35,.9,plan.fines) * (1. - film)), lit, smoothstep(-.03,.34,proud)), .84, 1. - close);
       #ifdef RAIN
         // Drops that burst on the stones throw a beam back at the driver, where still water swallows it.
         float home = smoothstep(-.1,.8,dot(normalize(lampData[0].xyz - vGround),toEye));
-        capped *= mix(1., mix(3.1, 1.2, pool), home);
+        capped *= mix(1., mix(5., 1.2, pool), home);
         lampSpecular *= .35 + .65 * home;
       #endif
-      reflectedLight.directDiffuse = (reflectedLight.directDiffuse - lampDiffuse) * shade + lampDiffuse * capped;
+      capped = mix(capped, .92, snowCover);
+      // Powder throws the beam back at the driver, the ice the tyres have pressed lets a quarter of it slide on ahead.
+      reflectedLight.directDiffuse = (reflectedLight.directDiffuse - lampDiffuse) * shade + lampDiffuse * capped * (1. - .24 * ice * snowCover);
       reflectedLight.directSpecular = max(vec3(0.), reflectedLight.directSpecular - lampSpecularAll) * shade + lampSpecular * capped;
     #else
       reflectedLight.directDiffuse *= shade;
@@ -280,5 +329,18 @@ export const roadLook = {
     #endif
     reflectedLight.indirectDiffuse *= hollow;
     reflectedLight.indirectSpecular *= hollow * .5;
+    #if defined(WINTER) && NUM_SPOT_LIGHTS == 2
+      if (ice * snowCover > .01 && lampData[5].y > 0.) {
+        // The northern lights stand in the wheel paths, broad and soft: this is pressed snow, not glass.
+        float glance = .05 + .70 * pow(1. - clamp(dot(toEye,bentUp),0.,1.), 3.);
+        reflectedLight.indirectSpecular += auroraOn(reflect(-toEye, bentUp), vGround) * .6 * glance * ice * snowCover;
+      }
+    #endif
+    #ifdef MIRROR_SKY
+      // Light is spent once: what the water sends to the eye the ground beneath does not get, and the mirrored sky stands in for the soft one.
+      reflectedLight.directDiffuse *= 1. - skyShare;
+      reflectedLight.indirectDiffuse *= 1. - skyShare;
+      reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1. - mirrored) + skyReturn;
+    #endif
   `,
 }

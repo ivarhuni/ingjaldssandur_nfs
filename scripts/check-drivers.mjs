@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { checkRenderer } from './check-renderer.mjs'
+import { homeShown } from './home-first.mjs'
 
 // Licence card tiers (src/driver-stats.ts) and the vehicle pips of the Barn.
 const tiers={aron:'S',joi:'S',mundi:'A',eyrun:'A',logi:'A',brodir:'A',gummi:'B',oskar:'B',halla:'B',betty:'B',gudni:'B',
@@ -79,7 +80,13 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
   await key('Escape')
   await screen('home')
   await action('cup').focus()
-  // Up from the Cup reaches the language, then wraps to the driver (decision 8.1).
+  // Up from the Cup reaches the drive home until Christmas is over, the adventures, the language, then wraps to the driver (decision 8.1).
+  if((await homeShown(page)).christmas) {
+    await key('ArrowUp')
+    await page.waitForFunction(()=>document.activeElement.dataset.act==='mission-jol')
+  }
+  await key('ArrowUp')
+  await page.waitForFunction(()=>document.activeElement.dataset.act==='story')
   await key('ArrowUp')
   await page.waitForFunction(()=>document.activeElement.dataset.act==='language')
   await key('ArrowUp')

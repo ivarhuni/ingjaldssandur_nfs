@@ -4,14 +4,17 @@ import { readdirSync, readFileSync } from 'node:fs'
 import * as T from 'three'
 import { begin, type Jolakafbatur } from '../src/missions/jolakafbatur/mission'
 import { bed, cod, ice } from '../src/missions/jolakafbatur/fjord'
-import { holeOut, house } from '../src/missions/jolakafbatur/shore'
+import { holeIn, holeOut, house, snowSkin } from '../src/missions/jolakafbatur/shore'
+import { parked, trackAt, windSnow } from '../src/missions/jolakafbatur/snow'
 import { route } from '../src/missions/jolakafbatur/heath'
 import { readTrip } from '../src/missions/jolakafbatur/trip'
 import { cars, makeTune } from '../src/cars'
 import { road624 } from '../src/road-624'
 import { terrainFor } from '../src/terrain-height'
 import type { FieldContext } from '../src/field'
+import type { MissionKit } from '../src/mission-kit'
 import type { Drive } from '../src/types'
+import { active, backwardsLiterals } from './shader-text'
 
 const step=1/30, land=terrainFor(road624), car=cars.find(c=>c.id==='motorbike')!
 const kept=new Map<string,string>()
@@ -34,7 +37,9 @@ type Visit=ReturnType<typeof visit>
 /** Plays until something is so. Returns the seconds it took. */
 function play({mission}:Visit,until:()=>boolean,{most,input=pedals(),each}:{most:number,input?:Drive,each?:(t:number)=>void}) {
   let t=0
-  for(;t<most&&!until();t+=step) {mission.update(step,input);each?.(t)}
+  // The frame speaks the lines and lets them end, as in the game.
+  const {kit}=mission as unknown as {kit:MissionKit}
+  for(;t<most&&!until();t+=step) {kit.frame(step,input);mission.update(step,input);each?.(t)}
   return t
 }
 
@@ -122,6 +127,67 @@ test('the whole way with W alone, and once more with no key at all, without a ju
   }
 })
 
+test('three lines: the errand, why it takes a boat, and the greeting, each once and none on the heels of another',()=>{
+  for(const input of [pedals(),pedals(0)]) {
+    kept.clear()
+    const v=visit(), {mission}=v, said:[string,number,boolean?][]=[], struck:number[]=[], ctx=(mission as unknown as {ctx:FieldContext}).ctx
+    let now=0, third=-1, heard=0
+    Object.assign(ctx,{say:(id:string,radio?:boolean)=>{said.push([id,now,radio])}})
+    play(v,()=>v.ends.length>0,{most:900,input,each:t=>{
+      now=t;if(third<0&&mission.part===3)third=t
+      if(v.cues.length>heard) {heard=v.cues.length;struck.push(t)}
+    }})
+    const ice=said.filter(([id])=>id==='sub-xmas-ice')
+    assert.equal(ice.length,1);assert.equal(ice[0][2],true,'over the radio')
+    assert.ok(ice[0][1]-third>=3,'it comes '+(ice[0][1]-third).toFixed(1)+' s into the third step')
+    assert.ok(struck.every(t=>Math.abs(t-ice[0][1])>=.5),'beside an effect: '+struck.map(t=>(t-ice[0][1]).toFixed(2)).filter(s=>Math.abs(+s)<1))
+    said.forEach(([id,t],i)=>assert.ok(!i||t-said[i-1][1]>=8,id+' '+(i?t-said[i-1][1]:0).toFixed(1)+' s after the line before it'))
+    assert.deepEqual([said[0][0],said.at(-1)![0]],['sub-xmas-start','sub-xmas-end'])
+    if(input.throttle)assert.equal(said.length,3)
+    console.log(said.map(([id,t])=>id+' '+t.toFixed(1)).join(', '),'third step at',third.toFixed(1))
+    mission.dispose()
+  }
+})
+
+test('from the shelf the errand is told too: on a first visit, after a finished one and on another go, and only a later step is resumed',()=>{
+  const lines=(resume:boolean,until=(v:Visit,_said:string[])=>v.ends.length>0)=>{
+    const v=visit({resume}), said:string[]=[]
+    Object.assign((v.mission as unknown as {ctx:FieldContext}).ctx,{say:(id:string)=>{said.push(id)}})
+    const {part}=v.mission
+    play(v,()=>until(v,said),{most:900});v.mission.dispose()
+    return {part,said}
+  }
+  const whole={part:1,said:['sub-xmas-start','sub-xmas-ice','sub-xmas-end']}
+  kept.clear()
+  assert.deepEqual(lines(true),whole,'an empty store')
+  assert.deepEqual(readTrip(),{part:1,given:true})
+  assert.deepEqual(lines(true),whole,'after a finished trip')
+  assert.deepEqual(lines(false),whole,'another go')
+  // Whoever left in the first step begins it again; whoever left on the ice goes on there and is told no errand.
+  const left=visit();play(left,()=>false,{most:9});left.mission.dispose();assert.equal(readTrip().part,1)
+  assert.deepEqual(lines(true,(_,said)=>said.length>0),{part:1,said:['sub-xmas-start']},'left at the parcels')
+  const later=visit();later.mission.skipTo(3);later.mission.dispose();assert.equal(readTrip().part,3)
+  assert.deepEqual(lines(true),{part:3,said:['sub-xmas-ice','sub-xmas-end']})
+})
+
+test('nobody speaks within half a second of the sledge coming down, however fast two help each other',()=>{
+  const tick=1/60, gaps:string[]=[]
+  // Both pedals up for a while, and then both held: the thump falls before, on and after the third second of the step.
+  for(let wait=0;wait<=1.4;wait+=.1) {
+    let now=0, thump=-1, line=-1
+    const v=visit({seats:()=>{const d=pedals(now<wait?0:1);return {driver:d,helper:d}}}), {mission}=v, {kit,ctx}=mission as unknown as {kit:MissionKit,ctx:FieldContext}
+    Object.assign(ctx,{say:(id:string)=>{if(id==='sub-xmas-ice')line=now},sceneCue:(id:string)=>{if(id==='thump')thump=now}})
+    mission.skipTo(3)
+    for(;now<20&&(thump<0||line<0);now+=tick) {kit.frame(tick,pedals());mission.update(tick,pedals())}
+    mission.dispose()
+    assert.ok(thump>0&&line>=3-tick,'thump at '+thump+', line at '+line)
+    assert.ok(Math.abs(line-thump)>=.5-1e-6,'pedals up for '+wait.toFixed(2)+' s: the line comes '+(line-thump).toFixed(3)+' s from the thump')
+    gaps.push((line-thump).toFixed(2))
+  }
+  console.log('from the thump to the line',gaps.join(' '))
+  assert.ok(gaps.some(g=>+g<0)&&gaps.some(g=>+g>0),'on both sides of it')
+})
+
 test('coming back resumes the step with the work before it done; playing again begins at home',()=>{
   for(const part of [1,2,3,4]) {
     kept.clear()
@@ -143,4 +209,31 @@ test('the names are spelt as their mother spells them',()=>{
   for(const f of readdirSync(dir))for(const m of readFileSync(new URL(f,dir),'utf8').matchAll(/['"„`](?:[^'"`\n]*?)\b(Vi[dð]ar\w*|Ragnar\w*)(?: (Fl[oó]k\w*))?/g)) {
     assert.match(m[1],/^(Viðar|Viðars|Ragnar|Ragnars)$/,f+': '+m[0]);if(m[1].startsWith('Ragnar'))assert.match(m[2]??'',/^(Flóki|Flóka)$/,f+': '+m[0])
   }
+})
+
+test('the snowmobile stands at the end of its own track, which comes out of its tail and keeps clear of the hole',()=>{
+  assert.deepEqual([trackAt(parked.x,parked.z).along,trackAt(parked.x,parked.z).off].map(n=>Math.abs(+n.toFixed(6))),[0,0])
+  // Five metres behind it, the way it looks away from.
+  const back={x:parked.x-Math.sin(parked.yaw)*5,z:parked.z+Math.cos(parked.yaw)*5}, there=trackAt(back.x,back.z)
+  assert.ok(Math.abs(there.along-5)<1e-6&&Math.abs(there.off)<.2)
+  let near=Infinity
+  for(let a=0;a<2*Math.PI;a+=.02) {const t=trackAt(holeIn.x+holeIn.r*1.1*Math.cos(a),holeIn.z+holeIn.r*1.1*Math.sin(a));if(t.along>-1)near=Math.min(near,Math.abs(t.off))}
+  assert.ok(near>.85,'the track passes the water at '+near)
+  // The lines of three's own program that the snow hangs on are there.
+  // As the ice wears it: under the wind lies the light of the sea floor, which brings the place and the picture the ridges are read from.
+  const material=windSnow(snowSkin()), shader={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}} as T.WebGLProgramParametersWithUniforms
+  material.onBeforeCompile(shader,{} as T.WebGLRenderer)
+  const lit=active(shader.fragmentShader,{STANDARD:1,NUM_DIR_LIGHTS:1})
+  assert.match(lit,/float pressedAt\(vec2 q\)[\s\S]*snowRut = smoothstep[\s\S]*directDiffuse \*= snowShade/)
+  for(const name of ['bedTile','subHome','holes']) {
+    const told=[...lit.matchAll(new RegExp('uniform [^;]*\\b'+name+'\\b','g'))]
+    assert.equal(told.length,1,name+' is declared once')
+    assert.equal(lit.search(new RegExp('\\b'+name+'\\b')),told[0].index+told[0][0].length-name.length,name+' is declared before it is read')
+    assert.ok(shader.uniforms[name],name+' has a value')
+  }
+  const ridges=lit.indexOf('normal = normalize(normal - (viewMatrix*vec4(s.x')
+  assert.ok(ridges>=0,'the ridges turn the normal')
+  assert.ok(ridges<lit.indexOf('vec3 subN = '),'the lamps down here find the ridges')
+  assert.match(material.customProgramCacheKey(),/snow-1.*wind-1/)
+  assert.deepEqual(backwardsLiterals(shader.fragmentShader),[])
 })

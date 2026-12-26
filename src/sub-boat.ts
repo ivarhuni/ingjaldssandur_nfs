@@ -4,7 +4,8 @@ import { heroPose, type HandShape } from './story-acting'
 import type { SuitId } from './story-suits'
 import { loft } from './sub-fish'
 import { clamp, ease, empty, Make, mix, paints, rivet, Spring, stuff, type Stuff, type V } from './sub-make'
-import { beam, bulb, soak, soakAll } from './sub-light'
+import { beam, bulb, soak, soakAll, subLight } from './sub-light'
+import { drain, type Steps } from './steps'
 
 // Rauðmaginn. The male lumpfish is round and red, wears rows of knobs, has a
 // tail that wags and a cup under its belly to hold on with. So has she: yellow
@@ -29,6 +30,8 @@ export function hullAt(z:number,a:number,out=0):V {
 /** Where the skin stands at a height, on one side. */
 const flank=(z:number,y:number,side:1|-1,out=0):V=>{const a=Math.asin(clamp((y-curve(1,z))/curve(3,z),-1,1));return hullAt(z,side>0?a:Math.PI-a,out)}
 
+/** How much higher Aron Máni sits than the bench. */
+const high=.26
 export const globe={x:0,y:.60,z:-.62,r:1.22,tilt:-.40} as const
 const inGlobe=(x:number,y:number,z:number)=>Math.hypot(x-globe.x,y-globe.y,z-globe.z)<globe.r*.985
 
@@ -41,30 +44,34 @@ export interface BoatState {
 export class SubBoat {
   readonly root=new T.Group()
   readonly body=empty('Submarine')
-  readonly pair:HeroPair
+  pair!:HeroPair
   /** They sit in her. When they do not, somebody else says how they stand. */
   manned=true
   /** Two rails over the stern: a sledge stands on them. */
-  readonly cradle:T.Group
+  cradle!:T.Group
   private readonly stuff:Stuff
   /** Where the lamps look, turned from straight ahead: to the left, and up. */
   readonly lampTurn=new T.Vector2()
   /** 0 out, 1 on. */
   lamps=1
-  private readonly tail:T.Group
+  private tail!:T.Group
   private readonly fins:T.Group[]=[]
   private readonly props:T.Group[]=[]
   private readonly eyes:T.Group[]=[]
-  private readonly wheel:T.Group
-  private readonly shine:{value:number}
-  readonly seatAron:T.Group
-  readonly seatAfi:T.Group
+  private wheel!:T.Group
+  private readonly shine={value:1}
+  seatAron!:T.Group
+  seatAfi!:T.Group
   private t=0
   private lit=0
   private spun=0
   private readonly tailLag=new Spring(60,7)
-  constructor(suit:SuitId='snowmobile') {
-    const {root,body}=this, of=this.stuff=stuff('Submarine')
+  /** Built at once, or a piece at a time by whoever asks for that. */
+  static *build(suit:SuitId='snowmobile'):Steps<SubBoat> {const boat=new SubBoat();yield* boat.made(suit);return boat}
+  static now(suit?:SuitId) {return drain(SubBoat.build(suit))}
+  private constructor() {this.stuff=stuff('Submarine')}
+  private *made(suit:SuitId):Steps<void> {
+    const {root,body,stuff:of}=this
     root.name='Rauðmaginn';root.add(body)
     const brass={tint:paints.brass,finish:'brass'} as const, red={tint:paints.red,finish:'paint'} as const, yellow={tint:paints.yellow,finish:'paint'} as const, cream={tint:paints.cream,finish:'paint'} as const, rubber={tint:paints.rubber,finish:'rubber'} as const, steel={tint:paints.steel,finish:'steel'} as const
     const hull=new Make(of), belt=-.30
@@ -75,12 +82,14 @@ export class SubBoat {
     const shell0=new Make(stuff('Hull of the submarine',{more:{key:'hull-1',code:'if (vMade.y > -.5 && distance(vMade,vec3(' + [globe.x,globe.y,globe.z].map(v=>v.toFixed(3)).join(',') + ')) < ' + (globe.r*.985).toFixed(3) + ') discard;'}}))
     shell0.add(skin,{finish:'paint',shade:(_x,y,z,c)=>{c.set(y<belt?paints.red:paints.yellow);if(y>=belt&&z>1.52)c.set(paints.red)}})
     shell0.done('Skin of the hull',body)
+    yield
     // The belt between yellow and red, and the ring before the tail.
     const loop:V[]=[]
     for(let i=0;i<=26;i++)loop.push(flank(mix(-1.82,1.60,i/26),belt,1,.004))
     for(let i=26;i>=0;i--)loop.push(flank(mix(-1.82,1.60,i/26),belt,-1,.004))
     hull.pipe(.036,loop,brass,true,8)
     hull.pipe(.034,Array.from({length:24},(_,i)=>hullAt(1.52,i/24*Math.PI*2,.004)),brass,true,8)
+    yield
     // Rows of knobs, as on the fish: big in the middle, small to the ends.
     const knobs:{at:V,way:V}[]=[]
     for(const side of [1,-1] as const)for(const a of [.98,.50,-.62,-1.02])for(let i=0;i<13;i++) {
@@ -93,9 +102,11 @@ export class SubBoat {
     for(let i=0;i<30;i++) {const g=i/30*Math.PI*2, at=hullAt(1.60,g,0), o=hullAt(1.60,g,1);small.push({at,way:[o[0]-at[0],o[1]-at[1],0]})}
     for(const side of [1,-1] as const)for(let i=0;i<40;i++) {const at=flank(mix(-1.6,1.45,i/39),belt+.085,side,0);small.push({at,way:[side,0,0]})}
     hull.many(rivet(.017),small,brass)
+    yield
     // The smile.
     const lip:V[]=[];for(let i=0;i<=14;i++) {const u=i/14*2-1;lip.push([u*.62,-.66+.20*u*u-.02,-1.74-.17*(1-u*u)+.02])}
     hull.pipe(.066,lip,rubber,false,12);for(const s of [-1,1])hull.ball(.085,[s*.62,-.485,-1.70],brass)
+    yield
     // The seat of the globe: a brass collar with sixteen bolts, a cream bowl inside.
     const tilt=globe.tilt, ring=empty('ring');ring.position.set(globe.x,globe.y,globe.z);ring.rotation.x=tilt;ring.updateMatrix()
     const inRing=(r:number,h:number,a:number):V=>{v0.set(Math.cos(a)*r,h,Math.sin(a)*r).applyMatrix4(ring.matrix);return [v0.x,v0.y,v0.z]}
@@ -109,6 +120,7 @@ export class SubBoat {
     // Bones in the globe: one over the top, thin enough to look past.
     for(const a of [0,Math.PI])hull.pipe(.024,Array.from({length:14},(_,i)=>{const b=mix(-.18,Math.PI/2,i/13);return inRing(Math.cos(b)*(globe.r+.006),Math.sin(b)*(globe.r+.006),a)}),brass,false,8)
     hull.turned([[0,0],[.13,0],[.15,.03],[.11,.07],[.04,.10],[0,.10]],{...brass,at:inRing(0,globe.r-.01,0),turn:[tilt,0,0]},20)
+    yield
     // Portholes behind, with light in them.
     for(const side of [1,-1] as const) {
       const at=flank(.92,.26,side,.0)
@@ -118,12 +130,14 @@ export class SubBoat {
       hull.pipe(.024,[flank(-.35,.02,side,.04),flank(0,-.05,side,.10),flank(.45,-.05,side,.10),flank(.72,.02,side,.04)],brass,false,8)
       hull.pipe(.038,[flank(.2,-.55,side,.02),flank(.5,-.62,side,.13),flank(.95,-.52,side,.12),flank(1.25,-.36,side,.02)],rubber,false,8)
     }
+    yield
     // The hump: hatch with a wheel, and the back fin's root.
     hull.turned([[0,0],[.30,0],[.33,.03],[.31,.10],[.22,.15],[0,.16]],{...red,at:[0,1.13,.62],turn:[.10,0,0]},30).ring(.32,.03,[0,1.17,.62],{...brass,turn:[Math.PI/2+.10,0,0]}).ring(.14,.018,[0,1.36,.62],{...steel,turn:[Math.PI/2,0,0]}).bar(.02,[0,1.25,.62],[0,1.37,.62],steel)
     for(let i=0;i<3;i++) {const a=i*Math.PI*2/3;hull.bar(.012,[0,1.36,.62],[Math.cos(a)*.14,1.36,.62+Math.sin(a)*.14],steel)}
     // Lead shoes: she stands on them on ice.
     for(const s of [-1,1]) {hull.pipe(.055,[[s*.62,-1.24,-1.05],[s*.62,-1.32,-.75],[s*.62,-1.32,.75],[s*.62,-1.20,1.10]],steel,false,10);for(const z of [-.55,.55])hull.bar(.045,[s*.62,-1.30,z],[s*.50,-.88,z],{tint:paints.iron,finish:'iron'})}
     hull.done('Hull',body)
+    yield
     // Lettering on both flanks.
     if(typeof document!=='undefined')for(const side of [1,-1] as const)body.add(nameOn(side))
     // Eyes: big lamps with brass lids.
@@ -133,6 +147,7 @@ export class SubBoat {
       m.ball([.205,.205,.07],[0,0,-.085],{tint:0xfff0c8,finish:'lamp'}).bar(.045,[0,0,.12],[-s*.16,-.05,.32],{tint:paints.iron,finish:'iron'})
       m.add(new T.SphereGeometry(.262,24,10,0,Math.PI*2,0,Math.PI*.36),{...red,turn:[-.55,0,0],at:[0,.0,-.01]})
       m.done('Eye',e);this.eyes.push(e)
+      yield
     }
     // The tail, the back fin and the two at the sides: red leather between brass bones.
     const web=(into:T.Object3D,name:string,ribs:readonly (readonly [V,V])[],thick=.022)=>{
@@ -145,6 +160,7 @@ export class SubBoat {
     this.tail=empty('Tail',body,0,.07,2.10)
     web(this.tail,'Tail fin',[[[0,.16,0],[0,.86,.52]],[[0,.10,.02],[0,.52,.78]],[[0,.03,.04],[0,.17,.84]],[[0,-.03,.04],[0,-.17,.84]],[[0,-.10,.02],[0,-.52,.78]],[[0,-.16,0],[0,-.80,.50]]])
     const knob=new Make(of);knob.ball([.17,.25,.12],[0,0,0],brass);knob.done('Tail joint',this.tail)
+    yield
     for(const s of [-1,1] as const) {
       const f=empty('Side fin',body,s*1.20,-.16,.10);this.fins.push(f)
       web(f,'Side fin',[[[0,0,-.20],[s*.58,-.02,-.12]],[[0,0,-.08],[s*.74,-.05,.14]],[[0,0,.05],[s*.70,-.07,.40]],[[0,0,.18],[s*.46,-.07,.58]]])
@@ -157,15 +173,18 @@ export class SubBoat {
       const blades=empty('Blades',d,0,0,-.03), b=new Make(of)
       for(let i=0;i<4;i++) {const a=i*Math.PI/2;b.sheet(5,6,(u,v)=>{const r=.05+.225*v, w=(u-.5)*.17*(1-.3*v)*(.6+.6*v), t=.75-.35*v;return [Math.cos(a)*r-Math.sin(a)*w*Math.cos(t),Math.sin(a)*r+Math.cos(a)*w*Math.cos(t),w*Math.sin(t)]},brass);b.sheet(5,6,(u,v)=>{const r=.05+.225*v, w=(u-.5)*.17*(1-.3*v)*(.6+.6*v), t=.75-.35*v;return [Math.cos(a)*r-Math.sin(a)*w*Math.cos(t),Math.sin(a)*r+Math.cos(a)*w*Math.cos(t),w*Math.sin(t)+.004]},brass,true)}
       b.done('Blades',blades);this.props.push(blades)
+      yield
     }
     // The cup under her belly.
     const cup=new Make(of);cup.turned([[.10,.10],[.16,.0],[.30,-.09],[.50,-.17],[.56,-.20],[.54,-.23],[.46,-.20],[.26,-.13],[0,-.10]],{tint:0xe8d8c0,finish:{rough:.5,metal:0}},40).ring(.52,.03,[0,-.205,0],{...rubber,turn:[Math.PI/2,0,0]},40)
     for(let i=0;i<12;i++) {const a=i/12*Math.PI*2;cup.ball([.05,.03,.09],[Math.cos(a)*.38,-.16,Math.sin(a)*.38],{tint:0xf4a98a,finish:'skin',turn:[0,-a+Math.PI/2,0]},8)}
     cup.bar(.12,[0,.02,0],[0,.32,0],steel);cup.done('Cup',body).position.set(0,-1.02,-.05)
+    yield
     // Two rails over the stern, for the sledge.
     this.cradle=empty('Cradle',body,0,1.06,1.62)
     const rails=new Make(of);for(const s of [-1,1]) {rails.bar(.026,[s*.33,1.034,.98],[s*.33,1.034,2.30],steel);for(const z of [1.10,1.60,2.10]) {const f=flank(z,Math.min(curve(1,z)+curve(3,z)*.8,.9),s as 1|-1,-.02);rails.bar(.022,[s*.33,1.03,z],[Math.sign(f[0])*Math.min(.33,Math.abs(f[0])),f[1],z],steel)}}
     for(const z of [1.10,2.10])rails.bar(.018,[-.33,1.034,z],[.33,1.034,z],steel);rails.done('Rails',body)
+    yield
     // Inside: a red bench, a wheel, a desk full of little lights.
     const cabin=new Make(of)
     cabin.box([1.52,.14,.52],[0,.50,-.30],{tint:0x9a1b20,finish:{rough:.45,metal:0}},.06).box([1.60,.52,.13],[0,.80,-.02],{tint:0x9a1b20,finish:{rough:.45,metal:0},turn:[.14,0,0]},.06)
@@ -173,11 +192,15 @@ export class SubBoat {
     cabin.sheet(18,5,(u,v)=>{const a=mix(-1.02,1.02,u);return [Math.sin(a)*(1.02-.16*v),.40+.20*v,globe.z-Math.cos(a)*(1.02-.20*v)+.02]},{tint:0x5a3a20,finish:'wood'},true)
     const lights=[0x6affc8,0xffc24a,0xff5a4a,0x6ac8ff,0xfff0c8,0x9aff6a]
     for(let i=0;i<11;i++) {const a=mix(-.86,.86,i/10), r=.93;cabin.ball(i%3?.022:.052,[Math.sin(a)*r,.52+(i%2)*.035,globe.z-Math.cos(a)*r+.03],{tint:lights[i%6],finish:'glow'},10);if(i%3===0)cabin.ring(.058,.012,[Math.sin(a)*r,.52+(i%2)*.035,globe.z-Math.cos(a)*r+.035],{...brass,turn:[-.5,-a,0]},18)}
-    cabin.bar(.022,[.20,.38,-.98],[.22,.76,-.70],steel).ball(.05,[.22,.78,-.69],{tint:paints.red,finish:'enamel'}).bar(.022,[.50,.38,-.96],[.50,.74,-.68],steel).ball(.05,[.50,.76,-.67],{tint:paints.yellow,finish:'enamel'}).bar(.03,[-.40,.40,-.98],[-.40,.79,-.71],steel)
+    cabin.bar(.022,[.20,.38,-.98],[.22,.76,-.70],steel).ball(.05,[.22,.78,-.69],{tint:paints.red,finish:'enamel'}).bar(.022,[.50,.38,-.96],[.50,.74,-.68],steel).ball(.05,[.50,.76,-.67],{tint:paints.yellow,finish:'enamel'}).bar(.03,[-.40,.40,-.98],[-.40,.79+high,-.71],steel)
+    // A cushion for the boy, so that his head is as high in the globe as his grandfather's and seen from every side.
+    cabin.box([.50,high,.44],[-.40,.57+high/2,-.33],{tint:0xc4532f,finish:'cloth'},.05)
     cabin.done('Cabin',body)
-    this.wheel=empty('Wheel',body,-.40,.80,-.70);this.wheel.rotation.x=-.62
+    yield
+    this.wheel=empty('Wheel',body,-.40,.80+high,-.70);this.wheel.rotation.x=-.62
     const wh=new Make(of);wh.ring(.155,.020,[0,0,0],{tint:0x8a5a2c,finish:'wood'},30).ball(.035,[0,0,0],brass);for(let i=0;i<6;i++) {const a=i*Math.PI/3;wh.bar(.011,[0,0,0],[Math.cos(a)*.21,Math.sin(a)*.21,0],brass,.014,8)}
     wh.done('Wheel',this.wheel)
+    yield
     // Glass, last of all.
     const glass=soak(new T.MeshStandardMaterial({name:'Globe',color:0xcfeef2,roughness:.04,transparent:true,depthWrite:false}),{key:'globe-2',code:/* glsl */`
       { float rim = pow(1. - abs(dot(subN,subV)),3.); vec3 r = reflect(-subV,subN); float sky = pow(max(0.,r.y),5.);
@@ -187,17 +210,18 @@ export class SubBoat {
     body.add(shell)
     // The two of them.
     this.pair=makeHeroes(suit)
-    this.seatAron=empty('Aron sits',body,-.40,.10,-.36);this.seatAfi=empty('Afi sits',body,.36,.10,-.30)
+    yield
+    this.seatAron=empty('Aron sits',body,-.40,.10+high,-.36);this.seatAfi=empty('Afi sits',body,.36,.10,-.30)
     this.seatAron.add(this.pair.aron.rig);this.seatAfi.add(this.pair.joi.rig)
     for(const h of [this.pair.aron,this.pair.joi]) {h.rig.position.set(0,0,0);h.rig.rotation.set(0,Math.PI,0)}
     this.pair.root.removeFromParent()
+    yield
     soakAll(this.seatAron);soakAll(this.seatAfi)
-    // Beams one can see.
-    this.shine={value:1}
+    // Beams one can see, in the water alone: in the air of a clear night a lamp is seen on what it lights.
     const cone=new T.CylinderGeometry(.20,3.9,15,40,12,true).translate(0,-7.5,0).rotateX(Math.PI/2)
-    const air=new T.ShaderMaterial({name:'Beam under water',transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,uniforms:{shine:this.shine,tone:{value:new T.Color(1,.90,.66)},time:{value:0}},
+    const air=new T.ShaderMaterial({name:'Beam under water',transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,uniforms:{subSea:subLight.subSea,shine:this.shine,tone:{value:new T.Color(1,.90,.66)},time:{value:0}},
       vertexShader:'varying vec3 n, e; varying float along; varying vec3 o; void main() { vec4 p = modelViewMatrix*vec4(position,1.); n = normalize(normalMatrix*normal); e = -p.xyz; along = -position.z/15.; o = position; gl_Position = projectionMatrix*p; }',
-      fragmentShader:'uniform float shine; uniform vec3 tone; varying vec3 n, e; varying float along; varying vec3 o; void main() { float f = abs(dot(normalize(n),normalize(e))); float a = pow(f,1.35)*pow(max(0.,1. - along),1.9)*smoothstep(0.,.03,along)*smoothstep(.4,3.,length(e)); gl_FragColor = vec4(tone*a*.24*shine,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n gl_FragColor.a = 0.; }'})
+      fragmentShader:'uniform vec4 subSea; uniform float shine; uniform vec3 tone; varying vec3 n, e; varying float along; varying vec3 o; void main() { float f = abs(dot(normalize(n),normalize(e))); float a = pow(f,1.35)*pow(max(0.,1. - along),1.9)*smoothstep(0.,.03,along)*smoothstep(.4,3.,length(e)); gl_FragColor = vec4(tone*a*.24*shine*subSea.x,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n gl_FragColor.a = 0.; }'})
     for(const e of this.eyes) {const c=new T.Mesh(cone,air);c.name='Beam';c.castShadow=false;c.renderOrder=5;c.position.z=-.12;e.add(c)}
     this.sit(0,{speed:0,turn:0,climb:0})
   }
@@ -207,7 +231,7 @@ export class SubBoat {
     this.body.updateWorldMatrix(true,false)
     for(const e of this.eyes) {
       e.updateWorldMatrix(true,false)
-      beam(v0.setFromMatrixPosition(e.matrixWorld),v1.set(0,0,-1).transformDirection(e.matrixWorld),.38,34,0xffe9bf,15*k)
+      beam(v0.setFromMatrixPosition(e.matrixWorld),v1.set(0,0,-1).transformDirection(e.matrixWorld),.32,32,0xffe9bf,15*k)
     }
     this.body.localToWorld(v0.set(0,1.05,-1.0))
     bulb(v0.x,v0.y,v0.z,3.2,0xffc98a,1.3)

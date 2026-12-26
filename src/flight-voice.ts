@@ -146,8 +146,6 @@ export class FlightVoice {
       this.asked=view.target
       this.request(prompt,target)
     }
-    if(before && view.pull>before.pull && view.target===before.target)
-      this.request(row(c=>c.when.on==='pull' && c.when.n===view.pull && c.when.job===view.goal.action),target)
     if(before && view.progress>0 && !before.progress)
       this.request(row(c=>c.when.on==='begin' && c.when.at===view.target),target)
     for(const [i,cue] of cues.entries()) {

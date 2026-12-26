@@ -1,6 +1,8 @@
 import type { FieldContext } from './field'
+import { GlassKey, GlassStrip, KeySign } from './glass'
 import { tr } from './i18n'
 import type { ShepherdPlay } from './shepherd-play'
+import { atlasPicture } from './story-atlas'
 
 // The strip of the round-up: the way home as five pictures, and what is to be done now.
 
@@ -15,42 +17,29 @@ const pictures = [
 ]
 export const tasks = [
   () => tr('Find the sheep', 'Finndu kindurnar'), () => tr('Drive them home', 'Rektu þær heim'), () => tr('Stop the bus', 'Stöðvaðu rútuna'),
-  () => tr('Over Áin', 'Yfir Ána'), () => tr('Home to the fold', 'Heim í réttina'),
+  () => tr('Over Áin', 'Yfir Ána'), () => tr('To the fold', 'Heim í réttina'),
 ]
 
 const dog = icon('<path d="M6 10 4 4l6 4h7l6-4-1 7 4 3-3 4h-6l-2 8H9L7 16ZM19 13h.1"/>')
 
 export function shepherdPanel(ctx: FieldContext, play: ShepherdPlay) {
   const root = document.createElement('div')
-  root.className = 'story-hud shepherd-hud'
-  root.innerHTML = '<div class="flock-board" role="status"><div class="flock-way" aria-hidden="true">' + pictures.map(p => '<i>' + p + '</i>').join('') + '</div><b class="flock-task"></b></div>'
-    + '<div class="flock-second" aria-hidden="true" hidden>' + dog + '<kbd></kbd></div>'
+  root.className = 'shepherd-hud'
+  const strip = new GlassStrip(root, { picture: atlasPicture('shepherd'), title: tasks[0](), marks: pictures })
+  // The second seat is the dog: its key stands there until it runs, and comes back when nobody has led it for a while.
+  const key = new GlassKey(root), sign = new KeySign()
   ctx.hud.appendChild(root)
-  const el = (s: string) => root.querySelector<HTMLElement>(s)!
-  const marks = Array.from(root.querySelectorAll<HTMLElement>('.flock-way i')), task = el('.flock-task'), second = el('.flock-second'), keys = el('.flock-second kbd')
-  const text = (node: HTMLElement, s: string) => { if (node.textContent !== s) node.textContent = s }
-  /** The keys of whoever is the dog now: the two may change seats at any time. */
-  const legs = () => {
-    // A stick has one long name; its two arrows say the same.
-    const steer = ctx.hint?.('steer', 'helper') ?? '', [left, right] = steer.includes(' / ') ? steer.split(' / ') : ['←', '→']
-    return left + ' ' + (ctx.hint?.('throttle', 'helper') || '↑') + ' ' + right
-  }
-  let shown = '', still = 6
   function update(dt = 0) {
     const { phase, part, film, dog: { mood: does } } = play
     if (phase === 'done') return
-    const mood = film || phase !== 'drive' ? 'film' : 'drive'
+    // Nothing hangs over a film, not for a moment.
+    const on = !film && phase === 'drive', led = does === 'led'
+    const mood = on ? 'drive' : 'film'
     if (root.dataset.mood !== mood) root.dataset.mood = mood
-    if (shown !== phase + part) {
-      shown = phase + part
-      text(task, tasks[part - 1]())
-      marks.forEach((m, i) => { m.className = phase === 'outro' || i < part - 1 ? 'past' : i === part - 1 ? 'now' : '' })
-    }
-    // The second seat is the dog: its key stands there until it runs, and comes back when nobody has led it for a while.
-    still = does === 'led' ? 0 : still + dt
-    const show = play.pair && mood === 'drive' && still >= 6
-    if (show) text(keys, legs())
-    if (second.hidden === show) second.hidden = !show
+    strip.show(on)
+    strip.title(tasks[part - 1]())
+    strip.steps(phase === 'outro' ? pictures.length : part - 1)
+    key.show(sign.frame(dt, on && play.pair, led, led) ? ctx.hint?.('throttle', 'helper') ?? '↑' : undefined, { hand: sign.late, over: dog }, 'helper')
   }
   return { root, update, dispose: () => root.remove() }
 }

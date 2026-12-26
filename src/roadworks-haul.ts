@@ -28,6 +28,8 @@ export interface HaulWay {
   /** It drives there nose first, over on to the verge, and tips behind it. */
   ahead?: boolean
 }
+/** So far it pulls away from the heap before its bed comes down. */
+const clear = 1.6
 const fast = 3.3, ramp = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
 export class Haul {
@@ -47,6 +49,8 @@ export class Haul {
   /** Metres from the digger along its way, and metres a second, away from the digger. */
   s = 0; private speed = 0
   private t = 0
+  /** Metres it has pulled away from the heap. */
+  private off = clear
   private tick = 0
   private readonly mid = new T.Vector3()
   private readonly local = new T.Vector3()
@@ -71,12 +75,13 @@ export class Haul {
   /** What falls may fall into it. Once more after somebody has emptied the list. */
   listen() { const { catchers } = this.site.fall; if (!catchers.includes(this.takes)) catchers.push(this.takes) }
   get waits() { return this.state === 'waits' }
-  /** How far its way is this time. */
-  get far() { return Math.abs(this.way.to - this.way.from) - (this.way.shorter ?? 0) * this.heaped }
+  /** How far its way is this time: the way there is also the way back. */
+  get far() { return Math.abs(this.way.to - this.way.from) - (this.way.shorter ?? 0) * this.trip }
+  private trip = 0
   /** 0 beside the digger, 1 at the heap. */
   get gone() { return this.s / this.far }
   /** For the digger: where the next bucket goes. They fill it from the headboard to the gate. */
-  bed(into: T.Vector3) { return this.lorry.middle(into, [-.8, .8, -.35, .4][this.buckets & 3]) }
+  bed(into: T.Vector3) { return this.lorry.middle(into, [-.8, .45, -.35, .3][this.buckets & 3]) }
   /** How high the lorry stands over a place, for an arm that passes. */
   readonly over = (x: number, z: number) => {
     const { root } = this.lorry, dx = x - root.position.x, dz = z - root.position.z
@@ -115,12 +120,12 @@ export class Haul {
         if (now > was + .02) { lorry.thump((now - was) * 2.6, 0, (Math.random() - .5)); this.filled?.(now - was, 3) }
       }
     } else if (this.state === 'goes' || this.state === 'comes') {
-      const out = this.state === 'goes', left = out ? far - this.s : this.s, want = Math.min(fast, Math.sqrt(2 * .9 * Math.max(0, left - .02))) * pace * (out ? 1 : lorry.tilt > .5 ? 0 : 1), v = Math.abs(this.speed), now = v + T.MathUtils.clamp(want - v, -3 * dt, 1.3 * dt)
+      const out = this.state === 'goes', left = out ? far - this.s : this.s, want = Math.min(out || lorry.tilt < .5 ? fast : .8, Math.sqrt(2 * .9 * Math.max(0, left - .02))) * pace, v = Math.abs(this.speed), now = v + T.MathUtils.clamp(want - v, -3 * dt, 1.3 * dt)
       this.speed = out ? now : -now
       lorry.brake(want < v - .05)
       if (left < .06) {
         this.s = out ? far : 0; this.speed = 0
-        if (out) { this.state = 'tips'; this.t = 0; this.tipping?.() } else { this.state = 'waits'; this.buckets = 0; lorry.thump(-.25, 1.5) }
+        if (out) { this.state = 'tips'; this.t = 0; this.tipping?.() } else { this.state = 'waits'; this.buckets = 0; this.trip = this.heaped; lorry.thump(-.25, 1.5) }
       }
     } else if (this.state === 'tips') {
       lorry.brake(true)
@@ -136,11 +141,17 @@ export class Haul {
         lorry.rocks = 0
         this.heaped++
         this.state = this.stay ? 'rests' : 'comes'
+        this.off = 0
         this.tipped?.()
       } else lorry.rocks = rocks?.inside(lorry.bed, lorry.inside) ?? 0
-    } else { this.speed = 0; lorry.brake(true) }
+    } else {
+      this.speed = !this.way.ahead && this.off < clear ? -.7 : 0
+      lorry.brake(!this.speed)
+    }
     if (this.state === 'comes' || this.state === 'rests') {
-      lorry.tilt = Math.max(0, lorry.tilt - dt / 2.2)
+      // It pulls away from the heap with its bed up, and what still lies at the gate slides out behind it.
+      this.off -= this.speed * dt
+      if (this.way.ahead || this.off >= clear) lorry.tilt = Math.max(0, lorry.tilt - dt / 2.2)
       if (lorry.tilt < .1) rocks?.gate(lorry.gateRoot, true)
     }
     this.s = T.MathUtils.clamp(this.s + this.speed * dt, 0, far + (this.state === 'tips' || this.state === 'rests' ? 1.2 : 0))
@@ -162,9 +173,10 @@ export class Haul {
   stand(at: 'digger' | 'heap', heaped: number, off = 0) {
     const { lorry } = this
     lorry.box.empty(); lorry.rocks = 0; lorry.tilt = 0
-    this.heaped = heaped; this.buckets = 0; this.speed = 0
+    this.heaped = this.trip = heaped; this.buckets = 0; this.speed = 0
     this.state = at === 'digger' ? off ? 'comes' : 'waits' : 'rests'
     this.s = at === 'digger' ? off : this.far
+    this.off = clear
     this.pose(0)
   }
 }

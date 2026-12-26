@@ -3,6 +3,7 @@ import { cupRoutes } from './cup-routes'
 import { driftBest, driftVenues } from './drift-run'
 import { tr } from './i18n'
 import { arenaName } from './arena-name'
+import { write } from './party/album'
 import { paintPlateFace, plateStyles, validPlateStyle, type PlateStyle } from './plates'
 import { flowers, openPresent, presentBox } from './present'
 import { circuitBoards, courseVersion, type CourseVersion, type Profile } from './profile'
@@ -82,7 +83,7 @@ export function createProgression(storage:()=>StorageSlot, announce:Notice, curr
     const changed=before!==stamps() || won!==cup
     if(!changed && !dirty) return
     try {
-      storage().setItem(progressKey, JSON.stringify({finishes:[...finishes],chapters,cup}))
+      write(storage(), progressKey, JSON.stringify({finishes:[...finishes],chapters,cup}))
       dirty=false
     } catch { dirty=true }
     if(silent || !changed) return

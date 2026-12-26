@@ -207,7 +207,7 @@ export class LensTheatre {
 
   /** A photographer's room for polished things: a warm dark, two long soft lamps, a cold one from behind. Metal is what it mirrors. */
   private studio?: T.WebGLRenderTarget
-  private polish(r: T.WebGLRenderer) {
+  polish(r: T.WebGLRenderer) {
     if (!this.studio) {
       const room = new T.Scene(), made: { dispose(): void }[] = [], lamp = (colour: number, power: number, x: number, y: number, z: number, w: number, h: number) => {
         const g = new T.PlaneGeometry(w, h), m = new T.MeshBasicMaterial({ color: new T.Color(colour).multiplyScalar(power), side: T.DoubleSide, fog: false, toneMapped: false }), mesh = new T.Mesh(g, m)

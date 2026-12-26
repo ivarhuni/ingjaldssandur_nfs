@@ -154,11 +154,11 @@ export const hallCup:SetBuilder=(ctx,scene,own)=>{
   goldPlate(lancer)
   const inside=makeCabin([0xffc567,0xfff3de,0x89edff])
   root.add(inside.root)
-  const line=end?way([[0,-691,-768.9],[24.6,-691,-768.9],[26,-686,-768.9],[27,-680,-768.9]]):
+  const line=end?way([[0,-691,-768.9],[27.6,-691,-768.9],[29,-686,-768.9],[30,-680,-768.9]]):
     rollOut(park(marks['hall.grid.saga']),cupRail)
   const slide=way([[15.9,-693.6,-759.9],[16.48,-690.5,-761.8],[17.22,-689.2,-764.3],[21.5,-689.2,-764.3]])
   const rollout=rollOut(park(marks['hall.grid.lancer']),cupRail)
-  const challenger:Way=end?way([[22,-714,-768.9],[24.6,-702,-768.9],[25.5,-694.2,-768.9],[26,-692.2,-768.9]]):{
+  const challenger:Way=end?way([[24.6,-702,-768.9],[27.6,-702,-768.9],[28.5,-694.2,-768.9],[29,-692.2,-768.9]]):{
     at(t){
       if(t>=22&&t<26)return {x:-693.2,z:-765.8,yaw:Math.PI/2}
       if(t>=26)return rollout.at(t)
@@ -166,7 +166,7 @@ export const hallCup:SetBuilder=(ctx,scene,own)=>{
     },
     speed:t=>t<22?slide.speed(t):rollout.speed(t),steer:t=>t<17.3?-.4:0,
   }
-  const machines:Record<string,Machine>={car:{model:family,line,dust:{from:end?24.6:33.54}},rival:{model:lancer,line:challenger,dust:{from:end?24.6:16}}}
+  const machines:Record<string,Machine>={car:{model:family,line,dust:{from:end?27.6:33.54}},rival:{model:lancer,line:challenger,dust:{from:end?27.6:16}}}
   const extras:string[]=[]
   if(!end)for(const {id,plate,late,jump} of neonGrid){
     if(id==='lancer')continue

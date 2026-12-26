@@ -1,25 +1,64 @@
-# Family builds · 21 December 2026
+# Family builds · 24 December 2026
 
 [How to install](../docs/install.md) · [Play together](../docs/play-guide.md#pick-a-race) · [What the drivers found](playtests.md) · [Film](heim.md)
 
 [Meet the fifteen drivers](racing.md) or choose **Hraðkeppni / Quick race** for a first game on the longer circuits. For two drivers sharing a controller, **Skiptast á / Pass & play** keeps the same setup and gives each player a plate. Use **Stillingar → Tónlistin mín** to turn off individual songs in your own library. The installers stay in `release/` outside Git.
 
+## Public release 1.7.0
+
+[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.7.0) · not published yet. The day, the commits, the sizes and the checksums are written here after the release; until then the checksums stand in `SHA256SUMS` on the release page.
+
+The Apple silicon build comes as a DMG or ZIP and the Windows x64 build as a setup program or ZIP. The HTML file runs offline. This is the Christmas release. **Heim fyrir jól**, **Kofinn á turninum** and **Stóri þvotturinn** are on the shelf in **Saga**, and **Heim fyrir jól** also stands first on the home page from 1 to 26 December. **Baka lummur í Ástúni** takes the place of the bread on the map. Up to four people play **Kassabíla Karmageddon** on one screen.
+
+| File | Size | SHA-256 |
+| --- | ---: | --- |
+| `need-for-sandur-1.7.0-darwin-arm64.dmg` | | |
+| `need-for-sandur-1.7.0-darwin-arm64.zip` | | |
+| `need-for-sandur-1.7.0-win32-x64-setup.exe` | | |
+| `need-for-sandur-1.7.0-win32-x64.zip` | | |
+| `need-for-sandur-1.7.0.html` | | |
+| `allt-i-botn.mp4` | | |
+| `dalurinn.mp4` | | |
+| `heim-i-hlad.mp4` | | |
+| `hjolfor.mp4` | | |
+| `ljosin-i-dalnum.mp4` | | |
+| `SHA256SUMS` | | |
+
 ## Public release 1.6.1
 
-[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.6.1) · not published yet. The day, the commits, the sizes and the checksums are written here after the release; until then the checksums stand in `SHA256SUMS` on the release page.
+[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.6.1) · published 24 December 2026 from private commit `de31bbc4739f35eb315a6bf29640013991b06a47`, public commit `b4bfb49a6d9c761e26ebd05934cbf36337be4a7a`, website `86137e07ad61b13c380982059fe31531a9c9c608`.
 
 The Apple silicon build comes as a DMG or ZIP and the Windows x64 build as a setup program or ZIP. The HTML file runs offline.
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `need-for-sandur-1.6.1-darwin-arm64.dmg` | | |
-| `need-for-sandur-1.6.1-darwin-arm64.zip` | | |
-| `need-for-sandur-1.6.1-win32-x64-setup.exe` | | |
-| `need-for-sandur-1.6.1-win32-x64.zip` | | |
-| `need-for-sandur-1.6.1.html` | | |
-| `dyfan.mp4` | | |
-| `leidarljos.mp4` | | |
-| `SHA256SUMS` | | |
+| `need-for-sandur-1.6.1-darwin-arm64.dmg` | 380 MB | `81711938e1b5079d43b6b6e9e863f203c58f6aa88ec3746474fe1ab04649ac5f` |
+| `need-for-sandur-1.6.1-darwin-arm64.zip` | 378 MB | `6a8b49077fe2bfe5690894dc7d4855a5622e76d36bb35f70c58a58e01e153246` |
+| `need-for-sandur-1.6.1-win32-x64-setup.exe` | 345 MB | `bedd0b7e965a3aa52e0252263faaadcba048868bc4e61cadd520974efa48d008` |
+| `need-for-sandur-1.6.1-win32-x64.zip` | 407 MB | `d9e81853dfab2fa22ed04e6ae0138cd162fcb9318ed5e14341c5c1db43f589ac` |
+| `need-for-sandur-1.6.1.html` | 366 MB | `d71135d4471f9be01b86a63397af2335aabbddb10278793510bbd9040a2d7909` |
+| `dyfan.mp4` | 520 MB | `dce32c59a51d720ff89055649a48947aaf9c6ea26d100dc029bae2826f8b5290` |
+| `leidarljos.mp4` | 109 MB | `754cde682422a7cacacbb4ed27ddd88ec43fb994ab1a517264a7e80c981aa6a9` |
+| `SHA256SUMS` | 513 bytes | `b3a1349190d0d8ab176381e49b4eac484c799e9ee364f08226980e422c3a8bf4` |
+
+## Public release 1.6.0
+
+[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.6.0) · published 24 December 2026 from private commit `01242590e6012841d1debfe949f8bb9185336473`, public commit `b1cf804695d721d3c32abf09ed70f3a06240165c`.
+
+The Apple silicon build comes as a DMG or ZIP and the Windows x64 build as a setup program or ZIP. The HTML file runs offline. The [website](https://ivarhuni.github.io/ingjaldssandur_nfs/) at `9058c7e66bd428eeed018ffae37eb51fdbc5022f` shows **Dýfan** and **Leiðarljós** with nine earlier films, all with songs from the game. Version 1.5.2 was prepared and never published: 1.6.0 holds its changes.
+
+| File | Size | SHA-256 |
+| --- | ---: | --- |
+| `need-for-sandur-1.6.0-darwin-arm64.dmg` | 421 MB | `0563f04967464cac33d0522a39d555d1e5a3573c5a340cc0d9af6d5cc3748290` |
+| `need-for-sandur-1.6.0-darwin-arm64.zip` | 419 MB | `559b381cc04715cde13005494f38f361791f2e331d2b8d8269a2f1dd2c04ec50` |
+| `need-for-sandur-1.6.0-win32-x64-setup.exe` | 386 MB | `e8bb6163224e6be71918a968f28e5e17d6c7c60469019340a00c1adce2bd0a21` |
+| `need-for-sandur-1.6.0-win32-x64.zip` | 449 MB | `06366f3021fc0b11f8e7b0c2a761ea745f7ba7ea2567c15783af87d6b230f302` |
+| `need-for-sandur-1.6.0.html` | 418 MB | `a832b8b77942657be5e450575aecbdbb82d3572e0262a735b65deca9559a3928` |
+| `dyfan.mp4` | 520 MB | `dce32c59a51d720ff89055649a48947aaf9c6ea26d100dc029bae2826f8b5290` |
+| `leidarljos.mp4` | 109 MB | `754cde682422a7cacacbb4ed27ddd88ec43fb994ab1a517264a7e80c981aa6a9` |
+| `SHA256SUMS` | 0 MB | `1ad339c0a855ad9416c16f508932568e5cdee6e15ac77a884137b1d98068549d` |
+
+The packages are larger than those of 1.5.1. The modelled cars, farms and grounds of the valley and the moving pictures of the menus are new files beside the game. The publisher downloaded every file anonymously and matched its size and hash. The Mac ran the packaged game and the offline HTML checks. The Windows packages were inspected on the Mac. Play on a Windows PC and physical controllers remain untested.
 
 ## Public release 1.5.1
 

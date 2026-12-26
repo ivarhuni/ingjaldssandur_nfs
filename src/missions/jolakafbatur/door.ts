@@ -9,7 +9,7 @@ import type { Hands } from '../../sub-hands'
 import { soak } from '../../sub-light'
 import { clamp, ease, mix, smooth, type Stuff } from '../../sub-make'
 import { brothers } from './boys'
-import type { Gift } from './gifts'
+import { snowLight, type Gift } from './gifts'
 import { laid } from './pack'
 import type { Part } from './part'
 import { afloat, floor, holeOut, house, step, type Shore } from './shore'
@@ -26,11 +26,14 @@ const X=house.x, Z=house.z, P=Z-1.0, top=step.top
 const rate=.86
 /** Where each of them has a toy in his hands: before his chest, under his chin. */
 const breast=[{x:X+1.15,y:.46},{x:X-1.17,y:.37}] as const
-/** Where the sledge stands, across, beside the boards and out of the lens's way to the door; and where Aron takes a parcel from it. */
-const sled={x:X-4.6,z:Z-3.1,yaw:Math.PI/2} as const, hold={x:X-4.6,z:Z-2.3,yaw:Math.PI} as const
+/** Where the sledge stands, across, beside the boards and out of the lens's way to the door. */
+const sled={x:X-4.6,z:Z-3.1,yaw:Math.PI/2} as const
+/** Jói afi lifts each parcel off it, turns to the door with it, and gives it to Aron Máni, who waits for it beside the boards. */
+const gives={x:X-2.88,z:Z-2.05,yaw:Math.PI/2} as const, waitsAt={z:Z-2.05,yaw:-Math.PI/2} as const, begins={x:X-3.9,z:Z-3.0} as const
 /** Where each parcel goes, and who opens it. */
 const spots=[X+.92,X-.94,X] as const
-const carries=[{lift:.3,go:.9,put:4.8,left:5.5},{lift:9.0,go:9.6,put:12.6,left:13.3},{lift:16.4,go:17.4,put:20.8,left:21.6}] as const
+/** For each of them: Jói afi takes it, has it up (the first one before anybody looks), stands with it before Aron Máni, has let go of it; and Aron Máni puts it down and stands up again. */
+const carries=[{take:-.7,up:0,give:1.7,go:2.4,put:4.9,left:5.6},{take:7.2,up:8.0,give:9.6,go:10.4,put:12.6,left:13.3},{take:14.2,up:15.2,give:16.9,go:17.9,put:20.8,left:21.6}] as const
 const opens=[5.6,13.6,25.2] as const
 /** The three toys are out and lie in small hands at this second of the opening, and an opened parcel is done. */
 const out=5.6
@@ -41,13 +44,12 @@ const laughs=opens[0]+4.9
 const shared=31.6, climb={from:32.3,to:34.0} as const, last=36.6
 /** They stand here at the end: beside the boards, turned to the two boys. */
 const ends={aron:{x:X-2.42,z:Z-1.30,yaw:Math.PI/2+.42},joi:{x:X-2.98,z:Z-.74,yaw:Math.PI/2+.50}} as const
-/** Jói afi comes up from the side, so that neither he nor his shadow is in the first picture of the door. */
-const comes={x:X-5.6,z:Z-1.2,from:.2,to:3.0} as const
-const stored={x:X-6.9,z:Z+.6,yaw:.25} as const
+/** Behind the house, where no picture cuts it in two. */
+const stored={x:X-1.5,z:Z+9,yaw:.25} as const
 interface View {readonly eye:T.Vector3,readonly aim:T.Vector3,readonly fov:number}
 const view=(eye:readonly [number,number,number],aim:readonly [number,number,number],fov:number):View=>({eye:new T.Vector3(...eye),aim:new T.Vector3(...aim),fov})
 /** The lens: the two in the door, all of it, nearer to the parcels, and the picture that stays. */
-const views=[{at:0,to:0,...view([X+1.45,1.5,holeOut.z+.3],[X+.16,.98,Z-.3],37)},{at:.3,to:3.2,...view([X-.8,2.1,holeOut.z-7.8],[X-.2,1.0,Z-1.4],36)},{at:5.4,to:9.6,...view([X+.10,1.62,holeOut.z-2.6],[X-.10,.90,Z-1],38)},{at:23.6,to:27.6,...view([X+.10,1.42,holeOut.z-1.9],[X+.06,.84,Z-1],25)},{at:33.8,to:last,...view([X-4.3,2.4,holeOut.z-7.6],[X+1.75,1.75,Z-1.2],47)}] as const
+const views=[{at:0,to:0,...view([X+1.45,1.5,holeOut.z+.3],[X+.16,.98,Z-.3],37)},{at:.3,to:3.2,...view([X-.8,2.1,holeOut.z-7.8],[X-.2,1.0,Z-1.4],36)},{at:5.4,to:9.6,...view([X+.06,1.62,holeOut.z-2.7],[X-.24,.90,Z-1],38)},{at:23.6,to:27.6,...view([X+.10,1.42,holeOut.z-1.9],[X+.06,.84,Z-1],25)},{at:33.8,to:last,...view([X-4.3,2.4,holeOut.z-7.6],[X+1.75,1.75,Z-1.2],47)}] as const
 const v0=new T.Vector3(), v1=new T.Vector3()
 type Spot={x:number,y:number,z:number}
 
@@ -86,7 +88,8 @@ export class Door implements Part {
   /** Everybody where they are when the submarine comes up: the boys in the door, the parcels still aboard. */
   ready() {
     this.s=0;this.rate=0;this.done=false;this.landed=false;this.rustled=-9;this.toys.forEach(t=>{t.root.visible=false;t.move(0)})
-    this.boat.lamps=1;this.boys()
+    // Her lamps would shine into the lens as it leaves her for the door. They come on again when she has turned.
+    this.boat.lamps=0;this.boys()
   }
   enter() {
     const {boat,shore:{root},sledge}=this
@@ -115,7 +118,7 @@ export class Door implements Part {
     const {boat,t}=this, {root}=boat
     // Slowly round, until her face is towards the door.
     root.position.y=afloat+.045*Math.sin(t*1.1);root.rotation.set(.018*Math.sin(t*.8+1),Math.PI-.5*smooth(this.s,.6,7),.022*Math.sin(t*.95),'YXZ')
-    boat.update(dt,{speed:0,turn:0,climb:0})
+    boat.lamps=smooth(this.s,3.5,6);boat.update(dt,{speed:0,turn:0,climb:0})
     // Her motor stops; a little water laps at the ice.
     this.sound.run(0,.5*(1-smooth(this.s,0,2.5)),.35)
   }
@@ -125,7 +128,7 @@ export class Door implements Part {
     const carried=this.heroes()
     gifts.forEach((g,i)=>{
       const {put}=carries[i], p=s-opens[i], {h,w}=g.size
-      if(!carried[i]) {if(s<carries[i].lift)g.root.position.copy(this.waits[i]??g.root.position);else {g.root.position.set(spots[i],top,P);g.root.rotation.set(0,0,0)}}
+      if(!carried[i]) {if(s<carries[i].take)g.root.position.copy(this.waits[i]??g.root.position);else {g.root.position.set(spots[i],top,P);g.root.rotation.set(0,0,0)}}
       if(now(put+.5))sound.cue('thump',.26+.05*i,{pitch:.95-.07*i,pan:-.1+.1*i})
       // Opened, the wrapping goes backwards: bow, ribbon, paper, lid.
       if(p<=0)g.whole()
@@ -155,40 +158,50 @@ export class Door implements Part {
     const {from,to,x:side}=sets[i], away=smooth(s,from,to-.3), down=smooth(s,from+.45,to), {x:hx,y:high}=breast[i], along=i?0:.13*smooth(s,push.from,push.to)
     return {x:mix(mix(x,hx,near),side,away)+along*.30,y:top+mix(mix(.02,high,up),.002,down),z:mix(mix(P,Z-(i?.80:.82),near),Z-.93,down)-along*.95}
   }
-  /** Aron Máni carries, Jói afi stands by. Tells which parcels are in his arms. */
+  /** Jói afi lifts each parcel off the sledge and gives it to Aron Máni, and Aron Máni carries it to the boards. Tells which parcels are in somebody's arms. */
   private heroes():boolean[] {
     const {s,t,gifts,boat:{pair:{aron,joi}}}=this, taken=[false,false,false]
     if(this.boat.manned)return taken
-    let x:number=hold.x, z:number=hold.z, yaw:number=hold.yaw, air=0, y=floor(x,z), arms=0, gift=-1, stoop=0
-    const goes=(from:number,to:number,a:{x:number,z:number},b:{x:number,z:number},face?:number)=>{({x,y,z,yaw,air}=walk(s,from,to,a,b,yaw,.46,face))}
+    type Man={x:number,y:number,z:number,yaw:number,air:number,arms:number,stoop:number}
+    const kid:Man={...begins,yaw:1.1,y:floor(begins.x,begins.z),air:0,arms:0,stoop:0}, afi:Man={...kid}
+    const goes=(who:Man,from:number,to:number,a:{x:number,z:number},b:{x:number,z:number},stride:number,face:number)=>{if(s>=from)Object.assign(who,walk(s,from,to,a,b,who.yaw,stride,face,.34))}
+    // Where each of them stands for this parcel. Aron Máni stands as far from his grandfather as the parcel is deep.
+    const by=(i:number)=>({x:this.waits[i].x,z:Z-2.22}), takes=(i:number)=>({x:gives.x+.52+gifts[i].size.d,z:waitsAt.z}), mark=(i:number)=>({x:spots[i],z:P-.20-gifts[i].size.d/2-.05})
+    afi.x=by(0).x;afi.z=by(0).z;afi.yaw=Math.PI;afi.y=floor(afi.x,afi.z)
+    goes(kid,.1,1.6,begins,takes(0),.46,waitsAt.yaw)
+    let gift=-1
     for(const [i,c] of carries.entries()) {
-      if(s<c.lift)break
-      const mark={x:spots[i],z:P-.20-gifts[i].size.d/2-.05}, up=smooth(s,c.lift,c.go), down=smooth(s,c.put,c.put+.5)
-      arms=up*(1-smooth(s,c.put+.5,c.left));gift=i;stoop=smooth(s,c.lift,c.lift+.4)*(1-up)+smooth(s,c.put,c.put+.35)*(1-smooth(s,c.put+.5,c.left))
-      if(s<c.put+.5)taken[i]=true
-      if(s>=c.go)goes(c.go,c.put,hold,mark,0)
-      const g=gifts[i].root, {d}=gifts[i].size, reach=.19+d/2, from=this.waits[i], cx=x+Math.sin(yaw)*reach, cz=z+Math.cos(yaw)*reach, cy=y+.40+air/100
-      if(taken[i]) {
-        const turn=s<c.go?mix(sled.yaw,yaw,up):yaw
-        g.position.set(mix(mix(from.x,cx,up),spots[i],down),mix(mix(from.y,cy,up)+.10*Math.sin(Math.PI*up),top,down),mix(mix(from.z,cz,up),P,down));g.rotation.set(0,turn*(1-down),0)
+      const next=carries[i+1], g=gifts[i].root, {d}=gifts[i].size
+      if(i)goes(afi,c.take-1.7,c.take-.1,gives,by(i),.5,Math.PI)
+      if(s<c.take)break
+      const up=smooth(s,c.take,c.up), over=smooth(s,c.give+.1,c.go-.1), down=smooth(s,c.put,c.put+.5)
+      gift=i;goes(afi,c.up,c.give,by(i),gives,.5,gives.yaw)
+      goes(kid,c.go,c.put,takes(i),mark(i),.46,0)
+      afi.arms=up*(1-smooth(s,c.go-.3,c.go+.1));afi.stoop=smooth(s,c.take-.35,c.take+.1)*(1-smooth(s,c.take+.2,c.up+.1))+.75*smooth(s,c.give-.1,c.give+.4)*(1-smooth(s,c.go-.2,c.go+.5))
+      kid.arms=smooth(s,c.give-.35,c.give+.25)*(1-smooth(s,c.put+.5,c.left));kid.stoop=smooth(s,c.put,c.put+.35)*(1-smooth(s,c.put+.5,c.left))
+      if(s<c.put+.5) {
+        // Off the sledge into the one pair of arms, from there into the other, and down on the boards.
+        taken[i]=true;const from=this.waits[i], held=(m:Man,high:number,far:number)=>v0.set(m.x+Math.sin(m.yaw)*(far+d/2),m.y+high+m.air/100,m.z+Math.cos(m.yaw)*(far+d/2))
+        held(afi,.72,.27);g.position.set(mix(from.x,v0.x,up),mix(from.y,v0.y,up)+.10*Math.sin(Math.PI*up),mix(from.z,v0.z,up))
+        g.position.lerp(held(kid,.40,.19),over);g.position.set(mix(g.position.x,spots[i],down),mix(g.position.y,top,down),mix(g.position.z,P,down))
+        g.rotation.set(0,s<c.go-.1?mix(sled.yaw,afi.yaw-Math.PI,up):kid.yaw*(1-down),0)
       }
-      if(s>=c.left) {
-        const next=carries[i+1]
-        if(next)goes(c.left,next.lift-.1,mark,hold,hold.yaw);else goes(c.left,c.left+2.0,mark,ends.aron,ends.aron.yaw)
-      }
+      // He looks after it, and goes back for the next one, or stands with Aron Máni.
+      if(s>=c.go+.3)afi.yaw=turnTo(gives.yaw,gives.yaw-.35,smooth(s,c.go+.3,c.go+1))
+      if(!next)goes(afi,c.go+.9,c.go+2.6,gives,ends.joi,.5,ends.joi.yaw)
+      if(s>=c.left) {if(next)goes(kid,c.left,next.give-.6,mark(i),takes(i+1),.46,waitsAt.yaw);else goes(kid,c.left,c.left+2.0,mark(i),ends.aron,.46,ends.aron.yaw)}
     }
-    aron.rig.position.set(x,y,z);aron.rig.rotation.set(0,yaw,0)
-    const afi=walk(s,comes.from,comes.to,comes,ends.joi,Math.atan2(ends.joi.x-comes.x,ends.joi.z-comes.z),.56,ends.joi.yaw);joi.rig.position.set(afi.x,afi.y,afi.z);joi.rig.rotation.set(0,afi.yaw,0)
+    for(const [hero,m] of [[aron,kid],[joi,afi]] as const) {hero.rig.position.set(m.x,m.y,m.z);hero.rig.rotation.set(0,m.yaw,0)}
     const glad=smooth(s,climb.to,climb.to+.6)
-    for(const hero of [aron,joi] as Hero[]) {
-      const kid=hero.who==='aron', pose=heroPose(hero.who,[{who:hero.who,t:-3,do:'glance'}],t,undefined,Infinity), g=kid&&gift>=0?gifts[gift]:undefined
+    for(const [hero,m] of [[aron,kid],[joi,afi]] as const) {
+      const young=m===kid, pose=heroPose(hero.who,[{who:hero.who,t:-3,do:'glance'}],t,undefined,Infinity), {arms,stoop}=m
       // They look at whoever has a parcel in front of him.
-      const {position:o,rotation}=hero.rig, busy=s<opens[1]-.6?spots[0]:s<22.6?spots[1]:X, look=Math.atan2(busy-o.x,Z-.6-o.z)-rotation.y, far=Math.atan2(Math.sin(look),Math.cos(look)), free=kid?1-arms:1
-      pose.yaw+=clamp(far,-1,1)*.72*free;pose.eyeYaw+=clamp(far,-1,1)*.25*free;pose.pitch+=(kid?.08:.22)*free;pose.face=glad>.4||!kid||s>carries[2].left?'smile':'closed'
-      pose.air+=kid?air:afi.air
-      if(kid) {pose.lean+=.10*arms+.20*stoop;pose.drop+=4*stoop}
-      if(g&&arms>.02)for(const i of [0,1] as const) {
-        const m=i?1:-1, {w,h}=g.size, c=Math.cos(g.root.rotation.y), sn=Math.sin(g.root.rotation.y), out=m*(w/2+.005), back=-.10
+      const {position:o,rotation}=hero.rig, busy=s<opens[1]-.6?spots[0]:s<22.6?spots[1]:X, look=Math.atan2(busy-o.x,Z-.6-o.z)-rotation.y, far=Math.atan2(Math.sin(look),Math.cos(look)), free=(1-arms)*(1-Math.min(1,stoop))
+      pose.yaw+=clamp(far,-1,1)*.72*free;pose.eyeYaw+=clamp(far,-1,1)*.25*free;pose.pitch+=(young?.08:.22)*free+(young?0:.20)*arms;pose.face=glad>.4||!young||s>carries[2].left?'smile':'closed'
+      pose.air+=m.air;pose.lean+=(young?.10*arms+.20*stoop:.30*stoop);pose.drop+=(young?4:9)*stoop
+      if(gift>=0&&arms>.02)for(const i of [0,1] as const) {
+        // One hand at each side of it, on the half that is his.
+        const g=gifts[gift], side=i?1:-1, {w,h}=g.size, a=g.root.rotation.y+(young?0:Math.PI), c=Math.cos(a), sn=Math.sin(a), out=side*(w/2+.005), back=-.10
         v0.set(g.root.position.x+out*c+back*sn,g.root.position.y+h*.34,g.root.position.z-out*sn+back*c);pose.hands[i].layers.push({shape:laid(hero,i,v0,.15),w:arms});pose.hands[i].curl=[.2,.2,.2,.22,.25]
       }
       hero.apply(pose)
@@ -261,16 +274,20 @@ export class Door implements Part {
     for(const v of views) {const u=v.to>v.at?smooth(s,v.at,v.to):0;this.eye.lerp(v.eye,u);this.aim.lerp(v.aim,u);fov=mix(fov,v.fov,u)}
     this.fov=fov
   }
-  light() {this.shore.light();this.boat.light(.35)}
+  light() {
+    this.shore.light();this.boat.light(.35)
+    // What the snow gives back of the light from the door: without it a parcel is black on the side one sees.
+    snowLight.value.set(.30,.22,.14)
+  }
 }
 /** Of the two from Brekka only the hands threw a shadow, and two dark spots stood on the white wall. Now all of a man does. */
 export function wholeShadow(root:T.Object3D) {root.traverse(o=>{if(o instanceof T.Mesh&&/^(Boots|Body|Head|Shoulder|Elbow|Fingers|Index)\b/.test(o.name))o.castShadow=true})}
 /** On the paper in the box, so that he can look over its edge. */
 const sitting={height:.12,reach:.27,drop:.03,wide:.085} as const
 /** In small steps from a to b between two seconds, the face along the way and at the end where it should be. */
-function walk(s:number,from:number,to:number,a:{x:number,z:number},b:{x:number,z:number},yaw:number,stride:number,face?:number) {
+function walk(s:number,from:number,to:number,a:{x:number,z:number},b:{x:number,z:number},yaw:number,stride:number,face?:number,bend=.16) {
   const far=Math.hypot(b.x-a.x,b.z-a.z), hops=Math.max(1,Math.round(far/stride)), u=clamp((s-from)/(to-from)), soft=u*u*(3-2*u)*.35+u*.65, k=soft*hops, n=Math.min(hops-1,Math.floor(k)), f=k-n, q=(n+smooth(f))/hops, at=(j:number)=>floor(mix(a.x,b.x,j/hops),mix(a.z,b.z,j/hops))
-  let turn=turnTo(yaw,Math.atan2(b.x-a.x,b.z-a.z),smooth(u,0,.16));if(face!==undefined)turn=turnTo(turn,face,smooth(u,.84,1))
+  let turn=turnTo(yaw,Math.atan2(b.x-a.x,b.z-a.z),smooth(u,0,bend));if(face!==undefined)turn=turnTo(turn,face,smooth(u,.84,1))
   return {x:mix(a.x,b.x,q),y:mix(at(n),at(n+1),smooth(f,.1,.7)),z:mix(a.z,b.z,q),yaw:turn,air:u>0&&u<1?3.4*4*f*(1-f)+(at(n+1)>at(n)+.1?9*4*f*(1-f):0):0}
 }
 const turnTo=(from:number,to:number,k:number)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k

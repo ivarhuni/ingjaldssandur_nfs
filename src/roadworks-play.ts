@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { tr } from './i18n'
 
 // Vegavinna: a landslide has taken Road 624 and the digger, the lorry and the
@@ -55,5 +56,5 @@ export function saveRoadworks(saved:Saved,store:Store|undefined=localStore()) {
   if(!store)return
   const text=JSON.stringify({v:2,...saved})
   pending.set(store,text)
-  try {store.setItem(roadworksKey,text);pending.delete(store)} catch {/* kept in pending for this visit */}
+  try {write(store,roadworksKey,text);pending.delete(store)} catch {/* kept in pending for this visit */}
 }

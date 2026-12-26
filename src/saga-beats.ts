@@ -1,5 +1,6 @@
 import type { FieldContext } from './field'
 import type { NeonPlace } from './neon-save'
+import { write } from './party/album'
 import type { FamilyField } from './saga'
 import { installSagaSteps, type SagaEvent, type SagaStep } from './saga-chapters'
 import type { SceneLight } from './cutscene'
@@ -37,6 +38,8 @@ export interface SagaBeat {
     ctx.end(). Prologue leads straight to Myrkrið and earns no separate stamp. */
 export interface SagaDrive {
   title():string
+  /** What there is to do there, for the pause page. */
+  errand():string
   car:Car['id']
   light:SceneLight
   winter?:boolean
@@ -89,7 +92,8 @@ export class SagaBeats {
 export function readyCall(place:NeonPlace,say:BeatContext['say'],beats:readonly SagaBeat[]=sagaBeats) {
   let called=false
   new SagaBeats(beats).fire({mission:place,moment:'ready',step:0,say(...line) {called=true;say(...line)}})
-  if(!called)say('utkall-done')
+  // The round-up has just asked where Kolla is. Nobody says after that that all is done.
+  if(!called&&place!=='airstrip')say('utkall-done')
 }
 
 /** Drives that aren't on the ladder earn only completion. The board owns
@@ -109,7 +113,7 @@ export class SagaBook {
   finish(id:SagaEvent) {
     if(this.done.has(id))return
     this.done.add(id)
-    try {this.store().setItem(driveKey,JSON.stringify(this.completed))} catch { /* Memory only. */ }
+    try {write(this.store(),driveKey,JSON.stringify(this.completed))} catch { /* Memory only. */ }
   }
 }
 

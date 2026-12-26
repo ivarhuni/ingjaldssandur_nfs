@@ -6,6 +6,7 @@ import { RescueCraft } from './rescue-craft'
 import { crewNames, RescueCrew } from './rescue-crew'
 import { RescueTalk } from './rescue-lines'
 import { RescueSpray } from './rescue-spray'
+import { aimSearch, lampPower, lampsOff, lampStop } from './vehicle-light'
 import { returnLens } from './rescue-race'
 import { grasp } from './rescue-grasp'
 import { rotorWash } from './rescue-wash'
@@ -494,9 +495,11 @@ export class Rescuer {
     craft.update(dt)
     craft.root.updateMatrixWorld()
     craft.lampAt.getWorldPosition(v)
-    if(phase==='bye')w.copy(this.eye)
-    else w.copy(load.at)
-    this.spray.shine(v,w,phase==='bye'?0:craft.state.lamp)
+    // After dark it is the one lamp of the valley until she stands: the car's own would burn at the mark she comes back to.
+    if(phase!=='bye'&&lampPower[ctx.light]) {
+      if(craft.state.lamp>.02)aimSearch(v,load.at,craft.state.lamp,0,9*lampStop())
+      else lampsOff()
+    }
 
     // What is heard, and when.
     const near=this.place.distanceTo(this.eye), loud=smoothstep(t,.1,plunge)*(phase==='bye'?1-.9*beat.u:1)

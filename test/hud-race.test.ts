@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { isIcelandic, setLanguage } from '../src/i18n'
@@ -10,6 +10,8 @@ import { ladderFrom, runningOrder } from '../src/hud-ladder'
 import { circleRound } from '../src/hud-map'
 import { fieldOf, ordinal, slamFrames } from '../src/hud-place'
 import { roadSense, signAfter, type Sign } from '../src/hud-way'
+import { goKey, goSign } from '../src/kit-sign'
+import { miniDocument } from './mini-dom'
 
 type Player=Parameters<ReturnType<typeof roadSense>>[0]['player']
 const driver=(change:Partial<Player>={})=>({yaw:0,distance:100,speed:30,finished:null,...change}) as Player
@@ -83,6 +85,25 @@ test('the go sign waits for a car that has really stopped, and not on the grid',
   for(let time=1;time<1+signAfter.gas+.3;time+=1/60)sign=sense({player:still,time,countdown:0})
   assert.equal(sign,'gas')
   assert.equal(sense({player:driver({speed:4}),time:6,countdown:0}),undefined)
+})
+
+test('whoever stands on the grid for six seconds sees the small hand on his key, and it goes with his press',t=>{
+  const body=miniDocument(t),caps:string[]=[]
+  body.innerHTML=goSign
+  const key=body.querySelector('.glass-key')!, ask=goKey(body as unknown as HTMLElement,(_,name)=>{caps.push(name)})
+  const race={throttle:0,countdown:3,time:0,player:{speed:0,finished:null as number|null}}
+  const run=(seconds:number)=>{for(let i=0;i<Math.round(seconds*20);i++){if(race.countdown>0)race.countdown=Math.max(0,race.countdown-.05);else race.time+=.05;ask(race as never,()=>'W')}}
+  ask(race as never,()=>'W')
+  assert.ok(!key.hidden&&key.dataset.hand===undefined)
+  run(5.9)
+  assert.ok(!key.hidden&&key.dataset.hand===undefined,'not before')
+  run(.2)
+  assert.ok(!key.hidden&&key.dataset.hand==='','six seconds, the countdown among them')
+  race.throttle=1
+  ask(race as never,()=>'W')
+  assert.ok(key.hidden&&key.dataset.hand===undefined)
+  // Both of the race's glasses ask the same one.
+  for(const name of ['hud.ts','split-hud.ts'])assert.match(readFileSync(new URL('../src/'+name,import.meta.url),'utf8'),/goKey\((this\.)?root,\s?setButton\)/)
 })
 
 test('every item has a photograph, and the mark on the crates and arena stays drawn',()=>{

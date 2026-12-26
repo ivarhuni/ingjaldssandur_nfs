@@ -116,6 +116,8 @@ const trip=(hold:Hold,{resume=false,part,pair,until=600}:{resume?:boolean,part?:
   const kit=missionKit(ctx), say=kit.say.bind(kit), step=kit.guide.step.bind(kit.guide)
   kit.say=(id,now)=>{said.push(id);say(id,now)}
   kit.win=win=>{ends.push(win.summary)}
+  const written:{ends:number,place:string|null}[]=[]
+  kit.won=()=>{written.push({ends:ends.length,place:typeof window==='undefined'?null:window.localStorage?.getItem(saveKey)??null})}
   kit.guide.step=(id,how)=>{if(keys.at(-1)!==id)keys.push(id);signed.add(`${game?.scene}${game?.age===0||game&&game.age<=frame*1.5?' at once':''}`);step(id,how)}
   let game:Fishing|undefined
   game=new Fishing(ctx,resume)
@@ -139,9 +141,8 @@ const trip=(hold:Hold,{resume=false,part,pair,until=600}:{resume?:boolean,part?:
       })
       if(water.at(-1)?.id!==w.id)water.push(w)
     }
-    const {scene,age}=game, {hooked,hud,fight}=game as unknown as {hooked?:{at:T.Vector3,long:number},hud:{now:number},fight?:Fight}, out=(x:number,y:number,z:number)=>Math.abs(place.world(one.set(x,y,z)).project(view).x)
-    // None before the first cast.
-    if(pips.at(-1)!==Math.max(0,hud.now))pips.push(Math.max(0,hud.now))
+    const {scene,age}=game, {hooked,steps,fight}=game as unknown as {hooked?:{at:T.Vector3,long:number},steps:number,fight?:Fight}, out=(x:number,y:number,z:number)=>Math.abs(place.world(one.set(x,y,z)).project(view).x)
+    if(pips.at(-1)!==steps)pips.push(steps)
     if(fight?.events.includes('leap'))leaps.push(scene==='fight'?age:-1)
     if(hooked&&(scene==='take'&&age<=frame*1.5||scene==='tug'&&age>1.2)) {
       const wide=hooked.long/(2*Math.tan(view.fov*Math.PI/360)*view.aspect*place.world(one.copy(hooked.at)).distanceTo(last.eye))
@@ -170,7 +171,7 @@ const trip=(hold:Hold,{resume=false,part,pair,until=600}:{resume?:boolean,part?:
     }
   }
   game.update(frame,input)
-  return {game,seen,pips,leaps,t,said,ends,order,lasted,sudden,where,keys,close,water,signed,stood,stop:()=>game!.dispose()}
+  return {written,game,seen,pips,leaps,t,said,ends,order,lasted,sudden,where,keys,close,water,signed,stood,stop:()=>game!.dispose()}
 }
 const all:FishingScene[]=['ready','load','cast','wait','under','take','tug','fight','net','pail','travel','ready','load','cast','wait','under','take','tug','fight','net','pail','travel','ready','load','cast','wait','under','take','tug','fight','net','free','fire']
 const spoken=(id:string)=>!!storyVoiceClips[id]
@@ -272,6 +273,8 @@ test('every part can be reached and ends, and whoever comes back begins where he
   const last=trip(()=>1,{part:4})
   assert.equal(last.ends.length,1)
   assert.equal(kept.has(saveKey),false,'a trip that is over begins anew')
+  // Whoever leaves while the trout are in the pan has the trip: the win is written first, and then the place is cleared.
+  assert.deepEqual(last.written.map(w=>[w.ends,w.place!==null]),[[0,true]])
   last.stop()
 })
 

@@ -1,16 +1,14 @@
+import { write } from './party/album'
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { makeTune } from './cars'
 import { castMaterial } from './cast-kit'
 import { grip } from './cast-props'
 import { blocking, CastFigure, perform, seats, steering } from './cutscene-cast'
-import { makeView, blendViews } from './cutscene-camera'
 import { settle } from './cutscene-set'
 import { readSeen } from './cutscene-seen'
 import { bittenTurnip, sceneVehicle } from './cutscenes/airstrip-set'
 import { Glows } from './cutscenes/night-lights'
-import { marksA4 } from './cutscenes/marks-a4'
-import { chaseView, framing } from './story-chase'
 import { bridge } from './descent'
 import { duvetMaterial } from './duvet-cover'
 import type { FieldContext } from './field'
@@ -30,7 +28,7 @@ import { dark, ivory, Parts, pivot, steel, yellow } from './story-machinery-part
 import { storyPortrait } from './story-portraits'
 import type { StorySpeaker } from './story-book'
 import { storyVoiceClips } from './story-voices'
-import { clueNote, cluePicture, droneGlass, suspectsPage, type Clue } from './suspects-page'
+import { clueNote, cluePicture, suspectsPage, type Clue } from './suspects-page'
 import { terrainFor } from './terrain-height'
 
 type Leg='haywing'|'heli'
@@ -63,7 +61,7 @@ export class ClueBook {
     } catch { /* A broken or unavailable store still allows a whole play. */ }
   }
   private save() {
-    try {this.store().setItem(bookKey,JSON.stringify({found:[...this.found],done:[...this.finished]}))}catch{}
+    try {write(this.store(),bookKey,JSON.stringify({found:[...this.found],done:[...this.finished]}))}catch{}
   }
   has(n:Clue){return this.found.has(n)}
   done(leg:Leg){return this.finished.has(leg)}
@@ -75,17 +73,15 @@ export class ClueBook {
 }
 
 const lines:Record<string,string>={
-  'utkall-answer-gummi':'Loud and clear!',
   's06-mid-1':'There is something hanging on the fence! Drive through it.',
   's06-mid-2':'My bell! How did it get out onto the bridge?',
   's06-mid-3':'That is my turnip! And somebody has taken a bite out of it.',
   's06-mid-4':'A bulb from the lights on the hall! It runs on sunshine.',
   's06-mid-5':'A cup, an arrow and a little door in a hill. Who draws like this?',
-  's06-mid-6':'I can see one light in the fog on Háls. A ghost with one eye?',
   's06-mid-7':'Well! The only ghost on Háls was Kristján Guðmunds with the milk.',
   's06-mid-8':'Those are only my eider ducks. And now they are offended!',
   's06-mid-9':'Blue flashes at Álfadalur! What is your great-grandad up to?',
-  's06-mid-10':'Hold on now! Is the ghost practising laps on the runway?',
+  's06-mid-10':'Hold on now! Is Brekkuskotta practising laps on the runway?',
   's06-mid-11':'Sound the horn at the rock, Aron. It is good manners.',
   'visa-ghost-arelia':'Softly dusk goes round the field, notes are drifting lightly. Something silent parts the fog: does it need some knitting?',
   'visa-ghost-kristjan':'Lights go drifting in the mist, a little bell is ringing. Something glides across the sand: and all the soup bowls empty!',
@@ -104,10 +100,6 @@ function transmission(ctx:FieldContext,say:BeatContext['say'],id:string) {
   // On a drive the game's own seconds count: half a second after the voice it is gone.
   let left=Math.min(clip.duration+.5,4.5)
   return (dt:number)=>{if(left>0&&(left-=dt)<=0)line.remove()}
-}
-
-export function headlamp({ctx,say}:BeatContext) {
-  if(ctx&&running())transmission(ctx,say,'s06-mid-6')
 }
 
 function notebook(ctx:FieldContext,book:ClueBook,skip:()=>void) {
@@ -310,7 +302,7 @@ export function searchLeg({field,ctx,mission}:BeatContext) {
   const hud=([...ctx.hud.children] as HTMLElement[]).map(e=>({e,display:e.style.display}))
   const normal=ctx.root.children.map(o=>({o,visible:o.visible}))
   const root=new T.Group(),driving=new T.Group()
-  root.name='Draugurinn I · Sporin'
+  root.name='Brekkuskotta I · Sporin'
   root.add(driving);ctx.root.add(root)
   const drive=treasureDrive(ctx,driving)
   const bike=mission==='haywing'&&readLadder()[4]?witness(ctx,root):undefined
@@ -410,42 +402,6 @@ export function searchLeg({field,ctx,mission}:BeatContext) {
     audio?.frame(time,{x:0,y:0,z:0},1,0)
     panel.frame(time,cue,age,at,driving.visible&&speed<1.1)
   }
-}
-
-export function firstLight({field,ctx,say}:BeatContext) {
-  if(!field||!ctx||!running())return
-  const fog=(ctx.root.parent as T.Scene|null)?.fog
-  const initial=fog instanceof T.FogExp2?fog.density:0
-  const play=field.update.bind(field),dispose=field.dispose.bind(field)
-  let time=0,answered=false
-  // Start the live drone on the exact lens and sight line where the
-  // tablet left it. Ease onto Shepherd's own camera, even on an early Go.
-  const glass=droneGlass(ctx.hud)
-  const draw=ctx.draw,{x,z,yaw}=marksA4['brekka.air']
-  const from=chaseView({x,z,h:ctx.ground(x,z)+5,bearing:yaw,speed:6,motion:ctx.motion},
-    framing('sheep'),ctx.ground,makeView())
-  const view=makeView()
-  const match:FieldContext['draw']=(eye,aim,fov,dt,...rest)=>{
-    const u=sm(time,.12,1.5)
-    if(u>=1){ctx.draw=draw;draw(eye,aim,fov,dt,...rest);return}
-    blendViews(from,{eye,aim,fov},u,view)
-    draw(view.eye,view.aim,view.fov,dt,...rest)
-  }
-  ctx.draw=match
-  const clear=()=>{
-    glass?.dispose()
-    if(ctx.draw===match)ctx.draw=draw
-    if(fog instanceof T.FogExp2)fog.density=initial
-  }
-  field.update=(dt,input)=>{
-    time+=dt
-    glass?.frame(time)
-    if(!answered&&time>=2){answered=true;transmission(ctx,say,'utkall-answer-gummi')}
-    if(fog instanceof T.FogExp2)fog.density=T.MathUtils.lerp(.033,initial,sm(time,0,10))
-    if(time>=10){clear();field.update=play;field.dispose=dispose}
-    play(dt,input)
-  }
-  field.dispose=()=>{clear();dispose()}
 }
 
 // Álfasteinninn is a fictional roadside neighbour near the Álfadalur lane.

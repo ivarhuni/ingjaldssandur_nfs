@@ -27,6 +27,6 @@ export function bioPage(seen:readonly string[]) {
 }
 
 const strip='<svg aria-hidden="true" focusable="false" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h26v18H3ZM9 7v18M23 7v18M3 13h6M3 19h6M23 13h6M23 19h6M14 12l5 4-5 4Z"/></svg>'
-/** The way in from the chapter list. Nothing to see, no button. */
+/** The way in from the shelf. Nothing to see, no button. */
 export const bioEntry=(seen:readonly string[])=>seenReels(seen).length
-  ?`<button class="story-bio" data-act="films">${strip} ${bioTitle()}</button>`:''
+  ?`<button class="sh-door" data-act="films" aria-label="${bioTitle()}">${strip}</button>`:''

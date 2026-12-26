@@ -1,25 +1,4 @@
-/* The road crew: the machine at work in the corner, and the card when the road is open. */
-[data-screen="field"] #telemetry:has(.roadworks) + #ui {pointer-events:none}
-[data-screen="field"] #telemetry:has(.roadworks) + #ui .pause-icon {pointer-events:auto}
-.roadworks {
-  --board:#08192dd9;--amber:#ffd15c;--gutter:3vw;
-  position:absolute;inset:0;pointer-events:none;color:white;font:600 clamp(11px,min(1vw,1.8vh),26px)/1.2 var(--body);
-}
-.roadworks svg {display:block}
-.roadworks[hidden] {display:none}
-
-.rw-board {
-  position:absolute;top:3.5vh;left:var(--gutter);display:flex;align-items:center;gap:.9em;
-  background:var(--board);padding:.45em 1em;border-radius:.7em;
-}
-.rw-board i {display:block;width:5em}
-.rw-board i[hidden] {display:none}
-.rw-board p {display:flex;gap:.45em;margin:0}
-.rw-board b {width:.8em;height:.8em;border-radius:50%;border:.14em solid #ffffffb0}
-.rw-board b.now {border-color:var(--amber)}
-.rw-board b.done {background:var(--amber);border-color:var(--amber)}
-
-/* The card. */
+/* The card when the road is open. The strip and the key are of glass.css. */
 .roadworks-result {
   background:linear-gradient(#ffd15c,#ffb21c);color:#08192d;
   padding:min(3.6vh,2rem) min(3vw,2.4rem);border-radius:1.2rem;
@@ -36,5 +15,3 @@
 }
 .rw-card-stickers li:nth-child(odd) {rotate:-4deg}
 .rw-card-stickers li svg {width:90%;height:90%}
-
-@media(max-width:660px){.rw-board {font-size:9px}}

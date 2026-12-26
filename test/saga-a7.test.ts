@@ -15,7 +15,10 @@ import type { FieldContext } from '../src/field'
 import { drivingSurface } from '../src/field-session'
 import { PipeSong, pipeDistance, pipeSong } from '../src/ghost-pipes'
 import { Inputs } from '../src/input'
-import { cupRounds, cupRace, RaceClock, neonCup } from '../src/neon-cup'
+import { cupRounds, cupRace, farewell, RaceClock, neonCup } from '../src/neon-cup'
+import { keptNow } from './kept-now'
+import { lampsNow } from './lamps-now'
+import type { SkyLight } from '../src/sky'
 import { AuroraRun, calls, auroraDrive, auroraField, Companion, Greeting } from '../src/aurora-run'
 import { road624 } from '../src/road-624'
 import { beatsA7, rallyFinale } from '../src/saga-beats-a7'
@@ -35,7 +38,7 @@ const ids=['s10-open','s10-pipur','s10-end']
 test('the finale fits its reel clocks, captions, acts, established voices and approved readings',()=>{
   assert.deepEqual(ids.map(id=>films[id].scene.total),[43.5,10,40])
   const clips=voiceParts['saga-a7']
-  assert.equal(Object.keys(clips).length,16)
+  assert.equal(Object.keys(clips).length,18)
   for(const [cue,clip] of Object.entries(clips)){
     assert.ok(['arelia','brodir','kristjan','sigurvins'].includes(clip.speaker),cue)
     assert.ok(existsSync('src/story-voices/'+clip.file))
@@ -225,6 +228,21 @@ test('all three fields use twelve drivers, the full item game and allow throttle
   }
 })
 
+test('in the story a round of the final has two laps, and Sigurvins says who has the cup before Logi gives his hand',()=>{
+  for(const [onTrail,laps] of [[true,2],[false,3]] as const)for(let row=0;row<3;row++) {
+    const race=cupRace({...context(),onTrail},row)
+    assert.equal(race.track.laps,laps)
+    assert.equal(race.track.id,cupRounds[row].id)
+  }
+  assert.ok(cupRounds.every(track=>track.laps===3))
+  for(const won of [true,false]) {
+    const {lines,total,reach}=farewell(won)
+    assert.deepEqual(lines.map(l=>l.cue).slice(0,2),[won?'s10-mid-6':'s10-mid-7','s10-mid-3'])
+    lines.slice(1).forEach((line,i)=>assert.ok(line.t>=lines[i].t+(storyVoiceClips[lines[i].cue]?.duration??2.6),line.cue))
+    assert.ok(total>reach+7)
+  }
+})
+
 test('a split keyboard and a gamepad helper can each fire a pocket between physics ticks',()=>{
   for(const padSeat of [false,true]){
     const pad={id:'Xbox Controller',index:0,connected:true,mapping:'standard',axes:[0,0,0,0],
@@ -266,11 +284,13 @@ test('the tenth page keeps its own ending, and says a word about the car only wh
 test('both full fields stay live and holding brake can leave them only once',()=>{
   for(const drive of [neonCup,auroraDrive]){
     let ended=0,pictures=0
+    const reds=new Set<number>()
     const ctx=context(),track=drive.track!
     Object.assign(ctx,{track,ground:drivingSurface(track),light:drive.light})
     ctx.end=()=>{ended++}
     ctx.draw=(eye,aim,_fov,_dt,model)=>{
       assert.ok(eye.distanceTo(aim)>.1&&model)
+      reds.add(lampsNow(model,drive.light as SkyLight))
       pictures++
     }
     const field=drive.build(ctx)
@@ -278,6 +298,9 @@ test('both full fields stay live and holding brake can leave them only once',()=
     field.advance()
     assert.equal(ended,1)
     assert.ok(pictures>=40&&pictures<52,pictures+' frames before leaving')
+    assert.ok(reds.size>1,'the brake reached the ground')
+    if(drive===neonCup)assert.ok(keptNow(ctx.root)>50)
     field.dispose()
+    assert.equal(keptNow(ctx.root),0,'the rivals go with their scene')
   }
 })

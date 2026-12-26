@@ -155,7 +155,7 @@ class Banner {
       pen.closePath()
       pen.fill()
     }
-    const text=tr('WELCOME, GHOST!','VELKOMINN, DRAUGUR!')
+    const text=tr('WELCOME, BREKKUSKOTTA!','VELKOMIN, BREKKUSKOTTA!')
     pen.textAlign='center'
     pen.textBaseline='middle'
     let size=190

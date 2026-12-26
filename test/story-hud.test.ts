@@ -6,20 +6,24 @@ import { cars, makeTune } from '../src/cars'
 import { road624 } from '../src/road-624'
 import { RoamDrive } from '../src/roam-drive'
 import {
-  chapterCover, pageSnapshot, storyDirection, storyDistance, storyHudMarkup, storyHudWords, storyPicker, storyPrompt,
-  storyResult, storySpeed, StoryHud,
+  chapterCover, pageSnapshot, pausedPage, pressShut, storyHudMarkup, storyHudWords, storyPrompt, storyResult, StoryHud,
 } from '../src/story-hud'
 import { StoryPlay, readStoryJournal } from '../src/story-play'
 import { storyPortrait } from '../src/story-portraits'
 import { terrainFor } from '../src/terrain-height'
 import type { Drive } from '../src/types'
 import { digitsIn, visibleText } from './visible-text'
+import { shelfCards } from '../src/shelf/cards'
+import { shelfPage } from '../src/shelf/page'
+import { sagaPath } from '../src/saga-chapters'
 import type { FieldContext } from '../src/field'
 import { miniDocument, shownText } from './mini-dom'
 import { readFileSync } from 'node:fs'
+import { plateSeconds, stripTitle } from '../src/glass'
 import { storyCall } from '../src/handset'
 import { hornAnswer } from '../src/story-horn'
-import { plateSeconds, storyVoiceId } from '../src/story-voice'
+import { storyVoiceId } from '../src/story-voice'
+import { storyVoiceClips } from '../src/story-voices'
 
 test('all thirteen story portraits have distinct artwork, including the four story-only faces',()=>{
   const people=Object.keys(storyCast) as StoryPerson[]
@@ -36,26 +40,23 @@ function actions(html:string) {
   return Array.from(html.matchAll(/data-act="([^"]+)"/g),m=>m[1])
 }
 
-test('every picture takes one press to play, with completed, current and fresh chapters available',()=>{
-  const completed=storyBook.slice(0,3).map(c=>c.id)
-  const selected=3, active={id:storyBook[selected].id,step:1,target:0}
-  for(const lang of ['is','en'] as const) {
-    setLanguage(lang)
-    const html=storyPicker(selected,completed,{[active.id]:active})
-    assert.deepEqual(actions(html),['christmas',...storyBook.map((_,i)=>'story-'+i),'garage'])
-    assert.doesNotMatch(html,/disabled|undefined|NaN/)
-    assert.ok(html.includes('3 / '+storyBook.length))
-    assert.ok(html.includes(lang==='is'?'Hlaða á Brekku':'Barn at Brekka'))
-    assert.ok(html.includes(lang==='is'?'Halda áfram':'Continue'))
-    assert.ok(html.includes(storyBook[selected].steps[1].label))
-    for(const [i,chapter] of storyBook.entries()) {
-      assert.ok(html.includes(chapter.title))
-      if(i<3)assert.ok(html.includes(chapter.reward))
-    }
-    assert.equal(html.match(/story-choice selected/g)?.length,1)
-    assert.ok(html.includes('data-act="story-3" class="story-choice selected"'))
-    assert.doesNotMatch(storyPicker(0,[],null),/Halda áfram|Continue/)
-  }
+test('a press on the shut page is answered with one soft sound and a short shake, and nothing else',()=>{
+  const heard:unknown[][]=[],shaken:{frames:Keyframe[],duration:number}[]=[]
+  const inner={animate:(frames:Keyframe[],{duration}:{duration:number})=>{shaken.push({frames,duration})}}
+  const on=(shut:boolean)=>({closest:(what:string)=>shut&&what==='.sh-shut'?{firstElementChild:inner}:null}) as unknown as Element
+  const press=(shut:boolean,lively?:boolean)=>pressShut(on(shut),(...cue)=>heard.push(cue),lively)
+  assert.equal(press(false),false)
+  assert.deepEqual([heard,shaken],[[],[]],'the other rows are not touched')
+  assert.equal(press(true),true)
+  assert.deepEqual(heard,[['toggle',0]])
+  assert.equal(shaken.length,1)
+  const [{frames,duration}]=shaken,em=frames.map(f=>Number(/translateX\((.+)em\)/.exec(String(f.transform))![1]))
+  assert.ok(duration<500&&Math.max(...em.map(Math.abs))<.3,'short and soft')
+  assert.deepEqual([em[0],em.at(-1)],[0,0],'and it stands where it stood')
+  assert.equal(press(true,false),true)
+  assert.deepEqual([heard.length,shaken.length],[2,1],'without motion the sound alone')
+  const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8')
+  assert.match(main,/screen==='shelf' && pressShut\(target/,'the menu asks for it')
 })
 
 test('the souvenir names and actions follow the chosen language and last chapter',()=>{
@@ -99,19 +100,6 @@ test('driver keeps the pedal through rolling pickups and waits only at automatic
   }
 })
 
-test('the arrow and spoken turn use the same relative bearing in either language',()=>{
-  setLanguage('is')
-  assert.deepEqual(storyDirection(0),{degrees:0,direction:'Beint áfram'})
-  assert.deepEqual(storyDirection(Math.PI/2),{degrees:90,direction:'Til hægri'})
-  assert.deepEqual(storyDirection(-Math.PI/2),{degrees:-90,direction:'Til vinstri'})
-  assert.equal(storyDirection(Math.PI).direction,'Snúðu við')
-  setLanguage('en')
-  assert.equal(storyDirection(-Math.PI).direction,'Turn around')
-  assert.equal(storyDirection(.002).direction,'Ahead')
-  assert.equal(storyDirection(.6).direction,'Right')
-  assert.equal(storyDirection(-.6).direction,'Left')
-})
-
 test('each chapter advertises the checkpoint it will resume, even on a replay',()=>{
   const [one,two]=storyBook
   const saved=JSON.stringify({completed:[one.id],
@@ -121,15 +109,18 @@ test('each chapter advertises the checkpoint it will resume, even on a replay',(
   assert.equal(journal.active?.id,two.id)
   for(const lang of ['en','is'] as const) {
     setLanguage(lang)
-    const html=storyPicker(1,journal.completed,journal.checkpoints)
+    const cards=shelfCards({completed:journal.completed,checkpoints:journal.checkpoints,stamps:[],lit:[],book:{done:()=>false,part:()=>0},path:sagaPath([],[],[]),missions:[]})
+    const html=shelfPage({cards,current:'story-1'})
     const resume=lang==='is'?'Halda áfram':'Continue'
     for(const chapter of [one,two]){
       const label=chapter.steps[1].label
-      assert.ok(html.includes(chapter.title+' · '+resume+' · '+label))
-      assert.ok(html.includes('<span>'+label+'</span>'))
+      // The first one is finished as well, and says so.
+      const done=chapter===one?(lang==='is'?'Lokið':'Complete')+' · ':''
+      assert.ok(html.includes(chapter.title+' · '+done+resume+' · '+label))
+      const note=html.slice(html.indexOf('data-preview="story-'+storyBook.indexOf(chapter)+'"'))
+      assert.ok(note.slice(0,note.indexOf('</div>')).includes('<h2>'+chapter.title+'</h2><span class="sa-detail">'+label+'</span>'))
+      assert.ok(note.slice(0,note.indexOf('>')).includes('data-go="'+resume+'"'))
     }
-    assert.equal(html.match(/story-choice selected/g)?.length,1)
-    assert.ok(html.includes('data-act="story-1" class="story-choice selected"'))
   }
 })
 
@@ -138,39 +129,15 @@ test('each chapter advertises the checkpoint it will resume, even on a replay',(
 const shown=digitsIn
 const hint=(action:string)=>({item:'V',throttle:'W',reset:'R'})[action]
 
-test('the drive HUD keeps every number in assistive text',()=>{
+test('the drawn page keeps its number in assistive text',()=>{
   const html=storyHudMarkup()
   assert.deepEqual(digitsIn(visibleText(html)),[])
-  for(const node of ['<b data-distance class="hud-assistive">','<small class="story-speed hud-assistive"><strong></strong> km/h</small>',
-    '<b data-tally class="hud-assistive"'])
-    assert.ok(html.includes(node),node)
-  for(const metres of [0,.4,3,14.9,15,39,40,89,90,179,180,2400]) {
-    const {pips,label}=storyDistance(metres)
-    assert.ok(pips>=0 && pips<=5)
-    assert.match(label,/^\d+ m$/)
-    assert.ok(pips>=storyDistance(Math.max(0,metres-1)).pips,'pips never grow as the stop nears')
-  }
-  assert.equal(storyDistance(0).pips,0)
-  assert.equal(storyDistance(2400).pips,5)
-  assert.equal(storySpeed(0),'0')
-  assert.equal(storySpeed(-3),'R 11')
-  assert.equal(storySpeed(12),'43')
+  assert.ok(html.includes('<b data-tally class="hud-assistive"'))
 })
 
-test('the chapter book shows ten stickers and no digit',()=>{
+test('the end of a chapter and its cover show no digit',()=>{
   for(const lang of ['is','en'] as const) {
     setLanguage(lang)
-    for(const done of [0,3,10]) {
-      const completed=storyBook.slice(0,done).map(c=>c.id)
-      const html=storyPicker(Math.min(done,9),completed,{[storyBook[4].id]:{step:1}})
-      const texts=visibleText(html)
-      assert.ok(texts.includes(storyBook[0].title))
-      assert.deepEqual(digitsIn(texts),[],lang+' '+done)
-      const stickers=html.match(/<span class="story-stickers"[^>]*>([\s\S]*?)<\/span>\n/)![1]
-      assert.equal(stickers.match(/<i/g)?.length,10)
-      assert.equal(stickers.match(/class="got"/g)?.length??0,done)
-      assert.ok(html.includes(done+' / '+storyBook.length),'the count stays for screen readers')
-    }
     for(const [i,chapter] of storyBook.entries()) {
       assert.deepEqual(digitsIn(visibleText(storyResult(i))),[])
       assert.ok(storyResult(i).includes(lang==='is'?(i+1)+'. kafla lokið':'Chapter '+(i+1)+' complete'))
@@ -235,7 +202,9 @@ test('the rendered drive HUD shows no digit in any chapter, page or ending, alon
       if(tick++%4 && now===state)return
       state=now
       for(const text of shownText(body))seen.add(text)
-      near.add(body.querySelector('[data-near]')!.innerHTML)
+      const strip=body.querySelector('.glass-strip')!
+      near.add(strip.querySelector('.glass-pips')!.getAttribute('aria-label')!)
+      assert.equal(strip.querySelectorAll('p').length,0)
       if(story.game) {
         pages++
         // One player keeps the key he drove here with. A helper has a key of their own.
@@ -252,8 +221,8 @@ test('the rendered drive HUD shows no digit in any chapter, page or ending, alon
     assert.equal(story.phase,'outro',chapter.id)
     for(let i=0;story.phase==='outro' && i<40;i++){look();story.advance()}
     const label=lang+' '+chapter.id+(coop?' pair':'')
-    assert.ok(seen.has(chapter.title),label)
-    assert.ok(near.size>=2,label+': the distance pips change')
+    assert.ok(seen.has(stripTitle(chapter.title)||chapter.title),label)
+    assert.ok(near.size>=2,label+': the pips of the strip fill')
     allPages+=pages
     assert.deepEqual(shown([...seen]),[],label)
     hud.dispose()
@@ -268,35 +237,41 @@ test('on the move a line is the radio strip alone, with no key, button or horn b
   const hud=new StoryHud(ctx)
   const story=new StoryPlay(storyBook[0],false,()=>{},{getItem:()=>null,setItem:()=>{}})
   hud.update(story,0)
-  assert.equal(body.querySelector('.story-hud')!.dataset.phase,'intro','a parked line keeps the wide panel')
+  assert.equal(body.querySelector('.story-hud')!.dataset.phase,'intro')
   story.phase='drive'
   story.step=1
   for(const coop of [false,true]) {
     hud.update(story,0,coop)
     assert.equal(body.querySelector('.story-hud')!.dataset.phase,'drive')
-    const words=shownText(body)
+    // The drawn page over the road keeps its own caption, and is not seen until the page is there.
+    const words=shownText(body.querySelector('.glass-plate')!)
     assert.ok(words.includes(story.line.text))
     for(const word of words)assert.doesNotMatch(word,/^R$|Flauta|Enter|Áfram|Komið|Haltu inni/)
   }
   hud.dispose()
 })
 
-test('the speaker leaves the road half a second after the line, and stands through a conversation',t=>{
+test('the speaker leaves half a second after the line, on the road and in a conversation',t=>{
   setLanguage('is')
   const body=miniDocument(t)
   const hud=new StoryHud({hud:body,hint,motion:false} as unknown as FieldContext)
   const story=new StoryPlay(storyBook.find(c=>c.id==='rally')!,false,()=>{},{getItem:()=>null,setItem:()=>{}})
-  const plate=()=>!body.querySelector('.story-voice')!.hidden
+  const plate=()=>!body.querySelector('.glass-plate')!.hidden
   hud.update(story,0)
-  story.clock=60
-  hud.update(story,0)
+  const said=storyVoiceClips[storyVoiceId(story)!].duration
   assert(plate(),'the opening conversation')
+  story.clock=said+.45
+  hud.update(story,0)
+  assert(plate())
+  story.clock=said+.55
+  hud.update(story,0)
+  assert(!plate(),'over, though nobody has gone on yet')
   story.phase='drive'
   story.step=1
   story.clock=70
   hud.update(story,0)
   assert(plate())
-  const last=plateSeconds(storyVoiceId(story))
+  const last=plateSeconds('',storyVoiceId(story))
   assert(last>1 && last<12)
   story.clock=70+last-.1
   hud.update(story,0)
@@ -367,10 +342,32 @@ test('the radio strip caption reads at 4.5 to 1 over any picture',()=>{
     const [hi,lo]=[luminance(a),luminance(b)].sort((x,y)=>y-x)
     return (hi+.05)/(lo+.05)
   }
-  const ink=colour(css,'ink'),ice=rgba(colour(root,'ice'))
+  const ink=colour(readFileSync(new URL('../src/glass.css',import.meta.url),'utf8'),'glass-ink'),ice=rgba(colour(root,'ice'))
   for(const picture of [[1,1,1],[0,0,0],[1,1,0],[.4,.8,.9]]) {
     const strip=over(ink,picture)
     assert.ok(contrast([1,1,1],strip)>=4.5,'caption')
     assert.ok(contrast(ice,strip)>=4.5,'speaker name')
   }
+})
+
+test('a paused page has its name once: on its picture, or in the menu where there is no room for the picture',t=>{
+  setLanguage('is')
+  for(const drawn of [true,false]) {
+    const body=miniDocument(t), put:{className:string,textContent:string}[]=[], shown:{className:string,innerHTML:string}[]=[]
+    const ui={querySelector:(at:string)=>{assert.equal(at,'.overlay h2');return {after:(node:never)=>{put.push(node)}}},append:(node:{querySelector:unknown}&never)=>{shown.push(node)}}
+    const title='Slá túnið', canvas=document.createElement('canvas')
+    const hud={querySelector:()=>drawn?canvas:null}
+    Object.assign(Object.getPrototypeOf(canvas),{getContext:()=>null})
+    pausedPage(ui as unknown as HTMLElement,hud as unknown as HTMLElement,{id:'mow',play:{title,score:0,total:4}} as never)
+    assert.equal(body.children.length,0)
+    assert.deepEqual(put.map(node=>[node.textContent,node.className]),[[title,drawn?'field-errand story-snapshot-name':'field-errand']])
+    assert.equal(shown.length,Number(drawn))
+    if(drawn)assert.ok(shown[0].innerHTML.includes(title))
+  }
+  // One of the two at every size: the rule that takes the picture away is the one that brings the name.
+  const css=readFileSync(new URL('../src/story.css',import.meta.url),'utf8'), narrow=[...css.matchAll(/@media ([^{]+)\{\n((?:  .*\n)+)\}/g)]
+  const at=(rule:string)=>narrow.filter(m=>m[2].includes(rule)).map(m=>m[1])
+  assert.equal(at('.story-snapshot {display:none}').length,1)
+  assert.deepEqual(at('.story-snapshot-name {display:block}'),at('.story-snapshot {display:none}'))
+  assert.match(css,/^\.story-snapshot-name \{display:none\}$/m)
 })

@@ -37,8 +37,8 @@
   },
   "kassabill-start": {
     "speaker": "gauja",
-    "text": "Tilbúin … viðbúin … ýta!",
-    "duration": 1.547,
+    "text": "Viðbúin … tilbúin … ýta!",
+    "duration": 1.4,
     "file": "kassabill-start.mp3"
   },
   "kassabill-wind": {

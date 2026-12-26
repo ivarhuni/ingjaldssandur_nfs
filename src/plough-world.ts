@@ -6,9 +6,9 @@ import { Company, type Act } from './cutscene-cast'
 import { FarmKit, type Frame } from './farm-kit'
 import { Machined, settle, workWheel } from './machine-parts'
 import { parcels } from './farm-parcels'
-import { tapeInk, tapeYellow } from './arena-signal'
 import { profile } from './pass-drifts'
 import { blade } from './plough-blade'
+import { ploughSnow } from './plough-snow'
 import { ploughTracks } from './plough-tracks'
 import { PloughSpray } from './plough-spray'
 import { ploughOutro, routeAt, routeInto, type Drift, type PloughPlay, type PloughRoute } from './plough-play'
@@ -17,39 +17,14 @@ import { road624 } from './road-624'
 // The world of Ljósin á Sæbóli: drifts across the last stretch of road
 // 624, a lamp every 45 m that wakes as the blade passes, faceless snow
 // skittles the children built, and Bettý at Sæból with her church lights.
-// A drift is snow and nothing else: no tape bars a road that is open. Only the
-// skittles wear a band of the game's yellow and black, and nothing else near
-// the road comes close to that yellow.
+// A drift is snow and nothing else, and so is a skittle: no tape bars a road
+// that is open, and nothing near it comes close to the game's yellow.
 type Site=ChristmasSite & {ground(x:number,z:number):number}
 const turn=Math.PI*2
-export const tapeColours={yellow:parseInt(tapeYellow.slice(1),16),ink:parseInt(tapeInk.slice(1),16)}
 const snowWhite=0xf3f7ff
 export { bladeSteel } from './plough-blade'
 // Fresh drift snow, brighter than anything else on the road at night.
 const driftSnow=[0xdfe8f6,0xf4f8ff,0xffffff,0xedf2fb,0xe2eaf6] as const
-
-// Stripes of tape as two meshes, yellow with its lit floor and ink, built
-// from quads that `quad` pushes in local coordinates.
-function tapeMeshes(build:(quad:(yellow:boolean,a:T.Vector3,b:T.Vector3,c:T.Vector3,d:T.Vector3)=>void)=>void) {
-  const parts={yellow:[] as number[],ink:[] as number[]}
-  build((yellow,a,b,c,d)=>{parts[yellow?'yellow':'ink'].push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z,a.x,a.y,a.z,c.x,c.y,c.z,d.x,d.y,d.z)})
-  const group=new T.Group()
-  group.name='Ljósin · tape'
-  for(const [key,xyz] of Object.entries(parts)) {
-    const geometry=new T.BufferGeometry()
-    geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
-    fastNormals(geometry)
-    const yellow=key==='yellow'
-    // The reserved yellow keeps a lit floor so night cannot turn it orange.
-    const colour=new T.Color(yellow?tapeColours.yellow:tapeColours.ink)
-    const material=new T.MeshLambertMaterial({color:colour,side:T.DoubleSide,
-      emissive:yellow?colour.clone().multiplyScalar(.35):0x000000})
-    const mesh=new T.Mesh(geometry,material)
-    mesh.name='Ljósin · tape '+key
-    group.add(mesh)
-  }
-  return group
-}
 
 const hash=(n:number)=>{const s=Math.sin(n*127.1)*43758.5453;return s-Math.floor(s)}
 
@@ -61,11 +36,22 @@ const hash=(n:number)=>{const s=Math.sin(n*127.1)*43758.5453;return s-Math.floor
 const roadFrame=road624.at(0)
 const roadHalf=road624.width/2+.2
 export function roadTop(route:PloughRoute,s:number,across=0) {
-  if(s<0 || s>route.road || Math.abs(across)>roadHalf)return -Infinity
-  return road624.at(route.from+s,roadFrame).position.y
+  const past=s-route.road
+  if(s<0 || past>roadEbb || Math.abs(across)>roadHalf)return -Infinity
+  // The road ends a hand above the field: the snow makes a ramp of it.
+  return road624.at(route.from+Math.min(s,route.road),roadFrame).position.y-Math.max(0,past-1)/8
 }
-const groundAt=(site:Site,route:PloughRoute,s:number,across:number,x:number,z:number)=>
-  Math.max(site.ground(x,z),roadTop(route,s,across))
+const roadEbb=7
+/** The last metre of the fresh snow: it runs out over the end of the road onto the field. */
+export const snowEnd=(route:PloughRoute)=>Math.floor(route.road)+6
+const ebbing=(route:PloughRoute,s:number)=>1-T.MathUtils.smoothstep(s,snowEnd(route)-3.5,snowEnd(route))
+// The gravel's shoulders fall away in two slopes, as in road-contact.ts, and
+// the snow lies on them: where the road stands high over the field it would
+// otherwise drop off at the road's edge and leave a dark ditch.
+const groundAt=(site:Site,route:PloughRoute,s:number,across:number,x:number,z:number)=>{
+  const shoulder=Math.max(0,Math.abs(across)-road624.width/2)
+  return Math.max(site.ground(x,z),shoulder>2?-Infinity:roadTop(route,s)-shoulder/15-Math.max(0,shoulder-.9)*2/15)
+}
 
 // One slice of a drift in its own frame, so a bite can sink it in place.
 // The along-road rise follows the pass-drifts bank profile, the ends taper
@@ -136,26 +122,15 @@ function sliceGeometry(site:Site,play:PloughPlay,drift:Drift,k:number,centre:T.V
 }
 
 // Children's snow skittles: one turned pin of packed snow with a long
-// neck, no face, no buttons, no arms, no carrot, and a band of tape round
-// its belly because the blade knocks it flat.
+// neck, no face, no buttons, no arms, no carrot. A cold floor of light keeps
+// it white against the night, whichever side of it the moon is on.
 const skittleScale=1.45
 const skittleOutline=[[0,0],[.2,0],[.27,.1],[.3,.25],[.27,.4],[.18,.54],[.11,.64],[.1,.72],[.13,.81],[.14,.88],[.11,.95],[.05,.99],[0,1]]
 export function snowSkittle() {
   const outline=skittleOutline.map(([r,y])=>new T.Vector2(r*skittleScale,y*skittleScale))
   const shape=new T.LatheGeometry(outline,16)
-  const mesh=new T.Mesh(shape,new T.MeshLambertMaterial({color:snowWhite}))
+  const mesh=new T.Mesh(shape,ploughSnow({color:snowWhite,emissive:0x7585a2}))
   mesh.name='Ljósin · snow skittle'
-  // The belly band hugs the widest part of the pin, just proud of it.
-  const y0=.2*skittleScale,y1=.33*skittleScale,r=.305*skittleScale,parts=32
-  const band=tapeMeshes(quad=>{
-    for(let i=0;i<parts;i++) {
-      const a=i/parts*turn,b=(i+1)/parts*turn
-      const p=(t:number,y:number)=>new T.Vector3(Math.sin(t)*r,y,Math.cos(t)*r)
-      quad(i%4!==3,p(a,y0),p(b,y0),p(b,y1),p(a,y1))
-    }
-  })
-  band.name='Ljósin · skittle tape band'
-  mesh.add(band)
   return mesh
 }
 
@@ -201,7 +176,7 @@ function lampPools(site:Site,play:PloughPlay,power:T.Uniform<number>,blade:T.Uni
       for(const u of across) {
         const x=p.x+Math.cos(p.yaw)*u,z=p.z+Math.sin(p.yaw)*u
         const lane=groundAt(site,route,s,u,x,z)+liftAt(laneProfile,u)
-        xyz.push(x,Math.max(lane,s<=route.road?snowTop(site,route,s,u,x,z):lane)+.09,z)
+        xyz.push(x,Math.max(lane,s<=snowEnd(route)?snowTop(site,route,s,u,x,z):lane)+.09,z)
         glass.push(bx,by,bz)
         road.push(s,Math.abs(u))
         level.push(order(lamp.index))
@@ -225,16 +200,20 @@ function lampPools(site:Site,play:PloughPlay,power:T.Uniform<number>,blade:T.Uni
       attribute vec3 glass;
       attribute vec2 road;
       attribute float order;
-      uniform float power;
+      uniform float power,blade;
       varying vec3 up,way;
       varying vec2 place;
       varying float level;
       void main(){
+        // It rides over the low roll of snow that runs back from the blade's ends.
+        float off=road.y,behind=road.x-blade+max(0.,off-1.3)*.9;
+        float roll=.24*clamp((off-1.1)/.6,0.,1.)*clamp((4.3-off)/.9,0.,1.);
+        vec3 lies=position+vec3(0.,roll*smoothstep(-2.2,-1.15,behind)*(1.-smoothstep(.85,1.9,behind)),0.);
         up=normal;
-        way=glass-position;
+        way=glass-lies;
         place=road;
         level=smoothstep(order,order+.18,power);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(lies,1.);
       }`,
     fragmentShader:`
       uniform float blade;
@@ -247,7 +226,7 @@ function lampPools(site:Site,play:PloughPlay,power:T.Uniform<number>,blade:T.Uni
         // Strongest right below the glass, and always weaker than the glass itself.
         float light=.76*pow(faces*way.y*way.y/(far*far),.75)*(1.-smoothstep(${(poolReach*.45).toFixed(1)},${poolReach.toFixed(1)},length(way.xz)));
         // The dark road behind the blade gives back a third of what snow does.
-        light*=1.-.66*(1.-smoothstep(2.2,2.8,place.y))*step(place.x,blade);
+        light*=1.-.66*(1.-smoothstep(2.2,2.8,place.y))*(1.-smoothstep(blade-1.6,blade,place.x));
         light*=level;
         gl_FragColor=vec4(.84,.37,.085,1.);
         #include <colorspace_fragment>
@@ -309,7 +288,7 @@ class Snow {
       stone.setXYZ(i,x*rind*1.15,y*rind*.66,z*rind)
     }
     fastNormals(chunk)
-    this.chunks=new T.InstancedMesh(chunk,new T.MeshLambertMaterial({color:0xffffff,emissive:0x1a2230}),chunkCount)
+    this.chunks=new T.InstancedMesh(chunk,ploughSnow({color:0xffffff,emissive:0x1a2230}),chunkCount)
     this.chunks.name='Ljósin · snow chunks'
     this.chunks.frustumCulled=false
     const tint=new T.Color()
@@ -505,17 +484,20 @@ function betty(site:Site,wheel:boolean) {
     }}
 }
 
-// A windrow: a low bank of thrown snow, long along the road, rounded across
-// and tapered at both ends. Raised from flat as its drift goes.
+// A windrow: a low bank of thrown snow, long along the road, in heaps as the
+// blade let it fall, with a soft foot and tapered ends. Raised from flat as
+// its drift goes.
 function windrow(length:number) {
-  const along=12,across=8,xyz:number[]=[],rgb:number[]=[],index:number[]=[]
+  const along=28,across=10,xyz:number[]=[],rgb:number[]=[],index:number[]=[]
   const color=new T.Color()
+  // Smooth heaps from 0 to 1, about `u` to a heap.
+  const heap=(u:number,k:number)=>{const n=Math.floor(u),f=u-n,a=hash(n*13+k);return a+(hash(n*13+13+k)-a)*f*f*(3-2*f)}
   for(let i=0;i<=along;i++)for(let j=0;j<=across;j++) {
-    const a=i/along*2-1,b=j/across*2-1
-    const end=Math.max(0,1-Math.abs(a)**3)**.6
-    const h=.62*Math.max(0,1-b*b)**.8*end*(1+.08*(hash(i*13+j)-.5))
-    xyz.push(b*.95*(.6+.4*end),h,a*length/2)
-    color.setHex(h>.45?0xffffff:h>.2?0xf1f5fc:0xdde6f3)
+    const a=i/along*2-1,b=j/across*2-1,z=a*length/2,u=z+20
+    const end=Math.max(0,1-a*a)**.8
+    const h=.72*(.5+.5*Math.cos(Math.PI*b))*end*(.65+.6*heap(u*.9,3))*(.85+.3*heap(u*2.1,j*7+1))
+    xyz.push(b*1.35*(.45+.55*end)+.5*(heap(u*.7,9)-.5),h,z)
+    color.setHex(h>.4?0xffffff:h>.16?0xf1f5fc:0xdde6f3)
     rgb.push(color.r,color.g,color.b)
   }
   for(let i=0;i<along;i++)for(let j=0;j<across;j++) {
@@ -549,8 +531,8 @@ const laneProfile:Profile=[
 // the draw range drops the rows behind the blade.
 // A shade cooler than the drifts, which stay the brightest thing on the road.
 const snowProfile:Profile=[
-  [-4.3,0,0xd3ddec],[-3.8,.08,0xdfe7f3],[-3.1,.13,0xe7eef8],[-1.6,.15,0xeef3fb],
-  [0,.16,0xeaf0f9],[1.6,.15,0xeef3fb],[3.1,.13,0xe7eef8],[3.8,.08,0xdfe7f3],[4.3,0,0xd3ddec],
+  [-4.3,0,0xe6ebf1],[-3.8,.08,0xe7edf5],[-3.1,.13,0xe7eef8],[-1.6,.15,0xeef3fb],
+  [0,.16,0xeaf0f9],[1.6,.15,0xeef3fb],[3.1,.13,0xe7eef8],[3.8,.08,0xe7edf5],[4.3,0,0xe6ebf1],
 ]
 // A profile's height at a distance across the route, for anything that
 // must lie on top of it.
@@ -567,8 +549,9 @@ function liftAt(profile:Profile,across:number) {
 const columns=[-4.3,-3.8,-3.6,-3.1,-2.7,-2.2,-1.6,-1.3,0,1.3,1.6,2.2,2.7,3.1,3.6,3.8,4.3] as const
 // A strip that follows the route a row per metre from `from` to `to`,
 // shaped across by `profile`. `grow` ramps the lift in over the first
-// metres; `grain` scuffs the surface so fresh snow is not a sheet.
-function ribbon(site:Site,play:PloughPlay,profile:Profile,from:number,to:number,grow=0,grain=0) {
+// metres; `grain` scuffs the surface so fresh snow is not a sheet; `sink` is
+// how deep it lies under the road where it begins.
+function ribbon(site:Site,play:PloughPlay,profile:Profile,from:number,to:number,grow=0,grain=0,sink=0) {
   const {route}=play
   const xyz:number[]=[],rgb:number[]=[],index:number[]=[],ground:number[]=[]
   const color=new T.Color(),n=columns.length
@@ -580,14 +563,18 @@ function ribbon(site:Site,play:PloughPlay,profile:Profile,from:number,to:number,
   })
   for(let s=from;s<=to;s++) {
     const {x,z,yaw}=routeAt(route,s)
-    const rise=grow?Math.min(1,(s-from)/grow):1
+    const rise=grow?Math.min(1,(s-from)/grow):1,stay=sink?runOut(route,s):1,ebb=sink?1:ebbing(route,s)
     const lifts=profile.map(([,lift],j)=>lift+(lift>0?grain*(hash(s*17+j*3)-.5)*(lift>.2?6:1):0))
     for(let j=0;j<n;j++) {
       const u=columns[j],{b,t}=spans[j]
       const wx=x+Math.cos(yaw)*u,wz=z+Math.sin(yaw)*u
       const y=groundAt(site,route,s,u,wx,wz)
       ground.push(y)
-      xyz.push(wx,y+(lifts[b-1]+(lifts[b]-lifts[b-1])*t)*rise+.03,wz)
+      // On the farm track the bank's foot goes into the field's own snow.
+      const foot=sink && s>snowEnd(route)-2 && Math.abs(u)>=4.3?.1:0,bank=Math.abs(u)>2.7
+      // Not every column comes up at the same metre: no line lies across the road.
+      const deep=sink*(.4+1.4*hash(j*31+5))
+      xyz.push(wx,y+(lifts[b-1]+(lifts[b]-lifts[b-1])*t)*rise*(bank?stay:1)*ebb-.09*(1-ebb)-deep*(1-rise)-(bank?sink*(1-stay):0)-foot+.03,wz)
       color.lerpColors(tones[b-1],tones[b],t).multiplyScalar(1+(hash(s*11+j*17)-.5)*.16)
       rgb.push(color.r,color.g,color.b)
     }
@@ -605,19 +592,25 @@ function ribbon(site:Site,play:PloughPlay,profile:Profile,from:number,to:number,
   return {geometry,ground,perMetre:(n-1)*6,from,to,total:index.length}
 }
 type Strip=ReturnType<typeof ribbon>
+// Where the tractor parks the banks run out: from the front, with the family
+// before it, a bank cut off beside the blade looked like a folded sheet.
+const runOut=(route:PloughRoute,s:number)=>1-T.MathUtils.smoothstep(s,Math.floor(route.length)-11,Math.floor(route.length)-5)
 function farmLane(site:Site,play:PloughPlay) {
-  const strip=ribbon(site,play,laneProfile,0,Math.floor(play.route.length),0,.018)
+  // The banks come up out of the road that is cleared already behind the start.
+  const strip=ribbon(site,play,laneProfile,0,Math.floor(play.route.length),6,.018,.12)
   strip.geometry.setDrawRange(0,0)
-  const mesh=new T.Mesh(strip.geometry,new T.MeshLambertMaterial({vertexColors:true,emissive:0x101622,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}))
+  let stamp!:ReturnType<typeof ploughTracks>
+  const material=ploughSnow({vertexColors:true,emissive:0x101622,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1},
+    m=>{stamp=ploughTracks(strip.geometry,m,columns)})
+  const mesh=new T.Mesh(strip.geometry,material)
   mesh.name='Ljósin · farm lane'
   mesh.frustumCulled=false
-  const stamp=ploughTracks(strip.geometry,mesh.material,columns)
   return {...strip,mesh,stamp}
 }
 function roadSnow(site:Site,play:PloughPlay) {
-  const strip=ribbon(site,play,snowProfile,0,Math.floor(play.route.road),4,.035)
+  const strip=ribbon(site,play,snowProfile,0,snowEnd(play.route),4,.035)
   // A faint cold floor, as the drifts have, keeps fresh snow bright at night.
-  const mesh=new T.Mesh(strip.geometry,new T.MeshLambertMaterial({vertexColors:true,emissive:0x101622,
+  const mesh=new T.Mesh(strip.geometry,ploughSnow({vertexColors:true,emissive:0x101622,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}))
   mesh.name='Ljósin · road snow'
   mesh.frustumCulled=false
@@ -627,29 +620,26 @@ function roadSnow(site:Site,play:PloughPlay) {
 // buried, and what is painted and lit on the gravel for a race (the red light
 // below its finish) lies under it. The blade does not reach this far.
 const vergeProfile:Profile=[
-  [4.3,0,0xd3ddec],[4.8,.07,0xdfe7f3],[5.6,.06,0xdbe4f1],[6.3,.03,0xd6e0ee],[7,-.06,0xd3ddec],
+  [4.3,0,0xe6ebf1],[4.8,.07,0xeaeef5],[5.6,.06,0xe8edf4],[6.3,.03,0xe8ecf3],[7,-.06,0xe8ecf3],
 ]
-const vergeAt=(site:Site,route:PloughRoute,s:number,u:number,x:number,z:number)=>{
-  const shoulder=Math.max(0,Math.abs(u)-road624.width/2)
-  // The shoulder's two slopes, as in road-contact.ts.
-  return Math.max(site.ground(x,z),shoulder>2?-Infinity:roadTop(route,s)-shoulder/15-Math.max(0,shoulder-.9)*2/15)
-}
 /** The top of the snow on the road before the blade comes, from verge to verge. */
-const snowTop=(site:Site,route:PloughRoute,s:number,u:number,x:number,z:number)=>Math.abs(u)<4.3
-  ?groundAt(site,route,s,u,x,z)+liftAt(snowProfile,u)+.03
-  :vergeAt(site,route,s,u,x,z)+liftAt(vergeProfile,Math.abs(u))+.03
+const snowTop=(site:Site,route:PloughRoute,s:number,u:number,x:number,z:number)=>groundAt(site,route,s,u,x,z)+.03+
+  (Math.abs(u)<4.3?liftAt(snowProfile,u):liftAt(vergeProfile,Math.abs(u)))
 function vergeSnow(site:Site,{route}:PloughPlay,material:T.Material) {
   const xyz:number[]=[],rgb:number[]=[],index:number[]=[]
-  const n=vergeProfile.length,to=Math.floor(route.road),color=new T.Color(),road=road624.at(0)
+  const n=vergeProfile.length,to=snowEnd(route),color=new T.Color(),road=road624.at(0)
   // From behind the lens at the start: that far the road is cleared already.
   for(const side of [-1,1])for(let s=-24;s<=to;s++) {
     const row=xyz.length/3
-    const {position:{x,z},right}=road624.at(route.from+s,road),flat=Math.hypot(right.x,right.z)
+    const {position,right}=road624.at(route.from+s,road),flat=Math.hypot(right.x,right.z),on=routeAt(route,s),ebb=ebbing(route,s)
+    // Past the end of the road it goes on beside the plough's own way.
+    const beyond=s>route.road,x=beyond?on.x:position.x,z=beyond?on.z:position.z
+    const rx=beyond?Math.cos(on.yaw):right.x/flat,rz=beyond?Math.sin(on.yaw):right.z/flat
     for(let j=0;j<n;j++) {
       const [off,lift,hex]=vergeProfile[j]
       // A wind-worn hem, and drifts a hand high along it.
-      const u=side*(off+(j>1?.3*(hash(s*5+j+side)-.5):0)),wx=x+right.x/flat*u,wz=z+right.z/flat*u
-      xyz.push(wx,vergeAt(site,route,s,u,wx,wz)+(lift>0?lift*(.6+.8*hash(s*13+j*7+side)):lift)+.03,wz)
+      const u=side*(off+(j>1?.3*(hash(s*5+j+side)-.5):0)),wx=x+rx*u,wz=z+rz*u
+      xyz.push(wx,groundAt(site,route,s,u,wx,wz)+(lift>0?lift*(.6+.8*hash(s*13+j*7+side)):lift)*ebb-.09*(1-ebb)+.03,wz)
       color.set(hex).multiplyScalar(1+(hash(s*11+j*17+side)-.5)*.12)
       rgb.push(color.r,color.g,color.b)
     }
@@ -688,7 +678,7 @@ const edgeShape=columns.map(u=>{
     roll:.24*clamp01((off-1.1)/.6)*clamp01((4.3-off)/.9),
   }
 })
-function cutEdge(lane:ReturnType<typeof farmLane>,cover:Strip) {
+function cutEdge(lane:ReturnType<typeof farmLane>,cover:Strip,route:PloughRoute) {
   const n=columns.length,rows=edgeRows.length+2
   const xyz=new Float32Array(n*rows*3),rgb=new Float32Array(n*rows*3),glow=new Float32Array(n*rows),index:number[]=[]
   for(let r=0;r<rows-1;r++)for(let j=0;j<n-1;j++) {
@@ -732,7 +722,7 @@ function cutEdge(lane:ReturnType<typeof farmLane>,cover:Strip) {
       const freshY=(row:number)=>row<=cover.to ? coverAt[(row*n+j)*3+1] : lane.ground[row*n+j]-.06
       const freshRgb=(row:number,k:number)=>coverRgb[(Math.min(cover.to,row)*n+j)*3+k]
       const part=clamp01((d+climb)/climb),fresh=part*part*(3-2*part)
-      const turned=d>-2.5 && d<1.5 ? Math.exp(-(((d+.15)/.42)**2)) : 0
+      const turned=d>-2.5 && d<1.5 ? Math.exp(-(((d+.15)/.42)**2))*runOut(route,s) : 0
       const laneY=mix(laneAt,1),snowY=freshY(m)+(freshY(m+1)-freshY(m))*t
       xyz[at]=mix(laneAt,0)
       xyz[at+1]=laneY+(snowY-laneY)*fresh+roll*turned
@@ -798,7 +788,7 @@ export class PloughWorld {
     this.drifts=new T.Group()
     this.drifts.name='Ljósin · drifts'
     // A faint cold floor keeps the drifts the brightest thing on the road.
-    const cover=new T.MeshLambertMaterial({vertexColors:true,emissive:0x1c2533})
+    const cover=ploughSnow({vertexColors:true,emissive:0x1c2533})
     this.slices=play.drifts.map(drift=>drift.slices.map((_,k)=>{
       const {x,z}=routeAt(play.route,drift.slices[k].s)
       centre.set(x,site.ground(x,z),z)
@@ -811,12 +801,12 @@ export class PloughWorld {
     this.root.add(this.drifts)
     // Low windrows the blade leaves at both sides, raised as each drift goes.
     const banks={big:windrow(7.5),small:windrow(4.4)}
-    const bankCover=new T.MeshLambertMaterial({vertexColors:true,emissive:0x141b26})
+    const bankCover=ploughSnow({vertexColors:true,emissive:0x141b26})
     this.berms=play.drifts.map(drift=>[-1,1].map(side=>{
       const off=side*(drift.size==='big'?6.6:5.9)
       const x=drift.x+Math.cos(drift.yaw)*off,z=drift.z+Math.sin(drift.yaw)*off
       const mesh=new T.Mesh(banks[drift.size],bankCover)
-      mesh.position.set(x,site.ground(x,z)-.08,z)
+      mesh.position.set(x,groundAt(site,play.route,drift.s,off,x,z)-.02,z)
       mesh.rotation.y=-drift.yaw
       mesh.scale.set(0,0,0)
       mesh.name='Ljósin · windrow'
@@ -825,7 +815,7 @@ export class PloughWorld {
     }))
     this.skittles=play.skittles.map(k=>{
       const mesh=snowSkittle()
-      mesh.position.set(k.x,site.ground(k.x,k.z)-.04,k.z)
+      mesh.position.set(k.x,(k.s<snowEnd(play.route)?snowTop(site,play.route,k.s,k.off,k.x,k.z):site.ground(k.x,k.z))-.04,k.z)
       this.root.add(mesh)
       return mesh
     })
@@ -843,7 +833,7 @@ export class PloughWorld {
     this.root.add(posts)
     this.lane=farmLane(site,play)
     this.cover=roadSnow(site,play)
-    this.edge=cutEdge(this.lane,this.cover)
+    this.edge=cutEdge(this.lane,this.cover,play.route)
     this.root.add(this.lane.mesh,this.cover.mesh,vergeSnow(site,play,this.cover.mesh.material),this.edge.mesh)
     this.church=churchLights(site,this.root)
     this.church.lights.power.value=0
@@ -871,7 +861,7 @@ export class PloughWorld {
   top(x:number,z:number) {
     const {site,play:{route,s}}=this,here=routeInto(route,s,this.spot)
     const along=s+(x-here.x)*Math.sin(here.yaw)-(z-here.z)*Math.cos(here.yaw)
-    if(along>=route.road)return site.ground(x,z)
+    if(along>=snowEnd(route))return site.ground(x,z)
     const {x:rx,z:rz,yaw}=routeInto(route,along,this.spot)
     const across=(x-rx)*Math.cos(yaw)+(z-rz)*Math.sin(yaw)
     return Math.abs(across)<7?snowTop(site,route,along,across,x,z):site.ground(x,z)
@@ -940,7 +930,7 @@ export class PloughWorld {
     // The rear spindle is 1.18 m aft of the tractor origin.
     this.lane.stamp(play.s-1.18,play.lateral)
     const {back,front}=this.edge.move(blade)
-    this.blade.value=back
+    this.blade.value=blade
     const open=back*this.lane.perMetre
     if(this.lane.geometry.drawRange.count!==open)this.lane.geometry.setDrawRange(0,open)
     const left=Math.min(this.cover.to,front)*this.cover.perMetre

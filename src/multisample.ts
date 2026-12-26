@@ -3,8 +3,8 @@ import type { Moving } from './camera-motion'
 import { activeGraphics, forceDrawingPixels } from './graphics'
 import { benchSession, GpuTimer } from './gpu-timer'
 import './hdr'
-import { lateDrawing } from './late-light'
-import { askDriver, halves, worldTypes } from './light-formats'
+import { expectLate, laidOver, lateDrawing } from './late-light'
+import { askDriver, halves, worldDrawing, worldTypes } from './light-formats'
 import type { Focus } from './focus'
 import { Picture, type Eye, type Seam } from './picture'
 
@@ -33,7 +33,12 @@ export class Multisample {
   // The passes of the last size, kept until their successors have linked.
   private retired?:Picture
   private actual = 0
+  /** The most samples that were asked of the driver for it. */
+  private most = 0
   private opened = false
+  /** Behind the loading screen nobody sees the picture: one pixel of the world has every pipeline built.
+   *  What finishes a picture is drawn when this says so. */
+  glance?:()=>boolean
   // Bench mode only (sessionStorage sandur.bench=1): GPU spans and repeats.
   private timer?:GpuTimer
   private armed = false
@@ -110,6 +115,18 @@ export class Multisample {
 
   get samples() { return this.actual }
 
+  /** What the next pictures will be asked for: whatever is drawn before the first of them can already match it.
+   *  A drawing that stays for them keeps the samples its driver has really given it. */
+  expect(requested:number) {
+    const [most] = this.countsFor(requested)
+    worldDrawing.samples = this.target && this.most===most ? this.actual : most
+    expectLate(laidOver())
+  }
+  // Prefer the closest count at or below the request, then a plain target.
+  private countsFor(requested:number) {
+    return this.supported.filter(n=>n<=requested || (n===this.supported[1] && requested>0)).reverse()
+  }
+
   private release() {
     if(this.picture) {
       this.retired?.dispose()
@@ -120,6 +137,16 @@ export class Multisample {
     this.target?.dispose()
     this.target = undefined
     this.actual = 0
+    // A room or a valley that comes next has one lens until it says otherwise.
+    worldDrawing.stencil = false
+  }
+  /** Of the world only the first pixel, or all of it again. */
+  private clip(corner:boolean) {
+    const {target} = this
+    if(!target) return
+    target.viewport.set(0,0,target.width,target.height)
+    target.scissor.set(0,0,corner ? 1 : target.width,corner ? 1 : target.height)
+    target.scissorTest = corner
   }
 
   // Validate a new framebuffer once, before drawing the world. Cache failures
@@ -127,15 +154,18 @@ export class Multisample {
   private bind(requested:number,relief:boolean,stencil:boolean) {
     const r = this.renderer
     const {x:w,y:h} = r.getDrawingBufferSize(this.size)
-    // Prefer the closest count at or below the request, then a plain target.
-    const counts = this.supported.filter(n=>n<=requested || (n===this.supported[1] && requested>0)).reverse()
+    const counts = this.countsFor(requested)
     const key = [w,h,counts[0],relief,stencil].join()
     if(this.key===key) {
-      if(this.target) r.setRenderTarget(this.target)
-      return !!this.target
+      if(!this.target) return false
+      r.setRenderTarget(this.target)
+      worldDrawing.samples = this.actual
+      worldDrawing.stencil = stencil
+      return true
     }
     this.release()
     this.key = key
+    this.most = counts[0]
     if(!w || !h || w>this.limit || h>this.limit) return false
     const gl = r.getContext() as WebGL2RenderingContext
     // Half floats hold light above display white. A driver without them still
@@ -162,7 +192,8 @@ export class Multisample {
             this.picture = new Picture(target,this.timer)
             if(this.picture.complete(r)) {
               r.setRenderTarget(target)
-              this.actual = actual
+              this.actual = worldDrawing.samples = actual
+              worldDrawing.stencil = stencil
               this.target = target
               return true
             }
@@ -194,11 +225,18 @@ export class Multisample {
       this.world(scene,camera)
       return
     }
+    const {glance} = this
+    if(glance) {
+      this.clip(true)
+      r.setRenderTarget(this.target!)
+    }
     try {
       this.world(scene,camera)
     } finally {
+      if(glance) this.clip(false)
       r.setRenderTarget(null)
     }
+    if(glance && !glance()) return
     this.finish(lens ? [{camera:lens,x:0,y:0,w:this.size.x,h:this.size.y,moving:moving?.(),focus}] : [])
   }
 
@@ -216,12 +254,8 @@ export class Multisample {
   close(eyes:readonly Eye[],seam?:Seam) {
     if(!this.opened) return
     this.opened = false
-    const {target} = this, r = this.renderer
-    if(target) {
-      target.viewport.set(0,0,target.width,target.height)
-      target.scissor.set(0,0,target.width,target.height)
-      target.scissorTest = false
-    }
+    const r = this.renderer
+    this.clip(false)
     r.setRenderTarget(null)
     if(eyes.length) this.finish(eyes,seam)
   }

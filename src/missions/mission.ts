@@ -2,13 +2,13 @@ import type { FieldContext, FieldMode } from '../field'
 import type { SkyLight } from '../sky'
 import type { Track } from '../types'
 
-/** The kinds of adventure, in the order they stand on the valley's second page. */
+/** The kinds of adventure, in the order `missionCards` has them. */
 export const missionGroups=['sea','road','race','farm','build','sky','winter','surprise'] as const
 export type MissionGroup=typeof missionGroups[number]
 
-/** What the second page knows about a mission before its module is loaded.
-    One folder a mission: src/missions/<id>/card.ts exports `card`, and nothing
-    else has to be registered anywhere. */
+/** What the shelf knows about a mission before its module is loaded.
+    One folder a mission: src/missions/<id>/card.ts exports `card`, and
+    src/shelf/list.ts gives it its place. test/shelf.test.ts says so when it has none. */
 export interface MissionCard {
   /** The folder's name. It is also the key of the save. */
   readonly id:string
@@ -18,6 +18,8 @@ export interface MissionCard {
   title():string
   /** One short sentence, for whoever reads aloud. */
   line():string
+  /** What is to be done, for the pause page, when the line does not say it. A mission whose parts are different work tells it itself (FieldMode.errand). */
+  errand?():string
   /** Where in the valley: the name of the place, in Icelandic. */
   readonly site:string
   /** The vehicle that waits there: its paint, plate, engine and horn. */
@@ -26,6 +28,8 @@ export interface MissionCard {
   readonly rolls?:boolean
   readonly light:SkyLight
   readonly winter:boolean
+  /** No song from the press until its page is left, and no celebration: its quiet is its music. */
+  readonly quiet?:true
   /** Another course than Road 624, whose world is the whole valley. */
   readonly track?:Track
   /** The card's own drawing: what stands inside an SVG of 72 by 72, like the pins of story-atlas.ts. */

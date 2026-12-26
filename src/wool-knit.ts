@@ -365,14 +365,15 @@ export class Worn {
   /** Down over the head: the wool gives way where the head is. */
   set up(cm: number) {
     // The sleeves hang from its shoulders until his hands come through, and then they go up with his arms.
-    const hang = smooth(cm, 27, 43)
+    // First the shoulder of a sleeve, and from the elbow on when a hand has come that far: wool is no pipe.
+    const hang = smooth(cm, 28, 43), droop = smooth(cm, 16, 32)
     this.body.getWorldQuaternion(turn).invert()
     for (const { shoulder, elbow, upper, lower, side } of this.sleeves) {
       const arm = shoulder.getWorldQuaternion(arm_).premultiply(turn), fore = elbow.getWorldQuaternion(fore_).premultiply(turn)
       own.setFromAxisAngle(ahead, side * .72); hung.copy(arm).slerp(own, hang)
       upper.position.set(0, cm, 0).applyQuaternion(back.copy(arm).invert()); upper.quaternion.copy(back).multiply(hung)
       lower.position.copy(elbow.position).applyQuaternion(hung).sub(a.copy(elbow.position).applyQuaternion(arm)); lower.position.y += cm
-      own.setFromAxisAngle(ahead, side * .10); hung.copy(fore).slerp(own, hang)
+      own.setFromAxisAngle(ahead, side * .10); hung.copy(fore).slerp(own, droop)
       lower.position.applyQuaternion(back.copy(fore).invert()); lower.quaternion.copy(back).multiply(hung)
     }
     if (cm === this.up_) return

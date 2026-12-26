@@ -23,6 +23,8 @@ const server=await createServer({
         import '/node_modules/@fontsource/barlow-condensed/latin-800-italic.css'
         import '/src/style.css'
         import '/src/events.css'
+        import '/src/hud.css'
+        import '/src/speedo.css'
         import { Drift, driftVenues, driftBest } from '/src/drift.ts'
         import { Stage } from '/src/stage.ts'
         import { cars, makeTune } from '/src/cars.ts'
@@ -57,7 +59,7 @@ try {
     await page.evaluate(()=>document.fonts.ready)
     await page.screenshot({path:out+'/drift-'+(language==='en'?'en-':'')+label+'.jpg',quality:92})
     const bad=await page.evaluate(()=>{
-      const controls=[...document.querySelectorAll('.drift-hud > div, .pause-icon')].filter(b=>b.textContent.length>0)
+      const controls=[...document.querySelectorAll('.drift-hud > div, .speedo, .pause-icon')].filter(b=>b.textContent.length>0)
       const outside=[]
       for (const a of controls) {
         const r=a.getBoundingClientRect()

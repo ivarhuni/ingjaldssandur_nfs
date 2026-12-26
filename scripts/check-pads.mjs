@@ -2,6 +2,7 @@
 // for each identity. This cannot verify hardware, pairing or platform drivers.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { homeShown } from './home-first.mjs'
 
 const kart = { confirm:1, back:0, throttle:1, brake:0 }
 const pads = [
@@ -50,8 +51,9 @@ await checkRenderer('pads', async ({ page, screen, profile }) => {
       Object.defineProperty(navigator, 'getGamepads', { value: () => [window.pad] })
     }, id)
     await frame()
-    assert.equal(await focus(), 'cup')
-    for (const target of ['story','race','roam','garage','events']) {
+    const { firstCard, homeDoors } = await homeShown(page)
+    assert.equal(await focus(), firstCard)
+    for (const target of homeDoors.slice(1, -1)) {
       await press(13)
       assert.equal(await focus(), target)
     }
@@ -101,7 +103,18 @@ await checkRenderer('pads', async ({ page, screen, profile }) => {
     // continuing into the intended event without a keyboard or pointer.
     await screen('driver')
     assert.equal(await focus(), 'driver-confirm')
+    // Up from the button are the stars on the driver, then the driver who is chosen. Down again
+    // through the portraits come the plate, the name and the button.
     await press(12)
+    assert.equal(await focus(), 'driver-wind')
+    await press(13)
+    assert.equal(await focus(), 'driver-confirm')
+    await press(12)
+    await press(12)
+    const chosen = () => page.evaluate(() => document.activeElement.matches('[data-portrait][aria-pressed=true]'))
+    assert.ok(await chosen(), 'Up from the stars is the chosen driver, not '+await focus())
+    const rows = await page.locator('.driver-row').count()
+    for (let i = 0; i < rows && await focus() !== 'driver-plate'; ++i) await press(13)
     assert.equal(await focus(), 'driver-plate')
     const plate = page.locator('[data-act="driver-plate"]')
     const original = await plate.getAttribute('data-lettering')
@@ -199,12 +212,11 @@ await checkRenderer('pads', async ({ page, screen }) => {
     Object.defineProperty(navigator, 'getGamepads', { value: () => window.pads })
   })
   await frame()
-  assert.equal(await focus(), 'cup')
-  for (let i = 0; i < 6; ++i) await press(down)
-  assert.equal(await focus(), 'events')
+  const { firstCard, homeDoors } = await homeShown(page)
+  assert.equal(await focus(), firstCard)
+  for (const door of homeDoors.slice(1, -1)) { await press(down); assert.equal(await focus(), door) }
   await press(confirm)
   await screen('events')
-  for (let i = 0; i < 3; ++i) await press(down)
   assert.equal(await focus(), 'arena')
   await press(confirm)
   await screen('players')

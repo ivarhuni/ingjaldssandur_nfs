@@ -45,7 +45,11 @@ export function farmSector(full: T.Group) {
           shellBounds?.containsPoint(scale.setFromMatrixPosition(matrix))) ids.push(i)
     }
     if (!ids.length) continue
-    const mesh = new T.InstancedMesh(source.geometry, source.material, ids.length)
+    // The windows know their turn one by one (home-by-hand.ts).
+    const turns = source.geometry.getAttribute('homeTurn'), shape = turns ? source.geometry.clone() : source.geometry
+    if (turns) shape.setAttribute('homeTurn', new T.InstancedBufferAttribute(Float32Array.from(ids.flatMap(id => [turns.getX(id), turns.getY(id), turns.getZ(id), turns.getW(id)])), 4))
+    const mesh = new T.InstancedMesh(shape, source.material, ids.length)
+    if (turns) mesh.onBeforeRender = source.onBeforeRender
     mesh.name = 'Distant ' + source.name
     ids.forEach((id, i) => {
       source.getMatrixAt(id, matrix)

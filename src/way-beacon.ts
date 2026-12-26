@@ -237,5 +237,4 @@ export class WayBeacon {
     p.material.uniforms.on.value=this.light*near
     p.position.set(at.x,T.MathUtils.clamp(eye.y+away*.02,(at.y??this.foot)+5,Math.max(at.y??0,this.foot)+34+away*.04),at.z)
   }
-  dispose() {this.drawn?.face.dispose();this.root.removeFromParent()}
 }

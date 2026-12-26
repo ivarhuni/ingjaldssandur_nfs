@@ -31,7 +31,7 @@ const smooth=T.MathUtils.smoothstep,clamp=T.MathUtils.clamp
 const follow:Line={t:.05,cue:'s10-mid-4',who:'arelia',via:'radio',is:'Eltu græna borðann, Aron. Hann sýnir þér veginn.',en:'Follow the green ribbon, Aron. It shows you the road.',hold:3.6}
 const light:Line={t:.05,cue:'s10-mid-5',who:'sigurvins',via:'radio',is:'Brúin lýsir! Tíunda ljósið!',en:'The bridge is lit! The tenth light!',hold:2}
 const flag:Line={t:.05,cue:'rally-intro-1',who:'betty',via:'radio',is:'Ég er með fánann á Sæbóli. Eruð þið tilbúnir við brúna?',en:'I’ve got the flag here at Sæból. Are you ready by the bridge?',hold:3.14}
-const waiting:Line={t:.05,cue:'rally-drive-2',who:'betty',via:'radio',is:'Sjáið þið fánann minn? Hér bíðum við öll eftir ykkur!',en:'Can you see my flag? We’re all here waiting for you!',hold:3.3}
+const waiting:Line={t:.05,cue:'rally-drive-2',who:'betty',via:'radio',is:'Sjáið þið fánann minn? Hér bíðum við öll eftir ykkur!',en:'Can you see my flag? We’re all here waiting for you!',hold:3.4}
 /** What is said on the way down, by the metre. Bettý asks before the bridge, and
  * once more when the green car has said goodbye and the crowd is in sight. */
 export const calls:readonly {at:number,line:Line}[]=[{at:123,line:follow},{at:bridge-330,line:flag},{at:bridge-120,line:light},{at:descentLength-380,line:waiting}]
@@ -210,8 +210,8 @@ export function auroraField(ctx:FieldContext){
   const drive=new AuroraRun(ctx),{race,friend,hello,clock}=drive,p=race.player
   // Clone the dry shell before fitting the family crown and roof lamps.
   const driver=makeVehicle(ctx.car,ctx.tune(ctx.car)),shell=auroraCar(ctx.car,ctx.tune(ctx.car),driver)
-  const dress=stageDress(driver,4),spark=crossing(ctx),strip=silk(),spray=makeSpray(road624,ctx.light,ctx.motion)
-  const convoy=procession(ctx),beam=dippedBeams(ctx),flare=new Glows(2),panel=racePanel(ctx)
+  const dress=stageDress(driver,4),spark=crossing(ctx),strip=silk(),spray=makeSpray(road624,ctx.light,ctx.motion,undefined,ctx.winter)
+  const convoy=procession(ctx),beam=dippedBeams(ctx,driver),flare=new Glows(2),panel=racePanel(ctx)
   const heads=[-1,1].map(s=>flare.add(0xffebc0,1.9,.001,s*driver.lamps.front[0],driver.lamps.front[1],driver.lamps.front[2]-.06))
   driver.root.add(flare.mesh)
   ctx.prepareVehicle?.(driver)
@@ -317,4 +317,4 @@ export function auroraField(ctx:FieldContext){
   return {phase:'drive',drive,update,advance(){if(after>=0)finish(true)},
     dispose(){done=true;radio?.stop();neon.show();panel.remove();horn?.remove()}}
 }
-export const auroraDrive:SagaDrive={car:'cx30',light:'aurora',track:road624,title:()=>tr('Road 624','Vegur 624'),build:auroraField}
+export const auroraDrive:SagaDrive={car:'cx30',light:'aurora',winter:true,track:road624,title:()=>tr('Road 624','Vegur 624'),errand:()=>tr('Drive down the road after Brekkuskotta','Keyrið niður veginn á eftir Brekkuskottu'),build:auroraField}

@@ -99,17 +99,11 @@ test('short waves preserve the coastline, shared texture and pause clock in the 
     for (const material of water) {
       const {uniforms,defines} = material
       assert.equal(defines.BAY,course.id === 'saebol')
-      // Only High joins the atmosphere used by the hills. Check the
-      // extra binding and ensure the survey map is shared, never copied.
-      const expected = new Set(Object.keys(water[0].uniforms))
-      if (material === water[2]) expected.add('valleyCeiling')
-      assert.deepEqual(new Set(Object.keys(uniforms)),expected)
+      // Every tier binds the same maps; the shadow of the mountains is not among them.
+      assert.deepEqual(new Set(Object.keys(uniforms)),new Set(Object.keys(water[0].uniforms)))
       const key = valleyLight(course,'sunset')!
       key.fit(material)
-      if (material === water[2]) {
-        assert.equal(uniforms.valleyCeiling,key.uniforms.valleyCeiling)
-        assert.equal(uniforms.valleyFrame,key.uniforms.valleyFrame)
-      } else assert.equal(uniforms.valleyCeiling,undefined)
+      assert.equal(uniforms.valleyCeiling,undefined)
       key.uniforms.valleyCeiling.value.dispose()
       assert.equal(uniforms.noiseMap.value,noise)
       assert.equal(uniforms.time,land.time)

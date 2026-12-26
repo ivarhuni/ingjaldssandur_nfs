@@ -7,8 +7,14 @@
   },
   "sub-xmas-start": {
     "speaker": "arelia",
-    "text": "Við förum með jólapakkana til Viðars og Ragnars Flóka.",
-    "duration": 2.839,
+    "text": "Farið með jólapakkana til Viðars og Ragnars Flóka.",
+    "duration": 2.944,
     "file": "sub-xmas-start.mp3"
+  },
+  "sub-xmas-ice": {
+    "speaker": "arelia",
+    "text": "Fjörðurinn er frosinn. Farið undir ísinn!",
+    "duration": 2.534,
+    "file": "sub-xmas-ice.mp3"
   }
 }

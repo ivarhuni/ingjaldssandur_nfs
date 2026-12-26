@@ -47,7 +47,7 @@ try {
   const key = code=>page.keyboard.press(code)
   const settings = async()=>{await click('settings');await click('quality');await screen('graphics');await focus('preset')}
   const state = ()=>page.evaluate(()=>JSON.parse(localStorage.getItem('need-for-sandur.v1')))
-  const tier = name=>page.locator('#ui [data-tier="'+name+'"]').click()
+  const tier = name=>page.locator('#ui .graphics-preset [data-tier="'+name+'"]').click()
   const layout = async(language,paused=false)=>{
     for(const [width,height] of [[1280,800],[900,560],[720,390],[390,844],[320,568]]) {
       await page.setViewportSize({width,height})
@@ -103,7 +103,7 @@ try {
   assert.deepEqual((await state()).graphics,{msaa:8})
   await tap(1)
   await focus('quality')
-  assert.match(await action('quality').textContent(),/Sérsniðið/)
+  assert.match(await action('quality').textContent(),/Eigin stilling/)
   await tap(0)
   await focus('preset')
   await key('Escape')

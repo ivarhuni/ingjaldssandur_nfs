@@ -2,15 +2,15 @@
 
 Aron Máni and afi Jói have no spoken lines. Fourteen supporting characters address them. The same Icelandic performances play with Icelandic or English captions. Directions work with either player driving, even when the players swap seats mid-chapter. Aron still gives the signal for the final race.
 
-Each mission keeps its voice cues in its own JSON file in [src/story-voices](../src/story-voices/), and [index.ts](../src/story-voices/index.ts) merges them. Every entry lists the speaker, Icelandic words, decoded duration in seconds and MP3 file for one cue. [manifest.json](../src/story-voices/manifest.json) holds 94 of the 97 cues recorded before the split; Þyrlubjörgun's two greetings moved to `heli.json` when they were recorded again, and `host-roadworks-2` was retired. `heli.json`, `roadworks.json` and `bakery.json` hold the new cues for those missions. A cue ID may appear in only one file. The game refuses to load a duplicate, and the [manifest test](../test/story-voice-manifest.test.ts) fails on one.
+Each mission keeps its voice cues in its own JSON file in [src/story-voices](../src/story-voices/), and [index.ts](../src/story-voices/index.ts) merges them. Every entry lists the speaker, Icelandic words, decoded duration in seconds and MP3 file for one cue. [manifest.json](../src/story-voices/manifest.json) holds 90 of the 97 cues recorded before the split; Þyrlubjörgun's two greetings moved to `heli.json` when they were recorded again, and `host-roadworks-2` and `host-bakery-1` were retired with others that nothing played. `heli.json`, `roadworks.json` and `lummur.json` hold the new cues for those missions. A cue ID may appear in only one file. The game refuses to load a duplicate, and the [manifest test](../test/story-voice-manifest.test.ts) fails on one.
 
 | Where | Clips | When they play |
 | --- | ---: | --- |
 | [Hringurinn okkar](story.md) | 58 | The opening, driving instructions and ending of each of the ten chapters. A new target within the same task leaves the voice alone. |
 | [Valley map](../src/story-atlas.ts) | 14 | Adda Langamma announces each activity and place after focus rests on its marker for 280 ms. |
-| [Flights](../src/flight-routes.ts) | 28 | Gummi í Ástúni introduces Þyrlubjörgun, guides the flight over the radio and closes the rescue at Brekka, while Adda Langamma calls over the radio for Kolla’s lamb and guides its rescue home. Bettý introduces Flugpóstur and speaks after the last mail delivery, and Mummi introduces Heyflug. |
+| [Flights](../src/flight-routes.ts) | 25 | Gummi í Ástúni introduces Þyrlubjörgun, guides the flight over the radio and closes the rescue at Brekka, while Adda Langamma calls over the radio for Kolla’s lamb and guides its rescue home. Bettý introduces Flugpóstur and speaks after the last mail delivery, and Mummi introduces Heyflug. |
 | [Vegavinna](../src/roadworks-voice.ts) | 2 | Gummi í Ástúni says after the first look at the slide what the rain has done, and at the end that the road is open. Nobody speaks while the players work. |
-| [Brauðbakstur í Ástúni](../src/bakery-voice.ts) | 10 | After his greeting, Gummi í Ástúni speaks at the stations of the kitchen, when the bell rings and when the bread is shared. |
+| [Baka lummur í Ástúni](../src/bakery-words.ts) | 7 | Gummi í Ástúni says why they are made, what goes into the basin, butter, when to turn them, the toss, what goes on top and whom the first one is for. |
 | [Útvarp Sandur](../src/radio-items.ts) | 37 | Mummi Sigurvins hosts the valley radio on drives between missions and in Free Roam: three idents, a farm advert for each lit place, racing news, ghost news and weather. He opens a drive or speaks between two songs, never over a song's first ten seconds, and stops at once for any other voice. |
 | [Other adventures](../src/saga.ts) | 23 | Opening greetings for the activities. A saved Kubb match uses the current opposing captain, and he also speaks when it is won. Bettý speaks when the bird album is complete, on every drive to the Christmas lights and when the star lights up; the trail rides and Heyflug end with a line of their own host. |
 | [Tasks on the strip](../src/saga.ts) | 35 | The host of the page says a new task once, when it is not already said by the page's own line and nobody has spoken for eight seconds; also the title of every drawn page, the levers, the three birds and the tasks of the two flights. |
@@ -22,7 +22,7 @@ Each mission keeps its voice cues in its own JSON file in [src/story-voices](../
 | [Kappalistinn](../src/story-voices/kappalisti.json) | 26 | Rivals speak before and after their challenges on the ladder. |
 | [Rescue crew](../src/rescue-lines.ts) | 9 | Blær, Garpur and Talía say one line on the way in. |
 | [Neonnóttin](../src/saga-beats.ts) | 141 | The seven story units supply the voices for the films, radio calls inside the missions and the return to Road 624. |
-| [What the story asks on the way](../src/story-voices/story.json) | 4 | Why the lights are lit, the radio in the hut on the heath, buns for the break, and the question where Kolla is. |
+| [What the story asks on the way](../src/story-voices/story.json) | 3 | Why the lights are lit, the radio in the hut on the heath, and the question where Kolla is. |
 
 ## Cast and source
 
@@ -47,7 +47,9 @@ The rescue crew's voices were designed the same way on 23 December 2026, from a 
 
 Vegavinna keeps two of its 50 cues of 18 December 2026 (`host-roadworks-1` and `roadworks-open`, both `gummi-6`, between −18.3 and −17.1 LUFS integrated with a true peak at or below −2.8 dBTP); the others went out on 23 December, when nobody speaks any more while the players work.
 
-Útvarp Sandur's 37 cues (21 December 2026) are all Mummi Sigurvins, from his audition take `sigurvins-4` (the reference behind `bonfire-intro-1`) with the same model, settings, speed (1.043) and mix. Up to four takes were made per item, and the closest transcript (whisper large, Icelandic fine-tune) under the item's length limit was kept: the worst chosen take differs from its text by 3.7% of the letters. Each clip measures between −18.0 and −17.1 LUFS integrated with a true peak at or below −2.8 dBTP. Nobody has listened to them yet. The files hold the clean voice; the game adds the radio band while they play.
+The words of Baka lummur í Ástúni are of 24 December 2026: the seven `lummur-*` (`gummi-6`'s character, Gummi í Ástúni), `pin-bakery` (Adda Langamma), `radio-ad-2` (Mummi Sigurvins) and `s05-open-5` (Gauja), made the same way as every later line. They measure between −18.0 and −17.4 LUFS integrated with a peak at or below −3.9 dBFS. One word is weaker than it should be: the ll of *Allar* in `lummur-toss` (fault 0.23). Nobody has listened to them yet.
+
+Útvarp Sandur's 37 cues (21 December 2026; those that were spoken again later, `radio-ad-2` among them, on 24 December) are all Mummi Sigurvins, from his audition take `sigurvins-4` (the reference behind `bonfire-intro-1`) with the same model, settings, speed (1.043) and mix. Up to four takes were made per item, and the closest transcript (whisper large, Icelandic fine-tune) under the item's length limit was kept: the worst chosen take differs from its text by 3.7% of the letters. Each clip measures between −18.0 and −17.1 LUFS integrated with a true peak at or below −2.8 dBTP. Nobody has listened to them yet. The files hold the clean voice; the game adds the radio band while they play.
 
 Voice design and synthesis used [OmniVoice by Han Zhu and collaborators](https://github.com/k2-fsa/OmniVoice#voice-design), version 0.2.1, with [model revision c5fdb5c](https://huggingface.co/k2-fsa/OmniVoice/tree/c5fdb5ccb189668d56333f77ba2629f4cd7535f4). The authors list the [model weights under CC BY-NC](https://huggingface.co/k2-fsa/OmniVoice#license). The family game is noncommercial. The model ran locally on macOS using float32, language `is` and 24 sampling steps. The game ships the finished audio and needs no model, account or network connection.
 
@@ -79,7 +81,7 @@ Eight children laugh, giggle, squeal, shout *Jibbí!* and say *Vá!*: Vala, Vés
 
 ## Mix and playback
 
-The 462 mono MP3 files total 13,722,480 bytes and play for about 22 minutes 14 seconds. They use 24 kHz, 80 kb/s constant bitrate. Bettý’s original 15 encoded cues measured between −17.5 and −17.2 LUFS integrated, with a maximum true peak of −3.2 dBTP. Þyrlubjörgun's 38 cues (Gummi from `snowmobile-intro-2`, Adda Langamma from `sheep-outro-2`) measured between −18.4 and −17.3 LUFS integrated, with a maximum true peak of −3.9 dBTP, and each fits the time its moment in the flight allows.
+The 476 mono MP3 files total 13,598,880 bytes and play for about 22 minutes. They use 24 kHz, 80 kb/s constant bitrate. Bettý’s original 15 encoded cues measured between −17.5 and −17.2 LUFS integrated, with a maximum true peak of −3.2 dBTP. Þyrlubjörgun's 38 cues (Gummi from `snowmobile-intro-2`, Adda Langamma from `sheep-outro-2`) measured between −18.4 and −17.3 LUFS integrated, with a maximum true peak of −3.9 dBTP, and each fits the time its moment in the flight allows.
 
 In the original set of 15 cues, Bettý calls over the [handset](../src/handset.ts) for both beach driving cues, both of her rally lines and the last leg of the Christmas drive. The other ten play in person. Leave room for the radio to open and close. Keep the effects out of the source files. The four activity lines after the introductions never advance the scene or stop the vehicle.
 

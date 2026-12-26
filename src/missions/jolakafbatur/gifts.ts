@@ -7,6 +7,10 @@ import { soak } from '../../sub-light'
 // it and folds round it, ribbon that winds on, and a bow. Opened, the same goes
 // backwards.
 
+/** Light that comes back from the snow around a parcel, on its sides. None where there is no snow with light on it. */
+export const snowLight={value:new T.Vector3()}
+const snowy='subOwn += subAlbedo*snowLight*(1. - max(0.,subN.y));'
+
 export type GiftId='red'|'green'|'gold'
 const inks:Record<GiftId,readonly [paper:string,ink:string,more:string]>={red:['#c4161f','#ffd257','#ffffff'],green:['#1f7a45','#fff8ea','#24302a'],gold:['#e6a934','#fff0b4','#fff8dc']}
 const ribbons:Record<GiftId,number>={red:0xffd257,green:0xe22b34,gold:0xc4161f}
@@ -76,7 +80,7 @@ class Paper {
     // The inside of the paper is plain, in every light.
     sheet.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(.78,.73,.63);')}
     sheet.customProgramCacheKey=()=>'sub-paper-2'
-    const material=soak(sheet,{key:'paper-2',code:'if (!gl_FrontFacing) subRough = .8;'})
+    const material=soak(sheet,{key:'paper-3',uniforms:{snowLight},head:'uniform vec3 snowLight;',code:'if (!gl_FrontFacing) subRough = .8;'+snowy})
     this.mesh=new T.Mesh(g,material);this.mesh.name='Wrapping paper';this.mesh.castShadow=this.mesh.receiveShadow=true;this.mesh.frustumCulled=false
     this.lay(1,1)
   }
@@ -162,7 +166,7 @@ export class Gift {
     m.done('Cardboard box',root)
     this.lid=empty('Lid',root,0,h-.006,0);const l=new Make(of,{tint:0xc89a62,finish:{rough:.85,metal:0}});l.box([w-.004,t,d-.004],[0,0,0],{},0).box([w-.03,.001,d-.03],[0,-t/2-.001,0],{tint:0xd2a46c,finish:{rough:.9,metal:0,glow:.10}},0).box([.055,.002,d-.006],[0,t/2,0],{tint:0xe8c890},0);l.done('Box lid',this.lid)
     this.paper=new Paper(size);root.add(this.paper.mesh)
-    const silk=soak(new T.MeshStandardMaterial({name:'Ribbon',color:ribbons[id],roughness:.26,metalness:.12,side:T.DoubleSide}),{key:'ribbon-1',uniforms:{wound:this.wound},vertexHead:'attribute float along; varying float vAlong;',vertex:'vec3 transformed = position; vAlong = along;',head:'uniform float wound; varying float vAlong;',code:'if (vAlong > wound) discard;'})
+    const silk=soak(new T.MeshStandardMaterial({name:'Ribbon',color:ribbons[id],roughness:.26,metalness:.12,side:T.DoubleSide}),{key:'ribbon-2',uniforms:{wound:this.wound,snowLight},vertexHead:'attribute float along; varying float vAlong;',vertex:'vec3 transformed = position; vAlong = along;',head:'uniform float wound; uniform vec3 snowLight; varying float vAlong;',code:'if (vAlong > wound) discard;'+snowy})
     this.ribbon=new T.Mesh(band(size),silk);this.ribbon.name='Ribbon';this.ribbon.receiveShadow=true;root.add(this.ribbon)
     this.bow=new T.Mesh(bowShape(.75+Math.max(w,d)*.9),silk);this.bow.name='Bow';this.bow.position.y=h+.007;this.bow.castShadow=true;root.add(this.bow)
   }

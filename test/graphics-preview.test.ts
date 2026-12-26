@@ -49,9 +49,9 @@ test('the captions are the decision\'s words in both languages',t=>{
   const previous=isIcelandic()?'is':'en'
   t.after(()=>setLanguage(previous))
   setLanguage('is')
-  assert.deepEqual(tiers.map(lensCaption),['Hraðast · minni glampi og úði','Jafnvægi · meiri glampi og úði','Fallegast · djúpir skuggar, hraðaþoka, mestur glampi og úði'])
+  assert.deepEqual(tiers.map(lensCaption),['Hraðast · minni glampi og úði','Jafnvægi · meiri glampi og úði','Fallegast · djúpir skuggar, mestur glampi og úði'])
   setLanguage('en')
-  assert.deepEqual(tiers.map(lensCaption),['Fastest · less glint and spray','Balanced · more glint and spray','Best looking · deep shadows, speed blur, most glint and spray'])
+  assert.deepEqual(tiers.map(lensCaption),['Fastest · less glint and spray','Balanced · more glint and spray','Best looking · deep shadows, most glint and spray'])
 })
 
 test('the wipe runs the way the arrow points',()=>{

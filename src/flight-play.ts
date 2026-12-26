@@ -1,5 +1,6 @@
+import { write } from './party/album'
 import {
-  flightRoute, flightStart, runway, runwayYaw, touchdown,
+  flightRoute, flightStart, liftAt, liftSeconds, landing, runway, runwayYaw,
   type FlightAction, type FlightGoal, type FlightGround, type FlightId,
 } from './flight-routes'
 import { tr } from './i18n'
@@ -16,16 +17,16 @@ function say(speaker:StorySpeaker,is:string,en:string):StoryLine {
 
 export const flightIntro:Record<FlightId,readonly StoryLine[]>={
   heli:[
-    say('gummi','Aron Máni og Jói! Hjólið datt af Masseynum og rúllaði niður í fjöru!',
-      'Aron Máni and Jói! The wheel fell off my Massey and rolled to the beach!'),
+    say('gummi','Hjólið datt af Masseynum og rúllaði í fjöruna!',
+      'The wheel fell off my Massey and rolled to the beach!'),
     say('gummi','Sækið það á þyrlunni! Haldið inni og upp, upp, upp!',
       'Fetch it in the helicopter! Hold down and up, up, up!'),
   ],
   plane:[
     say('betty','Pósturinn er kominn, strákar! Fimm pokar og ein flugvél.',
       'The mail is here, boys! Five bags and one plane.'),
-    say('betty','Sleppið einum poka við hvern fána. Fallhlífin sér um rest!',
-      'Drop one bag at each flag. The parachute will do the rest!'),
+    say('betty','Sleppið poka við hvern fána. Fallhlífin hjálpar til!',
+      'Drop a bag at each flag. The parachute helps!'),
   ],
   haywing:[
     say('brodir','Sjáið þið hvað ég smíðaði úr gömlu rakstrarvélinni?',
@@ -33,17 +34,17 @@ export const flightIntro:Record<FlightId,readonly StoryLine[]>={
   ],
 }
 const endings:Record<FlightId,StoryLine>={
-  heli:say('gummi','Þið björguðuð hjólinu og lambinu hennar Kollu! Besta björgunarsveitin í dalnum!',
-    'You rescued the wheel and Kolla’s lamb! The best rescue team in the valley!'),
-  plane:say('betty','Fimm pokar á réttum stað! Og sjáið, hér er bréf til ykkar.',
-    'Five bags delivered! And look, here’s a letter for you.'),
-  haywing:say('brodir','Sjáið allar litræmurnar! Ætli við getum líka flogið á sláttuvélinni?',
-    'Look at all those ribbons! Do you think the mower can fly too?'),
+  heli:say('gummi','Þið björguðuð hjólinu og lambinu hennar Kollu!',
+    'You rescued the wheel and Kolla’s lamb!'),
+  plane:say('betty','Fimm pokar á réttum stað!',
+    'Five bags delivered!'),
+  haywing:say('brodir','Sjáið litina! Næst fljúgum við á sláttuvélinni.',
+    'Look at the colours! Next we’ll fly on the mower.'),
 }
 const instructions:Record<FlightAction,readonly [string,string]>={
   takeoff:['Take off','Hefja flug'],
-  ring:['Fly through the ring','Fljúga í gegnum hringinn'],
-  search:['Turn on the light','Kveikja á ljósinu'],
+  ring:['Through the ring','Í gegnum hringinn'],
+  search:['Find the wheel','Finna hjólið'],
   lift:['Winch up the wheel','Hífa hjólið upp'],
   deliver:['Lower the wheel','Láta hjólið síga'],
   mail:['Drop the mail','Sleppa póstinum'],
@@ -54,9 +55,15 @@ const instructions:Record<FlightAction,readonly [string,string]>={
 }
 // search, lift, deliver and touchdown are the helicopter's alone.
 const duration:Partial<Record<FlightAction,number>>={
-  search:4.5,lift:2.6,deliver:3,mail:2.2,streamer:3.5,touchdown:3.6,
+  search:4.5,lift:liftSeconds,deliver:3,mail:2.2,streamer:3.5,touchdown:3.6,
 }
 const isJob=(g:FlightGoal)=>!!duration[g.action]
+// How high and how fast an aeroplane comes into the picture of its landing.
+const flare={high:5.5,speed:30}
+// The lamp lights itself over its mark, and there the hook goes down by itself: nobody is asked for either.
+const byItself=(g:FlightGoal)=>g.action==='search' || g.action==='lift'
+// The lamp is no stop: the helicopter comes over its mark at a walk and drifts on towards what it finds, in metres a second.
+const drift=6
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v))
 const approach=(a:number,b:number,step:number)=>a+clamp(b-a,-step,step)
 const smooth=(v:number)=>{const t=clamp(v,0,1);return t*t*(3-2*t)}
@@ -66,10 +73,12 @@ const limit:Record<FlightId,number>={heli:39,plane:57,haywing:46}
 // Bank into turns and nose down at cruise speed, in radians: a pose only,
 // the path is the same. The helicopter leans like one.
 const lean:Record<FlightId,{bank:number,nose:number}>={heli:{bank:.42,nose:.16},plane:{bank:.59,nose:0},haywing:{bank:.59,nose:0}}
-// Counted pulls: the winch stops at each third for the next tap.
-const pulls:Partial<Record<FlightId,Partial<Record<FlightAction,number>>>>={heli:{lift:3}}
+// The winch stops half way, when the straps are taut, until somebody holds the pedal.
+const pulls:Partial<Record<FlightId,Partial<Record<FlightAction,number>>>>={heli:{lift:2}}
+/** Metres the machine rises with its load while the lens goes back. */
+const risesBy=6
 // Nobody waits: an unanswered prompt over the helicopter's hover is done for
-// the child after this long, and a winch pull after pullWait.
+// the child after this long, and the winch goes on after pullWait.
 export const promptWait=4,pullWait=1.5
 // Hands off everything: after this long the flight goes on by itself, slowly,
 // until somebody takes it again.
@@ -176,9 +185,9 @@ export class FlightPlay {
   private introTime=0
   // Seconds since anybody touched anything.
   idle=0
-  // Seconds a prompt or a winch pull has waited for a tap; autos counts the
-  // jobs the game began for the child; pull counts the
-  // winch pulls begun and awaiting holds the winch for the next one.
+  // Seconds a prompt or the winch has waited for a hand; autos counts the
+  // jobs the game began for the child; pull counts the parts of a lift begun
+  // and awaiting holds the winch for the second.
   wait=0
   autos=0
   pull=0
@@ -228,9 +237,8 @@ export class FlightPlay {
   get bearing(){return this.distance<1?0:angle(Math.atan2(this.goal.x-this.x,this.z-this.goal.z)-this.yaw)}
   get interact(){return isJob(this.goal)}
   get inRange(){return this.distance<=this.goal.radius}
-  // The lamp lights itself over its mark: nobody is asked for it.
   get canAct(){
-    return this.phase==='drive' && this.interact && this.goal.action!=='search' && !this.queued && !this.progress &&
+    return this.phase==='drive' && this.interact && !byItself(this.goal) && !this.queued && !this.progress &&
       this.distance<=(this.id==='heli'?72:148)
   }
   get lineCount(){return this.phase==='intro'?flightIntro[this.id].length:1}
@@ -255,7 +263,7 @@ export class FlightPlay {
     if(!this.store)return
     const key=flightKey(this.id),text=JSON.stringify({...this.journal,route:flightRouteVersion[this.id]})
     try {
-      this.store.setItem(key,text)
+      write(this.store,key,text)
       pending.get(this.store)?.delete(key)
     } catch {
       const map=pending.get(this.store)??new Map<string,string>()
@@ -295,8 +303,7 @@ export class FlightPlay {
     this.rotor=previous ? .85 : 0
     this.pitch=this.bank=this.boost=this.spark=this.manual=0
     this.stay=0
-    // Whoever comes back on the last glide is told once more that it lands by itself.
-    this.since=this.goal.action==='land'?0:99
+    this.since=99
     this.wait=this.pull=0
     this.awaiting=false
     this.hand=this.handIdle=this.climbRate=0
@@ -308,6 +315,7 @@ export class FlightPlay {
     const past=this.goals.slice(0,this.target)
     this.jobs=past.filter(isJob).length
     this.cargo=past.filter(g=>g.action==='lift'||g.action==='deliver').at(-1)?.action==='lift'
+    if(this.goal.action==='land')this.touchDown()
   }
 
   // True when the tap did something.
@@ -315,7 +323,7 @@ export class FlightPlay {
     if(this.awaiting) {this.nextPull();return true}
     if(this.progress || this.queued)return false
     // Accept a tap before the visible cue. Far from a job a tap does nothing.
-    if(this.interact && this.goal.action!=='search' && (this.canAct || this.distance<(this.id==='heli'?115:214))) {
+    if(this.interact && !byItself(this.goal) && (this.canAct || this.distance<(this.id==='heli'?115:214))) {
       this.queued=true
       this.save()
       this.chime?.(659.25)
@@ -348,7 +356,10 @@ export class FlightPlay {
       this.rotor=action==='touchdown'?.35:0
       this.phase='outro'
       this.outroTime=0
-    } else this.target++
+    } else {
+      this.target++
+      if(this.goal.action==='land')this.touchDown()
+    }
     // A ring answers with its light. A bell at every ring was a bell every five
     // seconds of the way; what is done and what is reached has the one answer.
     const {chime}=this
@@ -383,28 +394,24 @@ export class FlightPlay {
     if(next>=end)this.complete()
   }
 
+  /** A plain cut to the last of the landing, a few metres over the runway. */
+  private touchDown() {
+    this.along(landing.from,flare.high)
+    this.yaw=runwayYaw
+    this.speed=flare.speed
+    this.bank=this.pitch=this.climbRate=0
+    this.placed=true
+  }
   private land(dt:number) {
-    const heli=this.id==='heli'
-    const {along,lateral}=runway.project(this.x,this.z)
-    const stop=runway.project(this.goal.x,this.goal.z).along
-    const remaining=Math.max(0,stop-along)
-    const desired=Math.min(heli?29:36,Math.sqrt(remaining*(heli?7:4.8)))
-    this.speed=approach(this.speed,desired,dt*8)
-    const d=along+Math.min(remaining,this.speed*dt)
-    const offset=lateral*Math.exp(-dt*1.65)
-    const p=runway.at(d,offset)
-    this.yaw+=angle(runwayYaw-this.yaw)*perSecond(2.2,dt)
-    this.bank*=Math.exp(-dt*2.8)
-    this.pitch=approach(this.pitch,heli?0:-.063*smooth((touchdown-d)/120),dt*.28)
-    this.boost=0
-    const rise=38*smooth(((heli?stop:touchdown)-d)/((heli?stop:touchdown)+200))
-    const surface=this.ground(p.x,p.z)
-    // The brook cuts into the ground just before the southern threshold.
-    // Follow a smooth glide slope over the cut instead of copying the dip.
-    this.position(p.x,p.z,approach(this.y,surface+rise,dt*8))
+    const {from,touch,stop}=landing
+    const d=Math.min(stop,runway.project(this.x,this.z).along+this.speed*dt)
+    this.speed=Math.min(flare.speed,flare.speed*Math.sqrt((stop-d)/(stop-touch)))
+    const up=Math.max(0,(touch-d)/(touch-from))
+    this.along(d,flare.high*up**1.5)
+    // The nose comes up over the grass and down again on the runway.
+    this.pitch=approach(this.pitch,up?.055*(1-up):0,dt*.09)
     if(stop-d<.05) {
       this.along(stop,0)
-      this.yaw=runwayYaw
       this.complete()
     }
   }
@@ -414,7 +421,6 @@ export class FlightPlay {
     this.pull++
     this.awaiting=false
     this.wait=0
-    this.chime?.(523.25+this.pull*130)
   }
   // The game presses for a child who has not, after promptWait or pullWait.
   private press() {
@@ -440,11 +446,18 @@ export class FlightPlay {
     this.progress=Math.min(stop,this.progress+dt/duration[action]!)
     if(this.progress<1 && this.progress>=stop)this.awaiting=true
     if(action==='search') {
-      // Pan the lamp to the discovered crate, including when it was behind
-      // the aircraft on approach. The helicopter stays over its own mark.
+      // The nose comes round to the load, and the machine drifts towards it.
       const next=this.goals[this.target+1]
       const toward=Math.atan2(next.x-this.x,this.z-next.z)
       this.yaw=angle(this.yaw+angle(toward-this.yaw)*perSecond(2.6,dt))
+      this.speed=approach(this.speed,drift,dt*6)
+      const x=this.x+Math.sin(this.yaw)*this.speed*dt,z=this.z-Math.cos(this.yaw)*this.speed*dt
+      this.position(x,z,Math.max(this.baseY,this.ground(x,z)+12))
+      this.pitch=approach(this.pitch,0,dt*.4)
+    } else if(action==='lift') {
+      // The hoist stands over the load, and with the load out the machine climbs.
+      this.yaw=angle(this.yaw+angle(this.goal.yaw-this.yaw)*perSecond(2.6,dt))
+      this.position(this.x,this.z,this.baseY+risesBy*smooth((this.progress*liftSeconds-liftAt.clear)/(liftSeconds-liftAt.clear)))
     } else if(this.id!=='heli') {
       this.speed=approach(this.speed,action==='mail'?28:32,dt*10)
       const x=this.x+Math.sin(this.yaw)*this.speed*dt,z=this.z-Math.cos(this.yaw)*this.speed*dt
@@ -521,8 +534,8 @@ export class FlightPlay {
   private cruise(dt:number,input:Controls,lift=0) {
     const {goal,distance,bearing}=this
     const heli=this.id==='heli'
-    const job=this.interact
-    const stable=heli && job && distance<32
+    const job=this.interact,passing=goal.action==='search'
+    const stable=heli && job && !passing && distance<32
     // A soft boundary points the nose back into the valley. Keep the
     // pilot in the mapped area even with a stuck steering axis.
     const edge=this.x< -1430 || this.x>675 || this.z< -2980 || this.z>1150 ||
@@ -542,12 +555,12 @@ export class FlightPlay {
     // and a dive gives it back. The job and landing caps below still hold.
     if(!heli && this.hand)desired=clamp(desired-1.1*this.climbRate*smooth(this.hand),12,limit[this.id]*1.31)
     if(job || goal.action==='approach') {
-      const cap=heli && job?0:goal.action==='approach'?32:26
+      const cap=passing?drift:heli && job?0:goal.action==='approach'?32:26
       desired=Math.min(desired,Math.sqrt(cap*cap+15*Math.max(0,distance-20)))
     }
     // The last 72 m into a job, or once a tap is queued, fly themselves.
     if(heli && job && (distance<72 || this.queued) && !input.brake && !input.handbrake)
-      desired=Math.max(desired,Math.min(11,Math.sqrt(15*Math.max(0,distance-20))))
+      desired=Math.max(desired,Math.min(11,Math.sqrt((passing?drift*drift:0)+15*Math.max(0,distance-20))))
     if(stable)desired=Math.min(11,distance*1.5)
     this.speed=approach(this.speed,desired,dt*(desired>this.speed?9.4:14))
     this.yaw=angle(this.yaw+turning*dt)
@@ -555,7 +568,7 @@ export class FlightPlay {
     const step=Math.min(this.speed*dt,stable?distance:Infinity)
     const x=this.x+Math.sin(this.yaw)*step,z=this.z-Math.cos(this.yaw)*step
     const surface=Math.max(0,this.ground(x,z))
-    const minimum=stable?10:heli?12:18
+    const minimum=stable?Math.min(10,goal.y-Math.max(0,this.ground(goal.x,goal.z))):heli?12:18
     let desiredY=goal.y+(surface+66-goal.y)*smooth((distance-55)/280)
     // A low leg keeps within its cap above the gate instead of climbing.
     if(goal.cruise!==undefined)desiredY=Math.min(desiredY,goal.y+goal.cruise)
@@ -582,7 +595,7 @@ export class FlightPlay {
       this.placed=true
       this.speed=this.bank=this.pitch=0
       this.hover=true
-      if(this.queued || goal.action==='search')this.beginAction()
+      if(this.queued || byItself(goal))this.beginAction()
       return
     }
     if(this.distance>goal.radius || stable)return
@@ -662,6 +675,7 @@ export class FlightPlay {
         this.wait+=step
         if(this.wait>=(this.awaiting?pullWait:promptWait))this.press()
       } else this.wait=0
+      if(this.awaiting && input.throttle>.05)this.nextPull()
       if(this.stay>0) {
         // Hold the hover over the job just done so the scene below plays out.
         this.stay=Math.max(0,this.stay-step)

@@ -1,0 +1,16 @@
+/* Heim fyrir jól: the last picture has one thing on the glass, and later a key. */
+.jol-end{position:absolute;inset:0;pointer-events:none;z-index:7}
+.jol-end p{position:absolute;left:0;right:0;top:12.5vh;margin:0;text-align:center;opacity:0;transition:opacity 1.5s ease-in-out}
+.jol-end p,#ui .win-quiet h2{font:normal 700 clamp(32px,min(5.7vw,9.6vh),156px)/1 var(--display);letter-spacing:.01em;text-transform:none;color:#fff6e2;text-shadow:0 .02em .28em #04101fb8,0 0 .9em #04101f80}
+.jol-end[data-said] p{opacity:1}
+/* The page after it: the same words in the same place, and three small doors. Nothing leaps in. */
+#ui .win-quiet header{left:0;right:0;top:12.5vh;max-width:none;text-align:center;animation:none}
+#ui .win-quiet .menu .action{animation:jol-doors .8s ease-out backwards}
+#ui .win-quiet .win-small{background:#0b2742c4;box-shadow:none}
+#ui .win-quiet .win-small::before,#ui .win-quiet .win-small::after{content:none}
+#ui .win-quiet .win-small:is(:focus,:hover){background:#fff6e2;color:#0b1c30;scale:1.04;outline:0}
+[data-screen=field-finish]:has(.win-quiet) #ui{background:linear-gradient(0deg,#030d1a99,#030d1a00 22%)}
+@keyframes jol-doors{from{opacity:0}}
+/* The dial and the pause mark go when the car stands. Esc still pauses. */
+[data-jol-end] .speedo{opacity:0!important}
+[data-screen=field] [data-jol-end]~#ui .pause-icon:not(:hover){opacity:0}

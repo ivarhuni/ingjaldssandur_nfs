@@ -1,7 +1,8 @@
 
 # Stacked basalt flows out of a 10 m elevation model: cliff bands, sharpened gullies, chutes down the fall line, scree and moss.
 # No simulation: the survey already holds the real gullies, they are only cut sharper. About a minute for the whole valley.
-# usage: mountains.py [x0 z0 size]   writes maps/valley-map.bin (RGBA8), maps/valley-delta.bin (int16, cm) and a hillshade.
+# usage: mountains.py [x0 z0 size]   writes maps/valley-map.bin (RGBA8), maps/valley-delta.bin (int16, cm), maps/valley-open.bin (how much sky
+# every fourth sample sees, 8 bits) and a hillshade.
 import numpy as np, json, base64, sys, os, time, struct, zlib
 from numpy.fft import rfft2, irfft2, fftfreq, rfftfreq
 t0 = time.time(); log = lambda *a: print(f'{time.time() - t0:6.1f}s', *a, flush=True)
@@ -101,6 +102,18 @@ for _ in range(40):
 top = rock + debris
 delta = np.clip(top - base, -30, 30); top = base + delta
 log('delta', float(delta.min()), float(delta.max()), float(np.abs(delta).mean()), 'flows', len(edges))
+# How much of the sky a place sees: in 16 directions the highest thing on the way, and what stands below it is lost.
+def openness(a, every=4):
+    here = a[::every, ::every]; rows, cols = np.indices(here.shape, np.float32) * every; total = np.zeros_like(here)
+    for k in range(16):
+        turn = k * np.pi / 8; steep = np.zeros_like(here)
+        for far in (20, 40, 80, 160, 320, 640, 1280, 2560):
+            y, x = rows + np.sin(turn) * far / cell, cols + np.cos(turn) * far / cell
+            there = (y >= 0) & (y <= R - 1) & (x >= 0) & (x <= C - 1)
+            steep = np.maximum(steep, np.where(there, (sample(a, y, x) - here) / far, 0))
+        total += 1 / (1 + steep * steep)      # the square of the cosine of that angle
+    return total / 16
+sky = openness(top); log('sky', float(sky.min()), float(sky.mean()), float(sky.max()))
 s1, gx, gy = slope(top); nrm = 1 / np.sqrt(1 + gx * gx + gy * gy)
 cliff = np.clip(ss(.78, 1.25, s1) + .5 * wallMask, 0, 1) * hill
 stone = np.clip(1.05 * ss(.03, .50, fan) + .30 * ss(.4, 1.6, -broadChutes) + .16 * ss(.2, 1.5, -fineChutes) + .30 * ss(.66, .90, s1) - .08, 0, 1) * hill
@@ -111,6 +124,7 @@ out[..., 2] = np.round(np.where(cliff > .5, .5 + cliff / 2, stone * .5) * 255)  
 out[..., 2] = np.round(np.clip(np.maximum(cliff, 0), 0, 1) * 255); out[..., 3] = np.round(hold * 255)
 tag = '' if not S else f'-{x0}-{z0}-{S}'
 out.tofile(f'{D}/valley-map{tag}.bin'); (np.round(stone * 255)).astype(np.uint8).tofile(f'{D}/valley-stone{tag}.bin'); np.round(delta * 100).astype(np.int16).tofile(f'{D}/valley-delta{tag}.bin')
+np.round(np.clip((sky - .45) / .55, 0, 1) * 254 + 1).astype(np.uint8).tofile(f'{D}/valley-open{tag}.bin')
 def png(path, a):
     hh, ww = a.shape[:2]; r_ = b''.join(b'\0' + a[y].tobytes() for y in range(hh)); c = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
     open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', ww, hh, 8, 2, 0, 0, 0)) + c(b'IDAT', zlib.compress(r_, 4)) + c(b'IEND', b''))

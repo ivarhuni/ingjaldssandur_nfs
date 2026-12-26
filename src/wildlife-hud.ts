@@ -1,6 +1,6 @@
 import type { FieldContext } from './field'
 import { tr } from './i18n'
-import { VisitKey, VisitPlate } from './visit-glass'
+import { GlassPlate, GlassStrip, PairKey } from './glass'
 import { wildlifeCount, type WildlifePlay } from './wildlife-play'
 
 export function caption(index:number) {
@@ -8,43 +8,37 @@ export function caption(index:number) {
 }
 export function wildlifeConversation(outro:boolean) {
   return outro?
-    tr('Look at that puffin! Aron Máni, save a place for these three by my kitchen window.',
-      'Sjáið lundann! Aron Máni, geymdu pláss fyrir þessar þrjár myndir í eldhúsglugganum mínum.') :
+    tr('Lovely pictures! I am hanging them up in the kitchen.','Fínar myndir! Ég hengi þær upp í eldhúsinu.') :
     tr('Aron Máni and Jói, will you take three bird photos for me?',
       'Aron Máni og Jói, takið þið þrjár fuglamyndir handa mér?')
 }
 
-function write(node:HTMLElement,text:string) {
-  if(node.textContent!==text)node.textContent=text
-}
 const camera='<svg viewBox="0 0 56 56" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round"><path fill="#5de8ee" stroke="#fff" stroke-width="3" d="M6 16H15L20 8H37L42 16H50V45H6Z"/><circle cx="28" cy="30" r="12" fill="#09203a" stroke="#fff" stroke-width="3"/><circle cx="25" cy="27" r="3" fill="#fff"/><circle cx="44" cy="21" r="2" fill="#ce3515"/></svg>'
 
 const smooth=(u:number)=>{const t=Math.max(0,Math.min(1,u));return t*t*(3-2*t)}
-/** Seconds each of Bettý's two recordings lasts. */
-const spoken=[3.4,6.4] as const
 
 export class WildlifeHud {
   private readonly root=document.createElement('div')
   private readonly ui
+  private readonly strip
   private readonly plate
   private readonly key
   private previous=-1
-  private said=0
-  private act=''
   private slide?:{photo:HTMLElement,x:number,y:number,scale:number}
   constructor(ctx:FieldContext,private readonly play:WildlifePlay) {
     const {root}=this
-    root.className='story-hud wildlife'
-    root.innerHTML=`
-      <div class="visit-strip">${camera}<b></b></div>
-      <div class="wildlife-album" role="img">
-        ${Array.from({length:wildlifeCount},(_,i)=>`<div><canvas width="640" height="480"></canvas><span>${caption(i)}</span></div>`).join('')}
-      </div>
-      <div class="wildlife-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`
-    const el=(s:string)=>root.querySelector<HTMLElement>(s)!
-    this.ui={caption:el('.visit-strip b'),album:el('.wildlife-album'),frame:el('.wildlife-frame'),photos:[...root.querySelectorAll('canvas')]}
-    this.plate=new VisitPlate(root)
-    this.key=new VisitKey(root,ctx)
+    root.className='wildlife'
+    root.innerHTML='<div class="wildlife-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>'
+    // The three photographs are the pips of this visit: a frame each, until it is taken.
+    this.strip=new GlassStrip(root,{picture:camera})
+    const album=document.createElement('div')
+    album.className='wildlife-album'
+    album.setAttribute('role','img')
+    album.innerHTML=Array.from({length:wildlifeCount},(_,i)=>'<div><canvas width="640" height="480"></canvas><span>'+caption(i)+'</span></div>').join('')
+    this.strip.root.append(album)
+    this.ui={album,frame:root.querySelector<HTMLElement>('.wildlife-frame')!,photos:[...root.querySelectorAll('canvas')]}
+    this.plate=new GlassPlate(root)
+    this.key=new PairKey(root,ctx)
     ctx.hud.appendChild(root)
     for(const [i,photo] of this.ui.photos.entries()) {
       const saved=play.print(i)
@@ -84,10 +78,9 @@ export class WildlifeHud {
   /** hand: somebody follows or steers. */
   update(dt=0,hand=false,film=false) {
     const {play,ui,root}=this
-    const {phase,index,count,reward}=play
+    const {phase,count,reward}=play
     if(phase==='done')return
     if(root.dataset.phase!==phase)root.dataset.phase=phase
-    write(ui.caption,phase==='outro' ? tr('Bettý’s album','Albúmið hennar Bettýjar') : caption(index))
     if(this.previous!==count) {
       this.previous=count
       ui.album.setAttribute('aria-label',tr('Photos','Myndir')+' '+count+' / '+wildlifeCount)
@@ -106,16 +99,12 @@ export class WildlifeHud {
     const taken=reward||play.leaving?'yes':'no'
     if(root.dataset.taken!==taken)root.dataset.taken=taken
     // Whoever speaks stands there until the recording is over, also when play has begun.
-    if(!film) {
-      if(phase!=='drive'&&this.act!==phase) {this.act=phase;this.said=0}
-      else this.said+=dt
-    }
-    const secs=spoken[Number(this.act==='outro')]
-    const speaks=!film&&!!this.act&&this.said<secs+.5
+    const {plate}=this, end=phase==='outro'
+    plate.frame(dt,film)
+    if(!film&&phase!=='drive')plate.tell('betty',wildlifeConversation(end),{clip:end?'host-birds-outro-1':'host-birds-1'})
+    const speaks=!film&&plate.showing
     // One thing at a time: the key comes when the words are gone.
     this.key.frame(dt,phase==='drive'&&!speaks&&!reward&&!play.leaving,hand,count>0)
-    if(speaks)this.plate.show('betty',wildlifeConversation(this.act==='outro'))
-    else this.plate.hide()
   }
   dispose(){this.root.remove()}
 }

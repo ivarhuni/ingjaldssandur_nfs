@@ -12,7 +12,7 @@ import { ivory, Parts, pivot, steel, tau, type Point } from './story-machinery-p
 // the lens flies through from one place to the next. All of it is built once
 // behind the loading screen and waits, hidden.
 
-const {clamp,lerp,smoothstep}=T.MathUtils
+const {lerp,smoothstep}=T.MathUtils
 const wood=0x8a6a48, old=0x6d5138, gold=0xf2b632, comb=0xe2262c, beak=0xf5a21c
 const plain=(roughness=.7,metalness=0)=>new T.MeshStandardMaterial({vertexColors:true,roughness,metalness})
 
@@ -349,45 +349,4 @@ export class SnowTongue {
   lift(u:number,lip:number,long:number){const from=1-16/long;return u<from?0:lip*((u-from)/(1-from))**2}
   /** How high its middle lies over the ground. */
   over(u:number,lip:number,long:number){return this.deep(0)*smoothstep(u,0,.05)+this.lift(u,lip,long)}
-}
-
-/** The cloud between two places. A single picture before the lens, never a cut. */
-export class CloudWipe {
-  readonly mesh:T.Mesh<T.BufferGeometry,T.ShaderMaterial>
-  constructor(light:string) {
-    const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3))
-    const [bright,dark]=light==='sunset'?[[1.0,.70,.52],[.46,.34,.46]]:light==='aurora'?[[.16,.20,.30],[.04,.06,.11]]:light==='rain'?[[.55,.60,.65],[.30,.34,.39]]:[[.92,.95,.99],[.52,.62,.74]]
-    this.mesh=new T.Mesh(g,new T.ShaderMaterial({name:'Crash | cloud',transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
-      uniforms:{much:{value:0},run:{value:0},shape:{value:1.78},bright:{value:new T.Vector3(...bright)},dark:{value:new T.Vector3(...dark)}},
-      vertexShader:'varying vec2 at; void main(){at=position.xy;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader:/* glsl */`
-        varying vec2 at;
-        uniform float much, run, shape;
-        uniform vec3 bright, dark;
-        float toss(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-        float soft(vec2 p){vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);return mix(mix(toss(i),toss(i+vec2(1.,0.)),f.x),mix(toss(i+vec2(0.,1.)),toss(i+vec2(1.)),f.x),f.y);}
-        float heap(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*soft(p);p=mat2(1.6,1.2,-1.2,1.6)*p+3.7;a*=.5;}return s;}
-        void main(){
-          vec2 p=vec2(at.x*shape,at.y);
-          // Billows come out of the middle and go by on every side.
-          float r=length(p), far=log(r+.12);
-          vec2 q=p/max(r,.001)*1.7+vec2(1.1,.8)*(far*1.5-run*2.);
-          float a=heap(q*1.3+7.), b=heap(p*1.4/(1.+run)+a*1.8+run*.7), n=mix(b,a,smoothstep(.15,.9,r));
-          float dense=smoothstep(1.02-much*1.35,1.42-much*1.35,n+.16*r+.12);
-          vec3 c=mix(dark,bright,smoothstep(.25,.78,n+.18*at.y));
-          gl_FragColor=vec4(c,dense);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`}))
-    this.mesh.name='Crash | cloud before the lens'
-    this.mesh.frustumCulled=false
-    this.mesh.renderOrder=9000
-    this.mesh.visible=false
-  }
-  show(much:number,run:number,shape=1.78) {
-    this.mesh.visible=much>.001
-    const u=this.mesh.material.uniforms
-    u.much.value=clamp(much,0,1);u.run.value=run;u.shape.value=shape
-  }
 }

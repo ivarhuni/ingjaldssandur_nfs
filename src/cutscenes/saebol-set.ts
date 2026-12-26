@@ -15,7 +15,6 @@ import { makeVehicle } from '../vehicle'
 import { duskOver } from './astun-set'
 import { rollOut, seatAt, troupe, type Way } from './hall-day-set'
 import { marksA3 as marks, roverRail } from './marks-a3'
-import { asked } from './snuran'
 
 const smooth=T.MathUtils.smoothstep
 const park=(mark:MarkPoint):Way=>({at:()=>mark,speed:()=>0,steer:()=>0})
@@ -129,29 +128,27 @@ export const saebolSet:SetBuilder=(ctx,scene,own)=>{
   return {
     root,driver:rover,ground,pose:cast.pose,look:cast.look,rides:cast.rides,speed:roverLine.speed,
     frame(t,dt,shot,taps,eye){
-      // What stands in the last film counts from the end of Bettý's question.
-      const now=end?Math.max(0,t-asked):t
-      const two=!end&&t>=16&&t<20,atPot=end?now>=10:t>=5.5,inside=!end&&t>=23&&t<26
+      const two=!end&&t>=16&&t<20,atPot=end?t>=10:t>=5.5,inside=!end&&t>=23&&t<26
       pot.root.visible=atPot&&!inside
-      wash.root.visible=end?now>=3&&now<6.5:t>=5.5&&t<26
+      wash.root.visible=end?t>=3&&t<6.5:t>=5.5&&t<26
       insert.root.visible=inside
       if(inside)insert.frame(t)
-      if(atPot)pot.frame(now,end)
+      if(atPot)pot.frame(t,end)
       wash.frame(t)
-      dusk?.on(now<6.5)
-      shape.root.visible=end&&now>=6.5&&now<10
+      dusk?.on(t<6.5)
+      shape.root.visible=end&&t>=6.5&&t<10
       if(shape.root.visible){
-        const x=-966+(now-6.5)*13.2,z=-2720
+        const x=-966+(t-6.5)*13.2,z=-2720
         shape.root.position.set(x,ground(x,z)+.12+.16*Math.abs(Math.sin(t*8.3)),z)
         shape.root.scale.setScalar(2.41)
         shape.frame(t)
       }
-      cast.frame(t,dt,taps,{only:end?(now<3?['betty']:[]):t<5.5?['rival']:two?['aron','joi']:inside?[]:
+      cast.frame(t,dt,taps,{only:end?(t<3?['betty']:[]):t<5.5?['rival']:two?['aron','joi']:inside?[]:
         ['car','volvo','cx3','joi','aron',...t<11.5||t>=20&&t<23?['betty']:[]]})
       if(atPot&&!two&&!inside){
         for(const id of ['siggi','halla'] as const){
           const part=cast.parts.get(id)!
-          const low=end?smooth(now,id==='siggi'?10.23:10.43,10.94):0
+          const low=end?smooth(t,id==='siggi'?10.23:10.43,10.94):0
           cast.company.play(id,t,part.acts,{blocking:part.blocking,seat:{...seats.pot,height:.395-(id==='siggi'?.354:.317)*low}})
         }
       }

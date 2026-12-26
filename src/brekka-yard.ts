@@ -5,12 +5,16 @@ import { isDescent } from './descent'
 import { parcels } from './farm-parcels'
 import { terrainFor } from './terrain-height'
 import { surfaceTexture } from './terrain-material'
+import { above, lightPlots, plotName, plotOf } from './farm-footing'
+import { hasFarmModel } from './farm-models'
 import { turfTexture } from './turf'
 import { activeGraphics } from './graphics'
+import { corners, laySquare, sunOnSheet } from './ground-sheet'
 import { gravelTexture } from './road-gravel'
 import type { SkyLight } from './sky'
 import type { Steps } from './steps'
 import type { Track } from './types'
+import { hasYardGravel, sunnyYard, yardGravelGLSL, yardGravelUniforms } from './yard-gravel'
 
 // Use the same local frames as the farm kit, including the offset of the
 // working sheep house. The pale yard and narrow worn edge follow the overhead
@@ -47,6 +51,8 @@ function yardPalette(light:SkyLight) {
 export function brekkaYardLight(world:T.Object3D|null) {
   const yard=world?.getObjectByName(yardName)
   const bank=world?.getObjectByName('Brekka | short pasture')
+  const plots:T.Object3D[]=[]
+  world?.traverse(o=>{ if(o.name===plotName) plots.push(o) })
   let previous:SkyLight|undefined
   return (light:SkyLight)=>{
     if(light===previous)return
@@ -57,18 +63,21 @@ export function brekkaYardLight(world:T.Object3D|null) {
       uniforms.turf.value.copy(turf)
       uniforms.stone.value.copy(stone)
       uniforms.glow.value=glow
+      if(uniforms.sunny) uniforms.sunny.value=sunnyYard(light)
     }
     if(bank instanceof T.InstancedMesh && bank.material instanceof T.MeshLambertMaterial)
       bank.material.color.setScalar(pastureLight(light))
+    for(const plot of plots) lightPlots(plot,light)
   }
 }
 
 /** Drawn over a map of the grass, this takes as much of it away as the yard is worn. The colour stays. */
 export function yardWear(yard:T.Mesh<T.BufferGeometry,T.ShaderMaterial>) {
   const {vertexShader,fragmentShader,uniforms,defines}=yard.material
-  const end=fragmentShader.indexOf('float pool =')
+  // The last one: the gravel of High (yard-gravel.ts) has pools of its own.
+  const end=fragmentShader.lastIndexOf('float pool =')
   if(end<0) throw Error('The yard shader has changed')
-  return new T.ShaderMaterial({name:'Meadow · worn yard',uniforms,defines:{...defines},vertexShader,
+  return new T.ShaderMaterial({name:'Meadow · worn yard',uniforms,defines:{...defines,YARD_GRAVEL:false},vertexShader,
     fragmentShader:fragmentShader.slice(0,end)+'gl_FragColor = vec4(0.,0.,0.,smoothstep(.10,.62,worn) + shadow); }',
     transparent:true,depthTest:false,depthWrite:false,toneMapped:false,blending:T.CustomBlending,
     blendSrc:T.ZeroFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor})
@@ -84,40 +93,38 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
   group.name = 'Brekka | home field'
   if (track.id !== 'brekka' && !isDescent(track)) return group
   const land = terrainFor(track)
-  const detailed = activeGraphics().shader === 'high'
+  const detailed = activeGraphics().shader === 'high', stones = detailed && hasYardGravel()
   const home = parcel(track,'brekka'), barn = parcel(track,'garage')
   const points:number[] = [], coords:number[] = [], indices:number[] = []
-  // Match the terrain's two-metre triangulation, including the diagonal.
+  // On the terrain's own triangles (ground-sheet.ts).
   // Clip the whole patch before the circuit shoulder.
-  const xMin = -30, xMax = 56, zMin = -60
-  const stride = 1 + (xMax-xMin)/2
-  for (let z=zMin;z<=6;z+=2) {
-    for (let x=xMin;x<=xMax;x+=2) {
-      const i = points.length/3
-      points.push(x,land.height(x,z),z)
-      coords.push(...home.local(x,z),...barn.local(x,z))
-      if (x===xMin || z===zMin || land.nearbyRoad(x-1,z-1)<track.width/2+4) continue
-      indices.push(i-stride-1,i-1,i-stride,i-1,i,i-stride)
-    }
-  }
+  const corner = corners((x,z) => {
+    points.push(x,land.height(x,z),z)
+    coords.push(...home.local(x,z),...barn.local(x,z))
+  })
+  for (let z=-60;z<6;z+=2) for (let x=-30;x<56;x+=2)
+    if (land.nearbyRoad(x+1,z+1)>=track.width/2+4) laySquare(land.height,x,z,corner,indices)
   const pad = new T.BufferGeometry()
   pad.setAttribute('position',new T.Float32BufferAttribute(points,3))
   pad.setAttribute('yards',new T.Float32BufferAttribute(coords,4))
   pad.setIndex(indices)
   const palette=yardPalette(light)
   const ground = new T.Mesh(pad,new T.ShaderMaterial({
-    defines:{ YARD_DETAIL:detailed, WET_YARD:detailed && light==='rain' },
+    defines:{ YARD_DETAIL:detailed, YARD_GRAVEL:stones, WET_YARD:detailed && light==='rain' }, lights:true,
     uniforms:{
-      ...T.UniformsUtils.clone(T.UniformsLib.fog),
+      ...T.UniformsUtils.clone(T.UniformsLib.fog), ...sunOnSheet.uniforms(),
       grain:{value:grain ?? surfaceTexture()},
       stems:{value:stems ?? turfTexture()},
-      ...(detailed && {chips:{value:flakes ?? gravelTexture()}}),
+      ...(detailed && !stones && {chips:{value:flakes ?? gravelTexture()}}),
+      ...(stones && yardGravelUniforms(light)),
       walls:{value:new T.Vector4(home.w/2,home.d/2,barn.w/2,barn.d/2)},
       // The bent neck sits 1.4 m from the pole, turned -.8 rad in the
       // farmhouse frame. Project onto exactly the same triangles as the lawn.
       mast:{value:new T.Vector2(...mast)},
       garden:{value:new T.Vector3(grassEast,gardenEnd,gardenDoor)},
       bulb:{value:new T.Vector2(13+1.4*Math.cos(-.8),3.9-1.4*Math.sin(-.8))},
+      // The house and the long barn bring their own shade, fitted to their walls.
+      fitted:{value:Number(['brekka','brekka-garage'].every(id=>plotOf(id) && hasFarmModel(id)))},
       glow:{value:palette.glow}, turf:{value:palette.turf}, stone:{value:palette.stone},
     },
     transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1,
@@ -126,11 +133,16 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
       attribute vec4 yards;
       varying vec4 local;
       varying float range;
+      ${stones ? 'varying vec2 spot;' : ''}
+      ${sunOnSheet.vertexHead}
       #include <fog_pars_vertex>
       void main() {
+        ${sunOnSheet.vertex}
+        ${stones ? 'spot = position.xz;' : ''}
         local = yards;
         vec4 mvPosition = modelViewMatrix * vec4(position,1.);
         range = length(mvPosition.xyz);
+        ${above}
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }
@@ -140,7 +152,7 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
       varying float range;
       uniform sampler2D grain;
       uniform sampler2D stems;
-      #ifdef YARD_DETAIL
+      #if defined(YARD_DETAIL) && !defined(YARD_GRAVEL)
         uniform sampler2D chips;
       #endif
       uniform vec4 walls;
@@ -150,6 +162,9 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
       uniform vec2 mast;
       uniform vec3 garden;
       uniform float glow;
+      uniform float fitted;
+      ${sunOnSheet.fragmentHead}
+      ${stones ? yardGravelGLSL : ''}
       #include <fog_pars_fragment>
       float rectangle(vec2 p,vec2 b) {
         return length(max(abs(p)-b,vec2(0.)));
@@ -171,7 +186,8 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
         shadow=max(shadow,.61*(1.-smoothstep(.0,.53,stair)));
         shadow=max(shadow,.77*(1.-smoothstep(.01,.42,threshold)));
         float pole = min(length(h-mast),length(h-vec2(13.,3.9)));
-        shadow=max(shadow,.73*(1.-smoothstep(.04,.53,pole)));
+        float alone=.73*(1.-smoothstep(.04,.53,pole));
+        shadow=max(shadow,alone);
 
         // Work yard west of the tall wing. Let grass break through along
         // the low-traffic edges, especially around the south wall.
@@ -188,6 +204,7 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
           float ridge = length(vec2((b.x-crest)*.44,(b.y-22.)*.16));
           float tread = 1.-smoothstep(.24,1.15,ridge+.72*rough);
           shadow=max(shadow,.24*tread);
+          alone=max(alone,.24*tread);
           worn=max(worn,.44*tread);
         #endif
         float front=rectangle(h-vec2(walls.x+3.2,-1.5),vec2(2.81,walls.y+.12));
@@ -205,9 +222,12 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
           (1.-smoothstep(-.20,.57,gardenEdge+.68*rough));
         float path=1.-smoothstep(.46,.84,abs(h.y-garden.z)+.22*rough);
         worn=mix(worn,.88*path,grassSide);
+        // The eaves keep the rain off a strip of gravel along the walls, and the drip line ends it.
+        float dry=fitted*(1.-smoothstep(.34,.56,rectangle(h,walls.xy)+.22*rough));
+        worn=max(worn,.82*dry);
         float gravel=.89+.33*(stonework.b-.5)+.53*(stonework.a-.5)+.64*(grass.g-.42);
-        float dirt=.66+.3*smoothstep(.12,.83,worn);
-        vec3 col=stone * gravel * dirt;
+        float dirt=.66+.3*smoothstep(.12,.83,worn)+.13*dry;
+        vec3 col=stone * gravel * dirt, shade=underSun();
         #ifdef YARD_DETAIL
           // Two scales of the field's basalt, with the larger fragments
           // pushed out of the tractor ruts. The tread path is an estimate
@@ -230,16 +250,26 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
           float along = before>daily ? apronRun*3.68+wheel*2.1 : b.y*3.68+rut*2.1;
           float print = abs(fract(along)-.5);
           float lip = (1.-smoothstep(.074,.22,print))*(1.-smoothstep(.013,.061,fwidth(apronRun)));
-          vec2 stones = mat2(.87,.493,-.493,.87)*h + (grass.rg-.5)*.147;
-          vec4 rock = texture2D(chips,stones*.156);
-          vec4 fines = texture2D(chips,h*.389);
-          float pitch = dot(rock.rg-.5,vec2(-.61,.44));
-          float facets = 1.19*(rock.b-.477)+pitch+.59*(fines.b-.477);
+          #ifdef YARD_GRAVEL
+            float high;
+            vec3 pebbles = yardGravel(press,shade.r,high);
+            vec4 rock = vec4(.5,.5,.477 + .4*(pebbles.g-.97),high);
+            float pitch = 0., facets = 0.;
+          #else
+            vec2 stones = mat2(.87,.493,-.493,.87)*h + (grass.rg-.5)*.147;
+            vec4 rock = texture2D(chips,stones*.156);
+            vec4 fines = texture2D(chips,h*.389);
+            float pitch = dot(rock.rg-.5,vec2(-.61,.44));
+            float facets = 1.19*(rock.b-.477)+pitch+.59*(fines.b-.477);
+          #endif
           vec3 ash = mix(stone,vec3(dot(stone,vec3(.25,.65,.10))),.49*rock.a);
           ash *= dirt*(.96+.22*(stonework.g-.44)+.23*(grass.g-.43)+.30*(stonework.a-.5));
           // Weeds stand between the ruts, where no wheel has been.
           float weeds = (1.-smoothstep(.10,.46,abs(way)+.5*rough))*smoothstep(-walls.w-1.,-walls.w+4.,b.y)*(1.-smoothstep(walls.w-3.,walls.w+3.,b.y));
           ash *= clamp(1.+facets*(1.-.69*press)-press*(.19+.20*lip),.46,1.58);
+          #ifdef YARD_GRAVEL
+            ash *= pebbles;
+          #endif
           ash = mix(ash,turf*(.80+.5*(grass.g-.42)),.62*weeds*smoothstep(-.10,.22,stonework.g-.40));
           #ifdef WET_YARD
             float damp = smoothstep(.40,.74,grass.r + .42*press+.18*(stonework.g-.44));
@@ -261,6 +291,9 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
           col = mix(col,ash,shown);
         #endif
         float alpha=.87*worn;
+        #ifdef YARD_GRAVEL
+          alpha=.87*yardEdge(worn,high,range);
+        #endif
         #ifndef WINTER
           // Uncut green under the taller stems on the bank. A subtle change
           // in the lay of the cut grass runs parallel to the west wall.
@@ -280,9 +313,11 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
           alpha += cover;
         #endif
         float pool = max(0.,1.-dot(h-bulb,h-bulb)/37.);
+        col *= shade;
         float warmth = glow * pool * pool * .47;
         float lit = warmth+alpha*(1.-warmth);
         col = mix(col*alpha,vec3(.82,.54,.245)*(.81+.2*gravel),warmth);
+        shadow=mix(shadow,alone,fitted);
         float opacity=shadow+lit*(1.-shadow);
         col*=(1.-shadow)/max(opacity,.001);
         gl_FragColor=sRGBTransferEOTF(vec4(col,opacity*(1.-smoothstep(98.,240.,range))));

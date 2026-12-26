@@ -20,7 +20,7 @@ test('every lit material reads the lamps from the same numbers, and none keeps a
   assert.equal((T.UniformsUtils.clone(T.UniformsLib.lights) as Record<string, T.IUniform>).lampData.value, lampUniforms.lampData.value)
   assert.doesNotMatch(T.ShaderChunk.lights_fragment_begin, /spotLights\[/)
   // Moon and sky first, lamps last: only the first two lose their colour at night.
-  assert.match(T.ShaderChunk.lights_fragment_end, /RE_IndirectDiffuse[^]*reflectedLight\.directDiffuse = mix[^]*ownLamps\([^]*otherLamps\(/)
+  assert.match(T.ShaderChunk.lights_fragment_end, /RE_IndirectDiffuse[^]*reflectedLight\.directDiffuse = mix[^]*ownLight\([^]*otherLamps\(/)
   // No place on a vertex for the map: it is read by the ground it lies on.
   assert.match(T.ShaderChunk.shadowmap_pars_vertex, /NUM_SPOT_LIGHT_COORDS > 9/)
 })
@@ -82,6 +82,12 @@ test('the main beam needs speed, a straight road and nobody ahead, at 60 and 120
   assert.ok(level(60, own, [racer(straight + 60)]) < .01)
   assert.ok(level(60, own, [racer(straight + 400), racer(straight - 30)]) > .9)
   assert.ok(level(60, racer(straight, 5), []) < .01)
+  // Two seconds after a dip nothing is left of it: the far beam costs nothing any more.
+  const dipped = new MainBeam()
+  for (let i = 0; i < 300; i++) dipped.update(1 / 60, track, own, [own])
+  assert.ok(dipped.level > .9)
+  for (let i = 0; i < 120; i++) dipped.update(1 / 60, track, racer(straight, 5), [])
+  assert.equal(dipped.level, 0)
   // A paused picture changes nothing.
   const beam = new MainBeam()
   assert.equal(beam.update(0, track, own, [own]), 0)

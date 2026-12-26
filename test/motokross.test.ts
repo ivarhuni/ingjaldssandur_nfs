@@ -132,14 +132,14 @@ function mission(gas: (t: number, beat: string) => number) {
     if (!flag && field.beat === 'flag') flag = t
   }
   // On the last page nothing moves any more: not the lens, not a bike.
-  const { eye } = field.chase, seen = eye.clone(), bikes = field.world.pack.rigs.map(r => r.at.clone())
+  const raced = { ...heard }, { eye } = field.chase, seen = eye.clone(), bikes = field.world.pack.rigs.map(r => r.at.clone())
   assert(tidy.lawns.length > 60)
   for (let s = 0; s < lapLength; s += 5) { const p = place(field.pit, s, 0); assert(tidy.holds(p[0], p[2]), 'bushes at ' + s) }
   for (let i = 0; i < 300; i++) field.update(1 / 60, { steer: 0, throttle: 1, brake: 0, boost: false, handbrake: false } as Drive)
   if (field.beat === 'won') { assert(eye.distanceTo(seen) < .001); field.world.pack.rigs.forEach((r, i) => assert(r.at.distanceTo(bikes[i]) < .001)); assert.equal(parked, 1) }
   field.dispose()
   assert.equal(tidy.lawns.length, 0)
-  return { heard, lines, ends, t, race, flag, place: field.place }
+  return { heard: raced, lines, ends, t, race, flag, place: field.place }
 }
 
 test('from the gate to the flag there are three knocks and a go, no crowd, and nothing that howls', () => {
@@ -149,6 +149,34 @@ test('from the gate to the flag there are three knocks and a go, no crowd, and n
   assert.deepEqual(m.lines, ['moto-11'])
   assert(m.place <= 2, 'place ' + m.place)
   assert(m.t > 160 && m.t < 200, 'it took ' + m.t)
+})
+
+test('after the flag the crowd and the hill stay a little while, on the page too, and then it is quiet', () => {
+  const heard = new Map<string, { gain: number, stopped: boolean }>()
+  const ctx = { root: new Group(), light: 'evening', winter: false, track: road624, car: { position: new Vector3(), quaternion: { x: 0, y: 0, z: 0, w: 1 } }, ground: (x: number, z: number) => land.height(x, z), draw() {}, end() {}, say: () => true,
+    sceneCue: (id: string, at: { gain?: number, hold?: true }) => { if (!at.hold) return; assert(!heard.has(id), id + ' twice'); const one = { gain: at.gain ?? 1, stopped: false }; heard.set(id, one); return { move: (to: { gain?: number }) => { one.gain = to.gain ?? one.gain }, stop: () => { one.stopped = true }, done: new Promise(() => {}) } } } as unknown as FieldContext
+  const field = new Motocross(ctx, false, () => ''), party = { done: false, play: { phase: 'throws' } }, run = (secs: number) => { for (let i = 0; i < secs * 30; i++) field.update(1 / 30, {} as Drive) }
+  field.skipTo(3)
+  run(3)
+  assert.equal(heard.size, 0, 'over the race nobody claps')
+  Object.assign(field.frame, { party })
+  ;(field as unknown as { over(): void }).over()
+  run(4)
+  const people = heard.get('cheer')!, hill = heard.get('wind')!
+  assert(people.gain > .2 && hill.gain > .4, JSON.stringify([...heard]))
+  party.play.phase = 'still'; run(.7)
+  assert(people.gain < .02, 'nobody claps while they are in there')
+  party.play.phase = 'up'; run(3)
+  party.play.phase = 'page'; party.done = true; run(5)
+  assert(people.gain > .25 && hill.gain > .5, 'on the page: ' + JSON.stringify([...heard]))
+  run(15)
+  assert(people.gain < .02 && hill.gain > .3)
+  run(18)
+  assert(hill.gain < .02, 'and at last it is quiet')
+  party.play.phase = 'throws'; party.done = false; run(3)
+  assert(people.gain > .2, 'thrown again: they clap again')
+  field.dispose()
+  assert(people.stopped && hill.stopped)
 })
 
 for (const seats of [1, 2]) test('one key at a time: the gas until it is found, and the button over the great jumps only for whoever sits behind, ' + seats, () => {

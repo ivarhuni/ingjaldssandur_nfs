@@ -121,19 +121,34 @@ export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uni
   if (light === 'sunset') grade.setRGB(2.35,1.56,1.37)
   const deck = descent ? track.at(bridge).position : undefined
   let stones = 0
+  // Medium and High fit every stone to the ground, which reads the land four times more: a breath after every eight of them.
+  const fit = activeGraphics().model !== 'low', steepest = Math.tan(24 * Math.PI / 180)
+  const upright = new THREE.Vector3(0,1,0), bedded = new THREE.Vector3(), turned = new THREE.Quaternion()
+  let settled = 0
   function stone(x: number, z: number, size: number, base = land.height(x,z)) {
     if (stones >= stoneLimit || base < -.5 || land.inYard(x,z) ||
         land.stripOffset(x,z) < size + 4 || onAirfieldRoad(land.runway,x,z)) return
     obj.position.set(x, base - size * .03, z)
     obj.rotation.set(.07 * random(), random() * 6.28, .06 * random())
     obj.scale.set(size, size * (.33 + random() * .62), size * (.44 + random() * .51))
-    obj.updateMatrix()
     color.setHex(random() < .14 ? 0x958873 : 0x70737a)
     color.multiplyScalar(.52 + random() ** 2 * .64)
     // Áin has its own fitted shingle on this reach. Consume the usual
     // random samples first so plants farther down the road stay unchanged.
     if (deck && Math.hypot(x-deck.x,z-deck.z) < 69) return
     if (fieldRoute?.occupied(x,z,2.6+size*1.25)) return
+    if (fit) {
+      // It lies as the ground lies, up to 24 degrees, with its heel in the soil.
+      const half = size * .5, span = 2 * half
+      const fallX = (land.height(x-half,z) - land.height(x+half,z)) / span, fallZ = (land.height(x,z-half) - land.height(x,z+half)) / span
+      const slope = Math.min(1, steepest / Math.max(1e-6, Math.hypot(fallX,fallZ)))
+      bedded.set(fallX * slope, 1, fallZ * slope).normalize()
+      turned.setFromAxisAngle(upright, obj.rotation.y)
+      obj.position.y = base - .14 * obj.scale.y
+      obj.quaternion.setFromUnitVectors(upright, bedded).multiply(turned)
+      settled++
+    }
+    obj.updateMatrix()
     const cell = Math.round(x / 700) * 64 + Math.round(z / 700)
     let bin = stoneBins.get(cell)
     if (!bin) stoneBins.set(cell, bin = [])
@@ -208,6 +223,7 @@ export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uni
             land.stripOffset(x,z) < (field ? 9 : 4) || onAirfieldRoad(land.runway,x,z)) continue
         if (!low && random() < .035) {
           stone(x,z,.14 + random() ** 2 * .32, y)
+          if (settled >= 8) { settled = 0; yield }
           continue
         }
         const halfAngle = sample() * Math.PI * .5
@@ -311,6 +327,7 @@ export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uni
         const t = random()
         const x = a.x + dx * t - dz * edge, z = a.z + dz * t + dx * edge
         if (land.nearbyRoad(x,z) > limit + 1) stone(x,z,.26 + .81 * random() ** 2)
+        if (settled >= 8) { settled = 0; yield }
       }
     }
   }
@@ -327,6 +344,7 @@ export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uni
     for (let j = 0; j < 7; j++) {
       const size = (debris ? 2.7 : 4.2) * (.13 + .87 * random() ** 2)
       stone(x + random() * 24, z + random() * 24, size)
+      if (settled >= 8) { settled = 0; yield }
     }
   }
   // Stones remain visible at any distance. Broad cells let us cull either

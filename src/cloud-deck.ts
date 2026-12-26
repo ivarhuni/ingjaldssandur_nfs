@@ -18,7 +18,9 @@ export type CloudDeck = {
   frame: IUniform<Vector4>
 }
 
-const depths: Partial<Record<SkyLight, number>> = { day: .80, sunset: .62 }
+// Below a heap of cloud the whole blue sky and its white flanks still shine, and the eye opens. Deeper than
+// this a lawn under a cloud was near black and its shadows gone, while the next field lay in full sun.
+const depths: Partial<Record<SkyLight, number>> = { day: .46, sunset: .46 }
 
 export function cloudDeck(clouds: Cloudscape, mood: SkyMood, key: Vector3, time: IUniform<number>, light: SkyLight): CloudDeck | undefined {
   const depth = depths[light]

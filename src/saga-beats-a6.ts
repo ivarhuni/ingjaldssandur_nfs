@@ -30,7 +30,8 @@ const car=(id:'rover'|'corolla'|'massey'|'massey-rod')=>{
 const translations:Record<string,string>={
   's08-mid-2':'The missing bulbs! Kolla had them the whole time.',
   's09-mid-2':'Fálki is taking the sled up to the pass. Hold on tight!',
-  's09-mid-3':'I wrote three songs while I waited!',
+  's09-mid-3':'Take the radio with you! I will come on my skis.',
+  's09-map-3':'I wrote three songs while I waited!',
   's09-mid-4':'Gauja and I will light your way down. Follow the torches!',
   'bonfire-outro-1':'Kolla’s song? I know that one! Baa-aa-aa!',
 }
@@ -279,7 +280,7 @@ function shelter(unit:Unit) {
   let speech=0,met=-1
   const update=field.update.bind(field)
   field.update=(dt,input)=>{
-    if(play.target===1)line?.frame(speech+=dt)
+    if(play.target>=1)line?.frame(speech+=dt)
     // They stand by their torches and raise an arm once, when the sled comes.
     if((met>=0||Math.hypot(run.x-gate.x,run.z-gate.z)<60)&&met<4) {
       met=met<0?0:met+dt
@@ -292,7 +293,8 @@ function shelter(unit:Unit) {
   // After a film of their own only: the flight that brings them here has the
   // lens, and it would show nothing but the floor of this room from below.
   // Whoever comes back in the middle of the ride drives on at once.
-  if(!ctx.kit?.house.arrive&&!play.target)interlude(unit,()=>true,6,'s09-mid-3',root=>{
+  // In the story they fetch the radio for the feast. From the map nobody waits for it: there the talk is of songs.
+  if(!ctx.kit?.house.arrive&&!play.target)interlude(unit,()=>true,6,ctx.onTrail?'s09-mid-3':'s09-map-3',root=>{
     // Use a level cutaway high enough to clear the mountainside at
     // every corner. The host and radio then share the same floor.
     const x=run.x+8,z=run.z-5,y=ground(x,z)+14,play=host(root,()=>y,x,z)

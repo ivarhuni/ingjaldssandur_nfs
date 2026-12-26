@@ -3,7 +3,7 @@ import test from 'node:test'
 import { airstrip } from '../src/airstrip'
 import { drivingSurface } from '../src/field-session'
 import { promptWait, FlightPlay, flightIntro, flightKey, flightRouteVersion, readFlight } from '../src/flight-play'
-import { flightRoute, flightStart, flightTitle, runway, runwayYaw, touchdown, type FlightId } from '../src/flight-routes'
+import { flightRoute, flightStart, flightTitle, landing, runway, runwayYaw, type FlightId } from '../src/flight-routes'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import { Inputs, keyName } from '../src/input'
 import { FlightCamera } from '../src/flight-world-camera'
@@ -23,8 +23,8 @@ const gas:Drive={throttle:1,steer:0,brake:0,reset:false,handbrake:false,boost:fa
   clutch:0,shiftUp:false,shiftDown:false}
 const idle={...gas,throttle:0}
 const expected={
-  // The lamp lights itself: nobody is asked for it.
-  heli:['lift','deliver','lift','deliver','touchdown'],
+  // The lamp lights itself and the hook goes down by itself: nobody is asked for either.
+  heli:['deliver','deliver','touchdown'],
   plane:['mail','mail','mail','mail','mail'],
   haywing:['streamer','streamer','streamer','streamer'],
 }
@@ -104,7 +104,8 @@ test('held throttle and single helper taps complete all flights through real ter
       p.update(1/hz,{...gas,item,boost,helper:true})
       const surface=ground(p.x,p.z)
       assert.ok(p.y>=surface && p.y>=0,'aircraft went into the terrain')
-      assert.ok(Math.abs(p.y-y)*hz<=15.5,id+' abrupt altitude change on '+goal.action)
+      // From the last ring to the landing is a cut.
+      assert.ok(goal.action==='approach'&&p.goal.action==='land'||Math.abs(p.y-y)*hz<=15.5,id+' abrupt altitude change on '+goal.action)
       assert.ok(Math.abs(p.bank)<=.6 && Math.abs(p.pitch)<.5)
       assert.ok(p.rotor>=0 && p.rotor<=1 && p.boost>=0 && p.boost<=1)
       if(p.boost>.8)worked=true
@@ -124,7 +125,7 @@ test('held throttle and single helper taps complete all flights through real ter
     assert.equal(p.jobs,p.total)
     assert.deepEqual(jobs,expected[id])
     assert.equal(p.cargo,false)
-    assert.ok(Math.abs(touchdownAt-(id==='heli'?312:touchdown))<4)
+    assert.ok(Math.abs(touchdownAt-landing.touch)<4)
     assert.equal(p.yaw,runwayYaw)
     assert.deepEqual([p.speed,p.height,p.pitch,p.bank],[0,0,0,0])
     assert.equal(p.score,p.total*100+100+10*p.goals.filter(g=>g.action==='ring').length)
@@ -353,19 +354,21 @@ test('a hand sets the helicopter down only on open ground: never in the river, o
   }
 })
 
-test('a hand held up through the approach still lands from the guided glide',()=>{
+test('a hand held up through the approach still lands in the film of the landing, seven seconds and no longer',()=>{
   for(const id of winged) {
     const p=launch(id)
-    let start=-1,touchdownAt=0
+    let start=-1,touchdownAt=0,seconds=0
     for(let i=0;i<60*400 && p.phase==='drive';i++) {
       const was=p.goal.action
       p.update(1/60,{...lifted(1),item:p.canAct})
       if(was==='approach' && p.goal.action==='land')start=p.height
+      if(was==='land')seconds+=1/60
       if(p.goal.action==='land' && !p.height && !touchdownAt)touchdownAt=runway.project(p.x,p.z).along
     }
     assert.equal(p.phase,'outro')
-    assert.ok(start>0 && start<45,id+' starts its landing at '+start+' m')
-    assert.ok(Math.abs(touchdownAt-(id==='heli'?312:touchdown))<4,id+' touches down at '+touchdownAt)
+    assert.ok(start>4 && start<7,id+' starts its landing at '+start+' m')
+    assert.ok(Math.abs(touchdownAt-landing.touch)<4,id+' touches down at '+touchdownAt)
+    assert.ok(seconds>6 && seconds<8,id+' lands for '+seconds.toFixed(1)+' s')
   }
 })
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { Group, InstancedMesh, Light, Material, Matrix4, Mesh, MeshPhysicalMaterial, Object3D, RingGeometry, Vector3 } from 'three'
+import { Group, InstancedMesh, Light, Material, Matrix4, Mesh, MeshPhysicalMaterial, Object3D, PerspectiveCamera, RingGeometry, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { homeWalls } from '../src/farm-life'
 import { parcels } from '../src/farm-parcels'
@@ -14,13 +14,18 @@ import type { HeliControls } from '../src/flight-heli'
 import { FlightPlay, flightKey, flightRouteVersion, lineTakes, promptWait, pullWait, readFlight } from '../src/flight-play'
 import { flightCue } from '../src/flight-hud'
 import { Flight } from '../src/flight'
-import { heliSummary } from '../src/flight-heli-cues'
+import { flightSummary } from '../src/flight-heli-cues'
 import { searchLeg } from '../src/ghost-clues'
 import { storyVoiceClips } from '../src/story-voices'
 import { finishRung } from '../src/kappalisti'
 import type { FamilyField } from '../src/saga'
 import { miniDocument } from './mini-dom'
-import { flightRoute, flightStart, flightTitle } from '../src/flight-routes'
+import { flightRoute, flightStart, flightTitle, liftAt, liftSeconds, underHoist } from '../src/flight-routes'
+import { FlightCamera } from '../src/flight-world-camera'
+import { lampNumber } from '../src/lamp-light'
+import { mostGrains, RotorWash, washPower } from '../src/rotor-wash'
+import { headlightsOff } from '../src/vehicle-light'
+import { gusts } from '../src/meadow-gusts'
 import { Inputs } from '../src/input'
 import { StoryControls } from '../src/story-controls'
 import { road624 } from '../src/road-624'
@@ -54,7 +59,9 @@ test('the rescue: the wheel from the sand to Gummi, the lamb from Áin to Kolla 
   for(const g of goals)if(g.action==='lift' || g.action==='deliver' || g.action==='touchdown')
     assert.ok(!land.wet(g.x,g.z) && !land.inYard(g.x,g.z,6) && slope(g.x,g.z)<=.3,g.action+' at '+g.x+', '+g.z+' is open ground')
   const lifts=goals.filter(g=>g.action==='lift'),drops=goals.filter(g=>g.action==='deliver')
-  assert.ok(land.sand(lifts[0].x,lifts[0].z)>=.8,'the wheel lies on the sand')
+  const [bed,bar]=lifts.map(underHoist)
+  assert.ok(land.sand(bed.x,bed.z)>=.8,'the wheel lies on the sand')
+  assert.ok(!land.wet(bar.x,bar.z),'the basket comes down on dry gravel')
   assert.ok(Math.hypot(drops[0].x-flightStart.x,drops[0].z-flightStart.z)<=80,'Gummi waits by the strip')
   for(const g of [drops[1],goals.at(-1)!]) {
     const d=Math.hypot(g.x-brekka.x,g.z-brekka.z)
@@ -128,7 +135,7 @@ test('touchdown is one tap and a counted descent onto the pad, and the finisher 
 function bot(hz:number,tap=true) {
   const p=new FlightPlay('heli',ground,false,undefined,memory())
   let time=0,go=true,last=p.target,prompt=false,progress=false,staying=false,slowing=false,airborne=false,lastEvent=0,gap=0
-  let firstGate=0,firstJob=0,lastDelivery=0
+  let firstGate=0,firstJob=0,lastDelivery=0,step=0
   const event=()=>{gap=Math.max(gap,time-lastEvent);lastEvent=time}
   for(let i=0;i<hz*400 && p.phase!=='outro';i++) {
     const item=tap && p.phase==='drive' && flightCue(p)==='press'
@@ -144,6 +151,9 @@ function bot(hz:number,tap=true) {
     // A job starting is the tap's result; the end of a delivery's hold is
     // the scene below playing out (the Massey starts, Kolla gets her lamb).
     if(p.progress>0 && !progress) {event();firstJob||=time}
+    // In a lift: the lens is there, the hook is down, the straps are taut, the load is up.
+    const steps=p.goal.action==='lift'?Object.values(liftAt).filter(t=>p.progress*liftSeconds>=t).length:0
+    if(steps!==step) {event();step=steps}
     if(staying && !p.stay)event()
     if(!airborne && p.height>.3) {airborne=true;event()}
     if(p.target!==last || (p.phase as string)==='outro') {
@@ -160,11 +170,11 @@ function bot(hz:number,tap=true) {
   return {p,time,gap,firstGate,firstJob,lastDelivery}
 }
 
-test('the bot lands at Brekka in 180 to 215 s at any frame rate, never 9 s without something happening',()=>{
+test('the bot lands at Brekka in 190 to 235 s at any frame rate, never 9 s without something happening',()=>{
   const runs=[30,60,120].map(hz=>bot(hz))
   for(const run of runs) {
     assert.equal(run.p.phase,'outro')
-    assert.ok(run.time>=180 && run.time<=215,'touchdown after '+run.time)
+    assert.ok(run.time>=190 && run.time<=235,'touchdown after '+run.time)
     assert.ok(run.firstGate<=16,'first gate at '+run.firstGate)
     assert.ok(run.firstJob<=50,'first job at '+run.firstJob)
     assert.ok(run.gap<=9,'longest stretch with no event '+run.gap)
@@ -179,8 +189,8 @@ test('a child who only holds the pedal still reaches the finisher in good time: 
   assert.deepEqual([promptWait,pullWait],[4,1.5])
   const run=bot(60,false)
   assert.equal(run.p.phase,'outro')
-  assert.ok(run.time<=235,'pedal only took '+run.time)
-  assert.equal(run.p.autos,5)
+  assert.ok(run.time<=250,'pedal only took '+run.time)
+  assert.equal(run.p.autos,3)
 })
 
 test('no pedal once a prompt is up: the last 72 m fly themselves to the hover',()=>{
@@ -197,7 +207,7 @@ test('no pedal once a prompt is up: the last 72 m fly themselves to the hover',(
   }
 })
 
-test('the lamp lights itself over the wheel and over the lamb: nobody is asked, and a tap does nothing',()=>{
+test('the lamp lights itself over the wheel and over the lamb while the helicopter drifts on: nobody is asked, and a tap does nothing',()=>{
   const goals=flightRoute('heli',ground)
   for(const target of goals.flatMap((g,i)=>g.action==='search'?[i]:[])) {
     const p=resumeAt(target)
@@ -206,44 +216,135 @@ test('the lamp lights itself over the wheel and over the lamb: nobody is asked, 
       p.update(1/60,{...gas,item:i%20===0})
       assert.ok(!p.queued)
     }
-    assert.ok(p.progress>0 && p.distance<.01,'it lights over its mark')
-    for(let i=0;i<60*6 && p.target===target;i++)p.update(1/60,gas)
+    assert.ok(p.progress>0 && p.inRange,'it lights over its mark')
+    const from=Math.hypot(p.goals[target+1].x-p.x,p.goals[target+1].z-p.z)
+    for(let i=0;i<60*6 && p.target===target;i++) {
+      p.update(1/60,gas)
+      assert.ok(p.speed>4,'it never stops for the lamp')
+    }
+    assert.ok(p.distance<from-15,'it drifts towards what it found')
     assert.deepEqual([p.target,p.autos],[target+1,0])
   }
 })
 
-test('nine presses are left in the whole rescue: 3, 1, 3, 1, 1',()=>{
+test('three presses are left in the whole rescue: the wheel down, the lamb down, and home',()=>{
   const p=new FlightPlay('heli',ground,false,undefined,memory()),presses=new Map<number,number>()
   for(let i=0;i<60*400 && p.phase!=='outro';i++) {
     const item=p.phase==='drive' && flightCue(p)==='press'
     if(item)presses.set(p.target,(presses.get(p.target)??0)+1)
     p.update(1/60,{...gas,item,go:i===0})
   }
-  assert.deepEqual([...presses.values()],[3,1,3,1,1])
+  assert.deepEqual([...presses].map(([target,n])=>[p.goals[target].action,n]),[['deliver',1],['deliver',1],['touchdown',1]])
   assert.equal(p.autos,0)
 })
 
-test('the winch counts three pulls: it stops at each third for a tap, or goes on by itself after 1.5 s',()=>{
+test('the hook goes down by itself, the load waits for a held pedal or 1.5 s, and the machine climbs with it',()=>{
   const goals=flightRoute('heli',ground)
-  const lift=goals.findIndex(g=>g.action==='lift')
-  const p=resumeAt(lift)
-  for(let i=0;i<60*60 && !p.canAct;i++)p.update(1/60,gas)
-  p.update(1/60,{...gas,item:true})
-  for(let i=0;i<60*20 && !p.awaiting;i++)p.update(1/60,gas)
-  assert.ok(Math.abs(p.progress-1/3)<1e-9)
-  assert.deepEqual([p.pull,flightCue(p)],[1,'press'])
-  for(let i=0;i<30;i++)p.update(1/60,gas)
-  assert.ok(Math.abs(p.progress-1/3)<1e-9,'it waits')
-  p.update(1/60,{...gas,item:true})
-  assert.deepEqual([p.pull,p.awaiting],[2,false])
-  for(let i=0;i<60*20 && !p.awaiting;i++)p.update(1/60,gas)
-  assert.ok(Math.abs(p.progress-2/3)<1e-9)
-  let waited=0
-  for(;waited<6 && p.awaiting;waited+=1/60)p.update(1/60,gas)
-  assert.ok(Math.abs(waited-1.5)<.05,'the third pull came by itself after '+waited)
-  assert.equal(p.pull,3)
-  for(let i=0;i<60*5 && p.target===lift;i++)p.update(1/60,gas)
-  assert.deepEqual([p.target,p.cargo,p.autos],[lift+1,true,0])
+  for(const lift of goals.flatMap((g,i)=>g.action==='lift'?[i]:[]))for(const held of [true,false]) {
+    const p=resumeAt(lift)
+    for(let i=0;i<60*60 && !p.progress;i++) {
+      p.update(1/60,{...gas,item:i%20===0})
+      assert.ok(!p.queued && !p.canAct,'nobody is asked')
+    }
+    const from=p.height
+    assert.ok(Math.abs(from-(p.cargo || lift>12?12:5.5))<.05,'it hovers '+from.toFixed(2)+' m up')
+    let time=0,waited=0
+    for(;time<30 && p.target===lift;time+=1/60) {
+      if(p.awaiting) {
+        waited+=1/60
+        assert.ok(Math.abs(p.progress*liftSeconds-liftAt.taut)<1e-6)
+        assert.equal(flightCue(p),'winch')
+      }
+      p.update(1/60,{...gas,throttle:held?1:0})
+    }
+    assert.ok(Math.abs(waited-(held?0:1.5))<.05,'waited '+waited)
+    assert.ok(Math.abs(time-waited-liftSeconds)<.1,'took '+time)
+    assert.deepEqual([p.target,p.cargo,p.autos],[lift+1,true,0])
+    assert.ok(Math.abs(p.height-from-6)<.2,'and hangs '+p.height.toFixed(1)+' m up with it')
+  }
+})
+
+test('the winch eye goes round and under the rotor, sees the wheel large under the skids, and comes back',()=>{
+  const goals=flightRoute('heli',ground),lifts=goals.flatMap((g,i)=>g.action==='lift'?[i]:[])
+  for(const lift of lifts) {
+    const p=resumeAt(lift),camera=new FlightCamera(),{find,draw}=rescueScene(p),view=new PerspectiveCamera(46,16/9,.1,500)
+    const was=new Vector3(),at=new Vector3()
+    let after=0,seen=0
+    for(let i=0;i<60*60 && after<60*3;i++) {
+      p.update(1/60,gas)
+      if(p.target>lift)after++
+      draw(1/60)
+      camera.update(p,ground,1/60)
+      const dx=camera.eye.x-p.x,dz=camera.eye.z-p.z,ahead=dx*Math.sin(p.yaw)-dz*Math.cos(p.yaw),right=dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw)
+      const up=camera.eye.y-p.y,reach=Math.hypot(dx,dz),t=p.target===lift?p.progress*liftSeconds:0
+      assert.ok(reach>5 || up<2.3,'through the rotor at '+t.toFixed(2)+': '+reach.toFixed(1)+' m out, '+up.toFixed(1)+' m up')
+      assert.ok(Math.abs(right)>1.6 || ahead>2.9 || ahead<-7.5 || up>4.5,'through the tail at '+t.toFixed(2))
+      at.set(ahead,up,right)
+      if(i>120 && t)assert.ok(at.distanceTo(was)*60<13,'the lens jumps '+(at.distanceTo(was)*60).toFixed(0)+' m/s at '+t.toFixed(2))
+      was.copy(at)
+      if(t<liftAt.hook || t>liftAt.taut)continue
+      seen++
+      assert.ok(Math.abs(right-2.9)<.05 && Math.abs(up-1.2)<.05 && Math.abs(ahead)<.05)
+      assert.equal(Math.round(camera.lens),lift===lifts[0]?46:34)
+      if(lift!==lifts[0])continue
+      view.position.copy(camera.eye)
+      view.lookAt(camera.aim)
+      view.updateMatrixWorld()
+      // In a picture of 720 lines: what of the wheel is out of the sand, and the near skid.
+      const wheel=find('wheel spin'),line=(v:Vector3)=>360-360*v.project(view).y
+      wheel.updateWorldMatrix(true,false)
+      const rows=Array.from({length:64},(_,j)=>new Vector3(j%2?.275:-.275,.92*Math.cos(j*Math.PI/32),.92*Math.sin(j*Math.PI/32)).applyMatrix4(wheel.matrixWorld))
+        .filter(v=>v.y>ground(v.x,v.z)+.06).map(line)
+      const high=Math.max(...rows)-Math.min(...rows)
+      assert.ok(high>=150,'the wheel is '+high.toFixed(0)+' lines high')
+      assert.ok(Math.max(...rows)<640,'and stands clear of the sign below')
+      const skid=line(new Vector3(p.x+1.06*Math.cos(p.yaw),p.y+.06,p.z+1.06*Math.sin(p.yaw)))
+      assert.ok(skid>40 && skid<170,'the skid is '+skid.toFixed(0)+' lines from the top')
+    }
+    assert.ok(seen>40)
+  }
+})
+
+test('the wind of the rotor moves dry sand and nothing else, and the ring it blows out closes in eight seconds',()=>{
+  assert.deepEqual([washPower(4,1),washPower(30,1),washPower(9,.35)],[1,0,0])
+  // Sand to the west of a line, grass to the east of it.
+  const wash=new RotorWash({height:()=>2,sand:x=>x<0?1:0}),ring=wash.root.getObjectByName('Flight · swept sand')!
+  const birth=wash.grains.mesh.geometry.getAttribute('birth'),motion=wash.grains.mesh.geometry.getAttribute('motion')
+  let time=0
+  const blow=(seconds:number,x:number,height:number,speed=0)=>{for(let i=0;i<seconds*60;i++) {time+=1/60;wash.update(time,1/60,x,0,height,1,speed);wash.flush()}}
+  blow(1,-40,31)
+  assert.deepEqual([wash.grains.mesh.visible,ring.visible,wash.running],[false,false,0],'nothing from thirty metres')
+  blow(3,-1,9)
+  const {instanceCount}=wash.grains.mesh.geometry
+  assert.ok(instanceCount>400 && instanceCount<=mostGrains,instanceCount+' grains')
+  for(let i=0;i<instanceCount;i++) {
+    assert.ok(birth.getX(i)<=0,'a grain comes out of the grass')
+    assert.ok(birth.getY(i)<2.2,'they run low')
+    // Outwards from under the machine.
+    assert.ok((birth.getX(i)+1)*motion.getX(i)+birth.getZ(i)*motion.getZ(i)>0)
+  }
+  assert.ok(ring.visible && wash.running>.2)
+  blow(7,60,9,20)
+  assert.ok(ring.visible,'the ring closes slowly')
+  assert.equal(wash.running,0)
+  blow(2,60,9,20)
+  assert.ok(!ring.visible)
+})
+
+test('grass under a low rotor gets twelve strokes of wind a picture, outwards; a machine that passes high leaves none',()=>{
+  const strokes:number[][]=[],press=(...stroke:number[])=>{strokes.push(stroke)}
+  gusts.reset()
+  gusts.downwash(100,-50,14,.4)
+  gusts.settle(1,1/60,()=>{},press)
+  assert.equal(strokes.length,0)
+  gusts.downwash(100,-50,14,.9)
+  gusts.settle(1,1/60,()=>{},press)
+  assert.equal(strokes.length,12)
+  for(const [x,z,nx,nz] of strokes) {
+    assert.ok(Math.abs(Math.hypot(nx,nz)-1)<1e-9)
+    assert.ok((x-100)*nx+(z+50)*nz>0 && Math.hypot(x-100,z+50)<7)
+  }
+  gusts.reset()
 })
 
 test('a fresh pedal press takes off from either intro line; a pedal held from before does not',()=>{
@@ -292,7 +393,7 @@ test('with no key at all the flight still takes off and lands at Brekka',()=>{
   for(;time<welcome('heli')-.1;time+=1/30) {p.update(1/30,none);assert.equal(p.phase,'intro')}
   for(;time<420 && p.phase!=='done';time+=1/30)p.update(1/30,none)
   assert.equal(p.phase,'done')
-  assert.equal(p.autos,5)
+  assert.equal(p.autos,3)
   // Let go in the middle it hovers first, and a hand takes it back at once.
   const q=resumeAt(2)
   for(let i=0;i<30*15;i++)q.update(1/30,none)
@@ -359,9 +460,9 @@ test('the rescue scene has its cast and cargo, no added light and no old crate',
   const p=new FlightPlay('heli',ground,false,undefined,memory())
   const {ctx,find,draw}=rescueScene(p)
   draw(0)
-  for(const name of ['Massey','Gummi','Wheel','Lamb','Kolla','Basket','Lamp cone','Cable'])
+  for(const name of ['Massey','Gummi','Wheel','Lamb','Kolla','Basket','lamp glow','Cable'])
     assert.ok(find(name),name)
-  assert.equal(ctx.root.getObjectByName('Flight · Lamp pool'),undefined,'no light is painted on the ground')
+  for(const name of ['Lamp pool','Lamp cone'])assert.equal(ctx.root.getObjectByName('Flight · '+name),undefined,'no light is painted on the ground or hangs in the air')
   for(const name of ['rescue load','farm supplies','winch','searchlight','delivery zone'])
     assert.equal(ctx.root.getObjectByName('Flight · '+name),undefined,name)
   ctx.root.traverse(node=>{
@@ -371,6 +472,36 @@ test('the rescue scene has its cast and cargo, no added light and no old crate',
       for(let i=0;i<a.count;i++)assert.ok(Number.isFinite(a.getX(i)+a.getY(i)+a.getZ(i)),node.name)
     }
   })
+})
+
+test('the lamp shines on the sand where the wheel is with the headlamps of the valley, and goes out behind him',()=>{
+  headlightsOff()
+  const p=new FlightPlay('heli',ground,false,undefined,memory()),{draw}=rescueScene(p)
+  const target=p.goals.findIndex(g=>g.action==='search'),job=p.goals[target],found=p.goals[target+1]
+  Object.assign(p,{phase:'drive',target,progress:0,x:job.x,y:job.y,z:job.z,yaw:Math.atan2(found.x-job.x,job.z-found.z)})
+  draw(0)
+  assert.equal(lampNumber(3,3),0,'it is dark until he is there')
+  for(const progress of [.1,.5,.95]) {
+    Object.assign(p,{progress})
+    for(let i=0;i<30;i++)draw(1/30)
+    assert.ok(lampNumber(3,3)>.99)
+  }
+  // Follow the beam down to the ground.
+  const at=(k:number,s:number)=>lampNumber(0,k)+lampNumber(3,k)*s
+  let s=0
+  while(s<200&&at(1,s)>ground(at(0,s),at(2,s)))s+=.5
+  assert.ok(Math.hypot(at(0,s)-found.x,at(2,s)-found.z)<4,'it lies on the wheel')
+  Object.assign(p,{target:target+1,progress:0})
+  for(let i=0;i<30;i++)draw(1/30)
+  assert.equal(lampNumber(3,3),0,'and is out')
+  // By the river the ground is dim: there it stays on the lamb, wide and soft, until the basket hangs high.
+  const lamb=p.goals.findLastIndex(g=>g.action==='lift'),lies=p.goals[lamb]
+  Object.assign(p,{target:lamb,x:lies.x,y:lies.y,z:lies.z})
+  for(const [t,on] of [[4,1],[7,1],[11,0]]) {
+    p.progress=t/liftSeconds
+    for(let i=0;i<30;i++)draw(1/30)
+    assert.ok(Math.abs(lampNumber(2,3)-on)<.01&&lampNumber(3,3)===0,'at '+t+' s')
+  }
 })
 
 test('the Massey, the wheel and the lamb follow the rescue, also after a resume',()=>{
@@ -425,7 +556,8 @@ test('Gummi, Kolla and the lamb stay 10 m from a turning rotor for the whole res
     p.update(1/30,{...gas,item:p.phase==='drive' && flightCue(p)==='press',go:i===1})
     draw()
     if(p.rotor<=.36)continue
-    heli.set(p.x,p.y,p.z)
+    // The disc turns three metres over the skids.
+    heli.set(p.x,p.y+3.1,p.z)
     find('Gummi').getWorldPosition(gummi)
     gummi.y+=1
     for(const [name,at] of [['Gummi',gummi],['Lamb',placed(find('Lamb'))],['Kolla',placed(find('Kolla'))]] as const) {
@@ -534,13 +666,13 @@ test('when the two dance outside nobody sits in the aircraft any more',t=>{
   for(const kind of ['heli','plane','haywing'] as const) {
     const store=memory(),goals=flightRoute(kind,ground)
     store.setItem(flightKey(kind),JSON.stringify({active:{target:goals.length-1,score:0,queued:false},route:flightRouteVersion[kind]}))
-    let ended=false
-    const {ctx,flight}=build({end:()=>{ended=true}} as Partial<FieldContext>,kind,store)
+    let ended=''
+    const {ctx,flight}=build({end:(line:string)=>{ended=line}} as Partial<FieldContext>,kind,store)
     const seats=()=>['Aron Máni','Jói'].map(who=>ctx.root.getObjectByName(who)?.visible)
     flight.update(1/30,gas)
     assert.deepEqual(seats(),[true,true],kind+' flies with both')
     for(let i=0;i<90*30 && !ended;i++)flight.update(1/30,gas)
-    assert.ok(ended,kind+' ends by itself')
+    assert.equal(ended,flightSummary(kind),kind+' ends by itself and says how it went')
     assert.deepEqual(seats(),[false,false],kind+' is empty when they dance')
     flight.dispose()
   }
@@ -580,7 +712,7 @@ test('the finisher ignores a tap, ends itself after 8 s and hands ctx.end the su
   assert.equal(play.phase,'outro','a tap does nothing')
   assert.deepEqual(ended,[])
   for(let i=0;i<8*30 && !ended.length;i++)flight.update(1/30,gas)
-  assert.deepEqual(ended,[heliSummary()])
+  assert.deepEqual(ended,[flightSummary('heli')])
   assert.notEqual(ended[0],flightTitle('heli'))
   assert.ok(play.outroTime>=7.9&&play.outroTime<8.2,'ended by itself at '+play.outroTime)
 })

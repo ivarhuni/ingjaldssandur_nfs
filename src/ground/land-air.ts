@@ -1,22 +1,14 @@
-import { highlandMist } from '../highland-mist'
 import { rainFront } from '../rain-front'
 
-// The weather between the eye and the land: wisps under the cloud deck, cloud that cuts the tops in rain, and the
-// showers with their bow. Everything here works on display values, after the light and around the fog.
+// The weather between the eye and the land: in rain cloud cuts the tops, and the showers bring their bow. A clear day or
+// evening lays nothing over the mountains; their own face is what one sees. Everything here works on display values, after the light and around the fog.
 export const landAir = /* glsl */`
-  // One texture less by day: every shader has sixteen.
   #ifdef RAIN
     uniform sampler2D noiseMap;
-  #else
-    #define noiseMap slowNoise
-  #endif
-  #define moon sunWay
-  #define point vLand
-  #ifdef CLOUD_LIGHT
-    #define VALLEY_LIGHT
+    #define moon sunWay
+    #define point vLand
   #endif
   ${rainFront}
-  ${highlandMist}
 `
 export const landHaze = (fog: string) => /* glsl */`
   #ifdef RAIN
@@ -29,6 +21,5 @@ export const landHaze = (fog: string) => /* glsl */`
     float scarf = (1. - smoothstep(0.,70.,abs(altitude - ceiling + 150. + 60. * torn.b))) * rag * smoothstep(300.,1000.,range);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * mix(vec3(.50,.54,.58), vec3(1.02,1.03,1.05), clamp(1.6 * blown - .3 + .3 * scarf, 0., 1.)), clamp(.9 * lid + .5 * scarf, 0., .95));
   #endif
-  lowCloud(gl_FragColor.rgb, normalize(vLand - cameraPosition), range, altitude, smoothstep(4.,13.,vCover.y));
   ${fog.replace(/\bslope\b/g, 'bentUp')}
 `

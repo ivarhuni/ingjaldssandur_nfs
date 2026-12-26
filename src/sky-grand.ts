@@ -1,5 +1,5 @@
 import { transferGLSL } from './hdr'
-import { aerialGLSL } from './aerial-fog'
+import { aerialGLSL, skyBankGLSL } from './aerial-fog'
 import { mirrorGLSL } from './cloudscape-field'
 import { rainFront } from './rain-front'
 import { across, tall, veilGLSL } from './aurora-field'
@@ -37,6 +37,7 @@ uniform float lenses;
 #endif
 ${transferGLSL}
 ${aerialGLSL}
+${skyBankGLSL}
 ${rainFront}
 ${mirrorGLSL}
 
@@ -215,12 +216,13 @@ void main() {
     }
     sky += lamp*(1. - plain);
     sky = mix(edge,sky,smoothstep(-.002,.034,d.y));
+    if (skyBank > 0.) sky = inBank(sky,edge,d.y);
   }
   gl_FragColor = vec4(max(sky,0.),1.);
   #include <colorspace_fragment>
   #ifdef SQUALL
     // The same shafts of rain and the same bow in front of the sky as in front of the ridges.
-    if (d.y > -.004 && (d.y < .29 || dot(d,lightDirection) < -.69))
+    if (d.y > -.03 && (d.y < .29 || dot(d,lightDirection) < -.69))
       gl_FragColor.rgb = throughRain(gl_FragColor.rgb,cameraPosition + d*1600.,lightDirection,showerAge);
   #endif
   gl_FragColor.rgb += (fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))) - .5)/255.;

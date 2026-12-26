@@ -23,7 +23,8 @@ export function flightTitle(id:FlightId) {
 export const runway=airstripFrame(road624)
 export const runwayYaw=Math.atan2(runway.forward.x,-runway.forward.z)
 export const flightStart=runway.at(30)
-export const touchdown=175
+/** An aeroplane's landing is a film of seven seconds at the end of the runway: in the picture, wheels on the ground, standing. Metres along it. */
+export const landing={from:319,touch:391,stop:460} as const
 const strip='Flugvöllur'
 const end='Sæbólsvík'
 const hall='Samkomuhúsið'
@@ -45,17 +46,28 @@ function axis(distance:number,rise:number,action:FlightAction='ring') {
 // to Brekka's home field, a lap of two gold rings and a landing on the pad.
 const pad=runway.at(60,-30)
 const low={cruise:6}
+// The winch works for twelve seconds over a load. In them, in seconds: the lens
+// is beside the cable, the hook is down, the straps are taut and it waits for
+// somebody to hold the pedal, the load is up, and the lens is back.
+export const liftSeconds=12
+export const liftAt={eye:2.5,hook:5,taut:6,clear:9,home:11.5} as const
+/** The hoist hangs outside the left door: this is the place on the ground straight under it, for a machine that hovers over a mark. */
+export function underHoist({x,z,yaw}:Site & {yaw:number}):Site {
+  const s=Math.sin(yaw),c=Math.cos(yaw)
+  return {x:x-1.52*c+.42*s,z:z-1.52*s-.42*c}
+}
 const rescue=[
   axis(220,35,'takeoff'),axis(430,52),axis(650,56),axis(860,52),
   mark(-800,-2430,46,'Sæból'),mark(-942,-2640,36,end,'search'),
-  mark(-1000,-2700,12,end,'lift'),
+  // Low enough that the hook goes down seven and a half metres.
+  mark(-1000,-2700,5.5,end,'lift'),
   mark(-926,-2493,44,'Sæból'),mark(-831,-2229,50,'Sæból'),mark(-747,-1994,50,strip),
   mark(-663,-1759,46,strip),mark(-585,-1540,36,strip),
-  mark(pad.x,pad.z,12,strip,'deliver',{hold:2.5}),
+  mark(pad.x,pad.z,12,valley,'deliver',{hold:2.5}),
   mark(-300,-1450,20,'Áin','ring',low),mark(-130,-1200,20,'Áin','ring',low),
   mark(-60,-1000,20,'Áin','ring',low),mark(-140,-800,20,'Áin','ring',low),
   mark(-180,-600,20,'Áin','ring',low),mark(-170,-400,20,'Áin','ring',low),
-  mark(-200,-290,34,'Áin','search'),
+  mark(-200,-290,34,'Áin','search',{label:['Find the lamb','Finna lambið']}),
   mark(-196,-200,12,'Áin','lift',{label:['Winch up the lamb','Hífa lambið upp']}),
   mark(-60,-80,12,'Brekka','deliver',{hold:2.5,label:['Lower the lamb','Láta lambið síga']}),
   mark(60,-60,30,'Brekka'),mark(30,50,30,'Brekka'),
@@ -72,7 +84,7 @@ const post=[
   mark(88,688,44,'Hraun','mail'),mark(386,891,79,'Hraun'),
   mark(522,646,96,'Hraun'),mark(333,332,70,'Áin'),
   mark(70,24,44,'Brekka','mail'),mark(-165,-262,60,'Brekka'),
-  mark(-289,-555,83,valley),axis(-480,65),axis(-200,38,'approach'),axis(460,0,'land'),
+  mark(-289,-555,83,valley),axis(-480,65),axis(-200,38,'approach'),axis(landing.stop,0,'land'),
 ]
 // Heyflug has one job: four gold rings, and in each of them two ribbons that
 // hang in the sky until he has landed.
@@ -85,7 +97,7 @@ const festival=[
   mark(57,-432,72,valley,'streamer'),mark(133,12,53,'Brekka'),
   mark(201,456,41,'Hraun'),mark(49,763,83,'Hraun'),
   mark(-142,514,68,'Hraun','streamer'),mark(-236,149,64,'Áin'),
-  mark(-245,-228,75,'Brekka'),axis(-678,78),axis(-200,38,'approach'),axis(460,0,'land'),
+  mark(-245,-228,75,'Brekka'),axis(-678,78),axis(-200,38,'approach'),axis(landing.stop,0,'land'),
 ]
 // The houses people live in, and the hall: the frame of the roads, metres.
 const homes=parcels.filter(([type])=>['brekka','astun','saebol','hraun','vonarland'].includes(type))
@@ -102,7 +114,7 @@ export function flightRoute(id:FlightId,ground:FlightGround):readonly FlightGoal
   return routes[id].map(({x,z,rise,place,action,...extra},i)=>{
     const prev=routes[id][i-1]??flightStart
     const yaw=Math.atan2(x-prev.x,prev.z-z)
-    const radius=action==='ring'?26:action==='takeoff'||action==='approach'?21:
+    const radius=action==='ring'||action==='search'?26:action==='takeoff'||action==='approach'?21:
       action==='land'?9:id==='heli'?6:27
     return {x,z,y:Math.max(0,ground(x,z))+rise,yaw,action,radius,...extra,
       get place(){return place===strip?tr('Airstrip',strip):place}}

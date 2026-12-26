@@ -79,7 +79,7 @@ async function open({quality,lacks=[]}) {
 const seen={}
 // The drawn world alone, without menus and gauges: its light, as the eye
 // weighs it, in 32 by 20 patches.
-async function look(s,name,place,until=Date.now()+15000) {
+async function look(s,name,place,until=Date.now()+15000,before) {
   await s.frames(3)
   await s.page.addStyleTag({content:'body > :not(#scene) { opacity: 0 !important; transition: none !important }'}).then(tag=>tag.evaluate(el=>{el.id='only-the-world'}))
   const picture=await s.page.screenshot({type:'jpeg',quality:92,...stills && {path:stills+'/'+name+'-'+place+'.jpg'}})
@@ -98,10 +98,12 @@ async function look(s,name,place,until=Date.now()+15000) {
   const mean=patches.reduce((a,b)=>a+b)/patches.length, dark=patches.filter(v=>v<6).length/patches.length
   const line=name+' '+place+': light '+mean.toFixed(0)+', '+colours+' colours, '+Math.round(100*dark)+' % black'
   const good=mean>28 && mean<225 && colours>30 && dark<.35
-  // A car that is still being read leaves the garage dark: give it its time.
-  if(!good && Date.now()<until) {
-    await s.page.waitForTimeout(300)
-    return look(s,name,place,until)
+  // A car that is still being read leaves the garage dark: give it its time. The garage
+  // stands still, so its picture counts when two in a row show the same light.
+  const still=place!=='garage' || before!==undefined && Math.abs(mean-before)<1
+  if((!good || !still) && Date.now()<until) {
+    await s.page.waitForTimeout(place==='garage' ? 1200 : 300)
+    return look(s,name,place,until,mean)
   }
   console.log(line)
   assert.ok(good,'no picture: '+line)
@@ -115,7 +117,7 @@ try {
       await s.act('garage')
       await s.screen('garage')
       await s.frames(20)
-      await look(s,name,'garage')
+      await look(s,name,'garage',Date.now()+60000)
       await page.keyboard.press('Escape')
       await s.screen('home')
       await s.act('race')

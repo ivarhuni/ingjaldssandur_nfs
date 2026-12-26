@@ -50,6 +50,11 @@ export function begin(ctx:FieldContext,_resume:boolean,confirm:()=>string):Missi
 
 export class Kassabill implements MissionField, Show {
   phase:'intro'|'drive'|'outro'|'done'='intro'
+  get errand() {
+    const {stage}=this
+    return stage==='film'||stage==='shop'?tr('Build the soap box','Smíðið kassabílinn'):stage==='board'||stage==='meet'?tr('Roll to the starting line','Rúllið að rásmarkinu'):
+      tr('Race down the mountain','Keppið niður fjallið')
+  }
   readonly parts=7
   readonly recovers=true
   score=0
@@ -115,7 +120,7 @@ export class Kassabill implements MissionField, Show {
     }
     this.lineUp()
     this.pace=new Pace(course)
-    this.hud=new Hud(ctx.hud,course)
+    this.hud=new Hud(ctx)
     this.dial=speedo(ctx,'bike');this.dial.show(false)
     this.noise=new Noise(ctx)
     this.crew.helmets(false)
@@ -134,9 +139,6 @@ export class Kassabill implements MissionField, Show {
     this.setBuild()
     // Nothing on the car yet but the frame and the chair.
     for(const slot of slots)this.model.wear(slot,undefined,0)
-    // The stack before anybody has been through it.
-    const end=course.mark('finish'), eye=new T.Vector3(), aim=new T.Vector3()
-    course.spot(end+27,-11,eye);course.spot(end+2,0,aim);eye.y+=9.5;aim.y+=1.2;this.kit.before({eye,aim,fov:48})
   }
   get course() {return this.place.course}
   get built() {return this.place.built}
@@ -172,7 +174,7 @@ export class Kassabill implements MissionField, Show {
   }
   skipTo(part:number) {
     this.kit.cuts.leave();this.rolled=part>0
-    this.hud.tag('');this.fresh=true;this.racing(false)
+    this.fresh=true;this.racing(false)
     this.sheet.reset();this.sky.reset();this.treats.reset()
     this.model.dress(part>1?this.shed.build:{},paints[this.shed.paint])
     this.crew.helmets(part>1)
@@ -191,7 +193,7 @@ export class Kassabill implements MissionField, Show {
     if(start>course.mark('wash'))this.sheet.roll()
     this.go('run');this.racing(true)
   }
-  private racing(on:boolean) {this.hud.racing(on);this.dial.show(on)}
+  private racing(on:boolean) {this.dial.show(on)}
   private openShop() {
     this.phase='drive'
     this.go('shop');this.shop.open()
@@ -216,7 +218,12 @@ export class Kassabill implements MissionField, Show {
     else this.party(dt)
     this.scenery(dt)
     this.treats.update(this.t,this.cart.s,this.stage!=='film',this.eye,this.model.root.position)
-    this.hud.update(this.cart.s)
+    // While the kit holds the pedal down for nobody, the key stays with the hand.
+    if(this.kit.alone&&this.kit.playing&&(this.stage==='shop'||this.stage==='meet'||this.stage==='run'))this.hud.hint(true,this.stage==='meet'?'driver':undefined)
+    this.hud.update()
+    // The strip counts the finds while he builds, and then it is the way down the hill.
+    if(this.stage==='shop') {if(this.shop.total)this.kit.steps(this.shop.done,this.shop.total,{title:this.shop.find})}
+    else if(this.stage!=='film'&&this.stage!=='party')this.kit.steps(0,1,{part:this.cart.s/this.course.length})
     // A soap box is no car: the dial tells half of what the picture says.
     if(this.stage==='run'){this.gauge.speed=this.cart.v*.5;this.gauge.steer=this.cart.lean;this.dial.update(dt,this.gauge)}
     this.fx.end(dt,innerHeight)
@@ -275,7 +282,7 @@ export class Kassabill implements MissionField, Show {
     const ready=shop.update(dt,press,this.joy)
     this.aim(shop.eye,shop.gaze,shop.fov,dt,shop.rate)
     if(!ready)return
-    shop.close();this.setBuild();this.hud.tag('')
+    shop.close();this.setBuild()
     this.go('board')
   }
 
@@ -300,7 +307,8 @@ export class Kassabill implements MissionField, Show {
     this.shove=pressed?1.8:Math.max(0,this.shove-dt)
     const go=this.shove>0||this.still>4||this.at>9
     Object.assign(u,idle(),{go:go?1:0,line:0})
-    if(this.at>1.2&&cart.s<9&&!go)hud.hint(this.ctx.hint?.('throttle')??'W')
+    // The box that rolls by itself has shown nobody anything: only his own push takes the key away.
+    if(this.at>1.2&&cart.s<9&&this.shove<=0)hud.hint(this.still>4,'driver')
     cart.update(dt,u)
     cart.v=Math.min(cart.v,Math.max(0,(line+.3-cart.s)*1.6),4.6)
     if(!go)cart.v*=Math.exp(-dt*1.2)
@@ -371,7 +379,7 @@ export class Kassabill implements MissionField, Show {
     this.pick()
     noise.ride(dt,cart.v,cart.air,cart.rattle,course.floorAt(cart.s))
     if(cart.s>river.to+40&&cart.s<course.mark('finish',-40))this.say('field')
-    if(this.at<4&&!u.go||this.still>6)hud.hint(this.ctx.hint?.('throttle')??'W')
+    if(this.at<4&&input.throttle<=0||this.still>6)hud.hint(this.still>6)
     this.follow(dt,flying?1:0)
     if(cart.s>=course.mark('finish',-3.2))this.burst()
   }
@@ -570,13 +578,8 @@ export class Kassabill implements MissionField, Show {
     v1.y+=1.1
     this.aim(v0,v1,mix(66,52,smooth(age,.6,3)),dt,4)
     if(age>6)this.finish()
-    if(this.kit.winning) {
-      const beat=Math.floor(this.kit.beat)
-      if(beat!==this.beat){this.beat=beat;model.jolt(beat%2?2:-1.6)}
-    }
   }
   private laughed=false
-  private beat=0
   private partyAge=0
   private chair?:T.Group
   /** Which side the sun is on: there the lens of the feast stands. */
@@ -622,9 +625,16 @@ export class Kassabill implements MissionField, Show {
   private finish() {
     if(this.phase==='done')return
     this.phase='done';this.stage='over'
-    const {crew}=this, s=this.course.mark('finish'), w=this.course.way(s), p=this.course.spot(s+11,.2,v0), {aron,afi}=crew
+    const {crew,built}=this, flag=built.chunks.find(o=>o.name==='Finish flag')!, s=this.course.mark('finish'), w=this.course.way(s), p=this.course.spot(s+11,.2,v0), {aron,afi}=crew
     this.kit.win({
-      summary:tr('You won the soap-box race!','Þið unnuð kassabílarallið!'),stars:3,machine:this.model.root,dance:()=>{},
+      summary:tr('You won the soap-box race!','Þið unnuð kassabílarallið!'),machine:this.model.root,
+      // The stack stands again, only smaller, and its flag is on it: they fly straight at it once more.
+      pile:{gone:()=>{
+        built.heap.visible=false;flag.visible=true
+        this.blown.splice(this.blown.findIndex(b=>b.o===flag),1)
+        flag.position.set(.95,-1.75,.55);flag.rotation.set(.10,.5,-.20);flag.scale.setScalar(.62)
+        return Object.assign(new T.Group(),{name:'Finish flag, again'}).add(flag)
+      }},
       at:{x:p.x,z:p.z,yaw:Math.atan2(w.x,-w.z)},from:{aron:aron.position.clone(),joi:afi.position.clone()},
     })
     // The two of the feast stand where these stood.

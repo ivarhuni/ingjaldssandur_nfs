@@ -37,8 +37,9 @@ class Node extends EventTarget {
   html=''
   textContent=''
   removed=false
-  firstChild={textContent:''}
-  firstElementChild=this.firstChild
+  private first?:Node
+  get firstChild():Node {return this.first??=new Node()}
+  get firstElementChild():Node {return this.firstChild}
   private readonly found=new Map<string,Node>()
   private readonly kids:Node[]=[]
   readonly children=new Proxy(this.kids,{get:(kids,key)=>typeof key==='string'&&/^\d+$/.test(key)?kids[+key]??=new Node():Reflect.get(kids,key)})

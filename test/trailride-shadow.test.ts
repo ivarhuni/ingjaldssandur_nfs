@@ -5,23 +5,17 @@ import {cars,makeTune} from '../src/cars'
 import {drivingSurface} from '../src/field-session'
 import {road624} from '../src/road-624'
 import {Trailride} from '../src/trailride'
+import {miniDocument} from './mini-dom'
 
 test('the sled keeps one contact patch on the snow through takeoff, flight, landing and rejoin',t=>{
-  const original=Object.getOwnPropertyDescriptor(globalThis,'document')
-  const node=():object=>({style:{},dataset:{},classList:{toggle(){}},children:[{style:{}}]})
-  const panel={dataset:{},querySelector:node,hasAttribute:()=>false,toggleAttribute(){},remove(){}}
-  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>panel}})
-  t.after(()=>{
-    if(original)Object.defineProperty(globalThis,'document',original)
-    else Reflect.deleteProperty(globalThis,'document')
-  })
+  const hud=miniDocument(t) as unknown as HTMLElement
   const car=cars.find(c=>c.id==='motorbike')!,ground=drivingSurface(road624)
   const gas={throttle:1,brake:0,steer:0,boost:false,clutch:0,shiftDown:false,shiftUp:false,
     handbrake:false,reset:false,item:false}
   for(const motion of [true,false]){
     const root=new Group()
     const ride=new Trailride({root,ground,car,tune:makeTune,track:road624,winter:true,light:'aurora',motion,
-      hud:{append(){}} as unknown as HTMLElement,draw(){},end(){}},false,()=>'', 'sled')
+      hud,draw(){},end(){}},false,()=>'', 'sled')
     const {play}=ride
     ride.advance()
     const [shadow,...extra]=root.getObjectsByProperty('name','Tyre shadows and sill light')

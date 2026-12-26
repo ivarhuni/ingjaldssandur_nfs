@@ -66,10 +66,8 @@ test('High adds one cached survey sampler per scene, leaving both lighter shader
   assert.match(high.fragmentShader,/exposedLedge = max\(exposedLedge,[^;]*ledgeFace[\s\S]*blanket \*= 1\. - .87 \* exposedLedge/)
   assert.match(high.fragmentShader,/landforms\(base\)/)
   assert.match(high.fragmentShader,/p\.xz \+= origin;[\s\S]*vec2 base = p\.xz;/)
-  assert.doesNotMatch(medium.fragmentShader,/sampleAir|fogMass/)
-  assert.match(high.fragmentShader,/defined\(CLOUD_LIGHT\) && defined\(VALLEY_LIGHT\).*defined\(DAY\).*defined\(SUNSET\)/)
-  assert.match(high.fragmentShader,/windward = vec2\(6.4,2.7\) \* cloudTime/)
-  assert.match(high.fragmentShader,/valleyTransmission\(sampleAir,/)
+  // No wisp is painted before the mountains on any tier.
+  assert.doesNotMatch(medium.fragmentShader+high.fragmentShader,/sampleAir|fogMass|lowCloud/)
   assert.match(high.fragmentShader,/return valleyTransmission\(position,9\.\);/)
   const first=high.uniforms.mountainRelief.value,second=next.uniforms.mountainRelief.value
   assert.ok(first instanceof T.DataTexture && second instanceof T.DataTexture)

@@ -1,0 +1,4 @@
+/* He has let go and looks: the dial and the strip leave the picture, and are back with the first key.
+   The key itself comes back with its hand after six seconds, for whoever does not know how to go on. */
+#telemetry :is(.speedo,.roam-hud,.glass-strip,.glass-key) {transition:opacity .4s linear}
+#telemetry[data-lookout] :is(.speedo,.roam-hud,.glass-strip,.way-edge,.glass-key:not([data-hand],:has(>i>svg))) {opacity:0}

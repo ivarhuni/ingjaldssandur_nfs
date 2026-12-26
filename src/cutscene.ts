@@ -96,7 +96,7 @@ export interface Line {
 export const lineSeconds=(line:Line,clip?:(cue:string)=>number|undefined)=>clip?.(line.cue)??line.hold??Math.max(1.2,line.is.length*.072)
 
 export type Tool = 'wrench'|'handset'|'rope'|'flag'|'bulb'|'map'|'point'|
-  'rake'|'bale'|'wrap'|'mower'|'car'|'kubb'|'bun'|'cup'|'heli'|'torch'|'drone'|'digger'|'blade'
+  'rake'|'bale'|'wrap'|'mower'|'car'|'kubb'|'lummur'|'cup'|'heli'|'torch'|'drone'|'digger'|'blade'
 export interface Badge { t:number, who:StorySpeaker|MuteId|'aron'|'joi', tool:Tool }
 export type Stamp = 'neon'|'sun'|'hoof'|'net'|'snowflake'|'cup'
 export interface TitleCard {

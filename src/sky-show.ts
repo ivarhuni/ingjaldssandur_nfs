@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { aerialUniforms, aimAerial, clearAerial, setAerial, setShower, type AerialLook } from './aerial-fog'
+import { aerialUniforms, aimAerial, clearAerial, setAerial, setShower, bankAir, skyBank, type AerialLook } from './aerial-fog'
 import { aurora } from './aurora'
 import { AuroraLight, noLight } from './aurora-light'
 import { AuroraMood } from './aurora-mood'
@@ -9,7 +9,7 @@ import { Cloudscape } from './cloudscape'
 import { surfaceTexture } from './surface-noise'
 import { grandFragment, grandVertex } from './sky-grand'
 import { drain, type Steps } from './steps'
-import { afterRain, evening, HourLight, mixMood, skyMood } from './sky-mood'
+import { afterRain, evening, HourLight, mixMood, showers, skyMood } from './sky-mood'
 import type { SkyLight } from './sky'
 
 // Puts the sky of High together: the light of the hour, the clouds, the haze
@@ -51,7 +51,7 @@ export function grandSky({ light, winter, key, tile, time, start, seed, sunAt }:
   const sun = sunAt(0, new T.Vector3()), hour = new HourLight(mood, sun.y)
   const cloudSun = new T.Vector3()
   // A shower goes over: from the pouring rain to the sun behind it and back, by numbers alone (turnTo below).
-  const turning = light === 'rain' ? { dry: afterRain(winter), pour: new HourLight(mood, sun.y), clear: undefined as HourLight | undefined, now: 1, aim: 1, pace: 0, shown: 1, first: 1 } : undefined
+  const turning = light === 'rain' ? { dry: afterRain(winter), pour: new HourLight(mood, sun.y), clear: undefined as HourLight | undefined, now: 1, aim: 1, pace: 0, shown: 1, first: 1, fell: 1 } : undefined
   // A low sun shines on the feet of the clouds, which stand higher than we do.
   const lift = () => cloudSun.copy(sun).setY(light === 'sunset' ? sun.y * .9 - .045 : sun.y).normalize()
   const clouds = new Cloudscape(mood.clouds, { sun: lift(), ...hour.cloud }, key, new T.Vector2(...mood.wind))
@@ -72,6 +72,10 @@ export function grandSky({ light, winter, key, tile, time, start, seed, sunAt }:
       look.near[i] = Math.abs(all) < 1e-3 ? 1 : T.MathUtils.clamp((encode(hour.toward[i]) - thin) / all, 0, 1)
     }
     look.veil = turning ? mood.veil + (turning.dry.veil - mood.veil) * (1 - turning.now) : mood.veil
+    if (skyBank.value) {
+      fog.setRGB(...bankAir.fog)
+      for (let i = 0; i < 3; i++) { look.warm[i] = bankAir.look.warm[i]; look.far[i] = bankAir.look.far[i]; look.near[i] = 1 }
+    }
     horizon.value.setRGB(encode(fog.r), encode(fog.g), encode(fog.b))
     haze?.color.copy(fog)
   }
@@ -81,7 +85,7 @@ export function grandSky({ light, winter, key, tile, time, start, seed, sunAt }:
     name: 'The sky',
     defines: { GRAND: 1, ...(night && { NIGHT: 1 }), ...(shower && { SQUALL: 1, HIGH_WEATHER: 1 }) },
     uniforms: {
-      ...clouds.seen, ...aerialUniforms, ...shower,
+      ...clouds.seen, ...aerialUniforms, skyBank, ...shower,
       airTable: { value: hour.table }, sunAt: { value: sun }, lightDirection: { value: key }, glareTint: { value: hour.glare },
       cloudLit: { value: hour.cloud.sunlight }, cloudDome: { value: hour.cloud.dome }, horizon,
       iceWind: { value: new T.Vector2(mood.wind[0] * 1.9, mood.wind[1] * 1.9) }, glare: { value: mood.glare }, disc: { value: mood.disc }, cirrus: { value: mood.cirrus }, lenses: { value: mood.lenses }, lens: { value: lensPiles(start, mood.wind) },
@@ -104,8 +108,14 @@ export function grandSky({ light, winter, key, tile, time, start, seed, sunAt }:
     for (const [name, value] of [['glare', mixed.glare], ['disc', mixed.disc], ['cirrus', mixed.cirrus], ['lenses', mixed.lenses], ['clearTo', mixed.clear]] as const) material.uniforms[name].value = value
     clouds.change(mixed.clouds)
     setAerial(look as AerialLook, sun, material, linear())
-    setShower(turning.now, sunshine(), material)
+    pour()
     state.turned++
+  }
+  /** What of it falls here: the light of a shower comes before its first drop. */
+  function pour() {
+    if (!turning) return
+    turning.fell = showers.falling
+    setShower(turning.now * turning.fell, sunshine(), material)
   }
   const state = { turned: 0, /** The sky never stands still: whoever mirrors it looks again all the time. */ restless: night }
   /** How bright the curtains are, and how they lie on the land. */
@@ -159,10 +169,12 @@ export function grandSky({ light, winter, key, tile, time, start, seed, sunAt }:
     seenBy(camera: T.Camera) { if (!material.uniforms.plain.value) veil?.look(camera) },
     /** The haze of the scene takes its colour from the hour from now on. */
     lend(to: T.FogExp2 | undefined) { haze = to; air() },
+    /** A bank of fog has come in over the lens, or has gone (skyBank). */
+    bank() { air(); setAerial(look as AerialLook, sun, material, linear()) },
     /** Counts the changes of weather, for whoever keeps a picture of the sky. */
     state,
     /** How hard it rains now, 1 to 0, and how far the sun is out. Always 1 and 0 outside the rain. */
-    get shower() { return turning?.now ?? 1 },
+    get shower() { return turning ? turning.now * turning.fell : 1 },
     get sunshine() { return sunshine() },
     /** Lets a shower pass (0) or come (1) over some seconds. Only the light 'rain' has showers. */
     turnTo(shower: number, seconds = 24) {
@@ -195,7 +207,8 @@ export function grandSky({ light, winter, key, tile, time, start, seed, sunAt }:
           turning.now += Math.sign(left) * Math.min(Math.abs(left), step * turning.pace)
           weather()
         }
-        if (shower) farLightning(shower.showerAge.value += step, key, flash.value).w *= turning!.now
+        if (turning && turning.fell !== showers.falling) pour()
+        if (shower) farLightning(shower.showerAge.value += step, key, flash.value).w *= turning!.now * showers.lightning
         clouds.tick(eye, time.value)
         if (renderer && veil) {
           veil.turn(renderer, step)

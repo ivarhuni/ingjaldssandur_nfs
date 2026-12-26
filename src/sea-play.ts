@@ -10,8 +10,10 @@ import { SeaSpray } from './sea-spray'
 import { SeaToys } from './sea-toys'
 import { AirDome, SeaUnder } from './sea-under'
 import { seaOf, type Sea } from './sea-water'
-import { KeySign } from './key-sign'
+import { GlassKey } from './glass'
 import type { Car, Drive, Tune, VehicleModel } from './types'
+
+const downward = '<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#fff" d="M14 4h12v15h9L20 37 5 19h9Z"/></svg>'
 
 // Driving into the sea and out of it again. At the water's edge the machine
 // leaps off the last wave, time slows down, and in the air it unfolds into its
@@ -71,7 +73,7 @@ export class SeaPlay {
   private dunk = 0
   private sunk = false
   private dives = 0
-  private sign?: KeySign
+  private sign?: GlassKey
   /** Where it left the strand, and whether the helm is on its way back there. */
   private readonly left = { x: 0, z: 0 }
   private homing = false
@@ -165,7 +167,7 @@ export class SeaPlay {
       drive.update(dt, c, this.floor)
       const { landed } = drive
       if (drive.plunged) { this.dives++; this.plunge(drive.plunged, t) }
-      this.advise(dt, this.state === 'sea' && this.dives < 2 && !drive.submerged && sea.offshore(drive.x, drive.z) > 115)
+      this.advise(this.state === 'sea' && this.dives < 2 && !drive.submerged && sea.offshore(drive.x, drive.z) > 115)
       if (drive.breached) this.breach(drive.breached, t)
       if (drive.stunts) { drive.nitro = 1; this.ctx.trick?.(2, .8, 0); this.ctx.sceneCue?.('glint', { gain: .7 }) }
       if (landed && landed.air > .2) this.smack(landed.hard, landed.air, t)
@@ -282,15 +284,15 @@ export class SeaPlay {
     this.rush?.stop(.4)
     this.rush = undefined
     this.surface()
-    this.advise(0, false)
+    this.advise(false)
     if (this.sea) this.sea.focus.held = false
   }
   private surface() { if (this.sunk) { this.sunk = false; this.dunk = 0; this.ctx.submerge?.(false) } }
 
   /** The key that dives, until somebody has done it twice. */
-  private advise(dt: number, on: boolean) {
-    const { hud, hint, motion } = this.ctx
-    if (hud && hint) (this.sign ??= new KeySign({ hud, motion })).update(dt, on ? hint('item') : undefined, 'down')
+  private advise(on: boolean) {
+    const { hud, hint } = this.ctx
+    if (hud && hint) (this.sign ??= new GlassKey(hud)).show(on ? hint('item') : undefined, { over: downward })
   }
 
   private smack(hard: number, air: number, t: number) {

@@ -8,13 +8,13 @@
   "plough-c1": {
     "speaker": "kristjan",
     "text": "Í gegn! Áfram með ykkur.",
-    "duration": 2.024,
+    "duration": 1.812,
     "file": "plough-c1.mp3"
   },
   "plough-g1": {
     "speaker": "gauja",
-    "text": "Krakkarnir bjuggu til snjókeilur handa ykkur. Keyrið bara í gegn!",
-    "duration": 3.595,
+    "text": "Snjókeilur frá krökkunum. Keyrið beint í gegn!",
+    "duration": 2.591,
     "file": "plough-g1.mp3"
   },
   "plough-ok": {

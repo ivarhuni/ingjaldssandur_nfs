@@ -38,7 +38,7 @@ The owner's rulings on the game itself. The linked doc owns the detail of each t
 - No birds or other creatures lead, follow, lift, cheer or call to a driving player, in any mode (owner, 23 December 2026). Birds stay far off in the landscape and in the missions that are about them.
 - In Kassabíla Karmageddon the cars are very durable. Only some elements break, and the player can always tell which by a glow, an outline or another consistent signal.
 - Story mode keeps moving. Let the player pick things up on the move and hear the next mission while driving, rather than stopping the vehicle. Improving an existing mission is as welcome as adding one.
-- Every mission is one plain sentence a four-year-old would say ("við bökum brauð"), in a few steps with one goal, one sign and one key at a time. Finish a mission or leave it out.
+- Every mission is one plain sentence a four-year-old would say ("við bökum lummur"), in a few steps with one goal, one sign and one key at a time. Finish a mission or leave it out.
 - Story mode gets the same ambition as the circuits. Every mission shows and tells the player what to do with voice instructions, hints and suggestions, and rewards them with big animations and a finisher. Flying must feel great.
 - Aircraft, snowmobiles, tractors and every other vehicle that is not a car look as good as the cars. The default aeroplane is a Second World War Spitfire.
 - Driver stats use tiers S, A, B and C. Aron Máni and Jói Afi are S and Aron is the strongest. Keep the gaps small enough that a C-tier driver can beat Aron. Vehicles have different stats that stay compatible with each other.

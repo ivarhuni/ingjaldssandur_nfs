@@ -59,7 +59,7 @@ test('each tyre follows its own bump after the body is pitched and rolled',()=>{
 test('the utility cargo is cumulative and retained through recovery and seat swaps',()=>{
   let seat:'aron'|'joi'='joi'
   const model=makeTrailVehicle('six',car,tune,undefined,()=>seat)
-  const pieces=['Spare tyre','Coil of rope','Toolbox'].map(n=>model.root.getObjectByName(n)!)
+  const pieces=['Jack','Coil of rope','Toolbox'].map(n=>model.root.getObjectByName(n)!)
   for(const count of [0,1,2,3,2,1,0]) {
     model.setLoad(count)
     seat=seat==='joi'?'aron':'joi'

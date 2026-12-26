@@ -104,8 +104,7 @@ export class Heath implements Part {
   private bearing=0
   private round=0
   private high=0
-  private readonly beams:(run:{x:number,z:number,yaw:number})=>void
-  private readonly pool?:T.Object3D
+  private readonly beams:ReturnType<typeof dippedBeams>
   private readonly guide:RideGuide
   private readonly windows:ValleyLights
   private readonly home:{readonly x:number,readonly z:number}
@@ -115,16 +114,17 @@ export class Heath implements Part {
   constructor(private readonly ctx:FieldContext,private readonly sledge:Sledge) {
     // The low voice of a twin that hardly works: nothing in it whistles for seventy seconds.
     this.tune=ctx.tune(ctx.car);this.ride={...ctx.car,voice:'six' as const,topSpeed:ctx.car.topSpeed*1.5}
-    const model=this.model=this.driver=makeSnowmobile(this.tune,undefined,ctx.driverHero)
+    // Jói afi drives, and Aron Máni sits behind him, where the lens sees him all the way.
+    const model=this.model=this.driver=makeSnowmobile(this.tune,undefined,()=>'joi')
     ctx.prepareVehicle?.(model);Shadows.prepare(model.root);ctx.root.add(model.root)
-    this.beams=dippedBeams(ctx);this.pool=ctx.root.getObjectByName('Free Roam · dipped beams')
+    this.beams=dippedBeams(ctx,model)
     this.track=new Track((x,z)=>ctx.ground(x,z));ctx.root.add(this.track.mesh)
     this.guide=rideGuide(ctx,'sled');this.windows=new ValleyLights(ctx);this.home=houses(ctx.track)[0]
     const end=route.line[route.length];this.goal={x:end.x,z:end.z,radius:4,ring:false,beacon:false,along:route.line.filter((_,i)=>i%5===0).map(({x,z})=>({x,z}))}
     this.show(false)
   }
   /** The machine, its light and its track. */
-  show(on:boolean) {this.model.root.visible=on;this.track.mesh.visible=this.windows.points.visible=on;if(this.pool)this.pool.visible=on;if(!on)this.guide.show(false)}
+  show(on:boolean) {this.model.root.visible=on;this.track.mesh.visible=this.windows.points.visible=on;if(!on) {this.beams.off();this.guide.show(false)}}
   enter() {
     const {line,yaw}=route
     this.x=line[4].x;this.z=line[4].z;this.yaw=yaw[4];this.way=4;this.speed=this.steer=this.beside=this.driven=this.round=0;this.alone=9;this.done=false
@@ -194,7 +194,7 @@ export class Heath implements Part {
     this.fov=mix(54,50,this.round)+3*smooth(this.speed,3,quickest);this.windows.look(this.eye)
   }
   light() {}
-  leave(u:number,eye:T.Vector3,aim:T.Vector3) {toSky(u,Math.PI,9,eye,aim)}
-  arrive(u:number,eye:T.Vector3,aim:T.Vector3) {toSky(1-u,Math.PI/2,7,eye,aim)}
+  leave(u:number,eye:T.Vector3,aim:T.Vector3) {toSky(u,Math.PI,.41,9,eye,aim)}
+  arrive(u:number,eye:T.Vector3,aim:T.Vector3) {toSky(1-u,Math.PI/2,.66,7,eye,aim)}
   dispose() {this.guide.dispose()}
 }

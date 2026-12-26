@@ -275,24 +275,13 @@
   -webkit-text-stroke:.105em var(--ink);
   paint-order:stroke fill;
 }
-.split-hud-start span {
-  padding:.3em .85em .37em;
-  max-width:100%;
-  overflow:hidden;
-  white-space:nowrap;
-  text-overflow:ellipsis;
-  background:var(--ink);
-  color:var(--seat);
-  font:700 1.32em/1.1 var(--display);
-  letter-spacing:.045em;
-}
 /* Home before the other one: his medal and his time over his own film. The face of the other one says how far he has got. */
 .split-hud-arrival {bottom:7%;display:flex;align-items:center;gap:1.1em;white-space:nowrap}
 .split-hud-arrival .show-medal {width:clamp(72px,14vh,190px);height:clamp(72px,14vh,190px)}
 .split-hud-arrival .show-medal b {font-size:clamp(52px,10.2vh,139px)}
 .split-hud-arrival strong {font:italic 800 3em/1 var(--display);text-shadow:0 .04em .14em var(--ink),0 0 .02em var(--ink);-webkit-text-stroke:.09em var(--ink);paint-order:stroke fill}
 .split-hud-arrival .finish-pair {font-size:3em}
-.split-hud-seat:has(.split-hud-arrival:not([hidden])) :is(.split-hud-draw,.split-hud-instruments,.split-hud-start,.kit-sign) {display:none}
+.split-hud-seat:has(.split-hud-arrival:not([hidden])) :is(.split-hud-draw,.split-hud-instruments,.split-hud-start,.glass-key) {display:none}
 
 
 /* Side by side and together-and-apart (t3/split-layout, .studio/t3/split/design.md
@@ -330,7 +319,7 @@
 .split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-seat {--under:calc(.9em + var(--hud-place)*.76 + var(--window)*1.5 + 4.200em)}
 
 /* The countdown, the trick's key and the arrival follow the seat's region. */
-.split-hud:is([data-layout="side"],[data-layout="dynamic"]) :is(.trick-call,.trick-stamp,.kit-sign) {left:var(--cx)}
+.split-hud:is([data-layout="side"],[data-layout="dynamic"]) :is(.trick-call,.trick-stamp,.glass-key) {left:var(--cx)}
 .split-hud:is([data-layout="side"],[data-layout="dynamic"]) .trick-more {left:calc(var(--cx) + 9%);right:auto}
 .split-hud:is([data-layout="side"],[data-layout="dynamic"]) .split-hud-start {top:16%;left:var(--cx);max-width:40vw}
 .split-hud:is([data-layout="side"],[data-layout="dynamic"])[data-merged] [data-seat="2"] .split-hud-start {display:none}

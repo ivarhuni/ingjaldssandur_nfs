@@ -3,7 +3,7 @@ import type { Cam, Cutscene } from '../cutscene'
 // All of the yard shots look towards the kitchen side of Brekka. Only the
 // image on the tablet takes the audience to the airfield.
 const yard:Cam={kind:'wide',on:'brekka.bonnet',from:[-1.54,2.22,10.4],aim:[.48,1.9,-3],fov:50,move:'hold'}
-const hoof={stamp:'hoof',is:'Draugurinn I · Sporin í þokunni',en:'The Ghost I · Tracks in the Fog',shield:true} as const
+const hoof={stamp:'hoof',is:'Brekkuskotta I · Sporin í þokunni',en:'Brekkuskotta I · Tracks in the Fog',shield:true} as const
 const table='brekka.bonnet'
 export const aFlug:Cutscene={
   id:'s06-open',title:{is:'Á flug',en:'Into the air'},site:'brekka',stamp:'hoof',
@@ -14,7 +14,7 @@ export const aFlug:Cutscene={
     {t0:0,dur:.8,cam:yard,cues:[{at:0,cue:'lurk',until:21,gain:.65},{at:.1,cue:'torch',gain:.52}],
       acts:[{who:'joi',at:'brekka.joi',t:0,do:'torch',dur:4}]},
     {t0:.8,dur:2.8,cam:yard,card:hoof,cues:[{at:.8,cue:'title',gain:.58}],
-      lines:[{t:.9,cue:'s06-open-1',who:'arelia',via:'over',hold:2.9,is:'Draugurinn, fyrsti hluti: Sporin í þokunni.',en:'The Ghost, part one: Tracks in the Fog.'}]},
+      lines:[{t:.9,cue:'s06-open-1',who:'arelia',via:'over',hold:2.9,is:'Brekkuskotta, fyrsti hluti: Sporin í þokunni.',en:'Brekkuskotta, part one: Tracks in the Fog.'}]},
     {t0:3.6,dur:.4,cam:yard},
     {t0:4,dur:3.3,cam:{kind:'high',on:table,from:[0,2.44,1],to:[0,2.03,.74],aim:[0,.931,0],fov:40,move:'push'},
       lines:[{t:4.6,cue:'s06-open-2',who:'kristjan',via:'room',hold:4.5,is:'Draugar? Iss, vitleysa. Ég þarf að ... gá að kartöflunum.',en:'Ghosts? Pah, nonsense. I have to ... see to the potatoes.'}],

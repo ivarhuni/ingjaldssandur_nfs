@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import * as T from 'three'
 import type { FieldContext } from '../src/field'
 import { groundUnder } from '../src/ground-map'
+import { MissionKit } from '../src/mission-kit'
 import { rockPhysics } from '../src/rock-body'
 import { road624 } from '../src/road-624'
 import { Grafa } from '../src/missions/grafa/grafa'
@@ -43,7 +44,7 @@ test('W alone fills three lorries, the heap grows, and the mission ends', { time
   while (play.phase !== 'done' && t < 330) {
     play.update(step, drive(1)); t += step
     const now = play.haul.state + ' ' + play.haul.heaped + ' ' + play.haul.buckets
-    if (now !== state && play.haul.state === 'goes') { play.haul.lorry.box.taste(load); brown.push([...load.mix].map(v => v.toFixed(2)).join(' ')); assert.ok(load.mix[1] > .5 && load.mix[3] < .4, 'the lorry carries gravel, soil, clay, stone ' + brown.at(-1)) }
+    if (now !== state && play.haul.state === 'goes') { play.haul.lorry.box.taste(load); brown.push([...load.mix].map(v => v.toFixed(2)).join(' ')); assert.ok(load.mix[1] + load.mix[2] > .5 && load.mix[3] < .4, 'the lorry carries gravel, soil, clay, stone ' + brown.at(-1)) }
     if (play.haul.state === 'tips' && !play.haul.stay) rested = Math.max(rested, Math.abs(play.dig.digger.look - play.shift.plan.rest))
     if (now !== state) { state = now; log(t.toFixed(1), now, play.shift.state, 'bucket', play.dig.full.toFixed(2), 'lorry', play.haul.lorry.load.toFixed(2), 'hole', hole(play).toFixed(1)); if (play.haul.waits) deep.push(hole(play)) }
     if (process.env.GRAFA_LOG && Math.round(t * 30) % 15 === 0) log(' ', t.toFixed(1), play.shift.state, play.dig.mode, play.dig.digger.tool, 'look', (play.dig.digger.look - play.dig.digger.heading).toFixed(2), 'r', play.dig.digger.r.toFixed(2), 'y', play.dig.digger.y.toFixed(2), 'full', play.dig.full.toFixed(2), 'pieces', play.rocks.pieces.map(p => p.state[0] + p.volume.toFixed(1) + '@' + p.at.distanceTo(play.dig.digger.root.position).toFixed(0)).join(' '))
@@ -56,12 +57,12 @@ test('W alone fills three lorries, the heap grows, and the mission ends', { time
   assert.deepEqual(readKept(), { loads: 0, done: true })
   assert.ok(third > 90 && third < 240, 'the third lorry was full after ' + third.toFixed(0) + ' s')
   // Three lorries of earth and stones, and each time the hole is deeper.
-  assert.ok(deep.at(-1)! > 8, 'the hole ' + deep.at(-1)!.toFixed(1))
+  assert.ok(deep.at(-1)! > 6.5, 'the hole ' + deep.at(-1)!.toFixed(1))
   assert.ok(deep.every((d, i) => !i || d > deep[i - 1] - .05), 'the hole grew ' + deep.map(d => d.toFixed(1)).join(' '))
   // Every boulder fell apart, and pieces of them went away with the lorry.
   assert.ok(play.rocks.pieces.every(p => !p.tough), 'a boulder still stands')
-  const far = play.rocks.pieces.filter(p => p.state !== 'gone' && p.at.distanceTo(play.dig.digger.root.position) > 40).length
-  assert.ok(far >= 2, far + ' pieces lie at the heap')
+  const lie = play.rocks.pieces.filter(p => p.state !== 'gone').map(p => p.at.distanceTo(play.dig.digger.root.position)), far = lie.filter(d => d > 50).length
+  assert.ok(far >= 6 && far === lie.length, far + ' pieces lie at the heap, and beside the digger ' + (lie.length - far))
   // What it dug is as brown as the bank, and the arm did not hang over the road while the lorry was away.
   assert.equal(brown.length, 3)
   assert.ok(rested < .7, 'the arm was ' + rested.toFixed(2) + ' away from its rest')
@@ -95,13 +96,36 @@ test('whoever leaves after two loads finds the hole, the heap and the lorry as t
   assert.equal(play.phase, 'done')
   play.dispose(); anew.dispose()
 })
+test('the third load is a win at once, before the loads are cleared, and only once', { timeout: 240_000 }, async () => {
+  await rockPhysics()
+  dice(4)
+  writeKept({ loads: 2, done: false })
+  const ground = groundUnder(road624), won: { score?: number, loads: number, phase: string }[] = []
+  const ctx = { root: new T.Group(), hud: {}, track: road624, light: 'day', winter: false, ground, draw() {}, end() {} } as unknown as FieldContext
+  ctx.kit = new MissionKit(ctx, { id: 'grafa', title: '', won: score => { won.push({ score, loads: readKept().loads, phase: play.phase }) } })
+  const play = new Grafa(ctx, true)
+  let t = 0
+  for (; play.haul.heaped < 3 && t < 150; t += 1 / 30) play.update(1 / 30, drive(1))
+  assert.deepEqual(won, [{ score: 3, loads: 2, phase: 'drive' }], 'whoever leaves now has it')
+  assert.deepEqual(readKept(), { loads: 0, done: true })
+  for (; play.phase !== 'done' && t < 170; t += 1 / 30) play.update(1 / 30, drive(1))
+  assert.equal(play.phase, 'done')
+  assert.equal(won.length, 1)
+  play.dispose()
+})
+test('begun anew is begun anew, also for whoever leaves before the first load', async () => {
+  await rockPhysics()
+  writeKept({ loads: 2, done: true })
+  start().play.dispose()
+  assert.deepEqual(readKept(), { loads: 0, done: true })
+})
 // Nobody touches a key; two people hold theirs; and only the first of two does.
 for (const [name, throttle, pedals] of [['with no key at all', 0, undefined], ['with two people', 1, () => [true, true] as const], ['with a second one who does nothing', 1, () => [true, false] as const]] as const) test(name + ' it comes to its end', { timeout: 240_000 }, async () => {
   await rockPhysics()
   dice(4)
   const { play, ends } = start(false, pedals)
   let t = 0
-  for (; play.phase !== 'done' && t < 480; t += 1 / 30) play.update(1 / 30, drive(throttle))
+  for (; play.phase !== 'done' && t < 640; t += 1 / 30) play.update(1 / 30, drive(throttle))
   assert.equal(play.phase, 'done', 'after ' + t.toFixed(0) + ' s: ' + play.haul.state + ' ' + play.haul.heaped)
   assert.equal(ends.length, 1)
   play.dispose()

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { footprint } from './snow-press'
 
 // The kit behind everybody who acts in the story beside Aron Máni and Jói afi.
 // A figure is one skinned mesh, so it costs one draw and one shadow draw
@@ -259,6 +260,7 @@ export class Contacts {
   private readonly normal=new T.Vector3()
   private readonly size=new T.Vector3()
   private readonly at=new T.Vector3()
+  private readonly feet:object[]=[]
   constructor(count:number) {
     const g=new T.PlaneGeometry(1.5,1.5,14,14).rotateX(-Math.PI/2)
     const p=g.attributes.position, colors=new T.BufferAttribute(new Float32Array(4*p.count),4)
@@ -274,6 +276,8 @@ export class Contacts {
   }
   place(i:number,x:number,z:number,yaw:number,wide:number,long:number,ground:(x:number,z:number)=>number) {
     const reach=.24
+    // Both feet down (they are shorter while somebody jumps): snow keeps the print.
+    if(long>.36)footprint(this.feet[i]??={},x,ground(x,z),z,yaw)
     this.normal.set(ground(x-reach,z)-ground(x+reach,z),2*reach,ground(x,z-reach)-ground(x,z+reach)).normalize()
     this.tilt.setFromUnitVectors(up,this.normal).multiply(this.turn.setFromAxisAngle(up,yaw))
     this.matrix.compose(this.at.set(x,ground(x,z)+.018,z),this.tilt,this.size.set(wide,1,long))

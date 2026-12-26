@@ -122,10 +122,10 @@ export class RivalSigns {
     this.lamps.visible = false
   }
 
-  private put(p: T.Vector3, size: number, [r, g, b]: readonly [number, number, number], cover = 0) {
+  private put(p: T.Vector3, size: number, [r, g, b]: readonly [number, number, number], cover = 0, share = 1) {
     if (this.count >= most) return
     this.spots.setXYZW(this.count, p.x, p.y, p.z, size)
-    this.tones.setXYZW(this.count++, r, g, b, cover)
+    this.tones.setXYZW(this.count++, r * share, g * share, b * share, cover)
   }
 
   /** Once a frame, after the cars stand where they are. */
@@ -139,14 +139,16 @@ export class RivalSigns {
       const car = cars[i], d = race.racers[i]
       if (!car.root.visible || !minds.of(i)) continue
       const { lamps } = car, signs = signsOf(minds, i, race.time, this.now)
+      // In the fog of the duel their white lamps are turned down (ridge-fog.ts), these too.
+      const white = (lamps.white ?? 1) ** 2
       if (signs.blink) for (const side of [-1, 1]) if (signs.blink === 2 || signs.blink === side) {
         this.put(lensCentre(place, car, lamps.rear, side * 1.06), .36, amber)
         this.put(lensCentre(place, car, lamps.front, side * 1.08), .36, amber)
       }
-      if (signs.flash) for (const side of [-1, 1]) this.put(lensCentre(place, car, lamps.front, side), .62, lamps.kind === 'halogen' || lamps.kind === 'work' ? warm : cold)
+      if (signs.flash) for (const side of [-1, 1]) this.put(lensCentre(place, car, lamps.front, side), .62, lamps.kind === 'halogen' || lamps.kind === 'work' ? warm : cold, 0, white)
       if (signs.roof) {
         const { height, halfSpan, z } = mountFor(d.car.id)
-        for (const x of [-1, -.36, .36, 1]) this.put(car.root.localToWorld(place.set(x * halfSpan, height + .1, z - .5)), .44, warm)
+        for (const x of [-1, -.36, .36, 1]) this.put(car.root.localToWorld(place.set(x * halfSpan, height + .1, z - .5)), .44, warm, 0, white)
       }
       if (signs.smoke && motion) this.breathe(dt, car)
     }
@@ -180,9 +182,10 @@ export class RivalSigns {
     this.puffs.push(puff)
   }
   private drift(dt: number) {
-    while (this.puffs.length && this.puffs[0].age > 1.25) this.puffs.shift()
+    // Older first, then gone: a breath past its end has no cover but a root of less than nought, and stood in the sky as a black disc for one picture.
+    for (const puff of this.puffs) puff.age += dt
+    while (this.puffs.length && this.puffs[0].age >= 1.25) this.puffs.shift()
     for (const puff of this.puffs) {
-      puff.age += dt
       puff.at.y += dt * 2.6 * Math.exp(-puff.age * 1.3)
       const u = puff.age / 1.25
       this.put(puff.at, .42 + 2.1 * Math.sqrt(u), [puff.seed * u, 0, 0], Math.max(1e-3, .74 * Math.min(1, puff.age / .06) * (1 - u) ** 1.2))

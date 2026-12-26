@@ -37,8 +37,8 @@ export const radioIdents=make('ident',[
 export const radioAds=make('ad',[
   ['Komdu við á Brekku undir græna þakinu! Adda Langamma hitar kakó og Kristján sýnir þér túnið. Það kostar ekkert, bara eitt hressilegt flaut!',
    'Drop by Brekka under the green roof! Adda Langamma warms the cocoa and Kristján shows you the field. It costs nothing, just one cheerful honk!',10.3],
-  ['Guli skiptilykillinn snýst í Ástúni! Gummi lagar skrölt, pumpar í dekk og tekur nýbakaðar bollur úr ofninum. Enginn reikningur, bara bros í dyragættinni!',
-   'The golden wrench is turning at Ástún! Gummi mends rattles, pumps tyres and takes fresh buns out of the oven. No bill, just a smile in the doorway!',11.3],
+  ['Guli skiptilykillinn snýst í Ástúni! Gummi lagar skrölt, pumpar í dekk og steikir heitar lummur á pönnunni. Enginn reikningur, bara bros í dyragættinni!',
+   'The golden wrench is turning at Ástún! Gummi mends rattles, pumps tyres and fries hot lummur in the pan. No bill, just a smile in the doorway!',11.3],
   ['Heyljósin glóa alla heimreiðina að Brekku! Una á Sæbóli á heita baunasúpu og upprúllaðar pönnukökur eftir sláttinn. Allt í boði hússins ef þú mætir svangur!',
    'The hay lights glow all the way up the lane to Brekka! Una from Sæból has hot pea soup and rolled pancakes after the mowing. All on the house if you turn up hungry!',11.6],
   ['Ísblá alda ljómar á Sæbóli! Hjá Bettý færðu fallegar skeljar í fjörunni, vind í hárið og heitt kakó inni. Opið allt árið, líka þegar snjóar!',

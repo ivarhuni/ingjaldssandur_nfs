@@ -2,15 +2,13 @@
    Only the optional navigation ping needs a separate co-pilot hint. */
 [data-screen=field] #telemetry:has(.flight-hud)+#ui {pointer-events:none}
 [data-screen=field] #telemetry:has(.flight-hud)+#ui .pause-icon {pointer-events:auto}
-#telemetry:has(.flight-hud) .story-seat-hud {
-  top:17vh;flex-direction:column;gap:.52em;padding:.25em .65em .4em;
-}
-#telemetry:has(.flight-hud) .seat-badge+.seat-badge {border-left:0;padding-left:0}
 .flight-hud {--guide:#55ffed;--job:#ffd22b}
 .flight-hud:is([data-job=approach],[data-job=land]) {--guide:#f6f5db}
 .flight-hud:is([data-job=search],[data-job=lift],[data-job=deliver],[data-job=mail],[data-job=gust],[data-job=streamer]) {
   --guide:var(--job);
 }
+/* The landing is a film: only a voice stands over it. */
+.flight-hud[data-phase=drive][data-job=land] > :not(.story-voice),
 .flight-hud[data-phase=done],.flight-hud[data-phase=drive]:not([data-radio]) .story-voice,
 .flight-hud:not([data-phase=drive]) :is(.flight-jobs,.flight-task b,.flight-dials) {display:none}
 .flight-task,.flight-dials {
@@ -92,20 +90,13 @@
   display:none;align-items:center;gap:.6em;padding:.55em 1.1em .55em .6em;font-size:1.25em;
   background:var(--ink);border-radius:1.5em;box-shadow:inset 0 0 0 .22em var(--job);animation:flight-wobble .4s ease-in-out;
 }
-.flight-hud:is([data-prompt=hold],[data-prompt=press],[data-prompt=pull]) .flight-prompt {display:flex}
-.flight-hud[data-prompt=pull] .flight-prompt kbd {opacity:.35}
-.flight-hud[data-prompt=pull] .flight-hand {visibility:hidden}
+.flight-hud:is([data-prompt=hold],[data-prompt=press]) .flight-prompt {display:flex}
 .flight-hud[data-prompt=hold] .flight-prompt {box-shadow:inset 0 0 0 .22em #55ffed}
 .flight-prompt [data-picture] {width:4.3em;height:4.3em;flex:none}
 .flight-prompt [data-picture] svg {display:block;width:100%;height:100%}
 .flight-prompt kbd {font-size:2em;min-width:1.9em;height:1.9em;background:#fff;color:var(--navy);box-shadow:0 .14em 0 #7d93a8}
 .flight-hand {width:3.1em;height:3.1em;margin:1.7em 0 0 -1.6em;flex:none}
 .flight-hand svg {display:block;width:100%;height:100%}
-.flight-prompt [data-pips] {display:none;gap:.32em}
-.flight-hud[data-pips]:not([data-pips="-1"]) .flight-prompt [data-pips] {display:flex}
-.flight-prompt [data-pips] i {width:1.15em;height:1.15em;border-radius:50%;background:#2b4660;box-shadow:inset 0 0 0 .16em #ffd22b}
-.flight-hud[data-pips="1"] [data-pips] i:nth-child(-n+1),.flight-hud[data-pips="2"] [data-pips] i:nth-child(-n+2),
-.flight-hud[data-pips="3"] [data-pips] i {background:#ffd22b;animation:flight-star .35s cubic-bezier(.3,1.6,.5,1)}
 .flight-hud[data-prompt=press] .flight-hand {animation:flight-tap .8s ease-in-out 2}
 .flight-hud[data-prompt=hold] .flight-prompt kbd {translate:0 .12em;box-shadow:0 .02em 0 #7d93a8}
 .flight-hud[data-prompt=hold] .flight-prompt kbd {background:#c9fff8}

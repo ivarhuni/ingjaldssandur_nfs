@@ -220,8 +220,10 @@ export function finishBrekkaBarn(kit: FarmKit) {
 
 export function brekkaBarn(p: Frame, part: Part, w: number, d: number) {
   if (standFarm(p, 'brekka-' + part)) {
-    p.shade(w + 3, d + 3, .7)
-    if (part === 'garage') barnLights(p.at(0, 0, d / 2 + .06), w, 3.87, 1.22)
+    p.kit.foot(p, 'brekka-' + part, () => {
+      p.shade(w + 3, d + 3, .7)
+      if (part === 'garage') barnLights(p.at(0, 0, d / 2 + .06), w, 3.87, 1.22)
+    })
     return
   }
   const detailed = activeGraphics().shader === 'high'

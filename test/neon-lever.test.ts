@@ -24,11 +24,11 @@ test('holding the pedal for one second throws the lever, and the light follows a
   assert.equal(play.held,1)
   // Nothing needs the pedal after the thunk.
   const rest=run(play,9,[false]),at=new Map(rest)
-  assert.deepEqual(rest.map(e=>e[0]),['sign','hold','answer','jingle','done'])
+  assert.deepEqual(rest.map(e=>e[0]),['sign','hold','answer','done'])
   assert.ok(Math.abs(at.get('sign')!-silence)<.05)
   assert.ok(Math.abs(at.get('hold')!-silence-strikeLength('brekka'))<.05)
   assert.ok(Math.abs(at.get('answer')!-answerAfter)<.05)
-  assert.ok(at.get('done')!>at.get('jingle')!+1)
+  assert.ok(at.get('done')!>at.get('answer')!+2)
   assert.deepEqual(run(play,5,[true]),[])
 })
 

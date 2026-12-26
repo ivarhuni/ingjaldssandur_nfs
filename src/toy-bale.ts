@@ -109,6 +109,11 @@ export class BaleSet {
     const a = squash * Math.exp(-3.1 * since)
     this.batch.act(slot, a < .003 ? 0 : a, a < .003 ? 0 : since)
   }
+  /** How bright their film is, 1 as the farmer bought it: for a night in which they must not outshine a window. */
+  shade(k: number) {
+    this.slots.forEach((slot, i) => { const c = wrapLight[this.wraps[i]]; this.batch.own(slot, k * c[0], k * c[1], k * c[2], 1) })
+    this.batch.flush()
+  }
   hide(i: number) { this.on[i] = 0; this.batch.show(this.slots[i], false) }
 
   /** It is gone: hay, dust, rags of its film and a dozen armfuls that tumble on. size is its scale, dust how much of the cloud. */

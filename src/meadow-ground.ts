@@ -29,6 +29,15 @@ const standing = /* glsl */`
   tall = mix(tall,mix(.80 + .12*tuft,hayTall,smoothstep(.4,2.,edge)),field);
 `
 
+/** A lawn that somebody mows: young green, of one tone, lighter than what stands round it. */
+const mownLawn = /* glsl */`
+  float lawn = lawnAt(base,fine.r) * leafy;
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.225,.290,.092) * (.90 + .20*fine.r),.72 * lawn);
+  // Nobody plays on tussocks: the ground under a lawn has been levelled, and takes the light as one.
+  bentUp = normalize(mix(bentUp,up,.65 * lawn));
+  landOpen = mix(landOpen,1.,.5 * lawn);
+`
+
 /** The great gust (meadow-gusts.ts) runs over the slopes as well, where no blade stands: a pale wave as wide as the valley. */
 const wave = /* glsl */`
   {
@@ -53,12 +62,14 @@ export function shadeBelow(material: Look) {
   material.customProgramCacheKey = () => customProgramCacheKey.call(material) + '-below-meadow'
   material.onBeforeCompile = function(shader, renderer) {
     onBeforeCompile.call(this, shader, renderer)
-    Object.assign(shader.uniforms, look, { silvering: gusts.uniforms.silvering })
-    shader.fragmentShader = 'uniform float meadowDepth, silvering;\n' + swap(shader.fragmentShader, before, /* glsl */`
+    Object.assign(shader.uniforms, look, tidy.uniforms, { silvering: gusts.uniforms.silvering })
+    shader.fragmentShader = 'uniform float meadowDepth, silvering;\n' + tidyGLSL + swap(shader.fragmentShader, before, /* glsl */`
       ${wave}
       if (meadowDepth > 0. && range < 92.) {
+        ${mownLawn}
         ${standing}
-        diffuseColor.rgb *= 1. - meadowDepth * vec3(.96,.84,1.) * mix(.30,.08,smoothstep(4.,34.,range)) * smoothstep(.05,.42,sod * tall) * (1. - smoothstep(58.,92.,range));
+        tall *= 1. - .85*lawn;
+        diffuseColor.rgb *= 1. - meadowDepth * vec3(.96,.84,1.) * mix(.46,.10,smoothstep(3.,30.,range)) * smoothstep(.03,.26,sod * tall) * (1. - smoothstep(58.,92.,range)) * mix(1.,.45,smoothstep(.30,.85,(cameraPosition.y - p.y) / range) * smoothstep(2.,10.,range));
       }
       ${before}`)
   }
@@ -78,6 +89,7 @@ export function landPlanFragment(source: string) {
     // The rank grass of the verge is greener than the heath behind it.
     float olive = rank * wild * (1. - bog) * leafy;
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.190,.236,.080) * (.74 + .52*fine.r),.62 * olive);
+    ${mownLawn}
     ${before}`)
   const from = '#include <opaque_fragment>', end = source.indexOf(from)
   if (end < 0) throw Error('The shader of the land has changed: ' + from)
@@ -95,7 +107,7 @@ export function landPlanFragment(source: string) {
     gl_FragColor = vec4(max(totalDiffuse,0.),sod * tall);
   }
   `
-  return second + 'uniform sampler2D herbNoise;\n' + swap(source, 'void main() {', herbGLSL('herbNoise') + tidyGLSL + '\n  void main() {')
+  return second + 'uniform sampler2D herbNoise;\n' + swap(source, 'void main() {', herbGLSL('herbNoise') + (source.includes(tidyGLSL) ? '' : tidyGLSL) + '\n  void main() {')
 }
 
 /** The land as the plan draws it: the same material with the ending above. */

@@ -8,6 +8,7 @@ import { makeStoryActors } from './story-actors'
 import { baseline, batonRadius, blockWidth, hand, king, lanes, rising, theirHand, type KubbMatch, type Throw } from './kubb-match'
 import { Captains, holds, swing } from './kubb-captains'
 import { gusts } from './meadow-gusts'
+import { tidy } from './meadow-tidy'
 import { SoftAnswer } from './visit-clock'
 
 const wood=0xffc17e, grain=0xb77340, blue=0x009bd4
@@ -174,6 +175,8 @@ const limbs=new Set(['Body','Head','Shoulder','Elbow','Hand','Fingers','Index'])
 export class KubbWorld {
   private readonly origin
   private readonly root=new T.Group()
+  /** The pitch is mown for the day, as far as the pennants hang. */
+  private readonly lawn
   private readonly eye=new T.Vector3()
   private readonly look=new T.Vector3()
   private readonly family=makeStoryActors(undefined,'kubb')
@@ -200,6 +203,7 @@ export class KubbWorld {
     this.origin=this.root.position.set(x,ctx.ground(x,z),z)
     this.y=(dx,dz)=>ctx.ground(x+dx,z+dz)-this.origin.y+.035
     this.root.name='Kubb · Samkomuhúsið'
+    this.lawn=tidy.keep(x,z+.6,8.6,.045)
     ctx.root.add(this.root)
     const f=new Figure(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
     decorate(f,this.y)
@@ -356,6 +360,9 @@ export class KubbWorld {
     this.captains.leave()
     return {aron:aron.getWorldPosition(new T.Vector3()),joi:joi.getWorldPosition(new T.Vector3())}
   }
+
+  /** The grass grows back. */
+  dispose() {this.lawn()}
 
   update(game:KubbMatch,dt:number) {
     // The lens stands still here: the grass keeps one tone while the wind goes through it.

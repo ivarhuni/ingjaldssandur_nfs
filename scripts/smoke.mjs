@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { homeShown } from './home-first.mjs'
 
 // One finished round of a one-player Flugtak cup, written by the game's Cup class.
 const soloCup="{\"version\":3,\"route\":[\"brekka\",\"saebol\",\"airport\"],\"field\":[\"cx30\",\"volvo\",\"legacy03\",\"massey\",\"legacy01\",\"cx3\",\"massey-max\",\"motorbike\",\"massey-rally\",\"toggi\",\"lancer\",\"rover\"],\"results\":[[0,1,2,3,4,5,6,7,8,9,10,11]],\"retries\":0,\"level\":\"rookie\",\"times\":[{\"time\":300,\"margin\":0,\"unit\":\"m\"}],\"courseVersions\":[4]}"
 
 await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, profile, names})=>{
-  assert.deepEqual(await page.locator('nav button[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),
-    ['cup','story','race','roam','garage','events','settings'])
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'cup')
+  const {firstCard,homeDoors}=await homeShown(page)
+  assert.deepEqual(await page.locator('nav button[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),homeDoors)
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),firstCard)
   await shot('start')
   // Every mode with a second seat asks first, with one player focused. The
   // track map sits under More modes, and Back returns to the door it came from.
@@ -97,10 +98,12 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   console.log('Garage, persistent tuning, red locks, calibration navigation passed')
   await page.reload()
   await screen('home')
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'cup')
-  // Saga sits under the Cup, so Quick race is two rows down.
+  // The adventures come first, then the drive home until Christmas is over, the Cup and Quick race.
+  const again=await homeShown(page)
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),again.firstCard)
+  if(again.christmas) await key('ArrowDown')
   await key('ArrowDown')
-  await page.waitForFunction(()=>document.activeElement.dataset.act==='story')
+  await page.waitForFunction(()=>document.activeElement.dataset.act==='cup')
   await key('ArrowDown')
   await page.waitForFunction(()=>document.activeElement.dataset.act==='race')
   await page.mouse.click(610,290)

@@ -4,6 +4,7 @@ import * as T from 'three'
 import { makeScenery } from '../src/scenery'
 import { Stage } from '../src/stage'
 import { racingTracks } from '../src/tracks'
+import type { DrawGate } from '../src/draw-gate'
 import { warmScene } from '../src/warm-scene'
 
 const renderer = {} as T.WebGLRenderer
@@ -156,8 +157,9 @@ test('a race warm-up reaches the close barn and custom shadow casters of a dista
   for (const node of [barn, trees, wires]) assert.equal(node.frustumCulled, true)
 })
 
-for (const cancel of [false, true]) {
-  test('parallel grid compilation ' + (cancel ? 'retires a cancelled scene without drawing it' : 'finishes before the prime draw'), async () => {
+for (const cancel of ['never', 'while it links', 'between two slices'] as const) {
+  test('parallel grid compilation ' + (cancel === 'never' ? 'and the slices finish before the prime draw' : 'retires a scene that is left ' + cancel), async () => {
+    globalThis.requestAnimationFrame ??= done => setTimeout(done, 0, 0) as unknown as number
     const mesh = new T.Mesh(new T.BoxGeometry(), new T.MeshBasicMaterial())
     const scene = new T.Scene().add(mesh)
     const calls:string[] = []
@@ -170,6 +172,7 @@ for (const cancel of [false, true]) {
       multisample: {dispose() {}}, environment: {}, canvas: {
         shadowMap: {}, renderLists: {dispose() {}},
         extensions: {has: (name:string) => name === 'KHR_parallel_shader_compile'},
+        getContext: () => ({getParameter: () => null, getExtension: () => null, useProgram() {}, bindFramebuffer() {}}),
         compileAsync(root:T.Scene, camera:T.Camera) {
           assert.equal(root, scene)
           assert.equal(camera, lens)
@@ -177,14 +180,21 @@ for (const cancel of [false, true]) {
           return ready
         },
       },
+      // Two slices leave something for the next, and the third has all of it.
+      drawClipped(_race:unknown, first:boolean, gate:DrawGate) {
+        assert.ok(first)
+        calls.push('slice')
+        gate.left = calls.length < 4
+        if (cancel === 'between two slices' && calls.length === 3) stage.stop()
+      },
       primeGrid(_race:unknown, first:boolean) { calls.push(first ? 'prime' : 'retry') },
     })
     const loading = stage.lineUp({racers: []}, new T.Group(), true)
-    if (cancel) stage.stop()
+    if (cancel === 'while it links') stage.stop()
     assert.deepEqual(calls, ['link'])
     complete()
     await loading
-    assert.deepEqual(calls, ['link', cancel ? 'dispose' : 'prime'])
+    assert.deepEqual(calls, ['link', ...{never: ['slice', 'slice', 'slice', 'prime'], 'while it links': ['dispose'], 'between two slices': ['slice', 'slice', 'dispose']}[cancel]])
   })
 }
 
@@ -209,15 +219,17 @@ for (const interrupted of [false, true]) {
     const warn = t.mock.method(console, 'warn', () => {})
     function checkRestored() {
       assert.equal(clipping, interrupted)
+      assert.equal(picture.glance, undefined)
       assert.deepEqual(box.toArray(), [3, 4, 20, 45])
       assert.equal(effect.visible, false)
       assert.equal(effect.geometry.instanceCount, 0)
       assert.ok(lod.autoUpdate && !barn.visible && barn.frustumCulled && effect.frustumCulled)
       assert.ok(!Object.hasOwn(scene, 'onBeforeRender'))
     }
+    const picture:{glance?:()=>boolean} = {}
     // Use the game's actual grid path with a stand-in for the WebGL canvas.
     const stage = Object.assign(Object.create(Stage.prototype), {
-      scene,
+      scene, multisample: picture,
       road: {pavement: {markGrid() {}}}, chase: {reset() {}}, spray: {root: spray},
       canvas: {
         compile() { calls.push('compile') },
@@ -259,5 +271,52 @@ for (const interrupted of [false, true]) {
       assert.equal(warn.mock.callCount(), 0)
     }
     checkRestored()
+  })
+}
+
+for (const breaks of [false, true]) {
+  test('behind the loading screen the real drawing ' + (breaks ? 'falls back to one draw when a slice throws' : 'goes on in slices and finishes the picture once'), async t => {
+    // A driver that takes 90 ms for the first draw of every program. Three fit in a slice.
+    let clock = 0, program:unknown = null
+    const known = new Set<unknown>(), calls:string[] = [], gl:Record<string, unknown> = {
+      getParameter: () => null, getExtension: () => null, getError: () => 0, bindFramebuffer() {},
+      useProgram(p:unknown) { program = p },
+      drawArrays() { if (!known.has(program)) clock += 90; known.add(program) }, drawElements() {}, drawArraysInstanced() {}, drawElementsInstanced() {},
+    }
+    const owned = {...gl}
+    t.mock.method(performance, 'now', () => clock)
+    const warn = t.mock.method(console, 'warn', () => {})
+    const scene = new T.Scene().add(new T.Mesh()), picture:{glance?:()=>boolean} = {}, box = new T.Vector4(3, 4, 20, 45)
+    let clipping = false, worlds = 0
+    const stage = Object.assign(Object.create(Stage.prototype), {
+      scene, view: lens, multisample: picture, road: {pavement: {markGrid() {}}}, chase: {reset() {}},
+      canvas: {
+        extensions: {has: () => true}, getContext: () => gl, compileAsync: async () => {},
+        getScissorTest: () => clipping, setScissorTest: (on:boolean) => { clipping = on },
+        getScissor: (v:T.Vector4) => v.copy(box),
+        setScissor: (x:T.Vector4|number, y:number, w:number, h:number) => typeof x === 'number' ? box.set(x, y, w, h) : box.copy(x),
+      },
+      drawRace(_race:unknown, _dt:number, _replay:unknown, prime:boolean) {
+        if (!prime) return void calls.push('display')
+        assert.ok(clipping && picture.glance)
+        calls.push('world')
+        render(scene, () => {
+          for (let i = 0; i < 8; i++) { (gl.useProgram as (p:number)=>void)(i); (gl.drawArrays as ()=>void)() }
+          if (++worlds === 2 && breaks) throw new Error('a slice cannot be drawn')
+        })
+        if (picture.glance()) calls.push('finish')
+      },
+    })
+    await stage.lineUp({racers: []}, new T.Group(), true)
+    // Three, three and two programs, and at last the whole of it as it always was.
+    assert.deepEqual(calls, breaks ? ['world', 'world', 'world', 'finish', 'display'] : ['world', 'world', 'world', 'finish', 'world', 'finish', 'display'])
+    assert.equal(known.size, 8)
+    assert.equal(warn.mock.callCount(), breaks ? 1 : 0)
+    // Nothing of it is left behind: not the hooks, not the corner, not the driver's functions.
+    assert.equal(picture.glance, undefined)
+    assert.equal(clipping, false)
+    assert.deepEqual(box.toArray(), [3, 4, 20, 45])
+    assert.ok(!Object.hasOwn(scene, 'onBeforeRender') && !Object.hasOwn(scene, 'onAfterRender'))
+    for (const name of Object.keys(owned)) assert.equal(gl[name], owned[name], name)
   })
 }

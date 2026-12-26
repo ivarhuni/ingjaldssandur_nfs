@@ -2,18 +2,18 @@ import * as T from 'three'
 import { Make } from './bakery-make'
 import { carve, egg, melt, rod } from './bakery-skin'
 import type { RoomLight } from './bakery-light'
-import { fist, hold, type Fist, type Hold } from './bakery-dough'
 import { sew } from './bakery-seams'
 import { laySleeve, sleeveOf } from './bakery-sleeve'
 import { table } from './bakery-room'
 
 // Two mittens, knitted: Aron Máni's blue one and grandfather's red one. A hand
 // is a spring that runs after the place it is sent to, so it overshoots, sags
-// under what it carries and shakes when it strikes.
+// under what it carries and shakes when it strikes. What it has a hold of leads,
+// and then the hand is where that is, to the millimetre.
 
 const bendPars=/* glsl */`
   attribute float thumb;
-  uniform float curl,pinch,squash;
+  uniform float curl,pinch;
 `
 // Along the fingers (-z) the hand rolls up like a leaf, and the thumb folds in under the palm.
 const bend=/* glsl */`
@@ -32,7 +32,6 @@ const bend=/* glsl */`
     bent=mix(bent,root+r2,thumb);
     vec3 n2=vec3(objectNormal.x*tc+g*objectNormal.y*ts,objectNormal.y*tc-g*objectNormal.x*ts,objectNormal.z);
     objectNormal=normalize(mix(objectNormal,n2,thumb));
-    bent.y*=1.-squash*.35; bent.xz*=1.+squash*.14;
   }
 `
 
@@ -63,17 +62,9 @@ export class Mitten {
   readonly turn=new T.Vector3()
   readonly turnGoal=new T.Vector3()
   curl=.25;curlGoal=.25
-  squash=0
   /** How hard it is pulled to its goal. */
   pull=1
-  /** Mittens for small work: 1 is their own size. */
-  size=1
-  private sized=1
-  readonly fist:Fist=fist(.058)
-  readonly hold:Hold=hold()
-  /** Where the fingers are, seen from the palm: there it holds what it holds. */
-  readonly tip={x:0,y:-.035,z:-.05}
-  private readonly uniforms={curl:{value:.2},pinch:{value:.2},squash:{value:0}}
+  private readonly uniforms={curl:{value:.2},pinch:{value:.2}}
   private readonly sleeve:T.Mesh
   /** From the cuff home to its owner, who stands where the lens is. It hangs in the room, not in the hand. */
   readonly arm:T.Mesh
@@ -112,13 +103,30 @@ export class Mitten {
     this.root.scale.setScalar(1.28)
     this.root.rotation.order='YXZ'
   }
+  /** What it was told to hold this frame, and what it holds; how long it has, and how long it takes to close its hand on it. */
+  private asked?:object
+  private thing?:object
+  private since=0
+  private secs=0
+  /** How high it goes over what lies between the last thing and the next one. */
+  private rise=0
+  private readonly gap=new T.Vector3()
+  private readonly came=new T.Vector3()
+  /** The speed it leans into: a hand turns no faster than a hand. */
+  private readonly lean=new T.Vector3()
   private readonly suns:T.IUniform<number>[]=[]
   /** 1 under the roof, 0 under the sky. */
   indoors(k:number) { for(const s of this.suns)s.value=k }
-  /** Go there. */
-  to(x:number,y:number,z:number,curl=this.curlGoal) { this.goal.set(x,y,z);this.curlGoal=curl;return this }
+  /** Go there, and let go of whatever it was told to hold until now. */
+  to(x:number,y:number,z:number,curl=this.curlGoal) { this.asked=undefined;this.goal.set(x,y,z);this.curlGoal=curl;return this }
+  /** It has a hold of this, for as long as it is told so every frame. */
+  hold(thing:object) { this.asked=thing;return this }
+  /** This is what it has been told to hold in this frame. */
+  wants(thing:object) { return this.asked===thing }
+  /** Its fingers are round it: now it may be moved. */
+  has(thing:object) { return this.thing===thing&&this.since>=this.secs }
   aim(up:number,round:number,roll:number) { this.turnGoal.set(up,round,roll);return this }
-  /** Its sleeve takes the shortest way out over the lower edge of the picture. So many metres further out to its own side it goes where it would lie over the work. */
+  /** So many metres further out to its own side the sleeve leaves the picture, where it would lie over the work. */
   aside=0
   private left=0
   /** What an arm may lie on: how high it is at a place. */
@@ -127,7 +135,7 @@ export class Mitten {
   reach(eye:T.Vector3,aim:T.Vector3,fov:number) {
     const {arm,root}=this,half=Math.tan(fov*Math.PI/360)
     ahead.copy(aim).sub(eye).normalize();wide.crossVectors(ahead,topmost).normalize();tall.crossVectors(wide,ahead)
-    out.set(0,0,1).applyQuaternion(root.quaternion);cuff.copy(root.position).addScaledVector(out,.118*1.28*this.sized)
+    out.set(0,0,1).applyQuaternion(root.quaternion);cuff.copy(root.position).addScaledVector(out,.118*1.28)
     // The lower edge of the picture is a plane through the lens: along low, so much for every metre ahead.
     low.copy(ahead).addScaledVector(tall,-1.07*half);leave.subVectors(cuff,eye)
     const deep=leave.dot(ahead),across=leave.dot(wide),inside=leave.dot(tall)>-half*deep,nearest=leave.dot(low)/low.lengthSq()
@@ -139,30 +147,43 @@ export class Mitten {
     const long=cuff.distanceTo(leave)
     arm.visible=root.visible&&deep>.2&&inside&&long<1.2&&long>.06
     // Never broader than a twentieth of the picture; close up, where the mitten fills a quarter of it, broader with it.
-    if(arm.visible)laySleeve(arm,cuff,out,leave,{eye,ahead,wide,half},{thick:(this.side>0?.040:.043)*this.sized,slim:.082+.07*T.MathUtils.clamp((46-fov)/10,0,1),floor:this.floor})
+    if(arm.visible)laySleeve(arm,cuff,out,leave,{eye,ahead,wide,half},{thick:this.side>0?.040:.043,slim:.082+.07*T.MathUtils.clamp((46-fov)/10,0,1),floor:this.floor})
   }
-  jump(x:number,y:number,z:number) { this.at.set(x,y,z);this.goal.copy(this.at);this.speed.set(0,0,0) }
+  jump(x:number,y:number,z:number) { this.thing=undefined;this.at.set(x,y,z);this.goal.copy(this.at);this.speed.set(0,0,0);this.lean.set(0,0,0) }
+  /** On the way to it the gap closes, and from then on there is none. */
+  private follow(dt:number,thing:object) {
+    const {at,speed,goal,gap,came}=this
+    if(thing!==this.thing){this.thing=thing;this.since=0;gap.subVectors(at,goal);came.copy(speed);this.secs=T.MathUtils.clamp(gap.length()/2.4,.08,.34);this.rise=.17*T.MathUtils.clamp((Math.hypot(gap.x,gap.z)-.25)/.35,0,1)}
+    this.since+=dt
+    const u=Math.min(1,this.since/this.secs)
+    was.copy(at);at.copy(goal).addScaledVector(gap,1-u*u*(3-2*u)).addScaledVector(came,this.secs*u*(1-u)**2);at.y+=this.rise*Math.sin(u*Math.PI)
+    if(dt>0)speed.lerp(was.subVectors(at,was).divideScalar(dt),1-Math.exp(-25*dt))
+  }
   update(dt:number) {
-    const {at,speed,goal,turn,turnGoal}=this,k=230*this.pull,c=2*Math.sqrt(k)*.62
-    for(let left=dt;left>1e-5;) {
+    const {at,speed,goal,turn,turnGoal,asked}=this,k=230*this.pull,c=2*Math.sqrt(k)*.62
+    this.asked=undefined
+    if(asked)this.follow(dt,asked)
+    else this.thing=undefined
+    for(let left=asked?0:dt;left>1e-5;) {
       const h=Math.min(left,1/120);left-=h
       speed.x+=((goal.x-at.x)*k-speed.x*c)*h;speed.y+=((goal.y-at.y)*k-speed.y*c)*h;speed.z+=((goal.z-at.z)*k-speed.z*c)*h
-      at.addScaledVector(speed,h)
+      // Nobody's arm goes faster than this, however far it is.
+      at.addScaledVector(speed.clampLength(0,swift),h)
     }
     const e=1-Math.exp(-14*dt)
-    this.left+=(this.aside-this.left)*(1-Math.exp(-16*dt))
-    turn.lerp(turnGoal,e);this.curl+=(this.curlGoal-this.curl)*(1-Math.exp(-20*dt));this.squash*=Math.exp(-9*dt)
-    this.uniforms.curl.value=this.curl;this.uniforms.pinch.value=this.curl;this.uniforms.squash.value=this.squash
-    const {root}=this
+    this.left+=(this.aside-this.left)*(1-Math.exp(-10*dt))
+    turn.lerp(turnGoal,e);this.curl+=(this.curlGoal-this.curl)*(1-Math.exp(-20*dt))
+    this.uniforms.curl.value=this.curl;this.uniforms.pinch.value=this.curl
+    const {root,lean}=this
     root.position.copy(at)
-    this.sized+=(this.size-this.sized)*(1-Math.exp(-6*dt));root.scale.setScalar(1.28*this.sized)
     // It leans into the way it flies.
-    root.rotation.set(turn.x+T.MathUtils.clamp(speed.y*.10,-.5,.5),turn.y-T.MathUtils.clamp(speed.x*.08,-.35,.35),turn.z-T.MathUtils.clamp(speed.x*.12,-.5,.5))
-    const f=this.fist
-    f.x=at.x;f.y=at.y;f.z=at.z-.045;f.vx=speed.x;f.vy=speed.y;f.vz=speed.z;f.ax=0;f.ay=0;f.az=.045
+    lean.lerp(speed,e)
+    root.rotation.set(turn.x+T.MathUtils.clamp(lean.y*.10,-.5,.5),turn.y-T.MathUtils.clamp(lean.x*.08,-.35,.35),turn.z-T.MathUtils.clamp(lean.x*.12,-.5,.5))
   }
 }
 
 /** The table, and a hand's breadth out over its front edge: there the picture ends. */
 export const onTable=(x:number,z:number)=>Math.abs(x)<table.half+.04&&z>table.z-table.deep-.1?table.top-2.2*Math.max(0,z-table.z-table.deep-.14):-9
-const low=new T.Vector3(),ahead=new T.Vector3(),wide=new T.Vector3(),tall=new T.Vector3(),topmost=new T.Vector3(0,1,0),out=new T.Vector3(),cuff=new T.Vector3(),leave=new T.Vector3()
+/** Metres a second. */
+const swift=6
+const was=new T.Vector3(),low=new T.Vector3(),ahead=new T.Vector3(),wide=new T.Vector3(),tall=new T.Vector3(),topmost=new T.Vector3(0,1,0),out=new T.Vector3(),cuff=new T.Vector3(),leave=new T.Vector3()

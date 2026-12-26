@@ -8,6 +8,7 @@ import { DogBody } from './herd-dog'
 import { droneView } from './herd-drone-view'
 import { foldView } from './herd-fold-view'
 import type { News, Sheep } from './herd-mind'
+import { herdTrail } from './herd-trail'
 import { pawSign } from './herd-paw'
 import { stoneWall, Timber } from './herd-walls'
 import { foldFire } from './herd-fire'
@@ -59,15 +60,17 @@ export function shepherdWorld(ctx: FieldContext, play: ShepherdPlay, tune: Tune,
     return land.river(x, z).y + .04
   }
   // ---- animals
-  const setting = { ground, light: ctx.light, winter: ctx.winter, water, heard }, sheep = new FlockBody(flock, setting), dog = new DogBody(play.dog, setting)
+  const trail = herdTrail(ctx, flock, water)
+  const setting = { ground, light: ctx.light, winter: ctx.winter, water, heard: (news: News, s: Sheep) => { if (news.what === 'splash') trail.entered(s); heard(news, s) } }, sheep = new FlockBody(flock, setting), dog = new DogBody(play.dog, setting)
   root.add(sheep.root, dog.root)
   // ---- the quad, with both of them on it
-  const quad = makeTrailVehicle('quad', ctx.car, tune, ground, ctx.driverHero, () => false)
+  // The meadow stays off it, as in the ride with the trailer: no blades through the riders.
+  const quad = Object.assign(makeTrailVehicle('quad', ctx.car, tune, ground, ctx.driverHero, () => false), { clean: true })
   ctx.prepareVehicle?.(quad)
   Shadows.prepare(quad.root)
   root.add(quad.root)
   const riders = ['Aron Máni', 'Jói'].map(name => quad.root.getObjectByName(name))
-  const grass = grassTracks(ctx, land), spray = fieldSpray(ctx, land), beams = dippedBeams(ctx)
+  const grass = grassTracks(ctx, land), spray = fieldSpray(ctx, land), beams = dippedBeams(ctx, quad)
   const drone = droneView(ctx)
   // ---- what stands in the valley
   root.add(stoneWall(ground, ctx.light, [{ a: oldWall.ends[0], b: oldWall.ends[1], high: oldWall.high, fallen: oldWall.middle }], oldWall.middle))
@@ -124,6 +127,7 @@ export function shepherdWorld(ctx: FieldContext, play: ShepherdPlay, tune: Tune,
       drive(dt)
       coach(dt)
       sheep.update(dt, eyes)
+      trail.update(dt)
       dog.update(dt, eyes)
       { const [q, r] = movers, { tup } = play; q.x = run.x; q.z = run.z; q.vx = Math.sin(run.yaw) * run.speed; q.vz = -Math.cos(run.yaw) * run.speed; r.x = tup.x; r.z = tup.z; r.vx = tup.vx; r.vz = tup.vz; wash.update(dt, movers, play.pants, headOf) }
       drone.update(dt, play.drone, play.part === 1 || !time)
@@ -143,6 +147,6 @@ export function shepherdWorld(ctx: FieldContext, play: ShepherdPlay, tune: Tune,
       mine(play.dog.x, play.dog.z, 1.2, .26, led ? .85 : 0, 0xff8a3c)
       paw?.(dt, play.dog.x, play.dog.z, 1.35, eye, led)
     },
-    dispose() { sheep.dispose(); dog.dispose(); fire.dispose() },
+    dispose() { sheep.dispose(); trail.dispose(); dog.dispose(); fire.dispose() },
   }
 }

@@ -30,7 +30,7 @@ export const presetLens = (tier:Tier)=>lensOf(graphics({quality:tier}))
 export const lensCaption = (tier:Tier)=>({
   low:tr('Fastest · less glint and spray','Hraðast · minni glampi og úði'),
   medium:tr('Balanced · more glint and spray','Jafnvægi · meiri glampi og úði'),
-  high:tr('Best looking · deep shadows, speed blur, most glint and spray','Fallegast · djúpir skuggar, hraðaþoka, mestur glampi og úði'),
+  high:tr('Best looking · deep shadows, most glint and spray','Fallegast · djúpir skuggar, mestur glampi og úði'),
 })[tier]
 
 // The wipe travels the way the arrow points: Right reveals from the left edge.

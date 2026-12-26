@@ -44,6 +44,10 @@ export class Shop {
   }
   private get ctx():FieldContext {return this.show.ctx}
   private get step() {return this.steps[this.at]}
+  /** How much of the car is built, and the name of the find that hangs in front, for the strip. */
+  get done() {return this.at}
+  get total() {return this.steps.length}
+  get find() {const {step}=this;return step&&step!=='paint'&&step!=='hands'&&this.task==='pick'?partOf(inSlot(step)[this.choice].id)!.name():undefined}
 
   // ---------- what hangs on the ropes ----------
   private rope(into:T.Group,from:number) {const rope=new Make(this.show.shelf);rope.bar('cloth',.012,[0,from,0],[0,1.6,0],0xf2e2b4);rope.done('Rope',into,false)}
@@ -141,16 +145,15 @@ export class Shop {
     const again=press.held&&Math.floor(this.held/1.3)>Math.floor(was/1.3)
     this.crew(dt,joy)
     model.shake(dt,{v:0,lean:0,rattle:0,air:false,open:0,psi:0,brake:0,snow:false,hold:false},0)
-    const {step,list}=this, n=list.length, take=press.go||press.item||press.other||again, w=this.ctx.hint?.('throttle')??'W'
+    const {step,list}=this, n=list.length, take=press.go||press.item||press.other||again
     if(!step)return true
-    if(step==='hands')return this.paintWithHands(dt,press,w)
+    if(step==='hands')return this.paintWithHands(dt,press)
     if(this.task==='pick') {
       // The next one comes to the front by itself; whoever steers brings it sooner.
       this.shown+=dt
       const turn=press.left?-1:press.right||this.shown>each?1:0
       if(turn){this.choice=(this.choice+n+turn)%n;this.shown=0}
-      hud.tag(step==='paint'?'':partOf(inSlot(step)[this.choice].id)!.name())
-      if(this.waits||this.still>6)hud.hint(w)
+      if(this.waits||this.still>6)hud.hint(this.still>6)
       if(this.taskAt>.35&&take||this.still>patience&&this.taskAt>each*1.2) {
         this.task='fly';this.taskAt=0
         this.choose()
@@ -167,7 +170,6 @@ export class Shop {
         const p=model.slot[step].getWorldPosition(v0);for(let i=0;i<5;i++)show.fx.puff(p.x,p.y+.2,p.z,Math.random()-.5,.6,Math.random()-.5,.09,.4,0xffe2a0,.8)
       }
       if(nailed?this.nails>=3&&this.taskAt>.3:this.taskAt>1) {
-        hud.tag('')
         this.at++
         this.start()
       }
@@ -234,7 +236,7 @@ export class Shop {
     if(this.tint===this.shed.paint)this.tint=(this.tint+1)%smears.length
     return this.tint
   }
-  private paintWithHands(dt:number,press:Press,w:string) {
+  private paintWithHands(dt:number,press:Press) {
     const {show,hand}=this, {hud}=show
     const helped=this.still>5, wants=press.held||helped&&(this.still%1.1)<.3, fresh=press.go||press.item||press.held||helped&&Math.floor(this.still/1.1)!==Math.floor((this.still-dt)/1.1)
     // The hand wanders by itself; whoever steers takes it along.
@@ -267,7 +269,7 @@ export class Shop {
       this.splash(1,this.afiHand.z,this.afiHand.y,tint,press.other)
     }
     this.reachOut=Math.max(this.touch?1:0,this.reachOut-dt*2.2)
-    if(!this.slaps)hud.hint(w)
+    if(!this.slaps)hud.hint(this.still>4)
     // Out on the side of the car, low, with the paint wet in the sun.
     this.place(-3.2,1.34,carZ-1.75+hand.z*.35,this.eye);this.place(-.3,.72,carZ+.05+hand.z*.3,this.gaze);this.fov=44;this.rate=4
     const all=this.taskAt>13||this.slaps>=9&&!this.touch

@@ -93,7 +93,7 @@ test('the strongest lights win a place, and the air takes the strongest of those
 })
 
 test('on dark land a fire goes into the map of lamps once, and is not laid over the picture as well', () => {
-  const glow = new GlowLights(), written = () => (lampField as unknown as { brief: number[] }).brief.length / 8
+  const glow = new GlowLights(), written = () => (lampField as unknown as { brief: number[] }).brief.length / 12
   // The map takes lights once it has been made, and that needs a driver.
   const map = lampField as unknown as { target?: T.WebGLRenderTarget }
   map.target = new T.WebGLRenderTarget(1, 1)

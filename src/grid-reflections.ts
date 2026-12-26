@@ -14,12 +14,25 @@ function gateFrame(track: Track, station: number, lateral = 0) {
   ))
 }
 
+// One for each road: whoever puts the finish arch away takes its red light off the road with it.
+const finishes = new Map<string, Uniform<Matrix3>>()
+function finishFrame(track: Track) {
+  const known = finishes.get(track.id), frame = known ?? gateFrame(track,track.length)
+  if (!known) finishes.set(track.id,frame)
+  return frame
+}
+/** Without its arch the finish lies far off, where nothing of it is seen in the road. */
+export function lightFinish(track: Track, stands: boolean) {
+  const {position:p, right:r} = track.at(track.length)
+  finishFrame(track).value.set(r.x,r.z,p.x + (stands ? 0 : 1e5), 0,0,p.y, r.z,-r.x,p.z)
+}
+
 export function gridUniforms(track: Track, lampAge = new Uniform(2)) {
   const open = isDescent(track)
   return {
     startFrame:gateFrame(track,open ? 2.5 : 0),
     ...(open && {
-      finishFrame:gateFrame(track,track.length),
+      finishFrame:finishFrame(track),
       pilotFrame:gateFrame(track,2.5 + 12,track.width/2 + 1.81),
     }),
     gridAge:lampAge,

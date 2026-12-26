@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { homeShown } from './home-first.mjs'
 import { frameGate } from './frame-gate.mjs'
 
 // The menu CI step (decision 10.6; Lane A's done-when 1 to 7 and 9 in 10.2).
@@ -19,6 +20,8 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   const focusOn = id=>page.waitForFunction(id=>(document.activeElement?.dataset.home ?? document.activeElement?.dataset.act)===id, id, {timeout:4000})
     .catch(async()=>{ throw new Error('expected focus on '+id+', found '+await current()+' on '+await page.evaluate(()=>document.body.dataset.screen)) })
   const on = async(id, focus)=>{ await screen(id); if(focus) await focusOn(focus) }
+  /** Home stands there, and its first card of that day has the focus. */
+  const onFirst = async()=>{ await screen('home'); await focusOn((await homeShown(page)).firstHome) }
   const door = id=>page.locator('#ui [data-home="'+id+'"]')
   const honks = ()=>page.evaluate(()=>Number(document.body.dataset.honks ?? 0))
   const frames = (n=2)=>page.evaluate(async n=>{ for(let i=0;i<n;i++) await new Promise(requestAnimationFrame) }, n)
@@ -64,16 +67,15 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   assert.equal(await page.locator('#world').count(), 1)
   assert.equal(await page.evaluate(()=>document.body.dataset.world), 'sharp')
 
-  // 5. With no input the arrival is complete by 2.0 s, and Cup has focus.
+  // 5. With no input the arrival is complete by 2.0 s, and the first card has focus.
   await gate('arrival', fresh, ()=>page.waitForSelector('body[data-arrival="done"]', {timeout:6000}))
   const whole = await landedAt()
   console.log('arrival with no input ends at', whole, 'ms')
   assert.ok(whole<=2050, 'the arrival takes '+whole+' ms')
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('sandur.arrived')), '1')
-  await focusOn('cup')
+  await onFirst()
   // 1. Home's doors in document order.
-  assert.deepEqual(await page.locator('#ui .home-menu > button').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),
-    ['cup','story','race','roam','garage','events','settings'])
+  assert.deepEqual(await page.locator('#ui .home-menu > button').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)), (await homeShown(page)).homeDoors)
   await shot('home')
 
   // Coming back to home in the same session plays no arrival, nor does a reload.
@@ -91,16 +93,16 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   await settle(300)
   assert.equal((await arrivals()).some(a=>a.state==='playing'), false, 'a reload in the same session replayed the arrival')
 
-  // Down at 300 ms lands it and moves to Saga.
+  // Down at 300 ms lands it and moves to the next card.
   await fresh()
   await since(300)
   await key('ArrowDown')
-  await focusOn('story')
+  await focusOn((await homeShown(page)).christmas?'jol':'cup')
   const down = await landedAt()
   assert.ok(down<700, 'Down landed the arrival at '+down+' ms')
   assert.equal(await page.evaluate(()=>document.body.dataset.screen), 'home')
 
-  // Confirm at 300 ms only lands it: still home, focus on the Cup.
+  // Confirm at 300 ms only lands it: still home, focus on the first card.
   await fresh()
   await since(300)
   await key('Enter')
@@ -108,7 +110,7 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   assert.ok(enter<700, 'Enter landed the arrival at '+enter+' ms')
   await settle(400)
   assert.equal(await page.evaluate(()=>document.body.dataset.screen), 'home')
-  await focusOn('cup')
+  await onFirst()
 
   // A click on a row during the arrival only lands it.
   await fresh()
@@ -129,7 +131,7 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   await landedAt()
   await page.waitForFunction(n=>Number(document.body.dataset.honks ?? 0)>n, honked)
   assert.equal(await page.evaluate(()=>document.body.dataset.screen), 'home')
-  await focusOn('cup')
+  await onFirst()
 
   // 3. A click on the settled car honks and moves nothing; Back, Esc and the
   // camera button honk on home, at most four times a second.
@@ -137,7 +139,7 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   let before = await honks()
   await page.mouse.click(car.x+car.width*.5, car.y+car.height*.5)
   await page.waitForFunction(n=>Number(document.body.dataset.honks ?? 0)===n+1, before)
-  await focusOn('cup')
+  await onFirst()
   for(const k of ['Escape','Backspace','c']) {
     await settle(300)
     before = await honks()
@@ -148,16 +150,17 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
 
   // 3. The ring of decision 8.1 with the keyboard alone.
   await door('cup').focus()
-  for(const id of ['story','race','roam','garage','events','settings','driver','language','cup']) {
+  for(const id of ['race','roam','garage','events','settings','driver','language','story',...(await homeShown(page)).christmas?['jol']:[],'cup']) {
     await key('ArrowDown')
     await focusOn(id)
   }
-  await key('ArrowUp')
+  // From the Cup up past the drive home, while Christmas lasts, and the adventures.
+  for(let i=(await homeShown(page)).christmas?3:2; i>0; i--) await key('ArrowUp')
   await focusOn('language')
   await key('ArrowRight')
   await focusOn('mute')
   await key('ArrowDown')
-  await focusOn('cup')
+  await onFirst()
   await key('ArrowUp')
   await key('ArrowUp')
   await focusOn('driver')
@@ -200,7 +203,8 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   // 4. With a saved cup the board opens on Continue.
   await page.evaluate(save=>localStorage.setItem('need-for-sandur.cup.v1', save), soloCup)
   await page.reload()
-  await on('home', 'cup')
+  await onFirst()
+  await door('cup').focus()
   assert.match(await page.locator('#ui .hero-cup').getAttribute('aria-label'), /Continue round 2 \/ 3/)
   await key('Enter')
   await on('players', 'players-1')
@@ -208,7 +212,7 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   await on('cup', 'cup-resume')
   await page.evaluate(()=>localStorage.removeItem('need-for-sandur.cup.v1'))
   await page.reload()
-  await on('home', 'cup')
+  await onFirst()
 
   // 6. Mashing: forty navigation actions 60 ms apart across home, the player
   // count, the Cup board and Settings. A confirm is sent only where it stays
@@ -350,7 +354,7 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
       await page.evaluate(language=>localStorage.setItem('sandur.language', language), language)
       await page.setViewportSize({width, height})
       await page.reload()
-      await on('home', 'cup')
+      await onFirst()
       await page.evaluate(()=>document.fonts.ready)
       await settle()
       const size = width+'x'+height

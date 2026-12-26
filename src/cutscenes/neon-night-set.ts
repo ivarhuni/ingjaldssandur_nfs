@@ -5,6 +5,7 @@ import { heroPose, makeHeroes, tappedActs, type HeroId } from '../cutscene-actor
 import { place, type Pose } from '../cutscene-camera'
 import { railDistance, railSpeed, settle, type Rail, type SceneSet, type SetBuilder } from '../cutscene-set'
 import { FarmKit, type Frame } from '../farm-kit'
+import { showHomes, type FilmHomes } from '../lit-homes'
 import { parcels } from '../farm-parcels'
 import type { FieldContext } from '../field'
 import { dippedBeams } from '../roam-lights'
@@ -25,6 +26,8 @@ import { bokeh, Glows, neon, neonSign, neonWord, pictures, Puffs } from './night
 // the yard, five abreast at the front, and the neighbours behind them. Staged
 // for "Í fyrra".
 const palette=[neon.hall,neon.warm,neon.brekka,neon.saebol,neon.hraun,neon.gudnabud,neon.strip,neon.alfadalur]
+// Last year nobody sat in the dark.
+const lastYear:FilmHomes={brekka:true,astun:true,saebol:true,hall:true,hraun:true}
 // Who drives what: family and neighbours, none of them the two heroes. The four
 // beside the Sögubíllinn, each with the start it gets, then the seven behind.
 const front=[
@@ -162,10 +165,12 @@ export function hall(ctx:FieldContext,glows:Glows) {
   glows.add(orange,1.15,.004,plug.x,plug.y,plug.z,.78,0)
   // A warm wash on the snow in front of the door.
   front.at(0,0,3).pool(16,9,.5)
-  root.add(kit.finish(),lights.mesh())
+  const yard=kit.finish(),wash=yard.getObjectByName('Farm contact shadows') as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>|undefined
+  root.add(yard,lights.mesh())
   return {root,dispose(){for(const restore of uncover.splice(0))restore()},frame(t:number,lit:number,distant:boolean,letters=8) {
     lights.time.value=t
     lights.power.value=2*lit
+    if(wash)wash.material.opacity=lit
     word.signs.forEach((sign,i)=>{
       // The second N has a loose contact and blinks every seven seconds.
       const lazy=i===6?Math.max(0,...[0,.17,.4].map(d=>{const a=(t+2.2)%7-d;return a>0&&a<.09?1:0})):0
@@ -307,7 +312,7 @@ export const neonNight:SetBuilder=(ctx,scene):SceneSet=>{
     return {model,bulbs,lamps:lamps(model,glows),mark:marks[`hall.grid.${id}`],i,rail:{launch:go+late,at:rail.at,jump,speed}}
   })
   const saga=prepare(own,{...ctx.tune(own),paint:own.paint}), sagaLight=lamps(saga,glows), storyCar=stageDress(saga,4)
-  const beams=dippedBeams(ctx)
+  const beams=dippedBeams(ctx,saga)
   const start=marks['hall.grid.saga']
   const ignite=when('grid','ignite'), own1=when('car','ignite')?.t??0
   // The four wake along the lens, and those behind them in between.
@@ -426,6 +431,7 @@ export const neonNight:SetBuilder=(ctx,scene):SceneSet=>{
     frame(t,dt,shot:Shot,taps,eye) {
       const inside=!!shot.props?.includes('cabin')
       house.frame(t,1,shot.cam.kind==='drone')
+      showHomes(lastYear)
       people.frame(t,t>go-.3?1:.45+.35*smooth(t,3.5,5))
       starter.frame(t,when('betty','drop')?.t??go,when('betty','arm'))
       starter.root.visible=t>3
@@ -439,9 +445,12 @@ export const neonNight:SetBuilder=(ctx,scene):SceneSet=>{
       const speed=railSpeed(rail,t), running=t>=own1
       saga.update(dt,speed,0,false,false,true,0,running&&speed<.1?1100+500*Math.max(0,Math.sin(t*5.2)):undefined)
       const starterKick=(at:number)=>smooth(t,at,at+.06)*(1-.75*smooth(t,at+.1,at+.2)*(1-smooth(t,at+.24,at+.34)))
-      sagaLight.frame(starterKick(own1)*Number(!inside),Number(running&&!inside),eye)
+      const catching=starterKick(own1)
+      sagaLight.frame(catching*Number(!inside),Number(running&&!inside),eye)
       storyCar.frame(t,Number(!inside))
-      beams(carPose)
+      // Its light on the road comes with the lamps, seen from inside as well.
+      if(catching>0)beams(carPose,catching)
+      else beams.off()
       for(const {model,bulbs,lamps:light,mark:m,i,rail:own} of rivals) {
         const s=railDistance(own,t)
         // Through the windscreen the yard behind them is out of focus.
@@ -540,7 +549,7 @@ export const neonNight:SetBuilder=(ctx,scene):SceneSet=>{
       }
       plume.commit(active)
     },
-    dispose() {house.dispose();for(const undo of dimmed)undo()},
+    dispose() {house.dispose();showHomes();for(const undo of dimmed)undo()},
   }
   return set
 }

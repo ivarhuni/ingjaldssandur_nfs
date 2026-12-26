@@ -1,6 +1,4 @@
 import * as THREE from 'three'
-import { highlandMist } from './highland-mist'
-import { valleyLightGLSL } from './valley-light'
 import { rainFront, showerLight } from './rain-front'
 import { activeGraphics } from './graphics'
 import { deckGLSL, reflectDeck } from './tidal-span'
@@ -109,7 +107,6 @@ export function waterMaterial(texture: THREE.Texture, moon: THREE.Vector3, time:
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       noiseMap: { value: texture },
       deckCentre:{value:null}, deckAcross:{value:null},
-      ...(high && (light === 'day' || light === 'sunset') && {valleyCeiling:{value:null}}),
       ...tidalMaps(land.track,high,!!coast),
       ...(coast ? { coastSky:{value:sky}, ...coastRidge(land), ...farReflection(land.track) } : {}),
       moon: { value: moon },
@@ -166,11 +163,6 @@ export function waterMaterial(texture: THREE.Texture, moon: THREE.Vector3, time:
         vec2 footprint = max(fwidth(uv), travel);
         return textureGrad(noiseMap, uv, vec2(footprint.x,0.), vec2(0.,footprint.y));
       }
-      ${high ? /* glsl */`
-      #ifdef VALLEY_LIGHT
-        ${valleyLightGLSL}
-      #endif
-      ${highlandMist}` : ''}
       ${high ? tidalLight + deckGLSL : ''}
       #ifdef BAY
         uniform samplerCube coastSky;
@@ -320,6 +312,9 @@ export function waterMaterial(texture: THREE.Texture, moon: THREE.Vector3, time:
         // A level mirror seen from below saturates to sky blue. Between
         // steep rock walls most reflected light comes from the stone.
         fresnel *= 1. - .82 * channel.w;
+        // Looked down on from the air the river gives back less sky and shows the colour of its water.
+        float aloft = sea ? 0. : smoothstep(.04,.18,-ray.y) * smoothstep(60.,220.,length(sightline));
+        fresnel *= 1. - .55 * aloft;
         vec3 col = mix(vec3(.043,.138,.195), vec3(.348,.511,.637), fresnel);
         vec3 sparkle = vec3(.43,.53,.58);
         vec3 washTint = vec3(.776,.877,.914);
@@ -352,6 +347,9 @@ export function waterMaterial(texture: THREE.Texture, moon: THREE.Vector3, time:
           strand = vec3(.216,.258,.258);
           horizon = vec3(.451,.553,.616);
           gleam = vec3(.916,.631,.423);
+        #endif
+        #ifdef SUNSET
+          col = mix(col,vec3(.145,.292,.318) + .30 * fresnel * vec3(.95,.72,.62),.8 * aloft);
         #endif
         float spec = max(0.,dot(ray.xz, normalize(moon.xz)));
         col += pow(spec,40.) * smoothstep(.014,.12,ripple) * sparkle;${shortWaves}
@@ -468,7 +466,6 @@ export function waterMaterial(texture: THREE.Texture, moon: THREE.Vector3, time:
           vec3 stone = strand * (.21 + .56 * grit) * (1. - .25 * wet);
           col = mix(col,mix(stone,col,shine),channel.w);
         }
-        ${high ? 'if (!sea) lowCloud(col,ray,length(sightline),point.y,1.);' : ''}
         gl_FragColor = sRGBTransferEOTF(vec4(col,1.));
         #include <colorspace_fragment>
         #if defined(BAY) && defined(USE_FOG) && defined(FOG_EXP2)

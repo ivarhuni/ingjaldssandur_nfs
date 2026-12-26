@@ -277,6 +277,7 @@ export class Rooms {
       if (i % 3 === 0) m.bar([u, pane.y0 + .09, -half.z + .07], [u + r * Math.cos(a), y, -half.z + .07 + r * Math.sin(a) * .8], .0025, { tone: 0x55753c, stuff: 'plain' })
     }
   }
-  dispose() { this.light.dispose(); this.plot.geometry.dispose(); this.plot.material.dispose(); this.house.removeFromParent() }
+  /** The house stays in the scene: the stage gives it back. */
+  dispose() { this.light.dispose() }
 }
 const spare = new T.Vector3()

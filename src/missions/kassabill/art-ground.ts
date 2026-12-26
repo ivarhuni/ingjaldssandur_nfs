@@ -57,6 +57,27 @@ export function groundMaterial() {
     up=groundNormal(up,vec3(1.,0.,0.),vec3(0.,0.,1.),g.slope);`})
 }
 
+/** Snow that is melting away: over the last metres of a patch it thins to nothing, in tongues and holes, and the heath shows through. */
+export function oldSnowMaterial() {
+  const m=groundMaterial(), before=m.onBeforeCompile, key=m.customProgramCacheKey.bind(m)
+  m.name='Kassabill old snow';m.transparent=true;m.depthWrite=false;m.polygonOffset=true;m.polygonOffsetFactor=-4;m.polygonOffsetUnits=-8
+  m.onBeforeCompile=function(shader,renderer) {
+    before.call(this,shader,renderer)
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float thin; varying vec3 vThin;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvThin=vec3(position.xz,thin);')
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+      varying vec3 vThin;
+      float meltDice(vec2 p) {return fract(sin(dot(mod(p,289.),vec2(12.9898,78.233)))*43758.5453);}
+      float meltLump(vec2 p) {vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(meltDice(i),meltDice(i+vec2(1.,0.)),f.x),mix(meltDice(i+vec2(0.,1.)),meltDice(i+1.),f.x),f.y);}`)
+      .replace('#include <opaque_fragment>',`
+      float left=1.-vThin.z+.42*(meltLump(vThin.xy*.45)-.5)+.34*(meltLump(vThin.xy*1.9)-.5);
+      diffuseColor.a*=smoothstep(.12,.62,left)*smoothstep(0.,.18,1.-vThin.z);
+      #include <opaque_fragment>`)
+  }
+  m.customProgramCacheKey=()=>key()+'|melting'
+  return m
+}
+
 const step=1.5
 export function layGround(course:Course,carve:Carve,material:T.Material) {
   const root=new T.Group(), {barn,turf}=course
@@ -124,24 +145,29 @@ export function layGround(course:Course,carve:Carve,material:T.Material) {
   return root
 }
 
-/** Snow that the summer has forgotten, lying in the hollows of the heath. */
+/** Snow that the summer has forgotten. It fills the hollows of the heath level and thins out over their sides; where the ground is flat or stands up there is none. */
 export function layPatches(course:Course,ground:(x:number,z:number)=>number,material:T.Material,root:T.Group) {
-  const roll=dice(77), position:number[]=[], wearA:number[]=[], wearB:number[]=[], colour:number[]=[], index:number[]=[]
-  for(let k=0;k<46;k++) {
+  const roll=dice(77), position:number[]=[], wearA:number[]=[], wearB:number[]=[], colour:number[]=[], thin:number[]=[], index:number[]=[]
+  for(let k=0;k<90;k++) {
     const s=course.towerFoot+roll()*(course.mark('brink')-course.towerFoot-40), side=roll()<.5?-1:1, far=course.edge(s)+13+roll()*46, r=6+roll()*12
     const c=course.spot(s,side*far), long=1.2+roll()*1.6, turn=roll()*6, rings=5, around=18, start=position.length/3
-    const way=Math.atan2(course.tz[Math.round(s)],course.tx[Math.round(s)])
+    const way=Math.atan2(course.tz[Math.round(s)],course.tx[Math.round(s)]), middle=ground(c.x,c.z)
+    // How much higher the ground stands round about, on the average of eight looks and on its lowest side.
+    let round=0;for(let i=0;i<8;i++)round+=ground(c.x+Math.cos(i*Math.PI/4)*r*1.3,c.z+Math.sin(i*Math.PI/4)*r*1.3)/8
+    const hollow=round-middle
+    if(hollow<.35)continue
     for(let j=0;j<=rings;j++)for(let i=0;i<around;i++) {
       const a=i/around*Math.PI*2, t=j/rings, rr=r*t*(1+.24*Math.sin(a*3+turn)+.13*Math.sin(a*5+turn*2))
       const u=Math.cos(a)*rr*long, v=Math.sin(a)*rr, x=c.x+u*Math.cos(way)-v*Math.sin(way), z=c.z+u*Math.sin(way)+v*Math.cos(way)
-      position.push(x,ground(x,z)+(t<1?.5*(1-t*t)+.12:-.3),z)
-      wearA.push(1,0,0,0);wearB.push(0,0,t<.75?0:(t-.75)*3.4,9);colour.push(.86,.9,.95)
+      // The hill that is drawn has larger faces than the hill one drives on, and spans its hollows: the snow lies a hand above both.
+      position.push(x,ground(x,z)+Math.min(.5,.6*hollow)*(1-t*t)**2+.28,z)
+      wearA.push(1,0,0,0);wearB.push(0,0,0,9);thin.push(Math.max(0,(t-Math.max(.25,1-4/r))/(1-Math.max(.25,1-4/r))));colour.push(.86,.9,.95)
       if(j<rings) {const p=start+j*around+i, q=start+j*around+(i+1)%around;index.push(p,q,p+around,q,q+around,p+around)}
     }
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(position,3))
-  g.setAttribute('wearA',new T.Float32BufferAttribute(wearA,4));g.setAttribute('wearB',new T.Float32BufferAttribute(wearB,4));g.setAttribute('color',new T.Float32BufferAttribute(colour,3))
+  g.setAttribute('wearA',new T.Float32BufferAttribute(wearA,4));g.setAttribute('wearB',new T.Float32BufferAttribute(wearB,4));g.setAttribute('color',new T.Float32BufferAttribute(colour,3));g.setAttribute('thin',new T.Float32BufferAttribute(thin,1))
   g.setIndex(index);fastNormals(g)
   const mesh=new T.Mesh(g,material)
   mesh.name='Kassabill snow patches';mesh.receiveShadow=true

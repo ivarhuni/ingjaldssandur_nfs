@@ -58,6 +58,8 @@ export class Shadows {
   }
   /** The race is over and takes these along. They may return for the next one. With polled, the driver is still linking them. */
   release(root:T.Object3D, polled=false) { this.valley?.forget(materialsOf(root),polled) }
+  /** The scene itself is gone. */
+  dispose() { this.valley?.dispose() }
   // A scene can arrive in stages. Configure a receiving surface before
   // its first compile, then pick up remaining casters once assembled.
   static prepare(root:T.Object3D, valley?:ReturnType<typeof valleyLight>) {

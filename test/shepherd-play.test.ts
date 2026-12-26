@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Vector2 } from 'three'
+import { Vector2, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
 import { foldPlan, Sorter } from '../src/herd-fold'
 import { Flock, heapOf } from '../src/herd-mind'
@@ -8,6 +8,7 @@ import { road624 } from '../src/road-624'
 import { crossing, fold, ford, gapWall, sheepWay } from '../src/shepherd-land'
 import { ShepherdCamera, type Seen } from '../src/shepherd-camera'
 import { flockSize, partCount, ShepherdPlay, shepherdProgress, type Controls } from '../src/shepherd-play'
+import { fall, longest } from '../src/shepherd-sky'
 import { Shrubs } from '../src/shrubs'
 import { terrainFor } from '../src/terrain-height'
 
@@ -84,7 +85,7 @@ test('the one that runs off stays in the picture, the quad stays with the flock,
   const p = begin(), way = { x: .296, z: -.955 }, gap = gapWall.middle
   p.skipTo(2)
   const lens = new ShepherdCamera(p, (x, z) => land.height(x, z), drawn)
-  let t = 0, out = 0, unseen = 0, off = 0, still = 0, longest = 0, fetched = false, turned = 0
+  let t = 0, out = 0, unseen = 0, off = 0, still = 0, longest = 0, fetched = false, turned = 0, sent = 0, way2 = 0, lostDog = 0, stood = 0, stands = 0
   while (p.part === 2 && t < 150) {
     p.update(1 / 30, gas, undefined, lens.view)
     p.cues.length = 0
@@ -96,23 +97,67 @@ test('the one that runs off stays in the picture, the quad stays with the flock,
     if (p.time > 5) turned = Math.max(turned, Math.abs(Math.atan2(Math.sin(p.run.yaw - Math.atan2(way.x, -way.z)), Math.cos(p.run.yaw - Math.atan2(way.x, -way.z)))))
     if (one) {
       fetched ||= p.dog.mood === 'fetch'
+      if (!fetched) sent += 1 / 30
+      way2 += p.run.speed * 3.6 / 30
+      const b = Math.atan2(p.dog.x - eye.x, eye.z - p.dog.z) - lens.view
+      if (Math.abs(Math.atan2(Math.sin(b), Math.cos(b))) > .72) lostDog += 1 / 30
       const a = Math.atan2(one.x - eye.x, eye.z - one.z) - lens.view
       out += 1 / 30
       if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > .7) unseen += 1 / 30
       off = Math.max(off, Math.hypot(p.run.x - m.x, p.run.z - m.z) - m.r)
     }
+    // From the moment it is behind them it never stands under a pedal that is down, at the gap neither.
+    stood = p.time > 6 && p.run.speed * 3.6 < 2.5 ? stood + 1 / 30 : 0
+    stands = Math.max(stands, stood)
     // Round and round before the gap instead of through it.
     still = (p.run.x - gap.x) * way.x + (p.run.z - gap.z) * way.z < 0 && p.flock.sheep.every(s => (s.x - gap.x) * way.x + (s.z - gap.z) * way.z > 1.5) ? still + 1 / 30 : 0
     longest = Math.max(longest, still)
   }
-  console.log('astray for', out.toFixed(1), 's, out of the picture', unseen.toFixed(1), 's; the quad at most', off.toFixed(1), 'm behind the last; alone before the gap', longest.toFixed(1), 's; part 2 in', t.toFixed(0), 'the dog', fetched, 'turned', turned.toFixed(2))
+  console.log('astray for', out.toFixed(1), 's, out of the picture', unseen.toFixed(1), 's; the quad at most', off.toFixed(1), 'm behind the last; alone before the gap', longest.toFixed(1), 's; part 2 in', t.toFixed(0), 'the dog', fetched, 'after', sent.toFixed(1), 'out of the picture', lostDog.toFixed(1), 'the quad then', (way2 / out).toFixed(1), 'km/h; it stood', stands.toFixed(1), 's; turned', turned.toFixed(2))
   assert.equal(p.part, 3)
   assert.ok(fetched, 'it came back before the dog went')
   assert.ok(turned < .8, 'the quad turned away by ' + turned)
+  assert.ok(sent < 2, 'the dog waited ' + sent)
+  assert.ok(lostDog < out * .2, 'the dog is out of the picture for ' + lostDog)
+  assert.ok(way2 / out > 9, 'the quad crawls at ' + way2 / out)
+  assert.ok(stands < 1, 'the quad stood for ' + stands)
   assert.ok(out > 3, 'nobody ran off where it could be seen')
   assert.ok(unseen < out * .3, 'it is out of the picture for ' + unseen)
   assert.ok(off < 18, 'the quad went ' + off + ' away from them')
   assert.ok(longest < 5, 'the quad waits before the gap for ' + longest)
+})
+
+test('down into the river and up its bank the lens does not look down on their helmets', () => {
+  const p = begin()
+  p.skipTo(4)
+  const lens = new ShepherdCamera(p, (x, z) => land.height(x, z), drawn)
+  let t = 0, low = 0, steep = 0, n = 0, hidden = 0
+  while (p.part === 4 && t < 160) {
+    // The quad's seat and the grass on the brink, along the line of sight.
+    const { eye: from } = lens.now, seat = land.height(p.run.x, p.run.z) + .8
+    if (t > 1 && !p.film && p.run.z < ford.az + 4) {
+      let over = 0
+      for (let u = .05; u < 1; u += .05) over = Math.max(over, land.height(p.run.x + (from.x - p.run.x) * u, p.run.z + (from.z - p.run.z) * u) + .1 - seat - (from.y - seat) * u)
+      if (over > 0) hidden += 1 / 30
+    }
+    p.update(1 / 30, gas, undefined, lens.view)
+    p.cues.length = 0
+    p.flock.news.length = 0
+    t += 1 / 30
+    const { eye, aim, fov } = lens.update(1 / 30)
+    // From the edge of the near bank to the top of the far one.
+    if (p.film || p.sky.share > 0 || p.run.z > ford.az || p.run.z < ford.bz - 14) continue
+    const y = land.height(p.run.x, p.run.z) + .5, flat = Math.hypot(p.run.x - eye.x, p.run.z - eye.z), down = Math.atan2(eye.y - y, flat), axis = Math.atan2(eye.y - aim.y, Math.hypot(aim.x - eye.x, aim.z - eye.z))
+    n++
+    steep = Math.max(steep, down)
+    low = Math.max(low, (down - axis) / (fov * Math.PI / 360))
+  }
+  console.log('through the river', n, 'pictures; it looks down on the quad by at most', (steep * 180 / Math.PI).toFixed(0), 'degrees; the wheels are', low.toFixed(2), 'of the way to the lower edge; behind the bank for', hidden.toFixed(1), 's')
+  assert.equal(p.part, 5)
+  assert.ok(hidden < .3, 'the bank hides the quad for ' + hidden)
+  assert.ok(n > 30, 'nothing was seen')
+  assert.ok(steep < .5, 'it looks down by ' + steep)
+  assert.ok(low < .85, 'the lower edge cuts the quad')
 })
 
 test('the ring under the place behind the flock is lit only for whoever has lost it', () => {
@@ -299,16 +344,47 @@ test('after the film at the river the quad rolls at once, straight down behind t
     t += 1 / 30
     if (!p.flock.ford?.open || p.film) continue
     begun ||= t
-    if (t - begun > 2 && p.run.speed * 3.6 < 2.5) slow += 1 / 30
+    if (t - begun > 2 && p.run.speed * 3.6 < 1.5) slow += 1 / 30
     turned = Math.max(turned, Math.abs(Math.atan2(Math.sin(p.run.yaw), Math.cos(p.run.yaw))))
     for (const s of p.flock.sheep) near = Math.min(near, Math.hypot(s.x - p.run.x, s.z - p.run.z))
     if (p.run.z < ford.az - 2) wet = t
   }
   console.log('from the film into the water', (wet - begun).toFixed(1), 's; stood', slow.toFixed(1), 's; turned', turned.toFixed(2), '; nearest', near.toFixed(2))
-  assert.ok(wet && wet - begun < 14, 'it took ' + (wet - begun))
+  // As long as the picture from above, in which it rolls down behind the last of them.
+  assert.ok(wet && wet - begun < 17, 'it took ' + (wet - begun))
   assert.ok(slow < 1, 'it stood for ' + slow)
-  assert.ok(turned < .6, 'it turned away by ' + turned)
+  assert.ok(turned < .4, 'it turned away by ' + turned)
   assert.ok(near > 2.5, 'nearest ' + near)
+})
+
+test('after the river the quad stays behind them until the ram has it, and none of them runs into the lens', () => {
+  const p = begin(), lens = new ShepherdCamera(p, (x, z) => land.height(x, z), drawn)
+  p.advance()
+  p.skipTo(4)
+  let t = 0, front = -99, near = 99, close = 99, empty = 0, dark = 0
+  while (p.phase === 'drive' && t < 200) {
+    p.update(1 / 30, gas)
+    p.cues.length = 0
+    p.flock.news.length = 0
+    t += 1 / 30
+    const { eye, aim } = lens.update(1 / 30), m = p.flock.middle, yaw = Math.atan2(aim.x - eye.x, eye.z - aim.z), way = aim.clone().sub(eye).normalize()
+    if (p.part === 4 && p.flock.crossed >= flockSize || p.film?.name === 'ram') front = Math.max(front, m.z - p.run.z)
+    if (p.part < 5 || p.film) continue
+    for (const s of p.flock.sheep) if (s !== p.tup && s.kept < 0) {
+      near = Math.min(near, Math.hypot(s.x - p.run.x, s.z - p.run.z))
+      // Only what is in the picture: some run past under the lens, and nobody sees those.
+      const to = eye.clone().set(s.x, land.height(s.x, s.z) + .6, s.z).sub(eye), far = to.length()
+      if (to.dot(way) / far > .75) close = Math.min(close, far)
+    }
+    if (!p.passing) continue
+    const seen = p.flock.sheep.filter(s => Math.abs(Math.atan2(Math.sin(Math.atan2(s.x - eye.x, eye.z - s.z) - yaw), Math.cos(Math.atan2(s.x - eye.x, eye.z - s.z) - yaw))) < .7).length
+    dark = seen < 12 ? dark + 1 / 30 : 0
+    empty = Math.max(empty, dark)
+  }
+  console.log('after the river: the quad at most', front.toFixed(1), 'm before them; nearest sheep to it', near.toFixed(1), 'and to the lens', close.toFixed(1), 'm; without them in the picture for', empty.toFixed(1), 's')
+  assert.ok(front < -5, 'it passed them by ' + front)
+  assert.ok(near > 2.5, 'one came within ' + near)
+  assert.ok(close > 2.5, 'one stood ' + close + ' before the lens')
 })
 
 test('W begins the round-up after three seconds of the opening, not before', () => {
@@ -381,6 +457,96 @@ test('the gate sorts by hand: every sheep ends in its own heap, right or wrong',
     assert.ok(sorter.settled)
     for (const s of flock.sheep) assert.equal(s.kept, heapOf(s.coat))
     if (good) assert.equal(sorter.wrong, 0)
+  }
+})
+
+test('at the gap in the wall the drone sees them run together, after the one that ran off is back, and it is down again before the road', () => {
+  const past = (s: { x: number; z: number }, at: { x: number; z: number }) => (s.x - at.x) * .296 - (s.z - at.z) * .955
+  for (const [name, hand] of [['held', gas], ['no key', idle]] as const) {
+    const p = begin()
+    p.skipTo(2)
+    let t = 0, on = 0, off = 0, full = 0, most = 0, before = 0
+    while (p.part === 2 && t < 160) {
+      p.update(1 / 30, hand)
+      p.cues.length = 0
+      p.flock.news.length = 0
+      t += 1 / 30
+      if (!p.sky.on) continue
+      if (!on) { on = t; before = p.flock.sheep.filter(s => past(s, gapWall.middle) < 0).length }
+      off = t
+      if (p.sky.share < 1) continue
+      full += 1 / 30
+      most = Math.max(most, p.flock.sheep.filter(s => Math.abs(past(s, gapWall.middle)) < 3).length)
+      assert.ok(!p.flock.sheep.some(s => s.astray && s.kept < 0), 'one is still out there')
+    }
+    console.log('the gap with', name, ': from above for', (off - on).toFixed(1), 's, all the way up for', full.toFixed(1), 's;', before, 'still before the wall when it began, at most', most, 'in the gap; part 2 in', t.toFixed(0))
+    assert.equal(p.part, 3, name)
+    assert.equal(p.strays, 1, name)
+    assert.ok(before > 60, name + ': only ' + before + ' are still to come')
+    assert.ok(full > 2, name + ': it was up there for ' + full)
+    assert.ok(off - on < longest + fall + .2 && !p.sky.on, name + ': it stayed for ' + (off - on))
+  }
+})
+
+test('at the river the drone sees them from above: a string of them in the water, bent by the stream, and it is back when the wheels go in', () => {
+  const p = begin(), lens = new ShepherdCamera(p, (x, z) => land.height(x, z), { ...drawn, water: (x, z) => land.wet(x, z) ? land.river(x, z).y + .04 : undefined })
+  p.advance()
+  p.skipTo(4)
+  let t = 0, on = 0, off = 0, wet = 0, bow = 0, under = 0, turned = 0
+  const way = new Vector3(), before = new Vector3()
+  while (p.part === 4 && t < 160) {
+    p.update(1 / 60, gas)
+    p.cues.length = 0
+    p.flock.news.length = 0
+    t += 1 / 60
+    const { eye, aim } = lens.update(1 / 60)
+    way.subVectors(aim, eye).normalize()
+    if (t > .5) turned = Math.max(turned, way.angleTo(before))
+    before.copy(way)
+    if (p.sky.on) { on ||= t; off = t }
+    if (p.sky.share < 1) continue
+    under = Math.max(under, eye.y - land.height(eye.x, eye.z))
+    const swim = p.flock.sheep.filter(s => s.act === 'wade' && land.wet(s.x, s.z))
+    wet = Math.max(wet, swim.length)
+    for (const s of swim) bow = Math.max(bow, ford.ax - s.x)
+  }
+  console.log('from above for', (off - on).toFixed(1), 's; at most', wet, 'in the water, the string bent by', bow.toFixed(1), 'm; the lens turned', turned.toFixed(3), 'in a picture')
+  assert.equal(p.part, 5)
+  assert.ok(on, 'it never went up')
+  assert.ok(off - on < longest + fall + .2, 'it stayed up for ' + (off - on))
+  assert.ok(wet >= 25, 'only ' + wet + ' in the water at once')
+  assert.ok(bow > 1.4, 'the stream bends the string by ' + bow)
+  assert.ok(under > 20, 'it is only ' + under + ' m up')
+  assert.ok(turned < .12, 'it jumps by ' + turned)
+})
+
+test('whoever has turned the quad away keeps his own picture at the river', () => {
+  const p = begin()
+  p.skipTo(4)
+  play(p, () => gas, () => p.film?.name === 'jump', 90)
+  for (let t = 0; t < 14; t += 1 / 30) { p.run.yaw = 1.3; p.guided = false; p.update(1 / 30, { ...gas, steer: .3 }); p.cues.length = p.flock.news.length = 0; assert.equal(p.sky.on, false, 'after ' + t.toFixed(1)) }
+})
+
+test('eighty run into the fold like water, and the picture from above is over within eighteen seconds', () => {
+  for (const [name, hand] of [['held', gas], ['no key', idle]] as const) {
+    const p = begin()
+    p.skipTo(5)
+    let t = 0, on = 0, off = 0, first = 0, seventy = 0, near = 99
+    while (p.phase === 'drive' && t < 200) {
+      p.update(1 / 30, hand)
+      p.cues.length = 0
+      p.flock.news.length = 0
+      t += 1 / 30
+      if (p.sky.on) { on ||= t; off = t }
+      if (p.safe) first ||= t
+      if (p.safe >= 70) seventy ||= t
+      for (const s of p.flock.sheep) if (s.kept < 0) near = Math.min(near, Math.hypot(s.x - p.run.x, s.z - p.run.z))
+    }
+    console.log('the fold with', name, ': from above for', (off - on).toFixed(1), 's; seventy in after', (seventy - first).toFixed(1), 's; nearest', near.toFixed(2))
+    assert.equal(p.phase, 'outro', name)
+    assert.equal(p.safe, flockSize)
+    assert.ok(on && off - on < longest + fall + .2, name + ': it was up for ' + (off - on))
+    assert.ok(seventy - first < 18, name + ': seventy took ' + (seventy - first))
   }
 })
 

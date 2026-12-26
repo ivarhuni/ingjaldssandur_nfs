@@ -19,7 +19,7 @@ test('at most one exclamation mark stands on the glass',()=>{
 })
 
 test('aircraft ask for one press and acknowledge a queued or running job without requesting another',()=>{
-  const job={goal:{action:'lift'},canAct:true,queued:false,progress:0} as const
+  const job={goal:{action:'deliver'},canAct:true,queued:false,progress:0} as const
   assert.equal(flightCue({...job,canAct:false}),'fly')
   assert.equal(flightCue(job),'press')
   assert.equal(flightCue({...job,queued:true}),'armed')
@@ -27,6 +27,10 @@ test('aircraft ask for one press and acknowledge a queued or running job without
   assert.equal(flightCue({...job,queued:true,progress:.5}),'busy')
   assert.equal(flightCue({...job,canAct:false,progress:.03}),'busy')
   assert.equal(flightCue({...job,goal:{action:'land'},canAct:false}),'land')
+  // The winch works by itself but for its middle: there he holds the pedal and the load comes up.
+  const lift={goal:{action:'lift'},canAct:false,queued:false} as const
+  assert.deepEqual([.1,.45,.5,.6,.74,.8].map(progress=>flightCue({...lift,progress})),['busy','busy','winch','winch','winch','busy'])
+  assert.equal(flightCue({...lift,progress:.5,awaiting:true}),'winch')
 })
 
 test('following only the on-screen prompts reaches every job and lands all three aircraft',()=>{
@@ -38,19 +42,18 @@ test('following only the on-screen prompts reaches every job and lands all three
       const cue=flightCue(play)
       if(cue==='press') {
         assert.ok(play.interact)
-        // Only the helicopter's winch asks again: one press per counted pull.
         const asks=(pressed.get(play.target)??0)+1
-        assert.ok(asks<=(id==='heli' && play.goal.action==='lift'?3:1),id+' requested another press for '+play.goal.action)
+        assert.equal(asks,1,id+' requested another press for '+play.goal.action)
         pressed.set(play.target,asks)
       }
       play.update(.1,{
-        steer:0,throttle:cue==='fly'||cue==='armed'?1:0,item:cue==='press',
+        steer:0,throttle:cue==='fly'||cue==='armed'||cue==='winch'?1:0,item:cue==='press',
         brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false,
       })
     }
     assert.equal(play.phase,'outro',id+' stopped at '+play.goal.action)
-    // The helicopter's lamp lights itself, twice.
-    assert.equal(pressed.size,play.total-(id==='heli'?2:0))
+    // The helicopter's lamp lights itself, twice, and twice the hook goes down by itself.
+    assert.equal(pressed.size,play.total-(id==='heli'?4:0))
     assert.equal(play.jobs,play.total)
     assert.ok(play.landed)
   }
@@ -110,7 +113,7 @@ test('every flight shows jobs, distance, height and speed as rows, never digits'
 })
 
 // Þyrlubjörgun's pictures (spec heli 12): a press with the job's picture, the
-// real key and a tapping hand; the pedal held otherwise; three pips on the winch.
+// real key and a tapping hand; the pedal held otherwise, also while the winch turns.
 test('the heli prompt pictures each job with the real key and a hand, and the helper\'s key for the tool in a pair',t=>{
   setLanguage('is')
   for(const coop of [false,true]) {
@@ -127,8 +130,7 @@ test('the heli prompt pictures each job with the real key and a hand, and the he
     assert.equal(key(),'W')
     while(play.phase==='intro')play.advance()
     const asks=new Map<number,number>(),actions=new Set<string>()
-    let pips=0
-    const turning=new Set<number>()
+    let winched=0
     for(let i=0;i<9000 && play.phase==='drive';i++) {
       panel.update()
       const cue=flightCue(play)
@@ -143,23 +145,21 @@ test('the heli prompt pictures each job with the real key and a hand, and the he
         assert.notEqual(root.getAttribute('data-prompt'),'press')
         if(root.getAttribute('data-prompt')==='hold')assert.equal(key(),'W')
       }
-      // While the winch turns the sign stands still with its dots: it does not come and go with every pull.
-      if(cue==='busy' && play.goal.action==='lift') {
-        assert.equal(root.getAttribute('data-prompt'),'pull')
-        assert.equal(root.getAttribute('data-pips'),String(play.pull))
-        turning.add(play.pull)
+      if(cue==='winch') {
+        // The pedal, with the picture of what it does now.
+        assert.equal(root.getAttribute('data-prompt'),'hold')
+        assert.equal(key(),'W')
+        assert.match(body.querySelector('.flight-prompt [data-picture]')!.innerHTML,/^<svg/)
+        winched++
       }
-      if(play.goal.action==='lift')pips=Math.max(pips,Number(root.getAttribute('data-pips')))
-      else assert.equal(root.getAttribute('data-pips'),'-1')
-      play.update(.1,{steer:0,throttle:cue==='fly'||cue==='armed'?1:0,item:cue==='press',
+      if(cue==='busy')assert.equal(root.getAttribute('data-prompt'),'none','nothing is asked while the machine works')
+      play.update(.1,{steer:0,throttle:cue==='fly'||cue==='armed'||cue==='winch'?1:0,item:cue==='press',
         brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false})
     }
     assert.equal(play.phase,'outro')
-    assert.deepEqual([...actions].sort(),['deliver','lift','touchdown'])
-    // A press before each of the three winch pulls, one for every other job.
-    for(const [target,count] of asks)assert.equal(count,play.goals[target].action==='lift'?3:1,play.goals[target].action)
-    assert.equal(pips,3)
-    assert.deepEqual([...turning],[1,2,3],'also in the last pull')
+    assert.deepEqual([...actions].sort(),['deliver','touchdown'])
+    for(const [target,count] of asks)assert.equal(count,1,play.goals[target].action)
+    assert.ok(winched>=50 && winched<=70,'he holds the winch for three seconds, twice: '+winched)
     panel.update()
     assert.equal(root.getAttribute('data-prompt'),'none')
   }
@@ -184,7 +184,7 @@ test('all three open the same way: the welcome with nothing to press on it, one 
       seen.add(sign)
       const cue=flightCue(play)
       if(play.phase==='drive')assert.equal(sign==='press',cue==='press',id+' '+play.goal.action+': '+cue)
-      play.update(.1,{steer:0,throttle:play.phase==='drive'&&(cue==='fly'||cue==='armed')?1:0,item:play.phase==='drive'&&cue==='press',
+      play.update(.1,{steer:0,throttle:play.phase==='drive'&&(cue==='fly'||cue==='armed'||cue==='winch')?1:0,item:play.phase==='drive'&&cue==='press',
         brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false})
     }
     assert.equal(play.phase,'outro',id)
@@ -194,7 +194,7 @@ test('all three open the same way: the welcome with nothing to press on it, one 
   }
 })
 
-test('whoever comes back on the last glide is told for three seconds that it lands by itself',t=>{
+test('whoever comes back at the landing sees the film of it, and no sign asks for anything',t=>{
   setLanguage('is')
   for(const id of ['plane','haywing'] as const) {
     const body=miniDocument(t)
@@ -202,17 +202,15 @@ test('whoever comes back on the last glide is told for three seconds that it lan
     const target=flightRoute(id,()=>0).length-1
     const kept=JSON.stringify({active:{target,score:0,queued:false}})
     const play=new FlightPlay(id,()=>0,true,undefined,{getItem:()=>kept,setItem:()=>{}})
-    assert.equal(play.goal.action,'land')
-    const panel=flightPanel(ctx,play)
-    const root=body.querySelector('.flight-hud')!
-    let told=0
-    for(let i=0;i<30*8 && play.phase==='drive';i++) {
+    const panel=flightPanel(ctx,play), root=body.querySelector('.flight-hud')!
+    let seconds=0
+    for(;seconds<20 && play.phase==='drive';seconds+=1/30) {
       panel.update()
-      assert.equal(root.getAttribute('data-command'),'land')
-      if(!root.hasAttribute('data-quiet'))told+=1/30
+      assert.equal(root.getAttribute('data-job'),'land')
+      assert.equal(root.getAttribute('data-prompt'),'none')
       play.update(1/30,{steer:0,throttle:0,item:false,brake:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false})
     }
-    assert.ok(Math.abs(told-3)<.1,id+' told for '+told.toFixed(1)+' s')
+    assert.ok(seconds<8,id+' lands for '+seconds.toFixed(1)+' s')
   }
 })
 

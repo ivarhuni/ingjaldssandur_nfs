@@ -3,6 +3,7 @@
 // No test APIs, synthetic positions, saved chapters or free rewards.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { watchSpeech } from './what-is-said.mjs'
 
 const ids=['sheep','mow','rake','bale','wrap','rubbish','feed','bonfire','snowmobile','rally']
 // Count goals on each leg independently of the game code, including
@@ -13,6 +14,7 @@ const targets={
 }
 const pickups={sheep:[0],bale:[0],wrap:[0],rubbish:[0],feed:[0,1],bonfire:[0]}
 await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})=>{
+  await watchSpeech(page)
   const reduced=process.argv.includes('--reduced-motion')
   const version=(process.argv.includes('--portable')?'portable':'web')+(reduced?'-reduced':'')
   const snap=name=>shot(version+'-'+name)
@@ -48,7 +50,9 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   // The page's sentence is spoken to assistive technology only; the child
   // sees one key sign and a finger on it.
   const instruction=()=>play.getAttribute('aria-label')
-  const words=hud.locator('[data-words]')
+  // The line on the glass or under the page now: '' when nobody stands there.
+  const line=()=>page.evaluate(()=>window.said()?.line??'')
+  const spoken=async()=>(await (await page.waitForFunction(()=>window.said())).jsonValue()).line
   const pause=async(useIcon=false)=>{
     if(useIcon)await click('field-pause')
     else await key('Escape')
@@ -66,17 +70,16 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     for(let i=0;;i++) {
       assert.ok(i<20,'dialogue never reached the next phase')
       const now=await page.evaluate(()=>{
-        const h=document.querySelector('.story-hud'), text=name=>h?.querySelector('[data-'+name+']').textContent
-        return {screen:document.body.dataset.screen,phase:h?.dataset.phase,name:text('name'),current:text('words')}
+        const h=document.querySelector('.story-hud')
+        return {screen:document.body.dataset.screen,phase:h?.dataset.phase,name:h?.querySelector('[data-name]').textContent,current:h&&window.said()?.line}
       })
       if(now.screen!=='field' || now.phase!==name)break
       const {current}=now
       if(!current) {
-        // The jingle of a finished place rings out before anybody answers, and nobody stands on an empty plate.
-        assert.equal(await hud.locator('.story-voice').isVisible(),false,'an empty plate')
+        // The jingle of a finished place rings out before anybody answers, and a plate goes before the next one comes.
         await page.waitForFunction(name=>document.body.dataset.screen!=='field' ||
           document.querySelector('.story-hud')?.dataset.phase!==name ||
-          document.querySelector('.story-hud [data-words]')?.textContent,name)
+          !!window.said(),name)
         continue
       }
       assert.doesNotMatch(now.name,/Aron Máni|Jói Afi/)
@@ -86,7 +89,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       await page.waitForFunction(({name,current})=>document.body.dataset.screen!=='field' ||
         (!document.querySelector('#telemetry')?.hidden && (
           document.querySelector('.story-hud')?.dataset.phase!==name ||
-          document.querySelector('.story-hud [data-words]')?.textContent!==current)),{name,current},{timeout:90000})
+          window.said()&&window.said().line!==current)),{name,current},{timeout:90000})
       if(await page.locator('body').getAttribute('data-screen')!=='field')break
     }
     if(name==='intro')await phase('drive')
@@ -121,7 +124,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await screen('story-setup')
     assert.equal(await page.locator('.seat-role').count(),2)
     await click('story-continue')
-    await click('atlas-year')
+    await screen('shelf')
     // The player count is asked on every visit and never stored.
     assert.equal((await seats()).players,undefined)
     assert.match(await action('story-0').getAttribute('aria-label'),reduced?/Continue/:/Halda áfram/)
@@ -143,7 +146,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     return {
       id:h.dataset.game,total:Number(g.dataset.total),motion:g.hasAttribute('data-motion'),
       pips:g.querySelectorAll('[data-pips] i').length,keys:[...button.querySelectorAll('kbd')].map(k=>k.textContent),
-      title:text('page-title'),hint:button.getAttribute('aria-label'),caption:text('words'),label:picture.getAttribute('aria-label'),
+      title:text('page-title'),hint:button.getAttribute('aria-label'),caption:window.said()?.line??'',label:picture.getAttribute('aria-label'),
       clipped:[picture,button].map(part=>part.getBoundingClientRect()).filter(r=>
         !r.width || !r.height || r.x<0 || r.y<0 || r.right>innerWidth || r.bottom>innerHeight).map(r=>r.toJSON()),
     }
@@ -168,13 +171,12 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     else assert.deepEqual((await journal()).active,{id,step,target:0})
     assert.equal(await canvas.isVisible(),false)
     if(id==='bonfire') {
-      assert.equal(await words.textContent(),'','cocoa greeting played before reaching the lookout')
-      assert.equal(await hud.locator('.story-voice').isVisible(),false)
-      assert.ok(await hud.locator('[data-task]').innerText())
+      assert.equal(await line(),'','cocoa greeting played before reaching the lookout')
+      assert.ok(await hud.locator('.glass-strip b').innerText())
     } else if(!carried) {
       // Three seconds of road come first, then the next call. Under a held pedal the road goes on and is watched there.
       await page.waitForFunction(last=>{
-        const next=document.querySelector('.story-hud [data-words]')?.textContent
+        const next=window.said()?.line
         return next && next!==last
       },caption)
     }
@@ -192,7 +194,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
         if(document.body.dataset.screen!=='field' || performance.now()>until)throw Error('A held pedal stopped at '+scores)
         const score=Number(g.dataset.score)
         if(score!==scores.at(-1))scores.push(score)
-        if(g.hasAttribute('data-won'))won={caption:g.querySelector('[data-words]').textContent,inked:g.querySelectorAll('.inked').length,
+        if(g.hasAttribute('data-won'))won={caption:window.said()?.line??'',inked:g.querySelectorAll('.inked').length,
           game:!!JSON.parse(localStorage.getItem('sandur.story.year.v1')).active.game}
         await new Promise(requestAnimationFrame)
       }
@@ -202,7 +204,8 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await afterPage(id,step,won.caption,true)
     assert.equal(scores.at(-1),total,id+' ended before its last point')
     assert.ok(scores.every((n,i)=>!i || n>scores[i-1]),id+' lost a point '+scores)
-    assert.deepEqual(won,{caption:caption||won.caption,inked:total,game:false})
+    // Whoever spoke as it opened may be done by now. Nobody else has begun.
+    assert.deepEqual(won,{caption:caption&&won.caption?caption:won.caption,inked:total,game:false})
     console.log('Story game',id,title,'the pedal held from the road',total+'/'+total)
   }
   async function playPage(id,carried=false) {
@@ -231,10 +234,10 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     }
     await frames(4)
     assert.equal(await game.getAttribute('data-score'),'0')
-    // A page that opens a drive has its three silent seconds too.
-    await page.waitForFunction(()=>document.querySelector('.story-hud .story-page [data-words]')?.textContent ||
-      document.querySelector('.story-hud [data-words]')?.textContent)
-    const {total,title,caption}=checkPage(id,await readPage())
+    // A page that opens a drive has its three silent seconds too, and then its words. The others may have been
+    // told on the road already: then nobody speaks on them, and whoever waits for words sees the page play itself.
+    if(id==='rally')await page.waitForFunction(()=>window.said())
+    const {total,title,caption}=checkPage(id,await readPage(),id!=='rally')
     await snap('game-'+id)
     if(id==='bonfire') {
       // The page precedes Pause in the tab order. A short Space press on
@@ -266,7 +269,8 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     try {
       await page.waitForFunction(({total,caption})=>{
         const g=document.querySelector('.story-hud[data-game] .story-page[data-won]')
-        return g?.querySelector('[data-words]')?.textContent===caption &&
+        // Her line may be over by now. Nobody else has begun.
+        return g && (!caption || (window.said()?.line??caption)===caption) &&
           g.querySelectorAll('.inked').length===total && Number(g.dataset.score)===total &&
           !JSON.parse(localStorage.getItem('sandur.story.year.v1')).active.game
       },{total,caption})
@@ -299,11 +303,14 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   // journal and the rendered HUD together without writing to either.
   const observeDrive=(firstCall,letGo)=>page.evaluate(async ({firstCall,letGo})=>{
     const h=document.querySelector('.story-hud'), seen=[]
-    const text=()=>h.querySelector('[data-words]').textContent
-    const voice=h.querySelector('.story-voice'), assist=h.querySelector('.story-assist')
+    const text=()=>window.said()?.line??''
+    const theirs=()=>h.querySelector('.glass-key[data-seat=helper]:not([hidden])')
     const coop=document.querySelectorAll('.story-seat-hud .seat-badge').length===2
     const until=performance.now()+120000
-    const command=h.querySelector('.story-command')
+    const strip=h.querySelector('.glass-strip')
+    // The pips in the order of the route, or the share of the one bar that more than five of them are.
+    const reached=()=>parseInt(strip.querySelector('.glass-pips').getAttribute('aria-label'),10)
+    let last=-1
     // The number a child sees on the round speedometer.
     const dial=()=>Number([...document.querySelectorAll('#telemetry .speedo .speedo-digits b')].map(b=>b.textContent).join(''))
     let cue=text(),heard=cue
@@ -314,8 +321,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
         window.dispatchEvent(new KeyboardEvent('keyup',{key:letGo,code:letGo==='w'?'KeyW':letGo,cancelable:true}))
       if(h.dataset.phase==='outro' || h.dataset.game || firstCall && active?.target===1)
         return {seen,cue,active,phase:h.dataset.phase,game:h.dataset.game,score:h.querySelector('.story-page').dataset.score,
-          line:text(),remote:!!voice.querySelector('.handset'),hidden:voice.hidden,
-          helper:h.hasAttribute('data-can-help') || h.hasAttribute('data-helped') || !assist.hidden}
+          helper:h.hasAttribute('data-can-help') || h.hasAttribute('data-helped') || !!theirs()}
       if(!active || performance.now()>until || h.dataset.cue==='item')
         throw Error('Stuck on '+JSON.stringify({active,cue:h.dataset.cue,text:text()}))
       cue=text()
@@ -325,33 +331,26 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       // three seconds in which nobody speaks: no words yet, and no empty plate either.
       // Whoever still speaks when a quiet stretch begins is heard out.
       if(!quiet)heard=cue
-      if(quiet && cue && cue!==heard || !cue && !voice.hidden || !h.querySelector('[data-task]').textContent)
+      if(quiet && cue && cue!==heard || strip.hidden || !strip.querySelector('svg'))
         throw Error('Unexpected driving caption at '+JSON.stringify({active,cue,quiet}))
-      const plate=voice.querySelector('[data-name]').textContent, faces=voice.querySelector('[data-face]').childNodes.length
-      if(quiet && !cue && (plate || faces))throw Error('Stale bonfire caller '+JSON.stringify({active,plate,faces}))
       const offer=coop && h.hasAttribute('data-can-help')
-      if(coop && active.id==='bale' && step===0) {
-        const seat=document.querySelector('.story-seat-hud')
-        if(!assist.hidden || offer!==(seat.dataset.bale==='bale') || seat.dataset.bale==='tied' ||
-          offer && (!seat.querySelector('[data-seat-item] svg[aria-label]') ||
-                    !seat.querySelector('[data-seat-item] kbd')?.textContent))
-          throw Error('Expected one hay roll and a helper key on approach at '+JSON.stringify(active))
-      } else if(assist.hidden===offer || offer && (!assist.getAttribute('aria-label') ||
-        assist.querySelector('kbd').textContent!=='V'))
+      // A roll can have its twine from further away than the rest, so there the key comes earlier.
+      const key=theirs()
+      if(offer && !key || key && (!key.querySelector('i svg') || key.querySelector('kbd').textContent!=='V') ||
+        key && !offer && !['bale','sheep'].includes(active.id))
         throw Error('The helper is not shown their key at '+JSON.stringify(active))
       let mark=seen.at(-1)
       if(!mark || step!==mark.step || target!==mark.target) {
-        const dots=[...h.querySelectorAll('[data-track] i')]
-        if(dots.findIndex(dot=>dot.classList.contains('now'))!==target)
-          throw Error('Target and journal disagree at '+JSON.stringify(active))
+        // One more thing done on the strip for every mark on the way.
+        if(mark && reached()!==last+1)throw Error('Strip and journal disagree at '+JSON.stringify({active,last,now:reached()}))
+        last=reached()
         mark={step,target,offered:false,rolling:false,unloading:0}
         seen.push(mark)
       }
       if(h.hasAttribute('data-helped'))throw Error('Unprompted helper bonus at '+JSON.stringify(active))
-      // One key sign while there is something to hold, none while the crew
-      // unloads by itself.
+      // No key to hold while the crew unloads by itself.
       const busy=h.dataset.cue==='busy'
-      if(command.hidden!==busy || !busy && !command.querySelector('kbd').textContent)
+      if(busy && h.querySelector('.glass-key:not([data-seat=helper]):not([hidden])'))
         throw Error('Unexpected key sign at '+JSON.stringify(active))
       // The offer of help ends the moment the tool begins its work.
       if(h.hasAttribute('data-can-help'))mark.offered=true
@@ -385,11 +384,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
         assert.equal(leg.helper,false,id+' left a helper action on the page or reunion')
         if(id==='bonfire') {
           // The jingle rings out first, and a page has its three silent seconds.
-          const said=await (await page.waitForFunction(()=>{
-            const h=document.querySelector('.story-hud'), voice=h.querySelector('.story-voice')
-            const line=h.querySelector('[data-words]').textContent
-            return line && !voice.hidden && {line,remote:!!voice.querySelector('.handset')}
-          })).jsonValue()
+          const said=await (await page.waitForFunction(()=>window.said())).jsonValue()
           assert.equal(said.remote,false)
           assert.match(said.line,leg.phase==='outro'?/Kakóið er tilbúið|Cocoa’s ready/:/Veldu nú lag|Pick a song/)
         }
@@ -397,7 +392,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
         assert.equal(leg.game,id)
         assert.ok(!played,id+' repeated the game')
         assert.equal(leg.score,'0',id+' opened with a point already won')
-        if(leg.cue)assert.equal(await words.textContent(),leg.cue,id+' gave the next instruction too early')
+        if(leg.cue)assert.ok(['',leg.cue].includes(await line()),id+' gave the next instruction too early')
         await playPage(id,carried)
         played=true
         throttle='ArrowUp'
@@ -432,7 +427,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       await page.waitForFunction(()=>{
         const h=document.querySelector('.story-hud')
         return h?.hasAttribute('data-can-help') && !h.hasAttribute('data-helped') &&
-          h.querySelector('.story-assist:not([hidden]) kbd')?.textContent==='Enter'
+          h.querySelector('.glass-key[data-seat=helper]:not([hidden]) kbd')?.textContent==='Enter'
       })
       await key('Enter')
       await page.waitForFunction(()=>{
@@ -451,24 +446,21 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   // help independently. Retry the chapter so the full pedal-only test below
   // still covers all three rows with the original seat assignments.
   async function tryBaler() {
-    const seat=page.locator('.story-seat-hud')
+    const twine=page.locator('.story-hud .glass-key[data-seat=helper]')
     await page.keyboard.down('ArrowUp')
     try {
       // Sample on the game's frame. At the accelerated display clock a
       // round trip through Playwright can miss the entire approach.
       await page.evaluate(async()=>{
-        const panel=document.querySelector('.story-seat-hud')
-        const item=()=>panel.querySelector('[data-seat-item]')
+        const theirs=()=>document.querySelector('.story-hud .glass-key[data-seat=helper]:not([hidden])')
         const frame=()=>new Promise(requestAnimationFrame)
-        for(let i=0;i<300 && panel.dataset.bale!=='bale';i++)await frame()
-        if(panel.dataset.bale!=='bale' || item().querySelector('kbd')?.textContent!=='V')
+        for(let i=0;i<300 && !theirs();i++)await frame()
+        if(theirs()?.querySelector('kbd').textContent!=='V' || !theirs().querySelector('i svg'))
           throw Error('P1 did not get the twine')
         for(const type of ['keydown','keyup'])
           window.dispatchEvent(new KeyboardEvent(type,{key:'v',code:'KeyV',cancelable:true}))
         await frame()
-        if(panel.dataset.bale!=='tied' || item().hidden || item().querySelector('kbd') ||
-          !item().querySelector('svg[aria-label]') || document.querySelector('.story-hud[data-helped]') ||
-          parseInt(document.querySelector('.story-compass [data-distance]').textContent,10)<=16)
+        if(theirs() || document.querySelector('.story-hud[data-helped]'))
           throw Error('A prepared bale should be checked before it starts winding')
         document.querySelector('[data-act="field-pause"]').click()
       })
@@ -476,18 +468,18 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await screen('field-pause')
     await click('story-swap')
     await screen('field')
-    await page.waitForSelector('.story-seat-hud[data-bale="bale"]')
-    assert.equal(await seat.locator('[data-seat-item] kbd').textContent(),'Enter')
+    await twine.waitFor()
+    assert.equal(await twine.locator('kbd').textContent(),'Enter')
     await pause()
     await click('story-swap')
     await screen('field')
     // Back on the road puts the tractor on its last mark, the start, 64 m
     // from the first row. Without it the prepared row is collected and the
-    // compass points at the next one, about 30 m on.
+    // next one is about 30 m on. From there no roll is near enough for its twine.
     await pause()
     await click('story-road')
     await screen('field')
-    await page.waitForFunction(()=>parseInt(document.querySelector('.story-compass [data-distance]').textContent,10)>=50)
+    await twine.waitFor({state:'hidden'})
     assert.deepEqual((await journal()).active,{id:'bale',step:0,target:0})
     // Away from any call, Kvitta (the recover key) sounds the tractor's horn.
     // The call comes three seconds after the start and is answered by the radio. It sounds in real seconds while the
@@ -511,16 +503,17 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   // once so the pedal-only drive below still sees every checkpoint.
   async function pedalStart() {
     await phase('intro')
-    const first=await words.textContent()
+    const first=await spoken()
     await page.keyboard.down('ArrowUp')
     try {await phase('drive')}
     finally {await page.keyboard.up('ArrowUp')}
-    assert.equal(await words.textContent(),first,'the first line keeps playing on the move')
+    // It is heard out: nobody else begins meanwhile.
+    assert.ok(['',first].includes(await line()),'the first line keeps playing on the move')
     // Kvitta answers a call carried on the move with the radio, not the horn.
     await key('r')
     await page.waitForSelector('#telemetry[data-horn="radio"]',{state:'attached'})
-    assert.equal(await words.textContent(),first,'Kvitta on the move never skips a carried line')
-    await page.waitForFunction(first=>document.querySelector('.story-hud [data-words]')?.textContent!==first,first)
+    assert.ok(['',first].includes(await line()),'Kvitta on the move never skips a carried line')
+    await page.waitForFunction(first=>window.said()&&window.said().line!==first,first)
     console.log('A fresh pedal press started the drive and the welcome carried on')
   }
   const language=async()=>{
@@ -536,7 +529,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     assert.equal((await profile()).motion,false)
   }
   await language()
-  assert.match(await action('story').textContent(),/Saga/)
+  assert.match(await action('story').textContent(),/Aron & Afi’s Adventures|Ævintýri Arons & Afa/)
   const racer=await driver()
   await click('story')
   await screen('story-setup')
@@ -545,6 +538,8 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   const lettering=(await action('story-plate').getAttribute('aria-label')).split(' · ').at(-1)
   await snap('seats')
   await click('story-continue')
+  await screen('shelf')
+  await key('m')
   await screen('story-atlas')
   assert.equal((await seats()).first,'aron')
   assert.equal((await seats()).plate,lettering)
@@ -562,12 +557,12 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await screen('story-atlas')
   }
   await click('atlas-year')
-  await screen('story')
+  await screen('shelf')
   assert.equal(await focused(),'story-0')
-  assert.equal(await page.locator('.story-choice').count(),10)
-  await pad(13)
+  assert.equal(await page.locator('.sh-card[data-act^="story-"]').count(),10)
+  await pad(15)
   assert.equal(await focused(),'story-1')
-  await pad(12)
+  await pad(14)
   assert.equal(await focused(),'story-0')
   await snap('book')
   await click('garage')
@@ -576,7 +571,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   const saved=await profile()
   assert.ok(saved?.car && saved.tunes[saved.car],'garage saved a real build')
   await click('story-menu')
-  await screen('story')
+  await screen('shelf')
   await click('story-0')
   // Chapter 1 opens with its film. A held pedal leaves it (check-films.mjs).
   await page.waitForSelector('#telemetry .cutscene:not([hidden])',{timeout:90000})
@@ -592,7 +587,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await click('film-skip')
     await phase('drive')
     // Nobody speaks while the lens lands and in the first three seconds of a drive: then the call comes, with its handset.
-    await hud.locator('[data-face] .handset').waitFor({state:'attached'})
+    await page.waitForFunction(()=>window.said()?.remote)
     assert.deepEqual((await journal()).active,{id:'sheep',step:0,target:0})
     // A chapter retry still offers the full conversation, including
     // controller and pedal advance. The first drive above needs no confirm.
@@ -600,6 +595,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     await click('story-retry')
   }
   await phase('intro')
+  const greeting=await spoken()
   assert.deepEqual(await driver(),racer,'choosing story seats edited the racing driver')
   const gpu=await page.evaluate(()=>{
     const gl=document.querySelector('#scene canvas').getContext('webgl2')
@@ -608,11 +604,12 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   })
   console.log('Story renderer',gpu)
   if(process.env.SANDUR_BROWSER!=='chrome' && process.platform==='darwin')assert.match(gpu,/Metal/)
-  assert.match(await words.textContent(),/Aron Máni/)
+  // Read at once: the page turns by itself while a busy Mac answers the two questions above.
+  assert.match(greeting,/Aron Máni/)
   await snap('intro')
-  const opening=await words.textContent()
+  const opening=await spoken()
   await pad(1) // Wireless Controller is a DualShock 4. Circle confirms.
-  assert.notEqual(await words.textContent(),opening,'controller confirm should turn the page')
+  await page.waitForFunction(opening=>window.said()&&window.said().line!==opening,opening)
   await dialogue('intro')
   await drive('sheep',true)
   await pause()
@@ -625,11 +622,9 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await pause()
   assert.deepEqual((await journal()).active,interrupted)
   await click('story-menu')
-  await screen('story')
+  await screen('shelf')
   assert.equal(await hud.count(),0)
   assert.match(await action('story-0').getAttribute('aria-label'),/Halda áfram/)
-  await key('Escape')
-  await screen('story-atlas')
   await key('Escape')
   await screen('story-setup')
   await key('Escape')
@@ -642,9 +637,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await screen('story-setup')
   assert.equal(await action('story-aron').getAttribute('aria-pressed'),'true')
   await click('story-continue')
-  await screen('story-atlas')
-  await click('atlas-year')
-  await screen('story')
+  await screen('shelf')
   assert.match(await action('story-0').getAttribute('aria-label'),/Continue/)
   await click('story-0')
   await phase('drive')
@@ -653,7 +646,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await pause()
   await click('story-retry')
   await phase('intro')
-  assert.match(await words.textContent(),/Where shall the finish be/)
+  assert.match(await spoken(),/Where shall the finish be/)
   // Kvitta answers every parked intro line over the radio, the last one
   // too, although that press starts the drive.
   for(let i=0;await hud.getAttribute('data-phase')==='intro';i++) {
@@ -689,7 +682,9 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     const title=await page.locator('.win-card h2').textContent()
     assert.ok(title)
     assert.deepEqual(await page.locator('.win-card button').evaluateAll(all=>all.map(b=>b.dataset.act)),
-      ['lever-brekka','story-retry','story-menu','home'])
+      // Whoever was thrown into the air may be thrown again.
+      // By the bonfire there is cocoa, and nobody is thrown.
+      ['lever-brekka',...id==='bonfire'?[]:['party-again'],'story-retry','story-menu','home'])
     assert.equal(await stamps(),i+1)
     // The trail leads on from the card. With the farm's gate open, that is
     // the first lever, whatever page has just been finished.
@@ -703,7 +698,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       await phase('intro')
       await pause()
       await click('story-menu')
-      await screen('story')
+      await screen('shelf')
       assert.equal(await stamps(),1)
       await souvenir(i,title)
       await click('story-1')
@@ -711,19 +706,56 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
       // The card leads along the trail; the next chapter is a page on in
       // the logbook.
       await click('story-menu')
-      await screen('story')
+      await screen('shelf')
+      // He sees the card he has just finished, in focus, and its photograph falls into place.
+      assert.equal(await page.locator('.sh-landing').getAttribute('data-act'),'story-'+i)
+      assert.equal(await focused(),'story-'+i)
+      if(i===1)await snap('landed')
+      console.log('photographs on the shelf',await page.locator('.sh-card .album-print').count())
       await souvenir(i,title)
+      if(i===8) {
+        // The last page waits for the bridge. The levers are check-neon.mjs's job: here the bridge is lit in the save.
+        const shut=page.locator('[data-act="story-9"]')
+        assert.equal(await shut.getAttribute('aria-disabled'),'true','the last page is open before the bridge glows')
+        // A press is answered by a short shake and nothing else: no page opens and nobody loses his place.
+        const box=await shut.boundingBox()
+        await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
+        assert.equal(await shut.locator('.sh-face').evaluate(row=>row.getAnimations().length),1,'the shut page did not answer')
+        await screen('shelf')
+        assert.equal(await focused(),'story-9')
+        assert.match(await page.locator('[data-preview="story-9"] h2').textContent(),/brúin|bridge/)
+        // The same with the key.
+        await page.waitForFunction(()=>!document.querySelector('[data-act="story-9"] .sh-face').getAnimations().length)
+        await key('Enter')
+        // The keys are read once for every picture, so the answer comes with the next one.
+        await page.waitForFunction(()=>document.querySelector('[data-act="story-9"] .sh-face')?.getAnimations().length===1,null,{timeout:4000})
+          .catch(()=>{throw Error('the key found another way in')})
+        await screen('shelf')
+        await snap('shut-page')
+        await page.evaluate(()=>localStorage.setItem('sandur.neon.v1',JSON.stringify({lit:['bridge']})))
+        await page.reload()
+        await screen('home')
+        await click('story',2)
+        await screen('story-setup')
+        await click('story-continue')
+        await screen('shelf')
+      }
       await click('story-'+(i+1))
+      if(i===8) {
+        // The reload has put Aron and Jói back in their first seats: change them as they were.
+        await phase('intro')
+        await pause()
+        await click('story-swap')
+        await screen('field')
+      }
     }
   }
   await snap('final-prize')
   await key('Escape')
-  await screen('story')
-  await souvenir(9,await page.locator('[data-act="story-9"] b').textContent())
+  await screen('shelf')
+  await souvenir(9,await page.locator('[data-act="story-9"] .sh-name').textContent())
   assert.equal(await hud.count(),0)
-  assert.match(await page.locator('.story-count').textContent(),/10 \/ 10/)
-  await click('back')
-  await screen('story-atlas')
+  assert.match(await page.locator('#shelf-ring').textContent(),/10 \/ 10/)
   await click('back')
   await screen('story-setup')
   await click('back')
@@ -745,21 +777,25 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await click('story')
   await screen('story-setup')
   await click('story-continue')
+  await screen('shelf')
+  await click('story-flip')
   await screen('story-atlas')
   await click('atlas-plough')
   await screen('field')
-  await page.waitForSelector('.plough-run[data-phase="drive"][data-line]')
-  const caption=page.locator('.plough-run .story-words p')
-  assert.match(await caption.textContent(),/Sæból kallar|Sæból calling/)
-  assert.equal(await page.locator('.plough-run [data-face] .handset').count(),1,'the call does not picture the handset')
-  assert.ok(await page.locator('.plough-run .story-command kbd').textContent(),'no key sign on the road')
+  await page.waitForSelector('.plough-run[data-phase="drive"]',{state:'attached'})
+  const call=await (await page.waitForFunction(()=>window.said())).jsonValue()
+  assert.match(call.line,/Sæból kallar|Sæból calling/)
+  assert.ok(call.remote,'the call does not picture the handset')
+  // The key of the horn is mounted beside it, and stands there only for the second of two.
+  const caps=await page.locator('.plough-run .glass-key:visible kbd').allTextContents()
+  assert.ok(caps.length===1 && caps[0],'one key sign on the road, not '+JSON.stringify(caps))
   // A child answers a while after the call begins, never inside the opening
   // squelch, and before Bettý stops waiting after nine seconds of play.
   await frames(12)
   await key('r')
   await page.waitForSelector('#telemetry[data-horn="radio"]',{state:'attached'})
   await snap('plough-call')
-  await page.waitForFunction(()=>/Takk, elskurnar|Thank you, dears/.test(document.querySelector('.plough-run .story-words p').textContent))
+  await page.waitForFunction(()=>/Takk, elskurnar|Thank you, dears/.test(window.said()?.line))
   await page.keyboard.down('ArrowUp')
   let ploughed
   try {
@@ -769,10 +805,11 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     ploughed=await page.evaluate(async()=>{
       const h=document.querySelector('.plough-run'),gone=[],digits=new Set()
       const until=performance.now()+240000
-      const count=()=>{const n=h.querySelectorAll('[data-track] i.past').length;if(n!==gone.at(-1))gone.push(n)}
+      const tally=()=>h.querySelector('.glass-pips').getAttribute('aria-label').split(' / ').map(Number)
+      const count=()=>{const n=tally()[0];if(n!==gone.at(-1))gone.push(n)}
       for(let frame=0;h.dataset.phase==='drive';frame++) {
         if(document.body.dataset.screen!=='field' || performance.now()>until)throw Error('The plough run stalled at '+gone)
-        if(/Sjáið þið ljósin|Can you see the lights/.test(h.querySelector('.story-words p').textContent))
+        if(/Sjáið þið ljósin|Can you see the lights/.test(window.said()?.line))
           throw Error('The lights came on before the tractor parked')
         count()
         if(frame%5===0) {
@@ -787,7 +824,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
         await new Promise(requestAnimationFrame)
       }
       count()
-      return {gone,digits:[...digits],drifts:h.querySelectorAll('[data-track] i').length,phase:h.dataset.phase}
+      return {gone,digits:[...digits],drifts:tally()[1],phase:h.dataset.phase}
     })
   } finally {await page.keyboard.up('ArrowUp')}
   assert.equal(ploughed.phase,'outro')
@@ -799,7 +836,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   // Mashing the finish key as the tractor parks hurries nothing.
   for(let i=0;i<8;i++){await key('Enter');await frames(1)}
   assert.equal(await page.locator('body').getAttribute('data-screen'),'field','a press ended the plough before the lights')
-  await page.waitForFunction(()=>/Sjáið þið ljósin|Can you see the lights/.test(document.querySelector('.plough-run .story-words p')?.textContent))
+  await page.waitForFunction(()=>/Sjáið þið ljósin|Can you see the lights/.test(window.said()?.line))
   assert.equal(await page.locator('body').getAttribute('data-screen'),'field','the plough ended as the lights came on')
   await snap('plough-lights')
   await screen('field-finish')

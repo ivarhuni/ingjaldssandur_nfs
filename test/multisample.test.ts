@@ -6,7 +6,7 @@ import type { Moving } from '../src/camera-motion'
 import { activateGraphics } from '../src/graphics'
 import { gradeUniforms, setGrade } from '../src/grade'
 import { sceneToneMapping } from '../src/hdr'
-import { askDriver } from '../src/light-formats'
+import { askDriver, worldDrawing } from '../src/light-formats'
 import type { Focus } from '../src/focus'
 import { standingGrass } from '../src/meadow-size'
 import { Multisample, setRegion } from '../src/multisample'
@@ -51,7 +51,7 @@ function display(colour=[8,4,2],depth=[8,4,2],maxSamples=8,camera:T.Camera=new T
   let target:T.WebGLRenderTarget|null = null
   const attempts:string[] = [], disposed:string[] = []
   const worlds:(T.WebGLRenderTarget|null)[] = [], copies:T.Mesh<T.BufferGeometry,T.ShaderMaterial>[] = []
-  const post:T.WebGLRenderTarget[] = []
+  const post:T.WebGLRenderTarget[] = [], corners:number[][] = []
   const name = (t:T.WebGLRenderTarget)=>(t.texture.type===T.HalfFloatType ? 'half ' : 'byte ')+t.samples+(t.depthTexture ? ' deep' : '')
   const driver = {
     incomplete:new Set<string>(), actual:undefined as number|undefined, fail:'',
@@ -95,6 +95,7 @@ function display(colour=[8,4,2],depth=[8,4,2],maxSamples=8,camera:T.Camera=new T
         assert.equal(view,camera)
         view.updateMatrixWorld()
         worlds.push(target)
+        corners.push(target ? [target.scissor.z,target.scissor.w,+target.scissorTest] : [])
         if(driver.fail==='scene') throw Error('scene interrupted')
         return
       }
@@ -114,7 +115,7 @@ function display(colour=[8,4,2],depth=[8,4,2],maxSamples=8,camera:T.Camera=new T
   const aa = new Multisample(renderer as unknown as T.WebGLRenderer)
   const draw = (n:0|2|4|8,moving?:()=>Moving,focus?:Focus)=>aa.draw(scene,camera,n,moving,false,focus)
   const names = ()=>post.map(t=>t.texture.name)
-  return {aa,draw,scene,worlds,copies,post,names,attempts,disposed,renderer,size,driver,current:()=>target}
+  return {aa,draw,scene,worlds,corners,copies,post,names,attempts,disposed,renderer,size,driver,current:()=>target}
 }
 const lens = ()=>new T.PerspectiveCamera(60,16/9,.32,2400)
 
@@ -195,6 +196,60 @@ test('failed framebuffers fall back before rendering and are retried only after 
   draw(2)
   assert.equal(aa.samples,2)
   assert.equal(worlds.at(-1)?.width,800)
+})
+
+// The paint mirrors the world through a drawing like this one (surroundings.ts),
+// also in the frame that comes before the next bind.
+test('whoever asks how the world is drawn hears it before the first picture, while it stays, and after a split race',()=>{
+  const {aa,draw,scene,size,driver} = display([4],[4],4), was = {...worldDrawing}
+  try {
+    aa.expect(4)
+    assert.deepEqual(worldDrawing,{samples:4,stencil:false})
+    draw(4)
+    // 2x is not to be had here: it is drawn as before, and with as many samples.
+    for(const wanted of [2,4] as const) {
+      aa.expect(wanted)
+      assert.equal(worldDrawing.samples,4)
+      draw(wanted)
+      assert.equal(worldDrawing.samples,4)
+    }
+    aa.expect(0)
+    assert.equal(worldDrawing.samples,0)
+    draw(0)
+    // A driver may round up. What it gave counts, for as long as the drawing stays.
+    driver.actual = 8
+    aa.expect(4)
+    draw(4)
+    aa.expect(4)
+    assert.equal(worldDrawing.samples,8)
+    driver.actual = undefined
+    worldDrawing.samples = 1
+    draw(4)
+    assert.equal(worldDrawing.samples,8,'also when nothing is made anew')
+    size.set(800,450)
+    assert.ok(aa.open(4,true,scene))
+    aa.close([])
+    aa.expect(4)
+    assert.ok(worldDrawing.stencil,'the split race goes on')
+    aa.dispose()
+    aa.expect(4)
+    assert.deepEqual(worldDrawing,{samples:4,stencil:false})
+  } finally { Object.assign(worldDrawing,was) }
+})
+
+test('behind the loading screen one pixel of the world is drawn, and what finishes it when it is told',()=>{
+  const {aa,draw,corners,copies,post,current} = display()
+  let ready = false
+  aa.glance = ()=>ready
+  draw(4)
+  assert.equal(copies.length+post.length,0,'the passes are the same for every slice')
+  ready = true
+  draw(4)
+  assert.deepEqual([copies.length,post.length>10,current()],[1,true,null])
+  aa.glance = undefined
+  draw(4)
+  assert.equal(copies.length,2)
+  assert.deepEqual(corners,[[1,1,1],[1,1,1],[1600,900,0]])
 })
 
 test('a resize frees the old drawing at once and its programs only after the new passes have linked',()=>{

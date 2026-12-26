@@ -6,7 +6,8 @@ import { rainFront, showerLight } from '../src/rain-front'
 import { road624 } from '../src/road-624'
 import { makeSky, skyDirection } from '../src/sky'
 import { terrainFor } from '../src/terrain-height'
-import { surfaceTexture, terrainMaterial } from '../src/terrain-material'
+import { landAir, landHaze } from '../src/ground/land-air'
+import { stormFog, surfaceTexture, terrainMaterial } from '../src/terrain-material'
 import { waterMaterial } from '../src/water-material'
 
 test('the same shower crosses the bay, Áin and the mountains with a continuous wind field', t => {
@@ -69,4 +70,13 @@ test('the same shower crosses the bay, Áin and the mountains with a continuous 
   assert.doesNotMatch(rainFront,/uniform |sampler/)
   assert.match(rainFront,/#if defined\(RAIN\)/)
   assert.match(showerLight,/#ifdef RAIN/)
+})
+
+test('the cloud on the tops is taken off by the same sum that the land lays it on with',()=>{
+  const haze=landHaze('')
+  for(const sum of ['float lid = ','float scarf = ','float blown = ','fogColor * mix(vec3(.50,.54,.58), vec3(1.02,1.03,1.05), clamp(1.6 * blown - .3 + .3 * scarf, 0., 1.)), clamp(.9 * lid + .5 * scarf, 0., .95))'])
+    assert.ok(haze.includes(sum),sum+' is no longer in src/ground/land-air.ts: change sunOnLand in src/rain-front.ts with it')
+  assert.ok(stormFog.includes('sunAgain(gl_FragColor.rgb,point,slope,moon,time)'))
+  assert.match(landAir,/#define moon /)
+  assert.ok(landAir.indexOf('#define moon ')<landAir.indexOf('#ifdef moon'))
 })

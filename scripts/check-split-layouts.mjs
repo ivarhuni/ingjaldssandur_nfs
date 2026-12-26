@@ -83,7 +83,8 @@ async function startRace(s) {
   if(await s.page.evaluate(()=>document.body.dataset.screen==='players')) await s.act('players-2')
   await s.screen('split')
   await s.act('split-go')
-  await s.screen('race')
+  // The first race of a page also builds the valley: ninety seconds, as in the other checks.
+  await s.page.waitForSelector('body[data-screen="race"]',{timeout:90000})
 }
 
 async function startArena(s,view) {
@@ -165,6 +166,15 @@ async function check() {
         await page.keyboard.up('ArrowUp')
         programs.push((await s.bench()).programs)
       }
+      // C turns the view of both, and says which.
+      const view=()=>page.evaluate(()=>{const p=JSON.parse(localStorage.getItem('need-for-sandur.v1'));return [p.pairCamera??0,p.camera??0]})
+      const before=await view()
+      for(const n of [1,2,3,0]) {
+        await page.keyboard.press('c')
+        await page.waitForFunction(n=>(JSON.parse(localStorage.getItem('need-for-sandur.v1')).pairCamera??0)===n,n)
+        await s.frames(3)
+      }
+      assert.deepEqual(await view(),before,layout+': once round, and the view of one player is as it was')
       // A layout change from the pause menu reaches the frame and compiles nothing.
       await page.keyboard.press('Escape')
       await s.screen('pause')

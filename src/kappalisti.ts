@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { cars } from './cars'
 import { drivers, type DriverId } from './driver-roster'
 import { localGridSize } from './race'
@@ -11,7 +12,7 @@ export const ladder = {
   1:{chapter:10, drivers:[],                  step:'road-624', tracks:['road-624'],                          light:['aurora']},
   2:{chapter:5,  drivers:['logi'],            step:'cup-3',    tracks:['vonarland','saebol','saebol-3'], light:['day','sunset','blue']},
   3:{chapter:8,  drivers:['halli'],           step:'rung-3',   tracks:['hraun'],                        light:['blue']},
-  4:{chapter:6,  drivers:['kristjan'],        step:'rung-4',   tracks:['hals'],                         light:['day']},
+  4:{chapter:6,  drivers:['kristjan'],        step:'rung-4',   tracks:['hals'],                         light:['blue']},
   5:{chapter:4,  drivers:['halla'],           step:'rung-5',   tracks:['saebol'],                       light:['sunset']},
   6:{chapter:4,  drivers:['siggi'],           step:'rung-6',   tracks:['saebol-1'],                     light:['day']},
   7:{chapter:3,  drivers:['gudni','mundi'],   step:'rung-7',   tracks:['brekka'],                       light:['sunset']},
@@ -48,7 +49,7 @@ export function chalkBook(store=local()) {
   function finish(n:Rung,won:boolean) {
     read()
     memory[n]=won||memory[n]==='gold'?'gold':'tick'
-    try {store?.setItem(ladderKey,JSON.stringify(memory))}catch { /* Keep this visit's ticks. */ }
+    try {if(store)write(store,ladderKey,JSON.stringify(memory))}catch { /* Keep this visit's ticks. */ }
     return {...memory}
   }
   return {read,finish}

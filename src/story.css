@@ -1,109 +1,12 @@
-/* One vertical list matches the order of the driving controls. A chapter
-   previews on focus so a single press always starts the highlighted job. */
-[data-screen=story] .cover {
-  background:linear-gradient(90deg,#041120fc 0%,#051527eb 24%,#081b3054 63%,#0b213115),
-    linear-gradient(0deg,#04101ff6 0%,#06172ce0 16%,#05152908 62%),
-    url('./brekka-cover.webp') 78% center/cover no-repeat;
-}
-[data-screen=story] .inner-head {z-index:1}
-[data-screen=story] .go-back:focus {background:var(--focus);outline:2px solid white}
-.story-picker {--width:35vw;position:absolute;inset:0 var(--pad)}
-.story-count,.story-preview small,.story-result>p,.story-prize span {
-  font:700 max(12px,1em)/1.1 var(--body);letter-spacing:.095em;text-transform:uppercase;color:var(--ice);
-}
-.story-count {
-  position:absolute;top:15vh;width:var(--width);display:flex;justify-content:space-between;align-items:center;gap:.6em;
-}
-/* Ten sticker slots: a finished chapter's picture on gold, an open slot dashed. */
-.story-count>span:first-child {flex:none}
-.story-stickers {display:flex;gap:.3em;flex:1;min-width:0;justify-content:flex-end}
-.story-stickers i {
-  display:grid;place-items:center;flex:1 1 0;min-width:0;max-width:1.62em;aspect-ratio:1;
-  border-radius:50%;border:.13em dashed #6d8798;
-}
-.story-stickers i.got {border:.13em solid white;background:#ffd14a;color:#10283c}
-.story-stickers svg {width:70%;height:70%;stroke-width:3}
-/* Below about 990 px the ten slots take the whole column. */
-@media (max-width:990px) {.story-count>span:first-child {display:none}}
 /* R6: numbers for assistive technology only. Shared by every mode's HUD. */
 .hud-assistive {
   position:absolute !important;width:1px !important;height:1px !important;padding:0 !important;margin:0 !important;
   overflow:hidden !important;clip-path:inset(50%) !important;white-space:nowrap !important;border:0 !important;
   min-width:0 !important;min-height:0 !important;
 }
-.story-picker .story-menu {
-  position:absolute;inset:20vh 0 13vh;margin:0;width:auto;gap:.42vh;align-items:flex-start;
+.story-result>p,.story-prize span {
+  font:700 max(12px,1em)/1.1 var(--body);letter-spacing:.095em;text-transform:uppercase;color:var(--ice);
 }
-.story-choice {flex:1;width:var(--width);min-height:0;text-align:left}
-.story-row {
-  display:flex;position:relative;isolation:isolate;align-items:center;gap:.75em;height:100%;padding:0 .85em;
-  font:700 clamp(15px,min(1.8vw,3.4vh),56px)/1 var(--display);
-}
-.story-row::before,.story-row::after,.story-garage::before,.story-garage::after {
-  content:'';position:absolute;inset:0;transform:skewX(-10deg);z-index:-1;
-}
-.story-row::before {background:linear-gradient(90deg,#163450cf,#071c33b0)}
-.story-row b {flex:1;font-weight:700}
-.story-row svg,.story-garage svg {width:1.18em;height:1.18em;stroke-width:2.5;color:var(--ice)}
-.story-row em {font:700 max(.67em,12px)/1 var(--body);color:var(--ice)}
-.story-row i {visibility:hidden}
-.story-picker button:focus {outline:none}
-.story-choice:focus .story-row::before,.story-garage:focus::before {background:var(--focus)}
-.story-choice:focus .story-row::after,.story-garage:focus::after {left:-.32em;width:.18em;background:white}
-.story-choice:focus .story-row :is(svg,em),.story-garage:focus svg {color:white}
-.story-choice:focus .story-row i {visibility:visible}
-.story-picker .story-garage {
-  position:absolute;isolation:isolate;right:0;bottom:calc(100% + 9vh);
-  padding:.62em 1.08em;display:flex;align-items:center;gap:.58em;
-  font:italic 800 clamp(15px,min(1.64vw,2.9vh),44px)/1 var(--display);text-transform:uppercase;
-}
-.story-garage::before {background:#081a30ed}
-/* These actions share one row even when the first film becomes available. */
-.story-extras {
-  position:absolute;right:0;bottom:calc(100% + 1.3vh);display:flex;gap:.7em;
-  font:italic 800 min(1.72vw,2.85vh,44px)/1 var(--display);
-}
-.story-extras button {
-  position:relative;isolation:isolate;display:flex;align-items:center;gap:.44em;
-  height:2.32em;padding:0 .85em;text-transform:uppercase;white-space:nowrap;
-}
-.story-extras button::before {
-  content:'';position:absolute;inset:0;transform:skewX(-10deg);z-index:-1;background:#081a30ed;
-}
-.story-extras svg {width:1.18em;height:1.18em;color:var(--ice)}
-.story-extras .story-missions {color:var(--navy);padding-left:.38em}
-.story-extras .story-missions::before {background:var(--ice)}
-.story-missions svg:first-child {width:2.6em;height:2.6em}
-.story-missions svg:last-child {color:inherit;width:1em}
-.story-extras button:hover::before {outline:.12em solid white}
-.story-extras button:focus {color:white;outline:none}
-.story-extras button:focus::before {
-  background:var(--focus);outline:.12em solid white;
-}
-.story-extras button:focus svg {color:white}
-
-.story-family,.story-preview {position:absolute;width:49vw;right:0;text-align:center;pointer-events:none}
-.story-family {top:18vh;bottom:35vh}
-.story-family>div {position:absolute;inset:0;mask-image:linear-gradient(#000 79%,transparent)}
-.story-family svg {
-  position:absolute;width:66%;height:98%;left:4%;bottom:0;filter:drop-shadow(.15rem .45rem .36rem #02101c66);
-}
-.story-family svg+svg {width:53%;height:79%;left:44%;bottom:-1%}
-.story-family p {
-  position:absolute;left:50%;bottom:3%;transform:translateX(-50%) rotate(-3deg);white-space:nowrap;
-  font:italic 800 clamp(16px,min(2vw,3.6vh),56px)/1 var(--display);color:var(--navy);
-  background:var(--ice);padding:.28em .9em .32em;clip-path:polygon(.45em 0,100% 0,calc(100% - .45em) 100%,0 100%);
-}
-.story-preview {
-  display:none;bottom:0;height:19vh;flex-direction:column;align-items:center;justify-content:center;
-  gap:1vh;text-shadow:0 2px 7px #061120;
-}
-.story-choice:focus .story-preview,.story-menu:not(:has(.story-choice:focus,.christmas-entry:focus)) .selected .story-preview {display:flex}
-.story-preview strong {
-  text-transform:uppercase;font:italic 800 clamp(24px,min(4.15vw,7vh),100px)/.98 var(--display);
-  text-wrap:balance;
-}
-.story-preview>span {font-size:max(14px,1.24rem);text-wrap:balance;line-height:1.14}
 
 /* The task, its bearing and the next input occupy the edges. No timed
    transitions or moving banners interfere with steering or reading aloud. */
@@ -114,33 +17,7 @@
   font-variant-numeric:tabular-nums;
 }
 .story-hud :where([data-picture],[data-pointer],[data-face]) svg {display:block;width:100%;height:100%}
-.story-task,.story-compass,.story-voice,.story-instruments {position:absolute}
-.story-task {
-  left:var(--edge);top:var(--inset);display:flex;gap:.95em;align-items:center;
-  max-width:39vw;padding:.78em 1.45em .78em .95em;
-  background:var(--ink);clip-path:polygon(0 0,100% 0,calc(100% - .9em) 100%,0 100%);
-}
-.story-task [data-picture] {display:block;color:var(--ice);width:2.8em;flex:none}
-.story-task small {font:700 max(12px,.9em)/1 var(--body);color:var(--ice)}
-.story-task b {display:block;margin:.11em 0 .34em;font:700 1.44em/1 var(--display);text-wrap:balance}
-.story-task [data-track] {display:flex;gap:.18em}
-.story-task i {height:.28em;flex:1;max-width:2em;background:#52677a;transform:skewX(-10deg)}
-.story-task i.past {background:var(--ice)}
-.story-task i.now {background:white;box-shadow:0 -.08em white}
-.story-compass {
-  top:var(--inset);left:50%;transform:translateX(-50%);display:grid;justify-items:center;
-}
-.story-compass [data-pointer] {
-  display:block;border:.24em solid var(--navy);border-radius:100%;width:4.1em;height:4.1em;
-  padding:.14em;background:var(--ice);
-}
-/* Pips under the arrow empty as the stop comes nearer. */
-.story-compass [data-near] {
-  display:flex;gap:.22em;padding:.3em .5em;margin-top:-.15em;background:var(--navy);border-radius:.5em;
-}
-.story-compass [data-near] i {width:.62em;height:.62em;border-radius:50%;background:#3a5266}
-.story-compass [data-near] i.got {background:var(--ice)}
-.story-compass [data-near][data-lit="0"] i {background:#ffcf50}
+.story-voice,.story-instruments {position:absolute}
 .story-voice {
   display:flex;align-items:center;left:var(--edge);right:var(--edge);bottom:var(--inset);
   padding:1.1em 1.5em;gap:1.35em;background:var(--ink);border-left:.36em solid var(--ice);
@@ -168,54 +45,16 @@
 /* The drawing holds its size and place when the speaker has finished. */
 .story-hud[data-phase=drive][data-game] .story-page .story-voice[hidden] {display:flex;visibility:hidden}
 /* In the opening of a chapter and in every ending the plate stands in the corner and the two of them are whole. */
-:is(.story-hud[data-phase=outro],.story-chapter[data-phase=intro]) .story-voice {
+.story-hud[data-phase=outro] .story-voice {
   right:auto;width:calc(30vw - var(--edge));box-sizing:border-box;padding:.6em .9em .6em .6em;gap:.7em;
 }
-:is(.story-hud[data-phase=outro],.story-chapter[data-phase=intro]) .story-voice [data-face] {width:4.2em;height:3.8em}
-:is(.story-hud[data-phase=outro],.story-chapter[data-phase=intro]) .story-voice :is(button,[data-role]) {display:none}
-:is(.story-hud[data-phase=outro],.story-chapter[data-phase=intro]) .story-words b {font-size:1.21em}
-:is(.story-hud[data-phase=outro],.story-chapter[data-phase=intro]) .story-words p {margin-top:.25em;font-size:1.03em}
-.story-assist:not([hidden]) {
-  position:absolute;right:0;bottom:calc(100% + .34em);display:flex;align-items:center;
-  gap:.52em;width:max-content;max-width:36vw;padding:.36em .86em .36em .58em;
-  color:var(--navy);background:#ffcf50;line-height:1.08;
-  clip-path:polygon(.34em 0,100% 0,100% 100%,0 100%);
-}
-/* The call of the helper. Colour feedback needs no motion. */
-[data-pen-hint]:not([hidden]) {
-  display:flex;align-items:center;gap:.48em;color:#ffda6a;white-space:nowrap;
-}
-[data-pen-hint] svg {width:2.85em;height:1.9em;flex:none}
-[data-pen-hint]:not([hidden]) kbd {
-  color:var(--navy);background:#ffda6a;box-shadow:0 .12em #bd7420;
-}
-[data-pen-hint][data-pulse] {color:white}
-[data-pen-hint][data-pulse] kbd {background:white;box-shadow:0 0 0 .13em #ffda6a}
-[data-pen-hint][data-pulse=tap] {color:#73ffe4}
-[data-pen-hint][data-pulse=tap] kbd {background:#73ffe4;box-shadow:0 0 0 .13em white}
-.story-assist svg {flex:none;width:1.55em;height:1.55em;fill:#fff1af;stroke-width:2.65}
-.story-assist kbd {font-size:1em}
+.story-hud[data-phase=outro] .story-voice [data-face] {width:4.2em;height:3.8em}
+.story-hud[data-phase=outro] .story-voice :is(button,[data-role]) {display:none}
+.story-hud[data-phase=outro] .story-words b {font-size:1.21em}
+.story-hud[data-phase=outro] .story-words p {margin-top:.25em;font-size:1.03em}
 .story-command i {
   height:.25em;background:var(--hot);position:absolute;inset:auto 0 0;transform-origin:left;
 }
-.story-speed {
-  padding:.44em 1em;background:var(--ink);display:flex;align-items:baseline;gap:.38em;
-  font:700 max(12px,.94em)/1 var(--body);
-}
-.story-speed span {margin-right:auto;white-space:pre-wrap}
-.story-speed strong {font:italic 800 1.62em/1 var(--display)}
-/* Five chevrons climb with the speed; they point back when reversing. */
-.story-speed [data-pace] {display:flex;align-items:flex-end;gap:.16em;height:1.5em}
-.story-speed [data-pace] i {
-  width:.72em;background:#3a5266;clip-path:polygon(0 35%,50% 0,100% 35%,100% 100%,50% 65%,0 100%);
-}
-.story-speed [data-pace] i:nth-child(1) {height:40%}
-.story-speed [data-pace] i:nth-child(2) {height:55%}
-.story-speed [data-pace] i:nth-child(3) {height:70%}
-.story-speed [data-pace] i:nth-child(4) {height:85%}
-.story-speed [data-pace] i:nth-child(5) {height:100%}
-.story-speed [data-pace] i.got {background:var(--ice)}
-.story-speed [data-pace][data-reverse] i {transform:scaleY(-1)}
 .story-hud[data-phase=drive] .story-voice {right:auto;max-width:48vw;padding:.75em 1.16em .75em .75em;gap:.82em}
 .story-hud[data-phase=drive] [data-face] {width:4.7em;height:4.1em}
 /* The radio strip. On the move a line is a compact caption by the left
@@ -226,17 +65,10 @@
   width:min(36vw - var(--edge),50vw - 27vh);max-width:none;padding:.6em .9em .6em .6em;gap:.7em;align-items:flex-start;
 }
 .story-hud[data-phase=drive]:not([data-game]) [data-face] {width:3.6em;height:3.3em}
-/* The speed panel names the horn key only while no line is showing. */
-.story-hud[data-phase=drive]:not([data-game]):has(.story-voice:not([hidden])) .story-speed [data-reset] {visibility:hidden}
 .story-hud[data-phase=drive] .story-words b {font-size:1.21em}
 .story-hud[data-phase=drive] .story-words p {margin-top:.25em;font-size:1.03em}
 .story-hud[data-phase=drive] :is(button,[data-role]),
-.story-hud:not([data-phase=drive]) :is(.story-compass,.story-instruments,[data-task],[data-track]) {display:none}
-.story-hud:not([data-phase=drive]) .story-task [data-picture] {width:1.9em}
-.story-hud:not([data-phase=drive]) .story-task small {color:white;font:italic 800 1.38em/1 var(--display)}
-.story-hud:is([data-cue=item],[data-cue=busy]) .story-compass {display:none}
-.story-hud[data-cue=item] .story-command {background:#fff;color:var(--navy)}
-.story-hud[data-cue=item] kbd {background:var(--navy);color:var(--ice);font-size:1.36em}
+.story-hud:not([data-phase=drive]) .story-instruments {display:none}
 
 .story-result {right:var(--pad)}
 .story-result>h2 {font-size:min(7.45vh,6vw);max-width:52vw;text-wrap:balance;margin-top:.2em}
@@ -262,38 +94,19 @@
 
 @media (max-height:630px),(max-width:960px) {
   .story-hud {--edge:2.4vw;--inset:3vh}
-  .story-task {padding:.58em 1.09em .58em .72em;gap:.65em}
-  .story-task [data-picture] {width:2.25em}
-  .story-task b {font-size:1.22em}
-  .story-compass [data-pointer] {width:3.55em;height:3.55em}
   .story-voice {padding:.8em 1em;gap:.9em}
   .story-voice [data-face] {width:6.8em;height:5.9em}
   .story-voice button,.story-command {font-size:1em;padding:.64em .82em}
   .story-words p {font-size:1.17em}
   .story-hud[data-phase=drive] .story-voice {max-width:46vw;font-size:13px}
-  .story-picker {--width:36vw}
-  .story-row {gap:.54em}
   .story-result .action {min-height:0;font-size:clamp(15px,3.5vh,24px)}
 }
-@media (max-width:800px) and (orientation:landscape) {
-  [data-screen=story] .inner-head h1 {font-size:3.5vw}
-  .story-picker .story-garage {font-size:1.75vw}
-}
 @media (orientation:portrait) {
-  .story-picker {--width:100%}
-  .story-family,.story-preview,.story-choice:focus .story-preview,
-  .story-menu:not(:has(.story-choice:focus)) .selected .story-preview {display:none}
-  .story-picker .story-garage {top:auto;bottom:-8vh;right:.7em}
-  .story-picker .story-menu {bottom:17vh}
-  .story-extras {bottom:-14vh;right:0;left:0;justify-content:center;font-size:min(3vw,2vh)}
-  .story-extras button {height:5vh}
   .story-voice {flex-wrap:wrap}
   .story-voice [data-face] {width:4em;height:4em}
   .story-voice button {margin-left:auto}
   .story-hud[data-phase=drive] [data-face] {display:none}
-  .story-instruments,.story-assist:not([hidden]) {max-width:43vw}
-  .story-task {max-width:55vw}
-  .story-compass {left:69%}
+  .story-instruments {max-width:43vw}
   .story-result .menu {width:45vw}
   .story-result .action {font-size:min(4vw,2.5vh);height:5vh}
 }
@@ -349,8 +162,13 @@
   .story-snapshot {width:calc(100vw - 310px - 2 * var(--pad))}
   .story-snapshot .story-page-header .story-page-count {display:none}
 }
+/* What there is to do, for whoever reads. */
+.field-errand {margin:.5em 0 0;max-width:min(38vw,34em);font:600 clamp(15px,min(1.5vw,2.7vh),36px)/1.25 var(--body);text-wrap:balance;color:#dcebf7}
+/* The picture of the page has its name. Without room for the picture the name stands under the heading: one of the two, always. */
+.story-snapshot-name {display:none}
 @media (max-width:568px),(max-aspect-ratio:13/10) {
   .story-snapshot {display:none}
+  .story-snapshot-name {display:block}
 }
 .family-reward {max-width:68vw}
 .family-reward .family-cup {
@@ -367,8 +185,6 @@
   from {opacity:0;transform:translateY(5vh) scale(.55) rotate(-20deg)}
   to {opacity:1;transform:translateY(0) scale(1) rotate(0)}
 }
-.story-picker .story-choice:focus .story-row>svg:first-of-type {animation:story-wiggle .46s ease-out}
-@keyframes story-wiggle {0%{transform:rotate(-10deg) scale(.9)}55%{transform:rotate(8deg) scale(1.12)}}
 
 /* The next job opens as an illustrated spread in Aron's logbook.
    Dialogue keeps the existing portrait, captions and narration. */
@@ -380,8 +196,7 @@
 [data-screen=field] #telemetry:has(.story-hud[data-game])+#ui .pause-icon:is(:focus-visible,:hover) {
   background:var(--focus);color:white;
 }
-.story-hud:not([data-game]) .story-page {display:contents}
-.story-hud:not([data-game]) .story-page>:not(.story-voice),
+.story-hud:not([data-game]) .story-page,
 .story-hud[data-game]>:not(.story-page),#telemetry:has(.story-hud[data-game]) .story-seat-hud {display:none}
 .story-hud[data-game] {
   display:grid;place-items:center;
@@ -442,7 +257,7 @@
 }
 .story-page-play:is(:hover,:focus-visible) {background:#ffeb8e;outline:2px solid white}
 .story-page-keys {display:flex;align-items:center;position:relative;gap:.35em}
-.story-page-keys kbd {font-size:1.02em;background:var(--binding);min-width:2em;box-shadow:0 .15em #006482}
+.story-page-keys kbd {font-size:1.02em;min-width:2em;color:#0a1a2c;background:linear-gradient(#fff,#dfe9f2);box-shadow:0 .15em #8fa5b8}
 .story-page-face {display:none}
 .story-hud[data-game] .story-page-play[data-pair] {
   --face:2.6em;gap:.65em;min-height:max(44px,3.28em);padding:.3em .48em;

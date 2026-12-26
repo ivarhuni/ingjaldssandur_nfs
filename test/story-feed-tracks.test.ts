@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { cars, makeTune } from '../src/cars'
-import { descentDrives } from '../src/descent-drives'
+import { brekkaLane, descentDrives } from '../src/descent-drives'
 import { feedTracks } from '../src/story-feed-tracks'
 import { makeStoryVehicle } from '../src/story-machinery'
 
@@ -122,6 +122,12 @@ test('a wet outer edge breaks just its strip and bare surfaces get no imprint',(
   f.model.root.position.set(x,ground(x,z),z+10)
   f.move(10)
   assert.ok(!f.mark.visible)
+  // Nor on the lane to Brekka, which the plough keeps open as well: down its long straight.
+  const [[ax,az],[bx,bz]]=[brekkaLane.points[6],brekkaLane.points[7]], lane=field()
+  lane.model.root.rotation.y=Math.atan2(bx-ax,bz-az)
+  lane.model.root.position.set(bx+(ax-bx)*.3,ground(bx,bz),bz+(az-bz)*.3)
+  lane.move(10)
+  assert.ok(!lane.mark.visible)
 })
 
 test('only a winter feed rig with motion enabled allocates the snow mesh',()=>{

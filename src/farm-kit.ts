@@ -10,10 +10,17 @@ import { fencePost, fenceTimber, timberSteps } from './farm-fence'
 import type { Glow } from './lamp-field'
 import type { SkyLight } from './sky'
 import { drain, type Steps } from './steps'
+import { lampGlow, plotOf, plotSteps } from './farm-footing'
+import { panesFollow, yardFollows, type HandHouse } from './home-by-hand'
+import { homeByHand } from './lit-homes'
+import { activeGraphics } from './graphics'
 
 type Shape = 'post' | 'box' | 'drum' | 'spruce' | 'gable' | 'hip' | 'arch' | 'ring' | 'rock' | 'pane' | 'halo'
 type Vertex = [number, number, number]
 type Pose = { matrix: T.Matrix4, color: number }
+/** Soft patches on the ground: corners, colours with alpha, triangles. */
+type Paint = { positions: number[], colors: number[], indices: number[] }
+const paint = (): Paint => ({ positions: [], colors: [], indices: [] })
 const up = new T.Vector3(0, 1, 0)
 
 // Stagger hanging boughs around the trunk. The shelterbelts are wind-pruned
@@ -92,15 +99,18 @@ export class FarmKit {
   readonly bales: Roll[] = []
   readonly flock: {p:Frame, black:boolean}[] = []
   private details: T.Object3D[] = []
-  private positions: number[] = []
-  private colors: number[] = []
-  private indices: number[] = []
+  private patches = paint()
+  /** Plots worked out beforehand (farm-footing.ts), with the patches they stand for until all of their houses are here. */
+  private readonly plots = new Map<number, { needs: number, parts: number, frame?: Frame, patches: Paint }>()
+  private readonly fits = new Map<string, T.IUniform<number>>()
   readonly world = new Frame(this, new T.Vector3(), 0)
   private readonly glow: number
   private readonly lamps: Glow[] = []
   constructor(readonly height: (x: number, z: number) => number, readonly light: SkyLight,
-              readonly time = new T.Uniform(0), readonly winter = false) {
-    this.glow = light === 'day' ? 0 : light === 'sunset' ? .36 : 1
+              readonly time = new T.Uniform(0), readonly winter = false,
+              /** The yards of one scenery share it (lit-homes.ts): a new one for every scenery, or the old farms would never leave. */
+              readonly valley: object = time) {
+    this.glow = lampGlow(light)
   }
 
   private readonly endings: (() => void | Steps<void>)[] = []
@@ -110,6 +120,19 @@ export class FarmKit {
   // Keep detailed models inside the same culling sector as their farm.
   add(object: T.Object3D) {
     this.details.push(object)
+    this.building?.details.push(object)
+  }
+
+  private readonly houses: HandHouse[] = []
+  private building?: HandHouse
+  /** A dwelling built by hand: its windows follow the sign of the place. */
+  house(id: string, { origin, yaw }: Frame, build: () => void) {
+    // Elsewhere the houses are models, and those see to it themselves.
+    if (activeGraphics().model !== 'low') return build()
+    homeByHand(this.valley, id, origin)
+    this.houses.push(this.building = { id, x: origin.x, z: origin.z, yaw, panes: [], halos: [], details: [] })
+    build()
+    this.building = undefined
   }
 
   draw(shape: Shape, color: number, matrix: T.Matrix4) {
@@ -123,7 +146,31 @@ export class FarmKit {
     }
     let poses = this.instances.get(shape)
     if (!poses) this.instances.set(shape, poses = [])
-    poses.push({color, matrix})
+    const pose = {color, matrix}
+    poses.push(pose)
+    if (shape === 'pane') this.building?.panes.push(pose)
+    if (shape === 'halo') this.building?.halos.push(pose)
+  }
+
+  /** What a building does to the ground it stands on. A plot that was fitted to it takes the place of its patches; the lamps stay lamps. */
+  foot(frame: Frame, id: string, marks: () => void) {
+    const plot = plotOf(id)
+    if (!plot) return marks()
+    let found = this.plots.get(plot.layer)
+    if (!found) this.plots.set(plot.layer, found = { needs: plot.parts, parts: 0, patches: paint() })
+    const own = this.patches
+    this.patches = found.patches
+    marks()
+    this.patches = own
+    found.parts++
+    if (plot.middle) found.frame = frame.at(plot.middle[0], 0, plot.middle[1])
+  }
+
+  /** 1 once the farm is finished and a plot lies under this building: whoever draws the yard then leaves its shade out. */
+  fitted(id: string) {
+    let fit = this.fits.get(id)
+    if (!fit) this.fits.set(id, fit = { value: 0 })
+    return fit
   }
 
   // A feathered contact patch that follows the sampled terrain on sloping yards.
@@ -137,7 +184,7 @@ export class FarmKit {
     }
     const nx = 2 * Math.max(2, Math.ceil(width / 4))
     const nz = 2 * Math.max(2, Math.ceil(depth / 4))
-    const first = this.positions.length / 3
+    const { positions, colors, indices } = this.patches, first = positions.length / 3
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
       const u = i / nx - .5, v = j / nz - .5
       // Bend the same grid into a disk for a round roll, including the
@@ -145,33 +192,33 @@ export class FarmKit {
       const a = oval ? u * Math.sqrt(1 - 2 * v * v) : u
       const b = oval ? v * Math.sqrt(1 - 2 * u * u) : v
       const { x, z } = frame.point(a * width, 0, b * depth)
-      this.positions.push(x, this.height(x, z) + .025, z)
+      positions.push(x, this.height(x, z) + .025, z)
       if (lit) {
         const alpha = Math.max(0, 1 - 4 * (u * u + v * v)) ** 2
-        this.colors.push(.84, .37, .085, opacity * alpha * this.glow)
+        colors.push(.84, .37, .085, opacity * alpha * this.glow)
       } else {
         const alpha = oval ? 1 - 4 * (a * a + b * b)
           : Math.min(1, 3.8 * (1 - (Math.abs(u * 2) ** 4 + Math.abs(v * 2) ** 4) ** .25))
-        this.colors.push(.012, .024, .041, opacity * Math.max(0, alpha))
+        colors.push(.012, .024, .041, opacity * Math.max(0, alpha))
       }
       if (!i || !j) continue
       const k = first + j * (nx + 1) + i
-      this.indices.push(k - nx - 2, k - 1, k, k, k - nx - 1, k - nx - 2)
+      indices.push(k - nx - 2, k - 1, k, k, k - nx - 1, k - nx - 2)
     }
   }
 
   // A soft return on the +Z face of a wall. Slope both edges together
   // under a gable. Keep the winding outward whether fading up or down.
   wallShade(frame: Frame, width: number, from: number, to: number, opacity: number, rise = 0) {
-    const first = this.positions.length / 3
+    const { positions, colors, indices } = this.patches, first = positions.length / 3
     for (const y of [Math.min(from, to), Math.max(from, to)]) {
       for (const side of [-1, 1]) {
         const point = frame.point(side * width / 2, y + side * rise / 2, .012)
-        this.positions.push(point.x, point.y, point.z)
-        this.colors.push(.012, .024, .041, y === from ? opacity : 0)
+        positions.push(point.x, point.y, point.z)
+        colors.push(.012, .024, .041, y === from ? opacity : 0)
       }
     }
-    this.indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3)
+    indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3)
   }
 
   finish() {
@@ -201,14 +248,26 @@ export class FarmKit {
         mesh.setMatrixAt(i, matrix)
         mesh.setColorAt(i, color.setHex(tint))
       })
+      if (shape === 'pane' || shape === 'halo') panesFollow(this.valley, mesh, poses, this.houses)
       root.add(mesh)
       yield
     }
-    if (this.indices.length) {
+    const { positions, colors, indices } = this.patches, whole: { layer: number, frame: Frame }[] = []
+    for (const [layer, { needs, parts, frame, patches }] of this.plots) {
+      if (frame && parts === needs) { whole.push({ layer, frame }); continue }
+      const first = positions.length / 3
+      for (const v of patches.positions) positions.push(v)
+      for (const v of patches.colors) colors.push(v)
+      for (const i of patches.indices) indices.push(first + i)
+    }
+    const plots = yield* plotSteps(whole, this.height, this.light)
+    if (plots) root.add(plots)
+    for (const [id, fit] of this.fits) fit.value = Number(whole.some(({ layer }) => layer === plotOf(id)?.layer))
+    if (indices.length) {
       const geometry = new T.BufferGeometry()
-      geometry.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
-      geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 4))
-      geometry.setIndex(this.indices)
+      geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+      geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 4))
+      geometry.setIndex(indices)
       const shadows = new T.Mesh(geometry, new T.MeshBasicMaterial({
         vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       }))
@@ -216,6 +275,7 @@ export class FarmKit {
       shadows.renderOrder = -1
       root.add(shadows)
     }
+    if (this.glow) yardFollows(this.valley, root, this.lamps, this.houses)
     return root
   }
 }

@@ -1,13 +1,14 @@
 import * as T from 'three'
 import type { FieldContext } from './field'
-import { Parts, dark, ivory, red, rubber, steel, yellow } from './story-machinery-parts'
+import { Parts, dark, ivory, red, steel, yellow } from './story-machinery-parts'
+import { jack } from './trail-jack'
 import { gummiAtHome } from './trailride-gummi'
 import type { TrailDrive } from './trailride-drive'
 
 const gold=0xffcf30, ink=0x052337
 /** Metres from the ground to the middle of what is waiting there, and its size. It hangs or stands still. */
 const high=2, size={quad:1,six:1.5,sled:1.6}
-// The wheel and the toolbox stand on the grass, the rope lies in it.
+// The jack and the toolbox stand on the grass, the rope lies in it.
 const lies=[.98,.34,.56]
 function star(sides:number,inner:number) {
   const shape=new T.Shape()
@@ -31,15 +32,8 @@ function treasure(root:T.Group) {
 }
 function prize(root:T.Group,index:number){
   const parts=new Parts()
-  if(index===0) {
-    parts.add(rubber,new T.TorusGeometry(.48,.174,12,28))
-    parts.bar(steel,.32,[0,0,-.14],[0,0,.14],20)
-    parts.bar(ink,.244,[0,0,-.16],[0,0,.16],20)
-    for(let i=0;i<6;i++){
-      const a=Math.PI*i/3
-      parts.bar(steel,.052,[0,0,.16],[.3*Math.sin(a),.3*Math.cos(a),.16])
-    }
-  } else if(index===1) {
+  if(index===0)jack(parts,1.3)
+  else if(index===1) {
     for(let i=0;i<5;i++)parts.add(yellow,new T.TorusGeometry(.22+i*.077,.044,8,26))
     parts.box(red,[.16,.43,.14],[0,.377,.01],.025)
     parts.pipe(yellow,.045,[[.49,-.19,0],[.68,.14,.1],[.76,.03,.18],[.62,-.5,.18]])

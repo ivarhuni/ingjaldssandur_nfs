@@ -1,7 +1,8 @@
 import * as T from 'three'
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { activeGraphics } from './graphics'
 import { transferGLSL } from './hdr'
-import { halves } from './light-formats'
+import { halves, worldDrawing } from './light-formats'
 import { dispose } from './scene-assets'
 
 // What stands round a car, for its lacquer to mirror (lacquer.ts). The world
@@ -10,10 +11,18 @@ import { dispose } from './scene-assets'
 // has just been put, then one side a frame while it drives. At speed nobody
 // can tell that a door shows the road of five frames ago.
 
+// One side at a time is drawn on a plate made like the main picture, with its
+// samples and its depth, and then laid into the cube. Drawn straight into the
+// cube, which can have no samples, every material in the valley would need a
+// second Metal pipeline: 8 of the 20 seconds a first race waited for them.
 // The flag selects the display's own transfer curve, as in multisample.ts.
-class Cube extends T.WebGLCubeRenderTarget {
+class Plate extends T.WebGLRenderTarget {
   readonly isXRRenderTarget = true
 }
+const layIn = () => new FullScreenQuad(new T.ShaderMaterial({ name:'A side of the surroundings', depthTest:false, depthWrite:false, toneMapped:false, blending:T.NoBlending,
+  uniforms:{ plate:{value:null} },
+  vertexShader:'void main() { gl_Position = vec4(position.xy,0.,1.); }',
+  fragmentShader:'uniform sampler2D plate; void main() { gl_FragColor = texelFetch(plate,ivec2(gl_FragCoord.xy),0); }' }))
 
 // Shared by all lacquer. A car a little further off mirrors the same road.
 export const surround = {
@@ -109,7 +118,9 @@ const all = [0,1,2,3,4,5] as const
 const turns = [0,1,4,5,2,0,1,4,5,3] as const
 
 export class Surroundings {
-  private cube?:Cube
+  private cube?:T.WebGLCubeRenderTarget
+  private plate?:Plate
+  private lay?:FullScreenQuad
   private probe?:T.CubeCamera
   private scene?:T.Scene
   private light?:T.WebGLRenderTarget
@@ -128,15 +139,29 @@ export class Surroundings {
   private open(size:number) {
     if(this.cube?.width===size) return
     this.close()
-    this.cube = new Cube(size,{ type:T.HalfFloatType, format:T.RGBAFormat, internalFormat:'RGBA16F', colorSpace:T.SRGBColorSpace,
-      generateMipmaps:true, minFilter:T.LinearMipmapLinearFilter, magFilter:T.LinearFilter })
+    this.cube = new T.WebGLCubeRenderTarget(size,{ type:T.HalfFloatType, format:T.RGBAFormat, internalFormat:'RGBA16F', colorSpace:T.SRGBColorSpace,
+      depthBuffer:false, generateMipmaps:true, minFilter:T.LinearMipmapLinearFilter, magFilter:T.LinearFilter })
     this.cube.texture.name = 'What stands round the car'
     this.probe = new T.CubeCamera(.2,2600,this.cube)
     this.probe.coordinateSystem = this.renderer.coordinateSystem
     this.probe.updateCoordinateSystem()
   }
 
-  private draw(scene:T.Scene,sides:readonly number[],hidden:readonly T.Object3D[]) {
+  private like(size:number) {
+    const {samples,stencil} = worldDrawing, was = this.plate
+    if(was?.width===size && was.samples===samples && was.stencilBuffer===stencil) return was
+    was?.dispose()
+    const plate = this.plate = new Plate(size,size,{ samples, type:T.HalfFloatType, format:T.RGBAFormat, internalFormat:'RGBA16F', colorSpace:T.SRGBColorSpace,
+      stencilBuffer:stencil, resolveDepthBuffer:false, resolveStencilBuffer:false, minFilter:T.NearestFilter, magFilter:T.NearestFilter })
+    plate.texture.name = 'A side of what stands round the car'
+    return plate
+  }
+
+  private draw(scene:T.Scene,sides:readonly number[],hidden:readonly T.Object3D[],corner = false) {
+    const plate = this.like(this.cube!.width), lay = this.lay ??= layIn()
+    if(corner) plate.scissor.set(0,0,1,1)
+    plate.scissorTest = corner
+    ;(lay.material as T.ShaderMaterial).uniforms.plate.value = plate.texture
     const r = this.renderer, {shadowMap} = r, {autoUpdate,needsUpdate} = shadowMap, {autoClear} = r, {autoReset} = r.info
     const before = r.getRenderTarget(), {texture} = this.cube!, shown = hidden.map(o=>o.visible)
     this.probe!.position.set(this.at.x,this.at.y,this.at.z)
@@ -151,8 +176,10 @@ export class Surroundings {
       for(const [i,side] of sides.entries()) {
         // The smaller copies are made once, after the last side.
         texture.generateMipmaps = i===sides.length-1
-        r.setRenderTarget(this.cube!,side)
+        r.setRenderTarget(plate)
         r.render(scene,this.probe!.children[side] as T.Camera)
+        r.setRenderTarget(this.cube!,side)
+        lay.render(r)
       }
     } finally {
       texture.generateMipmaps = true
@@ -166,22 +193,13 @@ export class Surroundings {
     }
   }
 
-  /** The screen uses MSAA, the paint does not. Metal can prepare a second
-   *  pipeline the first time each car material appears in the cube, even
-   *  though Three already has its program. While the whole grid is revealed,
-   *  draw one clipped face with the real target. Leave scene and step alone:
-   *  the first live reflection still has to fill all six faces. */
+  /** Behind the loading screen, with the whole grid revealed: one clipped side,
+   *  for whatever only the paint's lens is the first to draw. Leave scene and
+   *  step alone: the first live reflection still has to fill all six sides. */
   prime(scene:T.Scene,eye:T.Vector3) {
     this.open(256)
-    const cube=this.cube!
     this.at.set(eye.x,eye.y,eye.z,eye.y)
-    cube.scissorTest=true
-    cube.scissor.set(0,0,1,1)
-    try { this.draw(scene,[0],[]) }
-    finally {
-      cube.scissorTest=false
-      cube.scissor.set(0,0,cube.width,cube.height)
-    }
+    this.draw(scene,[0],[],true)
   }
 
   /** A car in the workshop. The room is seen once and in full: nothing in it moves but the car. */
@@ -243,7 +261,8 @@ export class Surroundings {
       surround.surroundOn.value = 0
     }
     this.cube?.dispose()
+    this.plate?.dispose()
     this.light?.dispose()
-    this.cube = this.probe = this.scene = this.light = this.lit = undefined
+    this.cube = this.plate = this.probe = this.scene = this.light = this.lit = undefined
   }
 }

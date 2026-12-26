@@ -1,5 +1,6 @@
 import { Euler,type Group,MathUtils,Matrix4,Mesh,Vector3 } from 'three'
 import type { FieldContext, FieldMode } from './field'
+import { tr } from './i18n'
 import type { Drive } from './types'
 import { aurora } from './aurora'
 import { grassTracks } from './grass-tracks'
@@ -48,7 +49,14 @@ function sledShadow(root:Group) {
   }
 }
 
+/** What is to be done on the way to each stop. The last stop is home. */
+const jobs={
+  quad:[()=>tr('Find the lost bells','Finnið týndu bjöllurnar')],
+  six:[()=>tr('Fetch the jack','Sækið tjakkinn'),()=>tr('Fetch the rope','Sækið reipið'),()=>tr('Fetch the toolbox','Sækið verkfærakassann'),()=>tr('Drive home to Gummi','Keyrið heim til Gumma')],
+  sled:[()=>tr('Follow the star trail','Fylgið stjörnuslóðinni')],
+} as const
 export class Trailride implements FieldMode {
+  get errand() {const of=jobs[this.play.kind];return of[Math.min(this.play.target,of.length-1)]()}
   readonly play:TrailDrive
   readonly run
   private readonly model
@@ -76,8 +84,8 @@ export class Trailride implements FieldMode {
   // Surtur's place in the garage, with the engine of this machine.
   private readonly ride
 
-  /** Which welcome Kristján says: in the story the sled goes to fetch the radio (host-sled-2). */
-  get hostIndex(){return this.kind==='sled'&&this.ctx.onTrail&&this.play.phase==='intro'?1:0}
+  /** The story has words of its own: the sled goes to fetch the radio (host-sled-2), and Kolla's bell is still lost when the quad comes home (host-quad-outro-2). */
+  get hostIndex(){return this.ctx.onTrail&&(this.kind==='sled'&&this.play.phase==='intro'||this.kind==='quad'&&this.play.phase==='outro')?1:0}
 
   constructor(private readonly ctx:FieldContext,resume:boolean,confirm:()=>string,readonly kind:TrailKind) {
     const land=terrainFor(ctx.track)
@@ -95,7 +103,7 @@ export class Trailride implements FieldMode {
     ctx.root.add(model.root)
     this.grass=kind==='sled'?undefined:grassTracks(ctx,land)
     this.spray=fieldSpray(ctx,land)
-    this.lights=dippedBeams(ctx)
+    this.lights=dippedBeams(ctx,model)
     this.world=makeTrailWorld(ctx,this.play,model.root)
     this.bells=kind==='quad'?trailBells(ctx,this.play,model.root):undefined
     this.pen=kind==='quad'?brekkaPen(ctx,this.play):undefined
@@ -172,8 +180,8 @@ export class Trailride implements FieldMode {
       this.ended=true
       const {ctx,model,kind}=this
       if(kind==='six'&&ctx.kit)
-        // Gummi has carried his wheel off. Now he stands with the others and claps.
-        for(const gone of [ctx.root.getObjectByName('Gummi á Ástúni'),model.root.getObjectByName('Spare tyre')])if(gone)gone.visible=false
+        // Gummi has carried his jack off. Now he stands with the others and claps.
+        for(const gone of [ctx.root.getObjectByName('Gummi á Ástúni'),model.root.getObjectByName('Jack')])if(gone)gone.visible=false
       ctx.end(trailTitle(kind),this.score)
     }
   }

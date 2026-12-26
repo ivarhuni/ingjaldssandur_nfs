@@ -17,6 +17,12 @@ await checkRenderer('shows/'+kind,async({page,out,screen,click,key,shot})=>{
   await screen('home')
   await page.evaluate(()=>document.fonts.ready)
   const showing=(name,timeout=60000)=>page.waitForFunction(name=>document.body.dataset.show===name,name,{timeout})
+  // The game reads a key on its next frame, and a frame on High takes its time.
+  const tool=async(button,name)=>{
+    if(button) await key(button)
+    await page.waitForFunction(name=>document.querySelector('.photo-tools .on')?.dataset.photo===name,name,{timeout:10000})
+  }
+  const frames=n=>page.evaluate(async n=>{for(let i=0;i<n;i++) await new Promise(requestAnimationFrame)},n)
   const lit=()=>page.waitForFunction(()=>!document.querySelector('.photo-iris.shut'),null,{timeout:60000})
   async function picture(name) {
     const [download]=await Promise.all([page.waitForEvent('download'),key('Enter')])
@@ -49,11 +55,11 @@ await checkRenderer('shows/'+kind,async({page,out,screen,click,key,shot})=>{
   await lit()
   // Another side of the car, another lens, and a frame round it.
   await key('e')
-  await key('ArrowRight')
+  await tool('ArrowRight','lens')
   await key('ArrowUp')
-  await key('ArrowLeft')
-  await key('ArrowLeft')
-  assert.equal(await page.locator('.photo-tools .on').getAttribute('data-photo'),'paper')
+  await frames(3)
+  await tool('ArrowLeft','light')
+  await tool('ArrowLeft','paper')
   await key('ArrowUp')
   await page.waitForTimeout(900)
   await picture('sunset')

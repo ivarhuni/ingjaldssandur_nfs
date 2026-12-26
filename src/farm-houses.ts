@@ -145,13 +145,13 @@ export function homestead(p: Frame, site: 'astun' | 'hraun', w: number, d: numbe
       f.box(iron,0,h-.163,r-.08,d+.48,.165,.197)
       for (const j of sides) drain(f.at(j*(d/2-.225),0,w/2))
       const end = p.at(0,0,s*d/2,s>0 ? 0 : Math.PI)
-      facade(end,w,[[-2,2.21,amber],[1.86,1.92,s>0 ? 0 : 0xffe0ac]],[],true)
+      facade(end,w,[[-2,2.21,s>0 ? 0 : amber],[1.86,1.92,s>0 ? 0xffe0ac : 0]],[],true)
       quad(end,wall,[5,.911,.65,.66],[-w/2,h,.014,-w/2,0],[w/2,h,.014,w/2,0],
         [.001,h+rise,.014,.001,rise],[-.001,h+rise,.014,-.001,rise])
-      window(end.at(0,h+.911,0),1.05,1.08,s>0 ? 0xffbb75 : 0)
+      window(end.at(0,h+.911,0),1.05,1.08,0xffbb75)
     }
-    facade(p.at(-w/2,0,0,-Math.PI/2),d,[[-4.36,1.27,0],[-1.9,0,0],[.77,1.64,amber],[3.74,2.18,0xffdd9d]])
-    facade(p.at(w/2,0,0,Math.PI/2),d,[[-3.73,2.13,0xffdca2],[-.38,1.47,0],[3.55,2.29,amber]])
+    facade(p.at(-w/2,0,0,-Math.PI/2),d,[[-4.36,1.27,0xffdd9d],[-1.9,0,0],[.77,1.64,amber],[3.74,2.18,0]])
+    facade(p.at(w/2,0,0,Math.PI/2),d,[[-3.73,2.13,0xffdca2],[-.38,1.47,0xffbb75],[3.55,2.29,amber]])
     chimney(p.at(-.8,0,-2.67),h+rise-.36,wall)
   } else {
     // OSM way 281094513 has a northwest return. The two blocks meet
@@ -165,7 +165,7 @@ export function homestead(p: Frame, site: 'astun' | 'hraun', w: number, d: numbe
     hip(p.at(-w/2+2.78,0,z,Math.PI/2),wing,5.56,.92)
     chimney(q.at(1.34,0,-3.58),h+1.12,wall)
     facade(q.at(0,0,d/2),main,[[-2.12,2.92,amber],[2.05,2.77,0xffdea8]],[-2.12,2.05])
-    facade(p.at(0,0,-d/2,Math.PI),w,[[-4.25,1.22,0],[-1.92,1.36,amber],[1.5,2.24,0],[4.14,1.47,amber]],[-1.92,4.14])
+    facade(p.at(0,0,-d/2,Math.PI),w,[[-4.25,1.22,0],[-1.92,1.36,amber],[1.5,2.24,amber],[4.14,1.47,0]],[-1.92,4.14])
     facade(p.at(w/2,0,0,Math.PI/2),d,[[-5.37,2.42,0xffd795],[-1.86,1.07,amber,2.04],
       [1.29,2.37,0],[4.31,.92,amber],[5.89,.92,0xffd091]],[-4.86,-1.86,1.29])
     facade(p.at(-w/2,0,z,-Math.PI/2),wing,[[-1.32,1.44,0],[1.255,0,0]])

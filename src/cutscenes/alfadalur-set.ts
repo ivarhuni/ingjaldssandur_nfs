@@ -642,7 +642,7 @@ export const hladSet:SetBuilder=(ctx,scene,own):SceneSet=>{
   if(!own){ctx.prepareVehicle?.(saga);root.add(saga.root)}
   const parked=markOf('alfadalur.bill')
   settle(saga,ground,parked.x,parked.z,parked.yaw)
-  // The quad they followed here, with five bells hung back on its bars.
+  // The quad they followed here, with four bells hung back on its bars. The fifth is Kolla's own, and she has it on.
   const quad:VehicleModel=makeTrailVehicle('quad',ctx.car,ctx.tune(ctx.car)), q=markOf('alfadalur.fjorhjol')
   settle(quad,ground,q.x,q.z,q.yaw)
   // Parked: whoever rode it here is standing by the door.
@@ -650,12 +650,12 @@ export const hladSet:SetBuilder=(ctx,scene,own):SceneSet=>{
   Shadows.prepare(quad.root)
   const bells=new T.Group(), brass=new Parts()
   brass.pipe(0xc9a368,.008,[[-.34,.02,0],[-.17,-.06,0],[0,-.08,0],[.17,-.06,0],[.34,.02,0]],18)
-  for(let i=0;i<5;i++) {
+  for(const i of [0,1,3,4]) {
     const x=-.28+.14*i, y=-.05-.045*Math.cos((x/.34)*1.5)
     brass.add(0xd9a441,new T.LatheGeometry(([[.004,0],[.02,-.004],[.03,-.03],[.034,-.06],[.045,-.075],[.04,-.078]] as const).map(([r,h])=>new T.Vector2(r,h)),12).translate(x,y,0))
     brass.oval(0x8a6320,[.009,.009,.009],[x,y-.08,0])
   }
-  brass.finish(bells,'Bjöllurnar fimm',new T.MeshStandardMaterial({vertexColors:true,metalness:.5,roughness:.3,side:T.DoubleSide}))
+  brass.finish(bells,'Bjöllurnar fjórar',new T.MeshStandardMaterial({vertexColors:true,metalness:.5,roughness:.3,side:T.DoubleSide}))
   bells.position.set(0,1.06,-.52)
   quad.root.add(bells)
   root.add(quad.root)

@@ -43,14 +43,14 @@
   },
   "s05-open-2": {
     "speaker": "arelia",
-    "text": "Vorblóm reisti húsið. Bikarinn fær sá sem er fljótastur í dag.",
-    "duration": 4.365,
+    "text": "Félagið Vorblóm byggði húsið. Bikarinn fær sá sem er fljótastur í dag.",
+    "duration": 4.205,
     "file": "s05-open-2.mp3"
   },
   "s05-open-5": {
     "speaker": "gauja",
-    "text": "Fyrsta braut núna! Svo kubb og bollur í hléinu.",
-    "duration": 3.14,
+    "text": "Fyrsta braut núna! Svo kubb og lummur í hléinu.",
+    "duration": 3.1,
     "file": "s05-open-5.mp3"
   },
   "s05-open-6": {
@@ -106,5 +106,17 @@
     "text": "Hver tók bikarinn? Útvarp Sandur fylgist með!",
     "duration": 2.619,
     "file": "s05-end-4.mp3"
+  },
+  "s04-end-1": {
+    "speaker": "betty",
+    "text": "Markið verður hjá mér. Líka þegar snjóar.",
+    "duration": 2.625,
+    "file": "s04-end-1.mp3"
+  },
+  "s05-end-5": {
+    "speaker": "sigurvins",
+    "text": "Þá keppum við um bikarinn á Neonnóttinni.",
+    "duration": 2.08,
+    "file": "s05-end-5.mp3"
   }
 }

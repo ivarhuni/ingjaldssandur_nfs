@@ -6,6 +6,7 @@ import { addGround } from './body-ground'
 import { cars } from './cars'
 import { trailMarkings } from './trail-vehicles-graphics'
 import { groundTrail } from './ground-trail'
+import { snowKeeps } from './snow-press'
 import { volumeSky } from './volume-atlas'
 import { loft } from './motorbike-loft'
 import { gold, sky } from './story-figure'
@@ -437,6 +438,8 @@ function tracks(root:T.Group,ground:(x:number,z:number)=>number) {
     ring.mesh.matrix.copy(root.matrix).invert()
     ring.mesh.matrixWorldNeedsUpdate=true
     const {x,z}=root.position
+    // Snow that is pressed for real (snow-press.ts) needs none of these.
+    airborne||=snowKeeps(x,z)
     const travel=Math.hypot(x-lastX,z-lastZ)
     if(travel<.275&&airborne===wasAirborne)return
     if(travel>Math.abs(speed)*dt+.65) {
@@ -571,7 +574,8 @@ export function makeSnowmobile(tune:Tune,ground?:(x:number,z:number)=>number,dri
       }
       distance+=speed*dt
       track(distance,steer)
-      spray(dt,speed,motion&&!flying)
+      // Where the snow is pressed for real, the powder of every wheel and belt comes from snow-plume.ts.
+      spray(dt,speed,motion&&!flying&&!snowKeeps(root.position.x,root.position.z))
       const lean=motion?-steer*.126*T.MathUtils.smoothstep(Math.abs(speed),1,16):0
       const dive=motion&&brake?-Math.min(.046,Math.abs(speed)*.005):0
       const ease=motion?-Math.expm1(-dt*7):1

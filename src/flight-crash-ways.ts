@@ -26,7 +26,7 @@ export interface Leap {
   /** From the seat to the ground. */
   readonly seconds:number
 }
-export type Slot='leave'|'glide'|'land'
+export type Slot='leave'|'land'
 export interface WaySound {
   cue(name:import('./scene-cues').SceneCueName,at?:import('./scene-sound').CueAt):void
   boom(kind:import('./impact-kit').ImpactKind,power:number,at?:T.Vector3):void
@@ -183,21 +183,10 @@ export abstract class WayOut {
       aim.copy(this.middle).setY(this.middle.y+.62+tall*.42*open)
       return lerp(50,46,open)
     }
-    if(slot==='glide') {
-      // They hang between the lens and the wreck, so that both are in the picture.
-      const far=5.3+tall*1.0
-      a.subVectors(this.middle,rest).setY(0)
-      const off=a.length()
-      a.normalize().lerp(b.copy(this.ahead).multiplyScalar(-1),1-smoothstep(off,4,16)).normalize()
-      eye.copy(this.middle).addScaledVector(a,far).add(b.set(-a.z,0,a.x).multiplyScalar(far*.34))
-      eye.y+=.7+tall*.62
-      aim.copy(this.middle).setY(this.middle.y+tall*.46)
-      aim.lerp(b.copy(rest).setY(rest.y+1.5),clamp(2.6/Math.max(8,this.middle.distanceTo(rest)),0,.17))
-      return 52
-    }
     const {to}=arc.leap, far=6.6+tall*.62
     eye.set(to.x+Math.sin(to.yaw)*far+Math.cos(to.yaw)*2,0,to.z+Math.cos(to.yaw)*far-Math.sin(to.yaw)*2)
-    eye.y=Math.max(0,this.world.ground(eye.x,eye.z))+.75
+    // Over the tall grass and the fences of the fields: neither stands across the two of them.
+    eye.y=Math.max(0,this.world.ground(eye.x,eye.z))+2
     aim.copy(this.middle).setY(Math.min(this.middle.y+tall*.30,eye.y+12))
     return 48
   }
@@ -240,7 +229,6 @@ class Chutes extends WayOut {
         if(dt>0&&t<.75) {
           a.set(0,-.4,-.12).applyQuaternion(turn).add(hips)
           air.light(a.x,a.y,a.z,7,0xffa040,2.2)
-          air.sparks(a.x,a.y,a.z,2,3)
         }
       } else {
         // The seat has done its work and drops out of the picture.
@@ -260,8 +248,8 @@ class Chutes extends WayOut {
   override linger(t:number){for(const i of [0,1]){this.hips[i].copy(this.spots[i]).setY(this.spots[i].y+hipsOver[i]);this.cloth(i,t,1,t-this.arc.leap.seconds)}}
   private cloth(i:number,t:number,open:number,gone:number) {
     const {hips,turns,lines,corners}=this, mesh=(i?this.canopy:this.quilt).mesh, w=who(i), turn=turns[i]
-    mesh.visible=open>.01
-    // On the ground it sinks down behind them and lies there.
+    // On the ground it sinks down behind them, and when the picture comes back to them it is away.
+    mesh.visible=open>.01&&gone<1.2
     const fall=smoothstep(gone,0,.9), high=lerp(i?3.1:2.15,.12,fall)
     mesh.quaternion.copy(turn)
     mesh.position.copy(hips[i]).add(a.set((i?1.1:-1.0)*fall,high,-(i?3.3:2.5)*fall).applyQuaternion(turn))
@@ -439,7 +427,7 @@ class Balloon extends WayOut {
   }
   protected override get after(){return 1.25}
   protected override get low(){return .12}
-  protected override tall(t:number){return 4.6*smoothstep(t,.7,1.8)}
+  protected override tall(t:number){return 4.6*smoothstep(t,0,1.1)}
   protected override start() {
     const {sound,air}=this.world, {seconds}=this.arc.leap
     // The basket comes down a step behind the place where they will stand.
@@ -449,13 +437,12 @@ class Balloon extends WayOut {
     this.sheep.visible=this.basket.visible=true
     this.at(0,()=>{sound.cue('hatch',{gain:.9});sound.cue('steam',{gain:1.1});sound.cue('pop',{gain:.8})})
     this.at(.75,()=>sound.cue('creak',{gain:.9,pitch:1.5}))
-    this.at(1.35,()=>{sound.boom('landing',.4,this.middle)})
-    this.at(seconds,()=>{sound.cue('thump',{gain:1});for(let n=0;n<6;n++)air.cloud(this.middle.x,this.middle.y+.1,this.middle.z,Math.sin(n)*2,.7,Math.cos(n)*2,.7,.5,1,straw)})
+    this.at(seconds,()=>{sound.cue('thump',{gain:1});air.clods(this.middle.x,this.middle.y+.1,this.middle.z,0,2,0,16,straw,1,3,.06)})
     this.at(seconds+1.25,()=>this.thud())
     this.at(seconds+1.7,()=>{sound.cue('pop',{gain:1});sound.cue('hiss',{gain:1.2});sound.cue('launch',{gain:.35,car:'motorbike',pitch:1.8})})
   }
   private inflate(t:number,big:number) {
-    const wob=.10*Math.sin(t*8)*Math.exp(-.9*Math.max(0,t-1.2))
+    const wob=.10*Math.sin(t*8)*Math.exp(-.9*Math.max(0,t-.6))
     this.sheep.scale.set(big*(1+wob),big*(1-wob),big*(1+wob*.6))
     for(const [i,leg] of this.legs.entries())leg.rotation.set(.35*Math.sin(t*4.4+i*1.6),0,(i%2?1:-1)*.12)
     this.head.rotation.set(.10*Math.sin(t*2.2),.16*Math.sin(t*1.4),.06*Math.sin(t*3))
@@ -463,12 +450,12 @@ class Balloon extends WayOut {
   protected pose(t:number) {
     const {middle,right,yaw,basket,sheep,arc}=this, {seconds}=arc.leap, since=t-seconds
     middle.addScaledVector(this.behind,smoothstep(t,seconds-3.5,seconds))
-    // It fills in three gasps, each one bigger.
-    const big=t<.25?.05:lerp(.05,1,Math.min(1,.30*smoothstep(t,.25,.55)+.30*smoothstep(t,.7,1.0)+.40*smoothstep(t,1.15,1.6)))
+    // It stands over the basket from the first moment on, and fills up in one breath.
+    const big=lerp(.6,1,smoothstep(t,0,.8))
     const sway=.09*Math.sin(t*1.7)*Math.exp(-.1*t)*(since>0?.3:1)
     basket.position.copy(middle)
     basket.quaternion.setFromAxisAngle(Y,yaw).multiply(q2.setFromAxisAngle(Z,-sway*1.6))
-    basket.scale.setScalar(.35+.65*smoothstep(t,.15,.5))
+    basket.scale.setScalar(.8+.2*smoothstep(t,0,.4))
     sheep.position.copy(middle).addScaledVector(right,sway*4)
     sheep.position.y+=1.1+big*3.1+.05*Math.sin(t*3)
     sheep.quaternion.setFromAxisAngle(Y,yaw).multiply(q2.setFromAxisAngle(Z,sway))

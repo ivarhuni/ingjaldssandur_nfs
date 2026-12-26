@@ -10,7 +10,7 @@ import { crowd, herbs, herbsAt, mown, species } from '../src/meadow-herbs'
 import { tidy } from '../src/meadow-tidy'
 import { plant } from '../src/meadow-plants'
 import { askDriver } from '../src/light-formats'
-import { brushed, Trodden } from '../src/meadow-tracks'
+import { brushed, footTime, Trodden } from '../src/meadow-tracks'
 import { landMaterial } from '../src/ground/land'
 import { Daylight, landPlan, shadeBelow, shadeOf } from '../src/meadow-ground'
 import { MeadowPlan, planFragment, reachOfPlan } from '../src/meadow-plan'
@@ -35,7 +35,7 @@ function easel() {
   const renderer = {
     autoClear: false, shadowMap: { autoUpdate: true, needsUpdate: true },
     getRenderTarget: () => target, setRenderTarget(next: T.WebGLRenderTarget | null) { target = next },
-    clear() {}, getClearAlpha: () => 1, getClearColor: (c: T.Color) => c.set(0x123456), setClearColor() {},
+    clear() {}, compile() {}, getClearAlpha: () => 1, getClearColor: (c: T.Color) => c.set(0x123456), setClearColor() {},
     getContext: () => ({ colorMask: (...mask: boolean[]) => masks.push(mask) }),
     getDrawingBufferSize: (v: T.Vector2) => v.set(1920, 1080),
     render(scene: T.Scene, camera: T.Camera) {
@@ -105,6 +105,8 @@ test('the map of the turf is cut from the new land as well, in the light of its 
     assert.equal(map.fragmentShader.split('gl_FragColor =').length, 2, 'one colour comes out')
     assert.ok(!map.fragmentShader.includes('#include <fog_fragment>') && map.uniforms.herbNoise)
     assert.equal(map.fragmentShader.split('{').length, map.fragmentShader.split('}').length)
+    // A lawn mown today: one and the same text in both.
+    for (const { fragmentShader } of [shown, map]) assert.equal(fragmentShader.split('float lawnAt(').length, 2)
     assert.equal(new Set([plain, land.customProgramCacheKey(), landPlan(land, new T.Texture()).customProgramCacheKey()]).size, 3)
   }
   assert.throws(() => link(landPlan(new T.MeshStandardMaterial(), new T.Texture())), /shader of the land has changed/)
@@ -429,6 +431,148 @@ test('wheels leave a track in the grass that belongs to one place in the valley'
   tracks.dispose()
 })
 
+test('a wheel track in the grass stands up again with the metres driven, so no ring closes, and a foot and a parked car know only seconds', () => {
+  const tracks = new Trodden(), car = {}, wheels = { rx: 1, rz: 0, track: .8, width: .3 }, dt = 1 / 60
+  const start = [tracks.rolled, tracks.now]
+  // Sixty metres at eighteen metres a second.
+  for (let z = 0; z <= 60; z += .3) { tracks.roll(car, { ...wheels, x: 5, z }); tracks.pass(dt); tracks.count = 0 }
+  assert.ok(tracks.rolled - start[0] > 36 && tracks.rolled - start[0] < 41, 'the first metre has aged ' + (tracks.rolled - start[0]))
+  assert.ok(tracks.now - start[1] < 4, 'and a foot three seconds')
+  const parked = tracks.rolled
+  for (let i = 0; i < 60; i++) tracks.pass(dt)
+  assert.ok(Math.abs(tracks.rolled - parked - 1) < 1e-6)
+  tracks.pass(0)
+  assert.ok(Math.abs(tracks.rolled - parked - 1) < 1e-6, 'a pause is no time')
+  tracks.dispose()
+})
+
+/** A car goes a way in pictures of 1/hz, as the meadow asks for it: first the time, then the wheels. Tells how old each metre of its track is at the end. */
+function trip(tracks: Trodden, hz: number, seconds: number, at: (t: number) => { x: number, z: number, yaw: number }) {
+  const car = {}, marks: { yaw: number, when: number }[] = [], from = tracks.rolled
+  for (let i = 0; i <= Math.round(seconds * hz); i++) {
+    const { x, z, yaw } = at(i / hz)
+    tracks.pass(i ? 1 / hz : 0)
+    tracks.count = 0
+    tracks.roll(car, { x, z, rx: Math.cos(yaw), rz: Math.sin(yaw), track: .8, width: .3 })
+    if (tracks.count) marks.push({ yaw, when: tracks.rolled })
+  }
+  tracks.pass(1 / hz)
+  return { aged: tracks.rolled - from, marks: marks.map(m => ({ yaw: m.yaw, /** as meadow-field.ts has it */ down: 1 - T.MathUtils.smoothstep(tracks.rolled - m.when, 9, 40) })) }
+}
+
+test('the same way at the same speed ages a track by the same, whatever the pictures a second', () => {
+  // From a walk to a race: at 120 pictures a second a slow car goes a third of a mark in each.
+  for (const speed of [.5, 1.8, 3, 5, 9, 25]) {
+    const aged = [30, 60, 120].map(hz => { const tracks = new Trodden(), { aged } = trip(tracks, hz, 24 / speed, t => ({ x: 5, z: t * speed, yaw: 0 })); tracks.dispose(); return aged })
+    const due = Math.max(24 / speed, 24 * .62)
+    for (const a of aged) assert.ok(Math.abs(a - due) < .04 * due, speed + ' m/s: ' + aged.map(n => n.toFixed(2)) + ' for ' + due.toFixed(2))
+  }
+})
+
+test('a car that goes round on full lock never lies in a ring of its own, forwards or backwards, and a road that winds costs nothing', () => {
+  for (const [radius, speed] of [[4.2, 3], [5, 6], [6.5, -3], [9, 7]]) for (const turns of [1, 1.4, 2.7]) {
+    const tracks = new Trodden()
+    const { marks } = trip(tracks, 60, turns * 2 * Math.PI * radius / Math.abs(speed), t => { const yaw = speed * t / radius; return { x: radius * Math.cos(yaw), z: radius * Math.sin(yaw), yaw } })
+    const lies = Array<number>(72).fill(0)
+    for (const { yaw, down } of marks) { const k = (Math.floor(yaw * 36 / Math.PI) % 72 + 72) % 72; lies[k] = Math.max(lies[k], down) }
+    const open = lies.filter(d => d < .1).length * 5, whole = lies.filter(d => d > .5).length * 5
+    assert.ok(open >= 45, radius + ' m, ' + turns + ' rounds: only ' + open + ' degrees are open')
+    assert.ok(whole >= 100, radius + ' m, ' + turns + ' rounds: only ' + whole + ' degrees still lie')
+    tracks.dispose()
+  }
+  const winding = new Trodden(), { aged } = trip(winding, 60, 10, t => ({ x: 5, z: 6 * t, yaw: .3 * Math.sin(t) }))
+  assert.ok(Math.abs(aged - 60 * .62) < .5, 'sixty metres of slalom count as sixty metres: ' + aged)
+  winding.dispose()
+})
+
+test('a car that turns round on the road or in the air comes back to a track that is as old as the way in the grass, and to a new strip', () => {
+  const { meadow } = field(), { trodden } = meadow, land = terrainFor(brekka), half = brekka.width / 2 + .6
+  const root = new T.Group().add(new T.Mesh(new T.BoxGeometry(1.8, 1.4, 4.4))), axles = { rear: 1.4, rearTyre: { x: .8, width: .3 } }
+  const { position, right, forward } = brekka.at(300), dt = 1 / 60, speed = 4, bend = 2.5
+  // Towards the middle of the road, a half circle at its edge and back on the same side.
+  const out = 12, edge = half - 1.2, straight = out - edge, whole = 2 * straight + Math.PI * bend
+  const corners = (trodden as unknown as { corners: Float32Array }).corners
+  const trip = (air: boolean) => {
+    meadow.reset()
+    const legs = [0, 0]
+    let before = trodden.rolled, worst = 0, longest = 0, gap = 0
+    for (let s = 0; s < whole; s += speed * dt) {
+      const angle = T.MathUtils.clamp((s - straight) / bend, 0, Math.PI), turning = s > straight && s < whole - straight
+      const aside = (s < straight ? out - s : s > whole - straight ? edge + s - (whole - straight) : edge - bend * Math.sin(angle)) + (air ? 20 : 0), along = bend * (1 - Math.cos(angle))
+      const p = position.clone().addScaledVector(right, aside).addScaledVector(forward, along)
+      const nose = right.clone().multiplyScalar(-Math.cos(angle)).addScaledVector(forward, Math.sin(angle))
+      root.position.set(p.x, land.height(p.x, p.z) + (air && turning ? 3 : 0), p.z)
+      root.lookAt(p.x - nose.x, root.position.y, p.z - nose.z)
+      root.updateMatrixWorld(true)
+      const grass = land.nearbyRoad(p.x, p.z) >= half && !(air && turning)
+      meadow.part([{ root, axles }], dt)
+      worst = Math.max(worst, trodden.rolled - before)
+      before = trodden.rolled
+      if (!grass) { gap++; assert.equal(trodden.count, 0, 'nothing is pressed down there') }
+      else if (trodden.count) legs[s < whole / 2 ? 0 : 1]++
+      for (let i = 0; i < trodden.count * 24; i += 24) longest = Math.max(longest, Math.hypot(corners[i + 4 * 2] - corners[i], corners[i + 4 * 2 + 1] - corners[i + 1]))
+      trodden.count = 0
+    }
+    // What the last frame has charged comes with the next.
+    meadow.part([{ root, axles }], dt)
+    worst = Math.max(worst, trodden.rolled - before)
+    return { worst, longest, legs, gap }
+  }
+  for (const air of [false, true]) {
+    const { worst, longest, legs, gap } = trip(air), where = air ? 'in the air' : 'on the road'
+    assert.ok(gap > 60, gap + ' frames ' + where)
+    assert.ok(legs[0] > 10 && legs[1] > 10, 'a strip in and one out: ' + legs)
+    assert.ok(worst < .2, 'the turn ' + where + ' aged the track by ' + worst + ' s in one frame')
+    assert.ok(longest < .3, 'a piece of ' + longest + ' m lies across the gap ' + where)
+  }
+  // Out of sight is a gap as well.
+  root.visible = false
+  meadow.part([{ root, axles }], dt)
+  root.visible = true
+  root.rotation.y += Math.PI
+  root.updateMatrixWorld(true)
+  const from = trodden.rolled
+  for (let i = 0; i < 2; i++) meadow.part([{ root, axles }], dt)
+  assert.ok(trodden.rolled - from < .2 && !trodden.count)
+  meadow.dispose()
+})
+
+test('the wind of a rotor lays the grass over and drives nowhere: the tracks beside it get up no sooner', () => {
+  const { meadow } = field(), { trodden } = meadow, from = trodden.rolled
+  gusts.reset()
+  let drawn = 0
+  for (let i = 0; i < 120; i++) {
+    gusts.downwash(20, -20, 12, 1)
+    trodden.count = 0
+    meadow.part([], 1 / 60)
+    drawn += trodden.count
+  }
+  assert.equal(drawn, 120 * 12, 'twelve strokes a picture')
+  assert.ok(trodden.lies)
+  assert.ok(Math.abs(trodden.rolled - from - 2) < 1e-6, 'two seconds took ' + (trodden.rolled - from))
+  gusts.reset()
+  meadow.dispose()
+})
+
+test('feet lay the meadow over, less than a wheel and more than a belly, and it stands again within two minutes', () => {
+  const { renderer, drawn } = easel(), tracks = new Trodden()
+  assert.equal(tracks.lies, false)
+  tracks.press(5, 5, 0, 2, .25)
+  assert.equal(tracks.count, 1)
+  const { corners } = tracks as unknown as { corners: Float32Array }, xs = [0, 1, 2, 5].map(k => corners[k * 4]), zs = [0, 1, 2, 5].map(k => corners[k * 4 + 1]), power = Math.hypot(corners[2], corners[3])
+  assert.deepEqual([Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], [4.75, 5.25, 4.75, 5.25])
+  assert.ok(corners[3] > 0 && Math.abs(corners[2]) < 1e-6, 'it lies the way they went')
+  assert.ok(power > brushed && power < .75, 'the blades know a foot by ' + power)
+  tracks.draw(renderer)
+  assert.deepEqual([drawn.length, tracks.count, tracks.lies], [1, 0, true])
+  tracks.now += footTime + 1
+  assert.equal(tracks.lies, false)
+  // Eighty of them in one picture are half a map of marks, and nobody writes past its end.
+  for (let i = 0; i < 400; i++) tracks.press(i * .1, 3, 1, 0, .25)
+  assert.ok(tracks.count < 200)
+  tracks.dispose()
+})
+
 test('a driver that cannot draw 32-bit floats keeps its grass standing, and nothing is drawn into a map it does not have', () => {
   const { renderer, drawn, linked } = easel(), tracks = new Trodden(), car = {}, wheels = { rx: 1, rz: 0, track: .8, width: .3 }
   const context = { getInternalformatParameter: () => new Int32Array([4]) }, driver = (lacks: string) => ({ extensions: { has: (name: string) => name !== lacks }, getContext: () => context }) as unknown as T.WebGLRenderer
@@ -462,7 +606,7 @@ test('the belly of a car brushes the grass over, and a race that starts again fi
   tracks.dispose()
 })
 
-test('a car in the field shakes seeds and petals loose, none on the road or in the air, and the same again next time', () => {
+test('a car in the field shakes petals loose but no white parachutes, none on the road or in the air, and the same again next time', () => {
   const { meadow } = field(), { renderer } = easel(), { fluff } = meadow, land = terrainFor(brekka)
   const root = new T.Group().add(new T.Mesh(new T.BoxGeometry(1.8, 1.4, 4.4))), axles = { rear: 1.4, rearTyre: { x: .8, width: .3 } }
   const { torn, flung } = fluff.mesh.geometry.attributes as unknown as Record<string, T.BufferAttribute>
@@ -483,8 +627,10 @@ test('a car in the field shakes seeds and petals loose, none on the road or in t
   assert.equal(drive(0).list.length, 0, 'on the road')
   assert.equal(drive(16, 3).list.length, 0, 'in the air')
   const one = drive(16), two = drive(16)
-  assert.ok(one.list.length > 150 && one.drawn > 0, one.list.length + ' of them')
+  assert.ok(one.list.length > 60 && one.drawn > 0, one.list.length + ' of them')
   assert.deepEqual(two.list, one.list)
+  // White stars on the grass to a lens that looks down on them.
+  for (let i = 0; i < torn.count; i++) if (torn.getW(i) > 0) assert.ok(!['clock', 'cotton'].includes(species[Math.floor(flung.getW(i))]))
   for (const [, , x, y, z] of one.list) assert.ok(y > 1 && y < 16 && Math.hypot(x, z) < 45, 'up and along, slower than the car')
   meadow.dispose()
 })
@@ -529,6 +675,28 @@ test('where somebody works the lawn is short, and it grows back when he has left
   assert.equal(plan.count, drawn)
   back()
   assert.deepEqual(tidy.lawns, [])
+  meadow.dispose()
+})
+
+test('a hundred visits leave nothing behind, and a new field knows the lawns that lie there', () => {
+  for (let n = 0; n < 100; n++) tidy.keep(20, -20, 6, .045)()
+  // Not one list of the register has grown.
+  for (const [name, value] of Object.entries(tidy)) if (Array.isArray(value)) assert.equal(value.length, 0, name)
+  const leave = tidy.keep(20, -20, 6, .045), { meadow } = field(), { renderer } = easel(), camera = lens(0, 0, 3, 0)
+  meadow.wide[0].follow = () => {}
+  const plan = meadow.plans[0]!, forget = plan.forget.bind(plan)
+  let asked = 0
+  plan.forget = (...at) => { if (at.length) asked++; forget(...at) }
+  meadow.prepare(renderer, camera)
+  assert.equal(tidy.uniforms.lawnCount.value, 1, 'the lawn that was there before it')
+  assert.equal(asked, 0, 'a new map has nothing to draw again')
+  leave()
+  meadow.prepare(renderer, camera)
+  assert.deepEqual([asked, tidy.uniforms.lawnCount.value], [1, 0])
+  // Come and gone between two pictures: no blade was drawn for it.
+  tidy.keep(20, -20, 6, .045)()
+  meadow.prepare(renderer, camera)
+  assert.equal(asked, 1)
   meadow.dispose()
 })
 

@@ -7,7 +7,7 @@ import type { Hands } from '../../sub-hands'
 import type { SubSound } from '../../sub-sound'
 import type { Gift } from './gifts'
 import { Room, pane } from './room'
-import { skyward, type Part } from './part'
+import type { Part } from './part'
 
 // The first step. Held W wraps the parcel in front: paper comes out from under
 // the box and folds round it, ribbon winds on, a bow. Then the parcel slides to
@@ -16,6 +16,8 @@ import { skyward, type Part } from './part'
 /** Seconds of held work in one parcel, and how long it takes to the pile. */
 const work={open:1.5,fold:4.7,ribbon:6.9,bow:7.9,rest:8.3} as const, slide=1.75, middle=-.12
 const top=Room.top
+/** How high the lens looks once it is through the window: the hills across the valley stay in the lowest fifth. */
+const over=.28
 /** Where each box waits, and where it ends: red and green side by side, gold beside them. Nothing is lifted. */
 const waits=[[0,0,middle],[1.18,.40,middle],[1.18,0,middle]] as const, piles=[[-1.27,0,.09],[-1.27,0,-.35],[-.61,0,-.11]] as const
 
@@ -143,16 +145,16 @@ export class Pack implements Part {
   }
   light() {this.room.light()}
   /** The first six seconds: from the candles in the window to the table. */
-  readonly opening={eye:()=>this.root.localToWorld(new T.Vector3(-1.22,1.74,-.5)),aim:()=>this.root.localToWorld(new T.Vector3(-1.45,1.52,-2.35)),
-    via:()=>this.root.localToWorld(new T.Vector3(-.80,1.96,1.0)),last:()=>this.root.localToWorld(new T.Vector3(-.2,1.88,2.3)),table:()=>this.root.localToWorld(new T.Vector3(-.1,1.1,-.3))}
+  readonly opening={eye:()=>this.root.localToWorld(new T.Vector3(-1.42,1.55,-.78)),aim:()=>this.root.localToWorld(new T.Vector3(-1.45,1.52,-2.35)),
+    via:()=>this.root.localToWorld(new T.Vector3(-1.05,1.62,1.0)),last:()=>this.root.localToWorld(new T.Vector3(-.2,1.88,2.3)),table:()=>this.root.localToWorld(new T.Vector3(-.1,1.1,-.3))}
   /** Over the parcels, out through one pane, and up. */
   leave(u:number,eye:T.Vector3,aim:T.Vector3) {
     const path=this.out??=new T.CatmullRomCurve3([this.eye.clone(),new T.Vector3(-.62,2.0,.7),new T.Vector3(-1.0,1.95,-1.0),new T.Vector3(pane.x,pane.y+.06,pane.z),new T.Vector3(pane.x-.02,pane.y+.35,pane.z-1.5)],false,'centripetal')
-    const way=u*u*(1.55-.55*u), up=smooth(u,.74,1)*skyward, side=smooth(u,0,.55)
+    const way=u*u*(1.55-.55*u), up=smooth(u,.74,1)*over, side=smooth(u,0,.55)
     path.getPoint(way,eye)
     // It looks at the window first, and once it is through it, at the sky.
     v0.subVectors(this.aim,this.eye).normalize();aim.set(pane.x-eye.x,mix(pane.y-eye.y,.05,smooth(u,.5,.8)),Math.min(-.8,pane.z-1-eye.z)).normalize()
-    v0.lerp(aim,side).normalize();const flat=Math.hypot(v0.x,v0.z)||1, x=mix(v0.x/flat,0,smooth(u,.5,.85)), z=-Math.sqrt(Math.max(0,1-x*x)), pitch=mix(Math.asin(clamp(v0.y,-1,1)),skyward,up/skyward)
+    v0.lerp(aim,side).normalize();const flat=Math.hypot(v0.x,v0.z)||1, x=mix(v0.x/flat,0,smooth(u,.5,.85)), z=-Math.sqrt(Math.max(0,1-x*x)), pitch=mix(Math.asin(clamp(v0.y,-1,1)),over,up/over)
     aim.set(eye.x+x*Math.cos(pitch)*4,eye.y+Math.sin(pitch)*4,eye.z+z*Math.cos(pitch)*4)
   }
   private out?:T.CatmullRomCurve3

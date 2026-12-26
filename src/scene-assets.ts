@@ -15,7 +15,10 @@ export function assetsUnder(root:T.Object3D, materials?:Set<T.Material>, held?:R
     if (obj instanceof T.Light && obj.shadow) resources.add(obj.shadow)
     if (!(obj instanceof T.Mesh || obj instanceof T.Points || obj instanceof T.Line || obj instanceof T.Sprite)) return
     if (!(obj instanceof T.Sprite)) resources.add(obj.geometry)
-    for (const material of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+    // Three frees the depth paint of a shadow no more than any other.
+    const {customDepthMaterial,customDistanceMaterial}=obj
+    for (const material of [obj.material,customDepthMaterial,customDistanceMaterial].flat()) {
+      if(!material) continue
       if(materials) materials.add(material)
       else if(!held?.has(material)) resources.add(material)
       Object.values(material).forEach(collect)
@@ -36,5 +39,12 @@ export function dispose(root:T.Object3D, programs?:Set<T.Material>, held?:Readon
     // pixel data too, without mutating a source shared with another map.
     if(programs && resource instanceof T.Texture) resource.source = new T.Source(null)
   }
+  // Three keeps the places of a batch in pictures that hang on no material.
+  // Only their copy on the card goes: whoever owns the batch may still move it.
+  root.traverse(node => {
+    if (!(node instanceof T.BatchedMesh)) return
+    const { _matricesTexture, _indirectTexture, _colorsTexture } = node as unknown as Record<string, T.Texture | null | undefined>
+    for (const table of [_matricesTexture, _indirectTexture, _colorsTexture]) table?.dispose()
+  })
   root.removeFromParent()
 }

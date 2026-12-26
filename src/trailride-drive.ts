@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { maydayFrom } from './rescue-call'
 import { tr } from './i18n'
 import type { Car, Drive, Tune } from './types'
@@ -93,7 +94,7 @@ export const trailTitle=(kind:TrailKind)=>kind==='quad'?tr('Quad · The lost bel
 
 type Store=Pick<Storage,'getItem'|'setItem'>
 function storage() {try{return typeof window==='undefined'?undefined:window.localStorage}catch{return undefined}}
-const key=(kind:TrailKind)=>'sandur.trail.'+kind+(kind==='quad'?'.v2':'.v1')
+export const trailKey=(kind:TrailKind)=>'sandur.trail.'+kind+(kind==='quad'?'.v2':'.v1')
 // Up to release 1.6.0 the quad had nine stops, kept under .v1. For each stop
 // that was next: how many of today's bells lie on the way already ridden.
 const nine=[0,0,1,2,3,3,3,3,4]
@@ -101,7 +102,7 @@ export function readTrail(kind:TrailKind,store:Store|undefined=storage()){
   const fresh={target:0,score:0,best:0}
   try{
     const valid=(n:unknown,limit:number)=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=limit
-    const saved=store?.getItem(key(kind))
+    const saved=store?.getItem(trailKey(kind))
     if(kind==='quad'&&!saved) {
       // Only read: the new record is written when the ride goes on.
       const old=JSON.parse(store?.getItem('sandur.trail.quad.v1')||'null')
@@ -144,6 +145,8 @@ export class TrailDrive {
   time=0
   /** Seconds since any key or pedal was used on the way. */
   idle=0
+  /** Somebody has a key down in this frame: the ride that goes by itself is no hand. */
+  touched=false
   private lostTime=0
   private rest=0
   private wait=0
@@ -176,7 +179,7 @@ export class TrailDrive {
 
   private save(finish=false){
     if(finish)this.best=Math.max(this.best,this.score)
-    try{this.store?.setItem(key(this.kind),JSON.stringify({target:finish?0:this.target,score:finish?0:this.score,best:this.best}))}
+    try{if(this.store)write(this.store,trailKey(this.kind),JSON.stringify({target:finish?0:this.target,score:finish?0:this.score,best:this.best}))}
     catch{ /* Progress remains in this ride. */ }
   }
 
@@ -250,6 +253,7 @@ export class TrailDrive {
     const {run,route}=this
     if(input.reset){maydayFrom('call',run);this.idle=0;this.place();return}
     const asleep=input.throttle<=.01&&Math.abs(input.steer)<.08&&!input.brake&&!input.item&&!input.boost&&!input.handbrake
+    this.touched=!asleep
     this.idle=asleep?this.idle+dt:0
     if(this.idle>idleHelp)input={...input,throttle:.4}
     const point=this.guide()

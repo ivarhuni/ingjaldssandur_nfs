@@ -40,6 +40,8 @@ export class Worker {
   private time: number
   private readonly was = new T.Vector3()
   private readonly holder = new T.Group()
+  /** What he has laid down. It stays with him, unseen, so that the stage frees it with everything else. */
+  private readonly laid = new T.Group()
   private readonly q = new T.Quaternion()
   private readonly v = new T.Vector3()
   private readonly up = new T.Vector3(0, 1, 0)
@@ -65,7 +67,8 @@ export class Worker {
     this.size = hero.who === 'aron' ? .66 : 1
     this.root.name = hero.who === 'aron' ? 'Aron Máni at work' : 'Jói afi at work'
     this.root.rotation.order = 'YXZ'
-    this.root.add(hero.rig, this.holder)
+    this.laid.visible = false
+    this.root.add(hero.rig, this.holder, this.laid)
     hero.rig.position.set(0, 0, 0)
     hero.rig.rotation.set(0, 0, 0)
     this.holder.scale.setScalar(this.size)
@@ -78,7 +81,7 @@ export class Worker {
     if (!this.tool) this.take()
   }
   private take() {
-    if (this.tool) this.holder.remove(this.tool.root)
+    if (this.tool) this.laid.add(this.tool.root)
     this.tool = this.next
     this.next = undefined
     this.swaps = false

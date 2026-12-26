@@ -1,4 +1,5 @@
 import { tr } from './i18n'
+import { write } from './party/album'
 
 // Neonnóttin, 1990: ten signs around the valley, dark until the family pulls
 // each lever. What is lit is saved here and nowhere else. The map, the signs
@@ -61,7 +62,7 @@ export class NeonBook {
   }
 
   private save() {
-    try { this.store().setItem(neonKey,JSON.stringify({lit:this.lit,repaired:this.repaired})) }
+    try { write(this.store(),neonKey,JSON.stringify({lit:this.lit,repaired:this.repaired})) }
     catch { /* Keep this sitting's lights in memory. */ }
   }
 

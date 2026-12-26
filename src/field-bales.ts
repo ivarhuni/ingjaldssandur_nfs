@@ -83,6 +83,9 @@ export class FieldBales {
     })
   }
 
+  /** How bright their film is. */
+  shade(k: number) { this.set.shade(k) }
+
   /** Where the farmer has left them. */
   places() { return this.bales.map(b => b.home) }
 

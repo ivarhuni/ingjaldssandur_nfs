@@ -1,7 +1,9 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { Mesh, Vector3 } from 'three'
+import { Mesh, ShaderLib, Vector3, type BufferGeometry, type MeshLambertMaterial, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three'
+import { activateGraphics } from '../src/graphics'
 import { road624 } from '../src/road-624'
+import { candleOn } from '../src/sandsheidi'
 import { makeScenery } from '../src/scenery'
 import { terrainFor } from '../src/terrain-height'
 import { tracks } from '../src/tracks'
@@ -39,4 +41,22 @@ test('Guðnabúð sits on four feet left of the Sandsheiði start, facing arrivi
   assert.ok(hut.geometry.index.count/3 < 2200)
   const brekka = tracks.find(track => track.id === 'brekka')!
   assert.equal(makeScenery(brekka,'day').getObjectByName('Guðnabúð'),undefined)
+})
+
+test('after dark on Low the wall itself takes the light of the candles in its window', t => {
+  t.after(() => activateGraphics({quality:'low'}))
+  const wall = (quality: 'high' | 'medium' | 'low', light: 'aurora' | 'day') => {
+    activateGraphics({quality})
+    return makeScenery(road624,light)
+  }
+  // Medium and High have the map of all lamps for that (lamp-field.ts).
+  for (const quality of ['high','medium'] as const) assert.equal(candleOn(wall(quality,'aurora')),undefined,quality)
+  assert.equal(candleOn(wall('low','day')),undefined)
+  const scene = wall('low','aurora'), candle = candleOn(scene)
+  assert.equal(candle?.value.w,0,'no light before the candles burn')
+  const { material } = scene.getObjectByName('Guðnabúð') as Mesh<BufferGeometry,MeshLambertMaterial>
+  const shader = {uniforms:{},vertexShader:'',fragmentShader:ShaderLib.lambert.fragmentShader} as WebGLProgramParametersWithUniforms
+  material.onBeforeCompile(shader,{} as WebGLRenderer)
+  assert.equal(shader.uniforms.candle,candle)
+  assert.match(shader.fragmentShader,/totalEmissiveRadiance \+= diffuseColor\.rgb[^;]*candle\.w/)
 })

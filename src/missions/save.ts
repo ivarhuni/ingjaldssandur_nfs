@@ -1,7 +1,9 @@
-type StorageSlot=Pick<Storage,'getItem'|'setItem'>
+import { write } from '../party/album'
+
+type StorageSlot=Pick<Storage,'getItem'|'setItem'>&Partial<Pick<Storage,'removeItem'>>
 const key='sandur.missions.v1'
 type Row={best?:number, part?:number}
-/** What the family has done on the second page: the best score of a finished
+/** What the family has done in the missions: the best score of a finished
     mission, and the part an unfinished one goes on from. */
 export class MissionBook {
   private readonly rows=new Map<string,Row>()
@@ -22,7 +24,11 @@ export class MissionBook {
   }
   done(id:string) {return this.rows.get(id)?.best!==undefined}
   best(id:string) {return this.rows.get(id)?.best}
-  part(id:string) {return this.rows.get(id)?.part??0}
+  /** The part it goes on from. parts: how many the mission has. A damaged save that names one beyond them begins at the beginning. */
+  part(id:string,parts=Infinity) {
+    const part=this.rows.get(id)?.part??0
+    return part<=parts?part:0
+  }
   visit(id:string) {this.last=id;this.save()}
   /** A part was reached. The next visit goes on from there. */
   reach(id:string,part:number) {
@@ -45,7 +51,7 @@ export class MissionBook {
     return row
   }
   private save() {
-    try {this.store().setItem(key,JSON.stringify({last:this.last,rows:Object.fromEntries(this.rows)}))}
+    try {write(this.store(),key,JSON.stringify({last:this.last,rows:Object.fromEntries(this.rows)}))}
     catch { /* Keep this sitting's book in memory. */ }
   }
 }

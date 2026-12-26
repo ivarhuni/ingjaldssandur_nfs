@@ -6,7 +6,7 @@ import { activeGraphics } from './graphics'
 import { openScenery } from './open-scenery'
 import { runwayBlend } from './road-surface'
 import { saebolVergeMask } from './saebol-lanes'
-import { sedgeTexture, shadeSedge } from './verge-sedge'
+import { deadGrass, sedgeTexture, shadeSedge } from './verge-sedge'
 import type { SkyLight } from './sky'
 import { drain, type Steps } from './steps'
 import type { terrainFor } from './terrain-height'
@@ -123,7 +123,7 @@ export function* roadsideSteps(land: ReturnType<typeof terrainFor>,light: SkyLig
       attribute vec4 scatter;
       uniform float gustTime;
       uniform vec3 diffuse;
-    ` + shader.vertexShader.replace('#include <color_vertex>', /* glsl */`
+    ` + deadGrass.vertex + shader.vertexShader.replace('#include <color_vertex>', /* glsl */`
       bool plant = anchor.w > 0.;
       if (!plant) vMapUv.x = -1.;
       vStraw = straw(cameraPosition-anchor.xyz,uv.y) * scatter.z;
@@ -134,23 +134,12 @@ export function* roadsideSteps(land: ReturnType<typeof terrainFor>,light: SkyLig
         if (plant) vColor.rgb = sunlitBlade(vColor.rgb, cameraPosition-anchor.xyz, clamp(position.y,0.,1.));
       #endif
       #ifdef WINTER
-        // Wind-blown dead leaves and icy seed heads. The stones share
-        // this draw, so don't apply a seasonal tint to the whole mesh.
-        if (plant) {
-          vColor.rgb = dot(vColor.rgb,vec3(.28,.61,.11))*vec3(1.46,1.28,1.04);
-          vStraw *= .68;
-        }
+        // The stones share this draw and keep their colour.
+        if (plant) vColor.rgb = strawLight * (.82 + .36*fract(anchor.x*1.3));
       #endif
     `).replace('#include <begin_vertex>', /* glsl */`
       vec3 p = plant ? position : gravel;
       float fade = 1. - smoothstep(36.,65.,distance(cameraPosition,anchor.xyz));
-      #ifdef WINTER
-        if (plant) {
-          float lee = smoothstep(-.36,.76,sin(anchor.x*.74+anchor.z*.43));
-          fade *= .39 + .41*lee;
-          p.y = p.y*(.39+.41*lee)-.13;
-        }
-      #endif
       vec2 delta = mat2(basis.xy,vec2(-basis.y,basis.x)) * (p.xz*scatter.xy) * fade;
       float h = p.y * abs(anchor.w) * fade;
       // Unequal stalks and irregular stone chips in each patch.
@@ -160,6 +149,32 @@ export function* roadsideSteps(land: ReturnType<typeof terrainFor>,light: SkyLig
         float phase = dot(anchor.xz,vec2(.52,.22)) + gustTime*3.45;
         float gust = .17 + .12*sin(phase) + .048*sin(phase*2.34 + p.x*3.);
         transformed.xz -= vec2(.92,.39) * max(h,0.) * gust;
+        #ifdef WINTER
+          // Of the three cards two are dead grass and the first lies flat round
+          // its foot. The folded leaves are summer's: they fold away to nothing.
+          transformed = anchor.xyz;
+          if (vMapUv.x >= 0.) {
+            bool flatCard = abs(position.z) < 1e-4, second = position.x*position.z < -1e-4;
+            float side = second ? -sign(position.x) : sign(position.x), own = fract(anchor.x*.37 + anchor.z*.51);
+            float tall = ${deadGrass.stands('anchor')} * fade * clamp(anchor.w + .10,.26,.66);
+            vec3 stalk = vec3(0.);
+            if (!flatCard) {
+              float up = step(.5,uv.y);
+              if (second) tall *= .74;
+              stalk = deadStalk(side*up,up,tall,2.2*fract(anchor.x*1.7 + anchor.z*2.3) - 1.1 + (second ? .9 : 0.));
+              stalk.xz -= vec2(.92,.39) * .4 * (gust-.17) * tall * up;
+              vMapUv = vec2(.5 + .5*side*up + 2. + 2.*floor(own*61.) + (second ? 124. : 0.),up);
+            }
+            #ifdef SUNLIT_SEDGE
+              else {
+                stalk.xz = vec2(-.92,-.39) * tall * (1.1*uv.y - .3) + vec2(.39,-.92) * side * .42*tall;
+                stalk.y = .012;
+                vMapUv = vec2(1. + .5*side,uv.y);
+              }
+            #endif
+            transformed += vec3(stalk.x,stalk.y + dot(stalk.xz,basis.zw),stalk.z);
+          }
+        #endif
       }
     `)
   }

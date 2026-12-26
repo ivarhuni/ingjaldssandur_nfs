@@ -5,7 +5,7 @@ import { SubSea } from '../../sub-sea'
 import { SubDrive, SubLens, type SubWay } from '../../sub-drive'
 import type { SubBoat } from '../../sub-boat'
 import type { SubSound } from '../../sub-sound'
-import type { Hands } from '../../sub-hands'
+import { briskest, type Hands } from '../../sub-hands'
 import { School } from '../../sub-fish'
 import { rideGuide, type RideGuide } from '../../way-ride'
 import { bulb } from '../../sub-light'
@@ -13,6 +13,7 @@ import { Halos } from '../../sub-glow'
 import { clamp, Make, mix, paints, smooth, type Stuff } from '../../sub-make'
 import { afloat, holeIn, holeOut, type Shore } from './shore'
 import type { Sledge } from './sledge'
+import { parked } from './snow'
 import { toSky, type Part } from './part'
 
 // The third step. The sledge goes aboard, Rauðmaginn sinks through the hole,
@@ -42,7 +43,10 @@ export const cod={x:middle(150)+31,y:-7.6,z:150}
 
 /** Seconds of held work until the sledge stands on the stern, and until she is under. */
 const aboard=3.4, under=3.5, surfacing=2.6, cruise=6.1
-const first={eye:new T.Vector3(-6.4,2.5,-13.2),aim:new T.Vector3(1.2,1.1,-1.9),fov:46} as const
+/** Seconds between the thump of the sledge and a word, with a little to spare. */
+const apart=.55
+/** Low and near: the snowmobile with its track and the submarine fill the picture between them, and the lit house stands at its edge. */
+const first={eye:new T.Vector3(-5.4,1.7,-11.2),aim:new T.Vector3(.75,2.28,-3.0),fov:47} as const
 export const floating=-.15
 /** Where the lens comes out of the water. */
 const over={eye:new T.Vector3(-2.1,.45,holeOut.z-2.95),aim:new T.Vector3(-1.6,.75,holeOut.z+3)} as const
@@ -71,7 +75,7 @@ export class Fjord implements Part {
     /** The line of the water runs over the lens: down 1, up -1. Called while the old place still stands. */
     private readonly surface:(way:1|-1)=>void) {
     this.drive=new SubDrive(boat,way);this.dial=rideGuide(ctx,'sub',false);this.dial.show(false)
-    this.sea=new SubSea({area:[-58,58,-46,320],cell:1.7,bed,ice,roof:'ice',holes:[holeIn,holeOut],seed:5,
+    this.sea=SubSea.now({area:[-58,58,-46,320],cell:1.7,bed,ice,roof:'ice',holes:[holeIn,holeOut],seed:5,
       soil:(x,z)=>{const n=noise(x*1.7+3,z*1.4), s=Math.abs(x-middle(z));return [smooth(n,1.3,2.3)*.9*smooth(s,5,12),smooth(n,-1.0,-1.9)*.45*smooth(s,6,14),.25*smooth(z,84,182)]},
       kelp:(x,z)=>{const s=Math.abs(x-middle(z));return smooth(s,13,20)*(1-smooth(s,30,46))*(.35+.35*Math.sin(x*.21+z*.17))},
       stones:(x,z)=>{const s=Math.abs(x-middle(z));return smooth(s,3.5,9)*(.07+.4*smooth(noise(x*1.7+3,z*1.4),.9,2)+.25*smooth(s,16,30))}})
@@ -115,15 +119,20 @@ export class Fjord implements Part {
     return mesh
   }
   get place() {return this.wet?'under':'shore'}
+  /** Seconds of play since the sledge came down on the stern. */
+  private landed=Infinity
+  /** Half a second or more from that moment, before it and after: somebody may speak. The way there is counted in work, and
+      two who help each other are the quickest. */
+  get calm() {return this.landed>=apart&&(this.stage!=='board'||this.t>=aboard||(aboard-this.t)/briskest>=apart)}
   enter() {
     const {drive,boat,sledge}=this
-    this.done=false;this.stage='board';this.t=0;this.dive(false);this.dial.show(false)
+    this.done=false;this.stage='board';this.t=0;this.landed=Infinity;this.dive(false);this.dial.show(false)
     boat.manned=true;boat.seatAron.add(boat.pair.aron.rig);boat.seatAfi.add(boat.pair.joi.rig)
     for(const h of [boat.pair.aron,boat.pair.joi]) {h.rig.visible=true;h.rig.position.set(0,0,0);h.rig.rotation.set(0,Math.PI,0)}
     boat.lamps=0;boat.lampTurn.set(0,0);drive.put(0,floating,0)
     sledge.load();sledge.hitched(false);this.shore.root.add(sledge.root);this.aboard(0)
     // What brought them here stays on the ice. Nobody sits on it now.
-    this.machine.park(this.shore.root,3.7,.125,-6.6,Math.PI+.35)
+    this.machine.park(this.shore.root,parked.x,.095,parked.z,parked.yaw)
     this.eye.copy(first.eye);this.aim.copy(first.aim);this.fov=first.fov
   }
   /** Under water, or on the ice. */
@@ -140,20 +149,20 @@ export class Fjord implements Part {
   }
   update(dt:number,hands:Hands) {
     const {drive,lens,sound}=this
-    this.sea.update(dt);this.school.update(dt)
+    this.sea.update(dt);this.school.update(dt);this.landed+=dt
     if(this.stage==='board') {
       const u0=this.t/aboard;this.t+=dt*hands.pace;const u=this.t/aboard
       this.aboard(clamp(u))
-      if(u0<1&&u>=1)sound.cue('thump',.42,{pitch:.8})
+      if(u0<1&&u>=1) {sound.cue('thump',.42,{pitch:.8});this.landed=0}
       drive.sink(dt,0,0,0);drive.show(dt)
       if(this.t>aboard+.5) {this.stage='sink';this.t=0;this.boat.lamps=1}
     } else if(this.stage==='sink') {
       const t=this.t+=dt*(hands.pace?Math.max(.7,hands.pace):.35)
-      const y=floating-4.9*smooth(t,0,under+1.1), rate=dt?(y-drive.y)/dt:0
+      const y=floating-4.9*smooth(t,0,under+.6), rate=dt?(y-drive.y)/dt:0
       drive.sink(dt,clamp(rate,-3,0),0,1.2*smooth(t,1,under));drive.show(dt,1-.6*smooth(t,.4,2))
-      // The lens comes along to the hole and goes down after her.
-      const k=smooth(t,.35,under-.35), fall=smooth(t,under-.75,under+.25)
-      this.eye.lerpVectors(first.eye,v0.set(-1.15,.62,-2.75),k);this.eye.y+=1.1*Math.sin(Math.PI*k)*.5-1.0*fall
+      // The lens comes along to the hole and goes down after her, beside the planks and well away from them.
+      const k=smooth(t,.15,2.3), fall=smooth(t,1.75,2.75)
+      this.eye.lerpVectors(first.eye,v0.set(-2.15,.62,-2.0),k);this.eye.y+=1.1*Math.sin(Math.PI*k)*.5-1.0*fall
       this.aim.lerpVectors(first.aim,v0.set(0,-1.9,1.6),k);this.fov=mix(first.fov,54,k)
       // A hand's breadth over the water the line runs up the glass, and under it lies the sea already.
       if(this.eye.y<.03) {
@@ -205,8 +214,8 @@ export class Fjord implements Part {
   }
   light() {
     const {drive,boat}=this
-    // The light that goes with her goes under with her: the snow round the hole does not turn white.
-    boat.light(this.wet?1:.55,this.wet?1:this.stage==='sink'?1-.85*smooth(this.t,.2,2.6):1)
+    // The light that goes with her belongs to the water. Above it there is a breath of it on her yellow, and no round pool on the snow.
+    boat.light(this.wet?1:.55,this.wet?1:this.stage==='sink'?.2-.05*smooth(this.t,.2,2.6):.2)
     if(!this.wet) {this.shore.light();if(drive.z<100)this.shore.far(1);return}
     // The two lamps that are nearest, and the light that comes down through the hole.
     const near=lamps.map((l,i)=>({i,d:Math.abs(l.z-drive.z-5)})).sort((a,b)=>a.d-b.d)
@@ -215,7 +224,7 @@ export class Fjord implements Part {
     const under=smooth(drive.z,holeOut.z-34,holeOut.z-6), up=smooth(drive.y,-6.4,-3.6)*under, soft=(1-.45*under)*(1-.85*up);this.sea.rays.w=.38*soft;this.shine.value=(1-.5*under)*(1-.9*up)
     if(drive.z>holeOut.z-60)bulb(home.x+holeOut.x,home.y-2.2,home.z+holeOut.z,17,0xffd08a,20*smooth(drive.z,holeOut.z-60,holeOut.z-20)*soft)
   }
-  arrive(u:number,eye:T.Vector3,aim:T.Vector3) {toSky(1-u,Math.PI,9,eye,aim)}
+  arrive(u:number,eye:T.Vector3,aim:T.Vector3) {toSky(1-u,Math.PI,.41,9,eye,aim)}
   /** Another step begins. */
   rest() {this.dial.show(false)}
   dispose() {this.ctx.submerge?.(false);this.dial.dispose()}

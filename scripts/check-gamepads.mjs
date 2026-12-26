@@ -3,6 +3,7 @@
 // practice cues and race HUD without a keyboard, pointer or game-state hooks.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { homeShown } from './home-first.mjs'
 
 const dualsense = { down:13, confirm:0, back:1, throttle:7, brake:6, boost:0, handbrake:5, item:4, camera:8, pause:9 }
 const dualshock = { down:13, confirm:1, back:0, throttle:1, brake:0, boost:3, handbrake:5, item:4,
@@ -86,7 +87,7 @@ await checkRenderer('aurora/paddrive',async({page,screen,profile})=>{
     await screen('home')
     assert.equal(await page.locator('html').getAttribute('lang'),language)
     await page.evaluate(connect,{name,ids,buttons})
-    assert.equal(await focus(),'cup')
+    assert.equal(await focus(),(await homeShown(page)).firstCard)
     await choose('events')
     await screen('events')
     await choose('training')

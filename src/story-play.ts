@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { maydayFrom } from './rescue-call'
 import { road624 } from './road-624'
 import { roamStart } from './roam-drive'
@@ -132,7 +133,7 @@ function isId(value:unknown):value is StoryId {
 }
 // A page opens between jobs at the start of an existing drive step. Aron
 // starts the rally himself before the bridge, and songs follow delivery.
-function pageStep(id:StoryId) {
+export function pageStep(id:StoryId) {
   return id==='rally'?0:id==='bonfire'||id==='feed'?2:1
 }
 function checkpoint(value:unknown):Checkpoint|null {
@@ -164,7 +165,7 @@ function keep(data:Journal,store:Store|undefined) {
   if(!store)return
   const text=JSON.stringify(data)
   try {
-    store.setItem(storyKey,text)
+    write(store,storyKey,text)
     pending.delete(store)
   } catch {pending.set(store,text)}
 }

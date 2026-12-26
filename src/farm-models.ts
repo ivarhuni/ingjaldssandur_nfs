@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { farmSheets } from './farm-sheets'
+import { readPlots } from './farm-footing'
 
 // The buildings, tools and fences drawn in art/blender/farms and written to
 // public/farms: three copies of each with the light of the sky and of its
@@ -107,6 +108,8 @@ async function fetched(from: string, name: string): Promise<ArrayBuffer> {
 /** Reads every file. Never throws: a farm whose file cannot be had is built the old way. */
 export async function loadFarms(from = (import.meta.env?.BASE_URL ?? './') + 'farms/') {
   if (shelf.size) return
+  // The ground round four of them. A farm without it keeps its painted shade.
+  const plots = fetched(from, 'footings.webp').then(readPlots).catch(reason => { console.warn('No footings', reason) })
   try {
     const all = farmFiles.map(name => fetched(from, name))
     // The materials are for all of them. A file of buildings is missed alone.
@@ -117,4 +120,5 @@ export async function loadFarms(from = (import.meta.env?.BASE_URL ?? './') + 'fa
     }))
     await farmSheets.read(await all[farmFiles.indexOf('sheets.webp')])
   } catch (reason) { clearFarms(); console.warn('No farm models', reason) }
+  await plots
 }

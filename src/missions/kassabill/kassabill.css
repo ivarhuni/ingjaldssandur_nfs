@@ -1,15 +1,5 @@
 .kassabill{position:absolute;inset:0;pointer-events:none;font-family:var(--display,'Barlow Condensed'),sans-serif;color:#fff;z-index:2}
-.kassabill [hidden]{display:none!important}
-.kb-map{position:absolute;left:3vw;top:4.6vh;width:29.6vh;aspect-ratio:300/50}
-.kb-map>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 6px #0007)}
-.kb-hill{fill:#12222fa8}.kb-way{fill:none;stroke:#fff3d9;stroke-width:3;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.kb-dot{position:absolute;width:3.7vh;aspect-ratio:1;transform:translate(-50%,-86%);z-index:2}
-.kb-dot svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 3px #000a)}
-.kb-stack{position:absolute;right:-1.4%;bottom:0;width:4.4%;aspect-ratio:1.2;border-radius:50% 50% 12% 12%;background:linear-gradient(#ffe08a,#c98f34);box-shadow:0 2px 6px #0007}
-.kb-tag{position:absolute;left:50%;top:5vh;transform:translateX(-50%);padding:.16em .7em;border-radius:3em;background:#fff6df;color:#2a1c12;font:800 clamp(24px,3.2vw,62px)/1.1 var(--display,'Barlow Condensed');box-shadow:0 6px 22px #0006}
-.kb-hint{position:absolute;left:50%;bottom:12vh;translate:-50% 0;min-width:6.7vh;height:6.7vh;padding:0 .4em;display:grid;place-items:center;border-radius:1.2vh;background:linear-gradient(#fff,#dfe9f2);color:#0a1a2c;font:800 3.6vh/1 var(--body);box-shadow:0 .8vh 0 #8fa5b8,0 1.3vh 2vh #0008;animation:kb-wobble 6s infinite}
+.kb-count[hidden]{display:none}
 .kb-count{position:absolute;left:50%;top:3vh;transform:translateX(-50%);font:italic 800 20vh/1 var(--display,'Barlow Condensed');text-shadow:0 .03em 0 #d51c29,0 10px 40px #0009}
 .kb-in{animation:kb-in .34s cubic-bezier(.2,1.7,.5,1)}
-/* Once as it comes, .4 s, and once more after every six seconds of waiting. */
-@keyframes kb-wobble{0%,6.7%,100%{rotate:0deg}1.7%{rotate:-9deg}3.4%{rotate:7deg}5%{rotate:-4deg}}
 @keyframes kb-in{from{scale:.4;opacity:0}}

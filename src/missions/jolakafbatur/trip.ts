@@ -1,6 +1,8 @@
 // Where on the way they are, on this machine: the step they come back to, and
 // whether the presents have ever been given.
 
+import { write } from '../../party/album'
+
 export interface Trip {/** 1 to 4. */part:number,given:boolean}
 const key='sandur.jolakafbatur.v1'
 export function readTrip():Trip {
@@ -10,5 +12,5 @@ export function readTrip():Trip {
   } catch {return {part:1,given:false}}
 }
 export function keepTrip(more:Partial<Trip>) {
-  try {globalThis.localStorage?.setItem(key,JSON.stringify({...readTrip(),...more}))} catch {/* A full or forbidden store: the trip begins at home next time. */}
+  try {if(globalThis.localStorage)write(globalThis.localStorage,key,JSON.stringify({...readTrip(),...more}))} catch {/* A full or forbidden store: the trip begins at home next time. */}
 }

@@ -49,9 +49,9 @@ const button=(sign:string,key:string,hot=1)=>`<span style="position:relative;wid
 
 // Capitals in as few strokes as a hurry allows.
 const letters={
-  D:'M0 184V150h5c22 0 22 34 0 34H0',R:'M0 184V150h9c15 0 15 18 0 18H0M9 168l13 16',A:'M-2 184l13-34 13 34M3 172h16',U:'M0 150v20c0 18 22 18 22 0V150',
-  G:'M21 156c-8-11-22-6-22 11s15 21 22 12v-10H11',H:'M0 150v34M22 150v34M0 167h22',O:'M11 150c-16 0-16 34 0 34s16-34 0-34',S:'M20 155c-6-8-20-6-18 4 2 8 18 6 18 16 0 12-16 11-20 4',
-  T:'M-1 150h24M11 150v34','!':'M11 147v23M11 182v2',
+  B:'M0 184V150h8c14 0 14 16 0 16H0M8 166c17 0 17 18 0 18H0',R:'M0 184V150h9c15 0 15 18 0 18H0M9 168l13 16',E:'M20 150H0v34h20M0 167h16',K:'M0 150v34M20 150L0 168M6 163l15 21',A:'M-2 184l13-34 13 34M3 172h16',U:'M0 150v20c0 18 22 18 22 0V150',
+  O:'M11 150c-16 0-16 34 0 34s16-34 0-34',S:'M20 155c-6-8-20-6-18 4 2 8 18 6 18 16 0 12-16 11-20 4',
+  T:'M-1 150h24M11 150v34',
 } as const
 /** Gauja's plan on the hall's own blackboard: it draws itself while she explains it. */
 class PlanCard {
@@ -62,11 +62,11 @@ class PlanCard {
     if(!page)return
     const board=this.board=page.createElement('div')
     board.setAttribute('role','img')
-    board.setAttribute('aria-label',tr('A chalk drawing: a banner, two tractors, a king and a ghost','Krítarteikning: borði, tvær dráttarvélar, kóngur og draugur'))
+    board.setAttribute('aria-label',tr('A chalk drawing: a banner, two tractors, a king and Brekkuskotta','Krítarteikning: borði, tvær dráttarvélar, kóngur og Brekkuskotta'))
     board.style.cssText='position:absolute;inset:0;display:grid;place-items:start center;padding-top:3vh;box-sizing:border-box;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,#24413a 0,#16302b 62%,#0b1a18 100%)'
     // One stroke is one path; everything is drawn with a piece of chalk that is a little too thick.
     const chalk='#eef3ea', y='#ffd76a', r='#ff8a7a', b='#8fd0ff', w='#ffffff'
-    const word=[...tr('GHOST!','DRAUGUR!')].map(l=>letters[l as keyof typeof letters]), pitch=word.length>6?47:55
+    const word=[...'BREKKUSKOTTA'].map(l=>letters[l as keyof typeof letters]), pitch=35
     const drawn:[d:string,colour:string,from:number,to:number,width?:number,right?:number][]=[
       ['M255 128C400 112 560 112 705 128L702 214C560 199 402 199 258 214Z',chalk,.3,1.3,8],
       ...word.map((d,i):[string,string,number,number,number,number]=>[d,r,.7+i*.8/word.length,.7+(i+1.3)*.8/word.length,7,480-word.length*pitch/2+i*pitch+pitch/2-11]),
@@ -439,6 +439,6 @@ export class FollowField extends TrapField {
   dispose() {super.dispose();this.clear()}
 }
 
-export const trapA:SagaDrive={title:()=>tr('The trap','Gildran'),car:'cx30',light:'aurora',build:ctx=>new FunnelField(ctx)}
-export const trapB:SagaDrive={title:()=>tr('Turnips up the ramp','Rófur upp rampinn'),car:'cx30',light:'nightFog',build:ctx=>new OrchardField(ctx)}
-export const behindTheQuad:SagaDrive={title:()=>tr('After the quad','Á eftir fjórhjólinu'),car:'cx30',light:'nightFog',build:ctx=>new FollowField(ctx)}
+export const trapA:SagaDrive={title:()=>tr('The trap','Gildran'),errand:()=>tr('Push the bales, honk, and then the king','Ýtið rúllunum, flautið og svo kóngurinn'),car:'cx30',light:'aurora',build:ctx=>new FunnelField(ctx)}
+export const trapB:SagaDrive={title:()=>tr('Turnips up the ramp','Rófur upp rampinn'),errand:()=>tr('Lay the turnips up the ramp','Leggið rófurnar upp rampinn'),car:'cx30',light:'nightFog',build:ctx=>new OrchardField(ctx)}
+export const behindTheQuad:SagaDrive={title:()=>tr('After the quad','Á eftir fjórhjólinu'),errand:()=>tr('Follow the quad','Keyrið á eftir fjórhjólinu'),car:'cx30',light:'nightFog',build:ctx=>new FollowField(ctx)}

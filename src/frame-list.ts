@@ -348,14 +348,16 @@ export function shareFrameLists(renderer: T.WebGLRenderer, prepareSun?: (r: T.We
     // Mirrors and paint reuse the last map. Match Three's early return before
     // gathering the sun's cells or rewriting every car's batch matrices.
     const list = lists.get(scene)
+    // The first probe can precede the first sun draw. Three's fallback
+    // for a sampler array is a colour texture, illegal for sampler2DShadow.
+    // Supply the depth attachment even when this view skips the casters.
+    if (map.enabled && prepareSun) for (const light of lights) {
+      if (light instanceof T.DirectionalLight && !light.shadow.map)
+        prepareSun(renderer, light)
+    }
     if (map.enabled === false || (map.autoUpdate === false && map.needsUpdate === false)) {
       list?.release()
       return render.call(map, lights, scene, camera)
-    }
-    // Allocate lazily on the first real draw, including after valley.leave().
-    if (prepareSun) for (const light of lights) {
-      if (light instanceof T.DirectionalLight && !light.shadow.map)
-        prepareSun(renderer, light)
     }
     const draw = () => render.call(map, lights, scene, camera)
     if (list) list.shadows(lights, draw)

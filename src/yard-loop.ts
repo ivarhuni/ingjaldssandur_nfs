@@ -393,7 +393,13 @@ export const loopPaint = /* glsl */`
     base.rgb *= 1. - .55 * rubber;
     paint = mix(paint,vec3(.017,.016,.015),.72 * rubber);
     float ends = min(along,loopLong - along);
-    dirt = max((1. - smoothstep(4.,46.,ends + 16. * (grit - .5))) * smoothstep(.25,.8,patchy + .3 * clamp(wheels,0.,1.)) * .7,
+    // Tyres carry the road in: a thin even film, drawn out the way they roll, that wears off up the steel.
+    // Never in patches: pale dust in clouds on dark paint looks like holes in the deck.
+    #if !defined(YARD_RAIN) && !defined(YARD_WINTER)
+      patchy = 0.;
+    #endif
+    float drawn = yardNoise(vec2(deckUV.x * 6.3 + 9.,along * .45)), grains = yardNoise(yardPlace.xz * 21.);
+    dirt = max((1. - smoothstep(4.,46.,ends + 16. * (grit - .5))) * (.38 + .16 * (drawn - .5) + .10 * (grains - .5) * fine),
       .20 * clamp(wheels,0.,1.) * smoothstep(.45,.8,smear) * smoothstep(-.1,.5,up));
     snowOnDeck = clamp(.62 - 1.6 * wheels - .35 * smear - .6 * max(arrow,line),0.,1.);
     // Bulbs along the rim light what is next to them.

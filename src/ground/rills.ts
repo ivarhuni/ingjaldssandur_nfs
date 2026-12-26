@@ -27,11 +27,13 @@ export function* rillSteps(land: ReturnType<typeof terrainFor>, light: SkyLight,
       // Roads, mown ground and the river carry on without it.
       if (Math.abs(x) > 3400 || Math.abs(z) > 3400 || land.nearbyRiver(x, z) < 5 || hayAt(x - east, z - south) > -4) { last = -1; continue }
       const dx = b.x - a.x, dz = b.y - a.y, l = Math.hypot(dx, dz) || 1
-      const steep = Math.max(0, high[Math.max(0, i - 1)] - high[Math.min(n, i + 1)]) / l
+      const steep = Math.max(0, high[Math.max(0, i - 1)] - high[Math.min(n, i + 1)]) / l, from = Math.max(0, i - 4), to = Math.min(n, i + 4)
+      // On the gentle foot of the hill the water goes under the moss. A line drawn on there is a scratch across a meadow.
+      const grade = (high[from] - high[to]) / Math.max(stride, (to - from) * stride), falls = Math.max(0, Math.min(1, (grade - .30) / .22))
       const half = wide * (.42 + .58 * Math.min(1, i / n * 1.6)) * (1 + .22 * Math.sin(i * 1.7 + line[0])) * 1.15
       // It comes out of the scree at the head and is lost in the bog at the foot.
       // Close by, it would want a bed of its own, and nobody has dug one.
-      const there = Math.max(0, Math.min(1, i / 5, (n - i) / 9, (land.distance(x, z) - 48) / 45)), first = position.length / 3
+      const there = Math.max(0, Math.min(1, i / 5, (n - i) / 9, (land.distance(x, z) - 48) / 45)) * falls * falls * (3 - 2 * falls), first = position.length / 3
       for (const side of [-1, 1]) {
         const ox = -dz / l * side, oz = dx / l * side
         position.push(x + ox * half, Math.max(land.height(x + ox * half, z + oz * half), high[i] - .3) + .10 + .12 * Math.min(2, steep), z + oz * half)
@@ -51,7 +53,7 @@ export function* rillSteps(land: ReturnType<typeof terrainFor>, light: SkyLight,
   geometry.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3))
   geometry.setIndex(index)
   const material = new THREE.MeshStandardMaterial({ name: 'Hill streams', transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })
-  material.customProgramCacheKey = () => 'hill-streams-3' + light + (winter ? '-ice' : '')
+  material.customProgramCacheKey = () => 'hill-streams-4' + light + (winter ? '-ice' : '')
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { slowNoise: { value: slowNoise() }, time: land.time })
     shader.vertexShader = shader.vertexShader
@@ -93,6 +95,8 @@ export function* rillSteps(land: ReturnType<typeof terrainFor>, light: SkyLight,
           froth = min(1., froth * 1.35 + .1);
         #endif
         float near = smoothstep(.35,.95,thin);
+        // Seen across the valley single leaps are dots in a row: there the whole fall is one soft thread.
+        froth = mix(.62 * smoothstep(.35,.95,steep), froth, near);
         float water = mix(.42, 1. - smoothstep(.30,.46,side + .16 * (strand.g - .5)), near);
         #ifdef ICE
           diffuseColor.rgb = mix(vec3(.42,.56,.62), vec3(.74,.81,.86), .3 + .7 * strand.r);
@@ -104,7 +108,7 @@ export function* rillSteps(land: ReturnType<typeof terrainFor>, light: SkyLight,
         #endif
         diffuseColor.a = mix(edge, mix(.80,.97,froth), water) * clamp(vFlow.z,0.,1.) * sqrt(thin);
       `)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.9, mix(.14, .85, froth), water);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.9, mix(.14, .85, froth), water * smoothstep(.35,.95,clamp(vThin,0.,1.)));')
   }
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = 'Hill streams'

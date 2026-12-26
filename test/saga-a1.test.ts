@@ -15,8 +15,13 @@ import { neon,neonPlaces } from '../src/neon-save'
 import { Inputs } from '../src/input'
 import { StoryControls } from '../src/story-controls'
 import { openingDrive, OpeningLap, prologue } from '../src/prologue'
+import { keptNow } from './kept-now'
+import { lampsNow } from './lamps-now'
+import { lampNumber } from '../src/lamp-light'
+import { coneStrength, headlightsOff, lampsOver, lampStop } from '../src/vehicle-light'
 import { road624 } from '../src/road-624'
 import type { FamilyField } from '../src/saga'
+import { plateWords } from '../src/saga-plate'
 import { SagaBeats } from '../src/saga-beats'
 import { beatsA1 } from '../src/saga-beats-a1'
 import { gradeUniforms } from '../src/grade'
@@ -43,7 +48,11 @@ test('the three opening films have contiguous shots, ten timed recordings and tw
     assert.deepEqual(sceneFaults(scene,{opening:id!=='s01-end',clip:k=>storyVoiceClips[k]?.duration}),[])
     return sceneLines(scene)
   })
-  assert.deepEqual(lines.map(l=>l.cue).sort(),Object.keys(part).sort())
+  // The first word about the light is said over the lever, before the last film begins.
+  const lever='s01-end-1'
+  assert.equal(part[lever].speaker,'arelia')
+  assert.ok(plateWords[lever],'whoever cannot hear it reads it')
+  assert.deepEqual([...lines.map(l=>l.cue),lever].sort(),Object.keys(part).sort())
   for(const line of lines){
     const clip=part[line.cue]
     assert.equal(clip.speaker,line.who)
@@ -196,6 +205,46 @@ test('the spring dissolve replaces the real night sky through the chase, even af
   assert.equal(neon.showing,false)
 })
 
+test('the lamps are as bright as the ground of the flashback asks, and as the spring asks again after it, a seek or a skip',()=>{
+  const {scene,set}=films['s01-myrkrid'],ctx={...context(),...worldLight(scene.world!)}
+  const world=new Scene(),night=makeSky(ctx.track,'aurora')
+  world.fog=new FogExp2(night.fog,night.density)
+  world.add(ctx.root,night.root)
+  const play=()=>new CutscenePlayer(ctx,scene,set,{framing:framing('sheep'),seen:false})
+  // As stage.ts opens the green valley of this film.
+  lampsOver(false)
+  let player=play()
+  for(const [t,strong] of [[7.32,coneStrength.snow],[21.75,coneStrength.ground],[11,coneStrength.snow],[25,coneStrength.ground],[8.22,coneStrength.snow]] as const) {
+    player.frame(t)
+    assert.equal(lampStop(),strong,'at '+t)
+    if(strong===coneStrength.snow)assert.ok(Math.abs(lampNumber(6,3)-strong)<1e-6,'the cone of this very frame at '+t+': '+lampNumber(6,3))
+  }
+  player.dispose()
+  assert.equal(lampStop(),coneStrength.ground,'a skip in the middle of the snow')
+  // A valley that opens before the film has gone keeps its own.
+  player=play()
+  player.frame(7.32)
+  lampsOver(true)
+  player.dispose()
+  assert.equal(lampStop(),coneStrength.snow)
+  lampsOver(false)
+  headlightsOff()
+})
+
+test('on the neon grid the lead car lights the road when its engine catches, not before, from outside and inside',()=>{
+  const {scene,set}=films['i-fyrra'],ctx={...context(),...worldLight(scene.world!)}
+  headlightsOff()
+  const player=new CutscenePlayer(ctx,scene,set,{framing:framing('sheep'),seen:false})
+  const wakes=sceneActs(scene).find(a=>a.who==='car'&&a.do==='ignite')!.t
+  const lit=(t:number)=>{player.frame(t);return [lampNumber(2,3),lampNumber(7,3)]}
+  for(const t of [wakes+2,wakes-.05,.1,wakes-1])assert.deepEqual(lit(t).map(n=>n>0),t<wakes?[false,false]:[true,true],'at '+t)
+  const cone=(t:number)=>{player.frame(t);return lampNumber(6,3)}
+  const full=cone(wakes+.08),dip=cone(wakes+.22),steady=cone(wakes+1)
+  assert.ok(dip<.5*full&&steady>.99*full,'it dips with the starter: '+[full,dip,steady])
+  player.dispose()
+  headlightsOff()
+})
+
 test('the rolling grid starts fully stocked and the one-pedal driver leads until the last gate',()=>{
   const lap=new OpeningLap({car,tune:makeTune,driverHero:()=> 'aron'})
   assert.equal(lap.race.racers.length,12)
@@ -225,7 +274,7 @@ test('an aimed shot and a pocket switch each reach a single physics tick',()=>{
 test('the whole field draws, accepts a helper prize and can skip exactly once',()=>{
   const ctx=context(),track=prologue.track!
   let draws=0,ends=0
-  const saved=neon.lit
+  const saved=neon.lit,reds=new Set<number>()
   const field=openingDrive({...ctx,track,ground:drivingSurface(track),winter:true,light:'aurora',
     draw:(eye,aim,_fov,_dt,model,speed)=>{
       assert.ok(eye.distanceTo(aim)>8&&model&&Number.isFinite(speed))
@@ -235,6 +284,7 @@ test('the whole field draws, accepts a helper prize and can skip exactly once',(
         assert.ok(axis.position.distanceTo(model.root.position)<.15)
       }
       if(draws<20)assert.ok((speed??0)>0)
+      if(draws)reds.add(lampsNow(model,'aurora'))
       draws++
     },end:()=>{ends++}})
   assert.ok(neonPlaces.every(place=>neon.state(place)==='on'))
@@ -246,12 +296,15 @@ test('the whole field draws, accepts a helper prize and can skip exactly once',(
   assert.notEqual(field.lap.pockets.read()[0],'turbo')
   for(let i=0;i<105;i++)field.update(.05,{...pedal,throttle:0,brake:1})
   assert.equal(ends,1,'the driver can skip with a sustained brake')
+  assert.ok(reds.size>1,'the brake reached the ground')
   assert.equal(neon.showing,false)
   assert.deepEqual(neon.lit,saved)
   field.advance();field.advance()
   field.update(.05,pedal)
   assert.equal(ends,1)
+  assert.ok(keptNow(ctx.root)>50)
   field.dispose()
+  assert.equal(keptNow(ctx.root),0,'the rivals go with their scene')
 })
 
 // The story HUD uses the same DOM-free shell as the chapter's camera tests.
@@ -261,8 +314,10 @@ class Panel extends EventTarget {
   dataset:Record<string,string>={}
   style={setProperty(){}}
   hidden=false
-  firstChild={textContent:''}
-  firstElementChild=this.firstChild
+  private first?:Panel
+  readonly children:Panel[]=[]
+  get firstChild():Panel {return this.first??=new Panel()}
+  get firstElementChild():Panel {return this.firstChild}
   nodes=new Map<string,Panel>()
   querySelector(selector:string){
     if(!this.nodes.has(selector))this.nodes.set(selector,new Panel())

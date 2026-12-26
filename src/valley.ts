@@ -7,6 +7,7 @@ import { activateGraphics, graphics, holdGraphics } from './graphics'
 import { isIcelandic } from './i18n'
 import { lampField } from './lamp-field'
 import { lampsIn } from './lamp-places'
+import { laidOver, linkLate, withTheWorld } from './late-light'
 import { dressForLamps } from './night-surfaces'
 import type { Profile } from './profile'
 import { resetRoad, roadSteps } from './road'
@@ -218,6 +219,7 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
       /** Programs, when given, collect the materials. The driver still polls them. */
       dispose(programs?:Set<T.Material>) {
         reflections.dispose()
+        shadows.dispose()
         dispose(scene,programs)
       },
     }
@@ -232,7 +234,9 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
 function* linkSteps(canvas:T.WebGLRenderer, view:T.Camera, scene:T.Scene, parts:readonly T.Object3D[]):Steps<void> {
   const seen = new Set<T.Material>(), batch = new T.Group()
   const link = () => {
-    canvas.compile(batch,view,scene)
+    const late = laidOver()
+    canvas.compile(withTheWorld(batch,late),view,scene)
+    linkLate(canvas,view,batch,late)
     canvas.getContext().flush()
     batch.children.length = 0
   }

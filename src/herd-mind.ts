@@ -25,6 +25,8 @@ export interface Ford {
   ax: number; az: number; bx: number; bz: number
   /** Half the breadth of the lane they swim in. */
   half: number
+  /** How far the stream carries them on the way, metres to the right as they swim. */
+  drift?: number
   /** Seconds between one and the next. */
   every: number
   open: boolean
@@ -393,7 +395,7 @@ export class Flock {
     s.shake = Math.max(0, s.shake - dt)
     s.dry = Math.max(0, s.dry - dt)
     if (s.wet > 0 && s.act !== 'wade') {
-      s.wet = Math.max(0, s.wet - dt / 95)
+      s.wet = Math.max(0, s.wet - dt / 60)
       if (s.pace > .5) s.mud = Math.min(.46, s.mud + dt * .10 * s.wet)
       if (s.wet > .55 && s.dry <= 0 && s.air === 0) { s.shake = 1.1; s.dry = 6 + 5 * s.seed; s.wet -= .16 }
     }
@@ -432,9 +434,11 @@ export class Flock {
       }
       const dx = ex - s.x, dz = ez - s.z, d = Math.hypot(dx, dz) + 1e-6
       s.act = 'go'
-      most = errand.pace * (.86 + .3 * s.seed) * (s.kind === 'leader' ? 1.12 : 1)
-      wantX += dx / d * errand.pace * 1.3
-      wantZ += dz / d * errand.pace * 1.3
+      // Whoever has farther to a narrow place than the others comes running, so that nobody waits there for the last three.
+      const pace = errand.pace * (g && to < 1.5 ? 1 + .55 * clamp((d - Math.hypot(ex - middle.x, ez - middle.z) - 2) / 8) : 1)
+      most = pace * (.86 + .3 * s.seed) * (s.kind === 'leader' ? 1.12 : 1)
+      wantX += dx / d * pace * 1.3
+      wantZ += dz / d * pace * 1.3
     } else if (run > .1 && !(errand && s.fear < .1)) {
       s.act = 'go'
       most = .7 + 6.3 * Math.min(1, run * 1.15)
@@ -469,7 +473,8 @@ export class Flock {
       if (s.astray) {
         // Out there it looks back, thinks about it, and in the end it comes by itself.
         s.alone += dt
-        if (s.alone > 9 && far > 8) { most = 3.4; wantX = (middle.x - s.x) / far * 3.4; wantZ = (middle.z - s.z) / far * 3.4; s.act = 'go' }
+        // Home on its own legs, and at a run when the dog has turned it.
+        if (s.alone > 9 && far > 8) { most = s.alone > 19 ? 5.6 : 3.4; wantX = (middle.x - s.x) / far * most; wantZ = (middle.z - s.z) / far * most; s.act = 'go' }
       }
     }
     // It is home when it is among them again, not when they happen to pass by.
@@ -631,7 +636,7 @@ export class Flock {
       // A jump, a swim with the head up, and up the other bank.
       const speed = s.air > 0 ? 3.4 : s.swim > .86 ? 2.6 : 1.9 + .3 * s.seed
       s.swim = Math.min(1, s.swim + speed * dt / l)
-      const k = s.swim, lane = s.laneX + .3 * Math.sin(k * 9 + s.seed * 6), into = clamp(k / .25)
+      const k = s.swim, lane = s.laneX + .3 * Math.sin(k * 9 + s.seed * 6) + (f.drift ?? 0) * Math.sin(Math.PI * k) ** 1.5, into = clamp(k / .25)
       const tx = f.ax + ex * k - dz * lane, tz = f.az + ez * k + dx * lane, x = s.homeX + ex * k + (tx - s.homeX - ex * k) * into, z = s.homeZ + ez * k + (tz - s.homeZ - ez * k) * into
       s.vx = (x - s.x) / dt; s.vz = (z - s.z) / dt
       s.pace = Math.hypot(s.vx, s.vz)

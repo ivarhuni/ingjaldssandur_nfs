@@ -32,4 +32,4 @@
 .action.saga-onward>svg {width:1.5em;height:1.5em;stroke-width:3;flex:none}
 .action.saga-onward>svg:last-child {margin-left:auto}
 .menu .action.saga-onward:not(:focus)::before {background:#0c2036;border:2px solid var(--sign);box-shadow:0 0 .6em var(--glow)}
-@media (max-aspect-ratio:13/9) {.sa-mast>span {display:none}}
+@media (max-aspect-ratio:17/10) {.sa-mast>span {display:none}}

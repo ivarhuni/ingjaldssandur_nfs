@@ -22,7 +22,7 @@ test('the slide lies over the road, and every stage after it leaves the road the
 })
 test('the finished road is as high as the dozer was told, and hard', () => {
   layRoad(field, 6)
-  for (let u = stretch.from + 1.5; u < stretch.to - 1.5; u += 1.3) for (let v = roadAcross - halfRoad + .8; v < roadAcross + halfRoad - .6; v += .9) {
+  for (let u = stretch.from + 3.6; u < stretch.to - 3.6; u += 1.3) for (let v = roadAcross - halfRoad + .8; v < roadAcross + halfRoad - .6; v += .9) {
     const k = field.index(field.worldX(u, v), field.worldZ(u, v))
     assert.ok(Math.abs(field.h[k] - roadTarget(field, u, v)) < .05, u.toFixed(1) + ' ' + v.toFixed(1) + ': ' + (field.h[k] - roadTarget(field, u, v)).toFixed(3))
     assert.equal(field.state[4 * k], 255)

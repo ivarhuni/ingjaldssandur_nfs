@@ -278,7 +278,9 @@ try {
     await page.setViewportSize({width:1366,height:768})
     await page.evaluate(opts=>window.createArena(opts),settings)
     await shot(id+'-grid',-2.5)
-    assert.match(await page.locator('.arena-standing').textContent(),language==='en'?/Place .*Points/:/Sæti .*Stig/)
+    // One count, the clock and the power as a picture: no words on the glass.
+    assert.match(await page.locator('.arena-tile').textContent(),/^\s*0\s*$/)
+    assert.equal(await page.locator('.arena-hud :is(.arena-standing,.arena-top,.arena-combo,.arena-tip,.arena-card)').count(),0)
     await shot(id+'-drive',1.2)
     for(const [width,height] of [[1280,800],[900,560],[720,390],[640,360],[390,844],[375,667]]) {
       await page.setViewportSize({width,height})
@@ -301,8 +303,7 @@ try {
     assert.equal(result.huds,0)
     console.log(settings,result)
   }
-  // Kassaveisla: the same HUD contract, the A7 start card and G4 goal, a
-  // full round, retry restoring the same town and every program compiled
+  // Kassaveisla: the same HUD contract, a full round, retry restoring the same town and every program compiled
   // before the first frame of driving.
   const townShot=async (name,time,[width,height])=>{
     await page.setViewportSize({width,height})
@@ -336,16 +337,12 @@ try {
     await page.evaluate(opts=>window.createArena(opts),settings)
     assert.deepEqual(await page.evaluate(()=>window.townState()),first,'retry restores the same town')
     await townShot(settings.id+'-grid',-2.5,[1366,768])
-    assert.equal(await page.locator('.arena-card').isVisible(),true)
     assert.equal(await page.locator('.arena-power').count(),0)
-    assert.equal(await page.locator('.arena-goal svg.full').count(),0)
-    assert.equal(await page.locator('.arena-goal span svg').count(),5)
-    assert.match(await page.locator('.arena-card').innerText(),language==='en'?/Breaks\s+Bounces/i:/Brotnar\s+Skoppar/i)
-    for(const size of [[640,360],[1280,800]]) await townShot(settings.id+'-card',-2.4,size)
-    // The first castle burst: comic words and pops where the crates fall.
+    assert.equal(await page.locator('.arena-hud :is(.arena-standing,.arena-top,.arena-combo,.arena-tip,.arena-card)').count(),0)
+    for(const size of [[640,360],[1280,800]]) await townShot(settings.id+'-start',-2.4,size)
+    // The first castle burst: pops where the crates fall.
     await townShot(settings.id+'-pop',1.5,[1280,800])
     await page.evaluate(()=>window.driveRendered(2.6))
-    assert.equal(await page.locator('.arena-card').isVisible(),false)
     for(const size of [[1280,800],[900,560],[720,390],[640,360],[390,844],[375,667]]) await townShot(settings.id+'-drive',2.65,size)
     // K9: the shared reel top left while the car drives on, the stamp, then
     // the prize used on the circuit Use item binding.

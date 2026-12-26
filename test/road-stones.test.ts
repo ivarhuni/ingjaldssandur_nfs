@@ -18,7 +18,8 @@ test('Loose shale has a low broken ridge, a buried foot and upward-facing facets
     const v = new Vector3().fromBufferAttribute(position, i)
     if (v.y < 0) {
       buried++
-      assert.ok(color.getY(i) < .2)
+      // In shade, but never a black hole beside the road.
+      assert.ok(color.getY(i) > .2 && color.getY(i) < .3)
     } else {
       assert.ok(v.y < .3 && color.getY(i) > .5)
       ridge.push(v)

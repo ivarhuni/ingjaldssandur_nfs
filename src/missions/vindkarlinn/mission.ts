@@ -26,15 +26,21 @@ import { Things } from './things'
 
 export function begin(ctx:FieldContext):MissionField {return new Vindkarl(ctx)}
 
+/** Seconds after a fold until the lens is behind the car again. */
+const settled=5.5
 /** Away from the car before the helicopter fetches it, metres. */
 const lost=300
 /** Where the lens stands for the last picture, the small one, the middle one and the big one from left to right behind the car, and what it looks at. */
-const still:readonly [number,number,number]=[-660,4.2,-728],gaze={x:-626,z:-753.5}
+const still:readonly [number,number,number]=[-650,2.2,-730],gaze={x:-618.3,z:-754.4}
 const plateIcon='<svg viewBox="0 0 72 72"><ellipse cx="36" cy="54" rx="27" ry="10" fill="currentColor"/><path d="M36 8v24m-11-9 11 12 11-12" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 const hallIcon='<svg viewBox="0 0 72 72"><path d="M6 36 36 12l30 24v26H42V44H30v18H6Z" fill="currentColor"/></svg>'
 
 export class Vindkarl implements MissionField {
   phase:MissionField['phase']='intro'
+  get errand() {
+    const {step}=this.play
+    return step==='plate'?tr('Drive over the red plate','Keyrið yfir rauðu plötuna'):step==='rise'||step==='fold'?tr('Drive into the wind man','Keyrið á vindkarlinn'):tr('Drive to the hall','Keyrið að Samkomuhúsinu')
+  }
   readonly parts=men.length
   readonly recovers=true
   readonly play:Play
@@ -72,10 +78,8 @@ export class Vindkarl implements MissionField {
     this.grass=clearGround({x:-588,z:-773,long:176,wide:160,left:.3,edge:5},...this.play.plates.map(p=>bare(p,3)),...men.map(m=>bare(m,2*(Math.max(.75,box.half*m.size)+box.rim))))
     ctx.stand?.(this.things.solid)
     this.lens=new Lens(this.play)
-    this.guide=rideGuide(ctx,'car',{open:true})
-    this.dress(0,none);this.show()
-    const y=ctx.ground(still[0],still[2]);this.last.eye.set(still[0],y+still[1],still[2]);this.last.aim.set(gaze.x,y+2.1,gaze.z)
-    kit.before(this.last)
+    this.guide=rideGuide(ctx,'car',{open:true});this.dress(0,none);this.show()
+    const y=ctx.ground(still[0],still[2]);this.last.eye.set(still[0],y+still[1],still[2]);this.last.aim.set(gaze.x,y+3.8,gaze.z)
   }
   /** Whoever leaves goes on with the man whose turn it was. */
   get reached() {return this.play.man?this.play.man+1:0}
@@ -104,7 +108,7 @@ export class Vindkarl implements MissionField {
   }
   private won() {
     const {kit,car}=this,at=on(stop,5)
-    kit.win({summary:tr('Three wind men are waving','Þrír vindkarlar veifa'),score:men.length,stars:3,last:false,machine:car.root,at:{x:at.x,z:at.z,yaw:stop.yaw}})
+    kit.win({summary:tr('Three wind men are waving','Þrír vindkarlar veifa'),score:men.length,machine:car.root,at:{x:at.x,z:at.z,yaw:stop.yaw}})
     this.phase='done'
   }
 
@@ -135,6 +139,7 @@ export class Vindkarl implements MissionField {
     this.help(dt,!!pair)
     lens.update(dt)
     this.dress(dt,input);this.show()
+    if(play.step!=='end')kit.steps(play.step==='home'?men.length:play.man,men.length)
     const {eye,aim,fov}=this.phase==='outro'||this.phase==='done'?this.last:lens
     ctx.draw(eye,aim,fov,dt,this.car,play.ride.speed)
   }
@@ -149,10 +154,12 @@ export class Vindkarl implements MissionField {
     const {play,kit}=this,{step,idle,man}=play,{guide}=kit,task=step+man
     if(this.task!==task){this.task=task;this.since=0}
     if(!kit.playing||step==='rise'||step==='end'){guide.clear();return}
+    // First the lens is behind the car again: under the sign lies neither the car nor cloth.
+    if(play.folded<settled&&idle<=6){guide.clear();return}
     const t=this.since;this.since+=dt
     if(idle<1)this.reminded=false
     if(idle>12&&!this.reminded&&!play.alone&&step!=='home'){this.reminded=true;kit.say(step==='plate'?'vindkarl-1':'vindkarl-2')}
-    if(idle>6&&!play.alone)guide.step('wait',{key:'throttle',press:'hold',seat:pair?'driver':undefined,after:[0,99]})
+    if(idle>6)guide.step('wait',{key:'throttle',press:'hold',seat:pair?'driver':undefined,waited:true,after:[0,99]})
     else if(t<3)guide.step(task,{key:'throttle',press:'hold',seat:pair?'driver':undefined,after:[99,99]})
     else if(pair&&t<6&&(step==='fold'||step==='plate'&&!man))guide.step('fan'+man,{key:'throttle',press:'hold',seat:'helper',after:[99,99]})
     else guide.clear()
@@ -186,7 +193,8 @@ export class Vindkarl implements MissionField {
   }
   dispose() {
     this.grass();this.guide.dispose();this.cloth.dispose();this.things.dispose()
-    for(const o of [this.car.root,this.cloth.root,this.things.root])o.removeFromParent()
+    // The car stays: the stage frees what still hangs in the scene.
+    for(const o of [this.cloth.root,this.things.root])o.removeFromParent()
   }
 }
 const none:Drive={throttle:0,brake:0,clutch:0,steer:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false}

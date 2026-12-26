@@ -202,7 +202,7 @@ export function farCoast(track:Track, light:SkyLight, tile:T.Texture, key:T.Vect
         #endif
         // The ridge is kilometres out: its haze leans toward the sun too.
         vec3 haze = aerialColour(fogColor,line * mat3(viewMatrix),1. - air);
-        gl_FragColor=vec4(mix(haze,land,air),1.);
+        gl_FragColor=vec4(showerVeil(mix(haze,land,air),line * mat3(viewMatrix)),1.);
       }
     `,
   })

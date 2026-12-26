@@ -77,7 +77,7 @@ export class LaneCar {
     ctx.root.add(this.model.root)
     this.grass=grassTracks(ctx,land)
     this.spray=fieldSpray(ctx,land)
-    this.beams=dippedBeams(ctx)
+    this.beams=dippedBeams(ctx,this.model)
     this.lamps=lampSwitch(this.model)
     if(fog) {
       this.cones=fogLamps(this.model)
@@ -143,9 +143,8 @@ export class LaneCar {
     model.update(dt,speed,run.steer,run.braking,run.boosting,motion)
     this.grass?.(dt,model,speed,false)
     this.spray?.(dt,model,speed,false)
-    const pool=ctx.root.getObjectByName('Free Roam · dipped beams')
-    if(pool)pool.visible=lit
     if(lit)this.beams(run)
+    else this.beams.off()
     if(!lit||this.dark)this.lamps(lit?1:0,lit?1:0)
     this.dark=!lit
     this.clock+=dt
@@ -316,7 +315,7 @@ export const chaseCalls={
   listen:{cue:'s07-play-1',who:'arelia',is:'Hlustið eftir bjöllunni! Snúið bílnum að hljóðinu.',en:'Listen for the bell! Turn the car toward the sound.',hold:3.7},
   horn:{cue:'s07-play-2',who:'brodir',is:'Flautaðu, Aron! Þá svarar bjallan.',en:'Sound the horn, Aron! Then the bell answers.',hold:2.5},
   wrong:{cue:'s07-play-3',who:'brodir',is:'Engin bjalla hérna megin. Snúið við!',en:'No bell on this side. Turn round!',hold:2.7},
-  gone:{cue:'s07-play-4',who:'arelia',is:'Hann hvarf við Álfadal. Nú þurfum við gildru!',en:'It vanished at Álfadalur. Now we need a trap!',hold:3.3},
+  gone:{cue:'s07-play-4',who:'arelia',is:'Hún hvarf við Álfadal. Nú þurfum við gildru!',en:'She vanished at Álfadalur. Now we need a trap!',hold:3.3},
 } as const satisfies Record<string,Call>
 
 // ------------------------------------------------------------------- the rules
@@ -521,13 +520,13 @@ function markWays(ctx:FieldContext,{lane,forks}:Chase) {
 export class Shape {
   readonly kolla=new Kolla()
   readonly cover=new DuvetCover()
-  private readonly glows=new Glows(8,'Draugurinn · ljós')
+  private readonly glows=new Glows(8,'Brekkuskotta · ljós')
   private readonly wisps
   private readonly shine
   private readonly wool
   private readonly p=new T.Vector3()
   constructor(root:T.Group,private readonly ground:Ground) {
-    this.kolla.root.name='Draugurinn'
+    this.kolla.root.name='Brekkuskotta'
     this.kolla.dress({lights:true,bells:2,glow:1})
     this.wisps=[0xffd54a,0x54e08a,0xff6a5a].map((hex,i)=>({off:[(i-1)*.45,.82+.16*(i%2)] as const,i:this.glows.add(hex,.95,.017,0,0,0,0,.6)}))
     this.shine=this.glows.add(0xe6efff,3.4,.03,0,0,0,0,0)
@@ -734,6 +733,7 @@ export class GhostChase implements FamilyField {
 
 export const chase:SagaDrive={
   title:()=>tr('The chase','Eltingaleikurinn'),
+  errand:()=>tr('Drive after Brekkuskotta','Keyrið á eftir Brekkuskottu'),
   car:'cx30',
   light:'nightFog',
   build:ctx=>new GhostChase(ctx),

@@ -33,7 +33,7 @@ const cards:Cutscene={...reel['i-fyrra'].scene,id:'cards',total:32,open:0,shots:
     {t:11.4,dur:3,who:'halli',name:'Halli í Hrauni',machine:{is:'Corolla',en:'Corolla'},half:'right'}]},
   {t0:15,dur:2,cam:still,out:'iris'},
   badges(17,[{t:0,who:'halli',tool:'rake'},{t:0,who:'gauja',tool:'bale'},{t:0,who:'mundi',tool:'wrap'},{t:0,who:'kristjan',tool:'mower'}]),
-  badges(19,[{t:0,who:'logi',tool:'car'},{t:0,who:'halla',tool:'kubb'},{t:0,who:'siggi',tool:'bun'},{t:0,who:'eyrun',tool:'cup'}]),
+  badges(19,[{t:0,who:'logi',tool:'car'},{t:0,who:'halla',tool:'kubb'},{t:0,who:'siggi',tool:'lummur'},{t:0,who:'eyrun',tool:'cup'}]),
   badges(21,[{t:0,who:'gummi',tool:'heli'},{t:0,who:'logi',tool:'torch'},{t:0,who:'sigurvins',tool:'drone'},{t:0,who:'oskar',tool:'digger'}]),
   badges(23,[{t:0,who:'kristjanG',tool:'blade'},{t:0,who:'aron',tool:'point'}]),
   // A rival without a voice: the host speaks, the card and the caption are theirs.
@@ -60,7 +60,7 @@ Object.assign(window,{
     const {scene,set}=films[id]
     stage.stop()
     const {light,winter,fog}=scene.world?worldLight(scene.world):{light:'day' as const,winter:false,fog:undefined}
-    const root=stage.field(road624,light,false,winter)
+    const root=stage.field(road624,light,false,winter,undefined)
     const car=cars.find(c=>c.id===scene.handoff.vehicle)!
     applyDriverPlate(car.id,grandpaName)
     const ctx={root,hud,track:road624,light,winter,motion:true,car,tune:()=>makeTune(car),ground,

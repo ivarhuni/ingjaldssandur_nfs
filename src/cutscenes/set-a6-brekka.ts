@@ -5,7 +5,7 @@ import { fieldRadio } from '../field-radio'
 import { Kolla, kollaAt, track } from '../kolla-ghost'
 import { allNeon, neon, neonColor, neonPlaces } from '../neon-save'
 import { threeWheels } from '../snow-tracks'
-import { answers, relayTime, spindrift, stormExposure } from '../storm-night'
+import { answers, relayTime, spindrift, stormExposure, stormFilm } from '../storm-night'
 import { makeStoryVehicle } from '../story-machinery'
 import { Parts, dark, ivory, pivot, red, steel, yellow } from '../story-machinery-parts'
 import { brekkaSet } from './brekka-set'
@@ -141,6 +141,7 @@ function attachment(parent:T.Group,blade:boolean) {
 
 export const winterBrekka:SetBuilder=(ctx,scene)=>{
   const storm=scene.id==='s09-open',root=new T.Group(),{ground}=ctx
+  if(storm)stormFilm.watched=0
   ctx.root.add(root)
   const home=brekkaSet(ctx)
   root.add(home.root)
@@ -225,6 +226,7 @@ export const winterBrekka:SetBuilder=(ctx,scene)=>{
     },
     look:cast.look,rides:id=>id==='hall.vane'||inside(id)||cast.rides(id),
     frame(t,dt,shot,taps,eye) {
+      if(storm&&dt>0)stormFilm.watched=t
       const indoor=inside(shot.cam.on)
       room.visible=indoor
       const clear=storm?smooth(t,39.5,41.96):smooth(t,4.5,5.1)

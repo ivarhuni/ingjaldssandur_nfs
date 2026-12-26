@@ -64,12 +64,12 @@ export function rockMaterial(uniforms: RockUniforms) {
       }
       float grain = clamp(earthGrey(g.colour)/.09,.4,1.8);
       // Fresh: dark grey, every grain a small mirror, and pale where the edge was crushed. Weathered: washed paler on top.
-      vec3 dark = vec3(.092,.092,.095)*(.55 + .60*grain)*(.75 + .5*mid);
-      dark = mix(dark,vec3(.24,.235,.225)*(.6 + .6*fine),(1. - smoothstep(.006,.040 + .03*mid,seam + jag*.03))*.75);
+      vec3 dark = vec3(.106,.093,.078)*(.55 + .60*grain)*(.75 + .5*mid);
+      dark = mix(dark,vec3(.25,.232,.205)*(.6 + .6*fine),(1. - smoothstep(.006,.040 + .03*mid,seam + jag*.03))*.75);
       vec3 grey = mix(vec3(.082,.073,.063),vec3(.205,.190,.168),clamp(broad*.75 + .35*up.y + .2*(mid - .5),0.,1.))*(.68 + .34*grain);
       // Rust runs along the joints.
       grey = mix(grey,vec3(.15,.092,.052),.5*smoothstep(.62,.80,rockNoise(at*2.7 + 11.))*old);
-      if (red > .01) { grey = mix(grey,earthGrey(grey)*mix(vec3(1.75,.86,.62),vec3(1.45,1.0,.80),broad),red); dark = mix(dark,earthGrey(dark)*vec3(1.55,.98,.80),red); }
+      if (red > .01) { grey = mix(grey,earthGrey(grey)*mix(vec3(1.36,.92,.74),vec3(1.26,1.0,.86),broad),red); dark = mix(dark,earthGrey(dark)*vec3(1.30,.97,.84),red); }
       g.colour = mix(grey,dark,fresh);
       g.rough = mix(.93,.50 + .28*fine,fresh);
       tilt *= mix(.9,.55,fresh);
@@ -84,7 +84,7 @@ export function rockMaterial(uniforms: RockUniforms) {
         vec2 p = abs(up.y) > .6 ? at.xz : abs(up.x) > abs(up.z) ? at.zy : at.xy;
         vec3 a = lichen(p*3.7,.62*old*up1*smoothstep(.40,.66,rockNoise(at*1.3 + 21.))), b = lichen(p*7.9 + 17.,.42*old*up1*smoothstep(.46,.70,rockNoise(at*1.6 + 55.)));
         vec3 pale = mix(vec3(.36,.38,.33),vec3(.24,.28,.20),a.z)*(.8 + .4*fine);
-        g.colour = mix(g.colour,pale,a.x*(.55 + .45*a.y)*.85); g.rough = mix(g.rough,1.,a.x);
+        g.colour = mix(g.colour,pale,a.x*(.45 + .55*a.y)*.62); g.rough = mix(g.rough,1.,a.x);
         g.colour = mix(g.colour,mix(vec3(.50,.23,.025),vec3(.40,.34,.05),b.z)*(.7 + .5*fine),b.x*(.35 + .65*b.y)*step(b.z,.75)*.9);
         // Moss lies on top and creeps along the joints.
         float moss = smoothstep(.50,.66,up.y*.52 + (broad - .5)*.75 + (mid - .5)*.4 + .22*exp(-seam*14.))*old;

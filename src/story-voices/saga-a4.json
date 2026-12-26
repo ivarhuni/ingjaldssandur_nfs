@@ -1,8 +1,8 @@
 {
   "s06-open-1": {
     "speaker": "arelia",
-    "text": "Draugurinn, fyrsti hluti: Sporin í þokunni.",
-    "duration": 2.6124,
+    "text": "Brekkuskotta, fyrsti hluti: Sporin í þokunni.",
+    "duration": 2.887,
     "file": "s06-open-1.mp3"
   },
   "s06-open-2": {
@@ -79,8 +79,8 @@
   },
   "s06-mid-10": {
     "speaker": "gummi",
-    "text": "Bíddu nú við! Er draugurinn að æfa hringi á flugbrautinni?",
-    "duration": 3.804,
+    "text": "Bíddu nú við! Er Brekkuskotta að æfa hringi á flugbrautinni?",
+    "duration": 3.789,
     "file": "s06-mid-10.mp3"
   },
   "s06-mid-11": {
@@ -91,8 +91,8 @@
   },
   "s06-end-1": {
     "speaker": "gummi",
-    "text": "Sástu þetta, Logi? Draugurinn missti rófu!",
-    "duration": 2.264,
+    "text": "Sástu þetta, Logi? Brekkuskotta missti rófu!",
+    "duration": 2.624,
     "file": "s06-end-1.mp3"
   },
   "s06-end-2": {

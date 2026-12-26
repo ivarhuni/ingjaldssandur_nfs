@@ -13,8 +13,8 @@
   },
   "s02-open-3": {
     "speaker": "arelia",
-    "text": "Efst er Draugurinn. Og enginn nær honum.",
-    "duration": 2.968,
+    "text": "Efst er Brekkuskotta. Enginn nær henni.",
+    "duration": 2.372,
     "file": "s02-open-3.mp3"
   },
   "s02-open-4": {
@@ -118,12 +118,6 @@
     "text": "Heyið er komið í hús. Og ljós alla leið heim!",
     "duration": 2.9794,
     "file": "s03-end-1.mp3"
-  },
-  "utkall-answer-gummi": {
-    "speaker": "gummi",
-    "text": "Heyrt og kvittað!",
-    "duration": 0.912,
-    "file": "utkall-answer-gummi.mp3"
   },
   "utkall-answer-gudni": {
     "speaker": "gudni",

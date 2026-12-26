@@ -10,7 +10,6 @@ import { dialOf, frameOf, moveFrame, type Dial, type Frame, type Shot } from '..
 import { brave, Cake } from './cake'
 import { Lens } from './lens'
 import { Mountain } from './mountain'
-import { Panel } from './panel'
 import { tableAt } from './party'
 import { cairns, clamp, cloudAt, ease, length, mix, part, partAt, place, spotAt, Trail, type PartId } from './trail'
 import { noHands, Trials } from './trials'
@@ -36,7 +35,6 @@ export class OverTheMountain implements MissionField {
   readonly parts = starts.length
   readonly trail: Trail
   readonly frame: Frame
-  readonly panel?: Panel
   readonly dial?: Dial
   readonly ride: Trials
   readonly cake = new Cake()
@@ -71,7 +69,6 @@ export class OverTheMountain implements MissionField {
     this.frame = frameOf(ctx)
     this.frame.words(words)
     this.frame.wipes('cloud')
-    if (ctx.hud && typeof document !== 'undefined') { this.panel = new Panel(ctx.hud, this.trail); this.panel.quiet(true) }
     this.dial = dialOf(ctx, 'bike')
     this.build(0, cloudAt + 34, false)
     this.ride.put(starts[0], 0)
@@ -93,7 +90,7 @@ export class OverTheMountain implements MissionField {
     this.lantern = cairns.filter(c => c.s < this.ride.s).length
   }
   /** Whatever was skipped before it: all candles burn, and nobody is waiting in the picture. */
-  private go() { this.beat = 'ride'; this.phase = 'drive'; this.world.waiting = false; if (!this.ridden) this.cake.light(10); this.panel?.quiet(false); this.idle = 0 }
+  private go() { this.beat = 'ride'; this.phase = 'drive'; this.world.waiting = false; if (!this.ridden) this.cake.light(10); this.idle = 0 }
 
   /** Whoever leaves and comes back starts at the last of these places that he passed. */
   get reached() { return this.world.night ? starts.length : Math.max(1, starts.filter(s => s <= this.ride.s).length) }
@@ -172,7 +169,7 @@ export class OverTheMountain implements MissionField {
     hands.boost = playing && input.boost
     this.sway = ease(this.sway, second && playing ? clamp(second.steer, -1, 1) : 0, 8, dt)
     hands.sway = this.sway
-    if (hands.gas) this.driven = true
+    if (hands.gas && !frame.alone) this.driven = true
     // Nobody waits for ever: after a while the bike goes on by itself.
     this.idle = playing && hands.gas < .05 ? this.idle + dt : 0
     if (this.idle > alone) hands.gas = .6
@@ -195,11 +192,12 @@ export class OverTheMountain implements MissionField {
     // The ridge ends in the clouds. They do not stop to ask, and it is said while the edge is still ahead.
     if (playing && !w.night && r.s > cloudAt - 45) this.once('fjall-11')
     if (playing && !w.night && !this.leapt && r.s > cloudAt - 15) { this.leapt = true; r.fling(8.4, 11); ctx.sceneCue?.('gust', { gain: .8 }); frame.guide.clear() }
-    if (this.beat === 'ride' && !w.night && this.leapt && r.airTime > .62 && frame.playing) { this.beat = 'cloud'; this.panel?.quiet(true); frame.film(this.cloudFilm(), { wipe: 'cloud', after: () => this.go(), land: 1.5 }) }
+    if (this.beat === 'ride' && !w.night && this.leapt && r.airTime > .62 && frame.playing) { this.beat = 'cloud'; frame.film(this.cloudFilm(), { wipe: 'cloud', after: () => this.go(), land: 1.5 }) }
     if (this.beat === 'ride' && w.night && playing && tableAt.s - 1.6 - r.s < r.vs * r.vs / 11) this.arrive()
-    if (this.beat === 'end' && this.flight < 0 && r.vs < 2.2 && frame.playing) { this.panel?.quiet(true); frame.film(this.finale(), { after: () => this.over(), land: 0 }) }
+    if (this.beat === 'end' && this.flight < 0 && r.vs < 2.2 && frame.playing) { frame.film(this.finale(), { after: () => this.over(), land: 0 }) }
     if (this.beat === 'won') { const before = this.won; this.won += dt; if (before < 1 && this.won >= 1) this.once('fjall-19') }
-    this.panel?.along(r.s)
+    // The strip is the whole way over the mountain with the cake.
+    if (playing) frame.steps?.(0, 1, { part: r.s / length })
     this.dial?.show?.(playing)
     this.dial?.update(dt, { speed: r.vs, boost: 1, nitro: hands.boost, steer: hands.steer, roll: r.lean, pitch: r.pitch })
     if (this.still) { const [e, l, fov] = this.still, h = w.bike, put = (p: readonly number[], out: T.Vector3) => out.set(h.x + Math.cos(w.yaw) * p[0] + Math.sin(w.yaw) * p[2], h.y + p[1], h.z + Math.sin(w.yaw) * p[0] - Math.cos(w.yaw) * p[2]); put(e, this.lens.eye); put(l, this.lens.aim); this.lens.fov = fov }
@@ -221,7 +219,7 @@ export class OverTheMountain implements MissionField {
     if (w.night && tableAt.s - r.s < 45 && !this.quiet.hail) { this.quiet.hail = 1; w.party.hail() }
     const p = partAt(r.s), now = r.s > p.to ? '' : p.id
     if (now && now !== this.last) { this.last = now; if (now === 'crag') this.once('fjall-6') }
-    if ((!this.leapt || w.night) && (!this.driven || this.idle > sign)) frame.guide.step('gas', { key: 'throttle', press: 'hold', seat: 'driver', after: [999, 999] })
+    if ((!this.leapt || w.night) && (!this.driven || this.idle > sign)) frame.guide.step('gas', { key: 'throttle', press: 'hold', seat: 'driver', waited: this.idle > sign, after: [999, 999] })
     else frame.guide.clear()
   }
   /** They let go of the gas by themselves, and stop beside the table. */
@@ -249,6 +247,7 @@ export class OverTheMountain implements MissionField {
     const { cake, world: w } = this, shape = cake.shape, party = w.party!, out = Math.atan2(-Math.cos(party.at.yaw), Math.sin(party.at.yaw))
     // Before the table, so that everybody behind it and the cake between them are in the picture.
     w.dismount()
+    w.hill.ebb()
     // The bike stands behind the lens, beside the poles.
     this.ride.put(tableAt.s - 6, 0); this.ride.lat = 2.9
     cake.light(10)
@@ -261,7 +260,7 @@ export class OverTheMountain implements MissionField {
       // One at each end of the table: Langamma and the burning cake are between them.
       from: { aron: floor(2.5), joi: floor(-2.5) }, stay: true,
       summary: shape === 'tower' ? tr('The finest cake in the valley', 'Fínasta kaka í dalnum') : shape === 'leaning' ? tr('A leaning tower of cake', 'Skakkur kökuturn') : tr('The best pancake in the valley', 'Besta pönnukaka í dalnum'),
-      stars: 3, at: { x: party.at.x + Math.sin(out) * 1.85, z: party.at.z - Math.cos(out) * 1.85, yaw: out }, who: [], last: false,
+      at: { x: party.at.x + Math.sin(out) * 1.85, z: party.at.z - Math.cos(out) * 1.85, yaw: out }, who: [],
     })
     setTimeout(() => { this.phase = 'done' })
   }
@@ -291,5 +290,5 @@ export class OverTheMountain implements MissionField {
     const { ctx, ride: r, world: w } = this, { eye, aim } = this.lens, id = partAt(r.s).id
     ctx.motor?.(dt, revs(r.vs), r.gas, r.slip > .7, 0, this.hands.boost, undefined, undefined, { x: w.bike.x, z: w.bike.z, airborne: r.air, surface: r.trail.wet(r.s, r.lat) ? 'water' : id === 'snow' ? 'snow' : id === 'sand' ? 'sand' : id === 'bog' ? 'grass' : 'gravel', heading: Math.atan2(aim.x - eye.x, -(aim.z - eye.z)) })
   }
-  dispose() { this.world.release(); this.panel?.dispose(); this.dial?.dispose() }
+  dispose() { this.world.release(); this.dial?.dispose() }
 }

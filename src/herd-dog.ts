@@ -106,7 +106,7 @@ export class HerdDog {
       if (clock > this.until) this.mood = 'heel'
     }
     if (this.mood === 'heel') {
-      const s = Math.sin(master.yaw), c = -Math.cos(master.yaw), hold = Math.abs(master.speed) < .8 ? 2.6 : 2.2
+      const s = Math.sin(master.yaw), c = -Math.cos(master.yaw), hold = Math.abs(master.speed) < .8 ? 2.6 : 2.4
       tx = master.x - c * hold * this.sideOf(master) - s * .4
       tz = master.z + s * hold * this.sideOf(master) - c * .4
       const d = Math.hypot(tx - this.x, tz - this.z)
@@ -133,7 +133,7 @@ export class HerdDog {
     this.z += this.vz * dt
     // Room for the machine: it is the quicker of the two.
     const mx = this.x - master.x, mz = this.z - master.z, gap = Math.hypot(mx, mz) + 1e-6
-    if (gap < 1.7) { this.x += mx / gap * Math.min(1.7 - gap, 14 * dt); this.z += mz / gap * Math.min(1.7 - gap, 14 * dt) }
+    if (gap < 2.05) { this.x += mx / gap * Math.min(2.05 - gap, 14 * dt); this.z += mz / gap * Math.min(2.05 - gap, 14 * dt) }
     for (const s of flock.sheep) {
       const ox = this.x - s.x, oz = this.z - s.z, o = Math.hypot(ox, oz) + 1e-6
       if (o < .95) { this.x += ox / o * (.95 - o); this.z += oz / o * (.95 - o) }

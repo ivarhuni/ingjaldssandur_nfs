@@ -1,4 +1,4 @@
-// The whole bread from the basin to the bite, with the real dough: a minute of arithmetic.
+// All of it from the basin to the bite, with the real batter: a minute of arithmetic.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -30,19 +30,19 @@ function whole(throttle:number) {
   return {t,calls,said}
 }
 
-test('whoever only holds the pedal bakes the whole bread in under three minutes, one part after the other, and it sounds like bread',()=>{
+test('whoever only holds the pedal has fried, dressed and served them in under two minutes, and it sounds like frying',()=>{
   const {t,calls,said}=whole(1)
-  assert.ok(t<170,'took '+t.toFixed(0)+' s')
-  // Dough on wood, two eggs, one lid, the bellows and one bite: nothing else has a sound.
-  assert.deepEqual([...calls.keys()].sort(),['chomp','clink','crack','puff','slap'])
-  assert.equal(calls.get('chomp'),1);assert.equal(calls.get('crack'),2);assert.equal(calls.get('clink'),1)
-  // There is no film without a theatre, so its line, bread-open, is not heard here.
-  assert.deepEqual(said,['host-bakery-pour-go','host-bakery-knead-go','host-bakery-rise-go','bread-mould','bread-blow','host-bakery-ding','bread-give'])
+  assert.ok(t<100,'took '+t.toFixed(0)+' s')
+  // Two eggs, enamel on wood and iron, batter in hot butter, lummur that land, and one bite: nothing else has a sound.
+  assert.deepEqual([...calls.keys()].sort(),['chomp','clink','crack','sizz','slap'])
+  assert.equal(calls.get('chomp'),1);assert.equal(calls.get('crack'),2)
+  // There is no film without a theatre, so its line, lummur-open, is not heard here.
+  assert.deepEqual(said,['lummur-pour','lummur-butter','lummur-turn','lummur-toss','lummur-top','lummur-give'])
 })
 
 test('nobody touches anything: the hands do it, and no line is heard more than twice',()=>{
   const {t,said}=whole(0)
-  assert.ok(t<260,'took '+t.toFixed(0)+' s')
-  assert.equal(said[0],'host-bakery-pour-go')
+  assert.ok(t<170,'took '+t.toFixed(0)+' s')
+  assert.equal(said[0],'lummur-pour')
   for(const id of said)assert.ok(said.filter(s=>s===id).length<=2,id)
 })

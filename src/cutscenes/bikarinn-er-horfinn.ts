@@ -4,9 +4,9 @@ import type { SceneBed } from '../scene-cues'
 
 export const bikarinnErHorfinn:Cutscene={
   id:'s05-end',title:{is:'Bikarinn er horfinn',en:'The Cup Is Gone'},stamp:'cup',site:'hall',
-  world:{light:'aurora',winter:false},total:26,open:0,
+  world:{light:'aurora',winter:false},total:29,open:0,
   cast:['aron','joi','arelia','logi','kolla','sigurvins','car','rival'],
-  handoff:{vehicle:'cx30',mark:'hall.cup.end',speed:6,liveAt:26},
+  handoff:{vehicle:'cx30',mark:'hall.cup.end',speed:6,liveAt:29},
   shots:[
     {t0:0,dur:4,cam:{kind:'wide',on:'hall.door',from:[.4,1.57,9.4],aim:[0,2.69,0],fov:55,move:'hold'},
       acts:[
@@ -47,11 +47,12 @@ export const bikarinnErHorfinn:Cutscene={
     {t0:23.2,dur:1.4,cam:{kind:'card',on:'hall.yard',from:[0,4,-5],aim:[0,4,0],fov:40,move:'hold'},
       acts:[{who:'logi',at:'hall.window.logi',t:23.52,do:'wave',dur:2.3}],
       lines:[{...rivalLines('logi').grace,t:23.5}]},
-    {t0:24.6,dur:1.4,cam:{kind:'wide',on:'car',from:[-6.8,1.49,5.2],aim:[0,.8,-2.72],fov:50,move:'hold'},
-      cues:[{at:24.75,cue:'horn-logi',gain:.87}]},
+    {t0:24.6,dur:4.4,cam:{kind:'wide',on:'car',from:[-6.8,1.49,5.2],aim:[0,.8,-2.72],fov:50,move:'hold'},
+      cues:[{at:24.75,cue:'horn-logi',gain:.87}],
+      lines:[{t:26.1,cue:'s05-end-5',who:'sigurvins',via:'radio',is:'Þá keppum við um bikarinn á Neonnóttinni.',en:'Then we race for the Cup on the Neon Night.',hold:2.8}]},
   ],
 }
 export const missingBed:SceneBed={name:'night',steps:[
   {t:0,level:.57,wall:9000,lag:.02},{t:4,level:.07,wall:1200,lag:.4},{t:6.49,level:0,wall:300,lag:.12},
-  {t:16.2,level:.23,wall:7600,lag:.21},{t:20,level:.5,wall:9600,lag:.5},{t:25.54,level:0,wall:1200,lag:.35},
+  {t:16.2,level:.23,wall:7600,lag:.21},{t:20,level:.5,wall:9600,lag:.5},{t:28.54,level:0,wall:1200,lag:.35},
 ]}

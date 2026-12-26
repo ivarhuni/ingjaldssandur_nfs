@@ -1,8 +1,8 @@
 {
   "s07-open-1": {
     "speaker": "arelia",
-    "text": "Draugurinn, annar hluti: Gildran.",
-    "duration": 2.3561,
+    "text": "Brekkuskotta, annar hluti.",
+    "duration": 1.78,
     "file": "s07-open-1.mp3"
   },
   "vaktin-una-1": {
@@ -31,20 +31,20 @@
   },
   "vaktin-betty-2": {
     "speaker": "betty",
-    "text": "Var þetta draugurinn að ýlfra?",
-    "duration": 1.895,
+    "text": "Var Brekkuskotta að ýlfra?",
+    "duration": 1.652,
     "file": "vaktin-betty-2.mp3"
   },
   "vaktin-mummi-2": {
     "speaker": "brodir",
-    "text": "Þarna er hann! Af stað, Jói.",
-    "duration": 1.5634,
+    "text": "Þarna er hún! Af stað, Jói.",
+    "duration": 1.529,
     "file": "vaktin-mummi-2.mp3"
   },
   "s07-open-8": {
     "speaker": "arelia",
-    "text": "Brekka kallar. Á eftir honum!",
-    "duration": 1.8645,
+    "text": "Brekka kallar. Á eftir henni!",
+    "duration": 1.892,
     "file": "s07-open-8.mp3"
   },
   "s07-play-1": {
@@ -67,8 +67,8 @@
   },
   "s07-play-4": {
     "speaker": "arelia",
-    "text": "Hann hvarf við Álfadal. Nú þurfum við gildru!",
-    "duration": 2.9769,
+    "text": "Hún hvarf við Álfadal. Nú þurfum við gildru!",
+    "duration": 2.611,
     "file": "s07-play-4.mp3"
   },
   "s07-play-5": {
@@ -121,14 +121,14 @@
   },
   "s07-hver-ertu-1": {
     "speaker": "arelia",
-    "text": "Jæja, draugur. Hver ertu?",
-    "duration": 1.9077,
+    "text": "Jæja, Brekkuskotta. Hver ertu?",
+    "duration": 2.091,
     "file": "s07-hver-ertu-1.mp3"
   },
   "s07-hver-ertu-2": {
     "speaker": "betty",
-    "text": "Það var þá bara hún sem var að ýlfra!",
-    "duration": 2.2065,
+    "text": "Bara Kolla á Brekku að ýlfra.",
+    "duration": 1.997,
     "file": "s07-hver-ertu-2.mp3"
   },
   "s07-hver-ertu-3": {
@@ -142,6 +142,12 @@
     "text": "Sagði ég ykkur ekki? Kindurnar vilja keppa líka.",
     "duration": 3.4957,
     "file": "s07-hver-ertu-4.mp3"
+  },
+  "s07-hver-ertu-5": {
+    "speaker": "arelia",
+    "text": "Hún slökkti ljósin í fyrra!",
+    "duration": 1.529,
+    "file": "s07-hver-ertu-5.mp3"
   },
   "s07-mid-2": {
     "speaker": "kristjan",

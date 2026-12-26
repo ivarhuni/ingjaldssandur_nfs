@@ -50,10 +50,10 @@ export function saebolHouse(p: Frame, w: number, d: number) {
       [.004,top,.019,.004,top],[-.004,top,.019,-.004,top])
     if(s===1) {
       const hood=end.at(-.36,1.89,0)
-      window(hood,1.11,.455,0)
+      window(hood,1.11,.455,amber)
       hood.shape('box',0x354754,0,.21,.381,1.29,.064,.51,0,.12)
       for(const sign of sides)hood.beam(0x475860,[sign*.576,-.19,.153],[sign*.576,.19,.54],.032)
-    } else window(end.at(1.81,1.73,0),1.41,1.03,0,true)
+    } else window(end.at(1.81,1.73,0),1.41,1.03,amber,true)
     for(const j of sides) {
       wall.box(white,j*(b-.032),1.562,.035,.159,2.901,.135)
       const pipe=wall.at(j*(b-.263),0,.113)
@@ -63,13 +63,13 @@ export function saebolHouse(p: Frame, w: number, d: number) {
     }
   }
   const north=p.at(a,0,0,Math.PI/2)
-  for(const x of [2.04,4.28,6.56,8.77])window(north.at(-x,1.758,0),.94,1.39,x<5?amber:0)
+  for(const x of [2.04,4.28,6.56,8.77])window(north.at(-x,1.758,0),.94,1.39,x<8?amber:0)
   // Retain the earlier ground-floor spacing on the unverified garden side.
   const south=p.at(-a,0,0,-Math.PI/2)
   for(let i=0;i<6;i++) {
     const f=south.at((i-2.5)*d/6,0,0)
     if(i!==1) {
-      window(f.at(0,1.64,0),1.77,1.26,i===3?0:i%2?0xffbb78:amber,true)
+      window(f.at(0,1.64,0),1.77,1.26,i%5?i%2?0xffbb78:amber:0,true)
     } else {
       f.box(reveal,0,1.34,.057,1.278,2.309,.11)
       f.box(white,0,1.34,.122,1.204,2.25,.078)
@@ -89,7 +89,7 @@ export function saebolHouse(p: Frame, w: number, d: number) {
     const cap=(x:number)=>h-.067-rise*(s*x+deep/2)/a
     for(let i=0;i<3;i++){
       const x=(i-1)*deep/3, l=x-deep/6, r=x+deep/6
-      const hue=s>0 && i!==0?amber:0
+      const hue=i?amber:0
       quad(end,hue||night,[2,hue?1:0,i*.39,1],[l,.564,.027,0,0],[r,.564,.027,1,0],
         [r,cap(r),.027,1,1],[l,cap(l),.027,0,1])
       if(i===1)end.box(white,x,1.046,.071,r-l,.068,.094)

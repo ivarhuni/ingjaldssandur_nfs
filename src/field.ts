@@ -54,12 +54,16 @@ export interface FieldContext {
   second?(): Pick<Drive,'steer'|'throttle'|'brake'> | undefined
   /** Sun (0) or shower (1) in a mission whose light is 'rain', over so many seconds; none: at once, behind the loading card. */
   weather?(shower:number, seconds?:number): void
-  /** The sounds of the bakehouse, while they can sound. */
+  /** The sounds of the kitchen in the barn, while they can sound. */
   kitchen?(): import('./bakery-sound').BakerySound | undefined
   /** Things a mission has put on the meadow in its constructor: no grass grows through them. */
   stand?(things:readonly import('three').Object3D[]): void
+  /** A building of the farms that is left out of the valley, for the mission brings it itself (farm-parcels.ts). */
+  brings?: string
   /** What a mission drives over the meadow, once a frame: it lays the grass down and leaves tracks. The nose is at -z. */
   tread?(things:readonly import('./meadow').GrassCar[], dt:number): void
+  /** Feet of animals on the meadow: one patch of it is laid over along dx, dz (meadow-tracks.ts). */
+  press?(x:number, z:number, dx:number, dz:number, half:number, power?:number): void
   /** A mission's own sound kit on the road bus, made once while it can sound and thrown away with the visit. */
   soundKit?<K extends {dispose():void}>(name:string,make:(ctx:BaseAudioContext,out:AudioNode)=>K):K|undefined
   /** Both heroes' pedals, 0 to 1, driving or not: a film answers each of them. */
@@ -75,7 +79,7 @@ export interface FieldContext {
   sagaHandoff?:{x:number,z:number,yaw:number,speed:number}
   /** Continue an excursion on a fresh circuit. Build the new grid on this
       context's replacement root before its first draw. */
-  nextCircuit?(track:Track,light:SkyLight):void
+  nextCircuit?(track:Track,light:SkyLight,winter?:boolean):void
   /** A film's own sound and voice, while sound can play (Soundtrack.playScene). */
   film?(cues:readonly import('./scene-cues').SceneCue[], bed:import('./scene-cues').SceneBed|undefined, seconds:number, room?:import('./scene-cues').SceneRoom):
     import('./cutscene-player').SceneAudio | undefined
@@ -93,7 +97,8 @@ export interface FieldContext {
   dugUp?(node:import('three').InstancedMesh): void
   flightCue?(name:string): void
   /** Plays a line of src/story-voices by its id, after the ones already waiting: over the handset, unless radio is false. */
-  say?(cue:string, radio?:boolean): void
+  /** wait below 0: it is said within that many seconds, or not at all: a count that comes late counts nothing. */
+  say?(cue:string, radio?:boolean, wait?:number): void
   /** Calls TF-LÓA (src/rescue-call.ts). Put the vehicle where it should come back to first. False when nobody can come. */
   rescue?(call:import('./rescue-call').RescueCall): boolean
   /** She has the car, and the players wait for the road. */
@@ -108,4 +113,6 @@ export type FieldSeatResult = {seat:number, colour:string, trophy:boolean, finis
 export interface FieldMode {
   update(dt:number, input:Drive): void
   dispose(): void
+  /** What there is to do now, in words: for whoever reads on the pause page. Without it, the errand of the whole mission (pauseErrand). */
+  readonly errand?: string
 }

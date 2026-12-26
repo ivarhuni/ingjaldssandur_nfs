@@ -19,7 +19,7 @@ import { road624 } from '../src/road-624'
 import type { StoryInput } from '../src/story-controls'
 import { SagaBeats } from '../src/saga-beats'
 import { beatsA2 } from '../src/saga-beats-a2'
-import { storyBook, storyCast } from '../src/story-book'
+import { onTrailPage, storyBook, storyCast } from '../src/story-book'
 import { chaseView, framing } from '../src/story-chase'
 import type { StoryId } from '../src/story-book'
 import { StoryPlay } from '../src/story-play'
@@ -42,9 +42,9 @@ test('chapters 2 and 3 register five films in the times the story gives them',()
   for(const id of ids)assert.deepEqual(sceneFaults(films[id].scene,{opening:id.endsWith('-open'),clip:cue=>storyVoiceClips[cue]?.duration}),[],id)
 })
 
-test('all twenty-four recordings are the words on screen, and nobody without a voice speaks',()=>{
+test('all twenty-three recordings are the words on screen, and nobody without a voice speaks',()=>{
   const part=voiceParts['saga-a2'], lines=ids.flatMap(id=>sceneLines(films[id].scene)), spoken=Object.keys(storyCast)
-  assert.equal(Object.keys(part).length,24)
+  assert.equal(Object.keys(part).length,23)
   for(const line of lines) {
     const clip=storyVoiceClips[line.cue]
     assert.ok(clip,line.cue)
@@ -56,7 +56,9 @@ test('all twenty-four recordings are the words on screen, and nobody without a v
   }
   const used=new Set([...lines.map(l=>l.cue),...beatsA2.beats!.flatMap(b=>b.cue??[]),
     // Said by the code of a beat, and by the shared hooks of the chapters.
-    'utkall-answer-gummi','utkall-answer-gudni','utkall-answer-betty','utkall-done','s02-mid-2'])
+    'utkall-answer-gudni','utkall-answer-betty','utkall-done','s02-mid-2',
+    // The end of the raking, as the story plays it.
+    ...onTrailPage(storyBook.find(c=>c.id==='rake')!).outro.map(line=>line.cue!)])
   for(const [cue,clip] of Object.entries(part)) {
     assert.ok(used.has(cue),cue+' is never heard')
     assert.ok(spoken.includes(clip.speaker))
@@ -261,8 +263,8 @@ test('both duels are on the path and each beat fires once in its own mission',()
     const said:string[]=[], waits:unknown[]=[], beats=new SagaBeats(beatsA2.beats)
     const say=(cue:string,_radio?:boolean,wait?:number)=>{said.push(cue);waits.push(wait)}
     for(let i=0;i<3;i++)for(const mission of ['quad','rake','wrap'] as const)beats.fire({mission,moment:'outro',step:1,say,ctx:{onTrail} as FieldContext})
-    assert.deepEqual(said,[...onTrail?['s02-mid-2']:[],'s03-mid-2','s03-mid-3'])
-    if(onTrail)assert.deepEqual(waits,[8,undefined,undefined],'the bell waits until the welcome home has left the screen')
+    assert.deepEqual(said,[...onTrail?['s02-mid-2']:[],'s03-mid-3'])
+    if(onTrail)assert.deepEqual(waits,[8,undefined],'the bell waits until the welcome home has left the screen')
   }
 })
 

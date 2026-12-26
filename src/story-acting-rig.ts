@@ -89,7 +89,7 @@ function cut(source:T.BufferGeometry,heights:readonly number[],hips:number) {
   return {geometry:g,isHip:(i:number)=>i>=legs && i<legs+hips}
 }
 
-type LegPose=Pick<HeroPose,'drop'|'fore'|'shift'|'air'|'seat'|'seatWeight'|'boots'>
+type LegPose=Pick<HeroPose,'drop'|'fore'|'shift'|'air'|'seat'|'seatWeight'|'boots'|'legs'|'legsWeight'>
 function bendingLegs(mesh:T.Mesh,who:HeroId,hips:number) {
   const {hip,knee,ankle}=limbs[who], thigh=hip-knee, shin=knee-ankle
   const bends=[-5,-3.4,-1.8,-.4,1,2.6,4.4].map(d=>knee+d).concat([-2.6,-.9,.9,2.6].map(d=>ankle+d))
@@ -114,12 +114,13 @@ function bendingLegs(mesh:T.Mesh,who:HeroId,hips:number) {
     // Rounded first, so that what is drawn depends on this pose alone.
     const [drop,fore,shift,air,...boots]=[pose.drop,pose.fore,pose.shift,pose.air,...pose.boots].map(v=>Math.round(v*500)/500), {seat}=pose
     const fold=typeof seat==='number'?pose.seatWeight:0
-    const now=[drop,fore,shift,air,seat,fold,...boots].join()
+    const free=pose.legs?clamp(pose.legsWeight??1,0,1):0, own=free?pose.legs!.map(l=>[l.swing,l.knee,l.out,l.toe??0].map(v=>Math.round(v*500)/500)):undefined
+    const now=[drop,fore,shift,air,seat,fold,...boots,free,own].join()
     if(now===drawn)return
     drawn=now
     // The common standing pose only shifts his weight above planted boots.
     // Straight legs keep their original normals, even in the air.
-    if(!drop && !fore && seat===undefined) {
+    if(!drop && !fore && !free && seat===undefined) {
       for(let v=0;v<n;v++)position.setXYZ(v,rest[3*v]+shift*planted[v],rest[3*v+1]+air,rest[3*v+2])
       position.needsUpdate=true
       if(bentLast) {
@@ -142,11 +143,14 @@ function bendingLegs(mesh:T.Mesh,who:HeroId,hips:number) {
       const dy=y0-ay, dz=az-fore, far=clamp(Math.hypot(dy,dz),Math.abs(thigh-shin)+.01,thigh+shin)
       const way=Math.atan2(dz,dy), up=Math.acos(clamp((thigh*thigh+far*far-shin*shin)/(2*thigh*far),-1,1))
       const bent=Math.PI-Math.acos(clamp((thigh*thigh+shin*shin-far*far)/(2*thigh*shin),-1,1))
-      const h=-(way+up), k=bent
-      return {h,k,a:(dangles?.16*fold:0)-(h+k)}
+      const h=-(way+up), k=bent, a=(dangles?.16*fold:0)-(h+k)
+      if(!own)return {h,k,a,out:0}
+      const [swing,knees,out,toe]=own[i]
+      return {h:mix(h,-swing,free),k:mix(k,knees,free),a:mix(a,toe,free),out:out*free*(i?1:-1)}
     })
     for(let v=0;v<n;v++) {
-      const x=rest[3*v], i=x>0?1:0, hipShare=share[3*v]
+      let x=rest[3*v], nx=facing[3*v]
+      const i=x>0?1:0, hipShare=share[3*v]
       let y=rest[3*v+1], z=rest[3*v+2]
       let angle=0
       if(hipShare) {
@@ -158,9 +162,17 @@ function bendingLegs(mesh:T.Mesh,who:HeroId,hips:number) {
           angle+=turn
         }
       }
-      position.setXYZ(v,x+shift*mix(planted[v],1,fold),y-drop+air,z+fore)
-      const c=Math.cos(angle), s=Math.sin(angle), ny=facing[3*v+1], nz=facing[3*v+2]
-      normal.setXYZ(v,facing[3*v],ny*c-nz*s,ny*s+nz*c)
+      const c=Math.cos(angle), s=Math.sin(angle), ay=facing[3*v+1], az=facing[3*v+2], nz=ay*s+az*c
+      let ny=ay*c-az*s
+      if(hipShare&&turns[i].out) {
+        // Out to his side, round the middle of his own hip.
+        const {out}=turns[i], co=Math.cos(out), so=Math.sin(out), px=(i?1:-1)*hip*.09, dx=x-px, dy=y-hip
+        x=px+dx*co-dy*so
+        y=hip+dx*so+dy*co
+        ;[nx,ny]=[nx*co-ny*so,nx*so+ny*co]
+      }
+      position.setXYZ(v,x+shift*mix(planted[v],1,Math.max(fold,free)),y-drop+air,z+fore)
+      normal.setXYZ(v,nx,ny,nz)
     }
     position.needsUpdate=normal.needsUpdate=true
   }

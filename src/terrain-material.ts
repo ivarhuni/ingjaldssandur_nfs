@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { rainFront, showerLight } from './rain-front'
-import { highlandMist } from './highland-mist'
 import { airstrip } from './airstrip'
 import { activeGraphics } from './graphics'
 import { distanceLight, escarpment, hillsideNormal, mountainGLSL, mountainRelief, pastureLight, reliefSteps, riverFace } from './alpine-relief'
@@ -19,6 +18,8 @@ import { airfieldGLSL, fieldSteps, fieldTexture, type FieldFrame } from './airfi
 import { noiseSteps, terrainNoise, repeatTile } from './surface-noise'
 import { drain, type Steps } from './steps'
 import { swardGLSL } from './meadow-colour'
+import { tidy, tidyGLSL } from './meadow-tidy'
+import { plainMeadowGLSL } from './plain-meadow'
 import { across } from './meadow-size'
 import { lampMap, lampUniforms, nightShare, paintedGLSL } from './lamp-light'
 // Installs the direction-aware fog chunks that stormFog also calls.
@@ -174,11 +175,11 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
   #ifdef VALLEY_LIGHT
     ${valleyLightGLSL}
   #endif
-  ${detailed ? rainFront + highlandMist : ''}
+  ${detailed ? rainFront : ''}
   ${surfGLSL}
   ${airfieldGLSL}
   ${hayGLSL}
-  ${turfGLSL}${detailed ? rockGLSL + mountainGLSL + swardGLSL : ''}
+  ${turfGLSL}${detailed ? rockGLSL + mountainGLSL + swardGLSL : tidyGLSL + plainMeadowGLSL}
   // A second pass over the scene would cost most on the open coast. A
   // rough reflection of the sky and key light only needs the viewing ray.
   vec3 strand(vec3 base, vec3 shale, vec3 horizon, vec4 mottle, vec4 turf,
@@ -210,21 +211,23 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     // filtered noise and the pixel footprint before individual flecks crawl.
     float pepper = 1. - smoothstep(.084,.29,grit.b + .17 * (turf.b - .5));
     float shell = smoothstep(.71,.94,grit.b);
-    grains += (.143 * shell - .42 * pepper) * (1. - smoothstep(.011,.062,footprint));
-    vec3 drySand = vec3(.627,.635,.582);
-    vec3 wetSand = vec3(.234,.267,.287);
+    grains += (.143 * shell - .19 * pepper) * (1. - smoothstep(.011,.062,footprint));
+    // Yellow shell sand in every light and on every quality: the same as LAND_STRAND under High.
+    // By night it lies as dark as there, or it would look like new snow.
+    vec3 drySand = vec3(.430,.392,.290);
+    vec3 wetSand = vec3(.212,.196,.158);
     vec3 gleam = vec3(.47,.61,.71);
     #ifdef DAY
-      drySand = vec3(.88,.844,.724);
-      wetSand = vec3(.411,.398,.352);
+      drySand = vec3(.90,.805,.635);
+      wetSand = vec3(.555,.472,.350);
       gleam = vec3(.91,.86,.64);
     #elif defined(SUNSET)
-      drySand = vec3(.826,.673,.527);
-      wetSand = vec3(.338,.283,.277);
+      drySand = vec3(.852,.678,.490);
+      wetSand = vec3(.432,.334,.254);
       gleam = vec3(.98,.589,.25);
     #elif defined(RAIN)
-      drySand = vec3(.671,.671,.601);
-      wetSand = vec3(.216,.258,.258);
+      drySand = vec3(.695,.637,.508);
+      wetSand = vec3(.318,.284,.222);
       gleam = vec3(.916,.631,.423);
     #endif
     vec3 sand = mix(wetSand,drySand,dry);
@@ -441,8 +444,17 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
                   + 140. * (broad.r - .5) + 81. * (scarp.r - .5) + 132. * (coverage.w - .49);
       float scour = shelf * 54.;
     #endif
+    #ifndef WINTER
+      // In summer the level heath has thawed. A whole white plain in the shade of a hill looked like a blue lake there.
+      scour += 230. * smoothstep(.90,.985,n.y);
+    #endif
     float snow = smoothstep(363., 405., altitude + drift + (n.y - .74) * 227. - scour);
     snow *= 1. - frost;
+    #ifndef WINTER
+      // The season decides what lies there, never the quality: in summer only what the gullies under the rim have kept, as on High.
+      snow *= smoothstep(.50,.66,gully.r + .12 * (mottle.r - .5)) * (1. - smoothstep(.86,.95,n.y))
+        * (1. - smoothstep(-.35,.30,dot(normalize(n.xz + 1e-4),normalize(vec2(.45,.9)))));
+    #endif
     vec3 ice = mix(vec3(.374,.489,.623), vec3(.768,.853,.902),
                    smoothstep(.43, .86, n.y) * (.69 + .52 * gully.r));
     ice *= .82 + .29 * scarp.r + .17 * scarp.a;`}
@@ -542,7 +554,10 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
                   * smoothstep(.87,.969,n.y) * (1. - smoothstep(109.,156.,altitude));
     ${detailed ? pastureLight : ''}meadow = hayfields(meadow,base,pasture,gust,range,broad,mottle,turf,gritLight);
     meadow *= turfLight(base,range,pasture,gust,turf,rubble);
-    #if defined(HIGH_PASTURE) && !defined(WINTER)
+    ${detailed ? '' : `#ifndef WINTER
+      meadow = plainMeadow(meadow,base,range,pasture,hayLie,broad,mottle,turf);
+    #endif
+    `}    #if defined(HIGH_PASTURE) && !defined(WINTER)
     {
       // A low, patchy mat remains between the individual verge stems
       // and the large sweeps of meadow colour farther up the valley.
@@ -589,7 +604,21 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     ${detailed ? `#ifndef WINTER
       meadow = sward(meadow);
     #endif
-    ` : ''}vec3 col = mix(meadow, basalt, rock);
+    ` : ''}${detailed ? '' : /* glsl */`#if defined(DESCENT) && !defined(WINTER)
+      // Between the stones of the level heath grows moss.
+      rock *= 1. - .62 * smoothstep(.90,.985,n.y) * smoothstep(.40,.60,mottle.r + .5 * (broad.g - .43) + .4 * veins) * smoothstep(300.,350.,altitude);
+    #endif
+    `}vec3 col = mix(meadow, basalt, rock);
+    ${detailed ? '' : /* glsl */`#if defined(DESCENT) && !defined(WINTER)
+      // Green cushions of moss on the heath, as on High: without them the thawed stone looked like autumn.
+      float cushions = smoothstep(.41,.57,.45 * mottle.g + .55 * turf.r + .30 * (broad.r - .5)) * smoothstep(.87,.96,n.y) * smoothstep(285.,340.,altitude);
+      #ifdef SUNSET
+        vec3 cushion = vec3(.33,.46,.19);
+      #else
+        vec3 cushion = vec3(.35,.46,.19);
+      #endif
+      col = mix(col, cushion * (.72 + .56 * turf.g), .7 * cushions * (1. - snow));
+    #endif`}
     ${brekkaHills(detailed)}${detailed ? escarpment + rockShading + snowBasins : ''}
     ${detailed ? /* glsl */`#ifdef CLOUD_LIGHT
     float shadow = 0.;
@@ -612,6 +641,8 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     // Irregular bars of lighter gravel in the otherwise flat alluvium.
     float bars = .62 * (broad.g - .43) + .64 * (mottle.r - .5) + .51 * (mottle.g - .43);
     shale *= 1. + bars * vec3(1.16,.98,.77) * (1. - smoothstep(3.,9.,p.y));
+    // The river carries down brown rhyolite with the black basalt. Its bars are warm beside the water, and only the beach keeps the cold tone.
+    shale *= mix(vec3(1.17,1.02,.86),vec3(1.),sand);
     vec3 haze = vec3(.413,.539,.647);
     #ifdef DAY
       haze = vec3(.77,.843,.866);
@@ -734,11 +765,13 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
       float edge = max(max(-along,along-dimensions.x),abs(lateral)-dimensions.y*.5-flare);
       float rough = 1.35 * (mottle.r - .5) + .86 * (turf.g - .44) + .74 * (grit.b - .5);
       float stripWeight = 1. - smoothstep(-.39,.51,edge + rough);
-      float sideGrass = smoothstep(3.,9.,abs(lateral) + 3.6 * (mottle.r-.48));
-      float worn = smoothstep(190.,490.,along) * (1. - smoothstep(565.,678.,along));
-      worn *= sideGrass * smoothstep(.28,.61,mottle.g + .21 * turf.r);
+      // The same strip as the High ground: two pale wheel tracks in a worn middle, and grass coming in from the sides.
+      float off = abs(lateral + .8 * sin(along * .011) + .7 * (turf.r - .5));
+      float worn = smoothstep(4.,11.,off + 7. * (mottle.r-.48)) * mix(.45,1.,smoothstep(190.,490.,along) * (1. - smoothstep(565.,678.,along)));
+      worn *= smoothstep(.22,.61,mottle.g + .21 * turf.r);
+      float wheels = max((.35 + 1.3 * mottle.r) * .55 * exp(-1.5 * (off - 1.25) * (off - 1.25)),.42 * (1. - smoothstep(2.2,6.,off + 2. * (mottle.g-.45))));
       vec3 apron = packedStone * (.62 + .35*mottle.r + .38*turf.r + .4*(grit.a-.5) + .56*(grit.b-.5)
-                               + .33*(mottle.g-.45) + .24*(turf.b-.5));
+                               + .33*(mottle.g-.45) + .24*(turf.b-.5)) * vec3(1.05,1.,.90) * (.84 + .38 * wheels);
       vec3 shortGrass = meadow * light * vec3(.94,1.07,.94);
       col = mix(col, shortGrass, .72 * (1. - smoothstep(1.,5.6,edge + rough)));
       col = mix(col, apron, stripWeight * (1. - .84*worn));
@@ -776,11 +809,15 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
       col += (col*vec3(.62,.27,.06)+vec3(.046,.019,.008))*lit;
     #endif
     ` : ''}${detailed ? distanceLight : ''}col = mix(col, haze, mist);
-    ${detailed ? 'lowCloud(col,viewRay,range,altitude,smoothstep(4.,13.,coverage.y));' : ''}
     gl_FragColor = sRGBTransferEOTF(vec4(col, 1.));
     #ifdef LAMPS
       vec3 painted = gl_FragColor.rgb;
       gl_FragColor.rgb = underLamps(painted,point,n,mix(nightShare.x,nightShare.y,smoothstep(.0,.75,sun)),3.6);
+      ${detailed ? '' : /* glsl */`#if defined(AURORA) && !defined(WINTER)
+        // The sky's share: the green light of the curtain on the fields, or field and road would run together in brown-black.
+        // Pale gravel has enough of the moon and keeps its own tone.
+        gl_FragColor.rgb += painted * vec3(.28,.81,.44) * (.6 + .4 * n.y) * (1. - snow) / (1. + 22. * dot(painted,vec3(.3,.5,.2)));
+      #endif`}
     #endif
     #include <colorspace_fragment>
     ${detailed ? stormFog : '#include <fog_fragment>'}
@@ -812,7 +849,7 @@ export function terrainMaterial(texture: THREE.Texture, moon: THREE.Vector3, ori
       flakes: { value: gravelTexture() },
       packedStone: { value: packedStone[light] },
       farms: { value: fieldTexture(runway) },
-      hay: { value: hayTexture() },
+      hay: { value: hayTexture() }, ...(!detailed && tidy.mownOn(origin)),
       stems: { value: turfTexture() },
       moon: { value: moon },
       origin: { value: origin }, time,

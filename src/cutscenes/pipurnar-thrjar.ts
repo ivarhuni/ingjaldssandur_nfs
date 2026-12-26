@@ -2,11 +2,11 @@ import type { Cutscene } from '../cutscene'
 import { pipeSong } from '../ghost-pipes'
 
 export const pipurnar:Cutscene={
-  id:'s10-pipur',title:{is:'Pípurnar þrjár',en:'The three pipes'},stamp:'neon',site:'gudnabud',world:{light:'aurora',winter:false},total:10,open:0,
+  id:'s10-pipur',title:{is:'Pípurnar þrjár',en:'The three pipes'},stamp:'neon',site:'gudnabud',world:{light:'aurora',winter:true},total:10,open:0,
   cast:['arelia','aron','joi','car','rival'],handoff:{vehicle:'cx30',mark:'gudnabud.line',speed:8,liveAt:9.2},
   shots:[
     {t0:0,dur:4,cam:{kind:'wide',on:'gudnabud.top',from:[-8,4.6,-7],to:[-6,2.45,-3],aim:[.5,1.6,13],fov:55,move:'push'},
-      lines:[{t:.3,cue:'s10-pipur-1',who:'arelia',via:'radio',is:'Nú er bara einn eftir á listanum. Kallaðu á hann, Aron.',en:'There is only one left on the list now. Call it, Aron.',hold:3.6}],
+      lines:[{t:.3,cue:'s10-pipur-1',who:'arelia',via:'radio',is:'Nú er bara ein eftir á listanum. Kallaðu á hana, Aron.',en:'There is only one left on the list now. Call her, Aron.',hold:3.6}],
       cues:[{cue:'wind',at:0,until:9.95,gain:.21}]},
     {t0:4,dur:4,cam:{kind:'car',on:'car',from:[4.62,2.88,4.18],to:[4.56,2.41,-3.42],aim:[-.49,.75,.13],fov:46,move:'track'},
       cues:pipeSong.map(({at,cue})=>({at,cue}))},

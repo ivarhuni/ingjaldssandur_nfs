@@ -98,7 +98,7 @@ function seat(number:1|2,drivers:DriverPair,motion:boolean) {
       <div class="split-hud-dial">${ring('nitro',tr('Nitro','Nitró'))}${ring('drift',tr('Drift','Skrið'))}
         <b data-speed></b><small aria-hidden="true">km/h</small><kbd data-comet hidden></kbd></div>
     </div>
-    <div class="split-hud-start" data-start><b data-count></b><span data-device></span></div>
+    <div class="split-hud-start" data-start><b data-count></b><span class="hud-assistive" data-device></span></div>
     ${goSign}
     ${lapNote(false)}
     <div class="split-hud-arrival" data-arrival role="status" hidden>

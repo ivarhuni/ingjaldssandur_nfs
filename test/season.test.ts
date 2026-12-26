@@ -3,7 +3,6 @@ import test from 'node:test'
 import * as T from 'three'
 import { elevation } from '../src/elevation'
 import { activateGraphics } from '../src/graphics'
-import { highlandMist } from '../src/highland-mist'
 import { road624 } from '../src/road-624'
 import { roadSurface } from '../src/road-surface'
 import { RoadLights } from '../src/road-reflections'
@@ -25,7 +24,7 @@ function compile(material: T.Material) {
   return shader
 }
 
-test('a winter stream and its banks see the same cloud at the summer visibility boundary', t => {
+test('the season reaches a stream and its banks alike, with clear air before both', t => {
   activateGraphics({quality:'high'})
   t.after(() => activateGraphics({quality:'low'}))
   const world = makeWorld(beach,'day')
@@ -36,9 +35,53 @@ test('a winter stream and its banks see the same cloud at the summer visibility 
     for (const material of materials) {
       const shader = compile(material)
       assert.equal(material.defines.DAY,1)
-      assert.ok(shader.fragmentShader.includes(highlandMist))
+      // Only rain hangs cloud before the mountains. On a clear day they stand clean.
+      assert.doesNotMatch(shader.fragmentShader,/lowCloud|mistOrigin/)
       assert.equal(shader.defines?.WINTER,winter ? 1 : undefined)
     }
+  }
+})
+
+test('the season decides what snow lies on the hills, and no quality adds any in summer', t => {
+  t.after(() => activateGraphics({quality:'low'}))
+  for (const quality of ['high','medium','low'] as const) {
+    activateGraphics({quality})
+    const world = makeWorld(beach,'day')
+    const { material } = world.getObjectByName('ÍslandsDEM | valley floor and basalt plateaus') as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+    for (const winter of [false,true]) {
+      applySeason(world,'day',winter)
+      assert.equal(compile(material).defines?.WINTER,winter ? 1 : undefined,quality)
+    }
+    const { fragmentShader } = compile(material)
+    // The finest ground has no old snow of its own here; the painted one keeps, in summer, only what lies in the gullies.
+    if (quality === 'high') assert.match(fragmentShader,/float snow = 0\.;/)
+    else assert.match(fragmentShader,/float snow = smoothstep[^#]*#ifndef WINTER[^#]*snow \*= [^;#]*gully\.r[^;#]*n\.y[^;#]*n\.xz[^;#]*;\s*#endif/,quality)
+    // And where the pass has thawed there is moss, not bare autumn stone.
+    if (quality !== 'high') assert.match(fragmentShader,/#if defined\(DESCENT\) && !defined\(WINTER\)[^#]*float cushions/,quality)
+  }
+})
+
+test('the beach is yellow sand in every light, also where the ground is painted', t => {
+  t.after(() => activateGraphics({quality:'low'}))
+  for (const quality of ['medium','low'] as const) {
+    activateGraphics({quality})
+    const { material } = makeWorld(beach,'day').getObjectByName('ÍslandsDEM | valley floor and basalt plateaus') as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+    const sands = [...material.fragmentShader.matchAll(/(?:dry|wet)Sand = vec3\(([\d.]+),([\d.]+),([\d.]+)\)/g)].map(m => m.slice(1).map(Number))
+    assert.equal(sands.length,8)
+    for (const [r,g,b] of sands) assert.ok(r > g && g > b && b < .85 * r,[r,g,b].join())
+    // The first pair is the night's: at most a quarter of the light of the sand by day, or it looks like snow.
+    const bright = (sand:number[]) => sand.reduce((sum,v,i) => sum + v ** 2.2 * [.21,.72,.07][i],0)
+    assert.ok(bright(sands[0]) < .25 * bright(sands[2]),'the beach is white at night')
+  }
+})
+
+test('the fields have a share of the northern lights on the painted ground, and snow does not', t => {
+  t.after(() => activateGraphics({quality:'low'}))
+  for (const quality of ['medium','low'] as const) {
+    activateGraphics({quality})
+    const { material } = makeWorld(beach,'aurora').getObjectByName('ÍslandsDEM | valley floor and basalt plateaus') as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+    assert.match(material.fragmentShader,/#if defined\(AURORA\) && !defined\(WINTER\)[^#]*gl_FragColor\.rgb \+= painted[^;]*\(1\. - snow\)[^;]*;\s*#endif/,quality)
+    assert.ok(material.defines.AURORA && material.defines.LAMPS)
   }
 })
 
@@ -68,7 +111,8 @@ test('winter reuses the world geometry and maps, and leaves vehicle and building
   assert.equal(snowy.fragmentShader.match(/float blanket =/g)?.length,1)
   assert.match(snowy.fragmentShader,/blanket \*= wetEdge/)
   assert.equal(snowy.fragmentShader.match(/texture\w*\(/g)?.length,original.fragmentShader.match(/texture\w*\(/g)?.length)
-  assert.match(compile(grass.material).fragmentShader,/float straw =/)
+  assert.equal(compile(grass.material).defines?.WINTER,1)
+  assert.match(compile((world.getObjectByName('Fescue on cut banks') as T.Mesh).material as T.Material).fragmentShader,/float straw =/)
   assert.match(compile(far.material).fragmentShader,/snow = max\(snow/)
 })
 

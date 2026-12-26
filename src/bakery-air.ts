@@ -1,15 +1,17 @@
 import * as T from 'three'
 import { drawLate, lateUniforms, laidSmoke, placeGLSL, smokeGLSL } from './late-light'
-import { pane, room, table } from './bakery-room'
+import { barn, pane, room, table } from './bakery-plan'
 import type { RoomLight } from './bakery-light'
 
-// The air of the room: the evening sun as it comes in through eight panes, the
-// lamp's own cone, and the steam of warm bread that hangs in both. One
+// The air of the room: the evening sun as it comes in through the hatch, the
+// lamp's own cone, and the steam of hot lummur that hangs in both. One
 // soft layer over the picture. Nothing is marched: a beam is a prism and a cloud
 // is a ball, and how much of a ball or a prism a line of sight runs through is a
 // matter of two divisions.
 
 export const puffs=16
+/** The air of the barn, from corner to corner. */
+const low=[barn.west,0,barn.north] as const,high=[barn.east,barn.ridge,barn.south] as const
 type Mist='steam'
 const tints:Record<Mist,readonly [number,number,number]>={steam:[.92,.93,.96]}
 
@@ -32,10 +34,9 @@ const fragmentShader=/* glsl */`
   // The share of the sun that comes through the window to a place.
   float sunAt(vec3 p) {
     if(sky>.5||p.z<${(-room.z-.05).toFixed(3)}) return 1.;
-    vec2 q=p.xy-beam.xy/beam.z*(p.z-(${(-room.z-.12).toFixed(3)}));
+    vec2 q=p.xy-beam.xy/beam.z*(p.z-(${pane.z.toFixed(3)}));
     vec2 e=min(q-vec2(${pane.x0.toFixed(3)},${pane.y0.toFixed(3)}),vec2(${pane.x1.toFixed(3)},${pane.y1.toFixed(3)})-q);
-    float bar=abs(q.x-(${((pane.x0+pane.x1)/2).toFixed(3)}));
-    return smoothstep(-.02,.05,min(e.x,e.y))*smoothstep(.0,.05,bar);
+    return smoothstep(-.02,.05,min(e.x,e.y));
   }
   void main() {
     vec2 pixel=gl_FragCoord.xy;
@@ -51,10 +52,10 @@ const fragmentShader=/* glsl */`
     vec3 sum=vec3(0.); float cover=0.;
     if(to>from&&open_>0.) {
       // The beam: along the ray the window's own coordinates change evenly.
-      vec2 q0=eye.xy-beam.xy/beam.z*(eye.z-(${(-room.z-.12).toFixed(3)})),dq=ray.xy-beam.xy/beam.z*ray.z;
-      float w=${((pane.x1-pane.x0)/2).toFixed(4)},shaft=0.;
-      if(sky<.5) for(int i=0;i<2;i++) {
-        vec2 c0=vec2(${pane.x0.toFixed(3)}+float(i)*w+.04,${(pane.y0+.03).toFixed(3)}),c1=vec2(${pane.x0.toFixed(3)}+float(i+1)*w-.04,${(pane.y1-.03).toFixed(3)});
+      vec2 q0=eye.xy-beam.xy/beam.z*(eye.z-(${pane.z.toFixed(3)})),dq=ray.xy-beam.xy/beam.z*ray.z;
+      float shaft=0.;
+      if(sky<.5) {
+        vec2 c0=vec2(${(pane.x0+.03).toFixed(3)},${(pane.y0+.03).toFixed(3)}),c1=vec2(${(pane.x1-.03).toFixed(3)},${(pane.y1-.03).toFixed(3)});
         vec2 t0=(c0-q0)/dq,t1=(c1-q0)/dq,lo2=min(t0,t1),hi2=max(t0,t1);
         float s=max(max(lo2.x,lo2.y),from),e=min(min(hi2.x,hi2.y),to);
         if(e>s) {
@@ -117,10 +118,10 @@ export class RoomAir {
     const m=new T.ShaderMaterial({vertexShader,fragmentShader,...laidSmoke,depthTest:false,
       uniforms:{...lateUniforms,fuzz:light.uniforms.fuzz,lensTo:{value:new T.Matrix4()},puff:{value:v()},tone:{value:v()},beam:light.uniforms.beam,
         sunTint:{value:new T.Color(1.25,.76,.42)},lampTint:{value:new T.Color(.62,.46,.30)},roomTint:{value:new T.Color(.40,.37,.34)},lamp:{value:new T.Vector4()},
-        dusty:{value:.1},sky:{value:0},boxLow:{value:new T.Vector3(-room.x,0,-room.z)},boxHigh:{value:new T.Vector3(room.x,room.high,room.z+.3)},airTime:{value:0},open_:{value:1},lens_:{value:new T.Vector4()},screen_:{value:new T.Vector4()}}})
-    m.name='Bakehouse · air'
+        dusty:{value:.1},sky:{value:0},boxLow:{value:new T.Vector3(...low)},boxHigh:{value:new T.Vector3(...high)},airTime:{value:0},open_:{value:1},lens_:{value:new T.Vector4()},screen_:{value:new T.Vector4()}}})
+    m.name='Barn · air'
     this.mesh=new T.Mesh(g,m)
-    this.mesh.name='Bakehouse · air'
+    this.mesh.name='Barn · air'
     this.mesh.frustumCulled=false
     drawLate(this.mesh,'smoke','item smoke')
     const size=new T.Vector4()
@@ -137,7 +138,7 @@ export class RoomAir {
     const u=this.mesh.material.uniforms
     u.sky.value=at?1:0
     if(at){u.boxLow.value.set(at[0]-wide,at[1]-1,at[2]-wide);u.boxHigh.value.set(at[0]+wide,at[1]+wide*1.3,at[2]+wide)}
-    else {u.boxLow.value.set(-room.x,0,-room.z);u.boxHigh.value.set(room.x,room.high,room.z+.3)}
+    else {u.boxLow.value.set(...low);u.boxHigh.value.set(...high)}
     this.list.fill(undefined);this.floor=at?at[1]:0
   }
   private floor=0
@@ -167,12 +168,13 @@ export class RoomAir {
   }
 }
 
-/** Small solid things that fly and fall: grains of flour, crumbs, the shells of the eggs. */
-interface Kind {tone:number,size:number,bounce:number,drag:number,stays:number,flour:number,long?:number,glow?:number,rise?:number}
+/** Small solid things that fly and fall: crumbs, berries, sugar, the shells of the eggs. */
+interface Kind {tone:number,size:number,bounce:number,drag:number,stays:number,long?:number,glow?:number,rise?:number}
 export const crumbs={
-  flour:{tone:0xf3ecdc,size:.0055,bounce:0,drag:3.4,stays:.02,flour:10},
-  crumb:{tone:0xb9742c,size:.0060,bounce:.30,drag:.35,stays:9,flour:0},
-  shell:{tone:0xf1ddc4,size:.0090,bounce:.38,drag:.6,stays:12,flour:0},
+  crumb:{tone:0xb9742c,size:.0060,bounce:.30,drag:.35,stays:9},
+  berry:{tone:0x3a49b8,size:.0085,bounce:.16,drag:.3,stays:.35},
+  sugar:{tone:0xfbfaf4,size:.0027,bounce:.1,drag:1.2,stays:.1,glow:2},
+  shell:{tone:0xf1ddc4,size:.0090,bounce:.38,drag:.6,stays:12},
 } as const satisfies Record<string,Kind>
 export type CrumbName=keyof typeof crumbs
 const room_=760
@@ -188,8 +190,6 @@ export class Crumbs {
   private next=0
   private live=0
   private seed=.4177
-  /** Flour that has just come down: x, z and how much. */
-  onFlour?:(x:number,z:number,much:number)=>void
   /** Height of what is under a place. */
   ground:(x:number,z:number,y:number)=>number=(x,z,y)=>Math.abs(x-table.x)<table.half&&Math.abs(z-table.z)<table.deep&&y>table.top-.05?table.top:0
   constructor(light:RoomLight) {
@@ -199,7 +199,7 @@ export class Crumbs {
     g.setAttribute('stuff',new T.BufferAttribute(stuff,4));g.setAttribute('place',g.getAttribute('position'))
     g.setAttribute('color',new T.BufferAttribute(new Float32Array(n*3).fill(1),3))
     this.mesh=new T.InstancedMesh(g,light.paint(),room_)
-    this.mesh.name='Bakehouse · crumbs'
+    this.mesh.name='Barn · crumbs'
     this.mesh.frustumCulled=false
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.mesh.setColorAt(0,new T.Color(1,1,1))
@@ -240,7 +240,6 @@ export class Crumbs {
         const low=this.ground(at[a],at[a+2],at[a+1]-speed[a+1]*dt)+this.size[i]*.6
         if(at[a+1]<low) {
           at[a+1]=low
-          if(k.flour)this.onFlour?.(at[a],at[a+2],k.flour*this.size[i]/k.size)
           if(-speed[a+1]*k.bounce>.25){speed[a+1]*=-k.bounce;speed[a]*=.6;speed[a+2]*=.6}
           else {speed[a]=speed[a+1]=speed[a+2]=0;this.turn[2*i+1]=0;life[i]=Math.min(life[i],k.stays)}
         }
@@ -256,7 +255,7 @@ export class Crumbs {
 }
 const white=new T.Color(1,1,1),colour=new T.Color(),matrix=new T.Matrix4(),nothing=new T.Matrix4().makeScale(0,0,0),vec=new T.Vector3(),euler=new T.Euler()
 
-/** Flour on the table: it falls, it is wiped away, and a mitten leaves its print. */
+/** Flour on the table, where it has fallen. */
 export class FlourMap {
   private dirty=false
   constructor(private readonly light:RoomLight) {}
@@ -273,17 +272,5 @@ export class FlourMap {
     }
   }
   fall(x:number,z:number,much:number,r=.035) { this.each(x,z,r,(was,near,i,j)=>was+much*near*(.5+((i*73^j*151)&255)/255)) }
-  wipe(x:number,z:number,r:number,much:number) { this.each(x,z,r,(was,near)=>was*(1-Math.min(1,much*near*1.6))) }
-  /** The print of a hand with its thumb, or of a paw or a hoof. */
-  print(x:number,z:number,side:1|-1,turn=0) {
-    const c=Math.cos(turn),s=Math.sin(turn)
-    this.each(x,z,.13,(was,_n,i,j)=>{
-      const {across,deep}=this.light,px=((i+.5)/across-.5)*2*table.half+table.x-x,pz=((j+.5)/deep-.5)*2*table.deep+table.z-z
-      const u=px*c-pz*s,v=px*s+pz*c
-      const palm=Math.hypot(u/.050,(v+.035)/.088),ax=side*.040,az=.012,bx=side*.088,bz=-.044,t=Math.max(0,Math.min(1,((u-ax)*(bx-ax)+(v-az)*(bz-az))/((bx-ax)**2+(bz-az)**2)))
-      const thumb=Math.hypot(u-ax-t*(bx-ax),v-az-t*(bz-az))/.021,e=Math.min(palm,thumb)
-      return e<1?was*.12:e<1.18?Math.min(255,was+26):was
-    })
-  }
   flush() { if(this.dirty){this.light.flourMap.needsUpdate=true;this.dirty=false} }
 }

@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import { tracks } from './tracks'
 import { performance as buildSpec } from './performance'
 import type { Car, Drive, Track, Tune } from './types'
@@ -32,7 +33,7 @@ export function saveDrift(track:Track, score:number) {
   const id=key(track)
   session.set(id,score)
   if(typeof window!=='undefined') {
-    try { window.localStorage.setItem(id,String(score)) } catch { /* Keep the in-session best. */ }
+    try { write(window.localStorage,id,String(score)) } catch { /* Keep the in-session best. */ }
   }
   return true
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Inputs, keyName, readKeyboardLayout } from '../src/input'
+import { flipButtons, Inputs, keyName, readKeyboardLayout } from '../src/input'
 import type { Action } from '../src/input'
 import { setLanguage } from '../src/i18n'
 
@@ -52,6 +52,32 @@ test('keyboard holds, aliases, repeat, pause, independent nav drain and one-tick
   i.dispose()
   key('KeyQ')
   assert.equal(i.drive().shiftDown,false)
+})
+
+test('M and the two shoulders of any pad turn the shelf and the map over, once for each press and never in a race',()=>{
+  const {inputs:i,key}=fixture()
+  i.poll();i.actions(false)
+  key('KeyM');key('KeyM',true,true);key('KeyM',false);i.poll()
+  assert.deepEqual(i.actions(false),['flip'])
+  key('KeyM');key('KeyM',false);i.poll()
+  assert.deepEqual(i.actions(true),[])
+  assert.deepEqual(i.actions(false),[],'nothing is left of it for the menu')
+  i.dispose()
+  for(const id of ['Xbox Wireless Controller (STANDARD GAMEPAD)','DualShock 4','DualSense','Nintendo Switch Pro Controller','Unknown pad'])for(const n of [4,5]) {
+    const {inputs,web:pads}=fixture(), pad=joystick(id,0,[0,0,0,0]), name=id+' '+n
+    pads.push(pad);inputs.poll();inputs.actions(false)
+    pad.buttons[n]=1
+    for(let k=0;k<20;k++)inputs.poll()
+    assert.deepEqual(inputs.actions(false),['flip'],name)
+    pad.buttons[n]=0;inputs.poll();pad.buttons[n]=1;inputs.poll()
+    assert.deepEqual(inputs.actions(true),[],name+' in a race')
+    // Held from the race into the menu it does nothing until it is pressed anew.
+    inputs.clear();for(let k=0;k<5;k++)inputs.poll()
+    assert.deepEqual(inputs.actions(false),[],name+' held')
+    pad.buttons[n]=0;inputs.poll();pad.buttons[n]=1;inputs.poll()
+    assert.deepEqual(inputs.actions(false),['flip'],name+' again')
+    inputs.dispose()
+  }
 })
 
 test('on the board after a race the driving keys and the stick choose nothing, held or pressed; the arrows and the direction pad do',()=>{
@@ -2086,4 +2112,28 @@ test('the keys that fly the camera do nothing else, whatever a race uses them fo
   i.flying=false
   key('KeyW')
   assert.deepEqual(i.actions(false),['up'],'a menu reads it as before')
+})
+
+test('the button that turns a menu over is shown only while it does so',()=>{
+  const {inputs:i,key,web}=fixture()
+  const pad=joystick('Xbox Wireless Controller',0,[0,0,0,0])
+  web.push(pad);i.poll();i.actions(false)
+  const press=(n:number)=>{pad.buttons[n]=1;i.poll();pad.buttons[n]=0;i.poll();return i.actions(false)}
+  const table=i.config.controller, [left,right]=flipButtons.map(n=>i.placeLabel(n))
+  assert.deepEqual([i.flipLabel('keyboard'),i.flipLabel('controller'),i.flipLabel('wheel')],['M',left,''])
+  key('KeyM');assert.deepEqual(i.actions(false),['flip']);key('KeyM',false)
+  // M is given to the camera: it drives from the shelf, and turns nothing over.
+  i.config.keyboard.KeyM='camera'
+  assert.equal(i.flipLabel('keyboard'),'')
+  key('KeyM');assert.deepEqual(i.actions(false),['camera']);key('KeyM',false)
+  i.config.keyboard.KeyM='item'
+  assert.equal(i.flipLabel('keyboard'),'M','a thing for the race takes nothing from a menu')
+  // One shoulder is Back: the other one is named. Then both are taken.
+  table.back={...table.camera!,index:4}
+  assert.equal(i.flipLabel('controller'),right)
+  assert.ok(!press(4).includes('flip'));assert.ok(press(5).includes('flip'))
+  table.camera={...table.camera!,index:5}
+  assert.equal(i.flipLabel('controller'),'')
+  assert.ok(!press(5).includes('flip'))
+  i.dispose()
 })

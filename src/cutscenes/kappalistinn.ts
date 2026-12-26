@@ -67,7 +67,7 @@ export const kappalistinn:Cutscene={
         {who:'aron',at:'hall.list.aron',t:13,dur:1.2,do:'glance',toward:'hall.slate.top',face:'oh'},
         {who:'aron',at:'hall.list.aron',t:14.15,dur:.7,do:'nod',toward:'hall.slate.top',face:'set'},
       ],
-      lines:[{t:13.3,cue:'s02-open-3',who:'arelia',via:'room',is:'Efst er Draugurinn. Og enginn nær honum.',en:'At the top is the Ghost. And nobody catches it.',hold:3}]},
+      lines:[{t:13.3,cue:'s02-open-3',who:'arelia',via:'room',is:'Efst er Brekkuskotta. Enginn nær henni.',en:'At the top is Brekkuskotta. Nobody catches her.',hold:3}]},
     {t0:15,dur:2,
       cam:{kind:'close',on:'joi',from:[.62,1.56,1.18],aim:[.04,1.55,0],fov:37,move:'hold'},
       acts:[
@@ -124,7 +124,7 @@ export const kappalistinn:Cutscene={
   ],
 }
 
-// Spring, low enough to talk over; down six decibels for the line about the Ghost.
+// Spring, low enough to talk over; down six decibels for the line about Brekkuskotta.
 export const kappalistinnBed:SceneBed={name:'spring',steps:[
   {t:0,level:0,wall:5000,lag:.01},{t:.7,level:.5,wall:9000,lag:.6},{t:11.8,level:.12,wall:900,lag:.12},{t:12.75,level:.26,wall:5000,lag:.3},
   {t:17,level:.5,wall:9000,lag:.5},{t:22,level:.62,wall:12000,lag:.3},{t:29,level:.4,wall:9000,lag:.6},

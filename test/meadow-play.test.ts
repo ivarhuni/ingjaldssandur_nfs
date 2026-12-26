@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
+import { aloft } from '../src/aloft'
 import { hayFall } from '../src/hay-fall'
+import { mown } from '../src/meadow-herbs'
+import type { MeadowFluff } from '../src/meadow-fluff'
+import { MeadowWake } from '../src/meadow-wake'
+import { terrainFor } from '../src/terrain-height'
 import { fieldGLSL } from '../src/meadow-field'
 import { behindFront, front } from '../src/meadow-gusts'
-import { heads, MeadowWigs, topAt, topMap } from '../src/meadow-wig'
+import { caught, clumps, heads, MeadowWigs, mopFor, straws, topAt, topMap } from '../src/meadow-wig'
 import { racingTracks } from '../src/tracks'
 
 /** A car of three boxes: bonnet, cabin, boot. Its body hangs in a frame of its own beside the wheels. */
@@ -53,51 +58,118 @@ test('the map of a car knows bonnet, roof and the air beside it', () => {
   assert.equal(topAt(map, 3, 0), undefined)
 })
 
-test('a car wears grass, hay and flowers home, loses them to the wind, and starts the next race clean', () => {
-  const wigs = new MeadowWigs({}, {}), one = car(), far = car(60, 0)
+test('a car stays clean, and a long way through tall grass leaves at most three straws along its front edge', () => {
+  const wigs = new MeadowWigs({}, {}), one = car(), far = car(60, 0), [hay, nose] = wigs.root.children as T.Mesh<T.InstancedBufferGeometry>[]
   hayFall.take()
   wigs.update([one], .05); wigs.update([one, far], .05)
   assert.ok(wigs.root.children.every(m => !m.visible), 'nothing is drawn for clean cars')
-  for (let i = 0; i < 400; i++) wigs.gather(one.root, .01, 0, 'buttercup', .02)
-  const fringe = wigs.worn(one.root)!
-  assert.ok(fringe.grass > .4 && fringe.grass <= .55 && !fringe.hay && fringe.flowers > .9)
-  hayFall.shower(one.root.position.x, one.root.position.z, .75)
+  wigs.gather(one.root, .2)
   wigs.update([one, far], .05)
-  assert.ok(wigs.worn(one.root)!.hay > .7)
-  assert.equal(wigs.worn(far.root)!.hay, 0)
-  assert.ok(wigs.root.children.every(m => m.visible))
+  assert.ok(!hay.visible && !nose.visible, 'twenty metres of it are nothing')
+  for (let i = 0; i < 400; i++) wigs.gather(one.root, .01)
+  wigs.update([one, far], .05)
+  assert.ok(!hay.visible && nose.visible)
+  assert.equal(caught, 3)
+  assert.equal(nose.geometry.instanceCount, caught)
+  // All of them at the bumper, below the top of the bonnet: none on glass, roof or plate.
+  const { perch } = nose.geometry.attributes
+  for (let i = 0; i < caught; i++) assert.ok(Math.abs(perch.getX(i)) < .9 && perch.getZ(i) < -2 && perch.getY(i) <= .91, [perch.getX(i), perch.getY(i), perch.getZ(i)].join())
+  assert.deepEqual(wigs.worn(far.root), { hay: 0, grass: 0 })
+  drive(wigs, one, 45, 60)
+  assert.ok(wigs.worn(one.root)!.grass < .3, 'the road takes them off again')
+  wigs.dispose()
+})
+
+test('a picture painted again while the game stands still spends no hay and throws none', () => {
+  const thrown: number[][] = [], before = aloft.air
+  aloft.air = { seconds: 0, grains: { add: (...grain: number[]) => { thrown.push(grain) } } } as unknown as typeof aloft.air
+  try {
+    const wigs = new MeadowWigs({}, {}), one = car()
+    hayFall.take()
+    wigs.update([one], 1 / 60)
+    hayFall.shower(0, 0, .75)
+    const list = (wigs as unknown as { list: ({ fell: number, hay: number, age: number, owed: number, grass: number } | undefined)[] }).list
+    let still = 0
+    for (let i = 0; i < 60 * (mopFor + .2); i++) {
+      wigs.update([one], 1 / 60)
+      // Before every single step, so also just before a clump goes.
+      const was = structuredClone({ ...list[0], car: 0, frame: 0 }), flying = thrown.length
+      wigs.update([one], 0)
+      assert.deepEqual(structuredClone({ ...list[0], car: 0, frame: 0 }), was)
+      assert.equal(thrown.length, flying)
+      if (was.hay! > 0 && was.hay! < was.fell!) still++
+    }
+    assert.ok(still > 80, 'it slid meanwhile')
+    assert.equal(thrown.length, Math.floor(.75 * clumps), 'and still all of it went')
+    assert.ok(thrown.every(grain => grain.every(Number.isFinite)))
+    // Hay that comes down in a pause lies on the car when the game goes on.
+    hayFall.shower(0, 0, .75)
+    wigs.update([one], 0)
+    assert.equal(wigs.worn(one.root)!.hay, 0)
+    wigs.update([one], 1 / 60)
+    assert.ok(wigs.worn(one.root)!.hay > .7)
+    wigs.dispose()
+  } finally { aloft.air = before }
+})
+
+test('straws come from long grass: not from the beach, the open heath or a mown field', () => {
+  const track = racingTracks.find(t => t.id === 'saebol')!, land = terrainFor(track)
+  const origin = new T.Vector2((track.lon + 23.69) * 45400, (66.04 - track.lat) * 111500)
+  let metres = 0
+  const wake = new MeadowWake(land, origin, { random: () => .5, toss() {} } as unknown as MeadowFluff, { gather: (_: T.Object3D, much: number) => { metres += much * 100 } } as unknown as MeadowWigs)
+  const drive = (x: number, z: number) => {
+    const who = {}
+    metres = 0
+    for (let k = 0; k < 2; k++) wake.drive(who, { x: x + k * .5, y: land.height(x, z), z, nx: 1, nz: 0, rear: 1.4, track: .8, right: .9, ahead: 2.2, speed: 15 }, k / 30, 1 / 30)
+    return metres > 0
+  }
+  const cut = (x: number, z: number) => mown(x + origin.x, z + origin.y)
+  let sand = 0, field = 0, verge = 0, caughtSome = 0
+  for (let d = 0; d < track.length; d += 20) {
+    const { position, right } = track.at(d)
+    for (let across = -400; across <= 400; across += 5) {
+      const x = position.x + right.x * across, z = position.z + right.z * across, edge = land.roadEdge(x, z)
+      if (edge < 2.2) continue
+      if (land.sand(x, z) > .5) { sand++; assert.ok(!drive(x, z), 'sand at ' + [x, z]) }
+      else if (cut(x, z) && cut(x + .5, z)) { field++; assert.ok(!drive(x, z), 'a field at ' + [x, z]) }
+      else if (edge < 4 && land.roadEdge(x + .5, z) < 4.4 && land.sand(x, z) === 0 && !land.inYard(x, z, 2) && land.height(x, z) > 4 && land.nearbyRiver(x, z) > 20) { verge++; caughtSome += +drive(x, z) }
+    }
+  }
+  assert.ok(sand > 50 && field > 50 && verge > 20, [sand, field, verge].join())
+  assert.ok(caughtSome > .9 * verge, caughtSome + ' of ' + verge)
+})
+
+test('hay lies on a car only when the bale has burst over it, and is gone five seconds later', () => {
+  const wigs = new MeadowWigs({}, {}), one = car(), [hay, nose] = wigs.root.children as T.Mesh<T.InstancedBufferGeometry>[]
+  hayFall.take()
+  wigs.update([one], .05)
+  // Beside the door, behind the boot.
+  hayFall.shower(2.4, 0, 1); hayFall.shower(0, 4, 1)
+  wigs.update([one], .05)
+  assert.equal(wigs.worn(one.root)!.hay, 0)
+  hayFall.shower(.3, -1, .75)
+  wigs.update([one], .05)
+  assert.ok(wigs.worn(one.root)!.hay > .7 && hay.visible && !nose.visible)
   // Every straw lies on the car, not beside or inside it.
-  const straws = (wigs.root.children[0] as T.Mesh).geometry.attributes.perch
-  for (let i = 0; i < 26 * 32; i++) assert.ok(Math.abs(straws.getX(i)) < 1.05 && Math.abs(straws.getZ(i)) < 2.4 && straws.getY(i) > .6 && straws.getY(i) < 1.7)
-  drive(wigs, one, 4, 10)
-  assert.ok(wigs.worn(one.root)!.hay > .65, 'at a stroll it stays')
-  drive(wigs, one, 45, 12)
-  const left = wigs.worn(one.root)!
-  assert.ok(left.hay < .4 && left.hay > .02, 'left ' + left.hay)
-  drive(wigs, one, 45, 90)
-  assert.ok(wigs.worn(one.root)!.flowers > .05, 'one flower stays until the finish')
+  const { perch } = hay.geometry.attributes
+  for (let i = 0; i < clumps * straws; i++) assert.ok(Math.abs(perch.getX(i)) < 1.05 && Math.abs(perch.getZ(i)) < 2.4 && perch.getY(i) > .6 && perch.getY(i) < 1.7)
+  drive(wigs, one, 4, 3)
+  assert.ok(wigs.worn(one.root)!.hay > .7)
+  let last = 1
+  for (let i = 0; i < 30; i++) { drive(wigs, one, 4, .05); const now = wigs.worn(one.root)!.hay; assert.ok(now <= last && last - now < .3, 'straw by straw'); last = now }
+  drive(wigs, one, 4, mopFor - 4.4)
+  assert.equal(wigs.worn(one.root)!.hay, 0)
+  assert.ok(!hay.visible)
+  // A new race starts clean.
+  hayFall.shower(one.root.position.x, one.root.position.z, .75)
+  wigs.update([one], .05)
+  assert.ok(hay.visible)
   wigs.reset()
   wigs.update([one], .05)
-  assert.deepEqual(wigs.worn(one.root), { hay: 0, grass: 0, flowers: 0 })
+  assert.deepEqual(wigs.worn(one.root), { hay: 0, grass: 0 })
   assert.ok(wigs.root.children.every(m => !m.visible))
   // More cars than can wear one are no trouble.
   const pack = Array.from({ length: heads + 3 }, (_, i) => car(i * 5, 0))
   for (let i = 0; i < heads + 3; i++) wigs.update([one, ...pack], .05)
-  wigs.dispose()
-})
-
-test('in a race the roof is clean eight seconds later, the last flower too', () => {
-  const wigs = new MeadowWigs({}, {}), one = car()
-  wigs.brief = true
-  hayFall.take()
-  wigs.update([one], .05)
-  for (let i = 0; i < 400; i++) wigs.gather(one.root, .01, 0, 'buttercup', .02)
-  hayFall.shower(one.root.position.x, one.root.position.z, .75)
-  wigs.update([one], .05)
-  assert.ok(wigs.worn(one.root)!.hay > .7)
-  drive(wigs, one, 45, 8)
-  const { hay, grass, flowers } = wigs.worn(one.root)!
-  assert.ok(Math.max(hay, grass, flowers) < .01, [hay, grass, flowers].join())
-  assert.ok(wigs.root.children.every(m => !m.visible))
   wigs.dispose()
 })

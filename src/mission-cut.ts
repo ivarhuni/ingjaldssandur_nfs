@@ -10,7 +10,7 @@ import { wipeSeconds, type LensTheatre, type Wipe } from './mission-lens'
 
 export type V3=readonly [x:number,y:number,z:number]
 /** Where something stands. yaw is the game's own: 0 faces north (-z) and grows clockwise. */
-export interface Stand {x:number,z:number,yaw:number,y?:number,/** The lens stays with them after the dance: no flight over the place. */near?:boolean}
+export interface Stand {x:number,z:number,yaw:number,y?:number}
 type Spot=V3|(()=>{x:number,y:number,z:number})
 export interface Look {
   /** In the valley: x, metres above the ground there, z. With `on`: right of it, above it and ahead of it. A function gives a place as it is. */
@@ -30,6 +30,8 @@ export interface KitShot {
   /** How it comes after the one before: behind a wipe, or the lens flies there (join seconds, .9 unless said). */
   readonly wipe?:Wipe
   readonly join?:number
+  /** There is a wall between here and play. Whoever leaves the film here comes through this wipe instead of flying; the mission has it ready (MissionKit.wipes). */
+  readonly apart?:Wipe
   /** A line of the host at its start. */
   readonly say?:string
   readonly begin?:()=>void
@@ -175,20 +177,23 @@ export class MissionCut {
       return
     }
     if(!running||running.landing!==undefined)return
+    const {apart}=running.shots[running.i]
+    // The lens is with play from now on, and that is no jump to be hidden.
+    if(apart) {this.wipe(apart);copy(this.asked,this.seen);this.rush.set(0,0,0)}
     running.i=running.shots.length-1
-    running.landing=0
+    running.landing=apart?Infinity:0
     running.rise=undefined
     copy(this.seen,this.from)
   }
 
   private side():1|-1 {return ++this.turnOf%2?1:-1}
-  private wipe(kind:Wipe) {
+  private wipe(kind:Wipe,seconds=wipeSeconds[kind]) {
     const {theatre}=this.house
     if(!theatre)return
     this.settle()
     const still=this.house.keep()
-    theatre.begin(kind,{still,way:this.side()})
-    this.house.swish?.(kind,wipeSeconds[kind])
+    theatre.begin(kind,{still,seconds,way:this.side()})
+    this.house.swish?.(kind,seconds)
   }
   /** A change that was still under way is over at once. */
   private settle() {
@@ -349,7 +354,7 @@ export class MissionCut {
     return copy(asked,out)
   }
   /** The next picture may stand anywhere: this one goes over into it. */
-  dissolve() {this.wipe('fade')}
+  dissolve(seconds?:number) {this.wipe('fade',seconds)}
   /** Play is over and somebody else has the lens: keeps what play asks for, and tells where the lens is. */
   rest(eye:Vector3,aim:Vector3,fov:number):View {
     const {asked}=this

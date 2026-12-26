@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { placeSkyLight, type SkyLight } from './sky'
+import { road624 } from './road-624'
+import { skyDirection, type SkyLight } from './sky'
 
 // What a flock throws into the air: breath on a cold morning, steam from wet wool,
 // drops from a shake, turf and gravel from the hooves. Each is written once when it
@@ -87,10 +88,9 @@ export class HerdAir {
     g.setAttribute('motion', new T.InterleavedBufferAttribute(rows, 4, 4))
     g.setAttribute('look', new T.InterleavedBufferAttribute(rows, 4, 8))
     g.instanceCount = room
-    const [sun, sunPower, dome, domePower] = tones[light], sunAt = new T.Vector3(0, 1, 0)
-    placeSkyLight(light, sunAt)
+    const [sun, sunPower, dome, domePower] = tones[light]
     const mesh = this.mesh = new T.Mesh(g, new T.ShaderMaterial({ name: 'Breath of the flock', vertexShader, fragmentShader, transparent: true, depthWrite: false,
-      uniforms: { seconds: this.clock, sunAt: { value: sunAt.normalize() }, sunlight: { value: new T.Color(sun).multiplyScalar(sunPower) }, dome: { value: new T.Color(dome).multiplyScalar(domePower) }, soil: { value: new T.Color(soil) } } }))
+      uniforms: { seconds: this.clock, sunAt: { value: skyDirection(road624, light) }, sunlight: { value: new T.Color(sun).multiplyScalar(sunPower) }, dome: { value: new T.Color(dome).multiplyScalar(domePower) }, soil: { value: new T.Color(soil) } } }))
     mesh.name = 'Breath of the flock'
     mesh.frustumCulled = false
     mesh.renderOrder = 3

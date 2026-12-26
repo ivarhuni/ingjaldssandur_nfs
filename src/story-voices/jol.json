@@ -1,0 +1,50 @@
+{
+  "jol-1a": {
+    "speaker": "gudni",
+    "text": "Eruð þið komnir yfir Sandsheiði?",
+    "duration": 1.943,
+    "file": "jol-1a.mp3"
+  },
+  "jol-1b": {
+    "speaker": "gudni",
+    "text": "Keyrið bara beint í gegnum skaflana.",
+    "duration": 2.314,
+    "file": "jol-1b.mp3"
+  },
+  "jol-3b": {
+    "speaker": "betty",
+    "text": "Himinninn er líka kominn í jólafötin.",
+    "duration": 2.234,
+    "file": "jol-3b.mp3"
+  },
+  "jol-4a": {
+    "speaker": "arelia",
+    "text": "Gleðileg jól, Aron Máni minn.",
+    "duration": 1.585,
+    "file": "jol-4a.mp3"
+  },
+  "jol-4b": {
+    "speaker": "arelia",
+    "text": "Komið inn með tréð.",
+    "duration": 1.117,
+    "file": "jol-4b.mp3"
+  },
+  "jol-2a": {
+    "speaker": "una",
+    "text": "Þarna eruð þið!",
+    "duration": 1.187,
+    "file": "jol-2a.mp3"
+  },
+  "jol-2b": {
+    "speaker": "una",
+    "text": "Ég kveikti á ljósinu í glugganum.",
+    "duration": 1.934,
+    "file": "jol-2b.mp3"
+  },
+  "jol-3a": {
+    "speaker": "betty",
+    "text": "Lítið upp, strákar.",
+    "duration": 1.557,
+    "file": "jol-3a.mp3"
+  }
+}

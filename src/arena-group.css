@@ -1,0 +1,85 @@
+/* Three or four on one sofa: a number in each corner, the clock at the top, no words. */
+.arena-group {position:absolute;inset:0;pointer-events:none;color:#fff;font-variant-numeric:tabular-nums;
+  --edge:clamp(12px,2.6vmin,40px)}
+.arena-sit {
+  position:absolute;left:50%;bottom:2.4vh;translate:-50% 0;transition:opacity .3s;
+  display:grid;justify-items:center;gap:max(10px,1.7vh);
+}
+.arena-gas {
+  box-sizing:border-box;
+  display:grid;place-items:center;width:max(56px,8.8vh);height:max(56px,8.8vh);
+  color:#0b1830;background:#fff;border-radius:1.6vh;
+  box-shadow:inset 0 -.9vh 0 #c5d2dc,0 0 0 .3vh #0b1830,0 .8vh 1.6vh #04132366;
+  transition:padding .1s,box-shadow .1s;
+}
+.arena-gas svg {display:block;width:62%;margin-bottom:.7vh}
+/* Everybody holds: the key is down. */
+.arena-gas.down {padding-top:.9vh;box-shadow:inset 0 -.2vh 0 #c5d2dc,0 0 0 .3vh #0b1830,0 .3vh .6vh #04132366}
+.arena-gas.down svg {margin-bottom:0}
+/* A dot for each seat, in its colour: empty until somebody sits there. */
+.arena-dots {display:flex;gap:max(8px,1.3vh)}
+.arena-dots i {
+  box-sizing:border-box;width:max(13px,2.1vh);height:max(13px,2.1vh);border-radius:50%;
+  background:#0b1830;border:max(2.5px,.4vh) solid var(--seat);box-shadow:0 0 0 max(2px,.3vh) #0b1830;
+  transition:background .25s,scale .25s cubic-bezier(.3,1.6,.5,1);
+}
+.arena-dots i.on {background:var(--seat);scale:1.25}
+.arena-tile {
+  position:absolute;display:flex;align-items:stretch;opacity:0;transition:opacity .4s;
+  font:800 italic clamp(22px,4.4vmin,72px)/1 var(--display);
+  background:#06121fe6;
+}
+.arena-tile[hidden] {display:none}
+.arena-tile b {display:grid;place-items:center;min-width:1.3em;padding:.17em .1em .2em;background:var(--seat);color:#06121f}
+.arena-tile strong {display:grid;place-items:center;min-width:2.3em;padding:.17em .42em .2em;font:inherit;text-align:center}
+.arena-tile[data-seat="1"],.arena-tile[data-seat="3"] {left:var(--edge)}
+.arena-tile[data-seat="2"],.arena-tile[data-seat="4"] {right:var(--edge);flex-direction:row-reverse}
+.arena-tile[data-seat="1"],.arena-tile[data-seat="2"] {top:var(--edge)}
+.arena-tile[data-seat="3"],.arena-tile[data-seat="4"] {bottom:var(--edge)}
+.arena-group-clock {
+  position:absolute;top:var(--edge);left:50%;translate:-50% 0;opacity:0;transition:opacity .4s;
+  padding:.14em .5em .19em;font:800 clamp(26px,4.9vmin,80px)/1 var(--display);letter-spacing:.02em;background:#06121fe6;
+}
+.arena-group[data-phase="round"] :is(.arena-tile,.arena-group-clock) {opacity:1}
+.arena-group:not([data-phase="sit"]) .arena-sit {opacity:0}
+/* Nothing else lies on the glass while the family plays: Escape or Start pauses. */
+[data-screen="field"]:has(.arena-group) .pause-icon {opacity:0;pointer-events:none}
+/* One or two people: the same glass, with a dial for each and, as a picture,
+   what the car holds. The radar stays where the picture does not show the ring. */
+.arena-hud.quiet {--edge:var(--gutter)}
+.arena-hud.quiet .arena-tile {opacity:1;font-size:2.45em}
+.arena-hud.quiet .arena-tile:not([data-seat]) {left:var(--edge);top:var(--edge)}
+.arena-hud.quiet .arena-clock {border-bottom:0;font-size:2.72em;letter-spacing:.02em;background:#06121fe6}
+.arena-hud.quiet.pair.shared .arena-map {display:none}
+/* The dial stands in the right corner: the second half's radar goes to its left one. */
+.arena-hud.quiet.pair.side.seat-2 .arena-map {left:var(--edge);right:auto}
+.arena-hud.quiet .arena-power {flex-direction:column;gap:.45em;padding:.55em .7em .6em;clip-path:none;background:#06121fe6}
+.arena-hud.quiet.pair.side.seat-2 .arena-power {clip-path:none}
+.arena-hud.quiet .arena-power svg {width:3em}
+.arena-hud.quiet .arena-power>span {display:grid;justify-items:center;gap:.5em}
+.arena-hud.quiet .arena-power .arena-reload {width:3em;margin:0}
+.arena-hud.quiet .arena-power b {min-width:1.2em;margin:0;text-align:center}
+@media (min-width:541px) {
+  .arena-hud.quiet .arena-item,.arena-hud.quiet.pair .arena-item {top:calc(var(--gutter) + 4.8em)}
+}
+.arena-hud.quiet .arena-item-label {padding:0;background:none}
+.arena-hud.quiet .arena-item-label :is(strong,i) {display:none}
+.arena-hud.quiet .arena-item-label>span {font-size:0}
+.arena-hud.quiet .arena-item-label b {font-size:clamp(15px,2.3vmin,36px)}
+
+/* The board of a sofa: a number, what it did, the count, and the cup, each on one line. */
+.play-results .arena-results {justify-items:stretch;width:max-content;min-width:min(100%,24em)}
+.play-results .arena-result {white-space:nowrap}
+.play-results .arena-result-place {display:none}
+.play-results .arena-result strong {margin-left:auto}
+
+/* The present of the day lies beside an arena's board, never on its title or on what somebody won,
+   and it falls to its place behind them. */
+.play-results.arena-board {z-index:1}
+.play-results.arena-board~.plate-award {z-index:0}
+@media (orientation:landscape) {
+  .play-results.arena-board~.plate-award {left:80vw;bottom:7vh}
+}
+@media (orientation:portrait) {
+  .play-results.arena-board~.plate-award {bottom:4vh}
+}

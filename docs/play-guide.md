@@ -41,18 +41,20 @@ Open **Hlé → Skoða takkana / Pause → Button guide** to try [the controls](
 
 ### Aron and Grandpa
 
-Open **Saga / Story** and choose **1 leikmaður** or **2 leikmenn** (one or two players). One player is always offered first. On **Hver keyrir? / Who’s driving?**, two players share one car: one drives and the other helps. Four-year-old Aron Máni and his grandfather Jói Afi, 62, ride together. Pick the driver and plate, then open **Kort af Sandinum / Valley map**. Story remembers the driver and plate separately from racing. Their relatives speak Icelandic. You get to answer for both of them.
+Open **Ævintýri Arons & Afa / Aron & Afi’s Adventures**, the first card of the main menu, and choose **1 leikmaður** or **2 leikmenn** (one or two players). One player is always offered first. On **Hver keyrir? / Who’s driving?**, two players share one car: one drives and the other helps. Four-year-old Aron Máni and his grandfather Jói Afi, 62, ride together. Pick the driver and plate, then open **Ævintýrin / The adventures**. Story remembers the driver and plate separately from racing. Their relatives speak Icelandic. You get to answer for both of them.
 
 [![Jói Afi and Aron Máni in the 3D story](images/next/duo.png)](../production/story.md)
 
 [![Fourteen activities at eleven stops on the valley map](images/saga/valley.png)](../production/story.md#beyond-the-logbook)
 
+- **Every adventure stands on one shelf.** Each has a picture card, on four shelves: the ten chapters of **Hringurinn okkar / Our Lap**, **Heima á bænum / Home on the farm**, **Út að leika / Out to play** and **Himinn, sjór og snjór / Sky, sea and snow**. A finished one shows your last photograph from it and a green tick, and the star at the top counts them all. The glowing card with the arrow over it is the next one in the story.
+- **Kortið / The map** is the other side of the shelf. Press **M**, either shoulder button on a controller, or the button at the top to turn it over and back.
 - **Light the valley.** The map starts in the dark. Ten neon signs wait to be lit, one for each part of the story. Lamps lead to the next job, and finish cards go on to it. When a part is done, a red lever waits on the map. Hold the accelerator for one second to pull it. A tap only throws sparks. Two players hold both accelerators together. On the bridge over Áin, either player can drive across to light the rails. Every activity stays open whatever is lit, and the signs glow in the races too, after dusk.
 - **Watch the CX-30 wake up.** Each of the 24 jobs lights one more lamp on the family car. Count them on the two bars at the back. Every six lamps add something to the car. Once the gold crown appears, boost to leave a trail of northern lights. Replaying a job keeps its lamp in the same place.
-- **Spila / Play** goes straight to the selected activity. Choose the open book at Brekka for ten connected chapters, from rounding up Kolla to the family race.
+- **Spila / Play** goes straight to the selected activity. On the map, the open book at Brekka brings you back to the shelf and the ten connected chapters, from rounding up Kolla to the family race.
 - **Keep moving.** Hold the accelerator to follow the arrow. Call the sheep, wrap hay or pick up beach litter as you pass. Tap the pictured tool to help early. The crew stops to stack bales, sort bags and hand over the wood.
 - **On the illustrated pages**, tap a stepping stone for Kolla, match beach finds to bags or jump through five snowy gates. Tap again in midair for a gold light. Either player can join in. To play with the accelerator, release it and hold it again. Pause keeps your place. Leaving an unfinished page restarts just that game.
-- **Keyra þangað / Drive there** sets off in the CX-30. Press **C** on the map as a shortcut. Hold the accelerator for guidance or steer off on your own. The helper can switch destinations en route. Stop by the sign, choose a picture with left or right and press the indicated button. On PS4 and Switch Pro, use the item button so you can drive past a stop with the throttle held.
+- **Keyra þangað / Drive there** sets off in the CX-30. Press **C** on the map or on the shelf as a shortcut. Hold the accelerator for guidance or steer off on your own. The helper can switch destinations en route. Stop by the sign, choose a picture with left or right and press the indicated button. On PS4 and Switch Pro, use the item button so you can drive past a stop with the throttle held.
 - **Two players** share a vehicle and one screen. Use two controllers, a controller and keyboard or a shared keyboard. On a shared keyboard one person starts on **WASD**, the other on **Enter** for tools and **Right Shift** for nitro. Choose **Hlé → Skipta um hlutverk** to trade jobs. Then use the arrows to drive, **V** for tools and **Left Shift** for nitro. In solo the same player handles both jobs.
 - **At the airstrip**, take the red helicopter to fetch Gummi’s runaway tractor wheel and lift Kolla’s lamb home to Brekka, fly the yellow plane to drop five parcels or ride the flying farm wagon through gusts to paint the sky. Hold the accelerator, steer as much as you like and tap the picture’s action button. Press **E** to climb and **Q** to descend, or push the steering stick up or down; on a shared keyboard the arrows seat uses the two keys the flight panel names (**'** and **/** on a US layout). You can let go in flight. The helicopter hovers and winged aircraft circle. The helicopter lands on one tap; the planes land themselves.
 
@@ -60,7 +62,7 @@ Open **Saga / Story** and choose **1 leikmaður** or **2 leikmenn** (one or two 
 | --- | --- |
 | ![Kolla and two sheep waiting for a stepping stone](images/saga/kolla.jpg) | ![A red bow on the last bale](images/saga/bale.jpg) |
 
-Try the other pictures for drone shepherding, repairing 624 with six machines, catch-and-release fishing, photographing birds, Kubb at Samkomuhúsið, bread at Ástún, winter lights and three rides on four wheels, six wheels or skis. The map keeps your stamps. The book remembers unfinished jobs.
+Try the other pictures for drone shepherding, repairing 624 with six machines, catch-and-release fishing, photographing birds, Kubb at Samkomuhúsið, frying lummur (small, thick pancakes) in the barn at Ástún, winter lights and three rides on four wheels, six wheels or skis. The map keeps your stamps. The shelf remembers unfinished jobs.
 
 ## Driver and number plate
 
@@ -159,7 +161,7 @@ The hardware may provide fewer samples. For sharper road surfaces, increase **Te
 
 ## Pick a race
 
-Vorblóms Bikarinn, Quick race, Track map and Saga first ask how many people are playing. **1 leikmaður** (one player) has the focus. **2 leikmenn** (two players) is one press to the right and starts split screen in the races. Keys **1** and **2** answer directly. Split screen is **Hlið við hlið** (side by side) unless you change it in **Stillingar** (Settings): **Uppi og niðri** (top and bottom) or **Saman og sundur** (together and apart), one picture while the cars are close that splits as they draw apart. You can change it from the pause menu during a race, and a split-screen Karmageddon round uses the same choice. The count stays with the mode, including a start from **Hlaða**. In the Cup, a saved cup is named on the card of the count that saved it. Back returns to this choice.
+Aron & Afi’s Adventures, Vorblóms Bikarinn, Quick race and Track map first ask how many people are playing. **1 leikmaður** (one player) has the focus. **2 leikmenn** (two players) is one press to the right and starts split screen in the races. Keys **1** and **2** answer directly. Split screen is **Hlið við hlið** (side by side) unless you change it in **Stillingar** (Settings): **Uppi og niðri** (top and bottom) or **Saman og sundur** (together and apart), one picture while the cars are close that splits as they draw apart. You can change it from the pause menu during a race, and a split-screen Karmageddon round uses the same choice. The count stays with the mode, including a start from **Hlaða**. In the Cup, a saved cup is named on the card of the count that saved it. Back returns to this choice.
 
 | Main menu | What to expect |
 | --- | --- |
@@ -376,6 +378,7 @@ npm start
 | `npm run studio:test -- --cmd 'env LC_ALL=en_US.UTF-8 npm test'` | Game Studios on macOS. Check the report for `exit 0` and the test log for the pass count. |
 | `SANDUR_RACE_SWEEP=1 npm test` | Exercise all vehicles and routes, including recorded laps |
 | `npm run smoke` | Check driver selection, custom plates, three laps at Brekka, retry and exit in a headless browser |
+| `npm run check:missions` | Open everything the menus can open on High, Medium and Low: every mission, visit, page, lever, story drive and race, in every sky, also from a save and with two players. Jump through the parts of each and leave it again. Fails on any error, a shader that does not link, a picture of one colour, a page that never loads or stands still, parts that cannot be jumped to, and on graphics memory that is never given back. A sheet of all the pictures stands in `.studio/missions/missions.jpg`. The `missions` CI step. |
 | `npm run check:warmup` | Line up every long circuit on High, drive both laps past each set-piece and fail on a shader program linked or first used after the countdown starts. Run it after adding a set-piece kind, material or effect. |
 | `npm run check:load-focus` | Blur and hide the window while a race loads, then check that the race opens paused and a hidden window stays silent |
 | `node scripts/check-menu-flow.mjs` | Play the title car's drive-in unseeded and check that the one menu world behind every screen survives a screen change. The `menu` CI step. |

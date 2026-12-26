@@ -2,6 +2,7 @@ import {testBrowser} from './test-browser.mjs'
 // Speed up only the display clock. Physics still runs at the production 120 Hz.
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
+import { watchHome } from './home-first.mjs'
 import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -29,6 +30,7 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
     const errors = []
     page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
     page.on('console',m=>{if(m.type()==='error') errors.push(m.text().slice(0,400))})
+    await watchHome(page)
     await page.addInitScript(({confirmDriver,arrival})=>{
       // Only isolated checks that don't cover driver selection start with a
       // confirmed driver. Smoke and cup drive through the real first-run gate.
@@ -69,7 +71,8 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
     // #ui only: the leaving screen's copy fades out beside it for a moment.
     const names = async()=>page.locator('#ui .selector span').innerText()
     await page.goto(url)
-    await screen('home')
+    // The first load builds every shader and the whole valley; on a Mac that does other work it took more than 25 s.
+    await page.waitForSelector('body[data-screen="home"]',{timeout:90000})
     await page.evaluate(()=>document.fonts.ready)
     // The picture of whatever stood on the screen when a check gave up.
     await flow({page, out, action, click, screen, shot, key, profile, names}).catch(async e=>{

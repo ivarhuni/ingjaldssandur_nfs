@@ -8,6 +8,7 @@ import type { terrainFor } from '../terrain-height'
 import { deckGLSL, reflectDeck } from '../tidal-span'
 import { waterGLSL, waterLights } from './look'
 import { berth, berthMap, berths, streamGeometry } from './streams'
+import { wakeGLSL, wakeUniforms } from './wakes'
 
 type Land = ReturnType<typeof terrainFor>
 export type WaterMaps = { waves: T.Texture, lace: T.Texture, skyline: T.Data3DTexture, skylineAt: T.Vector2, sky: T.CubeTexture }
@@ -19,6 +20,7 @@ const bedGLSL = /* glsl */ `
   uniform highp sampler3D skyline;
   uniform vec2 origin, skylineAt;
   #define point vPlace
+  ${wakeGLSL}
   ${deckGLSL}
   // The valley as the water sees it: sky, mountains below their skyline, and the banks of its own cut.
   vec3 valleyIn(vec3 v, float blur, vec3 daylight, vec2 side) {
@@ -26,7 +28,8 @@ const bedGLSL = /* glsl */ `
     vec3 seen = textureLod(skyCube, v, blur).rgb;
     vec2 at = vPlace.xz + skylineAt;
     vec2 ridge = textureLod(skyline, vec3(.5 + atan(v.x,v.z) * .15915494 + .5 / 128., .5 + at.y / (75. * 81.), .5 + at.x / (395. * 3.)), 0.).rg;
-    float soft = .010 + .022 * blur, hill = 1. - smoothstep(ridge.x - soft, ridge.x + soft, v.y);
+    // Rough water shows a strip of sky and hill rather than a line between them.
+    float strew = .25 * max(0., blur - .3), soft = .010 + strew, hill = 1. - smoothstep(ridge.x - soft, ridge.x + soft, v.y);
     if (hill > 0.) {
       float up = clamp(v.y / max(.03, ridge.x), 0., 1.);
       #ifdef WINTER
@@ -40,7 +43,7 @@ const bedGLSL = /* glsl */ `
     }
     float toward = dot(v.xz, side), tall = toward > 0. ? vBanks.y : vBanks.x;
     float away = (vBanks.z + 1.6 - sign(toward) * vLie.x) / max(.04, abs(toward));
-    float bank = 1. - smoothstep(tall * .55, tall * 1.05 + .05 + .3 * blur, v.y * away);
+    float bank = 1. - smoothstep(tall * .55 - strew * away, tall * 1.05 + .05 + strew * away, v.y * away);
     vec3 turf = daylight * RECIPROCAL_PI * mix(vec3(.10,.095,.08), vec3(.105,.125,.045), smoothstep(.15,.6, v.y * away / max(.2, tall)));
     #ifdef WINTER
       turf = daylight * RECIPROCAL_PI * vec3(.34,.35,.37);
@@ -60,6 +63,8 @@ const surface = /* glsl */ `
     vec2 down = normalize(vFlow.xy), side = vec2(down.y,-down.x);
     float speed = vFlow.z, white = vFlow.w;
     vec4 broad = texture(slowNoise, base / 47.), small = texture(slowNoise, base / 9.3);
+    // Past the beach the stream dips under the sea (streams.ts). It ends there, unevenly, before its last row would lie on the waves like a plank.
+    if (vPlace.y < -.10 + .16 * (small.r - .5) + .10 * (broad.g - .5)) discard;
     // The pattern travels with its own thread of the stream, then hands over to a fresh one.
     float beat = seconds / 2.8 + 2.3 * broad.r, fa = fract(beat), fb = fract(beat + .5), late = abs(2. * fa - 1.);
     vec2 qa = q + vec2(floor(beat) * 1.37, speed * 2.8 * (fa - .5)), qb = q + vec2(floor(beat + .5) * 1.91 + 5.3, speed * 2.8 * (fb - .5));
@@ -74,7 +79,10 @@ const surface = /* glsl */ `
     float crest = wide.z * tall.x + fine.z * tall.y * .5 + stand.z * tall.z;
     vec3 seenBy = vec3(shows(pixel,7.3),shows(pixel,2.1),shows(pixel,11.));
     float spread = .0009 + dot(tall * tall, 1. - seenBy * seenBy);
-    rise.y += vLie.w * 1.25;
+    // Step by step the river goes down over its sills. From afar the moon would light every other step, and the river is a ladder: there the steps are only roughness.
+    float eased = smoothstep(120.,380.,range);
+    rise.y += vLie.w * 1.25 * (1. - .85 * eased);
+    spread = mix(spread, .030, .85 * eased);
 
     // Every stone parts the stream: a cushion before it, two folds behind it and a quiet, foaming lee.
     #ifdef RAIN
@@ -103,7 +111,8 @@ const surface = /* glsl */ `
 
     // How deep it is here: the plan of the river, then the lie of the gravel, then each stone.
     float deep = vLie.z + .20 * (broad.g - .5) + .13 * (small.b - .5);
-    vec2 grad = rise.x * side - rise.y * down;
+    vec4 wake = wakeIn(vPlace.xz);
+    vec2 grad = rise.x * side - rise.y * down + wake.xy;
     vec3 up = normalize(vec3(-grad.x,1.,-grad.y));
     vec3 bent = refract(ray, normalize(vec3(-.6 * grad.x,1.,-.6 * grad.y)), .752);
     vec2 bedAt = base + bent.xz / max(.5,-bent.y) * max(0.,deep);
@@ -123,17 +132,26 @@ const surface = /* glsl */ `
       open = mix(mix(g.open, c.open, cobbled), 1., far);
     }
     float wet = smoothstep(-.010, .030, deep), depth = max(0., deep);
+    // Close by one looks between the ripples at the stones. From the air every ripple bends the look another way, and the river has the colour of its water.
+    float sunk = 1. + 2.4 * smoothstep(70.,240.,range) * smoothstep(.04,.18,-ray.y);
     // Moss and brown algae on what never dries.
     own = mix(own, own * vec3(.62,.60,.30) * 1.25, .55 * smoothstep(.12,.55,depth) * smoothstep(.35,.7,broad.a));
     own *= mix(1., .56, smoothstep(-.16,-.01,deep));
-    vec3 clear = exp(-vec3(.46,.125,.150) * depth * (1. / max(.55,-bent.y) + 1.1));
-    vec3 body = vec3(.046,.128,.126) * (.8 + .4 * small.a);
+    #ifdef SUNSET
+      // A low red sun gives green water nothing to give back: without this the river turns into a brown road between its bars.
+      sunk *= 1.15;
+      float lit = 1. + 1.4 * smoothstep(70.,240.,range) * smoothstep(.04,.18,-ray.y);
+    #else
+      const float lit = 1.;
+    #endif
+    vec3 clear = exp(-vec3(.46,.125,.150) * depth * sunk * (1. / max(.55,-bent.y) + 1.1));
+    vec3 body = vec3(.046,.128,.126) * (.8 + .4 * small.a) * lit;
     vec3 below = own * clear * mix(vec3(1.), vec3(.80,1.,.96), wet) + body * (1. - clear) * wet;
 
     // White where it falls, where it parts and where it touches.
     float touch = smoothstep(.075,.0,abs(deep - .015)) * (.25 + .5 * lively);
     float torn = small.g * .8 + broad.r * .5 - .62;
-    float much = white * (.86 + .9 * torn) + .62 * folds + .55 * lee * (.6 + .5 * lively) + .78 * collar * (.5 + .5 * lively) + touch * .55 + .22 * lively * smoothstep(1.3,2.4,crest * 9.);
+    float much = white * (.86 + .9 * torn) + .62 * folds + .55 * lee * (.6 + .5 * lively) + .78 * collar * (.5 + .5 * lively) + touch * .55 + .22 * lively * smoothstep(1.3,2.4,crest * 9.) + .8 * wake.z;
     much = clamp(much * wet, 0., 1.);
     float froth = mix(textureGrad(laceTile, qa / vec2(2.3,3.6), qx / vec2(2.3,3.6), qy / vec2(2.3,3.6)).r, textureGrad(laceTile, qb / vec2(2.3,3.6), qx / vec2(2.3,3.6), qy / vec2(2.3,3.6)).r, late);
     vec4 bubbles = textureGrad(laceTile, qa / .83, qx / .83, qy / .83);
@@ -160,8 +178,16 @@ const shine = /* glsl */ `
       vec3 eye = -ray, daylight = sunColour * sunSeen * .55 + skyFall;
       // Facets that look away are hidden behind their neighbours when the view is flat.
       float facing = max(.02, dot(up, eye)), share = mirrorShare(facing, spread) * wet;
+      // Seen down on from the air the river gives back less of the sky and more of its own colour; at dusk it would be a pink road.
+      #ifdef SUNSET
+        share *= 1. - .62 * smoothstep(70.,240.,range) * smoothstep(.04,.18,-ray.y);
+      #else
+        share *= 1. - .25 * smoothstep(70.,240.,range) * smoothstep(.04,.18,-ray.y);
+      #endif
       vec3 bounce = reflect(ray, up);
-      bounce.y = abs(bounce.y) + .12 * sqrt(spread);
+      // Seen from afar only the sides of the ripples that lean this way are in view, and they look up:
+      // the water carries the sky above its own banks (mean slope of what one sees of a rough surface).
+      bounce.y = abs(bounce.y) + 2. * spread / (facing + .8 * sqrt(spread));
       float blur = clamp(5.2 * sqrt(spread) + .3, 0., 5.);
       vec3 image = valleyIn(normalize(bounce), blur, daylight, side);
       if (deckCentre.w > 0.) image = mix(image, daylight * vec3(.022,.021,.020), .85 * spanHit(bounce, .33 + 1.4 * sqrt(spread)));
@@ -169,10 +195,11 @@ const shine = /* glsl */ `
       float gather = min(textureGrad(laceTile, base * .31 + bent.xz * .2 + seconds * vec2(.020,.031), dx * .31, dy * .31).g,
                          textureGrad(laceTile, base.yx * .37 - seconds * vec2(.027,.018) + .12 * grad, dx.yx * .37, dy.yx * .37).g + .10);
       float lens = 1. + (4.6 * gather - .62) * smoothstep(.02,.22,depth) * exp(-1.1 * depth) * (1. - smoothstep(.02,.16,pixel)) * wet;
+      lens += wake.w * smoothstep(.02,.22,depth) * wet;
       reflectedLight.directDiffuse *= mix((1. - share) * lens, 1., foam) * mix(open, 1., .5);
       reflectedLight.indirectDiffuse *= mix((1. - share) * open, 1., foam);
       reflectedLight.indirectSpecular = image * share * (1. - .9 * foam);
-      reflectedLight.directSpecular = sunColour * sunSeen * sunPath(eye, sunWay, -vec2(-grad.x,-grad.y), spread) * wet * (1. - .85 * foam);
+      reflectedLight.directSpecular = sunColour * sunSeen * sunPath(eye, sunWay, -vec2(-grad.x,-grad.y), spread) * wet * (1. - .85 * foam * (1. - .6 * eased));
     }
 `
 
@@ -188,7 +215,7 @@ export function riverMesh(land: Land, light: SkyLight, winter: boolean, time: T.
   const table = berthMap(land)
   material.addEventListener('dispose', () => table.dispose())
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, groundUniforms, deck, {
+    Object.assign(shader.uniforms, groundUniforms, deck, wakeUniforms, {
       waveTile: { value: maps.waves }, laceTile: { value: maps.lace }, skyCube: { value: maps.sky }, skyline: { value: maps.skyline }, skylineAt: { value: maps.skylineAt },
       sunWay: aerialUniforms.aerialSun, seconds: time, slowNoise: { value: slowNoise() }, stones: { value: table }, origin: { value: origin },
     })

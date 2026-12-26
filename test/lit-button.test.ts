@@ -42,7 +42,9 @@ test('the sources can be read to the end with nothing but a pad', () => {
   assert.match(main, /if\(screen==='credits' && \(a==='up'\|\|a==='down'\)\) \{readOn\(ui\.querySelector<HTMLElement>\('\.credits'\)!,a==='down'\)/)
 })
 
-test('Back from the board, the film house and the missions lights the door that was opened', () => {
+test('Back from the board, the film house and the barn lights the door that was opened', () => {
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')
-  assert.match(main, /case 'ladder':case 'films':case 'missions': \{\s*const door=screen\s*chapters\(storyIndex\)\s*focus\(door\)/)
+  assert.match(main, /case 'ladder':case 'films':shelf\(shelfAt,screen\);break/)
+  assert.match(main, /if\(fromGarage==='shelf'\) shelf\(shelfAt,'garage'\)/)
+  assert.match(main, /if\(screen==='garage'\)shelf\(shelfAt,'garage'\)/)
 })

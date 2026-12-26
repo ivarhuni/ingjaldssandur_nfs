@@ -18,6 +18,9 @@ test('one player comes first and two players is one press away, in both language
     assert.deepEqual(Array.from(race.matchAll(/data-act="([^"]+)"/g),m=>m[1]),['players-1','players-2'])
     assert.ok(race.indexOf(one)<race.indexOf(two))
     assert.ok(race.includes(split))
+    // Up to four sit down on one screen in the arena, and only there.
+    assert.match(playerCount('arena'),lang==='is' ? /<strong>2 til 4 leikmenn<\/strong>/ : /<strong>2 to 4 players<\/strong>/)
+    assert.doesNotMatch(race,/til 4|to 4/)
     const story=playerCount('story')
     assert.ok(story.includes(together))
     assert.ok(!story.includes(split))

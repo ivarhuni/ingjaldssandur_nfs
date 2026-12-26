@@ -1,7 +1,7 @@
 import type { FieldContext, FieldMode } from './field'
 import { tr } from './i18n'
 import { Story } from './story'
-import { storyBook, storyTitle } from './story-book'
+import { onTrailPage, storyBook, storyTitle } from './story-book'
 import type { PageFilms } from './cutscenes'
 import { SceneField } from './cutscene-field'
 import { Christmas } from './christmas'
@@ -26,11 +26,7 @@ import { ValleyDrive } from './valley-drive'
 import type { AtlasId } from './story-atlas'
 import { lineSeconds, storyVoiceId } from './story-voice'
 import type { ValleyJournal } from './story-journal'
-import './trailride.css'
-import './visit-glass.css'
-import './kubb.css'
 import './christmas.css'
-import './plough.css'
 
 // One entry point for all drives, visits and mini games. The racing profile
 // remains untouched, even when a chapter puts a different rig in the yard.
@@ -46,21 +42,22 @@ export function adventure(id:AtlasId,index:number) {
     case 'shepherd':return {car:'rover',light:'day',winter:false,title:tr('Drone shepherds','Smalað með dróna')} as const
     case 'quad':case 'six':case 'sled':
       return {car:'motorbike',light:id==='sled'?'aurora':'day',winter:id==='sled',title:id==='sled'?tr('Snowmobile','Snjósleði'):
-        id==='six'?tr('Six-wheeler','Sexhjól'):tr('Quad bike','Fjórhjól')} as const
-    case 'bakery':return {car:'cx30',light:'sunset',winter:false,title:tr('Bread at Ástún','Brauðbakstur í Ástúni')} as const
+        id==='six'?tr('Six-wheeler','Sexhjól'):tr('The lost bells','Týndu bjöllurnar')} as const
+    case 'bakery':return {car:'cx30',light:'sunset',winter:false,title:tr('Lummur at Ástún','Baka lummur í Ástúni')} as const
     default:return {car:'cx30',light:'day',winter:false,title:{
-      bakery:tr('Bread at Ástún','Brauðbakstur í Ástúni'), kubb:tr('Kubb Cup','Kubbmótið'),
+      bakery:tr('Lummur at Ástún','Baka lummur í Ástúni'), kubb:tr('Kubb Cup','Kubbmótið'),
       fishing:tr('Fishing','Veiðiferð'), birds:tr('Bird photography','Fuglamyndir')
     }[id]} as const
   }
 }
 // `calling`: a supporting character is calling over the radio, so Kvitta answers.
+// `resumed`: play goes on after the pause menu. The button that closed it may still be down.
 // `skippable`: a film runs inside the drive, and Confirm ends it as it ends the opening.
-export type FamilyField=FieldMode & {advance():void,sagaBusy?:boolean,readonly skippable?:boolean,readonly phase?:string,readonly calling?:boolean}
+export type FamilyField=FieldMode & {advance():void,sagaBusy?:boolean,resumed?():void,readonly skippable?:boolean,readonly phase?:string,readonly calling?:boolean,/** What stands over the end of this visit, where the place's own name does not say it. */readonly heading?:string}
 export function beginAdventure(id:AtlasId,index:number,ctx:FieldContext,resume:boolean,confirm:()=>string,films:PageFilms={}):FamilyField {
   switch(id) {
     case 'heli':case 'plane':case 'haywing':return new Flight(ctx,resume,id)
-    case 'year':return new Story(ctx,storyBook[index],resume,films.opening,films.ending)
+    case 'year':return new Story(ctx,ctx.onTrail?onTrailPage(storyBook[index]):storyBook[index],resume,films.opening,films.ending)
     case 'christmas':return new Christmas(ctx,resume)
     case 'plough':return new Plough(ctx,resume,confirm)
     case 'roadworks':return new Roadworks(ctx,resume,confirm)
@@ -129,7 +126,8 @@ export function taskVoice(f:FamilyField) {
   if(f instanceof Story)return f.story.chapter.id+(f.story.game?'-page':'-task-'+(f.story.step+1))
   if(f instanceof Flight)return f.kind==='heli'?undefined:f.kind+'-'+f.play.goal.action
   if(f instanceof Wildlife)return 'birds-'+(f.play.index+1)
-  if(f instanceof Shepherd)return 'gongur-task-'+f.play.part
+  // Each part of the round-up opens with a line of its own.
+  if(f instanceof Shepherd)return undefined
 }
 
 /** Seconds of quiet before a task of a page is read out. */
@@ -169,14 +167,15 @@ export class MissionBeats {
     this.say(task)
   }
   // On the road of a page nobody reads a task into the talk: it comes when it
-  // has been quiet for eight seconds. A drawn page says its title at once.
+  // has been quiet for eight seconds. A drawn page says its title as soon as
+  // whoever still speaks has finished.
   private quiet({story}:Story) {
     const line=story.quietLeg?undefined:storyVoiceId(story)
     if(line&&line!==this.line) {
       this.line=line
       this.over=story.clock+lineSeconds(line)-1.5
     }
-    return !!story.game||!story.speaksNext&&story.clock>=this.over+air
+    return story.game?story.clock>=this.over+.4:!story.speaksNext&&story.clock>=this.over+air
   }
   finish() {this.fire('outro',Math.max(0,this.step))}
 }

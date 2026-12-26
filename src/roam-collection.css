@@ -1,10 +1,11 @@
 .roam-collection {
   position:absolute;
   isolation:isolate;
-  top:3vh;
-  right:var(--edge);
-  width:min(36vw,56vh);
-  height:min(5.8vw,9vh);
+  /* Beside the pause mark, as high as the strip on the other side. */
+  top:var(--glass-top);
+  right:calc(var(--glass-edge) + var(--glass-seat) + 14*var(--gp));
+  width:max(280px,460*var(--gp));
+  height:max(44px,72*var(--gp));
   display:flex;
   align-items:center;
   justify-content:center;

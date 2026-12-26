@@ -16,6 +16,10 @@ const { racingTracks } = await import('../src/tracks')
 const { GridDetail } = await import('../src/grid-detail')
 const { activateGraphics } = await import('../src/graphics')
 const { isKept, RivalStore, stockRivals } = await import('../src/rival-store')
+const { RivalRun } = await import('../src/rival-run')
+const { KeptPrograms } = await import('../src/kept-programs')
+const { materialsOf } = await import('../src/pristine')
+const { hushed } = await import('../src/ridge-fog')
 
 type Draw = {hash:string, name:string}
 type Inside = {vehicles:{root:T.Group}[], canvas:T.WebGLRenderer, valleys:{clear():void}, stop():void}
@@ -99,6 +103,61 @@ test('a second race takes the same rivals off the shelf and draws what new ones 
   inside.stop()
 })
 
+test('in the fog of the duel only his lamp is bright, also after Retry and in new light, and the same cars burn as ever in the next race', () => {
+  type Lit={root:T.Group, lamps:{white?:number}}
+  // Every white lamp of a car: the glass, what shines from it, the distant copy, and what the road takes.
+  const whites=({root,lamps}:Lit)=>{
+    const glass=new Map<T.Material,number>(), glow=new Map<T.Material,number>(), far:number[]=[]
+    root.traverse(node=>{
+      if(!(node instanceof T.Mesh || node instanceof T.Sprite)) return
+      const one=node.material as T.MeshBasicMaterial
+      if(/^(Projectors|Headlights)$/.test(one.name)) glass.set(one,one.color.g)
+      if(node.name==='Headlight glow' || one.name==='Headlight glow') glow.set(one,one.opacity)
+      if(one.userData.white) far.push(one.userData.white.value)
+    })
+    return {glass:[...glass.values()],glow:[...glow.values()],far,road:(lamps.white ?? 1)**2}
+  }
+  const cars=()=>inside.vehicles as unknown as Lit[]
+  const begin=(fog=true)=>{
+    const run=new RivalRun(4), race=run.race('aron')
+    void stage.start(race,run.tune,undefined,run.sky.light,false,run.sky.winter,fog ? run.fog : undefined)
+    return {race,rider:race.racers.findIndex(({car})=>car.id==='motorbike')}
+  }
+  const close=(a:number[],b:number[],times:number,what:string)=>{
+    assert.ok(a.length && a.length===b.length,what)
+    a.forEach((v,i)=>assert.ok(Math.abs(v-b[i]*times)<1e-6,what+': '+v+' of '+b[i]))
+  }
+  const {rider}=begin(false), clear=cars().map(whites), same=cars().map(({root})=>root)
+  const foggy=(when:string)=>cars().forEach((car,i)=>{
+    const now=whites(car), was=clear[i], own=!i || i===rider, name=when+', seat '+i
+    close(now.glass,was.glass,own ? 1 : hushed,name+' glass')
+    close(now.glow,was.glow,own ? 1 : hushed**2,name+' glow')
+    if(i) close(now.far,was.far,own ? 1 : hushed,name+' far off')
+    assert.equal(now.road,own ? 1 : hushed**2,name+' road')
+  })
+  assert.ok(rider>0 && hushed<=.25)
+  for(let time=0;time<2;time++) {
+    const {race}=begin()
+    // By identity: a printed difference between two cars takes all the memory there is.
+    assert.equal(cars().slice(1).filter(({root})=>same.indexOf(root)>0).length,11,'the same models')
+    foggy('fog '+time)
+    stage.restart(race)
+    foggy('Retry '+time)
+    // New light or a new preset starts the race again on top of itself.
+    begin()
+    foggy('relight '+time)
+    begin(false)
+    assert.deepEqual(cars().map(whites),clear,'the race after it, '+time)
+  }
+  begin()
+  const left=cars().slice(1)
+  inside.stop()
+  for(const car of left) {
+    const {glass,far,road}=whites(car)
+    assert.ok(glass.every(v=>v>.9) && far.every(v=>v===1) && road===1,'back on the shelf as it was built')
+  }
+})
+
 test('another driver gets other plates on the same cars', () => {
   stockRivals.clear()
   drive('brekka','day',cars[3])
@@ -129,6 +188,25 @@ test('cars of one model on one grid share static buffers and nothing that moves'
   assert.notEqual(paint(c.root).material,paint(d.root).material)
   assert.notEqual(paint(c.root).material.map,paint(d.root).material.map)
   second.release()
+})
+
+test('a shader of a rival that waits for the next race is let go of when it does not come back', () => {
+  stockRivals.clear()
+  activateGraphics(profile)
+  const grid=new GridDetail(new Race(racingTracks[0],cars[0],makeTune(cars[0]),false,'pro'))
+  const scene=new T.Scene(), {root}=grid.rival(cars[1],1), freed=new Map<T.Material,number>()
+  scene.add(root)
+  // As three listens to each material that it has drawn.
+  const free=({target}:{target:T.Material})=>{freed.set(target,(freed.get(target) ?? 0)+1);target.removeEventListener('dispose',free)}
+  const drawn=[...materialsOf(root)]
+  for(const material of drawn) material.addEventListener('dispose',free)
+  const programs=new KeptPrograms({info:{programs:[]}} as unknown as T.WebGLRenderer)
+  programs.hold(scene)
+  grid.release()
+  const shaders=drawn.filter(m=>m instanceof T.ShaderMaterial)
+  assert.ok(shaders.length && shaders.every(m=>!freed.has(m)),'its programs wait')
+  programs.release(new T.Scene())
+  assert.deepEqual(drawn.map(m=>freed.get(m)),drawn.map(()=>1))
 })
 
 test('the shelf has an end, and another preset clears it', () => {

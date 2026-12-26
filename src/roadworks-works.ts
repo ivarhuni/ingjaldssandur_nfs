@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { Catcher } from './earth-fall'
+import { Flotsam } from './earth-flotsam'
 import { EarthGround } from './earth-ground'
 import { EarthSite, sitePlan } from './earth-site'
 import { Jet } from './earth-jet'
@@ -8,6 +9,7 @@ import type { FieldContext } from './field'
 import type { MissionKit } from './mission-kit'
 import { Rocks } from './rock-body'
 import { brookAt, layRoad, pond, trench, trenchFloor, type Stage } from './roadworks-lay'
+import { pipeRound } from './roadworks-props'
 import { roadAcross, slideMiddle, slideSite } from './roadworks-slide'
 import { Smoke } from './roadworks-smoke'
 import { roadSpot, type Spot } from './roadworks-haul'
@@ -23,6 +25,7 @@ export interface Work {
   /** Left -1, right 1. */ readonly steer: number
   /** The same for what the second seat does. Alone, the game does that part. */ readonly mate: number
   readonly pair: boolean
+  /** The lens stands where the step wants it. */ readonly there: boolean
 }
 /** One step of the work, with one machine. */
 export interface Step {
@@ -55,7 +58,11 @@ export class Works {
   readonly drops: Drops
   /** The rope of water out of the pipe, and the white mist where it comes down. */
   readonly jet = new Jet(); readonly mist = new Smoke(true, 130)
-  private readonly mouth = new T.Vector3()
+  /** What the brook brings along when it breaks through. */
+  readonly peat: Flotsam
+  /** How high the water has stood in the pipe, metres above its middle; its steel is wet up to there. */
+  soaked = -1
+  readonly mouth = new T.Vector3()
   private readonly under = (x: number, z: number) => Math.max(this.site.height(x, z), this.water.level(x, z))
   /** The way the road runs here. */
   readonly along: number
@@ -71,15 +78,18 @@ export class Works {
     const site = this.site = new EarthSite(ctx, sitePlan(ctx.track, slideSite)), f = site.field, { plan } = f
     this.along = Math.atan2(plan.fx, -plan.fz)
     this.rocks = new Rocks(site, ctx.root)
-    this.water = site.water = new EarthWater(f, { u: 14, v: 1.2, long: 20, wide: 29 })
+    this.water = site.water = new EarthWater(f, { u: 14, v: 1.2, long: 20, wide: 29, hill: true })
     site.root.add(this.water.root)
     this.drops = new Drops((x, z) => site.height(x, z), this.water, 1500)
-    site.root.add(this.drops.mesh, this.jet.mesh, this.mist.mesh)
+    this.peat = new Flotsam(this.water, (x, z) => site.height(x, z))
+    // Where a drop comes down it is wet.
+    this.drops.landed = (x, _y, z) => { const k = f.index(x, z); if (k >= 0 && f.state[4 * k + 1] && f.wet[k] < .9) { f.wet[k] = Math.min(.95, f.wet[k] + .22); f.touch(k % f.nx, k / f.nx | 0, false) } }
+    site.root.add(this.drops.mesh, this.jet.mesh, this.mist.mesh, this.peat.mesh)
     this.spring = { x: f.worldX(slideMiddle + .3, 27.5), z: f.worldZ(slideMiddle + .3, 27.5), rate: 0 }
     this.water.springs.push(this.spring)
     const low = f.old(f.worldX(slideMiddle, roadAcross), f.worldZ(slideMiddle, roadAcross))
-    this.water.pipes.push({ from: this.inlet.set(f.worldX(trench.u, 18.9), low + trenchFloor(18.6), f.worldZ(trench.u, 18.9)), to: this.outlet.set(f.worldX(trench.u, 8.6), low + trenchFloor(8.9) + .36, f.worldZ(trench.u, 8.6)), wide: .8, open: false, flow: 0 })
-    this.mouth.set(f.worldX(trench.u, 8.86), low + trenchFloor(8.86) + .43, f.worldZ(trench.u, 8.86))
+    this.water.pipes.push({ from: this.inlet.set(f.worldX(trench.u, 21.5), low + trenchFloor(18.6), f.worldZ(trench.u, 21.5)), to: this.outlet.set(f.worldX(trench.u, 8.6), low + trenchFloor(8.9) + .36, f.worldZ(trench.u, 8.6)), wide: .8, open: false, flow: 0 })
+    this.mouth.set(f.worldX(trench.u, 8.9), low + trenchFloor(8.9) + .45, f.worldZ(trench.u, 8.9))
     this.rocks.knocked = (_x, _y, _z, volume, speed) => { if (volume * speed > .3) this.thud(clamp(volume * speed * .5, .15, .8)) }
     const heavy = (_x: number, _z: number, volume: number, speed: number, stone: number) => { this.pour = Math.min(1, this.pour + volume * speed * 1.4); if (stone > .5 && volume * speed > .05) this.thud(.25) }
     site.thud = heavy
@@ -118,29 +128,34 @@ export class Works {
     site.fall.catchers.length = 0
     layRoad(site.field, stage)
     water.drain()
+    water.foam(0, 0, 1, 0)
+    this.peat.clear()
+    this.soaked = piped ? .02 - pipeRound * .5 : -1
     water.scour = 0
     water.pipes[0].open = piped
-    this.spring.rate = !stage ? .004 : piped ? .15 : .02
+    // While the pond is full and has no way out nothing comes to it.
+    this.spring.rate = !stage ? .004 : piped ? .15 : 0
     water.murk = stage === 0 ? .7 : .22
     if (stage >= 1) {
-      // The pond is there already: filled to just under its bank, or to where the pipe takes it.
-      const f = site.field, low = f.old(f.worldX(slideMiddle, roadAcross), f.worldZ(slideMiddle, roadAcross)), level = low + (stage === 1 ? -.16 : -.62), side = water.cell
-      for (let v = 18.6; v < 26; v += side) for (let u = 18; u < 30; u += side) { const p = this.tmp.set(f.worldX(u, v), 0, f.worldZ(u, v)), h = f.height(p.x, p.z); if (h < level) water.pour(p.x, p.z, (level - h) * side * side) }
-      // And below the road the brook has been running since the pipe was laid.
-      if (stage > 1) for (let v = 8.8; v > 1.3; v -= side) for (let s = -.8; s <= .8; s += side) water.pour(f.worldX(brookAt(v) + s, v), f.worldZ(brookAt(v) + s, v), .075 * (1 - s * s) * side * side)
+      // The pond is there already: filled well under its bank, or to where the pipe takes it.
+      const f = site.field, low = f.old(f.worldX(slideMiddle, roadAcross), f.worldZ(slideMiddle, roadAcross)), level = low + (stage < 3 ? -.34 : -.62), side = water.cell
+      water.fill(level, 15, 33, 18.6, 30.2)
+      // And below the road the brook has been running since the pipe was opened.
+      water.pipes[0].rate = undefined; water.clear(0, 0, 0); this.clear = 1
+      if (piped) for (let v = 8.8; v > 1.3; v -= side) for (let s = -.8; s <= .8; s += side) water.pour(f.worldX(brookAt(v) + s, v), f.worldZ(brookAt(v) + s, v), .075 * (1 - s * s) * side * side)
     }
   }
-  /** The stone closes the trench: the brook stands up behind it, so that it runs as soon as it has its way through the pipe. */
-  swell(dt: number) {
-    const { water, site: { field: f }, tmp: p } = this, side = water.cell, level = f.old(f.worldX(slideMiddle, roadAcross), f.worldZ(slideMiddle, roadAcross)) - .56
-    for (let v = 18.6; v < 26; v += side) for (let u = 18; u < 30; u += side) {
-      p.set(f.worldX(u, v), 0, f.worldZ(u, v))
-      const low = Math.max(f.height(p.x, p.z), water.level(p.x, p.z))
-      if (low < level) water.pour(p.x, p.z, Math.min(level - low, .15 * dt) * side * side)
-    }
+  /** The brook has its way through the pipe, so many seconds ago: first a wet tongue, then a trickle, then all of it, brown; and then it runs clear, from the mouth outwards. */
+  open(t: number) {
+    const { water, spring, outlet } = this, [pipe] = water.pipes
+    pipe.open = true
+    spring.rate = .15
+    pipe.rate = t < 1 ? .008 : t < 2.5 ? .008 + .15 * ((t - 1) / 1.5) ** 2 : t < 5 ? Math.min(.85, .158 + (t - 2.5) * 1.1) : Math.max(.15, .85 - (t - 5) * .3)
+    if (t < 5) { water.murk = .95; this.clear = 0 } else { this.clear = Math.min(1, (t - 5) / 3); water.clear(outlet.x, outlet.z, .6 + 9 * this.clear) }
+    if (t > 8) { water.murk = Math.min(water.murk, .22); water.clear(0, 0, 0) }
   }
-  /** The brook has its way through the pipe. */
-  open() { this.water.pipes[0].open = true; this.spring.rate = .15 }
+  /** 0 to 1: how far the water at the mouth of the pipe has cleared. */
+  clear = 1
 
   update(dt: number) {
     this.time += dt
@@ -148,23 +163,32 @@ export class Works {
     this.pour *= Math.exp(-dt * 7)
     const { site, water, drops, outlet } = this, { flow } = water.pipes[0]
     // What was stirred up runs off, and the brook is clear again.
-    if (this.stage && water.murk > .22) water.murk = Math.max(.22, water.murk - dt * .07)
+    if (this.stage && water.murk > .22 && !(this.clear < 1)) water.murk = Math.max(.22, water.murk - dt * .07)
     this.rocks.update(dt)
     if (dt > 0 && flow > .002) {
-      // What went in comes out: as drops as far as they go, the rest as a stream.
-      const f = site.field.plan, { mouth, jet, mist } = this, full = Math.min(1, flow * 2.6 + .15), out = flow * dt, n = Math.min(12, 3 + Math.round(flow * 60 * dt * 14)), speed = 1.3 + 3.2 * Math.min(1, flow * 2.4), rise = .25
-      jet.set(mouth, f.fz * speed, rise, -f.fx * speed, .37, .40, full, jet.lands(mouth, f.fz * speed, rise, -f.fx * speed, this.under), clamp(water.murk * 1.1 - .15))
-      for (let i = 0; i < n; i++) {
-        const side = (Math.random() - .5) * .6, up = (Math.random() - .35) * .5, s = speed * (.8 + .4 * Math.random())
-        drops.throw(outlet.x + f.fx * side, outlet.y + up * .8, outlet.z + f.fz * side, f.fz * s + (Math.random() - .5) * .5, rise * .6 + .4 * Math.random(), -f.fx * s + (Math.random() - .5) * .5, .012 + .034 * Math.random() ** 2, out / n)
+      // What went in comes out in one rope, and a few drops beside it.
+      const f = site.field.plan, { mouth, jet, mist, tmp } = this, full = clamp(.9 * flow ** .55, .05, .80), speed = .9 + 1.9 * Math.min(1, flow * 1.4), wide = pipeRound - .04, mud = clamp(water.murk * 1.3 - .25) * (1 - this.clear)
+      tmp.copy(mouth); tmp.y += wide * (full - 1)
+      jet.set(mouth, f.fz * speed, 0, -f.fx * speed, wide, wide * (.75 + .35 * full), full, jet.lands(tmp, f.fz * speed, 0, -f.fx * speed, this.under), mud, 0, 4)
+      this.soaked = Math.max(this.soaked, wide * (2 * full - 1) + .05)
+      // Its upper side comes down a little farther out than its lower one.
+      const out = .22 * full * speed
+      water.foam(jet.end.x + f.fz * out, jet.end.z - f.fx * out, .36 + .50 * full, clamp(flow * 2.2), f.fz, -f.fx)
+      // The first of it tears peat from the pond.
+      if (this.clear < .35 && flow > .06) this.peat.bring(dt, 9 * clamp(flow * 2), mouth, mouth.y + wide * (2 * full - 1), wide * Math.sqrt(Math.max(.04, 1 - (2 * full - 1) ** 2)), f.fz * speed, -f.fx * speed)
+      const { end } = jet, loud = Math.min(1, flow * 2.5), broad = .25 + .5 * full
+      drops.tint.value.setRGB(.80 - .46 * mud, .86 - .62 * mud, .88 - .73 * mud)
+      for (let i = 0; i < 10; i++) { const a = Math.random() * 6.283, r = broad * Math.sqrt(Math.random()); water.pour(end.x + Math.cos(a) * r, end.z + Math.sin(a) * r, flow * dt / 10) }
+      for (let k = dt * 90 * loud; k > Math.random(); k--) {
+        const side = (Math.random() - .5) * 1.7 * wide * Math.sqrt(full), s = speed * (.85 + .4 * Math.random())
+        drops.throw(mouth.x + f.fx * side, tmp.y + (Math.random() - .3) * wide * full, mouth.z + f.fz * side, f.fz * s + (Math.random() - .5) * .4, .5 * Math.random(), -f.fx * s + (Math.random() - .5) * .4, .0025 + .0055 * Math.random() ** 3)
       }
       // Where it comes down it boils a little.
-      const { end } = jet
-      for (let k = dt * 14; k > Math.random(); k--) { const a = Math.random() * 6.283, r = Math.random(); drops.throw(end.x + Math.cos(a) * r * .4, end.y + .08, end.z + Math.sin(a) * r * .4, Math.cos(a) * (.6 + 1.6 * r) + f.fz * speed * .25, 1 + 1.2 * Math.random(), Math.sin(a) * (.6 + 1.6 * r) - f.fx * speed * .25, .010 + .02 * Math.random() ** 2) }
-      for (let k = dt * 5; k > Math.random(); k--) mist.add(end.x + (Math.random() - .5) * .9, end.y + .1, end.z + (Math.random() - .5) * .9, f.fz * speed * .2 + (Math.random() - .5) * .7, .5 + .9 * Math.random(), -f.fx * speed * .2 + (Math.random() - .5) * .7, .16 + .16 * Math.random(), .10)
+      for (let k = dt * 110 * loud; k > Math.random(); k--) { const a = Math.random() * 6.283, r = Math.random(); drops.throw(end.x + Math.cos(a) * r * broad, end.y + .05, end.z + Math.sin(a) * r * broad, Math.cos(a) * (.3 + .9 * r) + f.fz * speed * .25, .6 + 1.1 * Math.random(), Math.sin(a) * (.3 + .9 * r) - f.fx * speed * .25, .0025 + .0055 * Math.random() ** 3) }
+      for (let k = dt * 5; k > Math.random(); k--) mist.add(end.x + (Math.random() - .5) * .9, end.y + .1, end.z + (Math.random() - .5) * .9, f.fz * speed * .2 + (Math.random() - .5) * .7, .5 + .9 * Math.random(), -f.fx * speed * .2 + (Math.random() - .5) * .7, .16 + .16 * Math.random(), .10 - .07 * mud)
     }
     else this.jet.off()
-    this.jet.update(dt); this.mist.update(dt)
+    this.jet.update(dt); this.mist.update(dt); this.peat.update(dt)
     drops.update(dt)
     site.update(dt)
     this.tip.update(dt)

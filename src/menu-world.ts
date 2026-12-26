@@ -12,7 +12,7 @@ export type Door = 'cup' | 'story' | 'race' | 'roam' | 'garage' | 'events' | 'se
 export const doors: readonly Door[] = ['cup', 'story', 'race', 'roam', 'garage', 'events', 'settings']
 export const isDoor = (name: string): name is Door => (doors as readonly string[]).includes(name)
 
-const soft = new Set(['events', 'language', 'lan', 'story-setup', 'story-atlas', 'story', 'films', 'driver'])
+const soft = new Set(['events', 'language', 'lan', 'story-setup', 'story-atlas', 'shelf', 'films', 'driver'])
 const bench = new Set(['settings', 'graphics', 'controls', 'playlist', 'credits'])
 const away = new Set(['cup', 'loading'])
 // The modes the car drives off to. Track map is no drive door: it opens from

@@ -24,13 +24,6 @@ export function lightRow(node:HTMLElement,count:number,before:number,size=5) {
   return count
 }
 
-// Closeness to a target as one to five pips: five far away, one when the
-// next stop is a short roll ahead, none on arrival.
-const reach=[1,15,40,90,180]
-export function nearPips(metres:number) {
-  return reach.filter(limit=>metres>=limit).length
-}
-
 // Height above the ground as up to five rungs: one just off the grass,
 // five at a high cruise.
 const rungs=[1.5,10,25,50,90]

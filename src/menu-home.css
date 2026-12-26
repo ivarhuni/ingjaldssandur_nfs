@@ -47,7 +47,11 @@
 @keyframes hero-breathe {50% {transform:translateY(-.38em) rotate(-2deg) scale(1.02)}}
 @keyframes hero-trophy {0%,100% {transform:rotate(-5deg)} 50% {transform:rotate(5deg) scale(1.04)}}
 
-.hero>.hero-name {grid-area:name;align-self:end;font-size:1.5em;line-height:.94;white-space:nowrap;min-width:0}
+/* A name stays on its one line inside the card: --wide is how many of its own letters' heights it takes. */
+.hero>.hero-name {grid-area:name;align-self:end;font-size:min(1.5em,calc((var(--card-w) - 5.8em)/var(--wide,7.2)));line-height:.94;white-space:nowrap;min-width:0}
+.hero-story {--wide:8.5}
+:lang(en) .hero-story {--wide:9.5}
+.launch .hero-story:focus>.hero-name {text-shadow:0 .03em .16em #4a0f00e0}
 .hero>.hero-progress {grid-area:prog;display:flex;align-items:center;gap:.32em;min-width:0;align-self:center}
 /* The pips give way (down to half size) before the Aðstoð tag beside them does. */
 .hero-pips {display:flex;align-items:center;gap:.05em;flex:0 1 auto;min-width:0}
@@ -70,6 +74,15 @@
 }
 .launch .hero:focus>.hero-line {color:white}
 .launch .hero:focus>.hero-chip {background:white}
+
+/* The wide card above them. The list stays as tall as it was: everything gives a little. */
+.launch .home-menu>.action.hero-first {grid-template-areas:"pic name name" "pic line line" "pic line line"}
+.launch .home-menu>.action.hero-first:not(:focus)::before {background:linear-gradient(96deg,#5a0716f7,#12264cf0 58%,#0b1d3df0);border-color:#ffd98f}
+.home-menu:has(.hero-first) {--row:clamp(15px,min(1.72vw,2.9vh),52px)}
+.launch .home-menu:has(.hero-first)>.action.hero {height:11.4vh;margin-bottom:.3vh}
+.launch .home-menu:has(.hero-first)>.action.tier {height:4.75vh}
+/* The pictures give nothing: they stay as large as they were beside the smaller words. */
+.launch .home-menu:has(.hero-first)>.action.tier>.menu-picture>:is(svg,img) {width:1.58em;height:1.58em}
 
 /* The window: the mode, already happening. It fills the far end of the card and melts into it; the card
    with the focus runs its films (followFilms in src/course-films.ts), the other shows its picture. */
@@ -101,5 +114,5 @@
   .launch .hero>.menu-picture>:is(svg,img) {width:2.6em;height:2.6em}
   .launch .hero>.menu-picture>b svg {width:1.75em;height:1.9em}
   .launch .hero>.menu-picture>b+b {left:.85em}
-  .hero>.hero-name {font-size:1.2em}
+  .hero>.hero-name {font-size:min(1.2em,calc((var(--card-w) - 5em)/var(--wide,7.2)))}
 }

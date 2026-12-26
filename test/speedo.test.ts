@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cars } from '../src/cars'
+import { cars, isTractor } from '../src/cars'
 import { formIds, formOf } from '../src/sea-craft-forms'
 import { dialOf, SpeedoWorks } from '../src/speedo'
 import { speedoAngle, speedoFaces } from '../src/speedo-faces'
 import { GlassSea } from '../src/speedo-live'
+import { storyBook } from '../src/story-book'
 
 const run=(works:SpeedoWorks,speed:number,seconds:number)=>{for(let i=0;i<seconds*60;i++)works.step(1/60,{speed})}
 
@@ -46,6 +47,9 @@ test('every car and every borrowed ride has a face of its own kind',()=>{
   const bike=cars.find(car=>car.id==='motorbike')!
   assert.deepEqual([dialOf(bike),dialOf({...bike,voice:'quad'}),dialOf({...bike,voice:'sled'}),dialOf(cars.find(car=>car.id==='massey')!)],
     ['bike','quad','sled','tractor'])
+  // Every one of the family's tractors, not only the oldest: bales are rolled and wrapped with the others.
+  assert.deepEqual(cars.filter(car=>dialOf(car)==='tractor').map(car=>car.id),cars.filter(isTractor).map(car=>car.id))
+  for(const {id,car} of storyBook)if(['mow','rake','bale','wrap','feed'].includes(id))assert.equal(dialOf({id:car}),'tractor',id)
 })
 
 test('no boat runs off the end of its dial',()=>{

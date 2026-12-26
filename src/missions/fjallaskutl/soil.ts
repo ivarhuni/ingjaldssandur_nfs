@@ -66,10 +66,12 @@ export class Soil {
   private readonly p = new T.Vector3()
   private readonly one = new T.Vector3(1, 1, 1)
 
-  constructor(private readonly trail: Trail, private readonly from: number, private readonly to: number) {
+  constructor(private readonly trail: Trail, private readonly from: number, private readonly to: number, night = false) {
     this.root.name = 'Over the mountain · the way'
     const material = new T.MeshStandardMaterial({ name: 'The way over the mountain', roughness: 1, metalness: 0, color: 0xffffff })
     if (!hasMaterial('scree')) material.color.set(0x6d665c)
+    // Medium and Low write the moonlight straight to the screen: yellow sand would lie there white as new snow.
+    if (night && activeGraphics().shader !== 'high') material.color.multiply(new T.Color(.40, .35, .26))
     material.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kind, more; varying vec4 vKind, vMore;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind; vMore = more;')
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', () => '#include <common>\nvarying vec4 vKind, vMore;' + noise)

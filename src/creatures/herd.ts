@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { eyeshine, spots } from './afar'
 import { extras, hideMaterials, rowWidth } from './hide'
-import type { Pack } from './pack'
+import { packOf, type Pack } from './pack'
 import type { Beast, Ground } from './rig'
+import { footprint } from '../snow-press'
 
 // All the animals of one kind in a scene. Each has a row in one table of bones;
 // three meshes, near, middle and far, draw the rows that are theirs. The middle
@@ -48,6 +49,7 @@ export class Herd<B extends Body = Beast> {
 
   constructor(readonly pack: Pack, readonly rig: Skeleton<B>, readonly room: number, name: string, private readonly scale = 1, private readonly reaches: Reach = reach, night = false) {
     const width = this.width = rowWidth(rig.count)
+    this.hooves = pack === packOf('sheep')
     this.table = new Float32Array(width * room * 4)
     this.late = new Float64Array(room)
     this.far2 = new Float64Array(room)
@@ -99,6 +101,7 @@ export class Herd<B extends Body = Beast> {
     this.root.matrixAutoUpdate = false
   }
   private casting = 0
+  private readonly hooves: boolean
 
   /** Metres a second and heading of the wind over the grass. */
   blow(x: number, z: number, strength: number) { this.wind.set(x, z, strength) }
@@ -122,6 +125,8 @@ export class Herd<B extends Body = Beast> {
         this.write(i, a, this.late[i], ground)
         this.late[i] = 0
         wrote = true
+        // Sheep tread a path through the snow.
+        if (this.hooves && !a.air) footprint(a, a.x, a.height, a.z, a.yaw, 'hoof')
       }
       if (level < 3) lists[level].push(i)
       if (level < 3 && d > 55 * 55 && a.y - a.height < 4) {

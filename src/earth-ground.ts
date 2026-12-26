@@ -28,6 +28,8 @@ const place = /* glsl */`
   uniform vec4 earthSize;  // cells along and across, metres between them
   varying vec2 earthAt;
   varying float earthOpen;
+  uniform highp sampler2D earthLaid;
+  varying float earthTop;
   ivec2 earthCell() { return min(ivec2(position.xz + corner),ivec2(earthSize.xy) - 1); }
   vec2 earthXZ(vec2 cell) { vec2 p = cell*earthSize.z; return earthPlace.xy + earthPlace.zw*p.x + vec2(-earthPlace.w,earthPlace.z)*p.y; }
   vec4 earthTexel(ivec2 c) { return texelFetch(earthRelief,clamp(c,ivec2(0),ivec2(earthSize.xy) - 1),0); }
@@ -43,15 +45,30 @@ const place = /* glsl */`
 const shown = /* glsl */`
   float ragToss(vec2 p) { vec3 v = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); v += dot(v,v.yzx + 33.33); return fract((v.x + v.y)*v.z); }
   float rags(vec2 p) { vec2 i = floor(p), f = p - i; f *= f*(3. - 2.*f); return mix(mix(ragToss(i),ragToss(i + vec2(1.,0.)),f.x),mix(ragToss(i + vec2(0.,1.)),ragToss(i + 1.),f.x),f.y); }
+  // Stones that lie by themselves: 0 in the middle of one, 1 between them.
+  float pebbles(vec2 p) {
+    vec2 base = floor(p - .5); float near = 1.;
+    for (int k = 0; k < 4; k++) {
+      vec2 c = base + vec2(float(k%2),float(k/2));
+      float a = ragToss(c), b = ragToss(c + 31.7);
+      near = min(near,length(p - c - vec2(.3 + .4*a,.3 + .4*b))/(.34 + .26*fract(a*7.3 + b)));
+    }
+    return near;
+  }
+  float earthOver(vec2 cell) { vec4 r = texture(earthRelief,(cell + .5)/earthSize.xy); return r.r - r.b; }
   bool earthGone(vec4 relief, float touched, vec2 cell) {
     if (touched < .30) return true;
-    // Crumbs of all sizes, round ones: never the squares they are reckoned in.
-    float rag = .62*rags(cell*.9) + .38*rags(cell*2.7 + 5.);
-    return abs(relief.r - relief.b) + .3*relief.g < .004 + .040*rag;
+    // Crumbs of all sizes, round ones: never the squares they are reckoned in. They are only asked for where they can decide: three passes come by here for every point of the picture.
+    float stands = abs(relief.r - relief.b) + .3*relief.g;
+    if (stands > .044) return false;
+    if (stands > .004 && stands > .004 + .040*(.5*rags(cell*.9) + .5*pebbles(cell*2.2 + 5.))) return false;
+    // A wall that comes from above the old ground and goes on below it is a wall there too.
+    vec4 by = vec4(earthOver(cell + vec2(1.2,0.)),earthOver(cell - vec2(1.2,0.)),earthOver(cell + vec2(0.,1.2)),earthOver(cell - vec2(0.,1.2)));
+    return min(min(by.x,by.y),min(by.z,by.w)) > -.035 || max(max(by.x,by.y),max(by.z,by.w)) < .035;
   }
 `
 
-export interface Print { /** Middle, and the way it runs. */ x: number, z: number, dx: number, dz: number, long: number, width: number }
+export interface Print { /** Middle, and the way it runs. */ x: number, z: number, dx: number, dz: number, long: number, width: number, /** The one side of a drum that leaves an edge, -1 left or 1 right; the other lies over what it rolled before. */ edge?: number }
 
 export class EarthGround {
   readonly root = new T.Group()
@@ -60,11 +77,14 @@ export class EarthGround {
   private readonly kind: T.DataTexture
   private readonly state: T.DataTexture
   private readonly marks: T.DataTexture
+  private readonly laid: T.DataTexture
+  private laidTurn = 0
   private readonly heights: Float32Array
   private readonly dotsX: number
   private readonly dotsZ: number
   private readonly corners: T.InstancedBufferAttribute
   private seen = 0
+  private readonly eye = new T.Vector3(1e9, 0, 0); private readonly now = new T.Vector3()
   private readonly live = new Set<T.Texture>()
   private readonly queue: (() => void)[] = []
   readonly uniforms: Record<string, T.IUniform>
@@ -89,8 +109,11 @@ export class EarthGround {
     this.state = sheet(field.state, nx, nz, 'state')
     this.marks = sheet(prints, this.dotsX, this.dotsZ, 'prints')
     for (let k = 0; k < n; k++) { this.heights[4 * k] = field.h[k]; this.heights[4 * k + 1] = field.loose[k]; this.heights[4 * k + 2] = field.natural[k]; this.heights[4 * k + 3] = field.wet[k] }
-    const uniforms = this.uniforms = { earthRelief: { value: this.relief }, earthKind: { value: this.kind }, earthState: { value: this.state }, earthMarks: { value: this.marks },
-      earthPlace: { value: new T.Vector4(plan.x, plan.z, plan.fx, plan.fz) }, earthSize: { value: new T.Vector4(nx, nz, cell, 1 / dots) }, earthLayers: { value: new T.Vector3(field.layers.soil, field.layers.clay, field.layers.rock) } }
+    this.laid = new T.DataTexture(field.laid as Float32Array<ArrayBuffer>, nx, nz, T.RedFormat, T.FloatType)
+    this.laid.name = 'Earth · as laid out'
+    this.laid.needsUpdate = true
+    const uniforms = this.uniforms = { earthLaid: { value: this.laid }, earthRelief: { value: this.relief }, earthKind: { value: this.kind }, earthState: { value: this.state }, earthMarks: { value: this.marks },
+      earthPlace: { value: new T.Vector4(plan.x, plan.z, plan.fx, plan.fz) }, earthSize: { value: new T.Vector4(nx, nz, cell, 1 / dots) }, earthLayers: { value: new T.Vector3(field.layers.soil, field.layers.clay, field.layers.rock) }, earthPipe: { value: new T.Vector4() }, earthPipeTo: { value: new T.Vector3() } }
 
     const geometry = new T.InstancedBufferGeometry(), side = tileCells + 1, at = new Float32Array(side * side * 3), index: number[] = []
     for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) at.set([i, 0, j], 3 * (j * side + i))
@@ -116,6 +139,7 @@ export class EarthGround {
         .replace('#include <begin_vertex>', () => `
           ivec2 cell_ = earthCell(); vec4 own_ = earthTexel(cell_);
           earthAt = vec2(cell_);
+          earthTop = texelFetch(earthLaid,cell_,0).r;
           vec2 xz_ = earthXZ(earthAt);
           vec3 transformed = vec3(xz_.x,own_.r + earthLump(cell_,own_),xz_.y);
           ${deep ? 'if (abs(own_.r - own_.b) + .3*own_.g < .02 || texelFetch(earthState,cell_,0).g < .3) transformed.y -= 1.5; earthOpen = 1.;' : ''}`)
@@ -136,9 +160,9 @@ export class EarthGround {
     material.onBeforeCompile = shader => {
       vertex(false)(shader)
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', () => `#include <common>
-        varying vec2 earthAt; varying float earthOpen;
+        varying vec2 earthAt; varying float earthOpen, earthTop;
         uniform highp sampler2D earthRelief; uniform sampler2D earthKind, earthState, earthMarks;
-        uniform vec4 earthPlace, earthSize; uniform vec3 earthLayers;
+        uniform vec4 earthPlace, earthSize, earthPipe; uniform vec3 earthLayers, earthPipeTo;
         ${shown}`)
         // The functions of the earth need those of the ground, which come in with the light.
         .replace('void main() {', () => earthGLSL + '\nvoid main() {')
@@ -148,23 +172,38 @@ export class EarthGround {
       vec2 spot = (earthAt + .5)/earthSize.xy;
       vec4 relief = texture(earthRelief,spot), kinds = texture(earthKind,spot), state = texture(earthState,spot);
       if (earthGone(relief,state.g,earthAt)) discard;
+      // No earth lies in a pipe.
+      if (earthPipe.w > 0.) { vec3 in_ = at - earthPipe.xyz; float far_ = dot(in_,earthPipeTo)/dot(earthPipeTo,earthPipeTo); if (far_ > 0. && far_ < 1. && length(in_ - earthPipeTo*far_) < earthPipe.w) discard; }
       vec4 marks = texture(earthMarks,earthAt*earthSize.z/((earthSize.xy - 1.)*earthSize.z));
       float heap = smoothstep(.006,.035,relief.g), depth = relief.b - at.y;
       // Nothing loose lies on a wall, and nothing that is kept from above can be shown on one: there the cut itself is seen, layer upon layer.
       float steep = 1. - smoothstep(.34,.66,up.y);
       heap *= 1. - steep*smoothstep(.03,.10,depth);
+      // What lay over the old ground has its own layers, read from its own surface.
+      float over_ = smoothstep(-.02,.06,at.y - relief.b), fell = earthTop - at.y;
+      float face = over_*(1. - state.r)*(1. - smoothstep(.62,.86,up.y))*smoothstep(.05,.14,fell);
+      heap *= 1. - face;
       marks = mix(marks,vec4(.50196,.50196,0.,0.),steep);
       vec4 firm = earthStrata(depth,state.a,at.xz,earthLayers);
-      kinds = mix(firm,kinds/max(dot(kinds,vec4(1.)),.01),heap);
+      kinds /= max(dot(kinds,vec4(1.)),.01);
+      if (over_*fell > .05) {
+        vec4 lies = earthStrata(fell,0.,at.xz,earthLayers);
+        firm = mix(firm,lies,over_);
+        kinds = mix(kinds,lies,.6*over_*(1. - state.r)*smoothstep(earthLayers.y - .1,earthLayers.y + .15,fell));
+      }
+      kinds = mix(firm,kinds,heap);
       float hard = state.r*state.r, damp = clamp(max(smoothstep(.25,.9,relief.a),.62*state.b*(1. - .7*hard)) + .35*marks.b*(1. - state.r),0.,1.);
       vec3 flat_ = up;
       g = earthSurface(kinds,1. - heap,hard,damp,at,up,dx,dy,up);
-      if (heap < .98 && depth > .0) earthYears(g,depth,state.a,(1. - heap)*(1. - hard),steep,at);
+      float years = mix(depth,fell,over_);
+      if (heap < .98 && years > .0) earthYears(g,years,state.a*(1. - over_),(1. - heap)*(1. - hard),max(steep,face),at);
       vec2 print = (marks.rg - .50196)*2.6*(1. - smoothstep(14.,34.,length(cameraPosition - at)));
       vec3 along = vec3(earthPlace.z,0.,earthPlace.w), across = vec3(-earthPlace.w,0.,earthPlace.z);
       up = groundNormal(up,along,across,print);
       // Dry on top it pales; freshly turned it is dark.
       g.colour *= mix(1.22,1.,max(state.b,smoothstep(.2,.5,relief.a)));
+      // Where the rolled gravel runs out it lies in a thin coat, and the old road shows through.
+      g.colour *= mix(vec3(1.),vec3(1.95,1.70,1.37),kinds.x*hard*(1. - smoothstep(.012,.075,relief.g))*heap);
       g.colour *= 1. - .30*marks.a;
       g.open *= earthOpen*earthOpen;
       g.rough = mix(g.rough,g.rough*.72,marks.b);` })
@@ -176,7 +215,7 @@ export class EarthGround {
     depth.onBeforeCompile = shader => { vertex(true)(shader); shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>') }
     depth.customProgramCacheKey = () => 'dug earth depth'
     mesh.customDepthMaterial = depth
-    material.addEventListener('dispose', () => { depth.dispose(); for (const t of [this.relief, this.kind, this.state, this.marks]) t.dispose() })
+    material.addEventListener('dispose', () => { depth.dispose(); for (const t of [this.relief, this.kind, this.state, this.marks, this.laid]) t.dispose() })
 
     // Twice: first it marks where it is seen, as anything in front of it hides it, then the depth goes there.
     // The cut follows the dug ground itself, to the pixel, or a rim of nothing would shine round every pit.
@@ -184,7 +223,7 @@ export class EarthGround {
       depthWrite: cut, depthFunc: cut ? T.AlwaysDepth : T.LessEqualDepth,
       stencilWrite: true, stencilRef: 128, stencilFuncMask: 128, stencilWriteMask: 128, stencilFunc: cut ? T.EqualStencilFunc : T.AlwaysStencilFunc, stencilZPass: cut ? T.KeepStencilOp : T.ReplaceStencilOp,
       vertexShader: place + `void main() {
-        ivec2 c = earthCell(); vec4 r = earthTexel(c); earthAt = vec2(c); earthOpen = 1.;
+        ivec2 c = earthCell(); vec4 r = earthTexel(c); earthAt = vec2(c); earthOpen = 1.; earthTop = r.r;
         vec2 xz = earthXZ(earthAt);
         gl_Position = projectionMatrix*viewMatrix*vec4(xz.x,${cut ? 'r.r + earthLump(c,r)' : 'r.b + .16'},xz.y,1.);
       }`,
@@ -200,12 +239,25 @@ export class EarthGround {
       m.name = 'Earth | ' + (cut ? 'cut' : 'lid')
       m.renderOrder = earthOrder.lid + (cut ? .5 : 0)
       m.material.userData.castShadow = false
+      if (!cut) m.onBeforeRender = (_r, _s, camera) => this.nearFirst(camera)
       this.root.add(m)
     }
     this.root.add(mesh)
     this.sync()
   }
 
+  /** The squares in the order of how near they are: a wall that hides another is there first, and what it hides is passed over. */
+  private nearFirst(camera: T.Camera) {
+    const { eye, now, corners, field } = this, n = this.mesh.geometry.instanceCount, at = corners.array as Float32Array
+    if (now.setFromMatrixPosition(camera.matrixWorld).distanceToSquared(eye) < .25) return
+    eye.copy(now)
+    const u = field.along(now.x, now.z) / field.cell - tileCells / 2, v = field.across(now.x, now.z) / field.cell - tileCells / 2, tiles: [number, number, number][] = []
+    for (let i = 0; i < n; i++) { const a = at[2 * i], b = at[2 * i + 1]; tiles.push([a, b, (a - u) ** 2 + (b - v) ** 2]) }
+    tiles.sort((p, q) => p[2] - q[2]).forEach(([a, b], i) => corners.setXY(i, a, b))
+    corners.needsUpdate = true
+  }
+  /** A pipe lies in the ground from here to there, and one sees into it. Radius 0: there is none. */
+  hollow(from: T.Vector3, to: T.Vector3, radius: number) { (this.uniforms.earthPipe.value as T.Vector4).set(from.x, from.y, from.z, radius); (this.uniforms.earthPipeTo.value as T.Vector3).subVectors(to, from) }
   /** Everything that stands on the field, or in it, has to be drawn after the ground. */
   static above(root: T.Object3D) { root.traverse(o => { if (o.renderOrder < earthOrder.lid) o.renderOrder = earthOrder.above + Math.max(0, Math.min(90, o.renderOrder)) * .01 }) }
 
@@ -217,11 +269,13 @@ export class EarthGround {
   /** Brings the picture up to what the field is now. Once a frame, after everything that digs. */
   sync() {
     const { field, heights, marks } = this, { nx, h, loose, wet, dirty: d } = field
+    if (field.laidTurn !== this.laidTurn) { this.laidTurn = field.laidTurn; this.laid.needsUpdate = true }
     if (field.seenCount !== this.seen) {
       this.seen = field.seenCount
       let n = 0
       for (let t = 0; t < field.seen.length; t++) if (field.seen[t]) this.corners.setXY(n++, t % field.tilesX * tileCells, Math.floor(t / field.tilesX) * tileCells)
       this.mesh.geometry.instanceCount = n
+      this.eye.x = 1e9
       this.corners.needsUpdate = true
     }
     if (d.x1 >= d.x0) {
@@ -304,7 +358,7 @@ export class EarthGround {
     const p = { ...print }
     this.queue.push(() => this.stamp(p, (_s, t, i, prints, du, dv) => {
       const rim = p.width / 2 - Math.abs(t)
-      EarthGround.put(prints, i, 0, rim < .05 ? Math.sign(t) * .5 : 0, du, dv, .3, 0)
+      EarthGround.put(prints, i, 0, rim < .05 && t * (p.edge ?? t) > 0 ? Math.sign(t) * .5 : 0, du, dv, .3, 0)
     }))
   }
 }

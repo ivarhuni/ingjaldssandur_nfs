@@ -464,7 +464,7 @@ function buildSurface(track: Track, cut: boolean) {
     if (descent && river.y > 0 && bank < 4) {
       bank = mix(Math.max(bank - .55, y - river.y - .04), bank, smooth(.7, 4, bank))
     }
-    return { y, sand, verge: Math.min(14, verge), bank: Math.min(7, bank), shelter }
+    return { y, sand, verge: Math.min(14, verge), bank: Math.min(45, bank), shelter }
   }
 
   return { sample, coast, shoreline, channel, road, corridor, descent, streams, pads, yard, stripOffset, runway, crossing, heath }

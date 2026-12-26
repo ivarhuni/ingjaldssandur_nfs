@@ -26,14 +26,14 @@ test('a treasure shows its picture and its name for three seconds, and its slot 
     const panel=roamPanel(ctx,ride as unknown as RoamRides,discoveries)
     const run={x:treasure.x,z:treasure.z,speed:12,recovered:false} as RoamDrive
     const prize=body.querySelector('.roam-prize')!,filled=()=>body.querySelectorAll('.roam-collection [data-found]').length
-    const key=()=>body.querySelector('.key-sign.on kbd')?.textContent
-    panel.update(.1,run,discoveries.update(.1,run))
+    const key=()=>body.querySelector('.glass-key:not([hidden]) kbd')?.textContent
+    panel.update(.1,run,discoveries.update(.1,run),false,true)
     assert.equal(prize.hasAttribute('hidden')||(prize as unknown as {hidden:boolean}).hidden,false)
     assert.equal(prize.textContent!.trim(),roamFindName(treasure))
     assert.equal(filled(),motion?0:1)
-    for(let i=0;i<16;i++)panel.update(.1,run)
+    for(let i=0;i<16;i++)panel.update(.1,run,undefined,false,true)
     assert.equal(filled(),1)
-    for(let i=0;i<16;i++)panel.update(.1,run)
+    for(let i=0;i<16;i++)panel.update(.1,run,undefined,false,true)
     assert.equal((prize as unknown as {hidden:boolean}).hidden,true)
     // W is gone once it rolls. V comes with a ride beside it, and not at sea.
     assert.equal(key(),undefined)

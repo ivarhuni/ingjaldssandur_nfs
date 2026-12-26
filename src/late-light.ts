@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { activeGraphics } from './graphics'
+import { halves } from './light-formats'
 
 // Sparks and air, smoke and fire: things that fly on their own. The world's
 // picture is gathered along the way the road runs past the lens while the
@@ -102,10 +104,32 @@ export const drawnLate = () => apart
 /** Which world the frame about to be drawn shows, and whether it can take them afterwards. Until it can, they belong to that world. */
 export function lateDrawing(on: boolean, scene: T.Scene) {
   world = scene
+  expectLate(on)
+}
+/** Whether a picture with the settings of now takes them afterwards. The settings can be those of a valley that is still being built, behind another picture. */
+export const laidOver = () => halves && activeGraphics().shader === 'high'
+/** What the next pictures will do, for whatever is linked before the first of them. */
+export function expectLate(on: boolean) {
   if (on === apart) return
   apart = on
   for (const mesh of all.keys()) mesh.layers.set(on ? layer : 0)
 }
+
+/** What of a tree is drawn with the world itself, for Three to link. The rest gets its programs from linkLate. */
+export function withTheWorld(root: T.Object3D, late = apart) {
+  if (!late) return root
+  return Object.create(root, { traverse: { value: (see: (o: T.Object3D) => void) => root.traverse(o => { if (!all.has(o as T.Mesh)) see(o) }) } }) as T.Object3D
+}
+/** Link what of a tree is laid over the world, for the picture it goes into: one without lamps, fog or a curve of the display. */
+export function linkLate(r: T.WebGLRenderer, camera: T.Camera, root: T.Object3D, late = apart) {
+  if (!late) return
+  const list = new T.Scene(), before = r.getRenderTarget()
+  root.traverse(o => { if (all.has(o as T.Mesh)) list.children.push(o) })
+  if (!list.children.length) return
+  r.setRenderTarget(plain)
+  try { r.compile(list, camera) } finally { r.setRenderTarget(before) }
+}
+const plain = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
 
 // The valleys of other courses wait in the background, some of them in mid splash.
 function shown(mesh: T.Mesh) {
@@ -163,7 +187,18 @@ export class LateLight {
   draw(r: T.WebGLRenderer, lenses: readonly Lens[], divide: { x: number, y: number, z: number }) {
     const { list, target, share, drawn } = this, { children } = list
     drawn.length = 0
-    for (const [mesh, kind] of all) if (kind === this.kind && shown(mesh)) drawn.push(mesh)
+    for (const [mesh, kind] of all) {
+      if (kind !== this.kind || !shown(mesh)) continue
+      // A second seat can still have live lights when only the first
+      // lens draws. Leave the whole target untouched if nothing draws.
+      // The loading screen still needs to link every sleeping program.
+      if (!warming) {
+        if ((mesh.geometry as T.InstancedBufferGeometry).instanceCount === 0 && !works.has(mesh)) continue
+        const seat = seats.get(mesh)
+        if (seat !== undefined && !lenses.some((lens, i) => (lens.seat ?? i) === seat)) continue
+      }
+      drawn.push(mesh)
+    }
     if (!drawn.length) return false
     const asleep = warming ? drawn.map(mesh => ({ mesh, visible: mesh.visible, geometry: mesh.geometry as T.InstancedBufferGeometry })).map(o => ({ ...o, count: o.geometry.instanceCount })) : []
     for (const { mesh, geometry, count } of asleep) {

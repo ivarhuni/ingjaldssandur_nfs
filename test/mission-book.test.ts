@@ -24,6 +24,14 @@ test('a broken or missing save is a first visit',()=>{
     assert.equal(book.best('dam'),0)
   }
 })
+test('a damaged part beyond the last one begins at the beginning, and the best score stays',()=>{
+  const store=slot()
+  store.setItem('sandur.missions.v1','{"rows":{"wash":{"part":8,"best":3}}}')
+  const book=new MissionBook(()=>store)
+  assert.deepEqual([book.part('wash',5),book.best('wash')],[0,3])
+  book.reach('wash',5)
+  assert.equal(book.part('wash',5),5)
+})
 test('Node finds no cards, so a test imports the one it is about',()=>{
   assert.deepEqual(missionCards,[])
   assert.equal(missionById('dam'),undefined)

@@ -6,7 +6,7 @@ import { makeFilms, type CrashFilm, type Shot } from './flight-crash-films'
 import { CrashCast, joy, poses, reunion } from './flight-crash-heroes'
 import { Hold, HoldButton } from './flight-crash-hold'
 import { choose, keepBook, readBook, seen, waysOut, type CrashBook, type CrashId, type WayId } from './flight-crash-plan'
-import { CloudWipe, CrashBarn, SnowTongue } from './flight-crash-set'
+import { CrashBarn, SnowTongue } from './flight-crash-set'
 import { makeWays, type WayOut, type WaySound } from './flight-crash-ways'
 import { Wreck } from './flight-crash-wreck'
 import { tidy } from './meadow-tidy'
@@ -21,8 +21,8 @@ import type { Drive } from './types'
 // While it is held only its ring fills: no sound, no shaking, nothing jumps.
 // Let go, and nothing has happened.
 //
-// One lever, one crash, one way out, and back in the flight: twenty-five
-// seconds at most, and few sounds.
+// One lever, one crash, one way out, and back in the flight: eleven to fourteen seconds,
+// told in plain cuts, and few sounds.
 
 const {lerp,smoothstep}=T.MathUtils
 export interface Flown {
@@ -32,7 +32,7 @@ export interface Flown {
   readonly kind:FlightKind
 }
 type Phase='fly'|'alarm'|'film'
-const alarmFor=1.6
+const alarmFor=1.1
 const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3(), q=new T.Quaternion(), turn=new T.Euler(0,0,0,'YXZ'), Y=new T.Vector3(0,1,0)
 
 export class FlightCrash {
@@ -42,7 +42,6 @@ export class FlightCrash {
   private readonly wreck:Wreck
   private readonly barn:CrashBarn
   private readonly snow=new SnowTongue()
-  private readonly wipe:CloudWipe
   private readonly films:Record<CrashId,CrashFilm>
   private readonly ways:Record<WayId,WayOut>
   private readonly hold=new Hold()
@@ -61,17 +60,12 @@ export class FlightCrash {
   private s=0
   private t=0
   private real=0
-  private cloud=0
-  private wantCloud=0
-  private run=0
-  private leaving=false
   private left=false
+  /** The film leaves some seconds out in this frame. What was in them is not heard either. */
+  private cutting=false
   private readonly eye=new T.Vector3()
   private readonly aim=new T.Vector3()
   private fov=50
-  private readonly lastEye=new T.Vector3()
-  private readonly lastAim=new T.Vector3()
-  private lastFov=53
   private readonly p=new T.Vector3()
   private readonly v=new T.Vector3()
   private readonly pose={yaw:0,pitch:0,bank:0}
@@ -86,10 +80,9 @@ export class FlightCrash {
     this.air=new CrashAir(ctx)
     this.wreck=new Wreck(flown.craft,flown.kind)
     this.barn=new CrashBarn(flown.kind)
-    this.wipe=new CloudWipe(ctx.light)
     // One crash is one boom, the opening of whatever carries them, one thump on
     // the grass, the one joke of the wreck and one cheer. The rest is only seen.
-    const once=(what:string,go:()=>void)=>{if(!this.heard.has(what)){this.heard.add(what);go()}}
+    const once=(what:string,go:()=>void)=>{if(!this.cutting&&!this.heard.has(what)){this.heard.add(what);go()}}
     const quake=(power:number,at?:T.Vector3)=>{
       const d=at?this.eye.distanceTo(at):0
       this.shakes=Math.max(this.shakes,power*(d<60?1:.4))
@@ -103,7 +96,7 @@ export class FlightCrash {
       cue:(name,at)=>{if(name==='sheet'||name==='steam')once('open',()=>ctx.sceneCue?.(name,at));if(name==='thump'&&this.left&&this.t-this.film.leave>=this.way.arc.leap.seconds-.1)once('thump',()=>ctx.sceneCue?.(name,at))},
       boom:(_kind,power,at)=>{quake(power,at)},
     }
-    root.add(this.wreck.root,this.cast.root,this.barn.root,this.snow.root,this.wipe.mesh)
+    root.add(this.wreck.root,this.cast.root,this.barn.root,this.snow.root)
     const world={ground:ctx.ground,wreck:this.wreck,air:this.air,barn:this.barn,snow:this.snow,root,cast:this.cast}
     this.films=makeFilms({...world,sound:wreckage})
     this.ways=makeWays({...world,sound:falling})
@@ -125,7 +118,6 @@ export class FlightCrash {
   update(dt:number,input:Drive,ready=true):boolean {
     this.real+=dt
     this.tapped=false
-    this.clouds(dt)
     if(this.phase==='fly') {
       const event=this.hold.step(dt,input.handbrake&&ready)
       this.button.update(this.hold.full,this.hold.held,ready)
@@ -133,7 +125,7 @@ export class FlightCrash {
       if(event==='press')this.ctx.sceneCue?.('switch',{gain:.8})
       if(event==='sigh')this.ctx.sceneCue?.('winddown',{gain:.8})
       if(event==='crash')this.begin()
-      // The cut into the film is a plain cut: the kit draws no curtain over it.
+      // Into the film and out of it are plain cuts: the kit draws no curtain over them.
       if(this.hold.full>0||this.busy)this.ctx.kit?.filming()
       if(this.busy)return true
       return false
@@ -144,33 +136,22 @@ export class FlightCrash {
     const skip=!!input.item&&!this.skipping&&this.maySkip
     this.skipping=!!input.item
     this.s+=dt
-    if(skip)this.leaving=true
-    if(this.leaving)this.wantCloud=1
+    // The wreck has had its joke, or somebody has seen enough: the mission draws this very frame.
+    if(skip||this.phase==='film'&&this.film.since>=this.film.joke.to){this.home();return false}
+    if(this.phase==='alarm'&&this.s>=alarmFor)this.start()
     if(this.phase==='alarm')this.alarm(dt)
     else this.play(dt)
-    // One cloud is enough: the mission draws once more in this very frame, behind it.
-    if(this.leaving&&this.cloud>=1){this.home();this.ctx.kit?.filming()}
-    return this.busy
+    return true
   }
   /** From half a second on, the first time too. */
   private get maySkip(){return this.phase==='film'||this.s>.5}
   /** The mission's own lens, just before it draws: it moves in a little while the button is down. Gives the angle of the lens. */
   lens(eye:T.Vector3,aim:T.Vector3,fov:number):number {
     eye.lerp(aim,.40*smoothstep(this.hold.full,0,1))
-    this.lastEye.copy(eye);this.lastAim.copy(aim);this.lastFov=fov
     return fov
   }
   /** Straight to one of the twenty-five, for tests and for the book. */
   show(crash:CrashId,way:WayId){this.begin(crash,way);this.ctx.kit?.filming()}
-
-  private clouds(dt:number) {
-    this.cloud=T.MathUtils.clamp(this.cloud+(this.wantCloud>this.cloud?dt:-dt)/.46,0,1)
-    if(this.wantCloud===this.cloud&&!this.cloud){this.wipe.mesh.visible=false;this.run=0;if(this.busy)this.air.root.visible=true;return}
-    this.run+=dt*.55
-    // Smoke is laid over everything else, so inside the cloud there is none.
-    this.air.root.visible=this.busy&&this.cloud<.72
-    this.wipe.show(smoothstep(this.cloud,0,1),this.run,globalThis.innerWidth?innerWidth/innerHeight:1.78)
-  }
 
   private begin(crash?:CrashId,way?:WayId) {
     const {flown,ctx}=this, {x,y,z,yaw,pitch,bank,height,speed}=flown
@@ -183,11 +164,12 @@ export class FlightCrash {
     this.way=this.ways[this.out]
     this.phase='alarm'
     this.s=this.t=0
-    this.leaving=this.left=false
+    this.left=false
     this.skipping=true
     this.hold.reset()
     this.air.wake()
     this.wreck.whole()
+    this.wreck.braked=false
     this.wreck.root.visible=this.cast.root.visible=true
     flown.craft.visible=false
     this.p.set(x,y,z)
@@ -204,30 +186,29 @@ export class FlightCrash {
     const {s,p,v,pose,wreck,air,ctx}=this, {frame}=wreck
     this.toggleSkip()
     air.begin(dt)
-    pose.bank=lerp(pose.bank,s>1.1?.95:0,1-Math.exp(-2.2*dt))+.035*Math.sin(s*31)
-    pose.pitch=lerp(pose.pitch,s>1.0?-.55:.02,1-Math.exp(-2.6*dt))+.012*Math.sin(s*37)
-    v.y=lerp(v.y,s>1.0?-15:0,1-Math.exp(-2.4*dt))
+    pose.bank=lerp(pose.bank,s>.8?.95:0,1-Math.exp(-2.2*dt))+.035*Math.sin(s*31)
+    pose.pitch=lerp(pose.pitch,s>.7?-.55:.02,1-Math.exp(-2.6*dt))+.012*Math.sin(s*37)
+    v.y=lerp(v.y,s>.7?-15:0,1-Math.exp(-2.4*dt))
     p.addScaledVector(v,dt)
     // From the runway it takes one great hop first.
     const free=Math.max(0,ctx.ground(p.x,p.z))+8
     if(p.y<free)p.y=p.y+(free-p.y)*(1-Math.exp(-5*dt))
     frame.quaternion.setFromEuler(turn.set(pose.pitch,-pose.yaw,-pose.bank))
     frame.position.copy(a.copy(wreck.middle).applyQuaternion(frame.quaternion).add(p))
-    wreck.spin(dt,s<1?7+5*Math.sin(s*23):4)
-    const pull=smoothstep(s,.45,.85)
-    this.aboard(s,(who,t)=>s<1.15?poses.lever(who,t,pull):poses.ride(who,t,.2))
-    if(s>=.8&&s-dt<.8){ctx.sceneCue?.('thunk',{gain:1.2});this.shakes=.7}
+    wreck.spin(dt,s<.7?7+5*Math.sin(s*23):4*(1-smoothstep(s,.7,1.2)))
+    const pull=smoothstep(s,.25,.6)
+    this.aboard(s,(who,t)=>s<.85?poses.lever(who,t,pull):poses.ride(who,t,.2))
+    if(s>=.55&&s-dt<.55){ctx.sceneCue?.('thunk',{gain:1.2});this.shakes=.7}
     const heads=wreck.heads, h=heads[0]??a.set(0,1,0), mid=heads.reduce((n,x)=>n+x.z,0)/Math.max(1,heads.length)
-    // Their two faces at the lever, and the cloud: the crash itself has one place.
+    // Their two faces at the lever: the crash itself has one place.
     this.from(1.25,h.y+.45,mid-2.5,this.eye);this.from(-.05,h.y-.12,mid+.05,this.aim)
     this.fov=46
-    if(s>alarmFor-.46)this.wantCloud=1
     this.show_(dt,dt,v.length())
-    if(s>=alarmFor&&this.cloud>=1&&!this.leaving)this.start()
   }
   private start() {
     const {film}=this, {x,y,z,height,speed,pitch}=this.flown
     this.phase='film'
+    this.wreck.braked=true
     this.s=this.t=0
     this.left=false
     this.air.sleep();this.air.wake()
@@ -236,7 +217,6 @@ export class FlightCrash {
     this.free?.()
     this.free=tidy.bushes(film.rest.x,film.rest.z,260)
     this.shots=film.shots
-    this.wantCloud=0
   }
   /** The rings, the boxes and the passers-by of the mission have no part in the film. */
   private stageSet(on:boolean) {
@@ -253,12 +233,14 @@ export class FlightCrash {
     this.left=true
     const h=wreck.heads[0]??a.set(0,1,0)
     const from=this.from(0,h.y-.5,wreck.heads.reduce((n,x)=>n+x.z,0)/Math.max(1,wreck.heads.length),new T.Vector3())
-    const seconds=Math.max(film.flight,film.over-film.leave+1,film.glideFrom-film.leave+2.2)
+    const seconds=Math.max(film.flight,film.over-film.leave+1)
     way.begin({from,velocity:film.pace.clone(),to:film.land,seconds})
     film.due=film.leave+way.down+.25
+    film.landing=film.leave+seconds-.9
   }
   private play(dt:number) {
-    const {film,way,cast,air}=this, step=dt*film.rate(this.t)
+    const {film,way,cast,air}=this, on=dt*film.rate(this.t), out=film.cut(this.t+on), step=on+out
+    this.cutting=out>0
     this.t+=step
     const {t}=this
     air.begin(step)
@@ -279,8 +261,6 @@ export class FlightCrash {
         f.stand(x,floor(x,z)+joy(f.who,u),z,to.yaw,reunion(f.who,u,80,who=>({yaw:who==='aron'?-1.15:1.15,pitch:.04}),Math.min(4.2,film.flat)))
       }
       this.fuss(u,step)
-      // The wreck has had its joke: back to the flight.
-      if(u>film.joke.to-.4)this.leaving=true
     }
     this.toggleSkip()
     this.frame(t,w)
@@ -292,17 +272,10 @@ export class FlightCrash {
     this.book=seen(this.book,this.crash,this.out)
     keepBook(this.book)
   }
-  /** Hay out of the hair, and a clap that can be seen. */
+  /** The clap. */
   private fuss(u:number,dt:number) {
-    const {air}=this, {to}=this.way.arc.leap, once=(at:number)=>u>=at&&u-dt<at, floor=Math.max(0,this.ctx.ground(to.x,to.z)), rx=Math.cos(to.yaw), rz=-Math.sin(to.yaw)
-    for(const at of [1.12,1.32,1.52,1.7])if(once(at)) {
-      const x=to.x-rx*.4, z=to.z-rz*.4
-      air.clods(x,floor+1.08,z,0,1.6,0,7,[.72,.55,.26],1,1.8,.06,1.6)
-    }
-    if(once(2.5)) {
-      this.ctx.sceneCue?.('cheer',{gain:.45});this.shakes=Math.max(this.shakes,.12)
-      air.sparks(to.x,floor+1.24,to.z,22,2.6)
-    }
+    if(u<2.5||u-dt>=2.5)return
+    this.ctx.sceneCue?.('cheer',{gain:.45});this.shakes=Math.max(this.shakes,.12)
   }
   /** Where the lens stands at this moment of the film. */
   private frame(t:number,w:number) {
@@ -366,11 +339,7 @@ export class FlightCrash {
     this.hold.reset()
     this.shakes=this.s=0
     this.stageSet(true)
-    // The lens is back over the mission before the cloud lets go of it.
-    this.eye.copy(this.lastEye);this.aim.copy(this.lastAim);this.fov=this.lastFov
     this.phase='fly'
-    this.wantCloud=0
-    this.leaving=false
     delete this.bars.dataset.on;delete this.bars.dataset.skip
     ctx.hud.classList.remove('crash-film')
   }

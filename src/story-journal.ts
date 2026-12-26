@@ -1,15 +1,19 @@
+import { write } from './party/album'
 import type { AtlasId } from './story-atlas'
 
-type StorageSlot=Pick<Storage,'getItem'|'setItem'>
+type StorageSlot=Pick<Storage,'getItem'|'setItem'>&Partial<Pick<Storage,'removeItem'>>
 const key='sandur.story.valley.v1'
 export class ValleyJournal {
   private records=new Map<AtlasId,number>()
   last:AtlasId='year'
+  /** The card of the shelf that was played last. */
+  card?:string
   constructor(private ids:readonly AtlasId[],private store:()=>StorageSlot=()=>localStorage,
     private readonly onFirst?:(id:Exclude<AtlasId,'year'>)=>void) {
     try {
       const data=JSON.parse(store().getItem(key)??'null')
       if(ids.includes(data?.last))this.last=data.last
+      if(typeof data?.card==='string')this.card=data.card
       for(const id of ids) {
         const score=data?.records?.[id]
         if(Number.isSafeInteger(score) && score>=0)this.records.set(id,score)
@@ -20,6 +24,7 @@ export class ValleyJournal {
     return this.ids.filter(id=>id==='year'?chapters>=10:this.records.has(id))
   }
   visit(target:AtlasId) {this.last=target; this.save()}
+  played(card:string) {this.card=card; this.save()}
   finish(id:AtlasId,score=0) {
     if(id==='year')return
     const first=!this.records.has(id),best=this.records.get(id)??0
@@ -29,7 +34,7 @@ export class ValleyJournal {
     if(first)this.onFirst?.(id)
   }
   private save() {
-    try { this.store().setItem(key,JSON.stringify({last:this.last,records:Object.fromEntries(this.records)})) }
+    try { write(this.store(),key,JSON.stringify({last:this.last,card:this.card,records:Object.fromEntries(this.records)})) }
     catch { /* Keep this sitting's journey in memory. */ }
   }
 }

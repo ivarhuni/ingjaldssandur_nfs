@@ -15,7 +15,7 @@ function pressedGrass(light:Field['light']) {
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
     uniforms:{
       distanceNow:{value:0},seconds:{value:0},
-      straw:{value:new T.Color({day:0xc7c987,sunset:0xc19253,rain:0x859765,aurora:0x4d6961}[light])}
+      straw:{value:new T.Color({day:0x9aa95c,sunset:0xa08546,rain:0x7c8d5e,aurora:0x4d6961}[light])}
     },
     vertexShader:`
       attribute vec4 stamp;
@@ -41,7 +41,8 @@ function pressedGrass(light:Field['light']) {
         float band=1.-smoothstep(.29,.96,abs(x));
         float sheen=1.-smoothstep(.035,.32,abs(x-.43));
         float shade=band*(.26+.069*blades);
-        float glint=sheen*(.22+.095*grain);
+        // A laid leaf is a little paler than a standing one. It is no line of light.
+        float glint=sheen*(.085+.05*grain);
         gl_FragColor=vec4(mix(straw*vec3(.034,.053,.024),straw,glint/max(.001,glint+shade)),
           (glint+shade)*mark.z*fade);
         #include <colorspace_fragment>

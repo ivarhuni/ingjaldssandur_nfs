@@ -128,9 +128,13 @@ export class RivalStore {
     const {root}=rival.car
     root.removeFromParent()
     // The programs and the wrapped shaders belong to the scene that ends.
-    for(const material of materialsOf(root)) material.dispose()
+    const materials=[...materialsOf(root)] as (T.Material&{_listeners?:object})[]
+    for(const material of materials) material.dispose()
+    // A custom shader may still wait for the next scene (kept-programs.ts). The one who frees it then listens on.
+    const heard=materials.map(m=>(m as T.Material) instanceof T.ShaderMaterial ? m._listeners : undefined)
     rival.car.renew?.()
     const added=kept.reset()
+    for(const [i,material] of materials.entries()) if(heard[i]) material._listeners=heard[i]
     if(kept.tier!==this.tier) this.drop(kept)
     else {
       this.free.push(kept)

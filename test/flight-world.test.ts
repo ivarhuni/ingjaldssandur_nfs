@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, Mesh, PerspectiveCamera, Vector3 } from 'three'
+import { Group, Mesh, type MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three'
 import type { FieldContext } from '../src/field'
 import { drivingSurface } from '../src/field-session'
 import { FlightPlay } from '../src/flight-play'
 import { FlightCamera } from '../src/flight-world-camera'
 import { makeFlightWorld } from '../src/flight-world'
-import { flightStart, homeOf } from '../src/flight-routes'
+import { flightStart, homeOf, underHoist } from '../src/flight-routes'
+import { winchEye } from '../src/flight-winch-eye'
 import { road624 } from '../src/road-624'
 
 const ground=drivingSurface(road624)
@@ -26,7 +27,7 @@ test('chase and delivery shots keep the pilot, searchlight and mailbag in view',
       assert.ok(camera.eye.y>=ground(camera.eye.x,camera.eye.z)+1)
       lens.position.copy(camera.eye)
       lens.lookAt(camera.aim)
-      lens.fov=camera.fov
+      lens.fov=camera.lens
       lens.updateProjectionMatrix()
       lens.updateMatrixWorld()
       const visible=(x:number,y:number,z:number)=>{
@@ -34,7 +35,17 @@ test('chase and delivery shots keep the pilot, searchlight and mailbag in view',
         assert.ok(Math.abs(pt.x)<1&&Math.abs(pt.y)<1&&pt.z<1,
           kind+' '+p.target+' '+p.goal.action+' is outside shot '+pt.toArray())
       }
-      visible(p.x,p.y+1.6,p.z)
+      // While the winch eye hangs beside him it is the load that is looked at.
+      const beside=winchEye(p)
+      if(!beside)visible(p.x,p.y+1.6,p.z)
+      if(beside>.99) {
+        const {x,z}=underHoist(p.goal)
+        visible(x,ground(x,z)+.6,z)
+      }
+      if(p.goal.action==='land'){
+        const wide=5.6/(camera.eye.distanceTo(pt.set(p.x,p.y+1.2,p.z))*Math.tan(camera.lens*Math.PI/360)*16/9)
+        assert.ok(wide>.12&&wide<.8,kind+' lands '+wide.toFixed(2)+' of half the picture wide')
+      }
       if(p.progress){
         actions.add(p.goal.action)
         if(p.goal.action==='search'){
@@ -98,6 +109,15 @@ test('geographic airfield and mission effects follow progress, including a resto
     while(p.phase==='intro')p.advance()
     draw(.01,.01)
     assert.equal(find('active station').visible,true)
+    // A ring is whole from afar and gone before it fills the picture.
+    const gate=p.goals.findIndex(g=>g.action==='ring'),at=p.goals[gate],was={target:p.target,x:p.x,y:p.y,z:p.z}
+    for(const [away,shown] of [[60,1],[10,0]]) {
+      Object.assign(p,{target:gate,x:at.x-Math.sin(at.yaw)*away,y:at.y,z:at.z+Math.cos(at.yaw)*away})
+      draw(.02,.01)
+      assert.equal(find('active station').visible,!!shown)
+      if(shown)assert.equal(((find('air gate') as Mesh).material as MeshBasicMaterial).opacity,1)
+    }
+    Object.assign(p,was)
     const index=p.goals.findIndex(g=>g.action===(kind==='heli'?'deliver':kind==='plane'?'mail':'streamer'))
     const goal=p.goals[index]
     p.target=index
@@ -108,7 +128,9 @@ test('geographic airfield and mission effects follow progress, including a resto
     draw(1,.033)
     assert.equal(find('active station').visible,false)
     if(kind==='haywing'){
-      assert.equal(find('silk streamers').visible,true)
+      const silk=find('silk streamers') as Mesh,point=silk.geometry.getAttribute('position')
+      assert.equal(silk.visible,true)
+      for(let i=1;i<point.count/2;i++)assert.ok(Math.hypot(point.getX(i)-point.getX(0),point.getY(i)-point.getY(0),point.getZ(i)-point.getZ(0))<.01,'they open from the wing tip, not as a heap')
       // He paints: the pair hangs there when he is well past it, until he has landed.
       for(let i=0;i<30;i++){p.x+=3;craft.position.x=p.x;draw(1+i/30,.033)}
       assert.equal(ctx.root.getObjectByName('Flight · painted ribbons'),undefined)

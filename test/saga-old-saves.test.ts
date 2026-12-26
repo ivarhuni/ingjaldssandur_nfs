@@ -4,7 +4,7 @@ import { completedRungs } from '../src/kappalisti'
 import { neonPlaces, type NeonPlace } from '../src/neon-save'
 import { SagaBook } from '../src/saga-beats'
 import { LampBook, lampKey, lampOrder } from '../src/saga-car'
-import { sagaPath, tenthPage, type SagaEvent, type SagaStep } from '../src/saga-chapters'
+import { isMission, sagaPath, tenthPage, type SagaEvent, type SagaStep } from '../src/saga-chapters'
 import { atlasIds } from '../src/story-atlas'
 import { storyBook } from '../src/story-book'
 import { finishPage, readStoryJournal, storyKey } from '../src/story-play'
@@ -56,6 +56,38 @@ test('the tenth chapter goes on from every place an older save can stand in',()=
   assert.deepEqual(goOn({completed:[...pages,'rally']}),['neon-cup','road-624'],'the rally done and the cup not')
   assert.deepEqual(goOn({completed:[...pages,'rally'],events:['neon-cup']}),['road-624'],'one drive left')
   assert.deepEqual(goOn({checkpoint:{step:1,target:0},events:['neon-cup']}),['road-624'],'the cup won from an even older order')
+})
+
+// In the Christmas release the round-up moved behind the helicopter, and the show in the harbour left the story.
+const chapterSave=(lit:number,done:readonly string[])=>{
+  const store={getItem:(key:string)=>key==='sandur.story.events.v1'?JSON.stringify(done):null,setItem(){}}
+  const book=new SagaBook(()=>store),places=[...neonPlaces.slice(0,lit)],stamps=[...done]
+  const path=()=>sagaPath(pages,stamps,places,book.completed),walked:string[]=[]
+  for(let step=path();step.current===lit&&step.next;step=path()) {
+    walked.push(step.next)
+    if(isMission(step.next))stamps.push(step.next)
+    else book.finish(step.next)
+    assert.ok(walked.length<8,'stuck at '+walked.join(' '))
+  }
+  assert.equal(path().lever,neonPlaces[lit],'the lever waits')
+  return walked
+}
+const before=[...early.slice(0,8),'roadworks','quad','six','birds','fishing','plane','kubb','bakery']
+test('whoever stands in the middle of the sixth chapter goes on, and plays nothing twice',()=>{
+  assert.deepEqual(chapterSave(5,before),['rung-4','haywing','heli','shepherd'],'at its beginning')
+  assert.deepEqual(chapterSave(5,[...before,'shepherd']),['rung-4','haywing','heli'],'the round-up was the first step')
+  assert.deepEqual(chapterSave(5,[...before,'shepherd','rung-4']),['haywing','heli'])
+  assert.deepEqual(chapterSave(5,[...before,'shepherd','rung-4','haywing']),['heli'],'only the helicopter left')
+  assert.deepEqual(chapterSave(5,[...before,'shepherd','rung-4','haywing','heli']),[],'only the lever left')
+})
+test('whoever stood before the show in the harbour goes on to the last race of the cup',()=>{
+  const cup=before.filter(id=>id!=='cup-3')
+  assert.deepEqual(chapterSave(4,cup),['cup-3'],'the show was played')
+  assert.deepEqual(chapterSave(4,cup.filter(id=>id!=='show')),['cup-3'],'the show was next')
+})
+test('the final keeps no place inside a round, so an older save starts it anew or has it behind it',()=>{
+  assert.equal(family({}).path().next,'neon-cup')
+  assert.equal(family({events:['neon-cup']}).path().next,'road-624')
 })
 
 test('a family that has the whole valley lit keeps it lit, with all its lamps',()=>{

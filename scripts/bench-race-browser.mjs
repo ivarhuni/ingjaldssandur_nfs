@@ -1,8 +1,11 @@
-// node scripts/bench-race-browser.mjs --builds before=<dist>,after=<dist> [--rounds 5] [--json out.json] [--profile <folder>]
+// node scripts/bench-race-browser.mjs --builds before=<dist>,after=<dist> [--rounds 5] [--json out.json] [--profile <folder>] [--cold]
 // How long the game freezes between the click and the race, in a production
 // build under Playwright's headless shell. Every sample is a new browser with
 // an empty profile, so the first race is the first after a launch. Builds
 // alternate within one sitting. Hold the CPU and GPU locks around it.
+// macOS keeps compiled Metal shaders from one browser to the next. --cold gives
+// every sample shaders of its own, so that the driver compiles them all, as on
+// the first evening after an update.
 import { createServer } from 'node:http'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { extname, join, normalize, resolve } from 'node:path'
@@ -19,7 +22,7 @@ const builds = option('builds', 'dist=dist').split(',').map(pair => {
 })
 const rounds = Number(option('rounds', '5'))
 const profileDir = option('profile')
-const waits = option('waits', '0,6').split(',').map(Number)
+const waits = option('waits', '0,6').split(',').map(Number), cold = process.argv.includes('--cold')
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg',
   '.woff2': 'font/woff2', '.wasm': 'application/wasm' }
@@ -59,6 +62,15 @@ function probe() {
   requestAnimationFrame(tick)
 }
 
+// A test that never comes true, with a number no other sample has.
+function saltShaders(salt) {
+  const send = WebGL2RenderingContext.prototype.shaderSource
+  WebGL2RenderingContext.prototype.shaderSource = function(shader, source) {
+    const end = source.lastIndexOf('}'), pixel = this.getShaderParameter(shader, this.SHADER_TYPE) === this.FRAGMENT_SHADER
+    send.call(this, shader, source.slice(0, end) + (pixel ? 'if(gl_FragCoord.x<-' + salt + '.)discard;' : 'if(gl_Position.x==-' + salt + '.)gl_Position.y=0.;') + source.slice(end))
+  }
+}
+
 async function startRace(page, act) {
   await page.evaluate(() => {
     window.raceAt = undefined
@@ -75,7 +87,7 @@ async function startRace(page, act) {
     const one = document.querySelector('[data-act="players-1"]')
     if (document.body.dataset.screen === 'players' && one) one.click()
   }, act)
-  await page.waitForFunction(() => window.raceAt !== undefined, undefined, { timeout: 60000, polling: 'raf' })
+  await page.waitForFunction(() => window.raceAt !== undefined, undefined, { timeout: 180000, polling: 'raf' })
   // Long task entries arrive after the task. Let a few race frames pass.
   return page.evaluate(async () => {
     for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame)
@@ -105,6 +117,7 @@ async function session(url, wait, label) {
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.addInitScript(probe)
+    if (cold) await page.addInitScript(saltShaders, 10000 + Math.floor(Math.random() * 1e6))
     await page.goto(url)
     await page.waitForSelector('body[data-screen="home"]')
     await page.evaluate(() => document.fonts.ready)

@@ -31,6 +31,8 @@ export const heroPedals=(ctx:FieldContext,{throttle}:StoryInput)=>ctx.heroPedals
 // other, so pause, seats, sound and the way out need nothing new.
 export class SceneField implements FieldMode {
   readonly phase='scene'
+  /** A film asks for nothing. */
+  readonly errand=''
   private readonly ui:CutsceneUi
   private player:CutscenePlayer
   private reel=0

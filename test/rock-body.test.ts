@@ -47,9 +47,9 @@ test('three blows and a boulder goes apart, its pieces come to rest on the groun
   rocks.release(bucket)
   run(rocks, 3)
   assert.ok(next.at.y < bucket.position.y - 1.5)
-  // The quickest of six tenths of a second: the machine does other work too.
+  // The quickest of six tenths of a second, in the processor's own time: the clock on the wall counts the Mac's other work too.
   let ms = Infinity
-  for (let i = 0; i < 6; i++) { const t = performance.now(); run(rocks, .1); ms = Math.min(ms, (performance.now() - t) / 6) }
+  for (let i = 0; i < 6; i++) { const t = process.cpuUsage(); run(rocks, .1); const used = process.cpuUsage(t); ms = Math.min(ms, (used.user + used.system) / 6000) }
   assert.ok(ms < 12, 'a frame costs ' + ms.toFixed(2))
   rocks.dispose()
 })

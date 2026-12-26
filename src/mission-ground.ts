@@ -2,12 +2,12 @@ import { parcels } from './farm-parcels'
 import type { Track } from './types'
 
 // Where the houses of the valley stand, for a lens that must not fly through
-// a wall and a dance that must not end in a kitchen.
+// a wall and a party that must not end in a kitchen.
 
 export type HouseGap=(x:number,z:number)=>number
-/** Metres from a place to the nearest wall in the track's own frame, 0 inside a house. */
-export function houseGap(track:Pick<Track,'lat'|'lon'>):HouseGap {
-  const houses=parcels.filter(([kind])=>kind!=='footing'&&kind!=='cellar').map(([,lat,lon,bearing,wide,deep,,dx=0,dz=0])=>{
+/** Metres from a place to the nearest wall in the track's own frame, 0 inside a house. without: a building the mission has brought itself, and works in. */
+export function houseGap(track:Pick<Track,'lat'|'lon'>,without?:string):HouseGap {
+  const houses=parcels.filter(([kind])=>kind!=='footing'&&kind!=='cellar'&&kind!==without).map(([,lat,lon,bearing,wide,deep,,dx=0,dz=0])=>{
     const a=(180-bearing)*Math.PI/180, c=Math.cos(a), s=Math.sin(a)
     return {x:(lon-track.lon)*45400+c*dx+s*dz,z:(track.lat-lat)*111500-s*dx+c*dz,w:wide/2,d:deep/2,c,s}
   })

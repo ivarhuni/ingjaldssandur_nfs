@@ -1,5 +1,6 @@
-// Verify the optical presentation and the direct-canvas fallback using
-// only public controls and WebGL. Never reach into Stage or race physics.
+// Verify that a race is sharp in every frame, that the photo mode alone opens
+// its shutter, and the direct-canvas fallback, using only public controls and
+// WebGL. Never reach into Stage or race physics.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 
@@ -17,7 +18,7 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
     api.getUniformLocation=function(program,name) {
       const location=locate.call(this,program,name)
       // The pass that measures how far each point moves while the shutter
-      // is open. It only draws when a lens moves.
+      // is open. It only draws when a photograph is taken over a while.
       if(name==='shutter' && location) shutter.set(program,location)
       return location
     }
@@ -27,7 +28,8 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
     }
     api.drawArrays=function(...args) {
       const open=shutter.get(current)
-      if(open && this.getUniform(current,open).some(Boolean)) ++window.trails
+      const value=open && this.getUniform(current,open)
+      if(value?.length && value.some(Boolean)) ++window.trails
       return draw.apply(this,args)
     }
   })
@@ -36,7 +38,7 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
   await click('race')
   await screen('race')
   const count=()=>page.evaluate(()=>window.trails)
-  const sample=async(label,expected)=>{
+  const sample=async label=>{
     const from=await count()
     const result=await page.evaluate(async()=>{
       for(let i=0;i<8;i++)await new Promise(requestAnimationFrame)
@@ -48,9 +50,21 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
     assert.equal(result.error,0)
     const trails=result.trails-from
     console.log(label,result.speed,result.size,{trails})
-    if(expected) assert.ok(trails>=7,'Missing shutter at '+label)
-    else assert.equal(trails,0,'Unexpected shutter at '+label)
+    assert.equal(trails,0,'Unexpected shutter at '+label)
     await shot(prefix+'-'+label)
+  }
+  // The first view of the photo mode is the car itself, with the shutter open.
+  const photograph=async label=>{
+    const from=await count()
+    await click('photo')
+    await screen('photo')
+    await page.waitForFunction(from=>window.trails>from,from,{timeout:10000}).catch(()=>{})
+    const trails=await count()-from
+    console.log(label,{trails})
+    assert.ok(trails>0,'Missing shutter at '+label)
+    await shot(prefix+'-'+label)
+    await key('Escape')
+    await screen('pause')
   }
   const drive=async()=>{
     await page.keyboard.down('w')
@@ -68,7 +82,7 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
     for(const option of options) {
       if(option==='medium'||option==='high') {
         await click('quality')
-        await page.locator('[data-tier="'+option+'"]').click()
+        await page.locator('.graphics-preset [data-tier="'+option+'"]').click()
         await click('back')
       } else await click(option)
     }
@@ -78,24 +92,20 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
     await drive()
   }
   await drive()
-  await sample('launch',true)
+  await sample('launch')
   await key('c')
   await page.setViewportSize({width:936,height:546})
-  await sample('wide',true)
+  await sample('wide')
   await key('c')
-  await sample('bumper',true)
+  await sample('bumper')
   await key('c')
   await pause()
-  await click('photo')
-  await screen('photo')
-  await sample('photo',false)
-  await key('Escape')
-  await screen('pause')
+  await photograph('photo')
   await set(['motion'])
   assert.equal((await profile()).motion,false)
-  await sample('still',false)
+  await sample('still')
   await pause()
-  // Only High opens the shutter. Older profiles can still hold Performance,
+  // Only High has a shutter. Older profiles can still hold Performance,
   // which draws straight to the canvas, so restore that fixture on disk.
   await page.evaluate(profile=>localStorage.setItem('need-for-sandur.v1',
     JSON.stringify({...profile,motion:true,quality:'performance'})),await profile())
@@ -106,13 +116,13 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
   await drive()
   assert.equal((await profile()).quality,'performance')
   assert.equal((await profile()).motion,true)
-  await sample('performance',false)
+  await sample('performance')
   await pause()
   // Applying a new preset changes resolution immediately. The compiled
   // materials keep their shader tier until we load a fresh course.
   await set(['medium'])
   assert.equal((await profile()).quality,'medium')
-  await sample('medium',false)
+  await sample('medium')
   await pause()
   await set(['high'])
   await pause()
@@ -122,13 +132,14 @@ await checkRenderer('redline',async({page,click,key,profile,screen,shot})=>{
   await screen('race')
   await drive()
   assert.equal((await profile()).quality,'high')
-  await sample('restored',true)
+  await sample('restored')
   await pause()
+  await photograph('restored-photo')
   await click('restart')
   await screen('race')
   await page.waitForFunction(()=>Number(document.querySelector('[data-speed]')?.textContent)===0)
   await drive()
-  await sample('retry',true)
+  await sample('retry')
   await pause()
   await click('home')
   await screen('home')

@@ -30,5 +30,7 @@ export const worldTypes = (): readonly T.TextureDataType[] => halves ? [T.HalfFl
 export const plainLight = (): Attachment => full ? { format: T.RGBFormat, type: T.UnsignedInt101111Type } : halves ? { type: T.HalfFloatType } : {}
 /** One distance in metres. A half float keeps a thousandth of it, which is plenty for shade and blur. */
 export const oneDistance = (): Attachment => full ? { format: T.RedFormat, type: T.FloatType } : { format: T.RedFormat, type: T.HalfFloatType }
+/** How the world was drawn last. Metal keeps one pipeline for all targets alike, and makes a new one for every other kind. */
+export const worldDrawing = { samples: 0, stencil: false }
 /** The most samples up to wanted. */
 export const samplesUpTo = (wanted: number) => counts.filter(n => n <= wanted).reduce((a, b) => Math.max(a, b), 0)

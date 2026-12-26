@@ -110,7 +110,7 @@ export function openingDrive(ctx:FieldContext) {
   neonDress(fair,ctx.ground)
   const stunts=stuntCourse(hall,ctx.light,ctx.winter,'all')
   const spray=makeSpray(hall,ctx.light,ctx.motion,undefined,ctx.winter)
-  const beam=dippedBeams(ctx)
+  const beam=dippedBeams(ctx,()=>models[0])
   const jump=makeJumpPose(),normal=new Vector3(),back=new Vector3(),basis=new Matrix4()
   const powers=new TrackPowers(hall,ctx.light,ctx.winter)
   const detail=new GridDetail(race)
@@ -193,12 +193,13 @@ export function openingDrive(ctx:FieldContext) {
         // departing view pitch over the CX-30 before following the grade.
         view.aim.y-=.4*(1-MathUtils.smoothstep(lap.elapsed,0,1))
         first=false
-        beam({x,z,yaw})
       } else {
         body.visible=!blocksDriver(view.eye,models[0].root.position,body.position,hasTallCab(r.car))
         if(!body.visible)hidden|=1<<i
       }
       model.update(dt,r.speed,r.steer,r.brake,r.boost,motion,twist)
+      // The lamps as they are now, brake and all.
+      if(!i)beam({x:body.position.x,z:body.position.z,yaw})
     }
     const nearby=detail.follow(models,view.eye)
     spray.update(dt,race,motion,models,nearby,race.impactKind)
@@ -213,7 +214,9 @@ export function openingDrive(ctx:FieldContext) {
   // The incoming camera and all three prizes must already be visible
   // before the film lets go of the last frame. No simulation time passes.
   update(0,idle())
-  return {phase:'drive',lap,update,advance:finish,dispose(){close();panel?.remove();skip?.remove()}}
+  return {phase:'drive',lap,update,advance:finish,
+    // The rivals go with the scene they are in, or the book of stock cars would hold them for good.
+    dispose(){close();panel?.remove();skip?.remove();detail.abandon()}}
 }
 
-export const prologue:SagaDrive={title:()=>hall.title,car:'cx30',light:'aurora',winter:true,racing:true,track:hall,build:openingDrive}
+export const prologue:SagaDrive={title:()=>hall.title,errand:()=>tr('Drive one lap','Keyrið einn hring'),car:'cx30',light:'aurora',winter:true,racing:true,track:hall,build:openingDrive}

@@ -42,7 +42,7 @@ export function rivalReel(id:CardId,grace=false,replay=false):Reel {
   const short=replay&&!grace&&!outline
   const total=outline||short?3:grace?pair?7.6:4.1:pair?8.7:6
   const name=outline?'':rivalDriver(id).name
-  const title=outline?{is:'Draugurinn',en:'The Ghost'}:{is:name,en:name}
+  const title=outline?{is:'Brekkuskotta',en:'Brekkuskotta'}:{is:name,en:name}
   const light:SceneLight=id==='eyrun'?'aurora':grace&&id==='logi'?'blue':ladder[n].light[0]
   const beat=cardBeat(id,0,grace)
   if(short) {

@@ -3,9 +3,10 @@ import test from 'node:test'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import { allNeon, hallWave, neonColor, neonHex, neonKey, neonPlaces, neonSite, neonWave, NeonBook, stormBlackout,
   waveLength, waveStep } from '../src/neon-save'
-import { bridgeReady, chapterOf, isMission, missionPin, placeOf, sagaChapters, sagaEvents, sagaMissions, sagaPath, tenthPage } from '../src/saga-chapters'
+import { bookPage, bridgeReady, chapterOf, isMission, missionPin, pageOpen, placeOf, sagaChapters, sagaEvents, sagaMissions, sagaPath, tenthPage } from '../src/saga-chapters'
 import { atlasIds } from '../src/story-atlas'
 import { storyBook } from '../src/story-book'
+import { readStoryJournal, storyKey } from '../src/story-play'
 
 const visits=atlasIds.filter(id=>id!=='year'),pages=storyBook.map(c=>c.id)
 
@@ -22,7 +23,7 @@ test('ten chapters hold every mission once, in the order of the saga, and the te
   }
   // The order of the story, so that the light runs forward through a day.
   assert.deepEqual(sagaChapters.map(c=>c.missions.filter(isMission).join(' ')),['sheep','roadworks quad six','mow rake bale wrap',
-    'rubbish birds fishing plane','kubb bakery','shepherd haywing heli','','feed snowmobile christmas bonfire','plough sled',''])
+    'rubbish birds fishing plane','kubb bakery','haywing heli shepherd','','feed snowmobile christmas bonfire','plough sled',''])
   assert.equal(new Set(sagaEvents).size,15)
   assert.ok(sagaEvents.every(id=>!isMission(id)))
 })
@@ -70,6 +71,42 @@ test('a mission played early is done when its chapter comes, and only levers wai
   assert.equal(bridgeReady(neonPlaces),false)
   assert.equal(placeOf('lever-hall'),'hall')
   for(const name of ['hall','lever-','lever-home','story-1'])assert.equal(placeOf(name),undefined)
+})
+
+test('the last page of the book opens when the bridge glows, and stays open for whoever has finished it',()=>{
+  const nine=neonPlaces.slice(0,9)
+  assert.equal(pageOpen(tenthPage,pages.filter(id=>id!==tenthPage),nine),false)
+  assert.equal(pageOpen(tenthPage,[],neonPlaces),true)
+  assert.equal(pageOpen(tenthPage,[tenthPage],[]),true)
+  for(const {id} of storyBook)if(id!==tenthPage)assert.equal(pageOpen(id,[],[]),true,id)
+  assert.equal(storyBook.find(c=>c.id===tenthPage)!.winter,true,'the Neon Night is in snow, on the page too')
+})
+
+test('a last drive left half way waits with the bridge, and the book opens on the job that is next',()=>{
+  // An older save: the sheep are home, two signs glow, the hay is next, and the rally was once begun.
+  const rally={id:'rally',step:0,target:3}, text=JSON.stringify({completed:['sheep'],active:rally,checkpoints:{rally}})
+  const store={getItem:(k:string)=>k===storyKey?text:null,setItem:()=>{throw Error('the journal is only read')}}
+  const {completed,active,checkpoints}=readStoryJournal(store), stamps=['roadworks','quad','six'], lit=['brekka','astun'] as const
+  const {next}=sagaPath(completed,stamps,lit,sagaEvents), page=(id?:string)=>storyBook[bookPage(completed,active?.id,id as typeof next,lit)].id
+  assert.equal(active?.id,tenthPage)
+  assert.equal(next,'mow')
+  assert.equal(page(next),'mow','not back to the sheep')
+  // Between two pages the trail stands at a visit on the map, or at a lever: then the first page that is not done.
+  for(const other of ['birds',undefined])assert.equal(page(other),storyBook.find(c=>!completed.includes(c.id))!.id)
+  assert.deepEqual(checkpoints.rally,rally,'the drive keeps its place')
+  // And as soon as the bridge glows, it goes on from there.
+  assert.equal(storyBook[bookPage(completed,active?.id,next,neonPlaces)].id,tenthPage)
+  // Any open page left in the middle comes before the trail.
+  assert.equal(storyBook[bookPage(completed,'wrap',next,lit)].id,'wrap')
+})
+
+test('with nothing next the book opens on the last open page, not at its beginning',()=>{
+  const nine=pages.filter(id=>id!==tenthPage), dark=neonPlaces.filter(id=>id!=='bridge')
+  // Nine pages done and the bridge dark: the ninth, also while the trail stands at a visit or at the shut page.
+  for(const next of [undefined,'sled',tenthPage] as const)assert.equal(bookPage(nine,undefined,next,dark),storyBook.length-2,String(next))
+  // The bridge glows: the drive over it, before and after it is finished.
+  assert.equal(bookPage(nine,undefined,undefined,neonPlaces),storyBook.length-1)
+  assert.equal(bookPage(pages,undefined,undefined,neonPlaces),storyBook.length-1)
 })
 
 test('the lit signs are saved, and a bad or denied store still lights the valley',()=>{

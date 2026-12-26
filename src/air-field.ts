@@ -196,14 +196,19 @@ const marchShader = /* glsl */`
     float far = min(min(toEdge.x,toEdge.y),wall), near = 1.3;
     if (far <= near) return;
     // Look once along the way for where there is anything at all.
-    float first = 1e5, last = 0., top = -1e5, ratio = far/near;
+    float first = 1e5, last = 0., top = -1e5;
     const int LOOK = 18;
-    float before = near;
+    // The samples follow a geometric progression. Its ratio is constant
+    // down the ray. Keep the end fixed on the surface despite rounding.
+    float scanStep = log2(far/near)/float(LOOK), scan = exp2(scanStep), before = near;
+    // A geometric step grows by the same number of mip levels each
+    // time. The old .35 m floor already clamped to level zero.
+    float scanLevel = log2(max(1e-8, near*(scan - 1.)*flat_*2.9)) - .6;
     for (int i=1;i<=LOOK;i++) {
-      float d = near*pow(ratio,float(i)/float(LOOK)), mid = .5*(d + before), wide = (d - before)*flat_;
+      float d = i == LOOK ? far : before*scan, mid = .5*(d + before);
       vec3 p = eye + ray*mid;
       vec2 uv = p.xz/size;
-      vec4 a = textureLod(lay,uv,clamp(log2(max(wide,.35)*2.9) - .6,0.,5.));
+      vec4 a = textureLod(lay,uv,clamp(scanLevel + float(i - 1)*scanStep,0.,5.));
       if (a.x > .0035) {
         float g = textureLod(ground,uv,0.).r, lowest = min(eye.y + ray.y*d,eye.y + ray.y*before);
         if (lowest < g + a.y*1.5 + .5) { first = min(first,before); last = max(last,d); top = max(top,g + a.y*1.45 + .12); }
@@ -225,16 +230,20 @@ const marchShader = /* glsl */`
     float c = dot(ray/long_,sun);
     // Dust sends most of the light on. Against the sun a plume glows.
     float phase = min(.46*hg(c,.62) + .54*hg(c,-.12),2.7);
-    float left = 1., span = last/first;
+    float left = 1., span = log2(last/first)/float(STEPS);
+    float stride = exp2(span), phaseStep = exp2(span*jitter);
+    float footprint = max(1e-8, first*(stride - 1.)*flat_);
+    float layLevel = log2(footprint*2.9) - 1.6, noiseLevel = log2(footprint*8.);
+    float car = own.w > 0. ? 1. - smoothstep(.30,1.05,length((vec2(half_) + .5 - own.xy)*own.z*vec2(1.,1.25))) : 0.;
     // Fewer steps than this draw a weave into it (measured against 120 of them).
     vec3 light = vec3(0.), here = vec3(0.);
     bool known = false;
     before = first;
     for (int i=0;i<STEPS;i++) {
-      float d = first*pow(span,(float(i) + jitter)/float(STEPS)), next = first*pow(span,(float(i) + 1.)/float(STEPS)), len = (next - before)*long_;
+      float d = before*phaseStep, next = i == STEPS - 1 ? last : before*stride, len = (next - before)*long_;
       vec3 p = eye + ray*d;
       vec2 uv = p.xz/size;
-      float wide = (next - before)*flat_, lod = clamp(log2(max(wide,.35)*2.9) - 1.6,0.,4.);
+      float lod = clamp(layLevel + float(i)*span,0.,4.);
       before = next;
       vec4 a = textureLod(lay,uv,lod);
       if (a.x < .003) continue;
@@ -244,7 +253,7 @@ const marchShader = /* glsl */`
       // It is made of billows. They were born where the wheel threw them and go
       // where the air goes, so the pattern travels with them.
       vec3 n = vec3(p.x - a.z,(p.y - g)*.9 - clock*.10,p.z - a.w);
-      float coarse = log2(max(wide,.05)*8.);
+      float coarse = noiseLevel + float(i)*span;
       vec3 q1 = n*.21, q2 = n*.63 + .31;
       float big = textureLod(noise,q1,clamp(coarse - 1.2,0.,5.)).b, small = textureLod(noise,q2,clamp(coarse + .4,0.,6.)).b;
       float body = .60*big + .40*small;
@@ -254,7 +263,7 @@ const marchShader = /* glsl */`
       if (dense < .004) continue;
       dense *= a.x/h*1.9*(1. - .55*y);
       // Out of the way close to the lens, in front of our own car, and thinner over the lane ahead.
-      float ours = own.w > 0. ? (1. - smoothstep(-.6,.6,d - own.w))*(1. - smoothstep(.30,1.05,length((vec2(half_) + .5 - own.xy)*own.z*vec2(1.,1.25)))) : 0.;
+      float ours = car*(1. - smoothstep(-.6,.6,d - own.w));
       dense *= smoothstep(1.2,3.6,d)*(1. - .70*ours);
       float stop = 1. - exp(-dense*len);
       // A step that adds next to nothing takes the light of the one before. Leaving

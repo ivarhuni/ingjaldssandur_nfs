@@ -78,8 +78,9 @@ function trodden(ctx: FieldContext, c: Spot) {
     float fine = .5 + .5 * sin(at.x * 2.9 + 1.7 * sin(at.z * 2.1)) * sin(at.z * 3.3 + at.x * .8);
     g = ground(${layerOf('mud')}, at.xz, dx.xz, dy.xz);
     float wet = smoothstep(.80, .97, broad);
-    g.colour = mix(g.colour * vec3(2.5, 2.55, 2.5) + .022, g.colour * 1.15, wet);
-    g.rough = mix(max(g.rough, .86), max(g.rough, .34), wet);
+    // Damp, not a mirror: against the sun a mirror here turns white and away from it black.
+    g.colour = mix(g.colour * vec3(2.5, 2.55, 2.5) + .022, g.colour * 1.7 + .01, wet);
+    g.rough = max(g.rough, .86);
     Ground hay = ground(${layerOf('stubble')}, at.xz, dx.xz, dy.xz);
     hay.colour *= vec3(1.15, 1.05, .85);
     g = groundMix(g, hay, .55 * smoothstep(.42, .78, fine * .6 + (1. - broad) * .5), .05);

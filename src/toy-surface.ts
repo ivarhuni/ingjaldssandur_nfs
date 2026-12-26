@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { activeGraphics } from './graphics'
 import type { SkyLight } from './sky'
 import { toySpan } from './toy-models'
 import { toyLayers, toySkins } from './toy-skins'
@@ -42,6 +43,8 @@ const macro = f(toyLayers.length - 1)
 const head = /* glsl */`
   uniform highp sampler2DArray toySkins;
   uniform float toyNight, toyRain, toySnow;
+  uniform vec4 moonShade; // what the shade on moonlit snow is like, and how much light it gets
+  uniform vec3 moonFace;
   flat varying int toyMake;
   flat varying vec4 toyOwn; // the thing's own colour, and how it glows
   varying vec2 toyAt;
@@ -53,7 +56,7 @@ const head = /* glsl */`
   ${list('vec4', 'toyLook', r => `vec4(${r.slice(3, 7).map(x => f(x as number)).join(', ')})`)}
   ${list('float', 'toyThrough', r => f(r[7]))}
   vec2 toyLean = vec2(0.);
-  float toyRough = .8, toyMetal = 0., toyOpen = 1.;
+  float toyRough = .8, toyMetal = 0., toyOpen = 1., toyPale = 0.; // toyPale: how much of it is snow under the moon
   const vec3 toyLuma = vec3(.2126,.7152,.0722);
 `
 
@@ -126,7 +129,10 @@ const base = /* glsl */`
         col = mix(col, vec3(.80,.85,.92) * (.94 + .12 * broad.b), lies);
         toyRough = mix(toyRough,.72,lies);
         toyMetal *= 1. - lies;
+        toyPale = lies;
       }
+      if (toyMake == ${surface('snow')}) toyPale = 1.;
+      toyPale *= toySnow * step(.9,toyNight);
     }
     diffuseColor.rgb = col;
   }
@@ -158,6 +164,28 @@ const glow = /* glsl */`
   }
 `
 
+/** Medium and Low paint their land with its light already in the colour, darker than lit snow is. What lies flat on it and
+    wants to be the same snow takes this share of its white. */
+export const snowTone = (light: SkyLight): readonly [number, number, number] => activeGraphics().shader === 'high' ? [1, 1, 1]
+  : light === 'aurora' ? [.40, .47, .48] : light === 'sunset' ? [.50, .50, .54] : [.40, .54, .62]
+
+/** What lies on moonlit snow takes the light as the snow of the land does (snow-skin.ts): the green of the sky is
+    laid down to a pale blue, the shade gets more of it. The light of a lamp keeps its colour. */
+export const moonlight = () => activeGraphics().shader === 'high'
+  ? { moonShade: { value: new T.Vector4(.65, 1, 1.65, 1.7) }, moonFace: { value: new T.Vector3(.805, .985, 1.28) } }
+  // The painted land is greyer, and dark where no lamp is.
+  : { moonShade: { value: new T.Vector4(.62, 1, 1.12, .7) }, moonFace: { value: new T.Vector3(.70, 1, 1.10) } }
+export const moonlit = (share: string) => /* glsl */`
+  if (${share} > .01) {
+    const vec3 luma = vec3(.2126,.7152,.0722);
+    vec3 paint = max(diffuseColor.rgb,vec3(1e-3)), moon = reflectedLight.directDiffuse / paint, sky = reflectedLight.indirectDiffuse / paint;
+    float own = dot(moon,luma), all = own + moonShade.w * dot(sky,luma);
+    vec3 pale = mix(moonShade.rgb,moonFace,smoothstep(.1,.45,own / (all + 1e-5)));
+    reflectedLight.directDiffuse = paint * mix(moon,own * pale,${share} * smoothstep(-.1,.1,(moon.b - moon.r) / max(1e-5,moon.b)));
+    reflectedLight.indirectDiffuse = paint * mix(sky,(all - own) * pale,${share});
+  }
+`
+
 const shade = /* glsl */`
   {
     vec3 tone = clamp(diffuseColor.rgb,0.,.9);
@@ -173,6 +201,7 @@ const shade = /* glsl */`
       if (through > 0.) reflectedLight.directDiffuse += tone * tone * directionalLights[0].color * through * max(0., -dot(normal, directionalLights[0].direction)) * RECIPROCAL_PI * 1.6;
     #endif
   }
+  ${moonlit('toyPale')}
 `
 
 export function replaceIn(source: string, anchor: string, text: string) {
@@ -229,6 +258,7 @@ export function toySurface(light: SkyLight, winter: boolean, states: T.IUniform<
     toyNight: { value: toyNight(light) },
     toyRain: { value: light === 'rain' ? 1 : 0 },
     toySnow: { value: winter ? 1 : 0 },
+    ...moonlight(),
   }
   material.customProgramCacheKey = () => 'toy-surface' + (soft ? '-cloth' : '')
   material.onBeforeCompile = shader => {
@@ -261,7 +291,7 @@ export function toySurface(light: SkyLight, winter: boolean, states: T.IUniform<
     s = replaceIn(s, '#include <map_fragment>', base + (soft ? netting : ''))
     s = replaceIn(s, '#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(toyRough,.05,1.);')
     s = replaceIn(s, '#include <metalnessmap_fragment>', 'float metalnessFactor = toyMetal;')
-    s = replaceIn(s, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + relief)
+    s = replaceIn(s, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + relief + (soft ? quilt : ''))
     s = replaceIn(s, '#include <emissivemap_fragment>', glow)
     s = replaceIn(s, '#include <aomap_fragment>', shade)
     shader.fragmentShader = s
@@ -269,9 +299,18 @@ export function toySurface(light: SkyLight, winter: boolean, states: T.IUniform<
   return material
 }
 
+// Of a rise in deep snow the eye sees half; the whole of it was a heap of round stones.
+const quilt = /* glsl */`
+  if (toyMake == ${surface('snow')}) normal = normalize(mix(normal,viewMatrix[1].xyz,.55));
+`
+
 // Mesh of wire or cord, as the share of a pixel it covers, so it never shimmers. uv are metres; wear is half the width of a mesh in decimetres.
 const netting = /* glsl */`
-  if (toyMake == ${surface('net')}) {
+  if (toyMake == ${surface('snow')}) {
+    // A heap of deep snow has no edge: it thins out over its neighbour and over the land, broken up as fine as the snow is.
+    diffuseColor.a = clamp(1.12 - smoothstep(.45,.97,length(toyAt) / 1.15) * 1.3 + (toyRough - ${f(table.snow[3])}) * 1.6,0.,1.);
+    if (diffuseColor.a < .02) discard;
+  } else if (toyMake == ${surface('net')}) {
     float mesh = max(.02, toyMarks.y * .5), cord = mesh * .055;
     vec2 g = toyAt / mesh, w = max(fwidth(g), 1e-4), k = vec2(cord / mesh) + w * .5;
     vec2 near = abs(fract(g + .5) - .5);

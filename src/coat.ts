@@ -41,7 +41,7 @@ export interface CoatOptions {
   root?: T.Object3D
 }
 /** What a brush does in a second at its middle. take and lay: one number for each kind of dirt. */
-export interface Work { take?: Four, lay?: Four, water?: number, foam?: number, rinse?: number, silt?: number, /** Linear colour and strength. */ paint?: readonly [number, number, number, number] }
+export interface Work { take?: Four, lay?: Four, water?: number, foam?: number, rinse?: number, silt?: number, /** It only gets wet and dark: nothing runs and nothing comes off. */ damp?: number, /** Linear colour and strength. */ paint?: readonly [number, number, number, number] }
 /** What a stroke did: square metres of each kind that came off, and the middle of it in the thing's own space. */
 export interface Done { gone: [number, number, number, number], all: number, at: T.Vector3 }
 export interface Hit { point: T.Vector3, normal: T.Vector3, far: number, part: number }
@@ -55,7 +55,7 @@ export interface Washable {
   around(part: number, at: T.Vector3, r: number): number
   toDo(part: number, from: T.Vector3, out: T.Vector3, big?: number, up?: T.Vector3): boolean
   meets(from: T.Vector3, way: T.Vector3, far: number, out: Hit): boolean
-  polish(part: number, at: T.Vector3, r?: number): Done
+  polish(part: number, at: T.Vector3, r?: number, seconds?: number): Done
   finish(part: number, from: T.Vector3, speed?: number): void
   clean(part: number): void
   update(dt: number): void
@@ -263,14 +263,14 @@ export class Coat implements Washable {
   }
   private readonly report: Done = { gone: [0, 0, 0, 0], all: 0, at: new T.Vector3() }
   /** The brush works for dt seconds. It is given in the thing's own space (onto() brings it there). */
-  stroke(b: Brush, dt: number, { take, lay, water = 0, foam = 0, rinse = 0, silt = 0, paint }: Work, only = -1): Done {
+  stroke(b: Brush, dt: number, { take, lay, water = 0, foam = 0, rinse = 0, silt = 0, damp = 0, paint }: Work, only = -1): Done {
     const { report, amount, at, up } = this, { gone } = report
     gone[0] = gone[1] = gone[2] = gone[3] = report.all = 0
     report.at.set(0, 0, 0)
     if (!(dt > 0)) return report
-    if (this.film.length && (water || foam || rinse || silt)) {
+    if (this.film.length && (water || foam || rinse || silt || damp)) {
       if (rinse) this.op('film', b, -1).a.set(0, rinse * dt, 0, 0)
-      if (water || foam || silt) this.op('film', b, 1).a.set(water * dt, foam * dt, silt * dt, (water + foam) * dt * 2)
+      if (water || foam || silt || damp) this.op('film', b, 1).a.set(water * dt, foam * dt, silt * dt, ((water + foam) * 2 + damp) * dt)
       this.awake = 14
       if (foam) this.foams = 40
     }
@@ -368,7 +368,7 @@ export class Coat implements Washable {
   // ---- done
   private readonly rag = newBrush()
   /** A last bit that no jet reaches goes by itself, in the thing's own space. */
-  polish(part: number, at: T.Vector3, r = .5) { return this.stroke(ball(this.rag, at, r), 1, { take: [2, 2, 2, 2] }, part) }
+  polish(part: number, at: T.Vector3, r = .5, seconds = 1) { return this.stroke(ball(this.rag, at, r), seconds, { take: [2, 2, 2, 2] }, part) }
   /** The rest of a part goes by itself: clean spreads from a place and takes everything along. */
   finish(part: number, from: T.Vector3, speed = 7) {
     const row = this.parts[part]

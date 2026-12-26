@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Stuff, type StuffName } from './bakery-light'
 
-// Joinery, turning and smithing for the bakehouse: every edge is rounded, since
+// Joinery, turning and smithing for the kitchen: every edge is rounded, since
 // the lens stands an arm's length away. Everything ends in one mesh with a
 // colour, what it is made of, and its own place in metres for the pattern.
 

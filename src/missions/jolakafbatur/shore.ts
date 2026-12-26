@@ -1,10 +1,10 @@
 import * as T from 'three'
-import type { WebGLProgramParametersWithUniforms } from 'three'
 import { fastNormals } from '../../fast-normals'
 import { seaTile } from '../../sub-sea'
 import { home } from '../../sub-place'
 import { bulb, soak } from '../../sub-light'
 import { mountains } from './mountains'
+import { windSnow } from './snow'
 import { Halos } from '../../sub-glow'
 import { dice, empty, Make, mix, paints, smooth, type Stuff } from '../../sub-make'
 
@@ -40,28 +40,14 @@ function lines(from:number,to:number,fine:readonly (readonly [number,number])[])
   for(let v=from;v<to;) {let d=99;for(const [a,b] of fine)d=Math.min(d,Math.max(0,a-v,v-b));v+=Math.min(26,.55+d*.16);out.push(Math.min(v,to))}
   return out
 }
-function snowSkin() {
+/** Its material as the ice wears it, before the wind has gone over it (snow.ts). */
+export function snowSkin() {
   const holes={value:[holeIn,holeOut].map(h=>new T.Vector4(h.x+home.x,0,h.z+home.z,h.r))}
   return soak(new T.MeshStandardMaterial({name:'Snow on the ice',color:0xe9f1f8,roughness:.86}),{key:'snow-1',uniforms:{bedTile:{value:seaTile()},holes},head:'uniform sampler2D bedTile; uniform vec4 holes[2];',code:/* glsl */`
     {
       for (int i = 0; i < 2; i++) { vec2 o = subAt.xz - holes[i].xz; float a = atan(o.y,o.x); if (length(o) < holes[i].w*(1. + .07*sin(a*5. + holes[i].x) + .035*sin(a*11.))) discard; }
     }`})
 }
-/** Bumps and grains in the snow, before the light falls on it. */
-function grain<M extends T.MeshStandardMaterial>(material:M):M {
-  const before=material.onBeforeCompile, key=material.customProgramCacheKey.bind(material)
-  material.onBeforeCompile=function(shader:WebGLProgramParametersWithUniforms,renderer) {
-    before.call(material,shader,renderer)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',()=>/* glsl */`#include <normal_fragment_maps>
-      { vec3 w = (vec4(-vViewPosition,0.)*viewMatrix).xyz; vec2 q = (w + cameraPosition - subHome).xz; float near = 1. - smoothstep(8.,60.,length(w)), fine = 1. - smoothstep(2.,14.,length(w));
-        vec4 a = texture2D(bedTile,q*.045) - .5, b = texture2D(bedTile,q*.31) - .5, c = texture2D(bedTile,q*1.7) - .5;
-        vec3 up = vec3(a.r*.34 + b.r*.20*near + c.b*.16*fine,0.,a.g*.34 + b.g*.20*near + c.r*.16*fine);
-        normal = normalize(normal + (viewMatrix*vec4(up,0.)).xyz*.55); }`)
-  }
-  material.customProgramCacheKey=()=>key()+'|grain-1'
-  return material
-}
-
 export class Shore {
   readonly halos=new Halos(6)
   /** Dark water in the two holes. */
@@ -78,7 +64,7 @@ export class Shore {
     for(const z of zs)for(const x of xs)at.push(x,ground(x,z),z)
     for(let j=0;j<zs.length-1;j++)for(let i=0;i<n-1;i++) {const a=j*n+i;index.push(a,a+n,a+1,a+1,a+n,a+n+1)}
     const g=fastNormals(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(at,3)).setIndex(index))
-    const mesh=new T.Mesh(g,grain(snowSkin()));mesh.name='Snow on the ice';mesh.receiveShadow=true;this.root.add(mesh)
+    const mesh=new T.Mesh(g,windSnow(snowSkin()));mesh.name='Snow on the ice';mesh.receiveShadow=true;this.root.add(mesh)
   }
   /** The ice is half a metre thick, and one sees it in the holes. */
   private rims(of:Stuff) {

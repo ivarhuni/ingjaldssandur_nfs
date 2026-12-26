@@ -7,7 +7,8 @@ import { standIns } from './creatures/standin'
 import { ring } from './ear'
 import type { FieldContext } from './field'
 import type { FlightPlay } from './flight-play'
-import { runway } from './flight-routes'
+import { liftAt, liftSeconds, runway } from './flight-routes'
+import { washPower } from './rotor-wash'
 import { Parts, dark, pivot, yellow } from './story-machinery-parts'
 import { terrainFor } from './terrain-height'
 import { makeVehicle } from './vehicle'
@@ -60,17 +61,6 @@ function rut(ctx:FieldContext,root:T.Group,x:number,z:number,heading:number) {
   return mesh
 }
 
-function puffs(root:T.Group) {
-  const material=new T.MeshStandardMaterial({color:0x58606b,transparent:true,depthWrite:false,roughness:1})
-  return [0,1,2].map(i=>{
-    const mesh=new T.Mesh(new T.IcosahedronGeometry(.32,1),material.clone())
-    mesh.name='Flight · smoke '+i
-    mesh.visible=false
-    root.add(mesh)
-    return mesh
-  })
-}
-
 export function heliCast(ctx:FieldContext,p:FlightPlay) {
   const root=pivot(ctx.root,'Flight · rescue cast')
   const land=terrainFor(ctx.track)
@@ -97,7 +87,6 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
   const apron=hubAt.clone().sub(new T.Vector3(hubLocal.x,0,hubLocal.z).applyAxisAngle(new T.Vector3(0,1,0),yaw))
   const lift=jack(massey)
   lift.position.set(hubLocal.x-.25,0,hubLocal.z)
-  const smoke=puffs(root)
   const lamps=[-1,1].map(s=>{
     const glow=new T.Mesh(new T.PlaneGeometry(.9,.9),new T.MeshBasicMaterial({color:0xfff2c2,transparent:true,opacity:.9,
       blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}))
@@ -145,9 +134,9 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
   const lamb=sheep('Flight · Lamb',false,lambAt.x,lambAt.z,0)
   const kolla=sheep('Flight · Kolla',true,kollaAt.x,kollaAt.z,0)
   // In the basket the lamb lies down and looks about.
-  let riding=false,before=0
+  let riding=false,settled=1,before=0
   const night=ctx.light==='aurora'
-  const casts=[standIns(lamb,ctx.ground,{coats:['white'],night,mind(_,body){if(riding){body.lie=1;body.tuck=body.graze=0;body.look=0}}}),
+  const casts=[standIns(lamb,ctx.ground,{coats:['white'],night,mind(_,body){if(riding){body.lie=settled;body.tuck=body.graze=0;body.look=0}}}),
     standIns(kolla,ctx.ground,{coats:['black'],bell:0,night})]
   const pose=new T.Matrix4(),q=new T.Quaternion(),scale=new T.Vector3(),at=new T.Vector3(),drop=new T.Vector3()
   const place=(mesh:T.InstancedMesh,position:T.Vector3,yaw:number,size:number)=>{
@@ -169,7 +158,7 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
       const fixed=target>drops[0]
       const atBrekka=target>=lap||outro
       // The tractor: tilted on its jack with a bare hub, then the wheel rolls
-      // on, the jack drops, it levels, coughs smoke, lights up and hops.
+      // on, the jack drops, it levels, lights up and hops.
       const fresh=fixed&&target===drops[0]+1&&first<=drops[0]
       const t=fresh?since:9
       const levelled=fixed?smooth(t,.8,1.2):0
@@ -190,15 +179,6 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
       hub.copy(hubLocal).applyMatrix4(model.root.matrixWorld)
       // Two honks as she starts.
       if(fresh&&t<4&&honks<2&&t>=1.4+honks*.9){honks++;ctx.horn?.('tractor')}
-      smoke.forEach((puff,i)=>{
-        const age=t-1.2-i*.4
-        puff.visible=fixed&&age>0&&age<1.6&&!atBrekka
-        if(!puff.visible)return
-        at.set(0,2.6,-1.75).applyMatrix4(model.root.matrixWorld)
-        puff.position.copy(at).y+=age*1.6
-        puff.scale.setScalar(1+age*2.2)
-        ;(puff.material as T.MeshStandardMaterial).opacity=.75*(1-age/1.6)
-      })
       // Gummi waits, waves at the helicopter, points north, jumps when the
       // Massey starts, and cheers at Brekka for the finisher.
       const stand=atBrekka?gummiBrekka:gummiAt
@@ -220,9 +200,11 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
       man.act(acts,time)
       man.rig.visible=atBrekka||Math.hypot(p.x-stand.x,p.z-stand.z)<1200
 
-      // The lamb: bleating on the bar, riding in the basket, hopping to
-      // Kolla after the drop, and beside her at the finisher.
-      riding=!!basket?.visible&&target>=lifts[1]&&target<=drops[1]&&!(target===lifts[1]&&progress===0)
+      // The lamb: bleating on the bar, hopping into the basket when it is down,
+      // riding in it, hopping to Kolla after the drop, and beside her at the finisher.
+      const leap=target===lifts[1]?smooth(progress*liftSeconds,liftAt.hook+.1,liftAt.hook+.8):1
+      riding=!!basket?.visible&&target>=lifts[1]&&target<=drops[1]&&leap>0
+      settled=leap
       const home=target>drops[1]||outro
       let lambYaw=0,lambSize=.55
       if(riding&&basket) {
@@ -231,6 +213,13 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
         at.y+=.58
         lambYaw=-p.yaw
         lambSize=.62
+        if(leap<1) {
+          // One hop from where it stood, over the rim.
+          drop.set(lambAt.x,ctx.ground(lambAt.x,lambAt.z),lambAt.z)
+          at.lerpVectors(drop,at,leap).y+=Math.sin(leap*Math.PI)*.75
+          lambYaw=Math.atan2(basket.position.x-drop.x,basket.position.z-drop.z)
+          lambSize=.55+.07*leap
+        }
       } else if(home) {
         drop.set(field.x,ctx.ground(field.x,field.z),field.z)
         const run=first>drops[1]?1:smooth(target===drops[1]+1?since:9,.3,2.1)
@@ -256,7 +245,14 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
       place(kolla,kollaPos,Math.atan2(at.x-kollaPos.x,at.z-kollaPos.z),1)
       const dt=Math.min(.1,Math.max(0,time-before))
       before=time
-      for(const cast of casts)cast?.follow(dt,p.x,p.z)
+      // The rotor's wind goes through their wool, away from the machine and round and round right under it, until the lamb hangs still in its basket.
+      for(const [i,cast] of casts.entries()) {
+        const {x,y,z}=i?kollaPos:at,dx=x-p.x,dz=z-p.z,far=Math.hypot(dx,dz)
+        const k=i||!p.cargo?washPower(p.y-y,phase==='drive'||outro?p.rotor:0)*(1-smooth(far,7,18)):0
+        const a=far>.8?Math.atan2(dz,dx):time*2.1
+        cast?.herd.blow(T.MathUtils.lerp(-.921,1.7*Math.cos(a),k),T.MathUtils.lerp(-.39,1.7*Math.sin(a),k),.38+1.3*k)
+        cast?.follow(dt,p.x,p.z)
+      }
     },
   }
 }

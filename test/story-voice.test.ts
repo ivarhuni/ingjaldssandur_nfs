@@ -7,8 +7,7 @@ import { FlightPlay, flightIntro } from '../src/flight-play'
 import { heliCues } from '../src/flight-heli-cues'
 import { flightTitle } from '../src/flight-routes'
 import { roadworksCues } from '../src/roadworks-voice'
-import { bakeryLines } from '../src/bakery-voice'
-import { breadWords } from '../src/bakery-words'
+import { lummurWords } from '../src/bakery-words'
 import { rivalLines } from '../src/kappakort-lines'
 import { kubbTeams } from '../src/kubb-match'
 import { atlasIds } from '../src/story-atlas'
@@ -18,6 +17,7 @@ import { road624 } from '../src/road-624'
 import { RoamDrive } from '../src/roam-drive'
 import { StoryPlay } from '../src/story-play'
 import { terrainFor } from '../src/terrain-height'
+import { Soundtrack } from '../src/audio'
 import { StoryVoice, storyVoiceId } from '../src/story-voice'
 import { storyVoiceClips, voiceParts } from '../src/story-voices'
 import { wildlifeConversation } from '../src/wildlife-hud'
@@ -98,11 +98,11 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
     } else if (id === 'heli' || id === 'plane' || id === 'haywing') {
       assert.ok(clips['pin-'+id].text.startsWith(flightTitle(id)))
       flightIntro[id].forEach(({speaker,text},i)=>expectClip(`host-${id}-${i+1}`,speaker,text))
-    } else {
-      const hosts = {bakery:'gummi',shepherd:'kristjan',fishing:'halli',birds:'betty',
+    } else if (id !== 'bakery') {
+      // Baka lummur begins with a film, and its words are spoken in it.
+      const hosts = {shepherd:'kristjan',fishing:'halli',birds:'betty',
         quad:'arelia',six:'gummi',sled:'kristjan'}
       expectClip('host-'+id+'-1',hosts[id],id==='birds'?wildlifeConversation(false):undefined)
-      if (id === 'bakery') for (const line of bakeryLines.slice(1)) expectClip(line.id, line.speaker, line.is)
     }
   }
   expectClip('host-birds-outro-1','betty',wildlifeConversation(true))
@@ -136,9 +136,9 @@ test('each line has one local Icelandic MP3 in either caption language', t => {
   // Each unit checks its own words against the script. Check every new file
   // here too, including lines in play rather than a film.
   // What the missions show and who says it is held by spoken-lines.test.ts.
-  const above=['bakery','heli','kappalisti','manifest','radio','rescue','roadworks']
+  const above=['heli','kappalisti','manifest','radio','rescue','roadworks']
   for(const name of Object.keys(voiceParts).filter(name=>!above.includes(name)))for(const [id,clip] of Object.entries(voiceParts[name]))expectClip(id,clip.speaker,clip.text)
-  assert.equal(clips['bread-open'].text,breadWords['bread-open'].is)
+  for(const [id,{is}] of Object.entries(lummurWords))assert.equal(clips[id].text,is,id)
   assert.equal(clips['gongur-kolla'].text,shepherdWords['gongur-kolla'].is)
   // The rescue crew. A line without a recording is still a caption.
   for(const line of rescueLines)if(clips[line.id]&&!ids.has(line.id))expectClip(line.id,line.who,line.is)
@@ -189,6 +189,43 @@ function fixture() {
   voice.enable(true)
   return {voice,ctx,sources,reads,duck,play:new StoryPlay(storyBook[0],false)}
 }
+
+test('what is only said at once is not said when its recording comes too late, and holds nobody up',async()=>{
+  const {voice,ctx,sources,reads}=fixture()
+  voice.play('party-count-1',undefined,false,.3)
+  ctx.currentTime+=.2
+  assert.ok(voice.pending)
+  ctx.currentTime+=1.3
+  assert.ok(!voice.pending,'the next line does not wait for it')
+  reads[0].resolve(sample)
+  await flush()
+  assert.equal(sources.length,0)
+  voice.play('party-count-2',undefined,false,.3)
+  ctx.currentTime+=.1
+  reads[1].resolve(sample)
+  await flush()
+  assert.equal(sources.length,1)
+  ctx.currentTime+=1
+  assert.ok(voice.pending,'it is heard to its end')
+})
+
+test('the wait for a turn and the wait for the recording are one wait: a count has its three tenths and not more',async()=>{
+  for(const [read,heard] of [[.21,0],[.15,1]] as const) {
+    const {voice,ctx,sources,reads}=fixture(), sound=new Soundtrack(), other={pending:true}
+    Object.assign(sound,{beatVoice:voice,voice:other,scene:'race',master:1,sfx:1})
+    sound.sagaCue('party-count-1',false,-.3)
+    // Somebody else has the word for a tenth of a second.
+    for(let i=0;i<10;i++) {ctx.currentTime+=.01;sound.sagaFrame(.01)}
+    assert.equal(reads.length,0)
+    other.pending=false
+    sound.sagaFrame(0)
+    assert.equal(reads.length,1)
+    ctx.currentTime+=read
+    reads[0].resolve(sample)
+    await flush()
+    assert.equal(sources.length,heard,(.1+read).toFixed(2)+' s after it was due')
+  }
+})
 
 test('a cue starts once, resumes at its sample position and only dips the mix while speaking',async()=>{
   const {voice,ctx,sources,reads,duck,play}=fixture()
@@ -489,7 +526,7 @@ test('recent conversations reuse audio while evicted cues can be read again',asy
   await flush()
   assert.equal(reads.length,6)
   assert.equal(sources.length,7)
-  voice.host('bakery')
+  voice.host('fishing')
   reads.at(-1)!.resolve(sample)
   await flush()
   voice.host('plane')

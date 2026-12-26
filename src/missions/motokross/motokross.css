@@ -1,7 +1,2 @@
 .mx { position:absolute; inset:0; pointer-events:none; font-family:'Barlow Condensed','Arial Narrow',sans-serif; font-style:italic; font-weight:900; color:#f7fafc; --u:calc(100vh/1080); text-shadow:0 calc(3*var(--u)) 0 #061120 }
-.mx[data-quiet] > * { opacity:0 }
-.mx > * { transition:opacity .25s }
-.mx-laps { position:absolute; left:calc(62*var(--u)); top:calc(62*var(--u)); display:flex; gap:calc(8*var(--u)) }
-.mx-laps span { width:calc(86*var(--u)); height:calc(20*var(--u)); background:rgb(6 17 32/.72); transform:skewX(-18deg); overflow:hidden }
-.mx-laps span::after { content:''; display:block; height:100%; background:#ff4c25; transform-origin:0 0; transform:scaleX(var(--f,0)) }
 .mx-count { position:absolute; left:50%; top:27%; transform:translate(-50%,-50%); font-size:calc(320*var(--u)); line-height:.8; -webkit-text-stroke:calc(22*var(--u)) #061120; paint-order:stroke fill }

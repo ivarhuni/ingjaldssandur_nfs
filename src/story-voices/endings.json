@@ -19,44 +19,50 @@
   },
   "host-haywing-outro-1": {
     "speaker": "brodir",
-    "text": "Sjáið allar litræmurnar! Ætli við getum líka flogið á sláttuvélinni?",
-    "duration": 4.333,
+    "text": "Sjáið litina! Næst fljúgum við á sláttuvélinni.",
+    "duration": 2.849,
     "file": "host-haywing-outro-1.mp3"
   },
   "host-kubb-outro-1": {
     "speaker": "gauja",
-    "text": "Þið unnuð okkur! Gummi hefur æft sig í allt sumar.",
-    "duration": 3.349,
+    "text": "Þið unnuð okkur! Nú er það Gummi.",
+    "duration": 1.891,
     "file": "host-kubb-outro-1.mp3"
   },
   "host-kubb-outro-2": {
     "speaker": "gummi",
-    "text": "Þið eruð komnir í úrslit! Guðni bíður eftir ykkur.",
-    "duration": 3.254,
+    "text": "Þið eruð í úrslitum! Guðni bíður.",
+    "duration": 2.15,
     "file": "host-kubb-outro-2.mp3"
   },
   "host-kubb-outro-3": {
     "speaker": "gudni",
-    "text": "Þið unnuð, Aron Máni! Ætli kórónan passi á afa?",
-    "duration": 3.857,
+    "text": "Þið unnuð! Passar kórónan á afa?",
+    "duration": 2.879,
     "file": "host-kubb-outro-3.mp3"
   },
   "host-quad-outro-1": {
     "speaker": "arelia",
-    "text": "Bjöllurnar eru komnar heim. Heyrið þið í allri hjörðinni?",
-    "duration": 3.602,
+    "text": "Kolla fékk bjölluna sína! Heyrið þið í henni?",
+    "duration": 2.862,
     "file": "host-quad-outro-1.mp3"
   },
   "host-six-outro-1": {
     "speaker": "gummi",
-    "text": "Þið funduð allt! Nú get ég gert við traktorinn.",
-    "duration": 2.503,
+    "text": "Þið funduð allt! Nú laga ég traktorinn.",
+    "duration": 2.337,
     "file": "host-six-outro-1.mp3"
   },
   "host-sled-outro-1": {
     "speaker": "kristjan",
-    "text": "Það ljómar allur himinninn! Ég sá ykkur frá Brekku.",
-    "duration": 3.61,
+    "text": "Himinninn ljómar! Ég sá ykkur frá Brekku.",
+    "duration": 2.93,
     "file": "host-sled-outro-1.mp3"
+  },
+  "host-quad-outro-2": {
+    "speaker": "arelia",
+    "text": "Bjöllurnar eru komnar heim. Heyrið þið í allri hjörðinni?",
+    "duration": 3.602,
+    "file": "host-quad-outro-2.mp3"
   }
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setLanguage } from '../src/i18n'
 import { Inputs } from '../src/input'
+import { readProfile, turnCamera } from '../src/profile'
 import { SplitControls } from '../src/split-controls'
 
 const pad=(index:number,id='DualSense')=>({
@@ -243,7 +244,7 @@ test('the selecting pad drives first and held boost, reset and item need a fresh
   const a=pad(0),b=pad(4)
   const {start,input}=fixture(a,b)
   b.buttons[0].value=b.buttons[3].value=b.buttons[4].value=1
-  input.poll();assert.deepEqual(input.actions(false),['confirm'])
+  input.poll();assert.deepEqual(input.actions(false),['flip','confirm'],'a shoulder turns a menu over; the race that begins hears nothing of it')
   const {controls,read}=start()
   assert.deepEqual(controls.devices,['DualSense#2','DualSense'])
   assert.ok(read().every(d=>!d.boost && !d.item && !d.reset))
@@ -324,5 +325,18 @@ test('the keyboard keeps its car when a pad rejoins on a new slot and confirms R
   assert.deepEqual(controls.devices,['Keyboard','DualSense'])
   assert.equal(first.throttle,1)
   assert.equal(second.boost,false)
+  controls.dispose()
+})
+
+test('with two on one screen C turns the view of both, and leaves the view of one alone',()=>{
+  const {input,tap,start}=fixture(), {controls}=start(), p=readProfile(null)
+  tap('KeyC')
+  assert.deepEqual(input.actions(true),['camera'])
+  p.camera=3
+  assert.deepEqual([1,2,3,4].map(()=>turnCamera(p,true)),[1,2,3,0])
+  assert.equal(p.camera,3)
+  assert.equal(turnCamera(p,false),0)
+  assert.equal(turnCamera(p,false,-1),3)
+  assert.equal(p.pairCamera,0)
   controls.dispose()
 })

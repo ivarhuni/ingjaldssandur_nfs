@@ -2,6 +2,8 @@
 // machine is and how it flies decide what is possible; what the family has not
 // seen yet comes first, and nothing comes twice in a row. No three.js here.
 
+import { ownStorage } from './own-storage'
+
 export const crashIds=['hay','sea','barn','snow','bits'] as const
 export type CrashId=typeof crashIds[number]
 export const waysOut=['chutes','wings','balloon','umbrella'] as const
@@ -68,7 +70,7 @@ export const seen=(book:CrashBook,crash:CrashId,way:WayId):CrashBook=>({
 })
 
 const key='sandur.crash.v1'
-export function readBook(storage:Pick<Storage,'getItem'>|undefined=globalThis.localStorage):CrashBook {
+export function readBook(storage:Pick<Storage,'getItem'>|undefined=ownStorage()):CrashBook {
   try {
     const raw=JSON.parse(storage?.getItem(key)??'null') as CrashBook|null
     if(!raw||typeof raw!=='object')return emptyBook
@@ -77,6 +79,6 @@ export function readBook(storage:Pick<Storage,'getItem'>|undefined=globalThis.lo
     return {crashes:counts(crashIds,raw.crashes),ways:counts(waysOut,raw.ways),...(crashIds.includes(a as CrashId)&&waysOut.includes(b as WayId)?{last:[a as CrashId,b as WayId] as const}:{})}
   } catch {return emptyBook}
 }
-export function keepBook(book:CrashBook,storage:Pick<Storage,'setItem'>|undefined=globalThis.localStorage) {
+export function keepBook(book:CrashBook,storage:Pick<Storage,'setItem'>|undefined=ownStorage()) {
   try {storage?.setItem(key,JSON.stringify(book))} catch {/* A full or closed store forgets one crash, never the flight. */}
 }

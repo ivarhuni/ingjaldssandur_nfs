@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { registerHooks } from 'node:module'
+import { Group, Mesh, BufferGeometry, Vector3 } from 'three'
 import { Course } from '../src/missions/kassabill/course'
 import { Cart, bump, idle, plain } from '../src/missions/kassabill/cart'
 import { Pace } from '../src/missions/kassabill/pace'
@@ -10,6 +12,11 @@ import type { FieldContext } from '../src/field'
 import { height, landing } from '../src/missions/kassabill/straw'
 import { firstBuild, inSlot, keepShed, parts, readShed, slots, traitsOf, type Build } from '../src/missions/kassabill/parts'
 
+registerHooks({
+  resolve:(specifier,context,next)=>specifier.endsWith('.css')?{url:new URL(specifier,context.parentURL).href,shortCircuit:true}:next(specifier,context),
+  load:(url,context,next)=>url.endsWith('.css')?{format:'module',source:'',shortCircuit:true}:next(url,context),
+})
+const {Kassabill}=await import('../src/missions/kassabill/mission')
 
 // A plain hill with the fall of the real one: the run has to work on any ground.
 const hill=(x:number,z:number)=>40+Math.max(0,(z-1330)*.245)+2*Math.sin(x*.05)*Math.sin(z*.04)
@@ -148,4 +155,20 @@ test('every blade of the haystack comes down to the ground it was thrown over', 
 })
 test('no kleina of the soap-box race is drawn between the lens and the car', () => {
   assert.equal(beside(2,5),0);assert.equal(beside(4.5,5),0);assert.equal(beside(6.1,5),1);assert.equal(beside(30,5),1)
+})
+
+test('the flag of the finish stays with the race until the heap is raked together again, so whoever goes home early leaves nothing behind', () => {
+  const root=new Group(), heap=new Group(), flag=new Mesh(new BufferGeometry()), won:{pile?:{gone():Group}}[]=[], man=()=>({position:new Vector3(),visible:true})
+  flag.name='Finish flag'
+  root.add(heap,flag)
+  const race={phase:'drive',crew:{aron:man(),afi:man()},built:{chunks:[flag],heap},course,model:{root:new Group()},blown:[{o:flag}],kit:{win:(w:typeof won[0])=>{won.push(w)}}}
+  ;(Kassabill.prototype as unknown as {finish(this:unknown):void}).finish.call(race)
+  assert.equal(won.length,1)
+  assert.equal(flag.parent,root,'home before the third throw: it goes with the race')
+  assert.ok(heap.visible)
+  assert.equal(race.blown.length,1)
+  const again=won[0].pile!.gone()
+  assert.equal(flag.parent,again)
+  assert.equal(heap.visible,false)
+  assert.equal(race.blown.length,0)
 })

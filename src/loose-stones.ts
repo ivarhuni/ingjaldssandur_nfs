@@ -35,15 +35,14 @@ export function cobbleMaterial(track: Track, light: SkyLight, grain?: THREE.Text
     shader.uniforms.sun = { value: skyDirection(track, light) }
     shader.uniforms.skyTint = { value: new THREE.Color().fromArray(sky) }
     shader.uniforms.keyTint = { value: new THREE.Color().fromArray(key) }
-    shader.vertexShader = 'uniform vec3 sun, skyTint, keyTint; varying float relief;\n' +
+    shader.vertexShader = 'uniform vec3 sun; varying float relief; varying vec2 stoneLight;\n' +
       shader.vertexShader.replace('#include <color_vertex>', /* glsl */`
         #include <color_vertex>
         // Inverse transpose for a rotated stone with unequal axis lengths.
         mat3 axes = mat3(instanceMatrix);
         vec3 scale2 = vec3(dot(axes[0],axes[0]), dot(axes[1],axes[1]), dot(axes[2],axes[2]));
         vec3 n = normalize(axes * (normal / scale2));
-        vec3 sky = skyTint * (.60 + .40 * n.y);
-        vColor.rgb *= sky + keyTint * max(dot(n,sun),0.);
+        stoneLight = vec2(.60 + .40 * n.y, max(dot(n,sun),0.));
         relief = position.y;
         #ifdef USE_MAP
           // Project the shared ground tile onto the broad side of each
@@ -54,7 +53,7 @@ export function cobbleMaterial(track: Track, light: SkyLight, grain?: THREE.Text
           vMapUv = (face.y > max(face.x,face.z) ? bed.xz : wall) * .84;
         #endif
       `)
-    shader.fragmentShader = 'varying float relief;\n' +
+    shader.fragmentShader = 'uniform vec3 skyTint, keyTint; varying float relief; varying vec2 stoneLight;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
         #ifdef USE_MAP
           vec4 chip = texture2D(map,vMapUv);
@@ -63,7 +62,9 @@ export function cobbleMaterial(track: Track, light: SkyLight, grain?: THREE.Text
         #endif
       `).replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
-        diffuseColor.rgb *= .18 + .82 * smoothstep(-.02,.43,relief);
+        // The heel sees less sky, never none, and the sun stops where the ground begins.
+        diffuseColor.rgb *= skyTint * stoneLight.x * (.38 + .62 * smoothstep(-.02,.43,relief))
+          + keyTint * stoneLight.y * smoothstep(.10,.43,relief);
       `)
   }
   return material

@@ -66,6 +66,9 @@ export class Washer {
   /** The place that is sought, and seconds of water on it. */
   private readonly sought = new T.Vector3()
   private held = 0
+  /** A last bit that goes by itself, and the seconds it still takes: it fades, it is not gone at once. */
+  private readonly rubbed = new T.Vector3()
+  private rub = 0
   /** Square metres a second that come off, evened out: when nothing does, the help lends a hand. */
   private fruit = 0
   /** Below this many it counts as nothing: more for a big thing full of corners. */
@@ -76,6 +79,8 @@ export class Washer {
   private sweep = 0
   private readonly brush = newBrush()
   private readonly own = newBrush()
+  /** The splash round the jet. It takes nothing off, it wets. */
+  private readonly splash = newBrush()
   private readonly a = new T.Vector3()
   private readonly b = new T.Vector3()
   private readonly side = new T.Vector3()
@@ -97,7 +102,7 @@ export class Washer {
   ready(...names: ToolName[]) { for (const n of names) if (!this.tools.has(n)) this.tools.set(n, makeTool(n)); return names.map(n => this.tools.get(n)!.root) }
   get sound() { return this.ctx.soundKit?.('wash', (c, out) => new WashSound(c, out)) }
   get kind() { return this.worker.tool?.name }
-  jump(u: number, v: number) { this.u = u; this.v = v; this.vu = this.vv = 0; this.fresh = true }
+  jump(u: number, v: number) { this.u = u; this.v = v; this.vu = this.vv = this.rub = 0; this.fresh = true }
 
   /** Moves the aim: by hand, and by itself along what is still dirty when nobody steers. */
   aim(dt: number, wish: Wish, f: Face, goal: Target | undefined, speed = 2.3) {
@@ -123,9 +128,10 @@ export class Washer {
           const same = wish.press > .1 && this.kind === 'lance' && this.left < .8 && this.seek.distanceTo(this.sought) < .35
           this.held = same ? this.held + .16 : 0
           if (!same) this.sought.copy(this.seek)
-          if (this.stuck > .75 || this.held > 2.5) { this.stuck = .35; this.held = 0; goal.coat!.polish(goal.part ?? 0, this.a.copy(this.seek).applyMatrix4(goal.coat!.toRest), .5) }
+          if (this.stuck > .75 || this.held > 2.5) { this.stuck = .3; this.held = 0; this.rub = .4; this.rubbed.copy(this.seek).applyMatrix4(goal.coat!.toRest) }
         }
       }
+      if (this.rub > 0 && goal.coat) { this.rub -= dt; goal.coat.polish(goal.part ?? 0, this.rubbed, .5, dt * 2.6) }
       this.b.copy(this.seek).sub(f.at)
       const tu = clamp(this.b.dot(side) / f.wide, this.lo, this.hi), tv = clamp(this.b.dot(f.up) / f.high, -1, 1), du = (tu - this.u) * f.wide, dv = (tv - this.v) * f.high, far = this.left = Math.hypot(du, dv)
       if (helps && far > .02) { const go = Math.min(speed * .72, far * 3.4) / far; gu = du * go / f.wide; gv = dv * go / f.high }
@@ -143,7 +149,7 @@ export class Washer {
 
   /** The tool works for a frame. press 0 to 1. */
   work(dt: number, press: number, coats: readonly Washable[], f: Face) {
-    const { worker, water, a, b, up, spot, slope, hit, brush } = this, tool = worker.tool, kind = tool?.name, j = water.jets[this.seat], clock = water.clock.value
+    const { worker, water, a, b, up, spot, slope, hit, brush, splash } = this, tool = worker.tool, kind = tool?.name, j = water.jets[this.seat], clock = water.clock.value
     if (worker.swapping) press = 0
     this.press += (press - this.press) * (1 - Math.exp(-dt * (worker.swapping ? 40 : press > this.press ? 16 : 9)))
     this.charge = Math.min(1, this.charge + dt / 5)
@@ -169,14 +175,18 @@ export class Washer {
       // A flat fan lies across the way the hand goes, so a stroke is always a broad one.
       if (!foam && !strong && this.nozzle > 0 && this.nozzle < 3) { const across = Math.abs(this.vu) * f.wide > Math.abs(this.vv) * f.high * 1.3 ? 1 : 0; this.lean += (across - this.lean) * (1 - Math.exp(-dt * 9)); up.copy(this.side.crossVectors(b, up).normalize()).multiplyScalar(Math.sin(this.lean * Math.PI / 2)).addScaledVector(this.side.set(0, 1, 0), Math.cos(this.lean * Math.PI / 2)) }
       jet(brush, a, b, up, wide, tall, far + 2.2)
+      jet(splash, a, b, up, wide + .36 / far, tall + .36 / far, far + 2.2)
+      splash.hard = .5
       brush.round = foam || strong || this.nozzle === 0 || this.nozzle === 3 ? 2 : 4
       brush.hard = .35
-      if (this.fresh) { lift(brush); this.fresh = false }
+      if (this.fresh) { lift(brush); lift(splash); this.fresh = false }
       j.set(clock, a, b, foam ? 15 : 30, far, foam ? .03 : .008 + .010 * on, Math.max(.03, Math.min(wide, foam ? .24 : .16) * far * (foam ? .9 : .75)), on, foam ? .85 : 0)
       if (on > .04) {
         const s = strength[this.nozzle], k = on * (strong ? 2.6 : 1) * this.power
         const work: Work = foam ? { foam: 5.5 * on, take: [.25, .10, .25, 0] } : { take: [s[0] * k, s[1] * k, s[2] * k, 0], water: 5 * on, rinse: 9 * on, silt: 3.2 * on }
         const got = this.stroke(brush, dt, work, coats)
+        // A dark wet edge runs ahead of the clean patch: one sees at once where the water hits.
+        if (!foam && this.on) this.on.stroke(onto(splash, this.on.toWorld, this.on.toRest, this.own), dt, { damp: 6 * on })
         if (foam) this.foamed += dt * on
         this.scatter(got, dt, on, wide * far, strong, foam)
         this.onWater?.(spot, slope, on * dt * (strong ? 2 : foam ? .25 : 1), Math.min(1, got.all / Math.max(dt, 1e-3) * .7), foam ? 1 : .05)

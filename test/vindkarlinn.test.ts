@@ -34,14 +34,14 @@ function seen(lens:Lens,play:Play) {
 }
 /** Plays with the films as they are, seen through the lens. */
 function drive(input:Partial<Drive>|((t:number)=>Partial<Drive>),{part=0,fan=false}={}) {
-  const events:string[]=[],times:number[]=[];let t=0,film=0,cloth=0,worst=0,near=99
+  const events:string[]=[],times:number[]=[];let t=0,film=0,cloth=0,worst=0,near=99,far=0
   const play=new Play(land,car,tune,ground,(e:Event)=>{events.push(e);times.push(t);if(e==='blow')film=men[play.man].fill+2})
   play.skipTo(part);const lens=new Lens(play)
   while(play.step!=='end'&&t<600) {
     film-=dt;play.update(dt,{...none,...typeof input==='function'?input(t):input},film>0,fan);lens.update(dt);t+=dt
-    const s=seen(lens,play);cloth=s.much>.5?cloth+dt:0;worst=Math.max(worst,cloth);near=Math.min(near,s.near)
+    const s=seen(lens,play);cloth=s.much>.5?cloth+dt:0;worst=Math.max(worst,cloth);near=Math.min(near,s.near);far=Math.max(far,Math.hypot(lens.eye.x-play.ride.x,lens.eye.z-play.ride.z))
   }
-  return {play,events,times,t,worst,near}
+  return {play,events,times,t,worst,near,far}
 }
 
 test('a heap of cloth fills from the feet and stands in 5, 7 and 9 seconds, and nothing goes through the ground',()=>{
@@ -89,12 +89,12 @@ test('twenty drives through each man from four sides leave the car as it was, an
 
 const whole=(['blow','up','fold','fold','done'] as const)
 test('W alone: every step is done in its turn, the lens stays out of the cloth, and it ends at the hall',()=>{
-  const {play,events,times,t,worst,near}=drive({throttle:1})
+  const {play,events,times,t,worst,near,far}=drive({throttle:1})
   assert.deepEqual(events,[...whole,...whole,...whole,'end'])
   assert.ok(Math.hypot(play.ride.x-stop.x,play.ride.z-stop.z)<4)
   // No man takes longer than a minute, and with the opening, the last picture and the celebration, 25 seconds, it is two and a half to three and a half.
   const done=times.filter((_,i)=>events[i]==='done');done.forEach((s,i)=>assert.ok(s-(done[i-1]??0)<60,'man '+(i+1)+': '+(s-(done[i-1]??0)).toFixed(0)+' s'))
-  assert.ok(t>125&&t<185,'seconds: '+t.toFixed(0));assert.ok(worst<=.5,'cloth over the picture: '+worst.toFixed(2));assert.ok(near>.4,'nearest cloth: '+near.toFixed(2))
+  assert.ok(t>125&&t<185,'seconds: '+t.toFixed(0));assert.ok(worst<=.5,'cloth over the picture: '+worst.toFixed(2));assert.ok(near>2,'nearest cloth: '+near.toFixed(2));assert.ok(far<27,'the lens falls back '+far.toFixed(0)+' m')
 })
 test('with no key at all the game does it by itself, and with a hand on the wheel it finds its way back',()=>{
   const idle=drive({});assert.deepEqual(idle.events,[...whole,...whole,...whole,'end']);assert.ok(idle.t<270,'seconds: '+idle.t.toFixed(0))

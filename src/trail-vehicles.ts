@@ -4,6 +4,7 @@ import { addGround } from './body-ground'
 import { trailMarkings } from './trail-vehicles-graphics'
 import { makeSnowmobile, tandem, type DriverHero } from './story-machinery-snowmobile'
 import { Parts, pivot, type Point, dark, ivory, red, rubber, steel, tau, yellow } from './story-machinery-parts'
+import { jack, jackHalf, jackSize } from './trail-jack'
 
 const sides=[-1,1]
 const cyan=0x13cee6, blue=0x1256af, ink=0x091421, gold=0xff9318
@@ -82,12 +83,13 @@ function runningGear(root:T.Group,frame:T.Group,axles:number[],trim:number,hub:T
   }
 }
 
-function cargo(frame:T.Group,spare:T.Mesh) {
+/** The height of the rack. */
+const rack=.975
+function cargo(frame:T.Group) {
   const p=new Parts()
-  spare.name='Spare tyre'
-  spare.position.set(-.269,1.13,1.064)
-  spare.rotation.z=Math.PI/2
-  frame.add(spare)
+  jack(p,jackSize)
+  const lifter=p.finish(frame,'Jack')
+  lifter.position.set(-.269,rack+jackHalf*jackSize,1.064)
   for(let n=0;n<5;n++){
     const r=.174+.006*Math.cos(n)
     p.add(n%2===0?0xffd876:gold,new T.TorusGeometry(r,.022,7,27).rotateX(Math.PI/2).translate(.355,1.016+.039*n,.788))
@@ -100,7 +102,7 @@ function cargo(frame:T.Group,spare:T.Mesh) {
   for(const s of sides)p.box(steel,[.071,.096,.015],[.348+s*.166,1.188,1.447],.005)
   const kit=p.finish(frame,'Toolbox')
   return (count:number)=>{
-    spare.visible=count>=1
+    lifter.visible=count>=1
     rope.visible=count>=2
     kit.visible=count>=3
   }
@@ -234,7 +236,7 @@ export function makeTrailVehicle(kind:Kind,car:Car,tune:Tune,ground?:Ground,driv
   const {adult,junior,select}=seats(shell,bed?-.504:-.096,paint,trim,driverHero)
   const helmets=[adult,junior]
   const tail=panels(shell,bed,front,rear,paint,trim,car)
-  const setLoad=bed?cargo(shell,hub):()=>{}
+  const setLoad=bed?cargo(shell):()=>{}
   setLoad(0)
   const axles=addGround(root,1.48,bed?3.163:2.329,{...tune,neon:false},
     {x:track,z:front,radius,width:.31},{x:track,z:rear,radius,width:.31})

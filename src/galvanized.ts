@@ -4,7 +4,7 @@ import { RoadLights } from './road-reflections'
 import { drain, type Steps } from './steps'
 import type { valleyReflections } from './valley-reflections'
 
-export type ValleySky = Pick<ReturnType<typeof valleyReflections>, 'sky' | 'ridge' | 'station'>
+export type ValleySky = Pick<ReturnType<typeof valleyReflections>, 'sky' | 'ridge' | 'station'> & { lapRow?: T.Vector2 }
 
 // One four-metre sheet, unrolled. The first 100 rows cover the corrugation.
 // The remaining strip supplies plain zinc for the backs of posts and tags.

@@ -1,10 +1,9 @@
 import type { FieldContext } from './field'
 import { tr } from './i18n'
-import { handset, hostCall } from './handset'
-import { storyPortrait } from './story-portraits'
-import { storyCast, type StoryLine } from './story-book'
-import { christmasStops, held, readChristmas, type ChristmasDrive } from './christmas-drive'
-import { wayKey } from './trailride-hud'
+import { backTitle } from './shelf/mast'
+import { GlassPlate, GlassStrip, GoKey } from './glass'
+import { hostCall } from './handset'
+import { christmasStops, held, type ChristmasDrive } from './christmas-drive'
 
 export const christmasTitle=()=>tr('Christmas Lights','Jólaljós')
 
@@ -37,27 +36,6 @@ const brekka=`<path fill="#98bebf" d="M8 31H111V80H8Z"/>
   <path fill="#264958" d="M39 60H52V80H39Z"/><path fill="#ffbd48" d="M42 62H49V70H42Z"/>
   <path stroke="#143b3d" fill="none" d="M9 34Q25 41 42 34Q59 41 77 34Q95 41 111 34"/>
   ${Array.from({length:11},(_,i)=>`<circle cx="${10+i*10}" cy="${i%3===0?35:38}" r="2.2" fill="${['#ff3858','#fff57e','#31dca3'][i%3]}"/>`).join('')}`
-
-function cabin() {
-  return svg('0 0 130 106',`<path fill="#173d51" d="M4 47 28 17H103L126 49V93H4Z"/>
-    <g transform="translate(5 12)">${brekka}</g>
-    <path d="M1 94Q36 80 64 90T128 89L117 100H5Z" fill="white"/>
-    <g class="christmas-twinkle" transform="translate(68 -3) scale(.85)">${starPaths()}</g>`)
-}
-
-export function christmasEntry(motion:boolean) {
-  const {active,completed}=readChristmas()
-  const invitation=active?tr('Continue','Halda áfram')+' · '+christmasStops[active.leg].name:
-    completed?tr('Play again','Spila aftur'):tr('A winter adventure','Vetrarævintýri')
-  return `<button class="christmas-entry${motionClass(motion)}" data-act="christmas" aria-describedby="christmas-invitation">
-    ${cabin()}<span>${christmasTitle()}</span>${next}
-    </button>
-    <div class="christmas-preview story-preview" id="christmas-invitation">
-      <small>${invitation}</small>
-      <strong>${christmasTitle()}</strong>
-      <span>${tr('Light up the valley','Kveiktu ljósin í dalnum')}</span>
-    </div>`
-}
 
 function globe() {
   const hills=`<path fill="#185066" d="M19 157 51 94 92 110 127 87 173 115 210 82 262 132 299 114 301 224 18 231Z"/>
@@ -103,7 +81,7 @@ function action(id:string,label:string,outline:string) {
   return `<button class="action" data-act="${id}">${svg('0 0 32 32','<path d="'+outline+'" fill="none" stroke="currentColor" stroke-width="2.5"/>')}<span>${label}</span><i>${next}</i></button>`
 }
 
-export function christmasResult(score=0,motion=true) {
+export function christmasResult(score=0,motion=true,menu=backTitle()) {
   return `<section class="overlay story-result christmas-result${motionClass(motion)}">
     <div class="christmas-globe">${globe()}</div>
     <p>${christmasTitle()} · ${tr('4 lights','4 ljós')}</p>
@@ -113,83 +91,50 @@ export function christmasResult(score=0,motion=true) {
     </div>
     <nav class="menu">
       ${action('christmas-again',tr('Play again','Spila aftur'),'M5 6v8h8M5 14a11 11 0 1 1 2 9')}
-      ${action('story-menu',tr('Chapters','Kaflar'),'M16 8Q9 3 3 6v19q6-3 13 2 7-5 13-2V6q-6-3-13 2v19')}
+      ${action('story-menu',menu,'M16 8Q9 3 3 6v19q6-3 13 2 7-5 13-2V6q-6-3-13 2v19')}
       ${action('home',tr('Main menu','Aðalvalmynd'),'M3 15 16 4l13 11M6 13v15h7v-9h6v9h7V13')}
     </nav>
   </section>`
 }
 
-function lights() {
-  return svg('0 0 158 52',`<path d="M1 4Q79 20 157 4" stroke="#a7e2ea" stroke-width="2.5" fill="none"/>
-    ${['#ff607a',gold,'#57efad',cyan].map((colour,i)=>`
-      <g transform="translate(${20+39*i} ${i===1||i===2?13:8})">
-        <path fill="#acc4cc" d="M-7-2H7V7H-7Z"/>
-        <g class="christmas-light" style="--glass:${colour}">
-          <path stroke="currentColor" stroke-width="2.5" d="M-6 6C-25 28 8 48 14 24Q16 14 6 6Z"/>
-          <path fill="none" stroke="white" stroke-width="3.5" d="M-7 20Q-7 16-4 13"/>
-          <path class="christmas-filament" fill="white" d="M0 10 3 18 10 20 3 23 0 31-3 23-9 20-3 18Z"/>
-        </g>
-      </g>`).join('')}`)
-}
+/** A bulb for every farm, in its own colour once it is lit. */
+const bulbs=()=>['#ff607a',gold,'#57efad',cyan].map(colour=>svg('0 0 40 46',`<path fill="#acc4cc" d="M13 1H27V10H13Z"/>
+  <path fill="${colour}" stroke="${colour}" stroke-width="2.5" d="M14 9C-5 31 28 51 34 27Q36 17 26 9Z"/>
+  <path fill="white" d="M20 13 23 21 30 23 23 26 20 34 17 26 11 23 17 21Z"/>`))
 
-function write(node:HTMLElement,text:string) {
-  if(node.textContent!==text)node.textContent=text
-}
-
-// The strip: a bulb for every farm and the name of the next one. A line shows
-// its speaker, never a button. The rest of the glass is the car's own.
+// The strip: a bulb for every farm and the name of the next one. Whoever calls
+// is seen while they call. The rest of the glass is the car's own.
 export class ChristmasHud {
   private readonly root=document.createElement('div')
-  private readonly ui
+  private readonly strip
+  private readonly plate
   private readonly key
-  private lastLine?:StoryLine
-  private lastLit=-1
 
   constructor(ctx:FieldContext) {
     const root=this.root
-    root.className='story-hud trail-ride christmas-hud'+motionClass(ctx.motion!==false)
-    root.innerHTML=`
-      <div class="story-task">
-        <span data-lights role="img">${lights()}</span>
-        <div><b data-place></b></div>
-      </div>
-      <div class="story-voice">
-        <div data-face></div>
-        <div class="story-words" role="status"><b data-name></b><p></p></div>
-      </div>
-      <kbd class="trail-key" hidden></kbd>`
-    const el=(selector:string)=>root.querySelector<HTMLElement>(selector)!
-    this.ui={
-      lights:el('[data-lights]'),bulbs:[...root.querySelectorAll('.christmas-light')],place:el('[data-place]'),
-      face:el('[data-face]'),name:el('[data-name]'),words:el('.story-words p'),
-    }
-    this.key=wayKey(ctx,el('.trail-key'))
+    root.className='christmas-hud'
+    this.strip=new GlassStrip(root,{picture:star(),title:'Brekka',marks:bulbs()})
+    this.plate=new GlassPlate(root)
+    this.key=new GoKey(root,ctx)
     ctx.hud.appendChild(root)
   }
 
   update(play:ChristmasDrive,speed:number,throttle=0,dt=0) {
-    const {ui,root}=this
-    const {phase,lit}=play
+    const {root,strip,plate,key}=this
+    const {phase,lit,line}=play
     // A call is heard at the start of a leg, then the road has the picture.
     const view=play.calling?'call':phase
     if(root.dataset.phase!==view)root.dataset.phase=view
     if(phase==='done')return
-    if(lit!==this.lastLit) {
-      this.lastLit=lit
-      ui.bulbs.forEach((bulb,i)=>bulb.classList.toggle('lit',i<lit))
-      ui.lights.setAttribute('aria-label',lit+' / 4 '+tr('lights on','ljós kveikt'))
-    }
-    write(ui.place,phase==='intro'?'Brekka':play.arrival&&lit?christmasStops[lit-1].name:play.stop.name)
-    const {line}=play
-    if(view!=='drive'&&view!=='game'&&this.lastLine!==line) {
-      this.lastLine=line
-      ui.face.innerHTML=storyPortrait(line.speaker)+handset(hostCall('christmas',phase,line.clip))
-      ui.name.textContent=storyCast[line.speaker].name
-      ui.words.textContent=line.text
-    }
+    strip.steps(lit)
+    strip.title(phase==='intro'?'Brekka':play.arrival&&lit?christmasStops[lit-1].name:play.stop.name)
+    // What was begun is heard to its end when they drive off.
+    plate.frame(dt)
+    if(view==='drive'||view==='game')plate.quiet()
+    else plate.tell(line.speaker,line.text,{clip:'host-christmas-'+(phase==='intro'?'':phase+'-')+(line.clip+1),radio:!!hostCall('christmas',phase,line.clip)})
     // At a house the held key lights the bulbs, on the road it drives.
     const game=phase==='game'
-    this.key(dt,game?throttle>held:Math.abs(speed)>1,play.arrival>0,phase==='drive'||game)
+    key.frame(dt,(phase==='drive'||game)&&!(play.arrival>0),game?throttle>held:play.touched,game||Math.abs(speed)>1)
   }
 
   dispose(){this.root.remove()}

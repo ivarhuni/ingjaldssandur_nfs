@@ -3,6 +3,8 @@ import { tr } from './i18n'
 import type { SkyLight } from './sky'
 import type { Car } from './types'
 
+/** What the mode is called on Home and wherever one goes in: the name its owner gave it. */
+export const storyMode = () => tr('Aron & Afi’s Adventures', 'Ævintýri Arons & Afa')
 export const storyTitle = () => tr('Our Lap', 'Hringurinn okkar')
 
 function person(name:string, is:string, en:string) {
@@ -30,24 +32,29 @@ export const storyCast = {
 export type StoryId = 'sheep' | 'mow' | 'rake' | 'bale' | 'wrap' | 'rubbish' | 'feed' | 'bonfire' | 'snowmobile' | 'rally'
 export type StoryPerson = keyof typeof storyCast
 export type StorySpeaker = Exclude<StoryPerson,'aron'|'joi'>
-export type StoryLine = {readonly speaker:StorySpeaker, readonly text:string}
+/** cue: its recording, when it is not the one its place in the chapter names. */
+export type StoryLine = {readonly speaker:StorySpeaker, readonly text:string, readonly cue?:string}
 export type StoryStep = {readonly label:string, readonly line:StoryLine}
 export interface StoryChapter {
   readonly id:StoryId
   readonly title:string
+  /** The name on the strip, for a title of more than three words. */
+  readonly strip?:string
   readonly car:Car['id']
   readonly light:SkyLight
   readonly winter:boolean
   readonly intro:readonly StoryLine[]
   readonly steps:readonly StoryStep[]
   readonly outro:readonly StoryLine[]
+  /** The ending when the page is the next step of the story, where it differs. */
+  readonly trailOutro?:readonly StoryLine[]
   readonly reward:string
 }
 
 // Keep both readings together. Getters also retranslate a chapter left open
 // across a language change without disturbing its route or its save key.
-function say(speaker:StorySpeaker, is:string, en:string):StoryLine {
-  return {speaker, get text() { return tr(en,is) }}
+function say(speaker:StorySpeaker, is:string, en:string, cue?:string):StoryLine {
+  return {speaker, get text() { return tr(en,is) }, ...(cue?{cue}:{})}
 }
 function step(is:string, en:string, line:StoryLine):StoryStep {
   return {get label() { return tr(en,is) },line}
@@ -95,6 +102,7 @@ export const storyBook:readonly StoryChapter[] = [
   {
     id:'rake', car:'massey', light:'day', winter:false,
     get title() { return tr('A road made of hay', 'Vegur úr heyi') },
+    get strip() { return tr('The hay road', 'Vegur úr heyi') },
     intro:[
       say('kristjan', 'Þarna kemur Guðni frá Sæbóli. Við rökuðum alltaf saman.', 'Here comes Guðni from Sæból. We used to rake together.'),
       say('gudni', 'Sjáðu, Aron Máni. Við rökuðum heyinu í langa garða, svona.', 'Look, Aron Máni. We’d rake the hay into long rows like this.'),
@@ -107,6 +115,10 @@ export const storyBook:readonly StoryChapter[] = [
     ],
     outro:[
       say('gudni', 'Aron, ætlarðu að leyfa Munda bróður mínum að rúlla upp veginum?', 'Aron, will you let my brother Mundi roll up your road?'),
+    ],
+    // He gives the reason for the race that follows, and says it once.
+    trailOutro:[
+      say('gudni', 'Vegur úr heyi! Prófum hann áður en Mundi rúllar honum upp!', 'A road made of hay! Let’s race on it before Mundi rolls it up!', 's03-mid-2'),
     ],
     get reward() { return tr('Twist of hay', 'Heyvisk') },
   },
@@ -174,7 +186,7 @@ export const storyBook:readonly StoryChapter[] = [
     ],
     steps:[
       step('Sæktu heyið hennar Kollu við hlöðuna', 'Pick up Kolla’s hay by the barn',
-        say('mundi', 'Heyið er við hlöðuna. Ég tek plastið af og fer með það í endurvinnslu.', 'The hay’s by the barn. I’ll take the wrapping off and recycle it.')),
+        say('mundi', 'Heyið hennar Kollu er við hlöðuna!', 'Kolla’s hay is by the barn!')),
       step('Fylltu allar þrjár jöturnar', 'Fill all three hay racks',
         say('una', 'Aron, sérðu svörtu kindina? Kolla er fyrst í matinn!', 'Aron, see the black sheep? Kolla’s first in line for dinner!')),
       // The page that ends the round. Una has said it all by now.
@@ -190,6 +202,7 @@ export const storyBook:readonly StoryChapter[] = [
   {
     id:'bonfire', car:'legacy03', light:'aurora', winter:true,
     get title() { return tr('Cocoa under the stars', 'Kakó undir stjörnum') },
+    get strip() { return tr('Cocoa and stars', 'Kakó undir stjörnum') },
     intro:[
       say('sigurvins', 'Jói, ég kom með gítarinn. Komið þið með viðinn á brennuna?', 'Jói, I brought my guitar. Can you bring the wood for the bonfire?'),
       say('arelia', 'Bara hreint timbur, Jói. Við fullorðna fólkið sjáum um eldinn.', 'Just clean wood, Jói. We grown-ups will look after the fire.'),
@@ -210,6 +223,7 @@ export const storyBook:readonly StoryChapter[] = [
   {
     id:'snowmobile', car:'motorbike', light:'day', winter:true,
     get title() { return tr('Tracks in the snow', 'För í snjónum') },
+    get strip() { return tr('Snow tracks', 'För í snjónum') },
     intro:[
       say('halli', 'Gauja systir mín gerði braut hér í Hrauni. Vantar ykkur hjól?', 'My sister Gauja made a course here at Hraun. Need some wheels?'),
       say('gummi', 'Ég var að yfirfara sleðann. Hann kemst alveg af án þeirra!', 'I just checked the snowmobile. It does fine without wheels!'),
@@ -227,8 +241,9 @@ export const storyBook:readonly StoryChapter[] = [
     get reward() { return tr('Gauja’s flag', 'Fáninn hennar Gauju') },
   },
   {
-    id:'rally', car:'cx30', light:'sunset', winter:false,
+    id:'rally', car:'cx30', light:'sunset', winter:true,
     get title() { return tr('Everyone’s waiting', 'Þar sem allir bíða') },
+    get strip() { return tr('Everyone’s waiting', 'Allir bíða') },
     intro:[
       say('betty', 'Ég er með fánann á Sæbóli. Eruð þið tilbúnir við brúna?', 'I’ve got the flag here at Sæból. Are you ready by the bridge?'),
       say('gauja', 'Munið þið hvað við ákváðum? Aron Máni, þú ræsir!', 'Remember what we agreed? Aron Máni, you start the race!'),
@@ -246,3 +261,7 @@ export const storyBook:readonly StoryChapter[] = [
     get reward() { return tr('Grandpa and me', 'Við afi') },
   },
 ]
+
+/** The page as the story plays it. From the map it keeps its own ending. */
+export const onTrailPage=(chapter:StoryChapter):StoryChapter=>
+  chapter.trailOutro?Object.create(chapter,{outro:{value:chapter.trailOutro,enumerable:true}}) as StoryChapter:chapter

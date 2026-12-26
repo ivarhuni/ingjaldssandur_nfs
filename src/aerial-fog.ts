@@ -59,10 +59,23 @@ export const aerialUniforms = {
   aerialFar: { value: { x: 0, y: 0, z: 0 } as Value },
   aerialNear: { value: { x: 1, y: 1, z: 1 } as Value },
   aerialVeil: { value: { x: 0, y: 1, z: 0 } as Value },
+  // A shower that goes over the valley from the sea (valley-weather.ts), in metres inland of the lens: x where it begins, y where it ends,
+  // z how strong it is. w: how dry the road still is, or is again. In a race it rains everywhere, as hard as it rains here. All of them 0 under every other sky.
+  aerialFront: { value: { x: 0, y: 0, z: 0, w: 0 } as Value & { w: number } },
   // The sea (sea-water.ts): its height, its clock, how much sun plays on its bed, and 1 where a valley shows it. And the colour of deep water, as the display keeps it.
   aerialSea: { value: { x: 0, y: 0, z: 0, w: 0 } as Value & { w: number } },
   aerialDeep: { value: { x: 0, y: 0, z: 0 } as Value },
 }
+
+/** 1 while the lens stands in a bank of fog (ridge-fog.ts): then the sky is that fog, and only thins out overhead. */
+export const skyBank = { value: 0 }
+/** The air of such a bank at dusk: cool grey, a breath of the last light where the sun went down, and no blue distance. */
+const dusk = new T.Color('#8996a9')
+export const bankAir = { fog: [dusk.r, dusk.g, dusk.b] as Rgb, look: { warm: [.05, .028, .004], far: [0, 0, 0] } as AerialLook }
+export const skyBankGLSL = /* glsl */`
+  uniform float skyBank;
+  vec3 inBank(vec3 sky, vec3 fog, float up) { return mix(sky,fog,skyBank*(1. - .42*smoothstep(.16,.95,up))); }
+`
 
 export const aerialGLSL = /* glsl */`
   #define AERIAL
@@ -71,6 +84,7 @@ export const aerialGLSL = /* glsl */`
   uniform vec3 aerialFar;
   uniform vec3 aerialNear;
   uniform vec3 aerialVeil;
+  uniform vec4 aerialFront;
   vec3 aerialColour(vec3 fogColour, vec3 ray, float amount) {
     float lobe = max(0., dot(ray, aerialSun) * inversesqrt(max(dot(ray, ray), 1e-8))), deep = amount * amount;
     return max(fogColour + aerialWarm * mix(aerialNear, vec3(1.), deep) * (lobe * lobe * lobe) + aerialFar * deep, 0.);
@@ -79,6 +93,23 @@ export const aerialGLSL = /* glsl */`
   float aerialAmount(float density, float depth, vec3 ray) {
     float fog = density * depth;
     return 1. - exp(-fog * fog - aerialVeil.x * length(ray));
+  }
+  // What lies in or behind a shower that comes or has gone on: a soft grey veil, thicker with every metre of rain, and lighter towards the sun.
+  // Out over the sea it is three shafts side by side at first, and one front when it is here.
+  vec3 showerVeil(vec3 colour, vec3 ray) {
+    if (aerialFront.z <= 0.) return colour;
+    float whole = length(ray), s = dot(ray.xz, vec2(.24957,.96836));
+    // The share of the way that lies between where it begins and where it ends.
+    vec2 edge = aerialFront.xy / (abs(s) < 1. ? 1. : s);
+    float within = whole * (min(1., max(edge.x,edge.y)) - max(0., min(edge.x,edge.y)));
+    if (within <= 0.) return colour;
+    float side = atan(dot(ray.xz, vec2(.96836,-.24957)), -s) - .25 * ray.y / whole;
+    vec3 off = (vec3(side) - vec3(.13,.37,-.38)) / vec3(.10,.08,.09);
+    off = exp(-off * off * off * off);
+    float shafts = mix(max(off.x, max(.85 * off.y, .75 * off.z)), 1., smoothstep(-1000., -150., aerialFront.x));
+    float west = max(0., dot(ray, aerialSun) / max(1.,whole)); west *= west * west;
+    vec3 grey = linearToOutputTexel(sRGBTransferEOTF(vec4(mix(vec3(.265,.335,.405),vec3(.52,.49,.455),west),1.))).rgb;
+    return mix(colour, grey, aerialFront.z * shafts * (1. - exp(-within / 1700.)));
   }
   uniform vec4 aerialSea;
   uniform vec3 aerialDeep;
@@ -136,7 +167,11 @@ const chunks = {
 #endif
 ` + replaceOnce(replaceOnce(T.ShaderChunk.fog_fragment, 'mix( gl_FragColor.rgb, fogColor, fogFactor )',
     'mix( gl_FragColor.rgb, aerialColour( fogColor, vAerialRay, fogFactor ), fogFactor )'),
-    '1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )', 'aerialAmount( fogDensity, vFogDepth, vAerialRay )'),
+    '1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )', 'aerialAmount( fogDensity, vFogDepth, vAerialRay )') + `
+#if defined(USE_FOG) && !defined(SHOWER_SEEN)
+  gl_FragColor.rgb = showerVeil( gl_FragColor.rgb, vAerialRay );
+#endif
+`,
 }
 
 function replaceOnce(source: string, from: string, to: string) {
@@ -168,6 +203,10 @@ let owner: object | undefined
 // Scenes without a sky (Hlaða) then get the plain fog again. fog is the
 // scene's linear fog colour; without it the deltas pass through as given.
 export function setAerial(look: AerialLook, sun: Readonly<Value>, by: object, fog?: Rgb) {
+  if (by !== owner) {
+    pouring = 0
+    if (!travelling) everywhere()
+  }
   owner = by
   setValues(fog ? displayLook(look, fog) : look)
   aimAerial(sun, by)
@@ -185,17 +224,39 @@ export function setShower(shower: number, sunshine: number, by: object) {
   if (by !== owner) return
   aerialUniforms.aerialVeil.value.y = shower
   aerialUniforms.aerialVeil.value.z = sunshine
+  pouring = shower
+  if (!travelling) everywhere()
+}
+/** How hard it rains under a sky that knows of rain, and whether the shower is one that travels. */
+let pouring = 0, travelling = false
+function layFront(from: number, to: number, strong: number, dry: number) {
+  const { value } = aerialUniforms.aerialFront
+  value.x = from
+  value.y = to
+  value.z = strong
+  value.w = dry
+}
+const everywhere = () => pouring ? layFront(1e5, -1e5, pouring, 0) : layFront(0, 0, 0, 0)
+/** Where the shower stands that comes from the sea. Without numbers: there is none, only the rain that is everywhere. */
+export function setFront(from?: number, to = 0, strong = 0, dry = 0) {
+  travelling = from !== undefined
+  if (travelling) layFront(from!, to, strong, dry)
+  else everywhere()
 }
 export function clearAerial(by?: object) {
   if (by && by !== owner) return
   owner = undefined
+  pouring = 0
+  setFront()
   setValues(none)
 }
 /** Remembers the look in force. Call the result to put it back, with its owner. */
 export function holdAerial() {
-  const by = owner, all = Object.values(aerialUniforms).map(({ value }) => [value, { ...value }] as const)
+  const by = owner, rain = pouring, front = travelling, all = Object.values(aerialUniforms).map(({ value }) => [value, { ...value }] as const)
   return () => {
     owner = by
+    pouring = rain
+    travelling = front
     for (const [value, held] of all) Object.assign(value, held)
   }
 }

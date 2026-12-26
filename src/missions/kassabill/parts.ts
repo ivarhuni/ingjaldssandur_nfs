@@ -1,6 +1,8 @@
 import { tr } from '../../i18n'
 import { covers, ways, type Cover, type Way } from './course'
 import { plain, type Traits } from './cart'
+import { ownStorage } from '../../own-storage'
+import { write } from '../../party/album'
 
 // What lies about on a farm and can be nailed on. Every find is good for some
 // part of the way and bad for none of the fun.
@@ -68,7 +70,7 @@ export interface Shed {
   way:Way
 }
 export const mostMarks=40
-export function readShed(store:Pick<Storage,'getItem'>|undefined=globalThis.localStorage):Shed {
+export function readShed(store:Pick<Storage,'getItem'>|undefined=ownStorage()):Shed {
   const fresh:Shed={build:firstBuild,paint:0,best:0,wins:0,marks:[],runs:0,way:'heath'}
   try {
     const was=JSON.parse(store?.getItem(key)??'null') as Partial<Shed>|null
@@ -81,6 +83,6 @@ export function readShed(store:Pick<Storage,'getItem'>|undefined=globalThis.loca
     return {build,paint:whole(was.paint,5),best:whole(was.best,1e5),wins:whole(was.wins,999),marks,runs,way:runs&&ways.includes(was.way as Way)?was.way as Way:'heath'}
   } catch {return fresh}
 }
-export function keepShed(shed:Shed,store:Pick<Storage,'setItem'>|undefined=globalThis.localStorage) {
-  try {store?.setItem(key,JSON.stringify(shed))} catch {/* a full or closed store never stops a race */}
+export function keepShed(shed:Shed,store:Pick<Storage,'setItem'>|undefined=ownStorage()) {
+  try {if(store)write(store,key,JSON.stringify(shed))} catch {/* a full or closed store never stops a race */}
 }

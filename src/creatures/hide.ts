@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { activeGraphics } from '../graphics'
 
 // What an animal is made of. One program draws them all: short hair, locks of
 // fleece, mane, horn, hoof, eye, bare skin and feathers, told apart by a number
@@ -63,7 +64,14 @@ const paint = /* glsl */`
   vec4 main4 = herdAt(BONES * 3), low4 = herdAt(BONES * 3 + 1), spot4 = herdAt(BONES * 3 + 2), skin4 = herdAt(BONES * 3 + 3);
   // Which part of the coat this is: under the belly, on the face, on the legs.
   float second = clamp(max(max(coat.x * low4.w, coat.y * spot4.w), coat.z * skin4.w), 0., 1.);
-  vCoat = mix(main4.rgb, abs(low4.rgb), second);
+  vec3 under = abs(low4.rgb);
+  if (kind == 1) {
+    // Wool never changes colour along one line: every lock has a height of its own. What is dark down there is peat brown, about half as light as the flank.
+    float level = position.y - .20 * (mark.z - .5);
+    second = clamp(max(coat.y * spot4.w, max(low4.w * (1. - smoothstep(.36, .50, level)), skin4.w * (1. - smoothstep(.28, .40, level)))), 0., 1.);
+    under = max(under, main4.rgb * vec3(.34, .27, .20) * (1. - smoothstep(.50, .62, position.y)));
+  }
+  vCoat = mix(main4.rgb, under, second);
   // A blaze down the face, white socks.
   vTrim = vec2(low4.r < 0. ? 1. : 0., low4.g < 0. ? 1. : 0.);
   vSpot = vec4(spot4.rgb, coat.w - main4.w);
@@ -79,9 +87,9 @@ const paint = /* glsl */`
   vMark = vec4(mark.xyz, float(kind));
   vOpen = weight.w;
   vRest = position;
-  // Wet, snow, how far it faces the sky, and mud: the wet and the mud share a number.
+  // Wet, snow, how far it faces the sky (below nought the ground), and mud: the wet and the mud share a number.
   float mire = floor(self.z * .5);
-  vWeather = vec4(self.z - mire * 2., air.w, max(0., objectNormal.y), mire * .125);
+  vWeather = vec4(self.z - mire * 2., air.w, objectNormal.y, mire * .125);
   vBlink = self.x;
 `
 const varyings = /* glsl */`
@@ -122,10 +130,11 @@ const surface = /* glsl */`
         fur = mix(fur, fur * 1.25 + vec3(.040, .027, .016), dim * smoothstep(.30, 1., along) * (.45 + .55 * vMark.z));
         // Whole locks differ: some have felted together, some are loose and pale.
         fur *= .93 + .14 * hairNoise(q.xy * 11. + q.zz * 9.);
-        // The hem drags through wet grass.
-        fur *= mix(vec3(.66, .60, .50), vec3(1.), smoothstep(.24, .50, q.y + .05 * vMark.z));
+        // The hem drags through wet grass, some locks deeper than others.
+        fur *= mix(vec3(.90, .85, .76), vec3(1.), smoothstep(.24, .48, q.y + .20 * (vMark.z - .5)));
       }
-      hideAo *= mix(.34, 1., depth) * (.9 + .2 * fibre);
+      // Wool is loose: light comes in between the locks from every side, and the root of one is never black.
+      hideAo *= mix(kind == 1 ? WOOL_ROOT : .34, 1., depth) * (.9 + .2 * fibre);
       hideWrap = kind == 1 ? .42 : .26;
       hideBack = (kind == 1 ? mix(.34, .62, smoothstep(.02, .3, fur.g)) : .5) * smoothstep(.2, 1., along);
       hideGloss = kind == 8 ? .22 * fibre : .015;
@@ -219,7 +228,9 @@ const surface = /* glsl */`
     // Mud: on the hooves first, then up the shanks, and in the hem of the wool.
     if (vWeather.w > 0. && kind != 5) {
       float splash = hairNoise(q.xy * 34. + q.zz * 29.) * .6 + hairNoise(q.zy * 12. + q.xx * 15.) * .4;
-      fur = mix(fur, vec3(.062, .044, .028) * (.7 + .6 * splash), smoothstep(.0, .10, vWeather.w * (.62 + .5 * splash) - q.y + .02 * float(kind == 1)) * .9);
+      // Dried in the wool it is the brown of peat, lock by lock.
+      fur = kind == 1 ? mix(fur, vec3(.16, .12, .08) * (.7 + .6 * splash), smoothstep(.0, .14, vWeather.w * (.50 + .4 * splash + .4 * vMark.z) - q.y + .02) * .6)
+        : mix(fur, vec3(.062, .044, .028) * (.7 + .6 * splash), smoothstep(.0, .10, vWeather.w * (.62 + .5 * splash) - q.y) * .9);
     }
     diffuseColor.rgb = fur;
   }
@@ -258,23 +269,30 @@ function skinned(shader: T.WebGLProgramParametersWithUniforms, bones: number, he
 
 /** The drawn material and the one for the shadow map. They share the table of the herd. */
 export function hideMaterials(bones: number, herd: T.Uniform<T.Texture>, time: T.Uniform<number>) {
+  // Low keeps the plain shade of the wool.
+  const low = activeGraphics().shader === 'low', root = low ? '.34' : '.56', below = low ? '0.' : '.12'
   const place = pose.replaceAll('BONES', String(bones)), tint = paint.replaceAll('BONES', String(bones))
   const make = (casts: boolean) => {
     const material = new T.MeshLambertMaterial({ side: T.DoubleSide })
     material.name = 'Creatures · hide'
     if (!casts) material.userData.castShadow = false
-    material.customProgramCacheKey = () => 'creature-hide-' + bones
+    material.customProgramCacheKey = () => 'creature-hide-' + bones + (low ? '-low' : '')
     material.onBeforeCompile = shader => {
       skinned(shader, bones, herd, time)
       shader.vertexShader = varyings + shader.vertexShader
         .replace('#include <beginnormal_vertex>', place + normals + tint)
         .replace('#include <begin_vertex>', 'vec3 transformed = out3;')
-      shader.fragmentShader = varyings + noise + shader.fragmentShader
+      shader.fragmentShader = `#define WOOL_ROOT ${root}\n#define WOOL_BELOW ${below}\n` + varyings + noise + shader.fragmentShader
         .replace('#include <lights_lambert_pars_fragment>', '#include <lights_lambert_pars_fragment>\n' + light + '\n#undef RE_Direct\n#define RE_Direct RE_Direct_Hide\n')
         .replace('#include <color_fragment>', surface + 'gHideWrap = hideWrap; gHideBack = hideBack; gHideGloss = hideGloss; gHidePower = hidePower; gHideAo = hideAo;')
         // Both sides of a lock take the light of the side that shows.
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nif (kind == 7 || kind == 11 || (kind == 9 && !gl_FrontFacing)) normal *= gl_FrontFacing ? 1. : -1.;\nif (hideCurl != 0.) { vec3 along3 = dFdx(vViewPosition) * dFdy(vMark.y) - dFdy(vViewPosition) * dFdx(vMark.y); vec3 side3 = cross(along3, normal); float far3 = length(side3); if (far3 > 1e-9) normal = normalize(normal + side3 / far3 * hideCurl * .9); }\nvec3 nonPerturbedNormal = normal;')
-        .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= gHideAo;
+        .replace('#include <aomap_fragment>', `#if NUM_HEMI_LIGHTS > 0
+  // Locks hang: where the belly turns to the ground, they turn to the horizon. They have half the sky before them, and the lit grass around.
+  if (kind == 1) reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * max(vec3(0.), hemisphereLights[0].skyColor - hemisphereLights[0].groundColor) * .8 * max(0., -dot(normal, hemisphereLights[0].direction));
+#endif
+vec3 under3 = reflectedLight.indirectDiffuse;
+reflectedLight.indirectDiffuse *= gHideAo;
 {
   // Light goes to and fro between the fibres until it has their own colour: wool in the shade is cream, not as blue as the sky.
   float wool3 = kind == 1 ? .66 : kind == 0 || kind == 7 || kind == 8 ? .42 : 0.;
@@ -282,6 +300,8 @@ export function hideMaterials(bones: number, herd: T.Uniform<T.Texture>, time: T
   reflectedLight.indirectDiffuse = mix(sky3, dot(sky3, vec3(.24, .56, .20)) * vec3(1.14, 1.03, .86), wool3) * paint3;
   float edge3 = 1. - abs(dot(normal, normalize(vViewPosition)));
   reflectedLight.indirectDiffuse += gHideAo * hideSheen * mix(ambientLightColor, vec3(dot(ambientLightColor, vec3(.24, .56, .20))), wool3) * edge3 * edge3 * edge3;
+  // Pale wool that hangs over grass or snow takes back some of the light that lies there. Dark wool swallows it.
+  if (kind == 1) reflectedLight.indirectDiffuse += WOOL_BELOW * under3 * mix(vec3(.92, 1., .76), vec3(1.), vWeather.y) * (smoothstep(.10, -.75, vWeather.z) * smoothstep(.06, .50, dot(vCoat, vec3(.24, .56, .20))));
 }`)
     }
     return material

@@ -12,45 +12,32 @@ import { StoryPlay } from '../src/story-play'
 import { StoryPage } from '../src/story-games'
 import { storyPortrait } from '../src/story-portraits'
 import { StoryControls, type StoryHero } from '../src/story-controls'
-import { StorySeatHud } from '../src/story-seats'
+import { callPicture, twinePicture } from '../src/story-call'
 import { Inputs } from '../src/input'
 import type { Drive } from '../src/types'
+import { MiniElement, miniDocument } from './mini-dom'
 
-// A small DOM surface for StoryHud. The scene, snowmobile, gate simulation,
-// camera and all the events sent to the field host are real.
-class ElementStub extends EventTarget {
-  dataset:Record<string,string>={}
-  style={}
-  hidden=true
-  firstChild={textContent:''}
-  firstElementChild=this.firstChild
-  nodes=new Map<string,ElementStub>()
-  removed=false
-  querySelector(selector:string) {
-    if(!this.nodes.has(selector))this.nodes.set(selector,new ElementStub())
-    return this.nodes.get(selector)!
-  }
-  innerHTML=''
-  textContent=''
-  attributes=new Map<string,string>()
-  setAttribute(key:string,value:string) {this.attributes.set(key,value)}
-  getAttribute(key:string) {return this.attributes.get(key)??null}
-  getContext() {return null}
-  hasAttribute() {return false}
-  toggleAttribute() {}
-  replaceChildren() {}
-  remove() {this.removed=true}
+interface Shown {
+  hidden:boolean, removed:boolean, textContent:string, innerHTML:string
+  readonly dataset:Record<string,string|undefined>, readonly attributes:Map<string,string>, readonly firstChild:{textContent:string}
+  querySelector(selector:string):Shown
+  querySelectorAll(selector:string):Shown[]
 }
-
+// The panel is the first element that is made, and the first again once it was
+// taken down. The scene, snowmobile, gate simulation, camera and all the events
+// sent to the field host are real.
 function storyPanel(t:TestContext) {
-  const original=Object.getOwnPropertyDescriptor(globalThis,'document')
-  t.after(()=>{
-    if(original)Object.defineProperty(globalThis,'document',original)
-    else Reflect.deleteProperty(globalThis,'document')
-  })
-  const panel=new ElementStub()
-  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>panel}})
-  return panel
+  miniDocument(t)
+  let free=true
+  const panel=Object.assign(new MiniElement('div'),{removed:false,remove() {panel.removed=free=true}})
+  Object.assign(document,{createElement:(tag:string)=>{
+    if(!free||tag!=='div')return new MiniElement(tag)
+    free=false
+    panel.attributes.clear()
+    panel.replaceChildren()
+    return panel
+  }})
+  return panel as unknown as Shown
 }
 
 test('story page faces follow both players through a swap and a controller remap',t=>{
@@ -71,7 +58,9 @@ test('story page faces follow both players through a swap and a controller remap
   assert.equal(helperFace.innerHTML,'')
   const check=(helper:StoryHero)=>{
     hud.update(story,0,true)
-    assert.equal(helperFace.innerHTML,storyPortrait(helper))
+    const face=new MiniElement('span')
+    face.innerHTML=storyPortrait(helper)
+    assert.equal(helperFace.innerHTML,face.innerHTML)
     assert.equal(helperFace.attributes.get('aria-label'),storyCast[helper].name)
     assert.equal(key('[data-help]'),tool)
   }
@@ -92,7 +81,7 @@ test('story field camera, chimes and controller advance stay live until exactly 
   const ctx:FieldContext={
     root:new Group(),car,track:road624,winter:chapter.winter,light:chapter.light,motion:false,
     tune:makeTune,ground:drivingSurface(road624),
-    hud:{appendChild:(node:ElementStub)=>assert.equal(node,panel)} as unknown as HTMLElement,
+    hud:{appendChild:(node:unknown)=>assert.equal(node,panel)} as unknown as HTMLElement,
     draw(eye,aim,fov,_,model) {
       assert.ok(model?.root.getObjectByName('Snowmobile body'))
       assert.ok(eye.distanceTo(aim)>10)
@@ -293,16 +282,17 @@ test('alone there is one key sign on the glass, the pedal, also while a sheep co
   for(const cue of ['demo','tap','call'] as const) {
     story.penCue=cue
     hud.update(story,0)
-    assert.equal(panel.querySelector('.story-command kbd').textContent,'W')
-    assert.equal(panel.dataset.cue,'throttle')
+    const keys=panel.querySelectorAll('.glass-key').filter(key=>!key.hidden)
+    assert.deepEqual(keys.map(key=>key.querySelector('kbd').textContent),['W'])
   }
   hud.dispose()
   crew.dispose()
 })
 
-test('the helper alone sees a live call key instead of Boost through pad remaps and swaps',t=>{
+/** The same drawing, however its tags were closed. */
+const plain=(svg:string)=>svg.replace(/\/>|><\/\w+>/g,'>').replace(/\s+/g,' ')
+test('the second of two sees what their key does and which it is, on the one cap, through pad remaps and swaps',t=>{
   const panel=storyPanel(t)
-  const container={appendChild(){}} as unknown as HTMLElement
   for(const [id,key,remapped] of [['DualSense Wireless Controller','L1','R1'],['Nintendo Switch Pro Controller','L','R'],['','Enter','V']]) {
     const pad={id,index:0,connected:true,mapping:'standard',axes:[0,0,0,0],
       buttons:Array.from({length:18},()=>({pressed:false,value:0}))}
@@ -312,46 +302,43 @@ test('the helper alone sees a live call key instead of Boost through pad remaps 
     const input=new Inputs(host)
     input.poll()
     const crew=new StoryControls(input,'aron',true)
-    const seats=new StorySeatHud(container,crew,false)
-    const cue=panel.querySelector('[data-pen-hint]')
-    const boost=panel.querySelector('[data-seat-boost]')
-    const item=panel.querySelector('[data-seat-item]')
-    seats.update(true,'boost','demo')
-    assert.equal(cue.hidden,false)
-    assert.equal(cue.firstChild.textContent,key)
-    assert.equal(cue.dataset.pulse,'demo')
-    assert.ok(item.hidden&&boost.hidden)
+    const hud=new StoryHud({hud:{appendChild(){}},hint:(action:Parameters<StoryControls['label']>[0])=>crew.label(action)} as unknown as FieldContext)
+    const story=new StoryPlay(storyBook[0],false)
+    story.phase='drive'
+    story.step=1
+    const theirs=()=>panel.querySelectorAll('.glass-key').filter(node=>!node.hidden&&node.dataset.seat==='helper')
+      .map(node=>[node.querySelector('kbd').textContent,plain(node.querySelector('i').innerHTML)===plain(callPicture),node.dataset.hand!==undefined])
+    hud.update(story,0,true)
+    assert.deepEqual(theirs(),[],'a key without a job')
+    story.penCue='demo'
+    hud.update(story,0,true)
+    assert.deepEqual(theirs(),[[key,true,true]],'the hand shows it first')
     if(id)input.assignments('controller',input.devices[0]).item!.index=5
     else crew.swap()
-    seats.update(true,'boost','tap')
-    assert.equal(cue.firstChild.textContent,remapped)
-    assert.equal(cue.dataset.pulse,'tap')
-    if(id) {
-      crew.swap()
-      seats.update(true,'boost','call')
-      assert.equal(cue.firstChild.textContent,'V')
-    }
-    seats.update(true,'boost')
-    assert.ok(cue.hidden&&item.hidden&&!boost.hidden)
-    assert.equal(cue.dataset.pulse,undefined)
-    seats.update(true,'item')
-    assert.ok(cue.hidden&&!item.hidden&&boost.hidden)
-    seats.dispose()
+    story.penCue='tap'
+    hud.update(story,0,true)
+    assert.deepEqual(theirs(),[[remapped,true,false]])
+    hud.update(story,0,false)
+    assert.deepEqual(theirs(),[],'alone the game does it')
+    hud.dispose()
     crew.dispose()
   }
 })
 
-test('in a story page a pair sees no item and no bolt chip, and the row never changes',t=>{
+test('the twine has its picture over the key of the second one until it is on the roll',t=>{
   const panel=storyPanel(t)
-  const container={appendChild(){}} as unknown as HTMLElement
-  const seats=new StorySeatHud(container,{coop:true,hero:'aron',driver:'aron',helper:'joi',
-    label:(key:string)=>key==='item'?'V':'Shift'},false)
-  for(let i=0;i<3;i++) {
-    seats.update(true,'none')
-    assert.ok(panel.querySelector('[data-seat-item]').hidden)
-    assert.ok(panel.querySelector('[data-seat-boost]').hidden)
-  }
-  seats.dispose()
+  const hud=new StoryHud({hud:{appendChild(){}},hint:(action:string)=>action==='item'?'V':'W'} as unknown as FieldContext)
+  const story=new StoryPlay(storyBook.find(c=>c.id==='bale')!,false)
+  story.phase='drive'
+  story.distance=20
+  const over=()=>panel.querySelectorAll('.glass-key').filter(node=>!node.hidden&&node.dataset.seat==='helper').map(node=>plain(node.querySelector('i').innerHTML))
+  hud.update(story,0,true)
+  assert.equal(story.baleCue,'bale')
+  assert.deepEqual(over(),[plain(twinePicture)])
+  story.baleReady=true
+  hud.update(story,0,true)
+  assert.deepEqual(over(),[],'no second prompt for a row that has its twine')
+  hud.dispose()
 })
 
 test('with no voice and no key every opening and ending line leaves by itself',t=>{

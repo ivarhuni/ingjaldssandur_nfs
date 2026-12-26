@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
-import { addedLight, drawLate, laidSmoke, lateDrawing, LateLight, lateUniforms, LensSpeed, warmLate } from '../src/late-light'
+import { addedLight, drawLate, laidSmoke, lateDrawing, LateLight, lateUniforms, LensSpeed, linkLate, onlyFor, warmLate, withTheWorld } from '../src/late-light'
 
 const thing = (kind: 'light' | 'smoke') => {
   const mesh = new T.Mesh(new T.InstancedBufferGeometry(), new T.ShaderMaterial({ ...kind === 'light' ? addedLight : laidSmoke, uniforms: { ...lateUniforms } }))
@@ -135,4 +135,65 @@ test('a lens has the speed of its flight, and none over a cut, a rewind or a pau
   assert.equal(at(400, 1 + 2 / 60), 0, 'a cut')
   assert.equal(at(400.5, .5), 0, 'a rewind')
   assert.equal(at(401, 3), 0, 'a pause')
+})
+
+test('empty spark pools and a missing second lens leave the full-size target untouched', () => {
+  const world = new T.Scene(), spark = thing('light'), lights = layer('light')
+  const { r, cleared, drawn } = recorder(), geometry = spark.geometry as T.InstancedBufferGeometry
+  world.add(spark)
+  lateDrawing(true, world)
+  geometry.instanceCount = 0
+  assert.equal(lights.draw(r, [lens()], line), false)
+  geometry.instanceCount = 1
+  onlyFor(spark, 1)
+  assert.equal(lights.draw(r, [lens()], line), false)
+  assert.equal(cleared(), 0)
+  assert.equal(lights.draw(r, [{ ...lens(), seat: 1 }], line), true)
+  assert.equal(cleared(), 1)
+  assert.deepEqual(drawn[0].counts, [1])
+  geometry.dispose()
+  lateDrawing(false, world)
+})
+
+// A program is made for the lamps and the target it is linked with. One made
+// for the world and then drawn over it was made in vain, and its stand-in
+// stopped the page for as long again.
+test('what is laid over the world is linked for the picture it goes into, and only there', () => {
+  const world = new T.Scene(), camera = new T.PerspectiveCamera(), car = new T.Group(), spark = thing('light'), body = new T.Mesh()
+  world.add(new T.DirectionalLight(), car.add(body, spark))
+  const linked: [string, unknown[], boolean][] = [], screen = new T.WebGLRenderTarget(4, 4)
+  let target: T.WebGLRenderTarget | null = screen
+  const r = {
+    getRenderTarget: () => target, setRenderTarget(t: T.WebGLRenderTarget | null) { target = t },
+    compile(root: T.Object3D, _: T.Camera, scene?: T.Scene) {
+      const nodes: unknown[] = []
+      root.traverse(o => { if (o instanceof T.Mesh) nodes.push(o) })
+      linked.push([scene ? 'world' : 'late', nodes, target === screen])
+    },
+  } as unknown as T.WebGLRenderer
+  const link = () => {
+    linked.length = 0
+    r.compile(withTheWorld(world), camera, world)
+    linkLate(r, camera, world)
+    return linked
+  }
+  lateDrawing(true, world)
+  assert.deepEqual(link(), [['world', [body], true], ['late', [spark], false]])
+  assert.equal(target, screen)
+  assert.equal(spark.parent, car, 'it stays where it is')
+  // Without a depth picture it is drawn with the world, and linked with it.
+  lateDrawing(false, world)
+  assert.deepEqual(link(), [['world', [body, spark], true]])
+  // A valley that is built behind another picture goes by its own settings.
+  linked.length = 0
+  r.compile(withTheWorld(world, true), camera, world)
+  linkLate(r, camera, world, true)
+  assert.deepEqual(linked, [['world', [body], true], ['late', [spark], false]])
+  lateDrawing(true, world)
+  linked.length = 0
+  r.compile(withTheWorld(world, false), camera, world)
+  linkLate(r, camera, world, false)
+  assert.deepEqual(linked, [['world', [body, spark], true]])
+  lateDrawing(false, world)
+  spark.geometry.dispose()
 })

@@ -240,7 +240,6 @@ export class Kitchen {
   }
   /** The needles again, for whoever goes back to an earlier part. */
   undress() { this.worn.show(false) }
-  dispose() { this.company.root.removeFromParent() }
 }
 /** Seconds into the act at which one thing becomes another: the lens has nothing but the window and the evening in its picture, or nothing but the sample on the wall. */
 export const swapAt = { kitchen: 1.95, dressing: 1.75, outside: 2.15 } as const

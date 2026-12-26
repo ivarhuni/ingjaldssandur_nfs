@@ -3,8 +3,9 @@ import type { Sight } from './calm-lens'
 import { DigControl } from './roadworks-dig'
 import type { Digger } from './roadworks-digger'
 import { halfRoad, layer, roadTarget, trench, trenchFloor } from './roadworks-lay'
-import { culvert, pipeRound, slings } from './roadworks-props'
+import { culvert, pipeLong, pipeRound, slings } from './roadworks-props'
 import { DigShift, type Bed } from './roadworks-shift'
+import { mouthSight } from './roadworks-sights'
 import { roadAcross, slideMiddle } from './roadworks-slide'
 import { clamp, turnBy, type Step, type Work, type Works } from './roadworks-works'
 
@@ -26,9 +27,9 @@ export class PipeStep implements Step {
   readonly shift: DigShift
   readonly pipe = culvert()
   private readonly sling = slings()
-  readonly over: Sight; private readonly below: Sight
-  /** Round its arm goes the way of the lens from the one to the other. */
-  readonly round: T.Vector3
+  readonly over: Sight; private below!: Sight
+  /** Round its arm goes the way of the lens to the mouth of the pipe. */
+  private readonly round: T.Vector3
   /** And from there high over the heaps to the lorry with the gravel. */
   readonly back: T.Vector3
   private part: 'lowers' | 'lets go' | 'covers' | 'runs' = 'lowers'
@@ -36,7 +37,7 @@ export class PipeStep implements Step {
   private filled = 0
   /** How far each third of the trench is filled up, 0 to 1. */
   private readonly rises = [0, 0, 0]
-  private readonly hook = new T.Vector3(); private readonly lies = new T.Vector3(); private readonly a = new T.Vector3()
+  private readonly hook = new T.Vector3(); private readonly lies = new T.Vector3(); private readonly a = new T.Vector3(); private readonly b = new T.Vector3()
   private readonly box: Bed = { x: 0, z: 0, rim: 0, radius: .8 }
   private readonly want = { look: 0, r: 0 }
   private readonly spot = { x: 0, z: 0, heading: 0 }
@@ -62,8 +63,7 @@ export class PipeStep implements Step {
     this.dig.tipped = () => { this.filled = Math.min(3, this.filled + 1) }
     ctx.root.add(this.pipe, this.sling.root)
     for (const o of [this.pipe, this.sling.root]) works.above(o)
-    this.over = { eye: works.at(13.6, 25.6, undefined, 0).setY(base + 7.4), aim: works.at(20.4, 12.6, undefined, 0).setY(base + .4), fov: 48 }
-    this.below = { eye: works.at(28.6, 2.2, undefined, 2.2), aim: works.at(23.9, 8.4, undefined, 0).setY(low - .5), fov: 44 }
+    this.over = { eye: works.at(13.6, 25.6, undefined, 0).setY(base + 7.4), aim: works.at(20.4, 12.6, undefined, 0).setY(base + .4), fov: 48, travel: 4, round: works.at(-24, 19, undefined, 0).setY(base + 11) }
     this.round = works.at(42, 20, undefined, 0).setY(base + 5)
     this.back = works.at(9, -3, undefined, 0).setY(base + 8)
     this.away(true)
@@ -72,8 +72,9 @@ export class PipeStep implements Step {
   get cab() { return this.digger.cab }
   get sight() { return this.part === 'runs' ? this.below : this.over }
   get wanted() { return this.part !== 'runs' && !(this.part === 'covers' && this.filled > 2) }
-  get helps() { return false }
-  get done() { return this.part === 'runs' && this.t > 9 }
+  /** The second of two takes the bucket and covers it. */
+  get helps() { return this.part === 'covers' && this.filled <= 2 }
+  get done() { return this.part === 'runs' && this.t > 9.5 }
   get power() { return Math.max(this.dig.strain * .8, .3 * this.dig.whine) }
   get speed() { return 0 }
   get sound() { return { tracked: false, stone: this.dig.strain * .7, gravel: Math.max(this.works.pour * .8, clamp(this.works.flow * 2.2)) } }
@@ -87,6 +88,8 @@ export class PipeStep implements Step {
     this.part = 'lowers'; this.t = 0; this.filled = 0; this.rises.fill(0)
     this.sling.root.visible = true
     this.heap()
+    // In the bed of the brook, which is dry until the pipe lies.
+    this.below = { ...mouthSight((x, z) => works.site.height(x, z), works.mouth, works.along - Math.PI / 2), round: this.round }
     this.shift.again()
     this.away(false)
     this.hang(0)
@@ -122,7 +125,7 @@ export class PipeStep implements Step {
     this.sling.set(hook, pipe)
   }
   /** Lying there for good, as the machines after this one find it. */
-  lie() { this.pipe.visible = true; this.sling.root.visible = false; this.pipe.position.copy(this.lies); this.pipe.rotation.set(.02, -(this.works.along + Math.PI / 2), 0, 'YXZ') }
+  lie() { this.pipe.visible = true; this.pipe.soak.value = this.works.soaked; this.sling.root.visible = false; this.pipe.position.copy(this.lies); this.pipe.rotation.set(.02, -(this.works.along + Math.PI / 2), 0, 'YXZ'); this.pipe.updateMatrixWorld(true); this.works.site.ground.hollow(this.pipe.localToWorld(this.a.set(0, 0, -pipeLong / 2)), this.pipe.localToWorld(this.b.set(0, 0, pipeLong / 2)), pipeRound - .017) }
   /** Its work is done: off it goes along the road to its place beside it, so many metres so far. */
   leave(dt: number, gone: number) {
     const { works } = this, whole = parked.u - stand.u, now = Math.min(whole, gone + 3.2 * dt * clamp(gone / 3 + .15) * clamp((whole - gone) / 3 + .05))
@@ -155,9 +158,9 @@ export class PipeStep implements Step {
     for (let i = 0; i < 30; i++) this.dig.lead(.05, digger.heading, 4.6, 2.6, -.5)
     return parked.u - stand.u
   }
-  away(on: boolean) { this.pipe.visible = this.sling.root.visible = !on }
+  away(on: boolean) { this.pipe.visible = this.sling.root.visible = !on; this.works.site.ground.hollow(this.lies, this.hook, 0) }
 
-  update(dt: number, { pace, steer }: Work) {
+  update(dt: number, { pace, steer, there }: Work) {
     const own = dt * pace, { works, dig } = this
     if (this.part === 'lowers') {
       this.t += own
@@ -176,9 +179,13 @@ export class PipeStep implements Step {
     } else if (this.part === 'covers') {
       this.shift.update(own * .85, steer)
       this.rises.forEach((k, i) => { if (i < this.filled && k < 1) this.rises[i] = this.raise(i, Math.min(1, k + dt / 1.7)) })
-      if (this.rises[2] > .3) works.swell(dt)
-      if (this.rises[2] >= 1) { this.t += dt; if (this.t > .5) { this.part = 'runs'; this.t = 0; works.open() } }
-    } else { this.t += dt; this.sink(dt) }
+      if (this.rises[2] >= 1) { this.t += dt; if (this.t > .5) { this.part = 'runs'; this.t = 0 } }
+    } else {
+      // Not a drop before the lens stands there.
+      if (there || this.t) { this.t += dt; works.open(this.t) }
+      this.sink(dt)
+    }
+    this.pipe.soak.value = works.soaked
   }
   /** The stones that stand up over the trench sink into each other, until there is room for the gravel on them. */
   private sink(dt: number) {
@@ -195,6 +202,7 @@ export class PipeStep implements Step {
     for (let v = v0 - 1.7; v <= v0 + 1.7; v += side) for (let u = trench.u - 1.75; u <= trench.u + 1.75; u += side) {
       if (Math.abs(v - roadAcross) > halfRoad + .3) continue
       const x = field.worldX(u, v), z = field.worldZ(u, v), top = field.old(x, z) + .13 * (1 - Math.min(1, Math.abs(u - trench.u) / 1.8) ** 2), low = top - 1.15, want = low + (top - low) * k, h = field.height(x, z)
+      this.works.water.dry(x, z)
       if (h < want) field.drop(x, z, Math.min(.2, want - h) * side * side * 1.1, stone, .3, .24)
     }
     return k

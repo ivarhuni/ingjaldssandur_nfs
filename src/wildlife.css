@@ -1,19 +1,24 @@
-.wildlife-album {
-  position:absolute;top:var(--inset);right:var(--edge);display:flex;gap:.6em;
-  filter:drop-shadow(0 .18em .28em #06152980);
+/* The strip of this visit has the camera and three frames in place of a name and pips. It has its ink
+   behind it and not round it: a print slides into its frame from the middle of the picture. */
+.wildlife .glass-strip {z-index:1;isolation:isolate;padding-right:calc(26*var(--gp));background:none;clip-path:none}
+.wildlife .glass-strip::before {
+  content:'';position:absolute;inset:0;z-index:-1;background:var(--glass-ink);clip-path:polygon(0 0,100% 0,calc(100% - 14*var(--gp)) 100%,0 100%);
 }
+.wildlife .glass-strip>:not(.glass-picture,.wildlife-album) {display:none}
+.glass-strip>.wildlife-album {display:flex;gap:calc(7*var(--gp))}
 .wildlife-album>div {
-  background:#0821384d;width:4.75em;aspect-ratio:4/3;border:.16em solid white;position:relative;
+  position:relative;box-sizing:border-box;width:max(44px,calc(68*var(--gp)));aspect-ratio:4/3;background:#ffffff1f;border:max(2px,calc(3*var(--gp))) solid #ffffff8c;
 }
+.wildlife-album>.wildlife-print {border-color:white}
 .wildlife-album canvas {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 .wildlife-album .wildlife-print canvas {display:block}
 .wildlife:not([data-phase=drive]) .wildlife-frame {display:none}
 .wildlife-frame {
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:65.4vh;height:49vh;filter:drop-shadow(0 0 .12em #061529);
+  width:65.4vh;height:49vh;filter:drop-shadow(0 0 calc(3*var(--gp)) #061529);
 }
 .wildlife-frame i {
-  border-color:white;border-style:solid;border-width:.28em 0 0 .28em;border-top-left-radius:.4em;
+  border-color:white;border-style:solid;border-width:calc(7*var(--gp)) 0 0 calc(7*var(--gp));border-top-left-radius:calc(10*var(--gp));
   width:7vh;height:7vh;position:absolute;inset:0 auto auto 0;
 }
 .wildlife-frame i:nth-child(2) {inset:0 0 auto auto;transform:rotate(90deg)}
@@ -21,18 +26,16 @@
 .wildlife-frame i:nth-child(4) {inset:auto auto 0 0;transform:rotate(270deg)}
 .wildlife[data-taken=yes] .wildlife-frame {visibility:hidden}
 .wildlife[data-framed=yes] .wildlife-frame i {border-color:#ffda57}
-.wildlife[data-phase=outro] .wildlife-album {
-  right:50%;transform:translateX(50%);top:22%;gap:1.1em;
-}
+/* At the end the album has the whole picture, with a name under each. */
+.wildlife[data-phase=outro] .glass-strip {inset:0;height:auto;max-width:none;padding:0}
+.wildlife[data-phase=outro] .glass-strip::before,.wildlife[data-phase=outro] .glass-picture {display:none}
+.wildlife[data-phase=outro] .wildlife-album {position:absolute;left:50%;top:22%;transform:translateX(-50%);gap:calc(26*var(--gp));font-size:calc(24*var(--gp))}
 .wildlife[data-phase=outro] .wildlife-album>div {
-  width:min(27vw,40vh);border-width:.38em .38em 1.96em;aspect-ratio:1.15;transform:rotate(-4deg);
+  width:min(27vw,40vh);border:solid white;border-width:.38em .38em 1.96em;aspect-ratio:1.15;transform:rotate(-4deg);
 }
 .wildlife[data-phase=outro] .wildlife-album>div:nth-child(2) {transform:rotate(3deg)}
 .wildlife[data-phase=outro] .wildlife-album>div:nth-child(3) {transform:rotate(-1deg)}
 .wildlife-album span {display:none}
 .wildlife[data-phase=outro] .wildlife-album span {
   display:block;position:absolute;bottom:-1.24em;left:0;right:0;text-align:center;color:var(--navy);font:italic 800 1.3em/1 var(--display);
-}
-@media (max-height:610px) {
-  .wildlife-album {font-size:13px}
 }

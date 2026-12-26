@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, Matrix4, Vector3, type InstancedMesh, type Object3D } from 'three'
+import { Group, Matrix4, Quaternion, Vector3, type InstancedMesh, type Object3D } from 'three'
 import type { FieldContext } from '../src/field'
 import { drivingSurface } from '../src/field-session'
 import { Flight } from '../src/flight'
@@ -14,7 +14,7 @@ import { miniDocument } from './mini-dom'
 const ground=drivingSurface(road624)
 const still:Drive={throttle:0,steer:0,brake:0,reset:false,handbrake:false,boost:false,clutch:0,shiftUp:false,shiftDown:false}
 
-test('one crash is short and calm: from the lever back to the flight in 25 s, with at most twelve sounds, in all twenty pairs',t=>{
+test('one crash is short and calm: from the lever back to the flight in at most fourteen seconds, with at most eleven sounds, in all twenty pairs',t=>{
   const body=miniDocument(t)
   const page=document as unknown as {createElement:(tag:string)=>unknown}, make=page.createElement
   const pixels=(...size:number[])=>{const [w,h]=typeof size[2]==='number'?size.slice(2):size;return {width:w,height:h,data:new Uint8ClampedArray(Math.max(1,w*h)*4)}}
@@ -27,12 +27,34 @@ test('one crash is short and calm: from the lever back to the flight in 25 s, wi
   const long:string[]=[]
   const kinds:FlightId[]=['plane','heli','haywing']
   for(const kind of kinds) {
-    let heard:string[]=[], last=new Vector3(), low=Infinity, cloth=Infinity, hen=Infinity, bush=0, apart=Infinity, shed:Flight['crash']['barn']|undefined, hens:Object3D[]=[]
-    const place=new Matrix4(), top=new Vector3(), size=new Vector3()
+    let heard:string[]=[], last=new Vector3(), low=Infinity, cloth=Infinity, hen=Infinity, bush=0, apart=Infinity, near=Infinity, bale=Infinity, veil=Infinity, over=Infinity, blades=Infinity, shed:Flight['crash']['barn']|undefined, hens:Object3D[]=[]
+    const place=new Matrix4(), top=new Vector3(), size=new Vector3(), back=new Quaternion()
     const eyes=(eye:Vector3,aim:Vector3,fov:number)=>{
       assert.ok([...eye.toArray(),...aim.toArray(),fov].every(Number.isFinite),'the lens is lost')
       low=Math.min(low,eye.y-ground(eye.x,eye.z));last=eye
       const film=shed&&crash['phase']==='film'?crash['film']:undefined
+      // The lens stands well off the machine and off every bale, but for the pictures in the cabin.
+      if(film&&crash['phase']==='film') {
+        const {frame,half}=crash['wreck'], shot=film.shots.findLast(s=>crash['t']>=s.from), gag=film.since>=film.joke.from
+        if(gag||film.since<0&&shot?.lens&&!shot.inside) {
+          top.copy(eye).sub(frame.position).applyQuaternion(back.copy(frame.quaternion).invert())
+          near=Math.min(near,Math.hypot(...(['x','y','z'] as const).map(k=>Math.max(0,Math.abs(top[k])-half[k]))))
+        }
+        // The propeller that flies off goes another way than the two.
+        const loose=crash['wreck'].part('spin')?.body
+        if(film.id==='snow'&&film.since<0&&crash['left']&&crash['t']>film.leave+1&&loose)blades=Math.min(blades,loose.p.distanceTo(crash['way']['middle']))
+        // In the haystack of the last look sits the machine, and it is seen.
+        if(film.id==='snow'&&gag)over=Math.min(over,frame.position.y+half.y-film.rest.y-4.4)
+        const hits=(film as unknown as {hits?:{x:number,y:number,z:number,gone:boolean}[]}).hits
+        if(film.id==='hay')for(const h of hits??[])if(!h.gone) {
+          bale=Math.min(bale,eye.distanceTo(top.set(h.x,h.y,h.z)))
+          // Of the last joke more is seen than hay.
+          if(gag) {
+            const x=aim.x-eye.x, z=aim.z-eye.z, k=Math.max(0,Math.min(.6,((h.x-eye.x)*x+(h.z-eye.z)*z)/(x*x+z*z)))
+            veil=Math.min(veil,Math.hypot(eye.x+x*k-h.x,eye.z+z*k-h.z))
+          }
+        }
+      }
       // Where the lens stands no bush does.
       if(film&&film.id!=='sea'&&eye.y-ground(eye.x,eye.z)<7&&!tidy.holds(eye.x,eye.z,-2))bush=Math.max(bush,Math.hypot(eye.x-film.rest.x,eye.z-film.rest.z))
       // The machine that comes down behind the two comes down beside Afi's head.
@@ -57,19 +79,24 @@ test('one crash is short and calm: from the lever back to the flight in 25 s, wi
     shed=crash['barn'];hens=shed.hens.map(h=>h.root)
     // The aeroplane in all twenty, the other two in five each.
     for(const [n,what] of crashIds.entries())for(const way of kind==='plane'?waysOut:[waysOut[n%waysOut.length]]) {
-      heard=[];low=cloth=hen=apart=Infinity;bush=0
+      heard=[];low=cloth=hen=apart=near=bale=veil=over=blades=Infinity;bush=0
       const lawns=tidy.lawns.length
       crash.show(what,way)
       let s=0
       while(crash.busy&&s<60){crash.update(1/20,still);s+=1/20}
       const name=kind+' '+what+' '+way+': '
-      t.diagnostic(name+s.toFixed(1)+' s, '+heard.join(', '))
-      if(s>25)long.push(name+s.toFixed(1)+' s')
+      t.diagnostic(name+s.toFixed(1)+' s, lens '+near.toFixed(1)+' m, bale '+bale.toFixed(1)+' m, off the last look '+veil.toFixed(1)+' m, '+heard.join(', '))
+      if(s>14.01)long.push(name+s.toFixed(1)+' s')
       assert.ok(heard.length<=11,name+heard.join(', '))
       assert.equal(new Set(heard).size,heard.length,name+'one sound comes twice: '+heard.join(', '))
       assert.ok(heard.some(x=>x.startsWith('boom'))&&heard.includes('cheer')&&heard.includes('thump'),name+heard.join(', '))
       assert.ok(hen>2.9,name+'a hen is '+hen.toFixed(1)+' m from the machine')
       assert.ok(cloth>1.15,name+'the lens is in a parachute, '+cloth.toFixed(2)+' of its radius')
+      assert.ok(near>4.5,name+'the lens is '+near.toFixed(1)+' m from the machine')
+      assert.ok(bale>3.2,name+'the lens is '+bale.toFixed(1)+' m from a bale')
+      assert.ok(veil>1.5,name+'a bale stands before the last picture, '+veil.toFixed(1)+' m off its middle')
+      assert.ok(blades>7,name+'the propeller flies '+blades.toFixed(1)+' m from the two')
+      assert.ok(over>.6,name+'the machine is '+over.toFixed(1)+' m over the hay')
       assert.ok(low>.2,name+'the lens is in the ground, '+low)
       assert.equal(bush,0,name+'a bush may stand before the lens, '+bush.toFixed(0)+' m from where it ends')
       assert.equal(tidy.lawns.length,lawns,name+'the bushes come back')

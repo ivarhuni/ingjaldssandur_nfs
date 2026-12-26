@@ -31,9 +31,23 @@ const vertexShader = /* glsl */`
     float z = -vSpot.z, r = spot.w;
     vec4 middle = projectionMatrix*vec4(vSpot.xyz,1.);
     if (z < -r) { gl_Position = vec4(2.,2.,2.,1.); return; }
-    if (z < r*1.05 + .4) { gl_Position = vec4(position.xy,0.,1.); return; }
-    vec2 wide = vec2(projectionMatrix[0][0],projectionMatrix[1][1])*r/sqrt(z*z - r*r)*1.08;
-    gl_Position = vec4(middle.xy/middle.w + position.xy*wide*(1. + length(middle.xy/middle.w)*.35),0.,1.);
+    vec2 slope = vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+    vec2 corner = position.xy;
+    if (z > r + .001) {
+      // Tangents to the sphere in the xz and yz planes. Intersect the
+      // previous quad with those bounds. Fragments outside always failed
+      // the radius test, even on a split lens shifted off its centre.
+      float det = z*z - r*r;
+      vec2 xy = vSpot.xy;
+      vec2 edge = (xy*z + position.xy*r*sqrt(xy*xy + det)) / det;
+      vec2 bound = edge * slope - projectionMatrix[2].xy + position.xy * .002;
+      if (z >= r*1.05 + .4) {
+        vec2 wide = slope*r/sqrt(det)*1.08;
+        corner = middle.xy/middle.w + position.xy*wide*(1. + length(middle.xy/middle.w)*.35);
+      }
+      corner = position.xy * min(corner*position.xy, bound*position.xy);
+    }
+    gl_Position = vec4(corner,0.,1.);
   }
 `
 

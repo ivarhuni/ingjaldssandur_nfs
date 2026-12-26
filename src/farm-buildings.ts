@@ -130,8 +130,8 @@ function brekkaHouse(p: Frame, w: number, d: number) {
     }
     door.box(white, 0, y+height/2+.043, .073, width+.20, .09, .13)
     const pane = door.at(0, 1.67, 0)
-    const tint = mountain ? 0 : 0xffc477
-    pane.shape(tint ? 'pane' : 'box', tint || dark, 0, 0, .032, .318, .826, .008)
+    const tint = 0xffc477
+    pane.shape('pane', tint, 0, 0, .032, .318, .826, .008)
     detail.glass(pane.at(0,0,.037), .318, .826, tint, true)
     for (const side of sides) {
       pane.box(0xd6cfb7, side*.174, 0, .05, .034, .88, .041)
@@ -160,17 +160,18 @@ function brekkaHouse(p: Frame, w: number, d: number) {
 
   // Positions run from the viewer's left to right on each wall, as fractions
   // of its length. Leave the broad blank corner on the Brekkufjall side.
+  // One room on three of the walls is never lit: the same as in the modelled house.
   type Window = [fraction: number, width: number, height?: number]
-  function row(f: Frame, span: number, upper: boolean, windows: Window[], mountain = false, door?: number) {
+  function row(f: Frame, span: number, upper: boolean, windows: Window[], unlit = -1, mountain = false, door?: number) {
     const lintel = upper ? 4.675 : 2.055
     const openings = windows.map(([fraction, width, height = 1.15], i) => {
       const y = lintel - height/2
       const x = (fraction - .5) * span
       const end = windows.length === 2
-      const tint = end ? (upper ? 0xffce82 : i ? 0xee9951 : 0)
-        : i === Number(upper) ? 0 : (i + Number(upper)) % 2 ? 0xffb567 : 0xe89351
+      const tint = i === unlit ? 0 : end ? (upper ? 0xffce82 : i ? 0xee9951 : 0xffb567)
+        : (i + Number(upper)) % 2 ? 0xffb567 : 0xe89351
       sash(f.at(x,y,0), width, height, tint, mountain || width < .7)
-      if (end && tint && !upper) f.at(x, 0, .6).pool(3.3, 5.7, .13)
+      if (end && i && !upper) f.at(x, 0, .6).pool(3.3, 5.7, .13)
       return { x, y, width, height }
     })
     if (door !== undefined) openings.push({ x: door, ...entrance(f.at(door,0,0), mountain) })
@@ -178,13 +179,13 @@ function brekkaHouse(p: Frame, w: number, d: number) {
   }
 
   for (const upper of [false, true]) {
-    row(p.at(0,0,d/2), w, upper, [[.25,1.08], [.75,1.08]])
+    row(p.at(0,0,d/2), w, upper, [[.25,1.08], [.75,1.08]], upper ? 0 : -1)
     // Keep the heads aligned while lifting the sea sills clear of the stair.
     row(p.at(0,0,-d/2,Math.PI), w, upper, [[.17,1.04,.94], [.83,1.04,.94]])
     row(p.at(-w/2,0,0,-Math.PI/2), d, upper,
-      [[.15,1.14], [.41,1.14], upper ? [.62,1.08] : [.56,.57], [.85,1.14]], false, upper ? undefined : 2.3)
+      [[.15,1.14], [.41,1.14], upper ? [.62,1.08] : [.56,.57], [.85,1.14]], upper ? 1 : -1, false, upper ? undefined : 2.3)
     row(p.at(w/2,0,0,Math.PI/2), d, upper,
-      [[.37,.88], [.51,.92], [.70,.62], [.84,.94]], true, upper ? undefined : 1.5)
+      [[.37,.88], [.51,.92], [.70,.62], [.84,.94]], upper ? -1 : 2, true, upper ? undefined : 1.5)
   }
 
   // The white stair climbs across the sea end, with no door on either
@@ -244,8 +245,10 @@ const pools: Partial<Record<Dwelling, readonly (readonly [number, number, number
 
 export function dwelling(p: Frame, type: Dwelling, w: number, d: number) {
   if (standFarm(p, type)) {
-    p.shade(w + 3, d + 3)
-    for (const [x, z, wide, deep, strength] of pools[type] ?? []) p.at(x, 0, z).pool(wide, deep, strength)
+    p.kit.foot(p, type, () => {
+      p.shade(w + 3, d + 3)
+      for (const [x, z, wide, deep, strength] of pools[type] ?? []) p.at(x, 0, z).pool(wide, deep, strength)
+    })
     if (type === 'vonarland') {
       const front = p.at(0, 0, d / 2)
       hallLetters(front.at(0, 3.25, .105))
@@ -253,6 +256,10 @@ export function dwelling(p: Frame, type: Dwelling, w: number, d: number) {
     }
     return
   }
+  p.kit.house(type, p, () => byHand(p, type, w, d))
+}
+
+function byHand(p: Frame, type: Dwelling, w: number, d: number) {
   if (type === 'brekka') return brekkaHouse(p, w, d)
   if (type === 'astun' || type === 'hraun') return homestead(p, type, w, d)
   if (type === 'saebol') return saebolHouse(p,w,d)

@@ -85,12 +85,9 @@ function hoop(root:T.Group,color:number) {
   const parts=new Parts()
   for(let i=0;i<4;i++) {
     const angle=i*tau/4+.066
-    for(const [r,c,z] of [[.056,ink,-.04],[.035,color,0]]){
+    for(const [r,c,z] of [[.04,ink,-.03],[.026,color,0]]){
       parts.add(c,new T.TorusGeometry(1,r,6,24,tau*.25-.132).rotateZ(angle).translate(0,0,z))
     }
-  }
-  for(const s of [-1,1])for(const offset of [1.01,1.16])for(const d of [-1,1]){
-    parts.bar(color,.034,[s*offset,0,.035],[s*(offset+.14),d*.14,.035],5)
   }
   return parts.finish(root,'Flight · air gate',unlit())
 }
@@ -100,15 +97,20 @@ function course(ctx:FieldContext,p:FlightPlay) {
   const ring=hoop(active,aqua),task=hoop(active,gold)
   const badges=new Map<FlightAction,T.Mesh>()
   for(const {action} of p.goals)if(action!=='ring'&&!badges.has(action))badges.set(action,badge(active,action))
+  // Whoever flies through a ring does not get it in the eye: it is gone before it fills the picture.
+  const veils=[ring,task,...badges.values()].map(({material})=>material as T.MeshBasicMaterial)
+  for(const veil of veils)veil.transparent=true
   const preview=new T.Mesh(new T.TorusGeometry(1,.024,5,64),
     new T.MeshBasicMaterial({color:aqua,toneMapped:false,transparent:true,depthWrite:false,opacity:.3}))
   ctx.root.add(preview)
   return ()=>{
     const {goal,target,goals,phase}=p
-    const action=goal.action,landing=action==='land'
+    const action=goal.action
     const work=action==='lift'||action==='deliver'||action==='search'
     const distance=Math.hypot(goal.x-p.x,goal.z-p.z)
-    const on=phase==='drive' && p.progress===0 && (work?distance>24:landing?distance>92:true)
+    const seen=T.MathUtils.smoothstep(distance,14,36)
+    for(const veil of veils)veil.opacity=seen
+    const on=phase==='drive' && p.progress===0 && action!=='land' && (work?distance>24:seen>0)
     active.visible=on
     const next=goals[target+1]
     preview.visible=!!next && phase==='drive'&&p.progress===0&&!work&&next.action!=='land'&&next.action!=='lift'&&distance<185
@@ -120,7 +122,7 @@ function course(ctx:FieldContext,p:FlightPlay) {
     if(!on)return
     ring.visible=action==='ring'
     task.visible=!ring.visible
-    active.position.set(goal.x,goal.y+(landing?14:0),goal.z)
+    active.position.set(goal.x,goal.y,goal.z)
     active.rotation.y=distance<28?-goal.yaw:-Math.atan2(goal.x-p.x,p.z-goal.z)
     const radius=Math.max(11,goal.radius,distance*.037)
     active.scale.setScalar(radius)
@@ -139,7 +141,8 @@ export function makeFlightWorld(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
   const gates=course(ctx,p)
   const cargo=p.id==='plane'?flightCargo(ctx,p,craft):undefined
   // Þyrlubjörgun: Gummi's Massey, the wheel, the lamb and Kolla.
-  const rescue=p.id==='heli'?{cast:heliCast(ctx,p),load:heliCargo(ctx,p,craft),fx:heliEffects(ctx,p)}:undefined
+  const fx=p.id==='heli'?heliEffects(ctx,p):undefined
+  const rescue=fx&&{cast:heliCast(ctx,p),load:heliCargo(ctx,p,craft,fx.wash),fx}
   const effects=flightEffects(ctx,p,craft)
   return (time:number,dt:number)=>{
     gates()
@@ -147,7 +150,7 @@ export function makeFlightWorld(ctx:FieldContext,p:FlightPlay,craft:T.Group) {
     if(rescue) {
       rescue.load.update(time,dt,rescue.cast.hub)
       rescue.cast.update(time,rescue.load.basket)
-      rescue.fx(time)
+      rescue.fx.update(time,dt)
     }
     effects(time,dt)
   }

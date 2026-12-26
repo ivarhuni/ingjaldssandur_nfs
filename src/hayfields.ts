@@ -112,6 +112,8 @@ export function hayTexture() {
 // on the stems without sliding the rows or the ground beneath them.
 export const hayGLSL=/* glsl */`
   uniform sampler2D hay;
+  // What hayfields() has found: 1 inside a plot, and 1 on the uncut strip along its edge.
+  vec2 hayLie = vec2(0.);
   ${rowsGLSL}
   vec3 hayfields(vec3 original, vec2 base, float area, float gust, float range,
                  vec4 broad, vec4 mottle, vec4 turf, float gritLight) {
@@ -147,6 +149,7 @@ export const hayGLSL=/* glsl */`
     float margin = edge + soil + .86 * (broad.g - .45);
     float interior = smoothstep(-.14,2.53,margin);
     float rim = smoothstep(-2.7,.08,margin) * (1. - interior);
+    hayLie = area * vec2(interior,rim);
 
     // On the longer straight runs the rows change direction between
     // plots. Near the headland a couple of passes follow the perimeter.

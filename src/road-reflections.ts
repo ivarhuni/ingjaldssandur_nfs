@@ -29,11 +29,13 @@ export class RoadLights {
         this.emission[i].set(0,0,0,0)
         continue
       }
-      const { front, rear, exhaust, paint, halfWidth, brake, emission } = car.lamps
+      const { front, rear, exhaust, paint, halfWidth, brake, emission, white } = car.lamps
       this.place(this.front[i], car, front)
       this.place(this.rear[i], car, rear, brake)
       const output = this.emission[i]
       output.copy(emission)
+      // Below zero: that much of white lamps that are turned down.
+      if (white !== undefined) output.y = -white * white
       if (output.z + output.w > 0) this.place(this.jet[i], car, exhaust)
       else this.jet[i].w = 0
       this.body[i].set(paint.r, paint.g, paint.b, halfWidth)
@@ -48,6 +50,7 @@ export const roadLightUniforms = /* glsl */ `
   uniform vec4 carBody[${slots}];
   uniform vec4 carEmission[${slots}];
   uniform float carGlare;
+  vec3 whiteLamp(vec3 cold, vec3 warm, float how) { return how < 0. ? -how * cold : mix(cold,warm,how); }
 
   #ifdef GRAVEL_RELIEF
     // At one lamp height behind the lens its squared distance to the
@@ -122,7 +125,7 @@ export const gravelLightSpill = /* glsl */ `
       float fade = smoothstep(-.42,.48,run) * (1. - smoothstep(.39,1.,run / (white ? 8. : 4.8)));
       fade *= (1. - smoothstep(2.42,3.8,abs(lateral))) * (1.22 - .28 * height);
       vec4 light = carEmission[i];
-      vec3 tint = white ? mix(vec3(.14,.234,.32),vec3(.38,.24,.103),light.y)
+      vec3 tint = white ? whiteLamp(vec3(.14,.234,.32),vec3(.38,.24,.103),light.y)
         : vec3(1.,.016,.022) * mix(.279,.92,light.x);
       #ifdef GRAVEL_RELIEF
         // Powder scatters a stop lamp across many facets. Keep most
@@ -182,7 +185,12 @@ export const roadLightReflections = /* glsl */ `
   #ifdef RAIN
     // Small waves break the long images of the lenses into horizontal
     // flakes. Keep some coherence between flakes on the same puddle.
-    jitter = ripple * vec2(.27,.59) + vec2(tar.a - .5,chip.a - .5) * vec2(.176,.31);
+    #ifdef STONE_BED
+      // On the bed the stones between the pools do that themselves.
+      jitter = ripple * vec2(.27,.59) + brokenSlope * vec2(.176,.31);
+    #else
+      jitter = ripple * vec2(.27,.59) + vec2(tar.a - .5,chip.a - .5) * vec2(.176,.31);
+    #endif
   #endif
   vec3 gleam = vec3(0.0);
   vec3 bodyTint = vec3(0.0);
@@ -211,7 +219,10 @@ export const roadLightReflections = /* glsl */ `
         * (1.0 - smoothstep(-0.34, 1.03, end + jitter.y));
       shade = max(shade, footprint);
       float sill = 1.0 - smoothstep(0.12, 0.75, abs(max(lateral, end) + jitter.x));
-      #if defined(GRAVEL_RELIEF) || defined(RUNWAY_FINISH)
+      #if defined(STONE_BED) && defined(RAIN)
+        // A wet rut carries the colour of the sill, standing water all of it. Where a stone comes through, or the bed is dry, there is none.
+        bodyTint += finish.rgb * footprint * (pool + .30 * film * (1. - pool)) * (.012 + .15 * sill) * (.14 + .86 * sheen * sheen);
+      #elif defined(GRAVEL_RELIEF) || defined(RUNWAY_FINISH)
         // Only a continuous film can carry the colour of the lower
         // panels. Bare gravel and dry bitumen still get the occlusion.
         #ifdef RAIN
@@ -250,7 +261,7 @@ export const roadLightReflections = /* glsl */ `
     float fade = smoothstep(-0.55, 0.14, exposed) * smoothstep(0.012, 0.56, abs(facing))
       * (1.0 - smoothstep(121.0, 625.0, distance2));
     vec4 light = carEmission[i];
-    vec3 colour = white ? mix(vec3(1.51,2.35,3.),vec3(3.31,2.19,.98),light.y)
+    vec3 colour = white ? whiteLamp(vec3(1.51,2.35,3.),vec3(3.31,2.19,.98),light.y)
       : vec3(1.,.012,.024) * mix(1.24,4.8,light.x);
     vec2 lensRadius = radius;
     #if defined(GRAVEL_RELIEF) || defined(RUNWAY_FINISH)

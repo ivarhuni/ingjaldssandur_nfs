@@ -7,6 +7,7 @@ export const card: MissionCard = {
   order: 50,
   title: () => tr('Sorting the sheep', 'Dregið í dilka'),
   line: () => tr('White sheep to the left, dark sheep to the right', 'Við drögum kindurnar í dilka'),
+  errand: () => tr('White sheep to the left, dark sheep to the right', 'Hvítar kindur til vinstri, dökkar til hægri'),
   site: 'Réttin',
   car: 'rover',
   light: 'day',

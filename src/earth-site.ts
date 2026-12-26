@@ -16,18 +16,18 @@ import type { Track } from './types'
 // `field`, let clods fall through `fall`, and call update() once a frame after the
 // machines have moved.
 
-export interface SitePlan { /** Metres along the road and to its right: the middle of the site. */ station: number, lateral?: number, long: number, wide: number, cell?: number, deep?: number, /** Where soil, clay and rock begin below the turf. */ layers?: Layers }
+export interface SitePlan { /** Metres along the road and to its right: the middle of the site. */ station: number, lateral?: number, long: number, wide: number, cell?: number, deep?: number, /** Where soil, clay and rock begin below the turf. */ layers?: Layers, /** So much steeper its cut stands. */ stands?: number }
 /** A small place beside a large one: no air of its own, and fewer clods. */
 export interface SiteWish { small?: boolean }
 export type SiteContext = Pick<FieldContext, 'root' | 'track'> & Pick<Partial<FieldContext>, 'dugUp'>
 
 /** The plan of a site laid along the road. */
-export function sitePlan(track: Track, { station, lateral = 0, long, wide, cell = .1, deep, layers }: SitePlan): EarthPlan {
+export function sitePlan(track: Track, { station, lateral = 0, long, wide, cell = .1, deep, layers, stands }: SitePlan): EarthPlan {
   const { position, forward, right } = track.at(station), under = groundUnder(track), n = Math.hypot(forward.x, forward.z), fx = forward.x / n, fz = forward.z / n
   const mx = position.x + right.x * lateral, mz = position.z + right.z * lateral
   // Which gravel lies on top: the road's own width, asked of a few places along it.
   const spine = Array.from({ length: 24 }, (_, i) => track.at(station - long / 2 + long * i / 23).position)
-  return { long, wide, cell, deep, layers, fx, fz, x: mx - fx * long / 2 + fz * wide / 2, z: mz - fz * long / 2 - fx * wide / 2, ground: under,
+  return { long, wide, cell, deep, layers, stands, fx, fz, x: mx - fx * long / 2 + fz * wide / 2, z: mz - fz * long / 2 - fx * wide / 2, ground: under,
     road: (x, z) => {
       let best = 1e9
       for (let i = 1; i < spine.length; i++) {
@@ -83,6 +83,8 @@ export class EarthSite {
     this.bald.count = 0
     ctx.root.add(this.root)
     ctx.dugUp?.(this.bald)
+    // It never hangs in the scene, so its shape goes with the ground. The meadow draws copies of it and gives those back.
+    ;(this.ground.mesh.material as T.Material).addEventListener('dispose', () => flat.dispose())
     EarthGround.above(this.fall.mesh); EarthGround.above(this.fall.lying)
   }
   height(x: number, z: number) { return this.field.height(x, z) }

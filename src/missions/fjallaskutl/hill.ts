@@ -3,7 +3,7 @@ import { GlowLights } from '../../glow-lights'
 import { activeGraphics } from '../../graphics'
 import { lampField } from '../../lamp-field'
 import { cairns, clamp, cragTop, mix, part, reach, smooth, spotAt, type Trail } from './trail'
-import { growth } from './growth'
+import { growth, plainMap } from './growth'
 import { lots, stoneShape } from './soil'
 import { solidMaterial } from '../motokross/bikes'
 import { look, Solid, type V } from '../motokross/solid-kit'
@@ -168,6 +168,9 @@ export class Hill {
     this.root.add(flame)
     return flame
   }
+  /** The sea goes out, down to where the sand is as low as the sea itself: there is a party on the beach. */
+  ebb() { this.tide.value = -70 }
+  get shore() { return this.tide.value }
   /** A lantern flares up as they pass. */
   flare(i: number) { const l = this.lamps[i]; if (l) l.flare = 1; return l }
 
@@ -186,12 +189,9 @@ export class Hill {
 }
 
 export const steps = (a: number, b: number, gap: number) => { const n = Math.max(1, Math.round((b - a) / gap)); return Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n)) }
-let plainMap: T.Texture | undefined
 /** Many of one thing made of Solid parts, in one draw. */
 export function many(name: string, shape: T.BufferGeometry, list: readonly T.Matrix4[], colours: { first: number, second: number } = { first: 0xd8231f, second: 0xf4f5f3 }) {
-  plainMap = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
-  plainMap.needsUpdate = true
-  const mesh = new T.InstancedMesh(shape, solidMaterial(plainMap, name, false, { team: { ...colours, number: '', name: '' }, state: new T.Vector4() }), list.length)
+  const mesh = new T.InstancedMesh(shape, solidMaterial(plainMap(), name, false, { team: { ...colours, number: '', name: '' }, state: new T.Vector4() }), list.length)
   list.forEach((one, i) => mesh.setMatrixAt(i, one))
   mesh.name = name; mesh.castShadow = mesh.receiveShadow = true
   mesh.computeBoundingSphere()

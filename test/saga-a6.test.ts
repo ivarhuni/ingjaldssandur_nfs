@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { DirectionalLight, Group, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
@@ -24,6 +25,7 @@ import { tracks, trackLength } from '../src/snow-tracks'
 import { convoy, relayTime } from '../src/storm-night'
 import { chaseView, framing } from '../src/story-chase'
 import { storyVoiceClips, voiceParts } from '../src/story-voices'
+import { miniDocument } from './mini-dom'
 
 const ground=drivingSurface(road624)
 const byId=(id:string)=>filmsA6.find(f=>f.scene.id===id)!.scene
@@ -37,9 +39,9 @@ test('the five winter films keep their script, clocks, marks and bilingual capti
   }
 })
 
-test('twenty-four new recordings, plus Una’s original first call',()=>{
+test('twenty-six new recordings, plus Una’s original first call',()=>{
   const part=voiceParts['saga-a6']
-  assert.equal(Object.keys(part).length,24)
+  assert.equal(Object.keys(part).length,26)
   for(const clip of Object.values(part)){
     assert.ok(existsSync(new URL('../src/story-voices/'+clip.file,import.meta.url)))
     assert.ok(clip.duration>0&&clip.duration<=8.4)
@@ -186,6 +188,28 @@ test('the eight replies, four jobs and ninth light are on their marks',()=>{
   assert.equal(switchPull(13),1)
 })
 
+test('what is said by the torches leaves the glass by itself, also when the ride ends in the middle of it',t=>{
+  miniDocument(t)
+  const glass=document.createElement('div'), hud=document.createElement('div')
+  glass.append(hud)
+  // Mini elements know no way up.
+  Object.defineProperty(hud,'parentElement',{value:glass})
+  const ctx={root:new Group(),hud,track:road624,light:'aurora',winter:true,ground,car:cars.find(c=>c.id==='motorbike')!,tune:makeTune,
+    draw(){},end(){},kit:{house:{arrive:{}}}} as unknown as FieldContext
+  const ride:Trailride&FamilyField=new Trailride(ctx,false,()=>'','sled'), still={throttle:0} as never
+  ride.update=()=>{}
+  new SagaBeats(beatsA6.beats).fire({mission:'sled',moment:'intro',step:0,ctx,field:ride,say(){}})
+  const boxes=[...glass.childNodes].slice(1) as unknown as {hidden:boolean}[]
+  assert.equal(boxes.length,1)
+  ride.play.target=1
+  for(let i=0;i<10;i++)ride.update(.05,still)
+  assert.equal(boxes[0].hidden,false,'it is there while it is heard')
+  ride.play.target=2
+  for(let i=0;i<200;i++)ride.update(.05,still)
+  assert.equal(boxes[0].hidden,true,'and gone when it is over')
+  ride.dispose()
+})
+
 test('both mystery beats get a warm answer',()=>{
   assert.equal(beatsA6.events?.['rung-3'],'duel')
   for(const {at,relief} of beatsA6.relief!)assert.ok(relief>=at&&relief-at<=4)
@@ -197,6 +221,15 @@ test('both mystery beats get a warm answer',()=>{
   assert.deepEqual(calls,['s09-mid-4','s09-mid-5'])
 })
 
+test('the map has its old clip in the hut, and the story the one about the radio',()=>{
+  const {'s09-map-3':map,'s09-mid-3':story}=storyVoiceClips
+  assert.deepEqual([map.speaker,map.text],['sigurvins','Ég samdi þrjú lög á meðan ég beið!'])
+  assert.deepEqual([story.speaker,story.text],['sigurvins','Takið útvarpið með! Ég kem á skíðum.'])
+  // The very recording of before, not a new reading of it.
+  const bytes=readFileSync(new URL('../src/story-voices/'+map.file,import.meta.url))
+  assert.equal(createHash('sha256').update(bytes).digest('hex').slice(0,12),'a90de37c8b54')
+})
+
 test('Halli dares them before the duel in the snow',()=>{
   const heard:unknown[][]=[]
   new SagaBeats(beatsA6.beats).fire({mission:'rung-3',moment:'intro',step:0,say:(...line)=>{heard.push(line)}})
@@ -204,11 +237,9 @@ test('Halli dares them before the duel in the snow',()=>{
 })
 
 test('sled and transmitter reach home from a fresh start with keyboard, shared keyboard and one pad',t=>{
-  const old=Object.getOwnPropertyDescriptor(globalThis,'document')
-  const panel={dataset:{},querySelector:()=>({style:{},dataset:{},children:[{style:{}}]}),hasAttribute:()=>false,toggleAttribute(){},remove(){}}
-  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>panel}})
-  t.after(()=>{if(old)Object.defineProperty(globalThis,'document',old);else Reflect.deleteProperty(globalThis,'document')})
-  for(const controls of ['keyboard','pair','pad']){
+  miniDocument(t)
+  // From the map and as the next step of the story: each has its own words in the hut and its own host before the ride.
+  for(const onTrail of [false,true])for(const controls of ['keyboard','pair','pad']){
     const pad={id:'Xbox Controller',index:0,connected:true,mapping:'standard',axes:[0,0,0,0],
       buttons:Array.from({length:18},()=>({pressed:false,value:0}))}
     const host=Object.assign(new EventTarget(),{navigator:{getGamepads:()=>controls==='pad'?[pad]:[]},localStorage:{getItem:()=>null}}) as unknown as Window
@@ -219,7 +250,7 @@ test('sled and transmitter reach home from a fresh start with keyboard, shared k
     let done=0
     const hud={hidden:false,append(){}} as unknown as HTMLElement
     const ctx:FieldContext={root:new Group(),hud,track:road624,winter:true,light:'aurora',ground,tune:makeTune,
-      car:cars.find(c=>c.id==='motorbike')!,draw(){},end(){done++}}
+      car:cars.find(c=>c.id==='motorbike')!,onTrail,draw(){},end(){done++}}
     const ride:Trailride&FamilyField=new Trailride(ctx,false,()=>'', 'sled')
     const say=(cue:string)=>heard.push(cue)
     beats.fire({mission:'sled',moment:'intro',step:0,ctx,field:ride,say})
@@ -238,6 +269,7 @@ test('sled and transmitter reach home from a fresh start with keyboard, shared k
     assert.equal(ride.sagaBusy,false)
     assert.equal(ctx.hud.hidden,false)
     assert.equal(ride.phase,'intro')
+    heard.push('host-sled-'+(ride.hostIndex+1))
     ride.advance()
     if(controls==='pad')pad.buttons[7].value=.97
     else host.dispatchEvent(Object.assign(new Event('keydown'),{code:controls==='pair'?'ArrowUp':'KeyW',repeat:false}))
@@ -248,7 +280,8 @@ test('sled and transmitter reach home from a fresh start with keyboard, shared k
       beats.fire({mission:'sled',moment:'step',step:ride.play.target,ctx,field:ride,say})
     }
     assert.ok(ctx.root.getObjectByName('Útvarp · sendir'))
-    assert.deepEqual(heard,controls==='pad'?['s09-mid-4']:['s09-mid-3','s09-mid-4'])
+    const told=onTrail?['s09-mid-3','host-sled-2','s09-mid-4']:['s09-map-3','host-sled-1','s09-mid-4']
+    assert.deepEqual(heard,controls==='pad'?told.slice(1):told)
     // The welcome home is seen first: a press right on arrival leaves it standing.
     ride.advance()
     assert.equal(done,0)

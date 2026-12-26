@@ -29,7 +29,7 @@ if (typeof document!=='undefined') document.documentElement.style.setProperty('-
 
 // Screens that belong to the front end. Racing, pause and results keep their
 // instant swaps: a held throttle must never see a menu sliding about.
-const menus = new Set(['home','players','split','story-setup','story-atlas','story','films','driver','playlist','cup','events',
+const menus = new Set(['home','players','split','story-setup','story-atlas','shelf','films','driver','playlist','cup','events',
   'activity','language','lan','map','trial','garage','settings','graphics','controls','credits','tour','training-controls'])
 export const isMenu = (screen:string)=>menus.has(screen)
 export const flows = (from:string,to:string)=>from!==to && menus.has(from) && menus.has(to)
@@ -75,7 +75,7 @@ const ITEMS = [
   ':scope > .mast', ':scope > .inner-head', ':scope > footer', '.launch > h1', '.menu > button',
   '.player-choice', '.seat-hero', '.seat-actions > *', '.cup-grid > button', '.cup-tools > *', '.cup-lineup',
   ':scope > .cup-info', '.settings-book > :not(.slab)', '.side-panel:not(.settings-book) > :not(.slab)', '.event-menu > :not(.slab)',
-  ':scope > .map-space', '.credits > *', '#music-room > *', '.split-setup > *', '.story-picker > *',
+  ':scope > .map-space', '.credits > *', '#music-room > *', '.split-setup > *',
 ].join(',')
 
 type Deal = {from?:'left'|'right', base?:number, step?:number, distance?:number, skip?:Set<Element>}
@@ -103,6 +103,48 @@ export function dealIn(ui:HTMLElement, {from='right', base=40, step=30, distance
     {duration:430,delay:base+Math.min(i,12)*step,easing:EASE_OUT,fill:'backwards'})))
   dealt.push(...anims)
   return anims
+}
+
+// Two sides of one screen (the shelf and the map): the old one goes, the new
+// one comes, nothing slides, and the picture in focus flies to its place.
+export function flipFlow(ui:HTMLElement, ghost:HTMLElement) {
+  if (pending!==ghost) { ghost.remove(); return 0 }
+  pending = undefined
+  const anims:Animation[] = [
+    ghost.animate({opacity:[1,0]},{duration:110,easing:EASE_IN,fill:'forwards'}),
+    ...[...ui.children].map(el=>el.animate({opacity:[0,1]},{duration:200,easing:EASE_OUT,fill:'backwards'})),
+  ]
+  const flying = share(ui,ghost,anims,360)
+  settleGhost(ghost,anims)
+  return flying.size
+}
+
+// Pictures named alike on both screens fly across.
+function share(ui:HTMLElement, ghost:HTMLElement, anims:Animation[], duration:number) {
+  const flying = new Set<Element>()
+  for (const el of ui.querySelectorAll<HTMLElement>('[data-share]')) {
+    const old = ghost.querySelector<HTMLElement>('[data-share="'+el.dataset.share+'"]')
+    if (!old) continue
+    const a = old.getBoundingClientRect(), b = el.getBoundingClientRect()
+    if (!a.width || !b.width) continue
+    // A card in focus is larger than it was laid out: what is moved inside it moves by its measure.
+    const home = el.parentElement, k = home?.offsetWidth ? home.getBoundingClientRect().width/home.offsetWidth : 1
+    // Written after everything has been measured, or the page is laid out twice in one frame.
+    old.style.visibility = 'hidden'
+    const dx = (a.left+a.width/2-(b.left+b.width/2))/k, dy = (a.top+a.height/2-(b.top+b.height/2))/k
+    anims.push(el.animate([{translate:dx+'px '+dy+'px',scale:(a.width/b.width)+' '+(a.height/b.height)},{translate:'0 0',scale:'1 1'}],
+      {duration,easing:POP,fill:'backwards'}))
+    flying.add(el)
+  }
+  return flying
+}
+function settleGhost(ghost:HTMLElement, anims:Animation[]) {
+  live = {ghost,anims}
+  void Promise.all(anims.map(a=>a.finished)).then(()=>{
+    if (live?.ghost!==ghost) return
+    ghost.remove()
+    live = undefined
+  },()=>{})
 }
 
 // The new backdrop comes up over the old one; the old cards slide off along
@@ -140,25 +182,9 @@ export function playFlow(ui:HTMLElement, ghost:HTMLElement, dir:FlowDir) {
     anims.push(el.animate([{translate:'0 0',opacity:1},{translate:(-sign*3.5*vw)+'px 0',opacity:0}],
       {duration:180,easing:EASE_IN,fill:'forwards'}))
   }
-  const flying = new Set<Element>()
-  for (const el of ui.querySelectorAll<HTMLElement>('[data-share]')) {
-    const old = ghost.querySelector<HTMLElement>('[data-share="'+el.dataset.share+'"]')
-    if (!old) continue
-    const a = old.getBoundingClientRect(), b = el.getBoundingClientRect()
-    if (!a.width || !b.width) continue
-    old.style.visibility = 'hidden'
-    const dx = a.left+a.width/2-(b.left+b.width/2), dy = a.top+a.height/2-(b.top+b.height/2)
-    anims.push(el.animate([{translate:dx+'px '+dy+'px',scale:(a.width/b.width)+' '+(a.height/b.height)},{translate:'0 0',scale:'1 1'}],
-      {duration:600,easing:POP,fill:'backwards'}))
-    flying.add(el)
-  }
+  const flying = share(ui,ghost,anims,600)
   anims.push(...dealIn(ui,{from:sign>0?'right':'left',base:90,skip:flying}))
-  live = {ghost,anims}
-  void Promise.all(anims.map(a=>a.finished)).then(()=>{
-    if (live?.ghost!==ghost) return
-    ghost.remove()
-    live = undefined
-  },()=>{})
+  settleGhost(ghost,anims)
   return flying.size
 }
 

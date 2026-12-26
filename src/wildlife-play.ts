@@ -1,3 +1,4 @@
+import { write } from './party/album'
 import type { Drive } from './types'
 
 type Phase = 'intro'|'drive'|'outro'|'done'
@@ -11,9 +12,15 @@ const free=6
 /** Seconds without a hand on the keys before the camera follows by itself. */
 const patience=20
 export const wildlifeCount=positions.length
+export const birdsKey='sandur.wildlife.v1.birds'
 
 function storage() {
   try {return window.localStorage} catch {return undefined}
+}
+
+/** How many birds they have a picture of. */
+export function birdsAt(store:Pick<Storage,'getItem'>|undefined=storage()) {
+  try {const n=Number(store?.getItem(birdsKey));return Number.isInteger(n)&&n>0&&n<=wildlifeCount?n:0} catch {return 0}
 }
 
 // Pan the camera. Holding the accelerator follows the bird for a younger
@@ -37,12 +44,11 @@ export class WildlifePlay {
   private idle=0
   private canPose=false
   private held=false
-  private readonly key='sandur.wildlife.v1.birds'
   private touched=false
   constructor(resume:boolean,private readonly store:Store|undefined=storage()) {
     try {
-      const saved=Number(store?.getItem(this.key))
-      if(resume && Number.isInteger(saved) && saved>0 && saved<=wildlifeCount) {
+      const saved=resume?birdsAt(store):0
+      if(saved) {
         this.phase=saved===wildlifeCount?'outro':'drive'
         this.index=Math.min(wildlifeCount-1,saved)
         this.target=positions[this.index]
@@ -75,7 +81,7 @@ export class WildlifePlay {
   // so a full storage quota cannot prevent saving the next simple count.
   print(index:number,frame?:string) {
     if(!Number.isInteger(index) || index<0 || index>=this.count)return
-    const key=this.key+'.'+index
+    const key=birdsKey+'.'+index
     try {
       const data=frame??this.store?.getItem(key)
       if(!data || data.length>96000 || !/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(data))return
@@ -85,10 +91,10 @@ export class WildlifePlay {
   }
   private save(count:number) {
     try {
-      if(count)this.store?.setItem(this.key,String(count))
+      if(count){if(this.store)write(this.store,birdsKey,String(count))}
       else {
-        this.store?.removeItem(this.key)
-        for(let i=0;i<wildlifeCount;i++)this.store?.removeItem(this.key+'.'+i)
+        this.store?.removeItem(birdsKey)
+        for(let i=0;i<wildlifeCount;i++)this.store?.removeItem(birdsKey+'.'+i)
       }
     } catch { /* A full store leaves this session playable. */ }
   }

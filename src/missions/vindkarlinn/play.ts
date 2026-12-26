@@ -13,8 +13,8 @@ export interface Man extends Place {/** Which way the line goes over his plate a
 export const men:readonly Man[]=[{x:-618,z:-779,way:.8,size:3.6,fill:5,down:.7},{x:-552,z:-805.5,way:-.35,size:7,fill:7,down:1},{x:-602,z:-751.5,way:-2.7,size:11.5,fill:9,down:1.35}]
 /** Beside the hall: where the car sets out, and where it stops. */
 export const start:Pose={x:-669.3,z:-729.2,yaw:.8},stop:Pose={x:-636.5,z:-744.2,yaw:-1.78}
-/** Metres from a plate to its man. */
-const before=48
+/** Metres from a plate to its man, and how far past the plate the car rolls out: then it lies behind the lens. */
+const before=48,beyond=10.5
 /** What stands there already: the poles of the power line. */
 const poles:readonly Round[]=[[-641,-875],[-645,-825],[-649,-775],[-629,-730],[-606,-685]].map(([x,z])=>({x,z,r:7}))
 /** The mown meadow, inside its ditch. */
@@ -137,8 +137,8 @@ export class Play {
     // Whoever leaves the film is not kept waiting.
     if(step==='rise'&&!film)this.actors[man].hurry()
     const rolling=film||this.step==='rise'||this.step==='end',mine=this.alone&&!rolling
-    this.pace+=clamp(this.most(mine)-this.pace,-2*dt,6*dt)
-    ride.update(dt,rolling?still:this.steered(input,mine),this.pace)
+    this.pace+=clamp(this.most(mine)-this.pace,-2.6*dt,6*dt)
+    ride.update(dt,step==='rise'?rollsOut:rolling?still:this.steered(input,mine),this.pace)
     this.away(dt)
     this.touch()
     this.actors.forEach((a,i)=>{
@@ -157,7 +157,8 @@ export class Play {
   }
   /** Metres a second the car goes at most: slower when the game drives by itself, and to a stand at the hall. */
   private most(mine:boolean) {
-    const {line,step}=this
+    const {line,step,ride}=this,p=this.plates[this.man]
+    if(step==='rise')return Math.sqrt(2*2.2*Math.max(0,beyond-(ride.x-p.x)*Math.sin(ride.yaw)+(ride.z-p.z)*Math.cos(ride.yaw)))
     if(step==='home'&&line.left<21)return Math.max(1.2,Math.sqrt(2*1.7*Math.max(0,line.left-1)))
     return mine?cruise*.72:cruise
   }
@@ -199,4 +200,4 @@ export class Play {
     else if(step==='home'&&this.line.left<=0&&this.t>3)this.plan(true)
   }
 }
-const still:Drive={throttle:0,brake:0,clutch:0,steer:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false}
+const still:Drive={throttle:0,brake:0,clutch:0,steer:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false},rollsOut:Drive={...still,throttle:1}

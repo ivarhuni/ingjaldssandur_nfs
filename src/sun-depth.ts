@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { roadSampler, sunFilter } from './sun-filter'
 
 // The sun is the game's only shadow-casting light. Three r180 uses the
 // shared compare function in standard, terrain and cockpit lighting.
@@ -8,7 +9,7 @@ const packed = 'unpackRGBAToDepth( texture2D( depths, uv ) )'
 const raw = 'texture2D( depths, uv ).r'
 if (!chunk.shadowmap_pars_fragment.includes(raw)) {
   if (!chunk.shadowmap_pars_fragment.includes(packed)) throw Error('Unexpected Three shadow comparison')
-  chunk.shadowmap_pars_fragment = chunk.shadowmap_pars_fragment.replace(packed, raw)
+  chunk.shadowmap_pars_fragment = sunFilter(chunk.shadowmap_pars_fragment.replace(packed, raw))
 
   // Only the sun uses RGBA depth packing. Leave all coverage, clipping
   // and wind hooks in place. With no output, the opaque program is empty.
@@ -32,7 +33,10 @@ export function sunDepth(renderer: T.WebGLRenderer, light: T.DirectionalLight) {
   if (!framebuffer) throw Error('Cannot create sun framebuffer')
   const depth = new T.DepthTexture(x, y, T.UnsignedIntType)
   depth.name = light.name + '.shadowMap'
+  depth.minFilter = depth.magFilter = T.LinearFilter
+  depth.compareFunction = T.LessEqualCompare
   depth.needsUpdate = true
+  roadSampler(renderer)
   const target = new T.WebGLRenderTarget(x, y, { count: 0, depthTexture: depth })
   // WebGLLights binds shadow.map.texture, including in the meadow vertex shader.
   target.texture = depth

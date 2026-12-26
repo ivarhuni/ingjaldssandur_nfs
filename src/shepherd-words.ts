@@ -6,7 +6,7 @@ import type { Speaker } from './mission-host'
 const line = (is: string, en: string, secs?: number): Speaker => ({ who: 'kristjan', is, en, radio: true, ...(secs ? { secs } : {}) })
 export const shepherdWords = {
   // The recording that opens the visit already says this one (host-shepherd-1).
-  'gongur-1': line('Jói og Aron Máni, finnið þið kindurnar og rekið þær heim?', 'Jói and Aron Máni, will you find the sheep and bring them home?', 4.1),
+  'gongur-1': line('Finnið þið kindurnar og rekið þær heim?', 'Will you find the sheep and herd them home?', 3.2),
   'gongur-3': line('Þarna eru þær!', 'There they are!'),
   'gongur-4': line('Allar saman! Nú rekum við þær heim.', 'All together! Now we drive them home.'),
   'gongur-5': line('Sjáið þær stökkva!', 'Watch them jump!'),

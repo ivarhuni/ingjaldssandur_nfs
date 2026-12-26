@@ -3,6 +3,7 @@ import { assistive } from './hud-things'
 import { decimal, tr } from './i18n'
 import { needleArt, paintFace, paintFrost, speedoAngle, speedoFaces, type SpeedoKind } from './speedo-faces'
 import { SpeedoLive, type LiveState } from './speedo-live'
+import { isTractor } from './cars'
 import type { Car } from './types'
 
 // One speedometer for everything that drives, floats or flies, with a face for
@@ -272,7 +273,7 @@ export class Speedo {
 }
 
 /** The face that belongs to a car of the garage or to a ride that sits in its place. */
-export const dialOf=({id,voice}:Pick<Car,'id'|'voice'>):SpeedoKind=>
-  voice==='sled'?'sled':voice?'quad':id==='motorbike'?'bike':id==='massey'?'tractor':'car'
+export const dialOf=(car:Pick<Car,'id'|'voice'>):SpeedoKind=>
+  car.voice==='sled'?'sled':car.voice?'quad':car.id==='motorbike'?'bike':isTractor(car)?'tractor':'car'
 
 export const speedo=(ctx:FieldContext,kind:SpeedoKind,options?:SpeedoOptions)=>new Speedo(ctx,kind,options)

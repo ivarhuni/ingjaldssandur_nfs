@@ -15,7 +15,7 @@ export class Pour {
     const w=this.sides+1
     for(let a=0;a<this.steps;a++)for(let b=0;b<this.sides;b++){const i=a*w+b,j=i+w;index.push(i,j,j+1,i,j+1,i+1)}
     g.setIndex(index)
-    this.mesh=new T.Mesh(g,material);this.mesh.name='Bakehouse · stream';this.mesh.frustumCulled=false;this.mesh.visible=false
+    this.mesh=new T.Mesh(g,material);this.mesh.name='Barn · stream';this.mesh.frustumCulled=false;this.mesh.visible=false
   }
   /** much is 0 to 1. The stream leaves with speed (vx, vz) and falls. */
   set(x:number,y:number,z:number,vx:number,vz:number,floor:number,much:number,t:number) {

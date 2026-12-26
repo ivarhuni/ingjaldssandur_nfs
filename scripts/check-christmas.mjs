@@ -21,12 +21,13 @@ await checkRenderer('christmas',async ({page,action,click,key,profile,screen,sho
     assert.equal(await page.locator('.seat-role').count(),2)
     assert.equal(await action('story-joi').getAttribute('aria-pressed'),'true')
     await click('story-continue')
-    await screen('story-atlas')
+    await screen('shelf')
   }
   const pause=async()=>{
     await key('Escape')
     await screen('field-pause')
-    assert.equal(await hud.isVisible(),false)
+    // The wrapper has no size of its own: ask for what a child would see.
+    assert.equal(await hud.locator('.glass-strip').isVisible(),false)
   }
   const reached=(name,max=180000)=>page.waitForFunction(name=>{
     const save=JSON.parse(localStorage.getItem('sandur.story.christmas.v1'))
@@ -58,7 +59,7 @@ await checkRenderer('christmas',async ({page,action,click,key,profile,screen,sho
   const left=(await journal()).active
   assert.equal(left.leg,0)
   await click('story-menu')
-  await screen('story-atlas')
+  await screen('shelf')
   await page.reload()
   await screen('home')
   await language()

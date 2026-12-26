@@ -1,6 +1,6 @@
-// Hay that comes down over a place: a bale has burst, a stack has been driven
-// through. Whoever stands there wears it home (meadow-wig.ts). Everybody may
-// call it, also where nobody wears anything.
+// Hay that comes down over a place: a bale has burst. The car right below it
+// wears it for five seconds (meadow-wig.ts). Everybody may call it, also where
+// nobody wears anything.
 //
 //   hayFall.shower(x, z, much)     0 to 1
 

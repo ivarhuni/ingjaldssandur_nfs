@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { courseCard } from '../src/course-cards'
-import { GridDetail, keptByLens, lensGap } from '../src/grid-detail'
+import { GridDetail, keptByLens, keptOfShare, lensGap, lensShare, shareOfPicture } from '../src/grid-detail'
 import { directCamera, makeLens, makeRide, pieceShot, posePieceAt, rideAt } from '../src/set-piece-director'
 import { racingTracks } from '../src/tracks'
 import type { VehicleModel } from '../src/types'
@@ -27,6 +27,30 @@ test('a rival within two metres of the lens is going, and one beside the road is
     root.position.x = x
     assert.ok(kept() >= last && kept() - last < .06, 'it goes in steps nobody sees')
     last = kept()
+  }
+})
+
+test('a rival that covers more than a sixth of the picture lets the road show through, and the pack ahead stays whole', () => {
+  const lens = new PerspectiveCamera(59, 16 / 9, .1, 5000), root = new Object3D()
+  lens.position.set(0, 2.4, 0)
+  lens.lookAt(0, 1.6, -10)
+  lens.updateMatrixWorld()
+  const share = (x: number, z: number, tall: boolean) => {
+    root.position.set(x, 0, z)
+    return shareOfPicture(lens, root, tall ? 1.27 : .99, 2.23, tall)
+  }
+  // His own lane ahead, and the next one: a car, then a tractor as at the start of Flugvöllur.
+  assert.equal(keptOfShare(share(0, -14, false), 30), 1)
+  assert.equal(keptOfShare(share(4, -9, false), 30), 1)
+  assert.ok(share(3.2, -3.4, true) > lensShare.whole, 'a tractor beside him: ' + share(3.2, -3.4, true).toFixed(3))
+  assert.equal(share(0, 9, true), 0, 'behind the lens')
+  assert.ok(Math.abs(keptOfShare(lensShare.thin, 30) - lensShare.least) < 1e-9 && keptOfShare(1, 30) >= lensShare.least, 'he is still a car')
+  assert.equal(keptOfShare(1, 0), 1, 'on the grid everybody is whole')
+  let last = 1
+  for (let z = -14; z < -3; z += .05) {
+    const kept = keptOfShare(share(3.2, z, true), 30)
+    assert.ok(Math.abs(kept - last) < .1, 'it goes in steps nobody sees')
+    last = kept
   }
 })
 

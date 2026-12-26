@@ -36,6 +36,8 @@ export class RockPiece {
   readonly seat = new T.Vector3(); readonly from = new T.Vector3(); readonly local = new T.Quaternion(); settled = 1
   body?: Rapier.RigidBody
   under = 0; rest = 0; age = 0
+  /** So old it comes to rest: sooner in a bed than on the ground. */
+  calm = 1.6
   /** Too much for a bucket: this one wants the hammer. */
   get tough() { return this.state !== 'gone' && this.parts.length > 1 && (this.state === 'stands' || this.volume > large) }
   constructor(readonly rock: Rock, readonly parts: number[]) {
@@ -55,8 +57,8 @@ export interface Blow { piece: RockPiece, broke: boolean, /** 0 to 1: how near i
 export class Rocks {
   readonly rocks: Rock[] = []
   readonly pieces: RockPiece[] = []
-  /** Where a machine with people in it stands: what goes apart near it falls away from it. */
-  shy?: { readonly x: number, readonly z: number }
+  /** Where a machine with people in it stands: what goes apart near it falls away from it, and rolls no nearer than this many metres. */
+  shy?: { readonly x: number, readonly z: number }; room = 0
   /** A boulder or a piece went apart here: into so many. */
   broke?: (x: number, y: number, z: number, volume: number, into: number) => void
   /** A piece came down or knocked against another. */
@@ -71,7 +73,14 @@ export class Rocks {
   /** Firm ground at another place, where pieces are set down. */
   floor(x: number, y: number, z: number, half = 9) { const world = this.start(); if (world && api) world.createCollider(api.ColliderDesc.cuboid(half, .5, half).setTranslation(x, y - .5, z).setFriction(1).setCollisionGroups(groundBits)) }
   /** A wall that moves out of the way, as the gate of a lorry that tips. */
-  gate(root: T.Object3D, shut: boolean) { for (const b of this.beds) if (b.root === root && b.body.isEnabled() !== shut) { b.body.setEnabled(shut); this.dirty = true } }
+  gate(root: T.Object3D, shut: boolean) {
+    for (const b of this.beds) if (b.root === root && b.body.isEnabled() !== shut) {
+      b.body.setEnabled(shut)
+      this.dirty = true
+      // While it was away it did not move: it is set down where it hangs now, and strikes nothing on its way there.
+      if (shut) { root.updateWorldMatrix(true, false); root.matrixWorld.decompose(v, q, w); b.body.setTranslation(v, true); b.body.setRotation(q, true) }
+    }
+  }
 
   constructor(private readonly site: EarthSite, private readonly root: T.Object3D) {
     const { plan } = site.field, cell = .5, margin = 16
@@ -212,6 +221,8 @@ export class Rocks {
       n.at.copy(n.mid).sub(p.mid).applyQuaternion(p.q).add(p.at)
       n.state = 'loose'
       this.pieces.push(n)
+      // What is no bigger than a football is gravel.
+      if (n.volume < .07) { this.crush(n); continue }
       this.embody(n)
       const out = v.copy(n.at).sub(p.at)
       out.y *= .3
@@ -307,13 +318,19 @@ export class Rocks {
   }
   /** How much something carries. */
   carried(carrier: T.Object3D) { let all = 0; for (const p of this.pieces) if (p.state === 'held' && p.carrier === carrier) all += p.volume; return all }
-  /** Lets go of everything it carries, with the speed it has. */
-  release(carrier: T.Object3D, vx = 0, vy = 0, vz = 0) {
+  /** Lets go of everything it carries, with the speed it has; or so that it falls into a bed below. */
+  release(carrier: T.Object3D, vx = 0, vy = 0, vz = 0, into?: { readonly x: number, readonly z: number, readonly rim: number }) {
     for (const p of this.pieces) if (p.state === 'held' && p.carrier === carrier) {
-      p.state = 'loose'; p.carrier = undefined; p.age = 0
+      p.state = 'loose'; p.carrier = undefined; p.age = 0; p.calm = into ? .5 : 1.6
       if (!this.start()) { this.crush(p); continue }
       this.embody(p)
       const k = v.copy(p.v).clampLength(0, 4)
+      if (into) {
+        // Its way sideways is done when it comes past the rim.
+        const down = Math.max(.1, p.at.y - p.radius * .6 - into.rim), s = -Math.min(k.y, 0) - vy, t = (Math.sqrt(s * s + 23 * down) - s) / 11.5
+        k.x = (into.x - p.at.x) / t; k.z = (into.z - p.at.z) / t
+        const l = Math.hypot(k.x, k.z); if (l > 2.4) { k.x *= 2.4 / l; k.z *= 2.4 / l }
+      }
       p.body?.setLinvel({ x: k.x + vx, y: Math.min(k.y, 0) + vy, z: k.z + vz }, true)
       p.body?.setAngvel({ x: Math.random() - .5, y: Math.random() - .5, z: Math.random() - .5 }, true)
     }
@@ -391,7 +408,12 @@ export class Rocks {
         const t = p.body.translation(), r = p.body.rotation(), l = p.body.linvel()
         p.age += dt
         // It comes to rest where it fell: no stone goes on down the hill by itself.
-        if (p.age > 1.6 && p.age - dt <= 1.6) { p.body.setLinearDamping(2.6); p.body.setAngularDamping(7) }
+        if (p.age > p.calm && p.age - dt <= p.calm) { p.body.setLinearDamping(2.6); p.body.setAngularDamping(7) }
+        if (this.shy && t.y - p.under < p.radius + 1.6) {
+          // Not under its arm, where the bucket cannot fetch it.
+          const ax = t.x - this.shy.x, az = t.z - this.shy.z, far = Math.hypot(ax, az) || 1, to = (l.x * ax + l.z * az) / far
+          if (far < this.room + p.radius * .5 && to < 0) { l.x -= to * ax / far; l.z -= to * az / far; p.body.setLinvel(l, true) }
+        }
         const hit = Math.hypot(l.x - p.v.x, l.y - p.v.y + 11.5 * dt, l.z - p.v.z)
         if (hit > 1.3 && p.age > .12) this.knock(p, hit)
         p.v.set(l.x, l.y, l.z)

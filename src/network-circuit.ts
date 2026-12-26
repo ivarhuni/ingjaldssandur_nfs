@@ -2,7 +2,7 @@ import { makeJumpPose, stuntFrame } from './stunt-pose'
 import { directCamera, landingLift, makeLens, makeRide, rideAt } from './set-piece-director'
 import { PieceThumps } from './set-piece-cues'
 import { stuntCourse } from './stunt-course'
-import { MathUtils, Matrix4, Mesh, type Object3D, PerspectiveCamera, SpotLight, Vector3 } from 'three'
+import { MathUtils, Matrix4, Mesh, type Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { cars, hasTallCab, makeTune } from './cars'
 import { CameraTrauma } from './camera-trauma'
 import { ContactOnset, LandingOnset, impacts, type ImpactCause } from './impact-events'
@@ -29,7 +29,7 @@ import { trickRise } from './trick-pose'
 import { TrickSigns } from './trick-signs'
 import { makeVehicle } from './vehicle'
 import { dressSagaCar } from './saga-dress'
-import { aimHeadlights, lampPower } from './vehicle-light'
+import { aimLamps, lampPower } from './vehicle-light'
 import type { FieldContext, FieldMode } from './field'
 import { withLanPlate, type LanRace } from './lan'
 import type { SceneState } from './replay'
@@ -99,7 +99,7 @@ export class NetworkCircuit implements FieldMode {
   private readonly eye = new Vector3()
   private readonly target = new Vector3()
   private readonly basis = new Matrix4()
-  private readonly beams?:readonly [SpotLight,SpotLight]
+  private readonly lamps:number
   private nextBroadcast=0
   private doneAt=0
   private ended=false
@@ -129,11 +129,7 @@ export class NetworkCircuit implements FieldMode {
       ctx.root.add(vehicle.root)
       return vehicle
     })
-    if(ctx.light!=='day') {
-      const lamp=()=>new SpotLight(0xe1f4ff,lampPower[ctx.light],52,.47,.82,1.42)
-      this.beams=[lamp(),lamp()]
-      for(const beam of this.beams) ctx.root.add(beam,beam.target)
-    }
+    this.lamps=lampPower[ctx.light]
     if(!ctx.prepareVehicle && ctx.light==='rain') {
       this.rain=makeRain()
       ctx.root.add(this.rain.root,rainLight(this.rain.beams))
@@ -252,7 +248,7 @@ export class NetworkCircuit implements FieldMode {
       if(motion) model.root.position.y+=view.hops[view.order[i]]*.16
       model.update(dt,r.speed,r.steer,r.brake,r.boost,motion,twist,view.countdown>0&&!i?view.rpm:undefined)
     }
-    if(this.beams) aimHeadlights(this.beams,this.models[focus],0,this.models)
+    if(this.lamps) aimLamps(this.models[focus],{power:this.lamps,others:this.models,skirt:1})
     for(const update of this.wakes) update(dt)
     const scene:SceneState=focus===0?view:{player,track,racers:view.racers,countdown:0,time:view.time,impact:0,drifting:false}
     // After finishing, see the cogs and oil warnings of the driver on camera.

@@ -90,8 +90,10 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
     const lensAtlas=field && m.map && (signal || m.name==='Headlights' || m.name==='Markers')
     // The lens atlas uses the live brake colour only for the red lamps.
     // Negative codes leave the fabric and two independently rolling axles separate.
-    const kind=sectors ? (rear ? -3 : -2) : lensAtlas ? (signal ? 4 : 3)
-      : fabric ? -1 : running ? 3 : signal ? 2 : lit ? 1 : 0
+    // A quarter more marks a white lamp, which can be turned down (ridge-fog.ts).
+    const white=m.name==='Headlights' || m.name==='Projectors' ? .25 : 0
+    const kind=sectors ? (rear ? -3 : -2) : lensAtlas ? (signal ? 4 : 3+white)
+      : fabric ? -1 : running ? 3 : signal ? 2 : lit ? 1+white : 0
     // A modelled body brings a plain copy of itself along.
     const copy=plainCopies.get(node.geometry)
     let plain:Sheet|undefined
@@ -145,7 +147,7 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
         // glass and stamped metal in one opaque draw for the whole car.
         // Mark fixed wheel parts (including the caliper) separately from
         // the sprung body without needing another vertex attribute.
-        lamp.push(kind+1+(wheel?8:0),Math.round(roughness*255),Math.round(metalness*255),rim ? (coords.getX(i)>.5 ? 5 : 4) : finish)
+        lamp.push(white&&kind>1 ? 6 : kind+1+(wheel?8:0),Math.round(roughness*255),Math.round(metalness*255),rim ? (coords.getX(i)>.5 ? 5 : 4) : finish)
       } else lamp.push(kind)
       if(detailed || field) normals.push(normal.x,normal.y,normal.z)
     }
@@ -283,9 +285,10 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
   if(detailed) material.userData.rivalPanels=true
   if(tractor) material.userData.tractorPanels=true
   // 1 is a whole car. Close to the lens it dissolves in fine grain (GridDetail.fade).
-  const kept=material.userData.kept={value:1}
+  const kept=material.userData.kept={value:1}, white=material.userData.white={value:1}
   material.onBeforeCompile=shader=>{
     shader.uniforms.rivalKept=kept
+    shader.uniforms.rivalWhite=white
     if(tractor) {
       const tail=car.root.getObjectByName('Brake lights')
       if(tail instanceof T.Mesh) {
@@ -331,7 +334,7 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
       #ifdef RIVAL_PANELS
         panelProfile=vec2(position.y,normal.y);
         if(lamp.x<8.) transformed=(rivalBody*vec4(transformed,1.)).xyz;
-        signalKind=lamp.x < 8. ? lamp.x - 1. : 0.;
+        signalKind=lamp.x == 6. ? 1.25 : lamp.x < 8. ? lamp.x - 1. : 0.;
         surfaceFinish=vec3(lamp.yz*(1./255.),lamp.w);
       #else
         #ifdef FIELD_TRACTOR
@@ -344,7 +347,7 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
     `)
     shader.fragmentShader=`
       varying float signalKind;
-      uniform float rivalKept;
+      uniform float rivalKept, rivalWhite;
       #ifdef RIVAL_PANELS
         uniform vec3 rivalStop, rivalRunning;
       #else
@@ -411,6 +414,7 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
       .replace('#include <opaque_fragment>',`
         if(signalKind>.5) {
           outgoingLight=diffuseColor.rgb;
+          if(abs(fract(signalKind)-.25)<.05) outgoingLight*=rivalWhite;
           #if !defined(RIVAL_PANELS) && !defined(FIELD_TRACTOR)
             if(signalKind>1.5) outgoingLight=mix(outgoingLight,vec3(2.,.26,.09),rivalLights.x);
           #endif
@@ -423,7 +427,7 @@ function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
           float facing=smoothstep(.05,.58,head ? -tractorPanel.w : tractorPanel.w);
           float halo=facing*exp(-dot(lampDelta,lampDelta)*67.);
           // Match the additive red sprite as the live brake filament heats.
-          outgoingLight+=halo*(head ? vec3(.36,.38,.37) : vec3(1.,.0056,.016)*(.095+1.45*rivalLights.x));
+          outgoingLight+=halo*(head ? rivalWhite*rivalWhite*vec3(.36,.38,.37) : vec3(1.,.0056,.016)*(.095+1.45*rivalLights.x));
         #endif
         #ifdef RIVAL_PANELS
           // Keep the light on the cut alloy as the near rig hands off.
@@ -582,6 +586,8 @@ export class GridDetail {
   }
 
   private readonly faded:{entry:Entry,close:boolean}[]=[]
+  /** A car that fade() can thin. */
+  thins(car:VehicleModel) { return this.entries.some(e=>e.car===car) }
   /** This lens stands almost inside that car: it is drawn as one body that lets the road through. */
   fade(car:VehicleModel,kept:number) {
     const entry=this.entries.find(e=>e.car===car)
@@ -632,6 +638,69 @@ export function keptByLens(eye:T.Vector3,root:T.Object3D,halfWidth:number,halfLe
   const y=Math.max(0,-inside.y,inside.y-(tall?2.7:1.5))
   return T.MathUtils.smoothstep(Math.hypot(x,y,z),lensGap.gone,lensGap.whole)
 }
+
+/** Share of the picture a rival may cover, and where he is as thin as he gets: the road shows through, and he is still a car. */
+export const lensShare={whole:1/6,thin:.24,least:.38,/** m/s */ driving:[6,14]} as const
+const spots=Array.from({length:8},()=>new T.Vector3())
+type Spot=[x:number,y:number]
+/** How much of this picture the box round a car covers: 0 to 1. */
+export function shareOfPicture(cam:T.PerspectiveCamera,root:T.Object3D,halfWidth:number,halfLength:number,tall:boolean) {
+  inside.setFromMatrixPosition(cam.matrixWorld)
+  if(inside.distanceToSquared(root.position)>144)return 0
+  const open=Math.tan(T.MathUtils.degToRad(cam.fov)/2), wide=open*cam.aspect, high=tall?2.7:1.5, seen:Spot[]=[]
+  turned.setFromRotationMatrix(cam.matrixWorld).invert()
+  spots.forEach((p,i)=>p.set(i&1?halfWidth:-halfWidth,i&2?high:0,i&4?halfLength:-halfLength).applyQuaternion(root.quaternion).add(root.position).sub(inside).applyQuaternion(turned))
+  // Its twelve edges, as far as they are in front of the lens.
+  spots.forEach((a,i)=>{
+    for(const bit of [1,2,4]) if(!(i&bit)) {
+      const b=spots[i|bit], into=(-near-a.z)/(b.z-a.z), at=(u:number):Spot=>{
+        const z=-(a.z+(b.z-a.z)*u)
+        return [(a.x+(b.x-a.x)*u)/z/wide,(a.y+(b.y-a.y)*u)/z/open]
+      }
+      if(a.z<-near)seen.push(at(0))
+      if(b.z<-near)seen.push(at(1))
+      if(a.z<-near!==b.z<-near)seen.push(at(into))
+    }
+  })
+  return seen.length>2 ? area(within(round(seen)))/4 : 0
+}
+const near=.1
+const side=(a:Spot,b:Spot,p:Spot)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])
+/** The line round a handful of points. */
+function round(points:Spot[]) {
+  points.sort((a,b)=>a[0]-b[0] || a[1]-b[1])
+  const half=(list:Spot[])=>{
+    const line:Spot[]=[]
+    for(const p of list) {
+      while(line.length>1 && side(line[line.length-2],line[line.length-1],p)<=0)line.pop()
+      line.push(p)
+    }
+    return line.slice(0,-1)
+  }
+  return [...half(points),...half([...points].reverse())]
+}
+/** What of it lies in the picture. */
+function within(shape:Spot[]) {
+  for(const axis of [0,1] as const) for(const edge of [-1,1]) {
+    const cut:Spot[]=[]
+    shape.forEach((b,i)=>{
+      const a=shape[(i || shape.length)-1], ina=a[axis]*edge<=1, inb=b[axis]*edge<=1
+      if(ina!==inb) {
+        const u=(edge-a[axis])/(b[axis]-a[axis])
+        cut.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u])
+      }
+      if(inb)cut.push(b)
+    })
+    shape=cut
+  }
+  return shape
+}
+const area=(shape:Spot[])=>Math.abs(shape.reduce((sum,[x,y],i)=>{
+  const [u,v]=shape[(i || shape.length)-1]
+  return sum+u*y-x*v
+},0))/2
+/** What is left of a rival that covers so much of the picture. Before the lamps are green and as long as a player hardly moves there is no road to see: everybody is whole. */
+export const keptOfShare=(share:number,speed:number)=>1-(1-lensShare.least)*T.MathUtils.smoothstep(share,lensShare.whole,lensShare.thin)*T.MathUtils.smoothstep(speed,...lensShare.driving)
 
 // In the chase view the lens can sit *inside* a car following close
 // behind. Test the segment to the player in world space so this also

@@ -19,29 +19,33 @@ export interface Shot {
 }
 export interface FilmOptions { readonly after?: () => void, readonly land?: number, readonly wipe?: string }
 export interface Win {
-  readonly summary: string, readonly score?: number, readonly stars?: 0 | 1 | 2 | 3
-  readonly count?: { readonly value: number, readonly unit?: string, readonly best?: number }
+  readonly summary: string, readonly score?: number
   readonly at?: { x: number, z: number, yaw: number }, readonly from?: Readonly<Record<'aron' | 'joi', { readonly x: number, readonly y: number, readonly z: number }>>, readonly machine?: import('three').Object3D
   readonly stay?: boolean
-  readonly dance?: (t: number, beat: number) => void, readonly who?: readonly string[], readonly last?: boolean
+  readonly who?: readonly string[]
   readonly medal?: { enamel?: number, ribbon?: readonly [number, number], picture?: string }
 }
 export interface GuideStep {
-  readonly key?: string, readonly press?: 'hold' | 'tap', readonly seat?: 'driver' | 'helper'
+  readonly key?: string, readonly press?: 'hold' | 'tap', readonly seat?: 'driver' | 'helper', readonly waited?: boolean
   readonly at?: () => Vector3, readonly glow?: import('three').Object3D, readonly after?: readonly [number, number], readonly auto?: (dt: number) => void
 }
 export type Words = Readonly<Record<string, { readonly who: string, readonly is: string, readonly en: string }>>
 export interface Frame {
   readonly playing: boolean
+  /** The kit holds the pedal down, for nobody has touched a key. */
+  readonly alone?: boolean
   /** The lens of the last picture, a film's as well. By its real type, so that the type check tells whoever takes it out. */
   readonly cuts?: Pick<MissionCut, 'last'>
   film(shots: readonly Shot[], options?: FilmOptions): void
   cut(kind: string, change?: () => void | Promise<void>, options?: { seconds?: number, play?: boolean, after?: () => void }): void
   words(lines: Words): void
   say(id: string, now?: boolean): void
-  before(view: { eye: Vector3, aim: Vector3, fov?: number }): void
+  /** The strip top left, once a frame while they play. The plain one has none. */
+  steps?(done: number, total: number, look?: { readonly title?: string, readonly part?: number }): void
   wipes(...kinds: string[]): void
   win(win: Win): void
+  /** The celebration, once it has begun: which part of it, and whether its page stands there. */
+  readonly party?: { readonly done: boolean, readonly play: { readonly phase: string } }
   readonly guide: { step(id: string, step: GuideStep): void, did(): void, clear(): void }
 }
 
@@ -49,7 +53,7 @@ const kits = import.meta.env?.MODE ? import.meta.glob<{ missionKit?(ctx: FieldCo
 const dials = import.meta.env?.MODE ? import.meta.glob<{ speedo?(ctx: FieldContext, kind: string): Dial }>('../../speedo.ts', { eager: true }) : {}
 export interface Dial { update(dt: number, state: Record<string, unknown>): void, show?(on: boolean): void, dispose(): void }
 export const dialOf = (ctx: FieldContext, kind: string): Dial | undefined => Object.values(dials)[0]?.speedo?.(ctx, kind)
-export const frameOf = (ctx: FieldContext): Frame => Object.values(kits)[0]?.missionKit?.(ctx) ?? new Plain(ctx)
+export const frameOf = (ctx: FieldContext): Frame => Object.values(kits)[0]?.missionKit?.(ctx) ?? ctx.kit as Frame | undefined ?? new Plain(ctx)
 /** What the kit hung into a world that is about to be taken down moves on to the next one. */
 export function moveFrame(from: import('three').Group, change: () => void, to: () => import('three').Group) {
   const kept = from.children.filter(o => o.name === 'Celebration' || o.name === 'Guide')

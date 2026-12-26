@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { foldPlan } from './herd-fold'
 import { road624 } from './road-624'
-import { bandsAt, crossing, fold, ford, lookout, washing } from './shepherd-land'
+import { bandsAt, crossing, fold, ford, lookout, oldWall, washing } from './shepherd-land'
 import { films, type FilmName, type ShepherdPlay } from './shepherd-play'
 
 // The lens of the round-up. It never cuts: every film begins at the picture that
@@ -38,8 +38,19 @@ export class ShepherdCamera {
   private boom = 7
   private lift = 4
   private side = 0
+  /** How much the wheels climb, how high the bank behind them is, and how near they are to the old wall. */
+  private climbs = 0
+  private falls = 0
+  private stones = 0
   private across = 0
+  /** How much higher it goes to see over the brink of the bank. */
+  private brink = 0
   private readonly there = look()
+  private readonly high = look()
+  /** The film before this one, how long ago it ended, and how far the lens turns on its way up. */
+  private past?: FilmName
+  private since = 0
+  private round = 0
   private shake = 0
   private fresh = true
   private clock = 0
@@ -57,10 +68,14 @@ export class ShepherdCamera {
     this.follow(dt)
     const film = play.film?.name
     // Whoever comes back in the middle of the round-up may begin with a film: then there is no picture yet, and it starts behind the quad.
-    if (film !== this.film) { copy(this.was, this.fresh ? live : now); this.film = film }
-    if (!film) copy(now, live)
+    const { sky } = play
+    if (film !== this.film) { copy(this.was, this.fresh ? live : now); this.past = this.film; this.since = 0; this.film = film }
+    this.since += dt
+    // The film at the river does not go back behind the quad: its last look goes on until the lens is up there.
+    if (!film && this.past === 'jump' && sky.rising && sky.share < 1) shots.jump[1].to(now, films.jump + this.since, this)
+    else if (!film) copy(now, live)
     else {
-      const t = play.film!.t, keys = shots[film], out = film === 'song' || film === 'shake' || film === 'home' ? 0 : film === 'dawn' ? 2.3 : film === 'aboard' ? 1.2 : 1.5
+      const t = play.film!.t, keys = shots[film], out = film === 'song' || film === 'shake' || film === 'home' || film === 'jump' && sky.on ? 0 : film === 'dawn' ? 2.3 : film === 'aboard' ? 1.2 : 1.5
       let k = 0
       while (k + 1 < keys.length && t >= keys[k + 1].at) k++
       const key = keys[k], u = soft((t - key.at) / Math.max(.01, key.fly))
@@ -73,6 +88,8 @@ export class ShepherdCamera {
       } else copy(now, this.a)
       if (out && t > films[film] - out) this.mix(now, now, live, soft((t - films[film] + out) / out))
     }
+    if (sky.share > 0) this.climb(now, sky.look(this.high, (x, z) => this.seen.water(x, z) ?? this.ground(x, z)), sky.share)
+    else this.round = 0
     if (this.fresh) { this.fresh = false }
     // Never in the ground, and never in the water.
     const low = this.floor(now.eye.x, now.eye.z)
@@ -82,14 +99,27 @@ export class ShepherdCamera {
     return now
   }
   floor(x: number, z: number) { return Math.max(this.ground(x, z) + .42, (this.seen.water(x, z) ?? -99) + .35) }
+  /** Up into the sight from above and down again, as a drone goes: round what one looks at, so that it stays in the picture all the way. */
+  private climb(out: Look, to: Look, share: number) {
+    const u = share * share * (3 - 2 * share), a = dirA.subVectors(out.eye, out.aim), b = dirB.subVectors(to.eye, to.aim), da = a.length() || 1, db = b.length() || 1
+    const y = Math.atan2(a.x, a.z), p = Math.asin(clamp(a.y / da, -1, 1)), q = Math.asin(clamp(b.y / db, -1, 1))
+    // Never the other way round half way there.
+    this.round += turnTo(this.round, Math.atan2(b.x, b.z) - y)
+    const yaw = y + this.round * u, pitch = p + (q - p) * u, far = da * (db / da) ** u, flat = Math.cos(pitch) * far
+    out.aim.lerp(to.aim, u)
+    out.eye.set(out.aim.x + Math.sin(yaw) * flat, out.aim.y + Math.sin(pitch) * far, out.aim.z + Math.cos(yaw) * flat)
+    out.fov += (to.fov - out.fov) * u
+  }
   private mix(out: Look, a: Look, b: Look, u: number) {
     // The line of sight turns; the lens goes on an arc that lifts off for a long way.
     const far = a.eye.distanceTo(b.eye), rise = Math.min(9, far * .10) * 4 * u * (1 - u)
     const da = this.v.copy(a.aim).sub(a.eye).length(), db = this.v.copy(b.aim).sub(b.eye).length()
     dirA.copy(a.aim).sub(a.eye).divideScalar(da || 1)
     dirB.copy(b.aim).sub(b.eye).divideScalar(db || 1)
-    dirA.lerp(dirB, u)
-    if (dirA.lengthSq() < .05) dirA.set(dirB.z, .1, -dirB.x)
+    // By the same angle in every picture: straight from one to the other it would whip round half way.
+    const wide = Math.acos(clamp(dirA.dot(dirB), -1, 1)), sine = Math.sin(wide)
+    if (wide > 3) dirA.lerp(dirB, u).add(this.v.set(dirB.z, .1, -dirB.x).multiplyScalar(4 * u * (1 - u)))
+    else if (sine > 1e-4) dirA.multiplyScalar(Math.sin((1 - u) * wide) / sine).addScaledVector(dirB, Math.sin(u * wide) / sine)
     dirA.normalize().multiplyScalar(da + (db - da) * u)
     out.eye.lerpVectors(a.eye, b.eye, u)
     out.eye.y += rise
@@ -135,7 +165,8 @@ export class ShepherdCamera {
       // Round the end of the washing line, not through it: the lens is past it before he is.
       const by = (run.x - washing.x) * washing.dx + (run.z - washing.z) * washing.dz, close = by > -12 && by < 9
       this.boom = ease(this.boom, close ? 2.8 : 8.6 + Math.min(.9, Math.abs(run.speed) * .1), close ? 1.7 : .8)
-      this.side = ease(this.side, 5.8, 1.6)
+      // While it goes round the flock the lens is on the other side, so that they stay in the picture.
+      this.side = ease(this.side, play.passing ? -5.8 : 5.8, 1.6)
       eye.set(run.x - s * this.boom - c * this.side, 0, run.z - c * this.boom + s * this.side)
       eye.y = Math.max(ground(eye.x, eye.z) + 2.2, y + 2.9)
       const gx = tup.x - run.x, gz = tup.z - run.z, g = Math.hypot(gx, gz) + .01, k = Math.min(g, 6) * .42 / g
@@ -145,13 +176,25 @@ export class ShepherdCamera {
     }
     // Behind the quad, turned a little towards the flock, higher the farther they spread.
     const want = Math.atan2(m.x - run.x, run.z - m.z), far = Math.hypot(m.x - run.x, m.z - run.z), off = clamp(turnTo(run.yaw, want), -1.25, 1.25)
-    const still = play.part === 3 && play.bus.held && play.film?.name !== 'aboard' ? 1 : 0, heading = run.yaw + off * (.42 + .3 * clamp(1 - Math.abs(run.speed) / 4))
+    const still = play.part === 3 && play.bus.held && play.film?.name !== 'aboard' ? 1 : 0, ahead = run.yaw + off * (.42 + .3 * clamp(1 - Math.abs(run.speed) / 4)), heading = ahead + this.both(ahead)
     this.bearing += turnTo(this.bearing, heading) * (jump ? 1 : -Math.expm1(-dt * 2.6))
     const s = Math.sin(this.bearing), c = -Math.cos(this.bearing), wide = clamp((m.r - 5) / 14)
+    // Up a bank it stays low and farther back, or it would look down on their helmets. Over the old wall it goes higher, away from the stones.
+    const fx = Math.sin(run.yaw), fz = -Math.cos(run.yaw), slope = Math.max(ground(run.x + fx * 3.5, run.z + fz * 3.5) - y, y - ground(run.x - fx * 2.5, run.z - fz * 2.5)) / 3
+    this.climbs = ease(this.climbs, clamp((slope - .16) / .3), 3)
+    // Down the bank into the river the lens still stands up there: farther back it looks over the edge instead of down.
+    this.falls = ease(this.falls, part === 4 ? clamp(((ground(run.x - fx * 6, run.z - fz * 6) - y) / 6 - .16) / .2) : 0, 3)
+    this.stones = ease(this.stones, part === 2 && Math.abs((run.x - oldWall.middle.x) * .296 - (run.z - oldWall.middle.z) * .955 + 2) < 8 ? 1 : 0, 2)
     this.boom = ease(this.boom, 6.3 + 1.6 * wide + 1.8 * still + Math.min(1.2, Math.abs(run.speed) * .08), 1.6)
     this.lift = ease(this.lift, 2.9 + 2.2 * wide + 1.3 * still, 1.6)
-    eye.set(run.x - s * this.boom, 0, run.z - c * this.boom)
-    eye.y = Math.max(y + this.lift, ground(eye.x, eye.z) + 1.7)
+    const back = this.boom + 1.8 * this.climbs + 3.2 * this.falls + .6 * this.stones, up = this.lift + (2.1 - this.lift) * .8 * this.climbs + this.stones
+    eye.set(run.x - s * back, 0, run.z - c * back)
+    eye.y = Math.max(y + up, ground(eye.x, eye.z) + 1.7)
+    // The brink of the bank never stands between the lens and the wheels: it rises until it sees over it, but not so high that it looks down on their helmets.
+    let need = eye.y
+    if (part === 4) for (let u = .1; u < 1; u += .06) need = Math.max(need, y + .6 + (ground(run.x - s * back * u, run.z - c * back * u) - y - .25) / u)
+    this.brink = ease(this.brink, Math.max(0, Math.min(need, y + .5 + back * .5) - eye.y), 4)
+    eye.y += this.brink
     const lead = Math.min(16, Math.max(7, far * .7))
     aim.set(run.x + s * lead, 0, run.z + c * lead)
     aim.y = Math.min(y + 1.5, Math.max(y - 6, ground(aim.x, aim.z) + .6))
@@ -166,6 +209,14 @@ export class ShepherdCamera {
       at.fov = 50
       this.mix(live, live, at, soft(this.across))
     }
+  }
+
+  /** How far the lens has to turn so that the one that ran off and the dog that fetches it are both in the picture. */
+  private both(ahead: number) {
+    const { play, live: { eye } } = this, one = play.part === 2 && !play.film ? play.flock.sheep.find(s => s.astray && s.kept < 0) : undefined
+    if (!one) return 0
+    const to = (a: { x: number; z: number }) => turnTo(ahead, Math.atan2(a.x - eye.x, eye.z - a.z)), a = to(one), b = to(play.dog), lo = Math.min(a, b), hi = Math.max(a, b), edge = .46
+    return clamp(hi - lo > 2 * edge ? (hi + lo) / 2 : hi > edge ? hi - edge : lo < -edge ? lo + edge : 0, -.8, .8)
   }
 
   // ---- what the films need to know

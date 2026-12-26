@@ -23,11 +23,23 @@ const bowLight = /* glsl */`
 // opens, stands for a while and goes.
 export const bowTimes = { first: 34, stand: 26, round: 118 } as const
 export const rainFront = /* glsl */`
+  #ifdef RAIN
+    // These surfaces draw the shower themselves, after their own fog (showerLight): the fog's chunk leaves it to them.
+    #define SHOWER_SEEN
+  #endif
   #if defined(RAIN) || (defined(SQUALL) && defined(HIGH_WEATHER))
   #ifndef AERIAL
     // A print of the ground from above, without any air: it pours, and no sun is out.
     const vec3 aerialVeil = vec3(0.,1.,0.);
+    const vec4 aerialFront = vec4(0.);
   #endif
+  // Metres up the valley from the lens: the sea lies the other way.
+  float inland(vec2 away) { return dot(away,vec2(.24957,.96836)); }
+  // The rain of a shower on its way, at a place seen from the lens.
+  float rainThere(vec2 away) {
+    float s = inland(away);
+    return aerialFront.z*smoothstep(0.,260.,aerialFront.x - s)*smoothstep(0.,260.,s - aerialFront.y);
+  }
   ${bowLight}
   float bowTime(float age) {
     float at = mod(age - ${bowTimes.first.toFixed(1)},${bowTimes.round.toFixed(1)})*step(${bowTimes.first.toFixed(1)},age);
@@ -59,11 +71,29 @@ export const rainFront = /* glsl */`
   // The sun is out again behind the shower. Its light comes in fields that
   // move over the land, and most of it falls on the slopes that face it.
   vec3 sunAgain(vec3 surface, vec3 at, vec3 face, vec3 key, float age) {
-    if (aerialVeil.z <= 0.) return surface;
+    // Where the shower is not yet, or not any more, the sun shines while it pours here.
+    float s = inland(at.xz - cameraPosition.xz);
+    float out_ = max(aerialVeil.z,aerialFront.z*(1. - smoothstep(-300.,500.,aerialFront.x + 500. - s)*smoothstep(-60.,260.,s - aerialFront.y)));
+    if (out_ <= 0.) return surface;
     float field = textureLod(noiseMap,(at.xz + vec2(15.,6.3)*age)*vec2(.00041,.00053),2.).r;
-    float lit = aerialVeil.z*mix(.18,1.,smoothstep(.41,.57,field))*smoothstep(-.02,.42,dot(normalize(face),key));
-    return surface*(1. + lit*vec3(1.34,.98,.46)) + lit*vec3(.020,.012,.0);
+    float lit = out_*mix(.18,1.,smoothstep(.41,.57,field))*smoothstep(-.02,.42,dot(normalize(face),key));
+    // Quieter on snow, where it would draw every drift as a lump.
+    lit *= 1. - .8*smoothstep(.22,.48,min(surface.r,min(surface.g,surface.b)));
+    return surface*(1. + lit*vec3(.86,.70,.43)) + lit*vec3(.010,.007,.0);
   }
+  #ifdef moon
+    // On the land itself (ground/land-air.ts) a lid of cloud covers the tops, and torn scarves hang below it. Both are taken
+    // off again, by the very sum that laid them on, so that the mountain keeps its own sharp shapes: the scarves always,
+    // the lid as far as the sun is out. test/rain-front.test.ts watches that sum.
+    vec3 sunOnLand(vec3 surface, vec3 at, vec3 face, vec3 key, float age, float lid, float scarf, float blown) {
+      float lies = clamp(.9*lid + .5*scarf,0.,.95);
+      float stays = .72*lid*(1. - aerialVeil.z)*(1. - aerialFront.w);
+      vec3 cloud = fogColor*mix(vec3(.50,.54,.58),vec3(1.02,1.03,1.05),clamp(1.6*blown - .3 + .3*scarf,0.,1.));
+      surface = mix(max(vec3(0.),(surface - cloud*lies)/(1. - lies)),cloud,stays);
+      return sunAgain(surface,at,face,key,age);
+    }
+    #define sunAgain(surface,at,face,key,age) sunOnLand(surface,at,face,key,age,lid,scarf,blown)
+  #endif
 
   // Rain scatters light in front of the fogged ground. This keeps
   // the bow at the depth of the shower as the distant ridge recedes.
@@ -72,18 +102,34 @@ export const rainFront = /* glsl */`
     float reach = length(delta);
     if (reach < 98.) return surface;
     vec3 ray = delta/reach;
-    vec2 layer = .35*wetColumn(cameraPosition+ray*235.,age)*smoothstep(98.,350.,reach);
-    if (reach > 260.) layer += .58*wetColumn(cameraPosition+ray*518.,age)*smoothstep(260.,756.,reach);
-    if (reach > 600.) layer += .71*wetColumn(cameraPosition+ray*932.,age)*smoothstep(600.,1390.,reach);
+    // The bow stands in the rain that has gone on, a long way behind the last drops.
+    float bow = 1.3*max(bowTime(age)*rainThere(ray.xz*1900.),min(1.,3.4*aerialVeil.y*aerialVeil.z))*smoothstep(196.,661.,reach);
+    #if defined(RAIN) && defined(AERIAL)
+      // In front of the land the rain is one soft veil and no threads: what is drawn on a slope looks like a smear of the slope.
+      return showerVeil(surface,delta) + bowLight(ray,key)*bow;
+    #else
+    #ifdef AERIAL
+      // In front of the sky it hangs dark from the clouds, and its lit shafts stand in it.
+      surface = mix(surface,showerVeil(surface,ray*5200.),(1. - aerialVeil.y)*(1. - smoothstep(.09,.27,ray.y)));
+    #endif
+    vec2 layer = .35*wetColumn(cameraPosition+ray*235.,age)*smoothstep(98.,350.,reach)*aerialVeil.y;
+    float there = max(aerialVeil.y,rainThere(ray.xz*518.));
+    if (reach > 260.) layer += .58*wetColumn(cameraPosition+ray*518.,age)*smoothstep(260.,756.,reach)*there;
+    // The farthest stands where the shower itself does, as long as it is still out there or has gone on.
+    float off = max(1.,(max(-aerialFront.x,aerialFront.y) + 340.)/932.);
+    there = max(aerialVeil.y,rainThere(ray.xz*932.*off));
+    if (reach > 600.*off) layer += .71*wetColumn(cameraPosition+ray*932.*off,age)*smoothstep(600.,1390.,reach/off)*there;
     // Let the upper ends dissolve into the low banks of cloud.
-    layer *= .87*(1.-smoothstep(.148,.29,ray.y))*aerialVeil.y;
+    layer *= .87*(1.-smoothstep(.148,.29,ray.y));
     float west = max(0.,dot(ray,key));
     float glow = west*west*west*west;
+    layer *= mix(.4,1.,smoothstep(-.2,.6,dot(ray,key)));
     vec3 cold = mix(vec3(.181,.271,.36),vec3(.336,.391,.439),glow);
     vec3 sun = mix(vec3(.617,.728,.79),vec3(.983,.807,.597),glow);
     vec3 light = mix(surface,linearToOutputTexel(sRGBTransferEOTF(vec4(cold,1.))).rgb,1.-exp(-layer.x));
     light = mix(light,linearToOutputTexel(sRGBTransferEOTF(vec4(sun,1.))).rgb,1.-exp(-layer.y));
-    return light + bowLight(ray,key)*max(bowTime(age)*aerialVeil.y,min(1.,3.4*aerialVeil.y*aerialVeil.z))*smoothstep(196.,661.,reach)*(.78+.21*smoothstep(.07,.41,layer.y));
+    return light + bowLight(ray,key)*bow*(.78+.21*smoothstep(.07,.41,layer.y));
+    #endif
   }
   #endif
 `

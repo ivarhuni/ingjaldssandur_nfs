@@ -110,19 +110,19 @@ test('the way to a visit shows its picture and name and the one key, and no digi
     const {route,run,tick}=trip('birds')
     const panel=valleyPanel(ctx,route)
     const seen=new Set<string>()
-    const key=()=>body.querySelector('.key-sign')!.classList.contains('on')
+    const key=()=>!body.querySelector('.glass-key')!.hidden
     panel.update(.1,run)
     assert.ok(key(),'the key is there from the first moment')
-    assert.equal(body.querySelector('.key-sign kbd')!.textContent,'W')
+    assert.equal(body.querySelector('.glass-key kbd')!.textContent,'W')
     for(let i=0;i<3800 && route.nearby!==route.goal;i++) {
       tick()
-      panel.update(.1,run)
+      panel.update(.1,run,true)
       if(i>40&&Math.abs(run.speed)>2)assert.ok(!key(),'and gone once the car rolls')
       for(const text of shownText(body))seen.add(text)
     }
     assert.ok([...seen].some(text=>text.includes(atlasPlace('birds').title)))
     assert.deepEqual(digitsIn([...seen]),[],lang)
     panel.dispose()
-    assert.equal(body.querySelector('.key-sign'),null)
+    assert.equal(body.querySelector('.glass-key'),null)
   }
 })

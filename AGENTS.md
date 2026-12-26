@@ -11,7 +11,7 @@ Before working in a directory, read its AGENTS.md. Read [src/AGENTS.md](src/AGEN
 - Remove a lane's worktree as soon as its branch merges, and a review or scratch worktree as soon as its run ends, after checking that it holds no uncommitted files. Keep no unneeded worktrees in either repository.
 - Keep experiments, captures, review drafts and profiles in the ignored directory `.studio/`. Record durable decisions, limitations and reproduction steps in `production/`. Never commit local login state, profile data or credentials. The main checkout's ignored `.studio/valley/gh` folder holds the GitHub login. Never delete, print or copy it.
 - Use the checked-in Game Studios workflow in `project.yaml` and `tools/game-studios/`. Preserve its provenance.
-- When working autonomously, publish an official release on GitHub every four hours (owner, 23 December 2026), at a sensible cut-off point, and finish each step before starting many more. Always know the next two or three steps.
+- When working autonomously, publish one official release a day on GitHub, starting the release process at 07:00 (owner, 25 December 2026), with what is whole by then, and finish each step before starting many more. Always know the next two or three steps.
 - Use free tools and free GitHub features only. Local CI on this Mac (`npm run ci`, [scripts/local-ci.zsh](scripts/local-ci.zsh)) is the only CI. GitHub Actions is switched off in both repositories; add no `.github/` folder or workflow.
 
 ## Git
@@ -48,6 +48,7 @@ Ship Icelandic first and English as an option. Keep user-imported music in the p
 - Use Node and npm from the project root. Run `npm ci` in a fresh checkout. Use `npm run dev` for a loopback preview. The entry point is `src/main.ts`.
 - Use focused tests while iterating. Run `npm run check`, `npm test`, `SANDUR_RACE_SWEEP=1 npm test`, `npm run studio:test` and `npm run smoke` on integrated work.
 - On macOS run `npm run studio:test -- --cmd 'env LC_ALL=en_US.UTF-8 npm test'` so the installer fixture can read Icelandic characters. Game Studios reports the test exit code inside its output. Require `exit 0` and verify a nonempty suite in the linked log.
+- After a merge that touches a shader, a material or a mission, also run `npm run ci -- --only smoke,missions`: it opens every mission and race on all three qualities. A merge without a conflict once left a shader without its uniforms, and no unit test compiles shaders.
 - Exercise the feature in the running game including pause, retry, exit, persistence and returning to the menu. Exercise controller focus and the small desktop viewport, daylight and night, and assists as relevant.
 - Use disposable test profiles. Live profiles must never serve as test fixtures.
 - State which devices and platforms were actually exercised. Report a scripted run, a virtual controller or audio that nobody heard as exactly that.

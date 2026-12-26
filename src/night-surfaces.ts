@@ -21,7 +21,8 @@ const painted: readonly (readonly [RegExp, Finish])[] = [
 // The glass in front of a burning lamp is the brightest thing on a car.
 const burning: Readonly<Record<SkyLight, number>> = { day: 1, sunset: 1.5, rain: 1.7, aurora: 2.7 }
 
-export function dressForLamps(root: T.Object3D, light: SkyLight) {
+/** kept: the valley keeps the light it is painted with, as in a mission, and only answers the lamps. */
+export function dressForLamps(root: T.Object3D, light: SkyLight, kept = false) {
   if (light === 'day') return
   root.traverse(node => {
     const { material, userData } = node as T.Mesh
@@ -31,6 +32,6 @@ export function dressForLamps(root: T.Object3D, light: SkyLight) {
       one.color.multiplyScalar(burning[light])
     }
     const finish = userData.lamps as Finish | undefined ?? painted.find(([name]) => name.test(node.name))?.[1]
-    if (finish) for (const one of [material].flat()) underLamps(one, light, finish)
+    if (finish) for (const one of [material].flat()) underLamps(one, light, kept ? { ...finish, share: 1 } : finish)
   })
 }

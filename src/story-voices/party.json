@@ -1,0 +1,122 @@
+{
+  "party-einn-betty": {
+    "speaker": "betty",
+    "text": "Einn!",
+    "duration": 0.431,
+    "file": "party-einn-betty.mp3"
+  },
+  "party-einn-gummi": {
+    "speaker": "gummi",
+    "text": "Einn!",
+    "duration": 0.231,
+    "file": "party-einn-gummi.mp3"
+  },
+  "party-einn-halli": {
+    "speaker": "halli",
+    "text": "Einn!",
+    "duration": 0.305,
+    "file": "party-einn-halli.mp3"
+  },
+  "party-einn-una": {
+    "speaker": "una",
+    "text": "Einn!",
+    "duration": 0.316,
+    "file": "party-einn-una.mp3"
+  },
+  "party-end-betty": {
+    "speaker": "betty",
+    "text": "Takk fyrir hjálpina í dag!",
+    "duration": 1.474,
+    "file": "party-end-betty.mp3"
+  },
+  "party-end-gummi": {
+    "speaker": "gummi",
+    "text": "Þetta var nú meira flugið!",
+    "duration": 1.247,
+    "file": "party-end-gummi.mp3"
+  },
+  "party-end-halli": {
+    "speaker": "halli",
+    "text": "Vel gert hjá ykkur báðum!",
+    "duration": 1.317,
+    "file": "party-end-halli.mp3"
+  },
+  "party-end-una": {
+    "speaker": "una",
+    "text": "Viljið þið eina ferð enn?",
+    "duration": 1.161,
+    "file": "party-end-una.mp3"
+  },
+  "party-miss-betty": {
+    "speaker": "betty",
+    "text": "Nei! Nú blotna þeir!",
+    "duration": 1.487,
+    "file": "party-miss-betty.mp3"
+  },
+  "party-miss-gummi": {
+    "speaker": "gummi",
+    "text": "Æ! Hvert fóru þeir?",
+    "duration": 1.3,
+    "file": "party-miss-gummi.mp3"
+  },
+  "party-miss-halli": {
+    "speaker": "halli",
+    "text": "Æ! Ég náði þeim næstum því!",
+    "duration": 2.177,
+    "file": "party-miss-halli.mp3"
+  },
+  "party-miss-una": {
+    "speaker": "una",
+    "text": "Ja hérna! Þarna fóru þeir!",
+    "duration": 1.771,
+    "file": "party-miss-una.mp3"
+  },
+  "party-thrir-betty": {
+    "speaker": "betty",
+    "text": "Og ÞRÍR!",
+    "duration": 0.584,
+    "file": "party-thrir-betty.mp3"
+  },
+  "party-thrir-gummi": {
+    "speaker": "gummi",
+    "text": "Og ÞRÍR!",
+    "duration": 0.61,
+    "file": "party-thrir-gummi.mp3"
+  },
+  "party-thrir-halli": {
+    "speaker": "halli",
+    "text": "Og ÞRÍR!",
+    "duration": 0.589,
+    "file": "party-thrir-halli.mp3"
+  },
+  "party-thrir-una": {
+    "speaker": "una",
+    "text": "Og ÞRÍR!",
+    "duration": 0.634,
+    "file": "party-thrir-una.mp3"
+  },
+  "party-tveir-betty": {
+    "speaker": "betty",
+    "text": "Tveir!",
+    "duration": 0.459,
+    "file": "party-tveir-betty.mp3"
+  },
+  "party-tveir-gummi": {
+    "speaker": "gummi",
+    "text": "Tveir!",
+    "duration": 0.449,
+    "file": "party-tveir-gummi.mp3"
+  },
+  "party-tveir-halli": {
+    "speaker": "halli",
+    "text": "Tveir!",
+    "duration": 0.434,
+    "file": "party-tveir-halli.mp3"
+  },
+  "party-tveir-una": {
+    "speaker": "una",
+    "text": "Tveir!",
+    "duration": 0.467,
+    "file": "party-tveir-una.mp3"
+  }
+}

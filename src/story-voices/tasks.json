@@ -79,8 +79,8 @@
   },
   "haywing-ring": {
     "speaker": "brodir",
-    "text": "Fljúga í gegnum hringinn",
-    "duration": 1.422,
+    "text": "Í gegnum hringinn",
+    "duration": 0.842,
     "file": "haywing-ring.mp3"
   },
   "haywing-streamer": {
@@ -139,8 +139,8 @@
   },
   "plane-ring": {
     "speaker": "betty",
-    "text": "Fljúga í gegnum hringinn",
-    "duration": 1.512,
+    "text": "Í gegnum hringinn",
+    "duration": 0.857,
     "file": "plane-ring.mp3"
   },
   "rake-page": {

@@ -171,8 +171,8 @@ export class Lorry {
     this.lean.setFromUnitVectors(v.set(0, 1, 0), this.up)
     root.quaternion.setFromAxisAngle(v.set(0, 1, 0), -this.heading).premultiply(this.lean)
     if (dt > 0) {
-      const down = -.17 * this.full, d = Math.min(dt, .04), hum = (Math.abs(this.speed) * .06 + .05) * Math.sin(this.time * 61)
-      this.sinkV += ((down - this.sink) * 90 - this.sinkV * 6.5 + hum) * d; this.sink = T.MathUtils.clamp(this.sink + this.sinkV * d, -.27, .10)
+      const down = -.20 * this.full, d = Math.min(dt, .04), hum = (Math.abs(this.speed) * .06 + .05) * Math.sin(this.time * 61)
+      this.sinkV += ((down - this.sink) * 90 - this.sinkV * 6.5 + hum) * d; this.sink = T.MathUtils.clamp(this.sink + this.sinkV * d, -.30, .10)
       this.pitchV += ((this.full * .012 - this.pitch) * 80 - this.pitchV * 5.5) * d; this.pitch = T.MathUtils.clamp(this.pitch + this.pitchV * d, -.09, .09)
       this.rollV += (-this.roll * 80 - this.rollV * 5.5) * d; this.roll = T.MathUtils.clamp(this.roll + this.rollV * d, -.09, .09)
     }

@@ -3,7 +3,6 @@ import type { AtlasId } from './story-atlas'
 import { connectHandset, handsetClip } from './handset-sound'
 import { storyVoiceClips as clips } from './story-voices'
 import { heliVoiceId } from './flight-heli-cues'
-import { bakeryVoiceId } from './bakery-voice'
 
 // A line carried onto the road is shown for its clip's length even when
 // nothing can be heard; a missing clip gets three seconds.
@@ -15,9 +14,6 @@ export function lineSeconds(id: string|undefined) {
   const clip = id && clips[id]
   return clip ? clip.duration + 1.5 : 6
 }
-
-/** On the road and over a drawn page the speaker's plate leaves half a second after the line. */
-export const plateSeconds = (id: string|undefined) => lineSeconds(id) - 1
 
 // Vite supplies local asset URLs on desktop and data URLs in the standalone
 // build. Node can exercise the transport with an injected decoder.
@@ -37,6 +33,8 @@ async function decode(ctx: AudioContext, id: string, signal: AbortSignal) {
 export function storyVoiceId(play: Pick<StoryPlay,'chapter'|'cue'>) {
   const {phase,index}=play.cue
   if (phase === 'done') return
+  const own = phase === 'outro' && play.chapter.outro[index]?.cue
+  if (own) return own
   return `${play.chapter.id}-${phase}-${index + 1}`
 }
 
@@ -45,9 +43,11 @@ export function storyVoiceId(play: Pick<StoryPlay,'chapter'|'cue'>) {
 const farewells = new Set<AtlasId>(['plane', 'haywing', 'birds', 'heli', 'quad', 'six', 'sled'])
 export function activityVoiceId(id: AtlasId, phase: string, index: number) {
   if (id === 'heli' && phase === 'drive') return heliVoiceId(index)
-  if (id === 'bakery') return bakeryVoiceId(index)
+  // Gummi speaks through the mission's own kit there.
+  if (id === 'bakery') return
   // The three captains of kubb each have their own ending.
   if (phase === 'outro' && id === 'kubb') return `host-kubb-outro-${index + 1}`
+  if (phase === 'outro' && id === 'quad' && index === 1) return 'host-quad-outro-2'
   if (phase === 'outro' && index === 0 && farewells.has(id)) return `host-${id}-outro-1`
   if (id === 'christmas') {
     if (phase === 'drive' && index > 0) return `host-christmas-drive-${index + 1}`
@@ -68,6 +68,8 @@ type Cue = {
   offset: number
   radio: boolean
   handset?: AudioBuffer
+  /** By the clock of the sound: whoever has not begun by then says nothing at all. */
+  by?: number
 }
 
 // Keep only the current line. Changing targets within a step or switching the
@@ -90,7 +92,9 @@ export class StoryVoice {
   ) {}
 
   /** Includes the time spent waiting for the local recording. */
-  get pending() {return !!this.cue && !this.cue.ended && !this.cue.unavailable}
+  get pending() {return !!this.cue && !this.cue.ended && !this.cue.unavailable && !this.missed(this.cue)}
+  /** It was only to be said at once, and the moment has gone by. */
+  private missed({by,offset}:Cue) {return by !== undefined && !offset && !this.source && this.ctx.currentTime > by}
 
   get transmitting(): boolean {
     return !!this.source?.buffer && !!this.cue?.radio && (!this.ctx.state || this.ctx.state === 'running')
@@ -141,8 +145,10 @@ export class StoryVoice {
   // A scene's line by id, at once. onEnd fires only when a recording was
   // heard to its end; a scene's own clock moves it on without one. A radio
   // line that has no recording still gets the squelch of the handset.
-  play(id: string, onEnd?: () => void, radio = false) {
+  // late: seconds it may take to be read, for what is only said at once.
+  play(id: string, onEnd?: () => void, radio = false, late?: number) {
     this.select(id, undefined, onEnd, 0, radio)
+    if (this.cue && late !== undefined) this.cue.by = this.ctx.currentTime + late
   }
 
   // Seconds into the recording that sounds now.
@@ -232,6 +238,8 @@ export class StoryVoice {
   private start() {
     const cue = this.cue
     if (!this.enabled || !cue?.buffer || this.source || cue.offset >= cue.buffer.duration) return
+    // A count that comes after the throw is no count.
+    if (this.missed(cue)) return this.clear()
     const buffer = cue.buffer
     const source = this.ctx.createBufferSource()
     if (cue.radio) {

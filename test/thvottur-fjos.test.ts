@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import * as T from 'three'
 import { keepPack, type Species } from '../src/creatures/pack'
 import { begin } from '../src/missions/thvottur-fjos/play'
+import { assetsUnder, dispose } from '../src/scene-assets'
 import { words } from '../src/missions/thvottur-fjos/words'
 import type { FieldContext } from '../src/field'
 import type { MissionField } from '../src/missions/mission'
@@ -87,4 +88,24 @@ test('seven lines, nothing on the lens, no animal voice and no sound that climbs
   const play = readFileSync(new URL('../src/missions/thvottur-fjos/play.ts', import.meta.url), 'utf8')
   assert.ok(!/splat|sound\?\.say\(|scared|vf-mad/.test(play))
   for (const [, args] of play.matchAll(/hit\(([^)]*)\)/g)) assert.ok(args.split(',').slice(2).every(a => /^[\s\d.]+$/.test(a)), args)
+})
+
+// The foam is given back by its own maker as well: it also has to let go of its paint.
+type Thing = { root: T.Object3D, suds: { mesh: T.Object3D } }
+test('the machines and the washing place are given back once, and by the stage', () => {
+  const { mission, root } = visit(), { massey, trailer, place } = mission as unknown as { massey: Thing, trailer: Thing, place: T.Object3D }, foam = assetsUnder(massey.suds.mesh), counts = new Map<string, number>()
+  assetsUnder(trailer.suds.mesh).forEach(a => foam.add(a))
+  for (const [name, one] of Object.entries({ massey: massey.root, trailer: trailer.root, place })) {
+    let i = 0
+    for (const asset of assetsUnder(one)) {
+      if (foam.has(asset)) continue
+      const id = name + ' ' + asset.constructor.name + ' ' + i++
+      counts.set(id, 0)
+      ;(asset as unknown as T.EventDispatcher<{ dispose: object }>).addEventListener?.('dispose', () => counts.set(id, counts.get(id)! + 1))
+    }
+  }
+  assert.ok(counts.size >= 10)
+  mission.dispose()
+  dispose(root)
+  assert.deepEqual([...counts].filter(([, n]) => n !== 1), [])
 })

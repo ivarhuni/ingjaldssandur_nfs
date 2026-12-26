@@ -10,7 +10,7 @@ Aron and his grandfather Jói spend a year helping around Ingjaldssandur. Kolla 
 
 ## Playing together
 
-Open **Saga / Story**. On **Hver keyrir? / Who’s driving?**, pick Aron Máni or Jói Afi to drive. The other helps. Open the book at Brekka on the valley map. Start with **Hvar er markið?** for the full story or **För í snjónum** for a winter ride. Hold the accelerator to follow the arrow or steer to take over. A solo player can do both jobs. Two players can [swap roles](../docs/play-guide.md#aron-and-grandpa) in the pause menu. There is no countdown to beat.
+Open **Ævintýri Arons & Afa / Aron & Afi’s Adventures**. On **Hver keyrir? / Who’s driving?**, pick Aron Máni or Jói Afi to drive. The other helps. Open the book at Brekka on the valley map. Start with **Hvar er markið?** for the full story or **För í snjónum** for a winter ride. Hold the accelerator to follow the arrow or steer to take over. A solo player can do both jobs. Two players can [swap roles](../docs/play-guide.md#aron-and-grandpa) in the pause menu. There is no countdown to beat.
 
 **Jói and Aron are silent throughout.** Eleven relatives and friends speak Icelandic. Distant voices crackle over the radio. Leave room for the child playing Aron to answer, point to a gate or count the turns of the bale wrapper.
 
@@ -35,7 +35,7 @@ The ten chapters contain 21 driving steps and 58 lines in each language. The boo
 | 7 · Pakkinn hennar Kollu | Fetch hay at Brekka and fill three racks. Look for Kolla at the first one. | Ullarlagður |
 | 8 · Kakó undir stjörnum | Deliver two bundles of clean wood to the adults near Samkomuhúsið. Drive to the lookout for the bonfire and the aurora. | Kakóskegg |
 | 9 · För í snjónum | Jump through five snowy gates. Tap in midair to light the sky gold. Return to Hraun for Gauja’s flag. | Fáninn hennar Gauju |
-| 10 · Þar sem allir bíða | Cross the bridge over Áin, follow seven gates on Road 624 and finish at Sæból. | Við afi |
+| 10 · Þar sem allir bíða | Opens when all ten signs are lit and the bridge glows. In snow: cross the bridge over Áin, follow seven gates on Road 624 and finish at Sæból. | Við afi |
 
 ## Family resemblance
 
@@ -55,11 +55,13 @@ The [valley notes](../docs/geography.md) and [Brekka references](../docs/brekka-
 
 Run `node_modules/.bin/tsx --test test/story-{book,play,age,afi-art,suits,crew,games,beach-clean,snow-arc,atlas}.test.ts` from the project root in zsh. These checks cover both languages, silent leads, character art, costumes, saves and replays. The driving tests run every chapter on the game terrain at 30, 60 and 120 Hz. A playtest with a child is still needed to judge how the controls feel.
 
-For a hands-on check, start with a disposable profile. Call the first sheep, leave, switch languages and resume. The next target should be the second sheep. Finish, replay, then return to the chapter list and check the souvenir. In chapter eight, the last task should only take the player to the lookout. In chapter ten, the first gate should come after the bridge.
+For a hands-on check, start with a disposable profile. Call the first sheep, leave, switch languages and resume. The next target should be the second sheep. Finish, replay, then return to the shelf and check the souvenir. In chapter eight, the last task should only take the player to the lookout. Chapter ten should be shut, with a dark bridge on its page, until the tenth sign is lit; then it is driven in snow and the first gate should come after the bridge.
 
 The [bilingual script](../src/story-book.ts) defines the two leads and eleven speakers in `StoryPerson`. The `StorySpeaker` type excludes Jói and Aron from dialogue in both languages. The [routes and saves](../src/story-play.ts) use stable chapter IDs. The two Fable and two Opus proposals informed the field haircut, pancake, hay parcels, cocoa, logbook and return of the same sheep in winter. The playable sequence follows the actual jobs and closes at Bettý’s finish line.
 
 ## Beyond the logbook
+
+[One list](../src/shelf/list.ts) holds every adventure: the ten chapters, the fourteen visits of the map and the missions with a folder of their own. The shelf, its counter and what is offered next all read it, and `test/shelf.test.ts` fails when an adventure is missing from it. After a build, `node scripts/check-shelf.mjs` counts the presses from home and walks every card, and `--open` starts each adventure and comes back to its card.
 
 The 14 pictures on the [playable map](../docs/images/saga/valley.png) group into eleven roadside stops. Drive there follows the 624 landscape. Turnouts, meadow links, signs and the compressed paths between the farms are creative interpretations. The vehicle changes at arrival. A completed visit marks the map and lights the corresponding roadside sign. A single star for the logbook needs all ten chapters.
 
@@ -71,9 +73,9 @@ The [old airstrip](../docs/airport.md) is the starting point for three flying ad
 
 In **Þyrlubjörgun**, Gummi í Ástúni waits on the airstrip apron beside his three-wheeled red Massey after a rear wheel rolled down to the sand at Sæbólsvík. Aron Máni and Jói Afi fly the red rescue helicopter out through boost gates, sweep the beach with the light (startling a puffin first), winch the wheel up in three counted pulls and bring it back so the tractor starts. Adda Langamma then calls over the radio because Kolla’s lamb is stuck on a gravel bar in Áin; they follow the river low, lift the lamb in a basket to Brekka’s home field and finish with a victory lap and a counted landing on the pad. The runaway wheel, the stranded lamb, Gummi’s Massey parked at the airstrip, the landing pad in Brekka’s home field and the storybook-size puffin are creative interpretations. Nobody and no animal is hurt or in danger.
 
-The Christmas drive includes four stops and 32 musical rounds. The open trails have 28 goals across the quad, six-wheeler and snowmobile. The three farm teams in Kubb and the seven-stage bread recipe have their own saves. Fishing returns each catch to Áin. The bird hunt uses a camera. Jói and Aron leave the bonfire to the grown-ups and take the litter to a sorting skip.
+The Christmas drive includes four stops and 32 musical rounds. The open trails have 28 goals across the quad, six-wheeler and snowmobile. The three farm teams in Kubb and the lummur in the barn at Ástún have their own saves. Fishing returns each catch to Áin. The bird hunt uses a camera. Jói and Aron leave the bonfire to the grown-ups and take the litter to a sorting skip.
 
-The gathering at Ástún in [this photograph](https://www.flickr.com/photos/olafur/6010344830/in/album-72157627344305752) inspired the timber, corrugated walls and hanging lamp of the baking scene. The room is an interpretation. The photo caption does not identify the building.
+The gathering at Ástún in [this photograph](https://www.flickr.com/photos/olafur/6010344830/in/album-72157627344305752) inspired the timber, corrugated walls and hanging lamp of the kitchen. The room is an interpretation. The photo caption does not identify the building.
 
 ## Driver name
 

@@ -67,9 +67,9 @@ export function saebolSouth(p: Frame, w: number, d: number) {
     quad(f,0xaaa99d,[3,0,0,0],[-edge,-.8,.018,-edge,-.8],[edge,-.8,.018,edge,-.8],
       [edge,.37,.018,edge,.37],[-edge,.37,.018,-edge,.37])
   }
-  wall(west,d,[[-.377*d,1.1,honey,0],[-.195*d,1.14,0,honey],[.041*d,1.88,0,0]],.85)
-  wall(south,w,[[-.255*w,1.97,honey,0],[.277*w,1.97,0,honey]],1.4)
-  wall(east,d,[[-.34*d,1.79,0,honey],[0,1.79,honey,0],[.34*d,1.79,0,0]],1.4)
+  wall(west,d,[[-.377*d,1.1,0,honey],[-.195*d,1.14,honey,0],[.041*d,1.88,honey,honey]],.85)
+  wall(south,w,[[-.255*w,1.97,honey,0],[.277*w,1.97,honey,honey]],1.4)
+  wall(east,d,[[-.34*d,1.79,honey,honey],[0,1.79,honey,honey],[.34*d,1.79,0,honey]],1.4)
 
   // The entrance photo shows a raised door, a single high window and a
   // small pane in the stair cheek. Leave the hidden part of that wall plain.

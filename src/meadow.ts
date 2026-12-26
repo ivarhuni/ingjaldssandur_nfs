@@ -13,7 +13,7 @@ import { MeadowPlan, planGLSL, reachOfPlan } from './meadow-plan'
 import { farPlan, nearPlan, reachOf } from './meadow-size'
 import { shadeOf } from './meadow-ground'
 import { Trodden } from './meadow-tracks'
-import { tidy } from './meadow-tidy'
+import { tidy, type Lawn } from './meadow-tidy'
 import { MeadowWake } from './meadow-wake'
 import type { HeathTracks } from './rough-tracks'
 import { lampMap, lampUniforms, nightShare, paintedGLSL } from './lamp-light'
@@ -145,6 +145,8 @@ const vertexShader = /* glsl */`
     if (stand <= 0.) return;
 
     vec4 herb = herbAt(root), more = chance(id,SALT + 11u);
+    // A mown lawn (meadow-tidy.ts): fine short leaves of one height, for people stand in it and it is seen from close by.
+    float lawn = 1. - smoothstep(.085,.115,turf.a);
     // Neighbours of one tuft share height, lean and colour.
     #if RING < 4
       vec4 lay = layAt(root);
@@ -152,7 +154,7 @@ const vertexShader = /* glsl */`
       vec4 lay = vec4(lot.z*.6,more.xy - .5,lot.y);
     #endif
     float dry = herb.b, mound = lay.x * herb.g;
-    Touch hit = Touch(vec2(0.),0.,9.);
+    Touch hit = Touch(vec2(0.),0.,9.,0.);
     #if RING < 3
       hit = touched(root,ground,lot.x,corner.z);
     #endif
@@ -176,7 +178,8 @@ const vertexShader = /* glsl */`
     float t = blade.z / 250.;
     float step1 = t;
     float tall = turf.a * .5 * (.58 + .70*lot.z*lot.z) * (.66 + .70*lay.w) * (1. - .30*mound) * stand;
-    float breadth = sowing.y * (.66 + .72*lot.y);
+    float breadth = sowing.y * (.66 + .72*lot.y) * (1. - .35*lawn);
+    tall = mix(tall,turf.a * .5 * (.80 + .40*lot.z) * stand,lawn);
     // One in sixteen carries a seed head on a thin stalk above the rest, more where the field is ripe.
     float ripe = .035 + .10 * dry * smoothstep(.3,.7,turf.a);
     bool seeded = more.x > 1. - ripe && turf.a > .24 && !hay;
@@ -216,7 +219,7 @@ const vertexShader = /* glsl */`
         float k = blade.w == 1. ? COMB : floor(blade.z / 250. * STEP + .5);
         float up = blade.w == 0. ? 0. : mod(k,2.) < .5 ? .66 + .34*sin(k*2.6 + 40.*lot.x) : .06;
         // The leaves of one tuft come out of a hand's breadth of soil and fall apart towards their tips.
-        tooth = (k/COMB - .5) * (.052 + .026*lot.y) * COMBED * (up > .3 ? FAN : 1.) + (up > .3 ? .020*sin(k*4.1 + 50.*lot.z) : 0.);
+        tooth = (k/COMB - .5) * (.052 + .026*lot.y) * COMBED * (1. - .5*lawn) * (up > .3 ? FAN : 1.) + (up > .3 ? .020*sin(k*4.1 + 50.*lot.z) : 0.);
         t = up;
         if (!hay) tall = min(tall,.085 + .16*turf.a) * (1. + .5*lay.w);
       }
@@ -278,7 +281,9 @@ const vertexShader = /* glsl */`
     float body = clamp(1. + flank * (1.05 + .5*mound),.52,1.65);
     // Along the ground only the tips are seen. They may not be brighter than the field they stand in.
     float level = (1. - smoothstep(.03,.22,toEye.y)) * smoothstep(12.,70.,range);
-    float deep = mix(.34 + .3*level,mix(1.40,1.04,level),pow(t,.85)) * mix(1.,.80 + .30*lay.x,herb.g);
+    float deep = mix(.44 + .2*level,mix(1.40,1.04,level),pow(t,.85)) * mix(1.,.80 + .30*lay.x,herb.g);
+    // From above one looks past the tips down to the roots, and still the field has the colour it has from the side.
+    deep *= 1. + .42*smoothstep(.30,.85,toEye.y) * mix(.30,1.,smoothstep(2.,10.,range));
     float hue = .55*lay.w + .45*lot.y;
     vec3 leaf = mix(vec3(.90,1.06,1.10),vec3(1.20,1.15,1.02),hue) * (.88 + .40*more.w);
     // The young side of the field is cool and lush, the old side ochre.
@@ -298,7 +303,9 @@ const vertexShader = /* glsl */`
     #endif
     // Dead stalks have the brightness of the field and a colour of their own.
     if (straw || hay) soil = vec3(dot(soil,vec3(.3,.6,.1))) * vec3(1.05,.98,.80);
-    tone = soil * leaf * deep * mix(1.,body,.35 + .65*t);
+    // What feet have laid flat is in the light along its whole length, and shows its pale side.
+    deep = mix(deep,1.7,hit.laid);
+    tone = soil * leaf * deep * mix(1.,body,.35 + .65*t) * mix(vec3(1.),vec3(1.34,1.30,1.16),hit.laid);
     // A gust lays the blades over and shows their pale side.
     tone *= 1. + (.34*gust - .08) * t * breeze;
     // In the great gust the whole field turns to silver.
@@ -315,22 +322,20 @@ const vertexShader = /* glsl */`
     float lit = litAt(foot + vec3(0.,tall*.6,0.));
     float facingSun = dot(normal,sun);
     float glance = .76 + .46*abs(facingSun);
-    tone *= mix(vec3(.36,.42,.57),vec3(glance),lit);
+    // What the sky alone lights is still green: the leaves round it hand their own light on.
+    tone *= mix(vec3(.42,.52,.54),vec3(glance),lit);
     #ifdef LOW_SUN
-      // Thin leaves glow all through where the sun falls on them.
-      tone += (flower ? vec3(0.) : soil * vec3(.62,.74,.05)) * leaf * lit * t * (.30 + .4*abs(facingSun));
+      // Thin leaves glow all through where the sun falls on them. The ground knows of the shade of a mountain or a cloud.
+      float sunned = smoothstep(SHADED,dot(soil,vec3(.2126,.7152,.0722)));
+      tone += (flower ? vec3(0.) : soil * vec3(.62,.74,.05)) * leaf * lit * sunned * t * (.15 + .2*abs(facingSun));
       // A blade between the lens and the sun lets the light through.
       float through = max(0.,dot(-toEye,sun));
       through *= through * through;
-      tone += (flower ? petal * .5 : soil) * sunlight * lit * vec3(1.05,1.12,.42) * through * t * (1.6 + .9*gust);
+      tone += (flower ? petal * .5 : soil) * sunlight * lit * sunned * vec3(1.05,1.12,.42) * through * t * (1.6 + .9*gust);
       vec3 half2 = normalize(sun + toEye);
-      float gloss = pow(max(0.,dot(normal,half2)),26.);
-      tone += sunlight * lit * gloss * t * (straw || flower ? .03 : .11);
-    #endif
-    #ifdef WET
-      // Drops hang from the tips and wink as the blades move.
-      float wink = pow(max(0.,sin(time*(1.1 + 2.*lot.x) + 40.*lot.y + dot(toEye,vec3(23.,17.,29.)))),24.);
-      tone += step(.86,more.z) * wink * t * t * vec3(.62,.70,.74) * (1. - smoothstep(20.,70.,range));
+      // Under a cloud nothing glistens: there it drew a white rim round every leaf of a dark field.
+      float gloss = pow(max(0.,dot(normal,half2)),26.) * sunned;
+      tone += sunlight * lit * gloss * t * (straw || flower ? .03 : .085);
     #endif
     #ifdef LAMPS
       #ifdef LAND
@@ -419,8 +424,9 @@ export class Meadow {
   private sown = false
   /** This field is a race's, so the first cars are those of its drivers. */
   private raced = false
-  /** The lawns it knows of (meadow-tidy.ts). */
-  private tidied = 0
+  /** The lawns its maps were drawn with (meadow-tidy.ts), and the number they had. */
+  private kept: readonly Lawn[] = []
+  private tidied = -1
   private guests = 0
   /** Height of the ground below each square, so that squares behind a rise or above the picture are left out. */
   private readonly lies = rings.map(() => new Map<number, number>())
@@ -448,13 +454,13 @@ export class Meadow {
       cars: { value: Array.from({ length: maxCars }, () => new T.Vector4()) },
       bodies: { value: Array.from({ length: maxCars }, () => new T.Vector4()) }, parked: { value: 0 }, trod: { value: 0 },
       sightFrom: { value: new T.Vector3() }, sight: { value: new T.Vector4() },
-      trodden: { value: this.trodden.target.texture }, owners: { value: this.trodden.owners }, now: { value: 0 }, ...gusts.uniforms,
+      trodden: { value: this.trodden.target.texture }, owners: { value: this.trodden.owners }, now: { value: 0 }, rolled: { value: 0 }, ...gusts.uniforms,
       nightShare: { value: new T.Vector2(...nightShare[light] ?? [1, 1]) }, lampMap, ...lampUniforms }
     this.root.name = 'Meadow'
     this.fields = rings.map((ring, i) => {
       const { geometry, corner } = patch(ring)
       const material = new T.ShaderMaterial({ name: 'Meadow grass r' + i, side: T.DoubleSide, lights: true, fog: true, toneMapped: false,
-        defines: { RING: ring.look, SALT: i + 'u', GATHER: ring.gather, COMB: ring.levels.length + '.', STEP: ((ring.levels.length - 1) / Math.max(.01, ring.levels.at(-1)!)).toFixed(3), COMBED: ring.comb?.[0] ?? '1.', FAN: ring.comb?.[1] ?? '1.', ...(sunny && { LOW_SUN: 1 }), ...(light === 'rain' && { WET: 1 }), ...(light !== 'day' && { LAMPS: 1 }), ...(soil instanceof T.MeshStandardMaterial && { LAND: 1 }) },
+        defines: { RING: ring.look, SALT: i + 'u', GATHER: ring.gather, COMB: ring.levels.length + '.', STEP: ((ring.levels.length - 1) / Math.max(.01, ring.levels.at(-1)!)).toFixed(3), COMBED: ring.comb?.[0] ?? '1.', FAN: ring.comb?.[1] ?? '1.', ...(sunny && { LOW_SUN: 1, /* How light the ground is in full shade and in the sun. */ SHADED: light === 'day' ? '.060,.120' : '.036,.066' }), ...(light !== 'day' && { LAMPS: 1 }), ...(soil instanceof T.MeshStandardMaterial && { LAND: 1 }) },
         uniforms: { ...T.UniformsUtils.clone(T.UniformsLib.fog), ...T.UniformsUtils.clone(T.UniformsLib.lights), ...this.shared,
           fade: { value: new T.Vector4(...ring.fade) }, sowing: { value: new T.Vector2(ring.tile / ring.cells, ring.width) } },
         vertexShader, fragmentShader })
@@ -492,22 +498,22 @@ export class Meadow {
 
   /** How fast the car goes that has just met a bush. */
   private readonly gone = new T.Vector2()
-  private goer?: T.Object3D
   private readonly shaken = (x: number, y: number, z: number, colours: readonly number[], many: number) => {
     this.wake.shake(x, y, z, this.gone.x, this.gone.y, colours, many)
-    // A few twigs come along.
-    if (this.goer) this.wigs.gather(this.goer, .09, 0)
   }
   private readonly torn = (x: number, z: number, reach: number, much: number) => this.wake.burst(x, z, reach, much, this.trodden.now)
+  /** The wind of a rotor goes over the grass, two and a half metres outwards. */
+  private readonly pressed = (x: number, z: number, nx: number, nz: number) => this.trodden.stroke(x, z, nx * 2.5, nz * 2.5, 1.7)
 
   /** Where the cars stand, once a frame. They flatten what is below them and part what is beside them. */
   part(cars: readonly GrassCar[], dt: number) {
     const { parked, trodden, wearers } = this
     parked.length = wearers.length = 0
-    trodden.now += dt
+    trodden.pass(dt)
     this.shared.now.value = trodden.now
+    this.shared.rolled.value = trodden.rolled
     for (const [i, car] of cars.entries()) {
-      if (!car.root.visible) continue
+      if (!car.root.visible) { trodden.leave(car.root); continue }
       place.setFromMatrixPosition(car.root.matrixWorld)
       nose.set(0, 0, -1).transformDirection(car.root.matrixWorld)
       const last = this.past.get(car.root) ?? { x: place.x, z: place.z, speed: 0, extent: measureBody(car.root) }
@@ -519,24 +525,22 @@ export class Meadow {
       if (!car.clean) wearers.push({ root: car.root, half: extent.x - .3, reach: extent.z - .45 })
       parked.push({ who: i, x: place.x, y: place.y, z: place.z, nx, nz, right: extent.x - .3, ahead: extent.z - .5, speed: last.speed, away: 0 })
       const { rear, rearTyre } = car.axles ?? {}
+      if (!(dt > 0) || rear === undefined || !rearTyre) continue
       // On the road there is nothing to press down or tear out, and neither is there in the air.
-      if (!(dt > 0) || rear === undefined || !rearTyre || this.land.nearbyRoad(place.x, place.z) < this.half + .6 || place.y - this.land.height(place.x, place.z) > 1.1) continue
-      trodden.roll(car.root, { x: place.x - nx * rear, z: place.z - nz * rear, rx: -nz, rz: nx, track: rearTyre.x, width: Math.max(.42, rearTyre.width * 1.6), body: extent.x - .3 })
+      const grass = this.land.nearbyRoad(place.x, place.z) >= this.half + .6 && place.y - this.land.height(place.x, place.z) <= 1.1
+      trodden.roll(car.root, { x: place.x - nx * rear, z: place.z - nz * rear, rx: -nz, rz: nx, track: rearTyre.x, width: Math.max(.42, rearTyre.width * 1.6), body: extent.x - .3 }, grass)
+      if (!grass) continue
       this.wake.drive(car.root, { x: place.x, y: place.y, z: place.z, nx, nz, rear, track: rearTyre.x, right: extent.x - .3, ahead: extent.z - .5, speed: last.speed }, trodden.now, dt, i < 2 ? 1 : .45)
       this.gone.set(nx * last.speed, nz * last.speed)
-      this.goer = car.root
       this.shrubs.brush(place.x, place.z, nx, nz, extent.x - .3, extent.z - .5, last.speed * dt, this.shaken)
     }
-    this.goer = undefined
     this.wigs.update(wearers, dt)
-    gusts.settle(trodden.now, dt, this.torn)
-    if (dt > 0 && parked.length) this.wake.breathe(parked[0].x, parked[0].z, trodden.now, dt, this.land.time.value)
+    gusts.settle(trodden.now, dt, this.torn, this.pressed)
   }
 
-  /** The field of a race, behind the loading screen: every roof is measured, and hay blows off within seconds. */
+  /** The field of a race, behind the loading screen: every roof is measured. */
   race(cars: readonly GrassCar[]) {
     this.raced = true
-    this.wigs.brief = true
     this.part(cars, 0)
     this.wigs.fit(this.wearers)
   }
@@ -568,7 +572,7 @@ export class Meadow {
     }
     shared.parked.value = n
     this.guests = n
-    shared.trod.value = this.trodden.now - this.trodden.last < 41 ? 1 : 0
+    shared.trod.value = this.trodden.lies ? 1 : 0
   }
 
   /** In a race nothing stands higher than the line from a driver's lens to the sills of his own car. A lens in the car, or one that films from afar, asks for nothing. */
@@ -623,7 +627,9 @@ export class Meadow {
       // Somebody works here now, or has packed up: these places are drawn again.
       const { value: origin } = shared.origin
       tidy.fill(origin)
-      for (const { x, z, radius, tall } of tidy.since(this.tidied)) if (tall < Infinity) for (const map of [...this.plans, ...this.wide]) map.forget(x, z, radius + 3)
+      const kept = [...tidy.lawns], changed = this.tidied < 0 ? [] : [...this.kept.filter(l => !kept.includes(l)), ...kept.filter(l => !this.kept.includes(l))]
+      for (const { x, z, radius, tall } of changed) if (tall < Infinity) for (const map of [...this.plans, ...this.wide]) map.forget(x, z, radius + 3)
+      this.kept = kept
       this.tidied = tidy.version
       this.shrubs.forget()
     }

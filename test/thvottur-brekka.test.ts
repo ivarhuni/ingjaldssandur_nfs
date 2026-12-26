@@ -26,12 +26,12 @@ function visit(pedals?: () => readonly boolean[]) {
 }
 const step = 1 / 30, south = 0
 
-const lines = ['wb-1', 'wb-2', 'wb-hello', 'wb-pane', 'wb-roof', 'wb-white']
+const lines = ['wb-1', 'wb-2', 'wb-barn', 'wb-boy', 'wb-hello', 'wb-pane', 'wb-roof', 'wb-what', 'wb-white']
 
-test('whoever only holds the pedal washes all of Brekka in about three minutes: the first wall is white within forty seconds', () => {
+test('whoever only holds the pedal washes all of Brekka and the barn in under four minutes: the first wall is white within forty seconds', () => {
   const { mission, ends, world } = visit(), seconds = Array.from({ length: mission.parts! + 1 }, () => 0)
   assert.equal(world.getObjectByName('Farms · brekka'), undefined, 'the valley\'s own house has stepped aside')
-  assert.equal(mission.parts, 4)
+  assert.equal(mission.parts, 5)
   let t = 0, white = 0
   for (; t < 420 && !ends.length; t += step) {
     mission.update(step, drive({ throttle: 1 })); seconds[mission.part] += step
@@ -40,7 +40,8 @@ test('whoever only holds the pedal washes all of Brekka in about three minutes: 
   console.log('white after', white.toFixed(1), 'seconds a part', seconds.map(s => s.toFixed(1)).join(' '), 'washed', ends[0]?.score)
   assert.equal(ends.length, 1)
   assert.ok(white > 20 && white < 40, 'the wall took ' + white)
-  assert.ok(t > 150 && t < 205, 'it took ' + t)
+  // With the two films, fourteen seconds, it stays under four minutes.
+  assert.ok(t > 165 && t < 225, 'it took ' + t)
   seconds.forEach((s, i) => assert.ok(s < 66, 'part ' + (i + 1) + ' took ' + s))
   mission.dispose()
   assert.ok(world.getObjectByName('Farms · brekka'), 'and comes back')
@@ -60,7 +61,7 @@ test('nobody touches anything: after a while the game goes on by itself, slowly,
 })
 
 test('every part can be begun by itself, and the other seat may sleep', () => {
-  for (let part = 1; part <= 5; part++) {
+  for (let part = 1; part <= 6; part++) {
     const { mission } = visit()
     mission.skipTo!(part)
     assert.equal(mission.part, part - 1)
@@ -81,7 +82,7 @@ test('every part can be begun by itself, and the other seat may sleep', () => {
   clearFarms()
 })
 
-test('six lines, one tool for one key, and no sound that climbs', () => {
+test('nine lines, one tool for one key, and no sound that climbs', () => {
   assert.deepEqual(Object.keys(words).sort(), lines)
   const play = readFileSync(new URL('../src/missions/thvottur-brekka/play.ts', import.meta.url), 'utf8')
   assert.ok(!/foamer|\.say\('(?!wb-)/.test(play))

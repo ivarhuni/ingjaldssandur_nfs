@@ -151,7 +151,9 @@ test('High winter 624 carries the existing sun filter onto the ploughed shoulder
     const {fragmentShader,defines} = compile(road.material)
     assert.equal(defines?.WINTER,1)
     assert.match(fragmentShader,/#define DESCENT/)
-    assert.match(fragmentShader,/float ploughShade = 0\.;[^]*ploughShade = shade;[^]*shelf \*= [^;]*ploughShade;/)
+    assert.match(fragmentShader,/float ploughShade = 0\.;[^]*ploughShade = shade;/)
+    // The snow on the shoulder is lit like the land beside it, so the shadow reaches it with the light.
+    assert.match(fragmentShader,/openKey = reflectedLight.directDiffuse[^]*key = openKey[^]*reflectedLight.directDiffuse = mix\(reflectedLight.directDiffuse,key \+ lamps,snowEdge\)/)
     assert.equal(fragmentShader.match(/texelFetch\(mapDepth/g)?.length,1)
     assert.equal(fragmentShader.match(/roadSun\( directionalShadowMap/g)?.length,1)
     road.geometry.dispose()

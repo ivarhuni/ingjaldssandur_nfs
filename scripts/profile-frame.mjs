@@ -174,7 +174,7 @@ async function open(scene, url) {
     await click('players-1')
     await screen('story-setup')
     await click('story-continue')
-    await click('atlas-year')
+    await screen('shelf')
     await click('story-0')
   } else {
     await page.evaluate(() => { window.sandurProfile.ready = () => document.body.dataset.screen === 'field' })

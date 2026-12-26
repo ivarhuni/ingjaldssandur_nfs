@@ -4,7 +4,7 @@ import { iFyrra } from './i-fyrra'
 
 export const allHere:Cutscene={
   id:'s10-end',title:{is:'Þar sem allir bíða',en:'Where everybody waits'},stamp:'cup',site:'saebol',
-  total:40,open:0,world:{light:'aurora',winter:false},
+  total:40,open:0,world:{light:'aurora',winter:true},
   cast:['aron','joi','kristjan','arelia','sigurvins','betty','logi','eyrun','kolla','car','grid'],
   handoff:{vehicle:'cx30',mark:'saebol.finish',speed:8,liveAt:40},
   shots:[
@@ -33,11 +33,11 @@ export const allHere:Cutscene={
         {who:'kristjan',at:'saebol.kristjan',t:18,do:'carry',dur:2.6},{who:'kristjan',at:'saebol.kristjan',t:20.75,do:'arm',dur:1.6},
         {who:'logi',at:'saebol.logi',t:21.88,do:'slap',dur:.77},{who:'logi',at:'saebol.logi',t:22.96,do:'watch',dur:1.65},
         {who:'eyrun',at:'saebol.mamma',t:22.93,do:'slap',dur:1.14},{who:'eyrun',at:'saebol.mamma',t:24.24,do:'wave',dur:1.52}],
-      lines:[{t:19,cue:'s10-end-3',who:'sigurvins',via:'radio',is:'Logi hlær: Á næsta ári tek ég hann aftur, litli bróðir!',
-        en:'Logi laughs: next year I am taking it back, little brother!',hold:3.6,
-        shown:{who:'logi',is:'Á næsta ári tek ég hann aftur, litli bróðir!',en:'Next year I am taking it back, little brother!'}},
-        {t:23,cue:'s10-end-4',who:'sigurvins',via:'radio',is:'Og mamma blikkar: Eða ég!',en:'And Mamma winks: or I will!',hold:1.9,
-          shown:{who:'eyrun',is:'Eða ég!',en:'Or I will!'}}],
+      lines:[{t:19,cue:'s10-end-3',who:'sigurvins',via:'radio',is:'Logi hlær: Þið kveiktuð ljósin. Bikarinn er ykkar!',
+        en:'Logi laughs: you lit the lights. The Cup is yours!',hold:3.9,
+        shown:{who:'logi',is:'Þið kveiktuð ljósin. Bikarinn er ykkar!',en:'You lit the lights. The Cup is yours!'}},
+        {t:23,cue:'s10-end-4',who:'sigurvins',via:'radio',is:'Og mamma blikkar: Næst vinn ég!',en:'And Mamma winks: next time I win!',hold:2.6,
+          shown:{who:'eyrun',is:'Næst vinn ég!',en:'Next time I win!'}}],
       cues:[{at:18.65,cue:'glint'},{at:21.73,cue:'bell'},{at:22.31,cue:'tick'},...hornSignature('eyrun',25.02)]},
     {t0:26,dur:4.4,cam:{kind:'two',on:'saebol.podium',from:[.4,1.47,4.22],to:[.29,1.39,3.67],aim:[.41,1.32,0],fov:42,move:'push'},
       acts:[{who:'arelia',at:'saebol.look',t:26,do:'smile',dur:4.38},{who:'aron',at:'saebol.kid',t:26,do:'glance',toward:'arelia',face:'grin',dur:3.4},

@@ -113,6 +113,8 @@ const letters:readonly (readonly (readonly XY[])[])[]=(()=>{
 const bent=(points:readonly T.Vector3[],pieces:number)=>
   new T.CatmullRomCurve3([...points],false,'centripetal').getPoints(pieces)
 
+const hallIron=0x26343f,hallBoard=0xb5342a,nowhere=new T.Matrix4().makeScale(0,0,0)
+
 type Mounted={id:NeonPlace,site:T.Vector3,normal:T.Vector3}
 export class NeonSigns {
   readonly tubes=new NeonTubes()
@@ -120,6 +122,9 @@ export class NeonSigns {
   private readonly rolls:{p:Frame,part:number}[]=[]
   private readonly pools={position:[] as number[],glow:[] as number[],spread:[] as number[],slot:[] as number[],index:[] as number[]}
   private readonly seen=new Map<NeonPlace,{state:NeonState,at:number}>()
+  private root?:T.Group
+  private painted:[mesh:T.InstancedMesh,index:number,pose:T.Matrix4][]=[]
+  private films=0
 
   constructor(private readonly light:SkyLight,private readonly time:{value:number},private readonly book:NeonBook=neon) {}
 
@@ -127,9 +132,40 @@ export class NeonSigns {
       blackout wave and the clocks of the real lamps completely alone. */
   cover(id:NeonPlace) {
     const [first,count]=neonSlots[id]
-    const range=this.tubes.covered.value, was=range.clone()
+    const range=this.tubes.covered.value, was=range.clone(), word=id==='hall'
     range.set(first,first+count)
-    return ()=>{range.copy(was)}
+    if(word&&!this.films++)this.paint(false)
+    let over=false
+    return ()=>{
+      range.copy(was)
+      if(word&&!over&&!--this.films)this.paint(true)
+      over=true
+    }
+  }
+
+  // The painted letters of VONALAND and their rail are boxes among all the
+  // others of the farm. They are found by colour round the sign, and they
+  // leave with its glass and come back with it.
+  private paint(shown:boolean) {
+    const site=this.mounted.get('hall')?.site
+    if(!shown&&!this.painted.length&&site&&this.root) {
+      let top:T.Object3D=this.root
+      while(top.parent)top=top.parent
+      const own=[hallBoard,hallIron].map(c=>new T.Color(c)),tint=new T.Color(),pose=new T.Matrix4(),at=new T.Vector3()
+      top.traverse(mesh=>{
+        if(!(mesh instanceof T.InstancedMesh)||!mesh.instanceColor||!/^(Distant )?Farms · box$/.test(mesh.name))return
+        for(let i=0;i<mesh.count;i++) {
+          mesh.getColorAt(i,tint)
+          if(!own.some(c=>Math.abs(c.r-tint.r)+Math.abs(c.g-tint.g)+Math.abs(c.b-tint.b)<1e-4))continue
+          mesh.getMatrixAt(i,pose)
+          if(at.setFromMatrixPosition(pose).distanceTo(site)<8)this.painted.push([mesh,i,pose.clone()])
+        }
+      })
+    }
+    for(const [mesh,i,pose] of this.painted) {
+      mesh.setMatrixAt(i,shown?pose:nowhere)
+      mesh.instanceMatrix.needsUpdate=true
+    }
   }
 
   /** How large a lit farm reads from afar: 1 from the road, more from high. */
@@ -145,24 +181,29 @@ export class NeonSigns {
       this.glass(id,0,{radius:0,halo:7,glow:1.5,far:true,...(id==='bridge'?{color:0xffffff}:{})}))
   }
 
-  // Light on the grass and gravel under a sign. The grid only follows the
-  // ground, in cells of so many metres: the light is round in the shader.
-  private pool(id:NeonPlace,part:number,p:Frame,width:number,depth:number,strength:number,
-               {color=neonColor(id),deck,cell=2.2}:{color?:number,deck?:number,cell?:number}={}) {
-    const nx=2*Math.ceil(width/cell/2),nz=2*Math.ceil(depth/cell/2)
-    const {position,glow,spread,slot,index}=this.pools,first=slot.length
-    const {r,g,b}=new T.Color(color).multiplyScalar(strength)
-    for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++) {
-      const u=i/nx*2-1,v=j/nz*2-1
-      const {x,z}=p.point(u*width/2,0,v*depth/2)
+  // Light on the grass and gravel under a sign, as a lamp throws it: brightest
+  // at its foot, less with the square of the way from there, and nothing long
+  // before the rim. wide and deep are half of what shines, high its height, all
+  // in metres. A sign on a gable throws none behind the wall. The grid only
+  // follows the ground, in cells of so many metres.
+  private pool(id:NeonPlace,part:number,p:Frame,strength:number,
+               {wide=0,deep=0,high,reach,gable=false,color=neonColor(id),deck,cell=2.2}:
+               {wide?:number,deep?:number,high:number,reach:number,gable?:boolean,color?:number,deck?:number,cell?:number}) {
+    const {position,glow,spread,slot,index}=this.pools,first=slot.length,behind=2.6
+    const {r,g,b}=new T.Color(color).multiplyScalar(strength),steep=(reach/high)**2
+    const both=(half:number,n=2*Math.ceil(half/cell))=>Array.from({length:n+1},(_,i)=>(2*i/n-1)*half)
+    const before=(far:number,n=Math.ceil(far/cell))=>[-behind,...Array.from({length:n+1},(_,i)=>i/n*far)]
+    const xs=both(wide+reach),zs=gable?before(deep+reach):both(deep+reach),row=xs.length
+    zs.forEach((v,j)=>xs.forEach((u,i)=>{
+      const {x,z}=p.point(u,0,v),lit=gable&&v<0?0:1
       position.push(x,deck??p.kit.height(x,z)+.045,z)
-      glow.push(r,g,b)
-      spread.push(u,v)
+      glow.push(r*lit,g*lit,b*lit)
+      spread.push(Math.max(0,Math.abs(u)-wide)/reach,Math.max(0,Math.abs(v)-deep)/reach,steep)
       slot.push(neonSlots[id][0]+part)
-      if(!i||!j)continue
-      const at=first+j*(nx+1)+i
-      index.push(at-nx-2,at-1,at,at,at-nx-1,at-nx-2)
-    }
+      if(!i||!j)return
+      const at=first+j*row+i
+      index.push(at-row-1,at-1,at,at,at-row,at-row-1)
+    }))
   }
 
   /** The signs that sit on a farm building, in its own frame. */
@@ -186,7 +227,7 @@ export class NeonSigns {
     this.tubes.stroke([at(-a,eave,b),at(a,eave,b),at(a,eave,-b),at(-a,eave,-b)],this.glass('brekka',0,style),true)
     for(const s of [-1,1])this.tubes.stroke([at(-a,eave+.02,s*b),at(0,ridge,s*run),at(a,eave+.02,s*b)],this.glass('brekka',1,style))
     this.tubes.stroke([at(0,ridge,-run),at(0,ridge,run)],this.glass('brekka',1,style))
-    this.pool('brekka',0,p,w+17,d+17,.16)
+    this.pool('brekka',0,p,.16,{wide:w/2,deep:d/2,high:eave,reach:9.5})
     this.place('brekka',p,0,6,0)
   }
 
@@ -213,7 +254,7 @@ export class NeonSigns {
     this.tubes.stroke(hole,this.glass('astun',0,{radius:.05,halo:.35,spin:1}),true)
     this.tubes.pivot[0].copy(at(0,0))
     this.tubes.axis[0].copy(q.point(0,0,1)).sub(q.origin).normalize()
-    this.pool('astun',0,p.at(0,0,d/2+3),17,15,.17)
+    this.pool('astun',0,p.at(0,0,d/2),.17,{wide:.8,high:ridge+1.3,reach:11,gable:true})
     this.place('astun',q,.6,.6,0)
   }
 
@@ -230,7 +271,7 @@ export class NeonSigns {
     this.tubes.stroke(bent(inner.map(at),14),this.glass('saebol',0,{radius:.06,halo:.9,color:0xd9fbff}))
     const iron=0x2c3b46
     for(const x of [-2.1,0,2])q.beam(iron,[x,3.4,-.12],[x,x?5.1:6.3,-.1],.07)
-    this.pool('saebol',0,q.at(0,0,4),16,15,.15)
+    this.pool('saebol',0,q,.15,{wide:4,high:5.4,reach:10,gable:true})
     this.place('saebol',q,0,5.2,0)
   }
   private church(p:Frame) {
@@ -242,14 +283,14 @@ export class NeonSigns {
       this.tubes.stroke([at(0,7.15),at(0,8.75)],this.glass('saebol',1,{...style,color:0xeafdff}))
       this.tubes.stroke([at(-.52,8.2),at(.52,8.2)],this.glass('saebol',1,{...style,color:0xeafdff}))
     }
-    this.pool('saebol',1,p.at(0,0,8),14,13,.13)
+    this.pool('saebol',1,p.at(0,0,5.12),.13,{wide:2.4,high:4.6,reach:9,gable:true})
     if(!this.mounted.has('saebol'))this.place('saebol',p,0,5,5)
   }
 
   // VONALAND on the ridge of the hall, a letter at a time. The flagpole
   // stands in the gap between the two halves of the word.
   private hall(p:Frame,d:number) {
-    const size=1.5,pitch=1.2,q=p.at(0,5.66,d/2+.1),iron=0x26343f,board=0xb5342a
+    const size=1.5,pitch=1.2,q=p.at(0,5.66,d/2+.1),iron=hallIron,board=hallBoard
     letters.forEach((strokes,i)=>{
       const x=(i-3.5)*pitch+(i<4?-.09:.09)
       for(const s of strokes) {
@@ -262,7 +303,7 @@ export class NeonSigns {
         }
       }
       q.box(iron,x,-.1,-.16,.07,.42,.07)
-      this.pool('hall',i,p.at(x*1.5,0,d/2+5),10,12,.022)
+      this.pool('hall',i,p.at(x,0,d/2),.022,{wide:.4,high:6.4,reach:9.2,gable:true,cell:3.2})
     })
     for(const y of [-.2,size*.5])q.beam(iron,[-4.9,y,-.17],[4.9,y,-.17],.075)
     for(const s of [-1,1]) {
@@ -289,7 +330,7 @@ export class NeonSigns {
           return q
         }
         this.tubes.stroke([at(-3.4,-6),at(0,-3),at(3.4,0),at(0,3),at(-3.4,6)],this.glass('airstrip',i,{radius:.1,halo:2.6,glow:2.6,flat:true}))
-        if(k%2)this.pool('airstrip',i,p,22,17,.11,{cell:6})
+        if(k%2)this.pool('airstrip',i,p,.11,{wide:2,deep:4,high:2.4,reach:7,cell:5.5})
         if(k===5)this.place('airstrip',p,0,.5,0)
         continue
       }
@@ -302,7 +343,7 @@ export class NeonSigns {
         this.tubes.stroke([at(-.95,0),at(.95,1),at(-.95,2)],this.glass('airstrip',i,{radius:.08,halo:1.6}))
         for(const v of [.1,1.9])q.beam(iron,[-.85,-.1,lean*v*.4],[-.85+(v<1?.1:0),.62+v*1.35,lean*v+.04*side],.07)
         q.beam(iron,[.9,-.1,lean*1.5],[.9,.62+1.3,lean+.05*side],.07)
-        this.pool('airstrip',i,q.at(0,0,-side*2),9,10,.12)
+        this.pool('airstrip',i,q,.12,{wide:.9,high:2,reach:5,cell:3})
         if(side>0 && k===6)this.place('airstrip',q,0,2,0)
       }
     }
@@ -330,7 +371,7 @@ export class NeonSigns {
       this.rolls.push({p,part:i})
       const at=(u:number)=>p.point(u,.66,0)
       this.tubes.stroke([at(-.4),at(.4)],this.glass('bales',i,{radius:0,halo:3.2,glow:1.5}))
-      this.pool('bales',i,p,9.5,9.5,.26,{cell:3})
+      this.pool('bales',i,p,.26,{wide:.6,deep:.6,high:1.5,reach:4.2,cell:2.5})
       if(i===6)this.place('bales',p,0,.7,0)
     }
   }
@@ -359,8 +400,8 @@ export class NeonSigns {
     this.tubes.stroke([w(0,-.17),w(0,.19)],this.glass('alfadalur',1,{...gold,radius:.011}))
     this.tubes.stroke([w(-.13,0),w(.13,0)],this.glass('alfadalur',1,{...gold,radius:.011}))
     this.tubes.stroke([w(-.05,-.05),w(.05,.03)],this.glass('alfadalur',1,{radius:0,halo:.9,color:door,glow:.9}))
-    this.pool('alfadalur',0,p.at(0,0,5),11,10,.24)
-    this.pool('alfadalur',1,rock.at(.2,0,2.4),5,4.4,.2)
+    this.pool('alfadalur',0,p.at(0,0,2.86),.24,{wide:.4,high:3.4,reach:8.5,gable:true})
+    this.pool('alfadalur',1,rock.at(.12,0,1.25),.2,{high:.95,reach:3,gable:true,cell:1})
     this.place('alfadalur',q,0,.5,0)
   }
 
@@ -380,7 +421,7 @@ export class NeonSigns {
     const hub=Array.from({length:6},(_,i)=>q.point(.42*Math.cos(Math.PI/2-i*turn/6),.42*Math.sin(Math.PI/2-i*turn/6),0))
     this.tubes.stroke([q.point(-.05,0,-.02),q.point(.05,0,-.02)],this.glass('hraun',0,{radius:0,halo:4.2,glow:.55}))
     this.tubes.stroke(hub,this.glass('hraun',0,{radius:.055,halo:.45,color:0xe9e0ff}),true)
-    this.pool('hraun',0,p.at(0,0,d/2+3),19,17,.16,{cell:1.6})
+    this.pool('hraun',0,p.at(0,0,d/2),.16,{wide:1.6,high:8.2,reach:12,gable:true,cell:1.6})
     this.place('hraun',q,0,0,0)
   }
 
@@ -404,7 +445,7 @@ export class NeonSigns {
     }
     this.tubes.pivot[1].copy(from)
     this.tubes.axis[1].set(0,1,0)
-    this.pool('gudnabud',0,p.at(0,0,2),15,15,.22)
+    this.pool('gudnabud',0,p.at(-1.16,0,1.46),.22,{high:3.8,reach:8.5})
     this.place('gudnabud',q,0,.4,0)
   }
 
@@ -424,14 +465,15 @@ export class NeonSigns {
         this.tubes.stroke(rail,i=>this.glass('bridge',i,{color:bridgeColors[i],radius:.055,halo:.8}))
       }
     }
-    for(let i=0;i<n;i++)this.pool('bridge',i,p.at(0,0,3.3-6.6*i/(n-1)),2*edge-.1,2.7,.22,{color:bridgeColors[i],deck:p.origin.y+.05,cell:8})
+    for(let i=0;i<n;i++)this.pool('bridge',i,p.at(0,0,3.3-6.6*i/(n-1)),.22,{wide:edge-1.4,high:1.1,reach:1.35,color:bridgeColors[i],deck:p.origin.y+.05,cell:1.4})
     this.place('bridge',p,0,1,0)
   }
 
   /** Levels for this moment. The seconds are real time, so a sign finishes
       lighting in a paused frame and with motion off. */
   update(now:number,clock=this.time.value) {
-    const {levels,angle}=this.tubes,mended=this.book.mended
+    // From high over the valley, and in the photograph taken there, the word on the hall is whole.
+    const {levels,angle}=this.tubes,mended=this.book.mended||this.tubes.across.value>1
     for(const id of this.mounted.keys()) {
       const state=this.book.state(id)
       let seen=this.seen.get(id)
@@ -447,7 +489,7 @@ export class NeonSigns {
 
   finish() {
     if(!this.mounted.size)return
-    const root=new T.Group()
+    const root=this.root=new T.Group()
     root.name='Neonnóttin'
     const tubes=this.tubes.meshes(this.light)
     // Both draws share their uniforms. The first one drawn sets them.
@@ -472,14 +514,14 @@ export class NeonSigns {
     const geometry=new T.BufferGeometry()
     geometry.setAttribute('position',new T.Float32BufferAttribute(position,3))
     geometry.setAttribute('glow',new T.Float32BufferAttribute(glow,3))
-    geometry.setAttribute('spread',new T.Float32BufferAttribute(spread,2))
+    geometry.setAttribute('spread',new T.Float32BufferAttribute(spread,3))
     geometry.setAttribute('slot',new T.Float32BufferAttribute(slot,1))
     geometry.setIndex(index)
     const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
       name:'Neon pools',uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),level:{value:this.tubes.levels},covered:this.tubes.covered,night:{value:neonPower[this.light]}},
       vertexShader:`
-        attribute vec3 glow; attribute vec2 spread; attribute float slot;
-        uniform float level[${channels}]; uniform float night,fogDensity; uniform vec2 covered; varying vec3 shine; varying vec2 from;
+        attribute vec3 glow,spread; attribute float slot;
+        uniform float level[${channels}]; uniform float night,fogDensity; uniform vec2 covered; varying vec3 shine,from;
         void main(){
           if(slot>=covered.x && slot<covered.y) {gl_Position=vec4(2.,0.,0.,1.);return;}
           from=spread;
@@ -489,13 +531,13 @@ export class NeonSigns {
           gl_Position=projectionMatrix*p;
         }`,
       fragmentShader:`
-        varying vec3 shine; varying vec2 from;
+        varying vec3 shine,from;
         void main(){
-          float fall=max(0.,1.-dot(from,from));
-          gl_FragColor=vec4(shine*fall*fall,1.);
+          float away=dot(from.xy,from.xy),rim=max(0.,1.-away),lamp=1.+from.z*away;
+          gl_FragColor=vec4(shine*rim*rim*rim*rim/(lamp*sqrt(lamp)),1.);
           #include <colorspace_fragment>
           // Wet grass gives a little back even in the darkest field.
-          gl_FragColor.rgb*=.72;
+          gl_FragColor.rgb*=.48;
         }`,
       blending:T.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false,fog:true,
       polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-30,

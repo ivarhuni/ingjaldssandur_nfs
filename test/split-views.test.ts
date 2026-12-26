@@ -61,7 +61,7 @@ test('one scene draws two independent live seats without stepping the pack twice
   const viewport=new T.Vector4(0,0,801,481),clip=new T.Vector4(4,5,24,99)
   const captures:{cam:T.PerspectiveCamera,viewport:number[],visible:boolean[],first:VehicleModel}[]=[]
   const skySteps:number[]=[]
-  let clipped=false,fail=false
+  let clipped=false,fail=false,shadowsGone=0
   const canvas={
     domElement:{width:1201,height:721}, getPixelRatio:()=>1.5,
     getSize:(v:T.Vector2)=>v.set(801,481),
@@ -82,7 +82,7 @@ test('one scene draws two independent live seats without stepping the pack twice
     },
   }
   const vehicles:VehicleModel[]=[]
-  const p={camera:0,motion:true,quality:'performance',winter:false,split:'stack'}
+  const p={camera:3,pairCamera:0,motion:true,quality:'performance',winter:false,split:'stack'}
   const rig=Object.assign(Object.create(Stage.prototype),{
     scene,canvas,p,view,vehicles,chase:new Chase(),obstructing:[],filtering:1,
     quickSeen:[0,0],strayed:new T.Vector3(),
@@ -90,7 +90,7 @@ test('one scene draws two independent live seats without stepping the pack twice
     driving:makeTrackFrame(),rival:makeTrackFrame(),cameraLane:makeTrackFrame(),ahead:makeTrackFrame(),
     jump:makeJumpPose(),here:new T.Vector3(),aim:new T.Vector3(),world:new T.Group(),
     road:Object.assign(new T.Group(),{pavement:{markGrid(){},material:{map:new T.Texture()}}}),
-    landscape:()=>new T.Group(),shadows:{prepare(){},follow(){}},sky:{update(dt:number){skySteps.push(dt)}},
+    landscape:()=>new T.Group(),shadows:{prepare(){},follow(){},dispose(){shadowsGone++}},sky:{update(dt:number){skySteps.push(dt)}},
     tourPrograms:new Set(),visited:new Set(),host:{hidden:false},mode:'race',
     environment:{texture:null},inspection:{lamp:new T.Group()},multisample:straight(canvas),
   })
@@ -127,11 +127,11 @@ test('one scene draws two independent live seats without stepping the pack twice
   stage.drawSplit(first,second,1/60)
   assert.deepEqual(captures[2].visible,[true,false])
   assert.deepEqual(captures[3].visible,[true,true])
-  p.camera=2
+  p.pairCamera=2
   stage.drawSplit(first,second,1/60)
   assert.deepEqual(captures[4].visible,[false,true])
   assert.deepEqual(captures[5].visible,[true,false])
-  p.camera=0
+  p.pairCamera=0
   first.time=40
   first.player.finished=40
   second.time=44
@@ -148,6 +148,8 @@ test('one scene draws two independent live seats without stepping the pack twice
   assert.equal(view.aspect,801/481)
   assert.equal(rig.split,undefined)
   assert.equal(scene.children.length,0)
+  // What the shadows keep on the graphics card goes with the scene.
+  assert.equal(shadowsGone,1)
 })
 
 // A fake renderer that records what each layout asks of it: viewports,
@@ -200,7 +202,7 @@ export function splitRig(split:SplitChoice,{width=1201,height=721,ratio=1.5,sten
     },
   }
   const vehicles:VehicleModel[]=[]
-  const p={camera:0,motion:true,quality:'performance',winter:false,split}
+  const p={camera:3,pairCamera:0,motion:true,quality:'performance',winter:false,split}
   const rig=Object.assign(Object.create(Stage.prototype),{
     scene,canvas,p,view,vehicles,chase:new Chase(),obstructing:[],filtering:1,
     quickSeen:[0,0],strayed:new T.Vector3(),
@@ -208,7 +210,7 @@ export function splitRig(split:SplitChoice,{width=1201,height=721,ratio=1.5,sten
     driving:makeTrackFrame(),rival:makeTrackFrame(),cameraLane:makeTrackFrame(),ahead:makeTrackFrame(),
     jump:makeJumpPose(),here:new T.Vector3(),aim:new T.Vector3(),world:new T.Group(),
     road:Object.assign(new T.Group(),{pavement:{markGrid(){},material:{map:new T.Texture()}}}),
-    landscape:()=>new T.Group(),shadows:{prepare(){},follow(){}},sky:{update(){}},
+    landscape:()=>new T.Group(),shadows:{prepare(){},follow(){},dispose(){}},sky:{update(){}},
     tourPrograms:new Set(),visited:new Set(),host:{hidden:false},mode:'race',
     environment:{texture:null},inspection:{lamp:new T.Group()},multisample:straight(canvas,targets),
   })

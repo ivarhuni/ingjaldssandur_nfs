@@ -341,8 +341,10 @@ export class Cloth {
     mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=depth;this.root.add(mesh)
   }
   private put(row:number,at:number,x:number,y:number,z:number,w:number) {const k=4*(row*wide+at),d=this.data;d[k]=x;d[k+1]=y;d[k+2]=z;d[k+3]=w}
-  /** Lays the cloth over a body. floor: the height of the ground under his hip, and how it slopes. */
-  show(row:number,{body,face:f,drag}:Actor,floor:number,slopeX:number,slopeZ:number) {
+  /** Nobody there. */
+  hide(row:number) {this.put(row,extra+E.Where,0,0,0,0)}
+  /** Lays the cloth over a body. floor: the height of the ground under his hip, and how it slopes. off: metres that it is shown from where it is. */
+  show(row:number,{body,face:f,drag}:Actor,floor:number,slopeX:number,slopeZ:number,off={x:0,y:0,z:0}) {
     const {data}=this,{at,front,press,size}=body,ox=at[0],oy=at[1],oz=at[2],root=this.root.position
     let k=4*row*wide
     for(let i=0;i<rings;i++) {
@@ -351,7 +353,7 @@ export class Cloth {
       data[k++]=front[n];data[k++]=front[n+1];data[k++]=front[n+2];data[k++]=Math.max(0,1-p*1.08)
     }
     const e=extra,put=(j:number,x:number,y:number,z:number,w:number)=>this.put(row,e+j,x,y,z,w)
-    put(E.Where,ox*size-root.x,oy*size-root.y,oz*size-root.z,size)
+    put(E.Where,ox*size-root.x+off.x,oy*size-root.y+off.y,oz*size-root.z+off.z,size)
     put(E.Drag,drag.x,drag.y,drag.z,0)
     put(E.Floor,floor/size-oy,f.wide,slopeX,slopeZ)
     put(E.Look,f.x,f.y,f.blink,f.brow);put(E.Mouth,f.open,f.smile,f.tongue,f.cheek)

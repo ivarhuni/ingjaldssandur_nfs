@@ -85,7 +85,10 @@ test('the gravel shares the opaque terrain pass on 624 and compiles out on circu
     const shader = {fragmentShader:mat.fragmentShader, vertexShader:mat.vertexShader,
       uniforms:{...mat.uniforms}} as WebGLProgramParametersWithUniforms
     mat.onBeforeCompile(shader,{} as WebGLRenderer)
-    const snow = shader.fragmentShader.indexOf('blanket *= 1. - driveWear;')
+    // The painted ground keeps packed snow on the drives. The detailed ground of old, which ground/land.ts has replaced on High, has a winter of its own (terrain-from-ice.ts).
+    const ploughed = quality==='low' ? 'blanket *= 1. - .72 * driveWear;' : 'blanket *= 1. - driveWear;'
+    assert.equal(shader.fragmentShader.split(/blanket \*= 1\. - (?:[.\d]+ \* )?driveWear;/).length,2)
+    const snow = shader.fragmentShader.indexOf(ploughed)
     const drive = shader.fragmentShader.indexOf('col = farmland(')
     assert.ok(drive>0 && snow>drive, 'apply winter cover after the shared farm wear calculation')
     assert.ok(shader.fragmentShader.lastIndexOf('#ifdef DESCENT',snow)>drive)

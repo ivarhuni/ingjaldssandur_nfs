@@ -213,7 +213,7 @@ export class SoftCoat implements Washable {
     const { report, now, left, hold } = this, { gone } = report, { grid } = this.sheet, { at, up, real, blocks, each } = grid
     gone[0] = gone[1] = gone[2] = gone[3] = report.all = 0
     report.at.set(0, 0, 0)
-    if (!(dt > 0)) return report
+    if (!(dt > 0) || !take && !lay && !water && !foam && !rinse) return report
     const t0 = (take?.[0] ?? 0) * hold[0], t1 = (take?.[1] ?? 0) * hold[1], l0 = lay?.[0] ?? 0, l1 = lay?.[1] ?? 0, wets = water * 1.6 + foam * .35
     let any = false
     for (let k = 0; k < blocks.length; k++) {
@@ -293,7 +293,7 @@ export class SoftCoat implements Washable {
     return false
   }
   private readonly rag = newBrush()
-  polish(_part: number, at: T.Vector3, r = .3) { return this.stroke(ball(this.rag, at, r), 1, { take: [9, 9, 9, 9] satisfies Four }) }
+  polish(_part: number, at: T.Vector3, r = .3, seconds = 1) { return this.stroke(ball(this.rag, at, r), seconds, { take: [9, 9, 9, 9] satisfies Four }) }
   finish(_part: number, from: T.Vector3, speed = 4) {
     if (this.done) return
     this.done = true

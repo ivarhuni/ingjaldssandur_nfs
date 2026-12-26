@@ -56,6 +56,8 @@ export interface WayOptions {
   /** For free play: whoever drives off is left alone. The line comes back when
       they stand still or come back to it. */
   calm?:boolean
+  /** false: only the light and the ring at the goal, no line on the way to it. */
+  line?:boolean
 }
 
 const clamp=T.MathUtils.clamp
@@ -99,6 +101,8 @@ export class WayFinder {
   private fresh=true
   /** Free play: he has other plans. */
   private alone=false
+  /** The lens looks round and not along the way: all of it fades out for as long, and in again (roam-lookout.ts). */
+  hush=false
   /** Metres still to go along the way. */
   remaining=0
   /** The way seen from the nose of the vehicle: 0 ahead, positive to the right. */
@@ -272,7 +276,7 @@ export class WayFinder {
     const lens=ctx.lens?.()
     if(lens)this.eye.setFromMatrixPosition(lens.matrixWorld)
     else this.eye.set(me.x-Math.sin(me.yaw)*7,me.y+3,me.z+Math.cos(me.yaw)*7)
-    const on=!!goal&&this.seen,far=goal?Math.hypot(goal.x-me.x,goal.z-me.z):0,radius=goal?.radius??5
+    const on=!!goal&&this.seen&&!this.hush,far=goal?Math.hypot(goal.x-me.x,goal.z-me.z):0,radius=goal?.radius??5
     this.there=on&&far<(this.there?radius+12:radius)
     const loose=!!map&&this.afloat(dt,rider)
     if(goal&&map)this.steer(dt,far,radius,jumped)
@@ -335,7 +339,7 @@ export class WayFinder {
     const fade=(shown:boolean)=>this.light=toward(this.light,shown?1:0,dt/(shown?.8:loose?.3:this.alone?1:this.there?.6:.4))
     if(!map) {
       fade(lit)
-      if(this.goal)ribbon.fly(this.curve,this.light,Math.min(far-start,140*this.curve.step),start-nose)
+      if(this.goal&&this.options.line!==false)ribbon.fly(this.curve,this.light,Math.min(far-start,140*this.curve.step),start-nose)
       else ribbon.mesh.visible=false
       return
     }
@@ -382,10 +386,10 @@ export class WayFinder {
     this.off=Math.hypot(way.x[i]+dx*t-x,way.z[i]+dz*t-z)
   }
 
+  /** Nothing of it is seen any more. It stays in the scene: the stage gives back its shapes, its paints and its picture. */
   dispose() {
     this.edge.dispose()
-    this.beacon.dispose()
-    this.root.removeFromParent()
+    this.root.visible=false
   }
 }
 

@@ -8,8 +8,3 @@
 .way-edge[data-on] {opacity:.85;transition-duration:.4s}
 .way-edge[data-side=right] {right:calc(2vw + env(safe-area-inset-right))}
 .way-edge[data-side=left] {left:calc(2vw + env(safe-area-inset-left));scale:-1 1}
-
-/* The arrow this replaces stays for a screen reader only. */
-#telemetry:has(.way-edge) .story-compass {
-  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
-}

@@ -6,6 +6,7 @@ import { activateGraphics } from '../src/graphics'
 import { GridDetail } from '../src/grid-detail'
 import { Race } from '../src/race'
 import { caliper, rimCell, samplePanels } from '../src/rival-panels'
+import { bonnetHalos } from '../src/rival-glow'
 import { racingTracks } from '../src/tracks'
 
 const grid=()=>new GridDetail(new Race(racingTracks[0],cars[0],makeTune(cars[0]),false,'pro'))
@@ -132,6 +133,28 @@ test('a lower model or shader setting retains the lightweight rival path',t=>{
     assert.ok(body instanceof Mesh)
     assert.equal(body.geometry.attributes.lamp.itemSize,1)
     assert.equal(body.material.userData.rivalPanels,undefined)
+  }
+})
+
+test('by day a rival has no halo on its bonnet either, and keeps those behind',t=>{
+  activateGraphics({quality:'high'})
+  t.after(()=>activateGraphics({quality:'low'}))
+  // Twice: the second race takes the car of the first out of the store.
+  for(const light of ['day','sunset','day'] as const) {
+    const detail=grid(), car=detail.rival(cars[1],1), glow=detail.glow!, camera=new PerspectiveCamera(), mesh=glow.under(light)
+    // What Stage.finishVehicle does with every car once the grid has it.
+    if(!bonnetHalos(light)) for(const halo of car.root.getObjectsByProperty('name','Headlight glow')) halo.visible=false
+    // He looks back at it: it comes towards the lens.
+    car.root.position.set(1,0,-10)
+    car.root.rotation.y=Math.PI
+    car.update(.12,24,0,true,false,true)
+    glow.update(camera)
+    // By day the two behind, which the car itself covers. At sunset the two that look into the lens.
+    assert.equal(mesh.geometry.instanceCount,2,light)
+    const {centre}=mesh.geometry.attributes
+    car.root.updateMatrixWorld()
+    for(let i=0;i<2;i++) assert.equal(car.root.worldToLocal(new Vector3().fromBufferAttribute(centre,i)).z>0,light==='day',light)
+    detail.release()
   }
 })
 

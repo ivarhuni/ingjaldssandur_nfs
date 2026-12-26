@@ -4,6 +4,7 @@ import test from 'node:test'
 import {cars,makeTune} from '../src/cars'
 import type {FieldContext} from '../src/field'
 import {setLanguage} from '../src/i18n'
+import {activityVoiceId} from '../src/story-voice'
 import {storyVoiceClips} from '../src/story-voices'
 import {Trailride} from '../src/trailride'
 import {TrailDrive} from '../src/trailride-drive'
@@ -24,7 +25,7 @@ test('a whole trail ride shows its name, its pictures and one key, and no other 
     const play=new TrailDrive(kind,bike,makeTune(bike),false,{getItem:()=>null,setItem(){}})
     const ctx={hud:body,hint:()=>'W'} as unknown as FieldContext
     const panel=trailPanel(ctx,play)
-    const key=()=>body.querySelector('.trail-key')! as unknown as HTMLElement
+    const key=()=>body.querySelector('.glass-key')! as unknown as HTMLElement
     panel.update(0)
     assert.equal(body.querySelectorAll('button').length,0)
     play.advance()
@@ -40,8 +41,7 @@ test('a whole trail ride shows its name, its pictures and one key, and no other 
     panel.update(.05)
     assert.equal(key().hidden,true)
     // A child who cannot read is not left with a line nobody says.
-    if(kind==='quad')assert.equal((body.querySelector('.trail-ride')! as unknown as HTMLElement).dataset.spoken,
-      storyVoiceClips['host-quad-outro-1']?undefined:'')
+    if(kind==='quad')assert.equal(body.querySelector('.glass-plate')!.hidden,!storyVoiceClips['host-quad-outro-1'])
     panel.dispose()
   }
   setLanguage('en')
@@ -51,14 +51,14 @@ test('the key comes back after six seconds of standing on the open way, not at a
   const body=miniDocument(t)
   const play=new TrailDrive('six',bike,makeTune(bike),false,{getItem:()=>null,setItem(){}})
   const panel=trailPanel({hud:body,hint:()=>'W'} as unknown as FieldContext,play)
-  const key=body.querySelector('.trail-key')! as unknown as HTMLElement
+  const key=body.querySelector('.glass-key')! as unknown as HTMLElement
   play.advance()
   for(let i=0;i<120;i++){play.update(.05,gas);panel.update(.05)}
   assert.equal(key.hidden,true)
-  play.run.speed=0
-  for(let i=0;i<118;i++)panel.update(.05)
+  const stands=()=>{play.update(.05,{...gas,throttle:0});play.run.speed=0;panel.update(.05)}
+  for(let i=0;i<118;i++)stands()
   assert.equal(key.hidden,true)
-  for(let i=0;i<4;i++)panel.update(.05)
+  for(let i=0;i<4;i++)stands()
   assert.equal(key.hidden,false)
   Object.assign(play.run,{x:play.goal.x+3,z:play.goal.z})
   panel.update(.05)
@@ -69,18 +69,23 @@ test('with no key at all the W stands there from the first second, and a hand pr
   const body=miniDocument(t)
   const play=new TrailDrive('quad',bike,makeTune(bike),false,{getItem:()=>null,setItem(){}})
   const panel=trailPanel({hud:body,hint:()=>'W'} as unknown as FieldContext,play)
-  const key=body.querySelector('.trail-key')! as unknown as HTMLElement
+  const key=body.querySelector('.glass-key')! as unknown as HTMLElement
   let hand=0
   for(let i=0;i<60*20;i++){
     play.update(.05,{...gas,throttle:0});panel.update(.05)
     assert.equal(key.hidden,false,'at '+i*.05)
-    assert.equal((key.dataset.hand===''),play.idle>20)
+    // Six seconds of waiting, and from then on until he drives himself.
+    if(Math.abs(i-119)>1)assert.equal((key.dataset.hand===''),i>119)
     if((key.dataset.hand===''))hand++
   }
   assert.ok(hand>300&&play.run.speed>4)
-  for(let i=0;i<60;i++){play.update(.05,gas);panel.update(.05)}
+  // The first press of his own takes it away for six seconds, though the quad rolls on.
+  play.update(.05,gas);panel.update(.05)
   assert.equal(key.hidden,true)
-  assert.equal((key.dataset.hand===''),false)
+  for(let i=1;i<150;i++) {
+    play.update(.05,{...gas,throttle:0});panel.update(.05)
+    if(Math.abs(i-120)>1)assert.equal(key.hidden,i<120,'at '+i*.05)
+  }
 })
 
 test('the second seat has the bell and its own key, and loses the key once it has rung',t=>{
@@ -89,13 +94,13 @@ test('the second seat has the bell and its own key, and loses the key once it ha
   let pair=true
   const ctx={hud:body,hint:(_:string,seat?:string)=>seat==='helper'?'M':'W',second:()=>pair?{steer:0,throttle:0,brake:0}:undefined} as unknown as FieldContext
   const panel=trailPanel(ctx,play)
-  const [own,mate]=[...body.querySelectorAll('.trail-key')] as unknown as HTMLElement[]
+  const [own,mate]=[...body.querySelectorAll('.glass-key')] as unknown as HTMLElement[]
   panel.update(.05)
-  assert.deepEqual([own.textContent,own.hidden,own.dataset.seat],['W',false,'driver'])
+  assert.deepEqual([own.textContent!.trim(),own.hidden,own.dataset.seat],['W',false,'driver'])
   assert.equal(mate.hidden,true,'before the ride begins the same button only leaves the opening')
   play.advance()
   panel.update(.05)
-  assert.deepEqual([mate.textContent,mate.hidden],['M',false])
+  assert.deepEqual([mate.textContent!.trim(),mate.hidden],['M',false])
   assert.ok(mate.querySelector('svg'),'a picture of what it does')
   panel.update(.05,true)
   assert.equal(mate.hidden,true)
@@ -113,16 +118,17 @@ test('the words of the welcome stay until they have been spoken, also when he dr
   const body=miniDocument(t),store={getItem:()=>null,setItem(){}}
   const ride=new TrailDrive('quad',bike,makeTune(bike),false,store)
   const panel=trailPanel({hud:body,hint:()=>'W'} as unknown as FieldContext,ride)
-  const root=body.querySelector('.trail-ride')! as unknown as HTMLElement
-  const line=body.querySelector('.story-words p')! as unknown as HTMLElement
+  const plate=body.querySelector('.glass-plate')!
+  const line=body.querySelector('.glass-plate p span')! as unknown as HTMLElement
   let gone=0
   for(let i=1;i<=200&&!gone;i++){
     ride.update(.05,gas);panel.update(.05)
     assert.ok(line.textContent!.length>20)
-    if(root.dataset.spoken==='')gone=i*.05
+    if(plate.hidden)gone=i*.05
   }
   assert.equal(ride.phase,'drive')
-  assert.ok(gone>5&&gone<5.5,'the words went after '+gone+' s')
+  const {duration}=storyVoiceClips['host-quad-1']
+  assert.ok(gone>duration&&gone<duration+.7,'the words went after '+gone+' s')
   panel.dispose()
 })
 
@@ -133,11 +139,14 @@ test('in the story Kristján sends the sled for the radio, from the map for the 
     const body=miniDocument(t),play=new TrailDrive('sled',bike,makeTune(bike),false,{getItem:()=>null,setItem(){}})
     const panel=trailPanel({hud:body,hint:()=>'W',onTrail} as unknown as FieldContext,play)
     panel.update(0)
-    const text=(body.querySelector('.story-words p')! as unknown as HTMLElement).textContent
+    const text=(body.querySelector('.glass-plate p span')! as unknown as HTMLElement).textContent
     const host=Object.create(Trailride.prototype,{kind:{value:'sled'},ctx:{value:{onTrail}},play:{value:play}}) as Trailride
     assert.equal(text,storyVoiceClips['host-sled-'+(hostIndex(host)+1)].text)
     play.phase='outro'
     assert.equal(hostIndex(host),0)
+    // Kolla's own bell is still lost in the story when the quad comes home.
+    const quad=Object.create(Trailride.prototype,{kind:{value:'quad'},ctx:{value:{onTrail}},play:{value:play}}) as Trailride
+    assert.equal(activityVoiceId('quad','outro',hostIndex(quad)),onTrail?'host-quad-outro-2':'host-quad-outro-1')
     panel.dispose()
     return text
   })
@@ -148,5 +157,5 @@ test('a ride that is taken up again has no welcome',t=>{
   const body=miniDocument(t),kept={getItem:()=>JSON.stringify({target:2,score:2,best:0}),setItem(){}}
   const panel=trailPanel({hud:body,hint:()=>'W'} as unknown as FieldContext,new TrailDrive('quad',bike,makeTune(bike),true,kept))
   panel.update(0)
-  assert.equal((body.querySelector('.trail-ride')! as unknown as HTMLElement).dataset.spoken,'')
+  assert.equal(body.querySelector('.glass-plate')!.hidden,true)
 })

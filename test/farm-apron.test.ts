@@ -5,7 +5,7 @@ import { farmApron } from '../src/farm-apron'
 import { FarmKit } from '../src/farm-kit'
 import { parcels } from '../src/farm-parcels'
 import { terrainFor } from '../src/terrain-height'
-import { tracks } from '../src/tracks'
+import { racingTracks, tracks } from '../src/tracks'
 
 for (const site of ['astun', 'hraun'] as const) {
   test(`${site} driveway follows terrain facets and fades clear of the race road`, () => {
@@ -98,4 +98,25 @@ test('the track in front of the Hraun barn connects the southern bay to dry grou
   }
   assert.ok(bay && east)
   assert.ok(error<.0001,'height mismatch '+error)
+})
+
+test('beside a race the track at the Hraun barn climbs the mounds of the heath instead of diving under them', () => {
+  const track = racingTracks.find(t => t.id === 'hraun')!, land = terrainFor(track), kit = new FarmKit(land.height, 'day')
+  const [, lat, lon, bearing, w, d] = parcels.find(([kind, , , , w]) => kind === 'hraunBarn' && w > 10)!
+  farmApron(kit.world.at((lon - track.lon) * 45400, 0, (track.lat - lat) * 111500, (90 - bearing) * Math.PI / 180), 'barn', w, d)
+  const group = kit.finish()
+  group.updateMatrixWorld(true)
+  const mesh = group.getObjectByName('Hraun | barn track') as Mesh, { position } = mesh.geometry.attributes, index = mesh.geometry.index!
+  const p = [new Vector3(), new Vector3(), new Vector3()], at = new Vector3()
+  let below = 0
+  for (let i = 0; i < index.count; i += 3) {
+    p.forEach((v, k) => v.fromBufferAttribute(position, index.getX(i + k)).applyMatrix4(mesh.matrixWorld))
+    for (const [u, v] of [[1 / 3, 1 / 3], [.1, .8], [.8, .1], [.1, .1]]) {
+      at.copy(p[0]).multiplyScalar(1 - u - v).addScaledVector(p[1], u).addScaledVector(p[2], v)
+      below = Math.max(below, land.height(at.x, at.z) - at.y)
+    }
+  }
+  assert.ok(below < .003, below + ' m under the ground')
+  assert.ok(index.count > 850 * 3, 'the heath bends here')
+  assert.ok(index.count < 6000 * 3, index.count / 3 + ' triangles')
 })

@@ -11,7 +11,7 @@ import { aurora as northern } from './aurora'
 import { layLight, noLight, plainLight } from './aurora-light'
 import { AuroraMood } from './aurora-mood'
 import { halves } from './light-formats'
-import { aerialGLSL, aerialLook, aerialUniforms, aimAerial, clearAerial, setAerial } from './aerial-fog'
+import { aerialGLSL, aerialLook, aerialUniforms, aimAerial, bankAir, clearAerial, setAerial, skyBank, skyBankGLSL } from './aerial-fog'
 
 export type SkyLight = 'aurora' | 'sunset' | 'day' | 'rain'
 
@@ -125,6 +125,7 @@ uniform float activity;
 uniform vec2 dance;  // how far the curtains have danced, and how quick they are
 uniform float winter;
 ${aerialGLSL}
+${skyBankGLSL}
 // The horizon takes the same direction-aware colour as the fog that meets
 // it. Three mixes fog after colorspace_fragment, so terrain, water and the
 // far coast add the deltas to the fog colour in the output space: display
@@ -286,6 +287,7 @@ void main() {
     #else
       sky = mix(horizon, sky, smoothstep(0., .045, h));
     #endif
+    if (skyBank > 0.) sky = inBank(sky, horizon, h);
     sky = max(vec3(0.), sky + (fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))) - .5) / 255.);
   }
   // Three mixes fog in output space after tone mapping. Match the supplied
@@ -373,7 +375,7 @@ function bigSky(track: Track, light: SkyLight, winter: boolean, start: THREE.Vec
       camera.getWorldPosition(root.position)
     },
     rewindSun: () => show.rewindSun(), reset: () => show.reset(),
-    lend: (fog?: THREE.FogExp2) => show.lend(fog),
+    lend: (fog?: THREE.FogExp2) => show.lend(fog), bank: () => show.bank(),
   }
 }
 
@@ -417,7 +419,7 @@ export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false
       winter: { value: Number(snow) },
       lightDirection: { value: skyDirection(track, light) },
       golden: { value: Number(light === 'sunset') },
-      ...aerialUniforms,
+      ...aerialUniforms, skyBank,
     },
     vertexShader,
     fragmentShader,
@@ -480,5 +482,13 @@ export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false
     curtains?.reset()
     if (shower) shower.showerAge.value = 0
   }
-  return { root, update, rewindSun, reset, fog, density, clouds: undefined, lend: (_fog?: THREE.FogExp2) => {} }
+  let haze: THREE.FogExp2 | undefined
+  /** A bank of fog has come in over the lens, or has gone (skyBank). */
+  function bank() {
+    const [r, g, b] = skyBank.value ? bankAir.fog : [linearFog.r, linearFog.g, linearFog.b]
+    haze?.color.setRGB(r, g, b)
+    material.uniforms.horizon.value.setRGB(r, g, b).convertLinearToSRGB()
+    setAerial(skyBank.value ? bankAir.look : aerialLook(light, snow), light === 'sunset' ? settingSun(key, sunAge.value, sinking) : key, material, [r, g, b])
+  }
+  return { root, update, rewindSun, reset, fog, density, clouds: undefined, lend: (fog?: THREE.FogExp2) => { haze = fog }, bank }
 }

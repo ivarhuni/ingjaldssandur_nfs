@@ -1,8 +1,7 @@
 import { DriverDraft, type DriverCard } from './drivers'
 import { tr } from './i18n'
+import { shelfTitle } from './shelf/mast'
 import { familyPlate, paintPlateFace, validPlate, type PlateStyle } from './plates'
-import { callBadge, showCall } from './story-call'
-import type { PenHint } from './story-play'
 import { storyCast } from './story-book'
 import type { StoryControls, StoryHero } from './story-controls'
 import { familyFigure, heightRule, tossWheel } from './family-figures'
@@ -132,7 +131,7 @@ export function storySetup(seats:StorySeats,motion:boolean,style:PlateStyle='cla
     </div>
     <div class="seat-actions">
       ${numberPlate(seats.plate,style)}
-      <button class="seat-next" data-act="story-continue">${book}${tr('Valley map','Kort af Sandinum')}${arrow}</button>
+      <button class="seat-next" data-act="story-continue">${book}${shelfTitle()}${arrow}</button>
     </div>
   </section>`
 }
@@ -171,17 +170,6 @@ export function navigateStorySeats(ui:HTMLElement,action:string) {
 }
 
 type SeatControls=Pick<StoryControls,'hero'|'coop'|'driver'|'helper'|'label'>
-type Cue='item'|'boost'|'both'|'none'|'bale'|'tied'
-
-function baleBadge(ready:boolean) {
-  const label=ready?tr('Baler ready','Rúlluvélin er tilbúin'):tr('Get the baler ready','Gerðu rúlluvélina klára')
-  return `<svg role="img" aria-label="${label}" viewBox="0 0 48 40">
-    <path d="M16 5H30a14 15 0 1 1 0 30H16Z" fill="#efa125" stroke="#ffeb9d" stroke-width="2"/>
-    <path d="M24 8h13M25 16h17M25 24h16M24 32h11" stroke="#af5b13" stroke-width="2"/>
-    <ellipse cx="16" cy="20" rx="13" ry="15" fill="#ffdb69" stroke="#fff1bb" stroke-width="2"/>
-    <path d="M14 20q1-4 4-1c4 6-4 10-8 5s-1-13 5-14 11 5 10 12" fill="none" stroke="#9a4a0e" stroke-width="3" stroke-linecap="round"/>
-    ${ready?'<path d="M30 5q10 13 0 30" fill="none" stroke="#fff7e2" stroke-width="4"/><circle cx="36" cy="26" r="12" fill="#53f4dc"/><path d="m29 26 5 5 9-11" stroke="#081e33" fill="none" stroke-width="4"/>':''}</svg>`
-}
 
 // The seat is a colour and one or two pips; "P1" and "P2" stay in the
 // accessible names.
@@ -202,9 +190,6 @@ const kvittaCue=(seat:'driver'|'helper')=>`<span data-seat-kvitta="${seat}" role
 export class StorySeatHud {
   private readonly root=document.createElement('div')
   private driver?:StoryHero
-  private item?:HTMLElement
-  private boost?:HTMLElement
-  private call?:HTMLElement
   private kvitta:HTMLElement[]=[]
   private radio?:boolean
   private tick=0
@@ -215,41 +200,21 @@ export class StorySeatHud {
     this.update()
   }
 
-  update(active=true,cue:Cue='both',call?:PenHint) {
+  update(active=true) {
     const {controls,root}=this
     if(root.hidden===active)root.hidden=!active
     if(!active)return
-    const bale=cue==='bale'||cue==='tied'?cue:undefined
-    if(this.driver!==controls.driver || root.dataset.bale!==bale) {
-      // Changing the key picture must not restart the portrait arrivals.
-      if(this.driver!==controls.driver) {
-        this.driver=controls.driver
-        // In a pair either seat can press Kvitta, each with its own key.
-        root.innerHTML=badge(controls.driver,controls.hero,true)+
-          (controls.coop?kvittaCue('driver')+badge(controls.helper,controls.hero,false)+kvittaCue('helper'):'')+
-          '<div class="seat-bindings"></div>'
-        this.kvitta=controls.coop?[root.querySelector<HTMLElement>('[data-seat-kvitta=driver]')!,
-          root.querySelector<HTMLElement>('[data-seat-kvitta=helper]')!]:[]
-        this.radio=undefined
-        this.tick=0
-      }
-      if(bale)root.dataset.bale=bale
-      else delete root.dataset.bale
-      const item=bale?baleBadge(bale==='tied'):tr('Help','Hjálpa')
-      const boost=tr('Boost','Nitró')
-      const key=bale==='tied'?'':'<kbd></kbd>'
-      root.querySelector<HTMLElement>('.seat-bindings')!.innerHTML=controls.coop?`<span data-seat-item>${key}${item}</span>
-         ${callBadge}<span data-seat-boost><kbd></kbd>${bolt}<span>${boost}</span></span>`:''
-      this.call=root.querySelector<HTMLElement>('[data-pen-hint]')??undefined
-      this.item=root.querySelector<HTMLElement>('[data-seat-item]')??undefined
-      this.boost=root.querySelector<HTMLElement>('[data-seat-boost]')??undefined
+    if(this.driver!==controls.driver) {
+      this.driver=controls.driver
+      // In a pair either seat can press Kvitta, each with its own key.
+      root.innerHTML=badge(controls.driver,controls.hero,true)+
+        (controls.coop?kvittaCue('driver')+badge(controls.helper,controls.hero,false)+kvittaCue('helper'):'')
+      this.kvitta=controls.coop?[root.querySelector<HTMLElement>('[data-seat-kvitta=driver]')!,
+        root.querySelector<HTMLElement>('[data-seat-kvitta=helper]')!]:[]
+      this.radio=undefined
+      this.tick=0
     }
     if(this.kvitta.length)this.kvittaKeys()
-    if(!controls.coop)return
-    showCall(this.call!,call,call?controls.label('item'):'')
-    if(call)cue='none'
-    if(bale!=='tied')this.hint(this.item!,'item',bale?'item':cue)
-    this.hint(this.boost!,'boost',cue)
   }
 
   // The story HUD flags a carried line; the field loop flags a call that
@@ -271,12 +236,6 @@ export class StorySeatHud {
       node.toggleAttribute('data-radio',radio)
       node.setAttribute('aria-label',key+' · '+(radio?tr('Answer the radio','Svara í talstöðina'):tr('Horn','Flauta')))
     }
-  }
-
-  private hint(node:HTMLElement,key:'item'|'boost',cue:Cue) {
-    const label=cue==='both'||cue===key?this.controls.label(key):''
-    if(node.hidden===!!label)node.hidden=!label
-    if(label && node.firstChild!.textContent!==label)node.firstChild!.textContent=label
   }
 
   dispose(){this.root.remove()}

@@ -106,6 +106,29 @@ test('every chapter drives on real terrain with the throttle alone or optional h
   }
 })
 
+test('snow on the road to the bridge takes nothing from a child who only holds the pedal',()=>{
+  // The page lies in winter. What is under the wheels is heard there, and must not cost him a gate or the road.
+  const page=storyBook.find(c=>c.id==='rally')!, car=cars.find(c=>c.id===page.car)!
+  const ways=[true,false].map(winter=>{
+    const chapter={...page,winter}, run=storyBody(land,chapter,car), story=new StoryPlay(chapter,true,()=>{},memory())
+    story.place(run)
+    begin(story)
+    const way:number[]=[]
+    let edge=-Infinity
+    for(let i=0;story.phase==='drive' && !story.step && i<60*200;i++) {
+      run.update(1/60,story.controls(1/60,run,drive))
+      assert.equal(run.recovered,false)
+      story.update(1/60,run,drive)
+      if(!story.game){edge=Math.max(edge,land.roadEdge(run.x,run.z));way.push(run.x,run.z)}
+    }
+    assert.equal(story.step,1,'all seven gates')
+    assert.ok(edge<-1.5,'he stays '+(-edge).toFixed(2)+' m inside the edge')
+    return way
+  })
+  assert.ok(page.winter)
+  assert.deepEqual(ways[0],ways[1])
+})
+
 test('with the pedal alone nobody drives through the fences of the fields',()=>{
   // The valley stands 620 posts and stops there. A few places are taken, so look a little further.
   const posts:{x:number,z:number}[]=[]

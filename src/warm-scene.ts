@@ -1,5 +1,6 @@
 import { drawWhole } from './frame-list'
 import { warmLate } from './late-light'
+import type { DrawGate } from './draw-gate'
 import * as T from 'three'
 
 // Some Metal drivers compile a pipeline on its first draw, not when Three
@@ -10,11 +11,12 @@ import * as T from 'three'
 // the scene's own renders. Frame updates between renders, such as the
 // second seat of a split screen, see the state the game set.
 // Mark a node with userData.warm=false to leave its subtree out.
-export function warmScene(scene:T.Scene, draw:()=>void) {
-  return drawWhole(scene, () => warmLate(() => warm(scene, draw)))
+// With a gate the scene draws only a slice of itself (draw-gate.ts).
+export function warmScene(scene:T.Scene, draw:()=>void, gate?:DrawGate) {
+  return drawWhole(scene, () => warmLate(() => warm(scene, draw, gate)))
 }
 
-function warm(scene:T.Scene, draw:()=>void) {
+function warm(scene:T.Scene, draw:()=>void, gate?:DrawGate) {
   const own = Object.hasOwn(scene, 'onBeforeRender'), ownAfter = Object.hasOwn(scene, 'onAfterRender')
   const before = scene.onBeforeRender, after = scene.onAfterRender
   let restore:(()=>void)|undefined
@@ -27,8 +29,10 @@ function warm(scene:T.Scene, draw:()=>void) {
     before.apply(this, args)
     release()
     restore = reveal(scene)
+    gate?.enter()
   }
   scene.onAfterRender = function(...args) {
+    gate?.leave()
     release()
     after.apply(this, args)
   }

@@ -5,6 +5,7 @@ import { trimCourseDraw } from './course-culling'
 import { gridHeader, gridReflections, gridUniforms } from './grid-reflections'
 import { moonlitGravel, gravelLightSpill, roadLightUniforms, roadLightReflections, type RoadLights } from './road-reflections'
 import { nightShare } from './lamp-light'
+import { litSnow, paintedSnow, raisedSnow } from './snow-edge'
 import type { Racer, Track } from './types'
 import { localGridSize } from './grid-size'
 import { gravelSteps, gravelTexture, packedStone, siltPrint } from './road-gravel'
@@ -77,14 +78,14 @@ export function* roadPrints(track: Track): Steps<void> {
   if (!onGravel(track)) return
   grain ??= aggregatePixels()
   yield
-  if (activeGraphics().shader === 'high') silt ??= yield* siltPrint(grain,grainSize)
+  if (activeGraphics().shader !== 'low') silt ??= yield* siltPrint(grain,grainSize)
   yield* gravelSteps()
 }
 
-function aggregate(detailed: boolean) {
+function aggregate(detailed: boolean, washed = detailed) {
   // Keep the deterministic pixels, but give each scene its own disposable map.
   grain ??= aggregatePixels()
-  const pixels = detailed ? silt ??= drain(siltPrint(grain,grainSize)) : grain
+  const pixels = washed ? silt ??= drain(siltPrint(grain,grainSize)) : grain
   const map = new THREE.DataTexture(pixels.slice(), grainSize, grainSize)
   map.wrapS = map.wrapT = THREE.RepeatWrapping
   map.magFilter = THREE.LinearFilter
@@ -121,6 +122,8 @@ const pavement = /* glsl */ `
     float footprint = max(px,py);
     float fine = 1. - smoothstep(.008,.047,footprint);
     grain = .5 + (.34 + .14 * fine) * (grain - .5);
+    float snowCover = 0.;
+  #elif defined(MEDIUM_GRAVEL)
     float snowCover = 0.;
   #endif
   #if defined(RUNWAY_FINISH) && !defined(RAIN) && !defined(WINTER)
@@ -216,10 +219,19 @@ const pavement = /* glsl */ `
     // Mineral fines and displaced gravel stay visible beyond the first mip.
     // Windrows and shallow breaks at the verge soften the racing ribbon.
     float band = smoothstep(.20,.76,chip.a*.6 + tar.a*.4);
-    vec3 soil = mix(vec3(.168,.132,.101),vec3(.263,.224,.174),band);
-    vec3 fines = soil * (1. + wash) * (1. - .36 * pack - .18 * wet);
+    #ifdef MEDIUM_GRAVEL
+      // Damp and dry ground lie close to each other, or the road looks wiped with a dirty cloth.
+      // Where the rain has spread fresh gravel over yesterday's paths they are nearly gone.
+      float regraded = smoothstep(.44,.58,.62 * water.a + .38 * chip.a);
+      vec3 soil = mix(vec3(.194,.157,.120),vec3(.242,.204,.156),band);
+      vec3 fines = soil * (1. + .5 * wash) * (1. - .27 * pack * (1. - .85 * regraded) - .10 * wet);
+      vec3 loose = vec3(.299,.268,.213) * (.90 + .20 * chip.a);
+    #else
+      vec3 soil = mix(vec3(.168,.132,.101),vec3(.263,.224,.174),band);
+      vec3 fines = soil * (1. + wash) * (1. - .36 * pack - .18 * wet);
+      vec3 loose = vec3(.299,.268,.213) * (.81 + .38 * chip.a);
+    #endif
     float crown = .44 * bank * gather + .10 * (tar.a - .5);
-    vec3 loose = vec3(.299,.268,.213) * (.81 + .38 * chip.a);
     #endif
     diffuseColor.rgb = mix(fines, loose, max(dirt,crown));
     #if !defined(GRAVEL_RELIEF) || defined(WINTER)
@@ -548,6 +560,7 @@ const reflections = /* glsl */ `
     worldRipple.xz *= .55 + .93 * rough;
   #endif
   normal = normalize(normal + mat3(viewMatrix) * worldRipple);
+  ${raisedSnow}
   float sheen = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
   // In dim light keep the broad blue grazing lobe in standing water.
   // The separate sky and lamp reflections still follow the local film.
@@ -567,6 +580,11 @@ const pooling = /* glsl */ `
   float broken = .37 * (grain - .5) + .14 * (chip.g - .5);
   float pool = smoothstep(.43,.61,catchment - .087 * rubber - broken);
   float seal = (1. - dirt) * (1. - verge);
+  #ifdef USE_FOG
+    // A shower that comes and goes leaves a dry road (valley-weather.ts): the crown dries first, then the edges, and the
+    // puddles last. In every race the number is 0 and the road is wet, as it was.
+    seal *= 1. - smoothstep(0.,.45,1.45 * aerialFront.w - .4 * min(1.,abs(x) / width) - .6 * pool);
+  #endif
   #ifdef GRAVEL_RELIEF
     // Water collects in the same worn bed. A thin fringe of dark silt
     // stays saturated past each waterline. Soften both where the camera
@@ -668,7 +686,7 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
       gateSpan: gateHalfSpan(track), aggregate: aggregate(true), sky,
       chalk: pavement.slice(pavement.indexOf('  #ifndef UNSEALED\n    float border')) })
   }
-  const material = new THREE.MeshStandardMaterial({ map: aggregate(detail === 'high'), roughness: 0.56 })
+  const material = new THREE.MeshStandardMaterial({ map: aggregate(detail === 'high', detail !== 'low'), roughness: 0.56 })
   const finish = detail === 'low' ? '' : minerals + (detail === 'high' ? stoneRelief + aggregateDetail : '')
   const sun = detail === 'high' && !rain && (light === 'day' || light === 'sunset') ? light : undefined
   const keyUniform = detail === 'high' ? '#define GRAVEL_RELIEF\nuniform vec3 gravelKey;\n' : ''
@@ -730,6 +748,7 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
     shader.fragmentShader = /* glsl */ `${keyUniform}${gravel ? '#define UNSEALED\nuniform sampler2D gravelMap;\nuniform vec3 packedStone;' : ''}
       ${sun === 'day' ? '#define DAY_GRAVEL' : ''}
       ${detail === 'high' && !sun ? '#define DIM_GRAVEL' : ''}
+      ${gravel && detail === 'medium' ? '#define MEDIUM_GRAVEL' : ''}
       ${runway ? '#define AIRSTRIP' : ''}
       ${strip ? '#define RUNWAY_FINISH' : ''}
       ${strip && !rain ? 'uniform bool runwaySunset;' : ''}
@@ -756,7 +775,8 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
       .replace('#include <map_fragment>', rain ? pavement + pooling : pavement)
       .replace('#include <tonemapping_fragment>', /* glsl */ `
         #include <tonemapping_fragment>
-        #ifdef UNSEALED
+        ${paintedSnow(light,share)}
+        #if defined(UNSEALED) && !defined(SNOW_EDGE)
           // Blend the last half metre into the same unlit gravel as the
           // terrain. The lip follows the scatter, never the tyre paths.
           if (edge > .69) {
@@ -770,23 +790,7 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
             float gritLight = .84 + .94 * (grain - .5) + .38 * (grit.r - .5)
               + 1.24 * (shards.b - .477) + .34 * (crumbs.b - .477);
             vec3 lip = tint * max(.17, gritLight) * (1. - roots * vec3(.23,.05,.42));
-            #if defined(WINTER) && defined(GRAVEL_RELIEF) && !defined(RAIN) && defined(DESCENT)
-              // The plough left a broken skirt of dirty snow at the
-              // toe of the fill. Complete the blend before its outer row.
-              float fringe = worn + .93 * (tar.a - .5) + .49 * (chip.a - .5);
-              float tongue = smoothstep(.87,1.29,fringe);
-              float slush = max(tongue,smoothstep(1.21,1.69,edge)) * smoothstep(.69,1.16,edge);
-              float frost = .909 + .21 * (gritLight - .84) + .38 * (chip.a - .5) + .41 * (bedrock.b - .477);
-              vec3 shelf = packedStone.r * vec3(1.,1.01,1.19) * frost;
-              #ifdef PLOUGH_SHADOW
-                // Match the cool cast on the adjoining terrain before the
-                // display-space shoulder is converted into linear colour.
-                shelf *= 1. - vec3(.376,.33,.226) * ploughShade;
-              #endif
-              gl_FragColor.rgb = mix(gl_FragColor.rgb,sRGBTransferEOTF(vec4(shelf,1.)).rgb * lipLight,slush);
-            #else
-              gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferEOTF(vec4(lip,1.)).rgb * lipLight, rim * .83);
-            #endif
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferEOTF(vec4(lip,1.)).rgb * lipLight, rim * .83);
           }
         #endif
       `)
@@ -815,6 +819,9 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
       // Keep the road cool under the night sky without dimming the headlights.
       .replace('#include <aomap_fragment>', /* glsl */ `
         #include <aomap_fragment>
+        #ifdef SNOW_EDGE
+          vec3 openSky = reflectedLight.indirectDiffuse, openKey = reflectedLight.directDiffuse, openGlint = reflectedLight.directSpecular;
+        #endif
         reflectedLight.indirectDiffuse *= mix(vec3(0.51, 0.46, 0.44), vec3(0.20, 0.27, 0.37), lampGlow);
         reflectedLight.indirectSpecular *= mix(vec3(0.38, 0.42, 0.49), vec3(0.18, 0.24, 0.31), lampGlow);
         #if defined(GRAVEL_RELIEF) && defined(RAIN)
@@ -856,12 +863,17 @@ function roadMaterial(track: Track, countdown: THREE.Uniform<number>, light: Sky
           reflectedLight.indirectDiffuse *= 1. + diffuseGain * exposedBed;
           reflectedLight.directDiffuse *= 1. + .68 * diffuseGain * exposedBed;
         #endif
+        #if defined(MEDIUM_GRAVEL) && defined(WINTER) && NUM_SPOT_LIGHTS == 2
+          // Snow that the tyres have packed throws a little less of the lamps back than the powder beside it.
+          reflectedLight.directDiffuse *= 1. - .12 * pack * snowCover;
+        #endif
         #if defined(AIRSTRIP) && NUM_SPOT_LIGHTS == 2
           // Bitumen is nearly black, but the stones in it send a lamp's light
           // back to the car it came from.
           reflectedLight.directDiffuse += lampWash * (.022 + .034 * grain) * (1. - paint);
         #endif
         ${detail === 'high' && light !== 'day' ? moonlitGravel : ''}
+        ${litSnow(light)}
         ${lights ? gravel && !rain ? detail === 'low' ? gravelLightSpill : '' : roadLightReflections : ''}
       `)
   }

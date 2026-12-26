@@ -3,17 +3,18 @@ import type { Act, Blocking } from './cast-acts'
 import { Company } from './cutscene-cast'
 import type { FieldContext } from './field'
 import type { TrailDrive } from './trailride-drive'
+import { jackBar, jackGrip, jackSize } from './trail-jack'
 
-// Gummi waits in the yard at Ástún for his wheel, his rope and his toolbox. He
+// Gummi waits in the yard at Ástún for his jack, his rope and his toolbox. He
 // waves them off, and when they are home he walks up behind the rack and lifts
-// the wheel off it.
+// the jack off it.
 
 const reached=1.75,lifted=2.9
 /** Beside the machine and a little behind it, seen past it from the lens. */
 const beside={off:[2.5,1.9],home:[2.2,2.9]} as const
 
 export function gummiAtHome(ctx:FieldContext,play:TrailDrive,machine:T.Object3D) {
-  const shell=machine.getObjectByName('Trail chassis'),wheel=machine.getObjectByName('Spare tyre')
+  const shell=machine.getObjectByName('Trail chassis'),lifter=machine.getObjectByName('Jack')
   const company=new Company(['gummi'],ctx.ground),{path}=play.route
   company.root.name='Gummi á Ástúni'
   ctx.root.add(company.root)
@@ -24,7 +25,7 @@ export function gummiAtHome(ctx:FieldContext,play:TrailDrive,machine:T.Object3D)
   }
   const off=spot(0,4,beside.off),home=spot(path.length-1,path.length-5,beside.home)
   const waits={off:company.path('gummi',off),home:company.path('gummi',home)}
-  const rest=wheel?.position.clone(),v=new T.Vector3()
+  const rest=lifter?.position.clone(),v=new T.Vector3()
   let time=0,phase=play.phase,comes:Blocking|undefined
   const near=(x:number,y:number,z:number):[number,number,number]=>shell!.localToWorld(v.set(x,y,z)).toArray()
   return (dt:number)=>{
@@ -33,7 +34,7 @@ export function gummiAtHome(ctx:FieldContext,play:TrailDrive,machine:T.Object3D)
     const {run}=play,mark=phase==='intro'||!play.target?off:home
     company.root.visible=Math.hypot(run.x-mark.x,run.z-mark.z)<260
     if(!company.root.visible)return
-    if(phase!=='outro'&&phase!=='done'||!shell||!wheel||!rest) {
+    if(phase!=='outro'&&phase!=='done'||!shell||!lifter||!rest) {
       const setOff=phase==='drive'&&mark===off
       const acts:Act[]=setOff?[{do:'wave',t:.2,dur:2.6}]:[]
       company.play('gummi',setOff||phase==='intro'?time:10,acts,{blocking:mark===off?waits.off:waits.home,voice:phase==='intro'&&time<3.6?.7:0})
@@ -46,10 +47,10 @@ export function gummiAtHome(ctx:FieldContext,play:TrailDrive,machine:T.Object3D)
     }
     // Off the rack towards him, then up before his chest.
     const u=T.MathUtils.smoothstep(ctx.motion===false?lifted:time,reached+.35,lifted)
-    wheel.position.set(rest.x,rest.y+.22*Math.sin(Math.PI/2*Math.min(1,u*1.6)),rest.z+.52*u)
-    const {x,y,z}=wheel.position
+    lifter.position.set(rest.x,rest.y+.22*Math.sin(Math.PI/2*Math.min(1,u*1.6)),rest.z+.62*u)
+    const {x,y,z}=lifter.position
     machine.updateMatrixWorld(true)
-    const at={L:near(x-.33,y,z+.14),R:near(x+.33,y,z+.14)}
+    const bar=y+jackBar*jackSize,grip=jackGrip*jackSize-.05,at={L:near(x-grip,bar,z+.03),R:near(x+grip,bar,z+.03)}
     company.play('gummi',ctx.motion===false?lifted:time,[{do:'hold',t:reached-.1,at}],{blocking:comes,voice:time>.2&&time<3?.6:0})
   }
 }

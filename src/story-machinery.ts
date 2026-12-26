@@ -335,6 +335,8 @@ function trailer(parent:T.Group,g:Parts,tool:'feed'|'wood'|'haul') {
   floor.name='Trailer floor'
   parent.add(floor)
   markers(g,.691,.636,back+.058)
+  // The round lamps beside the boards (markers).
+  const rear:VehicleModel['lamps']['rear']=[.691-.27,.636,back+.058+.044]
   const loads:T.Object3D[]=[]
   if(feed){
     const {roll:bale}=bareHay(parent)
@@ -380,6 +382,7 @@ function trailer(parent:T.Group,g:Parts,tool:'feed'|'wood'|'haul') {
   return {
     setLoad:(count:number)=>{loads.forEach((load,i)=>{load.visible=i<count})},
     haul:feed?undefined:trailerCargo(loads,tool),
+    rear,
   }
 }
 
@@ -441,7 +444,11 @@ function hitch(model:VehicleModel,tool:Implement,ground?:Ground) {
   let wrappingTable:T.Group|undefined
   let press:Baler|undefined
   let haul:Rig['haul']
-  if(trailerRig)({setLoad,haul}=trailer(parent,g,tool))
+  if(trailerRig){
+    const bed=trailer(parent,g,tool)
+    ;({setLoad,haul}=bed)
+    model.lamps.tow={frame:parent,rear:bed.rear}
+  }
   else if(tool==='wrapper')({wrappingTable,setLoad}=wrapTable(parent,g))
   else if(tool==='mower')turn=mower(parent,g)
   else if(tool==='rake')turn=windrower(parent,g)

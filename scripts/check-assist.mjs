@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { homeShown } from './home-first.mjs'
 
 const preset = {
-  courseVersion: 4,
+  // The sign for the assist stands on the dial from the second level up. A beginner's race leaves it out (see the end).
+  // Records of an older layout of the circuits go to the archive (src/profile.ts, courseVersion).
+  courseVersion: 5, level: 'club',
   assist: false, track: 'brekka', car: 'cx30', motion: false, quality: 'performance',
   results: {
     brekka: { car: 'volvo', place: 1, wins: 2, time: 132.567 },
@@ -56,9 +59,11 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
     }
   }, [index, hold])
 
-  assert.equal(await focus(), 'cup')
+  const { christmas, firstCard } = await homeShown(page)
+  assert.equal(await focus(), firstCard)
+  if (christmas) await button(13)
   await button(13)
-  assert.equal(await focus(), 'story')
+  assert.equal(await focus(), 'cup')
   await button(13)
   assert.equal(await focus(), 'race')
   // The track map is under More modes, the fourth of the five rows.
@@ -102,7 +107,8 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
   await button(7, 1)
   await moving()
   assert.ok(await badge.isVisible())
-  assert.match(await badge.textContent(), /assist/i)
+  // A pedal without words: its name is for the screen reader.
+  assert.match(await badge.getAttribute('aria-label'), /assist/i)
   await photo('gamepad')
   await button(9)
   await screen('pause')
@@ -192,6 +198,20 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
   assert.deepEqual(saved.assistedResults, finish.assistedResults)
   await click('race')
   await screen('race')
+  assert.equal(await badge.count(), 0)
+  // A beginner has only the place, the laps, the prize, the map and the speed on the glass (hud-race.css, .hud-calm).
+  // The settings and the finish are what tell the parent there.
+  await page.evaluate(p => localStorage.setItem('need-for-sandur.v1', JSON.stringify({ ...p, assist: true, level: 'rookie' })), preset)
+  await page.reload()
+  await screen('home')
+  await click('race')
+  await screen('race')
+  assert.equal(await badge.count(), 1)
   assert.equal(await badge.isVisible(), false)
+  await key('Escape')
+  await screen('pause')
+  await click('settings')
+  await screen('settings')
+  assert.match(await page.locator('.locked').filter({ hasText: 'Corner assist' }).textContent(), /On · In race/)
   console.log('Separate Road 624 records, keyboard toggle and normal mode after reload passed')
 }, {uncapped:true})

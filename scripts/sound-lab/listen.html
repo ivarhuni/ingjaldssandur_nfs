@@ -51,7 +51,7 @@ const data=/*recordings*/[]
 const $=id=>document.getElementById(id)
 const names=[
   ['Lausagangur','Idle'],['Af stað','Launch'],['Boxervél','Boxer engine'],['Massey','Massey'],['Göngin','Tunnel'],
-  ['Eldflaug','Rocket'],['Framúrakstur','Overtaking'],['Draugurinn','The ghost'],['Keppnishraði','Race pace']
+  ['Eldflaug','Rocket'],['Framúrakstur','Overtaking'],['Brekkuskotta','Brekkuskotta'],['Keppnishraði','Race pace']
 ].slice(0,data.length)
 const art=[
   'M7 45h8l5-10 8 20 10-38 12 42 9-32 10 22 7-13 5 9h12',
@@ -89,7 +89,7 @@ function show(){
     picked===undefined?'':tr('You chose ','Þú valdir ')+mark(picked)
   $('help').textContent=n===4?tr('This tunnel is a sound lab setup. The current race courses have no tunnel.','Þessi göng eru aðeins í hljóðprófuninni. Þau eru ekki á núverandi keppnisbrautum.') :
     n===8?tr('Same race, same music, two mixes. Listen for the engine above the wind.','Sama keppni og sama lag með tveimur ólíkum hljóðblöndum. Hlustaðu eftir vélinni í vindinum.') :
-    revealed&&n===7?tr('The ghost is new. The original story chime plays the same three notes here.','Draugurinn er nýr. Hér spilar gamla bjallan sömu þrjá tóna.') :
+    revealed&&n===7?tr('Brekkuskotta is new. The original story chime plays the same three notes here.','Brekkuskotta er ný. Hér spilar gamla bjallan sömu þrjá tóna.') :
     tr('Play A and B, then pick a heart. Tap the same letter to stop.','Spilaðu A og B og veldu svo hjarta. Ýttu aftur á sama staf til að stöðva.')
 }
 function render(){

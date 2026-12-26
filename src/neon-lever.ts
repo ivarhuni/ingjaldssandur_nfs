@@ -10,7 +10,7 @@ export const holdTime=1
 export const silence=.25
 /** The mountain is three hundred metres away. It answers the thunk. */
 export const answerAfter=1.75
-export type LeverEvent='creak'|'spark'|'thunk'|'sign'|'hold'|'answer'|'jingle'|'done'
+export type LeverEvent='creak'|'spark'|'thunk'|'sign'|'hold'|'answer'|'done'
 
 export class LeverPlay {
   /** 0 up, 1 down. */
@@ -21,8 +21,9 @@ export class LeverPlay {
   private readonly down:boolean[]
   private pulling=false
   private readonly told=new Set<LeverEvent>()
-  /** seconds: how long the place takes to light, counted from the sign. */
-  constructor(readonly seats:1|2,readonly seconds:number,readonly after=2.6) {
+  /** seconds: how long the place takes to light, counted from the sign.
+      ends: when the scene is over, counted from the thunk. Otherwise soon after the last light. */
+  constructor(readonly seats:1|2,readonly seconds:number,private readonly ends?:number) {
     // A pedal held in from the page before has to be let go first.
     this.armed=Array(seats).fill(false)
     this.down=Array(seats).fill(false)
@@ -40,7 +41,7 @@ export class LeverPlay {
       this.since+=dt
       const settled=silence+this.seconds
       for(const [name,at] of [['sign',silence],['hold',settled],['answer',answerAfter],
-        ['jingle',Math.max(settled+.35,answerAfter+.45)],['done',Math.max(settled,answerAfter)+this.after]] as const)
+        ['done',this.ends??Math.max(settled,answerAfter)+2.6]] as const)
         if(this.since>=at && !this.told.has(name)) {this.told.add(name);events.push(name)}
       return events
     }
@@ -70,7 +71,7 @@ export class LeverPlay {
     return events
   }
 }
-export const leverPlay=(id:NeonPlace,seats:1|2,seconds=strikeLength(id))=>new LeverPlay(seats,seconds)
+export const leverPlay=(id:NeonPlace,seats:1|2,seconds=strikeLength(id),ends?:number)=>new LeverPlay(seats,seconds,ends)
 
 // Four notes for each place, rising into the next chapter's first. MIDI.
 export const neonJingle:Readonly<Record<NeonPlace,readonly [number,number,number,number]>>={

@@ -14,7 +14,6 @@ import { Rooms } from '../../wool-rooms'
 import { WoolSound } from '../../wool-sound'
 import { Worn } from '../../wool-knit'
 import { Barn } from './barn'
-import { Count } from './count'
 import { Kitchen, swapAt } from './kitchen'
 import { keepSweater, readSweater } from './save'
 import { Work, type ActId } from './work'
@@ -53,6 +52,11 @@ const step = { x: 1.30, z: -3.10 }, behind = { x: 1.44, z: -2.52 }, pasture = [[
 
 class Lopapeysa implements MissionField {
   phase: MissionField['phase'] = 'drive'
+  get errand() {
+    const { part, act: { id } } = this.work
+    return part === 1 ? tr('Shear the ewe', 'Rýið kindina') : part === 2 ? tr('Spin the wool', 'Spinnið ullina') :
+      part === 4 ? tr('Put the sweater on', 'Farið í peysuna') : id === 'samples' || id === 'pick' ? tr('Choose a pattern', 'Veljið munstur') : tr('Knit the sweater', 'Prjónið peysuna')
+  }
   readonly parts = 4
   score = 0
   private readonly kit
@@ -78,7 +82,6 @@ class Lopapeysa implements MissionField {
   private readonly outAim = V()
   private said = ''
   private guest?: Worn
-  private readonly count: Count
 
   constructor(private readonly ctx: FieldContext, _resume: boolean) {
     // The sun waits, low over the sea, until he has his sweater on.
@@ -94,7 +97,6 @@ class Lopapeysa implements MissionField {
     for (const { root } of [this.aron, this.afi]) root.traverse(o => { if (o instanceof T.Mesh) for (const m of [o.material].flat()) if (m instanceof T.MeshLambertMaterial && !seen.has(m)) { seen.add(m); this.hero.push(rooms.light.indoors(m)) } })
     this.barn = new Barn(rooms, this.aron, this.afi)
     this.kitchen = new Kitchen(rooms, this.aron, this.afi)
-    this.count = new Count(ctx.hud)
     ctx.stand?.([rooms.front, rooms.plot])
     this.work.begin(1)
     this.scene(0, 0, 0, false); this.lens(0)
@@ -169,10 +171,9 @@ class Lopapeysa implements MissionField {
     if (act.id === 'pick' && t > .25) this.once('lp-yoke')
     if (act.id === 'needles' && this.act === 'pick') keepSweater({ chosen: work.yoke })
     if (act.id === 'still' && t > .5) this.once('lp-end')
-    if (sign) kit.guide.step(act.part + sign, { key: 'throttle', press: sign === 'take' ? 'tap' : 'hold', after: [99, 999] })
+    if (sign) kit.guide.step(act.part + sign, { key: 'throttle', press: sign === 'take' ? 'tap' : 'hold', waited: sign === 'again', after: [99, 999] })
     else kit.guide.clear()
-    const shorn = +(work.share('away-1') > 0) + +(work.share('away-2') > 0)
-    this.count.show(playing && work.part === 1, work.share('away-1') < 1 ? 0 : 1, shorn)
+    if (this.phase === 'drive') kit.steps(work.part - 1, this.parts)
   }
   private once(id: string) { if (this.said === id) return; this.said = id; this.say(id) }
   /** A line that nobody has spoken yet is not written on the glass either: he cannot read. */
@@ -284,7 +285,7 @@ class Lopapeysa implements MissionField {
   dispose() {
     evening.latest = Infinity
     this.kit.house.sound?.still?.(false)
-    this.count.dispose(); this.barn.dispose(); this.kitchen.dispose(); this.rooms.dispose()
+    this.barn.dispose(); this.rooms.dispose()
   }
 }
 export const begin = (ctx: FieldContext, resume: boolean) => new Lopapeysa(ctx, resume)

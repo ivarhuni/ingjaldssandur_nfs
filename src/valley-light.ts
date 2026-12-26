@@ -115,7 +115,7 @@ export function valleyLight(track: Track, light: SkyLight, clouds?: CloudDeck) {
   const uniforms = {
     valleyCeiling: {value:map},
     valleyFrame: {value:new T.Vector4(u,v,.5 + x*u + z*v,.5 - x*v + z*u)},
-    ...(clouds && {mistOrigin:{value:new T.Vector2(x,z)}, ...cloudProjection(clouds)}),
+    ...(clouds && cloudProjection(clouds)),
   }
   const installed = new WeakSet<T.Material>()
   function fit(material: T.Material) {
@@ -153,5 +153,7 @@ export function valleyLight(track: Track, light: SkyLight, clouds?: CloudDeck) {
       undress(material, polled, uniforms)
     }
   }
-  return { uniforms, fit, forget }
+  /** The scene is gone. Most of its materials are lent the map only while they compile, so nobody else frees it. */
+  const dispose = () => map.dispose()
+  return { uniforms, fit, forget, dispose }
 }

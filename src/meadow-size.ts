@@ -10,6 +10,9 @@ export const nearPlan: PlanSize = { across, texels, parts: 4, range: 42 }
 /** The same map, coarser and wider, for the grass from there to the far side of the valley floor. */
 export const farPlan: PlanSize = { across: 1024, texels: 1024, parts: 8, range: 150 }
 
+/** First line of every shader that draws into the map: it writes what grows there as well. */
+export const herbOut = 'layout(location = 1) out highp vec4 herb;\n'
+
 /** The grass may ask a map for ground this far from the lens. */
 export const reachOf = ({ across, parts }: PlanSize) => across / 2 - across / parts / 2
 

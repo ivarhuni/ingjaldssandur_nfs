@@ -649,10 +649,8 @@ function gravel(c:Pen) {
     const y=305+(i*71)%133
     oval(c,x,y,i%9+1,i%2+1,['#8a615b','#e9b689','#77555b'][i%3],'')
   }
-  for(let i=0;i<21;i++) {
-    const x=i*46,y=440+7*sin(7*i)
-    poly(c,[x-22,464,x-12,y,x,y+10,x+8,y-14,x+18,y+8,x+33,y+21,x+37,468],'#cd874c75','')
-  }
+  // The snow that the plough left along the road.
+  for(let i=0;i<14;i++)oval(c,i*76,468+5*sin(7*i),62,24+5*sin(3*i),i%2?'#efe6f3':'#fff6f0','')
 }
 
 const lamps=[165,323,481]
@@ -830,9 +828,9 @@ class Rally implements StoryGame {
         const f=go?(age-released)/.62:(1-kick)*1.5-i*.045
         if(f<=0||f>=1)continue
         const r=(go?40:21)*sin(PI*f)
-        // Dust stays where the tyre kicked it up, then drifts away.
+        // Snow stays where the tyre kicked it up, then drifts away.
         const source=go?33+launchTravel(released):x
-        oval(c,source+116-f*(113+i%4*11),386-f*(28+i%4*15),r*1.34,r,'#ffe0a1bc','')
+        oval(c,source+116-f*(113+i%4*11),386-f*(28+i%4*15),r*1.34,r,'#fbf4f7c4','')
       }
     }
     if(x<960)cx30(c,x,travel/55,kick*4*sin(t*23))

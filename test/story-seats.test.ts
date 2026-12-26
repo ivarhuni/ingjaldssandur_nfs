@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { DriverDraft, driverById, readDriver } from '../src/drivers'
 import { setLanguage } from '../src/i18n'
@@ -9,6 +10,15 @@ import { StoryControls } from '../src/story-controls'
 import { miniDocument, shownText } from './mini-dom'
 import { digitsIn, visibleText } from './visible-text'
 
+test('what starts from Home without asking is for one, though two were chosen before',()=>{
+  const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8')
+  assert.match(main.slice(main.indexOf('function home('),main.indexOf('const menu=homeMenu(')),/\n  seats=seatMemory\.read\(driver\)\n  swapped=false\n/)
+  let kept:string|null=null
+  const memory=new StorySeatMemory(()=>({getItem:()=>kept,setItem:(_,s)=>{kept=s}})), driver=driverById('aron')
+  const seats=memory.read(driver)
+  seats.players=2;memory.confirm(seats)
+  assert.equal(memory.read(driver).players,1)
+})
 test('only Jói and Aron take seats, with P1 driving and the other helping in co-op',()=>{
   const seats=initialStorySeats(driverById('joi'))
   for(const lang of ['is','en'] as const) {
@@ -22,7 +32,7 @@ test('only Jói and Aron take seats, with P1 driving and the other helping in co
     // Both stand there from top to toe, and the wheel is in the hands of the one who drives.
     assert.ok(solo.includes(familyFigure('joi',true)))
     assert.ok(solo.includes(familyFigure('aron',false)))
-    assert.ok(solo.includes(lang==='is'?'Kort af Sandinum':'Valley map'))
+    assert.ok(solo.includes(lang==='is'?'Ævintýrin':'The adventures'))
     assert.doesNotMatch(solo,/P2|seats-motion|story-voice|data-words/)
     assert.match(solo,/Jói Afi · P1/)
     assert.equal(changeStorySeats(seats,'story-pair'),false)
@@ -183,17 +193,17 @@ test('each seat shows its own Kvitta key by its badge through a swap and a rebin
       const next=b.parent!.children[b.parent!.children.indexOf(b)+1]
       return [b.getAttribute('aria-label')!.split(' · ')[1],next.dataset.seatKvitta]
     })
-    seats.update(true,'item')
+    seats.update()
     const first=[pair.label('reset','driver'),pair.label('reset','helper')]
     assert.deepEqual(keys(),first)
     assert.notEqual(first[0],first[1],'the two seats have different keys')
     assert.deepEqual(beside(),[['Aron Máni','driver'],['Jói Afi','helper']])
     pair.swap()
-    seats.update(true,'item')
+    seats.update()
     assert.deepEqual(keys(),[first[1],first[0]],'a seat swap')
     assert.deepEqual(beside(),[['Jói Afi','driver'],['Aron Máni','helper']])
     rebound='Y'
-    for(let i=0;i<30;i++)seats.update(true,'item')
+    for(let i=0;i<30;i++)seats.update()
     assert.equal(keys()[1],'Y','a rebind')
     assert.equal(body.querySelector('[data-seat-kvitta=helper]')!.getAttribute('aria-label'),'Y · Flauta')
     seats.dispose()
@@ -207,15 +217,15 @@ test('the seat HUD pictures the handset exactly while a press answers the radio'
   const pair=new StoryControls(inputs(),'aron',true)
   const seats=new StorySeatHud(body as unknown as HTMLElement,pair,false)
   const cues=()=>body.querySelectorAll('[data-seat-kvitta]').map(node=>node.hasAttribute('data-radio'))
-  seats.update(true,'item')
+  seats.update()
   assert.deepEqual(cues(),[false,false])
   for(const flag of ['data-transmitting','data-kvitta-radio']) {
     body.toggleAttribute(flag,true)
-    seats.update(true,'item')
+    seats.update()
     assert.deepEqual(cues(),[true,true],flag)
     assert.match(body.querySelector('[data-seat-kvitta]')!.getAttribute('aria-label')!,/Svara í talstöðina$/)
     body.toggleAttribute(flag,false)
-    seats.update(true,'item')
+    seats.update()
     assert.deepEqual(cues(),[false,false],flag)
   }
   seats.dispose()
@@ -229,9 +239,9 @@ test('the seat badges and the seat screen show the seat as pips, never a digit',
       const body=miniDocument(t)
       const crew=new StoryControls(inputs(),'joi',coop)
       const seats=new StorySeatHud(body as unknown as HTMLElement,crew,false)
-      seats.update(true,'both')
+      seats.update()
       crew.swap()
-      seats.update(true,'item','demo')
+      seats.update()
       assert.deepEqual(digitsIn(shownText(body)),[],lang+(coop?' pair':' alone'))
       assert.equal(body.querySelectorAll('.seat-badge .seat-pips i').length,coop?3:1)
       assert.match(body.querySelector('.seat-badge')!.getAttribute('aria-label')!,/^P[12] · /)

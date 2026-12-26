@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { testBrowser } from './test-browser.mjs'
+import { homeShown, watchHome } from './home-first.mjs'
 import { createServer } from 'vite'
 
 const out = '.studio/valley/joycon'
@@ -40,10 +41,11 @@ try {
   }
   const tap = async (side,index) => {await send(side,index); await send(side,index,0)}
   const shot = name => page.screenshot({path:out+'/'+name+'.jpg',quality:88})
+  await watchHome(page)
   await page.goto(server.resolvedUrls.local[0])
   await screen('home')
   const focus = () => page.evaluate(() => document.activeElement.dataset.act)
-  assert.equal(await focus(),'cup')
+  assert.equal(await focus(),(await homeShown(page)).firstCard)
   await tap('left',2) // Up wraps through the language and the driver shortcut in the footer.
   assert.equal(await focus(),'language')
   await tap('left',2)

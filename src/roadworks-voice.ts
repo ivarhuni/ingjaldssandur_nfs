@@ -7,9 +7,9 @@ import type { StorySpeaker } from './story-book'
 export type Cue = { id: string, speaker: StorySpeaker, max: number, is: string, en: string, readonly text: string }
 const cue = (id: string, speaker: StorySpeaker, max: number, is: string, en: string): Cue => ({ id, speaker, max, is, en, get text() { return tr(en, is) } })
 export const roadworksCues: readonly Cue[] = [
-  cue('host-roadworks-1', 'gummi', 4.5,
-    'Aron Máni og Jói! Regnið skolaði burt mölinni á leiðinni að Brekku.',
-    'Aron Máni and Jói! The rain washed away the gravel on the way to Brekka.'),
+  cue('host-roadworks-1', 'gummi', 3.2,
+    'Regnið skolaði mölinni af veginum að Brekku.',
+    'The rain washed the gravel off the road to Brekka.'),
   cue('roadworks-open', 'gummi', 2,
     'Vegurinn er opinn!',
     'The road is open!'),

@@ -51,6 +51,14 @@ test('what the game remembers of it survives a bad save, and an old one', () => 
   old.data.set('sandur.roadworks.v1', '{"completed":true}')
   assert.equal(readRoadworks(old).completed, true)
 })
+test('begun anew is begun anew, also for whoever leaves before the first machine is done', async () => {
+  await rockPhysics()
+  remembers(store => {
+    saveRoadworks({ completed: true, active: true, step: 4 }, store)
+    visit().field.dispose()
+    assert.deepEqual(readRoadworks(store), { completed: true, active: false, step: 0 })
+  })
+})
 test('the page after it has no number and no star count on it', () => {
   for (const lang of ['is', 'en'] as const) {
     setLanguage(lang)
@@ -113,8 +121,10 @@ test('whoever leaves in the middle comes back to the same step, or begins anew',
   await rockPhysics()
   remembers(() => {
     for (let step = 1; step < roadSteps.length; step++) {
+      // Beginning anew clears the place, so it is written after that.
+      const { ctx, field: anew } = visit()
       saveRoadworks({ completed: false, active: true, step })
-      const { ctx, field: anew } = visit(), back = new Roadworks(ctx, true, () => '')
+      const back = new Roadworks(ctx, true, () => '')
       assert.equal(anew.play.step, 0)
       assert.equal(back.play.step, step)
       const { x, z } = back.steps[step].root.position

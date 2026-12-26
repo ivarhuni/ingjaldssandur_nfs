@@ -7,7 +7,7 @@ import * as T from 'three'
 
 /** Points round it; the first one comes twice, where the knitting closes. */
 export const around=18
-/** Stitches round it, and how wide the wool of the bakehouse draws one. */
+/** Stitches round it, and how wide the wool of the kitchen draws one. */
 const wales=30,wale=.0074
 /** Rings by their share of the way. Two at one place are an edge between two colours. */
 const rings=[0,.02,.04,.065,.09,.12,.15,.18,.22,.22,.28,.28,.36,.36,.42,.42,.47,.52,.57,.62,.67,.72,.77,.82,.87,.91,.955,1] as const
